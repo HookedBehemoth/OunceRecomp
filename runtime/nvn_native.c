@@ -419,7 +419,6 @@ NV(nvnMemoryPoolFlushMappedRange) {
 NV(nvnMemoryPoolInvalidateMappedRange) {   /* the CPU is about to read what the GPU wrote */
     if (no_pool(c, "invalidate mapped range")) return;
     const nvn_pool *o = (const nvn_pool *)P(0);
-    if (game_invalidate_unneeded(U64(2))) return;   /* (a readback the game can do without this frame) */
     if ((int64_t)U64(1) >= 0) rx_nvn_invalidate(o->gpu + U64(1), U64(2));
 }
 NV(nvnMemoryPoolSetDebugLabel) {}

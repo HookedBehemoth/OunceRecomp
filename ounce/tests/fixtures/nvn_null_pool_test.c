@@ -24,8 +24,6 @@ static uint64_t h2g(void *p) { return (uint64_t)(uintptr_t)p; }
 #define U64(i) (c->x[i])
 static int invalidated;
 static void rx_nvn_invalidate(uint64_t a, uint64_t b) { (void)a; (void)b; invalidated++; }
-static int tl_grid_reader;   /* (the grid reader's PATCH_FUNC marks its run) */
-int game_invalidate_unneeded(uint64_t size) { return tl_grid_reader && size == 0x3980; }   /* (the game's hooks.c) */
 @GUARD@
 @FLAGS@
 @SIZE@
@@ -95,32 +93,6 @@ int main(void) {
     n_nvnMemoryPoolInvalidateMappedRange(&c, NULL);
     if (invalidated != 1) {
         fprintf(stderr, "FAIL: a real pool's invalidate reached the renderer %d times\n", invalidated);
-        return 1;
-    }
-    /* OoT's occlusion grid slots (0x3980 bytes, while f_80365f00 runs: its hook marks it): no wait, whatever the return
-       address; others as before */
-    tl_grid_reader = 1;
-    for (int i = 0; i < 4; i++) {
-        c.x[0] = (uint64_t)(uintptr_t)&pool, c.x[1] = 0, c.x[2] = 0x3980, c.x[30] = 0x80000000u + 4u * i;
-        n_nvnMemoryPoolInvalidateMappedRange(&c, NULL);
-    }
-    if (invalidated != 1) {
-        fprintf(stderr, "FAIL: the occlusion grid's invalidates reached the renderer\n");
-        return 1;
-    }
-    c.x[0] = (uint64_t)(uintptr_t)&pool, c.x[2] = 0xc0;   /* (another size in the reader: waits) */
-    n_nvnMemoryPoolInvalidateMappedRange(&c, NULL);
-    tl_grid_reader = 0;
-    if (invalidated != 2) {
-        fprintf(stderr, "FAIL: another size's invalidate in the grid reader skipped the renderer\n");
-        return 1;
-    }
-    c.x[0] = (uint64_t)(uintptr_t)&pool, c.x[2] = 0xc0, c.x[30] = 0x80357d40;   /* (the exposure meter: waits) */
-    n_nvnMemoryPoolInvalidateMappedRange(&c, NULL);
-    c.x[0] = (uint64_t)(uintptr_t)&pool, c.x[2] = 0x3980, c.x[30] = 0x80357d40;
-    n_nvnMemoryPoolInvalidateMappedRange(&c, NULL);
-    if (invalidated != 4) {
-        fprintf(stderr, "FAIL: an invalidate elsewhere skipped the renderer\n");
         return 1;
     }
     puts("PASS: a null memory pool answers 0; a real pool keeps its flags, size, mapping and address");

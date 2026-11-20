@@ -89,9 +89,11 @@ the pass's work, and the game's reader is replaced by host code that reads the c
 frame's sum is complete on its own and every copy out lands. Where the game's logic reads its own zero as "no result
 since the last read", the host code keeps that state itself: it counts the passes recorded since the last read, and
 reads 0 when there are none. CPU data the GPU needs in such a block is kept on the host and written by the same patch
-in list order, with a 4-byte clear for each word's bits. OoT's exposure sums, its exposure record (and the record's
-tint) and its lights' visibility counters work this way (`gpu_readers.c`), and so do its culling lists' counts and
-indirect records, cleared before the culling pass (`cull_lists.c`).
+in list order, with a 4-byte clear for each word's bits; larger CPU data goes into a CPU-written staging area (an Upload
+claim) and a buffer copy recorded at the pass, before its work, moves it in. OoT's exposure sums, its exposure record
+(and the record's tint) and its lights' visibility counters work this way (`gpu_readers.c`), and so do its culling
+lists' counts and indirect records, cleared before the culling pass (`cull_lists.c`), and its depth grid's camera,
+copied into the slot before the grid pass (`depth_grid.c`).
 
 Where the writer flushes what it wrote, the patch marks the flush call instead (`nvn_claim_flush_written`), and that
 flush's range is the report. A mark needs a census of that call: every write of its class lies inside the flush that
@@ -221,14 +223,14 @@ invalidates is one whose GPU writes it reads):
 
 | Maker | Kind | Evidence |
 |---|---|---|
-| the exposure and light-visibility buffers, `exposure_result_block_create`, `gpu_result_block_b_create`, the depth grid's read block | Readback | the CPU invalidates and reads them every frame |
+| the exposure and light-visibility buffers, `exposure_result_block_create`, `gpu_result_block_b_create` | Readback | the CPU invalidates and reads them every frame |
 | `agl_render_dl_buffer`, `agl_driver_mgr_dl`'s lists (0x12) | Host | display lists: never bound |
 | the GPU culling object a (`cull_gpu_object_a_create`) | VRAM | its resets cleared at the culling pass, the counts the CPU reads copied out of their records |
 | object b's task records (`f_80c5f870`), gather lists (`f_80c576b0`) and result blocks | Upload, Readback, Readback | the gather lists' counts cleared at the culling pass |
-| GeometryCullingMgr: the views' arrays, the block | Readback, VRAM | each address store reported; the exposure record in the views' pool: its GPU words cleared and its tint written by clears before its first pass |
+| GeometryCullingMgr: the views' arrays, the block | Upload, VRAM | the GPU only reads the arrays (the points program stores through their addresses into the block); OoT never enables the manager, and a store of an address stops the game; the exposure record in the views' pool: written by GPU work only, its GPU words cleared and its tint written by clears before its first pass |
 | the vegetation task blocks (`cull_task_block_create`, object b's and `cull_task_block_fill`'s) | VRAM | the CPU's writes reported, among them a GPU address stored later into the shared pool ([pool users](pool-users.md)) |
-| the depth grid: constants, slots, the 0x5b40 block | Upload, Readback, VRAM | the per-frame camera copy into the slots reported |
-| the occlusion query's records and per-id state (`depth_grid_buffers_create`) | VRAM | filled once after their allocations, inside a scope over the maker that names no kind |
+| the depth grid: constants (with the cameras' staging), slots, the 0x5b40 block | Upload, Readback, VRAM | the camera copied into its slot by a buffer copy at the grid pass; the reader replaced by host code (`depth_grid.c`) |
+| the occlusion query's records and per-id state, its query input (`depth_grid_buffers_create`) | VRAM, Upload | records and state filled once after their allocations, inside a scope over the maker that names no kind; the input written by the CPU each frame and only read by the culling dispatch (debug.claimuse: storage reads only) |
 | the probe storage block, both calc blocks (`gpu_calc_block_create`) | VRAM | bake::ModuleMgr's records, the streamed data, the BakeProbe records and the calc fields reported; the 150 MB block's fill is in its claim's scope |
 | the save picture (`texdata_serialize_jpg`) | Readback | a copy the CPU waits for, then encodes |
 | terrain streams, `f_82c24db0`'s block | Load once | written before their first use (the check finds no later write in Kokiri and Market); as Upload their bound ranges cost about 1 ms of host draw |
@@ -256,7 +258,7 @@ through the mode select and the punching tutorial into the mining tunnel):
 
 | Maker | Kind | Evidence |
 |---|---|---|
-| GeometryCullingMgr: the views' arrays, the block | Readback, VRAM | as OoT's; the address store, inlined in `cull_geometry_slot_alloc`, reported |
+| GeometryCullingMgr: the views' arrays, the block | Readback, VRAM | the address store, inlined in `cull_geometry_slot_alloc`, reported |
 | `f_807935d8`'s block | Upload | the scene drawers write about 100 pages a present, draws read it as vertex and storage data |
 | `f_804ab060`'s block, agl::driver::GraphicsDriverMgr's results block | Readback | GPU work writes them, the CPU reads them |
 | Vfx2's pools (`f_808ec234`, `f_808da640`) | Readback | the CPU writes particles, GPU work writes them too and the CPU reads those writes |

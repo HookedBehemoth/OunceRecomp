@@ -25,7 +25,7 @@ outright, and only OoT has them; OoT's are replaced by host code.
 | agl::UniformBlock and GPUMemBlockBase: allocation | all three | the allocators are functions (OoT 180, 34 and 110 calls) | 22 claim scopes (44 rows) in OoT, now table rows | about 60 lines, plus a table of call sites per game | done in OoT; DKB and MKW next |
 | gsys GPU culling lists | OoT | the reset is inlined per list, plus 2 calls; the header read is a function; the gather lists' zeroing is inlined in an actor function | `mesh_lists.c` and `mesh_args.c` (about 60 rows), and the 11 count fills and zero stores of `actor_records_read_a` | about 200 lines and a table of lists | done in OoT: the reset function replaced by host code, the resets recorded at the culling pass |
 | agl::utl::DynamicUniformBlockAllocator | all three, and TOTK | init and alloc are functions | none | about 120 lines | only together with mapped pools (uniform rings, step 9) |
-| Readback objects: exposure lights, light visibility, DepthBufferEx, the query object | DepthBufferEx in all three; the rest OoT | makers and readers are functions | covered by the first two rows | none of its own | keep the maker claims |
+| Readback objects: exposure lights, light visibility, DepthBufferEx, the query object | DepthBufferEx in all three; the rest OoT | makers and readers are functions | covered by the first two rows | none of its own | keep the maker claims; OoT's readers replaced by host code |
 | gsys::GeometryCullingMgr | all three, and TOTK | the slot allocator is a function; its address store is inlined in DKB | covered by the first two rows | none of its own | no class replacement |
 | NintendoWare Vfx3 attribute buffers | OoT | the setters are functions | none | | keep the store-level reports |
 
@@ -64,10 +64,10 @@ The other flushes are not reports, for three reasons:
 - **They cover far more than the CPU wrote.** agl flushes a whole block: NintendoWare's dynamic buffers flush 2 MB
   about ten times a frame, the culling lists that no GPU work is seen to write about 3.5 MB a frame, and
   `probe_bake_records_write` 156 MB per bake, before it writes. As reports, they would copy about 24 MB a frame.
-- **They cover grains the GPU writes.** The culling lists, `f_80c576b0`'s lists, the depth grid's slots (with the
-  camera copy in them), the exposure light buffers, the exposure record and the light visibility counters. Their
-  CPU data is reported by store-level patches, which hand only the CPU's bytes over; their resets are buffer clears
-  recorded in the game's command stream at the pass that writes them.
+- **They cover grains the GPU writes.** The culling lists, `f_80c576b0`'s lists, the depth grid's slots, the exposure
+  light buffers, the exposure record and the light visibility counters. Their CPU data is reported by store-level
+  patches, which hand only the CPU's bytes over, or copied in by a buffer copy recorded at the pass; their resets are
+  buffer clears recorded in the game's command stream at the pass that writes them.
 - **They do not exist.** Vfx3's resource pool and the gsys general pools (flags 0x22) are not CPU-cached, so nothing
   flushes them. The claim could report such a pool as CPU-cached so that agl's writers flush what they wrote, but
   that changes what the game sees; it is a separate experiment.
@@ -145,14 +145,16 @@ not a general mapped-pool programme.
   the GPU makes in list order"); the record's tint is host state written into it by clears at the same pass. The maker
   claims stay.
 - **agl::utl::DepthBufferEx** (`depth_grid_slots_create`, `report_reader_a`, `depth_grid_camera_write`): in all three
-  games. DKB's voxel culling also reads a coarse depth grid on the CPU. The camera copy lies in grains the GPU writes, so its
-  report stays; its four allocations are rows of the allocation table. The TOTK export does not describe the class.
-- **The query object** (`depth_grid_buffers_create`, read by `cull_gpu_dispatch`): OoT only. It is a compute-based
+  games. DKB's voxel culling also reads a coarse depth grid on the CPU. Its four allocations are rows of the allocation
+  table. In OoT (`depth_grid.c`) the reader is host code that reads the copied-out slots; the camera, which lies in a
+  slot the grid programs write, is staged in the constants block (made larger by a word patch) and copied into the slot
+  by a buffer copy recorded at the grid pass. The TOTK export does not describe the class.
+- **The query object** (`depth_grid_buffers_create`, filled by `cull_gpu_dispatch`): OoT only. It is a compute-based
   query, not agl::cull::OcclusionQuery, the NVN-report query that DKB and MKW name and TOTK describes. Its allocations
-  are rows of the allocation table; the scope over the whole maker stays, because the maker fills them after.
+  are rows of the allocation table; the scope over the whole maker stays, because the maker fills them after. The CPU
+  reads none of its GPU writes: the records it writes each frame are input the culling dispatch only reads (Upload).
 
-None of these needs a class replacement. A host readback ring for the light sums would only move the copy that the
-invalidates already make.
+None of these needs a class replacement: OoT's readers are replaced as functions, and its makers keep their claims.
 
 ## gsys::GeometryCullingMgr
 
@@ -161,8 +163,11 @@ and a bump offset. OoT, DKB and MKW use the same offsets; TOTK is 8 bytes shorte
 UniformBlock section. `cull_geometry_slot_alloc` is a function in OoT and DKB; DKB inlines the address store into it
 as a loop.
 
-Its two allocations are rows of OoT's allocation table. The address store's report stays: Kokiri never runs the store, so no
-census covers its flush.
+Its two allocations are rows of OoT's allocation table. The points draw's program stores through the arrays' addresses
+into the block and only reads the arrays, so in OoT they are Upload. The translator still marks the arrays' binding
+written (the program stores through the global-memory fallback, which may reach any storage binding), so the back end
+would take their grains for the GPU's once a draw ran. OoT never enables the manager (its constructor sets flags 5; the
+slot allocator and the draw need bits 0 and 1), and the address store stops the game if it ever runs.
 
 ## NintendoWare Vfx3 attribute buffers
 

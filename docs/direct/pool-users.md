@@ -26,11 +26,11 @@ Two facts about the back end matter for every table below:
 | Question | Answer |
 |---|---|
 | System and data | gsys's geometry culling, made by `job_list_build_b` into the job list's +0x3b78. Two kinds of memory: per-view ubo objects (0x98 each, double-buffered), each an array of GeometryCullingUnitNum 8-byte GPU addresses; and one block of GeometryCullingBufferSize bytes (+0xb8) with an agl buffer over it (+0x28). |
-| CPU users | `cull_cpu_shapes` (the calc jobs, every frame) calls `cull_geometry_slot_alloc` per shape: a bump allocation in the block, then `cull_geometry_store_address` writes the slice's address into the view's array and adds to the view's count. |
-| GPU users | `cull_geometry_draw_view` draws a view's units as points and binds the address array as a storage buffer. Its program writes each shape's slice of the block through those addresses. The shape draws then read the slices. |
-| Flow per frame | CPU writes addresses, then the GPU draws points that write the block through those addresses, then the GPU's shape draws read the block. No CPU reader was found. |
-| Desktop match | Not as one claim. Split it: the block is GPU scratch (VRAM, `ubo_object_block_alloc_b` at 0x80ecdd24). The address arrays are Upload (`ubo_object_pool_alloc` at 0x80ecdcc0), with a reported write of count × 8 bytes in `cull_geometry_draw_view` before its draw. That report makes the arrays correct even if the program's storage binding counts as written. |
-| Confidence and census | Medium. The likely cause of the black scene under Readback: the program's address-array binding counts as written, the grains become the GPU's, and the CPU's new addresses never arrive. The check skips GPU-written ranges, so it stays clean. Confirm whether that binding counts as storage the program writes, and name the invalidate that the survey counted for this maker. |
+| CPU users | `cull_cpu_shapes` (the calc jobs) calls `cull_geometry_slot_alloc` per shape: a bump allocation in the block, then `cull_geometry_store_address` writes the slice's address into the view's array and adds to the view's count. |
+| GPU users | `cull_geometry_draw_view` draws a view's units as points and binds the address array as a storage buffer. Its program reads the addresses and writes each shape's slice of the block through them. The shape draws then read the slices. |
+| In OoT | Never enabled: the constructor sets the flags at +0x10c to 5, and both the slot allocator and the draw need bits 0 and 1. Outdoors at the Kokiri bridge, no address store and no draw in 45 s. |
+| Desktop match | The block is GPU scratch (VRAM, `ubo_object_block_alloc_b` at 0x80ecdd24). The arrays are CPU data the GPU only reads: Upload (`ubo_object_pool_alloc` at 0x80ecdcc0). Their small pool also holds the exposure record, which only GPU work writes and no CPU code reads. |
+| Open | The translator marks the arrays' binding written, because the program stores through the global-memory fallback, which may reach any storage binding. The back end would then take the arrays' grains for the GPU's after the first draw, and later addresses would not reach it. `games/oot/patches/pools.c` stops the game at an address store. |
 
 DKB has the same object: `cull_geometry_mgr_memory` (0x804c0d84), made by 0x804bd9cc.
 
@@ -38,23 +38,20 @@ DKB has the same object: `cull_geometry_mgr_memory` (0x804c0d84), made by 0x804b
 
 | Question | Answer |
 |---|---|
-| System and data | agl::utl::DepthBufferEx, the coarse occlusion grid: a double-buffered constants block (0x390), two grid slots (0x3970 each: the camera, 32 × 18 tile pairs, a frame stamp), and a 0x5b40 block. |
-| CPU users | At creation the CPU copies a template into each slot and zeroes the 0x5b40 block. Each frame, `report_reader_a` reads the newest slot whose stamp matches, into the object's own arrays. It writes nothing back to the slots. |
-| GPU users | The occlusion-grid dispatch writes the slot (header, grid, stamp); the GPU culling reads it in the same frame. |
-| Flow per frame | GPU writes slot N, then the CPU reads it one or two frames later; the stamp makes any age safe. |
-| Desktop match | Readback as it is. No CPU write of the slots after creation was found, and the creation writes arrive with the first copy. |
-| Confidence and census | Medium. Watch the slot pages after creation for a CPU writer, and the constants block: if a program binds it as written storage, the CPU's per-frame camera stops arriving. |
+| System and data | agl::utl::DepthBufferEx, the coarse occlusion grid: a double-buffered constants block (0x390, made 0x27b0 to hold a camera staging area per slot), two grid slots (0x3970 each: a 0x240-byte header, 32 × 18 cell pairs, a frame stamp at +0x1540, 0x2420 bytes of camera data at +0x1550), and a 0x5b40 block. |
+| CPU users | Each frame, `depth_grid_frame_begin` picks the slot, `depth_grid_camera_write` gives that slot's camera data, and `report_reader_a` reads the slot stamped one frame back, else the other stamped two frames back, into the object's own arrays. |
+| GPU users | `pass_occlusion_grid_gather` binds the slot and dispatches the grid programs: they read the camera data and write the header, the cells, the stamp, and 0x900 bytes at +0x20 of the camera data. The GPU culling reads the slot in the same frame. |
+| Order | The camera copy is recorded on the pass's command buffer before its first dispatch, so it lands before the programs read it (list order). The stamp tells the reader which frame a slot holds; at 60 fps the reader takes the slot of two frames back in nearly every frame. |
+| Desktop match | Slots Readback, constants Upload, the 0x5b40 block VRAM. `games/oot/patches/depth_grid.c` replaces the reader with host code that reads the copied-out slots, and the camera write with a write into the staging area plus a recorded buffer copy into the slot. |
 
 ## The query object (`depth_grid_buffers_create`)
 
 | Question | Answer |
 |---|---|
 | System and data | A 0x330 object that `texdata_model_procedural` keeps at +0xc80, made with 5000 and 5000. +0x8: 5000 records of 0x90 bytes, zeroed (the 0xb0000 pool). +0x180: 5000 × 16 bytes set to 1e6 (the 0x14000 pool). +0xf0: 7000 × 16 bytes, double-buffered (the 0x37000 block). +0x2a0: constants. A free list of 4999 ids. |
-| CPU users | `cull_gpu_dispatch` gathers up to 2000 pending queries a frame, writes their 16-byte records into the +0xf0 half, flushes, dispatches, and later invalidates and reads that half. |
-| GPU users | The dispatch's program reads the records and the constants, and keeps per-id state in +0x8 and +0x180 (the occlusion-culling program writes a 0x14000 buffer; see work/assets/native/readback.md). |
-| Flow per frame | CPU writes the query records, then the GPU culls and writes results, then the CPU reads them in a later frame. |
-| Desktop match | +0xf0 is Readback. +0x8 and +0x180 are VRAM. |
-| What blocked it | The CPU writes +0x8 and +0x180 only once, at creation, but after the allocation calls the claims were scoped to: the memset of the records (lr 0x8036672c) and the 1e6 fill of the state (lr 0x80366814). The census named both. With a pool made on another thread's frame, a submission's whole copy came first, and the state started at 0 instead of 1e6, so fewer queries were culled. A scope over the whole of `depth_grid_buffers_create` that names no kind now ends the maker's writes there. |
+| CPU users | `cull_gpu_dispatch` gathers up to 2000 pending queries a frame, writes their 16-byte records into the +0xf0 block's next copy, flushes, and dispatches. It reads nothing back. |
+| GPU users | The dispatch's program reads the records and the constants, and keeps per-id state in +0x8 and +0x180. |
+| Desktop match | +0xf0 is Upload (debug.claimuse: storage reads only); its invalidate after the flush is removed by a word patch. +0x8 and +0x180 are VRAM: the CPU writes them once, at creation, after their allocations, so a scope over the whole of `depth_grid_buffers_create` that names no kind ends the maker's writes there. |
 
 ## The GPU culling lists (`cull_gpu_object_a_create`, `cull_gpu_object_b_create`, `cull_gpu_results_create`)
 
@@ -137,9 +134,15 @@ traced yet.
 
 1. **The culling lists:** the resets are buffer clears recorded at the culling pass, and only the records the CPU reads
    are copied out (`nvn_claim_read`): object a is VRAM. Object b is claimed by maker, its task blocks VRAM (above).
-2. **GeometryCullingMgr split:** the views' arrays are Readback with each address store reported (their small pool also
-   holds the exposure record, written on the GPU only), the block VRAM.
+2. **GeometryCullingMgr split:** the views' arrays are Upload (the GPU only reads them; OoT never enables the
+   manager), the block VRAM.
 3. **Vfx3:** the plugin setters, the new-buffer fill and the dirty-range copy report their writes.
 4. **The probe module:** the storage block and both calc blocks are VRAM, their writers reported.
-5. **The depth grid:** its slots are Readback with the camera copy reported; the query's records and per-id state VRAM.
+5. **The depth grid:** its slots are Readback, read by host code; the camera is copied in by a buffer copy at the grid
+   pass; the query's input is Upload, its records and per-id state VRAM.
 6. **The per-frame dedicated pool:** open.
+7. **Object b's result blocks:** `cull_object_b_frame` reads a count from the current block of its result ring and
+   zeroes it when it is not 0, a CPU write into memory GPU work writes. The pass that writes the count and its order
+   against that reader are not established yet; at the Kokiri bridge the count stays 0.
+8. **`exposure_result_block_create`, `gpu_result_block_b_create`:** GPU work writes them; no CPU read or write of
+   them in 30 s at the Kokiri bridge, so their readers are not known.

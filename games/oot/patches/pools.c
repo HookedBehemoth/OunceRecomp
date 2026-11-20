@@ -123,8 +123,8 @@ PATCH_FUNC(0x831e5dd0, word(0xd503237f), body(0xf29cda637aa262e9), aapcs, x0, po
    Kokiri survey (nvn.log_pools, debug.claimuse) of each pool's binds, its page changes, and the CPU's invalidates of it
    (a CPU-cached pool the CPU invalidates is one whose GPU writes it reads). The makers still on layer 0 and why are in
    docs/direct/pool-claims.md ("OoT's gsys object blocks") ----
-   CPU readers of GPU results, each invalidated every frame: f_80366600's 0x37000 block (the depth grid's, in the
-   allocation table), f_80c54a20 (0x4000, texdata_model_procedural) and f_80ece560 (small result blocks): Readback */
+   CPU readers of GPU results, each invalidated every frame: f_80c54a20 (0x4000, texdata_model_procedural) and
+   f_80ece560 (small result blocks): Readback */
 PATCH_FUNC(0x80c54a20, word(0xd503237f), body(0x83adcb4a1ff38ae9), aapcs, x0, pools_80c54a20, orig) {
     CLAIM("f_80c54a20", NVN_CLAIM_READBACK);
 }
@@ -188,11 +188,16 @@ PATCH_FUNC(0x80c576b0, word(0xd503237f), body(0x006c33e34ee6fc7f), aapcs, x0, po
 }
 
 /* ---- gsys::GeometryCullingMgr (gpu_result_block_a_create, docs/direct/pool-users.md): per view, an array of the units'
-   GPU addresses that the calc jobs write each frame (cull_geometry_store_address, the only CPU write) and a draw binds as
-   storage (its program declares the binding written, so the grains are the GPU's): Readback, each store reported; the block
-   the GPU writes through those addresses (ubo_object_block_alloc_b at 0x80ecdd24): VRAM. The first view's allocation makes
-   the small pool other ubo objects share: exposure_light_readback's 0x90 exposure record lives there (gpu_readers.c) */
-PATCH_AT(0x834bfb24, word(0xf9000008), after, none, pools_geocull_address, as(x0, at)) { nvn_claim_write(at, 8); }
+   GPU addresses the CPU writes (cull_geometry_store_address) and a points draw binds as storage
+   (cull_geometry_draw_view), whose program stores through those addresses into the block (ubo_object_block_alloc_b at
+   0x80ecdd24, VRAM). The GPU only reads the arrays, so they are CPU data: Upload (the allocation table). Their small
+   pool also holds the exposure record, which only GPU work writes and no CPU code reads (gpu_readers.c). OoT never
+   enables the manager: its constructor sets flags 5 and both users need bits 0 and 1. If it ever runs, stop: the
+   translated program marks every storage binding written (it stores through the global-memory fallback), so the back
+   end would take the arrays' grains for the GPU's and the CPU's next addresses would not reach it */
+PATCH_AT(0x834bfb24, word(0xf9000008), before, none, pools_geocull_address) {
+    hos_fatal(NULL, "pools: GeometryCullingMgr stores a unit's address: the manager OoT never enabled runs (its arrays' claim assumes it does not)");
+}
 
 /* ---- NintendoWare Vfx3's resource pool (gsys_vfx_mgr_init, Upload): particle attribute buffers the draws bind as storage
    their programs write (the grains are the GPU's), which the CPU also writes (debug.poolcensus, Kokiri): reported.
@@ -230,17 +235,16 @@ PATCH_AT(0x81268558, word(0x94a7e786), after, none, pools_vfx_copy, as(x0, dst),
 
 /* ---- the depth grid: agl::utl::DepthBufferEx (depth_grid_slots_create) and the query object (depth_grid_buffers_create),
    claimed at their ubo_object_pool_alloc calls in the allocation table (docs/direct/pool-users.md). The grid's per-frame
-   constants (0x390 x2) and the query constants (0x80 x4, x2) are Upload; the two grid slots (0x3970: the GPU writes the
-   grid, report_reader_a reads the newest slot) Readback, with the CPU's per-frame camera copy into them (f_80365b70's memcpy of 0x2420 bytes at
-   +0x1550, from job_calc_runner) reported; the 0x5b40 block VRAM. The query records (5000 x 0x90, zeroed) and the per-id
-   state (5000 x 16, 1e6 each) are VRAM: the GPU's after their fill at creation, which follows their allocations inside
-   depth_grid_buffers_create (the scope below). The query's read block (0x80366788) is Readback */
+   constants (with the cameras' staging, x2) and the query constants (0x80 x4, x2) are Upload; the two grid slots (0x3970:
+   GPU work writes them, depth_grid.c reads them) Readback; the 0x5b40 block VRAM. The query records (5000 x 0x90,
+   zeroed) and the per-id state (5000 x 16, 1e6 each) are VRAM: the GPU's after their fill at creation, which follows
+   their allocations inside depth_grid_buffers_create (the scope below). The query's input block (+0xf0, 7000 x 16 bytes
+   x2: the records cull_gpu_dispatch writes each frame, which the culling dispatch only reads) is Upload */
 /* depth_grid_buffers_create fills its records (memset, 0x8036672c) and state (1e6, 0x80366814) after their allocations:
    a scope over the whole function, naming no kind, ends the maker's writes there */
 PATCH_FUNC(0x80366600, word(0xd503237f), body(0x54947c02491b4cf1), aapcs, x0, pools_query_object, orig) {
     CLAIM("depth_grid_buffers_create", NVN_CLAIM_NONE);
 }
-PATCH_AT(0x80365c00, word(0x94e3f1dc), after, none, pools_grid_camera, as(x0, dst)) { nvn_claim_write(dst, 0x2420); }
 
 /* job_list_build_b's 16.5 MB scratch (two pools through ubo_object_pool_alloc at 0x80c7dee4): GPU work reads 1.3 GB and
    writes 7.8 MB of it a present; the CPU only zeroes it once after making it (f_80c58d70's memset, reported): VRAM */
@@ -330,13 +334,14 @@ PATCH_AT(0x80c4e9d0, word(0xd63f0100), before, none, pools_probe_records_flush) 
    (x30 at their entry); a call no row names takes the claims around it. A row is a BL's return address and the BL's
    word, checked against the image at the first allocation of a run ---- */
 static const struct { uint64_t ret; uint32_t bl; int kind; const char *by; } alloc_sites[] = {
-    /* depth_grid_buffers_create's read block: invalidated and read every frame */
-    {0x8036678c, 0x9406eb8a, NVN_CLAIM_READBACK, "f_80366600 read block"},
+    /* depth_grid_buffers_create's query input: written by the CPU each frame, only read by the culling dispatch */
+    {0x8036678c, 0x9406eb8a, NVN_CLAIM_UPLOAD, "depth_grid_buffers_create query input"},
     /* the query constants; the query records and per-id state, filled inside the maker's scope */
     {0x80366698, 0x9406ebc7, NVN_CLAIM_UPLOAD, "depth_grid_buffers_create constants"},
     {0x803666d4, 0x9406ebb8, NVN_CLAIM_VRAM, "depth_grid_buffers_create records"},
     {0x803667c8, 0x9406eb7b, NVN_CLAIM_VRAM, "depth_grid_buffers_create state"},
-    /* DepthBufferEx: the per-frame constants, the two grid slots report_reader_a reads, the 0x5b40 block */
+    /* DepthBufferEx: the per-frame constants and the cameras' staging, the two grid slots depth_grid.c reads, the 0x5b40
+       block */
     {0x80c5a8e0, 0x97e31b35, NVN_CLAIM_UPLOAD, "depth_grid_slots_create constants"},
     {0x80c5aa2c, 0x97e31ae2, NVN_CLAIM_READBACK, "depth_grid_slots_create slots"},
     {0x80c5aa9c, 0x97e31ac6, NVN_CLAIM_READBACK, "depth_grid_slots_create slots"},
@@ -344,8 +349,9 @@ static const struct { uint64_t ret; uint32_t bl; int kind; const char *by; } all
     /* culling object b's two result blocks, read by f_80586fd0 once their submission completed */
     {0x80c597e4, 0x97e31f74, NVN_CLAIM_READBACK, "cull_gpu_object_b_create results"},
     {0x80c59828, 0x97e31f63, NVN_CLAIM_READBACK, "cull_gpu_object_b_create results"},
-    /* GeometryCullingMgr: the views' address arrays (their pool also holds the exposure record); the block the GPU writes */
-    {0x80ecdcc4, 0x97d94e3c, NVN_CLAIM_READBACK, "GeometryCullingMgr views"},
+    /* GeometryCullingMgr: the views' address arrays, CPU data the GPU reads (their pool also holds the exposure record);
+       the block the GPU writes */
+    {0x80ecdcc4, 0x97d94e3c, NVN_CLAIM_UPLOAD, "GeometryCullingMgr views"},
     {0x80ecdd28, 0x97d952fb, NVN_CLAIM_VRAM, "GeometryCullingMgr block"},
     /* job_list_build_b's 16.5 MB scratch: GPU work's, the CPU's one zeroing reported */
     {0x80c7dee8, 0x97e28db3, NVN_CLAIM_VRAM, "job_list_build_b scratch"},
