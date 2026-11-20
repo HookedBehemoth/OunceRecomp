@@ -72,6 +72,7 @@ struct Frame {
     Mem* shot_mem = nullptr;
     void* shot_map = nullptr;
     int64_t shot_present = 0;   // (0: none waiting)
+    int64_t map_present = 0;   // (the waiting brightness map's present, 0: none)
     uint32_t shot_w = 0, shot_h = 0;   // (the waiting shot's size: the presented image's shape, its long side kShotMax)
 };
 
@@ -80,6 +81,9 @@ struct Frame {
 // scaled into a 1280x720 RGBA8 image and copied into the frame slot's buffer; once that slot's fence has passed (three
 // presents later, where the present waits for it anyway) the pixels go to <dir>/vk_<present>.png on a thread of its own.
 // The image and the three buffers are made at the first shot; nothing is made or recorded when shots are off.
+// flicker_from: for flicker_presents presents from that one, every present is read back the same way and only its
+// brightness map is kept, a line of <dir>/flicker.txt: the present, then the mean grey (0..255) of 16 x 9 cells, rows
+// from the top (the smoke test counts single-present glitches in it).
 constexpr uint32_t kShotMax = 1280;   // (a shot's long side; the shot image and buffers hold kShotMax x kShotMax)
 std::string shot_dir;
 int shot_every = 0;
@@ -262,9 +266,30 @@ bool shots_ready() {
     return true;
 }
 
+void map_write(const Frame& f) {
+    static FILE* out = std::fopen((shot_dir + "/flicker.txt").c_str(), "w");
+    if (!out) return;
+    const uint8_t* px = (const uint8_t*)f.shot_map;
+    std::fprintf(out, "%lld", (long long)f.map_present);
+    for (uint32_t cy = 0; cy < 9; cy++)
+        for (uint32_t cx = 0; cx < 16; cx++) {
+            uint64_t sum = 0, n = 0;   // (every fourth pixel each way: cheap on the present thread)
+            for (uint32_t y = cy * f.shot_h / 9; y < (cy + 1) * f.shot_h / 9; y += 4)
+                for (uint32_t x = cx * f.shot_w / 16; x < (cx + 1) * f.shot_w / 16; x += 4) {
+                    const uint8_t* p = px + ((size_t)y * f.shot_w + x) * 4;
+                    sum += (p[0] * 19595u + p[1] * 38470u + p[2] * 7471u + 0x8000u) >> 16, n++;
+                }
+            std::fprintf(out, " %llu", (unsigned long long)(n ? (sum + n / 2) / n : 0));
+        }
+    std::fputc('\n', out);
+    std::fflush(out);
+}
+
 void shot_write(Frame& f) {   // (its fence has passed)
-    if (!f.shot_present) return;
+    if (!f.shot_present && !f.map_present) return;
     mem_invalidate(f.shot_mem);
+    if (f.map_present) map_write(f), f.map_present = 0;
+    if (!f.shot_present) return;
     auto px = std::make_shared<std::vector<uint8_t>>((const uint8_t*)f.shot_map, (const uint8_t*)f.shot_map + (size_t)f.shot_w * f.shot_h * 4);
     char path[1200];
     std::snprintf(path, sizeof path, "%s/vk_%06lld.png", shot_dir.c_str(), (long long)f.shot_present);
@@ -504,6 +529,8 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
     shot_write(f);   // (M4d: the shot this slot took three presents ago)
     const int64_t number = ++run_count;
     const bool shot = shot_every && number % shot_every == 0 && (dev.offscreen || swap_src) && shots_ready();
+    const int64_t map_from = shot_every ? setting_int(SET_FLICKER_FROM) : 0;
+    const bool map = map_from && number >= map_from && number < map_from + setting_int(SET_FLICKER_PRESENTS) && (dev.offscreen || swap_src) && shots_ready();
     uint32_t index = 0;
     VkImage dst = offscreen;
     if (!dev.offscreen) {
@@ -562,7 +589,9 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
         b.dstOffsets[1] = {(int)(rect.x + rect.w), (int)(rect.y + rect.h), 1};
         vkCmdBlitImage(f.cmd, src->image, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
     }
-    if (shot) shot_record(f, dst), f.shot_present = number;
+    if (shot || map) shot_record(f, dst);
+    if (shot) f.shot_present = number;
+    if (map) f.map_present = number;
     if (!dev.offscreen)
         barrier(f.cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                 VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);

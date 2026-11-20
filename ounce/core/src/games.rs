@@ -55,6 +55,14 @@ pub struct Test {
     pub seconds: u64,
     /// the presents left out before pictures are compared (the load differs run to run)
     pub smoke_skip: u32,
+    /// the last present whose picture is compared (none: the run's last; a run ends on wall time, so set it, below
+    /// what every run reaches, for the same shots in every run)
+    #[serde(default)]
+    pub smoke_last: Option<u32>,
+    /// how many presents apart a shot and a golden shot it is compared with may be (a scene that moves while the
+    /// player stands still: present N is not the same game time in two runs)
+    #[serde(default)]
+    pub smoke_window: u32,
     /// the run's settings, NAME=VALUE (as `ounce run --set`); `{golden}` is this test's golden folder
     #[serde(default)]
     pub set: Vec<String>,
@@ -63,9 +71,9 @@ pub struct Test {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TestsFile {
-    /// the test `ounce test <game>` runs without --name
+    /// the tests `ounce test <game>` runs without --name, in turn
     #[serde(default)]
-    default: Option<String>,
+    default: Vec<String>,
     #[serde(default)]
     tests: BTreeMap<String, Test>,
 }
@@ -115,8 +123,8 @@ pub struct Game {
     pub title: String,
     /// games/<name>/tests.toml's smoke tests
     pub tests: BTreeMap<String, Test>,
-    /// the test `ounce test` runs by default
-    pub default_test: Option<String>,
+    /// the tests `ounce test` runs by default
+    pub default_tests: Vec<String>,
     /// games/<name>/profile.toml's scenes, in the file's order
     pub scenes: Vec<(String, Scene)>,
 }
@@ -156,7 +164,7 @@ impl Game {
             // (the executable's file name on this system: Windows runs only a name ending in .exe)
             exe: if cfg!(windows) { format!("{}.exe", raw.exe) } else { raw.exe },
             tests: tests.tests,
-            default_test: tests.default,
+            default_tests: tests.default,
             scenes,
         })
     }
@@ -177,7 +185,7 @@ mod tests {
         for n in &names {
             let g = Game::load(&repo(), n).unwrap();
             assert!(!g.exe.is_empty());
-            if let Some(t) = &g.default_test {
+            for t in &g.default_tests {
                 assert!(g.tests.contains_key(t), "{n}: the default test {t} is not one of its tests");
             }
             for (t, d) in &g.tests {

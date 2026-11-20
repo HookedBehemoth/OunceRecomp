@@ -2,9 +2,9 @@
 //!
 //! Against the test's golden folder (the data folder's `<game>/golden/<test>/`: golden.json, known.txt) it checks:
 //! - fatal signs in log.txt (device lost, Vulkan errors, crashes, traps) and a run that stopped presenting;
-//! - pictures from present `skip` on: a 64-bit DCT perceptual hash of each screenshot against the golden runs' shot of
-//!   the same present (Hamming distance; two near-black shots are equal, one black and one not a failure), and its
-//!   colours in a 16 x 9 thumbnail, which catch a missing layer the hash does not (Kokiri's grass);
+//! - pictures from present `skip` through `last` (Span): a 64-bit DCT perceptual hash of each screenshot against the
+//!   golden runs' shots near the same present (Hamming distance; two near-black shots are equal, one black and one not
+//!   a failure), and its colours in a 16 x 9 thumbnail, which catch a missing layer the hash does not (Kokiri's grass);
 //! - rough numbers: steady fps and replay times from the renderer's log lines, peak RSS, the least free and the most
 //!   shared memory; shown beside the golden run's;
 //! - warning and error groups: log lines that look like one, normalised (numbers and addresses masked), less the known
@@ -31,6 +31,13 @@ const THUMB_W: usize = 16;
 const THUMB_H: usize = 9;
 const CELL_BAD: u8 = 12;
 const CELLS_BAD: usize = 8;
+/// A single-present glitch (shots/flicker.txt, the flicker_from setting): a present whose brightness jumps against the
+/// present before it and comes back at the one after, by more than GLITCH_FRAME of the whole frame's mean, or by more
+/// than GLITCH_CELL grey levels in GLITCH_CELLS of the 16 x 9 cells. A layer drawn one present and missing the next
+/// (vegetation culled from an unwritten list) does this; motion and fades move one way.
+const GLITCH_FRAME: f64 = 0.015;
+const GLITCH_CELL: i32 = 12;
+const GLITCH_CELLS: usize = 4;
 
 struct Patterns {
     fatal: Regex,
@@ -238,6 +245,36 @@ fn shots(run: &Path) -> BTreeMap<u64, Shot> {
     out
 }
 
+/// The run's single-present glitches (see GLITCH_FRAME): (presents mapped, the glitches' presents). None: no map.
+fn glitches(run: &Path) -> Option<(usize, Vec<u64>)> {
+    let maps: BTreeMap<u64, Vec<i32>> = lines(&run.join("shots/flicker.txt"))
+        .iter()
+        .filter_map(|l| {
+            let v: Vec<i64> = l.split_whitespace().map(|w| w.parse().ok()).collect::<Option<_>>()?;
+            (v.len() == 1 + THUMB_W * THUMB_H).then(|| (v[0] as u64, v[1..].iter().map(|&x| x as i32).collect()))
+        })
+        .collect();
+    if maps.is_empty() {
+        return None;
+    }
+    Some((maps.len(), glitch_presents(&maps)))
+}
+
+/// The presents of `maps` (present -> its cells' grey) that jump against both neighbours and come back.
+fn glitch_presents(maps: &BTreeMap<u64, Vec<i32>>) -> Vec<u64> {
+    // (how far x moved from a to b and back to c: 0 unless the two moves go opposite ways)
+    let back = |a: f64, b: f64, c: f64| if (b - a) * (c - b) < 0.0 { (b - a).abs().min((c - b).abs()) } else { 0.0 };
+    let mean = |m: &[i32]| m.iter().map(|&x| x as f64).sum::<f64>() / m.len() as f64;
+    maps.iter()
+        .filter_map(|(&p, m)| {
+            let (a, c) = (maps.get(&p.checked_sub(1)?)?, maps.get(&(p + 1))?);
+            let frame = back(mean(a), mean(m), mean(c)) > GLITCH_FRAME * mean(m).max(1.0);
+            let cells = (0..m.len()).filter(|&i| back(a[i] as f64, m[i] as f64, c[i] as f64) > GLITCH_CELL as f64).count();
+            (frame || cells >= GLITCH_CELLS).then_some(p)
+        })
+        .collect()
+}
+
 fn lines(path: &Path) -> Vec<String> {
     let raw = std::fs::read(path).unwrap_or_default();
     String::from_utf8_lossy(&raw).lines().map(String::from).collect()
@@ -342,9 +379,21 @@ fn show(v: Option<&Value>) -> String {
     }
 }
 
+/// Which shots a verdict compares: those from present `skip` through `last` (None: the run's last), each against the
+/// golden runs' shots (from `skip` on) within `window` presents of its own. A run ends on wall time, so how many
+/// presents it reaches varies; `last` keeps the compared shots the same in every run. Present N is not the same game
+/// time in two runs (the load's length varies), so a scene that moves while the player stands still (OoT's Navi) needs
+/// a window.
+#[derive(Clone, Copy)]
+pub struct Span {
+    pub skip: u64,
+    pub last: Option<u64>,
+    pub window: u64,
+}
+
 /// `record`: the run joins the golden set (`reset`: the set starts anew with it). Returns the verdict's lines and
-/// whether it passed; `skip` presents are left out before pictures are compared.
-pub fn verdict(run: &Path, gd: &Path, skip: u64, record: bool, reset: bool) -> Result<(Vec<String>, bool), String> {
+/// whether it passed.
+pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> Result<(Vec<String>, bool), String> {
     let p = Patterns::new();
     std::fs::create_dir_all(gd).map_err(|e| format!("{}: {e}", gd.display()))?;
     let num = numbers(&p, run);
@@ -354,7 +403,12 @@ pub fn verdict(run: &Path, gd: &Path, skip: u64, record: bool, reset: bool) -> R
     if record {
         let mut runs = if reset { Vec::new() } else { golden_runs(gd) };
         let shots: Map<String, Value> = sh.iter().map(|(k, (h, m, t))| (k.to_string(), json!([h, m, t]))).collect();
-        runs.push(json!({ "numbers": num, "shots": shots }));
+        let mut r = json!({ "numbers": num, "shots": shots });
+        let flicker = glitches(run).map(|(_, g)| g.len());
+        if let Some(f) = flicker {
+            r["flicker"] = json!(f);
+        }
+        runs.push(r);
         let n = runs.len();
         let text = serde_json::to_string_pretty(&json!({ "runs": runs })).map_err(|e| e.to_string())?;
         std::fs::write(gd.join("golden.json"), text).map_err(|e| format!("{}: {e}", gd.display()))?;
@@ -368,7 +422,13 @@ pub fn verdict(run: &Path, gd: &Path, skip: u64, record: bool, reset: bool) -> R
         }
         use std::io::Write;
         std::fs::OpenOptions::new().create(true).append(true).open(gd.join("known.txt")).and_then(|mut f| f.write_all(add.as_bytes())).map_err(|e| e.to_string())?;
-        out.push(format!("golden recorded ({n} golden run(s) now): {} shots, {} warning groups as known; {}", sh.len(), g.len(), Value::Object(num)));
+        out.push(format!(
+            "golden recorded ({n} golden run(s) now): {} shots, {}{} warning groups as known; {}",
+            sh.len(),
+            flicker.map_or(String::new(), |f| format!("{f} single-present glitches, ")),
+            g.len(),
+            Value::Object(num)
+        ));
         if !fatal.is_empty() {
             out.push(format!("NOTE: the golden run has fatal lines:\n  {}", fatal.join("\n  ")));
         }
@@ -388,19 +448,22 @@ pub fn verdict(run: &Path, gd: &Path, skip: u64, record: bool, reset: bool) -> R
             Some((k.parse().ok()?, (v.get(0).and_then(Value::as_u64), v.get(1).and_then(Value::as_f64).unwrap_or(0.0), t)))
         }).collect()
     };
-    if let Some(last) = gruns.last() {
-        // (several golden runs: a shot passes when it is close to any, so a scene's own motion is in the set)
+    if !gruns.is_empty() {
+        // (several golden runs, and the golden shots within span.window presents: a shot passes when it is close to
+        // any of them, so a scene's own motion is in the set)
         let gsets: Vec<_> = gruns.iter().map(set_of).collect();
-        let gs = set_of(last);
-        let mut common: Vec<u64> = gs.keys().filter(|p| **p >= skip && sh.contains_key(p)).copied().collect();
-        common.sort();
-        let (mut bad, mut worst) = (Vec::new(), (0u32, None::<u64>));
+        let in_span = |p: u64| p >= span.skip && span.last.is_none_or(|l| p <= l);
+        let expected: std::collections::BTreeSet<u64> = gsets.iter().flat_map(|g| g.keys().copied()).filter(|p| in_span(*p)).collect();
+        let common: Vec<u64> = sh.keys().copied().filter(|p| in_span(*p)).collect();
+        let past = sh.keys().filter(|p| span.last.is_some_and(|l| **p > l)).count();
+        let near = |pr: u64| gsets.iter().flat_map(|g| g.iter()).filter(move |(gp, _)| **gp >= span.skip && gp.abs_diff(pr) <= span.window).map(|(_, s)| s);
+        let (mut bad, mut worst, mut alone) = (Vec::new(), (0u32, None::<u64>), 0usize);
         // (the colours: shots compared, the worst shot's cells off and its present; golden runs older than the
         // thumbnails have none)
         let (mut ccount, mut cworst) = (0usize, (0usize, None::<u64>));
         for &pr in &common {
             let (h, m, ref t) = sh[&pr];
-            let off = gsets.iter().filter_map(|g| cells_off(t, &g.get(&pr)?.2)).min();
+            let off = near(pr).filter_map(|g| cells_off(t, &g.2)).min();
             if let Some(off) = off {
                 ccount += 1;
                 if cworst.1.is_none() || off > cworst.0 {
@@ -411,8 +474,7 @@ pub fn verdict(run: &Path, gd: &Path, skip: u64, record: bool, reset: bool) -> R
                 }
             }
             let mut best: Option<(u32, Option<String>)> = None;
-            for gset in &gsets {
-                let Some(&(gh, gm, _)) = gset.get(&pr) else { continue };
+            for &(gh, gm, _) in near(pr) {
                 let why = match (h, gh) {
                     (None, _) | (_, None) => (99, Some("unreadable".to_string())),
                     _ if m < DARK && gm < DARK => (0, None),
@@ -426,7 +488,11 @@ pub fn verdict(run: &Path, gd: &Path, skip: u64, record: bool, reset: bool) -> R
                     best = Some(why);
                 }
             }
-            let (d, why) = best.unwrap();
+            // (no golden shot near it: not compared, and said so)
+            let Some((d, why)) = best else {
+                alone += 1;
+                continue;
+            };
             if d < 98 && (worst.1.is_none() || d > worst.0) {
                 worst = (d, Some(pr));
             }
@@ -435,15 +501,24 @@ pub fn verdict(run: &Path, gd: &Path, skip: u64, record: bool, reset: bool) -> R
             }
         }
         bad.sort();
-        let missing = gs.keys().filter(|p| **p >= skip && !sh.contains_key(p)).count();
+        let missing = expected.iter().filter(|p| !sh.contains_key(p)).count();
+        let mut notes = String::new();
+        if missing > 0 {
+            notes.push_str(&format!(", {missing} golden shots missing"));
+        }
+        if alone > 0 {
+            notes.push_str(&format!(", {alone} without a golden shot near them (not compared)"));
+        }
+        if past > 0 {
+            notes.push_str(&format!(", {past} after present {} (not compared)", span.last.unwrap_or(0)));
+        }
         out.push(format!(
-            "pictures: {} compared against {} golden run(s), worst distance {} (present {}), {} bad{}",
-            common.len(),
+            "pictures: {} compared against {} golden run(s), worst distance {} (present {}), {} bad{notes}",
+            common.len() - alone,
             gsets.len(),
             worst.0,
             worst.1.map_or("-".into(), |p| p.to_string()),
             bad.len(),
-            if missing > 0 { format!(", {missing} golden shots missing") } else { String::new() }
         ));
         out.push(match cworst.1 {
             Some(p) => format!("colours: {ccount} compared, worst {} of {} cells off (present {p}); bad from {CELLS_BAD}", cworst.0, THUMB_W * THUMB_H),
@@ -455,11 +530,25 @@ pub fn verdict(run: &Path, gd: &Path, skip: u64, record: bool, reset: bool) -> R
         if !bad.is_empty() {
             fails.push("pictures");
         }
-        if missing > 0 && missing > gs.len() / 4 {
+        if missing > 0 && missing > expected.len() / 4 {
             fails.push("stall (few shots)");
         }
     } else {
         out.push("pictures: no golden run (ounce test <game> --golden records one)".into());
+    }
+    if let Some((n, g)) = glitches(run) {
+        let most = gruns.iter().filter_map(|r| r.get("flicker").and_then(Value::as_u64)).max();
+        let at: Vec<String> = g.iter().take(8).map(u64::to_string).collect();
+        out.push(format!(
+            "flicker: {} single-present glitches in {n} presents{} (golden at most {}){}",
+            g.len(),
+            if at.is_empty() { String::new() } else { format!(" at {}", at.join(", ")) },
+            most.map_or("-".into(), |m| m.to_string()),
+            if most.is_none() { "; no golden run has a count" } else { "" }
+        ));
+        if most.is_some_and(|m| g.len() as u64 > m) {
+            fails.push("flicker");
+        }
     }
     let gn = gruns.last().and_then(|r| r.get("numbers")).and_then(Value::as_object);
     out.push(format!(
@@ -512,6 +601,51 @@ mod tests {
         assert_eq!(cells_off(&ta, &ta), Some(0));
         assert_eq!(cells_off(&ta, &tb), Some(THUMB_W * 3));
         assert_eq!(cells_off(&ta, ""), None);
+    }
+
+    /// a run folder with flat shots: (present, colour)
+    fn run_of(dir: &Path, shots: &[(u64, [u8; 3])]) {
+        std::fs::create_dir_all(dir.join("shots")).unwrap();
+        for &(p, c) in shots {
+            let f = std::fs::File::create(dir.join(format!("shots/vk_{p:06}.png"))).unwrap();
+            let mut e = png::Encoder::new(std::io::BufWriter::new(f), 32, 18);
+            e.set_color(png::ColorType::Rgb);
+            e.write_header().unwrap().write_image_data(&c.repeat(32 * 18)).unwrap();
+        }
+    }
+
+    #[test]
+    fn shots_are_compared_within_the_span_and_the_window() {
+        let tmp = std::env::temp_dir().join(format!("ounce-smoke-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let (a, b, c) = ([40, 90, 30], [90, 40, 30], [200, 200, 200]);
+        let gd = tmp.join("golden");
+        run_of(&tmp.join("g"), &[(120, c), (240, a), (360, b), (480, a)]);
+        verdict(&tmp.join("g"), &gd, Span { skip: 200, last: None, window: 0 }, true, false).unwrap();
+        // (the scene's motion a present later than in the golden run, and one run longer than the other)
+        run_of(&tmp.join("r1"), &[(120, a), (240, b), (360, a), (480, b), (600, c)]);
+        run_of(&tmp.join("r2"), &[(120, a), (240, b), (360, a), (480, b)]);
+        let span = Span { skip: 200, last: Some(480), window: 120 };
+        let (l1, ok1) = verdict(&tmp.join("r1"), &gd, span, false, false).unwrap();
+        let (l2, ok2) = verdict(&tmp.join("r2"), &gd, span, false, false).unwrap();
+        assert!(ok1 && ok2, "{l1:?} {l2:?}");
+        assert!(l1[1].starts_with("pictures: 3 compared") && l1[1].ends_with(", 1 after present 480 (not compared)"), "{l1:?}");
+        assert!(l2[1].starts_with("pictures: 3 compared") && l2[1].ends_with("0 bad"), "{l2:?}");
+        // (without the window, the same present only: the moved scene is bad)
+        let (l3, ok3) = verdict(&tmp.join("r1"), &gd, Span { window: 0, ..span }, false, false).unwrap();
+        assert!(!ok3 && l3[1].contains("3 bad"), "{l3:?}");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn a_glitch_jumps_against_both_neighbours_and_comes_back() {
+        let flat = |v: i32| vec![v; THUMB_W * THUMB_H];
+        let mut ivy = flat(60);
+        ivy[..GLITCH_CELLS].fill(30);
+        // (a fade one way, then one present without the ivy's cells, then one darker as a whole)
+        let maps: BTreeMap<u64, Vec<i32>> =
+            [(1, flat(60)), (2, flat(62)), (3, flat(64)), (4, flat(64)), (5, ivy), (6, flat(64)), (7, flat(64)), (8, flat(50)), (9, flat(64)), (10, flat(64)), (12, flat(10))].into_iter().collect();
+        assert_eq!(glitch_presents(&maps), vec![5, 8]);
     }
 
     #[test]

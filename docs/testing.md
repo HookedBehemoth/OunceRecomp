@@ -100,14 +100,15 @@ larger file overflows it.
 
 The smoke test answers one question: did anything break? It stands in one scene and prints a verdict of about ten
 lines. The tests are in `games/<game>/tests.toml`; each names its length and its settings, and a test that starts in a
-scene keeps its overlay beside its golden data. DKB's test drives a new game with scripted input (`input.script`):
+scene keeps its overlay beside its golden data. `ounce test <game>` runs the file's default tests in turn: for OoT,
+Link's house (`kokiri`) and the bridge out of Kokiri Forest (`kokiri_outdoor`, where grass and ivy are drawn). DKB's test drives a new game with scripted input (`input.script`):
 A at the mode select, then Y through the punching tutorial into the mining tunnel.
 
-1. Once per build, with no switches, record a golden run. Record two or three for a scene that moves while you stand
-   still.
+1. Once per build, with no switches, record a golden run of each test. Record two or three for a scene that moves
+   while you stand still.
 
    ```sh
-   ounce test oot --golden --exclusive
+   ounce test oot --name <test> --golden --exclusive
    ```
 
 2. Run the test, with or without switches:
@@ -118,8 +119,20 @@ A at the mode select, then Y through the punching tutorial into the mining tunne
 
 The verdict lists fatal log lines, screenshots whose perceptual hash differs from every golden run's by more than 12
 of 64 bits or whose colours differ in 8 or more of 144 cells (a 16 x 9 thumbnail, a cell off by more than 12 in a
-channel), rough numbers beside the golden run's (frame rate, replay times, memory), and warning groups that are not
-in the test's `known.txt`. It ends with `VERDICT: PASS` or `VERDICT: FAIL (<why>)`, and `ounce test` exits with 1 on a
+channel), single-present glitches, rough numbers beside the golden run's (frame rate, replay times, memory), and
+warning groups that are not in the test's `known.txt`.
+
+A run ends on wall time, so the number of presents it reaches varies. The test compares the screenshots from
+`smoke_skip` through `smoke_last`, a present every run reaches, so every run compares the same shots; later shots are
+reported as not compared. Present N is not the same moment of the scene in two runs, because the load takes a
+different time, and things move while the player stands still (Navi flies about). `smoke_window` lets a shot match
+any golden shot up to that many presents away.
+
+The flicker check catches a layer that is missing or wrong for one present at a time, which shots every 120 presents
+miss. A test that sets `flicker_from=<present>` ([Switches](switches.md)) has the renderer write a 16 x 9 brightness
+map of each of the 600 presents from there. A glitch is a present that jumps against the present before it and
+comes back at the one after: by more than 1.5% of the whole frame, or by more than 12 grey levels in 4 or more cells.
+The verdict prints `flicker: N single-present glitches` and fails when N is more than any golden run had. It ends with `VERDICT: PASS` or `VERDICT: FAIL (<why>)`, and `ounce test` exits with 1 on a
 failure. Read the verdict, not the log. The colours catch a layer that goes without changing the
 picture's shapes, such as Kokiri's grass, which the hash misses; golden runs recorded before the thumbnails have none
 and are compared by hash only. `--keep-shots` keeps the screenshots, and `--golden-reset` starts the golden

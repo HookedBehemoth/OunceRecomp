@@ -203,20 +203,20 @@ pub fn run(args: &[String]) {
 }
 
 /// `ounce test <game> [--name T] [--golden | --golden-reset] [--keep-shots] [--set NAME=VALUE]...`: the smoke test T
-/// of games/<game>/tests.toml. One headless run with the test's settings, then the verdict (smoke.rs) against the data
-/// folder's `<game>/golden/<T>/` (--golden adds the run to the golden set, --golden-reset starts the set with it).
-/// `--golden-kept` adds the test's last run, kept with --keep-shots and checked by eye, without a new run.
-/// Exits 0 when it passes.
+/// of games/<game>/tests.toml (without --name: its default tests, in turn). One headless run each with the test's
+/// settings, then the verdict (smoke.rs) against the data folder's `<game>/golden/<T>/` (--golden adds the run to the
+/// golden set, --golden-reset starts the set with it). `--golden-kept` adds the test's last run, kept with --keep-shots
+/// and checked by eye, without a new run. Exits 0 when every test passes.
 pub fn test(args: &[String]) {
     let (layout, game, rest) = game_args("test", args);
     let config = config();
-    let (mut name, mut golden, mut reset, mut keep, mut set) = (game.default_test.clone(), false, false, false, Vec::new());
+    let (mut names, mut golden, mut reset, mut keep, mut set) = (game.default_tests.clone(), false, false, false, Vec::new());
     let mut kept = false;
     let mut it = rest.iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
         match a.as_str() {
-            "--name" => name = Some(val()),
+            "--name" => names = vec![val()],
             "--golden" => golden = true,
             "--golden-reset" => (golden, reset) = (true, true),
             "--keep-shots" => keep = true,
@@ -229,44 +229,57 @@ pub fn test(args: &[String]) {
     if tests.is_empty() {
         fail(format!("test: {} has no smoke tests (games/{}/tests.toml)", game.name, game.name));
     }
-    let Some(name) = name else { fail(format!("test: games/{}/tests.toml names no default test: pass --name, one of {}", game.name, tests.join(", "))) };
-    let Some(t) = game.tests.get(&name) else {
-        fail(format!("test: no test {name} for {} (games/{}/tests.toml has {})", game.name, game.name, tests.join(", ")))
-    };
-    let gd = layout.golden(&config).join(&name);
-    if kept {
-        let dir = layout.run_dir(&format!("test-{name}"));
-        if !dir.join("shots").is_dir() {
-            fail(format!("test: {} has no shots (run with --keep-shots first)", dir.display()));
+    if names.is_empty() {
+        fail(format!("test: games/{}/tests.toml names no default test: pass --name, one of {}", game.name, tests.join(", ")));
+    }
+    if names.len() > 1 && (golden || kept) {
+        fail(format!("test: --golden and --golden-kept are for one test: pass --name, one of {}", names.join(", ")));
+    }
+    let mut pass = true;
+    for name in &names {
+        let Some(t) = game.tests.get(name) else {
+            fail(format!("test: no test {name} for {} (games/{}/tests.toml has {})", game.name, game.name, tests.join(", ")))
+        };
+        if names.len() > 1 {
+            println!("== {name}");
         }
-        let (lines, _) = crate::smoke::verdict(&dir, &gd, t.smoke_skip as u64, true, false).unwrap_or_else(|e| fail(e));
+        let span = crate::smoke::Span { skip: t.smoke_skip as u64, last: t.smoke_last.map(u64::from), window: t.smoke_window as u64 };
+        let gd = layout.golden(&config).join(name);
+        if kept {
+            let dir = layout.run_dir(&format!("test-{name}"));
+            if !dir.join("shots").is_dir() {
+                fail(format!("test: {} has no shots (run with --keep-shots first)", dir.display()));
+            }
+            let (lines, _) = crate::smoke::verdict(&dir, &gd, span, true, false).unwrap_or_else(|e| fail(e));
+            for l in &lines {
+                println!("{l}");
+            }
+            return;
+        }
+        let gds = gd.to_string_lossy();
+        let mut settings: Vec<(String, String)> = t.set.iter().map(|s| switch(&s.replace("{golden}", &gds))).collect();
+        settings.extend(set.iter().cloned());
+        let o = ounce_core::run::Options {
+            headless: true,
+            seconds: Some(t.seconds),
+            name: Some(format!("test-{name}")),
+            shot_every: Some(120),
+            set: settings,
+            ..Default::default()
+        };
+        let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
+        std::fs::write(r.dir.join("run.out"), format!("{}\n", r.summary)).unwrap_or_else(|e| fail(e));
+        // (the saves and caches the run made)
+        let _ = std::fs::remove_dir_all(r.dir.join("user"));
+        let (lines, ok) = crate::smoke::verdict(&r.dir, &gd, span, golden, reset).unwrap_or_else(|e| fail(e));
         for l in &lines {
             println!("{l}");
         }
-        return;
-    }
-    let gds = gd.to_string_lossy();
-    let mut settings: Vec<(String, String)> = t.set.iter().map(|s| switch(&s.replace("{golden}", &gds))).collect();
-    settings.extend(set);
-    let o = ounce_core::run::Options {
-        headless: true,
-        seconds: Some(t.seconds),
-        name: Some(format!("test-{name}")),
-        shot_every: Some(120),
-        set: settings,
-        ..Default::default()
-    };
-    let r = ounce_core::run::run(&layout, &config, &game, &o).unwrap_or_else(|e| fail(e));
-    std::fs::write(r.dir.join("run.out"), format!("{}\n", r.summary)).unwrap_or_else(|e| fail(e));
-    // (the saves and caches the run made)
-    let _ = std::fs::remove_dir_all(r.dir.join("user"));
-    let (lines, pass) = crate::smoke::verdict(&r.dir, &gd, t.smoke_skip as u64, golden, reset).unwrap_or_else(|e| fail(e));
-    for l in &lines {
-        println!("{l}");
-    }
-    let _ = std::fs::write(r.dir.join("verdict.txt"), lines.join("\n") + "\n");
-    if !keep && !golden {
-        let _ = std::fs::remove_dir_all(r.dir.join("shots"));
+        let _ = std::fs::write(r.dir.join("verdict.txt"), lines.join("\n") + "\n");
+        if !keep && !golden {
+            let _ = std::fs::remove_dir_all(r.dir.join("shots"));
+        }
+        pass &= ok;
     }
     std::process::exit(if pass { 0 } else { 1 });
 }

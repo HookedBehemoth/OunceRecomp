@@ -65,8 +65,8 @@ const HELP: &str = "ounce <command> ...
                                          (e.g. fs.overlay=<folder>; the game's --list-settings lists them);
                                          --superluminal: a Superluminal CPU capture of the run (paths.superluminal)
   test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--set key=value]...
-                                         a smoke test of games/<game>/tests.toml: a short headless run against the
-                                         golden runs, then a verdict
+                                         a smoke test of games/<game>/tests.toml (without --name: its default ones):
+                                         a short headless run against the golden runs, then a verdict
   profile <game> [--scene S]... [--size WxH] [--frames N] [--shaders] [--census <stages.jsonl>] [--superluminal <capture>]
                                          the scenes of games/<game>/profile.toml, a headless benchmark each: frame
                                          time, CPU a frame by part, GPU a frame by pass; --shaders adds a per-draw run

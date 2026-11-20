@@ -51,6 +51,7 @@ file of their own in the run folder, so they never change yours; a window run us
 | `trace=1` | Logs every Horizon call |
 | `bench=<frames>[,<ready frames>[,<GPU frames>[,noplay]]]` | A benchmark run (`ounce run --bench` sets it). `<GPU frames>`: the GPU timed by pass over the first measured frames (`passtime.csv`); `noplay`: ready without the player in play (`ounce profile` sets both) |
 | `shots=<dir>`, `shot_every=<n>` | Saves a PNG of the presented frame every `n` presents, in the frame's shape with a long side of 1280 |
+| `flicker_from=<present>`, `flicker_presents=<n>` | With shots: a brightness map of each of the `n` (default 600) presents from that one, in the shots folder's `flicker.txt`, for the smoke test's flicker check |
 
 ## Drive the game with scripted input
 
