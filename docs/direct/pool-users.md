@@ -61,10 +61,10 @@ DKB has the same object: `cull_geometry_mgr_memory` (0x804c0d84), made by 0x804b
 | Question | Answer |
 |---|---|
 | System and data | The game's GPU culling. Object a holds the lists, instance buffers and indirect arguments, and six double-buffered result lists. Object b is the vegetation culling ("GatherLeaf", "GatherUndergrowth", "GatherTurf"). Each list starts with records whose words are the mesh-draw group count and the appended count. |
-| CPU users | `cull_gpu_lists_reset` (main thread, at the frame's start, through `cull_frame_begin`) flips each of object a's lists, reads the counts of the copy the GPU filled two frames ago and resets its records and counts; through `report_reader_b` it does the same for the six result lists' 0x40-byte headers. `actor_records_read_a` reads and zeroes object b's gather lists' counts. `mesh_drawer_d` uses the counts while it records draws. |
+| CPU users | `cull_gpu_lists_reset` (main thread, at the frame's start, through `cull_frame_begin`) flips each of object a's lists, reads the counts of the copy the GPU filled two frames ago and resets its records and counts; through `report_reader_b` it does the same for the six result lists' 0x40-byte headers. `actor_records_read_a` reads object b's gather lists' counts. `mesh_drawer_d` uses the counts while it records draws. |
 | GPU users | The culling programs append with atomics (group count by atomicMax, items by atomicAdd), reset the other records themselves, and bind whole lists as written storage. Indirect mesh draws read the records. |
 | Flow per frame | CPU zeroes the first records, then the GPU culling appends, then indirect draws read the records; two frames later the CPU reads and zeroes the headers. |
-| Desktop match | Object a is VRAM. `games/oot/patches/cull_lists.c` replaces `cull_gpu_lists_reset` with host code: each reset is a GPU fill ({0, 1, 1, w3} per mesh draw record, {0, 1, 1, 0} per dispatch record), and the records the CPU reads are copied out after each submission (`nvn_claim_read`, named when the object is made). The gather lists are Readback; one row fills their zeroed counts. |
+| Desktop match | Object a is VRAM. `games/oot/patches/cull_lists.c` replaces `cull_gpu_lists_reset` with host code that flips and reads the copied-out records (`nvn_claim_read`, named when the object is made); the resets ({0, 1, 1, w3} per mesh draw record, {0, 1, 1, 0} per dispatch record, the counts) are buffer clears recorded at the culling pass. The gather lists are Readback; their counts are cleared at the same pass, and `actor_records_read_a` reads them through rows after its loads. |
 | Confidence and census | High for the flow (read from the code; `cull_lists.c` names each list's words). The foliage pass's 6.1 ms under VRAM is not explained. All of object a's resets are now made in one call at `cull_frame_begin`, so the open question is which submission first carries them: count the submissions between that call and the first culling dispatch. |
 
 ## The vegetation task blocks (`cull_task_block_create`)
@@ -135,8 +135,8 @@ traced yet.
 
 ## Game patches made, and what is open
 
-1. **The culling lists:** the CPU's resets are made on the GPU (`nvn_claim_fill`), and only the records the CPU reads are
-   copied out (`nvn_claim_read`): object a is VRAM. Object b is claimed by maker, its task blocks VRAM (above).
+1. **The culling lists:** the resets are buffer clears recorded at the culling pass, and only the records the CPU reads
+   are copied out (`nvn_claim_read`): object a is VRAM. Object b is claimed by maker, its task blocks VRAM (above).
 2. **GeometryCullingMgr split:** the views' arrays are Readback with each address store reported (their small pool also
    holds the exposure record, written on the GPU only), the block VRAM.
 3. **Vfx3:** the plugin setters, the new-buffer fill and the dirty-range copy report their writes.

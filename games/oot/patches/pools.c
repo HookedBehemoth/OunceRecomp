@@ -181,8 +181,8 @@ PATCH_AT(0x80365b64, word(0x94e3f203), after, none, pools_veg_records, as(x20, b
     nvn_claim_write(dst, (uint64_t)(uint32_t)count << 6);
 }
 /* f_80c576b0's two lists (0x20000 each, made with cull_gpu_objects_create's object b): the GPU appends to them and
-   actor_records_read_a reads their counts once their submission completed, then zeroes them: Readback, the zeroing made
-   on the GPU (cull_lists.c) */
+   actor_records_read_a reads their counts once their submission completed: Readback, their counts cleared at the culling
+   pass (cull_lists.c) */
 PATCH_FUNC(0x80c576b0, word(0xd503237f), body(0x006c33e34ee6fc7f), aapcs, x0, pools_80c576b0, orig) {
     CLAIM("f_80c576b0", NVN_CLAIM_READBACK);
 }

@@ -8,9 +8,9 @@
    reads 0, the game's own reset. pass_vegetation_compute, the pass whose compute writes all of object a's lists, records
    the resets of every copy a flip made current since its last run, before its first dispatch: counts to 0, the set count
    to its value at the flip, a mesh draw record to {0, 1, 1, w3} and a dispatch record to {0, 1, 1, 0} (Vulkan's indirect
-   layout, docs/direct/task-mesh.md). Object b's gather lists (actor_records_read_a) stay on fills: the render jobs' mesh
-   draws write them too. actor_records_read_b's own indirect records are CPU data: they get y = z = 1 where the game
-   leaves both 0.
+   layout, docs/direct/task-mesh.md). Object b's gather lists, flipped and read in actor_records_read_a, are cleared at
+   the same pass: it writes two of them first, and the render jobs that write them too wait for its signals.
+   actor_records_read_b's own indirect records are CPU data: they get y = z = 1 where the game leaves both 0.
 
    Check that it applies: the 600-present line "direct patch culling lists". */
 #include <stddef.h>
@@ -208,18 +208,60 @@ PATCH_FUNC(0x80361c80, word(0xd503237f), body(0x22d8228b3a3f672d), aapcs, none, 
     os_atomic_inc(&n.flips);
 }
 
-/* actor_records_read_a (f_80586fd0's three gather lists of object b), x19 the list, after the last of its unconditional
-   count zeroes: the zeroes made on the GPU before the next submission's work, m1 and m4 only when the list's first byte
-   is 1, as the game's next block does. These lists stay on fills: their writers include the render jobs' mesh draws,
-   whose order against the culling pass is not established */
-PATCH_AT(0x82c1de64, word(0xb8286abf), after, none, cull_lists_gather, as(x19, list)) {
-    const List *l = at(list, sizeof(List));
-    const Block *b = block(l);
-    const uint32_t zeroed = M(0) | M(2) | M(3) | M(6) | M(7) | M(8) | M(9) | M(10) | M(11) | (l->first == 1 ? M(1) | M(4) : 0);
-    for (int m = 0; m < 12; m++)
-        if (zeroed & M(m)) nvn_claim_fill(record(b, m), 4, 0);
-    os_atomic_inc(&n.gathers);
+/* actor_records_read_a (f_80586fd0's three gather lists of object b, x19 the list) flips the list, reads eleven counts
+   of the copy now current (`ldr w8, [x8, x21]`, the copied-out value; m1 and m4 only when the list's first byte is 1) and
+   then zeroed them. A row after each load keeps the count when a culling pass reset that copy since it was last current,
+   else gives 0, the game's own reset; the first, m0's, right
+   after the game's flip, also takes that state and leaves the copy's counts to the next culling pass. The zero stores go */
+static struct { uint64_t list; uint8_t due[2], reset[2], done; uint32_t members[2]; } gathers[3];
+static int gather_of(uint64_t list) {   /* (lock held) */
+    int k = 0;
+    while (k < 3 && gathers[k].list && gathers[k].list != list) k++;
+    if (k == 3) hos_fatal_lr(0, "culling lists: a fourth gather list at 0x%llx", (unsigned long long)list);
+    gathers[k].list = list;
+    return k;
 }
+PATCH_AT(0x82c1d7f8, word(0xb8756908), after, x8, cull_lists_gather_flip, as(x19, list), as(x8, count)) {
+    const List *l = at(list, sizeof(List));
+    const uint32_t c = cur(l) & 1;
+    take();
+    const int k = gather_of(list);
+    gathers[k].done = gathers[k].reset[c];
+    gathers[k].reset[c] = 0, gathers[k].due[c] = 1;
+    gathers[k].members[c] = M(0) | M(2) | M(3) | M(6) | M(7) | M(8) | M(9) | M(10) | M(11) | (l->first == 1 ? M(1) | M(4) : 0);
+    const int done = gathers[k].done;
+    give();
+    os_atomic_inc(&n.gathers);
+    n.unreset += !done;
+    return done ? count : 0;
+}
+PATCH_AT(0x82c1d830, word(0xb8756908), after, x8, cull_lists_gather_count, as(x19, list), as(x8, count)) {
+    take();
+    const int done = gathers[gather_of(list)].done;
+    give();
+    return done ? count : 0;
+}
+PATCH_AT_SITE(0x82c1d868, word(0xb8756908), after, x8, cull_lists_gather_count, x19, x8);
+PATCH_AT_SITE(0x82c1d8a0, word(0xb8756908), after, x8, cull_lists_gather_count, x19, x8);
+PATCH_AT_SITE(0x82c1d8d8, word(0xb8756908), after, x8, cull_lists_gather_count, x19, x8);
+PATCH_AT_SITE(0x82c1d910, word(0xb8756908), after, x8, cull_lists_gather_count, x19, x8);
+PATCH_AT_SITE(0x82c1d948, word(0xb8756908), after, x8, cull_lists_gather_count, x19, x8);
+PATCH_AT_SITE(0x82c1d980, word(0xb8756908), after, x8, cull_lists_gather_count, x19, x8);
+PATCH_AT_SITE(0x82c1d9b4, word(0xb8756908), after, x8, cull_lists_gather_count, x19, x8);
+PATCH_AT_SITE(0x82c1d9fc, word(0xb8756908), after, x8, cull_lists_gather_count, x19, x8);   /* (m1, first byte 1) */
+PATCH_AT_SITE(0x82c1da34, word(0xb8756908), after, x8, cull_lists_gather_count, x19, x8);   /* (m4, first byte 1) */
+/* the zero stores `str wzr, [x21, x8]`: nine, then m1 and m4 when the first byte is 1 */
+PATCH_NOP(0x82c1dcc8, word(0xb8286abf), "gather count m0: reset by the culling pass");
+PATCH_NOP(0x82c1dcfc, word(0xb8286abf), "gather count m2: reset by the culling pass");
+PATCH_NOP(0x82c1dd30, word(0xb8286abf), "gather count m3: reset by the culling pass");
+PATCH_NOP(0x82c1dd64, word(0xb8286abf), "gather count m6: reset by the culling pass");
+PATCH_NOP(0x82c1dd98, word(0xb8286abf), "gather count m7: reset by the culling pass");
+PATCH_NOP(0x82c1ddcc, word(0xb8286abf), "gather count m8: reset by the culling pass");
+PATCH_NOP(0x82c1de00, word(0xb8286abf), "gather count m9: reset by the culling pass");
+PATCH_NOP(0x82c1de34, word(0xb8286abf), "gather count m10: reset by the culling pass");
+PATCH_NOP(0x82c1de64, word(0xb8286abf), "gather count m11: reset by the culling pass");
+PATCH_NOP(0x82c1dea8, word(0xb8286abf), "gather count m1: reset by the culling pass");
+PATCH_NOP(0x82c1ded8, word(0xb8286abf), "gather count m4: reset by the culling pass");
 
 /* the resets the last flips left, recorded on the culling pass's command buffer before its work */
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
@@ -257,6 +299,16 @@ static void pass_resets(GuestCall *g, uint64_t sp, uint64_t cmd) {
             }
         }
     }
+    for (int k = 0; k < 3 && gathers[k].list; k++) {
+        const List *l = at(gathers[k].list, sizeof(List));
+        for (uint32_t c = 0; c < 2; c++) {
+            if (!gathers[k].due[c]) continue;
+            gathers[k].due[c] = 0, gathers[k].reset[c] = 1;
+            const Block *b = at(block_at(l, c < l->ring_n ? c : 0), sizeof(Block));
+            for (int m = 0; m < 12; m++)
+                if (gathers[k].members[c] & M(m)) clear(g, sp, cmd, record(b, m), 4, 0);
+        }
+    }
     give();
     os_atomic_inc(&n.passes);
 }
@@ -279,6 +331,7 @@ PATCH_AT(0x82c1d4c8, word(0xb9402a68), before, none, cull_lists_cpu_records, as(
         if (!r->w[1] && !r->w[2]) r->w[1] = 1, r->w[2] = 1, os_atomic_inc(&n.fixed);
     }
 }
+
 
 void cull_lists_log(double frames) {
     static int64_t last[7];

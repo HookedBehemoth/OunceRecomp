@@ -323,6 +323,8 @@
 801a46a0 mesh_drawer_b                    # docs/direct/jobs.md: (same)
 801a60f0 mesh_drawer_c                    # docs/direct/jobs.md: (same, stage 7 slot 1)
 82c02bc0 mesh_drawer_culled_a             # docs/direct/jobs.md: culled-instance drawer (binds names 4 and 5)
+82c039c0 mesh_drawer_gather_a            # games/oot/patches/cull_lists.c: a render job's mesh drawer that binds object b's +0x2d0 gather list as storage (bind at 0x82c03bb0) # ?
+82c03470 mesh_drawer_gather_b            # games/oot/patches/cull_lists.c: the same (bind at 0x82c03660) # ?
 82c024f0 mesh_drawer_culled_b             # docs/direct/jobs.md: culled-instance drawer
 801a6410 mesh_drawer_d                    # docs/direct/jobs.md, work/assets/native/engine-layers.md: (same; reads the GPU-culling append counters)
 801a6720 mesh_drawer_e                    # docs/direct/jobs.md: (same)
@@ -628,7 +630,7 @@
 8004ab40 actor_baseproc_executor          # work/assets/native/cpu-to-gpu.md: BaseProc executor: actors, physics, animation
 804bd8c0 actor_life_write                 # docs/parked-patches.md: an actor's life write (the hearts cheat's sites, the CAS at 0x804bdcf8 and 0x804bded0)
 82c3fab0 actor_player_calc                # work/assets/native/cpu-to-gpu.md: actor/player calc # ? docs/direct/frame-loop.md: called for every actor (~50 a frame) from actor_calc_one
-82c1d750 actor_records_read_a             # work/assets/native/alloc-transfer.md, games/oot/patches/cull_lists.c: a gather list of object b (f_80586fd0's +0x80, +0x1a8, +0x2d0): flips, reads its counts and records, zeroes nine counts (m1 and m4 too when its first byte is 1), then builds actor records from them
+82c1d750 actor_records_read_a             # work/assets/native/alloc-transfer.md, games/oot/patches/cull_lists.c: a gather list of object b (f_80586fd0's +0x80, +0x1a8, +0x2d0): flips, reads eleven counts (m1 and m4 only when its first byte is 1; rows after the loads) and its records, zeroed them (stores no-op'd), then builds actor records from them
 82c1d340 actor_records_read_b             # work/assets/native/alloc-transfer.md
 80186a00 actor_update_a                   # work/assets/native/cpu-to-gpu.md: actor update, per actor
 80168320 actor_update_b                   # work/assets/native/cpu-to-gpu.md: actor update, per actor

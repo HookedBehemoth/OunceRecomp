@@ -23,7 +23,7 @@ outright, and only OoT has them; OoT's are replaced by host code.
 |---|---|---|---|---|---|
 | agl::UniformBlock and ShaderStorageBlock: flush | all three, and TOTK | flush is a function; writes, copy flips and address math are inlined in hundreds of functions | 8 write reports in OoT's `pools.c`, now marked flush calls | about 15 lines in `nvn_native.c` | done in OoT; DKB and MKW need their own census |
 | agl::UniformBlock and GPUMemBlockBase: allocation | all three | the allocators are functions (OoT 180, 34 and 110 calls) | 22 claim scopes (44 rows) in OoT, now table rows | about 60 lines, plus a table of call sites per game | done in OoT; DKB and MKW next |
-| gsys GPU culling lists | OoT | the reset is inlined per list, plus 2 calls; the header read is a function; the gather lists' zeroing is inlined in an actor function | `mesh_lists.c` and `mesh_args.c` (about 60 rows), and the 11 count fills of `actor_records_read_a` | about 200 lines and a table of lists | done in OoT: the reset function replaced by host code, the resets recorded at the culling pass |
+| gsys GPU culling lists | OoT | the reset is inlined per list, plus 2 calls; the header read is a function; the gather lists' zeroing is inlined in an actor function | `mesh_lists.c` and `mesh_args.c` (about 60 rows), and the 11 count fills and zero stores of `actor_records_read_a` | about 200 lines and a table of lists | done in OoT: the reset function replaced by host code, the resets recorded at the culling pass |
 | agl::utl::DynamicUniformBlockAllocator | all three, and TOTK | init and alloc are functions | none | about 120 lines | only together with mapped pools (uniform rings, step 9) |
 | Readback objects: exposure lights, light visibility, DepthBufferEx, the query object | DepthBufferEx in all three; the rest OoT | makers and readers are functions | covered by the first two rows | none of its own | keep the maker claims |
 | gsys::GeometryCullingMgr | all three, and TOTK | the slot allocator is a function; its address store is inlined in DKB | covered by the first two rows | none of its own | no class replacement |
@@ -113,10 +113,12 @@ The patch splits each reset into its two halves:
   a's lists. Counts are cleared to 0, the set count to its value at the flip, a mesh draw record to {0, 1, 1, w3} and a
   dispatch record to {0, 1, 1, 0}, Vulkan's layout ([task and mesh shaders](task-mesh.md)).
 
-Object b's three gather lists flip and are read in `actor_records_read_a`, among unrelated actor logic. Their writers
-are the culling pass and the render jobs' mesh draws, whose order against the culling pass is not established, so they
-stay on `nvn_claim_fill` after the game's zero stores. The patch model can neither remove a store nor skip a range of a
-function; removing the stores takes a replacement of the whole function.
+Object b's three gather lists flip and are read in `actor_records_read_a`, among unrelated actor logic. The culling
+pass writes two of them before its three event signals; the render jobs that also append to them are called after
+waits on those signals (the culling waits that `job_sync.c` places before one view's job call, and the game's own wait
+before the other's, in the same layer list). So their counts are cleared at the culling pass too. A row after each of
+the reader's count loads keeps the copied-out count, or gives 0 when no pass reset that copy; its zero stores are
+no-ops (`PATCH_NOP`).
 
 `actor_records_read_b` writes object b's own indirect mesh records on the CPU, in an Upload pool. A row after its
 stores gives y and z the value 1 where the game leaves both 0.
