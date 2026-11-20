@@ -74,13 +74,16 @@ after the write. The next frame's submit copies them, so they need no patch.
 
 **Pools both uploaded and written by the GPU.** A 16-byte grain that any GPU work writes (a storage buffer the program
 writes, a copy's or a fill's destination) belongs to the GPU from the submission that first writes it: bound ranges
-never copy it again, so a re-upload cannot overwrite what the GPU wrote. The CPU's writes there reach the GPU only
-through a writer's report (`nvn_claim_write`), and the CPU reads the GPU's only through a Readback claim.
+never copy it again, so a re-upload cannot overwrite what the GPU wrote. CPU data the GPU needs in grains GPU work
+writes reaches them as a command recorded at the pass that uses it (see Resets the GPU makes in list order), and the
+CPU reads the GPU's only through a Readback claim or a read window.
 
-**Reported writes.** A writer patch reports a CPU write after it. The next submission's first copy copies the range in
-before its work, whatever the GPU owns, and the copies out of submissions whose first copy came before the report drop
-that range: an older GPU value never lands over the CPU's write. A report is for CPU data in such a range, never for a
-reset of what the GPU computes.
+**Reported writes.** A writer patch reports a CPU write after it, and the next submission's first copy copies the
+range in before its work, whatever the back end counts as the GPU's. A report is CPU data that no GPU work writes:
+data only shaders reach, or grains the back end takes for the GPU's because a binding counts as written (a program
+that stores through the global-memory fallback marks every storage binding written) or because memory was reused. It
+has no effect on copies out, so a report into memory the back end copies back to the CPU (a Readback claim's region, a
+read window) is an error: a claims ERROR line naming the pool, and a strict event.
 
 **Resets the GPU makes in list order.** Where the game zeroes a sum the GPU adds to, the CPU never writes it: a
 report would put the zero after any work still in flight, which then adds onto the old sum or loses its result. A
@@ -259,7 +262,7 @@ through the mode select and the punching tutorial into the mining tunnel):
 
 | Maker | Kind | Evidence |
 |---|---|---|
-| GeometryCullingMgr: the views' arrays, the block | Readback, VRAM | the address store, inlined in `cull_geometry_slot_alloc`, reported |
+| GeometryCullingMgr: the views' arrays, the block | Upload, VRAM | as OoT's: the GPU only reads the arrays; DKB never enables the manager (constructor flags 5), and the address store, inlined in `cull_geometry_slot_alloc`, stops the game |
 | `f_807935d8`'s block | Upload | the scene drawers write about 100 pages a present, draws read it as vertex and storage data |
 | `f_804ab060`'s block, agl::driver::GraphicsDriverMgr's results block | Readback | GPU work writes them, the CPU reads them |
 | Vfx2's pools (`f_808ec234`, `f_808da640`) | Readback | the CPU writes particles, GPU work writes them too and the CPU reads those writes |

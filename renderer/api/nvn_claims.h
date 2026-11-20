@@ -28,9 +28,10 @@ void nvn_claim_begin(int kind, const char *by);
 typedef int (*nvn_claim_rule)(uint32_t flags, uint64_t size);
 void nvn_claim_begin_rule(nvn_claim_rule rule, const char *by);
 void nvn_claim_end(void);
-/* The CPU wrote [addr, addr + size) of a claimed pool where no bind hands it to the GPU: a range GPU work writes (a
-   counter the reader zeroes), or data only shaders reach. A writer patch reports it after the write; the next submission
-   copies it in, and a copy out of the GPU's older value does not land over it */
+/* The CPU wrote [addr, addr + size) of a claimed pool where no bind hands it to the GPU: CPU data only shaders reach, or
+   grains the back end counts as the GPU's that no GPU work writes. A writer patch reports it after the write; the next
+   submission copies it in. It has no effect on copies out: a report into memory the back end copies back to the CPU (a
+   Readback claim, a read window) is an error */
 void nvn_claim_write(uint64_t addr, uint64_t size);
 /* The flush the guest's next instruction calls (nvnMemoryPoolFlushMappedRange, nvnBufferFlushMappedRange) is a reported
    write of its range. A patch marks a flush call only where a census shows that every write of its class lies inside that

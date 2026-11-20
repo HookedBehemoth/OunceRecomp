@@ -166,8 +166,9 @@ as a loop.
 Its two allocations are rows of OoT's allocation table. The points draw's program stores through the arrays' addresses
 into the block and only reads the arrays, so in OoT they are Upload. The translator still marks the arrays' binding
 written (the program stores through the global-memory fallback, which may reach any storage binding), so the back end
-would take their grains for the GPU's once a draw ran. OoT never enables the manager (its constructor sets flags 5; the
-slot allocator and the draw need bits 0 and 1), and the address store stops the game if it ever runs.
+would take their grains for the GPU's once a draw ran. OoT and DKB never enable the manager (their
+constructors set flags 5; the slot allocator and the draw need bits 0 and 1), so DKB's arrays are Upload too, and in
+both games the address store stops the game if it ever runs.
 
 ## NintendoWare Vfx3 attribute buffers
 

@@ -131,14 +131,19 @@ PATCH_AT(0x80572498, word(0x97fef504), before, none, pools_805723e8) { nvn_claim
 PATCH_AT(0x80572498, word(0x97fef504), after, none, pools_805723e8_end) { nvn_claim_end(); }   /* (0x8057249c is a branch target) */
 
 /* ---- gsys::GeometryCullingMgr (cull_geometry_mgr_memory, as OoT's gpu_result_block_a_create; docs/direct/pool-users.md):
-   per view, an array of the units' GPU addresses that cull_geometry_slot_alloc writes each frame (the address store
-   inlined: `str x0, [x20], #8` at 0x8163d100, reported) and a draw binds as written storage: Readback (the views' small
-   pool is shared by other ubo objects); the block the GPU writes through those addresses: VRAM */
-PATCH_AT(0x804c0f18, word(0x94002280), before, none, pools_geocull_views) { nvn_claim_begin(NVN_CLAIM_READBACK, "GeometryCullingMgr views"); }
+   per view, an array of the units' GPU addresses that cull_geometry_slot_alloc would write (the address store inlined:
+   `str x0, [x20], #8` at 0x8163d100) and a points draw binds as storage, whose program stores through those addresses
+   into the block (VRAM). The GPU only reads the arrays, so they are CPU data: Upload. DKB never enables the manager, as
+   OoT: its constructor (inlined in f_804bd9cc, 0x804be87c) sets flags 5 and the slot allocator needs bits 0 and 1. If it
+   ever runs, stop: the translated program marks every storage binding written (it stores through the global-memory
+   fallback), so the back end would take the arrays' grains for the GPU's and the CPU's next addresses would not reach it */
+PATCH_AT(0x804c0f18, word(0x94002280), before, none, pools_geocull_views) { nvn_claim_begin(NVN_CLAIM_UPLOAD, "GeometryCullingMgr views"); }
 PATCH_AT(0x804c0f1c, word(0xb9400aa8), before, none, pools_geocull_views_end) { nvn_claim_end(); }
 PATCH_AT(0x804c0f68, word(0x97f35496), before, none, pools_geocull_block) { nvn_claim_begin(NVN_CLAIM_VRAM, "GeometryCullingMgr block"); }
 PATCH_AT(0x804c0f6c, word(0xd10083a0), before, none, pools_geocull_block_end) { nvn_claim_end(); }
-PATCH_AT(0x8163d100, word(0xf8008680), after, none, pools_geocull_address, as(x20, next)) { nvn_claim_write(next - 8, 8); }
+PATCH_AT(0x8163d100, word(0xf8008680), after, none, pools_geocull_address) {
+    hos_fatal(NULL, "pools: GeometryCullingMgr stores a unit's address: the manager DKB never enabled runs (its arrays' claim assumes it does not)");
+}
 
 /* ---- makers a title-menu run does not reach, claimed from the code (unverified) ----
    f_8074431c: agl::lyr::RenderDLBuffer's block (ubo_object_block_alloc_b, 144 MB), display lists as OoT's

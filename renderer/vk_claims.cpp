@@ -487,7 +487,6 @@ struct ClaimSubImpl {
         uint64_t at;
     };
     std::vector<Out> out_sent;
-    uint64_t seq = 0;       // (its first copy's number: the CPU's reports after it drop their ranges from its copy out)
     bool has_outs = false;
     std::vector<Up> gpu_writes;   // (the ranges their GPU work writes: the GPU's grains from now on)
     std::vector<SubRange> ranges;   // (the check and the measurement: the marked lists' ranges merged by region)
@@ -930,16 +929,10 @@ namespace {
 // ---- the CPU's reported writes (claims_cpu_write) and the copies out of Readback ranges ----
 std::mutex report_mu;
 std::vector<std::pair<uint64_t, uint64_t>> reported;   // (report_mu: the CPU's writes for the next first copy)
-/// a range the CPU wrote after the first copy of submissions up to `upto` was made: dropped from their copies out, so the
-/// GPU's older value does not land over the CPU's write (report_mu; in order of upto)
-struct Cancel {
-    uint64_t lo, hi, upto;
-};
-std::deque<Cancel> cancels;
-uint64_t first_seq = 0;
+uint64_t first_seq = 0;   // (report_mu: first copies made)
 std::atomic<int64_t> st_made_again{0};   // (pools copied again at their making scope's end)   // (report_mu: first copies made)
 std::atomic<int64_t> st_read_windows{0};
-std::atomic<int64_t> st_reports{0}, st_report_bytes{0}, st_out_subs{0}, st_out_ranges{0}, st_out_bytes{0}, st_out_dropped{0};
+std::atomic<int64_t> st_reports{0}, st_report_bytes{0}, st_out_subs{0}, st_out_ranges{0}, st_out_bytes{0};
 
 // (debug.claimcheck) the pages the GPU owns that the CPU can write: a VRAM claim's from its copy, and those of Upload and
 // Readback claims that GPU work writes. Their guest bytes change only through a reported write or a copy out; any other
@@ -1027,7 +1020,7 @@ void take_reported(ClaimSub* s, std::vector<Up>& ups) {
     std::vector<std::pair<uint64_t, uint64_t>> mine;
     {
         std::lock_guard lk(report_mu);
-        s->seq = ++first_seq;
+        ++first_seq;
         mine.swap(reported);
     }
     for (const auto& [lo, hi] : mine)
@@ -1094,42 +1087,49 @@ VkCommandBuffer record_outs(ClaimSub* s) {
     return cb;
 }
 
-/// s complete: its copied-out ranges into guest memory, but the parts the CPU reported writing after its first copy
+/// s complete: its copied-out ranges into guest memory
 void copy_out(ClaimSub& s) {
     if (s.out_sent.empty()) return;
-    std::vector<Cancel> cs;
-    {
-        std::lock_guard lk(report_mu);
-        while (!cancels.empty() && cancels.front().upto < s.seq) cancels.pop_front();   // (no later submission is that old)
-        cs.assign(cancels.begin(), cancels.end());
-    }
     for (int64_t c : s.chunks) mem_invalidate(staging[c].mem);   // (its chunks are its own until it completes)
     std::unique_lock<std::mutex> ok;
     if (track_check) ok = std::unique_lock<std::mutex>(owned_mu);
     for (const ClaimSubImpl::Out& x : s.out_sent) {
-        for (uint64_t a = x.lo; a < x.hi;) {   // (the parts no report covers, in runs)
-            uint64_t e = x.hi;
-            bool dropped = false;
-            for (const Cancel& c : cs) {
-                if (c.hi <= a || c.lo >= e) continue;
-                if (c.lo <= a) dropped = true, e = std::min(e, c.hi);
-                else e = c.lo;
-            }
-            if (dropped) st_out_dropped.fetch_add((int64_t)(e - a), std::memory_order_relaxed);
-            else host->gpu_write(a, staging[x.chunk].map + x.at + (a - x.lo), e - a);
-            a = e;
-        }
+        host->gpu_write(x.lo, staging[x.chunk].map + x.at, x.hi - x.lo);
         if (track_check) owned_rehash(x.lo, x.hi);
     }
+}
+
+/// whether [lo, hi) lies in memory the back end hands back to the CPU: a Readback claim's region, or a read window of a
+/// VRAM claim's (the regions at both ends)
+bool handed_back(uint64_t lo, uint64_t hi) {
+    for (const uint64_t g : {lo, hi - 1}) {
+        Region* r = region_at(g);
+        if (!r) continue;
+        if (r->claim == NVN_CLAIM_READBACK) return true;
+        if (r->has_reads.load(std::memory_order_acquire)) {
+            std::lock_guard lk(reads_mu);
+            for (const auto& [a, e] : r->reads)
+                if (a < hi && e > lo) return true;
+        }
+    }
+    return false;
 }
 }  // namespace
 
 void claims_cpu_write(uint64_t lo, uint64_t size) {
     if (!size || state.load(std::memory_order_acquire) != 1) return;
+    if (handed_back(lo, lo + size)) {   // (a copy out would land over the CPU's data: nothing orders the two)
+        static std::atomic<int> told{0};
+        const std::string pool = pool_name(lo);
+        if (told.fetch_add(1) < 8)
+            logf("direct: claims: ERROR: a reported write %#llx+%#llx in memory copied back to the CPU (a Readback claim or a read "
+                 "window): %s", (unsigned long long)lo, (unsigned long long)size, pool.c_str());
+        strict_event("a reported write in memory copied back to the CPU", "%#llx+%#llx: %s", (unsigned long long)lo,
+                     (unsigned long long)size, pool.c_str());
+    }
     {
         std::lock_guard lk(report_mu);
         reported.push_back({lo, lo + size});
-        cancels.push_back({lo, lo + size, first_seq});
     }
     st_reports.fetch_add(1, std::memory_order_relaxed), st_report_bytes.fetch_add((int64_t)size, std::memory_order_relaxed);
     if (track_check) {
@@ -1642,12 +1642,12 @@ void claims_stats(char* out, size_t cap) {
     const size_t k = std::strlen(out);
     std::snprintf(out + k, cap - k, "; uploads since the start: %lld submissions, %lld ranges, %lld MB, %lld whole regions, %.1f ms on the "
                   "submitting threads, %lld ranges or pages left to the GPU (it writes them); load-once pages copied %lld; staging %lld chunks of %llu MB (%lld at most); noted in %.1f ms; guest reads %.1f ms; after held event waits %lld refreshes, %lld KB again in %.1f ms; "
-                  "copied out %lld submissions, %lld ranges, %lld MB, %lld KB of them dropped for the CPU's later writes; CPU writes reported %lld, %lld KB; "
+                  "copied out %lld submissions, %lld ranges, %lld MB; CPU writes reported %lld, %lld KB; "
                   "read windows %lld; pools copied again at their making scope's end %lld",
                   (long long)st_up_subs.load(), (long long)st_up_ranges.load(), (long long)(st_up_bytes.load() >> 20), (long long)st_up_whole.load(),
                   st_up_ns.load() / 1e6, (long long)st_up_skipped_gpu.load(), (long long)st_up_once.load(), (long long)st_chunks.load(), (unsigned long long)(kChunk >> 20), (long long)st_chunks_peak.load(), st_note_ns.load() / 1e6, st_memcpy_ns.load() / 1e6, (long long)st_refreshes.load(),
                   (long long)(st_refreshed.load() >> 10), st_refresh_ns.load() / 1e6, (long long)st_out_subs.load(), (long long)st_out_ranges.load(),
-                  (long long)(st_out_bytes.load() >> 20), (long long)(st_out_dropped.load() >> 10), (long long)st_reports.load(),
+                  (long long)(st_out_bytes.load() >> 20), (long long)st_reports.load(),
                   (long long)(st_report_bytes.load() >> 10),
                   (long long)st_read_windows.load(), (long long)st_made_again.load());
 }
