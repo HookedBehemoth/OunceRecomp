@@ -104,9 +104,6 @@ work writes (storage written, copy and fill destinations) are copied into stagin
 submission's last work, and into guest memory when it completes, before any CPU wait on it returns (`nvn_wait`,
 `nvn_finish`, the sync waits: `vk_readback.cpp`'s order).
 
-**Fills before the next submission.** `nvn_claim_fill` fills a range on the GPU before the next submission's work,
-with a report's protection against older copies out. It is not ordered against work in flight, so no patch uses it.
-
 **Ranges the CPU reads of a VRAM pool.** `nvn_claim_read` names a range of a VRAM pool that the CPU reads, such as a
 list's header in a list of megabytes. After each submission whose work writes the pool, that range alone is copied out
 into guest memory, as a Readback claim's ranges are. OoT names its culling lists' counts and headers once, when the
@@ -226,7 +223,7 @@ invalidates is one whose GPU writes it reads):
 |---|---|---|
 | the exposure and light-visibility buffers, `exposure_result_block_create`, `gpu_result_block_b_create`, the depth grid's read block | Readback | the CPU invalidates and reads them every frame |
 | `agl_render_dl_buffer`, `agl_driver_mgr_dl`'s lists (0x12) | Host | display lists: never bound |
-| the GPU culling object a (`cull_gpu_object_a_create`) | VRAM | the CPU's resets made on the GPU, the counts it reads copied out of their records |
+| the GPU culling object a (`cull_gpu_object_a_create`) | VRAM | its resets cleared at the culling pass, the counts the CPU reads copied out of their records |
 | object b's task records (`f_80c5f870`), gather lists (`f_80c576b0`) and result blocks | Upload, Readback, Readback | the gather lists' counts cleared at the culling pass |
 | GeometryCullingMgr: the views' arrays, the block | Readback, VRAM | each address store reported; the exposure record in the views' pool: its GPU words cleared and its tint written by clears before its first pass |
 | the vegetation task blocks (`cull_task_block_create`, object b's and `cull_task_block_fill`'s) | VRAM | the CPU's writes reported, among them a GPU address stored later into the shared pool ([pool users](pool-users.md)) |

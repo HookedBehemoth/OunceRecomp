@@ -10,7 +10,7 @@ confirm before a claim moves.
 ## The rule for these makers
 
 The games assume unified memory. When a maker's data flow fits a claim kind as it is, claim it. When the game shares
-memory in a way a discrete GPU does badly, change the game's code with a patch: move a CPU reset to a GPU fill, read a
+memory in a way a discrete GPU does badly, change the game's code with a patch: move a CPU reset to a buffer clear recorded at the pass that writes the data, read a
 small copy instead of a whole list, or report a CPU write where the writer makes it. The back end stays plain.
 
 Two facts about the back end matter for every table below:

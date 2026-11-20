@@ -582,7 +582,6 @@ void measure(ClaimSubImpl& s, const std::vector<BoundRange>& raw) {
 // (debug.claimcheck) the check's command buffers: a pool of its own, used under vk_sync.cpp's mu, each one given back once
 // the GPU is past it
 PFN_vkCmdCopyBuffer copy_buffer = nullptr;
-PFN_vkCmdFillBuffer fill_buffer = nullptr;
 VkCommandPool check_pool = VK_NULL_HANDLE;
 std::vector<VkCommandBuffer> check_free;
 std::atomic<int64_t> st_checked_ranges{0}, st_checked_bytes{0}, st_mismatches{0}, st_skipped_gpu_written{0};
@@ -594,7 +593,6 @@ VkCommandBuffer check_buffer() {
         pi.queueFamilyIndex = dev.queue_family;
         vkCreateCommandPool(dev.device, &pi, nullptr, &check_pool);
         copy_buffer = (PFN_vkCmdCopyBuffer)vkGetDeviceProcAddr(dev.device, "vkCmdCopyBuffer");
-        fill_buffer = (PFN_vkCmdFillBuffer)vkGetDeviceProcAddr(dev.device, "vkCmdFillBuffer");
     }
     if (!check_free.empty()) {
         VkCommandBuffer cb = check_free.back();
@@ -938,14 +936,9 @@ struct Cancel {
     uint64_t lo, hi, upto;
 };
 std::deque<Cancel> cancels;
-struct Fill {
-    uint64_t lo, hi;
-    uint32_t value;
-};
-std::vector<Fill> fills;   // (report_mu: the resets for the next first copy, in their order)
 uint64_t first_seq = 0;
 std::atomic<int64_t> st_made_again{0};   // (pools copied again at their making scope's end)   // (report_mu: first copies made)
-std::atomic<int64_t> st_fills{0}, st_fill_bytes{0}, st_read_windows{0};
+std::atomic<int64_t> st_read_windows{0};
 std::atomic<int64_t> st_reports{0}, st_report_bytes{0}, st_out_subs{0}, st_out_ranges{0}, st_out_bytes{0}, st_out_dropped{0};
 
 // (debug.claimcheck) the pages the GPU owns that the CPU can write: a VRAM claim's from its copy, and those of Upload and
@@ -1029,14 +1022,13 @@ void owned_scan() {
     if (found) st_mismatches.fetch_add(found, std::memory_order_relaxed);
 }
 
-/// the CPU's reported ranges into ups, a run per region of the back end's own copied memory, and the resets into fs
-void take_reported(ClaimSub* s, std::vector<Up>& ups, std::vector<Fill>& fs) {
+/// the CPU's reported ranges into ups, a run per region of the back end's own copied memory
+void take_reported(ClaimSub* s, std::vector<Up>& ups) {
     std::vector<std::pair<uint64_t, uint64_t>> mine;
     {
         std::lock_guard lk(report_mu);
         s->seq = ++first_seq;
         mine.swap(reported);
-        fs.swap(fills);
     }
     for (const auto& [lo, hi] : mine)
         for (uint64_t a = lo; a < hi;) {
@@ -1140,24 +1132,6 @@ void claims_cpu_write(uint64_t lo, uint64_t size) {
         cancels.push_back({lo, lo + size, first_seq});
     }
     st_reports.fetch_add(1, std::memory_order_relaxed), st_report_bytes.fetch_add((int64_t)size, std::memory_order_relaxed);
-    if (track_check) {
-        std::lock_guard lk(owned_mu);
-        owned_rehash(lo, lo + size);
-    }
-}
-
-void claims_gpu_fill(uint64_t lo, uint64_t size, uint32_t value) {
-    if (!size || state.load(std::memory_order_acquire) != 1) return;
-    if ((lo | size) & 3) {
-        logf("direct: claims: ERROR: a fill of %#llx+%#llx is not 4-byte aligned", (unsigned long long)lo, (unsigned long long)size);
-        return;
-    }
-    {
-        std::lock_guard lk(report_mu);
-        fills.push_back({lo, lo + size, value});
-        cancels.push_back({lo, lo + size, first_seq});
-    }
-    st_fills.fetch_add(1, std::memory_order_relaxed), st_fill_bytes.fetch_add((int64_t)size, std::memory_order_relaxed);
     if (track_check) {
         std::lock_guard lk(owned_mu);
         owned_rehash(lo, lo + size);
@@ -1270,8 +1244,7 @@ VkCommandBuffer claims_sub_prepare(ClaimSub* s, ClaimPrep what) {
     for (Region* r : regions)
         if (r->pages) take_dirty(r, ups);
         else r->listed.store(false);
-    std::vector<Fill> fs;
-    take_reported(s, ups, fs);
+    take_reported(s, ups);
     {   // (no copy larger than a staging chunk; the whole copies' pieces first, still)
         std::vector<Up> whole(ups.begin(), ups.begin() + (ptrdiff_t)whole_n), rest(ups.begin() + (ptrdiff_t)whole_n, ups.end());
         cut_to_chunks(whole), cut_to_chunks(rest);
@@ -1371,14 +1344,6 @@ VkCommandBuffer claims_sub_prepare(ClaimSub* s, ClaimPrep what) {
                            VK_ACCESS_2_MEMORY_WRITE_BIT, 0});
         st_checked_ranges.fetch_add((int64_t)part->checked.size(), std::memory_order_relaxed);
         st_checked_bytes.fetch_add((int64_t)total, std::memory_order_relaxed);
-    }
-    if (!fs.empty()) {   // (the resets, after the copies: a reset wins over an older copy of its bytes)
-        record_dep(cb, Dep{VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-                           VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, 0});
-        for (const Fill& f : fs)
-            if (Region* r = region_at(f.lo); r && r->pages && r->buffer && f.hi <= r->hi) fill_buffer(cb, r->buffer, f.lo - r->lo, f.hi - f.lo, f.value);
-        record_dep(cb, Dep{VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                           VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, 0});
     }
     vkEndCommandBuffer(cb);
     st_up_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count(),
@@ -1678,12 +1643,12 @@ void claims_stats(char* out, size_t cap) {
     std::snprintf(out + k, cap - k, "; uploads since the start: %lld submissions, %lld ranges, %lld MB, %lld whole regions, %.1f ms on the "
                   "submitting threads, %lld ranges or pages left to the GPU (it writes them); load-once pages copied %lld; staging %lld chunks of %llu MB (%lld at most); noted in %.1f ms; guest reads %.1f ms; after held event waits %lld refreshes, %lld KB again in %.1f ms; "
                   "copied out %lld submissions, %lld ranges, %lld MB, %lld KB of them dropped for the CPU's later writes; CPU writes reported %lld, %lld KB; "
-                  "resets made on the GPU %lld, %lld KB; read windows %lld; pools copied again at their making scope's end %lld",
+                  "read windows %lld; pools copied again at their making scope's end %lld",
                   (long long)st_up_subs.load(), (long long)st_up_ranges.load(), (long long)(st_up_bytes.load() >> 20), (long long)st_up_whole.load(),
                   st_up_ns.load() / 1e6, (long long)st_up_skipped_gpu.load(), (long long)st_up_once.load(), (long long)st_chunks.load(), (unsigned long long)(kChunk >> 20), (long long)st_chunks_peak.load(), st_note_ns.load() / 1e6, st_memcpy_ns.load() / 1e6, (long long)st_refreshes.load(),
                   (long long)(st_refreshed.load() >> 10), st_refresh_ns.load() / 1e6, (long long)st_out_subs.load(), (long long)st_out_ranges.load(),
                   (long long)(st_out_bytes.load() >> 20), (long long)(st_out_dropped.load() >> 10), (long long)st_reports.load(),
-                  (long long)(st_report_bytes.load() >> 10), (long long)st_fills.load(), (long long)(st_fill_bytes.load() >> 10),
+                  (long long)(st_report_bytes.load() >> 10),
                   (long long)st_read_windows.load(), (long long)st_made_again.load());
 }
 

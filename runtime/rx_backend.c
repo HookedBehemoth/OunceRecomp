@@ -121,7 +121,6 @@ void rx_load(void) {
     DIRECT_FN(vram_free, "gpu_vram_free")
     DIRECT_FN(measure, "gpu_measure")
     DIRECT_FN(claim_write, "gpu_claim_write")
-    DIRECT_FN(claim_fill, "gpu_claim_fill")
     DIRECT_FN(claim_read, "gpu_claim_read")
     DIRECT_FN(claim_made, "gpu_claim_made")
 #undef DIRECT_FN

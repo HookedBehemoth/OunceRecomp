@@ -152,11 +152,6 @@ static void flushed(uint64_t addr, uint64_t size) {
     tl_flush_written = 0;
     if (marked && addr) nvn_claim_write(addr, size);
 }
-void nvn_claim_fill(uint64_t addr, uint64_t size, uint32_t value) {
-    poolcensus_reported(addr, size);
-    const gpu_fns *d = rx_direct();
-    d->claim_fill(addr, size, value);
-}
 void nvn_claim_read(uint64_t addr, uint64_t size) {
     const gpu_fns *d = rx_direct();
     d->claim_read(addr, size);

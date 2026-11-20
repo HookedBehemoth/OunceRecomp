@@ -2,7 +2,7 @@
 
 This page groups the store-level pool patches by the engine classes they patch. For each class it says whether a
 single host-side replacement can stand in for those patches in OoT, DKB and MKW. Read it before you add another
-`nvn_claim_write`, `nvn_claim_flush_written`, `nvn_claim_fill` or `nvn_claim_read` row, or a claim scope around an allocation call. The claim
+`nvn_claim_write`, `nvn_claim_flush_written` or `nvn_claim_read` row, or a claim scope around an allocation call. The claim
 kinds are explained in [pool claims](pool-claims.md), and the makers in [pool users](pool-users.md).
 
 The facts come from reading the three games' code and, for the flushes, from a census of OoT's flushes in Kokiri. The class names come from
@@ -66,7 +66,8 @@ The other flushes are not reports, for three reasons:
   `probe_bake_records_write` 156 MB per bake, before it writes. As reports, they would copy about 24 MB a frame.
 - **They cover grains the GPU writes.** The culling lists, `f_80c576b0`'s lists, the depth grid's slots (with the
   camera copy in them), the exposure light buffers, the exposure record and the light visibility counters. Their
-  writes are reported or filled by store-level patches, which hand only the CPU's bytes over, or made on the GPU.
+  CPU data is reported by store-level patches, which hand only the CPU's bytes over; their resets are buffer clears
+  recorded in the game's command stream at the pass that writes them.
 - **They do not exist.** Vfx3's resource pool and the gsys general pools (flags 0x22) are not CPU-cached, so nothing
   flushes them. The claim could report such a pool as CPU-cached so that agl's writers flush what they wrote, but
   that changes what the game sees; it is a separate experiment.
