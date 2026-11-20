@@ -141,8 +141,9 @@ traced yet.
 5. **The depth grid:** its slots are Readback, read by host code; the camera is copied in by a buffer copy at the grid
    pass; the query's input is Upload, its records and per-id state VRAM.
 6. **The per-frame dedicated pool:** open.
-7. **Object b's result blocks:** `cull_object_b_frame` reads a count from the current block of its result ring and
-   zeroes it when it is not 0, a CPU write into memory GPU work writes. The pass that writes the count and its order
-   against that reader are not established yet; at the Kokiri bridge the count stays 0.
-8. **`exposure_result_block_create`, `gpu_result_block_b_create`:** GPU work writes them; no CPU read or write of
-   them in 30 s at the Kokiri bridge, so their readers are not known.
+7. **Object b's grass-cut ring:** its count is cleared at the culling pass, before `cull_grass_cut_dispatch` (its
+   only writer) adds to it; `cull_object_b_frame`'s zero store and flush are NOPs and a row gives 0 for a copy no pass
+   reset (`cull_lists.c`). The count stays 0 at the Kokiri bridge and in Market: the nonzero path is read from the code.
+8. **`dynres_timing_block_create`, `gpu_result_block_b_create`:** GPU work writes them and the CPU reads them, through
+   `dynres_gpu_timing_read` (only while dynamic resolution times items) and `gpu_result_block_b_read`. Both are still
+   the game's readers over Readback copies, with their invalidates: host replacements are open.

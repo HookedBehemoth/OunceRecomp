@@ -392,7 +392,7 @@
 831f41d0 dynres_fixed_flag                # games/oot/patches/oot_probes.c
 80825aa0 dynres_config_update             # games/oot/patches/oot_probes.c: reads the config flag +0x94 (bit 0: the dynamic path), the fixed path's scale (dynamic resolution patch)
 8074b190 dynres_gpu_timestamps            # TIMESTAMP_TOP / TIMESTAMP reports for the dynamic resolution's GPU time
-8034f440 dynres_gpu_timing_read           # work/assets/native/engine-layers.md, work/assets/native/alloc-transfer.md: GPU timing results (8 KB pool) for dynamic resolution
+8034f440 dynres_gpu_timing_read            # work/assets/native/engine-layers.md, docs/direct/pool-users.md: dynres_timing_block_create's object (x0): flips its +0x90 block, invalidates the copy and, when +0x68 (timed items) is not 0, reads its 32-byte records (from dynres_update); no reads at 60 fps in Kokiri or Market
 80076e60 dynres_ratio_listener            # work/assets/native/engine-layers.md 6.1: "p_dynamic_resolution_ratio", 12 callers
 80352340 dynres_state_forward             # work/assets/native/engine-layers.md 6.1: the hook vtable's slots 0, 1, 18 forward here (dynamic-resolution state)
 8007c120 dynres_update                    # work/assets/native/engine-layers.md: dynamic resolution (reads GPU timestamps)
@@ -1211,10 +1211,10 @@
 80c612a0 cull_gpu_results_create          # games/oot/patches/pools.c: one of six result lists (1 to 8.6 MB) the CPU invalidates and reads every frame (report_reader_b, cull_gpu_lists_reset)
 832f3820 gpu_scratch_blocks_create        # games/oot/patches/pools.c: GPU scratch blocks (20 MB, 2.4 MB, 0x233000 x3) reached through stored addresses; the CPU writes parts # ? what system
 80c5c5a0 gpu_calc_block_create            # docs/direct/pool-users.md: one 150 MB block (probe_calc_block_init, and f_80c5c450 beside probe_bake_load) split into five ubo objects that shaders reach through stored addresses and the CPU writes # ? probe data
-80c54a20 exposure_result_block_create     # games/oot/patches/pools.c: a 0x4000 block the GPU writes (texdata_model_procedural); no CPU read or write of it in 30 s at the Kokiri bridge (debug.poolcensus) # ? exposure
+80c54a20 dynres_timing_block_create        # games/oot/patches/pools.c: dynamic resolution's GPU timing object (texdata_model_procedural, kept at +0xaf8): a 0x2000 x2 block at +0x90 the GPU writes (f_80291fc0's dispatch binds it) and dynres_gpu_timing_read invalidates and reads; per-item 0x90 blocks at [+0x38]+0x10; Readback
 80c5a600 depth_grid_slots_create           # games/oot/patches/pools.c, depth_grid.c: agl::utl::DepthBufferEx's blocks: constants +0x2a98 (0x390 x2, made 0x27b0 by a word patch for the cameras' staging), the 0x5b40 block +0x2b20, slots +0x2bb0/+0x2c40 (0x3970), from scene_stages_init
 80ecdc20 gpu_result_block_a_create        # docs/direct/pool-users.md: gsys::GeometryCullingMgr's memory (job_list_build_b): per-view address arrays the CPU writes every frame, and the block the GPU writes through those addresses
-80ece560 gpu_result_block_b_create        # games/oot/patches/pools.c: small blocks the GPU writes; no CPU read or write of them in 30 s at the Kokiri bridge (debug.poolcensus) # ?
+80ece560 gpu_result_block_b_create         # games/oot/patches/pools.c: small result blocks (items of 0x158, a ubo at +0x80) the GPU writes and gpu_result_block_b_read invalidates and reads; Readback # ? which system
 80366600 depth_grid_buffers_create         # docs/direct/pool-users.md: the query object's blocks (args 5000, 5000): 5000 x 0x90 records zeroed (0xb0000), 5000 x 16 bytes set to 1e6 (0x14000), 7000 x 16 double-buffered query records cull_gpu_dispatch fills and the GPU reads (0x37000, bl at 0x80366788), consts
 80902560 terrain_streams_create           # games/oot/patches/pools.c: the terrain's vertex and index stream pools (f_809e38d0), written by the CPU
 80c4e250 storage_block_create             # docs/direct/pool-users.md: the probe module's 0x581000 storage block (probe_storage_init), zeroed at creation, an agl buffer over it # ?
@@ -1269,4 +1269,7 @@
 8067e350 depth_grid_pass_bind              # games/oot/patches/depth_grid.c: binds a grid program's buffers by its binding table: the constants +0x2a98 (uniform), the 0x5b40 block +0x2b20, slot w3 (ubo_object_bind, tail call)
 80099050 depth_grid_frame_begin            # games/oot/patches/depth_grid.c: DepthBufferEx's frame start (calc job): keeps the view matrices at +0x37cc.., flips the constants copy and the slot index (+0x14 = old +0x13, +0x13 = 1 - it)
 80680730 depth_grid_constants_write        # games/oot/patches/depth_grid.c: writes the 0x390 bytes of DepthBufferEx's constants into the current copy (+0x2ab0) and flushes the block
-80586fd0 cull_object_b_frame               # docs/direct/pool-users.md: culling object b's frame step (cull_frame_begin, a job worker): actor_records_read_b over its lists, then the result ring [+0x78] element [+0x68]: reads its count (member 4) and zeroes it when not 0 (0x80587230), then flushes # ? the rest
+80586fd0 cull_object_b_frame               # games/oot/patches/cull_lists.c: culling object b's frame step (cull_frame_begin, a job worker): actor_records_read_b over its lists, then flips the grass-cut list (+0x50) and reads the count (member 4) of the current copy (a row gives 0 for a copy no pass reset); the game's zero (0x80587230) and its flush are NOPs # ? the rest
+807068e0 gpu_result_block_b_read           # docs/direct/pool-users.md: one item (w2) of gpu_result_block_b_create's object: invalidates its +0x80 block's copy and reads it, handing the record to the item's object (vtable +0x48/+0x18/+0x28); called by f_80706610 # ? which system
+80582be0 cull_grass_cut_dispatch           # games/oot/patches/cull_lists.c: under cull_pass_calls_a: binds object b's SsboGather (+0x88) and SsboGrassCut (+0x58: the List at +0x50, its result ring) and dispatches: the only GPU writer of the grass-cut count
+80c55070 ubo_object_set_copy               # docs/direct/pool-users.md: a ubo object's current copy (w1 into the high nibble of +0x4a) and its CPU address (+0x18)

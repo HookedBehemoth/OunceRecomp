@@ -123,8 +123,9 @@ PATCH_FUNC(0x831e5dd0, word(0xd503237f), body(0xf29cda637aa262e9), aapcs, x0, po
    Kokiri survey (nvn.log_pools, debug.claimuse) of each pool's binds, its page changes, and the CPU's invalidates of it
    (a CPU-cached pool the CPU invalidates is one whose GPU writes it reads). The makers still on layer 0 and why are in
    docs/direct/pool-claims.md ("OoT's gsys object blocks") ----
-   CPU readers of GPU results, each invalidated every frame: f_80c54a20 (0x4000, texdata_model_procedural) and
-   f_80ece560 (small result blocks): Readback */
+   CPU readers of GPU results: dynres_timing_block_create's block (f_80c54a20, read by dynres_gpu_timing_read) and
+   gpu_result_block_b_create's small blocks (f_80ece560, read by gpu_result_block_b_read): Readback, the readers still the
+   game's (docs/direct/pool-users.md) */
 PATCH_FUNC(0x80c54a20, word(0xd503237f), body(0x83adcb4a1ff38ae9), aapcs, x0, pools_80c54a20, orig) {
     CLAIM("f_80c54a20", NVN_CLAIM_READBACK);
 }
@@ -155,8 +156,9 @@ PATCH_FUNC(0x80c58a80, word(0xd503237f), body(0xd48e5979b49a3213), aapcs, x0, po
 /* object b (the vegetation culling) is claimed by its makers, not as a whole: its construction also allocates from a
    general heap (f_80c59c30), which may grow that heap by a pool other systems share (claimed VRAM with the object, the
    grass went). Its CPU-written task records and arguments (f_80c5f870's and f_80c5da90's pools: the CPU writes them each
-   frame, binds only read them) are Upload; its two small result blocks (ubo_object_pool_alloc at 0x80c597e0 and
-   0x80c59824) that f_80586fd0 reads once their submission completed Readback */
+   frame, binds only read them) are Upload; its grass-cut ring's two blocks (ubo_object_pool_alloc at 0x80c597e0 and
+   0x80c59824), whose count cull_object_b_frame reads once their submission completed, Readback (the count's reset is
+   cull_lists.c's) */
 PATCH_FUNC(0x80c5f870, word(0xd503237f), body(0x98f5d55e007fed32), aapcs, x0, pools_80c5f870, orig) {
     CLAIM("f_80c5f870", NVN_CLAIM_UPLOAD);
 }
@@ -346,7 +348,7 @@ static const struct { uint64_t ret; uint32_t bl; int kind; const char *by; } all
     {0x80c5aa2c, 0x97e31ae2, NVN_CLAIM_READBACK, "depth_grid_slots_create slots"},
     {0x80c5aa9c, 0x97e31ac6, NVN_CLAIM_READBACK, "depth_grid_slots_create slots"},
     {0x80c5ab28, 0x97e31aa3, NVN_CLAIM_VRAM, "depth_grid_slots_create block"},
-    /* culling object b's two result blocks, read by f_80586fd0 once their submission completed */
+    /* culling object b's grass-cut ring, read by cull_object_b_frame once their submission completed */
     {0x80c597e4, 0x97e31f74, NVN_CLAIM_READBACK, "cull_gpu_object_b_create results"},
     {0x80c59828, 0x97e31f63, NVN_CLAIM_READBACK, "cull_gpu_object_b_create results"},
     /* GeometryCullingMgr: the views' address arrays, CPU data the GPU reads (their pool also holds the exposure record);

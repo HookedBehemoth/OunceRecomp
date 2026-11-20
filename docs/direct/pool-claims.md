@@ -223,10 +223,10 @@ invalidates is one whose GPU writes it reads):
 
 | Maker | Kind | Evidence |
 |---|---|---|
-| the exposure and light-visibility buffers, `exposure_result_block_create`, `gpu_result_block_b_create` | Readback | the CPU invalidates and reads them every frame |
+| the exposure and light-visibility buffers, `dynres_timing_block_create`, `gpu_result_block_b_create` | Readback | the CPU reads them (the last two through the game's readers, `dynres_gpu_timing_read` and `gpu_result_block_b_read`) |
 | `agl_render_dl_buffer`, `agl_driver_mgr_dl`'s lists (0x12) | Host | display lists: never bound |
 | the GPU culling object a (`cull_gpu_object_a_create`) | VRAM | its resets cleared at the culling pass, the counts the CPU reads copied out of their records |
-| object b's task records (`f_80c5f870`), gather lists (`f_80c576b0`) and result blocks | Upload, Readback, Readback | the gather lists' counts cleared at the culling pass |
+| object b's task records (`f_80c5f870`), gather lists (`f_80c576b0`) and grass-cut ring | Upload, Readback, Readback | the gather lists' and the grass-cut ring's counts cleared at the culling pass |
 | GeometryCullingMgr: the views' arrays, the block | Upload, VRAM | the GPU only reads the arrays (the points program stores through their addresses into the block); OoT never enables the manager, and a store of an address stops the game; the exposure record in the views' pool: written by GPU work only, its GPU words cleared and its tint written by clears before its first pass |
 | the vegetation task blocks (`cull_task_block_create`, object b's and `cull_task_block_fill`'s) | VRAM | the CPU's writes reported, among them a GPU address stored later into the shared pool ([pool users](pool-users.md)) |
 | the depth grid: constants (with the cameras' staging), slots, the 0x5b40 block | Upload, Readback, VRAM | the camera copied into its slot by a buffer copy at the grid pass; the reader replaced by host code (`depth_grid.c`) |

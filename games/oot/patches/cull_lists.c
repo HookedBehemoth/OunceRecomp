@@ -9,7 +9,8 @@
    the resets of every copy a flip made current since its last run, before its first dispatch: counts to 0, the set count
    to its value at the flip, a mesh draw record to {0, 1, 1, w3} and a dispatch record to {0, 1, 1, 0} (Vulkan's indirect
    layout, docs/direct/task-mesh.md). Object b's gather lists, flipped and read in actor_records_read_a, are cleared at
-   the same pass: it writes two of them first, and the render jobs that write them too wait for its signals.
+   the same pass: it writes two of them first, and the render jobs that write them too wait for its signals. So is object
+   b's grass-cut count (its result ring, read in cull_object_b_frame), which only that pass writes.
    actor_records_read_b's own indirect records are CPU data: they get y = z = 1 where the game leaves both 0.
 
    Check that it applies: the 600-present line "direct patch culling lists". */
@@ -99,7 +100,7 @@ static struct {
 static volatile int lock;
 static void take(void) { while (__atomic_exchange_n(&lock, 1, __ATOMIC_ACQUIRE)) {} }
 static void give(void) { __atomic_store_n(&lock, 0, __ATOMIC_RELEASE); }
-static struct { volatile int64_t flips, unreset, gathers, passes, pass_b, clears, fixed; } n;
+static struct { volatile int64_t flips, unreset, gathers, cuts, passes, pass_b, clears, fixed; } n;
 
 static void *at(uint64_t a, uint64_t size) {
     if (!hos_guest_range(a, size)) hos_fatal_lr(0, "culling lists: 0x%llx outside guest memory", (unsigned long long)a);
@@ -263,6 +264,28 @@ PATCH_NOP(0x82c1de64, word(0xb8286abf), "gather count m11: reset by the culling 
 PATCH_NOP(0x82c1dea8, word(0xb8286abf), "gather count m1: reset by the culling pass");
 PATCH_NOP(0x82c1ded8, word(0xb8286abf), "gather count m4: reset by the culling pass");
 
+/* cull_object_b_frame (x19 culling object b) flips its grass-cut list (the List at +0x50, "SsboGrassCut") and reads the
+   count (member 4) of the copy now current (`ldr w24, [x8, x22]`, the copied-out value), then zeroed it when not 0 and
+   flushed. Its only GPU writer is f_80582be0's dispatch, under cull_pass_calls_a in the culling pass. A row after the
+   load keeps the count when a culling pass reset that copy since it was last current, else gives 0; the zero store and
+   its flush go, the reset is a clear at the pass */
+static struct { uint64_t list; uint8_t due[2], reset[2]; } cut;
+PATCH_AT(0x805871e0, word(0xb8766918), after, x24, cull_lists_grass_cut, as(x19, obj), as(x24, count)) {
+    const List *l = at(obj + 0x50, sizeof(List));
+    const uint32_t c = cur(l) & 1;
+    take();
+    if (cut.list && cut.list != obj + 0x50) hos_fatal_lr(0, "culling lists: a second grass-cut list at 0x%llx", (unsigned long long)(obj + 0x50));
+    cut.list = obj + 0x50;
+    const int done = cut.reset[c];
+    cut.reset[c] = 0, cut.due[c] = 1;
+    give();
+    os_atomic_inc(&n.cuts);
+    n.unreset += !done;
+    return done ? count : 0;
+}
+PATCH_NOP(0x80587230, word(0xb8286adf), "grass-cut count: reset by the culling pass");
+PATCH_NOP(0x805875e0, word(0xd63f0100), "nvnMemoryPoolFlushMappedRange of the grass-cut count's zero, which no longer exists");
+
 /* the resets the last flips left, recorded on the culling pass's command buffer before its work */
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 static uint64_t p_clear;
@@ -309,6 +332,14 @@ static void pass_resets(GuestCall *g, uint64_t sp, uint64_t cmd) {
                 if (gathers[k].members[c] & M(m)) clear(g, sp, cmd, record(b, m), 4, 0);
         }
     }
+    if (cut.list) {
+        const List *l = at(cut.list, sizeof(List));
+        for (uint32_t c = 0; c < 2; c++) {
+            if (!cut.due[c]) continue;
+            cut.due[c] = 0, cut.reset[c] = 1;
+            clear(g, sp, cmd, record(at(block_at(l, c < l->ring_n ? c : 0), sizeof(Block)), 4), 4, 0);
+        }
+    }
     give();
     os_atomic_inc(&n.passes);
 }
@@ -334,11 +365,11 @@ PATCH_AT(0x82c1d4c8, word(0xb9402a68), before, none, cull_lists_cpu_records, as(
 
 
 void cull_lists_log(double frames) {
-    static int64_t last[7];
-    const int64_t now[7] = {n.flips, n.unreset, n.gathers, n.passes, n.pass_b, n.clears, n.fixed};
-    hos_log("direct patch culling lists: %.2f flips, %.2f gather flips, %.2f passes (%lld on the scene context), %.1f clears "
-            "a frame; %lld reads of a copy no pass reset; %.2f CPU records given y = z = 1 a frame",
-            (now[0] - last[0]) / frames, (now[2] - last[2]) / frames, (now[3] - last[3]) / frames, (long long)(now[4] - last[4]),
-            (now[5] - last[5]) / frames, (long long)(now[1] - last[1]), (now[6] - last[6]) / frames);
-    for (int i = 0; i < 7; i++) last[i] = now[i];
+    static int64_t last[8];
+    const int64_t now[8] = {n.flips, n.unreset, n.gathers, n.passes, n.pass_b, n.clears, n.fixed, n.cuts};
+    hos_log("direct patch culling lists: %.2f flips, %.2f gather flips, %.2f grass-cut reads, %.2f passes (%lld on the scene "
+            "context), %.1f clears a frame; %lld reads of a copy no pass reset; %.2f CPU records given y = z = 1 a frame",
+            (now[0] - last[0]) / frames, (now[2] - last[2]) / frames, (now[7] - last[7]) / frames, (now[3] - last[3]) / frames,
+            (long long)(now[4] - last[4]), (now[5] - last[5]) / frames, (long long)(now[1] - last[1]), (now[6] - last[6]) / frames);
+    for (int i = 0; i < 8; i++) last[i] = now[i];
 }
