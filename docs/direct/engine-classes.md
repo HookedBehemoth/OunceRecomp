@@ -27,7 +27,7 @@ outright, and only OoT has them; OoT's are replaced by host code.
 | agl::utl::DynamicUniformBlockAllocator | all three, and TOTK | init and alloc are functions | none | about 120 lines | only together with mapped pools (uniform rings, step 9) |
 | Readback objects: exposure lights, light visibility, DepthBufferEx, the query object | DepthBufferEx in all three; the rest OoT | makers and readers are functions | covered by the first two rows | none of its own | keep the maker claims; OoT's readers replaced by host code |
 | gsys::GeometryCullingMgr | all three, and TOTK | the slot allocator is a function; its address store is inlined in DKB | covered by the first two rows | none of its own | no class replacement |
-| NintendoWare Vfx3 attribute buffers | OoT | the setters are functions | none | | keep the store-level reports |
+| NintendoWare Vfx3 attribute buffers | OoT | the setters are functions | the setters' and the fill's reports | about 150 lines | done in OoT: the setters replaced, their words cleared in at the compute pass |
 
 ## agl::UniformBlock and agl::ShaderStorageBlock
 
@@ -171,9 +171,11 @@ slot allocator and the draw need bits 0 and 1), and the address store stops the 
 
 ## NintendoWare Vfx3 attribute buffers
 
-OoT's effects use NintendoWare Vfx3, and DKB and MKW use nn::vfx2. Vfx3's resource pool is not CPU-cached, and the
-dirty-range copy does not flush, so the flush replacement does not cover it. The five setters, the buffer fill and
-the dirty-range copy are each a function with one report. That is already one patch per method; keep them.
+OoT's effects use NintendoWare Vfx3, and DKB and MKW use nn::vfx2. Vfx3's resource pool is not CPU-cached, so the
+flush replacement does not cover it. A GPU emitter's particle records are written by its compute program, so the five
+setters are replaced whole: a record's words become buffer clears recorded at `vfx_compute_pass`, before its dispatches,
+and the buffer fill one clear (`games/oot/patches/vfx_particles.c`). The stream copies and the dirty-range copy write
+data no GPU work writes, each with one report.
 
 ## Order of work
 
@@ -182,4 +184,4 @@ the dirty-range copy are each a function with one report. That is already one pa
 3. **The culling lists** in OoT (done): host code replaces the reset function, and the culling pass records the resets.
 4. **The dynamic ring's host alloc,** together with mapped pools.
 
-The claims at pool makers, the Vfx3 reports, and the scopes at generic makers' calls stay as they are.
+The claims at pool makers, the Vfx3 stream reports, and the scopes at generic makers' calls stay as they are.

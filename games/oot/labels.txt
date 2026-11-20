@@ -549,7 +549,7 @@
 81270540 vfx_calc_a                       # work/assets/native/cpu-to-gpu.md: Vfx3 calc chain
 812707c0 vfx_calc_b                       # work/assets/native/cpu-to-gpu.md: Vfx3 calc chain
 8007f340 vfx_calc_job                     # work/assets/native/cpu-to-gpu.md, work/assets/native/engine-layers.md: Vfx3 particle calc job
-81260fc0 vfx_compute_2x1                  # work/assets/native/engine-frame.md: Vfx3 compute 2x1x1 (x6 in #239)
+81260fc0 vfx_compute_2x1                  # work/assets/native/engine-frame.md, games/oot/patches/vfx_particles.c: a GPU emitter's compute dispatch (particle count / group size), called per emitter by vfx_compute_pass; its programs update the 0x100-byte particle records in place
 812bc110 vfx_curl_noise_staging           # work/assets/native/block-linear.md: "CopyImageToBuffer", CurlNoiseStaging
 81270d60 vfx_draw                         # work/assets/native/engine-layers.md: Vfx3 draw under the draw-method dispatcher
 8027c880 vfx_draw_method                  # work/assets/native/engine-layers.md: Vfx3 draw method
@@ -1249,12 +1249,15 @@
 80c5f870 cull_records_block_create        # games/oot/patches/pools.c: two CPU-written record blocks (+0x2c4, +0x318) that actor_records_read_b writes and binds read: Upload
 80c576b0 cull_gather_lists_create         # games/oot/patches/pools.c: object b's "GatherLeaf", "GatherUndergrowth", "GatherTurf" lists (ubo blocks 0x1e000 and 0x2000) the GPU appends to and actor_records_read_a reads and zeroes
 80c59c30 cull_heap_slots_init             # games/oot/patches/pools.c: object b's 0x100-byte slots from a general heap (may grow it by a pool) # ?
-812f0eb0 vfx_particle_set_f32             # games/oot/patches/pools.c: an emitter plugin's per-particle float setter: base + stride x index + offset, stored when changed, the dirty index range at +0x20 widened
-812f0f00 vfx_particle_set_vec2            # games/oot/patches/pools.c: the same for two floats
-812f0f60 vfx_particle_set_vec3            # games/oot/patches/pools.c: the same for three floats
-812f0fc0 vfx_particle_set_vec4            # games/oot/patches/pools.c: the same for four floats
-812f1030 vfx_particle_set_mat4            # games/oot/patches/pools.c: the same for 0x40 bytes
-812efb80 vfx_attr_buffer_init             # games/oot/patches/pools.c: fills a new attribute buffer with 0x6f (memset at 0x812efbd8) # ?
+812f0eb0 vfx_particle_set_f32             # games/oot/patches/vfx_particles.c: an emitter plugin's per-particle float setter: base + stride x index + offset, stored when changed, the dirty index range at +0x20 widened
+812f0f00 vfx_particle_set_vec2            # games/oot/patches/vfx_particles.c: the same for two floats
+812f0f60 vfx_particle_set_vec3            # games/oot/patches/vfx_particles.c: the same for three floats
+812f0fc0 vfx_particle_set_vec4            # games/oot/patches/vfx_particles.c: the same for four floats
+812f1030 vfx_particle_set_mat4            # games/oot/patches/vfx_particles.c: the same for 0x40 bytes
+80664210 gsys_vfx_compute                 # games/oot/patches/vfx_particles.c: Vfx3's compute step of a scene pass (pass_scene_pipeline 0x80660e7c and 0x806611bc, pass_opaque_xlu): calls vfx_compute_pass with the pass context + 8
+80664620 vfx_compute_pass                 # games/oot/patches/vfx_particles.c: records the GPU emitters' dispatches (vfx_compute_2x1) on x1's command buffer (+0xd0); also called by f_836d39c0
+812bb860 vfx3_pool_heap_init              # games/oot/patches/vfx_particles.c: a Vfx3 pool and its heap: memory from x2, the pool over it (+0x38 memory, +0x40 size, +0x204 flags), the heap's allocator over all of it
+812efb80 vfx_attr_buffer_init             # games/oot/patches/vfx_particles.c: fills a new attribute buffer with 0x6f (memset at 0x812efbd8) # ?
 81267bc0 vfx_attr_buffer_copy_dirty       # games/oot/patches/pools.c: (at 0x81268558) copies a CPU buffer's dirty index range (+0x1c8..+0x1cc, stride +0x1b8; all of +0x1b0 bytes otherwise) into the resource pool # ? the rest of it
 80365b70 depth_grid_camera_write           # games/oot/patches/depth_grid.c (replaced whole): the 0x2420 bytes for slot [+0x13] at +0x1550 (the grid programs overwrite +0x20..+0x920 of it), from job_calc_runner after depth_grid_frame_begin
 806ad760 probe_calc_stream_write          # games/oot/patches/pools.c: copies count ([x19 + 0x78]) x 16 bytes into the probe calc block (memcpy at 0x806ad880) under a mutex # ? what the records are

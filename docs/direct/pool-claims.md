@@ -195,9 +195,10 @@ Measured in OoT's Kokiri test (`debug.replog`, `nvn.log_pools`):
   GPU writes the CPU reads. The invalidate is never a signal, but a survey of the invalidates per pool (a 600-present
   run) names the Readback candidates; the claim then goes on their maker.
 
-**Vfx3's particle streams.** NintendoWare Vfx3's resource pool (`gsys_vfx_mgr_init`, 0x22, Upload) holds particle
-attribute buffers that draws bind as storage their programs write, and that the CPU also writes. The emitter plugins'
-per-particle setters (float to mat4), the new-buffer fill and the dirty-range copy report their writes.
+**Vfx3's particles.** NintendoWare Vfx3's resource pool (`gsys_vfx_mgr_init`, 0x22, Upload) holds the GPU emitters'
+particle records, which their compute programs update in place. The CPU's data for a record (the emitter plugins'
+setters, the fill of a new buffer) reaches it as buffer clears recorded at the Vfx3 compute pass, before its
+dispatches. The emitters' streams and the dirty-range copy write data no GPU work writes, and report it.
 
 ## Engine allocators
 

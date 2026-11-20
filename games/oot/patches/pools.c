@@ -201,23 +201,16 @@ PATCH_AT(0x834bfb24, word(0xf9000008), before, none, pools_geocull_address) {
     hos_fatal(NULL, "pools: GeometryCullingMgr stores a unit's address: the manager OoT never enabled runs (its arrays' claim assumes it does not)");
 }
 
-/* ---- NintendoWare Vfx3's resource pool (gsys_vfx_mgr_init, Upload): particle attribute buffers the draws bind as storage
-   their programs write (the grains are the GPU's), which the CPU also writes (debug.poolcensus, Kokiri): reported.
-   - the emitter plugins' per-particle setters (called through vtable slots from vfx_particle_init_callbacks), one per type:
-     float, vec2, vec3, vec4, mat4, each storing into base + stride x index + offset when the value changed (and widening the
-     buffer's dirty index range at +0x20);
-   - f_812efb80's fill of a new buffer (memset 0x6f, x24 the buffer, x23 its size);
+/* ---- NintendoWare Vfx3's resource pool (gsys_vfx_mgr_init, Upload). The GPU emitters' particle records are GPU work's
+   (their compute programs write them) and get the CPU's data only as clears recorded at the Vfx3 compute pass
+   (vfx_particles.c). What else the CPU writes there no GPU work writes; draws and the compute programs only read it.
+   That CPU data is reported, because its grains can still be the GPU's: they lie in a range a compute program binds as
+   written (the emitter's record after its particles), or in memory a freed particle buffer held (debug.poolcensus).
+   - vfx_particle_stream_write (the emitters' streams each frame, ModuleSystemWorker): three memcpys (0x812606b4: the
+     dirty range [+0x140, +0x144) of [+0x1d8]; 0x81260840: [+0x1f8]'s dirty records or all of it; 0x81260898: count
+     [+0xd0] x 16 bytes) and the emitter's 0x1d0-byte record at x24 (a memset of 0x140, then its fields, the last at
+     0x81260e6c);
    - f_81267bc0's copy of a CPU buffer's dirty range (or all of it) into the pool (BaseProcCreateAndDeleteThread) */
-PATCH_AT(0x812f0ed0, word(0xbc286920), after, none, pools_vfx_set1, as(x9, rec), as(x8, off)) { nvn_claim_write(rec + off, 4); }
-PATCH_AT(0x812f0f30, word(0x2d000500), after, none, pools_vfx_set2, as(x8, at)) { nvn_claim_write(at, 8); }
-PATCH_AT(0x812f0f98, word(0xbd000902), after, none, pools_vfx_set3, as(x8, at)) { nvn_claim_write(at, 12); }
-PATCH_AT(0x812f1000, word(0x2d010d02), after, none, pools_vfx_set4, as(x8, at)) { nvn_claim_write(at, 16); }
-PATCH_AT(0x812f1100, word(0x2d075d16), after, none, pools_vfx_set16, as(x8, at)) { nvn_claim_write(at, 0x40); }
-PATCH_AT(0x812efbd8, word(0x94a5c9e2), after, none, pools_vfx_fill, as(x24, buf), as(x23, size)) { nvn_claim_write(buf, size); }
-/* vfx_particle_stream_write (the emitters' stream buffers each frame, ModuleSystemWorker): three memcpys into the resource
-   pool (0x812606b4: the dirty range [+0x140, +0x144) of [+0x1d8]; 0x81260840: [+0x1f8]'s dirty records or all of it;
-   0x81260898: count [+0xd0] x 16 bytes) and a 0x1d0-byte record at x24 (a memset of 0x140, then its fields, the last at
-   0x81260e6c). Their grains are partly GPU-written (debug.poolcensus): each reported */
 static _Thread_local uint64_t vfx_dst, vfx_n;
 PATCH_AT(0x812606b4, word(0x94a8072f), before, none, pools_vfx_stream_a, as(x0, dst), as(x2, n)) { vfx_dst = dst, vfx_n = (uint32_t)n; }
 PATCH_AT(0x812606b4, word(0x94a8072f), after, none, pools_vfx_stream_a_end) { nvn_claim_write(vfx_dst, vfx_n); }

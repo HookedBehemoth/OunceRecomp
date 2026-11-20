@@ -112,12 +112,12 @@ traced yet.
 
 | Question | Answer |
 |---|---|
-| System and data | NintendoWare Vfx3's resource pool (0x22, Upload): particle records of 0x100 bytes. |
-| CPU users | `vfx_particle_init_callbacks`, when a particle is emitted, runs the emitter plugins' callbacks; the slot-0x380 call at 0x81261e08 writes the new particle's record. |
-| GPU users | The particle draws bind the records as storage the program writes. |
-| Flow per frame | CPU writes a record at emission, then the GPU updates and draws it. |
-| Desktop match | Yes, with a reported write: after the callback, report the new particle's record (0x100 bytes). |
-| Confidence and census | Medium. The census's page watch named the writer; confirm the record address the callback writes, to place the report. |
+| System and data | NintendoWare Vfx3's resource pool (0x22, Upload): a GPU emitter's particles, records of 0x100 bytes (some emitters 0x110 to 0x140). |
+| CPU users | `vfx_particle_init_callbacks`, when a particle is emitted, runs the emitter plugins' callbacks; their setters (float to mat4) write the new particle's attributes, +0x80, +0x90, +0xa0 and +0xf0 to +0xfc among them. The game's setters store only a value that differs from the record's, which on the console is what the GPU last wrote. |
+| GPU users | Each GPU emitter's compute program (`vfx_compute_2x1`, recorded by `vfx_compute_pass`) updates every live record in place: it writes +0x80, +0x90 and +0xa0 (three vectors) and one word at +0xf4 to +0xfc. The particle draws only read the records. |
+| Flow per frame | CPU sets new particles' attributes in calc, then the compute pass updates all records, then the draws read them. |
+| Desktop match | The setters are replaced whole (`vfx_particles.c`): a word for a record becomes a 4-byte buffer clear, recorded on `vfx_compute_pass`'s command buffer before its dispatches; the fill of a new buffer (0x6f) becomes one clear. The CPU neither writes nor reads the records. Setters into a CPU emitter's array (outside the pool) run as the game's. Log line "direct patch vfx particles". |
+| Confidence and census | High. The compute programs' stores come from their translated code; the setters' offsets from a run. Kokiri bridge: about 715 setter words a frame become about 500 clears, recorded before the dispatches in the same command buffer; the back end recorded exactly the clears the setters made. The game's compare would have skipped 94% of the +0x90 and 99% of the +0xa0 writes against the CPU's own last value, so particles in reused slots used to start with the previous particle's evolved values. |
 
 ## The save picture (`texdata_serialize_jpg`)
 
@@ -136,7 +136,8 @@ traced yet.
    are copied out (`nvn_claim_read`): object a is VRAM. Object b is claimed by maker, its task blocks VRAM (above).
 2. **GeometryCullingMgr split:** the views' arrays are Upload (the GPU only reads them; OoT never enables the
    manager), the block VRAM.
-3. **Vfx3:** the plugin setters, the new-buffer fill and the dirty-range copy report their writes.
+3. **Vfx3:** the particle records get the setters' words and the new-buffer fill as clears recorded at the Vfx3 compute
+   pass; the stream copies and the dirty-range copy write CPU data no GPU work writes, and report it.
 4. **The probe module:** the storage block and both calc blocks are VRAM, their writers reported.
 5. **The depth grid:** its slots are Readback, read by host code; the camera is copied in by a buffer copy at the grid
    pass; the query's input is Upload, its records and per-id state VRAM.
