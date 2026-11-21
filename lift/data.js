@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795288612351,
+  "lastUpdate": 1795288631784,
   "repoUrl": "https://github.com/HookedBehemoth/OunceRecomp",
   "entries": {
     "lift oot": [
@@ -966,6 +966,144 @@ window.BENCHMARK_DATA = {
           {
             "name": "total.wall_s",
             "value": 265.526,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "luis@scheurenbrand.me",
+            "name": "HookedBehemoth",
+            "username": "HookedBehemoth"
+          },
+          "committer": {
+            "email": "luis@scheurenbrand.me",
+            "name": "HookedBehemoth",
+            "username": "HookedBehemoth"
+          },
+          "distinct": true,
+          "id": "0f9b7f02bd411cd8e801bd5622284784d7608d7b",
+          "message": "fix display init on wangblows",
+          "timestamp": "2026-11-21T19:58:32+01:00",
+          "tree_id": "948558a0c7e087694e27dc7de3bc436795d2c6fd",
+          "url": "https://github.com/HookedBehemoth/OunceRecomp/commit/0f9b7f02bd411cd8e801bd5622284784d7608d7b"
+        },
+        "date": 1795288631072,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "compile.sum_s",
+            "value": 1061.26,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "functions.found",
+            "value": 188619,
+            "unit": "count",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "functions.lifted",
+            "value": 188619,
+            "unit": "count",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "functions.skipped",
+            "value": 0,
+            "unit": "count",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "lift.cpu_s",
+            "value": 36.77,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "lift.discovery_s",
+            "value": 0.569,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "lift.image_s",
+            "value": 0.26,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "lift.partitions_s",
+            "value": 6.658,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "lift.plan_s",
+            "value": 0.284,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "lift.summaries_s",
+            "value": 2.732,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "lift.wall_s",
+            "value": 10.906,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "objects",
+            "value": 83,
+            "unit": "count",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "objects.bytes",
+            "value": 171639920,
+            "unit": "bytes",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "objects.cold_bytes",
+            "value": 171639920,
+            "unit": "bytes",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "objects.hot_bytes",
+            "value": 0,
+            "unit": "bytes",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "partitions",
+            "value": 76,
+            "unit": "count",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "total.cpu_s",
+            "value": 1063.82,
+            "unit": "s",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "total.peak_mb",
+            "value": 2996.805,
+            "unit": "MB",
+            "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
+          },
+          {
+            "name": "total.wall_s",
+            "value": 273.578,
             "unit": "s",
             "extra": "4 jobs on Intel(R) Xeon(R) 6975P-C"
           }
