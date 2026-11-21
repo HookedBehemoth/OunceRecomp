@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795260194842,
+  "lastUpdate": 1795288612351,
   "repoUrl": "https://github.com/HookedBehemoth/OunceRecomp",
   "entries": {
     "lift oot": [
@@ -414,6 +414,144 @@ window.BENCHMARK_DATA = {
             "value": 648.699,
             "unit": "s",
             "extra": "4 jobs on AMD EPYC 9V74 80-Core Processor"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "luis@scheurenbrand.me",
+            "name": "HookedBehemoth",
+            "username": "HookedBehemoth"
+          },
+          "committer": {
+            "email": "luis@scheurenbrand.me",
+            "name": "HookedBehemoth",
+            "username": "HookedBehemoth"
+          },
+          "distinct": true,
+          "id": "0f9b7f02bd411cd8e801bd5622284784d7608d7b",
+          "message": "fix display init on wangblows",
+          "timestamp": "2026-11-21T19:58:32+01:00",
+          "tree_id": "948558a0c7e087694e27dc7de3bc436795d2c6fd",
+          "url": "https://github.com/HookedBehemoth/OunceRecomp/commit/0f9b7f02bd411cd8e801bd5622284784d7608d7b"
+        },
+        "date": 1795288611562,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "compile.sum_s",
+            "value": 3344.599,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "functions.found",
+            "value": 294481,
+            "unit": "count",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "functions.lifted",
+            "value": 294481,
+            "unit": "count",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "functions.skipped",
+            "value": 0,
+            "unit": "count",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "lift.cpu_s",
+            "value": 100.42,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "lift.discovery_s",
+            "value": 1.08,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "lift.image_s",
+            "value": 0.597,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "lift.partitions_s",
+            "value": 15.821,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "lift.plan_s",
+            "value": 1.04,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "lift.summaries_s",
+            "value": 9.081,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "lift.wall_s",
+            "value": 28.558,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "objects",
+            "value": 154,
+            "unit": "count",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "objects.bytes",
+            "value": 306731792,
+            "unit": "bytes",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "objects.cold_bytes",
+            "value": 297017064,
+            "unit": "bytes",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "objects.hot_bytes",
+            "value": 9714728,
+            "unit": "bytes",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "partitions",
+            "value": 147,
+            "unit": "count",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "total.cpu_s",
+            "value": 3276.62,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "total.peak_mb",
+            "value": 4005.629,
+            "unit": "MB",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
+          },
+          {
+            "name": "total.wall_s",
+            "value": 856.958,
+            "unit": "s",
+            "extra": "4 jobs on AMD EPYC 7763 64-Core Processor"
           }
         ]
       }
