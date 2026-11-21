@@ -292,6 +292,9 @@ PATCH_ANSWER(_ZN2nn5audio32SetSplitterBiquadFilterParameterEPNS0_12SplitterTypeE
 /* nn::audio::SetSplitterBiquadFilterParameter(nn::audio::SplitterType*, int, nn::audio::SubMixType*, int, nn::au...) */
 PATCH_ANSWER(_ZN2nn5audio32SetSplitterBiquadFilterParameterEPNS0_12SplitterTypeEiPNS0_10SubMixTypeEiRKNS0_22TBiquadFilterParameterIfEE, 0,
              "nothing to do: a splitter's filter is not applied: the host's mixer has no effects (runtime/nn_audio.c)");
+/* nn::audio::SetVoiceSrcQuality(nn::audio::VoiceType*, nn::audio::VoiceType::SrcQuality) */
+PATCH_ANSWER(_ZN2nn5audio18SetVoiceSrcQualityEPNS0_9VoiceTypeENS1_10SrcQualityE, 0,
+             "nothing to do");
 
 /* ---- nn::bcat */
 /* nn::bcat::CancelSyncDeliveryCacheRequest() */
@@ -352,6 +355,9 @@ PATCH_ANSWER(_ZN2nn3hid30SetNpadJoyAssignmentModeSingleERKjNS0_17NpadJoyDeviceTy
 /* nn::hid::SetGyroscopeZeroDriftMode(nn::hid::SixAxisSensorHandle const&, nn::hid::GyroscopeZeroDriftMode const&) */
 PATCH_ANSWER(_ZN2nn3hid25SetGyroscopeZeroDriftModeERKNS0_19SixAxisSensorHandleERKNS0_22GyroscopeZeroDriftModeE, 0,
              "nothing to do: the host's controllers report no motion (runtime/nn_hid.c)");
+/* nn::hid::IsOunceVibrationDeviceMounted(nn::hid::VibrationDeviceHandle const&) */
+PATCH_ANSWER(_ZN2nn3hid29IsOunceVibrationDeviceMountedERKNS0_21VibrationDeviceHandleE, 0,
+             "nothing to do");
 
 /* ---- nn::movie */
 /* nn::movie::Finalize() */
