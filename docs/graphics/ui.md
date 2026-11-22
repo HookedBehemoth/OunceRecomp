@@ -20,7 +20,7 @@ The binding helpers the UI draws call:
 
 | Helper | NVN call behind it | Recorded as |
 |---|---|---|
-| `f_814f2010` (from `ui_material_setup`) | `f_812bd9d0`: bind program, all stages (`0x1ff`) | the program |
+| `f_814f2010` (from `ui_material_setup`) | `gfx_bind_program` (`f_812bd9d0`): the nn::gfx shader object's NVN program ([shader + 8]), all stages (`0x1ff`) | the program |
 | `vfx_emitter_ubo_write` (`f_8002d440`) | `nvnCommandBufferBindUniformBuffer` | a uniform block |
 | `f_812be080` (from `f_8155e910`) | `nvnCommandBufferBindStorageBuffer` | a storage block |
 | `draw_texture_handle` (`f_80104de0`) | `nvnDeviceGetTextureHandle` of the ids [x3], [x4], then `nvnCommandBufferBindTexture` | a texture binding |

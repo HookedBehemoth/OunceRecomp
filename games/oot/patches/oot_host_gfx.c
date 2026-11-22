@@ -96,7 +96,7 @@ typedef struct OotRecorder {
     uint64_t data_bytes;
     HostGfxBinding bound[OOT_REC_BOUND]; /* in effect now, one per kind, stage and slot */
     uint32_t bound_count;
-    uint64_t program, state[HOST_GFX_STATES];
+    uint64_t program, program_handle, state[HOST_GFX_STATES];
     const char *error;                   /* the first binding the recorder could not take */
 } OotRecorder;
 
@@ -110,7 +110,7 @@ static OotRecorder *oot_rec_new(void) {
 static void oot_rec_reset(OotRecorder *r) {
     r->draw_count = r->binding_count = r->bound_count = 0;
     r->data_bytes = 0;
-    r->program = 0;
+    r->program = r->program_handle = 0;
     memset(r->state, 0, sizeof r->state);
     r->error = NULL;
 }
@@ -201,6 +201,7 @@ static void oot_rec_draw(OotRecorder *r, uint32_t agl_primitive, uint32_t agl_in
     HostGfxDraw *d = &r->draws[r->draw_count++];
     memset(d, 0, sizeof *d);
     d->program_source = r->program;
+    d->program.value = r->program_handle;
     memcpy(d->state_source, r->state, sizeof d->state_source);
     d->primitive = primitive;
     d->index_type = index;
@@ -215,6 +216,164 @@ static void oot_rec_draw(OotRecorder *r, uint32_t agl_primitive, uint32_t agl_in
     r->binding_count += r->bound_count;
     if (!r->program) oot_rec_fail(r, "a draw with no program");
 }
+
+/* ---- programs ---- */
+
+/* The game's programs, made as host programs where the game sets up its shaders: nn::gfx Shader::Initialize
+   (gfx_shader_initialize: nvnProgramSetShaders, nvnProgramSetShadersExt or a program builder), agl's
+   shader_program_create (nvnProgramSetShaders) and the SMAA, NDSR and NDVE setups (program builders). Each stage is
+   NVNshaderData {code GPU address, control section}. A program object maps to its host program until the game
+   finalizes or sets it up again. The map is keyed by the object's guest address, compatibility data. */
+#define OOT_PROGRAMS (1u << 16)
+typedef struct { uint64_t object, handle; } OotProgram; /* object 0: a free slot */
+static OotProgram oot_programs[OOT_PROGRAMS];
+static uint32_t oot_program_count;
+static os_mutex oot_programs_lock = OS_MUTEX_INIT;
+static uint64_t n_programs_made, n_programs_released;
+
+static uint32_t oot_program_hash(uint64_t object) {
+    return (uint32_t)((object >> 4) * 0x9e3779b97f4a7c15ull >> 32) & (OOT_PROGRAMS - 1);
+}
+
+/* the object's slot index, or the free slot that ends its probe (with the lock held; the table is never full) */
+static uint32_t oot_program_find(uint64_t object) {
+    uint32_t k = oot_program_hash(object);
+    while (oot_programs[k].object && oot_programs[k].object != object) k = (k + 1) & (OOT_PROGRAMS - 1);
+    return k;
+}
+
+/* empties slot i and moves later entries of the run back into it (linear probing without tombstones) */
+static void oot_program_erase(uint32_t i) {
+    for (uint32_t j = i;;) {
+        j = (j + 1) & (OOT_PROGRAMS - 1);
+        if (!oot_programs[j].object) break;
+        const uint32_t home = oot_program_hash(oot_programs[j].object);
+        /* j's entry may fill i when its home is not cyclically within (i, j] */
+        const int stays = i <= j ? (home > i && home <= j) : (home > i || home <= j);
+        if (stays) continue;
+        oot_programs[i] = oot_programs[j];
+        i = j;
+    }
+    oot_programs[i].object = oot_programs[i].handle = 0;
+    oot_program_count--;
+}
+
+/* the host program of a game program object, 0 when the seam has none */
+static uint64_t oot_program_handle(uint64_t object) {
+    os_mutex_lock(&oot_programs_lock);
+    const uint64_t h = oot_programs[oot_program_find(object)].handle;
+    os_mutex_unlock(&oot_programs_lock);
+    return h;
+}
+
+static void oot_program_forget(uint64_t object) {
+    if (!object) return;
+    os_mutex_lock(&oot_programs_lock);
+    const uint32_t k = oot_program_find(object);
+    const HostGfxHandle h = {oot_programs[k].handle};
+    if (oot_programs[k].object) oot_program_erase(k);
+    os_mutex_unlock(&oot_programs_lock);
+    if (h.value) {
+        host_gfx_program_release(h);
+        __atomic_add_fetch(&n_programs_released, 1, __ATOMIC_RELAXED);
+    }
+}
+
+/* data: n NVNshaderData entries of stride bytes (16, or 0x18 for NVNshaderDataExt), each {code, control, ...} */
+static void oot_program_set(uint64_t object, int32_t n, uint64_t data, uint32_t stride) {
+    oot_program_forget(object);
+    if (!object || n < 1 || n > HOST_GFX_PROGRAM_STAGES || !hos_guest_range(data, (uint64_t)stride * n)) return;
+    HostGfxProgramDesc d = {.stage_count = (uint32_t)n};
+    for (int32_t i = 0; i < n; i++) {
+        d.stages[i].code_source = G64(data + (uint64_t)stride * i);
+        d.stages[i].control_source = G64(data + (uint64_t)stride * i + 8);
+        if (!d.stages[i].code_source || !d.stages[i].control_source) return;
+    }
+    const HostGfxHandle h = host_gfx_program_create(&d);
+    os_mutex_lock(&oot_programs_lock);
+    if (oot_program_count >= OOT_PROGRAMS / 2) hos_fatal(NULL, "host graphics: too many OoT programs");
+    OotProgram *e = &oot_programs[oot_program_find(object)];
+    if (!e->object) oot_program_count++;
+    else host_gfx_program_release((HostGfxHandle){e->handle}); /* set up again by another thread meanwhile */
+    e->object = object, e->handle = h.value;
+    os_mutex_unlock(&oot_programs_lock);
+    __atomic_add_fetch(&n_programs_made, 1, __ATOMIC_RELAXED);
+}
+
+/* before the game's nvnProgramSetShaders(program, n, shaderData) calls */
+PATCH_AT(0x812c45f4, word(0xd63f0100), before, none, oot_program_setup, as(x0, program), as(w1, n), as(x2, data)) {
+    oot_program_set(program, (int32_t)n, data, 16);
+}
+PATCH_AT_SITE(0x80656ca8, word(0xd63f0100), before, none, oot_program_setup, as(x0, program), as(w1, n), as(x2, data));
+
+/* before gfx_shader_initialize's nvnProgramSetShadersExt(program, n, NVNshaderDataExt *) */
+PATCH_AT(0x812c4848, word(0xd63f0100), before, none, oot_program_setup_ext, as(x0, program), as(w1, n), as(x2, data)) {
+    oot_program_set(program, (int32_t)n, data, 0x18);
+}
+
+/* The builder path: nvnProgramBuilderSetShaders(builder, n, shaderData), then, in the same function,
+   nvnProgramInitializeFromBuilder(program, builder). The builder's stages are taken from its SetShaders call; the
+   builder object itself belongs to the NVN layer. */
+static _Thread_local uint64_t oot_builder, oot_builder_data;
+static _Thread_local int32_t oot_builder_n;
+
+PATCH_AT(0x812c4e7c, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data)) {
+    oot_builder = builder, oot_builder_n = (int32_t)n, oot_builder_data = data;
+}
+PATCH_AT_SITE(0x8150247c, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x815024f4, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x81502564, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x815025d4, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x81502644, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x81503324, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x81503394, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x815033fc, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x81503464, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x815034cc, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x81503d70, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x8210aa24, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x82106290, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+PATCH_AT_SITE(0x82106750, word(0xd63f0100), before, none, oot_program_builder, as(x0, builder), as(w1, n), as(x2, data));
+
+PATCH_AT(0x812c4e94, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder)) {
+    if (builder == oot_builder) oot_program_set(program, oot_builder_n, oot_builder_data, 16);
+    else oot_program_forget(program);
+    oot_builder = 0;
+}
+PATCH_AT_SITE(0x81502494, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x81502504, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x81502574, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x815025e4, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x81502654, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x8150333c, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x815033a4, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x8150340c, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x81503474, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x815034dc, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x81503d88, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x8210aa3c, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x821062a8, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+PATCH_AT_SITE(0x82106768, word(0xd63f0100), before, none, oot_program_from_builder, as(x0, program), as(x1, builder));
+
+/* before the game's nvnProgramFinalize(program) calls */
+PATCH_AT(0x812c4f30, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program)) {
+    oot_program_forget(program);
+}
+PATCH_AT_SITE(0x80656dd0, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x8098aa6c, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x81502708, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x81502714, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x81502720, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x8150272c, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x81502738, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x815035a8, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x815035b4, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x815035c0, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x815035cc, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x815035d8, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x81503de0, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x82106328, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
+PATCH_AT_SITE(0x821067c0, word(0xd63f0100), before, none, oot_program_finalize, as(x0, program));
 
 /* ---- the UI layer pass ---- */
 
@@ -319,12 +478,15 @@ PATCH_FUNC(0x80104de0, word(0xd503237f), body(0x3b008a619af47d54), aapcs, x0, oo
     return guest_orig(orig, holder, slot, stage, texture_id, sampler_id);
 }
 
-/* f_812bd9d0: nvnCommandBufferBindProgram(program, stages) */
+/* f_812bd9d0: binds the nn::gfx shader object's NVN program ([shader + 8]) with nvnCommandBufferBindProgram */
 PATCH_FUNC(0x812bd9d0, word(0xd503237f), body(0x35b55d5872d1b51c), aapcs, x0, oot_gfx_bind_program,
-           orig, as(x0, holder), as(x1, program), as(w2, stages)) {
+           orig, as(x0, holder), as(x1, shader), as(w2, stages)) {
     OotRecorder *r = oot_ui_rec();
-    if (r) r->program = program;
-    return guest_orig(orig, holder, program, stages);
+    if (r) {
+        r->program = shader && hos_guest_range(shader, 0x10) ? G64(shader + 8) : 0;
+        r->program_handle = r->program ? oot_program_handle(r->program) : 0;
+    }
+    return guest_orig(orig, holder, shader, stages);
 }
 
 /* f_812bd8e0: polygon state, polygon offset clamp, multisample state and sample mask from one game state object */

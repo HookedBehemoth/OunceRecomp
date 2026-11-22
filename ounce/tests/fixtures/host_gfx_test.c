@@ -27,6 +27,13 @@ static void texture_upload(HostGfxHandle h, const HostGfxUpload *u) {
     assert(h.value == 12 && u && u->width == 4 && u->height == 2 && u->row_bytes == 16);
     uploads++;
 }
+static uint64_t programs;
+static HostGfxHandle program_create(const HostGfxProgramDesc *d) {
+    assert(d && d->stage_count == 2 && d->stages[1].code_source == 0x20 && d->stages[1].control_source == 0x28);
+    programs++;
+    return (HostGfxHandle){13};
+}
+static void program_release(HostGfxHandle h) { assert(h.value == 13); programs--; }
 static void pass_submit(const HostGfxPass *p) {
     assert(p && p->target.value == 12 && p->width == 640 && p->height == 480 && p->draw_count == 1 && p->binding_count == 2);
     assert(p->draws[0].primitive == HOST_GFX_PRIMITIVE_TRIANGLES && p->bindings[1].kind == HOST_GFX_BIND_TEXTURE);
@@ -37,7 +44,7 @@ static void pass_submit(const HostGfxPass *p) {
 int main(void) {
     const HostGfxApi api = {
         buffer_create, buffer_release, buffer_map,
-        texture_create, texture_release, texture_upload, pass_submit
+        texture_create, texture_release, texture_upload, program_create, program_release, pass_submit
     };
     host_gfx_install(&api);
     HostGfxBufferDesc bd = {128, HOST_GFX_BUFFER_FRAME, 64};
@@ -49,6 +56,11 @@ int main(void) {
     uint8_t bytes[32] = {0};
     HostGfxUpload upload = {1, 0, 0, 1, 2, 4, 2, bytes, 16, 32};
     host_gfx_texture_upload(t, &upload);
+    HostGfxProgramDesc pd = {.stage_count = 2, .stages = {{0x10, 0x18}, {0x20, 0x28}}};
+    HostGfxHandle prog = host_gfx_program_create(&pd);
+    assert(prog.value == 13 && programs == 1);
+    host_gfx_program_release(prog);
+    assert(programs == 0);
     uint8_t data[64] = {0};
     HostGfxBinding bindings[2] = {
         {.kind = HOST_GFX_BIND_UNIFORM, .stage = HOST_GFX_STAGE_VERTEX, .slot = 1, .size = 32, .offset = 16},

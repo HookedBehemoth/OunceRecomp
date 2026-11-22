@@ -50,6 +50,15 @@ typedef struct HostGfxUpload {
     uint64_t row_bytes, layer_bytes;
 } HostGfxUpload;
 
+/* A program made from the game's own shader code: one entry per stage, the code and its control section as the game
+   handed them to its shader setup. They are compatibility data (the code by GPU address, the control section by guest
+   address), read by the renderer's translator; the stage of each comes from its control section. */
+#define HOST_GFX_PROGRAM_STAGES 6
+typedef struct HostGfxProgramDesc {
+    uint32_t stage_count;
+    struct { uint64_t code_source, control_source; } stages[HOST_GFX_PROGRAM_STAGES];
+} HostGfxProgramDesc;
+
 /* Draw records. A record binds one of the game's own shader programs with resources and issues one draw, the way the game
    issued it; the host does not reinterpret what the shader reads. Records are grouped into passes. A pass carries its
    records, their bindings and the bytes their blocks and indices use, by value: the renderer copies what it keeps before
@@ -77,8 +86,9 @@ enum {
 
 enum { HOST_GFX_INDEX_U8 = 1, HOST_GFX_INDEX_U16 = 2, HOST_GFX_INDEX_U32 = 4 }; /* the value is the index size */
 
-/* Until programs, render states, textures and samplers are host-owned (migration stages 2 and 3), a record names them by
-   the game's identity in the *_source fields and leaves the handles 0. The renderer executes no record that has a source
+/* Until render states, textures and samplers are host-owned (migration stages 2 and 3), a record names them by the
+   game's identity in the *_source fields and leaves the handles 0; the same holds for a program the game made before
+   the seam saw it. The renderer executes no record that has a source
    and no handle. */
 typedef struct HostGfxBinding {
     uint32_t kind;                  /* HOST_GFX_BIND_* */
@@ -124,6 +134,8 @@ typedef struct HostGfxApi {
     HostGfxHandle (*texture_create)(const HostGfxTextureDesc *desc);
     void (*texture_release)(HostGfxHandle texture);
     void (*texture_upload)(HostGfxHandle texture, const HostGfxUpload *upload);
+    HostGfxHandle (*program_create)(const HostGfxProgramDesc *desc);
+    void (*program_release)(HostGfxHandle program);
     void (*pass_submit)(const HostGfxPass *pass);
 } HostGfxApi;
 

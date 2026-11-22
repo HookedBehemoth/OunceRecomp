@@ -15,7 +15,8 @@ static _Atomic uint64_t passes, draws, errors;
 
 void host_gfx_install(const HostGfxApi *next) {
     if (!next || !next->buffer_create || !next->buffer_release || !next->buffer_map ||
-        !next->texture_create || !next->texture_release || !next->texture_upload || !next->pass_submit)
+        !next->texture_create || !next->texture_release || !next->texture_upload || !next->program_create ||
+        !next->program_release || !next->pass_submit)
         hos_fatal(NULL, "host graphics: incomplete renderer API");
     if (atomic_exchange(&api, next) != NULL) hos_fatal(NULL, "host graphics: installed twice");
 }
@@ -50,6 +51,19 @@ void host_gfx_texture_release(HostGfxHandle texture) {
 
 void host_gfx_texture_upload(HostGfxHandle texture, const HostGfxUpload *upload) {
     required("texture upload")->texture_upload(texture, upload);
+}
+
+HostGfxHandle host_gfx_program_create(const HostGfxProgramDesc *desc) {
+    if (!desc || !desc->stage_count || desc->stage_count > HOST_GFX_PROGRAM_STAGES)
+        hos_fatal(NULL, "host graphics: invalid program");
+    for (uint32_t i = 0; i < desc->stage_count; i++)
+        if (!desc->stages[i].code_source || !desc->stages[i].control_source)
+            hos_fatal(NULL, "host graphics: a program stage without code");
+    return required("program create")->program_create(desc);
+}
+
+void host_gfx_program_release(HostGfxHandle program) {
+    required("program release")->program_release(program);
 }
 
 /* whether bytes [offset, offset + size) lie in the pass's data */
