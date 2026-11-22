@@ -1,5 +1,5 @@
 // The direct back end's start: libvulkan, the instance, the device (one graphics and compute
-// queue), and the version-14 table the host calls (renderer/api/vk_api.h). Cut down from
+// queue), and the table the host calls (renderer/api/vk_api.h). Cut down from
 // gpu/legacy/vk/vk_main.cpp: no start-up screen, menu, upscalers, vendor hooks or switches.
 
 #include <cstdarg>
@@ -353,7 +353,7 @@ int setting_given(setting_id id) { return hsd::host->setting_given(id); }
 
 extern "C" MKWVK_EXPORT const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
     using namespace hsd;
-    if (!h || h->version != MKWVK_API_VERSION) return nullptr;
+    if (!h) return nullptr;
     host = h;
     {   // (the settings read once: the host's accessors are there from now on, not at the library's load)
         strict_enabled = dbg(SET_DBG_STRICT);
@@ -376,7 +376,6 @@ extern "C" MKWVK_EXPORT const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
     passtime_init();
     logf("direct: %s, Vulkan %u.%u, driver %#x: the direct back end (M2b: targets, passes, present, vertex and fragment draws)", dev.props.deviceName,
          VK_VERSION_MAJOR(dev.props.apiVersion), VK_VERSION_MINOR(dev.props.apiVersion), dev.props.driverVersion);
-    table.version = MKWVK_API_VERSION;
     table.start = start;
     table.resize = present_resize;
     table.describe = describe;

@@ -6,6 +6,19 @@ use ounce_tests::*;
 use regex::Regex;
 use std::path::PathBuf;
 
+/// The host graphics boundary forwards resources and semantic UI batches without compiling or invoking NVN records.
+#[test]
+fn host_gfx_api() {
+    let t = Tmp::new("host-gfx-api");
+    let exe = compile(
+        &cc(),
+        &["-DHOST_GFX_TEST", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("runtime"), &inc("renderer/api"),
+          fixture_path("host_gfx_test.c").to_str().unwrap(), path("runtime/host_gfx.c").to_str().unwrap()],
+        &t.join("fixture"),
+    );
+    run(&mut clean(&exe));
+}
+
 /// writes text as name into t and compiles it: flags, the source, then tail (more sources, libraries)
 fn build(t: &Tmp, compiler: &str, name: &str, text: &str, flags: &[&str], tail: &[&str]) -> PathBuf {
     let src = t.write(name, text);

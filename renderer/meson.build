@@ -44,6 +44,7 @@ vk_sources = files(
   'vk_vma.cpp',
   'vk_work.cpp',
   'vk_host_windows.cpp',   # (Windows only: the executable's functions as thunks; empty elsewhere)
+  'vk_host_gfx.cpp',
 )
 vk_args = renderer_cpp_args
 vk_deps = [eden_dep, zstd_dep]

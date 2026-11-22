@@ -1,5 +1,5 @@
 /* The direct back end's list calls (ounce_renderer.so): what runtime/nvn_native.c hands it as the game
-   records, besides the object layer, sync and present of renderer/api/vk_api.h's table (version 14), which it answers too.
+   records, besides the object layer, sync and present of renderer/api/vk_api.h's table, which it answers too.
    C, included by the host; the host finds these by name in the library.
 
    A list is begun, filled and ended on one recording thread at a time (game workers, concurrently with other lists),

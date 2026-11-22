@@ -11,6 +11,7 @@
 
 #include "vk_api.h"
 #include "renderer.h"
+#include "host_gfx_runtime.h"
 #include "crit.h"
 
 /* what the back end is given */
@@ -66,7 +67,7 @@ uint64_t poolcensus_begin(void);   /* poolcensus.c */
 void poolcensus_use(uint64_t seq, uint64_t lo, uint64_t size, int use, int writes);
 void poolcensus_phase(uint64_t seq, int phase);
 static const MkwVkHost vk_host = {
-    MKWVK_API_VERSION, host_log, hos_guest_base, hos_guest_size, hos_gpu_ptr, nvn_gpu_guest, nvn_gpu_read,
+    host_log, hos_guest_base, hos_guest_size, hos_gpu_ptr, nvn_gpu_guest, nvn_gpu_read,
     nvn_gpu_write, host_free_pages, hos_ticks, hos_now_ns, nvn_tex_layout,
     nvn_tex_level_offset, nvn_fmt_bpb, nvn_tex_level_tiles, nvn_tex_linear_stride, nvn_depth_minus_w, hos_gpu_pools,
     hos_gpu_maps_generation, hos_reserved_cpus, host_guest_alloc,
@@ -78,12 +79,13 @@ static const MkwVkHost vk_host = {
 
 static const MkwVkRenderer *vk;   /* the back end, once started */
 
-/* The direct back end, ounce_renderer.so: the version-14 table for the object layer, sync and present, and the list calls the
+/* The direct back end, ounce_renderer.so: the table for the object layer, sync and present, and the list calls the
    host finds by name (runtime/renderer.h). Loaded at rx_load, before any guest code runs; every entry is required. */
 static gpu_fns renderer_fns;
 static os_lib *renderer_module;
 static const char kDirectLib[] = OS_LIB("ounce_renderer.so", "ounce_renderer.dll");
 static mkwvk_init_fn renderer_init;           /* (mkwvk_init: the back end's table, for the host's) */
+static const HostGfxApi *(*renderer_host_gfx)(void);
 void rx_load(void) {
     char path[OS_PATH_MAX];
     const int n = os_exe_path(path, sizeof path);
@@ -125,6 +127,9 @@ void rx_load(void) {
     DIRECT_FN(claim_made, "gpu_claim_made")
 #undef DIRECT_FN
     if (!(renderer_init = (mkwvk_init_fn)os_lib_sym(renderer_module, "mkwvk_init"))) hos_fatal(NULL, "rx: %s has no mkwvk_init", kDirectLib);
+    if (!(renderer_host_gfx = (const HostGfxApi *(*)(void))os_lib_sym(renderer_module, "host_gfx_api")))
+        hos_fatal(NULL, "rx: %s has no host_gfx_api", kDirectLib);
+    host_gfx_install(renderer_host_gfx());
     hos_log("rx: the direct back end: %s", path);
     {   /* (debug.crit= the calls timed, crit.c) */
         void crit_wrap(gpu_fns *f);
@@ -135,14 +140,12 @@ void rx_load(void) {
 }
 const gpu_fns *rx_direct(void) { return &renderer_fns; }
 
-/* (rx_load first) the back end's device made and its table checked whole: a library of another API version, or one
-   whose table lacks an entry, ends the game here */
+/* (rx_load first) the back end's device is made and its table is checked whole. The executable and library are
+   deployed together, so a missing entry ends the game without compatibility negotiation. */
 int rx_start(void *hwnd) {
     if (*setting_str(SET_SHOTS)) rx_direct()->shots(setting_str(SET_SHOTS), (int)setting_int(SET_SHOT_EVERY));   /* (the presented frames as PNGs) */
     const MkwVkRenderer *r = renderer_init(&vk_host);
     if (!r) hos_fatal(NULL, "rx: the direct back end (%s) made no device", kDirectLib);
-    if (r->version != MKWVK_API_VERSION)
-        hos_fatal(NULL, "rx: %s is of API version %u, not %u", kDirectLib, r->version, (unsigned)MKWVK_API_VERSION);
 #define NEED(f) \
     if (!r->f) hos_fatal(NULL, "rx: %s's table has no %s", kDirectLib, #f);
     NEED(start) NEED(resize) NEED(describe) NEED(stats) NEED(nvn_fence) NEED(nvn_pushed) NEED(nvn_replayed) NEED(nvn_wait)

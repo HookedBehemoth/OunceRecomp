@@ -1,0 +1,50 @@
+/* Host-owned graphics entry points. Stage 1 records semantic UI batches and rejects resource use that has not yet moved
+   to the new renderer. This module is intentionally independent of NVN command lists. */
+#include "graphics_host_api.h"
+#include "vk_internal.h"
+#include "vk_check.h"
+
+namespace hsd {
+namespace {
+
+std::atomic<uint64_t> ui_batches{0}, ui_items{0};
+
+HostGfxHandle unavailable_buffer(const HostGfxBufferDesc*) {
+    strict_event("host graphics buffer not implemented", "a migrated OoT path created a host buffer");
+    return {};
+}
+void unavailable_buffer_release(HostGfxHandle) {}
+void* unavailable_map(HostGfxHandle, uint64_t, uint64_t) { return nullptr; }
+HostGfxHandle unavailable_texture(const HostGfxTextureDesc*) {
+    strict_event("host graphics texture not implemented", "a migrated OoT path created a host texture");
+    return {};
+}
+void unavailable_texture_release(HostGfxHandle) {}
+void unavailable_upload(HostGfxHandle, const HostGfxUpload*) {
+    strict_event("host graphics upload not implemented", "a migrated OoT path uploaded host texture data");
+}
+void ui_submit(const HostGfxUiBatch* b) {
+    if (!b) {
+        strict_event("host graphics invalid UI batch", "renderer received no batch");
+        return;
+    }
+    ui_batches.fetch_add(1, std::memory_order_relaxed);
+    ui_items.fetch_add(b->item_count, std::memory_order_relaxed);
+    logf("host graphics: UI batch %ux%u, %u items (execution pending)", (unsigned)b->width, (unsigned)b->height,
+         (unsigned)b->item_count);
+}
+
+const HostGfxApi api = {
+    unavailable_buffer,
+    unavailable_buffer_release,
+    unavailable_map,
+    unavailable_texture,
+    unavailable_texture_release,
+    unavailable_upload,
+    ui_submit,
+};
+
+}  // namespace
+}  // namespace hsd
+
+extern "C" MKWVK_EXPORT const HostGfxApi* host_gfx_api() { return &hsd::api; }

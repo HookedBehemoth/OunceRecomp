@@ -7,7 +7,7 @@ OoT logic remains guest code. The host owns graphics resources and GPU work. Gue
 The host renderer has three layers:
 
 1. Runtime replacement seams in `games/oot/patches` and `runtime`.
-2. A C host graphics ABI in `renderer/api/host_gfx.h`.
+2. A C host graphics ABI in `renderer/api/graphics_host_api.h`.
 3. Vulkan resource, UI, scene, frame and readback implementations in `renderer`.
 
 ## Rules

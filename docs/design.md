@@ -74,7 +74,7 @@ its rules and open work in the [direct back end plan](direct-backend-plan.md).
   threads have lowered the frame rate before. Measure thread counts (with a system profiler) rather than
   raising them by default.
 - **The back end's interface is versioned.** A change to `MkwVkHost` or `MkwVkRenderer` in `renderer/api/vk_api.h` bumps
-  `MKWVK_API_VERSION`, because the host and `ounce_renderer.so` are built and loaded separately.
+  a shared C ABI because the host and `ounce_renderer.so` are built and deployed together; there is no runtime version negotiation.
 - **Generated files are regenerated, not edited.** The SPIR-V headers in `renderer/shaders/` (`*_spv.h`) are compiled
   from the shader beside them with glslang; an edit by hand is lost at the next regeneration.
 - **`third_party/` stays as upstream ships it.** Its parts keep their own licenses and notices; add a folder rather than

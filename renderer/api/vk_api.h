@@ -2,7 +2,7 @@
 
    The executable records the game's NVN command buffers (runtime/nvn_native.c) and calls the back end through the rx_*
    functions (renderer/api/rx_nvn.h). runtime/rx_backend.c loads the library, hands it the host functions below and routes the
-   rx_* calls to the table it returns. MKWVK_API_VERSION changes with this file's two tables. */
+   rx_* calls to the table it returns. The executable and renderer are built and deployed together. */
 #pragma once
 
 #include <stdint.h>
@@ -13,7 +13,6 @@
 extern "C" {
 #endif
 
-#define MKWVK_API_VERSION 23
 /* (renderer) the controls' names (runtime/nn_hid.c, runtime/media/pad_sdl.c, the pad_ and key_ lines of ounce_options.ini):
    the Switch's buttons in nn::hid's bit order, and a gamepad's inputs by position, SDL's order (the bottom face
    button first: A on an Xbox pad, cross on a DualSense) */
@@ -43,7 +42,6 @@ typedef struct MkwVkPointer {
 
 /* what the executable gives the back end */
 typedef struct MkwVkHost {
-    uint32_t version;   /* MKWVK_API_VERSION */
     void (*log)(const char *line);
     /* guest memory: the window, and GPU addresses (pools, below 1 TB the guest address itself) */
     uint8_t *(*guest_base)(void);
@@ -127,7 +125,6 @@ typedef struct MkwVkHost {
 
 /* what the back end gives the executable: the rx_* functions (renderer/api/rx_nvn.h, rx_core) */
 typedef struct MkwVkRenderer {
-    uint32_t version;
     int (*start)(void *hwnd);
     void (*resize)(int width, int height);
     const char *(*describe)(void);
