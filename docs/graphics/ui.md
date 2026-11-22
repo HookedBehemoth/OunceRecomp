@@ -53,6 +53,35 @@ The text draw reads the text box at renderer + 8:
   +0x17c mode and adds the count again when bit 4 is set.
 - The glyph instances are the vertex buffer at +0x118 (+0x120 bytes).
 
+## Vertex constants and placement
+
+Each pane renderer's slot +0x20 (`ui_picture_constants`, `ui_text_constants`) fills a 0x634-byte builder on the CPU before
+the draw pass. `ui_constants_write` copies it into the frame's constant ring and stores the reference at renderer + 0x48
+(GPU address, the storage part's offset at +0x10 and size at +0x14). The draw binds the first 0x40 bytes as a uniform block
+(material colours, the alpha at +0x20) and the rest as a storage block:
+
+| Storage | Builder | Contents |
+|---|---|---|
+| +0x00 | +0x40 | 3 x 4 matrix, row-major, from material + 0x74 (`ui_material_constants`) |
+| +0x30 | +0x70 | the four corners' colours, RGBA floats |
+| +0x70 | +0xb0 | quad size, then pane + 0x8c (the size, clamped at 0) |
+| +0x80 | +0xc0 | the corners' texture coordinates per map, then optional blocks by builder + 0x630 flags |
+
+The shader spans +-size/2 around the matrix's origin. For pictures that matrix is the pane's global matrix (pane + 0x28,
+3 x 4 column-major) moved to the quad's centre: the base position offset (pane + 0x84/+0x88, set by `ui_pane_build`)
+plus half the size. The host computes it from those pane fields. Over the `kokiri_menu` run, 72,646 of 72,665 pictures
+matched the guest's constants. The 19 others belong to one pane (+0xa8 bit 26 set) whose constants hold an identity
+matrix and alpha 1, which suggests it draws in a capture's space. A text box's matrix is not its pane's matrix. Glyph
+placement is decoded with the glyph instances (text box + 0x118).
+
+The size is pane + 0x58/+0x5c. With +0xa8 bit 10 set, +0x80 extends the width (bit 9 set) or the height. The alpha is
+pane + 0x78 times + 0x74, or + 0x78 alone when +0xa8 bit 3 is set.
+
+The draw's view object (draw_arg + 0x10, vtable `0x8489afc8`) holds the layer's projections at +0x08 (y up) and +0x48
+(y down), and the target size as floats at +0x88/+0x8c. `ui_view_vertex_block` returns the reference to its 0x90-byte
+vertex block (both projections, then the size twice), which every pane draw binds at vertex slot 0. Target space has its
+origin at the centre and y up. Every OoT UI layer observed so far targets 3840 x 2160.
+
 The host seam classifies panes by these vtables and decodes materials and glyph sheets as above. The glyph counts are
 filled at `0x8155ce9c`, after the draw's own font call, because a PATCH_FUNC cannot make a computed guest call.
 

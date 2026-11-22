@@ -33,8 +33,17 @@ int main(void) {
     put64(pane + 8, renderer);
     put_float(pane + 0x58, 640.f);
     put_float(pane + 0x5c, 480.f);
-    put_float(pane + 0x6c, 12.f);
-    put_float(pane + 0x70, 34.f);
+    /* the global matrix (column-major 3 x 4) turns a quarter left and moves to (100, 200); the base position is the
+       top centre, so the quad's corner is (-320, -480) from the pane's origin */
+    put_float(pane + 0x2c, 1.f);
+    put_float(pane + 0x34, -1.f);
+    put_float(pane + 0x48, 1.f);
+    put_float(pane + 0x4c, 100.f);
+    put_float(pane + 0x50, 200.f);
+    put_float(pane + 0x84, -320.f);
+    put_float(pane + 0x88, -480.f);
+    put_float(pane + 0x74, 0.5f);
+    put_float(pane + 0x78, 0.5f);
     put64(renderer + 0x30, mat);
     put64(renderer + 8, obj);
     put32(mat + 0x58, (1u << 14) | (2u << 15) | (3u << 5));
@@ -55,7 +64,19 @@ int main(void) {
     /* a picture: geometry, material maps and blend, the mask */
     put64(renderer, OOT_UI_GOT_PICTURE);
     assert(oot_ui_decode_item(pane, oot_ui_kind(renderer), 0, &item));
-    assert(item.kind == HOST_GFX_UI_TEXTURE && item.width == 640.f && item.height == 480.f && item.x == 12.f && item.y == 34.f);
+    assert(item.kind == HOST_GFX_UI_TEXTURE && item.width == 640.f && item.height == 480.f && item.x == -320.f && item.y == -240.f);
+    /* the quad's centre (0, -240) from the origin, through the matrix */
+    assert(item.transform[0] == 0.f && item.transform[1] == -1.f && item.transform[2] == 340.f);
+    assert(item.transform[3] == 1.f && item.transform[4] == 0.f && item.transform[5] == 200.f);
+    assert(item.alpha == 0.25f);
+    /* +0xa8 bit 3: the inherited alpha is ignored; bit 10 extends by +0x80, the width with bit 9, else the height */
+    put32(pane + 0xa8, 8u | (1u << 10) | (1u << 9));
+    put_float(pane + 0x80, 10.f);
+    assert(oot_ui_decode_item(pane, HOST_GFX_UI_TEXTURE, 0, &item));
+    assert(item.alpha == 0.5f && item.width == 650.f && item.height == 480.f && item.x == -325.f && item.transform[2] == 340.f);
+    put32(pane + 0xa8, 1u << 10);
+    assert(oot_ui_decode_item(pane, HOST_GFX_UI_TEXTURE, 0, &item) && item.width == 640.f && item.height == 490.f);
+    put32(pane + 0xa8, 0);
     assert(item.texture_count == 2 && item.texture_source == 0xabcd && item.blend == 3 && item.flags == 0);
     put64(obj + 8, mask);
     put64(mask + 8, mask_obj);

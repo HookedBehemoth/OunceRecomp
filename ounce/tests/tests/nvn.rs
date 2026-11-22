@@ -24,6 +24,7 @@ fn oot_host_ui_decode() {
     let s = read("games/oot/patches/oot_host_gfx.c");
     let decode = ["static int oot_ui_visible(", "enum { OOT_UI_UNKNOWN", "static uint32_t oot_ui_kind(",
                   "static void oot_ui_decode_material(", "static int oot_ui_masked(", "static int oot_ui_decode_text(",
+                  "static void oot_ui_decode_geometry(",
                   "static int oot_ui_decode_item("]
         .iter()
         .map(|m| block(&s, m).to_string() + if m.starts_with("enum") { ";\n" } else { "\n" })

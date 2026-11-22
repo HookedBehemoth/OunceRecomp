@@ -58,12 +58,16 @@ enum {
 };
 #define HOST_GFX_UI_TEXTURE_DEFAULT UINT64_MAX
 
+/* A UI item is a quad of width x height whose local corners are (x, y) and (x + width, y + height). transform maps a
+   local point p to the layer's target space as (t0 px + t1 py + t2, t3 px + t4 py + t5); that space has its origin at the
+   target's centre and y up. */
 typedef struct HostGfxUiItem {
     uint32_t kind;
     uint32_t color;
     float x, y, width, height;
     float u0, v0, u1, v1;
     float transform[6];
+    float alpha;                    /* the pane's alpha, inherited alpha included */
     HostGfxHandle texture;
     HostGfxHandle clip;
     uint64_t texture_source;        /* first map's guest texture identity until textures are host-owned, or

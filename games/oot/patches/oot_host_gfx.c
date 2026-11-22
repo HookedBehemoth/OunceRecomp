@@ -13,6 +13,7 @@ static _Thread_local HostGfxUiItem ui_items[OOT_UI_FRAME_ITEMS];
 static _Thread_local uint32_t ui_count;
 static _Thread_local uint64_t ui_layer;
 static _Thread_local uint64_t ui_text_renderer; /* the collected text item waiting for its sheet count */
+static _Thread_local uint32_t ui_width, ui_height; /* the layer's target size, from its first drawing pane */
 static uint64_t n_ui_items, n_ui_overflow, n_ui_batches, n_ui_wrong_owner, n_ui_segments, n_ui_unknown, n_ui_glyphs;
 
 static int oot_ui_visible(uint64_t pane) {
@@ -96,6 +97,35 @@ static int oot_ui_decode_text(uint64_t t, uint32_t sheets, HostGfxUiItem *item) 
     return 1;
 }
 
+/* The pane's quad as the renderer's vertex constants place it (f_815505b0 builds them, f_8155e9c0 writes them).
+   pane + 0x28 is the pane's global matrix, 3 x 4 column-major (column 3 the translation). The size is +0x58/+0x5c; when
+   +0xa8 bit 10 is set, +0x80 extends the width (bit 9 set) or the height (f_8154ac30). The base position's offset of the
+   quad's corner is +0x84/+0x88 (ui_pane_build: 0, -w/2 or -w across; -h, -h/2 or 0 down). The vertex constants hold the
+   matrix moved to the quad's centre, and the shader spans +-size/2 around it; the alpha is +0x78 times +0x74 unless
+   +0xa8 bit 3 is set. */
+static void oot_ui_decode_geometry(uint64_t pane, HostGfxUiItem *item) {
+    const float *p = (const float *)GP(pane);
+    const uint32_t bits = G32(pane + 0xa8);
+    float w = p[0x58 / 4], h = p[0x5c / 4];
+    const float cx = p[0x84 / 4] + w / 2, cy = p[0x88 / 4] + h / 2;
+    if (bits & (1u << 10)) {
+        if (bits & (1u << 9)) w += p[0x80 / 4];
+        else h += p[0x80 / 4];
+    }
+    const float m00 = p[0x28 / 4], m10 = p[0x2c / 4], m01 = p[0x34 / 4], m11 = p[0x38 / 4];
+    item->transform[0] = m00;
+    item->transform[1] = m01;
+    item->transform[2] = p[0x4c / 4] + m00 * cx + m01 * cy;
+    item->transform[3] = m10;
+    item->transform[4] = m11;
+    item->transform[5] = p[0x50 / 4] + m10 * cx + m11 * cy;
+    item->x = -w / 2;
+    item->y = -h / 2;
+    item->width = w;
+    item->height = h;
+    item->alpha = p[0x78 / 4] * (bits & 8 ? 1.f : p[0x74 / 4]);
+}
+
 /* One drawing pane as a host item, 0 when it draws nothing. sheets is the text box font's sheet count (text only). */
 static int oot_ui_decode_item(uint64_t pane, uint32_t kind, uint32_t sheets, HostGfxUiItem *item) {
     if (!oot_ui_visible(pane) || !kind || kind == OOT_UI_UNKNOWN) return 0;
@@ -104,10 +134,7 @@ static int oot_ui_decode_item(uint64_t pane, uint32_t kind, uint32_t sheets, Hos
     memset(item, 0, sizeof *item);
     item->kind = kind;
     item->color = 0xffffffffu;
-    item->width = *(float *)GP(pane + 0x58);
-    item->height = *(float *)GP(pane + 0x5c);
-    item->x = *(float *)GP(pane + 0x6c);
-    item->y = *(float *)GP(pane + 0x70);
+    oot_ui_decode_geometry(pane, item);
     oot_ui_decode_material(G64(renderer + 0x30), item);
     if (kind == HOST_GFX_UI_GLYPH_RUN && !oot_ui_decode_text(G64(renderer + 8), sheets, item)) return 0;
     if (kind == HOST_GFX_UI_TEXTURE && oot_ui_masked(renderer)) item->flags |= HOST_GFX_UI_ITEM_MASKED;
@@ -158,9 +185,21 @@ static void oot_ui_collect_segment(uint64_t resource, uint32_t mode, uint64_t se
     __atomic_add_fetch(&n_ui_segments, 1, __ATOMIC_RELAXED);
 }
 
+/* The draw's view object (draw_arg + 0x10, vtable 0x8489afc8, 0xb0 bytes) holds two projections at +0x08 and +0x48 (y up
+   and y down, the pane renderers bind them with the target size as the 0x90-byte vertex block at +0x98) and the target
+   size as floats at +0x88/+0x8c. */
+static void oot_ui_target(uint64_t view) {
+    if (!ui_layer || ui_width || !hos_guest_range(view, 0xb0)) return;
+    const float w = *(const float *)GP(view + 0x88), h = *(const float *)GP(view + 0x8c);
+    if (!(w >= 1.f && w <= 16384.f && h >= 1.f && h <= 16384.f)) return;
+    ui_width = (uint32_t)w;
+    ui_height = (uint32_t)h;
+}
+
 /* f_8154abb0 is the pane's final renderer-object dispatch. Capture its semantic fields before the guest renderer runs. */
 PATCH_FUNC(0x8154abb0, word(0xd503237f), body(0x8ea83e94548e944d), aapcs, none, oot_ui_pane_dispatch,
            orig, as(x0, pane), as(x1, draw_arg)) {
+    oot_ui_target(G64(draw_arg + 0x10));
     oot_ui_collect(pane);
     return guest_orig(orig, pane, draw_arg);
 }
@@ -173,6 +212,7 @@ uint64_t oot_host_ui_begin(uint64_t layer) {
     }
     ui_count = 0;
     ui_text_renderer = 0;
+    ui_width = ui_height = 0;
     ui_layer = layer;
     return 0;
 }
@@ -196,7 +236,7 @@ PATCH_FUNC(0x81557ca0, word(0xd503237f), body(0x69804cbfc5cdbf3c), aapcs, x0, oo
            orig, as(x0, renderer), as(x1, layer), as(x2, frame)) {
     oot_host_ui_begin(layer);
     const uint64_t result = guest_orig(orig, renderer, layer, frame);
-    oot_host_ui_end(layer, 0, 0);
+    oot_host_ui_end(layer, ui_width, ui_height);
     return result;
 }
 
@@ -210,3 +250,4 @@ void oot_host_ui_stats(uint64_t out[8]) {
     out[6] = __atomic_load_n(&n_ui_unknown, __ATOMIC_RELAXED);
     out[7] = __atomic_load_n(&n_ui_glyphs, __ATOMIC_RELAXED);
 }
+

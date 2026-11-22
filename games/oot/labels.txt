@@ -618,6 +618,12 @@
 8150a630 ui_material_setup                # docs/graphics/ui.md: binds the material's vertex constants, texture maps and samplers
 8150b6e0 ui_material_blend                # docs/graphics/ui.md: the material's blend preset (+0x58 bits 5..6)
 8152c510 ui_text_instance_count           # docs/graphics/ui.md: a sheet's glyph count as instances (text box +0x17c mode)
+815505b0 ui_picture_constants             # docs/graphics/ui.md: picture renderer slot +0x20: builds and writes its vertex constants
+8155cbe0 ui_text_constants                # docs/graphics/ui.md: text renderer slot +0x20: builds and writes its vertex constants
+8154ac30 ui_pane_constants                # docs/graphics/ui.md: the pane's size (+0x80 extension) and alpha into the constant builder
+81509ee0 ui_material_constants            # docs/graphics/ui.md: the material's matrix (+0x74), colours and texture SRTs into the builder
+8155e9c0 ui_constants_write               # docs/graphics/ui.md: copies the 0x634-byte builder into the frame's constant ring
+8156b670 ui_view_vertex_block             # docs/graphics/ui.md: the view object's 0x90-byte vertex block reference (+0x98)
 8078e2b0 ui_layout_find_pane              # (found for the menus' mouse, since removed): (layout, name) -> pane
 802f1380 ui_menu_screen_update            # (found for the menus' mouse, since removed): every menu screen's update, each frame
 8078fcb0 ui_pane_position                 # (found for the menus' mouse, since removed): a pane's position
