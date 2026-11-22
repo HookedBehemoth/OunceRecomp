@@ -57,7 +57,7 @@ int main(void) {
     items[1].color = 0xffffffffu;
     items[1].x = 8;
     items[1].width = items[1].height = 8;
-    HostGfxUiBatch batch = {t, {0}, 640, 480, 2, items};
+    HostGfxUiBatch batch = {0x1234, t, {0}, 640, 480, 2, items};
     host_gfx_ui_submit(&batch);
     host_gfx_texture_release(t);
     uint64_t batches, item_count, errors;

@@ -51,6 +51,7 @@ typedef struct HostGfxUpload {
 } HostGfxUpload;
 
 enum { HOST_GFX_UI_SOLID = 1, HOST_GFX_UI_TEXTURE = 2, HOST_GFX_UI_GLYPH_RUN = 3 };
+enum { HOST_GFX_UI_ITEM_EMPTY = 1u << 0 };
 
 typedef struct HostGfxUiItem {
     uint32_t kind;
@@ -66,6 +67,7 @@ typedef struct HostGfxUiItem {
 } HostGfxUiItem;
 
 typedef struct HostGfxUiBatch {
+    uint64_t source;
     HostGfxHandle target;
     HostGfxHandle capture;
     uint32_t width, height;

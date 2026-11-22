@@ -7,7 +7,7 @@
 namespace hsd {
 namespace {
 
-std::atomic<uint64_t> ui_batches{0}, ui_items{0};
+std::atomic<uint64_t> ui_batches{0}, ui_items{0}, ui_empty{0}, ui_one{0};
 
 HostGfxHandle unavailable_buffer(const HostGfxBufferDesc*) {
     strict_event("host graphics buffer not implemented", "a migrated OoT path created a host buffer");
@@ -30,8 +30,15 @@ void ui_submit(const HostGfxUiBatch* b) {
     }
     ui_batches.fetch_add(1, std::memory_order_relaxed);
     ui_items.fetch_add(b->item_count, std::memory_order_relaxed);
-    logf("host graphics: UI batch %ux%u, %u items (execution pending)", (unsigned)b->width, (unsigned)b->height,
-         (unsigned)b->item_count);
+    if (!b->item_count) ui_empty.fetch_add(1, std::memory_order_relaxed);
+    if (b->item_count == 1) ui_one.fetch_add(1, std::memory_order_relaxed);
+    static std::atomic<uint64_t> last_report{0};
+    const uint64_t batches = ui_batches.load(std::memory_order_relaxed);
+    uint64_t expected = last_report.load(std::memory_order_relaxed);
+    if (batches >= expected + 1000 && last_report.compare_exchange_strong(expected, batches, std::memory_order_relaxed))
+        logf("host graphics: %llu UI batches, %llu items; %llu empty, %llu one-item (execution pending)",
+             (unsigned long long)batches, (unsigned long long)ui_items.load(std::memory_order_relaxed),
+             (unsigned long long)ui_empty.load(std::memory_order_relaxed), (unsigned long long)ui_one.load(std::memory_order_relaxed));
 }
 
 const HostGfxApi api = {

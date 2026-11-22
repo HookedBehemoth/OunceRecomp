@@ -2,7 +2,7 @@
 
 ## Current stage
 
-Stage 1: host graphics ABI and the runtime-to-renderer ownership seam are complete. Real OoT resource/UI decoding has not started.
+Stage 2 is in progress: the host ABI and runtime seam are complete, and OoT pane leaves are decoded into semantic UI items observed around `ui_layer_draw`. The legacy renderer still executes; wholesale UI ownership is not yet claimed.
 
 ## Completed
 
@@ -14,7 +14,10 @@ Stage 1: host graphics ABI and the runtime-to-renderer ownership seam are comple
 - Renderer export installs the host table at load time.
 - Runtime/renderer version negotiation and bumps were removed.
 - A game-free C harness validates forwarding and UI batch accounting.
-- OoT has a strict host-UI replacement seam; incomplete decoding stops instead of falling back.
+- `f_8154abb0` pane dispatch is observed into host items without altering the legacy draw.
+- `ui_layer_draw` starts/ends semantic batch collection and submits a host-owned snapshot.
+- Pure pane decode coverage checks visibility, geometry, type and text identity.
+- The renderer aggregates batch/item counts every 1,000 submissions.
 
 ## Tests
 
@@ -27,7 +30,9 @@ Stage 1: host graphics ABI and the runtime-to-renderer ownership seam are comple
 
 ## Next
 
-- Decode the first real `ui_layer_draw` pane batch.
+- Diagnose the 0/1-item batch distribution across the worker-threaded UI path.
+- Resolve target size/identity for each layer.
+- Replace pane renderer leaf dispatch once all item classes are decoded.
 - Implement host UI item rendering and glyph atlas uploads.
 - Add host buffer/texture allocation behind the ABI.
 
