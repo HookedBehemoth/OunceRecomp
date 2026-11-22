@@ -22,6 +22,8 @@ Stage 1: host graphics ABI and the runtime-to-renderer ownership seam are comple
 - `cargo test -p ounce-tests strict_known_list`
 - `ounce/target/release/ounce-lift scan --game games/oot`
 - `python -I tools/re/labels.py --game games/oot check`
+- `ounce build oot`
+- `ounce test oot` (`kokiri` and `kokiri_outdoor`: PASS)
 
 ## Next
 
