@@ -2,21 +2,35 @@
 
 ## Guest/host split
 
-Guest code keeps layouts, pane state, animation, input, localization, text shaping and glyph selection.
+Guest code keeps layouts, pane state, animation, input, localization, text shaping, glyph selection, the pane
+renderers' constant building and the choice of shader, textures and blend for each pane.
 
-Host code owns pane rasterization, clipping, blending, glyph uploads, UI render targets and final composition.
+Host code owns the draws the pane renderers issue: their buffers, the binding of the game's UI shaders, textures,
+samplers and blend state, glyph uploads, UI render targets and final composition.
 
 ## Primary cut
 
-Replace `ui_layer_draw` with submission of a complete UI batch. A whole pane traversal should produce host draw items, not calls to `nvnCommandBuffer*`.
+`ui_layer_draw` produces one host pass of draw records. Each pane renderer's draw issues, through a few binding helpers,
+a program, uniform and storage blocks, textures with samplers, a blend state, and one or more indexed draws. The seam
+records those at the helpers' call sites in the UI draw functions, then replaces the helpers there so that no
+`nvnCommandBuffer*` call remains. The records bind the game's UI shaders as they are; the host does not decode the
+constants into its own quad or glyph format.
 
-The item types are initially:
+The binding helpers the UI draws call:
 
-- textured quad
-- solid quad
-- clipped glyph run
-- nested transform group
-- offscreen/UI capture
+| Helper | NVN call behind it | Recorded as |
+|---|---|---|
+| `f_814f2010` (from `ui_material_setup`) | `f_812bd9d0`: bind program, all stages (`0x1ff`) | the program |
+| `vfx_emitter_ubo_write` (`f_8002d440`) | `nvnCommandBufferBindUniformBuffer(stage, slot, address, size)` | a uniform block |
+| `f_812be080` (from `f_8155e910`) | storage buffer bind (stage, slot, address, size) | a storage block |
+| `draw_texture_handle` (`f_80104de0`) | texture and sampler bind per slot | a texture binding |
+| `f_8155d1f0` | `f_812bd8e0`: polygon state, polygon offset clamp, multisample state, sample mask | render state |
+| `f_8155d240` | `f_800381e0`: blend, channel mask and colour states, blend colour | render state |
+| `f_8150a5c0` | `vfx_emitter_ubo_write`: 0x40 bytes at stage 2, slots 0 and 4 | a uniform block |
+| `f_8156a600`, `f_8156a6b0` (draw_arg + 0x28, the mask path) | `f_812bdcd0`, `f_812bdc10`: report and reset counters | to be read |
+| `draw_elements_instanced` (`f_8008f840`) | `nvnCommandBufferDrawElementsInstanced` | the draw |
+
+`f_8155d490` runs before each draw and has not been read yet.
 
 ## Pane renderers
 
@@ -24,13 +38,13 @@ The item types are initially:
 pane. The dispatch calls the renderer object at pane + 8 through its vtable slot +0x28. `ui_pane_build` makes that object
 from the pane kind (pane +0xa8 bits 22..25) and stores the vtable whose GOT entry is listed below, plus 0x10:
 
-| Kind | GOT entry | Draw | Host item |
+| Kind | GOT entry | Draw | Pane class |
 |---|---|---|---|
 | 0 | `0x84cb7100` | empty | none |
-| 1 | `0x84cb7120` | `ui_picture_draw` (`f_81550720`): material, a mask quad when the mask object's +0xd0 bit 6 is set, then one quad | `HOST_GFX_UI_TEXTURE` |
-| 2 | `0x84cb7128` | `ui_text_draw` (`f_8155cd80`): material, then one instanced draw per font sheet | `HOST_GFX_UI_GLYPH_RUN` |
+| 1 | `0x84cb7120` | `ui_picture_draw` (`f_81550720`): material, a mask quad when the mask object's +0xd0 bit 6 is set, then one quad | picture |
+| 2 | `0x84cb7128` | `ui_text_draw` (`f_8155cd80`): material, then one instanced draw per font sheet | text |
 | 3, 4, 6, 7 | `0x84cb70a0`, `0x84cb7110`, `0x84cb7118`, `0x84cb7108` | empty | none |
-| 5 | `0x84cb70b0` | `ui_capture_draw` (`f_8154ee50`): material, then one quad over a captured texture | `HOST_GFX_UI_CAPTURE` |
+| 5 | `0x84cb70b0` | `ui_capture_draw` (`f_8154ee50`): material, then one quad over a captured texture | capture |
 
 Every quad uses the layout's shared index buffer (resources +0x8f0, primitive +0x900, index count +0x8fc) through
 `draw_elements_instanced` (`f_8008f840`). Positions come from a 0x90-byte vertex constant buffer bound by
@@ -39,8 +53,10 @@ Every quad uses the layout's shared index buffer (resources +0x8f0, primitive +0
 `ui_material_setup` reads the material at renderer + 0x30:
 
 - +0x58 bit 14 enables the material. Without it, no binding is made.
-- Bits 15..17 hold the texture map count (0..7). Bits 5..6 hold the blend preset (`ui_material_blend`, `f_8150b6e0`). The
-  preset selects the blend state at resources + 0x140 + preset * 0x30.
+- Bits 15..17 hold the texture map count (0..7). Bits 5..6 hold a state preset (`ui_material_blend`, `f_8150b6e0`). The
+  preset selects the polygon and multisample state at resources + 0x140 + preset * 0x30, bound by `f_8155d1f0`. The
+  blend, channel mask and colour states are bound by `f_8155d240`: the mask quad's from resources + mask preset * 0x28,
+  the quad's from draw_arg + 0x30.
 - +0x30 points to the maps, 0x50 bytes apart. Each map's texture descriptor is at +0x48; -1 selects the layout default
   (resources + 0xa90). Bytes +0x5c.. select the map's sampler from the table at resources + 0x1d0.
 
@@ -69,21 +85,15 @@ the draw pass. `ui_constants_write` copies it into the frame's constant ring and
 
 The shader spans +-size/2 around the matrix's origin. For pictures that matrix is the pane's global matrix (pane + 0x28,
 3 x 4 column-major) moved to the quad's centre: the base position offset (pane + 0x84/+0x88, set by `ui_pane_build`)
-plus half the size. The host computes it from those pane fields. Over the `kokiri_menu` run, 72,646 of 72,665 pictures
-matched the guest's constants. The 19 others belong to one pane (+0xa8 bit 26 set) whose constants hold an identity
-matrix and alpha 1, which suggests it draws in a capture's space. A text box's matrix is not its pane's matrix. Glyph
-placement is decoded with the glyph instances (text box + 0x118).
-
-The size is pane + 0x58/+0x5c. With +0xa8 bit 10 set, +0x80 extends the width (bit 9 set) or the height. The alpha is
-pane + 0x78 times + 0x74, or + 0x78 alone when +0xa8 bit 3 is set.
+plus half the size. A text box's matrix is not its pane's matrix. These facts explain the constants; the host passes
+the constants to the game's shader as they are and does not rebuild them.
 
 The draw's view object (draw_arg + 0x10, vtable `0x8489afc8`) holds the layer's projections at +0x08 (y up) and +0x48
 (y down), and the target size as floats at +0x88/+0x8c. `ui_view_vertex_block` returns the reference to its 0x90-byte
 vertex block (both projections, then the size twice), which every pane draw binds at vertex slot 0. Target space has its
 origin at the centre and y up. Every OoT UI layer observed so far targets 3840 x 2160.
 
-The host seam classifies panes by these vtables and decodes materials and glyph sheets as above. The glyph counts are
-filled at `0x8155ce9c`, after the draw's own font call, because a PATCH_FUNC cannot make a computed guest call.
+The host seam classifies panes by these vtables for strict accounting (an unknown class is an error).
 
 ## Related OoT paths
 
@@ -97,10 +107,11 @@ filled at `0x8155ce9c`, after the draw's own font call, because a PATCH_FUNC can
 
 These paths are removed or retained only as metadata/control glue once host UI ownership is enabled.
 
-## First implementation slice
+## Implementation order
 
-1. Define host UI batch, quad and layer types.
-2. Forward batches through the runtime-to-renderer ABI.
-3. Add a strict, game-free harness that counts/latches batches.
-4. Decode and submit one real `ui_layer_draw` batch.
-5. Implement Vulkan UI draws and composition.
+1. Record the UI draws at the helper call sites, with the game still issuing them, and check the records against the
+   NVN calls (same program, blocks, textures, state and counts).
+2. Host programs from the game's UI shaders, host blend states and samplers (migration stage 3).
+3. Host textures for UI materials and the glyph atlas (migration stage 2).
+4. Execute the UI pass from its records and stop the NVN calls at those sites.
+5. UI targets and composition.

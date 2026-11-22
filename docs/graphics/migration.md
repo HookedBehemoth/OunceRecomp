@@ -4,12 +4,16 @@
 
 1. Host ABI, ownership tests and strict counters.
 2. Host memory, buffers and texture lifetime.
-3. Host UI renderer and glyph atlas.
-4. Host scene resource extraction.
-5. Host shadow/depth/opaque pass groups.
-6. Remaining scene, compute and readback groups.
-7. Host frame synchronization and present.
-8. Delete NVN list translation and obsolete compatibility patches.
+3. Host programs (the game's shaders), render states and samplers.
+4. Host UI draw recording and glyph atlas.
+5. Host scene draw recording.
+6. Host shadow/depth/opaque pass groups.
+7. Remaining scene, compute and readback groups.
+8. Host frame synchronization and present.
+9. Delete NVN list translation and obsolete compatibility patches.
+
+Stages 2 and 3 are prerequisites of executing records, not of recording them. A seam may record draws first, with
+the game still issuing its NVN calls, so the records can be checked against what the game binds.
 
 ## Stage completion
 

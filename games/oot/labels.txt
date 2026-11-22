@@ -616,7 +616,7 @@
 8155cd80 ui_text_draw                     # docs/graphics/ui.md: kind 2 renderer draw: one instanced draw per font sheet
 8154ee50 ui_capture_draw                  # docs/graphics/ui.md: kind 5 renderer draw: material quad over a captured texture
 8150a630 ui_material_setup                # docs/graphics/ui.md: binds the material's vertex constants, texture maps and samplers
-8150b6e0 ui_material_blend                # docs/graphics/ui.md: the material's blend preset (+0x58 bits 5..6)
+8150b6e0 ui_material_blend                # docs/graphics/ui.md: the material's state preset (+0x58 bits 5..6): polygon/multisample state at resources +0x140
 8152c510 ui_text_instance_count           # docs/graphics/ui.md: a sheet's glyph count as instances (text box +0x17c mode)
 815505b0 ui_picture_constants             # docs/graphics/ui.md: picture renderer slot +0x20: builds and writes its vertex constants
 8155cbe0 ui_text_constants                # docs/graphics/ui.md: text renderer slot +0x20: builds and writes its vertex constants
