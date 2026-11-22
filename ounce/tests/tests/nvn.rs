@@ -22,10 +22,13 @@ fn host_gfx_api() {
 #[test]
 fn oot_host_ui_decode() {
     let s = read("games/oot/patches/oot_host_gfx.c");
-    let fx = fixture("oot_host_ui_decode_test.c")
-        .replace("@VISIBLE@", block(&s, "static int oot_ui_visible("))
-        .replace("@KIND@", block(&s, "static uint32_t oot_ui_kind("))
-        .replace("@DECODE@", block(&s, "static int oot_ui_decode_item("));
+    let decode = ["static int oot_ui_visible(", "enum { OOT_UI_UNKNOWN", "static uint32_t oot_ui_kind(",
+                  "static void oot_ui_decode_material(", "static int oot_ui_masked(", "static int oot_ui_decode_text(",
+                  "static int oot_ui_decode_item("]
+        .iter()
+        .map(|m| block(&s, m).to_string() + if m.starts_with("enum") { ";\n" } else { "\n" })
+        .collect::<String>();
+    let fx = fixture("oot_host_ui_decode_test.c").replace("@DECODE@", &decode);
     let t = Tmp::new("oot-host-ui-decode");
     let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("renderer/api")], &[]);
     run(&mut clean(&exe));

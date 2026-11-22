@@ -315,6 +315,7 @@
 802a2fc0 draw_state_blend                 # work/assets/native/engine-layers.md: agl driver helper: blend/colour/mask state
 8008b3e0 draw_state_polygon               # work/assets/native/engine-layers.md: agl driver helper: polygon state
 80104de0 draw_texture_handle              # work/assets/native/engine-layers.md: agl driver helper: texture handle
+8008f840 draw_elements_instanced          # docs/graphics/ui.md: (cmd holder, primitive, index type, index buffer, count, base vertex, instances, base instance) -> nvnCommandBufferDrawElementsInstanced
 80265350 draw_viewport                    # work/assets/native/engine-layers.md: agl driver helper: viewport
 802a46e0 draw_viewport_scissor            # games/oot/patches/oot_probes.c hos_oot_wide_save_picture: SetScissor then SetViewport (At row at 0x802a4824, io w1-w4)
 801a2d70 mesh_bind_name4                  # docs/direct/jobs.md, games/oot/patches/mesh_binds.c: binds resource name 4 of a mesh drawer (ctx, item, 4, ..)
@@ -610,6 +611,13 @@
 833fdaa0 ui_key_items_cursor              # (found for the menus' mouse, since removed): places the page's cursor
 833fda00 ui_key_items_refresh             # (found for the menus' mouse, since removed): (screen, key buffer): the page's refresh
 81557ca0 ui_layer_draw                    # work/assets/native/engine-frame.md: UI layers #103/#107
+8154abb0 ui_pane_draw_dispatch            # docs/graphics/ui.md: a pane's renderer draw (pane + 8, vtable +0x28)
+81550720 ui_picture_draw                  # docs/graphics/ui.md: kind 1 renderer draw: material, optional mask quad, quad
+8155cd80 ui_text_draw                     # docs/graphics/ui.md: kind 2 renderer draw: one instanced draw per font sheet
+8154ee50 ui_capture_draw                  # docs/graphics/ui.md: kind 5 renderer draw: material quad over a captured texture
+8150a630 ui_material_setup                # docs/graphics/ui.md: binds the material's vertex constants, texture maps and samplers
+8150b6e0 ui_material_blend                # docs/graphics/ui.md: the material's blend preset (+0x58 bits 5..6)
+8152c510 ui_text_instance_count           # docs/graphics/ui.md: a sheet's glyph count as instances (text box +0x17c mode)
 8078e2b0 ui_layout_find_pane              # (found for the menus' mouse, since removed): (layout, name) -> pane
 802f1380 ui_menu_screen_update            # (found for the menus' mouse, since removed): every menu screen's update, each frame
 8078fcb0 ui_pane_position                 # (found for the menus' mouse, since removed): a pane's position

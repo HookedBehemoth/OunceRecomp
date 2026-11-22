@@ -50,8 +50,13 @@ typedef struct HostGfxUpload {
     uint64_t row_bytes, layer_bytes;
 } HostGfxUpload;
 
-enum { HOST_GFX_UI_SOLID = 1, HOST_GFX_UI_TEXTURE = 2, HOST_GFX_UI_GLYPH_RUN = 3 };
-enum { HOST_GFX_UI_ITEM_EMPTY = 1u << 0 };
+enum { HOST_GFX_UI_SOLID = 1, HOST_GFX_UI_TEXTURE = 2, HOST_GFX_UI_GLYPH_RUN = 3, HOST_GFX_UI_CAPTURE = 4 };
+enum {
+    HOST_GFX_UI_ITEM_EMPTY = 1u << 0,
+    HOST_GFX_UI_ITEM_MASKED = 1u << 1,      /* the quad is preceded by a mask quad of the same material */
+    HOST_GFX_UI_ITEM_NO_MATERIAL = 1u << 2, /* the material's shader is off: the guest binds nothing for it */
+};
+#define HOST_GFX_UI_TEXTURE_DEFAULT UINT64_MAX
 
 typedef struct HostGfxUiItem {
     uint32_t kind;
@@ -61,8 +66,12 @@ typedef struct HostGfxUiItem {
     float transform[6];
     HostGfxHandle texture;
     HostGfxHandle clip;
-    uint64_t text;                  /* guest text/glyph run identity, consumed while submitted */
-    uint32_t text_bytes;
+    uint64_t texture_source;        /* first map's guest texture identity until textures are host-owned, or
+                                       HOST_GFX_UI_TEXTURE_DEFAULT for the layout's default texture */
+    uint32_t texture_count;         /* material texture maps, 0..7 */
+    uint32_t blend;                 /* material blend preset, 0..3 */
+    uint32_t glyphs;                /* glyph run: glyph instances over all sheets */
+    uint32_t glyph_sheets;          /* glyph run: font sheets with at least one glyph */
     uint32_t flags;
 } HostGfxUiItem;
 

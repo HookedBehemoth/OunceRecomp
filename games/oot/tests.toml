@@ -32,3 +32,13 @@ smoke_skip = 1500
 smoke_last = 2040
 smoke_window = 1200
 set = ["fs.overlay={golden}/overlay", "flicker_from=1200"]
+
+# Link's house with the pause menu open (PLUS), then R through its pages: the UI beyond the HUD (text boxes, the full
+# pane set). Not a default test. The page switches are transitions, so no flicker check; the scripted times drift
+# against presents with the load, hence the window.
+[tests.kokiri_menu]
+seconds = 40
+smoke_skip = 1380
+smoke_last = 2040
+smoke_window = 120
+set = ["fs.overlay={golden}/overlay", "input.exclusive=1", "input.script=22:PLUS,27:R,31:R,35:R"]
