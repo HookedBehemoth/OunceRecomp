@@ -6,7 +6,7 @@ use ounce_tests::*;
 use regex::Regex;
 use std::path::PathBuf;
 
-/// The host graphics boundary forwards resources and semantic UI batches without compiling or invoking NVN records.
+/// The host graphics boundary forwards resources and passes of draw records without compiling or invoking NVN records.
 #[test]
 fn host_gfx_api() {
     let t = Tmp::new("host-gfx-api");
@@ -19,17 +19,12 @@ fn host_gfx_api() {
     run(&mut clean(&exe));
 }
 
+/// The OoT UI seam's pane classes, the game's enum tables and the draw recorder, cut from the patch file.
 #[test]
 fn oot_host_ui_decode() {
     let s = read("games/oot/patches/oot_host_gfx.c");
-    let decode = ["static int oot_ui_visible(", "enum { OOT_UI_UNKNOWN", "static uint32_t oot_ui_kind(",
-                  "static void oot_ui_decode_material(", "static int oot_ui_masked(", "static int oot_ui_decode_text(",
-                  "static void oot_ui_decode_geometry(",
-                  "static int oot_ui_decode_item("]
-        .iter()
-        .map(|m| block(&s, m).to_string() + if m.starts_with("enum") { ";\n" } else { "\n" })
-        .collect::<String>();
-    let fx = fixture("oot_host_ui_decode_test.c").replace("@DECODE@", &decode);
+    let recorder = between(&s, "static int oot_ui_visible(", "/* ---- the UI layer pass ---- */");
+    let fx = fixture("oot_host_ui_decode_test.c").replace("@RECORDER@", recorder);
     let t = Tmp::new("oot-host-ui-decode");
     let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("renderer/api")], &[]);
     run(&mut clean(&exe));

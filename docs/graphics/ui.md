@@ -21,16 +21,27 @@ The binding helpers the UI draws call:
 | Helper | NVN call behind it | Recorded as |
 |---|---|---|
 | `f_814f2010` (from `ui_material_setup`) | `f_812bd9d0`: bind program, all stages (`0x1ff`) | the program |
-| `vfx_emitter_ubo_write` (`f_8002d440`) | `nvnCommandBufferBindUniformBuffer(stage, slot, address, size)` | a uniform block |
-| `f_812be080` (from `f_8155e910`) | storage buffer bind (stage, slot, address, size) | a storage block |
-| `draw_texture_handle` (`f_80104de0`) | texture and sampler bind per slot | a texture binding |
+| `vfx_emitter_ubo_write` (`f_8002d440`) | `nvnCommandBufferBindUniformBuffer` | a uniform block |
+| `f_812be080` (from `f_8155e910`) | `nvnCommandBufferBindStorageBuffer` | a storage block |
+| `draw_texture_handle` (`f_80104de0`) | `nvnDeviceGetTextureHandle` of the ids [x3], [x4], then `nvnCommandBufferBindTexture` | a texture binding |
 | `f_8155d1f0` | `f_812bd8e0`: polygon state, polygon offset clamp, multisample state, sample mask | render state |
 | `f_8155d240` | `f_800381e0`: blend, channel mask and colour states, blend colour | render state |
-| `f_8150a5c0` | `vfx_emitter_ubo_write`: 0x40 bytes at stage 2, slots 0 and 4 | a uniform block |
+| `f_8150a5c0` | `vfx_emitter_ubo_write`: 0x40 bytes at slot 2, vertex and fragment | a uniform block |
 | `f_8156a600`, `f_8156a6b0` (draw_arg + 0x28, the mask path) | `f_812bdcd0`, `f_812bdc10`: report and reset counters | to be read |
 | `draw_elements_instanced` (`f_8008f840`) | `nvnCommandBufferDrawElementsInstanced` | the draw |
 
 `f_8155d490` runs before each draw and has not been read yet.
+
+The block and texture helpers take (command holder, slot, agl stage, reference, size or sampler id). An agl stage
+becomes NVN's through the table at `0x83e79c9c` (0 vertex, 4 fragment); a primitive and an index type through
+`0x83e79c60` and `0x83e7a994`. A block's reference holds its GPU address first. The pane draws bind the view block at
+slot 1 of the vertex stage, the pane's 0x40-byte block at slot 4 and its storage block at slot 6 of both stages
+(`f_8155e910`), and the material's maps from texture slot 8.
+
+The seam records at the helpers themselves (one `PATCH_FUNC` each), only while a UI layer draws on the calling
+thread. Blocks and indices are copied when they are bound, so a record holds what the GPU would have read. Over the
+`kokiri_menu` run every UI draw was recorded: about 115,000 draws in 5,000 non-empty passes, about 11 bindings and 1 KiB
+of blocks and indices per draw, binding 27 distinct game programs, with no incomplete pass.
 
 ## Pane renderers
 
@@ -47,8 +58,8 @@ from the pane kind (pane +0xa8 bits 22..25) and stores the vtable whose GOT entr
 | 5 | `0x84cb70b0` | `ui_capture_draw` (`f_8154ee50`): material, then one quad over a captured texture | capture |
 
 Every quad uses the layout's shared index buffer (resources +0x8f0, primitive +0x900, index count +0x8fc) through
-`draw_elements_instanced` (`f_8008f840`). Positions come from a 0x90-byte vertex constant buffer bound by
-`ui_material_setup` (`f_8150a630`) at vertex slot 0, not from vertex data.
+`draw_elements_instanced` (`f_8008f840`). Positions come from the pane's constants and the 0x90-byte view block
+bound by `ui_material_setup` (`f_8150a630`) at slot 1 of the vertex stage, not from vertex data.
 
 `ui_material_setup` reads the material at renderer + 0x30:
 
@@ -90,7 +101,7 @@ the constants to the game's shader as they are and does not rebuild them.
 
 The draw's view object (draw_arg + 0x10, vtable `0x8489afc8`) holds the layer's projections at +0x08 (y up) and +0x48
 (y down), and the target size as floats at +0x88/+0x8c. `ui_view_vertex_block` returns the reference to its 0x90-byte
-vertex block (both projections, then the size twice), which every pane draw binds at vertex slot 0. Target space has its
+vertex block (both projections, then the size twice), which every pane draw binds at slot 1 of the vertex stage. Target space has its
 origin at the centre and y up. Every OoT UI layer observed so far targets 3840 x 2160.
 
 The host seam classifies panes by these vtables for strict accounting (an unknown class is an error).
@@ -109,8 +120,7 @@ These paths are removed or retained only as metadata/control glue once host UI o
 
 ## Implementation order
 
-1. Record the UI draws at the helper call sites, with the game still issuing them, and check the records against the
-   NVN calls (same program, blocks, textures, state and counts).
+1. Record the UI draws at the binding helpers, with the game still issuing them (done).
 2. Host programs from the game's UI shaders, host blend states and samplers (migration stage 3).
 3. Host textures for UI materials and the glyph atlas (migration stage 2).
 4. Execute the UI pass from its records and stop the NVN calls at those sites.

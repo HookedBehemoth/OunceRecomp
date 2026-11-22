@@ -50,43 +50,72 @@ typedef struct HostGfxUpload {
     uint64_t row_bytes, layer_bytes;
 } HostGfxUpload;
 
-enum { HOST_GFX_UI_SOLID = 1, HOST_GFX_UI_TEXTURE = 2, HOST_GFX_UI_GLYPH_RUN = 3, HOST_GFX_UI_CAPTURE = 4 };
+/* Draw records. A record binds one of the game's own shader programs with resources and issues one draw, the way the game
+   issued it; the host does not reinterpret what the shader reads. Records are grouped into passes. A pass carries its
+   records, their bindings and the bytes their blocks and indices use, by value: the renderer copies what it keeps before
+   the call returns. */
 enum {
-    HOST_GFX_UI_ITEM_EMPTY = 1u << 0,
-    HOST_GFX_UI_ITEM_MASKED = 1u << 1,      /* the quad is preceded by a mask quad of the same material */
-    HOST_GFX_UI_ITEM_NO_MATERIAL = 1u << 2, /* the material's shader is off: the guest binds nothing for it */
+    HOST_GFX_STAGE_VERTEX,
+    HOST_GFX_STAGE_TESS_CONTROL,
+    HOST_GFX_STAGE_TESS_EVAL,
+    HOST_GFX_STAGE_GEOMETRY,
+    HOST_GFX_STAGE_FRAGMENT,
+    HOST_GFX_STAGE_COMPUTE,
+    HOST_GFX_STAGES,
 };
-#define HOST_GFX_UI_TEXTURE_DEFAULT UINT64_MAX
 
-/* A UI item is a quad of width x height whose local corners are (x, y) and (x + width, y + height). transform maps a
-   local point p to the layer's target space as (t0 px + t1 py + t2, t3 px + t4 py + t5); that space has its origin at the
-   target's centre and y up. */
-typedef struct HostGfxUiItem {
-    uint32_t kind;
-    uint32_t color;
-    float x, y, width, height;
-    float u0, v0, u1, v1;
-    float transform[6];
-    float alpha;                    /* the pane's alpha, inherited alpha included */
-    HostGfxHandle texture;
-    HostGfxHandle clip;
-    uint64_t texture_source;        /* first map's guest texture identity until textures are host-owned, or
-                                       HOST_GFX_UI_TEXTURE_DEFAULT for the layout's default texture */
-    uint32_t texture_count;         /* material texture maps, 0..7 */
-    uint32_t blend;                 /* material blend preset, 0..3 */
-    uint32_t glyphs;                /* glyph run: glyph instances over all sheets */
-    uint32_t glyph_sheets;          /* glyph run: font sheets with at least one glyph */
-    uint32_t flags;
-} HostGfxUiItem;
+enum { HOST_GFX_BIND_UNIFORM = 1, HOST_GFX_BIND_STORAGE = 2, HOST_GFX_BIND_TEXTURE = 3 };
 
-typedef struct HostGfxUiBatch {
-    uint64_t source;
+enum {
+    HOST_GFX_PRIMITIVE_POINTS = 1,
+    HOST_GFX_PRIMITIVE_LINES,
+    HOST_GFX_PRIMITIVE_LINE_STRIP,
+    HOST_GFX_PRIMITIVE_TRIANGLES,
+    HOST_GFX_PRIMITIVE_TRIANGLE_STRIP,
+    HOST_GFX_PRIMITIVE_TRIANGLE_FAN,
+};
+
+enum { HOST_GFX_INDEX_U8 = 1, HOST_GFX_INDEX_U16 = 2, HOST_GFX_INDEX_U32 = 4 }; /* the value is the index size */
+
+/* Until programs, render states, textures and samplers are host-owned (migration stages 2 and 3), a record names them by
+   the game's identity in the *_source fields and leaves the handles 0. The renderer executes no record that has a source
+   and no handle. */
+typedef struct HostGfxBinding {
+    uint32_t kind;                  /* HOST_GFX_BIND_* */
+    uint32_t stage;                 /* HOST_GFX_STAGE_* */
+    uint32_t slot;
+    uint32_t size;                  /* a block's bytes */
+    uint64_t offset;                /* a block: where its bytes start in the pass's data */
+    HostGfxHandle texture, sampler;
+    uint64_t texture_source, sampler_source;
+} HostGfxBinding;
+
+enum { HOST_GFX_STATE_POLYGON, HOST_GFX_STATE_BLEND, HOST_GFX_STATES };
+
+typedef struct HostGfxDraw {
+    HostGfxHandle program;
+    uint64_t program_source;
+    HostGfxHandle state[HOST_GFX_STATES];
+    uint64_t state_source[HOST_GFX_STATES];
+    uint32_t primitive;             /* HOST_GFX_PRIMITIVE_* */
+    uint32_t index_type;            /* HOST_GFX_INDEX_*, 0 for a non-indexed draw */
+    uint64_t index_offset;          /* where the indices start in the pass's data */
+    uint32_t count;                 /* indices, or vertices of a non-indexed draw */
+    int32_t base_vertex;
+    uint32_t instances, base_instance;
+    uint32_t first_binding, binding_count; /* the pass's bindings in effect for this draw */
+} HostGfxDraw;
+
+typedef struct HostGfxPass {
+    uint64_t source;                /* the game's identity of the pass (a UI layer), compatibility data */
     HostGfxHandle target;
-    HostGfxHandle capture;
     uint32_t width, height;
-    uint32_t item_count;
-    const HostGfxUiItem *items;
-} HostGfxUiBatch;
+    uint32_t draw_count, binding_count;
+    uint64_t data_bytes;
+    const HostGfxDraw *draws;
+    const HostGfxBinding *bindings;
+    const void *data;
+} HostGfxPass;
 
 typedef struct HostGfxApi {
     HostGfxHandle (*buffer_create)(const HostGfxBufferDesc *desc);
@@ -95,7 +124,7 @@ typedef struct HostGfxApi {
     HostGfxHandle (*texture_create)(const HostGfxTextureDesc *desc);
     void (*texture_release)(HostGfxHandle texture);
     void (*texture_upload)(HostGfxHandle texture, const HostGfxUpload *upload);
-    void (*ui_submit)(const HostGfxUiBatch *batch);
+    void (*pass_submit)(const HostGfxPass *pass);
 } HostGfxApi;
 
 #ifdef __cplusplus

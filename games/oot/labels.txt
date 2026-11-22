@@ -624,6 +624,10 @@
 81509ee0 ui_material_constants            # docs/graphics/ui.md: the material's matrix (+0x74), colours and texture SRTs into the builder
 8155e9c0 ui_constants_write               # docs/graphics/ui.md: copies the 0x634-byte builder into the frame's constant ring
 8156b670 ui_view_vertex_block             # docs/graphics/ui.md: the view object's 0x90-byte vertex block reference (+0x98)
+812be080 gfx_bind_storage                 # docs/graphics/ui.md: (holder, slot, agl stage, &{address}, size) -> nvnCommandBufferBindStorageBuffer
+812bd9d0 gfx_bind_program                 # docs/graphics/ui.md: (holder, program, stages) -> nvnCommandBufferBindProgram
+812bd8e0 gfx_bind_polygon_state           # docs/graphics/ui.md: polygon, polygon offset clamp, multisample state and sample mask from one state object
+800381e0 gfx_bind_blend_state             # docs/graphics/ui.md: blend, channel mask, colour states and blend colour from one state object
 8078e2b0 ui_layout_find_pane              # (found for the menus' mouse, since removed): (layout, name) -> pane
 802f1380 ui_menu_screen_update            # (found for the menus' mouse, since removed): every menu screen's update, each frame
 8078fcb0 ui_pane_position                 # (found for the menus' mouse, since removed): a pane's position

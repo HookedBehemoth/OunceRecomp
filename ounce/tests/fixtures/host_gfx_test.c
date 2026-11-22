@@ -27,17 +27,17 @@ static void texture_upload(HostGfxHandle h, const HostGfxUpload *u) {
     assert(h.value == 12 && u && u->width == 4 && u->height == 2 && u->row_bytes == 16);
     uploads++;
 }
-static void ui_submit(const HostGfxUiBatch *b) {
-    assert(b && b->target.value == 12 && b->width == 640 && b->height == 480 && b->item_count == 2);
-    assert(b->items[0].kind == HOST_GFX_UI_TEXTURE && b->items[1].kind == HOST_GFX_UI_GLYPH_RUN);
+static void pass_submit(const HostGfxPass *p) {
+    assert(p && p->target.value == 12 && p->width == 640 && p->height == 480 && p->draw_count == 1 && p->binding_count == 2);
+    assert(p->draws[0].primitive == HOST_GFX_PRIMITIVE_TRIANGLES && p->bindings[1].kind == HOST_GFX_BIND_TEXTURE);
     submits++;
-    submitted_items += b->item_count;
+    submitted_items += p->draw_count;
 }
 
 int main(void) {
     const HostGfxApi api = {
         buffer_create, buffer_release, buffer_map,
-        texture_create, texture_release, texture_upload, ui_submit
+        texture_create, texture_release, texture_upload, pass_submit
     };
     host_gfx_install(&api);
     HostGfxBufferDesc bd = {128, HOST_GFX_BUFFER_FRAME, 64};
@@ -49,20 +49,20 @@ int main(void) {
     uint8_t bytes[32] = {0};
     HostGfxUpload upload = {1, 0, 0, 1, 2, 4, 2, bytes, 16, 32};
     host_gfx_texture_upload(t, &upload);
-    HostGfxUiItem items[2] = {0};
-    items[0].kind = HOST_GFX_UI_TEXTURE;
-    items[0].color = 0xffffffffu;
-    items[0].width = items[0].height = 8;
-    items[1].kind = HOST_GFX_UI_GLYPH_RUN;
-    items[1].color = 0xffffffffu;
-    items[1].x = 8;
-    items[1].width = items[1].height = 8;
-    HostGfxUiBatch batch = {0x1234, t, {0}, 640, 480, 2, items};
-    host_gfx_ui_submit(&batch);
+    uint8_t data[64] = {0};
+    HostGfxBinding bindings[2] = {
+        {.kind = HOST_GFX_BIND_UNIFORM, .stage = HOST_GFX_STAGE_VERTEX, .slot = 1, .size = 32, .offset = 16},
+        {.kind = HOST_GFX_BIND_TEXTURE, .stage = HOST_GFX_STAGE_FRAGMENT, .slot = 8, .texture = t},
+    };
+    HostGfxDraw draw = {.primitive = HOST_GFX_PRIMITIVE_TRIANGLES, .index_type = HOST_GFX_INDEX_U16, .index_offset = 48,
+                        .count = 6, .instances = 1, .binding_count = 2};
+    HostGfxPass pass = {.source = 0x1234, .target = t, .width = 640, .height = 480, .draw_count = 1, .binding_count = 2,
+                        .data_bytes = sizeof data, .draws = &draw, .bindings = bindings, .data = data};
+    host_gfx_pass_submit(&pass);
     host_gfx_texture_release(t);
     uint64_t batches, item_count, errors;
     host_gfx_stats(&batches, &item_count, &errors);
-    assert(batches == 1 && item_count == 2 && errors == 0);
-    assert(creates == 2 && releases == 2 && maps == 1 && uploads == 1 && submits == 1 && submitted_items == 2);
+    assert(batches == 1 && item_count == 1 && errors == 0);
+    assert(creates == 2 && releases == 2 && maps == 1 && uploads == 1 && submits == 1 && submitted_items == 1);
     return 0;
 }
