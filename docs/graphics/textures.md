@@ -1,24 +1,20 @@
 # Textures and render targets
 
-## Asset textures
+## Cut boundary
 
-Prepared OoT assets, aliases, CPU-generated defaults, terrain tiles and glyph atlas updates enter through host texture requests. The host creates images and views directly and returns opaque handles.
+Across OoT there are only **19 `nvnTextureInitialize` sites** and **9 `nvnCommandBufferSetRenderTargets` sites**. Textures and render targets do not need guest GPU memory pools at all:
 
-The guest `TextureData` remains authoritative for name, reference and cache behavior. NVN texture objects, storage addresses and descriptor IDs are not host resource identity.
+- **Asset textures** (`agl::TextureDataMgr`, BNTX loads, aliases, CPU-generated defaults): the host creates `VkImage`s and views directly from prepared assets or explicit uploads and keeps guest texture heaps purely as CPU bookkeeping.
+- **CPU-written texels** (font glyph atlas, terrain tiles): CPU writers stay in guest code; completed regions become direct host texture uploads without NVN `WriteTexels` or guest GPU storage.
+- **Render targets** (`agl::utl::DynamicTextureAllocator`, persistent targets, static shadows, captures, display buffers): the host owns target `VkImage` creation, transient aliasing/reuse, and fence-governed retirement. Virtual/physical DTA pools have no GPU memory behind them.
 
-## Render targets
+## Shader-visible descriptor identity
 
-The host target allocator replaces agl DTA placement, parking and transient-pool simulation. Targets are identified by pass/target key and shape, allocated from host frame arenas, and retired by host fence lifetime.
+Because the game's original shaders remain (and read packed `texture_id | (sampler_id << 20)` handles both from bound slots and from inside guest UBOs/SSBOs), host textures and samplers **must preserve the descriptor-pool IDs** the game registers into its texture/sampler pools — unless and until the shader translator itself is updated to remap them (for example, via Vulkan descriptor heaps).
 
-Persistent targets include the window output, frame/UI composition surfaces, static shadows and retained captures. Transient targets are scene-pass owned and acquired/released through the host frame context.
+## Completion criteria and strict rules
 
-## UI atlas
-
-The font glyph writer continues on the CPU. Each completed glyph region becomes an explicit host texture upload. The atlas no longer needs NVN `WriteTexels` or guest GPU storage.
-
-## Completion criteria
-
-- no `nvnTextureInitialize`, `nvnTextureFinalize`, DTA slot, transient NVN pool or descriptor registration in a migrated path
-- asset aliases share host images explicitly
-- render targets are created and destroyed only by host code
-- host images have deterministic per-frame use/lifetime accounting
+- Zero texture or render-target data backed by guest GPU memory pools.
+- Asset aliases share host `VkImage`s explicitly.
+- Render targets are created, aliased, and retired strictly by host fence lifetime.
+- **Fatal on stub:** Any unimplemented `nvnTexture*` / `nvnSampler*` proc, unrecognized format/target, missing prepared asset without an explicit CPU upload path, or unregistered descriptor ID calls `hos_fatal` immediately.

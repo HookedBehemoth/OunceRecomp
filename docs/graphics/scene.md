@@ -1,35 +1,27 @@
-# Scene renderer
+# Scene and pre-recorded lists
 
 ## Guest/host split
 
-Guest code retains scene state, transforms, animation, pass configuration, visibility inputs and CPU-visible culling results. The host owns all GPU resource acquisition, draw generation, pass barriers and submissions.
+**The scene renderer stays in guest code.** Guest code keeps `pass_scene_pipeline`, `draw_shape`, `draw_material_bind`, `draw_instance_loop`, `mesh_drawer_*`, shadows, depth, opaque/XLU, sky/fog/water/vegetation, lighting/post, compute dispatches, render jobs, and shader selection.
 
-## Draw record boundary
+We do **not** migrate scene passes one by one into a host batch abstraction. Because `nn::gfx` is inlined into hundreds of call sites across `main`, all scene draws, dispatches, state binds, and barriers enter the host renderer uniformly through the NVN proc table and record **directly into Vulkan command buffers in one pass**.
 
-Scene work is recorded as the ABI's draw records ([Architecture](architecture.md#the-draw-record)), grouped into passes.
-A record binds the game's own shader program with host resources:
+## Direct single-pass recording by list kind
 
-- pass identity and target handles
-- program and render state handles
-- uniform and storage data (camera, instance transforms, skin data, material constants) as the game binds them
-- vertex/index host buffers
-- sampler/texture host handles
-- ordinary, indirect and mesh draw parameters
+| Game command list | Vulkan recording | Notes |
+|---|---|---|
+| Layer lists, gate primary, async-compute, queue head, immediate | Recorded directly into a primary `VkCommandBuffer` on the calling thread | One recording; no `NOP_*` stream, no second decode pass |
+| Render jobs (6 worker threads, ~102/frame) | Recorded directly into a rendering secondary `VkCommandBuffer` using the pass-key format table | Pass-key miss falls back to the game's own inline path (never guesses formats) |
+| Load-time lists (static vertex, draw, shape, material lists built once at load and invoked via `CallCommands`) | Compact typed replay list (no `NOP_*` byte-stream header/decoding) emitted directly into the caller's active `VkCommandBuffer` at `CallCommands` | These are the only lists NVN reuses across frames; per-frame lists never buffer ops |
 
-A record does not contain NVN ops, guest command-list handles or deferred NVN state. The host does not reinterpret
-material or mesh data into its own shaders.
+## Special scene mechanics kept cleanly at the seam
 
-## OoT placement
+- **Deferred binds (`Bind*Deferred`):** Snapshotted once at submission into the frame arena before the command buffer executes, preserving late-written material/handle tables without copying everything at bind time.
+- **Task and mesh shaders:** Mesh stages run natively; task stages run via the existing compute-to-indirect-mesh step until native gang-submitted task shaders are viable on target drivers.
+- **Render-job sync & formats:** Retain only the minimal job pass-key format table and job-sync hooks required by Vulkan secondary command buffer rules (secondary command buffers cannot contain barriers/events/dispatches inside dynamic rendering).
+- **Bidirectional scene buffers (culling, grass-cut, depth grid, exposure):** Handled by the memory model ([GPU memory and buffers](memory.md)) rather than per-pass scene rewrites or `PATCH_NOP` reset hacks.
 
-Scene draws are recorded around `draw_shape`, `draw_material_bind`, `draw_instance_loop`, `mesh_drawer_*` and their pass callers. The pass scheduler is replaced at `pass_scene_pipeline`/layer-list boundaries after draw recording is complete.
+## Strict rules
 
-Pass groups migrate independently:
-
-1. shadows
-2. depth
-3. opaque and XLU
-4. sky, fog, water and vegetation
-5. lighting and post
-6. AA/upscale/final composition
-
-Compute and CPU-readback stages migrate with the pass that owns their result. A pass is not considered migrated if it still leaves one NVN list or writeback protocol behind.
+- **Fatal on stub:** Any unimplemented draw topology, indirect draw, mesh/task call, compute dispatch, render-condition mode, query/report op, or state bind calls `hos_fatal` immediately.
+- No per-pass or per-shader special cases in the Vulkan backend.
