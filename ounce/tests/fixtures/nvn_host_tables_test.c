@@ -5,9 +5,6 @@
 #include <stdarg.h>
 #include <setjmp.h>
 #include "rx_nvn.h"
-#include "nvn_list.h"
-static int drops;   /* (nvn_list_drop at Finalize) */
-void nvn_list_drop(nvn_lw *w) { (void)w; drops++; }
 
 static uint8_t *buf;
 #define GP(a) ((void *)(uintptr_t)(a))
@@ -59,9 +56,8 @@ int main(void) {
         const uint32_t s1 = c1->slot;
         c2->slot = s1;
         require(cmd_host(c2) != r1 && c2->slot != s1, "a command buffer got another one's slot");
-        drops = 0;
         cmd_release(c1);
-        require(drops == 1 && c1->slot == 0 && r1->owner == 0, "Finalize did not drop the recording and give the slot back");
+        require(c1->slot == 0 && r1->owner == 0, "Finalize did not give the slot back");
         for (int i = 0; i < 200; i++) {   /* (past the thread's list: some go back to the shared one) */
             nvn_cmd *t = (nvn_cmd *)(buf + 0x8000 + 0x100 * (uint64_t)i);
             cmd_adopt(t);

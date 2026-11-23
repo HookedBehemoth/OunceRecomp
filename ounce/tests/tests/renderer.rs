@@ -154,7 +154,7 @@ fn strict_every_skip_is_an_event() {
     let sd = block(draw, "void strict_draw(List* l, Reason r) {");
     assert!(sd.contains("strict_program_miss(") && sd.contains("strict_event(kReasons[r]"));
     // (every draw skip returns through count(): no other early return in draw_emit records a skip)
-    let emit = block(draw, "void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recording) {");
+    let emit = block(draw, "void draw_emit(List* l, const DrawCmd& dc, bool recording) {");
     for m in Regex::new(r"return ([^;]*);").unwrap().captures_iter(emit) {
         let body = &m[1];
         assert!(body.is_empty() || body.starts_with("count(l, "), "draw_emit returns without counting: {body}");

@@ -306,7 +306,7 @@ void end_pass(List* l) {
     l->pass.noted = false;
 }
 
-void set_rt(List* l, const nvn_p_set_rt& r) {
+void set_rt(List* l, int n_in, const nvn_tex* const* colors, const nvn_view* const* cviews, const nvn_tex* depth, const nvn_view* dview) {
     end_pass(l);
     count(S_SET_RT);
     PassRec& p = l->pass;
@@ -320,7 +320,7 @@ void set_rt(List* l, const nvn_p_set_rt& r) {
     std::memcpy(p.viewport, viewport, sizeof viewport);
     p.render_enabled = enabled, p.copy_stride = stride;
     p.set_rt_at = l->set_rts++;
-    p.n = std::clamp(r.n, 0, 8);
+    p.n = std::clamp(n_in, 0, 8);
     p.w = p.h = UINT32_MAX;
     bool any = false;
     auto target = [&](const nvn_tex* t, const nvn_view* v, Target& out) {
@@ -337,8 +337,8 @@ void set_rt(List* l, const nvn_p_set_rt& r) {
         p.w = std::min(p.w, out.w), p.h = std::min(p.h, out.h);
         any = true;
     };
-    for (int i = 0; i < p.n; i++) target(r.color[i], r.has_cview[i] ? &r.cview[i] : nullptr, p.color[i]);
-    target(r.depth, r.has_dview ? &r.dview : nullptr, p.depth);
+    for (int i = 0; i < p.n; i++) target(colors ? colors[i] : nullptr, cviews ? cviews[i] : nullptr, p.color[i]);
+    target(depth, dview, p.depth);
     static const bool log_rt = dbg(SET_DBG_RTLOG);   // (debug.rtlog= 200 SetRenderTargets from present 1500 on, named)
     static std::atomic<int> logged{0};
     if (log_rt && present_count() >= 1500 && logged++ < 200) {
@@ -346,16 +346,16 @@ void set_rt(List* l, const nvn_p_set_rt& r) {
         int k = std::snprintf(b, sizeof b, "direct: rtlog present %llu list %u lr %#llx rt %llu n %d:", (unsigned long long)present_count(),
                               l->info.kind, (unsigned long long)l->info.lr, (unsigned long long)p.set_rt_at, p.n);
         for (int i = 0; i < p.n && k < 900; i++)
-            k += std::snprintf(b + k, sizeof b - k, " [%#llx L%u l%u %s]", r.color[i] ? (unsigned long long)r.color[i]->gpu : 0ull,
+            k += std::snprintf(b + k, sizeof b - k, " [%#llx L%u l%u %s]", (colors && colors[i]) ? (unsigned long long)colors[i]->gpu : 0ull,
                                p.color[i].level, p.color[i].layer, p.color[i].view ? "ok" : "none");
-        if (r.depth) std::snprintf(b + k, sizeof b - k, " depth %#llx %s", (unsigned long long)r.depth->gpu, p.depth.view ? "ok" : "none");
+        if (depth) std::snprintf(b + k, sizeof b - k, " depth %#llx %s", (unsigned long long)depth->gpu, p.depth.view ? "ok" : "none");
         logf("%s", b);
     }
     if (!any) {   // (M6b: no target at all: drawn with no attachments over the viewport's area (a fragment stage that writes memory), as
                   // NVN draws it and the frozen back end's bare_targets; a target set that has no image is counted apart, S_NO_IMAGE)
         count(S_EMPTY_RT);
-        bool named = r.depth != nullptr;
-        for (int i = 0; i < p.n; i++) named |= r.color[i] != nullptr;
+        bool named = depth != nullptr;
+        for (int i = 0; i < p.n; i++) named |= (colors && colors[i] != nullptr);
         if (named) return;   // (targets named but none has an image: S_NO_IMAGE counted them)
         p.n = 0, p.bare = true;
         bare_area(p);
@@ -401,7 +401,7 @@ void clear(List* l, uint32_t bit_mask, VkImageAspectFlags aspect, uint32_t colou
     count(S_CLEARS_IN);
 }
 
-void barrier(List* l, int32_t bits) {
+void barrier_impl(List* l, int32_t bits) {
     for (int b = 0; b < 16; b++)
         if (bits >> b & 1) st_bits.add(b);
     count(S_BARRIERS);
@@ -413,15 +413,15 @@ void barrier(List* l, int32_t bits) {
     l->wait |= d;
 }
 
-void copy_bt(List* l, const nvn_p_copy_bt& p, bool to_image) {
+void copy_bt(List* l, uint64_t buf_addr, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion& region, bool to_image) {
     Sub s;
-    const bool ok = image_sub(p.tex, p.has_view ? &p.view : nullptr, p.r, s);
+    const bool ok = image_sub(tex, view, region, s);
     static const bool cap = dbg(SET_DBG_CAPTURE);   // (debug.capture, diagnosis: each copy to a buffer, its source image)
     if (cap && !to_image) {
         const Image* im = s.im;
         logf("capture: T2B list kind %u lr %#llx at present %llu: tex %#llx -> buf %#llx (%dx%d): %s; image %u %ux%u pooled %d owner %d "
              "claimed %llu written %#x placeholder %d", l->info.kind, (unsigned long long)l->info.lr, (unsigned long long)present_count(),
-             (unsigned long long)(p.tex ? p.tex->gpu : 0), (unsigned long long)p.buf, p.r.width, p.r.height, ok ? "found" : "NO IMAGE",
+             (unsigned long long)(tex ? tex->gpu : 0), (unsigned long long)buf_addr, region.width, region.height, ok ? "found" : "NO IMAGE",
              im ? im->id : 0, im ? im->width : 0, im ? im->height : 0, im ? (int)im->pooled : -1, im ? (int)im->owner.load() : -1,
              im ? (unsigned long long)im->claimed.load() : 0ull, im ? im->written.load() : 0, im ? (int)im->placeholder : -1);
     }
@@ -429,8 +429,8 @@ void copy_bt(List* l, const nvn_p_copy_bt& p, bool to_image) {
         return count(S_COPY_SKIPPED);
     if (nvn_astc(s.im->nvn_format)) {   // (the buffer's bytes are ASTC blocks, the image BC7)
         strict_event("a buffer copy of an ASTC texture", "texture %#llx %ux%u NVN format %#x %s buffer %#llx: its image is the "
-                     "store's BC7", (unsigned long long)p.tex->gpu, s.w, s.h, s.im->nvn_format, to_image ? "from" : "to",
-                     (unsigned long long)p.buf);
+                     "store's BC7", (unsigned long long)tex->gpu, s.w, s.h, s.im->nvn_format, to_image ? "from" : "to",
+                     (unsigned long long)buf_addr);
         return count(S_COPY_SKIPPED);
     }
     const uint64_t wb = (s.w + s.bw - 1) / s.bw, hb = (s.h + s.bh - 1) / s.bh;
@@ -439,7 +439,7 @@ void copy_bt(List* l, const nvn_p_copy_bt& p, bool to_image) {
     const uint64_t size = row * (hb * s.layers * s.d - 1) + wb * s.bpb;
     VkBuffer buf;
     VkDeviceSize off;
-    if (!claims_span(l, to_image ? CU_TEXELS : CU_COPY_DST, p.buf, size, buf, off)) return count(S_COPY_SKIPPED);
+    if (!claims_span(l, to_image ? CU_TEXELS : CU_COPY_DST, buf_addr, size, buf, off)) return count(S_COPY_SKIPPED);
     suspend(l);
     VkBufferImageCopy c{};
     c.bufferOffset = off;
@@ -460,39 +460,39 @@ void copy_bt(List* l, const nvn_p_copy_bt& p, bool to_image) {
 }
 
 /// a texture copy left out, named (the first 24): which images, why
-void copy_skipped(const char* why, const nvn_p_copy_tt& p, const Sub& s, const Sub& d) {
+void copy_skipped(const char* why, const nvn_tex* src, const NVNcopyRegion& sr, const nvn_tex* dst, const NVNcopyRegion& dr,
+                  const Sub& s, const Sub& d) {
     count(S_COPY_SKIPPED);
-    if ((p.src && nvn_astc(p.src->d.format)) || (p.dst && nvn_astc(p.dst->d.format)))
+    if ((src && nvn_astc(src->d.format)) || (dst && nvn_astc(dst->d.format)))
         strict_event("a texture copy of an ASTC texture left out", "%s: %#llx NVN format %#x vk %d -> %#llx NVN format %#x vk %d", why,
-                     (unsigned long long)(p.src ? p.src->gpu : 0), p.src ? p.src->d.format : 0, s.im ? (int)s.im->format : -1,
-                     (unsigned long long)(p.dst ? p.dst->gpu : 0), p.dst ? p.dst->d.format : 0, d.im ? (int)d.im->format : -1);
+                     (unsigned long long)(src ? src->gpu : 0), src ? src->d.format : 0, s.im ? (int)s.im->format : -1,
+                     (unsigned long long)(dst ? dst->gpu : 0), dst ? dst->d.format : 0, d.im ? (int)d.im->format : -1);
     static std::atomic<int> told{0};
     if (told++ >= 24) return;
     logf("direct: texture copy left out (%s): %#llx %ux%ux%u vk %d level %u layer %u (region %dx%dx%d) -> %#llx %ux%ux%u vk %d level %u "
-         "layer %u (region %dx%dx%d) at present %llu", why, (unsigned long long)(p.src ? p.src->gpu : 0), s.w, s.h, s.d,
-         s.im ? (int)s.im->format : -1, s.level, s.layer, p.sr.width, p.sr.height, p.sr.depth, (unsigned long long)(p.dst ? p.dst->gpu : 0),
-         d.w, d.h, d.d, d.im ? (int)d.im->format : -1, d.level, d.layer, p.dr.width, p.dr.height, p.dr.depth,
+         "layer %u (region %dx%dx%d) at present %llu", why, (unsigned long long)(src ? src->gpu : 0), s.w, s.h, s.d,
+         s.im ? (int)s.im->format : -1, s.level, s.layer, sr.width, sr.height, sr.depth, (unsigned long long)(dst ? dst->gpu : 0),
+         d.w, d.h, d.d, d.im ? (int)d.im->format : -1, d.level, d.layer, dr.width, dr.height, dr.depth,
          (unsigned long long)present_count());
 }
 
-void copy_tt(List* l, const nvn_p_copy_tt& p) {
+void copy_tt(List* l, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion& sr,
+             const nvn_tex* dst, const nvn_view* dv, const NVNcopyRegion& dr, int flags) {
     Sub s, d;
-    if (!image_sub(p.src, p.has_sv ? &p.sv : nullptr, p.sr, s) || !image_sub(p.dst, p.has_dv ? &p.dv : nullptr, p.dr, d))
-        return copy_skipped("no image, the placeholder or outside it", p, s, d);
-    if (s.im == d.im && s.level == d.level && s.layer == d.layer) return copy_skipped("onto itself", p, s, d);
+    if (!image_sub(src, sv, sr, s) || !image_sub(dst, dv, dr, d))
+        return copy_skipped("no image, the placeholder or outside it", src, sr, dst, dr, s, d);
+    if (s.im == d.im && s.level == d.level && s.layer == d.layer) return copy_skipped("onto itself", src, sr, dst, dr, s, d);
     const bool colour = s.aspect == VK_IMAGE_ASPECT_COLOR_BIT && d.aspect == VK_IMAGE_ASPECT_COLOR_BIT;
-    if (!colour && s.im->format != d.im->format) return copy_skipped("depth of another format", p, s, d);
+    if (!colour && s.im->format != d.im->format) return copy_skipped("depth of another format", src, sr, dst, dr, s, d);
     auto bc7 = [](VkFormat f) { return f == VK_FORMAT_BC7_UNORM_BLOCK || f == VK_FORMAT_BC7_SRGB_BLOCK; };
-    // (an ASTC texture is BC7, or BC5 for a prepared normal map: a copy between it and another format is the game's ASTC
-    // blocks meeting another encoding)
     if ((nvn_astc(s.im->nvn_format) || nvn_astc(d.im->nvn_format)) && s.im->format != d.im->format && !(bc7(s.im->format) && bc7(d.im->format)))
-        return copy_skipped("an ASTC texture's BC7 or BC5 and another format", p, s, d);
-    if (d.im->compressed) {   // (Vulkan's rule for compressed copies (BC: 4x4 blocks): block-aligned offsets, whole blocks or up to the edge)
+        return copy_skipped("an ASTC texture's BC7 or BC5 and another format", src, sr, dst, dr, s, d);
+    if (d.im->compressed) {
         auto fits = [](const Sub& u) {
             const uint32_t lw = std::max(1u, u.im->width >> u.level), lh = std::max(1u, u.im->height >> u.level);
             return u.x % 4 == 0 && u.y % 4 == 0 && (u.w % 4 == 0 || (uint32_t)u.x + u.w == lw) && (u.h % 4 == 0 || (uint32_t)u.y + u.h == lh);
         };
-        if (!fits(s) || !fits(d)) return copy_skipped("off the 4x4 blocks", p, s, d);
+        if (!fits(s) || !fits(d)) return copy_skipped("off the 4x4 blocks", src, sr, dst, dr, s, d);
     }
     s.layers = d.layers = std::min(s.layers, d.layers);
     const bool same = s.w == d.w && s.h == d.h && s.d == d.d;
@@ -511,9 +511,9 @@ void copy_tt(List* l, const nvn_p_copy_tt& p) {
         b.srcOffsets[0] = {s.x, s.y, s.z}, b.srcOffsets[1] = {s.x + (int32_t)s.w, s.y + (int32_t)s.h, s.z + (int32_t)s.d};
         b.dstOffsets[0] = {d.x, d.y, d.z}, b.dstOffsets[1] = {d.x + (int32_t)d.w, d.y + (int32_t)d.h, d.z + (int32_t)d.d};
         vkCmdBlitImage(cb, s.im->image, VK_IMAGE_LAYOUT_GENERAL, d.im->image, VK_IMAGE_LAYOUT_GENERAL, 1, &b,
-                       p.flags & NVN_COPY_FLAGS_LINEAR_FILTER_BIT ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+                       flags & NVN_COPY_FLAGS_LINEAR_FILTER_BIT ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
     } else {
-        return copy_skipped("sizes or block shapes differ, a compressed side", p, s, d);
+        return copy_skipped("sizes or block shapes differ, a compressed side", src, sr, dst, dr, s, d);
     }
     d.im->written.fetch_or(W_COPY, std::memory_order_relaxed);
     l->wait |= kAfterTransfer;
@@ -527,16 +527,15 @@ void copy_tt(List* l, const nvn_p_copy_tt& p) {
              (int)d.im->format, d.level);
 }
 
-void clear_tex(List* l, const nvn_p_clear_tex& p) {
+void clear_tex(List* l, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion& region, const void* color) {
     Sub s;
-    if (!image_sub(p.tex, p.has_view ? &p.view : nullptr, p.r, s) || !(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ||
-        s.im->compressed)
+    if (!image_sub(tex, view, region, s) || !(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || s.im->compressed)
         return count(S_CLEAR_TEX_SKIPPED);
     const uint32_t lw = std::max(1u, s.im->width >> s.level), lh = std::max(1u, s.im->height >> s.level);
     if (s.x || s.y || s.w != lw || s.h != lh || s.im->type == VK_IMAGE_TYPE_3D) return count(S_CLEAR_TEX_SKIPPED);
     suspend(l);
     VkClearColorValue c;
-    std::memcpy(&c, p.c.u, 16);
+    std::memcpy(&c, color, 16);
     const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, s.level, 1, s.layer, s.layers};
     vkCmdClearColorImage(cmd(l), s.im->image, VK_IMAGE_LAYOUT_GENERAL, &c, 1, &range);
     l->wait |= kAfterTransfer;
@@ -545,156 +544,167 @@ void clear_tex(List* l, const nvn_p_clear_tex& p) {
     count(S_CLEAR_TEX);
 }
 
-template <class T>
-bool payload(const void* p, uint32_t size, T& out) {
-    if (size < sizeof out) return false;
-    std::memcpy(&out, p, sizeof out);
+bool check_outside_op(List* l, uint32_t op) {
+    if (l->secondary) {
+        static std::atomic<int> told{0};
+        if (told++ < 12)
+            logf("direct: op %u in a job's rendering secondary (pass key %#llx): skipped, counted", op, (unsigned long long)l->info.pass_key);
+        count(S_JOB_OUTSIDE);
+        return false;
+    }
+    if (!records(l)) {
+        static std::atomic<int> told{0};
+        if (present_count() > 1200 && told++ < 12)
+            logf("direct: op %u in a list of kind %u (lr %#llx) that records nothing at this stage: counted", op, l->info.kind,
+                 (unsigned long long)l->info.lr);
+        count(S_UNRECORDED);
+        return false;
+    }
     return true;
 }
 
 }  // namespace
 bool cap_pass(const List* l) { return cap_target(l->pass); }   // (debug.capture)
 
-void pass_emit(List* l, uint32_t op, const void* data, uint32_t size) {
-    PassRec& p = l->pass;
+void pass_set_scissor(List* l, int x, int y, int w, int h) {
+    l->pass.scissor[0] = x, l->pass.scissor[1] = y, l->pass.scissor[2] = w, l->pass.scissor[3] = h;
+}
+void pass_set_viewports(List* l, int first, int n, const float (*rects)[4]) {
+    if (first == 0 && n > 0 && rects) std::memcpy(l->pass.viewport, rects[0], sizeof l->pass.viewport);
+}
+void pass_set_copy_row_stride(List* l, int64_t stride) {
+    l->pass.copy_stride = stride;
+}
+void pass_report_counter(List* l, uint64_t type, uint64_t addr) {
+    const Handling handling(l, CMD_REPORT_COUNTER);
+    query_report_counter(l, type, addr, l->pass.begun || l->secondary, &cmd);
+}
+void pass_reset_counter(List* l, uint64_t type) {
+    const Handling handling(l, CMD_RESET_COUNTER);
+    query_reset_counter(l, type);
+}
+void pass_set_render_enable(List* l, bool enable) {
+    const Handling handling(l, CMD_SET_RENDER_ENABLE);
+    query_set_render_enable(l);
+    l->pass.render_enabled = enable;
+}
+void pass_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
+    const Handling handling(l, CMD_SET_RENDER_ENABLE_CONDITIONAL);
+    query_set_render_enable_conditional(l, mode, addr);
+}
+void pass_draw(List* l, const DrawCmd& dc) {
+    const uint32_t op = dc.kind == DrawCmd::Elements ? CMD_DRAW_ELEMENTS : dc.kind == DrawCmd::Indirect ? CMD_DRAW_INDIRECT
+                        : dc.kind == DrawCmd::Mesh ? CMD_DRAW_MESH : CMD_DRAW_ARRAYS;
     const Handling handling(l, op);
-    struct Last {   // (the op before this one, for the copies' names)
-        List* l;
-        uint32_t op;
-        ~Last() { l->last_op2 = l->last_op, l->last_op = op; }
-    } last{l, op};
-    draw_state(l, op, data, size);   // (M2b: the NVN state the draws read)
-    compute_state(l, op, data, size);   // (M4a: and the dispatches)
+    PassRec& p = l->pass;
     if (l->info.kind == GPU_LIST_GATE && draw_log_frame())
         logf("direct: drawlog gate op %u (noted %d begun %d cur %p segs %zu)", op, (int)p.noted, (int)p.begun, (void*)l->cur, l->segs.size());
-    switch (op) {   // (state that clears and copies read: kept in every list)
-    case NOP_SCISSOR: {
-        nvn_p_scissor s;
-        if (payload(data, size, s)) p.scissor[0] = s.x, p.scissor[1] = s.y, p.scissor[2] = s.w, p.scissor[3] = s.h;
+    count(S_DRAWS);
+    l->draws = true;
+    if (records(l) && !p.noted && !l->secondary) {
+        count(S_EMPTY_RT);
+        p.n = 0, p.bare = p.noted = true;
+        bare_area(p);
+    }
+    if (records(l) && p.noted && !p.begun) begin(l);
+    if (records(l) && (p.begun || l->secondary)) query_draw(l, l->cur);
+    if (l->secondary) {
+        const uint64_t t0 = __builtin_ia32_rdtsc();
+        draw_emit(l, dc, true);
+        jobs_draw_timed(l->sec_draws++ == 0, __builtin_ia32_rdtsc() - t0);
         return;
     }
-    case NOP_VIEWPORTS: {   // (M6b: a pass with no target takes its area from it)
-        nvn_p_viewports v;
-        if (payload(data, size, v) && v.first == 0 && v.n > 0) std::memcpy(p.viewport, v.v[0], sizeof p.viewport);
-        return;
-    }
-    case NOP_REPORT_COUNTER: case NOP_RESET_COUNTER: case NOP_RENDER_COND:   // (M5: on the GPU)
-        query_op(l, op, data, size, p.begun || l->secondary, &cmd);
-        return;
-    case NOP_RENDER_ENABLE: {
-        query_op(l, op, data, size, p.begun || l->secondary, &cmd);
-        nvn_p_flag f;
-        if (payload(data, size, f)) p.render_enabled = f.value != 0;
-        return;
-    }
-    case NOP_COPY_STRIDE: {
-        nvn_p_copy_stride c;
-        if (payload(data, size, c)) p.copy_stride = c.stride;
-        return;
-    }
-    case NOP_DRAW: case NOP_DRAW_IDX: case NOP_DRAW_INDIRECT: case NOP_DRAW_MESH:
-        count(S_DRAWS);
-        l->draws = true;
-        // (a draw before the list's first SetRenderTargets: NVN draws it with the queue's targets, which a list does not know
-        // when it records. Drawn with no attachments over the viewport's area, as a SetRenderTargets of none: its stages'
-        // memory writes happen, its colour and depth are lost. DKB resets its voxel culling records so, every frame)
-        if (records(l) && !p.noted && !l->secondary) {
-            count(S_EMPTY_RT);
-            p.n = 0, p.bare = p.noted = true;
-            bare_area(p);
-        }
-        if (records(l) && p.noted && !p.begun) begin(l);
-        if (records(l) && (p.begun || l->secondary)) query_draw(l, l->cur);   // (M5: its counter's query, its condition)
-        if (l->secondary) {   // (M3a: a job's first draw sets all its state: timed apart)
-            const uint64_t t0 = __builtin_ia32_rdtsc();
-            draw_emit(l, op, data, size, true);
-            jobs_draw_timed(l->sec_draws++ == 0, __builtin_ia32_rdtsc() - t0);
-            return;
-        }
-        draw_emit(l, op, data, size, records(l) && p.begun);   // (M2b: drawn, or counted by why not)
-        return;
-    case NOP_DISPATCH: case NOP_DISPATCH_INDIRECT:   // (M4a: outside the rendering; the targets stay noted)
-        count(S_DISPATCHES);
-        if (l->secondary) return count(S_JOB_OUTSIDE);
-        if (records(l)) suspend(l), compute_dispatch(l, op, data, size, &cmd_dispatch);
-        return;
-    case NOP_CLEAR_BUF: case NOP_COPY_B2B:   // (M4a: the same)
-        if (l->secondary) return count(S_JOB_OUTSIDE);
-        if (!records(l)) return count(S_BUF_OPS);
-        suspend(l), compute_buffer_op(l, op, data, size, &cmd);
-        return;
-    case NOP_SET_RT: case NOP_CLEAR_COLOR: case NOP_CLEAR_DS: case NOP_BARRIER: case NOP_COPY_B2T: case NOP_COPY_T2B:
-    case NOP_COPY_T2T: case NOP_CLEAR_TEX:
-        if (l->secondary && op != NOP_CLEAR_COLOR && op != NOP_CLEAR_DS) {   // (M3a: no pass change, barrier or copy inside a rendering)
-            static std::atomic<int> told{0};
-            if (told++ < 12)
-                logf("direct: op %u in a job's rendering secondary (pass key %#llx): skipped, counted", op, (unsigned long long)l->info.pass_key);
-            return count(S_JOB_OUTSIDE);
-        }
-        if (!records(l)) {
-            static std::atomic<int> told{0};
-            if (present_count() > 1200 && told++ < 12)
-                logf("direct: op %u in a list of kind %u (lr %#llx) that records nothing at this stage: counted", op, l->info.kind,
-                     (unsigned long long)l->info.lr);
-            return count(S_UNRECORDED);
-        }
-        break;
-    default: return;
-    }
-    switch (op) {
-    case NOP_SET_RT: {
-        nvn_p_set_rt r;
-        if (payload(data, size, r)) set_rt(l, r);
-        break;
-    }
-    case NOP_CLEAR_COLOR: {
-        nvn_p_clear_color c;
-        if (!payload(data, size, c) || !(c.mask & 0xF)) break;
-        if (!p.noted || c.index < 0 || c.index >= p.n || p.color[c.index].format == VK_FORMAT_UNDEFINED) return count(S_CLEAR_NO_TARGET);
-        if ((c.mask & 0xF) != 0xF) return count(S_MASKED);
-        VkClearValue v;
-        std::memcpy(&v.color, c.rgba, 16);
-        clear(l, 1u << c.index, VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)c.index, v);
-        break;
-    }
-    case NOP_CLEAR_DS: {
-        nvn_p_clear_ds c;
-        if (!payload(data, size, c)) break;
-        if (!p.noted || !p.depth.aspect) return count(S_CLEAR_NO_TARGET);
-        const VkImageAspectFlags a = p.depth.aspect;
-        uint32_t bits = 0;
-        VkImageAspectFlags aspect = 0;
-        if (c.depth_mask && (a & VK_IMAGE_ASPECT_DEPTH_BIT)) bits |= 1u << 8, aspect |= VK_IMAGE_ASPECT_DEPTH_BIT;
-        if (c.stencil_mask && (a & VK_IMAGE_ASPECT_STENCIL_BIT)) bits |= 1u << 9, aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
-        if (!bits) break;
-        if (bits & (1u << 9) && (c.stencil_mask & 0xFF) != 0xFF) count(S_MASKED);   // (cleared whole, as the frozen back end)
-        VkClearValue v;
-        v.depthStencil = {std::clamp(c.depth, 0.0f, 1.0f), (uint32_t)c.stencil & 0xFF};
-        clear(l, bits, aspect, 0, v);
-        break;
-    }
-    case NOP_BARRIER: {
-        int32_t bits;
-        if (payload(data, size, bits)) barrier(l, bits);
-        break;
-    }
-    case NOP_COPY_B2T: case NOP_COPY_T2B: {
-        nvn_p_copy_bt c;
-        if (payload(data, size, c)) copy_bt(l, c, op == NOP_COPY_B2T);
-        break;
-    }
-    case NOP_COPY_T2T: {
-        nvn_p_copy_tt c;
-        if (payload(data, size, c)) copy_tt(l, c);
-        break;
-    }
-    case NOP_CLEAR_TEX: {
-        nvn_p_clear_tex c;
-        if (payload(data, size, c)) clear_tex(l, c);
-        break;
-    }
-    default: break;
-    }
+    draw_emit(l, dc, records(l) && p.begun);
+}
+void pass_dispatch(List* l, int x, int y, int z) {
+    const Handling handling(l, CMD_DISPATCH_COMPUTE);
+    count(S_DISPATCHES);
+    if (l->secondary) return count(S_JOB_OUTSIDE);
+    if (records(l)) suspend(l), compute_dispatch(l, x, y, z, &cmd_dispatch);
+}
+void pass_dispatch_indirect(List* l, uint64_t addr) {
+    const Handling handling(l, CMD_DISPATCH_COMPUTE_INDIRECT);
+    count(S_DISPATCHES);
+    if (l->secondary) return count(S_JOB_OUTSIDE);
+    if (records(l)) suspend(l), compute_dispatch_indirect(l, addr, &cmd_dispatch);
+}
+void pass_copy_buffer_to_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size) {
+    const Handling handling(l, CMD_COPY_BUFFER_TO_BUFFER);
+    if (l->secondary) return count(S_JOB_OUTSIDE);
+    if (!records(l)) return count(S_BUF_OPS);
+    suspend(l), compute_copy_buffer(l, src, dst, size, &cmd);
+}
+void pass_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value) {
+    const Handling handling(l, CMD_CLEAR_BUFFER);
+    if (l->secondary) return count(S_JOB_OUTSIDE);
+    if (!records(l)) return count(S_BUF_OPS);
+    suspend(l), compute_clear_buffer(l, dst, size, value, &cmd);
+}
+void pass_set_render_targets(List* l, int n, const nvn_tex* const* colors, const nvn_view* const* cviews,
+                             const nvn_tex* depth, const nvn_view* dview) {
+    const Handling handling(l, CMD_SET_RENDER_TARGETS);
+    if (!check_outside_op(l, CMD_SET_RENDER_TARGETS)) return;
+    set_rt(l, n, colors, cviews, depth, dview);
+}
+void pass_clear_color(List* l, int index, const float rgba[4], int mask) {
+    const Handling handling(l, CMD_CLEAR_COLOR);
+    if (!records(l)) return count(S_UNRECORDED);
+    if (!(mask & 0xF)) return;
+    PassRec& p = l->pass;
+    if (!p.noted || index < 0 || index >= p.n || p.color[index].format == VK_FORMAT_UNDEFINED) return count(S_CLEAR_NO_TARGET);
+    if ((mask & 0xF) != 0xF) return count(S_MASKED);
+    VkClearValue v;
+    std::memcpy(&v.color, rgba, 16);
+    clear(l, 1u << index, VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)index, v);
+}
+void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil, int stencil_mask) {
+    const Handling handling(l, CMD_CLEAR_DEPTH_STENCIL);
+    if (!records(l)) return count(S_UNRECORDED);
+    PassRec& p = l->pass;
+    if (!p.noted || !p.depth.aspect) return count(S_CLEAR_NO_TARGET);
+    const VkImageAspectFlags a = p.depth.aspect;
+    uint32_t bits = 0;
+    VkImageAspectFlags aspect = 0;
+    if (depth_mask && (a & VK_IMAGE_ASPECT_DEPTH_BIT)) bits |= 1u << 8, aspect |= VK_IMAGE_ASPECT_DEPTH_BIT;
+    if (stencil_mask && (a & VK_IMAGE_ASPECT_STENCIL_BIT)) bits |= 1u << 9, aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
+    if (!bits) return;
+    if (bits & (1u << 9) && (stencil_mask & 0xFF) != 0xFF) count(S_MASKED);
+    VkClearValue v;
+    v.depthStencil = {std::clamp(depth, 0.0f, 1.0f), (uint32_t)stencil & 0xFF};
+    clear(l, bits, aspect, 0, v);
+}
+void pass_clear_texture(List* l, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region,
+                        const void* color, int mask, int is_uint) {
+    (void)mask;
+    (void)is_uint;
+    const Handling handling(l, CMD_CLEAR_TEXTURE);
+    if (!check_outside_op(l, CMD_CLEAR_TEXTURE) || !region || !color) return;
+    clear_tex(l, tex, view, *region, color);
+}
+void pass_barrier(List* l, uint32_t bits) {
+    const Handling handling(l, CMD_BARRIER);
+    if (!check_outside_op(l, CMD_BARRIER)) return;
+    barrier_impl(l, (int32_t)bits);
+}
+void pass_copy_buffer_to_texture(List* l, uint64_t buf, const nvn_tex* tex, const nvn_view* view,
+                                 const NVNcopyRegion* region, int flags) {
+    (void)flags;
+    const Handling handling(l, CMD_COPY_BUFFER_TO_TEXTURE);
+    if (!check_outside_op(l, CMD_COPY_BUFFER_TO_TEXTURE) || !region) return;
+    copy_bt(l, buf, tex, view, *region, true);
+}
+void pass_copy_texture_to_buffer(List* l, const nvn_tex* tex, const nvn_view* view,
+                                 const NVNcopyRegion* region, uint64_t buf, int flags) {
+    (void)flags;
+    const Handling handling(l, CMD_COPY_TEXTURE_TO_BUFFER);
+    if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_BUFFER) || !region) return;
+    copy_bt(l, buf, tex, view, *region, false);
+}
+void pass_copy_texture_to_texture(List* l, const nvn_tex* src, const nvn_view* sv, const NVNcopyRegion* sr,
+                                  const nvn_tex* dst, const nvn_view* dv, const NVNcopyRegion* dr, int flags) {
+    const Handling handling(l, CMD_COPY_TEXTURE_TO_TEXTURE);
+    if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_TEXTURE) || !sr || !dr) return;
+    copy_tt(l, src, sv, *sr, dst, dv, *dr, flags);
 }
 
 /// A job's task step (the compute work of its task+mesh draws, vk_task.cpp) executed in its caller before the job,

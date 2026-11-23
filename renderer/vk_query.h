@@ -37,8 +37,11 @@ VkBufferUsageFlags query_window_usage();
 /// A command slot reset (its GPU work done): its queries reset on the host, its records free
 void query_slot_reset(QSlot* q);
 
-/// REPORT_COUNTER, RESET_COUNTER, RENDER_COND, RENDER_ENABLE of a list that records
-void query_op(List* l, uint32_t op, const void* data, uint32_t size, bool rendering, CmdOf cmd);
+/// Direct typed counter & conditional rendering calls of a list that records
+void query_reset_counter(List* l, uint64_t type);
+void query_report_counter(List* l, uint64_t type, uint64_t addr, bool rendering, CmdOf cmd);
+void query_set_render_enable_conditional(List* l, int mode, uint64_t addr);
+void query_set_render_enable(List* l);
 /// Before a draw or a clear inside the list's rendering (or a job's secondary): the counter's query and the condition begun
 void query_draw(List* l, VkCommandBuffer cb);
 /// A clear is under a condition now (it cannot be a load op)

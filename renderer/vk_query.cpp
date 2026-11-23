@@ -217,21 +217,21 @@ void log_note(uint64_t addr, uint32_t kind) {
          ts_n, ts_n ? ts_lag_ms / ts_n : 0.0, conds, on_now);
 }
 
-void report(List* l, ListQuery& x, const nvn_p_counter& c, bool rendering, CmdOf cmd) {
-    const uint32_t type = (uint32_t)c.type;
-    log_note(c.addr, type);
+void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool rendering, CmdOf cmd) {
+    const uint32_t type = (uint32_t)type_in;
+    log_note(addr, type);
     count(Q_REPORTS);
     count(type == NVN_COUNTER_TYPE_SAMPLES_PASSED ? Q_SAMPLES : type == NVN_COUNTER_TYPE_TIMESTAMP ? Q_TIMESTAMP
                                                   : type == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? Q_TOP : Q_OTHER);
     if (l->secondary) count(Q_IN_JOB);
     if (!l->rec) return count(Q_UNRECORDED);
-    if (c.addr & 7) return count(Q_NOT_MEMORY);
+    if (addr & 7) return count(Q_NOT_MEMORY);
     VkCommandBuffer cb = cmd(l);
     QSlot* q = slot_of(l);
     if (!q || q->recs == kRecs) return count(Q_NO_ROOM);
     const uint32_t ri = q->recs++;
     Rec& r = q->rec()[ri];
-    r.addr = c.addr, r.kind = type | (claims_holds(c.addr, 16) ? 0x80000000u : 0), r.n = 0;   // (bit 31: also into its region)
+    r.addr = addr, r.kind = type | (claims_holds(addr, 16) ? 0x80000000u : 0), r.n = 0;   // (bit 31: also into its region)
     Pend p{q, ri, 0, {}};
     if (type == NVN_COUNTER_TYPE_SAMPLES_PASSED) {
         stretch_end(x, cb, true);   // (the counter goes on: the next draw opens the next stretch)
@@ -322,57 +322,50 @@ void query_slot_reset(QSlot* q) {
     q->occs = q->recs = 0;
 }
 
-void query_op(List* l, uint32_t op, const void* data, uint32_t size, bool rendering, CmdOf cmd) {
+void query_reset_counter(List* l, uint64_t type) {
     if (!ready) return;
     ListQuery& x = qx(l);
-    switch (op) {
-    case NOP_RESET_COUNTER: {
-        nvn_p_counter c;
-        if (size < sizeof c) return;
-        std::memcpy(&c, data, sizeof c);
-        if ((uint32_t)c.type != NVN_COUNTER_TYPE_SAMPLES_PASSED) return count(Q_RESETS_OTHER);
-        count(Q_RESETS);
-        x.has_ops = true;
-        if (x.open >= 0) stretch_end(x, l->cur, false);   // (its samples are not counted)
-        x.counting = true, x.nsegs = 0, x.segs_q = nullptr, x.over = false, x.clobbered = false;
-        return;
-    }
-    case NOP_REPORT_COUNTER: {
-        nvn_p_counter c;
-        if (size < sizeof c) return;
-        std::memcpy(&c, data, sizeof c);
-        if ((uint32_t)c.type == NVN_COUNTER_TYPE_SAMPLES_PASSED) x.has_ops = true;
-        return report(l, x, c, rendering, cmd);
-    }
-    case NOP_RENDER_COND: {
-        nvn_p_render_cond r;
-        if (size < sizeof r) return;
-        std::memcpy(&r, data, sizeof r);
-        count(Q_CONDS);
-        log_note(r.addr, 100 + (uint32_t)r.mode);
-        if (l->secondary) count(Q_COND_JOB);
-        if (x.cond_on && l->cur) cond_end(x, l->cur);
-        x.cond_want = true, x.cond_addr = r.addr, x.cond_mode = r.mode;
-        for (const Pend& p : x.pend)
-            if (p.q->rec()[p.rec].addr == r.addr) {
-                count(Q_COND_PENDING);
-                break;
-            }
-        static const bool check = dbg(SET_DBG_CONDCHECK);
-        if (check) {
-            uint64_t a[3]{};
-            host->nvn_read(r.addr, a, 24);
-            if (a[2]) count(Q_COND_Y);
-            if (a[0] >> 32) count(Q_COND_HI);
+    if ((uint32_t)type != NVN_COUNTER_TYPE_SAMPLES_PASSED) return count(Q_RESETS_OTHER);
+    count(Q_RESETS);
+    x.has_ops = true;
+    if (x.open >= 0) stretch_end(x, l->cur, false);   // (its samples are not counted)
+    x.counting = true, x.nsegs = 0, x.segs_q = nullptr, x.over = false, x.clobbered = false;
+}
+
+void query_report_counter(List* l, uint64_t type, uint64_t addr, bool rendering, CmdOf cmd) {
+    if (!ready) return;
+    ListQuery& x = qx(l);
+    if ((uint32_t)type == NVN_COUNTER_TYPE_SAMPLES_PASSED) x.has_ops = true;
+    report(l, x, type, addr, rendering, cmd);
+}
+
+void query_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
+    if (!ready) return;
+    ListQuery& x = qx(l);
+    count(Q_CONDS);
+    log_note(addr, 100 + (uint32_t)mode);
+    if (l->secondary) count(Q_COND_JOB);
+    if (x.cond_on && l->cur) cond_end(x, l->cur);
+    x.cond_want = true, x.cond_addr = addr, x.cond_mode = mode;
+    for (const Pend& p : x.pend)
+        if (p.q->rec()[p.rec].addr == addr) {
+            count(Q_COND_PENDING);
+            break;
         }
-        return;
+    static const bool check = dbg(SET_DBG_CONDCHECK);
+    if (check) {
+        uint64_t a[3]{};
+        host->nvn_read(addr, a, 24);
+        if (a[2]) count(Q_COND_Y);
+        if (a[0] >> 32) count(Q_COND_HI);
     }
-    case NOP_RENDER_ENABLE:
-        if (x.cond_on && l->cur) cond_end(x, l->cur);
-        x.cond_want = false;
-        return;
-    default: return;
-    }
+}
+
+void query_set_render_enable(List* l) {
+    if (!ready) return;
+    ListQuery& x = qx(l);
+    if (x.cond_on && l->cur) cond_end(x, l->cur);
+    x.cond_want = false;
 }
 
 void query_draw(List* l, VkCommandBuffer cb) {

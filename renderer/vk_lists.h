@@ -13,13 +13,37 @@
 namespace hsd {
 
 struct List;
-/// One op the frame level needs: SIGNAL_EVENT / WAIT_EVENT (addr, mode, value), REPORT_COUNTER / RESET_COUNTER (counter),
-/// CALL (callee)
+
+/// Internal command kind IDs (1:1 with renderer/api/gpu_cmd_api.h + Call, used for per-list stats and load-time packet replay)
+enum CmdKind : uint8_t {
+    CMD_CALL = 0,
+    CMD_SIGNAL_EVENT, CMD_WAIT_EVENT, CMD_BARRIER,
+    CMD_REPORT_COUNTER, CMD_RESET_COUNTER, CMD_SET_RENDER_ENABLE, CMD_SET_RENDER_ENABLE_CONDITIONAL,
+    CMD_COPY_BUFFER_TO_BUFFER, CMD_CLEAR_BUFFER, CMD_UPDATE_UNIFORM_BUFFER, CMD_SET_COPY_ROW_STRIDE,
+    CMD_COPY_BUFFER_TO_TEXTURE, CMD_COPY_TEXTURE_TO_BUFFER, CMD_COPY_TEXTURE_TO_TEXTURE,
+    CMD_CLEAR_COLOR, CMD_CLEAR_DEPTH_STENCIL, CMD_CLEAR_TEXTURE,
+    CMD_SET_RENDER_TARGETS, CMD_SET_VIEWPORTS, CMD_SET_SCISSOR, CMD_SET_DEPTH_RANGE,
+    CMD_BIND_PROGRAM, CMD_BIND_BLEND_STATE, CMD_BIND_COLOR_STATE, CMD_BIND_CHANNEL_MASK_STATE,
+    CMD_BIND_MULTISAMPLE_STATE, CMD_BIND_POLYGON_STATE, CMD_BIND_DEPTH_STENCIL_STATE,
+    CMD_SET_BLEND_COLOR, CMD_SET_STENCIL, CMD_SET_POLYGON_OFFSET_CLAMP,
+    CMD_SET_DEPTH_CLAMP, CMD_SET_RASTERIZER_DISCARD, CMD_SET_PRIMITIVE_RESTART,
+    CMD_BIND_VERTEX_ATTRIBS, CMD_BIND_VERTEX_STREAMS, CMD_BIND_VERTEX_BUFFERS,
+    CMD_BIND_UNIFORM_BUFFER, CMD_BIND_STORAGE_BUFFER, CMD_BIND_BUFFERS_DEFERRED,
+    CMD_BIND_TEXTURES, CMD_BIND_SAMPLERS, CMD_BIND_IMAGES,
+    CMD_SET_TEXTURE_POOL, CMD_SET_SAMPLER_POOL, CMD_PUSH_CONSTANTS,
+    CMD_DRAW_ARRAYS, CMD_DRAW_ELEMENTS, CMD_DRAW_INDIRECT, CMD_DRAW_MESH,
+    CMD_DISPATCH_COMPUTE, CMD_DISPATCH_COMPUTE_INDIRECT,
+    CMD_COUNT_
+};
+
+enum class FrameOpKind : uint8_t { Call, SignalEvent, WaitEvent };
+
+/// One op the frame level needs: SignalEvent / WaitEvent (addr, mode, value), Call (callee)
 struct FrameOp {
-    uint32_t op = 0, mode = 0, value = 0;
+    FrameOpKind kind = FrameOpKind::Call;
+    uint32_t mode = 0, value = 0;
     uint32_t seg = 0;   // (M4a: its list's segments before it: where it is among the list's commands)
     uint64_t addr = 0;
-    nvn_p_counter counter{};
     List* callee = nullptr;
 };
 struct Image;
@@ -79,7 +103,7 @@ struct List {
     gpu_list_info info{};
     int32_t site = -1;   // (its return address's entry in the table of the 600-present line)
     bool ended = false;
-    uint32_t counts[NOP_COUNT_]{};   // (records by op; the recording thread's alone until it is ended)
+    uint32_t counts[CMD_COUNT_]{};   // (records by command kind; the recording thread's alone until it is ended)
     std::vector<FrameOp> ops;
     // (M2a: real command buffers; the recording thread's alone until it is ended)
     std::vector<Seg> segs;
@@ -140,5 +164,12 @@ void list_submitted(const List* l);
 /// The list a submission of l runs. A packet submitted by itself runs where it is submitted, as NVN runs a submitted
 /// command list: its ops recorded into an immediate list at its first submission, kept with it for the next ones
 List* list_for_submit(List* l);
+
+/// Replay a pre-recorded load-time packet's typed command stream into a recording list (vk_cmd_api.cpp)
+void cmd_replay_packet(List* l, const uint8_t* data, size_t size);
+/// Shared lightweight sampled timing & bad-op counter for vk_cmd_api.cpp (vk_lists.cpp)
+bool list_cmd_timed();
+void list_cmd_ticks(uint32_t kind, uint64_t ticks);
+void list_bad_op();
 
 }  // namespace hsd

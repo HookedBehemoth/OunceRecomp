@@ -23,10 +23,15 @@ constexpr int kRootBank = 24;
 constexpr nvn_blend_st kBlendDefault{0, NVN_BLEND_FUNC_ONE, NVN_BLEND_FUNC_ZERO, NVN_BLEND_FUNC_ONE, NVN_BLEND_FUNC_ZERO,
                                       NVN_BLEND_EQUATION_ADD, NVN_BLEND_EQUATION_ADD};
 
+struct BufBind {
+    uint64_t addr = 0;
+    uint64_t size = 0;
+};
+
 struct DState {
     nvn_prog prog{};
     bool has_prog = false;
-    nvn_p_bind_buf ubo[kStages][16]{}, ssbo[kStages][16]{};
+    BufBind ubo[kStages][16]{}, ssbo[kStages][16]{};
     // (the handles' low words, which the banks hold: the graphics stages')
     uint32_t tex[kBankStages][128]{}, samp[kBankStages][128]{}, img[kBankStages][32]{};
     // (a deferred bind's source: the guest address of the slot's handle in the game's array, read at the guest's submit; 0:
@@ -40,7 +45,7 @@ struct DState {
                           kBlendDefault, kBlendDefault};
     nvn_color_st color{0, NVN_LOGIC_OP_COPY, NVN_ALPHA_FUNC_ALWAYS};
     nvn_chmask_st chmask{0xffffffffu};
-    nvn_ms_st ms{1};
+    nvn_ms_st ms{1, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     nvn_poly_st poly{NVN_FACE_NONE, NVN_FRONT_FACE_CCW, NVN_POLYGON_MODE_FILL, 0};
     nvn_ds_st ds{0, 1, NVN_DEPTH_FUNC_LESS, 0, NVN_STENCIL_FUNC_ALWAYS, NVN_STENCIL_FUNC_ALWAYS, NVN_STENCIL_OP_KEEP,
                  NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP, NVN_STENCIL_OP_KEEP};
@@ -65,8 +70,33 @@ struct DState {
     uint32_t dyn_gen = 0;   // (M3b: any state the dynamic state is made from)
 };
 
-/// One op on the list's state (the recording thread); false: not a state op
-bool state_emit(DState& s, uint32_t op, const void* data, uint32_t size);
+/// Direct typed state updates (the recording thread)
+void state_set_viewports(DState& s, int first, int n, const float (*rects)[4]);
+void state_set_scissor(DState& s, int x, int y, int w, int h);
+void state_set_depth_range(DState& s, float near_z, float far_z);
+void state_bind_program(DState& s, const nvn_prog* prog, int stages);
+void state_bind_blend(DState& s, const nvn_blend_st& st);
+void state_bind_color(DState& s, const nvn_color_st& st);
+void state_bind_channel_mask(DState& s, const nvn_chmask_st& st);
+void state_bind_multisample(DState& s, const nvn_ms_st& st);
+void state_bind_polygon(DState& s, const nvn_poly_st& st);
+void state_bind_depth_stencil(DState& s, const nvn_ds_st& st);
+void state_bind_vertex_attribs(DState& s, int first, int n, const uint32_t* st);
+void state_bind_vertex_streams(DState& s, int first, int n, const nvn_vs_st* st);
+void state_bind_vertex_buffers(DState& s, int first, int n, const NVNbufferRange* ranges);
+void state_bind_uniform_buffer(DState& s, int stage, int slot, uint64_t addr, uint64_t size);
+void state_bind_storage_buffer(DState& s, int stage, int slot, uint64_t addr, uint64_t size);
+void state_bind_buffers_deferred(DState& s, bool ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges);
+void state_bind_handles(DState& s, int kind, int stage, int first, int n, uint64_t src, const uint64_t* handles);
+void state_push_constants(DState& s, uint32_t stage, uint32_t offset, uint32_t size, const void* data);
+void state_set_stencil(DState& s, int face, int which, int value);
+void state_set_polygon_offset(DState& s, float factor, float units, float clamp);
+void state_set_blend_color(DState& s, const float rgba[4]);
+void state_set_primitive_restart(DState& s, bool enable);
+void state_set_depth_clamp(DState& s, bool enable);
+void state_set_rasterizer_discard(DState& s, bool enable);
+void state_set_render_enable(DState& s, bool enable);
+void state_set_render_enable_conditional(DState& s);
 /// A driver bank word (c0 / c2) as the NVN driver lays it out for the graphics stage (shader-contract.md section 2,
 /// "Banks"; vk_bank.cpp driver_bank_word)
 uint32_t bank_word(const DState& s, int bank, int stage, uint32_t offset);

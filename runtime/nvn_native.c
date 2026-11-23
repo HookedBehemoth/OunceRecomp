@@ -21,7 +21,7 @@
 #include "hos.h"
 #include "crit.h"
 #include "rx_nvn.h"
-#include "nvn_list.h"
+#include "nvn_handles.h"
 #include "hos_ledger.h"
 #include "game_hooks.h"
 #include "nvn_claims.h"
@@ -415,15 +415,14 @@ uint64_t nvn_native_proc(const char *name);
 
 NV(nvnDeviceBuilderSetDefaults) { memset(P(0), 0, sizeof(nvn_dev_builder)); }
 NV(nvnDeviceBuilderSetFlags) { ((nvn_dev_builder *)P(0))->flags = U32(1); }
-static void released_hook(nvn_lrec *r);
+static void release_list_cb(void *list);
 NV(nvnDeviceInitialize) {
     nvn_dev *o = (nvn_dev *)P(0);
     memset(o, 0, sizeof *o);
     o->magic = NVN_MAGIC('D', 'E', 'V', 0);
     o->flags = ((const nvn_dev_builder *)P(1))->flags;
     hos_log("nvn: native NVN device (flags %#x): no Switch GPU emulation", o->flags);
-    nvn_list_init(hos_log, die);   /* (command lists by reference, their records handed to the back end as they are made) */
-    nvn_list_set_user_hooks(released_hook, NULL);
+    nvn_handle_init(die);
     RET(1);
 }
 NV(nvnDeviceFinalize) { ((nvn_dev *)P(0))->magic = 0; }
@@ -495,7 +494,7 @@ NV(nvnDeviceSetDepthMode) {
     if (was != (int32_t)(depth_minus_w != 0))
         hos_log("nvn: the depth mode is not the one the prepared shaders were made for: their vertex stages draw wrong");
 }
-NV(nvnDeviceFinalizeCommandHandle) {}
+NV(nvnDeviceFinalizeCommandHandle) { nvn_handle_finalize(U64(1), release_list_cb); }
 /* (mkw-recomp) GPU time on the CPU's tick clock (31.25 MHz: 32 ns a tick), as on the console: MKW's frame pacer
    (0x806bced0) takes a timestamp report, ConvertToTick's it and subtracts its own GetSystemTick of the frame's start.
    From hos_now_ns (since boot, where the ticks count from the start) that came to the PC's uptime: always late, the
@@ -1418,36 +1417,24 @@ NV(nvnQueueSetDebugLabel) {}
 
 /* ---- command buffers ---- */
 #define CB(p) ((nvn_cmd *)(p))
-static void *rec(nvn_cmd *o, uint32_t op, size_t payload);
-#define OP_RESERVE 24
 
-/* Each recording is a list by reference (runtime/nvn_list.h has the design and the lifetime rules): a recording is
-   written once into an allocation of its own and its handle names it; CallCommands and CopyCommands hand the callee's
-   list to the back end instead of copying records. The back end's list of each one is in its user. */
-static void released_hook(nvn_lrec *r) { rx_direct()->list_released(r->user); r->user = NULL; }
-static void *guest_or_null(uint64_t a, uint64_t n) { return hos_mapped_range(GP(a), n) ? GP(a) : NULL; }
-/* (the replay's progress as the last submit read it: AddControlMemory frees by it. rx_nvn_replayed polls the batched queue
-   under the present lock, which the replay holds while it submits: the workers' AddControlMemory waited there, up to
-   0.9 ms, and a poll could hand the batch to the GPU from a worker) */
-static volatile uint64_t list_done;
+/* Direct command-handle lifetime: each recording maps straight to the renderer's List* in runtime/nvn_handles.c.
+   No intermediate byte buffer, no COPY_MARK sentinel written into guest control memory. */
+static void release_list_cb(void *list) { rx_direct()->list_released(list); }
 static void list_log(const char *why) {
-    nvn_list_stats t;
-    nvn_list_get_stats(&t);
-    hos_log("nvn: lists (%s): %llu recordings made, %llu live (%.1f MB), %llu released, %llu freed; %llu grown, %llu shrunk "
-            "(%.1f MB moved), %llu swept", why, (unsigned long long)t.made, (unsigned long long)t.live, t.live_bytes / 1048576.0,
-            (unsigned long long)t.released, (unsigned long long)t.freed, (unsigned long long)t.grown, (unsigned long long)t.shrunk,
-            t.copied / 1048576.0, (unsigned long long)t.swept);
+    nvn_handle_stats t;
+    nvn_handle_get_stats(&t);
+    hos_log("nvn: handles (%s): %llu recordings made, %llu live, %llu released, %llu calls",
+            why, (unsigned long long)t.made, (unsigned long long)t.live, (unsigned long long)t.released,
+            (unsigned long long)t.calls);
 }
 
-/* (runtime) A command buffer's recording buffer lives in host memory, and its pointers in this table, not in the
-   object (guest memory). The object holds its slot's number; a slot names the object it belongs to, so a slot number
-   that is not the object's own is not used: the object gets a new slot, as an object never initialized does. Slots are
-   in chunks that are never freed, so a lookup needs no lock (a command buffer records on one thread at a time). */
+/* (runtime) A command buffer's open renderer list lives in this host table, not in guest memory. The guest object
+   holds only its slot number; a slot names its owner so a stale slot number gets a fresh slot. Slots live in
+   never-freed chunks for lock-free lookups. */
 typedef struct {
     uint64_t owner;
-    nvn_lw lw;                     /* the open recording, in its own allocation (runtime/nvn_list.h) */
-    void *volatile dl;             /* (direct mode) the open recording's list in the back end (NULL: none open) */
-    volatile int32_t dl_pending;   /* (direct mode) its last record waits on a thread for its flush (runtime/render_lists.c) */
+    void *volatile dl;   /* the open recording's List* in the renderer (NULL: none open) */
 } cmd_rec;
 #define CMD_CHUNK_BITS 10
 #define CMD_CHUNKS 4096u                     /* (4M command buffers at once) */
@@ -1471,8 +1458,7 @@ static uint32_t cmd_slot_new_locked(void) {
     }
     return s;
 }
-/* (HOS_NVN_LIST_REF) free slots kept by each thread: the job workers' Initialize / Finalize pairs (132 a frame, a command
-   buffer on the worker's stack for each job) take no lock but once in 32 */
+/* free slots kept per thread: the job workers' Initialize / Finalize pairs take no lock but once in 32 */
 static _Thread_local uint32_t cmd_tl_free[64];
 static _Thread_local uint32_t cmd_tl_n;
 static uint32_t cmd_slot_take(void) {
@@ -1515,35 +1501,28 @@ static cmd_rec *cmd_host(nvn_cmd *o) {
         hos_log("nvn: command buffer %#llx names slot %u, which is not its own: a new one", (unsigned long long)h2g(o), o->slot);
     return cmd_adopt(o);
 }
-static void cmd_release(nvn_cmd *o) {   /* the object's slot and recording buffer back */
+static void cmd_release(nvn_cmd *o) {   /* the object's slot back */
     cmd_rec *r = cmd_slot(o->slot);
     if (!r || r->owner != h2g(o)) {
         o->slot = 0;
         return;
     }
-    nvn_list_drop(&r->lw);   /* (a recording never ended dropped; the ended ones live on by their handles) */
     memset(r, 0, sizeof *r);
     cmd_slot_give(o->slot);
     o->slot = 0;
 }
-static uint8_t *cmd_alloc(nvn_cmd *o, uint32_t size);
-static void put_hdr(uint8_t *p, uint32_t op, uint32_t size);
-/* (direct mode, M3a game patches: games/oot/patches/passes.c, job_sync.c) the back end's open list of the guest command
-   buffer at cmd (this thread's waiting record handed over first, so the list has every record before this point); NULL:
-   none, or not direct mode */
+/* (direct mode, game patches: passes.c, job_sync.c) the back end's open list of the guest command buffer at cmd */
 void *cmd_list(uint64_t cmd) {
     if (!cmd) return NULL;
     nvn_cmd *o = (nvn_cmd *)g2h(cmd);
     if (!o || o->magic != NVN_MAGIC('C', 'M', 'D', 'B')) return NULL;
-    gpu_flush();
     cmd_rec *r = cmd_slot(o->slot);
     return r && r->owner == cmd ? r->dl : NULL;
 }
-/* (direct mode) a command buffer finalized or initialized again: its list begun and not ended dropped (before cmd_release) */
+/* a command buffer finalized or initialized again: its open unended list dropped (before cmd_release) */
 static void list_drop(nvn_cmd *o) {
     cmd_rec *r = cmd_slot(o->slot);
     if (!r || r->owner != h2g(o) || !r->dl) return;
-    gpu_flush();
     void *dl = r->dl;
     r->dl = NULL;
     rx_direct()->list_released(dl);
@@ -1551,7 +1530,7 @@ static void list_drop(nvn_cmd *o) {
 NV(nvnCommandBufferInitialize) {
     nvn_cmd *o = CB(P(0));
     list_drop(o);
-    cmd_release(o);   /* (initialized again without Finalize: its recording buffer back) */
+    cmd_release(o);
     memset(o, 0, sizeof *o);
     o->magic = NVN_MAGIC('C', 'M', 'D', 'B');
     o->inline_cur = ~0ull;
@@ -1573,20 +1552,12 @@ NV(nvnCommandBufferSetCommandMemoryCallbackEnabled) {}
 NV(nvnCommandBufferSetControlMemoryCallbackEnabled) {}
 NV(nvnCommandBufferSetDebugLabel) {}
 
-static void put_hdr(uint8_t *p, uint32_t op, uint32_t size) { nvn_op_hdr h = {op, size}; memcpy(p, &h, sizeof h); }
-static uint8_t *cmd_alloc(nvn_cmd *o, uint32_t size) {
-    size = (size + 7) & ~7u;
-    cmd_rec *r = cmd_host(o);
-    uint8_t *p = gpu_scratch(&r->dl, &r->dl_pending, size);   /* (the record in this thread's scratch, to the back end at the next one) */
-    o->cmd_used += size;
-    o->hw_used += size;
-    o->last_rec = size;
-    put_hdr(p, 0, size);
-    return p;
+/* Account for hardware command-memory bytes (the game sums GetCommandMemoryUsed to size its resource heaps)
+   and return the command buffer's open renderer List*. */
+static inline void *cmd_dl(nvn_cmd *o, uint64_t hw_bytes) {
+    o->hw_used += hw_bytes;
+    return cmd_host(o)->dl;
 }
-/* the game sums GetCommandMemoryUsed over recordings to size its resource heaps: report the real encoding's size where
-   it is known (Maxwell methods of a real recording, from the reference) instead of our record's */
-static void hw_fix(nvn_cmd *o, uint64_t bytes) { o->hw_used += bytes; o->hw_used -= o->last_rec; o->last_rec = bytes; }
 
 NV(nvnCommandBufferAddCommandMemory) {
     nvn_cmd *o = CB(P(0));
@@ -1594,15 +1565,9 @@ NV(nvnCommandBufferAddCommandMemory) {
     o->cmd_used = o->hw_used = 0;
 }
 
-/* A recording's handle is tied to the control memory position the console driver's descriptor would take: a mark
-   written there in its place ({COPY_MARK, handle}) that the game has overwritten means it reused that memory, and the
-   handle is dead on the console too (end_recording_ref: nvn_list_sweep every 25,000 recordings) */
-#define COPY_MARK 0x4b52414d59504f43ull   /* "COPYMARK" */
 NV(nvnCommandBufferAddControlMemory) {
     nvn_cmd *o = CB(P(0));
-    /* (the range's recordings released: their bytes go once the back end is past what was handed in) */
-    nvn_list_release(U64(1), U64(1) + U64(2), rx_nvn_pushed());
-    nvn_list_drain(__atomic_load_n(&list_done, __ATOMIC_ACQUIRE));
+    nvn_handle_release_range(U64(1), U64(1) + U64(2), release_list_cb);
     o->ctl = U64(1);
     o->ctl_size = U64(2);
     o->ctl_used = 0;
@@ -1621,9 +1586,7 @@ NV(nvnCommandBufferBeginRecording,
     o->recording = 1;
     if (hos_bench_on()) hos_bench_recording(1);
     cmd_rec *r = cmd_host(o);
-    nvn_list_open(&r->lw, h2g(o));   /* (its own allocation: no copy at its end) */
-    gpu_flush();   /* (the back end's list, its kind from the caller; then BEGIN) */
-    if (r->dl) {   /* (begun again unended: dropped, as the records) */
+    if (r->dl) {   /* begun again unended: drop previous open list */
         void *dl = r->dl;
         r->dl = NULL;
         rx_direct()->list_released(dl);
@@ -1633,10 +1596,6 @@ NV(nvnCommandBufferBeginRecording,
     info.cmd = h2g(o);
     if (info.kind == GPU_LIST_JOB && !game_job_list(c->x[0], &info.pass_key, &info.view)) info.pass_key = info.view = 0;
     r->dl = rx_direct()->list_begin(&info);
-    o->rec_start = o->cmd_used;
-    uint8_t *p = cmd_alloc(o, 8);
-    put_hdr(p, NOP_BEGIN, 8);
-    o->hw_used -= 8;   /* BEGIN / END have no hardware equivalent */
     o->hw_start = o->hw_used;
 }
 /* (the watches below) the guest's call chain, by frame pointers: "lr < caller < ..." */
@@ -1646,73 +1605,43 @@ static void guest_chain(Ctx *c, char *b, size_t cap) {
     for (int k = 1; k < 12 && fp && !(fp & 7) && hos_mapped_range(GP(fp), 16) && n < (int)cap; k++)
         n += snprintf(b + n, cap - n, " < %llx", (unsigned long long)G64(fp + 8)), fp = G64(fp);
 }
-/* (direct mode) the recording as it is is the handle's: filed by its control memory position, no copy, no lock but
-   its bucket run's */
-static uint64_t end_recording_ref(nvn_cmd *o) {
-    cmd_rec *r = cmd_host(o);
-    const uint64_t at = o->ctl + (o->ctl_used < o->ctl_size ? o->ctl_used : 0);
-    o->ctl_used += 64;
-    const int marked = o->ctl && o->ctl_used <= o->ctl_size;
-    uint64_t h = 0;
-    nvn_list_end(&r->lw, o->ctl ? at : ~0ull, marked, &h);
-    if (marked) {   /* (the mark in the descriptor's place: see sweep_overwritten_copies) */
-        const uint64_t mark[2] = {COPY_MARK, h};
-        memcpy(gw(at, sizeof mark), mark, sizeof mark);
-    }
-    static volatile int64_t made;
-    const int64_t k = os_atomic_inc(&made);
-    if (k % 25000 == 0) {
-        const size_t swept = nvn_list_sweep(COPY_MARK, rx_nvn_pushed(), guest_or_null);
-        static int logged;
-        if (swept && logged++ < 12) hos_log("nvn: %zu recordings whose control memory was reused let go", swept);
-    }
-    if (k % 50000 == 0) list_log("every 50000 recordings");
-    return h;
-}
-/* (direct mode) the recording's end: END to the back end, its list in the handle's user; the handle as with lists by reference */
 static uint64_t end_recording_direct(nvn_cmd *o) {
     cmd_rec *r = cmd_host(o);
-    uint8_t *p = cmd_alloc(o, 8);
-    put_hdr(p, NOP_END, 8);
-    o->hw_used -= 8;
     o->recording = 0;
-    gpu_flush();
-    if (__atomic_load_n(&r->dl_pending, __ATOMIC_ACQUIRE)) {   /* (a record of it waits on another thread: it arrives late) */
-        static volatile int32_t n;
-        if (os_atomic_inc(&n) <= 8) hos_log("nvn: direct mode: a recording ended with a record of it pending on another thread");
-    }
     void *dl = r->dl;
     r->dl = NULL;
     if (dl) rx_direct()->list_end(dl);
     if (hos_bench_on()) hos_bench_recording(0);
-    r->lw.user = dl;
-    r->lw.flat_extra = o->cmd_used - o->rec_start;   /* (no bytes: flat is the accounting, what a call of it adds) */
-    return end_recording_ref(o);
+    const uint64_t at = o->ctl + (o->ctl_used < o->ctl_size ? o->ctl_used : 0);
+    o->ctl_used += 64;
+    const uint64_t hw_bytes = o->hw_used - o->hw_start;
+    const uint64_t h = nvn_handle_publish(dl, hw_bytes, o->ctl ? at : ~0ull);
+    static volatile int64_t made;
+    const int64_t k = os_atomic_inc(&made);
+    if (k % 50000 == 0) list_log("every 50000 recordings");
+    return h;
 }
 NV(nvnCommandBufferEndRecording) {
     nvn_cmd *o = CB(P(0));
     RET(end_recording_direct(o));
 }
 NV(nvnCommandBufferIsRecording) { RET(CB(P(0))->recording != 0); }
-/* (direct mode) CallCommands / CopyCommands: the callees' lists to the back end, in order; the accounting as with lists by
-   reference (the callee's flat size, what the game sizes its heaps from) */
 static void call_direct(nvn_cmd *o, const uint64_t *h, int n) {
-    gpu_flush();
     void *users[64];
     cmd_rec *r = cmd_host(o);
     for (int i = 0; i < n; i += 64) {
         uint32_t k = 0;
         for (int j = i; j < n && j < i + 64; j++) {
-            const nvn_lrec *l = nvn_list_lookup(h[j]);
-            if (!l) die("command handle %#llx is not a live recording", (unsigned long long)h[j]);
-            if (l->flat > 16) {
-                o->cmd_used += l->flat - 16;
-                o->hw_used += l->flat - 16;
-                o->last_rec = 0;
-            }
-            if (l->user) users[k++] = l->user;
+            uint64_t hw_bytes = 0;
+            void *list = nvn_handle_lookup(h[j], &hw_bytes);
+            if (!list) die("command handle %#llx is not a live recording", (unsigned long long)h[j]);
+            o->hw_used += hw_bytes;
+            users[k++] = list;
         }
-        if (r->dl && k) rx_direct()->list_call(r->dl, users, k);
+        if (k) {
+            nvn_handle_note_calls(k);
+            if (r->dl) rx_direct()->list_call(r->dl, users, k);
+        }
     }
 }
 NV(nvnCommandBufferCallCommands,
@@ -1726,33 +1655,17 @@ NV(nvnCommandBufferCopyCommands,
     call_direct(CB(P(0)), h, I(1));
 }
 
-/* records: payload after the header, zeroed */
-static void *rec(nvn_cmd *o, uint32_t op, size_t payload) {
-    const uint32_t sz = (uint32_t)((8 + payload + 7) & ~(size_t)7);
-    uint8_t *p = cmd_alloc(o, sz);
-    put_hdr(p, op, sz);
-    memset(p + 8, 0, sz - 8);
-    return p + 8;
-}
-#define REC(o, OP, T) ((T *)rec((o), (OP), sizeof(T)))
-#define RECN(o, OP, T, ARR, N) ((T *)rec((o), (OP), offsetof(T, ARR) + sizeof(((T *)0)->ARR[0]) * (size_t)(N)))
-
 NV(nvnCommandBufferSignalEvent) {
+    const nvn_event *e = (const nvn_event *)P(1);
     {   /* (the GPU's signals as recorded, 40 then every 5000) */
         static volatile int32_t n;
         const int32_t k = os_atomic_inc(&n);
         if (lognvn() && (k <= 40 || k % 5000 == 0))
             hos_log("nvn: CommandBufferSignalEvent #%ld: event %#llx mode %u value %u (lr %#llx)", (long)k,
-                    (unsigned long long)((const nvn_event *)P(1))->gpu, U32(2), U32(5), (unsigned long long)c->x[30]);
+                    (unsigned long long)e->gpu, U32(2), U32(5), (unsigned long long)c->x[30]);
     }
-    nvn_p_signal *s = REC(CB(P(0)), NOP_SIGNAL_EVENT, nvn_p_signal);
-    s->gpu = ((const nvn_event *)P(1))->gpu;
-    s->mode = U32(2);
-    s->value = U32(5);
+    rx_cmd()->signal_event(cmd_dl(CB(P(0)), 24), e->gpu, U32(2), U32(5));
 }
-/* recorded: the Vulkan back end replays the game's queues on one, and a command buffer that waits for another queue's
-   event goes on once that queue's work has signalled it (vk_replay.cpp, submit_job). MK World's worker queue and its
-   presentation queue pass stages back and forth this way several times a frame. (Logged, 40 calls then every 5000) */
 NV(nvnCommandBufferWaitEvent) {
     static volatile int32_t n;
     const int32_t k = os_atomic_inc(&n);
@@ -1764,33 +1677,18 @@ NV(nvnCommandBufferWaitEvent) {
                 (unsigned long long)(e ? e->gpu : 0), U32(2), U32(3), now, (unsigned long long)c->x[30]);
     }
     if (!e) return;
-    nvn_p_wait_event *w = REC(CB(P(0)), NOP_WAIT_EVENT, nvn_p_wait_event);
-    w->gpu = e->gpu, w->mode = U32(2), w->value = U32(3);
+    rx_cmd()->wait_event(cmd_dl(CB(P(0)), 24), e->gpu, U32(2), U32(3));
 }
 NV(nvnCommandBufferWaitSync) {
     static volatile int32_t n;
     const int32_t k = os_atomic_inc(&n);
     if (lognvn() && (k <= 40 || k % 5000 == 0)) hos_log("nvn: CommandBufferWaitSync #%ld (lr %#llx)", (long)k, (unsigned long long)c->x[30]);
 }
-/* (runtime) nvnCommandBufferPush{Compute,Graphics}Constants(cmdbuf, stage, offset, size, const void *data): push constants.
-   The NVN2 driver sends at most 0x100 bytes, in whole words, and nothing below one word. Compute programs read them from
-   their driver bank (c0) after the workgroup counts: OoT pushes a colour matrix (0x40 bytes) for the shader that turns its
-   movie's NV12 planes into RGBA. Graphics ones go to the stage's root table 0 (3D method 0x504, its first word the stage's
-   low 3 bits and the offset's low 8), which Ampere shaders read as bank 24: DKB pushes a target's (1/w, 1/h, w, h) to the
-   vertex stage for its fullscreen passes. Only that use is known; another stage or offset stops the game until its
-   numbering and unit are known. Copied at record time, as UpdateUniformBuffer; the replay keeps them in the list's
-   state (renderer/vk_compute.cpp, renderer/vk_state.cpp). */
 static void push_const(Ctx *c, uint32_t stage, uint32_t off) {
     const uint32_t n = (U32(3) < 0x100 ? U32(3) : 0x100) & ~3u;
     if (!n) return;
     if (!P(4)) die("push constants from a null pointer (lr %#llx)", (unsigned long long)c->x[30]);
-    nvn_cmd *o = CB(P(0));
-    const uint32_t sz = (uint32_t)(8 + sizeof(nvn_p_push_const) + n);
-    uint8_t *p = cmd_alloc(o, sz);
-    put_hdr(p, NOP_PUSH_CONST, (sz + 7) & ~7u);
-    nvn_p_push_const u = {stage, off, n};
-    memcpy(p + 8, &u, sizeof u);
-    memcpy(p + 8 + sizeof u, PN(4, n), n);
+    rx_cmd()->push_constants(cmd_dl(CB(P(0)), 24 + n), stage, off, n, PN(4, n));
 }
 NV(nvnCommandBufferPushComputeConstants) {
     if (U64(2) > 0x400) die("compute push constants at offset %#llx (lr %#llx)", (unsigned long long)U64(2), (unsigned long long)c->x[30]);
@@ -1802,61 +1700,40 @@ NV(nvnCommandBufferPushGraphicsConstants) {
             U32(2) & 0xff, (unsigned long long)c->x[30]);
     push_const(c, 0, 0);
 }
-/* (runtime) nvnQueueWaitSync(queue, sync): the queue's later work waits on the GPU for the sync's fence. Every
-   NVN queue replays in one stream in submit order, so a fence submitted before this already came first; a sync not
-   fenced yet (a wait on a fence another queue submits later) cannot be honored that way and is logged. */
 NV(nvnQueueWaitSync) {
     const nvn_sync *s = (const nvn_sync *)P(1);
     static volatile int32_t n;
     if (s && !s->fenced && os_atomic_inc(&n) <= 8)
         hos_log("nvn: QueueWaitSync on a sync not fenced yet (%p, lr %#llx): not waited for", (void *)s,
                 (unsigned long long)c->x[30]);
-    /* (direct mode) the queue's next submission waits for the fence's (renderer/vk_sync.cpp) */
     if (s && s->fenced == 1 && s->fence) rx_direct()->queue_wait_fence((uint64_t)(uintptr_t)P(0), s->fence);
 }
-NV(nvnCommandBufferResetCounter) { REC(CB(P(0)), NOP_RESET_COUNTER, nvn_p_counter)->type = U32(1); }
-/* (conditions are read by the back end, in the stream's order: read at record, most of them read reports earlier in the same
-   stream and gate single lights, so an early read left the scene white or threw white blobs over it) */
-NV(nvnCommandBufferReportCounter) {
-    nvn_p_counter *r = REC(CB(P(0)), NOP_REPORT_COUNTER, nvn_p_counter);
-    r->type = U32(1);
-    {   /* (which counters the game reads: the first report of each type, with its caller) */
-        static volatile int32_t seen[64];
-        /* (read first: an exchange at every report is a locked write to a line every recording thread shares) */
-        if (U32(1) < 64 && !seen[U32(1)] && !os_atomic_xchg(&seen[U32(1)], 1))
-            hos_log("nvn: the game reports counter type %u (lr %#llx)", U32(1), (unsigned long long)c->x[30]);
-    }
-    r->addr = U64(2);
+NV(nvnCommandBufferResetCounter) {
+    rx_cmd()->reset_counter(cmd_dl(CB(P(0)), 24), U32(1));
 }
-/* (runtime) nvnCommandBufferClearBuffer(cmdbuf, BufferAddress dst, size_t size, uint32_t value): OoT's gameplay
-   clears small GPU buffers (counters, 8 bytes) with it */
+NV(nvnCommandBufferReportCounter) {
+    const uint32_t type = U32(1);
+    {
+        static volatile int32_t seen[64];
+        if (type < 64 && !seen[type] && !os_atomic_xchg(&seen[type], 1))
+            hos_log("nvn: the game reports counter type %u (lr %#llx)", type, (unsigned long long)c->x[30]);
+    }
+    rx_cmd()->report_counter(cmd_dl(CB(P(0)), 24), type, U64(2));
+}
 NV(nvnCommandBufferClearBuffer) {
-    nvn_p_clear_buf *r = REC(CB(P(0)), NOP_CLEAR_BUF, nvn_p_clear_buf);
-    r->dst = U64(1), r->size = U64(2), r->value = U32(3), r->pad = 0;
+    rx_cmd()->clear_buffer(cmd_dl(CB(P(0)), 32), U64(1), U64(2), U32(3));
 }
 NV(nvnCommandBufferCopyBufferToBuffer) {
-    nvn_p_copy_bb *r = REC(CB(P(0)), NOP_COPY_B2B, nvn_p_copy_bb);
-    r->src = U64(1), r->dst = U64(2), r->size = U64(3);
+    rx_cmd()->copy_buffer_to_buffer(cmd_dl(CB(P(0)), 32), U64(1), U64(2), U64(3));
 }
-/* the data is copied at record time (the caller may change it afterwards); written in GPU order at replay */
 NV(nvnCommandBufferUpdateUniformBuffer) {
     const uint64_t n = U64(4);
-    /* (runtime) NVN's limit is 64 KiB an update; a larger size is not recorded (its record size is 32-bit) */
     if (n > 0x10000) die("UpdateUniformBuffer of %#llx bytes", (unsigned long long)n);
-    nvn_cmd *o = CB(P(0));
-    const uint32_t sz = (uint32_t)(8 + sizeof(nvn_p_update_ub) + n);
-    uint8_t *p = cmd_alloc(o, sz);
-    put_hdr(p, NOP_UPDATE_UB, (sz + 7) & ~7u);
-    nvn_p_update_ub u = {U64(1) + U64(3), n};
-    memcpy(p + 8, &u, sizeof u);
-    memcpy(p + 8 + sizeof u, PN(5, n), n);
+    rx_cmd()->update_uniform_buffer(cmd_dl(CB(P(0)), (24 + n + 7) & ~7ull), U64(1) + U64(3), n, n ? PN(5, n) : NULL);
 }
 
-static void set_view(nvn_view *dst, uint8_t *has, uint64_t v) {
-    *has = v != 0;
-    if (v) memcpy(dst, gw(v, sizeof *dst), sizeof *dst);
-}
 static void tex_copy(const nvn_tex **dst, uint64_t t);
+static const nvn_view *view_ptr(uint64_t v) { return v ? (const nvn_view *)gw(v, sizeof(nvn_view)) : NULL; }
 /* nvn.watch_rt=<guest hex> (debugging): who sets that render target, as guest call chains (each new one once),
    with the texture's description and view */
 static void watch_rt(Ctx *c, const uint64_t *ct, const uint64_t *cv, int n) {
@@ -1889,158 +1766,127 @@ NV(nvnCommandBufferSetRenderTargets,
     if (n < 0 || n > 8) die("SetRenderTargets with %d targets", n);
     const uint64_t *ct = (const uint64_t *)PN(2, 8 * (size_t)n), *cv = (const uint64_t *)PN(3, 8 * (size_t)n);
     watch_rt(c, ct, cv, n);
-    nvn_p_set_rt *r = REC(o, NOP_SET_RT, nvn_p_set_rt);
-    r->n = n;
+    const nvn_tex *colors[8] = {0};
+    const nvn_view *cviews[8] = {0};
     for (int i = 0; i < n; i++) {
-        tex_copy(&r->color[i], ct ? ct[i] : 0);
-        set_view(&r->cview[i], &r->has_cview[i], cv ? cv[i] : 0);
+        tex_copy(&colors[i], ct ? ct[i] : 0);
+        cviews[i] = (cv && cv[i]) ? view_ptr(cv[i]) : NULL;
     }
-    tex_copy(&r->depth, U64(4));
-    set_view(&r->dview, &r->has_dview, U64(5));
+    const nvn_tex *depth = NULL;
+    tex_copy(&depth, U64(4));
+    rx_cmd()->set_render_targets(cmd_dl(o, 256), n, colors, cviews, depth, view_ptr(U64(5)));
 }
 NV(nvnCommandBufferClearColor) {
-    nvn_p_clear_color *r = REC(CB(P(0)), NOP_CLEAR_COLOR, nvn_p_clear_color);
-    r->index = I(1);
-    memcpy(r->rgba, PN(2, 16), 16);
-    r->mask = I(3);
+    rx_cmd()->clear_color(cmd_dl(CB(P(0)), 32), I(1), (const float *)PN(2, 16), I(3));
 }
 NV(nvnCommandBufferClearDepthStencil) {
-    nvn_p_clear_ds *r = REC(CB(P(0)), NOP_CLEAR_DS, nvn_p_clear_ds);
-    r->depth = F(0);
-    r->depth_mask = B(1);
-    r->stencil = I(2);
-    r->stencil_mask = I(3);
+    rx_cmd()->clear_depth_stencil(cmd_dl(CB(P(0)), 24), F(0), B(1), I(2), I(3));
 }
 NV(nvnCommandBufferSetViewports) {
     const int first = I(1), n = I(2);
     if (n < 0 || first < 0 || first + n > 16) die("SetViewports %d+%d", first, n);
-    nvn_p_viewports *r = REC(CB(P(0)), NOP_VIEWPORTS, nvn_p_viewports);
-    r->first = first, r->n = n;
-    memcpy(r->v, PN(3, 16 * (size_t)n), 16 * (size_t)n);
+    rx_cmd()->set_viewports(cmd_dl(CB(P(0)), 16 + 16 * (uint64_t)n), first, n,
+                            n ? (const float (*)[4])PN(3, 16 * (size_t)n) : NULL);
 }
 NV(nvnCommandBufferSetViewport) {
-    nvn_p_viewports *r = REC(CB(P(0)), NOP_VIEWPORTS, nvn_p_viewports);
-    r->first = 0, r->n = 1;
-    r->v[0][0] = (float)I(1), r->v[0][1] = (float)I(2), r->v[0][2] = (float)I(3), r->v[0][3] = (float)I(4);
+    const float rect[4] = {(float)I(1), (float)I(2), (float)I(3), (float)I(4)};
+    rx_cmd()->set_viewports(cmd_dl(CB(P(0)), 32), 0, 1, &rect);
 }
 NV(nvnCommandBufferSetScissor) {
-    nvn_p_scissor *r = REC(CB(P(0)), NOP_SCISSOR, nvn_p_scissor);
-    r->x = I(1), r->y = I(2), r->w = I(3), r->h = I(4);
+    rx_cmd()->set_scissor(cmd_dl(CB(P(0)), 24), I(1), I(2), I(3), I(4));
 }
-/* one scissor and depth range are replayed (index 0); differing others are reported */
 NV(nvnCommandBufferSetScissors) {
     const int first = I(1), n = I(2);
     const int *v = (const int *)P(3);
     for (int i = 1; i < n; i++)
         if (memcmp(v + 4 * i, v, 16)) { static int once; if (!once++) hos_log("nvn: SetScissors: scissor %d differs (index 0 used)", first + i); }
-    if (first == 0 && n > 0) {
-        nvn_p_scissor *r = REC(CB(P(0)), NOP_SCISSOR, nvn_p_scissor);
-        r->x = v[0], r->y = v[1], r->w = v[2], r->h = v[3];
-    }
+    if (first == 0 && n > 0)
+        rx_cmd()->set_scissor(cmd_dl(CB(P(0)), 24), v[0], v[1], v[2], v[3]);
 }
 NV(nvnCommandBufferSetDepthRange) {
-    nvn_p_depth_range *r = REC(CB(P(0)), NOP_DEPTH_RANGE, nvn_p_depth_range);
-    r->n = F(0), r->f = F(1);
+    rx_cmd()->set_depth_range(cmd_dl(CB(P(0)), 16), F(0), F(1));
 }
 NV(nvnCommandBufferSetDepthRanges) {
     const int first = I(1), n = I(2);
     const float *v = (const float *)P(3);
-    if (first == 0 && n > 0) {
-        nvn_p_depth_range *r = REC(CB(P(0)), NOP_DEPTH_RANGE, nvn_p_depth_range);
-        r->n = v[0], r->f = v[1];
-    }
+    if (first == 0 && n > 0)
+        rx_cmd()->set_depth_range(cmd_dl(CB(P(0)), 16), v[0], v[1]);
 }
-NV(nvnCommandBufferSetDepthClamp) { REC(CB(P(0)), NOP_DEPTH_CLAMP, nvn_p_flag)->value = B(1) != 0; }
-NV(nvnCommandBufferSetRenderEnable) { REC(CB(P(0)), NOP_RENDER_ENABLE, nvn_p_flag)->value = B(1) != 0; }
-/* rendering on when the two NVNcounterData.counter values at addr, addr + 16 are equal (mode 0) / differ (1). TOTK gates
-   clears with it: the CPU writes counter = 1 to ask for a clear and the TIMESTAMP_TOP report after it resets it */
+NV(nvnCommandBufferSetDepthClamp) { rx_cmd()->set_depth_clamp(cmd_dl(CB(P(0)), 16), B(1) != 0); }
+NV(nvnCommandBufferSetRenderEnable) { rx_cmd()->set_render_enable(cmd_dl(CB(P(0)), 16), B(1) != 0); }
 NV(nvnCommandBufferSetRenderEnableConditional) {
     if (I(1) != 0 && I(1) != 1) die("SetRenderEnableConditional mode %d", I(1));
-    nvn_p_render_cond *r = REC(CB(P(0)), NOP_RENDER_COND, nvn_p_render_cond);
-    r->mode = I(1);
-    r->addr = U64(2);
-    r->snapped = 0;
-    r->x = r->y = 0;
+    rx_cmd()->set_render_enable_conditional(cmd_dl(CB(P(0)), 40), I(1), U64(2));
 }
-NV(nvnCommandBufferSetRasterizerDiscard) { REC(CB(P(0)), NOP_RASTER_DISCARD, nvn_p_flag)->value = B(1) != 0; }
+NV(nvnCommandBufferSetRasterizerDiscard) { rx_cmd()->set_rasterizer_discard(cmd_dl(CB(P(0)), 16), B(1) != 0); }
 NV(nvnCommandBufferBindProgram) {
-    nvn_p_bind_program *r = REC(CB(P(0)), NOP_BIND_PROGRAM, nvn_p_bind_program);
-    r->prog = (const nvn_prog *)P(1);
-    r->stages = I(2);
+    rx_cmd()->bind_program(cmd_dl(CB(P(0)), 24), (const nvn_prog *)P(1), I(2));
 }
-static void bind_state(Ctx *c, int kind, size_t n) {
-    nvn_p_bind_state *r = REC(CB(P(0)), NOP_BIND_STATE, nvn_p_bind_state);
-    r->kind = kind;
-    memcpy(r->bytes, PN(1, n), n);
+NV(nvnCommandBufferBindBlendState) {
+    rx_cmd()->bind_blend_state(cmd_dl(CB(P(0)), 40), (const nvn_blend_st *)PN(1, sizeof(nvn_blend_st)));
 }
-NV(nvnCommandBufferBindBlendState) { bind_state(c, 0, sizeof(nvn_blend_st)); }
-NV(nvnCommandBufferBindColorState) { bind_state(c, 1, sizeof(nvn_color_st)); }
-NV(nvnCommandBufferBindChannelMaskState) { bind_state(c, 2, sizeof(nvn_chmask_st)); }
-NV(nvnCommandBufferBindMultisampleState) { bind_state(c, 3, sizeof(nvn_ms_st)); }
-NV(nvnCommandBufferBindPolygonState) { bind_state(c, 4, sizeof(nvn_poly_st)); }
-NV(nvnCommandBufferBindDepthStencilState) { bind_state(c, 5, sizeof(nvn_ds_st)); }
+NV(nvnCommandBufferBindColorState) {
+    rx_cmd()->bind_color_state(cmd_dl(CB(P(0)), 40), (const nvn_color_st *)PN(1, sizeof(nvn_color_st)));
+}
+NV(nvnCommandBufferBindChannelMaskState) {
+    rx_cmd()->bind_channel_mask_state(cmd_dl(CB(P(0)), 40), (const nvn_chmask_st *)PN(1, sizeof(nvn_chmask_st)));
+}
+NV(nvnCommandBufferBindMultisampleState) {
+    rx_cmd()->bind_multisample_state(cmd_dl(CB(P(0)), 40), (const nvn_ms_st *)PN(1, sizeof(nvn_ms_st)));
+}
+NV(nvnCommandBufferBindPolygonState) {
+    rx_cmd()->bind_polygon_state(cmd_dl(CB(P(0)), 40), (const nvn_poly_st *)PN(1, sizeof(nvn_poly_st)));
+}
+NV(nvnCommandBufferBindDepthStencilState) {
+    rx_cmd()->bind_depth_stencil_state(cmd_dl(CB(P(0)), 40), (const nvn_ds_st *)PN(1, sizeof(nvn_ds_st)));
+}
 NV(nvnCommandBufferBindVertexAttribState) {
     const int n = I(1);
     if (n < 0 || n > 16) die("BindVertexAttribState %d", n);
-    nvn_cmd *o = CB(P(0));
-    nvn_p_bind_vattr *r = RECN(o, NOP_BIND_VATTR, nvn_p_bind_vattr, st, n);
-    r->first = 0, r->n = n;
-    memcpy(r->st, PN(2, 4 * (size_t)n), 4 * (size_t)n);
-    hw_fix(o, 68);   /* the driver writes all 16 attribute formats: 17 words */
+    rx_cmd()->bind_vertex_attribs(cmd_dl(CB(P(0)), 68), 0, n, n ? (const uint32_t *)PN(2, 4 * (size_t)n) : NULL);
 }
 NV(nvnCommandBufferBindVertexStreamState) {
     const int n = I(1);
     if (n < 0 || n > 16) die("BindVertexStreamState %d", n);
-    nvn_cmd *o = CB(P(0));
-    nvn_p_bind_vstream *r = RECN(o, NOP_BIND_VSTREAM, nvn_p_bind_vstream, st, n);
-    r->first = 0, r->n = n;
-    memcpy(r->st, PN(2, 8 * (size_t)n), 8 * (size_t)n);
-    hw_fix(o, 4 * (16 + (uint64_t)n));
+    rx_cmd()->bind_vertex_streams(cmd_dl(CB(P(0)), 4 * (16 + (uint64_t)n)), 0, n,
+                                  n ? (const nvn_vs_st *)PN(2, 8 * (size_t)n) : NULL);
 }
 static void bind_vbufs(nvn_cmd *o, int first, int n, const NVNbufferRange *rg) {
     if (n < 0 || first < 0 || first + n > 16) die("BindVertexBuffers %d+%d", first, n);
-    nvn_p_bind_vbuf *r = RECN(o, NOP_BIND_VBUF, nvn_p_bind_vbuf, r, n);
-    r->first = first, r->n = n;
-    memcpy(r->r, rg, sizeof *rg * (size_t)n);
-    hw_fix(o, 24 * (uint64_t)n);
+    rx_cmd()->bind_vertex_buffers(cmd_dl(o, 24 * (uint64_t)n), first, n, rg);
 }
-NV(nvnCommandBufferBindVertexBuffers) { bind_vbufs(CB(P(0)), I(1), I(2), (const NVNbufferRange *)P(3)); }
+NV(nvnCommandBufferBindVertexBuffers) { bind_vbufs(CB(P(0)), I(1), I(2), I(2) ? (const NVNbufferRange *)PN(3, sizeof(NVNbufferRange) * (size_t)I(2)) : NULL); }
 NV(nvnCommandBufferBindVertexBuffer) { NVNbufferRange r = {U64(2), U64(3)}; bind_vbufs(CB(P(0)), I(1), 1, &r); }
-static void bind_buf(nvn_cmd *o, uint32_t op, int stage, int index, uint64_t addr, uint64_t size) {
-    nvn_p_bind_buf *r = REC(o, op, nvn_p_bind_buf);
-    r->stage = stage, r->index = index, r->addr = addr, r->size = size;
-    hw_fix(o, 20);
-}
 NV(nvnCommandBufferBindUniformBuffer) {
-    bind_buf(CB(P(0)), NOP_BIND_UBO, I(1), I(2), U64(3), U64(4));
+    rx_cmd()->bind_uniform_buffer(cmd_dl(CB(P(0)), 20), I(1), I(2), U64(3), U64(4));
 }
-NV(nvnCommandBufferBindStorageBuffer) { bind_buf(CB(P(0)), NOP_BIND_SSBO, I(1), I(2), U64(3), U64(4)); }
-static void bind_bufs(Ctx *c, uint32_t op) {
-    const NVNbufferRange *r = (const NVNbufferRange *)PN(4, I(3) > 0 ? sizeof *r * (uint64_t)I(3) : 0);
-    for (int i = 0; i < I(3); i++)
-        bind_buf(CB(P(0)), op, I(1), I(2) + i, r[i].address, r[i].size);
+NV(nvnCommandBufferBindStorageBuffer) {
+    rx_cmd()->bind_storage_buffer(cmd_dl(CB(P(0)), 20), I(1), I(2), U64(3), U64(4));
 }
-NV(nvnCommandBufferBindUniformBuffers) { bind_bufs(c, NOP_BIND_UBO); }
-NV(nvnCommandBufferBindStorageBuffers) { bind_bufs(c, NOP_BIND_SSBO); }
-/* deferred: the ranges are read from the game's array at submit (TOTK fills it for the frame just before) */
+NV(nvnCommandBufferBindUniformBuffers) {
+    const int n = I(3);
+    const NVNbufferRange *r = (const NVNbufferRange *)PN(4, n > 0 ? sizeof *r * (uint64_t)n : 0);
+    nvn_cmd *o = CB(P(0));
+    const GpuCmdApi *api = rx_cmd();
+    void *dl = cmd_dl(o, 20 * (uint64_t)(n > 0 ? n : 0));
+    for (int i = 0; i < n; i++) api->bind_uniform_buffer(dl, I(1), I(2) + i, r[i].address, r[i].size);
+}
+NV(nvnCommandBufferBindStorageBuffers) {
+    const int n = I(3);
+    const NVNbufferRange *r = (const NVNbufferRange *)PN(4, n > 0 ? sizeof *r * (uint64_t)n : 0);
+    nvn_cmd *o = CB(P(0));
+    const GpuCmdApi *api = rx_cmd();
+    void *dl = cmd_dl(o, 20 * (uint64_t)(n > 0 ? n : 0));
+    for (int i = 0; i < n; i++) api->bind_storage_buffer(dl, I(1), I(2) + i, r[i].address, r[i].size);
+}
 static void bind_bufs_deferred(Ctx *c, int ssbo) {
     const int n = I(3);
     if (n < 0 || n > 16) die("deferred bind of %d buffers", n);
-    nvn_p_bind_bufs *r = RECN(CB(P(0)), NOP_BIND_BUFS, nvn_p_bind_bufs, r, n);
-    r->ssbo = ssbo, r->stage = I(1), r->first = I(2), r->n = n, r->src = U64(4);
-    memcpy(r->r, PN(4, sizeof(NVNbufferRange) * (size_t)n), sizeof(NVNbufferRange) * (size_t)n);
-    hw_fix(CB(P(0)), 16 + 16 * (uint64_t)n);
+    rx_cmd()->bind_buffers_deferred(cmd_dl(CB(P(0)), 16 + 16 * (uint64_t)n), ssbo, I(1), I(2), n, U64(4),
+                                    n ? (const NVNbufferRange *)PN(4, sizeof(NVNbufferRange) * (size_t)n) : NULL);
 }
 NV(nvnCommandBufferBindUniformBuffersDeferred) { bind_bufs_deferred(c, 0); }
 NV(nvnCommandBufferBindStorageBuffersDeferred) { bind_bufs_deferred(c, 1); }
-static void bind_handles(nvn_cmd *o, uint32_t op, int stage, int first, int n, const uint64_t *h, uint64_t src,
-                         uint64_t hw) {
-    if (n < 0 || n > 32) die("bind of %d handles", n);
-    nvn_p_bind_handles *r = RECN(o, op, nvn_p_bind_handles, h, n);
-    r->stage = stage, r->first = first, r->n = n, r->src = src;
-    memcpy(r->h, h, 8 * (size_t)n);
-    hw_fix(o, hw ? hw : 16 + 4 * (uint64_t)n);
-}
 /* nvn.watch_tex=<handle hex> (debugging): who binds that texture handle, as guest call chains (frame pointers),
    each new chain logged once */
 static void watch_tex(Ctx *c, const uint64_t *h, int n) {
@@ -2064,57 +1910,48 @@ static void watch_tex(Ctx *c, const uint64_t *h, int n) {
         return;
     }
 }
+static void bind_handles(nvn_cmd *o, int kind, int stage, int first, int n, const uint64_t *h, uint64_t src, uint64_t hw) {
+    if (n < 0 || n > 32) die("bind of %d handles", n);
+    void *dl = cmd_dl(o, hw ? hw : 16 + 4 * (uint64_t)n);
+    const GpuCmdApi *api = rx_cmd();
+    if (kind == 0) api->bind_textures(dl, stage, first, n, src, h);
+    else if (kind == 1) api->bind_samplers(dl, stage, first, n, src, h);
+    else api->bind_images(dl, stage, first, n, src, h);
+}
 NV(nvnCommandBufferBindTexture,
    reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain, watch_*)")) {
-    const uint64_t h = U64(3); watch_tex(c, &h, 1); bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), 1, &h, 0, 0);
+    const uint64_t h = U64(3); watch_tex(c, &h, 1); bind_handles(CB(P(0)), 0, I(1), I(2), 1, &h, 0, 0);
 }
 NV(nvnCommandBufferBindTextures,
    reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain, watch_*)")) {
-    watch_tex(c, (const uint64_t *)P(4), I(3));
-    bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), (const uint64_t *)P(4), 0, 0);
+    const uint64_t *h = I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL;
+    if (h) watch_tex(c, h, I(3));
+    bind_handles(CB(P(0)), 0, I(1), I(2), I(3), h, 0, 0);
 }
-NV(nvnCommandBufferBindImage) { const uint64_t h = U64(3); bind_handles(CB(P(0)), NOP_BIND_IMG, I(1), I(2), 1, &h, 0, 24); }
-NV(nvnCommandBufferBindImages) { bind_handles(CB(P(0)), NOP_BIND_IMG, I(1), I(2), I(3), (const uint64_t *)P(4), 0, 16 + 8 * (uint64_t)I(3)); }
-NV(nvnCommandBufferBindSeparateTexture) { const uint64_t h = U64(3); bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), 1, &h, 0, 24); }
-NV(nvnCommandBufferBindSeparateTextures) { bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), (const uint64_t *)P(4), 0, 16 + 8 * (uint64_t)I(3)); }
-NV(nvnCommandBufferBindSeparateSampler) { const uint64_t h = U64(3); bind_handles(CB(P(0)), NOP_BIND_SAMP, I(1), I(2), 1, &h, 0, 24); }
-NV(nvnCommandBufferBindSeparateSamplers) { bind_handles(CB(P(0)), NOP_BIND_SAMP, I(1), I(2), I(3), (const uint64_t *)P(4), 0, 16 + 8 * (uint64_t)I(3)); }
-/* NVN 55 *Deferred binds (what the inline fast paths call: always, see nvn_cmd.inline_cur): the console driver only
-   records the game's handle array and reads it at submit; the game fills material tables after recording */
+NV(nvnCommandBufferBindImage) { const uint64_t h = U64(3); bind_handles(CB(P(0)), 2, I(1), I(2), 1, &h, 0, 24); }
+NV(nvnCommandBufferBindImages) { bind_handles(CB(P(0)), 2, I(1), I(2), I(3), I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL, 0, 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindSeparateTexture) { const uint64_t h = U64(3); bind_handles(CB(P(0)), 0, I(1), I(2), 1, &h, 0, 24); }
+NV(nvnCommandBufferBindSeparateTextures) { bind_handles(CB(P(0)), 0, I(1), I(2), I(3), I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL, 0, 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindSeparateSampler) { const uint64_t h = U64(3); bind_handles(CB(P(0)), 1, I(1), I(2), 1, &h, 0, 24); }
+NV(nvnCommandBufferBindSeparateSamplers) { bind_handles(CB(P(0)), 1, I(1), I(2), I(3), I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL, 0, 16 + 8 * (uint64_t)I(3)); }
 NV(nvnCommandBufferBindTexturesDeferred,
    reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain, watch_*)")) {
-    watch_tex(c, (const uint64_t *)P(4), I(3));
-    bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), (const uint64_t *)P(4), U64(4), 0);
+    const uint64_t *h = I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL;
+    if (h) watch_tex(c, h, I(3));
+    bind_handles(CB(P(0)), 0, I(1), I(2), I(3), h, U64(4), 0);
 }
-NV(nvnCommandBufferBindImagesDeferred) { bind_handles(CB(P(0)), NOP_BIND_IMG, I(1), I(2), I(3), (const uint64_t *)P(4), U64(4), 16 + 8 * (uint64_t)I(3)); }
-NV(nvnCommandBufferBindSeparateTexturesDeferred) { bind_handles(CB(P(0)), NOP_BIND_TEX, I(1), I(2), I(3), (const uint64_t *)P(4), U64(4), 16 + 8 * (uint64_t)I(3)); }
-NV(nvnCommandBufferBindSeparateSamplersDeferred) { bind_handles(CB(P(0)), NOP_BIND_SAMP, I(1), I(2), I(3), (const uint64_t *)P(4), U64(4), 16 + 8 * (uint64_t)I(3)); }
-static void stencil(Ctx *c, int which) {
-    nvn_p_stencil *r = REC(CB(P(0)), NOP_STENCIL, nvn_p_stencil);
-    r->face = I(1), r->which = which;
-    if (which == 0) r->value_mask = I(2);
-    else if (which == 1) r->mask = I(2);
-    else r->ref = I(2);
-}
-NV(nvnCommandBufferSetStencilValueMask) { stencil(c, 0); }
-NV(nvnCommandBufferSetStencilMask) { stencil(c, 1); }
-NV(nvnCommandBufferSetStencilRef) { stencil(c, 2); }
-NV(nvnCommandBufferSetPolygonOffsetClamp) {
-    nvn_p_poly_offset *r = REC(CB(P(0)), NOP_POLY_OFFSET, nvn_p_poly_offset);
-    r->factor = F(0), r->units = F(1), r->clamp = F(2);
-}
-NV(nvnCommandBufferSetPrimitiveRestart) {
-    nvn_p_restart *r = REC(CB(P(0)), NOP_PRIMITIVE_RESTART, nvn_p_restart);
-    r->enable = B(1), r->index = I(2);
-}
-NV(nvnCommandBufferDrawArrays) {
-    nvn_p_draw *r = REC(CB(P(0)), NOP_DRAW, nvn_p_draw);
-    r->prim = I(1), r->first = I(2), r->count = I(3), r->instances = 1;
-}
+NV(nvnCommandBufferBindImagesDeferred) { bind_handles(CB(P(0)), 2, I(1), I(2), I(3), I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL, U64(4), 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindSeparateTexturesDeferred) { bind_handles(CB(P(0)), 0, I(1), I(2), I(3), I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL, U64(4), 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferBindSeparateSamplersDeferred) { bind_handles(CB(P(0)), 1, I(1), I(2), I(3), I(3) ? (const uint64_t *)PN(4, 8 * (size_t)I(3)) : NULL, U64(4), 16 + 8 * (uint64_t)I(3)); }
+NV(nvnCommandBufferSetStencilValueMask) { rx_cmd()->set_stencil(cmd_dl(CB(P(0)), 32), I(1), 0, I(2)); }
+NV(nvnCommandBufferSetStencilMask) { rx_cmd()->set_stencil(cmd_dl(CB(P(0)), 32), I(1), 1, I(2)); }
+NV(nvnCommandBufferSetStencilRef) { rx_cmd()->set_stencil(cmd_dl(CB(P(0)), 32), I(1), 2, I(2)); }
+NV(nvnCommandBufferSetPolygonOffsetClamp) { rx_cmd()->set_polygon_offset_clamp(cmd_dl(CB(P(0)), 24), F(0), F(1), F(2)); }
+NV(nvnCommandBufferSetPrimitiveRestart) { rx_cmd()->set_primitive_restart(cmd_dl(CB(P(0)), 16), B(1), I(2)); }
+NV(nvnCommandBufferDrawArrays) { rx_cmd()->draw_arrays(cmd_dl(CB(P(0)), 32), I(1), I(2), I(3), 0, 1); }
 NV(nvnCommandBufferDrawArraysInstanced) {
     if (I(5) <= 0) return;   /* no instances: nothing */
-    nvn_p_draw *r = REC(CB(P(0)), NOP_DRAW, nvn_p_draw);
-    r->prim = I(1), r->first = I(2), r->count = I(3), r->base_instance = I(4), r->instances = I(5);
+    rx_cmd()->draw_arrays(cmd_dl(CB(P(0)), 32), I(1), I(2), I(3), I(4), I(5));
 }
 /* nvn.watch_draw=<index count> (debugging): who records indexed draws of that size (the first 60, call chains) */
 static void watch_draw(Ctx *c, int count) {
@@ -2127,7 +1964,7 @@ static void watch_draw(Ctx *c, int count) {
         after = hos_now_ns() + (strchr(e, ',') ? (int64_t)(atof(strchr(e, ',') + 1) * 1e9) : 0);
     }
     if (!want || count != want || hos_now_ns() < after) return;
-    const char *only = *setting_str(SET_NVN_WATCH_DRAW_THREAD) ? setting_str(SET_NVN_WATCH_DRAW_THREAD) : NULL;   /* (only draws recorded on threads of that name) */
+    const char *only = *setting_str(SET_NVN_WATCH_DRAW_THREAD) ? setting_str(SET_NVN_WATCH_DRAW_THREAD) : NULL;
     if (only && (!hos_self() || !strstr(hos_thread_name(hos_self()), only))) return;
     if (os_atomic_inc(&logged) > 60) return;
     char b[400];
@@ -2135,12 +1972,8 @@ static void watch_draw(Ctx *c, int count) {
     hos_log("nvn: draw of %d indices recorded from %s", count, b);
 }
 static void draw_idx(Ctx *c, int base_vertex, int base_instance, int instances, uint64_t hw) {
-    nvn_cmd *o = CB(P(0));
     watch_draw(c, I(3));
-    nvn_p_draw_idx *r = REC(o, NOP_DRAW_IDX, nvn_p_draw_idx);
-    r->prim = I(1), r->itype = I(2), r->count = I(3), r->ibuf = U64(4);
-    r->base_vertex = base_vertex, r->base_instance = base_instance, r->instances = instances;
-    hw_fix(o, hw);
+    rx_cmd()->draw_elements(cmd_dl(CB(P(0)), hw), I(1), I(2), I(3), base_vertex, base_instance, instances, U64(4));
 }
 NV(nvnCommandBufferDrawElements,
    reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain, watch_*)")) {
@@ -2155,12 +1988,11 @@ NV(nvnCommandBufferDrawElementsInstanced,
     if (I(7) > 0) draw_idx(c, I(5), I(6), I(7), 44);
 }
 NV(nvnCommandBufferDispatchCompute) {
-    nvn_p_dispatch *r = REC(CB(P(0)), NOP_DISPATCH, nvn_p_dispatch);
-    r->x = I(1), r->y = I(2), r->z = I(3);
+    rx_cmd()->dispatch_compute(cmd_dl(CB(P(0)), 24), I(1), I(2), I(3));
 }
-NV(nvnCommandBufferBarrier) { *(int32_t *)rec(CB(P(0)), NOP_BARRIER, 8) = I(1); }
-NV(nvnCommandBufferSetTexturePool) { REC(CB(P(0)), NOP_SET_TEX_POOL, nvn_p_set_pool)->pool = (const nvn_dpool *)P(1); }
-NV(nvnCommandBufferSetSamplerPool) { REC(CB(P(0)), NOP_SET_SAMP_POOL, nvn_p_set_pool)->pool = (const nvn_dpool *)P(1); }
+NV(nvnCommandBufferBarrier) { rx_cmd()->barrier(cmd_dl(CB(P(0)), 16), U32(1)); }
+NV(nvnCommandBufferSetTexturePool) { rx_cmd()->set_texture_pool(cmd_dl(CB(P(0)), 16), (const nvn_dpool *)P(1)); }
+NV(nvnCommandBufferSetSamplerPool) { rx_cmd()->set_sampler_pool(cmd_dl(CB(P(0)), 16), (const nvn_dpool *)P(1)); }
 NV(nvnCommandBufferSetShaderScratchMemory) {}
 
 /* Records keep textures by pointer to an immutable copy: the game may finalize or reuse a texture object after
@@ -2217,65 +2049,57 @@ static void tex_copy(const nvn_tex **dst, uint64_t t) {
 }
 NV(nvnCommandBufferCopyBufferToTexture,
    reads(x29, "the caller's frame-pointer chain, walked for a log line (guest_chain, watch_*)")) {
-    nvn_p_copy_bt *r = REC(CB(P(0)), NOP_COPY_B2T, nvn_p_copy_bt);
-    r->buf = U64(1);
-    tex_copy(&r->tex, U64(2));
-    set_view(&r->view, &r->has_view, U64(3));
-    r->r = *(const NVNcopyRegion *)P(4);
-    r->flags = I(5);
-    {   /* (runtime, nvn.log_b2t) who records the big copies: the caller's chain, each new source once */
+    const uint64_t buf = U64(1);
+    const nvn_tex *tex = NULL;
+    tex_copy(&tex, U64(2));
+    const nvn_view *view = view_ptr(U64(3));
+    const NVNcopyRegion *region = (const NVNcopyRegion *)PN(4, sizeof(NVNcopyRegion));
+    rx_cmd()->copy_buffer_to_texture(cmd_dl(CB(P(0)), 64), buf, tex, view, region, I(5));
+    {
         static int on = -1;
         if (on < 0) on = setting_bool(SET_NVN_LOG_B2T);
         static uint64_t seen[16];
         static volatile int32_t nseen;
         int k;
-        for (k = 0; k < nseen && seen[k] != r->buf; k++) {}
-        if (on && r->r.width >= 960 && k == nseen && nseen < 16) {
-            seen[os_atomic_inc(&nseen) - 1] = r->buf;
+        for (k = 0; k < nseen && seen[k] != buf; k++) {}
+        if (on && region->width >= 960 && k == nseen && nseen < 16) {
+            seen[os_atomic_inc(&nseen) - 1] = buf;
             char b[400];
             guest_chain(c, b, sizeof b);
-            hos_log("nvn: CopyBufferToTexture from %#llx (%dx%d): %s", (unsigned long long)r->buf, r->r.width, r->r.height, b);
+            hos_log("nvn: CopyBufferToTexture from %#llx (%dx%d): %s", (unsigned long long)buf, region->width, region->height, b);
         }
     }
 }
 NV(nvnCommandBufferCopyTextureToBuffer) {
-    nvn_p_copy_bt *r = REC(CB(P(0)), NOP_COPY_T2B, nvn_p_copy_bt);
-    tex_copy(&r->tex, U64(1));
-    set_view(&r->view, &r->has_view, U64(2));
-    r->r = *(const NVNcopyRegion *)P(3);
-    r->buf = U64(4);
-    r->flags = I(5);
+    const nvn_tex *tex = NULL;
+    tex_copy(&tex, U64(1));
+    rx_cmd()->copy_texture_to_buffer(cmd_dl(CB(P(0)), 64), tex, view_ptr(U64(2)),
+                                     (const NVNcopyRegion *)PN(3, sizeof(NVNcopyRegion)), U64(4), I(5));
 }
 NV(nvnCommandBufferCopyTextureToTexture) {
-    nvn_p_copy_tt *r = REC(CB(P(0)), NOP_COPY_T2T, nvn_p_copy_tt);
-    tex_copy(&r->src, U64(1));
-    set_view(&r->sv, &r->has_sv, U64(2));
-    r->sr = *(const NVNcopyRegion *)P(3);
-    tex_copy(&r->dst, U64(4));
-    set_view(&r->dv, &r->has_dv, U64(5));
-    r->dr = *(const NVNcopyRegion *)P(6);
-    r->flags = I(7);
+    const nvn_tex *src = NULL, *dst = NULL;
+    tex_copy(&src, U64(1));
+    tex_copy(&dst, U64(4));
+    rx_cmd()->copy_texture_to_texture(cmd_dl(CB(P(0)), 128), src, view_ptr(U64(2)),
+                                      (const NVNcopyRegion *)PN(3, sizeof(NVNcopyRegion)),
+                                      dst, view_ptr(U64(5)),
+                                      (const NVNcopyRegion *)PN(6, sizeof(NVNcopyRegion)), I(7));
 }
 static void clear_tex(Ctx *c, int is_uint) {
-    nvn_p_clear_tex *r = REC(CB(P(0)), NOP_CLEAR_TEX, nvn_p_clear_tex);
-    tex_copy(&r->tex, U64(1));
-    set_view(&r->view, &r->has_view, U64(2));
-    r->r = *(const NVNcopyRegion *)P(3);
-    memcpy(r->c.f, PN(4, 16), 16);
-    r->mask = I(5);
-    r->is_uint = (uint8_t)is_uint;
+    const nvn_tex *tex = NULL;
+    tex_copy(&tex, U64(1));
+    rx_cmd()->clear_texture(cmd_dl(CB(P(0)), 80), tex, view_ptr(U64(2)),
+                            (const NVNcopyRegion *)PN(3, sizeof(NVNcopyRegion)), PN(4, 16), I(5), is_uint);
 }
 NV(nvnCommandBufferClearTexture) { clear_tex(c, 0); }
 NV(nvnCommandBufferClearTextureui) { clear_tex(c, 1); }
-NV(nvnCommandBufferSetCopyRowStride) { REC(CB(P(0)), NOP_COPY_STRIDE, nvn_p_copy_stride)->stride = (int64_t)U64(1); }
-/* (runtime) the buffer stride between layers of a 3D / array copy; OoT sets 0 (tightly packed, the default the
-   replay assumes). A real stride is logged: the replay would need it. */
+NV(nvnCommandBufferSetCopyRowStride) { rx_cmd()->set_copy_row_stride(cmd_dl(CB(P(0)), 16), (int64_t)U64(1)); }
 NV(nvnCommandBufferSetCopyImageStride) {
     static int once;
     if (U64(1) && !once++) hos_log("nvn: SetCopyImageStride(%lld): not replayed (layers copied tightly packed)", (long long)U64(1));
 }
 NV(nvnCommandBufferSetBlendColor) {
-    memcpy(REC(CB(P(0)), NOP_BLEND_COLOR, nvn_p_blend_color)->rgba, PN(1, 16), 16);
+    rx_cmd()->set_blend_color(cmd_dl(CB(P(0)), 24), (const float *)PN(1, 16));
 }
 
 /* hints and state with no effect on the picture here: lines and points come out of the shaders, ZCull and the tiled
@@ -2418,14 +2242,12 @@ NV(nvnQueueSubmitCommands) {
             hos_log("nvn: QueueSubmitCommands #%ld: queue %p (its #%llu), %d handles (lr %#llx)", (long)i, (void *)q,
                     (unsigned long long)q->submits, n, (unsigned long long)c->x[30]);
     }
-    gpu_flush();   /* (the handles' lists to the back end, which reads their deferred arrays itself) */
     void *lists[64];
     for (int i = 0; i < n; i++) {
-        const nvn_lrec *l = nvn_list_lookup(h[i]);
-        if (!l) die("command handle %#llx is not a live recording", (unsigned long long)h[i]);
-        lists[i] = l->user;
+        void *list = nvn_handle_lookup(h[i], NULL);
+        if (!list) die("command handle %#llx is not a live recording", (unsigned long long)h[i]);
+        lists[i] = list;
     }
-    __atomic_store_n(&list_done, rx_nvn_replayed(), __ATOMIC_RELEASE);
     rx_direct()->submit((uint64_t)(uintptr_t)q, lists, (uint32_t)n);
 }
 
@@ -2709,28 +2531,24 @@ NV(nvnSamplerPoolGetSize) { RET((uint32_t)((const nvn_dpool *)P(0))->n); }
 NV(nvnWindowGetNumTextures) { RET((uint32_t)((const nvn_win *)P(0))->ntex); }
 
 
-/* GPU-driven draws (NVN2): the arguments are read at replay (rx_nvn.cpp), after the GPU's writes reached memory */
 static void draw_indirect(Ctx *c, int indexed, int prim, int itype, uint64_t ibuf, uint64_t indirect, uint64_t count_addr,
                           int max, int stride) {
-    nvn_p_draw_indirect *r = REC(CB(P(0)), NOP_DRAW_INDIRECT, nvn_p_draw_indirect);
-    r->indexed = indexed, r->prim = prim, r->itype = itype, r->max = max, r->stride = stride;
-    r->ibuf = ibuf, r->indirect = indirect, r->count_addr = count_addr;
+    rx_cmd()->draw_indirect(cmd_dl(CB(P(0)), 56), indexed, prim, itype, ibuf, indirect, count_addr, max, stride);
 }
-/* DrawArraysIndirect(cmd, prim, indirect); DrawElementsIndirect(cmd, prim, index type, index buffer, indirect) */
 NV(nvnCommandBufferDrawArraysIndirect) { draw_indirect(c, 0, I(1), 0, 0, U64(2), 0, 1, 16); }
 NV(nvnCommandBufferDrawElementsIndirect) { draw_indirect(c, 1, I(1), I(2), U64(3), U64(4), 0, 1, 20); }
-/* MultiDraw*IndirectCount(cmd, prim, [index type, index buffer,] indirect, count address, max draws, stride) */
 NV(nvnCommandBufferMultiDrawArraysIndirectCount) { draw_indirect(c, 0, I(1), 0, 0, U64(2), U64(3), I(4), I(5)); }
 NV(nvnCommandBufferMultiDrawElementsIndirectCount) { draw_indirect(c, 1, I(1), I(2), U64(3), U64(4), U64(5), I(6), I(7)); }
-NV(nvnCommandBufferDispatchComputeIndirect) { REC(CB(P(0)), NOP_DISPATCH_INDIRECT, nvn_p_dispatch_indirect)->addr = U64(1); }
-/* mesh shading: recorded for the Vulkan replay (VK_EXT_mesh_shader) */
+NV(nvnCommandBufferDispatchComputeIndirect) {
+    rx_cmd()->dispatch_compute_indirect(cmd_dl(CB(P(0)), 16), U64(1));
+}
 static void draw_mesh(Ctx *c, int kind) {
-    nvn_p_draw_mesh *r = REC(CB(P(0)), NOP_DRAW_MESH, nvn_p_draw_mesh);
-    memset(r, 0, sizeof *r);
-    r->kind = kind;
-    if (kind == 0) r->x = I(1), r->y = I(2), r->z = I(3);
-    else if (kind == 1) r->indirect = U64(1), r->max = 1;
-    else r->indirect = U64(1), r->count_addr = U64(2), r->max = I(3), r->stride = I(4);
+    int x = 0, y = 0, z = 0, max = 0, stride = 0;
+    uint64_t indirect = 0, count_addr = 0;
+    if (kind == 0) x = I(1), y = I(2), z = I(3);
+    else if (kind == 1) indirect = U64(1), max = 1;
+    else indirect = U64(1), count_addr = U64(2), max = I(3), stride = I(4);
+    rx_cmd()->draw_mesh(cmd_dl(CB(P(0)), 48), kind, x, y, z, indirect, count_addr, max, stride);
     static volatile int64_t n;
     const int64_t k = os_atomic_inc(&n);
     if (lognvn() && (k <= 3 || k % 20000 == 0))

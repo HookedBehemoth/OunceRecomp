@@ -100,26 +100,11 @@ void crit_present(void) {
 
 /* ---- the back end's calls, timed ---- */
 static gpu_fns real;
-static _Thread_local uint64_t burst_t0, burst_t1, burst_sum, burst_n;
 
-void crit_emit_flush(void) {
-    if (burst_n) crit_span(CRIT_BE_EMIT, burst_t0, burst_t1, burst_sum, burst_n);
-    burst_n = 0;
-}
-static void w_emit(void *list, uint32_t op, const void *payload, uint32_t size) {
-    if (!crit_rec) { burst_n = 0; real.emit(list, op, payload, size); return; }
-    const uint64_t t0 = crit_tsc();
-    real.emit(list, op, payload, size);
-    const uint64_t t1 = crit_tsc();
-    /* (a gap over ~20 us, about 80k TSC ticks at 4 GHz, or 512 calls: a new burst) */
-    if (burst_n && (t0 - burst_t1 > 80000 || burst_n >= 512)) crit_emit_flush();
-    if (!burst_n) burst_t0 = t0, burst_sum = 0;
-    burst_t1 = t1, burst_sum += t1 - t0, burst_n++;
-}
+void crit_emit_flush(void) {}
 #define TIMED(kind, call)                                  \
     do {                                                   \
         if (!crit_rec) { call; return; }                   \
-        crit_emit_flush();                                 \
         const uint64_t t0_ = crit_tsc();                   \
         call;                                              \
         crit_span(kind, t0_, crit_tsc(), 0, 0);            \
@@ -127,7 +112,6 @@ static void w_emit(void *list, uint32_t op, const void *payload, uint32_t size) 
 #define TIMED_R(kind, call)                                \
     do {                                                   \
         if (!crit_rec) return call;                        \
-        crit_emit_flush();                                 \
         const uint64_t t0_ = crit_tsc();                   \
         const int r_ = call;                               \
         crit_span(kind, t0_, crit_tsc(), 0, 0);            \
@@ -135,7 +119,6 @@ static void w_emit(void *list, uint32_t op, const void *payload, uint32_t size) 
     } while (0)
 static void *w_list_begin(const gpu_list_info *info) {
     if (!crit_rec) return real.list_begin(info);
-    crit_emit_flush();
     const uint64_t t0 = crit_tsc();
     void *r = real.list_begin(info);
     crit_span(CRIT_BE_BEGIN, t0, crit_tsc(), info->kind, info->lr);
@@ -152,6 +135,6 @@ static void w_texels(uint32_t source, const void *tex, unsigned level, unsigned 
 }
 void crit_wrap(gpu_fns *f) {
     real = *f;
-    f->emit = w_emit, f->list_begin = w_list_begin, f->list_call = w_list_call, f->list_end = w_list_end;
+    f->list_begin = w_list_begin, f->list_call = w_list_call, f->list_end = w_list_end;
     f->list_released = w_list_released, f->submit = w_submit, f->asset_load = w_asset_load, f->texels = w_texels;
 }

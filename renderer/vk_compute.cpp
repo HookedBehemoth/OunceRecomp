@@ -46,6 +46,7 @@
 #include "vk_pool.h"
 #include "vk_shader.h"
 #include "vk_shader_parts.h"
+#include "vk_state.h"
 #include "vk_work.h"
 #include "vk_cache_file.h"
 
@@ -114,7 +115,7 @@ Layout layout_of(const uint8_t* ctl) {
 struct ListComp {
     nvn_prog prog{};
     bool has_prog = false;
-    nvn_p_bind_buf ubo[16]{}, ssbo[16]{};
+    BufBind ubo[16]{}, ssbo[16]{};
     uint32_t tex[128]{}, img[32]{};
     uint64_t tex_src[128]{}, img_src[32]{};   // (deferred binds: the game's array's slot, read at the submit)
     uint8_t push[0x400]{};
@@ -821,7 +822,7 @@ void bank_fill(ListComp& c, const Layout& l, const uint32_t grid[3], uint8_t* d,
         if (o + 4 <= c.push_n) std::memcpy(&v, c.push + o, 4);
         put32(0x10 + o, v);
     }
-    auto entry = [&](uint32_t off, const nvn_p_bind_buf& b) { put32(off, (uint32_t)b.addr), put32(off + 4, (uint32_t)(b.addr >> 32)), put32(off + 8, (uint32_t)b.size); };
+    auto entry = [&](uint32_t off, const BufBind& b) { put32(off, (uint32_t)b.addr), put32(off + 4, (uint32_t)(b.addr >> 32)), put32(off + 8, (uint32_t)b.size); };
     for (uint32_t i = 0; i < std::min(l.ubo, 16u); i++) entry(l.ubo_at() + 16 * i, c.ubo[i]);
     for (uint32_t i = 0; i < std::min(l.ssbo, 16u); i++) entry(l.ssbo_at() + 16 * i, c.ssbo[i]);
     for (uint32_t i = 0; i < l.tex; i++) {
@@ -884,7 +885,7 @@ void pointer_census(const Variant& v, const ListComp& c, const uint8_t* bank, ui
             if (sb.cbuf_offset + 8 > n) continue;
             std::memcpy(&a, bank + sb.cbuf_offset, 8);
         } else if (sb.cbuf_index >= 3 && sb.cbuf_index < 3 + 16) {
-            const nvn_p_bind_buf& b = c.ubo[sb.cbuf_index - 3];
+            const BufBind& b = c.ubo[sb.cbuf_index - 3];
             if (!b.addr || !host->nvn_read(b.addr + sb.cbuf_offset, &a, 8)) continue;
         }
         if (a) {
@@ -895,7 +896,7 @@ void pointer_census(const Variant& v, const ListComp& c, const uint8_t* bank, ui
     }
     if (v.info.uses_global_memory)
         for (int i = 0; i < 16; i++) {
-            const nvn_p_bind_buf& b = c.ssbo[i];
+            const BufBind& b = c.ssbo[i];
             if (!b.addr || !b.size || b.size > 0x100) continue;
             uint64_t w[32]{};
             if (!host->nvn_read(b.addr, w, b.size & ~7ull)) continue;
@@ -980,95 +981,72 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
 
 }  // namespace
 
-void compute_state(List* l, uint32_t op, const void* a, uint32_t size) {
-    switch (op) {
-    case NOP_BIND_PROGRAM: {
-        nvn_p_bind_program b{};
-        std::memcpy(&b, a, std::min<size_t>(sizeof b, size));
-        if (!(b.stages & NVN_SHADER_STAGE_COMPUTE_BIT)) return;
-        ListComp& c = ctx(l);
-        if (b.prog) c.prog = *b.prog;
-        c.has_prog = b.prog && b.prog->nstage > 0;
-        return;
-    }
-    case NOP_BIND_UBO: case NOP_BIND_SSBO: {
-        nvn_p_bind_buf b{};
-        std::memcpy(&b, a, std::min<size_t>(sizeof b, size));
-        if (b.stage != 5 || b.index < 0 || b.index >= 16) return;
-        (op == NOP_BIND_UBO ? ctx(l).ubo : ctx(l).ssbo)[b.index] = b;
-        return;
-    }
-    case NOP_BIND_BUFS: {
-        nvn_p_bind_bufs b{};
-        std::memcpy(&b, a, std::min<size_t>(sizeof b, size));
-        if (b.stage != 5) return;
-        ListComp& c = ctx(l);
-        for (int i = 0; i < b.n && i < 16; i++) {
-            const int index = b.first + i;
-            if (index < 0 || index >= 16) continue;
-            nvn_p_bind_buf& u = (b.ssbo ? c.ssbo : c.ubo)[index];
-            u.stage = 5, u.index = index, u.addr = b.r[i].address, u.size = b.r[i].size;
-        }
-        return;
-    }
-    case NOP_BIND_TEX: case NOP_BIND_IMG: case NOP_BIND_SAMP: {
-        nvn_p_bind_handles b{};
-        std::memcpy(&b, a, std::min<size_t>(sizeof b, size));
-        if (b.stage != 5 || b.first < 0) return;
-        ListComp& c = ctx(l);
-        if (op == NOP_BIND_SAMP) {
-            c.samp_binds++, st_samp_binds.fetch_add(1, std::memory_order_relaxed);
-            return;
-        }
-        const bool tex = op == NOP_BIND_TEX;
-        const int lim = tex ? 128 : 32;
-        const int n = std::clamp(std::min(b.n, lim - b.first), 0, 32);
-        for (int k = 0; k < n; k++) {
-            (tex ? c.tex : c.img)[b.first + k] = (uint32_t)b.h[k];
-            (tex ? c.tex_src : c.img_src)[b.first + k] = b.src ? b.src + 8ull * k : 0;
-        }
-        return;
-    }
-    case NOP_PUSH_CONST: {
-        nvn_p_push_const u{};
-        if (size < sizeof u) return;
-        std::memcpy(&u, a, sizeof u);
-        if (u.stage != 5 || !u.size || u.size > size - sizeof u || (uint64_t)u.offset + u.size > sizeof ListComp::push) return;
-        ListComp& c = ctx(l);
-        std::memcpy(c.push + u.offset, (const uint8_t*)a + sizeof u, u.size);
-        c.push_n = std::max<uint32_t>(c.push_n, u.offset + u.size);
-        return;
-    }
-    case NOP_UPDATE_UB: {
-        if (!l->cctx) return;   // (only a list that binds compute state keeps them)
-        nvn_p_update_ub u{};
-        if (size < sizeof u) return;
-        std::memcpy(&u, a, sizeof u);
-        l->cctx->updates.push_back({u.dst, u.size});
-        return;
-    }
-    default: return;
+void compute_bind_program(List* l, const nvn_prog* prog, int stages) {
+    if (!(stages & NVN_SHADER_STAGE_COMPUTE_BIT)) return;
+    ListComp& c = ctx(l);
+    if (prog) c.prog = *prog;
+    c.has_prog = prog && prog->nstage > 0;
+}
+
+void compute_bind_uniform_buffer(List* l, int slot, uint64_t addr, uint64_t size) {
+    if (slot < 0 || slot >= 16) return;
+    ctx(l).ubo[slot] = {addr, size};
+}
+
+void compute_bind_storage_buffer(List* l, int slot, uint64_t addr, uint64_t size) {
+    if (slot < 0 || slot >= 16) return;
+    ctx(l).ssbo[slot] = {addr, size};
+}
+
+void compute_bind_buffers_deferred(List* l, bool ssbo, int first, int n, const NVNbufferRange* ranges) {
+    if (!ranges) return;
+    ListComp& c = ctx(l);
+    for (int i = 0; i < n && i < 16; i++) {
+        const int index = first + i;
+        if (index < 0 || index >= 16) continue;
+        (ssbo ? c.ssbo : c.ubo)[index] = {ranges[i].address, ranges[i].size};
     }
 }
 
-void compute_dispatch(List* l, uint32_t op, const void* data, uint32_t size, CmdOf cmd) {
+void compute_bind_handles(List* l, int kind, int first, int n_in, uint64_t src, const uint64_t* handles) {
+    if (first < 0) return;
+    ListComp& c = ctx(l);
+    if (kind == 1) {
+        c.samp_binds++, st_samp_binds.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
+    const bool tex = kind == 0;
+    const int lim = tex ? 128 : 32;
+    const int n = std::clamp(std::min(n_in, lim - first), 0, 32);
+    for (int k = 0; k < n; k++) {
+        if (handles) (tex ? c.tex : c.img)[first + k] = (uint32_t)handles[k];
+        (tex ? c.tex_src : c.img_src)[first + k] = src ? src + 8ull * k : 0;
+    }
+}
+
+void compute_push_constants(List* l, uint32_t offset, uint32_t size, const void* data) {
+    if (!data || !size || (uint64_t)offset + size > sizeof ListComp::push) return;
+    ListComp& c = ctx(l);
+    std::memcpy(c.push + offset, data, size);
+    c.push_n = std::max<uint32_t>(c.push_n, offset + size);
+}
+
+void compute_update_uniform_buffer(List* l, uint64_t dst, uint64_t size) {
+    if (!l->cctx) return;   // (only a list that binds compute state keeps them)
+    l->cctx->updates.push_back({dst, size});
+}
+
+namespace {
+void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args, CmdOf cmd) {
     const uint64_t t0 = __builtin_ia32_rdtsc();
     struct Timer {
         uint64_t t0;
         ~Timer() { bump(me().ticks, (int64_t)(__builtin_ia32_rdtsc() - t0)); }
     } timer{t0};
     load_functions();
-    const bool indirect = op == NOP_DISPATCH_INDIRECT;
     uint32_t grid[3] = {0, 0, 0};
-    uint64_t args = 0;
-    if (indirect) {
-        nvn_p_dispatch_indirect d{};
-        std::memcpy(&d, data, std::min<size_t>(sizeof d, size));
-        args = d.addr;
-    } else {
-        nvn_p_dispatch d{};
-        std::memcpy(&d, data, std::min<size_t>(sizeof d, size));
-        grid[0] = (uint32_t)std::max(0, d.x), grid[1] = (uint32_t)std::max(0, d.y), grid[2] = (uint32_t)std::max(0, d.z);
+    if (!indirect) {
+        grid[0] = (uint32_t)std::max(0, gx), grid[1] = (uint32_t)std::max(0, gy), grid[2] = (uint32_t)std::max(0, gz);
         if (!grid[0] || !grid[1] || !grid[2]) return count(l, D_EMPTY);
     }
     if (!pool_on() || !l->cctx || !l->cctx->has_prog) return count(l, D_NO_PROGRAM);
@@ -1128,7 +1106,7 @@ void compute_dispatch(List* l, uint32_t op, const void* data, uint32_t size, Cmd
         else if (u.index == 1) entries[i] = v->c1_addr ? v->c1_addr : draw_zero_address();
         else if (u.index == 2 || u.index >= 3 + 16) entries[i] = draw_zero_address();
         else {
-            const nvn_p_bind_buf& b = c.ubo[u.index - 3];
+            const BufBind& b = c.ubo[u.index - 3];
             if (!b.addr) {
                 entries[i] = draw_zero_address();
                 continue;
@@ -1148,7 +1126,7 @@ void compute_dispatch(List* l, uint32_t op, const void* data, uint32_t size, Cmd
         const ClaimUse use = sb.is_written ? CU_STORAGE_WRITTEN : CU_STORAGE;
         VkDeviceAddress unused;
         if (sb.cbuf_index == 0 && sb.cbuf_offset >= v->lay_ssbo_at && (sb.cbuf_offset - v->lay_ssbo_at) / 16 < std::min(v->lay_ssbo, 16u)) {
-            const nvn_p_bind_buf& b = c.ssbo[(sb.cbuf_offset - v->lay_ssbo_at) / 16];
+            const BufBind& b = c.ssbo[(sb.cbuf_offset - v->lay_ssbo_at) / 16];
             if (b.addr) claims_address(l, use, b.addr, std::max<uint64_t>(b.size, 16), unused);
             continue;
         }
@@ -1161,7 +1139,7 @@ void compute_dispatch(List* l, uint32_t op, const void* data, uint32_t size, Cmd
                 if (off + 12 > v->bank_bytes) break;
                 std::memcpy(w, map + off, 12);
             } else if (sb.cbuf_index >= 3 && sb.cbuf_index < 3 + 16) {
-                const nvn_p_bind_buf& b = c.ubo[sb.cbuf_index - 3];
+                const BufBind& b = c.ubo[sb.cbuf_index - 3];
                 if (!b.addr || !host->nvn_read(b.addr + off, w, 12)) break;
             } else {
                 break;
@@ -1245,46 +1223,48 @@ void compute_dispatch(List* l, uint32_t op, const void* data, uint32_t size, Cmd
     count(l, D_DRAWN);
     if (indirect) count(l, D_INDIRECT);
 }
+}  // namespace
 
-void compute_buffer_op(List* l, uint32_t op, const void* data, uint32_t size, CmdOf cmd) {
+void compute_dispatch(List* l, int x, int y, int z, CmdOf cmd) { dispatch_impl(l, false, x, y, z, 0, cmd); }
+void compute_dispatch_indirect(List* l, uint64_t addr, CmdOf cmd) { dispatch_impl(l, true, 0, 0, 0, addr, cmd); }
+
+void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, CmdOf cmd) {
     load_functions();
-    if (op == NOP_COPY_B2B) {
-        nvn_p_copy_bb p{};
-        std::memcpy(&p, data, std::min<size_t>(sizeof p, size));
-        VkBuffer sb, db;
-        VkDeviceSize so, dof;
-        if (const char* w = dbg_value(SET_DBG_WRITER)) {   // (debug.writer=<hex>: buffer copies over it)
-            const uint64_t at = strtoull(w, nullptr, 16);
-            if (p.dst <= at && at < p.dst + p.size)
-                logf("direct: writer: present %llu, copy %#llx -> %#llx (%#llx bytes) in a list of kind %u (lr %#llx)",
-                     (unsigned long long)present_count(), (unsigned long long)p.src, (unsigned long long)p.dst, (unsigned long long)p.size,
-                     l->info.kind, (unsigned long long)l->info.lr);
-        }
-        if (!p.size || !claims_span(l, CU_COPY_SRC, p.src, p.size, sb, so) || !claims_span(l, CU_COPY_DST, p.dst, p.size, db, dof)) {
-            if (p.size)
-                strict_event("buffer copies skipped (not in a region)", "copy %#llx -> %#llx (%#llx bytes), list kind %u lr %#llx",
-                             (unsigned long long)p.src, (unsigned long long)p.dst, (unsigned long long)p.size, l->info.kind,
-                             (unsigned long long)l->info.lr);
-            return bump(me().buf_ops[1]);
-        }
-        VkCommandBuffer cb = cmd(l);
-        const VkBufferCopy r{so, dof, p.size};
-        pCopyBuffer(cb, sb, db, 1, &r);
-        l->wait |= kAfterTransfer;
-        return bump(me().buf_ops[0]);
+    VkBuffer sb, db;
+    VkDeviceSize so, dof;
+    if (const char* w = dbg_value(SET_DBG_WRITER)) {   // (debug.writer=<hex>: buffer copies over it)
+        const uint64_t at = strtoull(w, nullptr, 16);
+        if (dst <= at && at < dst + size)
+            logf("direct: writer: present %llu, copy %#llx -> %#llx (%#llx bytes) in a list of kind %u (lr %#llx)",
+                 (unsigned long long)present_count(), (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size,
+                 l->info.kind, (unsigned long long)l->info.lr);
     }
-    nvn_p_clear_buf p{};
-    std::memcpy(&p, data, std::min<size_t>(sizeof p, size));
+    if (!size || !claims_span(l, CU_COPY_SRC, src, size, sb, so) || !claims_span(l, CU_COPY_DST, dst, size, db, dof)) {
+        if (size)
+            strict_event("buffer copies skipped (not in a region)", "copy %#llx -> %#llx (%#llx bytes), list kind %u lr %#llx",
+                         (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size, l->info.kind,
+                         (unsigned long long)l->info.lr);
+        return bump(me().buf_ops[1]);
+    }
+    VkCommandBuffer cb = cmd(l);
+    const VkBufferCopy r{so, dof, size};
+    pCopyBuffer(cb, sb, db, 1, &r);
+    l->wait |= kAfterTransfer;
+    bump(me().buf_ops[0]);
+}
+
+void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, CmdOf cmd) {
+    load_functions();
     VkBuffer db;
     VkDeviceSize dof;
-    if (!p.size || (p.dst & 3) || (p.size & 3) || !claims_span(l, CU_FILL, p.dst, p.size, db, dof)) {
-        if (p.size)
+    if (!size || (dst & 3) || (size & 3) || !claims_span(l, CU_FILL, dst, size, db, dof)) {
+        if (size)
             strict_event("buffer clears skipped (unaligned or not in a region)", "clear %#llx (%#llx bytes), list kind %u lr %#llx",
-                         (unsigned long long)p.dst, (unsigned long long)p.size, l->info.kind, (unsigned long long)l->info.lr);
+                         (unsigned long long)dst, (unsigned long long)size, l->info.kind, (unsigned long long)l->info.lr);
         return bump(me().buf_ops[3]);
     }
     VkCommandBuffer cb = cmd(l);
-    pFillBuffer(cb, db, dof, p.size, p.value);
+    pFillBuffer(cb, db, dof, size, value);
     l->wait |= kAfterTransfer;
     bump(me().buf_ops[2]);
 }
@@ -1304,7 +1284,7 @@ void compute_list_submitted(const List* l) {
         const List* x = work.back();
         work.pop_back();
         for (const FrameOp& o : x->ops)
-            if (o.op == NOP_CALL && o.callee) work.push_back(o.callee);
+            if (o.kind == FrameOpKind::Call && o.callee) work.push_back(o.callee);
         if (!x->cctx || x->cctx->fixups.empty()) continue;
         for (const ListComp::Fixup& f : x->cctx->fixups) {
             uint64_t h = 0;

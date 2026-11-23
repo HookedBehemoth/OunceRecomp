@@ -7,7 +7,7 @@ use regex::Regex;
 use std::path::PathBuf;
 
 /// The direct typed Vulkan command ABI (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp): every slot is covered
-/// and non-null, and invoking any unimplemented stub terminates fatally with exit code 88.
+/// and non-null, per-frame lists execute directly without packet buffering, and load-time packets replay faithfully.
 #[test]
 fn gpu_cmd_api() {
     let t = Tmp::new("gpu-cmd-api");
@@ -21,8 +21,23 @@ fn gpu_cmd_api() {
         &t.join("fixture"),
     );
     run(&mut clean(&exe));
-    let out = output(clean(&exe).arg("stub"));
-    assert_eq!(out.status.code(), Some(88), "stub did not exit fatally with code 88: {:?}", out.status);
+}
+
+/// Direct host command-handle table (runtime/nvn_handles.c): publish, lock-free lookup, control-memory range
+/// retirement, ABA-safe generation bumps, and explicit handle finalization.
+#[test]
+fn command_handles() {
+    let t = Tmp::new("nvn-handles");
+    let exe = compile(
+        &cc(),
+        &["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror",
+          &inc("runtime"), &inc("runtime/os"),
+          fixture_path("nvn_handles_test.c").to_str().unwrap(),
+          path("runtime/nvn_handles.c").to_str().unwrap(),
+          path("runtime/os/os_linux.c").to_str().unwrap()],
+        &t.join("fixture"),
+    );
+    run(&mut clean(&exe));
 }
 
 /// writes text as name into t and compiles it: flags, the source, then tail (more sources, libraries)

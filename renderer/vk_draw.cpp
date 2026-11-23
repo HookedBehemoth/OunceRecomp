@@ -669,7 +669,7 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
     if (u.index == 0 || u.index == 2 || u.index == kRootBank) return bank_copy(l, x, u.stage, u.index, u.bytes, a) ? R_DRAWN : R_ARENA;
     if (u.index == 1) return a = p.c1[u.stage] ? p.c1[u.stage] : zero_address, R_DRAWN;
     if (u.index >= 3 + 16) return a = zero_address, R_DRAWN;
-    const nvn_p_bind_buf& b = x.s.ubo[u.stage][u.index - 3];
+    const BufBind& b = x.s.ubo[u.stage][u.index - 3];
     if (!b.addr) return a = zero_address, R_DRAWN;
     const uint64_t size = std::max<uint64_t>(b.size, 16);
     // (a program that may read past the bound range reads the guest memory after it through the address, where Maxwell reads
@@ -762,7 +762,7 @@ struct PtrBanks {
 bool ptr_word(const ListDraw& x, const DrawProg::PtrWord& w, uint64_t& a, uint32_t& size, PtrBanks& pb) {
     uint32_t v[3]{};
     if (w.bank >= 3 && w.bank < 3 + 16) {
-        const nvn_p_bind_buf& b = x.s.ubo[w.stage][w.bank - 3];
+        const BufBind& b = x.s.ubo[w.stage][w.bank - 3];
         if (!b.addr || !host->nvn_read(b.addr + w.offset, v, 12)) return false;
     } else if (w.bank == 0) {
         if (w.offset + 12u > 0xA00) return false;
@@ -789,7 +789,7 @@ void pointer_census(const ListDraw& x, const DrawProg& p) {
     for (int st = 0; st < 8; st++)
         if (p.global_stages >> st & 1)
             for (int i = 0; i < 16; i++) {
-                const nvn_p_bind_buf& b = x.s.ssbo[st][i];
+                const BufBind& b = x.s.ssbo[st][i];
                 if (!b.addr || !b.size || b.size > 0x100) continue;
                 uint64_t w[32]{};
                 if (!host->nvn_read(b.addr, w, b.size & ~7ull)) continue;
@@ -810,7 +810,7 @@ Reason bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
         for (int st = 0; st < 8; st++)   // (the storage buffers its stages reach by address: in their claims' regions)
             for (uint32_t m = p.ssbo_slots[st]; m; m &= m - 1) {
                 const int i = std::countr_zero(m);
-                const nvn_p_bind_buf& b = x.s.ssbo[st][i];
+                const BufBind& b = x.s.ssbo[st][i];
                 VkDeviceAddress unused;
                 if (b.addr && !claims_address(l, p.ssbo_written[st] >> i & 1 ? CU_STORAGE_WRITTEN : CU_STORAGE, b.addr,
                                               std::max<uint64_t>(b.size, 16), unused))
@@ -945,7 +945,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
         for (int st = 0; st < kStages && k < 7000; st++)   // (M4f: the storage buffers read, and the pointers a small one holds: bound or not)
             for (uint32_t m = p->ssbo_slots[st]; m && k < 7000; m &= m - 1) {
                 const int i = std::countr_zero(m);
-                const nvn_p_bind_buf& sb = s.ssbo[st][i];
+                const BufBind& sb = s.ssbo[st][i];
                 k += std::snprintf(b + k, sizeof b - k, " s%d.%d=%#llx+%#llx", st, i, (unsigned long long)sb.addr, (unsigned long long)sb.size);
                 if (!sb.addr || !sb.size || sb.size > 0x40) continue;
                 uint64_t w[8]{};
@@ -1046,51 +1046,53 @@ std::vector<std::pair<uint64_t, uint64_t>> meshlog_gpu;   // (M4a: the frame's i
 constexpr uint32_t kSentinel = 0x5a5a0000;
 bool meshlog_later() { return meshlog_at() >= 0 && (int64_t)present_count() == meshlog_at() + 120; }
 bool meshlog_next() { return meshlog_at() >= 0 && (int64_t)present_count() == meshlog_at() + 1; }
-void mesh_log(const List* l, uint32_t op, const nvn_p_draw_indirect& dn, const nvn_p_draw_mesh& dm) {
-    if (op == NOP_DRAW_MESH && dm.kind != 0 && meshlog_later()) {
+void mesh_log(const List* l, const DrawCmd& dc) {
+    const bool is_mesh = dc.kind == DrawCmd::Mesh;
+    const bool is_ind = dc.kind == DrawCmd::Indirect;
+    if (is_mesh && dc.mesh_kind != 0 && meshlog_later()) {
         uint32_t w[4]{};
-        host->nvn_read(dm.indirect, w, sizeof w);
+        host->nvn_read(dc.indirect, w, sizeof w);
         std::lock_guard lk(meshlog_mu);
         for (const uint64_t r : meshlog_recs)
-            if (r == dm.indirect) logf("direct: meshlog record %#llx 120 presents later: %u %u %#x %u (%s)", (unsigned long long)r, w[0], w[1], w[2], w[3],
+            if (r == dc.indirect) logf("direct: meshlog record %#llx 120 presents later: %u %u %#x %u (%s)", (unsigned long long)r, w[0], w[1], w[2], w[3],
                                        (w[2] & 0xffff0000u) == kSentinel ? "the sentinel stayed: no CPU reset" : "reset since");
     }
-    if ((op != NOP_DRAW_INDIRECT && op != NOP_DRAW_MESH) || !meshlog_on()) return;
-    if (op == NOP_DRAW_MESH && dm.kind != 0) {   // (M4a: read again once the GPU has run the frame: draw_meshlog_after)
+    if ((!is_ind && !is_mesh) || !meshlog_on()) return;
+    if (is_mesh && dc.mesh_kind != 0) {   // (M4a: read again once the GPU has run the frame: draw_meshlog_after)
         std::lock_guard lk(meshlog_mu);
-        meshlog_gpu.push_back({dm.indirect, l->dctx ? l->dctx->s.prog.serial : 0});
+        meshlog_gpu.push_back({dc.indirect, l->dctx ? l->dctx->s.prog.serial : 0});
     }
     static std::atomic<int> n{0};
     if (n++ > 3000) return;
     char prog[256];
     shader_describe(l->dctx->s, prog, sizeof prog);
-    if (op == NOP_DRAW_INDIRECT) {
+    if (is_ind) {
         uint32_t w[5]{}, c = 0;
-        host->nvn_read(dn.indirect, w, sizeof w);
-        if (dn.count_addr) host->nvn_read(dn.count_addr, &c, 4);
+        host->nvn_read(dc.indirect, w, sizeof w);
+        if (dc.count_addr) host->nvn_read(dc.count_addr, &c, 4);
         return logf("direct: meshlog indirect %s prim %d max %d stride %d at %#llx count %#llx (%u): %u %u %u %u %u; list kind %u lr %#llx; %s",
-                    dn.indexed ? "elements" : "arrays", dn.prim, dn.max, dn.stride, (unsigned long long)dn.indirect, (unsigned long long)dn.count_addr,
+                    dc.indexed ? "elements" : "arrays", dc.prim, dc.max_draws, dc.stride, (unsigned long long)dc.indirect, (unsigned long long)dc.count_addr,
                     c, w[0], w[1], w[2], w[3], w[4], l->info.kind, (unsigned long long)l->info.lr, prog);
     }
-    if (dm.kind == 0)
-        return logf("direct: meshlog mesh direct first %d count %d (%d); list kind %u lr %#llx; %s", dm.x, dm.y, dm.z, l->info.kind,
+    if (dc.mesh_kind == 0)
+        return logf("direct: meshlog mesh direct first %d count %d (%d); list kind %u lr %#llx; %s", dc.x, dc.y, dc.z, l->info.kind,
                     (unsigned long long)l->info.lr, prog);
     uint32_t w[8]{}, c = 0;
-    host->nvn_read(dm.indirect, w, sizeof w);
-    if (dm.count_addr) host->nvn_read(dm.count_addr, &c, 4);
+    host->nvn_read(dc.indirect, w, sizeof w);
+    if (dc.count_addr) host->nvn_read(dc.count_addr, &c, 4);
     if (!w[1] && !w[2]) {   // (not a patched record: the sentinel)
         std::lock_guard lk(meshlog_mu);
-        if (std::find(meshlog_recs.begin(), meshlog_recs.end(), dm.indirect) == meshlog_recs.end() && meshlog_recs.size() < 64) {
-            meshlog_recs.push_back(dm.indirect);
+        if (std::find(meshlog_recs.begin(), meshlog_recs.end(), dc.indirect) == meshlog_recs.end() && meshlog_recs.size() < 64) {
+            meshlog_recs.push_back(dc.indirect);
             const uint32_t v = kSentinel | (uint32_t)meshlog_recs.size();
-            host->nvn_write(dm.indirect + 8, &v, 4);
+            host->nvn_write(dc.indirect + 8, &v, 4);
         }
     }
     logf("direct: meshlog mesh indirect kind %d max %d stride %d at %#llx count %#llx (%u): %u %u %u %u | %u %u %u %u; list kind %u lr %#llx; %s",
-         dm.kind, dm.max, dm.stride, (unsigned long long)dm.indirect, (unsigned long long)dm.count_addr, c, w[0], w[1], w[2], w[3], w[4], w[5],
+         dc.mesh_kind, dc.max_draws, dc.stride, (unsigned long long)dc.indirect, (unsigned long long)dc.count_addr, c, w[0], w[1], w[2], w[3], w[4], w[5],
          w[6], w[7], l->info.kind, (unsigned long long)l->info.lr, prog);
 }
-void dispatch_log(const List* l, uint32_t op, const void* data, uint32_t size) {
+void dispatch_log_impl(const List* l, bool indirect, int gx, int gy, int gz, uint64_t addr) {
     if (meshlog_next() && l->dctx) {   // (a pointer into the frame's unpatched argument records in a uniform or storage buffer it binds)
         std::vector<uint64_t> recs;
         {
@@ -1100,7 +1102,7 @@ void dispatch_log(const List* l, uint32_t op, const void* data, uint32_t size) {
         const DState& s = l->dctx->s;
         for (int kind = 0; kind < 2; kind++)
             for (int i = 0; i < 16; i++) {
-                const nvn_p_bind_buf& b = (kind ? s.ssbo : s.ubo)[5][i];
+                const BufBind& b = (kind ? s.ssbo : s.ubo)[5][i];
                 if (!b.addr || !b.size) continue;
                 std::vector<uint64_t> q((size_t)std::min<uint64_t>(b.size, kind ? 0x400 : 0x10000) / 8);
                 if (q.empty() || !host->nvn_read(b.addr, q.data(), q.size() * 8)) continue;
@@ -1121,13 +1123,8 @@ void dispatch_log(const List* l, uint32_t op, const void* data, uint32_t size) {
     char b[4096];
     shader_describe(s, b, 512);
     int k = (int)std::strlen(b);
-    uint32_t g[3]{};
-    if (op == NOP_DISPATCH) std::memcpy(g, data, std::min<size_t>(sizeof g, size));
-    else if (size >= 8) {
-        uint64_t a;
-        std::memcpy(&a, data, 8);
-        k += std::snprintf(b + k, sizeof b - k, " indirect at %#llx", (unsigned long long)a);
-    }
+    uint32_t g[3]{(uint32_t)gx, (uint32_t)gy, (uint32_t)gz};
+    if (indirect) k += std::snprintf(b + k, sizeof b - k, " indirect at %#llx", (unsigned long long)addr);
     for (int i = 0; i < 16 && k < 3800; i++)
         if (s.ssbo[5][i].addr) k += std::snprintf(b + k, sizeof b - k, " s%d=%#llx+%#llx", i, (unsigned long long)s.ssbo[5][i].addr, (unsigned long long)s.ssbo[5][i].size);
     for (int i = 0; i < 16 && k < 3800; i++)
@@ -1139,40 +1136,27 @@ void dispatch_log(const List* l, uint32_t op, const void* data, uint32_t size) {
 
 bool draw_log_frame() { return drawlog_on(); }
 
-void draw_state(List* l, uint32_t op, const void* data, uint32_t size) {
-    switch (op) {   // (vk_state.cpp's ops: a list's state is made at its first one)
-    case NOP_VIEWPORTS: case NOP_SCISSOR: case NOP_DEPTH_RANGE: case NOP_BIND_PROGRAM: case NOP_BIND_STATE: case NOP_BIND_VATTR:
-    case NOP_BIND_VSTREAM: case NOP_BIND_VBUF: case NOP_BIND_BUFS: case NOP_BIND_UBO: case NOP_BIND_SSBO: case NOP_BIND_TEX:
-    case NOP_BIND_SAMP: case NOP_BIND_IMG: case NOP_STENCIL: case NOP_POLY_OFFSET: case NOP_BLEND_COLOR: case NOP_PRIMITIVE_RESTART:
-    case NOP_DEPTH_CLAMP: case NOP_RASTER_DISCARD: case NOP_RENDER_ENABLE: case NOP_RENDER_COND: case NOP_PUSH_CONST:
-        state_emit(ctx(l).s, op, data, size);
-        return;
-    case NOP_DISPATCH: case NOP_DISPATCH_INDIRECT: dispatch_log(l, op, data, size); return;
-    case NOP_CLEAR_BUF: case NOP_COPY_B2B:   // (debug.meshlog= who clears or copies argument records)
-        if (meshlog_on() && size >= 24) {
-            uint64_t w[3]{};
-            std::memcpy(w, data, std::min<size_t>(sizeof w, size));
-            logf("direct: meshlog %s %#llx %#llx %#llx in list kind %u lr %#llx", op == NOP_CLEAR_BUF ? "clear buffer (dst, size, value)" : "copy buffer",
-                 (unsigned long long)w[0], (unsigned long long)w[1], (unsigned long long)w[2], l->info.kind, (unsigned long long)l->info.lr);
-        }
-        return;
-    case NOP_UPDATE_UB: {   // (the bytes kept for the list's later draws: plan, Data a draw reads)
-        nvn_p_update_ub u;
-        if (size < sizeof u) return;
-        std::memcpy(&u, data, sizeof u);
-        const uint64_t n = std::min<uint64_t>(u.size, size - sizeof u);
-        if (meshlog_on())
-            logf("direct: meshlog update buffer %#llx +%llu in list kind %u lr %#llx", (unsigned long long)u.dst, (unsigned long long)n,
-                 l->info.kind, (unsigned long long)l->info.lr);
-        ListDraw& x = ctx(l);
-        x.updates.push_back({u.dst, (uint32_t)n, (uint32_t)x.update_bytes.size()});
-        x.update_bytes.insert(x.update_bytes.end(), (const uint8_t*)data + sizeof u, (const uint8_t*)data + sizeof u + n);
-        x.s.ubo_gen++;
-        st_ub_updates.add(0);
-        return;
-    }
-    default: return;
-    }
+DState& draw_state_mut(List* l) { return ctx(l).s; }
+
+void draw_log_dispatch(const List* l, bool indirect, int x, int y, int z, uint64_t addr) {
+    dispatch_log_impl(l, indirect, x, y, z, addr);
+}
+
+void draw_log_buffer_op(const List* l, bool is_clear, uint64_t a, uint64_t b, uint64_t c) {
+    if (meshlog_on())
+        logf("direct: meshlog %s %#llx %#llx %#llx in list kind %u lr %#llx", is_clear ? "clear buffer (dst, size, value)" : "copy buffer",
+             (unsigned long long)a, (unsigned long long)b, (unsigned long long)c, l->info.kind, (unsigned long long)l->info.lr);
+}
+
+void draw_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void* data) {
+    if (meshlog_on())
+        logf("direct: meshlog update buffer %#llx +%llu in list kind %u lr %#llx", (unsigned long long)dst, (unsigned long long)size,
+             l->info.kind, (unsigned long long)l->info.lr);
+    ListDraw& x = ctx(l);
+    x.updates.push_back({dst, (uint32_t)size, (uint32_t)x.update_bytes.size()});
+    if (size && data) x.update_bytes.insert(x.update_bytes.end(), (const uint8_t*)data, (const uint8_t*)data + size);
+    x.s.ubo_gen++;
+    st_ub_updates.add(0);
 }
 
 void draw_list_free(List* l) {
@@ -1181,7 +1165,7 @@ void draw_list_free(List* l) {
     l->dctx = nullptr;
 }
 
-void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recording) {
+void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     // (M3b: the draw path's own timer on the time-stamp counter, converted at draw_log: two host clock calls a draw were 5% of it)
     struct Timer {
         uint64_t t0 = __builtin_ia32_rdtsc();
@@ -1190,22 +1174,14 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
     if (!pool_on()) return count(l, R_NOT_GRAPHICS);
     ListDraw& x = ctx(l);
     const DState& s = x.s;
-    // (M4b: the draw's kind: arrays, elements, either indirect (with a count or not), or mesh (direct or indirect))
-    const bool mesh = op == NOP_DRAW_MESH, ind = op == NOP_DRAW_INDIRECT;
-    nvn_p_draw dr{};
-    nvn_p_draw_idx di{};
-    nvn_p_draw_indirect dn{};
-    nvn_p_draw_mesh dm{};
-    if (op == NOP_DRAW) std::memcpy(&dr, data, std::min<size_t>(sizeof dr, size));
-    else if (op == NOP_DRAW_IDX) std::memcpy(&di, data, std::min<size_t>(sizeof di, size));
-    else if (ind) std::memcpy(&dn, data, std::min<size_t>(sizeof dn, size));
-    else std::memcpy(&dm, data, std::min<size_t>(sizeof dm, size));
-    const bool indexed = op == NOP_DRAW_IDX || (ind && dn.indexed);
-    const bool mesh_ind = mesh && dm.kind != 0;
-    mesh_log(l, op, dn, dm);
+    const bool mesh = dc.kind == DrawCmd::Mesh, ind = dc.kind == DrawCmd::Indirect;
+    const bool is_elements = dc.kind == DrawCmd::Elements;
+    const bool indexed = is_elements || (ind && dc.indexed);
+    const bool mesh_ind = mesh && dc.mesh_kind != 0;
+    mesh_log(l, dc);
     if (mesh && !caps.mesh) return count(l, R_MESH);
-    const int prim = op == NOP_DRAW ? dr.prim : op == NOP_DRAW_IDX ? di.prim : ind ? dn.prim : NVN_DRAW_PRIMITIVE_TRIANGLES;
-    const int itype = op == NOP_DRAW_IDX ? di.itype : dn.itype;
+    const int prim = mesh ? NVN_DRAW_PRIMITIVE_TRIANGLES : dc.prim;
+    const int itype = dc.itype;
     const PassRec& p = l->pass;
     const bool records = l->rec;   // (M3a: jobs with their pass's formats too)
     if (records && !p.noted) return count(l, R_NO_TARGETS);
@@ -1290,7 +1266,7 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
     if (indexed) {
         // (an indirect draw's index count is the GPU's: the index buffer from its address to its window's end)
         const uint32_t unit = itype == 0 ? 1 : itype == 1 ? 2 : 4;
-        const uint64_t at = ind ? dn.ibuf : di.ibuf, bytes = ind ? unit : (uint64_t)std::max(di.count, 1) * unit;
+        const uint64_t at = dc.ibuf, bytes = ind ? unit : (uint64_t)std::max(dc.count, 1) * unit;
         if (!span_of(l, CU_INDEX, x.ib_span, at, bytes, ib, io)) return count(l, R_INDEX_MEM);
         it = itype == 0 ? VK_INDEX_TYPE_UINT8 : itype == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
     }
@@ -1298,15 +1274,15 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
     VkBuffer ab = VK_NULL_HANDLE, cntb = VK_NULL_HANDLE;
     VkDeviceSize ao = 0, cnto = 0;
     uint32_t nargs = 1, stride = 16;
-    const uint64_t count_addr = ind ? dn.count_addr : mesh_ind ? dm.count_addr : 0;
-    if (mesh_ind && prog->task && (count_addr || std::max(dm.max, 1) > 1)) return count(l, R_TASK_MULTI);   // (M4c: none seen)
+    const uint64_t count_addr = (ind || mesh_ind) ? dc.count_addr : 0;
+    if (mesh_ind && prog->task && (count_addr || std::max(dc.max_draws, 1) > 1)) return count(l, R_TASK_MULTI);   // (M4c: none seen)
     if (ind || mesh_ind) {
-        const uint32_t rec = ind ? (dn.indexed ? 20u : 16u) : 12u;
-        nargs = (uint32_t)std::clamp(ind ? dn.max : dm.max, 1, 1 << 16);
-        stride = (uint32_t)(ind ? dn.stride : dm.stride);
+        const uint32_t rec = ind ? (dc.indexed ? 20u : 16u) : 12u;
+        nargs = (uint32_t)std::clamp(dc.max_draws, 1, 1 << 16);
+        stride = (uint32_t)dc.stride;
         if (nargs == 1 && stride < rec) stride = std::max(rec, 16u);   // (one record: Vulkan does not read the stride)
         if (stride < rec || (stride & 3)) return count(l, mesh ? R_MESH_STRIDE : R_ARGS_MEM);
-        if (!claims_span(l, CU_INDIRECT, ind ? dn.indirect : dm.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao)) return count(l, R_ARGS_MEM);
+        if (!claims_span(l, CU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao)) return count(l, R_ARGS_MEM);
         if (count_addr && !claims_span(l, CU_INDIRECT, count_addr, 4, cntb, cnto)) return count(l, R_ARGS_MEM);
     }
     {   // (M4b: a storage buffer slot the program reads that nothing bound in this list: read as the null window, counted)
@@ -1338,7 +1314,7 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
             std::memcpy(push, ra, sizeof ra);
         }
         if (mesh) {   // (NVN draws mesh workgroups [first, first + count); an indirect one's records have no first: 0)
-            const uint32_t first = mesh_ind ? 0u : (uint32_t)dm.x;
+            const uint32_t first = mesh_ind ? 0u : (uint32_t)dc.x;
             std::memcpy(push + kMeshFirstPush, &first, 4);
             if (first && !prog->task) bump(me().mesh_first);   // (M4b: a direct mesh draw from a first past 0: counted, see the report)
         }
@@ -1348,7 +1324,7 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
     VkDeviceSize task_ho = 0;
     if (prog->task) {
         const char* twhy = nullptr;
-        if (!task_step(l, *prog, mesh_ind, dm.indirect, mesh_ind ? 0u : (uint32_t)std::max(dm.x, 0), mesh_ind ? 0u : (uint32_t)std::max(dm.y, 0),
+        if (!task_step(l, *prog, mesh_ind, dc.indirect, mesh_ind ? 0u : (uint32_t)std::max(dc.x, 0), mesh_ind ? 0u : (uint32_t)std::max(dc.y, 0),
                        push, task_hb, task_ho, twhy)) {
             static std::atomic<int> told{0};
             if (told++ < 20) logf("direct: task+mesh draw of %016llx not drawn: %s", (unsigned long long)prog->key, twhy ? twhy : "?");
@@ -1419,9 +1395,9 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
                  l->info.kind, (unsigned long long)l->info.lr, (unsigned long long)present_count());
         drawlog(l, gated ? (prog->task ? mesh_ind ? "drawn gated task+mesh indirect" : "drawn gated task+mesh" : mesh_ind ? "drawn gated mesh indirect" : "drawn gated mesh")
                          : (prog->task ? mesh_ind ? "drawn task+mesh indirect" : "drawn task+mesh" : mesh_ind ? "drawn mesh indirect" : "drawn mesh"), prog, &x.dyn,
-                mesh_ind ? nargs : (uint32_t)dm.y);
+                mesh_ind ? nargs : (uint32_t)dc.y);
         const uint32_t mk = marks_on() ? mark_before(cb, prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw", prog->key,
-                                                     l->info.kind, l->info.lr, mesh_ind ? nargs : (uint32_t)dm.y, 0) : 0;   // (M6c: debug.marks)
+                                                     l->info.kind, l->info.lr, mesh_ind ? nargs : (uint32_t)dc.y, 0) : 0;   // (M6c: debug.marks)
         if (marks_on() && prog->task) mark_header(mk, task_last_header);
         // (debug.tmwait= a framebuffer-local barrier before every task+mesh draw, so that no two task+mesh draws' mesh stages
         // overlap; a lever for a mesh stage that hangs the device, which the translator's late scheduling is meant to prevent)
@@ -1440,9 +1416,9 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
         static const bool tm_wait = dbg(SET_DBG_TMWAIT);
         if (prog->task && tm_wait) apart(), sub(l, R_TASK_APART);
         const uint32_t ps = pstats_on() ? pstat_before(cb, pstat_what(l, *prog, prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw",
-                                                                      mesh_ind ? nargs : (uint32_t)std::max(dm.y, 0), 1, gated)) : ~0u;   // 
+                                                                      mesh_ind ? nargs : (uint32_t)std::max(dc.y, 0), 1, gated)) : ~0u;   // 
         if (prog->task) vkCmdDrawMeshTasksIndirectEXT(cb, task_hb, task_ho, 1, 16);   // (M4c: the groups the task step placed)
-        else if (!mesh_ind) vkCmdDrawMeshTasksEXT(cb, (uint32_t)std::max(dm.y, 0), 1, 1);
+        else if (!mesh_ind) vkCmdDrawMeshTasksEXT(cb, (uint32_t)std::max(dc.y, 0), 1, 1);
         else if (cntb) vkCmdDrawMeshTasksIndirectCountEXT(cb, ab, ao, cntb, cnto, nargs, stride);
         else vkCmdDrawMeshTasksIndirectEXT(cb, ab, ao, nargs, stride);
         if (pstats_on()) pstat_after(cb, ps);
@@ -1456,20 +1432,20 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
     }
     drawlog(l, gated ? (ind ? "drawn gated indirect" : indexed ? "drawn gated indexed" : "drawn gated") : (ind ? "drawn indirect" : indexed ? "drawn indexed" : "drawn"),
             prog, &x.dyn,
-            ind ? nargs : op == NOP_DRAW_IDX ? (uint32_t)di.count : (uint32_t)dr.count);
+            ind ? nargs : (uint32_t)dc.count);
     if (ind && drawlog_on()) {
         uint32_t w[5]{};
-        host->nvn_read(dn.indirect, w, sizeof w);
+        host->nvn_read(dc.indirect, w, sizeof w);
         logf("direct: drawlog indirect: arguments %#llx (stride %u, count at %#llx; %u %u %u %u %u when recorded), indices %#llx",
-             (unsigned long long)dn.indirect, stride, (unsigned long long)count_addr, w[0], w[1], w[2], w[3], w[4],
-             indexed ? (unsigned long long)dn.ibuf : 0ull);
+             (unsigned long long)dc.indirect, stride, (unsigned long long)count_addr, w[0], w[1], w[2], w[3], w[4],
+             indexed ? (unsigned long long)dc.ibuf : 0ull);
     }
     const uint32_t mk = marks_on() ? mark_before(cb, ind ? "draw indirect" : indexed ? "draw indexed" : "draw", prog->key, l->info.kind, l->info.lr,
-                                                 ind ? nargs : op == NOP_DRAW_IDX ? (uint32_t)di.count : (uint32_t)dr.count,
-                                                 ind ? 0 : (uint32_t)std::max(1, op == NOP_DRAW_IDX ? di.instances : dr.instances)) : 0;   // 
+                                                 ind ? nargs : (uint32_t)dc.count,
+                                                 ind ? 0 : (uint32_t)std::max(1, dc.instances)) : 0;   // 
     const uint32_t ps = pstats_on() ? pstat_before(cb, pstat_what(l, *prog, ind ? "draw indirect" : indexed ? "draw indexed" : "draw",
-                                                                  ind ? nargs : op == NOP_DRAW_IDX ? (uint32_t)di.count : (uint32_t)dr.count,
-                                                                  ind ? 0 : (uint32_t)std::max(1, op == NOP_DRAW_IDX ? di.instances : dr.instances), gated))
+                                                                  ind ? nargs : (uint32_t)dc.count,
+                                                                  ind ? 0 : (uint32_t)std::max(1, dc.instances), gated))
                                     : ~0u;   // (M6h: debug.pstats)
     if (ind) {   // (the game's records are VkDrawIndirectCommand / VkDrawIndexedIndirectCommand: fallbacks.md 2a)
         if (indexed) {
@@ -1479,10 +1455,10 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
             if (cntb) vkCmdDrawIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride);
             else vkCmdDrawIndirect(cb, ab, ao, nargs, stride);
         }
-    } else if (op == NOP_DRAW_IDX) {
-        vkCmdDrawIndexed(cb, (uint32_t)di.count, (uint32_t)std::max(1, di.instances), 0, di.base_vertex, (uint32_t)di.base_instance);
+    } else if (is_elements) {
+        vkCmdDrawIndexed(cb, (uint32_t)dc.count, (uint32_t)std::max(1, dc.instances), 0, dc.base_vertex, (uint32_t)dc.base_instance);
     } else {
-        vkCmdDraw(cb, (uint32_t)dr.count, (uint32_t)std::max(1, dr.instances), (uint32_t)dr.first, (uint32_t)dr.base_instance);
+        vkCmdDraw(cb, (uint32_t)dc.count, (uint32_t)std::max(1, dc.instances), (uint32_t)dc.first, (uint32_t)dc.base_instance);
     }
     if (pstats_on()) pstat_after(cb, ps);
     if (marks_on()) mark_after(cb, mk);
@@ -1506,7 +1482,7 @@ void draw_list_submitted(const List* l) {
         const List* x = work.back();
         work.pop_back();
         for (const FrameOp& o : x->ops)
-            if (o.op == NOP_CALL && o.callee) work.push_back(o.callee);
+            if (o.kind == FrameOpKind::Call && o.callee) work.push_back(o.callee);
         if (!x->dctx || x->dctx->fixups.empty()) continue;
         for (const Fixup& f : x->dctx->fixups) {
             uint64_t h = 0;

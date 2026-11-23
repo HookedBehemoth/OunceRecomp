@@ -1,23 +1,108 @@
-/* Game-free check of the direct typed Vulkan command ABI (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp):
+/* Game-free check of the Stage 2 direct typed Vulkan command ABI (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp):
    - every field of GpuCmdApi is covered by GPU_CMD_API_ENTRIES (exact pointer-slot count match);
    - gpu_cmd_api() returns a complete table with zero NULL entries;
-   - calling a stubbed entry point exits fatally with code 88 (never silently returns). */
-#include <assert.h>
-#include <stddef.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "gpu_cmd_api.h"
-#include "vk_api.h"
+   - direct per-frame recording calls straight into typed pass/draw/state/compute functions (zero packet buffering);
+   - packet recording (l->packet = true) buffers compact typed commands and cmd_replay_packet replays them faithfully;
+   - null list pointer is counted as a bad op without crashing. */
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
-/* Minimal stand-ins for vk_cmd_api.cpp's renderer/os symbols */
-extern "C" void os_exit(int code) { _Exit(code); }
+#include "gpu_cmd_api.h"
+#include "vk_compute.h"
+#include "vk_draw.h"
+#include "vk_lists.h"
+#include "vk_pass.h"
+#include "vk_state.h"
+
 namespace hsd {
 const MkwVkHost* host = nullptr;
 void logf(const char* fmt, ...) { (void)fmt; }
+
+static DState g_state;
+static int g_draws, g_dispatches, g_barriers, g_cuts, g_rt_sets, g_bad_ops, g_ub_updates, g_buf_clears;
+static int g_last_prim, g_last_count;
+static uint64_t g_last_ibuf, g_last_ub_dst;
+static uint32_t g_last_ub_word;
+
+bool list_cmd_timed() { return false; }
+void list_cmd_ticks(uint32_t, uint64_t) {}
+void list_bad_op() { g_bad_ops++; }
+
+DState& draw_state_mut(List*) { return g_state; }
+void draw_update_uniform_buffer(List*, uint64_t dst, uint64_t size, const void* data) {
+    g_ub_updates++;
+    g_last_ub_dst = dst;
+    if (size >= 4 && data) std::memcpy(&g_last_ub_word, data, 4);
+}
+void draw_log_dispatch(const List*, bool, int, int, int, uint64_t) {}
+void draw_log_buffer_op(const List*, bool, uint64_t, uint64_t, uint64_t) {}
+
+void state_set_viewports(DState& s, int first, int n, const float (*rects)[4]) {
+    if (first == 0 && n > 0 && rects) std::memcpy(s.viewport, rects[0], 16);
+}
+void state_set_scissor(DState& s, int x, int y, int w, int h) { s.scissor[0] = x, s.scissor[1] = y, s.scissor[2] = w, s.scissor[3] = h; }
+void state_set_depth_range(DState& s, float n, float f) { s.depth_near = n, s.depth_far = f; }
+void state_bind_program(DState& s, const nvn_prog* p, int) { if (p) s.prog = *p, s.has_prog = true; }
+void state_bind_blend(DState&, const nvn_blend_st&) {}
+void state_bind_color(DState&, const nvn_color_st&) {}
+void state_bind_channel_mask(DState&, const nvn_chmask_st&) {}
+void state_bind_multisample(DState&, const nvn_ms_st&) {}
+void state_bind_polygon(DState&, const nvn_poly_st&) {}
+void state_bind_depth_stencil(DState&, const nvn_ds_st&) {}
+void state_bind_vertex_attribs(DState&, int, int, const uint32_t*) {}
+void state_bind_vertex_streams(DState&, int, int, const nvn_vs_st*) {}
+void state_bind_vertex_buffers(DState&, int, int, const NVNbufferRange*) {}
+void state_bind_uniform_buffer(DState& s, int st, int sl, uint64_t a, uint64_t sz) { s.ubo[st][sl] = {a, sz}; }
+void state_bind_storage_buffer(DState& s, int st, int sl, uint64_t a, uint64_t sz) { s.ssbo[st][sl] = {a, sz}; }
+void state_bind_buffers_deferred(DState&, bool, int, int, int, uint64_t, const NVNbufferRange*) {}
+void state_bind_handles(DState&, int, int, int, int, uint64_t, const uint64_t*) {}
+void state_push_constants(DState&, uint32_t, uint32_t, uint32_t, const void*) {}
+void state_set_stencil(DState&, int, int, int) {}
+void state_set_polygon_offset(DState&, float, float, float) {}
+void state_set_blend_color(DState&, const float[4]) {}
+void state_set_primitive_restart(DState&, bool) {}
+void state_set_depth_clamp(DState&, bool) {}
+void state_set_rasterizer_discard(DState&, bool) {}
+void state_set_render_enable(DState& s, bool en) { s.render_enabled = en; }
+void state_set_render_enable_conditional(DState& s) { s.conditional = true; }
+
+void compute_bind_program(List*, const nvn_prog*, int) {}
+void compute_bind_uniform_buffer(List*, int, uint64_t, uint64_t) {}
+void compute_bind_storage_buffer(List*, int, uint64_t, uint64_t) {}
+void compute_bind_buffers_deferred(List*, bool, int, int, const NVNbufferRange*) {}
+void compute_bind_handles(List*, int, int, int, uint64_t, const uint64_t*) {}
+void compute_push_constants(List*, uint32_t, uint32_t, const void*) {}
+void compute_update_uniform_buffer(List*, uint64_t, uint64_t) {}
+
+void pass_cut(List*) { g_cuts++; }
+void pass_set_render_targets(List*, int, const nvn_tex* const*, const nvn_view* const*, const nvn_tex*, const nvn_view*) { g_rt_sets++; }
+void pass_clear_color(List*, int, const float[4], int) {}
+void pass_clear_depth_stencil(List*, float, int, int, int) {}
+void pass_clear_texture(List*, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, const void*, int, int) {}
+void pass_barrier(List*, uint32_t) { g_barriers++; }
+void pass_copy_buffer_to_texture(List*, uint64_t, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, int) {}
+void pass_copy_texture_to_buffer(List*, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, uint64_t, int) {}
+void pass_copy_texture_to_texture(List*, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, const nvn_tex*, const nvn_view*, const NVNcopyRegion*, int) {}
+void pass_draw(List*, const DrawCmd& dc) { g_draws++, g_last_prim = dc.prim, g_last_count = dc.count, g_last_ibuf = dc.ibuf; }
+void pass_dispatch(List*, int, int, int) { g_dispatches++; }
+void pass_dispatch_indirect(List*, uint64_t) { g_dispatches++; }
+void pass_copy_buffer_to_buffer(List*, uint64_t, uint64_t, uint64_t) {}
+void pass_clear_buffer(List*, uint64_t, uint64_t, uint32_t) { g_buf_clears++; }
+void pass_report_counter(List*, uint64_t, uint64_t) {}
+void pass_reset_counter(List*, uint64_t) {}
+void pass_set_render_enable(List*, bool) {}
+void pass_set_render_enable_conditional(List*, int, uint64_t) {}
+void pass_set_scissor(List*, int, int, int, int) {}
+void pass_set_viewports(List*, int, int, const float (*)[4]) {}
+void pass_set_copy_row_stride(List*, int64_t) {}
+
 }  // namespace hsd
 
-int main(int argc, char** argv) {
+int main() {
     const GpuCmdApi* api = gpu_cmd_api();
     assert(api != nullptr);
 
@@ -27,9 +112,44 @@ int main(int argc, char** argv) {
 #undef CHECK_ENTRY
     assert(count * sizeof(void (*)(void)) == sizeof(GpuCmdApi));
 
-    if (argc > 1 && strcmp(argv[1], "stub") == 0) {
-        api->draw_elements(nullptr, 4, 1, 6, 0, 0, 1, 0x1000);
-        return 0; /* unreachable: stub must terminate fatally */
-    }
+    /* Null list safely counted as bad op */
+    api->barrier(nullptr, 1);
+    assert(hsd::g_bad_ops == 1);
+
+    /* Direct per-frame list: executes immediately with zero packet buffering */
+    hsd::List direct{};
+    direct.rec = true;
+    direct.packet = false;
+    api->set_render_targets(&direct, 0, nullptr, nullptr, nullptr, nullptr);
+    api->set_scissor(&direct, 10, 20, 300, 400);
+    api->bind_uniform_buffer(&direct, 0, 2, 0x50000000ull, 256);
+    api->draw_elements(&direct, 4, 1, 36, 0, 0, 1, 0x60000000ull);
+    api->signal_event(&direct, 0x70000000ull, 0, 42);
+    api->dispatch_compute(&direct, 8, 4, 1);
+    api->barrier(&direct, 0xff);
+    assert(direct.pkt.empty());
+    assert(hsd::g_rt_sets == 1);
+    assert(hsd::g_draws == 1 && hsd::g_last_prim == 4 && hsd::g_last_count == 36 && hsd::g_last_ibuf == 0x60000000ull);
+    assert(hsd::g_cuts == 1 && direct.ops.size() == 1 && direct.ops[0].kind == hsd::FrameOpKind::SignalEvent && direct.ops[0].value == 42);
+    assert(hsd::g_dispatches == 1 && hsd::g_barriers == 1);
+    assert(hsd::g_state.scissor[0] == 10 && hsd::g_state.scissor[3] == 400);
+    assert(hsd::g_state.ubo[0][2].addr == 0x50000000ull && hsd::g_state.ubo[0][2].size == 256);
+
+    /* Load-time packet list: records typed packet, replays cleanly into a recording list */
+    hsd::List pkt{};
+    pkt.packet = true;
+    const uint32_t ub_word = 0xdeadbeefu;
+    api->update_uniform_buffer(&pkt, 0x80000000ull, 4, &ub_word);
+    api->clear_buffer(&pkt, 0x90000000ull, 16, 7);
+    api->draw_elements(&pkt, 5, 2, 12, 3, 1, 2, 0xa0000000ull);
+    assert(pkt.pkt_ops == 3 && !pkt.pkt.empty());
+    assert(hsd::g_draws == 1 && hsd::g_ub_updates == 0 && hsd::g_buf_clears == 0);
+
+    hsd::cmd_replay_packet(&direct, pkt.pkt.data(), pkt.pkt.size());
+    assert(hsd::g_ub_updates == 1 && hsd::g_last_ub_dst == 0x80000000ull && hsd::g_last_ub_word == 0xdeadbeefu);
+    assert(hsd::g_buf_clears == 1);
+    assert(hsd::g_draws == 2 && hsd::g_last_prim == 5 && hsd::g_last_count == 12 && hsd::g_last_ibuf == 0xa0000000ull);
+
+    puts("PASS: gpu_cmd_api direct recording and load-time packet replay");
     return 0;
 }

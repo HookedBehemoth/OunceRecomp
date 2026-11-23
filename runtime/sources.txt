@@ -36,7 +36,7 @@ nn_vi.c
 nn_video.c
 nvdrv.c
 nvn_layout.c
-nvn_list.c
+nvn_handles.c
 nvn_native.c
 nvn_texels.c
 media/pad_sdl.c

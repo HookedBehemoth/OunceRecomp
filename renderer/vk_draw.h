@@ -14,11 +14,23 @@
 namespace hsd {
 
 struct DState;
-/// A state op of the list (any list: its state is kept from its first one)
+struct DrawCmd {
+    enum Kind : uint8_t { Arrays, Elements, Indirect, Mesh } kind = Arrays;
+    bool indexed = false;
+    int prim = 0, itype = 0;
+    int first = 0, count = 0, base_vertex = 0, base_instance = 0, instances = 0;
+    int max_draws = 0, stride = 0;
+    int mesh_kind = 0, x = 0, y = 0, z = 0;
+    uint64_t ibuf = 0, indirect = 0, count_addr = 0;
+};
 bool draw_log_frame();   // (debug.drawlog's frame)
-void draw_state(List* l, uint32_t op, const void* data, uint32_t size);
-/// A draw op (DRAW, DRAW_IDX, DRAW_INDIRECT, DRAW_MESH); recording: the list's pass is begun in l->cur
-void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recording);
+/// Direct access to the list's draw state (allocated on first use)
+DState& draw_state_mut(List* l);
+void draw_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void* data);
+void draw_log_dispatch(const List* l, bool indirect, int x, int y, int z, uint64_t addr);
+void draw_log_buffer_op(const List* l, bool is_clear, uint64_t a, uint64_t b, uint64_t c);
+/// A draw command; recording: the list's pass is begun in l->cur
+void draw_emit(List* l, const DrawCmd& cmd, bool recording);
 /// The command buffer's state is undefined (a secondary was executed in it): the next draw sets all again
 void draw_invalidate(List* l);
 /// A compute step was recorded in the list's command buffer: its push data replaced the draws' (push data is shared by all

@@ -82,7 +82,6 @@ void rx_load(void) {
     if (!(*(void **)&renderer_fns.field = os_lib_sym(renderer_module, name)))                            \
         hos_fatal(NULL, "rx: %s has no %s", kDirectLib, name);
     DIRECT_FN(list_begin, "gpu_list_begin")
-    DIRECT_FN(emit, "gpu_emit")
     DIRECT_FN(list_call, "gpu_list_call")
     DIRECT_FN(list_end, "gpu_list_end")
     DIRECT_FN(list_released, "gpu_list_released")

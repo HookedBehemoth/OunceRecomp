@@ -454,8 +454,8 @@ bool run(Queue& q, Sub& s, bool& moved) {
             continue;
         }
         const FrameOp& o = *it.op;
-        switch (o.op) {
-        case NOP_SIGNAL_EVENT: {
+        switch (o.kind) {
+        case FrameOpKind::SignalEvent: {
             send_chunk(q, s, false);   // (the work before it on the GPU's queue before any work after its wait)
             uint32_t v = o.value;
             if (o.mode == NVN_EVENT_SIGNAL_MODE_ADD) {
@@ -467,7 +467,7 @@ bool run(Queue& q, Sub& s, bool& moved) {
             st_signals++;
             break;
         }
-        case NOP_WAIT_EVENT: {
+        case FrameOpKind::WaitEvent: {
             uint32_t have = 0;
             host->nvn_read(o.addr, &have, 4);
             if (!event_wait_met(have, o.mode, o.value)) {
@@ -741,7 +741,7 @@ extern "C" MKWVK_EXPORT void gpu_submit(uint64_t queue, void* const* lists, uint
         struct R { static bool any(const List* l, int d) {
             if (l->cap_drawn) return true;
             if (d > 8) return false;
-            for (const FrameOp& o : l->ops) if (o.op == NOP_CALL && o.callee && any(o.callee, d + 1)) return true;
+            for (const FrameOp& o : l->ops) if (o.kind == FrameOpKind::Call && o.callee && any(o.callee, d + 1)) return true;
             for (const Seg& g : l->segs) if (g.callee && any(g.callee, d + 1)) return true;
             return false;
         } };

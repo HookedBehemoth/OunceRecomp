@@ -30,9 +30,8 @@ typedef struct gpu_list_info {
     uint64_t view;        /* GPU_LIST_JOB: the view record (x25 at BeginRecording), for logs only */
 } gpu_list_info;
 
-/* op and payload are renderer/api/rx_nvn.h's records (NOP_*, the payload after the 8-byte header) */
+/* Command recording goes through renderer/api/gpu_cmd_api.h's typed entry points directly. */
 GPU_LIST_EXPORT void *gpu_list_begin(const gpu_list_info *info);                         /* recording thread */
-GPU_LIST_EXPORT void  gpu_emit(void *list, uint32_t op, const void *payload, uint32_t size);   /* recording thread; payload valid during the call */
 GPU_LIST_EXPORT void  gpu_list_call(void *list, void *const *callees, uint32_t n);       /* CallCommands / CopyCommands, in order */
 GPU_LIST_EXPORT void  gpu_list_end(void *list);                                           /* complete; valid until released */
 GPU_LIST_EXPORT void  gpu_list_released(void *list);                                      /* the handle is gone (any thread) */

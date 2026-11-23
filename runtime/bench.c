@@ -11,7 +11,7 @@
 #include "hos.h"
 #include "game_hooks.h"
 #include "bench.h"
-#include "nvn_list.h"
+#include "nvn_handles.h"
 #include "os.h"
 #include "renderer.h"
 #include <stdio.h>
@@ -91,7 +91,6 @@ static gpu_fns bench_real;
         call;                                                                  \
         be_add((int64_t)((double)(__builtin_ia32_rdtsc() - t0_) * tsc_ns));    \
     } while (0)
-static void b_emit(void *list, uint32_t op, const void *payload, uint32_t size) { BENCH_TIMED(bench_real.emit(list, op, payload, size)); }
 static void *b_list_begin(const gpu_list_info *info) { void *r; BENCH_TIMED(r = bench_real.list_begin(info)); return r; }
 static void b_list_call(void *list, void *const *callees, uint32_t n) { BENCH_TIMED(bench_real.list_call(list, callees, n)); }
 static void b_list_end(void *list) { BENCH_TIMED(bench_real.list_end(list)); }
@@ -107,7 +106,7 @@ static void b_pass_inline(void *list, uint64_t key) { BENCH_TIMED(bench_real.pas
 void bench_wrap(gpu_fns *f) {
     wrap_tsc = __builtin_ia32_rdtsc(), wrap_ns = hos_now_ns();
     bench_real = *f;
-    f->emit = b_emit, f->list_begin = b_list_begin, f->list_call = b_list_call, f->list_end = b_list_end;
+    f->list_begin = b_list_begin, f->list_call = b_list_call, f->list_end = b_list_end;
     f->list_released = b_list_released, f->submit = b_submit, f->present_queue = b_present_queue, f->asset_load = b_asset_load;
     f->texels = b_texels, f->pass_inline = b_pass_inline;
 }
@@ -336,8 +335,8 @@ void hos_bench_present(int64_t now) {
     if (state == DONE) return;
     int64_t draws, waiting, jobs;
     rx_stats(&draws, &waiting, &jobs);
-    nvn_list_stats ls;
-    nvn_list_get_stats(&ls);
+    nvn_handle_stats ls;
+    nvn_handle_get_stats(&ls);
     const int64_t reads = __atomic_load_n(&fs_reads, __ATOMIC_RELAXED);
     const double clock = game_clock();
     frames_seen++;

@@ -1,6 +1,6 @@
-/* The direct back end's list calls on the host's side (renderer/api/vk_list_api.h).
-   Direct mode is the only mode (rx_backend.c loads ounce_renderer.so). runtime/nvn_native.c hands every record to the back end through gpu_scratch / gpu_flush, the list's kind from
-   gpu_classify. */
+/* The direct back end's list calls on the host's side (renderer/api/vk_list_api.h + renderer/api/gpu_cmd_api.h).
+   Direct mode is the only mode (rx_backend.c loads ounce_renderer.so). runtime/nvn_native.c calls rx_cmd() directly
+   on the recording thread, with the list's kind from gpu_classify. */
 #ifndef OUNCE_HOST_DIRECT_H
 #define OUNCE_HOST_DIRECT_H
 #include <stdint.h>
@@ -10,7 +10,6 @@
 
 typedef struct {
     void *(*list_begin)(const gpu_list_info *info);
-    void (*emit)(void *list, uint32_t op, const void *payload, uint32_t size);
     void (*list_call)(void *list, void *const *callees, uint32_t n);
     void (*list_end)(void *list);
     void (*list_released)(void *list);
@@ -55,15 +54,8 @@ const GpuCmdApi *rx_cmd(void);
 void gpu_classify(Ctx *c, gpu_list_info *info);
 /* render_lists.c: the kind (GPU_LIST_*) and load kind of the next recording this thread begins */
 void gpu_name_next_list(uint32_t kind, uint32_t load_kind);
-/* render_lists.c: room for a record of size bytes for the command buffer whose open list is *list (NULL: none open), on this
-   thread; the record handed out before it on this thread goes to the back end first. *pending is set while the record
-   waits on this thread for its flush (an EndRecording on another thread finds it set); a record whose command buffer's
-   list changed before its flush is dropped, counted */
-uint8_t *gpu_scratch(void *volatile *list, volatile int32_t *pending, uint32_t size);
-/* render_lists.c: this thread's record that waits, to the back end now (EndRecording, CallCommands, CopyCommands, a submit) */
-void gpu_flush(void);
 
-/* nvn_native.c : the back end's open list of a guest command buffer (this thread's record handed over first) */
+/* nvn_native.c: the back end's open list of a guest command buffer */
 void *cmd_list(uint64_t cmd);
 /* texwatch.c : debug.texwatch, CPU writes into texture storage (diagnosis): nvn_native.c's texture
    initialization and release, nn_fs.c's reads into guest memory, the present's line */

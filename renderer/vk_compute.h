@@ -19,14 +19,22 @@
 
 namespace hsd {
 
-/// Any op of a list that records (its compute state)
-void compute_state(List* l, uint32_t op, const void* data, uint32_t size);
+/// Direct typed compute state updates
+void compute_bind_program(List* l, const nvn_prog* prog, int stages);
+void compute_bind_uniform_buffer(List* l, int slot, uint64_t addr, uint64_t size);
+void compute_bind_storage_buffer(List* l, int slot, uint64_t addr, uint64_t size);
+void compute_bind_buffers_deferred(List* l, bool ssbo, int first, int n, const NVNbufferRange* ranges);
+void compute_bind_handles(List* l, int kind, int first, int n, uint64_t src, const uint64_t* handles);
+void compute_push_constants(List* l, uint32_t offset, uint32_t size, const void* data);
+void compute_update_uniform_buffer(List* l, uint64_t dst, uint64_t size);
 /// The list's command buffer, what waits recorded first (vk_pass.cpp)
 using CmdOf = VkCommandBuffer (*)(List*);
-/// DISPATCH / DISPATCH_INDIRECT in a list that records, its rendering ended
-void compute_dispatch(List* l, uint32_t op, const void* data, uint32_t size, CmdOf cmd);
-/// COPY_B2B / CLEAR_BUF in a list that records, its rendering ended
-void compute_buffer_op(List* l, uint32_t op, const void* data, uint32_t size, CmdOf cmd);
+/// Direct / indirect dispatches in a list that records, its rendering ended
+void compute_dispatch(List* l, int x, int y, int z, CmdOf cmd);
+void compute_dispatch_indirect(List* l, uint64_t addr, CmdOf cmd);
+/// CopyBufferToBuffer / ClearBuffer in a list that records, its rendering ended
+void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, CmdOf cmd);
+void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, CmdOf cmd);
 void compute_list_free(List* l);
 /// Another compute program was bound in the list's command buffer (vk_query.cpp's resolve step)
 void compute_invalidate(List* l);
