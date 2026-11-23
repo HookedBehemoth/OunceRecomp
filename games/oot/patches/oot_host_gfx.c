@@ -1,50 +1,11 @@
 /* OoT replacement seam for graphics work owned by the host. Each ui_layer_draw call becomes one host pass of draw
    records: the program, blocks, textures, states and draws the pane renderers issue are recorded at the game's binding
-   helpers, by value, the way the game's own shaders will read them. While the recorder is being completed the helpers
-   still issue their NVN calls; the final ui_layer_draw cut stops them. Panes are classified by their renderer class so
-   an unknown class is diagnosed. */
+   helpers, by value, the way the game's own shaders will read them. */
 #include "host_gfx_runtime.h"
 #include "patches.h"
 #include "hos.h"
 #include <stdlib.h>
 #include <string.h>
-
-/* ---- pane classes ---- */
-
-static uint64_t n_ui_passes, n_ui_draws, n_ui_wrong_owner, n_ui_segments, n_ui_unknown, n_ui_unmapped;
-
-static int oot_ui_visible(uint64_t pane) {
-    return hos_guest_range(pane, 0xb0) && !(*(uint8_t *)GP(pane + 0xac) & 1);
-}
-
-/* Pane renderer classes, told by the vtable ui_pane_build stores at pane + 8 (its GOT entry's value + 0x10). Only three
-   classes draw (their slot +0x28); kinds 0, 3, 4, 6 and 7 have an empty draw. */
-#ifndef OOT_UI_GOT_NULL
-#define OOT_UI_GOT_NULL 0x84cb7100    /* kind 0 */
-#define OOT_UI_GOT_PICTURE 0x84cb7120 /* kind 1: f_81550720, one material quad, a mask quad first when the mask is on */
-#define OOT_UI_GOT_TEXT 0x84cb7128    /* kind 2: f_8155cd80, glyph instances per font sheet */
-#define OOT_UI_GOT_KIND3 0x84cb70a0
-#define OOT_UI_GOT_KIND4 0x84cb7110
-#define OOT_UI_GOT_CAPTURE 0x84cb70b0 /* kind 5: f_8154ee50, one material quad over a captured texture */
-#define OOT_UI_GOT_KIND6 0x84cb7118
-#define OOT_UI_GOT_KIND7 0x84cb7108
-#endif
-#ifndef OOT_UI_VT
-#define OOT_UI_VT(got) (G64(got) + 0x10)
-#endif
-enum { OOT_UI_EMPTY, OOT_UI_PICTURE, OOT_UI_TEXT, OOT_UI_CAPTURE, OOT_UI_UNKNOWN = ~0u };
-
-static uint32_t oot_ui_kind(uint64_t renderer) {
-    if (!hos_guest_range(renderer, 8)) return OOT_UI_UNKNOWN;
-    const uint64_t vt = G64(renderer);
-    if (vt == OOT_UI_VT(OOT_UI_GOT_PICTURE)) return OOT_UI_PICTURE;
-    if (vt == OOT_UI_VT(OOT_UI_GOT_TEXT)) return OOT_UI_TEXT;
-    if (vt == OOT_UI_VT(OOT_UI_GOT_CAPTURE)) return OOT_UI_CAPTURE;
-    if (vt == OOT_UI_VT(OOT_UI_GOT_NULL) || vt == OOT_UI_VT(OOT_UI_GOT_KIND3) || vt == OOT_UI_VT(OOT_UI_GOT_KIND4) ||
-        vt == OOT_UI_VT(OOT_UI_GOT_KIND6) || vt == OOT_UI_VT(OOT_UI_GOT_KIND7))
-        return OOT_UI_EMPTY;
-    return OOT_UI_UNKNOWN;
-}
 
 /* ---- the game's enums ---- */
 
@@ -96,7 +57,7 @@ typedef struct OotRecorder {
     uint64_t data_bytes;
     HostGfxBinding bound[OOT_REC_BOUND]; /* in effect now, one per kind, stage and slot */
     uint32_t bound_count;
-    uint64_t program, program_handle, state[HOST_GFX_STATES];
+    uint64_t program, program_handle;
     const char *error;                   /* the first binding the recorder could not take */
 } OotRecorder;
 
@@ -111,7 +72,6 @@ static void oot_rec_reset(OotRecorder *r) {
     r->draw_count = r->binding_count = r->bound_count = 0;
     r->data_bytes = 0;
     r->program = r->program_handle = 0;
-    memset(r->state, 0, sizeof r->state);
     r->error = NULL;
 }
 
@@ -137,11 +97,13 @@ static void oot_rec_bind(OotRecorder *r, const HostGfxBinding *b) {
         HostGfxBinding *o = &r->bound[i];
         if (o->kind == b->kind && o->stage == b->stage && o->slot == b->slot) {
             *o = *b;
+            host_gfx_ui_context_update((HostGfxHandle){.value = r->program_handle}, r->bound, r->bound_count, r->data);
             return;
         }
     }
     if (r->bound_count == OOT_REC_BOUND) hos_fatal(NULL, "host graphics: too many OoT UI bindings at once");
     r->bound[r->bound_count++] = *b;
+    host_gfx_ui_context_update((HostGfxHandle){.value = r->program_handle}, r->bound, r->bound_count, r->data);
 }
 
 /* a block bound by the game: (slot, agl stage, &{GPU address, ...}, bytes) */
@@ -157,7 +119,8 @@ static void oot_rec_block(OotRecorder *r, uint32_t kind, uint32_t slot, uint32_t
     }
     const uint64_t at = oot_rec_bytes(r, G64(ref), size);
     if (at == UINT64_MAX) return;
-    const HostGfxBinding b = {.kind = kind, .stage = stage, .slot = slot, .size = (uint32_t)size, .offset = at};
+    const HostGfxBinding b = {.kind = kind, .stage = stage, .slot = slot, .size = (uint32_t)size, .offset = at,
+                              .source_address = G64(ref)};
     oot_rec_bind(r, &b);
 }
 
@@ -171,8 +134,11 @@ static void oot_rec_texture(OotRecorder *r, uint32_t slot, uint32_t agl_stage, u
         oot_rec_fail(r, "a texture of no ids");
         return;
     }
+    /* The renderer's NVN pool registrations already own these two namespaces. Bias by one so id zero remains a
+       representable handle while a zero HostGfxHandle still means absent. */
     const HostGfxBinding b = {.kind = HOST_GFX_BIND_TEXTURE, .stage = stage, .slot = slot,
-                              .texture_source = G32(texture_id), .sampler_source = G32(sampler_id)};
+                              .texture = {.value = (uint64_t)G32(texture_id) + 1},
+                              .sampler = {.value = (uint64_t)G32(sampler_id) + 1}};
     oot_rec_bind(r, &b);
 }
 
@@ -202,7 +168,9 @@ static void oot_rec_draw(OotRecorder *r, uint32_t agl_primitive, uint32_t agl_in
     memset(d, 0, sizeof *d);
     d->program_source = r->program;
     d->program.value = r->program_handle;
-    memcpy(d->state_source, r->state, sizeof d->state_source);
+    HostGfxRenderStateDesc state;
+    host_gfx_ui_state_read(&state);
+    d->state[0] = d->state[1] = host_gfx_state_create(&state);
     d->primitive = primitive;
     d->index_type = index;
     d->index_offset = at;
@@ -215,6 +183,7 @@ static void oot_rec_draw(OotRecorder *r, uint32_t agl_primitive, uint32_t agl_in
     memcpy(r->bindings + r->binding_count, r->bound, r->bound_count * sizeof *r->bound);
     r->binding_count += r->bound_count;
     if (!r->program) oot_rec_fail(r, "a draw with no program");
+
 }
 
 /* ---- programs ---- */
@@ -264,6 +233,9 @@ static uint64_t oot_program_handle(uint64_t object) {
     const uint64_t h = oot_programs[oot_program_find(object)].handle;
     os_mutex_unlock(&oot_programs_lock);
     return h;
+}
+static HostGfxHandle oot_host_program_resolve(uint64_t guest_program) {
+    return (HostGfxHandle){.value = oot_program_handle(guest_program)};
 }
 
 static void oot_program_forget(uint64_t object) {
@@ -380,18 +352,10 @@ PATCH_AT_SITE(0x821067c0, word(0xd63f0100), before, none, oot_program_finalize, 
 static _Thread_local OotRecorder *ui_rec;
 static _Thread_local uint64_t ui_layer;
 static _Thread_local uint32_t ui_width, ui_height; /* the layer's target size, from its first drawing pane */
+static uint32_t n_ui_incomplete;
 
 /* the recorder of the UI layer this thread is drawing, NULL outside one */
 static OotRecorder *oot_ui_rec(void) { return ui_layer ? ui_rec : NULL; }
-
-static void oot_ui_classify(uint64_t pane) {
-    if (!ui_layer || !oot_ui_visible(pane)) return;
-    const uint64_t renderer = G64(pane + 8);
-    if (oot_ui_kind(renderer) != OOT_UI_UNKNOWN) return;
-    if (__atomic_add_fetch(&n_ui_unknown, 1, __ATOMIC_RELAXED) == 1)
-        hos_log("host graphics: OoT UI pane %#llx has a renderer of no ui_pane_build class (vtable %#llx)",
-                (unsigned long long)pane, (unsigned long long)(hos_guest_range(renderer, 8) ? G64(renderer) : 0));
-}
 
 /* The draw's view object (draw_arg + 0x10, vtable 0x8489afc8, 0xb0 bytes) holds two projections at +0x08 and +0x48 (y up
    and y down, the pane renderers bind them with the target size as the 0x90-byte vertex block at +0x98) and the target
@@ -408,40 +372,36 @@ static void oot_ui_target(uint64_t view) {
 PATCH_FUNC(0x8154abb0, word(0xd503237f), body(0x8ea83e94548e944d), aapcs, none, oot_ui_pane_dispatch,
            orig, as(x0, pane), as(x1, draw_arg)) {
     oot_ui_target(G64(draw_arg + 0x10));
-    oot_ui_classify(pane);
     return guest_orig(orig, pane, draw_arg);
 }
 
 /* One pass per whole ui_layer_draw call, submitted exactly once when that call returns. */
 uint64_t oot_host_ui_begin(uint64_t layer) {
     if (ui_layer) {
-        __atomic_add_fetch(&n_ui_wrong_owner, 1, __ATOMIC_RELAXED);
         hos_fatal(NULL, "host graphics: nested OoT UI collection");
     }
     if (!ui_rec) ui_rec = oot_rec_new();
     oot_rec_reset(ui_rec);
     ui_width = ui_height = 0;
     ui_layer = layer;
+    host_gfx_ui_set_program_resolver(oot_host_program_resolve);
+    host_gfx_ui_state_begin();
     return 0;
 }
 
 void oot_host_ui_end(uint64_t layer) {
     if (ui_layer != layer) hos_fatal(NULL, "host graphics: OoT UI collection ended by another layer");
     OotRecorder *r = ui_rec;
-    if (r->error && __atomic_add_fetch(&n_ui_unmapped, 1, __ATOMIC_RELAXED) <= 8)
-        hos_log("host graphics: an OoT UI layer pass is incomplete: %s", r->error);
+    if (r->error && __atomic_add_fetch(&n_ui_incomplete, 1, __ATOMIC_RELAXED) <= 8)
+        hos_log("host graphics: OoT UI layer pass is incomplete: %s", r->error);
     const HostGfxPass pass = {.source = layer, .width = ui_width, .height = ui_height, .draw_count = r->draw_count,
                               .binding_count = r->binding_count, .data_bytes = r->data_bytes, .draws = r->draws,
                               .bindings = r->bindings, .data = r->data};
     host_gfx_pass_submit(&pass);
-    __atomic_add_fetch(&n_ui_passes, 1, __ATOMIC_RELAXED);
-    __atomic_add_fetch(&n_ui_draws, r->draw_count, __ATOMIC_RELAXED);
+    for (uint32_t i = 0; i < r->draw_count; i++)
+        if (r->draws[i].state[0].value) host_gfx_state_release(r->draws[i].state[0]);
+    host_gfx_ui_state_end();
     ui_layer = 0;
-}
-
-PATCH_FUNC(0x81559630, word(0xd503237f), body(0x1c43980018278a50), aapcs, x0, oot_host_ui_segment, orig) {
-    if (ui_layer) __atomic_add_fetch(&n_ui_segments, 1, __ATOMIC_RELAXED);
-    return guest_orig(orig);
 }
 
 PATCH_FUNC(0x81557ca0, word(0xd503237f), body(0x69804cbfc5cdbf3c), aapcs, x0, oot_host_ui_layer_draw,
@@ -485,24 +445,9 @@ PATCH_FUNC(0x812bd9d0, word(0xd503237f), body(0x35b55d5872d1b51c), aapcs, x0, oo
     if (r) {
         r->program = shader && hos_guest_range(shader, 0x10) ? G64(shader + 8) : 0;
         r->program_handle = r->program ? oot_program_handle(r->program) : 0;
+        host_gfx_ui_context_update((HostGfxHandle){.value = r->program_handle}, r->bound, r->bound_count, r->data);
     }
     return guest_orig(orig, holder, shader, stages);
-}
-
-/* f_812bd8e0: polygon state, polygon offset clamp, multisample state and sample mask from one game state object */
-PATCH_FUNC(0x812bd8e0, word(0xd503237f), body(0x4517cf9f97d380d4), aapcs, x0, oot_gfx_bind_polygon,
-           orig, as(x0, holder), as(x1, state)) {
-    OotRecorder *r = oot_ui_rec();
-    if (r) r->state[HOST_GFX_STATE_POLYGON] = state;
-    return guest_orig(orig, holder, state);
-}
-
-/* f_800381e0: blend states, channel mask and colour states and blend colour from one game state object */
-PATCH_FUNC(0x800381e0, word(0xd503237f), body(0x995d7a5d847b733f), aapcs, x0, oot_gfx_bind_blend,
-           orig, as(x0, holder), as(x1, state)) {
-    OotRecorder *r = oot_ui_rec();
-    if (r) r->state[HOST_GFX_STATE_BLEND] = state;
-    return guest_orig(orig, holder, state);
 }
 
 /* draw_elements_instanced: (primitive, index type, &{index buffer address}, count, base vertex, instances, base instance) */
@@ -510,6 +455,13 @@ PATCH_FUNC(0x8008f840, word(0xd503237f), body(0xe735d639f46de3f1), aapcs, x0, oo
            orig, as(x0, holder), as(w1, primitive), as(w2, index), as(x3, ref), as(w4, count), as(w5, base_vertex),
            as(w6, instances), as(w7, base_instance)) {
     OotRecorder *r = oot_ui_rec();
-    if (r) oot_rec_draw(r, primitive, index, ref, count, (int32_t)base_vertex, instances, base_instance);
+    if (r) {
+        const uint32_t before = r->draw_count;
+        oot_rec_draw(r, primitive, index, ref, count, (int32_t)base_vertex, instances, base_instance);
+        if (r->draw_count != before) {
+            const HostGfxDraw *d = &r->draws[r->draw_count - 1];
+            host_gfx_ui_draw_prepare(d, r->bindings + d->first_binding, r->data, G64(ref));
+        }
+    }
     return guest_orig(orig, holder, primitive, index, ref, count, base_vertex, instances, base_instance);
 }

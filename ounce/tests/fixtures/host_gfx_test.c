@@ -34,6 +34,11 @@ static HostGfxHandle program_create(const HostGfxProgramDesc *d) {
     return (HostGfxHandle){13};
 }
 static void program_release(HostGfxHandle h) { assert(h.value == 13); programs--; }
+static HostGfxHandle state_create(const HostGfxRenderStateDesc *d) { assert(d); return (HostGfxHandle){14}; }
+static void state_release(HostGfxHandle h) { assert(h.value == 14); }
+static void draw_submit(void *list, const HostGfxDraw *d, const HostGfxBinding *b, const void *data, uint64_t index) {
+    (void)list; (void)d; (void)b; (void)data; (void)index;
+}
 static void pass_submit(const HostGfxPass *p) {
     assert(p && p->target.value == 12 && p->width == 640 && p->height == 480 && p->draw_count == 1 && p->binding_count == 2);
     assert(p->draws[0].primitive == HOST_GFX_PRIMITIVE_TRIANGLES && p->bindings[1].kind == HOST_GFX_BIND_TEXTURE);
@@ -44,7 +49,8 @@ static void pass_submit(const HostGfxPass *p) {
 int main(void) {
     const HostGfxApi api = {
         buffer_create, buffer_release, buffer_map,
-        texture_create, texture_release, texture_upload, program_create, program_release, pass_submit
+        texture_create, texture_release, texture_upload, program_create, program_release,
+        state_create, state_release, draw_submit, pass_submit
     };
     host_gfx_install(&api);
     HostGfxBufferDesc bd = {128, HOST_GFX_BUFFER_FRAME, 64};

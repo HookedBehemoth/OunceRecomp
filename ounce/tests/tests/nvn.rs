@@ -30,11 +30,11 @@ fn oot_host_programs() {
     run(&mut clean(&exe));
 }
 
-/// The OoT UI seam's pane classes, the game's enum tables and the draw recorder, cut from the patch file.
+/// The OoT UI seam's enum tables and draw recorder, cut from the patch file.
 #[test]
 fn oot_host_ui_decode() {
     let s = read("games/oot/patches/oot_host_gfx.c");
-    let recorder = between(&s, "static int oot_ui_visible(", "/* ---- programs ---- */");
+    let recorder = between(&s, "/* ---- the game's enums ---- */", "/* ---- programs ---- */");
     let fx = fixture("oot_host_ui_decode_test.c").replace("@RECORDER@", recorder);
     let t = Tmp::new("oot-host-ui-decode");
     let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("renderer/api")], &[]);

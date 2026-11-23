@@ -439,7 +439,7 @@ const char* make_set() {
     if (vkCreateDescriptorPool(dev.device, &pi, nullptr, &pool) != VK_SUCCESS) return "the descriptor pool was not made";
     VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, pool, 1, &set_layout};
     if (vkAllocateDescriptorSets(dev.device, &ai, &set) != VK_SUCCESS) return "the set was not allocated";
-    nvn_samp_par p{};   // (the default sampler: linear, clamped)
+    nvn_samp_par p{};   // (provisional fallback for descriptors the game does not register)
     p.minf = NVN_MIN_FILTER_LINEAR, p.magf = NVN_MAG_FILTER_LINEAR, p.lod_max = 1000.0f;
     for (const bool cmp : {false, true}) {
         const SamplerKey k = sampler_key(p, cmp);
@@ -712,6 +712,14 @@ uint8_t pool_answer(uint32_t id) {
     return ready && id < kSlots ? answers[id].load(std::memory_order_acquire) : 0xFF;
 }
 
+bool pool_texture_id_valid(uint32_t id) { return pool_answer(id) != 0xFF; }
+
+bool pool_sampler_id_valid(uint32_t id) {
+    if (!ready || id >= kSamplers) return false;
+    std::lock_guard lk(pool_mu);
+    return slot_samp_set[id];
+}
+
 void pool_describe(uint32_t id, char* out, size_t cap) {
     if (!ready || id >= kSlots) return void(std::snprintf(out, cap, "-"));
     std::lock_guard lk(pool_mu);
@@ -742,10 +750,16 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
 void pool_sampler_describe(uint32_t id, char* out, size_t cap) {
     if (!ready || id >= kSamplers) return void(std::snprintf(out, cap, "-"));
     nvn_samp_par p;
+    bool registered;
     {
         std::lock_guard lk(pool_mu);
         p = slot_samp[id];
+        registered = slot_samp_set[id];
     }
+    if (!registered)
+        return void(std::snprintf(out, cap, "sampler %u: unregistered; host fallback min %u mag %u wrap %u/%u/%u (NVN state unknown)",
+                                  id, NVN_MIN_FILTER_LINEAR, NVN_MAG_FILTER_LINEAR, NVN_WRAP_MODE_CLAMP,
+                                  NVN_WRAP_MODE_CLAMP, NVN_WRAP_MODE_CLAMP));
     std::snprintf(out, cap, "sampler %u: min %u mag %u wrap %u/%u/%u cmp %u/%u red %u lod %.2f..%.2f bias %.2f aniso %.0f border %.2f,%.2f,%.2f,%.2f",
                   id, p.minf, p.magf, p.ws, p.wt, p.wr, p.cmp_mode, p.cmp_func, p.reduction, p.lod_min, p.lod_max, p.lod_bias, p.aniso,
                   p.border[0], p.border[1], p.border[2], p.border[3]);

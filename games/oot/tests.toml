@@ -37,8 +37,8 @@ set = ["fs.overlay={golden}/overlay", "flicker_from=1200"]
 # pane set). Not a default test. The page switches are transitions, so no flicker check; the scripted times drift
 # against presents with the load, hence the window.
 [tests.kokiri_menu]
-seconds = 40
-smoke_skip = 1380
-smoke_last = 2040
+seconds = 20
+smoke_skip = 720
+smoke_last = 1200
 smoke_window = 120
-set = ["fs.overlay={golden}/overlay", "input.exclusive=1", "input.script=22:PLUS,27:R,31:R,35:R"]
+set = ["fs.overlay={golden}/overlay", "input.exclusive=1", "input.script=11:PLUS,14:R,16:R,18:R"]

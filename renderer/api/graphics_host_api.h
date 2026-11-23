@@ -59,6 +59,24 @@ typedef struct HostGfxProgramDesc {
     struct { uint64_t code_source, control_source; } stages[HOST_GFX_PROGRAM_STAGES];
 } HostGfxProgramDesc;
 
+/* A renderer-owned snapshot of the game's UI render state. Values use the NVN numeric enums at the boundary.
+   Arrays are zero-initialized by callers. */
+typedef struct HostGfxBlendTarget {
+    uint32_t enabled;
+    uint32_t src_rgb, dst_rgb, src_alpha, dst_alpha;
+    uint32_t op_rgb, op_alpha;
+} HostGfxBlendTarget;
+
+typedef struct HostGfxRenderStateDesc {
+    uint32_t polygon_cull, polygon_front, polygon_mode, polygon_offset_enable;
+    uint32_t multisample_enable, samples, alpha_to_coverage, alpha_to_coverage_dither;
+    uint32_t raster_samples, coverage_modulation, coverage_to_color_enable, coverage_to_color_output;
+    uint32_t logic_enable, logic_op, alpha_test, alpha_func;
+    uint32_t channel_mask[8];
+    HostGfxBlendTarget blend[8];
+    float blend_color[4];
+} HostGfxRenderStateDesc;
+
 /* Draw records. A record binds one of the game's own shader programs with resources and issues one draw, the way the game
    issued it; the host does not reinterpret what the shader reads. Records are grouped into passes. A pass carries its
    records, their bindings and the bytes their blocks and indices use, by value: the renderer copies what it keeps before
@@ -86,17 +104,16 @@ enum {
 
 enum { HOST_GFX_INDEX_U8 = 1, HOST_GFX_INDEX_U16 = 2, HOST_GFX_INDEX_U32 = 4 }; /* the value is the index size */
 
-/* Until render states, textures and samplers are host-owned (migration stages 2 and 3), a record names them by the
-   game's identity in the *_source fields and leaves the handles 0; the same holds for a program the game made before
-   the seam saw it. The renderer executes no record that has a source
-   and no handle. */
+/* Texture and sampler handles name renderer pool ids plus one (so id zero is representable). Render state handles own a
+   copied HostGfxRenderStateDesc. Program source remains compatibility data for diagnostics. */
 typedef struct HostGfxBinding {
     uint32_t kind;                  /* HOST_GFX_BIND_* */
     uint32_t stage;                 /* HOST_GFX_STAGE_* */
     uint32_t slot;
     uint32_t size;                  /* a block's bytes */
     uint64_t offset;                /* a block: where its bytes start in the pass's data */
-    HostGfxHandle texture, sampler;
+    uint64_t source_address;        /* the same block's GPU address for the direct renderer */
+    HostGfxHandle texture, sampler;  /* renderer pool ids + 1; zero is no binding */
     uint64_t texture_source, sampler_source;
 } HostGfxBinding;
 
@@ -106,7 +123,6 @@ typedef struct HostGfxDraw {
     HostGfxHandle program;
     uint64_t program_source;
     HostGfxHandle state[HOST_GFX_STATES];
-    uint64_t state_source[HOST_GFX_STATES];
     uint32_t primitive;             /* HOST_GFX_PRIMITIVE_* */
     uint32_t index_type;            /* HOST_GFX_INDEX_*, 0 for a non-indexed draw */
     uint64_t index_offset;          /* where the indices start in the pass's data */
@@ -136,6 +152,10 @@ typedef struct HostGfxApi {
     void (*texture_upload)(HostGfxHandle texture, const HostGfxUpload *upload);
     HostGfxHandle (*program_create)(const HostGfxProgramDesc *desc);
     void (*program_release)(HostGfxHandle program);
+    HostGfxHandle (*state_create)(const HostGfxRenderStateDesc *desc);
+    void (*state_release)(HostGfxHandle state);
+    void (*draw_submit)(void *command_list, const HostGfxDraw *draw, const HostGfxBinding *bindings,
+                        const void *data, uint64_t index_address);
     void (*pass_submit)(const HostGfxPass *pass);
 } HostGfxApi;
 
