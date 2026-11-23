@@ -6,39 +6,23 @@ use ounce_tests::*;
 use regex::Regex;
 use std::path::PathBuf;
 
-/// The host graphics boundary forwards resources and passes of draw records without compiling or invoking NVN records.
+/// The direct typed Vulkan command ABI (renderer/api/gpu_cmd_api.h + renderer/vk_cmd_api.cpp): every slot is covered
+/// and non-null, and invoking any unimplemented stub terminates fatally with exit code 88.
 #[test]
-fn host_gfx_api() {
-    let t = Tmp::new("host-gfx-api");
+fn gpu_cmd_api() {
+    let t = Tmp::new("gpu-cmd-api");
+    let cxx = cc().replace("clang", "clang++").replace("gcc", "g++");
     let exe = compile(
-        &cc(),
-        &["-DHOST_GFX_TEST", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("runtime"), &inc("renderer/api"),
-          fixture_path("host_gfx_test.c").to_str().unwrap(), path("runtime/host_gfx.c").to_str().unwrap()],
+        &cxx,
+        &["-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
+          &inc("renderer"), &inc("renderer/api"), &inc("runtime/os"), &inc("third_party/headers"),
+          fixture_path("gpu_cmd_api_test.cpp").to_str().unwrap(),
+          path("renderer/vk_cmd_api.cpp").to_str().unwrap()],
         &t.join("fixture"),
     );
     run(&mut clean(&exe));
-}
-
-/// The OoT seam's map from the game's program objects to host programs: setup, setup again, finalize, colliding probes.
-#[test]
-fn oot_host_programs() {
-    let s = read("games/oot/patches/oot_host_gfx.c");
-    let programs = between(&s, "#define OOT_PROGRAMS", "/* before the game's nvnProgramSetShaders");
-    let fx = fixture("oot_host_programs_test.c").replace("@PROGRAMS@", programs);
-    let t = Tmp::new("oot-host-programs");
-    let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("renderer/api")], &[]);
-    run(&mut clean(&exe));
-}
-
-/// The OoT UI seam's enum tables and draw recorder, cut from the patch file.
-#[test]
-fn oot_host_ui_decode() {
-    let s = read("games/oot/patches/oot_host_gfx.c");
-    let recorder = between(&s, "/* ---- the game's enums ---- */", "/* ---- programs ---- */");
-    let fx = fixture("oot_host_ui_decode_test.c").replace("@RECORDER@", recorder);
-    let t = Tmp::new("oot-host-ui-decode");
-    let exe = build(&t, &cc(), "fixture.c", &fx, &["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("renderer/api")], &[]);
-    run(&mut clean(&exe));
+    let out = output(clean(&exe).arg("stub"));
+    assert_eq!(out.status.code(), Some(88), "stub did not exit fatally with code 88: {:?}", out.status);
 }
 
 /// writes text as name into t and compiles it: flags, the source, then tail (more sources, libraries)

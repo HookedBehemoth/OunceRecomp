@@ -4,7 +4,6 @@ settings.c
 bench.c
 upscale.c
 game_hooks.c
-host_gfx.c
 code_ptrs.c
 cxx_throw.c
 render_lists.c

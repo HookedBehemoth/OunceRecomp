@@ -11,7 +11,6 @@
 
 #include "vk_api.h"
 #include "renderer.h"
-#include "host_gfx_runtime.h"
 #include "crit.h"
 
 /* what the back end is given */
@@ -85,7 +84,7 @@ static gpu_fns renderer_fns;
 static os_lib *renderer_module;
 static const char kDirectLib[] = OS_LIB("ounce_renderer.so", "ounce_renderer.dll");
 static mkwvk_init_fn renderer_init;           /* (mkwvk_init: the back end's table, for the host's) */
-static const HostGfxApi *(*renderer_host_gfx)(void);
+static const GpuCmdApi *renderer_cmd_api;
 void rx_load(void) {
     char path[OS_PATH_MAX];
     const int n = os_exe_path(path, sizeof path);
@@ -127,9 +126,14 @@ void rx_load(void) {
     DIRECT_FN(claim_made, "gpu_claim_made")
 #undef DIRECT_FN
     if (!(renderer_init = (mkwvk_init_fn)os_lib_sym(renderer_module, "mkwvk_init"))) hos_fatal(NULL, "rx: %s has no mkwvk_init", kDirectLib);
-    if (!(renderer_host_gfx = (const HostGfxApi *(*)(void))os_lib_sym(renderer_module, "host_gfx_api")))
-        hos_fatal(NULL, "rx: %s has no host_gfx_api", kDirectLib);
-    host_gfx_install(renderer_host_gfx());
+    const GpuCmdApi *(*get_cmd_api)(void) = (const GpuCmdApi *(*)(void))os_lib_sym(renderer_module, "gpu_cmd_api");
+    if (!get_cmd_api) hos_fatal(NULL, "rx: %s has no gpu_cmd_api", kDirectLib);
+    renderer_cmd_api = get_cmd_api();
+    if (!renderer_cmd_api) hos_fatal(NULL, "rx: %s returned a null gpu_cmd_api", kDirectLib);
+#define NEED_CMD(f) \
+    if (!renderer_cmd_api->f) hos_fatal(NULL, "rx: %s's gpu_cmd_api has no %s", kDirectLib, #f);
+    GPU_CMD_API_ENTRIES(NEED_CMD)
+#undef NEED_CMD
     hos_log("rx: the direct back end: %s", path);
     {   /* (debug.crit= the calls timed, crit.c) */
         void crit_wrap(gpu_fns *f);
@@ -139,6 +143,10 @@ void rx_load(void) {
     }
 }
 const gpu_fns *rx_direct(void) { return &renderer_fns; }
+const GpuCmdApi *rx_cmd(void) {
+    if (!renderer_cmd_api) hos_fatal(NULL, "rx: gpu_cmd_api used before rx_load");
+    return renderer_cmd_api;
+}
 
 /* (rx_load first) the back end's device is made and its table is checked whole. The executable and library are
    deployed together, so a missing entry ends the game without compatibility negotiation. */

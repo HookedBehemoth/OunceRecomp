@@ -88,8 +88,6 @@ struct Image;
 void pool_image_gone(const Image* im);
 /// The answer byte of texture id: the translator's texture type | 0x80 for an integer format (0xFF: none registered)
 uint8_t pool_answer(uint32_t id);
-bool pool_texture_id_valid(uint32_t id);
-bool pool_sampler_id_valid(uint32_t id);
 /// (logs) what texture id's entries hold
 void pool_describe(uint32_t id, char* out, size_t cap);
 /// (logs) what sampler id was registered with

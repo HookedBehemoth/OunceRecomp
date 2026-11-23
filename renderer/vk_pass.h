@@ -7,8 +7,6 @@ namespace hsd {
 
 /// One record of the list (the recording thread)
 void pass_emit(List* l, uint32_t op, const void* data, uint32_t size);
-/// A host-owned indexed UI draw on the list's current targets and slot; its state and bindings were set by the host API.
-bool pass_host_draw(List* l, const nvn_p_draw_idx& draw);
 /// A callee joins the list at a CallCommands (ended; before it is noted in the list's ops)
 void pass_call(List* l, const List* callee);
 /// An event's signal or wait: the list's command buffer ends here (its rendering too; the targets stay noted)

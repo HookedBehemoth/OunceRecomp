@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include "hos.h"
 #include "vk_list_api.h"
+#include "gpu_cmd_api.h"
 
 typedef struct {
     void *(*list_begin)(const gpu_list_info *info);
@@ -46,6 +47,8 @@ typedef struct {
 
 /* rx_backend.c: the library's list calls in direct mode (loaded at the first call, from any thread), NULL otherwise */
 const gpu_fns *rx_direct(void);
+/* rx_backend.c: the direct, typed Vulkan command-recording table (renderer/api/gpu_cmd_api.h) */
+const GpuCmdApi *rx_cmd(void);
 
 /* render_lists.c: the kind of a recording BeginRecording begins (c: the guest's registers there): the one the game's patches
    named for this thread (gpu_name_next_list), else PACKET; fills kind, load_kind, lr and fp */

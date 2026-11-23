@@ -26,7 +26,6 @@
 #include "game_hooks.h"
 #include "nvn_claims.h"
 #include "renderer.h"
-#include "host_gfx_runtime.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1760,17 +1759,11 @@ NV(nvnCommandBufferSetRenderEnableConditional) {
 }
 NV(nvnCommandBufferSetRasterizerDiscard) { REC(CB(P(0)), NOP_RASTER_DISCARD, nvn_p_flag)->value = B(1) != 0; }
 NV(nvnCommandBufferBindProgram) {
-    if (host_gfx_ui_active()) {
-        host_gfx_ui_program_bind(U64(1));
-        return;
-    }
     nvn_p_bind_program *r = REC(CB(P(0)), NOP_BIND_PROGRAM, nvn_p_bind_program);
     r->prog = (const nvn_prog *)P(1);
     r->stages = I(2);
 }
 static void bind_state(Ctx *c, int kind, size_t n) {
-    host_gfx_ui_state_bind((uint32_t)kind, PN(1, n), (uint32_t)n);
-    if (host_gfx_ui_active() && kind <= 4) return;
     nvn_p_bind_state *r = REC(CB(P(0)), NOP_BIND_STATE, nvn_p_bind_state);
     r->kind = kind;
     memcpy(r->bytes, PN(1, n), n);
@@ -1809,16 +1802,6 @@ static void bind_vbufs(nvn_cmd *o, int first, int n, const NVNbufferRange *rg) {
 NV(nvnCommandBufferBindVertexBuffers) { bind_vbufs(CB(P(0)), I(1), I(2), (const NVNbufferRange *)P(3)); }
 NV(nvnCommandBufferBindVertexBuffer) { NVNbufferRange r = {U64(2), U64(3)}; bind_vbufs(CB(P(0)), I(1), 1, &r); }
 static void bind_buf(nvn_cmd *o, uint32_t op, int stage, int index, uint64_t addr, uint64_t size) {
-    if (host_gfx_ui_active() && (op == NOP_BIND_UBO || op == NOP_BIND_SSBO)) {
-        static const uint32_t stage_map[6] = {0, 4, 3, 1, 2, 5};
-        if (stage >= 0 && stage < 6 && index >= 0 && size <= UINT32_MAX) {
-            const HostGfxBinding b = {.kind = op == NOP_BIND_UBO ? HOST_GFX_BIND_UNIFORM : HOST_GFX_BIND_STORAGE,
-                                      .stage = stage_map[stage], .slot = (uint32_t)index, .size = (uint32_t)size,
-                                      .source_address = addr};
-            host_gfx_ui_binding_update(&b);
-        }
-        return;
-    }
     nvn_p_bind_buf *r = REC(o, op, nvn_p_bind_buf);
     r->stage = stage, r->index = index, r->addr = addr, r->size = size;
     hw_fix(o, 20);
@@ -1847,26 +1830,6 @@ NV(nvnCommandBufferBindUniformBuffersDeferred) { bind_bufs_deferred(c, 0); }
 NV(nvnCommandBufferBindStorageBuffersDeferred) { bind_bufs_deferred(c, 1); }
 static void bind_handles(nvn_cmd *o, uint32_t op, int stage, int first, int n, const uint64_t *h, uint64_t src,
                          uint64_t hw) {
-    if (host_gfx_ui_active() && (op == NOP_BIND_TEX || op == NOP_BIND_SAMP)) {
-        static const uint32_t stage_map[6] = {0, 4, 3, 1, 2, 5};
-        if (n < 0 || n > 32) die("bind of %d handles", n);
-        for (int i = 0; i < n; i++) {
-            if (stage < 0 || stage >= 6) continue;
-            HostGfxBinding b = {.kind = HOST_GFX_BIND_TEXTURE, .stage = stage_map[stage], .slot = (uint32_t)(first + i)};
-            if (op == NOP_BIND_TEX) {
-                if (src || hw) b.texture.value = h[i] + 1;
-                else {
-                    const uint32_t handle = (uint32_t)h[i];
-                    const uint32_t texture = handle & 0xfffffu, sampler = handle >> 20;
-                    if (texture != 0xfffffu) b.texture.value = (uint64_t)texture + 1;
-                    if (sampler != 0xfffu) b.sampler.value = (uint64_t)sampler + 1;
-                }
-            } else if (src) b.sampler.value = h[i] + 1;
-            else b.sampler.value = ((uint32_t)h[i] >> 20) + 1;
-            host_gfx_ui_binding_update(&b);
-        }
-        return;
-    }
     if (n < 0 || n > 32) die("bind of %d handles", n);
     nvn_p_bind_handles *r = RECN(o, op, nvn_p_bind_handles, h, n);
     r->stage = stage, r->first = first, r->n = n, r->src = src;
@@ -1969,11 +1932,6 @@ static void watch_draw(Ctx *c, int count) {
 static void draw_idx(Ctx *c, int base_vertex, int base_instance, int instances, uint64_t hw) {
     nvn_cmd *o = CB(P(0));
     watch_draw(c, I(3));
-    if (host_gfx_ui_active()) {
-        host_gfx_ui_draw_execute(h2g(o), I(1), I(2), I(3), base_vertex, base_instance, instances, U64(4));
-        hw_fix(o, hw);
-        return;
-    }
     nvn_p_draw_idx *r = REC(o, NOP_DRAW_IDX, nvn_p_draw_idx);
     r->prim = I(1), r->itype = I(2), r->count = I(3), r->ibuf = U64(4);
     r->base_vertex = base_vertex, r->base_instance = base_instance, r->instances = instances;
@@ -2112,8 +2070,6 @@ NV(nvnCommandBufferSetCopyImageStride) {
     if (U64(1) && !once++) hos_log("nvn: SetCopyImageStride(%lld): not replayed (layers copied tightly packed)", (long long)U64(1));
 }
 NV(nvnCommandBufferSetBlendColor) {
-    host_gfx_ui_blend_color((const float *)PN(1, 16));
-    if (host_gfx_ui_active()) return;
     memcpy(REC(CB(P(0)), NOP_BLEND_COLOR, nvn_p_blend_color)->rgba, PN(1, 16), 16);
 }
 

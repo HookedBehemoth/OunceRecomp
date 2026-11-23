@@ -712,14 +712,6 @@ uint8_t pool_answer(uint32_t id) {
     return ready && id < kSlots ? answers[id].load(std::memory_order_acquire) : 0xFF;
 }
 
-bool pool_texture_id_valid(uint32_t id) { return pool_answer(id) != 0xFF; }
-
-bool pool_sampler_id_valid(uint32_t id) {
-    if (!ready || id >= kSamplers) return false;
-    std::lock_guard lk(pool_mu);
-    return slot_samp_set[id];
-}
-
 void pool_describe(uint32_t id, char* out, size_t cap) {
     if (!ready || id >= kSlots) return void(std::snprintf(out, cap, "-"));
     std::lock_guard lk(pool_mu);

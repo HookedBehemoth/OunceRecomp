@@ -697,20 +697,6 @@ void pass_emit(List* l, uint32_t op, const void* data, uint32_t size) {
     }
 }
 
-bool pass_host_draw(List* l, const nvn_p_draw_idx& draw) {
-    if (!l || !l->rec || l->secondary || !l->pass.noted || !l->pass.render_enabled || !draw.ibuf || draw.count <= 0 ||
-        draw.instances <= 0)
-        return false;
-    if (!l->pass.begun) begin(l);
-    if (!l->pass.begun || !l->cur) return false;
-    count(S_DRAWS);
-    l->draws = true;
-    query_draw(l, l->cur);
-    const uint32_t drawn_before = l->n_drawn;
-    draw_emit(l, NOP_DRAW_IDX, &draw, sizeof draw, true);
-    return l->n_drawn != drawn_before;
-}
-
 /// A job's task step (the compute work of its task+mesh draws, vk_task.cpp) executed in its caller before the job,
 /// outside the caller's rendering: ended first when it is begun (counted); its headers reset and made, a barrier, its task
 /// dispatches, a barrier that makes the headers, maps and payloads visible to the mesh draws (indirect arguments, mesh shader
