@@ -188,7 +188,7 @@ void log_note(uint64_t addr, uint32_t kind) {
     std::vector<uint64_t> pools;
     for (const Seen& s : v) {
         uint64_t w[3]{};
-        host->gpu_read(s.addr, w, s.kind >= 100 ? 24 : 16);
+        host->nvn_read(s.addr, w, s.kind >= 100 ? 24 : 16);
         if (s.kind == NVN_COUNTER_TYPE_SAMPLES_PASSED) {
             samples.push_back(w[0]);
             if (k < 360) k += std::snprintf(first + k, sizeof first - k, " %llu", (unsigned long long)w[0]);
@@ -361,7 +361,7 @@ void query_op(List* l, uint32_t op, const void* data, uint32_t size, bool render
         static const bool check = dbg(SET_DBG_CONDCHECK);
         if (check) {
             uint64_t a[3]{};
-            host->gpu_read(r.addr, a, 24);
+            host->nvn_read(r.addr, a, 24);
             if (a[2]) count(Q_COND_Y);
             if (a[0] >> 32) count(Q_COND_HI);
         }

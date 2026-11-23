@@ -56,7 +56,7 @@ PATCH_FUNC(0x80f718a0, word(0xd503237f), body(0xc9996e5e09eb70cd), aapcs, x0, nd
     const uint32_t count = *(const uint32_t *)GP(ratios + 0x40);
     const float *r = GP(ratios);
     hos_log("ndsr: network %d (kind %u, byte %#x): %u ratios: %.3f %.3f %.3f %.3f %.3f %.3f", n++,
-            kb < 0x30 ? G32(NDSR_KINDS + (kb >> 4) * 4) : 99u, kb, count, r[0], count > 1 ? r[1] : 0.0f,
+            kb < 0x30 ? IMG32(NDSR_KINDS + (kb >> 4) * 4) : 99u, kb, count, r[0], count > 1 ? r[1] : 0.0f,
             count > 2 ? r[2] : 0.0f, count > 3 ? r[3] : 0.0f, count > 4 ? r[4] : 0.0f, count > 5 ? r[5] : 0.0f);
     return net;
 }

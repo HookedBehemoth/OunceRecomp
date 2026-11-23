@@ -379,7 +379,7 @@ struct Track {
 };
 uint64_t page_hash(uint64_t g) {
     uint8_t b[kPage];
-    return host->gpu_read(g, b, kPage) ? hash_bytes(b, kPage) : 0;
+    return host->nvn_read(g, b, kPage) ? hash_bytes(b, kPage) : 0;
 }
 Track* track_made(Region* r) {   // (mu held)
     if (!track_use) return nullptr;
@@ -655,7 +655,7 @@ void compare_sent(ClaimSubImpl& s) {
             was = staging[x.chunk].map + x.at;
         }
         uint64_t avail = 0;
-        const uint8_t* now = host->gpu_ptr(x.lo, &avail);
+        const uint8_t* now = host->nvn_cpu_ptr(x.lo, &avail);
         if (!now || avail < n || !std::memcmp(now, was, n)) continue;
         uint64_t first = 0;
         while (first < n && now[first] == was[first]) first++;
@@ -898,7 +898,7 @@ VkCommandBuffer refresh(ClaimSub* s) {
             was = staging[x.chunk].map + x.at;
         }
         uint64_t avail = 0;
-        const uint8_t* now = host->gpu_ptr(x.lo, &avail);
+        const uint8_t* now = host->nvn_cpu_ptr(x.lo, &avail);
         if (!now || avail < x.hi - x.lo) continue;
         for (uint64_t o = 0; o < x.hi - x.lo; o += 256) {
             const uint64_t n = std::min<uint64_t>(256, x.hi - x.lo - o);
@@ -958,7 +958,7 @@ uint64_t owned_mask(const Region* r, uint64_t p) {
 Owned owned_hash(uint64_t p) {
     const Region* r = region_at(p);
     uint8_t b[kPage];
-    if (!r || !host->gpu_read(p, b, kPage)) return {0, 0};
+    if (!r || !host->nvn_read(p, b, kPage)) return {0, 0};
     if (r->claim == NVN_CLAIM_VRAM) return {hash_bytes(b, kPage), ~0ull};
     const std::atomic<uint64_t>* g = r->gpu.load(std::memory_order_acquire);
     uint64_t mask = 0x9e3779b97f4a7c15ull;
@@ -1094,7 +1094,7 @@ void copy_out(ClaimSub& s) {
     std::unique_lock<std::mutex> ok;
     if (track_check) ok = std::unique_lock<std::mutex>(owned_mu);
     for (const ClaimSubImpl::Out& x : s.out_sent) {
-        host->gpu_write(x.lo, staging[x.chunk].map + x.at, x.hi - x.lo);
+        host->nvn_write(x.lo, staging[x.chunk].map + x.at, x.hi - x.lo);
         if (track_check) owned_rehash(x.lo, x.hi);
     }
 }
@@ -1193,9 +1193,9 @@ void claims_cpu_reads(uint64_t lo, uint64_t size) {
 }
 
 void claims_guest_write(uint64_t guest, const void* src, uint64_t n) {
-    if (!track_check) return void(host->gpu_write(guest, src, n));
+    if (!track_check) return void(host->nvn_write(guest, src, n));
     std::lock_guard lk(owned_mu);
-    host->gpu_write(guest, src, n);
+    host->nvn_write(guest, src, n);
     owned_rehash(guest, guest + n);
 }
 
@@ -1296,7 +1296,7 @@ VkCommandBuffer claims_sub_prepare(ClaimSub* s, ClaimPrep what) {
             }
             if (i && up_at[i].first != up_at[i - 1].first) flush(i - 1);
             const auto m0 = std::chrono::steady_clock::now();
-            host->gpu_read(u.lo, staging[up_at[i].first].map + up_at[i].second, u.hi - u.lo);
+            host->nvn_read(u.lo, staging[up_at[i].first].map + up_at[i].second, u.hi - u.lo);
             st_memcpy_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - m0).count(), std::memory_order_relaxed);
             cs.push_back({up_at[i].second, u.lo - u.r->lo, u.hi - u.lo});
             if (i + 1 == ups.size() || ups[i + 1].r != u.r) flush(i);
@@ -1333,7 +1333,7 @@ VkCommandBuffer claims_sub_prepare(ClaimSub* s, ClaimPrep what) {
                     const auto& [c, off] = up_at[u - ups.data()];
                     std::memcpy(part->want.data() + at + (a - x.lo), staging[c].map + off + (a - u->lo), e - a);
                 }
-                else host->gpu_read(a, part->want.data() + at + (a - x.lo), e - a);
+                else host->nvn_read(a, part->want.data() + at + (a - x.lo), e - a);
                 a = e;
             }
             const VkBufferCopy c{x.lo - x.r->lo, at, n};
@@ -1450,7 +1450,7 @@ bool claims_on() {
     static std::mutex once;
     std::lock_guard lk(once);
     if (state.load(std::memory_order_relaxed) >= 0) return state.load(std::memory_order_relaxed) != 0;
-    guest_bytes = std::min<uint64_t>(host->guest_size(), kGuestLimit);
+    guest_bytes = std::min<uint64_t>(host->nvn_address_limit(), kGuestLimit);
     if (!guest_bytes) {
         logf("direct: claims off: no guest window");
         state.store(0, std::memory_order_release);

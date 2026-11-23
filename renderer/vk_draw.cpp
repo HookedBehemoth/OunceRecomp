@@ -611,7 +611,7 @@ bool bank_copy(List* l, ListDraw& x, int stage, int bank, uint32_t bytes, VkDevi
         auto note = [&](uint32_t off, uint64_t src) {
             if (!src || off + 4 > bytes) return;
             uint64_t h = 0;
-            if (deferred_check) host->gpu_read(src, &h, 8);
+            if (deferred_check) std::memcpy(&h, reinterpret_cast<const void*>(static_cast<uintptr_t>(src)), 8);
             x.fixups.push_back({map + off, src, (uint32_t)h});
         };
         for (uint32_t i = 0; i < 128; i++) {
@@ -645,7 +645,7 @@ const uint8_t* shadow_of(ListDraw& x, uint64_t addr, uint64_t size, uint64_t n) 
     }
     if (sh->valid < n) {   // (the part not read yet: guest memory as it is now, then the updates over it)
         sh->bytes.resize(n);
-        if (!host->gpu_read(addr + sh->valid, sh->bytes.data() + sh->valid, n - sh->valid))
+        if (!host->nvn_read(addr + sh->valid, sh->bytes.data() + sh->valid, n - sh->valid))
             std::memset(sh->bytes.data() + sh->valid, 0, n - sh->valid);
         bump(me().ub_reads);
         for (size_t i = 0; i < sh->applied; i++) {
@@ -705,7 +705,7 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
             if (fresh) {
                 uint8_t past[256]{};
                 const uint64_t n = std::min<uint64_t>(sizeof past, std::min<uint64_t>(u.bytes, 0x10000) - size);
-                const bool read = host->gpu_read(b.addr + size, past, n) != 0;
+                const bool read = host->nvn_read(b.addr + size, past, n) != 0;
                 uint32_t nonzero = 0;
                 for (uint64_t i = 0; i < n; i++) nonzero += past[i] != 0;
                 logf("direct: uborange program %016llx stage %u c%u: reads to %u, bound %llu at %#llx (%s); the %llu bytes after: %s%u nonzero; list kind %u",
@@ -720,7 +720,7 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
         uint8_t* map;
         if (!arena_alloc(l->slot, (uint32_t)total, map, a)) return R_ARENA;
         std::memset(map, 0, total);
-        if (!host->gpu_read(b.addr, map, size)) std::memset(map, 0, size);
+        if (!host->nvn_read(b.addr, map, size)) std::memset(map, 0, size);
         return R_DRAWN;
     }
     bool updated = false;
@@ -763,7 +763,7 @@ bool ptr_word(const ListDraw& x, const DrawProg::PtrWord& w, uint64_t& a, uint32
     uint32_t v[3]{};
     if (w.bank >= 3 && w.bank < 3 + 16) {
         const nvn_p_bind_buf& b = x.s.ubo[w.stage][w.bank - 3];
-        if (!b.addr || !host->gpu_read(b.addr + w.offset, v, 12)) return false;
+        if (!b.addr || !host->nvn_read(b.addr + w.offset, v, 12)) return false;
     } else if (w.bank == 0) {
         if (w.offset + 12u > 0xA00) return false;
         if (pb.stage != w.stage) bank_fill(x.s, 0, w.stage, pb.bank, 0xA00, x.area_w, x.area_h), pb.stage = w.stage;
@@ -792,7 +792,7 @@ void pointer_census(const ListDraw& x, const DrawProg& p) {
                 const nvn_p_bind_buf& b = x.s.ssbo[st][i];
                 if (!b.addr || !b.size || b.size > 0x100) continue;
                 uint64_t w[32]{};
-                if (!host->gpu_read(b.addr, w, b.size & ~7ull)) continue;
+                if (!host->nvn_read(b.addr, w, b.size & ~7ull)) continue;
                 for (uint64_t j = 0; j < b.size / 8; j++)
                     if (w[j] && claims_holds(w[j], 4)) claims_pointer(w[j], p.key, "global, stored in a storage buffer");
             }
@@ -949,7 +949,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
                 k += std::snprintf(b + k, sizeof b - k, " s%d.%d=%#llx+%#llx", st, i, (unsigned long long)sb.addr, (unsigned long long)sb.size);
                 if (!sb.addr || !sb.size || sb.size > 0x40) continue;
                 uint64_t w[8]{};
-                host->gpu_read(sb.addr, w, std::min<uint64_t>(sb.size, sizeof w));
+                host->nvn_read(sb.addr, w, std::min<uint64_t>(sb.size, sizeof w));
                 for (int j = 0; j < 8 && k < 7000; j++)
                     if (w[j] >> 32 >= 0x10 && w[j] >> 32 < 0x200)
                         k += std::snprintf(b + k, sizeof b - k, " [+%d %#llx%s]", 8 * j, (unsigned long long)w[j],
@@ -962,7 +962,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
             if (bank == 0 || bank == 2) return bank_word(s, bank, stage, off);
             if (bank < 3 || bank >= 3 + 16 || stage >= kBankStages || !s.ubo[stage][bank - 3].addr) return 0;
             uint32_t v = 0;
-            host->gpu_read(s.ubo[stage][bank - 3].addr + off, &v, 4);
+            host->nvn_read(s.ubo[stage][bank - 3].addr + off, &v, 4);
             return v;
         };
         for (const auto& t : p->tex_words) {
@@ -1049,7 +1049,7 @@ bool meshlog_next() { return meshlog_at() >= 0 && (int64_t)present_count() == me
 void mesh_log(const List* l, uint32_t op, const nvn_p_draw_indirect& dn, const nvn_p_draw_mesh& dm) {
     if (op == NOP_DRAW_MESH && dm.kind != 0 && meshlog_later()) {
         uint32_t w[4]{};
-        host->gpu_read(dm.indirect, w, sizeof w);
+        host->nvn_read(dm.indirect, w, sizeof w);
         std::lock_guard lk(meshlog_mu);
         for (const uint64_t r : meshlog_recs)
             if (r == dm.indirect) logf("direct: meshlog record %#llx 120 presents later: %u %u %#x %u (%s)", (unsigned long long)r, w[0], w[1], w[2], w[3],
@@ -1066,8 +1066,8 @@ void mesh_log(const List* l, uint32_t op, const nvn_p_draw_indirect& dn, const n
     shader_describe(l->dctx->s, prog, sizeof prog);
     if (op == NOP_DRAW_INDIRECT) {
         uint32_t w[5]{}, c = 0;
-        host->gpu_read(dn.indirect, w, sizeof w);
-        if (dn.count_addr) host->gpu_read(dn.count_addr, &c, 4);
+        host->nvn_read(dn.indirect, w, sizeof w);
+        if (dn.count_addr) host->nvn_read(dn.count_addr, &c, 4);
         return logf("direct: meshlog indirect %s prim %d max %d stride %d at %#llx count %#llx (%u): %u %u %u %u %u; list kind %u lr %#llx; %s",
                     dn.indexed ? "elements" : "arrays", dn.prim, dn.max, dn.stride, (unsigned long long)dn.indirect, (unsigned long long)dn.count_addr,
                     c, w[0], w[1], w[2], w[3], w[4], l->info.kind, (unsigned long long)l->info.lr, prog);
@@ -1076,14 +1076,14 @@ void mesh_log(const List* l, uint32_t op, const nvn_p_draw_indirect& dn, const n
         return logf("direct: meshlog mesh direct first %d count %d (%d); list kind %u lr %#llx; %s", dm.x, dm.y, dm.z, l->info.kind,
                     (unsigned long long)l->info.lr, prog);
     uint32_t w[8]{}, c = 0;
-    host->gpu_read(dm.indirect, w, sizeof w);
-    if (dm.count_addr) host->gpu_read(dm.count_addr, &c, 4);
+    host->nvn_read(dm.indirect, w, sizeof w);
+    if (dm.count_addr) host->nvn_read(dm.count_addr, &c, 4);
     if (!w[1] && !w[2]) {   // (not a patched record: the sentinel)
         std::lock_guard lk(meshlog_mu);
         if (std::find(meshlog_recs.begin(), meshlog_recs.end(), dm.indirect) == meshlog_recs.end() && meshlog_recs.size() < 64) {
             meshlog_recs.push_back(dm.indirect);
             const uint32_t v = kSentinel | (uint32_t)meshlog_recs.size();
-            host->gpu_write(dm.indirect + 8, &v, 4);
+            host->nvn_write(dm.indirect + 8, &v, 4);
         }
     }
     logf("direct: meshlog mesh indirect kind %d max %d stride %d at %#llx count %#llx (%u): %u %u %u %u | %u %u %u %u; list kind %u lr %#llx; %s",
@@ -1103,7 +1103,7 @@ void dispatch_log(const List* l, uint32_t op, const void* data, uint32_t size) {
                 const nvn_p_bind_buf& b = (kind ? s.ssbo : s.ubo)[5][i];
                 if (!b.addr || !b.size) continue;
                 std::vector<uint64_t> q((size_t)std::min<uint64_t>(b.size, kind ? 0x400 : 0x10000) / 8);
-                if (q.empty() || !host->gpu_read(b.addr, q.data(), q.size() * 8)) continue;
+                if (q.empty() || !host->nvn_read(b.addr, q.data(), q.size() * 8)) continue;
                 for (size_t k = 0; k < q.size(); k++)
                     for (const uint64_t r : recs)
                         if (q[k] >= (r & ~0xffull) && q[k] < (r & ~0xffull) + 0x100) {
@@ -1459,7 +1459,7 @@ void draw_emit(List* l, uint32_t op, const void* data, uint32_t size, bool recor
             ind ? nargs : op == NOP_DRAW_IDX ? (uint32_t)di.count : (uint32_t)dr.count);
     if (ind && drawlog_on()) {
         uint32_t w[5]{};
-        host->gpu_read(dn.indirect, w, sizeof w);
+        host->nvn_read(dn.indirect, w, sizeof w);
         logf("direct: drawlog indirect: arguments %#llx (stride %u, count at %#llx; %u %u %u %u %u when recorded), indices %#llx",
              (unsigned long long)dn.indirect, stride, (unsigned long long)count_addr, w[0], w[1], w[2], w[3], w[4],
              indexed ? (unsigned long long)dn.ibuf : 0ull);
@@ -1510,7 +1510,7 @@ void draw_list_submitted(const List* l) {
         if (!x->dctx || x->dctx->fixups.empty()) continue;
         for (const Fixup& f : x->dctx->fixups) {
             uint64_t h = 0;
-            host->gpu_read(f.src, &h, 8);
+            std::memcpy(&h, reinterpret_cast<const void*>(static_cast<uintptr_t>(f.src)), 8);
             const uint32_t lo = (uint32_t)h;
             std::memcpy(f.dst, &lo, 4);
             if (deferred_check) {
@@ -1670,7 +1670,7 @@ void draw_meshlog_after() {
     int drawing = 0;
     for (const auto& [r, serial] : recs) {
         uint32_t w[4]{};
-        host->gpu_read(r, w, sizeof w);
+        host->nvn_read(r, w, sizeof w);
         drawing += w[0] && w[1] && w[2];
         logf("direct: meshlog after the GPU: record %#llx (program serial %llu): %u %u %#x %u", (unsigned long long)r, (unsigned long long)serial,
              w[0], w[1], w[2], w[3]);

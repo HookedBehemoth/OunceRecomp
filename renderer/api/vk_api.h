@@ -43,13 +43,12 @@ typedef struct MkwVkPointer {
 /* what the executable gives the back end */
 typedef struct MkwVkHost {
     void (*log)(const char *line);
-    /* guest memory: the window, and GPU addresses (pools, below 1 TB the guest address itself) */
-    uint8_t *(*guest_base)(void);
-    uint64_t (*guest_size)(void);
-    uint8_t *(*gpu_ptr)(uint64_t gpu, uint64_t *avail);
-    uint64_t (*gpu_guest)(uint64_t gpu);
-    int (*gpu_read)(uint64_t gpu, void *dst, uint64_t n);
-    int (*gpu_write)(uint64_t gpu, const void *src, uint64_t n);
+    /* CPU memory (native host pointers) and NVN logical GPU addresses (39-bit address space) */
+    int (*cpu_mapped)(const void *data, uint64_t size);
+    uint8_t *(*nvn_cpu_ptr)(uint64_t gpu, uint64_t *avail);
+    int (*nvn_read)(uint64_t gpu, void *dst, uint64_t n);
+    int (*nvn_write)(uint64_t gpu, const void *src, uint64_t n);
+    uint64_t (*nvn_address_limit)(void);
     void (*free_pages)(uint32_t *pages);
     /* clocks: the guest tick (31.25 MHz from the start), host ns */
     uint64_t (*ticks)(void);
@@ -61,17 +60,8 @@ typedef struct MkwVkHost {
     void (*tex_level_tiles)(const nvn_texdesc *d, unsigned level, unsigned *tile_h, unsigned *tile_d);
     uint32_t (*tex_linear_stride)(const nvn_texdesc *d);
     int (*depth_minus_w)(void);
-    /* the memory pools ({guest start, size} each; returns the count, at most max) and a number that changes with
-       them (runtime/nvdrv.c) */
-    int (*gpu_pools)(uint64_t (*out)[2], int max);
-    uint32_t (*maps_generation)(void);
     /* the logical processors kept from the game's threads, for the replay thread (0: none) */
     uint64_t (*reserved_cpus)(void);
-    /// Zeroed guest memory of the renderer's own (address space above the heap, never freed; 0 when none is left):
-    /// what the NVN driver keeps in GPU memory of its own, such as its constant banks (mkw_eden.dll)
-    uint64_t (*guest_alloc)(uint64_t size);
-    /// (debugging) CPU writes to [guest, guest + size) logged with the writer's guest call stack (a page watch)
-    void (*watch_guest_writes)(uint64_t guest, uint64_t size);
     /* (renderer) the gamepads' inputs held now (1 << HOS_PAD_*), whatever they are bound to: the Insert menu's
        (runtime/nn_hid.c) */
     uint32_t (*pad_raw)(void);

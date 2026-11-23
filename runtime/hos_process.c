@@ -15,17 +15,15 @@
    the first touch; committed on Windows). */
 void hos_commit(uint64_t addr, uint64_t size) {
     if (!size) return;
-    if (!hos_guest_range(addr, size))   /* (runtime: guest pages only) */
-        hos_log("mem: commit of %#llx bytes at %#llx: outside the guest window", (unsigned long long)size, (unsigned long long)addr);
-    else if (os_guest_commit(GP(addr), (size_t)size) < 0)
-        hos_fatal(NULL, "mem: %#llx bytes at %#llx of the guest window cannot be committed (the system's commit limit: RAM and "
+    if (hos_mem_commit(addr, size) < 0)
+        hos_fatal(NULL, "mem: %#llx bytes at %#llx cannot be committed (the system's commit limit: RAM and "
                   "page file)", (unsigned long long)size, (unsigned long long)addr);
 }
 
 /* A crash nothing handles: what, where (<exe>+offset: tools/re/samap.py names the lifted function), and the guest
    state of the thread, as of its last call out of lifted code, with its frame chain from x29. */
 static uint64_t peek_guest(uint64_t a) {
-    if (a >= HOS_GUEST_SPACE - 8 || !hos_guest_range(a, 8)) return 0;
+    if (!hos_mapped_range((const void *)(uintptr_t)a, 8)) return 0;
     return G64(a);
 }
 
@@ -36,8 +34,8 @@ static int report_crash(const os_fault *f) {
     if (!mod) snprintf(name, sizeof name, "?");   /* (the offset is then the address itself) */
     const char *base = strrchr(name, '/');
     const uint64_t addr = f->addr;
-    hos_log("CRASH: %s (%s %#llx, guest %#llx) at %s+%#llx", kinds[f->kind >= 1 && f->kind <= 4 ? f->kind : 0],
-            f->write ? "write" : "read", (unsigned long long)addr, (unsigned long long)(addr - (uint64_t)A64_MEM),
+    hos_log("CRASH: %s (%s %#llx) at %s+%#llx", kinds[f->kind >= 1 && f->kind <= 4 ? f->kind : 0],
+            f->write ? "write" : "read", (unsigned long long)addr,
             base ? base + 1 : name, (unsigned long long)(f->pc - mod));
     {   /* (runtime) the host stack as module+offset (the frames above the fault's included) */
         void *pcs[24];

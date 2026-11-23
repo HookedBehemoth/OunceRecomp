@@ -371,7 +371,7 @@ static void alloc_sites_check(void) {
     static const uint64_t allocators[] = {0x805215b0, 0x80522050, 0x80522910};
     for (int i = 0; i < ALLOC_SITES; i++) {
         const uint64_t at = alloc_sites[i].ret - 4;
-        const uint32_t w = G32(at);
+        const uint32_t w = IMG32(at);
         const uint64_t to = at + (uint64_t)((int64_t)((int32_t)(w << 6) >> 6) * 4);   /* (a BL's target) */
         int ok = w == alloc_sites[i].bl && (w >> 26) == 0x25;
         if (ok) ok = to == allocators[0] || to == allocators[1] || to == allocators[2];

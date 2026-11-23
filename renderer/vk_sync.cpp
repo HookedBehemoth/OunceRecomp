@@ -460,16 +460,16 @@ bool run(Queue& q, Sub& s, bool& moved) {
             uint32_t v = o.value;
             if (o.mode == NVN_EVENT_SIGNAL_MODE_ADD) {
                 uint32_t old = 0;
-                host->gpu_read(o.addr, &old, 4);
+                host->nvn_read(o.addr, &old, 4);
                 v += old;
             }
-            host->gpu_write(o.addr, &v, 4);
+            host->nvn_write(o.addr, &v, 4);
             st_signals++;
             break;
         }
         case NOP_WAIT_EVENT: {
             uint32_t have = 0;
-            host->gpu_read(o.addr, &have, 4);
+            host->nvn_read(o.addr, &have, 4);
             if (!event_wait_met(have, o.mode, o.value)) {
                 send_chunk(q, s, false);   // (what came before it may run meanwhile)
                 s.wait_held = true;

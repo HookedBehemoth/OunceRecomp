@@ -41,7 +41,7 @@ static volatile int32_t waiters;
 static struct { volatile int64_t waits, wait_ns, timeouts, checks; } w;
 
 static uint64_t job_lists(uint32_t *nl) {
-    const uint64_t r = hos_guest_range(0x84ea2780ull, 8) ? G64(0x84ea2780ull) : 0;
+    const uint64_t r = IMG64(0x84ea2780ull);
     if (!r || !hos_guest_range(r + 0x30, 0x10)) return *nl = 0, 0;
     *nl = G32(r + 0x30) < LISTS ? G32(r + 0x30) : LISTS;
     return G64(r + 0x38);
@@ -191,7 +191,7 @@ PATCH_AT(0x80706be0, word(0xd503237f), before, none, layer_ahead_calc) {   /* mo
 
 /* the worker index the scheduler compares with W + 0x4d8: its TLS slot's value - 1, else the core number */
 static uint32_t worker_index(void) {
-    const uint64_t v = hos_tls_value(G32(0x84e9f7acull));
+    const uint64_t v = hos_tls_value(IMG32(0x84e9f7acull));
     return v ? (uint32_t)(v - 1) : (uint32_t)hos_current_core(0);
 }
 

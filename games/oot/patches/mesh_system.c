@@ -56,10 +56,11 @@ PATCH_AT(0x800855a8, word(0xd63f0100), after, none, mesh_system_bind, guest(0x80
     G64(info + 0xb0) = dc;
     guest_call(g, sp, CODE_PTR(f_801060f0), info, G64(v + 0x538), 0xfb000000u, 0, 0);
     guest_call(g, sp, CODE_PTR(f_801060f0), info, G64(v + 0x540), 0xfb010101u, 0, 0);
-    if (hos_guest_range(0x84ca0fa8, 8) && hos_guest_range(G64(0x84ca0fa8), 8))
-        guest_call(g, sp, CODE_PTR(f_801060f0), info, G64(G64(0x84ca0fa8)), 0xfb020202u, 0, 0);
-    if (hos_guest_range(0x84c9e740, 8) && hos_guest_range(G64(0x84c9e740), 8) && hos_guest_range(G64(G64(0x84c9e740)) + 0x1e8, 8)) {
-        const uint64_t l = G64(G64(G64(0x84c9e740)) + 0x1e8);
+    const uint64_t slot2 = hos_img_addr(0x84ca0fa8), slot3 = hos_img_addr(0x84c9e740);
+    if (hos_guest_range(slot2, 8) && hos_guest_range(G64(slot2), 8))
+        guest_call(g, sp, CODE_PTR(f_801060f0), info, G64(G64(slot2)), 0xfb020202u, 0, 0);
+    if (hos_guest_range(slot3, 8) && hos_guest_range(G64(slot3), 8) && hos_guest_range(G64(G64(slot3)) + 0x1e8, 8)) {
+        const uint64_t l = G64(G64(G64(slot3)) + 0x1e8);
         if (l && hos_guest_range(l + 0xc00, 8) && G64(l + 0xc00)) guest_call(g, sp, CODE_PTR(f_80100210), G64(l + 0xc00), dc, 0xfb030303u, 0, 0);
     }
     os_atomic_inc(&n.jobs);

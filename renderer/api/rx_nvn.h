@@ -219,8 +219,14 @@ typedef struct { int32_t x, y, z, max, stride, kind; uint64_t indirect, count_ad
 uint8_t *nvn_gpu_host(uint64_t gpu);
 /* how many bytes from gpu on are contiguous in host memory (at most n) */
 uint64_t nvn_gpu_contiguous(uint64_t gpu, uint64_t n);
-/* the guest address of a GPU address (0: not mapped) */
+/* the native CPU address of a GPU address (0: not mapped) */
 uint64_t nvn_gpu_guest(uint64_t gpu);
+/* the NVN GPU address of a native CPU address inside an active memory pool (0: none) */
+uint64_t nvn_cpu_to_gpu(uint64_t cpu);
+/* the pool holding native CPU address cpu (1 if found, setting gpu_lo, cpu_lo, size) */
+int nvn_pool_range_of_cpu(uint64_t cpu, uint64_t *gpu_lo, uint64_t *cpu_lo, uint64_t *size);
+/* upper limit of NVN non-virtual logical GPU addresses (512 GiB) */
+uint64_t nvn_gpu_address_limit(void);
 /* copies n bytes at a GPU address (page by page for virtual pools); 0 when part of it is not mapped */
 int nvn_gpu_read(uint64_t gpu, void *dst, uint64_t n);
 int nvn_gpu_write(uint64_t gpu, const void *src, uint64_t n);

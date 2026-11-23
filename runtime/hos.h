@@ -5,11 +5,9 @@
    imports it and at the sdk's own definition, so lifted SDK code reaching it lands here too (nx_image.py).
    Everything without a definition gets a generated stub that logs its first call and returns 0.
 
-   Guest address map (mkw-recomp: the 64-bit window of a 39-bit process, reserved whole and committed as used):
-     0x01000000 - 0x07000000      system region: our own guest objects (main stack, TLS blocks, thread regions)
-     0x80000000 - image end       rtld, main, subsdk0, subsdk1, sdk in Eden's layout (hos_image_base, the lift's)
-     0x1000000000 - ...           heap (SetMemoryHeapSize), up from 64 GB
-     ... - 0x8000000000           address regions (AllocateAddressRegion), down from 512 GB */
+   Native host address space: guest pointers are native host pointers (`A64_PTR(a) = (uint8_t *)(uintptr_t)(a)`).
+   The static guest image (rtld, main, subsdk0, subsdk1, sdk) lives in `@hos_image_mem` (relocated at link/boot),
+   and the system region, heap, VAMM region, and address regions are independent OS mappings. */
 #ifndef HOS_H
 #define HOS_H
 #include "a64.h"
@@ -37,30 +35,26 @@ uint64_t guest_call8(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64
                      uint64_t a5, uint64_t a6, uint64_t a7);
 #define ARG(n) (c->x[n])
 #define RET(v) (c->x[0] = (uint64_t)(v))
-#define GP(a) ((void *)A64_PTR(a))           /* host pointer of a guest address */
+#define GP(a) ((void *)A64_PTR(a))           /* host pointer of a guest address (identity) */
 #define G64(a) (*(uint64_t *)GP(a))
 #define G32(a) (*(uint32_t *)GP(a))
 
-#define HOS_SYSTEM_BASE 0x01000000ULL
-#define HOS_SYSTEM_END 0x07000000ULL
-#define HOS_HEAP_BASE 0x1000000000ULL
-#define HOS_GUEST_SPACE (1ULL << 39)
-extern const uint64_t hos_image_base, hos_image_end;   /* (gen/hos_image.c) */
-extern const uint64_t hos_program_id;                  /* (gen/hos_image.c: main.npdm's) */
-extern const char hos_main_build_id[];                 /* (gen/hos_image.c: main's NSO build id, hex) */
-void hos_commit(uint64_t addr, uint64_t size);         /* (hos_process.c) guest pages made usable by host APIs */
-#ifdef A64_MEM_ZERO
-extern uint64_t hos_space_end;   /* web: the guest window ends where the host's own data starts (hos_main.c) */
-#define HOS_SPACE_END hos_space_end
-#else
-#define HOS_SPACE_END 0x8000000000ULL
-#endif
-/* (runtime) host pointer of the n guest bytes at a, NULL unless all of them lie in the guest window above its unmapped
-   first pages (below HOS_SYSTEM_BASE, as on the console: hos_main.c). For addresses
-   and sizes host code takes from guest memory or arguments before it reads or writes there: GP alone wraps around
-   to any host address. */
+extern uint8_t hos_image_mem[];                        /* (gen/hos_image.ll: relocated static guest image) */
+extern const uint64_t hos_image_base, hos_image_end;   /* (gen/hos_image.ll: original guest bounds) */
+extern const uint64_t hos_program_id;                  /* (gen/hos_image.ll: main.npdm's) */
+extern const char hos_main_build_id[];                 /* (gen/hos_image.ll: main's NSO build id, hex) */
+/* Translate an original static-image guest address (e.g. 0x84c9e740) to its relocated host address in hos_image_mem. */
+static inline uint64_t hos_img_addr(uint64_t orig) {
+    return (uint64_t)(uintptr_t)hos_image_mem + (orig - hos_image_base);
+}
+#define IMG_PTR(orig) ((void *)(uintptr_t)hos_img_addr(orig))
+#define IMG64(orig) (*(uint64_t *)IMG_PTR(orig))
+#define IMG32(orig) (*(uint32_t *)IMG_PTR(orig))
+
+void hos_commit(uint64_t addr, uint64_t size);         /* (hos_process.c) commit pages in an OS mapping */
+/* Null/wraparound guard only — no software guest-window range validation; bad pointers fault via the OS MMU. */
 static inline void *hos_guest_range(uint64_t a, uint64_t n) {
-    return a >= HOS_SYSTEM_BASE && a < (uint64_t)HOS_SPACE_END && n <= (uint64_t)HOS_SPACE_END - a ? GP(a) : (void *)0;
+    return a >= 0x10000ULL && n <= UINT64_MAX - a ? GP(a) : (void *)0;
 }
 #define HOS_TICK_HZ 31250000ULL   /* (mkw-recomp: the Switch 2 counter; the SDK checks it at init) */
 
@@ -87,10 +81,17 @@ void hos_fatal_lr(uint64_t lr, const char *fmt, ...) __attribute__((noreturn));
 
 /* ---- guest memory (hos_mem.c) */
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align);     /* zeroed, from the system region, never freed */
-uint64_t hos_region_alloc(uint64_t size, uint64_t align);  /* address space above the heap */
+uint64_t hos_region_alloc(uint64_t size, uint64_t align);  /* independent OS mapping */
 void hos_region_free(uint64_t addr);
 void hos_mem_init(uint64_t image_end);
-extern uint64_t hos_heap_size, hos_heap_used, hos_total_memory, hos_program_size;
+int hos_mem_commit(uint64_t addr, uint64_t size);
+void hos_mem_discard(uint64_t addr, uint64_t size);
+int hos_heap_resize(uint64_t size);
+int hos_mapped_range(const void *p, size_t n);             /* for crash peek and speculative BNTX header probing only */
+uint64_t hos_mem_resident(void);
+int hos_mem_query(uint64_t addr, uint64_t *base, uint64_t *size, uint32_t *state, uint32_t *perm);
+extern uint64_t hos_heap_base, hos_heap_cap, hos_heap_size, hos_heap_used, hos_total_memory, hos_program_size;
+extern uint64_t hos_sys_base, hos_sys_size, hos_vamm_base, hos_vamm_size;
 
 /* ---- threads (hos_thread.c) */
 typedef struct HosThread HosThread;

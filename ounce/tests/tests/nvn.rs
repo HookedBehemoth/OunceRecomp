@@ -216,9 +216,8 @@ fn guest_buffers_checked() {
             "ReadDecoderOutputImageNv12 reads a pool whose NV12 was not allocated");
 }
 
-/// The memcpy, memmove and memset replacements (nn_libc.c's PATCH_FUNC_SYM, with patch.h as it is, over a 64 KB
-/// window with a page after it): inside the guest window the host copies; a range outside it is a fatal stop naming
-/// the function, the range and the caller, the page after the window untouched.
+/// The memcpy, memmove and memset replacements (nn_libc.c's PATCH_FUNC_SYM, with patch.h as it is) copy/move/set
+/// native host pointers directly with zero range validation.
 #[test]
 fn guest_copies() {
     let t = Tmp::new("guest-copies");
@@ -228,10 +227,4 @@ fn guest_copies() {
     let dir = format!("-I{}", t.path().display());
     let exe = build(&t, &cc(), "fixture.c", &fixture("guest_copies_test.c"), &["-std=gnu11", "-Wall", "-Wextra", &dir, &inc("runtime")], &[]);
     run(&mut clean(&exe));
-    for (k, f) in [(1, "memset"), (2, "memmove"), (3, "memcpy"), (4, "memset")] {
-        let out = output(clean(&exe).arg(k.to_string()));
-        let so = text(&out.stdout);
-        assert!(out.status.code() == Some(7) && so.starts_with(&format!("{f}: ")) && so.contains("outside the guest window (lr 0x80001234)"),
-                "case {k}: {} {so:?}", out.status);
-    }
 }

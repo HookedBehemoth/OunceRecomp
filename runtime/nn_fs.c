@@ -101,13 +101,11 @@ static int host_path(const char *guest_mem, char *out, size_t cap, int *writable
 }
 
 
-/* (runtime) a guest string: "" unless it lies in guest memory and ends within FS_PATH_MAX bytes */
+/* (runtime) a guest string: "" unless it is non-null and ends within FS_PATH_MAX bytes */
 static const char *gstr(uint64_t a) {
-    if (!a || a >= (uint64_t)HOS_SPACE_END) return "";
-    const uint64_t room = (uint64_t)HOS_SPACE_END - a;
+    if (a < 0x10000ULL) return "";
     const char *s = (const char *)GP(a);
-    const size_t max = room < FS_PATH_MAX ? (size_t)room : FS_PATH_MAX;
-    return strnlen(s, max) < max ? s : "";
+    return strnlen(s, FS_PATH_MAX) < FS_PATH_MAX ? s : "";
 }
 
 static void make_dirs(const char *path) {   /* every parent of path */

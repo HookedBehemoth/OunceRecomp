@@ -31,7 +31,10 @@ extern const uint32_t a64_fn_addr[];
 extern const A64Fn a64_fn_ptr[];
 
 #define PAGE 4096ull
-#define NPAGES (HOS_GUEST_SPACE / PAGE)
+#define PC_NVN_SPACE (1ULL << 39)
+#define NPAGES (PC_NVN_SPACE / PAGE)
+uint64_t nvn_gpu_guest(uint64_t gpu);
+uint64_t nvn_cpu_to_gpu(uint64_t cpu);
 #define MAXPOOL 16384
 #define MAXGROUP 2048
 #define NREC 16384
@@ -139,12 +142,16 @@ static void pc_push(uint64_t page) {
     if (i - ring_tail >= NRING - 1) { os_atomic_inc(&ring_lost); return; }
     __atomic_store_n(&ring[i & (NRING - 1)], page + 1, __ATOMIC_RELEASE);
 }
-static Pool *pc_pool_at(uint64_t a) {
-    if (!page_pool || a >= HOS_GUEST_SPACE) return NULL;
-    const uint32_t i = __atomic_load_n(&page_pool[a / PAGE], __ATOMIC_ACQUIRE);
+static Pool *pc_pool_at(uint64_t gpu) {
+    if (!page_pool || gpu >= PC_NVN_SPACE) return NULL;
+    const uint32_t i = __atomic_load_n(&page_pool[gpu / PAGE], __ATOMIC_ACQUIRE);
     if (!i) return NULL;
     Pool *p = &pools[i - 1];
-    return a >= p->lo && a < p->hi && !p->dead ? p : NULL;
+    return gpu >= p->lo && gpu < p->hi && !p->dead ? p : NULL;
+}
+static void *pc_cpu_of(uint64_t gpu) {
+    const uint64_t c = nvn_gpu_guest(gpu);
+    return c ? GP(c) : NULL;
 }
 static int pc_prot_of(uint8_t armed) { return armed & 2 ? OS_PROT_NONE : armed & 1 ? OS_PROT_R : OS_PROT_RW; }
 
@@ -192,13 +199,12 @@ static int pc_record(Pool *p, uint64_t a, int write, uintptr_t pc, int cls, int 
 
 static int pc_handler(const os_fault *f) {
     if (f->kind != OS_FAULT_ACCESS) return OS_FAULT_PASS;
-    const uint8_t *base = (const uint8_t *)GP(0);
-    if (f->addr < (uintptr_t)base || f->addr >= (uintptr_t)base + HOS_GUEST_SPACE) return OS_FAULT_PASS;
-    const uint64_t a = (uint64_t)(f->addr - (uintptr_t)base);
+    const uint64_t a = nvn_cpu_to_gpu((uint64_t)f->addr);
+    if (!a) return OS_FAULT_PASS;
     Pool *p = pc_pool_at(a);
     if (!p) return OS_FAULT_PASS;
     PageSt *s = &p->pg[(a - p->lo) / PAGE];
-    void *page = (void *)(base + (a & ~(PAGE - 1)));
+    void *page = (void *)(f->addr & ~(uintptr_t)(PAGE - 1));
     os_atomic_inc(&n_faults);
     const int host = !hos_self();
     if (f->write) {
@@ -275,7 +281,7 @@ void poolcensus_pool(Ctx *c, uint64_t gpu, uint64_t size, uint32_t flags, uint32
             }
             __atomic_store_n(&n_pools, n_pools + 1, __ATOMIC_RELEASE);
             for (uint64_t a = lo; a < hi; a += PAGE) __atomic_store_n(&page_pool[a / PAGE], (uint16_t)n_pools, __ATOMIC_RELEASE);
-            if (whole) os_mem_protect(GP(lo), hi - lo, OS_PROT_NONE);
+            if (whole) { void *cp = pc_cpu_of(lo); if (cp) os_mem_protect(cp, hi - lo, OS_PROT_NONE); }
         }
     }
     os_mutex_unlock(&lock);
@@ -290,7 +296,7 @@ void poolcensus_pool_gone(uint64_t gpu, uint64_t size) {
         p->dead = 1;
         for (uint64_t a = p->lo; a < p->hi; a += PAGE)
             if (page_pool[a / PAGE] == i + 1) page_pool[a / PAGE] = 0;
-        os_mem_protect(GP(p->lo), p->hi - p->lo, OS_PROT_RW);
+        { void *cp = pc_cpu_of(p->lo); if (cp) os_mem_protect(cp, p->hi - p->lo, OS_PROT_RW); }
         break;
     }
     os_mutex_unlock(&lock);
@@ -299,11 +305,17 @@ void poolcensus_pool_gone(uint64_t gpu, uint64_t size) {
 /* (nn_fs.c) a file read into [guest, guest + n): the kernel cannot fault, so its pages are opened first */
 void poolcensus_kernel_write(uint64_t guest, uint64_t n) {
     if (on <= 0) return;
-    for (uint64_t a = guest & ~(PAGE - 1); a < guest + n; a += PAGE) {
+    const uint64_t gpu = nvn_cpu_to_gpu(guest);
+    if (!gpu) return;
+    for (uint64_t a = gpu & ~(PAGE - 1); a < gpu + n; a += PAGE) {
         Pool *p = pc_pool_at(a);
         if (!p) continue;
         PageSt *s = &p->pg[(a - p->lo) / PAGE];
-        if (os_atomic_xchg(&s->armed, 0)) os_mem_protect(GP(a), PAGE, OS_PROT_RW), pc_push(a / PAGE);
+        if (os_atomic_xchg(&s->armed, 0)) {
+            void *cp = pc_cpu_of(a);
+            if (cp) os_mem_protect(cp, PAGE, OS_PROT_RW);
+            pc_push(a / PAGE);
+        }
     }
 }
 /* (nvn_claim_write) a writer patch's report */
@@ -357,12 +369,12 @@ void poolcensus_use(uint64_t seq, uint64_t lo, uint64_t size, int use, int write
             if (!(was & 1)) prot = pc_prot_of((uint8_t)(was | 1));
         }
         if (prot != run_prot || a != run_end) {
-            if (run_prot >= 0) os_mem_protect(GP(run), run_end - run, run_prot);
+            if (run_prot >= 0) { void *cp = pc_cpu_of(run); if (cp) os_mem_protect(cp, run_end - run, run_prot); }
             run = a, run_prot = prot;
         }
         run_end = a + PAGE;
     }
-    if (run_prot >= 0) os_mem_protect(GP(run), run_end - run, run_prot);
+    if (run_prot >= 0) { void *cp = pc_cpu_of(run); if (cp) os_mem_protect(cp, run_end - run, run_prot); }
 }
 
 /* ---- the summary ---- */
@@ -488,7 +500,7 @@ void poolcensus_frame(void) {
         PageSt *s = &p->pg[(a - p->lo) / PAGE];
         const uint8_t armed = s->ever & 2 || whole ? 3 : 1;
         os_atomic_xchg(&s->armed, armed);
-        os_mem_protect(GP(a), PAGE, pc_prot_of(armed));
+        { void *cp = pc_cpu_of(a); if (cp) os_mem_protect(cp, PAGE, pc_prot_of(armed)); }
     }
     if ((hos_present_count - start_present) % 300 == 299) pc_summary();
 }

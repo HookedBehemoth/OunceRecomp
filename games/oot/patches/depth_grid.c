@@ -67,9 +67,9 @@ _Static_assert(offsetof(Grid, on) == 8 && offsetof(Grid, state) == 0x10 && offse
 
 /* the blocks' virtual methods, as the game compares them (its GOT's words): +0x28 the alignment (ShaderStorageBlock's,
    UniformBlock's: 0x100), +0x40 a storage block's invalidate (empty) */
-#define SSB_ALIGN G64(0x84cb4fa8)
-#define UBO_ALIGN G64(0x84cb56e0)
-#define NO_INVALIDATE G64(0x84cb4fb0)
+#define SSB_ALIGN IMG64(0x84cb4fa8)
+#define UBO_ALIGN IMG64(0x84cb56e0)
+#define NO_INVALIDATE IMG64(0x84cb4fb0)
 enum { CONSTANTS = 0x390, STAGED = CONSTANTS + sizeof(((Slot *)0)->camera) };
 
 static void *at(uint64_t a, uint64_t size) {

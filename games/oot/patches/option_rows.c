@@ -144,7 +144,7 @@ static void set_text(GuestCall *g, uint64_t sp, uint64_t layout, uint64_t name, 
 PATCH_AT(0x834211c0, word(0xd503237f), before, none, settings_rows) {   /* pacibsp */
     static os_mutex lock = OS_MUTEX_INIT;
     os_mutex_lock(&lock);
-    OptionTable *t = (OptionTable *)GP(G64(G64(G64(UI_SINGLETON_REF)) + 0x500));
+    OptionTable *t = (OptionTable *)GP(G64(G64(IMG64(UI_SINGLETON_REF)) + 0x500));
     if (t->rows != our_rows) {
         const OptionRow *game = (const OptionRow *)GP(t->rows);
         const OptionRow *separator = NULL, *choice = NULL;
@@ -187,7 +187,7 @@ PATCH_FUNC(0x833ef590, word(0xd503237f), body(0xcd0005f327864f67), aapcs, none, 
     const int i = ours(((const OptionRow *)GP(entry))->type);
     if (i >= 0) offer(i), r->index = place(i), row_of[i] = row;
     guest_orig(orig, row, entry, flag);
-    if (i >= 0) set_text(g, sp, r->layout, STR_T_OPTION, texts[i].title);
+    if (i >= 0) set_text(g, sp, r->layout, hos_img_addr(STR_T_OPTION), texts[i].title);
 }
 
 /* ui_option_choice_row_set_text(row): ours shows its choice, and a new index is the setting's new value (written to the
@@ -212,7 +212,7 @@ PATCH_FUNC(0x833ef7f0, word(0xd503237f), body(0x2e2f49591b6a8d04), aapcs, none, 
                 guest_call(g, (sp - 0x40) & ~15ull, 0x833ef590, row_of[ROW_UPSCALER], entry_of[ROW_UPSCALER], 0, 0, 0);
         }
     }
-    set_text(g, sp, r->layout, STR_T_TEXT, texts[i].choice[v]);
+    set_text(g, sp, r->layout, hos_img_addr(STR_T_TEXT), texts[i].choice[v]);
 }
 
 /* ui_option_screen_set_caption(screen, type): the help line of ours */
@@ -223,5 +223,5 @@ PATCH_FUNC(0x834231d0, word(0xd503237f), body(0xfcd6422451b87fe6), aapcs, none, 
         guest_orig(orig, screen, type);
         return;
     }
-    set_text(g, sp, G64(screen + 0x28), STR_T_CAPTION, texts[i].caption);
+    set_text(g, sp, G64(screen + 0x28), hos_img_addr(STR_T_CAPTION), texts[i].caption);
 }

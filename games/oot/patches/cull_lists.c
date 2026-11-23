@@ -19,6 +19,7 @@
 #include "patches.h"
 #include "os.h"
 #include "nvn_claims.h"
+#include "rx_nvn.h"
 
 /* the game's objects in guest memory; a uint64_t field holds a guest address */
 typedef struct { uint32_t count, offset, size; } Member;   /* a declared member */
@@ -85,9 +86,9 @@ static const struct list_op {
 
 /* the blocks' virtual methods the game calls, as the game compares them (its GOT's words): +0x28 the alignment
    (ShaderStorageBlock's f_80365940, UniformBlock's f_8002a580: 0x100), +0x40 the invalidate (f_834bc140, empty) */
-#define SSB_ALIGN G64(0x84cb4fa8)
-#define UBO_ALIGN G64(0x84cb56e0)
-#define NO_INVALIDATE G64(0x84cb4fb0)
+#define SSB_ALIGN IMG64(0x84cb4fa8)
+#define UBO_ALIGN IMG64(0x84cb56e0)
+#define NO_INVALIDATE IMG64(0x84cb4fb0)
 
 /* host state per culling object a: the copies a flip made current that no pass reset yet, the copies a pass reset since
    they became current, the set counts at the flip. Flips and passes run on different game threads */
@@ -290,7 +291,9 @@ PATCH_NOP(0x805875e0, word(0xd63f0100), "nvnMemoryPoolFlushMappedRange of the gr
 uint64_t nvn_native_proc(const char *name);   /* nvn_native.c */
 static uint64_t p_clear;
 static void clear(GuestCall *g, uint64_t sp, uint64_t cmd, uint64_t a, uint32_t size, uint32_t value) {
-    guest_call(g, sp, p_clear, cmd, a, size, value, 0);
+    const uint64_t gpu = nvn_cpu_to_gpu(a);
+    if (!gpu) hos_fatal_lr(0, "culling lists: clear address 0x%llx is not in an NVN memory pool", (unsigned long long)a);
+    guest_call(g, sp, p_clear, cmd, gpu, size, value, 0);
     os_atomic_inc(&n.clears);
 }
 /* a mesh draw record {0, 1, 1, w3}, a dispatch record {0, 1, 1, 0}: Vulkan's indirect layout (docs/direct/task-mesh.md) */

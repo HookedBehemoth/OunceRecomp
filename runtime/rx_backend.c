@@ -14,19 +14,15 @@
 #include "crit.h"
 
 /* what the back end is given */
-uint8_t *hos_guest_base(void);
-uint64_t hos_guest_size(void);
 uint8_t *hos_gpu_ptr(uint64_t va, uint64_t *avail);
-uint64_t nvn_gpu_guest(uint64_t gpu);
 void nvn_texture_site(uint64_t out[2]);
 int nvn_gpu_read(uint64_t gpu, void *dst, uint64_t n);
 int nvn_gpu_write(uint64_t gpu, const void *src, uint64_t n);
+uint64_t nvn_gpu_address_limit(void);
 void nvn_tex_layout(const nvn_texdesc *d, nvn_texlayout *o);
 uint64_t nvn_tex_level_offset(const nvn_texdesc *d, unsigned level);
 int nvn_fmt_bpb(int format, int *bw, int *bh);
 int nvn_depth_minus_w(void);
-int hos_gpu_pools(uint64_t (*out)[2], int max);
-uint32_t hos_gpu_maps_generation(void);
 uint64_t hos_reserved_cpus(void);   /* hos_thread.c */
 extern float hos_aspect_ratio;      /* hos_main.c: the guest camera aspect applied at startup, or 0 */
 uint32_t hos_pad_raw(void);         /* nn_hid.c: the gamepads and the controls, for the Insert menu */
@@ -38,17 +34,6 @@ void hos_bind(int set, int button, int slot, int code);
 
 static void host_log(const char *line) { hos_log("%s", line); }
 static void host_free_pages(uint32_t *pages) { free(pages); }
-
-/* (the renderer's own guest memory: the address space above the heap, as the game's own regions, committed and
-   zeroed; the region allocator never hands it to the game) */
-static uint64_t host_guest_alloc(uint64_t size) {
-    const uint64_t a = hos_region_alloc(size, 0x10000);
-    if (a) memset(hos_guest_base() + a, 0, size);
-    return a;
-}
-
-void hos_watch_guest_writes(const uint8_t *data, uint64_t size);   /* nvn_native.c */
-static void host_watch_guest_writes(uint64_t guest, uint64_t size) { hos_watch_guest_writes(hos_guest_base() + guest, size); }
 static float host_aspect_ratio(void) { return hos_aspect_ratio; }
 int hos_mouse_pointer(MkwVkPointer *out);   /* display.c, posix/display_sdl.c */
 int hos_sdl_gyro_status(void);   /* pad_sdl.c */
@@ -66,11 +51,11 @@ uint64_t poolcensus_begin(void);   /* poolcensus.c */
 void poolcensus_use(uint64_t seq, uint64_t lo, uint64_t size, int use, int writes);
 void poolcensus_phase(uint64_t seq, int phase);
 static const MkwVkHost vk_host = {
-    host_log, hos_guest_base, hos_guest_size, hos_gpu_ptr, nvn_gpu_guest, nvn_gpu_read,
-    nvn_gpu_write, host_free_pages, hos_ticks, hos_now_ns, nvn_tex_layout,
-    nvn_tex_level_offset, nvn_fmt_bpb, nvn_tex_level_tiles, nvn_tex_linear_stride, nvn_depth_minus_w, hos_gpu_pools,
-    hos_gpu_maps_generation, hos_reserved_cpus, host_guest_alloc,
-    host_watch_guest_writes, hos_pad_raw, hos_binding, hos_bind, host_aspect_ratio, host_take_key_press,
+    host_log, hos_mapped_range, hos_gpu_ptr, nvn_gpu_read, nvn_gpu_write, nvn_gpu_address_limit,
+    host_free_pages, hos_ticks, hos_now_ns, nvn_tex_layout,
+    nvn_tex_level_offset, nvn_fmt_bpb, nvn_tex_level_tiles, nvn_tex_linear_stride, nvn_depth_minus_w,
+    hos_reserved_cpus,
+    hos_pad_raw, hos_binding, hos_bind, host_aspect_ratio, host_take_key_press,
     hos_mouse_pointer, hos_mic_count, hos_mic_name, hos_mic_select, hos_sdl_gyro_status, hos_log_flush, game_prompts_face,
     host_romfs_dir, host_setting_int, host_setting_float, host_setting_str, host_setting_given, nvn_texture_site,
     poolcensus_begin, poolcensus_use, poolcensus_phase,

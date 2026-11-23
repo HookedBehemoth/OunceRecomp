@@ -236,8 +236,8 @@ void hos_thread_dump(void) {
         char bt[400];
         int n = 0;
         uint64_t fp = c->x[29];
-        for (int k = 0; k < 12 && fp && !(fp & 15) && fp < HOS_GUEST_SPACE && n < (int)sizeof bt - 24; k++) {
-            if (!hos_guest_range(fp, 16)) break;
+        for (int k = 0; k < 12 && fp && !(fp & 15) && n < (int)sizeof bt - 24; k++) {
+            if (!hos_mapped_range(GP(fp), 16)) break;
             n += snprintf(bt + n, sizeof bt - n, " %#llx", (unsigned long long)G64(fp + 8));
             const uint64_t next = G64(fp);
             if (next <= fp) break;
@@ -249,8 +249,8 @@ void hos_thread_dump(void) {
         /* registers (current at the call out), with the text a register (or the word it points to) leads to */
         for (int r = 0; r < 29; r++) {
             uint64_t v = c->x[r], s = 0;
-            for (int hop = 0; hop < 2 && v > 0x100000 && v < HOS_GUEST_SPACE - 64; hop++) {
-                if (!hos_guest_range(v, 64)) break;
+            for (int hop = 0; hop < 2 && v > 0x100000; hop++) {
+                if (!hos_mapped_range(GP(v), 64)) break;
                 const uint8_t *p = (const uint8_t *)GP(v);
                 int k = 0;
                 while (k < 48 && p[k] >= 0x20 && p[k] < 0x7f) k++;
@@ -355,7 +355,7 @@ static void thread_main(void *p) {
     /* What the SDK's own thread entry does before the thread function (see build.py thread_hooks): nnmusl's start
        hook gives the thread its TLS (thread pointer with the DTV at TP+8, every module's TLS block) and leaves the
        thread pointer at TLR+0x1F0. Without it every thread would share one DTV, and so every thread_local. */
-    uint64_t hook = hos_thread_start_hook ? G64(hos_thread_start_hook) : 0;
+    uint64_t hook = hos_thread_start_hook ? IMG64(hos_thread_start_hook) : 0;
     if (hook) {
         c->x[0] = t->guest_tt;
         a64_call_received(c, hook);
@@ -369,7 +369,7 @@ static void thread_main(void *p) {
     c->x[0] = t->arg;
     c->x[30] = 0;
     f(c);
-    hook = hos_thread_exit_hook ? G64(hos_thread_exit_hook) : 0;
+    hook = hos_thread_exit_hook ? IMG64(hos_thread_exit_hook) : 0;
     if (hook) {
         c->x[0] = t->guest_tt;
         a64_call_received(c, hook);

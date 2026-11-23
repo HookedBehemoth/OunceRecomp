@@ -12,10 +12,6 @@
 #include "os_guest.h"
 
 #define R_OK 0
-/* (mkw-recomp) the region of GetInfo 29/30: 128 GB at 192 GB, between the heap (up from 64 GB) and the address
-   regions (down from 512 GB); the SDK's VAMM backs pieces of it with MapPhysicalMemory */
-#define HOS_NX2_REGION_BASE 0x3000000000ULL
-#define HOS_NX2_REGION_SIZE 0x2000000000ULL
 #define R_INVALID_ENUM 0xF001   /* svc::ResultInvalidEnumValue */
 
 static uint64_t get_info(uint32_t id0, uint64_t id1, int *ok) {
@@ -23,20 +19,20 @@ static uint64_t get_info(uint32_t id0, uint64_t id1, int *ok) {
     switch (id0) {
     case 0: return (1u << hos_cores()) - 1;               /* CoreMask: cores 0 to hos_cores() - 1 */
     case 1: return 0xFFFFFFFFFFFFFFFFULL;                  /* PriorityMask */
-    case 2: return HOS_HEAP_BASE;                          /* AliasRegionAddress */
-    case 3: return HOS_SPACE_END - HOS_HEAP_BASE;          /* AliasRegionSize */
-    case 4: return HOS_HEAP_BASE;                          /* HeapRegionAddress */
-    case 5: return HOS_SPACE_END - HOS_HEAP_BASE;          /* HeapRegionSize */
+    case 2: return hos_heap_base;                          /* AliasRegionAddress */
+    case 3: return hos_heap_cap;                           /* AliasRegionSize */
+    case 4: return hos_heap_base;                          /* HeapRegionAddress */
+    case 5: return hos_heap_cap;                           /* HeapRegionSize */
     case 6: return hos_total_memory;                       /* TotalMemorySize */
     case 7: return hos_program_size + hos_heap_size;       /* UsedMemorySize */
     case 8: return 0;                                      /* DebuggerAttached */
     case 11: return 0x5A3C9E1F0B7D2468ULL ^ (id1 * 0x9E3779B97F4A7C15ULL);   /* RandomEntropy */
-    case 12: return 0x08000000ULL;                         /* AslrRegionAddress */
-    case 13: return HOS_SPACE_END - 0x08000000ULL;         /* AslrRegionSize */
-    case 14: return HOS_SYSTEM_BASE;                       /* StackRegionAddress */
-    case 15: return HOS_SYSTEM_END - HOS_SYSTEM_BASE;      /* StackRegionSize */
+    case 12: return (uint64_t)(uintptr_t)hos_image_mem;    /* AslrRegionAddress */
+    case 13: return 1ULL << 40;                            /* AslrRegionSize */
+    case 14: return hos_sys_base;                          /* StackRegionAddress */
+    case 15: return hos_sys_size;                          /* StackRegionSize */
     case 16: case 17: return 0;                            /* SystemResourceSize total / used */
-    case 18: return hos_program_id;                        /* ProgramId (main.npdm's, gen/hos_image.c) */
+    case 18: return hos_program_id;                        /* ProgramId (main.npdm's, gen/hos_image.ll) */
     case 20: {   /* UserExceptionContextAddress: (runtime) OoT's nn::os::SetDyingMessageRegionPrivate writes its
                     dying-message region into it; a zeroed page, made once */
         static uint64_t ctx_page;
@@ -49,8 +45,8 @@ static uint64_t get_info(uint32_t id0, uint64_t id1, int *ok) {
     /* the Switch 2 SDK's (ids from Eglantine's svc_types.h / svc_info.cpp) */
     case 24: return 256;                                   /* FreeThreadCount */
     case 28: return 0;                                     /* AliasRegionExtraSize */
-    case 29: return HOS_NX2_REGION_BASE;                   /* the VAMM region nnosInitialize asks for */
-    case 30: return HOS_NX2_REGION_SIZE;
+    case 29: return hos_vamm_base;                         /* the VAMM region nnosInitialize asks for */
+    case 30: return hos_vamm_size;
     case 31: case 32: return 0;                            /* remote memory (the graphics stack's): size, used */
     case 33: return 0x1000;                                /* the page granule VAMM maps in */
     case 34: return 0;                                     /* TransferMemoryHint */
@@ -325,17 +321,13 @@ void hos_kernel_dump(void) {
 }
 
 /* svcQueryMemory: MemoryInfo { u64 addr, size; u32 state, attr, perm, ipc_refs, device_refs, pad } */
-extern const uint64_t hos_image_end;
 static void query_memory(uint64_t out, uint64_t addr) {
     uint64_t base = 0, size = 0;
     uint32_t state = 0, perm = 0;   /* Free */
     uint64_t stack, stack_size;
     hos_thread_stack(hos_self(), &stack, &stack_size);
     if (addr >= stack && addr < stack + stack_size) { base = stack; size = stack_size; state = 0x0B; perm = 3; }   /* Stack */
-    else if (addr >= hos_image_base && addr < hos_image_end) { base = hos_image_base; size = hos_image_end - base; state = 0x03; perm = 5; }   /* Code */
-    else if (addr >= HOS_HEAP_BASE && addr < HOS_HEAP_BASE + hos_heap_size) { base = HOS_HEAP_BASE; size = hos_heap_size; state = 0x05; perm = 3; }   /* Normal */
-    else if (addr >= HOS_SYSTEM_BASE && addr < HOS_SYSTEM_END) { base = HOS_SYSTEM_BASE; size = HOS_SYSTEM_END - HOS_SYSTEM_BASE; state = 0x05; perm = 3; }
-    else { base = addr & ~0xFFFULL; size = 0x1000; }   /* Free: one page, enough for callers probing an address */
+    else if (!hos_mem_query(addr, &base, &size, &state, &perm)) { base = addr & ~0xFFFULL; size = 0x1000; }
     memset(GP(out), 0, 0x28);
     G64(out) = base;
     G64(out + 8) = size;
@@ -351,14 +343,12 @@ static HosThread *thread_handle(uint32_t h) { return h == CUR_THREAD ? hos_self(
    switchbrew's tables and Atmosphere's svc_definition_macro.hpp give them; the inputs only those the host uses); an
    svc of any other number is lifted as a stop, hos_svc_stop. "-": a register the svc does not read. */
 SVC(0x01, SetHeapSize, 2, 2) {   /* (-, size) -> (result, heap address) */
-    int hos_heap_size_fits(uint64_t size);   /* (runtime, hos_mem.c: the heap stays in the guest window) */
-    if (!hos_heap_size_fits(c->x[1])) {
+    if (!hos_heap_resize(c->x[1])) {
         c->x[0] = 0xCA01;   /* svc::ResultOutOfMemory */
         return;
     }
-    hos_heap_size = c->x[1];
     c->x[0] = R_OK;
-    c->x[1] = HOS_HEAP_BASE;
+    c->x[1] = hos_heap_base;
 }
 SVC(0x02, SetMemoryPermission, 0, 1) { c->x[0] = R_OK; }
 SVC(0x03, SetMemoryAttribute, 0, 1) { c->x[0] = R_OK; }
@@ -449,12 +439,8 @@ SVC(0x2C, MapPhysicalMemory, 2, 1) {   /* (address, size) */
     c->x[0] = R_OK;
 }
 SVC(0x2D, UnmapPhysicalMemory, 2, 1) {   /* (address, size): the pages read as zero if mapped again */
-    if (!hos_guest_range(c->x[0], c->x[1])) {   /* (runtime: guest pages only) */
-        c->x[0] = 0xCA01;
-        return;
-    }
     const uint64_t lo = c->x[0] & ~0xFFFULL, hi = (c->x[0] + c->x[1] + 0xFFF) & ~0xFFFULL;
-    os_guest_discard(GP(lo), (size_t)(hi - lo));
+    if (hi > lo) os_cpu_mapping_discard(GP(lo), (size_t)(hi - lo));
     c->x[0] = R_OK;
 }
 /* (-, name) -> (result, session handle): (runtime) SDK code that resolves a service through "sm:" (nn::sm::Initialize,

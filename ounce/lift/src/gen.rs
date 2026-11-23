@@ -60,10 +60,12 @@ fn slot_list(img: &Image, facts: &Facts, functions: &[u64]) -> Vec<(u64, usize)>
     fns.sort_unstable();
     fns.dedup();
     let headers: Vec<u64> = img.modules.iter().flat_map(|m| m.header()).collect();
-    let mut slots: Vec<(u64, usize)> = facts
-        .reloc_slots
-        .iter()
-        .filter_map(|&at| {
+    let mut relocs = facts.reloc_slots.clone();
+    relocs.sort_unstable();
+    relocs.dedup();
+    let mut slots: Vec<(u64, usize)> = relocs
+        .into_iter()
+        .filter_map(|at| {
             let v = u64::from_le_bytes(img.read(at, 8).unwrap().try_into().unwrap());
             let k = fns.binary_search(&v).ok()?;
             (!headers.contains(&v)).then_some((at, k))
@@ -81,6 +83,34 @@ pub fn code_slots_ll(img: &Image, facts: &Facts, functions: &[u64]) -> String {
     m.int("a64_code_slot_count", 32, slots.len() as u64);
     m.ints("a64_code_slot", 32, slots.iter().map(|x| x.0));
     m.ints("a64_code_slot_fn", 32, slots.iter().map(|x| x.1 as u64));
+    m.s
+}
+
+/// a64_data_slots.ll: the relocated slots holding a static image address (not a code pointer); at boot the host
+/// adds (uintptr_t)hos_image_mem - hos_image_base to each slot
+pub fn data_slots_ll(img: &Image, facts: &Facts, functions: &[u64]) -> String {
+    let code: std::collections::HashSet<u64> = slot_list(img, facts, functions).into_iter().map(|x| x.0).collect();
+    let mut relocs = facts.reloc_slots.clone();
+    relocs.sort_unstable();
+    relocs.dedup();
+    let mut slots: Vec<u64> = Vec::new();
+    for at in relocs {
+        if code.contains(&at) {
+            continue;
+        }
+        let v = u64::from_le_bytes(img.read(at, 8).unwrap().try_into().unwrap());
+        if v == 0 {
+            continue;
+        }
+        if img.base <= v && v <= img.end {
+            slots.push(at);
+        } else {
+            panic!("data relocation slot at {at:#x} holds {v:#x}, outside static image [{:#x}, {:#x}]", img.base, img.end);
+        }
+    }
+    let mut m = Ll::new();
+    m.int("a64_data_slot_count", 32, slots.len() as u64);
+    m.ints("a64_data_slot", 32, slots.iter().copied());
     m.s
 }
 
@@ -340,10 +370,12 @@ pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8]) -> Result<String, Strin
     }
     m.int("hos_thread_start_hook", 64, d.thread_start);
     m.int("hos_thread_exit_hook", 64, d.thread_exit);
+    let size = d.end - d.base;
+    writeln!(m.s, "@hos_image_mem = dso_local global [{size} x i8] zeroinitializer, align 4096").unwrap();
     Ok(m.s)
 }
 
-const ADDR64: &str = "#ifndef A64_ADDR64\n#define A64_ADDR64 1   /* (nx2/rtgen.py: 64-bit guest window) */\n#endif\n#if A64_ADDR64\n#define A64_PTR(a) (A64_MEM + (uint64_t)(a))\n#else\n#define A64_PTR(a) (A64_MEM + (uint32_t)(a))\n#endif";
+const ADDR64: &str = "#ifndef A64_ADDR64\n#define A64_ADDR64 1   /* native host pointers */\n#endif\n#if A64_ADDR64\n#define A64_PTR(a) ((uint8_t *)(uintptr_t)(a))\n#else\n#define A64_PTR(a) (A64_MEM + (uint32_t)(a))\n#endif";
 const LOOKUP: &str = "    uint32_t a = (uint32_t)addr, lo = 0, hi = a64_fn_count;";
 
 /// rt64/a64.h and a64_rt.c (rtgen.write): a64-kit's rt/ sources with the 64-bit guest window, each substitution

@@ -280,23 +280,24 @@ extern "C" MKWVK_EXPORT int gpu_assets_open(const char* dir) {
 }
 
 namespace {
-/// A BNTX header at data - off (a texture's mip 0 is at off in its file), inside guest memory
+/// A BNTX header at data - off (a texture's mip 0 is at off in its file), inside mapped CPU memory
 /// ... and the BRTI at index in its texture table has the name (pointers relocated by the loader, or offsets in the file)
 bool bntx_at(const uint8_t* data, uint32_t off, uint32_t index, const char* name, uint32_t name_len) {
-    const uint8_t* g = host->guest_base();
-    if (!data || data < g + off || off < 0x20) return false;
+    if (!data || off < 0x20 || (uintptr_t)data < off) return false;
     const uint8_t* b = data - off;
+    if (!host->cpu_mapped(b, 0x30)) return false;
     if (std::memcmp(b, "BNTX", 4) || (rd<uint32_t>(b + 8) & 0xffffff00u) != 0x00040100u ||   // (version 4.1.x)
         index >= rd<uint32_t>(b + 0x24)) return false;
-    const uint64_t base = (uint64_t)(b - g), size = host->guest_size();
-    auto at = [&](uint64_t p) { return p < base ? p + base : p; };   // (guest address)
-    const uint64_t tbl = at(rd<uint64_t>(b + 0x28));
-    if (tbl + 8ull * (index + 1) > size) return false;
-    const uint64_t brti = at(rd<uint64_t>(g + tbl + 8ull * index));
-    if (brti + 0x68 > size || std::memcmp(g + brti, "BRTI", 4)) return false;
-    const uint64_t nm = at(rd<uint64_t>(g + brti + 0x60));
-    if (nm + 2 + name_len > size || rd<uint16_t>(g + nm) != name_len) return false;
-    return !std::memcmp(g + nm + 2, name, name_len);
+    auto at = [&](uint64_t p) -> const uint8_t* {
+        return p < (uintptr_t)b ? b + p : reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(p));
+    };
+    const uint8_t* tbl = at(rd<uint64_t>(b + 0x28));
+    if (!host->cpu_mapped(tbl, 8ull * (index + 1))) return false;
+    const uint8_t* brti = at(rd<uint64_t>(tbl + 8ull * index));
+    if (!host->cpu_mapped(brti, 0x68) || std::memcmp(brti, "BRTI", 4)) return false;
+    const uint8_t* nm = at(rd<uint64_t>(brti + 0x60));
+    if (!host->cpu_mapped(nm, 2ull + name_len) || rd<uint16_t>(nm) != name_len) return false;
+    return !std::memcmp(nm + 2, name, name_len);
 }
 std::atomic<int64_t> st_ambiguous{0}, st_by_name{0};
 }  // namespace

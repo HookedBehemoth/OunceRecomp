@@ -24,18 +24,10 @@ const char *hos_version(void) { return OUNCE_VERSION; }
 #include "hos_sdl.h"
 /* (linux) the separator of the paths the executable's folder is joined with */
 
-#ifdef A64_MEM_ZERO
-/* web: guest address = wasm address; the guest window is wasm memory below the host's data (-sGLOBAL_BASE) */
-extern char __global_base;
-uint64_t hos_space_end;
-#define GUEST_SPACE (hos_space_end)
-#else
-#define GUEST_SPACE HOS_GUEST_SPACE
-#endif
-#define IMAGE_BASE hos_image_base   /* (the lift's: Eden's layout) */
+#define IMAGE_BASE hos_image_base   /* (the lift's: original guest base) */
 
 
-/* gen/hos_image.c (build.py lift) */
+/* gen/hos_image.ll */
 extern const uint64_t hos_main_stack_size;
 extern const int hos_main_priority, hos_main_core, hos_module_count;
 extern const uint64_t hos_module_init[];
@@ -46,27 +38,7 @@ extern const uint64_t hos_entry_init_libc0, hos_entry_init_libc1, hos_entry_init
 /* nn_fs.c */
 extern const char *hos_romfs_dir, *hos_user_dir;
 
-/* (hos_large_pages: the guest window in locked large pages; never set on Linux) */
-int hos_large_pages;   /* (hos_mem.c: freed pages are not discarded then) */
-
-/* The guest window lives at the constant A64_HOST_BASE (rt/a64.h), so lifted code never loads its base. */
-static int reserve_guest(void) {
-#if defined(A64_MEM_ZERO)
-    hos_space_end = (uint64_t)(uintptr_t)&__global_base & ~0xFFFFULL;
-    return hos_space_end >= (1ULL << 30);
-#else
-    void hos_commit_init(void);
-    hos_commit_init();   /* (the crash report) */
-    if (os_guest_reserve((void *)A64_HOST_BASE, GUEST_SPACE) < 0) return 0;   /* (os_guest.h) */
-    /* Nothing is mapped below the system region, as on the console: a null guest pointer faults instead of reading
-       or writing the window's first pages. */
-    return os_mem_protect(A64_MEM, HOS_SYSTEM_BASE, OS_PROT_NONE) == 0;
-#endif
-}
-
-/* The guest window, for the renderer (gpu/legacy/render/rx_buffer.cpp). */
-uint8_t *hos_guest_base(void) { return A64_MEM; }
-uint64_t hos_guest_size(void) { return GUEST_SPACE; }
+int hos_large_pages;
 
 /* Call guest code at `addr` as a fresh call from the top of the main thread's stack, with whatever arguments the
    caller put in x0-x7 (call_guest clears x0 and x1 first; call_guest_args keeps them). */
@@ -258,43 +230,29 @@ static int game_main(int argc, char **argv) {
                     copy_tree(hos_user_dir, user) ? "copied to" : "NOT fully copied to", user);
         }
     }
-    if (!reserve_guest()) {
-        fprintf(stderr, "cannot reserve the guest window\n");
-        return 1;
-    }
-#ifdef A64_MEM_ZERO
-    web_fs_init(NULL, hos_romfs_dir);
-    /* (the whole file, no range: the server sends it brotli-compressed, 85 -> 26 MB) */
-    const int got = web_fetch_all(image, A64_MEM + IMAGE_BASE, GUEST_SPACE - IMAGE_BASE);
-    if (got < 0) {
-        fprintf(stderr, "cannot fetch %s\n", image);
-        return 1;
-    }
-    size_t n = (size_t)got;
-#else
+    void hos_commit_init(void);
+    hos_commit_init();   /* (the crash report) */
     FILE *f = fopen(image, "rb");
     if (!f) {
         fprintf(stderr, "cannot open %s\n", image);
         return 1;
     }
-    /* exactly the file's size: a read into "the rest of the guest window" (~4 GB) made Windows commit physical memory
-       for ~2 GB of it before the game ran (the whole heap was resident from the start, ~1.3 GB of it never used) */
     fseek(f, 0, SEEK_END);
     const long long file_size = ftello(f);
     fseek(f, 0, SEEK_SET);
-    if (file_size > 0) hos_commit(IMAGE_BASE, (uint64_t)file_size);
-    size_t n = file_size > 0 && (uint64_t)file_size <= GUEST_SPACE - IMAGE_BASE
-                   ? fread(A64_MEM + IMAGE_BASE, 1, (size_t)file_size, f) : 0;
+    const uint64_t expected_size = hos_image_end - IMAGE_BASE;
+    size_t n = file_size > 0 && (uint64_t)file_size == expected_size
+                   ? fread(hos_image_mem, 1, (size_t)file_size, f) : 0;
     fclose(f);
-#endif
     if (IMAGE_BASE + n != hos_image_end) {
-        fprintf(stderr, "%s: %zu bytes, the lifted code expects %#llx: lift and image do not match\n", image, n,
-                (unsigned long long)(hos_image_end - IMAGE_BASE));
+        fprintf(stderr, "%s: %lld bytes (read %zu), the lifted code expects %#llx: lift and image do not match\n",
+                image, file_size, n, (unsigned long long)expected_size);
         return 1;
     }
     hos_mem_init(hos_image_end);
-    void hos_code_ptrs_init(void);
+    void hos_code_ptrs_init(void), hos_data_ptrs_init(void);
     hos_code_ptrs_init();   /* code_ptrs.c */
+    hos_data_ptrs_init();   /* code_ptrs.c */
     {   /* (runtime) The game's frame follows the window (games/oot/patches/oot_probes.c's rows): its pixels are the window's (at most
            3840 x 2160's count, the shape kept) and the main camera, HUD and movies take its shape; a resize, once settled,
            sizes the frame again (runtime/media/display_sdl.c). The game draws its frame into a corner of its picture (the window
@@ -355,8 +313,8 @@ static int game_main(int argc, char **argv) {
         }
     }
     hos_total_memory += game_memory_extra();   /* (game_hooks.h) */
-    hos_log("boot: image %zu MB at %#llx, %llu MB of memory for the game", n >> 20, IMAGE_BASE,
-            (unsigned long long)(hos_total_memory >> 20));
+    hos_log("boot: image %zu MB at %p (orig %#llx), %llu MB of memory for the game", n >> 20, (void *)hos_image_mem,
+            (unsigned long long)IMAGE_BASE, (unsigned long long)(hos_total_memory >> 20));
 #ifndef A64_MEM_ZERO
     memory_notice();
 #endif

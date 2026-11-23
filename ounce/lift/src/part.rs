@@ -34,9 +34,9 @@ pub struct Lifted {
     pub skipped: BTreeMap<String, usize>,
 }
 
-pub fn lift_part(w: &mut Worker, meta: &Meta, sj_rets: &[[u64; 5]], code_targets: &HashSet<u64>, rec: &Records, part: &Part, skip: bool) -> Lifted {
+pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]], code_targets: &HashSet<u64>, rec: &Records, part: &Part, skip: bool) -> Lifted {
     let insns = part.functions.iter().map(|f| f.pcs.len()).sum();
-    let mut m = Module::new(&part.names, false, std::mem::take(&mut w.body), insns);
+    let mut m = Module::new(&part.names, img_base, false, std::mem::take(&mut w.body), insns);
     let (fun, sc) = (&mut w.fun, &mut w.scratch);
     let mut extra: Vec<u8> = Vec::new();
     let mut n_code = 0;

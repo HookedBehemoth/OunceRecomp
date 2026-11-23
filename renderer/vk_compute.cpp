@@ -726,7 +726,7 @@ Variant* pick(const VariantSet& set, const ListComp& c, const Layout& lay) {
         uint32_t h = x.image ? c.img[k] : c.tex[k];
         if (const uint64_t src = x.image ? c.img_src[k] : c.tex_src[k]) {
             uint64_t w = 0;
-            host->gpu_read(src, &w, 8);
+            std::memcpy(&w, reinterpret_cast<const void*>(static_cast<uintptr_t>(src)), 8);
             h = (uint32_t)w;
         }
         if (h && (parts::answer_of(h) & 0x80)) mask |= 1u << i;
@@ -885,7 +885,7 @@ void pointer_census(const Variant& v, const ListComp& c, const uint8_t* bank, ui
             std::memcpy(&a, bank + sb.cbuf_offset, 8);
         } else if (sb.cbuf_index >= 3 && sb.cbuf_index < 3 + 16) {
             const nvn_p_bind_buf& b = c.ubo[sb.cbuf_index - 3];
-            if (!b.addr || !host->gpu_read(b.addr + sb.cbuf_offset, &a, 8)) continue;
+            if (!b.addr || !host->nvn_read(b.addr + sb.cbuf_offset, &a, 8)) continue;
         }
         if (a) {
             char how[32];
@@ -898,7 +898,7 @@ void pointer_census(const Variant& v, const ListComp& c, const uint8_t* bank, ui
             const nvn_p_bind_buf& b = c.ssbo[i];
             if (!b.addr || !b.size || b.size > 0x100) continue;
             uint64_t w[32]{};
-            if (!host->gpu_read(b.addr, w, b.size & ~7ull)) continue;
+            if (!host->nvn_read(b.addr, w, b.size & ~7ull)) continue;
             for (uint64_t j = 0; j < b.size / 8; j++)
                 if (w[j] && claims_holds(w[j], 4)) claims_pointer(w[j], v.key, "global, stored in a storage buffer");
         }
@@ -951,7 +951,7 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
             k += std::snprintf(b + k, sizeof b - k, " s%d=%#llx+%#llx", i, (unsigned long long)c.ssbo[i].addr, (unsigned long long)c.ssbo[i].size);
             if (v.info.uses_global_memory && c.ssbo[i].size && c.ssbo[i].size <= 0x40) {   // (a table of pointers: each in a region or not)
                 uint64_t w[8]{};
-                host->gpu_read(c.ssbo[i].addr, w, std::min<uint64_t>(c.ssbo[i].size, sizeof w));
+                host->nvn_read(c.ssbo[i].addr, w, std::min<uint64_t>(c.ssbo[i].size, sizeof w));
                 for (int j = 0; j < 8 && k < 4000; j++) {
                     if (!w[j]) continue;
                     k += std::snprintf(b + k, sizeof b - k, " [+%d %#llx%s]", 8 * j, (unsigned long long)w[j],
@@ -1162,7 +1162,7 @@ void compute_dispatch(List* l, uint32_t op, const void* data, uint32_t size, Cmd
                 std::memcpy(w, map + off, 12);
             } else if (sb.cbuf_index >= 3 && sb.cbuf_index < 3 + 16) {
                 const nvn_p_bind_buf& b = c.ubo[sb.cbuf_index - 3];
-                if (!b.addr || !host->gpu_read(b.addr + off, w, 12)) break;
+                if (!b.addr || !host->nvn_read(b.addr + off, w, 12)) break;
             } else {
                 break;
             }
@@ -1308,7 +1308,7 @@ void compute_list_submitted(const List* l) {
         if (!x->cctx || x->cctx->fixups.empty()) continue;
         for (const ListComp::Fixup& f : x->cctx->fixups) {
             uint64_t h = 0;
-            host->gpu_read(f.src, &h, 8);
+            std::memcpy(&h, reinterpret_cast<const void*>(static_cast<uintptr_t>(f.src)), 8);
             const uint32_t lo = (uint32_t)h;
             std::memcpy(f.dst, &lo, 4);
         }
@@ -1356,7 +1356,7 @@ void compute_log(double frames) {
     if (const char* pk = dbg_value(SET_DBG_PEEK)) {   // (debug.peek=<guest address>: 64 KB there, nonzero bytes and a checksum)
         const uint64_t at = strtoull(pk, nullptr, 16);
         static std::vector<uint8_t> b(64 << 10);
-        const bool ok = host->gpu_read(at, b.data(), b.size()) != 0;
+        const bool ok = host->nvn_read(at, b.data(), b.size()) != 0;
         uint64_t nz = 0, sum = 0;
         for (uint8_t x : b) nz += x != 0, sum = sum * 31 + x;
         logf("direct: peek %#llx: %s %llu of %zu bytes nonzero, sum %016llx", (unsigned long long)at, ok ? "read," : "unreadable,",

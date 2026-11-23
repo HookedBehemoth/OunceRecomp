@@ -118,12 +118,14 @@ bool control_end(const uint8_t* ctl, uint32_t* end_out) {
     if (magic != kControlMagic || !len || end > (16u << 20) || c1o > end || len > end || st > 7) return false;
     return *end_out = end, true;
 }
-/// The stage's package read: its control section and code area (nullopt-like: ok false)
+/// The stage's package read: its control section (CPU pointer) and code area (NVN GPU address)
 bool read_package(const nvn_stage_data& sd, uint8_t ctl[kControlSize], std::vector<uint8_t>& area) {
     uint32_t end = 0;
-    if (!sd.control || !sd.data || !host->gpu_read(sd.control, ctl, kControlSize) || !control_end(ctl, &end)) return false;
+    if (!sd.control || !sd.data) return false;
+    std::memcpy(ctl, reinterpret_cast<const void*>(static_cast<uintptr_t>(sd.control)), kControlSize);
+    if (!control_end(ctl, &end)) return false;
     area.resize(end);
-    return host->gpu_read(sd.data, area.data(), end) != 0;
+    return host->nvn_read(sd.data, area.data(), end) != 0;
 }
 /// The stage's key, NVN stage and header (what a draw's key needs), without lowering it
 bool scan_code(const nvn_stage_data& sd, Code& c) {

@@ -406,6 +406,7 @@ pub fn audit(
     words: &[u32],
     tg: &[u64],
     excluded: &[u64],
+    img: &Image,
     texts: &[(u64, u64)],
     jt: &HashMap<u64, Vec<u64>>,
     continuations: &HashMap<u64, u32>,
@@ -423,6 +424,8 @@ pub fn audit(
             let n = w & 31;
             let kind = if excluded.contains(&t) || excluded.contains(&(t.wrapping_sub(1))) {
                 Some("module base")
+            } else if t % 4 == 0 && img.word(t) == 0 {
+                Some("text boundary")
             } else if continuations.get(&pc) == Some(&w) {
                 Some("local continuation")
             } else {
@@ -550,7 +553,7 @@ pub fn parts(plan: &Plan, meta: &Meta, img: &Image, continuations: &HashMap<u64,
                     .collect();
                 let code_sites = sites(pcs, words, &tg, &plan.jt);
                 nsites += code_sites.len() as u64;
-                audit(pcs, words, &tg, &plan.code_excluded, &texts, &plan.jt, continuations, &mut kinds, &mut odd);
+                audit(pcs, words, &tg, &plan.code_excluded, img, &texts, &plan.jt, continuations, &mut kinds, &mut odd);
                 let plt = plan.plt.binary_search_by_key(&e, |p| p.0).ok().map(|j| {
                     let (_, t, slot) = plan.plt[j];
                     Plt { target: t, slot, target_is_code: tg.binary_search(&t).is_ok() }

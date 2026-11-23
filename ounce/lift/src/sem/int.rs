@@ -275,7 +275,7 @@ fn t_adr(b: &mut Builder, i: &Insn, pc: u64) {
         v -= 1 << 21;
     }
     let a = if i.f(Fld::op) != 0 { (pc as i128 & !0xFFF) + (v << 12) } else { pc as i128 + v };
-    let c = b.c64(a);
+    let c = b.imgaddr(a as u64);
     setx(b, i.f(Fld::Rd), c, false);
 }
 
@@ -708,7 +708,7 @@ fn t_ldr_lit(b: &mut Builder, i: &Insn, pc: u64) {
     if opc == 3 {
         return;
     }
-    let addr = b.c64(pc as i128 + (sx(i.f(Fld::imm19), 19) << 2));
+    let addr = b.imgaddr((pc as i128 + (sx(i.f(Fld::imm19), 19) << 2)) as u64);
     let v = load(b, addr, if opc != 1 { I32 } else { I64 });
     let r = if opc == 2 { b.sext(v, I64) } else { b.zext(v, I64) };
     setx(b, i.f(Fld::Rt), r, false);

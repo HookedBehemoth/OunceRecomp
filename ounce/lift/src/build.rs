@@ -139,9 +139,9 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
         let e = fun.block(BKey::Pc(entry));
         let mut b = Builder::new(fun);
         b.at(e);
-        let s = b.c64(plt.slot as i128);
+        let s = b.imgaddr(plt.slot);
         b.set(x(16), s);
-        let t = if plt.target_is_code { b.codeaddr(plt.target) } else { b.c64(plt.target as i128) };
+        let t = if plt.target_is_code { b.codeaddr(plt.target) } else { b.imgaddr(plt.target) };
         b.set(x(17), t);
         let tail = prog.bound(prog.callee(plt.target)).tail;
         fun.bm(e).term = Some(Term::Tail(tail));
@@ -257,7 +257,7 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
             if let Some((_, Some(page))) = site {
                 if probe.is_none() {
                     let v = b.get(x(i.f(Fld::Rn)));
-                    if b.konst(v) != Some(page as u128) {
+                    if b.img_addr(v) != Some(page) && b.konst(v) != Some(page as u128) {
                         panic!("code pointer at {pc:#x}: x{} does not hold the page {page:#x} here", i.f(Fld::Rn));
                     }
                 }
@@ -277,8 +277,8 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
                 && (!i.has(Fld::sf) || i.f(Fld::sf) != 0)
             {
                 if let Some(v) = b.f.b(c).defs[x(i.f(Fld::Rd)) as usize] {
-                    if let Some(k) = b.konst(v) {
-                        if prog.code_targets.contains(&(k as u64)) {
+                    if let Some(k) = b.img_addr(v).or_else(|| b.konst(v).map(|x| x as u64)) {
+                        if prog.code_targets.contains(&k) {
                             panic!("f_{k:08x}'s address formed at {pc:#x}, not a code_ptrs.sites shape");
                         }
                     }
@@ -482,7 +482,7 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
                     Term::Switch(at, cases, ij)
                 } else if !targets.is_empty() {
                     let lo = targets[0];
-                    let l = b.c64(lo as i128);
+                    let l = b.imgaddr(lo);
                     let d = b.bin(BinOp::Sub, xv, l);
                     let two = b.c64(2);
                     let idx = b.intr("fshr", I64, &[d, d, two]);

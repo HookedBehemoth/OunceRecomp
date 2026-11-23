@@ -465,7 +465,7 @@ fn t_ldst_v_pair(b: &mut Builder, i: &Insn, _pc: u64) {
 
 fn t_ldr_v_lit(b: &mut Builder, i: &Insn, pc: u64) {
     let sc = 2 + i.f(Fld::opc);
-    let a = b.c64(pc as i128 + (sx(i.f(Fld::imm19), 19) << 2));
+    let a = b.imgaddr((pc as i128 + (sx(i.f(Fld::imm19), 19) << 2)) as u64);
     let v = load(b, a, VTY[sc as usize]);
     vwrite(b, i.f(Fld::Rt), v);
 }

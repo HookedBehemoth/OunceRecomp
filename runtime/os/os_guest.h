@@ -1,26 +1,25 @@
-/* The guest window: the game's address space reserved at a fixed host address, its pages made on first touch.
-   Linux (os_guest_linux.c): a memfd's shared mapping, whose blocks count the window's memory.
-   Windows (os_guest_windows.c): reserved at its address (MEM_RESERVE) and committed as the runtime hands ranges out
-   (os_guest_commit, from hos_commit) or, for anything else the game touches, on the first touch (a fault handler commits
-   the 64 KB around it). A discard decommits and commits again: the pages read as zero and hold no memory until they are
-   touched. */
+/* Host-native CPU mappings used by the runtime memory manager.
+   Every reserve asks the OS for an independent, zero-filled mapping at an OS-chosen native virtual address. */
 #ifndef OUNCE_OS_GUEST_H
 #define OUNCE_OS_GUEST_H
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* the window at exactly base, readable and writable: 0 or < 0 */
-int os_guest_reserve(void *base, uint64_t size);
-/* pages of the window made usable before the game (or a system call on its behalf) touches them: 0 or < 0 (Linux:
-   nothing to do, a page is made at its first touch) */
-int os_guest_commit(void *p, size_t n);
-/* pages of the window given back: their contents are dropped and they read as zero again */
-void os_guest_discard(void *p, size_t n);
-uint64_t os_guest_resident(void);   /* the bytes of the window that hold memory now; 0 when not known */
+typedef struct os_cpu_mapping {
+    void *data;
+    size_t size;
+    void *allocation;
+    size_t allocation_size;
+} os_cpu_mapping;
+
+int os_cpu_mapping_reserve(os_cpu_mapping *mapping, size_t size, size_t alignment);
+int os_cpu_mapping_commit(os_cpu_mapping *mapping, size_t offset, size_t size);
+void os_cpu_mapping_discard(void *p, size_t n);
+uint64_t os_cpu_mapping_resident(const os_cpu_mapping *mapping);
+void os_cpu_mapping_release(os_cpu_mapping *mapping);
 
 #ifdef __cplusplus
 }

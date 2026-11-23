@@ -2,7 +2,8 @@
 //!
 //! The generic entry `void @f_<addr>(ptr %ctx)` loads the entry block's parameters from the guest context and stores
 //! each register write where it happens (writeback). Context layout (rt/a64.h GuestContext): x0-x30 and SP at 8 * n,
-//! N Z C V as bytes at 0x108-0x10B, V0-V31 at 0x110 + 16 * n. Guest memory: a getelementptr off A64_HOST_BASE.
+//! N Z C V as bytes at 0x108-0x10B, V0-V31 at 0x110 + 16 * n. Guest memory: native host pointers (inttoptr), with
+//! static image addresses relocated relative to @hos_image_mem.
 //!
 //! A module's functions are written straight into one byte buffer. The declarations they need are collected as typed
 //! `Decl`s and written, in the Python's order (sorted by their text), when the module is finished; an in-process LLVM
@@ -14,7 +15,6 @@ use crate::ty::{Lane, Ty, I1, I128, I64};
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
-pub const HOST_BASE: u64 = 0x100000000000;
 /// the host the game is built for: the one ounce runs on (the game is built where it is played)
 pub const TRIPLE: &str = if cfg!(windows) { "x86_64-pc-windows-msvc" } else { "x86_64-pc-linux-gnu" };
 /// the verification build's poison: 0xDEAF, the register, the call's guest address (build_ir.SITE_POISON)
@@ -342,6 +342,7 @@ const IJUMP_GUEST: &str = "declare void @a64_ijump_guest(ptr, i64, i64)";
 const EXPECT: &str = "declare i1 @llvm.expect.i1(i1, i1)";
 const TRAP: &str = "declare void @a64_trap(ptr, i64, i32)";
 const SVC_STOP: &str = "declare void @hos_svc_stop(i32, i64)";
+const HOS_IMAGE_MEM: &str = "@hos_image_mem = external dso_local global [0 x i8]";
 
 impl Decl {
     /// its text (a helper: `helper:<name>`, which sorts it after every declaration as the Python's set does)
@@ -596,6 +597,7 @@ fn no_capture_at(line: &str) -> Option<usize> {
 /// one module of functions: their text, and the declarations and definitions they make
 pub struct Module<'n> {
     names: &'n Names,
+    img_base: u64,
     body: Vec<u8>,
     decls: HashSet<Decl>,
     /// the symbols the module defines (a declaration of one is left out)
@@ -607,10 +609,10 @@ pub struct Module<'n> {
 impl<'n> Module<'n> {
     /// body: the buffer the functions' text goes to (emptied; a worker passes the one of its last module);
     /// insns: the module's instructions, to size it (about 256 bytes of text per instruction)
-    pub fn new(names: &'n Names, flags_out: bool, mut body: Vec<u8>, insns: usize) -> Module<'n> {
+    pub fn new(names: &'n Names, img_base: u64, flags_out: bool, mut body: Vec<u8>, insns: usize) -> Module<'n> {
         body.clear();
         body.reserve(insns * 256);
-        Module { names, body, decls: HashSet::new(), defined: HashSet::new(), flags_out }
+        Module { names, img_base, body, decls: HashSet::new(), defined: HashSet::new(), flags_out }
     }
     pub fn add(&mut self, f: &Function, name: Sym) {
         emit_function(f, name, self);
@@ -722,6 +724,17 @@ impl Em<'_, '_> {
                 hex8(&mut self.m.body, e);
                 self.s(" to i64)");
             }
+            Op::ImgAddr(a) => {
+                self.m.declare(Decl::Fixed(HOS_IMAGE_MEM));
+                let off = a.wrapping_sub(self.m.img_base) as i64;
+                if off == 0 {
+                    self.s("ptrtoint (ptr @hos_image_mem to i64)");
+                } else {
+                    self.s("ptrtoint (ptr getelementptr (i8, ptr @hos_image_mem, i64 ");
+                    sdec(&mut self.m.body, off as i128);
+                    self.s(") to i64)");
+                }
+            }
             _ => {
                 self.v(v);
             }
@@ -767,9 +780,15 @@ impl Em<'_, '_> {
         callee(&mut self.m.body, self.m.names, c);
         self
     }
-    /// `getelementptr i8, ptr inttoptr (i64 HOST_BASE to ptr), <t a>`: guest memory at a
+    /// native host pointer for guest memory access at a (direct GEP for static image addresses, inttoptr otherwise)
     fn gep(&mut self, a: ValueId) -> &mut Self {
-        self.s(" = getelementptr i8, ptr inttoptr (i64 ").n(HOST_BASE).s(" to ptr), ").t(a).nl()
+        if let Op::ImgAddr(addr) = self.f.v(a).op {
+            self.m.declare(Decl::Fixed(HOS_IMAGE_MEM));
+            let off = addr.wrapping_sub(self.m.img_base) as i64;
+            self.s(" = getelementptr i8, ptr @hos_image_mem, i64 ").i(off).nl()
+        } else {
+            self.s(" = inttoptr ").t(a).s(" to ptr").nl()
+        }
     }
 }
 
@@ -1223,7 +1242,7 @@ fn emit_op(e: &mut Em, v: ValueId) {
                 e.l().s("store i8 %fo").n(id).s(".").s(nm).s(", ptr %cx.").s(nm).s(", align 1").nl();
             }
         }
-        Op::Writeback(_) | Op::Param(_) | Op::Const(_) | Op::VConst(_) | Op::Poison | Op::CodeAddr(_) => {
+        Op::Writeback(_) | Op::Param(_) | Op::Const(_) | Op::VConst(_) | Op::Poison | Op::CodeAddr(_) | Op::ImgAddr(_) => {
             panic!("emit: op {:?}", x.op)
         }
     }

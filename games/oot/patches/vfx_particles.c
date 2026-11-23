@@ -11,6 +11,7 @@
 #include "hos.h"
 #include "patches.h"
 #include "os.h"
+#include "rx_nvn.h"
 
 /* the resource pool, [lo, hi): set when vfx3_pools_create made it */
 static uint64_t pool_lo, pool_hi;
@@ -123,7 +124,9 @@ PATCH_AT(0x80664620, word(0xd503237f), before, none, vfx_pass, guest(computed), 
     if ((int64_t)n_waiting > n.most) n.most = n_waiting;
     for (uint32_t i = 0; i < n_waiting; i++) {
         const Clear *c = &waiting[i];
-        guest_call(g, sp, p_clear, cmd, c->dst, c->size, c->value, 0);
+        const uint64_t gpu = nvn_cpu_to_gpu(c->dst);
+        if (!gpu) hos_fatal_lr(0, "vfx particles: clear address 0x%llx is not in an NVN memory pool", (unsigned long long)c->dst);
+        guest_call(g, sp, p_clear, cmd, gpu, c->size, c->value, 0);
         n.clears++, n.clear_bytes += c->size;
     }
     n_waiting = 0;

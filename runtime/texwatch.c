@@ -116,10 +116,7 @@ static void note(int slot, uint64_t where, uint64_t addr, const char *thread_nam
 
 static int handler(const os_fault *f) {
     if (f->kind != OS_FAULT_ACCESS || !f->write) return OS_FAULT_PASS;
-    const uint8_t *p = (const uint8_t *)f->addr;
-    const uint8_t *base = (const uint8_t *)GP(0);
-    if (p < base || p >= base + HOS_GUEST_SPACE) return OS_FAULT_PASS;
-    const uint64_t a = (uint64_t)(p - base), page = a & ~4095ull;
+    const uint64_t a = (uint64_t)f->addr, page = a & ~4095ull;
     int found = 0, inside = 0;
     const int32_t n = __atomic_load_n(&ntex, __ATOMIC_ACQUIRE);
     HosThread *th = hos_self();
@@ -145,7 +142,7 @@ static int handler(const os_fault *f) {
     if (!found) return OS_FAULT_PASS;
     os_atomic_inc(&n_faults);
     if (!inside) os_atomic_inc(&n_outside);
-    os_mem_protect((void *)(base + page), 4096, OS_PROT_RW);
+    os_mem_protect((void *)(uintptr_t)page, 4096, OS_PROT_RW);
     return OS_FAULT_RESUME;
 }
 
@@ -256,7 +253,7 @@ void texwatch_kernel_write(uint64_t guest, uint64_t n, const char *what) {
 }
 
 static void mem_find(void) {
-    const uint64_t lo = 0x1000000000ull, hi = lo + hos_heap_size;
+    const uint64_t lo = hos_heap_base, hi = lo + hos_heap_size;
     const long pg = 4096;
     uint8_t v[256];
     int found = 0;

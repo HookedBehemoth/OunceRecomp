@@ -130,48 +130,35 @@ int hos_gpu_pools(uint64_t (*out)[2], int max) {
 uint32_t hos_gpu_maps_generation(void) { return (uint32_t)maps_generation; }
 
 /* The native NVN layer's memory pools (GPU address = guest address), mapped for the pools' imports (hos_gpu_pools) */
-void hos_gpu_track(uint64_t guest, uint64_t size, int on) {
+void hos_gpu_track(uint64_t gpu, uint64_t cpu, uint64_t size, int on) {
     LOCK();
-    if (on) map_add(guest, size, guest);
-    else map_remove(guest);
+    if (on) map_add(gpu, size, cpu);
+    else map_remove(gpu);
     UNLOCK();
 }
 
-/* GPU VA -> guest address. Returns 0 if unmapped. */
+/* GPU VA -> native CPU address. Returns 0 if unmapped. */
 uint8_t *hos_gpu_ptr(uint64_t va, uint64_t *avail);
 uint64_t nvn_gpu_guest(uint64_t gpu);
 int nvn_native_on(void);
-uint64_t hos_guest_size(void);
 uint64_t hos_gpu_translate(uint64_t va) {
     static int native = -1;
     if (native < 0) native = nvn_native_on();
-    if (native) {   /* (no contiguity asked: the guest address alone) */
-        const uint64_t g = nvn_gpu_guest(va);
-        return g < hos_guest_size() ? g : 0;
-    }
+    if (native) return nvn_gpu_guest(va);
     uint64_t avail;
     uint8_t *p = hos_gpu_ptr(va, &avail);
-    /* (unsigned: a pointer difference is 32-bit and signed in wasm, where the guest window passes 2 GB) */
-    return p ? (uint64_t)((uintptr_t)p - (uintptr_t)GP(0)) : 0;
+    return (uint64_t)(uintptr_t)p;
 }
-/* GPU VA -> host pointer, and how many bytes from there stay inside the mapping. NULL if unmapped. The renderer and
-   the command processor ask tens of thousands of times a frame, nearly always for a mapping they just used: each
-   thread keeps its last few mappings, good while no mapping changed. */
-uint64_t hos_guest_size(void);
-int nvn_native_on(void);                                 /* hos/nvn_native.c */
-uint64_t nvn_gpu_guest(uint64_t gpu);
+/* GPU VA -> host pointer, and how many bytes from there stay inside the mapping. NULL if unmapped. */
 uint64_t nvn_gpu_contiguous(uint64_t gpu, uint64_t n);
 uint8_t *hos_gpu_ptr(uint64_t va, uint64_t *avail) {
-    /* the native NVN layer (HOS_NVN_NATIVE=1): a GPU address is the guest address (virtual pools: through their page
-       tables), with no GPU address space of its own */
     static int native = -1;
     if (native < 0) native = nvn_native_on();
     if (native) {
         const uint64_t g = nvn_gpu_guest(va);
-        if (!g || g >= hos_guest_size()) return NULL;
-        *avail = va < hos_guest_size() ? hos_guest_size() - g : nvn_gpu_contiguous(va, 1ull << 30);   /* (mkw-recomp: the
-                                                                     identity range is the whole 512 GB window) */
-        return (uint8_t *)GP(g);
+        if (!g) return NULL;
+        *avail = nvn_gpu_contiguous(va, 1ull << 30);
+        return *avail ? (uint8_t *)GP(g) : NULL;
     }
     /* direct-mapped by 64 KB page (a draw touches more mappings than a short list holds: constant buffers in several
        pools, the header pools, vertex data; a miss is a locked search over ~4000 mappings) */

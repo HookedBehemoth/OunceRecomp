@@ -38,7 +38,7 @@ PATCH_AT(0x80357060, word(0xd503237f), before, none, diag_env, as(x0, o), as(x1,
     const uint64_t a1 = g64(o + 0x48) + g32(g64(g64(o + 0x40)) + 4);
     const uint64_t a2 = g64(o + 0x1f0) + g32(g64(g64(o + 0x1e8)) + 4);
     const uint64_t a3 = g64(o + 0x280) + g32(g64(g64(o + 0x278)) + 4);
-    const uint64_t g = g64(g64(g64(0x84c9e740)) + 0x1e8), l = g64(g + 0xc98);
+    const uint64_t g = g64(g64(g64(hos_img_addr(0x84c9e740))) + 0x1e8), l = g64(g + 0xc98);
     hos_log("envlog: present %lld O %#llx flags %#x/%#x mode %u: in1 %g (at %#llx) in2 %g %g %g %g (at %#llx) in3 %g (at %#llx); "
             "averages %g %g %g; 0x308/0x30c/0x310 %g %g %g; 0x37c %g 0x380 %g 0x384 %g 0x388 %g",
             (long long)p, (unsigned long long)o, g32(o + 0x3a4), (unsigned)*(uint8_t *)GP(o + 0x3a0), g32(o + 0x398), gf(a1),
@@ -52,7 +52,7 @@ PATCH_AT(0x80357060, word(0xd503237f), before, none, diag_env, as(x0, o), as(x1,
                 gf(a2 + 20), gf(a2 + 24), gf(a2 + 28), gf(a2 + 16 + 136 * 16), gf(a2 + 20 + 136 * 16), gf(a2 + 24 + 136 * 16),
                 gf(a2 + 28 + 136 * 16));
     }
-    {   /* (the 64^3 BC4 noise volume's storage: zero in direct mode) */
+    if (hos_mapped_range(GP(0x1140bcb000), 0x20000)) {   /* (the 64^3 BC4 noise volume's storage: zero in direct mode) */
         int nonzero = 0;
         for (uint64_t i = 0; i < 0x20000; i += 8) nonzero += g64(0x1140bcb000 + i) != 0;
         hos_log("envlog: guest 0x1140bcb000+0x20000: %d of 16384 words nonzero", nonzero);

@@ -320,7 +320,7 @@ static const uint64_t OOT_GAMEDATA_SLOT = 0x84c9e180, OOT_EVENTMGR_SLOT = 0x84c9
 #define OOT_SEQUENCE_IS_LOADING_BANC 0xef2b60c2u   /* (MurMur3 of the bool's name) */
 
 static uint64_t singleton(uint64_t slot) {
-    const uint64_t holder = *GUEST(uint64_t, slot);
+    const uint64_t holder = IMG64(slot);
     return holder && hos_guest_range(holder, 8) ? *GUEST(uint64_t, holder) : 0;
 }
 
@@ -345,13 +345,13 @@ static int gamedata_bool(uint32_t hash) {
 PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, as(x19, actor)) {   /* str x10, [sp, #16] */
     if (!hos_bench_on()) return;
     void hos_bench_player(int loading, int event_playing);
-    if (!hos_guest_range(actor, sizeof(OotPlayerActor)) || GUEST(OotPlayerActor, actor)->vtable != 0x84b45e18ULL) return;
+    if (!hos_guest_range(actor, sizeof(OotPlayerActor)) || GUEST(OotPlayerActor, actor)->vtable != hos_img_addr(0x84b45e18ULL)) return;
     const uint64_t comp = GUEST(OotPlayerActor, actor)->components;
     if (!hos_guest_range(comp, sizeof(OotPlayerComponents))) return;
     const uint64_t mv = GUEST(OotPlayerComponents, comp)->movement;
     if (mv < 0x1d50 || !hos_guest_range(mv, sizeof(OotPlayerMovement)) || GUEST(OotPlayerMovement, mv)->actor != actor) return;
     const uint64_t link = mv - 0x1d50;
-    if (!hos_guest_range(link, sizeof(OotLifeActor)) || GUEST(OotLifeActor, link)->vtable != 0x84b6c460ULL) return;
+    if (!hos_guest_range(link, sizeof(OotLifeActor)) || GUEST(OotLifeActor, link)->vtable != hos_img_addr(0x84b6c460ULL)) return;
     const uint64_t res = GUEST(OotLifeActor, link)->resource;   /* (other actors share the vtable: Link's resource is "Player") */
     if (!res || !hos_guest_range(res, sizeof(OotActorResource)) || memcmp(GUEST(OotActorResource, res)->name, "Player", 7)) return;
     const uint64_t ev = singleton(OOT_EVENTMGR_SLOT);
@@ -466,7 +466,7 @@ static int hud_squeezed(uint64_t canvas, const void *q1, const void *q4) {   /* 
     if (m00 != 2.0f / 3840.0f || m11 != 2.0f / 2160.0f || !hos_guest_range(canvas - 0x1b8, 8)) return 0;
     const uint64_t vt = *(const uint64_t *)GP(canvas - 0x1b8);
     for (size_t k = 0; k < sizeof oot_keep_vtables / sizeof *oot_keep_vtables; k++)
-        if (vt == oot_keep_vtables[k]) return 0;
+        if (vt == hos_img_addr(oot_keep_vtables[k])) return 0;
     return 1;
 }
 static void scale_row(void *q, float k) {

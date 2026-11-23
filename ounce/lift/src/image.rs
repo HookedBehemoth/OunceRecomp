@@ -207,7 +207,7 @@ impl Image {
         }
         let mut t: Vec<u64> = found
             .into_iter()
-            .filter(|&a| a % 4 == 0 && texts.iter().any(|&(lo, hi)| lo as i64 <= a && a < hi as i64))
+            .filter(|&a| a % 4 == 0 && texts.iter().any(|&(lo, hi)| lo as i64 <= a && a < hi as i64) && self.word(a as u64) != 0)
             .map(|a| a as u64)
             .collect();
         t.sort_unstable();

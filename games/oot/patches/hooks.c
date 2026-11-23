@@ -34,7 +34,7 @@ PATCH_AT(0x834a3060, word(0xd503237f), before, none, bench_msg_taken, w1) {
     if (!w1) hos_bench_message();
 }
 int game_textures_settled(void) {
-    const uint64_t mgr = G64(0x84ca9bf0);   /* (agl::TextureDataMgr; +0x338 its Replace thread's "work pending") */
+    const uint64_t mgr = IMG64(0x84ca9bf0);   /* (agl::TextureDataMgr; +0x338 its Replace thread's "work pending") */
     return mgr && !*(const uint8_t *)GP(mgr + 0x338);
 }
 

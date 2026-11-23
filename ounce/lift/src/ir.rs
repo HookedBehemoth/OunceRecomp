@@ -182,6 +182,8 @@ pub enum Op {
     VConst(u128),
     /// the host function pointer of the function at a guest address (code_ptrs)
     CodeAddr(u64),
+    /// an address in the relocated static guest image (@hos_image_mem + (a - hos_image_base))
+    ImgAddr(u64),
     Param(Var),
     Bin(BinOp),
     Icmp(&'static str),
@@ -308,6 +310,7 @@ enum CKey {
     Int(u128, Ty),
     Vec(u128, Ty),
     Code(u64),
+    Img(u64),
     Poison(Ty),
 }
 
@@ -453,6 +456,12 @@ impl Function {
             _ => None,
         }
     }
+    pub fn img_addr(&self, v: ValueId) -> Option<u64> {
+        match self.v(v).op {
+            Op::ImgAddr(a) => Some(a),
+            _ => None,
+        }
+    }
     pub fn nvalues(&self) -> usize {
         self.values.len()
     }
@@ -567,6 +576,9 @@ impl<'f> Builder<'f> {
     pub fn konst(&self, v: ValueId) -> Option<u128> {
         self.f.konst(v)
     }
+    pub fn img_addr(&self, v: ValueId) -> Option<u64> {
+        self.f.img_addr(v)
+    }
 
     // ---- values
     /// an integer constant (v masked to the width); a vector type is a splat (vconst)
@@ -604,6 +616,16 @@ impl<'f> Builder<'f> {
             return c;
         }
         let c = self.f.new_value(I64, Op::CodeAddr(e), &[]);
+        self.f.consts.insert(key, c);
+        c
+    }
+    /// a static address inside the relocated guest image (@hos_image_mem + (a - hos_image_base))
+    pub fn imgaddr(&mut self, a: u64) -> ValueId {
+        let key = CKey::Img(a);
+        if let Some(&c) = self.f.consts.get(&key) {
+            return c;
+        }
+        let c = self.f.new_value(I64, Op::ImgAddr(a), &[]);
         self.f.consts.insert(key, c);
         c
     }
@@ -651,6 +673,27 @@ impl<'f> Builder<'f> {
         if let (Some(x), Some(y)) = (self.konst(a), self.konst(b)) {
             if let Some(r) = fold(op, x, y, ta.width()) {
                 return self.c(r as i128, ta);
+            }
+        }
+        if ta == I64 {
+            match op {
+                BinOp::Add => {
+                    if let (Some(x), Some(y)) = (self.img_addr(a), self.konst(b)) {
+                        return self.imgaddr(x.wrapping_add(y as u64));
+                    }
+                    if let (Some(x), Some(y)) = (self.konst(a), self.img_addr(b)) {
+                        return self.imgaddr(y.wrapping_add(x as u64));
+                    }
+                }
+                BinOp::Sub => {
+                    if let (Some(x), Some(y)) = (self.img_addr(a), self.konst(b)) {
+                        return self.imgaddr(x.wrapping_sub(y as u64));
+                    }
+                    if let (Some(x), Some(y)) = (self.img_addr(a), self.img_addr(b)) {
+                        return self.c64(x.wrapping_sub(y) as i128);
+                    }
+                }
+                _ => {}
             }
         }
         if op == BinOp::Add {

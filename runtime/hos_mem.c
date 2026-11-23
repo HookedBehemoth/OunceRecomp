@@ -1,170 +1,219 @@
-/* Guest memory map: the system region (our own objects), the heap, address regions.
-   The whole 4 GB window is committed up front (hos_main.c), so "mapping" here is only bookkeeping and zeroing. */
+/* Native host memory manager: independent OS mappings for the system region, heap, VAMM region, and address regions.
+   Every address returned to guest code is a real native host pointer (no fixed guest window, no translation layer). */
 #include "hos.h"
 #include "hos_ledger.h"
 #include "os_guest.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
 static os_mutex lock = OS_MUTEX_INIT;
 #define LOCK() os_mutex_lock(&lock)
 #define UNLOCK() os_mutex_unlock(&lock)
 
-uint64_t hos_heap_size, hos_heap_used, hos_total_memory, hos_program_size;
-static uint64_t sys_next = HOS_SYSTEM_BASE;
+#define HOS_SYS_BYTES  (96ULL << 20)    /* 96 MiB system region (main stack, TLS, TLR, host objects) */
+#define HOS_VAMM_BYTES (32ULL << 30)    /* 32 GiB virtual reservation for Switch 2 VAMM (GetInfo 29/30) */
+#define HOS_HEAP_MIN   (16ULL << 30)    /* 16 GiB virtual reservation for SetMemoryHeapSize */
 
-/* Address regions are handed out top-down from HOS_SPACE_END; the heap grows up from HOS_HEAP_BASE. */
-typedef struct { uint64_t addr, size; } Range;
-static Range *regions;
+uint64_t hos_heap_base, hos_heap_cap, hos_heap_size, hos_heap_used, hos_total_memory, hos_program_size;
+uint64_t hos_sys_base, hos_sys_size, hos_vamm_base, hos_vamm_size;
+
+static os_cpu_mapping sys_map, heap_map, vamm_map;
+static uint64_t sys_used;
+
+static os_cpu_mapping *regions;
 static int nregions, capregions;
-static uint64_t region_floor = ~0ULL;   /* the lowest region (none yet: the window's end) */
 
-/* Free address space below the heap that regions may also use (web: the window is tight): above the null guard
-   to the system region, and from the image's end to the heap. */
-static uint64_t low_hole[2][2];
+static int in_mapping(const os_cpu_mapping *m, uintptr_t a, size_t n) {
+    if (!m->data || !m->size) return 0;
+    const uintptr_t lo = (uintptr_t)m->data;
+    return a >= lo && a - lo <= m->size && n <= m->size - (a - lo);
+}
 
 void hos_mem_init(uint64_t image_end) {
     hos_program_size = image_end - hos_image_base;
-    hos_commit(HOS_SYSTEM_BASE, HOS_SYSTEM_END - HOS_SYSTEM_BASE);
-    low_hole[0][0] = 0x00100000ULL, low_hole[0][1] = HOS_SYSTEM_BASE;
-    low_hole[1][0] = (image_end + 0xFFFFFULL) & ~0xFFFFFULL, low_hole[1][1] = HOS_HEAP_BASE;
-    /* Retail Switch gives an application 3285 MB; memory_mb overrides it */
     const uint64_t mb = (uint64_t)setting_int(SET_MEMORY_MB);
-#ifdef A64_MEM_ZERO
-    /* (web: TOTK keeps 1080 MB of the total for address regions (its resource memory grows into them) and its heap
-       must stay 2104 MB (a 1902 MB heap: an indirect call into nothing 4 s in), so the window must hold heap +
-       regions; the holes below the heap help) */
-    hos_total_memory = (mb ? mb : 3285ULL) << 20;
-    hos_log("memory: %llu MB for the game (window %llu MB)", (unsigned long long)(hos_total_memory >> 20),
-            (unsigned long long)(HOS_SPACE_END >> 20));
-#else
-    /* mkw-recomp: a Switch 2 application gets 9809 MB (Eglantine's KSystemControl, 12 GB arrangement) */
+    /* Switch 2 application memory budget: 9809 MB (12 GB arrangement), unless overridden by memory_mb */
     hos_total_memory = (mb ? mb : 9809ULL) << 20;
-#endif
+
+    if (os_cpu_mapping_reserve(&sys_map, (size_t)HOS_SYS_BYTES, 0x1000) < 0 ||
+        os_cpu_mapping_commit(&sys_map, 0, sys_map.size) < 0)
+        hos_fatal(NULL, "mem: cannot allocate system region (%llu MB)", (unsigned long long)(HOS_SYS_BYTES >> 20));
+    hos_sys_base = (uint64_t)(uintptr_t)sys_map.data;
+    hos_sys_size = (uint64_t)sys_map.size;
+
+    const uint64_t heap_want = hos_total_memory > HOS_HEAP_MIN ? hos_total_memory : HOS_HEAP_MIN;
+    if (os_cpu_mapping_reserve(&heap_map, (size_t)heap_want, 0x200000) < 0)
+        hos_fatal(NULL, "mem: cannot reserve heap (%llu MB)", (unsigned long long)(heap_want >> 20));
+    hos_heap_base = (uint64_t)(uintptr_t)heap_map.data;
+    hos_heap_cap = (uint64_t)heap_map.size;
+
+    if (os_cpu_mapping_reserve(&vamm_map, (size_t)HOS_VAMM_BYTES, 0x200000) < 0)
+        hos_fatal(NULL, "mem: cannot reserve VAMM region (%llu MB)", (unsigned long long)(HOS_VAMM_BYTES >> 20));
+    hos_vamm_base = (uint64_t)(uintptr_t)vamm_map.data;
+    hos_vamm_size = (uint64_t)vamm_map.size;
 }
 
-uint64_t hos_region_floor(void) { return region_floor; }
+int hos_mem_commit(uint64_t addr, uint64_t size) {
+    if (!size) return 0;
+    const uintptr_t a = (uintptr_t)addr;
+    if (in_mapping(&heap_map, a, (size_t)size))
+        return os_cpu_mapping_commit(&heap_map, (size_t)(a - (uintptr_t)heap_map.data), (size_t)size);
+    if (in_mapping(&vamm_map, a, (size_t)size))
+        return os_cpu_mapping_commit(&vamm_map, (size_t)(a - (uintptr_t)vamm_map.data), (size_t)size);
+    if (in_mapping(&sys_map, a, (size_t)size))
+        return os_cpu_mapping_commit(&sys_map, (size_t)(a - (uintptr_t)sys_map.data), (size_t)size);
+    LOCK();
+    for (int i = 0; i < nregions; i++) {
+        if (in_mapping(&regions[i], a, (size_t)size)) {
+            os_cpu_mapping m = regions[i];
+            UNLOCK();
+            return os_cpu_mapping_commit(&m, (size_t)(a - (uintptr_t)m.data), (size_t)size);
+        }
+    }
+    UNLOCK();
+    return 0;
+}
+
+void hos_mem_discard(uint64_t addr, uint64_t size) {
+    static int keep = -1;
+    if (keep < 0) keep = setting_bool(SET_KEEP_FREED_PAGES);
+    if (!size || keep) return;
+    os_cpu_mapping_discard(GP(addr), (size_t)size);
+}
+
+int hos_mapped_range(const void *p, size_t n) {
+    if (!p) return 0;
+    const uintptr_t a = (uintptr_t)p;
+    const uintptr_t img_lo = (uintptr_t)hos_image_mem;
+    if (a >= img_lo && a - img_lo <= hos_program_size && n <= hos_program_size - (a - img_lo)) return 1;
+    if (in_mapping(&heap_map, a, n) || in_mapping(&vamm_map, a, n) || in_mapping(&sys_map, a, n)) return 1;
+    LOCK();
+    int found = 0;
+    for (int i = 0; i < nregions; i++) {
+        if (in_mapping(&regions[i], a, n)) { found = 1; break; }
+    }
+    UNLOCK();
+    return found;
+}
+
+int hos_mem_query(uint64_t addr, uint64_t *base, uint64_t *size, uint32_t *state, uint32_t *perm) {
+    const uintptr_t img_lo = (uintptr_t)hos_image_mem;
+    if (addr >= img_lo && addr < img_lo + hos_program_size) {
+        *base = img_lo; *size = hos_program_size; *state = 0x03; *perm = 5;
+        return 1;
+    }
+    if (addr >= hos_heap_base && addr < hos_heap_base + hos_heap_size) {
+        *base = hos_heap_base; *size = hos_heap_size; *state = 0x05; *perm = 3;
+        return 1;
+    }
+    if (addr >= hos_sys_base && addr < hos_sys_base + hos_sys_size) {
+        *base = hos_sys_base; *size = hos_sys_size; *state = 0x05; *perm = 3;
+        return 1;
+    }
+    if (addr >= hos_vamm_base && addr < hos_vamm_base + hos_vamm_size) {
+        *base = hos_vamm_base; *size = hos_vamm_size; *state = 0x05; *perm = 3;
+        return 1;
+    }
+    LOCK();
+    for (int i = 0; i < nregions; i++) {
+        const uint64_t lo = (uint64_t)(uintptr_t)regions[i].data;
+        if (addr >= lo && addr < lo + regions[i].size) {
+            *base = lo; *size = regions[i].size; *state = 0x05; *perm = 3;
+            UNLOCK();
+            return 1;
+        }
+    }
+    UNLOCK();
+    return 0;
+}
+
+uint64_t hos_mem_resident(void) {
+    uint64_t total = 0;
+    if (heap_map.data && hos_heap_size) {
+        os_cpu_mapping h = heap_map;
+        h.size = (size_t)(hos_heap_size < heap_map.size ? hos_heap_size : heap_map.size);
+        total += os_cpu_mapping_resident(&h);
+    }
+    total += os_cpu_mapping_resident(&sys_map);
+    LOCK();
+    for (int i = 0; i < nregions; i++) total += os_cpu_mapping_resident(&regions[i]);
+    UNLOCK();
+    return total;
+}
 
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align) {
+    if (align < 1) align = 1;
     LOCK();
-    uint64_t a = (sys_next + align - 1) & ~(align - 1);
-    if (a + size > HOS_SYSTEM_END) {
+    const uint64_t off = (sys_used + align - 1) & ~(align - 1);
+    if (off + size > hos_sys_size) {
         UNLOCK();
         hos_fatal(NULL, "system region exhausted (%#llx bytes asked)", (unsigned long long)size);
     }
-    sys_next = a + size;
+    sys_used = off + size;
     UNLOCK();
-    memset(GP(a), 0, size);
+    const uint64_t a = hos_sys_base + off;
+    memset(GP(a), 0, (size_t)size);
     return a;
 }
 
 uint64_t hos_region_alloc(uint64_t size, uint64_t align) {
     if (align < 0x1000) align = 0x1000;
     size = (size + 0xFFF) & ~0xFFFULL;
+    os_cpu_mapping m;
+    if (os_cpu_mapping_reserve(&m, (size_t)size, (size_t)align) < 0 ||
+        os_cpu_mapping_commit(&m, 0, m.size) < 0)
+        hos_fatal(NULL, "address region allocation failed (%#llx bytes, align %#llx)",
+                  (unsigned long long)size, (unsigned long long)align);
     LOCK();
-    /* first fit, top-down, between existing regions (kept sorted by address, descending) */
-    uint64_t top = HOS_SPACE_END, found = 0;
-    int at = nregions;
-    for (int i = 0; i <= nregions; i++) {
-        uint64_t bottom = i < nregions ? regions[i].addr + regions[i].size : HOS_HEAP_BASE + hos_heap_size;
-        if (top >= size) {
-            uint64_t a = (top - size) & ~(align - 1);
-            if (a >= bottom && a >= HOS_HEAP_BASE + hos_heap_size) { found = a; at = i; break; }
-        }
-        if (i < nregions) top = regions[i].addr;
+    if (nregions == capregions) {
+        capregions = capregions ? capregions * 2 : 64;
+        regions = (os_cpu_mapping *)realloc(regions, (size_t)capregions * sizeof *regions);
     }
-    if (!found)   /* the holes below the heap, top-down, between the regions there (the list is descending) */
-        for (int h = 1; h >= 0 && !found; h--) {
-            uint64_t hi = low_hole[h][1];
-            int i = 0;
-            while (i < nregions && regions[i].addr >= hi) i++;
-            for (;; i++) {
-                const uint64_t lo = i < nregions && regions[i].addr + regions[i].size > low_hole[h][0]
-                                        ? regions[i].addr + regions[i].size : low_hole[h][0];
-                if (hi >= size) {
-                    const uint64_t a = (hi - size) & ~(align - 1);
-                    if (a >= lo) { found = a; at = i; break; }
-                }
-                if (i >= nregions || regions[i].addr < low_hole[h][0]) break;
-                hi = regions[i].addr;
-            }
-        }
-    if (found) {
-        if (nregions == capregions) {
-            capregions = capregions ? capregions * 2 : 64;
-            regions = (Range *)realloc(regions, capregions * sizeof(Range));
-        }
-        memmove(&regions[at + 1], &regions[at], (nregions - at) * sizeof(Range));
-        regions[at].addr = found;
-        regions[at].size = size;
-        nregions++;
-        if (found < region_floor && found >= HOS_HEAP_BASE) region_floor = found;   /* (not the holes below) */
-    }
+    regions[nregions++] = m;
     UNLOCK();
-    if (found) hos_commit(found, size);
-    if (!found) hos_fatal(NULL, "address space exhausted (%#llx bytes asked, heap %#llx)", (unsigned long long)size,
-                          (unsigned long long)hos_heap_size);
-    return found;
-}
-
-static uint64_t pages_used[(1ULL << 32) / 0x1000 / 64];
-
-static void pages_mark_used_locked(uint64_t addr, uint64_t size) {
-    for (uint64_t p = addr >> 12; p < (addr + size + 0xFFF) >> 12 && p < (1ULL << 20); p++) pages_used[p >> 6] |= 1ULL << (p & 63);
-}
-
-static void discard_pages(uint64_t addr, uint64_t size) {
-    if (!hos_guest_range(addr, size)) return;   /* (runtime: guest pages only; a discard zeroes what it is given) */
-    const uint64_t lo = (addr + 0xFFF) & ~0xFFFULL, hi = (addr + size) & ~0xFFFULL;
-    static int keep = -1;
-    if (keep < 0) keep = setting_bool(SET_KEEP_FREED_PAGES);
-    if (hi <= lo || keep) return;
-#if !defined(__EMSCRIPTEN__)
-    os_guest_discard(GP(lo), (size_t)(hi - lo));
-#endif
+    return (uint64_t)(uintptr_t)m.data;
 }
 
 void hos_region_free(uint64_t addr) {
-    uint64_t freed = 0, freed_size = 0;
+    os_cpu_mapping found = {0};
     LOCK();
     for (int i = 0; i < nregions; i++) {
-        if (regions[i].addr == addr) {
-            pages_mark_used_locked(regions[i].addr, regions[i].size);
-            freed = regions[i].addr;
-            freed_size = regions[i].size;
-            memmove(&regions[i], &regions[i + 1], (nregions - i - 1) * sizeof(Range));
-            nregions--;
+        if ((uint64_t)(uintptr_t)regions[i].data == addr) {
+            found = regions[i];
+            regions[i] = regions[--nregions];
             break;
         }
     }
     UNLOCK();
-    if (freed_size) discard_pages(freed, freed_size);
+    if (found.allocation) os_cpu_mapping_release(&found);
+}
+
+int hos_heap_resize(uint64_t size) {
+    if (size > hos_heap_cap) return 0;
+    if (size < hos_heap_size) {
+        memset(GP(hos_heap_base + size), 0, (size_t)(hos_heap_size - size));
+        hos_mem_discard(hos_heap_base + size, hos_heap_size - size);
+    } else if (size > hos_heap_size) {
+        if (os_cpu_mapping_commit(&heap_map, (size_t)hos_heap_size, (size_t)(size - hos_heap_size)) < 0) return 0;
+    }
+    hos_heap_size = size;
+    return 1;
 }
 
 /* ---- nn::os memory -------------------------------------------------------------------------------------- */
 
-/* (runtime) a heap of size bytes ends below the address regions and the guest window's end (no wrap-around: the size
-   comes from the game). Also svc SetHeapSize's check (hos_svc.c) */
-int hos_heap_size_fits(uint64_t size) {
-    const uint64_t limit = region_floor < HOS_SPACE_END ? region_floor : HOS_SPACE_END;
-    return limit >= HOS_HEAP_BASE && size <= limit - HOS_HEAP_BASE;
-}
 /* nn::os::SetMemoryHeapSize(unsigned long) -> Result */
 HLE(_ZN2nn2os17SetMemoryHeapSizeEm) {
     uint64_t size = ARG(0);
     HOS_TRACE_CALL("SetMemoryHeapSize");
-    if (!hos_heap_size_fits(size)) {
-        hos_log("SetMemoryHeapSize(%#llx): collides with address regions at %#llx", (unsigned long long)size,
-                (unsigned long long)region_floor);
+    if (!hos_heap_resize(size)) {
+        hos_log("SetMemoryHeapSize(%#llx): exceeds heap capacity %#llx", (unsigned long long)size,
+                (unsigned long long)hos_heap_cap);
         RET(0xCA01);   /* svc::ResultOutOfMemory */
         return;
     }
-    if (size < hos_heap_size) {
-        memset(GP(HOS_HEAP_BASE + size), 0, hos_heap_size - size);
-    }
-    if (size > hos_heap_size) hos_commit(HOS_HEAP_BASE + hos_heap_size, size - hos_heap_size);
-    hos_heap_size = size;
-    hos_log("heap: %llu MB at %#llx", (unsigned long long)(size >> 20), (unsigned long long)HOS_HEAP_BASE);
+    hos_log("heap: %llu MB at %#llx", (unsigned long long)(size >> 20), (unsigned long long)hos_heap_base);
     RET(0);
 }
 
@@ -173,7 +222,7 @@ HLE(_ZN2nn2os19AllocateMemoryBlockEPmm) {
     uint64_t out = ARG(0), size = (ARG(1) + 0x1FFFFF) & ~0x1FFFFFULL;
     HOS_TRACE_CALL("AllocateMemoryBlock");
     LOCK();
-    uint64_t a = HOS_HEAP_BASE + hos_heap_used;
+    uint64_t a = hos_heap_base + hos_heap_used;
     int ok = hos_heap_used + size <= hos_heap_size;
     if (ok) hos_heap_used += size;
     UNLOCK();
@@ -200,71 +249,26 @@ HLE(_ZN2nn2os17FreeAddressRegionEm) {
     RET(0);
 }
 
-/* nn::os::AllocateMemoryPages(unsigned long, unsigned long) -> Result: new pages read as zero */
+/* nn::os::AllocateMemoryPages(unsigned long, unsigned long) -> Result: fresh pages read as zero, live pages untouched */
 HLE(_ZN2nn2os19AllocateMemoryPagesEmm) {
     HOS_TRACE_CALL("AllocateMemoryPages");
-    const uint64_t a = ARG(0), n = ARG(1), end = a + n;
-    if (!hos_guest_range(a, n)) {   /* (runtime: a range that wrapped around was zeroed whole, past the guest window) */
-        hos_log("AllocateMemoryPages(%#llx, %#llx): outside the guest window", (unsigned long long)a, (unsigned long long)n);
-        RET(0xCA01);   /* svc::ResultOutOfMemory */
-        return;
-    }
+    const uint64_t a = ARG(0), n = ARG(1);
     static int zero_all = -1;
     if (zero_all < 0) zero_all = setting_bool(SET_ZERO_ALL_PAGES);
-    if (end > (1ULL << 32) && !zero_all) {
-        /* (mkw-recomp) above 4 GB the used-page bitmap does not reach, and zeroing the whole range wiped live data
-           when the game mapped pages over memory it already used (a heap's list lost its links). Horizon's rule
-           instead: only newly mapped pages read as zero. A commit leaves committed pages as they are and gives fresh
-           ones zeroed; FreeMemoryPages decommits. */
-        hos_commit(a, n);
-    } else if (zero_all || end > (1ULL << 32) || end < a) {
-        memset(GP(a), 0, n);
-    } else {
-        uint64_t runs[64][2];
-        int nruns = 0, overflow = 0, in_run = 0;
-        LOCK();
-        for (uint64_t p = a & ~0xFFFULL; p < end; p += 0x1000) {
-            const uint64_t pg = p >> 12, bit = 1ULL << (pg & 63);
-            const int used = (pages_used[pg >> 6] & bit) != 0;
-            pages_used[pg >> 6] |= bit;
-            if (used && !in_run) {
-                if (nruns == 64) overflow = 1;
-                else runs[nruns][0] = p < a ? a : p;
-                in_run = 1;
-            } else if (!used && in_run) {
-                if (nruns < 64) runs[nruns++][1] = p;
-                in_run = 0;
-            }
-        }
-        if (in_run && nruns < 64) runs[nruns++][1] = end;
-        UNLOCK();
-        if (overflow) memset(GP(a), 0, n);
-        else
-            for (int i = 0; i < nruns; i++) memset(GP(runs[i][0]), 0, runs[i][1] - runs[i][0]);
-    }
+    hos_commit(a, n);
+    if (zero_all && n) memset(GP(a), 0, (size_t)n);
     RET(0);
 }
 
 /* nn::os::FreeMemoryPages(unsigned long, unsigned long) -> Result */
 HLE(_ZN2nn2os15FreeMemoryPagesEmm) {
     HOS_TRACE_CALL("FreeMemoryPages");
-    if (!hos_guest_range(ARG(0), ARG(1))) {   /* (runtime: decommitted or discarded: guest pages only) */
-        hos_log("FreeMemoryPages(%#llx, %#llx): outside the guest window", (unsigned long long)ARG(0), (unsigned long long)ARG(1));
-        RET(0xCA01);
-        return;
-    }
-    if (ARG(0) + ARG(1) > (1ULL << 32)) {   /* (mkw-recomp: the pair of AllocateMemoryPages' commit above) */
-        const uint64_t lo = (ARG(0) + 0xFFF) & ~0xFFFULL, hi = (ARG(0) + ARG(1)) & ~0xFFFULL;
-        if (hi > lo) os_guest_discard(GP(lo), (size_t)(hi - lo));   /* (kept mapped, the pages read as zero) */
-        RET(0);
-        return;
-    }
-    discard_pages(ARG(0), ARG(1));
+    const uint64_t lo = (ARG(0) + 0xFFF) & ~0xFFFULL, hi = (ARG(0) + ARG(1)) & ~0xFFFULL;
+    if (hi > lo) os_cpu_mapping_discard(GP(lo), (size_t)(hi - lo));
     RET(0);
 }
 
-/* nn::os::QueryMemoryInfo(nn::os::MemoryInfo*). TOTK reads +0 (total available) and +8 (total used):
-   heap = align_down(total - used, 2 MB) - 0x43800000 (main+0x1131004). */
+/* nn::os::QueryMemoryInfo(nn::os::MemoryInfo*). */
 HLE(_ZN2nn2os15QueryMemoryInfoEPNS0_10MemoryInfoE) {
     uint64_t info = ARG(0);
     HOS_TRACE_CALL("QueryMemoryInfo");
@@ -277,14 +281,10 @@ HLE(_ZN2nn2os15QueryMemoryInfoEPNS0_10MemoryInfoE) {
     G32(info + 0x30) = 1;                                      /* threads */
 }
 
-/* nn::os::SetMemoryAllocatorForThreadLocal runs as the SDK's own code: it stores the game's allocator where
-   nnosAllocateMemoryForThreadLocal finds it, which nnmusl uses for each thread's TLS (hos_thread.c thread_main). */
-
 /* nn::os::SetDyingMessageRegion(unsigned long, unsigned long) -> Result */
 HLE(_ZN2nn2os21SetDyingMessageRegionEmm) { RET(0); }
 
-/* The ledger's owners in MB into out, their sum in bytes, and the address space handed to the guest (image, system region,
-   heap, regions). Returns the length written. Exported to the direct back end (ounce/builder) */
+/* The ledger's owners in MB into out, their sum in bytes, and the address space handed to the guest. */
 size_t hos_mem_ledger(char *out, size_t cap, uint64_t *ours, uint64_t *guest_committed) {
     static const char *const names[HL_N] = {"nvn recordings", "nvn command memory", "terrain tiles kept", "video pictures"};
     size_t k = 0;
@@ -296,7 +296,7 @@ size_t hos_mem_ledger(char *out, size_t cap, uint64_t *ours, uint64_t *guest_com
         if (n > 0) k += (size_t)n;
     }
     LOCK();
-    uint64_t g = hos_program_size + (HOS_SYSTEM_END - HOS_SYSTEM_BASE) + hos_heap_size;
+    uint64_t g = hos_program_size + hos_sys_size + hos_heap_size;
     for (int i = 0; i < nregions; i++) g += regions[i].size;
     UNLOCK();
     *ours = sum, *guest_committed = g;

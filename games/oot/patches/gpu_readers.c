@@ -8,6 +8,7 @@
 #include <string.h>
 #include "hos.h"
 #include "patches.h"
+#include "rx_nvn.h"
 
 /* the game's objects in guest memory; a uint64_t field holds a guest address */
 typedef struct { uint32_t count, offset, size; } Member;
@@ -91,9 +92,9 @@ _Static_assert(offsetof(LightList, mutex) == 0xa68 && offsetof(LightList, count)
 
 /* the blocks' virtual methods, as the game compares them (its GOT's words): +0x28 the alignment (ShaderStorageBlock's,
    UniformBlock's: 0x100), +0x40 the invalidate (empty) */
-#define SSB_ALIGN G64(0x84cb4fa8)
-#define UBO_ALIGN G64(0x84cb56e0)
-#define NO_INVALIDATE G64(0x84cb4fb0)
+#define SSB_ALIGN IMG64(0x84cb4fa8)
+#define UBO_ALIGN IMG64(0x84cb56e0)
+#define NO_INVALIDATE IMG64(0x84cb4fb0)
 
 static void *at(uint64_t a, uint64_t size) {
     if (!hos_guest_range(a, size)) hos_fatal_lr(0, "gpu readers: 0x%llx outside guest memory", (unsigned long long)a);
@@ -230,7 +231,7 @@ PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, 
 
     /* the exposure record's tint: host state, written into the record by exposure_record_reset */
     {
-        const float k = getf(G64(G64(G64(0x84c9e740)) + 0x1e8) + 0xdb0);
+        const float k = getf(G64(G64(IMG64(0x84c9e740)) + 0x1e8) + 0xdb0);
         float v[4];
         for (int i = 0; i < 4; i++) v[i] = o->tint[i] * k;
         tint_put(v);
@@ -246,13 +247,13 @@ PATCH_FUNC(0x80357060, word(0xd503237f), body(0x913d2f9eccdb34d6), aapcs, none, 
     average(&o->avg[2], c, guest_call(g, sp, 0x831cdcb0, params, 0, 0, 0, 0));
 
     /* the light block: the sun's direction (normalized, negated) and the environment's words, into its other copy */
-    const uint64_t gl = G64(G64(G64(0x84c9e740)) + 0x1e8), env = G64(gl + 0xc98);
+    const uint64_t gl = G64(G64(IMG64(0x84c9e740)) + 0x1e8), env = G64(gl + 0xc98);
     float dx = getf(env + 0x6c0), dy = getf(env + 0x6c4), dz = getf(env + 0x6c8);
     float len = __builtin_sqrtf(__builtin_fmaf(dz, dz, __builtin_fmaf(dy, dy, dx * dx)));
     float sx = 0, sy = 0, sz = 0;
-    if (!(len <= getf(0x83e604ac))) {
+    if (!(len <= getf(hos_img_addr(0x83e604ac)))) {
         if (len == __builtin_inff()) {
-            const float k = getf(0x83e60efc);
+            const float k = getf(hos_img_addr(0x83e60efc));
             dx *= k, dy *= k, dz *= k;
             len = __builtin_sqrtf(__builtin_fmaf(dz, dz, __builtin_fmaf(dy, dy, dx * dx)));
         } else dx = -dx, dy = -dy, dz = -dz;
@@ -310,7 +311,9 @@ static uint64_t clear_proc(void) {
 }
 PATCH_AT(0x8029410c, word(0x94000ac9), before, none, gpu_sum_reset, guest(computed), sp, as(x0, buf), as(x1, ctx), as(k(4), size)) {
     const uint64_t addr = first(at(buf, sizeof(UniformBlock)));
-    guest_call(g, sp, clear_proc(), G64(ctx + 0xd8), addr, size, 0, 0);
+    const uint64_t gpu = nvn_cpu_to_gpu(addr);
+    if (!gpu) hos_fatal_lr(0, "gpu readers: sum address 0x%llx is not in an NVN memory pool", (unsigned long long)addr);
+    guest_call(g, sp, clear_proc(), G64(ctx + 0xd8), gpu, size, 0, 0);
     __atomic_fetch_add(&sums[sum_slot(addr, 1)].passes, 1, __ATOMIC_RELEASE);
 }
 PATCH_AT_SITE(0x80294978, word(0x940008ae), before, none, gpu_sum_reset, guest(computed), sp, x0, x1, k(16));
@@ -323,10 +326,12 @@ PATCH_AT_SITE(0x80658d44, word(0x97f0f7bb), before, none, gpu_sum_reset, guest(c
    float's bits */
 PATCH_AT(0x80291b30, word(0x94001440), before, none, exposure_record_reset, guest(computed), sp, as(x0, buf), as(x1, ctx)) {
     const uint64_t rec = first(at(buf, sizeof(UniformBlock))), cmd = G64(ctx + 0xd8);
-    guest_call(g, sp, clear_proc(), cmd, rec, 0x10, 0, 0);
-    guest_call(g, sp, clear_proc(), cmd, rec + 0x30, 0x60, 0, 0);
+    const uint64_t gpu = nvn_cpu_to_gpu(rec);
+    if (!gpu) hos_fatal_lr(0, "gpu readers: exposure record 0x%llx is not in an NVN memory pool", (unsigned long long)rec);
+    guest_call(g, sp, clear_proc(), cmd, gpu, 0x10, 0, 0);
+    guest_call(g, sp, clear_proc(), cmd, gpu + 0x30, 0x60, 0, 0);
     uint32_t bits[4];
     if (!tint_get(bits)) return;
-    for (int i = 0; i < 8; i++) guest_call(g, sp, clear_proc(), cmd, rec + 0x10 + 4ull * i, 4, bits[i & 3], 0);
+    for (int i = 0; i < 8; i++) guest_call(g, sp, clear_proc(), cmd, gpu + 0x10 + 4ull * i, 4, bits[i & 3], 0);
 }
 

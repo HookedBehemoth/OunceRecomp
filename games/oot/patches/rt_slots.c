@@ -535,12 +535,11 @@ static int agl_target[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1, -1, -1, -1, -1, -
 static uint64_t device_need(const Cur *k, uint64_t *align) {
     const gpu_fns *f = rx_direct();
     *align = 0;
-    if (k->fmt >= AGL_FORMATS || k->type >= 16 || agl_target[k->type] < 0 ||
-        !hos_guest_range(AGL_FORMAT_TABLE, 4 * AGL_FORMATS))
+    if (k->fmt >= AGL_FORMATS || k->type >= 16 || agl_target[k->type] < 0)
         return 0;
     nvn_texdesc d = {0};
     d.target = agl_target[k->type];
-    d.format = (int)G32(AGL_FORMAT_TABLE + 4ull * k->fmt);
+    d.format = (int)IMG32(AGL_FORMAT_TABLE + 4ull * k->fmt);
     d.samples = 1;
     d.width = k->w, d.height = k->h, d.depth = k->d, d.levels = k->mips;
     return f->image_need(&d, align);
@@ -778,7 +777,8 @@ static void alloc_gave(uint64_t entry) {
     const gpu_fns *d = rx_direct();
     if (!entry || !hos_guest_range(entry, 0x180)) return;
     const int32_t id = (int32_t)G32(entry + 0x68);
-    const uint64_t mgr = hos_guest_range(0x84ca2d60ull, 8) && hos_guest_range(G64(0x84ca2d60ull), 8) ? G64(G64(0x84ca2d60ull)) : 0;
+    const uint64_t mgr_slot = IMG64(0x84ca2d60ull);
+    const uint64_t mgr = mgr_slot && hos_guest_range(mgr_slot, 8) ? G64(mgr_slot) : 0;
     const nvn_tex *t = NULL;
     if (id >= 0 && hos_guest_range(mgr, 0xa68)) {
         const uint32_t ri = (uint32_t)id - *(uint16_t *)GP(mgr + 0xa62);
@@ -909,7 +909,7 @@ void rt_slots_texture_init(uint64_t obj, uint64_t gpu, const nvn_texdesc *td, in
         __atomic_add_fetch(cap ? &n.slot_told : &n.slot_untold, 1, __ATOMIC_RELAXED);
         if (cap && k.valid && k.w == w && k.h == h && k.fmt < AGL_FORMATS && k.type < 16) {
             /* the slot was sized for the format and target device_need took: checked against the texture's own */
-            const int tf = (int)G32(AGL_FORMAT_TABLE + 4ull * k.fmt);
+            const int tf = (int)IMG32(AGL_FORMAT_TABLE + 4ull * k.fmt);
             if (tf != td->format || agl_target[k.type] != td->target) {
                 if (os_atomic_inc(&n_desc_other) <= 10)
                     hos_log("rt slots: a target of agl format %u type %u is NVN format %#x target %d, not %#x / %d as its slot was "

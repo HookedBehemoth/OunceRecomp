@@ -847,7 +847,7 @@ pub fn dump(argv: Vec<String>) {
         };
         let f = part.functions.iter().find(|f| f.entry == e).unwrap().clone();
         let one = Part { name: format!("f_{e:08x}"), functions: vec![f.clone()], names: part.names.clone() };
-        let l = lift_part(&mut w, &pa.meta, &b.plan.sj_rets, &targets, &rec, &one, false);
+        let l = lift_part(&mut w, &pa.meta, b.img.base, &b.plan.sj_rets, &targets, &rec, &one, false);
         let out = dir.join(format!("{e:08x}"));
         std::fs::create_dir_all(&out).unwrap_or_else(|x| fail(x));
         let guest: Vec<String> = disasm(&f.pcs, &f.words).into_iter().zip(f.pcs.iter().zip(&f.words)).map(|(t, (p, w))| format!("{p:#x}  {w:08x}  {t}")).collect();

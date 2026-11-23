@@ -231,6 +231,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
         ("gen/a64_table.ll", gen::table_ll(&functions, &img.hooks).into_bytes()),
         ("gen/a64_hooks.ll", gen::hooks_ll(&img.hooks, &answered).into_bytes()),
         ("gen/a64_code_slots.ll", gen::code_slots_ll(img, facts, &functions).into_bytes()),
+        ("gen/a64_data_slots.ll", gen::data_slots_ll(img, facts, &functions).into_bytes()),
         ("gen/a64_stubs.ll", stubs.into_bytes()),
         ("gen/hos_image.ll", gen::image_ll(img, facts, &base.npdm)?.into_bytes()),
         ("gen/nvn2_exports.ll", gen::nvn_exports_ll(&base.nvn).into_bytes()),
@@ -292,7 +293,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
                     let (pk, part) = by_name[phase[k].as_str()];
                     let tr = 0.0;
                     let t = Instant::now();
-                    let l = lift_part(&mut w, meta, &plan.sj_rets, &targets, &rec, part, skip);
+                    let l = lift_part(&mut w, meta, img.base, &plan.sj_rets, &targets, &rec, part, skip);
                     // (every code pointer site of the census translated, and no other: game.prepare's check)
                     assert_eq!(l.sites as u64, pp.census[pk].0, "{}: code pointer sites translated differ from the census", part.name);
                     let tl = t.elapsed().as_secs_f64();

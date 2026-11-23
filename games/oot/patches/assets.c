@@ -35,13 +35,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
-#include "os_guest.h"
 void f_80798b60(Ctx *), f_80792bd0(Ctx *), f_80f6c580(Ctx *), f_8152f540(Ctx *), f_81539300(Ctx *);   /* (lifted functions the host calls by name: a code pointer is a host function pointer) */
 
-uint8_t *hos_guest_base(void);
-uint64_t hos_guest_size(void);
-int hos_gpu_pools(uint64_t (*out)[2], int max);
-uint64_t nvn_gpu_guest(uint64_t gpu);
 int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
 int nvn_tex_live_containing(uint64_t gpu, nvn_tex *out);
 int nvn_fmt_bpb(int format, int *bw, int *bh);
@@ -88,25 +83,22 @@ static void mem_line(void *arg) {
     const long pg = (long)os_page_size();
     for (;;) {
         os_sleep_ns(10000LL * 1000000);
-        uint64_t heap_res = 0, guest_res = 0;
-        const uint64_t gsize = hos_guest_size();
-        {   /* (the guest memory's pages that exist: the memfd's blocks) */
-            guest_res = os_guest_resident() / (uint64_t)pg;
-        }
+        uint64_t heap_res = 0;
+        const uint64_t guest_res_bytes = hos_mem_resident();
         unsigned char *v = heap_hi > heap_lo ? (unsigned char *)malloc((size_t)((heap_hi - heap_lo) / (uint64_t)pg) + 2) : NULL;
-        if (v && heap_hi <= gsize) {
+        if (v && heap_hi > heap_lo) {
             const uint64_t lo = heap_lo & ~(uint64_t)(pg - 1);
-            if (!os_mem_resident(hos_guest_base() + lo, (size_t)(heap_hi - lo), v))
+            if (!os_mem_resident((void *)(uintptr_t)lo, (size_t)(heap_hi - lo), v))
                 for (uint64_t i = 0; i < (heap_hi - lo) / (uint64_t)pg; i++) heap_res += v[i] & 1;
         }
         free(v);
-        hos_log("assets: resident: the asset heap %llu of %llu MB, guest memory %llu of %llu MB; copies skipped: loads %lld of %lld "
+        hos_log("assets: resident: the asset heap %llu of %llu MB, guest memory %llu MB; copies skipped: loads %lld of %lld "
                 "(%lld MB), compaction steps %lld (copy flag cleared %lld); in-place textures %lld, rebinds "
                 "%lld, replaced %lld; terrain tiles %lld deswizzled (%lld MB, %.1f ms, %.3f ms the longest), %lld placeholders, %lld with no texture, "
                 "%lld odd sites, held for their texture %lld (storage addresses kept %lld, %lld dropped; given to textures initialized "
                 "there %lld, a texture of another size there %lld); glyph cells %lld (%lld with no texture)%s",
                 (unsigned long long)(heap_res * (uint64_t)pg >> 20), (unsigned long long)((heap_hi - heap_lo) >> 20),
-                (unsigned long long)(guest_res * (uint64_t)pg >> 20), (unsigned long long)(gsize >> 20), (long long)n_load_skipped,
+                (unsigned long long)(guest_res_bytes >> 20), (long long)n_load_skipped,
                 (long long)n_loads, (long long)(n_load_bytes >> 20),
                 (long long)n_compaction, (long long)n_compaction_cleared, (long long)n_inplace, (long long)n_rebind,
                 (long long)n_replace, (long long)tiles_bl.uploads, (long long)(tiles_bl.bytes >> 20), tiles_bl.ns / 1e6,
@@ -146,16 +138,15 @@ static int ready(void) {   /* (the memory line runs, and with the patches on (no
 static void find_heap(uint64_t slot) {
     static volatile int32_t done;
     if (done || os_atomic_xchg(&done, 1)) return;
-    uint64_t pools[1024][2];
-    const int n = hos_gpu_pools(pools, 1024);
-    for (int i = 0; i < n; i++)
-        if (slot >= pools[i][0] && slot < pools[i][0] + pools[i][1]) {
-            heap_lo = nvn_gpu_guest(pools[i][0]), heap_hi = heap_lo + pools[i][1];
-            hos_log("assets: the asset heap: pool %#llx + %llu MB (%s)", (unsigned long long)pools[i][0],
-                    (unsigned long long)(pools[i][1] >> 20), pools[i][1] == 0x98000000ull ? "pool 127's size" : "not pool 127's size");
-            if (assets_on()) rx_direct()->asset_pool(pools[i][0], pools[i][0] + pools[i][1]);
-            return;
-        }
+    uint64_t gpu_lo = 0, cpu_lo = 0, sz = 0;
+    if (nvn_pool_range_of_cpu(slot, &gpu_lo, &cpu_lo, &sz)) {
+        heap_lo = cpu_lo, heap_hi = cpu_lo + sz;
+        hos_log("assets: the asset heap: pool GPU %#llx (CPU %#llx) + %llu MB (%s)", (unsigned long long)gpu_lo,
+                (unsigned long long)cpu_lo, (unsigned long long)(sz >> 20),
+                sz == 0x98000000ull ? "pool 127's size" : "not pool 127's size");
+        if (assets_on()) rx_direct()->asset_pool(gpu_lo, gpu_lo + sz);
+        return;
+    }
     hos_log("assets: the asset heap's pool not found (slot %#llx)", (unsigned long long)slot);
 }
 
@@ -448,8 +439,10 @@ PATCH_AT(0x80c17580, word(0x9a8803e1), after, x2, assets_tile, as(x0, dst), as(x
                     live ? (unsigned long long)lt.serial : 0ull);
         }
     }
-    const int kept = tile_keep(dst, GP(src), n);   /* (M6f: what the storage holds now, for every texture made over it) */
-    if (!nvn_tex_live_at(dst, &t) && !nvn_tex_live_containing(dst, &t)) {
+    const uint64_t dst_gpu = nvn_cpu_to_gpu(dst);
+    const uint64_t key_gpu = dst_gpu ? dst_gpu : dst;
+    const int kept = tile_keep(key_gpu, GP(src), n);   /* (M6f: what the storage holds now, for every texture made over it) */
+    if (!nvn_tex_live_at(key_gpu, &t) && !nvn_tex_live_containing(key_gpu, &t)) {
         /* (its texture is initialized after the copy: the kept bytes go to it then, assets_texture_init) */
         if (!kept) {
             if (os_atomic_inc(&n_tile_notex) <= 5)
@@ -460,7 +453,7 @@ PATCH_AT(0x80c17580, word(0x9a8803e1), after, x2, assets_tile, as(x0, dst), as(x
         os_atomic_inc(&n_tile_held);
         return 0;
     }
-    if (dst != t.gpu && os_atomic_inc(&n_tile_inside) <= 5)
+    if (key_gpu != t.gpu && os_atomic_inc(&n_tile_inside) <= 5)
         hos_log("assets: terrain: a tile at %#llx inside texture %#llx (%ux%ux%u, format %#x, target %d, %llu bytes, layer %llu bytes)",
                 (unsigned long long)dst, (unsigned long long)t.gpu, t.d.width, t.d.height, t.d.depth, t.d.format, t.d.target,
                 (unsigned long long)t.L.size, (unsigned long long)t.L.layer_size);
