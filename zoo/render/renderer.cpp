@@ -11,7 +11,7 @@ namespace hr {
 
 namespace {
 namespace sp = Shader::Backend::SPIRV;
-constexpr VkDeviceSize kArena = 16u << 20;
+constexpr VkDeviceSize kArena = 64u << 20;
 constexpr uint32_t kBank = 0x1000;   // (a driver bank's bytes: c0, c2)
 constexpr uint32_t kSsboTable[2] = {0x110, 0x510};   // (c0's storage-buffer table, by NVN stage: vertex, fragment)
 constexpr uint32_t kPushBytes = sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * sp::UNIFORM_TABLE_SLOTS;
@@ -29,11 +29,17 @@ struct Arena {
         VkDeviceAddress addr = 0;
         uint64_t guest = 0;
     };
+    std::vector<uint8_t> sink;   // (where the writes of an allocation that does not fit go)
     A alloc(size_t n) {
         n = (n + 255) & ~size_t(255);
         if (at + n > b.size) {
+            // (full: the bytes go to a host-side sink and the address given is the arena's start. The caller must not
+            // submit a draw that uses it (render stops at the first draw that overflows). Wrapping round instead overwrote
+            // the zero bank at the start, and a draw reading a garbage address through it faulted the GPU: a device loss
+            // and a GPU reset that took the desktop with it)
             full = true;
-            at = 0;
+            sink.assign(n, 0);
+            return A{sink.data(), b.address, guest};
         }
         A a{b.map + at, b.address + at, guest + at};
         std::memset(a.map, 0, n);
@@ -228,7 +234,8 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
     if (vkCreateImageView(dev.device, &vi, nullptr, &present_view_) != VK_SUCCESS) return error = "the present view", false;
     vi.image = depth_.image, vi.format = t.depth, vi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
     if (vkCreateImageView(dev.device, &vi, nullptr, &depth_view_) != VK_SUCCESS) return error = "the depth view", false;
-    if (!dev.make_buffer(kArena, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, arena_) ||
+    // (the arena is also the zero vertex buffer unset attributes read: binding 15)
+    if (!dev.make_buffer(kArena, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true, arena_) ||
         !dev.make_buffer((VkDeviceSize)t.width * t.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, readback_, true) ||
         !dev.make_buffer((VkDeviceSize)t.width * t.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, depth_readback_, true) ||
         !dev.make_buffer((VkDeviceSize)t.width * t.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, standin_readback_, true) ||
@@ -445,6 +452,7 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
             }
             uint8_t push[kPushBytes] = {};
             bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
+            if (arena.full) break;   // (this draw's data did not fit: it and the rest are not drawn, the frame fails)
             vertex_input_and_program(cb, dev, p, d.fetch, m->data.buffer, arena_.buffer, zero.addr - arena_.address, push);
             vkCmdSetCullMode(cb, d.cull);
             vkCmdSetDepthTestEnable(cb, d.depth_test);
@@ -501,6 +509,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
             fixed_state(cb, dev, t_.width, t_.height);
             uint8_t push[kPushBytes] = {};
             bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
+            if (arena.full) { vkCmdEndRendering(cb); return; }   // (not drawn: present fails)
             vertex_input_and_program(cb, dev, p, fetch, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
             pool_.push(cb, push, kPushBytes);
             vkCmdDraw(cb, 6, 1, 0, 0);
