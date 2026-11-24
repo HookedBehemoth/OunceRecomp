@@ -70,6 +70,7 @@ public:
 
     std::string name;
     bool no_xlu = false;         // (a test: translucent shapes skipped)
+    std::vector<std::string> skip_shapes;   // (a test: shapes skipped by name, --skip-shape)
     bool flat_normals = false;   // (a test: the material's normal maps (samplers _n*) replaced by a flat normal)
     std::vector<Draw> draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets)

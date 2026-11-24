@@ -30,6 +30,7 @@ struct TargetDesc {
 struct FrameStats {
     uint64_t vs_invocations = 0, clip_primitives = 0, fs_invocations = 0;   // (pipeline statistics of the last frame)
     uint32_t draws = 0, translucent = 0;
+    uint64_t arena_bytes = 0;   // (the frame's arena use, of Renderer::arena_capacity())
 };
 
 /// The tonemap's parameters (blocks-sky-exposure.md, the zoo's pin): the colour matrix rows, the bloom exponent, the

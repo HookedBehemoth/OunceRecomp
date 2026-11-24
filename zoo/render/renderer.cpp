@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <memory>
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "tonemap_spv.h"
@@ -12,6 +13,9 @@ namespace hr {
 namespace {
 namespace sp = Shader::Backend::SPIRV;
 constexpr VkDeviceSize kArena = 64u << 20;
+// (kept free at the arena's end: a bank read with a register offset (no bound in the translation) of up to 64 KB, or a
+// shader reading somewhat past the bytes given, stays inside the buffer even for the last allocation)
+constexpr VkDeviceSize kArenaTail = 1u << 20;
 constexpr uint32_t kBank = 0x1000;   // (a driver bank's bytes: c0, c2)
 constexpr uint32_t kSsboTable[2] = {0x110, 0x510};   // (c0's storage-buffer table, by NVN stage: vertex, fragment)
 constexpr uint32_t kPushBytes = sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * sp::UNIFORM_TABLE_SLOTS;
@@ -29,17 +33,19 @@ struct Arena {
         VkDeviceAddress addr = 0;
         uint64_t guest = 0;
     };
-    std::vector<uint8_t> sink;   // (where the writes of an allocation that does not fit go)
+    // (where the writes of an allocation that does not fit go: one block each, kept to the arena's end, as a caller
+    // can still hold an earlier one's pointer (bind_banks fills c0's table after later allocations))
+    std::vector<std::unique_ptr<uint8_t[]>> sink;
     A alloc(size_t n) {
         n = (n + 255) & ~size_t(255);
-        if (at + n > b.size) {
+        if (at + n + kArenaTail > b.size) {
             // (full: the bytes go to a host-side sink and the address given is the arena's start. The caller must not
             // submit a draw that uses it (render stops at the first draw that overflows). Wrapping round instead overwrote
             // the zero bank at the start, and a draw reading a garbage address through it faulted the GPU: a device loss
             // and a GPU reset that took the desktop with it)
             full = true;
-            sink.assign(n, 0);
-            return A{sink.data(), b.address, guest};
+            sink.push_back(std::make_unique<uint8_t[]>(n));   // (value-initialised: zeros)
+            return A{sink.back().get(), b.address, guest};
         }
         A a{b.map + at, b.address + at, guest + at};
         std::memset(a.map, 0, n);
@@ -475,6 +481,7 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
                 VK_ACCESS_2_TRANSFER_READ_BIT);
     });
     frame_++;
+    st.arena_bytes = arena.at;
     if (!ok) return error = "the frame's submission failed", false;
     if (arena.full) return error = "the frame's arena overflowed", false;
     if (query_) {

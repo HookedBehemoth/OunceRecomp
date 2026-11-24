@@ -4,8 +4,11 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <algorithm>
 #include <array>
 #include <cstring>
+
+#include <vulkan/utility/vk_format_utils.h>
 
 #include "select.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
@@ -263,6 +266,21 @@ int GpuModel::texture(Assets& assets, const std::string& tname, LoadStats& st) {
         textures_.push_back(t);
         return -1;
     }
+    // (every mip's copy inside the raw data: a copy reading past the staging buffer is an unchecked device read)
+    bool fits = d.mips_at.size() >= d.mips;
+    for (uint32_t m = 0; m < d.mips && fits; m++) {
+        const VkExtent3D blk = vkuFormatTexelBlockExtent(d.format);
+        const uint64_t w = std::max(1u, d.width >> m), h = std::max(1u, d.height >> m);
+        const uint64_t bytes = (w + blk.width - 1) / blk.width * ((h + blk.height - 1) / blk.height) * vkuFormatTexelBlockSize(d.format) * d.layers;
+        fits = d.mips_at[m].offset <= raw.size() && bytes <= raw.size() - d.mips_at[m].offset;
+    }
+    if (!fits) {
+        st.textures_missing++;   // (counted with the missing ones: the sampler reads the neutral white)
+        st.notes.push_back("texture " + tname + ": its mips are larger than its data");
+        dev_->free_image(t.image), dev_->free_buffer(staging);
+        textures_.push_back(t);
+        return -1;
+    }
     std::memcpy(staging.map, raw.data(), raw.size());
     dev_->run([&](VkCommandBuffer cb) {
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
@@ -337,6 +355,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         if (sh.encoded || sh.meshes.empty()) { skip("meshlet geometry (not decoded)"); continue; }
         if (!mat.assign) { skip("no shader assign"); continue; }
         if (no_xlu && mat.info_string("gsys_render_state_mode") == "translucent") { skip("translucent (--no-xlu)"); continue; }
+        if (std::find(skip_shapes.begin(), skip_shapes.end(), sh.name) != skip_shapes.end()) { skip("named (--skip-shape)"); continue; }
         const Mesh& mesh = sh.meshes[0];
         if (mesh.primitive != 3 || mesh.index_format > 2 || mesh.index_format == 0) { skip("not u16/u32 triangles"); continue; }
         t0 = clk::now();
@@ -385,6 +404,31 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             }
         }
         if (!bad_format.empty()) { skip(bad_format); continue; }
+        // (the geometry inside the file: the device has no robust buffer access, so an index or a vertex fetch past the
+        // model buffer is an unchecked read that can fault the GPU; the box and _u0 loops below read vertex_count vertices)
+        {
+            const std::vector<uint8_t>& file = res_.bytes();
+            const uint32_t isz = mesh.index_format == 1 ? 2 : 4;
+            std::string bad;
+            if (mesh.index_off > file.size() || (uint64_t)mesh.index_count * isz > file.size() - mesh.index_off) {
+                bad = "indices past the file";
+            } else {
+                uint32_t top = 0;
+                for (uint32_t k = 0; k < mesh.index_count; k++) {
+                    uint32_t i = 0;
+                    std::memcpy(&i, file.data() + mesh.index_off + (uint64_t)k * isz, isz);
+                    top = std::max(top, i);
+                }
+                const uint64_t verts = std::max<uint64_t>(mesh.index_count ? (uint64_t)top + mesh.first_vertex + 1 : 0, vb.vertex_count);
+                for (const VertexFetch& f : d.fetch) {
+                    if (!f.present || !verts) continue;
+                    const uint32_t width = f.code >> 4 & 3, n = (f.code >> 6) + 1;
+                    const uint64_t end = f.data_off + (verts - 1) * f.stride + f.offset + (width == 3 ? 4 : (1u << width) * n);
+                    if (end > file.size()) bad = "vertices past the file";
+                }
+            }
+            if (!bad.empty()) { skip("geometry out of range: " + bad); continue; }
+        }
         // (a shape with no skin weights is placed by its bone's world matrix (I, blocks-camera.md); a skinned one by the
         // palette, which the vertex stage reads)
         const M34 shape_world = !sh.skin_count && sh.bone < bone_world.size() ? bone_world[sh.bone] : kIdentity;

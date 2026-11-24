@@ -161,7 +161,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--no-xlu] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -344,6 +344,8 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
     const uint32_t base_images = renderer.pool().images_in_use(), base_storage = renderer.pool().storage_in_use();
     const auto t0 = clk::now();
     size_t done = 0;
+    uint64_t arena_peak = 0;   // (the most arena one frame took this run, and whose)
+    std::string arena_peak_model;
     for (const std::string& rel : files) {
         if (ms_since(t0) > seconds * 1000) break;
         Row row;
@@ -396,6 +398,7 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
                 std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
                 bool ok = true;
                 for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error) && renderer.present(tm, shot[f], error);
+                if (fs.arena_bytes > arena_peak) arena_peak = fs.arena_bytes, arena_peak_model = row.model;
                 if (!ok) {
                     row.cls = "render failed", row.detail = error;
                 } else {
@@ -465,7 +468,8 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
     }
     g_current[0] = 0;
     std::fclose(out);
-    std::printf("sweep: %zu models this run in %.0f s\n", done, ms_since(t0) / 1000);
+    std::printf("sweep: %zu models this run in %.0f s; peak arena %.1f MB (%s)\n", done, ms_since(t0) / 1000, arena_peak / 1048576.0,
+                arena_peak_model.c_str());
     summary(tsv);
     return 0;
 }
@@ -480,6 +484,7 @@ int main(int argc, char** argv) {
     double sweep_seconds = 1e30;
     std::string sweep_filter, sweep_after;
     bool no_xlu = false;
+    std::vector<std::string> skip_shapes;
     int slot = hr::SLOT_MATERIAL;
     std::vector<std::string> items;
     for (int i = 1; i < argc; i++) {
@@ -511,6 +516,7 @@ int main(int argc, char** argv) {
         else if (a == "--sweep-limit") do_sweep = true, sweep_limit = (size_t)std::atoll(val().c_str());
         else if (a == "--sweep-after") do_sweep = true, sweep_after = val();
         else if (a == "--no-xlu") no_xlu = true;
+        else if (a == "--skip-shape") skip_shapes.push_back(val());
         else if (a == "--seconds") sweep_seconds = std::atof(val().c_str());
         else if (a == "--png") sweep_png = true;
         else if (a.rfind("--", 0) == 0) return usage();
@@ -565,7 +571,7 @@ int main(int argc, char** argv) {
         hr::LoadStats ls;
         t0 = clk::now();
         hr::GpuModel model;
-        model.flat_normals = flat_normals, model.no_xlu = no_xlu;
+        model.flat_normals = flat_normals, model.no_xlu = no_xlu, model.skip_shapes = skip_shapes;
         if (!model.load(dev, renderer.pool(), renderer.programs(), assets, rel, slot, ls, error)) {
             std::printf("%-48s FAIL load: %s\n", name.c_str(), error.c_str());
             failed++;
