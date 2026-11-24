@@ -183,6 +183,7 @@ extern "C" {
     B(DBG_CONDCHECK, "debug.condcheck", DEV, 0, "conditional draws' conditions checked")                                      \
     B(DBG_DEFERREDCHECK, "debug.deferredcheck", DEV, 0, "deferred draws checked")                                             \
     S(DBG_DRAWLOG, "debug.drawlog", DEV, "", "draws logged (a value: their filter)")                                          \
+    S(DBG_BLOCKDUMP, "debug.blockdump", DEV, "", "<present>: the bytes of every uniform and storage buffer bound per draw and dispatch") \
     S(DBG_MESHLOG, "debug.meshlog", DEV, "", "mesh draws logged (a value: their filter)")                                     \
     B(DBG_LATEVERTEX, "debug.latevertex", DEV, 0, "late vertex fetch for every program")                                      \
     B(DBG_NOLATE, "debug.nolate", DEV, 0, "no late SPIR-V edits")                                                             \

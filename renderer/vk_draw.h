@@ -24,6 +24,10 @@ struct DrawCmd {
     uint64_t ibuf = 0, indirect = 0, count_addr = 0;
 };
 bool draw_log_frame();   // (debug.drawlog's frame)
+/// debug.blockdump=<present>: that frame's bound uniform and storage buffers, written to blockdump.tsv (one line per binding)
+/// and blockdump.bin (each distinct address+size once, at most 1 MB of each) in the run's folder
+bool blockdump_frame();
+void blockdump_buffer(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size);
 /// Direct access to the list's draw state (allocated on first use)
 DState& draw_state_mut(List* l);
 void draw_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void* data);

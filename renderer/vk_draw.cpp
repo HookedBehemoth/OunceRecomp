@@ -890,8 +890,68 @@ PstatWhat pstat_what(const List* l, const DrawProg& p, const char* what, uint32_
     w.pass = l->info.kind == GPU_LIST_JOB ? l->info.pass_key : l->pass.set_rt_at;
     return w;
 }
+/// debug.blockdump=<present>: the frame after that present (as debug.drawlog), each binding a draw or dispatch reads: a line in
+/// blockdump.tsv (list kind, lr, pass, what, program, stage, u/s, slot, address, size, the bytes' offset in blockdump.bin and their
+/// length); the bytes of each distinct address+size are read once, when the first binding is resolved (at replay)
+bool blockdump_on() {
+    static const int64_t at = [] {
+        const char* v = dbg_value(SET_DBG_BLOCKDUMP);
+        return v ? atoll(v) : -1;
+    }();
+    return at >= 0 && (int64_t)present_count() == at;
+}
+void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size) {
+    if (!addr || !size) return;
+    static std::mutex mu;
+    static FILE* tsv = nullptr;
+    static FILE* bin = nullptr;
+    static uint64_t written = 0;
+    static std::unordered_map<std::string, std::pair<uint64_t, uint64_t>> seen;   // (address+size: offset, length in the .bin)
+    constexpr uint64_t kEach = 1ull << 20, kTotal = 768ull << 20;
+    std::lock_guard lk(mu);
+    if (!tsv) {
+        tsv = std::fopen("blockdump.tsv", "w");
+        bin = std::fopen("blockdump.bin", "wb");
+        if (!tsv || !bin) return logf("direct: blockdump: blockdump.tsv/.bin not written");
+        std::fprintf(tsv, "present\tlist_kind\tlr\tpass\twhat\tprog\tstage\ttype\tslot\taddr\tsize\tbin_off\tbin_len\n");
+        logf("direct: blockdump: present %llu", (unsigned long long)present_count());
+    }
+    char key[40];
+    std::snprintf(key, sizeof key, "%llx+%llx", (unsigned long long)addr, (unsigned long long)size);
+    auto it = seen.find(key);
+    if (it == seen.end()) {
+        const uint64_t n = std::min(size, kEach);
+        std::pair<uint64_t, uint64_t> at{written, 0};
+        if (written + n <= kTotal) {
+            std::vector<uint8_t> buf(n);
+            if (host->nvn_read(addr, buf.data(), n)) {
+                std::fwrite(buf.data(), 1, n, bin);
+                written += n, at.second = n;
+            }
+        }
+        it = seen.emplace(key, at).first;
+    }
+    std::fprintf(tsv, "%llu\t%u\t%#llx\t%#llx\t%s\t%016llx\t%d\t%c\t%d\t%#llx\t%#llx\t%llu\t%llu\n", (unsigned long long)present_count(),
+                 l->info.kind, (unsigned long long)l->info.lr,
+                 (unsigned long long)(l->info.kind == GPU_LIST_JOB ? l->info.pass_key : l->pass.set_rt_at), what, (unsigned long long)prog,
+                 stage, type, slot, (unsigned long long)addr, (unsigned long long)size, (unsigned long long)it->second.first,
+                 (unsigned long long)it->second.second);
+    std::fflush(tsv), std::fflush(bin);   // (the process may end without closing them)
+}
+void blockdump_draw(const List* l, const char* what, const DrawProg* p) {
+    const DState& s = l->dctx->s;
+    for (const auto& u : p->ubos)
+        if (u.index >= 3 && u.stage < kBankStages)
+            blockdump_write(l, what, p->key, u.stage, 'u', u.index, s.ubo[u.stage][u.index - 3].addr, s.ubo[u.stage][u.index - 3].size);
+    for (int st = 0; st < kStages; st++)
+        for (uint32_t m = p->ssbo_slots[st]; m; m &= m - 1) {
+            const int i = std::countr_zero(m);
+            blockdump_write(l, what, p->key, st, 's', i, s.ssbo[st][i].addr, s.ssbo[st][i].size);
+        }
+}
 void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_t count) {
     phlog(l, p);
+    if (p && l->dctx && blockdump_on()) blockdump_draw(l, what, p);
     if (!drawlog_on()) return;
     static std::atomic<int> n{0};
     if (n++ > 8000) return;   // (M3b: every draw of the frame, jobs too)
@@ -1107,6 +1167,10 @@ void dispatch_log_impl(const List* l, bool indirect, int gx, int gy, int gz, uin
 }  // namespace
 
 bool draw_log_frame() { return drawlog_on(); }
+bool blockdump_frame() { return blockdump_on(); }
+void blockdump_buffer(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size) {
+    blockdump_write(l, what, prog, stage, type, slot, addr, size);
+}
 
 DState& draw_state_mut(List* l) { return ctx(l).s; }
 

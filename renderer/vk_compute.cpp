@@ -1159,6 +1159,11 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     if (marks_on()) mark_after(cb, mk);
     draw_push_invalidate(l);   // (the push data is the command buffer's: the next draw pushes its own again)
     tell_first(*v, l, map, v->bank_bytes, grid, indirect);
+    if (blockdump_frame())   // (debug.blockdump: the dispatch's uniform and storage buffers)
+        for (int i = 0; i < 16; i++) {
+            blockdump_buffer(l, "dispatch", v->key, 5, 'u', i, c.ubo[i].addr, c.ubo[i].size);
+            blockdump_buffer(l, "dispatch", v->key, 5, 's', i, c.ssbo[i].addr, c.ssbo[i].size);
+        }
     if (draw_log_frame()) trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0);
     else if (static const uint64_t watch = [] {   // (debug.writer=<hex>: every dispatch whose storage buffers cover it)
                  const char* w = dbg_value(SET_DBG_WRITER);
