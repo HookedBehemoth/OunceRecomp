@@ -63,7 +63,7 @@
 83537870 texdata_slot_delayed_free        # docs/direct/texture-streaming.md: a referenced slot to the delayed-free list
 83538470 texdata_slot_delayed_free_run    # docs/direct/texture-streaming.md: delayed slot frees
 8079c360 texdata_unregister               # docs/direct/texture-streaming.md: releases the descriptor, finalizes the texture
-80c5f1e0 texdata_water_volume_dummy       # work/assets/native/block-linear.md: WaterVolumeDataDummy
+80c5f1e0 texdata_water_volume_dummy       # work/assets/native/block-linear.md: WaterVolumeDataDummy; docs/graphics/texture-fallback.md: 4x4 RGBA32F, every texel (50000, 50000, 0, 0): the system-texture dummy E
 809e9d60 texdata_write_texels             # docs/direct/terrain-texels.md: agl::TextureData WriteTexels + FlushTexels
 83537760 texheap_alloc_failed_evict       # docs/direct/texture-streaming.md
 80799bd0 texheap_alloc_inner              # docs/direct/texture-streaming.md
@@ -83,14 +83,14 @@
 8083b770 texres_bake_lod_a                # docs/direct/texture-streaming.md: IsEnableBakeTextureLOD (INFERRED from names)
 81227610 texres_bake_lod_b                # docs/direct/texture-streaming.md: IsEnableBakeTextureLOD (INFERRED from names)
 80f6c940 texres_dict_init                 # docs/direct/texture-streaming.md: free dictionary nodes
-83ad22d0 texres_fallback_alias            # docs/direct/texture-streaming.md: aliases to the default key when a texture cannot be had
+83ad22d0 texres_fallback_alias            # docs/direct/texture-streaming.md: aliases to the default key when a texture cannot be had; docs/graphics/texture-fallback.md: develop only, the default names (mgr+0x1e0/+0x210) are "" in retail (gfx_system_init)
 8080b4c0 texres_handle_release            # docs/direct/texture-streaming.md: the resource handle released after registration
 809ee0f0 texres_init                      # docs/direct/texture-streaming.md: TextureResourceMgr init
 801b4260 texres_load_file                 # docs/direct/texture-streaming.md: loads Tex/<name>.bntx through the resource system
 831ee700 texres_lod_ignore_low_handheld   # docs/direct/texture-streaming.md: lod_ignore_low_resolutions_for_handheld (INFERRED)
 83ad27c0 texres_register_file             # docs/direct/texture-streaming.md: registration from a file (BRTI)
 80517d80 texres_release                   # docs/direct/texture-streaming.md: count down; at 0 to the LRU cache, not freed
-805c5ca0 texres_request                   # docs/direct/texture-streaming.md: TextureResourceMgr: name -> UnifyTex target -> load or count up
+805c5ca0 texres_request                   # docs/direct/texture-streaming.md: TextureResourceMgr: name -> UnifyTex target -> load or count up; docs/graphics/texture-fallback.md: murmur3 table at mgr+0x190 (flag +0x2a9), entry +0x10 name, +0x18 target; arg2 bit 0 calls the delegate at mgr+0x198 (texres_request_retry_dummy)
 80796e00 ui2d_textures_init               # work/assets/native/asset-loading.md: 921 ui2d textures in GPU-only pools
 807978c0 ui2d_textures_init_b             # work/assets/native/asset-path.md: (agl-called ResTextureFile path)
 
@@ -344,7 +344,13 @@
 80457e60 shape_list_vertex_driver         # runtime/eng_lists.c: drives f_804581b0
 8044e020 shape_list_vertex_scratch_driver # runtime/eng_lists.c: drives f_8044e8e0
 80443000 shape_material_list_driver       # work/assets/native/engine-materials.md, docs/graphics/program-selection.md: per shape and pass slot (23): the dynamic key (gsys_weight = shape skin count, gsys_assign_type = the slot's, meshlet options for override sets), g3d_shader_selector_update_variation, the program into the pass descriptor; drives f_80445020
-80602520 shape_model_texture_bind         # work/assets/native/engine-materials.md: model-texture side of the material binding
+80602520 shape_model_texture_bind         # work/assets/native/engine-materials.md: model-texture side of the material binding; docs/graphics/texture-fallback.md: binds nothing when the texture is null or its id is -1
+831dca20 gfx_module_unifytex_load         # docs/graphics/texture-fallback.md: GameGfxModule load: ModuleInitializeParam, then System/Gfx/UnifyTex.%s.byml ("Product", "All" in one case) into the module's handle +0x198
+831ded30 texres_request_retry_dummy       # docs/graphics/texture-fallback.md: the texres delegate gfx_system_init installs: texres_request(.., 0) up to 5 tries; then, when req+0x28 is set, the name becomes an alias of DummyTextureForEvent (Gray2D's texels)
+80380230 g3d_res_bind_textures            # docs/graphics/texture-fallback.md: every model, material, texture name of a ResFile -> texres_request; writes the view (+0x18) and slot (+0x98) arrays; the first failure ends the bind and f_806db9c0 runs (a rollback, ?)
+8037fbc0 g3d_res_bind_textures_delegate_a # docs/graphics/texture-fallback.md: delegate (gfx system +0x370) -> g3d_res_bind_textures; req+0x48 (the dummy switch) = this when arg+0x1d
+8037fec0 g3d_res_bind_textures_delegate_b # docs/graphics/texture-fallback.md: delegate (gfx system +0x330) -> g3d_res_bind_textures; same, +0xa = 0, +8 = 0x101
+809e8e00 util_bswap32                     # docs/graphics/texture-fallback.md: rev w0 (agl_primitive_texture's 0xRRGGBBAA -> bytes R,G,B,A)
 801060f0 sysbind_slot                     # games/oot/patches/mesh_system.c, binds a system slot (slots 0-2)
 80100210 sysbind_slot3                    # games/oot/patches/mesh_system.c: system uniform slot 3 binder
 80101ec0 sysbind_system                   # docs/direct/jobs.md: the system binder (from the layer list, 0x8027caa0)
@@ -509,7 +515,7 @@
 80f46f80 agl_init_params                  # work/assets/native/engine-layers.md: "AglWork", "AglFrame", "DynamicTextureAllocatorMem" ..
 80f6c9d0 agl_memory_pool_create           # docs/direct/texture-streaming.md: agl's generic pool wrapper, five callers; an At row before its nvnMemoryPoolInitialize (0x80f6cb18) names the pool (games/oot/patches/assets.c direct_assets_agl_pool)
 80f6cf50 agl_memory_pool_create_b         # docs/direct/texture-streaming.md: pool wrapper used by the tera manager
-809e9300 agl_primitive_texture            # work/assets/native/block-linear.md: agl::PrimitiveTexture (WriteTexels caller)
+809e9300 agl_primitive_texture            # work/assets/native/block-linear.md: agl::PrimitiveTexture (WriteTexels caller); docs/graphics/texture-fallback.md: the 32 primitive textures (names at 0x84c224c8: Black1D..DepthShadowCube_0), each one fill value, into [mgr+8+8i]; mgr = [g_84ca2d50]
 809ed030 agl_render_display               # work/assets/native/rt-alloc.md: agl::RenderDisplay(color/depth)
 80c53800 agl_render_dl_buffer             # work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
 80f6c580 agl_texture_heap_create          # docs/direct/texture-streaming.md: the one caller that makes the texture heap (pool 127)
