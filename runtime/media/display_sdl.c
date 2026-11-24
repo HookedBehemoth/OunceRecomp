@@ -106,7 +106,12 @@ static void drawable_size(void *w, int *width, int *height) { hos_sdl_pixel_size
 /* (SDL's display calls belong on this thread: the loop asks every second, the renderer reads what it found) */
 static volatile int refresh_now;
 static int refresh_mhz(void *w) { (void)w; return __atomic_load_n(&refresh_now, __ATOMIC_RELAXED); }
-int hos_display_refresh_mhz(void) { return __atomic_load_n(&refresh_now, __ATOMIC_RELAXED); }   /* (nn_vi.c: the pacing) */
+/* (nn_vi.c: the pacing) the window's display's refresh, mHz; without a window display_hz's (a headless run with a window
+   session's frame_rate=vsync: ounce run --like, an input recording), else 0 (60 then) */
+int hos_display_refresh_mhz(void) {
+    const int r = __atomic_load_n(&refresh_now, __ATOMIC_RELAXED);
+    return r ? r : (int)setting_int(SET_DISPLAY_HZ) * 1000;
+}
 static MkwVkWindow vk_window = {MKWVK_WINDOW_VERSION, create_surface, drawable_size, NULL, refresh_mhz};
 
 static void mouse_capture(int on) {
@@ -151,6 +156,8 @@ void hos_display_presented(void) {   /* (the Presentation Thread, after each pre
     const uint64_t size = __atomic_load_n(&resize_size, __ATOMIC_ACQUIRE);
     if (!size || os_now_ns() - __atomic_load_n(&resize_ns, __ATOMIC_RELAXED) < 250 * 1000000LL) return;
     if (!__atomic_compare_exchange_n(&resize_size, &(uint64_t){size}, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return;
+    void hos_input_rec_resize(int w, int h);   /* (nn_hid.c: an input recording's window sizes) */
+    hos_input_rec_resize((int)(uint32_t)size, (int)(size >> 32));
     game_frame_size((uint32_t)size, (uint32_t)(size >> 32), 0);
 }
 
@@ -266,6 +273,7 @@ void hos_display_loop(void) {
     }
     if (setting_bool(SET_FULLSCREEN)) set_fullscreen(1);
     __atomic_store_n(&refresh_now, hos_sdl_refresh_mhz(window), __ATOMIC_RELAXED);
+    hos_log("display: refresh %.3f Hz", refresh_now / 1000.0);   /* (ounce run --like: display_hz) */
     os_event_set(&window_made);
     while (os_event_wait(&renderer_up, 0)) {   /* (the back end starting on the game's thread: only a close is answered) */
         if (hos_sdl_wait_event(&e, 4) && (e.type == HOS_SDL_EV_QUIT || e.type == HOS_SDL_EV_CLOSE)) {

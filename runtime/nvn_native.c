@@ -670,6 +670,7 @@ NV(nvnMemoryPoolFinalize) {
         if (nvn_pool_class_one_copy(o->cls) && os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_READ_WRITE) != OS_OK)
             die("pool %#llx: its storage %#llx could not be unsealed", (unsigned long long)o->gpu, (unsigned long long)o->mem);
         rx_nvn_pool_destroy(o->gpu, o->size);   /* (a host-cached pool's bytes back into its storage) */
+        game_pool_finalized(o->gpu, o->size);
         hos_gpu_track(o->gpu, 0, o->size, 0);
         gpu_address_release(o->gpu, o->size);
     }

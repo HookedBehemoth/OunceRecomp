@@ -135,6 +135,29 @@ fn fs_links() {
     run(clean(&exe).arg(&work));
 }
 
+/// An input recording's copy of the saves (hos_main.c copy_saves): only the save folder's save/, temp/ and cache/, the
+/// folders the game mounts, afresh. A window run's save folder is the data folder, which also holds the recordings: a
+/// whole copy nested every recording inside itself until the paths were too long to replay.
+#[test]
+fn record_saves() {
+    let main = read("runtime/hos_main.c");
+    let pieces = [
+        block(&main, "static int is_dir(const char *p) {"),
+        block(&main, "static int copy_tree(const char *from, const char *to) {"),
+        block(&main, "static void delete_tree(const char *p) {"),
+        block(&main, "static int copy_saves(const char *from, const char *to) {"),
+    ]
+    .join("\n");
+    assert!(main.contains("copy_saves(hos_user_dir, user)"), "hos_main.c: input.record no longer copies through copy_saves");
+    let t = Tmp::new("record-saves");
+    let exe = build(&t, &cc(), "fixture.c", &fixture("record_saves_test.c").replace("@PIECES@", &pieces),
+                    &["-std=gnu11", &inc("runtime/os"), "-Wno-unused-function"],
+                    &[path("runtime/os/os_linux.c").to_str().unwrap(), "-lpthread", "-ldl"]);
+    let work = t.join("work");
+    std::fs::create_dir(&work).unwrap();
+    run(clean(&exe).arg(&work));
+}
+
 /// The core number a guest thread is told (hos_thread.c hos_thread_core, hos_cores): a one-core mask's core; else the
 /// ideal core when the mask has it (or there is no mask); else the mask's lowest core; never a core outside the mask;
 /// six cores.

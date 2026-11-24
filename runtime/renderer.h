@@ -38,7 +38,8 @@ typedef struct {
     void (*host_event)(const char *reason, const char *what);
     void (*texture_cached)(const void *tex, int cached);
     void (*measure)(uint32_t presents);   /* the GPU's time by pass over the next presents (renderer/vk_passtime.h) */
-    int64_t (*vram_free)(void);   /* free VRAM, the driver's figure */   /* a texture released to agl's LRU cache (1), taken back (0) */
+    int64_t (*vram_free)(void);   /* free VRAM, the driver's figure */
+    void (*vram_textures)(int64_t out[3]);   /* the process's texture bytes, VRAM heap size, its usage (gpu_vram_textures) */   /* a texture released to agl's LRU cache (1), taken back (0) */
 } gpu_fns;
 
 /* rx_backend.c: the library's list calls in direct mode (loaded at the first call, from any thread), NULL otherwise */

@@ -185,6 +185,7 @@ pub fn run(args: &[String]) {
             "--name" => o.name = Some(val()),
             "--set" => o.set.push(switch(&val())),
             "--build" => o.build = Some(PathBuf::from(val())),
+            "--like" => o.like = Some(PathBuf::from(val())),
             "--superluminal" => o.superluminal = Some(PathBuf::from(val())),
             _ => fail(format!("run: what is {a}? (ounce help)")),
         }
@@ -243,7 +244,13 @@ pub fn test(args: &[String]) {
         if names.len() > 1 {
             println!("== {name}");
         }
-        let span = crate::smoke::Span { skip: t.smoke_skip as u64, last: t.smoke_last.map(u64::from), window: t.smoke_window as u64 };
+        let span = crate::smoke::Span {
+            skip: t.smoke_skip as u64,
+            last: t.smoke_last.map(u64::from),
+            window: t.smoke_window as u64,
+            gate_cost: t.gate_cost,
+            max_glyph_up: t.max_glyph_up,
+        };
         let gd = layout.golden(&config).join(name);
         if kept {
             let dir = layout.run_dir(&format!("test-{name}"));
@@ -257,7 +264,9 @@ pub fn test(args: &[String]) {
             return;
         }
         let gds = gd.to_string_lossy();
-        let mut settings: Vec<(String, String)> = t.set.iter().map(|s| switch(&s.replace("{golden}", &gds))).collect();
+        // (every test takes the GPU's timestamps, for the verdict's gpu_ms)
+        let mut settings: Vec<(String, String)> = vec![("debug.gputime".into(), "1".into())];
+        settings.extend(t.set.iter().map(|s| switch(&s.replace("{golden}", &gds))));
         settings.extend(set.iter().cloned());
         let o = ounce_core::run::Options {
             headless: true,

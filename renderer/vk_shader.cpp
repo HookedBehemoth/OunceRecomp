@@ -722,6 +722,10 @@ bool disk_read(const CacheFile::Rec& d, Variant& v) {
 }
 
 // ---- c1: the programs' own constants, in device memory made at load ----
+// A block is put once per distinct content: the draw variants of a program (other colour target types, other state) and
+// programs that share their constants ask for the same bytes, and each had its own copy (312 MB of 4 MB chunks in 214 s of
+// play, never freed). Blocks are keyed by their size and two independent 64-bit hashes of their bytes up to the last
+// non-zero one (the rest is zero in the block either way).
 std::mutex c1_mu;
 struct C1Chunk {
     uint8_t* map = nullptr;
@@ -729,9 +733,35 @@ struct C1Chunk {
     uint64_t used = 0, size = 0;
 };
 C1Chunk c1_chunk;
+struct C1Key {
+    uint64_t n, h1, h2;
+    bool operator==(const C1Key& o) const { return n == o.n && h1 == o.h1 && h2 == o.h2; }
+};
+struct C1KeyHash {
+    size_t operator()(const C1Key& k) const { return (size_t)(k.h1 ^ k.n * 0x9e3779b97f4a7c15ull); }
+};
+std::unordered_map<C1Key, VkDeviceAddress, C1KeyHash> c1_blocks;
+std::atomic<int64_t> st_c1_asked{0}, st_c1_shared_bytes{0};
+C1Key c1_key(const std::vector<uint8_t>& bytes, uint64_t n) {
+    size_t len = bytes.size();
+    while (len && !bytes[len - 1]) len--;
+    uint64_t h1 = 0xcbf29ce484222325ull, h2 = 0x84222325cbf29ce4ull ^ len;   // (FNV-1a, and a multiply-xorshift mix)
+    for (size_t i = 0; i < len; i++) {
+        h1 = (h1 ^ bytes[i]) * 0x100000001b3ull;
+        h2 = (h2 + bytes[i] + 1) * 0xff51afd7ed558ccdull;
+        h2 ^= h2 >> 29;
+    }
+    return {n, h1, h2};
+}
 VkDeviceAddress c1_put(const std::vector<uint8_t>& bytes, uint32_t used) {
     const uint64_t n = (std::max<uint64_t>({bytes.size(), used, 16}) + 255) & ~255ull;
+    const C1Key key = c1_key(bytes, n);
     std::lock_guard lk(c1_mu);
+    st_c1_asked.fetch_add(1, std::memory_order_relaxed);
+    if (auto it = c1_blocks.find(key); it != c1_blocks.end()) {
+        st_c1_shared_bytes.fetch_add((int64_t)n, std::memory_order_relaxed);
+        return it->second;
+    }
     if (c1_chunk.used + n > c1_chunk.size) {
         const uint64_t size = std::max<uint64_t>(n, 4ull << 20);
         VkBuffer b;
@@ -745,6 +775,7 @@ VkDeviceAddress c1_put(const std::vector<uint8_t>& bytes, uint32_t used) {
     std::memcpy(c1_chunk.map + c1_chunk.used, bytes.data(), bytes.size());
     const VkDeviceAddress a = c1_chunk.address + c1_chunk.used;
     c1_chunk.used += n;
+    c1_blocks.emplace(key, a);
     return a;
 }
 
@@ -1583,9 +1614,15 @@ uint64_t shader_cache_stamp() {
 }
 
 void shader_held_stats(char* out, size_t cap) {
-    std::snprintf(out, cap, "; shaders: %lld objects for %lld draw variants, %lld compute objects (no byte figure either)",
+    size_t distinct;
+    {
+        std::lock_guard lk(c1_mu);
+        distinct = c1_blocks.size();
+    }
+    std::snprintf(out, cap, "; shaders: %lld objects for %lld draw variants, %lld compute objects (no byte figure either); "
+                  "constant blocks %lld asked, %zu distinct (%lld MB shared, not made again)",
                   (long long)st_objects_made.load(), (long long)(st_translated.load() + st_from_disk.load()),
-                  (long long)compute_objects_made());
+                  (long long)compute_objects_made(), (long long)st_c1_asked.load(), distinct, (long long)(st_c1_shared_bytes.load() >> 20));
 }
 
 void shader_stats(char* out, size_t cap, double frames) {

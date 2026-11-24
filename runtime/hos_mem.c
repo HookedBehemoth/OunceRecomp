@@ -3,6 +3,7 @@
 #include "hos.h"
 #include "hos_ledger.h"
 #include "os_guest.h"
+#include "host_exports.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,7 +23,12 @@ static os_cpu_mapping sys_map, heap_map, vamm_map;
 static uint64_t sys_used;
 
 static os_cpu_mapping *regions;
+static uint8_t **region_bits;   /* (per region: a bit a page AllocateMemoryPages mapped, made at its first map) */
 static int nregions, capregions;
+static uint8_t *vamm_bits;
+/* Bytes mapped by AllocateMemoryPages / MapPhysicalMemory in the address regions and the VAMM region, as the kernel counts
+   them: a page mapped twice counts once, an unmap counts only pages that were mapped. Under the lock. */
+static uint64_t pages_mapped;
 
 static int in_mapping(const os_cpu_mapping *m, uintptr_t a, size_t n) {
     if (!m->data || !m->size) return 0;
@@ -136,10 +142,62 @@ uint64_t hos_mem_resident(void) {
         total += os_cpu_mapping_resident(&h);
     }
     total += os_cpu_mapping_resident(&sys_map);
+    total += os_cpu_mapping_resident(&vamm_map);
     LOCK();
     for (int i = 0; i < nregions; i++) total += os_cpu_mapping_resident(&regions[i]);
     UNLOCK();
     return total;
+}
+
+/* [a, a + n) mapped (set) or unmapped by AllocateMemoryPages / FreeMemoryPages or svc MapPhysicalMemory / UnmapPhysicalMemory,
+   in the address region or the VAMM region that holds it: pages_mapped follows, a page counted once however often it is
+   mapped. (The heap is counted whole, by its size, so a map there is not counted again.) A map takes every page it
+   touches, an unmap only the pages it covers whole, as the discard does. */
+void hos_pages_mapped(uint64_t a, uint64_t n, int set) {
+    const uint64_t lo = set ? a & ~0xFFFULL : (a + 0xFFF) & ~0xFFFULL;
+    const uint64_t hi = set ? (a + n + 0xFFF) & ~0xFFFULL : (a + n) & ~0xFFFULL;
+    if (!n || hi <= lo) return;
+    LOCK();
+    uint8_t **bits = NULL;
+    uintptr_t base = 0;
+    size_t size = 0;
+    if (in_mapping(&vamm_map, (uintptr_t)lo, (size_t)(hi - lo))) {
+        bits = &vamm_bits, base = (uintptr_t)vamm_map.data, size = vamm_map.size;
+    } else {
+        for (int i = 0; i < nregions; i++)
+            if (in_mapping(&regions[i], (uintptr_t)lo, (size_t)(hi - lo))) {
+                bits = &region_bits[i], base = (uintptr_t)regions[i].data, size = regions[i].size;
+                break;
+            }
+    }
+    if (bits && !*bits && set && !(*bits = (uint8_t *)calloc(((size >> 12) + 7) >> 3, 1))) {
+        UNLOCK();
+        hos_fatal(NULL, "mem: no memory for the page map of a %llu MB region", (unsigned long long)(size >> 20));
+    }
+    if (bits && *bits) {
+        uint8_t *b = *bits;
+        for (uint64_t p = (lo - base) >> 12, e = (hi - base) >> 12; p < e; p++) {
+            const uint8_t m = (uint8_t)(1u << (p & 7));
+            if (set && !(b[p >> 3] & m)) b[p >> 3] |= m, pages_mapped += 0x1000;
+            else if (!set && (b[p >> 3] & m)) b[p >> 3] &= (uint8_t)~m, pages_mapped -= 0x1000;
+        }
+    }
+    UNLOCK();
+}
+
+/* The memory the game uses, as the console's kernel counts it: the program, the system's part (main thread stack, TLS,
+   the SDK's own: 16 MB), the heap whole (SetMemoryHeapSize maps it all) and the pages mapped outside it. With mem.real_used
+   off, the old answers: program + 16 MB (QueryMemoryInfo) and program + heap (svc GetInfo), which left every mapped page
+   out, and the game's virtual-address heap saw the console's free memory several GB larger than it is. */
+#define HOS_SYSTEM_USED (16ULL << 20)
+uint64_t hos_mem_used_told(int svc) {
+    static int real = -1;
+    if (real < 0) real = setting_bool(SET_MEM_REAL_USED);
+    if (!real) return svc ? hos_program_size + hos_heap_size : hos_program_size + HOS_SYSTEM_USED;
+    LOCK();
+    const uint64_t pages = pages_mapped;
+    UNLOCK();
+    return hos_program_size + HOS_SYSTEM_USED + hos_heap_size + pages;
 }
 
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align) {
@@ -169,7 +227,9 @@ uint64_t hos_region_alloc(uint64_t size, uint64_t align) {
     if (nregions == capregions) {
         capregions = capregions ? capregions * 2 : 64;
         regions = (os_cpu_mapping *)realloc(regions, (size_t)capregions * sizeof *regions);
+        region_bits = (uint8_t **)realloc(region_bits, (size_t)capregions * sizeof *region_bits);
     }
+    region_bits[nregions] = NULL;
     regions[nregions++] = m;
     UNLOCK();
     return (uint64_t)(uintptr_t)m.data;
@@ -181,7 +241,13 @@ void hos_region_free(uint64_t addr) {
     for (int i = 0; i < nregions; i++) {
         if ((uint64_t)(uintptr_t)regions[i].data == addr) {
             found = regions[i];
+            if (region_bits[i]) {   /* (its mapped pages go with it) */
+                const size_t nb = (found.size >> 12) + 7 >> 3;
+                for (size_t b = 0; b < nb; b++) pages_mapped -= (uint64_t)__builtin_popcount(region_bits[i][b]) << 12;
+                free(region_bits[i]);
+            }
             regions[i] = regions[--nregions];
+            region_bits[i] = region_bits[nregions];
             break;
         }
     }
@@ -256,6 +322,7 @@ HLE(_ZN2nn2os19AllocateMemoryPagesEmm) {
     static int zero_all = -1;
     if (zero_all < 0) zero_all = setting_bool(SET_ZERO_ALL_PAGES);
     hos_commit(a, n);
+    hos_pages_mapped(a, n, 1);
     if (zero_all && n) memset(GP(a), 0, (size_t)n);
     RET(0);
 }
@@ -265,6 +332,7 @@ HLE(_ZN2nn2os15FreeMemoryPagesEmm) {
     HOS_TRACE_CALL("FreeMemoryPages");
     const uint64_t lo = (ARG(0) + 0xFFF) & ~0xFFFULL, hi = (ARG(0) + ARG(1)) & ~0xFFFULL;
     if (hi > lo) os_cpu_mapping_discard(GP(lo), (size_t)(hi - lo));
+    hos_pages_mapped(ARG(0), ARG(1), 0);
     RET(0);
 }
 
@@ -273,7 +341,7 @@ HLE(_ZN2nn2os15QueryMemoryInfoEPNS0_10MemoryInfoE) {
     uint64_t info = ARG(0);
     HOS_TRACE_CALL("QueryMemoryInfo");
     G64(info + 0x00) = hos_total_memory;                       /* total available */
-    G64(info + 0x08) = hos_program_size + (16ULL << 20);       /* total used: program + system */
+    G64(info + 0x08) = hos_mem_used_told(0);                   /* total used: program, system, heap, mapped pages */
     G64(info + 0x10) = hos_heap_size;                          /* total heap */
     G64(info + 0x18) = hos_heap_used;                          /* allocated heap */
     G64(info + 0x20) = hos_program_size;                       /* program */
@@ -284,8 +352,8 @@ HLE(_ZN2nn2os15QueryMemoryInfoEPNS0_10MemoryInfoE) {
 /* nn::os::SetDyingMessageRegion(unsigned long, unsigned long) -> Result */
 HLE(_ZN2nn2os21SetDyingMessageRegionEmm) { RET(0); }
 
-/* The ledger's owners in MB into out, their sum in bytes, and the address space handed to the guest. */
-size_t hos_mem_ledger(char *out, size_t cap, uint64_t *ours, uint64_t *guest_committed) {
+/* The ledger's owners in MB into out, and the figures of the guest's memory (renderer/api/host_exports.h). */
+size_t hos_mem_ledger(char *out, size_t cap, hos_mem_figures *f) {
     static const char *const names[HL_N] = {"nvn recordings", "nvn command memory", "terrain tiles kept", "video pictures"};
     size_t k = 0;
     uint64_t sum = 0;
@@ -295,10 +363,30 @@ size_t hos_mem_ledger(char *out, size_t cap, uint64_t *ours, uint64_t *guest_com
         const int n = snprintf(out + k, k < cap ? cap - k : 0, "%s%s %lld", i ? ", " : "", names[i], (long long)(b / (1 << 20)));
         if (n > 0) k += (size_t)n;
     }
+    memset(f, 0, sizeof *f);
+    f->ours = sum;
+    f->used_told = hos_mem_used_told(0);
+    f->total_told = hos_total_memory;
+    const os_cpu_mapping img = {.data = hos_image_mem, .size = (size_t)(hos_program_size & ~0xFFFULL)};
+    f->res_program = os_cpu_mapping_resident(&img);
+    f->res_system = os_cpu_mapping_resident(&sys_map);
+    f->res_vamm = os_cpu_mapping_resident(&vamm_map);
+    if (heap_map.data && hos_heap_size) {
+        os_cpu_mapping h = heap_map;
+        h.size = (size_t)(hos_heap_size < heap_map.size ? hos_heap_size : heap_map.size);
+        f->res_heap = os_cpu_mapping_resident(&h);
+    }
     LOCK();
     uint64_t g = hos_program_size + hos_sys_size + hos_heap_size;
     for (int i = 0; i < nregions; i++) g += regions[i].size;
+    f->pages = pages_mapped;
+    os_cpu_mapping *copy = (os_cpu_mapping *)malloc((size_t)(nregions ? nregions : 1) * sizeof *copy);
+    const int nr = copy ? nregions : 0;
+    if (copy) memcpy(copy, regions, (size_t)nr * sizeof *copy);
     UNLOCK();
-    *ours = sum, *guest_committed = g;
+    /* (mincore outside the lock: the regions are 13 GB of address space in play; one freed meanwhile only answers 0) */
+    for (int i = 0; i < nr; i++) f->res_regions += os_cpu_mapping_resident(&copy[i]);
+    free(copy);
+    f->handed_out = g;
     return k < cap ? k : (cap ? cap - 1 : 0);
 }

@@ -201,11 +201,20 @@ void game_frame_timing(int64_t now) {
             clock_before = game_clock, at_before = now;
         }
     }
-    /* (a benchmark: a frame is a 60th of a second of game time, at any cap) */
-    if (hos_bench_on()) {
-        __atomic_store_n(&hos_frame_seconds_bits, 0, __ATOMIC_RELAXED);
+    /* (a benchmark: a frame is a 60th of a second of game time, at any cap. An input recording or its replay
+       (input.fixed_step, runtime/nn_hid.c): a fixed 1/<rate> s, the cap's, through the engine's rate up to 60 and the
+       frames' time above) */
+    int hos_input_fixed_step(void);   /* (runtime/nn_hid.c) */
+    const int fixed = hos_bench_on() ? 60 : hos_input_fixed_step();
+    if (fixed) {
+        uint32_t bits = 0;
+        if (fixed > 60) {
+            const float f = 1.0f / (float)fixed;
+            memcpy(&bits, &f, 4);
+        }
+        __atomic_store_n(&hos_frame_seconds_bits, bits, __ATOMIC_RELAXED);
         int *slot = (int *)GP(mod + 0x2c8);
-        if (*slot >= 15 && *slot <= 60) *slot = 60;
+        if (*slot >= 15 && *slot <= (cap > 60 ? cap : 60)) *slot = fixed > 60 ? 60 : fixed;
         return;
     }
     static int64_t last;

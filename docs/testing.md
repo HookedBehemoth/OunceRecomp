@@ -122,6 +122,22 @@ of 64 bits or whose colours differ in 8 or more of 144 cells (a 16 x 9 thumbnail
 channel), single-present glitches, rough numbers beside the golden run's (frame rate, replay times, memory), and
 warning groups that are not in the test's `known.txt`.
 
+The numbers line also gives the frame cost, which the frame-rate cap hides. Every test runs with `debug.gputime`.
+
+- `cpu_ms`: the process's CPU time a frame.
+- `cpu_top_ms`: the busiest thread group's CPU time a frame.
+- `sender_ms`: the renderer's sender thread's CPU time a frame.
+
+  These three come from the runtime's `cpu:` line, every 600 presents.
+- `gpu_ms`: the GPU's busy time a frame, from the `gputime:` timestamps.
+- `glyph_up`: OoT's glyph uploads a frame, from the `assets: glyphs` line every 10 s.
+
+Each is the median of the run's last four values, as fps is. A cost worse than the golden run's by more than 25% plus
+1 ms of CPU or 0.5 ms of GPU prints a `cost (warning)` line. In a test with `gate_cost = true` it is a failure
+instead. `max_glyph_up` bounds the glyph uploads a frame. OoT's `options_menu` test opens the Options screen, moves the
+focus so the help line changes, and stands idle; it gates on its frame cost. It is not a default test: run it with
+`--name options_menu`.
+
 A run ends on wall time, so the number of presents it reaches varies. The test compares the screenshots from
 `smoke_skip` through `smoke_last`, a present every run reaches, so every run compares the same shots; later shots are
 reported as not compared. Present N is not the same moment of the scene in two runs, because the load takes a
@@ -159,14 +175,46 @@ To measure many scenes at once, with the CPU and GPU time split by part and by p
 
 ### Record and replay a session
 
-To record, run `ounce run oot --record <name>`. The save folder is copied to the recording, and every pad state the
-game reads goes to its `input.rec`, in `~/.local/share/ounce/<game>/rec/<name>/`.
+To record, run `ounce run oot --record <name>`. The recording is in `~/.local/share/ounce/<game>/rec/<name>/`: `user/`
+holds a copy of the save folder's `save/`, `temp/` and `cache/` as the game started, and `input.rec` everything the
+game was given that a player decides (format 3, runtime/nn_hid.c):
 
-To replay it headless from that save, run `ounce run oot --replay <name> --headless --seconds <n> --exclusive`. Lines
-match the game's pad reads, so a load that takes longer in the replay still shifts the timing: release the controls
-during loads, and wait a second after one.
+- the settings of the session (the options file's and `--set`'s, but a run's own such as `shots` or `input.*`) and
+  the window's size, in its first line; the window's resizes;
+- the pad state (buttons and both sticks, after the key and mouse mappings), the six-axis states of a gyroscope, and
+  the mouse's motion the native mouse camera takes.
 
-For short scripted input, set `input.script` ([Switches](switches.md#drive-the-game-with-scripted-input)).
+While recording or replaying, game time steps a fixed 1/<cap> s a frame (`input.fixed_step`): a frame slower than the
+cap slows the game down instead of taking a larger step, because the real-time step follows the clock, which no replay
+can match. Every input is keyed by the game frame it is read in (the game's clock), not counting the frames of a map
+load, and the game gets one state a frame: a load that takes longer in the replay does not shift the input.
+
+To replay it headless, run `ounce run oot --replay <name> --headless --seconds <n> --exclusive [--set <switch>=1]`.
+The replay takes the recording's settings and window size. Every 60 frames the recording keeps the player camera's
+yaw and pitch, and the replay compares its own: `grep "hid: replay" work/oot/runs/headless/log.txt` shows the checks
+(`replay check at read <n>: <k> of <m> states as recorded`), the first differences (`DIFFERS`) and where the replay
+ended. A recording of format 2 (pads only, by the read's number) still replays, with a note.
+
+What a replay cannot hold: the game seeds some values from the clock or thread timing (a camera value differed between
+two replays from their start), and what streams in while it plays (textures, map parts) arrives at another frame.
+
+For short scripted input, set `input.script` ([Switches](switches.md#drive-the-game-with-scripted-input)); `GYL`,
+`GYR`, `GYU` and `GYD` turn a synthetic gyroscope (half a turn a second about the up axis, or tilted).
+
+### Run headless with a window session's settings
+
+A window run (`ounce run oot`) and a headless one differ in more than the window: the options file (the window run
+reads the game folder's `ounce_options.ini`, a headless run an empty one of its own), the frame size (a window run's
+frame follows the window, 1280x720 at first, in a picture of the screen's size; a headless one is 1920x1080), sound, the
+controllers and the display's pacing. To run headless with the settings and frame size of an earlier run, run:
+
+```sh
+ounce run oot --headless --seconds <n> --exclusive --like work/oot/runs/play [--set <switch>=1]
+```
+
+`--like` reads that run's `log.txt`: the settings it names (`settings: <key> = <value> (the options file)` or
+`(--set)`), its frame size at the start as `window_size` and its later sizes as `debug.resize`. A `--set` given beside
+it wins.
 
 ### Profile the CPU
 

@@ -24,7 +24,7 @@
 #define GPU_VK_DEVICE(X)                                                                                               \
     X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkQueueSubmit2) X(vkQueueBindSparse) X(vkCreateSwapchainKHR)             \
     X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR)                  \
-    X(vkCreateCommandPool) X(vkResetCommandPool) X(vkAllocateCommandBuffers) X(vkBeginCommandBuffer)                   \
+    X(vkCreateCommandPool) X(vkResetCommandPool) X(vkAllocateCommandBuffers) X(vkFreeCommandBuffers) X(vkBeginCommandBuffer) \
     X(vkEndCommandBuffer) X(vkCmdPipelineBarrier2) X(vkCmdClearColorImage) X(vkCreateFence) X(vkWaitForFences)         \
     X(vkResetFences) X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkWaitSemaphores) X(vkGetSemaphoreCounterValue)      \
     X(vkCreateImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkAllocateMemory) X(vkFreeMemory)          \
@@ -136,6 +136,7 @@ void mem_invalidate(Mem* mem);
 uint64_t mem_size(Mem* mem);
 void mem_stats(char* out, size_t cap);
 void mem_budget_sample(int64_t pending);   // (M6f: free VRAM once a present, with the bytes of images waiting to die)
+extern std::atomic<int64_t> vram_textures_now, vram_heap_size, vram_usage_now;   // (gpu_vram_textures)
 extern std::atomic<int64_t> vram_free_now;   // (M6f: the heaps' usage and budget, VMA's blocks)
 extern std::atomic<int64_t> st_objects;   // (Vulkan objects made since the start: images, views, buffers, pools, command buffers)
 
@@ -206,5 +207,8 @@ bool memory_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& fla
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value);
 void memory_upload(uint64_t gpu, uint64_t size);   // (an UPLOADED pool's range, from its storage, before the next submission)
 void memory_stats(char* out, size_t cap);
+/// The storage (in the guest's memory) of the live uploaded and host-only pools: [0] uploaded, [1] host-only; their bytes,
+/// and of them the pages resident (the main memory line's split of the guest's pages)
+void memory_storage_bytes(int64_t live[2], int64_t resident[2]);
 
 }  // namespace hsd

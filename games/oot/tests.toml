@@ -42,3 +42,17 @@ smoke_skip = 720
 smoke_last = 1200
 smoke_window = 120
 set = ["fs.overlay={golden}/overlay", "input.exclusive=1", "input.script=11:PLUS,14:R,16:R,18:R"]
+
+# The Options screen (System page, then Options), idle, with the focus moved down twice and up once so the help line
+# changes (changing text renders). Its button rows set their text every frame (docs/direct/terrain-texels.md), so the
+# frame cost gates this test: CPU and GPU ms a frame against the golden run's, and glyph uploads a frame at idle. The
+# overlay's pause menu opens on Equipment: two R to System. Not a default test.
+[tests.options_menu]
+seconds = 70
+smoke_skip = 1920
+smoke_last = 3000
+smoke_window = 120
+gate_cost = true
+max_glyph_up = 0.5
+set = ["fs.overlay={golden}/../kokiri_menu/overlay", "input.exclusive=1",
+       "input.script=11:PLUS,14:R,16:R,18:DOWN,19:DOWN,20:A,30:DOWN,32:DOWN,34:UP"]

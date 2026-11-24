@@ -128,45 +128,69 @@ void texdata_line(char *out, size_t cap) {
              (long long)n_unknown, (long long)n_full);
 }
 
-/* (game patch) The cache eviction driven by free VRAM, not by the texture heap's bytes. agl's per-frame update
+/* (game patch) The cache eviction driven by VRAM, not by the texture heap's bytes. agl's per-frame update
    f_80797240(mgr) destroys cached (count 0) textures, through its own f_8079bbe0, while the heap's free bytes
    ([mgr+0x40]+0x1ee8) are under mgr+0x340 (TextureCacheRejectionThreshold, 120 MB) and compaction is idle
    (docs/direct/texture-streaming.md). The heap's bytes say nothing about VRAM here (the store's BC images are 1-2x the
-   console's bytes, the console's texels are never copied). So for that one call the threshold is raised by what free
-   VRAM lacks of kVramMargin: the game then evicts LRU textures until its heap has that many more bytes free (or nothing
-   is cached), in its own order and through its own destroy; the value is put back after the call, so the game's own
-   heap-pressure path (and its allocation-failure eviction, f_83537760) is unchanged. Free VRAM is the back end's
-   figure (gpu_vram_free: the driver's budget minus usage, so other processes count, plus images already waiting to be
-   destroyed, which are freed within a few presents). The back end has no policy: it reports the number and frees what
-   the game destroys.
-   kVramMargin, 1.5 GB: what a scene change allocates before the game releases the old scene's textures (the scene route,
-   m6f_s5_d: the device-local usage rose by 0.6-1.4 GB across a load, store images 0.6 GB and the new scene's targets),
-   so that a load that starts at the margin does not exhaust VRAM. */
+   console's bytes, the console's texels are never copied). So for that one call the threshold is raised: the game then
+   evicts LRU textures until its heap has that many more bytes free (or nothing is cached), in its own order and through its
+   own destroy; the value is put back after the call, so the game's own heap-pressure path (and its allocation-failure
+   eviction, f_83537760) is unchanged. The back end has no policy: it reports its figures and frees what the game destroys.
+   Two triggers, the larger raise wins:
+   - The budget: this process's texture images (gpu_vram_textures: the store's images, less those waiting to be destroyed)
+     against tex.budget_mb, by default three quarters of the VRAM heap less the rest of this process's use of it (targets,
+     pool buffers, the driver's), never below kBudgetFloor. Over it, the game evicts until the textures are kBudgetSlack
+     under it (hysteresis: a scene that sits at the budget does not evict and reload every frame). Without it the cache
+     filled until the card was nearly full, as far as other processes left room.
+   - Free VRAM: the driver's budget minus usage of the heap (other processes count), plus images already waiting to be
+     destroyed, against kVramMargin, 1.5 GB: what a scene change allocates before the game releases the old scene's textures
+     (the scene route, m6f_s5_d: the device-local usage rose by 0.6-1.4 GB across a load, store images 0.6 GB and the new
+     scene's targets), so that a load that starts at the margin does not exhaust VRAM.
+   kBudgetFloor: what the console's texture heap (2,432 MB) holds after the store's expansion (BC7 for ASTC, about 1.8x). */
 #define kVramMargin (1536ll << 20)
-static volatile int64_t n_vram_evicted, n_vram_frames, last_free_vram = -1, last_line;
+#define kBudgetFloor (4378ll << 20)
+#define kBudgetSlack (256ll << 20)
+static volatile int64_t n_vram_evicted, n_vram_frames, n_budget_frames, last_free_vram = -1, last_line;
+static int64_t budget_of(const int64_t f[3]) {
+    static int64_t set = -1;
+    if (set < 0) set = setting_int(SET_TEX_BUDGET_MB) << 20;
+    if (set) return set;
+    if (f[0] < 0 || f[1] <= 0 || f[2] < 0) return -1;
+    const int64_t room = f[1] / 4 * 3 - (f[2] - f[0]);
+    return room > kBudgetFloor ? room : kBudgetFloor;
+}
 PATCH_FUNC(0x80797240, word(0xd503237f), body(0x99d8ac1665d1c349), aapcs, x0, texdata_update, orig, as(x0, mgr)) {
     if (!assets_on()) return guest_orig(orig);
     if (!hos_guest_range(mgr + 0x340, 8) || !hos_guest_range(G64(mgr + 0x40) + 0x1ee8, 8)) return guest_orig(orig);
     const int64_t vf = rx_direct()->vram_free();
+    int64_t f[3] = {-1, -1, -1};
+    rx_direct()->vram_textures(f);
     last_free_vram = vf;
     const uint64_t game_thr = G64(mgr + 0x340), heap_free = G64(G64(mgr + 0x40) + 0x1ee8);
+    const int64_t budget = budget_of(f);
+    static int evicting;   /* (over the budget: until kBudgetSlack under it) */
+    if (budget > 0 && f[0] >= 0) evicting = f[0] > budget || (evicting && f[0] > budget - kBudgetSlack);
+    uint64_t want = 0;
+    if (evicting && n_cached_now > 0) want = heap_free + (uint64_t)(f[0] - (budget - kBudgetSlack));
+    if (vf >= 0 && vf < kVramMargin && n_cached_now > 0 && heap_free + (uint64_t)(kVramMargin - vf) > want)
+        want = heap_free + (uint64_t)(kVramMargin - vf);
     int raised = 0;
-    if (vf >= 0 && vf < kVramMargin && n_cached_now > 0) {
-        const uint64_t want = heap_free + (uint64_t)(kVramMargin - vf);
-        if (want > game_thr) G64(mgr + 0x340) = want, raised = 1;
-    }
+    if (want > game_thr) G64(mgr + 0x340) = want, raised = 1;
     const int64_t d0 = n_destroyed;
     const uint64_t r = guest_orig(orig);
     if (raised) {
         G64(mgr + 0x340) = game_thr;
         os_atomic_add(&n_vram_evicted, n_destroyed - d0);
         os_atomic_inc(&n_vram_frames);
+        if (evicting) os_atomic_inc(&n_budget_frames);
     }
     if (hos_present_count / 600 != last_line / 600) {
         last_line = hos_present_count;
-        hos_log("assets: VRAM eviction patch: free VRAM %lld MB (margin %lld MB), textures in agl's cache %lld, evicted by the "
-                "patch %lld in %lld frames", (long long)(vf >> 20), (long long)(kVramMargin >> 20), (long long)n_cached_now,
-                (long long)n_vram_evicted, (long long)n_vram_frames);
+        hos_log("assets: VRAM eviction patch: textures %lld MB of a budget of %lld MB (%s), free VRAM %lld MB (margin %lld MB), "
+                "textures in agl's cache %lld, evicted by the patch %lld in %lld frames (%lld of them over the budget)",
+                (long long)(f[0] >> 20), (long long)(budget >> 20), setting_int(SET_TEX_BUDGET_MB) ? "tex.budget_mb" : "derived",
+                (long long)(vf >> 20), (long long)(kVramMargin >> 20), (long long)n_cached_now, (long long)n_vram_evicted,
+                (long long)n_vram_frames, (long long)n_budget_frames);
     }
     return r;
 }

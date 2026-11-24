@@ -227,7 +227,8 @@ fn until<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
 /// overlapping, a freed slot back to its family; a full range gives no slot, and with a parked entry not asked for in
 /// REUSE_AFTER presents the smallest such entry's slot that fits, the entry going to the release queue; (the transient
 /// pool) a slot's memory goes to another image only REUSE_AFTER presents after its last use; large slots from the
-/// top, small from the bottom; list_bad finds a wrong count, a broken previous link and a cycle.
+/// top, small from the bottom; (the pool's blocks) no slot crosses a block's edge, a backed block's gap is taken before a
+/// new block, and a slot larger than a block gets none; list_bad finds a wrong count, a broken previous link and a cycle.
 #[test]
 fn rt_slots_native() {
     let src = read("games/oot/patches/rt_slots.c");
@@ -245,6 +246,12 @@ fn rt_slots_native() {
         until(&src, "#define MAX_PARKED", "static int nparked;"),
         block(&src, "static int list_bad(uint64_t sentinel) {"),
         block(&src, "static int by_off(const void *a, const void *b) {"),
+        until(&src, "#define IDLE_BEFORE_BLOCK", "\n"),
+        until(&src, "static uint64_t backed;", "\n"),
+        until(&src, "static int blk(uint64_t off)", "\n"),
+        until(&src, "static uint64_t blk_lo(int b)", "\n"),
+        until(&src, "static int blk_ok(int b, int backed_only)", "\n"),
+        block(&src, "static uint64_t fit(uint64_t at, uint64_t end, uint64_t cap, uint64_t align, int backed_only) {"),
         block(&src, "static uint64_t place(uint64_t cap, uint64_t align) {"),
         block(&src, "static Slot *steal(uint64_t need, uint64_t align, uint64_t block) {"),
         block(&src, "static Slot *take(uint64_t fam, uint64_t need, uint64_t align, uint64_t block) {"),

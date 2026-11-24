@@ -10,6 +10,7 @@ static uint8_t guest[0x4000];
 #define MOD 0x1000u
 static void hos_log(const char *fmt, ...) { (void)fmt; }
 static int hos_bench_on(void) { return 0; }   /* (the bench setting off: frame::bench_* check it on) */
+int hos_input_fixed_step(void) { return 0; }   /* (runtime/nn_hid.c: no input recording) */
 int hos_display_refresh_mhz(void) { return 0; }
 static float render_scale_now(void) { return 1.0f; }   /* (frame_rate.c's render scale and upscaler: the game's at 1.0) */
 enum { HOS_UPSCALER_GAME, HOS_UPSCALER_BILINEAR };

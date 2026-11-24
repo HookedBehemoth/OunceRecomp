@@ -7,6 +7,11 @@
 //!   a failure), and its colours in a 16 x 9 thumbnail, which catch a missing layer the hash does not (Kokiri's grass);
 //! - rough numbers: steady fps and replay times from the renderer's log lines, peak RSS, the least free and the most
 //!   shared memory; shown beside the golden run's;
+//! - the frame cost, which a frame-rate cap hides: CPU ms a frame in all, the busiest thread group's and the
+//!   renderer's sender's (the runtime's `cpu:` line), the GPU's busy ms a frame (`gputime:`, the timestamps
+//!   debug.gputime takes; every test runs with it), and OoT's glyph uploads a frame (`assets: glyphs`). Past the
+//!   golden run's by COST_RATIO and a slack it is a warning, or a failure in a test with `gate_cost`; a test's
+//!   `max_glyph_up` bounds the uploads;
 //! - warning and error groups: log lines that look like one, normalised (numbers and addresses masked), less the known
 //!   ones (known.txt: one normalised line each, or `re:<regex>`; `#` comments). New ones are listed; new error-like
 //!   ones fail.
@@ -49,6 +54,10 @@ struct Patterns {
     num: Regex,
     presents: Regex,
     replay: Regex,
+    cpu: Regex,
+    sender: Regex,
+    gpu: Regex,
+    glyphs: Regex,
 }
 
 impl Patterns {
@@ -64,6 +73,10 @@ impl Patterns {
             num: r(r"\d+(\.\d+)?"),
             presents: r(r"vk: (\d+) presents, ([\d.]+) fps"),
             replay: r(r"replay time \(ms\): submit ([\d.]+).*?draw ([\d.]+)"),
+            cpu: r(r"cpu: \d+ presents: ([\d.]+) ms a frame in all; by thread group: ([^,]+?) ([\d.]+)(?:,|$)"),
+            sender: r(r"direct sender ([\d.]+)"),
+            gpu: r(r"gputime: \d+ GPU frames: busy ([\d.]+) ms a frame"),
+            glyphs: r(r"assets: glyphs over the last (\d+) presents: \d+ cells, (\d+) uploads"),
         }
     }
 
@@ -291,11 +304,32 @@ fn tail(v: &[f64]) -> Value {
     json!((m * 100.0).round() / 100.0)
 }
 
-const COLS: [&str; 7] = ["presents", "fps", "submit_ms", "draw_ms", "rss_mb", "min_avail_mb", "max_shmem_mb"];
+const COLS: [&str; 12] =
+    ["presents", "fps", "submit_ms", "draw_ms", "rss_mb", "min_avail_mb", "max_shmem_mb", "cpu_ms", "cpu_top_ms", "sender_ms", "gpu_ms", "glyph_up"];
+/// the frame cost against the golden run's: worse than golden * COST_RATIO + the column's slack (ms) is a regression.
+/// Golden runs of one scene differ by about 10% in these (the PC's other work, the clock), so 25% and the slack keep
+/// the suite quiet; the options menu's glyph uploads were 7-9 ms of CPU a frame
+const COST_RATIO: f64 = 1.25;
+const COST: [(&str, f64); 3] = [("cpu_ms", 1.0), ("cpu_top_ms", 1.0), ("gpu_ms", 0.5)];
 
 fn numbers(p: &Patterns, run: &Path) -> Map<String, Value> {
     let (mut fps, mut submit, mut draw, mut presents) = (Vec::new(), Vec::new(), Vec::new(), 0u64);
+    let (mut cpu, mut top, mut sender, mut gpu, mut glyph) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for l in lines(&run.join("log.txt")) {
+        if let Some(c) = p.cpu.captures(&l) {
+            cpu.push(c[1].parse().unwrap_or(0.0));
+            top.push(c[3].parse().unwrap_or(0.0));
+            sender.push(p.sender.captures(&l).and_then(|s| s[1].parse().ok()).unwrap_or(0.0));
+        }
+        if let Some(c) = p.gpu.captures(&l) {
+            gpu.push(c[1].parse().unwrap_or(0.0));
+        }
+        if let Some(c) = p.glyphs.captures(&l) {
+            let n: f64 = c[1].parse().unwrap_or(0.0);
+            if n > 0.0 {
+                glyph.push(c[2].parse::<f64>().unwrap_or(0.0) / n);
+            }
+        }
         if let Some(c) = p.presents.captures(&l) {
             presents = c[1].parse().unwrap_or(0);
             fps.push(c[2].parse().unwrap_or(0.0));
@@ -311,7 +345,20 @@ fn numbers(p: &Patterns, run: &Path) -> Map<String, Value> {
     let rss = col("timeline.txt", 2).into_iter().max().unwrap_or(0);
     let avail = col("mem.txt", 0).into_iter().min();
     let shm = col("mem.txt", 1).into_iter().max().unwrap_or(0);
-    let vals = [json!(presents), tail(&fps), tail(&submit), tail(&draw), json!(rss), avail.map_or(Value::Null, |a| json!(a)), json!(shm)];
+    let vals = [
+        json!(presents),
+        tail(&fps),
+        tail(&submit),
+        tail(&draw),
+        json!(rss),
+        avail.map_or(Value::Null, |a| json!(a)),
+        json!(shm),
+        tail(&cpu),
+        tail(&top),
+        tail(&sender),
+        tail(&gpu),
+        tail(&glyph),
+    ];
     COLS.iter().map(|c| c.to_string()).zip(vals).collect()
 }
 
@@ -383,12 +430,15 @@ fn show(v: Option<&Value>) -> String {
 /// golden runs' shots (from `skip` on) within `window` presents of its own. A run ends on wall time, so how many
 /// presents it reaches varies; `last` keeps the compared shots the same in every run. Present N is not the same game
 /// time in two runs (the load's length varies), so a scene that moves while the player stands still (OoT's Navi) needs
-/// a window.
-#[derive(Clone, Copy)]
+/// a window. `gate_cost`: a frame cost past the golden run's fails the test (else it is a warning); `max_glyph_up`: the
+/// most glyph uploads a frame the test allows.
+#[derive(Clone, Copy, Default)]
 pub struct Span {
     pub skip: u64,
     pub last: Option<u64>,
     pub window: u64,
+    pub gate_cost: bool,
+    pub max_glyph_up: Option<f64>,
 }
 
 /// `record`: the run joins the golden set (`reset`: the set starts anew with it). Returns the verdict's lines and
@@ -555,6 +605,25 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         "numbers:  {}",
         COLS.iter().map(|c| format!("{c} {}{}", show(num.get(*c)), gn.map_or(String::new(), |g| format!(" (golden {})", show(g.get(*c)))))).collect::<Vec<_>>().join("  ")
     ));
+    // (the frame cost: worse than the golden run's, a warning, or a failure with gate_cost)
+    let mut cost = Vec::new();
+    for (c, slack) in COST {
+        let (Some(v), Some(g)) = (num.get(c).and_then(Value::as_f64), gn.and_then(|g| g.get(c)).and_then(Value::as_f64)) else { continue };
+        if v > g * COST_RATIO + slack {
+            cost.push(format!("{c} {v} against the golden {g} (allowed {:.2})", g * COST_RATIO + slack));
+        }
+    }
+    if let (Some(v), Some(m)) = (num.get("glyph_up").and_then(Value::as_f64), span.max_glyph_up) {
+        if v > m {
+            cost.push(format!("glyph_up {v} uploads a frame, at most {m}"));
+        }
+    }
+    if !cost.is_empty() {
+        out.push(format!("{}: {}", if span.gate_cost { "COST" } else { "cost (warning)" }, cost.join("; ")));
+        if span.gate_cost {
+            fails.push("frame cost");
+        }
+    }
     let gp = gn.and_then(|g| g.get("presents")).and_then(Value::as_u64).unwrap_or(0);
     if gp > 0 && (num["presents"].as_u64().unwrap_or(0) as f64) < 0.6 * gp as f64 {
         fails.push("stall (presents)");
@@ -621,11 +690,11 @@ mod tests {
         let (a, b, c) = ([40, 90, 30], [90, 40, 30], [200, 200, 200]);
         let gd = tmp.join("golden");
         run_of(&tmp.join("g"), &[(120, c), (240, a), (360, b), (480, a)]);
-        verdict(&tmp.join("g"), &gd, Span { skip: 200, last: None, window: 0 }, true, false).unwrap();
+        verdict(&tmp.join("g"), &gd, Span { skip: 200, last: None, window: 0, ..Default::default() }, true, false).unwrap();
         // (the scene's motion a present later than in the golden run, and one run longer than the other)
         run_of(&tmp.join("r1"), &[(120, a), (240, b), (360, a), (480, b), (600, c)]);
         run_of(&tmp.join("r2"), &[(120, a), (240, b), (360, a), (480, b)]);
-        let span = Span { skip: 200, last: Some(480), window: 120 };
+        let span = Span { skip: 200, last: Some(480), window: 120, ..Default::default() };
         let (l1, ok1) = verdict(&tmp.join("r1"), &gd, span, false, false).unwrap();
         let (l2, ok2) = verdict(&tmp.join("r2"), &gd, span, false, false).unwrap();
         assert!(ok1 && ok2, "{l1:?} {l2:?}");

@@ -12,10 +12,11 @@ static void hos_log(const char *f, ...) { (void)f; }
 static int native;
 static int native_on(void) { return native; }
 static int log_slots(void) { return 0; }
+#define GPU_TRANSIENT_BLOCK (128ull << 20)
 #include "cut.inc"
 static int fails;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); fails++; } } while (0)
-static void reset(void) { nslots = 0, nparked = 0, nsteal_q = 0, used = peak = 0; frame = 100; memset(&n, 0, sizeof n); }
+static void reset(void) { nslots = 0, nparked = 0, nsteal_q = 0, used = peak = 0, backed = 0; frame = 100; memset(&n, 0, sizeof n); }
 static Slot *alloc(uint64_t lr, uint32_t w, uint64_t need, uint64_t block) {
     memset(&cur, 0, sizeof cur);
     cur.lr = lr, cur.w = w, cur.h = w, cur.valid = 1;
@@ -66,6 +67,20 @@ int main(void) {
     CHECK(a && b && a->off == lo && b->off + b->cap == hi);
     Slot *b2 = alloc(3, 2048, BIG_SLOT, 0x3000);
     CHECK(b2 && b && b2->off + b2->cap == b->off);
+    /* (the pool's blocks) a large slot at the top of the last block; a small one then in that block, backed, not at the
+       bottom of the range; slots never cross a block's edge; a slot larger than a block gets none */
+    hi = lo + 2 * GPU_TRANSIENT_BLOCK;
+    reset();
+    b = alloc(2, 2048, BIG_SLOT, 0x2000);
+    CHECK(b && b->off + b->cap == hi && n.blocks == 1);
+    a = alloc(1, 64, 1 << 20, 0x1000);
+    CHECK(a && a->off == lo + GPU_TRANSIENT_BLOCK && n.blocks == 1);
+    for (int i = 0; i < 30; i++) {   /* (17 fit beside the large one: the rest take the first block) */
+        Slot *f = alloc(10 + (uint64_t)i, 64, 7 << 20, 0x10000 + (uint64_t)i * 0x1000);
+        CHECK(f && (f->off - lo) / GPU_TRANSIENT_BLOCK == (f->off + f->cap - 1 - lo) / GPU_TRANSIENT_BLOCK);
+    }
+    CHECK(n.blocks == 2);
+    CHECK(alloc(99, 64, GPU_TRANSIENT_BLOCK + (1 << 20), 0x90000) == NULL);
     hi = lo + (8ull << 20);
     reset();
     a = alloc(1, 64, 3 << 20, 0x1000), b = alloc(2, 64, 3 << 20, 0x2000);

@@ -39,14 +39,24 @@ The back end never reads texture storage. It follows the game's own texture even
 
 The table of texture states lives in `games/oot/patches/texdata.c`. The back end holds no eviction policy of its own.
 
-### Eviction by free VRAM
+### Eviction by a texture budget and by free VRAM
 
 The game decides eviction by its heap's free bytes, which say nothing about VRAM on a PC (prepared BCn images can be
 larger than the console's bytes, and the console's bytes are never copied). A patch on the game's per-frame update
-raises the cache threshold by however much free VRAM is short of a 1.5 GB margin. The game then evicts LRU textures in
-its own order, through its own destroy. Free VRAM is the back end's figure: the driver's budget minus usage
-(`VK_EXT_memory_budget`, so other processes count). A driver without that extension gets an estimate, 80% of the heap
-less the back end's own bytes, and the log says so at start. Look for the log line "assets: VRAM eviction patch".
+raises the cache threshold for that call, and the game then evicts LRU textures in its own order, through its own
+destroy. Two triggers raise it; the larger raise wins:
+
+- **The budget.** This process's texture images (the store's, less those already waiting to be destroyed:
+  `gpu_vram_textures`) against `tex.budget_mb`. By default the budget is three quarters of the largest device-local heap
+  less the rest of this process's use of it (targets, pool buffers, the driver's), and never below 4,378 MB, what the
+  console's 2,432 MB texture heap holds after the store's expansion (about 1.8x). Over it, the game evicts until the
+  textures are 256 MB under it, so a scene that sits at the budget does not evict and reload every frame.
+- **Free VRAM.** The driver's budget minus usage (`VK_EXT_memory_budget`, so other processes count) against a 1.5 GB
+  margin. A driver without that extension gets an estimate, 80% of the heap less the back end's own bytes, and the log
+  says so at start.
+
+Look for the log line "assets: VRAM eviction patch": the textures against the budget, free VRAM, and how many frames each
+trigger evicted in.
 
 This patch can destroy a texture still sampled by draws of the same present; it is on the open-work list in
 [the direct back end plan](../direct-backend-plan.md).

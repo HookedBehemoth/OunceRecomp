@@ -62,10 +62,11 @@ file of their own in the run folder, so they never change yours; a window run us
 | `input.exclusive=1` | The script alone drives the game until 5 s after its last press; without it your devices add to the script |
 | `input.frame_clock=<off, presents, game>` | The script's time: the wall clock, 60 presents a second, or the game's clock |
 | `input.record=<dir>`, `input.replay=<dir>/input.rec` | Records or replays a session ([Test in the game](testing.md#record-and-replay-a-session)) |
+| `input.fixed_step=<fps>` | Game time steps 1/fps s a frame instead of following the clock (on while recording; a replay takes it from its recording) |
 
 A press is `<seconds>:<button>[+<button>...][/<ms>]`, and presses are separated by commas, for example
 `2:A,5.5:LUP/1500,9:ZL+R`. The buttons are `A B X Y L R ZL ZR PLUS MINUS LS RS LEFT UP RIGHT DOWN`, and the sticks
-pushed to their edge are `LUP LDOWN LLEFT LRIGHT RUP RDOWN RLEFT RRIGHT`. A press lasts 200 ms unless `/<ms>` says
+pushed to their edge are `LUP LDOWN LLEFT LRIGHT RUP RDOWN RLEFT RRIGHT`; `GYL GYR GYU GYD` turn a synthetic gyroscope. A press lasts 200 ms unless `/<ms>` says
 otherwise. Names are case-sensitive.
 
 Scripted input reaches the game even when its window is not in front; a log line saying so does not mean the presses
@@ -87,6 +88,11 @@ branch while off. These are the ones you reach for first:
 | `debug.crit=<first>[:<presents>]` | A trace of every guest thread over a window of presents, for `tools/crit_path.py` |
 | `debug.resize=<w>x<h>@<present>[+...]` | Resizes the window (or the headless image) at that present, as a drag would |
 | `debug.noassets=1` | Turns off the prepared-asset patches, for a before-and-after comparison |
+| `debug.cullgpureset=1` | OoT: the culling lists' resets as buffer clears on the culling pass (GPU order) instead of the game's CPU zeroing, as before the shared memory model |
+| `debug.depthgridgpu=1` | OoT: the occlusion grid's camera copied in on the grid pass, the grid read by the host (as before the shared memory model) |
+| `debug.gpureaders=1` | OoT: the exposure and light-visibility sums cleared on the GPU before their passes, read by the host (as before the shared memory model) |
+| `debug.vfxgpu=1` | OoT: the CPU's writes of GPU particle records as clears on the Vfx3 compute pass (as before the shared memory model) |
+| `debug.poolnoreuse=1`, `debug.poolpoison=1` | A finalized host-cached or mapped pool's memory never reused, or poisoned and checked at reuse (`POISON` lines) |
 
 The `log.*` settings each turn on one subsystem's log lines (`log.fps`, `log.fs`, `log.sleep` and the others).
 

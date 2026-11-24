@@ -24,7 +24,7 @@ static uint64_t get_info(uint32_t id0, uint64_t id1, int *ok) {
     case 4: return hos_heap_base;                          /* HeapRegionAddress */
     case 5: return hos_heap_cap;                           /* HeapRegionSize */
     case 6: return hos_total_memory;                       /* TotalMemorySize */
-    case 7: return hos_program_size + hos_heap_size;       /* UsedMemorySize */
+    case 7: return hos_mem_used_told(1);                   /* UsedMemorySize (hos_mem.c) */
     case 8: return 0;                                      /* DebuggerAttached */
     case 11: return 0x5A3C9E1F0B7D2468ULL ^ (id1 * 0x9E3779B97F4A7C15ULL);   /* RandomEntropy */
     case 12: return (uint64_t)(uintptr_t)hos_image_mem;    /* AslrRegionAddress */
@@ -40,7 +40,7 @@ static uint64_t get_info(uint32_t id0, uint64_t id1, int *ok) {
         return ctx_page;
     }
     case 21: return hos_total_memory;                      /* TotalNonSystemMemorySize */
-    case 22: return hos_program_size + hos_heap_size;      /* UsedNonSystemMemorySize */
+    case 22: return hos_mem_used_told(1);                  /* UsedNonSystemMemorySize */
     case 23: return 1;                                     /* IsApplication */
     /* the Switch 2 SDK's (ids from Eglantine's svc_types.h / svc_info.cpp) */
     case 24: return 256;                                   /* FreeThreadCount */
@@ -435,12 +435,14 @@ SVC(0x27, OutputDebugString, 2, 1) {   /* (str, size) */
 }
 SVC(0x2C, MapPhysicalMemory, 2, 1) {   /* (address, size) */
     hos_commit(c->x[0], c->x[1]);
+    hos_pages_mapped(c->x[0], c->x[1], 1);
     if (hos_trace) hos_log("MapPhysicalMemory(%#llx, %#llx)", (unsigned long long)c->x[0], (unsigned long long)c->x[1]);
     c->x[0] = R_OK;
 }
 SVC(0x2D, UnmapPhysicalMemory, 2, 1) {   /* (address, size): the pages read as zero if mapped again */
     const uint64_t lo = c->x[0] & ~0xFFFULL, hi = (c->x[0] + c->x[1] + 0xFFF) & ~0xFFFULL;
     if (hi > lo) os_cpu_mapping_discard(GP(lo), (size_t)(hi - lo));
+    hos_pages_mapped(c->x[0], c->x[1], 0);
     c->x[0] = R_OK;
 }
 /* (-, name) -> (result, session handle): (runtime) SDK code that resolves a service through "sm:" (nn::sm::Initialize,

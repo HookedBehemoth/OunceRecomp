@@ -16,6 +16,7 @@
 #include "vk_cmd.h"
 #include "vk_pool.h"
 #include "vk_image.h"
+#include "vk_list_api.h"   // (GPU_TRANSIENT_BLOCK)
 
 namespace hsd {
 namespace {
@@ -584,9 +585,10 @@ bool image_pool_range(uint64_t lo, uint64_t hi) {
     }
     pool.lo = lo, pool.hi = hi;
     pool.on.store(true, std::memory_order_release);
-    logf("direct: transient pool: %llu MB of device memory for the game's transient targets at %#llx..%#llx, allocated once; "
-         "their images are bound in it at their storage offsets", (unsigned long long)((hi - lo) >> 20), (unsigned long long)lo,
-         (unsigned long long)hi);
+    logf("direct: transient pool: %llu MB of storage addresses for the game's transient targets at %#llx..%#llx, backed by device "
+         "memory in blocks of %llu MB as images are bound in them; their images are bound at their storage offsets",
+         (unsigned long long)((hi - lo) >> 20), (unsigned long long)lo, (unsigned long long)hi,
+         (unsigned long long)(GPU_TRANSIENT_BLOCK >> 20));
     return true;
 }
 
@@ -1097,7 +1099,7 @@ void image_pool_stats(char* out, size_t cap) {
             n_pool = pool.images.size();
             for (const Image* im : pool.images) owners += im->owner.load(std::memory_order_relaxed), held += im->refs > 0;
         }
-        std::snprintf(out, cap, "transient pool: %llu MB of device memory (constant), %llu image objects "
+        std::snprintf(out, cap, "transient pool: a range of %llu MB (device memory in blocks: the vram line), %llu image objects "
                       "kept (%llu own their range, %llu with a texture initialized over them; bound %llu), since the last line %lld "
                       "made (%lld since the start), %lld destroyed over the bound, %lld claims with a discard and clear (%lld since "
                       "the start), %lld targets given out by the allocator (%lld of them not their range's owner: claimed); since "

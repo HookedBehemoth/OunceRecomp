@@ -66,6 +66,12 @@ pub struct Test {
     /// the run's settings, NAME=VALUE (as `ounce run --set`); `{golden}` is this test's golden folder
     #[serde(default)]
     pub set: Vec<String>,
+    /// a frame cost (CPU and GPU ms a frame) past the golden run's fails the test; without it, it is a warning
+    #[serde(default)]
+    pub gate_cost: bool,
+    /// the most glyph uploads a frame the test allows (OoT's `assets: glyphs` line)
+    #[serde(default)]
+    pub max_glyph_up: Option<f64>,
 }
 
 #[derive(Debug, Default, Deserialize)]

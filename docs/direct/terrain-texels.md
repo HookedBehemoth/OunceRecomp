@@ -31,9 +31,22 @@ at boot, 6 at each scene load).
 
 ## The font glyph cache
 
-The font renderer clears a glyph's cell in a small pitch-linear R8 atlas and plots the glyph into it with plain CPU
-stores: no NVN call carries those bytes. A patch on the shelf packer notes each cell, and a patch after the glyph
-writer uploads the cell's rows to the atlas image (`games/oot/patches/assets.c`). The labels start with `font_`.
+Each text box has its own small pitch-linear R8 glyph texture. When the box is laid out again,
+`ui_text_box_glyphs_update` resets the texture's shelf packer and plots every glyph again (`ui_text_glyphs_rebuild`):
+it clears each cell and plots the glyph into it with plain CPU stores. No NVN call carries those bytes, and on the
+console a rebuild costs no GPU work.
+
+The patches in `games/oot/patches/assets.c` work like this:
+
+- The shelf packer and the plot note each cell. When the update returns, all the cells of a texture go up as one
+  region upload.
+- `ui_text_box_set_string` lays the box out again even when the text is the one the box already holds. The Options
+  screen's button rows (amiibo, ZELDA NOTES) set their text every frame, so their boxes were rebuilt and uploaded
+  every frame. A set of the same text (the same pointer and length, and the same bytes as at the box's last set) now
+  returns the way the setter does when a relayout is already pending, and raises nothing.
+
+The labels start with `font_` and `ui_text_`. The 10 s `assets:` line counts the glyph cells, the uploads, the
+updates that plotted, and the texts set again unchanged.
 
 ## Texels through NVN calls
 

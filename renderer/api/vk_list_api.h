@@ -95,12 +95,18 @@ GPU_LIST_EXPORT void gpu_pass_inline(void *list, uint64_t key);
                           another has owned memory of it since
      gpu_host_event       an event of the host's for strict mode (reason: a fixed string) */
 GPU_LIST_EXPORT int gpu_transient_pool(uint64_t lo, uint64_t hi);
+/* The pool's device memory is allocated in blocks of this many bytes of the range, each when the first image is bound in it:
+   an image never crosses a block's edge (the host places its slots so), and one larger than a block is not bound */
+#define GPU_TRANSIENT_BLOCK (128ull << 20)
 GPU_LIST_EXPORT uint64_t gpu_image_need(const void *desc, uint64_t *align);
 GPU_LIST_EXPORT void gpu_transient_slot(uint64_t gpu, uint64_t cap);
 GPU_LIST_EXPORT void gpu_target_given(const void *tex);
 GPU_LIST_EXPORT void gpu_host_event(const char *reason, const char *what);
 int64_t gpu_vram_free(void);   /* free VRAM in bytes as the driver sees it (budget minus usage of the device-local heap,
                                   plus images already waiting to be destroyed), sampled once a present; -1 not yet */
+void gpu_vram_textures(int64_t out[3]);   /* this process's own figures, sampled once a present (-1 not yet): [0] the texture
+                                             images' bytes (the store's) on the device-local heaps, less those waiting to be
+                                             destroyed; [1] the largest device-local heap's size; [2] this process's usage of it */
 GPU_LIST_EXPORT void gpu_texture_cached(const void *tex, int cached);   /* agl released tex to its LRU cache (1: still registered,
                                                           its texels kept) or took it back (0); counted, nothing evicted */
 

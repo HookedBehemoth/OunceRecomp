@@ -9,3 +9,4 @@ extern uint8_t *fake_heap;
 extern uint64_t hos_heap_size;
 void hos_log(const char *fmt, ...);
 int64_t hos_now_ns(void);
+static inline int hos_guest_range(uint64_t a, uint64_t n) { return a >= HOS_HEAP_BASE && a + n <= HOS_HEAP_BASE + hos_heap_size; }

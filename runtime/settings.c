@@ -230,6 +230,7 @@ const char *setting_str(setting_id id) {
     return str[id];
 }
 int setting_given(setting_id id) { at(id); return given[id]; }
+const char *setting_key(setting_id id) { return at(id)->key; }
 const char *setting_text(setting_id id, char *out, size_t cap) {
     const info_t *s = at(id);
     if (s->type == T_STRING) snprintf(out, cap, "%s", str[id]);

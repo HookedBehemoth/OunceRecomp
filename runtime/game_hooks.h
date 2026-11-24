@@ -15,6 +15,8 @@ void game_texture_initializing(uint64_t obj, uint64_t gpu, const void *desc, uin
 void game_texture_initialized(const void *nvn_texture);
 /* the texture (an nvn_tex) this thread is moving for the game, whose Finalize and Initialize are one move; NULL */
 const void *game_texture_moving(void);
+/* a memory pool at gpu of size bytes finalized (its storage is free for other use) */
+void game_pool_finalized(uint64_t gpu, uint64_t size);
 
 /* ---- command lists and draws (nvn_native.c, render_lists.c) ---- */
 /* a recording that was named a job's list: 1 and its pass key and view record when the game's job recorder runs it
@@ -37,6 +39,12 @@ uint64_t game_memory_extra(void);
 /* ---- input ---- */
 /* the mouse turning the game's camera itself: 1 captured, 0 not; -1: no such camera now (the mouse is the right stick) */
 int game_mouse_camera(void);
+/* 1 while the game loads a map (an input recording's reads in a load do not count: a load's length varies from run to
+   run); 0 in play or not known */
+int game_loading(void);
+/* a line of the game's state that input the game was given decides (an input recording's check that a replay keeps to
+   the recorded session: the player camera's angles and position); 0 when not known */
+int game_state_text(char *out, size_t cap);
 /* the button-prompt face the game shows (HOS_PROMPT_*), -1 none (the renderer's menu) */
 int game_prompts_face(void);
 

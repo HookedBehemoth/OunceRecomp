@@ -68,6 +68,26 @@ After auditing the OoT binary with `tools/re/re --game games/oot` and reviewing 
 - CPU reads of BAR memory run at ~24 MB/s (writes ~22 GB/s; host-cached memory ~40 GB/s both): the camera block's read-modify-write (memory.md, exception 1) costs about 0.45 ms of its writer per 11.4 KB. Not visible in the tests' fps (all at the cap); not profiled.
 - The report written into a watched pool's region for render conditions (the stale page copy): gone with the watch; reports land in a mapped pool's only copy.
 
+## Memory budget (memory.md#memory-budget)
+
+- **Accounting:** the main memory line splits the anonymous pages into the guest's (resident by `mincore`: program, system,
+  heap, address regions, VAMM; uploaded and host-only pool storage), ours and the rest, and says what the game is told.
+- **What the game is told** (`mem.real_used`, default on): used = program + 16 MB + heap + pages mapped, in
+  `QueryMemoryInfo` and svc `GetInfo` 7/22. Kokiri, 34 s, A/B: address regions resident 3,423 → 2,673 MB, RSS 5,250 →
+  4,510 MB. The render-target pool's whole growth now comes on top of the console's total.
+- **Picture** from the screen (headless: 1920 x 1080) instead of at least 3840 x 2160; **transient pool** backed in 128 MB
+  blocks as targets land (1,374 MB → 384 MB in the smoke tests, 640 MB in a 280 s Market run).
+- **Command buffers** grow to their thread's need and are trimmed after bursts (options_menu: 2,704 + 6,240 → 496 + 448;
+  unaccounted VRAM 1,636 → 1,100 MB). **c1 constants** deduplicated (216-260 → 116-128 MB). **Terrain tile bytes** let go
+  when their storage is reused or its pool finalized. **Texture eviction** against a per-process budget.
+- Smoke tests (before → after, `rss_mb` / driver VRAM usage): kokiri_outdoor 5,156 / 9,044 → 4,350 / 7,565; kokiri_menu
+  5,277 / 8,773 → 4,395 / 7,686; options_menu 5,409 / 9,486 → 4,487 / 7,740 (cpu_ms 8.94, gpu_ms 1.19 against the golden
+  8.7 / 1.23). The goldens' `rss_mb` (5,4-5,8 GB) are now ~1 GB above the runs; not re-recorded.
+- Open: the VA heap maps more than the console's budget allows (Market: 4.1 GB of pages against total − heap ≈ 2.8 GB, with
+  either answer), so the game is told used > total there and its free size reads 0. The console's kernel would refuse the
+  pages and the VA heap's alloc-failed callback would run; we never refuse. Not enforced: why our runtime maps more
+  (resource loading on the "Resource Memory" thread, `f_8080d440`) is not known.
+
 ## Open (Stage 3)
 
 - **`kokiri_outdoor` flake:** 1 of 7 clean runs failed on pictures (8 of 144 colour cells at present 1080, the threshold is 8; the passing runs' worst were 2–7), as one of four did with the watch (11–12 cells). It is not the watch. Unexplained; the spread of the passing runs' worst cells at presents 960–1320 suggests the scene still settling (the game's exposure, Navi) near the threshold, a hypothesis.

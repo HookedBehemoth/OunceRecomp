@@ -32,6 +32,7 @@ extern "C" {
     B(HANDHELD, "handheld_profile", USER, 0, "the handheld profile: 1080p output and the game's handheld resolutions") \
     B(FULLSCREEN, "fullscreen", USER, 0, "start in fullscreen")                                                                \
     S(WINDOW_SIZE, "window_size", DEV, "", "<w>x<h>: the window's (or the headless image's) size")                             \
+    I(DISPLAY_HZ, "display_hz", DEV, 0, 0, 1000, "without a window: the display's refresh rate frame_rate=vsync paces to (0: 60)") \
     F(ASPECT, "aspect", DEV, 0, 0, 10, "the picture's width over its height (0: the window's)")                                \
     /* ---- the game */                                                                                                       \
     E(LANGUAGE, "language", USER, 0, "en-US|en-GB|fr|fr-CA|de|it|es|es-419|pt-BR|nl|pl|ru|ja|ko|zh-Hans|zh-Hant", "the game's language; applies at the next start") \
@@ -72,11 +73,14 @@ extern "C" {
     S(INPUT_RECORD, "input.record", DEV, "", "a folder: the session's input and the saves it started from")                    \
     S(INPUT_REPLAY, "input.replay", DEV, "", "an input.rec to replay")                                                        \
     E(INPUT_REPLAY_KEY, "input.replay_key", DEV, 0, "read|present|ms", "what a replay's lines are matched by")              \
+    I(INPUT_FIXED_STEP, "input.fixed_step", DEV, 0, 0, 240, "game time steps 1/<this> s a frame, 0 the clock's (a recording: the frame rate cap; a replay takes it from its recording)") \
     S(FS_OVERLAY, "fs.overlay", DEV, "", "a folder whose files stand in for the romfs's")                                     \
     S(MODS, "mods", DEV, "", "the mods folder (default: mods beside the game)")                                               \
     S(PREPARED, "prepared", DEV, "", "the texture store (default: prepared beside the game)")                                 \
     I(FIXED_TIME, "fixed_time", DEV, 0, 0, INT64_MAX, "POSIX seconds: the clock starts there")                                \
     I(MEMORY_MB, "memory_mb", DEV, 0, 0, 65536, "the application's memory in MB (0: the console's)")                         \
+    I(TEX_BUDGET_MB, "tex.budget_mb", DEV, 0, 0, 1048576, "OoT: the textures' VRAM in MB above which agl's cache evicts (0: three quarters of the VRAM heap less the rest of the process's use, at least 4378)") \
+    B(MEM_REAL_USED, "mem.real_used", DEV, 1, "the game is told the memory it really uses (heap and mapped pages); off: program + 16 MB, as before") \
     I(RT_POOL_MB, "rt_pool_mb", DEV, 0, 0, 65536, "the render targets' GPU pool in MB (0: scaled with the output)")           \
     I(RT_SLOTS_MB, "rt_slots_mb", DEV, 0, 0, 65536, "OoT: the render-target slots' arenas in MB (0: the game's)")              \
     I(RT_PARK_FRAMES, "rt.park_frames", DEV, 6, 0, 1000, "OoT: frames a freed render-target slot stays parked")               \
@@ -189,6 +193,12 @@ extern "C" {
     B(DBG_QNOCOND, "debug.qnocond", DEV, 0, "conditions not evaluated, their draws drawn")                                    \
     B(DBG_REPLOG, "debug.replog", DEV, 0, "query reports logged")                                                             \
     S(DBG_POOLOF, "debug.poolof", DEV, "", "<hex>: the pool of that address")                                                 \
+    B(DBG_POOLNOREUSE, "debug.poolnoreuse", DEV, 0, "a finalized host-cached or mapped pool's memory never reused")           \
+    B(DBG_POOLPOISON, "debug.poolpoison", DEV, 0, "a finalized host-cached or mapped pool's memory poisoned, checked at reuse") \
+    B(DBG_CULLGPURESET, "debug.cullgpureset", DEV, 0, "OoT's culling-list resets as clears on the culling pass (GPU order), not the game's CPU zeroing") \
+    B(DBG_DEPTHGRIDGPU, "debug.depthgridgpu", DEV, 0, "OoT's occlusion grid's camera copied in on the grid pass (GPU order), not written by the CPU") \
+    B(DBG_GPUREADERS, "debug.gpureaders", DEV, 0, "OoT's exposure and light visibility sums cleared on the GPU before their passes, not zeroed by the CPU") \
+    B(DBG_VFXGPU, "debug.vfxgpu", DEV, 0, "OoT's GPU particle records written by clears on the Vfx3 compute pass (GPU order), not by the CPU") \
     B(DBG_RTLOG, "debug.rtlog", DEV, 0, "render targets logged")                                                              \
     B(DBG_TMWAIT, "debug.tmwait", DEV, 0, "task-mesh waits logged")                                                           \
     B(DBG_UBOCLAMP, "debug.uboclamp", DEV, 0, "uniform ranges clamped")                                                       \
@@ -246,6 +256,7 @@ int64_t setting_int(setting_id id);   /* (an int, an enum's index, a bool) */
 double setting_float(setting_id id);
 const char *setting_str(setting_id id);   /* (a string's value, "" unset) */
 int setting_given(setting_id id);         /* (set by the options file or --set, not the default) */
+const char *setting_key(setting_id id);   /* (its name, as --set and the options file write it) */
 const char *setting_text(setting_id id, char *out, size_t cap);   /* (any setting's value as text: an enum's choice by name) */
 /* a user setting changed (the game's Options screen, the - and = keys): kept and written to the options file; a dev
    setting's change stops the run */

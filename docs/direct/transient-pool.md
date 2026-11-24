@@ -17,8 +17,12 @@ of VRAM, made once, and nothing is allocated or freed for them in play.
 
 1. **The host names the range once.** In direct mode the allocator's slots lie past the end of the game's pool, at
    GPU addresses `runtime/nvn_native.c` leaves unused. The slot range is twice the game's pool, and at least 512 MB
-   (`rt_slots_mb` overrides it). The host hands the range to the back end (`gpu_transient_pool`), which allocates it
-   with one `vkAllocateMemory`.
+   (`rt_slots_mb` overrides it). The host hands the range to the back end (`gpu_transient_pool`). The range is address
+   space: the back end backs it in blocks of `GPU_TRANSIENT_BLOCK` (128 MB), one `vkAllocateMemory` each, made when the
+   first image is bound in the block and kept. The host places no slot across a block's edge, takes a gap in a block
+   that has memory before it takes a new block, and frees slots idle for 120 presents first. A target larger than a
+   block is placed outside the slots. So the memory follows the targets' working set (in 214 s of play at most 521 MB
+   were held) instead of the whole range (1,374 MB when the picture was 3840 x 2160).
 2. **Slots are sized by the device's need.** Before placing a target, the host asks the back end how much memory an
    image of that format and shape needs (`gpu_image_need`), and tells it each slot's bytes before a texture is
    initialized there.

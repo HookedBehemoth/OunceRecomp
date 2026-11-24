@@ -36,10 +36,14 @@ fn bench_fixed_step_and_unpaced() {
     let vi = read("runtime/nn_vi.c");
     let oot = read("games/oot/patches/frame_rate.c");
     let step = body(&oot, "void game_frame_timing(int64_t now) {");
-    let branch = &step[find(step, "if (hos_bench_on()) {")..];
+    // (a benchmark's fixed rate is 60; an input recording's, input.fixed_step, the cap's: 1/rate s through the nominal
+    // rate up to 60, the frame's seconds above)
+    assert!(step.contains("const int fixed = hos_bench_on() ? 60 : hos_input_fixed_step();"), "a benchmark steps 1/60 s");
+    let branch = &step[find(step, "if (fixed) {")..];
     let branch = &branch[..find(branch, "return;")];
-    assert!(branch.contains("__atomic_store_n(&hos_frame_seconds_bits, 0, __ATOMIC_RELAXED);"), "no frame seconds");
-    assert!(branch.contains("*slot = 60;"), "the nominal rate: a whole 1/60 s step");
+    assert!(branch.contains("uint32_t bits = 0;") && branch.contains("if (fixed > 60) {"), "no frame seconds up to 60");
+    assert!(branch.contains("__atomic_store_n(&hos_frame_seconds_bits, bits, __ATOMIC_RELAXED);"), "the frame seconds");
+    assert!(branch.contains("*slot = fixed > 60 ? 60 : fixed;"), "the nominal rate: a whole 1/60 s step");
     assert!(body(&vi, "void hos_vi_native_acquire(int active) {").contains("no_pacing = setting_bool(SET_NO_PACING) || hos_bench_on();"));
     assert!(body(&vi, "void hos_vi_native_presented(void) {").contains("if (hos_bench_on()) hos_bench_present(now);"));
     assert!(body(&vi, "int hos_vi_native_interval(Ctx *c, int requested) {").contains("present_interval = hos_bench_on() ? clamped : 1;"));

@@ -89,3 +89,70 @@ Flags-only heap classification puts every `0x24` heap pool in `HOST_CACHED` syst
 - No software range validation on native CPU pointers; bad CPU pointers fault via the OS MMU.
 - Frame-fenced release: a finalized pool's region (and its arena block, given back to Vulkan once wholly free) is released when no recorded list holds it any more (a list is freed only after its last submission was sent) and the GPU completed the timeline value sent by then; staging waits for the value of the batch that carries it.
 - **Fatal on stub:** Any pool with unrecognized NVN flags or no role, any unimplemented `nvnMemoryPool*` / `nvnBuffer*` proc, any GPU access outside a registered pool or of a host-only pool, a GPU write or invalidate of an uploaded pool, a CPU write into an uploaded pool's storage outside a file read, and a GPU without resizable BAR stop the game immediately (descriptor-table candidates, which a program may never pick, are checked with `memory_holds` first).
+
+## Memory budget
+
+The console gives OoT about 9.8 GB of unified memory. On a PC the same game holds guest memory (main memory), VRAM, and the
+driver's memory beside them. What keeps each part near the console's, and where to read it.
+
+### Read it: the memory lines
+
+Every 600 presents the renderer logs three lines (`renderer/vk_vma.cpp` `mem_owner_stats`, `vk_present.cpp`):
+
+- `direct: vram (MB)`: textures (store, terrain, glyphs, ...), targets (the transient pool's blocks with memory and its
+  use; targets outside it), buffers (arenas, task pools, constants, tables, pool buffers), room free in VMA's blocks, and
+  the rest of the driver's usage as "unaccounted" (command buffers, shader objects, the swapchain).
+- `direct: main memory (MB)`: the process's resident memory as anonymous + file + shared. The guest's memory is anonymous
+  (native host mappings), so the anonymous pages are split into the guest's (resident by `mincore`: program, system
+  region, heap, address regions, VAMM region; of them the storage of uploaded and host-only pools), ours (the back end's
+  owners and the host's ledger, `runtime/hos_ledger.h`) and the rest. It also gives what the game is told (used of total,
+  the pages it mapped) and the address space handed out.
+- `direct: memory counts`: allocations by owner; command buffers with a byte estimate (about 70 KB a buffer: the driver's
+  unaccounted VRAM against the buffer count in two builds, RADV; inferred, the driver gives no figure and its usage did not
+  move at a trim); shader objects; constant blocks asked, distinct, and the bytes shared.
+
+### What the game is told (runtime/hos_mem.c, `mem.real_used`)
+
+`nninitStartup` (`sys_nninit_startup`, `0x8262bb10`) sizes the heap once as total − used − 2,802 MB, and agl's
+virtual-address heap (`f_809e2130`, getFreeSize `f_8080f010`, getMaxAllocatableSize `f_8080f090`) answers its free size as
+total − used on every call; a heap made with size 0 on it (`sead_exp_heap_create_b`) takes all of it. The VA heap's
+growth (`f_8080d440`) maps pages with `AllocateAddressRegion` + `AllocateMemoryPages` and never checks a budget. Used
+memory is therefore program + system (16 MB) + the heap + the pages mapped by `AllocateMemoryPages` /
+`MapPhysicalMemory` (counted per page, a bitmap per address region and for the VAMM region, less `FreeMemoryPages` /
+`UnmapPhysicalMemory`), in `QueryMemoryInfo` and svc `GetInfo` 7 and 22 alike. Before, the answer was program + 16 MB
+for ever: the VA heap saw about 9.7 GB free instead of the console's 2.8 GB, and its address space grew from 8.8 to
+13.6 GB in play (Kokiri, 34 s: address regions 3,423 → 2,673 MB resident, process 5,250 → 4,510 MB). Nothing in the game
+evicts on these figures (RE, verified): a full VA heap is a failed allocation, as on the console. `mem.real_used=0` gives
+the old answers, for an A/B.
+
+What our patches add comes on top of the console's budget: `game_memory_extra` (OoT: the render-target pool's whole
+growth over the shipped 305 MB, `oot_probes.c`) raises the total, so the heap, which holds the grown Graphics heap, grows by
+as much and the VA heap's free figure stays the console's.
+
+### The picture and the render targets
+
+The window textures (three) hold the picture, the largest frame: the screen's size (or the window's when larger, or
+headless), at least 1920 x 1080 and at most 3840 x 2160's pixels (`runtime/hos_main.c`). It was at least 3840 x 2160,
+so the render-target pool was scaled for 4K (687 MB) whatever the window. The transient pool's range stays twice the
+game's pool, but it is address space: device memory comes in 128 MB blocks as targets are bound in them
+([the transient pool](../direct/transient-pool.md)).
+
+### Textures
+
+Eviction follows this process's texture bytes against a budget (`tex.budget_mb`; by default three quarters of the VRAM
+heap less the rest of the process's use, at least 4,378 MB), with free VRAM as the second trigger
+([texture streaming](../direct/texture-streaming.md#eviction-by-a-texture-budget-and-by-free-vram)).
+
+### Command buffers (renderer/vk_cmd.cpp)
+
+Each recording thread's slots grow to that thread's own need (the most buffers one of its frames took in the last two
+windows of 600 frames), not to the most a whole frame took. After a burst, a slot holding more than twice its need is
+trimmed back to the need and a quarter (the surplus freed, its pool reset with `VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT`).
+Steady frames neither make nor free buffers.
+
+### Other
+
+- Program constants (c1, `vk_shader.cpp` `c1_put`) are put once per distinct content: the draw variants of a program
+  asked for the same block each time and kept a copy each, never freed.
+- Terrain tile bytes (`assets.c`) are let go when their storage is reused (a texture or another tile over part of it at
+  another address) or its pool is finalized (`game_pool_finalized`); they were kept per storage address for ever.

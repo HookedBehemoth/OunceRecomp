@@ -252,10 +252,12 @@ static uint64_t pool_shipped(void) {
 static uint64_t pool_size(void) { return hos_rt_pool_size(pool_shipped()) + oot_shadow_pool_extra(); }
 static uint64_t pool_growth(void) { return pool_size() - 0x13100000ULL; }
 
-/* (game_hooks.h) the console's memory holds the pool as the output scales it; the part a 3D scale above 1.0 and the
-   shadow resolutions add comes on top (a 3D scale of 2.0 at a 2560 x 1440 frame: the Graphics heap did not fit the
-   game's memory) */
-uint64_t game_memory_extra(void) { return pool_size() - hos_rt_pool_size(0x13100000ULL); }
+/* (game_hooks.h) the pool's whole growth over the shipped one comes on top of the console's memory: nninitStartup sizes the
+   heap as total - used - 2802 MB (sys_nninit_startup), so the heap, which holds the grown Graphics heap, grows by as much,
+   and the virtual-address heap's free figure (total - used, used counting the heap: runtime/hos_mem.c) stays the console's.
+   (Before, only the part a 3D scale above 1.0 and the shadow resolutions add came on top, and the output's part came out
+   of the heap's room: a 3D scale of 2.0 at a 2560 x 1440 frame did not fit) */
+uint64_t game_memory_extra(void) { return pool_growth(); }
 
 /* f_836ce9d0 (config: x19): the pool's size as shipped, scaled */
 PATCH_AT(0x836cea54, word(0x39587668), after, none, hos_oot_rt_pool_config, as(x19, config)) {   /* ldrb w8, [x19, #1565] */
@@ -340,6 +342,10 @@ static int gamedata_bool(uint32_t hash) {
     }
     return -1;
 }
+
+/* (runtime/game_hooks.h) the game loads a map: GameData's Sequence.IsLoadingBanc (an input recording's reads in a load do
+   not count) */
+int game_loading(void) { return gamedata_bool(OOT_SEQUENCE_IS_LOADING_BANC) == 1; }
 
 /* f_82c415e0, the player actor's movement step (x19 the actor): once a frame Link is updated */
 PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, as(x19, actor)) {   /* str x10, [sp, #16] */

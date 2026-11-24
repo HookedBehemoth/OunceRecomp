@@ -205,6 +205,59 @@ static void present_trace(int64_t frame, int64_t now) {
         flushed = now;
     }
 }
+/* Every 600 presents, the CPU time each thread group (a thread's name without its trailing digits) took over them, in ms
+   a frame (os_threads_cpu: the kernel's per-thread user and system time), for the smoke test's frame cost: "cpu: <n>
+   presents: <x> ms a frame in all; by thread group: <name> <ms>, ...", the busiest ten, and the renderer's sender */
+enum { CPU_GROUPS = 64 };
+typedef struct { char name[20]; int64_t ns; } CpuGroup;
+typedef struct { CpuGroup g[CPU_GROUPS]; int n; } CpuGroups;
+static void cpu_group_add(void *ctx, uint32_t tid, const char *thread, int64_t cpu_ns) {
+    (void)tid;
+    CpuGroups *c = (CpuGroups *)ctx;
+    char name[20];
+    snprintf(name, sizeof name, "%s", thread);
+    size_t m = strlen(name);
+    while (m && ((name[m - 1] >= '0' && name[m - 1] <= '9') || name[m - 1] == ' ' || name[m - 1] == '_' || name[m - 1] == '-')) m--;
+    name[m] = 0;
+    int i = 0;
+    while (i < c->n && strcmp(c->g[i].name, name)) i++;
+    if (i == c->n) {
+        if (c->n == CPU_GROUPS) return;
+        snprintf(c->g[i].name, sizeof c->g[i].name, "%s", name), c->g[i].ns = 0, c->n++;
+    }
+    c->g[i].ns += cpu_ns;
+}
+void hos_cpu_line(long long presents_now, int frames) {
+    static CpuGroups prev;
+    CpuGroups now = {.n = 0};
+    os_threads_cpu(cpu_group_add, &now);
+    CpuGroups d = now;
+    int64_t all = 0;
+    for (int i = 0; i < d.n; i++) {
+        for (int k = 0; k < prev.n; k++)
+            if (!strcmp(prev.g[k].name, d.g[i].name)) d.g[i].ns -= prev.g[k].ns;
+        if (d.g[i].ns < 0) d.g[i].ns = 0;
+        all += d.g[i].ns;
+    }
+    prev = now;
+    char line[1024];
+    int len = 0, sender = 0;
+    for (int shown = 0; shown < 10; shown++) {
+        int best = -1;
+        for (int i = 0; i < d.n; i++)
+            if (d.g[i].ns > 0 && (best < 0 || d.g[i].ns > d.g[best].ns)) best = i;
+        if (best < 0) break;
+        sender |= !strcmp(d.g[best].name, "direct sender");
+        len += snprintf(line + len, len < (int)sizeof line ? sizeof line - (size_t)len : 0, "%s %s %.2f", shown ? "," : "", d.g[best].name,
+                        d.g[best].ns / 1e6 / frames);
+        d.g[best].ns = -1;
+    }
+    for (int i = 0; i < d.n && !sender; i++)
+        if (!strcmp(d.g[i].name, "direct sender"))
+            len += snprintf(line + len, len < (int)sizeof line ? sizeof line - (size_t)len : 0, ", direct sender %.2f",
+                            (d.g[i].ns < 0 ? 0 : d.g[i].ns) / 1e6 / frames);
+    hos_log("cpu: %lld presents: %.2f ms a frame in all; by thread group:%s", presents_now, all / 1e6 / frames, len ? line : " none");
+}
 void hos_vi_native_presented(void) {
     static long long scan_n;
     ++scan_n;
@@ -224,6 +277,10 @@ void hos_vi_native_presented(void) {
         shown_count = n + 1;
     }
     const int64_t n = os_atomic_inc(&presents);
+    if (n % 600 == 0) {
+        void hos_cpu_line(long long presents_now, int frames);
+        hos_cpu_line(n, 600);   /* (above) */
+    }
     if (n % 1800 == 0) {
         void hos_code_ptr_report(void);
         hos_code_ptr_report();   /* code_ptrs.c */

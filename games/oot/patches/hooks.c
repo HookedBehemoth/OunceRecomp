@@ -27,6 +27,10 @@ void game_texture_initialized(const void *nvn_texture) {
     if (assets_tiles_pending || assets_tilelog) assets_texture_init(nvn_texture);
 }
 
+void game_pool_finalized(uint64_t gpu, uint64_t size) {
+    assets_pool_finalized(gpu, size);   /* (assets.c: terrain tile bytes kept for that storage) */
+}
+
 /* ---- the benchmark (runtime/bench.c) ---- */
 /* the engine's worker threads wait for work in sead's message-queue receive (f_834a3060; w1 0: a blocking receive),
    one receive a message taken */

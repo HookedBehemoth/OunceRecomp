@@ -565,12 +565,28 @@
 806559e0 vfx_star_ctx                     # work/assets/native/engine-layers.md: StarCtx (sky stars)
 
 # --- fonts, UI, movies
-8152f540 font_glyph_cell_write_a          # docs/direct/terrain-texels.md: (the glyph cache's shelf packer (cache, &x, &y, w, h))
-81539300 font_glyph_cell_write_b          # docs/direct/terrain-texels.md: (nn::font's plot, the glyph writer)
+8152f540 font_glyph_cell_write_a          # docs/direct/terrain-texels.md, games/oot/patches/assets.c (hooked): a text box glyph texture's shelf packer (cache, &x, &y, w, h): a bump allocator (cursors +0x148/+0x14c/+0x150), no lookup and no free
+81539300 font_glyph_cell_write_b          # docs/direct/terrain-texels.md, games/oot/patches/assets.c (hooked): the glyph plot: always packs a new cell (font_glyph_cell_write_a), memsets it and writes the glyph with CPU stores at [cache+0xf0], pitch +0x140; no NVN call, no flush
 8156ca60 font_plot_caller_a               # docs/direct/terrain-texels.md: reaches the glyph writer
 8156fdc0 font_plot_caller_b               # docs/direct/terrain-texels.md
-815392a0 font_plot_caller_c               # docs/direct/terrain-texels.md
-81535eb0 font_plot_caller_d               # docs/direct/terrain-texels.md: asks the shelf packer for a cell
+815392a0 font_plot_caller_c               # docs/direct/terrain-texels.md: a functor's slot (vtable 0x8489acb0 +0x20, made by f_81539240 only in ui_text_glyphs_rebuild and ui_text_glyphs_plot): font_plot_caller_d
+81535eb0 font_plot_caller_d               # docs/direct/terrain-texels.md: (cache user, char, glyph, box, ...): a sheet glyph takes its UVs, else tail-calls font_glyph_cell_write_b; called only from ui_text_glyphs_rebuild, ui_text_glyphs_plot and font_plot_caller_c
+80e6e0e0 ui_text_box_glyphs_update        # games/oot/patches/assets.c (hooked): (box, ...): with a texture ([box+0xe8]), pane flag 0x100000 alone of 0x160000 -> ui_text_glyphs_rebuild, else +0x180 bit 7 -> ui_text_glyphs_plot; clears both; nothing when clean
+8152b670 ui_text_box_calc                 # docs/direct/terrain-texels.md: (box, ...): +0x17c bit 13 raises pane flag 0x100000; calls ui_text_box_glyphs_update
+8152b810 ui_text_box_clip_bounds          # docs/direct/terrain-texels.md: (box, ...) the box-space bounds of a clip rectangle; differing from +0x168..+0x174 (exact compare) or +0x17c bit 13 clear: pane flag 0x100000 raised, the bounds kept, bit 13 set
+8152aec0 ui_text_box_relayout             # docs/direct/terrain-texels.md: lays the text out again (f_81535220) when pane flag 0x20000 (or 0x40000 with +0x17c bit 3); raises pane flags 0x40000 and 0x100000 (the glyphs rebuilt)
+8152a290 ui_text_box_finalize            # games/oot/patches/assets.c (hooked): frees the box's +0x230, +0x110, +0x248 and +0x228 # ?
+8155cbd0 ui_text_box_calc_slot            # docs/direct/terrain-texels.md: a text renderer slot (pointer at 0x8489aee0): tail-calls ui_text_box_calc
+80e6dfe0 thread_textbox_texture_calc_body # docs/direct/terrain-texels.md: thread_textbox_texture_calc's body; calls ui_text_box_glyphs_update # ?
+81535660 ui_text_glyphs_rebuild           # docs/direct/terrain-texels.md: (box + 0x10, ...): measures, remakes (font_glyph_tex_remake) or resets (font_glyph_tex_reset) the box's glyph texture, plots every char, then font_glyph_tex_unmap
+81536120 ui_text_glyphs_plot              # docs/direct/terrain-texels.md: (box + 0x10, ...): plots the chars through font_plot_caller_d without resetting the packer # ?
+81532080 font_glyph_tex_remake            # docs/direct/terrain-texels.md: frees the box's glyph texture storage, allocates it at the measured size, font_glyph_tex_init
+8152f260 font_glyph_tex_init              # docs/direct/terrain-texels.md: (cache, desc): R8 texture, pitch +0x140, rows +0x144; gfx_texture_initialize, its view; the packer's cursors from desc
+8152f4d0 font_glyph_tex_reset             # docs/direct/terrain-texels.md: the packer's cursors +0x148/+0x150 zeroed; +0xf0 = gfx_memory_pool_map + offset (where the plot writes)
+8152f520 font_glyph_tex_unmap             # docs/direct/terrain-texels.md: +0xf0 = 0; gfx_memory_pool_unmap (does nothing): a rebuild's end
+8152f6a0 font_glyph_tex_valid             # docs/direct/terrain-texels.md: byte +8
+812be240 gfx_memory_pool_map              # docs/direct/terrain-texels.md: nvnMemoryPoolMap of [x0]
+812be260 gfx_memory_pool_unmap            # docs/direct/terrain-texels.md: a bare ret
 83b82250 movie_renderer_copy_frame        # work/assets/native/block-linear.md: NV12 planes to two targets
 83b5e5c0 event_movie_component_start    # docs/direct/movie-player.md: takes the movie's path and its NDVE resource (component +0x228) and calls movie_module_play
 83b7c020 movie_module_play                # docs/direct/movie-player.md: makes the player, hands it the NDVE resource (param 3; null = no enhancement), starts it
@@ -1171,7 +1187,7 @@
 833bc790 ui_option_table_row_of_type      # games/oot/patches/option_rows.c: (table, OptionType)
 833b98f0 ui_option_set_read_members       # games/oot/patches/option_rows.c: the OptionSet reader: OptionType, ButtonType, IsCheckDisplayGameData, CheckGameData
 833eed10 ui_option_button_row_setup       # agent/gameui game-ui.md, not re-read: (row, table entry, flag)
-833ef080 ui_option_button_row_refresh     # agent/gameui game-ui.md, not re-read: the state text again
+833ef080 ui_option_button_row_refresh     # agent/gameui game-ui.md, docs/direct/terrain-texels.md: the state text again (ZeldaNote_%02d / IsUseAmiibo_%02d into T_Text_00 through ui_layout_set_bound_text) # ? every frame in the Options screen: inferred from a probe of the setter
 833ef2a0 ui_option_button_row_decide      # agent/gameui game-ui.md, not re-read: A on a Button row
 833ef050 ui_option_button_row_focus       # agent/gameui game-ui.md, not re-read: (row, focused)
 833eec50 ui_option_button_row_bind        # agent/gameui game-ui.md, not re-read: its animations IsChanged, Type, CursorLoop
@@ -1196,7 +1212,7 @@
 80a87d30 ui_layout_set_bound_text         # agent/gameui game-ui.md, not re-read: (layout, name, ref, 1, 0)
 8045b970 ui_layout_set_bound_text_panes   # agent/gameui game-ui.md, not re-read: every text pane whose user string is "@name"
 80459520 ui_text_pane_set_message         # agent/gameui game-ui.md, not re-read: (text pane, ref)
-80459680 ui_text_box_set_string           # agent/gameui game-ui.md, not re-read: keeps the pointer and the length, no copy
+80459680 ui_text_box_set_string           # agent/gameui game-ui.md, games/oot/patches/assets.c (hooked): (box, UTF-8 text, bytes, page): page -1 keeps the pointer (+0xf0) and the length (+0x124), no copy (else f_8156b360 picks the page); raises pane flag 0x20000 (relayout) whatever the text, sets +0x180 bit 9
 8045e1e0 ui_layout_find_pane_path         # agent/gameui game-ui.md, not re-read: (layout, "Part/Pane") -> pane
 8045c3e0 ui_layout_find_part              # agent/gameui game-ui.md, not re-read: (layout, "Part") -> the part's layout
 8045c4a0 ui_layout_resolve_path           # agent/gameui game-ui.md, not re-read: walks the parts of a "A/B/pane" path

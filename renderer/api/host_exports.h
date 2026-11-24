@@ -14,7 +14,17 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-size_t hos_mem_ledger(char *out, size_t cap, uint64_t *ours, uint64_t *guest_committed);   /* (runtime/hos_mem.c) */
+/* The guest's memory and the host's ledger (runtime/hos_mem.c hos_mem_ledger): resident bytes by mincore, so the main memory
+   line can split the process's anonymous pages into the guest's and the host's */
+typedef struct hos_mem_figures {
+    uint64_t ours;          /* the host ledger's sum (hos_ledger.h) */
+    uint64_t handed_out;    /* address space handed to the guest: program, system region, heap, address regions */
+    uint64_t pages;         /* pages AllocateMemoryPages / MapPhysicalMemory mapped (address regions, VAMM region) */
+    uint64_t used_told;     /* the used memory the game is told (QueryMemoryInfo, svc GetInfo 7) */
+    uint64_t total_told;    /* the total it is told */
+    uint64_t res_program, res_system, res_heap, res_regions, res_vamm;   /* resident */
+} hos_mem_figures;
+size_t hos_mem_ledger(char *out, size_t cap, hos_mem_figures *f);   /* (runtime/hos_mem.c) */
 #ifdef __cplusplus
 }
 #endif
@@ -35,6 +45,7 @@ size_t hos_mem_ledger(char *out, size_t cap, uint64_t *ours, uint64_t *guest_com
     X(os_lib *, os_lib_open, (const char *path), (path))                                                              \
     X(void *, os_lib_sym, (os_lib *l, const char *name), (l, name))                                                   \
     X(void, os_mem_use_get, (os_mem_use *out), (out))                                                                 \
+    X(int, os_mem_resident, (const void *addr, size_t size, uint8_t *out), (addr, size, out))                          \
     X(int, os_mkdir, (const char *path), (path))                                                                      \
     X(int64_t, os_now_ns, (void), ())                                                                                 \
     X(int, os_rename, (const char *from, const char *to, bool replace), (from, to, replace))                         \
@@ -45,5 +56,5 @@ size_t hos_mem_ledger(char *out, size_t cap, uint64_t *ours, uint64_t *guest_com
     X(bool, os_thread_set_priority, (os_thread *t, int prio), (t, prio))                                              \
     X(os_thread *, os_thread_start, (os_thread_fn fn, void *arg, size_t stack, const char *name), (fn, arg, stack, name)) \
     X(uint32_t, os_tid, (void), ())                                                                                   \
-    X(size_t, hos_mem_ledger, (char *out, size_t cap, uint64_t *ours, uint64_t *guest_committed), (out, cap, ours, guest_committed))
+    X(size_t, hos_mem_ledger, (char *out, size_t cap, hos_mem_figures *f), (out, cap, f))
 #endif

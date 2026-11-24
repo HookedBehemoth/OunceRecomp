@@ -6,7 +6,8 @@
 #include "vk_check.h"
 #include "vk_internal.h"
 #include "os.h"
-extern "C" size_t hos_mem_ledger(char* out, size_t cap, uint64_t* ours, uint64_t* guest_committed);   // (runtime/hos_mem.c, exported)
+#include "host_exports.h"   // (hos_mem_ledger: runtime/hos_mem.c, exported)
+#include "vk_list_api.h"    // (GPU_TRANSIENT_BLOCK)
 #include <vk_mem_alloc.h>
 
 
@@ -14,6 +15,8 @@ extern "C" size_t hos_mem_ledger(char* out, size_t cap, uint64_t* ours, uint64_t
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <vector>
 
 namespace hsd {
 
@@ -82,17 +85,20 @@ void mem_image_free(VkImage image, Mem* mem) {
 }
 
 // ---- the transient pool (docs/direct/transient-pool.md) ----
-// One device allocation for the game's transient render targets (games/oot/patches/rt_slots.c's slot range), made once when the host
-// names the range. A target's image is bound in it at its storage offset, so targets alias as on the console and no
-// device memory is allocated or freed for them in play. Its own vkAllocateMemory, outside VMA's blocks: nothing else
-// may land in it.
+// Device memory for the game's transient render targets (games/oot/patches/rt_slots.c's slot range), in blocks of
+// GPU_TRANSIENT_BLOCK of the range, each its own vkAllocateMemory outside VMA's blocks (nothing else may land in them), made
+// when the first image is bound in it and kept: the host places its slots inside one block each and fills the blocks it
+// has before it takes a new one, so the memory follows the targets' working set, not the whole range. A target's image is
+// bound in its block at its storage offset, so targets alias as on the console and no memory is freed for them in play.
 namespace {
-VkDeviceMemory pool_mem = VK_NULL_HANDLE;
+std::mutex pool_mu;
+std::vector<VkDeviceMemory> pool_blocks;
 uint64_t pool_bytes = 0;
-uint32_t pool_type = 0;
+int pool_type = -1;
 }  // namespace
 bool mem_pool_make(uint64_t size, uint32_t type_bits) {
-    if (pool_mem) return size <= pool_bytes;
+    std::lock_guard lk(pool_mu);
+    if (pool_type >= 0) return size <= pool_bytes;
     int type = -1;
     for (int pass = 0; pass < 2 && type < 0; pass++)   // (device-local and not host-visible first: VRAM only)
         for (uint32_t i = 0; i < dev.memory.memoryTypeCount; i++) {
@@ -103,20 +109,32 @@ bool mem_pool_make(uint64_t size, uint32_t type_bits) {
             break;
         }
     if (type < 0) return false;
-    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-    ai.allocationSize = size;
-    ai.memoryTypeIndex = (uint32_t)type;
-    if (vkAllocateMemory(dev.device, &ai, nullptr, &pool_mem) != VK_SUCCESS) return pool_mem = VK_NULL_HANDLE, false;
-    pool_bytes = size, pool_type = (uint32_t)type;
-    mem_account(MO_TRANSIENT, pool_type, (int64_t)size);
+    pool_bytes = size, pool_type = type;
+    pool_blocks.assign((size + GPU_TRANSIENT_BLOCK - 1) / GPU_TRANSIENT_BLOCK, VK_NULL_HANDLE);
     return true;
 }
 uint64_t mem_pool_size() { return pool_bytes; }
 bool mem_pool_bind(VkImage image, uint64_t offset, const VkMemoryRequirements& req) {
-    if (!pool_mem || !(req.memoryTypeBits >> pool_type & 1) || offset % std::max<VkDeviceSize>(req.alignment, 1) ||
-        offset + req.size > pool_bytes)
+    std::lock_guard lk(pool_mu);
+    const uint64_t b = offset / GPU_TRANSIENT_BLOCK, in = offset % GPU_TRANSIENT_BLOCK;
+    if (pool_type < 0 || !(req.memoryTypeBits >> pool_type & 1) || offset % std::max<VkDeviceSize>(req.alignment, 1) ||
+        offset + req.size > pool_bytes || in + req.size > GPU_TRANSIENT_BLOCK)
         return false;
-    return vkBindImageMemory(dev.device, image, pool_mem, offset) == VK_SUCCESS;
+    if (!pool_blocks[b]) {
+        VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+        ai.allocationSize = std::min<uint64_t>(GPU_TRANSIENT_BLOCK, pool_bytes - b * GPU_TRANSIENT_BLOCK);
+        ai.memoryTypeIndex = (uint32_t)pool_type;
+        if (vkAllocateMemory(dev.device, &ai, nullptr, &pool_blocks[b]) != VK_SUCCESS) {
+            pool_blocks[b] = VK_NULL_HANDLE;
+            logf("direct: transient pool: block %llu (%llu MB) not allocated", (unsigned long long)b,
+                 (unsigned long long)(ai.allocationSize >> 20));
+            return false;
+        }
+        mem_account(MO_TRANSIENT, (uint32_t)pool_type, (int64_t)ai.allocationSize);
+        logf("direct: transient pool: block %llu of %zu allocated (%llu MB) at present %llu", (unsigned long long)b, pool_blocks.size(),
+             (unsigned long long)(ai.allocationSize >> 20), (unsigned long long)present_count());
+    }
+    return vkBindImageMemory(dev.device, image, pool_blocks[b], in) == VK_SUCCESS;
 }
 
 bool mem_buffer(uint64_t size, VkBufferUsageFlags usage, bool host_visible, VkBuffer& buffer, Mem*& mem, void** mapped,
@@ -178,6 +196,10 @@ void heap_budgets(VkPhysicalDeviceMemoryProperties2& p, VkPhysicalDeviceMemoryBu
 /// waiting to be destroyed; sampled once a present (present path), read by the host (gpu_vram_free) for the game's cache
 /// eviction patch
 std::atomic<int64_t> vram_free_now{-1};
+/// This process's own figures for the texture budget (gpu_vram_textures): the store's and the game's other images on the
+/// device-local heaps less those waiting to be destroyed, the largest device-local heap's size, and this process's usage of
+/// it (VK_EXT_memory_budget's heapUsage is the process's own)
+std::atomic<int64_t> vram_textures_now{-1}, vram_heap_size{-1}, vram_usage_now{-1};
 void mem_budget_sample(int64_t pending) {
     VkPhysicalDeviceMemoryProperties2 p;
     VkPhysicalDeviceMemoryBudgetPropertiesEXT bp;
@@ -188,6 +210,9 @@ void mem_budget_sample(int64_t pending) {
             (best < 0 || p.memoryProperties.memoryHeaps[h].size > p.memoryProperties.memoryHeaps[best].size))
             best = (int)h;
     if (best < 0) return;
+    vram_textures_now.store(acct_bytes[MO_IMAGE_STORE][0].load(std::memory_order_relaxed) - pending, std::memory_order_relaxed);
+    vram_heap_size.store((int64_t)p.memoryProperties.memoryHeaps[best].size, std::memory_order_relaxed);
+    vram_usage_now.store((int64_t)bp.heapUsage[best] - pending, std::memory_order_relaxed);
     vram_free_now.store((int64_t)bp.heapBudget[best] - (int64_t)bp.heapUsage[best] + pending, std::memory_order_relaxed);
 }
 
@@ -213,9 +238,9 @@ void mem_stats(char* out, size_t cap) {
 
 // VRAM: VMA's blocks count whole with the driver, so their free room is added to the owners' sum; what is left as
 // "unaccounted" is the driver's own (command buffers, shader objects, descriptor state, the swapchain) or an owner missing.
-// Main memory: os_mem_use_get, whose counters cost nothing to read. Its three
-// kinds keep the parts apart: the guest is a memfd, so its touched pages are the shared kind; code and the store's maps are
-// the file kind (mincore would answer for the page cache, not for this process); the owners count heap, the anonymous kind.
+// Main memory: os_mem_use_get, whose counters cost nothing to read. The guest's memory is anonymous (native host mappings,
+// runtime/hos_mem.c), so the anonymous pages are split three ways: the guest's (hos_mem_ledger's resident figures, by mincore:
+// program, system region, heap, address regions, VAMM region), ours (the owners' counters and the host's ledger) and the rest.
 // The Vulkan host heaps are system memory the driver maps without it counting as resident, so they are printed apart.
 void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap) {
     VkPhysicalDeviceMemoryProperties2 p;
@@ -265,22 +290,26 @@ void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap) {
     // ---- main memory ----
     os_mem_use mu;
     os_mem_use_get(&mu);
-    const long long rss = (long long)(mu.resident >> 10), anon = (long long)(mu.private_bytes >> 10),
-                    file = (long long)(mu.file_bytes >> 10), shmem = (long long)(mu.shared_bytes >> 10);   // (kB)
+    const long long rss = (long long)(mu.resident >> 20), anon = (long long)(mu.private_bytes >> 20),
+                    file = (long long)(mu.file_bytes >> 20), shmem = (long long)(mu.shared_bytes >> 20);
     char host_part[512];
-    uint64_t host_sum = 0, committed = 0;
-    hos_mem_ledger(host_part, sizeof host_part, &host_sum, &committed);
-    const int64_t ours = sum[2] + (int64_t)im.table + (int64_t)host_sum;
-    const long long rest = (rss >> 10) - mb(ours);
+    hos_mem_figures g{};
+    hos_mem_ledger(host_part, sizeof host_part, &g);
+    int64_t store_live[2], store_res[2];
+    memory_storage_bytes(store_live, store_res);
+    const int64_t ours = sum[2] + (int64_t)im.table + (int64_t)g.ours;
+    const uint64_t guest = g.res_program + g.res_system + g.res_heap + g.res_regions + g.res_vamm;
     out = main_mem, k = 0;
-    put("main memory (MB): process %lld resident = anonymous %lld + file %lld + shared %lld; anonymous: ours "
-        "%lld (back end: lists %lld, store scratch %lld, shader code %lld, image records %lld; host: %s), unaccounted %lld (the "
-        "driver's and the C library's heaps, stacks, tables not counted); file: the program's code and the store's maps (%lld "
-        "mapped); shared: the guest's pages touched (its memory manager has handed out %lld of address space); process - ours "
-        "%lld, the guest %lld: difference %lld",
-        rss >> 10, anon >> 10, file >> 10, shmem >> 10, mb(ours), mb(b[MO_M_LISTS][2]), mb(b[MO_M_SCRATCH][2]), mb(b[MO_M_SHADERS][2]),
-        M(im.table), host_part, (anon >> 10) - mb(ours), mb(mapped_bytes.load(std::memory_order_relaxed)), M(committed), rest,
-        shmem >> 10, rest - (shmem >> 10));
+    put("main memory (MB): process %lld resident = anonymous %lld + file %lld + shared %lld; anonymous = the guest %lld + ours "
+        "%lld + unaccounted %lld; the guest (resident): program %lld, system %lld, heap %lld, address regions %lld, VAMM %lld; of it "
+        "pool storage: uploaded %lld (of %lld live), host-only %lld (of %lld); the guest is told: used %lld of %lld (mapped pages "
+        "%lld), address space handed out %lld; ours: back end: lists %lld, store scratch %lld, shader code %lld, image records "
+        "%lld; host: %s; unaccounted: the driver's and the C library's heaps, stacks, tables not counted; file: the program's code "
+        "and the store's maps (%lld mapped)",
+        rss, anon, file, shmem, M(guest), mb(ours), anon - M(guest) - mb(ours), M(g.res_program), M(g.res_system), M(g.res_heap),
+        M(g.res_regions), M(g.res_vamm), mb(store_res[0]), mb(store_live[0]), mb(store_res[1]), mb(store_live[1]), M(g.used_told),
+        M(g.total_told), M(g.pages), M(g.handed_out), mb(b[MO_M_LISTS][2]), mb(b[MO_M_SCRATCH][2]), mb(b[MO_M_SHADERS][2]),
+        M(im.table), host_part, mb(mapped_bytes.load(std::memory_order_relaxed)));
     {
         const long long acc = mb(sum[1] + slack[1]), use = mb(usage[1]);
         put("; the Vulkan host heaps (system memory the driver maps, not in the resident figures): uploads %lld, query reports %lld, "

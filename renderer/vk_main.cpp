@@ -286,6 +286,11 @@ void texture_created(const nvn_tex* t) {
 extern "C" MKWVK_EXPORT int64_t gpu_vram_free(void) {   // (M6f: -1 not known yet)
     return hsd::vram_free_now.load(std::memory_order_relaxed);
 }
+extern "C" MKWVK_EXPORT void gpu_vram_textures(int64_t out[3]) {   // (-1: not known yet)
+    out[0] = hsd::vram_textures_now.load(std::memory_order_relaxed);
+    out[1] = hsd::vram_heap_size.load(std::memory_order_relaxed);
+    out[2] = hsd::vram_usage_now.load(std::memory_order_relaxed);
+}
 extern "C" MKWVK_EXPORT void gpu_texture_cached(const void* t, int cached) {   // 
     hsd::image_texture_cached((const nvn_tex*)t, cached != 0);
 }

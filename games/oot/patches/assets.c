@@ -22,9 +22,11 @@
      - terrain: f_80c17040+0x544, the memcpy of a tile record's GPU blob B (x1, x2 bytes) into the tile texture's storage
        (x0): B is the storage's block-linear bytes; its level 0 is deswizzled (nvn_tex_level0_linear) and uploaded instead.
        A B that is not its texture's storage size is the placeholder, counted; the memcpy copies nothing either way.
-     - the font glyph cache: f_8152f540 (the shelf packer: cache, &x, &y, w, h) notes the cell for this thread; after
-       f_81539300 (nn::font's plot) has written it into the atlas ([cache+0xf0], pitch [cache+0x140]), the cell's rows
-       x..x+w+4, y..y+h+3 go to the atlas image (docs/direct/terrain-texels.md).
+     - the text boxes' glyph textures: f_8152f540 (the shelf packer: cache, &x, &y, w, h) notes the cell for this thread;
+       after f_81539300 (the plot) has written it into the texture ([cache+0xf0], pitch [cache+0x140]), the cell
+       x..x+w+4, y..y+h+3 grows the texture's rectangle, which goes up when ui_text_box_glyphs_update (f_80e6e0e0)
+       returns. ui_text_box_set_string (f_80459680) given the text the box already holds raises no relayout
+       (docs/direct/terrain-texels.md).
    A line every 10 s: the asset heap's resident pages and the guest memory's (mincore), the copies skipped. */
 #include "hos.h"
 #include "patches.h"
@@ -41,11 +43,12 @@ int nvn_tex_live_at(uint64_t gpu, nvn_tex *out);
 int nvn_tex_live_containing(uint64_t gpu, nvn_tex *out);
 int nvn_fmt_bpb(int format, int *bw, int *bh);
 extern const char *hos_romfs_dir;
+extern volatile int64_t hos_present_count;   /* display.c */
 
 static volatile int64_t n_loads, n_load_skipped, n_load_bytes, n_inplace, n_rebind, n_compaction, n_compaction_cleared,
     n_replace, n_tiles_unconv, n_tile_notex, n_tile_badsite, n_glyphs,
     n_glyph_notex, n_rebind_logged, n_tile_inside, n_tile_held, n_tile_held_max, n_tile_dropped,
-    n_tile_kept_given, n_tile_kept_other;
+    n_tile_kept_given, n_tile_kept_other, n_glyph_uploads, n_glyph_updates, n_text_same, n_tile_freed;
 
 static bl_stats tiles_bl;
 
@@ -95,17 +98,27 @@ static void mem_line(void *arg) {
         hos_log("assets: resident: the asset heap %llu of %llu MB, guest memory %llu MB; copies skipped: loads %lld of %lld "
                 "(%lld MB), compaction steps %lld (copy flag cleared %lld); in-place textures %lld, rebinds "
                 "%lld, replaced %lld; terrain tiles %lld deswizzled (%lld MB, %.1f ms, %.3f ms the longest), %lld placeholders, %lld with no texture, "
-                "%lld odd sites, held for their texture %lld (storage addresses kept %lld, %lld dropped; given to textures initialized "
-                "there %lld, a texture of another size there %lld); glyph cells %lld (%lld with no texture)%s",
+                "%lld odd sites, held for their texture %lld (storage addresses kept %ld now, %lld at most, %lld dropped, %lld let go as their "
+                "storage was reused or its pool finalized; given to textures initialized there %lld, a texture of another size there %lld); glyph cells %lld (%lld with no texture) in %lld uploads, from %lld text box "
+                "updates; texts set again unchanged %lld%s",
                 (unsigned long long)(heap_res * (uint64_t)pg >> 20), (unsigned long long)((heap_hi - heap_lo) >> 20),
                 (unsigned long long)(guest_res_bytes >> 20), (long long)n_load_skipped,
                 (long long)n_loads, (long long)(n_load_bytes >> 20),
                 (long long)n_compaction, (long long)n_compaction_cleared, (long long)n_inplace, (long long)n_rebind,
                 (long long)n_replace, (long long)tiles_bl.uploads, (long long)(tiles_bl.bytes >> 20), tiles_bl.ns / 1e6,
                 tiles_bl.max_ns / 1e6, (long long)n_tiles_unconv,
-                (long long)n_tile_notex, (long long)n_tile_badsite, (long long)n_tile_held, (long long)n_tile_held_max,
-                (long long)n_tile_dropped, (long long)n_tile_kept_given, (long long)n_tile_kept_other, (long long)n_glyphs, (long long)n_glyph_notex,
+                (long long)n_tile_notex, (long long)n_tile_badsite, (long long)n_tile_held, assets_tiles_pending, (long long)n_tile_held_max,
+                (long long)n_tile_dropped, (long long)n_tile_freed, (long long)n_tile_kept_given, (long long)n_tile_kept_other, (long long)n_glyphs, (long long)n_glyph_notex,
+                (long long)n_glyph_uploads, (long long)n_glyph_updates, (long long)n_text_same,
                 assets_on() ? "" : " (debug.noassets= the patches are off)");
+        {   /* (the glyph work of the last 10 s, a frame: the smoke test's glyph_up) */
+            static int64_t was[5];
+            const int64_t now[5] = {n_glyphs, n_glyph_uploads, n_glyph_updates, n_text_same, hos_present_count};
+            hos_log("assets: glyphs over the last %lld presents: %lld cells, %lld uploads, %lld text box updates; %lld texts set "
+                    "again unchanged", (long long)(now[4] - was[4]), (long long)(now[0] - was[0]), (long long)(now[1] - was[1]),
+                    (long long)(now[2] - was[2]), (long long)(now[3] - was[3]));
+            memcpy(was, now, sizeof was);
+        }
         if (assets_on()) {
             char b[512];
             texdata_line(b, sizeof b);
@@ -348,22 +361,41 @@ PATCH_FUNC(0x80f6c580, word(0xd503237f), body(0xd879562121f32735), aapcs, x0, as
    that storage and shape that still holds what was written into it holds the storage's content already). The game does
    initialize tile textures again over storage it does not copy into again (walking in Hyrule Field: the height and
    material tiles at present ~990, whose first textures it had finalized; their new images were empty, the floor at
-   height 0 and the foliage over it lit from garbage). The bytes are held only
-   until the first texture there takes them. */
-#define TILES_HELD 4096   /* (distinct tile storage addresses; Hyrule Field uses ~150) */
+   height 0 and the foliage over it lit from garbage), so a texture taking them does not end them.
+   The bytes of a storage address are let go when its storage is used for something else, as the storage's own bytes
+   would be overwritten: a texture initialized over part of it at another address, a tile copied over part of it at
+   another address, or its pool finalized (assets_pool_finalized). Kept only by address, they grew with every address
+   the terrain streamed into (418 MB at 214 s of play), as the texture heap hands tile storage out at new addresses. */
+#define TILES_HELD 4096   /* (storage addresses held at once; Hyrule Field uses ~150) */
 volatile long assets_tiles_pending;
 volatile long assets_tilelog;
-static struct { uint64_t dst; uint8_t *bytes; uint32_t n; } held[TILES_HELD];   /* (open addressing; dst stays once seen) */
+typedef struct { uint64_t dst; uint8_t *bytes; uint32_t n; } HeldTile;
+static HeldTile held[TILES_HELD];   /* (sorted by dst, assets_tiles_pending of them) */
 static os_rwlock held_lock = OS_RWLOCK_INIT;
-static uint32_t held_at(uint64_t dst) { return (uint32_t)((dst >> 12) * 0x9e3779b1u) & (TILES_HELD - 1); }
-/* the slot of dst (made if new); -1: the table is full (counted as dropped) (held_lock exclusive) */
-static int held_slot(uint64_t dst) {
-    uint32_t i = held_at(dst);
-    for (int k = 0; k < TILES_HELD; k++, i = (i + 1) & (TILES_HELD - 1)) {
-        if (held[i].dst == dst) return (int)i;
-        if (!held[i].dst) { held[i].dst = dst; return (int)i; }
+/* the first entry at or above dst (held_lock held) */
+static long held_lower(uint64_t dst) {
+    long lo = 0, hi = assets_tiles_pending;
+    while (lo < hi) {
+        const long m = (lo + hi) / 2;
+        if (held[m].dst < dst) lo = m + 1; else hi = m;
     }
-    return -1;
+    return lo;
+}
+static void held_remove(long i) {   /* (held_lock exclusive) */
+    hos_ledger_frees(HL_TILES, held[i].bytes);
+    free(held[i].bytes);
+    memmove(&held[i], &held[i + 1], (size_t)(assets_tiles_pending - i - 1) * sizeof *held);
+    os_atomic_dec(&assets_tiles_pending);
+    os_atomic_inc(&n_tile_freed);
+}
+/* the entries whose bytes [dst, dst + n) overlaps [lo, hi), except the one at keep (held_lock exclusive) */
+static void held_drop_overlapping(uint64_t lo, uint64_t hi, uint64_t keep) {
+    long i = held_lower(lo);
+    while (i > 0 && held[i - 1].dst + held[i - 1].n > lo) i--;   /* (tiles are far smaller than the gaps between them) */
+    while (i < assets_tiles_pending && held[i].dst < hi) {
+        if (held[i].dst != keep && held[i].dst + held[i].n > lo) held_remove(i);
+        else i++;
+    }
 }
 /* the bytes copied to dst now kept (the newer ones replace what was kept there) */
 static int tile_keep(uint64_t dst, const uint8_t *src, uint32_t n) {
@@ -371,22 +403,31 @@ static int tile_keep(uint64_t dst, const uint8_t *src, uint32_t n) {
     if (!b) return 0;
     memcpy(b, src, n);
     os_rwlock_lock(&held_lock);
-    const int i = held_slot(dst);
-    if (i < 0) {
+    held_drop_overlapping(dst, dst + n, dst);
+    const long i = held_lower(dst);
+    if (i < assets_tiles_pending && held[i].dst == dst) {
+        hos_ledger_frees(HL_TILES, held[i].bytes), free(held[i].bytes);
+    } else if (assets_tiles_pending == TILES_HELD) {
         os_rwlock_unlock(&held_lock);
         hos_ledger_frees(HL_TILES, b);
         free(b);
         os_atomic_inc(&n_tile_dropped);
         return 0;
-    }
-    if (held[i].bytes) hos_ledger_frees(HL_TILES, held[i].bytes), free(held[i].bytes);
-    else {
+    } else {
+        memmove(&held[i + 1], &held[i], (size_t)(assets_tiles_pending - i) * sizeof *held);
         const long live = os_atomic_inc(&assets_tiles_pending);
         if (live > n_tile_held_max) n_tile_held_max = live;
     }
-    held[i].bytes = b, held[i].n = n;
+    held[i] = (HeldTile){dst, b, n};
     os_rwlock_unlock(&held_lock);
     return 1;
+}
+/* (game_hooks.h, through hooks.c) a pool finalized: the bytes kept for its storage go */
+void assets_pool_finalized(uint64_t gpu, uint64_t size) {
+    if (!assets_tiles_pending) return;
+    os_rwlock_lock(&held_lock);
+    held_drop_overlapping(gpu, gpu + size, UINT64_MAX);
+    os_rwlock_unlock(&held_lock);
 }
 static void tile_upload_as(uint32_t source, const nvn_tex *t, const uint8_t *src, uint32_t n);
 void assets_texture_init(const void *tex) {
@@ -399,17 +440,26 @@ void assets_texture_init(const void *tex) {
     }
     if (!assets_tiles_pending) return;
     const uint64_t want = t->L.size;
-    int given = 0, other = 0;
+    int given = 0, other = 0, overlaps = 0;
     os_rwlock_lock_shared(&held_lock);   /* (the upload under it: a copy to that storage replaces the bytes only exclusively) */
-    for (uint32_t i = held_at(t->gpu), k = 0; k < TILES_HELD && held[i].dst; k++, i = (i + 1) & (TILES_HELD - 1))
-        if (held[i].dst == t->gpu) {
-            /* (a texture of another storage size there: its initialization writes no memory, so the bytes stay for a later
-               one) */
-            if (held[i].bytes && held[i].n == want) tile_upload_as(GPU_TEXELS_TERRAIN_KEPT, t, held[i].bytes, held[i].n), given = 1;
-            else other = held[i].bytes != NULL;
-            break;
-        }
+    long i = held_lower(t->gpu);
+    if (i < assets_tiles_pending && held[i].dst == t->gpu) {
+        /* (a texture of another storage size there: its initialization writes no memory, so the bytes stay for a later
+           one) */
+        if (held[i].n == want) tile_upload_as(GPU_TEXELS_TERRAIN_KEPT, t, held[i].bytes, held[i].n), given = 1;
+        else other = 1;
+        i++;
+    }
+    /* (another address inside this texture's storage, or one before it whose bytes reach into it: that storage is this
+       texture's now) */
+    overlaps = (i < assets_tiles_pending && held[i].dst < t->gpu + want) ||
+               (i > 0 && held[i - 1].dst != t->gpu && held[i - 1].dst + held[i - 1].n > t->gpu);
     os_rwlock_unlock_shared(&held_lock);
+    if (overlaps && want) {
+        os_rwlock_lock(&held_lock);
+        held_drop_overlapping(t->gpu, t->gpu + want, t->gpu);
+        os_rwlock_unlock(&held_lock);
+    }
     if (given) os_atomic_inc(&n_tile_kept_given);
     if (other) os_atomic_inc(&n_tile_kept_other);
 }
@@ -469,8 +519,46 @@ static void tile_upload_as(uint32_t source, const nvn_tex *t, const uint8_t *src
                 (unsigned long long)t->gpu, t->d.width, t->d.height, t->d.depth, t->d.format, (unsigned long long)t->L.size);
 }
 
-/* ---- the font glyph cache ---- */
+/* ---- the text boxes' glyph textures ----
+   A text box (nn::ui2d TextBox) draws from its own R8 glyph texture. ui_text_box_glyphs_update (f_80e6e0e0, the box in
+   x0) plots only when the box is dirty: a relayout raises pane flag 0x100000, and the update then resets the texture's
+   packer and plots every glyph again (ui_text_glyphs_rebuild); +0x180 bit 7 plots through ui_text_glyphs_plot. Both are
+   called only from the update, and font_plot_caller_d, which tail-calls the plot, only from them (its functor,
+   font_plot_caller_c, is made only in them): when the update returns, every plot of the call is done, before the draw
+   that samples the texture is recorded. The cells of the call are joined into one rectangle per texture there and go
+   up as one upload (on the console a plot is CPU stores into the mapped pool and costs the GPU nothing; here an upload
+   is a submission). */
+enum { GLYPH_PENDING = 4 };
 static _Thread_local struct { int in_pack, in_plot, have; uint32_t x, y, w, h; } gl;
+static _Thread_local struct {   /* (this thread's update: the textures it plotted into, each with its rectangle) */
+    int depth, n;
+    struct { uint64_t storage; uint32_t stride, x0, y0, x1, y1; } t[GLYPH_PENDING];
+} gp;
+
+static void glyph_upload(uint64_t storage, uint32_t stride, uint32_t x0, uint32_t y0, uint32_t x1, uint32_t y1) {
+    nvn_tex t;
+    if (!nvn_tex_live_at(storage, &t) || stride < t.d.width) {
+        if (os_atomic_inc(&n_glyph_notex) <= 5)
+            hos_log("assets: glyph: no texture at %#llx (stride %u)", (unsigned long long)storage, stride);
+        return;
+    }
+    if (x1 > t.d.width) x1 = t.d.width;
+    if (y1 > t.d.height) y1 = t.d.height;
+    if (x0 >= x1 || y0 >= y1) return;
+    NVNcopyRegion r = {(int)x0, (int)y0, 0, (int)(x1 - x0), (int)(y1 - y0), 1};
+    rx_direct()->texels(GPU_TEXELS_GLYPH, &t, 0, 0, &r, GP(storage + (uint64_t)y0 * stride + x0), stride, 0);
+    os_atomic_inc(&n_glyph_uploads);
+}
+
+/* ui_text_box_glyphs_update (box, ...): its textures' rectangles go up when it returns */
+PATCH_FUNC(0x80e6e0e0, word(0xd503237f), body(0x73572a17640dc9d2), aapcs, x0, assets_glyph_update, orig, as(x0, box)) {
+    if (gp.depth++ == 0) gp.n = 0;
+    const uint64_t r = guest_orig(orig, box);
+    if (--gp.depth == 0 && gp.n) os_atomic_inc(&n_glyph_updates);
+    if (gp.depth == 0)
+        for (int i = 0; i < gp.n; i++) glyph_upload(gp.t[i].storage, gp.t[i].stride, gp.t[i].x0, gp.t[i].y0, gp.t[i].x1, gp.t[i].y1);
+    return r;
+}
 PATCH_FUNC(0x8152f540, word(0xb941400c), body(0xab2b6fd8adce95a6), aapcs, x0, assets_glyph_pack,
            orig, as(x1, px), as(x2, py), as(w3, w), as(w4, h)) {   /* the shelf packer (cache, &x, &y, w, h) */
     if (gl.in_pack || !gl.in_plot || !assets_on()) return guest_orig(orig);
@@ -483,7 +571,7 @@ PATCH_FUNC(0x8152f540, word(0xb941400c), body(0xab2b6fd8adce95a6), aapcs, x0, as
 }
 static void glyph_plotted(uint64_t cache);
 PATCH_FUNC(0x81539300, word(0xd503237f), body(0xee537395c207a3f6), aapcs, x0, assets_glyph_plot,
-           orig, as(x0, cache)) {   /* nn::font's plot (cache, glyph, ...) */
+           orig, as(x0, cache)) {   /* the glyph plot (cache, glyph, ...) */
     if (gl.in_plot || !ready()) return guest_orig(orig);
     gl.have = 0;
     gl.in_plot = 1;
@@ -492,23 +580,78 @@ PATCH_FUNC(0x81539300, word(0xd503237f), body(0xee537395c207a3f6), aapcs, x0, as
     glyph_plotted(cache);
     return r;
 }
-/* the glyph the plot packed (gl), its texels to the back end */
+/* the glyph the plot packed (gl): its cell joins its texture's rectangle (a plot outside an update, which the game does
+   not make, goes up at once) */
 static void glyph_plotted(uint64_t cache) {
     if (!gl.have || !hos_guest_range(cache + 0xf0, 0x58)) return;
     const uint64_t storage = G64(cache + 0xf0);
-    const uint32_t stride = G32(cache + 0x140);
-    nvn_tex t;
-    if (!storage || !stride || !nvn_tex_live_at(storage, &t)) {
-        if (os_atomic_inc(&n_glyph_notex) <= 5)
-            hos_log("assets: glyph: no texture at %#llx (stride %u)", (unsigned long long)storage, stride);
+    const uint32_t stride = G32(cache + 0x140), rows = G32(cache + 0x144);
+    if (!storage || !stride || gl.x >= stride || gl.y >= rows) return;
+    /* (the cell's memsets: columns x..x+w+4, rows y..y+h+3) */
+    const uint32_t x0 = gl.x, y0 = gl.y, x1 = x0 + gl.w + 5 < stride ? x0 + gl.w + 5 : stride,
+                   y1 = y0 + gl.h + 4 < rows ? y0 + gl.h + 4 : rows;
+    os_atomic_inc(&n_glyphs);
+    int i = 0;
+    while (i < gp.n && gp.t[i].storage != storage) i++;
+    if (!gp.depth || i == GLYPH_PENDING) {
+        glyph_upload(storage, stride, x0, y0, x1, y1);
         return;
     }
-    const uint32_t x = gl.x, y = gl.y;
-    if (x >= t.d.width || y >= t.d.height) return;
-    uint32_t cw = gl.w + 5, ch = gl.h + 4;   /* (the cell's memsets: columns x..x+w+4, rows y..y+h+3) */
-    if (x + cw > t.d.width) cw = t.d.width - x;
-    if (y + ch > t.d.height) ch = t.d.height - y;
-    NVNcopyRegion r = {(int)x, (int)y, 0, (int)cw, (int)ch, 1};
-    rx_direct()->texels(GPU_TEXELS_GLYPH, &t, 0, 0, &r, GP(storage + (uint64_t)y * stride + x), stride, 0);
-    os_atomic_inc(&n_glyphs);
+    if (i == gp.n) {
+        gp.n++;
+        gp.t[i].storage = storage, gp.t[i].stride = stride, gp.t[i].x0 = x0, gp.t[i].y0 = y0, gp.t[i].x1 = x1, gp.t[i].y1 = y1;
+        return;
+    }
+    if (x0 < gp.t[i].x0) gp.t[i].x0 = x0;
+    if (y0 < gp.t[i].y0) gp.t[i].y0 = y0;
+    if (x1 > gp.t[i].x1) gp.t[i].x1 = x1;
+    if (y1 > gp.t[i].y1) gp.t[i].y1 = y1;
+}
+
+/* ui_text_box_set_string (box, text, bytes, page): keeps the pointer (+0xf0) and the length (+0x124), no copy, and
+   raises the box's relayout (pane flag 0x20000, then ui_pane_changed_notify and f_8154d5f0/f_8154d3c0) whatever the
+   text; the relayout ends in a rebuild of the box's glyphs. The Options screen's button rows
+   (ui_option_button_row_refresh) set the same message every frame, so their boxes were laid out and plotted every frame.
+   A whole-text set (page -1) of the text the box already holds goes the way the setter goes when the flag is already
+   raised: the pointer and length stored (unchanged), +0x180 bit 9 set, 1 returned, nothing raised. "The text it already
+   holds": the same pointer and length in the box, and the same bytes as at the last set that went through for this
+   box and pane (a hash, kept here: the setter does not copy, so a buffer written again in place is a new text). An
+   entry goes when its box is finalized (f_8152a290). */
+enum { SET_TEXTS = 1024 };
+static struct { uint64_t box, pane, text, hash; uint32_t bytes; } set_text[SET_TEXTS];
+static os_mutex set_text_lock = OS_MUTEX_INIT;
+static unsigned set_text_slot(uint64_t box) { return (unsigned)((box >> 4) * 0x9E3779B97F4A7C15ull >> 54) & (SET_TEXTS - 1); }
+static uint64_t text_hash(uint64_t text, uint32_t bytes) {
+    const uint8_t *p = (const uint8_t *)GP(text);
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (uint32_t i = 0; i < bytes; i++) h = (h ^ p[i]) * 0x100000001b3ull;
+    return h;
+}
+PATCH_FUNC(0x80459680, word(0xd503237f), body(0xad1fc6ba2239449c), aapcs, x0, assets_text_set, orig, as(x0, box),
+           as(x1, text), as(w2, bytes), as(w3, page)) {
+    if ((int32_t)page != -1 || !assets_on() || !hos_guest_range(box, 0x188) || !text || !hos_guest_range(text, bytes))
+        return guest_orig(orig, box, text, bytes, page);
+    const uint64_t pane = G64(box + 8), h = text_hash(text, bytes);
+    const unsigned s = set_text_slot(box);
+    os_mutex_lock(&set_text_lock);
+    const int same = pane && G64(box + 0xf0) == text && G32(box + 0x124) == bytes && set_text[s].box == box &&
+                     set_text[s].pane == pane && set_text[s].text == text && set_text[s].bytes == bytes && set_text[s].hash == h;
+    os_mutex_unlock(&set_text_lock);
+    if (same) {
+        G32(box + 0x180) |= 0x200;
+        os_atomic_inc(&n_text_same);
+        return 1;
+    }
+    const uint64_t r = guest_orig(orig, box, text, bytes, page);
+    os_mutex_lock(&set_text_lock);
+    set_text[s].box = box, set_text[s].pane = pane, set_text[s].text = text, set_text[s].bytes = bytes, set_text[s].hash = h;
+    os_mutex_unlock(&set_text_lock);
+    return r;
+}
+/* the box finalized: its entry goes */
+PATCH_AT(0x8152a290, word(0xd503237f), before, none, assets_text_box_final, as(x0, box)) {
+    const unsigned s = set_text_slot(box);
+    os_mutex_lock(&set_text_lock);
+    if (set_text[s].box == box) set_text[s].box = 0;
+    os_mutex_unlock(&set_text_lock);
 }

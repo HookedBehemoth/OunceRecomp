@@ -25,12 +25,14 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
 
 int hos_mouse_take(int32_t *dx, int32_t *dy);                                   /* runtime/media/display_sdl.c */
 void hos_mouse_give_back(int32_t dx, int32_t dy);                               /* runtime/media/display_sdl.c */
+int hos_input_mouse_camera(int32_t *dx, int32_t *dy);                           /* runtime/nn_hid.c: recorded, replayed */
 extern double hos_mouse_sens;
 
 /* the player camera, the fields used here (may_alias: the lifted code reaches them through other types, and the host's C
@@ -52,6 +54,7 @@ _Static_assert(offsetof(OotPlayerCamera, pitch_limit) == 0x178 && offsetof(OotPl
 
 static volatile int64_t last_hook_ns;
 static volatile int64_t last_camera;
+static volatile int64_t state_camera;   /* (the player camera last updated, native or not) */
 static long long applied, cameras_seen;
 
 
@@ -70,6 +73,7 @@ static int looks_like_camera(const OotPlayerCamera *cam) {
 /* after f_80644c80's first instruction (x0: the player camera), on the game's thread */
 PATCH_AT(0x80644c80, word(0xd503237f), after, none, hos_mouse_camera, as(x0, camera)) {   /* hint #27 (PACIBSP) */
     OotPlayerCamera *cam = camera ? (OotPlayerCamera *)A64_PTR(camera) : NULL;
+    if (cam && looks_like_camera(cam)) os_atomic_store(&state_camera, (int64_t)camera);   /* (game_state_text) */
     if (!cam || !native_on() || !looks_like_camera(cam)) return;
     /* Only while it is the view: following Link (3) or turned by the player (4). Aiming the slingshot in first person
        leaves this camera updating with its state 0 while another one draws (traced at Hyrule Castle); shops are reported
@@ -95,7 +99,7 @@ PATCH_AT(0x80644c80, word(0xd503237f), after, none, hos_mouse_camera, as(x0, cam
     if (os_atomic_xchg(&last_camera, (int64_t)camera) != (int64_t)camera && cameras_seen++ < 8)
         hos_log("mouse native: the player camera at %#llx turns with the mouse", (unsigned long long)camera);
     int32_t dx, dy;
-    if (!hos_mouse_take(&dx, &dy) || (!dx && !dy)) return;
+    if (!hos_input_mouse_camera(&dx, &dy) || (!dx && !dy)) return;
     const double k = DEG_PER_COUNT * hos_mouse_sens;
     float y = cam->yaw - (float)(dx * k), p = cam->pitch + (float)((invert_y() ? -dy : dy) * k);
     const float lo = cam->pitch_limit[0], hi = cam->pitch_limit[1];
@@ -118,4 +122,22 @@ int game_mouse_camera(void) {
     const int captured = hos_mouse_take(&dx, &dy);   /* (only to know the capture: the motion is the camera's) */
     if (dx || dy) hos_mouse_give_back(dx, dy);
     return captured ? 1 : 0;
+}
+
+/* (runtime/game_hooks.h) the game's state for an input recording's checks: the player camera's yaw and pitch, which the
+   check compares, then after a '|' the sum of its other floats of a plausible size (its eye, target and the rest, which
+   follow Link; a word of a guest address is no such float), reported only: one of them differed between two replays
+   from their start; 0 before a player camera ran */
+int game_state_text(char *out, size_t cap) {
+    const uint64_t camera = (uint64_t)os_atomic_load(&state_camera);
+    if (!camera || !hos_guest_range(camera, 0x300)) return 0;
+    const OotPlayerCamera *cam = (const OotPlayerCamera *)A64_PTR(camera);
+    const float *f = (const float *)cam;
+    double sum = 0;
+    for (int i = 0; i < 0x300 / 4; i++) {
+        const float v = f[i], a = fabsf(v);
+        if (isfinite(v) && a > 1e-3f && a < 1e5f) sum += v;
+    }
+    snprintf(out, cap, "camera yaw %.4f pitch %.4f | sum %.4f", (double)cam->yaw, (double)cam->pitch, sum);
+    return 1;
 }

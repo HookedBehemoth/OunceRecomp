@@ -169,7 +169,7 @@ static struct {   /* counters (under mu, or read racily for the log) */
     uint64_t calls, transient, spliced, unspliced, stale, frees, freed_slot, unseen_free, made, evicted, game_offset,
         same_shape, other_shape, parked, handed_back, released, park_full, quantized, drained, blockless, stolen,
         evicted_young, class_up, class_down, class_kept, given, given_noid, given_other,
-        slot_told, slot_untold, sized, sized_up;
+        slot_told, slot_untold, sized, sized_up, blocks;
 } n;
 static uint64_t last_n_calls, last_n_spliced, last_n_inits, last_n_dta_inits, last_n_made, last_frame_log;
 extern volatile int64_t nvn_texture_inits;   /* (nvn_native.c) */
@@ -553,34 +553,75 @@ static int by_off(const void *a, const void *b) {
    rest from the bottom up: the many small targets that come and go with the dynamic resolution then do not cut up the
    room the 16-24 MB maps need (with one end, the scene route placed 48 maps outside the slots for want of one gap) */
 #define BIG_SLOT (8ull << 20)
-/* an aligned gap of cap bytes between the slots (the lowest; for a large slot the highest); idle slots (free 8 presents; with none of those left, free
-   REUSE_AFTER presents) go, least recently used first, until one is found. ~0: none */
+/* The back end backs the range in blocks of GPU_TRANSIENT_BLOCK, each allocated when the first slot is placed in it
+   (renderer/vk_vma.cpp): a slot never crosses a block's edge, a gap in a block already backed is taken first, and slots idle
+   for IDLE_BEFORE_BLOCK presents go before a new block is taken. So the device memory follows the targets' working set (521
+   MB at most in 214 s of play) instead of the whole range (twice the game's pool: 1,374 MB at a 4K picture), and the
+   range, address space only, still leaves the dynamic resolution's sizes their gaps. A target larger than a block goes
+   outside the slots (memory of its own). */
+#define IDLE_BEFORE_BLOCK 120
+static uint64_t backed;   /* (bit b: block b of the range has had a slot: the back end backs it) */
+static int blk(uint64_t off) { return (int)((off - lo) / GPU_TRANSIENT_BLOCK); }
+static uint64_t blk_lo(int b) { return lo + (uint64_t)b * GPU_TRANSIENT_BLOCK; }
+static int blk_ok(int b, int backed_only) { return !backed_only || (b < 64 && (backed >> b & 1)); }
+/* where a slot of cap bytes goes in the gap [at, end): the lowest place (a large slot: the highest) inside one block (one
+   backed already: backed_only); ~0: none */
+static uint64_t fit(uint64_t at, uint64_t end, uint64_t cap, uint64_t align, int backed_only) {
+    if (cap < BIG_SLOT) {
+        for (uint64_t p = (at + align - 1) & ~(align - 1); p + cap <= end;) {
+            const int b = blk(p);
+            if (blk(p + cap - 1) == b && blk_ok(b, backed_only)) return p;
+            p = (blk_lo(b + 1) + align - 1) & ~(align - 1);
+        }
+        return ~0ull;
+    }
+    if (end < at + cap) return ~0ull;
+    for (uint64_t q = (end - cap) & ~(align - 1); q >= at;) {
+        const int b = blk(q + cap - 1);
+        if (blk(q) == b && blk_ok(b, backed_only)) return q;
+        if (blk_lo(b) < at + cap) return ~0ull;
+        q = (blk_lo(b) - cap) & ~(align - 1);
+    }
+    return ~0ull;
+}
+/* an aligned gap of cap bytes between the slots (the lowest; for a large slot the highest), in a backed block first; idle
+   slots go, least recently used first, until one is found: those idle IDLE_BEFORE_BLOCK presents before a new block is
+   taken, then (no gap in any block) those free 8 presents, and with none of those left, free REUSE_AFTER presents. ~0: none */
 static uint64_t place(uint64_t cap, uint64_t align) {
     static const uint64_t *order[MAX_SLOTS];
-    uint64_t idle = 8;   /* (then REUSE_AFTER, when no slot that old is left: the range is full) */
+    if (cap > GPU_TRANSIENT_BLOCK) return ~0ull;
+    uint64_t idle = IDLE_BEFORE_BLOCK;   /* (then 8, then REUSE_AFTER, when no slot that old is left: the range is full) */
     for (;;) {
         for (int i = 0; i < nslots; i++) order[i] = &slots[i].off;
         qsort(order, (size_t)nslots, sizeof *order, by_off);
-        uint64_t at = lo, best = ~0ull;
-        for (int i = 0; i <= nslots; i++) {
-            at = (at + align - 1) & ~(align - 1);
-            const uint64_t end = i < nslots ? *order[i] : hi;
-            if (at + cap <= end) {
-                if (cap < BIG_SLOT) return at;
-                best = (end - cap) & ~(align - 1);   /* (>= at: at is aligned) */
-            }
-            if (i < nslots) {
-                const Slot *s = (const Slot *)((const char *)order[i] - offsetof(Slot, off));
-                if (s->off + s->cap > at) at = s->off + s->cap;
+        uint64_t got = ~0ull;
+        for (int pass = idle == IDLE_BEFORE_BLOCK ? 0 : 1; pass < 2 && got == ~0ull; pass++) {
+            if (pass == 1 && idle == IDLE_BEFORE_BLOCK) break;
+            uint64_t at = lo;
+            for (int i = 0; i <= nslots; i++) {
+                const uint64_t end = i < nslots ? *order[i] : hi;
+                const uint64_t p = fit(at, end, cap, align, pass == 0);
+                if (p != ~0ull) {
+                    got = p;
+                    if (cap < BIG_SLOT) break;   /* (the lowest; a large slot keeps looking for the highest) */
+                }
+                if (i < nslots) {
+                    const Slot *s = (const Slot *)((const char *)order[i] - offsetof(Slot, off));
+                    if (s->off + s->cap > at) at = s->off + s->cap;
+                }
             }
         }
-        if (best != ~0ull) return best;
+        if (got != ~0ull) {
+            const int b = blk(got);
+            if (b < 64 && !(backed >> b & 1)) backed |= 1ull << b, n.blocks++;
+            return got;
+        }
         int lru = -1;
         for (int i = 0; i < nslots; i++)
             if (!slots[i].block && slots[i].last_frame + idle <= frame && (lru < 0 || slots[i].last_frame < slots[lru].last_frame))
                 lru = i;
         if (lru < 0 && idle > REUSE_AFTER) {
-            idle = REUSE_AFTER;
+            idle = idle == IDLE_BEFORE_BLOCK ? 8 : REUSE_AFTER;   /* (from 8 on: any block) */
             continue;
         }
         if (lru < 0) return ~0ull;
@@ -983,13 +1024,14 @@ void rt_slots_frame(void) {
             (unsigned long long)n.released, (unsigned long long)n.park_full, (unsigned long long)n.drained,
             (unsigned long long)n.quantized, (unsigned long long)n.blockless, (unsigned long long)n.stolen);
     hos_log("rt slots: transient pool: %llu MB of %llu held at a present at most since the last line (%llu since the start: slots "
-            "in use, parked, or used within %d presents); %llu slots evicted before 8 idle presents, %llu targets placed outside the slots; shadow "
+            "in use, parked, or used within %d presents), %llu MB backed (blocks of %llu MB with a slot); %llu slots evicted before 8 idle presents, %llu targets placed outside the slots; shadow "
             "classes: %llu sizes changed, %llu up, %llu down, %llu kept by hysteresis; targets given to the back end by their "
             "entry's object %llu (%llu entries with no registered object yet, %llu with an object over other storage), slots told "
             "%llu (%llu textures in the range at no slot), slots sized %llu (%llu by the device's need, larger than the "
             "game's; %lld textures of another format or target than their slot was sized for)",
             (unsigned long long)(held_peak_block >> 20), (unsigned long long)((hi - lo) >> 20), (unsigned long long)(held_peak >> 20),
-            REUSE_AFTER, (unsigned long long)n.evicted_young, (unsigned long long)n.game_offset, (unsigned long long)n.quantized,
+            REUSE_AFTER, (unsigned long long)(n.blocks * GPU_TRANSIENT_BLOCK >> 20), (unsigned long long)(GPU_TRANSIENT_BLOCK >> 20),
+            (unsigned long long)n.evicted_young, (unsigned long long)n.game_offset, (unsigned long long)n.quantized,
             (unsigned long long)n.class_up, (unsigned long long)n.class_down, (unsigned long long)n.class_kept,
             (unsigned long long)n.given, (unsigned long long)n.given_noid, (unsigned long long)n.given_other,
             (unsigned long long)n.slot_told, (unsigned long long)n.slot_untold, (unsigned long long)n.sized,

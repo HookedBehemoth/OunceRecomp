@@ -100,6 +100,22 @@ static void delete_tree(const char *p) {
     os_dir_close(d);
     os_rmdir(p);
 }
+/* The folders of the save folder the game reads (nn_fs.c's mounts: save/, temp/ and cache/), copied to `to` afresh. Only
+   these: the save folder is the data folder in a window run, which also holds the recordings themselves (<game>/rec/), the
+   golden runs and the pictures, and a whole copy nested each recording inside itself */
+static int copy_saves(const char *from, const char *to) {
+    static const char *const parts[] = {"save", "temp", "cache"};
+    delete_tree(to);
+    if (os_mkdir(to) && !is_dir(to)) return 0;
+    int ok = 1;
+    for (unsigned i = 0; i < sizeof parts / sizeof *parts; i++) {
+        char a[OS_PATH_MAX], b[OS_PATH_MAX];
+        snprintf(a, sizeof a, "%s/%s", from, parts[i]);
+        snprintf(b, sizeof b, "%s/%s", to, parts[i]);
+        if (is_dir(a)) ok &= copy_tree(a, b);
+    }
+    return ok;
+}
 /* Saves live in the game folder's user/ when it has one (the builder makes it), so the folder holds the whole
    game; else in the data folder's ounce/ (os_data_home: ~/.local/share/ounce, %LOCALAPPDATA%\ounce). --user still
    wins. Either folder holds every title's saves apart, in save/<program id>/ (nn_fs.c). */
@@ -225,9 +241,8 @@ static int game_main(int argc, char **argv) {
                 if (*p == '/') { *p = 0; os_mkdir(dir); *p = '/'; }
             os_mkdir(dir);
             snprintf(user, sizeof user, "%s/user", dir);
-            delete_tree(user);
             hos_log("hid: input record: save folder %s %s %s", hos_user_dir,
-                    copy_tree(hos_user_dir, user) ? "copied to" : "NOT fully copied to", user);
+                    copy_saves(hos_user_dir, user) ? "copied to" : "NOT fully copied to", user);
         }
     }
     void hos_commit_init(void);
@@ -256,7 +271,7 @@ static int game_main(int argc, char **argv) {
     {   /* (runtime) The game's frame follows the window (games/oot/patches/oot_probes.c's rows): its pixels are the window's (at most
            3840 x 2160's count, the shape kept) and the main camera, HUD and movies take its shape; a resize, once settled,
            sizes the frame again (runtime/media/display_sdl.c). The game draws its frame into a corner of its picture (the window
-           textures), so the picture is made once as large as any frame: the monitor's size, at least 3840 x 2160. With
+           textures), so the picture is made once as large as any frame: the screen's size (below). With
            an aspect setting or an explicit Output resolution (output_res) the frame is the game's instead:
            its picture takes that shape (or the window's) at the output's height, and a resize letterboxes it.
            Wider than 16:9 the HUD, menus and movies keep the middle 16:9; narrower they fill the frame's width. */
@@ -269,6 +284,8 @@ static int game_main(int argc, char **argv) {
         } else {
             ww = 1920, wh = 1080;   /* (the headless image's) */
         }
+        extern int hos_boot_window_w, hos_boot_window_h;   /* (nn_hid.c: an input recording's window_size) */
+        hos_boot_window_w = ww, hos_boot_window_h = wh;
         float want = e ? (float)setting_float(SET_ASPECT) : (float)ww / (float)wh;
         hos_native_scene = setting_bool(SET_SCENE_NATIVE);
         hos_fix_res = setting_bool(SET_FIX_RES);
@@ -278,7 +295,18 @@ static int game_main(int argc, char **argv) {
         int hos_output_res_set(void);   /* (runtime/nn_applet.c: an Output resolution was chosen) */
         const double game = 16.0 / 9.0;
         if (!e && !hos_output_res_set()) {
-            const unsigned pw = (unsigned)(dw > 3840 ? dw : 3840), ph = (unsigned)(dh > 2160 ? dh : 2160);
+            /* (the picture holds the largest frame: the screen's (the window fullscreen), or the window's when larger or
+               headless, at least 1920 x 1080, and at most 3840 x 2160's pixels, the shape kept, as the frame is
+               (game_frame_size). It was at least 3840 x 2160: three 33 MB window textures and a render-target pool
+               scaled for 4K (687 MB, the transient pool twice that) for a 1280 x 720 window on a 1440p screen. A frame
+               larger than the picture (the window moved to a larger second screen) is held to it) */
+            unsigned pw = (unsigned)(dw > ww ? dw : ww), ph = (unsigned)(dh > wh ? dh : wh);
+            if (pw < 1920) pw = 1920;
+            if (ph < 1080) ph = 1080;
+            if ((double)pw * ph > 3840.0 * 2160.0) {
+                const double r = (double)pw / ph;
+                ph = (unsigned)(sqrt(3840.0 * 2160.0 / r) / 8) * 8, pw = (unsigned)(ph * r / 8) * 8;
+            }
             hos_wide_out = (uint64_t)ph << 32 | pw;
             hos_wide_scene = (uint64_t)(ph * 3 / 4) << 32 | (pw * 3 / 4);
             hos_aspect_ratio = want;

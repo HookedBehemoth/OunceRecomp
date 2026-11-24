@@ -19,6 +19,7 @@ void texdata_line(char *out, size_t cap);
 extern volatile long assets_tiles_pending;
 extern volatile long assets_tilelog;   /* (M6f: debug.tilelog, a diagnosis) */
 void assets_texture_init(const void *nvn_texture);   /* (an nvn_tex) */
+void assets_pool_finalized(uint64_t gpu, uint64_t size);
 /* passes.c : the job recorder's entry in direct mode (eng_jobs.c): 1 = take the game's early return */
 int passes_recorder(uint64_t key);
 /* patch_log.c : the game patches' counters, every 600 presents (nvn_native.c's present, direct mode) */

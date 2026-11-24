@@ -11,10 +11,20 @@ void mesh_binds_log(double frames);
 void mesh_system_log(double frames);
 void sky_lut_log(double frames);
 void layer_ahead_log(double frames);
+void cull_lists_ab_log(double frames);
+void depth_grid_log(double frames);
+void gpu_readers_log(double frames);
+void vfx_particles_log(double frames);
 
 void patches_frame(void) {
     static long long presents;
     if (++presents % 600) return;
+    /* (the A/B switches since the shared memory model, each when on: debug.cullgpureset, debug.depthgridgpu,
+       debug.gpureaders, debug.vfxgpu) */
+    cull_lists_ab_log(600);
+    depth_grid_log(600);
+    gpu_readers_log(600);
+    vfx_particles_log(600);
     static int on = -1;
     if (on < 0) on = hos_log_switch(SET_DBG_LOGPATCH);
     if (!on) return;

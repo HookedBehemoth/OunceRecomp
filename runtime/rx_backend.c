@@ -99,6 +99,7 @@ void rx_load(void) {
     DIRECT_FN(host_event, "gpu_host_event")
     DIRECT_FN(texture_cached, "gpu_texture_cached")
     DIRECT_FN(vram_free, "gpu_vram_free")
+    DIRECT_FN(vram_textures, "gpu_vram_textures")
     DIRECT_FN(measure, "gpu_measure")
 #undef DIRECT_FN
     if (!(renderer_init = (mkwvk_init_fn)os_lib_sym(renderer_module, "mkwvk_init"))) hos_fatal(NULL, "rx: %s has no mkwvk_init", kDirectLib);

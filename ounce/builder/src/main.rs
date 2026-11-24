@@ -59,10 +59,11 @@ const HELP: &str = "ounce <command> ...
   build <game> --out <dir> --dump <file.nup|folder> [--quality fast|high]
                                          a portable player's game folder made from a dump
   run <game> [--headless] [--seconds N] [--record R | --replay R] [--bench N] [--shots N] [--name N]
-            [--build <game folder>] [--set key=value]... [--superluminal <capture>]
+            [--build <game folder>] [--like <run folder>] [--set key=value]... [--superluminal <capture>]
                                          the game from its build (or a player's game folder, with its romfs/); runs
                                          write work/<game>/runs/<name>/; --set gives a setting for this run
                                          (e.g. fs.overlay=<folder>; the game's --list-settings lists them);
+                                         --like: an earlier run's settings and frame size (from its log)
                                          --superluminal: a Superluminal CPU capture of the run (paths.superluminal)
   test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
@@ -194,7 +195,7 @@ fn exclusive_flags(argv: &mut Vec<String>) {
                 argv.drain(k..k + 2);
             }
             // (a flag's value is never taken for one of these)
-            "--set" | "--name" | "--record" | "--replay" | "--out" | "--dump" | "--build" | "--scene" | "--size" | "--frames" | "--census" => k += 2,
+            "--set" | "--name" | "--record" | "--replay" | "--out" | "--dump" | "--build" | "--like" | "--scene" | "--size" | "--frames" | "--census" => k += 2,
             _ => k += 1,
         }
     }
