@@ -233,7 +233,11 @@ class Ptcl:
         return out
 
     def emitter(self, p):
+        # +0x58/+0x60/+0x68 a one-entry table like the renderer's: name '_0' -> the compute container key (u64)
+        cn, cv, cnt = self.q(p + 0x58), self.q(p + 0x60), self.u(p + 0x70)
+        compute = [self.q(cv + 8 * i) for i in range(cnt)] if cv and cnt < 8 else []
         e = {'name': self.s(p), 'at': p, 'channels': [self.channel(c) for c in self.ptrs(p + 0x08)],
+             'compute': ['%016x' % v for v in compute],
              'list18': len(self.ptrs(p + 0x18)), 'list28': len(self.ptrs(p + 0x28)),
              # +0x18 the emitter-instance channels (the s11 block), +0x28 the particle channels (the record layout)
              'instance_channels': [self.channel(c) for c in self.ptrs(p + 0x18)],
@@ -280,9 +284,22 @@ class Ptcl:
                 if not bn: continue    # (10 files have an empty +0x60 slot: compute only, no draw program)
                 names = [self.cstr(self.q(self.q(p + 0x10) + 8 * i)) for i in range(n)] if self.q(p + 0x10) else []
                 hashes = [self.q(self.q(p + 0x20) + 8 * i) for i in range(n)] if self.q(p + 0x20) else []
+                # +0x18: u32 per key (the keys are sorted as strings): the BNSH variation index of that key
+                index = [self.u(self.q(p + 0x18) + 4 * i) for i in range(n)] if self.q(p + 0x18) else []
                 out.append({'slot': slot, 'bnsh': bn, 'size': size, 'keys': list(zip(names, hashes)),
+                            'index': index, 'by_name': {nm: index[i] for i, nm in enumerate(names) if index},
                             'name': self.s(p + 0x38)})
         return out
+
+    def variation_index(self, value_hex, slot=0x60):
+        """A renderer's variation value (u64, as ptcl prints it in hex) -> the BNSH variation index in the file's draw
+        (0x60) or compute (0x70) container: the container's key names are the u64s in decimal, +0x18 their indices"""
+        if not hasattr(self, '_sc'): self._sc = self.shader_containers()
+        for sc in self._sc:
+            if sc['slot'] == slot:
+                i = sc['by_name'].get(str(int(value_hex, 16)))
+                if i is not None: return i
+        return None
 
     def meshes(self):
         out = []
@@ -316,7 +333,41 @@ def name_channels(eset_or_emitter_name, modules, channels, ids):
             if c: c['name'] = s.split('/', 1)[1]
 
 
-def dump(path, verbose=False, ids=(), extract=None):
+# A Vfx2ParticleRenderer's variation names: '_0' is the emitter's main pass (Navi: full-res rt 60; fish and insects:
+# the scene list or a 960x540 pass), '_1' a second pass of the same instance (Navi and fish: the half-res rt 50; the
+# sky cloud: the 128x128 rt 4). Inferred: the main pass is the channel DrawPass/DrawPass (f_81290e30, +0x38).
+PASS_OF_VARIATION = {'_0': 'main pass', '_1': 'second pass'}
+
+# Render state from the renderer's channels, as RendererModuleVfx2ParticleResource's init (f_8128e0c0) builds its
+# nn::gfx states (the same code in the HistoricalStripe1/2 and StripeConnection inits). The channel values
+# (RenderSettings/BlendType, ZBufferTestPassType, DisplaySurfaceType) are not located in the files yet (their hashes
+# are not CityHash64 of "<emitter>/<path>"), so these maps are for a value once it is known.
+#   BlendType -> (src colour, dst colour, colour op, src alpha, dst alpha, alpha op), Vulkan names; any other value
+#   leaves the target's factors zero. IsBlendEnabled sets the enable bit.
+BLEND_TYPES = {0: ('SRC_ALPHA', 'ONE_MINUS_SRC_ALPHA', 'ADD', 'ONE', 'ONE_MINUS_SRC_ALPHA', 'ADD'),     # normal
+               1: ('SRC_ALPHA', 'ONE', 'ADD', 'ONE', 'ONE', 'ADD'),                                     # additive
+               2: ('SRC_ALPHA', 'ONE', 'REVERSE_SUBTRACT', 'ONE', 'ONE', 'REVERSE_SUBTRACT'),           # subtractive
+               3: ('ZERO', 'SRC_COLOR', 'ADD', 'ZERO', 'SRC_COLOR', 'ADD'),                             # multiply
+               4: ('ONE_MINUS_DST_COLOR', 'ONE', 'ADD', 'ONE_MINUS_DST_COLOR', 'ONE', 'ADD'),           # screen
+               5: ('ONE', 'ONE_MINUS_SRC_ALPHA', 'ADD', 'ONE', 'ONE_MINUS_SRC_ALPHA', 'ADD')}           # premultiplied
+#   ZBufferTestPassType -> compare op (values >= 8: NEVER); IsZBufferTestEnabled / IsZBufferWriteEnabled the enables
+Z_TEST_PASS = ['NEVER', 'ALWAYS', 'EQUAL', 'NOT_EQUAL', 'LESS', 'LESS_OR_EQUAL', 'GREATER', 'GREATER_OR_EQUAL']
+#   DisplaySurfaceType -> cull mode (0 both faces drawn, 1 front only, 2 back only)
+DISPLAY_SURFACE_CULL = {0: 'NONE', 1: 'BACK', 2: 'FRONT'}
+
+
+def stage_keys(blob, p, idx, slot=0x60):
+    """The renderer's code keys (FNV-1a 64 of the 0xd8 control bytes, then the code; tools/dump/pass_manifest.py) of
+    one variation's stages, VS/FS (or the compute stage), as the drawlog prints them. Pure Python: slow."""
+    import bfsha, pass_manifest
+    sc = [s for s in p.shader_containers() if s['slot'] == slot][0]
+    pr = bfsha.Bnsh(blob, sc['bnsh']).variation(idx)
+    order = ('compute',) if slot == 0x70 else ('vertex', 'fragment')
+    return ['%016x' % pass_manifest.code_key(pr['stages'][s]['ctrl'], pr['stages'][s]['code'])
+            for s in order if s in pr['stages']]
+
+
+def dump(path, verbose=False, ids=(), extract=None, keys=False):
     esets, tex, blob = load_outer(open(path, 'rb').read())
     p = Ptcl(blob)
     print(f'{os.path.basename(path)}: {p.type_name}, {len(blob)} bytes, sections '
@@ -346,6 +397,16 @@ def dump(path, verbose=False, ids=(), extract=None):
                 print(f'      renderer {r["type"]} (id {r["type_id"]:#x}): {named}')
                 for k, ent in r.get('tables', {}).items():
                     print(f'        {k}: ' + ', '.join(f'{n}={tex.get(int(v), v) if v.isdigit() else v}' for n, v in ent))
+                for n, v in r.get('tables', {}).get('variations', []):
+                    idx = p.variation_index(v)
+                    line = f'        draw {n} ({PASS_OF_VARIATION.get(n, "?")}): draw variation {idx}'
+                    if keys and idx is not None: line += ' codes ' + '/'.join(stage_keys(blob, p, idx))
+                    print(line)
+            for v in e['compute']:
+                idx = p.variation_index(v, 0x70)
+                line = f'      compute: variation {idx}'
+                if keys and idx is not None: line += ' code ' + '/'.join(stage_keys(blob, p, idx, 0x70))
+                print(line)
             if verbose:
                 for key in ('instance_channels', 'particle_channels'):
                     print(f'      {key}: ' + ', '.join(f'+0x{c["offset"]:x} {TYPE_NAMES.get(c["type"], c["type"])}'
@@ -388,4 +449,4 @@ if __name__ == '__main__':
         census(a[1]); sys.exit()
     ids = load_names(a[a.index('--names') + 1]) if '--names' in a else []
     ex = a[a.index('--extract') + 1] if '--extract' in a else None
-    dump(a[0], '-v' in a, ids, ex)
+    dump(a[0], '-v' in a, ids, ex, '--keys' in a)

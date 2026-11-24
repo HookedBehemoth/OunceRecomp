@@ -1,6 +1,7 @@
 # VFX (NintendoWare Vfx3 particles)
 
-State: 2026-11-24, second slice (channel values, the Glow programs decompiled, the record layout). **C** = confirmed (read in the game code, the files or a capture), **I** = inferred.
+State: 2026-11-25, slice 9 (variation index as data, the render-state channels and their decoding, Kokiri's programs
+matched); earlier: channel values, the Glow programs decompiled, the record layout. **C** = confirmed (read in the game code, the files or a capture), **I** = inferred.
 Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog + blockdump). Tool:
 `tools/dump/ptcl.py`.
 
@@ -115,8 +116,14 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
     Texture1 `Gradation_Ramp_Color_01_Fc`, Texture2 `Noise_Gaussian_00_Fi`;
   - mesh: `ParticleMesh` -> the static mesh's GUID (`11920691279083616538`, the octagon).
   - +0x00 `{ptr, n=30}`: sorted u64 sub-module type hashes.
-- **Blend, depth and cull** were not found as renderer fields. Use the capture's (section 2). **I**: they are among
-  the emitter's int/bool channels.
+- **Variation values -> shader index** **C**: a variation's value is a key of the file's draw container: the container's
+  name strings are these u64s in decimal (sorted as strings), and the container's **+0x18 is a u32 array, per key, of
+  the BNSH variation index**. Navi Wait_00 (static): Glow_Outside `_0` 66498601d57eaf8a -> key 1715 -> **378**, `_1`
+  debbc43eefe8c1b2 -> 750 -> **379**; Glow_Inside `_0` 19d418a00b22e96f -> **380**, `_1` 72bff52126c6e02c -> **381**.
+  The emitter's own +0x58/+0x60/+0x68 table (one entry `_0`) is the same for the compute container. `ptcl.py` prints
+  `draw _0: draw variation N` per renderer and `compute: variation N` per emitter, `--keys` adds the code keys.
+- **Blend, depth and cull come from renderer channels** (section 2, "Render state"); their storage in the file is not
+  located yet.
 
 **Channel** (`ChannelResData`, 0x10 bytes plus an optional inline payload):
 
@@ -251,7 +258,7 @@ The particle draws are in the post chain (docs/graphics/post-chain.md): **pass 6
 |---|---|---|---|---|---|---|---|
 | 1344 | `b26602e2` | 376a150f / **85ee1d5a** | draw #1 (Glow_Outside) | half-res 960x540 | SRC_ALPHA / ONE (additive) | test on, write off | 24 indices |
 | 1346 | `88d8dec2` | fe727cd0 / **12eee547** | draw #3 (Glow_Inside) | half-res | SRC_ALPHA / ONE_MINUS_SRC_ALPHA | test on, write off | 24 |
-| 1355 | `93dc0d46` | 8988fc48 / 5df53670 | not Navi (Glow_Sphere_03_Fi + Noise_Abstract_FlowMap_00_Dst) | full-res | SRC_ALPHA / ONE | test on, write off | 4, non-indexed |
+| 1355 | `93dc0d46` | 8988fc48 / 5df53670 | Navi's trail: static `Npc_Navi_Trail_00/FairyDust_Follow_00` `_0` (variation 375; slice 9) | full-res | SRC_ALPHA / ONE | test on, write off | 4, non-indexed |
 | 1357 | `3c7a05d5` | 376a150f / **a47e0f10** | draw #0 (Glow_Outside) | full-res | SRC_ALPHA / ONE | on / off | 24 |
 | 1359 | `cdf1f603` | fe727cd0 / **45843d11** | draw #2 (Glow_Inside) | full-res | SRC_ALPHA / ONE_MINUS_SRC_ALPHA | on / off | 24 |
 
@@ -264,10 +271,43 @@ The particle draws are in the post chain (docs/graphics/post-chain.md): **pass 6
   - **The VS-key mismatch is explained:** the earlier match was against `Dm_Npc_Navi`'s own copy (`Npc_Navi_Wait_01`,
     variations 0-3), whose FS code is byte-identical but whose VS (509f5bec, 453ea5f4) is not. The VS bakes the emitter's
     constants as literals (section 5) and the two esets differ in at least one. No runtime patching. **C**
-  - How the runtime picks variation 378 from the renderer's `_0` / `_1` is not traced; the code key is the reliable
-    link.
+  - The link is data (slice 9): renderer `_0`/`_1` value -> container key -> container +0x18 index (section 1). **C**
 - **Each Glow emitter draws twice**, once per pass, with a different FS variation each time. It is the same instance:
-  the c14 address is the same. **I**: the renderer's `_0` / `_1` name the full-res and half-res variations.
+  the c14 address is the same. `_0` = 378/380 drew at full res (rt 50/60), `_1` = 379/381 at half res. **C** for Navi.
+  Across Kokiri (below) `_0` is the emitter's main pass (full-res rt 60, the scene list rt 0, or the 960x540 rt 35/39
+  passes) and `_1` a second pass of the same instance (half-res rt 50, the 128x128 rt 4 for the sky cloud, a blend-off
+  depth-writing scene draw for the falling leaves). **I**: the main pass is the channel `DrawPass/DrawPass`
+  (`vfx_renderer_res_base_init` keeps it at +0x38); the second-pass rule is not traced.
+
+### Render state **C** for the code, **I** for where the values sit in the file
+
+`vfx_particle_renderer_res_init` (`f_8128e0c0`, RendererModuleVfx2ParticleResource; HistoricalStripe1/2 and
+StripeConnection have the same code) reads these channels through the renderer's channel lookup (vfunc +0x40 int,
++0x48 bool: `"<prefix>/<path>"`, prefix from vfunc +0x2b8, found through the emitter's vfunc +0x210/+0x218) and builds
+three nn::gfx state objects the draw binds (`f_802fd650`: blend, then depth/stencil, then polygon):
+
+| Channel | Becomes |
+|---|---|
+| `RenderSettings/IsZBufferTestEnabled`, `IsZBufferWriteEnabled` (bool) | depth test / write enable |
+| `RenderSettings/ZBufferTestPassType` (int) | compare: 0 never, 1 always, 2 equal, 3 not-equal, 4 less, 5 less-equal, 6 greater, 7 greater-equal (byte table 0x0604030105020700) |
+| `RenderSettings/IsBlendEnabled` (bool) | blend enable |
+| `RenderSettings/BlendType` (int) | 0 normal (SRC_ALPHA, 1-SRC_ALPHA; alpha ONE, 1-SRC_ALPHA), 1 additive (SRC_ALPHA, ONE; alpha ONE, ONE), 2 subtractive (as 1 with REVERSE_SUBTRACT), 3 multiply (ZERO, SRC_COLOR), 4 screen (1-DST_COLOR, ONE), 5 premultiplied (ONE, 1-SRC_ALPHA) |
+| `DisplaySurfaceType/DisplaySurfaceType` (int) | cull: 0 none, 1 back (front faces drawn), 2 front |
+| `DrawPass/DrawPass` (int, base init) | +0x38 of the renderer resource (**I**: the pass) |
+| `ParticleRenderingEnabled/IsParticleRenderingEnabled` | checked by the init |
+
+Factors are Vulkan/nn::gfx numbering (they coincide). The captures fit: Glow_Outside, FairyDust, Dust, Env_Fog
+Single_Smoke = type 1; Glow_Inside, fish, insects, fog, sky cloud = type 0; every particle draw has depth test on and
+write off; cull 0 or 2 (Vk BACK) only, i.e. DisplaySurfaceType 0 or 1. `ptcl.py` holds the maps (`BLEND_TYPES`,
+`Z_TEST_PASS`, `DISPLAY_SURFACE_CULL`).
+
+**Where the values are in the file: not found.** CityHash64 of `"<emitter>/RenderSettings/BlendType"` (and of
+`<emitter>/<X>/…`, `<eset>/<emitter>/…`, with X over static's string pool, the module and renderer type names and 113 k
+executable identifiers, against the emitter's three channel lists and every u64 of the file) matches nothing, and
+neither does `<emitter>/BasicChannels/ParticlePosition` against the particle channels. The renderer's prefix comes from
+an object at +0x188 of the renderer resource (vfunc +0xc0), not read. Also no storage offset holds the blend type
+consistently across the 14 matched emitters (checked absolute and from the storage end). Next: read the emitter's
+vfunc +0x210 and the +0x188 object's +0xc0, or log the lookup's path string once at runtime.
 - **Compute:** Navi's compute variations 1/2 (`755a777a`, shared code) are dispatched twice (the two Glow emitters).
   - Recorder: lr 0x80665580 (`vfx_compute_pass`).
   - Grid 1x1x1.
@@ -395,19 +435,37 @@ Glow_Inside uses `Gradation_Ramp_Color_01_Fc` and fewer textures. All the textur
   too, unless the blend state splits it), which dof_final then uses as its blend weight. Needs a log of the colour
   attachments per rt to close.
 
-### Kokiri (only listed)
+### Kokiri: every particle program matched (slice 9) **C**
 
-Draws that bind `u0.13`:
+By VS **and** FS code key (`ptcl.py <file> --keys`, run over the 543 files that hold a captured texture, 47 s on 16
+processes). File / eset / emitter, variation (`vN` = BNSH index), state from the capture (Vk blend src/dst, cull):
 
-- k2 jobs at 1920x1080, rt0: 7 draws (`7eba43f8`, `8c51d220`, `56a351bf`, `2e56722b`, `c13bf5fa`, `6e8edac7`,
-  `8eb68d09`), inside the scene lists;
-- 960x540 passes rt35/37/39: `f4ac85cb`, `51b6efd7`, `8aeb6b45`, `7732511a`, `394056a4`, `1711a399` x2,
-  `62de72a3` x2;
-- half-res rt50: `eb5d8904`, `3bc546b9`, and Navi's `b26602e2` / `88d8dec2`;
-- full-res rt60: Navi's two, `93dc0d46`, `325574c7`, `25c55a26`, `a4c901de`, `2cf0528d`;
-- 4 dispatches of `755a777a` (Navi plus one more emitter pair, **I**).
+| Program | Pass | Emitter | Var | Blend, cull |
+|---|---|---|---|---|
+| `7eba43f8` | rt 0 | static `Env_LeafFall_Ply_00/LeafMain_Green_Copy2` (also `_Ply_01/LeafMain_Brown` v265, same code) | `_1` v263 | blend off, cull 0, **depth write on** |
+| `8c51d220` (gated) | rt 0 | static `Env_LeafFall_Ply_00/LeafMain_Green_Copy2` | `_0` v262 | blend off, cull 0 |
+| `56a351bf` / `eb5d8904` | rt 0 / half rt 50 | `EftLoc_Animal_KokiriForest_FishMigration_00/Fish` | `_0` v0 / `_1` v1 | 6/7, cull 2 |
+| `2e56722b` / `3bc546b9` | rt 0 / half rt 50 | `EftLoc_Animal_KokiriForest_FishMigration_01/Fish` | `_0` v0 / `_1` v1 | 6/7, cull 2 |
+| `c13bf5fa` | rt 0 | static `Env_KokiriForest_Insect_OutdoorOnly/Env_KokiriInsect_C_Glow` | `_0` v256 | 6/7, cull 0 |
+| `6e8edac7` | rt 0 | static `…Insect_OutdoorOnly/Env_KokiriInsect_C` (mesh `Mt_Body_Animal_KokiriForest_Insect_C`, 720 indices) | `_0` v257 | 6/7, cull 2 |
+| `8eb68d09` | rt 0 | static `…Insect_OutdoorOnly/Env_KokiriInsect` | `_0` v258 | 6/7, cull 2 |
+| `f4ac85cb` | rt 35 960x540 | `Animal_Kokiri_Insect_C`: `Anml_KokiriInsectC_Move_00/Glow` | `_0` v0 | 6/7, cull 0 |
+| `51b6efd7` | rt 35 | `Animal_Kokiri_Insect_D`: `Anml_KokiriInsectD_Move_00/Glow` | `_0` v1 | 6/7, cull 0 |
+| `8aeb6b45` | rt 35 | static `Env_Fog_Kokiri_00/Single_Smoke` | `_0` v236 | 6/1, cull 2 |
+| `7732511a` / `9664d94c` | rt 37 960x540 / rt 4 128x128 | static `Env_CloudSetSky_01/FarCloud` | `_0` v161 / `_1` v162 | 6/7, cull 2 |
+| `394056a4` | rt 39 960x540 | `EftLoc_KokiriForest_MidFog_05`: `Env_KokiriForest_Fog_Mid_05/Single_Smoke_L_Front_06` | `_0` v0 | 6/7, cull 2 |
+| `1711a399` x2 | rt 39 | `…MidFog_05`: `Single_Smoke_L_Front_04` (v2) and `_05` (v1), same code | `_0` | 6/7, cull 2 |
+| `62de72a3` x2 | rt 39 | `EftLoc_KokiriForest_MidFog_04`: `Single_Smoke_L_Front_04` (v0), `_05` (v1) | `_0` | 6/7, cull 2 |
+| `93dc0d46` | full rt 60 | static **`Npc_Navi_Trail_00/FairyDust_Follow_00`** (also the Sage capture's draw 1355) | `_0` v375 | 6/1, cull 2 |
+| `325574c7` | rt 60 | static `Env_Dust_Outside_01/DustCamFront_Large` | `_0` v206 | 6/1, cull 2 |
+| `25c55a26` | rt 60 | static `Env_Dust_00/Dust_Near_01` (same code in `Env_Dust_OutsideGanonCastle_00`, `Env_Dust_Outside_Hyrle_00`) | `_0` v194 | 6/1, cull 2 |
+| `a4c901de` | rt 60 | static `Env_Dust_Outside_Hyrle_00/Dust_Near_00` | `_0` v209 | 6/1, cull 2 |
+| `2cf0528d` | rt 60 | static `Env_Dust_Outside_Hyrle_00/DustCamFront_Large` | `_0` v212 | 6/1, cull 2 |
 
-Not identified against files yet. A code-key index over all Effect BNSH would do it; the pure Python FNV is slow.
+Plus Navi's Wait_00 four (section 2). Where two emitters share code (Dust_Near_01 in three esets, Front_04/05) the
+c14/s12 contents tell them apart, not the code. **I**: the daytime Kokiri frame draws the falling leaves, two fish
+schools, the forest insects (static Env set and the two Animal_Kokiri files), the Kokiri fog (static and MidFog_04/05),
+the sky's far cloud, the outdoor dust and Navi (glow + trail).
 
 ## 3. Simulation
 
@@ -556,16 +614,19 @@ reproduced exactly.** **C** (numeric match, below); the consumers of the interme
 
 ## Not done / next
 
+- **Where the render-state channels sit in the file** (section 2, "Render state"): the decoding is known, the
+  channel hashes are not (the renderer's lookup prefix comes from the +0x188 object's vfunc +0xc0, unread; the
+  emitter's lookup is vfunc +0x210/+0x218). A one-line runtime log of the path string in `vfx_renderer_channel_int`
+  would settle it. Until then use the captured state (section 2 table, Kokiri table).
+- `DrawPass/DrawPass` values -> passes, and when `_1` is drawn (half-res, env-map, depth-writing variants).
 - Channel names beyond the 1 % (not shipped, see section 1); the evaluator kinds 0x33-0x7c (unused by the files).
-- Blend / depth / cull as data (not in the renderer tables); how `_0` / `_1` pick static's variation 378-381.
 - The emission (CPU): the randoms are done (section 6); still open: which record a new particle takes, the live-list
   (s15) writer, the emission schedule (EmissionTimeBased channels by offset), death/removal, the consumers of draws
-  0-5 / 10-15 (Outside) and 10-21 (Inside).
-- Render state as data and the `_0`/`_1` -> variation index (378-381) link: not started this slice.
-- Light renderer (PointLight): what it writes and where it enters the scene pass: not started.
+  0-5 / 10-15 (Outside) and 10-21 (Inside). Not started in slice 9.
+- Light renderer (PointLight): what it writes and where it enters the scene pass: not started. Its `_0` value
+  (a6ee70e22f3871b3) is not a key of static's draw container.
 - Half-res composite: settle by logging, per drawlog "rt N", the colour attachment's image id (`#N`) as the sampled
   textures are printed; if rt 42's colour is #2092, dof_final's sampling of #2092 is the composite.
 - s11 +0x60 and c14 +0x1c0 meaning.
-- Kokiri's other particle programs → files (an FS code-key index over all Effect BNSH).
 - The rt42 / rt47 images (confirm the half-res composite).
 - What the job runner passes as the step.
