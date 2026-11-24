@@ -593,3 +593,116 @@ How the inputs were found: by bisecting c4 words, then leaving one system textur
 
 - **The bloom chain (task 3).** Nothing is implemented. The comparison above still has no bloom.
 - **The colour buffer's feedback.** The game's water converges over frames through its own colour; the zoo's does not.
+
+## Slice 11
+
+### The bloom chain
+
+`Renderer::present` now runs the game's bloom (post-chain.md 12-14) before the tonemap. The programs are
+agl_technique_pfx's, translated like the tonemap and checked by their code keys:
+
+- bloom_mask var 3;
+- bloom_compose var 2 (reduce) and var 0 (upsample);
+- bloom_gaussian var 0 / 1.
+
+The targets are B10G11R11 like the game's. The mask is a quarter of the frame (480x270 at 1920x1080), then four levels
+of half size each (floor), each with a ping image for the Gaussian. Level 1 is hdr_compose's `cBloom`.
+
+- **One register file.** A RegisterUBO block (c3 of both stages) holds every member the chain sets, as the game's does:
+  - `cLuminanceWeight` +0x00: Rec. 601 weights, w = −`BloomThreshold`;
+  - `cThresholdParam` +0x10: (`BloomClampedLuminance`, 0, `BloomIntensity`, 10000);
+  - `cNearFarTexSize` +0x40: (0.999996, 4.0e-6, 1/W, 1/H);
+  - `cComposeColor` +0x60 = (1, 1, 1, 1), `cGaussianParam` +0x70 the step, `cParam6` +0x80 = (1, 0, 0, 0);
+  - the upsample's `cTextureAutoExposure` is the White neutral, as the game binds White2D.
+- **Upsample blend:** ONE + dst·CONSTANT_COLOR, blend constant (1, 1, 1, 1), RGB only.
+- **Parameters:** from the palette (`palette_scene`: `BloomThreshold`, `BloomIntensity`, `BloomClampedLuminance`). The
+  palette self-test checks SageRoom's against blocks2_sage's RegisterUBO (−0.4, 0.15, 10).
+- **Switches:**
+  - `--no-bloom`: `cBloom` black, as before;
+  - `--standin` also turns the bloom off, because the stand-in tonemap has none;
+  - `--dump-bloom` (scene mode): `<out>/bloom/{scene,mask,level1..4}.bin` in the texdump layout.
+- **Check, C:** `work/handover/tools/bloom_ref.py` runs the chain in numpy as post-chain.md states it.
+  - On the zoo's own scene colour, the zoo's level 1 is 0.92 × numpy's in every 30x27 cell but the centre bottom
+    (1.3-1.56).
+  - On texdump2_sage's scene colour (img2067), the game's level 1 (img2094, the tonemap's `cBloom`) shows the same
+    0.92 over the top 60% of the frame, and the same 1.3 at the centre bottom. So the zoo's chain reproduces the
+    game's to within a few percent where the input is the same. The 8% is common to both GPUs' runs of the programs
+    against the numpy model (I: the B10G11R11 stores round down at each of the 14 passes).
+  - The bottom 40% of the frame differs (game/numpy 0.35-0.6). The dumped img2067 shows the near floor as glossy
+    marble without the water surface, while the final frame has the water. So the dumped scene is not the bloom's input
+    there (I: the copy was taken at the fog pass, and the near water is drawn after it).
+
+**Region table** (mean |zoo − game|, 0..255 at 1280x720; `zoo_regions.py` now also has `gold`, the left TriForce
+piece):
+
+| Variant | Overall | Water cube | Rock wall | Stone floor | Marble floor | Gold |
+|---|---|---|---|---|---|---|
+| slice 10 (`--no-bloom`) | 61.0 | 92.9 | 39.7 | 21.8 | 119.9 | 92.9 |
+| **now (bloom)** | **52.3** | 91.3 | 31.6 | **7.0** | 111.7 | 92.9 |
+| slice 10 + all four captured | 45.3 | 20.9 | 35.3 | 22.5 | 58.7 | 95.2 |
+| now + all four captured | 34.4 | 9.8 | 26.3 | 7.6 | 43.7 | 95.2 |
+
+Goldens: every item and the scene changed (bloom reaches every pixel). The slice-10 set is in
+`work/zoo/goldens_slice10`.
+
+### The metal pieces (not fixed)
+
+They **are** matched now, by texture names in the drawlog. They are ordinary indexed draws in the game, not meshlets.
+captured_blocks.py left them out because several game draws (submesh ranges) fall on one zoo draw.
+
+| Zoo draw (Land_SageRoom_Base_A_01) | Game draws (texdump2_sage seq) |
+|---|---|
+| PillarDeco | 628, 638 |
+| Mark_A | 644, 647, 655 |
+| TriForce | 658 |
+
+- **Same inputs:**
+  - the same program (`75a9f6f9…/339fed8c…`, model program 11313);
+  - the same material textures (Alb vk146, Nrm vk141, Rgh and Mtl vk139) at the same locations;
+  - the same system textures (the cube map included) with `--captured-systex`.
+- **Substituted with no effect on the gold region (95.2 every time):**
+  - the game's c4 and c5 for Mark and TriForce;
+  - the whole c3 `gsys_context` and c6 `gsys_environment` (new `--captured-storage FILE`, which also takes blocks by
+    name: `work/handover/tools/captured_storage.py`);
+  - the storage buffers `gsys_env_obj_data`, `gsys_view_proj_data` (first 1 MB) and `gsys_user2` (first 1 MB).
+- **What the FS does with c4 +0x84 / +0x88 (C, IR):**
+  - each word gives a 32-byte record index in `gsys_user2` (FS storage L3): (word & 0xfffff) + c5 `gsys_material_id`
+    (+0x2ec), used when the word's bits 31-30 are 10b. Otherwise it reads record 0;
+  - from the records it reads bindless texture handles at +16 / +20 / +24 / +28 and samples them when non-zero;
+  - the game's map records (0x84020 + 32n in user2) hold four floats (an atlas rectangle, I) and the handle 0x102007bd
+    (texture id 1981, which the texdump does not have: it follows c2 handles only);
+  - with handle 0 a fragment value stays undefined (a Phi of an undefined register), in the game for the props too;
+  - a zoo test that put a White handle in record 0 changed nothing in the picture.
+- **Storage probes:** filling `gsys_user1` or `gsys_env_obj_data` with 0x3f bytes changes no pixel in the scene;
+  filling `gsys_user2` blackens everything.
+- **So the darkness is not in a block, a system texture or a storage buffer the zoo can substitute.** Left:
+  - the vertex streams (e.g. a vertex colour or a second UV the metal program reads);
+  - texture id 1981's contents;
+  - what the undefined path does on NVN.
+  The next step is reading the FS's specular / IBL path.
+- `ZOO_DUMP_STAGES=DIR` writes every translated stage as `DIR/<code key>.bin` for `work/handover/tools/stagetool.cpp`
+  (build it like tools/shaders/build.sh builds meshtool, with `-I tools/shaders`).
+
+### Water and the smear (not done)
+
+- **Water:** systex.tsv binds `gsys_color_buffer` = image #2141 (960x540). post-chain.md's half-res colour pass (5)
+  writes #2092 after the fog pass. These are two different images, so which frame's colour the water reads is still
+  open (I: a double-buffered copy, the previous frame's). The dumped scene colour (img2067) has the cubes lit but no
+  near water surface, which supports "water after the fog copy".
+- **The centre-line smear:** with bloom it reads as a lighter seam along a floor joint below the far medallion.
+  `--skip-shape` is item-mode only. Setting `GpuModel::skip_shapes` in `run_scene` removed no draw (not investigated,
+  reverted), so the shape was not isolated.
+
+### Sheets with bloom
+
+`--sheets` was rerun. Every cell has the soft glow, and the counts are unchanged in kind:
+
+| Sheet | Models | ok | non-deterministic | Other |
+|---|---|---|---|---|
+| humanoids | 129 | 123 | 5 | 1 program not found |
+| creatures | 144 | 136 | 3 | 5 zero coverage |
+| items | 162 | 149 | 11 | 1 missing texture, 1 zero coverage |
+| objects | 148 (every 40) | 144 | 2 | 1 partial, 1 zero coverage |
+
+- The humanoids' 5 non-deterministic cells are there with `--no-bloom` too, so the bloom did not cause them.
+- The Gorons are still saturated yellow. That is not the bloom.
