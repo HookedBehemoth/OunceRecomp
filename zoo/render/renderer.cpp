@@ -252,10 +252,12 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
 
     // (the neutral textures: 1x1, 6 layers so that cube views read them too, and a 1x1x1 3D twin; Depth1 a D32 depth of
     // 1.0, which depth-compare lookups can read, and whose plain reads give 1.0 in .x)
-    static const VkClearColorValue kNeutral[(int)Neutral::Count] = {{{1, 1, 1, 1}}, {{0, 0, 0, 0}}, {{0.5f, 0.5f, 1, 0}}, {{1, 0, 0, 1}}};
+    static const VkClearColorValue kNeutral[(int)Neutral::Count] = {{{1, 1, 1, 1}}, {{0, 0, 0, 0}}, {{0.5f, 0.5f, 1, 0}}, {{1, 0, 0, 1}},
+                                                                    {{0, 0, 0, 1}}, {{128 / 255.f, 128 / 255.f, 128 / 255.f, 1}},
+                                                                    {{50000, 50000, 0, 0}}};
     for (int i = 0; i < (int)Neutral::Count; i++) {
         const bool depth = i == (int)Neutral::Depth1;
-        const VkFormat f = depth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
+        const VkFormat f = depth ? VK_FORMAT_D32_SFLOAT : i == (int)Neutral::WaterVolume ? VK_FORMAT_R32G32B32A32_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
         if (!image(f, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, neutral_[i], 6, 1, 1, true))
             return error = "the neutral textures", false;
         VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};

@@ -86,10 +86,11 @@ void project_point(const Camera& c, uint32_t width, uint32_t height, const float
     depth = (clip[2] / clip[3] + 1) * 0.5f;
 }
 
-Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill) {
+Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill, int view) {
     Camera c;
     const V3 center{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2};
-    const V3 dir = norm(V3{0.55f, 0.4f, 1.0f});   // (from the front right, a little above)
+    static const V3 kDirs[kFrameViews] = {{0.55f, 0.4f, 1.0f}, {0.55f, -0.4f, 1.0f}, {-0.55f, 0.4f, -1.0f}, {-0.55f, -0.4f, -1.0f}};
+    const V3 dir = norm(kDirs[view >= 0 && view < kFrameViews ? view : 0]);   // (view 0: from the front right, a little above)
     std::copy(&center.x, &center.x + 3, c.target);
     // (the distance at which every corner of the box falls inside `fill` of the frame: each corner's view-space x and y
     // against its depth)
@@ -294,6 +295,11 @@ void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
 }
 
 Neutral BlankScene::system_texture(const std::string& sampler) {
+    // (the engine's dummies where the RE notes (texture-fallback.md, blocks-environment.md "dummies") correct the table:
+    // the captures bind Black2D for gbuffer_shadow and sssss, Black2DArray for user2, and the water-volume dummy for
+    // gbuffer_albedo (Sage Room))
+    if (sampler == "gsys_gbuffer_shadow" || sampler == "gsys_sssss" || sampler == "gsys_user2") return Neutral::BlackOpaque;
+    if (sampler == "gsys_gbuffer_albedo") return Neutral::WaterVolume;
     for (const layout::SystemTexture& s : layout::kSystemTextures)
         if (sampler == s.name) return (Neutral)s.neutral;
     return Neutral::Black;   // (GUESS: a name the table lacks (slots 30, 31: the lightmaps))

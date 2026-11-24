@@ -22,7 +22,10 @@ struct Camera {
 };
 /// The camera that frames an axis-aligned box (world space) from a fixed direction, so that the box's corners fill
 /// about `fill` of the frame's smaller side
-Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill = 0.8f);
+Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill = 0.8f, int view = 0);
+/// The directions frame_box looks from (view 0: from the front right, a little above; then from below, from behind,
+/// from behind and below)
+constexpr int kFrameViews = 4;
 
 /// Where a world point lands, through the matrices BlankScene writes and the draw's viewport: pixel x (from the left),
 /// y (from the top row of the presented image) and the window depth 0..1 (the vertex stage's -w..w converted)
@@ -41,7 +44,9 @@ struct DrawContext {
 };
 
 /// The neutral textures the renderer holds (1x1; readable as 2D, 2D array, cube and 3D)
-enum class Neutral : uint8_t { White, Black, FlatNormal, Depth1, Count };
+/// (White (1,1,1,1) is the engine's White2D, Black (0,0,0,0) its Zero2D; BlackOpaque (0,0,0,1) Black2D; Gray (0.502, 0.502,
+/// 0.502, 1) Gray2D; WaterVolume the RGBA32F WaterVolumeDataDummy (50000, 50000, 0, 0); docs/graphics/texture-fallback.md)
+enum class Neutral : uint8_t { White, Black, FlatNormal, Depth1, BlackOpaque, Gray, WaterVolume, Count };
 
 class SceneInputs {
 public:

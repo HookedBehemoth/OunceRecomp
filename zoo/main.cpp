@@ -37,7 +37,8 @@ namespace {
 using clk = std::chrono::steady_clock;
 double ms_since(clk::time_point t) { return std::chrono::duration<double, std::milli>(clk::now() - t).count(); }
 
-// (the items until a zoo description format exists: static, non-skinned, non-meshlet, opaque Model/model models)
+// (the items until a zoo description format exists: static, non-skinned, opaque Model/model models; the last two meshlet
+// shapes)
 const char* const kItems[] = {
     "Model/Land_Kokiri_Interior_A.Land_Kokiri_Interior_A_46.bfres.zs",       // (a clay tablet: static, one bone)
     "Model/Land_LonLon_FieldProp_A.Land_LonLon_FieldProp_A_08.bfres.zs",     // (a wooden crate)
@@ -48,6 +49,8 @@ const char* const kItems[] = {
     "Model/Npc_Hylia_MU_Talon.Npc_Hylia_MU_Talon.bfres.zs",                  // (Talon: a skinned character)
     "Model/Npc_Goron_GOU_Darunia.Npc_Goron_GOU_Darunia.bfres.zs",            // (Darunia: skinned)
     "Model/Npc_Navi.Npc_Navi.bfres.zs",                                      // (Navi: skinned, alpha-test (mask) wings)
+    "Model/Land_CrumblingGanonCastle_Rubble_A.Land_CrumblingGanonCastle_Rubble_A_05.bfres.zs",  // (a rock: meshlets, mask 0x11061)
+    "Model/Land_DampeGrave_Building_A.Land_DampeGrave_Room_A_03.bfres.zs",   // (cliffs: two meshlet shapes, colours)
 };
 
 // (the coverage bounds: at least this share of the model's projected box and kCoverPixelsMin pixels (a diagonal rope
@@ -395,22 +398,48 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
                 for (const auto& [why, n] : ls.skipped_detail)
                     if (skip_class(why) == top) { row.detail = why; break; }
             } else {
-                scene.camera = hr::frame_box(model.box_lo, model.box_hi, (float)target.width / (float)target.height);
+                // (the framing rule: the default view; when the model is not seen from it (a ceiling from above, a
+                // plane from its back), the other views in a fixed order, and the one that covers the most pixels; ties
+                // keep the earlier view, so the choice is deterministic)
                 hr::FrameStats fs;
                 hr::Presented shot[2];
                 hr::Tonemap tm;
                 std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
                 bool ok = true;
-                for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error) && renderer.present(tm, shot[f], error);
-                if (fs.arena_bytes > arena_peak) arena_peak = fs.arena_bytes, arena_peak_model = row.model;
+                std::string seen, proj;
+                int best_view = -1;
+                uint64_t best_cover = 0;
+                const float aspect = (float)target.width / (float)target.height;
+                for (int v = 0; v < hr::kFrameViews && ok; v++) {
+                    scene.camera = hr::frame_box(model.box_lo, model.box_hi, aspect, 0.8f, v);
+                    for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error) && renderer.present(tm, shot[f], error);
+                    if (fs.arena_bytes > arena_peak) arena_peak = fs.arena_bytes, arena_peak_model = row.model;
+                    if (!ok) break;
+                    const double cover = (double)shot[1].covered_pixels / ((double)target.width * target.height);
+                    const double area = projected_box_area(scene.camera, model, target);
+                    proj = projection_check(renderer, scene, model, target);
+                    seen = seen_check(shot[1], fs, proj, cover, area > 0 ? shot[1].covered_pixels / area : 0);
+                    if (seen.empty()) {   // (seen from this view: keep it)
+                        best_view = v;
+                        break;
+                    }
+                    if (v == 0 || shot[1].covered_pixels > best_cover) best_cover = shot[1].covered_pixels, best_view = v;
+                    if (v == hr::kFrameViews - 1 && best_view != v) {   // (none is seen: render the best again for the row)
+                        scene.camera = hr::frame_box(model.box_lo, model.box_hi, aspect, 0.8f, best_view);
+                        for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error) && renderer.present(tm, shot[f], error);
+                        if (!ok) break;
+                        const double c2 = (double)shot[1].covered_pixels / ((double)target.width * target.height);
+                        const double a2 = projected_box_area(scene.camera, model, target);
+                        proj = projection_check(renderer, scene, model, target);
+                        seen = seen_check(shot[1], fs, proj, c2, a2 > 0 ? shot[1].covered_pixels / a2 : 0);
+                    }
+                }
                 if (!ok) {
                     row.cls = "render failed", row.detail = error;
                 } else {
                     const hr::Presented& s = shot[1];
                     row.coverage = (double)s.covered_pixels / ((double)target.width * target.height);
-                    const double area = projected_box_area(scene.camera, model, target);
-                    const std::string proj = projection_check(renderer, scene, model, target);
-                    const std::string seen = seen_check(s, fs, proj, row.coverage, area > 0 ? s.covered_pixels / area : 0);
+                    if (best_view > 0) flags.push_back("view " + std::to_string(best_view));
                     size_t differ = 0;
                     for (size_t i = 0; i < s.rgba.size(); i++) differ += s.rgba[i] != shot[0].rgba[i];
                     std::set<uint32_t> colours;
@@ -490,7 +519,10 @@ int main(int argc, char** argv) {
     std::string sweep_filter, sweep_after;
     bool no_xlu = false;
     std::vector<std::string> skip_shapes;
-    std::string palette_name = "SageRoom", world_name = "SageRoom";
+    // (the default scene: Kokiri Forest at noon, a sun from the side (sun-direction.md; KokiriForest_Child's WorldParam is
+    // the captured one). The Sage Room's own inputs (a sun straight down, no ambient) leave vertical faces black; the
+    // self-test against its capture runs whatever these are)
+    std::string palette_name = "KokiriForest_Noon", world_name = "KokiriForest_Child";
     bool no_captured_ambient = false;
     int slot = hr::SLOT_MATERIAL;
     std::vector<std::string> items;
