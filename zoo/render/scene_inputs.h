@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,8 @@ struct DrawContext {
     uint32_t shape = 0;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (object -> world, 3x4 rows)
     const std::vector<float>* palette = nullptr;               // (the skeleton palette: 3x4 rows an entry)
+    uint32_t instance = 0;                                     // (the placed instance's index, and the draw's shape__material
+    const std::string* label = nullptr;                        // label: a capture's per-draw values are looked up by them)
 };
 
 /// The neutral textures the renderer holds (1x1; readable as 2D, 2D array, cube and 3D)
@@ -65,6 +68,11 @@ public:
     virtual size_t storage_size(const std::string& name) = 0;
     /// The texture a system sampler (gsys_*) reads
     virtual Neutral system_texture(const std::string& sampler) = 0;
+    /// Or a real image the host put in the pools for it: its handle (image id | sampler id << 20); false: the neutral
+    virtual bool system_handle(const std::string& sampler, uint32_t& handle) { return false; }
+    /// The material block (gsys_material: the archive's defaults with the BFRES's params over them), changed in place
+    /// for members the engine writes
+    virtual void material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {}
     /// The camera's position (world), which orders translucent draws; false: none
     virtual bool eye(float out[3]) { return false; }
 };
@@ -98,12 +106,25 @@ public:
     bool captured_env = false;
     /// The palette's values (palette_scene) in place of the defaults
     void apply(const PaletteScene& p, bool sage_room);
+    /// Substitution tests against a capture (the zoo's --captured-systex / --captured-shape / --captured-material): the
+    /// system textures by sampler name (handles of images the host loaded), and per draw (instance, label) the game's
+    /// c4 bytes and c5 bytes of the matched draw. captured_shape puts the c4 words in but for the storage-lookup words
+    /// +0x84 / +0x88 (the zoo's storage buffers do not hold the game's records); captured_material puts in the three c5
+    /// members the engine writes (gsys_material_id, p_world_wind_affect_ratio, p_stop_effect_color_scale)
+    std::map<std::string, uint32_t> systex_handles;
+    struct CapturedDraw {
+        std::vector<uint8_t> c4, c5;
+    };
+    std::map<std::pair<uint32_t, std::string>, CapturedDraw> captured_draws;
+    bool captured_shape = false, captured_material = false;
 
     void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
     size_t block_size(const UniformBlock& blk) override;
     void storage(const std::string& name, std::vector<uint8_t>& out) override;
     size_t storage_size(const std::string& name) override;
     Neutral system_texture(const std::string& sampler) override;
+    bool system_handle(const std::string& sampler, uint32_t& handle) override;
+    void material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) override;
     bool eye(float out[3]) override;
 
 private:

@@ -182,6 +182,23 @@ size_t BlankScene::block_size(const UniformBlock& blk) {
     return std::max<size_t>(blk.size, 256);
 }
 
+bool BlankScene::system_handle(const std::string& sampler, uint32_t& handle) {
+    const auto it = systex_handles.find(sampler);
+    if (it == systex_handles.end()) return false;
+    handle = it->second;
+    return true;
+}
+
+void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {
+    if (!captured_material || !d.label) return;
+    const auto it = captured_draws.find({d.instance, *d.label});
+    if (it == captured_draws.end()) return;
+    for (const BlockMember& m : blk.members)
+        if ((m.name == "gsys_material_id" || m.name == "p_world_wind_affect_ratio" || m.name == "p_stop_effect_color_scale") && m.offset >= 0 &&
+            (size_t)m.offset + 4 <= bytes.size() && (size_t)m.offset + 4 <= it->second.c5.size())
+            std::memcpy(bytes.data() + m.offset, it->second.c5.data() + m.offset, 4);
+}
+
 void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) {
     if (blk.name == "gsys_context") return context(f, out);
     if (blk.name == "gsys_environment") {
@@ -195,6 +212,21 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
     }
     if (blk.name == "gsys_shape") {   // (the world matrix, and zeros: record index and flags 0 skip the storage lookups)
         put(out, shp::world__world, d.world, sizeof d.world);
+        // (+0x90 and +0xf0: (1, 1, 1, 1) in every colour-pass draw of the Sage Room capture (C: texdump2_sage, 234 draws of
+        // 9 materials). +0xf0 scales the lit colour: left 0, the props' and floors' colour was black but for their
+        // emission (the zoo's --captured-shape bisection, docs/graphics/zoo.md slice 10); its name is not in the layout)
+        const float one4[4] = {1, 1, 1, 1};
+        put(out, shp::extra + 0x10, one4, sizeof one4);
+        put(out, shp::extra + 0x70, one4, sizeof one4);
+        put(out, shp::f60, one4, 4);   // (1 in every captured draw; left 0, the far water's and the water cubes' colour is black)
+        if (captured_shape && d.label)
+            if (auto it = captured_draws.find({d.instance, *d.label}); it != captured_draws.end() && !it->second.c4.empty()) {
+                std::vector<uint8_t> c4 = it->second.c4;   // (the game's world rows are relative to its +0x40 offset: both taken)
+                c4.resize(std::min(c4.size(), out.size()));
+                for (uint32_t o : {0x84u, 0x88u})
+                    if (o + 4 <= c4.size()) std::memcpy(c4.data() + o, out.data() + o, 4);
+                std::memcpy(out.data(), c4.data(), c4.size());
+            }
         return;
     }
     if (blk.name == "gsys_scene_material") {   // (c7: the neutrals by the archive's member names; the rest 0)

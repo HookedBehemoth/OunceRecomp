@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "captured.h"
 #include "png.h"
 #include "scene.h"
 #include "sheet.h"
@@ -169,7 +170,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env]] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE]] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -784,6 +785,7 @@ int main(int argc, char** argv) {
     std::string scene_name;
     size_t scene_limit = SIZE_MAX;
     bool dump_draws = false, palette_given = false, captured_env = false;
+    std::string captured_systex, captured_shape, captured_material;
     // (the default scene: Kokiri Forest at noon, a sun from the side (sun-direction.md; KokiriForest_Child's WorldParam is
     // the captured one). The Sage Room's own inputs (a sun straight down, no ambient) leave vertical faces black; the
     // self-test against its capture runs whatever these are)
@@ -838,6 +840,9 @@ int main(int argc, char** argv) {
         else if (a == "--scene-limit") scene_limit = (size_t)std::atoll(val().c_str());
         else if (a == "--dump-draws") dump_draws = true;
         else if (a == "--captured-env") captured_env = true;
+        else if (a == "--captured-systex") captured_systex = val();
+        else if (a == "--captured-shape") captured_shape = val();
+        else if (a == "--captured-material") captured_material = val();
         else if (a.rfind("--", 0) == 0) return usage();
         else items.push_back(a);
     }
@@ -907,7 +912,21 @@ int main(int argc, char** argv) {
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
     if (!scene_name.empty()) {
         scene.captured_camera = true, scene.captured_env = captured_env;
+        // (the substitution tests: the capture's system textures, c4 and c5 members in place of the zoo's)
+        zoo::CapturedTextures systex;
+        if (!captured_systex.empty()) {
+            std::vector<std::string> notes;
+            if (!systex.load(dev, renderer.pool(), assets, captured_systex, scene.systex_handles, notes, error))
+                return std::fprintf(stderr, "zoo: --captured-systex: %s\n", error.c_str()), 1;
+            for (const std::string& n : notes) std::printf("    captured system texture %s\n", n.c_str());
+        }
+        for (const std::string* path : {&captured_shape, &captured_material})
+            if (!path->empty() && !zoo::load_captured_draws(*path, scene.captured_draws, error))
+                return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+        scene.captured_shape = !captured_shape.empty(), scene.captured_material = !captured_material.empty();
+        if (!scene.captured_draws.empty()) std::printf("zoo: captured blocks for %zu draws\n", scene.captured_draws.size());
         const int rc = run_scene(dev, renderer, assets, scene, target, slot, scene_name, scene_limit, dump_draws, outdir, goldens);
+        systex.unload();
         renderer.destroy();
         const uint32_t verr = dev.validation_errors;
         dev.destroy();

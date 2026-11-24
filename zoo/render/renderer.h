@@ -113,6 +113,10 @@ private:
     float clear_depth_ = 1.0f;
     TargetDesc t_;
     Image color_, depth_, tonemapped_, present_, standin_;
+    // (gsys_color_buffer, which the renderer makes itself: the opaque draws' colour at half size, copied before the
+    // translucent ones (the game's is the previous frame's whole scene at 960x540, render_buffer_color; texdump2_sage))
+    Image half_;
+    int half_id_ = -1;
     VkImageView color_view_ = VK_NULL_HANDLE, depth_view_ = VK_NULL_HANDLE, tonemapped_view_ = VK_NULL_HANDLE, present_view_ = VK_NULL_HANDLE;
     Buffer arena_, readback_, depth_readback_, standin_readback_, quad_;
     uint64_t arena_guest_ = 0;   // (the arena's guest range in the window table: storage buffers live in it)

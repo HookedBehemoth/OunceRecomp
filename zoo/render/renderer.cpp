@@ -242,7 +242,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         ci.mipLevels = 1, ci.arrayLayers = layers, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL, ci.usage = usage;
         return dev.make_image(ci, out);
     };
-    if (!image(t.color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, color_) ||
+    if (!image(t.color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, color_) ||
         !image(t.depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, depth_) ||
         !image(t.tonemapped, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, tonemapped_) ||
         !image(t.present, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, present_) ||
@@ -302,6 +302,23 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             }
         });
         neutral_id_[i] = pool_.add_image(neutral_[i].image, f, 6, 1, {}, true, neutral3d_[i].image, VK_FORMAT_R32G32B32A32_SFLOAT);
+    }
+    {   // (gsys_color_buffer: renderer.h)
+        const uint32_t hw = std::max(1u, t.width / 2), hh = std::max(1u, t.height / 2);
+        if (!image(t.color, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, half_, 1, hw, hh))
+            return error = "the half-size target", false;
+        dev.run([&](VkCommandBuffer cb) {
+            for (VkImage im : {half_.image})
+                barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            const VkClearColorValue black{};
+            const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            vkCmdClearColorImage(cb, half_.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &r);
+            for (VkImage im : {half_.image})
+                barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        });
+        half_id_ = pool_.add_image(half_.image, t.color, 1, 1, {}, false);
     }
     color_id_ = pool_.add_image(color_.image, t.color, 1, 1, {}, false);
     tonemapped_id_ = pool_.add_image(tonemapped_.image, t.tonemapped, 1, 1, {}, false);
@@ -369,13 +386,14 @@ void Renderer::destroy() {
     destroy_program(*dev_, post_tonemap_), destroy_program(*dev_, post_present_);
     if (tonemap_) dev_->vkDestroyShaderEXT(dev_->device, tonemap_, nullptr);
     pool_.remove_image(color_id_), pool_.remove_image(tonemapped_id_), pool_.remove_image(standin_id_);
+    pool_.remove_image(half_id_);
     for (int i = 0; i < (int)Neutral::Count; i++)
         pool_.remove_image(neutral_id_[i]), dev_->free_image(neutral_[i]), dev_->free_image(neutral3d_[i]);
     if (arena_.buffer) pool_.unmap_storage(arena_guest_, arena_.size);
     for (Buffer* b : {&arena_, &readback_, &depth_readback_, &standin_readback_, &quad_}) dev_->free_buffer(*b);
     for (VkImageView v : {color_view_, depth_view_, tonemapped_view_, present_view_})
         if (v) vkDestroyImageView(dev_->device, v, nullptr);
-    for (Image* im : {&color_, &depth_, &tonemapped_, &present_, &standin_}) dev_->free_image(*im);
+    for (Image* im : {&color_, &depth_, &tonemapped_, &present_, &standin_, &half_}) dev_->free_image(*im);
     pool_.destroy();
     dev_ = nullptr;
 }
@@ -464,17 +482,45 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
         ri.renderArea = {{0, 0}, {t_.width, t_.height}};
         ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
-        vkCmdBeginRendering(cb, &ri);
         if (query_) vkCmdBeginQuery(cb, query_, 0, 0);
+        vkCmdBeginRendering(cb, &ri);
         pool_.bind(cb);
         fixed_state(cb, dev, t_.width, t_.height);
         Arena::A zero = arena.alloc(64 * 1024);   // (a constant buffer nothing provides reads zeros)
         const FrameContext fc{t_.width, t_.height, frame_};
+        bool copied = false;
+        // (gsys_color_buffer: the opaque draws' colour at half size, before the first translucent draw or at the end)
+        auto copy_half = [&](bool resume) {
+            copied = true;
+            vkCmdEndRendering(cb);
+            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                    VK_ACCESS_2_TRANSFER_READ_BIT);
+            barrier(cb, half_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            VkImageBlit b{};
+            b.srcSubresource = b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            b.srcOffsets[1] = {(int32_t)t_.width, (int32_t)t_.height, 1};
+            b.dstOffsets[1] = {(int32_t)half_.width, (int32_t)half_.height, 1};
+            vkCmdBlitImage(cb, color_.image, VK_IMAGE_LAYOUT_GENERAL, half_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);
+            barrier(cb, half_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            if (!resume) return;
+            ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+            vkCmdBeginRendering(cb, &ri);
+            pool_.bind(cb);
+            fixed_state(cb, dev, t_.width, t_.height);
+        };
         for (const Item& it : items) {
             const GpuModel* m = it.m;
             const Draw& d = *it.d;
+            if (d.translucent && !copied) copy_half(true);
             DrawContext ctx;
             const Instance& in = instances[it.inst];
+            ctx.instance = it.inst, ctx.label = &d.label;
             ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
             if (identity34(in.world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
             else mul34(in.world, d.world, ctx.world);
@@ -507,14 +553,25 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const int32_t L = d.info.samplers[j][s];
                     if (L < 0) continue;
                     int id = d.sampler_image[j];
+                    uint32_t sys = 0;
+                    const bool real = id < 0 && d.sampler_neutral[j] == 0 && scene.system_handle(d.model->samplers[j], sys);
                     if (id < 0)
                         id = neutral_id_[(int)(d.sampler_neutral[j] == 0  ? scene.system_texture(d.model->samplers[j])
                                                : d.sampler_neutral[j] > 0 ? (Neutral)(d.sampler_neutral[j] - 1)
                                                                           : Neutral::White)];
-                    sb[s].textures.emplace_back((uint32_t)L, Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0));
+                    const std::string& sname = d.model->samplers[j];
+                    const int own = real || d.sampler_image[j] >= 0 || d.sampler_neutral[j] != 0 ? -1
+                                    : sname == "gsys_color_buffer"                                  ? half_id_
+                                    : sname == "gsys_user5"   // (the capture's: 960x540 RGBA16F, (0, 0, 0, 1) everywhere)
+                                        ? neutral_id_[(int)Neutral::BlackOpaque]
+                                                                                                    : -1;
+                    sb[s].textures.emplace_back((uint32_t)L, real ? sys : own >= 0 ? Pool::handle(own, (uint32_t)clamp_sampler_)
+                                                                      : Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0));
                     if (rec) {
                         static const char* const kNeutralName[] = {"White", "Black", "FlatNormal", "Depth1", "BlackOpaque", "Gray", "WaterVolume"};
                         std::string desc = d.sampler_image[j] >= 0 ? d.sampler_desc[j]
+                                           : real ? std::string("system captured")
+                                           : own >= 0 ? std::string("system ") + (own == half_id_ ? "half-size colour" : "BlackOpaque")
                                            : d.sampler_neutral[j] == 0
                                                ? std::string("system ") + kNeutralName[(int)scene.system_texture(d.model->samplers[j])]
                                                : std::string("neutral ") + kNeutralName[d.sampler_neutral[j] > 0 ? d.sampler_neutral[j] - 1 : 0];
@@ -526,7 +583,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     if (L < 0) continue;
                     const UniformBlock& blk = d.model->blocks.at(j);
                     std::vector<uint8_t> bytes;
-                    if (blk.name == "gsys_material") bytes = d.material;
+                    if (blk.name == "gsys_material") bytes = d.material, scene.material(blk, ctx, bytes);
                     else if (blk.size) {
                         bytes.assign(scene.block_size(blk), 0);
                         scene.block(blk, fc, ctx, bytes);
@@ -550,8 +607,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, 0);
             st.draws++;
         }
+        if (!copied) copy_half(false);
+        else vkCmdEndRendering(cb);
         if (query_) vkCmdEndQuery(cb, query_, 0);
-        vkCmdEndRendering(cb);
         barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);

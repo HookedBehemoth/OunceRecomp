@@ -19,7 +19,7 @@ zoo_threads = dependency('threads')
 
 subdir('render')
 
-executable('zoo', files('main.cpp', 'png.cpp', 'scene.cpp', 'sheet.cpp'),
+executable('zoo', files('captured.cpp', 'main.cpp', 'png.cpp', 'scene.cpp', 'sheet.cpp'),
   cpp_args: zoo_cpp_args + zoo_sys,
   include_directories: include_directories('.'),
   implicit_include_directories: false,
