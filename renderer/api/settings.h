@@ -32,6 +32,7 @@ extern "C" {
     B(HANDHELD, "handheld_profile", USER, 0, "the handheld profile: 1080p output and the game's handheld resolutions") \
     B(FULLSCREEN, "fullscreen", USER, 0, "start in fullscreen")                                                                \
     S(WINDOW_SIZE, "window_size", DEV, "", "<w>x<h>: the window's (or the headless image's) size")                             \
+    S(SCREEN_SIZE, "screen_size", DEV, "", "without a window: <w>x<h>, the screen's size the picture is made for (ounce run --like)") \
     I(DISPLAY_HZ, "display_hz", DEV, 0, 0, 1000, "without a window: the display's refresh rate frame_rate=vsync paces to (0: 60)") \
     F(ASPECT, "aspect", DEV, 0, 0, 10, "the picture's width over its height (0: the window's)")                                \
     /* ---- the game */                                                                                                       \

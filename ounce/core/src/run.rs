@@ -343,6 +343,12 @@ fn like_settings(log: &str) -> Vec<(String, String)> {
     let (mut first, mut last, mut resizes) = (None::<String>, None::<String>, Vec::new());
     let (mut hz, mut fps) = (None::<String>, None::<f64>);
     for l in log.lines() {
+        if let Some(r) = l.split("] boot: the frame follows the window: picture ").nth(1) {
+            if let Some(p) = r.split_whitespace().next() {
+                out.retain(|(k, _)| k != "screen_size");
+                out.push(("screen_size".into(), p.to_string()));
+            }
+        }
         if let Some(r) = l.split("] display: refresh ").nth(1) {
             hz = r.split_whitespace().next().and_then(|v| v.parse::<f64>().ok()).map(|v| format!("{}", v.round() as u32));
         }
@@ -434,6 +440,8 @@ mod tests {
         assert_eq!(get("window_size"), Some("1280x720"));
         assert_eq!(get("debug.resize"), Some("1920x1080@500"));
         assert_eq!(get("display_hz"), None);
+        let s = like_settings("[hos 0.090 p0 host] boot: the frame follows the window: picture 2560x1440\n");
+        assert!(s.iter().any(|(k, v)| k == "screen_size" && v == "2560x1440"));
         let s = like_settings("[hos 0.1 p0 host] settings: frame_rate = vsync (the options file)\n\
                                [hos 9 p600 Presentation Thread] vk: 600 presents, 120.2 fps (direct); frame time\n\
                                [hos 19 p2000 Presentation Thread] vk: 1200 presents, 143.9 fps (direct); frame time\n");

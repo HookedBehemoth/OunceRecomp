@@ -278,6 +278,7 @@ static int game_main(int argc, char **argv) {
         const int e = setting_float(SET_ASPECT) > 0;
         int ww = 0, wh = 0, dw = 0, dh = 0;
         hos_screen_size(&dw, &dh);   /* (0 x 0 headless) */
+        if (!dw && sscanf(setting_str(SET_SCREEN_SIZE), "%dx%d", &dw, &dh) != 2) dw = dh = 0;   /* (a window session's, headless) */
         if (sscanf(setting_str(SET_WINDOW_SIZE), "%dx%d", &ww, &wh) == 2 && ww >= 64 && wh >= 64) {
         } else if (dh > 0) {
             wh = 720, ww = (int)(720.0 * dw / dh + 0.5);   /* (the window display_sdl.c opens) */
