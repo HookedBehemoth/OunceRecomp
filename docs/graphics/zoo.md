@@ -15,7 +15,7 @@ build/zoo/zoo/zoo --validate          # with VK_LAYER_KHRONOS_validation; errors
 build/zoo/zoo/zoo --standin           # also run the stand-in tonemap and report how far it is from the game's programs
 build/zoo/zoo/zoo --no-xlu            # skip translucent shapes (an A/B test)
 build/zoo/zoo/zoo --skip-shape NAME   # skip the shape NAME (repeatable; an A/B test; items only, not the sweep)
-build/zoo/zoo/zoo --palette NAME --world NAME   # another EnvPalette / WorldParam (default SageRoom for both)
+build/zoo/zoo/zoo --palette NAME --world NAME   # another EnvPalette / WorldParam (default KokiriForest_Noon / KokiriForest_Child)
 build/zoo/zoo/zoo --sweep [--sweep-filter TEXT] [--sweep-limit N] [--validate] [--png]   # every model: a census
 ```
 
@@ -55,6 +55,7 @@ made from the game (`.gitignore`).
 | `romfs.*` | romfs files, `.zs` decompressed with the dictionaries from `Pack/ZsDic.pack.zs` (SARC) |
 | `assets.*` | the romfs, the external strings, the shader archives (parsed once, kept), the texture store |
 | `bfres.*`, `bfsha.*` | ports of `tools/dump/bfres.py` and `bfsha.py` |
+| `meshlet.*` | meshlet shapes decoded to triangles at load ([meshlets.md](meshlets.md)) |
 | `select.*` | port of `tools/dump/program_select.py` ([program-selection.md](program-selection.md)) |
 | `texstore.*` | the prepared texture store (`ounce/tex/src/store.rs`; the format `renderer/vk_assets.cpp` reads) |
 | `gpu.*` | the device: headless, every core feature but robust buffer access, shader objects, null descriptors, EDS3; VMA |
@@ -208,7 +209,8 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
 - **Images.** The cube map is black (no image-based light). Shadows, projections and the G-buffer reads are neutral.
 - **Inferred values.** Values the notes mark inferred are marked GUESS in `scene_inputs.cpp`.
 - **Params.** `srt3d` params keep the archive default. `texsrt` modes other than Maya are taken as Maya.
-- **Scope.** Non-meshlet `Model/model` shapes, LOD 0, in bind pose. Other shapes are skipped with a note.
+- **Scope.** `Model/model` shapes, LOD 0, in bind pose; meshlet shapes decoded to triangles (slice 8). Other shapes are
+  skipped with a note.
 - **Bind pose only.** Bone animation is not applied.
 - **Tonemap inputs.** The bloom is black. The post passes' sampler is linear and clamped (GUESS). The scene target is
   RGBA16F; the capture says the game's is B10G11R11 (see blocks-sky-exposure.md).
@@ -354,3 +356,58 @@ and the WorldParam.
     the rest.
   - Not seen: framing. Ceilings are seen from above, so culling leaves slivers; procedural ivy is a few thin alpha-tested
     strands; fractured debris spreads over a box much bigger than its pieces. Nothing seen looked like a broken draw.
+
+## Slice 8
+
+- **Meshlet shapes are drawn.** The 896 shapes with flag 0x10 hold bit-packed meshlets that the game draws with the
+  task + mesh programs of `model_meshlet_taskmesh_override`. The format, read from that model's mesh stage through
+  `tools/shaders/meshtool` and checked against all 896 shapes, is in [meshlets.md](meshlets.md).
+  - **Choice: decode to triangles at load, not mesh shaders.** `zoo/render/meshlet.*` decodes LOD 0 into a float
+    vertex buffer (`_p0` float3, `_n0` float3, `_t0` float4, `_c0`/`_c1` float4, UVs float2) and u32 indices, appended
+    after the file's bytes in the model buffer, with a made-up vertex buffer and mesh record; the shape is then drawn
+    like any other, with the material's `model` program (`select_program(..., base_only)`: the override sets are
+    skipped). Reasons: the zoo's draw path, range checks and goldens stay the same; the native task stage needs the
+    culling inputs and a compute step (direct/task-mesh.md) that the zoo does not have; and the CPU decode is the check
+    that the format is understood. A native task + mesh path is the next step for the renderer, not the zoo.
+  - **Range checks.** Every bit-stream read is checked against the blob and the blob against the file; a meshlet index
+    past its meshlet's vertex count, a stride that the attribute widths do not fill, or an unknown attribute bit fails
+    the shape (`meshlet geometry not decoded: ...`). The decoded indices and vertices then go through the existing
+    "geometry out of range" check against the model buffer. None of the 896 fails.
+  - 44 meshlet shapes (37 models: the `Cubemap_Model` files and some `Land_*`) have no program in `model` for their
+    material's static key: class `program not found`. The game draws them with the override set, which the zoo cannot.
+- **Engine dummies for system textures** (texture-fallback.md, blocks-environment.md "dummies"). New neutrals:
+  BlackOpaque (Black2D, (0,0,0,1)) for `gsys_gbuffer_shadow`, `gsys_sssss`, `gsys_user2`; WaterVolume (RGBA32F
+  (50000, 50000, 0, 0), the WaterVolumeDataDummy) for `gsys_gbuffer_albedo`; Gray (Gray2D, (0.502, 0.502, 0.502, 1))
+  for a material texture the zoo has not got (the one name in neither Tex nor UnifyTex). The table's other entries
+  already matched (projection0/1 white, normal_modify zero). No item's frame changed with them; the Sage Room water
+  plane is still flat black.
+- **Default scene: Kokiri Forest at noon** (`--palette KokiriForest_Noon --world KokiriForest_Child`): the sun travels
+  (0.284, -0.775, -0.565) (the WorldParam the Kokiri capture checks, sun-direction.md), EV 10, sun colour (1.30, 0.95,
+  0.65) x 10000, a small hemisphere. The Sage Room's own inputs (sun straight down, no ambient) left vertical faces black.
+  KokiriForest_Noon adapts in the game, so EV' = EV is an approximation; the frames are well exposed (Navi's body still
+  saturates white). The other candidate, `FixedField_Bluesky_3_Noon` with `KakarikoVillage_Child` (EV 14), looked
+  nearly the same, slightly cooler (`work/zoo/lighting/*_contact.png`). The Sage Room self-test against its capture is
+  unchanged and runs first in every run.
+- **Items:** two meshlet models were added (a rubble rock, mask 0x11061; Dampe's grave cliffs, two shapes with
+  colours). Goldens re-recorded (the previous set in `work/zoo/goldens_slice7`).
+- **Framing rule** (sweep only): when a model is not seen from the default view (front right, above), the sweep tries
+  from below, from behind, and from behind and below, in that order, keeps the first view that passes, else the one with
+  the most covered pixels (ties: the earlier view). The flag `view N` records a non-default view.
+- **Census** (`work/zoo/census4`, 6,409 models, 372 s, no GPU fault, validation off):
+
+  | class | slice 7 | slice 8 |
+  |---|---|---|
+  | ok | 5,329 | 6,099 |
+  | meshlet shape | 779 | 0 |
+  | not seen | 107 | 96 |
+  | flat colour | 104 | 98 |
+  | zero coverage | 72 | 54 |
+  | program not found | 0 | 37 |
+  | not a vertex + fragment shading model | 14 | 14 |
+  | partial | 0 | 7 |
+  | no shapes | 3 | 3 |
+  | missing texture | 1 | 1 |
+
+  23,360 of 23,418 shapes drawn. Of the 779 former meshlet models: 685 ok, 49 not seen, 7 partial (one shape without a
+  program), 37 program not found, 1 zero coverage. Of the others: 57 not seen, 9 zero coverage and 20 flat colour became
+  ok (the framing rule and the side light); 14 went to flat colour (13 of them not seen or zero coverage before). 164 models needed a non-default view.
