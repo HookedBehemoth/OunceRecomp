@@ -15,7 +15,10 @@
 #include <map>
 #include <set>
 
-#include <fnmatch.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <unistd.h>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -100,7 +103,7 @@ std::string projection_check(hr::Renderer& r, hr::BlankScene& scene, const hr::G
     hr::Presented shot;
     std::string err;
     hr::Tonemap tm;
-    tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+    std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
     if (!r.render({&m}, shifted, fs, err) || !r.render({&m}, shifted, fs, err) || !r.present(tm, shot, err)) return err;
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
     for (int i = 0; i < 8; i++) {
@@ -158,16 +161,14 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--sweep [N|all] [--filter GLOB] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--no-xlu] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
 }  // namespace
 
 
-/// The sweep (--sweep): every model file of romfs/Model (but animation and skeleton-only files), each loaded, drawn,
-/// presented and checked as an item is, with no golden and no picture (--png writes them); its outcome counted by class.
-/// One model's failure does not stop it; it stops after `limit` models or `seconds`
+/// Counts by class, with up to 3 examples each
 struct Tally {
     std::map<std::string, std::pair<uint32_t, std::vector<std::string>>> by;
     void add(const std::string& cls, const std::string& example, uint32_t n = 1) {
@@ -175,87 +176,297 @@ struct Tally {
         e.first += n;
         if (e.second.size() < 3) e.second.push_back(example);
     }
-    void print(const char* title) const {
+    void print(const char* title, size_t limit = SIZE_MAX) const {
         std::printf("%s\n", title);
         std::vector<std::pair<uint32_t, std::string>> order;
         for (const auto& [k, v] : by) order.emplace_back(v.first, k);
         std::sort(order.rbegin(), order.rend());
+        if (order.size() > limit) order.resize(limit);
         for (const auto& [n, k] : order) {
             std::string ex;
             for (const std::string& e : by.at(k).second) ex += (ex.empty() ? "" : ", ") + e;
-            std::printf("  %7u  %-48s e.g. %s\n", n, k.substr(0, 48).c_str(), ex.c_str());
+            std::printf("  %7u  %-60s e.g. %s\n", n, k.substr(0, 60).c_str(), ex.c_str());
         }
     }
 };
 
+/// The sweep (--sweep, docs/graphics/zoo.md): every model file of romfs/Model (but animation and skeleton-only files),
+/// one at a time: loaded, framed by its box, rendered and presented twice (the two frames compared), checked as an item
+/// is, unloaded. No goldens. One row a model goes to <out>/sweep.tsv as it finishes; the summary is read back from
+/// that file, so a run resumed after a crash (--sweep-after) counts the whole sweep.
+namespace sweepns {
+
+const char* g_tsv_path = nullptr;
+char g_current[512];           // (the model being swept: a crash's row names it)
+std::vector<std::string> g_argv;
+std::vector<char*>* g_crash_args = nullptr;   // (the arguments a crash restarts with, made before each model)
+
+/// A fatal signal in a model: its row (class "crash") is appended and the zoo starts again on the next model
+/// (--sweep-after), the crash-equivalent of catch and continue. Only async-signal-safe calls
+void on_fatal(int sig) {
+    if (g_tsv_path && g_current[0]) {
+        const int fd = open(g_tsv_path, O_WRONLY | O_APPEND);
+        if (fd >= 0) {
+            char line[700];
+            int n = 0;
+            for (const char* p = g_current; *p && n < 600; p++) line[n++] = *p;
+            const char* mid = "\tcrash\tsignal ";
+            for (const char* p = mid; *p; p++) line[n++] = *p;
+            if (sig >= 10) line[n++] = (char)('0' + sig / 10);
+            line[n++] = (char)('0' + sig % 10);
+            line[n++] = '\n';
+            (void)!write(fd, line, (size_t)n);
+            close(fd);
+        }
+        if (g_crash_args) execv("/proc/self/exe", g_crash_args->data());
+    }
+    _exit(128 + sig);
+}
+
+/// The class a shape-skip reason is counted under (LoadStats::skipped keys)
+std::string skip_class(const std::string& why) {
+    if (why.rfind("meshlet", 0) == 0) return "meshlet shape";
+    if (why.rfind("no program for the slot", 0) == 0) return "program not found";
+    if (why.rfind("no shader archive", 0) == 0) return "program not found (no archive)";
+    if (why.rfind("no shader assign", 0) == 0) return "program not found (no shader assign)";
+    if (why.rfind("program not drawable", 0) == 0) return "translation failure";
+    if (why.rfind("vertex format not taken", 0) == 0) return "unhandled vertex format";
+    return why;
+}
+
+std::string clean(std::string s) {
+    for (char& c : s)
+        if (c == '\t' || c == '\n' || c == ';' || c == '=') c = ' ';
+    return s;
+}
+
+double rss_mb() {
+    long pages = 0, rss = 0;
+    if (FILE* f = std::fopen("/proc/self/statm", "r")) {
+        if (std::fscanf(f, "%ld %ld", &pages, &rss) != 2) rss = 0;
+        std::fclose(f);
+    }
+    return rss * (double)sysconf(_SC_PAGESIZE) / (1 << 20);
+}
+
+struct Row {
+    std::string model, cls, detail;
+    uint32_t shapes = 0, drawn = 0, textures_missing = 0;
+    std::map<std::string, uint32_t> skipped;   // (full reason -> shapes)
+    std::string flags;
+    double ms = 0, coverage = 0, rss = 0;
+};
+
+void write_row(FILE* f, const Row& r) {
+    std::string sk;
+    for (const auto& [why, n] : r.skipped) sk += (sk.empty() ? "" : "; ") + clean(why) + "=" + std::to_string(n);
+    std::fprintf(f, "%s\t%s\t%s\t%u\t%u\t%u\t%s\t%s\t%.1f\t%.4f\t%.0f\n", r.model.c_str(), r.cls.c_str(), clean(r.detail).c_str(), r.shapes,
+                 r.drawn, r.textures_missing, sk.c_str(), r.flags.c_str(), r.ms, r.coverage, r.rss);
+    std::fflush(f);
+}
+
+const char* const kHeader = "model\tclass\tdetail\tshapes\tdrawn\ttextures_missing\tskipped\tflags\tms\tcoverage\trss_mb\n";
+
+std::vector<std::string> split(const std::string& s, const std::string& sep) {
+    std::vector<std::string> out;
+    size_t a = 0;
+    for (size_t b; (b = s.find(sep, a)) != std::string::npos; a = b + sep.size()) out.push_back(s.substr(a, b - a));
+    out.push_back(s.substr(a));
+    return out;
+}
+
+/// The summary from the whole TSV: models by class, models by flag, shapes by class, the top full reasons
+void summary(const std::string& path) {
+    std::ifstream in(path);
+    std::string line;
+    std::getline(in, line);   // (the header)
+    Tally classes, flags, shape_classes, reasons;
+    size_t models = 0, shapes = 0, drawn = 0;
+    double ms = 0, rss_max = 0;
+    while (std::getline(in, line)) {
+        const std::vector<std::string> c = split(line, "\t");
+        if (c.size() < 3) continue;
+        models++;
+        const std::string cls = c[1] == "crash" ? "crash-equivalent (" + c[2] + ")" : c[1];
+        classes.add(cls, c[0]);
+        if (c.size() < 11) continue;
+        shapes += std::stoul(c[3]), drawn += std::stoul(c[4]), ms += std::stod(c[8]), rss_max = std::max(rss_max, std::stod(c[10]));
+        if (std::stoul(c[4])) shape_classes.add("drawn", c[0], (uint32_t)std::stoul(c[4]));
+        if (!c[6].empty())
+            for (const std::string& e : split(c[6], "; ")) {
+                const size_t eq = e.rfind('=');
+                const uint32_t n = (uint32_t)std::stoul(e.substr(eq + 1));
+                shape_classes.add(skip_class(e.substr(0, eq)), c[0], n);
+                reasons.add(e.substr(0, eq), c[0], n);
+            }
+        if (!c[7].empty())
+            for (const std::string& f : split(c[7], ",")) flags.add(f, c[0]);
+    }
+    std::printf("sweep: %zu models, %zu shapes, %zu drawn; %.0f s in the models; peak RSS %.0f MB\n", models, shapes, drawn, ms / 1000, rss_max);
+    classes.print("models by class (the first that applies):");
+    flags.print("models with (any number of these):");
+    shape_classes.print("shapes by class:");
+    reasons.print("top shape reasons:", 20);
+}
+
+}  // namespace sweepns
+
 int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::BlankScene& scene, const hr::TargetDesc& target, int slot,
-          size_t limit, double seconds, const std::string& filter, bool png, const std::string& outdir) {
+          size_t limit, double seconds, const std::string& filter, const std::string& after, bool png, bool no_xlu, const std::string& outdir) {
+    using namespace sweepns;
     std::vector<std::string> files;
     for (const auto& e : std::filesystem::directory_iterator(assets.romfs->root() + "/Model")) {
         const std::string n = e.path().filename().string();
         if (n.size() < 9 || n.compare(n.size() - 9, 9, ".bfres.zs") || n.find(".anim.") != std::string::npos ||
             n.find("_Animation") != std::string::npos || n.find(".Skeleton.") != std::string::npos)
             continue;
-        if (!filter.empty() && fnmatch(filter.c_str(), n.c_str(), 0)) continue;
+        if (!filter.empty() && n.find(filter) == std::string::npos) continue;
         files.push_back("Model/" + n);
     }
     std::sort(files.begin(), files.end());
+    if (!after.empty()) {   // (resumed after a crash: the models after `after`)
+        auto it = std::find_if(files.begin(), files.end(), [&](const std::string& f) { return item_name(f) == after; });
+        files.erase(files.begin(), it == files.end() ? it : it + 1);
+    }
     if (files.size() > limit) files.resize(limit);
-    Tally models, shapes;
+
+    static std::string tsv;
+    tsv = outdir + "/sweep.tsv";
+    FILE* out = std::fopen(tsv.c_str(), after.empty() ? "w" : "a");
+    if (!out) return std::fprintf(stderr, "zoo: %s not writable\n", tsv.c_str()), 1;
+    if (after.empty()) std::fputs(kHeader, out), std::fflush(out);
+    g_tsv_path = tsv.c_str();
+    struct sigaction sa{};
+    sa.sa_handler = on_fatal, sa.sa_flags = SA_NODEFER | SA_RESETHAND;
+    for (int s : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT}) sigaction(s, &sa, nullptr);
+
+    const uint64_t base_allocs = dev.allocations();
+    const uint32_t base_images = renderer.pool().images_in_use(), base_storage = renderer.pool().storage_in_use();
     const auto t0 = clk::now();
-    size_t done = 0, shape_total = 0, drawn_total = 0;
+    size_t done = 0;
     for (const std::string& rel : files) {
         if (ms_since(t0) > seconds * 1000) break;
-        const std::string name = item_name(rel);
-        const uint32_t verr0 = dev.validation_errors;
+        Row row;
+        row.model = item_name(rel);
+        std::snprintf(g_current, sizeof g_current, "%s", row.model.c_str());
+        {   // (the arguments a crash restarts with: these, the resume point replaced by this model)
+            static std::vector<std::string> a;
+            a.clear();
+            for (size_t i = 0; i < g_argv.size(); i++) {
+                if (g_argv[i] == "--sweep-after" || g_argv[i] == "--sweep-limit") { i++; continue; }
+                a.push_back(g_argv[i]);
+                if (g_argv[i] == "--sweep" && i + 1 < g_argv.size() && g_argv[i + 1][0] != '-') i++;   // (its count: replaced below)
+            }
+            a.push_back("--sweep-after"), a.push_back(row.model);
+            if (limit != SIZE_MAX) a.push_back("--sweep-limit"), a.push_back(std::to_string(files.size() - done - 1));
+            static std::vector<char*> ptrs;
+            ptrs.clear();
+            for (std::string& s : a) ptrs.push_back(s.data());
+            ptrs.push_back(nullptr);
+            g_crash_args = &ptrs;
+        }
+        if (const char* c = std::getenv("ZOO_SWEEP_CRASH"); c && row.model == c) raise(SIGSEGV);   // (a test of the restart)
+        const auto tm0 = clk::now();
+        const uint32_t verr0 = dev.validation_errors, vwarn0 = dev.validation_warnings;
+        dev.validation_last.clear();
         hr::LoadStats ls;
-        std::string error, cls;
+        std::string error;
+        std::vector<std::string> flags;
         try {
             hr::GpuModel model;
+            model.no_xlu = no_xlu;
             if (!model.load(dev, renderer.pool(), renderer.programs(), assets, rel, slot, ls, error)) {
-                cls = "load failed: " + error.substr(0, error.find_first_of(":0123456789"));
+                row.cls = "load failed", row.detail = error;
             } else if (model.draws.empty()) {
-                cls = "nothing drawable";
+                // (nothing drawn: the class of the reason most shapes were skipped for)
+                std::map<std::string, uint32_t> by;
+                for (const auto& [why, n] : ls.skipped) by[skip_class(why)] += n;
+                std::string top;
+                uint32_t topn = 0;
+                for (const auto& [k, n] : by)
+                    if (n > topn) top = k, topn = n;
+                row.cls = top.empty() ? "nothing drawable (no shapes)" : top;
+                for (const auto& [why, n] : ls.skipped_detail)
+                    if (skip_class(why) == top) { row.detail = why; break; }
             } else {
                 scene.camera = hr::frame_box(model.box_lo, model.box_hi, (float)target.width / (float)target.height);
                 hr::FrameStats fs;
-                hr::Presented shot;
-                bool ok = renderer.render({&model}, scene, fs, error) && renderer.render({&model}, scene, fs, error);
+                hr::Presented shot[2];
                 hr::Tonemap tm;
-                tm.k = scene.exposure_k, tm.p = scene.bloom_p;
-                ok = ok && renderer.present(tm, shot, error);
+                std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+                bool ok = true;
+                for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error) && renderer.present(tm, shot[f], error);
                 if (!ok) {
-                    cls = "render failed: " + error;
+                    row.cls = "render failed", row.detail = error;
                 } else {
-                    const std::string proj = projection_check(renderer, scene, model, target);
-                    const double cover = (double)shot.covered_pixels / ((double)target.width * target.height);
+                    const hr::Presented& s = shot[1];
+                    row.coverage = (double)s.covered_pixels / ((double)target.width * target.height);
                     const double area = projected_box_area(scene.camera, model, target);
-                    const std::string why = seen_check(shot, fs, proj, cover, area > 0 ? shot.covered_pixels / area : 0);
-                    cls = why.empty() ? (ls.skipped.empty() ? "ok" : "ok, some shapes skipped")
-                                      : "not seen: " + why.substr(0, why.find_first_of(":0123456789"));
+                    const std::string proj = projection_check(renderer, scene, model, target);
+                    const std::string seen = seen_check(s, fs, proj, row.coverage, area > 0 ? s.covered_pixels / area : 0);
+                    size_t differ = 0;
+                    for (size_t i = 0; i < s.rgba.size(); i++) differ += s.rgba[i] != shot[0].rgba[i];
+                    std::set<uint32_t> colours;
+                    for (size_t i = 0; i < s.covered.size() && colours.size() < 2; i++)
+                        if (s.covered[i]) colours.insert((uint32_t)s.rgba[4 * i] | s.rgba[4 * i + 1] << 8 | s.rgba[4 * i + 2] << 16);
+                    if (differ) flags.push_back("non-deterministic");
+                    if (!seen.empty()) flags.push_back(s.covered_pixels == 0 || !fs.fs_invocations ? "zero coverage" : "not seen");
+                    if (colours.size() < 2 && s.covered_pixels) flags.push_back("flat colour");
+                    if (differ) row.cls = "non-deterministic", row.detail = std::to_string(differ) + " bytes differ between the two frames";
+                    else if (!seen.empty() && (s.covered_pixels == 0 || !fs.fs_invocations)) row.cls = "zero coverage", row.detail = seen;
+                    else if (!seen.empty()) row.cls = "not seen", row.detail = seen;
+                    else if (colours.size() < 2) row.cls = "flat colour";
                     if (png) {
-                        std::vector<uint8_t> view = shot.rgba;   // (DISPLAY ONLY: opaque)
+                        std::vector<uint8_t> view = s.rgba;   // (DISPLAY ONLY: opaque)
                         for (size_t i = 3; i < view.size(); i += 4) view[i] = 255;
-                        zoo::png_write(outdir + "/sweep_" + name + ".png", target.width, target.height, view);
+                        zoo::png_write(outdir + "/sweep_" + row.model + ".png", target.width, target.height, view);
                     }
                 }
             }
             model.unload();
         } catch (const std::exception& e) {
-            cls = std::string("exception: ") + e.what();
+            row.cls = "crash", row.detail = std::string("exception: ") + e.what();
+        } catch (...) {
+            row.cls = "crash", row.detail = "exception";
         }
-        models.add(cls, name);
-        for (const auto& [why, n] : ls.skipped) shapes.add("skipped: " + why, name, n);
-        if (ls.draws) shapes.add("drawn", name, ls.draws);
-        if (ls.textures_missing) models.add("(has textures missing from the store)", name);
-        if (dev.validation_errors != verr0) models.add("(validation errors)", name);
-        shape_total += ls.shapes, drawn_total += ls.draws;
+        // (the model-level flags, then the class when none of the above gave one)
+        if (ls.textures_missing) flags.push_back("missing texture");
+        for (const auto& [why, n] : ls.skipped) {
+            const std::string c = skip_class(why);
+            if (std::find(flags.begin(), flags.end(), c) == flags.end()) flags.push_back(c);
+        }
+        if (dev.validation_errors != verr0 || dev.validation_warnings != vwarn0) flags.push_back("validation message");
+        const bool leak = dev.allocations() != base_allocs || renderer.pool().images_in_use() != base_images ||
+                          renderer.pool().storage_in_use() != base_storage;
+        if (leak) flags.push_back("leak");
+        if (row.cls.empty()) {
+            if (dev.validation_errors != verr0 || dev.validation_warnings != vwarn0) row.cls = "validation message", row.detail = dev.validation_last;
+            else if (leak) row.cls = "leak";
+            else if (ls.textures_missing) row.cls = "missing texture", row.detail = std::to_string(ls.textures_missing) + " textures";
+            else if (!ls.skipped.empty()) {
+                row.cls = "partial", row.detail = ls.skipped_detail.begin()->first;
+            } else row.cls = "ok";
+        }
+        for (const std::string& f : flags) row.flags += (row.flags.empty() ? "" : ",") + f;
+        row.shapes = ls.shapes, row.drawn = ls.draws, row.textures_missing = ls.textures_missing, row.skipped = ls.skipped_detail;
+        row.ms = ms_since(tm0), row.rss = rss_mb();
+        write_row(out, row);
+        if (row.cls == "render failed" && row.detail.find("submission failed") != std::string::npos) {
+            // (the device is lost, most likely a GPU page fault in this model's draws: every later submission fails, and
+            // a hung GPU takes the desktop's compositor through the reset with it. Stop; --sweep-after skips it)
+            std::fprintf(stderr, "sweep: the device was lost at %s; stopping (resume with --sweep-after %s)\n", row.model.c_str(),
+                         row.model.c_str());
+            done++;
+            break;
+        }
         if (renderer.programs().size() > 512) renderer.programs().clear(dev);   // (bounded: the disk cache keeps them)
         done++;
+        if (done % 200 == 0) std::fprintf(stderr, "sweep: %zu of %zu, %.0f s, RSS %.0f MB\n", done, files.size(), ms_since(t0) / 1000, row.rss);
     }
-    std::printf("sweep: %zu of %zu models in %.0f s; %zu shapes, %zu drawn\n", done, files.size(), ms_since(t0) / 1000, shape_total, drawn_total);
-    models.print("models by outcome:");
-    shapes.print("shapes:");
+    g_current[0] = 0;
+    std::fclose(out);
+    std::printf("sweep: %zu models this run in %.0f s\n", done, ms_since(t0) / 1000);
+    summary(tsv);
     return 0;
 }
 
@@ -267,7 +478,8 @@ int main(int argc, char** argv) {
     bool have_sun_dir = false, flat_normals = false, do_sweep = false, sweep_png = false;
     size_t sweep_limit = SIZE_MAX;
     double sweep_seconds = 1e30;
-    std::string sweep_filter;
+    std::string sweep_filter, sweep_after;
+    bool no_xlu = false;
     int slot = hr::SLOT_MATERIAL;
     std::vector<std::string> items;
     for (int i = 1; i < argc; i++) {
@@ -295,7 +507,10 @@ int main(int argc, char** argv) {
                 sweep_limit = n == "all" ? SIZE_MAX : (size_t)std::atoll(n.c_str());
             }
         }
-        else if (a == "--filter") sweep_filter = val();
+        else if (a == "--sweep-filter") do_sweep = true, sweep_filter = val();
+        else if (a == "--sweep-limit") do_sweep = true, sweep_limit = (size_t)std::atoll(val().c_str());
+        else if (a == "--sweep-after") do_sweep = true, sweep_after = val();
+        else if (a == "--no-xlu") no_xlu = true;
         else if (a == "--seconds") sweep_seconds = std::atof(val().c_str());
         else if (a == "--png") sweep_png = true;
         else if (a.rfind("--", 0) == 0) return usage();
@@ -329,7 +544,8 @@ int main(int argc, char** argv) {
     if (sun >= 0) scene.sun_intensity = sun;
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
     if (do_sweep) {
-        sweep(dev, renderer, assets, scene, target, slot, sweep_limit, sweep_seconds, sweep_filter, sweep_png, outdir);
+        sweepns::g_argv.assign(argv, argv + argc);
+        sweep(dev, renderer, assets, scene, target, slot, sweep_limit, sweep_seconds, sweep_filter, sweep_after, sweep_png, no_xlu, outdir);
         uint64_t hits = 0, misses = 0, binaries = 0;
         hr::translation_cache_stats(hits, misses, binaries);
         std::printf("sweep: translations %llu from the cache, %llu translated; shader objects from kept binaries %llu; total %.0f s%s\n",
@@ -349,7 +565,7 @@ int main(int argc, char** argv) {
         hr::LoadStats ls;
         t0 = clk::now();
         hr::GpuModel model;
-        model.flat_normals = flat_normals;
+        model.flat_normals = flat_normals, model.no_xlu = no_xlu;
         if (!model.load(dev, renderer.pool(), renderer.programs(), assets, rel, slot, ls, error)) {
             std::printf("%-48s FAIL load: %s\n", name.c_str(), error.c_str());
             failed++;
@@ -365,7 +581,7 @@ int main(int argc, char** argv) {
         bool ok = true;
         for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error);
         hr::Tonemap tm;
-        tm.k = scene.exposure_k, tm.p = scene.bloom_p, tm.standin = standin;
+        std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p, tm.standin = standin;
         ok = ok && renderer.present(tm, shot, error);
         const std::vector<uint8_t>& frame = shot.rgba;
         const std::string proj = ok ? projection_check(renderer, scene, model, target) : std::string();

@@ -72,6 +72,7 @@ public:
 
     /// Messages the validation layer reported (errors, warnings); the first few are printed
     uint32_t validation_errors = 0, validation_warnings = 0;
+    std::string validation_last;   // (the last message's id name (its VUID), for the sweep's classes)
 
     /// A buffer with a device address; mapped: host-visible (sequential writes) and mapped
     bool make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool mapped, Buffer& out, bool readback = false);

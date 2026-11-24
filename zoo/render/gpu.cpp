@@ -25,6 +25,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL Device::on_message(VkDebugUtilsMessageSeverityFla
     Device* dev = (Device*)user;
     const bool error = sev & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
     uint32_t& n = error ? dev->validation_errors : dev->validation_warnings;
+    dev->validation_last = d->pMessageIdName ? d->pMessageIdName : "(no id)";
     if (n++ < 20) std::fprintf(stderr, "validation %s: %s\n", error ? "error" : "warning", d->pMessage);
     return VK_FALSE;
 }

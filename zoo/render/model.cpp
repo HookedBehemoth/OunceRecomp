@@ -332,9 +332,11 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         const auto skip = [&](const std::string& why) {
             st.notes.push_back("shape " + sh.name + ": " + why);
             st.skipped[why.substr(0, why.find(':'))]++;
+            st.skipped_detail[why]++;
         };
         if (sh.encoded || sh.meshes.empty()) { skip("meshlet geometry (not decoded)"); continue; }
         if (!mat.assign) { skip("no shader assign"); continue; }
+        if (no_xlu && mat.info_string("gsys_render_state_mode") == "translucent") { skip("translucent (--no-xlu)"); continue; }
         const Mesh& mesh = sh.meshes[0];
         if (mesh.primitive != 3 || mesh.index_format > 2 || mesh.index_format == 0) { skip("not u16/u32 triangles"); continue; }
         t0 = clk::now();
@@ -364,6 +366,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
 
         // (vertex fetch: per shader attribute, its location, the vertex attribute the material assigns to it)
         const VertexBuffer& vb = m.vertex_buffers.at(sh.vertex_buffer);
+        std::string bad_format;
         for (const auto& [aname, loc] : d.model->attributes) {
             if (loc >= 16) continue;
             auto it = mat.attrib_assign.find(aname);
@@ -372,13 +375,16 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 if (va.name != it->second || va.buffer >= vb.bufs.size()) continue;
                 VertexFetch& f = d.fetch[loc];
                 if (!fetch_of(va.type, va.variant, f.format, f.code)) {
-                    skip("vertex format not taken: " + va.name);
+                    char fb[48];
+                    std::snprintf(fb, sizeof fb, " (type %#x variant %#x)", va.type, va.variant);
+                    bad_format = "vertex format not taken: " + va.name + fb;
                     break;
                 }
                 f.present = true, f.binding = va.buffer, f.offset = va.offset;
                 f.stride = vb.bufs[va.buffer].stride, f.data_off = vb.bufs[va.buffer].data_off;
             }
         }
+        if (!bad_format.empty()) { skip(bad_format); continue; }
         // (a shape with no skin weights is placed by its bone's world matrix (I, blocks-camera.md); a skinned one by the
         // palette, which the vertex stage reads)
         const M34 shape_world = !sh.skin_count && sh.bone < bone_world.size() ? bone_world[sh.bone] : kIdentity;

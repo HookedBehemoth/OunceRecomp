@@ -57,6 +57,7 @@ struct LoadStats {
     uint32_t shapes = 0, draws = 0, textures = 0, textures_missing = 0, programs = 0, programs_cached = 0;
     std::vector<std::string> notes;   // (what was skipped and why)
     std::map<std::string, uint32_t> skipped;   // (shapes skipped, by reason)
+    std::map<std::string, uint32_t> skipped_detail;   // (the same by the full text: the attribute, the program and why)
 };
 
 class GpuModel {
@@ -68,6 +69,7 @@ public:
     ~GpuModel() { unload(); }
 
     std::string name;
+    bool no_xlu = false;         // (a test: translucent shapes skipped)
     bool flat_normals = false;   // (a test: the material's normal maps (samplers _n*) replaced by a flat normal)
     std::vector<Draw> draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets)

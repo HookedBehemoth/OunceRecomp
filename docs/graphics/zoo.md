@@ -13,6 +13,8 @@ meson compile -C build/zoo zoo                                             # cle
 build/zoo/zoo/zoo                     # the built-in items; or pass romfs paths: Model/<file>.bfres.zs ...
 build/zoo/zoo/zoo --validate          # with VK_LAYER_KHRONOS_validation; errors fail the run
 build/zoo/zoo/zoo --standin           # also run the stand-in tonemap and report how far it is from the game's programs
+build/zoo/zoo/zoo --no-xlu            # skip translucent shapes (an A/B test)
+build/zoo/zoo/zoo --sweep [--sweep-filter TEXT] [--sweep-limit N] [--validate] [--png]   # every model: a census
 ```
 
 - `-Dzoo` is off by default, so a game's build never configures the zoo. `meson compile ... zoo` builds only the zoo and
@@ -178,7 +180,7 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
   - HdrComposeParam is SageRoom's captured one where the notes settle it: p and k from `cBaseParam`
     (`reference_sage_room.tonemap_HdrComposeParam`, through `gen_layouts.py`), so **k = p = 1**: the Model shaders
     apply the exposure, the tonemap does not ([blocks-sky-exposure.md](blocks-sky-exposure.md)). M is the identity
-    (the captured white-balance matrix is not used).
+    (slice 5: M is the captured white-balance matrix, below).
   - The stand-in, `shaders/tonemap.comp`, runs only with `--standin`, as a cross-check. It is not byte-identical: over
     the 9 items 27,679 colour bytes differ, each by 1. The likely cause is the RGBA16F intermediate and the hardware
     versus shader sRGB rounding.
@@ -188,10 +190,8 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
   - The program is the same pass slot's (0, material): the render-state mode (translucent = 2) is part of the static
     key, so selection gives the translucent variant. The `xlu_zprepass` slot (9) is not drawn (GUESS that the game
     draws it only for materials that ask for it).
-  - Each translucent shape's load note gives its blend and depth state. Talon has three: `Eye_Outer_L` and
-    `Eye_Outer` (one + one, additive), `Eye_Shadow` (src_alpha, one_minus_src_alpha); all test lequal, write no depth.
-- **Sweep.** `zoo --sweep [N|all] [--filter GLOB] [--seconds S] [--png]` runs every model file. It prints the models
-  counted by outcome and the shapes counted by why they were skipped, with example names.
+  - Each translucent shape's load note gives its blend and depth state. Talon has two: `Eye_Outer_L` (one + one,
+    additive) and `Eye_Shadow` (src_alpha, one_minus_src_alpha). Both test lequal and write no depth.
 - **Caches under `work/zoo/cache`:**
   - the shader archive, kept decompressed and mapped (`<archive>.raw`, checked against the source's size and mtime);
   - per program, the translated SPIR-V and interface, keyed by the stages' code keys, the device's answers and the
@@ -208,7 +208,67 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
 - **Params.** `srt3d` params keep the archive default. `texsrt` modes other than Maya are taken as Maya.
 - **Scope.** Non-meshlet `Model/model` shapes, LOD 0, in bind pose. Other shapes are skipped with a note.
 - **Bind pose only.** Bone animation is not applied.
-- **Tonemap inputs.** The bloom is black and M is the identity. The post passes' sampler is linear and clamped
-  (GUESS). The scene target is RGBA16F; the capture says the game's is B10G11R11 (see blocks-sky-exposure.md).
-- **The exposure record** (`gsys_user1` +0x10, env 0x380/0x384) is not filled with 2^-EV, so the Model shaders do not
-  see SageRoom's exposure. With k = 1 the frames are brighter than the old k = 1/8 goldens.
+- **Tonemap inputs.** The bloom is black. The post passes' sampler is linear and clamped (GUESS). The scene target is
+  RGBA16F; the capture says the game's is B10G11R11 (see blocks-sky-exposure.md).
+- **The sun's direction** is `dir_main` (GUESS); the Sage Room capture has (0, -1, 0).
+- **Ambient.** The exposure record's ambient SH (+0x30..) is zero, the cube map black, the hemisphere 0: faces away
+  from the sun are black.
+
+## Slice 5
+
+- **Captured scene values** (`reference_sage_room` in `block_layouts.json`, through `gen_layouts.py`, which now also
+  emits the capture's environment and exposure-record words, the camera members and the numeric must-fill values in
+  `layout::sage_room_capture`):
+  - **Exposure.** A fixed E = 0.125: env 0x380 (`exposure`) = 0x384 (`exp2_neg_ev`) = E, 0x388 (`exposure_ratio`) = 1,
+    0x38c (`ev`) = 3, and the exposure record (`gsys_user1`) +0x10..+0x2c = E. Those are the Sage Room's words. The
+    old must-fill "0x384 = 0, the probe SH weight" was wrong ([blocks-environment.md](blocks-environment.md)).
+  - **The sun** as the CPU writes it: intensity BgDifIntensity x E (2.25, env 0x04c), also in the colour fields' .w;
+    colour (0.974, 0.990, 1.176), the capture's colour x intensity over its intensity (from BgDifTemperature, not
+    BgDifColor). m2[0].dir is the view-space form of m5 (view3x3 x m5), as captured.
+  - **Tonemap M** is the captured white-balance matrix (rows (0.983, -0.025, -0.004), (0.001, 1.005, -0.002),
+    (0.002, 0.007, 1.082)); p = k = 1.
+  - **Camera.** m12 = (1, 1, 1, 1) as captured. m19 = the Sage Room's captured bytes (the identity, then a debug
+    colour table; the Kokiri capture has (0, 0, 0, 1)s there). m9 = 1 / the cascade's size (1 for the zoo's 1x1).
+    m22's view, inverse view and inverse projection are filled.
+- **`--no-xlu`** skips translucent shapes. On Talon it changes 32 pixels, all in the eyes (x 306-325, y 104-108),
+  each darker with the translucent shapes, by up to 157. Without them the blue irises show; with them the eyes are
+  near-black. Either `Eye_Shadow` (alpha blend) is drawn too opaque, or `Eye_Outer_L` (additive) writes a negative
+  colour, which the float target keeps. Which one is not checked (open).
+- **A vertex format the zoo cannot fetch** now skips the shape. Before, the shape was counted as skipped but still drawn
+  with that attribute unset.
+- **The frame arena** is also the zero vertex buffer (binding 15) and now has the vertex-buffer usage (a validation
+  error the sweep found on Animal_Shark).
+- **Arena overflow faulted the GPU.** The frame arena (then 16 MB) wrapped round when full. That overwrote the zero bank at
+  its start while the frame's earlier draws still read it, and the frame was submitted anyway. On
+  Enemy_DungeonBoss_Barinade, a shader then read a garbage address: a GPU page fault (SQC data), a ring timeout and a
+  mode-1 GPU reset, which also took down the desktop's compositor. Now:
+  - the arena is 64 MB;
+  - an allocation that does not fit writes to a host-side sink;
+  - `render` stops recording at the first draw that does not fit, and the frame fails with "arena overflowed";
+  - the sweep stops at the first lost device (`--sweep-after <model>` resumes past it).
+
+  **Not yet verified on the GPU.**
+- **Sweep.** `--sweep` runs every model of `romfs/Model` except animation and skeleton files. `--sweep-filter TEXT`
+  keeps the names that contain TEXT, and `--sweep-limit N` stops after N models. Each model is loaded, framed by its
+  box, rendered and presented twice, checked and unloaded. Then one row goes to `work/zoo/out/sweep.tsv`:
+  - the class, the first of these that applies:
+    - `crash`: an exception, or a fatal signal;
+    - `load failed`;
+    - when nothing is drawn, the class of most of its shapes' skips: `meshlet shape`, `program not found`,
+      `translation failure`, `unhandled vertex format`;
+    - `render failed`;
+    - `non-deterministic` (the two frames differ);
+    - `zero coverage` or `not seen` (the projection or coverage check);
+    - `flat colour`;
+    - `validation message` (the detail gives the last VUID);
+    - `leak` (VMA allocations, pool images or windows not back to the start);
+    - `missing texture`;
+    - `partial` (some shapes skipped);
+    - `ok`;
+  - every class that applies, in `flags`;
+  - the detail, the shape counts, each skip reason with its count, the time, the coverage and the RSS.
+
+  A fatal signal appends a `crash` row, and the zoo starts itself again with `--sweep-after <model>`; that run appends
+  to the same file. The summary is read back from the whole TSV: the models by class, the models by flag, the shapes
+  by class, and the top 20 full skip reasons. `ZOO_SWEEP_CRASH=<model>` raises SIGSEGV in that model, to test the
+  restart. Translated programs are dropped from memory past 512 (the disk cache keeps them).
