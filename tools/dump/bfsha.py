@@ -23,6 +23,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:] = [p for p in sys.path if os.path.abspath(p or '.') != _HERE] + [_HERE]   # (tools/ has a dis.py that shadows the stdlib)
 
 NVN2_CONTROL_MAGIC = 0x98761234
+BLOCK_TYPES = {0: 'plain', 1: 'material', 2: 'shape', 3: 'skeleton', 4: 'option'}
 # BNSH program header stage slots (+0x08..+0x5F, u64 each). Slots 0-5 as in BfshaLibrary; on NVN2 slots 7 and 8 are
 # used by the meshlet shading model and their control sections carry stage 6 / 7 (task / mesh, by the NVN2 stage
 # numbering vertex 0, fragment 1, geometry 2, tess control 3, tess eval 4, compute 5, task 6, mesh 7).
@@ -70,6 +71,7 @@ class ShadingModel:
     def __init__(self, arc, o):
         r = arc.r
         b = r.b
+        self._r = r
         self.off = o
         self.name = r.str_at(o)
         q = struct.unpack_from('<26Q', b, o + 8)
@@ -92,13 +94,66 @@ class ShadingModel:
         self.key_len = kl
         self.keys = [struct.unpack_from('<%dI' % kl, b, self.key_off + 4 * kl * i) for i in range(self.n_programs)]
         self.bnsh = Bnsh(b, self.bnsh_off)
+        self.columns = self.bnsh.stages_present()
         self.programs = [self.program(self.prog_off + 0x40 * i) for i in range(self.n_programs)]
+        self._arrays = {'attributes': ao, 'samplers': smo, 'images': imo, 'blocks': ubo, 'uniforms': uarr, 'storage': sbo}
+
+    def reflection(self):
+        """The model's resource interface as the archive records it (see work/assets/formats.md, "Uniform blocks").
+
+        Uniform block (0x20): u64 uniform array (this block's first entry), u64 uniform dictionary (member names),
+          u64 default data (the material block's defaults, size bytes), u8 index, u8 type (0 plain, 1 material,
+          2 shape, 3 skeleton, 4 shader options), u16 size, u16 uniform count, u16 pad.
+        Uniform (0x10): u64 name (empty string here: the names are the block dictionary's keys, in the same order),
+          i32 index, u16 offset + 1 (0: none: the options of an archive whose option block has size 0), u8 block
+          index, u8 pad.
+        Sampler (0x10): u64 alternative name, u8 index. Storage buffer (0x20): zeros, then u8 index at +0x18.
+        Attribute (2 bytes): u8 index, u8 location.
+        No member types: a member's size is the gap to the next member (or the block's end)."""
+        r, b = self._r, self._r.b
+        blocks = []
+        for i, name in enumerate(self.uniform_blocks):
+            o = self._arrays['blocks'] + 0x20 * i
+            ua, ud, dflt, idx, typ, size, n = struct.unpack_from('<QQQBBHH', b, o)
+            names = r.dict_keys(ud)
+            members = []
+            for j in range(n):
+                _nm, uidx, off1, bidx = struct.unpack_from('<QiHB', b, ua + 0x10 * j)
+                members.append({'name': names[j] if j < len(names) else None, 'index': uidx,
+                                'offset': off1 - 1 if off1 else None})
+            offs = sorted({m['offset'] for m in members if m['offset'] is not None})
+            for m in members:
+                if m['offset'] is None: continue
+                nxt = next((x for x in offs if x > m['offset']), size if size > m['offset'] else None)
+                m['size'] = nxt - m['offset'] if nxt is not None else None
+            blk = {'name': name, 'index': idx, 'type': typ, 'type_name': BLOCK_TYPES.get(typ, str(typ)), 'size': size,
+                   'members': members}
+            if dflt and size:
+                blk['default_sha1'] = hashlib.sha1(b[dflt:dflt + size]).hexdigest()[:16]
+            blocks.append(blk)
+        idx_of = lambda key, n, stride, at: [b[self._arrays[key] + stride * i + at] if self._arrays[key] else None
+                                             for i in range(n)]
+        return {
+            'blocks': blocks,
+            'samplers': [{'name': n, 'index': x} for n, x in zip(self.samplers, idx_of('samplers', len(self.samplers), 0x10, 8))],
+            'images': [{'name': n} for n in self.images],
+            'storage_buffers': [{'name': n, 'index': x} for n, x in
+                                zip(self.storage_buffers, idx_of('storage', len(self.storage_buffers), 0x20, 0x18))],
+            'attributes': [{'name': n, 'location': x} for n, x in
+                           zip(self.attributes, idx_of('attributes', len(self.attributes), 2, 1))],
+            'special_blocks': {'shape': self.block_indices[0], 'skeleton': self.block_indices[1],
+                               'option': self.block_indices[2], 'material': self.block_indices[3]},
+        }
 
     def program(self, o):
+        """A program's location tables: per resource one i32 per stage the model has (self.columns: its stages in
+        NVN order, vertex 0, fragment 1, task 6, mesh 7; so (vertex, fragment), or (fragment, task, mesh) for the
+        meshlet models), -1 where the stage does not use it"""
         b = self.bnsh.b
         smp, img, ub, sb, var, parent = struct.unpack_from('<6Q', b, o)
         attr_bits, flags, ns, ni, nb, nsb = struct.unpack_from('<IHHHHH', b, o + 0x30)
-        loc = lambda p, n: [struct.unpack_from('<ii', b, p + 8 * i) for i in range(n)] if p else []
+        nc = len(self.columns)
+        loc = lambda p, n: [struct.unpack_from('<%di' % nc, b, p + 4 * nc * i) for i in range(n)] if p else []
         return {'variation': var, 'variation_index': (var - self.bnsh_off - self.bnsh.var_start_rel) // 0x40,
                 'attr_bits': attr_bits, 'flags': flags, 'samplers': loc(smp, ns), 'images': loc(img, ni),
                 'blocks': loc(ub, nb), 'storage': loc(sb, nsb)}
@@ -139,6 +194,18 @@ class Bnsh:
         self.var_start, self.mem_pool = struct.unpack_from("<QQ", b, g + 0x20)
         # offsets inside the BNSH are relative to the BNSH start
         self.var_start_rel = self.var_start
+
+    def stages_present(self):
+        """The stages any variation has, in NVN stage order (the order of a program's location-table columns)"""
+        b, o = self.b, self.off
+        slots = set()
+        for i in range(self.n_variations):
+            prog = struct.unpack_from('<Q', b, o + self.var_start + 0x40 * i + 0x10)[0]
+            if prog:
+                slots |= {k for k, s in enumerate(struct.unpack_from('<11Q', b, o + prog + 8)) if s}
+        order = {'vertex': 0, 'fragment': 1, 'geometry': 2, 'tess_control': 3, 'tess_eval': 4, 'compute': 5,
+                 'task': 6, 'mesh': 7}
+        return sorted((STAGES[k] for k in slots), key=lambda s: order.get(s, 99))
 
     def variation(self, i):
         b, o = self.b, self.off
