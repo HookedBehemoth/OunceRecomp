@@ -475,8 +475,8 @@ its stage code hashes. Script: `work/handover/tools/systex.py <run>` / `systex_o
 values. Samplers: min 5 = linear-mip-linear, 3 = linear-mip-nearest, 1 = linear, 0 = nearest; wrap 1 repeat,
 5 clamp to border, 7 clamp to edge. "written" is the bridge's write record: A render target, C copy, T CPU upload,
 S asset, *never* = no draw or copy wrote it (compute writes are not tracked). **C** for format, size, target and
-sampler in every row. The contents are **unconfirmed** wherever the texture is a dummy or never written: the bridge
-has no texture-content dump.
+sampler in every row. The contents are **unconfirmed** wherever the texture is never written: the bridge has no texture-content dump.
+The dummies' contents come from the code (texture-fallback.md).
 
 | i | Name | Sage Room | Kokiri | Sampler | Neutral (I unless marked) |
 |---|---|---|---|---|---|
@@ -489,11 +489,11 @@ has no texture-content dump.
 | 6 | light_prepass | - | - | | not sampled |
 | 7 | projection0 | ShadowClouds 1024² BC4, 11 mips (S); dummy A in 7 draws | same | lin-mip-nearest, repeat | any; m6 = 0 |
 | 8 | projection1 | dummy A | KokiriForest_shadow_leaves 2048² BC4 (S), clamp to edge; or dummy A | | any; m6 = 0 |
-| 9 | gbuffer_albedo | dummy E (RGBA32F 4x4); dummy A in 7 draws | 480x270 RGBA32F (A) | lin-mip-lin, edge | RGBA32F zero |
+| 9 | gbuffer_albedo | dummy E (RGBA32F 4x4); dummy A in 7 draws | 480x270 RGBA32F (A) | lin-mip-lin, edge | (50000, 50000, 0, 0): WaterVolumeDataDummy |
 | 10 | gbuffer_normal | - | - | | not sampled |
 | 11 | gbuffer_emission | 128x72x96 R11G11B10F 3D (never) | same | linear, edge, lod 0 | zero |
 | 12 | gbuffer_material_id | 512x512x64 RGB10A2 3D (A), the same image in both | same | linear, **repeat**, lod 0 | zero, with env 1200-1212 = 0 |
-| 13 | gbuffer_shadow | - | dummy C | lin-mip-lin, edge | white |
+| 13 | gbuffer_shadow | - | dummy C | lin-mip-lin, edge | Black2D (0,0,0,1) (I, see below) |
 | 14-16 | dynamic/local_reflection, ssao | - | - | | not sampled |
 | 17 | sssss | - | dummy C, or 512x512 RGBA16F (A, border 0) | | black |
 | 18 | color_buffer | 960x540 R11G11B10F (A) | same | linear, edge | |
@@ -509,16 +509,18 @@ has no texture-content dump.
 | 28 | user4 | - | - | | not sampled |
 | 29 | user5 | 960x540 RGBA16F (A) | same | lin-mip-lin, edge | zero |
 
-The dummies are 4x4 CPU uploads the engine binds where a feature is off. The same image appears in several slots:
+The dummies are 4x4 CPU uploads the engine binds where a feature is off. The same image appears in several slots.
+Four of them are agl primitive textures, the fifth is the water-volume dummy (texture-fallback.md, section 4; the
+fills are C, the match I):
 
-- A: 0x63571800, RGBA8 (image #11);
-- B: 0x63571a00, RGBA8;
-- C: 0x41cb1a00, RGBA8 (image #6);
-- D: 0x41cb1c00, RGBA8, 2D array;
-- E: 0x125f71e00, RGBA32F.
+- A: 0x63571800, RGBA8 (image #11): White2D, (1,1,1,1);
+- B: 0x63571a00, RGBA8: Zero2D, (0,0,0,0);
+- C: 0x41cb1a00, RGBA8 (image #6): Black2D, (0,0,0,1);
+- D: 0x41cb1c00, RGBA8, 2D array: Black2DArray, (0,0,0,1);
+- E: 0x125f71e00, RGBA32F: WaterVolumeDataDummy, every texel (50000, 50000, 0, 0).
 
-**Their texels are not known.** Knowing them needs a texture-content dump, or finding where the engine creates its
-default textures. Until then the neutrals in the right column are chosen from the shader use (the table above).
+So the "Neutral" column above should follow these where a dummy is bound. gbuffer_shadow (Kokiri, dummy C) reads
+black (0,0,0,1), not white. gbuffer_albedo (Sage Room, dummy E) reads (50000, 50000, 0, 0), not zero.
 
 ## Gaps
 
