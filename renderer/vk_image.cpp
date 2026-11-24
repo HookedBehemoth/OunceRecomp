@@ -584,6 +584,7 @@ bool image_pool_range(uint64_t lo, uint64_t hi) {
         return false;
     }
     pool.lo = lo, pool.hi = hi;
+    mem_pool_buffer_make(lo);
     pool.on.store(true, std::memory_order_release);
     logf("direct: transient pool: %llu MB of storage addresses for the game's transient targets at %#llx..%#llx, backed by device "
          "memory in blocks of %llu MB as images are bound in them; their images are bound at their storage offsets",

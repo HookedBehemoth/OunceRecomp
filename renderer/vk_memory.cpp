@@ -246,6 +246,7 @@ std::atomic<int64_t> st_pools_created{0}, st_pools_destroyed{0}, st_class_made[N
 std::atomic<int64_t> st_regions_freed{0}, st_submits_synced{0}, st_submits_copied{0}, st_uploads{0};
 std::atomic<int64_t> st_upload_bytes{0}, st_initial_bytes{0}, st_zero_pages{0};
 std::atomic<int64_t> st_sync_ns{0}, st_chunks{0}, st_chunks_peak{0}, st_invalidates{0}, st_image_uses{0}, st_lock_ns{0};
+std::atomic<int64_t> st_pool_buffer_uses{0};   // (buffer uses of the transient pool's range its sparse buffer serves)
 std::atomic<uint64_t> assign_gen{1};
 
 Arena& arena_of(int cls) {
@@ -505,8 +506,16 @@ Region* region_over(uint64_t gpu, uint64_t hi) {
 Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
     if (!size) return nullptr;
     if (gpu >= guest_bytes || size > guest_bytes - gpu) {
-        // (a virtual pool's range: render-target storage, the host's images, Stage 4. A program that binds it as a buffer
-        // is not served, as before the memory model: counted, named in the log, a strict event)
+        // (a storage buffer in the transient pool's range (OoT's tile light data): its programs reach it through the
+        // pool's sparse buffer, by the virtual range the draws push (vk_vma.cpp), so the writer and the reader share it)
+        if ((use == MU_STORAGE || use == MU_STORAGE_WRITTEN) && mem_pool_buffer_use(gpu, size)) {
+            if (st_pool_buffer_uses.fetch_add(1, std::memory_order_relaxed) < 4)
+                logf("direct: memory: %s use of %#llx+%#llx: render-target storage, served by the transient pool's buffer (list lr %#llx)",
+                     kUseNames[use], (unsigned long long)gpu, (unsigned long long)size, l ? (unsigned long long)l->info.lr : 0ull);
+            return nullptr;
+        }
+        // (any other use of a virtual pool's range: render-target storage, the host's images, Stage 4. Not served:
+        // counted, named in the log, a strict event)
         if (st_image_uses.fetch_add(1, std::memory_order_relaxed) < 8)
             logf("direct: memory: %s use of %#llx+%#llx: render-target storage, no buffer (list lr %#llx)", kUseNames[use],
                  (unsigned long long)gpu, (unsigned long long)size, l ? (unsigned long long)l->info.lr : 0ull);
@@ -950,7 +959,7 @@ void memory_stats(char* out, size_t cap) {
                   "(%zu retiring); arenas: DEVICE_LOCAL %lld MB in use of %lld, HOST_CACHED %lld of %lld, BAR %lld of %lld; sync: "
                   "%lld submits (%lld with copies), %lld uploads, %lld MB copied (%lld MB first copies, %lld zero pages skipped), "
                   "%.1f ms (%.1f ms waiting for the pools' lock); staging %lld chunks (%lld at most); %lld invalidates; %lld "
-                  "buffer uses of render-target storage; finalized one-copy ranges poisoned and checked %lld, written after their "
+                  "buffer uses of render-target storage not served, %lld served by the transient pool's buffer; finalized one-copy ranges poisoned and checked %lld, written after their "
                   "finalize %lld, quarantined now %zu",
                   (long long)st_pools_created.load(), (long long)st_pools_destroyed.load(), pools.size(),
                   mb(st_class_bytes[NVN_POOL_CLASS_HOST_ONLY].load()), mb(st_class_bytes[NVN_POOL_CLASS_VRAM].load()),
@@ -963,7 +972,7 @@ void memory_stats(char* out, size_t cap) {
                   (long long)st_submits_synced.load(), (long long)st_submits_copied.load(), (long long)st_uploads.load(),
                   mb(st_upload_bytes.load()), mb(st_initial_bytes.load()), (long long)st_zero_pages.load(), st_sync_ns.load() / 1e6,
                   st_lock_ns.load() / 1e6, (long long)st_chunks.load(), (long long)st_chunks_peak.load(),
-                  (long long)st_invalidates.load(), (long long)st_image_uses.load(), (long long)st_poison_checked.load(),
+                  (long long)st_invalidates.load(), (long long)st_image_uses.load(), (long long)st_pool_buffer_uses.load(), (long long)st_poison_checked.load(),
                   (long long)st_poison_hit.load(), quarantine.size());
 }
 

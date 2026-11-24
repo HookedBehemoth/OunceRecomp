@@ -25,7 +25,7 @@
     X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkQueueSubmit2) X(vkQueueBindSparse) X(vkCreateSwapchainKHR)             \
     X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR)                  \
     X(vkCreateCommandPool) X(vkResetCommandPool) X(vkAllocateCommandBuffers) X(vkFreeCommandBuffers) X(vkBeginCommandBuffer) \
-    X(vkEndCommandBuffer) X(vkCmdPipelineBarrier2) X(vkCmdClearColorImage) X(vkCreateFence) X(vkWaitForFences)         \
+    X(vkEndCommandBuffer) X(vkCmdPipelineBarrier2) X(vkCmdClearColorImage) X(vkCreateFence) X(vkWaitForFences) X(vkDestroyFence)       \
     X(vkResetFences) X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkWaitSemaphores) X(vkGetSemaphoreCounterValue)      \
     X(vkCreateImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkAllocateMemory) X(vkFreeMemory)          \
     X(vkCreateBuffer) X(vkGetBufferMemoryRequirements) X(vkGetBufferDeviceAddress) X(vkGetMemoryFdPropertiesKHR)         \
@@ -127,6 +127,12 @@ bool mem_pool_make(uint64_t size, uint32_t type_bits);
 uint64_t mem_pool_size();
 /// An image bound in the pool at offset (false: no pool, a memory type or alignment it cannot take, past its end)
 bool mem_pool_bind(VkImage image, uint64_t offset, const VkMemoryRequirements& req);
+/// The game's buffer uses of the pool's range (OoT's tile light data): a sparse buffer over it, made once the range's start
+/// lo is known (false: none), the use's blocks bound into it (false: not in the range, or not bound), and the virtual range
+/// {lo, hi, delta} the draws and dispatches push for the programs' device addresses ({0, 0, 0} without the buffer)
+bool mem_pool_buffer_make(uint64_t lo);
+bool mem_pool_buffer_use(uint64_t gpu, uint64_t size);
+void mem_pool_window(uint64_t out[3]);
 /// A buffer; host_visible: mapped (host-cached for reads where the device has it)
 bool mem_buffer(uint64_t size, VkBufferUsageFlags usage, bool host_visible, VkBuffer& buffer, Mem*& mem, void** mapped,
                 MemOwner owner = MO_OTHER);
