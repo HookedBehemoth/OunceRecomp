@@ -14,6 +14,7 @@ build/zoo/zoo/zoo                     # the built-in items; or pass romfs paths:
 build/zoo/zoo/zoo --validate          # with VK_LAYER_KHRONOS_validation; errors fail the run
 build/zoo/zoo/zoo --standin           # also run the stand-in tonemap and report how far it is from the game's programs
 build/zoo/zoo/zoo --no-xlu            # skip translucent shapes (an A/B test)
+build/zoo/zoo/zoo --skip-shape NAME   # skip the shape NAME (repeatable; an A/B test; items only, not the sweep)
 build/zoo/zoo/zoo --sweep [--sweep-filter TEXT] [--sweep-limit N] [--validate] [--png]   # every model: a census
 ```
 
@@ -232,8 +233,7 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
     m22's view, inverse view and inverse projection are filled.
 - **`--no-xlu`** skips translucent shapes. On Talon it changes 32 pixels, all in the eyes (x 306-325, y 104-108),
   each darker with the translucent shapes, by up to 157. Without them the blue irises show; with them the eyes are
-  near-black. Either `Eye_Shadow` (alpha blend) is drawn too opaque, or `Eye_Outer_L` (additive) writes a negative
-  colour, which the float target keeps. Which one is not checked (open).
+  near-black. Settled in slice 6: it is `Eye_Shadow` (below).
 - **A vertex format the zoo cannot fetch** now skips the shape. Before, the shape was counted as skipped but still drawn
   with that attribute unset.
 - **The frame arena** is also the zero vertex buffer (binding 15) and now has the vertex-buffer usage (a validation
@@ -247,7 +247,8 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
   - `render` stops recording at the first draw that does not fit, and the frame fails with "arena overflowed";
   - the sweep stops at the first lost device (`--sweep-after <model>` resumes past it).
 
-  **Not yet verified on the GPU.**
+  Verified in slice 6 (below): Barinade draws, and the full sweep ran without a GPU fault. The overflow path itself
+  has not been forced on the GPU.
 - **Sweep.** `--sweep` runs every model of `romfs/Model` except animation and skeleton files. `--sweep-filter TEXT`
   keeps the names that contain TEXT, and `--sweep-limit N` stops after N models. Each model is loaded, framed by its
   box, rendered and presented twice, checked and unloaded. Then one row goes to `work/zoo/out/sweep.tsv`:
@@ -272,3 +273,35 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
   to the same file. The summary is read back from the whole TSV: the models by class, the models by flag, the shapes
   by class, and the top 20 full skip reasons. `ZOO_SWEEP_CRASH=<model>` raises SIGSEGV in that model, to test the
   restart. Translated programs are dropped from memory past 512 (the disk cache keeps them).
+
+## Slice 6
+
+- **GPU safety.** Read-through of what a frame can make the GPU read out of bounds (the device has no robust buffer
+  access):
+  - **The arena's sink** is one block per failed allocation. Before, one vector was reassigned per allocation, so
+    `bind_banks`, which writes c0's storage table and c2's handles after later allocations, wrote to freed host memory
+    once the arena was full.
+  - **The arena keeps its last 1 MB free.** A bank read with a register offset has no bound in the translation: the
+    bank's used size is 64 KB then, but banks c0/c2 are given 4 KB. The tail keeps such reads inside the buffer even
+    for the frame's last allocation. Indirect bank reads beyond 1 MB past a bank are still unbounded (the profile's
+    `has_broken_robust` would bound them; not set, to keep the game's translation).
+  - **Geometry is checked against the file.** A shape whose indices, or whose vertices up to its largest index (and
+    `vertex_count`, which the box and `_u0` loops read on the host), lie past the BFRES's bytes is skipped:
+    `geometry out of range: ...`. The full sweep found none.
+  - **Texture uploads are checked.** A texture whose mips (by format, extent and layers) do not fit its raw data is not
+    uploaded; its sampler reads the neutral white, and it counts as a missing texture.
+  - Storage buffers are read through the window table, so stray reads land in a null granule; they were safe already.
+- **Arena use.** `FrameStats::arena_bytes`; the sweep prints the run's peak and its model. The most in the sweep is
+  34.5 MB (Enemy_DungeonBoss_Barinade, 103 shapes: about 330 KB a draw; what takes it is not broken down). A frame of
+  several such models would overflow the 63 MB usable; it fails cleanly.
+- **`--skip-shape NAME`** (repeatable; items only) skips the named shape, an A/B test.
+- **Census.** `work/handover/tools/census.sh [out]` runs the sweep 200 models a chunk, appending to one
+  `<out>/sweep.tsv` (each chunk resumes after the file's last row), and stops on a new kernel page fault, a lost
+  device or a non-zero exit. All 6,409 models ran in 475 s without a GPU fault, crash or render failure (validation
+  off). By class: ok 4,378; missing texture 958; meshlet shape 779; not seen 107; flat colour 98; zero coverage 72;
+  not a vertex + fragment shading model 14 (the Foliage models); no shapes 3. 22,508 of 23,418 shapes drawn.
+- **Talon's eyes.** `--skip-shape Eye_Outer_L__Mt_Eye_Outer` gives the same frame byte for byte, so the additive shape
+  adds nothing there. `--skip-shape Eye_Shadow__Mt_EyeShadow` brings back the same 32 pixels as `--no-xlu`. The shadow's
+  albedo, `Mt_EyeShadow_Npc_Hylia_MU_Talon_Alb`, is not in `romfs/Tex` at all, so its sampler reads the neutral white:
+  alpha 1, an opaque shadow over the eye. What the game binds for a material texture that does not exist is not known
+  (open, RE).
