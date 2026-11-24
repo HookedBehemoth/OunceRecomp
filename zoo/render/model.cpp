@@ -497,6 +497,16 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         }
         if (have_box)
             for (int k = 0; k < 3; k++) d.center[k] = (shape_lo[k] + shape_hi[k]) / 2;
+        if (d.translucent) {
+            char tl[256];
+            std::snprintf(tl, sizeof tl, "shape %s: translucent, blend %s (%s %s %s / %s %s %s), depth test %d write %d func %s", sh.name.c_str(),
+                          mat.info_string("gsys_render_state_blend_mode").c_str(), mat.info_string("gsys_color_blend_rgb_src_func").c_str(),
+                          mat.info_string("gsys_color_blend_rgb_op").c_str(), mat.info_string("gsys_color_blend_rgb_dst_func").c_str(),
+                          mat.info_string("gsys_color_blend_alpha_src_func").c_str(), mat.info_string("gsys_color_blend_alpha_op").c_str(),
+                          mat.info_string("gsys_color_blend_alpha_dst_func").c_str(), d.depth_test, d.depth_write,
+                          mat.info_string("gsys_depth_test_func").c_str());
+            st.notes.push_back(tl);
+        }
         char line[160];
         std::snprintf(line, sizeof line, "shape %s: %s program %u, stages %016llx / %016llx", sh.name.c_str(), d.model->name.c_str(), d.program,
                       (unsigned long long)d.prog->vs.key, (unsigned long long)d.prog->fs.key);
