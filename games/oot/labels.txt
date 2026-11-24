@@ -603,7 +603,11 @@
 81260600 vfx_particle_stream_write        # work/assets/native/cpu-to-gpu.md, work/assets/native/alloc-transfer.md: particle vertex/instance stream: matrix build, ~37 KB a frame
 81272760 vfx_resource_load                # work/assets/native/second-map.md, work/assets/native/boot-speed.md: effect resources: static meshes, shaders, textures
 814e6a10 vfx_random_seed                  # renderer survey: (random, seed): nn::util::TinyMt::Initialize on +8, ready flag +0x18; vfx3_pools_create seeds the system's at +8 with 0x12345678
-8127e430 vfx_random_property_init         # renderer survey: "RandomType" 0: seed from the system random (vfunc +0x30), 1: [x+0x18]+0x3b4, 2: "RandomSeed"; then vfx_random_seed on +0x40 # ?
+8127e430 vfx_random_property_init         # docs/graphics/vfx.md: the Randomness module's seed: channel "RandomType" 0 = a u32 from the system TinyMT (vfunc +0x30 of [ctx]+8), 1 = the parent's seed ([[ctx+0x18]+0x3b4]), 2 = channel "RandomSeed"; seed at +0x38, vfx_random_seed on +0x40
+8127e120 vfx_random_resource_init         # docs/graphics/vfx.md: caches the "RandomType" / "RandomSeed" channel pointers at +0x20 / +0x28 through the module's lookup (vfunc +0x40)
+81463f30 vfx_channel_path_join            # docs/graphics/vfx.md: (buf, owner, path) -> "<owner>/<path>" in a 0x100 buffer (strncpy, '/', strncat)
+81269280 vfx_emitter_channel_hashes       # docs/graphics/vfx.md: hashes "<emitter>/Module/Channel" paths (ParticleLifetime/ParticleLifespan, BasicChannels/ParticleBirthTime, ...) with cityhash64 into the emitter's fields from +0x320
+812aaad0 vfx_mesh_draw_instanced          # docs/graphics/vfx.md: a static mesh's draw: draw_elements_instanced(triangles, u32 indices, mesh+0x10, count [mesh+0xc], instances arg2, base instance arg3); vtable 0x84898a78
 806559e0 vfx_star_ctx                     # work/assets/native/engine-layers.md: StarCtx (sky stars)
 
 # --- fonts, UI, movies
@@ -1371,3 +1375,4 @@
 807068e0 gpu_result_block_b_read           # docs/direct/pool-users.md: one item (w2) of gpu_result_block_b_create's object: invalidates its +0x80 block's copy and reads it, handing the record to the item's object (vtable +0x48/+0x18/+0x28); called by f_80706610 # ? which system
 80582be0 cull_grass_cut_dispatch           # games/oot/patches/cull_lists.c: under cull_pass_calls_a: binds object b's SsboGather (+0x88) and SsboGrassCut (+0x58: the List at +0x50, its result ring) and dispatches: the only GPU writer of the grass-cut count
 80c55070 ubo_object_set_copy               # docs/direct/pool-users.md: a ubo object's current copy (w1 into the high nibble of +0x4a) and its CPU address (+0x18)
+80882590 cityhash64                       # docs/graphics/vfx.md: CityHash64 v1.1 (x0 data, x1 length); Vfx3 channel paths, 103 callers
