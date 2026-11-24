@@ -283,6 +283,32 @@ void map_write(const Frame& f) {
         }
     std::fputc('\n', out);
     std::fflush(out);
+    // (flicker_colour.txt: per mapped present, the pixels (every second each way) of a saturated magenta and of a saturated
+    // red, the colours of a light flood: a flicker the brightness map can miss)
+    static FILE* col = std::fopen((shot_dir + "/flicker_colour.txt").c_str(), "w");
+    if (!col) return;
+    uint64_t mag = 0, red = 0, all = 0;
+    for (uint32_t y = 0; y < f.shot_h; y += 2)
+        for (uint32_t x = 0; x < f.shot_w; x += 2) {
+            const uint8_t* p = px + ((size_t)y * f.shot_w + x) * 4;
+            all++;
+            if (p[0] > 200 && p[1] < 90 && p[2] > 160) mag++;
+            else if (p[0] > 200 && p[1] < 90 && p[2] < 90) red++;
+        }
+    std::fprintf(col, "%lld %llu %llu %llu\n", (long long)f.map_present, (unsigned long long)mag, (unsigned long long)red,
+                 (unsigned long long)all);
+    std::fflush(col);
+    static int kept = 0;   // (the first frames with a flood of either, as PPMs beside it)
+    if ((mag > all / 100 || red > all / 100) && kept < 8) {
+        char path[1200];
+        std::snprintf(path, sizeof path, "%s/flood_%06lld.ppm", shot_dir.c_str(), (long long)f.map_present);
+        if (FILE* o = std::fopen(path, "wb")) {
+            std::fprintf(o, "P6 %u %u 255\n", f.shot_w, f.shot_h);
+            for (size_t i = 0; i < (size_t)f.shot_w * f.shot_h; i++) std::fwrite(px + 4 * i, 1, 3, o);
+            std::fclose(o);
+            kept++;
+        }
+    }
 }
 
 void shot_write(Frame& f) {   // (its fence has passed)
