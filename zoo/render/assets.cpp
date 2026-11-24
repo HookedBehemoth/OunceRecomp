@@ -1,6 +1,8 @@
 // The game's files (assets.h).
 #include "assets.h"
 
+#include "palette.h"
+
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -20,6 +22,15 @@ bool Assets::open(const std::string& root, const std::string& store_dir, std::st
     if (!romfs->read("Shader/ExternalBinaryString.bfres.zs", b, &error) || !strings.parse(std::move(b), nullptr, error) ||
         !strings.external_strings(ext))
         return error = "external strings: " + error, false;
+    // (the texture unification table: the newest System/Gfx/UnifyTex.*.byml.zs)
+    std::string unify;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(root + "/System/Gfx", ec)) {
+        const std::string n = e.path().filename().string();
+        if (n.rfind("UnifyTex.", 0) == 0 && n.find(".byml") != std::string::npos && n > unify) unify = n;
+    }
+    if (!unify.empty() && romfs->read("System/Gfx/" + unify, b, &error) && !byml_string_map(b, unify_tex))
+        return error = "System/Gfx/" + unify + ": not a BYML dictionary of strings", false;
     return store.open(store_dir, error);
 }
 

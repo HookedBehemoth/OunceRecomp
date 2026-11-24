@@ -27,7 +27,7 @@ zoo_stamp = custom_target('translate_stamp.h',
 
 zoo_render_lib = static_library('hookshot_render', zoo_layouts, zoo_spv, zoo_stamp, files(
     'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'sharcb.cpp', 'texstore.cpp',
-    'gpu.cpp', 'pool.cpp', 'translate.cpp', 'scene_inputs.cpp', 'model.cpp', 'renderer.cpp'),
+    'gpu.cpp', 'pool.cpp', 'translate.cpp', 'palette.cpp', 'scene_inputs.cpp', 'model.cpp', 'renderer.cpp'),
   cpp_args: zoo_cpp_args + zoo_sys,
   include_directories: include_directories('.'),
   implicit_include_directories: false,

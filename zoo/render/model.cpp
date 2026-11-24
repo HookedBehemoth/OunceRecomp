@@ -246,8 +246,17 @@ int GpuModel::texture(Assets& assets, const std::string& tname, LoadStats& st) {
     uint32_t rec;
     TexDesc d;
     std::vector<uint8_t> raw;
-    if (!assets.store.find(tname, rec) || !assets.store.desc(rec, d) || !assets.store.read(rec, raw)) {
+    // (a name the game does not ship: the texture UnifyTex gives for it, the same content under another name)
+    std::string stored = tname;
+    if (!assets.store.find(stored, rec))
+        if (auto u = assets.unify_tex.find(tname); u != assets.unify_tex.end()) {
+            stored = u->second;
+            st.textures_unified++;
+            st.notes.push_back("texture " + tname + ": as " + stored + " (UnifyTex)");
+        }
+    if (!assets.store.find(stored, rec) || !assets.store.desc(rec, d) || !assets.store.read(rec, raw)) {
         st.textures_missing++;
+        st.missing_textures.push_back(tname);
         st.notes.push_back("texture " + tname + ": not in the prepared store");
         textures_.push_back(t);
         return -1;
@@ -276,6 +285,7 @@ int GpuModel::texture(Assets& assets, const std::string& tname, LoadStats& st) {
     }
     if (!fits) {
         st.textures_missing++;   // (counted with the missing ones: the sampler reads the neutral white)
+        st.missing_textures.push_back(tname + " (mips)");
         st.notes.push_back("texture " + tname + ": its mips are larger than its data");
         dev_->free_image(t.image), dev_->free_buffer(staging);
         textures_.push_back(t);

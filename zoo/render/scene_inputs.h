@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "bfsha.h"
+#include "palette.h"
 
 namespace hr {
 
@@ -63,19 +64,24 @@ class BlankScene final : public SceneInputs {
 public:
     BlankScene();
     Camera camera;
-    // (one sun: the world-space direction its light travels (blocks-environment.md m5; overhead (0, -1, 0)), its colour
-    // times intensity; the hemisphere ambient's sky and ground colours. The defaults: SageRoom's palette per the notes'
-    // recipe (BlankScene())
+    // (one sun: the world-space direction its light travels (blocks-environment.md m5, from the WorldParam:
+    // main_light_travel), its colour and intensity (before the exposure); the hemisphere ambient's sky and ground
+    // colours. Set from a palette by apply
     float sun_travel[3] = {}, sun_color[3] = {}, sun_intensity = 1;
     float sky_ambient[3] = {}, ground_ambient[3] = {};
     /// The tonemap's scale before the tone curve and its bloom exponent (blocks-sky-exposure.md k, p): SageRoom's captured
     /// HdrComposeParam.cBaseParam, k = p = 1 (the Model shaders apply the exposure, not the tonemap)
     float exposure_k = 1, bloom_p = 1;
-    /// The exposure 2^-EV (SageRoom's capture, 0.125): the env block's 0x380/0x384 and the exposure record's +0x10..+0x2c,
-    /// and the factor the CPU applies to the sun's intensity (env 0x04c = BgDifIntensity x exposure, captured)
-    float exposure = 1;
-    /// The tonemap's colour matrix rows (HdrComposeParam cColorTransformRow0..2): the Sage Room's captured white balance
+    /// The exposure value EV (the palette's ExposureValue) and the adapted EV' (= EV: the zoo has no adaptation pass).
+    /// palette-chain.md 2: env 0x380 = 2^-EV, 0x384 = 2^-EV', 0x388 their ratio, 0x38c = EV'; the exposure record's
+    /// +0x10..+0x2c = 2^-EV; the sun's intensity x 2^-EV'; c7 p_dynamic_exposure = min(EV'/18 + 1/9, 1)
+    float ev = 0, ev_adapted = 0;
+    /// The tonemap's colour matrix rows (HdrComposeParam cColorTransformRow0..2): the palette's white balance
     float tonemap_m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    /// The exposure record's +0x30..+0xbf (the GPU's ambient terms): the Sage Room capture's when set, else zeros
+    bool captured_ambient = false;
+    /// The palette's values (palette_scene) in place of the defaults
+    void apply(const PaletteScene& p, bool sage_room);
 
     void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
     size_t block_size(const UniformBlock& blk) override;
@@ -91,5 +97,11 @@ private:
     void context(const FrameContext& f, std::vector<uint8_t>& out) const;
     void environment(std::vector<uint8_t>& out) const;
 };
+
+/// The self-test of the palette chain: SageRoom's palette through palette_scene and BlankScene, against the Sage Room
+/// capture's words (reference_sage_room): the tonemap matrix, the sun's intensity and colour (env 0x04c..0x06c), the
+/// exposure words (0x380..0x38c), the exposure record (+0x10..+0x2c) and c7 p_dynamic_exposure, each within 1e-5.
+/// False: a word differs, or the palette did not load (report says which)
+bool palette_selftest(const Romfs& romfs, std::string& report);
 
 }  // namespace hr

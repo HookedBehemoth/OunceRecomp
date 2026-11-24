@@ -114,6 +114,8 @@ def main():
              ', '.join('0x%x' % word(v) for v in ref['environment_0x000_0x840'])))
     o.append('inline constexpr uint32_t kUser1Words[%d] = {%s};' % (len(ref['exposure_record_gsys_user1']),
              ', '.join('0x%x' % word(v) for v in ref['exposure_record_gsys_user1'])))
+    o.append('inline constexpr uint32_t kSceneMaterialC7Words[%d] = {%s};' % (len(ref['scene_material_c7']),
+             ', '.join('0x%x' % word(v) for v in ref['scene_material_c7'])))
     o.append('/// The camera block\'s captured members (gsys_context), by member index, as u32')
     for k, v in ref['camera'].items():
         o.append('inline constexpr uint32_t kCamera_%s[%d] = {%s};' % (ident(k), len(v), ', '.join('0x%x' % word(x) for x in v)))

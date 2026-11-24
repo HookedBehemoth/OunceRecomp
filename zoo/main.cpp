@@ -26,6 +26,7 @@
 #include "render/assets.h"
 #include "render/gpu.h"
 #include "render/model.h"
+#include "render/palette.h"
 #include "render/renderer.h"
 #include "render/scene_inputs.h"
 #include "render/select.h"
@@ -161,7 +162,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -253,19 +254,19 @@ struct Row {
     std::string model, cls, detail;
     uint32_t shapes = 0, drawn = 0, textures_missing = 0;
     std::map<std::string, uint32_t> skipped;   // (full reason -> shapes)
-    std::string flags;
+    std::string flags, missing_textures;   // (missing_textures: the names, comma separated)
     double ms = 0, coverage = 0, rss = 0;
 };
 
 void write_row(FILE* f, const Row& r) {
     std::string sk;
     for (const auto& [why, n] : r.skipped) sk += (sk.empty() ? "" : "; ") + clean(why) + "=" + std::to_string(n);
-    std::fprintf(f, "%s\t%s\t%s\t%u\t%u\t%u\t%s\t%s\t%.1f\t%.4f\t%.0f\n", r.model.c_str(), r.cls.c_str(), clean(r.detail).c_str(), r.shapes,
-                 r.drawn, r.textures_missing, sk.c_str(), r.flags.c_str(), r.ms, r.coverage, r.rss);
+    std::fprintf(f, "%s\t%s\t%s\t%u\t%u\t%u\t%s\t%s\t%.1f\t%.4f\t%.0f\t%s\n", r.model.c_str(), r.cls.c_str(), clean(r.detail).c_str(), r.shapes,
+                 r.drawn, r.textures_missing, sk.c_str(), r.flags.c_str(), r.ms, r.coverage, r.rss, clean(r.missing_textures).c_str());
     std::fflush(f);
 }
 
-const char* const kHeader = "model\tclass\tdetail\tshapes\tdrawn\ttextures_missing\tskipped\tflags\tms\tcoverage\trss_mb\n";
+const char* const kHeader = "model\tclass\tdetail\tshapes\tdrawn\ttextures_missing\tskipped\tflags\tms\tcoverage\trss_mb\tmissing_textures\n";
 
 std::vector<std::string> split(const std::string& s, const std::string& sep) {
     std::vector<std::string> out;
@@ -280,7 +281,7 @@ void summary(const std::string& path) {
     std::ifstream in(path);
     std::string line;
     std::getline(in, line);   // (the header)
-    Tally classes, flags, shape_classes, reasons;
+    Tally classes, flags, shape_classes, reasons, textures;
     size_t models = 0, shapes = 0, drawn = 0;
     double ms = 0, rss_max = 0;
     while (std::getline(in, line)) {
@@ -301,12 +302,15 @@ void summary(const std::string& path) {
             }
         if (!c[7].empty())
             for (const std::string& f : split(c[7], ",")) flags.add(f, c[0]);
+        if (c.size() >= 12 && !c[11].empty())
+            for (const std::string& t : split(c[11], ",")) textures.add(t, c[0]);
     }
     std::printf("sweep: %zu models, %zu shapes, %zu drawn; %.0f s in the models; peak RSS %.0f MB\n", models, shapes, drawn, ms / 1000, rss_max);
     classes.print("models by class (the first that applies):");
     flags.print("models with (any number of these):");
     shape_classes.print("shapes by class:");
     reasons.print("top shape reasons:", 20);
+    textures.print("top missing textures (models):", 20);
 }
 
 }  // namespace sweepns
@@ -452,6 +456,7 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
         }
         for (const std::string& f : flags) row.flags += (row.flags.empty() ? "" : ",") + f;
         row.shapes = ls.shapes, row.drawn = ls.draws, row.textures_missing = ls.textures_missing, row.skipped = ls.skipped_detail;
+        for (const std::string& t : ls.missing_textures) row.missing_textures += (row.missing_textures.empty() ? "" : ",") + t;
         row.ms = ms_since(tm0), row.rss = rss_mb();
         write_row(out, row);
         if (row.cls == "render failed" && row.detail.find("submission failed") != std::string::npos) {
@@ -485,6 +490,8 @@ int main(int argc, char** argv) {
     std::string sweep_filter, sweep_after;
     bool no_xlu = false;
     std::vector<std::string> skip_shapes;
+    std::string palette_name = "SageRoom", world_name = "SageRoom";
+    bool no_captured_ambient = false;
     int slot = hr::SLOT_MATERIAL;
     std::vector<std::string> items;
     for (int i = 1; i < argc; i++) {
@@ -517,6 +524,9 @@ int main(int argc, char** argv) {
         else if (a == "--sweep-after") do_sweep = true, sweep_after = val();
         else if (a == "--no-xlu") no_xlu = true;
         else if (a == "--skip-shape") skip_shapes.push_back(val());
+        else if (a == "--palette") palette_name = val();
+        else if (a == "--world") world_name = val();
+        else if (a == "--no-captured-ambient") no_captured_ambient = true;
         else if (a == "--seconds") sweep_seconds = std::atof(val().c_str());
         else if (a == "--png") sweep_png = true;
         else if (a.rfind("--", 0) == 0) return usage();
@@ -546,7 +556,36 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(outdir);
     std::vector<std::vector<uint8_t>> shown;
 
+    // (the scene values from the environment palette (palette-chain.md), after the self-test of the chain against the
+    // Sage Room capture: a mismatch fails the run)
+    {
+        std::string report;
+        const bool ok = hr::palette_selftest(*assets.romfs, report);
+        std::printf("zoo: palette self-test (SageRoom vs its capture): %s, %s\n", ok ? "ok" : "FAIL", report.c_str());
+        if (!ok) return 1;
+    }
     hr::BlankScene scene;
+    {
+        hr::Palette pal;
+        if (!pal.load(*assets.romfs, palette_name, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+        const hr::PaletteScene ps = hr::palette_scene(pal);
+        scene.apply(ps, palette_name == "SageRoom" && !no_captured_ambient);
+        hr::Palette world;   // (the main light's direction: the world's WorldParam, sun-direction.md)
+        if (!world.load_world_param(*assets.romfs, world_name, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+        hr::main_light_travel(world, scene.sun_travel);
+        std::string wchain;
+        for (const std::string& c : world.chain) wchain += (wchain.empty() ? "" : " <- ") + c;
+        std::printf("zoo: world %s: the main light travels (%.6g, %.6g, %.6g)\n", wchain.c_str(), scene.sun_travel[0], scene.sun_travel[1],
+                    scene.sun_travel[2]);
+        std::string chain, missing;
+        for (const std::string& c : pal.chain) chain += (chain.empty() ? "" : " <- ") + c;
+        for (const std::string& m : ps.missing) missing += (missing.empty() ? "" : ", ") + m;
+        std::printf("zoo: palette %s: EV %g%s, sun (%.3f, %.3f, %.3f) x %g, hemisphere sky (%.3g, %.3g, %.3g) ground (%.3g, %.3g, %.3g)%s%s\n",
+                    chain.c_str(), ps.ev, ps.adaptation ? " (adapts in the game: EV' = EV here, an approximation)" : "", ps.sun_color[0],
+                    ps.sun_color[1], ps.sun_color[2], ps.sun_intensity, ps.sky_ambient[0], ps.sky_ambient[1], ps.sky_ambient[2],
+                    ps.ground_ambient[0], ps.ground_ambient[1], ps.ground_ambient[2], missing.empty() ? "" : "; defaulted: ",
+                    missing.c_str());
+    }
     if (sun >= 0) scene.sun_intensity = sun;
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
     if (do_sweep) {

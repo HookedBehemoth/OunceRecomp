@@ -29,6 +29,9 @@ public:
     /// A BFRES under the romfs, parsed
     bool bfres(const std::string& rel, Bfres& out, std::string& error) const;
 
+    /// The texture unification table (romfs System/Gfx/UnifyTex.*.byml): a texture name the game does not ship -> the
+    /// shipped texture with the same content. Empty when the file is missing
+    std::map<std::string, std::string> unify_tex;
     std::unique_ptr<Romfs> romfs;
     ExternalStrings ext;
     TexStore store;

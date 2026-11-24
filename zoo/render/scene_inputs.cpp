@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "layouts.h"
+#include "romfs.h"
 
 namespace hr {
 
@@ -114,23 +115,22 @@ Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill)
 }
 
 BlankScene::BlankScene() {
-    namespace sr = layout::sage_room;
-    // (the recipe, blocks-environment.md: the sun = dir_main's Direction (agl/EnvObjMgrParam/Main; the notes give the
-    // value, the JSON does not: copied from the notes, GUESS that Direction is the travel direction m5 wants), its colour
-    // BgDifColor x BgDifIntensity; the hemisphere HemiLightColorTop / Bottom x HemiLightIntensity (0 in SageRoom); k from
-    // the captured HdrComposeParam (reference_sage_room), not ExposureValue: the capture settles k = 1)
-    const float dir_main[3] = {-0.3975f, -0.6179f, -0.6784f};
-    std::copy(dir_main, dir_main + 3, sun_travel);
-    // (the sun's colour: the capture's colour x intensity over its intensity, (0.974, 0.990, 1.176): from BgDifTemperature,
-    // not BgDifColor (blocks-environment.md, I for the origin, C for the bytes))
-    namespace cap = layout::sage_room_capture;
-    for (int i = 0; i < 3; i++) sun_color[i] = cap::sun_color_x_intensity[i] / cap::sun_intensity;
-    sun_intensity = sr::BgDifIntensity;
-    for (int i = 0; i < 3; i++)
-        sky_ambient[i] = sr::HemiLightColorTop[i] * sr::HemiLightIntensity, ground_ambient[i] = sr::HemiLightColorBottom[i] * sr::HemiLightIntensity;
+    // (the sun's direction comes from the world's WorldParam (main_light_travel), the palette's values from apply
+    // (palette_scene); until then the light travels straight down, white, intensity 1, EV = 0)
+    sun_travel[1] = -1;
+    for (float& c : sun_color) c = 1;
+    // (k and p from the captured HdrComposeParam: the capture settles k = p = 1; the Model shaders apply the exposure)
     exposure_k = layout::kSageRoomHdrComposeParam[14], bloom_p = layout::kSageRoomHdrComposeParam[13];
-    exposure = cap::exposure;
-    std::copy(layout::kSageRoomHdrComposeParam, layout::kSageRoomHdrComposeParam + 12, tonemap_m);
+}
+
+void BlankScene::apply(const PaletteScene& p, bool sage_room) {
+    std::copy(p.tonemap_m, p.tonemap_m + 12, tonemap_m);
+    ev = p.ev, ev_adapted = p.ev_adapted;
+    std::copy(p.sun_color, p.sun_color + 3, sun_color);
+    sun_intensity = p.sun_intensity;
+    std::copy(p.sky_ambient, p.sky_ambient + 3, sky_ambient);
+    std::copy(p.ground_ambient, p.ground_ambient + 3, ground_ambient);
+    captured_ambient = sage_room;
 }
 
 size_t BlankScene::block_size(const UniformBlock& blk) {
@@ -149,9 +149,11 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         return;
     }
     if (blk.name == "gsys_scene_material") {   // (c7: the neutrals by the archive's member names; the rest 0)
+        // (p_dynamic_exposure from EV' (exposure_env_set, palette-chain.md 2, C))
+        const float dyn = std::min(ev_adapted / 18 + 1.0f / 9, 1.0f);
         for (const layout::NamedValue& v : layout::kSceneMaterialNeutral)
             for (const BlockMember& m : blk.members)
-                if (m.name == v.name && m.offset >= 0) put(out, (uint32_t)m.offset, &v.value, 4);
+                if (m.name == v.name && m.offset >= 0) put(out, (uint32_t)m.offset, m.name == "p_dynamic_exposure" ? &dyn : &v.value, 4);
         return;
     }
     if (blk.name == "gsys_skeleton" && d.palette) {   // (the palette: 3x4 row-major entries, 48 bytes each)
@@ -207,8 +209,10 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     putu(out, ctx::frame, {f.frame, 0});
     putf(out, ctx::channel_select, {1, 0, 0, 0});
     putf(out, ctx::view_flags__view_2ec, {2.0f});
-    // m19: the Sage Room's captured bytes: 16 zero bytes, a 3x4 identity, then a debug colour table (blocks-camera.md)
-    put(out, ctx::m19_default_identity, layout::sage_room_capture::kCamera_m19, sizeof layout::sage_room_capture::kCamera_m19);
+    // m19: the default (palette-chain.md 4): 16 zero bytes and a 3x4 identity (the Sage Room's captured words 0..15),
+    // then 18 x (0, 0, 0, 1). The debug colour table the Sage Room's main view holds is per-view data, not the default
+    put(out, ctx::m19_default_identity, layout::sage_room_capture::kCamera_m19, 16 * 4);
+    for (uint32_t i = 0; i < 18; i++) putf(out, ctx::m19_default_identity + 16 * 4 + 16 * i, {0, 0, 0, 1});
     // m21: the light cluster grid's defaults, a 1x1x1 grid with no words per tile: no local light
     putu(out, ctx::light_cluster_grid__dim_y, {1, 1, 0, 0});
     putu(out, ctx::light_cluster_grid__dim_x, {1, 1});
@@ -234,9 +238,10 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (the procedural struct's defaults first, then the must-fill list, blocks-environment.md)
     for (const layout::Word& wd : layout::kProceduralDefaults) putf(out, wd.offset, {wd.value});
     const V3 travel = norm(V3{sun_travel[0], sun_travel[1], sun_travel[2]});
-    // (the sun's intensity as the CPU writes it: times the exposure (captured: 0x04c = 18 x 0.125 = 2.25, and the colour
-    // fields' .w the same intensity))
-    const float I = sun_intensity * exposure;
+    // (the sun's intensity as the CPU writes it: BgDifIntensity x 2^-EV' (palette-chain.md 3; captured: 0x04c = 18 x
+    // 0.125 = 2.25, and the colour fields' .w the same intensity))
+    const float e = std::exp2(-ev), ea = std::exp2(-ev_adapted);
+    const float I = sun_intensity * ea;
     const float c[3] = {sun_color[0] * I, sun_color[1] * I, sun_color[2] * I};
     // m5: the world-space direction the sun's light travels; m2[0].direction its view-space form, view3x3 x m5 (C, the
     // capture)
@@ -249,12 +254,12 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::directional_lights__color_x_intensity_b, {c[0], c[1], c[2], I});
     putf(out, env::ambient_light__color_x_intensity, {0, 0, 0, 1});
     // (no probe SH, no ambient blend, no fog, no volume, no local lights)
-    // (a fixed exposure E (blocks-environment.md, the exposure words): 0x380 = 0x384 = E, 0x388 = 1, 0x38c = -log2 E; the
-    // Sage Room's captured words are these with E = 0.125)
-    putf(out, env::procedural__exposure, {exposure});
-    putf(out, env::procedural__exp2_neg_ev, {exposure});
-    putf(out, env::procedural__exposure_ratio, {1.0f});
-    putf(out, env::procedural__ev, {-std::log2(exposure)});
+    // (the exposure words, exposure_env_set (palette-chain.md 2, C): 0x380 = 2^-EV (scene+0xe20 bit 0x1000 clear, as in
+    // both captures), 0x384 = 2^-EV', 0x388 = 0x380 / 0x384, 0x38c = EV')
+    putf(out, env::procedural__exposure, {e});
+    putf(out, env::procedural__exp2_neg_ev, {ea});
+    putf(out, env::procedural__exposure_ratio, {e / ea});
+    putf(out, env::procedural__ev, {ev_adapted});
     putf(out, env::procedural__ambient_blend, {0, 0});   // (1088, 1092)
     putf(out, env::procedural__fog_a_start, {1e30f, 0, 1e30f, 0});   // (GUESS: start far, scale 0, the fades' sign unchecked)
     putf(out, env::procedural__fog_c_start, {1e30f, 0, 1e30f, 0});
@@ -262,6 +267,11 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::must_fill_0x444, {0});
     putf(out, env::procedural__cube_lod_scale, {0.0f});   // (the 1x1 cube's mip count - 1)
     putu(out, env::procedural__max_lights_per_tile, {0});
+    // (with the captured ambient terms (gsys_user1 +0x30..): the capture's words that weigh them, 0x220..0x224 (the SH
+    // l0 scale) and 0x440..0x444 (the ambient / IBL blend), (1, 1) each in the Sage Room; zeros leave the terms unread)
+    if (captured_ambient)
+        for (uint32_t off : {env::procedural__sh_l0_scale, env::procedural__sh_l0_scale + 4, env::procedural__ambient_blend, env::procedural__ambient_blend + 4})
+            put(out, off, &layout::sage_room_capture::kEnvWords[off / 4], 4);
     // (the hemisphere ambient: albedo x lerp(ground, sky, 0.5 + 0.5 N.y))
     putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2]});
     putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2]});
@@ -272,18 +282,82 @@ size_t BlankScene::storage_size(const std::string& name) {
 }
 void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
     // (gsys_view_proj_data: zeros, its tile lists hold no light. gsys_user1, the exposure record (blocks-environment.md):
-    // +0x10..+0x2c the exposure, as captured; +0x30.. the GPU's ambient SH, zero here (the zoo's choice: no probe
-    // ambient; the capture's SageRoom values are in layouts.h if wanted))
+    // +0x10..+0x2c = 2^-EV (exposure_light_readback: env 0x380 x the exposure object's +0x3a8, (1, 1, 1, 1) in both
+    // captures, I); +0x30..+0xbf the GPU's ambient terms: the Sage Room capture's with captured_ambient, else zeros)
     if (name != "gsys_user1") return;
     namespace cap = layout::sage_room_capture;
+    if (captured_ambient)
+        for (uint32_t off = 0x30; off + 4 <= out.size() && off < 4 * std::size(cap::kUser1Words); off += 4) put(out, off, &cap::kUser1Words[off / 4], 4);
+    const float e = std::exp2(-ev);
     for (uint32_t off = cap::exposure_user1_first; off <= cap::exposure_user1_last && off + 4 <= out.size(); off += 4)
-        putf(out, off, {exposure});
+        putf(out, off, {e});
 }
 
 Neutral BlankScene::system_texture(const std::string& sampler) {
     for (const layout::SystemTexture& s : layout::kSystemTextures)
         if (sampler == s.name) return (Neutral)s.neutral;
     return Neutral::Black;   // (GUESS: a name the table lacks (slots 30, 31: the lightmaps))
+}
+
+bool palette_selftest(const Romfs& romfs, std::string& report) {
+    Palette pal;
+    if (!pal.load(romfs, "SageRoom", report)) return false;
+    const PaletteScene ps = palette_scene(pal);
+    BlankScene sc;
+    sc.apply(ps, true);
+    Palette world;
+    if (!world.load_world_param(romfs, "SageRoom", report)) return false;
+    main_light_travel(world, sc.sun_travel);
+    namespace cap = layout::sage_room_capture;
+    const auto word = [](uint32_t w) {
+        float f;
+        std::memcpy(&f, &w, 4);
+        return f;
+    };
+    double worst = 0;
+    std::string where;
+    const auto check = [&](const char* what, uint32_t off, float got, float want) {
+        const double d = std::fabs((double)got - (double)want);
+        if (d >= worst) worst = d, where = std::string(what) + " +" + std::to_string(off);
+        if (d > 1e-5) {
+            char b[160];
+            std::snprintf(b, sizeof b, "%s +0x%x: %.7g, captured %.7g; ", what, off, got, want);
+            report += b;
+        }
+    };
+    for (int k = 0; k < 12; k++) check("tonemap M", 4 * k, ps.tonemap_m[k], layout::kSageRoomHdrComposeParam[k]);
+    UniformBlock blk;
+    blk.name = "gsys_environment";
+    std::vector<uint8_t> env(sc.block_size(blk), 0);
+    sc.block(blk, FrameContext{640, 360, 0}, DrawContext{}, env);
+    const auto envf = [&](uint32_t off) {
+        float f;
+        std::memcpy(&f, env.data() + off, 4);
+        return f;
+    };
+    for (uint32_t off : {0x170u, 0x174u, 0x178u, 0x04cu, 0x050u, 0x054u, 0x058u, 0x05cu, 0x060u, 0x064u, 0x068u, 0x06cu, 0x380u, 0x384u, 0x388u, 0x38cu})
+        check("env", off, envf(off), word(cap::kEnvWords[off / 4]));
+    std::vector<uint8_t> user1(sc.storage_size("gsys_user1"), 0);
+    sc.storage("gsys_user1", user1);
+    for (uint32_t off = cap::exposure_user1_first; off <= cap::exposure_user1_last; off += 4) {
+        float f;
+        std::memcpy(&f, user1.data() + off, 4);
+        check("gsys_user1", off, f, word(cap::kUser1Words[off / 4]));
+    }
+    UniformBlock c7;
+    c7.name = "gsys_scene_material";
+    c7.members.push_back({"p_dynamic_exposure", 24});   // (c7 +24, palette-chain.md 2)
+    std::vector<uint8_t> m(64, 0);
+    sc.block(c7, FrameContext{}, DrawContext{}, m);
+    float dyn;
+    std::memcpy(&dyn, m.data() + 24, 4);
+    check("c7 p_dynamic_exposure", 24, dyn, word(cap::kSceneMaterialC7Words[6]));
+    const bool ok = report.empty();
+    char b[200];
+    std::snprintf(b, sizeof b, "%sworst difference %.2g (%s)%s", ok ? "" : "| ", worst, where.c_str(),
+                  ps.missing.empty() ? "" : (", fields defaulted: " + std::to_string(ps.missing.size())).c_str());
+    report += b;
+    return ok;
 }
 
 static_assert((int)Neutral::Depth1 == (int)layout::SystemNeutral::Depth1 && (int)Neutral::FlatNormal == (int)layout::SystemNeutral::FlatNormal,

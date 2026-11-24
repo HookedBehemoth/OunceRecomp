@@ -54,8 +54,10 @@ struct Draw {
 
 struct LoadStats {
     double parse_ms = 0, archive_ms = 0, textures_ms = 0, translate_ms = 0, upload_ms = 0;
-    uint32_t shapes = 0, draws = 0, textures = 0, textures_missing = 0, programs = 0, programs_cached = 0;
+    uint32_t shapes = 0, draws = 0, textures = 0, textures_missing = 0, textures_unified = 0, programs = 0, programs_cached = 0;
     std::vector<std::string> notes;   // (what was skipped and why)
+    std::vector<std::string> missing_textures;   // (the textures counted in textures_missing, by name; "(mips)" after one
+                                                 // whose data is shorter than its mips)
     std::map<std::string, uint32_t> skipped;   // (shapes skipped, by reason)
     std::map<std::string, uint32_t> skipped_detail;   // (the same by the full text: the attribute, the program and why)
 };
