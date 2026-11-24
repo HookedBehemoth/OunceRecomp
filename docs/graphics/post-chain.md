@@ -1,0 +1,336 @@
+# The post chain: from the finished scene colour to the present
+
+This page lists every pass between the end of the scene's translucent jobs and the present, for the two captures
+(Sage Room and Kokiri at night, present 1500). It is written so the zoo can reproduce the chain. The machine-readable
+form is [tools/dump/post_chain.json](../../tools/dump/post_chain.json).
+
+Marks are as in [blocks-camera.md](blocks-camera.md): **C** means confirmed (archive reflection, captured bytes, the
+code scan, or the game's code), **I** means inferred.
+
+## Sources
+
+- **Draw logs:** `work/oot/runs/blocks_{sage,kokiri}/log.txt` (`debug.drawlog=1500`). The main pass list is `kind 3 lr
+  0x8007b0c8`, and its draws are logged in recording order. That order matches the GPU order of the Kokiri manifest run.
+- **GPU timestamps:** `work/oot/runs/manifest/pstats.csv` (Kokiri, sorted by `t_begin_ns`) **C**.
+- **Block bytes:** `blockdump.{tsv,bin}`.
+- **Archive reflection:** the programs, variations and member offsets come from `tools/dump/sharcb.py`, and the code
+  scan from `work/graphics/manifest/manifest.json` (`read_end` per slot). `sharcb.py` gives the third word of a
+  reflection entry as the byte offset of a member and as the location of a block or sampler.
+- **Conventions:**
+  - Block location L is constant buffer c(3+L). Sampler location L is texture word c2+0x20+8L.
+  - Formats are VkFormat numbers: 122 B10G11R11_UFLOAT, 97 RGBA16F, 37 RGBA8, 43 RGBA8_SRGB, 81 RG16_UINT, 16 RG8,
+    100 R32F, 126 D32.
+  - Sampler filters and wraps are NVN enums: min 5 is LINEAR_MIPMAP_LINEAR, 1 is LINEAR, 0 is NEAREST; wrap 7 is
+    CLAMP_TO_EDGE. Every post sampler is clamp-to-edge.
+  - Blend factors are Vk numbers: 1 ONE, 6 SRC_ALPHA, 7 ONE_MINUS_SRC_ALPHA, 10 CONSTANT_COLOR.
+
+### The capture gap: RegisterUBO
+
+Every agl post program (bloom, DOF, copies, occlusion queries) reads its parameters from a block named `RegisterUBO`
+at c3. That block lives in agl's 64 KB inline-update buffer (`0x623d0000` in both captures). The game fills it with
+`UpdateUniformBuffer` packets in the command stream, not by writing memory, so `blockdump.bin` holds **zeros** there
+(all 56 captures of that address) **C**. The member names and offsets below are therefore exact, but the values of
+these blocks are **not in the captures**.
+
+The renderer already applies the packets: `shadow_of` in `renderer/vk_draw.cpp` builds the bytes a draw reads. Dumping
+that copy in the updated-buffer path of `ubo_address` when `blockdump_on()` would close the gap. It needs a renderer
+build and one run, which this slice did not do.
+
+The blocks the game writes to memory were captured, and are decoded below: `HdrComposeParam`, the star block, the
+fog's Context and Env blocks, the depth-analysis view, and the sun occlusion parameters.
+
+## Frame order (GPU), with the scene colour image
+
+The scene colour is image #2067 in the Sage Room (`0x10026ec0000`, texture ids 2393 and 13070 are two views of it) and
+#4412 in Kokiri. It is 1920x1080 vk122. Everything below reads it or writes back into it until the tonemap.
+
+| # | Pass | Program (VS/FS or CS) | Archive · program · variation | Target | Sage | Kokiri |
+|---|---|---|---|---|---|---|
+| 1 | stars | `11663c87…` (`a499530a…`/`8d11b498…`) | agl_technique · star_render · 1 | scene colour, blend SRC_ALPHA + ONE, depth test on | - | yes |
+| 2 | sun occlusion | CS `600f56f6…` 1x1x1 | AglShader · effect_sun_occlusion_cs · 0 | storage 0x120671fc0 | yes | yes |
+| 3 | volume fog composite | `1c3387c4…` (`a91f8e8c…`/`2407c9a1…`) | AglShader · fog_pre_pass · 2 (TYPE 2) | scene colour, in place (I), no blend | yes | yes |
+| 4a | sky occlusion copy | `3a537638…` (`f2f1fee7…`/`8a0f095a…`) | agl_common · texture (= reduce_2 = image_filter_blur, same pair) · 0 | 480x270 vk122 | yes | yes |
+| 4b | occlusion queries | `950563ab…` (`3e6311f0…`/`b020efb8…`) | agl_technique · occlusion_query · 2 | 480x270, colour writes off | 96 | 43 |
+| 5 | half-res colour | `ba5be890…` (`4bb0450e…`/`0f3bb2e4…`) | common (gsys) · render_buffer_color · 3 | 960x540 vk122 (#2092) | 1 | 2 |
+| 6 | half-res particles | `b26602e2…`, `88d8dec2…` (Kokiri also `eb5d8904…`, `3bc546b9…`) | (Vfx) | 960x540 | yes | yes |
+| 7 | depth analysis (async, after the frame in GPU time) | CS `0ba2f076…` 9x5x1, `53fcaee4…` 1x1x1 | agl_common · depth_buffer_ex_analyze_depth · 1, 3 | storage 0x124c50000 | yes | yes |
+| 8 | DOF CoC / mip | `0f72307d…` (`fd4febf7…`/`f587b7b6…`) | agl_technique_pfx · dof_mipmap · 1 | 960x540 vk122, writes RGB | yes | yes |
+| 9 | DOF final | `fde3faeb…` (`036a3d0d…`/`7ec46e12…`) | agl_technique_pfx · dof_final · 208 | scene colour, RGB, blend SRC_ALPHA / 1-SRC_ALPHA, depth test on | yes | yes |
+| 10 | fog TYPE 3 | `1371acdc…` (`a91f8e8c…`/`0996f709…`) | AglShader · fog_pre_pass · 3 | scene colour, blend ONE + dst·SRC_ALPHA | - | yes |
+| 11 | full-res particles | `3c7a05d5…`, `cdf1f603…`, `93dc0d46…` (Kokiri +4) | (Vfx) | scene colour | yes | yes |
+| 12 | bloom mask | `3d60e929…` (`04667446…`/`8b9e43ed…`) | agl_technique_pfx · bloom_mask · 3 | 480x270 vk122 (#2156), 2 targets | yes | yes |
+| 13 | bloom blur x4 levels | reduce `0ec6887a…`, gauss-x `90fcf91a…`, gauss-y `3fd7fda7…` | agl_technique_pfx · bloom_compose · 2; bloom_gaussian · 0 / 1 | 240x135 → 30x16 | 12 draws | 12 |
+| 14 | bloom upsample x3 | `327d63b5…` (`13f29497…`/`1a856d5d…`) | agl_technique_pfx · bloom_compose · 0 | 60x33, 120x67, 240x135, blend ONE + dst·CONSTANT | 3 | 3 |
+| 15 | **tonemap** | `e3e07e0e…` (`7429ff0f…`/`73320e72…`) | AglShader · hdr_compose · 1920 | 1920x1080 vk122 (#2107) | yes | yes |
+| 16 | SMAA x3 | CS `26fe0c70…`, `685adb41…` (indirect), `e7a39928…` | agl_ndsr_vr.pck items 0-2 (no BAHS) | #649 1920x1080 vk122 | yes | yes |
+| 17 | UI | MergeShader `68fd29ea…`, `3e4e0083…` (list lr 0x8006d258) | Layout2Shader | #649 | yes | yes |
+| 18 | **present** | `3a537638…` (list kind 4, lr 0x802eb3fc) | agl_common · texture · 0 | window 1920x1080 vk43 (sRGB) | yes | yes |
+
+Notes on the order:
+
+- Kokiri's GPU times (µs from frame start):
+  - translucent jobs 5420;
+  - stars 6609, sun occlusion 6645, fog 6649, copy 6737;
+  - half-res colour 6792, DOF 7053-7069, fog TYPE 3 7097;
+  - bloom 7163-7277;
+  - tonemap 7285, SMAA 7335-7400, UI 7428-7457;
+  - present 7481;
+  - depth analysis 7528 (async queue).
+- In the Sage Room, the shading-rate image (`b565bc4f…`, AglShader · shading_rate_image · 4, 120x68 R8_UINT) is drawn
+  just before pass 2. Kokiri draws `d930e2ba…` in that place. It is a VRS input, not colour.
+- **Not in this part of the frame:** these passes run at the start of the GPU frame (pstats t 0-1200 µs). In the
+  recording they come after the SMAA.
+  - the 256x144 occlusion-test depth: `d31709d4…`, then `950563ab…` x43;
+  - `sky_bake_inscatter` (`37178ba0…`, 256x256 x2);
+  - **`sky_analyze`** (`499dbfd0…`) and `cube_map_probe_analyze` (`ab7699ee…`): the exposure light measurement. They
+    write the exposure record 0x120671f00 that `exposure_light_readback` reads ([blocks-sky-exposure.md](blocks-sky-exposure.md));
+  - the env cube: `sky_postfx_sky`, `9664d94c…`, `bake_light_resource`, then the **cube refilter** (agl_common
+    `texture_cube_map`, `1edafd48…`, 16 draws 128 → 1).
+
+  None of these reads the scene colour.
+
+## The passes
+
+Draw geometry, unless stated otherwise: a fullscreen triangle with 3 indices. The VB is 3 x 16 B: `a0` RGB32F position
+at +0, `a1` (format 0x11) texcoord at +12. The viewport is y-flipped (`vp 0,H Wx-H`), and culling is mode 2 **C** (log).
+The bytes of the VB are not dumped; the zoo can use its own triangle or quad, because these VS stages only pass
+position and texcoord through (I).
+
+### 1. Stars (Kokiri only)
+
+- **Program:** star_render, options OCCLUDER_TYPE 0, USE_STAR_DATA_SSBO 1.
+- **Draw:** non-indexed, 4 vertices a star, instanced from the `StarData` SSBO (0x30d400 B).
+- **State:** blend SRC_ALPHA + ONE (additive), depth test on, depth write off.
+- **Texture:** `uOccluderTex` gets id 263, a 4x4 agl primitive **I**.
+- **Block `StarCtx`** (VS+FS c3, `0x62997f00`, 256 B, captured **C**):
+
+| Member | Offset | Kokiri | Source |
+|---|---|---|---|
+| `uViewProj` | +0x00 | 4 rows | equal to camera block c3 +0x30..+0x6f **C** (numerically) |
+| `uInvProjViewNoTrans` | +0x40 | 3 rows | I: the inverse without translation |
+| `uStarParam` | +0x70 | (0.01, 2, 4.48504, 1) | ? |
+| `uRandomParam` | +0x80 | (1, 0.2, 0.15, 0.2) | ? |
+| `uGroundParam` | +0x90 | (0, 1e10, 0, 1e8) | ? |
+| `uRenderSize` | +0xa0 | (1/1920, 1/1080, 0, 0) | screen size **C** |
+| `uRotateQuat` | +0xb0 | (0, 0.422618, 0, 0.906308) | a 50° turn about y; I: the time of day |
+| `uTwinkleParam` | +0xc0 | (0.2, 0.6, 0.1, 5.15854) | .w I: time |
+
+The writer is not found. The zoo can skip this pass for the Sage Room.
+
+### 2. Sun occlusion (compute)
+
+- **Program:** effect_sun_occlusion_cs, 1x1x1.
+- **Reads:**
+  - c3, 8 B (code scan **C**) at `0x124c96d00`: Sage (0.5, -5.581), Kokiri (-0.467, -1.766). I: the sun's
+    reduced-buffer UV (`cReducedBufferUV`). It lies outside 0..1 in both captures, so the sun is off screen;
+  - the 960x540 RGBA16F half-res buffer.
+- **Writes:** the 16 B at `0x120671fc0` (exposure object +0xc0). Before the dispatch it holds 1000 in both captures.
+- **Use:** it feeds the lens flare (I). The zoo can skip it.
+
+### 3. Volume fog composite, fog_pre_pass TYPE 2
+
+- **Target:** the scene colour. The pass samples `cDstBuffer` (the scene, nearest) and writes without blending, so it
+  writes in place **I**.
+- **Samplers (C, reflection against the log):**
+
+| Location | Sampler | Bound texture | Filter |
+|---|---|---|---|
+| 0 | `cVolumeFogAdd` | 128x72x96 B10G11R11 | linear |
+| 1 | `cVolumeFogMul` | 128x72x96 | linear |
+| 2 | `cVolumeShadow` | 128x72x96 R16F | linear |
+| 3 | `cWaterDepth` | 1920x1080 D32 (Sage id 2700) | |
+| 4 | `cWaterVolumeMask` | Sage: a 4x4 dummy; Kokiri: 480x270, vk109 | |
+| 5 | `cSkyInScatter` | 256x256 RGBA16F | |
+| 6 | `cNLD` | R32F linear depth | nearest |
+| 7 | `cHalfNLD` | 960x540 R32F | |
+| 8 | `cFogPrePass` | 960x540 RGBA16F | |
+| 9 | `cFogPrePassBeforeWater` | 960x540 RGBA16F | |
+| 10 | `cDstBuffer` | the scene colour | nearest |
+
+- **Blocks:**
+  - c3 `Context` = the camera block at `0x124ca3500`, a copy 0x10000 after the main `0x124c93500`. It is read to
+    3060 B. See [blocks-camera.md](blocks-camera.md); its `mNear`, `mRange`, `mTanFovyHalf` and `mViewZReconstruct*`
+    sit at +0x9d0 to +0xbf0.
+  - c4 `Env` = the environment block `0x124c84300`, read to 1680 B. Its fog members: `cEnvExt` +0x210,
+    `cWaterFogOffset` +0x22c, `cSkySunDir` +0x5e0, `cVolumeFogParams` +0x5f0, `cResolutionScale` +0x600, `cNsEnvExt`
+    +0x610, `cSkyScatterFogDistance` +0x640, `cSkyNormalFogDistance` +0x650, `cSkyScatterFogCoeff` +0x660,
+    `cSkyNormalFogParam` +0x670, `cSkyNormalFogColor` +0x680. See [blocks-environment.md](blocks-environment.md).
+- **For the zoo:** the froxel volumes come from the async compute list (engine-frame #244), which the zoo does not run.
+  Skipping the pass gives an unfogged scene **I**.
+
+### 4. Sky occlusion copy and occlusion queries
+
+- **Copy:**
+  - 6 indices (a quad), scene colour → 480x270, sampled linear;
+  - c3 `RegisterUBO`: `cTexSize` +0x00, `uProjViewWorld` +0x20 (inline, not captured).
+- **Queries:**
+  - each query draws a cylinder (192 indices) with colour writes off;
+  - c3 `View` (`cViewProj`, `0x124c21600`), c4 `Cylinder` (`cCylinderCenterHeight` +0, `cCylinderRadius` +0x10; a
+    new 16 B record a query, `0x1258…`).
+- **For the zoo:** the results go to the CPU and are used the next frame (frame-to-frame state, I). No colour comes
+  out, so skip both.
+
+### 5-6. Half-res colour and half-res particles
+
+`render_buffer_color` DRAW_COLOR 3 samples the scene linear into 960x540. It reads no block. Kokiri draws it twice
+(the second time after its particles). The half-res particles are Vfx draws into a 960x540 target. Skip them for
+models-only frames.
+
+### 7. Depth analysis (async compute)
+
+- **Programs:** `depth_buffer_ex_analyze_depth`:
+  - variation 1 (TYPE 0, SRC_DEPTH_IS_RAW 1), dispatched 9x5;
+  - variation 3 (TYPE 1), dispatched 1x1.
+- **Reads:** the scene depth (D32) and the linear depth (R32F).
+- **Writes:** `AglDepthBufferExWork` at `0x124c50000`. The next frame's passes read that buffer: `600f56f6` binds it
+  as s1, and the DOF focus is I.
+- **c3 `AglDepthBufferExView`** (`0x124c20400`, 960 B; read to 816 and 840 B), the same in both captures **C**:
+
+| Member | Offset | Value |
+|---|---|---|
+| `mNear` | +0x00 | 0.1 |
+| `mFar` | +0x04 | 25000 |
+| `mAspect` | +0x08 | 16/9 |
+| `mRange` | +0x18 | 24999.9 |
+| `mRangeInv` | +0x28 | 4e-6 |
+| `mTanFovyHalf` | +0x34 | 0.46631 |
+| `mFovy` | +0x38 | 0.8727 (50°) |
+| `mNearMulFar` | +0x220 | 2500 |
+| `mAnalyzeDivideNum` | +0x320 | (9, 5), which matches the 9x5 grid **C** |
+| `mAnalyzeDivideNumInv` | +0x328 | (1/9, 1/5) |
+| `mAnalyzeFetchDepthNum` | +0x344 | 1 |
+| `mAnalyzeDepthFetchCoord[0]` | +0x350 | (0.5, 0.5): the screen centre, I the autofocus point |
+| `mGeneration` | +0x338 | Sage 1190, Kokiri 1034 (a frame counter) |
+
+The rest is the view frustum record: matrices at +0x40/+0x70/+0xa0/+0xe0, planes at +0x120/+0x1a0.
+
+### 8-9. Depth of field
+
+- **dof_mipmap** MIPMAP_DRAWTYPE 1:
+  - scene → 960x540, RGB only;
+  - VS c3 `RegisterUBO`: `cDepthParam` +0x70, `cTexParam` +0x80 (read to 136 B).
+- **dof_final** DOF_FAR 2, DOF_NEAR 0, FINAL_FILTER 2, VIGNETTING 0, VIEW_DEPTH 0:
+  - draws into the scene colour (RGB) with SRC_ALPHA / ONE_MINUS_SRC_ALPHA and depth test on;
+  - samples `cTexDepth` (the scene depth) and `cTexMipMap` (the 960x540 half-res colour from pass 5, trilinear);
+  - VS `RegisterUBO`: `cMulParam` +0x40, `cAddParam` +0x50, `cNearFarParam` +0x60, `cDepthParam` +0x70;
+  - FS `RegisterUBO`: `cParam0` +0x00, `cNearFarParam` +0x60.
+
+  The values are inline and not captured.
+- **Effect:** DOF is on in both scenes, with a far blur only and no near blur. A still frame without it differs only in
+  the far field **I**. Its focus depends on the depth analysis of the previous frame, which is frame-to-frame state.
+
+### 10. fog_pre_pass TYPE 3 (Kokiri only)
+
+- **Blend:** ONE + dst·SRC_ALPHA, so out = in-scatter + scene × transmittance **I**.
+- **Samplers:** `cNLD`, `cHalfNLD`, `cFogPrePass` (locations 0-2).
+- **Block:** c3 `Context` (`0x124ca3500`).
+
+### 11. Full-res particles
+
+Vfx draws into the scene colour. Skip them.
+
+### 12-14. Bloom
+
+agl's `pfx` bloom, driven by `pass_bloom_detect` (f_8026a9e0, the "detect0/1" targets) and `pass_bloom_blur`
+(f_80267200) **C** (labels).
+
+| Step | Program | Source → target (Sage images) | State | RegisterUBO members (inline, not captured) |
+|---|---|---|---|---|
+| mask | bloom_mask var 3 (LUMINANCE_CLAMP 1, MULTI_SAMPLE_REDUCE 1; variations 35, 259 and 291 share the pair) | scene (trilinear) → 480x270 #2156; pstats shows 2 colour targets | no blend | VS `cNearFarTexSize` +0x40 (read 80); FS `cLuminanceWeight` +0x00, `cThresholdParam` +0x10 (read 32) |
+| reduce | bloom_compose var 2 (BLM_STEP 3) | L(n-1) → L(n): #2156 → #2157 240x135, → #2158 120x67, → #2159 60x33, → #2160 30x16 | RGB only | none (no c3 read) |
+| gauss x | bloom_gaussian var 0 | L(n) → ping(n): #2166 / 2167 / 2168 / 2169 | | VS `cGaussianParam` +0x70 (read 116) |
+| gauss y | bloom_gaussian var 1 | ping(n) → L(n) | | VS `cGaussianParam` +0x70 (read 120) |
+| upsample | bloom_compose var 0 (BLM_STEP 2, BLM_POWER 0) | #2160 → into #2159, #2159 → #2158, #2158 → #2157 | blend src ONE + dst CONSTANT_COLOR, RGB only; the constant is not logged | VS `cParam6` +0x80 (read 132); FS `cComposeColor` +0x60 (read 108) |
+
+- **Order:** reduce, gauss x and gauss y run per level, levels 1-4. Then the three upsamples run from small to large.
+- **The tonemap's `cBloom`** is level 1, #2157 (240x135) **C** (texture id 8613 in both passes).
+- **`cTextureAutoExposure`:** the upsample VS samples it and gets id 263, a 4x4 agl primitive. So the bloom's auto
+  exposure input is a constant **I**.
+
+### 15. Tonemap, hdr_compose 1920
+
+- **The formula:** in [blocks-sky-exposure.md](blocks-sky-exposure.md) **C**.
+- **Samplers:** `cHDRImage` = the scene, `cBloom` = bloom level 1 (both trilinear, clamp).
+- **Target:** 1920x1080 vk122 (#2107).
+- **Block:** `HdrComposeParam`, FS c3 and VS c4 (Sage `0x62a7b000`, Kokiri `0x62998000`), captured **C**:
+
+| Member | Offset | Sage | Kokiri |
+|---|---|---|---|
+| `cColorTransformRow0` | +0x00 | (0.98336, -0.02459, -0.00443, 0) | (0.96336, -0.05532, -0.01008, 0) |
+| `cColorTransformRow1` | +0x10 | (0.00117, 1.00541, -0.00163, 0) | (0.00262, 1.01318, -0.00373, 0) |
+| `cColorTransformRow2` | +0x20 | (0.00205, 0.00740, 1.08219, 0) | (0.00468, 0.01689, 1.18894, 0) |
+| `cBaseParam` | +0x30 | (0, 1, 1, 1) | (0, 1, 1, 1) |
+
+- **Sources:** the rows are the palette's white balance ([palette-chain.md](palette-chain.md), exact in both). In
+  `cBaseParam`, p = 1 and k = 1 are constants.
+- **Colour grading:** this variation has no colour-grading LUT. AglShader has `hdr_color_mapping_*` programs, but the
+  frame does not use them **C**. There is no local exposure (LOCAL_EXPOSURE 0) and no gamma.
+
+### 16. SMAA (ndsr::smaa, compute)
+
+The three programs are in `agl_ndsr_vr.pck` (and the same bytes in `agl_ndsr_vr_light.pck`), items 0-2 **C** (code
+keys). They are not BAHS programs, so they have no reflection. The code scan finds no c3+ reads, so they use no
+uniform block, only texture and image handles in c0 **C**. pass_smaa / pass_smaa_edge / pass_smaa_output
+(f_80270da0, f_80271be0, f_802715b0) record them.
+
+| Step | Program | Grid | In | Out |
+|---|---|---|---|---|
+| edges | `26fe0c70…` | 60x45; workgroup 32x24 px (pck type-9 item: 0x20, 0x18) | tonemapped #2107 (c0+0x148) | 480x270 RG16_UINT (c0+0x150): edge bits per 4x4 pixel block **I**; an indirect-args buffer `0x66720a00` (16 B) |
+| blend weights | `685adb41…` | indirect (args `0x66720a04`) | edges (c0+0x1f0), **area texture** 192x128 RG8 (id 289, c0+0x200) | 1920x1080 RGBA8 viewed as R32_UINT (c0+0x210) |
+| neighbourhood | `e7a39928…` | 120x68 (16x16 px) | tonemapped (c0+0xa8), weights (c0+0xb8) | #649 1920x1080 vk122 (c0+0xd0), the persistent output |
+
+- **The area texture** ships in the pck:
+  - a type-11 item at 0x98890 is its header: `u16 192, u16 128, u16 0x0302, u16 0, u32 0xd` (NVN RG8);
+  - a type-12 item at 0x400 holds its 0xc000 texel bytes;
+  - the texels are block-linear. A GOB block height of 16 gives a sensible SMAA area layout **I**.
+- **No search texture** is bound.
+- **No history:** SMAA keeps no state from frame to frame.
+- **For the zoo:** for a still frame it may skip SMAA and copy the tonemapped image to the output (no AA).
+
+### 17-18. UI and present
+
+- **UI:** MergeShader draws into #649. Skip it.
+- **Present:**
+  - agl_common `texture` variation 0, 6 indices, blend off;
+  - #649 → the window, sampled trilinear clamp;
+  - the window is 1920x1080 R8G8B8A8_SRGB, so the sRGB encode is the format's **C**;
+  - VS c3 `RegisterUBO`: `cTexSize` +0x00, `uProjViewWorld` +0x20. The zoo already does this with a scale of 2
+    (renderer.cpp).
+
+## What a still, models-only frame needs
+
+| Pass | Needed? | Constant / neutral feed |
+|---|---|---|
+| 1 stars, 2 sun occlusion, 4 queries, 6/11 particles, 17 UI | no | skip |
+| 3 / 10 fog composite | only for fogged scenes | skip (no froxel volumes in the zoo) |
+| 5, 8, 9 DOF | optional (far blur only) | skip |
+| 12-14 bloom | yes for exact bright areas; a black `cBloom` gives no bloom (p = 1, so b = 0) | needs the RegisterUBO values (gap) |
+| 15 tonemap | **yes** | captured bytes above |
+| 16 SMAA | optional | copy instead |
+| 18 present | **yes** | as the zoo does |
+
+The tonemap only adds bloom: x = (c + b)·k. A frame with no pixel above the bloom threshold has a near-zero bloom, but
+the threshold is in the uncaptured `cThresholdParam`. So whether the Sage Room has bloom sources is **open**.
+
+## State carried between frames
+
+- **Exposure:** the three moving averages in `exposure_light_readback`, fed by the frame-start `sky_analyze` and
+  `cube_map_probe_analyze` and the exposure sum passes (blocks-sky-exposure.md). The tonemap itself uses k = 1, so the
+  exposure reaches the picture through the Model shaders' env 0x380.
+- **Depth analysis:** the work buffer is read by the next frame (DOF focus I, the sun occlusion's s1).
+- **Occlusion queries:** the results are read back on the CPU the next frame (I).
+- **Image #649:** it persists (UI layer and AA output), but it is written in full each frame.
+- **None of the colour passes keeps a history:** no TAA, no temporal bloom. `cTextureAutoExposure` is a 4x4
+  constant.
+
+## Open
+
+- The values of every `RegisterUBO` (bloom threshold, luminance weights, Gaussian weights and offsets, compose
+  colour, DOF parameters) and the upsample blend constant. Use the renderer dump described under the capture gap, or
+  the agl code behind `pass_bloom_detect` / `pass_bloom_blur`, where the uniforms are set through vtable calls not
+  read here. `agl_bloom_param_visit` (f_834c8a60) names the parameter object.
+- The second target of the bloom mask and who reads it.
+- The VB bytes of the fullscreen triangle.
+- The writers of the star block and of the sun-occlusion c3.
+- Whether the fog TYPE 2 pass really writes in place (its target image is not logged).
+- The deswizzle of the SMAA area texture (block height).

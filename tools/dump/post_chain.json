@@ -1,0 +1,917 @@
+{
+ "doc": "docs/graphics/post-chain.md",
+ "captures": {
+  "sage": "work/oot/runs/blocks_sage (present 1500)",
+  "kokiri": "work/oot/runs/blocks_kokiri (present 1500)",
+  "gpu_order": "work/oot/runs/manifest/pstats.csv (Kokiri, GPU timestamps)"
+ },
+ "conventions": {
+  "block_slot": "uniform block at location L = constant buffer c(3+L); sampler at location L = texture word c2+0x20+8L (docs/graphics/pass-manifest.md)",
+  "formats": "vk = VkFormat number (122 B10G11R11_UFLOAT, 97 R16G16B16A16_SFLOAT, 37 R8G8B8A8_UNORM, 43 R8G8B8A8_SRGB, 81 R16G16_UINT, 16 R8G8_UNORM, 100 R32_SFLOAT, 126 D32_SFLOAT)",
+  "samplers": {
+   "lin_mip_clamp": "min LINEAR_MIPMAP_LINEAR(5) mag LINEAR(1) wrap CLAMP_TO_EDGE(7)",
+   "lin_clamp": "min LINEAR(1) mag LINEAR(1) wrap CLAMP_TO_EDGE(7)",
+   "near_clamp": "min NEAREST(0) mag NEAREST(0) wrap CLAMP_TO_EDGE(7)"
+  },
+  "register_ubo": "blocks named RegisterUBO live in agl's 64 KB inline-update buffer (0x623d0000 in both captures): the game writes them with UpdateUniformBuffer in the command stream, so blockdump.bin holds zeros there. Their values are NOT captured.",
+  "confidence": "C confirmed (reflection, capture bytes, code), I inferred"
+ },
+ "scene_colour": {
+  "sage": "image #2067 (id 2393, 0x10026ec0000) 1920x1080 vk122",
+  "kokiri": "image #4412 (id 4984, 0x10026470000) 1920x1080 vk122"
+ },
+ "passes": [
+  {
+   "order": 1,
+   "name": "star_render",
+   "scenes": [
+    "kokiri"
+   ],
+   "prog": "11663c8789c86c09",
+   "codes": [
+    "a499530ae33aec66",
+    "8d11b4986bf59991"
+   ],
+   "archive": "agl_technique.sharcb",
+   "program": "star_render",
+   "variation": 1,
+   "options": {
+    "OCCLUDER_TYPE": "0",
+    "USE_STAR_DATA_SSBO": "1"
+   },
+   "target": "scene colour 1920x1080 vk122",
+   "draw": "non-indexed, 4 vertices x instances (pstats count 25861), star data SSBO s0 (0x30d400 B)",
+   "blend": "en, src SRC_ALPHA dst ONE add (eq 6/1/0)",
+   "depth": "test on, write off",
+   "textures": [
+    {
+     "loc": 0,
+     "name": "uOccluderTex",
+     "bound": "id 263, a 4x4 agl primitive (I: dummy)",
+     "sampler": "lin_mip_clamp"
+    }
+   ],
+   "blocks": [
+    {
+     "stage": "vs+fs",
+     "slot": "c3",
+     "name": "StarCtx",
+     "addr": {
+      "kokiri": "0x62997f00"
+     },
+     "size": 256,
+     "members": {
+      "uViewProj": "0x00",
+      "uInvProjViewNoTrans": "0x40",
+      "uStarParam": "0x70",
+      "uRandomParam": "0x80",
+      "uGroundParam": "0x90",
+      "uRenderSize": "0xa0",
+      "uRotateQuat": "0xb0",
+      "uTwinkleParam": "0xc0"
+     },
+     "captured": {
+      "kokiri": "ad23ee2f7032a3318c679a3fc91539427272473e61ae084082aa11b2810f5fc3a7f17e3f4602babd0000000000160c4322f17e3fe501babd00000000ea480c43e1a7a32f30792d3d0000000024f17e3f894e603147c3ed3e00000080e601babdca38543f7464fdb0000000000ac342230ad7233c000000407c858f400000803f0000803fcdcc4c3e9a99193ecdcc4c3e00000000fa0215500000000020bcbe4c8988083ad6b9723a0000000000000000000000006d61d83e00000000c903683fcdcc4c3e9a99193fcdcccc3dca12a540"
+     },
+     "decoded": {
+      "uViewProj": "= camera block c3 +0x30..+0x6f, the same rows (C)",
+      "uStarParam": [
+       0.01,
+       2,
+       4.48504,
+       1
+      ],
+      "uRandomParam": [
+       1,
+       0.2,
+       0.15,
+       0.2
+      ],
+      "uGroundParam": [
+       0,
+       10000000000.0,
+       0,
+       100000000.0
+      ],
+      "uRenderSize": [
+       "1/1920",
+       "1/1080",
+       0,
+       0
+      ],
+      "uRotateQuat": [
+       0,
+       0.422618,
+       0,
+       0.906308
+      ],
+      "uTwinkleParam": [
+       0.2,
+       0.6,
+       0.1,
+       5.15854
+      ]
+     }
+    }
+   ],
+   "zoo": "skip for the Sage Room (not drawn there); Kokiri night sky only"
+  },
+  {
+   "order": 2,
+   "name": "effect_sun_occlusion_cs",
+   "prog": "600f56f6eda37a83",
+   "kind": "compute 1x1x1",
+   "archive": "AglShader.sharcb",
+   "program": "effect_sun_occlusion_cs",
+   "variation": 0,
+   "reads": "c3 8 bytes (code scan), image id 2478/4911 960x540 vk97 (the half-res colour of pass 29)",
+   "blocks": [
+    {
+     "slot": "c3",
+     "addr": "0x124c96d00",
+     "size": 64,
+     "read": 8,
+     "captured": {
+      "sage": "0000003f3398b2c0f800803f0000803f",
+      "kokiri": "94e8eebe0208e2bf8b00803f0000803f"
+     },
+     "decoded": {
+      "sage": [
+       0.5,
+       -5.58108,
+       1.00003,
+       1
+      ],
+      "kokiri": [
+       -0.466618,
+       -1.76587,
+       1.00002,
+       1
+      ]
+     },
+     "meaning": "I: the sun's position in screen UV (cReducedBufferUV); both outside [0,1]"
+    }
+   ],
+   "writes": {
+    "slot": "s0",
+    "addr": "0x120671fc0 (exposure object +0xc0)",
+    "captured_before": "e8030000 (1000) in both"
+   },
+   "zoo": "skip: feeds the lens flare (not drawn in either capture)"
+  },
+  {
+   "order": 3,
+   "name": "fog_pre_pass TYPE 2 (volume fog composite)",
+   "prog": "1c3387c48743c76a",
+   "codes": [
+    "a91f8e8c326846c0",
+    "2407c9a14d62a1d6"
+   ],
+   "archive": "AglShader.sharcb",
+   "program": "fog_pre_pass",
+   "variation": 2,
+   "target": "scene colour (I: in place, it samples cDstBuffer = the scene)",
+   "geometry": "fullscreen triangle: 3 indices, VB 3 x 16 B (a0 RGB32F position +0, a1 fmt 0x11 texcoord +12), viewport y-flipped (vp 0,H Wx-H)",
+   "blend": "off",
+   "depth": "off",
+   "textures": [
+    {
+     "loc": 0,
+     "name": "cVolumeFogAdd",
+     "bound": "128x72x96 vk122 (froxel volume)",
+     "sampler": "lin_clamp"
+    },
+    {
+     "loc": 1,
+     "name": "cVolumeFogMul",
+     "bound": "128x72x96 vk122",
+     "sampler": "lin_clamp"
+    },
+    {
+     "loc": 2,
+     "name": "cVolumeShadow",
+     "bound": "128x72x96 R16F vk76",
+     "sampler": "lin_clamp"
+    },
+    {
+     "loc": 3,
+     "name": "cWaterDepth",
+     "bound": "a 1920x1080 D32 depth vk126 (sage id 2700, not the id 31486 the DOF reads)",
+     "sampler": "min NEAREST_MIPMAP_LINEAR(4) mag NEAREST(0) clamp-to-edge"
+    },
+    {
+     "loc": 4,
+     "name": "cWaterVolumeMask",
+     "bound": "sage: id 870 4x4 vk109 (dummy); kokiri: 480x270 vk109",
+     "sampler": "lin_mip_clamp"
+    },
+    {
+     "loc": 5,
+     "name": "cSkyInScatter",
+     "bound": "id 725 256x256 vk97 (sky LUT)",
+     "sampler": "lin_mip_clamp"
+    },
+    {
+     "loc": 6,
+     "name": "cNLD",
+     "bound": "linear depth 1920x1080 R32F vk100",
+     "sampler": "near_clamp"
+    },
+    {
+     "loc": 7,
+     "name": "cHalfNLD",
+     "bound": "960x540 R32F vk100",
+     "sampler": "lin_clamp"
+    },
+    {
+     "loc": 8,
+     "name": "cFogPrePass",
+     "bound": "960x540 vk97",
+     "sampler": "lin_mip_clamp"
+    },
+    {
+     "loc": 9,
+     "name": "cFogPrePassBeforeWater",
+     "bound": "960x540 vk97",
+     "sampler": "lin_mip_clamp"
+    },
+    {
+     "loc": 10,
+     "name": "cDstBuffer",
+     "bound": "scene colour",
+     "sampler": "near_clamp"
+    }
+   ],
+   "blocks": [
+    {
+     "slot": "c3",
+     "name": "Context",
+     "addr": {
+      "sage": "0x124ca3500",
+      "kokiri": "0x124ca3500"
+     },
+     "size": 13568,
+     "read": "vs 296, fs 3060",
+     "source": "the camera (context) block, docs/graphics/blocks-camera.md; a second copy 0x10000 after the main 0x124c93500"
+    },
+    {
+     "slot": "c4",
+     "name": "Env",
+     "addr": "0x124c84300",
+     "size": 16960,
+     "read": 1680,
+     "members": {
+      "cEnvExt": "0x210",
+      "cWaterFogOffset": "0x22c",
+      "cSkySunDir": "0x5e0",
+      "cVolumeFogParams/cDepthParams": "0x5f0",
+      "cResolutionScale": "0x600",
+      "cNsEnvExt": "0x610",
+      "cSkyScatterFogDistance": "0x640",
+      "cSkyNormalFogDistance": "0x650",
+      "cSkyScatterFogCoeff": "0x660",
+      "cSkyNormalFogParam": "0x670",
+      "cSkyNormalFogColor": "0x680"
+     },
+     "source": "the environment block, docs/graphics/blocks-environment.md"
+    }
+   ],
+   "zoo": "needed for fogged scenes; its volumes come from the async froxel-fog compute (engine-frame list #244), not reproduced: skip (I: an unfogged frame)"
+  },
+  {
+   "order": 4,
+   "name": "sky occlusion copy + occlusion queries",
+   "progs": {
+    "copy": "3a53763824305ec8",
+    "query": "950563ab044c1257"
+   },
+   "copy": {
+    "archive": "agl_common.sharcb",
+    "program": "texture / reduce_2 / image_filter_blur (same stage pair)",
+    "variation": 0,
+    "target": "480x270 vk122",
+    "source": "scene colour, lin_clamp",
+    "draw": "6 indices (quad)",
+    "blocks": "c3 RegisterUBO (cTexSize +0x00, uProjViewWorld +0x20), inline"
+   },
+   "query": {
+    "archive": "agl_technique.sharcb",
+    "program": "occlusion_query",
+    "variation": 2,
+    "count": {
+     "sage": 96,
+     "kokiri": 43
+    },
+    "draw": "192 indices (a cylinder), colour writes off, samples counted",
+    "blocks": "c3 View (cViewProj, 0x124c21600), c4 Cylinder (16 B per query: cCylinderCenterHeight +0, cCylinderRadius +0x10)"
+   },
+   "zoo": "skip: query results go to the CPU (next frame); no colour"
+  },
+  {
+   "order": 5,
+   "name": "half-res colour (RenderBuffer::Color(half))",
+   "prog": "ba5be89097440fb4",
+   "codes": [
+    "4bb0450e0636233b",
+    "0f3bb2e489f34011"
+   ],
+   "archive": "common.sharcb",
+   "program": "render_buffer_color",
+   "variation": 3,
+   "options": {
+    "DRAW_COLOR": "3"
+   },
+   "target": "960x540 vk122 (sage image #2092)",
+   "textures": [
+    {
+     "loc": 0,
+     "name": "cColor",
+     "bound": "scene colour",
+     "sampler": "lin_clamp"
+    }
+   ],
+   "blocks": [],
+   "geometry": "fullscreen triangle: 3 indices, VB 3 x 16 B (a0 RGB32F position +0, a1 fmt 0x11 texcoord +12), viewport y-flipped (vp 0,H Wx-H)",
+   "repeat": {
+    "kokiri": 2
+   },
+   "zoo": "needed only for the DOF and the half-res particles"
+  },
+  {
+   "order": 6,
+   "name": "half-res particles (vfx)",
+   "progs": [
+    "b26602e2815daaa8",
+    "88d8dec27648fea8",
+    "eb5d8904b6611a0f (kokiri)",
+    "3bc546b907caffc4 (kokiri)"
+   ],
+   "target": "960x540 vk122",
+   "zoo": "skip (particles)"
+  },
+  {
+   "order": 7,
+   "name": "depth_buffer_ex_analyze_depth (async compute, after the frame)",
+   "progs": {
+    "grid": "0ba2f076e4a94acf",
+    "reduce": "53fcaee4dc45c6ee"
+   },
+   "archive": "agl_common.sharcb",
+   "variations": {
+    "0ba2f076e4a94acf": 1,
+    "53fcaee4dc45c6ee": 3
+   },
+   "dispatch": [
+    "9x5x1",
+    "1x1x1"
+   ],
+   "reads": "scene depth D32 + linear depth R32F",
+   "writes": "s0 AglDepthBufferExWork 0x124c50000 (0x5b40)",
+   "blocks": [
+    {
+     "slot": "c3",
+     "name": "AglDepthBufferExView",
+     "addr": "0x124c20400",
+     "size": 960,
+     "read": "816 / 840",
+     "decoded_both": {
+      "mNear": 0.1,
+      "mFar": 25000.0,
+      "mAspect": 1.777778,
+      "mOneMinusNearDivFar": 0.999996,
+      "mRange": 24999.9,
+      "mRangeInv": 4e-06,
+      "mTanFovyHalf": 0.466308,
+      "mFovy": 0.872665,
+      "mNdcNear/Far": [
+       -1,
+       1
+      ],
+      "mNearMulFar": 2500.0,
+      "mRawDepthDirection": 1.0,
+      "mAnalyzeDivideNum": [
+       9,
+       5
+      ],
+      "mAnalyzeDivideNumInv": [
+       0.111111,
+       0.2
+      ],
+      "mAnalyzeFetchDepthNum": 1,
+      "mAnalyzeDepthFetchCoord[0]": [
+       0.5,
+       0.5
+      ],
+      "mGeneration": {
+       "sage": 1190,
+       "kokiri": 1034
+      }
+     }
+    }
+   ],
+   "state": "frame to frame: the work buffer is read by the next frame (sun occlusion s1, the DOF focus)",
+   "zoo": "skip; give the DOF a fixed focus or skip the DOF"
+  },
+  {
+   "order": 8,
+   "name": "dof_mipmap (near mask / CoC)",
+   "prog": "0f72307d1cc7c9a5",
+   "codes": [
+    "fd4febf700693c7f",
+    "f587b7b6cdfc5d46"
+   ],
+   "archive": "agl_technique_pfx.sharcb",
+   "program": "dof_mipmap",
+   "variation": 1,
+   "options": {
+    "MIPMAP_DRAWTYPE": "1"
+   },
+   "target": "960x540 vk122, write mask RGB",
+   "textures": [
+    {
+     "loc": 0,
+     "name": "cTexColor",
+     "bound": "scene colour",
+     "sampler": "sage lin_clamp, kokiri near_clamp"
+    }
+   ],
+   "blocks": [
+    {
+     "slot": "vs c3",
+     "name": "RegisterUBO",
+     "members": {
+      "cDepthParam": "0x70",
+      "cTexParam": "0x80"
+     },
+     "read": 136,
+     "captured": "inline, not captured"
+    }
+   ],
+   "geometry": "fullscreen triangle: 3 indices, VB 3 x 16 B (a0 RGB32F position +0, a1 fmt 0x11 texcoord +12), viewport y-flipped (vp 0,H Wx-H)"
+  },
+  {
+   "order": 9,
+   "name": "dof_final",
+   "prog": "fde3faeb6fcbfc29",
+   "codes": [
+    "036a3d0d20a05a28",
+    "7ec46e127ebf7cbf"
+   ],
+   "archive": "agl_technique_pfx.sharcb",
+   "program": "dof_final",
+   "variation": 208,
+   "options": {
+    "DOF_FAR": "2",
+    "DOF_NEAR": "0",
+    "FINAL_FILTER": "2",
+    "VIGNETTING": "0",
+    "VIEW_DEPTH": "0"
+   },
+   "target": "scene colour, write mask RGB",
+   "blend": "en, SRC_ALPHA / ONE_MINUS_SRC_ALPHA add",
+   "depth": "test on, write off",
+   "textures": [
+    {
+     "loc": 0,
+     "name": "cTexDepth",
+     "bound": "scene depth D32",
+     "sampler": "sage lin_clamp, kokiri near_clamp"
+    },
+    {
+     "loc": 1,
+     "name": "cTexMipMap",
+     "bound": "the half-res colour of pass 5 (sage #2092)",
+     "sampler": "lin_mip_clamp"
+    }
+   ],
+   "blocks": [
+    {
+     "slot": "vs c3",
+     "name": "RegisterUBO",
+     "members": {
+      "cMulParam": "0x40",
+      "cAddParam": "0x50",
+      "cNearFarParam": "0x60",
+      "cDepthParam": "0x70"
+     },
+     "read": 120,
+     "captured": "inline, not captured"
+    },
+    {
+     "slot": "fs c3",
+     "name": "RegisterUBO",
+     "members": {
+      "cParam0": "0x00",
+      "cNearFarParam": "0x60"
+     },
+     "read": 104,
+     "captured": "inline, not captured"
+    }
+   ],
+   "geometry": "fullscreen triangle: 3 indices, VB 3 x 16 B (a0 RGB32F position +0, a1 fmt 0x11 texcoord +12), viewport y-flipped (vp 0,H Wx-H)",
+   "zoo": "optional: far-field blur only"
+  },
+  {
+   "order": 10,
+   "name": "fog_pre_pass TYPE 3",
+   "scenes": [
+    "kokiri"
+   ],
+   "prog": "1371acdce2cb1c2d",
+   "codes": [
+    "a91f8e8c326846c0",
+    "0996f7094b007413"
+   ],
+   "archive": "AglShader.sharcb",
+   "program": "fog_pre_pass",
+   "variation": 3,
+   "target": "scene colour",
+   "blend": "en, ONE / SRC_ALPHA add (out = src + dst * src.a)",
+   "depth": "off",
+   "textures": [
+    {
+     "loc": 0,
+     "name": "cNLD",
+     "bound": "linear depth R32F",
+     "sampler": "near_clamp"
+    },
+    {
+     "loc": 1,
+     "name": "cHalfNLD",
+     "bound": "960x540 R32F",
+     "sampler": "lin_clamp"
+    },
+    {
+     "loc": 2,
+     "name": "cFogPrePass",
+     "bound": "960x540 vk97",
+     "sampler": "lin_mip_clamp"
+    }
+   ],
+   "blocks": [
+    {
+     "slot": "c3",
+     "name": "Context",
+     "addr": "0x124ca3500",
+     "read": "vs 296, fs 2568"
+    }
+   ]
+  },
+  {
+   "order": 11,
+   "name": "full-res particles (vfx)",
+   "progs": [
+    "3c7a05d5c007ca62",
+    "cdf1f603960f0af9",
+    "93dc0d4607313a39",
+    "kokiri: 25c55a264b063675 a4c901deb745b6cd 2cf0528d47e2313e 325574c70eee5979"
+   ],
+   "target": "scene colour",
+   "zoo": "skip (particles)"
+  },
+  {
+   "order": 12,
+   "name": "bloom_mask (detect)",
+   "prog": "3d60e929c75e0155",
+   "codes": [
+    "04667446f2bfe57e",
+    "8b9e43edab6f1cd5"
+   ],
+   "archive": "agl_technique_pfx.sharcb",
+   "program": "bloom_mask",
+   "variation": "3 (35, 259, 291 share the stage pair)",
+   "options": {
+    "BLM_LUMINANCE_CLAMP": "1",
+    "BLM_MULTI_SAMPLE_REDUCE": "1",
+    "others": "0"
+   },
+   "target": "480x270 vk122 (sage #2156), 2 colour targets (pstats), write mask RGBA",
+   "textures": [
+    {
+     "loc": 0,
+     "name": "cTextureColor",
+     "bound": "scene colour (a second view of the same image)",
+     "sampler": "lin_mip_clamp"
+    }
+   ],
+   "blocks": [
+    {
+     "slot": "vs c3",
+     "name": "RegisterUBO",
+     "members": {
+      "cNearFarTexSize": "0x40"
+     },
+     "read": 80,
+     "captured": "inline, not captured"
+    },
+    {
+     "slot": "fs c3",
+     "name": "RegisterUBO",
+     "members": {
+      "cLuminanceWeight": "0x00",
+      "cThresholdParam": "0x10"
+     },
+     "read": 32,
+     "captured": "inline, not captured"
+    }
+   ],
+   "geometry": "fullscreen triangle: 3 indices, VB 3 x 16 B (a0 RGB32F position +0, a1 fmt 0x11 texcoord +12), viewport y-flipped (vp 0,H Wx-H)"
+  },
+  {
+   "order": 13,
+   "name": "bloom blur chain, 4 levels",
+   "per_level": [
+    {
+     "step": "reduce",
+     "prog": "0ec6887ab656fc01",
+     "codes": [
+      "3234df86ca5d0099",
+      "b49333f38ad43b88"
+     ],
+     "program": "bloom_compose",
+     "variation": 2,
+     "options": {
+      "BLM_STEP": "3",
+      "BLM_POWER": "0"
+     },
+     "write_mask": "RGB",
+     "blocks": [],
+     "textures": [
+      {
+       "loc": 0,
+       "name": "cTextureColor",
+       "sampler": "lin_mip_clamp"
+      }
+     ]
+    },
+    {
+     "step": "gaussian x",
+     "prog": "90fcf91a15f4fa05",
+     "codes": [
+      "ba0dfb09796471ee",
+      "cedbbdbdf3c3d815"
+     ],
+     "program": "bloom_gaussian",
+     "variation": 0,
+     "blocks": [
+      {
+       "slot": "vs c3",
+       "name": "RegisterUBO",
+       "members": {
+        "cGaussianParam": "0x70"
+       },
+       "read": 116,
+       "captured": "inline, not captured"
+      }
+     ]
+    },
+    {
+     "step": "gaussian y",
+     "prog": "3fd7fda71b9b1478",
+     "codes": [
+      "7fa82c67c35d3065",
+      "a9948d1f15c1e343"
+     ],
+     "program": "bloom_gaussian",
+     "variation": 1,
+     "blocks": [
+      {
+       "slot": "vs c3",
+       "name": "RegisterUBO",
+       "members": {
+        "cGaussianParam": "0x70"
+       },
+       "read": 120,
+       "captured": "inline, not captured"
+      }
+     ]
+    }
+   ],
+   "levels": [
+    [
+     240,
+     135
+    ],
+    [
+     120,
+     67
+    ],
+    [
+     60,
+     33
+    ],
+    [
+     30,
+     16
+    ]
+   ],
+   "images_sage": {
+    "levels": [
+     "#2157",
+     "#2158",
+     "#2159",
+     "#2160"
+    ],
+    "ping": [
+     "#2166",
+     "#2167",
+     "#2168",
+     "#2169"
+    ],
+    "mask": "#2156"
+   },
+   "flow": "reduce L(n-1) -> L(n); gaussian x L(n) -> ping(n); gaussian y ping(n) -> L(n)"
+  },
+  {
+   "order": 14,
+   "name": "bloom upsample",
+   "prog": "327d63b5410f977f",
+   "codes": [
+    "13f294975e00b2f4",
+    "1a856d5d3d408735"
+   ],
+   "archive": "agl_technique_pfx.sharcb",
+   "program": "bloom_compose",
+   "variation": "0 (1 shares the stage pair)",
+   "options": {
+    "BLM_STEP": "2",
+    "BLM_POWER": "0"
+   },
+   "flow": "L4 -> into L3, L3 -> into L2, L2 -> into L1 (240x135 = the bloom the tonemap reads)",
+   "blend": "en, src ONE, dst CONSTANT_COLOR, add; write mask RGB; the blend constant is not in the log",
+   "textures": [
+    {
+     "stage": "vs",
+     "loc": 0,
+     "name": "cTextureAutoExposure",
+     "bound": "id 263, 4x4 agl primitive (I)"
+    },
+    {
+     "stage": "fs",
+     "loc": 0,
+     "name": "cTextureColor",
+     "bound": "the smaller level",
+     "sampler": "lin_mip_clamp"
+    }
+   ],
+   "blocks": [
+    {
+     "slot": "vs c3",
+     "name": "RegisterUBO",
+     "members": {
+      "cParam6": "0x80"
+     },
+     "read": 132,
+     "captured": "inline, not captured"
+    },
+    {
+     "slot": "fs c3",
+     "name": "RegisterUBO",
+     "members": {
+      "cComposeColor": "0x60"
+     },
+     "read": 108,
+     "captured": "inline, not captured"
+    }
+   ]
+  },
+  {
+   "order": 15,
+   "name": "hdr_compose (tonemap)",
+   "prog": "e3e07e0e75b0b6ca",
+   "codes": [
+    "7429ff0f03692b43",
+    "73320e720a317817"
+   ],
+   "archive": "AglShader.sharcb",
+   "program": "hdr_compose",
+   "variation": 1920,
+   "target": "1920x1080 vk122 (sage image #2107)",
+   "geometry": "fullscreen triangle: 3 indices, VB 3 x 16 B (a0 RGB32F position +0, a1 fmt 0x11 texcoord +12), viewport y-flipped (vp 0,H Wx-H)",
+   "blend": "off",
+   "textures": [
+    {
+     "loc": 0,
+     "name": "cHDRImage",
+     "bound": "scene colour",
+     "sampler": "lin_mip_clamp"
+    },
+    {
+     "loc": 1,
+     "name": "cBloom",
+     "bound": "bloom L1 240x135",
+     "sampler": "lin_mip_clamp"
+    }
+   ],
+   "blocks": [
+    {
+     "slot": "fs c3 / vs c4",
+     "name": "HdrComposeParam",
+     "addr": {
+      "sage": "0x62a7b000",
+      "kokiri": "0x62998000"
+     },
+     "read": "fs 60, vs 52",
+     "members": {
+      "cColorTransformRow0": "0x00",
+      "cColorTransformRow1": "0x10",
+      "cColorTransformRow2": "0x20",
+      "cBaseParam": "0x30"
+     },
+     "captured": {
+      "sage": "53bd7b3fac71c9bcb03c91bb00000000cad8983a2eb1803f3bb3d5ba000000005fa2063b3f62f23b35858a3f00000000000000000000803f0000803f0000803f",
+      "kokiri": "e39e763f909462bdc42225bc0000000011c82b3bd9af813fa94f74bb000000000167993b8f558a3c472f983f00000000000000000000803f0000803f0000803f"
+     },
+     "source": "rows: white balance of the palette (docs/graphics/palette-chain.md); cBaseParam (0, p 1, k 1, 1)"
+    }
+   ]
+  },
+  {
+   "order": 16,
+   "name": "SMAA (ndsr::smaa, compute)",
+   "source": "agl_ndsr_vr.pck (also agl_ndsr_vr_light.pck) items 0-2, no reflection",
+   "dispatches": [
+    {
+     "step": "edges",
+     "prog": "26fe0c70ab9fc547",
+     "grid": "60x45x1 (workgroup 32x24 px, pck type-9 item 0x20,0x18)",
+     "in": "tonemapped 1920x1080 vk122 (c0+0x148)",
+     "out": "image 480x270 R16G16_UINT vk81 (c0+0x150), edge bits per 4x4 block (I)",
+     "indirect_args_out": "0x66720a00 (16 B)"
+    },
+    {
+     "step": "blend weights",
+     "prog": "685adb41edc19de7",
+     "grid": "indirect, args 0x66720a04",
+     "in": [
+      "edges (c0+0x1f0)",
+      "area texture id 289 192x128 RG8 vk16 (c0+0x200)"
+     ],
+     "out": "1920x1080 RGBA8 vk37 viewed as R32_UINT (c0+0x210)"
+    },
+    {
+     "step": "neighbourhood blend",
+     "prog": "e7a39928abb96f60",
+     "grid": "120x68x1 (16x16 px)",
+     "in": [
+      "tonemapped (c0+0xa8)",
+      "weights (c0+0xb8)"
+     ],
+     "out": "image #649 1920x1080 vk122 (c0+0xd0), persistent"
+    }
+   ],
+   "blocks": "none read (code scan: no c3+ reads)",
+   "area_texture": {
+    "file": "Lib/agl/agl_resource...sarc.zs : agl_ndsr_vr.pck",
+    "header_item": "type 11 at 0x98890: u16 192, u16 128, u16 0x0302, u16 0, u32 13 (NVN RG8)",
+    "texels_item": "type 12 at 0x400, 0xc000 bytes, block-linear (I: GOB block height 16 looks right)"
+   },
+   "search_texture": "none bound",
+   "zoo": "optional: copy tonemapped -> output instead (no AA)"
+  },
+  {
+   "order": 17,
+   "name": "UI (MergeShader)",
+   "progs": [
+    "68fd29ea4ac946fe",
+    "3e4e0083acdff8b7"
+   ],
+   "list_lr": "0x8006d258",
+   "target": "#649",
+   "zoo": "skip"
+  },
+  {
+   "order": 18,
+   "name": "present",
+   "prog": "3a53763824305ec8",
+   "codes": [
+    "f2f1fee734612e86",
+    "8a0f095aef5b62f2"
+   ],
+   "archive": "agl_common.sharcb",
+   "program": "texture",
+   "variation": 0,
+   "list": "kind 4 lr 0x802eb3fc",
+   "source": "#649 (id 918), lin_mip_clamp",
+   "target": "window 1920x1080 R8G8B8A8_SRGB vk43",
+   "draw": "6 indices (quad), blend off",
+   "blocks": [
+    {
+     "slot": "vs c3",
+     "name": "RegisterUBO",
+     "members": {
+      "cTexSize": "0x00",
+      "uProjViewWorld": "0x20"
+     },
+     "captured": "inline; zoo uses scale 2 (renderer.cpp)"
+    }
+   ]
+  }
+ ],
+ "frame_start_not_post": [
+  "occlusion-test depth 256x144 (d31709d42644baf0, 950563ab044c1257)",
+  "sky_bake_inscatter 256x256 x2 (37178ba042499af8)",
+  "sky_analyze (499dbfd0721d2858) and cube_map_probe_analyze (ab7699ee7f536755): write the exposure record 0x120671f00",
+  "env cube: sky_postfx_sky 92d275bc43ace7ba, 9664d94c983793cd, bake_light_resource 1db60f10018f042b, texture_cube_map refilter 1edafd4859845f24 128->1 (11 + 16 draws)"
+ ]
+}
