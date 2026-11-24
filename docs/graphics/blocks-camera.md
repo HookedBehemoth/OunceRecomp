@@ -109,29 +109,29 @@ every stage in the seed):
 |---|---|---|---|---|---|---|
 | 0 | 0x000 | 0xe0 | raw | camera_write, view_pool_write | the matrices, below | VS 0x0-0xe0 all; FS 0x0-0x30, 0xa0-0xe0 |
 | 1 | 0x0e0 | 0x40 | raw | camera_write | depth and projection scalars, below | FS 0xec-0x11c |
-| 2 | 0x120 | 0x20 | raw | `f_8360e0a0`, `f_8035d6a0` | target size: +0x00 `{w, h}` and +0x08 `{1/w, 1/h}` of the viewport in render pixels (the viewport times the render/output ratio); +0x10 `{W, H}` and +0x18 `{1/W, 1/H}` of the output (`[r+0x3e88]-[r+0x3e80]`, `[r+0x3e8c]-[r+0x3e84]`). `f_8035d6a0` writes the same pair twice. The FS takes UV = FragCoord.xy * (+0x08) **C** | FS 0x128,0x12c (8,808) |
-| 3 | 0x140 | 0x10 | float4 | `job_scheduler` | four dynamic-resolution ratios `[r+0x3bdc]/[r+0x3bd8]` ... (current/maximum size, I) | FS, VS 0x140-0x14c |
-| 4 | 0x150 | 0xe0 | raw | camera_write memcpy (0x806dc6d8) | **last frame's m0**: the other copy's m0. On a cut, this frame's m0 **C** | none in Model FS/VS (TAA and velocity passes) |
+| 2 | 0x120 | 0x20 | raw | `f_8360e0a0`, `f_8035d6a0` | target size: +0x00 `{w, h}` and +0x08 `{1/w, 1/h}` of the viewport in render pixels (the viewport times the render/output ratio); +0x10 `{W, H}` and +0x18 `{1/W, 1/H}` of the output (`[r+0x3e88]-[r+0x3e80]`, `[r+0x3e8c]-[r+0x3e84]`). `f_8035d6a0` writes the same pair twice. The FS takes UV = FragCoord.xy * (+0x08) **C**. Bytes: (1920, 1080), then the 1280x720 output **C**; a half-resolution view has 960x540 | FS 0x128,0x12c (8,808) |
+| 3 | 0x140 | 0x10 | float4 | `job_scheduler` | from `[r+0x3bdc]/[r+0x3bd8]` ...; **not** size ratios: (0.527, 0.421, 0.007, 0.635) in the Sage Room, (0.513, 0.419, 0.007, 0.563) in Kokiri at full resolution, the same in every view of a frame. Meaning unknown | FS, VS 0x140-0x14c |
+| 4 | 0x150 | 0xe0 | raw | camera_write memcpy (0x806dc6d8) | **last frame's m0**: the other copy's m0. On a cut, this frame's m0 **C** (bytes: = m0 with a still camera) | none in Model FS/VS (TAA and velocity passes) |
 | 5 | 0x230 | 0x60 | float4[6] | `f_80426710` | two projective **view-space → texture** 3x4 matrices, rows `{u, v, w}`: rows 0-2 for `gsys_projection0`, rows 3-5 for `gsys_projection1`; the shader samples `.x` at `(u/w, v/w)` **C** | FS 8,504 |
-| 6 | 0x290 | 0x10 | float4 | `f_80426710` | projection shadow weights: `shadow = sat((-z - c6[976]) * c6[980]) * m6.x * (1 - proj0.x) + m6.y * (1 - proj1.x)` **C** | FS 0x290-0x298 |
-| 7 | 0x2a0 | 0x100 | float4[16] | `f_80425950` | 4 sun-shadow cascade matrices: `cascade[i] * inverse(view)` (view space → light clip) **W** | none in Model FS (the deferred/shadow passes) |
-| 8 | 0x3a0 | 0x10 | float4 | `f_80425950` | cascade split distances (far of cascades 1-4, minus a bias `[+0x374]`) **W** | none in Model FS |
-| 9 | 0x3b0 | 0x08 | float2 | `f_80425950` | `{range/cascade_w, range/cascade_h}` (I) **W** | none in Model FS |
-| 10 | 0x3b8 | 0x08 | float2 | `f_80425950` | `[+0xe24], [+0xe28]` (shadow fade, I) | none |
-| 11 | 0x3c0 | 0x40 | float4[4] | `f_80425950` | 64 bytes copied from `[+0xda0]` (per-cascade parameters) **W** | none |
-| 12 | 0x400 | 0x10 | float4 | `f_836206d0`, `f_80c5b2b0` | cube-map decode: `{scale, exp_scale, 1, 1}`, 1024 and 4 by default. FS: `cube_rgb * exp2(x * m12.y) * m12.x` **C** (form), I (meaning) | FS 7,504 |
+| 6 | 0x290 | 0x10 | float4 | `f_80426710` | projection shadow weights: `shadow = sat((-z - c6[976]) * c6[980]) * m6.x * (1 - proj0.x) + m6.y * (1 - proj1.x)` **C**; bytes (0, 1, 0, 0) in both scenes | FS 0x290-0x298 |
+| 7 | 0x2a0 | 0x100 | float4[16] | `f_80425950` | 4 sun-shadow cascade matrices: `cascade[i] * inverse(view)` (view space → light clip) **W**; bytes: = m25 +0x00 **C** (the form is not checked) | none in Model FS (the deferred/shadow passes) |
+| 8 | 0x3a0 | 0x10 | float4 | `f_80425950` | cascade split distances (far of cascades 1-4, minus a bias `[+0x374]`): 9.5, 32.075, 160, FLT_MAX (3 cascades used); = m25 +0x110 **C** | none in Model FS |
+| 9 | 0x3b0 | 0x08 | float2 | `f_80425950` | `{1/cascade_w, 1/cascade_h}`: 0.000625 for the 1600² cascade (= m25 +0x108) **C** | none in Model FS |
+| 10 | 0x3b8 | 0x08 | float2 | `f_80425950` | `[+0xe24], [+0xe28]` (shadow fade, I): (0, 0) Sage Room, (80, 0) Kokiri | none |
+| 11 | 0x3c0 | 0x40 | float4[4] | `f_80425950` | 64 bytes copied from `[+0xda0]` (per-cascade parameters) **W**; bytes: zero but 1.0 in the last word | none |
+| 12 | 0x400 | 0x10 | float4 | `f_836206d0`, `f_80c5b2b0` | cube-map decode: `{scale, exp_scale, 1, 1}`, 1024 and 4 by default. FS: `cube_rgb * exp2(x * m12.y) * m12.x` **C** (form), I (meaning). **Bytes: (1, 1, 1, 1) in both scenes**, not the default | FS 7,504 |
 | 13 | 0x410 | 0x10 | float4 | none found | not read by Model stages | none |
-| 14 | 0x420 | 0x08 | int2 | `f_80364ee0` | `{view flags byte [pipe+8], view index}` **W** | task |
-| 15 | 0x428 | 0x08 | uint2 | `job_scheduler` | `{[[g_84e9fc78]+0xc], 0}`: a frame counter (I) | task |
-| 16 | 0x430 | 0x10 | float4 | `f_80364ee0` | one-hot channel select by `[pipe+8] & 3` **W** | none |
+| 14 | 0x420 | 0x08 | int2 | `f_80364ee0` | `{view flags byte [pipe+8], view index}`: main view (0, 0), others (0, 1/5/6/7/248) **C** | task |
+| 15 | 0x428 | 0x08 | uint2 | `job_scheduler` | `{[[g_84e9fc78]+0xc], 0}`: a frame counter, 1499 at present 1500 **C** | task |
+| 16 | 0x430 | 0x10 | float4 | `f_80364ee0` | one-hot channel select by `[pipe+8] & 3`: (1, 0, 0, 0) in every view **C** (value) | none |
 | 17 | 0x440 | 0x340 | float4[52] | none found | zeroed each frame by `f_80364ee0` (it clears 0x180-0x430 of the pipeline object, not this) | none |
-| 18 | 0x780 | 0x40 | raw | camera_write, view_pool_write | +0 u32 flags `((m & 0xa) ? 0x40 : 0) \| ((m & 5) != 0) \| ((m >> 4) & 0x3e)`, where `m = [pipe+0x5e0] & view[0x468]`; +4 f32 `view[0x2ec]` (2.0); +8 u64 0 **W** | task |
-| 19 | 0x7c0 | 0x160 | raw | `f_80364ee0` default, `f_8007b3c0` | default: 16 zero bytes, a 3x4 identity at +0x10, then 18 x float4 (0,0,0,1) **W** | task (0x910) |
-| 20 | 0x920 | 0x20 | raw | none found | | none |
+| 18 | 0x780 | 0x40 | raw | camera_write, view_pool_write | +0 u32 flags `((m & 0xa) ? 0x40 : 0) \| ((m & 5) != 0) \| ((m >> 4) & 0x3e)`, where `m = [pipe+0x5e0] & view[0x468]`; +4 f32 `view[0x2ec]` (2.0); +8 u64 0 **W**; bytes: 0x14 in the main view, 5 or 4 in others; 2.0; 0 **C** (values) | task |
+| 19 | 0x7c0 | 0x160 | raw | `f_80364ee0` default, `f_8007b3c0` | 16 zero bytes, a 3x4 identity at +0x10 **C**; then **not** (0,0,0,1)s: a debug colour table, RGBA at +0x40: R, G, B, RG, RB, GB at 1.0, the same six at 0.498, R, G, B at 0.247, then (0,0,0,1) x2 and 0 (bytes, both scenes) | task (0x910) |
+| 20 | 0x920 | 0x20 | raw | none found, but written | `{1/w, 1/h', u32 1, u32 1, 1, h'/h, 0, 1}` with h' = 1088 (1080 rounded up to 32 or 64) (bytes; I) | none |
 | 21 | 0x940 | 0x90 | raw | camera_write (from `[view+0x2d8]+0x390`), default `f_80364ee0` | **light cluster grid**, below | FS 6,540 |
 | 22 | 0x9d0 | 0x240 | raw | camera_write | frustum and depth, below | task (culling) |
-| 23 | 0xc10 | 0x2420 | raw | camera_write: from `[view+0x2e0]` (the occlusion depth grid, `depth_grid_camera_write`) or a default `{u32 1, u32 1, f32 1, f32 1, 0...}` **W** | occlusion grid | task |
-| 24 | 0x3030 | 0x10 | raw | camera_write | `{u64 view[0x470], 0}` **W** | none |
+| 23 | 0xc10 | 0x2420 | raw | camera_write: from `[view+0x2e0]` (the occlusion depth grid, `depth_grid_camera_write`) or a default `{u32 1, u32 1, f32 1, f32 1, 0...}`; header `{u32 w, u32 h, 1/w, 1/h}`, 32x18 in both scenes **C** | occlusion grid | task |
+| 24 | 0x3030 | 0x10 | raw | camera_write | `{u64 view[0x470], 0}` **W**; bytes: 0 | none |
 | 25 | 0x3040 | 0x4b0 | raw | `f_80425950` (memcpy of 0x4b0), `f_8049a790` | **shadow block**, below | FS 0x3040-0x31b0 |
 
 ### m0: the matrices (0x000, 0xe0 bytes)
@@ -153,7 +153,8 @@ from both writers and the vertex shader:
 
 The table uses n = near `[0x228]`, f = far `[0x22c]`, a = aspect `[0x234]`, t = `[0x23c]`, tan(fovy/2) (I). The
 fragment shader rebuilds view rays from `+0x30` and `+0x34`, and its formulas agree with the projection matrix. **C**
-for +0x30 and +0x34; **W** for the rest.
+for every field from the bytes (Sage Room and Kokiri: n 0.1, f 25000, a 16/9, fovy 50°). +0x28 is -1 (the `g_84e9f6c0` == 0 branch);
++0x38 is in radians.
 
 | Offset | Value |
 |---|---|
@@ -207,14 +208,15 @@ word = tile * [+0x0c] + [+0x08]
 
 ### m22: frustum and depth (0x9d0, 0x240 bytes)
 
-The model stages do not read it; the meshlet task stage reads it for culling. **W** for all of it.
+The model stages do not read it; the meshlet task stage reads it for culling. **C** for every row below from the bytes
+(both scenes), except +0x1a0 (I).
 
 | Offset | Contents |
 |---|---|
 | +0x000 | n, f |
 | +0x008 | a |
 | +0x00c | 1-n/f |
-| +0x010 | 8 bytes `view[0x248]` |
+| +0x010 | 8 bytes `view[0x248]` (0) |
 | +0x018 | f-n |
 | +0x01c | n/(f-n) |
 | +0x020 | (f-n)/f |
@@ -225,11 +227,12 @@ The model stages do not read it; the meshlet task stage reads it for culling. **
 | +0x034 | t |
 | +0x038 | fovy |
 | +0x03c | 1.0 |
-| +0x040 | the 6 frustum planes (float4, from `view+0x108`) |
+| +0x040 | **the view 3x4** (= m0 +0x00), not frustum planes |
+| +0x070 | **the inverse view 3x4** (= m0 +0xb0) |
 | +0x0a0 | projection 4x4 (`view+0x1a8`) |
-| +0x0e0 | the second 4x4 (`view+0x1e8`) |
-| +0x120 | the 8 frustum corners (float3 + 0 pad, from `view+0xa8`) |
-| +0x1a0 | the 4x4 at `view+0x68` |
+| +0x0e0 | **the inverse projection** (`view+0x1e8`) |
+| +0x120 | the 8 frustum corners in **view space** (near then far, float3 + 0 pad, from `view+0xa8`) |
+| +0x1a0 | the 4x4 at `view+0x68`: 4 unit normals, w ~2e-4: the side planes (I) |
 | +0x1e0 | -2a*t |
 | +0x1e4 | 2t |
 | +0x1e8 | a*t*(1 - P[0][2]) |
@@ -237,12 +240,12 @@ The model stages do not read it; the meshlet task stage reads it for culling. **
 | +0x1f0 | 0.5625 |
 | +0x1f4 | 1/(a*t) |
 | +0x1f8 | 1/t |
-| +0x1fc | ±1 (-1 with reversed depth) |
+| +0x1fc | ±1 (-1 with reversed depth); 1 captured |
 | +0x200 | f (n if reversed) |
 | +0x204 | -(f-n) (f-n if reversed) |
 | +0x208 | n (f if reversed) |
 | +0x20c | f/(f-n) (-n/(f-n) if reversed) |
-| +0x210, +0x214 | 1/0/-1 by the depth mode `[0x2c9]` and reversal |
+| +0x210, +0x214 | 1/0/-1 by the depth mode `[0x2c9]` and reversal; -1, 1 captured |
 | +0x220 | n*f |
 
 So `view_z = [+0x220] / ([+0x200] + d*[+0x204])` linearises a depth.
@@ -252,8 +255,8 @@ So `view_z = [+0x220] / ([+0x200] + d*[+0x204])` linearises a depth.
 A stack image written whole by `f_80425950`. **W** for the parts below; the rest is not decoded.
 
 - +0x000: the 4 cascade matrices again (4 x 0x40).
-- +0x100: `{cascade_w, cascade_h, 1/w, 1/h}` (from `[x24+0x408]`, `[+0x428]`).
-- +0x110: the 4 split distances.
+- +0x100: `{cascade_w, cascade_h, 1/w, 1/h}` (from `[x24+0x408]`, `[+0x428]`): 1600 **C**.
+- +0x110: the 4 split distances (= m8) **C**.
 - +0x118 onwards: per-item records of `[pipe+0xed8]` items (static depth shadow / projection shadows) (I).
 
 The fragment shader reads 0x3040-0x31b0, for the static shadow and cascade sampling.
@@ -268,7 +271,7 @@ The fragment shader reads 0x3040-0x31b0, for the static shadow and cascade sampl
 | m6 | `(0, 0, 0, 0)`: m6.x and m6.y weight the two projection shadows, so 0 turns them off **C** |
 | m7 | an identity-like projection that puts every point inside the cascade |
 | m8 | splits far beyond the scene |
-| m12 | (1024, 4, 1, 1) as the game's default, with a cube map that decodes to the wanted ambient (or black) |
+| m12 | (1, 1, 1, 1) as captured in both scenes (the code default is (1024, 4, 1, 1)), with a cube map that decodes to the wanted ambient (or black) |
 | m14 | (0, 0) |
 | m15 | (frame, 0) |
 | m16 | (1, 0, 0, 0) |
@@ -290,7 +293,7 @@ Laid out by `f_80c56160` (its first 15 members, at `+0x90`):
 | 0x34 | float | |
 | 0x38 | int | |
 | 0x3c | uint | |
-| 0x40 | float3 | world offset: the fragment shader adds `view3x3 * c4[0x40]` to the view position, so `world = Generic3 + this` (I) |
+| 0x40 | float3 | world offset: the fragment shader adds `view3x3 * c4[0x40]` to the view position, so `world = Generic3 + this`. **C** from the bytes: each zoo prop's world translation + this = its placed position (x -16.5 + 2.2i, y 100, z 3 + 2.2k); the offsets are multiples of 10 (a cell origin): (0, 100, 0) for Link, (±10/0, 100, 0/10/20) for props |
 | 0x4c | uint | |
 | 0x50 | float3 | |
 | 0x5c | uint | |
@@ -380,75 +383,55 @@ Writers: `f_814f2c80`, `f_80680730`, `f_80075d40` (not read here).
 
 ## Gaps
 
-- No captured bytes. Every **W** field should be checked against a capture once a byte census exists on this branch.
-- m6, m10, m11, m13, m17, m20 and most of m25: meaning not established; m13, m17 and m20 have no writer found by the
-  member-table scan.
-- m19: what `f_8007b3c0` writes over the default.
-- Which of the three view 4x4s (`+0x168`, `+0x1a8`, `+0x1e8`) is jittered.
+- m3: not size ratios (see the table); m6.y = 1 with a dummy projection1; m10, m11, m13, m17 (zero), m20, m24 (zero)
+  and most of m25: meaning not established.
+- m19: whether the debug colour table is `f_80364ee0`'s default or `f_8007b3c0`'s write.
+- m4 vs m0: both captures had a still camera, so "last frame's m0" is not checked by bytes.
+- m7's form (`cascade[i] * inverse(view)`): needs the light's matrices.
+- Which of the three view 4x4s (`+0x168`, `+0x1a8`, `+0x1e8`) is jittered: none was jittered in the captures (TAA off or
+  zero jitter).
 
 ## Checked against captured bytes (`debug.blockdump=1500`)
 
-Two frames were dumped: the Sage Room zoo (`zoo_static`) and Kokiri (`kokiri_outdoor`), in the runs `blocks_sage` and
-`blocks_kokiri`. The main view's camera block is the one bound by 857 draws. The Sage Room values are in
-`tools/dump/block_layouts.json` → `reference_sage_room`.
+Two frames were dumped at present 1500 by the bridge's `debug.blockdump` switch: the Sage Room zoo (`zoo_static`
+overlay, run `work/oot/runs/blocks_sage`) and Kokiri (`kokiri_outdoor` golden overlay, run `blocks_kokiri`). Each
+binding is a line of `blockdump.tsv` (program, stage, slot, address, size, offset in `blockdump.bin`). The main view's
+camera block is the 0x3500-byte c3 bound by the most draws (857 in the Sage Room). The Sage Room values are in
+`tools/dump/block_layouts.json` → `reference_sage_room` (checked word for word against the dump).
 
-**Confirmed by the bytes** (now **C**):
+Consistency checks that hold in both scenes:
 
-| Member | What the bytes show |
-|---|---|
-| m0 | all four matrices |
-| m1 | every field: n 0.1, f 25000, a 16/9, fovy 50°, `+0x28` = -1 |
-| m2 | (1920, 1080, 1/w, 1/h), then the 1280x720 output |
-| m4 | = m0 (static camera) |
-| m5 | rows 0-2 the ShadowClouds projection, rows 3-5 the identity |
-| m7, m8 | 3 cascades used, splits 9.5 / 32.075 / 160 / FLT_MAX |
-| m15 | the frame counter (0x5db at present 1500) |
-| m16 | (1, 0, 0, 0) |
-| m18 | 0x14, 2.0 |
-| m19 | the default |
-| m21 | the defaults exactly: no light cluster in either scene |
-| m25 | its first 0x120 bytes |
+- the view 3x3 is orthonormal (|RRᵀ - I| < 2e-7, det 1);
+- m0 +0x30 = proj · view (relative error < 3e-8); m0 +0xb0 is the inverse of the view (< 7e-6);
+- m22 +0xe0 · proj = I (< 2e-7); m22 +0x40/+0x70/+0xa0 equal m0's view, inverse view and projection exactly;
+- m1 and m22's scalars equal the formulas of n, f, a and t = tan(25°) to float precision;
+- the projection is OpenGL style: row 2 is `(0, 0, -(f+n)/(f-n), -2fn/(f-n))`, row 3 `(0, 0, -1, 0)`: depth -1..1, not
+  reversed;
+- m21 equals the documented defaults word for word (no light cluster in either scene);
+- m5 rows 0-2 are the ShadowClouds projection, rows 3-5 `(1,0,0,0), (0,1,0,0), (0,0,1,0)`.
 
-The projection is OpenGL style: row 2 is `(0, 0, -(f+n)/(f-n), -2fn/(f-n))`, so the depth range is -1..1 and depth is
-not reversed.
-
-**Disagreements, now fixed or flagged:**
-
-| Member | Was | The bytes show |
-|---|---|---|
-| m3 | "dynamic-resolution ratios" | (0.527, 0.421, 0.007, 0.635) in the Sage Room: not 1, so not plain size ratios. Meaning unknown (I) |
-| m6 | (projection weights) | (0, 1, 0, 0): proj1's weight is 1, sampling a 4x4 dummy texture (white, I) |
-| m9 | "range/width" | `1/cascade_size` (0.000625 for 1600) |
-| m10 | | (0, 0) |
-| m11 | | zero but for a 1 in its last word |
-| m12 | default (1024, 4, 1, 1) | **(1, 1, 1, 1)** in both scenes |
-| m20 | "no writer found" | it is written: (1/1920, 1/1088, u32 1, u32 1, 1, 1.00741, 0, 1). Meaning unknown |
-| m22 +0x40 | 6 frustum planes | **the view 3x4**, and +0x70 is **the inverse view 3x4** (`view+0x108` holds them, not planes) |
-| m22 +0xe0 | "a second 4x4" | **the inverse projection** |
-| m22 +0x120 | | the frustum corners, in view space |
-| m22 +0x1a0 | `view+0x68` 4x4 | 4 unit vectors with tiny w: the side planes (I) |
-| m23 | header | `{u32 grid w, u32 grid h, 1/w, 1/h}`: 32x18 in the Sage Room |
-| m25 | | +0xc0 the unused 4th cascade; bytes past +0x120 are uninitialised stack |
+The per-member results are in the layout table above (C now means "the bytes agree" where they say so).
 
 **Shape and skeleton (C):**
 
-- **The world offset.** Shape +0x40 is the actor's world offset: (0, 100, 0) for Link, (0, 100, 10) for a prop. A
-  static prop's 3x4 carries the rest of its position.
-- **The skinned shape.** Its world matrix is the identity, and the skeleton palette's translations are small (0.09,
-  0.14), so the palette is relative to the offset. All 280 entries are filled.
+- **The world offset.** Shape +0x40 plus the 3x4's translation gives each prop's placed position (see the table).
+  318 of 331 distinct shape blocks have a rotation-and-uniform-scale 3x4.
+- **The skinned shape (Link).** Its world matrix is the identity and its offset (0, 100, 0); the one skeleton palette
+  (bound at VS c6 or c7, 0x3480 B) has all 280 entries non-zero, each a rotation with scale 0.96-1.004 and
+  translations under 1.3, so the palette is relative to the offset.
 - **Other shape words:**
-  - +0x30: int 3; +0x34: float 0.87;
-  - +0x4c, +0x5c: u32 0x5eb3 and 0x20002;
-  - +0x60: float4 (1, 0, 0, 0);
-  - +0x80: ints (0, 0x2000000, 0x2000000, 0);
-  - +0x90: (1, 1, 1, 1).
+  - +0x60: float4 (1, 0, 0, 0) in 316 blocks; +0x90: (1, 1, 1, 1) in 316;
+  - +0x80: u32 (0, 0x2000000, 0x2000000, 0) in 300; 11 have +0x84 = 0x80004206 (the flag 0x80000000 and an index).
 
-**c7 (`gsys_scene_material`) in the Sage Room:**
+**c7 (`gsys_scene_material`):**
 
-| Field | Value |
-|---|---|
-| cloud ratio | 1 |
-| shadow scale, offset | 1, 0 |
-| **`p_dynamic_exposure`** | **0.2778** |
-| diffuse and specular ambient intensities | 1, 1 |
-| the `vis_*` debug values | non-zero defaults: color scale 0.5, mask colour (1, 0, 0, 0.8), dot pitch 256 / 2.0, invalid colour (1, 1, 0, 1), range (0, 0, 1, 1) |
+| Field | Sage Room | Kokiri |
+|---|---|---|
+| cloud ratio | 1 | 1 |
+| shadow scale, offset | 1, 0 | 1, 0 |
+| **`p_dynamic_exposure`** (24) | **0.2778** | 0.4492 |
+| diffuse and specular ambient intensities | 1, 1 | 3.772, 3.772 |
+| the `vis_*` debug values | color scale 0.5, mask colour (1, 0, 0, 0.8), dot pitch 256 / 2.0, invalid colour (1, 1, 0, 1), range (0, 0, 1, 1) | the same |
+
+`p_dynamic_exposure` is not the exposure of the environment block or the exposure record (0.125 / 2^-8): its relation to
+them is not known.

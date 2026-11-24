@@ -95,9 +95,10 @@ env cube) get a constant record from the zoo: +0x10 and +0x20 = `(k, k, k, k)` (
 
 | Value | Sage Room | Kokiri | Meaning |
 |---|---|---|---|
-| `HdrComposeParam.cBaseParam` | (0, **p = 1**, **k = 1**, 1) | the same | the tonemap does not apply exposure |
-| M rows 0-2 | (0.983, -0.025, -0.004), (0.001, 1.005, -0.002), (0.002, 0.007, 1.082) | (0.963, -0.055, -0.010), (0.003, 1.013, -0.004), (0.005, 0.017, 1.189) | a white-balance matrix, not the identity |
-| exposure | **0.125** (2^-3, ExposureValue 3) | 2^-8 | in the exposure record (`gsys_user1`, +0x10) and env 0x380/0x384 |
+| `HdrComposeParam.cBaseParam` (+0x30) | (0, **p = 1**, **k = 1**, 1) | the same | the tonemap does not apply exposure **C** |
+| M rows 0-2 (+0x00..+0x2c, 4th column 0) | (0.98336, -0.02459, -0.00443), (0.00117, 1.00541, -0.00163), (0.00205, 0.00740, 1.08219) | (0.96336, -0.05532, -0.01008), (0.00262, 1.01318, -0.00373), (0.00468, 0.01689, 1.18894) | a per-scene colour (white-balance-like) matrix, not the identity **C**; its source is not found |
+| +0x40, +0x50 | (3.5, 0.65, 0.75, 0.1), (1e-6, -1.192, -3.710, 1) | (3.5, 0.65, 0.75, 0.1), (0, -1.354, -3.924, 1) | not decoded (+0x54, +0x58 change by scene) |
+| exposure | **0.125** (2^-3, ExposureValue 3) | 2^-8 | in the exposure record (`gsys_user1`, +0x10) and env 0x380 (env 0x384 is 2^-[0x38c]: 0.125 and 0.01473) |
 
 The Model shaders apply the exposure, so the HDR target is already exposed.
 
@@ -108,9 +109,10 @@ The formats were misread above. The pstats/manifest format column is a **VkForma
 
 **The zoo's pin:**
 
-- exposure record +0x10..+0x2c = env 0x380 = env 0x384 = 2^-EV, with env 0x38c = EV;
+- a fixed exposure E = 2^-EV: exposure record +0x10..+0x2c = env 0x380 = env 0x384 = E, env 0x388 = 1, env 0x38c = EV
+  (the Sage Room's pattern; Kokiri's adapted exposure separates them, see the environment page);
 - the tonemap's k = p = 1;
-- M = the palette's white balance, or identity;
+- M = the captured Sage Room matrix (`block_layouts.json` → `tonemap.captured`), or identity;
 - present into an sRGB swapchain.
 
 ## Gaps
@@ -125,8 +127,8 @@ The formats were misread above. The pstats/manifest format column is a **VkForma
     `scene+0x1568..0x1580` and `scene+0x1570/0x1574`. Those last two are the likely p and k (I).
   - The upload itself is not found. agl sets uniforms 16 bytes at a time with `shader_uniform_block_bind`
     (UpdateUniformBuffer).
-  - Nothing found writes the matrix after construction, so M is probably identity unless the white balance writes it
-    (I).
+  - Nothing found writes the matrix after construction, yet the bytes show a non-identity M that differs by scene:
+    its writer is still to be found.
 - How +0x3a8 is computed from the averages.
 - Which programs read the record's +0x10, and how.
 - Sky blocks c12/c15 (`sky_inscatter_ubo_write`) and the light-class type ids: not started.

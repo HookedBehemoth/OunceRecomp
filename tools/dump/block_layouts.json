@@ -1,5 +1,5 @@
 {
- "description": "Uniform block member layouts recovered from the game's agl::UniformBlock member lists (ubo_object_add_member). Offsets are bytes from the block start; field offsets are relative to their member. conf: C confirmed (writer + shader), W writer disassembly only, I inferred. See docs/graphics/blocks-camera.md and blocks-environment.md.",
+ "description": "Uniform block member layouts recovered from the game's agl::UniformBlock member lists (ubo_object_add_member). Offsets are bytes from the block start; field offsets are relative to their member. conf: C confirmed (writer + shader), W writer disassembly only, I inferred. See docs/graphics/blocks-camera.md and blocks-environment.md. A \"bytes\" key records what the debug.blockdump capture (blocks_sage, blocks_kokiri) showed; a C on such a field means the bytes agree.",
  "types": {
   "1": "int",
   "2": "uint",
@@ -68,75 +68,75 @@
        "offset": 0,
        "type": "float",
        "name": "near",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 4,
        "type": "float",
        "name": "far",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 8,
        "type": "float",
        "name": "near_over_far",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 12,
        "type": "float",
        "name": "one_minus_near_over_far",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 16,
        "type": "float",
        "name": "inv_far_minus_near",
-       "conf": "W",
+       "conf": "C",
        "note": "1 if far==near"
       },
       {
        "offset": 20,
        "type": "float",
        "name": "near_over_far_minus_near",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 24,
        "type": "float",
        "name": "aspect",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 28,
        "type": "float",
        "name": "inv_aspect",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 32,
        "type": "float",
        "name": "far_minus_near",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 36,
        "type": "float",
        "name": "inv_one_minus_near_over_far",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 40,
        "type": "float",
        "name": "minus_one_or_inv_range",
-       "conf": "W",
+       "conf": "C",
        "note": "-1 when g_84e9f6c0==0 else 1/(f-n)"
       },
       {
        "offset": 44,
        "type": "float",
        "name": "inv_tan_half_fov_x",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 48,
@@ -155,13 +155,14 @@
        "offset": 56,
        "type": "float",
        "name": "fovy",
-       "conf": "W"
+       "conf": "C",
+       "note": "radians"
       },
       {
        "offset": 60,
        "type": "float",
        "name": "inv_tan_half_fov_y",
-       "conf": "W"
+       "conf": "C"
       }
      ]
     },
@@ -178,7 +179,7 @@
        "offset": 0,
        "type": "float2",
        "name": "render_size",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 8,
@@ -191,15 +192,16 @@
        "offset": 16,
        "type": "float2",
        "name": "output_size",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 24,
        "type": "float2",
        "name": "inv_output_size",
-       "conf": "W"
+       "conf": "C"
       }
-     ]
+     ],
+     "bytes": "(1920,1080,1/w,1/h, 1280,720,...) main view; 960x540 half view"
     },
     {
      "index": 3,
@@ -209,7 +211,8 @@
      "size": 16,
      "name": "dynres_ratios",
      "writer": "job_scheduler",
-     "fields": []
+     "fields": [],
+     "bytes": "(0.527,0.421,0.007,0.635) Sage Room, (0.513,0.419,0.007,0.563) Kokiri, same in all views: not size ratios; meaning unknown"
     },
     {
      "index": 4,
@@ -227,7 +230,8 @@
        "conf": "C",
        "note": "other copy's m0; this frame's on a cut (w1 bit0)"
       }
-     ]
+     ],
+     "bytes": "= m0 (still camera in both captures)"
     },
     {
      "index": 5,
@@ -261,7 +265,8 @@
      "size": 16,
      "name": "projection_tex_params",
      "writer": "ubo_projection_tex_write",
-     "fields": []
+     "fields": [],
+     "bytes": "(0,1,0,0) both scenes"
     },
     {
      "index": 7,
@@ -271,7 +276,8 @@
      "size": 256,
      "name": "shadow_cascade_matrices",
      "writer": "ubo_shadow_cascade_write",
-     "fields": []
+     "fields": [],
+     "bytes": "= m25 +0x00"
     },
     {
      "index": 8,
@@ -281,7 +287,8 @@
      "size": 16,
      "name": "shadow_cascade_splits",
      "writer": "ubo_shadow_cascade_write",
-     "fields": []
+     "fields": [],
+     "bytes": "9.5, 32.075, 160, FLT_MAX (= m25 +0x110)"
     },
     {
      "index": 9,
@@ -291,7 +298,10 @@
      "size": 8,
      "name": "shadow_texel_scale",
      "writer": "ubo_shadow_cascade_write",
-     "fields": []
+     "fields": [],
+     "bytes": "1/1600 x2 (= m25 +0x108); was read as range/width",
+     "conf": "C",
+     "note": "name kept for the generated header; the bytes key has the reading"
     },
     {
      "index": 10,
@@ -301,7 +311,8 @@
      "size": 8,
      "name": "shadow_fade",
      "writer": "ubo_shadow_cascade_write",
-     "fields": []
+     "fields": [],
+     "bytes": "(0,0) Sage Room, (80,0) Kokiri"
     },
     {
      "index": 11,
@@ -311,7 +322,8 @@
      "size": 64,
      "name": "shadow_cascade_params",
      "writer": "ubo_shadow_cascade_write",
-     "fields": []
+     "fields": [],
+     "bytes": "zero but 1.0 in the last word"
     },
     {
      "index": 12,
@@ -340,7 +352,8 @@
        "offset": 8,
        "type": "float2",
        "name": "one",
-       "conf": "W"
+       "conf": "C",
+       "bytes": "captured m12 = (1,1,1,1) in both scenes (code default 1024,4,1,1)"
       }
      ]
     },
@@ -366,13 +379,14 @@
        "offset": 0,
        "type": "int",
        "name": "view_flags_byte",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 4,
        "type": "int",
        "name": "view_index",
-       "conf": "W"
+       "conf": "C",
+       "bytes": "0 main view; 1,5,6,7,248 others"
       }
      ]
     },
@@ -384,7 +398,8 @@
      "size": 8,
      "name": "frame",
      "writer": "job_scheduler",
-     "fields": []
+     "fields": [],
+     "bytes": "1499 at present 1500 (frame counter, C)"
     },
     {
      "index": 16,
@@ -394,7 +409,8 @@
      "size": 16,
      "name": "channel_select",
      "writer": "ubo_model_scene_view_write",
-     "fields": []
+     "fields": [],
+     "bytes": "(1,0,0,0) every view"
     },
     {
      "index": 17,
@@ -418,15 +434,17 @@
        "offset": 0,
        "type": "uint",
        "name": "flags",
-       "conf": "W",
-       "note": "((m&0xa)?0x40:0)|((m&5)!=0)|((m>>4)&0x3e)"
+       "conf": "C",
+       "note": "((m&0xa)?0x40:0)|((m&5)!=0)|((m>>4)&0x3e)",
+       "bytes": "0x14 main view, 5/4 others"
       },
       {
        "offset": 4,
        "type": "float",
        "name": "view_2ec",
-       "conf": "W",
-       "note": "default 2.0"
+       "conf": "C",
+       "note": "default 2.0",
+       "bytes": "2.0"
       }
      ]
     },
@@ -438,7 +456,9 @@
      "size": 352,
      "name": "m19_default_identity",
      "writer": "ubo_model_scene_view_write,f_8007b3c0",
-     "fields": []
+     "fields": [],
+     "bytes": "16 zero bytes, 3x4 identity at +0x10, then a debug colour table (RGB/RG/RB/GB at 1.0, again at 0.498, RGB at 0.247, (0,0,0,1) x2, 0), NOT 18 x (0,0,0,1)",
+     "note": "name kept for the generated header; the bytes key has the reading"
     },
     {
      "index": 20,
@@ -447,7 +467,9 @@
      "offset": 2336,
      "size": 32,
      "name": "unused_20",
-     "fields": []
+     "fields": [],
+     "bytes": "{1/w, 1/h', u32 1, u32 1, 1, h'/h, 0, 1}, h'=1088 for h=1080 (I)",
+     "note": "name kept for the generated header; the bytes key has the reading"
     },
     {
      "index": 21,
@@ -530,7 +552,8 @@
        "name": "default_1000",
        "conf": "W"
       }
-     ]
+     ],
+     "bytes": "equals the documented defaults word for word in both scenes (no cluster)"
     },
     {
      "index": 22,
@@ -545,62 +568,73 @@
        "offset": 0,
        "type": "float",
        "name": "near",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 4,
        "type": "float",
        "name": "far",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 64,
        "type": "float4[6]",
-       "name": "frustum_planes",
-       "conf": "W"
+       "name": "view",
+       "conf": "C",
+       "bytes": "= m0 view 3x4 (not frustum planes)"
+      },
+      {
+       "offset": 112,
+       "type": "float3x4",
+       "name": "inv_view",
+       "conf": "C",
+       "bytes": "= m0 inv_view"
       },
       {
        "offset": 160,
        "type": "float4x4",
        "name": "proj",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 224,
        "type": "float4x4",
-       "name": "proj_b",
-       "conf": "W"
+       "name": "inv_proj",
+       "conf": "C",
+       "bytes": "inverse of the projection"
       },
       {
        "offset": 288,
        "type": "float4[8]",
        "name": "frustum_corners",
-       "conf": "W",
-       "note": "xyz + 0"
+       "conf": "C",
+       "note": "xyz + 0",
+       "bytes": "view space, near then far"
       },
       {
        "offset": 416,
        "type": "float4x4",
-       "name": "view_68",
-       "conf": "W"
+       "name": "side_planes",
+       "conf": "I",
+       "bytes": "4 unit normals, w ~2e-4"
       },
       {
        "offset": 512,
        "type": "float",
        "name": "lin_a",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 516,
        "type": "float",
        "name": "lin_b",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 544,
        "type": "float",
        "name": "near_times_far",
-       "conf": "W",
+       "conf": "C",
        "note": "view_z = [0x220]/([0x200]+d*[0x204])"
       }
      ]
@@ -618,17 +652,18 @@
        "offset": 0,
        "type": "uint2",
        "name": "grid_header",
-       "conf": "W",
+       "conf": "C",
        "note": "default (1,1)"
       },
       {
        "offset": 8,
        "type": "float2",
        "name": "grid_scale",
-       "conf": "W",
+       "conf": "C",
        "note": "default (1,1)"
       }
-     ]
+     ],
+     "bytes": "header {u32 32, u32 18, 1/32, 1/18} both scenes"
     },
     {
      "index": 24,
@@ -638,7 +673,8 @@
      "size": 16,
      "name": "view_u64",
      "writer": "ubo_view_camera_write",
-     "fields": []
+     "fields": [],
+     "bytes": "0"
     },
     {
      "index": 25,
@@ -653,20 +689,20 @@
        "offset": 0,
        "type": "float4x4[4]",
        "name": "cascade_matrices",
-       "conf": "W"
+       "conf": "C"
       },
       {
        "offset": 256,
        "type": "float4",
        "name": "cascade_size",
-       "conf": "W",
+       "conf": "C",
        "note": "w,h,1/w,1/h"
       },
       {
        "offset": 272,
        "type": "float4",
        "name": "cascade_splits",
-       "conf": "W"
+       "conf": "C"
       }
      ]
     }
@@ -692,8 +728,9 @@
        "offset": 0,
        "type": "float4",
        "name": "color_x_intensity",
-       "conf": "W",
-       "note": "default (0,0,0,1)"
+       "conf": "C",
+       "note": "default (0,0,0,1)",
+       "bytes": "(0,0,0,1): no ambient light object"
       }
      ]
     },
@@ -710,7 +747,8 @@
        "offset": 0,
        "type": "float4",
        "name": "color_x_intensity",
-       "conf": "W"
+       "conf": "W",
+       "bytes": "(0.5,0.5,0.5,1) both scenes although Sage Room HemiLightIntensity is 0"
       },
       {
        "offset": 16,
@@ -722,7 +760,8 @@
        "offset": 32,
        "type": "float3",
        "name": "per_view_vector",
-       "conf": "W"
+       "conf": "C",
+       "bytes": "view space: = view3x3 * m4"
       }
      ]
     },
@@ -739,14 +778,16 @@
        "offset": 0,
        "type": "float3",
        "name": "direction",
-       "conf": "W",
-       "note": "entry stride 0x30"
+       "conf": "C",
+       "note": "entry stride 0x30",
+       "bytes": "view space: = view3x3 * m5, unit (both scenes)"
       },
       {
        "offset": 12,
        "type": "float",
        "name": "intensity",
-       "conf": "W"
+       "conf": "C",
+       "bytes": "= w of +0x10 and +0x20; Sage Room 2.25"
       },
       {
        "offset": 16,
@@ -758,7 +799,8 @@
        "offset": 32,
        "type": "float4",
        "name": "color_x_intensity_b",
-       "conf": "W"
+       "conf": "C",
+       "bytes": "= +0x10"
       }
      ]
     },
@@ -814,7 +856,9 @@
      "size": 12,
      "name": "hemisphere_vector",
      "writer": "ubo_env_block_write",
-     "fields": []
+     "fields": [],
+     "bytes": "(0,1,0) world, C",
+     "conf": "C"
     },
     {
      "index": 5,
@@ -842,7 +886,9 @@
      "size": 12,
      "name": "dir1_view_vector",
      "writer": "ubo_env_block_write",
-     "fields": []
+     "fields": [],
+     "bytes": "unit, world space; m2[1].dir = view3x3 * m6, C",
+     "conf": "C"
     },
     {
      "index": 7,
@@ -873,6 +919,13 @@
      "writer": "ubo_env_block_write memcpy of ubo_env_user_data (0x630 B procedural struct)",
      "fields": [
       {
+       "offset": 0,
+       "type": "float3",
+       "name": "camera_world_pos",
+       "conf": "C",
+       "bytes": "= inverse view translation (both scenes)"
+      },
+      {
        "offset": 16,
        "type": "float",
        "name": "sh_l0_scale",
@@ -886,11 +939,45 @@
        "conf": "I"
       },
       {
+       "offset": 32,
+       "type": "float4",
+       "name": "player_or_focus_pos",
+       "conf": "I"
+      },
+      {
        "offset": 192,
        "type": "raw[5x32]",
        "name": "dyn_entries",
        "conf": "C",
        "note": "only dynamically indexed range (env 0x2d0+32i)"
+      },
+      {
+       "offset": 368,
+       "type": "float",
+       "name": "exposure",
+       "conf": "C",
+       "bytes": "env 0x380 = exposure record +0x10 (0.125 Sage Room, 2^-8 Kokiri)"
+      },
+      {
+       "offset": 372,
+       "type": "float",
+       "name": "exp2_neg_ev",
+       "conf": "C",
+       "bytes": "env 0x384 = 2^-[0x38c] (0.125, 0.01473)"
+      },
+      {
+       "offset": 376,
+       "type": "float",
+       "name": "exposure_ratio",
+       "conf": "C",
+       "bytes": "env 0x388 = [0x380]/[0x384] (1, 0.2651)"
+      },
+      {
+       "offset": 380,
+       "type": "float",
+       "name": "ev",
+       "conf": "I",
+       "bytes": "env 0x38c: 3 Sage Room (= palette ExposureValue), 6.085 Kokiri"
       },
       {
        "offset": 440,
@@ -949,21 +1036,8 @@
        "type": "float",
        "name": "ambient_blend",
        "conf": "I",
-       "note": "env 1088"
-      },
-      {
-       "offset": 1024,
-       "type": "float",
-       "name": "cube_lod_scale",
-       "conf": "C",
-       "note": "env 0x610"
-      },
-      {
-       "offset": 1280,
-       "type": "uint",
-       "name": "max_lights_per_tile",
-       "conf": "C",
-       "note": "env 0x710"
+       "note": "env 1088",
+       "bytes": "1.0 Sage Room"
       },
       {
        "offset": 640,
@@ -978,6 +1052,20 @@
        "name": "hemi_ground_color",
        "conf": "C",
        "note": "env 0x4a0"
+      },
+      {
+       "offset": 1024,
+       "type": "float",
+       "name": "cube_lod_scale",
+       "conf": "C",
+       "note": "env 0x610"
+      },
+      {
+       "offset": 1280,
+       "type": "uint",
+       "name": "max_lights_per_tile",
+       "conf": "C",
+       "note": "env 0x710"
       }
      ]
     }
@@ -1054,8 +1142,9 @@
        "offset": 0,
        "type": "float3",
        "name": "world_offset",
-       "conf": "I",
-       "note": "world = Generic3 + this"
+       "conf": "C",
+       "note": "world = Generic3 + this",
+       "bytes": "world = 3x4 translation + this: matches every zoo prop placement; multiples of 10 (cell origin)"
       }
      ]
     },
@@ -1795,16 +1884,16 @@
    "0x0e0": "m1 depth scalars",
    "0x120": "m2 render/output size",
    "0x290": "m6 = 0",
-   "0x400": "m12 = (1,4,1,1) with black cube",
+   "0x400": "m12 = (1,1,1,1) as captured, with a black cube",
    "0x940": "m21 defaults"
   },
   "environment": {
-   "0x040": "m2[0].dir = sun travel dir (world)",
+   "0x040": "m2[0].dir = view3x3 * sun travel dir (view space) C",
    "0x04c": "sun intensity",
    "0x050": "sun colour*intensity",
    "0x060": "same",
    "0x170": "sun travel dir (world) C",
-   "0x384": "0 (probe SH weight)",
+   "0x384": "2^-EV (see 0x380..0x38c in blocks-environment.md); fixed exposure E: 0x380 = 0x384 = E, 0x388 = 1, 0x38c = -log2 E",
    "0x3c8..0x3f0": "distance fades: scale 0",
    "0x440": "0",
    "0x444": "0",
@@ -1815,7 +1904,7 @@
   },
   "storage": {
    "gsys_view_proj_data": "zeros (tile lists)",
-   "gsys_user1": "192 B zeros (probe SH, I)"
+   "gsys_user1": "192 B: +0x10..+0x2c = exposure, rest 0 (or reference_sage_room.exposure_record_gsys_user1)"
   }
  },
  "env_palette_fields": {
@@ -2146,28 +2235,96 @@
   "c3": {
    "0x00": "float3x4 colour matrix rows (dot with (rgb,1))",
    "0x34": "p: bloom exponent",
-   "0x38": "k: scale before the tone curve"
+   "0x38": "k: scale before the tone curve",
+   "0x30": "0 (unused, captured)",
+   "0x3c": "1.0 (captured)"
   },
   "textures": {
    "c2+0x20": "HDR scene",
    "c2+0x28": "bloom"
   },
   "formula": "c=clamp(M*(scene,1),0,10000); x=(c+bloom^p)*k; out=saturate(x(2.51x+0.03)/(x(2.43x+0.59)+0.14)); a=scene.a",
-  "zoo_pin": "M=identity, bloom black, p=1, k=2^-ExposureValue (I)",
-  "present": "plain copy (FS 8a0f095aef5b62f2) into NVN format 43 window (sRGB, I)"
+  "zoo_pin": "M = the captured white balance (or identity), bloom black, p = 1, k = 1 (C: captured in both scenes; the Model shaders apply the exposure)",
+  "present": "plain copy (FS 8a0f095aef5b62f2) into NVN format 43 window (sRGB, I)",
+  "captured": {
+   "source": "debug.blockdump=1500 (bridge commit 8c13f19c): work/oot/runs/blocks_sage and blocks_kokiri",
+   "M_sage_room": [
+    [
+     0.983358,
+     -0.02459,
+     -0.004432,
+     0.0
+    ],
+    [
+     0.001166,
+     1.005407,
+     -0.00163,
+     0.0
+    ],
+    [
+     0.002054,
+     0.007397,
+     1.08219,
+     0.0
+    ]
+   ],
+   "M_kokiri": [
+    [
+     0.963362,
+     -0.055317,
+     -0.010079,
+     0.0
+    ],
+    [
+     0.002621,
+     1.013179,
+     -0.003728,
+     0.0
+    ],
+    [
+     0.004681,
+     0.016887,
+     1.188943,
+     0.0
+    ]
+   ],
+   "p": 1.0,
+   "k": 1.0,
+   "0x40": [
+    3.5,
+    0.65,
+    0.75,
+    0.1
+   ],
+   "0x50_sage_room": [
+    1e-06,
+    -1.191621,
+    -3.710114,
+    1.0
+   ],
+   "0x50_kokiri": [
+    0.0,
+    -1.354379,
+    -3.923513,
+    1.0
+   ]
+  }
  },
  "exposure_record": {
-  "size": 144,
+  "size": 192,
   "fields": {
-   "0x00": "4 luminance sums (zeroed, GPU adds)",
-   "0x10": "float4 adapt*G[0xdb0]",
-   "0x20": "same",
-   "0x30": "zero; GPU writes 0x30-0x70"
+   "0x00": "4 luminance sums (0 in the captures)",
+   "0x10": "float4 exposure (= env 0x380; 0.125 Sage Room, 2^-8 Kokiri) C",
+   "0x20": "same C",
+   "0x30": "ambient SH, 4 float4 (GPU-written, I)",
+   "0x80": "float4 (0.0328,0.0586,0.0981,0.0554) Sage Room (I)",
+   "0x90": "0"
   },
-  "writer": "exposure_light_readback f_80357060"
+  "writer": "exposure_light_readback f_80357060",
+  "binding": "gsys_user1 storage buffer (0xc0 bound), one address in both captures"
  },
  "reference_sage_room": {
-  "source": "debug.blockdump=1500, zoo_static (SageRoom), work/oot/runs/blocks_sage; floats rounded, other words as hex",
+  "source": "debug.blockdump=1500 (bridge commit 8c13f19c), zoo_static (SageRoom), work/oot/runs/blocks_sage; checked word for word against blockdump.bin; floats rounded, other words as hex",
   "environment_0x000_0x840": [
    0.0,
    0.0,
@@ -3328,8 +3485,12 @@
     -1,
     0
    ],
-   "sun_dir_view (env 0x040, m2[0].dir)": "view3x3 * m5",
-   "sun_intensity (env 0x04c)": "BgDifIntensity 18 x exposure 0.125 = 2.25",
+   "sun_dir_view (env 0x040, m2[0].dir)": [
+    0.0,
+    -0.984808,
+    -0.1736472
+   ],
+   "sun_intensity (env 0x04c)": 2.25,
    "sun_color_x_intensity (env 0x050, 0x060)": [
     2.1915,
     2.2274,
@@ -3340,10 +3501,9 @@
     0.5,
     0.5,
     0.5,
-    1
+    1.0
    ],
    "hemisphere sky/ground ambient (env 0x490, 0x4a0)": "0 (HemiLightIntensity 0)",
-   "exposure (env 0x380, 0x384; gsys_user1 +0x10..+0x2c)": 0.125,
    "ExposureValue (env 0x38c)": 3.0,
    "ambient/IBL blend (env 0x440)": 1.0,
    "cube LOD (env 0x610)": 7,
@@ -3353,8 +3513,66 @@
     0.023,
     0.052
    ],
-   "camera world position (env 0x210)": "inverse view translation",
-   "tonemap": "M = white balance (rows above), p = 1, k = 1"
+   "camera world position (env 0x210)": [
+    0.093759,
+    101.96815,
+    -3.447514
+   ],
+   "tonemap": {
+    "M": [
+     [
+      0.983358,
+      -0.02459,
+      -0.004432,
+      0.0
+     ],
+     [
+      0.001166,
+      1.005407,
+      -0.00163,
+      0.0
+     ],
+     [
+      0.002054,
+      0.007397,
+      1.08219,
+      0.0
+     ]
+    ],
+    "p": 1.0,
+    "k": 1.0
+   },
+   "exposure (env 0x380; gsys_user1 +0x10..+0x2c)": 0.125,
+   "env 0x384 (2^-[0x38c])": 0.125,
+   "env 0x388 ([0x380]/[0x384])": 1.0,
+   "sun_intensity note": "= BgDifIntensity 18 x 0.125; colour (0.974,0.990,1.176) is from BgDifTemperature 7500 K, not BgDifColor (I)",
+   "hemisphere view vector (env 0x030)": [
+    0.0,
+    0.984808,
+    0.1736472
+   ],
+   "hemisphere axis (env 0x160)": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "sky fog (env 0x640..0x688)": {
+    "0x640": 6.6667e-05,
+    "0x660": 15.0,
+    "0x664": 2.4,
+    "0x670": 1.6,
+    "0x678": 2.0,
+    "0x67c": 0.7,
+    "0x680": [
+     0.0,
+     0.023,
+     0.052
+    ]
+   },
+   "caustics (env 0x4c0, 0x4e0)": [
+    75.0,
+    300.0
+   ]
   }
  }
 }

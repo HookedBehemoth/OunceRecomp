@@ -54,13 +54,13 @@ offsets (the vertex stages, 1,535, are noted where they read).
 
 | m | Offset | Size | Type | Writer | Contents | Reads |
 |---|---|---|---|---|---|---|
-| 0 | 0x000 | 0x10 | raw | env_write | ambient light (type `g_84cb5788`): `color * [+0x150]`; `(0, 0, 0, 1)` without one **W** | none |
+| 0 | 0x000 | 0x10 | raw | env_write | ambient light (type `g_84cb5788`): `color * [+0x150]`; `(0, 0, 0, 1)` without one (bytes: (0, 0, 0, 1) in both scenes) | none |
 | 1 | 0x010 | 0x30 | raw | env_write | hemisphere light (type `g_84caa4c0`), below | none |
 | 2 | 0x040 | 2 x 0x30 | raw | env_write | **directional lights** 0 and 1 (type `g_84caa4b8`), below | FS 0x40 (1,250), 0x50 (8,653), 0x70-0x8c (2,367); VS 0x50 |
 | 3 | 0x0a0 | 4 x 0x30 | raw | env_write | 4 range-based entries (type `g_84caa4c8`), each a blend of two objects by a weight, below **W** | none |
-| 4 | 0x160 | 0x0c | float3 | env_write | the hemisphere vector (`obj+0x198`) **W** | none |
+| 4 | 0x160 | 0x0c | float3 | env_write | the hemisphere vector (`obj+0x198`), **world space**: (0, 1, 0) in both scenes; m1 +0x20 = view3x3 · m4 **C** | none |
 | 5 | 0x170 | 0x0c | float3 | env_write | (bytes: world space, C) directional light 0's second per-view vector (`[obj+0x1e0][view]`): the **world-space direction the light travels**; the fragment shader lights with `L = -m5` against world-space normals **C** | FS 8,647 |
-| 6 | 0x180 | 0x0c | float3 | env_write | the same for directional light 1 | none (VS 11) |
+| 6 | 0x180 | 0x0c | float3 | env_write | the same for directional light 1: unit, world space; m2[1].dir = view3x3 · m6 **C** | none (VS 11) |
 | 7 | 0x190 | 0x60 | float4[6] | none found | | none |
 | 8 | 0x1f0 | 0x20 | raw | env_write | 32 bytes from the global `[g_84ca2bc8]+0x1a68` **W** | none |
 | 9 | 0x210 | 0x4030 | raw | memcpy from the user data | 0x210-0x840: the 0x630-byte procedural environment struct; 0x840-0x4240 is not written on this path and is past the 1,824 bytes the archive declares | FS 0x210-0x714 |
@@ -69,9 +69,10 @@ offsets (the vertex stages, 1,535, are noted where they read).
 
 - +0x00: `color * intensity` (float4).
 - +0x10: `color2 * intensity` (float4).
-- +0x20: the per-view vector `[obj+0x1b0][view]` (float3).
+- +0x20: the per-view vector `[obj+0x1b0][view]` (float3): **view space**, = view3x3 · m4 **C** (both scenes).
 
-**W**
++0x00 and +0x10 are (0.5, 0.5, 0.5, 1) in both scenes, although the Sage Room palette's HemiLightIntensity is 0: m1
+does not come from the palette's `HemiLight*` fields (I: another hemisphere light object).
 
 ### m2: the directional lights (0x040, two entries of 0x30)
 
@@ -79,13 +80,13 @@ The type is `g_84caa4b8`. Entry 0 is the sun (or the moon, by time of day, I).
 
 | Offset in the entry | Contents |
 |---|---|
-| +0x00 | float3 direction, `[obj+0x1d0][view]` |
-| +0x0c | intensity |
+| +0x00 | float3 direction, `[obj+0x1d0][view]`: **view space**, = view3x3 · m5 (unit) **C** |
+| +0x0c | intensity (= +0x1c) **C** |
 | +0x10 | `color * intensity`, float4 |
-| +0x20 | `color * intensity` again |
+| +0x20 | `color * intensity` again (= +0x10 in both captures) **C** |
 
 - **Shader use.** The fragment shader multiplies the lighting by +0x10.rgb (c6 80, 84, 88) and uses -m5 as the
-  light's direction. **C** for the colour, **W** for the direction pairing.
+  light's direction. **C** for the colour and, from the bytes, for the pairing: +0x00 is the view-space form of m5.
 - **Without a light.** The direction defaults to `g_84c9e518`, and the colour is not written.
 
 ### m3: the range entries (0x0a0, four entries of 0x30)
@@ -111,7 +112,7 @@ offsets from the block start:
 |---|---|---|
 | 0x220 (struct +0x10), 0x224 | scaled by 0.2820948 = SH Y00: the ambient's SH L0 scale and band | I |
 | 0x2d0 + 32*i (struct +0xc0, 5 entries of 32 bytes) | the only **dynamically indexed** range: per-entry u32 and u32x2 at +0, +8, +0x10. `f_80dd9970` zeroes +0xc0..+0x160 | C (indexing), I (meaning) |
-| 0x370-0x39c (880-924) | 900 (0x384) is a common multiplier of the lighting terms; 884 a max clamp; 888, 892 scale and bias | I |
+| 0x370-0x39c (880-924) | 0x380: the exposure (= exposure record +0x10); 0x38c: an EV; 0x384 = 2^-[0x38c]; 0x388 = [0x380]/[0x384] (bytes, both scenes; see the capture section); 884 a max clamp; 888, 892 scale and bias | C (values), I (names) |
 | 0x3c8-0x3f0 (968-1004) | pairs `(start, inverse range)` applied to the view-space depth: `saturate((-z - start) * scale)`: distance fog fades | C (form), I (names) |
 | 0x408-0x44c (1032-1100) | 1088 (0x440) is a blend weight for the ambient and IBL term, also `1 - w` with c7 `p_dynamic_diffuse_ambient_intensity` | I |
 | 0x490-0x4f8 (1168-1272) | sky or fog colour lerps (`a + t*(b-a)` over 1168..1192) and a fog colour scale and bias (1200-1212, 1264) | I |
@@ -148,7 +149,8 @@ The fragment shader of the common opaque program (`db42548a80196b9a`, program 22
 
 So m5 is the **world-space direction the light travels**: a sun straight overhead gives m5 = (0, -1, 0). **C**
 (shader). The writer fills m5 from the light's second per-view array (`[obj+0x1e0][view]`). m2[0].dir comes from the
-first array (`[obj+0x1d0]`) and is read by only 1,250 programs; give it the same vector (I).
+first array (`[obj+0x1d0]`) and is read by only 1,250 programs; it is the **view-space** form, `view3x3 · m5` (C, both
+captures).
 
 ## What a static opaque model reads: the "must fill" list
 
@@ -169,7 +171,7 @@ The roles come from the decompiled IR of `db42548a80196b9a` and `bb83f8098cd9dd7
 | 10 | c6 0x610 | 7,502 | cube LOD scale **C** | mip count - 1 |
 | 11 | c3 0x940-0x974 | 6,540 | m21 cluster grid | the defaults (below) |
 | 12 | c6 0x700-0x714 | 6,417 | 0x710: maximum lights per tile; 0x700-0x70c: ranges and scales | 0x710 = 0; the rest 0 |
-| 13 | c6 0x370-0x39c | 4,859 | 884: a floor (max) on a sampled pair; 888: a scale; 892: a bias before a saturate; 0x380/0x384 (896, 900): **the exposure 2^-EV**; 0x38c: EV (captured) | the Sage Room's: 0, 0.2, 0, then 0.125, 0.125, 1, 3 |
+| 13 | c6 0x370-0x39c | 4,859 | 884: a floor (max) on a sampled pair; 888: a scale; 892: a bias before a saturate; 0x380 (896): **the exposure**; 0x38c: an EV e; 0x384 (900) = 2^-e; 0x388 = [0x380]/[0x384] (captured) | the Sage Room's: 0x374.. 0, 0.2, 0, then 0.125, 0.125, 1, 3 (Kokiri: 2^-8, 0.01473, 0.2651, 6.085) |
 | 14 | c6 0x490-0x4ac | 4,810 | **hemisphere ambient**: `ambient = lerp(c6[0x4a0..0x4a8], c6[0x490..0x498], 0.5 + 0.5*N.y)`, times albedo **C** (form) | both = the ambient colour (sky and ground) |
 | 15 | c6 0x4b0-0x4f8 | 4,272 | 1200-1212: the scale and offset of a 3D volume sample (slot 12); 1224, 1228: its weights; 1264: an offset | 0 (the sample is skipped when the program's volume flag is clear) |
 | 16 | c3 0x3040-0x31b0 | 1,586-4,398 | m25 shadow block (cascades, static shadow) | 0, with the shadow textures as below |
@@ -372,53 +374,70 @@ All of this is I until the chain is read.
 
 ## Checked against captured bytes (`debug.blockdump=1500`, Sage Room and Kokiri)
 
-The Sage Room's whole 0x840 bytes are in `block_layouts.json` → `reference_sage_room.environment_0x000_0x840`. Bytes
-past 0x840 are zero.
+Runs `work/oot/runs/blocks_sage` (zoo_static) and `blocks_kokiri` (kokiri_outdoor), present 1500. The environment block
+is the 0x4240-byte c6 bound by the most draws (308 in the Sage Room). The Sage Room's whole 0x840 bytes are in
+`block_layouts.json` → `reference_sage_room.environment_0x000_0x840` (checked word for word). Bytes past 0x840 are
+zero.
 
-**Confirmed (C):**
+**Confirmed (C), both scenes unless named:**
 
 | Field | What the bytes show |
 |---|---|
 | m0 | (0, 0, 0, 1): no ambient light object |
-| m1 | +0x10 and +0x20 = (0.5, 0.5, 0.5, 1); **+0x20's vector is view space** (view x up) |
+| m1 | +0x00 = +0x10 = (0.5, 0.5, 0.5, 1); +0x20 = view3x3 · m4 (view space) |
 | m4 | (0, 1, 0): the hemisphere's world axis |
-| m2[0] | dir (0, -0.985, -0.174) = **view space** (view x down); intensity 2.25 = BgDifIntensity 18 × exposure 0.125; colour × intensity (2.19, 2.23, 2.65) |
-| m5 | (0, -1, 0): **world space**, the direction the light travels |
-| m2[1] | intensity 0 |
-| m6 | world space too |
+| m2[0] | dir = view3x3 · m5, unit; +0x0c intensity = +0x1c = +0x2c; +0x20 = +0x10 |
+| m2[0], Sage Room | dir (0, -0.985, -0.174); intensity 2.25; colour × intensity (2.191, 2.227, 2.646) |
+| m5 | unit, world space, the direction the light travels: (0, -1, 0) Sage Room, (0.284, -0.775, -0.565) Kokiri |
+| m2[1], m6 | m2[1].dir = view3x3 · m6, unit; intensity 0 in both |
+| m3 | the four entries are `0..0, +0x1c = 1, +0x24 = 1`: no range light in either scene (the layout is not checked) |
+| 0x210 | the camera's world position (= the inverse view's translation exactly) |
+| 0x610 | 7 (the cube has 8 mips) |
+| 0x710 | u32 1000 |
 
-So m2.dir is the view-space and m5 the world-space form of the same direction.
+**Against the Sage Room palette** (`block_layouts.json` → `palette_sage_room`):
 
-**Corrections and new names in m9:**
+- sun intensity 2.25 = BgDifIntensity 18 × 0.125, and 0.125 = 2^-ExposureValue (3). In the Sage Room every exposure
+  word is 0.125, so which exposure scales the intensity is not settled (I).
+- the sun colour is (0.974, 0.990, 1.176) = (colour × intensity) / 2.25, **not** BgDifColor (0.714, 0.918, 1.0): the
+  palette has BgDifUseTemperature on at 7500 K, so the colour comes from the temperature (I).
+- m1 is 0.5 grey although HemiLightIntensity is 0 (see m1).
+- the hemisphere ambient colours at 0x490, 0x4a0 are 0, matching HemiLightIntensity 0.
+- 0x4c0 = (75, 75, 75, 1) and 0x4e0 = 300 x4: CausticsIntensity 75 and CausticsReflectionIntensity 300 (so the slot 12
+  volume is the caustics volume, I).
+- 0x640-0x690, sky fog: 1/15000 (SfParam_far) at 0x640, 15 (attenuation) 0x660, 2.4 (horizontal) 0x664, AfParam 1.6 at
+  0x670 and 2 at 0x678, 0.7 (FogColor.a) at 0x67c, FogColor rgb (0, 0.023, 0.052) at 0x680.
+- 0x3c8: (22.5, 25.0, 0, inf); FogStart 20 / FogEnd 101.85 do not appear there (I).
 
-| env offset | Value | Name |
-|---|---|---|
-| 0x210 | | the camera's world position (= the inverse view's translation) |
-| 0x230 | | another position: the player or the focus (I) |
-| 0x380, 0x384 | 0.125, 0.125 | **the exposure** 2^-EV |
-| 0x38c | 3.0 | **the ExposureValue** |
+**Other m9 values:** 0x220 (1, 1); 0x230 a position near Link's ((0.09, 100.15, 0), w 1.17: the player or focus, I);
+0x440 = 1.0 (ambient/IBL blend).
 
-c6 900 (0x384) is therefore the exposure, not "the probe SH weight".
+**The exposure words (correction).** The earlier reading "0x380 = 0x384 = 2^-EV, 0x38c = EV" holds only in the Sage
+Room, where everything is 0.125. Kokiri shows:
 
-| env offset | Value | Meaning |
-|---|---|---|
-| 0x440 (1088) | 1.0 | ambient/IBL blend |
-| 0x490, 0x4a0 | 0 | the hemisphere ambient colours: HemiLightIntensity 0 in this palette |
-| 0x4b0-0x4ec | 75, 300 | **caustics**: CausticsIntensity 75 and CausticsReflectionIntensity 300 match the palette, so the 3D volume of slot 12 is the caustics volume (I) |
-| 0x610 | 7 | cube LOD |
-| 0x640-0x690 | | sky fog (`SfParam`/`AfParam`): 1/15000 (SfParam_far), 15 (attenuation), 2.4 (horizontal), 1.6 / 2 (AfParam), FogColor (0, 0.023, 0.052) at 0x680, 0.7 |
-| 0x710 | u32 1000 | the maximum lights per tile |
+| env offset | Sage Room | Kokiri | Reading |
+|---|---|---|---|
+| 0x380 | 0.125 | 0.003906 (2^-8) | the exposure: = exposure record +0x10 in both |
+| 0x384 | 0.125 | 0.01473 | 2^-[0x38c] |
+| 0x388 | 1.0 | 0.2651 | [0x380] / [0x384] |
+| 0x38c | 3.0 | 6.085 | an EV (the palette's ExposureValue in the Sage Room; in Kokiri not 8) |
 
-**`gsys_user1` is the exposure record** (192 B, `exposure_light_readback`'s +0xc0 block). C, from the bytes and the
-address:
+So c6 900 (0x384) is not "the probe SH weight", but it is also not the applied exposure in general. A zoo filling a
+fixed exposure E with EV e = -log2(E) sets 0x380 = 0x384 = E, 0x388 = 1, 0x38c = e (what the Sage Room shows).
+
+**`gsys_user1` is the exposure record** (192 B bound, `exposure_light_readback`'s +0xc0 block; one address in both
+scenes):
 
 | Offset | Sage Room | Kokiri |
 |---|---|---|
-| +0x10..+0x2c | **0.125** (2^-3, ExposureValue 3) | 2^-8 |
-| +0x30.. | GPU-computed ambient SH (0.056, 0.183, 0.488 ...) | |
+| +0x00..+0x0c | 0 | 0 |
+| +0x10..+0x2c | **0.125** x8 | 2^-8 x8 |
+| +0x30..+0x6c | ambient SH, 4 float4 (0.056, 0.183, 0.488, 0), ... | (0.264, 0.598, 1.099, 0), ... |
+| +0x80 | (0.0328, 0.0586, 0.0981, 0.0554) | (0.0071, 0.0127, 0.0056, 0.0102) |
+| rest | 0 | 0 |
 
-The Model shaders read +48..+96 of it as ambient and divide by its exposure. **So exposure is applied by the
-materials; the tonemap's k is 1.**
+That the Model shaders read +0x30..+0x60 as ambient and divide by the exposure is from the shader reading, not the
+bytes (I). The tonemap's k is 1 in both captures (C), so the HDR target is already exposed.
 
 **The system textures the Sage Room binds** (NVN formats; the full list is in `block_layouts.json` →
 `system_textures.observed_sage_room`):
@@ -447,5 +466,6 @@ materials; the tonemap's k is 1.**
   feed `+0x128`, `+0x150`, `+0x178` and the per-view arrays.
 - The system textures' own formats and samplers; whether a cascade compare result of 1 means lit.
 - The roles of the slots not used by the common program (0, 2, 3, 6, 10, 11, 13-17, 21, 24-29).
-- Sky blocks c12/c15 (`sky_inscatter_ubo_write`), skeleton palette details, the exposure record (`+0xc0`, 0x90 bytes)
-  and `f_83485280`: not covered by this pass.
+- Sky blocks c12/c15 (`sky_inscatter_ubo_write`) and `f_83485280`: not covered by this pass.
+- Which exposure word scales the sun's intensity, and what 0x38c (6.085 in Kokiri) is: needs a scene where they differ
+  and a palette (Kokiri's) to compare.
