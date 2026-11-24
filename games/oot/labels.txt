@@ -465,6 +465,8 @@
 821057e0 ndve_output_view                 # work/assets/native/block-linear.md: NDVE_Output view format
 806569a0 shader_program_create            # work/assets/native/shader-stream.md: agl sharcb programs: nvnProgramSetShaders
 80b65f00 shader_sharcb_load               # work/assets/native/shader-stream.md: agl's sharcb loader
+80796e40 g3d_shader_archive_setup         # work/assets/formats.md (FSHA): G3d2 ("NintendoWare_G3d2-22_2_8") shader archive set-up: stores g3d_shader_program_setup_cb at +0x28; per shading model (0x100 each) the BNSH's code pool (gfx_shader_binary_pool_init) and bit 0 of every program's (0x40 each, +0x88, count +0xe8) flags +0x34; also from ui2d_textures_init_b
+814f26c0 g3d_shader_program_setup_cb      # work/assets/formats.md (FSHA): the program set-up callback g3d_shader_archive_setup stores (its only reference): gfx_shader_initialize for three variation slots, then f_814f15c0 # ? who calls it through +0x28 not found
 
 # --- engine: agl, sead, gfx system, heaps, threads, config
 80c4cad0 agl_driver_mgr_dl                # work/assets/native/engine-layers.md: agl::driver::GraphicsDriverMgr TemporaryDL / CopyDL / Condition
@@ -562,6 +564,8 @@
 8002d440 vfx_emitter_ubo_write            # work/assets/native/uniform-buffers.md: vfx3 c13 emitter block
 81260600 vfx_particle_stream_write        # work/assets/native/cpu-to-gpu.md, work/assets/native/alloc-transfer.md: particle vertex/instance stream: matrix build, ~37 KB a frame
 81272760 vfx_resource_load                # work/assets/native/second-map.md, work/assets/native/boot-speed.md: effect resources: static meshes, shaders, textures
+814e6a10 vfx_random_seed                  # renderer survey: (random, seed): nn::util::TinyMt::Initialize on +8, ready flag +0x18; vfx3_pools_create seeds the system's at +8 with 0x12345678
+8127e430 vfx_random_property_init         # renderer survey: "RandomType" 0: seed from the system random (vfunc +0x30), 1: [x+0x18]+0x3b4, 2: "RandomSeed"; then vfx_random_seed on +0x40 # ?
 806559e0 vfx_star_ctx                     # work/assets/native/engine-layers.md: StarCtx (sky stars)
 
 # --- fonts, UI, movies
@@ -726,6 +730,8 @@
 832dc070 seq_request_load_current_scene_name # tools/shadercensus/shadermap.py (scene loads): the name of the sequence node "SeqExecuteBancBasedResourceMgrRequestLoadCurrentScene" (vtable pointer at 0x84bc4c08) # ?
 80455bc0 res_bfsha_load                   # work/assets/native/second-map.md: "bfsha" resource load
 804563b0 res_inplace_pool                 # work/assets/native/asset-loading.md: makes a pool over a decompressed file's GPU section
+80456370 res_relocate                     # work/assets/formats.md (_RLT): nn::util RelocationTable::Relocate of a binary file unless IsRelocated (22 callers; res_bfsha_load's first step)
+804558a0 model_resource_setup             # work/assets/native/engine-materials.md: under a lock, allocates 0x2e0 bytes, res_bfsha_load (relocate, in-place pool), then shape_list_draw_driver (the DisplayList lists) # ? gsys::ModelResource by the heap names
 834ab610 zstd_begin_using_ddict           # work/assets/zstd.md: inferred
 8010ffc0 zstd_build_fse_table             # work/assets/zstd.md: ZSTD_buildFSETable, inferred
 834ab740 zstd_create_ddict                # work/assets/zstd.md: ZSTD_createDDict_advanced
@@ -957,6 +963,7 @@
 # --- boot and the main loop (docs/direct/boot-to-main-loop.md)
 809db6a0 sead_framework_init_systems      # heap mgr, thread mgr, resource mgr, file device mgr (romfs mount)
 809ddf00 sead_heap_mgr_init               # the root heap on nninitStartup's arena, the ThreadMgr
+80fd7080 sead_random_init_tick           # renderer survey: sead::Random::init(): seeds the four xorshift words from nn::os::GetSystemTick (x*0x6c078965+i); 28 call sites
 80df5690 thread_adopt_main                # the nn main thread becomes sead::MainThread, priority 16
 80f70240 config_heapdef_load              # reads System/HeapSize's HeapDef
 809d9a90 config_romconfig_load            # System/GameRomConfig
