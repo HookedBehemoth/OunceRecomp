@@ -61,10 +61,19 @@ struct RenderInfo {
     std::vector<float> f;
     std::vector<std::string> s;
 };
+/// A sampler record (0x20 bytes, nn::gfx SamplerInfo as the Switch-family BFRES stores it; field meanings ASSUMED from
+/// that, the values seen fit: u8 address U, V, W, compare, border colour, max anisotropy, u16 filter mode, f32 min / max
+/// LOD, LOD bias)
+struct SamplerRec {
+    uint8_t address[3] = {}, compare = 0, border = 0, max_aniso = 1;
+    uint16_t filter = 0;   // (bits 1:0 mip, 3:2 mag, 5:4 min: 1 point, 2 linear; 0x40 anisotropic, 0x80 comparison)
+    float min_lod = 0, max_lod = 1000, lod_bias = 0;
+};
 struct Material {
     std::string name;
     std::vector<std::string> textures;   // (texture names, in the samplers' order)
     std::vector<std::string> samplers;   // (the material's sampler names)
+    std::vector<SamplerRec> sampler_recs;   // (their records, in the same order)
     const ShaderAssign* assign = nullptr;
     std::map<std::string, std::string> options;         // (the options the material sets: name -> choice)
     std::map<std::string, std::string> attrib_assign;   // (shader attribute -> vertex attribute)

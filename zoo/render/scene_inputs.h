@@ -1,50 +1,75 @@
-// Scene inputs: what a draw reads that the model's files do not give. The engine fills these in the game (camera and
-// view blocks, the environment, the shape's world matrix and the skeleton palette, the engine's storage buffers, the
-// system textures such as the G-buffer, shadow maps and cube maps). Their layouts are being recovered
-// (docs/graphics/pass-manifest.md, "Layouts not recoverable from reflection"); until then PlaceholderScene gives
-// zero-filled blocks and buffers and neutral 1x1 textures. The recovered layouts plug in as another SceneInputs.
+// Scene inputs: what a draw reads that the model's files do not give, the blocks and textures the engine fills in the
+// game. Their layouts come from the RE notes (docs/graphics/blocks-camera.md, blocks-environment.md) through
+// tools/dump/block_layouts.json, from which the build generates layouts.h (gen_layouts.py): no offset is written by
+// hand here. BlankScene is a blank scene: the zoo's camera, one sun, a hemisphere ambient, no fog, no local lights, no
+// shadows, no image-based light, the system textures as the notes' neutral 1x1 substitutes.
 #pragma once
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "bfsha.h"
+
 namespace hr {
 
+/// A camera: right-handed, looking from eye to target, +y up (the game's view space looks down -z: the shaders take
+/// the view depth as -z)
+struct Camera {
+    float eye[3] = {0, 0, 5}, target[3] = {0, 0, 0}, up[3] = {0, 1, 0};
+    float fovy = 0.7853982f, near = 0.1f, far = 1000.0f;
+};
+/// The camera that frames an axis-aligned box (world space) from a fixed direction, so that the box's corners fill
+/// about `fill` of the frame's smaller side
+Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill = 0.8f);
+
+struct FrameContext {
+    uint32_t width = 0, height = 0;   // (the render target's)
+    uint32_t frame = 0;
+};
 /// The draw a block is asked for
 struct DrawContext {
-    const std::string* model = nullptr;   // (the model's name)
-    uint32_t shape = 0;                   // (its shape index)
+    const std::string* model = nullptr;
+    uint32_t shape = 0;
+    float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (object -> world, 3x4 rows)
 };
 
-/// The neutral textures the renderer holds (1x1, readable as 2D, 2D array and cube)
-enum class Neutral : uint8_t { White, Black, FlatNormal, Count };
+/// The neutral textures the renderer holds (1x1; readable as 2D, 2D array, cube and 3D)
+enum class Neutral : uint8_t { White, Black, FlatNormal, Depth1, Count };
 
 class SceneInputs {
 public:
     virtual ~SceneInputs() = default;
-    /// The bytes of uniform block `name` that the engine writes (gsys_context, gsys_environment, gsys_scene_material,
-    /// gsys_shape, gsys_skeleton, gsys_user*, ...) for a draw. out comes zeroed with the size block_size gave
-    virtual void block(const std::string& name, const DrawContext& draw, std::vector<uint8_t>& out) = 0;
-    /// The bytes the engine binds for block `name` (at least what the archive declares, `declared`)
-    virtual size_t block_size(const std::string& name, size_t declared) = 0;
-    /// The bytes of storage buffer `name` (gsys_view_proj_data, gsys_env_obj_data, gsys_user*, ...); out comes zeroed with
-    /// the size storage_size gave
+    /// The bytes of uniform block `blk` that the engine writes (gsys_context, gsys_environment, gsys_scene_material,
+    /// gsys_shape, ...) for a draw. out comes zeroed with the size block_size gave
+    virtual void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) = 0;
+    /// The bytes the engine binds for a block (at least what the archive declares)
+    virtual size_t block_size(const UniformBlock& blk) = 0;
+    /// A storage buffer's bytes (out comes zeroed with the size storage_size gave)
     virtual void storage(const std::string& name, std::vector<uint8_t>& out) = 0;
     virtual size_t storage_size(const std::string& name) = 0;
     /// The texture a system sampler (gsys_*) reads
     virtual Neutral system_texture(const std::string& sampler) = 0;
 };
 
-/// The placeholder until the layouts are known: every block and storage buffer zero-filled, at the sizes the game binds
-/// (pass-manifest.md), every system texture white
-class PlaceholderScene final : public SceneInputs {
+class BlankScene final : public SceneInputs {
 public:
-    void block(const std::string& name, const DrawContext& draw, std::vector<uint8_t>& out) override;
-    size_t block_size(const std::string& name, size_t declared) override;
+    Camera camera;
+    // (one sun: the world-space direction its light travels, blocks-environment.md m5; an overhead sun is (0, -1, 0))
+    float sun_travel[3] = {-0.35f, -0.8f, -0.5f};
+    // (the zoo's choices, not the game's: no tonemap follows, the HDR target is clamped to 8 bits when presented)
+    float sun_color[3] = {1.0f, 0.96f, 0.9f}, sun_intensity = 8.0f;
+    float sky_ambient[3] = {0.5f, 0.55f, 0.65f}, ground_ambient[3] = {0.25f, 0.22f, 0.2f};
+
+    void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
+    size_t block_size(const UniformBlock& blk) override;
     void storage(const std::string& name, std::vector<uint8_t>& out) override;
     size_t storage_size(const std::string& name) override;
     Neutral system_texture(const std::string& sampler) override;
+
+private:
+    void context(const FrameContext& f, std::vector<uint8_t>& out) const;
+    void environment(std::vector<uint8_t>& out) const;
 };
 
 }  // namespace hr

@@ -31,13 +31,14 @@ struct Draw {
     const ShadingModel* model = nullptr;
     uint32_t program = 0;
     ProgramInfo info;
-    Program* prog = nullptr;
+    const Program* prog = nullptr;
     VertexFetch fetch[16];
     uint64_t index_off = 0;
     uint32_t index_count = 0, first_vertex = 0;
     VkIndexType index_type = VK_INDEX_TYPE_UINT16;
     std::vector<uint8_t> material;          // (the material block's bytes, gsys_material)
     std::vector<int32_t> sampler_image;     // (per sampler of the shading model: the image id, -1 unused)
+    std::vector<int32_t> sampler_id;        // (and its sampler's id in the pools, from the material's record)
     std::vector<int8_t> sampler_neutral;    // (or a system sampler: the scene input names it; -1 none)
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
     bool depth_test = true, depth_write = true;
@@ -46,20 +47,22 @@ struct Draw {
 
 struct LoadStats {
     double parse_ms = 0, archive_ms = 0, textures_ms = 0, translate_ms = 0, upload_ms = 0;
-    uint32_t shapes = 0, draws = 0, textures = 0, textures_missing = 0, programs = 0;
+    uint32_t shapes = 0, draws = 0, textures = 0, textures_missing = 0, programs = 0, programs_cached = 0;
     std::vector<std::string> notes;   // (what was skipped and why)
 };
 
 class GpuModel {
 public:
     /// Loads romfs file rel and prepares its shapes' draws for pass slot `slot`
-    bool load(Device& dev, Pool& pool, Assets& assets, const std::string& rel, int slot, LoadStats& st, std::string& error);
+    bool load(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::string& rel, int slot, LoadStats& st,
+              std::string& error);
     void unload();
     ~GpuModel() { unload(); }
 
     std::string name;
     std::vector<Draw> draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets)
+    float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds, object space)
 
 private:
     Device* dev_ = nullptr;
@@ -71,8 +74,6 @@ private:
         int id = -1;
     };
     std::vector<Tex> textures_;
-    std::vector<std::unique_ptr<Program>> programs_;
-    std::vector<std::pair<std::pair<const ShadingModel*, uint32_t>, Program*>> program_keys_;
     int texture(Assets& assets, const std::string& name, LoadStats& st);
 };
 

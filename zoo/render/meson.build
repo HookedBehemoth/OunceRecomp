@@ -1,9 +1,16 @@
 # The renderer library (namespace hr): the game's files to Vulkan, with no dependency on the zoo's main, the game, the
 # runtime or the NVN back end (renderer/). It links the translator (third_party/eden, sirit) and zstd's decoder.
-zoo_render_lib = static_library('hookshot_render', files(
+# (the block layouts the RE notes record, as C++: tools/dump/block_layouts.json -> layouts.h)
+zoo_layouts = custom_target('layouts.h',
+  input: [files('gen_layouts.py'), root / 'tools/dump/block_layouts.json'],
+  output: 'layouts.h',
+  command: [python, '-I', '@INPUT0@', '@INPUT1@', '@OUTPUT@'])
+
+zoo_render_lib = static_library('hookshot_render', zoo_layouts, files(
     'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'texstore.cpp',
     'gpu.cpp', 'pool.cpp', 'translate.cpp', 'scene_inputs.cpp', 'model.cpp', 'renderer.cpp'),
   cpp_args: zoo_cpp_args + zoo_sys,
+  include_directories: include_directories('.'),
   implicit_include_directories: false,
   dependencies: [zoo_vulkan, zoo_threads],
   link_with: [eden_lib, sirit_lib, zstd_lib],

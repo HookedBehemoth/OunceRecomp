@@ -93,22 +93,48 @@ read the back end's globals. **A change to the translation settings in `vk_shade
   depth compare come from the render infos. Blending is off (opaque only).
 - **Present.** The colour target is blitted to RGBA8 and read back.
 
-## What is placeholder (slice 1)
+## Scene inputs (slice 2)
 
-- **`PlaceholderScene`.** These blocks are zero-filled, at the sizes the game binds:
-  - `gsys_context` (camera), `gsys_environment`, `gsys_scene_material`, `gsys_shape` (world matrix) and
-    `gsys_skeleton`;
-  - every storage buffer (64 KB each);
-  - every `gsys_*` system texture reads a white 1x1.
+`BlankScene` (`zoo/render/scene_inputs.*`) fills what the engine writes in the game. Its offsets come from
+`tools/dump/block_layouts.json` through `zoo/render/gen_layouts.py`, which the build runs to make `layouts.h`; no offset
+is hand-copied. The values follow [blocks-camera.md](blocks-camera.md) and [blocks-environment.md](blocks-environment.md):
 
-  With a zero camera every vertex lands on one point and every triangle is clipped. **The frame is the clear colour
-  (black) for every item**, so the three goldens are identical. The statistics show the draws ran: vertex invocations
-  equal the vertex counts, fragment invocations are 0.
+- **Camera (`gsys_context`).**
+  - m0, and m4 = m0: view, view-projection, projection and inverse view.
+  - m1 depth scalars, m2 sizes, the m21 "no local lights" grid.
+  - Everything else at the notes' neutral values.
+  - The camera frames the model's bounding box from a fixed direction (`frame_box`).
+  - The conventions are right-handed, with view-space depth -z. Clip z is -w..w, the game's depth mode; the
+    translated vertex stage converts it. Clip y is up; the draw's viewport flips it.
+- **Shape (`gsys_shape`).** An identity world matrix.
+- **Per view (`gsys_scene_material`, c7).** The neutral values, by the archive's member names.
+- **Environment.**
+  - The procedural struct's defaults, then the must-fill list.
+  - One sun: m5 is the world-space direction its light travels. Lighting with the sun along -y, -x and -z lights the
+    top, +x and +z faces, as the notes' L = -m5 says.
+  - The hemisphere ambient, no fog, no probe SH, no local lights.
+- **System textures.** Bound by sampler name, which is the game's own slot-to-location mapping, to the notes'
+  neutral 1x1 substitutes:
+  - white, black or a flat normal;
+  - a D32 depth of 1.0 for the "1.0" slots. The cascade's compare sampler compares ALWAYS (GUESS);
+  - each 1x1 is also readable as a cube and as 3D.
+- **Material samplers.** Made from the BFRES sampler records. The field meanings are ASSUMED from nn::gfx `SamplerInfo`.
 
-  The RE results (`tools/dump/block_layouts.json`, [blocks-camera.md](blocks-camera.md),
-  [blocks-environment.md](blocks-environment.md)) plug in as another `SceneInputs`.
-- **Samplers.** Every texture uses one default sampler (linear, repeat, all mips). The BFRES sampler records are not
-  read yet.
-- **`srt3d` params** keep the archive default. `texsrt` modes other than Maya are taken as Maya.
+**The zoo's own choices** are the sun's direction, colour and intensity, the ambient colours, and having no tonemap:
+the HDR target is clamped when presented. `--sun I` and `--sun-dir X,Y,Z` change the sun.
+
+### Checks and outputs
+
+- **Coverage.** An item fails, and no golden is recorded, when no fragment ran or when its coverage is outside 10-60%.
+  Coverage is the share of pixels whose depth a draw wrote.
+- **Flat colour.** A covered area of one flat colour is flagged `UNLIT/UNTEXTURED`.
+- **Outputs.** Every frame is written to `work/zoo/out/<item>.png`, and all of them to `work/zoo/out/contact.png`.
+- **Program cache.** Translated programs are kept across items for the run.
+
+## What is still placeholder
+
+- **Images.** The cube map is black (no image-based light). Shadows, projections and the G-buffer reads are neutral.
+- **Inferred values.** Values the notes mark inferred are marked GUESS in `scene_inputs.cpp`.
+- **Params.** `srt3d` params keep the archive default. `texsrt` modes other than Maya are taken as Maya.
 - **Scope.** Static, non-skinned, non-meshlet `Model/model` shapes, LOD 0, opaque. Other shapes are skipped with a note.
-- **Programs.** Translated per model load and destroyed at unload. There is no program cache.
+- **Bone transforms.** Not read: the world matrix is the identity.

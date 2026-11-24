@@ -1,11 +1,16 @@
 // The zoo (docs/graphics/zoo.md): for each item, load its model, render and present two frames offscreen, hash the
 // presented frame and compare it byte for byte with the item's golden (the first run records it; a mismatch writes the
 // new frame and a diff beside it and fails), unload everything, next. Run from the repository root:
-//   build/zoo/zoo/zoo [--validate] [--romfs DIR] [--store DIR] [--goldens DIR] [romfs/Model path ...]
+//   build/zoo/zoo/zoo [--validate] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [romfs/Model path ...]
+// Each item's frame is also written to <out>/<item>.png, and all of them to <out>/contact.png. An item fails, and no
+// golden is recorded, when the frame does not show its model: no fragment ran, or its coverage (the pixels whose depth
+// a draw wrote) is outside kCoverMin..kCoverMax of the frame. A covered area of one flat colour is flagged unlit.
 #include <chrono>
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -24,10 +29,26 @@ double ms_since(clk::time_point t) { return std::chrono::duration<double, std::m
 
 // (the items until a zoo description format exists: static, non-skinned, non-meshlet, opaque Model/model models)
 const char* const kItems[] = {
-    "Model/Land_Kokiri_Interior_A.Land_Kokiri_Interior_A_46.bfres.zs",
-    "Model/Land_Goron_Prop_A.Land_Goron_Prop_A_70.bfres.zs",
-    "Model/Land_kokiri_LowTree_A.Land_kokiri_LowTreeStem_A_02.bfres.zs",
+    "Model/Land_Kokiri_Interior_A.Land_Kokiri_Interior_A_46.bfres.zs",       // (a wooden tablet)
+    "Model/Land_LonLon_FieldProp_A.Land_LonLon_FieldProp_A_08.bfres.zs",     // (a wooden box)
+    "Model/Land_Graveyard_Building_A.Land_Graveyard_FlagStone_A_04.bfres.zs",  // (a paving slab)
+    "Model/Land_SpiritTemple_ModuleWall_C.Land_SpiritTemple_ModuleWall_C_01.bfres.zs",  // (a wall module)
 };
+
+constexpr double kCoverMin = 0.10, kCoverMax = 0.60;
+
+/// Every frame side by side, in rows of up to 3, at half size (nearest)
+bool contact_sheet(const std::string& path, uint32_t w, uint32_t h, const std::vector<std::vector<uint8_t>>& frames) {
+    if (frames.empty()) return true;
+    const uint32_t cols = std::min<uint32_t>(3, (uint32_t)frames.size()), rows = ((uint32_t)frames.size() + cols - 1) / cols;
+    const uint32_t tw = w / 2, th = h / 2, W = cols * tw, H = rows * th;
+    std::vector<uint8_t> sheet((size_t)W * H * 4, 255);
+    for (size_t i = 0; i < frames.size(); i++)
+        for (uint32_t y = 0; y < th; y++)
+            for (uint32_t x = 0; x < tw; x++)
+                std::memcpy(&sheet[(((size_t)(i / cols) * th + y) * W + (i % cols) * tw + x) * 4], &frames[i][((size_t)(2 * y) * w + 2 * x) * 4], 4);
+    return zoo::png_write(path, W, H, sheet);
+}
 
 uint64_t fnv(const std::vector<uint8_t>& b) {
     uint64_t h = 0xcbf29ce484222325ull;
@@ -42,15 +63,17 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--romfs DIR] [--store DIR] [--goldens DIR] [--slot N] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [romfs path ...]\n");
     return 2;
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string romfs = "work/dump/romfs", store = "work/oot/game/prepared/tex", goldens = "work/zoo/goldens";
+    std::string romfs = "work/dump/romfs", store = "work/oot/game/prepared/tex", goldens = "work/zoo/goldens", outdir = "work/zoo/out";
     bool validate = false;
+    float sun = -1, sun_dir[3] = {};
+    bool have_sun_dir = false;
     int slot = hr::SLOT_MATERIAL;
     std::vector<std::string> items;
     for (int i = 1; i < argc; i++) {
@@ -60,6 +83,12 @@ int main(int argc, char** argv) {
         else if (a == "--romfs") romfs = val();
         else if (a == "--store") store = val();
         else if (a == "--goldens") goldens = val();
+        else if (a == "--out") outdir = val();
+        else if (a == "--sun") sun = (float)std::atof(val().c_str());
+        else if (a == "--sun-dir") {
+            if (std::sscanf(val().c_str(), "%f,%f,%f", &sun_dir[0], &sun_dir[1], &sun_dir[2]) != 3) return usage();
+            have_sun_dir = true;
+        }
         else if (a == "--slot") slot = std::atoi(val().c_str());
         else if (a.rfind("--", 0) == 0) return usage();
         else items.push_back(a);
@@ -82,8 +111,12 @@ int main(int argc, char** argv) {
     std::printf("zoo: assets %.0f ms, device + renderer %.0f ms (%s%s), target %ux%u\n", open_ms, device_ms, dev.props.deviceName,
                 validate ? ", validation on" : "", target.width, target.height);
     std::filesystem::create_directories(goldens);
+    std::filesystem::create_directories(outdir);
+    std::vector<std::vector<uint8_t>> shown;
 
-    hr::PlaceholderScene scene;
+    hr::BlankScene scene;
+    if (sun >= 0) scene.sun_intensity = sun;
+    if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
     int failed = 0;
     const uint64_t base_allocs = dev.allocations();
     const uint32_t base_images = renderer.pool().images_in_use(), base_storage = renderer.pool().storage_in_use();
@@ -92,18 +125,22 @@ int main(int argc, char** argv) {
         hr::LoadStats ls;
         t0 = clk::now();
         hr::GpuModel model;
-        if (!model.load(dev, renderer.pool(), assets, rel, slot, ls, error)) {
+        if (!model.load(dev, renderer.pool(), renderer.programs(), assets, rel, slot, ls, error)) {
             std::printf("%-48s FAIL load: %s\n", name.c_str(), error.c_str());
             failed++;
             continue;
         }
         const double load_ms = ms_since(t0);
         t0 = clk::now();
+        // (the camera: the model's box from a fixed direction; the shapes are drawn with an identity world matrix, so the
+        // box is the world box)
+        scene.camera = hr::frame_box(model.box_lo, model.box_hi, (float)target.width / (float)target.height);
         hr::FrameStats fs;
-        std::vector<uint8_t> frame;
+        hr::Presented shot;
         bool ok = true;
         for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error);
-        ok = ok && renderer.present(frame, error);
+        ok = ok && renderer.present(shot, error);
+        const std::vector<uint8_t>& frame = shot.rgba;
         const double render_ms = ms_since(t0);
         model.unload();
         const uint64_t allocs = dev.allocations();
@@ -115,11 +152,25 @@ int main(int argc, char** argv) {
             continue;
         }
         const uint64_t hash = fnv(frame);
+        zoo::png_write(outdir + "/" + name + ".png", target.width, target.height, frame);
+        shown.push_back(frame);
+        // (does the frame show the model: fragments ran, the coverage is in range; are its pixels more than one colour)
+        const double cover = (double)shot.covered_pixels / ((double)target.width * target.height);
+        std::set<uint32_t> colours;
+        for (size_t i = 0; i < shot.covered.size() && colours.size() < 2; i++)
+            if (shot.covered[i]) colours.insert((uint32_t)frame[4 * i] | frame[4 * i + 1] << 8 | frame[4 * i + 2] << 16);
+        const bool flat = colours.size() < 2;
+        std::string shows;
+        if (!fs.fs_invocations) shows = "no fragment shader invocations";
+        else if (cover < kCoverMin || cover > kCoverMax) shows = "coverage " + std::to_string(cover) + " outside the range";
         const std::string gpath = goldens + "/" + name + ".png";
         std::string verdict;
         uint32_t gw = 0, gh = 0;
         std::vector<uint8_t> golden;
-        if (!std::filesystem::exists(gpath)) {
+        if (!shows.empty()) {
+            verdict = "FAIL (the model is not seen: " + shows + "; no golden recorded)";
+            failed++;
+        } else if (!std::filesystem::exists(gpath)) {
             verdict = zoo::png_write(gpath, target.width, target.height, frame) ? "RECORDED" : "FAIL (golden not written)";
             if (verdict[0] == 'F') failed++;
         } else if (!zoo::png_read(gpath, gw, gh, golden) || gw != target.width || gh != target.height) {
@@ -145,16 +196,16 @@ int main(int argc, char** argv) {
         } else {
             verdict = "ok";
         }
-        size_t covered = 0;   // (pixels not the clear colour)
-        for (size_t i = 0; i < frame.size(); i += 4) covered += frame[i] || frame[i + 1] || frame[i + 2];
         std::printf("%-48s %016llx %s | load %.1f ms (parse %.1f, archive %.1f, textures %.1f, translate %.1f) render+present %.1f ms | "
-                    "draws %u/%u shapes, programs %u, textures %u (%u missing) | vs %llu, clipped prims %llu, fs %llu, %zu px covered%s\n",
+                    "draws %u/%u shapes, programs %u new %u cached, textures %u (%u missing) | vs %llu, clipped prims %llu, fs %llu, coverage %.1f%%%s%s\n",
                     name.c_str(), (unsigned long long)hash, verdict.c_str(), load_ms, ls.parse_ms, ls.archive_ms, ls.textures_ms, ls.translate_ms,
-                    render_ms, ls.draws, ls.shapes, ls.programs, ls.textures, ls.textures_missing, (unsigned long long)fs.vs_invocations,
-                    (unsigned long long)fs.clip_primitives, (unsigned long long)fs.fs_invocations, covered, leak ? " | LEAK" : "");
+                    render_ms, ls.draws, ls.shapes, ls.programs, ls.programs_cached, ls.textures, ls.textures_missing, (unsigned long long)fs.vs_invocations,
+                    (unsigned long long)fs.clip_primitives, (unsigned long long)fs.fs_invocations, 100 * cover, flat ? " | UNLIT/UNTEXTURED (one flat colour)" : "",
+                    leak ? " | LEAK" : "");
         for (const std::string& n : ls.notes) std::printf("    note: %s\n", n.c_str());
         if (leak) failed++;
     }
+    contact_sheet(outdir + "/contact.png", target.width, target.height, shown);
     renderer.destroy();
     const uint32_t verr = dev.validation_errors, vwarn = dev.validation_warnings;
     dev.destroy();

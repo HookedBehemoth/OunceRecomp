@@ -191,13 +191,22 @@ void Bfres::material(Reader r, ModelRes& m, Material& mt, std::map<uint64_t, con
     const uint64_t info = r.ptr();
     r.ptr();
     const uint64_t tex_names = r.ptr();
-    r.ptr(), r.ptr();
-    const uint64_t smp_d = r.ptr(), ri_data = r.ptr(), ri_count = r.ptr(), ri_offs = r.ptr(), param_src = r.ptr();
+    r.ptr();
+    const uint64_t smp = r.ptr(), smp_d = r.ptr(), ri_data = r.ptr(), ri_count = r.ptr(), ri_offs = r.ptr(), param_src = r.ptr();
     r.skip(8 * 8);
-    r.u16(), r.u8();
-    const uint8_t ntex = r.u8();
+    r.u16();
+    const uint8_t nsmp = r.u8(), ntex = r.u8();
     mt.textures = file_.strings(tex_names, ntex);
     mt.samplers = file_.dict_keys(smp_d);
+    for (uint8_t k = 0; k < nsmp && smp; k++) {
+        Reader e = file_.at(smp, 0x20, k);
+        SamplerRec sr;
+        for (uint8_t& a : sr.address) a = e.u8();
+        sr.compare = e.u8(), sr.border = e.u8(), sr.max_aniso = e.u8();
+        sr.filter = e.u16();
+        sr.min_lod = e.f32(), sr.max_lod = e.f32(), sr.lod_bias = e.f32();
+        mt.sampler_recs.push_back(sr);
+    }
     if (!info) return;
     // (ShaderInfo 0x50: assign, attribute-assign values + indices, sampler-assign values + indices, bool option bits
     // (u64[]), choice option strings, option indices (i16); pad, u8 attribute / sampler assign counts, u16 bool options,

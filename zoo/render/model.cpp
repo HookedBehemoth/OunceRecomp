@@ -105,6 +105,45 @@ std::vector<uint8_t> material_block(const UniformBlock& blk, const Material& mat
     return out;
 }
 
+/// A BFRES sampler record as a Vulkan sampler (the field meanings ASSUMED from nn::gfx SamplerInfo, bfres.h)
+VkSamplerCreateInfo sampler_of(const SamplerRec& r, const Device& dev) {
+    static const VkSamplerAddressMode kAddress[] = {VK_SAMPLER_ADDRESS_MODE_REPEAT, VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT,
+                                                    VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,
+                                                    VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE};
+    VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    ci.mipmapMode = (r.filter & 3) == 1 ? VK_SAMPLER_MIPMAP_MODE_NEAREST : VK_SAMPLER_MIPMAP_MODE_LINEAR;
+    ci.magFilter = (r.filter >> 2 & 3) == 1 ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    ci.minFilter = (r.filter >> 4 & 3) == 1 ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    ci.addressModeU = kAddress[std::min<int>(r.address[0], 4)];
+    ci.addressModeV = kAddress[std::min<int>(r.address[1], 4)];
+    ci.addressModeW = kAddress[std::min<int>(r.address[2], 4)];
+    ci.anisotropyEnable = (r.filter & 0x40) && r.max_aniso > 1 && dev.features.samplerAnisotropy;
+    ci.maxAnisotropy = ci.anisotropyEnable ? std::min<float>(r.max_aniso, dev.props.limits.maxSamplerAnisotropy) : 1.0f;
+    ci.minLod = r.min_lod, ci.maxLod = r.max_lod, ci.mipLodBias = r.lod_bias;
+    ci.borderColor = r.border == 1 ? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE : r.border == 2 ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK
+                                                                                         : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    return ci;
+}
+
+/// A position attribute's xyz (half or float components)
+bool position_of(const uint8_t* at, const VertexFetch& f, float out[3]) {
+    const uint32_t kind = f.code & 0xf, width = f.code >> 4 & 3;
+    for (int k = 0; k < 3; k++) {
+        if (kind == sp::VERTEX_CONVERT_HALF && width == 1) {
+            uint16_t h;
+            std::memcpy(&h, at + 2 * k, 2);
+            const uint32_t e = h >> 10 & 0x1f, m = h & 0x3ff;
+            float v = e == 0 ? std::ldexp((float)m, -24) : e == 31 ? INFINITY : std::ldexp((float)(m | 0x400), (int)e - 25);
+            out[k] = h & 0x8000 ? -v : v;
+        } else if (kind == sp::VERTEX_CONVERT_RAW && width == 2) {
+            std::memcpy(&out[k], at + 4 * k, 4);
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
 VkCompareOp compare_of(const std::string& s) {
     static const char* const n[] = {"never", "less", "equal", "lequal", "greater", "nequal", "gequal", "always"};
     for (int i = 0; i < 8; i++)
@@ -173,7 +212,7 @@ int GpuModel::texture(Assets& assets, const std::string& tname, LoadStats& st) {
     return t.id;
 }
 
-bool GpuModel::load(Device& dev, Pool& pool, Assets& assets, const std::string& rel, int slot, LoadStats& st, std::string& error) {
+bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::string& rel, int slot, LoadStats& st, std::string& error) {
     dev_ = &dev, pool_ = &pool;
     auto t0 = clk::now();
     if (!assets.bfres(rel, res_, error)) return false;
@@ -188,7 +227,7 @@ bool GpuModel::load(Device& dev, Pool& pool, Assets& assets, const std::string& 
     std::memcpy(data.map, res_.bytes().data(), res_.bytes().size());
     st.upload_ms += ms_since(t0);
 
-    const uint8_t color_types[8] = {};   // (every target float)
+    bool have_box = false;
     for (uint32_t si = 0; si < m.shapes.size(); si++) {
         const Shape& sh = m.shapes[si];
         st.shapes++;
@@ -210,29 +249,18 @@ bool GpuModel::load(Device& dev, Pool& pool, Assets& assets, const std::string& 
         d.info = sel.model->program(d.program);
         if (sel.model->columns != std::vector<int>{0, 1}) { skip("not a vertex + fragment shading model"); continue; }
 
-        // (the program, translated once a model)
-        for (auto& [k, p] : program_keys_)
-            if (k.first == d.model && k.second == d.program) d.prog = p;
-        if (!d.prog) {
+        // (the program: translated once a run)
+        {
             t0 = clk::now();
-            const std::vector<StageBinary> stages = d.model->stages(d.program);
-            auto p = std::make_unique<Program>();
+            bool fresh = false;
             std::string why;
-            if (stages.size() != 2 || !translate_program(dev, pool, stages[0], stages[1], color_types, *p, why)) {
-                st.translate_ms += ms_since(t0);
-                skip("program " + std::to_string(d.program) + " not translated: " + (why.empty() ? "not two stages" : why));
-                continue;
-            }
+            d.prog = programs.get(dev, pool, *d.model, d.program, fresh, why);
             st.translate_ms += ms_since(t0);
-            if (!p->skip.empty()) {
-                skip("program " + std::to_string(d.program) + ": " + p->skip);
-                destroy_program(dev, *p);
+            (fresh ? st.programs : st.programs_cached)++;
+            if (!d.prog) {
+                skip("program " + std::to_string(d.program) + ": " + why);
                 continue;
             }
-            d.prog = p.get();
-            program_keys_.push_back({{d.model, d.program}, p.get()});
-            programs_.push_back(std::move(p));
-            st.programs++;
         }
 
         // (vertex fetch: per shader attribute, its location, the vertex attribute the material assigns to it)
@@ -252,6 +280,17 @@ bool GpuModel::load(Device& dev, Pool& pool, Assets& assets, const std::string& 
                 f.stride = vb.bufs[va.buffer].stride, f.data_off = vb.bufs[va.buffer].data_off;
             }
         }
+        if (const VertexFetch& p0 = d.fetch[0]; p0.present)   // (location 0 is _p0, the position)
+            for (uint32_t v = 0; v < vb.vertex_count; v++) {
+                const uint8_t* at = res_.bytes().data() + p0.data_off + (uint64_t)v * p0.stride + p0.offset;
+                float pos[3];
+                if (!position_of(at, p0, pos)) break;
+                for (int k = 0; k < 3; k++) {
+                    box_lo[k] = have_box ? std::min(box_lo[k], pos[k]) : pos[k];
+                    box_hi[k] = have_box ? std::max(box_hi[k], pos[k]) : pos[k];
+                }
+                have_box = true;
+            }
         d.index_off = mesh.index_off, d.index_count = mesh.index_count, d.first_vertex = mesh.first_vertex;
         d.index_type = mesh.index_format == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
 
@@ -262,6 +301,7 @@ bool GpuModel::load(Device& dev, Pool& pool, Assets& assets, const std::string& 
         t0 = clk::now();
         d.sampler_image.assign(d.model->samplers.size(), -1);
         d.sampler_neutral.assign(d.model->samplers.size(), -1);
+        d.sampler_id.assign(d.model->samplers.size(), 0);
         for (size_t s = 0; s < d.model->samplers.size(); s++) {
             bool used = false;
             for (int32_t l : d.info.samplers[s]) used |= l >= 0;
@@ -280,6 +320,7 @@ bool GpuModel::load(Device& dev, Pool& pool, Assets& assets, const std::string& 
                 continue;
             }
             d.sampler_image[s] = texture(assets, mat.textures[idx], st);
+            if ((size_t)idx < mat.sampler_recs.size()) d.sampler_id[s] = std::max(0, pool.add_sampler(sampler_of(mat.sampler_recs[idx], dev)));
         }
         st.textures_ms += ms_since(t0);
 
@@ -308,8 +349,7 @@ void GpuModel::unload() {
         dev_->free_image(t.image);
     }
     textures_.clear();
-    for (auto& p : programs_) destroy_program(*dev_, *p);
-    programs_.clear(), program_keys_.clear(), draws.clear();
+    draws.clear();
     dev_->free_buffer(data);
     res_ = Bfres();
     dev_ = nullptr;

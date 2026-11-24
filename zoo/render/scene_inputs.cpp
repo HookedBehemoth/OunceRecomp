@@ -1,33 +1,233 @@
-// The placeholder scene inputs (scene_inputs.h). PLACEHOLDER: every byte here is a stand-in for what the engine writes.
+// The blank scene (scene_inputs.h). Every offset comes from layouts.h (generated from tools/dump/block_layouts.json);
+// every value from the notes' "neutral values for a blank scene" and the environment's must-fill list. Values the
+// notes mark inferred, or leave open, are marked GUESS below.
 #include "scene_inputs.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+
+#include "layouts.h"
 
 namespace hr {
 
-void PlaceholderScene::block(const std::string&, const DrawContext&, std::vector<uint8_t>&) {
-    // (PLACEHOLDER: zero-filled; the camera, view, environment, shape and skeleton layouts are not known yet)
+namespace {
+namespace ctx = layout::context;
+namespace env = layout::environment;
+namespace shp = layout::shape;
+
+void put(std::vector<uint8_t>& b, uint32_t off, const void* v, size_t n) {
+    if (off + n <= b.size()) std::memcpy(b.data() + off, v, n);
+}
+void putf(std::vector<uint8_t>& b, uint32_t off, std::initializer_list<float> v) {
+    uint32_t o = off;
+    for (float x : v) put(b, o, &x, 4), o += 4;
+}
+void putu(std::vector<uint8_t>& b, uint32_t off, std::initializer_list<uint32_t> v) {
+    uint32_t o = off;
+    for (uint32_t x : v) put(b, o, &x, 4), o += 4;
 }
 
-size_t PlaceholderScene::block_size(const std::string& name, size_t declared) {
-    // (the sizes the game binds, docs/graphics/pass-manifest.md: some are larger than the archive declares)
-    static const struct { const char* name; size_t bound; } kBound[] = {
-        {"gsys_context", 13568}, {"gsys_environment", 16960}, {"gsys_skeleton", 13440}, {"gsys_shape", 256},
-        {"gsys_scene_material", 240}};
-    for (const auto& b : kBound)
-        if (name == b.name) return std::max(b.bound, declared);
-    return std::max<size_t>(declared, 256);
+struct V3 {
+    float x, y, z;
+};
+V3 sub(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+V3 norm(V3 a) {
+    const float l = std::sqrt(dot(a, a));
+    return l > 0 ? V3{a.x / l, a.y / l, a.z / l} : a;
 }
 
-void PlaceholderScene::storage(const std::string&, std::vector<uint8_t>&) {
-    // (PLACEHOLDER: zero-filled)
+/// The camera's matrices, row-major, a point transformed as dot(row, (p, 1)) (blocks-camera.md m0, C)
+struct Matrices {
+    float view[12], inv_view[12], proj[16], view_proj[16];
+};
+Matrices matrices_of(const Camera& c, float aspect) {
+    Matrices m{};
+    const V3 eye{c.eye[0], c.eye[1], c.eye[2]}, tgt{c.target[0], c.target[1], c.target[2]}, up{c.up[0], c.up[1], c.up[2]};
+    const V3 z = norm(sub(eye, tgt)), x = norm(cross(up, z)), y = cross(z, x);   // (view space: +x right, +y up, -z forward)
+    const V3 axes[3] = {x, y, z};
+    for (int r = 0; r < 3; r++) {
+        m.view[4 * r + 0] = axes[r].x, m.view[4 * r + 1] = axes[r].y, m.view[4 * r + 2] = axes[r].z, m.view[4 * r + 3] = -dot(axes[r], eye);
+        m.inv_view[4 * r + 0] = x.x * (r == 0) + x.y * (r == 1) + x.z * (r == 2);
+        m.inv_view[4 * r + 1] = y.x * (r == 0) + y.y * (r == 1) + y.z * (r == 2);
+        m.inv_view[4 * r + 2] = z.x * (r == 0) + z.y * (r == 1) + z.z * (r == 2);
+    }
+    m.inv_view[3] = eye.x, m.inv_view[7] = eye.y, m.inv_view[11] = eye.z;
+    // (the projection: clip z in -w..w, NVN's depth mode the game runs with (depth_minus_w; the translated vertex stage
+    // converts it to 0..1), y up in clip space (the draw's viewport flips it)
+    const float t = std::tan(c.fovy / 2), n = c.near, f = c.far;
+    m.proj[0] = 1 / (aspect * t), m.proj[5] = 1 / t;
+    m.proj[10] = (f + n) / (n - f), m.proj[11] = 2 * f * n / (n - f);
+    m.proj[14] = -1;
+    for (int r = 0; r < 4; r++)
+        for (int col = 0; col < 4; col++) {
+            float s = 0;
+            for (int k = 0; k < 3; k++) s += m.proj[4 * r + k] * m.view[4 * k + col];
+            if (col == 3) s += m.proj[4 * r + 3];
+            m.view_proj[4 * r + col] = s;
+        }
+    return m;
+}
+}  // namespace
+
+Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill) {
+    Camera c;
+    const V3 center{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2};
+    const V3 dir = norm(V3{0.55f, 0.4f, 1.0f});   // (from the front right, a little above)
+    std::copy(&center.x, &center.x + 3, c.target);
+    // (the distance at which every corner of the box falls inside `fill` of the frame: each corner's view-space x and y
+    // against its depth)
+    c.eye[0] = center.x + dir.x, c.eye[1] = center.y + dir.y, c.eye[2] = center.z + dir.z;
+    const Matrices m = matrices_of(c, aspect);
+    const float t = std::tan(c.fovy / 2) * fill;
+    float dist = 0, r2 = 0;
+    for (int i = 0; i < 8; i++) {
+        const V3 p{i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]};
+        const V3 q = sub(p, center);
+        r2 = std::max(r2, dot(q, q));
+        // (view-space offset from the target, the camera's axes are the view rows)
+        const float vx = m.view[0] * q.x + m.view[1] * q.y + m.view[2] * q.z;
+        const float vy = m.view[4] * q.x + m.view[5] * q.y + m.view[6] * q.z;
+        const float vz = m.view[8] * q.x + m.view[9] * q.y + m.view[10] * q.z;   // (+: towards the camera)
+        dist = std::max({dist, std::fabs(vx) / (aspect * t) + vz, std::fabs(vy) / t + vz});
+    }
+    const float r = std::sqrt(r2);
+    dist = std::max(dist, r * 1.05f);
+    c.eye[0] = center.x + dir.x * dist, c.eye[1] = center.y + dir.y * dist, c.eye[2] = center.z + dir.z * dist;
+    c.near = std::max(dist - 2 * r, dist * 0.01f), c.far = dist + 2 * r;
+    return c;
 }
 
-size_t PlaceholderScene::storage_size(const std::string&) { return 64 * 1024; }
-
-Neutral PlaceholderScene::system_texture(const std::string&) {
-    return Neutral::White;   // (PLACEHOLDER: the G-buffer, shadow, projection and cube-map textures)
+size_t BlankScene::block_size(const UniformBlock& blk) {
+    if (blk.name == "gsys_context") return ctx::kBound;
+    if (blk.name == "gsys_environment") return env::kBound;
+    if (blk.name == "gsys_shape") return shp::kBound;
+    if (blk.name == "gsys_skeleton") return 13440;   // (the palette the game binds, pass-manifest.md)
+    return std::max<size_t>(blk.size, 256);
 }
+
+void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) {
+    if (blk.name == "gsys_context") return context(f, out);
+    if (blk.name == "gsys_environment") return environment(out);
+    if (blk.name == "gsys_shape") {   // (the world matrix, and zeros: record index and flags 0 skip the storage lookups)
+        put(out, shp::world__world, d.world, sizeof d.world);
+        return;
+    }
+    if (blk.name == "gsys_scene_material") {   // (c7: the neutrals by the archive's member names; the rest 0)
+        for (const layout::NamedValue& v : layout::kSceneMaterialNeutral)
+            for (const BlockMember& m : blk.members)
+                if (m.name == v.name && m.offset >= 0) put(out, (uint32_t)m.offset, &v.value, 4);
+        return;
+    }
+    // (gsys_skeleton and the rest: zeros. GUESS: a static shape reads no palette)
+}
+
+void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const {
+    const float aspect = (float)f.width / (float)f.height;
+    const Matrices m = matrices_of(camera, aspect);
+    // m0 and m4 (last frame's m0: a static camera)
+    for (uint32_t base : {ctx::matrices, ctx::prev_matrices}) {
+        put(out, base - ctx::matrices + ctx::matrices__view, m.view, sizeof m.view);
+        put(out, base - ctx::matrices + ctx::matrices__view_proj, m.view_proj, sizeof m.view_proj);
+        put(out, base - ctx::matrices + ctx::matrices__proj, m.proj, sizeof m.proj);
+        put(out, base - ctx::matrices + ctx::matrices__inv_view, m.inv_view, sizeof m.inv_view);
+    }
+    // m1: depth and projection scalars
+    const float n = camera.near, fa = camera.far, t = std::tan(camera.fovy / 2), a = aspect;
+    putf(out, ctx::depth_params__near, {n});
+    putf(out, ctx::depth_params__far, {fa});
+    putf(out, ctx::depth_params__near_over_far, {n / fa});
+    putf(out, ctx::depth_params__one_minus_near_over_far, {1 - n / fa});
+    putf(out, ctx::depth_params__inv_far_minus_near, {1 / (fa - n)});
+    putf(out, ctx::depth_params__near_over_far_minus_near, {n / (fa - n)});
+    putf(out, ctx::depth_params__aspect, {a});
+    putf(out, ctx::depth_params__inv_aspect, {1 / a});
+    putf(out, ctx::depth_params__far_minus_near, {fa - n});
+    putf(out, ctx::depth_params__inv_one_minus_near_over_far, {1 / (1 - n / fa)});
+    putf(out, ctx::depth_params__minus_one_or_inv_range, {-1.0f});   // (GUESS: the global g_84e9f6c0 taken as 0)
+    putf(out, ctx::depth_params__inv_tan_half_fov_x, {1 / (a * t)});
+    putf(out, ctx::depth_params__tan_half_fov_x, {a * t});
+    putf(out, ctx::depth_params__tan_half_fov_y, {t});
+    putf(out, ctx::depth_params__fovy, {camera.fovy});
+    putf(out, ctx::depth_params__inv_tan_half_fov_y, {1 / t});
+    // m2: the render and output sizes (the same: no dynamic resolution); m3 their ratios
+    const float w = (float)f.width, h = (float)f.height;
+    putf(out, ctx::target_size__render_size, {w, h, 1 / w, 1 / h});
+    putf(out, ctx::target_size__output_size, {w, h, 1 / w, 1 / h});
+    putf(out, ctx::dynres_ratios, {1, 1, 1, 1});
+    // m5: the projection texture rows (0,0,0,.5), (0,0,0,.5), (0,0,0,1) twice; m6 = 0 turns both projections off
+    for (uint32_t base : {ctx::projection_tex_matrices__projection0_uvw_rows, ctx::projection_tex_matrices__projection1_uvw_rows})
+        putf(out, base, {0, 0, 0, 0.5f, 0, 0, 0, 0.5f, 0, 0, 0, 1});
+    putf(out, ctx::projection_tex_params, {0, 0, 0, 0});
+    putf(out, ctx::shadow_cascade_splits, {1e30f, 1e30f, 1e30f, 1e30f});   // (splits far beyond the scene)
+    // m12: cube decode (1, 4, 1, 1) with a black cube map
+    putf(out, ctx::cube_decode__cube_scale, {1.0f, 4.0f, 1.0f, 1.0f});
+    // m14 = 0; m15 (frame, 0); m16 (1, 0, 0, 0); m18 (0, 2.0)
+    putu(out, ctx::frame, {f.frame, 0});
+    putf(out, ctx::channel_select, {1, 0, 0, 0});
+    putf(out, ctx::view_flags__view_2ec, {2.0f});
+    // m19: the default: 16 zero bytes, a 3x4 identity, 18 x (0, 0, 0, 1)
+    putf(out, ctx::m19_default_identity + 0x10, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0});
+    for (uint32_t i = 0; i < 18; i++) putf(out, ctx::m19_default_identity + 0x40 + 16 * i, {0, 0, 0, 1});
+    // m21: the light cluster grid's defaults, a 1x1x1 grid with no words per tile: no local light
+    putu(out, ctx::light_cluster_grid__dim_y, {1, 1, 0, 0});
+    putu(out, ctx::light_cluster_grid__dim_x, {1, 1});
+    putf(out, ctx::light_cluster_grid__default_0p1, {0.1f});
+    putf(out, ctx::light_cluster_grid + 0x40, {1.0f, 1.0f});
+    putu(out, ctx::light_cluster_grid + 0x48, {1, 1});
+    putf(out, ctx::light_cluster_grid__default_10000, {10000.0f, 1.0f});
+    putf(out, ctx::light_cluster_grid__default_1000, {1000.0f, 1.0f});
+    // m22: near, far, the projection (the meshlet task stage's culling; the model stages do not read it)
+    putf(out, ctx::frustum_depth__near, {n, fa, a, 1 - n / fa});
+    put(out, ctx::frustum_depth__proj, m.proj, sizeof m.proj);
+    putf(out, ctx::frustum_depth__near_times_far, {n * fa});
+    // m23: the occlusion grid's default header
+    putu(out, ctx::occlusion_depth_grid__grid_header, {1, 1});
+    putf(out, ctx::occlusion_depth_grid__grid_scale, {1.0f, 1.0f});
+    // (m24, m25: zeros, with the shadow textures bound as lit)
+}
+
+void BlankScene::environment(std::vector<uint8_t>& out) const {
+    // (the procedural struct's defaults first, then the must-fill list, blocks-environment.md)
+    for (const layout::Word& wd : layout::kProceduralDefaults) putf(out, wd.offset, {wd.value});
+    const V3 travel = norm(V3{sun_travel[0], sun_travel[1], sun_travel[2]});
+    const float c[3] = {sun_color[0] * sun_intensity, sun_color[1] * sun_intensity, sun_color[2] * sun_intensity};
+    // m5: the world-space direction the sun's light travels (C); m2[0].direction the same (GUESS, read by few programs)
+    putf(out, env::dir0_view_vector__dir0_world_travel, {travel.x, travel.y, travel.z});
+    putf(out, env::directional_lights__direction, {travel.x, travel.y, travel.z, sun_intensity});
+    putf(out, env::directional_lights__color_x_intensity, {c[0], c[1], c[2], 1});
+    putf(out, env::directional_lights__color_x_intensity_b, {c[0], c[1], c[2], 1});
+    putf(out, env::ambient_light__color_x_intensity, {0, 0, 0, 1});
+    // (no probe SH, no ambient blend, no fog, no volume, no local lights)
+    putf(out, env::must_fill_0x384, {0});   // (900: the probe SH weight)
+    putf(out, env::procedural__ambient_blend, {0, 0});   // (1088, 1092)
+    putf(out, env::procedural__fog_a_start, {1e30f, 0, 1e30f, 0});   // (GUESS: start far, scale 0, the fades' sign unchecked)
+    putf(out, env::procedural__fog_c_start, {1e30f, 0, 1e30f, 0});
+    putf(out, env::procedural__sh_l0_scale, {0, 0});
+    putf(out, env::must_fill_0x444, {0});
+    putf(out, env::procedural__cube_lod_scale, {0.0f});   // (the 1x1 cube's mip count - 1)
+    putu(out, env::procedural__max_lights_per_tile, {0});
+    // (the hemisphere ambient: albedo x lerp(ground, sky, 0.5 + 0.5 N.y))
+    putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2]});
+    putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2]});
+}
+
+size_t BlankScene::storage_size(const std::string& name) {
+    return name == "gsys_user1" ? 192 : 64 * 1024;   // (gsys_user1: the per-draw probe record, 192 bytes)
+}
+void BlankScene::storage(const std::string&, std::vector<uint8_t>&) {
+    // (zeros: gsys_view_proj_data's tile lists hold no light; gsys_user1's probe terms are weighted 0 by env 900)
+}
+
+Neutral BlankScene::system_texture(const std::string& sampler) {
+    for (const layout::SystemTexture& s : layout::kSystemTextures)
+        if (sampler == s.name) return (Neutral)s.neutral;
+    return Neutral::Black;   // (GUESS: a name the table lacks (slots 30, 31: the lightmaps))
+}
+
+static_assert((int)Neutral::Depth1 == (int)layout::SystemNeutral::Depth1 && (int)Neutral::FlatNormal == (int)layout::SystemNeutral::FlatNormal,
+              "the neutral kinds in the generated table's order");
 
 }  // namespace hr

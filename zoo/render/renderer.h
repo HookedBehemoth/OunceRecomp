@@ -22,7 +22,7 @@ struct TargetDesc {
     uint32_t width = 640, height = 360;
     VkFormat color = VK_FORMAT_B10G11R11_UFLOAT_PACK32, depth = VK_FORMAT_D32_SFLOAT;
     VkFormat present = VK_FORMAT_R8G8B8A8_UNORM;
-    float clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    float clear[4] = {0.02f, 0.02f, 0.03f, 1.0f};
 };
 
 struct FrameStats {
@@ -30,27 +30,38 @@ struct FrameStats {
     uint32_t draws = 0;
 };
 
+/// The presented frame: RGBA8 rows, and per pixel whether a draw wrote its depth (the coverage)
+struct Presented {
+    std::vector<uint8_t> rgba;
+    std::vector<uint8_t> covered;   // (1: the depth differs from the cleared depth)
+    size_t covered_pixels = 0;
+};
+
 class Renderer {
 public:
     bool create(Device& dev, const TargetDesc& t, std::string& error);
     void destroy();
     Pool& pool() { return pool_; }
+    ProgramCache& programs() { return programs_; }
 
     /// One frame of the models' draws
     bool render(const std::vector<const GpuModel*>& models, SceneInputs& scene, FrameStats& st, std::string& error);
     /// The last frame presented: RGBA8, width x height, rows packed
-    bool present(std::vector<uint8_t>& rgba, std::string& error);
+    bool present(Presented& out, std::string& error);
     const TargetDesc& target() const { return t_; }
 
 private:
     Device* dev_ = nullptr;
     Pool pool_;
+    ProgramCache programs_;
+    uint32_t frame_ = 0;
+    float clear_depth_ = 1.0f;
     TargetDesc t_;
     Image color_, depth_, present_;
     VkImageView color_view_ = VK_NULL_HANDLE, depth_view_ = VK_NULL_HANDLE;
-    Buffer arena_, readback_;
+    Buffer arena_, readback_, depth_readback_;
     uint64_t arena_guest_ = 0;   // (the arena's guest range in the window table: storage buffers live in it)
-    Image neutral_[(int)Neutral::Count];
+    Image neutral_[(int)Neutral::Count], neutral3d_[(int)Neutral::Count];
     int neutral_id_[(int)Neutral::Count] = {};
     VkQueryPool query_ = VK_NULL_HANDLE;
     bool targets_fresh_ = true;

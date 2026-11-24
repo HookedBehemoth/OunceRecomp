@@ -307,4 +307,30 @@ void destroy_program(Device& dev, Program& p) {
         if (s->object) dev.vkDestroyShaderEXT(dev.device, s->object, nullptr), s->object = VK_NULL_HANDLE;
 }
 
+const Program* ProgramCache::get(Device& dev, const Pool& pool, const ShadingModel& sm, uint32_t program, bool& fresh, std::string& why) {
+    fresh = false;
+    for (const auto& e : programs_)
+        if (e->sm == &sm && e->program == program) return why = e->why, e->why.empty() ? &e->p : nullptr;
+    fresh = true;
+    auto e = std::make_unique<Entry>();
+    e->sm = &sm, e->program = program;
+    const std::vector<StageBinary> stages = sm.stages(program);
+    const uint8_t color_types[8] = {};   // (every target float)
+    if (stages.size() != 2) e->why = "not two stages";
+    else if (!translate_program(dev, pool, stages[0], stages[1], color_types, e->p, e->why)) {
+        if (e->why.empty()) e->why = "not translated";
+    } else if (!e->p.skip.empty()) {
+        e->why = e->p.skip;
+        destroy_program(dev, e->p);
+    }
+    why = e->why;
+    programs_.push_back(std::move(e));
+    return why.empty() ? &programs_.back()->p : nullptr;
+}
+
+void ProgramCache::clear(Device& dev) {
+    for (auto& e : programs_) destroy_program(dev, e->p);
+    programs_.clear();
+}
+
 }  // namespace hr

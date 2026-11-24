@@ -57,7 +57,9 @@ bool Pool::create(Device& dev, std::string& error) {
         si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.maxLod = VK_LOD_CLAMP_NONE;
-        si.compareEnable = cmp, si.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+        // (GUESS, blocks-environment.md: the system shadow textures are read through the default sampler; its compare
+        // twin compares ALWAYS, so a cascade lookup reads "lit" whatever the neutral depth holds)
+        si.compareEnable = cmp, si.compareOp = VK_COMPARE_OP_ALWAYS;
         if (vkCreateSampler(dev.device, &si, nullptr, &samplers_[cmp]) != VK_SUCCESS) return error = "the default sampler", false;
     }
     std::vector<VkDescriptorImageInfo> infos(sp::kPoolSlots, VkDescriptorImageInfo{VK_NULL_HANDLE, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL});
@@ -88,6 +90,8 @@ void Pool::destroy() {
     for (size_t i = 0; i < slots_.size(); i++)
         for (VkImageView v : slots_[i].views) vkDestroyImageView(dev_->device, v, nullptr);
     slots_.clear();
+    for (VkSampler s : sampler_objects_) vkDestroySampler(dev_->device, s, nullptr);
+    sampler_objects_.clear(), sampler_keys_.clear();
     dev_->free_buffer(table_), dev_->free_buffer(null_);
     for (VkSampler& s : samplers_)
         if (s) vkDestroySampler(dev_->device, s, nullptr), s = VK_NULL_HANDLE;
@@ -109,37 +113,77 @@ void Pool::push(VkCommandBuffer cb, const void* data, uint32_t bytes) const {
     vkCmdPushConstants(cb, pipe_layout_, VK_SHADER_STAGE_ALL, 0, bytes, data);
 }
 
-int Pool::add_image(VkImage image, VkFormat format, uint32_t layers, uint32_t mips, VkComponentMapping swizzle, bool cube) {
+int Pool::add_image(VkImage image, VkFormat format, uint32_t layers, uint32_t mips, VkComponentMapping swizzle, bool cube,
+                    VkImage image3d, VkFormat format3d) {
     int id = -1;
     for (size_t i = 0; i < slots_.size() && id < 0; i++)
         if (!slots_[i].used) id = (int)i;
     if (id < 0) return -1;
     Slot& s = slots_[id];
     s.used = true;
+    const bool depth = format == VK_FORMAT_D32_SFLOAT || format == VK_FORMAT_D16_UNORM || format == VK_FORMAT_D24_UNORM_S8_UINT ||
+                       format == VK_FORMAT_D32_SFLOAT_S8_UINT;
     std::vector<VkWriteDescriptorSet> w;
     std::vector<VkDescriptorImageInfo> infos;
-    infos.reserve(4);
-    for (VkImageViewType vt : kViews) {
-        const bool is_cube = vt == VK_IMAGE_VIEW_TYPE_CUBE || vt == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY;
-        if (is_cube && (!cube || layers % 6)) continue;
+    infos.reserve(8);
+    auto view = [&](VkImage im, VkImageViewType vt, VkFormat f, VkImageAspectFlags aspect, uint32_t n) {
         VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
-        vi.image = image, vi.viewType = vt, vi.format = format, vi.components = swizzle;
-        vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, mips, 0, vt == VK_IMAGE_VIEW_TYPE_2D ? 1 : vt == VK_IMAGE_VIEW_TYPE_CUBE ? 6 : layers};
+        vi.image = im, vi.viewType = vt, vi.format = f, vi.components = swizzle;
+        vi.subresourceRange = {aspect, 0, vt == VK_IMAGE_VIEW_TYPE_3D ? 1 : mips, 0, n};
         VkImageView v;
-        if (vkCreateImageView(dev_->device, &vi, nullptr, &v) != VK_SUCCESS) continue;
+        if (vkCreateImageView(dev_->device, &vi, nullptr, &v) != VK_SUCCESS) return;
         s.views.push_back(v);
         infos.push_back({VK_NULL_HANDLE, v, VK_IMAGE_LAYOUT_GENERAL});
         w.push_back({VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, sp::kPoolSampledBinding + (uint32_t)vt, (uint32_t)id, 1,
                      VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &infos.back(), nullptr, nullptr});
+    };
+    for (VkImageViewType vt : kViews) {
+        const bool is_cube = vt == VK_IMAGE_VIEW_TYPE_CUBE || vt == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY;
+        if (is_cube && (!cube || layers % 6)) continue;
+        view(image, vt, format, depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT,
+             vt == VK_IMAGE_VIEW_TYPE_2D ? 1 : vt == VK_IMAGE_VIEW_TYPE_CUBE ? 6 : layers);
     }
+    if (image3d) view(image3d, VK_IMAGE_VIEW_TYPE_3D, format3d, VK_IMAGE_ASPECT_COLOR_BIT, 1);
     vkUpdateDescriptorSets(dev_->device, (uint32_t)w.size(), w.data(), 0, nullptr);
     return id;
+}
+
+int Pool::add_sampler(const VkSamplerCreateInfo& ci) {
+    auto same = [](const VkSamplerCreateInfo& a, const VkSamplerCreateInfo& b) {
+        return a.magFilter == b.magFilter && a.minFilter == b.minFilter && a.mipmapMode == b.mipmapMode && a.addressModeU == b.addressModeU &&
+               a.addressModeV == b.addressModeV && a.addressModeW == b.addressModeW && a.mipLodBias == b.mipLodBias &&
+               a.anisotropyEnable == b.anisotropyEnable && a.maxAnisotropy == b.maxAnisotropy && a.minLod == b.minLod && a.maxLod == b.maxLod &&
+               a.borderColor == b.borderColor;
+    };
+    for (size_t i = 0; i < sampler_keys_.size(); i++)
+        if (same(sampler_keys_[i], ci)) return (int)i + 1;
+    const uint32_t id = (uint32_t)sampler_keys_.size() + 1;
+    if (id >= sp::kPoolSamplers) return -1;
+    VkSampler objs[2];
+    for (int cmp = 0; cmp < 2; cmp++) {
+        VkSamplerCreateInfo c = ci;
+        c.pNext = nullptr;
+        c.compareEnable = cmp, c.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+        if (vkCreateSampler(dev_->device, &c, nullptr, &objs[cmp]) != VK_SUCCESS) {
+            if (cmp) vkDestroySampler(dev_->device, objs[0], nullptr);
+            return -1;
+        }
+    }
+    VkDescriptorImageInfo info[2] = {{objs[0], VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL}, {objs[1], VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL}};
+    VkWriteDescriptorSet w[2] = {
+        {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, sp::kPoolSamplerBinding, id, 1, VK_DESCRIPTOR_TYPE_SAMPLER, &info[0], nullptr, nullptr},
+        {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, sp::kPoolCompareSamplerBinding, id, 1, VK_DESCRIPTOR_TYPE_SAMPLER, &info[1], nullptr, nullptr}};
+    vkUpdateDescriptorSets(dev_->device, 2, w, 0, nullptr);
+    sampler_keys_.push_back(ci);
+    sampler_objects_.push_back(objs[0]), sampler_objects_.push_back(objs[1]);
+    return (int)id;
 }
 
 void Pool::write_null(int id) {
     VkDescriptorImageInfo info{VK_NULL_HANDLE, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL};
     std::vector<VkWriteDescriptorSet> w;
-    for (VkImageViewType vt : kViews)
+    for (VkImageViewType vt : {VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_VIEW_TYPE_2D_ARRAY, VK_IMAGE_VIEW_TYPE_CUBE, VK_IMAGE_VIEW_TYPE_CUBE_ARRAY,
+                               VK_IMAGE_VIEW_TYPE_3D})
         w.push_back({VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, sp::kPoolSampledBinding + (uint32_t)vt, (uint32_t)id, 1,
                      VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &info, nullptr, nullptr});
     vkUpdateDescriptorSets(dev_->device, (uint32_t)w.size(), w.data(), 0, nullptr);

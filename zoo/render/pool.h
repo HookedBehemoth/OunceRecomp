@@ -26,8 +26,15 @@ public:
     void push(VkCommandBuffer cb, const void* data, uint32_t bytes) const;
     uint32_t push_size() const { return push_range_.size; }
 
-    /// An image's id in the pools (its views written for every view type it can be read as); -1: the pool is full
-    int add_image(VkImage image, VkFormat format, uint32_t layers, uint32_t mips, VkComponentMapping swizzle, bool cube);
+    /// An image's id in the pools (its views written for every view type it can be read as: 2D, 2D array, and cube and
+    /// cube array when cube; a depth format through its depth aspect); image3d, when given, is what the same id reads as
+    /// a 3D texture. -1: the pool is full
+    int add_image(VkImage image, VkFormat format, uint32_t layers, uint32_t mips, VkComponentMapping swizzle, bool cube,
+                  VkImage image3d = VK_NULL_HANDLE, VkFormat format3d = VK_FORMAT_UNDEFINED);
+    /// A sampler's id (its plain entry and its depth-compare twin, compare less-or-equal); equal ones share an id; 0 the
+    /// default (linear, repeat; its twin compares ALWAYS). -1: the pool is full
+    int add_sampler(const VkSamplerCreateInfo& ci);
+    uint32_t samplers_in_use() const { return (uint32_t)sampler_keys_.size(); }
     /// The id's entries null again, its views destroyed (after the GPU is done with them)
     void remove_image(int id);
     /// A handle a shader reads: image id and the default sampler (id 0)
@@ -49,7 +56,9 @@ private:
     VkDescriptorPool desc_pool_ = VK_NULL_HANDLE;
     VkDescriptorSet set_ = VK_NULL_HANDLE;
     VkPushConstantRange push_range_{VK_SHADER_STAGE_ALL, 0, 0};
-    VkSampler samplers_[2] = {};   // (plain, depth compare)
+    VkSampler samplers_[2] = {};   // (the default: plain, depth compare)
+    std::vector<VkSamplerCreateInfo> sampler_keys_;   // (id - 1)
+    std::vector<VkSampler> sampler_objects_;
     struct Slot {
         bool used = false;
         std::vector<VkImageView> views;

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -38,5 +39,23 @@ uint64_t stage_key(const StageBinary& s);
 bool translate_program(Device& dev, const Pool& pool, const StageBinary& vs, const StageBinary& fs, const uint8_t color_types[8],
                        Program& out, std::string& error);
 void destroy_program(Device& dev, Program& p);
+
+/// Translated programs kept across models, by (shading model, program index): a program is translated once a run
+class ProgramCache {
+public:
+    /// The program, translated now if not kept (fresh); null: not translated or not drawable (why)
+    const Program* get(Device& dev, const Pool& pool, const ShadingModel& sm, uint32_t program, bool& fresh, std::string& why);
+    void clear(Device& dev);
+    size_t size() const { return programs_.size(); }
+
+private:
+    struct Entry {
+        const ShadingModel* sm;
+        uint32_t program;
+        Program p;
+        std::string why;   // (non-empty: failed, and why)
+    };
+    std::vector<std::unique_ptr<Entry>> programs_;
+};
 
 }  // namespace hr

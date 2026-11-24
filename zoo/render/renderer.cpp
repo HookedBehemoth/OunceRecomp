@@ -64,7 +64,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         return dev.make_image(ci, out);
     };
     if (!image(t.color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, color_) ||
-        !image(t.depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depth_) ||
+        !image(t.depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, depth_) ||
         !image(t.present, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, present_))
         return error = "the targets", false;
     VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
@@ -74,24 +74,43 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
     vi.image = depth_.image, vi.format = t.depth, vi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
     if (vkCreateImageView(dev.device, &vi, nullptr, &depth_view_) != VK_SUCCESS) return error = "the depth view", false;
     if (!dev.make_buffer(kArena, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, arena_) ||
-        !dev.make_buffer((VkDeviceSize)t.width * t.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, readback_, true))
+        !dev.make_buffer((VkDeviceSize)t.width * t.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, readback_, true) ||
+        !dev.make_buffer((VkDeviceSize)t.width * t.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, depth_readback_, true))
         return error = "the arena", false;
     arena_guest_ = pool_.map_storage(arena_);
 
-    // (the neutral textures: 1x1, 6 layers so that cube views read them too)
-    static const VkClearColorValue kNeutral[(int)Neutral::Count] = {{{1, 1, 1, 1}}, {{0, 0, 0, 0}}, {{0.5f, 0.5f, 1, 1}}};
+    // (the neutral textures: 1x1, 6 layers so that cube views read them too, and a 1x1x1 3D twin; Depth1 a D32 depth of
+    // 1.0, which depth-compare lookups can read, and whose plain reads give 1.0 in .x)
+    static const VkClearColorValue kNeutral[(int)Neutral::Count] = {{{1, 1, 1, 1}}, {{0, 0, 0, 0}}, {{0.5f, 0.5f, 1, 0}}, {{1, 0, 0, 1}}};
     for (int i = 0; i < (int)Neutral::Count; i++) {
-        if (!image(VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, neutral_[i], 6, 1, 1, true))
+        const bool depth = i == (int)Neutral::Depth1;
+        const VkFormat f = depth ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
+        if (!image(f, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, neutral_[i], 6, 1, 1, true))
             return error = "the neutral textures", false;
+        VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        ci.imageType = VK_IMAGE_TYPE_3D, ci.format = VK_FORMAT_R32G32B32A32_SFLOAT, ci.extent = {1, 1, 1};
+        ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        if (!dev.make_image(ci, neutral3d_[i])) return error = "the neutral 3D textures", false;
         dev.run([&](VkCommandBuffer cb) {
-            barrier(cb, neutral_[i].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                    VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 6};
-            vkCmdClearColorImage(cb, neutral_[i].image, VK_IMAGE_LAYOUT_GENERAL, &kNeutral[i], 1, &r);
-            barrier(cb, neutral_[i].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
-                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            const VkImageAspectFlags aspect = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+            for (VkImage im : {neutral_[i].image, neutral3d_[i].image}) {
+                const bool is3d = im == neutral3d_[i].image;
+                const VkImageAspectFlags a = is3d ? VK_IMAGE_ASPECT_COLOR_BIT : aspect;
+                barrier(cb, im, a, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                const VkImageSubresourceRange r{a, 0, 1, 0, is3d ? 1u : 6u};
+                if (!is3d && depth) {
+                    const VkClearDepthStencilValue one{1.0f, 0};
+                    vkCmdClearDepthStencilImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &one, 1, &r);
+                } else {
+                    vkCmdClearColorImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &kNeutral[i], 1, &r);
+                }
+                barrier(cb, im, a, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            }
         });
-        neutral_id_[i] = pool_.add_image(neutral_[i].image, VK_FORMAT_R8G8B8A8_UNORM, 6, 1, {}, true);
+        neutral_id_[i] = pool_.add_image(neutral_[i].image, f, 6, 1, {}, true, neutral3d_[i].image, VK_FORMAT_R32G32B32A32_SFLOAT);
     }
     VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     qi.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS, qi.queryCount = 1;
@@ -105,9 +124,11 @@ void Renderer::destroy() {
     if (!dev_) return;
     vkDeviceWaitIdle(dev_->device);
     if (query_) vkDestroyQueryPool(dev_->device, query_, nullptr);
-    for (int i = 0; i < (int)Neutral::Count; i++) pool_.remove_image(neutral_id_[i]), dev_->free_image(neutral_[i]);
+    programs_.clear(*dev_);
+    for (int i = 0; i < (int)Neutral::Count; i++)
+        pool_.remove_image(neutral_id_[i]), dev_->free_image(neutral_[i]), dev_->free_image(neutral3d_[i]);
     if (arena_.buffer) pool_.unmap_storage(arena_guest_, arena_.size);
-    dev_->free_buffer(arena_), dev_->free_buffer(readback_);
+    dev_->free_buffer(arena_), dev_->free_buffer(readback_), dev_->free_buffer(depth_readback_);
     if (color_view_) vkDestroyImageView(dev_->device, color_view_, nullptr);
     if (depth_view_) vkDestroyImageView(dev_->device, depth_view_, nullptr);
     dev_->free_image(color_), dev_->free_image(depth_), dev_->free_image(present_);
@@ -125,7 +146,7 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
         barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, from_c, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-                VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0,
                 VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
         targets_fresh_ = false;
@@ -144,7 +165,8 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
         std::memcpy(ca.clearValue.color.float32, t_.clear, sizeof t_.clear);
         VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         da.imageView = depth_view_, da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-        da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        clear_depth_ = clear_depth;
         da.clearValue.depthStencil = {clear_depth, 0};
         VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
         ri.renderArea = {{0, 0}, {t_.width, t_.height}};
@@ -190,7 +212,9 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
 
         for (const GpuModel* m : models)
             for (const Draw& d : m->draws) {
-                const DrawContext ctx{&m->name, d.shape};
+                DrawContext ctx;
+                ctx.model = &m->name, ctx.shape = d.shape;
+                const FrameContext fc{t_.width, t_.height, frame_};
                 const Program& p = *d.prog;
                 uint8_t push[kPushBytes] = {};
                 const float one = 1.0f;
@@ -225,7 +249,7 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
                         int id = d.sampler_image[j];
                         if (id < 0)
                             id = neutral_id_[(int)(d.sampler_neutral[j] >= 0 ? scene.system_texture(d.model->samplers[j]) : Neutral::White)];
-                        const uint32_t h = Pool::handle(id);
+                        const uint32_t h = Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0);
                         std::memcpy(c2.map + 0x20 + 8 * L, &h, 4);
                     }
                     for (size_t j = 0; j < d.info.blocks.size(); j++) {   // (uniform block at location L: c(3 + L))
@@ -235,8 +259,8 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
                         std::vector<uint8_t> bytes;
                         if (blk.name == "gsys_material") bytes = d.material;
                         else if (blk.size) {
-                            bytes.assign(scene.block_size(blk.name, blk.size), 0);
-                            scene.block(blk.name, ctx, bytes);
+                            bytes.assign(scene.block_size(blk), 0);
+                            scene.block(blk, fc, ctx, bytes);
                         }
                         if (bytes.empty()) continue;
                         uint32_t used = 0;
@@ -310,7 +334,11 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
         barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                 VK_ACCESS_2_TRANSFER_READ_BIT);
+        barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_READ_BIT);
     });
+    frame_++;
     if (!ok) return error = "the frame's submission failed", false;
     if (arena.full) return error = "the frame's arena overflowed", false;
     if (query_) {
@@ -321,7 +349,7 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
     return true;
 }
 
-bool Renderer::present(std::vector<uint8_t>& rgba, std::string& error) {
+bool Renderer::present(Presented& out, std::string& error) {
     if (targets_fresh_) return error = "nothing rendered", false;
     const bool ok = dev_->run([&](VkCommandBuffer cb) {
         barrier(cb, present_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
@@ -336,6 +364,8 @@ bool Renderer::present(std::vector<uint8_t>& rgba, std::string& error) {
         c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         c.imageExtent = {t_.width, t_.height, 1};
         vkCmdCopyImageToBuffer(cb, present_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback_.buffer, 1, &c);
+        c.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        vkCmdCopyImageToBuffer(cb, depth_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, depth_readback_.buffer, 1, &c);
         VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
         mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         mb.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
@@ -345,7 +375,13 @@ bool Renderer::present(std::vector<uint8_t>& rgba, std::string& error) {
     });
     if (!ok) return error = "the present's submission failed", false;
     vmaInvalidateAllocation(dev_->vma, readback_.alloc, 0, VK_WHOLE_SIZE);
-    rgba.assign(readback_.map, readback_.map + (size_t)t_.width * t_.height * 4);
+    vmaInvalidateAllocation(dev_->vma, depth_readback_.alloc, 0, VK_WHOLE_SIZE);
+    const size_t n = (size_t)t_.width * t_.height;
+    out.rgba.assign(readback_.map, readback_.map + n * 4);
+    out.covered.assign(n, 0);
+    out.covered_pixels = 0;
+    const float* depth = (const float*)depth_readback_.map;
+    for (size_t i = 0; i < n; i++) out.covered_pixels += out.covered[i] = depth[i] != clear_depth_;
     return true;
 }
 
