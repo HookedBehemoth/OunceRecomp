@@ -3,6 +3,8 @@
  "captures": {
   "sage": "work/oot/runs/blocks_sage (present 1500)",
   "kokiri": "work/oot/runs/blocks_kokiri (present 1500)",
+  "sage_U": "work/oot/runs/blocks2_sage (present 1500, RegisterUBO as type U, drawlog with bc)",
+  "kokiri_U": "work/oot/runs/blocks2_kokiri",
   "gpu_order": "work/oot/runs/manifest/pstats.csv (Kokiri, GPU timestamps)"
  },
  "conventions": {
@@ -13,7 +15,7 @@
    "lin_clamp": "min LINEAR(1) mag LINEAR(1) wrap CLAMP_TO_EDGE(7)",
    "near_clamp": "min NEAREST(0) mag NEAREST(0) wrap CLAMP_TO_EDGE(7)"
   },
-  "register_ubo": "blocks named RegisterUBO live in agl's 64 KB inline-update buffer (0x623d0000 in both captures): the game writes them with UpdateUniformBuffer in the command stream, so blockdump.bin holds zeros there. Their values are NOT captured.",
+  "register_ubo": "blocks named RegisterUBO live in agl's 64 KB inline-update buffer (0x623d0000), written by UpdateUniformBuffer packets; one register file shared by all agl passes (each pass updates its own members, the rest keep earlier values). Captured as blockdump type U in work/oot/runs/blocks2_sage and blocks2_kokiri (debug.blockdump dumps the list's shadow with the updates applied).",
   "confidence": "C confirmed (reflection, capture bytes, code), I inferred"
  },
  "scene_colour": {
@@ -292,7 +294,42 @@
     "target": "480x270 vk122",
     "source": "scene colour, lin_clamp",
     "draw": "6 indices (quad)",
-    "blocks": "c3 RegisterUBO (cTexSize +0x00, uProjViewWorld +0x20), inline"
+    "blocks": {
+     "c3 RegisterUBO": {
+      "cTexSize +0x00": [
+       480,
+       270,
+       "1/480",
+       "1/270"
+      ],
+      "uProjViewWorld +0x20": [
+       [
+        2,
+        0,
+        0,
+        0
+       ],
+       [
+        0,
+        2,
+        0,
+        0
+       ],
+       [
+        0,
+        0,
+        0,
+        -1
+       ],
+       [
+        0,
+        0,
+        0,
+        1
+       ]
+      ]
+     }
+    }
    },
    "query": {
     "archive": "agl_technique.sharcb",
@@ -444,9 +481,23 @@
       "cTexParam": "0x80"
      },
      "read": 136,
-     "captured": "inline, not captured"
+     "captured_both": {
+      "cDepthParam": [
+       -1,
+       1,
+       0,
+       0
+      ],
+      "cTexParam": [
+       "1/3840",
+       "1/2160",
+       0,
+       0
+      ]
+     }
     }
    ],
+   "code": "4-tap box at +-cTexParam, out.a 0, z = cDepthParam.x",
    "geometry": "fullscreen triangle: 3 indices, VB 3 x 16 B (a0 RGB32F position +0, a1 fmt 0x11 texcoord +12), viewport y-flipped (vp 0,H Wx-H)"
   },
   {
@@ -486,28 +537,52 @@
    ],
    "blocks": [
     {
-     "slot": "vs c3",
+     "slot": "vs+fs c3",
      "name": "RegisterUBO",
      "members": {
+      "cParam0": "0x00",
       "cMulParam": "0x40",
       "cAddParam": "0x50",
       "cNearFarParam": "0x60",
       "cDepthParam": "0x70"
      },
-     "read": 120,
-     "captured": "inline, not captured"
-    },
-    {
-     "slot": "fs c3",
-     "name": "RegisterUBO",
-     "members": {
-      "cParam0": "0x00",
-      "cNearFarParam": "0x60"
+     "read": "vs 120, fs 104",
+     "captured_both": {
+      "cParam0": [
+       0.75,
+       1.681793,
+       5600,
+       0
+      ],
+      "cMulParam": [
+       0.0004071641,
+       0,
+       0,
+       0
+      ],
+      "cAddParam": [
+       -0.2242446,
+       0,
+       0,
+       0
+      ],
+      "cNearFarParam": [
+       10,
+       9.99996,
+       -0.9996448,
+       0
+      ],
+      "cDepthParam": [
+       -1,
+       1,
+       0,
+       0
+      ]
      },
-     "read": 104,
-     "captured": "inline, not captured"
+     "source": "same in both scenes, no palette match: constants (I)"
     }
    ],
+   "code": "z = clamp(cNearFarParam.z, cDepthParam.x, .y); viewZ = 1/(cNearFarParam.x - depth*cNearFarParam.y); t = sat(viewZ*cMulParam.x + cAddParam.x) (0 at 550.75, 1 at 3006.75); lod = log2(t*(cParam0.y-1)+1)-1, bicubic fetch",
    "geometry": "fullscreen triangle: 3 indices, VB 3 x 16 B (a0 RGB32F position +0, a1 fmt 0x11 texcoord +12), viewport y-flipped (vp 0,H Wx-H)",
    "zoo": "optional: far-field blur only"
   },
@@ -602,7 +677,14 @@
       "cNearFarTexSize": "0x40"
      },
      "read": 80,
-     "captured": "inline, not captured"
+     "captured_both": {
+      "cNearFarTexSize": [
+       0.999996,
+       4.000016e-06,
+       "1/1920",
+       "1/1080"
+      ]
+     }
     },
     {
      "slot": "fs c3",
@@ -612,9 +694,46 @@
       "cThresholdParam": "0x10"
      },
      "read": 32,
-     "captured": "inline, not captured"
+     "captured": {
+      "sage": {
+       "cLuminanceWeight": [
+        0.2989117,
+        0.5866104,
+        0.1144779,
+        0.4
+       ],
+       "cThresholdParam": [
+        10,
+        0,
+        0.15,
+        10000
+       ]
+      },
+      "kokiri": {
+       "cLuminanceWeight": [
+        0.2989117,
+        0.5866104,
+        0.1144779,
+        0.5
+       ],
+       "cThresholdParam": [
+        10,
+        0,
+        0.1,
+        10000
+       ]
+      }
+     },
+     "source": {
+      "cLuminanceWeight.xyz": "constant (Rec.601)",
+      "cLuminanceWeight.w": "-palette BloomThreshold",
+      "cThresholdParam.x": "palette BloomClampedLuminance",
+      "cThresholdParam.z": "palette BloomIntensity",
+      "cThresholdParam.w": "constant colour clamp"
+     }
     }
    ],
+   "code": "C = min(avg4(scene.rgb), cThresholdParam.w); A = avg4(scene.a) (=1, no alpha); L = dot(C, w.xyz); f = sat(L + A*w.w) * sat(cThresholdParam.x/L) * cThresholdParam.z; out = (C*f, A*f)",
    "geometry": "fullscreen triangle: 3 indices, VB 3 x 16 B (a0 RGB32F position +0, a1 fmt 0x11 texcoord +12), viewport y-flipped (vp 0,H Wx-H)"
   },
   {
@@ -661,9 +780,10 @@
         "cGaussianParam": "0x70"
        },
        "read": 116,
-       "captured": "inline, not captured"
+       "captured_both": "(1/W, 0) of the level: 1/240, 1/120, 1/60, 1/30"
       }
-     ]
+     ],
+     "code": "5 bilinear taps at 0, +-1.3846154, +-3.2307692 texels, weights 0.2270270, 0.3162162, 0.0702703 (code constants)"
     },
     {
      "step": "gaussian y",
@@ -682,9 +802,10 @@
         "cGaussianParam": "0x70"
        },
        "read": 120,
-       "captured": "inline, not captured"
+       "captured_both": "(0, 1/H) of the level: 1/135, 1/67, 1/33, 1/16"
       }
-     ]
+     ],
+     "code": "as gaussian x, along y"
     }
    ],
    "levels": [
@@ -738,13 +859,13 @@
     "BLM_POWER": "0"
    },
    "flow": "L4 -> into L3, L3 -> into L2, L2 -> into L1 (240x135 = the bloom the tonemap reads)",
-   "blend": "en, src ONE, dst CONSTANT_COLOR, add; write mask RGB; the blend constant is not in the log",
+   "blend": "en, src ONE, dst CONSTANT_COLOR, add; write mask RGB; blend constant (1,1,1,1) in both captures (drawlog bc): plain additive",
    "textures": [
     {
      "stage": "vs",
      "loc": 0,
      "name": "cTextureAutoExposure",
-     "bound": "id 263, 4x4 agl primitive (I)"
+     "bound": "id 263 = White2D (primitive 7)"
     },
     {
      "stage": "fs",
@@ -762,7 +883,14 @@
       "cParam6": "0x80"
      },
      "read": 132,
-     "captured": "inline, not captured"
+     "captured_both": {
+      "cParam6": [
+       1,
+       0,
+       0,
+       0
+      ]
+     }
     },
     {
      "slot": "fs c3",
@@ -771,9 +899,18 @@
       "cComposeColor": "0x60"
      },
      "read": 108,
-     "captured": "inline, not captured"
+     "captured_both": {
+      "cComposeColor": [
+       1,
+       1,
+       1,
+       1
+      ]
+     }
     }
-   ]
+   ],
+   "code": "e = max(exp2(log2(|AE(0,0).w|)*cParam6.x), 1) (AE = White2D: e = 1); out.rgb = tex.rgb * cComposeColor.rgb * e",
+   "bloom_answer": "Sage Room: bloom on everywhere lit; mask f = 0.15*sat(L+0.4) for L<10, 4-level sum ~0.24-0.6 x blurred scene added before the tone curve"
   },
   {
    "order": 15,
@@ -903,7 +1040,40 @@
       "cTexSize": "0x00",
       "uProjViewWorld": "0x20"
      },
-     "captured": "inline; zoo uses scale 2 (renderer.cpp)"
+     "captured_both": {
+      "cTexSize": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "uProjViewWorld": [
+       [
+        2,
+        0,
+        0,
+        0
+       ],
+       [
+        0,
+        2,
+        0,
+        0
+       ],
+       [
+        0,
+        0,
+        0,
+        -1
+       ],
+       [
+        0,
+        0,
+        0,
+        1
+       ]
+      ]
+     }
     }
    ]
   }

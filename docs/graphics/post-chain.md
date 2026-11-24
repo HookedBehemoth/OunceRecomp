@@ -24,20 +24,24 @@ code scan, or the game's code), **I** means inferred.
     CLAMP_TO_EDGE. Every post sampler is clamp-to-edge.
   - Blend factors are Vk numbers: 1 ONE, 6 SRC_ALPHA, 7 ONE_MINUS_SRC_ALPHA, 10 CONSTANT_COLOR.
 
-### The capture gap: RegisterUBO
+### RegisterUBO: captured from the command stream
 
-Every agl post program (bloom, DOF, copies, occlusion queries) reads its parameters from a block named `RegisterUBO`
-at c3. That block lives in agl's 64 KB inline-update buffer (`0x623d0000` in both captures). The game fills it with
-`UpdateUniformBuffer` packets in the command stream, not by writing memory, so `blockdump.bin` holds **zeros** there
-(all 56 captures of that address) **C**. The member names and offsets below are therefore exact, but the values of
-these blocks are **not in the captures**.
+Every agl post program (bloom, DOF, copies) reads its parameters from a block named `RegisterUBO` at c3. That block
+lives in agl's 64 KB inline-update buffer (`0x623d0000`). The game fills it with `UpdateUniformBuffer` packets in the
+command stream, so guest memory holds zeros there; the first captures (blocks_sage, blocks_kokiri) show only zeros.
 
-The renderer already applies the packets: `shadow_of` in `renderer/vk_draw.cpp` builds the bytes a draw reads. Dumping
-that copy in the updated-buffer path of `ubo_address` when `blockdump_on()` would close the gap. It needs a renderer
-build and one run, which this slice did not do.
+`debug.blockdump` now writes such a buffer as type **`U`**: one record per draw, holding the bytes the program reads of
+the list's shadow copy with every update so far applied (renderer/vk_draw.cpp, `blockdump_draw`). The draw log ends
+each draw line with the blend constant (`bc r,g,b,a`). The new captures are `work/oot/runs/blocks2_sage` and
+`blocks2_kokiri` (present 1500, same overlays). `work/handover/tools/` decodes them.
 
-The blocks the game writes to memory were captured, and are decoded below: `HdrComposeParam`, the star block, the
-fog's Context and Env blocks, the depth-analysis view, and the sun occlusion parameters.
+**One register file, not one block per pass.** Every draw binds the same buffer at offset 0, and each pass updates only
+its own members. The rest keeps what earlier passes wrote: the Gaussian passes still carry the bloom mask's
+`cLuminanceWeight` at +0x00 and the DOF's `cNearFarParam` at +0x60. Only the members a stage reads matter. Those are the
+offsets below, taken from the reflection and checked against the IR.
+
+The stage code below comes from the translator's IR (`work/irexec/irexec <seed> --key K --ir` on a seed made of the
+sharcb stages) **C**.
 
 ## Frame order (GPU), with the scene colour image
 
@@ -101,7 +105,7 @@ position and texcoord through (I).
 - **Program:** star_render, options OCCLUDER_TYPE 0, USE_STAR_DATA_SSBO 1.
 - **Draw:** non-indexed, 4 vertices a star, instanced from the `StarData` SSBO (0x30d400 B).
 - **State:** blend SRC_ALPHA + ONE (additive), depth test on, depth write off.
-- **Texture:** `uOccluderTex` gets id 263, a 4x4 agl primitive **I**.
+- **Texture:** `uOccluderTex` gets id 263 = White2D (agl primitive 7; id 256+i, texture-fallback.md), so nothing occludes **C**.
 - **Block `StarCtx`** (VS+FS c3, `0x62997f00`, 256 B, captured **C**):
 
 | Member | Offset | Kokiri | Source |
@@ -162,7 +166,8 @@ The writer is not found. The zoo can skip this pass for the Sage Room.
 
 - **Copy:**
   - 6 indices (a quad), scene colour → 480x270, sampled linear;
-  - c3 `RegisterUBO`: `cTexSize` +0x00, `uProjViewWorld` +0x20 (inline, not captured).
+  - c3 `RegisterUBO`: `cTexSize` +0x00 = (480, 270, 1/480, 1/270); `uProjViewWorld` +0x20, captured as the rows
+    (2,0,0,0), (0,2,0,0), (0,0,0,−1), (0,0,0,1). That doubles the ±0.5 quad and puts z at −1.
 - **Queries:**
   - each query draws a cylinder (192 indices) with colour writes off;
   - c3 `View` (`cViewProj`, `0x124c21600`), c4 `Cylinder` (`cCylinderCenterHeight` +0, `cCylinderRadius` +0x10; a
@@ -206,18 +211,43 @@ The rest is the view frustum record: matrices at +0x40/+0x70/+0xa0/+0xe0, planes
 
 ### 8-9. Depth of field
 
-- **dof_mipmap** MIPMAP_DRAWTYPE 1:
-  - scene → 960x540, RGB only;
-  - VS c3 `RegisterUBO`: `cDepthParam` +0x70, `cTexParam` +0x80 (read to 136 B).
-- **dof_final** DOF_FAR 2, DOF_NEAR 0, FINAL_FILTER 2, VIGNETTING 0, VIEW_DEPTH 0:
-  - draws into the scene colour (RGB) with SRC_ALPHA / ONE_MINUS_SRC_ALPHA and depth test on;
-  - samples `cTexDepth` (the scene depth) and `cTexMipMap` (the 960x540 half-res colour from pass 5, trilinear);
-  - VS `RegisterUBO`: `cMulParam` +0x40, `cAddParam` +0x50, `cNearFarParam` +0x60, `cDepthParam` +0x70;
-  - FS `RegisterUBO`: `cParam0` +0x00, `cNearFarParam` +0x60.
+**dof_mipmap MIPMAP_DRAWTYPE 1** (VS `fd4febf7`, FS `f587b7b6`), C:
 
-  The values are inline and not captured.
-- **Effect:** DOF is on in both scenes, with a far blur only and no near blur. A still frame without it differs only in
-  the far field **I**. Its focus depends on the depth analysis of the previous frame, which is frame-to-frame state.
+- a 4-tap box downsample at ±`cTexParam.xy`, scene → 960x540, RGB only (out.a = 0);
+- the VS writes z = `cDepthParam.x`.
+
+| Member | Offset | Both scenes |
+|---|---|---|
+| `cDepthParam` | +0x70 | (−1, 1, 0, 0) |
+| `cTexParam` | +0x80 | (1/3840, 1/2160): half a scene texel |
+
+**dof_final** (DOF_FAR 2, DOF_NEAR 0, FINAL_FILTER 2, VIGNETTING 0, VIEW_DEPTH 0; VS `036a3d0d`, FS `7ec46e12`):
+
+- **State:** draws into the scene colour (RGB) with SRC_ALPHA / ONE_MINUS_SRC_ALPHA and depth test on.
+- **Samplers:** `cTexDepth` (the scene depth) and `cTexMipMap` (the 960x540 colour of pass 8).
+
+What the code shows **C**:
+
+```
+VS: z = clamp(cNearFarParam.z, cDepthParam.x, cDepthParam.y)   // -0.99964: the triangle sits near the far plane, so the
+                                                              // depth test keeps only pixels behind it
+FS: viewZ = 1 / (cNearFarParam.x - depth * cNearFarParam.y)  // (10, 9.99996) = (1/n, 1/n - 1/f): view distance
+    t     = sat(viewZ * cMulParam.x + cAddParam.x)
+    lod   = log2(t * (cParam0.y - 1) + 1) - 1                // then a bicubic (B-spline) fetch of cTexMipMap at that level
+```
+
+| Member | Offset | Both scenes | Meaning |
+|---|---|---|---|
+| `cParam0` | +0x00 | (0.75, 1.681793 = 2^0.75, 5600, 0) | .y = 2^.x the blur scale; .z ? |
+| `cMulParam.x` | +0x40 | 0.0004071641 = 1/2456 | the far ramp: t = 0 at 550.75, t = 1 at 3006.75 view units |
+| `cAddParam.x` | +0x50 | −0.2242446 | |
+| `cNearFarParam` | +0x60 | (10, 9.99996, −0.9996448, 0) | 1/n, 1/n − 1/f, the triangle's z |
+| `cDepthParam` | +0x70 | (−1, 1, 0, 0) | z clamp |
+
+- **Sources:** the values are equal in both scenes and none matches a palette field: constants or agl defaults **I**.
+  The depth analysis (pass 7) does not move them in these captures.
+- **Effect:** the blur starts at 551 units from the camera. The Sage Room's geometry is closer than that (I), so the
+  pass changes nothing there. A still frame without DOF differs only in the far field.
 
 ### 10. fog_pre_pass TYPE 3 (Kokiri only)
 
@@ -234,18 +264,71 @@ Vfx draws into the scene colour. Skip them.
 agl's `pfx` bloom, driven by `pass_bloom_detect` (f_8026a9e0, the "detect0/1" targets) and `pass_bloom_blur`
 (f_80267200) **C** (labels).
 
-| Step | Program | Source → target (Sage images) | State | RegisterUBO members (inline, not captured) |
-|---|---|---|---|---|
-| mask | bloom_mask var 3 (LUMINANCE_CLAMP 1, MULTI_SAMPLE_REDUCE 1; variations 35, 259 and 291 share the pair) | scene (trilinear) → 480x270 #2156; pstats shows 2 colour targets | no blend | VS `cNearFarTexSize` +0x40 (read 80); FS `cLuminanceWeight` +0x00, `cThresholdParam` +0x10 (read 32) |
-| reduce | bloom_compose var 2 (BLM_STEP 3) | L(n-1) → L(n): #2156 → #2157 240x135, → #2158 120x67, → #2159 60x33, → #2160 30x16 | RGB only | none (no c3 read) |
-| gauss x | bloom_gaussian var 0 | L(n) → ping(n): #2166 / 2167 / 2168 / 2169 | | VS `cGaussianParam` +0x70 (read 116) |
-| gauss y | bloom_gaussian var 1 | ping(n) → L(n) | | VS `cGaussianParam` +0x70 (read 120) |
-| upsample | bloom_compose var 0 (BLM_STEP 2, BLM_POWER 0) | #2160 → into #2159, #2159 → #2158, #2158 → #2157 | blend src ONE + dst CONSTANT_COLOR, RGB only; the constant is not logged | VS `cParam6` +0x80 (read 132); FS `cComposeColor` +0x60 (read 108) |
+| Step | Program | Source → target (Sage images) | State |
+|---|---|---|---|
+| mask | bloom_mask var 3 (LUMINANCE_CLAMP 1, MULTI_SAMPLE_REDUCE 1; variations 35, 259 and 291 share the pair) | scene (trilinear) → 480x270 #2156; pstats shows 2 colour targets, but the FS writes target 0 only | no blend |
+| reduce | bloom_compose var 2 (BLM_STEP 3) | L(n-1) → L(n): #2156 → #2157 240x135, → #2158 120x67, → #2159 60x33, → #2160 30x16 | RGB only |
+| gauss x | bloom_gaussian var 0 | L(n) → ping(n): #2166 / 2167 / 2168 / 2169 | |
+| gauss y | bloom_gaussian var 1 | ping(n) → L(n) | |
+| upsample | bloom_compose var 0 (BLM_STEP 2, BLM_POWER 0) | #2160 → into #2159, #2159 → #2158, #2158 → #2157 | blend src ONE + dst CONSTANT_COLOR, RGB only; the blend constant is **(1, 1, 1, 1)** in both captures, so the blend adds |
 
 - **Order:** reduce, gauss x and gauss y run per level, levels 1-4. Then the three upsamples run from small to large.
 - **The tonemap's `cBloom`** is level 1, #2157 (240x135) **C** (texture id 8613 in both passes).
-- **`cTextureAutoExposure`:** the upsample VS samples it and gets id 263, a 4x4 agl primitive. So the bloom's auto
-  exposure input is a constant **I**.
+
+**Mask (FS `8b9e43ed`), C.** The VS sets four taps at ±half a source texel (`cNearFarTexSize.zw` = 1/1920, 1/1080).
+The FS then computes:
+
+```
+C = min(avg4(scene.rgb), cThresholdParam.w)          // the 2x2 box of the 4 taps
+A = avg4(scene.a)                                    // B10G11R11 has no alpha: A = 1
+L = dot(C, cLuminanceWeight.xyz)
+f = sat(L + A * cLuminanceWeight.w) * sat(cThresholdParam.x / L) * cThresholdParam.z
+out.rgb = C * f,  out.a = A * f
+```
+
+| Member | Offset | Sage | Kokiri | Source |
+|---|---|---|---|---|
+| `cLuminanceWeight.xyz` | +0x00 | (0.2989117, 0.5866104, 0.1144779) | same | constant (Rec. 601 luma) |
+| `cLuminanceWeight.w` | +0x0c | 0.4 | 0.5 | −palette `BloomThreshold` (SageRoom −0.4, KokiriForest_Night −0.5) **C** (both) |
+| `cThresholdParam.x` | +0x10 | 10 | 10 | palette `BloomClampedLuminance` (10 in both) **C** |
+| `cThresholdParam.y` | +0x14 | 0 | 0 | ? (not read) |
+| `cThresholdParam.z` | +0x18 | 0.15 | 0.1 | palette `BloomIntensity` (0.15 / 0.1) **C** |
+| `cThresholdParam.w` | +0x1c | 10000 | 10000 | constant: the colour clamp |
+| `cNearFarTexSize` (VS) | +0x40 | (0.999996, 4.0e-6, 1/1920, 1/1080) | same | (1 − n/f, 1/(f − n), 1/source size), n 0.1, f 25000 |
+
+**Reduce (FS `b49333f3`), C:** one bilinear tap per pixel, half size. It reads no block.
+
+**Gaussian (VS `ba0dfb09` / `7fa82c67`, FS `cedbbdbd` / `a9948d1f`), C:**
+
+- 5 bilinear taps at 0, ±1.3846154 and ±3.2307692 texels along the axis;
+- weights 0.2270270, 0.3162162 and 0.0702703 (a 9-tap binomial Gaussian folded into 5 linear taps; the sum is 1);
+- the weights and offsets are code constants;
+- `cGaussianParam` (+0x70) is the step: (1/W, 0) for x and (0, 1/H) for y, with W×H the level's size. Captured:
+  1/240, 1/135, 1/120, 1/67, 1/60, 1/33, 1/30, 1/16, the same in both scenes.
+
+**Upsample (VS `13f29497`, FS `1a856d5d`), C:**
+
+```
+e = max(exp2(log2(|cTextureAutoExposure(0,0).w|) * cParam6.x), 1)   // AE = White2D (id 263), cParam6.x = 1: e = 1
+out.rgb = cTextureColor(uv).rgb * cComposeColor.rgb * e
+dst = dst * blend constant (1,1,1) + out
+```
+
+- `cComposeColor` (+0x60) = (1, 1, 1, 1) and `cParam6` (+0x80) = (1, 0, 0, 0) in both scenes. They are constant here
+  (I: `cParam6.x` may be the palette's `BloomComposePower`, which is 1 in both).
+- So level 1 ends up as blur(L1) + up(blur(L2) + up(blur(L3) + up(blur(L4)))). The Gaussian and the reduce keep the
+  mean, so each level carries the mask's energy at a wider radius, and the sum is about 4× the mask at low frequency
+  (computed from the chain).
+
+**Does the Sage Room have bloom? Yes, everywhere the scene is lit.**
+
+- `BloomThreshold` is negative (−0.4) and the target has no alpha (A = 1), so f = 0.15·sat(L + 0.4) for L < 10.
+- Every pixel with L ≥ 0.6 sends 15% of its colour into the mask; dimmer pixels send 6% to 15%.
+- After the 4-level sum, the bloom added before the tone curve is about 0.24 to 0.6 × the blurred scene. That is a
+  broad glow, not a highlight effect.
+- Kokiri: 0.1·sat(L + 0.5).
+
+A zoo that feeds a black `cBloom` gets a visibly darker, harder picture: bloom is needed.
 
 ### 15. Tonemap, hdr_compose 1920
 
@@ -294,8 +377,9 @@ uniform block, only texture and image handles in c0 **C**. pass_smaa / pass_smaa
   - agl_common `texture` variation 0, 6 indices, blend off;
   - #649 → the window, sampled trilinear clamp;
   - the window is 1920x1080 R8G8B8A8_SRGB, so the sRGB encode is the format's **C**;
-  - VS c3 `RegisterUBO`: `cTexSize` +0x00, `uProjViewWorld` +0x20. The zoo already does this with a scale of 2
-    (renderer.cpp).
+  - VS c3 `RegisterUBO` (the present list's own shadow): `cTexSize` +0x00 = 0 (never set in that list);
+    `uProjViewWorld` +0x20 = rows (2,0,0,0), (0,2,0,0), (0,0,0,−1), (0,0,0,1) in both captures **C**. The zoo uses
+    the same x/y scale of 2; its z row differs (it has (0,0,1,0)), which does not matter with depth off.
 
 ## What a still, models-only frame needs
 
@@ -303,14 +387,13 @@ uniform block, only texture and image handles in c0 **C**. pass_smaa / pass_smaa
 |---|---|---|
 | 1 stars, 2 sun occlusion, 4 queries, 6/11 particles, 17 UI | no | skip |
 | 3 / 10 fog composite | only for fogged scenes | skip (no froxel volumes in the zoo) |
-| 5, 8, 9 DOF | optional (far blur only) | skip |
-| 12-14 bloom | yes for exact bright areas; a black `cBloom` gives no bloom (p = 1, so b = 0) | needs the RegisterUBO values (gap) |
+| 5, 8, 9 DOF | no for the Sage Room (it starts at 551 units); optional elsewhere | skip |
+| 12-14 bloom | **yes**: about 0.24-0.6 × the blurred scene is added before the tone curve | palette BloomThreshold / BloomIntensity / BloomClampedLuminance, the rest constants (above) |
 | 15 tonemap | **yes** | captured bytes above |
 | 16 SMAA | optional | copy instead |
 | 18 present | **yes** | as the zoo does |
 
-The tonemap only adds bloom: x = (c + b)·k. A frame with no pixel above the bloom threshold has a near-zero bloom, but
-the threshold is in the uncaptured `cThresholdParam`. So whether the Sage Room has bloom sources is **open**.
+The tonemap adds the bloom unscaled: x = (c + b)·k with p = k = 1. The bloom is broad and always on (see Bloom).
 
 ## State carried between frames
 
@@ -325,11 +408,8 @@ the threshold is in the uncaptured `cThresholdParam`. So whether the Sage Room h
 
 ## Open
 
-- The values of every `RegisterUBO` (bloom threshold, luminance weights, Gaussian weights and offsets, compose
-  colour, DOF parameters) and the upsample blend constant. Use the renderer dump described under the capture gap, or
-  the agl code behind `pass_bloom_detect` / `pass_bloom_blur`, where the uniforms are set through vtable calls not
-  read here. `agl_bloom_param_visit` (f_834c8a60) names the parameter object.
-- The second target of the bloom mask and who reads it.
+- The second colour target of the bloom mask: the FS writes only target 0.
+- `cParam0.z` (5600) of dof_final, and the writer of the DOF constants.
 - The VB bytes of the fullscreen triangle.
 - The writers of the star block and of the sun-occlusion c3.
 - Whether the fog TYPE 2 pass really writes in place (its target image is not logged).
