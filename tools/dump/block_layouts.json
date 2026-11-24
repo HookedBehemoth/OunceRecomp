@@ -1753,5 +1753,30 @@
   "vs": "smooth: sum w_k*Pal[_i0[k]]*p (_w1/_i1: 8 influences); rigid: Pal[_i0.x]*p; then view3x3*(p+shape[0x40])+view.t; shape world matrix unused",
   "bind_pose": "smooth entries = model_world; rigid = model_world * bone_bind_model_space; shape[0x40]=0",
   "writer": "f_81500200"
+ },
+ "tonemap": {
+  "program": "e3e07e0e75b0b6ca (VS 7429ff0f03692b43, FS 73320e720a317817)",
+  "c3": {
+   "0x00": "float3x4 colour matrix rows (dot with (rgb,1))",
+   "0x34": "p: bloom exponent",
+   "0x38": "k: scale before the tone curve"
+  },
+  "textures": {
+   "c2+0x20": "HDR scene",
+   "c2+0x28": "bloom"
+  },
+  "formula": "c=clamp(M*(scene,1),0,10000); x=(c+bloom^p)*k; out=saturate(x(2.51x+0.03)/(x(2.43x+0.59)+0.14)); a=scene.a",
+  "zoo_pin": "M=identity, bloom black, p=1, k=2^-ExposureValue (I)",
+  "present": "plain copy (FS 8a0f095aef5b62f2) into NVN format 43 window (sRGB, I)"
+ },
+ "exposure_record": {
+  "size": 144,
+  "fields": {
+   "0x00": "4 luminance sums (zeroed, GPU adds)",
+   "0x10": "float4 adapt*G[0xdb0]",
+   "0x20": "same",
+   "0x30": "zero; GPU writes 0x30-0x70"
+  },
+  "writer": "exposure_light_readback f_80357060"
  }
 }

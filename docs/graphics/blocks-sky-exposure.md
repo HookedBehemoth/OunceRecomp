@@ -1,0 +1,86 @@
+# From the HDR target to the presented picture: tonemap, AA, exposure
+
+The zoo presents the raw HDR target. This page gives what the game does after the opaque and translucent passes, so
+the zoo can make the same displayable picture with a fixed exposure. Marks are as in [blocks-camera.md](blocks-camera.md):
+
+- **C**: confirmed from the decompiled shader IR, or from the writer's disassembly;
+- **I**: inferred.
+
+The sources are:
+
+- the Kokiri manifest frame (`work/oot/runs/manifest/pstats.csv`, in GPU order);
+- the translator's IR of each program;
+- `exposure_light_readback` (`f_80357060`).
+
+## The chain on one frame (GPU order, 1920x1080)
+
+| Step | Program (VS / FS or CS) | Target | What it does |
+|---|---|---|---|
+| scene | opaque, deferred composite, translucent | HDR colour RGBA16F (NVN format 122) | the Model shaders write linear radiance **not** multiplied by exposure (the opaque FS ends with no exposure factor) **C** |
+| bloom | detect `3d60e929c75e0155`, blur x3 per level `0ec6887a…`, `90fcf91a…`, `3fd7fda7…` (480x270 → 30x16), upsample `327d63b5…` (30x16 → 240x135) | RGBA16F | `pass_bloom_detect` (`f_8026a9e0`) |
+| **tonemap / compose** | `e3e07e0e75b0b6ca`: VS `7429ff0f03692b43`, FS `73320e720a317817` | RGBA16F 1920x1080 | the formula below **C** |
+| SMAA | CS `26fe0c70ab9fc547` (edges, 1 thread a 2x2 quad), `685adb41edc19de7` (indirect), `e7a39928abb96f60` (blend and output) | | `pass_smaa_*` (ndsr::smaa) |
+| UI | MergeShader `68fd29ea…`, `3e4e0083…` | the same RGBA16F | layers #103/#107 |
+| present | `3a53763824305ec8`: FS `8a0f095aef5b62f2` = a plain `texture(t0, uv)` copy | window, NVN format 43 (RGBA8 sRGB, I) | `f_80285b00`. No gamma in the shader, so the sRGB encode is the window format's |
+
+## The tonemap and compose (FS `73320e720a317817`) **C**
+
+The inputs:
+
+- `t0` (c2+0x20) is the HDR scene;
+- `t1` (c2+0x28) is the bloom;
+- c3 is 60 bytes:
+
+| c3 offset | Contents |
+|---|---|
+| 0x00-0x2c | a 3x4 colour matrix, rows (dot with `(scene.rgb, 1)`): colour correction and white balance |
+| 0x34 | `p`, the bloom exponent |
+| 0x38 | `k`, the scale applied before the tone curve |
+
+The shader computes, per channel:
+
+```
+c   = min(max(dot(M[row], (scene.rgb, 1)), 0), 10000)
+b   = exp2(log2(abs(bloom.rgb)) * p)            // bloom^p
+x   = (c + b) * k
+out.rgb = saturate(x * (2.51 x + 0.03) / (x * (2.43 x + 0.59) + 0.14))   // ACES (Narkowicz) fit
+out.a   = scene.a
+```
+
+The output is linear 0..1. SMAA and the UI run on it, then the present copies it into the sRGB window.
+
+## The fixed-exposure pin for the zoo
+
+The zoo runs the same program with its own c3:
+
+- **M:** the identity rows `(1,0,0,0), (0,1,0,0), (0,0,1,0)`, or the palette's white balance (WhiteBalanceTemperature
+  6000 and Tint 0 for SageRoom: near identity, I).
+- **Bloom:** a 1x1 black `t1` with `p = 1`, which gives `b = exp2(-inf) = 0`.
+- **k:** the exposure. The game's light intensities are large (SageRoom BgDifIntensity 18, `dir_main` 41.3), so k must
+  be small. The palette's `ExposureValue` 3.0 suggests `k = 2^-EV = 0.125` (I: k's writer is not found). Start there
+  and adjust by eye. SMAA can be skipped.
+- **Present:** into an sRGB swapchain format, or apply the sRGB encode when the swapchain is UNORM.
+
+## The exposure record (storage, 0x90 bytes, "sb3" in about 40 programs)
+
+`exposure_light_readback` (`f_80357060`) writes the current copy each frame (lines 0x803575a0-0x8035761c) **C**:
+
+| Offset | Contents |
+|---|---|
+| +0x00 | 4 sums, zeroed; the GPU's luminance passes then add into them |
+| +0x10, +0x20 | the same float4 twice: `adapt * G[0xdb0]`, where `adapt` is the object's float4 at +0x3a8 and `G = [[g_84c9e740]]+0x1e8` the scene environment object (the same object whose +0xc98 is `diag_env.c`'s parameter object) |
+| +0x30-+0x90 | zeroed; then `exposure_record_pass` writes +0x30..+0x60 and `env_cube_exposure_pass` writes +0x60..+0x70 |
+
+`adapt` comes from three moving averages of the GPU luminance sums. Their lengths come from
+`exposure_param_len_a/b/c`. The averaging into +0x3a8 is not decoded. `f_83485280` (labelled `exposure_compute`) is a
+4-instruction store, not the formula.
+
+The zoo's tonemap does not read the record. Programs that do read it (the deferred composite, the luminance chain, the
+env cube) get a constant record from the zoo: +0x10 and +0x20 = `(k, k, k, k)` (I), the rest zero.
+
+## Gaps
+
+- The writer of the tonemap's c3, and so the exact relation of k to ExposureValue and the adapted luminance.
+- How +0x3a8 is computed from the averages.
+- Which programs read the record's +0x10, and how.
+- Sky blocks c12/c15 (`sky_inscatter_ubo_write`) and the light-class type ids: not started.
