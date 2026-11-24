@@ -250,6 +250,11 @@ void dump_spirv(uint64_t key, const std::vector<uint32_t>& spirv) {
     if (FILE* f = std::fopen(path, "wb")) std::fwrite(spirv.data(), 4, spirv.size(), f), std::fclose(f);
 }
 
+/// 16-byte aligned storage for driver shader binaries (VK_EXT_shader_object requires it)
+struct alignas(16) Chunk16 {
+    uint8_t b[16];
+};
+
 /// The stage's shader object: from the driver binary kept for it when there is one the driver takes, else from its
 /// SPIR-V (its binary then kept at `binary_path`)
 bool make_object(Device& dev, const Pool& pool, TranslatedStage& st, const std::vector<uint32_t>& spirv, std::string& error,
@@ -276,7 +281,11 @@ bool make_object(Device& dev, const Pool& pool, TranslatedStage& st, const std::
             ci.stage = st.vk_stage;
             ci.nextStage = st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT ? VK_SHADER_STAGE_FRAGMENT_BIT : 0;
             ci.codeType = VK_SHADER_CODE_TYPE_BINARY_EXT;
-            ci.codeSize = b.size() - 20, ci.pCode = b.data() + 20;
+            // (the driver's bytes must be 16-byte aligned, VUID-VkShaderCreateInfoEXT-pCode-08492; the file's 20-byte header
+            // leaves them at +20, so they are copied)
+            std::vector<Chunk16> code((b.size() - 20 + 15) / 16);
+            std::memcpy(code.data(), b.data() + 20, b.size() - 20);
+            ci.codeSize = b.size() - 20, ci.pCode = code.data();
             ci.pName = "main";
             if (dev.caps.sg32_stages & st.vk_stage) ci.pNext = &sz;
             if (dev.vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &st.object) == VK_SUCCESS) return g_binary_hits++, true;
@@ -297,13 +306,14 @@ bool make_object(Device& dev, const Pool& pool, TranslatedStage& st, const std::
     if (r != VK_SUCCESS) return error = "shader object not made (" + std::to_string((int)r) + ")", false;
     size_t n = 0;
     if (!binary_path.empty() && dev.vkGetShaderBinaryDataEXT(dev.device, st.object, &n, nullptr) == VK_SUCCESS && n) {
-        std::vector<uint8_t> b(20 + n);
-        std::memcpy(b.data(), dev.caps.shader_binary_uuid, 16);
-        std::memcpy(b.data() + 16, &dev.caps.shader_binary_version, 4);
-        if (dev.vkGetShaderBinaryDataEXT(dev.device, st.object, &n, b.data() + 20) == VK_SUCCESS) {
+        uint8_t head[20];
+        std::memcpy(head, dev.caps.shader_binary_uuid, 16);
+        std::memcpy(head + 16, &dev.caps.shader_binary_version, 4);
+        std::vector<Chunk16> code((n + 15) / 16);   // (pData must be 16-byte aligned, VUID-vkGetShaderBinaryDataEXT-pData-08499)
+        if (dev.vkGetShaderBinaryDataEXT(dev.device, st.object, &n, code.data()) == VK_SUCCESS) {
             const std::string tmp = binary_path + ".tmp";
             if (FILE* f = std::fopen(tmp.c_str(), "wb")) {
-                const bool ok = std::fwrite(b.data(), 1, 20 + n, f) == 20 + n;
+                const bool ok = std::fwrite(head, 1, 20, f) == 20 && std::fwrite(code.data(), 1, n, f) == n;
                 if (std::fclose(f) == 0 && ok) std::rename(tmp.c_str(), binary_path.c_str());
             }
         }

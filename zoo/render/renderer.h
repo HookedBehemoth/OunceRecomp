@@ -36,7 +36,8 @@ struct FrameStats {
 /// exposure scale (hdr_compose's HdrComposeParam: cColorTransformRow0..2, cBaseParam .y p, .z k)
 struct Tonemap {
     float m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-    float p = 1, k = 0.125f;
+    float p = 1, k = 1;
+    bool standin = false;   // (also run the stand-in, shaders/tonemap.comp, and compare: the zoo's --standin)
 };
 
 /// The presented frame: the game's tonemap and present programs' RGBA8 (sRGB-encoded) rows; per pixel whether a draw

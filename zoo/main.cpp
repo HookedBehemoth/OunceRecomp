@@ -100,7 +100,7 @@ std::string projection_check(hr::Renderer& r, hr::BlankScene& scene, const hr::G
     hr::Presented shot;
     std::string err;
     hr::Tonemap tm;
-    tm.k = scene.exposure_k;
+    tm.k = scene.exposure_k, tm.p = scene.bloom_p;
     if (!r.render({&m}, shifted, fs, err) || !r.render({&m}, shifted, fs, err) || !r.present(tm, shot, err)) return err;
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
     for (int i = 0; i < 8; i++) {
@@ -158,7 +158,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--sweep [N|all] [--filter GLOB] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--sweep [N|all] [--filter GLOB] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -222,7 +222,7 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
                 hr::Presented shot;
                 bool ok = renderer.render({&model}, scene, fs, error) && renderer.render({&model}, scene, fs, error);
                 hr::Tonemap tm;
-                tm.k = scene.exposure_k;
+                tm.k = scene.exposure_k, tm.p = scene.bloom_p;
                 ok = ok && renderer.present(tm, shot, error);
                 if (!ok) {
                     cls = "render failed: " + error;
@@ -262,7 +262,7 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
 int main(int argc, char** argv) {
     std::string romfs = "work/dump/romfs", store = "work/oot/game/prepared/tex", goldens = "work/zoo/goldens", outdir = "work/zoo/out",
                 cache = "work/zoo/cache";
-    bool validate = false;
+    bool validate = false, standin = false;
     float sun = -1, sun_dir[3] = {};
     bool have_sun_dir = false, flat_normals = false, do_sweep = false, sweep_png = false;
     size_t sweep_limit = SIZE_MAX;
@@ -281,6 +281,7 @@ int main(int argc, char** argv) {
         else if (a == "--cache") cache = val();
         else if (a == "--no-cache") cache.clear();
         else if (a == "--flat-normals") flat_normals = true;
+        else if (a == "--standin") standin = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {
             if (std::sscanf(val().c_str(), "%f,%f,%f", &sun_dir[0], &sun_dir[1], &sun_dir[2]) != 3) return usage();
@@ -339,6 +340,8 @@ int main(int argc, char** argv) {
         return 0;
     }
     int failed = 0;
+    size_t standin_bytes = 0;
+    int standin_max = 0;
     const uint64_t base_allocs = dev.allocations();
     const uint32_t base_images = renderer.pool().images_in_use(), base_storage = renderer.pool().storage_in_use();
     for (const std::string& rel : items) {
@@ -362,7 +365,7 @@ int main(int argc, char** argv) {
         bool ok = true;
         for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error);
         hr::Tonemap tm;
-        tm.k = scene.exposure_k;
+        tm.k = scene.exposure_k, tm.p = scene.bloom_p, tm.standin = standin;
         ok = ok && renderer.present(tm, shot, error);
         const std::vector<uint8_t>& frame = shot.rgba;
         const std::string proj = ok ? projection_check(renderer, scene, model, target) : std::string();
@@ -425,11 +428,18 @@ int main(int argc, char** argv) {
         } else {
             verdict = "ok";
         }
+        std::string standin_text;
+        if (standin) {
+            char b[96];
+            std::snprintf(b, sizeof b, ", stand-in tonemap differs in %zu bytes (max %d)", shot.standin_differ, shot.standin_max);
+            standin_text = b;
+            standin_bytes += shot.standin_differ, standin_max = std::max(standin_max, shot.standin_max);
+        }
         std::printf("%-48s %016llx %s | load %.1f ms (parse %.1f, archive %.1f, textures %.1f, translate %.1f) render+present %.1f ms | "
-                    "draws %u/%u shapes, programs %u new %u cached, textures %u (%u missing) | vs %llu, clipped prims %llu, fs %llu, coverage %.1f%% (%.0f%% of its box), stand-in tonemap differs in %zu bytes (max %d)%s%s%s\n",
+                    "draws %u/%u shapes, programs %u new %u cached, textures %u (%u missing) | vs %llu, clipped prims %llu, fs %llu, coverage %.1f%% (%.0f%% of its box)%s%s%s%s\n",
                     name.c_str(), (unsigned long long)hash, verdict.c_str(), load_ms, ls.parse_ms, ls.archive_ms, ls.textures_ms, ls.translate_ms,
                     render_ms, ls.draws, ls.shapes, ls.programs, ls.programs_cached, ls.textures, ls.textures_missing, (unsigned long long)fs.vs_invocations,
-                    (unsigned long long)fs.clip_primitives, (unsigned long long)fs.fs_invocations, 100 * cover, 100 * cover_box, shot.standin_differ, shot.standin_max, skipped_text(ls).c_str(), flat ? " | UNLIT/UNTEXTURED (one flat colour)" : "",
+                    (unsigned long long)fs.clip_primitives, (unsigned long long)fs.fs_invocations, 100 * cover, 100 * cover_box, standin_text.c_str(), skipped_text(ls).c_str(), flat ? " | UNLIT/UNTEXTURED (one flat colour)" : "",
                     leak ? " | LEAK" : "");
         for (const std::string& n : ls.notes) std::printf("    note: %s\n", n.c_str());
         if (leak) failed++;
@@ -439,6 +449,7 @@ int main(int argc, char** argv) {
     hr::translation_cache_stats(hits, misses, binaries);
     std::printf("zoo: translations: %llu from the cache, %llu translated; shader objects from kept driver binaries: %llu\n",
                 (unsigned long long)hits, (unsigned long long)misses, (unsigned long long)binaries);
+    if (standin) std::printf("zoo: stand-in tonemap cross-check: %zu colour bytes differ over all items, max %d\n", standin_bytes, standin_max);
     renderer.destroy();
     const uint32_t verr = dev.validation_errors, vwarn = dev.validation_warnings;
     dev.destroy();

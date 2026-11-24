@@ -94,6 +94,11 @@ def main():
         elif isinstance(v, dict) and set(v) == {'R', 'G', 'B', 'A'}:
             o.append('constexpr float %s[4] = {%s};' % (ident(k), ', '.join(num(v[c]) for c in 'RGBA')))
     o.append('}  // namespace sage_room')
+    ref = d['reference_sage_room']
+    o.append('/// The tonemap\'s HdrComposeParam as captured in SageRoom (%s): M rows 0-2, then cBaseParam (_, p, k, _)'
+             % ref['source'])
+    o.append('inline constexpr float kSageRoomHdrComposeParam[16] = {%s};'
+             % ', '.join(num(v) for v in ref['tonemap_HdrComposeParam']))
     o.append('')
     o.append('}  // namespace hr::layout')
     open(out, 'w').write('\n'.join(o) + '\n')

@@ -534,29 +534,31 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
                 VK_ACCESS_2_TRANSFER_READ_BIT);
 
-        // (the stand-in, a cross-check: shaders/tonemap.comp into its own image)
-        barrier(cb, standin_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-        struct {
-            float m[12], p, k;
-            uint32_t src, dst, width, height;
-        } sp_push;
-        std::memcpy(sp_push.m, tm.m, sizeof sp_push.m);
-        sp_push.p = tm.p, sp_push.k = tm.k, sp_push.src = (uint32_t)color_id_, sp_push.dst = (uint32_t)standin_id_;
-        sp_push.width = t_.width, sp_push.height = t_.height;
-        pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
-        const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
-        dev.vkCmdBindShadersEXT(cb, 1, &stage, &tonemap_);
-        pool_.push(cb, &sp_push, sizeof sp_push);
-        vkCmdDispatch(cb, (t_.width + 7) / 8, (t_.height + 7) / 8, 1);
-        barrier(cb, standin_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        // (the stand-in, a cross-check behind --standin: shaders/tonemap.comp into its own image)
+        if (tm.standin) {
+            barrier(cb, standin_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            struct {
+                float m[12], p, k;
+                uint32_t src, dst, width, height;
+            } sp_push;
+            std::memcpy(sp_push.m, tm.m, sizeof sp_push.m);
+            sp_push.p = tm.p, sp_push.k = tm.k, sp_push.src = (uint32_t)color_id_, sp_push.dst = (uint32_t)standin_id_;
+            sp_push.width = t_.width, sp_push.height = t_.height;
+            pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+            const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
+            dev.vkCmdBindShadersEXT(cb, 1, &stage, &tonemap_);
+            pool_.push(cb, &sp_push, sizeof sp_push);
+            vkCmdDispatch(cb, (t_.width + 7) / 8, (t_.height + 7) / 8, 1);
+            barrier(cb, standin_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        }
 
         VkBufferImageCopy c{};
         c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         c.imageExtent = {t_.width, t_.height, 1};
         vkCmdCopyImageToBuffer(cb, present_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback_.buffer, 1, &c);
-        vkCmdCopyImageToBuffer(cb, standin_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, standin_readback_.buffer, 1, &c);
+        if (tm.standin) vkCmdCopyImageToBuffer(cb, standin_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, standin_readback_.buffer, 1, &c);
         c.imageSubresource.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
         vkCmdCopyImageToBuffer(cb, depth_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, depth_readback_.buffer, 1, &c);
         VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -571,9 +573,10 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
     for (Buffer* b : {&readback_, &depth_readback_, &standin_readback_}) vmaInvalidateAllocation(dev.vma, b->alloc, 0, VK_WHOLE_SIZE);
     const size_t n = (size_t)t_.width * t_.height;
     out.rgba.assign(readback_.map, readback_.map + n * 4);
-    out.standin.assign(standin_readback_.map, standin_readback_.map + n * 4);
+    out.standin.clear();
     out.standin_differ = 0, out.standin_max = 0;
-    for (size_t i = 0; i < n * 4; i++)
+    if (tm.standin) out.standin.assign(standin_readback_.map, standin_readback_.map + n * 4);
+    for (size_t i = 0; i < out.standin.size(); i++)
         if (i % 4 != 3 && out.rgba[i] != out.standin[i])
             out.standin_differ++, out.standin_max = std::max(out.standin_max, std::abs((int)out.rgba[i] - (int)out.standin[i]));
     out.covered.assign(n, 0);

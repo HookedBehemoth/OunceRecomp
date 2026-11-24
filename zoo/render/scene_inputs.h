@@ -68,8 +68,9 @@ public:
     // recipe (BlankScene())
     float sun_travel[3] = {}, sun_color[3] = {}, sun_intensity = 1;
     float sky_ambient[3] = {}, ground_ambient[3] = {};
-    /// The exposure scale before the tone curve (blocks-sky-exposure.md k): 2^-ExposureValue (I)
-    float exposure_k = 1;
+    /// The tonemap's scale before the tone curve and its bloom exponent (blocks-sky-exposure.md k, p): SageRoom's captured
+    /// HdrComposeParam.cBaseParam, k = p = 1 (the Model shaders apply the exposure, not the tonemap)
+    float exposure_k = 1, bloom_p = 1;
 
     void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
     size_t block_size(const UniformBlock& blk) override;

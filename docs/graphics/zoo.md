@@ -12,6 +12,7 @@ meson setup --native-file renderer/meson/clang.ini -Dzoo=true build/zoo    # onc
 meson compile -C build/zoo zoo                                             # clean ~26 s, one file ~2 s
 build/zoo/zoo/zoo                     # the built-in items; or pass romfs paths: Model/<file>.bfres.zs ...
 build/zoo/zoo/zoo --validate          # with VK_LAYER_KHRONOS_validation; errors fail the run
+build/zoo/zoo/zoo --standin           # also run the stand-in tonemap and report how far it is from the game's programs
 ```
 
 - `-Dzoo` is off by default, so a game's build never configures the zoo. `meson compile ... zoo` builds only the zoo and
@@ -120,8 +121,8 @@ is hand-copied. The values follow [blocks-camera.md](blocks-camera.md) and [bloc
   - each 1x1 is also readable as a cube and as 3D.
 - **Material samplers.** Made from the BFRES sampler records. The field meanings are ASSUMED from nn::gfx `SamplerInfo`.
 
-**The zoo's own choices** are the sun's direction, colour and intensity, the ambient colours, and having no tonemap:
-the HDR target is clamped when presented. `--sun I` and `--sun-dir X,Y,Z` change the sun.
+**The zoo's own choices** are the sun's direction, colour and intensity, and the ambient colours (slice 2 had no
+tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
 
 ### Checks and outputs
 
@@ -142,7 +143,7 @@ the HDR target is clamped when presented. `--sun I` and `--sun-dir X,Y,Z` change
   - The palette, in `gsys_skeleton`: smooth entries are the model's world matrix (identity); rigid entries are the
     bone's world matrix.
   - A shape with no skin weights is placed by its bone's world matrix.
-  - Translucent shapes are skipped. Each item's line counts the shapes skipped, by reason.
+  - Translucent shapes were skipped (slice 4 draws them). Each item's line counts the shapes skipped, by reason.
 - **Checks.**
   - The projection check draws the model off centre again and compares the covered pixels' bounds and depths with
     the box's corners projected on the CPU. A flipped y, a transposed matrix or another depth range fails it; a
@@ -174,18 +175,29 @@ the HDR target is clamped when presented. `--sun I` and `--sun-dir X,Y,Z` change
       a black cBloom at sampler 1. Its target is RGBA16F;
     - **the copy**: uProjViewWorld at c3+0x20. Its target is RGBA8 sRGB, and that image is presented and hashed.
   - The quad's layout and the UV orientation come from the two vertex stages' SPIR-V (`HR_DUMP_SPIRV=<dir>`).
-  - The stand-in, `shaders/tonemap.comp`, still runs as a cross-check. It differs by at most 1 per channel; the cause
-    is the RGBA16F intermediate and hardware versus shader sRGB rounding.
+  - HdrComposeParam is SageRoom's captured one where the notes settle it: p and k from `cBaseParam`
+    (`reference_sage_room.tonemap_HdrComposeParam`, through `gen_layouts.py`), so **k = p = 1**: the Model shaders
+    apply the exposure, the tonemap does not ([blocks-sky-exposure.md](blocks-sky-exposure.md)). M is the identity
+    (the captured white-balance matrix is not used).
+  - The stand-in, `shaders/tonemap.comp`, runs only with `--standin`, as a cross-check. It is not byte-identical: over
+    the 9 items 27,679 colour bytes differ, each by 1. The likely cause is the RGBA16F intermediate and the hardware
+    versus shader sRGB rounding.
 - **Translucent shapes** are drawn after the opaque ones. Blend and depth state come from the render infos
   (`gsys_color_blend_*`, `gsys_depth_test_*`). The order is back to front by the shape's box centre (GUESS: the notes do
   not give the game's order).
+  - The program is the same pass slot's (0, material): the render-state mode (translucent = 2) is part of the static
+    key, so selection gives the translucent variant. The `xlu_zprepass` slot (9) is not drawn (GUESS that the game
+    draws it only for materials that ask for it).
+  - Each translucent shape's load note gives its blend and depth state. Talon has three: `Eye_Outer_L` and
+    `Eye_Outer` (one + one, additive), `Eye_Shadow` (src_alpha, one_minus_src_alpha); all test lequal, write no depth.
 - **Sweep.** `zoo --sweep [N|all] [--filter GLOB] [--seconds S] [--png]` runs every model file. It prints the models
   counted by outcome and the shapes counted by why they were skipped, with example names.
 - **Caches under `work/zoo/cache`:**
   - the shader archive, kept decompressed and mapped (`<archive>.raw`, checked against the source's size and mtime);
   - per program, the translated SPIR-V and interface, keyed by the stages' code keys, the device's answers and the
     translation stamp (`gen_stamp.py`: the translator's and `translate.cpp`'s sources, the compiler and flags);
-  - the driver's shader-object binaries, keyed by its shader binary UUID and version.
+  - the driver's shader-object binaries, keyed by its shader binary UUID and version. The bytes are copied to 16-byte
+    aligned memory before `vkCreateShadersEXT` and `vkGetShaderBinaryDataEXT`, which validation requires.
 
   `--no-cache` turns them off.
 
@@ -194,7 +206,9 @@ the HDR target is clamped when presented. `--sun I` and `--sun-dir X,Y,Z` change
 - **Images.** The cube map is black (no image-based light). Shadows, projections and the G-buffer reads are neutral.
 - **Inferred values.** Values the notes mark inferred are marked GUESS in `scene_inputs.cpp`.
 - **Params.** `srt3d` params keep the archive default. `texsrt` modes other than Maya are taken as Maya.
-- **Scope.** Static, non-skinned, non-meshlet `Model/model` shapes, LOD 0, opaque. Other shapes are skipped with a note.
+- **Scope.** Non-meshlet `Model/model` shapes, LOD 0, in bind pose. Other shapes are skipped with a note.
 - **Bind pose only.** Bone animation is not applied.
-- **Tonemap inputs.** The bloom is black and k = 2^-ExposureValue (I). The post passes' sampler is linear and clamped
-  (GUESS).
+- **Tonemap inputs.** The bloom is black and M is the identity. The post passes' sampler is linear and clamped
+  (GUESS). The scene target is RGBA16F; the capture says the game's is B10G11R11 (see blocks-sky-exposure.md).
+- **The exposure record** (`gsys_user1` +0x10, env 0x380/0x384) is not filled with 2^-EV, so the Model shaders do not
+  see SageRoom's exposure. With k = 1 the frames are brighter than the old k = 1/8 goldens.

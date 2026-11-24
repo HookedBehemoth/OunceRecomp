@@ -114,14 +114,14 @@ BlankScene::BlankScene() {
     // (the recipe, blocks-environment.md: the sun = dir_main's Direction (agl/EnvObjMgrParam/Main; the notes give the
     // value, the JSON does not: copied from the notes, GUESS that Direction is the travel direction m5 wants), its colour
     // BgDifColor x BgDifIntensity; the hemisphere HemiLightColorTop / Bottom x HemiLightIntensity (0 in SageRoom); k from
-    // ExposureValue)
+    // the captured HdrComposeParam (reference_sage_room), not ExposureValue: the capture settles k = 1)
     const float dir_main[3] = {-0.3975f, -0.6179f, -0.6784f};
     std::copy(dir_main, dir_main + 3, sun_travel);
     std::copy(sr::BgDifColor, sr::BgDifColor + 3, sun_color);
     sun_intensity = sr::BgDifIntensity;
     for (int i = 0; i < 3; i++)
         sky_ambient[i] = sr::HemiLightColorTop[i] * sr::HemiLightIntensity, ground_ambient[i] = sr::HemiLightColorBottom[i] * sr::HemiLightIntensity;
-    exposure_k = std::exp2(-sr::ExposureValue);
+    exposure_k = layout::kSageRoomHdrComposeParam[14], bloom_p = layout::kSageRoomHdrComposeParam[13];
 }
 
 size_t BlankScene::block_size(const UniformBlock& blk) {
