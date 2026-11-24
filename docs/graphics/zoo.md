@@ -17,6 +17,10 @@ build/zoo/zoo/zoo --no-xlu            # skip translucent shapes (an A/B test)
 build/zoo/zoo/zoo --skip-shape NAME   # skip the shape NAME (repeatable; an A/B test; items only, not the sweep)
 build/zoo/zoo/zoo --palette NAME --world NAME   # another EnvPalette / WorldParam (default KokiriForest_Noon / KokiriForest_Child)
 build/zoo/zoo/zoo --sweep [--sweep-filter TEXT] [--sweep-limit N] [--validate] [--png]   # every model: a census
+build/zoo/zoo/zoo --sheets            # the standard contact sheets: work/zoo/out/sheets/{humanoids,creatures,items,objects}_NN.png
+build/zoo/zoo/zoo --sheet NAME --sheet-filter PREFIX [--sheet-filter PREFIX ...] [--sheet-every N] [--sheet-grid CxR] [--sheet-zoom F]
+build/zoo/zoo/zoo --scene zoo_static [--dump-draws] [--captured-env] [--scene-limit N]   # the in-game zoo scene, the capture's camera
+python3 -I work/handover/tools/zoo_vs_game.py blocks_sage work/zoo/out zoo_static <drawseq output>   # against the game's frame
 ```
 
 - `-Dzoo` is off by default, so a game's build never configures the zoo. `meson compile ... zoo` builds only the zoo and
@@ -51,6 +55,8 @@ made from the game (`.gitignore`).
 | File | What |
 |---|---|
 | `zoo/main.cpp`, `zoo/png.*` | the loop, the goldens, the RGBA8 PNG writer and reader |
+| `zoo/scene.*` | `--scene`: a games/oot/zoo/*.toml description and the base map's kept actors as placed models |
+| `zoo/sheet.*` | `--sheet(s)`: contact-sheet pages, a 5x7 bitmap font for the labels |
 | `zoo/render/reader.h` | a consuming reader over a file in memory, with NintendoWare strings and dictionaries |
 | `romfs.*` | romfs files, `.zs` decompressed with the dictionaries from `Pack/ZsDic.pack.zs` (SARC) |
 | `assets.*` | the romfs, the external strings, the shader archives (parsed once, kept), the texture store |
@@ -411,3 +417,91 @@ and the WorldParam.
   23,360 of 23,418 shapes drawn. Of the 779 former meshlet models: 685 ok, 49 not seen, 7 partial (one shape without a
   program), 37 program not found, 1 zero coverage. Of the others: 57 not seen, 9 zero coverage and 20 flat colour became
   ok (the framing rule and the side light); 14 went to flat colour (13 of them not seen or zero coverage before). 164 models needed a non-default view.
+
+## Slice 9
+
+### The scene mode and the first ground truth
+
+- **`--scene NAME`** reads `games/oot/zoo/NAME.toml` (the TOML subset `tools/dump/make_zoo.py` reads: `base`, `keep`,
+  `[[actor]]` with `translate`, `rotate` in degrees, `scale`, `grid`) and the base map's Static banc
+  (`Banc/<base>/<base>_Static.bcett.byml.zs`, a small BYML tree reader in `zoo/scene.cpp`) for the kept actors. An
+  actor's model is `Model/<anything>.<actor>.bfres.zs` (ASSUMED: the actor pack's model info is not read). World =
+  T x Rz Ry Rx x S (GUESS for more than one axis; the capture's shape blocks confirm Ry(+45 degrees)).
+  - All instances render in one frame at 1920x1080 (the capture's render size), with SageRoom's palette and world,
+    and the Sage Room capture's camera (`BlankScene::captured_camera`: m0 = m4, m1 and m22 from
+    `reference_sage_room`; the translucent order from its inverse view).
+  - `Renderer::render` takes `Instance`s (a model and a world matrix; draw world and skeleton palette = instance x the
+    model's own). The frame arena now shares identical uniform blocks and storage buffers within a frame (by content,
+    checked byte for byte): zoo_static's 304 draws take 5.3 MB, 103 MB shared. The items' goldens were byte-identical
+    with the sharing.
+  - The frame is checked like an item (two frames equal, `<goldens>/scene_NAME.png`). `--dump-draws` writes
+    `<out>/scene_NAME_draws.txt`: per draw the program's code keys, world, every block's bytes, textures with
+    sampler state, storage buffers. `--captured-env` (A/B) puts the capture's environment words 0..0x83f and c7 in.
+- **zoo_static against the game** (`blocks_sage`, present 1500; the game's frame is `shots/vk_001500.png`, the
+  1280x720 window, so the zoo's frame is box-filtered to that size). Outputs `work/zoo/out/scene_zoo_static_vs_game.png`
+  (zoo left) and `_diff.png` (|difference| x 4), by `work/handover/tools/zoo_vs_game.py`.
+  - **Geometry and camera: exact.** The edge maps of the rock band correlate best at a shift of (0, 0) pixels. The 290
+    instances (96 of each prop, the two Base_A models) land where the game's shape blocks put them.
+  - **Programs: identical.** Every prop and map draw the game made has the same vertex / fragment code keys in the
+    zoo (247 game draws matched by keys and position within 1 cm). Draws the zoo has not got: Link and Navi (about 30
+    programs), the map's meshlet draws (task + mesh), shadow and depth prepasses.
+  - **Textures: the same images, size, mips and format, at every material slot.** Wrap repeat/repeat/clamp-to-edge
+    in both (the drawlog prints NVN wrap enums: 1 is REPEAT, 7 CLAMP_TO_EDGE).
+  - **Fixed: sampler LOD bias and anisotropy.** 1093 of 1093 material samplers the game binds have LOD bias -0.5 and
+    anisotropy 2, where the BFRES records give 0 and 4. The zoo now applies both (model.cpp `sampler_of`; the rule
+    behind it is not read). Every item's golden changed (sharper mips); the slice-8 set is in `work/zoo/goldens_slice8`.
+  - **c5 (`gsys_material`): equal but for three members the engine writes:** `gsys_material_id` (+0x2ec: 7 and 6 for
+    two Sage Room map materials, 0 in the zoo); `p_world_wind_affect_ratio` (+0x35c: 1 in every game draw, the
+    archive default 0 in the zoo); `p_stop_effect_color_scale` (+0x3a8: 0 in the game for the map and BrokenRock, 1
+    (the default) in the zoo; LiftRock and TBoxPedestal equal).
+  - **c4 (`gsys_shape`): the zoo writes only the world matrix.** The game also fills +0x34 (a float, 0.33 to 0.88),
+    +0x38, +0x4c, +0x5c (small integers), +0x60 = (1, 0, 0, 0), +0x84/+0x88 (props 0x02000000; the map 0x80004206 /
+    0x8001a206: bit 31 and a record index, i.e. the storage lookups), +0x90 = (1, 1, 1, 1), +0xa0..+0xbc the shape's
+    local bounding box (min, max), +0xd0 the placement's translation, +0xe0 (an integer, 0x129 on the map),
+    +0xf0 = (1, 1, 1, 1). The placement is split differently: world rows hold the position relative to a cell origin at
+    +0x40 (multiples of 10, or the whole position for some props); the zoo puts it all in the rows (same result).
+  - **c7 (`gsys_scene_material`): 11 words differ**, all `p_dynamic_cloud_ratio` (game 1) and the debug visualisation
+    members (`p_dynamic_vis_*`). The zoo's neutral values come from the notes.
+  - **c6 (`gsys_environment`): 248 words differ.** The known blank-scene choices: the 0.5 grey hemisphere at +0x10..+0x2c,
+    view-space vectors, fog (start 22.5, end 25), the player / focus position, the cube's LOD scale (7: a 128x128
+    8-mip cube) and the light lists. `--captured-env` changes the frame little (the rocks slightly lighter).
+  - **System textures: the game binds real images where the zoo has neutrals:** `gsys_cube_map` (128x128x6, 8 mips,
+    B10G11R11; the zoo's is black), `gsys_projection0` (1024x1024 BC4-class, 11 mips; the zoo white),
+    `gsys_gbuffer_material_id` (512x512x64 vk64), `gsys_normal_modify` and `gsys_projection1` (4x4 RGBA8),
+    `gsys_shadow_prepass` (1920x1080 RGBA8; the zoo white).
+  - **The picture.** Rock rows close in shape and texture, darker and warmer in the zoo (game mean RGB 60, 64, 73; zoo
+    31, 23, 18). The pedestal floor and the Sage Room floor are far darker in the zoo (game about 125-150, zoo about
+    25-35): same programs, textures and material block, so the difference is the scene inputs; the floors are glossy
+    and the game's floor colour is the room's blue, which points at the black cube map (I). The water cubes are black
+    (the water inputs are neutral). Expected and not the zoo's: Link, Navi, the hearts (UI), fog, bloom, DOF, SMAA,
+    shadows.
+- **Raster state:** the game's colour pass writes no depth (a depth prepass ran); the zoo has no prepass and writes
+  depth. Cull and compare match.
+
+### Sheets
+
+- `--sheet NAME --sheet-filter PREFIX...` renders every model whose file name starts with a filter at 1280x720, framed
+  tight (`frame_points` over about 1024 bind-pose positions a shape from view 0's direction, then two refinements on
+  the frame itself: the covered pixels' bounds centred and scaled to 90% of the frame in the limiting dimension;
+  `--sheet-zoom F` then moves closer). Pages of `--sheet-grid CxR` (default 6x6, 7680x4464) go to
+  `<out>/sheets/NAME_NN.png`, 1:1, a label under each cell (red with the failure class: load failed, the skip class,
+  render failed, non-deterministic, zero coverage, flat colour, missing texture, partial). Each cell is also
+  `<out>/sheets/NAME/<model>.png`. Empty cells take the background colour.
+- `--sheets`: humanoids (`Npc_`, `Player`), creatures (`Enemy_`, `Horse`, `Animal_`), items (`Item_`, `Weapon`,
+  `Armor`), objects (`Obj_`, `Land_`, spread to 150). `CENSUS_SHEETS=1 work/handover/tools/census.sh` runs it after a
+  census.
+- The items' contact sheet (`contact.png`) fills empty cells with the background colour too.
+
+### SMAA (not done)
+
+The doc and `post_chain.json` do not give enough to run the three NDSR computes safely:
+
+- the compute stages' storage buffers: the dispatches have s0..s3, s8 (`0x10022d30000`, 1 MB) and s9 =
+  `0x66720a00` (16 B, the indirect arguments) bound; which of them each stage reads or writes, and where the edge
+  pass's tile list lives, is not stated;
+- who resets the indirect-arguments counter before the edge pass each frame (no fill or copy is logged);
+- the sampler half of the texture handles at c0+0x148, +0x1f0, +0x200, +0xa8, +0xb8;
+- the area texture's block height (I: 16).
+
+The zoo would also need a compute translation path (the game's `vk_compute.cpp` settings). A wrong storage binding
+in a compute stage is an unchecked GPU write, so this waits for the RE notes.
