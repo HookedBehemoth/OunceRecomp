@@ -41,7 +41,7 @@ V3 norm(V3 a) {
 
 /// The camera's matrices, row-major, a point transformed as dot(row, (p, 1)) (blocks-camera.md m0, C)
 struct Matrices {
-    float view[12], inv_view[12], proj[16], view_proj[16];
+    float view[12], inv_view[12], proj[16], view_proj[16], inv_proj[16];
 };
 Matrices matrices_of(const Camera& c, float aspect) {
     Matrices m{};
@@ -61,6 +61,10 @@ Matrices matrices_of(const Camera& c, float aspect) {
     m.proj[0] = 1 / (aspect * t), m.proj[5] = 1 / t;
     m.proj[10] = (f + n) / (n - f), m.proj[11] = 2 * f * n / (n - f);
     m.proj[14] = -1;
+    // (its inverse, for the perspective form above: x = cx / P00, y = cy / P11, and z, w from rows 2 and 3)
+    m.inv_proj[0] = aspect * t, m.inv_proj[5] = t;
+    m.inv_proj[11] = -1;
+    m.inv_proj[14] = 1 / m.proj[11], m.inv_proj[15] = m.proj[10] / m.proj[11];
     for (int r = 0; r < 4; r++)
         for (int col = 0; col < 4; col++) {
             float s = 0;
@@ -117,11 +121,16 @@ BlankScene::BlankScene() {
     // the captured HdrComposeParam (reference_sage_room), not ExposureValue: the capture settles k = 1)
     const float dir_main[3] = {-0.3975f, -0.6179f, -0.6784f};
     std::copy(dir_main, dir_main + 3, sun_travel);
-    std::copy(sr::BgDifColor, sr::BgDifColor + 3, sun_color);
+    // (the sun's colour: the capture's colour x intensity over its intensity, (0.974, 0.990, 1.176): from BgDifTemperature,
+    // not BgDifColor (blocks-environment.md, I for the origin, C for the bytes))
+    namespace cap = layout::sage_room_capture;
+    for (int i = 0; i < 3; i++) sun_color[i] = cap::sun_color_x_intensity[i] / cap::sun_intensity;
     sun_intensity = sr::BgDifIntensity;
     for (int i = 0; i < 3; i++)
         sky_ambient[i] = sr::HemiLightColorTop[i] * sr::HemiLightIntensity, ground_ambient[i] = sr::HemiLightColorBottom[i] * sr::HemiLightIntensity;
     exposure_k = layout::kSageRoomHdrComposeParam[14], bloom_p = layout::kSageRoomHdrComposeParam[13];
+    exposure = cap::exposure;
+    std::copy(layout::kSageRoomHdrComposeParam, layout::kSageRoomHdrComposeParam + 12, tonemap_m);
 }
 
 size_t BlankScene::block_size(const UniformBlock& blk) {
@@ -190,15 +199,16 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         putf(out, base, {0, 0, 0, 0.5f, 0, 0, 0, 0.5f, 0, 0, 0, 1});
     putf(out, ctx::projection_tex_params, {0, 0, 0, 0});
     putf(out, ctx::shadow_cascade_splits, {1e30f, 1e30f, 1e30f, 1e30f});   // (splits far beyond the scene)
-    // m12: cube decode (1, 4, 1, 1) with a black cube map
-    putf(out, ctx::cube_decode__cube_scale, {1.0f, 4.0f, 1.0f, 1.0f});
+    // m9: 1 / the cascade's size (C, blocks-camera.md: 1/1600 captured): the zoo's cascade is the 1x1 neutral
+    putf(out, ctx::shadow_texel_scale, {1.0f, 1.0f});
+    // m12: cube decode (1, 1, 1, 1), as captured in both scenes (the code default is (1024, 4, 1, 1)), a black cube map
+    putf(out, ctx::cube_decode__cube_scale, {1.0f, 1.0f, 1.0f, 1.0f});
     // m14 = 0; m15 (frame, 0); m16 (1, 0, 0, 0); m18 (0, 2.0)
     putu(out, ctx::frame, {f.frame, 0});
     putf(out, ctx::channel_select, {1, 0, 0, 0});
     putf(out, ctx::view_flags__view_2ec, {2.0f});
-    // m19: the default: 16 zero bytes, a 3x4 identity, 18 x (0, 0, 0, 1)
-    putf(out, ctx::m19_default_identity + 0x10, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0});
-    for (uint32_t i = 0; i < 18; i++) putf(out, ctx::m19_default_identity + 0x40 + 16 * i, {0, 0, 0, 1});
+    // m19: the Sage Room's captured bytes: 16 zero bytes, a 3x4 identity, then a debug colour table (blocks-camera.md)
+    put(out, ctx::m19_default_identity, layout::sage_room_capture::kCamera_m19, sizeof layout::sage_room_capture::kCamera_m19);
     // m21: the light cluster grid's defaults, a 1x1x1 grid with no words per tile: no local light
     putu(out, ctx::light_cluster_grid__dim_y, {1, 1, 0, 0});
     putu(out, ctx::light_cluster_grid__dim_x, {1, 1});
@@ -209,7 +219,10 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     putf(out, ctx::light_cluster_grid__default_1000, {1000.0f, 1.0f});
     // m22: near, far, the projection (the meshlet task stage's culling; the model stages do not read it)
     putf(out, ctx::frustum_depth__near, {n, fa, a, 1 - n / fa});
+    put(out, ctx::frustum_depth__view, m.view, sizeof m.view);
+    put(out, ctx::frustum_depth__inv_view, m.inv_view, sizeof m.inv_view);
     put(out, ctx::frustum_depth__proj, m.proj, sizeof m.proj);
+    put(out, ctx::frustum_depth__inv_proj, m.inv_proj, sizeof m.inv_proj);
     putf(out, ctx::frustum_depth__near_times_far, {n * fa});
     // m23: the occlusion grid's default header
     putu(out, ctx::occlusion_depth_grid__grid_header, {1, 1});
@@ -221,15 +234,27 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (the procedural struct's defaults first, then the must-fill list, blocks-environment.md)
     for (const layout::Word& wd : layout::kProceduralDefaults) putf(out, wd.offset, {wd.value});
     const V3 travel = norm(V3{sun_travel[0], sun_travel[1], sun_travel[2]});
-    const float c[3] = {sun_color[0] * sun_intensity, sun_color[1] * sun_intensity, sun_color[2] * sun_intensity};
-    // m5: the world-space direction the sun's light travels (C); m2[0].direction the same (GUESS, read by few programs)
+    // (the sun's intensity as the CPU writes it: times the exposure (captured: 0x04c = 18 x 0.125 = 2.25, and the colour
+    // fields' .w the same intensity))
+    const float I = sun_intensity * exposure;
+    const float c[3] = {sun_color[0] * I, sun_color[1] * I, sun_color[2] * I};
+    // m5: the world-space direction the sun's light travels; m2[0].direction its view-space form, view3x3 x m5 (C, the
+    // capture)
+    const Matrices vm = matrices_of(camera, 1.0f);
+    float tv[3];
+    for (int r = 0; r < 3; r++) tv[r] = vm.view[4 * r] * travel.x + vm.view[4 * r + 1] * travel.y + vm.view[4 * r + 2] * travel.z;
     putf(out, env::dir0_view_vector__dir0_world_travel, {travel.x, travel.y, travel.z});
-    putf(out, env::directional_lights__direction, {travel.x, travel.y, travel.z, sun_intensity});
-    putf(out, env::directional_lights__color_x_intensity, {c[0], c[1], c[2], 1});
-    putf(out, env::directional_lights__color_x_intensity_b, {c[0], c[1], c[2], 1});
+    putf(out, env::directional_lights__direction, {tv[0], tv[1], tv[2], I});
+    putf(out, env::directional_lights__color_x_intensity, {c[0], c[1], c[2], I});
+    putf(out, env::directional_lights__color_x_intensity_b, {c[0], c[1], c[2], I});
     putf(out, env::ambient_light__color_x_intensity, {0, 0, 0, 1});
     // (no probe SH, no ambient blend, no fog, no volume, no local lights)
-    putf(out, env::must_fill_0x384, {0});   // (900: the probe SH weight)
+    // (a fixed exposure E (blocks-environment.md, the exposure words): 0x380 = 0x384 = E, 0x388 = 1, 0x38c = -log2 E; the
+    // Sage Room's captured words are these with E = 0.125)
+    putf(out, env::procedural__exposure, {exposure});
+    putf(out, env::procedural__exp2_neg_ev, {exposure});
+    putf(out, env::procedural__exposure_ratio, {1.0f});
+    putf(out, env::procedural__ev, {-std::log2(exposure)});
     putf(out, env::procedural__ambient_blend, {0, 0});   // (1088, 1092)
     putf(out, env::procedural__fog_a_start, {1e30f, 0, 1e30f, 0});   // (GUESS: start far, scale 0, the fades' sign unchecked)
     putf(out, env::procedural__fog_c_start, {1e30f, 0, 1e30f, 0});
@@ -243,10 +268,16 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
 }
 
 size_t BlankScene::storage_size(const std::string& name) {
-    return name == "gsys_user1" ? 192 : 64 * 1024;   // (gsys_user1: the per-draw probe record, 192 bytes)
+    return name == "gsys_user1" ? 192 : 64 * 1024;   // (gsys_user1: the exposure record, 192 bytes)
 }
-void BlankScene::storage(const std::string&, std::vector<uint8_t>&) {
-    // (zeros: gsys_view_proj_data's tile lists hold no light; gsys_user1's probe terms are weighted 0 by env 900)
+void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
+    // (gsys_view_proj_data: zeros, its tile lists hold no light. gsys_user1, the exposure record (blocks-environment.md):
+    // +0x10..+0x2c the exposure, as captured; +0x30.. the GPU's ambient SH, zero here (the zoo's choice: no probe
+    // ambient; the capture's SageRoom values are in layouts.h if wanted))
+    if (name != "gsys_user1") return;
+    namespace cap = layout::sage_room_capture;
+    for (uint32_t off = cap::exposure_user1_first; off <= cap::exposure_user1_last && off + 4 <= out.size(); off += 4)
+        putf(out, off, {exposure});
 }
 
 Neutral BlankScene::system_texture(const std::string& sampler) {

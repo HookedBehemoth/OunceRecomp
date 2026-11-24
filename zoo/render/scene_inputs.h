@@ -71,6 +71,11 @@ public:
     /// The tonemap's scale before the tone curve and its bloom exponent (blocks-sky-exposure.md k, p): SageRoom's captured
     /// HdrComposeParam.cBaseParam, k = p = 1 (the Model shaders apply the exposure, not the tonemap)
     float exposure_k = 1, bloom_p = 1;
+    /// The exposure 2^-EV (SageRoom's capture, 0.125): the env block's 0x380/0x384 and the exposure record's +0x10..+0x2c,
+    /// and the factor the CPU applies to the sun's intensity (env 0x04c = BgDifIntensity x exposure, captured)
+    float exposure = 1;
+    /// The tonemap's colour matrix rows (HdrComposeParam cColorTransformRow0..2): the Sage Room's captured white balance
+    float tonemap_m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
 
     void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
     size_t block_size(const UniformBlock& blk) override;

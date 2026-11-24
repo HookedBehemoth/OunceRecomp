@@ -9,6 +9,7 @@ system textures by slot with the neutral the RE notes give.
 """
 import json
 import re
+import struct
 import sys
 
 
@@ -19,6 +20,13 @@ def ident(s):
 
 def num(v):
     return '%rf' % float(v)
+
+
+def word(v):
+    """A captured word: a float as its bits, a hex string as itself"""
+    if isinstance(v, str):
+        return int(v, 16)
+    return struct.unpack('<I', struct.pack('<f', float(v)))[0]
 
 
 def neutral_kind(text):
@@ -99,6 +107,34 @@ def main():
              % ref['source'])
     o.append('inline constexpr float kSageRoomHdrComposeParam[16] = {%s};'
              % ', '.join(num(v) for v in ref['tonemap_HdrComposeParam']))
+    o.append('')
+    o.append('/// The SageRoom capture (%s): the environment block\'s words and the exposure record (gsys_user1), as u32' % ref['source'])
+    o.append('namespace sage_room_capture {')
+    o.append('inline constexpr uint32_t kEnvWords[%d] = {%s};' % (len(ref['environment_0x000_0x840']),
+             ', '.join('0x%x' % word(v) for v in ref['environment_0x000_0x840'])))
+    o.append('inline constexpr uint32_t kUser1Words[%d] = {%s};' % (len(ref['exposure_record_gsys_user1']),
+             ', '.join('0x%x' % word(v) for v in ref['exposure_record_gsys_user1'])))
+    o.append('/// The camera block\'s captured members (gsys_context), by member index, as u32')
+    for k, v in ref['camera'].items():
+        o.append('inline constexpr uint32_t kCamera_%s[%d] = {%s};' % (ident(k), len(v), ', '.join('0x%x' % word(x) for x in v)))
+    o.append('/// The numeric must-fill values with where they live (env offsets; gsys_user1 byte range)')
+    for k, v in ref['must_fill_values'].items():
+        flat = isinstance(v, list) and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v)
+        if isinstance(v, bool) or not (isinstance(v, (int, float)) or flat):
+            continue
+        label = ident(k.split(' (')[0])
+        if flat:
+            o.append('inline constexpr float %s[%d] = {%s};   // (%s)' % (label, len(v), ', '.join(num(x) for x in v), k))
+        else:
+            o.append('constexpr float %s = %s;   // (%s)' % (label, num(v), k))
+        m = re.search(r'env (0x[0-9a-f]+(?:, 0x[0-9a-f]+)*)', k)
+        if m:
+            offs = m.group(1).split(', ')
+            o.append('inline constexpr uint32_t %s_env[%d] = {%s};' % (label, len(offs), ', '.join(offs)))
+        m = re.search(r'gsys_user1 \+(0x[0-9a-f]+)\.\.\+(0x[0-9a-f]+)', k)
+        if m:
+            o.append('constexpr uint32_t %s_user1_first = %s, %s_user1_last = %s;' % (label, m.group(1), label, m.group(2)))
+    o.append('}  // namespace sage_room_capture')
     o.append('')
     o.append('}  // namespace hr::layout')
     open(out, 'w').write('\n'.join(o) + '\n')
