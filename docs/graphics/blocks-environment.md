@@ -397,10 +397,11 @@ zero.
 
 **Against the Sage Room palette** (`block_layouts.json` → `palette_sage_room`):
 
-- sun intensity 2.25 = BgDifIntensity 18 × 0.125, and 0.125 = 2^-ExposureValue (3). In the Sage Room every exposure
-  word is 0.125, so which exposure scales the intensity is not settled (I).
+- sun intensity 2.25 = BgDifIntensity 18 × 0.125; Kokiri (KokiriForest_Night) settles it: 4480 × env 0x384 =
+  66.0061, so the intensity is scaled by 0x384 (2^-EV'), not 0x380 (C).
 - the sun colour is (0.974, 0.990, 1.176) = (colour × intensity) / 2.25, **not** BgDifColor (0.714, 0.918, 1.0): the
-  palette has BgDifUseTemperature on at 7500 K, so the colour comes from the temperature (I).
+  palette has BgDifUseTemperature on at 7500 K, and the colour is the Planckian-locus white at 7500 K as linear sRGB
+  at Y = 1 (C, error 1.5e-6; [palette-chain.md](palette-chain.md)).
 - m1 is 0.5 grey although HemiLightIntensity is 0 (see m1).
 - the hemisphere ambient colours at 0x490, 0x4a0 are 0, matching HemiLightIntensity 0.
 - 0x4c0 = (75, 75, 75, 1) and 0x4e0 = 300 x4: CausticsIntensity 75 and CausticsReflectionIntensity 300 (so the slot 12
@@ -422,7 +423,10 @@ Room, where everything is 0.125. Kokiri shows:
 | 0x388 | 1.0 | 0.2651 | [0x380] / [0x384] |
 | 0x38c | 3.0 | 6.085 | an EV (the palette's ExposureValue in the Sage Room; in Kokiri not 8) |
 
-So c6 900 (0x384) is not "the probe SH weight", but it is also not the applied exposure in general. A zoo filling a
+So c6 900 (0x384) is not "the probe SH weight", but it is also not the applied exposure in general. The producer
+(`exposure_env_set`) and the adaptation of EV' are in [palette-chain.md](palette-chain.md): 0x380 = 2^-ExposureValue,
+0x38c = EV' (ExposureValue plus the palette's bake-light / shadow corrections times GPU-measured averages), 0x384 =
+2^-EV', and the sun's intensity is BgDifIntensity × 2^-EV' (C, both captures). A zoo filling a
 fixed exposure E with EV e = -log2(E) sets 0x380 = 0x384 = E, 0x388 = 1, 0x38c = e (what the Sage Room shows).
 
 **`gsys_user1` is the exposure record** (192 B bound, `exposure_light_readback`'s +0xc0 block; one address in both
@@ -467,5 +471,4 @@ bytes (I). The tonemap's k is 1 in both captures (C), so the HDR target is alrea
 - The system textures' own formats and samplers; whether a cascade compare result of 1 means lit.
 - The roles of the slots not used by the common program (0, 2, 3, 6, 10, 11, 13-17, 21, 24-29).
 - Sky blocks c12/c15 (`sky_inscatter_ubo_write`) and `f_83485280`: not covered by this pass.
-- Which exposure word scales the sun's intensity, and what 0x38c (6.085 in Kokiri) is: needs a scene where they differ
-  and a palette (Kokiri's) to compare.
+- The site that scales the sun's intensity by 2^-EV' (the relation is C from the bytes, see palette-chain.md).

@@ -126,7 +126,7 @@ every stage in the seed):
 | 16 | 0x430 | 0x10 | float4 | `f_80364ee0` | one-hot channel select by `[pipe+8] & 3`: (1, 0, 0, 0) in every view **C** (value) | none |
 | 17 | 0x440 | 0x340 | float4[52] | none found | zeroed each frame by `f_80364ee0` (it clears 0x180-0x430 of the pipeline object, not this) | none |
 | 18 | 0x780 | 0x40 | raw | camera_write, view_pool_write | +0 u32 flags `((m & 0xa) ? 0x40 : 0) \| ((m & 5) != 0) \| ((m >> 4) & 0x3e)`, where `m = [pipe+0x5e0] & view[0x468]`; +4 f32 `view[0x2ec]` (2.0); +8 u64 0 **W**; bytes: 0x14 in the main view, 5 or 4 in others; 2.0; 0 **C** (values) | task |
-| 19 | 0x7c0 | 0x160 | raw | `f_80364ee0` default, `f_8007b3c0` | 16 zero bytes, a 3x4 identity at +0x10 **C**; then **not** (0,0,0,1)s: a debug colour table, RGBA at +0x40: R, G, B, RG, RB, GB at 1.0, the same six at 0.498, R, G, B at 0.247, then (0,0,0,1) x2 and 0 (bytes, both scenes) | task (0x910) |
+| 19 | 0x7c0 | 0x160 | raw | `f_80364ee0` default, `f_8007b3c0` | 16 zero bytes, a 3x4 identity at +0x10 **C**; then 18 x float4: the default (0,0,0,1) in Kokiri's main view and the Sage Room's shadow views; in the **Sage Room's main view only**, a debug colour table (R, G, B, RG, RB, GB at 1.0, the same six at 0.498, R, G, B at 0.247, then (0,0,0,1) x2 and 0). Data written per view (I: by `f_8007b3c0`); a zoo uses the default ([palette-chain.md](palette-chain.md)) |
 | 20 | 0x920 | 0x20 | raw | none found, but written | `{1/w, 1/h', u32 1, u32 1, 1, h'/h, 0, 1}` with h' = 1088 (1080 rounded up to 32 or 64) (bytes; I) | none |
 | 21 | 0x940 | 0x90 | raw | camera_write (from `[view+0x2d8]+0x390`), default `f_80364ee0` | **light cluster grid**, below | FS 6,540 |
 | 22 | 0x9d0 | 0x240 | raw | camera_write | frustum and depth, below | task (culling) |
@@ -385,7 +385,7 @@ Writers: `f_814f2c80`, `f_80680730`, `f_80075d40` (not read here).
 
 - m3: not size ratios (see the table); m6.y = 1 with a dummy projection1; m10, m11, m13, m17 (zero), m20, m24 (zero)
   and most of m25: meaning not established.
-- m19: whether the debug colour table is `f_80364ee0`'s default or `f_8007b3c0`'s write.
+- m19: who writes the debug colour table into the Sage Room's main view (not Kokiri's), and why.
 - m4 vs m0: both captures had a still camera, so "last frame's m0" is not checked by bytes.
 - m7's form (`cascade[i] * inverse(view)`): needs the light's matrices.
 - Which of the three view 4x4s (`+0x168`, `+0x1a8`, `+0x1e8`) is jittered: none was jittered in the captures (TAA off or

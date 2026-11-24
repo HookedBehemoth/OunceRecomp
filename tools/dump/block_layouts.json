@@ -457,7 +457,7 @@
      "name": "m19_default_identity",
      "writer": "ubo_model_scene_view_write,f_8007b3c0",
      "fields": [],
-     "bytes": "16 zero bytes, 3x4 identity at +0x10, then a debug colour table (RGB/RG/RB/GB at 1.0, again at 0.498, RGB at 0.247, (0,0,0,1) x2, 0), NOT 18 x (0,0,0,1)",
+     "bytes": "16 zero bytes, 3x4 identity at +0x10; then (0,0,0,1) x18 (Kokiri main view, Sage Room shadow views) or, in the Sage Room main view only, a debug colour table: per-view data (I: f_8007b3c0); zoo: the default",
      "note": "name kept for the generated header; the bytes key has the reading"
     },
     {
@@ -787,13 +787,14 @@
        "type": "float",
        "name": "intensity",
        "conf": "C",
-       "bytes": "= w of +0x10 and +0x20; Sage Room 2.25"
+       "bytes": "= BgDifIntensity x env 0x384 (2^-EV'): 2.25, 66.006 (C both captures)"
       },
       {
        "offset": 16,
        "type": "float4",
        "name": "color_x_intensity",
-       "conf": "C"
+       "conf": "C",
+       "bytes": "colour = Planckian white at BgDifTemperature as linear sRGB, Y=1, if BgDifUseTemperature, else BgDifColor (C both captures); times intensity"
       },
       {
        "offset": 32,
@@ -956,14 +957,14 @@
        "type": "float",
        "name": "exposure",
        "conf": "C",
-       "bytes": "env 0x380 = exposure record +0x10 (0.125 Sage Room, 2^-8 Kokiri)"
+       "bytes": "env 0x380 = scene+0xdb0 = 2^-ExposureValue (0.125 Sage Room, 2^-8 Kokiri); exposure_env_set f_803e16a0"
       },
       {
        "offset": 372,
        "type": "float",
        "name": "exp2_neg_ev",
        "conf": "C",
-       "bytes": "env 0x384 = 2^-[0x38c] (0.125, 0.01473)"
+       "bytes": "env 0x384 = 2^-EV' (adapted EV, env 0x38c); scales the sun intensity"
       },
       {
        "offset": 376,
@@ -976,8 +977,8 @@
        "offset": 380,
        "type": "float",
        "name": "ev",
-       "conf": "I",
-       "bytes": "env 0x38c: 3 Sage Room (= palette ExposureValue), 6.085 Kokiri"
+       "conf": "C",
+       "bytes": "env 0x38c = EV' = ExposureValue + ShadowCorrect*avgA + BakeLightCorrect*avgB (per-frame adaptation, f_803d94b0); 3 Sage Room, 6.0848 Kokiri"
       },
       {
        "offset": 440,
@@ -1258,7 +1259,8 @@
    "p_dynamic_diffuse_ambient_intensity": 1.0,
    "p_dynamic_specular_ambient_intensity": 1.0,
    "p_dynamic_vis_non_mask_color_scale": 1.0
-  }
+  },
+  "p_dynamic_exposure_formula": "min(EV'/18 + 1/9, 1), EV' = env 0x38c (exposure_env_set f_803e16a0); C both captures"
  },
  "procedural_struct_defaults": {
   "source": "f_80dd9970 / f_80dd99f0, struct offsets (env offset = 0x210 + off)",
@@ -2233,7 +2235,7 @@
  "tonemap": {
   "program": "e3e07e0e75b0b6ca (VS 7429ff0f03692b43, FS 73320e720a317817)",
   "c3": {
-   "0x00": "float3x4 colour matrix rows (dot with (rgb,1))",
+   "0x00": "float3x4 colour matrix rows: white balance of palette WhiteBalanceTemperature/Tint (color_white_balance_update f_80355d20 -> [scene+0xc68]+0x98, copied by f_831f25a0 to [scene+0xb98]+0x08), C: exact in both captures; docs/graphics/palette-chain.md",
    "0x34": "p: bloom exponent",
    "0x38": "k: scale before the tone curve",
    "0x30": "0 (unused, captured)",
@@ -2244,7 +2246,7 @@
    "c2+0x28": "bloom"
   },
   "formula": "c=clamp(M*(scene,1),0,10000); x=(c+bloom^p)*k; out=saturate(x(2.51x+0.03)/(x(2.43x+0.59)+0.14)); a=scene.a",
-  "zoo_pin": "M = the captured white balance (or identity), bloom black, p = 1, k = 1 (C: captured in both scenes; the Model shaders apply the exposure)",
+  "zoo_pin": "M = white_balance(palette WhiteBalanceTemperature, WhiteBalanceTint) (C; work/handover/tools/wb_game.py), bloom black, p = 1, k = 1 (C)",
   "present": "plain copy (FS 8a0f095aef5b62f2) into NVN format 43 window (sRGB, I)",
   "captured": {
    "source": "debug.blockdump=1500 (bridge commit 8c13f19c): work/oot/runs/blocks_sage and blocks_kokiri",
@@ -2307,14 +2309,18 @@
     -1.354379,
     -3.923513,
     1.0
-   ]
+   ],
+   "palettes": {
+    "sage_room": "SageRoom: 6000 K, tint 0",
+    "kokiri": "KokiriForest_Night: 5500 K, tint 0"
+   }
   }
  },
  "exposure_record": {
   "size": 192,
   "fields": {
    "0x00": "4 luminance sums (0 in the captures)",
-   "0x10": "float4 exposure (= env 0x380; 0.125 Sage Room, 2^-8 Kokiri) C",
+   "0x10": "float4 scene+0xdb0 (= env 0x380 = 2^-ExposureValue) x exposure obj +0x3a8; C (bytes, code: exposure_light_readback)",
    "0x20": "same C",
    "0x30": "ambient SH, 4 float4 (GPU-written, I)",
    "0x80": "float4 (0.0328,0.0586,0.0981,0.0554) Sage Room (I)",
@@ -3635,7 +3641,7 @@
    "exposure (env 0x380; gsys_user1 +0x10..+0x2c)": 0.125,
    "env 0x384 (2^-[0x38c])": 0.125,
    "env 0x388 ([0x380]/[0x384])": 1.0,
-   "sun_intensity note": "= BgDifIntensity 18 x 0.125; colour (0.974,0.990,1.176) is from BgDifTemperature 7500 K, not BgDifColor (I)",
+   "sun_intensity note": "= BgDifIntensity 18 x env 0x384 (2^-EV'); colour = Planckian 7500 K at Y=1 (C, palette-chain.md)",
    "hemisphere view vector (env 0x030)": [
     0.0,
     0.984808,
@@ -3663,6 +3669,32 @@
     75.0,
     300.0
    ]
+  }
+ },
+ "palette_chain": {
+  "doc": "docs/graphics/palette-chain.md",
+  "white_balance": "M = XYZ2sRGB * Bradford^-1 * diag(LMS_D65/LMS_src) * Bradford * sRGB2XYZ; src = daylight(T*1.4388/1.438) (Planckian if T<4000) + tint isotherm offset (UE4 WhiteBalance)",
+  "exposure": {
+   "env_0x380": "2^-ExposureValue",
+   "env_0x384": "2^-EV'",
+   "env_0x388": "[0x380]/[0x384]",
+   "env_0x38c": "EV' = EV + value(1)*avgA + value(2)*avgB (+value 0x23 of the 2nd table, 0 here)",
+   "gsys_user1_0x10": "= env 0x380 x (1,1,1,1)",
+   "c7_p_dynamic_exposure": "min(EV'/18 + 1/9, 1)"
+  },
+  "sun": {
+   "color": "Planckian(BgDifTemperature) -> linear sRGB, Y=1, if BgDifUseTemperature else BgDifColor",
+   "intensity": "BgDifIntensity x 2^-EV'"
+  },
+  "palette_index": {
+   "0x00": "ExposureValue (C)",
+   "0x2e": "WhiteBalanceTemperature (C)",
+   "0x2f": "WhiteBalanceTint (C)",
+   "0x01..0x04": "ExposureShadowCorrect, ExposureBakeLightCorrect, ExposureBakeLightMinLuminance, ExposureBakeLightMaxLuminance (I)"
+  },
+  "captures": {
+   "blocks_sage": "SageRoom",
+   "blocks_kokiri": "KokiriForest_Night"
   }
  }
 }

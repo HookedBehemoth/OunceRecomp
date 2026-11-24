@@ -112,7 +112,8 @@ The formats were misread above. The pstats/manifest format column is a **VkForma
 - a fixed exposure E = 2^-EV: exposure record +0x10..+0x2c = env 0x380 = env 0x384 = E, env 0x388 = 1, env 0x38c = EV
   (the Sage Room's pattern; Kokiri's adapted exposure separates them, see the environment page);
 - the tonemap's k = p = 1;
-- M = the captured Sage Room matrix (`block_layouts.json` → `tonemap.captured`), or identity;
+- M = white balance of the palette's WhiteBalanceTemperature/Tint ([palette-chain.md](palette-chain.md)), e.g. the
+  Sage Room's 6000 K, tint 0;
 - present into an sRGB swapchain.
 
 ## Gaps
@@ -127,8 +128,9 @@ The formats were misread above. The pstats/manifest format column is a **VkForma
     `scene+0x1568..0x1580` and `scene+0x1570/0x1574`. Those last two are the likely p and k (I).
   - The upload itself is not found. agl sets uniforms 16 bytes at a time with `shader_uniform_block_bind`
     (UpdateUniformBuffer).
-  - Nothing found writes the matrix after construction, yet the bytes show a non-identity M that differs by scene:
-    its writer is still to be found.
+  - The matrix is written each frame by `f_831f25a0` from `scene_white_balance_update` (`f_80355d20`): UE4's white
+    balance (Bradford to D65) of the palette's WhiteBalanceTemperature and WhiteBalanceTint, exact in both captures.
+    See [palette-chain.md](palette-chain.md).
 - How +0x3a8 is computed from the averages.
 - Which programs read the record's +0x10, and how.
 - Sky blocks c12/c15 (`sky_inscatter_ubo_write`) and the light-class type ids: not started.
