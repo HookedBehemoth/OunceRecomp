@@ -209,6 +209,24 @@ M34 bone_local(const Bone& b) {
     return o;
 }
 
+VkBlendFactor blend_factor(const std::string& s, VkBlendFactor dflt) {
+    static const struct { const char* n; VkBlendFactor f; } k[] = {
+        {"zero", VK_BLEND_FACTOR_ZERO}, {"one", VK_BLEND_FACTOR_ONE}, {"src_color", VK_BLEND_FACTOR_SRC_COLOR},
+        {"one_minus_src_color", VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR}, {"src_alpha", VK_BLEND_FACTOR_SRC_ALPHA},
+        {"one_minus_src_alpha", VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA}, {"dst_alpha", VK_BLEND_FACTOR_DST_ALPHA},
+        {"one_minus_dst_alpha", VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA}, {"dst_color", VK_BLEND_FACTOR_DST_COLOR},
+        {"one_minus_dst_color", VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR}, {"const_color", VK_BLEND_FACTOR_CONSTANT_COLOR},
+        {"one_minus_const_color", VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR}, {"const_alpha", VK_BLEND_FACTOR_CONSTANT_ALPHA},
+        {"one_minus_const_alpha", VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA}, {"src_alpha_saturate", VK_BLEND_FACTOR_SRC_ALPHA_SATURATE}};
+    for (const auto& e : k)
+        if (s == e.n) return e.f;
+    return dflt;
+}
+VkBlendOp blend_op(const std::string& s) {
+    return s == "sub" ? VK_BLEND_OP_SUBTRACT : s == "rev_sub" ? VK_BLEND_OP_REVERSE_SUBTRACT : s == "min" ? VK_BLEND_OP_MIN
+         : s == "max" ? VK_BLEND_OP_MAX : VK_BLEND_OP_ADD;
+}
+
 VkCompareOp compare_of(const std::string& s) {
     static const char* const n[] = {"never", "less", "equal", "lequal", "greater", "nequal", "gequal", "always"};
     for (int i = 0; i < 8; i++)
@@ -317,13 +335,12 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         };
         if (sh.encoded || sh.meshes.empty()) { skip("meshlet geometry (not decoded)"); continue; }
         if (!mat.assign) { skip("no shader assign"); continue; }
-        if (mat.info_string("gsys_render_state_mode") == "translucent") { skip("translucent (not drawn in this pass)"); continue; }
         const Mesh& mesh = sh.meshes[0];
         if (mesh.primitive != 3 || mesh.index_format > 2 || mesh.index_format == 0) { skip("not u16/u32 triangles"); continue; }
         t0 = clk::now();
         const Bfsha* arc = assets.archive(mat.assign->archive, error);
         st.archive_ms += ms_since(t0);
-        if (!arc) return false;
+        if (!arc) { skip("no shader archive: " + mat.assign->archive); continue; }
         Selection sel;
         if (!select_program(*arc, mat, sh.skin_count, slot, sel)) { skip("no program for the slot"); continue; }
         Draw d;
@@ -340,7 +357,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             st.translate_ms += ms_since(t0);
             (fresh ? st.programs : st.programs_cached)++;
             if (!d.prog) {
-                skip("program " + std::to_string(d.program) + ": " + why);
+                skip("program not drawable: " + std::to_string(d.program) + " " + why);
                 continue;
             }
         }
@@ -355,7 +372,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 if (va.name != it->second || va.buffer >= vb.bufs.size()) continue;
                 VertexFetch& f = d.fetch[loc];
                 if (!fetch_of(va.type, va.variant, f.format, f.code)) {
-                    skip("attribute " + va.name + ": format not taken");
+                    skip("vertex format not taken: " + va.name);
                     break;
                 }
                 f.present = true, f.binding = va.buffer, f.offset = va.offset;
@@ -369,6 +386,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         // (the box: positions through the shape's world matrix; a rigid skin's (one weight) through its palette entry,
         // its first index _i0 at location 6)
         const VertexFetch& i0 = d.fetch[6];
+        float shape_lo[3] = {}, shape_hi[3] = {};
         if (const VertexFetch& p0 = d.fetch[0]; p0.present)   // (location 0 is _p0, the position)
             for (uint32_t v = 0; v < vb.vertex_count; v++) {
                 const uint8_t* at = res_.bytes().data() + p0.data_off + (uint64_t)v * p0.stride + p0.offset;
@@ -382,6 +400,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 }
                 apply(place, local, pos);
                 for (int k = 0; k < 3; k++) {
+                    shape_lo[k] = v ? std::min(shape_lo[k], pos[k]) : pos[k], shape_hi[k] = v ? std::max(shape_hi[k], pos[k]) : pos[k];
                     box_lo[k] = have_box ? std::min(box_lo[k], pos[k]) : pos[k];
                     box_hi[k] = have_box ? std::max(box_hi[k], pos[k]) : pos[k];
                 }
@@ -441,7 +460,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             for (size_t k = 0; k < mat.samplers.size(); k++)
                 if (mat.samplers[k] == it->second) idx = (int)k;
             if (idx < 0 || (size_t)idx >= mat.textures.size()) {
-                skip("sampler " + sname + ": no texture");
+                skip("sampler with no texture: " + sname);
                 continue;
             }
             d.sampler_image[s] = texture(assets, mat.textures[idx], st);
@@ -465,6 +484,19 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         d.depth_test = mat.info_string("gsys_depth_test_enable") != "false";
         d.depth_write = mat.info_string("gsys_depth_test_write") != "false";
         d.depth_op = compare_of(mat.info_string("gsys_depth_test_func"));
+        // (translucent: the blend from the render infos, gsys_color_blend_*; blend mode "none" draws unblended)
+        d.translucent = mat.info_string("gsys_render_state_mode") == "translucent";
+        if (d.translucent && mat.info_string("gsys_render_state_blend_mode") != "none") {
+            d.blend = VK_TRUE;
+            d.blend_eq = {blend_factor(mat.info_string("gsys_color_blend_rgb_src_func"), VK_BLEND_FACTOR_SRC_ALPHA),
+                          blend_factor(mat.info_string("gsys_color_blend_rgb_dst_func"), VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA),
+                          blend_op(mat.info_string("gsys_color_blend_rgb_op")),
+                          blend_factor(mat.info_string("gsys_color_blend_alpha_src_func"), VK_BLEND_FACTOR_ONE),
+                          blend_factor(mat.info_string("gsys_color_blend_alpha_dst_func"), VK_BLEND_FACTOR_ZERO),
+                          blend_op(mat.info_string("gsys_color_blend_alpha_op"))};
+        }
+        if (have_box)
+            for (int k = 0; k < 3; k++) d.center[k] = (shape_lo[k] + shape_hi[k]) / 2;
         char line[160];
         std::snprintf(line, sizeof line, "shape %s: %s program %u, stages %016llx / %016llx", sh.name.c_str(), d.model->name.c_str(), d.program,
                       (unsigned long long)d.prog->vs.key, (unsigned long long)d.prog->fs.key);

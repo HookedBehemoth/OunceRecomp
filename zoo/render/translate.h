@@ -39,6 +39,9 @@ uint64_t stage_key(const StageBinary& s);
 bool translate_program(Device& dev, const Pool& pool, const StageBinary& vs, const StageBinary& fs, const uint8_t color_types[8],
                        Program& out, std::string& error);
 void destroy_program(Device& dev, Program& p);
+/// The folder of the on-disk cache of translations (empty: none); its hit and miss counts
+void set_translation_cache(const std::string& dir);
+void translation_cache_stats(uint64_t& hits, uint64_t& misses, uint64_t& binaries);
 
 /// Translated programs kept across models, by (shading model, program index): a program is translated once a run
 class ProgramCache {

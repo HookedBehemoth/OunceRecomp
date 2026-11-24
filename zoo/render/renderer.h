@@ -20,43 +20,51 @@ namespace hr {
 
 struct TargetDesc {
     uint32_t width = 640, height = 360;
-    // (the scene target: the game's HDR colour, RGBA16F (blocks-sky-exposure.md); the presented image: RGBA8 holding sRGB-
-    // encoded values, as the game's sRGB window holds them)
-    VkFormat color = VK_FORMAT_R16G16B16A16_SFLOAT, depth = VK_FORMAT_D32_SFLOAT;
-    VkFormat present = VK_FORMAT_R8G8B8A8_UNORM;
+    // (the scene target: the game's HDR colour, RGBA16F; the tonemap's target RGBA16F; the presented image the window's
+    // sRGB RGBA8 (blocks-sky-exposure.md: NVN format 43, sRGB, I))
+    VkFormat color = VK_FORMAT_R16G16B16A16_SFLOAT, depth = VK_FORMAT_D32_SFLOAT, tonemapped = VK_FORMAT_R16G16B16A16_SFLOAT;
+    VkFormat present = VK_FORMAT_R8G8B8A8_SRGB;
     float clear[4] = {0.02f, 0.02f, 0.03f, 1.0f};
 };
 
 struct FrameStats {
     uint64_t vs_invocations = 0, clip_primitives = 0, fs_invocations = 0;   // (pipeline statistics of the last frame)
-    uint32_t draws = 0;
+    uint32_t draws = 0, translucent = 0;
 };
 
 /// The tonemap's parameters (blocks-sky-exposure.md, the zoo's pin): the colour matrix rows, the bloom exponent, the
-/// exposure scale
+/// exposure scale (hdr_compose's HdrComposeParam: cColorTransformRow0..2, cBaseParam .y p, .z k)
 struct Tonemap {
     float m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
     float p = 1, k = 0.125f;
 };
 
-/// The presented frame: RGBA8 rows, and per pixel whether a draw wrote its depth (the coverage)
+/// The presented frame: the game's tonemap and present programs' RGBA8 (sRGB-encoded) rows; per pixel whether a draw
+/// wrote its depth (the coverage); and the stand-in tonemap's frame (shaders/tonemap.comp), for a cross-check
 struct Presented {
     std::vector<uint8_t> rgba;
     std::vector<uint8_t> covered;   // (1: the depth differs from the cleared depth)
     std::vector<float> depth;
     size_t covered_pixels = 0;
+    std::vector<uint8_t> standin;
+    size_t standin_differ = 0;   // (colour bytes where the stand-in differs from the game's programs)
+    int standin_max = 0;         // (the largest difference)
 };
 
 class Renderer {
 public:
     bool create(Device& dev, const TargetDesc& t, std::string& error);
+    /// The game's own tonemap and present programs from the agl archives (blocks-sky-exposure.md, sharcb.md): AglShader's
+    /// hdr_compose variation 1920 (code keys 7429ff0f03692b43 / 73320e720a317817) and agl_common's texture copy
+    /// (f2f1fee734612e86 / 8a0f095aef5b62f2), translated; checked by their code keys
+    bool load_post(Assets& assets, std::string& error);
     void destroy();
     Pool& pool() { return pool_; }
     ProgramCache& programs() { return programs_; }
 
-    /// One frame of the models' draws
+    /// One frame of the models' draws: the opaque ones, then the translucent ones back to front from the scene's eye
     bool render(const std::vector<const GpuModel*>& models, SceneInputs& scene, FrameStats& st, std::string& error);
-    /// The last frame tonemapped into the presented image (the stand-in tonemap, shaders/tonemap.comp) and read back
+    /// The last frame through the game's tonemap and present programs into the presented image, read back
     bool present(const Tonemap& tm, Presented& out, std::string& error);
     const TargetDesc& target() const { return t_; }
 
@@ -67,15 +75,16 @@ private:
     uint32_t frame_ = 0;
     float clear_depth_ = 1.0f;
     TargetDesc t_;
-    Image color_, depth_, present_;
-    VkImageView color_view_ = VK_NULL_HANDLE, depth_view_ = VK_NULL_HANDLE;
-    Buffer arena_, readback_, depth_readback_;
+    Image color_, depth_, tonemapped_, present_, standin_;
+    VkImageView color_view_ = VK_NULL_HANDLE, depth_view_ = VK_NULL_HANDLE, tonemapped_view_ = VK_NULL_HANDLE, present_view_ = VK_NULL_HANDLE;
+    Buffer arena_, readback_, depth_readback_, standin_readback_, quad_;
     uint64_t arena_guest_ = 0;   // (the arena's guest range in the window table: storage buffers live in it)
     Image neutral_[(int)Neutral::Count], neutral3d_[(int)Neutral::Count];
     int neutral_id_[(int)Neutral::Count] = {};
     VkQueryPool query_ = VK_NULL_HANDLE;
-    VkShaderEXT tonemap_ = VK_NULL_HANDLE;
-    int color_id_ = -1, present_id_ = -1;   // (the scene target as a texture, the presented image as a storage image)
+    VkShaderEXT tonemap_ = VK_NULL_HANDLE;   // (the stand-in)
+    Program post_tonemap_, post_present_;
+    int color_id_ = -1, tonemapped_id_ = -1, standin_id_ = -1, clamp_sampler_ = 0;
     bool targets_fresh_ = true;
 };
 

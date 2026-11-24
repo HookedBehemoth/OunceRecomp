@@ -10,6 +10,7 @@
 #include "bfres.h"
 #include "bfsha.h"
 #include "romfs.h"
+#include "sharcb.h"
 #include "texstore.h"
 
 namespace hr {
@@ -18,8 +19,13 @@ class Assets {
 public:
     /// romfs: the dump's romfs folder; store: the prepared texture store's folder
     bool open(const std::string& romfs, const std::string& store, std::string& error);
+    /// A folder where the shader archives are kept decompressed (mapped instead of decompressed again; empty: none)
+    std::string cache_dir;
+    ~Assets();
     /// The shader archive by its assign name (e.g. "Model": romfs/Shader/Model.*.bfsha.zs); null: none (error says why)
     const Bfsha* archive(const std::string& name, std::string& error);
+    /// An agl shader archive inside a SARC under the romfs (parsed on first use and kept)
+    const Sharcb* sharcb(const std::string& sarc_rel, const std::string& member, std::string& error);
     /// A BFRES under the romfs, parsed
     bool bfres(const std::string& rel, Bfres& out, std::string& error) const;
 
@@ -29,6 +35,8 @@ public:
 
 private:
     std::map<std::string, std::unique_ptr<Bfsha>> archives_;
+    std::map<std::string, std::unique_ptr<Sharcb>> sharcbs_;
+    std::vector<std::pair<void*, size_t>> maps_;
 };
 
 }  // namespace hr

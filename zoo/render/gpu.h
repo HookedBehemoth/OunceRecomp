@@ -20,7 +20,8 @@ namespace hr {
     X(vkCreateShadersEXT) X(vkDestroyShaderEXT) X(vkCmdBindShadersEXT) X(vkCmdSetVertexInputEXT) \
     X(vkCmdSetPolygonModeEXT) X(vkCmdSetRasterizationSamplesEXT) X(vkCmdSetSampleMaskEXT) \
     X(vkCmdSetAlphaToCoverageEnableEXT) X(vkCmdSetColorBlendEnableEXT) X(vkCmdSetColorBlendEquationEXT) \
-    X(vkCmdSetColorWriteMaskEXT) X(vkCmdSetDepthClampEnableEXT) X(vkCmdSetLogicOpEnableEXT) X(vkCmdSetAlphaToOneEnableEXT)
+    X(vkCmdSetColorWriteMaskEXT) X(vkCmdSetDepthClampEnableEXT) X(vkCmdSetLogicOpEnableEXT) X(vkCmdSetAlphaToOneEnableEXT) \
+    X(vkGetShaderBinaryDataEXT)
 
 struct Caps {
     uint32_t sg32_stages = 0;   // (stages the device runs at a required 32 lanes)
@@ -29,6 +30,8 @@ struct Caps {
     bool maximal_reconvergence = false;
     uint32_t max_push = 128;
     bool alpha_to_one = false, logic_op = false, depth_clamp = false;
+    uint8_t shader_binary_uuid[16] = {};   // (the driver's shader-object binaries: their compatibility)
+    uint32_t shader_binary_version = 0;
 };
 
 struct Buffer {

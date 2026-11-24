@@ -12,7 +12,10 @@
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <set>
+
+#include <fnmatch.h>
 #include <string>
 #include <vector>
 
@@ -23,6 +26,7 @@
 #include "render/renderer.h"
 #include "render/scene_inputs.h"
 #include "render/select.h"
+#include "render/translate.h"
 
 namespace {
 
@@ -125,6 +129,16 @@ std::string projection_check(hr::Renderer& r, hr::BlankScene& scene, const hr::G
     return "";
 }
 
+/// Whether the frame shows the model: "" yes, else why not (fragments, coverage; the projection check's verdict `proj`)
+std::string seen_check(const hr::Presented& shot, const hr::FrameStats& fs, const std::string& proj, double cover, double cover_box) {
+    if (!proj.empty()) return "projection check: " + proj;
+    if (!fs.fs_invocations) return "no fragment shader invocations";
+    if (shot.covered_pixels < kCoverPixelsMin) return std::to_string(shot.covered_pixels) + " pixels covered";
+    if (cover_box < kCoverOfBoxMin) return "coverage " + std::to_string(cover_box) + " of the projected box, below " + std::to_string(kCoverOfBoxMin);
+    if (cover > kCoverMax) return "coverage " + std::to_string(cover) + " of the frame, above " + std::to_string(kCoverMax);
+    return "";
+}
+
 uint64_t fnv(const std::vector<uint8_t>& b) {
     uint64_t h = 0xcbf29ce484222325ull;
     for (uint8_t c : b) h = (h ^ c) * 0x100000001b3ull;
@@ -144,17 +158,116 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--sweep [N|all] [--filter GLOB] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
 }  // namespace
 
+
+/// The sweep (--sweep): every model file of romfs/Model (but animation and skeleton-only files), each loaded, drawn,
+/// presented and checked as an item is, with no golden and no picture (--png writes them); its outcome counted by class.
+/// One model's failure does not stop it; it stops after `limit` models or `seconds`
+struct Tally {
+    std::map<std::string, std::pair<uint32_t, std::vector<std::string>>> by;
+    void add(const std::string& cls, const std::string& example, uint32_t n = 1) {
+        auto& e = by[cls];
+        e.first += n;
+        if (e.second.size() < 3) e.second.push_back(example);
+    }
+    void print(const char* title) const {
+        std::printf("%s\n", title);
+        std::vector<std::pair<uint32_t, std::string>> order;
+        for (const auto& [k, v] : by) order.emplace_back(v.first, k);
+        std::sort(order.rbegin(), order.rend());
+        for (const auto& [n, k] : order) {
+            std::string ex;
+            for (const std::string& e : by.at(k).second) ex += (ex.empty() ? "" : ", ") + e;
+            std::printf("  %7u  %-48s e.g. %s\n", n, k.substr(0, 48).c_str(), ex.c_str());
+        }
+    }
+};
+
+int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::BlankScene& scene, const hr::TargetDesc& target, int slot,
+          size_t limit, double seconds, const std::string& filter, bool png, const std::string& outdir) {
+    std::vector<std::string> files;
+    for (const auto& e : std::filesystem::directory_iterator(assets.romfs->root() + "/Model")) {
+        const std::string n = e.path().filename().string();
+        if (n.size() < 9 || n.compare(n.size() - 9, 9, ".bfres.zs") || n.find(".anim.") != std::string::npos ||
+            n.find("_Animation") != std::string::npos || n.find(".Skeleton.") != std::string::npos)
+            continue;
+        if (!filter.empty() && fnmatch(filter.c_str(), n.c_str(), 0)) continue;
+        files.push_back("Model/" + n);
+    }
+    std::sort(files.begin(), files.end());
+    if (files.size() > limit) files.resize(limit);
+    Tally models, shapes;
+    const auto t0 = clk::now();
+    size_t done = 0, shape_total = 0, drawn_total = 0;
+    for (const std::string& rel : files) {
+        if (ms_since(t0) > seconds * 1000) break;
+        const std::string name = item_name(rel);
+        const uint32_t verr0 = dev.validation_errors;
+        hr::LoadStats ls;
+        std::string error, cls;
+        try {
+            hr::GpuModel model;
+            if (!model.load(dev, renderer.pool(), renderer.programs(), assets, rel, slot, ls, error)) {
+                cls = "load failed: " + error.substr(0, error.find_first_of(":0123456789"));
+            } else if (model.draws.empty()) {
+                cls = "nothing drawable";
+            } else {
+                scene.camera = hr::frame_box(model.box_lo, model.box_hi, (float)target.width / (float)target.height);
+                hr::FrameStats fs;
+                hr::Presented shot;
+                bool ok = renderer.render({&model}, scene, fs, error) && renderer.render({&model}, scene, fs, error);
+                hr::Tonemap tm;
+                tm.k = scene.exposure_k;
+                ok = ok && renderer.present(tm, shot, error);
+                if (!ok) {
+                    cls = "render failed: " + error;
+                } else {
+                    const std::string proj = projection_check(renderer, scene, model, target);
+                    const double cover = (double)shot.covered_pixels / ((double)target.width * target.height);
+                    const double area = projected_box_area(scene.camera, model, target);
+                    const std::string why = seen_check(shot, fs, proj, cover, area > 0 ? shot.covered_pixels / area : 0);
+                    cls = why.empty() ? (ls.skipped.empty() ? "ok" : "ok, some shapes skipped")
+                                      : "not seen: " + why.substr(0, why.find_first_of(":0123456789"));
+                    if (png) {
+                        std::vector<uint8_t> view = shot.rgba;   // (DISPLAY ONLY: opaque)
+                        for (size_t i = 3; i < view.size(); i += 4) view[i] = 255;
+                        zoo::png_write(outdir + "/sweep_" + name + ".png", target.width, target.height, view);
+                    }
+                }
+            }
+            model.unload();
+        } catch (const std::exception& e) {
+            cls = std::string("exception: ") + e.what();
+        }
+        models.add(cls, name);
+        for (const auto& [why, n] : ls.skipped) shapes.add("skipped: " + why, name, n);
+        if (ls.draws) shapes.add("drawn", name, ls.draws);
+        if (ls.textures_missing) models.add("(has textures missing from the store)", name);
+        if (dev.validation_errors != verr0) models.add("(validation errors)", name);
+        shape_total += ls.shapes, drawn_total += ls.draws;
+        if (renderer.programs().size() > 512) renderer.programs().clear(dev);   // (bounded: the disk cache keeps them)
+        done++;
+    }
+    std::printf("sweep: %zu of %zu models in %.0f s; %zu shapes, %zu drawn\n", done, files.size(), ms_since(t0) / 1000, shape_total, drawn_total);
+    models.print("models by outcome:");
+    shapes.print("shapes:");
+    return 0;
+}
+
 int main(int argc, char** argv) {
-    std::string romfs = "work/dump/romfs", store = "work/oot/game/prepared/tex", goldens = "work/zoo/goldens", outdir = "work/zoo/out";
+    std::string romfs = "work/dump/romfs", store = "work/oot/game/prepared/tex", goldens = "work/zoo/goldens", outdir = "work/zoo/out",
+                cache = "work/zoo/cache";
     bool validate = false;
     float sun = -1, sun_dir[3] = {};
-    bool have_sun_dir = false, flat_normals = false;
+    bool have_sun_dir = false, flat_normals = false, do_sweep = false, sweep_png = false;
+    size_t sweep_limit = SIZE_MAX;
+    double sweep_seconds = 1e30;
+    std::string sweep_filter;
     int slot = hr::SLOT_MATERIAL;
     std::vector<std::string> items;
     for (int i = 1; i < argc; i++) {
@@ -165,6 +278,8 @@ int main(int argc, char** argv) {
         else if (a == "--store") store = val();
         else if (a == "--goldens") goldens = val();
         else if (a == "--out") outdir = val();
+        else if (a == "--cache") cache = val();
+        else if (a == "--no-cache") cache.clear();
         else if (a == "--flat-normals") flat_normals = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {
@@ -172,6 +287,16 @@ int main(int argc, char** argv) {
             have_sun_dir = true;
         }
         else if (a == "--slot") slot = std::atoi(val().c_str());
+        else if (a == "--sweep") {
+            do_sweep = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') {
+                const std::string n = val();
+                sweep_limit = n == "all" ? SIZE_MAX : (size_t)std::atoll(n.c_str());
+            }
+        }
+        else if (a == "--filter") sweep_filter = val();
+        else if (a == "--seconds") sweep_seconds = std::atof(val().c_str());
+        else if (a == "--png") sweep_png = true;
         else if (a.rfind("--", 0) == 0) return usage();
         else items.push_back(a);
     }
@@ -181,6 +306,8 @@ int main(int argc, char** argv) {
     std::string error;
     auto t0 = clk::now();
     hr::Assets assets;
+    assets.cache_dir = cache;
+    hr::set_translation_cache(cache.empty() ? std::string() : cache + "/spirv");
     if (!assets.open(romfs, store, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     const double open_ms = ms_since(t0);
     t0 = clk::now();
@@ -189,6 +316,7 @@ int main(int argc, char** argv) {
     hr::Renderer renderer;
     hr::TargetDesc target;
     if (!renderer.create(dev, target, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+    if (!renderer.load_post(assets, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     const double device_ms = ms_since(t0);
     std::printf("zoo: assets %.0f ms, device + renderer %.0f ms (%s%s), target %ux%u\n", open_ms, device_ms, dev.props.deviceName,
                 validate ? ", validation on" : "", target.width, target.height);
@@ -199,6 +327,17 @@ int main(int argc, char** argv) {
     hr::BlankScene scene;
     if (sun >= 0) scene.sun_intensity = sun;
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
+    if (do_sweep) {
+        sweep(dev, renderer, assets, scene, target, slot, sweep_limit, sweep_seconds, sweep_filter, sweep_png, outdir);
+        uint64_t hits = 0, misses = 0, binaries = 0;
+        hr::translation_cache_stats(hits, misses, binaries);
+        std::printf("sweep: translations %llu from the cache, %llu translated; shader objects from kept binaries %llu; total %.0f s%s\n",
+                    (unsigned long long)hits, (unsigned long long)misses, (unsigned long long)binaries, ms_since(t_all) / 1000,
+                    validate ? (", validation errors " + std::to_string(dev.validation_errors)).c_str() : "");
+        renderer.destroy();
+        dev.destroy();
+        return 0;
+    }
     int failed = 0;
     const uint64_t base_allocs = dev.allocations();
     const uint32_t base_images = renderer.pool().images_in_use(), base_storage = renderer.pool().storage_in_use();
@@ -238,8 +377,12 @@ int main(int argc, char** argv) {
             continue;
         }
         const uint64_t hash = fnv(frame);
-        zoo::png_write(outdir + "/" + name + ".png", target.width, target.height, frame);
-        shown.push_back(frame);
+        // (DISPLAY ONLY: the viewing copies are made opaque, the presented alpha being the scene's, which a window does not
+        // show; the golden keeps the presented bytes as they are)
+        std::vector<uint8_t> view = frame;
+        for (size_t i = 3; i < view.size(); i += 4) view[i] = 255;
+        zoo::png_write(outdir + "/" + name + ".png", target.width, target.height, view);
+        shown.push_back(view);
         // (does the frame show the model: fragments ran, the coverage is in range; are its pixels more than one colour)
         const double cover = (double)shot.covered_pixels / ((double)target.width * target.height);
         const double box_area = projected_box_area(scene.camera, model, target);
@@ -248,12 +391,7 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < shot.covered.size() && colours.size() < 2; i++)
             if (shot.covered[i]) colours.insert((uint32_t)frame[4 * i] | frame[4 * i + 1] << 8 | frame[4 * i + 2] << 16);
         const bool flat = colours.size() < 2;
-        std::string shows;
-        if (!proj.empty()) shows = "projection check: " + proj;
-        else if (!fs.fs_invocations) shows = "no fragment shader invocations";
-        else if (shot.covered_pixels < kCoverPixelsMin) shows = std::to_string(shot.covered_pixels) + " pixels covered";
-        else if (cover_box < kCoverOfBoxMin) shows = "coverage " + std::to_string(cover_box) + " of the projected box, below " + std::to_string(kCoverOfBoxMin);
-        else if (cover > kCoverMax) shows = "coverage " + std::to_string(cover) + " of the frame, above " + std::to_string(kCoverMax);
+        const std::string shows = seen_check(shot, fs, proj, cover, cover_box);
         const std::string gpath = goldens + "/" + name + ".png";
         std::string verdict;
         uint32_t gw = 0, gh = 0;
@@ -288,15 +426,19 @@ int main(int argc, char** argv) {
             verdict = "ok";
         }
         std::printf("%-48s %016llx %s | load %.1f ms (parse %.1f, archive %.1f, textures %.1f, translate %.1f) render+present %.1f ms | "
-                    "draws %u/%u shapes, programs %u new %u cached, textures %u (%u missing) | vs %llu, clipped prims %llu, fs %llu, coverage %.1f%% (%.0f%% of its box)%s%s%s\n",
+                    "draws %u/%u shapes, programs %u new %u cached, textures %u (%u missing) | vs %llu, clipped prims %llu, fs %llu, coverage %.1f%% (%.0f%% of its box), stand-in tonemap differs in %zu bytes (max %d)%s%s%s\n",
                     name.c_str(), (unsigned long long)hash, verdict.c_str(), load_ms, ls.parse_ms, ls.archive_ms, ls.textures_ms, ls.translate_ms,
                     render_ms, ls.draws, ls.shapes, ls.programs, ls.programs_cached, ls.textures, ls.textures_missing, (unsigned long long)fs.vs_invocations,
-                    (unsigned long long)fs.clip_primitives, (unsigned long long)fs.fs_invocations, 100 * cover, 100 * cover_box, skipped_text(ls).c_str(), flat ? " | UNLIT/UNTEXTURED (one flat colour)" : "",
+                    (unsigned long long)fs.clip_primitives, (unsigned long long)fs.fs_invocations, 100 * cover, 100 * cover_box, shot.standin_differ, shot.standin_max, skipped_text(ls).c_str(), flat ? " | UNLIT/UNTEXTURED (one flat colour)" : "",
                     leak ? " | LEAK" : "");
         for (const std::string& n : ls.notes) std::printf("    note: %s\n", n.c_str());
         if (leak) failed++;
     }
     contact_sheet(outdir + "/contact.png", target.width, target.height, shown);
+    uint64_t hits = 0, misses = 0, binaries = 0;
+    hr::translation_cache_stats(hits, misses, binaries);
+    std::printf("zoo: translations: %llu from the cache, %llu translated; shader objects from kept driver binaries: %llu\n",
+                (unsigned long long)hits, (unsigned long long)misses, (unsigned long long)binaries);
     renderer.destroy();
     const uint32_t verr = dev.validation_errors, vwarn = dev.validation_warnings;
     dev.destroy();

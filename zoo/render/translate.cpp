@@ -7,7 +7,11 @@
 #include "translate.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <atomic>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 
 #include "shader_recompiler/backend/bindings.h"
@@ -25,10 +29,13 @@
 #include "shader_recompiler/profile.h"
 #include "shader_recompiler/program_header.h"
 #include "shader_recompiler/runtime_info.h"
+#include "translate_stamp.h"
 
 namespace hr {
 
 namespace {
+std::string g_cache_dir;   // (the on-disk cache's folder: below)
+std::atomic<uint64_t> g_hits{0}, g_misses{0}, g_binary_hits{0};
 constexpr uint32_t kControlMagic = 0x98761234;
 constexpr uint32_t kControlSize = 0xd8;
 constexpr uint32_t kAmpereHeader = 128;
@@ -234,7 +241,48 @@ void interface_of(const Shader::Info& info, TranslatedStage& st, std::string& sk
     }
 }
 
-bool make_object(Device& dev, const Pool& pool, TranslatedStage& st, const std::vector<uint32_t>& spirv, std::string& error) {
+/// (a diagnosis: HR_DUMP_SPIRV=<folder> writes each translated stage's SPIR-V as <code key>.spv)
+void dump_spirv(uint64_t key, const std::vector<uint32_t>& spirv) {
+    static const char* dir = std::getenv("HR_DUMP_SPIRV");
+    if (!dir) return;
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/%016llx.spv", dir, (unsigned long long)key);
+    if (FILE* f = std::fopen(path, "wb")) std::fwrite(spirv.data(), 4, spirv.size(), f), std::fclose(f);
+}
+
+/// The stage's shader object: from the driver binary kept for it when there is one the driver takes, else from its
+/// SPIR-V (its binary then kept at `binary_path`)
+bool make_object(Device& dev, const Pool& pool, TranslatedStage& st, const std::vector<uint32_t>& spirv, std::string& error,
+                 const std::string& binary_path = {});
+bool make_object(Device& dev, const Pool& pool, TranslatedStage& st, const std::vector<uint32_t>& spirv, std::string& error,
+                 const std::string& binary_path) {
+    dump_spirv(st.key, spirv);
+    if (!binary_path.empty()) {   // (the kept binary: 16-byte UUID, u32 version, then the driver's bytes)
+        std::vector<uint8_t> b;
+        if (FILE* f = std::fopen(binary_path.c_str(), "rb")) {
+            std::fseek(f, 0, SEEK_END);
+            b.resize((size_t)std::max(0L, std::ftell(f)));
+            std::fseek(f, 0, SEEK_SET);
+            if (std::fread(b.data(), 1, b.size(), f) != b.size()) b.clear();
+            std::fclose(f);
+        }
+        uint32_t ver = 0;
+        if (b.size() > 20) std::memcpy(&ver, b.data() + 16, 4);
+        if (b.size() > 20 && !std::memcmp(b.data(), dev.caps.shader_binary_uuid, 16) && ver == dev.caps.shader_binary_version) {
+            VkPipelineShaderStageRequiredSubgroupSizeCreateInfo sz{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO};
+            sz.requiredSubgroupSize = 32;
+            VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
+            pool.shader_layout(ci);
+            ci.stage = st.vk_stage;
+            ci.nextStage = st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT ? VK_SHADER_STAGE_FRAGMENT_BIT : 0;
+            ci.codeType = VK_SHADER_CODE_TYPE_BINARY_EXT;
+            ci.codeSize = b.size() - 20, ci.pCode = b.data() + 20;
+            ci.pName = "main";
+            if (dev.caps.sg32_stages & st.vk_stage) ci.pNext = &sz;
+            if (dev.vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &st.object) == VK_SUCCESS) return g_binary_hits++, true;
+            st.object = VK_NULL_HANDLE;
+        }
+    }
     VkPipelineShaderStageRequiredSubgroupSizeCreateInfo sz{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO};
     sz.requiredSubgroupSize = 32;
     VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
@@ -247,9 +295,92 @@ bool make_object(Device& dev, const Pool& pool, TranslatedStage& st, const std::
     if (dev.caps.sg32_stages & st.vk_stage) ci.pNext = &sz;
     const VkResult r = dev.vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &st.object);
     if (r != VK_SUCCESS) return error = "shader object not made (" + std::to_string((int)r) + ")", false;
+    size_t n = 0;
+    if (!binary_path.empty() && dev.vkGetShaderBinaryDataEXT(dev.device, st.object, &n, nullptr) == VK_SUCCESS && n) {
+        std::vector<uint8_t> b(20 + n);
+        std::memcpy(b.data(), dev.caps.shader_binary_uuid, 16);
+        std::memcpy(b.data() + 16, &dev.caps.shader_binary_version, 4);
+        if (dev.vkGetShaderBinaryDataEXT(dev.device, st.object, &n, b.data() + 20) == VK_SUCCESS) {
+            const std::string tmp = binary_path + ".tmp";
+            if (FILE* f = std::fopen(tmp.c_str(), "wb")) {
+                const bool ok = std::fwrite(b.data(), 1, 20 + n, f) == 20 + n;
+                if (std::fclose(f) == 0 && ok) std::rename(tmp.c_str(), binary_path.c_str());
+            }
+        }
+    }
     return true;
 }
 }  // namespace
+
+// ---- the on-disk cache of translations (set_translation_cache): one file a program, by its stages' code keys, the
+// colour target classes, the device's answers the profile reads and the translation stamp (the translator's and this
+// file's sources, the compiler and flags: gen_stamp.py) ----
+namespace {
+constexpr uint64_t kCacheMagic = 0x3130305650534852ull;   // ("HRSPV001")
+
+uint64_t cache_key(const Device& dev, uint64_t vs, uint64_t fs, const uint8_t color_types[8]) {
+    const Caps& c = dev.caps;
+    struct {
+        uint64_t stamp, vs, fs;
+        uint8_t colors[8];
+        uint32_t sg32, sg, sgmax, driver, vendor, reconv;
+        uint64_t ssbo_align;
+    } k{HR_TRANSLATE_STAMP, vs, fs, {}, c.sg32_stages, c.subgroup_size, c.subgroup_max, (uint32_t)c.driver_id, dev.props.vendorID,
+        c.maximal_reconvergence, dev.props.limits.minStorageBufferOffsetAlignment};
+    std::memcpy(k.colors, color_types, 8);
+    return fnv(&k, sizeof k);
+}
+std::string cache_path(uint64_t key) {
+    char b[32];
+    std::snprintf(b, sizeof b, "/%016llx.spv2", (unsigned long long)key);
+    return g_cache_dir + b;
+}
+template <class T> void put(std::vector<uint8_t>& o, const T& v) { o.insert(o.end(), (const uint8_t*)&v, (const uint8_t*)&v + sizeof v); }
+void put_bytes(std::vector<uint8_t>& o, const void* p, size_t n) {
+    put(o, (uint32_t)n);
+    o.insert(o.end(), (const uint8_t*)p, (const uint8_t*)p + n);
+}
+void put_stage(std::vector<uint8_t>& o, const TranslatedStage& st, const std::vector<uint32_t>& spirv) {
+    put(o, st.key), put(o, st.loads), put(o, st.stores), put(o, (uint8_t)st.uses_render_area);
+    put(o, (uint32_t)st.cbufs.size());
+    for (const auto& [b, u] : st.cbufs) put(o, b), put(o, u);
+    put_bytes(o, st.c1.data(), st.c1.size());
+    put_bytes(o, spirv.data(), spirv.size() * 4);
+}
+struct In {
+    const uint8_t *p, *end;
+    template <class T> bool get(T& v) {
+        if (end - p < (ptrdiff_t)sizeof v) return false;
+        std::memcpy(&v, p, sizeof v), p += sizeof v;
+        return true;
+    }
+    template <class V> bool get_bytes(V& v) {
+        uint32_t n;
+        if (!get(n) || end - p < (ptrdiff_t)n || n % sizeof(v[0])) return false;
+        v.resize(n / sizeof(v[0]));
+        std::memcpy(v.data(), p, n), p += n;
+        return true;
+    }
+};
+bool get_stage(In& in, TranslatedStage& st, std::vector<uint32_t>& spirv) {
+    uint8_t ra;
+    uint32_t n;
+    if (!in.get(st.key) || !in.get(st.loads) || !in.get(st.stores) || !in.get(ra) || !in.get(n) || n > 64) return false;
+    st.uses_render_area = ra;
+    st.cbufs.resize(n);
+    for (auto& [b, u] : st.cbufs)
+        if (!in.get(b) || !in.get(u)) return false;
+    return in.get_bytes(st.c1) && in.get_bytes(spirv);
+}
+}  // namespace
+
+void set_translation_cache(const std::string& dir) {
+    g_cache_dir = dir;
+    if (!dir.empty()) std::filesystem::create_directories(dir);
+}
+void translation_cache_stats(uint64_t& hits, uint64_t& misses, uint64_t& binaries) {
+    hits = g_hits, misses = g_misses, binaries = g_binary_hits;
+}
 
 uint64_t stage_key(const StageBinary& s) {
     uint32_t end = 0;
@@ -259,10 +390,40 @@ uint64_t stage_key(const StageBinary& s) {
 
 bool translate_program(Device& dev, const Pool& pool, const StageBinary& vsb, const StageBinary& fsb, const uint8_t color_types[8],
                        Program& out, std::string& error) {
+    std::vector<uint32_t> vs_spirv, fs_spirv;
+    const uint64_t ck = g_cache_dir.empty() ? 0 : cache_key(dev, stage_key(vsb), stage_key(fsb), color_types);
+    if (ck) {   // (a kept translation: its interface and SPIR-V)
+        std::vector<uint8_t> b;
+        if (FILE* f = std::fopen(cache_path(ck).c_str(), "rb")) {
+            std::fseek(f, 0, SEEK_END);
+            b.resize((size_t)std::max(0L, std::ftell(f)));
+            std::fseek(f, 0, SEEK_SET);
+            if (std::fread(b.data(), 1, b.size(), f) != b.size()) b.clear();
+            std::fclose(f);
+        }
+        In in{b.data(), b.data() + b.size()};
+        uint64_t magic = 0;
+        std::vector<char> skip;
+        if (!b.empty() && in.get(magic) && magic == kCacheMagic && get_stage(in, out.vs, vs_spirv) && get_stage(in, out.fs, fs_spirv) &&
+            in.get_bytes(skip)) {
+            out.skip.assign(skip.begin(), skip.end());
+            out.vs.nvn_stage = 0, out.vs.vk_stage = VK_SHADER_STAGE_VERTEX_BIT;
+            out.fs.nvn_stage = 1, out.fs.vk_stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+            g_hits++;
+            if (!make_object(dev, pool, out.vs, vs_spirv, error, cache_path(ck) + ".vs") ||
+                !make_object(dev, pool, out.fs, fs_spirv, error, cache_path(ck) + ".fs")) {
+                destroy_program(dev, out);
+                return false;
+            }
+            return true;
+        }
+        out = Program{};
+        vs_spirv.clear(), fs_spirv.clear();
+    }
+    g_misses++;
     Code vsc, fsc;
     if (!parse_stage(vsb, vsc, error) || !parse_stage(fsb, fsc, error)) return false;
     if (vsc.stage != 0 || fsc.stage != 1) return error = "not a vertex + fragment program", false;
-    std::vector<uint32_t> vs_spirv, fs_spirv;
     try {
         Env vs_env{vsc, Shader::Stage::VertexB};
         auto vs = translate(dev, vs_env);
@@ -295,7 +456,20 @@ bool translate_program(Device& dev, const Pool& pool, const StageBinary& vsb, co
         error = std::string("not translated: ") + e.what();
         return false;
     }
-    if (!make_object(dev, pool, out.vs, vs_spirv, error) || !make_object(dev, pool, out.fs, fs_spirv, error)) {
+    if (ck) {   // (kept: written to a temporary name, then renamed, so a reader never sees half a file)
+        std::vector<uint8_t> o;
+        put(o, kCacheMagic);
+        put_stage(o, out.vs, vs_spirv), put_stage(o, out.fs, fs_spirv);
+        put_bytes(o, out.skip.data(), out.skip.size());
+        const std::string path = cache_path(ck), tmp = path + ".tmp";
+        if (FILE* f = std::fopen(tmp.c_str(), "wb")) {
+            const bool ok = std::fwrite(o.data(), 1, o.size(), f) == o.size();
+            if (std::fclose(f) == 0 && ok) std::rename(tmp.c_str(), path.c_str());
+        }
+    }
+    const std::string base = ck ? cache_path(ck) : std::string();
+    if (!make_object(dev, pool, out.vs, vs_spirv, error, ck ? base + ".vs" : base) ||
+        !make_object(dev, pool, out.fs, fs_spirv, error, ck ? base + ".fs" : base)) {
         destroy_program(dev, out);
         return false;
     }

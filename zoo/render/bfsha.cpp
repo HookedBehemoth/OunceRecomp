@@ -82,8 +82,13 @@ std::vector<StageBinary> ShadingModel::stages(uint32_t program) const {
 }
 
 bool Bfsha::parse(std::vector<uint8_t> bytes, std::string& error) {
-    b_ = std::move(bytes);
-    const Reader file(b_.data(), b_.size());
+    own_ = std::move(bytes);
+    return parse_view(own_.data(), own_.size(), error);
+}
+
+bool Bfsha::parse_view(const uint8_t* data, size_t size, std::string& error) {
+    d_ = data, n_ = size;
+    const Reader file(d_, n_);
     try {
         // (header: magic, version, BOM, alignment, ..., +0x48 shading models, +0x50 their dictionary, +0x78 u16 count)
         Reader h = file.at(0);
@@ -95,7 +100,7 @@ bool Bfsha::parse(std::vector<uint8_t> bytes, std::string& error) {
         models.resize(nm);
         for (uint16_t mi = 0; mi < nm; mi++) {
             ShadingModel& m = models[mi];
-            m.b_ = b_.data(), m.n_ = b_.size();
+            m.b_ = d_, m.n_ = n_;
             // (shading model 0x100: name; (array, dictionary) of static options, dynamic options, attributes, samplers,
             // images, uniform blocks; the uniform array; storage buffers (array, dictionary); unknown; programs; key
             // table; parent archive; symbols; BNSH; 0x28 zeros; u32 uniform count, storage count, i32 default program,

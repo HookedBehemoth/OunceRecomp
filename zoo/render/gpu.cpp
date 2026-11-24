@@ -132,7 +132,9 @@ bool Device::create(const Options& o, std::string& error) {
 #undef HR_LOAD
 
     {   // (NVN's programs are written for 32 lanes: the stages the GPU can run at 32 are pinned there, as the game's)
+        VkPhysicalDeviceShaderObjectPropertiesEXT so{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_OBJECT_PROPERTIES_EXT};
         VkPhysicalDeviceDriverProperties drv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        drv.pNext = &so;
         VkPhysicalDeviceSubgroupSizeControlProperties sc{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
         sc.pNext = &drv;
         VkPhysicalDeviceSubgroupProperties sg{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
@@ -144,6 +146,8 @@ bool Device::create(const Options& o, std::string& error) {
         caps.subgroup_size = sg.subgroupSize;
         caps.subgroup_max = std::max(sc.maxSubgroupSize, sg.subgroupSize);
         caps.driver_id = drv.driverID;
+        std::memcpy(caps.shader_binary_uuid, so.shaderBinaryUUID, 16);
+        caps.shader_binary_version = so.shaderBinaryVersion;
         caps.max_push = std::min<uint32_t>(props.limits.maxPushConstantsSize, 256);
     }
 

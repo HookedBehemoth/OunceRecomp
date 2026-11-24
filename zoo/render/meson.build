@@ -17,8 +17,16 @@ foreach name : ['tonemap']
               '--depfile', '@DEPFILE@', '-o', '@OUTPUT@', '@INPUT@'])
 endforeach
 
-zoo_render_lib = static_library('hookshot_render', zoo_layouts, zoo_spv, files(
-    'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'texstore.cpp',
+# (the translation stamp: the translator's and the zoo's translation code's hash, which keys the SPIR-V cache)
+zoo_cpp = meson.get_compiler('cpp')
+zoo_stamp = custom_target('translate_stamp.h',
+  output: 'translate_stamp.h',
+  depfile: 'translate_stamp.h.d',
+  command: [python, '-I', files('gen_stamp.py'), '@OUTPUT@', '@DEPFILE@', root / 'third_party/eden', root / 'third_party/sirit',
+            files('translate.cpp', 'translate.h'), '--', zoo_cpp.get_id(), zoo_cpp.version()] + renderer_cpp_args)
+
+zoo_render_lib = static_library('hookshot_render', zoo_layouts, zoo_spv, zoo_stamp, files(
+    'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'sharcb.cpp', 'texstore.cpp',
     'gpu.cpp', 'pool.cpp', 'translate.cpp', 'scene_inputs.cpp', 'model.cpp', 'renderer.cpp'),
   cpp_args: zoo_cpp_args + zoo_sys,
   include_directories: include_directories('.'),

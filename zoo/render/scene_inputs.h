@@ -55,6 +55,8 @@ public:
     virtual size_t storage_size(const std::string& name) = 0;
     /// The texture a system sampler (gsys_*) reads
     virtual Neutral system_texture(const std::string& sampler) = 0;
+    /// The camera's position (world), which orders translucent draws; false: none
+    virtual bool eye(float out[3]) { return false; }
 };
 
 class BlankScene final : public SceneInputs {
@@ -74,6 +76,10 @@ public:
     void storage(const std::string& name, std::vector<uint8_t>& out) override;
     size_t storage_size(const std::string& name) override;
     Neutral system_texture(const std::string& sampler) override;
+    bool eye(float out[3]) override {
+        std::copy(camera.eye, camera.eye + 3, out);
+        return true;
+    }
 
 private:
     void context(const FrameContext& f, std::vector<uint8_t>& out) const;

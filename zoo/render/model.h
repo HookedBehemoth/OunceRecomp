@@ -43,6 +43,11 @@ struct Draw {
     std::vector<int32_t> sampler_id;        // (and its sampler's id in the pools, from the material's record)
     std::vector<int8_t> sampler_neutral;    // (or: 0 a system sampler, the scene input names it; 1 + Neutral a fixed one; -1 none)
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
+    // (a translucent material: drawn after the opaque ones, back to front, blended as its render infos say)
+    bool translucent = false;
+    VkBool32 blend = VK_FALSE;
+    VkColorBlendEquationEXT blend_eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD};
+    float center[3] = {};   // (its positions' box centre, world: the translucent order)
     bool depth_test = true, depth_write = true;
     VkCompareOp depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
 };

@@ -75,11 +75,15 @@ private:
 class Bfsha {
 public:
     bool parse(std::vector<uint8_t> bytes, std::string& error);
+    /// The same over memory the caller keeps alive (a mapped file)
+    bool parse_view(const uint8_t* data, size_t size, std::string& error);
     const ShadingModel* model(const std::string& name) const;
     std::vector<ShadingModel> models;
 
 private:
-    std::vector<uint8_t> b_;
+    std::vector<uint8_t> own_;
+    const uint8_t* d_ = nullptr;
+    size_t n_ = 0;
 };
 
 }  // namespace hr

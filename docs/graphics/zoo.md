@@ -159,6 +159,36 @@ the HDR target is clamped when presented. `--sun I` and `--sun-dir X,Y,Z` change
   - the sun is `dir_main`'s direction, coloured BgDifColor x BgDifIntensity;
   - the hemisphere intensity is 0, so faces away from the sun are black (the cube map is black too).
 
+## Slice 4
+
+- **The game's tonemap and present programs.**
+  - `zoo/render/sharcb.*` ports `tools/dump/sharcb.py` ([sharcb.md](sharcb.md)) to the consuming reader. `load_post`
+    takes:
+    - AglShader's `hdr_compose`, variation 1920 for the fragment stage and 0 for the vertex stage;
+    - agl_common's `texture` copy.
+
+    Both are checked by their stage code keys (7429ff0f / 73320e72, f2f1fee7 / 8a0f095a) and translated like any
+    program.
+  - `present` runs them as raster passes over agl's screen quad:
+    - **the tonemap**: HdrComposeParam at the fragment stage's c3 and the vertex stage's c4; cHDRImage at sampler 0;
+      a black cBloom at sampler 1. Its target is RGBA16F;
+    - **the copy**: uProjViewWorld at c3+0x20. Its target is RGBA8 sRGB, and that image is presented and hashed.
+  - The quad's layout and the UV orientation come from the two vertex stages' SPIR-V (`HR_DUMP_SPIRV=<dir>`).
+  - The stand-in, `shaders/tonemap.comp`, still runs as a cross-check. It differs by at most 1 per channel; the cause
+    is the RGBA16F intermediate and hardware versus shader sRGB rounding.
+- **Translucent shapes** are drawn after the opaque ones. Blend and depth state come from the render infos
+  (`gsys_color_blend_*`, `gsys_depth_test_*`). The order is back to front by the shape's box centre (GUESS: the notes do
+  not give the game's order).
+- **Sweep.** `zoo --sweep [N|all] [--filter GLOB] [--seconds S] [--png]` runs every model file. It prints the models
+  counted by outcome and the shapes counted by why they were skipped, with example names.
+- **Caches under `work/zoo/cache`:**
+  - the shader archive, kept decompressed and mapped (`<archive>.raw`, checked against the source's size and mtime);
+  - per program, the translated SPIR-V and interface, keyed by the stages' code keys, the device's answers and the
+    translation stamp (`gen_stamp.py`: the translator's and `translate.cpp`'s sources, the compiler and flags);
+  - the driver's shader-object binaries, keyed by its shader binary UUID and version.
+
+  `--no-cache` turns them off.
+
 ## What is still placeholder
 
 - **Images.** The cube map is black (no image-based light). Shadows, projections and the G-buffer reads are neutral.
@@ -166,4 +196,5 @@ the HDR target is clamped when presented. `--sun I` and `--sun-dir X,Y,Z` change
 - **Params.** `srt3d` params keep the archive default. `texsrt` modes other than Maya are taken as Maya.
 - **Scope.** Static, non-skinned, non-meshlet `Model/model` shapes, LOD 0, opaque. Other shapes are skipped with a note.
 - **Bind pose only.** Bone animation is not applied.
-- **The tonemap is a stand-in.** It is not the game's program binary.
+- **Tonemap inputs.** The bloom is black and k = 2^-ExposureValue (I). The post passes' sampler is linear and clamped
+  (GUESS).
