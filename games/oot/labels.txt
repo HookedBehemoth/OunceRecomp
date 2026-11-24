@@ -421,8 +421,10 @@
 803e16a0 exposure_env_set                 # docs/graphics/palette-chain.md: scene+0xda8 = EV', +0xdac = 2^-EV', +0xdb0 = 2^-EV (or 2^-EV' with +0xe20 bit 12); c7 p_dynamic_exposure = min(EV'/18 + 1/9, 1); each procedural item's +0x190..+0x19c (env 0x380..0x38c)
 803d94b0 scene_env_value_adjusted       # docs/graphics/palette-chain.md: a wm environment value by index with adjustments; 0xd = EV' = EV + value(1)*avgA + value(2)*avgB (exposure object +0x32c, +0x34c) + another term
 803da5b0 scene_env_value_get            # docs/graphics/palette-chain.md: a palette value by index (the palette's vtable +0x38), blended between the active palettes by +0x28c; 0 ExposureValue, 0x2e WhiteBalanceTemperature, 0x2f WhiteBalanceTint
-803ce120 scene_env_wm_update                    # docs/graphics/palette-chain.md: the wm environment's update: +0x6b4 = EV, +0x6c0 = 2^-EV, +0x6b0 = EV', +0x6bc = 2^-EV' # ? one role of many (4120 instructions)
-803da7d0 scene_env_wm_apply                     # docs/graphics/palette-chain.md: the wm environment's per-frame apply: calls exposure_env_set, sets the white balance object's temperature and tint ([scene+0xc68]+0xc0/+0xc4) # ? one role of many (5272 instructions)
+803ce120 scene_env_wm_update                    # docs/graphics/palette-chain.md: the wm environment's update: +0x6b4 = EV, +0x6c0 = 2^-EV, +0x6b0 = EV', +0x6bc = 2^-EV'; +0xb2c..+0xb34 = the main light's vector towards the light (the input's fixed vector, a DemoPalette direct-sun angle pair, or the sun/moon by time, docs/graphics/sun-direction.md) # ? one role of many (4120 instructions)
+803eb170 scene_env_wm_input_build         # docs/graphics/sun-direction.md: builds the wm environment input (a stack struct) and calls scene_env_wm_update: time at +0x14, the fixed main-light vector at +0x64 (sin A cos E, sin E, cos A cos E from the WorldParam component's MainLightAzimuth +0xdc / MainLightElevation +0xe0, flag +0x60, unless the component byte +0x16f is set), +0x54 = component +0x104 in radians (min elevation, default -pi/2)
+803cd750 scene_env_sun_dir_time          # docs/graphics/sun-direction.md: the time-of-day sun direction: base vector wm+0x50 rotated about the axis wm+0x38 by an angle from f_803cd500 (tan/atan warp by wm+0x8a8), into its two vector arguments (wm+0xafc, +0xb08); returns whether the time is past wm+0xcdc
+803da7d0 scene_env_wm_apply                     # docs/graphics/palette-chain.md: the wm environment's per-frame apply: calls exposure_env_set, sets the white balance object's temperature and tint ([scene+0xc68]+0xc0/+0xc4); the main light direction [scene+0xc98]+0x6c0 = -normalize(wm+0xb2c, max(wm+0xb30, sin(wm+0x8a4)), wm+0xb34) = env m5 # ? one role of many (5272 instructions)
 831fa050 math_color_temperature_to_rgb         # docs/graphics/palette-chain.md: a colour temperature (Krystek Planckian locus, a x0.05 tint term) to RGB; the sun's BgDifTemperature colour is this at Y = 1 # ? the sun's call site not read
 
 # --- shaders and programs
@@ -563,7 +565,7 @@
 8510d0d0 os_fiber_impl_initialize         # agent/addr-taken's analysis: nn::os::detail::FiberImplByHorizon::Initialize (sdk export): os_fiber_start_impl's address | 1, PAC-signed, into the fiber's first context (unreached: nn::os::InitializeFiber is HLE)
 
 # --- terrain, sky, vegetation
-80101060 sky_inscatter_ubo_write          # work/assets/native/uniform-buffers.md: the sky ("SkyInscatter") uniform writes (sites 0x80101174..0x80101294)
+80101060 sysbind_ubo_block                # docs/graphics/sky.md: binds a UniformBlock's current copy to every stage at the location bytes of w2 (0xfbLLLLLL = location LL in all stages): sysbind_system binds c7 (0xfb04), c12 = the view's gsys_context (0xfb09) and c15 = gsys_environment (0xfb0c) with it. Was sky_inscatter_ubo_write: not sky-specific
 80846070 sky_lut_copy                     # games/oot/patches/sky_lut.c: memcpys the skybin's three LUT parts into textures (patched)
 80845d80 sky_lut_scene_load               # games/oot/patches/sky_lut.c: the scene's skybin into both LUT sets ([+0xc98], [+0xca0]) through sky_lut_copy
 80dde4f0 sky_lut_set_setup                # games/oot/patches/sky_lut.c: a LUT set's textures; calls sky_lut_copy only for a blob in its argument block (+0x48), which texdata_model_procedural's two calls leave zero

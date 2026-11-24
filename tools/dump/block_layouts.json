@@ -1311,181 +1311,211 @@
     "slot": 0,
     "name": "gsys_depth_shadow",
     "type": null,
-    "neutral": "R32F 1.0"
+    "neutral": "R32F 1.0",
+    "observed": "not sampled by any program drawn in either capture"
    },
    {
     "slot": 1,
     "name": "gsys_depth_shadow_cascade",
     "type": "2DArray_compare",
-    "neutral": "D32 1.0 x4 layers (compare ALWAYS, unverified)"
+    "neutral": "D32 1.0 x4 layers (compare ALWAYS, unverified)",
+    "observed": "C both scenes: 1600x1600x3 D16 (0x32) 2D array, compare LEQUAL, border 1, CLAMP_TO_BORDER s/t. Cleared depth 1.0 with the same LEQUAL compare sampler returns 1 for every Dref <= 1 (I: that 1 means lit)"
    },
    {
     "slot": 2,
     "name": "gsys_depth_shadow_half",
     "type": "3D",
-    "neutral": "zero"
+    "neutral": "zero",
+    "observed": "C both scenes: 128x72x96 R11G11B10F 3D froxel volume, LINEAR, lod 0..0, never written by a draw (compute-filled, I). Neutral content unconfirmed"
    },
    {
     "slot": 3,
     "name": "gsys_depth_shadow_quarter",
     "type": "2D",
-    "neutral": "1.0"
+    "neutral": "1.0",
+    "observed": "C both: 480x270 R11G11B10F render target (A)"
    },
    {
     "slot": 4,
     "name": "gsys_static_depth_shadow",
     "type": "2D",
-    "neutral": "R32F 1.0 (not shadowed)"
+    "neutral": "R32F 1.0 (not shadowed)",
+    "observed": "Sage: 4096x4096 R32F, never written by a draw, border 1; Kokiri: 4096x4096 D32F render target (A), plus a D16 copy with compare LEQUAL in 3 draws. Content 1.0 = far (I)"
    },
    {
     "slot": 5,
     "name": "gsys_shadow_prepass",
     "type": "2D",
-    "neutral": "white (lit)"
+    "neutral": "white (lit)",
+    "observed": "C both: the 1920x1080 RGBA8 shadow pre-pass target (A)"
    },
    {
     "slot": 6,
     "name": "gsys_light_prepass",
     "type": null,
-    "neutral": "black"
+    "neutral": "black",
+    "observed": "not sampled in either capture"
    },
    {
     "slot": 7,
     "name": "gsys_projection0",
     "type": "2D",
-    "neutral": "any (m6=0)"
+    "neutral": "any (m6=0)",
+    "observed": "C both: asset ShadowClouds 1024x1024 BC4 (0x49) 11 mips, LINEAR_MIPMAP_NEAREST, REPEAT; some programs get the 4x4 RGBA8 dummy (T, 0x63571800) instead"
    },
    {
     "slot": 8,
     "name": "gsys_projection1",
     "type": "2D",
-    "neutral": "any (m6=0)"
+    "neutral": "any (m6=0)",
+    "observed": "Sage: the 4x4 RGBA8 dummy (0x63571800); Kokiri: asset KokiriForest_shadow_leaves 2048x2048 BC4, CLAMP_TO_EDGE, or the dummy"
    },
    {
     "slot": 9,
     "name": "gsys_gbuffer_albedo",
     "type": "2D",
-    "neutral": "RGBA32F zero (no water volume)"
+    "neutral": "RGBA32F zero (no water volume)",
+    "observed": "Sage: a 4x4 RGBA32F dummy (T, 0x125f71e00) or the RGBA8 dummy; Kokiri: a 480x270 RGBA32F render target (A). Dummy contents not dumped"
    },
    {
     "slot": 10,
     "name": "gsys_gbuffer_normal",
     "type": "2D",
-    "neutral": "(0.5,0.5,1,0)"
+    "neutral": "(0.5,0.5,1,0)",
+    "observed": "not sampled in either capture"
    },
    {
     "slot": 11,
     "name": "gsys_gbuffer_emission",
     "type": "3D",
-    "neutral": "zero"
+    "neutral": "zero",
+    "observed": "C both: 128x72x96 R11G11B10F 3D, never written by a draw (compute, I)"
    },
    {
     "slot": 12,
     "name": "gsys_gbuffer_material_id",
     "type": "3D",
-    "neutral": "zero (env 1200-1212 = 0)"
+    "neutral": "zero (env 1200-1212 = 0)",
+    "observed": "C both: the same 512x512x64 RGB10A2 3D volume (0x126480000), LINEAR, REPEAT, lod 0, written as attachment (A): a static noise/LUT volume made at boot (I)"
    },
    {
     "slot": 13,
     "name": "gsys_gbuffer_shadow",
     "type": "2D",
-    "neutral": "white / 1.0"
+    "neutral": "white / 1.0",
+    "observed": "Kokiri only: the 4x4 RGBA8 dummy (T, 0x41cb1a00)"
    },
    {
     "slot": 14,
     "name": "gsys_dynamic_reflection",
     "type": "2D",
-    "neutral": "black"
+    "neutral": "black",
+    "observed": "not sampled"
    },
    {
     "slot": 15,
     "name": "gsys_local_reflection",
     "type": null,
-    "neutral": "black"
+    "neutral": "black",
+    "observed": "not sampled"
    },
    {
     "slot": 16,
     "name": "gsys_ssao",
     "type": null,
-    "neutral": "white"
+    "neutral": "white",
+    "observed": "not sampled"
    },
    {
     "slot": 17,
     "name": "gsys_sssss",
     "type": "2D",
-    "neutral": "black"
+    "neutral": "black",
+    "observed": "Kokiri only: the 4x4 RGBA8 dummy 0x41cb1a00, or a 512x512 RGBA16F target (A) with CLAMP_TO_BORDER border 0"
    },
    {
     "slot": 18,
     "name": "gsys_color_buffer",
     "type": "2D",
-    "neutral": "black"
+    "neutral": "black",
+    "observed": "C both: 960x540 R11G11B10F colour copy (A), LINEAR, CLAMP_TO_EDGE"
    },
    {
     "slot": 19,
     "name": "gsys_depth_buffer",
     "type": "2D",
-    "neutral": "R32F 1.0"
+    "neutral": "R32F 1.0",
+    "observed": "C both: the 1920x1080 D32F depth buffer (A+C), NEAREST"
    },
    {
     "slot": 20,
     "name": "gsys_normalized_linear_depth",
     "type": "2D",
-    "neutral": "R32F 1.0"
+    "neutral": "R32F 1.0",
+    "observed": "C both: 1920x1080 R32F linear depth (A), LINEAR"
    },
    {
     "slot": 21,
     "name": "gsys_half_normalized_linear_depth",
     "type": null,
-    "neutral": "R32F 1.0"
+    "neutral": "R32F 1.0",
+    "observed": "not sampled in either capture"
    },
    {
     "slot": 22,
     "name": "gsys_cube_map",
     "type": "Cube",
-    "neutral": "black cube (no IBL)"
+    "neutral": "black cube (no IBL)",
+    "observed": "C both: 128x128 cube R11G11B10F, 8 mips, trilinear, CLAMP_TO_EDGE; rendered each frame (A)"
    },
    {
     "slot": 23,
     "name": "gsys_normal_modify",
     "type": "2D",
-    "neutral": "zero"
+    "neutral": "zero",
+    "observed": "Sage: the 4x4 RGBA8 dummy (T, 0x63571a00, a different dummy from 0x63571800); Kokiri: a 480x270 RGBA8 target (A)"
    },
    {
     "slot": 24,
     "name": "gsys_user0",
     "type": null,
-    "neutral": "zero"
+    "neutral": "zero",
+    "observed": "C both: 256x256 RGBA16F target (A), trilinear, CLAMP_TO_EDGE"
    },
    {
     "slot": 25,
     "name": "gsys_user1",
     "type": "3D",
-    "neutral": "zero"
+    "neutral": "zero",
+    "observed": "C both: 64x64x64 BC4 3D (noise, I), REPEAT, one draw"
    },
    {
     "slot": 26,
     "name": "gsys_user2",
     "type": "2DArray",
-    "neutral": "zero"
+    "neutral": "zero",
+    "observed": "Sage: a 4x4 RGBA8 2D-array dummy (T, 0x41cb1c00); Kokiri: an R16 (0x06) 1360x1000x8 2D array asset (S), CLAMP_TO_BORDER border 0"
    },
    {
     "slot": 27,
     "name": "gsys_user3",
     "type": "3D",
-    "neutral": "zero"
+    "neutral": "zero",
+    "observed": "C both: 128x72x96 R16F 3D, never written by a draw (compute, I)"
    },
    {
     "slot": 28,
     "name": "gsys_user4",
     "type": null,
-    "neutral": "zero"
+    "neutral": "zero",
+    "observed": "not sampled"
    },
    {
     "slot": 29,
     "name": "gsys_user5",
     "type": "2D",
-    "neutral": "zero"
+    "neutral": "zero",
+    "observed": "C both: 960x540 RGBA16F target (A)"
    }
   ],
   "observed_sage_room": {
@@ -1496,12 +1526,16 @@
      "levels": 1,
      "nvn_format": "0x3f",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10058c90000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "1",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1513,12 +1547,16 @@
      "levels": 8,
      "nvn_format": "0x3f",
      "nvn_target": 8,
+     "shader_type": 5,
+     "gpu_address": "0x125ee0000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1530,12 +1568,16 @@
      "levels": 1,
      "nvn_format": "0x34",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10026600000",
+     "written": "AC",
      "texture": "",
      "sampler": {
       "min": "0",
       "mag": "0",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1547,12 +1589,16 @@
      "levels": 1,
      "nvn_format": "0x32",
      "nvn_target": 4,
+     "shader_type": 3,
+     "gpu_address": "0x10024ba0000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "5/5/7",
       "compare": "1/4",
+      "lod": "0.00..15.00",
       "border": "1.00,1.00,1.00,1.00"
      }
     }
@@ -1564,12 +1610,16 @@
      "levels": 1,
      "nvn_format": "0x3f",
      "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x12f6e0000",
+     "written": "never",
      "texture": "",
      "sampler": {
       "min": "1",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..0.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1581,12 +1631,16 @@
      "levels": 1,
      "nvn_format": "0x3f",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10023060000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1598,12 +1652,16 @@
      "levels": 1,
      "nvn_format": "0x2e",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x125f71e00",
+     "written": "T",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     },
@@ -1613,12 +1671,16 @@
      "levels": 1,
      "nvn_format": "0x25",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x63571800",
+     "written": "T",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1630,12 +1692,16 @@
      "levels": 1,
      "nvn_format": "0x3f",
      "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x12f020000",
+     "written": "never",
      "texture": "",
      "sampler": {
       "min": "1",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..0.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1647,12 +1713,16 @@
      "levels": 1,
      "nvn_format": "0x3d",
      "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x126480000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "1",
       "mag": "1",
       "wrap": "1/1/1",
       "compare": "0/1",
+      "lod": "0.00..0.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1664,12 +1734,16 @@
      "levels": 1,
      "nvn_format": "0x25",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x63571a00",
+     "written": "T",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1681,12 +1755,16 @@
      "levels": 1,
      "nvn_format": "0xa",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x1005e210000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "1",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1698,12 +1776,16 @@
      "levels": 11,
      "nvn_format": "0x49",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x92731c00",
+     "written": "S",
      "texture": "ShadowClouds",
      "sampler": {
       "min": "3",
       "mag": "1",
       "wrap": "1/1/1",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     },
@@ -1713,12 +1795,16 @@
      "levels": 1,
      "nvn_format": "0x25",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x63571800",
+     "written": "T",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1730,12 +1816,16 @@
      "levels": 1,
      "nvn_format": "0x25",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x63571800",
+     "written": "T",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1747,12 +1837,16 @@
      "levels": 1,
      "nvn_format": "0x25",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10024320000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1764,12 +1858,16 @@
      "levels": 1,
      "nvn_format": "0xa",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x120aa0000",
+     "written": "never",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "5/5/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "1.00,1.00,1.00,1.00"
      }
     },
@@ -1779,12 +1877,16 @@
      "levels": 1,
      "nvn_format": "0x25",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x63571800",
+     "written": "T",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1796,12 +1898,16 @@
      "levels": 1,
      "nvn_format": "0x29",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x125960000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1813,12 +1919,16 @@
      "levels": 1,
      "nvn_format": "0x49",
      "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x12a4c0000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "1/1/1",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1830,12 +1940,16 @@
      "levels": 1,
      "nvn_format": "0x25",
      "nvn_target": 4,
+     "shader_type": 3,
+     "gpu_address": "0x41cb1c00",
+     "written": "T",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1847,12 +1961,16 @@
      "levels": 1,
      "nvn_format": "0x5",
      "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x12fda0000",
+     "written": "never",
      "texture": "",
      "sampler": {
       "min": "1",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..0.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
@@ -1864,16 +1982,588 @@
      "levels": 1,
      "nvn_format": "0x29",
      "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10021d60000",
+     "written": "A",
      "texture": "",
      "sampler": {
       "min": "5",
       "mag": "1",
       "wrap": "7/7/7",
       "compare": "0/1",
+      "lod": "0.00..15.00",
       "border": "0.00,0.00,0.00,1.00"
      }
     }
    ]
+  },
+  "observed_method": "drawlog lines of work/oot/runs/blocks_{sage,kokiri}/log.txt, present 1500 (continuation lines 'drawlog+' joined per thread); tex[s<stage> type <shader type>] c2+<off>: location = (off-0x20)/8, mapped to the sampler name through the program's reflection (work/graphics/manifest/reflect/*.json, matched on the vertex/fragment code hashes). nvn_format/nvn_target are NVNformat/NVNtextureTarget; sampler min/mag/wrap/compare are NVN enums (min 5 = LINEAR_MIPMAP_LINEAR, 3 = LINEAR_MIPMAP_NEAREST, 1 = LINEAR, 0 = NEAREST; wrap 1 REPEAT, 5 CLAMP_TO_BORDER, 7 CLAMP_TO_EDGE; compare 'mode/func': 1/4 = COMPARE_R_TO_TEXTURE, LEQUAL). shader_type: 2 2D, 3 2D array, 4 3D, 5 cube. written: the bridge's write bits (A attachment, C copy, T CPU texel upload, S asset store, never = no write the bridge saw: compute/storage writes are not tracked). texture: the bridge's asset entry name (ambiguous when several assets share the image). Script: work/handover/tools/systex_obs.py.",
+  "observed_kokiri": {
+   "gsys_color_buffer": [
+    {
+     "draws": 3,
+     "size": "960x540x1",
+     "levels": 1,
+     "nvn_format": "0x3f",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x1005a630000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "1",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_cube_map": [
+    {
+     "draws": 214,
+     "size": "128x128x6",
+     "levels": 8,
+     "nvn_format": "0x3f",
+     "nvn_target": 8,
+     "shader_type": 5,
+     "gpu_address": "0x125ee0000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_depth_buffer": [
+    {
+     "draws": 31,
+     "size": "1920x1080x1",
+     "levels": 1,
+     "nvn_format": "0x34",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x1005e600000",
+     "written": "AC",
+     "texture": "",
+     "sampler": {
+      "min": "0",
+      "mag": "0",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_depth_shadow_cascade": [
+    {
+     "draws": 3,
+     "size": "1600x1600x3",
+     "levels": 1,
+     "nvn_format": "0x32",
+     "nvn_target": 4,
+     "shader_type": 3,
+     "gpu_address": "0x1005cba0000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "5/5/7",
+      "compare": "1/4",
+      "lod": "0.00..15.00",
+      "border": "1.00,1.00,1.00,1.00"
+     }
+    }
+   ],
+   "gsys_depth_shadow_half": [
+    {
+     "draws": 8,
+     "size": "128x72x96",
+     "levels": 1,
+     "nvn_format": "0x3f",
+     "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x12f6e0000",
+     "written": "never",
+     "texture": "",
+     "sampler": {
+      "min": "1",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..0.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_depth_shadow_quarter": [
+    {
+     "draws": 4,
+     "size": "480x270x1",
+     "levels": 1,
+     "nvn_format": "0x3f",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10059300000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_gbuffer_albedo": [
+    {
+     "draws": 193,
+     "size": "480x270x1",
+     "levels": 1,
+     "nvn_format": "0x2e",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10058a40000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    },
+    {
+     "draws": 110,
+     "size": "4x4x1",
+     "levels": 1,
+     "nvn_format": "0x25",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x63571800",
+     "written": "T",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_gbuffer_emission": [
+    {
+     "draws": 8,
+     "size": "128x72x96",
+     "levels": 1,
+     "nvn_format": "0x3f",
+     "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x12f020000",
+     "written": "never",
+     "texture": "",
+     "sampler": {
+      "min": "1",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..0.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_gbuffer_material_id": [
+    {
+     "draws": 181,
+     "size": "512x512x64",
+     "levels": 1,
+     "nvn_format": "0x3d",
+     "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x126480000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "1",
+      "mag": "1",
+      "wrap": "1/1/1",
+      "compare": "0/1",
+      "lod": "0.00..0.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_gbuffer_shadow": [
+    {
+     "draws": 6,
+     "size": "4x4x1",
+     "levels": 1,
+     "nvn_format": "0x25",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x41cb1a00",
+     "written": "T",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_normal_modify": [
+    {
+     "draws": 208,
+     "size": "480x270x1",
+     "levels": 1,
+     "nvn_format": "0x25",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10059240000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_normalized_linear_depth": [
+    {
+     "draws": 9,
+     "size": "1920x1080x1",
+     "levels": 1,
+     "nvn_format": "0xa",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x100259e0000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "1",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_projection0": [
+    {
+     "draws": 213,
+     "size": "1024x1024x1",
+     "levels": 11,
+     "nvn_format": "0x49",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x92731c00",
+     "written": "S",
+     "texture": "ShadowClouds",
+     "sampler": {
+      "min": "3",
+      "mag": "1",
+      "wrap": "1/1/1",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    },
+    {
+     "draws": 212,
+     "size": "4x4x1",
+     "levels": 1,
+     "nvn_format": "0x25",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x63571800",
+     "written": "T",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_projection1": [
+    {
+     "draws": 213,
+     "size": "2048x2048x1",
+     "levels": 12,
+     "nvn_format": "0x49",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x927dd200",
+     "written": "S",
+     "texture": "KokiriForest_shadow_leaves",
+     "sampler": {
+      "min": "3",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    },
+    {
+     "draws": 212,
+     "size": "4x4x1",
+     "levels": 1,
+     "nvn_format": "0x25",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x63571800",
+     "written": "T",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_shadow_prepass": [
+    {
+     "draws": 210,
+     "size": "1920x1080x1",
+     "levels": 1,
+     "nvn_format": "0x25",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10024f50000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_sssss": [
+    {
+     "draws": 31,
+     "size": "4x4x1",
+     "levels": 1,
+     "nvn_format": "0x25",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x41cb1a00",
+     "written": "T",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    },
+    {
+     "draws": 26,
+     "size": "512x512x1",
+     "levels": 1,
+     "nvn_format": "0x29",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x12af00000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "1",
+      "mag": "1",
+      "wrap": "5/5/5",
+      "compare": "0/1",
+      "lod": "0.00..0.00",
+      "border": "0.00,0.00,0.00,0.00"
+     }
+    }
+   ],
+   "gsys_static_depth_shadow": [
+    {
+     "draws": 212,
+     "size": "4096x4096x1",
+     "levels": 1,
+     "nvn_format": "0x34",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x120aa0000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "5/5/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "1.00,1.00,1.00,1.00"
+     }
+    },
+    {
+     "draws": 3,
+     "size": "4096x4096x1",
+     "levels": 1,
+     "nvn_format": "0x32",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x189c70000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "5/5/7",
+      "compare": "1/4",
+      "lod": "0.00..15.00",
+      "border": "1.00,1.00,1.00,1.00"
+     }
+    }
+   ],
+   "gsys_user0": [
+    {
+     "draws": 8,
+     "size": "256x256x1",
+     "levels": 1,
+     "nvn_format": "0x29",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x125960000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_user1": [
+    {
+     "draws": 1,
+     "size": "64x64x64",
+     "levels": 1,
+     "nvn_format": "0x49",
+     "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x12a4c0000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "1/1/1",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_user2": [
+    {
+     "draws": 212,
+     "size": "1360x1000x8",
+     "levels": 1,
+     "nvn_format": "0x6",
+     "nvn_target": 4,
+     "shader_type": 3,
+     "gpu_address": "0x97a13400",
+     "written": "S",
+     "texture": "KokiriForest_Child",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "5/5/5",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,0.00"
+     }
+    }
+   ],
+   "gsys_user3": [
+    {
+     "draws": 8,
+     "size": "128x72x96",
+     "levels": 1,
+     "nvn_format": "0x5",
+     "nvn_target": 2,
+     "shader_type": 4,
+     "gpu_address": "0x12fda0000",
+     "written": "never",
+     "texture": "",
+     "sampler": {
+      "min": "1",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..0.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ],
+   "gsys_user5": [
+    {
+     "draws": 3,
+     "size": "960x540x1",
+     "levels": 1,
+     "nvn_format": "0x29",
+     "nvn_target": 1,
+     "shader_type": 2,
+     "gpu_address": "0x10059ca0000",
+     "written": "A",
+     "texture": "",
+     "sampler": {
+      "min": "5",
+      "mag": "1",
+      "wrap": "7/7/7",
+      "compare": "0/1",
+      "lod": "0.00..15.00",
+      "border": "0.00,0.00,0.00,1.00"
+     }
+    }
+   ]
+  },
+  "dummies": {
+   "source": "CPU-uploaded (T) 4x4 textures the engine binds where a feature is absent; their texels are NOT dumped (the bridge has no texture-content dump), so their contents are unconfirmed",
+   "0x63571800": "RGBA8 4x4 2D (image #11): projection0/1, gbuffer_albedo, static_depth_shadow in some programs",
+   "0x63571a00": "RGBA8 4x4 2D: normal_modify (Sage)",
+   "0x41cb1a00": "RGBA8 4x4 2D (image #6): gbuffer_shadow, sssss (Kokiri)",
+   "0x41cb1c00": "RGBA8 4x4 2D array: user2 (Sage)",
+   "0x125f71e00": "RGBA32F 4x4 2D: gbuffer_albedo (Sage)"
   }
  },
  "must_fill": {
@@ -2077,7 +2767,7 @@
   "LocalDepthShadowBlurWidth": 1.0,
   "LocalDepthShadowDgnAoRatio": 0.0,
   "LocalDepthShadowOverwrite": false,
-  "Name": "\u8ce2\u8005\u306e\u9593",
+  "Name": "賢者の間",
   "RainExposureRate": 0.0,
   "SSRIntensityScale": 0.4000000059604645,
   "SfParam_attenuation": 15.0,
@@ -3696,5 +4386,91 @@
    "blocks_sage": "SageRoom",
    "blocks_kokiri": "KokiriForest_Night"
   }
+ },
+ "sun_direction": {
+  "source": "docs/graphics/sun-direction.md",
+  "formula": "v = (sin A cos E, max(sin E, sin Emin), cos A cos E) with A = MainLightAzimuth, E = MainLightElevation, Emin = MainLightMinElevation (degrees x 0.01745329424738884f); m5 = -v/|v| (float32). C: bit-exact in both captures",
+  "asset": "romfs WorldMgr/WorldParam/<world>.game__wm__WorldParam.bgyml ($parent chain); MainLightAzimuth/MainLightElevation/MainLightMinElevation",
+  "min_elevation_default_deg": -90.0,
+  "applies_when": "the fixed main light path: the WorldParam component's byte +0x16f clear (IsSolarMotion false, I) and no DemoPalette direct-sun override. Otherwise the time-of-day sun or moon (f_803cd750 / f_803cd150) is used: not decoded",
+  "env_words": {
+   "m5 (0x170)": "m5",
+   "procedural +0x3d0 (env 0x5e0)": "the same three words (C)"
+  },
+  "sage_room": {
+   "world": "SageRoom -> Dungeon",
+   "azimuth": 0.0,
+   "elevation": 90.0,
+   "m5_hex": [
+    "0x00000000",
+    "0xbf800000",
+    "0x342eef4c"
+   ]
+  },
+  "kokiri": {
+   "world": "KokiriForest_Child (parent SpecialField)",
+   "azimuth": 333.3599853515625,
+   "elevation": 50.7599983215332,
+   "m5_hex": [
+    "0x3e913869",
+    "0xbf4645d6",
+    "0xbf10bf35"
+   ]
+  }
+ },
+ "sky": {
+  "source": "docs/graphics/sky.md",
+  "c12_c15": "not sky blocks: for the non-archive (agl/vfx/sky) programs sysbind_system binds the view's gsys_context at c12 (UBO location 9) and gsys_environment at c15 (location 12), c7 the per-view small block (location 4). C: same GPU addresses as model c3 / c6 in both captures",
+  "lut_pass": {
+   "program": "37178ba042499af8",
+   "codes": [
+    "c3db4c36cc185af4",
+    "5638f0cfa2897d74"
+   ],
+   "targets": "two 256x256 RGBA16F (passes 1 and 2), fullscreen triangle (3 indices, a0 RGBA16F stride 16)",
+   "texture": "256x32x16 RGBA16F 3D, CPU-uploaded (the skybin LUT, sky_lut_copy), LINEAR_MIPMAP_LINEAR, CLAMP_TO_EDGE",
+   "c3": "0xc0 B: LUT/target dimensions and reciprocals (256 64 1/256 1/64; 64 64; 256 256; 64 64; 32 ...; 8 ...; 16 ...; +0x80 6360 6420)",
+   "c4": "the atmosphere block (below)",
+   "scenes": "both (the Sage Room makes the LUTs but draws no sky)"
+  },
+  "sky_draw": {
+   "program": "92d275bc43ace7ba",
+   "codes": [
+    "47f298834098c29d",
+    "fd5ed85c82643039"
+   ],
+   "scenes": "Kokiri only (pass 0x16, 1920x1080, format 122) and the cube capture's first face (128x128)",
+   "state": "fullscreen triangle, depth test off, depth write off, blend off, cull back",
+   "texture": "the LUT pass's 256x256 RGBA16F target, trilinear, CLAMP_TO_EDGE",
+   "vs_c4_fs_c3": "the sky view block, 0x100 B (below)",
+   "fs_c4": "the atmosphere block"
+  },
+  "atmosphere_block": {
+   "size": 256,
+   "0x00": "float4 (0.00411, 0.011275, 0.028364, 0.0018): scattering coefficients, constant in both sets (I)",
+   "0x10": "float4 (SkyRParam_mie_symmetrical, SkyRParam_rayleigh_amplifier, SkyRParam_mie_amplifier, 0) C: 0.85, 0.1, 12 Kokiri night",
+   "0x20": "float3 -m5 (towards the main light) C; w = SkySunColorIntensity x 2^-EV' (set 1, 9.4294) or 1 (set 2) C",
+   "0x30": "float3 SkySunColor.rgb x SkySunColorIntensity x 2^-EV' C; w 0.0019388 (?)",
+   "0x40": "60 (SfParam_attenuation, I), 878.16, 1/2048, 2.4922 (?)",
+   "0x50": "0.1, 25000, 25000, 0.04 (?)",
+   "0x60": "0 0 0 1",
+   "0x80..0xef": "1 1 1 0 per row (?)",
+   "addresses": "set 1 0x124c21800 (main view), set 2 0x124c21b00 (cube / second LUT)"
+  },
+  "view_block": {
+   "size": 256,
+   "0x00": "float4x4 inverse projection (rows; P00 = tan(fovx/2) 0.829, P11 = tan(fovy/2) 0.466, rows 2-3 (0 0 0 -1), (0 0 -5 5)) I",
+   "0x40": "float3x4 inverse view (camera to world; translation = camera position) C (det +1)",
+   "0x70": "6.667e-5 (1/15000), 0, 0, 1.6667",
+   "0x80": "SfParam_attenuation 60, SfParam_horizontal 1.75, mie_symmetrical 0.85, 0 (I: values match)",
+   "0x90": "1/FogEnd (0.0066667), 0, 0, 166.67",
+   "0xa0": "0 0 1 0",
+   "0xb0": "FogColor.rgb, 1 (C: matches the palette)",
+   "0xc0": "10.605 (100 in the cube pass), 1, 10000, 9999",
+   "0xd0": "1 (cube pass: env 0x388 exposure ratio 0.26513), 1, 0.4, 0",
+   "0xe0": "1 1 -1 0",
+   "addresses": "0x62997c00 main view, 0x62998100 cube face"
+  },
+  "producer": "not found (the blocks are not written by sysbind_system; the LUT sets come from texdata_model_procedural / sky_lut_scene_load)"
  }
 }

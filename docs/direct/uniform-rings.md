@@ -31,7 +31,7 @@ fixed address. The owners and their bytes a frame (census at 60 fps):
 | Small per view | 240 B | `ubo_param_dirty_write`, `ubo_view_small_block_write`, f_80680730; 0.5 KB |
 | Shape, material, skeleton | 256 B, 976 B, 13,440 B in 1 MB pools | `ubo_shape_block_write`, `ubo_param_dirty_write` (the next frame's calc jobs), f_80bd1d00, f_800a8ae0, f_8051c740, f_800acfa0; 1.8 KB in the field, more in Kokiri, where skeletons animate |
 | Deformable per instance | 150 to 180 B | `draw_deformable_model`, the binder itself; 2.5 KB |
-| Sky, Vfx3 | 464 to 2,432 B | `sky_inscatter_ubo_write`, `vfx_emitter_ubo_write`, `vfx_emitter_c14_write` |
+| Sky, Vfx3 | 464 to 2,432 B | `sysbind_ubo_block`, `vfx_emitter_ubo_write`, `vfx_emitter_c14_write` |
 
 Camera, shape and skeleton blocks are written after their binds are recorded and before the frame's gate. Anything
 that reads uniform contents at record time gets them wrong.

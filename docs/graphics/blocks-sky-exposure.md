@@ -133,4 +133,5 @@ The formats were misread above. The pstats/manifest format column is a **VkForma
     See [palette-chain.md](palette-chain.md).
 - How +0x3a8 is computed from the averages.
 - Which programs read the record's +0x10, and how.
-- Sky blocks c12/c15 (`sky_inscatter_ubo_write`) and the light-class type ids: not started.
+- The light-class type ids: not started. (c12/c15 are not sky blocks: they are the view's context and environment
+  blocks, see [sky.md](sky.md).)

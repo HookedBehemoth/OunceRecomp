@@ -152,6 +152,10 @@ So m5 is the **world-space direction the light travels**: a sun straight overhea
 first array (`[obj+0x1d0]`) and is read by only 1,250 programs; it is the **view-space** form, `view3x3 · m5` (C, both
 captures).
 
+**Where m5 comes from:** the world's WorldParam `MainLightAzimuth` / `MainLightElevation`, as
+`m5 = -normalize(sin A cos E, max(sin E, sin Emin), cos A cos E)`. This is bit-exact in both captures. Not
+`dir_main.Direction`. See [sun-direction.md](sun-direction.md).
+
 ## What a static opaque model reads: the "must fill" list
 
 The list is ranked by how many of the 9,042 Model/model fragment stages read each range (the constant-offset scan).
@@ -366,7 +370,7 @@ mechanically.
 
 Recipe meanwhile:
 
-- sun = `dir_main.Direction` with colour = BgDifColor (or a 7500 K blackbody) × BgDifIntensity;
+- sun direction from the WorldParam ([sun-direction.md](sun-direction.md), C), with colour = BgDifColor (or a 7500 K blackbody) × BgDifIntensity;
 - hemisphere colours = HemiLightColorTop/Bottom × HemiLightIntensity (0 here);
 - fog off.
 
@@ -443,8 +447,11 @@ scenes):
 That the Model shaders read +0x30..+0x60 as ambient and divide by the exposure is from the shader reading, not the
 bytes (I). The tonemap's k is 1 in both captures (C), so the HDR target is already exposed.
 
-**The system textures the Sage Room binds** (NVN formats; the full list is in `block_layouts.json` →
-`system_textures.observed_sage_room`):
+**The system textures both captures bind.** The full lists are in `block_layouts.json` →
+`system_textures.observed_sage_room` / `observed_kokiri`, and each slot has a one-line `observed`. The table is after
+this one.
+
+**The Sage Room** (NVN formats):
 
 | Slot | Texture | NVN format | Sampler |
 |---|---|---|---|
@@ -460,6 +467,59 @@ bytes (I). The tonemap's k is 1 in both captures (C), so the HDR target is alrea
 | depth_shadow_half, gbuffer_emission, user3 | 128x72x96 3D froxel volumes | R11G11B10F / R16F | |
 | user1 | 64x64x64 BC4 3D (noise) | | |
 
+### Both captures, per slot
+
+Method: the drawlog lines at present 1500, with the `drawlog+` continuation lines joined per thread. A texture word at
+`c2+off` is sampler location `(off-0x20)/8`, which maps to a sampler name through the program's reflection, matched on
+its stage code hashes. Script: `work/handover/tools/systex.py <run>` / `systex_obs.py`. Formats are NVNformat
+values. Samplers: min 5 = linear-mip-linear, 3 = linear-mip-nearest, 1 = linear, 0 = nearest; wrap 1 repeat,
+5 clamp to border, 7 clamp to edge. "written" is the bridge's write record: A render target, C copy, T CPU upload,
+S asset, *never* = no draw or copy wrote it (compute writes are not tracked). **C** for format, size, target and
+sampler in every row. The contents are **unconfirmed** wherever the texture is a dummy or never written: the bridge
+has no texture-content dump.
+
+| i | Name | Sage Room | Kokiri | Sampler | Neutral (I unless marked) |
+|---|---|---|---|---|---|
+| 0 | depth_shadow | - | - | | not sampled |
+| 1 | depth_shadow_cascade | 1600x1600x3 D16 2D array (A) | same | lin-mip-lin, border/border/edge, **compare LEQUAL**, border 1 | D16 cleared to 1.0 with the same LEQUAL sampler: every Dref <= 1 passes (C for the sampler; that 1 means lit is I) |
+| 2 | depth_shadow_half | 128x72x96 R11G11B10F 3D (never) | same | linear, edge, lod 0 | zero (a compute froxel volume) |
+| 3 | depth_shadow_quarter | 480x270 R11G11B10F (A) | same | lin-mip-lin, edge | |
+| 4 | static_depth_shadow | 4096² R32F (never), border 1 | 4096² D32F (A); a D16 with LEQUAL compare in 3 draws | lin-mip-lin, border/border/edge, border 1 | 1.0 (far: not shadowed) |
+| 5 | shadow_prepass | 1920x1080 RGBA8 (A) | same | lin-mip-lin, edge | white |
+| 6 | light_prepass | - | - | | not sampled |
+| 7 | projection0 | ShadowClouds 1024² BC4, 11 mips (S); dummy A in 7 draws | same | lin-mip-nearest, repeat | any; m6 = 0 |
+| 8 | projection1 | dummy A | KokiriForest_shadow_leaves 2048² BC4 (S), clamp to edge; or dummy A | | any; m6 = 0 |
+| 9 | gbuffer_albedo | dummy E (RGBA32F 4x4); dummy A in 7 draws | 480x270 RGBA32F (A) | lin-mip-lin, edge | RGBA32F zero |
+| 10 | gbuffer_normal | - | - | | not sampled |
+| 11 | gbuffer_emission | 128x72x96 R11G11B10F 3D (never) | same | linear, edge, lod 0 | zero |
+| 12 | gbuffer_material_id | 512x512x64 RGB10A2 3D (A), the same image in both | same | linear, **repeat**, lod 0 | zero, with env 1200-1212 = 0 |
+| 13 | gbuffer_shadow | - | dummy C | lin-mip-lin, edge | white |
+| 14-16 | dynamic/local_reflection, ssao | - | - | | not sampled |
+| 17 | sssss | - | dummy C, or 512x512 RGBA16F (A, border 0) | | black |
+| 18 | color_buffer | 960x540 R11G11B10F (A) | same | linear, edge | |
+| 19 | depth_buffer | 1920x1080 D32F (A, C) | same | **nearest**, edge | the zoo's depth |
+| 20 | normalized_linear_depth | 1920x1080 R32F (A) | same | linear, edge | R32F 1.0 |
+| 21 | half_normalized_linear_depth | - | - | | not sampled |
+| 22 | cube_map | 128² cube R11G11B10F, 8 mips (A) | same | lin-mip-lin, edge | black |
+| 23 | normal_modify | dummy B | 480x270 RGBA8 (A) | lin-mip-lin, edge | zero |
+| 24 | user0 | 256² RGBA16F (A) | same | lin-mip-lin, edge | zero |
+| 25 | user1 | 64x64x64 BC4 3D | same | lin-mip-lin, repeat | zero |
+| 26 | user2 | dummy D (RGBA8 4x4 2D array) | R16 1360x1000x8 2D array (S), border 0 | lin-mip-lin | zero |
+| 27 | user3 | 128x72x96 R16F 3D (never) | same | linear, edge, lod 0 | zero |
+| 28 | user4 | - | - | | not sampled |
+| 29 | user5 | 960x540 RGBA16F (A) | same | lin-mip-lin, edge | zero |
+
+The dummies are 4x4 CPU uploads the engine binds where a feature is off. The same image appears in several slots:
+
+- A: 0x63571800, RGBA8 (image #11);
+- B: 0x63571a00, RGBA8;
+- C: 0x41cb1a00, RGBA8 (image #6);
+- D: 0x41cb1c00, RGBA8, 2D array;
+- E: 0x125f71e00, RGBA32F.
+
+**Their texels are not known.** Knowing them needs a texture-content dump, or finding where the engine creates its
+default textures. Until then the neutrals in the right column are chosen from the shader use (the table above).
+
 ## Gaps
 
 - **The palette → struct mapping** (see above). Old leads:
@@ -468,7 +528,6 @@ bytes (I). The tonemap's k is 1 in both captures (C), so the HDR target is alrea
   - `diag_env.c` names the environment parameter object `[[[0x84c9e740]]+0x1e8]+0xc98`.
 - The light classes' names (RTTI ids `g_84caa4b8`, `g_84caa4c0`, `g_84caa4c8`, `g_84cb5788`) and which asset fields
   feed `+0x128`, `+0x150`, `+0x178` and the per-view arrays.
-- The system textures' own formats and samplers; whether a cascade compare result of 1 means lit.
 - The roles of the slots not used by the common program (0, 2, 3, 6, 10, 11, 13-17, 21, 24-29).
-- Sky blocks c12/c15 (`sky_inscatter_ubo_write`) and `f_83485280`: not covered by this pass.
+- `f_83485280`: not covered by this pass. (c12/c15 are the context and environment blocks: [sky.md](sky.md).)
 - The site that scales the sun's intensity by 2^-EV' (the relation is C from the bytes, see palette-chain.md).

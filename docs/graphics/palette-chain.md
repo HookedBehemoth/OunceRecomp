@@ -157,7 +157,6 @@ default.
 
 ## Not done
 
-- The sky blocks c12/c15 (`sky_inscatter_ubo_write`).
 - The site that scales the sun by 2^-EV'.
 - Exposure buffer A's quantity.
 - The term `value(0x23)` of the second table in `f_803d94b0`: 0 in both captures.
