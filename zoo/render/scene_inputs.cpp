@@ -115,6 +115,46 @@ Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill,
     return c;
 }
 
+Camera frame_points(const float* xyz, size_t n, float aspect, float fill, float zoom) {
+    Camera c;
+    if (!n) return c;
+    float lo[3] = {xyz[0], xyz[1], xyz[2]}, hi[3] = {xyz[0], xyz[1], xyz[2]};
+    for (size_t i = 0; i < n; i++)
+        for (int k = 0; k < 3; k++) lo[k] = std::min(lo[k], xyz[3 * i + k]), hi[k] = std::max(hi[k], xyz[3 * i + k]);
+    const V3 box_c{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2};
+    const V3 dir = norm(V3{0.55f, 0.4f, 1.0f});   // (frame_box's view 0)
+    c.eye[0] = box_c.x + dir.x, c.eye[1] = box_c.y + dir.y, c.eye[2] = box_c.z + dir.z;
+    std::copy(&box_c.x, &box_c.x + 3, c.target);
+    const Matrices m = matrices_of(c, aspect);
+    // (the points in the camera's axes about the box centre: the silhouette's middle in x and y becomes the target)
+    float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f, r2 = 0;
+    std::vector<float> v(3 * n);
+    for (size_t i = 0; i < n; i++) {
+        const V3 q = sub(V3{xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2]}, box_c);
+        for (int r = 0; r < 3; r++) v[3 * i + r] = m.view[4 * r] * q.x + m.view[4 * r + 1] * q.y + m.view[4 * r + 2] * q.z;
+        x0 = std::min(x0, v[3 * i]), x1 = std::max(x1, v[3 * i]), y0 = std::min(y0, v[3 * i + 1]), y1 = std::max(y1, v[3 * i + 1]);
+        r2 = std::max(r2, dot(q, q));
+    }
+    const float cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const float t = std::tan(c.fovy / 2) * fill;
+    float dist = 0;
+    for (size_t i = 0; i < n; i++)   // (a point at view-plane offset (x, y) and towards-camera z fits when |x| <= (d - z) aspect t)
+        dist = std::max({dist, std::fabs(v[3 * i] - cx) / (aspect * t) + v[3 * i + 2], std::fabs(v[3 * i + 1] - cy) / t + v[3 * i + 2]});
+    dist /= std::max(zoom, 1e-3f);
+    const float r = std::sqrt(r2);
+    // (not inside the model: at least a little past the nearest point)
+    float zmax = 0;
+    for (size_t i = 0; i < n; i++) zmax = std::max(zmax, v[3 * i + 2]);
+    dist = std::max(dist, zmax + 0.02f * std::max(r, 1e-3f));
+    V3 tgt = box_c;
+    const V3 ax{m.view[0], m.view[1], m.view[2]}, ay{m.view[4], m.view[5], m.view[6]};
+    tgt = V3{tgt.x + ax.x * cx + ay.x * cy, tgt.y + ax.y * cx + ay.y * cy, tgt.z + ax.z * cx + ay.z * cy};
+    std::copy(&tgt.x, &tgt.x + 3, c.target);
+    c.eye[0] = tgt.x + dir.x * dist, c.eye[1] = tgt.y + dir.y * dist, c.eye[2] = tgt.z + dir.z * dist;
+    c.near = std::max(dist - 2 * r, dist * 0.001f), c.far = dist + 2 * r;
+    return c;
+}
+
 BlankScene::BlankScene() {
     // (the sun's direction comes from the world's WorldParam (main_light_travel), the palette's values from apply
     // (palette_scene); until then the light travels straight down, white, intensity 1, EV = 0)
@@ -144,7 +184,15 @@ size_t BlankScene::block_size(const UniformBlock& blk) {
 
 void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) {
     if (blk.name == "gsys_context") return context(f, out);
-    if (blk.name == "gsys_environment") return environment(out);
+    if (blk.name == "gsys_environment") {
+        environment(out);
+        if (captured_env) put(out, 0, layout::sage_room_capture::kEnvWords, sizeof layout::sage_room_capture::kEnvWords);
+        return;
+    }
+    if (blk.name == "gsys_scene_material" && captured_env) {
+        put(out, 0, layout::sage_room_capture::kSceneMaterialC7Words, sizeof layout::sage_room_capture::kSceneMaterialC7Words);
+        return;
+    }
     if (blk.name == "gsys_shape") {   // (the world matrix, and zeros: record index and flags 0 skip the storage lookups)
         put(out, shp::world__world, d.world, sizeof d.world);
         return;
@@ -233,6 +281,24 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     putu(out, ctx::occlusion_depth_grid__grid_header, {1, 1});
     putf(out, ctx::occlusion_depth_grid__grid_scale, {1.0f, 1.0f});
     // (m24, m25: zeros, with the shadow textures bound as lit)
+    if (captured_camera) {   // (the capture's matrices and depth scalars (near 0.1, far 25000, fovy 50 degrees, 16:9))
+        namespace cap = layout::sage_room_capture;
+        put(out, ctx::matrices, cap::kCamera_m0, sizeof cap::kCamera_m0);
+        put(out, ctx::prev_matrices, cap::kCamera_m0, sizeof cap::kCamera_m0);
+        put(out, ctx::depth_params, cap::kCamera_m1, sizeof cap::kCamera_m1);
+        put(out, ctx::frustum_depth, cap::kCamera_m22, sizeof cap::kCamera_m22);
+    }
+}
+
+bool BlankScene::eye(float out[3]) {
+    if (captured_camera) {   // (the inverse view's translation, m0 +0xb0 rows)
+        float iv[12];
+        std::memcpy(iv, layout::sage_room_capture::kCamera_m0 + 44, sizeof iv);
+        out[0] = iv[3], out[1] = iv[7], out[2] = iv[11];
+        return true;
+    }
+    std::copy(camera.eye, camera.eye + 3, out);
+    return true;
 }
 
 void BlankScene::environment(std::vector<uint8_t>& out) const {
@@ -246,7 +312,8 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     const float c[3] = {sun_color[0] * I, sun_color[1] * I, sun_color[2] * I};
     // m5: the world-space direction the sun's light travels; m2[0].direction its view-space form, view3x3 x m5 (C, the
     // capture)
-    const Matrices vm = matrices_of(camera, 1.0f);
+    Matrices vm = matrices_of(camera, 1.0f);
+    if (captured_camera) std::memcpy(vm.view, layout::sage_room_capture::kCamera_m0, sizeof vm.view);
     float tv[3];
     for (int r = 0; r < 3; r++) tv[r] = vm.view[4 * r] * travel.x + vm.view[4 * r + 1] * travel.y + vm.view[4 * r + 2] * travel.z;
     putf(out, env::dir0_view_vector__dir0_world_travel, {travel.x, travel.y, travel.z});

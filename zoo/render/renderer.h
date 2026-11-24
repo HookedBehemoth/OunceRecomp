@@ -31,6 +31,7 @@ struct FrameStats {
     uint64_t vs_invocations = 0, clip_primitives = 0, fs_invocations = 0;   // (pipeline statistics of the last frame)
     uint32_t draws = 0, translucent = 0;
     uint64_t arena_bytes = 0;   // (the frame's arena use, of Renderer::arena_capacity())
+    uint64_t arena_shared = 0;  // (the bytes the frame's identical uniform blocks and storage buffers did not take again)
 };
 
 /// The tonemap's parameters (blocks-sky-exposure.md, the zoo's pin): the colour matrix rows, the bloom exponent, the
@@ -53,6 +54,37 @@ struct Presented {
     int standin_max = 0;         // (the largest difference)
 };
 
+/// A model placed in the world: its draws' world matrices and skeleton palette are this matrix times the model's own
+/// (bind pose, model world = identity)
+struct Instance {
+    const GpuModel* model = nullptr;
+    float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows)
+};
+
+/// What a frame's draws bound, per draw (the zoo's --dump-draws): for a numeric comparison with a capture's block dump
+struct DrawRecord {
+    std::string model, label;
+    uint32_t instance = 0, program = 0;
+    uint64_t vs_key = 0, fs_key = 0;
+    bool translucent = false;
+    float world[12] = {};
+    struct Block {
+        int stage = 0;       // (0 vertex, 1 fragment)
+        uint32_t bank = 0;   // (c3 + location)
+        std::string name;
+        std::vector<uint8_t> bytes;
+    };
+    std::vector<Block> blocks;
+    struct Tex {
+        int stage = 0;
+        uint32_t location = 0;
+        std::string sampler, desc;   // (desc: the material texture's, or "system <neutral>" / "neutral <kind>")
+    };
+    std::vector<Tex> textures;
+    std::vector<std::pair<int, std::string>> storage;   // (stage, name)
+    std::string state;   // (cull, depth, blend)
+};
+
 class Renderer {
 public:
     bool create(Device& dev, const TargetDesc& t, std::string& error);
@@ -66,6 +98,9 @@ public:
 
     /// One frame of the models' draws: the opaque ones, then the translucent ones back to front from the scene's eye
     bool render(const std::vector<const GpuModel*>& models, SceneInputs& scene, FrameStats& st, std::string& error);
+    /// The same for placed models (a scene); dump: when given, what each draw bound
+    bool render(const std::vector<Instance>& instances, SceneInputs& scene, FrameStats& st, std::string& error,
+                std::vector<DrawRecord>* dump = nullptr);
     /// The last frame through the game's tonemap and present programs into the presented image, read back
     bool present(const Tonemap& tm, Presented& out, std::string& error);
     const TargetDesc& target() const { return t_; }

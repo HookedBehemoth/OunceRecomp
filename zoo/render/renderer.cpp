@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <unordered_map>
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "tonemap_spv.h"
@@ -36,6 +37,25 @@ struct Arena {
     // (where the writes of an allocation that does not fit go: one block each, kept to the arena's end, as a caller
     // can still hold an earlier one's pointer (bind_banks fills c0's table after later allocations))
     std::vector<std::unique_ptr<uint8_t[]>> sink;
+    // (identical read-only bytes within a frame (uniform blocks, storage buffers: every draw's camera and environment)
+    // share one allocation: by content and size, checked byte for byte)
+    std::unordered_multimap<uint64_t, A> shared;
+    uint64_t saved = 0;
+    A alloc_shared(const std::vector<uint8_t>& bytes, size_t n) {
+        uint64_t h = 0xcbf29ce484222325ull ^ n;
+        for (uint8_t c : bytes) h = (h ^ c) * 0x100000001b3ull;
+        const size_t want = (n + 255) & ~size_t(255);
+        auto [lo, hi] = shared.equal_range(h);
+        for (auto it = lo; it != hi; ++it)
+            if (std::memcmp(it->second.map, bytes.data(), bytes.size()) == 0) {
+                saved += want;
+                return it->second;
+            }
+        A a = alloc(n);
+        std::memcpy(a.map, bytes.data(), bytes.size());
+        if (!full) shared.emplace(h, a);
+        return a;
+    }
     A alloc(size_t n) {
         n = (n + 255) & ~size_t(255);
         if (at + n + kArenaTail > b.size) {
@@ -91,8 +111,7 @@ void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, cons
         bank_addr[1] = c1.addr;
         for (const auto& [L, bytes] : sb[s].storage) {
             if (L >= 16) continue;
-            Arena::A a = arena.alloc(bytes.size());
-            std::memcpy(a.map, bytes.data(), bytes.size());
+            Arena::A a = arena.alloc_shared(bytes, bytes.size());
             const uint32_t size = (uint32_t)bytes.size();
             std::memcpy(c0.map + kSsboTable[s] + 16 * L, &a.guest, 8);
             std::memcpy(c0.map + kSsboTable[s] + 16 * L + 8, &size, 4);
@@ -104,8 +123,7 @@ void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, cons
             uint32_t used = 0;
             for (const auto& [b, u] : ts.cbufs)
                 if (b == bank) used = u;
-            Arena::A a = arena.alloc(std::max<size_t>(bytes.size(), used));
-            std::memcpy(a.map, bytes.data(), bytes.size());
+            Arena::A a = arena.alloc_shared(bytes, std::max<size_t>(bytes.size(), used));
             bank_addr[bank] = a.addr;
         }
         Arena::A table = arena.alloc(8 * std::max<size_t>(ts.cbufs.size(), 1));
@@ -363,25 +381,60 @@ void Renderer::destroy() {
 }
 
 bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& scene, FrameStats& st, std::string& error) {
+    std::vector<Instance> inst(models.size());
+    for (size_t i = 0; i < models.size(); i++) inst[i].model = models[i];
+    return render(inst, scene, st, error);
+}
+
+namespace {
+/// a x b, 3x4 rows each (the fourth row (0, 0, 0, 1))
+void mul34(const float a[12], const float b[12], float out[12]) {
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 4; c++)
+            out[4 * r + c] = a[4 * r] * b[c] + a[4 * r + 1] * b[4 + c] + a[4 * r + 2] * b[8 + c] + (c == 3 ? a[4 * r + 3] : 0.0f);
+}
+bool identity34(const float m[12]) {
+    static const float id[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    return std::memcmp(m, id, sizeof id) == 0;
+}
+}  // namespace
+
+bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene, FrameStats& st, std::string& error,
+                      std::vector<DrawRecord>* dump) {
     Device& dev = *dev_;
     Arena arena{arena_, arena_guest_};
     st = FrameStats{};
-    // (the draws: the opaque ones in model and shape order, then the translucent ones back to front from the eye (GUESS:
-    // the notes do not give the game's translucent order), the nearer of equal distances later)
+    if (dump) dump->clear();
+    // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
+    // (GUESS: the notes do not give the game's translucent order), the nearer of equal distances later)
     struct Item {
         const GpuModel* m;
         const Draw* d;
         float dist;
+        uint32_t inst;
     };
     std::vector<Item> items, xlu;
     float eye[3] = {};
     const bool have_eye = scene.eye(eye);
-    for (const GpuModel* m : models)
-        for (const Draw& d : m->draws) {
-            float dist = 0;
-            for (int k = 0; k < 3; k++) dist += (d.center[k] - eye[k]) * (d.center[k] - eye[k]);
-            (d.translucent ? xlu : items).push_back({m, &d, have_eye ? dist : 0});
+    // (each placed instance's palette: the instance's matrix times the model's bind-pose entries)
+    std::vector<std::vector<float>> palettes(instances.size());
+    for (uint32_t i = 0; i < instances.size(); i++) {
+        const Instance& in = instances[i];
+        if (!in.model) continue;
+        if (!identity34(in.world)) {
+            const std::vector<float>& p = in.model->palette;
+            palettes[i].resize(p.size());
+            for (size_t e = 0; e + 12 <= p.size(); e += 12) mul34(in.world, p.data() + e, palettes[i].data() + e);
         }
+        for (const Draw& d : in.model->draws) {
+            float c[3];
+            for (int r = 0; r < 3; r++)
+                c[r] = in.world[4 * r] * d.center[0] + in.world[4 * r + 1] * d.center[1] + in.world[4 * r + 2] * d.center[2] + in.world[4 * r + 3];
+            float dist = 0;
+            for (int k = 0; k < 3; k++) dist += (c[k] - eye[k]) * (c[k] - eye[k]);
+            (d.translucent ? xlu : items).push_back({in.model, &d, have_eye ? dist : 0, i});
+        }
+    }
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
     items.insert(items.end(), xlu.begin(), xlu.end());
@@ -421,8 +474,22 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
             const GpuModel* m = it.m;
             const Draw& d = *it.d;
             DrawContext ctx;
-            ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = &m->palette;
-            std::memcpy(ctx.world, d.world, sizeof ctx.world);
+            const Instance& in = instances[it.inst];
+            ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
+            if (identity34(in.world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
+            else mul34(in.world, d.world, ctx.world);
+            DrawRecord* rec = nullptr;
+            if (dump) {
+                rec = &dump->emplace_back();
+                rec->model = m->name, rec->label = d.label, rec->instance = it.inst, rec->program = d.program;
+                rec->vs_key = d.prog->vs.key, rec->fs_key = d.prog->fs.key, rec->translucent = d.translucent;
+                std::memcpy(rec->world, ctx.world, sizeof ctx.world);
+                char sb[160];
+                std::snprintf(sb, sizeof sb, "cull %u depth test %d write %d op %u blend %u %u/%u/%u", (unsigned)d.cull, d.depth_test, d.depth_write,
+                              (unsigned)d.depth_op, (unsigned)d.blend, (unsigned)d.blend_eq.srcColorBlendFactor, (unsigned)d.blend_eq.dstColorBlendFactor,
+                              (unsigned)d.blend_eq.colorBlendOp);
+                rec->state = sb;
+            }
             const Program& p = *d.prog;
             // (what each stage reads, through the program's location tables)
             StageBinding sb[2];
@@ -433,6 +500,7 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
                     const std::string& name = d.model->storage_buffers.at(j);
                     std::vector<uint8_t> bytes(scene.storage_size(name), 0);
                     scene.storage(name, bytes);
+                    if (rec) rec->storage.emplace_back(s, name);
                     sb[s].storage.emplace_back((uint32_t)L, std::move(bytes));
                 }
                 for (size_t j = 0; j < d.info.samplers.size(); j++) {   // (sampler at location L: c2 + 0x20 + 8L)
@@ -444,6 +512,14 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
                                                : d.sampler_neutral[j] > 0 ? (Neutral)(d.sampler_neutral[j] - 1)
                                                                           : Neutral::White)];
                     sb[s].textures.emplace_back((uint32_t)L, Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0));
+                    if (rec) {
+                        static const char* const kNeutralName[] = {"White", "Black", "FlatNormal", "Depth1", "BlackOpaque", "Gray", "WaterVolume"};
+                        std::string desc = d.sampler_image[j] >= 0 ? d.sampler_desc[j]
+                                           : d.sampler_neutral[j] == 0
+                                               ? std::string("system ") + kNeutralName[(int)scene.system_texture(d.model->samplers[j])]
+                                               : std::string("neutral ") + kNeutralName[d.sampler_neutral[j] > 0 ? d.sampler_neutral[j] - 1 : 0];
+                        rec->textures.push_back({s, (uint32_t)L, d.model->samplers[j], desc});
+                    }
                 }
                 for (size_t j = 0; j < d.info.blocks.size(); j++) {   // (uniform block at location L: c(3 + L))
                     const int32_t L = d.info.blocks[j][s];
@@ -455,6 +531,7 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
                         bytes.assign(scene.block_size(blk), 0);
                         scene.block(blk, fc, ctx, bytes);
                     }
+                    if (rec) rec->blocks.push_back({s, 3 + (uint32_t)L, blk.name, bytes});
                     sb[s].blocks.emplace_back(3 + (uint32_t)L, std::move(bytes));
                 }
             }
@@ -483,7 +560,7 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
                 VK_ACCESS_2_TRANSFER_READ_BIT);
     });
     frame_++;
-    st.arena_bytes = arena.at;
+    st.arena_bytes = arena.at, st.arena_shared = arena.saved;
     if (!ok) return error = "the frame's submission failed", false;
     if (arena.full) return error = "the frame's arena overflowed", false;
     if (query_) {

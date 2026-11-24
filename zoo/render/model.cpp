@@ -126,9 +126,13 @@ VkSamplerCreateInfo sampler_of(const SamplerRec& r, const Device& dev) {
     ci.addressModeU = kAddress[std::min<int>(r.address[0], 4)];
     ci.addressModeV = kAddress[std::min<int>(r.address[1], 4)];
     ci.addressModeW = kAddress[std::min<int>(r.address[2], 4)];
+    // (the engine's adjustment the Sage Room capture shows for 1093 of 1093 bound material samplers: the record's LOD
+    // bias - 0.5 and its anisotropy capped at 2 (the records say 0 and 4); C from the capture's sampler words, the rule
+    // that makes it (a quality setting?) not read)
+    constexpr float kEngineLodBias = -0.5f, kEngineMaxAniso = 2.0f;
     ci.anisotropyEnable = (r.filter & 0x40) && r.max_aniso > 1 && dev.features.samplerAnisotropy;
-    ci.maxAnisotropy = ci.anisotropyEnable ? std::min<float>(r.max_aniso, dev.props.limits.maxSamplerAnisotropy) : 1.0f;
-    ci.minLod = r.min_lod, ci.maxLod = r.max_lod, ci.mipLodBias = r.lod_bias;
+    ci.maxAnisotropy = ci.anisotropyEnable ? std::min({(float)r.max_aniso, kEngineMaxAniso, dev.props.limits.maxSamplerAnisotropy}) : 1.0f;
+    ci.minLod = r.min_lod, ci.maxLod = r.max_lod, ci.mipLodBias = r.lod_bias + kEngineLodBias;
     ci.borderColor = r.border == 1 ? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE : r.border == 2 ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK
                                                                                          : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
     return ci;
@@ -242,6 +246,10 @@ VkCompareOp compare_of(const std::string& s) {
 int GpuModel::texture(Assets& assets, const std::string& tname, LoadStats& st) {
     for (const Tex& t : textures_)
         if (t.name == tname) return t.id;
+    return load_texture(assets, tname, st);
+}
+
+int GpuModel::load_texture(Assets& assets, const std::string& tname, LoadStats& st) {
     Tex t;
     t.name = tname;
     uint32_t rec;
@@ -319,6 +327,8 @@ int GpuModel::texture(Assets& assets, const std::string& tname, LoadStats& st) {
     });
     dev_->free_buffer(staging);
     t.id = pool_->add_image(t.image.image, d.format, d.layers, d.mips, d.swizzle, ci.flags != 0);
+    t.desc = std::to_string(d.width) + "x" + std::to_string(d.height) + "x" + std::to_string(d.layers) + " L" + std::to_string(d.mips) +
+             " vk" + std::to_string((int)d.format);
     st.textures++;
     textures_.push_back(t);
     return t.id;
@@ -429,6 +439,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         if (!select_program(*arc, mat, sh.skin_count, slot, sel, sh.encoded)) { skip("no program for the slot"); continue; }
         Draw d;
         d.shape = si, d.model = sel.model, d.program = sel.programs[0];
+        d.label = sh.name + "__" + mat.name;
         d.info = sel.model->program(d.program);
         if (sel.model->columns != std::vector<int>{0, 1}) { skip("not a vertex + fragment shading model"); continue; }
 
@@ -512,6 +523,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                     if (12 * (idx + 1) <= palette.size()) place = palette.data() + 12 * idx;
                 }
                 apply(place, local, pos);
+                if (v % std::max(1u, vb.vertex_count / 1024) == 0) points.insert(points.end(), pos, pos + 3);
                 for (int k = 0; k < 3; k++) {
                     shape_lo[k] = v ? std::min(shape_lo[k], pos[k]) : pos[k], shape_hi[k] = v ? std::max(shape_hi[k], pos[k]) : pos[k];
                     box_lo[k] = have_box ? std::min(box_lo[k], pos[k]) : pos[k];
@@ -555,6 +567,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         d.sampler_image.assign(d.model->samplers.size(), -1);
         d.sampler_neutral.assign(d.model->samplers.size(), -1);
         d.sampler_id.assign(d.model->samplers.size(), 0);
+        d.sampler_desc.assign(d.model->samplers.size(), std::string());
         for (size_t s = 0; s < d.model->samplers.size(); s++) {
             bool used = false;
             for (int32_t l : d.info.samplers[s]) used |= l >= 0;
@@ -589,6 +602,14 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                               mat.textures[idx].c_str(), kWrap[sci.addressModeU], kWrap[sci.addressModeV], kWrap[sci.addressModeW],
                               mat.sampler_recs[idx].filter, sci.minLod, sci.maxLod, sci.mipLodBias, mat.sampler_recs[idx].max_aniso);
                 st.notes.push_back(line);
+                std::string tdesc = "-";
+                for (const Tex& t : textures_)
+                    if (t.name == mat.textures[idx]) tdesc = t.desc.empty() ? "missing" : t.desc;
+                std::snprintf(line, sizeof line, "%s %s wrap %u/%u/%u mag %u min %u mip %u lod %.2f..%.2f bias %.2f aniso %u", mat.textures[idx].c_str(),
+                              tdesc.c_str(), (unsigned)sci.addressModeU, (unsigned)sci.addressModeV, (unsigned)sci.addressModeW, (unsigned)sci.magFilter,
+                              (unsigned)sci.minFilter, (unsigned)sci.mipmapMode, sci.minLod, sci.maxLod, sci.mipLodBias,
+                              (unsigned)(sci.anisotropyEnable ? sci.maxAnisotropy : 1));
+                d.sampler_desc[s] = line;
             }
         }
         st.textures_ms += ms_since(t0);
@@ -642,6 +663,7 @@ void GpuModel::unload() {
     }
     textures_.clear();
     draws.clear();
+    points.clear();
     dev_->free_buffer(data);
     res_ = Bfres();
     bytes_ = std::vector<uint8_t>();

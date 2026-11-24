@@ -23,6 +23,10 @@ struct Camera {
 /// The camera that frames an axis-aligned box (world space) from a fixed direction, so that the box's corners fill
 /// about `fill` of the frame's smaller side
 Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill = 0.8f, int view = 0);
+/// A tight framing (the zoo's sheets): from frame_box's view 0 direction, the target moved to the middle of the points'
+/// silhouette in the view plane, the distance the least at which every point (world xyz, n points) falls inside
+/// `fill` of the frame in its limiting dimension; zoom > 1 moves closer still (the edges then crop)
+Camera frame_points(const float* xyz, size_t n, float aspect, float fill = 0.9f, float zoom = 1.0f);
 /// The directions frame_box looks from (view 0: from the front right, a little above; then from below, from behind,
 /// from behind and below)
 constexpr int kFrameViews = 4;
@@ -85,6 +89,13 @@ public:
     float tonemap_m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
     /// The exposure record's +0x30..+0xbf (the GPU's ambient terms): the Sage Room capture's when set, else zeros
     bool captured_ambient = false;
+    /// The Sage Room capture's camera (reference_sage_room: m0 = m4 view, view-projection, projection, inverse view; m1
+    /// depth scalars; m22) in place of `camera`'s matrices: the zoo's --scene, compared with that capture
+    bool captured_camera = false;
+    /// An A/B test (--captured-env): the Sage Room capture's environment words 0..0x83f (all reference_sage_room
+    /// holds) and its c7 words in place of the computed ones; the frame then shows what the remaining inputs (textures)
+    /// account for
+    bool captured_env = false;
     /// The palette's values (palette_scene) in place of the defaults
     void apply(const PaletteScene& p, bool sage_room);
 
@@ -93,10 +104,7 @@ public:
     void storage(const std::string& name, std::vector<uint8_t>& out) override;
     size_t storage_size(const std::string& name) override;
     Neutral system_texture(const std::string& sampler) override;
-    bool eye(float out[3]) override {
-        std::copy(camera.eye, camera.eye + 3, out);
-        return true;
-    }
+    bool eye(float out[3]) override;
 
 private:
     void context(const FrameContext& f, std::vector<uint8_t>& out) const;

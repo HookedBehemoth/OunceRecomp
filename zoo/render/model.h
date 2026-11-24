@@ -29,6 +29,7 @@ struct VertexFetch {
 
 struct Draw {
     uint32_t shape = 0;
+    std::string label;   // (shape__material, for reports and the draw dump)
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (object -> world, 3x4 rows: a shape with no skin weights)
     const ShadingModel* model = nullptr;
     uint32_t program = 0;
@@ -42,6 +43,8 @@ struct Draw {
     std::vector<int32_t> sampler_image;     // (per sampler of the shading model: the image id, -1 unused)
     std::vector<int32_t> sampler_id;        // (and its sampler's id in the pools, from the material's record)
     std::vector<int8_t> sampler_neutral;    // (or: 0 a system sampler, the scene input names it; 1 + Neutral a fixed one; -1 none)
+    std::vector<std::string> sampler_desc;  // (per sampler, for the draw dump: the texture's name, size, mips and VkFormat, and
+                                            // the sampler's wrap / filter; empty when unused or a system sampler)
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
     // (a translucent material: drawn after the opaque ones, back to front, blended as its render infos say)
     bool translucent = false;
@@ -77,6 +80,7 @@ public:
     std::vector<Draw> draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets; then decoded meshlet shapes)
     float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
+    std::vector<float> points;   // (a sample of the drawn shapes' positions, world space, bind pose: about 1024 a shape; xyz)
     /// The skeleton palette in bind pose (12 floats, a 3x4 row-major matrix, an entry: smooth entries the model's world
     /// matrix, rigid ones the model's world matrix times the bone's bind matrix; blocks-camera.md "Bind pose")
     std::vector<float> palette;
@@ -88,11 +92,13 @@ private:
     std::vector<uint8_t> bytes_;   // (the file's bytes, then the decoded meshlet shapes' vertices and indices; = data)
     struct Tex {
         std::string name;
+        std::string desc;   // (WxHxlayers Lmips vkFORMAT)
         Image image;
         int id = -1;
     };
     std::vector<Tex> textures_;
     int texture(Assets& assets, const std::string& name, LoadStats& st);
+    int load_texture(Assets& assets, const std::string& name, LoadStats& st);
 };
 
 }  // namespace hr
