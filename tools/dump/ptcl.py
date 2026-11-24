@@ -19,7 +19,8 @@ Layout (docs/graphics/vfx.md has the details and what is inferred):
   module (ModuleBaseResData): +0x00 {ptr, n} type-hash list, +0x10 u64 type hash, +0x18 u32 version,
             u32 type id, +0x20 ptr type name, +0x28 ptr owner name
   channel (ChannelResData, 0x10 + payload): u64 CityHash64("<owner>/<Module>/<Channel>"), u64 descriptor:
-            bits 0-1 ?, 2-6 value type, 7-26 storage offset, 32-41 evaluator kind, 42-63 evaluator argument
+            bits 0-1 ?, 2-6 value type (TYPE_NAMES), 7-26 storage offset, 32-41 kind, 45-60 int16 / table index;
+            kinds < 0x33 are constants (CONST_KINDS, decoded), the rest evaluators (not decoded)
   shader container (0x40): +0x00 ptr BNSH, +0x08 u32 size, +0x10 ptr name-string array, +0x20 ptr hash array,
             +0x28 u32 count
 """
@@ -123,8 +124,61 @@ def load_outer(raw):
     return r.get('Esets', []), tex, r['PtclBin']
 
 
-# evaluator kinds seen in the descriptor bits 32-41 (meaning inferred, see vfx.md)
-KIND_NOTES = {0x1: 'const?', 0x2: 'curve/random?', 0xd: 'inline const', 0xf: 'expr?', 0x14: 'default?'}
+# f_812c6650: the constant table that "table" kinds index with descriptor bits 45-60 (image 0x83e7aaf8, 171 floats)
+CONST_TABLE = [-0.9, -0.8, -0.75, -0.7, -0.6, -0.5, -0.4, -0.3, -0.25, -0.2, -0.1, -0.09, -0.08, -0.075, -0.07, -0.06,
+               -0.05, -0.04, -0.03, -0.025, -0.02, -0.01, -0.0075, -0.005, -0.0025, -0.001, -0.0005, -0.0001, 0.0001,
+               0.0002, 0.0003, 0.0004, 0.0005, 0.0006, 0.0007, 0.0008, 0.0009, 0.001, 0.002, 0.0025, 0.003, 0.004,
+               0.005, 0.006, 0.007, 0.0075, 0.008, 0.009, 0.01, 0.02, 0.025, 0.03, 0.04, 0.05, 0.06, 0.07, 0.075,
+               0.08, 0.09, 0.1, 0.11, 0.12, 0.13, 0.14, 0.15, 0.16, 0.17, 0.18, 0.19, 0.2, 0.21, 0.22, 0.23, 0.24,
+               0.25, 0.26, 0.27, 0.28, 0.29, 0.3, 0.31, 0.32, 0.33, 0.34, 0.35, 0.36, 0.37, 0.38, 0.39, 0.4, 0.41,
+               0.42, 0.43, 0.44, 0.45, 0.46, 0.47, 0.48, 0.49, 0.5, 0.51, 0.52, 0.53, 0.54, 0.55, 0.56, 0.57, 0.58,
+               0.59, 0.6, 0.61, 0.62, 0.63, 0.64, 0.65, 0.66, 0.67, 0.68, 0.69, 0.7, 0.71, 0.72, 0.73, 0.74, 0.75,
+               0.76, 0.77, 0.78, 0.79, 0.8, 0.81, 0.82, 0.83, 0.84, 0.85, 0.86, 0.87, 0.88, 0.89, 0.9, 0.91, 0.92,
+               0.93, 0.94, 0.95, 0.96, 0.97, 0.98, 0.99, 0.999, 0.9999, 1.01, 1.02, 1.03, 1.04, 1.05, 1.06, 1.07,
+               1.08, 1.09, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.5, 3.6]
+assert len(CONST_TABLE) == 171 and CONST_TABLE[99] == 0.5 and CONST_TABLE[170] == 3.6
+
+# Constant kinds (descriptor bits 32-41), from f_81337e80 (vfx_channel_constants_build) and f_812c6030 (Float3):
+# the scalar comes from the payload (+0x10 f32), the signed int16 in bits 45-60 ("int"), or CONST_TABLE[bits 45-60]
+# ("table"), and is splatted into the components named by the mask. Kinds >= 0x33 are evaluators (curves, random,
+# functions) handled by per-kind functions; not decoded.
+_M2 = ('x', 'y', 'xy')
+_M3 = ('x', 'y', 'z', 'xy', 'yz', 'xz', 'xyz')
+_M4I = ('x', 'y', 'z', 'w', 'xyzw')
+_M4P = ('w', 'x', 'y', 'z', 'xyzw')      # payload group 0x29..0x2d: the order the code gives (0x29 -> w)
+CONST_KINDS = {0x0: ('float', 'payload', 'x'), 0x1: ('float', 'int', 'x'), 0x2: ('float', 'table', 'x'),
+               0x3: ('float2', 'inline', 'xy'), 0xd: ('float3', 'inline', 'xyz'), 0x23: ('float4', 'inline', 'xyzw'),
+               0x2f: ('int', 'payload_u32', 'x'), 0x30: ('int', 'uint', 'x'), 0x31: ('bool', 'nonzero', 'x'),
+               0x32: ('zero24', 'zero', '')}
+for _i, _m in enumerate(_M2):
+    CONST_KINDS[4 + _i] = ('float2', 'int', _m); CONST_KINDS[7 + _i] = ('float2', 'table', _m)
+    CONST_KINDS[10 + _i] = ('float2', 'payload', _m)
+for _i, _m in enumerate(_M3):
+    CONST_KINDS[14 + _i] = ('float3', 'int', _m); CONST_KINDS[21 + _i] = ('float3', 'table', _m)
+    CONST_KINDS[28 + _i] = ('float3', 'payload', _m)
+for _i, (_a, _b) in enumerate(zip(_M4I, _M4P)):
+    CONST_KINDS[0x24 + _i] = ('float4', 'int', _a); CONST_KINDS[0x29 + _i] = ('float4', 'payload', _b)
+# descriptor bits 2-6 (value type); float2/float3 storage is 8/16 bytes (Navi's offsets)
+TYPE_NAMES = {0: 'float', 1: 'float2', 2: 'float3', 3: 'float4', 6: 'int', 7: 'bool'}
+_NCOMP = {'float': 1, 'float2': 2, 'float3': 3, 'float4': 4}
+
+
+def const_value(b, p, desc):
+    """The value of a constant channel (ChannelResData at p, descriptor desc), or None for an evaluator kind"""
+    kind = (desc >> 32) & 0x3ff
+    k = CONST_KINDS.get(kind)
+    if not k: return None
+    ty, src, mask = k
+    arg = (desc >> 45) & 0xffff
+    if src == 'inline': return list(struct.unpack_from('<%df' % _NCOMP[ty], b, p + 0x10))
+    if src == 'payload_u32': return _l32(b, p + 0x10)
+    if src == 'uint': return arg
+    if src == 'nonzero': return arg != 0
+    if src == 'zero': return 0
+    v = struct.unpack_from('<f', b, p + 0x10)[0] if src == 'payload' else (
+        float(arg - 0x10000 if arg & 0x8000 else arg) if src == 'int' else CONST_TABLE[arg])
+    if ty == 'float': return v
+    return [v if 'xyzw'[i] in mask else 0.0 for i in range(_NCOMP[ty])]
 
 
 class Ptcl:
@@ -165,7 +219,7 @@ class Ptcl:
     def channel(self, p):
         h, desc = self.q(p), self.q(p + 8)
         return {'hash': h, 'lo': desc & 3, 'type': (desc >> 2) & 31, 'offset': (desc >> 7) & 0xfffff,
-                'kind': (desc >> 32) & 0x3ff, 'arg': desc >> 42, 'at': p}
+                'kind': (desc >> 32) & 0x3ff, 'arg': desc >> 42, 'at': p, 'value': const_value(self.b, p, desc)}
 
     def module(self, p):
         return {'type': self.s(p + 0x20), 'type_id': self.u(p + 0x1c), 'version': self.u(p + 0x18),
@@ -187,7 +241,25 @@ class Ptcl:
         for r in e['renderers']:
             # the renderer's strings up to the next object: texture guids, sampler names, mesh guid/name (inferred)
             r['strings'] = [s for s in self.strings_in(r['at'] + 0x30, r['at'] + 0x600) if s not in (e['name'],)]
+            r['tables'] = self.renderer_tables(r['at'])
         return e
+
+    def renderer_tables(self, a):
+        """A Vfx2ParticleRenderer's three name tables at +0x30 / +0x50 / +0x70, each {u64 names, u64 values, u64 hashes,
+        u32 n, u32 8}: shader variations (names '_0', '_1'; values u64), textures (names = sampler, values = texture guid
+        string), mesh ('ParticleMesh' -> static-mesh guid string). +0x00 {ptr, n} is the renderer's list of 30 sub-module
+        type hashes (the hash function is not CityHash64 of a name we know)."""
+        out = {}
+        for key, o in (('variations', 0x30), ('textures', 0x50), ('mesh', 0x70)):
+            names, vals, n, st = self.q(a + o), self.q(a + o + 8), self.u(a + o + 0x18), self.u(a + o + 0x1c)
+            if st != 8 or n > 64: return out
+            ent = []
+            for i in range(n):
+                nm = self.cstr(self.q(names + 8 * i)) if self.is_str(self.q(names + 8 * i)) else None
+                v = self.q(vals + 8 * i)
+                ent.append((nm, self.cstr(v) if v and self.is_str(v) else '%016x' % v))
+            out[key] = ent
+        return out
 
     def esets(self):
         out = []
@@ -269,11 +341,16 @@ def dump(path, verbose=False, ids=(), extract=None):
             for r in e['renderers']:
                 named = [tex.get(int(s), s) if s.isdigit() else s for s in r['strings']]
                 print(f'      renderer {r["type"]} (id {r["type_id"]:#x}): {named}')
+                for k, ent in r.get('tables', {}).items():
+                    print(f'        {k}: ' + ', '.join(f'{n}={tex.get(int(v), v) if v.isdigit() else v}' for n, v in ent))
             if verbose:
                 if ids: name_channels(e['name'], e['modules'], e['channels'], ids)
                 for c in e['channels']:
-                    print(f'        ch 0x{c["at"]:x} {c["hash"]:016x} type {c["type"]} off 0x{c["offset"]:x} kind {c["kind"]:#x}'
-                          f' arg {c["arg"]:#x} {c.get("name", "")}')
+                    v = c['value']
+                    v = ('(' + ', '.join('%g' % x for x in v) + ')') if isinstance(v, list) else (
+                        '%g' % v if isinstance(v, float) else str(v) if v is not None else 'evaluator')
+                    print(f'        ch 0x{c["at"]:x} {c["hash"]:016x} {TYPE_NAMES.get(c["type"], c["type"])} off 0x{c["offset"]:x}'
+                          f' kind {c["kind"]:#x} = {v} {c.get("name", "")}')
 
 
 def census(d):

@@ -1,6 +1,6 @@
 # VFX (NintendoWare Vfx3 particles)
 
-State: 2026-11-24, first slice. **C** = confirmed (read in the game code, the files or a capture), **I** = inferred.
+State: 2026-11-24, second slice (channel values, the Glow programs decompiled, the record layout). **C** = confirmed (read in the game code, the files or a capture), **I** = inferred.
 Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog + blockdump). Tool:
 `tools/dump/ptcl.py`.
 
@@ -8,8 +8,11 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
 
 - The effects are **Vfx3 "ResourceModel" files**, not the classic VFXB/ptcl layout. An emitter is a list of
   **modules** (Randomness, EmissionTimeBased, ParticleLifetime, Vfx2Physics, ...) whose parameters are **channels**
-  addressed by `CityHash64("<emitter>/<Module>/<Channel>")`, each with an **evaluator** (constant, key curve, random,
-  expression). **C** for the structure, **I** for most evaluator kinds.
+  addressed by `CityHash64("<emitter>/<Module>/<Channel>")`. **Every channel in every file is a constant** (10.9 M of
+  10.9 M; kinds < 0x33), and ptcl.py prints its value. **C**
+- **Curves, randoms and colours are baked into the shader code** as literals (Navi: the pulse `0.975 - 0.025 cos`,
+  the noise scroll 0.02 / 0.01 and scale 0.2, the inner colours 0.65 / 0.6196 / 0.9 / 0.7 are all VS/FS constants and
+  also channel values). So the CPU does not need to evaluate anything to draw: the programs are self-contained. **C**
 - A drawn emitter is a **GPU emitter**:
   - a compute program (from the file's compute BNSH) advances the particle records in a storage buffer;
   - a VS/FS pair from the file's draw BNSH draws one **instanced** mesh (a quad, or a static mesh from the file) per
@@ -19,9 +22,11 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
 - Textures are not embedded: the file names them by GUID, and the images are the normal `Tex/` textures. **C**
 - **The first test case is in the Sage capture: Navi's `Npc_Navi_Wait_0x`** (emitters Glow_Outside and Glow_Inside).
   The FS code keys of all four of its draws match the file's variations. **C**
-- **A still frame needs the particle records:** positions, colours, ages. Evaluating them at time t needs the evaluator
-  decode, not done yet (see "Simulation"). The quickest route to a picture is to replay captured records, but
-  `debug.blockdump` does not see the GPU's writes (see "Draw path").
+- **A still frame needs the particle records:** for the glow one record per emitter, all of it known (section 5). The
+  VS reads only +0x80 (position), +0xc0 (scale), +0xd0 (rotation), +0xdc..+0xe0 (randoms), +0xec (birth time) and +0xf4
+  (life) of the record. Section 5 has the recipe and the expected numbers.
+- Decompiled programs (IR prints): `work/handover/vfx_ir/` (`static_s_<variation>_<stage>.ir.c`), made with
+  `work/handover/tools/stagetool.cpp` (meshtool's twin for VS/FS/CS).
 
 ## 1. Asset format
 
@@ -102,11 +107,16 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
 | +0x20 | ptr type name |
 | +0x28 | ptr owner (the emitter's name) |
 
-- A renderer continues with arrays that name:
-  - the draw-shader variation (`_0`, `_1`);
-  - the texture GUIDs with their samplers (`NnVfx3SamplerTexture1/2/4/5`);
-  - the mesh GUID (`ParticleMesh`).
-- ptcl.py lists these strings. Their exact fields are not decoded.
+- A renderer (`Vfx2ParticleRenderer`) continues with three tables at +0x30 / +0x50 / +0x70, each `{u64 names, u64
+  values, u64 hashes, u32 n, u32 8}` **C** (ptcl.py prints them):
+  - variations: names `_0`, `_1`, values u64 (not the container's keys; **I**: `_0` full-res, `_1` half-res);
+  - textures: sampler name -> texture GUID string. Glow_Outside: Texture1 `Gradation_Ramp_Color_00_Fc`, Texture2
+    `Noise_Gaussian_00_Fi` (the VS's), Texture4 `Noise_Cloud_02_Fi`, Texture5 `Flare_Ghost_Noise_00_Fc`. Glow_Inside:
+    Texture1 `Gradation_Ramp_Color_01_Fc`, Texture2 `Noise_Gaussian_00_Fi`;
+  - mesh: `ParticleMesh` -> the static mesh's GUID (`11920691279083616538`, the octagon).
+  - +0x00 `{ptr, n=30}`: sorted u64 sub-module type hashes.
+- **Blend, depth and cull** were not found as renderer fields. Use the capture's (section 2). **I**: they are among
+  the emitter's int/bool channels.
 
 **Channel** (`ChannelResData`, 0x10 bytes plus an optional inline payload):
 
@@ -115,32 +125,54 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
   - Matched in Navi: `PointLight/Randomness/RandomSeed`, `…/RandomType`, `…/FadeOut/FadeOutTime`,
     `…/FadeIn/FadeInTime`, `…/Vfx2Physics/Gravity`, `…/BasicChannels/Time`.
   - Most channel names are not plain strings in the executable. `ptcl.py --names <ids.txt> -v` tries a word list.
-- u64 descriptor (bits from `SetupEvaluators`, `f_81337e80`):
-  - bits 2-6: value type. 0 = float with 4-byte storage, 2 = float4 with 16-byte storage; 6 and 7 are others.
-  - bits 7-26: byte offset into the emitter's channel storage.
-  - bits 32-41: evaluator kind.
-  - bits 42-63: argument; bits 45-60 index the evaluator data (`f_812c6650`).
-- Inline payload: kind 0x0d carries a Float4 (Navi: 0.75, 0.95, 1, 0).
-- Evaluator kinds by count over all files:
+- Matched names (exe strings and module types): only the six above, **11 of Navi's 1,136 channel hashes (1 %)**.
+  Tried with `work/handover/tools/vfx_names.c` (C brute force, 50 M hashes/s): 2,038 module candidates (the files'
+  module types, renderer types, every identifier in static's string pool, Color0-5 / Texture0-5 / Alpha0-5,
+  ParticleScaleBasic, ...) x 108 k identifiers from the executable, prefixes `<emitter>/<module>/` and `<emitter>/`.
+  Nothing more. The names the game looks up by string are in the exe (RandomType, FadeInTime, Gravity, ...); the rest
+  are consumed by offset (the shaders and the CPU modules address the storage directly) and their names are not
+  shipped. Overall coverage not measured; expect the same 1 %. The renderer's sub-module type hashes (+0x00 list of 30)
+  are not CityHash64 of any candidate either. **C** for the negative result.
+  - The expression-function names in the string pool give module / channel words for the evaluator authoring
+    (`<emitter>ParticleScaleBasicParticleScaleAnimationValueAnimationFunction`, `…Color0ColorAnimationFunction`,
+    `…EmissionTimeBasedEmissionRateAnimationFunction`), but `"<emitter>/ParticleScaleBasic/ParticleScaleAnimationValue"`
+    matches no channel. **C**
+- u64 descriptor (read in `vfx_attr_channel_defaults` `f_81337e80`, from `vfx_attr_buffer_init`) **C**:
+  - bits 0-1: 1 on every Glow channel (**I**: the storage class);
+  - bits 2-6: value type: 0 float, 1 float2 (8-byte slot), 2 float3 (16-byte slot), 3 float4, 6 int, 7 bool
+    (the code maps 5/6/7 to internal 4/5/6);
+  - bits 7-26: byte offset into the emitter's channel storage;
+  - bits 32-41: kind;
+  - bits 45-60: a signed int16 or an index into `vfx_const_table` (`f_812c6650`, 171 floats at 0x83e7aaf8: -0.9 ..
+    -0.0001, 0.0001 .. 0.009, 0.01 .. 0.99 in 0.01 steps with 0.025 and 0.075, 0.999, 0.9999, 1.01 .. 1.1, 1.2 .. 1.9,
+    2.5, 3.6).
+- Payload (+0x10): an f32, a u32, or 2/3/4 inline floats, by kind.
+- **Kinds** (`vfx_attr_channel_defaults`, `vfx_channel_float3_const` `f_812c6030`) **C**. "int" = the int16 in bits
+  45-60 as a float, "table" = `vfx_const_table[bits 45-60]`, "f32" = the payload float; the scalar is splatted into the
+  components the mask names, the rest are 0:
 
-  | Kind | Count | Meaning |
-  |---|---|---|
-  | 0x31 | 3.6 M | **I**: unknown |
-  | 0x30 | 3.1 M | **I**: unknown |
-  | 0x1 | 2.4 M | **I**: constant? |
-  | 0x6 | 0.89 M | **I**: unknown |
-  | 0x14 | 0.39 M | **I**: default? |
-  | 0x2 | 0.36 M | **I**: unknown |
-  | 0xf, 0xd, 0x1b, … | fewer | **I**: unknown |
+  | Kind | Value |
+  |---|---|
+  | 0x0 / 0x1 / 0x2 | float: f32 / int / table |
+  | 0x3 | float2 inline |
+  | 0x4-0x6 / 0x7-0x9 / 0xa-0xc | float2 int / table / f32, masks x, y, xy |
+  | 0xd | float3 inline |
+  | 0xe-0x14 / 0x15-0x1b / 0x1c-0x22 | float3 int / table / f32, masks x, y, z, xy, yz, xz, xyz |
+  | 0x23 | float4 inline |
+  | 0x24-0x28 | float4 int, masks x, y, z, w, xyzw |
+  | 0x29-0x2d | float4 f32, masks **w, x, y, z, xyzw** (the order the code gives; 0x29 puts the value in w) |
+  | 0x2f / 0x30 | int: payload u32 / unsigned bits 45-60 |
+  | 0x31 | bool: bits 45-60 != 0 |
+  | 0x32 | 24 zero bytes (internal type 0x98) |
+  | 0x33-0x7c | per-kind handlers (`f_813581e0`, `f_8134b500`, `f_8133a2b0`, `f_813396d0`, ...): **never used by a file** |
 
+- Counts over all files: 0x31 3.6 M, 0x30 3.1 M, 0x1 2.4 M, 0x6 0.89 M, 0x14 0.39 M, 0x2 0.36 M, ...: all < 0x33.
 - The evaluator families come from the executable's `SetEvaluator` overloads **C**:
   - constant arrays of bool, int, float, Float2-4 and Float4x4;
   - key arrays (`FloatKey`, `Float4Key`, …) with 1-4 `string_view`s, which name the time inputs;
   - a value array with a float, int or bool array (**I**: random choice or weighted table);
   - a bare `string_view` (a native or expression function; `ExpressionCodeBinaryResData` and
     `expression::DefaultBackend` exist).
-- **Where a constant's value is stored is not decoded yet.** The kind-1 records carry no payload, so the data is in an
-  evaluator table reached through bits 45-60. This is the next step for any CPU evaluation.
 
 **Shader container** (0x40):
 
@@ -224,10 +256,16 @@ The particle draws are in the post chain (docs/graphics/post-chain.md): **pass 6
 | 1359 | `cdf1f603` | fe727cd0 / **45843d11** | draw #2 (Glow_Inside) | full-res | SRC_ALPHA / ONE_MINUS_SRC_ALPHA | on / off | 24 |
 
 - All have cull none (0) except `93dc0d46` (2), and blend constant 0,0,0,1.
-- **Mapping to the file:** the FS code keys (`sharcb.code_key` over the BNSH stage) equal variations 0-3 of
-  `Dm_Npc_Navi` / `static` `Npc_Navi_Wait_0x`'s draw container. **C**
-  - The VS keys differ from the file's (509f5bec, 453ea5f4). **I**: the VS goes through a runtime step (merged or
-    patched shader) that changes the hashed bytes. Not checked.
+- **Mapping to the file:** the game draws **`static`'s `Npc_Navi_Wait_00`**: static's one draw container (all its
+  esets share it) has, at **variations 378 / 379 / 380 / 381**, exactly the captured VS **and** FS keys (378: 376a150f /
+  a47e0f10 = Glow_Outside full-res, 379: 376a150f / 85ee1d5a = Glow_Outside half-res, 380: fe727cd0 / 45843d11 =
+  Glow_Inside full-res, 381: fe727cd0 / 12eee547 = Glow_Inside half-res). The compute is static's compute container
+  (code 755a777a, shared by ~150 variations). **C**
+  - **The VS-key mismatch is explained:** the earlier match was against `Dm_Npc_Navi`'s own copy (`Npc_Navi_Wait_01`,
+    variations 0-3), whose FS code is byte-identical but whose VS (509f5bec, 453ea5f4) is not. The VS bakes the emitter's
+    constants as literals (section 5) and the two esets differ in at least one. No runtime patching. **C**
+  - How the runtime picks variation 378 from the renderer's `_0` / `_1` is not traced; the code key is the reliable
+    link.
 - **Each Glow emitter draws twice**, once per pass, with a different FS variation each time. It is the same instance:
   the c14 address is the same. **I**: the renderer's `_0` / `_1` name the full-res and half-res variations.
 - **Compute:** Navi's compute variations 1/2 (`755a777a`, shared code) are dispatched twice (the two Glow emitters).
@@ -259,9 +297,12 @@ The particle draws are in the post chain (docs/graphics/post-chain.md): **pass 6
 | VS/FS c14 | `NnVfx3EmitterInstanceNativeChannel` **I** | 464 B, per emitter, in the Vfx3 resource pool. |
 | FS c12 | `Context` | The gsys camera block (`0x124ca0000` / `0x124c90000`, 0x3500 B; docs/graphics/blocks-camera.md). |
 | FS c15 | `Env` | The gsys environment block (`0x124c80000`, 0x4240 B; blocks-environment.md). |
-| VS s11, FS s11 | `NnVfx3EmitterInstanceChannel` | 0x80 B. Glow: +0x60 a float4 (0.593, 0.132, 0.151, 0.222), +0x70 1204.07 (**I**: emitter time). |
-| VS s12 | `NnVfx3ParticleChannel` | 0x4000 B: the particle records, stride 0x100. |
-| VS s15 | `NnVfx3ParticleContext` | 0x400 B. |
+| VS s11, FS s11 (Glow_Inside: s9) | `NnVfx3EmitterInstanceChannel` | 0x80 B. +0x70 the emitter time (1204.07), read by VS and FS. +0x60 a float4 (Outside 0.593, 0.132, 0.151, 0.222; Inside 0.920, 0.092, 0.492, 0.538; **I**: per-emitter randoms; the Glow VS does not read it). |
+| VS s12 (Glow_Inside: s10) | `NnVfx3ParticleChannel` | 0x4000 B: the particle records, stride 0x100 (64 records). Glow_Inside's buffer is 0x68553000. |
+| VS s15 | `NnVfx3ParticleContext` | 0x400 B: **the live list**: u32 record index at `instance_id * 16` (**C** from the VS; captured as zeros, i.e. instance 0 -> record 0). |
+
+Storage slots by the code: the VS reads storage descriptors at c0+0x110+16·slot (0x1c0 = s11, 0x1d0 = s12, 0x200 = s15;
+Glow_Inside's VS 0x1a0 / 0x1b0 / 0x200). **C**
 
 **c13 contents (`NnVfx3ViewParam`):**
 
@@ -286,20 +327,31 @@ The FS reads all of it. Values are from `blk.py blocks2_sage b26602e2815daaa8 0x
 |---|---|
 | +0x00, +0x40, +0x80 | three copies of the emitter matrix (3x4 + translation (0.554, 101.29, -0.148)) |
 | +0xc0, +0x100 | two identity 4x4 matrices |
-| +0x140..+0x1af | ones, except +0x16c = 1203.07 (**I**: emitter time) |
-| +0x1c0 | (0.835, 0, 0.471) |
+| +0x140 | float3 scale multiplier A (1, 1, 1); +0x14c **time offset 1.0**: age = s11.t - c14[+0x14c] - birth |
+| +0x160 | float3 scale multiplier B (1, 1, 1); +0x16c 1203.07 (= s11.t - 1; not read by the Glow programs) |
+| +0x170 | colour multiplier rgba (1, 1, 1, 1): the VS passes (r, g, b, a·0.2) to the FS |
+| +0x1a0, +0x1a4 | alpha multipliers (1, 1) |
+| +0x1c0 | (0.835, 0, 0.471), not read by the Glow VS |
 
-**Particle record (s12, stride 0x100), record 0:**
+The Glow VS reads c14 +0x00..+0x3b (the matrix: world = p.x·M[0..2] + p.y·M[4..6] + p.z·M[8..10] + M[12..14]),
++0x140..+0x14c, +0x160..+0x168, +0x170..+0x17c, +0x1a0, +0x1a4; the FS +0x14c. Both Glow emitters' c14 hold the same
+values (Outside 0x68552400, Inside 0x68557200). **C**
 
-| Offset | Contents |
-|---|---|
-| +0x10..+0x3f | a 3x4 per-particle emitter matrix (EmitterMatrixPerParticle), translation (0.092, 100.2, 0.0005) |
-| +0x80 / +0x90 / +0xa0 | velocity-like vectors, (0, 1e-6, 0) at +0xa0 |
-| +0xc0 | scale (1, 1, 1) |
-| +0xdc | 0.312 |
-| +0xe0 | colour (0.862, 0.449, 0.942) |
-| +0xf0 | 1.0 |
-| +0xf4 | u32 0x10000000 |
+**Particle record (s12, stride 0x100)**: layout from the Glow VS and the compute program **C**; values = record 0:
+
+| Offset | Field | Glow_Outside | Glow_Inside |
+|---|---|---|---|
+| +0x10..+0x3f | 3x4 emitter matrix at birth (EmitterMatrixPerParticle; translation (0.092, 100.2, 0.0005)); not read by the Glow programs (they follow the emitter: c14) | | |
+| +0x80 | float3 position (emitter-local) | 0 | 0 |
+| +0x90 | float3 velocity | 0 | 0 |
+| +0xa0 | float3 last movement direction (compute: normalised, x 1e-6 when tiny) | (0, 1e-6, 0) | (0, 1e-6, 0) |
+| +0xc0 | float3 scale | (1, 1, 1) | (0.2, 0.2, 0.2) |
+| +0xd0 | float3 rotation, radians (Euler, x y z) | 0 | 0 |
+| +0xdc | f32 random (noise phase x) | 0.312305 | 0.763928 |
+| +0xe0 | f32 random (noise phase y); +0xe4, +0xe8 more randoms | 0.862385, 0.448613, 0.941937 | 0.663031, 0.139968, 0.717298 |
+| +0xec | f32 birth time (emitter time); < 0 = dead | 0 | 0 |
+| +0xf0 | f32 velocity scale (compute) | 1 | 1 |
+| +0xf4 | s32 lifespan in frames (0x10000000 = endless) | 0x10000000 | 0x10000000 |
 
 - The other records hold the 0x6f fill of `vfx_attr_buffer_init`.
 - **Caveat:** with the direct back end, the CPU setters' words reach the GPU as buffer clears
@@ -336,6 +388,12 @@ Glow_Inside uses `Gradation_Ramp_Color_01_Fc` and fewer textures. All the textur
 - `dof_final` samples **image #2092** (id 2481) and alpha-blends it over the full-res scene.
 - So the half-res particles reach the screen through the DOF final composite. To confirm, log the rt42 / rt47
   colour images.
+- Slice 2: still **I**. The drawlog's "rt N" is a target-set number (rt 41 = render_buffer_color, rt 42 = both
+  half-res particle draws, rt 47 = dof_mipmap, rt 48 = dof_final, rt 50 = the full-res particles); it prints the image
+  only for sampled textures, so #2092 appears only at dof_final (as its texture). The particle VS/FS write one colour
+  and the FS's alpha is the glow alpha, so additive Glow_Outside raises the target's alpha by a·a (SRC_ALPHA on alpha
+  too, unless the blend state splits it), which dof_final then uses as its blend weight. Needs a log of the colour
+  attachments per rt to close.
 
 ### Kokiri (only listed)
 
@@ -361,6 +419,16 @@ Not identified against files yet. A code-key index over all Effect BNSH would do
   - **C** for the call chain; **I**: s0 is the frame step.
 - **GPU:** `vfx_compute_pass` records one dispatch per GPU emitter (`vfx_compute_2x1`), on the compute container's
   program. It updates every live record in place. **C**
+- **The compute program `755a777a` (static compute variation 6, decompiled)** **C** for the code, **I** for the
+  meaning of the global words:
+  - one thread per record: index = workgroup·64 + local id; record = storage 0 + index·0x100;
+  - reads two words at a GPU address from c0+0xc0 plus the program's c1 offset: **t** at the address, **step** at
+    address - 16 (**I**: s11 +0x70 / +0x60 if the address is the emitter-instance buffer);
+  - dead (no write) if birth (+0xec) < 0, or t < birth, or t - birth >= lifespan (+0xf4 as float);
+  - otherwise: position (+0x80) += velocity (+0x90) · (+0xf0 · step); velocity written back unchanged (no forces in
+    this variation); +0xf4 rewritten as int(lifespan); +0xa0 = the movement direction (normalised; x 1e-6 when the
+    move is tiny).
+  - So with velocity 0 (the Glow) the record never changes after emission: a closed form is exact.
 - **Time is a float accumulator, not a frame count:** the Glow emitters' time is 1203.07 in c14 and 1204.07 in s11 at
   present 1500 (frames, **I**). The step is not exactly 1 per present. The calc job runs on the frame's step, so
   frame pacing changes particle ages.
@@ -404,19 +472,63 @@ Not identified against files yet. A code-key index over all Effect BNSH would do
   - Talk_00/01, LockOn_*, Attention_* (all static), and demo variants in Dm_Kokiri_0030 and Dm_TimeTemple_*.
 - **The Sage capture draws Wait's Glow_Outside / Glow_Inside** (four draws, above). It is the first test case.
   - Material: an additive outer glow, an alpha-blended inner core, a ramp texture for colour, and noise for shape.
-  - One live particle each.
-  - The world position is in the record's matrix and c14.
+  - One live particle each (**I**), endless, never moving: see section 5 for the closed form and the numbers.
+  - The world position is c14's translation (the record's position is 0).
+
+## 5. Drawing Navi's Wait glow (still frame, Sage capture)
+
+Per emitter (Glow_Outside, then Glow_Inside), per pass: **one instance** (**I**: the instance count is not logged; the
+live list holds index 0 and the eset emits one endless particle at emitter time 0), the octagon mesh (24 u32 indices),
+the static variation's VS/FS (378/379 Outside, 380/381 Inside; `ptcl.py --extract` + the variation index), blend and
+depth as in section 2.
+
+**Buffers to bind** (all values from the capture; `blk.py blocks2_sage b26602e2815daaa8 0x4000`, `88d8dec27648fea8`):
+
+- c13: the pass's view block (528 B; half-res and full-res differ: the viewport at +0x28 and the matrices).
+- c14: the 464 B of the table in section 2 (identical for both emitters).
+- s11 / s9: 0x80 B, +0x70 = 1204.073974609375 (0x4496825e), +0x60 the float4 above.
+- s12 / s10: record 0 as in the table above, the rest dead (birth < 0; the game fills 0x6f, which reads as a large
+  positive birth: also culled since t < birth).
+- s15: 0x400 B of zeros (instance 0 -> record 0).
+- Textures by sampler as in section 1 (renderer tables); the FS also takes the depth buffer (soft fade), the sky
+  inscatter (c2+128), the 3D fog volumes (c2+144/152/216) and c12 (camera), c15 (environment, +1504..+1676 read).
+
+**What the Glow VS computes** (variation 378; 380 is the same with Inside's literals) **C**:
+
+1. idx = s15[instance·16]; rec = s12 + idx·0x100.
+2. age = s11.t - c14[+0x14c] - rec.birth = 1204.074 - 1 - 0 = **1203.074**; cull if birth < 0, t' < birth, or
+   age > life.
+3. world = c14 matrix · rec.position = c14 translation **(0.554015, 101.292, -0.14841)**; cull if behind the eye
+   (c13 +0x00 eye, +0x10 view direction).
+4. pulse = 0.975 - 0.025·cos(age·0.20943953) (period 30) = **0.95500** at the capture.
+5. scale = rec.scale · pulse · c14[+0x160] · c14[+0x140] · (dist+0.05)/dist (the 0.05 push towards the eye).
+6. vertex: mesh xy (a2) displaced by a noise: Noise_Gaussian_00_Fi (VS sampler, c2+72) alpha at
+   uv·0.2 - 0.1 - (age·(0.02, 0.01) + (fract(sin(r0·555.555)·333.333), fract(sin(r1·444.444)·444.444))·2 - 1) + 0.5,
+   times 0.1 / max(|xyz|, 0.001), applied as x, y · (1 + n) when |xyz|² >= 0.01; then rotated by rec.rotation and laid
+   on a camera-facing basis (eye - world, and c13's view row +0x44/+0x54/+0x64).
+   Noise phases at the capture (fract, float64, **I** to ~1e-3 since sin of ~170 rad in float32 drifts): Outside
+   (0.4590, 0.3489), Inside (0.9984, 0.3163).
+7. near the eye (dist < 2) the quad shrinks: offset · min(dist, 2)·0.5 / ((dist+0.05)/dist).
+8. clip = c13 projection (+0x80) · (c13 view 3x4 (+0x40) · pos); near fade v = saturate(view_z·-2 - 1), culled at v <= 0.
+9. outputs: Generic0.x = pulse · c14[+0x1a0] · c14[+0x1a4] · v (alpha factor), Generic2 = c14 colour (rgb, a·0.2),
+   Generic3 = uv, Generic6 = mesh xy, Generic13 = clip, Generic15 = world.
+
+**The FS (378)** **C** for the inputs, the rest in the IR print: colour = the ramp texture at (0, f) with f from the
+radial distance; alpha = Generic2.w · Noise_Cloud_02_Fi.a (uv·(2, 1.2) + scroll) · f³ · soft depth (saturate(|Δdepth|·5))
+· Generic0.x · position.w; then the fog / inscatter / volume terms from c15 and the 3D textures; out alpha forced to 1
+when |a - 1| < 1e-6. Port it from `work/handover/vfx_ir/static_s_378_fragment.ir.c` (332 lines).
+
+**A zoo implementation** fills one record per emitter in closed form: position 0, velocity 0, scale = Glow_Outside
+(1, 1, 1) / Glow_Inside (0.2, 0.2, 0.2) (channel at storage +0x140, kind 0x1b), rotation 0, randoms (any; the
+capture's for a match), birth 0, life 0x10000000, +0xf0 1; s15 zeros; s11.t = the time; no compute dispatch needed.
 
 ## Not done / next
 
-- **Evaluator data:**
-  - where kind-1 constants and the curve/random tables live (follow `f_812c6650` and the kind handlers
-    `f_813569f0`…`f_8133b240` in `f_81337e80`);
-  - names for the channel hashes: a word list from the shader reflection and the module code, or the CPU's lookups.
-- The renderer module's fields: blend state, draw path (half/full res), shader variation and texture slots as data.
-- The VS code-key mismatch.
-- The c14 +0x140..+0x1c0 meaning.
-- The ParticleContext (s15) layout.
+- Channel names beyond the 1 % (not shipped, see section 1); the evaluator kinds 0x33-0x7c (unused by the files).
+- Blend / depth / cull as data (not in the renderer tables); how `_0` / `_1` pick static's variation 378-381.
+- The emission (CPU): which record a new particle takes, how it fills scale / randoms (the TinyMT order), and the
+  live-list (s15) writer. Needed for emitters with more than one particle.
+- s11 +0x60 and c14 +0x1c0 meaning.
 - Kokiri's other particle programs → files (an FS code-key index over all Effect BNSH).
 - The rt42 / rt47 images (confirm the half-res composite).
 - What the job runner passes as the step.
