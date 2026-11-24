@@ -1,0 +1,31 @@
+// Program selection: the shading model and program the game picks for (material, shape skin weight count, pass
+// slot). A port of tools/dump/program_select.py (docs/graphics/program-selection.md): the static key from the options'
+// defaults, the material's options and five gsys options from its render infos; the dynamic key from gsys_weight and
+// the slot's gsys_assign_type after the fallback chain; the sets "<model>_meshlet_*_override" before "<model>" as the
+// material's gsys_meshlet_override asks. The override sets' gsys_meshlet_* options are runtime data: left free.
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "bfres.h"
+#include "bfsha.h"
+
+namespace hr {
+
+enum PassSlot : int {
+    SLOT_MATERIAL = 0, SLOT_ZONLY, SLOT_ZPREPASS, SLOT_GBUFFER, SLOT_DEPTH_SILHOUETTE, SLOT_DILATE, SLOT_REFLECTION,
+    SLOT_CUBEMAP, SLOT_DEPTHSHADOW, SLOT_XLU_ZPREPASS, SLOT_VISUALIZE, SLOT_USER0, SLOT_COUNT = 23
+};
+
+struct Selection {
+    const ShadingModel* model = nullptr;
+    std::vector<uint32_t> programs;   // (one, or the candidates when free options remain)
+};
+
+/// The program for slot; false: none (the slot draws nothing). archive: the material's assign's archive, by name
+bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_count, int slot, Selection& out);
+/// The static key the material gives a shading model (tests, logs)
+std::vector<uint32_t> static_key(const ShadingModel& sm, const Material& mat);
+
+}  // namespace hr

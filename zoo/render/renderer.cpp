@@ -1,0 +1,352 @@
+// The renderer (renderer.h).
+#include "renderer.h"
+
+#include <cstring>
+
+#include "shader_recompiler/backend/spirv/emit_spirv.h"
+
+namespace hr {
+
+namespace {
+namespace sp = Shader::Backend::SPIRV;
+constexpr VkDeviceSize kArena = 16u << 20;
+constexpr uint32_t kBank = 0x1000;   // (a driver bank's bytes: c0, c2)
+constexpr uint32_t kSsboTable[2] = {0x110, 0x510};   // (c0's storage-buffer table, by NVN stage: vertex, fragment)
+constexpr uint32_t kPushBytes = sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * sp::UNIFORM_TABLE_SLOTS;
+static_assert(sp::UNIFORM_TABLE_PUSH_OFFSET == 120, "the push layout renderer/vk_shader.h kTablePush has");
+
+/// Bump allocations in the frame's arena (host-visible; also mapped in the window table, so a storage buffer in it has
+/// a guest address)
+struct Arena {
+    const Buffer& b;
+    uint64_t guest;
+    VkDeviceSize at = 0;
+    bool full = false;
+    struct A {
+        uint8_t* map = nullptr;
+        VkDeviceAddress addr = 0;
+        uint64_t guest = 0;
+    };
+    A alloc(size_t n) {
+        n = (n + 255) & ~size_t(255);
+        if (at + n > b.size) {
+            full = true;
+            at = 0;
+        }
+        A a{b.map + at, b.address + at, guest + at};
+        std::memset(a.map, 0, n);
+        at += n;
+        return a;
+    }
+};
+
+void barrier(VkCommandBuffer cb, VkImage im, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src,
+             VkAccessFlags2 src_a, VkPipelineStageFlags2 dst, VkAccessFlags2 dst_a) {
+    VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+    b.srcStageMask = src, b.srcAccessMask = src_a, b.dstStageMask = dst, b.dstAccessMask = dst_a;
+    b.oldLayout = from, b.newLayout = to;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = im, b.subresourceRange = {aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+    VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    di.imageMemoryBarrierCount = 1, di.pImageMemoryBarriers = &b;
+    vkCmdPipelineBarrier2(cb, &di);
+}
+}  // namespace
+
+bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
+    dev_ = &dev, t_ = t;
+    if (!pool_.create(dev, error)) return false;
+    auto image = [&](VkFormat f, VkImageUsageFlags usage, Image& out, uint32_t layers = 1, uint32_t w = 0, uint32_t h = 0, bool cube = false) {
+        VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        ci.flags = cube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
+        ci.imageType = VK_IMAGE_TYPE_2D, ci.format = f, ci.extent = {w ? w : t.width, h ? h : t.height, 1};
+        ci.mipLevels = 1, ci.arrayLayers = layers, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL, ci.usage = usage;
+        return dev.make_image(ci, out);
+    };
+    if (!image(t.color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, color_) ||
+        !image(t.depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, depth_) ||
+        !image(t.present, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, present_))
+        return error = "the targets", false;
+    VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    vi.image = color_.image, vi.format = t.color, vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    if (vkCreateImageView(dev.device, &vi, nullptr, &color_view_) != VK_SUCCESS) return error = "the colour view", false;
+    vi.image = depth_.image, vi.format = t.depth, vi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+    if (vkCreateImageView(dev.device, &vi, nullptr, &depth_view_) != VK_SUCCESS) return error = "the depth view", false;
+    if (!dev.make_buffer(kArena, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, arena_) ||
+        !dev.make_buffer((VkDeviceSize)t.width * t.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, readback_, true))
+        return error = "the arena", false;
+    arena_guest_ = pool_.map_storage(arena_);
+
+    // (the neutral textures: 1x1, 6 layers so that cube views read them too)
+    static const VkClearColorValue kNeutral[(int)Neutral::Count] = {{{1, 1, 1, 1}}, {{0, 0, 0, 0}}, {{0.5f, 0.5f, 1, 1}}};
+    for (int i = 0; i < (int)Neutral::Count; i++) {
+        if (!image(VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, neutral_[i], 6, 1, 1, true))
+            return error = "the neutral textures", false;
+        dev.run([&](VkCommandBuffer cb) {
+            barrier(cb, neutral_[i].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                    VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 6};
+            vkCmdClearColorImage(cb, neutral_[i].image, VK_IMAGE_LAYOUT_GENERAL, &kNeutral[i], 1, &r);
+            barrier(cb, neutral_[i].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        });
+        neutral_id_[i] = pool_.add_image(neutral_[i].image, VK_FORMAT_R8G8B8A8_UNORM, 6, 1, {}, true);
+    }
+    VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    qi.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS, qi.queryCount = 1;
+    qi.pipelineStatistics = VK_QUERY_PIPELINE_STATISTIC_VERTEX_SHADER_INVOCATIONS_BIT | VK_QUERY_PIPELINE_STATISTIC_CLIPPING_PRIMITIVES_BIT |
+                            VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT;
+    if (dev.features.pipelineStatisticsQuery && vkCreateQueryPool(dev.device, &qi, nullptr, &query_) != VK_SUCCESS) query_ = VK_NULL_HANDLE;
+    return true;
+}
+
+void Renderer::destroy() {
+    if (!dev_) return;
+    vkDeviceWaitIdle(dev_->device);
+    if (query_) vkDestroyQueryPool(dev_->device, query_, nullptr);
+    for (int i = 0; i < (int)Neutral::Count; i++) pool_.remove_image(neutral_id_[i]), dev_->free_image(neutral_[i]);
+    if (arena_.buffer) pool_.unmap_storage(arena_guest_, arena_.size);
+    dev_->free_buffer(arena_), dev_->free_buffer(readback_);
+    if (color_view_) vkDestroyImageView(dev_->device, color_view_, nullptr);
+    if (depth_view_) vkDestroyImageView(dev_->device, depth_view_, nullptr);
+    dev_->free_image(color_), dev_->free_image(depth_), dev_->free_image(present_);
+    pool_.destroy();
+    dev_ = nullptr;
+}
+
+bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& scene, FrameStats& st, std::string& error) {
+    Device& dev = *dev_;
+    Arena arena{arena_, arena_guest_};
+    st = FrameStats{};
+    const bool ok = dev.run([&](VkCommandBuffer cb) {
+        if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
+        const VkImageLayout from_c = targets_fresh_ ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, from_c, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+        targets_fresh_ = false;
+
+        // (depth cleared to the far end of the first draw's compare: 1 for less / lequal, 0 for greater / gequal)
+        float clear_depth = 1.0f;
+        for (const GpuModel* m : models)
+            if (!m->draws.empty()) {
+                const VkCompareOp op = m->draws[0].depth_op;
+                clear_depth = op == VK_COMPARE_OP_GREATER || op == VK_COMPARE_OP_GREATER_OR_EQUAL ? 0.0f : 1.0f;
+                break;
+            }
+        VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        ca.imageView = color_view_, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        std::memcpy(ca.clearValue.color.float32, t_.clear, sizeof t_.clear);
+        VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        da.imageView = depth_view_, da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        da.clearValue.depthStencil = {clear_depth, 0};
+        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        ri.renderArea = {{0, 0}, {t_.width, t_.height}};
+        ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
+        vkCmdBeginRendering(cb, &ri);
+        if (query_) vkCmdBeginQuery(cb, query_, 0, 0);
+        pool_.bind(cb);
+
+        // (the fixed-function state, all of it dynamic with shader objects; NVN's +y up: the viewport flipped, which keeps
+        // the winding)
+        const VkViewport vp{0, (float)t_.height, (float)t_.width, -(float)t_.height, 0, 1};
+        const VkRect2D sc{{0, 0}, {t_.width, t_.height}};
+        vkCmdSetViewportWithCount(cb, 1, &vp);
+        vkCmdSetScissorWithCount(cb, 1, &sc);
+        vkCmdSetRasterizerDiscardEnable(cb, VK_FALSE);
+        vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+        vkCmdSetPrimitiveRestartEnable(cb, VK_FALSE);
+        vkCmdSetFrontFace(cb, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+        vkCmdSetDepthBoundsTestEnable(cb, VK_FALSE);
+        vkCmdSetDepthBiasEnable(cb, VK_FALSE);
+        vkCmdSetStencilTestEnable(cb, VK_FALSE);
+        vkCmdSetLineWidth(cb, 1.0f);
+        dev.vkCmdSetPolygonModeEXT(cb, VK_POLYGON_MODE_FILL);
+        dev.vkCmdSetRasterizationSamplesEXT(cb, VK_SAMPLE_COUNT_1_BIT);
+        const VkSampleMask mask = ~0u;
+        dev.vkCmdSetSampleMaskEXT(cb, VK_SAMPLE_COUNT_1_BIT, &mask);
+        dev.vkCmdSetAlphaToCoverageEnableEXT(cb, VK_FALSE);
+        if (dev.caps.alpha_to_one) dev.vkCmdSetAlphaToOneEnableEXT(cb, VK_FALSE);
+        if (dev.caps.logic_op) dev.vkCmdSetLogicOpEnableEXT(cb, VK_FALSE);
+        if (dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, VK_FALSE);
+        const VkBool32 blend = VK_FALSE;
+        const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD};
+        const VkColorComponentFlags wm = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &blend);
+        dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
+        dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &wm);
+
+        const VkShaderStageFlagBits unused[] = {VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT,
+                                                VK_SHADER_STAGE_GEOMETRY_BIT};
+        const VkShaderEXT nulls[3] = {};
+        dev.vkCmdBindShadersEXT(cb, dev.features.tessellationShader ? 3 : 1, dev.features.tessellationShader ? unused : unused + 2, nulls);
+        Arena::A zero = arena.alloc(64 * 1024);   // (a constant buffer nothing provides reads zeros)
+
+        for (const GpuModel* m : models)
+            for (const Draw& d : m->draws) {
+                const DrawContext ctx{&m->name, d.shape};
+                const Program& p = *d.prog;
+                uint8_t push[kPushBytes] = {};
+                const float one = 1.0f;
+                std::memcpy(push + offsetof(sp::RescalingLayout, down_factor), &one, 4);
+                std::memcpy(push + sp::FRAGMENT_INPUTS_PUSH_OFFSET, &p.vs.stores, 4);
+                const uint64_t window[4] = {pool_.window_table(), 0, 0, 0};
+                std::memcpy(push + sp::WINDOW_TABLE_PUSH_OFFSET, window, sizeof window);
+                // (per stage: its banks, then its address table in its descriptors' order)
+                for (int s = 0; s < 2; s++) {
+                    const TranslatedStage& ts = s == 0 ? p.vs : p.fs;
+                    VkDeviceAddress bank_addr[32] = {};
+                    Arena::A c0 = arena.alloc(kBank), c2 = arena.alloc(kBank);
+                    bank_addr[0] = c0.addr, bank_addr[2] = c2.addr;
+                    Arena::A c1 = arena.alloc(std::max<size_t>(ts.c1.size(), 16));
+                    std::memcpy(c1.map, ts.c1.data(), ts.c1.size());
+                    bank_addr[1] = c1.addr;
+                    for (size_t j = 0; j < d.info.storage.size(); j++) {   // (storage buffer at location L: c0's table entry L)
+                        const int32_t L = d.info.storage[j][s];
+                        if (L < 0 || L >= 16) continue;
+                        const std::string& name = d.model->storage_buffers.at(j);
+                        std::vector<uint8_t> bytes(scene.storage_size(name), 0);
+                        scene.storage(name, bytes);
+                        Arena::A sb = arena.alloc(bytes.size());
+                        std::memcpy(sb.map, bytes.data(), bytes.size());
+                        const uint32_t size = (uint32_t)bytes.size();
+                        std::memcpy(c0.map + kSsboTable[s] + 16 * L, &sb.guest, 8);
+                        std::memcpy(c0.map + kSsboTable[s] + 16 * L + 8, &size, 4);
+                    }
+                    for (size_t j = 0; j < d.info.samplers.size(); j++) {   // (sampler at location L: c2 + 0x20 + 8L)
+                        const int32_t L = d.info.samplers[j][s];
+                        if (L < 0 || 0x20 + 8 * (uint32_t)L + 4 > kBank) continue;
+                        int id = d.sampler_image[j];
+                        if (id < 0)
+                            id = neutral_id_[(int)(d.sampler_neutral[j] >= 0 ? scene.system_texture(d.model->samplers[j]) : Neutral::White)];
+                        const uint32_t h = Pool::handle(id);
+                        std::memcpy(c2.map + 0x20 + 8 * L, &h, 4);
+                    }
+                    for (size_t j = 0; j < d.info.blocks.size(); j++) {   // (uniform block at location L: c(3 + L))
+                        const int32_t L = d.info.blocks[j][s];
+                        if (L < 0 || 3 + L >= 32) continue;
+                        const UniformBlock& blk = d.model->blocks.at(j);
+                        std::vector<uint8_t> bytes;
+                        if (blk.name == "gsys_material") bytes = d.material;
+                        else if (blk.size) {
+                            bytes.assign(scene.block_size(blk.name, blk.size), 0);
+                            scene.block(blk.name, ctx, bytes);
+                        }
+                        if (bytes.empty()) continue;
+                        uint32_t used = 0;
+                        for (const auto& [bank, u] : ts.cbufs)
+                            if (bank == (uint32_t)(3 + L)) used = u;
+                        Arena::A a = arena.alloc(std::max<size_t>(bytes.size(), used));
+                        std::memcpy(a.map, bytes.data(), bytes.size());
+                        bank_addr[3 + L] = a.addr;
+                    }
+                    Arena::A table = arena.alloc(8 * std::max<size_t>(ts.cbufs.size(), 1));
+                    for (size_t k = 0; k < ts.cbufs.size(); k++) {
+                        const auto [bank, used] = ts.cbufs[k];
+                        VkDeviceAddress a = bank < 32 ? bank_addr[bank] : 0;
+                        if (!a) a = used <= 64 * 1024 ? zero.addr : arena.alloc(used).addr;
+                        std::memcpy(table.map + 8 * k, &a, 8);
+                    }
+                    const uint32_t slot = sp::UniformTableSlot(s == 0 ? Shader::Stage::VertexB : Shader::Stage::Fragment);
+                    std::memcpy(push + sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * slot, &table.addr, 8);
+                }
+
+                // (vertex input: every attribute fetched as UINT, converted in the vertex stage by its pushed code)
+                VkVertexInputBindingDescription2EXT vb[16];
+                VkVertexInputAttributeDescription2EXT va[16];
+                uint32_t nb = 0, na = 0;
+                bool used_binding[16] = {}, zero_binding = false;
+                for (uint32_t i = 0; i < 16; i++) {
+                    if (!(p.vs.loads >> i & 1)) continue;
+                    const VertexFetch& f = d.fetch[i];
+                    VkVertexInputAttributeDescription2EXT& a = va[na++];
+                    a = {VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT};
+                    a.location = i;
+                    if (!f.present) {   // (an unset attribute reads (0, 0, 0, 1): one 32-bit zero)
+                        a.binding = 15, a.format = VK_FORMAT_R32_UINT, a.offset = 0;
+                        push[sp::VERTEX_FORMATS_PUSH_OFFSET + i] = (uint8_t)(sp::VERTEX_CONVERT_RAW | 2 << 4);
+                        zero_binding = true;
+                        continue;
+                    }
+                    a.binding = f.binding, a.format = f.format, a.offset = f.offset;
+                    push[sp::VERTEX_FORMATS_PUSH_OFFSET + i] = f.code;
+                    if (!used_binding[f.binding]) {
+                        used_binding[f.binding] = true;
+                        VkVertexInputBindingDescription2EXT& b = vb[nb++];
+                        b = {VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT};
+                        b.binding = f.binding, b.stride = f.stride, b.inputRate = VK_VERTEX_INPUT_RATE_VERTEX, b.divisor = 1;
+                        vkCmdBindVertexBuffers(cb, f.binding, 1, &m->data.buffer, &f.data_off);
+                    }
+                }
+                if (zero_binding) {
+                    VkVertexInputBindingDescription2EXT& b = vb[nb++];
+                    b = {VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT};
+                    b.binding = 15, b.stride = 0, b.inputRate = VK_VERTEX_INPUT_RATE_VERTEX, b.divisor = 1;
+                    const VkDeviceSize zo = zero.addr - arena_.address;
+                    vkCmdBindVertexBuffers(cb, 15, 1, &arena_.buffer, &zo);
+                }
+                dev.vkCmdSetVertexInputEXT(cb, nb, vb, na, va);
+
+                const VkShaderStageFlagBits stages[2] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
+                const VkShaderEXT objs[2] = {p.vs.object, p.fs.object};
+                dev.vkCmdBindShadersEXT(cb, 2, stages, objs);
+                vkCmdSetCullMode(cb, d.cull);
+                vkCmdSetDepthTestEnable(cb, d.depth_test);
+                vkCmdSetDepthWriteEnable(cb, d.depth_write);
+                vkCmdSetDepthCompareOp(cb, d.depth_op);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdBindIndexBuffer(cb, m->data.buffer, d.index_off, d.index_type);
+                vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, 0);
+                st.draws++;
+            }
+        if (query_) vkCmdEndQuery(cb, query_, 0);
+        vkCmdEndRendering(cb);
+        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_READ_BIT);
+    });
+    if (!ok) return error = "the frame's submission failed", false;
+    if (arena.full) return error = "the frame's arena overflowed", false;
+    if (query_) {
+        uint64_t r[3] = {};
+        if (vkGetQueryPoolResults(dev.device, query_, 0, 1, sizeof r, r, sizeof r, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) == VK_SUCCESS)
+            st.vs_invocations = r[0], st.clip_primitives = r[1], st.fs_invocations = r[2];
+    }
+    return true;
+}
+
+bool Renderer::present(std::vector<uint8_t>& rgba, std::string& error) {
+    if (targets_fresh_) return error = "nothing rendered", false;
+    const bool ok = dev_->run([&](VkCommandBuffer cb) {
+        barrier(cb, present_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkImageBlit b{};
+        b.srcSubresource = b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        b.srcOffsets[1] = b.dstOffsets[1] = {(int32_t)t_.width, (int32_t)t_.height, 1};
+        vkCmdBlitImage(cb, color_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, present_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
+        barrier(cb, present_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        VkBufferImageCopy c{};
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageExtent = {t_.width, t_.height, 1};
+        vkCmdCopyImageToBuffer(cb, present_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback_.buffer, 1, &c);
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        mb.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    if (!ok) return error = "the present's submission failed", false;
+    vmaInvalidateAllocation(dev_->vma, readback_.alloc, 0, VK_WHOLE_SIZE);
+    rgba.assign(readback_.map, readback_.map + (size_t)t_.width * t_.height * 4);
+    return true;
+}
+
+}  // namespace hr

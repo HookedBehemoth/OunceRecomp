@@ -1,0 +1,109 @@
+// BFRES (NintendoWare G3d 10.4.0, the Switch-family 64-bit layout): models, vertex buffers, shapes and meshes,
+// materials with their shader assigns, options, render infos, samplers and shader params. A port of tools/dump/bfres.py
+// (offsets in work/assets/formats.md). Every pointer into the file stays valid while the Bfres lives.
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "reader.h"
+
+namespace hr {
+
+struct VertexAttr {
+    std::string name;
+    uint8_t type = 0, variant = 0;   // (the format's channel layout and its numeric type, bfres.py ATTR_TYPE / ATTR_VAR)
+    uint16_t offset = 0, buffer = 0;
+};
+struct VertexBuffer {
+    bool zeroed = false;   // (an encoded (meshlet) shape's: no data)
+    std::vector<VertexAttr> attrs;
+    struct Buf {
+        uint32_t size = 0, stride = 0;
+        uint64_t data_off = 0;   // (in the file)
+    };
+    std::vector<Buf> bufs;
+    uint32_t vertex_count = 0;
+    uint16_t skin_count = 0;
+};
+struct Mesh {
+    uint32_t primitive = 0;      // (3 triangles)
+    uint32_t index_format = 0;   // (0 u8, 1 u16, 2 u32)
+    uint32_t index_count = 0, first_vertex = 0, index_size = 0;
+    uint64_t index_off = 0;      // (in the file)
+};
+struct Shape {
+    std::string name;
+    uint32_t flags = 0;
+    uint16_t material = 0, vertex_buffer = 0, bone = 0;
+    uint8_t skin_count = 0;
+    bool encoded = false;   // (flag 0x10: meshlet geometry, not decoded)
+    std::vector<Mesh> meshes;   // (LODs)
+};
+struct ShaderParam {
+    std::string name;
+    uint16_t offset = 0;   // (in the material's param data)
+    uint16_t type = 0;     // (bfres.py PARAM_TYPE: 12 float .. 15 float4, 30 texsrt)
+};
+struct ShaderAssign {
+    std::string archive, model;
+    std::vector<std::pair<std::string, uint8_t>> render_infos;   // (name, type 0 int, 1 float, 2 string)
+    std::vector<ShaderParam> params;
+    std::vector<std::string> attrib_keys, sampler_keys, option_keys;
+    uint16_t param_size = 0;
+};
+struct RenderInfo {
+    uint8_t type = 0;
+    std::vector<int32_t> i;
+    std::vector<float> f;
+    std::vector<std::string> s;
+};
+struct Material {
+    std::string name;
+    std::vector<std::string> textures;   // (texture names, in the samplers' order)
+    std::vector<std::string> samplers;   // (the material's sampler names)
+    const ShaderAssign* assign = nullptr;
+    std::map<std::string, std::string> options;         // (the options the material sets: name -> choice)
+    std::map<std::string, std::string> attrib_assign;   // (shader attribute -> vertex attribute)
+    std::map<std::string, std::string> sampler_assign;  // (shader sampler -> material sampler)
+    std::map<std::string, RenderInfo> render_infos;
+    const uint8_t* param_data = nullptr;   // (the shader params' source data, assign->param_size bytes)
+
+    /// A string render info's first value, or "" when absent
+    std::string info_string(const std::string& name) const;
+};
+struct ModelRes {
+    std::string name;
+    std::vector<VertexBuffer> vertex_buffers;
+    std::vector<Shape> shapes;
+    std::vector<Material> materials;
+    std::vector<std::unique_ptr<ShaderAssign>> assigns;
+};
+
+class Bfres {
+public:
+    /// Parses bytes (kept); ext resolves external string ids (null: none). false: not a BFRES this reader takes (error)
+    bool parse(std::vector<uint8_t> bytes, const ExternalStrings* ext, std::string& error);
+    /// The external strings this file holds (ExternalBinaryString.bfres)
+    bool external_strings(ExternalStrings& out) const;
+
+    const std::vector<uint8_t>& bytes() const { return b_; }
+    std::vector<ModelRes> models;
+
+private:
+    std::vector<uint8_t> b_;
+    Reader file_;
+    uint8_t ext_flag_ = 0;
+    uint64_t gpu_off_ = 0, ext_ids_ = 0, ext_dict_ = 0;
+
+    void model(Reader r, ModelRes& m);
+    void vertex_buffer(Reader r, VertexBuffer& vb);
+    void shape(Reader r, Shape& sh);
+    void material(Reader r, ModelRes& m, Material& mt, std::map<uint64_t, const ShaderAssign*>& seen);
+    const ShaderAssign* assign(uint64_t at, ModelRes& m, std::map<uint64_t, const ShaderAssign*>& seen);
+};
+
+}  // namespace hr

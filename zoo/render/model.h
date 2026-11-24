@@ -1,0 +1,79 @@
+// A model on the GPU: its BFRES's vertex and index data in one buffer, its materials' textures from the prepared store
+// (in the pools' set), and per drawable shape the program the game picks for a pass slot (select.h), translated, with
+// what its draw binds: the vertex fetch per generic, the material block (the archive's defaults with the BFRES's shader
+// params over them, by the reflected member offsets), the texture handle per sampler and the fixed-function state from
+// the material's render infos. Loaded and unloaded whole.
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "assets.h"
+#include "gpu.h"
+#include "pool.h"
+#include "scene_inputs.h"
+#include "translate.h"
+
+namespace hr {
+
+struct VertexFetch {
+    bool present = false;        // (false: the attribute is unset: reads (0, 0, 0, 1))
+    uint32_t binding = 0, offset = 0, stride = 0;
+    uint64_t data_off = 0;       // (the stream's start in the model's buffer)
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    uint8_t code = 0;            // (Eden's VERTEX_CONVERT_* | width << 4 | (components - 1) << 6)
+};
+
+struct Draw {
+    uint32_t shape = 0;
+    const ShadingModel* model = nullptr;
+    uint32_t program = 0;
+    ProgramInfo info;
+    Program* prog = nullptr;
+    VertexFetch fetch[16];
+    uint64_t index_off = 0;
+    uint32_t index_count = 0, first_vertex = 0;
+    VkIndexType index_type = VK_INDEX_TYPE_UINT16;
+    std::vector<uint8_t> material;          // (the material block's bytes, gsys_material)
+    std::vector<int32_t> sampler_image;     // (per sampler of the shading model: the image id, -1 unused)
+    std::vector<int8_t> sampler_neutral;    // (or a system sampler: the scene input names it; -1 none)
+    VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
+    bool depth_test = true, depth_write = true;
+    VkCompareOp depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
+};
+
+struct LoadStats {
+    double parse_ms = 0, archive_ms = 0, textures_ms = 0, translate_ms = 0, upload_ms = 0;
+    uint32_t shapes = 0, draws = 0, textures = 0, textures_missing = 0, programs = 0;
+    std::vector<std::string> notes;   // (what was skipped and why)
+};
+
+class GpuModel {
+public:
+    /// Loads romfs file rel and prepares its shapes' draws for pass slot `slot`
+    bool load(Device& dev, Pool& pool, Assets& assets, const std::string& rel, int slot, LoadStats& st, std::string& error);
+    void unload();
+    ~GpuModel() { unload(); }
+
+    std::string name;
+    std::vector<Draw> draws;
+    Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets)
+
+private:
+    Device* dev_ = nullptr;
+    Pool* pool_ = nullptr;
+    Bfres res_;
+    struct Tex {
+        std::string name;
+        Image image;
+        int id = -1;
+    };
+    std::vector<Tex> textures_;
+    std::vector<std::unique_ptr<Program>> programs_;
+    std::vector<std::pair<std::pair<const ShadingModel*, uint32_t>, Program*>> program_keys_;
+    int texture(Assets& assets, const std::string& name, LoadStats& st);
+};
+
+}  // namespace hr
