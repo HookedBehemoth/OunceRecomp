@@ -102,8 +102,8 @@ void Pool::destroy() {
     dev_ = nullptr;
 }
 
-void Pool::bind(VkCommandBuffer cb) const {
-    vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe_layout_, 0, 1, &set_, 0, nullptr);
+void Pool::bind(VkCommandBuffer cb, VkPipelineBindPoint point) const {
+    vkCmdBindDescriptorSets(cb, point, pipe_layout_, 0, 1, &set_, 0, nullptr);
 }
 void Pool::shader_layout(VkShaderCreateInfoEXT& ci) const {
     ci.setLayoutCount = 1, ci.pSetLayouts = &set_layout_;
@@ -148,6 +148,24 @@ int Pool::add_image(VkImage image, VkFormat format, uint32_t layers, uint32_t mi
     return id;
 }
 
+int Pool::add_storage_image(VkImage image, VkFormat format) {
+    int id = -1;
+    for (size_t i = 0; i < slots_.size() && id < 0; i++)
+        if (!slots_[i].used) id = (int)i;
+    if (id < 0) return -1;
+    VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    vi.image = image, vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.format = format;
+    vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    VkImageView v;
+    if (vkCreateImageView(dev_->device, &vi, nullptr, &v) != VK_SUCCESS) return -1;
+    slots_[id].used = true, slots_[id].views.push_back(v);
+    const VkDescriptorImageInfo info{VK_NULL_HANDLE, v, VK_IMAGE_LAYOUT_GENERAL};
+    const VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, sp::kPoolStorageBinding + 1, (uint32_t)id, 1,
+                                 VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &info, nullptr, nullptr};
+    vkUpdateDescriptorSets(dev_->device, 1, &w, 0, nullptr);
+    return id;
+}
+
 int Pool::add_sampler(const VkSamplerCreateInfo& ci) {
     auto same = [](const VkSamplerCreateInfo& a, const VkSamplerCreateInfo& b) {
         return a.magFilter == b.magFilter && a.minFilter == b.minFilter && a.mipmapMode == b.mipmapMode && a.addressModeU == b.addressModeU &&
@@ -186,6 +204,8 @@ void Pool::write_null(int id) {
                                VK_IMAGE_VIEW_TYPE_3D})
         w.push_back({VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, sp::kPoolSampledBinding + (uint32_t)vt, (uint32_t)id, 1,
                      VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, &info, nullptr, nullptr});
+    w.push_back({VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, nullptr, set_, sp::kPoolStorageBinding + 1, (uint32_t)id, 1,
+                 VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, &info, nullptr, nullptr});
     vkUpdateDescriptorSets(dev_->device, (uint32_t)w.size(), w.data(), 0, nullptr);
 }
 

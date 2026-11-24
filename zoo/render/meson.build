@@ -6,7 +6,18 @@ zoo_layouts = custom_target('layouts.h',
   output: 'layouts.h',
   command: [python, '-I', '@INPUT0@', '@INPUT1@', '@OUTPUT@'])
 
-zoo_render_lib = static_library('hookshot_render', zoo_layouts, files(
+# (the zoo's own shaders as SPIR-V headers, <name>_spv.h with the array <name>_spv)
+zoo_spv = []
+foreach name : ['tonemap']
+  zoo_spv += custom_target(name + '_spv.h',
+    input: 'shaders' / name + '.comp',
+    output: name + '_spv.h',
+    depfile: name + '_spv.h.d',
+    command: [glslang, '--quiet', '-V', '--target-env', 'vulkan1.3', '--vn', name + '_spv',
+              '--depfile', '@DEPFILE@', '-o', '@OUTPUT@', '@INPUT@'])
+endforeach
+
+zoo_render_lib = static_library('hookshot_render', zoo_layouts, zoo_spv, files(
     'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'texstore.cpp',
     'gpu.cpp', 'pool.cpp', 'translate.cpp', 'scene_inputs.cpp', 'model.cpp', 'renderer.cpp'),
   cpp_args: zoo_cpp_args + zoo_sys,

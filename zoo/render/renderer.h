@@ -20,7 +20,9 @@ namespace hr {
 
 struct TargetDesc {
     uint32_t width = 640, height = 360;
-    VkFormat color = VK_FORMAT_B10G11R11_UFLOAT_PACK32, depth = VK_FORMAT_D32_SFLOAT;
+    // (the scene target: the game's HDR colour, RGBA16F (blocks-sky-exposure.md); the presented image: RGBA8 holding sRGB-
+    // encoded values, as the game's sRGB window holds them)
+    VkFormat color = VK_FORMAT_R16G16B16A16_SFLOAT, depth = VK_FORMAT_D32_SFLOAT;
     VkFormat present = VK_FORMAT_R8G8B8A8_UNORM;
     float clear[4] = {0.02f, 0.02f, 0.03f, 1.0f};
 };
@@ -30,10 +32,18 @@ struct FrameStats {
     uint32_t draws = 0;
 };
 
+/// The tonemap's parameters (blocks-sky-exposure.md, the zoo's pin): the colour matrix rows, the bloom exponent, the
+/// exposure scale
+struct Tonemap {
+    float m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    float p = 1, k = 0.125f;
+};
+
 /// The presented frame: RGBA8 rows, and per pixel whether a draw wrote its depth (the coverage)
 struct Presented {
     std::vector<uint8_t> rgba;
     std::vector<uint8_t> covered;   // (1: the depth differs from the cleared depth)
+    std::vector<float> depth;
     size_t covered_pixels = 0;
 };
 
@@ -46,8 +56,8 @@ public:
 
     /// One frame of the models' draws
     bool render(const std::vector<const GpuModel*>& models, SceneInputs& scene, FrameStats& st, std::string& error);
-    /// The last frame presented: RGBA8, width x height, rows packed
-    bool present(Presented& out, std::string& error);
+    /// The last frame tonemapped into the presented image (the stand-in tonemap, shaders/tonemap.comp) and read back
+    bool present(const Tonemap& tm, Presented& out, std::string& error);
     const TargetDesc& target() const { return t_; }
 
 private:
@@ -64,6 +74,8 @@ private:
     Image neutral_[(int)Neutral::Count], neutral3d_[(int)Neutral::Count];
     int neutral_id_[(int)Neutral::Count] = {};
     VkQueryPool query_ = VK_NULL_HANDLE;
+    VkShaderEXT tonemap_ = VK_NULL_HANDLE;
+    int color_id_ = -1, present_id_ = -1;   // (the scene target as a texture, the presented image as a storage image)
     bool targets_fresh_ = true;
 };
 

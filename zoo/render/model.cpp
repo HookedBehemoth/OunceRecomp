@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <array>
 #include <cstring>
 
 #include "select.h"
@@ -65,13 +66,17 @@ uint32_t param_bytes(uint16_t type) {
     return type < 32 ? kBytes[type] : 0;
 }
 
-/// A 2D texture SRT as the two rows of a 2x4 matrix (G3d's Maya convention; mode 0. ASSUMED: the formula is
-/// NintendoWare's as other tools have it, not read in the game; the other modes are taken as Maya too)
-void srt_rows(float sx, float sy, float rot, float tx, float ty, float out[8]) {
+/// A 2D texture SRT as the 2x3 matrix the shader reads: three float2 columns, [m00 m10 m01 m11 m02 m12] (the layout
+/// of the archive's own identity default for ns_tex_mtx*, (1, -0, 0, 1, 0, 0)). The SRT-to-matrix formula is G3d's Maya
+/// convention (mode 0) as other tools have it (ASSUMED; the other modes taken as Maya too); for an identity SRT it
+/// gives the archive's default bytes exactly
+void srt_matrix(float sx, float sy, float rot, float tx, float ty, float out[8]) {
     const float s = std::sin(rot), c = std::cos(rot);
     const float sin_part = 0.5f * s - 0.5f, cos_part = -0.5f * c;
-    out[0] = sx * c, out[1] = sx * s, out[2] = sx * (cos_part - sin_part - tx), out[3] = 0;
-    out[4] = -sy * s, out[5] = sy * c, out[6] = sy * (sin_part + cos_part + ty) + 1.0f, out[7] = 0;
+    const float m00 = sx * c, m01 = sx * s, m02 = sx * (cos_part - sin_part - tx);
+    const float m10 = -sy * s, m11 = sy * c, m12 = sy * (sin_part + cos_part + ty) + 1.0f;
+    const float m[8] = {m00, m10, m01, m11, m02, m12, 0, 0};
+    std::memcpy(out, m, sizeof m);
 }
 
 /// The material block: the archive's default data with the material's params over it, by member name
@@ -93,9 +98,9 @@ std::vector<uint8_t> material_block(const UniformBlock& blk, const Material& mat
         if (p.type == 28 || p.type == 30 || p.type == 31) {   // (srt2d: sx sy rot tx ty; texsrt(ex): mode, then the same)
             float v[5];
             std::memcpy(v, src + (p.type == 28 ? 0 : 4), sizeof v);
-            float rows[8];
-            srt_rows(v[0], v[1], v[2], v[3], v[4], rows);
-            std::memcpy(out.data() + m->offset, rows, std::min<uint32_t>(room, sizeof rows));
+            float mtx[8];
+            srt_matrix(v[0], v[1], v[2], v[3], v[4], mtx);
+            std::memcpy(out.data() + m->offset, mtx, std::min<uint32_t>(room, sizeof mtx));
         } else if (p.type == 29) {
             continue;   // (srt3d: PLACEHOLDER, the default data stays)
         } else {
@@ -125,6 +130,29 @@ VkSamplerCreateInfo sampler_of(const SamplerRec& r, const Device& dev) {
     return ci;
 }
 
+/// A UV attribute's two components (unorm / snorm 16, half, float)
+bool uv_of(const uint8_t* at, const VertexFetch& f, float out[2]) {
+    const uint32_t kind = f.code & 0xf, width = f.code >> 4 & 3;
+    for (int k = 0; k < 2; k++) {
+        if (width == 1) {
+            uint16_t h;
+            std::memcpy(&h, at + 2 * k, 2);
+            if (kind == sp::VERTEX_CONVERT_UNORM) out[k] = h / 65535.0f;
+            else if (kind == sp::VERTEX_CONVERT_SNORM) out[k] = std::max(-1.0f, (int16_t)h / 32767.0f);
+            else if (kind == sp::VERTEX_CONVERT_HALF) {
+                const uint32_t e = h >> 10 & 0x1f, m = h & 0x3ff;
+                const float v = e == 0 ? std::ldexp((float)m, -24) : std::ldexp((float)(m | 0x400), (int)e - 25);
+                out[k] = h & 0x8000 ? -v : v;
+            } else return false;
+        } else if (width == 2 && kind == sp::VERTEX_CONVERT_RAW) {
+            std::memcpy(&out[k], at + 4 * k, 4);
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// A position attribute's xyz (half or float components)
 bool position_of(const uint8_t* at, const VertexFetch& f, float out[3]) {
     const uint32_t kind = f.code & 0xf, width = f.code >> 4 & 3;
@@ -142,6 +170,43 @@ bool position_of(const uint8_t* at, const VertexFetch& f, float out[3]) {
         }
     }
     return true;
+}
+
+/// 3x4 row-major matrices (a point: dot(row, (p, 1)))
+using M34 = std::array<float, 12>;
+constexpr M34 kIdentity = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+M34 mul(const M34& a, const M34& b) {
+    M34 r{};
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 4; j++)
+            r[4 * i + j] = a[4 * i] * b[j] + a[4 * i + 1] * b[4 + j] + a[4 * i + 2] * b[8 + j] + (j == 3 ? a[4 * i + 3] : 0);
+    return r;
+}
+void apply(const float* m, const float p[3], float out[3]) {
+    for (int i = 0; i < 3; i++) out[i] = m[4 * i] * p[0] + m[4 * i + 1] * p[1] + m[4 * i + 2] * p[2] + m[4 * i + 3];
+}
+/// A bone's local matrix: translation x rotation x scale; the rotation Euler XYZ (Rz Ry Rx: X applied first) or a
+/// quaternion (x, y, z, w)
+M34 bone_local(const Bone& b) {
+    float r[9];
+    if (b.euler()) {
+        const float cx = std::cos(b.rotation[0]), sx = std::sin(b.rotation[0]), cy = std::cos(b.rotation[1]), sy = std::sin(b.rotation[1]);
+        const float cz = std::cos(b.rotation[2]), sz = std::sin(b.rotation[2]);
+        const float m[9] = {cy * cz, sx * sy * cz - cx * sz, cx * sy * cz + sx * sz, cy * sz, sx * sy * sz + cx * cz, cx * sy * sz - sx * cz,
+                            -sy, sx * cy, cx * cy};
+        std::memcpy(r, m, sizeof m);
+    } else {
+        const float x = b.rotation[0], y = b.rotation[1], z = b.rotation[2], w = b.rotation[3];
+        const float m[9] = {1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z),
+                            2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)};
+        std::memcpy(r, m, sizeof m);
+    }
+    M34 o{};
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) o[4 * i + j] = r[3 * i + j] * b.scale[j];
+        o[4 * i + 3] = b.translation[i];
+    }
+    return o;
 }
 
 VkCompareOp compare_of(const std::string& s) {
@@ -220,6 +285,20 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
     const ModelRes& m = res_.models[0];
     name = m.name;
     st.parse_ms += ms_since(t0);
+    // (the bones' world matrices in bind pose, the model's world matrix the identity; then the palette)
+    const Skeleton& sk = m.skeleton;
+    std::vector<M34> bone_world(sk.bones.size(), kIdentity);
+    for (size_t i = 0; i < sk.bones.size(); i++) {
+        const M34 local = bone_local(sk.bones[i]);
+        const int p = sk.bones[i].parent;
+        bone_world[i] = p >= 0 && (size_t)p < i ? mul(bone_world[p], local) : local;
+    }
+    palette.clear();
+    for (size_t i = 0; i < sk.matrix_to_bone.size(); i++) {
+        const int b = sk.matrix_to_bone[i];
+        const M34 e = i < sk.smooth || b < 0 || (size_t)b >= bone_world.size() ? kIdentity : bone_world[b];
+        palette.insert(palette.end(), e.begin(), e.end());
+    }
 
     t0 = clk::now();
     if (!dev.make_buffer(res_.bytes().size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, data))
@@ -232,10 +311,13 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         const Shape& sh = m.shapes[si];
         st.shapes++;
         const Material& mat = m.materials.at(sh.material);
-        const auto skip = [&](const std::string& why) { st.notes.push_back("shape " + sh.name + ": " + why); };
+        const auto skip = [&](const std::string& why) {
+            st.notes.push_back("shape " + sh.name + ": " + why);
+            st.skipped[why.substr(0, why.find(':'))]++;
+        };
         if (sh.encoded || sh.meshes.empty()) { skip("meshlet geometry (not decoded)"); continue; }
-        if (sh.skin_count) { skip("skinned"); continue; }
         if (!mat.assign) { skip("no shader assign"); continue; }
+        if (mat.info_string("gsys_render_state_mode") == "translucent") { skip("translucent (not drawn in this pass)"); continue; }
         const Mesh& mesh = sh.meshes[0];
         if (mesh.primitive != 3 || mesh.index_format > 2 || mesh.index_format == 0) { skip("not u16/u32 triangles"); continue; }
         t0 = clk::now();
@@ -280,11 +362,25 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 f.stride = vb.bufs[va.buffer].stride, f.data_off = vb.bufs[va.buffer].data_off;
             }
         }
+        // (a shape with no skin weights is placed by its bone's world matrix (I, blocks-camera.md); a skinned one by the
+        // palette, which the vertex stage reads)
+        const M34 shape_world = !sh.skin_count && sh.bone < bone_world.size() ? bone_world[sh.bone] : kIdentity;
+        std::memcpy(d.world, shape_world.data(), sizeof d.world);
+        // (the box: positions through the shape's world matrix; a rigid skin's (one weight) through its palette entry,
+        // its first index _i0 at location 6)
+        const VertexFetch& i0 = d.fetch[6];
         if (const VertexFetch& p0 = d.fetch[0]; p0.present)   // (location 0 is _p0, the position)
             for (uint32_t v = 0; v < vb.vertex_count; v++) {
                 const uint8_t* at = res_.bytes().data() + p0.data_off + (uint64_t)v * p0.stride + p0.offset;
-                float pos[3];
-                if (!position_of(at, p0, pos)) break;
+                float local[3], pos[3];
+                if (!position_of(at, p0, local)) break;
+                const float* place = shape_world.data();
+                if (sh.skin_count == 1 && i0.present) {
+                    const uint8_t* ip = res_.bytes().data() + i0.data_off + (uint64_t)v * i0.stride + i0.offset;
+                    const uint32_t idx = (i0.code >> 4 & 3) == 0 ? ip[0] : (uint32_t)ip[0] | ip[1] << 8;
+                    if (12 * (idx + 1) <= palette.size()) place = palette.data() + 12 * idx;
+                }
+                apply(place, local, pos);
                 for (int k = 0; k < 3; k++) {
                     box_lo[k] = have_box ? std::min(box_lo[k], pos[k]) : pos[k];
                     box_hi[k] = have_box ? std::max(box_hi[k], pos[k]) : pos[k];
@@ -297,6 +393,31 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         // (the material block, by the shading model's reflection)
         if (const int bi = d.model->block_index("gsys_material"); bi >= 0) d.material = material_block(d.model->blocks[bi], mat);
 
+        // (diagnostics: _u0's range as decoded, and through ns_tex_mtx0 as the material block holds it)
+        if (const VertexFetch& u0 = d.fetch[8]; u0.present && vb.vertex_count) {
+            float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f}, tlo[2] = {1e30f, 1e30f}, thi[2] = {-1e30f, -1e30f};
+            float mtx[6] = {1, 0, 0, 1, 0, 0};
+            if (const int bi = d.model->block_index("gsys_material"); bi >= 0)
+                for (const BlockMember& bm : d.model->blocks[bi].members)
+                    if (bm.name == "ns_tex_mtx0" && bm.offset >= 0 && (size_t)bm.offset + 24 <= d.material.size())
+                        std::memcpy(mtx, d.material.data() + bm.offset, 24);
+            bool ok = true;
+            for (uint32_t v = 0; v < vb.vertex_count && ok; v++) {
+                const uint8_t* at = res_.bytes().data() + u0.data_off + (uint64_t)v * u0.stride + u0.offset;
+                float uv[2];
+                ok = uv_of(at, u0, uv);
+                const float t[2] = {mtx[0] * uv[0] + mtx[2] * uv[1] + mtx[4], mtx[1] * uv[0] + mtx[3] * uv[1] + mtx[5]};
+                for (int k = 0; k < 2; k++)
+                    lo[k] = std::min(lo[k], uv[k]), hi[k] = std::max(hi[k], uv[k]), tlo[k] = std::min(tlo[k], t[k]), thi[k] = std::max(thi[k], t[k]);
+            }
+            char line[200];
+            if (ok)
+                std::snprintf(line, sizeof line, "shape %s: _u0 u %.3f..%.3f v %.3f..%.3f; through ns_tex_mtx0 u %.3f..%.3f v %.3f..%.3f", sh.name.c_str(),
+                              lo[0], hi[0], lo[1], hi[1], tlo[0], thi[0], tlo[1], thi[1]);
+            else
+                std::snprintf(line, sizeof line, "shape %s: _u0 in a format the diagnostic does not decode", sh.name.c_str());
+            st.notes.push_back(line);
+        }
         // (textures: a material sampler's through the material's assign; a system one's from the scene)
         t0 = clk::now();
         d.sampler_image.assign(d.model->samplers.size(), -1);
@@ -312,6 +433,10 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 d.sampler_neutral[s] = 0;   // (a system sampler: SceneInputs::system_texture at the draw)
                 continue;
             }
+            if (flat_normals && sname.rfind("_n", 0) == 0) {
+                d.sampler_neutral[s] = 1 + (int)Neutral::FlatNormal;
+                continue;
+            }
             int idx = -1;
             for (size_t k = 0; k < mat.samplers.size(); k++)
                 if (mat.samplers[k] == it->second) idx = (int)k;
@@ -320,7 +445,16 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 continue;
             }
             d.sampler_image[s] = texture(assets, mat.textures[idx], st);
-            if ((size_t)idx < mat.sampler_recs.size()) d.sampler_id[s] = std::max(0, pool.add_sampler(sampler_of(mat.sampler_recs[idx], dev)));
+            if ((size_t)idx < mat.sampler_recs.size()) {
+                const VkSamplerCreateInfo sci = sampler_of(mat.sampler_recs[idx], dev);
+                d.sampler_id[s] = std::max(0, pool.add_sampler(sci));
+                static const char* const kWrap[] = {"repeat", "mirror", "clamp", "border", "mirror-clamp"};
+                char line[200];
+                std::snprintf(line, sizeof line, "sampler %s (%s): wrap %s/%s/%s, filter %#x, lod %.0f..%.0f bias %.1f, aniso %u", sname.c_str(),
+                              mat.textures[idx].c_str(), kWrap[sci.addressModeU], kWrap[sci.addressModeV], kWrap[sci.addressModeW],
+                              mat.sampler_recs[idx].filter, sci.minLod, sci.maxLod, sci.mipLodBias, mat.sampler_recs[idx].max_aniso);
+                st.notes.push_back(line);
+            }
         }
         st.textures_ms += ms_since(t0);
 

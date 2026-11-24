@@ -23,6 +23,10 @@ struct Camera {
 /// about `fill` of the frame's smaller side
 Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill = 0.8f);
 
+/// Where a world point lands, through the matrices BlankScene writes and the draw's viewport: pixel x (from the left),
+/// y (from the top row of the presented image) and the window depth 0..1 (the vertex stage's -w..w converted)
+void project_point(const Camera& c, uint32_t width, uint32_t height, const float p[3], float& x, float& y, float& depth);
+
 struct FrameContext {
     uint32_t width = 0, height = 0;   // (the render target's)
     uint32_t frame = 0;
@@ -32,6 +36,7 @@ struct DrawContext {
     const std::string* model = nullptr;
     uint32_t shape = 0;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (object -> world, 3x4 rows)
+    const std::vector<float>* palette = nullptr;               // (the skeleton palette: 3x4 rows an entry)
 };
 
 /// The neutral textures the renderer holds (1x1; readable as 2D, 2D array, cube and 3D)
@@ -54,12 +59,15 @@ public:
 
 class BlankScene final : public SceneInputs {
 public:
+    BlankScene();
     Camera camera;
-    // (one sun: the world-space direction its light travels, blocks-environment.md m5; an overhead sun is (0, -1, 0))
-    float sun_travel[3] = {-0.35f, -0.8f, -0.5f};
-    // (the zoo's choices, not the game's: no tonemap follows, the HDR target is clamped to 8 bits when presented)
-    float sun_color[3] = {1.0f, 0.96f, 0.9f}, sun_intensity = 8.0f;
-    float sky_ambient[3] = {0.5f, 0.55f, 0.65f}, ground_ambient[3] = {0.25f, 0.22f, 0.2f};
+    // (one sun: the world-space direction its light travels (blocks-environment.md m5; overhead (0, -1, 0)), its colour
+    // times intensity; the hemisphere ambient's sky and ground colours. The defaults: SageRoom's palette per the notes'
+    // recipe (BlankScene())
+    float sun_travel[3] = {}, sun_color[3] = {}, sun_intensity = 1;
+    float sky_ambient[3] = {}, ground_ambient[3] = {};
+    /// The exposure scale before the tone curve (blocks-sky-exposure.md k): 2^-ExposureValue (I)
+    float exposure_k = 1;
 
     void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
     size_t block_size(const UniformBlock& blk) override;

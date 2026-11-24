@@ -84,6 +84,16 @@ def main():
         o.append('    {%d, "%s", "%s", SystemNeutral::%s},   // (%s)' % (s['slot'], s['name'], s['type'] or '',
                                                                        neutral_kind(s['neutral']), s['neutral']))
     o.append('};')
+    o.append('/// The SageRoom environment palette (%s fields), as constants: colours as {R, G, B, A}' % len(d['palette_sage_room']))
+    o.append('namespace sage_room {')
+    for k, v in d['palette_sage_room'].items():
+        if isinstance(v, bool):
+            o.append('constexpr bool %s = %s;' % (ident(k), 'true' if v else 'false'))
+        elif isinstance(v, (int, float)):
+            o.append('constexpr float %s = %s;' % (ident(k), num(v)))
+        elif isinstance(v, dict) and set(v) == {'R', 'G', 'B', 'A'}:
+            o.append('constexpr float %s[4] = {%s};' % (ident(k), ', '.join(num(v[c]) for c in 'RGBA')))
+    o.append('}  // namespace sage_room')
     o.append('')
     o.append('}  // namespace hr::layout')
     open(out, 'w').write('\n'.join(o) + '\n')

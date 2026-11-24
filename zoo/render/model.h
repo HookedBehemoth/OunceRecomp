@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -28,6 +29,7 @@ struct VertexFetch {
 
 struct Draw {
     uint32_t shape = 0;
+    float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (object -> world, 3x4 rows: a shape with no skin weights)
     const ShadingModel* model = nullptr;
     uint32_t program = 0;
     ProgramInfo info;
@@ -39,7 +41,7 @@ struct Draw {
     std::vector<uint8_t> material;          // (the material block's bytes, gsys_material)
     std::vector<int32_t> sampler_image;     // (per sampler of the shading model: the image id, -1 unused)
     std::vector<int32_t> sampler_id;        // (and its sampler's id in the pools, from the material's record)
-    std::vector<int8_t> sampler_neutral;    // (or a system sampler: the scene input names it; -1 none)
+    std::vector<int8_t> sampler_neutral;    // (or: 0 a system sampler, the scene input names it; 1 + Neutral a fixed one; -1 none)
     VkCullModeFlags cull = VK_CULL_MODE_BACK_BIT;
     bool depth_test = true, depth_write = true;
     VkCompareOp depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
@@ -49,6 +51,7 @@ struct LoadStats {
     double parse_ms = 0, archive_ms = 0, textures_ms = 0, translate_ms = 0, upload_ms = 0;
     uint32_t shapes = 0, draws = 0, textures = 0, textures_missing = 0, programs = 0, programs_cached = 0;
     std::vector<std::string> notes;   // (what was skipped and why)
+    std::map<std::string, uint32_t> skipped;   // (shapes skipped, by reason)
 };
 
 class GpuModel {
@@ -60,9 +63,13 @@ public:
     ~GpuModel() { unload(); }
 
     std::string name;
+    bool flat_normals = false;   // (a test: the material's normal maps (samplers _n*) replaced by a flat normal)
     std::vector<Draw> draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets)
-    float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds, object space)
+    float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
+    /// The skeleton palette in bind pose (12 floats, a 3x4 row-major matrix, an entry: smooth entries the model's world
+    /// matrix, rigid ones the model's world matrix times the bone's bind matrix; blocks-camera.md "Bind pose")
+    std::vector<float> palette;
 
 private:
     Device* dev_ = nullptr;

@@ -72,6 +72,15 @@ Matrices matrices_of(const Camera& c, float aspect) {
 }
 }  // namespace
 
+void project_point(const Camera& c, uint32_t width, uint32_t height, const float p[3], float& x, float& y, float& depth) {
+    const Matrices m = matrices_of(c, (float)width / (float)height);
+    float clip[4];
+    for (int r = 0; r < 4; r++) clip[r] = m.view_proj[4 * r] * p[0] + m.view_proj[4 * r + 1] * p[1] + m.view_proj[4 * r + 2] * p[2] + m.view_proj[4 * r + 3];
+    x = (clip[0] / clip[3] * 0.5f + 0.5f) * (float)width;
+    y = (0.5f - clip[1] / clip[3] * 0.5f) * (float)height;   // (clip y up; the image's rows top down)
+    depth = (clip[2] / clip[3] + 1) * 0.5f;
+}
+
 Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill) {
     Camera c;
     const V3 center{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2};
@@ -100,6 +109,21 @@ Camera frame_box(const float lo[3], const float hi[3], float aspect, float fill)
     return c;
 }
 
+BlankScene::BlankScene() {
+    namespace sr = layout::sage_room;
+    // (the recipe, blocks-environment.md: the sun = dir_main's Direction (agl/EnvObjMgrParam/Main; the notes give the
+    // value, the JSON does not: copied from the notes, GUESS that Direction is the travel direction m5 wants), its colour
+    // BgDifColor x BgDifIntensity; the hemisphere HemiLightColorTop / Bottom x HemiLightIntensity (0 in SageRoom); k from
+    // ExposureValue)
+    const float dir_main[3] = {-0.3975f, -0.6179f, -0.6784f};
+    std::copy(dir_main, dir_main + 3, sun_travel);
+    std::copy(sr::BgDifColor, sr::BgDifColor + 3, sun_color);
+    sun_intensity = sr::BgDifIntensity;
+    for (int i = 0; i < 3; i++)
+        sky_ambient[i] = sr::HemiLightColorTop[i] * sr::HemiLightIntensity, ground_ambient[i] = sr::HemiLightColorBottom[i] * sr::HemiLightIntensity;
+    exposure_k = std::exp2(-sr::ExposureValue);
+}
+
 size_t BlankScene::block_size(const UniformBlock& blk) {
     if (blk.name == "gsys_context") return ctx::kBound;
     if (blk.name == "gsys_environment") return env::kBound;
@@ -121,7 +145,11 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
                 if (m.name == v.name && m.offset >= 0) put(out, (uint32_t)m.offset, &v.value, 4);
         return;
     }
-    // (gsys_skeleton and the rest: zeros. GUESS: a static shape reads no palette)
+    if (blk.name == "gsys_skeleton" && d.palette) {   // (the palette: 3x4 row-major entries, 48 bytes each)
+        put(out, 0, d.palette->data(), std::min(out.size(), d.palette->size() * 4));
+        return;
+    }
+    // (the rest: zeros)
 }
 
 void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const {

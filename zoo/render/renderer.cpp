@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
+#include "tonemap_spv.h"
 
 namespace hr {
 
@@ -63,9 +64,9 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         ci.mipLevels = 1, ci.arrayLayers = layers, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL, ci.usage = usage;
         return dev.make_image(ci, out);
     };
-    if (!image(t.color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, color_) ||
+    if (!image(t.color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, color_) ||
         !image(t.depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, depth_) ||
-        !image(t.present, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, present_))
+        !image(t.present, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, present_))
         return error = "the targets", false;
     VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
     vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
@@ -112,6 +113,16 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         });
         neutral_id_[i] = pool_.add_image(neutral_[i].image, f, 6, 1, {}, true, neutral3d_[i].image, VK_FORMAT_R32G32B32A32_SFLOAT);
     }
+    color_id_ = pool_.add_image(color_.image, t.color, 1, 1, {}, false);
+    present_id_ = pool_.add_storage_image(present_.image, t.present);
+    {
+        VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
+        pool_.shader_layout(ci);
+        ci.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        ci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT, ci.codeSize = sizeof tonemap_spv, ci.pCode = tonemap_spv, ci.pName = "main";
+        if (color_id_ < 0 || present_id_ < 0 || dev.vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &tonemap_) != VK_SUCCESS)
+            return error = "the tonemap pass", false;
+    }
     VkQueryPoolCreateInfo qi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     qi.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS, qi.queryCount = 1;
     qi.pipelineStatistics = VK_QUERY_PIPELINE_STATISTIC_VERTEX_SHADER_INVOCATIONS_BIT | VK_QUERY_PIPELINE_STATISTIC_CLIPPING_PRIMITIVES_BIT |
@@ -125,6 +136,8 @@ void Renderer::destroy() {
     vkDeviceWaitIdle(dev_->device);
     if (query_) vkDestroyQueryPool(dev_->device, query_, nullptr);
     programs_.clear(*dev_);
+    if (tonemap_) dev_->vkDestroyShaderEXT(dev_->device, tonemap_, nullptr);
+    pool_.remove_image(color_id_), pool_.remove_image(present_id_);
     for (int i = 0; i < (int)Neutral::Count; i++)
         pool_.remove_image(neutral_id_[i]), dev_->free_image(neutral_[i]), dev_->free_image(neutral3d_[i]);
     if (arena_.buffer) pool_.unmap_storage(arena_guest_, arena_.size);
@@ -142,8 +155,8 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
     st = FrameStats{};
     const bool ok = dev.run([&](VkCommandBuffer cb) {
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
-        const VkImageLayout from_c = targets_fresh_ ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, from_c, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0,
+        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                 VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0,
@@ -213,7 +226,8 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
         for (const GpuModel* m : models)
             for (const Draw& d : m->draws) {
                 DrawContext ctx;
-                ctx.model = &m->name, ctx.shape = d.shape;
+                ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = &m->palette;
+                std::memcpy(ctx.world, d.world, sizeof ctx.world);
                 const FrameContext fc{t_.width, t_.height, frame_};
                 const Program& p = *d.prog;
                 uint8_t push[kPushBytes] = {};
@@ -248,7 +262,9 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
                         if (L < 0 || 0x20 + 8 * (uint32_t)L + 4 > kBank) continue;
                         int id = d.sampler_image[j];
                         if (id < 0)
-                            id = neutral_id_[(int)(d.sampler_neutral[j] >= 0 ? scene.system_texture(d.model->samplers[j]) : Neutral::White)];
+                            id = neutral_id_[(int)(d.sampler_neutral[j] == 0  ? scene.system_texture(d.model->samplers[j])
+                                                   : d.sampler_neutral[j] > 0 ? (Neutral)(d.sampler_neutral[j] - 1)
+                                                                              : Neutral::White)];
                         const uint32_t h = Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0);
                         std::memcpy(c2.map + 0x20 + 8 * L, &h, 4);
                     }
@@ -331,9 +347,9 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
             }
         if (query_) vkCmdEndQuery(cb, query_, 0);
         vkCmdEndRendering(cb);
-        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
-                VK_ACCESS_2_TRANSFER_READ_BIT);
+        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                 VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -349,17 +365,24 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
     return true;
 }
 
-bool Renderer::present(Presented& out, std::string& error) {
+bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
     if (targets_fresh_) return error = "nothing rendered", false;
     const bool ok = dev_->run([&](VkCommandBuffer cb) {
-        barrier(cb, present_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-        VkImageBlit b{};
-        b.srcSubresource = b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        b.srcOffsets[1] = b.dstOffsets[1] = {(int32_t)t_.width, (int32_t)t_.height, 1};
-        vkCmdBlitImage(cb, color_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, present_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_NEAREST);
-        barrier(cb, present_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        barrier(cb, present_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        struct {
+            float m[12], p, k;
+            uint32_t src, dst, width, height;
+        } push;
+        std::memcpy(push.m, tm.m, sizeof push.m);
+        push.p = tm.p, push.k = tm.k, push.src = (uint32_t)color_id_, push.dst = (uint32_t)present_id_, push.width = t_.width, push.height = t_.height;
+        pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+        const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        dev_->vkCmdBindShadersEXT(cb, 1, &stage, &tonemap_);
+        pool_.push(cb, &push, sizeof push);
+        vkCmdDispatch(cb, (t_.width + 7) / 8, (t_.height + 7) / 8, 1);
+        barrier(cb, present_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         VkBufferImageCopy c{};
         c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         c.imageExtent = {t_.width, t_.height, 1};
@@ -381,6 +404,7 @@ bool Renderer::present(Presented& out, std::string& error) {
     out.covered.assign(n, 0);
     out.covered_pixels = 0;
     const float* depth = (const float*)depth_readback_.map;
+    out.depth.assign(depth, depth + n);
     for (size_t i = 0; i < n; i++) out.covered_pixels += out.covered[i] = depth[i] != clear_depth_;
     return true;
 }

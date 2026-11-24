@@ -1,0 +1,32 @@
+// STAND-IN for the game's tonemap / compose program e3e07e0e75b0b6ca (FS 73320e720a317817), which lives in an engine
+// sharcb container the zoo does not parse yet. Its formula, as docs/graphics/blocks-sky-exposure.md decodes it (C):
+//   c = clamp(M * (scene.rgb, 1), 0, 10000); x = (c + bloom^p) * k; out = saturate(x(2.51x + 0.03) / (x(2.43x + 0.59) + 0.14))
+// with the zoo's pin: bloom black (so its term is 0), M and k pushed. The game then copies the result into an sRGB
+// window format, whose store encodes it; this stand-in writes an RGBA8 UNORM image and encodes sRGB itself. Alpha is
+// written 1 (the window's alpha is not shown). One invocation per pixel; the scene and the output are the pools' 2D
+// entries (bindings kPoolSampledBinding + 1 and kPoolStorageBinding + 1).
+#version 460
+#extension GL_EXT_samplerless_texture_functions : require
+#extension GL_EXT_nonuniform_qualifier : require
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 1) uniform texture2D textures[];
+layout(set = 0, binding = 8) uniform writeonly image2D images[];
+layout(push_constant) uniform Push {
+    vec4 m[3];      // (the colour matrix's rows)
+    float p, k;     // (the bloom exponent, the exposure scale)
+    uint src, dst;  // (the scene's and the output's pool ids)
+    uint width, height;
+} pc;
+
+void main() {
+    const uvec2 g = gl_GlobalInvocationID.xy;
+    if (g.x >= pc.width || g.y >= pc.height) return;
+    const vec4 s = texelFetch(textures[nonuniformEXT(pc.src)], ivec2(g), 0);
+    const vec4 c4 = vec4(s.rgb, 1.0);
+    const vec3 c = clamp(vec3(dot(pc.m[0], c4), dot(pc.m[1], c4), dot(pc.m[2], c4)), 0.0, 10000.0);
+    const vec3 x = c * pc.k;   // (+ bloom^p: a black bloom adds 0)
+    const vec3 o = clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    const vec3 e = mix(o * 12.92, 1.055 * pow(o, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), o));
+    imageStore(images[nonuniformEXT(pc.dst)], ivec2(g), vec4(e, 1.0));
+}

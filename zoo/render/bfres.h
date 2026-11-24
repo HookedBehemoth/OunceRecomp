@@ -84,8 +84,25 @@ struct Material {
     /// A string render info's first value, or "" when absent
     std::string info_string(const std::string& name) const;
 };
+/// A bone (0x58 bytes: name, user data, u16 index, parent, smooth and rigid matrix index, billboard, user-data count,
+/// u32 flags (bit 12: rotation as Euler XYZ radians, else a quaternion), scale, rotation (float4), translation)
+struct Bone {
+    std::string name;
+    int16_t parent = -1, smooth = -1, rigid = -1;
+    uint32_t flags = 0;
+    float scale[3] = {1, 1, 1}, rotation[4] = {0, 0, 0, 1}, translation[3] = {};
+    bool euler() const { return flags & 0x1000; }
+};
+/// FSKL: magic, flags, bone dict, bones, matrix -> bone (s16, smooth + rigid entries), inverse model matrices (3x4 per
+/// smooth entry), user pointer, ..., +0x38 u16 bone, smooth and rigid counts
+struct Skeleton {
+    std::vector<Bone> bones;
+    std::vector<int16_t> matrix_to_bone;
+    uint16_t smooth = 0, rigid = 0;
+};
 struct ModelRes {
     std::string name;
+    Skeleton skeleton;
     std::vector<VertexBuffer> vertex_buffers;
     std::vector<Shape> shapes;
     std::vector<Material> materials;
@@ -109,6 +126,7 @@ private:
     uint64_t gpu_off_ = 0, ext_ids_ = 0, ext_dict_ = 0;
 
     void model(Reader r, ModelRes& m);
+    void skeleton(Reader r, Skeleton& sk);
     void vertex_buffer(Reader r, VertexBuffer& vb);
     void shape(Reader r, Shape& sh);
     void material(Reader r, ModelRes& m, Material& mt, std::map<uint64_t, const ShaderAssign*>& seen);

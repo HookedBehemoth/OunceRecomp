@@ -59,7 +59,8 @@ void Bfres::model(Reader r, ModelRes& m) {
     // user data + dict, user pointer, u16 counts: vertex buffers, shapes, materials, shader assigns, user data)
     r.magic("FMDL").u32();
     m.name = r.str();
-    r.str(), r.ptr();
+    r.str();
+    const uint64_t skel = r.ptr();
     const uint64_t vbs = r.ptr(), shp = r.ptr();
     r.ptr();
     const uint64_t mat = r.ptr();
@@ -67,6 +68,7 @@ void Bfres::model(Reader r, ModelRes& m) {
     const uint64_t sa = r.ptr();
     r.skip(8 * 3);
     const uint16_t nvb = r.u16(), nshp = r.u16(), nmat = r.u16(), nsa = r.u16();
+    if (skel) skeleton(file_.at(skel), m.skeleton);
     std::map<uint64_t, const ShaderAssign*> seen;
     for (uint16_t i = 0; i < nsa; i++) assign(sa + 0x58ull * i, m, seen);
     m.vertex_buffers.resize(nvb);
@@ -75,6 +77,30 @@ void Bfres::model(Reader r, ModelRes& m) {
     for (uint16_t i = 0; i < nshp; i++) shape(file_.at(shp, 0x60, i), m.shapes[i]);
     m.materials.resize(nmat);
     for (uint16_t i = 0; i < nmat; i++) material(file_.at(mat, 0xB0, i), m, m.materials[i], seen);
+}
+
+void Bfres::skeleton(Reader r, Skeleton& sk) {
+    r.magic("FSKL").u32();
+    r.ptr();
+    const uint64_t bones = r.ptr(), m2b = r.ptr();
+    r.ptr(), r.ptr(), r.ptr();   // (inverse model matrices, user pointer, reserved)
+    const uint16_t nbones = r.u16();
+    sk.smooth = r.u16(), sk.rigid = r.u16();
+    for (uint16_t i = 0; i < nbones; i++) {
+        Reader b = file_.at(bones, 0x58, i);
+        Bone bn;
+        bn.name = b.str();
+        b.ptr(), b.ptr(), b.ptr();   // (user data, its dictionary, reserved)
+        b.u16();
+        bn.parent = b.i16(), bn.smooth = b.i16(), bn.rigid = b.i16();
+        b.u16(), b.u16();
+        bn.flags = b.u32();
+        for (float& v : bn.scale) v = b.f32();
+        for (float& v : bn.rotation) v = b.f32();
+        for (float& v : bn.translation) v = b.f32();
+        sk.bones.push_back(std::move(bn));
+    }
+    if (m2b) sk.matrix_to_bone = file_.array<int16_t>(m2b, sk.smooth + sk.rigid);
 }
 
 void Bfres::vertex_buffer(Reader r, VertexBuffer& vb) {

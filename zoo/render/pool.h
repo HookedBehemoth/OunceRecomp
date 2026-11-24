@@ -21,7 +21,7 @@ public:
     void destroy();
 
     /// The set and the push range every shader object and draw shares
-    void bind(VkCommandBuffer cb) const;
+    void bind(VkCommandBuffer cb, VkPipelineBindPoint point = VK_PIPELINE_BIND_POINT_GRAPHICS) const;
     void shader_layout(VkShaderCreateInfoEXT& ci) const;
     void push(VkCommandBuffer cb, const void* data, uint32_t bytes) const;
     uint32_t push_size() const { return push_range_.size; }
@@ -31,6 +31,8 @@ public:
     /// a 3D texture. -1: the pool is full
     int add_image(VkImage image, VkFormat format, uint32_t layers, uint32_t mips, VkComponentMapping swizzle, bool cube,
                   VkImage image3d = VK_NULL_HANDLE, VkFormat format3d = VK_FORMAT_UNDEFINED);
+    /// A 2D storage image's id (binding kPoolStorageBinding + 1); -1: the pool is full
+    int add_storage_image(VkImage image, VkFormat format);
     /// A sampler's id (its plain entry and its depth-compare twin, compare less-or-equal); equal ones share an id; 0 the
     /// default (linear, repeat; its twin compares ALWAYS). -1: the pool is full
     int add_sampler(const VkSamplerCreateInfo& ci);

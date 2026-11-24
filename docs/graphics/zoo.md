@@ -131,10 +131,39 @@ the HDR target is clamped when presented. `--sun I` and `--sun-dir X,Y,Z` change
 - **Outputs.** Every frame is written to `work/zoo/out/<item>.png`, and all of them to `work/zoo/out/contact.png`.
 - **Program cache.** Translated programs are kept across items for the run.
 
+## Slice 3
+
+- **Texture SRT packing.** The material block's texture SRTs (`ns_tex_mtx*`) are 2x3 matrices stored as three float2
+  columns `[m00 m10 m01 m11 m02 m12]`. That is the layout of the archive's own identity default,
+  `(1, -0, 0, 1, 0, 0)`. Slice 2 wrote two float4 rows, so v became a constant and every texture smeared into stripes.
+  Each load notes the `_u0` range, before and through `ns_tex_mtx0`, and each sampler's decoded wrap and filter.
+- **Skinning in bind pose** (blocks-camera.md, "Bind pose for the zoo").
+  - The FSKL bones (SRT, Euler XYZ or quaternion) give each bone's world matrix.
+  - The palette, in `gsys_skeleton`: smooth entries are the model's world matrix (identity); rigid entries are the
+    bone's world matrix.
+  - A shape with no skin weights is placed by its bone's world matrix.
+  - Translucent shapes are skipped. Each item's line counts the shapes skipped, by reason.
+- **Checks.**
+  - The projection check draws the model off centre again and compares the covered pixels' bounds and depths with
+    the box's corners projected on the CPU. A flipped y, a transposed matrix or another depth range fails it; a
+    deliberate y flip in the CPU projection was used to confirm that.
+  - Coverage must be at least 1% of the projected box and 64 pixels, and at most 60% of the frame.
+  - `--flat-normals` replaces the normal maps (samplers `_n*`) with a flat normal, as a test.
+- **Tonemap and present.**
+  - The scene target is RGBA16F, as the game's.
+  - `zoo/render/shaders/tonemap.comp` is a STAND-IN for the game's tonemap program `e3e07e0e75b0b6ca`, which lives in
+    an unparsed sharcb container. It applies the decoded formula with M = identity, a black bloom, p = 1 and
+    k = 2^-ExposureValue.
+  - It writes sRGB-encoded RGBA8. That image is what is presented, hashed and kept as the golden.
+- **Lighting.** The sun and hemisphere follow the SageRoom palette per the notes' recipe:
+  - the sun is `dir_main`'s direction, coloured BgDifColor x BgDifIntensity;
+  - the hemisphere intensity is 0, so faces away from the sun are black (the cube map is black too).
+
 ## What is still placeholder
 
 - **Images.** The cube map is black (no image-based light). Shadows, projections and the G-buffer reads are neutral.
 - **Inferred values.** Values the notes mark inferred are marked GUESS in `scene_inputs.cpp`.
 - **Params.** `srt3d` params keep the archive default. `texsrt` modes other than Maya are taken as Maya.
 - **Scope.** Static, non-skinned, non-meshlet `Model/model` shapes, LOD 0, opaque. Other shapes are skipped with a note.
-- **Bone transforms.** Not read: the world matrix is the identity.
+- **Bind pose only.** Bone animation is not applied.
+- **The tonemap is a stand-in.** It is not the game's program binary.
