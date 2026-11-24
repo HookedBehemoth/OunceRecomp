@@ -15,6 +15,7 @@ build/zoo/zoo/zoo --validate          # with VK_LAYER_KHRONOS_validation; errors
 build/zoo/zoo/zoo --standin           # also run the stand-in tonemap and report how far it is from the game's programs
 build/zoo/zoo/zoo --no-xlu            # skip translucent shapes (an A/B test)
 build/zoo/zoo/zoo --skip-shape NAME   # skip the shape NAME (repeatable; an A/B test; items only, not the sweep)
+build/zoo/zoo/zoo --palette NAME --world NAME   # another EnvPalette / WorldParam (default SageRoom for both)
 build/zoo/zoo/zoo --sweep [--sweep-filter TEXT] [--sweep-limit N] [--validate] [--png]   # every model: a census
 ```
 
@@ -211,11 +212,13 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
 - **Bind pose only.** Bone animation is not applied.
 - **Tonemap inputs.** The bloom is black. The post passes' sampler is linear and clamped (GUESS). The scene target is
   RGBA16F; the capture says the game's is B10G11R11 (see blocks-sky-exposure.md).
-- **The sun's direction** is `dir_main` (GUESS); the Sage Room capture has (0, -1, 0).
-- **Ambient.** The exposure record's ambient SH (+0x30..) is zero, the cube map black, the hemisphere 0: faces away
-  from the sun are black.
+- **Ambient.** The cube map is black and the Sage Room's hemisphere is 0, so faces away from the sun are black (slice 7:
+  that is what the Sage Room's inputs give).
 
 ## Slice 5
+
+Slice 7 replaced the captured exposure, sun colour, tonemap matrix and m19 below with values computed from the palette
+and the WorldParam.
 
 - **Captured scene values** (`reference_sage_room` in `block_layouts.json`, through `gen_layouts.py`, which now also
   emits the capture's environment and exposure-record words, the camera members and the numeric must-fill values in
@@ -305,3 +308,49 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
   albedo, `Mt_EyeShadow_Npc_Hylia_MU_Talon_Alb`, is not in `romfs/Tex` at all, so its sampler reads the neutral white:
   alpha 1, an opaque shadow over the eye. What the game binds for a material texture that does not exist is not known
   (open, RE).
+
+## Slice 7
+
+- **Scene values from the palette** (`zoo/render/palette.cpp`, [palette-chain.md](palette-chain.md)). The zoo reads
+  `game::wm::ResEnvPalette` from `romfs/Pack/EnvPalette.pack` (BYML, `$parent` chain merged) and computes:
+  - the tonemap matrix M: UE4 white balance from WhiteBalanceTemperature / Tint;
+  - the sun's colour: the Planckian white at BgDifTemperature (linear sRGB, Y = 1) when BgDifUseTemperature, else
+    BgDifColor; its intensity BgDifIntensity x 2^-EV';
+  - the exposure words: env 0x380 = 2^-EV, 0x384 = 2^-EV', 0x388 their ratio, 0x38c = EV'; `gsys_user1` +0x10..+0x2c =
+    2^-EV; c7 `p_dynamic_exposure` = min(EV'/18 + 1/9, 1) (it was the neutral 1);
+  - the hemisphere: HemiLightColorTop / Bottom x HemiLightIntensity, x 2^-EV' when HemiLightIsEnableExposureLink (I,
+    from the field's name). SageRoom's is 0.
+
+  EV' = EV: the zoo has no adaptation pass. That is exact for palettes whose ExposureBakeLightCorrect and
+  ExposureShadowCorrect are 0 (SageRoom); for others (KokiriForest_Night: EV 8, the game settles at 6.08) it is an
+  approximation, and the zoo says so.
+- **Self-test.** Every run first computes SageRoom's values and compares them with `reference_sage_room`: M, env
+  0x04c..0x06c (sun intensity and colour), 0x170..0x178 (m5), 0x380..0x38c, `gsys_user1` +0x10..+0x2c and c7
+  `p_dynamic_exposure`, each within 1e-5. A mismatch fails the run. Worst now: 2.1e-6 (env 0x060, the sun colour).
+- **The sun's direction** comes from the world's WorldParam ([sun-direction.md](sun-direction.md)), `--world NAME`
+  (default SageRoom, which inherits Dungeon: straight down, (0, -1, 1.6e-7), as captured). `dir_main` is no longer
+  used. The pictures changed most from this: vertical faces now get no sun.
+- **m19** is the default: identity, then 18 x (0, 0, 0, 1). The Sage Room's debug colour table is per-view data.
+- **Ambient.** env 0x490 / 0x4a0 (hemisphere) are 0 in the capture and in SageRoom's palette. The exposure record's
+  +0x30..+0xbf, and the env words that weigh them (0x220..0x224 and 0x440..0x444, (1, 1) each as captured), are now
+  the Sage Room capture's when the palette is SageRoom (`--no-captured-ambient` zeroes them). Effect (measured before the
+  sun-direction change): at most 1 level on at most 25 pixels an item. So black back faces are what the Sage Room's inputs give; the remaining ambient source is
+  the cube map, which is black.
+- **Texture unification.** 457 of the 458 texture names the census could not find are keys of
+  `romfs/System/Gfx/UnifyTex.Product.100.byml`: 5,186 names of textures the game does not ship, each mapped to a
+  shipped texture with the same content (e.g. Talon's `Mt_EyeShadow_Npc_Hylia_MU_Talon_Alb` ->
+  `Mt_EyeShadow_Npc_Hylia_MM_001_Alb`, `DummyBlack_Gn2` -> `CmnTex_Map_IceCaveFloorA_Alb`). No target is itself a
+  key, and every target is in `romfs/Tex`. The zoo looks a name up there when the store lacks it (a note says so).
+  Talon's eyes now show their irises under the shadow. The one name left, `Mt_Body_Item_Navigation_DestinationPoint_Rgh`,
+  is in neither.
+- **sweep.tsv** has a 12th column, `missing_textures` (the names), and the summary ranks them.
+  `work/handover/tools/missing_tex.py` splits them: in `romfs/Tex` but not in the store / mapped by UnifyTex / neither.
+- **Census** (6,409 models, 356 s, no GPU fault): ok 5,329 (was 4,378); meshlet shape 779; not seen 107; flat colour
+  104; zero coverage 72; not a vertex + fragment shading model 14; no shapes 3; missing texture 1.
+- **Not seen and flat colour, sampled** (8 each, rendered with `--png`):
+  - Flat colour: pure black surfaces. Most are water planes and waterfalls (about 70 of the class by name), whose look
+    comes from system textures the zoo binds as neutral (scene colour, reflection), and vertical planes that the
+    overhead sun no longer lights. Also black-by-design fades (`RoofBlackFade`). A render defect for water, lighting for
+    the rest.
+  - Not seen: framing. Ceilings are seen from above, so culling leaves slivers; procedural ivy is a few thin alpha-tested
+    strands; fractured debris spreads over a box much bigger than its pieces. Nothing seen looked like a broken draw.
