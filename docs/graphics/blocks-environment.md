@@ -59,7 +59,7 @@ offsets (the vertex stages, 1,535, are noted where they read).
 | 2 | 0x040 | 2 x 0x30 | raw | env_write | **directional lights** 0 and 1 (type `g_84caa4b8`), below | FS 0x40 (1,250), 0x50 (8,653), 0x70-0x8c (2,367); VS 0x50 |
 | 3 | 0x0a0 | 4 x 0x30 | raw | env_write | 4 range-based entries (type `g_84caa4c8`), each a blend of two objects by a weight, below **W** | none |
 | 4 | 0x160 | 0x0c | float3 | env_write | the hemisphere vector (`obj+0x198`) **W** | none |
-| 5 | 0x170 | 0x0c | float3 | env_write | directional light 0's second per-view vector (`[obj+0x1e0][view]`): the **world-space direction the light travels**; the fragment shader lights with `L = -m5` against world-space normals **C** | FS 8,647 |
+| 5 | 0x170 | 0x0c | float3 | env_write | (bytes: world space, C) directional light 0's second per-view vector (`[obj+0x1e0][view]`): the **world-space direction the light travels**; the fragment shader lights with `L = -m5` against world-space normals **C** | FS 8,647 |
 | 6 | 0x180 | 0x0c | float3 | env_write | the same for directional light 1 | none (VS 11) |
 | 7 | 0x190 | 0x60 | float4[6] | none found | | none |
 | 8 | 0x1f0 | 0x20 | raw | env_write | 32 bytes from the global `[g_84ca2bc8]+0x1a68` **W** | none |
@@ -169,7 +169,7 @@ The roles come from the decompiled IR of `db42548a80196b9a` and `bb83f8098cd9dd7
 | 10 | c6 0x610 | 7,502 | cube LOD scale **C** | mip count - 1 |
 | 11 | c3 0x940-0x974 | 6,540 | m21 cluster grid | the defaults (below) |
 | 12 | c6 0x700-0x714 | 6,417 | 0x710: maximum lights per tile; 0x700-0x70c: ranges and scales | 0x710 = 0; the rest 0 |
-| 13 | c6 0x370-0x39c | 4,859 | 884: a floor (max) on a sampled pair; 888: a scale; 892: a bias before a saturate; 900 (0x384): the weight of the probe SH | 884 = 0, 888 = 0, 892 = 0, 900 = 0 |
+| 13 | c6 0x370-0x39c | 4,859 | 884: a floor (max) on a sampled pair; 888: a scale; 892: a bias before a saturate; 0x380/0x384 (896, 900): **the exposure 2^-EV**; 0x38c: EV (captured) | the Sage Room's: 0, 0.2, 0, then 0.125, 0.125, 1, 3 |
 | 14 | c6 0x490-0x4ac | 4,810 | **hemisphere ambient**: `ambient = lerp(c6[0x4a0..0x4a8], c6[0x490..0x498], 0.5 + 0.5*N.y)`, times albedo **C** (form) | both = the ambient colour (sky and ground) |
 | 15 | c6 0x4b0-0x4f8 | 4,272 | 1200-1212: the scale and offset of a 3D volume sample (slot 12); 1224, 1228: its weights; 1264: an offset | 0 (the sample is skipped when the program's volume flag is clear) |
 | 16 | c3 0x3040-0x31b0 | 1,586-4,398 | m25 shadow block (cascades, static shadow) | 0, with the shadow textures as below |
@@ -180,8 +180,8 @@ Two storage buffers matter too (the program's storage locations; driver bank c0 
 
 - **`gsys_view_proj_data`.** For programs with local lights, it holds the per-tile light lists the m21 grid indexes.
   Bind zeros.
-- **`gsys_user1` (192 bytes, per draw).** The fragment stage reads +48, +64, +80, +96 (RGB float4s), and adds them to
-  the ambient SH with the weight c6 900. It is probe / GI lighting (I). Bind zeros, with c6 900 = 0.
+- **`gsys_user1` (192 bytes): the exposure record** (see the capture section below): +0x10..+0x2c = 2^-EV; +0x30..+0x60
+  the GPU's ambient SH. Fill +0x10..+0x2c with the exposure and +0x30.. with zeros, or with the Sage Room values.
 
 ### "No local lights"
 
@@ -369,6 +369,73 @@ Recipe meanwhile:
 - fog off.
 
 All of this is I until the chain is read.
+
+## Checked against captured bytes (`debug.blockdump=1500`, Sage Room and Kokiri)
+
+The Sage Room's whole 0x840 bytes are in `block_layouts.json` → `reference_sage_room.environment_0x000_0x840`. Bytes
+past 0x840 are zero.
+
+**Confirmed (C):**
+
+| Field | What the bytes show |
+|---|---|
+| m0 | (0, 0, 0, 1): no ambient light object |
+| m1 | +0x10 and +0x20 = (0.5, 0.5, 0.5, 1); **+0x20's vector is view space** (view x up) |
+| m4 | (0, 1, 0): the hemisphere's world axis |
+| m2[0] | dir (0, -0.985, -0.174) = **view space** (view x down); intensity 2.25 = BgDifIntensity 18 × exposure 0.125; colour × intensity (2.19, 2.23, 2.65) |
+| m5 | (0, -1, 0): **world space**, the direction the light travels |
+| m2[1] | intensity 0 |
+| m6 | world space too |
+
+So m2.dir is the view-space and m5 the world-space form of the same direction.
+
+**Corrections and new names in m9:**
+
+| env offset | Value | Name |
+|---|---|---|
+| 0x210 | | the camera's world position (= the inverse view's translation) |
+| 0x230 | | another position: the player or the focus (I) |
+| 0x380, 0x384 | 0.125, 0.125 | **the exposure** 2^-EV |
+| 0x38c | 3.0 | **the ExposureValue** |
+
+c6 900 (0x384) is therefore the exposure, not "the probe SH weight".
+
+| env offset | Value | Meaning |
+|---|---|---|
+| 0x440 (1088) | 1.0 | ambient/IBL blend |
+| 0x490, 0x4a0 | 0 | the hemisphere ambient colours: HemiLightIntensity 0 in this palette |
+| 0x4b0-0x4ec | 75, 300 | **caustics**: CausticsIntensity 75 and CausticsReflectionIntensity 300 match the palette, so the 3D volume of slot 12 is the caustics volume (I) |
+| 0x610 | 7 | cube LOD |
+| 0x640-0x690 | | sky fog (`SfParam`/`AfParam`): 1/15000 (SfParam_far), 15 (attenuation), 2.4 (horizontal), 1.6 / 2 (AfParam), FogColor (0, 0.023, 0.052) at 0x680, 0.7 |
+| 0x710 | u32 1000 | the maximum lights per tile |
+
+**`gsys_user1` is the exposure record** (192 B, `exposure_light_readback`'s +0xc0 block). C, from the bytes and the
+address:
+
+| Offset | Sage Room | Kokiri |
+|---|---|---|
+| +0x10..+0x2c | **0.125** (2^-3, ExposureValue 3) | 2^-8 |
+| +0x30.. | GPU-computed ambient SH (0.056, 0.183, 0.488 ...) | |
+
+The Model shaders read +48..+96 of it as ambient and divide by its exposure. **So exposure is applied by the
+materials; the tonemap's k is 1.**
+
+**The system textures the Sage Room binds** (NVN formats; the full list is in `block_layouts.json` →
+`system_textures.observed_sage_room`):
+
+| Slot | Texture | NVN format | Sampler |
+|---|---|---|---|
+| cube | 128x128x6, 8 mips | 0x3f R11G11B10F | trilinear |
+| cascade | 1600x1600x3 | 0x32 D16 | compare (cmp 1, func 4), border 1 |
+| static shadow | 4096x4096 | 0x0a R32F | border 1 |
+| depth | 1920x1080 | 0x34 D32F | |
+| linear depth | | 0x0a R32F | |
+| projection0 | 1024x1024 BC4 ShadowClouds | | |
+| projection1, normal_modify, gbuffer_albedo, user2 | 4x4 dummies (RGBA8 / RGBA32F) | | |
+| shadow_prepass | 1920x1080 | RGBA8 | |
+| gbuffer_material_id | 512x512x64 3D | 0x3d RGB10A2 | |
+| depth_shadow_half, gbuffer_emission, user3 | 128x72x96 3D froxel volumes | R11G11B10F / R16F | |
+| user1 | 64x64x64 BC4 3D (noise) | | |
 
 ## Gaps
 

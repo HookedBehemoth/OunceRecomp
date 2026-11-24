@@ -91,10 +91,31 @@ The zoo runs the same program with its own c3:
 The zoo's tonemap does not read the record. Programs that do read it (the deferred composite, the luminance chain, the
 env cube) get a constant record from the zoo: +0x10 and +0x20 = `(k, k, k, k)` (I), the rest zero.
 
+## Captured (`debug.blockdump=1500`): settles the pin
+
+| Value | Sage Room | Kokiri | Meaning |
+|---|---|---|---|
+| `HdrComposeParam.cBaseParam` | (0, **p = 1**, **k = 1**, 1) | the same | the tonemap does not apply exposure |
+| M rows 0-2 | (0.983, -0.025, -0.004), (0.001, 1.005, -0.002), (0.002, 0.007, 1.082) | (0.963, -0.055, -0.010), (0.003, 1.013, -0.004), (0.005, 0.017, 1.189) | a white-balance matrix, not the identity |
+| exposure | **0.125** (2^-3, ExposureValue 3) | 2^-8 | in the exposure record (`gsys_user1`, +0x10) and env 0x380/0x384 |
+
+The Model shaders apply the exposure, so the HDR target is already exposed.
+
+The formats were misread above. The pstats/manifest format column is a **VkFormat** number:
+
+- the HDR target (122) is `B10G11R11_UFLOAT`, not RGBA16F;
+- the window (43) is `R8G8B8A8_SRGB` (C), so the sRGB encode is the swapchain's.
+
+**The zoo's pin:**
+
+- exposure record +0x10..+0x2c = env 0x380 = env 0x384 = 2^-EV, with env 0x38c = EV;
+- the tonemap's k = p = 1;
+- M = the palette's white balance, or identity;
+- present into an sRGB swapchain.
+
 ## Gaps
 
-- The writer of the tonemap's c3, and so the exact relation of k to ExposureValue and the adapted luminance. What is
-  known:
+- (Settled by the capture above: k = 1.) The writer of the tonemap's c3. What is known:
   - The program wrapper is set up by `f_80b678b0` (samplers cHDRImage, cBloom, cLocalExposureTexture, cDepth,
     cNavigationColor, cNavigationDepth; blocks Context 0, HdrComposeParam 1, LocalExposure 2).
   - Its parameter object is made in `texdata_model_procedural` (0x80, constructor `f_80dd9900`, vtable `g_84baa338`,

@@ -385,3 +385,70 @@ Writers: `f_814f2c80`, `f_80680730`, `f_80075d40` (not read here).
   member-table scan.
 - m19: what `f_8007b3c0` writes over the default.
 - Which of the three view 4x4s (`+0x168`, `+0x1a8`, `+0x1e8`) is jittered.
+
+## Checked against captured bytes (`debug.blockdump=1500`)
+
+Two frames were dumped: the Sage Room zoo (`zoo_static`) and Kokiri (`kokiri_outdoor`), in the runs `blocks_sage` and
+`blocks_kokiri`. The main view's camera block is the one bound by 857 draws. The Sage Room values are in
+`tools/dump/block_layouts.json` → `reference_sage_room`.
+
+**Confirmed by the bytes** (now **C**):
+
+| Member | What the bytes show |
+|---|---|
+| m0 | all four matrices |
+| m1 | every field: n 0.1, f 25000, a 16/9, fovy 50°, `+0x28` = -1 |
+| m2 | (1920, 1080, 1/w, 1/h), then the 1280x720 output |
+| m4 | = m0 (static camera) |
+| m5 | rows 0-2 the ShadowClouds projection, rows 3-5 the identity |
+| m7, m8 | 3 cascades used, splits 9.5 / 32.075 / 160 / FLT_MAX |
+| m15 | the frame counter (0x5db at present 1500) |
+| m16 | (1, 0, 0, 0) |
+| m18 | 0x14, 2.0 |
+| m19 | the default |
+| m21 | the defaults exactly: no light cluster in either scene |
+| m25 | its first 0x120 bytes |
+
+The projection is OpenGL style: row 2 is `(0, 0, -(f+n)/(f-n), -2fn/(f-n))`, so the depth range is -1..1 and depth is
+not reversed.
+
+**Disagreements, now fixed or flagged:**
+
+| Member | Was | The bytes show |
+|---|---|---|
+| m3 | "dynamic-resolution ratios" | (0.527, 0.421, 0.007, 0.635) in the Sage Room: not 1, so not plain size ratios. Meaning unknown (I) |
+| m6 | (projection weights) | (0, 1, 0, 0): proj1's weight is 1, sampling a 4x4 dummy texture (white, I) |
+| m9 | "range/width" | `1/cascade_size` (0.000625 for 1600) |
+| m10 | | (0, 0) |
+| m11 | | zero but for a 1 in its last word |
+| m12 | default (1024, 4, 1, 1) | **(1, 1, 1, 1)** in both scenes |
+| m20 | "no writer found" | it is written: (1/1920, 1/1088, u32 1, u32 1, 1, 1.00741, 0, 1). Meaning unknown |
+| m22 +0x40 | 6 frustum planes | **the view 3x4**, and +0x70 is **the inverse view 3x4** (`view+0x108` holds them, not planes) |
+| m22 +0xe0 | "a second 4x4" | **the inverse projection** |
+| m22 +0x120 | | the frustum corners, in view space |
+| m22 +0x1a0 | `view+0x68` 4x4 | 4 unit vectors with tiny w: the side planes (I) |
+| m23 | header | `{u32 grid w, u32 grid h, 1/w, 1/h}`: 32x18 in the Sage Room |
+| m25 | | +0xc0 the unused 4th cascade; bytes past +0x120 are uninitialised stack |
+
+**Shape and skeleton (C):**
+
+- **The world offset.** Shape +0x40 is the actor's world offset: (0, 100, 0) for Link, (0, 100, 10) for a prop. A
+  static prop's 3x4 carries the rest of its position.
+- **The skinned shape.** Its world matrix is the identity, and the skeleton palette's translations are small (0.09,
+  0.14), so the palette is relative to the offset. All 280 entries are filled.
+- **Other shape words:**
+  - +0x30: int 3; +0x34: float 0.87;
+  - +0x4c, +0x5c: u32 0x5eb3 and 0x20002;
+  - +0x60: float4 (1, 0, 0, 0);
+  - +0x80: ints (0, 0x2000000, 0x2000000, 0);
+  - +0x90: (1, 1, 1, 1).
+
+**c7 (`gsys_scene_material`) in the Sage Room:**
+
+| Field | Value |
+|---|---|
+| cloud ratio | 1 |
+| shadow scale, offset | 1, 0 |
+| **`p_dynamic_exposure`** | **0.2778** |
+| diffuse and specular ambient intensities | 1, 1 |
+| the `vis_*` debug values | non-zero defaults: color scale 0.5, mask colour (1, 0, 0, 0.8), dot pitch 256 / 2.0, invalid colour (1, 1, 0, 1), range (0, 0, 1, 1) |
