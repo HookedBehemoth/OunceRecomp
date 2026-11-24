@@ -892,7 +892,9 @@ PstatWhat pstat_what(const List* l, const DrawProg& p, const char* what, uint32_
 }
 /// debug.blockdump=<present>: the frame after that present (as debug.drawlog), each binding a draw or dispatch reads: a line in
 /// blockdump.tsv (list kind, lr, pass, what, program, stage, u/s, slot, address, size, the bytes' offset in blockdump.bin and their
-/// length); the bytes of each distinct address+size are read once, when the first binding is resolved (at replay)
+/// length); the bytes of each distinct address+size are read once, when the first binding is resolved (at replay). A uniform
+/// buffer the list has updated inline (UpdateUniformBuffer: agl's RegisterUBO, whose guest memory never holds the values) is
+/// written instead as type 'U': the bytes this draw reads of the list's shadow, its updates so far applied, one record a draw
 bool blockdump_on() {
     static const int64_t at = [] {
         const char* v = dbg_value(SET_DBG_BLOCKDUMP);
@@ -900,7 +902,8 @@ bool blockdump_on() {
     }();
     return at >= 0 && (int64_t)present_count() == at;
 }
-void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size) {
+void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size,
+                     const uint8_t* bytes = nullptr, uint64_t nbytes = 0) {
     if (!addr || !size) return;
     static std::mutex mu;
     static FILE* tsv = nullptr;
@@ -918,8 +921,10 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
     }
     char key[40];
     std::snprintf(key, sizeof key, "%llx+%llx", (unsigned long long)addr, (unsigned long long)size);
+    std::pair<uint64_t, uint64_t> own{written, 0};   // (bytes given: this record's own, not shared by address)
+    if (bytes && written + nbytes <= kTotal) std::fwrite(bytes, 1, nbytes, bin), written += nbytes, own.second = nbytes;
     auto it = seen.find(key);
-    if (it == seen.end()) {
+    if (!bytes && it == seen.end()) {
         const uint64_t n = std::min(size, kEach);
         std::pair<uint64_t, uint64_t> at{written, 0};
         if (written + n <= kTotal) {
@@ -934,15 +939,27 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
     std::fprintf(tsv, "%llu\t%u\t%#llx\t%#llx\t%s\t%016llx\t%d\t%c\t%d\t%#llx\t%#llx\t%llu\t%llu\n", (unsigned long long)present_count(),
                  l->info.kind, (unsigned long long)l->info.lr,
                  (unsigned long long)(l->info.kind == GPU_LIST_JOB ? l->info.pass_key : l->pass.set_rt_at), what, (unsigned long long)prog,
-                 stage, type, slot, (unsigned long long)addr, (unsigned long long)size, (unsigned long long)it->second.first,
-                 (unsigned long long)it->second.second);
+                 stage, type, slot, (unsigned long long)addr, (unsigned long long)size, (unsigned long long)(bytes ? own.first : it->second.first),
+                 (unsigned long long)(bytes ? own.second : it->second.second));
     std::fflush(tsv), std::fflush(bin);   // (the process may end without closing them)
 }
 void blockdump_draw(const List* l, const char* what, const DrawProg* p) {
-    const DState& s = l->dctx->s;
+    ListDraw& x = *l->dctx;
+    const DState& s = x.s;
     for (const auto& u : p->ubos)
-        if (u.index >= 3 && u.stage < kBankStages)
-            blockdump_write(l, what, p->key, u.stage, 'u', u.index, s.ubo[u.stage][u.index - 3].addr, s.ubo[u.stage][u.index - 3].size);
+        if (u.index >= 3 && u.index < 3 + 16 && u.stage < kBankStages) {
+            const BufBind& b = s.ubo[u.stage][u.index - 3];
+            bool updated = false;
+            for (const ListDraw::Update& up : x.updates) updated |= up.dst < b.addr + b.size && up.dst + up.size > b.addr;
+            if (b.addr && b.size && updated) {   // (as ubo_address's copy: the bytes the program reads, at least a row, within the range)
+                const uint64_t n = std::min<uint64_t>(std::max<uint64_t>(b.size, 16), std::max<uint64_t>(16, ((uint64_t)(u.bytes ? u.bytes : b.size) + 15) & ~15ull));
+                if (n <= (64u << 10)) {
+                    blockdump_write(l, what, p->key, u.stage, 'U', u.index, b.addr, b.size, shadow_of(x, b.addr, std::max<uint64_t>(b.size, 16), n), n);
+                    continue;
+                }
+            }
+            blockdump_write(l, what, p->key, u.stage, 'u', u.index, b.addr, b.size);
+        }
     for (int st = 0; st < kStages; st++)
         for (uint32_t m = p->ssbo_slots[st]; m; m &= m - 1) {
             const int i = std::countr_zero(m);
@@ -1014,10 +1031,12 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
         }
     }
     if (d)
-        k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " n %u vp %.0f,%.0f %.0fx%.0f z %.2f-%.2f sc %d,%d %ux%u wm0 %x en0 %u eq0 %d/%d/%d cull %u dt %u dw %u st %u count %u samples %u",
+        k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " n %u vp %.0f,%.0f %.0fx%.0f z %.2f-%.2f sc %d,%d %ux%u wm0 %x en0 %u eq0 %d/%d/%d cull %u dt %u dw %u st %u count %u samples %u bc %.4g,%.4g,%.4g,%.4g",
                            d->n, d->vp.x, d->vp.y, d->vp.width, d->vp.height, d->vp.minDepth, d->vp.maxDepth, d->sc.offset.x, d->sc.offset.y,
                            d->sc.extent.width, d->sc.extent.height, d->n ? d->wm[0] : 0, d->n ? d->en[0] : 0, d->n ? (int)d->eq[0].srcColorBlendFactor : 0,
-                           d->n ? (int)d->eq[0].dstColorBlendFactor : 0, d->n ? (int)d->eq[0].colorBlendOp : 0, d->cull, d->dt, d->dw, d->st, count, (unsigned)d->samples);
+                           d->n ? (int)d->eq[0].dstColorBlendFactor : 0, d->n ? (int)d->eq[0].colorBlendOp : 0, d->cull, d->dt, d->dw, d->st, count, (unsigned)d->samples,
+                           l->dctx ? l->dctx->s.blend_color[0] : 0.f, l->dctx ? l->dctx->s.blend_color[1] : 0.f,
+                           l->dctx ? l->dctx->s.blend_color[2] : 0.f, l->dctx ? l->dctx->s.blend_color[3] : 0.f);
     log_long(b, "direct: drawlog");
 }
 
