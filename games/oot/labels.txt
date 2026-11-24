@@ -603,6 +603,8 @@
 81260600 vfx_particle_stream_write        # work/assets/native/cpu-to-gpu.md, work/assets/native/alloc-transfer.md: particle vertex/instance stream: matrix build, ~37 KB a frame
 81272760 vfx_resource_load                # work/assets/native/second-map.md, work/assets/native/boot-speed.md: effect resources: static meshes, shaders, textures
 814e6a10 vfx_random_seed                  # renderer survey: (random, seed): nn::util::TinyMt::Initialize on +8, ready flag +0x18; vfx3_pools_create seeds the system's at +8 with 0x12345678
+814e6a70 vfx_random_f32                   # docs/graphics/vfx.md: a float in [0, 1) from the TinyMT at +8: (GenerateRandomU32 >> 8) / 2^24
+8127e720 vfx_randomness_particle_values   # docs/graphics/vfx.md: (Randomness module, particle) four vfx_random_f32 draws from the module's TinyMT (+0x40) written to the particle channels at +0x60/+0x78/+0x90/+0xa8 (Glow: record +0xdc/+0xe0/+0xe4/+0xe8); a vtable slot (0x848870e0)
 8127e430 vfx_random_property_init         # docs/graphics/vfx.md: the Randomness module's seed: channel "RandomType" 0 = a u32 from the system TinyMT (vfunc +0x30 of [ctx]+8), 1 = the parent's seed ([[ctx+0x18]+0x3b4]), 2 = channel "RandomSeed"; seed at +0x38, vfx_random_seed on +0x40
 8127e120 vfx_random_resource_init         # docs/graphics/vfx.md: caches the "RandomType" / "RandomSeed" channel pointers at +0x20 / +0x28 through the module's lookup (vfunc +0x40)
 81463f30 vfx_channel_path_join            # docs/graphics/vfx.md: (buf, owner, path) -> "<owner>/<path>" in a 0x100 buffer (strncpy, '/', strncat)

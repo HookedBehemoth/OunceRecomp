@@ -522,12 +522,49 @@ when |a - 1| < 1e-6. Port it from `work/handover/vfx_ir/static_s_378_fragment.ir
 (1, 1, 1) / Glow_Inside (0.2, 0.2, 0.2) (channel at storage +0x140, kind 0x1b), rotation 0, randoms (any; the
 capture's for a match), birth 0, life 0x10000000, +0xf0 1; s15 zeros; s11.t = the time; no compute dispatch needed.
 
+## 6. Randomness, reproduced on the Sage capture (slice 8)
+
+**The emitter's random values come from a TinyMT seeded from the system TinyMT, and the Sage capture's values are
+reproduced exactly.** **C** (numeric match, below); the consumers of the intermediate draws are **I**.
+
+- System TinyMT: `nn::util::TinyMt::Initialize(0x12345678)` at `vfx3_pools_create`. In the Sage run its **draw 7
+  (0-based) = 0x9710aac8 = Glow_Outside's seed** and **draw 8 = 0xf7c38fb8 = Glow_Inside's seed** (RandomType 0: a u32
+  from the system TinyMT; Glow's RandomType channel is not named, but the match shows type 0). Draws 0-6 went to
+  earlier creations (**I**: other emitters/esets created before, e.g. Navi's eset and PointLight).
+- Float draw: `vfx_random_f32` (`f_814e6a70`) = (u32 >> 8) / 2^24.
+- Glow_Outside's TinyMT(0x9710aac8), draws 0-based:
+  - 6-9 = 0.593270, 0.131740, 0.150904, 0.221636 = **s11 +0x60** (the emitter's random float4);
+  - 16-19 = 0.312305, 0.862385, 0.448613, 0.941937 = **record +0xdc, +0xe0, +0xe4, +0xe8**
+    (`vfx_randomness_particle_values` `f_8127e720`: four draws per new particle, X Y Z W);
+  - 0-5 and 10-15: other consumers (**I**: emitter-level random channels and the other modules' emission draws).
+- Glow_Inside's TinyMT(0xf7c38fb8): 6-9 = 0.919771, 0.092269, 0.492367, 0.538029 = s9 +0x60; **22-25** = 0.763928,
+  0.663031, 0.139968, 0.717298 = the record's. Six more draws precede its particle than Outside's (**I**: a module or
+  random channel Glow_Inside has and Outside lacks).
+- **For the zoo:** a fixed per-emitter seed is faithful as long as the per-emitter draw sequence is replayed (same
+  draws, same order). To match the Sage frame, use seeds 0x9710aac8 / 0xf7c38fb8 and the draw indices above, or the
+  values directly. The system-TinyMT order (which draw an emitter gets) depends on every earlier creation in the
+  session; reproducing it in general needs a log of `vfx_random_property_init`'s seed per emitter (or of the creation
+  order), not static data.
+- Tools: `work/handover/tools/vfx_tinymt.py <seed hex> <n>` (prints draws as floats), `vfx_tinymt_seed.c` (OpenMP brute
+  force over all 2^32 seeds for two consecutive floats given as hex bits, within the first 64 draws; 2 min on 16
+  threads), `vfx_tinymt_sys.c` (finds a value's draw index in the system stream from 0x12345678).
+- **Channel sets on the emitter** (`EmitterResData` +0x18 and +0x28, ChannelResData like the main list) **C**:
+  +0x18 = the **emitter-instance channels** (s11: 6 float4 at 0x00-0x50, 4 floats 0x60-0x6c, `BasicChannels/Time` at
+  0x70), +0x28 = the **particle channels** (the record layout: 8 float4 at 0x00-0x70, 6 float3 at 0x80-0xd0, floats
+  0xdc-0xf0, int 0xf4). Their kinds are the constants' defaults. Names: only `BasicChannels/Time` (the exe's
+  `BasicChannels/ParticlePosition` etc. do not match these hashes with `<emitter>/` as prefix; not resolved).
+
 ## Not done / next
 
 - Channel names beyond the 1 % (not shipped, see section 1); the evaluator kinds 0x33-0x7c (unused by the files).
 - Blend / depth / cull as data (not in the renderer tables); how `_0` / `_1` pick static's variation 378-381.
-- The emission (CPU): which record a new particle takes, how it fills scale / randoms (the TinyMT order), and the
-  live-list (s15) writer. Needed for emitters with more than one particle.
+- The emission (CPU): the randoms are done (section 6); still open: which record a new particle takes, the live-list
+  (s15) writer, the emission schedule (EmissionTimeBased channels by offset), death/removal, the consumers of draws
+  0-5 / 10-15 (Outside) and 10-21 (Inside).
+- Render state as data and the `_0`/`_1` -> variation index (378-381) link: not started this slice.
+- Light renderer (PointLight): what it writes and where it enters the scene pass: not started.
+- Half-res composite: settle by logging, per drawlog "rt N", the colour attachment's image id (`#N`) as the sampled
+  textures are printed; if rt 42's colour is #2092, dof_final's sampling of #2092 is the composite.
 - s11 +0x60 and c14 +0x1c0 meaning.
 - Kokiri's other particle programs → files (an FS code-key index over all Effect BNSH).
 - The rt42 / rt47 images (confirm the half-res composite).

@@ -235,6 +235,9 @@ class Ptcl:
     def emitter(self, p):
         e = {'name': self.s(p), 'at': p, 'channels': [self.channel(c) for c in self.ptrs(p + 0x08)],
              'list18': len(self.ptrs(p + 0x18)), 'list28': len(self.ptrs(p + 0x28)),
+             # +0x18 the emitter-instance channels (the s11 block), +0x28 the particle channels (the record layout)
+             'instance_channels': [self.channel(c) for c in self.ptrs(p + 0x18)],
+             'particle_channels': [self.channel(c) for c in self.ptrs(p + 0x28)],
              'modules': [self.module(m) for m in self.ptrs(p + 0x38)],
              'renderers': [self.module(r) for r in self.ptrs(p + 0x48)], 'storage': self.u(p + 0x78),
              'u7c': self.u(p + 0x7c), 'u80': self.u(p + 0x80)}
@@ -344,6 +347,9 @@ def dump(path, verbose=False, ids=(), extract=None):
                 for k, ent in r.get('tables', {}).items():
                     print(f'        {k}: ' + ', '.join(f'{n}={tex.get(int(v), v) if v.isdigit() else v}' for n, v in ent))
             if verbose:
+                for key in ('instance_channels', 'particle_channels'):
+                    print(f'      {key}: ' + ', '.join(f'+0x{c["offset"]:x} {TYPE_NAMES.get(c["type"], c["type"])}'
+                                                     for c in e[key]))
                 if ids: name_channels(e['name'], e['modules'], e['channels'], ids)
                 for c in e['channels']:
                     v = c['value']
