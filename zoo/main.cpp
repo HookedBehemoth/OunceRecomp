@@ -13,6 +13,7 @@
 #include <cstring>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <set>
 
 #include <fcntl.h>
@@ -23,6 +24,8 @@
 #include <vector>
 
 #include "png.h"
+#include "scene.h"
+#include "sheet.h"
 #include "render/assets.h"
 #include "render/gpu.h"
 #include "render/model.h"
@@ -73,11 +76,12 @@ double projected_box_area(const hr::Camera& c, const hr::GpuModel& m, const hr::
 }
 
 /// Every frame side by side, in rows of up to 3, at half size (nearest)
-bool contact_sheet(const std::string& path, uint32_t w, uint32_t h, const std::vector<std::vector<uint8_t>>& frames) {
+bool contact_sheet(const std::string& path, uint32_t w, uint32_t h, const std::vector<std::vector<uint8_t>>& frames, const uint8_t bg[3]) {
     if (frames.empty()) return true;
     const uint32_t cols = std::min<uint32_t>(3, (uint32_t)frames.size()), rows = ((uint32_t)frames.size() + cols - 1) / cols;
     const uint32_t tw = w / 2, th = h / 2, W = cols * tw, H = rows * th;
-    std::vector<uint8_t> sheet((size_t)W * H * 4, 255);
+    std::vector<uint8_t> sheet((size_t)W * H * 4, 255);   // (empty cells: the frames' background colour)
+    for (size_t i = 0; i < sheet.size(); i += 4) std::memcpy(&sheet[i], bg, 3);
     for (size_t i = 0; i < frames.size(); i++)
         for (uint32_t y = 0; y < th; y++)
             for (uint32_t x = 0; x < tw; x++)
@@ -165,7 +169,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env]] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -508,6 +512,258 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
     return 0;
 }
 
+/// The zoo's sheets (--sheet NAME --sheet-filter TEXT..., --sheets): every model file whose name starts with one of the
+/// filters, rendered at the target's size with a tight framing (frame_points: the model's sampled positions fill
+/// `fill` of the frame), and tiled 1:1 into pages <out>/sheets/NAME_NN.png of cols x rows cells, each with its name
+/// under it; a model that fails a check keeps its cell, with the failure class in red. Each cell is also
+/// <out>/sheets/NAME/<model>.png. `every`: only every Nth matching model, up to `limit`
+struct SheetSet {
+    std::string name;
+    std::vector<std::string> prefixes;
+    size_t every = 1, limit = SIZE_MAX;
+};
+const std::vector<SheetSet>& standard_sheets() {
+    static const std::vector<SheetSet> k = {{"humanoids", {"Npc_", "Player"}},
+                                            {"creatures", {"Enemy_", "Horse", "Animal_"}},
+                                            {"items", {"Item_", "Weapon", "Armor"}},
+                                            {"objects", {"Obj_", "Land_"}, 0, 150}};   // (every: 0 = spread `limit` over the matches)
+    return k;
+}
+
+int sheet(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::BlankScene& scene, const hr::TargetDesc& target, int slot,
+          const SheetSet& set, uint32_t cols, uint32_t rows, float zoom, const std::string& outdir) {
+    std::vector<std::string> files;
+    for (const auto& e : std::filesystem::directory_iterator(assets.romfs->root() + "/Model")) {
+        const std::string n = e.path().filename().string();
+        if (n.size() < 9 || n.compare(n.size() - 9, 9, ".bfres.zs") || n.find(".anim.") != std::string::npos ||
+            n.find("_Animation") != std::string::npos || n.find(".Skeleton.") != std::string::npos)
+            continue;
+        bool want = false;
+        for (const std::string& f : set.prefixes) want |= n.rfind(f, 0) == 0;
+        if (want) files.push_back("Model/" + n);
+    }
+    std::sort(files.begin(), files.end());
+    size_t every = set.every;
+    if (every == 0) every = std::max<size_t>(1, (files.size() + set.limit - 1) / std::max<size_t>(set.limit, 1));
+    {
+        std::vector<std::string> kept;
+        for (size_t i = 0; i < files.size() && kept.size() < set.limit; i += every) kept.push_back(files[i]);
+        files.swap(kept);
+    }
+    const std::string dir = outdir + "/sheets/" + set.name;
+    std::filesystem::create_directories(dir);
+    const auto t0 = clk::now();
+    const float aspect = (float)target.width / (float)target.height;
+    uint8_t bg[4] = {5, 5, 8, 255};   // (the presented clear colour; taken from the first frame's uncovered pixel)
+    bool have_bg = false;
+    std::vector<zoo::SheetCell> cells;
+    int pages = 0;
+    std::map<std::string, uint32_t> classes;
+    const uint32_t per = cols * rows;
+    for (size_t fi = 0; fi < files.size(); fi++) {
+        const std::string& rel = files[fi];
+        std::string name = item_name(rel);
+        if (const size_t dot = name.find('.'); dot != std::string::npos) name = name.substr(dot + 1);
+        zoo::SheetCell cell;
+        std::string cls, error;
+        hr::LoadStats ls;
+        hr::GpuModel model;
+        std::vector<uint8_t> frame;
+        if (!model.load(dev, renderer.pool(), renderer.programs(), assets, rel, slot, ls, error)) {
+            cls = "load failed";
+        } else if (model.draws.empty()) {
+            std::map<std::string, uint32_t> by;
+            for (const auto& [why, n] : ls.skipped) by[sweepns::skip_class(why)] += n;
+            uint32_t top = 0;
+            for (const auto& [k, n] : by)
+                if (n > top) cls = k, top = n;
+            if (cls.empty()) cls = "no shapes";
+        } else {
+            scene.camera = model.points.empty() ? hr::frame_box(model.box_lo, model.box_hi, aspect)
+                                                : hr::frame_points(model.points.data(), model.points.size() / 3, aspect, 0.9f, 1.0f);
+            hr::FrameStats fs;
+            hr::Presented shot[2];
+            hr::Tonemap tm;
+            std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+            bool ok = true;
+            // (the framing refined on the frame itself, twice: the covered pixels' bounds moved to the middle and scaled to
+            // 90% of the frame in the limiting dimension (the sampled points' perspective bound is loose); then --sheet-zoom)
+            for (int pass = 0; pass < 3 && ok; pass++) {
+                ok = renderer.render({&model}, scene, fs, error) && renderer.present(tm, shot[0], error);
+                if (!ok) break;
+                int x0 = INT32_MAX, x1 = -1, y0 = INT32_MAX, y1 = -1;
+                for (uint32_t y = 0; y < target.height; y++)
+                    for (uint32_t x = 0; x < target.width; x++)
+                        if (shot[0].covered[(size_t)y * target.width + x])
+                            x0 = std::min(x0, (int)x), x1 = std::max(x1, (int)x + 1), y0 = std::min(y0, (int)y), y1 = std::max(y1, (int)y + 1);
+                if (x1 < 0) break;
+                hr::Camera& c = scene.camera;
+                float fwd[3], right[3], up[3];
+                for (int k = 0; k < 3; k++) fwd[k] = c.target[k] - c.eye[k];
+                const float dist = std::sqrt(fwd[0] * fwd[0] + fwd[1] * fwd[1] + fwd[2] * fwd[2]);
+                for (float& f : fwd) f /= dist;
+                right[0] = fwd[1] * c.up[2] - fwd[2] * c.up[1], right[1] = fwd[2] * c.up[0] - fwd[0] * c.up[2], right[2] = fwd[0] * c.up[1] - fwd[1] * c.up[0];
+                const float rl = std::sqrt(right[0] * right[0] + right[1] * right[1] + right[2] * right[2]);
+                for (float& f : right) f /= rl;
+                up[0] = right[1] * fwd[2] - right[2] * fwd[1], up[1] = right[2] * fwd[0] - right[0] * fwd[2], up[2] = right[0] * fwd[1] - right[1] * fwd[0];
+                const float per_px = 2 * dist * std::tan(c.fovy / 2) / (float)target.height;   // (world units a pixel at the target)
+                const float dx = ((x0 + x1) / 2.0f - target.width / 2.0f) * per_px, dy = (target.height / 2.0f - (y0 + y1) / 2.0f) * per_px;
+                float scale = std::min(0.9f * target.width / (float)(x1 - x0), 0.9f * target.height / (float)(y1 - y0));
+                if (pass == 2) scale = zoom;   // (the last pass: only the zoom)
+                else scale = std::clamp(scale, 0.25f, 8.0f);
+                const float nd = dist / scale;
+                for (int k = 0; k < 3; k++) {
+                    c.target[k] += right[k] * dx + up[k] * dy;
+                    c.eye[k] = c.target[k] - fwd[k] * nd;
+                }
+                c.near = std::max(c.near * nd / dist, 1e-4f), c.far = c.far * nd / dist + dist;
+                if (pass == 1 && zoom == 1.0f) break;
+            }
+            for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error) && renderer.present(tm, shot[f], error);
+            if (!ok) {
+                cls = "render failed";
+            } else {
+                const hr::Presented& s = shot[1];
+                frame = s.rgba;
+                if (!have_bg)
+                    for (size_t i = 0; i < s.covered.size(); i++)
+                        if (!s.covered[i]) {
+                            std::memcpy(bg, &s.rgba[4 * i], 3), have_bg = true;
+                            break;
+                        }
+                std::set<uint32_t> colours;
+                for (size_t i = 0; i < s.covered.size() && colours.size() < 2; i++)
+                    if (s.covered[i]) colours.insert((uint32_t)s.rgba[4 * i] | s.rgba[4 * i + 1] << 8 | s.rgba[4 * i + 2] << 16);
+                if (s.rgba != shot[0].rgba) cls = "non-deterministic";
+                else if (!fs.fs_invocations || s.covered_pixels < kCoverPixelsMin) cls = "zero coverage";
+                else if (colours.size() < 2) cls = "flat colour";
+                else if (ls.textures_missing) cls = "missing texture";
+                else if (!ls.skipped.empty()) cls = "partial";
+            }
+        }
+        model.unload();
+        if (cls.empty()) cls = "ok";
+        classes[cls]++;
+        if (frame.empty()) {
+            frame.resize((size_t)target.width * target.height * 4);
+            for (size_t i = 0; i < frame.size(); i += 4) std::memcpy(&frame[i], bg, 3), frame[i + 3] = 255;
+        }
+        for (size_t i = 3; i < frame.size(); i += 4) frame[i] = 255;   // (DISPLAY ONLY: opaque)
+        zoo::png_write(dir + "/" + name + ".png", target.width, target.height, frame);
+        cell.rgba = std::move(frame);
+        cell.label = cls == "ok" ? name : name + " - " + cls;
+        cell.failed = cls != "ok";
+        cells.push_back(std::move(cell));
+        if (cells.size() == per || fi + 1 == files.size()) {
+            const int n = zoo::write_pages(outdir + "/sheets/" + set.name, target.width, target.height, cols, rows, cells, bg, pages + 1);
+            if (!n) return std::fprintf(stderr, "zoo: sheet %s: a page was not written\n", set.name.c_str()), 1;
+            pages += n;
+            cells.clear();
+        }
+        if (cls == "render failed" && error.find("submission failed") != std::string::npos) {
+            std::fprintf(stderr, "sheet %s: the device was lost at %s; stopping\n", set.name.c_str(), name.c_str());
+            return 1;
+        }
+        if (renderer.programs().size() > 512) renderer.programs().clear(dev);
+    }
+    std::string by;
+    for (const auto& [k, n] : classes) by += (by.empty() ? "" : ", ") + k + " " + std::to_string(n);
+    std::printf("sheet %s: %zu models (every %zu), %d pages of %ux%u at %ux%u, %.0f s; %s\n", set.name.c_str(), files.size(), every, pages, cols, rows,
+                target.width, target.height, ms_since(t0) / 1000, by.c_str());
+    return 0;
+}
+
+/// --dump-draws: what each draw of the scene's frame bound, as text (one "draw" line, then its world, blocks (hex),
+/// textures and storage buffers), for work/handover/tools/zoo_vs_game.py
+void write_draw_dump(const std::string& path, const std::vector<hr::DrawRecord>& recs) {
+    FILE* f = std::fopen(path.c_str(), "w");
+    if (!f) return;
+    for (size_t i = 0; i < recs.size(); i++) {
+        const hr::DrawRecord& r = recs[i];
+        std::fprintf(f, "draw %zu inst %u model %s label %s program %u vs %016llx fs %016llx xlu %d state %s\n", i, r.instance, r.model.c_str(),
+                     r.label.c_str(), r.program, (unsigned long long)r.vs_key, (unsigned long long)r.fs_key, r.translucent, r.state.c_str());
+        std::fprintf(f, "world");
+        for (float w : r.world) std::fprintf(f, " %.9g", w);
+        std::fprintf(f, "\n");
+        for (const auto& b : r.blocks) {
+            std::fprintf(f, "block %d c%u %s %zu ", b.stage, b.bank, b.name.c_str(), b.bytes.size());
+            for (uint8_t c : b.bytes) std::fprintf(f, "%02x", c);
+            std::fprintf(f, "\n");
+        }
+        for (const auto& t : r.textures) std::fprintf(f, "tex %d %u %s %s\n", t.stage, t.location, t.sampler.c_str(), t.desc.c_str());
+        for (const auto& [st, n] : r.storage) std::fprintf(f, "storage %d %s\n", st, n.c_str());
+    }
+    std::fclose(f);
+}
+
+/// --scene NAME: the in-game zoo's scene (games/oot/zoo/NAME.toml, as make_zoo.py builds it into the Sage Room) placed
+/// as the game places it, seen through the Sage Room capture's camera (blocks_sage, present 1500), in one frame; the
+/// frame is compared with <goldens>/scene_NAME.png like an item's
+int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::BlankScene& scene, const hr::TargetDesc& target, int slot,
+              const std::string& name, size_t limit, bool dump, const std::string& outdir, const std::string& goldens) {
+    zoo::SceneDesc desc;
+    std::string error;
+    if (!zoo::load_scene(*assets.romfs, "games/oot/zoo/" + name + ".toml", desc, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+    for (const std::string& n : desc.notes) std::printf("    note: %s\n", n.c_str());
+    if (desc.placed.size() > limit) desc.placed.resize(limit);
+    std::map<std::string, std::unique_ptr<hr::GpuModel>> models;
+    std::vector<hr::Instance> inst;
+    std::map<std::string, uint32_t> counts;
+    const auto t0 = clk::now();
+    for (const zoo::Placed& p : desc.placed) {
+        auto& m = models[p.model];
+        if (!m) {
+            m = std::make_unique<hr::GpuModel>();
+            hr::LoadStats ls;
+            if (!m->load(dev, renderer.pool(), renderer.programs(), assets, p.model, slot, ls, error))
+                return std::fprintf(stderr, "zoo: %s: %s\n", p.model.c_str(), error.c_str()), 1;
+            std::printf("scene %s: %s: %u of %u shapes drawn, textures %u (%u missing)%s\n", name.c_str(), item_name(p.model).c_str(), ls.draws, ls.shapes,
+                        ls.textures, ls.textures_missing, skipped_text(ls).c_str());
+            for (const std::string& n : ls.notes)
+                if (n.find(": program ") != std::string::npos || n.find("texture ") == 0) std::printf("    note: %s\n", n.c_str());
+        }
+        hr::Instance in;
+        in.model = m.get();
+        std::memcpy(in.world, p.world, sizeof in.world);
+        inst.push_back(in);
+        counts[p.actor]++;
+    }
+    for (const auto& [a, n] : counts) std::printf("scene %s: %u x %s\n", name.c_str(), n, a.c_str());
+    const double load_ms = ms_since(t0);
+    hr::FrameStats fs;
+    hr::Presented shot[2];
+    hr::Tonemap tm;
+    std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+    std::vector<hr::DrawRecord> recs;
+    bool ok = true;
+    const auto t1 = clk::now();
+    for (int f = 0; f < 2 && ok; f++) ok = renderer.render(inst, scene, fs, error, dump && f == 1 ? &recs : nullptr) && renderer.present(tm, shot[f], error);
+    const double render_ms = ms_since(t1);
+    models.clear();
+    if (!ok) return std::printf("scene %s: FAIL render: %s\n", name.c_str(), error.c_str()), 1;
+    const std::vector<uint8_t>& frame = shot[1].rgba;
+    std::vector<uint8_t> view = frame;
+    for (size_t i = 3; i < view.size(); i += 4) view[i] = 255;
+    zoo::png_write(outdir + "/scene_" + name + ".png", target.width, target.height, view);
+    if (dump) write_draw_dump(outdir + "/scene_" + name + "_draws.txt", recs);
+    std::string verdict;
+    const std::string gpath = goldens + "/scene_" + name + ".png";
+    std::vector<uint8_t> golden;
+    uint32_t gw = 0, gh = 0;
+    if (frame != shot[0].rgba) verdict = "FAIL (the two frames differ)";
+    else if (!std::filesystem::exists(gpath)) verdict = zoo::png_write(gpath, target.width, target.height, frame) ? "RECORDED" : "FAIL (golden not written)";
+    else if (!zoo::png_read(gpath, gw, gh, golden) || golden != frame) {
+        zoo::png_write(goldens + "/scene_" + name + ".new.png", target.width, target.height, frame);
+        verdict = "FAIL (differs from the golden; .new.png written)";
+    } else verdict = "ok";
+    std::printf("scene %s: %016llx %s | %zu instances, %zu models, load %.0f ms, render+present x2 %.0f ms | draws %u (%u translucent), vs %llu, fs %llu, "
+                "coverage %.1f%% | arena %.1f MB (%.1f MB shared)\n",
+                name.c_str(), (unsigned long long)fnv(frame), verdict.c_str(), inst.size(), counts.size(), load_ms, render_ms, fs.draws, fs.translucent,
+                (unsigned long long)fs.vs_invocations, (unsigned long long)fs.fs_invocations,
+                100.0 * shot[1].covered_pixels / ((double)target.width * target.height), fs.arena_bytes / 1048576.0, fs.arena_shared / 1048576.0);
+    return verdict == "ok" || verdict == "RECORDED" ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     std::string romfs = "work/dump/romfs", store = "work/oot/game/prepared/tex", goldens = "work/zoo/goldens", outdir = "work/zoo/out",
                 cache = "work/zoo/cache";
@@ -519,6 +775,15 @@ int main(int argc, char** argv) {
     std::string sweep_filter, sweep_after;
     bool no_xlu = false;
     std::vector<std::string> skip_shapes;
+    std::string sheet_name;
+    std::vector<std::string> sheet_filters;
+    size_t sheet_every = 1;
+    float sheet_zoom = 1.0f;
+    uint32_t sheet_cols = 6, sheet_rows = 6;
+    bool all_sheets = false;
+    std::string scene_name;
+    size_t scene_limit = SIZE_MAX;
+    bool dump_draws = false, palette_given = false, captured_env = false;
     // (the default scene: Kokiri Forest at noon, a sun from the side (sun-direction.md; KokiriForest_Child's WorldParam is
     // the captured one). The Sage Room's own inputs (a sun straight down, no ambient) leave vertical faces black; the
     // self-test against its capture runs whatever these are)
@@ -556,11 +821,23 @@ int main(int argc, char** argv) {
         else if (a == "--sweep-after") do_sweep = true, sweep_after = val();
         else if (a == "--no-xlu") no_xlu = true;
         else if (a == "--skip-shape") skip_shapes.push_back(val());
-        else if (a == "--palette") palette_name = val();
-        else if (a == "--world") world_name = val();
+        else if (a == "--palette") palette_name = val(), palette_given = true;
+        else if (a == "--world") world_name = val(), palette_given = true;
         else if (a == "--no-captured-ambient") no_captured_ambient = true;
         else if (a == "--seconds") sweep_seconds = std::atof(val().c_str());
         else if (a == "--png") sweep_png = true;
+        else if (a == "--sheet") sheet_name = val();
+        else if (a == "--sheet-filter") sheet_filters.push_back(val());
+        else if (a == "--sheet-every") sheet_every = (size_t)std::max(1ll, std::atoll(val().c_str()));
+        else if (a == "--sheet-zoom") sheet_zoom = (float)std::atof(val().c_str());
+        else if (a == "--sheet-grid") {
+            if (std::sscanf(val().c_str(), "%ux%u", &sheet_cols, &sheet_rows) != 2 || !sheet_cols || !sheet_rows) return usage();
+        }
+        else if (a == "--sheets") all_sheets = true;
+        else if (a == "--scene") scene_name = val();
+        else if (a == "--scene-limit") scene_limit = (size_t)std::atoll(val().c_str());
+        else if (a == "--dump-draws") dump_draws = true;
+        else if (a == "--captured-env") captured_env = true;
         else if (a.rfind("--", 0) == 0) return usage();
         else items.push_back(a);
     }
@@ -579,6 +856,12 @@ int main(int argc, char** argv) {
     if (!dev.create({validate}, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     hr::Renderer renderer;
     hr::TargetDesc target;
+    const bool sheets = all_sheets || !sheet_name.empty();
+    if (sheets) target.width = 1280, target.height = 720;   // (the sheets' cells, shown 1:1)
+    if (!scene_name.empty()) {
+        target.width = 1920, target.height = 1080;   // (the capture's render size, camera m2)
+        if (!palette_given) palette_name = world_name = "SageRoom";   // (the Sage Room's own palette and world, as captured)
+    }
     if (!renderer.create(dev, target, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     if (!renderer.load_post(assets, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     const double device_ms = ms_since(t0);
@@ -587,6 +870,8 @@ int main(int argc, char** argv) {
     std::filesystem::create_directories(goldens);
     std::filesystem::create_directories(outdir);
     std::vector<std::vector<uint8_t>> shown;
+    uint8_t bg[3] = {0, 0, 0};
+    bool have_bg = false;
 
     // (the scene values from the environment palette (palette-chain.md), after the self-test of the chain against the
     // Sage Room capture: a mismatch fails the run)
@@ -620,6 +905,33 @@ int main(int argc, char** argv) {
     }
     if (sun >= 0) scene.sun_intensity = sun;
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
+    if (!scene_name.empty()) {
+        scene.captured_camera = true, scene.captured_env = captured_env;
+        const int rc = run_scene(dev, renderer, assets, scene, target, slot, scene_name, scene_limit, dump_draws, outdir, goldens);
+        renderer.destroy();
+        const uint32_t verr = dev.validation_errors;
+        dev.destroy();
+        if (validate) std::printf("zoo: scene: validation errors %u\n", verr);
+        return rc || (validate && verr) ? 1 : 0;
+    }
+    if (sheets) {
+        std::vector<SheetSet> sets;
+        if (all_sheets) sets = standard_sheets();
+        if (!sheet_name.empty()) {
+            if (sheet_filters.empty()) return std::fprintf(stderr, "zoo: --sheet %s needs --sheet-filter\n", sheet_name.c_str()), 2;
+            sets.push_back({sheet_name, sheet_filters, sheet_every});
+        }
+        int rc = 0;
+        for (const SheetSet& set : sets) {
+            rc = sheet(dev, renderer, assets, scene, target, slot, set, sheet_cols, sheet_rows, sheet_zoom, outdir);
+            if (rc) break;
+        }
+        renderer.destroy();
+        const uint32_t verr = dev.validation_errors;
+        dev.destroy();
+        if (validate) std::printf("zoo: sheets: validation errors %u\n", dev.validation_errors);
+        return rc || (validate && verr) ? 1 : 0;
+    }
     if (do_sweep) {
         sweepns::g_argv.assign(argv, argv + argc);
         sweep(dev, renderer, assets, scene, target, slot, sweep_limit, sweep_seconds, sweep_filter, sweep_after, sweep_png, no_xlu, outdir);
@@ -679,6 +991,12 @@ int main(int argc, char** argv) {
         for (size_t i = 3; i < view.size(); i += 4) view[i] = 255;
         zoo::png_write(outdir + "/" + name + ".png", target.width, target.height, view);
         shown.push_back(view);
+        if (!have_bg)   // (the background: the first uncovered pixel)
+            for (size_t i = 0; i < shot.covered.size(); i++)
+                if (!shot.covered[i]) {
+                    std::memcpy(bg, &view[4 * i], 3), have_bg = true;
+                    break;
+                }
         // (does the frame show the model: fragments ran, the coverage is in range; are its pixels more than one colour)
         const double cover = (double)shot.covered_pixels / ((double)target.width * target.height);
         const double box_area = projected_box_area(scene.camera, model, target);
@@ -737,7 +1055,7 @@ int main(int argc, char** argv) {
         for (const std::string& n : ls.notes) std::printf("    note: %s\n", n.c_str());
         if (leak) failed++;
     }
-    contact_sheet(outdir + "/contact.png", target.width, target.height, shown);
+    contact_sheet(outdir + "/contact.png", target.width, target.height, shown, bg);
     uint64_t hits = 0, misses = 0, binaries = 0;
     hr::translation_cache_stats(hits, misses, binaries);
     std::printf("zoo: translations: %llu from the cache, %llu translated; shader objects from kept driver binaries: %llu\n",
