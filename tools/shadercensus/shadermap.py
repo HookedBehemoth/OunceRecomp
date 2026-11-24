@@ -76,13 +76,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import seed  # noqa: E402  (the zstd dictionaries, the BNSH layout)
 
-# gsys's static options, from the material's render infos: option -> (render info, its value -> choice name)
-COMPARE = {k: str(i) for i, k in enumerate(("never", "less", "equal", "lequal", "greater", "notequal", "gequal", "always"))}
+# gsys's static options, from the material's render infos: option -> (render info, its value -> choice name, the choice
+# when the info is absent or has another value). docs/graphics/program-selection.md 3.2 (model_material_static_key_build)
+COMPARE = {k: str(i) for i, k in enumerate(("never", "less", "equal", "lequal", "greater", "nequal", "gequal", "always"))}
 RULES = {
-    "gsys_alpha_test_enable": ("gsys_alpha_test_enable", {"true": "1", "false": "0"}),
-    "gsys_alpha_test_func": ("gsys_alpha_test_func", COMPARE),
-    "gsys_display_face_type": ("gsys_render_state_display_face", {"both": "0", "front": "1", "back": "2", "none": "3"}),
-    "gsys_renderstate": ("gsys_render_state_mode", {"opaque": "0", "mask": "1", "translucent": "2", "custom": "3"}),
+    "gsys_alpha_test_enable": ("gsys_alpha_test_enable", {"true": "1"}, "0"),
+    "gsys_alpha_test_func": ("gsys_alpha_test_func", COMPARE, "4"),
+    "gsys_display_face_type": ("gsys_render_state_display_face", {"both": "0", "front": "1", "back": "2", "none": "3"}, "1"),
+    "gsys_renderstate": ("gsys_render_state_mode", {"opaque": "0", "mask": "1", "translucent": "2", "custom": "3"}, "0"),
+    "gsys_pass": ("gsys_pass", {"seal": "1", "xlu_water": "2", "reduced_buffer": "3"}, "0"),
 }
 
 
@@ -320,7 +322,7 @@ def read_bfres(path, romfs, names):
                 opts[name] = str((b.u32(bits + 4 * (j // 32)) >> (j % 32)) & 1) if j < nb else b.str(b.u64(strs + 8 * (j - nb)))
             rec["options"] = opts
             ri = render_infos(b, f, refl)
-            rec["render"] = {k: v for k, v in ri.items() if k.startswith("gsys_") and (k in {r for r, _ in RULES.values()}
+            rec["render"] = {k: v for k, v in ri.items() if k.startswith("gsys_") and (k in {r for r, _, _ in RULES.values()}
                                                                                     or k in ("gsys_pass", "gsys_meshlet_override"))}
             # (the fixed-function state a pipeline needs: blend, depth, cull, alpha test, polygon offset)
             rec["state"] = {k: v for k, v in ri.items() if any(t in k for t in ("render_state", "depth_test", "color_blend",
@@ -444,10 +446,10 @@ def resolve(rec, shaders, textures):
     for sm in sms:
         gsys = [n for n, o in sm.options.items() if o[0] == "static" and n.startswith("gsys_")]
         values, ruled = dict(rec["options"]), []
-        for opt, (info, table) in RULES.items():
+        for opt, (info, table, default) in RULES.items():
             v = rec["render"].get(info)
-            if opt in sm.options and v and v[0] in table:
-                values[opt] = table[v[0]]
+            if opt in sm.options:
+                values[opt] = table.get(v[0], default) if v else default
                 ruled.append(opt)
         exact, b = sm.match(values, [g for g in gsys if g not in ruled])
         loose, _ = sm.match(rec["options"], gsys)

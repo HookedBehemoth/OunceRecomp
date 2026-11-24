@@ -102,8 +102,8 @@ model_resource_setup 0x804558a0
 
    - `seal` and `xlu_water` also change the mode byte at `+0x88`, and `seal` sets display-face bit 2. Neither touches the
      bits read above. **C**
-   - The string `"nequal"` is the game's. `tools/shadercensus/shadermap.py` RULES spell it `"notequal"`, and leave
-     `gsys_pass` and the absent defaults free.
+   - The string `"nequal"` is the game's. `tools/shadercensus/shadermap.py` RULES now follow this table: `nequal`,
+     `gsys_pass`, and the absent-value defaults. Before, they spelled it `"notequal"` and left those free.
 4. `gsys_enable_color_buffer` and `gsys_gbuffer_after_fx` are **not** overridden. They come from the material's options or
    the defaults.
    - `model_material_shader_setup` only *reads* such options (table 0x84c27090: `enable_color_buffer`,
@@ -247,31 +247,46 @@ def program(sets, shape, mat, slot):           # sets: [(k, sm)] in k order, the
     return None
 ```
 
-A ready-to-run version for the `model` set alone is in this session's scratchpad. It is not in the repo: the task allowed
-only this file. Rebuilding it from the pseudocode takes about 80 lines.
+`tools/dump/program_select.py` implements this on bfsha.py and bfres.py:
+- `select <bfres> [--material] [--slot] [--weight]` gives the set and program index per slot;
+- `check` reruns the all-models coverage;
+- `drawn <log> --models <list>` checks a draw log.
+
+It leaves the `gsys_meshlet_*` dynamic options of the override sets free, because their source (shape resource
+`+0x6a0`) is runtime data. It does not model the `_override` set (k 0).
 
 ## 6. Validation
 
 **Done offline, files only.** Every `Model/*.bfres.zs` of the romfs (animation files excluded) was checked:
 23,393 shapes whose material is `Model/model`.
 - Static key built as in 3.2, with nothing left free: **23,352 found an exact range; 41 found none**.
-- Every hit resolved all slots except 10 and 17 to a program; 3 shapes had no program for their `gsys_weight`.
+- Every hit resolved all slots except 10 and 17 to a program.
+  - For 3 shapes the skin count is not a `gsys_weight` choice. The game ignores such a value, so it keeps the default
+    weight `-1`, and that has programs.
 - The misses are 1-3 options off. Typical ones are an option the material leaves at its default where the archive has no
   such combination, e.g. `o_enable_bake_texture`, `o_far_material`, `o_replace_albedo_select`.
   - They would get no program in the game either, unless a gap below changes their options.
 - The earlier `match_programs.py` "exact (defaults) = 0" result came from leaving out the gsys overrides and the dynamic
   words.
 
-**Against what the game drew (data that exists).**
-- `work/runs/m6h_ps2_k/log.txt` (Kokiri, `debug.drawlog`) has 2,414 draws with each draw's stage code keys (`codes
-  vs/fs`, `ms/ts`): 266 distinct pairs. `m6h_ps2_hf` and `m6h_ps3_mk` are other scenes.
-- `tools/shadercensus/shadermap.py map` writes each program's stage code keys (`programs.jsonl`), and its `check`
-  compares a drawlog with predicted sets. `work/shadermap/` does not exist yet; make it with `map`.
-- To validate: predict per Kokiri model the programs of slots {0, 1, 7, 8, 9, ...} with section 5, map them to code-key
-  pairs, and require every drawn `Model` pair to be predicted. Replace shadermap's `resolve` RULES with 3.2, which fixes
-  `nequal`, `gsys_pass` and the absent defaults.
-- Code pairs are not unique per program: 2,902 vertex and 9,075 fragment binaries serve 23,346 programs. So this checks
-  set membership.
+**Against what the game drew: done** (`program_select.py drawn`).
+- Inputs:
+  - the Kokiri draw log `work/oot/runs/manifest/log.txt` (`debug.drawlog=1500`, 1,993 draws);
+  - pass_manifest.py's code-key index `work/graphics/manifest/reflect/index.json`;
+  - the models: `shadermap.py scene` over `Banc/KokiriForest/KokiriForest_Child_*.bcett.byml.zs` (367 models), plus
+    `Player_Child`, `Player_Child_Op` and `Npc_Navi`, which the placement files do not name.
+- That gives 1,071 Model shapes and 2,772 predicted programs.
+- The log holds 95 distinct drawn programs whose stages are Model-archive binaries: 87 `model`, 8
+  `model_meshlet_taskmesh_override`.
+- **All 95 are in the predicted set.**
+  - Without Player and Navi, 28 missed. The nearest materials differed in many options, i.e. other models.
+  - With Player but not Navi, 3 missed: Navi's `Mt_Body` and `Mt_Wings`, found by their exact static keys.
+- **One to one: 52 of the 95.**
+  - The drawn binaries are shared by exactly one predicted program.
+  - For the other 43, 2 to 184 predicted programs share the same binaries, so code keys cannot tell them apart.
+  - The draw log names no material, so draw -> material -> index cannot be compared directly.
+- The other drawn programs: 40 belong to other archives (Foliage, TerrainGround, MergeShader), and 61 to no archive
+  (agl and gsys sharcb, effects).
 
 **For an exact per-program check (data that does not exist yet).**
 - A load-time log of `(shading model, program index)` per `g3d_shader_program_update` 0x814f1f50 call. x0 is the
