@@ -828,9 +828,9 @@
       {
        "offset": 0,
        "type": "float3",
-       "name": "dir0_view",
-       "conf": "I",
-       "note": "FS lights with -m5"
+       "name": "dir0_world_travel",
+       "conf": "C",
+       "note": "L = -m5, world space"
       }
      ]
     },
@@ -964,6 +964,20 @@
        "name": "max_lights_per_tile",
        "conf": "C",
        "note": "env 0x710"
+      },
+      {
+       "offset": 640,
+       "type": "float3",
+       "name": "hemi_sky_color",
+       "conf": "C",
+       "note": "env 0x490; lerp by 0.5+0.5*N.y"
+      },
+      {
+       "offset": 656,
+       "type": "float3",
+       "name": "hemi_ground_color",
+       "conf": "C",
+       "note": "env 0x4a0"
       }
      ]
     }
@@ -1197,6 +1211,224 @@
     1.0
    ],
    "0x478": 1.0
+  }
+ },
+ "system_textures": {
+  "source": "name table g_84c274d0 (slot i = name i), bound by draw_material_bind for i<30; types from the translator over Model/model stages",
+  "slots": [
+   {
+    "slot": 0,
+    "name": "gsys_depth_shadow",
+    "type": null,
+    "neutral": "R32F 1.0"
+   },
+   {
+    "slot": 1,
+    "name": "gsys_depth_shadow_cascade",
+    "type": "2DArray_compare",
+    "neutral": "D32 1.0 x4 layers (compare ALWAYS, unverified)"
+   },
+   {
+    "slot": 2,
+    "name": "gsys_depth_shadow_half",
+    "type": "3D",
+    "neutral": "zero"
+   },
+   {
+    "slot": 3,
+    "name": "gsys_depth_shadow_quarter",
+    "type": "2D",
+    "neutral": "1.0"
+   },
+   {
+    "slot": 4,
+    "name": "gsys_static_depth_shadow",
+    "type": "2D",
+    "neutral": "R32F 1.0 (not shadowed)"
+   },
+   {
+    "slot": 5,
+    "name": "gsys_shadow_prepass",
+    "type": "2D",
+    "neutral": "white (lit)"
+   },
+   {
+    "slot": 6,
+    "name": "gsys_light_prepass",
+    "type": null,
+    "neutral": "black"
+   },
+   {
+    "slot": 7,
+    "name": "gsys_projection0",
+    "type": "2D",
+    "neutral": "any (m6=0)"
+   },
+   {
+    "slot": 8,
+    "name": "gsys_projection1",
+    "type": "2D",
+    "neutral": "any (m6=0)"
+   },
+   {
+    "slot": 9,
+    "name": "gsys_gbuffer_albedo",
+    "type": "2D",
+    "neutral": "RGBA32F zero (no water volume)"
+   },
+   {
+    "slot": 10,
+    "name": "gsys_gbuffer_normal",
+    "type": "2D",
+    "neutral": "(0.5,0.5,1,0)"
+   },
+   {
+    "slot": 11,
+    "name": "gsys_gbuffer_emission",
+    "type": "3D",
+    "neutral": "zero"
+   },
+   {
+    "slot": 12,
+    "name": "gsys_gbuffer_material_id",
+    "type": "3D",
+    "neutral": "zero (env 1200-1212 = 0)"
+   },
+   {
+    "slot": 13,
+    "name": "gsys_gbuffer_shadow",
+    "type": "2D",
+    "neutral": "white / 1.0"
+   },
+   {
+    "slot": 14,
+    "name": "gsys_dynamic_reflection",
+    "type": "2D",
+    "neutral": "black"
+   },
+   {
+    "slot": 15,
+    "name": "gsys_local_reflection",
+    "type": null,
+    "neutral": "black"
+   },
+   {
+    "slot": 16,
+    "name": "gsys_ssao",
+    "type": null,
+    "neutral": "white"
+   },
+   {
+    "slot": 17,
+    "name": "gsys_sssss",
+    "type": "2D",
+    "neutral": "black"
+   },
+   {
+    "slot": 18,
+    "name": "gsys_color_buffer",
+    "type": "2D",
+    "neutral": "black"
+   },
+   {
+    "slot": 19,
+    "name": "gsys_depth_buffer",
+    "type": "2D",
+    "neutral": "R32F 1.0"
+   },
+   {
+    "slot": 20,
+    "name": "gsys_normalized_linear_depth",
+    "type": "2D",
+    "neutral": "R32F 1.0"
+   },
+   {
+    "slot": 21,
+    "name": "gsys_half_normalized_linear_depth",
+    "type": null,
+    "neutral": "R32F 1.0"
+   },
+   {
+    "slot": 22,
+    "name": "gsys_cube_map",
+    "type": "Cube",
+    "neutral": "black cube (no IBL)"
+   },
+   {
+    "slot": 23,
+    "name": "gsys_normal_modify",
+    "type": "2D",
+    "neutral": "zero"
+   },
+   {
+    "slot": 24,
+    "name": "gsys_user0",
+    "type": null,
+    "neutral": "zero"
+   },
+   {
+    "slot": 25,
+    "name": "gsys_user1",
+    "type": "3D",
+    "neutral": "zero"
+   },
+   {
+    "slot": 26,
+    "name": "gsys_user2",
+    "type": "2DArray",
+    "neutral": "zero"
+   },
+   {
+    "slot": 27,
+    "name": "gsys_user3",
+    "type": "3D",
+    "neutral": "zero"
+   },
+   {
+    "slot": 28,
+    "name": "gsys_user4",
+    "type": null,
+    "neutral": "zero"
+   },
+   {
+    "slot": 29,
+    "name": "gsys_user5",
+    "type": "2D",
+    "neutral": "zero"
+   }
+  ]
+ },
+ "must_fill": {
+  "note": "one sun + constant ambient, no fog, no GI; see blocks-environment.md",
+  "context": {
+   "0x000": "view 3x4",
+   "0x030": "view_proj",
+   "0x070": "proj",
+   "0x0b0": "inv_view",
+   "0x0e0": "m1 depth scalars",
+   "0x120": "m2 render/output size",
+   "0x290": "m6 = 0",
+   "0x400": "m12 = (1,4,1,1) with black cube",
+   "0x940": "m21 defaults"
+  },
+  "environment": {
+   "0x040": "m2[0].dir = sun travel dir (world)",
+   "0x04c": "sun intensity",
+   "0x050": "sun colour*intensity",
+   "0x060": "same",
+   "0x170": "sun travel dir (world) C",
+   "0x384": "0 (probe SH weight)",
+   "0x3c8..0x3f0": "distance fades: scale 0",
+   "0x440": "0",
+   "0x444": "0",
+   "0x490": "sky ambient RGB",
+   "0x4a0": "ground ambient RGB",
+   "0x610": "cube mip count-1",
+   "0x710": "u32 0 (no local lights)"
+  },
+  "storage": {
+   "gsys_view_proj_data": "zeros (tile lists)",
+   "gsys_user1": "192 B zeros (probe SH, I)"
   }
  }
 }

@@ -59,7 +59,7 @@ offsets (the vertex stages, 1,535, are noted where they read).
 | 2 | 0x040 | 2 x 0x30 | raw | env_write | **directional lights** 0 and 1 (type `g_84caa4b8`), below | FS 0x40 (1,250), 0x50 (8,653), 0x70-0x8c (2,367); VS 0x50 |
 | 3 | 0x0a0 | 4 x 0x30 | raw | env_write | 4 range-based entries (type `g_84caa4c8`), each a blend of two objects by a weight, below **W** | none |
 | 4 | 0x160 | 0x0c | float3 | env_write | the hemisphere vector (`obj+0x198`) **W** | none |
-| 5 | 0x170 | 0x0c | float3 | env_write | directional light 0's second per-view vector (`[obj+0x1e0][view]`); the fragment shader lights with `-m5` against view-space normals, so it is the view-space direction (I) | FS 8,647 |
+| 5 | 0x170 | 0x0c | float3 | env_write | directional light 0's second per-view vector (`[obj+0x1e0][view]`): the **world-space direction the light travels**; the fragment shader lights with `L = -m5` against world-space normals **C** | FS 8,647 |
 | 6 | 0x180 | 0x0c | float3 | env_write | the same for directional light 1 | none (VS 11) |
 | 7 | 0x190 | 0x60 | float4[6] | none found | | none |
 | 8 | 0x1f0 | 0x20 | raw | env_write | 32 bytes from the global `[g_84ca2bc8]+0x1a68` **W** | none |
@@ -137,67 +137,139 @@ The struct's defaults (`f_80dd9970`, offsets in the struct, env = +0x210):
 | 0x180-0x18c | m6, directional light 1's view vector |
 | 0x2a0-0x2ac, 0x490-0x4bc, 0x730-0x7a0 | the procedural struct's +0x90, +0x280..+0x2ac and +0x520..+0x590: time-of-day colours and wind (I) |
 
-## Neutral values for a blank scene
+## The light direction: world space, the direction the light travels
 
-The zoo can light a model with one sun and a constant ambient:
+The fragment shader of the common opaque program (`db42548a80196b9a`, program 22248) lights in **world space**:
+
+- **The normal.** It takes the view-space normal from the vertex stage and turns it back with the camera block's
+  inverse view rows (c3 0xb0, 0xc0, 0xd0).
+- **The light.** It builds `L = -m5` and `H = normalize(V + L)`, then computes `NdotL = saturate(dot(N, -m5))`
+  (IR lines 2128-2170).
+
+So m5 is the **world-space direction the light travels**: a sun straight overhead gives m5 = (0, -1, 0). **C**
+(shader). The writer fills m5 from the light's second per-view array (`[obj+0x1e0][view]`). m2[0].dir comes from the
+first array (`[obj+0x1d0]`) and is read by only 1,250 programs; give it the same vector (I).
+
+## What a static opaque model reads: the "must fill" list
+
+The list is ranked by how many of the 9,042 Model/model fragment stages read each range (the constant-offset scan).
+The roles come from the decompiled IR of `db42548a80196b9a` and `bb83f8098cd9dd77`. Anything not listed can be zero.
+
+| Rank | Block, offset | Reads | Role | Value for one sun + constant ambient, no fog, no GI |
+|---|---|---|---|---|
+| 1 | c3 0x00-0x30 | 8,938 | view 3x4 | camera |
+| 2 | c3 0xa0-0xe0 | 8,812 | projection row 3; inverse view | camera |
+| 3 | c3 0x128, 0x12c | 8,808 | 1/render size (screen UV) | 1/w, 1/h |
+| 4 | c6 0x50-0x5c | 8,653 | sun colour × intensity (light 0, +0x10) | sun RGB × intensity |
+| 5 | c6 0x170-0x17c | 8,647 | m5, the sun's direction of travel (world) | normalize(sun direction of travel) |
+| 6 | c3 0x230-0x298 | 8,504 | m5 projection matrices, m6 projection strengths: `shadow = sat((-z - c6[976]) * c6[980]) * m6.x * (1 - proj0.x) + m6.y * (1 - proj1.x)` **C** | **m6 = 0** (then the matrices and textures do not matter) |
+| 7 | c6 0x3c8-0x3f0 (968-1004) | 8,504 | distance ranges on the view depth: `saturate((-z - start) * scale)`, and `(end - start)` | scale 0, start 1e30 (I: the sign of what each fade does is unchecked) |
+| 8 | c6 0x408-0x44c | 7,634 | 0x440 (1088): the blend of hemisphere and probe ambient against cube diffuse; 0x444 (1092): a factor `1 + x * c` | 0x440 = 0, 0x444 = 0 |
+| 9 | c3 0x400 | 7,504 | m12: cube decode scale | 1 with a black cube, or the game's 1024/4 with a real cube |
+| 10 | c6 0x610 | 7,502 | cube LOD scale **C** | mip count - 1 |
+| 11 | c3 0x940-0x974 | 6,540 | m21 cluster grid | the defaults (below) |
+| 12 | c6 0x700-0x714 | 6,417 | 0x710: maximum lights per tile; 0x700-0x70c: ranges and scales | 0x710 = 0; the rest 0 |
+| 13 | c6 0x370-0x39c | 4,859 | 884: a floor (max) on a sampled pair; 888: a scale; 892: a bias before a saturate; 900 (0x384): the weight of the probe SH | 884 = 0, 888 = 0, 892 = 0, 900 = 0 |
+| 14 | c6 0x490-0x4ac | 4,810 | **hemisphere ambient**: `ambient = lerp(c6[0x4a0..0x4a8], c6[0x490..0x498], 0.5 + 0.5*N.y)`, times albedo **C** (form) | both = the ambient colour (sky and ground) |
+| 15 | c6 0x4b0-0x4f8 | 4,272 | 1200-1212: the scale and offset of a 3D volume sample (slot 12); 1224, 1228: its weights; 1264: an offset | 0 (the sample is skipped when the program's volume flag is clear) |
+| 16 | c3 0x3040-0x31b0 | 1,586-4,398 | m25 shadow block (cascades, static shadow) | 0, with the shadow textures as below |
+| 17 | c6 0x220-0x228 | 2,673 | sun into SH (`0.2820948 * c6[548]`, `* c6[544]` per channel) | 0 (I) |
+| 18 | c6 0x70-0x8c | 2,367 | directional light 1 (moon) | 0 |
+
+Two storage buffers matter too (the program's storage locations; driver bank c0 +0x510 + 16·loc):
+
+- **`gsys_view_proj_data`.** For programs with local lights, it holds the per-tile light lists the m21 grid indexes.
+  Bind zeros.
+- **`gsys_user1` (192 bytes, per draw).** The fragment stage reads +48, +64, +80, +96 (RGB float4s), and adds them to
+  the ambient SH with the weight c6 900. It is probe / GI lighting (I). Bind zeros, with c6 900 = 0.
+
+### "No local lights"
+
+- **The camera block's m21.** Use the defaults:
+  - +0x00 u32 1, 1; +0x08 0, 0; +0x10 0; +0x14 1; +0x18 1;
+  - +0x38 0.1; +0x40 1.0, 1.0; +0x48 u32 1, 1; +0x50 10000.0, 1.0; +0x58 1000.0, 1.0;
+  - zeros elsewhere.
+
+  That is a 1x1x1 grid with words_per_tile 0, so every fragment reads tile word 0 of `gsys_view_proj_data`.
+- **The count.** With zeros there, the count is 0.
+- **The clamp.** env 0x710 = 0 clamps any count to 0. The shader then computes `min(count, c6[0x710]) + 1` as its loop
+  bound (I: check that one pass with a zero light record adds nothing; a zero record has zero colour).
+
+### The rest of the environment
 
 | Part | Value |
 |---|---|
-| m2[0] | direction = the zoo's sun (world, I); +0x0c intensity; +0x10 and +0x20 = colour × intensity |
-| m5 | `view3x3 * sun_direction`: the vector the shader negates is the direction the light travels, so a light from above gives m5.y < 0 (I: check the sign on the first picture) |
+| m2[0] | direction = m5; +0x0c intensity; +0x10 and +0x20 = colour × intensity |
 | m2[1], m6 | zero |
 | m0, m1, m3, m4, m7, m8 | zero (the model stages do not read them) |
-| m9 | the struct's defaults, with the overrides below |
+| the rest of m9 | zero |
 
-The overrides in m9:
-
-- **No local lights:** 0x710 (u32) = 0. The 1x1x1 grid in the camera block, with a zero tile buffer, then reads no
-  light.
-- **No distance fog:** each (start, scale) pair at 968-1004 = (1e30, 0), which gives a factor of 0.
-- **Cube LOD:** 0x610 = the cube map's mip count - 1.
-- **Ambient:** 0x220/0x224 = 1 (I).
+c7: `p_dynamic_diffuse_ambient_intensity` and `p_dynamic_specular_ambient_intensity` scale the cube terms. With a
+black cube their value does not matter; set them to 1.
 
 ## The per-view system textures
 
-`draw_material_bind` (`f_8008fc00`) binds a table of 30 handles per view, filled by `f_80667d20`
-(engine-materials.md §5). The slot order in that table is not decoded here. The archive names each sampler a program
-takes. The table counts the Model/model programs (of 23,346) that sample each one, and gives a neutral substitute and
-what the shader then computes (I unless marked):
+### Slot order (C)
 
-| Sampler | Programs | What it is | Neutral substitute |
-|---|---|---|---|
-| `gsys_gbuffer_albedo` | 15,170 | G-buffer albedo, sampled at the fragment's screen UV (light pre-pass and forward materials) | the scene's own albedo target, or 1x1 mid-grey |
-| `gsys_projection0` / `1` | 14,923 | projection textures (cloud or projector shadows), sampled `.x` at m5's projective UV **C** | 1x1 white R8: a factor of 1 |
-| `gsys_cube_map` | 12,813 | the environment cube for IBL, sampled with an explicit LOD (env 0x610), decoded with the camera block's m12 **C** | a 1x1x6 cube of the ambient colour |
-| `gsys_static_depth_shadow` | 8,413 | the baked static shadow map | 1x1 depth = far (a compare result of lit) |
-| `gsys_shadow_prepass` | 7,631 | the screen-space shadow mask of the shadow pre-pass | 1x1 white |
-| `gsys_normal_modify` | 6,949 | a screen-space normal-modification target | 1x1 (0.5, 0.5, 1) or zero, as the shader's decode expects (unchecked) |
-| `gsys_gbuffer_material_id` | 6,789 | G-buffer material id | 1x1 zero |
-| `gsys_depth_shadow_cascade` | 5,309 | the sun cascades (array) | 1x1x4 depth = far |
-| `gsys_depth_buffer` | 4,697 | the scene depth | the zoo's depth, or 1x1 far |
-| `gsys_gbuffer_emission` | 3,030 | G-buffer emission | 1x1 black |
-| `gsys_depth_shadow_half` | 3,030 | half-resolution shadow | 1x1 far / white |
-| `gsys_user0`..`5` | 184-3,888 | per-pass user textures (terrain, deformable) | 1x1 zero |
-| `gsys_normalized_linear_depth` | 1,640 | linear depth, 0..1 | 1x1 1.0 |
-| `gsys_half_normalized_linear_depth` | | the same at half resolution | 1x1 1.0 |
-| `gsys_sssss` | 783 | screen-space subsurface scattering | 1x1 black |
-| `gsys_color_buffer` | 522 | a copy of the scene colour (refraction) | the zoo's colour copy, or 1x1 black |
-| `gsys_depth_shadow_quarter` | 270 | quarter-resolution shadow | 1x1 far / white |
-| `gsys_gbuffer_shadow` | 261 | G-buffer shadow | 1x1 white |
-| `gsys_dynamic_reflection` | 36 | dynamic reflection | 1x1 black |
-| `gsys_gbuffer_normal` | 12 | G-buffer normal | 1x1 (0.5, 0.5, 1) |
-| `gsys_light_prepass` | | light pre-pass accumulation | 1x1 black |
+- **The name table.** `g_84c274d0` holds 32 `{char*, u64 length}` entries.
+- **The location words.** The shading-model setup (the loop at `0x8017f178`, inside the function labelled
+  `vfx_boot_effect_setup`, a label that undersells it) matches each name against the program's sampler dictionary. It stores the program's
+  location (a byte per stage, `0xff` none) at `table+8+4*i`.
+- **The bind.** `draw_material_bind` loops over i = 0..29 (`cmp x21, #0x1e` at 0x800939ac) over the program's slot
+  mask, and binds the view's handle `table[view_ctx[+0x189+16*i]]` at that location (BindTexturesDeferred, 0x80093a98).
+- **The view's textures.** `system_texture_table_write` (`f_80667d20`) fills the handles from the view's 30 texture
+  objects at `ctx+0x20+8*i`.
 
-What a model draw then needs to be lit on a blank scene:
+So slot *i* is name *i* of this table. Names 30 and 31 (`gsys_lightmap_diffuse`, `gsys_lightmap_specular`) are matched
+but not bound by this loop.
 
-- a material whose program has fog and dynamic shadows on or off as the bfres says (the options are static in the
-  program);
-- the sun (m2[0], m5);
-- the ambient (cube map, env 0x220, c7 ambient intensities = 1);
-- every shadow texture at "lit" and both projection textures white.
+### What each slot is
 
-`bake0` and `bake1` (the material's own baked lighting maps) belong to the material, not to this table. A blank
-scene keeps the bfres's textures there.
+Types: the translator's descriptor for every system sampler, over 600 Model/model fragment stages and 600 vertex
+stages (`texinfo`, a scratch tool on `offline.h`). "cmp" means a depth-compare sampler (Dref).
+
+The **archive's names do not always match the use**. Slots 9, 11, 12 and 18 are used as below in the common opaque
+program `db42548a80196b9a`, whatever their names say. Bind by slot and by type, and choose the neutral value by the
+use.
+
+| i | Name | Type | Use in the common opaque FS | Neutral 1x1 substitute and its effect |
+|---|---|---|---|---|
+| 0 | `gsys_depth_shadow` | | | 2D R32F 1.0 |
+| 1 | `gsys_depth_shadow_cascade` | 2D array, cmp | sun cascades: Dref = `saturate(z)` from the cascade matrix; the result enters as `1 - r` | 4 layers D32 1.0, with the zoo's own compare sampler. Which compare value means lit is unchecked: compare ALWAYS gives r = 1; try that first |
+| 2 | `gsys_depth_shadow_half` | 3D (in these programs) | a volume | 1x1x1 zero |
+| 3 | `gsys_depth_shadow_quarter` | 2D | | R 1.0 |
+| 4 | `gsys_static_depth_shadow` | 2D, raw | `shadow = (saturate(z) > tex.x) ? 1 : 0`, then 1 skips the cascades **C** | R32F **1.0**: not shadowed |
+| 5 | `gsys_shadow_prepass` | 2D at the screen UV | `lit = min(1, x)`; .y and .w enter as `1 - v` occlusions **C** | **white**: lit, unoccluded |
+| 6 | `gsys_light_prepass` | 2D | | black |
+| 7 | `gsys_projection0` | 2D | `.x` at m5 rows 0-2; enters as `1 - x` times m6.x **C** | any; m6 = 0 |
+| 8 | `gsys_projection1` | 2D | the same with m5 rows 3-5 and m6.y **C** | any; m6 = 0 |
+| 9 | `gsys_gbuffer_albedo` | 2D at the screen UV | **water/volume depth**: .x and .y are depths compared with `-z` and `near`, .z a height (+ camera Y), .w a clamped thickness. With x = y = 0 no branch fires **C** (conditions) | RGBA32F **zero** |
+| 10 | `gsys_gbuffer_normal` | 2D (VS only) | | (0.5, 0.5, 1, 0) |
+| 11 | `gsys_gbuffer_emission` | 3D (in these programs) | a volume | 1x1x1 zero |
+| 12 | `gsys_gbuffer_material_id` | **3D** | a volume sampled at `view_pos * c6[1212] + c6[1200..1208]` under a program flag (irradiance or fog volume, I) | 1x1x1 zero; env 1200-1212 = 0 |
+| 13 | `gsys_gbuffer_shadow` | 2D (cmp in some) | | white / D 1.0 |
+| 14 | `gsys_dynamic_reflection` | 2D | | black |
+| 15 | `gsys_local_reflection` | | | black |
+| 16 | `gsys_ssao` | | | white |
+| 17 | `gsys_sssss` | 2D (VS) | | black |
+| 18 | `gsys_color_buffer` | 2D | colour copy (refraction) | black |
+| 19 | `gsys_depth_buffer` | 2D | scene depth | the zoo's depth, or R32F 1.0 |
+| 20 | `gsys_normalized_linear_depth` | 2D (cmp in a few) | linear depth 0..1 | R32F 1.0 |
+| 21 | `gsys_half_normalized_linear_depth` | | | R32F 1.0 |
+| 22 | `gsys_cube_map` | **cube** | IBL: `textureLod(cube, R, rough * c6[0x610]) * exp2(a * m12.y) * m12.x`, diffuse and specular **C** | 6 faces **black**: no IBL. Ambient then comes from the hemisphere colours (c6 0x490/0x4a0) |
+| 23 | `gsys_normal_modify` | 2D at the screen UV | `max(x, y)` floored by c6[884], then + c6[892]; z * 2π an angle; w * c5[808] | zero |
+| 24 | `gsys_user0` | 2D | | zero |
+| 25 | `gsys_user1` | 3D | | 1x1x1 zero |
+| 26 | `gsys_user2` | 2D array | | zero |
+| 27 | `gsys_user3` | 3D | | 1x1x1 zero |
+| 28 | `gsys_user4` | | | zero |
+| 29 | `gsys_user5` | 2D | | zero |
+
+- **Locations against slots.** A program's sampler *location* (its c2 word `0x20+8*loc`) is not the slot: the bind
+  maps slot *i* to the location of the program's sampler named *i*. `db42548a` has `gsys_shadow_prepass` (slot 5) at
+  location 18.
+- **Formats and samplers.** The game's own formats and samplers per slot are not decoded. The view's texture objects
+  carry them (`+0x68` the texture id, `+0xf2` the sampler id, `+0xc0..+0xe6` the sampler parameters).
 
 ## Gaps
 
@@ -208,7 +280,7 @@ scene keeps the bfres's textures there.
   - `diag_env.c` names the environment parameter object `[[[0x84c9e740]]+0x1e8]+0xc98`.
 - The light classes' names (RTTI ids `g_84caa4b8`, `g_84caa4c0`, `g_84caa4c8`, `g_84cb5788`) and which asset fields
   feed `+0x128`, `+0x150`, `+0x178` and the per-view arrays.
-- m5's sign convention and the world/view split between m2.dir and m5, to be checked against a capture.
-- The slot index of each system texture in `f_80667d20`'s table, their formats and their samplers.
+- The system textures' own formats and samplers; whether a cascade compare result of 1 means lit.
+- The roles of the slots not used by the common program (0, 2, 3, 6, 10, 11, 13-17, 21, 24-29).
 - Sky blocks c12/c15 (`sky_inscatter_ubo_write`), skeleton palette details, the exposure record (`+0xc0`, 0x90 bytes)
   and `f_83485280`: not covered by this pass.

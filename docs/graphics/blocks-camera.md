@@ -113,7 +113,7 @@ every stage in the seed):
 | 3 | 0x140 | 0x10 | float4 | `job_scheduler` | four dynamic-resolution ratios `[r+0x3bdc]/[r+0x3bd8]` ... (current/maximum size, I) | FS, VS 0x140-0x14c |
 | 4 | 0x150 | 0xe0 | raw | camera_write memcpy (0x806dc6d8) | **last frame's m0**: the other copy's m0. On a cut, this frame's m0 **C** | none in Model FS/VS (TAA and velocity passes) |
 | 5 | 0x230 | 0x60 | float4[6] | `f_80426710` | two projective **view-space → texture** 3x4 matrices, rows `{u, v, w}`: rows 0-2 for `gsys_projection0`, rows 3-5 for `gsys_projection1`; the shader samples `.x` at `(u/w, v/w)` **C** | FS 8,504 |
-| 6 | 0x290 | 0x10 | float4 | `f_80426710` | projection texture parameters (scale, intensity, I) | FS 0x290-0x298 |
+| 6 | 0x290 | 0x10 | float4 | `f_80426710` | projection shadow weights: `shadow = sat((-z - c6[976]) * c6[980]) * m6.x * (1 - proj0.x) + m6.y * (1 - proj1.x)` **C** | FS 0x290-0x298 |
 | 7 | 0x2a0 | 0x100 | float4[16] | `f_80425950` | 4 sun-shadow cascade matrices: `cascade[i] * inverse(view)` (view space → light clip) **W** | none in Model FS (the deferred/shadow passes) |
 | 8 | 0x3a0 | 0x10 | float4 | `f_80425950` | cascade split distances (far of cascades 1-4, minus a bias `[+0x374]`) **W** | none in Model FS |
 | 9 | 0x3b0 | 0x08 | float2 | `f_80425950` | `{range/cascade_w, range/cascade_h}` (I) **W** | none in Model FS |
@@ -192,7 +192,7 @@ This is the light cluster's own 0x90 bytes, copied from `[view+0x2d8]+0x390`. Wi
 | +0x50 | 10000.0, 1.0 |
 | +0x58 | 1000.0, 1.0 |
 
-The fragment shader uses it to index `gsys_tile_buffer` (storage, c0 +0x510). **C** for the indexing form, I for the
+The fragment shader uses it to index the storage buffer at the program's first storage location (`gsys_view_proj_data` in the Model programs, c0 +0x510). **C** for the indexing form, I for the
 names:
 
 ```
@@ -203,7 +203,7 @@ word = tile * [+0x0c] + [+0x08]
 - `+0x2c` and `+0x30` scale the depth slice.
 - The count read from the tile is clamped by the environment's `+0x710`.
 
-**Neutral:** keep the defaults (a 1x1x1 grid) and bind a `gsys_tile_buffer` of zeros. No local light is then touched.
+**Neutral:** keep the defaults (a 1x1x1 grid) and bind that storage buffer as zeros, and set env 0x710 = 0. No local light is then touched.
 
 ### m22: frustum and depth (0x9d0, 0x240 bytes)
 
@@ -265,7 +265,7 @@ The fragment shader reads 0x3040-0x31b0, for the static shadow and cascade sampl
 | m0, m1, m2, m4, m22 | from the zoo's camera: m4 = m0 (no motion) |
 | m3 | (1, 1, 1, 1) |
 | m5 | rows `(0,0,0,0.5), (0,0,0,0.5), (0,0,0,1)`, with a 1x1 white `gsys_projection0/1`: the factor is 1 |
-| m6 | `(1, 1, 1, 1)` (I) |
+| m6 | `(0, 0, 0, 0)`: m6.x and m6.y weight the two projection shadows, so 0 turns them off **C** |
 | m7 | an identity-like projection that puts every point inside the cascade |
 | m8 | splits far beyond the scene |
 | m12 | (1024, 4, 1, 1) as the game's default, with a cube map that decodes to the wanted ambient (or black) |
