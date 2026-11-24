@@ -88,13 +88,13 @@ std::vector<uint32_t> static_key(const ShadingModel& sm, const Material& mat) {
     return key;
 }
 
-bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_count, int slot, Selection& out) {
+bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_count, int slot, Selection& out, bool base_only) {
     if (!mat.assign || slot < 0 || slot >= SLOT_COUNT) return false;
     const std::string& base = mat.assign->model;
     std::vector<const ShadingModel*> sets;
     const std::string ov = mat.info_string("gsys_meshlet_override");
     const char* ov_fmt = ov == "mesh" || ov == "computemesh" ? "_meshlet_mesh_override" : ov == "taskmesh" ? "_meshlet_taskmesh_override" : nullptr;
-    if (ov_fmt)
+    if (ov_fmt && !base_only)
         if (const ShadingModel* m = archive.model(base + ov_fmt)) sets.push_back(m);
     if (const ShadingModel* m = archive.model(base)) sets.push_back(m);
     if (sets.empty()) return false;

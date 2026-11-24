@@ -10,6 +10,7 @@
 
 #include <vulkan/utility/vk_format_utils.h>
 
+#include "meshlet.h"
 #include "select.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 
@@ -284,7 +285,7 @@ int GpuModel::texture(Assets& assets, const std::string& tname, LoadStats& st) {
         fits = d.mips_at[m].offset <= raw.size() && bytes <= raw.size() - d.mips_at[m].offset;
     }
     if (!fits) {
-        st.textures_missing++;   // (counted with the missing ones: the sampler reads the neutral white)
+        st.textures_missing++;   // (counted with the missing ones: the sampler reads the neutral Gray2D)
         st.missing_textures.push_back(tname + " (mips)");
         st.notes.push_back("texture " + tname + ": its mips are larger than its data");
         dev_->free_image(t.image), dev_->free_buffer(staging);
@@ -346,10 +347,61 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         palette.insert(palette.end(), e.begin(), e.end());
     }
 
+    // (meshlet shapes: LOD 0 decoded to triangles (meshlet.h), appended to the file's bytes as a float vertex buffer and
+    // u32 indices; their vertex buffer and mesh records are made here)
     t0 = clk::now();
-    if (!dev.make_buffer(res_.bytes().size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, data))
+    bytes_ = res_.bytes();
+    struct Decoded {
+        VertexBuffer vb;
+        Mesh mesh;
+        std::string error;
+    };
+    std::vector<Decoded> decoded(m.shapes.size());
+    for (uint32_t si = 0; si < m.shapes.size(); si++) {
+        const Shape& sh = m.shapes[si];
+        if (!sh.encoded) continue;
+        Decoded& dc = decoded[si];
+        MeshletGeometry g;
+        if (!sh.meshlet_size) {
+            dc.error = "no meshlet blob";
+            continue;
+        }
+        if (!decode_meshlets(res_.bytes().data(), res_.bytes().size(), sh.meshlet_off, sh.meshlet_size, g, dc.error)) continue;
+        const Material& mat = m.materials.at(sh.material);
+        bytes_.resize((bytes_.size() + 63) / 64 * 64);
+        const uint64_t voff = bytes_.size();
+        bytes_.resize(voff + g.vertices.size() * 4);
+        std::memcpy(bytes_.data() + voff, g.vertices.data(), g.vertices.size() * 4);
+        bytes_.resize((bytes_.size() + 63) / 64 * 64);
+        const uint64_t ioff = bytes_.size();
+        bytes_.resize(ioff + g.indices.size() * 4);
+        std::memcpy(bytes_.data() + ioff, g.indices.data(), g.indices.size() * 4);
+        dc.vb.vertex_count = g.vertex_count;
+        dc.vb.bufs.push_back({(uint32_t)(g.vertices.size() * 4), g.stride, voff});
+        for (int a = 0; a < ML_COUNT; a++) {
+            if (g.offset[a] < 0) continue;
+            auto it = mat.attrib_assign.find(meshlet_attr_name(a));   // (named as the material assigns it)
+            if (it == mat.attrib_assign.end()) continue;
+            VertexAttr va;
+            va.name = it->second;
+            va.type = g.components[a] == 2 ? 0x17 : g.components[a] == 3 ? 0x18 : 0x19, va.variant = 5;   // (float)
+            va.offset = (uint16_t)g.offset[a], va.buffer = 0;
+            dc.vb.attrs.push_back(va);
+        }
+        dc.mesh.primitive = 3, dc.mesh.index_format = 2, dc.mesh.index_count = (uint32_t)g.indices.size();
+        dc.mesh.index_off = ioff, dc.mesh.index_size = (uint32_t)(g.indices.size() * 4);
+        char line[200];
+        std::snprintf(line, sizeof line, "shape %s: meshlets decoded: mask %#x, %u meshlets, %u vertices, %zu triangles (LOD 0)",
+                      sh.name.c_str(), g.mask, g.meshlets, g.vertex_count, g.indices.size() / 3);
+        st.notes.push_back(line);
+        st.meshlet_shapes++;
+    }
+    st.meshlet_ms += ms_since(t0);
+
+    t0 = clk::now();
+    if (!dev.make_buffer(bytes_.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, data))
         return error = "no model buffer", false;
-    std::memcpy(data.map, res_.bytes().data(), res_.bytes().size());
+    std::memcpy(data.map, bytes_.data(), bytes_.size());
     st.upload_ms += ms_since(t0);
 
     bool have_box = false;
@@ -362,18 +414,19 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             st.skipped[why.substr(0, why.find(':'))]++;
             st.skipped_detail[why]++;
         };
-        if (sh.encoded || sh.meshes.empty()) { skip("meshlet geometry (not decoded)"); continue; }
+        if (sh.encoded && !decoded[si].error.empty()) { skip("meshlet geometry not decoded: " + decoded[si].error); continue; }
+        if (!sh.encoded && sh.meshes.empty()) { skip("no mesh"); continue; }
         if (!mat.assign) { skip("no shader assign"); continue; }
         if (no_xlu && mat.info_string("gsys_render_state_mode") == "translucent") { skip("translucent (--no-xlu)"); continue; }
         if (std::find(skip_shapes.begin(), skip_shapes.end(), sh.name) != skip_shapes.end()) { skip("named (--skip-shape)"); continue; }
-        const Mesh& mesh = sh.meshes[0];
+        const Mesh& mesh = sh.encoded ? decoded[si].mesh : sh.meshes[0];
         if (mesh.primitive != 3 || mesh.index_format > 2 || mesh.index_format == 0) { skip("not u16/u32 triangles"); continue; }
         t0 = clk::now();
         const Bfsha* arc = assets.archive(mat.assign->archive, error);
         st.archive_ms += ms_since(t0);
         if (!arc) { skip("no shader archive: " + mat.assign->archive); continue; }
         Selection sel;
-        if (!select_program(*arc, mat, sh.skin_count, slot, sel)) { skip("no program for the slot"); continue; }
+        if (!select_program(*arc, mat, sh.skin_count, slot, sel, sh.encoded)) { skip("no program for the slot"); continue; }
         Draw d;
         d.shape = si, d.model = sel.model, d.program = sel.programs[0];
         d.info = sel.model->program(d.program);
@@ -394,7 +447,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         }
 
         // (vertex fetch: per shader attribute, its location, the vertex attribute the material assigns to it)
-        const VertexBuffer& vb = m.vertex_buffers.at(sh.vertex_buffer);
+        const VertexBuffer& vb = sh.encoded ? decoded[si].vb : m.vertex_buffers.at(sh.vertex_buffer);
         std::string bad_format;
         for (const auto& [aname, loc] : d.model->attributes) {
             if (loc >= 16) continue;
@@ -417,7 +470,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         // (the geometry inside the file: the device has no robust buffer access, so an index or a vertex fetch past the
         // model buffer is an unchecked read that can fault the GPU; the box and _u0 loops below read vertex_count vertices)
         {
-            const std::vector<uint8_t>& file = res_.bytes();
+            const std::vector<uint8_t>& file = bytes_;
             const uint32_t isz = mesh.index_format == 1 ? 2 : 4;
             std::string bad;
             if (mesh.index_off > file.size() || (uint64_t)mesh.index_count * isz > file.size() - mesh.index_off) {
@@ -449,12 +502,12 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         float shape_lo[3] = {}, shape_hi[3] = {};
         if (const VertexFetch& p0 = d.fetch[0]; p0.present)   // (location 0 is _p0, the position)
             for (uint32_t v = 0; v < vb.vertex_count; v++) {
-                const uint8_t* at = res_.bytes().data() + p0.data_off + (uint64_t)v * p0.stride + p0.offset;
+                const uint8_t* at = bytes_.data() + p0.data_off + (uint64_t)v * p0.stride + p0.offset;
                 float local[3], pos[3];
                 if (!position_of(at, p0, local)) break;
                 const float* place = shape_world.data();
                 if (sh.skin_count == 1 && i0.present) {
-                    const uint8_t* ip = res_.bytes().data() + i0.data_off + (uint64_t)v * i0.stride + i0.offset;
+                    const uint8_t* ip = bytes_.data() + i0.data_off + (uint64_t)v * i0.stride + i0.offset;
                     const uint32_t idx = (i0.code >> 4 & 3) == 0 ? ip[0] : (uint32_t)ip[0] | ip[1] << 8;
                     if (12 * (idx + 1) <= palette.size()) place = palette.data() + 12 * idx;
                 }
@@ -482,7 +535,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                         std::memcpy(mtx, d.material.data() + bm.offset, 24);
             bool ok = true;
             for (uint32_t v = 0; v < vb.vertex_count && ok; v++) {
-                const uint8_t* at = res_.bytes().data() + u0.data_off + (uint64_t)v * u0.stride + u0.offset;
+                const uint8_t* at = bytes_.data() + u0.data_off + (uint64_t)v * u0.stride + u0.offset;
                 float uv[2];
                 ok = uv_of(at, u0, uv);
                 const float t[2] = {mtx[0] * uv[0] + mtx[2] * uv[1] + mtx[4], mtx[1] * uv[0] + mtx[3] * uv[1] + mtx[5]};
@@ -524,6 +577,9 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 continue;
             }
             d.sampler_image[s] = texture(assets, mat.textures[idx], st);
+            // (a texture the zoo has not got: the engine's Gray2D, which a name in neither Tex nor UnifyTex most likely
+            // resolves to (I, texture-fallback.md 2); also for one the zoo could not upload)
+            if (d.sampler_image[s] < 0) d.sampler_neutral[s] = 1 + (int)Neutral::Gray;
             if ((size_t)idx < mat.sampler_recs.size()) {
                 const VkSamplerCreateInfo sci = sampler_of(mat.sampler_recs[idx], dev);
                 d.sampler_id[s] = std::max(0, pool.add_sampler(sci));
@@ -588,6 +644,7 @@ void GpuModel::unload() {
     draws.clear();
     dev_->free_buffer(data);
     res_ = Bfres();
+    bytes_ = std::vector<uint8_t>();
     dev_ = nullptr;
 }
 

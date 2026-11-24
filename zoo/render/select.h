@@ -23,8 +23,9 @@ struct Selection {
     std::vector<uint32_t> programs;   // (one, or the candidates when free options remain)
 };
 
-/// The program for slot; false: none (the slot draws nothing). archive: the material's assign's archive, by name
-bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_count, int slot, Selection& out);
+/// The program for slot; false: none (the slot draws nothing). archive: the material's assign's archive, by name.
+/// base_only: only the "<model>" set, not the meshlet override sets (a meshlet shape the zoo decoded to triangles)
+bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_count, int slot, Selection& out, bool base_only = false);
 /// The static key the material gives a shading model (tests, logs)
 std::vector<uint32_t> static_key(const ShadingModel& sm, const Material& mat);
 

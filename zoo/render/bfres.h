@@ -40,8 +40,11 @@ struct Shape {
     uint32_t flags = 0;
     uint16_t material = 0, vertex_buffer = 0, bone = 0;
     uint8_t skin_count = 0;
-    bool encoded = false;   // (flag 0x10: meshlet geometry, not decoded)
+    bool encoded = false;   // (flag 0x10: meshlet geometry, meshlet.h decodes it)
     std::vector<Mesh> meshes;   // (LODs)
+    /// (an encoded shape's meshlet blob, from its meshlet mesh record: in the file, and its size)
+    uint64_t meshlet_off = 0;
+    uint32_t meshlet_size = 0;
 };
 struct ShaderParam {
     std::string name;

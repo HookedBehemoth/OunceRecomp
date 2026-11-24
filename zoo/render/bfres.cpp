@@ -158,7 +158,19 @@ void Bfres::shape(Reader r, Shape& sh) {
     sh.skin_count = r.u8();
     const uint8_t nmesh = r.u8();
     sh.encoded = sh.flags & 0x10;
-    if (sh.encoded) return;   // (meshlet geometry: another mesh record, not decoded)
+    if (sh.encoded) {
+        // (the meshlet mesh record, 0x50: u64 ?, runtime buffer, size record (u32 size, u32 alignment), u64 blob offset
+        // in the GPU data, u32 triangles per LOD, u32 meshlets per LOD, ..., u8 1, u8 LOD count; docs/graphics/meshlets.md)
+        if (!meshes) return;
+        Reader me = file_.at(meshes);
+        me.ptr(), me.ptr();
+        const uint64_t size_at = me.ptr(), off_at = me.ptr();
+        if (!size_at || !off_at) return;
+        sh.meshlet_size = file_.at(size_at).u32();
+        sh.meshlet_off = gpu_off_ + file_.at(off_at).u64();
+        if (sh.meshlet_off > b_.size() || sh.meshlet_size > b_.size() - sh.meshlet_off) sh.meshlet_size = 0;   // (past the file: not drawn)
+        return;
+    }
     for (uint8_t k = 0; k < nmesh; k++) {
         // (mesh 0x38: sub-meshes, memory pool, buffer, buffer-size pointer, u32 face-buffer offset, primitive, index
         // format, index count, first vertex, u16 sub-mesh count)

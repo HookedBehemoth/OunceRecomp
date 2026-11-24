@@ -53,8 +53,8 @@ struct Draw {
 };
 
 struct LoadStats {
-    double parse_ms = 0, archive_ms = 0, textures_ms = 0, translate_ms = 0, upload_ms = 0;
-    uint32_t shapes = 0, draws = 0, textures = 0, textures_missing = 0, textures_unified = 0, programs = 0, programs_cached = 0;
+    double parse_ms = 0, archive_ms = 0, textures_ms = 0, translate_ms = 0, upload_ms = 0, meshlet_ms = 0;
+    uint32_t shapes = 0, meshlet_shapes = 0, draws = 0, textures = 0, textures_missing = 0, textures_unified = 0, programs = 0, programs_cached = 0;
     std::vector<std::string> notes;   // (what was skipped and why)
     std::vector<std::string> missing_textures;   // (the textures counted in textures_missing, by name; "(mips)" after one
                                                  // whose data is shorter than its mips)
@@ -75,7 +75,7 @@ public:
     std::vector<std::string> skip_shapes;   // (a test: shapes skipped by name, --skip-shape)
     bool flat_normals = false;   // (a test: the material's normal maps (samplers _n*) replaced by a flat normal)
     std::vector<Draw> draws;
-    Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets)
+    Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets; then decoded meshlet shapes)
     float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
     /// The skeleton palette in bind pose (12 floats, a 3x4 row-major matrix, an entry: smooth entries the model's world
     /// matrix, rigid ones the model's world matrix times the bone's bind matrix; blocks-camera.md "Bind pose")
@@ -85,6 +85,7 @@ private:
     Device* dev_ = nullptr;
     Pool* pool_ = nullptr;
     Bfres res_;
+    std::vector<uint8_t> bytes_;   // (the file's bytes, then the decoded meshlet shapes' vertices and indices; = data)
     struct Tex {
         std::string name;
         Image image;
