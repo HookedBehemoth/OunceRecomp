@@ -1,0 +1,1202 @@
+{
+ "description": "Uniform block member layouts recovered from the game's agl::UniformBlock member lists (ubo_object_add_member). Offsets are bytes from the block start; field offsets are relative to their member. conf: C confirmed (writer + shader), W writer disassembly only, I inferred. See docs/graphics/blocks-camera.md and blocks-environment.md.",
+ "types": {
+  "1": "int",
+  "2": "uint",
+  "3": "float",
+  "4": "float2",
+  "5": "int2",
+  "6": "uint2",
+  "7": "float3 (align 16)",
+  "8": "float4",
+  "0x14": "raw bytes"
+ },
+ "blocks": [
+  {
+   "name": "gsys_context",
+   "slot": "c3 (vertex models)",
+   "declared_size": 13552,
+   "bound_size": 13568,
+   "layout_source": "f_80c57410 ubo_context_layout_init",
+   "members": [
+    {
+     "index": 0,
+     "type": "raw",
+     "count": 1,
+     "offset": 0,
+     "size": 224,
+     "name": "matrices",
+     "writer": "ubo_view_camera_write,ubo_view_pool_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float3x4",
+       "name": "view",
+       "conf": "C"
+      },
+      {
+       "offset": 48,
+       "type": "float4x4",
+       "name": "view_proj",
+       "conf": "C",
+       "note": "proj*view"
+      },
+      {
+       "offset": 112,
+       "type": "float4x4",
+       "name": "proj",
+       "conf": "C"
+      },
+      {
+       "offset": 176,
+       "type": "float3x4",
+       "name": "inv_view",
+       "conf": "C"
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "type": "raw",
+     "count": 1,
+     "offset": 224,
+     "size": 64,
+     "name": "depth_params",
+     "writer": "ubo_view_camera_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float",
+       "name": "near",
+       "conf": "W"
+      },
+      {
+       "offset": 4,
+       "type": "float",
+       "name": "far",
+       "conf": "W"
+      },
+      {
+       "offset": 8,
+       "type": "float",
+       "name": "near_over_far",
+       "conf": "W"
+      },
+      {
+       "offset": 12,
+       "type": "float",
+       "name": "one_minus_near_over_far",
+       "conf": "W"
+      },
+      {
+       "offset": 16,
+       "type": "float",
+       "name": "inv_far_minus_near",
+       "conf": "W",
+       "note": "1 if far==near"
+      },
+      {
+       "offset": 20,
+       "type": "float",
+       "name": "near_over_far_minus_near",
+       "conf": "W"
+      },
+      {
+       "offset": 24,
+       "type": "float",
+       "name": "aspect",
+       "conf": "W"
+      },
+      {
+       "offset": 28,
+       "type": "float",
+       "name": "inv_aspect",
+       "conf": "W"
+      },
+      {
+       "offset": 32,
+       "type": "float",
+       "name": "far_minus_near",
+       "conf": "W"
+      },
+      {
+       "offset": 36,
+       "type": "float",
+       "name": "inv_one_minus_near_over_far",
+       "conf": "W"
+      },
+      {
+       "offset": 40,
+       "type": "float",
+       "name": "minus_one_or_inv_range",
+       "conf": "W",
+       "note": "-1 when g_84e9f6c0==0 else 1/(f-n)"
+      },
+      {
+       "offset": 44,
+       "type": "float",
+       "name": "inv_tan_half_fov_x",
+       "conf": "W"
+      },
+      {
+       "offset": 48,
+       "type": "float",
+       "name": "tan_half_fov_x",
+       "conf": "C",
+       "note": "aspect*tan(fovy/2)"
+      },
+      {
+       "offset": 52,
+       "type": "float",
+       "name": "tan_half_fov_y",
+       "conf": "C"
+      },
+      {
+       "offset": 56,
+       "type": "float",
+       "name": "fovy",
+       "conf": "W"
+      },
+      {
+       "offset": 60,
+       "type": "float",
+       "name": "inv_tan_half_fov_y",
+       "conf": "W"
+      }
+     ]
+    },
+    {
+     "index": 2,
+     "type": "raw",
+     "count": 1,
+     "offset": 288,
+     "size": 32,
+     "name": "target_size",
+     "writer": "ubo_target_size_write (f_8360e0a0), f_8035d6a0",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float2",
+       "name": "render_size",
+       "conf": "W"
+      },
+      {
+       "offset": 8,
+       "type": "float2",
+       "name": "inv_render_size",
+       "conf": "C",
+       "note": "FS: uv = fragcoord.xy * inv_render_size"
+      },
+      {
+       "offset": 16,
+       "type": "float2",
+       "name": "output_size",
+       "conf": "W"
+      },
+      {
+       "offset": 24,
+       "type": "float2",
+       "name": "inv_output_size",
+       "conf": "W"
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "type": "float4",
+     "count": 1,
+     "offset": 320,
+     "size": 16,
+     "name": "dynres_ratios",
+     "writer": "job_scheduler",
+     "fields": []
+    },
+    {
+     "index": 4,
+     "type": "raw",
+     "count": 1,
+     "offset": 336,
+     "size": 224,
+     "name": "prev_matrices",
+     "writer": "ubo_view_camera_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "raw",
+       "name": "prev_m0",
+       "conf": "C",
+       "note": "other copy's m0; this frame's on a cut (w1 bit0)"
+      }
+     ]
+    },
+    {
+     "index": 5,
+     "type": "float4",
+     "count": 6,
+     "offset": 560,
+     "size": 96,
+     "name": "projection_tex_matrices",
+     "writer": "ubo_projection_tex_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float4[3]",
+       "name": "projection0_uvw_rows",
+       "conf": "C",
+       "note": "view-space -> (u,v,w), sample .x at u/w,v/w"
+      },
+      {
+       "offset": 48,
+       "type": "float4[3]",
+       "name": "projection1_uvw_rows",
+       "conf": "C"
+      }
+     ]
+    },
+    {
+     "index": 6,
+     "type": "float4",
+     "count": 1,
+     "offset": 656,
+     "size": 16,
+     "name": "projection_tex_params",
+     "writer": "ubo_projection_tex_write",
+     "fields": []
+    },
+    {
+     "index": 7,
+     "type": "float4",
+     "count": 16,
+     "offset": 672,
+     "size": 256,
+     "name": "shadow_cascade_matrices",
+     "writer": "ubo_shadow_cascade_write",
+     "fields": []
+    },
+    {
+     "index": 8,
+     "type": "float4",
+     "count": 1,
+     "offset": 928,
+     "size": 16,
+     "name": "shadow_cascade_splits",
+     "writer": "ubo_shadow_cascade_write",
+     "fields": []
+    },
+    {
+     "index": 9,
+     "type": "float2",
+     "count": 1,
+     "offset": 944,
+     "size": 8,
+     "name": "shadow_texel_scale",
+     "writer": "ubo_shadow_cascade_write",
+     "fields": []
+    },
+    {
+     "index": 10,
+     "type": "float2",
+     "count": 1,
+     "offset": 952,
+     "size": 8,
+     "name": "shadow_fade",
+     "writer": "ubo_shadow_cascade_write",
+     "fields": []
+    },
+    {
+     "index": 11,
+     "type": "float4",
+     "count": 4,
+     "offset": 960,
+     "size": 64,
+     "name": "shadow_cascade_params",
+     "writer": "ubo_shadow_cascade_write",
+     "fields": []
+    },
+    {
+     "index": 12,
+     "type": "float4",
+     "count": 1,
+     "offset": 1024,
+     "size": 16,
+     "name": "cube_decode",
+     "writer": "ubo_cube_decode_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float",
+       "name": "cube_scale",
+       "conf": "C",
+       "note": "cube.rgb*exp2(x*cube_exp)*cube_scale; default 1024"
+      },
+      {
+       "offset": 4,
+       "type": "float",
+       "name": "cube_exp",
+       "conf": "C",
+       "note": "default 4"
+      },
+      {
+       "offset": 8,
+       "type": "float2",
+       "name": "one",
+       "conf": "W"
+      }
+     ]
+    },
+    {
+     "index": 13,
+     "type": "float4",
+     "count": 1,
+     "offset": 1040,
+     "size": 16,
+     "name": "unused_13",
+     "fields": []
+    },
+    {
+     "index": 14,
+     "type": "int2",
+     "count": 1,
+     "offset": 1056,
+     "size": 8,
+     "name": "view_index",
+     "writer": "ubo_model_scene_view_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "int",
+       "name": "view_flags_byte",
+       "conf": "W"
+      },
+      {
+       "offset": 4,
+       "type": "int",
+       "name": "view_index",
+       "conf": "W"
+      }
+     ]
+    },
+    {
+     "index": 15,
+     "type": "uint2",
+     "count": 1,
+     "offset": 1064,
+     "size": 8,
+     "name": "frame",
+     "writer": "job_scheduler",
+     "fields": []
+    },
+    {
+     "index": 16,
+     "type": "float4",
+     "count": 1,
+     "offset": 1072,
+     "size": 16,
+     "name": "channel_select",
+     "writer": "ubo_model_scene_view_write",
+     "fields": []
+    },
+    {
+     "index": 17,
+     "type": "float4",
+     "count": 52,
+     "offset": 1088,
+     "size": 832,
+     "name": "unused_17",
+     "fields": []
+    },
+    {
+     "index": 18,
+     "type": "raw",
+     "count": 1,
+     "offset": 1920,
+     "size": 64,
+     "name": "view_flags",
+     "writer": "ubo_view_camera_write,ubo_view_pool_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "uint",
+       "name": "flags",
+       "conf": "W",
+       "note": "((m&0xa)?0x40:0)|((m&5)!=0)|((m>>4)&0x3e)"
+      },
+      {
+       "offset": 4,
+       "type": "float",
+       "name": "view_2ec",
+       "conf": "W",
+       "note": "default 2.0"
+      }
+     ]
+    },
+    {
+     "index": 19,
+     "type": "raw",
+     "count": 1,
+     "offset": 1984,
+     "size": 352,
+     "name": "m19_default_identity",
+     "writer": "ubo_model_scene_view_write,f_8007b3c0",
+     "fields": []
+    },
+    {
+     "index": 20,
+     "type": "raw",
+     "count": 1,
+     "offset": 2336,
+     "size": 32,
+     "name": "unused_20",
+     "fields": []
+    },
+    {
+     "index": 21,
+     "type": "raw",
+     "count": 1,
+     "offset": 2368,
+     "size": 144,
+     "name": "light_cluster_grid",
+     "writer": "ubo_view_camera_write,ubo_model_scene_view_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "uint",
+       "name": "dim_y",
+       "conf": "I",
+       "note": "default 1"
+      },
+      {
+       "offset": 4,
+       "type": "uint",
+       "name": "stride_y",
+       "conf": "I",
+       "note": "default 1"
+      },
+      {
+       "offset": 8,
+       "type": "uint",
+       "name": "word_base",
+       "conf": "I",
+       "note": "default 0"
+      },
+      {
+       "offset": 12,
+       "type": "uint",
+       "name": "words_per_tile",
+       "conf": "I",
+       "note": "default 0"
+      },
+      {
+       "offset": 20,
+       "type": "uint",
+       "name": "dim_x",
+       "conf": "I",
+       "note": "default 1"
+      },
+      {
+       "offset": 24,
+       "type": "uint",
+       "name": "dim_z",
+       "conf": "I",
+       "note": "default 1"
+      },
+      {
+       "offset": 44,
+       "type": "float",
+       "name": "z_scale",
+       "conf": "I"
+      },
+      {
+       "offset": 48,
+       "type": "float",
+       "name": "z_bias",
+       "conf": "I"
+      },
+      {
+       "offset": 56,
+       "type": "float",
+       "name": "default_0p1",
+       "conf": "W"
+      },
+      {
+       "offset": 80,
+       "type": "float",
+       "name": "default_10000",
+       "conf": "W"
+      },
+      {
+       "offset": 88,
+       "type": "float",
+       "name": "default_1000",
+       "conf": "W"
+      }
+     ]
+    },
+    {
+     "index": 22,
+     "type": "raw",
+     "count": 1,
+     "offset": 2512,
+     "size": 576,
+     "name": "frustum_depth",
+     "writer": "ubo_view_camera_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float",
+       "name": "near",
+       "conf": "W"
+      },
+      {
+       "offset": 4,
+       "type": "float",
+       "name": "far",
+       "conf": "W"
+      },
+      {
+       "offset": 64,
+       "type": "float4[6]",
+       "name": "frustum_planes",
+       "conf": "W"
+      },
+      {
+       "offset": 160,
+       "type": "float4x4",
+       "name": "proj",
+       "conf": "W"
+      },
+      {
+       "offset": 224,
+       "type": "float4x4",
+       "name": "proj_b",
+       "conf": "W"
+      },
+      {
+       "offset": 288,
+       "type": "float4[8]",
+       "name": "frustum_corners",
+       "conf": "W",
+       "note": "xyz + 0"
+      },
+      {
+       "offset": 416,
+       "type": "float4x4",
+       "name": "view_68",
+       "conf": "W"
+      },
+      {
+       "offset": 512,
+       "type": "float",
+       "name": "lin_a",
+       "conf": "W"
+      },
+      {
+       "offset": 516,
+       "type": "float",
+       "name": "lin_b",
+       "conf": "W"
+      },
+      {
+       "offset": 544,
+       "type": "float",
+       "name": "near_times_far",
+       "conf": "W",
+       "note": "view_z = [0x220]/([0x200]+d*[0x204])"
+      }
+     ]
+    },
+    {
+     "index": 23,
+     "type": "raw",
+     "count": 1,
+     "offset": 3088,
+     "size": 9248,
+     "name": "occlusion_depth_grid",
+     "writer": "ubo_view_camera_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "uint2",
+       "name": "grid_header",
+       "conf": "W",
+       "note": "default (1,1)"
+      },
+      {
+       "offset": 8,
+       "type": "float2",
+       "name": "grid_scale",
+       "conf": "W",
+       "note": "default (1,1)"
+      }
+     ]
+    },
+    {
+     "index": 24,
+     "type": "raw",
+     "count": 1,
+     "offset": 12336,
+     "size": 16,
+     "name": "view_u64",
+     "writer": "ubo_view_camera_write",
+     "fields": []
+    },
+    {
+     "index": 25,
+     "type": "raw",
+     "count": 1,
+     "offset": 12352,
+     "size": 1200,
+     "name": "shadow_block",
+     "writer": "ubo_shadow_cascade_write,f_8049a790",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float4x4[4]",
+       "name": "cascade_matrices",
+       "conf": "W"
+      },
+      {
+       "offset": 256,
+       "type": "float4",
+       "name": "cascade_size",
+       "conf": "W",
+       "note": "w,h,1/w,1/h"
+      },
+      {
+       "offset": 272,
+       "type": "float4",
+       "name": "cascade_splits",
+       "conf": "W"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "gsys_environment",
+   "slot": "c6 (vertex models FS), c4 Foliage mesh",
+   "declared_size": 1824,
+   "bound_size": 16960,
+   "layout_source": "f_80c5b2b0 ubo_view_env_blocks_create (tail size from creation config)",
+   "members": [
+    {
+     "index": 0,
+     "type": "raw",
+     "count": 1,
+     "offset": 0,
+     "size": 16,
+     "name": "ambient_light",
+     "writer": "ubo_env_block_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float4",
+       "name": "color_x_intensity",
+       "conf": "W",
+       "note": "default (0,0,0,1)"
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "type": "raw",
+     "count": 1,
+     "offset": 16,
+     "size": 48,
+     "name": "hemisphere_light",
+     "writer": "ubo_env_block_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float4",
+       "name": "color_x_intensity",
+       "conf": "W"
+      },
+      {
+       "offset": 16,
+       "type": "float4",
+       "name": "color2_x_intensity",
+       "conf": "W"
+      },
+      {
+       "offset": 32,
+       "type": "float3",
+       "name": "per_view_vector",
+       "conf": "W"
+      }
+     ]
+    },
+    {
+     "index": 2,
+     "type": "raw",
+     "count": 2,
+     "offset": 64,
+     "size": 96,
+     "name": "directional_lights",
+     "writer": "ubo_env_block_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float3",
+       "name": "direction",
+       "conf": "W",
+       "note": "entry stride 0x30"
+      },
+      {
+       "offset": 12,
+       "type": "float",
+       "name": "intensity",
+       "conf": "W"
+      },
+      {
+       "offset": 16,
+       "type": "float4",
+       "name": "color_x_intensity",
+       "conf": "C"
+      },
+      {
+       "offset": 32,
+       "type": "float4",
+       "name": "color_x_intensity_b",
+       "conf": "W"
+      }
+     ]
+    },
+    {
+     "index": 3,
+     "type": "raw",
+     "count": 4,
+     "offset": 160,
+     "size": 192,
+     "name": "range_entries",
+     "writer": "ubo_env_block_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float4",
+       "name": "color",
+       "conf": "W",
+       "note": "entry stride 0x30"
+      },
+      {
+       "offset": 16,
+       "type": "float3",
+       "name": "direction",
+       "conf": "W"
+      },
+      {
+       "offset": 28,
+       "type": "float",
+       "name": "range_bias",
+       "conf": "W",
+       "note": "-start/(end-start)"
+      },
+      {
+       "offset": 32,
+       "type": "float",
+       "name": "range_scale",
+       "conf": "W",
+       "note": "1/(end-start)"
+      },
+      {
+       "offset": 36,
+       "type": "float",
+       "name": "value",
+       "conf": "W"
+      }
+     ]
+    },
+    {
+     "index": 4,
+     "type": "float3",
+     "count": 1,
+     "offset": 352,
+     "size": 12,
+     "name": "hemisphere_vector",
+     "writer": "ubo_env_block_write",
+     "fields": []
+    },
+    {
+     "index": 5,
+     "type": "float3",
+     "count": 1,
+     "offset": 368,
+     "size": 12,
+     "name": "dir0_view_vector",
+     "writer": "ubo_env_block_write",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float3",
+       "name": "dir0_view",
+       "conf": "I",
+       "note": "FS lights with -m5"
+      }
+     ]
+    },
+    {
+     "index": 6,
+     "type": "float3",
+     "count": 1,
+     "offset": 384,
+     "size": 12,
+     "name": "dir1_view_vector",
+     "writer": "ubo_env_block_write",
+     "fields": []
+    },
+    {
+     "index": 7,
+     "type": "float4",
+     "count": 6,
+     "offset": 400,
+     "size": 96,
+     "name": "unused_7",
+     "fields": []
+    },
+    {
+     "index": 8,
+     "type": "raw",
+     "count": 1,
+     "offset": 496,
+     "size": 32,
+     "name": "global_1a68",
+     "writer": "ubo_env_block_write",
+     "fields": []
+    },
+    {
+     "index": 9,
+     "type": "raw",
+     "count": 1,
+     "offset": 528,
+     "size": 16432,
+     "name": "procedural",
+     "writer": "ubo_env_block_write memcpy of ubo_env_user_data (0x630 B procedural struct)",
+     "fields": [
+      {
+       "offset": 16,
+       "type": "float",
+       "name": "sh_l0_scale",
+       "conf": "I",
+       "note": "*0.2820948"
+      },
+      {
+       "offset": 20,
+       "type": "float",
+       "name": "sh_l0_b",
+       "conf": "I"
+      },
+      {
+       "offset": 192,
+       "type": "raw[5x32]",
+       "name": "dyn_entries",
+       "conf": "C",
+       "note": "only dynamically indexed range (env 0x2d0+32i)"
+      },
+      {
+       "offset": 440,
+       "type": "float",
+       "name": "fog_a_start",
+       "conf": "I",
+       "note": "env 968"
+      },
+      {
+       "offset": 444,
+       "type": "float",
+       "name": "fog_a_end",
+       "conf": "I"
+      },
+      {
+       "offset": 448,
+       "type": "float",
+       "name": "fog_b_start",
+       "conf": "I",
+       "note": "env 976"
+      },
+      {
+       "offset": 452,
+       "type": "float",
+       "name": "fog_b_scale",
+       "conf": "I"
+      },
+      {
+       "offset": 464,
+       "type": "float",
+       "name": "fog_c_start",
+       "conf": "I",
+       "note": "env 992"
+      },
+      {
+       "offset": 468,
+       "type": "float",
+       "name": "fog_c_end",
+       "conf": "I"
+      },
+      {
+       "offset": 472,
+       "type": "float",
+       "name": "fog_d_start",
+       "conf": "I",
+       "note": "env 1000"
+      },
+      {
+       "offset": 476,
+       "type": "float",
+       "name": "fog_d_end",
+       "conf": "I"
+      },
+      {
+       "offset": 560,
+       "type": "float",
+       "name": "ambient_blend",
+       "conf": "I",
+       "note": "env 1088"
+      },
+      {
+       "offset": 1024,
+       "type": "float",
+       "name": "cube_lod_scale",
+       "conf": "C",
+       "note": "env 0x610"
+      },
+      {
+       "offset": 1280,
+       "type": "uint",
+       "name": "max_lights_per_tile",
+       "conf": "C",
+       "note": "env 0x710"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "gsys_shape",
+   "slot": "c4",
+   "declared_size": 256,
+   "bound_size": 256,
+   "layout_source": "f_80c56160 (members at +0x90)",
+   "members": [
+    {
+     "index": 0,
+     "type": "float4",
+     "count": 3,
+     "offset": 0,
+     "size": 48,
+     "name": "world",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float3x4",
+       "name": "world",
+       "conf": "C"
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "type": "int",
+     "count": 1,
+     "offset": 48,
+     "size": 4,
+     "name": "i30",
+     "fields": []
+    },
+    {
+     "index": 2,
+     "type": "float",
+     "count": 1,
+     "offset": 52,
+     "size": 4,
+     "name": "f34",
+     "fields": []
+    },
+    {
+     "index": 3,
+     "type": "int",
+     "count": 1,
+     "offset": 56,
+     "size": 4,
+     "name": "i38",
+     "fields": []
+    },
+    {
+     "index": 4,
+     "type": "uint",
+     "count": 1,
+     "offset": 60,
+     "size": 4,
+     "name": "u3c",
+     "fields": []
+    },
+    {
+     "index": 5,
+     "type": "float3",
+     "count": 1,
+     "offset": 64,
+     "size": 12,
+     "name": "world_offset",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float3",
+       "name": "world_offset",
+       "conf": "I",
+       "note": "world = Generic3 + this"
+      }
+     ]
+    },
+    {
+     "index": 6,
+     "type": "uint",
+     "count": 1,
+     "offset": 76,
+     "size": 4,
+     "name": "u4c",
+     "fields": []
+    },
+    {
+     "index": 7,
+     "type": "float3",
+     "count": 1,
+     "offset": 80,
+     "size": 12,
+     "name": "f3_50",
+     "fields": []
+    },
+    {
+     "index": 8,
+     "type": "uint",
+     "count": 1,
+     "offset": 92,
+     "size": 4,
+     "name": "u5c",
+     "fields": []
+    },
+    {
+     "index": 9,
+     "type": "float",
+     "count": 1,
+     "offset": 96,
+     "size": 4,
+     "name": "f60",
+     "fields": []
+    },
+    {
+     "index": 10,
+     "type": "float",
+     "count": 1,
+     "offset": 100,
+     "size": 4,
+     "name": "f64",
+     "fields": []
+    },
+    {
+     "index": 11,
+     "type": "float",
+     "count": 1,
+     "offset": 104,
+     "size": 4,
+     "name": "f68",
+     "fields": []
+    },
+    {
+     "index": 12,
+     "type": "float",
+     "count": 1,
+     "offset": 108,
+     "size": 4,
+     "name": "f6c",
+     "fields": []
+    },
+    {
+     "index": 13,
+     "type": "float4",
+     "count": 1,
+     "offset": 112,
+     "size": 16,
+     "name": "f4_70",
+     "fields": []
+    },
+    {
+     "index": 14,
+     "type": "float4",
+     "count": 8,
+     "offset": 128,
+     "size": 128,
+     "name": "extra",
+     "fields": [
+      {
+       "offset": 4,
+       "type": "uint",
+       "name": "record_index_and_flags",
+       "conf": "I",
+       "note": "low 20 bits index, 0xc0000000 flags"
+      },
+      {
+       "offset": 28,
+       "type": "float",
+       "name": "uv_scale",
+       "conf": "I"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "scene_material_c7": {
+  "slot": "c7 FS",
+  "size": 240,
+  "source": "archive reflection names (Model__model.json gsys_scene_material)",
+  "neutral": {
+   "p_dynamic_cloud_ratio": 0.0,
+   "p_dynamic_depth_shadow_scale": 1.0,
+   "p_dynamic_depth_shadow_off": 0.0,
+   "p_dynamic_exposure": 1.0,
+   "p_dynamic_diffuse_ambient_intensity": 1.0,
+   "p_dynamic_specular_ambient_intensity": 1.0,
+   "p_dynamic_vis_non_mask_color_scale": 1.0
+  }
+ },
+ "procedural_struct_defaults": {
+  "source": "f_80dd9970 / f_80dd99f0, struct offsets (env offset = 0x210 + off)",
+  "words": {
+   "0x0c0..0x160": 0,
+   "0x2f0": [
+    0,
+    0,
+    0,
+    0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    1.0,
+    0,
+    0,
+    0,
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "0x400": 0,
+   "0x408": 0,
+   "0x430": [
+    0.0005,
+    5e-05
+   ],
+   "0x440": 1.0,
+   "0x450": [
+    1.0,
+    1.0
+   ],
+   "0x460": 1.0,
+   "0x468": 1.0,
+   "0x470": [
+    1.0,
+    1.0
+   ],
+   "0x478": 1.0
+  }
+ }
+}

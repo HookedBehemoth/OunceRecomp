@@ -1296,6 +1296,16 @@
 80c5f080 ubo_object_init                  # docs/direct/pool-users.md: a ubo object's layout table for n members (+0x10)
 80c583d0 ubo_object_flush                 # docs/direct/pool-users.md: flushes one frame of a ubo object (FlushMappedRange when the pool is CPU-cached)
 80522910 ubo_object_block_alloc_b         # docs/direct/pool-users.md: ubo_object_block_alloc, then the block's alignment into +0x38
+80c57410 ubo_context_layout_init          # docs/graphics/blocks-camera.md: gsys_context's member list: ubo_object_init(26) and 26 ubo_object_add_member calls, ending at 0x34f0 (13,552)
+80c56160 ubo_view_block_templates_init    # docs/graphics/blocks-camera.md: from dta_pool_config_read: the shape block's layout (+0x90, 15 members, 256 B), ubo_context_layout_init (+0x8), f_80c5b010 (+0x380)
+80c5b2b0 ubo_view_env_blocks_create       # docs/graphics/blocks-environment.md: a pipeline's environment blocks ([+0x598], 0xc8 each, 10 members, the last sized by [cfg+0x10] -> +0x5d4) and views ([+0x18], 0x480 each, the camera block at +0x3e0 sized by the template)
+80dd9020 ubo_env_user_data_set            # docs/graphics/blocks-environment.md: (pipeline, index, ptr, size) into environment block [+0x598]+index*0xc8 at +0x90/+0x98; ubo_env_block_write copies it into the last member
+80dd9060 ubo_env_user_data_set_all        # docs/graphics/blocks-environment.md: ubo_env_user_data_set for every pipeline of the list at [+0xb18] (count +0xb10)
+80dd9970 scene_env_procedural_init        # docs/graphics/blocks-environment.md: defaults of the 0x630-byte procedural environment struct copied into the environment block's tail (zeroes +0xc0..+0x160, f_80dd99f0 at +0x2f0, words at +0x400..+0x478)
+80425950 ubo_shadow_cascade_write         # docs/graphics/blocks-camera.md: the camera block's sun-shadow members: m7 (4 cascade matrices x inverse view), m8 splits, m9, m10, m11 (0x40 from +0xda0), m25 (0x4b0 stack image) # ? the module's name
+80426710 ubo_projection_tex_write         # docs/graphics/blocks-camera.md: the camera block's m5 (two view-to-texture projective 3x4s for gsys_projection0/1) and m6 # ? only the member-table loads read
+836206d0 ubo_cube_decode_write            # docs/graphics/blocks-camera.md: the camera block's m12 {scale, exponent scale, 1, 1} (1024, 4 by default, else [+0xc90], [+0xc94]); the FS scales gsys_cube_map samples by it
+8360e0a0 ubo_target_size_write            # docs/graphics/blocks-camera.md: the camera block's m2 for every view: render size and its reciprocal, output size and its reciprocal
 8090ba80 ubo_block_span                   # docs/direct/pool-users.md: a block's {offset in its pool, pool size, pool, block} for agl_ssb_set_storage and the invalidate
 80c4d6e0 agl_ssb_set_storage              # docs/direct/pool-users.md: an agl buffer (NVN buffer at +0x50) over a block span, as DKB's agl_ssb_set_storage
 80c4df00 agl_span_invalidate              # docs/direct/pool-users.md: InvalidateMappedRange over a block span when its pool is CPU-cached
