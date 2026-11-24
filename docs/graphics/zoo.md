@@ -20,6 +20,7 @@ build/zoo/zoo/zoo --sweep [--sweep-filter TEXT] [--sweep-limit N] [--validate] [
 build/zoo/zoo/zoo --sheets            # the standard contact sheets: work/zoo/out/sheets/{humanoids,creatures,items,objects}_NN.png
 build/zoo/zoo/zoo --sheet NAME --sheet-filter PREFIX [--sheet-filter PREFIX ...] [--sheet-every N] [--sheet-grid CxR] [--sheet-zoom F]
 build/zoo/zoo/zoo --scene zoo_static [--dump-draws] [--captured-env] [--scene-limit N]   # the in-game zoo scene, the capture's camera
+build/zoo/zoo/zoo --scene zoo_static [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE]   # substitution tests (slice 10)
 python3 -I work/handover/tools/zoo_vs_game.py blocks_sage work/zoo/out zoo_static <drawseq output>   # against the game's frame
 ```
 
@@ -505,3 +506,90 @@ The doc and `post_chain.json` do not give enough to run the three NDSR computes 
 
 The zoo would also need a compute translation path (the game's `vk_compute.cpp` settings). A wrong storage binding
 in a compute stage is an unchecked GPU write, so this waits for the RE notes.
+
+## Slice 10
+
+### Texture contents from the game: `debug.texdump`
+
+The bridge renderer has `debug.texdump=<present>` (renderer/vk_draw.cpp `texdump_draw`, vk_dump.cpp `texdump_pass`).
+In the frame after that present, each distinct texture handle that a scene-colour draw samples is recorded. A
+scene-colour draw is one whose pass's first colour target is at least 1280x720, with colour written; jobs' draws count
+too. For each handle:
+
+- `texdump/index.tsv` gets a line: the handle, the word it was read from, the program, the list, what the pool id holds
+  and the sampler's state.
+- When the image has no asset name, its texels are copied as the rendering ends. A job's rendering is a secondary, so
+  its textures are copied as the caller's next matching rendering ends. The copy is all levels and layers, written to
+  `texdump/img<image id>.bin`: an 80-byte header (format, extent, levels, layers, block size, aspect, image id, texture
+  id, guest address), a level table, then the levels.
+
+The switch is inert when unset. Capture: `ounce run oot --headless --exclusive --seconds 40 --name texdump2_sage --set
+fs.overlay=$PWD/work/overlay/zoo_static --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500`.
+It wrote 26 images (170 MB). `work/handover/tools/systex_map.py <run> <drawseq>` joins the index with the reflection
+into `texdump/systex.tsv`: sampler name, image, sampler state. 18 gsys samplers were found; `gsys_projection0` is the
+ShadowClouds asset.
+
+### Substitution switches (`--scene zoo_static` only)
+
+| Switch | What it puts in |
+|---|---|
+| `--captured-systex DIR` | DIR/systex.tsv's images, with the captured sampler state |
+| `--captured-shape FILE` | the matched game draw's c4, except the storage-lookup words +0x84 / +0x88 |
+| `--captured-material FILE` | the matched draw's c5 `gsys_material_id`, `p_world_wind_affect_ratio`, `p_stop_effect_color_scale` |
+
+`FILE` comes from `work/handover/tools/captured_blocks.py`: 234 of 304 zoo draws match. The Sage Room map's metal
+pieces (Mark, TriForce, PillarSurf) and the near water (`water_07`) are not matched. `work/handover/tools/zoo_regions.py`
+measures the frame: mean |zoo − game| on 0..255 RGB, at 1280x720.
+
+| Variant | Overall | Water cube | Rock wall | Stone floor | Marble/water floor |
+|---|---|---|---|---|---|
+| slice 9 (before) | 78.6 | 93.6 | 39.8 | 113.4 | 103.7 |
+| `--captured-systex` (slice 9 code) | 80.4 | 93.6 | 42.1 | 113.6 | 108.6 |
+| `--captured-shape` (slice 9 code) | 58.8 | 93.8 | 39.8 | 21.8 | 103.7 |
+| `--captured-material` (slice 9 code) | 78.6 | 93.6 | 39.8 | 113.4 | 103.7 |
+| `--captured-env` (slice 9 code) | 77.6 | 93.6 | 33.9 | 113.4 | 103.7 |
+| all four (slice 9 code) | 54.4 | 20.9 | 35.3 | 22.5 | 108.6 |
+| **now** (c4 constants, half-size colour, user5) | 61.0 | 92.9 | 39.7 | 21.8 | 119.9 |
+| now + `--captured-systex` | 46.5 | 20.8 | 41.7 | 22.5 | 58.6 |
+| now + `--captured-shape` or `--captured-material` | 61.0 | 92.9 | 39.7 | 21.8 | 119.9 |
+| now + `--captured-env` | 59.9 | 92.9 | 33.8 | 21.8 | 119.9 |
+| now + all four | 45.3 | 20.9 | 35.3 | 22.5 | 58.7 |
+
+How the inputs were found: by bisecting c4 words, then leaving one system texture out at a time.
+
+- **c4 +0xf0 = (1, 1, 1, 1)** caused the dark floors (C). Every captured colour draw has it. Left 0, the lit colour is
+  0. It accounted for the stone floor (113 → 22) and most of the props' darkness. The zoo now writes it, and +0x90 =
+  (1, 1, 1, 1) as the game has it.
+- **c4 +0x60 = 1.0** (`f60`): the water draws need it (C). Every captured draw has it. The zoo now writes it.
+- **The water (cubes and the near water floor) needs `gsys_color_buffer`** and `gsys_user5` (C, by leaving each out).
+  - `gsys_user5` is 960x540 RGBA16F, (0, 0, 0, 1) everywhere. The zoo now binds BlackOpaque.
+  - `gsys_color_buffer` is the game's 960x540 scene colour, which already holds the lit water: the previous frame's
+    whole scene, a feedback. The zoo now copies its own opaque colour at half size before the translucent draws. That
+    lifts the near water a little (149.8 → 119.9 with user5), but the water cubes stay black: what they show is mostly
+    themselves through the feedback.
+  - A feedback mode was tried: the previous frame's whole colour, rendered until two frames agree. It did not converge
+    in 24 frames, and it reached only 84.5 on the cube. It was removed.
+- **No effect on the picture:**
+  - the cube map, projection0 (ShadowClouds), material_id, normal_modify, projection1, gbuffer_albedo, the shadow maps
+    and depths;
+  - c4's bounding box, the placement translation, +0x34 … +0x5c, the record index;
+  - the three c5 members.
+- **`gsys_shadow_prepass`** (the game's screen-space shadow, with Link's shadow) makes the rock wall worse by 2.
+- **The environment block** (`--captured-env`) improves the rock wall by 6 (the hemisphere and fog words).
+
+**With everything captured, what remains** (region by region, `scene_zoo_static_vs_game.png`):
+
+- Expected, and not the zoo's: Link, Navi, the hearts, bloom (the rock wall and floors brighter and bluer in the game),
+  fog, DOF, SMAA, particles.
+- **Not on the expected list:**
+  1. The map's metal pieces are much darker and browner than the game's gold and silver: the medallion pedestals' rims
+     (`Mt_Rock_SageRoom_Mark_A`), the TriForce, and the central triangle. These draws are not matched to game draws, so
+     their programs and blocks are not compared. In the game they are probably meshlet draws.
+  2. A dark smear on the stone floor along the centre line, below the far medallion. It is not in the game.
+  3. On the near water floor, white refraction streaks that the game's smoother water does not have. The cause is the
+     opaque-only colour buffer.
+
+### Not done this slice
+
+- **The bloom chain (task 3).** Nothing is implemented. The comparison above still has no bloom.
+- **The colour buffer's feedback.** The game's water converges over frames through its own colour; the zoo's does not.
