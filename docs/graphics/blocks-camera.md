@@ -435,3 +435,18 @@ The per-member results are in the layout table above (C now means "the bytes agr
 
 `p_dynamic_exposure` is not the exposure of the environment block or the exposure record (0.125 / 2^-8): its relation to
 them is not known.
+
+## Conventions: handedness, depth, winding
+
+From both captures (the camera block bytes and the drawlog's raster state); **C** unless marked:
+
+- **World:** right-handed and Y up. The view 3x3 (c3 +0x00) and the inverse view (c3 +0xb0) have determinant +1. The
+  main light's elevation goes into +Y ([sun-direction.md](sun-direction.md)).
+- **View space** looks down -Z. Projection row 3 (c3 +0xa0) is (0, 0, -1, 0), so w = -z_view.
+- **Depth** runs 0..1 with the far plane at infinity, not reversed. Row 2 (c3 +0x90) is (0, 0, -1, -0.2), so
+  z_ndc = 1 + 0.2 / z_view: 0 at the near plane (0.2) and 1 at infinity. Row 0 (+0x70) is 1.2063 and row 1 (+0x80)
+  is 2.1445 (1/tan(fovy/2), fovy 50°, aspect 16/9). The same in both scenes.
+- **Winding:** NVN polygon state front = CCW (1) in every draw of both captures. Cull is back (2) in most draws, none
+  (0) in 44 / 181, front (1) in 1 / 10.
+- **Viewport:** the bridge's Vulkan viewport is y-flipped (`vp 0,1080 1920x-1080`). That is the translation of NVN's
+  lower-left origin, so CCW is counted in NVN's y-up window space (I: the bridge's flip preserves NVN's winding).
