@@ -25,6 +25,19 @@ The sources are:
 
 ## The tonemap and compose (FS `73320e720a317817`) **C**
 
+This is the program `hdr_compose` of `AglShader.sharcb` (ApplicationPackage), variation 1920: BLOOM_COMPOSE 2,
+TONEMAPPING 1, GAMMA 0, LOCAL_EXPOSURE 0 ([sharcb.md](sharcb.md)). Its c3 block is `HdrComposeParam`:
+
+| Member | Offset |
+|---|---|
+| `cColorTransformRow0` | +0x00 |
+| `cColorTransformRow1` | +0x10 |
+| `cColorTransformRow2` | +0x20 |
+| `cBaseParam` (p = .y, k = .z) | +0x30 |
+
+The samplers are `cHDRImage` (location 0) and `cBloom` (location 1). Other variations add LocalExposure, GAMMA,
+inverse tone mapping and the navigation and game-over filters.
+
 The inputs:
 
 - `t0` (c2+0x20) is the HDR scene;
@@ -80,7 +93,19 @@ env cube) get a constant record from the zoo: +0x10 and +0x20 = `(k, k, k, k)` (
 
 ## Gaps
 
-- The writer of the tonemap's c3, and so the exact relation of k to ExposureValue and the adapted luminance.
+- The writer of the tonemap's c3, and so the exact relation of k to ExposureValue and the adapted luminance. What is
+  known:
+  - The program wrapper is set up by `f_80b678b0` (samplers cHDRImage, cBloom, cLocalExposureTexture, cDepth,
+    cNavigationColor, cNavigationDepth; blocks Context 0, HdrComposeParam 1, LocalExposure 2).
+  - Its parameter object is made in `texdata_model_procedural` (0x80, constructor `f_80dd9900`, vtable `g_84baa338`,
+    held at scene+0xb98). Its `+0x08` is a **3x4 colour transform, set to identity at construction**; its program is
+    at `+0x78`.
+  - `pass_copy_color_buffer` updates its `+0x38..+0x68` every frame: from `[scene+0xb88]+0x11/+0x14/+0x1c`,
+    `scene+0x1568..0x1580` and `scene+0x1570/0x1574`. Those last two are the likely p and k (I).
+  - The upload itself is not found. agl sets uniforms 16 bytes at a time with `shader_uniform_block_bind`
+    (UpdateUniformBuffer).
+  - Nothing found writes the matrix after construction, so M is probably identity unless the white balance writes it
+    (I).
 - How +0x3a8 is computed from the averages.
 - Which programs read the record's +0x10, and how.
 - Sky blocks c12/c15 (`sky_inscatter_ubo_write`) and the light-class type ids: not started.
