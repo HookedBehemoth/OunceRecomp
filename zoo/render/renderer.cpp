@@ -320,6 +320,31 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         });
         half_id_ = pool_.add_image(half_.image, t.color, 1, 1, {}, false);
     }
+    {   // (the bloom targets: renderer.h)
+        uint32_t w = std::max(1u, t.width / 4), h = std::max(1u, t.height / 4);
+        for (int i = 0; i < kBloomImages; i++) {
+            if (i >= 1 && i <= 4) w = std::max(1u, w / 2), h = std::max(1u, h / 2);
+            const uint32_t iw = i >= 5 ? bloom_[i - 4].width : w, ih = i >= 5 ? bloom_[i - 4].height : h;
+            if (!image(VK_FORMAT_B10G11R11_UFLOAT_PACK32, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                       bloom_[i], 1, iw, ih))
+                return error = "the bloom targets", false;
+            vi.image = bloom_[i].image, vi.format = VK_FORMAT_B10G11R11_UFLOAT_PACK32, vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            if (vkCreateImageView(dev.device, &vi, nullptr, &bloom_view_[i]) != VK_SUCCESS) return error = "the bloom views", false;
+            bloom_id_[i] = pool_.add_image(bloom_[i].image, VK_FORMAT_B10G11R11_UFLOAT_PACK32, 1, 1, {}, false);
+            if (bloom_id_[i] < 0) return error = "the bloom targets' ids", false;
+        }
+        dev.run([&](VkCommandBuffer cb) {   // (GENERAL between frames, cleared: a frame without bloom samples black)
+            const VkClearColorValue black{};
+            const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            for (const Image& im : bloom_) {
+                barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                vkCmdClearColorImage(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &r);
+                barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            }
+        });
+    }
     color_id_ = pool_.add_image(color_.image, t.color, 1, 1, {}, false);
     tonemapped_id_ = pool_.add_image(tonemapped_.image, t.tonemapped, 1, 1, {}, false);
     standin_id_ = pool_.add_storage_image(standin_.image, VK_FORMAT_R8G8B8A8_UNORM);
@@ -358,7 +383,18 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "hdr_compose", 0, 1920, 0x7429ff0f03692b43ull,
          0x73320e720a317817ull, &post_tonemap_},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "texture", 0, 0, 0xf2f1fee734612e86ull,
-         0x8a0f095aef5b62f2ull, &post_present_}};
+         0x8a0f095aef5b62f2ull, &post_present_},
+        // (the bloom chain: post-chain.md 12-14, post_chain.json's code keys)
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_mask", 3, 3, 0x04667446f2bfe57eull,
+         0x8b9e43edab6f1cd5ull, &post_bloom_[kBloomMask]},
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_compose", 2, 2, 0x3234df86ca5d0099ull,
+         0xb49333f38ad43b88ull, &post_bloom_[kBloomReduce]},
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_gaussian", 0, 0, 0xba0dfb09796471eeull,
+         0xcedbbdbdf3c3d815ull, &post_bloom_[kBloomGaussX]},
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_gaussian", 1, 1, 0x7fa82c67c35d3065ull,
+         0xa9948d1f15c1e343ull, &post_bloom_[kBloomGaussY]},
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_compose", 0, 0, 0x13f294975e00b2f4ull,
+         0x1a856d5d3d408735ull, &post_bloom_[kBloomUp]}};
     const uint8_t float_targets[8] = {};
     for (const Want& w : wants) {
         const Sharcb* a = assets.sharcb(w.sarc, w.archive, error);
@@ -384,6 +420,12 @@ void Renderer::destroy() {
     if (query_) vkDestroyQueryPool(dev_->device, query_, nullptr);
     programs_.clear(*dev_);
     destroy_program(*dev_, post_tonemap_), destroy_program(*dev_, post_present_);
+    for (Program& p : post_bloom_) destroy_program(*dev_, p);
+    for (int i = 0; i < kBloomImages; i++) {
+        pool_.remove_image(bloom_id_[i]);
+        if (bloom_view_[i]) vkDestroyImageView(dev_->device, bloom_view_[i], nullptr);
+        dev_->free_image(bloom_[i]);
+    }
     if (tonemap_) dev_->vkDestroyShaderEXT(dev_->device, tonemap_, nullptr);
     pool_.remove_image(color_id_), pool_.remove_image(tonemapped_id_), pool_.remove_image(standin_id_);
     pool_.remove_image(half_id_);
@@ -546,7 +588,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const std::string& name = d.model->storage_buffers.at(j);
                     std::vector<uint8_t> bytes(scene.storage_size(name), 0);
                     scene.storage(name, bytes);
-                    if (rec) rec->storage.emplace_back(s, name);
+                    if (rec) rec->storage.emplace_back(s, name + " L" + std::to_string(L));
                     sb[s].storage.emplace_back((uint32_t)L, std::move(bytes));
                 }
                 for (size_t j = 0; j < d.info.samplers.size(); j++) {   // (sampler at location L: c2 + 0x20 + 8L)
@@ -638,19 +680,35 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
         Arena::A zero = arena.alloc(64 * 1024);
         VertexFetch fetch[16];
         quad_fetch(fetch);
-        // (one full-screen pass of a post program into `view`)
-        auto pass = [&](VkImage target, VkImageView view, const Program& p, const StageBinding sb[2]) {
-            barrier(cb, target, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        // (one full-screen pass of a post program into `view`, of w x h (0: the frame's size); add: blend ONE + dst x
+        // CONSTANT_COLOR (1, 1, 1, 1) onto what the target holds (in GENERAL), RGB only (the bloom's upsample), else the
+        // target's contents are discarded)
+        auto pass = [&](VkImage target, VkImageView view, const Program& p, const StageBinding sb[2], uint32_t w = 0, uint32_t h = 0,
+                        bool add = false) {
+            w = w ? w : t_.width, h = h ? h : t_.height;
+            barrier(cb, target, VK_IMAGE_ASPECT_COLOR_BIT, add ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, add ? VK_ACCESS_2_SHADER_SAMPLED_READ_BIT : 0,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
             VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
             ca.imageView = view, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-            ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            ca.loadOp = add ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
-            ri.renderArea = {{0, 0}, {t_.width, t_.height}};
+            ri.renderArea = {{0, 0}, {w, h}};
             ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca;
             vkCmdBeginRendering(cb, &ri);
             pool_.bind(cb);
-            fixed_state(cb, dev, t_.width, t_.height);
+            fixed_state(cb, dev, w, h);
+            if (add) {
+                const VkBool32 on = VK_TRUE;
+                const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_OP_ADD,
+                                                 VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_OP_ADD};
+                const VkColorComponentFlags rgb = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+                const float one[4] = {1, 1, 1, 1};
+                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
+                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
+                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &rgb);
+                vkCmdSetBlendConstants(cb, one);
+            }
             uint8_t push[kPushBytes] = {};
             bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
             if (arena.full) { vkCmdEndRendering(cb); return; }   // (not drawn: present fails)
@@ -659,9 +717,55 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
             vkCmdDraw(cb, 6, 1, 0, 0);
             vkCmdEndRendering(cb);
         };
+        // (a target just drawn, read by the next pass)
+        auto to_read = [&](VkImage im) {
+            barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        };
+        // (the bloom chain, post-chain.md 12-14. One register file (RegisterUBO, c3 of every stage) as the game keeps it:
+        // each pass sets its own members, the rest keep earlier passes' values)
+        const bool bloom = tm.bloom && post_bloom_[kBloomMask].vs.object;
+        if (bloom) {
+            std::vector<uint8_t> reg(0x90, 0);
+            auto set4 = [&](uint32_t off, float a, float b, float c, float d) {
+                const float v[4] = {a, b, c, d};
+                std::memcpy(reg.data() + off, v, sizeof v);
+            };
+            auto sampled = [&](int image) { return Pool::handle(image, (uint32_t)clamp_sampler_); };
+            auto run = [&](int prog, int dst, int src, bool add = false, uint32_t src_handle = 0) {
+                StageBinding sb[2];
+                sb[0].blocks.emplace_back(3, reg), sb[1].blocks.emplace_back(3, reg);
+                sb[1].textures = {{0, src_handle ? src_handle : sampled(bloom_id_[src])}};
+                if (prog == kBloomUp) sb[0].textures = {{0, Pool::handle(neutral_id_[(int)Neutral::White], (uint32_t)clamp_sampler_)}};
+                pass(bloom_[dst].image, bloom_view_[dst], post_bloom_[prog], sb, bloom_[dst].width, bloom_[dst].height, add);
+                to_read(bloom_[dst].image);
+            };
+            // (mask: the frame's scene colour into a quarter; cNearFarTexSize +0x40 (1 - n/f, 1/(f - n), 1/source size; n 0.1,
+            // f 25000 as captured); cLuminanceWeight +0x00 (Rec. 601, -BloomThreshold); cThresholdParam +0x10
+            // (BloomClampedLuminance, 0, BloomIntensity, the colour clamp 10000))
+            set4(0x40, 0.999996f, 4.000016e-06f, 1.0f / t_.width, 1.0f / t_.height);
+            set4(0x00, 0.2989117f, 0.5866104f, 0.1144779f, -tm.bloom_threshold);
+            set4(0x10, tm.bloom_clamp, 0, tm.bloom_intensity, 10000.0f);
+            run(kBloomMask, 0, -1, false, sampled(color_id_));
+            // (per level: reduce from the one before, then the Gaussian along x into the ping image and along y back;
+            // cGaussianParam +0x70 the step, (1/W, 0) or (0, 1/H))
+            for (int n = 1; n <= 4; n++) {
+                run(kBloomReduce, n, n - 1);
+                set4(0x70, 1.0f / bloom_[n].width, 0, 0, 0);
+                run(kBloomGaussX, 4 + n, n);
+                set4(0x70, 0, 1.0f / bloom_[n].height, 0, 0);
+                run(kBloomGaussY, n, 4 + n);
+            }
+            // (upsample: level n + 1 added into level n, n = 3, 2, 1; cComposeColor +0x60 (1, 1, 1, 1), cParam6 +0x80
+            // (1, 0, 0, 0); cTextureAutoExposure the white 2D texture, as the game binds)
+            set4(0x60, 1, 1, 1, 1);
+            set4(0x80, 1, 0, 0, 0);
+            for (int n = 3; n >= 1; n--) run(kBloomUp, n, n + 1, true);
+        }
         // (the tonemap, hdr_compose: HdrComposeParam (cColorTransformRow0..2, cBaseParam: .x the vertex stage's z, .y the bloom
         // exponent, .z k) at the fragment stage's c3 and the vertex stage's c4 (location 1, sharcb.md's reflection); cHDRImage
-        // at sampler location 0, cBloom at 1 (black))
+        // at sampler location 0, cBloom at 1 (bloom level 1; black without the bloom))
         std::vector<uint8_t> param(64, 0);
         std::memcpy(param.data(), tm.m, sizeof tm.m);
         const float base[4] = {0, tm.p, tm.k, 0};
@@ -669,7 +773,8 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
         StageBinding tb[2];
         tb[0].blocks.emplace_back(4, param);
         tb[1].blocks.emplace_back(3, param);
-        tb[1].textures = {{0, Pool::handle(color_id_, (uint32_t)clamp_sampler_)}, {1, Pool::handle(neutral_id_[(int)Neutral::Black], (uint32_t)clamp_sampler_)}};
+        tb[1].textures = {{0, Pool::handle(color_id_, (uint32_t)clamp_sampler_)},
+                          {1, Pool::handle(bloom ? bloom_id_[1] : neutral_id_[(int)Neutral::Black], (uint32_t)clamp_sampler_)}};
         pass(tonemapped_.image, tonemapped_view_, post_tonemap_, tb);
         barrier(cb, tonemapped_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
@@ -738,6 +843,37 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
     out.depth.assign(depth, depth + n);
     for (size_t i = 0; i < n; i++) out.covered_pixels += out.covered[i] = depth[i] != clear_depth_;
     return true;
+}
+
+bool Renderer::read_post(int which, PostImage& out, std::string& error) {
+    if (which < 0 || which > 5) return error = "read_post: no such target", false;
+    const Image& im = which == 0 ? color_ : bloom_[which - 1];
+    const uint32_t texel = which == 0 ? 8 : 4;   // (RGBA16F; B10G11R11)
+    Device& dev = *dev_;
+    Buffer buf;
+    if (!dev.make_buffer((VkDeviceSize)im.width * im.height * texel, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))
+        return error = "read_post: the buffer", false;
+    const bool ok = dev.run([&](VkCommandBuffer cb) {
+        barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        VkBufferImageCopy c{};
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageExtent = {im.width, im.height, 1};
+        vkCmdCopyImageToBuffer(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, buf.buffer, 1, &c);
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        mb.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    if (ok) {
+        vmaInvalidateAllocation(dev.vma, buf.alloc, 0, VK_WHOLE_SIZE);
+        out.format = im.format, out.width = im.width, out.height = im.height;
+        out.bytes.assign(buf.map, buf.map + (size_t)im.width * im.height * texel);
+    }
+    dev.free_buffer(buf);
+    return ok || (error = "read_post: the submission failed", false);
 }
 
 }  // namespace hr

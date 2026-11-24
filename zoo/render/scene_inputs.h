@@ -89,6 +89,8 @@ public:
     /// The tonemap's scale before the tone curve and its bloom exponent (blocks-sky-exposure.md k, p): SageRoom's captured
     /// HdrComposeParam.cBaseParam, k = p = 1 (the Model shaders apply the exposure, not the tonemap)
     float exposure_k = 1, bloom_p = 1;
+    /// The bloom mask's parameters (post-chain.md 12): the palette's BloomThreshold, BloomIntensity, BloomClampedLuminance
+    float bloom_threshold = -0.4f, bloom_intensity = 0.15f, bloom_clamp = 10.0f;
     /// The exposure value EV (the palette's ExposureValue) and the adapted EV' (= EV: the zoo has no adaptation pass).
     /// palette-chain.md 2: env 0x380 = 2^-EV, 0x384 = 2^-EV', 0x388 their ratio, 0x38c = EV'; the exposure record's
     /// +0x10..+0x2c = 2^-EV; the sun's intensity x 2^-EV'; c7 p_dynamic_exposure = min(EV'/18 + 1/9, 1)
@@ -112,6 +114,8 @@ public:
     /// +0x84 / +0x88 (the zoo's storage buffers do not hold the game's records); captured_material puts in the three c5
     /// members the engine writes (gsys_material_id, p_world_wind_affect_ratio, p_stop_effect_color_scale)
     std::map<std::string, uint32_t> systex_handles;
+    /// The zoo's --captured-storage: storage buffers by name with a capture's bytes in place of the zoo's
+    std::map<std::string, std::vector<uint8_t>> captured_storage;
     struct CapturedDraw {
         std::vector<uint8_t> c4, c5;
     };

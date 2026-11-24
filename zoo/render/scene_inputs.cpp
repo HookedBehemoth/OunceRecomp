@@ -172,6 +172,7 @@ void BlankScene::apply(const PaletteScene& p, bool sage_room) {
     std::copy(p.sky_ambient, p.sky_ambient + 3, sky_ambient);
     std::copy(p.ground_ambient, p.ground_ambient + 3, ground_ambient);
     captured_ambient = sage_room;
+    bloom_threshold = p.bloom_threshold, bloom_intensity = p.bloom_intensity, bloom_clamp = p.bloom_clamp;
 }
 
 size_t BlankScene::block_size(const UniformBlock& blk) {
@@ -200,6 +201,11 @@ void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::ve
 }
 
 void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) {
+    // (--captured-storage also takes the frame-wide blocks by name: gsys_context, gsys_environment)
+    if (const auto it = captured_storage.find(blk.name); it != captured_storage.end()) {
+        std::copy_n(it->second.begin(), std::min(it->second.size(), out.size()), out.begin());
+        return;
+    }
     if (blk.name == "gsys_context") return context(f, out);
     if (blk.name == "gsys_environment") {
         environment(out);
@@ -378,12 +384,17 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
 }
 
 size_t BlankScene::storage_size(const std::string& name) {
+    if (const auto it = captured_storage.find(name); it != captured_storage.end()) return std::max<size_t>(it->second.size(), 256);
     return name == "gsys_user1" ? 192 : 64 * 1024;   // (gsys_user1: the exposure record, 192 bytes)
 }
 void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
     // (gsys_view_proj_data: zeros, its tile lists hold no light. gsys_user1, the exposure record (blocks-environment.md):
     // +0x10..+0x2c = 2^-EV (exposure_light_readback: env 0x380 x the exposure object's +0x3a8, (1, 1, 1, 1) in both
     // captures, I); +0x30..+0xbf the GPU's ambient terms: the Sage Room capture's with captured_ambient, else zeros)
+    if (const auto it = captured_storage.find(name); it != captured_storage.end()) {
+        std::copy_n(it->second.begin(), std::min(it->second.size(), out.size()), out.begin());
+        return;
+    }
     if (name != "gsys_user1") return;
     namespace cap = layout::sage_room_capture;
     if (captured_ambient)
@@ -431,6 +442,10 @@ bool palette_selftest(const Romfs& romfs, std::string& report) {
         }
     };
     for (int k = 0; k < 12; k++) check("tonemap M", 4 * k, ps.tonemap_m[k], layout::kSageRoomHdrComposeParam[k]);
+    // (the bloom mask's RegisterUBO as blocks2_sage captured it, post-chain.md 12: -w, x and z)
+    check("bloom cLuminanceWeight.w", 0x0c, -ps.bloom_threshold, 0.4f);
+    check("bloom cThresholdParam.x", 0x10, ps.bloom_clamp, 10.0f);
+    check("bloom cThresholdParam.z", 0x18, ps.bloom_intensity, 0.15f);
     UniformBlock blk;
     blk.name = "gsys_environment";
     std::vector<uint8_t> env(sc.block_size(blk), 0);

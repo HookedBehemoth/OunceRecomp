@@ -41,6 +41,36 @@ namespace {
 using clk = std::chrono::steady_clock;
 double ms_since(clk::time_point t) { return std::chrono::duration<double, std::milli>(clk::now() - t).count(); }
 
+// (--no-bloom: the tonemap's cBloom reads black, as before the bloom chain; --standin also turns it off, as the stand-in
+// tonemap has none)
+bool g_bloom = true;
+// (--dump-bloom, scene mode: the scene colour, the bloom mask and the four levels after the frame as texdump files
+// (<out>/bloom/*.bin, the bridge's HSTEX1 layout: work/handover/tools/bloom_ref.py reads them))
+bool g_dump_bloom = false;
+
+bool write_post(hr::Renderer& r, int which, const std::string& path, std::string& error) {
+    hr::PostImage im;
+    if (!r.read_post(which, im, error)) return false;
+    std::vector<uint8_t> h(96, 0);
+    std::memcpy(h.data(), "HSTEX1", 6);
+    const uint32_t w[14] = {(uint32_t)im.format, 0, (uint32_t)VK_IMAGE_TYPE_2D, im.width, im.height, 1, 1, 1, 0, 0, 0, 1, 0, 0};
+    std::memcpy(h.data() + 8, w, sizeof w);
+    const uint64_t lv[2] = {96, im.bytes.size()};
+    std::memcpy(h.data() + 80, lv, sizeof lv);
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return error = path + ": not written", false;
+    const bool ok = std::fwrite(h.data(), 1, h.size(), f) == h.size() && std::fwrite(im.bytes.data(), 1, im.bytes.size(), f) == im.bytes.size();
+    return std::fclose(f) == 0 && ok ? true : (error = path + ": not written", false);
+}
+
+/// The tonemap's parameters from the scene: the palette's white balance, k and p, the bloom's palette fields
+hr::Tonemap tonemap_of(const hr::BlankScene& s) {
+    hr::Tonemap tm;
+    std::copy(s.tonemap_m, s.tonemap_m + 12, tm.m), tm.k = s.exposure_k, tm.p = s.bloom_p;
+    tm.bloom = g_bloom, tm.bloom_threshold = s.bloom_threshold, tm.bloom_intensity = s.bloom_intensity, tm.bloom_clamp = s.bloom_clamp;
+    return tm;
+}
+
 // (the items until a zoo description format exists: static, non-skinned, opaque Model/model models; the last two meshlet
 // shapes)
 const char* const kItems[] = {
@@ -112,7 +142,7 @@ std::string projection_check(hr::Renderer& r, hr::BlankScene& scene, const hr::G
     hr::Presented shot;
     std::string err;
     hr::Tonemap tm;
-    std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+    tm = tonemap_of(scene);
     if (!r.render({&m}, shifted, fs, err) || !r.render({&m}, shifted, fs, err) || !r.present(tm, shot, err)) return err;
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
     for (int i = 0; i < 8; i++) {
@@ -170,7 +200,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE]] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom]] [--no-bloom] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -409,7 +439,7 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
                 hr::FrameStats fs;
                 hr::Presented shot[2];
                 hr::Tonemap tm;
-                std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+                tm = tonemap_of(scene);
                 bool ok = true;
                 std::string seen, proj;
                 int best_view = -1;
@@ -585,7 +615,7 @@ int sheet(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
             hr::FrameStats fs;
             hr::Presented shot[2];
             hr::Tonemap tm;
-            std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+            tm = tonemap_of(scene);
             bool ok = true;
             // (the framing refined on the frame itself, twice: the covered pixels' bounds moved to the middle and scaled to
             // 90% of the frame in the limiting dimension (the sampled points' perspective bound is loose); then --sheet-zoom)
@@ -734,7 +764,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     hr::FrameStats fs;
     hr::Presented shot[2];
     hr::Tonemap tm;
-    std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+    tm = tonemap_of(scene);
     std::vector<hr::DrawRecord> recs;
     bool ok = true;
     const auto t1 = clk::now();
@@ -747,6 +777,12 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     for (size_t i = 3; i < view.size(); i += 4) view[i] = 255;
     zoo::png_write(outdir + "/scene_" + name + ".png", target.width, target.height, view);
     if (dump) write_draw_dump(outdir + "/scene_" + name + "_draws.txt", recs);
+    if (g_dump_bloom) {
+        std::filesystem::create_directories(outdir + "/bloom");
+        static const char* const kPost[6] = {"scene", "mask", "level1", "level2", "level3", "level4"};
+        for (int k = 0; k < 6; k++)
+            if (!write_post(renderer, k, outdir + "/bloom/" + kPost[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+    }
     std::string verdict;
     const std::string gpath = goldens + "/scene_" + name + ".png";
     std::vector<uint8_t> golden;
@@ -785,7 +821,7 @@ int main(int argc, char** argv) {
     std::string scene_name;
     size_t scene_limit = SIZE_MAX;
     bool dump_draws = false, palette_given = false, captured_env = false;
-    std::string captured_systex, captured_shape, captured_material;
+    std::string captured_systex, captured_shape, captured_material, captured_storage;
     // (the default scene: Kokiri Forest at noon, a sun from the side (sun-direction.md; KokiriForest_Child's WorldParam is
     // the captured one). The Sage Room's own inputs (a sun straight down, no ambient) leave vertical faces black; the
     // self-test against its capture runs whatever these are)
@@ -804,7 +840,9 @@ int main(int argc, char** argv) {
         else if (a == "--cache") cache = val();
         else if (a == "--no-cache") cache.clear();
         else if (a == "--flat-normals") flat_normals = true;
-        else if (a == "--standin") standin = true;
+        else if (a == "--standin") standin = true, g_bloom = false;
+        else if (a == "--no-bloom") g_bloom = false;
+        else if (a == "--dump-bloom") g_dump_bloom = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {
             if (std::sscanf(val().c_str(), "%f,%f,%f", &sun_dir[0], &sun_dir[1], &sun_dir[2]) != 3) return usage();
@@ -843,6 +881,7 @@ int main(int argc, char** argv) {
         else if (a == "--captured-systex") captured_systex = val();
         else if (a == "--captured-shape") captured_shape = val();
         else if (a == "--captured-material") captured_material = val();
+        else if (a == "--captured-storage") captured_storage = val();
         else if (a.rfind("--", 0) == 0) return usage();
         else items.push_back(a);
     }
@@ -925,6 +964,17 @@ int main(int argc, char** argv) {
                 return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
         scene.captured_shape = !captured_shape.empty(), scene.captured_material = !captured_material.empty();
         if (!scene.captured_draws.empty()) std::printf("zoo: captured blocks for %zu draws\n", scene.captured_draws.size());
+        if (!captured_storage.empty()) {   // (lines "name hexbytes": work/handover/tools/captured_storage.py)
+            std::ifstream in(captured_storage);
+            std::string n, hex;
+            while (in >> n >> hex) {
+                std::vector<uint8_t>& b = scene.captured_storage[n];
+                b.resize(hex.size() / 2);
+                for (size_t i = 0; i < b.size(); i++) b[i] = (uint8_t)std::stoul(hex.substr(2 * i, 2), nullptr, 16);
+                std::printf("zoo: captured storage %s, %zu bytes\n", n.c_str(), b.size());
+            }
+            if (scene.captured_storage.empty()) return std::fprintf(stderr, "zoo: --captured-storage: nothing read\n"), 1;
+        }
         const int rc = run_scene(dev, renderer, assets, scene, target, slot, scene_name, scene_limit, dump_draws, outdir, goldens);
         systex.unload();
         renderer.destroy();
@@ -989,7 +1039,7 @@ int main(int argc, char** argv) {
         bool ok = true;
         for (int f = 0; f < 2 && ok; f++) ok = renderer.render({&model}, scene, fs, error);
         hr::Tonemap tm;
-        std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p, tm.standin = standin;
+        tm = tonemap_of(scene), tm.standin = standin;
         ok = ok && renderer.present(tm, shot, error);
         const std::vector<uint8_t>& frame = shot.rgba;
         const std::string proj = ok ? projection_check(renderer, scene, model, target) : std::string();

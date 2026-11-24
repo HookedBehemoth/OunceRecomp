@@ -40,6 +40,17 @@ struct Tonemap {
     float m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
     float p = 1, k = 1;
     bool standin = false;   // (also run the stand-in, shaders/tonemap.comp, and compare: the zoo's --standin)
+    // (the bloom chain before it (post-chain.md 12-14): off, cBloom reads black (the zoo's --no-bloom); the palette's
+    // BloomThreshold, BloomIntensity, BloomClampedLuminance (defaults: SageRoom's))
+    bool bloom = true;
+    float bloom_threshold = -0.4f, bloom_intensity = 0.15f, bloom_clamp = 10.0f;
+};
+
+/// A post target read back (Renderer::read_post): its Vulkan format and texels as stored
+struct PostImage {
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> bytes;
 };
 
 /// The presented frame: the game's tonemap and present programs' RGBA8 (sRGB-encoded) rows; per pixel whether a draw
@@ -103,6 +114,8 @@ public:
                 std::vector<DrawRecord>* dump = nullptr);
     /// The last frame through the game's tonemap and present programs into the presented image, read back
     bool present(const Tonemap& tm, Presented& out, std::string& error);
+    /// After present: the scene colour (which 0), the bloom mask (1) or bloom level 1..4 (2..5), read back
+    bool read_post(int which, PostImage& out, std::string& error);
     const TargetDesc& target() const { return t_; }
 
 private:
@@ -125,6 +138,15 @@ private:
     VkQueryPool query_ = VK_NULL_HANDLE;
     VkShaderEXT tonemap_ = VK_NULL_HANDLE;   // (the stand-in)
     Program post_tonemap_, post_present_;
+    // (the bloom chain, post-chain.md 12-14: agl_technique_pfx's bloom_mask var 3, bloom_compose var 2 (reduce),
+    // bloom_gaussian var 0 / 1 (x / y), bloom_compose var 0 (upsample); its targets B10G11R11 as the game's: [0] the mask
+    // at a quarter of the frame, [1..4] the levels (each half the one before), [5..8] the Gaussian's ping images)
+    enum { kBloomMask, kBloomReduce, kBloomGaussX, kBloomGaussY, kBloomUp, kBloomPrograms };
+    Program post_bloom_[kBloomPrograms];
+    static constexpr int kBloomImages = 9;
+    Image bloom_[kBloomImages];
+    VkImageView bloom_view_[kBloomImages] = {};
+    int bloom_id_[kBloomImages] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
     int color_id_ = -1, tonemapped_id_ = -1, standin_id_ = -1, clamp_sampler_ = 0;
     bool targets_fresh_ = true;
 };

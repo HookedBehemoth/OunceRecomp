@@ -50,6 +50,8 @@ struct PaletteScene {
                                                           // HemiLightIsEnableExposureLink: I))
     bool adaptation = false;           // (the palette adapts its exposure (ExposureBakeLightCorrect or ShadowCorrect != 0):
                                        // EV' = EV is then an approximation)
+    float bloom_threshold = 0, bloom_intensity = 0, bloom_clamp = 0;   // (BloomThreshold, BloomIntensity,
+                                       // BloomClampedLuminance: the bloom mask's RegisterUBO, post-chain.md 12)
     std::vector<std::string> missing;  // (fields neither the palette nor its parents have: defaults used)
 };
 PaletteScene palette_scene(const Palette& p);

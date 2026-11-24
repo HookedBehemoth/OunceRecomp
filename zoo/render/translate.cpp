@@ -401,6 +401,15 @@ uint64_t stage_key(const StageBinary& s) {
 bool translate_program(Device& dev, const Pool& pool, const StageBinary& vsb, const StageBinary& fsb, const uint8_t color_types[8],
                        Program& out, std::string& error) {
     std::vector<uint32_t> vs_spirv, fs_spirv;
+    if (const char* dir = std::getenv("ZOO_DUMP_STAGES"))   // (ZOO_DUMP_STAGES=DIR: each translated stage as DIR/<code key>.bin, the 0xd8 control bytes then the code, for
+        // work/handover/tools/stagetool.cpp)
+        for (const StageBinary* sb : {&vsb, &fsb}) {
+            char path[512];
+            std::snprintf(path, sizeof path, "%s/%016llx.bin", dir, (unsigned long long)stage_key(*sb));
+            if (FILE* f = std::fopen(path, "wb")) {
+                std::fwrite(sb->control, 1, std::min<uint32_t>(sb->control_size, kControlSize), f), std::fwrite(sb->code, 1, sb->code_size, f), std::fclose(f);
+            }
+        }
     const uint64_t ck = g_cache_dir.empty() ? 0 : cache_key(dev, stage_key(vsb), stage_key(fsb), color_types);
     if (ck) {   // (a kept translation: its interface and SPIR-V)
         std::vector<uint8_t> b;

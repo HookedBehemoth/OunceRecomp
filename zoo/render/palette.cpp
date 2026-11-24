@@ -262,6 +262,9 @@ PaletteScene palette_scene(const Palette& p) {
     float hemi = (float)p.number("HemiLightIntensity", 0, miss);
     if (p.flag("HemiLightIsEnableExposureLink", false, miss)) hemi *= std::exp2(-s.ev_adapted);   // (I: by the field's name)
     for (int k = 0; k < 3; k++) s.sky_ambient[k] = top[k] * hemi, s.ground_ambient[k] = bottom[k] * hemi;
+    s.bloom_threshold = (float)p.number("BloomThreshold", 0, miss);
+    s.bloom_intensity = (float)p.number("BloomIntensity", 0, miss);
+    s.bloom_clamp = (float)p.number("BloomClampedLuminance", 10, miss);
     return s;
 }
 
