@@ -1,5 +1,5 @@
 // GPU writes copied into guest memory once the submission that makes them completes: the reports' 16 bytes today
-// (vk_query.cpp), and the Readback claims' ranges (docs/direct/pool-claims.md). Each item is host-visible memory the GPU
+// (vk_query.cpp). Each item is host-visible memory the GPU
 // writes and the guest range it belongs at. A submission's items are copied before any CPU wait on it returns
 // (nvn_wait, nvn_finish) and otherwise as soon as the GPU is past it, by a thread of their own.
 #pragma once

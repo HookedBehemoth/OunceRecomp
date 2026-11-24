@@ -2,7 +2,7 @@
 
 ## Current stage
 
-**Stage 2 complete (single-pass direct Vulkan recording via `GpuCmdApi`) — moving to Stage 3 (structural Vulkan memory model, deleting `claims`).**
+**Stage 3 memory model landed (pool classes from flags + role, `claims` deleted, no dirty-page watch: CPU-written pools mapped through resizable BAR) — OoT green; open items below. Next: Stage 4.**
 
 After auditing the OoT binary with `tools/re/re --game games/oot` and reviewing the UI prototype (`94045185`) alongside the `claims` regressions (e.g. uncuttable leaves/grass), the plan was realigned around the binary's actual narrow waist ([Architecture](architecture.md), [Migration and validation](migration.md)):
 
@@ -32,6 +32,14 @@ After auditing the OoT binary with `tools/re/re --game games/oot` and reviewing 
   - **Rewired `runtime/nvn_native.c`:** every `nvnCommandBuffer*` proc calls `rx_cmd()->...` directly in one pass while preserving `hw_used` accounting.
   - **Tests (`ounce/tests/`):** updated `nvn::gpu_cmd_api` to test all 52 typed entry points, direct execution, and load-time packet replay; added `nvn::command_handles` (`nvn_handles_test.c`) testing handle lifetimes and control-memory retirement.
 
+- **Stage 3 (structural memory model, `claims` deleted):**
+  - **Classes fixed at creation** (`renderer/api/nvn_pool_role.h`, `renderer/vk_memory.cpp`): `nvnMemoryPoolInitialize` classifies each pool from its NVN flags and its maker's role (host-only, VRAM, uploaded `DEVICE_LOCAL`, host-cached, mapped); `nvnMemoryPoolMap` / `nvnBufferMap` return the pointer fixed then (`nvn_pool.cpu`). Mapped classes (host-cached; mapped = `DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT`, resizable BAR, for the `0x22` heap pools and agl's pool allocators): the Vulkan mapping is the game's pointer, the NVN address is retargeted to it (`gpu_address_retarget`), the storage is discarded and sealed (`os_cpu_mapping_protect`, runtime/os) until finalize, which copies the bytes back. Uploaded pools (in-place files): copied at creation (zero pages skipped), then only at file reads into the storage (`nn_fs.c` → `nvn_pool_file_read`) and the game's `nvnMemoryPoolFlushMappedRange` / `nvnBufferFlushMappedRange`; the storage is read-only, any other CPU write fatal (naming the pool, thread, backtrace). **No watch:** no submission scans anything; `memory_prepare_submit` takes no lock unless a first copy or an upload is due. Resizable BAR is required (fatal at the first pool otherwise; `ounce probe` item `rebar`). Why `0x22` memory needs no tracking (the game's per-owner double-buffering, fenced a frame back) and the exceptions: [memory.md](memory.md#uniform-blocks-why-direct-mapped-0x22-memory-needs-no-tracking).
+  - **Roles** at OoT's 22 and DKB's 14 `nvnMemoryPoolInitialize` sites (`games/*/patches/pools.c`, `assets.c`): outermost scope wins, the gsys heap's own scope always classifies from flags. No rule callbacks, census or write reports. Slab isolation verified unnecessary (the heap matches pools by exact flags). Found by the uploaded pools' read-only storage and given other roles: `memory_pool_allocator_heap_init` and `f_80f6a950` (`DYNAMIC`, classified as the heap), Vfx3's pool helper `f_812bc750` (`SHARED`).
+  - **Fatal on stub:** unknown flags or no role, GPU use outside every pool or of a host-only pool, GPU write/invalidate of an uploaded pool, a CPU write into an uploaded pool's storage, no resizable BAR, pool made before the device. Exception kept: a buffer use of render-target storage (a virtual pool's range, Stage 4's images) is not served, logged and a strict event, as before.
+  - **Lifetimes:** a region is held by every list that used it (`List::mem_refs`) and released once its pool is finalized, no list holds it, and the timeline value sent by then completed; wholly free arena blocks go back to Vulkan.
+  - **Deleted:** `vk_claims.cpp`, `nvn_claims.h`, `poolcensus.c`, `debug.claimcheck/claimuse/poolcensus`, the claim scopes, rule tables, allocation table and write/flush hooks in OoT's and DKB's `pools.c`, `depth_grid.c`, `gpu_readers.c`, `vfx_particles.c`, and `cull_lists.c`'s GPU resets, gather/grass-cut `PATCH_NOP`s and `nvn_claim_read`s (it now only gives the game's own record resets Vulkan's `{x, 1, 1}` layout). The game's own readers, resets and setters run on shared memory.
+  - **Tests:** `nvn::pool_classes` (every flags word × role against the decision table), `nvn::pool_runtime`, `renderer::memory_regions` (source-level), updated `nvn::null_pool` / `nvn::buffer_map`. `os::os_mem_watch` (the watch stays in runtime/os, unused by the renderer) forces its fallback through `os_mem_watch_test_fallback` instead of environment variables (`renderer::settings_one_reader`). The storage seal moved into runtime/os (`os_cpu_mapping_protect`; `runtime/pool_storage.c` deleted).
+
 ## Verification (Stage 2 — Single-Pass Direct Vulkan Recording)
 
 - `cargo test --manifest-path ounce/Cargo.toml` — all workspace crates + 75/75 `ounce-tests` PASS.
@@ -41,7 +49,33 @@ After auditing the OoT binary with `tools/re/re --game games/oot` and reviewing 
   - `kokiri_outdoor`: 10 compared, worst distance 4, worst 4/144 color cells, 0 bad, 0 flicker, 59.5 fps, `rss_mb` 5686, 0 error-like warnings.
 - `ounce/target/release/ounce test oot --name kokiri_menu` — PASS: 4 compared, worst distance 4, worst 3/144 color cells, 0 bad, 57.5 fps, `rss_mb` 5438 (vs golden 5819), 0 new warnings.
 
+## Verification (Stage 3)
+
+- `cargo test --manifest-path ounce/Cargo.toml` — all pass (including `settings_one_reader`, `os_mem_watch`, `pool_classes`).
+- `ounce build oot`, `ounce build dkb` — PASS. (DKB's `tunnel` test crashed at boot in `nnMain` before any pool was made, before this stage; not rerun.)
+- Before and after removing the watch (RX 6950 XT, RADV, Linux; tests at 60 fps cap):
+
+| | dirty-page watch (before) | no watch (now) |
+|---|---|---|
+| `kokiri_menu` | FAIL (pictures drift), 49.3 fps (golden 56.4) | PASS ×2, 57.2 / 55.7 fps (the second while `cargo build` ran) |
+| `kokiri` | PASS, 58.4 fps | PASS, 59.8 fps |
+| `kokiri_outdoor` | PASS, 59.1 fps | 6 of 7 PASS, 59.0–59.8 fps |
+| sync, sender thread | 1.56 ms a submission steady (kokiri; 1.41 outdoor), 5 `PAGEMAP_SCAN`s a submission, ~3 submissions a frame | 0.014 ms a submission averaged over the run (first copies at the load); none steady |
+| `rss_mb` | 5290 kokiri, 4967 outdoor, 5149 menu | 5184 kokiri, 4924–5037 outdoor, 5155 menu |
+| MB live by class (kokiri) | host-only 4012, VRAM 549, watched 716, host-cached 477 | host-only 4012, VRAM 549, uploaded 611, host-cached 489, mapped 93 (BAR, memory type 3: `DEVICE_LOCAL \| HOST_VISIBLE \| HOST_COHERENT`, 16 GB heap) |
+
+- Where the scan's cost was (microbenchmark and per-cluster timing in the game): `PAGEMAP_SCAN` walks the page table of every watched page, written or not (~1 ns a page idle, several under the game's load: 0.66 ms a scan for 471 MB of in-place file data nobody wrote), and re-arming written pages costs TLB flushes across the game's threads (~0.6 ms a scan for ~200 pages of the `0x22` rings). Unwatched memory in a scan's range costs nothing.
+- CPU reads of BAR memory run at ~24 MB/s (writes ~22 GB/s; host-cached memory ~40 GB/s both): the camera block's read-modify-write (memory.md, exception 1) costs about 0.45 ms of its writer per 11.4 KB. Not visible in the tests' fps (all at the cap); not profiled.
+- The report written into a watched pool's region for render conditions (the stale page copy): gone with the watch; reports land in a mapped pool's only copy.
+
+## Open (Stage 3)
+
+- **`kokiri_outdoor` flake:** 1 of 7 clean runs failed on pictures (8 of 144 colour cells at present 1080, the threshold is 8; the passing runs' worst were 2–7), as one of four did with the watch (11–12 cells). It is not the watch. Unexplained; the spread of the passing runs' worst cells at presents 960–1320 suggests the scene still settling (the game's exposure, Navi) near the threshold, a hypothesis.
+- **Uncached CPU reads of mapped `0x22` memory:** the camera block's copy of its previous copy, member copies (`ubo_block_member_copy`) and, per the census, ~33 KB a frame from other readers of the 16 MB ring's pool: per-site fixes (memory.md), unmeasured in a profile.
+- **Perf debt:** flags-only heap classification puts the large GPU-hot `0x24` heap pools (culling object a ~93 MB, probe calc ~150 MB, job scratch ~16.5 MB) and Vfx3's pools in `HOST_CACHED` system memory; fine on the RX 6950 XT, unmeasured on NVIDIA. The per-class split (CPU-read header in `HOST_CACHED`, payload in `DEVICE_LOCAL`) is the follow-up.
+- DKB not run (its uploaded pools may meet CPU writes the way OoT's three sites did); interactive checks (grass/leaf cutting, saves, scene transitions) and NVIDIA / Windows runs not done.
+
 ## Next
 
-1. **Stage 3:** Replace `claims` with the structural Vulkan memory model — return `vkMapMemory` directly for `0x24` `HOST_VISIBLE | HOST_COHERENT | HOST_CACHED` bidirectional pools (and ReBAR `0x22` pools where safe) with automatic dirty-page tracking fallback, verify slab isolation, delete `vk_claims.cpp`, `nvn_claims.h`, `games/oot/patches/pools.c`, `cull_lists.c` grass-cut/reset NOPs, `depth_grid.c` camera-staging hacks, and redundant `gpu_readers.c` workarounds, and verify grass/leaf cutting works natively.
+1. **Stage 3 follow-ups:** the open items above; verify grass/leaf cutting interactively.
 2. **Stage 4:** Consolidate all 19 `nvnTextureInitialize` sites, `agl::TextureDataMgr`, glyph/terrain uploads, and DTA render targets onto host-owned `VkImage`s.

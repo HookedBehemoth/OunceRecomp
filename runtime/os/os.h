@@ -149,6 +149,12 @@ enum { OS_FAULT_PASS = 0, OS_FAULT_RESUME = 1 };   /* a handler's answer: not mi
 typedef int (*os_fault_fn)(const os_fault *f);
 void os_fault_add(os_fault_fn fn, bool first);   /* asked in order, first ones first */
 void os_fault_set_last(os_fault_fn fn);          /* asked when no handler resumed (a crash report) */
+#if defined(__linux__)
+/* (os_guest_linux.c's mprotect dirty-page watch only) fault: asked before every os_fault_add handler; kernel_write:
+   called with a caller's buffer before the kernel writes into it (os_file_read_at; again after an EFAULT), since a
+   kernel write into a write-protected page fails with EFAULT instead of faulting. Either may be NULL. */
+void os_fault_set_watch(os_fault_fn fault, void (*kernel_write)(void *p, size_t n));
+#endif
 
 /* ---- modules --------------------------------------------------------------------------------------------------------- */
 typedef struct os_lib os_lib;

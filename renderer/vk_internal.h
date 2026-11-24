@@ -94,7 +94,7 @@ enum MemOwner : int {
     MO_TABLES,      // (the window table, the zero buffer)
     MO_UPLOAD,
     MO_TRANSIENT,
-    MO_CLAIM_VRAM,
+    MO_POOL_MEM,
     MO_IMAGE_STORE,
     MO_IMAGE,       // (the game's images not from the store)
     MO_OTHER,       // (the default: the placeholder, shots, dumps and readbacks)
@@ -177,65 +177,34 @@ void present(const nvn_tex* t, const int crop[4]);   // (the host's call: noted,
 void present_run(const nvn_tex& t, const int crop[4]);
 uint64_t present_count();   // (presents the host asked for so far: the frame number)
 
-// ---- vk_claims.cpp: the memory the GPU reads the game's pools through, by their claims ----
-bool claims_on();
-/// a pool made (on 1; by: the claiming patch's name) or finalized
-void claims_pool(uint64_t gpu, uint64_t size, uint32_t flags, uint32_t claim, const char* by, int on);
-bool claims_in_region(uint64_t gpu);   // (a region holds guest address gpu)
-/// What a list's command does with a guest range it binds or names: the bind site of the claims' verifier and measurement
-enum ClaimUse : uint8_t {
-    CU_UNIFORM, CU_VERTEX, CU_INDEX, CU_INDIRECT, CU_STORAGE, CU_STORAGE_WRITTEN, CU_COPY_SRC, CU_COPY_DST, CU_FILL, CU_TEXELS, CU_CONDITION,
-    CU_TASK_RECORD, CU_KINDS
-};
-/// A guest range a list's commands use (List::bound), noted while the claims' check or measurement runs
-struct BoundRange {
-    uint64_t lo;
-    uint32_t size;
-    ClaimUse use;
-    const void* region;   // (vk_claims.cpp's, as the range was noted)
+// ---- vk_memory.cpp: the memory pools' Vulkan backing by class (renderer/api/nvn_pool_role.h, docs/graphics/memory.md) ----
+/// What a list's command does with a pool range it binds or names (a write use of an uploaded pool is fatal)
+enum MemUse : uint8_t {
+    MU_UNIFORM, MU_VERTEX, MU_INDEX, MU_INDIRECT, MU_STORAGE, MU_STORAGE_WRITTEN, MU_COPY_SRC, MU_COPY_DST, MU_FILL, MU_TEXELS, MU_CONDITION,
+    MU_TASK_RECORD, MU_KINDS
 };
 struct List;
-/// Guest [gpu, gpu + size) as its region's buffer and offset, noted as list l's use; false: not in one region (not memory
-/// the GPU reads: an error, named)
-bool claims_span(List* l, ClaimUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
-bool claims_address(List* l, ClaimUse use, uint64_t gpu, uint64_t size, VkDeviceAddress& a);   // (the same, as a device address)
-bool claims_holds(uint64_t gpu, uint64_t size);   // (guest [gpu, gpu + size) is in one region; no error when not)
-void claims_stats(char* out, size_t cap);
-/// A submission's copies into the claims' regions (Upload, Readback, load once), out of them (Readback) and the check's:
-/// made at the guest's submit, its lists referenced until it completes
-struct ClaimSub;
-ClaimSub* claims_sub_new(List* const* lists, size_t n);
-/// its lists' commands write Readback ranges: its last chunk ends with their copy out (CLAIM_PREP_OUTS)
-bool claims_sub_outs(const ClaimSub* s);
-/// The copies a submission's chunk holds, in the place the sender fills just before it submits that chunk:
-/// - FIRST, before its first work: the ranges its lists read and the ranges the CPU reported (claims_cpu_write), their
-///   guest bytes through staging;
-/// - AFTER_WAIT, after an event wait it was held at: the ranges of those whose guest bytes changed since, so the CPU's
-///   writes before the signal that met the wait reach the work after it, as on the console;
-/// - OUTS, after its last work: the Readback ranges its work wrote, into staging, copied into guest memory once it
-///   completes, before any wait on it returns
-enum ClaimPrep : uint8_t { CLAIM_PREP_FIRST, CLAIM_PREP_AFTER_WAIT, CLAIM_PREP_OUTS };
-VkCommandBuffer claims_sub_prepare(ClaimSub* s, ClaimPrep what);
-/// Its last timeline value: its copy out and the check run once it completes, then it is freed
-void claims_sub_sent(ClaimSub* s, uint64_t value);
-/// The CPU wrote guest [lo, lo + size) where no bind hands it over (a range the GPU writes, a pool only shaders reach):
-/// copied into its region by the next submission's first copy, and dropped from the copies out of submissions whose first
-/// copy came before (nvn_claim_write)
-void claims_cpu_write(uint64_t lo, uint64_t size);
-/// The claim scope that made the pool at gpu ended: when a submission's first copy came between the pool's making and now,
-/// the pool's bytes (a claim copied from guest memory) are copied again, so the writes its maker made after it arrive
-void claims_made(uint64_t gpu, uint64_t size);
-/// The CPU reads guest [lo, lo + size) of a VRAM pool: copied out after each submission that writes the pool (nvn_claim_read)
-void claims_read_window(uint64_t lo, uint64_t size);
-/// (debug.claimcheck) the game invalidates guest [lo, lo + size) to read it: an error where the GPU writes it outside a
-/// Readback claim. Never a signal for a copy
-void claims_cpu_reads(uint64_t lo, uint64_t size);
-/// A copy out into guest memory (the reports' and the Readback ranges'), which the check's view of guest memory follows
-void claims_guest_write(uint64_t guest, const void* src, uint64_t n);
-/// (claimuse) a shader reaches guest addr through an address stored in a buffer (how: where the address was)
-void claims_pointer(uint64_t addr, uint64_t program, const char* how);
-void claims_use_log();   // (the check's and the measurement's lines, every 600 presents)
-/// (debug logs) the game's pool holding guest addr: base, size, NVN flags, whether its region is VRAM; false: none
-bool claims_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, bool& in_vram);
+bool memory_init();
+/// nvnMemoryPoolInitialize: the pool's class (fatal for a combination no rule covers) and the pointer nvnMemoryPoolMap returns
+void* memory_pool_create(uint64_t gpu, void* storage, uint64_t size, uint32_t flags, int role, const char* by, int* cls);
+/// nvnMemoryPoolFinalize (a host-cached pool's bytes copied back into its storage first)
+void memory_pool_destroy(uint64_t gpu, uint64_t size);
+/// nvn*InvalidateMappedRange: nothing for memory the CPU shares with the GPU, fatal for a pool the GPU must not write
+void memory_invalidate(uint64_t gpu, uint64_t size);
+bool memory_in_region(uint64_t gpu);   // (diagnosis: a region holds gpu now)
+/// [gpu, gpu + size) is in one pool the GPU can use (made now if it was not yet): for candidates a program picks among at
+/// run time (descriptor tables, report addresses), which may name memory no GPU work uses. No error when not
+bool memory_holds(uint64_t gpu, uint64_t size);
+/// [gpu, gpu + size) as its region's buffer and offset (or device address), held by list l until it is freed. Fatal when
+/// no pool the GPU can use holds it, or for a write use of an uploaded pool
+bool memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
+bool memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size, VkDeviceAddress& a);
+void memory_list_free(List* l);   // (vk_lists.cpp: the list's holds on regions end)
+bool memory_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, bool& in_vram);   // (debug logs)
+/// The uploaded pools' first copies and the ranges named by memory_upload since the last one, recorded just before a vkQueueSubmit2
+/// (sender thread): VK_NULL_HANDLE when nothing is due; its staging is released once timeline_value completes
+VkCommandBuffer memory_prepare_submit(uint64_t timeline_value);
+void memory_upload(uint64_t gpu, uint64_t size);   // (an UPLOADED pool's range, from its storage, before the next submission)
+void memory_stats(char* out, size_t cap);
 
 }  // namespace hsd

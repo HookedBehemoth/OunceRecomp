@@ -627,9 +627,9 @@ bool bank_copy(List* l, ListDraw& x, int stage, int bank, uint32_t bytes, VkDevi
 }
 
 /// guest [addr, addr + size) in its region, through a span kept while it is the same
-bool span_of(List* l, ClaimUse use, ListDraw::Span& c, uint64_t addr, uint64_t size, VkBuffer& b, VkDeviceSize& o) {
+bool span_of(List* l, MemUse use, ListDraw::Span& c, uint64_t addr, uint64_t size, VkBuffer& b, VkDeviceSize& o) {
     if (c.b && c.addr == addr && c.size >= size) return b = c.b, o = c.o, true;
-    if (!claims_span(l, use, addr, size, b, o)) return false;
+    if (!memory_span(l, use, addr, size, b, o)) return false;
     c.addr = addr, c.size = size, c.b = b, c.o = o;
     return true;
 }
@@ -728,7 +728,7 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
     if (!updated) {
         ListDraw::UboAddr& c = x.ubo_addr[u.stage][u.index - 3];
         if (c.dev && c.addr == b.addr && c.size == size) return a = c.dev, R_DRAWN;
-        if (!claims_address(l, CU_UNIFORM, b.addr, size, a)) return R_UBO_MEM;
+        if (!memory_address(l, MU_UNIFORM, b.addr, size, a)) return R_UBO_MEM;
         c.addr = b.addr, c.size = size, c.dev = a;
         return R_DRAWN;
     }
@@ -751,8 +751,6 @@ Reason ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo&
 }
 
 /// The address table, and each stage's part's address pushed (from kTablePush); false: a reason
-/// (debug.claimuse) the guest data the program reaches through stored addresses: storage buffers addressed by a word
-/// outside the binding table, and for a stage that reaches global memory, the addresses in its small bound storage buffers
 /// a stored storage buffer's address and size (Maxwell's words: the address, then the size); false where they cannot be read
 /// the driver bank of the stage last read (stage -1: none yet)
 struct PtrBanks {
@@ -774,55 +772,29 @@ bool ptr_word(const ListDraw& x, const DrawProg::PtrWord& w, uint64_t& a, uint32
     a = v[0] | (uint64_t)v[1] << 32, size = v[2];
     return true;
 }
-void pointer_census(const ListDraw& x, const DrawProg& p) {
-    PtrBanks pb;
-    for (const DrawProg::PtrWord& w : p.ptr_words) {
-        uint64_t a = 0;
-        uint32_t size;
-        if (!ptr_word(x, w, a, size, pb)) continue;
-        if (a) {
-            char how[24];
-            std::snprintf(how, sizeof how, "c%u+%#x", w.bank, w.offset);
-            claims_pointer(a, p.key, how);
-        }
-    }
-    for (int st = 0; st < 8; st++)
-        if (p.global_stages >> st & 1)
-            for (int i = 0; i < 16; i++) {
-                const BufBind& b = x.s.ssbo[st][i];
-                if (!b.addr || !b.size || b.size > 0x100) continue;
-                uint64_t w[32]{};
-                if (!host->nvn_read(b.addr, w, b.size & ~7ull)) continue;
-                for (uint64_t j = 0; j < b.size / 8; j++)
-                    if (w[j] && claims_holds(w[j], 4)) claims_pointer(w[j], p.key, "global, stored in a storage buffer");
-            }
-}
-
 Reason bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
-    static const bool census = dbg(SET_DBG_CLAIMUSE);
-    if (census) pointer_census(x, p);
     bool same = x.table_prog == &p && x.table_ubo_gen == x.s.ubo_gen &&
                 !std::memcmp(x.table_bank_gen, x.s.bank_gen, sizeof x.table_bank_gen);
     if (same && x.table_area_gen != x.area_gen)   // (a root table holding the blit block is made again for another render area)
         for (const DrawProg::Ubo& u : p.ubos)
             if (u.index == kRootBank && !(x.s.pushed >> u.stage & 1)) same = false;
     if (!same) {
-        for (int st = 0; st < 8; st++)   // (the storage buffers its stages reach by address: in their claims' regions)
+        for (int st = 0; st < 8; st++)
             for (uint32_t m = p.ssbo_slots[st]; m; m &= m - 1) {
                 const int i = std::countr_zero(m);
                 const BufBind& b = x.s.ssbo[st][i];
                 VkDeviceAddress unused;
-                if (b.addr && !claims_address(l, p.ssbo_written[st] >> i & 1 ? CU_STORAGE_WRITTEN : CU_STORAGE, b.addr,
+                if (b.addr && !memory_address(l, p.ssbo_written[st] >> i & 1 ? MU_STORAGE_WRITTEN : MU_STORAGE, b.addr,
                                               std::max<uint64_t>(b.size, 16), unused))
                     st_ssbo_unbound.fetch_add(1, std::memory_order_relaxed);
             }
         PtrBanks pb;
-        for (const DrawProg::PtrWord& w : p.ptr_words) {   // (and those whose address the game stored elsewhere)
+        for (const DrawProg::PtrWord& w : p.ptr_words) {
             uint64_t a;
             uint32_t size;
             VkDeviceAddress unused;
-            if (ptr_word(x, w, a, size, pb) && a && size && (!w.table || claims_holds(a, std::max<uint32_t>(size, 16))) &&
-                !claims_address(l, w.written ? CU_STORAGE_WRITTEN : CU_STORAGE, a, std::max<uint32_t>(size, 16), unused))
+            if (ptr_word(x, w, a, size, pb) && a && size && (!w.table || memory_holds(a, std::max<uint32_t>(size, 16))) &&
+                !memory_address(l, w.written ? MU_STORAGE_WRITTEN : MU_STORAGE, a, std::max<uint32_t>(size, 16), unused))
                 st_ssbo_unbound.fetch_add(1, std::memory_order_relaxed);
         }
         x.table_entries.resize(p.ubos.size());
@@ -953,7 +925,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
                 for (int j = 0; j < 8 && k < 7000; j++)
                     if (w[j] >> 32 >= 0x10 && w[j] >> 32 < 0x200)
                         k += std::snprintf(b + k, sizeof b - k, " [+%d %#llx%s]", 8 * j, (unsigned long long)w[j],
-                                           claims_in_region(w[j]) ? "" : " not in a region");
+                                           memory_in_region(w[j]) ? "" : " not in a region");
             }
         k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " discard %d poly %u front %u", (int)s.raster_discard, s.poly.mode, s.poly.front);
         // (M4h: every texture descriptor: a driver bank's word, a game buffer's word (read now: a diagnosis), a second word and its
@@ -1257,7 +1229,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         }
         for (int b = 0; b < 15; b++) {
             if (!used[b] || !s.vbuf[b].address) continue;
-            if (!span_of(l, CU_VERTEX, x.vb_span[b], s.vbuf[b].address, std::max<uint64_t>(s.vbuf[b].size, 1), vb[b], vo[b])) return count(l, R_VERTEX_MEM);
+            if (!span_of(l, MU_VERTEX, x.vb_span[b], s.vbuf[b].address, std::max<uint64_t>(s.vbuf[b].size, 1), vb[b], vo[b])) return count(l, R_VERTEX_MEM);
         }
     }
     VkBuffer ib = VK_NULL_HANDLE;
@@ -1267,7 +1239,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         // (an indirect draw's index count is the GPU's: the index buffer from its address to its window's end)
         const uint32_t unit = itype == 0 ? 1 : itype == 1 ? 2 : 4;
         const uint64_t at = dc.ibuf, bytes = ind ? unit : (uint64_t)std::max(dc.count, 1) * unit;
-        if (!span_of(l, CU_INDEX, x.ib_span, at, bytes, ib, io)) return count(l, R_INDEX_MEM);
+        if (!span_of(l, MU_INDEX, x.ib_span, at, bytes, ib, io)) return count(l, R_INDEX_MEM);
         it = itype == 0 ? VK_INDEX_TYPE_UINT8 : itype == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
     }
     // (M4b: the arguments the GPU wrote, read by the GPU where they are: their region)
@@ -1282,8 +1254,8 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         stride = (uint32_t)dc.stride;
         if (nargs == 1 && stride < rec) stride = std::max(rec, 16u);   // (one record: Vulkan does not read the stride)
         if (stride < rec || (stride & 3)) return count(l, mesh ? R_MESH_STRIDE : R_ARGS_MEM);
-        if (!claims_span(l, CU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao)) return count(l, R_ARGS_MEM);
-        if (count_addr && !claims_span(l, CU_INDIRECT, count_addr, 4, cntb, cnto)) return count(l, R_ARGS_MEM);
+        if (!memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao)) return count(l, R_ARGS_MEM);
+        if (count_addr && !memory_span(l, MU_INDIRECT, count_addr, 4, cntb, cnto)) return count(l, R_ARGS_MEM);
     }
     {   // (M4b: a storage buffer slot the program reads that nothing bound in this list: read as the null window, counted)
         bool unbound = false;

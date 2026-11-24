@@ -28,7 +28,7 @@
    A line every 10 s: the asset heap's resident pages and the guest memory's (mincore), the copies skipped. */
 #include "hos.h"
 #include "patches.h"
-#include "nvn_claims.h"
+#include "nvn_pool_role.h"
 #include "hos_ledger.h"
 #include "rx_nvn.h"
 #include <stdio.h>
@@ -275,16 +275,16 @@ static uint64_t run_inplace(GuestFn *orig, uint64_t file) {
 /* ResTextureFile in place (ui2d) */
 PATCH_FUNC(0x80798b60, word(0xd503237f), body(0xbc01f749f0fff475), aapcs, x0, assets_inplace_res,
            orig, x0) {
-    nvn_claim_begin(NVN_CLAIM_TEXTURES, "texdata_load_in_place_a");   /* (its pool holds the file's textures) */
+    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "texdata_load_in_place_a");   /* (its pool holds the file's textures) */
     const uint64_t r = run_inplace(orig, x0);
-    nvn_claim_end();
+    nvn_pool_role_end();
     return r;
 }
 PATCH_FUNC(0x80792bd0, word(0xd503237f), body(0x388a5e46c19d2d62), aapcs, x0, assets_inplace_bntx,
            orig, x1) {
-    nvn_claim_begin(NVN_CLAIM_TEXTURES, "texdata_load_in_place_b");
+    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "texdata_load_in_place_b");
     const uint64_t r = run_inplace(orig, x1);   /* in-place BNTX */
-    nvn_claim_end();
+    nvn_pool_role_end();
     return r;
 }
 
@@ -332,11 +332,11 @@ PATCH_AT(0x83537d90, word(0xd503237f), before, none, assets_replace_load, as(x1,
 }
 
 /* agl::TextureDataMgr::InitializeHeap (f_80f6c580): its pools, the texture heap (pool 127, 2.4 GB) and the others the
-   manager makes, hold texture storage only: claimed as such (runtime/nvn_claims.h), so nothing backs them on the GPU */
+   manager makes, hold texture storage only: the images role (renderer/api/nvn_pool_role.h), so nothing backs them on the GPU */
 PATCH_FUNC(0x80f6c580, word(0xd503237f), body(0xd879562121f32735), aapcs, x0, assets_heap_init, orig) {
-    nvn_claim_begin(NVN_CLAIM_TEXTURES, "agl::TextureDataMgr::InitializeHeap");
+    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "agl::TextureDataMgr::InitializeHeap");
     const uint64_t r = guest_orig(orig);
-    nvn_claim_end();
+    nvn_pool_role_end();
     return r;
 }
 

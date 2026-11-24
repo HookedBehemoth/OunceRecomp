@@ -8,7 +8,8 @@ typedef struct {
     uint32_t magic, flags;
     uint8_t *mem;
     uint64_t size, gpu;
-    void *vmap;
+    uint64_t cpu;   /* what nvnMemoryPoolMap returns: fixed by the pool's class at its creation */
+    int32_t role, cls;
 } nvn_pool;
 #define GP(a) ((void *)(uintptr_t)(a))
 #define P(i) ((void *)(c->x[i] ? GP(c->x[i]) : NULL))
@@ -62,7 +63,8 @@ int main(void) {
     memset(&pool, 0, sizeof pool);
     pool.magic = NVN_MAGIC('P', 'O', 'O', 'L');
     pool.flags = 0x40;
-    pool.mem = (uint8_t *)(uintptr_t)0x1234;
+    pool.mem = (uint8_t *)(uintptr_t)0x9999000;
+    pool.cpu = 0x1234;   /* (a host-cached pool's mapping, not its storage) */
     pool.size = 0x2000;
     pool.gpu = 0x5678;
     c.x[0] = (uint64_t)(uintptr_t)&pool;
@@ -95,6 +97,6 @@ int main(void) {
         fprintf(stderr, "FAIL: a real pool's invalidate reached the renderer %d times\n", invalidated);
         return 1;
     }
-    puts("PASS: a null memory pool answers 0; a real pool keeps its flags, size, mapping and address");
+    puts("PASS: a null memory pool answers 0; a real pool keeps its flags, size, class mapping and address");
     return 0;
 }

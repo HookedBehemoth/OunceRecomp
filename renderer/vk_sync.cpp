@@ -67,8 +67,6 @@ struct Sub {
     std::vector<DumpItem*> dumps;
     uint64_t frame = 0;   // (presents before its hand-in)
     std::vector<ReadbackItem> readbacks;   // (the GPU's writes copied into guest memory once it completes)
-    ClaimSub* claims = nullptr;   // (its copies into and out of the claims' regions, prepared by the sender just before it submits them)
-    std::vector<ClaimPrep> due;   // (the copies whose command buffers are null slots of the pending chunk, in order)
     bool wait_held = false;    // (held at the event wait it is at)
     // (a present: its GPU work runs here, in its queue's order)
     bool present = false;
@@ -139,17 +137,10 @@ struct Chunk {
     uint64_t wait = 0, value = 0;
     size_t first = 0, n = 0;
 };
-/// a submission's copy into or out of the claims' regions, prepared by the sender just before it submits the chunk that
-/// holds it: in queue order, off the game's threads. Its command buffer is the sender's, in the place of a null one
-struct Prep {
-    ClaimSub* s;
-    ClaimPrep what;
-};
 struct Batch {
     std::unique_lock<std::mutex> lk;
     std::vector<Chunk> chunks;
     std::vector<VkCommandBuffer> cbs;
-    std::vector<Prep> preps;
 };
 Batch batch;
 std::atomic<int64_t> st_batch_calls{0};
@@ -162,16 +153,18 @@ std::condition_variable& fifo_cv = *new std::condition_variable;
 struct Handed {
     std::vector<Chunk> chunks;
     std::vector<VkCommandBuffer> cbs;
-    std::vector<Prep> preps;
 };
 std::deque<Handed>& handed = *new std::deque<Handed>;
 
 /// One handed-over batch as one vkQueueSubmit2 (queue_mu held)
 void submit_handed(Handed& h) {
-    size_t at = 0;
-    for (const Prep& p : h.preps) {
-        while (h.cbs[at]) at++;
-        h.cbs[at] = claims_sub_prepare(p.s, p.what);
+    if (!h.chunks.empty()) {
+        const VkCommandBuffer sync_cb = memory_prepare_submit(h.chunks.back().value);
+        if (sync_cb) {
+            h.cbs.insert(h.cbs.begin() + (long)h.chunks[0].first, sync_cb);
+            h.chunks[0].n++;
+            for (size_t i = 1; i < h.chunks.size(); i++) h.chunks[i].first++;
+        }
     }
     const size_t k = h.chunks.size();
     std::vector<VkSubmitInfo2> si(k, VkSubmitInfo2{VK_STRUCTURE_TYPE_SUBMIT_INFO_2});
@@ -213,10 +206,10 @@ void send_handed() {
     }
 }
 /// The work of values just given handed over (order_mu held: pushed in value order)
-void hand_over(std::vector<Chunk>&& chunks, std::vector<VkCommandBuffer>&& cbs, std::vector<Prep>&& preps = {}) {
+void hand_over(std::vector<Chunk>&& chunks, std::vector<VkCommandBuffer>&& cbs) {
     {
         std::lock_guard fl(fifo_mu);
-        handed.push_back({std::move(chunks), std::move(cbs), std::move(preps)});
+        handed.push_back({std::move(chunks), std::move(cbs)});
     }
     fifo_cv.notify_one();
 }
@@ -387,8 +380,8 @@ void batch_flush() {
         batch.cbs.insert(batch.cbs.begin() + (long)(batch.chunks[k - 1].first + batch.chunks[k - 1].n), gt.end[slot]);
         batch.chunks[k - 1].n++;
     }
-    if (k) hand_over(std::move(batch.chunks), std::move(batch.cbs), std::move(batch.preps));
-    batch.chunks.clear(), batch.cbs.clear(), batch.preps.clear();
+    if (k) hand_over(std::move(batch.chunks), std::move(batch.cbs));
+    batch.chunks.clear(), batch.cbs.clear();
     batch.lk.unlock();
     if (in_cpu_signal) st_sig_flush_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), st_sig_flush_n++;
 }
@@ -427,8 +420,6 @@ void send_chunk(Queue& q, Sub& s, bool last) {
     }
     st_age_sent[std::min<uint64_t>(present_count() - std::min(present_count(), s.frame), 3)].fetch_add(1, std::memory_order_relaxed);
     s.last_value = batch_add(wait_value, s.wait_next && !s.pending.empty(), s.pending.data(), (uint32_t)s.pending.size());
-    for (ClaimPrep w : s.due) batch.preps.push_back({s.claims, w});   // (its copies, in this chunk)
-    s.due.clear();
     if (s.wait_next && s.pending.empty()) return;   // (nothing after the wait yet: the barrier goes with the next chunk)
     st_cbs += (int64_t)s.pending.size(), st_chunks++;
     s.pending.clear();
@@ -445,8 +436,6 @@ bool run(Queue& q, Sub& s, bool& moved) {
             return false;
         }
     }
-    if (s.claims && !s.chunks && !s.at && s.pending.empty() && s.due.empty())   // (its copies before its first work: see Prep)
-        s.pending.push_back(VK_NULL_HANDLE), s.due.push_back(CLAIM_PREP_FIRST);
     for (; s.at < s.items.size(); s.at++, moved = true) {
         const SubItem& it = s.items[s.at];
         if (it.cb) {
@@ -477,9 +466,6 @@ bool run(Queue& q, Sub& s, bool& moved) {
             }
             st_waits_met++;
             send_chunk(q, s, false);
-            // (held until the CPU's signal met it now: what the CPU wrote since the first copy, before its signal, copied before
-            // the work after it. A wait another queue's work meets orders nothing for the CPU)
-            if (s.wait_held && in_cpu_signal && s.claims && s.chunks) s.pending.push_back(VK_NULL_HANDLE), s.due.push_back(CLAIM_PREP_AFTER_WAIT);
             s.wait_held = false;
             s.wait_next = true;
             break;
@@ -516,13 +502,10 @@ void progress() {
                     (in_cpu_signal ? st_freed_cpu : st_freed_queue)++;
                 }
                 const bool dumped = dump_claim(s.dumps, s.frame);
-                // (the Readback ranges its work wrote, copied out after it: see Prep)
-                if (s.claims && claims_sub_outs(s.claims)) s.pending.push_back(VK_NULL_HANDLE), s.due.push_back(CLAIM_PREP_OUTS);
                 send_chunk(*q, s, true);   // (the last, even with no command buffer: its value is the submission's fence)
                 const uint64_t v = s.last_value;
                 for (CmdSlot* c : s.slots) cmd_slot_sent(c, v);
                 if (!s.readbacks.empty()) readback_add(v, std::move(s.readbacks));
-                if (s.claims) claims_sub_sent(s.claims, v), s.claims = nullptr;
                 if (dumped) dump_sent(v);
                 q->seq_sent = s.seq;
                 q->values.push_back({s.seq, v});
@@ -732,7 +715,6 @@ extern "C" MKWVK_EXPORT void gpu_submit(uint64_t queue, void* const* lists, uint
         list_items(l, s.items, s.slots, dump_recording() ? &s.dumps : nullptr);
     }
     s.frame = present_count();
-    s.claims = claims_sub_new(s.lists.data(), s.lists.size());
     {
         auto lk = lock_mu();
         Queue* q = queue_of(queue);

@@ -1,5 +1,11 @@
 # Pool claims
 
+> **Superseded (graphics Stage 3).** The claims system described here was deleted: pools are now classified once, at
+> creation, from their NVN flags and their maker's role (`renderer/api/nvn_pool_role.h`, `renderer/vk_memory.cpp`,
+> [docs/graphics/memory.md](../graphics/memory.md)). This page is kept as the record of what the census found about OoT's
+> and DKB's pools.
+
+
 This page explains how the GPU gets the game's memory. Every memory pool the game makes is
 claimed by a game patch, and the claim says where the pool's GPU copy lives and how data moves between it and the
 game's memory. Read it before you add a pool patch, change `renderer/api/nvn_claims.h`, or change how the back end backs

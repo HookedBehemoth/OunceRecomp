@@ -1,5 +1,5 @@
 /* The direct back end's game patches (games/oot/patches/passes.c, job_sync.c, rt_ids.c,
-   depth_copy.c, cull_lists.c, depth_grid.c, mesh_binds.c, mesh_system.c, sky_lut.c, layer_ahead.c, vfx_particles.c): one log line each every 600 presents with debug.logpatch, called from the present in direct mode only. */
+   depth_copy.c, cull_lists.c, mesh_binds.c, mesh_system.c, sky_lut.c, layer_ahead.c): one log line each every 600 presents with debug.logpatch, called from the present in direct mode only. */
 #include "patches.h"
 
 void passes_log(double frames);
@@ -7,12 +7,10 @@ void job_sync_log(double frames);
 void rt_ids_log(double frames);
 void depth_copy_log(double frames);
 void cull_lists_log(double frames);
-void depth_grid_log(double frames);
 void mesh_binds_log(double frames);
 void mesh_system_log(double frames);
 void sky_lut_log(double frames);
 void layer_ahead_log(double frames);
-void vfx_particles_log(double frames);
 
 void patches_frame(void) {
     static long long presents;
@@ -25,12 +23,10 @@ void patches_frame(void) {
     rt_ids_log(600);
     depth_copy_log(600);
     cull_lists_log(600);
-    depth_grid_log(600);
     mesh_binds_log(600);
     mesh_system_log(600);
     void hos_oot_hud_log(void);   /* (oot_probes.c) */
     hos_oot_hud_log();
     sky_lut_log(600);
     layer_ahead_log(600);
-    vfx_particles_log(600);
 }

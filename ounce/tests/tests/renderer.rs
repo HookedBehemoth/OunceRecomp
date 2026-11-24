@@ -1,4 +1,4 @@
-//! The direct back end (renderer/) without a game or a GPU: the claims' regions, strict mode, the register-pressure
+//! The direct back end (renderer/) without a game or a GPU: the memory pools' regions, strict mode, the register-pressure
 //! pass on SPIR-V (vk_spv_late.cpp), the Sirit parts the translator relies on (DrawParameters, struct identity), and IR
 //! programs through the translator itself (its subgroup operations).
 
@@ -9,20 +9,54 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-// ---- the claims' regions (renderer/vk_claims.cpp)
+// ---- the memory pools' regions (renderer/vk_memory.cpp)
 
-/// vk_claims.cpp reads no environment, writes a region's table entries before it publishes the region as a granule's
-/// owner (a reader that finds the owner finds its entries), and sub-allocates device-local regions (VRAM, Upload, Readback)
-/// from its arenas (one device
-/// allocation per pool would pass the allocation limit and lengthen every submission).
+/// vk_memory.cpp reads no environment; writes a region's table entries before it publishes the region as a granule's owner
+/// (a reader that finds the owner finds its entries); sub-allocates regions from its arenas (one device allocation per
+/// pool would pass the allocation limit and lengthen every submission) and gives a wholly free block back; watches
+/// nothing (a submission copies only an uploaded pool's first copy and the ranges named to memory_upload, and takes no
+/// lock when none is due); needs resizable BAR (fatal without, with a message); stops the game on a GPU write of an
+/// uploaded pool, on a GPU use no pool holds or of a host-only pool, and on an invalidate of memory the GPU must not write;
+/// returns a Vulkan mapping for the mapped classes and copies it back at the finalize; releases a region only once its pool is gone and no list holds it, at the timeline
+/// value sent by then.
 #[test]
-fn claims_regions() {
-    let c = read("renderer/vk_claims.cpp");
-    assert!(!c.contains("getenv"), "vk_claims.cpp reads the environment (settings come from the host: renderer/api/settings.h)");
+fn memory_regions() {
+    let c = read("renderer/vk_memory.cpp");
+    assert!(!c.contains("getenv"), "vk_memory.cpp reads the environment (settings come from the host: renderer/api/settings.h)");
+    for gone in ["shadow", "diff_and_enqueue", "kDirectMapMaxBytes", "DirectBar", "seconds(1)"] {
+        assert!(!c.contains(gone), "vk_memory.cpp still has {gone}");
+    }
     let assign = block(&c, "void region_assign(");
     assert!(find(assign, "draw_table_set((uint32_t)k, distance)") < find(assign, "granule_region[k].store((uintptr_t)r"));
-    let local = block(&c, "Region* region_local(");
-    assert!(local.contains("block_take(") && !local.contains("vkAllocateMemory"), "a device-local region is a piece of an arena");
+    let alloc = block(&c, "Region* alloc_region(");
+    assert!(alloc.contains("ar.take(") && !alloc.contains("vkAllocateMemory"), "a region is a piece of an arena");
+    assert!(block(&c, "void give(").contains("vkFreeMemory"), "a wholly free arena block goes back to Vulkan");
+    let prep = block(&c, "VkCommandBuffer memory_prepare_submit(");
+    assert!(find(prep, "if (!copies_due.load(") < find(prep, "std::lock_guard lk(mu)"), "a submission with no copy due takes no lock");
+    assert!(prep.contains("uploads.clear()") && prep.contains("page_is_zero("), "explicit uploads and first copies only");
+    for gone in ["mem_written", "mem_watch", "clusters", "dirty"] {
+        assert!(!c.contains(gone), "vk_memory.cpp still has {gone}: nothing is watched");
+    }
+    assert!(block(&c, "void memory_upload(").contains("NVN_POOL_CLASS_UPLOADED"));
+    let init = block(&c, "bool memory_init(");
+    assert!(init.contains("VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT") && init.contains("Resizable BAR"),
+            "no resizable BAR is fatal, with a message");
+    let resolve = block(&c, "Region* resolve_use(");
+    for why in ["a GPU write of an uploaded pool", "a GPU use of memory no pool holds", "a GPU use of a host-only pool"] {
+        assert!(resolve.contains(why), "resolve_use: {why}");
+    }
+    let inv = block(&c, "void memory_invalidate(");
+    assert!(inv.contains("nvn_pool_class_one_copy(p->cls)) return") && inv.contains("fatal_mem("));
+    let create = block(&c, "void* memory_pool_create(");
+    assert!(create.contains("nvn_pool_classify(") && create.contains("NVN_POOL_CLASS_INVALID"));
+    assert!(create.contains("return r->map + r->gpu_off"), "a host-cached pool's mapping is what the game gets");
+    assert!(find(create, "if (!memory_init())") < find(create, "nvn_pool_classify("), "a pool made before the device is fatal, not dropped");
+    assert!(block(&c, "void memory_pool_destroy(").contains("std::memcpy(r->storage, r->map + r->gpu_off"));
+    let retire = block(&c, "void retire_if_unused(");
+    assert!(retire.contains("r->pages") && retire.contains("r->refs") && retire.contains("sync_pushed()"));
+    assert!(block(&c, "void memory_list_free(").contains("retire_if_unused("));
+    assert!(block(&read("renderer/vk_lists.cpp"), "void list_unref(").contains("memory_list_free(x)"));
+    assert!(block(&read("renderer/vk_main.cpp"), "void invalidate(").contains("memory_invalidate("));
 }
 
 // ---- strict mode (renderer/vk_check.{h,cpp}), read from the source

@@ -875,36 +875,6 @@ void strict_dispatch(List* l, Reason r) {
     else strict_event(kReasons[r], "%s", w);
 }
 
-/// (debug.claimuse) the guest data the program reaches through stored addresses: storage buffers addressed by a word
-/// outside c0's binding table, and for a program that reaches global memory, the addresses in its small bound storage buffers
-void pointer_census(const Variant& v, const ListComp& c, const uint8_t* bank, uint32_t n) {
-    for (const auto& sb : v.info.storage_buffers_descriptors) {
-        if (sb.cbuf_index == 0 && sb.cbuf_offset >= v.lay_ssbo_at && sb.cbuf_offset < v.lay_ssbo_at + 16 * v.lay_ssbo) continue;
-        uint64_t a = 0;
-        if (sb.cbuf_index == 0) {
-            if (sb.cbuf_offset + 8 > n) continue;
-            std::memcpy(&a, bank + sb.cbuf_offset, 8);
-        } else if (sb.cbuf_index >= 3 && sb.cbuf_index < 3 + 16) {
-            const BufBind& b = c.ubo[sb.cbuf_index - 3];
-            if (!b.addr || !host->nvn_read(b.addr + sb.cbuf_offset, &a, 8)) continue;
-        }
-        if (a) {
-            char how[32];
-            std::snprintf(how, sizeof how, "c%u+%#x%s", sb.cbuf_index, sb.cbuf_offset, sb.is_written ? " written" : "");
-            claims_pointer(a, v.key, how);
-        }
-    }
-    if (v.info.uses_global_memory)
-        for (int i = 0; i < 16; i++) {
-            const BufBind& b = c.ssbo[i];
-            if (!b.addr || !b.size || b.size > 0x100) continue;
-            uint64_t w[32]{};
-            if (!host->nvn_read(b.addr, w, b.size & ~7ull)) continue;
-            for (uint64_t j = 0; j < b.size / 8; j++)
-                if (w[j] && claims_holds(w[j], 4)) claims_pointer(w[j], v.key, "global, stored in a storage buffer");
-        }
-}
-
 /// The first dispatch of each variant, named (its grid, its list, what it binds; its images as bound)
 void tell_first(Variant& v, const List* l, const uint8_t* bank, uint32_t n, const uint32_t grid[3], bool indirect) {
     if (v.told) return;
@@ -956,7 +926,7 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
                 for (int j = 0; j < 8 && k < 4000; j++) {
                     if (!w[j]) continue;
                     k += std::snprintf(b + k, sizeof b - k, " [+%d %#llx%s]", 8 * j, (unsigned long long)w[j],
-                                       claims_in_region(w[j]) ? "" : " not in a region");
+                                       memory_in_region(w[j]) ? "" : " not in a region");
                 }
             }
         }
@@ -1096,8 +1066,6 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     const size_t fix_at = c.fixups.size();
     bank_fill(c, fam.lay, grid, map, v->bank_bytes, true);
     check_bound(*v, map, v->bank_bytes);
-    static const bool census = dbg(SET_DBG_CLAIMUSE);
-    if (census) pointer_census(*v, c, map, v->bank_bytes);
     VkDeviceAddress entries[32];
     const size_t nu = std::min<size_t>(v->ubos.size(), 32);
     for (size_t i = 0; i < nu; i++) {
@@ -1118,21 +1086,18 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
                     bump(me().updated_ubo);
                     break;
                 }
-            if (!claims_address(l, CU_UNIFORM, b.addr, bsize, entries[i])) return c.fixups.resize(fix_at), count(l, D_UBO_MEM);
+            if (!memory_address(l, MU_UNIFORM, b.addr, bsize, entries[i])) return c.fixups.resize(fix_at), count(l, D_UBO_MEM);
         }
     }
-    for (const auto& sb : v->info.storage_buffers_descriptors) {   // (the storage buffers the program reaches by address: in
-                                                                      // their claims' regions)
-        const ClaimUse use = sb.is_written ? CU_STORAGE_WRITTEN : CU_STORAGE;
+    for (const auto& sb : v->info.storage_buffers_descriptors) {
+        const MemUse use = sb.is_written ? MU_STORAGE_WRITTEN : MU_STORAGE;
         VkDeviceAddress unused;
         if (sb.cbuf_index == 0 && sb.cbuf_offset >= v->lay_ssbo_at && (sb.cbuf_offset - v->lay_ssbo_at) / 16 < std::min(v->lay_ssbo, 16u)) {
             const BufBind& b = c.ssbo[(sb.cbuf_offset - v->lay_ssbo_at) / 16];
-            if (b.addr) claims_address(l, use, b.addr, std::max<uint64_t>(b.size, 16), unused);
+            if (b.addr) memory_address(l, use, b.addr, std::max<uint64_t>(b.size, 16), unused);
             continue;
         }
-        // (one whose address and size are words the game stored elsewhere, in the driver bank or a uniform buffer, as
-        // Maxwell reads them: its writes are the GPU's as much as a bound one's)
-        for (uint32_t j = 0; j < std::max<uint32_t>(sb.count, 1); j++) {   // (a table: count descriptors 16 bytes apart)
+        for (uint32_t j = 0; j < std::max<uint32_t>(sb.count, 1); j++) {
             const uint32_t off = sb.cbuf_offset + 16 * j;
             uint32_t w[4]{};
             if (sb.cbuf_index == 0) {
@@ -1145,10 +1110,8 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
                 break;
             }
             const uint64_t a = w[0] | (uint64_t)w[1] << 32;
-            // (a table's entries are candidates the program picks among at run time: those that hold no region's memory
-            // are never picked, as they read the null window)
-            if (a && w[2] && (sb.count <= 1 || claims_holds(a, std::max<uint32_t>(w[2], 16))))
-                claims_address(l, use, a, std::max<uint32_t>(w[2], 16), unused);
+            if (a && w[2] && (sb.count <= 1 || memory_holds(a, std::max<uint32_t>(w[2], 16))))
+                memory_address(l, use, a, std::max<uint32_t>(w[2], 16), unused);
         }
     }
     uint8_t* tmap;
@@ -1156,7 +1119,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     std::memcpy(tmap, entries, 8 * nu);
     VkBuffer abuf = VK_NULL_HANDLE;
     VkDeviceSize aoff = 0;
-    if (indirect && ((args & 3) || !claims_span(l, CU_INDIRECT, args, 12, abuf, aoff))) return c.fixups.resize(fix_at), count(l, D_ARGS_MEM);
+    if (indirect && ((args & 3) || !memory_span(l, MU_INDIRECT, args, 12, abuf, aoff))) return c.fixups.resize(fix_at), count(l, D_ARGS_MEM);
     uint8_t push[kTablePush + 8]{};
     {
         const float one = 1.0f;
@@ -1239,7 +1202,7 @@ void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, Cmd
                  (unsigned long long)present_count(), (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size,
                  l->info.kind, (unsigned long long)l->info.lr);
     }
-    if (!size || !claims_span(l, CU_COPY_SRC, src, size, sb, so) || !claims_span(l, CU_COPY_DST, dst, size, db, dof)) {
+    if (!size || !memory_span(l, MU_COPY_SRC, src, size, sb, so) || !memory_span(l, MU_COPY_DST, dst, size, db, dof)) {
         if (size)
             strict_event("buffer copies skipped (not in a region)", "copy %#llx -> %#llx (%#llx bytes), list kind %u lr %#llx",
                          (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size, l->info.kind,
@@ -1257,7 +1220,7 @@ void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, 
     load_functions();
     VkBuffer db;
     VkDeviceSize dof;
-    if (!size || (dst & 3) || (size & 3) || !claims_span(l, CU_FILL, dst, size, db, dof)) {
+    if (!size || (dst & 3) || (size & 3) || !memory_span(l, MU_FILL, dst, size, db, dof)) {
         if (size)
             strict_event("buffer clears skipped (unaligned or not in a region)", "clear %#llx (%#llx bytes), list kind %u lr %#llx",
                          (unsigned long long)dst, (unsigned long long)size, l->info.kind, (unsigned long long)l->info.lr);

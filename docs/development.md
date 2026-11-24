@@ -27,7 +27,8 @@ The game is built against that sysroot's glibc 2.35, not your distribution's, so
 the release, the AppImage, run `ounce tool static-llvm` once and then `ounce tool appdir <dir>` ([the
 release](builder-plan.md#the-release)).
 
-The renderer needs a GPU with Vulkan 1.3 and shader objects, descriptor indexing and extended dynamic state 3. To
+The renderer needs a GPU with Vulkan 1.3, shader objects, descriptor indexing, extended dynamic state 3 and Resizable BAR
+(the CPU writes the game's uniform memory straight into VRAM; enable it, with Above 4G Decoding, in the firmware). To
 check yours, run `ounce probe` once `ounce` is built; [the device check](builder-plan.md#the-device-check) lists
 what it checks.
 

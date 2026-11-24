@@ -33,6 +33,28 @@ fn os() {
     }
 }
 
+/// os_guest_linux.c's dirty-page watch (vk_memory.cpp's WatchedVram sync) under writer threads racing a scanner: no
+/// write lost once the writers stop and a filled run buffer leaves the rest for the next scan; kernel writes (pread
+/// through os_file_read_at) arrive and are reported, also against a scanner re-protecting; a scan over two watched
+/// ranges, an unwatched gap and an unmapped hole; 12,000 ranges at once; unwatch racing writers. userfaultfd +
+/// PAGEMAP_SCAN when the kernel allows it, and the mprotect fallback (forced with os_mem_watch_test_fallback, the
+/// argument `mprotect`), also with a tiny writable-page budget (faults open 64-page blocks, reports become supersets).
+#[test]
+fn os_mem_watch() {
+    let t = Tmp::new("os-mem-watch");
+    let exe = compile(
+        &cc(),
+        &["-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", &inc("runtime/os"),
+          fixture_path("os_mem_watch_test.c").to_str().unwrap(),
+          path("runtime/os/os_guest_linux.c").to_str().unwrap(),
+          path("runtime/os/os_linux.c").to_str().unwrap(), "-lpthread", "-ldl"],
+        &t.join("os_mem_watch_test"),
+    );
+    run(&mut clean(&exe));
+    run(clean(&exe).arg("mprotect"));
+    run(clean(&exe).args(["mprotect", "8"]));
+}
+
 /// hos_thread.c syncs MXCSR to the guest FPCR before guest code runs: in thread_main, in fiber_main, and in fiber_switch
 /// for the side that runs again (a new fiber inherits the FPCR).
 #[test]

@@ -269,6 +269,20 @@ unsafe fn device_checks(vk: &mut Vk, out: &mut Vec<Item>) {
             state: if vram < RECOMMENDED_VRAM - GB / 2 { "warn" } else { "pass" },
             value: format!("{gb} ({}10 to 12 GB recommended)", if vram < MIN_VRAM - GB / 2 { "under 8 GB the textures may not fit; " } else { "" }),
         });
+        // resizable BAR: a DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT type in a heap of 1 GiB or more (renderer/vk_memory.cpp's
+        // memory_init: the CPU-written pools live there; a UMA GPU, whose heaps are all of it, passes)
+        let types = u32::from_le_bytes(m[0..4].try_into().unwrap()) as usize;
+        let bar = (0..types.min(32))
+            .map(|t| (u32::from_le_bytes(m[4 + 8 * t..][..4].try_into().unwrap()), u32::from_le_bytes(m[8 + 8 * t..][..4].try_into().unwrap()) as usize))
+            .filter(|&(flags, heap)| flags & 0x7 == 0x7 && heap < heaps.min(16))
+            .map(|(_, heap)| u64::from_le_bytes(m[264 + 16 * heap..][..8].try_into().unwrap()))
+            .max()
+            .unwrap_or(0);
+        out.push(item("rebar", bar >= GB, if bar >= GB {
+            format!("{:.1} GB of VRAM the CPU can map", bar as f64 / GB as f64)
+        } else {
+            format!("{} MB of VRAM the CPU can map: enable Resizable BAR (and Above 4G Decoding) in the firmware", bar >> 20)
+        }));
         // the extensions
         let mut ne = 0u32;
         exts(d, null(), &mut ne, null_mut());

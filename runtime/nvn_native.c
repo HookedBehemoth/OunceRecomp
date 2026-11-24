@@ -24,16 +24,20 @@
 #include "nvn_handles.h"
 #include "hos_ledger.h"
 #include "game_hooks.h"
-#include "nvn_claims.h"
+#include "nvn_pool_role.h"
 #include "renderer.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
+#include "os_guest.h"
 uint64_t hos_hostcall(const char *name, void (*fn)(Ctx *, void *), void *user);   /* hos_hostcall.c */
 void hos_gpu_track(uint64_t gpu, uint64_t cpu, uint64_t size, int on);              /* nvdrv.c */
-void rx_nvn_pool_native(uint64_t gpu, uint64_t size, uint32_t flags, uint32_t claim, const char *by, int on);   /* rx_backend.c */
+void *rx_nvn_pool_create(uint64_t gpu, void *storage, uint64_t size, uint32_t flags, int role, const char *by, int *cls);   /* rx_backend.c */
+void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size);
+void rx_nvn_pool_upload(uint64_t gpu, uint64_t size);
+void hos_backtrace(void);
 
 /* ---- calling convention: arguments from the guest registers ---- */
 static void die(const char *fmt, ...);
@@ -74,13 +78,107 @@ static void die(const char *fmt, ...) {
     hos_fatal(NULL, "native NVN: %s", b);
 }
 
+/* ---- uploaded pools: their storage read-only while they live (renderer/api/nvn_pool_role.h) ----
+   The GPU has its own copy of an uploaded pool, copied at creation and then only at the points named here: a file read
+   into the storage (nn_fs.c, nvn_pool_file_read) and the game's flushes. Any other CPU write would reach the storage
+   only, so it faults and stops the game, naming the pool and the writer. Slots are never freed (the fault handler reads
+   them without a lock); a finalized pool's slot is reused. */
+typedef struct {
+    uintptr_t lo, hi;
+    uint64_t gpu;
+    uint32_t flags;
+    int role, open, live;   /* open: file reads into it now (writable meanwhile) */
+    const char *by;
+} upool;
+enum { UPOOL_CHUNK = 1024, UPOOL_CHUNKS = 64 };
+static upool *upools[UPOOL_CHUNKS];
+static int upools_n;   /* (slots in use, live or not) */
+static os_mutex upool_lock = OS_MUTEX_INIT;
+#define UPOOL(i) (&upools[(i) / UPOOL_CHUNK][(i) % UPOOL_CHUNK])
+
+static int upool_fault(const os_fault *f) {
+    if (f->kind != OS_FAULT_ACCESS || !f->write) return OS_FAULT_PASS;
+    const int n = __atomic_load_n(&upools_n, __ATOMIC_ACQUIRE);
+    for (int i = 0; i < n; i++) {
+        const upool *u = UPOOL(i);
+        if (!__atomic_load_n(&u->live, __ATOMIC_ACQUIRE) || f->addr < u->lo || f->addr >= u->hi) continue;
+        if (__atomic_load_n(&u->open, __ATOMIC_ACQUIRE)) return OS_FAULT_RESUME;   /* (a file read opened it meanwhile) */
+        HosThread *th = hos_self();
+        hos_log("nvn: FATAL: a CPU write to %#llx in uploaded pool %#llx+%#llx (flags %#x, role %s by %s), storage %#llx, "
+                "by %s at host pc exe+%#llx: the GPU's copy would not see it. Upload the range at that site, or give the "
+                "pool's maker another role (games/<game>/patches/pools.c)", (unsigned long long)f->addr,
+                (unsigned long long)u->gpu, (unsigned long long)(u->hi - u->lo), u->flags, nvn_pool_role_names[u->role],
+                u->by ? u->by : "?", (unsigned long long)u->lo, th ? hos_thread_name(th) : "?",
+                (unsigned long long)(f->pc - os_exe_base()));
+        hos_backtrace();
+        die("a CPU write into uploaded pool %#llx", (unsigned long long)u->gpu);
+    }
+    return OS_FAULT_PASS;
+}
+
+static void upool_add(const nvn_pool *o, const char *by) {
+    static int handler;
+    os_mutex_lock(&upool_lock);
+    if (!handler++) os_fault_add(upool_fault, true);
+    int i = 0;
+    while (i < upools_n && UPOOL(i)->live) i++;
+    if (i == upools_n) {
+        if (i / UPOOL_CHUNK >= UPOOL_CHUNKS) die("more than %d uploaded pools", UPOOL_CHUNK * UPOOL_CHUNKS);
+        if (!upools[i / UPOOL_CHUNK]) upools[i / UPOOL_CHUNK] = (upool *)calloc(UPOOL_CHUNK, sizeof(upool));
+    }
+    upool *u = UPOOL(i);
+    u->lo = (uintptr_t)o->mem, u->hi = (uintptr_t)(o->mem + o->size), u->gpu = o->gpu, u->flags = o->flags;
+    u->role = o->role, u->by = by, u->open = 0;
+    __atomic_store_n(&u->live, 1, __ATOMIC_RELEASE);
+    if (i == upools_n) __atomic_store_n(&upools_n, i + 1, __ATOMIC_RELEASE);
+    if (os_cpu_mapping_protect((void *)u->lo, u->hi - u->lo, OS_CPU_READ) != OS_OK)
+        die("pool %#llx: its storage %#llx could not be made read-only", (unsigned long long)o->gpu, (unsigned long long)o->mem);
+    os_mutex_unlock(&upool_lock);
+}
+
+static void upool_remove(const nvn_pool *o) {
+    os_mutex_lock(&upool_lock);
+    for (int i = 0; i < upools_n; i++) {
+        upool *u = UPOOL(i);
+        if (!u->live || u->gpu != o->gpu) continue;
+        if (os_cpu_mapping_protect((void *)u->lo, u->hi - u->lo, OS_CPU_READ_WRITE) != OS_OK)
+            die("pool %#llx: its storage %#llx could not be made writable", (unsigned long long)o->gpu, (unsigned long long)o->mem);
+        __atomic_store_n(&u->live, 0, __ATOMIC_RELEASE);
+        break;
+    }
+    os_mutex_unlock(&upool_lock);
+}
+
+/* (nn_fs.c) a file read into [p, p + n): before it (done 0) the uploaded pools it touches are made writable, after it
+   (done 1) the range read is uploaded and they are read-only again. (A CPU write into them between the two is not seen:
+   the read's own thread is in the kernel, and the game does not write a buffer it is reading a file into.) */
+void nvn_pool_file_read(uint64_t p, uint64_t n, int done) {
+    if (!n || !__atomic_load_n(&upools_n, __ATOMIC_ACQUIRE)) return;
+    const uintptr_t lo = (uintptr_t)p, hi = (uintptr_t)(p + n);
+    os_mutex_lock(&upool_lock);
+    for (int i = 0; i < upools_n; i++) {
+        upool *u = UPOOL(i);
+        if (!u->live || hi <= u->lo || lo >= u->hi) continue;
+        if (!done) {
+            if (!u->open++ && os_cpu_mapping_protect((void *)u->lo, u->hi - u->lo, OS_CPU_READ_WRITE) != OS_OK)
+                die("pool %#llx: its storage could not be made writable for a file read", (unsigned long long)u->gpu);
+            continue;
+        }
+        const uintptr_t a = lo > u->lo ? lo : u->lo, b = hi < u->hi ? hi : u->hi;
+        rx_nvn_pool_upload(u->gpu + (a - u->lo), b - a);
+        if (u->open > 0 && !--u->open && os_cpu_mapping_protect((void *)u->lo, u->hi - u->lo, OS_CPU_READ) != OS_OK)
+            die("pool %#llx: its storage could not be made read-only again", (unsigned long long)u->gpu);
+    }
+    os_mutex_unlock(&upool_lock);
+}
+
 /* ---- serials, GPU addresses, virtual pools ---- */
 static volatile int64_t serials;
 static uint64_t new_serial(void) { return (uint64_t)os_atomic_inc(&serials); }
 
 #define VPAGE 0x10000ull                     /* NVN virtual mapping granularity (64 KiB) */
 #define VBASE 0x10000000000ull               /* virtual pools' GPU addresses start at 1 TB: past the 512 GB guest window */
-/* A virtual pool exists only as a claim of render-target storage (NVN_CLAIM_TARGETS): its GPU range is an address space
+/* A virtual pool exists only as render-target storage (the images role): its GPU range is an address space
    the textures' images are keyed by, with no page table and no guest memory behind it. Nothing reads or writes it. */
 static uint64_t next_vbase = VBASE;
 static os_mutex vbase_lock = OS_MUTEX_INIT;
@@ -89,88 +187,32 @@ static os_mutex vbase_lock = OS_MUTEX_INIT;
    for their bookkeeping and the slots can be as large as the targets need */
 uint64_t nvn_virtual_pool_tail(void) { return 2ull << 30; }
 
-/* ---- pool claims (nvn_claims.h) ---- */
-enum { CLAIM_DEPTH = 8 };
+/* ---- pool roles (nvn_pool_role.h): the scopes game patches declare around the functions that make pools ---- */
+enum { ROLE_DEPTH = 8 };
 static _Thread_local struct {
     int depth;
-    struct { int kind; nvn_claim_rule rule; const char *by; } at[CLAIM_DEPTH];
-    /* the pools made since the outermost scope began: told to the back end when it ends (its maker's writes are done) */
-    struct { uint64_t gpu, size; } *made;
-    int made_n, made_cap;
-} tl_claim;
-void nvn_claim_begin(int kind, const char *by) {
-    if (tl_claim.depth < CLAIM_DEPTH) tl_claim.at[tl_claim.depth].kind = kind, tl_claim.at[tl_claim.depth].rule = NULL, tl_claim.at[tl_claim.depth].by = by;
-    tl_claim.depth++;
+    struct { int role; const char *by; } at[ROLE_DEPTH];
+} tl_role;
+void nvn_pool_role_begin(int role, const char *by) {
+    if (tl_role.depth >= ROLE_DEPTH) die("pool roles nested more than %d deep (%s)", ROLE_DEPTH, by ? by : "?");
+    tl_role.at[tl_role.depth].role = role, tl_role.at[tl_role.depth].by = by;
+    tl_role.depth++;
 }
-void nvn_claim_begin_rule(nvn_claim_rule rule, const char *by) {
-    if (tl_claim.depth < CLAIM_DEPTH) tl_claim.at[tl_claim.depth].kind = NVN_CLAIM_NONE, tl_claim.at[tl_claim.depth].rule = rule, tl_claim.at[tl_claim.depth].by = by;
-    tl_claim.depth++;
+void nvn_pool_role_end(void) {
+    if (tl_role.depth <= 0) die("a pool role scope ended that did not begin");
+    tl_role.depth--;
 }
-void nvn_claim_end(void) {
-    if (tl_claim.depth > 0) tl_claim.depth--;
-    if (tl_claim.depth || !tl_claim.made_n) return;
-    const gpu_fns *d = rx_direct();
-    for (int i = 0; i < tl_claim.made_n; i++)
-        d->claim_made(tl_claim.made[i].gpu, tl_claim.made[i].size);
-    tl_claim.made_n = 0;
-}
-static void claim_made_now(uint64_t gpu, uint64_t size) {   /* (a pool made inside the current scope) */
-    if (tl_claim.made_n == tl_claim.made_cap) {
-        tl_claim.made_cap = tl_claim.made_cap ? 2 * tl_claim.made_cap : 8;
-        tl_claim.made = realloc(tl_claim.made, (size_t)tl_claim.made_cap * sizeof *tl_claim.made);
-        if (!tl_claim.made) die("claims: out of memory");
-    }
-    tl_claim.made[tl_claim.made_n].gpu = gpu, tl_claim.made[tl_claim.made_n].size = size;
-    tl_claim.made_n++;
-}
-/* The claim of a pool made now: the innermost kind a patch named, else the outermost rule's; by: its patch */
-static uint32_t claim_now(uint32_t flags, uint64_t size, const char **by) {
-    const int n = tl_claim.depth < CLAIM_DEPTH ? tl_claim.depth : CLAIM_DEPTH;
+/* The role of a pool made now: the heap's own when the innermost scope is the heap's (a heap pool is classified from its
+   flags whatever the allocation that grew it), else the outermost scope's (a caller's role holds over a wrapper's) */
+static int role_now(const char **by) {
     *by = NULL;
-    for (int i = n - 1; i >= 0; i--)
-        if (tl_claim.at[i].kind != NVN_CLAIM_NONE) return *by = tl_claim.at[i].by, (uint32_t)tl_claim.at[i].kind;
-    for (int i = 0; i < n; i++)
-        if (tl_claim.at[i].rule) return *by = tl_claim.at[i].by, (uint32_t)tl_claim.at[i].rule(flags, size);
-    return NVN_CLAIM_NONE;
+    if (!tl_role.depth) return NVN_POOL_ROLE_NONE;
+    const int top = tl_role.depth - 1;
+    const int i = tl_role.at[top].role == NVN_POOL_ROLE_HEAP ? top : 0;
+    *by = tl_role.at[i].by;
+    return tl_role.at[i].role;
 }
-void poolcensus_reported(uint64_t addr, uint64_t size);   /* poolcensus.c */
-static void claim_write_gpu(uint64_t gpu, uint64_t size) {
-    poolcensus_reported(gpu, size);
-    const gpu_fns *d = rx_direct();
-    d->claim_write(gpu, size);
-}
-void nvn_claim_write(uint64_t addr, uint64_t size) {
-    uint64_t gpu = nvn_cpu_to_gpu(addr);
-    claim_write_gpu(gpu ? gpu : addr, size);
-}
-static _Thread_local int tl_flush_written;   /* (nvn_claim_flush_written: for the next flush on this thread) */
-void nvn_claim_flush_written(void) { tl_flush_written = 1; }
-/* A flush of GPU [gpu, gpu + size): a reported write where a patch marked the call */
-static void flushed(uint64_t gpu, uint64_t size) {
-    const int marked = tl_flush_written;
-    tl_flush_written = 0;
-    if (marked && gpu) claim_write_gpu(gpu, size);
-}
-void nvn_claim_read(uint64_t addr, uint64_t size) {
-    uint64_t gpu = nvn_cpu_to_gpu(addr);
-    const gpu_fns *d = rx_direct();
-    d->claim_read(gpu ? gpu : addr, size);
-}
-static const char *const kClaimNames[NVN_CLAIM_KINDS] = {"none", "textures", "targets", "host", "vram", "upload", "readback", "load once"};
-/* An NVN memory call the back end does not serve: one loud error with the guest's call chain, and a strict event */
 static void guest_chain(Ctx *c, char *b, size_t cap);
-static void pool_error(Ctx *c, const char *reason, const char *fmt, ...) {
-    char what[300], chain[400], line[800];
-    va_list a;
-    va_start(a, fmt);
-    vsnprintf(what, sizeof what, fmt, a);
-    va_end(a);
-    guest_chain(c, chain, sizeof chain);
-    snprintf(line, sizeof line, "%s, called from %s", what, chain);
-    hos_log("nvn: ERROR: %s: %s", reason, line);
-    const gpu_fns *d = rx_direct();
-    d->host_event(reason, line);
-}
 
 /* ---- NVN logical GPU address space (39-bit) <-> native CPU address mapping ---- */
 #define NVN_GPU_BASE  0x40000000ULL
@@ -279,6 +321,44 @@ static void gpu_address_release(uint64_t gpu, uint64_t size) {
         ngpu_maps--;
         __atomic_add_fetch(&gpu_maps_gen, 1, __ATOMIC_RELEASE);
     }
+    os_rwlock_unlock(&gpu_maps_lock);
+}
+
+/* The CPU address behind GPU [gpu, ..) becomes cpu: a host-cached pool's Vulkan mapping replaces its storage, for every
+   NVN-address read and write the host makes from then on (nvn_gpu_read/write, the back end's nvn_cpu_ptr, events, reports)
+   and for nvn_cpu_to_gpu of the pointers the game holds */
+static void gpu_address_retarget(uint64_t gpu, uint64_t cpu) {
+    os_rwlock_lock(&gpu_maps_lock);
+    size_t lo = 0, hi = ngpu_maps;
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+        if (gpu_maps[mid].gpu < gpu) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo == ngpu_maps || gpu_maps[lo].gpu != gpu) {
+        os_rwlock_unlock(&gpu_maps_lock);
+        die("retarget of GPU %#llx, which no reservation starts at", (unsigned long long)gpu);
+    }
+    const uint64_t old = gpu_maps[lo].cpu;
+    gpu_cpu_entry ent = gpu_maps[lo];
+    gpu_maps[lo].cpu = cpu;
+    ent.cpu = cpu;
+    size_t c = 0;   /* (cpu_maps: the entry moves to cpu's place) */
+    while (c < ngpu_maps && !(cpu_maps[c].gpu == gpu && cpu_maps[c].cpu == old)) c++;
+    if (c == ngpu_maps) {
+        os_rwlock_unlock(&gpu_maps_lock);
+        die("retarget of GPU %#llx: no CPU entry", (unsigned long long)gpu);
+    }
+    memmove(&cpu_maps[c], &cpu_maps[c + 1], (ngpu_maps - c - 1) * sizeof *cpu_maps);
+    size_t at = 0, end = ngpu_maps - 1;
+    while (at < end) {
+        const size_t mid = at + (end - at) / 2;
+        if (cpu_maps[mid].cpu < cpu) at = mid + 1;
+        else end = mid;
+    }
+    memmove(&cpu_maps[at + 1], &cpu_maps[at], (ngpu_maps - 1 - at) * sizeof *cpu_maps);
+    cpu_maps[at] = ent;
+    __atomic_add_fetch(&gpu_maps_gen, 1, __ATOMIC_RELEASE);
     os_rwlock_unlock(&gpu_maps_lock);
 }
 
@@ -515,36 +595,32 @@ NV(nvnMemoryPoolBuilderSetDevice) { ((nvn_pool_builder *)P(0))->dev = P(1); }
 NV(nvnMemoryPoolBuilderSetStorage) { ((nvn_pool_builder *)P(0))->mem = U64(1); ((nvn_pool_builder *)P(0))->size = U64(2); }
 NV(nvnMemoryPoolBuilderSetFlags) { ((nvn_pool_builder *)P(0))->flags = U32(1); }
 NV(nvnMemoryPoolInitialize,
-   reads(x29, "the frame-pointer chain: the error of a pool no claim covers, and nvn.log_pools' line")) {
+   reads(x29, "the frame-pointer chain: the error of a pool no role covers, and nvn.log_pools' line")) {
     const nvn_pool_builder *b = (const nvn_pool_builder *)P(1);
     nvn_pool *o = (nvn_pool *)P(0);
     memset(o, 0, sizeof *o);
     o->flags = b->flags;
     o->size = b->size;
     const char *by;
-    o->claim = claim_now(o->flags, o->size, &by);
-    if (o->claim == NVN_CLAIM_NONE || o->claim >= NVN_CLAIM_KINDS) {
-        pool_error(c, "a memory pool no claim covers", "nvnMemoryPoolInitialize flags %#x size %#llx", o->flags,
-                   (unsigned long long)o->size);
-        RET(0);
-        return;
-    }
-    if ((o->flags & (NVN_MEMORY_POOL_FLAGS_VIRTUAL | NVN_MEMORY_POOL_FLAGS_PHYSICAL)) && o->claim != NVN_CLAIM_TARGETS) {
-        pool_error(c, "a virtual or physical memory pool not claimed as render-target storage",
-                   "nvnMemoryPoolInitialize flags %#x size %#llx, claimed %s by %s", o->flags, (unsigned long long)o->size,
-                   kClaimNames[o->claim], by);
-        RET(0);
-        return;
+    o->role = role_now(&by);
+    if (o->role == NVN_POOL_ROLE_NONE) {
+        char chain[400];
+        guest_chain(c, chain, sizeof chain);
+        die("a memory pool no role covers (flags %#x size %#llx), made by %s: its maker needs a role "
+            "(games/<game>/patches/pools.c, renderer/api/nvn_pool_role.h)", o->flags, (unsigned long long)o->size, chain);
     }
     o->magic = NVN_MAGIC('P', 'O', 'O', 'L');
-    if (o->flags & NVN_MEMORY_POOL_FLAGS_VIRTUAL) {   /* (an address range only: NVN_CLAIM_TARGETS) */
+    if (o->flags & NVN_MEMORY_POOL_FLAGS_VIRTUAL) {   /* (an address range only: render-target storage) */
+        if (o->role != NVN_POOL_ROLE_IMAGES && o->role != NVN_POOL_ROLE_HEAP)
+            die("a virtual pool (size %#llx) made under the %s role of %s, not as image storage", (unsigned long long)o->size,
+                nvn_pool_role_names[o->role], by ? by : "?");
         if (b->mem || !o->size || o->size % VPAGE || o->size >= VBASE)
             die("virtual pool storage %#llx size %#llx", (unsigned long long)b->mem, (unsigned long long)o->size);
         os_mutex_lock(&vbase_lock);
         o->gpu = next_vbase;
         next_vbase += o->size + nvn_virtual_pool_tail();
         os_mutex_unlock(&vbase_lock);
-        hos_log("nvn: virtual pool %#llx bytes at GPU %#llx: render-target storage (claimed by %s)", (unsigned long long)o->size,
+        hos_log("nvn: virtual pool %#llx bytes at GPU %#llx: render-target storage (%s)", (unsigned long long)o->size,
                 (unsigned long long)o->gpu, by ? by : "?");
         RET(1);
         return;
@@ -553,18 +629,26 @@ NV(nvnMemoryPoolInitialize,
     gw(b->mem, o->size);
     o->mem = b->mem;
     o->gpu = gpu_address_reserve(o->mem, o->size);
-    hos_gpu_track(o->gpu, o->mem, o->size, 1);
-    if (setting_bool(SET_NVN_LOG_POOLS)) {   /* (debugging) who makes each pool */
-        char b[400];
-        guest_chain(c, b, sizeof b);
-        hos_log("nvn: pool %#llx size %#llx flags %#x claimed %s by %s, made by %s", (unsigned long long)o->gpu,
-                (unsigned long long)o->size, o->flags, kClaimNames[o->claim], by, b);
+    int cls = 0;
+    o->cpu = (uint64_t)(uintptr_t)rx_nvn_pool_create(o->gpu, (void *)(uintptr_t)o->mem, o->size, o->flags, o->role, by, &cls);
+    o->cls = cls;
+    if (cls == NVN_POOL_CLASS_UPLOADED) upool_add(o, by);
+    if (nvn_pool_class_one_copy(cls)) {
+        gpu_address_retarget(o->gpu, o->cpu);
+        os_cpu_mapping_discard((void *)(uintptr_t)o->mem, (size_t)o->size);
+        if (os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_NO_ACCESS) != OS_OK)
+            die("pool %#llx: its storage %#llx (%#llx bytes) could not be sealed", (unsigned long long)o->gpu,
+                (unsigned long long)o->mem, (unsigned long long)o->size);
     }
-    rx_nvn_pool_native(o->gpu, o->size, o->flags, o->claim, by, 1);   /* (the back end serves it by its claim, before any binding) */
-    if (tl_claim.depth) claim_made_now(o->gpu, o->size);
+    hos_gpu_track(o->gpu, nvn_pool_class_one_copy(cls) ? o->cpu : o->mem, o->size, 1);
+    if (setting_bool(SET_NVN_LOG_POOLS)) {   /* (debugging) who makes each pool */
+        char ch[400];
+        guest_chain(c, ch, sizeof ch);
+        hos_log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s, made by %s", (unsigned long long)o->gpu,
+                (unsigned long long)o->size, o->flags, nvn_pool_role_names[o->role], by ? by : "?",
+                cls > 0 && cls < NVN_POOL_CLASSES ? nvn_pool_class_names[cls] : "?", ch);
+    }
     rx_nvn_pool_created(o->gpu, o->size);
-    void poolcensus_pool(Ctx *c, uint64_t gpu, uint64_t size, uint32_t flags, uint32_t claim, const char *by);   /* poolcensus.c */
-    poolcensus_pool(c, o->gpu, o->size, o->flags, o->claim, by);
     OLOG("pool %#llx size %#llx flags %#x", (unsigned long long)o->gpu, (unsigned long long)o->size, o->flags);
     RET(1);
 }
@@ -582,10 +666,11 @@ NV(nvnMemoryPoolFinalize) {
     if (no_pool(c, "finalize")) return;
     nvn_pool *o = (nvn_pool *)P(0);
     if (o->mem && o->magic == NVN_MAGIC('P', 'O', 'O', 'L')) {   /* (a virtual pool's GPU range is not reused) */
-        void poolcensus_pool_gone(uint64_t gpu, uint64_t size);   /* poolcensus.c */
-        poolcensus_pool_gone(o->gpu, o->size);
-        rx_nvn_pool_native(o->gpu, o->size, o->flags, o->claim, NULL, 0);
-        hos_gpu_track(o->gpu, o->mem, o->size, 0);
+        if (o->cls == NVN_POOL_CLASS_UPLOADED) upool_remove(o);
+        if (nvn_pool_class_one_copy(o->cls) && os_cpu_mapping_protect((void *)(uintptr_t)o->mem, (size_t)o->size, OS_CPU_READ_WRITE) != OS_OK)
+            die("pool %#llx: its storage %#llx could not be unsealed", (unsigned long long)o->gpu, (unsigned long long)o->mem);
+        rx_nvn_pool_destroy(o->gpu, o->size);   /* (a host-cached pool's bytes back into its storage) */
+        hos_gpu_track(o->gpu, 0, o->size, 0);
         gpu_address_release(o->gpu, o->size);
     }
     o->magic = 0;
@@ -598,20 +683,23 @@ NV(nvnMemoryPoolGetSize) {
     if (no_pool(c, "size")) { RET(0); return; }
     RET(((const nvn_pool *)P(0))->size);
 }
+/* the pointer the pool's class gave it at its creation */
 NV(nvnMemoryPoolMap) {
     if (no_pool(c, "map")) { RET(0); return; }
     const nvn_pool *o = (const nvn_pool *)P(0);
-    if (o->magic != NVN_MAGIC('P', 'O', 'O', 'L') || (o->flags & NVN_MEMORY_POOL_FLAGS_CPU_NO_ACCESS)) { RET(0); return; }
+    if (o->magic != NVN_MAGIC('P', 'O', 'O', 'L')) die("nvnMemoryPoolMap of an object that is not a live pool");
     if (!o->mem) die("CPU mapping of a virtual pool");
-    RET(o->mem);
+    RET(o->cpu);
 }
 NV(nvnMemoryPoolGetBufferAddress) {
     if (no_pool(c, "buffer address")) { RET(0); return; }
     RET(((const nvn_pool *)P(0))->gpu);
 }
+/* an uploaded pool's range copied to the GPU before the next submission (the mapped classes are the GPU's memory) */
 NV(nvnMemoryPoolFlushMappedRange) {
+    if (no_pool(c, "flush mapped range")) return;
     const nvn_pool *o = (const nvn_pool *)P(0);
-    flushed(o && o->magic == NVN_MAGIC('P', 'O', 'O', 'L') && (int64_t)U64(1) >= 0 ? o->gpu + U64(1) : 0, U64(2));
+    if (o->cls == NVN_POOL_CLASS_UPLOADED && (int64_t)U64(1) >= 0) rx_nvn_pool_upload(o->gpu + U64(1), U64(2));
 }
 NV(nvnMemoryPoolInvalidateMappedRange) {   /* the CPU is about to read what the GPU wrote */
     if (no_pool(c, "invalidate mapped range")) return;
@@ -619,17 +707,14 @@ NV(nvnMemoryPoolInvalidateMappedRange) {   /* the CPU is about to read what the 
     if ((int64_t)U64(1) >= 0) rx_nvn_invalidate(o->gpu + U64(1), U64(2));
 }
 NV(nvnMemoryPoolSetDebugLabel) {}
-/* nvnMemoryPoolMapVirtual(pool, n, NVNmappingRequest[n]): accepted, with nothing to do, only on a virtual pool claimed
-   as render-target storage (nothing reads its pages); anything else is an error */
-NV(nvnMemoryPoolMapVirtual, reads(x29, "named in the error of a mapping no claim covers")) {
+/* nvnMemoryPoolMapVirtual(pool, n, NVNmappingRequest[n]): accepted, with nothing to do, only on a virtual pool (render-target
+   storage: nothing reads its pages); anything else stops the game */
+NV(nvnMemoryPoolMapVirtual) {
     if (no_pool(c, "map virtual")) return;
     const nvn_pool *v = (const nvn_pool *)P(0);
-    if (v->magic != NVN_MAGIC('P', 'O', 'O', 'L') || !(v->flags & NVN_MEMORY_POOL_FLAGS_VIRTUAL) || v->claim != NVN_CLAIM_TARGETS) {
-        pool_error(c, "nvnMemoryPoolMapVirtual on a pool no claim covers", "pool flags %#x size %#llx, %d requests", v->flags,
-                   (unsigned long long)v->size, I(1));
-        RET(0);
-        return;
-    }
+    if (v->magic != NVN_MAGIC('P', 'O', 'O', 'L') || !(v->flags & NVN_MEMORY_POOL_FLAGS_VIRTUAL))
+        die("nvnMemoryPoolMapVirtual on a pool that is not virtual (flags %#x size %#llx, %d requests)", v->flags,
+            (unsigned long long)v->size, I(1));
     RET(1);
 }
 
@@ -684,8 +769,7 @@ NV(nvnBufferMap) {
     if (!o) { RET(0); return; }
     if (!o->pool) { RET(scratch_map(o->size ? o->size : 0x1000, c->x[30])); return; }
     const nvn_pool *pool = POOL(o->pool);
-    if (!pool->mem) { RET(0); return; }
-    RET(pool->mem + (uint64_t)o->off);
+    RET(pool->cpu ? pool->cpu + (uint64_t)o->off : 0);
 }
 NV(nvnBufferGetAddress) {
     const nvn_buffer *o = (const nvn_buffer *)P(0);
@@ -696,7 +780,8 @@ NV(nvnBufferGetMemoryOffset) { RET((uint64_t)((const nvn_buffer *)P(0))->off); }
 NV(nvnBufferGetSize) { RET(((const nvn_buffer *)P(0))->size); }
 NV(nvnBufferFlushMappedRange) {
     const nvn_buffer *o = (const nvn_buffer *)P(0);
-    flushed(o->pool ? POOL(o->pool)->gpu + (uint64_t)o->off + U64(1) : 0, U64(2));
+    if (o->pool && POOL(o->pool)->cls == NVN_POOL_CLASS_UPLOADED)
+        rx_nvn_pool_upload(POOL(o->pool)->gpu + (uint64_t)o->off + U64(1), U64(2));
 }
 NV(nvnBufferInvalidateMappedRange) {
     const nvn_buffer *o = (const nvn_buffer *)P(0);
@@ -2354,8 +2439,6 @@ NV(nvnQueuePresentTexture) {
     o->presents++;
     game_frame();
     texwatch_frame();   /* (debug.texwatch= its line) */
-    void poolcensus_frame(void);   /* poolcensus.c */
-    poolcensus_frame();
     extern volatile int64_t hos_present_count;   /* display.c */
     os_atomic_inc(&hos_present_count);
     hos_vi_native_presented();

@@ -20,7 +20,7 @@
    (gpu_texels) of its cell. */
 #include "hos.h"
 #include "patches.h"
-#include "nvn_claims.h"
+#include "nvn_pool_role.h"
 #include "rx_nvn.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -219,9 +219,9 @@ PATCH_FUNC(0x8088e790, word(0xd503237f), body(0x21fbddced3eded15), aapcs, x0, as
 }
 /* a font's BNTX in place (the bffnt's sheets, f_8057f61c): (obj, device, pool, offset), the file at [obj+8] */
 PATCH_FUNC(0x808aa478, word(0xd503237f), body(0xba0dde2aaaa72996), aapcs, x0, assets_font_bntx, orig, as(x0, obj)) {
-    nvn_claim_begin(NVN_CLAIM_TEXTURES, "font_bntx_texture_init");   /* (its pool holds the BNTX) */
+    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "font_bntx_texture_init");   /* (its pool holds the BNTX) */
     const uint64_t r = run_inplace(orig, hos_guest_range(obj, 0x10) ? G64(obj + 8) : 0);
-    nvn_claim_end();
+    nvn_pool_role_end();
     return r;
 }
 
@@ -291,11 +291,11 @@ PATCH_AT(0x80768504, word(0xf94f4e60), after, none, assets_glyph_plotted, as(x19
     os_atomic_inc(&n_glyphs);
 }
 
-/* agl::TextureDataMgr::InitializeHeap (f_80577140): its pools hold texture storage only: claimed as such
-   (runtime/nvn_claims.h), so nothing backs them on the GPU */
+/* agl::TextureDataMgr::InitializeHeap (f_80577140): its pools hold texture storage only: the images role
+   (renderer/api/nvn_pool_role.h), so nothing backs them on the GPU */
 PATCH_FUNC(0x80577140, word(0xd503237f), body(0xd76e3c5e7f45b5b0), aapcs, x0, assets_heap_init, orig) {
-    nvn_claim_begin(NVN_CLAIM_TEXTURES, "agl::TextureDataMgr::InitializeHeap");
+    nvn_pool_role_begin(NVN_POOL_ROLE_IMAGES, "agl::TextureDataMgr::InitializeHeap");
     const uint64_t r = guest_orig(orig);
-    nvn_claim_end();
+    nvn_pool_role_end();
     return r;
 }

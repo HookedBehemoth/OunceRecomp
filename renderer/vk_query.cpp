@@ -201,7 +201,7 @@ void log_note(uint64_t addr, uint32_t kind) {
         uint64_t base, size;
         uint32_t flags;
         bool in_vram;
-        if (pools.size() < 6 && claims_pool_of(s.addr, base, size, flags, in_vram) &&
+        if (pools.size() < 6 && memory_pool_of(s.addr, base, size, flags, in_vram) &&
             std::find(pools.begin(), pools.end(), base) == pools.end()) {
             pools.push_back(base);
             logf("direct: replog: reports at %#llx in pool %#llx+%#llx flags %#x, %s", (unsigned long long)s.addr, (unsigned long long)base,
@@ -231,7 +231,7 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
     if (!q || q->recs == kRecs) return count(Q_NO_ROOM);
     const uint32_t ri = q->recs++;
     Rec& r = q->rec()[ri];
-    r.addr = addr, r.kind = type | (claims_holds(addr, 16) ? 0x80000000u : 0), r.n = 0;   // (bit 31: also into its region)
+    r.addr = addr, r.kind = type | (memory_holds(addr, 16) ? 0x80000000u : 0), r.n = 0;   // (bit 31: also into its region)
     Pend p{q, ri, 0, {}};
     if (type == NVN_COUNTER_TYPE_SAMPLES_PASSED) {
         stretch_end(x, cb, true);   // (the counter goes on: the next draw opens the next stretch)
@@ -385,7 +385,7 @@ void query_draw(List* l, VkCommandBuffer cb) {
     if (x.cond_want && !x.cond_on && !nocond) {
         VkBuffer b;
         VkDeviceSize off;
-        if (!claims_span(l, CU_CONDITION, x.cond_addr, 4, b, off)) return count(Q_COND_NOT_MEMORY);
+        if (!memory_span(l, MU_CONDITION, x.cond_addr, 4, b, off)) return count(Q_COND_NOT_MEMORY);
         VkConditionalRenderingBeginInfoEXT bi{VK_STRUCTURE_TYPE_CONDITIONAL_RENDERING_BEGIN_INFO_EXT};
         bi.buffer = b, bi.offset = off;
         bi.flags = x.cond_mode == 0 ? VK_CONDITIONAL_RENDERING_INVERTED_BIT_EXT : 0;   // (render when equal to 0 / not)
@@ -530,7 +530,7 @@ void query_stats(char* out, size_t cap, double frames) {
             uint64_t base = 0, size = 0;
             uint32_t flags = 0;
             bool in_vram = false;
-            const bool found = claims_pool_of(a, base, size, flags, in_vram);
+            const bool found = memory_pool_of(a, base, size, flags, in_vram);
             logf("direct: poolof %#llx: %s pool %#llx+%#llx flags %#x, %s", (unsigned long long)a, found ? "in" : "NOT in a", (unsigned long long)base,
                  (unsigned long long)size, flags, in_vram ? "in VRAM" : "host memory");
             s = *e == '+' ? e + 1 : e;

@@ -46,10 +46,6 @@ static int64_t host_setting_int(int id) { return setting_int((setting_id)id); }
 static double host_setting_float(int id) { return setting_float((setting_id)id); }
 static const char *host_setting_str(int id) { return setting_str((setting_id)id); }
 static int host_setting_given(int id) { return setting_given((setting_id)id); }
-
-uint64_t poolcensus_begin(void);   /* poolcensus.c */
-void poolcensus_use(uint64_t seq, uint64_t lo, uint64_t size, int use, int writes);
-void poolcensus_phase(uint64_t seq, int phase);
 static const MkwVkHost vk_host = {
     host_log, hos_mapped_range, hos_gpu_ptr, nvn_gpu_read, nvn_gpu_write, nvn_gpu_address_limit,
     host_free_pages, hos_ticks, hos_now_ns, nvn_tex_layout,
@@ -58,7 +54,6 @@ static const MkwVkHost vk_host = {
     hos_pad_raw, hos_binding, hos_bind, host_aspect_ratio, host_take_key_press,
     hos_mouse_pointer, hos_mic_count, hos_mic_name, hos_mic_select, hos_sdl_gyro_status, hos_log_flush, game_prompts_face,
     host_romfs_dir, host_setting_int, host_setting_float, host_setting_str, host_setting_given, nvn_texture_site,
-    poolcensus_begin, poolcensus_use, poolcensus_phase,
 };
 
 static const MkwVkRenderer *vk;   /* the back end, once started */
@@ -105,9 +100,6 @@ void rx_load(void) {
     DIRECT_FN(texture_cached, "gpu_texture_cached")
     DIRECT_FN(vram_free, "gpu_vram_free")
     DIRECT_FN(measure, "gpu_measure")
-    DIRECT_FN(claim_write, "gpu_claim_write")
-    DIRECT_FN(claim_read, "gpu_claim_read")
-    DIRECT_FN(claim_made, "gpu_claim_made")
 #undef DIRECT_FN
     if (!(renderer_init = (mkwvk_init_fn)os_lib_sym(renderer_module, "mkwvk_init"))) hos_fatal(NULL, "rx: %s has no mkwvk_init", kDirectLib);
     const GpuCmdApi *(*get_cmd_api)(void) = (const GpuCmdApi *(*)(void))os_lib_sym(renderer_module, "gpu_cmd_api");
@@ -144,7 +136,7 @@ int rx_start(void *hwnd) {
     NEED(wait_writebacks_reading) NEED(nvn_finish) NEED(nvn_present) NEED(nvn_register_texture) NEED(nvn_register_sampler)
     NEED(nvn_set_texture_pool_size) NEED(nvn_texture_released) NEED(nvn_program_released) NEED(nvn_read_texels)
     NEED(nvn_write_texels) NEED(nvn_invalidate) NEED(nvn_pool_created) NEED(nvn_texture_created) NEED(nvn_event_signal)
-    NEED(nvn_fence_q) NEED(nvn_program_set) NEED(nvn_pool_native)
+    NEED(nvn_fence_q) NEED(nvn_program_set) NEED(nvn_pool_create) NEED(nvn_pool_destroy)
 #undef NEED
     int w = 0, h = 0;   /* (no window: the offscreen image takes window_size, as the window would) */
     if (!hwnd && sscanf(setting_str(SET_WINDOW_SIZE), "%dx%d", &w, &h) == 2 && w >= 64 && h >= 64) r->resize(w, h);
@@ -218,10 +210,12 @@ void rx_nvn_texture_created(const nvn_tex *t) {
 }
 void rx_nvn_program_released(const nvn_prog *p) { vk->nvn_program_released(p); }
 void rx_nvn_program_set(const nvn_prog *p) { vk->nvn_program_set(p); }
-/* a pool made or finalized, with its flags, its claim and the claiming patch (renderer/vk_claims.cpp) */
-void rx_nvn_pool_native(uint64_t gpu, uint64_t size, uint32_t flags, uint32_t claim, const char *by, int on) {
-    vk->nvn_pool_native(gpu, size, flags, claim, by, on);
+/* a pool made (its class, and what nvnMemoryPoolMap returns) or finalized (renderer/vk_memory.cpp) */
+void *rx_nvn_pool_create(uint64_t gpu, void *storage, uint64_t size, uint32_t flags, int role, const char *by, int *cls) {
+    return vk->nvn_pool_create(gpu, storage, size, flags, role, by, cls);
 }
+void rx_nvn_pool_destroy(uint64_t gpu, uint64_t size) { vk->nvn_pool_destroy(gpu, size); }
+void rx_nvn_pool_upload(uint64_t gpu, uint64_t size) { vk->nvn_pool_upload(gpu, size); }
 void rx_nvn_read_texels(const nvn_tex *t, unsigned level, unsigned layer0, const NVNcopyRegion *r, uint8_t *dst,
                         size_t row, size_t img) {
     vk->nvn_read_texels(t, level, layer0, r, dst, row, img);

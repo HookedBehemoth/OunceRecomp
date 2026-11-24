@@ -76,7 +76,7 @@ all its state, and a render condition is begun and ended inside it.
 The deferred arrays cannot be read in place: the game keeps two copies, flips them each frame, and rewrites most words
 one present after the submit that read them.
 
-Every pool whose claim the GPU reads has its region from the moment it is made, including pools the CPU cannot access.
+Every pool the GPU can use has its region from the moment it is made, including pools the CPU cannot access.
 Shaders follow pointers the game stores in memory, so a pool reachable only through a stored pointer must still be
 visible.
 
@@ -84,14 +84,12 @@ What a translated program expects at a draw is in [the shader contract](shader-c
 
 ## Guest memory on the GPU
 
-Every memory pool the game makes is claimed by a game patch at the engine function that makes it, and the claim says
-whether the GPU reads it and how its data moves ([pool claims](pool-claims.md)). A pool the GPU reads has a region: a
-buffer over the pool's guest range, in an arena of its kind. A VRAM, Upload, Readback or Load once claim's region is
-device-local memory of the back end's own: Upload ranges a submission reads are copied in through staging when its
-first chunk goes, Load once pages at their first use, and the GPU's reports are copied out when their submission
-completes. No guest memory is imported into the GPU. Shaders, vertex and index buffers, copies and reports find a
-region by its guest address. A use outside every region is an
-error.
+Every memory pool the game makes gets its class when it is made, from its NVN flags and the role of the code that makes
+it ([memory](../graphics/memory.md), `renderer/api/nvn_pool_role.h`). A pool the GPU uses has a region: a buffer over the
+pool's NVN address range, in an arena of its memory type: device-local for VRAM and watched pools (the CPU's written pages
+copied in before each submission), host-cached for pools the CPU and the GPU share (the game's pointer is the Vulkan
+mapping). Shaders, vertex and index buffers, copies and reports find a region by its NVN address. A use outside every
+region stops the game.
 
 ## Programs
 
@@ -118,7 +116,7 @@ the store has no record of, and a texture with packaged data that is not the sto
 naming the game's call, and a strict event. There is no texture cache keyed by guest bytes and no page tracking.
 
 Virtual and physical memory pools exist only where a game patch claims them as render-target storage
-(`runtime/nvn_claims.h`): their GPU range has no memory behind it, and `nvnMemoryPoolMapVirtual` does nothing. Any
+(the images role, `renderer/api/nvn_pool_role.h`): their GPU range has no memory behind it, and `nvnMemoryPoolMapVirtual` does nothing. Any
 other virtual or physical pool, and any other mapping, is an error. Sparse textures are not supported.
 
 ## Task and mesh shaders

@@ -562,9 +562,11 @@ int os_mem_resident(const void *addr, size_t size, uint8_t *out) {
 typedef struct { int n; os_fault_fn fn[16]; } handler_list;
 static handler_list *volatile handlers;
 static os_fault_fn volatile last_handler;
+static os_fault_fn volatile watch_handler;   /* (os_fault_set_watch: before the list) */
+static void (*volatile kernel_write_hook)(void *p, size_t n);
 static struct sigaction previous[32];
 static os_mutex handlers_lock = OS_MUTEX_INIT;
-static void on_signal(int sig, siginfo_t *si, void *uctx) {
+static void on_signal_body(int sig, siginfo_t *si, void *uctx) {
     os_fault f;
     memset(&f, 0, sizeof f);
     f.kind = sig == SIGSEGV || sig == SIGBUS ? OS_FAULT_ACCESS : sig == SIGILL ? OS_FAULT_ILLEGAL
@@ -578,6 +580,8 @@ static void on_signal(int sig, siginfo_t *si, void *uctx) {
     f.pc = (uintptr_t)uc->uc_mcontext.pc;
 #endif
     if (f.kind == OS_FAULT_ACCESS) f.addr = (uintptr_t)si->si_addr;
+    const os_fault_fn watch = __atomic_load_n(&watch_handler, __ATOMIC_ACQUIRE);
+    if (watch && watch(&f) == OS_FAULT_RESUME) return;
     const handler_list *h = __atomic_load_n(&handlers, __ATOMIC_ACQUIRE);
     for (int i = 0; h && i < h->n; i++)
         if (h->fn[i](&f) == OS_FAULT_RESUME) return;
@@ -588,6 +592,11 @@ static void on_signal(int sig, siginfo_t *si, void *uctx) {
     if ((p->sa_flags & SA_SIGINFO) && p->sa_sigaction) { p->sa_sigaction(sig, si, uctx); return; }
     if (p->sa_handler != SIG_IGN && p->sa_handler != SIG_DFL && p->sa_handler) { p->sa_handler(sig); return; }
     signal(sig, SIG_DFL);
+}
+static void on_signal(int sig, siginfo_t *si, void *uctx) {   /* (errno kept for the code the fault interrupted) */
+    const int saved = errno;
+    on_signal_body(sig, si, uctx);
+    errno = saved;
 }
 static void install_signals(void) {
     static int done;
@@ -623,6 +632,13 @@ void os_fault_set_last(os_fault_fn fn) {
     os_mutex_lock(&handlers_lock);
     install_signals();
     __atomic_store_n(&last_handler, fn, __ATOMIC_RELEASE);
+    os_mutex_unlock(&handlers_lock);
+}
+void os_fault_set_watch(os_fault_fn fault, void (*kernel_write)(void *p, size_t n)) {
+    os_mutex_lock(&handlers_lock);
+    install_signals();
+    __atomic_store_n(&kernel_write_hook, kernel_write, __ATOMIC_RELEASE);
+    __atomic_store_n(&watch_handler, fault, __ATOMIC_RELEASE);
     os_mutex_unlock(&handlers_lock);
 }
 
@@ -684,14 +700,24 @@ os_file *os_file_open(const char *path, int flags, int *err) {
     if (err) *err = 0;
     return f;
 }
+/* (a buffer in memory the dirty-page watch write-protects: the hook makes it writable first; a scan may protect it
+   again before the kernel's write, which then fails with EFAULT: made writable again and retried, a few times) */
 int64_t os_file_read_at(os_file *f, void *buf, size_t n, uint64_t at) {
+    void (*const hook)(void *, size_t) = __atomic_load_n(&kernel_write_hook, __ATOMIC_ACQUIRE);
+    if (hook && n) hook(buf, n);
     size_t done = 0;
+    int faults = 0;
     while (done < n) {
         const ssize_t r = pread(f->fd, (char *)buf + done, n - done, (off_t)(at + done));
         if (r < 0 && errno == EINTR) continue;
+        if (r < 0 && errno == EFAULT && hook && faults++ < 16) {
+            hook((char *)buf + done, n - done);
+            continue;
+        }
         if (r < 0) return done ? (int64_t)done : err_of(errno);
         if (!r) break;
         done += (size_t)r;
+        faults = 0;
     }
     return (int64_t)done;
 }

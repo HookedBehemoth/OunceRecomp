@@ -8,7 +8,8 @@ typedef struct {
     uint32_t magic, flags;
     uint64_t mem;
     uint64_t size, gpu;
-    uint64_t reserved;
+    uint64_t cpu;   /* what nvnMemoryPoolMap returns */
+    int32_t role, cls;
 } nvn_pool;
 typedef struct { uint32_t magic; nvn_pool *pool; int64_t off; uint64_t size; } nvn_buffer;
 #define GP(a) ((void *)(uintptr_t)(a))
@@ -76,12 +77,14 @@ int main(int argc, char **argv) {
         unsigned before = allocation_count;
         uint8_t memory[32] = {0};
         nvn_pool pool = {0};
-        pool.mem = (uint64_t)(uintptr_t)memory;
+        uint8_t storage[32] = {0};
+        pool.mem = (uint64_t)(uintptr_t)storage;
+        pool.cpu = (uint64_t)(uintptr_t)memory;   /* (a host-cached pool's mapping: buffers map through it, not the storage) */
         buffer.pool = &pool;
         buffer.off = 7;
         buffer.size = 8;
         require(map(&buffer) == memory + 7, "a pooled map changed its pointer or offset");
-        pool.mem = 0;
+        pool.cpu = 0;
         require(map(&buffer) == NULL, "a pool without CPU memory must remain unmapped");
         require(map(NULL) == NULL, "a null buffer object must remain unmapped");
         require(allocation_count == before, "pooled or null inputs allocated scratch");

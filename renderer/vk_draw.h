@@ -1,5 +1,5 @@
 // A draw: the list's program variant, its
-// dynamic state, the vertex and index buffers in their claims' regions, the uniform buffers' address table and the driver banks in the
+// dynamic state, the vertex and index buffers in their pools' regions, the uniform buffers' address table and the driver banks in the
 // frame arena, the push data, the draw call, on the recording thread in the list's command buffer inside the pass
 // vk_pass.cpp opened. Ordinary vertex and fragment draws (DRAW, DRAW_IDX) of every list are attempted: in a list that
 // records no command buffer yet (jobs, load-time lists: M3) the draw is resolved up to its Vulkan calls and counted.

@@ -439,7 +439,7 @@ void copy_bt(List* l, uint64_t buf_addr, const nvn_tex* tex, const nvn_view* vie
     const uint64_t size = row * (hb * s.layers * s.d - 1) + wb * s.bpb;
     VkBuffer buf;
     VkDeviceSize off;
-    if (!claims_span(l, to_image ? CU_TEXELS : CU_COPY_DST, buf_addr, size, buf, off)) return count(S_COPY_SKIPPED);
+    if (!memory_span(l, to_image ? MU_TEXELS : MU_COPY_DST, buf_addr, size, buf, off)) return count(S_COPY_SKIPPED);
     suspend(l);
     VkBufferImageCopy c{};
     c.bufferOffset = off;

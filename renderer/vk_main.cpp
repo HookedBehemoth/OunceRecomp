@@ -247,7 +247,7 @@ void count(int k) { regs[k].fetch_add(1, std::memory_order_relaxed); }
 
 int start(void* hwnd) {
     if (!sync_init()) return 0;
-    claims_on();
+    memory_init();
     shader_warm();
     stats_after_start();
     return present_start(hwnd);
@@ -298,9 +298,6 @@ extern "C" MKWVK_EXPORT uint64_t gpu_image_need(const void* desc, uint64_t* alig
     return hsd::image_need((const nvn_texdesc*)desc, align);
 }
 extern "C" MKWVK_EXPORT void gpu_target_given(const void* t) { hsd::image_target_given((const nvn_tex*)t); }
-extern "C" MKWVK_EXPORT void gpu_claim_write(uint64_t addr, uint64_t size) { hsd::claims_cpu_write(addr, size); }
-extern "C" MKWVK_EXPORT void gpu_claim_read(uint64_t addr, uint64_t size) { hsd::claims_read_window(addr, size); }
-extern "C" MKWVK_EXPORT void gpu_claim_made(uint64_t gpu, uint64_t size) { hsd::claims_made(gpu, size); }
 extern "C" MKWVK_EXPORT void gpu_host_event(const char* reason, const char* what) {
     hsd::strict_event(reason, "%s", what ? what : "");
 }
@@ -318,12 +315,17 @@ void write_texels(const nvn_tex* t, unsigned level, unsigned layer0, const NVNco
     count(R_WRITE_TEXELS);
     image_write_texels(t, level, layer0, r, src, row, img);
 }
-void invalidate(uint64_t lo, uint64_t size) { claims_cpu_reads(lo, size); }
+void invalidate(uint64_t gpu, uint64_t size) { memory_invalidate(gpu, size); }
 void wait_writebacks_reading(const void*, uint64_t) {}
 void pool_created(uint64_t, uint64_t) { count(R_POOL); }
-void pool_native(uint64_t gpu, uint64_t size, uint32_t flags, uint32_t claim, const char* by, int on) {
+void* pool_create(uint64_t gpu, void* storage, uint64_t size, uint32_t flags, int role, const char* by, int* cls) {
     count(R_POOL_NATIVE);
-    claims_pool(gpu, size, flags, claim, by, on);
+    return memory_pool_create(gpu, storage, size, flags, role, by, cls);
+}
+void pool_upload(uint64_t gpu, uint64_t size) { memory_upload(gpu, size); }
+void pool_destroy(uint64_t gpu, uint64_t size) {
+    count(R_POOL_NATIVE);
+    memory_pool_destroy(gpu, size);
 }
 
 MkwVkRenderer table;
@@ -393,7 +395,9 @@ extern "C" MKWVK_EXPORT const MkwVkRenderer* mkwvk_init(const MkwVkHost* h) {
     table.nvn_pool_created = pool_created;
     table.nvn_texture_created = texture_created;
     table.nvn_program_set = program_set;
-    table.nvn_pool_native = pool_native;
+    table.nvn_pool_create = pool_create;
+    table.nvn_pool_upload = pool_upload;
+    table.nvn_pool_destroy = pool_destroy;
     sync_fill_table(table);   // (fence, fence_q, pushed, replayed, wait, finish, event_signal)
     return &table;
 }

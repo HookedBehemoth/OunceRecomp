@@ -105,12 +105,6 @@ typedef struct MkwVkHost {
     /* (version 18) the guest's call of nvnTextureInitialize on this thread, for the texture the back end is told of now:
        its return address and its caller's (0 for a texture told of later) */
     void (*texture_site)(uint64_t out[2]);
-    /* (version 20) debug.poolcensus (runtime/poolcensus.c): a submission at the guest's submit (its number, 0 when the
-       census is off), each guest range its lists use (use: vk_internal.h's ClaimUse; writes: GPU work may write it), and its phases (1 its first chunk
-       went to the GPU, 2 it completed) */
-    uint64_t (*census_begin)(void);
-    void (*census_use)(uint64_t sub, uint64_t lo, uint64_t size, int use, int writes);
-    void (*census_phase)(uint64_t sub, int phase);
 } MkwVkHost;
 
 /* what the back end gives the executable: the rx_* functions (renderer/api/rx_nvn.h, rx_core) */
@@ -146,9 +140,19 @@ typedef struct MkwVkRenderer {
     /* (native-vk, version 13) a program's stages set (nvnProgramSetShaders[Ext], InitializeFromBuilder), on the game's thread:
        queued for the shader objects' prefetch (vk_shader_object.cpp), nothing done here */
     void (*nvn_program_set)(const nvn_prog *p);
-    /* (version 19) a memory pool made (on 1) or finalized (on 0), not virtual ones: its NVN flags, its claim
-       (runtime/nvn_claims.h) and the claiming patch's name (a static string; null at a finalize) */
-    void (*nvn_pool_native)(uint64_t gpu, uint64_t size, uint32_t flags, uint32_t claim, const char *by, int on);
+    /* the memory pools (renderer/vk_memory.cpp, renderer/api/nvn_pool_role.h), not virtual ones:
+       - nvn_pool_create, at nvnMemoryPoolInitialize: the pool's class from its flags and role (fatal when no rule covers
+         them, the message naming the pool and by, the role's patch), its Vulkan memory for the classes that have it, and
+         the CPU pointer nvnMemoryPoolMap returns from then on: the storage, a mapped class's Vulkan mapping (seeded
+         from the storage), or NULL (VRAM). *cls: the class;
+       - nvn_pool_upload: [gpu, gpu + size) of an UPLOADED pool copied from its storage before the next submission's work
+         (a file read into it, the game's flush of it); ignored for the other classes;
+       - nvn_pool_destroy, at nvnMemoryPoolFinalize: a mapped pool's bytes copied back into its storage, its memory
+         released once the GPU work that may use it completed. */
+    void *(*nvn_pool_create)(uint64_t gpu, void *storage, uint64_t size, uint32_t flags, int role, const char *by,
+                             int *cls);
+    void (*nvn_pool_upload)(uint64_t gpu, uint64_t size);
+    void (*nvn_pool_destroy)(uint64_t gpu, uint64_t size);
 } MkwVkRenderer;
 
 /* what the back end exports (Windows exports only what is marked; elsewhere the library is built hidden) */

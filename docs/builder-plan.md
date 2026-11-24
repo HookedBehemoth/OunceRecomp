@@ -443,6 +443,7 @@ An item should fail only when the back end does not start without it, and warn w
 | `descriptor_indexing` | no runtime descriptor arrays, non-uniform image indexing, update after bind for images, or 64-bit integers | | does not start |
 | `descriptor_limits` | update-after-bind limits below the pools' set: 65,536 sampled and 65,536 storage images per view type (7 types), 8,192 samplers | | does not start |
 | `push_constants` | under 144 bytes | | does not start |
+| `rebar` | no `DEVICE_LOCAL \| HOST_VISIBLE \| HOST_COHERENT` memory in a heap of 1 GB or more (Resizable BAR off; a UMA GPU passes) | | stops at its first memory pool, naming the GPU and the firmware setting |
 | `maintenance7` | | missing | starts; the game's command jobs are not executed |
 | `sparse_residency` | | no sparse buffers | starts; shader reads outside the game's GPU pools are not zero |
 | `sdl` | | no SDL of the release's, and neither SDL3 nor SDL2 loads (a developer's PC) | the game runs without a window, sound or controllers |

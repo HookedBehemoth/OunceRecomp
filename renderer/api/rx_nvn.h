@@ -53,14 +53,16 @@ typedef struct { uint32_t magic, flags, origin, depth_mode; } nvn_dev;
 typedef struct { void *dev; uint32_t flags; uint64_t cmd_sz, comp_sz, ctl_sz, flush; uint64_t mem, mem_sz; } nvn_queue_builder;
 typedef struct { uint32_t magic; uint64_t submits; } nvn_queue;
 
-/* a memory pool: mem = guest address of its storage (0: a virtual pool), gpu = its GPU address, claim = the game patch's
-   claim that covered its creation (runtime/nvn_claims.h). The object is guest memory, so it holds no host pointers. */
+/* a memory pool: mem = its storage (0: a virtual pool), gpu = its GPU address, cpu = the pointer nvnMemoryPoolMap returns
+   (renderer/api/nvn_pool_role.h: the storage, a host-cached pool's Vulkan mapping, or 0), role and cls = its maker's role
+   and its class, fixed at its creation. */
 typedef struct { void *dev; uint64_t mem; uint64_t size; uint32_t flags; } nvn_pool_builder;   /* mem: guest address */
 typedef struct {
     uint32_t magic, flags;
     uint64_t mem;                         /* guest address of the storage (0 for a virtual pool) */
     uint64_t size, gpu;                   /* GPU address: the guest address, or a virtual pool's range above 1 TB */
-    uint32_t claim, reserved;
+    uint64_t cpu;                         /* what nvnMemoryPoolMap returns */
+    int32_t role, cls;
 } nvn_pool;
 typedef struct { const nvn_pool *pool; int64_t off; int32_t n; } nvn_dpool;   /* texture / sampler descriptor pool */
 
