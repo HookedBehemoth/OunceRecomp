@@ -737,6 +737,9 @@
 80718040 phys_phive_volume_stats          # work/assets/native/engine-layers.md: Phive volume stats / static compound
 82c415e0 player_movement                  # docs/parked-patches.md: movement step (the flight's sites)
 80494360 scene_env_state                  # work/assets/native/cpu-to-gpu.md: scene state (volume mask, depth probes "depth valid")
+80494700 scene_env_procedural_update      # docs/graphics/blocks-environment.md: from scene_env_state: fills the 0x8d0-byte items at [+0x990] whose +0x20 is the 0x630-byte procedural struct copied into the environment block's tail (hemisphere colours from +0xd58/+0xd68, the 1088 blend, the volume offsets, ...); reads the parameter object at +0xc98
+80493480 scene_env_procedural_lights      # docs/graphics/blocks-environment.md: the procedural struct's directional-light entries from the light set at +0x9a8: colour x intensity (+0x128 x +0x178) and the per-view direction ([+0x1d0][view])
+834552c0 scene_env_palette_fields_visit   # docs/graphics/blocks-environment.md: game::wm::ResEnvPalette's field visitor: each field's name and its getter (x0 + offset, parent fallback), e.g. ExposureValue +0x10c, BgDifIntensity +0x70, FogStart +0x128
 83bca670 scene_params                     # work/assets/native/engine-layers.md: scene params
 831f3200 scene_resolution_update          # games/oot/patches/oot_probes.c: the scene's update: cached scale, fixed path (patched)
 832ee450 seq_clear_texture_cache_all      # docs/direct/texture-streaming.md: INFERRED: SeqOneShotClearTextureCacheAll

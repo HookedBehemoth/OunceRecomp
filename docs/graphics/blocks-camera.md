@@ -301,6 +301,55 @@ Laid out by `f_80c56160` (its first 15 members, at `+0x90`):
 **Neutral:** the world matrix and zeros. A per-instance word of 0 with the flags clear makes the shader skip the
 storage lookups (VS: `select(flags == 0x80000000, ...)`).
 
+## The skeleton palette (`gsys_skeleton`, VS c6 or c7) and skinning
+
+The archive declares 48 B (one 3x4). The game binds the whole palette: up to 280 entries, 13,440 B in the pool slot.
+The block binds as `smooth + rigid` entries of the shape's skeleton.
+
+### Entry layout
+
+Each entry is a 3x4 row-major matrix (three float4 rows, 48 B). The vertex shader reads entry *k* at `c6 + k*48`.
+**C** from the vertex shaders `025595e36d04893e` (smooth) and `8a55b05fa43cab67` (rigid).
+
+### The vertex shader
+
+- **Smooth skinning** (attributes `_i0` = Generic6, uint4, and `_w0` = Generic4, 4 weights):
+  `p' = Σ_k w_k · (Pal[i_k] · (p, 1))`.
+  Programs with `_i1`/`_w1` (attr bits 6575, 14511) take 8 influences the same way.
+- **Rigid skinning** (`_i0` only): `p' = Pal[i_0.x] · (p, 1)`.
+- **Then** `view = view3x3 · (p' + shape[0x40]) + view.t`.
+
+The skinned path **does not read the shape block's world matrix** (c4 0x00-0x2c); it reads only the shape's world
+offset (c4 0x40). So the palette carries the model's world transform, relative to that offset. **C**
+
+### The writer: `ubo_shape_block_write` (`f_81500200`)
+
+Despite its label, this function writes the palette. With `skel` = the bfres skeleton resource `[obj]`, and
+`bone_world[]` the model's bone world matrices at `[obj+0x20]` (64 B each, column-major 4x4):
+
+| Entries | Formula |
+|---|---|
+| i < `skel+0x3a` (the smooth count) | `Pal[i] = bone_world[mtx_to_bone[i]] × inv_model[i]`, where `inv_model` is `skel+0x20` (3x4 each, 0x30 apart) |
+| smooth ≤ i < smooth + `skel+0x3c` (the rigid count) | `Pal[i] = bone_world[mtx_to_bone[i]]`, transposed to 3x4 rows, with no inverse |
+
+`mtx_to_bone` is `skel+0x18`, s16 entries. The result goes to the copy given by `w1` (`[obj+0x38] + w1*0x48`, then
+`f_800a8df0`), and `f_800a9510` / `f_80021a00` flush it. **C** (disassembly)
+
+### Bind pose for the zoo
+
+`bone_world = model_world × bone_bind_model_space`, and `inv_model` is the inverse of the bind pose. So:
+
+- each **smooth** entry = `model_world` (as 3x4);
+- each **rigid** entry = `model_world × bone_bind_model_space[mtx_to_bone[i]]`.
+
+Set the shape's world offset (c4 0x40) to 0. These are the BFRES FSKL fields (MatrixToBoneList, InverseModelMatrices,
+smooth and rigid counts), the same fields `tools/dump/bfres.py` reads.
+
+### Shapes with no skin weights
+
+Shapes with no skin weights use the shape block's world matrix (c4 0x00). For a shape bound to a bone, that is
+`model_world × bone_world` (I).
+
 ## The per-view small block (`gsys_scene_material`, c7, 240 bytes)
 
 The archive names every member (`work/graphics/manifest/reflect/Model__model.json`).

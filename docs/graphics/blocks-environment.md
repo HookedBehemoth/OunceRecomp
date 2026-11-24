@@ -271,10 +271,108 @@ use.
 - **Formats and samplers.** The game's own formats and samplers per slot are not decoded. The view's texture objects
   carry them (`+0x68` the texture id, `+0xf2` the sampler id, `+0xc0..+0xe6` the sampler parameters).
 
+## Producer of the procedural struct (env m9) and the asset chain
+
+### The producer (C)
+
+- **`scene_env_procedural_update` (`f_80494700`, 5,131 instructions, from `scene_env_state`).** It fills the
+  0x8d0-byte items at `[x19+0x990]`. The struct `S` sits at item+0x20, so env offset = `item_offset + 0x1f0`.
+  - It writes from the scene's environment object (`x19`): for example, `x19+0xd58/0xd68` → S hemisphere colours
+    (env 0x490/0x4a0).
+  - It also reads `x19+0xc98`, the parameter object of `diag_env.c` (fields 0x880-0x9cc), `x19+0xba8`, and
+    `x19+0xebc..0xec8` (→ item+0x80, env 0x270).
+- **`scene_env_procedural_lights` (`f_80493480`).** It fills S from the light set at `x19+0x9a8`: each set entry is a
+  directional light object, stored as `color*intensity` (`+0x128 × +0x178`) and the per-view direction
+  (`[+0x1d0][view]`).
+
+Stores found:
+
+| Light set entry | S offset | env offset |
+|---|---|---|
+| `[+0x10]` | +0x350 / +0x360 | 0x560 / 0x570 (read by 2,367 programs) |
+| `[+0x18]` | +0x330 / +0x340 | 0x540 / 0x550 |
+| `[+0x20]` | +0x370 / +0x380 | 0x580 / 0x590 |
+| `[+0x28]` | +0x390 / +0x3a0 | 0x5a0 / 0x5b0 |
+| `[+0x30]` | +0xa0 / +0xb0 | 0x2b0 / 0x2c0 |
+| `[+0x40]` (normalised and blended) | +0x260 / +0x270 | 0x470 / 0x480 |
+
+`f_80494700`'s direct stores, as env offsets: 0x22c, 0x240-0x25c, 0x270, 0x280-0x284, 0x290, 0x350-0x37c (884-924),
+0x3e0-0x40c, 0x440-0x44c (the 1088 blend), 0x490-0x4a8 (hemisphere), 0x4b0-0x4fc (volume and 1264), 0x5c0-0x5d4,
+0x5f0-0x60c, 0x7f0-0x83c.
+
+### The assets (C for the file contents)
+
+1. **`gsys/EnvSetParam/Dungeon`** is only references:
+   - its parent is MainField;
+   - Bloom, ColorCorrect, DoF, LocalExposure, Shadow, ShadowPrePass, Sky (`agl/SkyParam/MainField`);
+   - Light = `gsys/ModelSceneGIParam/Common`;
+   - EnvSet = `gsys/EnvObjSetMgrParam/Main`;
+   - EnvObj = `agl/EnvObjMgrParam/{Main, Visualize, Snapshot}`;
+   - ProjShadowA = the ShadowClouds texture.
+2. **`agl/EnvObjMgrParam/Main`** lists the light objects: `dir_main`, `dir_chara`, `dir_chara_sub`,
+   `dir_chara_field_obj`, `cloud_proj` (Projector), `dir_chara_item`, `dir_chara_item_sub`, `dungeon_hemi`,
+   `dir_static_shadow`, `dir_add_spec`.
+   - `dir_main`: DiffuseColor (1.302, 0.945, 0.654), Intensity 41.27, Direction (-0.3975, -0.6179, -0.6784),
+     ViewCoordinate false.
+   - `dungeon_hemi`: Sky (1, 1, 1), Ground (0, 0, 0), Intensity 0.
+   These static values are overridden per frame by the palette below.
+3. **The per-room palette** `Pack/EnvPalette.pack` → `WorldMgr/ResEnvPalette/SageRoom.game__wm__ResEnvPalette`
+   (parent `Parent_Dungeon`). The Chamber of Sages values:
+
+| Field | Value |
+|---|---|
+| BgDifColor | (0.714, 0.918, 1.0), with BgDifUseTemperature and BgDifTemperature 7500 K: the main light's colour |
+| BgDifIntensity | 18.0 |
+| ExposureValue | 3.0 (IsExposureLow) |
+| AmbientIntensity | 1.0 |
+| HemiLightColorTop / Bottom | 0 / 0 |
+| HemiLightIntensity | 0 |
+| FogColor | (0, 0.023, 0.052, a 0.7) |
+| FogStart / FogEnd | 20 / 101.85 |
+| SpecularIntensity | 1 |
+| AddSpecLightIntensity | 0.4 |
+| CubeMapAmbientColor | white |
+| SkyCubeMapCoef | 1 |
+| VolumeFog | on, two layers (densities 7 / 1.5) |
+| Bloom | 0.15 at threshold -0.4 |
+| WhiteBalanceTemperature | 6000 |
+
+   The whole file is in `tools/dump/block_layouts.json` (`palette_sage_room`). `Pack/DungeonRoomEnvParam.pack` holds 5
+   room-type overrides (Scorching, HotSpot, Cold, SandStorm, KokiriForest); none for the Sage room.
+
+### The palette object's field offsets (C)
+
+`f_834552c0` is the ResEnvPalette's field visitor: name → getter `x0+off`, with a parent fallback. For example:
+
+| Field | Offset | Field | Offset |
+|---|---|---|---|
+| ExposureValue | +0x10c | FogEnd | +0x124 |
+| BgDifColor | +0x60 | FogStart | +0x128 |
+| BgDifIntensity | +0x70 | HemiLightColorBottom | +0x12c |
+| BgDifTemperature | +0x74 | HemiLightColorTop | +0x13c |
+| FogColor | +0x114 | HemiLightIntensity | +0x14c |
+| AmbientIntensity | +0x5c | SpecularIntensity | +0x218 |
+| CubeMapAmbientColor | +0x9c | | |
+
+All 83 are in the JSON (`env_palette_fields`).
+
+### Not established
+
+The step palette → scene environment object (`x19+0xd58...`, `+0xc98`) → S, field by field. The time-of-day
+interpolation and the wm environment manager are not followed. So the zoo cannot yet turn a palette into env bytes
+mechanically.
+
+Recipe meanwhile:
+
+- sun = `dir_main.Direction` with colour = BgDifColor (or a 7500 K blackbody) × BgDifIntensity;
+- hemisphere colours = HemiLightColorTop/Bottom × HemiLightIntensity (0 here);
+- fog off.
+
+All of this is I until the chain is read.
+
 ## Gaps
 
-- **The per-frame producer of the 0x630-byte procedural struct**, and its mapping from EnvSetParam / EnvPalette /
-  `GameScene.genvb` parameters. Leads:
+- **The palette → struct mapping** (see above). Old leads:
   - the items `[obj+0x990]` (0x8d0 bytes);
   - `scene_env_state` (0x8049465c) and `f_80494700` (+0x48c0) index the same array;
   - `diag_env.c` names the environment parameter object `[[[0x84c9e740]]+0x1e8]+0xc98`.
