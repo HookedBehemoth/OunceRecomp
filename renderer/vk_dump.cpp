@@ -7,11 +7,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <unordered_set>
 
 #include "vk_dump.h"
 #include "os.h"
 #include "vk_image.h"
 #include "vk_check.h"
+#include "vk_pool.h"
 
 namespace hsd {
 namespace {
@@ -295,6 +297,148 @@ void write_item(DumpItem& it, int n_seq) {
     }
 }
 
+
+// ---- debug.texdump ----
+// A file per image: an 80-byte header (le) "HSTEX1\0\0", u32 Vulkan format, u32 NVN format, u32 image type (0 1D, 1 2D,
+// 2 3D), u32 width, height, depth, levels, layers, block width, block height, bytes per block as copied, aspect (1 colour,
+// 2 depth), u32 image id, u32 the first texture id that named it, u64 guest address, 8 zero bytes; then a u64 offset and
+// u64 size per level (offsets from the file's start, 256-aligned); then the levels, each its layers (or depth slices) of
+// tightly packed block rows
+struct TexItem {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    Mem* mem = nullptr;
+    void* map = nullptr;
+    std::vector<uint8_t> header;
+    uint64_t data = 0;   // (the bytes copied)
+    uint32_t image = 0;
+};
+std::mutex tex_mu;
+std::vector<TexItem> tex_items;
+std::vector<TexdumpUse> tex_jobs;   // (jobs' noted textures, waiting for their caller's rendering to end)
+std::unordered_set<uint32_t> tex_images;   // (images copied or refused)
+uint64_t tex_bytes = 0;
+bool tex_written = false;
+int64_t tex_target() {
+    static const int64_t t = [] {
+        const char* v = dbg_value(SET_DBG_TEXDUMP);
+        return v ? atoll(v) : -1;
+    }();
+    return t;
+}
+
+}  // namespace
+
+void texdump_job(const TexdumpUse& u) {
+    std::lock_guard lk(tex_mu);
+    tex_jobs.push_back(u);
+}
+
+void texdump_pass(List* l, VkCommandBuffer cb) {
+    std::vector<TexdumpUse> uses;
+    uses.swap(l->texdump);
+    if (tex_target() >= 0 && l->pass.n) {
+        std::lock_guard lk(tex_mu);
+        for (size_t i = 0; i < tex_jobs.size();)
+            if (tex_jobs[i].format == l->pass.color[0].format && tex_jobs[i].w == l->pass.w && tex_jobs[i].h == l->pass.h)
+                uses.push_back(tex_jobs[i]), tex_jobs[i] = tex_jobs.back(), tex_jobs.pop_back();
+            else
+                i++;
+    }
+    if (uses.empty()) return;
+    const DebugObjects debug_aid;
+    constexpr uint64_t kTotal = 2048ull << 20;
+    for (const TexdumpUse& u : uses) {
+        const uint32_t id = u.handle & 0xFFFFF;
+        const Image* im = pool_image(id);
+        if (!im || im->placeholder || im->asset || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) continue;
+        std::lock_guard lk(tex_mu);
+        if (!tex_images.insert(im->id).second) continue;
+        const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
+        if (depth && !(im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) continue;
+        const uint32_t bpb = depth ? (im->format == VK_FORMAT_D16_UNORM ? 2u : 4u) : (uint32_t)im->bpb;
+        const uint32_t bw = depth ? 1u : (uint32_t)std::max(1, im->bw), bh = depth ? 1u : (uint32_t)std::max(1, im->bh);
+        if (!bpb) continue;
+        const bool d3 = im->type == VK_IMAGE_TYPE_3D;
+        const uint64_t head = 80 + 16ull * im->levels;
+        std::vector<uint64_t> off(im->levels), size(im->levels);
+        uint64_t at = (head + 255) & ~255ull, data = 0;
+        for (uint32_t lv = 0; lv < im->levels; lv++) {
+            const uint32_t w = std::max(1u, im->width >> lv), h = std::max(1u, im->height >> lv), d = d3 ? std::max(1u, im->depth >> lv) : 1u;
+            size[lv] = (uint64_t)((w + bw - 1) / bw) * ((h + bh - 1) / bh) * d * (d3 ? 1 : im->layers) * bpb;
+            off[lv] = at;
+            at = (at + size[lv] + 255) & ~255ull;
+        }
+        data = at;
+        if (tex_bytes + data > kTotal) {
+            logf("direct: texdump: image #%u (%llu bytes) not copied: over %llu MB", im->id, (unsigned long long)data,
+                 (unsigned long long)(kTotal >> 20));
+            continue;
+        }
+        TexItem it;
+        it.image = im->id, it.data = data;
+        if (!mem_buffer(data, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, it.buffer, it.mem, &it.map)) {
+            logf("direct: texdump: image #%u: no buffer of %llu bytes", im->id, (unsigned long long)data);
+            continue;
+        }
+        tex_bytes += data;
+        std::vector<VkBufferImageCopy> regions;
+        for (uint32_t lv = 0; lv < im->levels; lv++) {
+            VkBufferImageCopy c{};
+            c.bufferOffset = off[lv];
+            c.imageSubresource = {depth ? (VkImageAspectFlags)VK_IMAGE_ASPECT_DEPTH_BIT : (VkImageAspectFlags)VK_IMAGE_ASPECT_COLOR_BIT, lv, 0,
+                                  d3 ? 1u : im->layers};
+            c.imageExtent = {std::max(1u, im->width >> lv), std::max(1u, im->height >> lv), d3 ? std::max(1u, im->depth >> lv) : 1u};
+            regions.push_back(c);
+        }
+        full_barrier(cb);
+        vkCmdCopyImageToBuffer(cb, im->image, VK_IMAGE_LAYOUT_GENERAL, it.buffer, (uint32_t)regions.size(), regions.data());
+        full_barrier(cb);
+        it.header.assign(head, 0);
+        uint8_t* hp = it.header.data();
+        std::memcpy(hp, "HSTEX1\0\0", 8);
+        const uint32_t words[14] = {(uint32_t)im->format, (uint32_t)im->nvn_format, (uint32_t)im->type, im->width, im->height, im->depth,
+                                    im->levels, im->layers, bw, bh, bpb, depth ? 2u : 1u, im->id, id};
+        std::memcpy(hp + 8, words, sizeof words);
+        std::memcpy(hp + 64, &im->gpu, 8);
+        for (uint32_t lv = 0; lv < im->levels; lv++) std::memcpy(hp + 80 + 16 * lv, &off[lv], 8), std::memcpy(hp + 88 + 16 * lv, &size[lv], 8);
+        tex_items.push_back(std::move(it));
+    }
+}
+
+void texdump_present(uint64_t present) {
+    const int64_t t = tex_target();
+    if (t < 0 || tex_written || (int64_t)present < t + 3) return;
+    std::vector<TexItem> items;
+    {
+        std::lock_guard lk(tex_mu);
+        items.swap(tex_items);
+        tex_written = true;
+    }
+    const bool done = sync_wait_value(sync_pushed(), 10'000'000'000ull);
+    os_mkdir("texdump");
+    uint64_t total = 0;
+    for (TexItem& it : items) {
+        if (done) {
+            mem_invalidate(it.mem);
+            char path[64];
+            std::snprintf(path, sizeof path, "texdump/img%u.bin", it.image);
+            if (FILE* f = fopen(path, "wb")) {
+                fwrite(it.header.data(), 1, it.header.size(), f);
+                const uint64_t pad = ((it.header.size() + 255) & ~255ull) - it.header.size();
+                static const uint8_t zero[256]{};
+                fwrite(zero, 1, pad, f);
+                fwrite((const uint8_t*)it.map + it.header.size() + pad, 1, it.data - it.header.size() - pad, f);
+                fclose(f);
+                total += it.data;
+            }
+        }
+        mem_buffer_free(it.buffer, it.mem);
+    }
+    logf("direct: texdump: %zu images, %llu bytes written to texdump/%s", items.size(), (unsigned long long)total,
+         done ? "" : " (not: the GPU did not finish in 10 s)");
+}
+
+namespace {
 }  // namespace
 
 bool dump_recording() {
@@ -337,6 +481,7 @@ void dump_sent(uint64_t value) {
 }
 
 void dump_present(uint64_t present) {
+    texdump_present(present);
     const int64_t t = target();
     {
         std::lock_guard lk(mu);

@@ -43,6 +43,14 @@ void dump_sent(uint64_t value);
 void dump_present(uint64_t present);
 /// A list's items it still owns, freed
 void dump_free(std::vector<DumpItem*>& items);
+/// debug.texdump=<present> (vk_draw.cpp texdump_draw notes the textures): the images of the list's noted textures copied
+/// (its rendering just ended, outside it), each image once and only one without an asset name; the noted list emptied
+void texdump_pass(List* l, VkCommandBuffer cb);
+/// A job's noted texture (a rendering secondary cannot copy): copied as the next primary rendering whose first colour
+/// target has the same format and size ends (the job's caller, I: a texture is copied there, after the draw sampled it)
+void texdump_job(const TexdumpUse& u);
+/// A present: the copies written once the GPU is done with them, as texdump/img<image id>.bin (the Presentation Thread)
+void texdump_present(uint64_t present);
 /// An RGBA8 picture as a PNG (its alpha left out)
 bool dump_write_png(const char* path, const uint8_t* rgba, uint32_t w, uint32_t h);
 

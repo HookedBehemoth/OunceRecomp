@@ -94,6 +94,8 @@ void pool_describe(uint32_t id, char* out, size_t cap);
 void pool_sampler_describe(uint32_t id, char* out, size_t cap);
 /// (debug.phlog) 1: id is registered with the placeholder image, 2: registered with no image; 0 otherwise (locked)
 int pool_placeholder(uint32_t id);
+/// (debug.texdump) the image texture id's entries hold (null: none), locked; the caller keeps it alive (a draw binds it)
+const Image* pool_image(uint32_t id);
 
 /// (the transient pool) 1: id names an image in the pool that is not its range's owner (another target took its memory:
 /// its content is that target's); the ids that do, for the 600-present block

@@ -13,6 +13,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "os.h"
 #include "vk_pass.h"
 #include "vk_check.h"
 #include "vk_cmd.h"
@@ -20,6 +21,7 @@
 #include "vk_marks.h"
 #include "vk_pstats.h"
 #include "vk_draw.h"
+#include "vk_dump.h"
 #include "vk_pool.h"
 #include "vk_image.h"
 #include "vk_shader.h"
@@ -966,6 +968,62 @@ void blockdump_draw(const List* l, const char* what, const DrawProg* p) {
             blockdump_write(l, what, p->key, st, 's', i, s.ssbo[st][i].addr, s.ssbo[st][i].size);
         }
 }
+/// debug.texdump=<present>: in the frame after that present (as debug.blockdump), each distinct texture handle a scene-colour
+/// draw samples (its pass's first colour target at least 1280x720, colour written; jobs' draws too, whose rendering is
+/// their caller's): a line in texdump/index.tsv (the handle,
+/// where it was, the program, the list, what the pool id holds, the sampler's state), and the image's texels copied as the
+/// rendering ends (vk_dump.cpp texdump_pass) when it has no asset name, so they hold what the draw sampled
+bool texdump_on() {
+    static const int64_t at = [] {
+        const char* v = dbg_value(SET_DBG_TEXDUMP);
+        return v ? atoll(v) : -1;
+    }();
+    return at >= 0 && (int64_t)present_count() == at;
+}
+void texdump_draw(List* l, const DrawProg* p, const Dyn* d) {
+    if (!p || !d || !l->dctx || !texdump_on()) return;
+    const PassRec& ps = l->pass;
+    if (!ps.n || ps.color[0].format == VK_FORMAT_UNDEFINED || !d->n || !d->wm[0] || (uint64_t)ps.w * ps.h < 1280ull * 720) return;
+    const DState& s = l->dctx->s;
+    static std::mutex mu;
+    static std::unordered_set<uint32_t> seen;   // (handles: texture id | sampler id << 20)
+    static FILE* index = nullptr;
+    for (const auto& t : p->tex_words) {
+        if (t.computed) continue;
+        auto word = [&](uint8_t bank, uint8_t stage, uint16_t off) -> uint32_t {   // (as drawlog's)
+            if (bank == 0 || bank == 2) return bank_word(s, bank, stage, off);
+            if (bank < 3 || bank >= 3 + 16 || stage >= kBankStages || !s.ubo[stage][bank - 3].addr) return 0;
+            uint32_t v = 0;
+            host->nvn_read(s.ubo[stage][bank - 3].addr + off, &v, 4);
+            return v;
+        };
+        uint32_t h = word(t.bank, t.stage, t.offset) << t.shift;
+        if (t.secondary) h |= word(t.sbank, t.stage, t.soffset) << t.sshift;
+        if (!(h & 0xFFFFF)) continue;
+        std::lock_guard lk(mu);
+        if (!seen.insert(h).second) continue;
+        if (!index) {
+            os_mkdir("texdump");
+            index = std::fopen("texdump/index.tsv", "w");
+            if (!index) return logf("direct: texdump: texdump/index.tsv not written");
+            std::fprintf(index, "present\thandle\tid\tsampler\tlist_kind\tlr\tpass\tprog\tword\tpass_w\tpass_h\ttexture\tsampler_state\n");
+            logf("direct: texdump: present %llu", (unsigned long long)present_count());
+        }
+        char e[400], sm[200];
+        pool_describe(h & 0xFFFFF, e, sizeof e);
+        pool_sampler_describe(h >> 20, sm, sizeof sm);
+        std::fprintf(index, "%llu\t%#x\t%u\t%u\t%u\t%#llx\t%#llx\t%016llx\tc%u+%#x s%u\t%u\t%u\t%s\t%s\n", (unsigned long long)present_count(), h,
+                     h & 0xFFFFF, h >> 20, l->info.kind, (unsigned long long)l->info.lr,
+                     (unsigned long long)(l->info.kind == GPU_LIST_JOB ? l->info.pass_key : ps.set_rt_at), (unsigned long long)p->key, t.bank,
+                     t.offset, t.stage, ps.w, ps.h, e, sm);
+        std::fflush(index);
+        TexdumpUse u;
+        u.handle = h, u.bank = t.bank, u.stage = t.stage, u.offset = t.offset, u.prog = p->key;
+        u.format = ps.color[0].format, u.w = ps.w, u.h = ps.h;
+        if (l->secondary) texdump_job(u);   // (a job's rendering secondary: copied as its caller's matching rendering ends)
+        else l->texdump.push_back(u);
+    }
+}
 void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_t count) {
     phlog(l, p);
     if (p && l->dctx && blockdump_on()) blockdump_draw(l, what, p);
@@ -1451,6 +1509,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
                  (unsigned long long)prog->key, (unsigned long long)prog->codes[0], (unsigned long long)prog->codes[1],
                  (unsigned long long)prog->codes[2], (void*)prog->ms, (void*)prog->fs, mesh_ind ? "indirect" : "direct",
                  l->info.kind, (unsigned long long)l->info.lr, (unsigned long long)present_count());
+        texdump_draw(l, prog, &x.dyn);
         drawlog(l, gated ? (prog->task ? mesh_ind ? "drawn gated task+mesh indirect" : "drawn gated task+mesh" : mesh_ind ? "drawn gated mesh indirect" : "drawn gated mesh")
                          : (prog->task ? mesh_ind ? "drawn task+mesh indirect" : "drawn task+mesh" : mesh_ind ? "drawn mesh indirect" : "drawn mesh"), prog, &x.dyn,
                 mesh_ind ? nargs : (uint32_t)dc.y);
@@ -1488,6 +1547,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         if (gated) st_gated.add(l->info.kind);
         return;
     }
+    texdump_draw(l, prog, &x.dyn);
     drawlog(l, gated ? (ind ? "drawn gated indirect" : indexed ? "drawn gated indexed" : "drawn gated") : (ind ? "drawn indirect" : indexed ? "drawn indexed" : "drawn"),
             prog, &x.dyn,
             ind ? nargs : (uint32_t)dc.count);

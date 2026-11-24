@@ -50,6 +50,14 @@ struct FrameOp {
 struct Image;
 struct CmdSlot;
 struct DumpItem;
+struct TexdumpUse {   // (debug.texdump: a texture a draw sampled: its handle, where the handle was, the program)
+    uint32_t handle = 0;
+    uint8_t bank = 0, stage = 0;
+    uint16_t offset = 0;
+    uint64_t prog = 0;
+    VkFormat format = VK_FORMAT_UNDEFINED;   // (the pass's first colour target and size)
+    uint32_t w = 0, h = 0;
+};
 struct ListDraw;   // (vk_draw.cpp: its state and draw caches)
 struct ListComp;   // (vk_compute.cpp: its compute state)
 struct ListQuery;  // (vk_query.cpp: its counter and condition)
@@ -117,6 +125,7 @@ struct List {
     uint64_t set_rts = 0;
     uint32_t last_op = 0, last_op2 = 0;   // (the ops before the one being handled, for logs)
     std::vector<DumpItem*> dumps;   // (debug.dump= its passes' copies, in order)
+    std::vector<TexdumpUse> texdump;   // (debug.texdump= textures its rendering's draws sampled, copied as it ends)
     ListDraw* dctx = nullptr;   // (M2b: made at its first state op)
     // 
     bool rec = false;         // (it records Vulkan commands: layer, gate, compute, head lists, and jobs with their pass's formats)

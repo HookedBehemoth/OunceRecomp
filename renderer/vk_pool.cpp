@@ -757,6 +757,12 @@ void pool_sampler_describe(uint32_t id, char* out, size_t cap) {
                   p.border[0], p.border[1], p.border[2], p.border[3]);
 }
 
+const Image* pool_image(uint32_t id) {
+    if (!ready || id >= kSlots) return nullptr;
+    std::lock_guard lk(pool_mu);
+    return slots[id].im;
+}
+
 int pool_placeholder(uint32_t id) {
     if (!ready || id >= kSlots) return 0;
     std::lock_guard lk(pool_mu);
