@@ -1034,16 +1034,40 @@ the float at [info+0x28]+0x18; equal to the capture on seed 403 (0.938394) and s
 
 `zoo --scene S --vfx-blocks FILE` writes the blocks of the drawn esets' single-particle DrawPass 3 emitters; the tool
 matches each to the captured draw by its world translation and compares c14, the instance block and record 0.
-HF: 29 emitters matched (ZoraArea SubPrt 7, KokiriEntrance 1, HyruleCastle 10 + 11). What differs:
-- the rotation terms by 1-4 ulp (the game's sin / cos and product order; the local Euler order R = Rz Ry Rx is **I**,
-  0x8125f9a0..0x8125fa98 not read term by term) and three near-zero terms; c14 +0x140..0x148 is 0x3f7fffff on some
-  draws (computed, not 1);
-- **record +0xc0..+0xc8 (the particle scale)**: the file's `Vfx2ParticleRenderer/ParticleScale/ParticleScale` is 1;
-  the game's is the emitter's unnamed main channel at +0x140 (xy; z stays 1): HyruleCastle FrontR_05 (320, 384),
-  SubPrt Mid_90 (420, 420), KokiriEntrance (45). Its writer (a particle init reading the main channel) is not traced
-  (the renderer's +0x358 is its draw `0x812902e0`, not an init); the zoo leaves the file's 1 (open);
-- c14 +0x1c0: a STOPGAP (the HF capture's bits c09a7c11, 0, c02254cd, 0 in every emitter; writer
-  `vfx_emitter_c14_write` 0x8002d010 not traced).
+HF: 29 emitters matched (ZoraArea SubPrt 7, KokiriEntrance 1, HyruleCastle 10 + 11). Since slice 52 **all 29 are
+equal word for word** (c14 0x1d0, the instance block 0x80, record 0 0x100). The slice 51 differences and their code:
+- **The local transform and its sin / cos** (`vfx_emitter_calc` 0x8125f8a0..0x8125fad8, read term by term): the angle
+  is fmadd(random e+0x548.., range [e+0x540], base [e+0x538]) and the position fmadd(e+0x568.., [e+0x560], [e+0x558]);
+  scale [e+0x530]. Columns stored at e+0xa80 / +0xa90 / +0xaa0 and the position at +0xab0 (R = Rz Ry Rx, **C**):
+  c0 = (cz cy, sz cy, -sy) sx_, c1 = ((sy cz) sx - sz cx, (sy sz) sx + cz cx, cy sx) sy_, c2 = ((sy cz) cx + sz sx,
+  (sy sz) cx - cz sx, cy cx) sz_, each product in the lanes' order (the sign vectors g_83ca33e0 (-1, 0), g_83ca3138
+  (1, 0), g_83e3ff70 (-1, 1, 0, 0), g_83e412b0 (1, -1, 0, 0)). The sin / cos is the game's SIMD polynomial: radians
+  = deg x 0x3c8efa35; k = rint(a x 0x3e22f983); y = fma(-0x40c90fdb, k, a); folded into +-pi/2 (0x3fc90fdb /
+  0x40490fdb, the cos sign flipped on a fold); sin = y p(y^2), cos = +-q(y^2), p and q Horner fma chains over the
+  tables 0x85b7116c (0x32d46a65, 0x36391b32, 0x39500fbd, 0x3c088896, 0x3e2aaaab) and 0x85b71180 (0x348cb96f,
+  0x37cfc9cf, 0x3ab60a5d, 0x3d2aaaa8, 0x3f000000). The world (c14 +0x00, `vfx_particle_stream_write` 0x81260d5c..):
+  column j = fma(E2, L2j, fma(E1, L1j, E0 L0j)), translation E3 + that. Zoo: `game_sincos`, `game_local`.
+- **c14 +0x140..+0x148 = eset +0x2b0** (0x81260df8), written by the eset's matrix setter **`f_8012ba70`**: it stores the
+  3x4 at eset +0x70, the column lengths fsqrt((x^2 + z^2) + (y^2 + 0)) at +0x2b0, and the columns times
+  frsqrte(s) with two frsqrts steps (0 when s = 0) at +0x270 / +0x280 / +0x290 (c14 +0x80), the translation at +0x2a0.
+  The 0x3f7fffff lengths are those of the rotated HF placements. Zoo: `eset_set_matrix` with an ARM FRSQRTE model
+  (`arm_frsqrte`, the ARMv8 RecipSqrtEstimate).
+- **record +0xc0..+0xc8, the particle scale** (`Vfx2ParticleRenderer/ParticleScale/ParticleScale`): the renderer
+  instance's particle init **`f_81291250`** (Vfx2ParticleRenderer instance vtable slot +0x380, 0x84895fa0, called
+  by `vfx_particle_init_callbacks` at 0x81261e04 over the renderer list e+0x50; the module list e+0x38 goes through
+  slot +0x358 at 0x81261da4). The slot setup `f_81290f40` caches the main channels
+  `ParticleScaleBasic/ParticleScaleBaseValue` (B) and `ParticleScaleBasic/ParticleScaleRandomness` (K, percent) and
+  `ParticleRotation/ParticleInitialRotation`. At 0x812912ac..0x81291368: s_i = (B_i x eset +0x2f0_i) x fma(-r_i,
+  K_i / 100, 1), r = `ParticleRandomValueX/Y/Z` ([info+0x28]+0x18..+0x20), all X when the three K agree within
+  1.1920929e-7. eset +0x2f0 = (1, 1, 1) from `f_8126f440` (0x8126f524; no other writer in the Vfx3 code). The full xyz
+  (FrontR_05 (320, 384, 170.667)); slice 51's "z stays 1" was a misreading.
+- **c14 +0x1c0 = [sys+0xea0]** (`f_812ac530`), set by `f_812ac520` whose only caller is `f_832c4c40` (0x832c7234):
+  the world manager's wind object [[[g_84c9e898]]+0x578], vfunc +0x100 (a direction) x vfunc +0xf8 (a speed). The
+  zoo keeps the captured value as a STOPGAP naming that writer (the wind state is not modelled).
+- The rest of c14, from `vfx_particle_stream_write` 0x81260600 (block a0+0x508 + a0+0x520 x idx when a0+0x4f0 == 1):
+  header 0x140 zero, +0x140..+0x1a0 ones, +0x14c = e+0xe4, +0x15c = e+0xdc, +0x16c = e+0xe0, +0x1a0 / +0x1a4 =
+  e+0xd4 / +0xd8, +0x1a8 = 0; +0x40 = eset +0x70 (w = 1); +0x150 = the emitter scale [e+0x530]; +0x160 = eset +0x300;
+  +0x170 = `f_805ea910` (eset +0x320 / +0x328); +0x1b0 = `f_812710b0` (eset +0x330 / +0x338).
 Desert (`Env_HyruleField_Desert_Fog_00`, 7 emitters): RandomType is not 2, so its values come from the system TinyMT,
 whose seeding / creation order is not traced: left out.
 
@@ -1078,3 +1102,7 @@ whose seeding / creation order is not traced: left out.
 - Slice 51 (section 9): the particle scale's writer (record +0xc0 from main +0x140), c14 +0x1c0, the local Euler
   order, the DrawPass 5 view, the occlusion test (+0xb0), the draw list's sort, the Desert system TinyMT; the GPU draw
   itself (stage b's programs, textures, meshes) not started.
+- Slice 52 (section 9): done: the particle scale (`f_81291250`), the eset column lengths / normalised matrix
+  (`f_8012ba70`), the sin / cos and Euler term by term; the 29 HF blocks equal. Open: c14 +0x1c0 (the wind object's
+  state, `f_832c4c40`); the GPU draw (programs from the PtclBin's BNSH, c13 ViewParam, textures, meshes, the draw
+  list's sort) still not started.

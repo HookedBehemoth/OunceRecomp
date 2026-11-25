@@ -103,6 +103,14 @@ struct VfxSingleParticle {
     /// emitter channel "RandomMomentum/RandomMomentum" (read by 0x81281620 into +0x4c), u = ParticleRandomValueX (I: the
     /// float at [info+0x28]+0x18; equal on HyruleCastle FrontR_08 (seed 403) and SubPrt Mid_90 (seed 793))
     float momentum = 1;
+    /// The record's Vfx2ParticleRenderer/ParticleScale/ParticleScale (+0xc0): the renderer instance's particle init
+    /// f_81291250 (vtable slot +0x380 of the Vfx2ParticleRenderer instance, 0x84895fa0; called by
+    /// vfx_particle_init_callbacks 0x81261e08): s_i = (BaseValue_i * eset +0x2f0_i) * fma(-r_i, Randomness_i / 100, 1),
+    /// BaseValue / Randomness the main channels ".../ParticleScaleBasic/ParticleScaleBaseValue" / "...Randomness"
+    /// (pointers from f_81290f40), r = ParticleRandomValueX / Y / Z ([info+0x28]+0x18..; all X when the three
+    /// Randomness components are equal within 2^-23, 0x812912d4..0x812912e4); eset +0x2f0 = (1, 1, 1) as f_8126f440
+    /// sets it (0x8126f524; no other writer in the Vfx3 code)
+    float particle_scale[3] = {1, 1, 1};
 };
 VfxSingleParticle vfx_single_particle(const VfxEmitter& e);
 

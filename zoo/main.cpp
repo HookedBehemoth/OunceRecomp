@@ -1351,8 +1351,10 @@ int main(int argc, char** argv) {
         }
         std::FILE* bf = vfx_blocks.empty() ? nullptr : std::fopen(vfx_blocks.c_str(), "w");
         if (!vfx_blocks.empty() && !bf) return std::fprintf(stderr, "zoo: cannot write %s\n", vfx_blocks.c_str()), 1;
-        // (STOPGAP, writer vfx_emitter_c14_write 0x8002d010 not traced for +0x1c0: the HF capture's c14 +0x1c0 (bits
-        // c09a7c11, 0, c02254cd, 0), the same in every HF emitter draw)
+        // (STOPGAP: c14 +0x1c0 = [sys+0xea0] (vfx_particle_stream_write reads it through f_812ac530), set only by
+        // f_832c4c40 at 0x832c7234 from the world manager's wind object ([[[g_84c9e898]]+0x578] vfunc +0x100 direction
+        // x vfunc +0xf8 speed; the wind state is not modelled): the HF capture's (bits c09a7c11, 0, c02254cd, 0), the same
+        // in every HF emitter draw)
         float c14_1c0[4] = {};
         {
             const uint32_t w[4] = {0xc09a7c11u, 0, 0xc02254cdu, 0};

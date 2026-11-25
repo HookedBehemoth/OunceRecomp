@@ -385,6 +385,17 @@ VfxSingleParticle vfx_single_particle(const VfxEmitter& e) {
     if (rp[0] || rp[1] || rp[2] || rr[0] || rr[1] || rr[2]) return out.why = "random emitter transform (draws 0-5 not applied)", out;
     const float R = num("RandomMomentum/RandomMomentum", 0);
     out.momentum = R + 1.0f - 2.0f * R * out.particle_random[0];
+    {
+        const VfxChannel* base = e.find_in(e.channels, "Vfx2ParticleRenderer/ParticleScaleBasic/ParticleScaleBaseValue");
+        const VfxChannel* rnd = e.find_in(e.channels, "Vfx2ParticleRenderer/ParticleScaleBasic/ParticleScaleRandomness");
+        if (!base || !base->constant || !rnd || !rnd->constant) return out.why = "no constant ParticleScaleBasic channels", out;
+        const float* k = rnd->f;
+        const bool same = std::fabs(k[0] - k[1]) < 1.1920929e-07f && std::fabs(k[0] - k[2]) < 1.1920929e-07f;
+        for (int i = 0; i < 3; i++) {
+            const float r = out.particle_random[same ? 0 : i];
+            out.particle_scale[i] = (base->f[i] * 1.0f) * std::fma(-r, k[i] / 100.0f, 1.0f);
+        }
+    }
     out.ok = true;
     return out;
 }
@@ -434,13 +445,92 @@ bool vfx_eset_in_view(const VfxEset& es, const float m[12], const VfxCullView& v
 }
 
 namespace {
-/// R = Rz Ry Rx of degrees (the banc SRT's convention, scene.cpp srt), 3x3 row-major
-void rot_deg(const float deg[3], double R[9]) {
-    const double k = 3.14159265358979323846 / 180.0;
-    const double cx = std::cos(deg[0] * k), sx = std::sin(deg[0] * k), cy = std::cos(deg[1] * k), sy = std::sin(deg[1] * k);
-    const double cz = std::cos(deg[2] * k), sz = std::sin(deg[2] * k);
-    const double r[9] = {cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx, sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx, -sy, cy * sx, cy * cx};
-    std::memcpy(R, r, sizeof r);
+float fbits(uint32_t u) {
+    float f;
+    std::memcpy(&f, &u, 4);
+    return f;
+}
+/// The emitter's sin / cos, as vfx_emitter_calc (0x8125f8f0..0x8125fa2c) and vfx_particle_stream_write (0x81260a08..
+/// 0x81260b60) compute them, lane for lane: radians = degrees * 0x3c8efa35; k = frintn(a * 0x3e22f983); y = fma(-2 pi,
+/// k, a) (fmls, 0x40c90fdb); y > pi/2: y = pi - y; y < -pi/2: y = -pi - y, the cosine's sign negated in both; then the
+/// odd / even polynomials of the tables at [g_84ca2be8] (0x85b7116c) and [g_84ca2bf0] (0x85b71180), every step an fma
+void game_sincos(float deg, float& s, float& c) {
+    const float a = deg * fbits(0x3c8efa35);
+    const float k = std::nearbyint(a * fbits(0x3e22f983));   // (frintn: ties to even, the default rounding)
+    float y = std::fma(-fbits(0x40c90fdb), k, a);
+    bool neg = false;
+    if (y > fbits(0x3fc90fdb)) y = fbits(0x40490fdb) - y, neg = true;
+    if (fbits(0xbfc90fdb) > y) y = fbits(0xc0490fdb) - y, neg = true;
+    const float x2 = y * y;
+    static const uint32_t S[5] = {0x32d46a65, 0x36391b32, 0x39500fbd, 0x3c088896, 0x3e2aaaab};
+    static const uint32_t C[5] = {0x348cb96f, 0x37cfc9cf, 0x3ab60a5d, 0x3d2aaaa8, 0x3f000000};
+    float p = std::fma(-x2, fbits(S[0]), fbits(S[1]));
+    p = std::fma(x2, p, -fbits(S[2]));
+    p = std::fma(x2, p, fbits(S[3]));
+    p = std::fma(x2, p, -fbits(S[4]));
+    p = std::fma(x2, p, 1.0f);
+    s = y * p;
+    float q = std::fma(-x2, fbits(C[0]), fbits(C[1]));
+    q = std::fma(x2, q, -fbits(C[2]));
+    q = std::fma(x2, q, fbits(C[3]));
+    q = std::fma(x2, q, -fbits(C[4]));
+    q = std::fma(x2, q, 1.0f);
+    c = neg ? -q : q;
+}
+/// The emitter's local transform (e+0xa80..+0xabf in vfx_emitter_calc, c14 +0xc0 in vfx_particle_stream_write
+/// 0x81260b64..0x81260c1c): columns c0 = (cz cy, sz cy, -sy) sx_, c1 = (sy cz sx - sz cx, sy sz sx + cz cx, cy sx) sy_,
+/// c2 = (sy cz cx + sz sx, sy sz cx - cz sx, cy cx) sz_ (R = Rz Ry Rx; products as the game's lanes: (a*b)*c, then
+/// one fadd, then the scale), translation the position; 3x4 row-major out
+void game_local(const float deg[3], const float scale[3], const float pos[3], float m[12]) {
+    float sx, cx, sy, cy, sz, cz;
+    game_sincos(deg[0], sx, cx), game_sincos(deg[1], sy, cy), game_sincos(deg[2], sz, cz);
+    const float c0[3] = {(cz * cy) * scale[0], (sz * cy) * scale[0], (sy * -1.0f) * scale[0]};
+    const float c1[3] = {((sy * cz) * sx + (sz * cx) * -1.0f) * scale[1], ((sy * sz) * sx + (cz * cx)) * scale[1], ((cy * 1.0f) * sx + 0.0f) * scale[1]};
+    const float c2[3] = {((sy * cz) * cx + (sz * sx)) * scale[2], ((sy * sz) * cx + (cz * sx) * -1.0f) * scale[2], ((cy * 1.0f) * cx + 0.0f) * scale[2]};
+    for (int r = 0; r < 3; r++) m[4 * r] = c0[r], m[4 * r + 1] = c1[r], m[4 * r + 2] = c2[r], m[4 * r + 3] = pos[r];
+}
+/// ARM FRSQRTE on a positive normal single (the ARMv8 pseudocode FPRSqrtEstimate / RecipSqrtEstimate: an 8-bit estimate)
+float arm_frsqrte(float x) {
+    uint32_t u;
+    std::memcpy(&u, &x, 4);
+    const int exp = (int)((u >> 23) & 0xff);
+    const uint32_t frac = u & 0x7fffff;
+    int a = (exp & 1) == 0 ? (int)(0x100 | (frac >> 15)) : (int)(0x80 | (frac >> 16));
+    if (a < 256) a = a * 2 + 1;
+    else a = ((a >> 1) << 1), a = (a + 1) * 2;
+    int b = 512;
+    while ((int64_t)a * (b + 1) * (b + 1) < (int64_t(1) << 28)) b++;
+    const uint32_t r = (uint32_t)((b + 1) / 2);
+    const uint32_t rexp = (uint32_t)((380 - exp) / 2);
+    const uint32_t o = ((rexp & 0xff) << 23) | ((r & 0xff) << 15);
+    float f;
+    std::memcpy(&f, &o, 4);
+    return f;
+}
+/// The eset's matrix setter f_8012ba70 (x0 the eset, x1 the 3x4): +0x70 the matrix; +0x2b0 the column lengths fsqrt(s),
+/// s = (c.x^2 + c.z^2) + (c.y^2 + 0) (0x8012bab0..0x8012baec, lane 3 of a column 0); +0x270 / +0x280 / +0x290 the columns
+/// times frsqrte(s) refined by two frsqrts steps (0x8012bb1c.., 0x8012bb64.., 0x8012bb94..; 0 when s == 0), +0x2a0 the
+/// translation. In and out 3x4 row-major
+void eset_set_matrix(const float m[12], float rt[12], float len[3]) {
+    for (int c = 0; c < 3; c++) {
+        const float x = m[c], y = m[4 + c], z = m[8 + c];
+        const float s = (x * x + z * z) + (y * y + 0.0f);
+        len[c] = std::sqrt(s);
+        float k = 0;
+        if (len[c] > 0) {
+            float e = arm_frsqrte(s);
+            float t = s * e;
+            t = std::fma(-e, t, 3.0f) * 0.5f;
+            e = e * t;
+            t = s * e;
+            t = std::fma(-e, t, 3.0f) * 0.5f;
+            e = e * t;
+            k = e;
+        }
+        rt[c] = x * k, rt[4 + c] = y * k, rt[8 + c] = z * k;
+        if (s == 0) rt[c] = rt[4 + c] = rt[8 + c] = 0;
+    }
+    rt[3] = m[3], rt[7] = m[7], rt[11] = m[11];
 }
 /// A 3x4 row-major matrix as a column-major 4x4 at out
 void put_cm(const float m[12], uint8_t* out) {
@@ -458,27 +548,30 @@ bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp
                                 VfxDrawBlocks& out, std::string& why) {
     if (!sp.ok) return why = "not a single-particle emitter: " + sp.why, false;
     if (e.stride < 0x100 || e.stride > 0x200 || e.instance_size != 0x80) return why = "record stride / instance size", false;
-    // (the emitter's local transform: EmitterTransformScale, Rotation (degrees), Position; I: R = Rz Ry Rx, the
-    // composition at 0x8125f9a0..0x8125fa98 (vfx_emitter_calc) not read term by term; matched on the HF capture)
-    double R[9];
-    rot_deg(sp.rotation_deg, R);
+    // (the emitter's local transform: EmitterTransformScale, Rotation (degrees), Position (game_local, term by term);
+    // the world = the eset matrix x local as vfx_particle_stream_write 0x81260d5c..0x81260dec: column j = fma(E2, L2j,
+    // fma(E1, L1j, E0 * L0j)); translation E3 + fma(E2, p.z, fma(E1, p.y, E0 * p.x)))
     float local[12];
-    for (int row = 0; row < 3; row++) {
-        for (int c = 0; c < 3; c++) local[4 * row + c] = (float)(R[3 * row + c] * sp.scale[c]);
-        local[4 * row + 3] = sp.position[row];
-    }
+    game_local(sp.rotation_deg, sp.scale, sp.position, local);
     for (int row = 0; row < 3; row++)
-        for (int c = 0; c < 4; c++)
-            out.world[4 * row + c] = eset[4 * row] * local[c] + eset[4 * row + 1] * local[4 + c] + eset[4 * row + 2] * local[8 + c] + (c == 3 ? eset[4 * row + 3] : 0.0f);
-    // (c14, NnVfx3EmitterInstanceNativeChannel; layout from the capture (its writer not traced): +0x00 world, +0x40 and
-    // +0x80 the eset matrix, +0xc0 and +0x100 the local transform (column-major 4x4); +0x140..+0x19f ones but +0x16c =
-    // t - 1 (the compute's frame-start time, vfx.md 3; I: 1 = the step +0x15c); +0x1a0 1, 1, 0, 0; +0x1c0 the caller's
-    // (STOPGAP: the captured (-4.82764, 0, -2.53643, 0), the same in every HF emitter; open)
+        for (int c = 0; c < 4; c++) {
+            const float v = std::fma(eset[4 * row + 2], local[8 + c], std::fma(eset[4 * row + 1], local[4 + c], eset[4 * row] * local[c]));
+            out.world[4 * row + c] = c == 3 ? eset[4 * row + 3] + v : v;
+        }
+    // (c14, NnVfx3EmitterInstanceNativeChannel, written by vfx_particle_stream_write 0x81260600: +0x00 world, +0x40 the
+    // eset matrix (eset +0x70), +0x80 its normalised columns (eset +0x270), +0xc0 and +0x100 the local transform
+    // (column-major 4x4); +0x140 the eset column lengths (eset +0x2b0), +0x150 the emitter scale ([e+0x530]: 1 here),
+    // +0x160 eset +0x300 (1: f_8126f440); +0x16c = t - 1 (e+0xe0); +0x1a0 1, 1, +0x1a8 0; the rest ones as the
+    // writer's header (0x812608f0..). +0x1c0 = [sys+0xea0] (f_812ac530), set only by f_832c4c40 (0x832c7234) from the
+    // world manager's wind object: the caller's (STOPGAP: the captured (-4.82764, 0, -2.53643, 0))
     out.c14.assign(0x1d0, 0);
-    put_cm(out.world, out.c14.data()), put_cm(eset, out.c14.data() + 0x40), put_cm(eset, out.c14.data() + 0x80);
+    float eset_rt[12], eset_len[3];
+    eset_set_matrix(eset, eset_rt, eset_len);
+    put_cm(out.world, out.c14.data()), put_cm(eset, out.c14.data() + 0x40), put_cm(eset_rt, out.c14.data() + 0x80);
     put_cm(local, out.c14.data() + 0xc0), put_cm(local, out.c14.data() + 0x100);
     const float one = 1.0f, tm1 = t - 1.0f;
     for (size_t o = 0x140; o < 0x1a8; o += 4) std::memcpy(out.c14.data() + o, &one, 4);
+    std::memcpy(out.c14.data() + 0x140, eset_len, 12);   // (eset +0x2b0, 0x81260df8)
     std::memcpy(out.c14.data() + 0x16c, &tm1, 4);
     std::memset(out.c14.data() + 0x1a8, 0, 8);
     std::memcpy(out.c14.data() + 0x1c0, c14_1c0, 16);
@@ -513,7 +606,8 @@ bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp
     const float zero = 0, delta[3] = {0, 1e-6f, 0};
     const uint32_t life = 0x10000000;
     if (!put(out.records, 0, e.find_in(e.particle, "BasicChannels/ParticleBirthTime"), &zero, 4) || !put(out.records, 0, e.find_in(e.particle, "RandomMomentum/RandomMomentum"), &sp.momentum, 4) ||
-        !put(out.records, 0, e.find_in(e.particle, "ParticleLifetime/ParticleLifespan"), &life, 4) || !put(out.records, 0, e.find_in(e.particle, "BasicChannels/ParticlePositionDelta"), delta, 12))
+        !put(out.records, 0, e.find_in(e.particle, "ParticleLifetime/ParticleLifespan"), &life, 4) || !put(out.records, 0, e.find_in(e.particle, "BasicChannels/ParticlePositionDelta"), delta, 12) ||
+        !put(out.records, 0, e.find_in(e.particle, "Vfx2ParticleRenderer/ParticleScale/ParticleScale"), sp.particle_scale, 12))
         return why = "a record channel is missing", false;
     // (the live list: record 0 only, at instance 0 (vfx_emitter_calc's list, vfx.md 3a))
     out.live.assign(0x400, 0);

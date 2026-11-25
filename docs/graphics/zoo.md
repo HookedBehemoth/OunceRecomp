@@ -2978,3 +2978,17 @@ Nothing new is drawn: the GPU draw of the DrawPass 3 emitters is not done, so ev
   scale (open writer, vfx.md 9) and the c14 +0x1c0 stopgap.
 - No GPU run: the render path is untouched (goldens and numbers as slice 50).
 
+
+## Slice 52: the single-particle blocks exact (stage b, first half done)
+
+Nothing new is drawn: the GPU draw of the DrawPass 3 emitters is still not done, so every frame is unchanged.
+
+- `vfx.cpp`: `game_sincos` / `game_local` (the game's SIMD sin / cos polynomial and the local matrix term by term,
+  `vfx_emitter_calc` 0x8125f8a0..0x8125fad8), the world product as the stream write's fma chain (0x81260d5c..),
+  `eset_set_matrix` (the eset matrix setter `f_8012ba70`: column lengths at eset +0x2b0 = c14 +0x140, normalised
+  columns at eset +0x270 = c14 +0x80, with `arm_frsqrte`), and the particle scale (`f_81291250`,
+  `VfxSingleParticle::particle_scale`). Section 9 of vfx.md has the addresses.
+- Verified: `vfx_blocks_cmp.py sample_hyrulefield_child`: 29 emitters matched, **0 with differences** (slice 51: 29).
+- Stopgap: c14 +0x1c0 stays the captured value; its writer is now known (`f_832c4c40`, the wind object's direction x
+  speed into [sys+0xea0]).
+- No GPU run: the render path is untouched (goldens and numbers as slice 51; no goldens_slice52 copy was needed).
