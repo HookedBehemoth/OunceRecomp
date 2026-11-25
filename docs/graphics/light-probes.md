@@ -120,8 +120,15 @@ The two C copies are double-buffered, and in this frame they are identical.
 
 ### 4a. A writer of `[mgr+0x80]` (C, deep RE 4; its meaning is still open)
 
-`f_80710850(mgr, a1 = entry index, a2 = pool index)` is called by `probe_stream_worker` (bl at +0x2a4) and by
-`f_83ad5b50` (+0x58). Its mgr layout is the same as `probe_calc_stream_gate`'s.
+`f_80710850` (`probe_stream_table_refill`; `mgr, a1 = entry index, a2 = pool index`) is called by
+`probe_stream_worker` (bl at +0x2a4) and by `f_83ad5b50` (`probe_stream_table_refill_all`, +0x58).
+
+`probe_stream_table_refill_all` (C, dec 0x83ad5b64..0x83ad5bec): with `l = [a0+8]`, it loops z < `l+0x178`,
+y < `l+0x174`, x < `l+0x170` and calls `probe_stream_table_refill(a0+0x10, x + [l+8]·(y + [l+0xc]·z), [l+4] − 1)`.
+So entry `a1` is a cell index (x + dimX·(y + dimY·z)), and the table at `[mgr+0x80]` holds one 16-byte record per
+cell. The meta's per-cell C record (uint4 first brick, n, first probe, count) is also 16 bytes per cell, so this is
+very likely the C buffer, not the interpolator's points (I: not compared byte for byte). Its only caller is
+`probe_stream_worker` (bl at +0x438). Its mgr layout is the same as `probe_calc_stream_gate`'s.
 
 1. **The search.** The pool records are at `[mgr+0x70] + i·0x98`, with the pool count at `mgr+0x68`. Each record's
    entry array is at `+0x90` (stride 0x24), with its count at `+0x88`. Starting after `a2`, the function looks for
@@ -144,6 +151,54 @@ compare the s1 PointsBuffer bytes with the C buffer of section 3.
 `[a0+0xd8]` (stride 0x38, count `+0xd0`, each with a mutex, a count at `+0x2c`, a frame stamp at `+0x30`, and the
 record at `+0x20/+0x28`) into the `+0xf0` block (0x803641d8..0x803641ec). It then dispatches 8x1x1 at 0x80364608.
 That is the label's note, re-read with dec.
+
+## 5. The bake records: `gsys_user2` and c4 +0x84 / +0x88 (C unless marked)
+
+The FS of baked models reads `gsys_user2` (s1.3): 32-byte records `{float2 TexcoordScale, float2 TexcoordOffset,
+u64 handle, u64 handle1}`. The shader reads c4 +0x84 (data element 0) and +0x88 (data element 1) only when bits
+31..30 are 10b, and the record index is `(w & 0xfffff) + gsys_material_id`.
+
+### The records block
+
+- `probe_module_scene_init` 0x83b0d020 calls `probe_storage_init` 0x80b16530 (bl 0x83b0d3cc). When config byte
+  +0x13b8 bit 0 is set, that allocates the bake-records manager (0x130 bytes, vtable 0x84c7d550, at module+0x1e8)
+  and calls `storage_block_create` 0x80c4e250.
+- `storage_block_create` takes S (config +0x1384), R (config +0x13bc) and K (config +0x13c0, must be < 3). It
+  stores +0x120 R, +0x124 R·S, +0x128 S, +0x12c K (0x80c4e29c..0x80c4e2bc). It makes one buffer of R·S·K + 1
+  records, zeroes it and flushes it, and makes S slot objects of 0x78 bytes (0x80c4e3dc..0x80c4e468).
+- `bake_records_first_index` 0x80c4e570 (the manager's vtable +0x48) = `[x0+0x118]·slot + [x0+0x11c]·k + 1`
+  (asm 0x80c4e570..0x80c4e580). Record 0 is never written: it stays zero.
+- **R, S and K from the capture** (sample_kokiri_day, the block 0x81e30000 of 0x580020 bytes): R·S·K + 1 records
+  = 0x2c001, and the tunnel's and the Sage Room's +0x88 − +0x84 = 0x16000 = R·S, so K = 2. The filled runs in the
+  dumped 1 MB start at 0x1, 0x1601, 0x2c01, 0x4201, 0x6e01: slot starts 1 + 0x1600·i, so **R = 0x1600 (5632),
+  S = 16**. The config writer of +0x13bc / +0x1384 is not traced (these numbers are from the capture only).
+
+### Registration and the records
+
+- `bake_records_register` 0x80c4e590 (the manager's vtable +0x10) takes a loaded bkres. It checks the texture count
+  and each data element's record total (DataElement +0x84) ≤ R, takes the first free slot ([+0x68] == 0), requests
+  the textures by name (`bake_records_textures_request` 0x80c4ee30), and writes element 0 (sub +8) and element 1
+  (sub +0x38) through `probe_storage_records_write` 0x80c4e880 at block + first·0x20.
+- `bake_records_fill` 0x83ad7f40 (DataElement vfunc +0x88; asm 0x83ad7f40..0x83ad8048): for each ModelElement, for
+  each material slot 0 .. OriginalMaterialCount − 1, the MaterialElement whose OriginalMaterialIndex equals the slot
+  gives `{TexcoordScale, TexcoordOffset, handle[TextureIndex], handle[TextureIndex1]}` (a handle is 0 when the index
+  is out of range); a slot with no MaterialElement gets `{1, 1, 0, 0, 0, 0}`.
+- `bake_data_element_parse` 0x805cd570: ModelElement +0x20 is the prefix sum of the earlier ModelElements'
+  OriginalMaterialCount (str 0x805cdfa8, add 0x805ce1d0). DataElement +0x84 is the total.
+
+### The c4 words
+
+    c4 +0x84 = 0x80000000 | (1 + R·slot + ModelElement.+0x20)          (element 0: DataType 3)
+    c4 +0x88 = 0x80000000 | (1 + R·slot + R·S + ModelElement.+0x20)    (element 1: DataType 5)
+
+Check (C, capture): LostWoodGate_A_01 (the Kokiri tunnel) is in KokiriForest_Child_G_3_3 at ModelElement offset
+0x411 in both elements. The captured c4 is +0x84 = 0x80000412 and +0x88 = 0x80016412: slot 0, as the formula says.
+Record 0x412 in the capture is `{0.0894, 0.0827, 0.1866, 0.2435, handle 0x102007b1, 0}`.
+
+Not found: **the code that writes the c4 words** (ruled out: `ubo_shape_block_write`, `ubo_param_dirty_write`,
+`model_instance_setup`, `ubo_model_scene_view_write`, f_8150f8c0, f_8152f8c0, f_81531a60, f_80ac4b40). Which slot a
+file gets is the order of registration (the first free slot), which follows the streaming of
+`Bake/Scene/%s_%%s_%%u_%%u.bkres` (`f_80845540`, called from `f_8083fba0`); not traced.
 
 ## Open
 

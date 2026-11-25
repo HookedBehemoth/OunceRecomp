@@ -1357,7 +1357,7 @@
 80ece560 gpu_result_block_b_create         # games/oot/patches/pools.c: small result blocks (items of 0x158, a ubo at +0x80) the GPU writes and gpu_result_block_b_read invalidates and reads; Readback # ? which system
 80366600 depth_grid_buffers_create         # docs/direct/pool-users.md: the query object's blocks (args 5000, 5000): 5000 x 0x90 records zeroed (0xb0000), 5000 x 16 bytes set to 1e6 (0x14000), 7000 x 16 double-buffered query records cull_gpu_dispatch fills and the GPU reads (0x37000, bl at 0x80366788), consts
 80902560 terrain_streams_create           # games/oot/patches/pools.c: the terrain's vertex and index stream pools (f_809e38d0), written by the CPU
-80c4e250 storage_block_create             # docs/direct/pool-users.md: the probe module's 0x581000 storage block (probe_storage_init), zeroed at creation, an agl buffer over it # ?
+80c4e250 storage_block_create             # docs/graphics/light-probes.md 5: the bake-records manager (0x130, vtable 0x84c7d550) init: +0x120 R, +0x124 R*S, +0x128 S, +0x12c K (<3); a buffer of R*S*K+1 32-byte records (gsys_user2), zeroed; S slots of 0x78 (+0x70 i, +0x30/+0x60 = f_80c4e570(i, 0/1))
 80dd8180 texdata_storage_block            # games/oot/patches/pools.c: a 0x30e000 storage block by f_80dd8280 the CPU writes # ?
 # --- pool users (docs/direct/pool-users.md)
 8361fde0 cull_geometry_slot_alloc         # docs/direct/pool-users.md: GeometryCullingMgr: a shape's slice of the +0xb8 block (CAS bump on +0xf8, capacity +0xe8, 32-byte stride), its {buffer, offset, stride} into the shape's view slot, the slice addresses into the view's address array (cull_geometry_store_address) and the view's count +0x90
@@ -1432,7 +1432,7 @@
 806ad110 probe_calc_stream_gate           # (from probe_calc_fields_write) runs only when [x0+0x168] == 2; when [[x0+0x18]+0x88] == 1 it clears it and hands the object's +0x78/+0x80 to [+0xc0]'s vfunc +0x10 first; then tail-calls probe_calc_stream_write([x0+8])
 80711820 probe_bake_records_write         # games/oot/patches/pools.c: the BakeProbe thread's copy of 0x80-byte records into [x0 + 0x300] and 0x20-byte ones into [x0 + 0x270] # ? what the records are
 806ace20 probe_calc_fields_write          # games/oot/patches/pools.c: writes six 8-byte fields into the f_80c5c450 block's current half (last store 0x806acfdc); calls probe_calc_block_init once # ?
-80c4e880 probe_storage_records_write      # games/oot/patches/pools.c: has its virtual (+0x88, bake::ModuleMgr's f_83ad7f40) write count x 32-byte records into the probe storage block, then flushes them
+80c4e880 probe_storage_records_write      # docs/graphics/light-probes.md 5: writes a DataElement's records (its vfunc +0x88, bake_records_fill) at block + [sub+0x28]*0x20, then flushes them
 # --- agl::UniformBlock and agl::ShaderStorageBlock (the "ubo object"; docs/direct/engine-classes.md; class names from their getName virtuals; TOTK's agl headers, aquacluck/ghidra_scripts dt_totk_gdt_export, are the same classes 8 bytes shorter)
 80521830 ubo_object_name                  # docs/direct/engine-classes.md: agl::UniformBlock's getName virtual ("agl::UniformBlock")
 834bc100 ssb_object_name                  # docs/direct/engine-classes.md: agl::ShaderStorageBlock's getName virtual ("agl::ShaderStorageBlock")
@@ -1576,3 +1576,21 @@
 803e7840 env_palette_flag_get             # docs/graphics/fog.md 2: a bool of the palette by index (vtable +0x30 slot): 0x10 VolumeFogIsEnabled (+0x24c), 0x11 VolumeFogDisableScatterFog (+0x249), 0x18 VolumeFogEnableFog1 (+0x24a, 0x803e7dc0)
 80e53c90 foliage_scene_param_ctor         # docs/graphics/foliage.md 6: the ResFoliageScene param object's constructor: its defaults (0x80e53ce0..0x80e53d20)
 8027c320 vfx_core_texture_set             # docs/graphics/vfx.md 8: [a0+0x918][core] = a2 (a texture id the vfx draws read); vfx_draw_by_method's both paths
+80c4e570 bake_records_first_index         # docs/graphics/light-probes.md 5: the manager's vtable +0x48 (ptr 0x84c7d5a8): [x0+0x118]*a1 + [x0+0x11c]*a2 + 1, the first record of slot a1, data element a2 (x0 = the manager + 8, so R and R*S # ?)
+80c4e590 bake_records_register            # docs/graphics/light-probes.md 5: the bake-records manager's vtable +0x10: checks a bkres's counts, takes the first free slot (+0x68 == 0), requests its textures (f_80c4ee30), writes element 0 (sub +8) and 1 (sub +0x38) records; returns the slot
+80c4ee30 bake_records_textures_request    # docs/graphics/light-probes.md 5: requests a registered bkres's TextureNames by name and builds the record handles # ?
+80c4e9f0 bake_records_release             # docs/graphics/light-probes.md 5: a bake slot's vtable +0x18: releases the slot's resource # ?
+83ad7f40 bake_records_fill                # docs/graphics/light-probes.md 5: per ModelElement, per material slot < OriginalMaterialCount: {TexcoordScale, TexcoordOffset, handle[TextureIndex], handle[TextureIndex1]} or {1, 1, 0, 0, 0, 0} when no MaterialElement has that OriginalMaterialIndex
+805cd570 bake_data_element_parse          # docs/graphics/light-probes.md 5: bkdat DataElement (0x88, vtable 0x84c7a298) +0xa8: ModelElements (stride 0x38: +0x20 the prefix sum of earlier OriginalMaterialCounts, +0x24 count, +0x28 Guid, +0x30 ModelName), MaterialElements (stride 0x28), +0x84 the record total
+83ad7920 bake_data_model_find             # docs/graphics/light-probes.md 5: DataElement vtable +0x40: the ModelElement for a {u64 Guid hash, u32 check} key
+83ad7e30 bake_data_model_index            # docs/graphics/light-probes.md 5: DataElement vtable +0x20: the ModelElement index for a Guid key
+83ad7ec0 bake_data_material_st            # docs/graphics/light-probes.md 5: DataElement vtable +0x28: a MaterialElement's texcoord scale/offset by material name # ?
+83ad5b50 probe_stream_table_refill_all    # docs/graphics/light-probes.md 4a: for every cell x,y,z (counts [a0+8]+0x170/0x174/0x178): probe_stream_table_refill(a0+0x10, x + dimX*(y + dimY*z), [a0+8]+4 - 1)
+82bf1020 vfx_gsys_eset_cull               # docs/graphics/vfx.md 9: gsys VfxSystemCallback vtable 0x84b3ffb8 slot +0xf8: the emitter set's bounding-sphere frustum cull
+8126f660 vfx_eset_init                    # docs/graphics/vfx.md 9: the emitter set's init (+0xb4 the bound enable)
+81281db0 vfx_physics_particle_init        # docs/graphics/vfx.md 9: a particle's physics init (RandomMomentum)
+81281620 vfx_physics_res_init             # docs/graphics/vfx.md 9: the physics resource's init (+0x4c)
+812ad700 vfx_callback_eset_draw_check     # docs/graphics/vfx.md 9: the emitter set's draw check callback
+812ad7a0 vfx_callback_emitter_draw_check  # docs/graphics/vfx.md 9: the emitter's draw check callback
+81261320 vfx_emitter_draw                 # docs/graphics/vfx.md 9: one emitter's draw
+812902e0 vfx_particle_renderer_draw       # docs/graphics/vfx.md 9: the particle renderer's draw (renderer vtable 0x84895858 slot +0x358)
