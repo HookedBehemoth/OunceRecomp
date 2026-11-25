@@ -35,6 +35,8 @@ public:
     double number(const std::string& field, double dflt, std::vector<std::string>* missing = nullptr) const;
     bool flag(const std::string& field, bool dflt, std::vector<std::string>* missing = nullptr) const;
     void color(const std::string& field, float out[3], std::vector<std::string>* missing = nullptr) const;
+    /// A colour with its alpha; false (out untouched, the name in missing): the palette lacks it
+    bool color4(const std::string& field, float out[4], std::vector<std::string>* missing = nullptr) const;
 };
 
 /// A BYML file whose root is a dictionary of strings (e.g. System/Gfx/UnifyTex.*.byml), as a map; false: not one
@@ -52,6 +54,13 @@ struct PaletteScene {
                                        // EV' = EV is then an approximation)
     float bloom_threshold = 0, bloom_intensity = 0, bloom_clamp = 0;   // (BloomThreshold, BloomIntensity,
                                        // BloomClampedLuminance: the bloom mask's RegisterUBO, post-chain.md 12)
+    // (the ambient probe's inputs, ambient-probe.md: env 0x220 DirectionalLightBounceScale and 0x224 SkyLightBounceScale (I:
+    // palette values 0xc / 0xd, named by value), env 0x460 CubeMapAmbientColor (I: value 0x79); sky_analyze's light block
+    // (ambient.h): SkyLightAdhocScale (I: value 0x35), AfParam_attenuationForGrd / ForSky (I: 0x4f / 0x50), FogColor rgba (C))
+    float bounce_directional = 1, bounce_sky = 1;
+    float cube_ambient[4] = {1, 1, 1, 1};
+    float sky_adhoc = 1, af_grd = 1, af_sky = 1;
+    float fog_color[4] = {};
     std::vector<std::string> missing;  // (fields neither the palette nor its parents have: defaults used)
 };
 PaletteScene palette_scene(const Palette& p);

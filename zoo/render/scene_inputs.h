@@ -105,8 +105,17 @@ public:
     float ev = 0, ev_adapted = 0;
     /// The tonemap's colour matrix rows (HdrComposeParam cColorTransformRow0..2): the palette's white balance
     float tonemap_m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-    /// The exposure record's +0x30..+0xbf (the GPU's ambient terms): the Sage Room capture's when set, else zeros
-    bool captured_ambient = false;
+    /// The ambient probe (docs/graphics/ambient-probe.md). The exposure record (gsys_user1): +0x30..+0x6c the sky SH
+    /// (sky_analyze, ambient.h: sky_sh[0] L0, [1] L1 y, [2] L1 z, [3] L1 x; zeros without a sky LUT), +0x80..+0x8c the
+    /// probe cube's mean colour and luminance (cube_map_probe_analyze; the zoo binds a black cube, so zeros, but for the
+    /// Sage Room capture's record that apply(.., sage_room) puts in: a stopgap). The env words: 0x220 / 0x224 the
+    /// palette's bounce scales, 0x440 = 0x444 = 1 (the SH ambient on, the diffuse cube off: every capture), 0x460 the
+    /// palette's CubeMapAmbientColor, 0x610 = cube_lod (the game's probe cube's level count - 1)
+    float sky_sh[4][3] = {};
+    float cube_mean[4] = {};
+    float bounce[2] = {1, 1};
+    float cube_ambient[4] = {1, 1, 1, 1};
+    float cube_lod = 7;
     /// The Sage Room capture's camera (reference_sage_room: m0 = m4 view, view-projection, projection, inverse view; m1
     /// depth scalars; m22) in place of `camera`'s matrices: the zoo's --scene, compared with that capture
     bool captured_camera = false;

@@ -27,6 +27,7 @@
 #include "png.h"
 #include "scene.h"
 #include "sheet.h"
+#include "render/ambient.h"
 #include "render/assets.h"
 #include "render/byml.h"
 #include "render/bake.h"
@@ -1029,10 +1030,12 @@ int main(int argc, char** argv) {
         if (!ok) return 1;
     }
     hr::BlankScene scene;
+    hr::PaletteScene scene_ps;
     {
         hr::Palette pal;
         if (!pal.load(*assets.romfs, palette_name, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
         const hr::PaletteScene ps = hr::palette_scene(pal);
+        scene_ps = ps;
         scene.apply(ps, palette_name == "SageRoom" && !no_captured_ambient);
         hr::Palette world;   // (the main light's direction: the world's WorldParam, sun-direction.md)
         if (!world.load_world_param(*assets.romfs, world_name, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
@@ -1069,6 +1072,31 @@ int main(int argc, char** argv) {
     }
     if (sun >= 0) scene.sun_intensity = sun;
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
+    {
+        // (the ambient record's sky SH (ambient-probe.md 1a): sky_analyze on the CPU, its light block from the palette and
+        // the sun. The sky LUT it integrates is the game's LUT pass output, which the zoo does not render yet (sky.md):
+        // STOPGAP, the LUT from the capture the scene was taken from (a sample's run; the Sage Room's texdump2_sage for the
+        // SageRoom palette); --no-captured-ambient or no capture: no LUT, a zero sky SH)
+        float lb[16];
+        hr::sky_light_block(scene_ps, scene.sun_travel, lb);
+        std::string run;
+        if (!no_captured_ambient) run = desc.sample ? desc.s.run : palette_name == "SageRoom" ? "texdump2_sage" : "";
+        std::vector<float> lut;
+        int lw = 0, lh = 0, image = -1;
+        std::string why = no_captured_ambient ? "--no-captured-ambient" : "no capture for this palette";
+        if (!run.empty() && !zoo::load_capture_sky_lut("work/oot/runs/" + run, lut, lw, lh, image, why)) lut.clear();
+        if (!lut.empty()) hr::sky_analyze(lut, lw, lh, lb, scene.sky_sh);
+        const float(&sh)[4][3] = scene.sky_sh;
+        std::printf("zoo: ambient: env 0x220/0x224 = %g/%g, 0x440 = 0x444 = 1, 0x460 = (%g, %g, %g, %g), 0x610 = %g; sky light block dir (%.4f, %.4f, "
+                    "%.4f) adhoc %g att (%g, %g, %g) k %g fog (%g, %g, %g); sky SH %s: L0 (%.5f, %.5f, %.5f) L1y (%.5f, %.5f, %.5f) L1z (%.5f, "
+                    "%.5f, %.5f) L1x (%.5f, %.5f, %.5f); cube mean (%.5f, %.5f, %.5f) lum %.5f (%s)\n",
+                    scene.bounce[0], scene.bounce[1], scene.cube_ambient[0], scene.cube_ambient[1], scene.cube_ambient[2], scene.cube_ambient[3],
+                    scene.cube_lod, lb[0], lb[1], lb[2], lb[4], lb[8], lb[9], lb[10], lb[11], lb[12], lb[13], lb[14],
+                    lut.empty() ? ("zero (" + why + ")").c_str() : ("from the STOPGAP LUT " + run + " img" + std::to_string(image)).c_str(), sh[0][0],
+                    sh[0][1], sh[0][2], sh[1][0], sh[1][1], sh[1][2], sh[2][0], sh[2][1], sh[2][2], sh[3][0], sh[3][1], sh[3][2], scene.cube_mean[0],
+                    scene.cube_mean[1], scene.cube_mean[2], scene.cube_mean[3],
+                    scene.cube_mean[3] != 0 ? "STOPGAP: the Sage Room capture's record" : "zeros: the zoo's cube is black");
+    }
     if (!scene_name.empty()) {
         // (the camera: a sample's own (its [camera] table: the view the game frame was taken with), else the Sage Room
         // capture's)

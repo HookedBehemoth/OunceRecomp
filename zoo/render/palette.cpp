@@ -256,6 +256,15 @@ void Palette::color(const std::string& f, float out[3], std::vector<std::string>
     if (missing) missing->push_back(f);
     out[0] = out[1] = out[2] = 0;
 }
+bool Palette::color4(const std::string& f, float out[4], std::vector<std::string>* missing) const {
+    auto it = fields.find(f);
+    if (it != fields.end() && it->second.kind == Value::Color) {
+        std::memcpy(out, it->second.rgba, 16);
+        return true;
+    }
+    if (missing) missing->push_back(f);
+    return false;
+}
 
 void white_balance(double T, double tint, double m[9]) {
     // (palette-chain.md 1, the constants of f_80355d20: the daylight locus x_D in 1/T' (T' = T x 1.4388/1.438), the
@@ -386,6 +395,15 @@ PaletteScene palette_scene(const Palette& p) {
     s.bloom_threshold = (float)p.number("BloomThreshold", 0, miss);
     s.bloom_intensity = (float)p.number("BloomIntensity", 0, miss);
     s.bloom_clamp = (float)p.number("BloomClampedLuminance", 10, miss);
+    // (the ambient probe's values; defaults: the captures' words where a palette lacks them (InsideTheDekuTree: env
+    // 0x220 = 0x224 = 1, light block +0x10 = 1))
+    s.bounce_directional = (float)p.number("DirectionalLightBounceScale", 1, miss);
+    s.bounce_sky = (float)p.number("SkyLightBounceScale", 1, miss);
+    p.color4("CubeMapAmbientColor", s.cube_ambient, miss);
+    s.sky_adhoc = (float)p.number("SkyLightAdhocScale", 1, miss);
+    s.af_grd = (float)p.number("AfParam_attenuationForGrd", 1, miss);
+    s.af_sky = (float)p.number("AfParam_attenuationForSky", 1, miss);
+    p.color4("FogColor", s.fog_color, miss);
     return s;
 }
 

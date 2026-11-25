@@ -349,7 +349,8 @@ and the WorldParam.
 - **m19** is the default: identity, then 18 x (0, 0, 0, 1). The Sage Room's debug colour table is per-view data.
 - **Ambient.** env 0x490 / 0x4a0 (hemisphere) are 0 in the capture and in SageRoom's palette. The exposure record's
   +0x30..+0xbf, and the env words that weigh them (0x220..0x224 and 0x440..0x444, (1, 1) each as captured), are now
-  the Sage Room capture's when the palette is SageRoom (`--no-captured-ambient` zeroes them). Effect (measured before the
+  the Sage Room capture's when the palette is SageRoom (`--no-captured-ambient` zeroes them; superseded in slice 20:
+  the env words and the sky SH are now computed for every scene). Effect (measured before the
   sun-direction change): at most 1 level on at most 25 pixels an item. So black back faces are what the Sage Room's inputs give; the remaining ambient source is
   the cube map, which is black.
 - **Texture unification.** 457 of the 458 texture names the census could not find are keys of
@@ -1239,3 +1240,58 @@ null pointers). Images: `work/zoo/out/fog_sage_rockband.png` (rows: no fog, fog,
 (`bloom/fog_*.bin`, HSTEX 2D of height x depth rows). Validation 0 errors (zoo_static, kokiri_day, dekutree); page
 faults 16. Goldens: the three scene goldens re-recorded (zoo_static `467487ca05374782`, kokiri_day `9e3965d9d43f52d9`,
 dekutree `1cac17151386a411`); the previous set is `work/zoo/goldens_slice18`.
+
+## Slice 20: the ambient probe's env words and sky SH from game files
+
+From [ambient-probe.md](ambient-probe.md). Before this slice the zoo zeroed the ambient words for every scene but
+the Sage Room, and the Sage Room copied them from its capture. Without 0x440 the Model FS drops the SH ambient branch
+(bake lightmap x sky SH + the bake's own light SH), so the Deku Tree, which has no sun, came out black.
+
+- **Env words** (`BlankScene::environment`, all scenes and item sheets):
+  - 0x220 = DirectionalLightBounceScale, 0x224 = SkyLightBounceScale (palette, default 1 when the palette chain lacks
+    them, as in InsideTheDekuTree: the capture has 1);
+  - 0x440 = 0x444 = 1 (every capture; the Volume flags' source is not read);
+  - 0x460..0x46c = CubeMapAmbientColor (I: palette value 0x79; (1, 1, 1, 1) in every palette read);
+  - 0x610 = 7 (the game's 8-mip probe cube; the zoo binds a 1x1 black cube, which clamps any LOD).
+- **Sky SH**, gsys_user1 +0x30..+0x6c (`zoo/render/ambient.{h,cpp}`): `sky_analyze` (499dbfd0) on the CPU, the 1024-point
+  Fibonacci sum of ambient-probe.md 1a. `sky_light_block` builds its c3 from the palette and the sun:
+  - -travel, 1, SkyLightAdhocScale;
+  - k = 2^-EV' x FogColor.a, and with k > 0: AfParam_attenuationForGrd, max(AfParam_attenuationForSky, 0.5) and 0.3
+    (else 0, 1, 1);
+  - FogColor.rgb, 1.
+
+  It reproduces the captured blocks of texdump2_sage, sample_dekutree and sample_kokiri_day word for word. The SH
+  equals `ambient_record.py`'s (5e-5 of the captured record).
+- **STOPGAP, the sky LUT:** the zoo does not run the sky LUT pass yet (sky.md: the atmosphere block's words and writer
+  are open). `zoo::load_capture_sky_lut` (captured.cpp) reads the LUT that the capture's first sky_analyze dispatch
+  samples: the drawlog line in the run's log.txt, then texdump/img<N>.bin, RGBA16F. The capture is the sample's own run,
+  or texdump2_sage (img458) for the SageRoom palette (zoo_static, the item sheets). Other palettes get no LUT and a zero
+  SH, as does `--no-captured-ambient`. The Deku Tree's LUT is all zeros, so its sky SH is zero (as captured) and nothing
+  in its frame depends on the stopgap.
+- **Cube mean** +0x80..+0x8c: still the Sage Room capture's record words for the SageRoom palette (stopgap, kept).
+  Elsewhere it is zero, the mean of the black cube the zoo binds. It only divides the specular-cube factor
+  (`min(lum / +0x8c, 1)`, NMin, so 0 gives 1), and that factor multiplies the black cube.
+- The run prints one `zoo: ambient:` line: the words, the light block, the SH and where the LUT came from.
+
+| | before (HEAD 484947e0) | slice 20 |
+|---|---|---|
+| zoo_static overall masked (all) | 6.8 (7.8) | 6.8 (7.8) (pixels change by a few levels) |
+| dekutree masked (all); within 8 | 31.8 (30.1); 6.0 % | **23.8** (23.3); 39.6 % |
+| kokiri_day masked (all); within 8 | 18.9 (24.5); 52.7 % | **18.7** (24.8); 57.5 % |
+
+- **Deku Tree:** the walls go from 1/1/0 to about 19/18/5 (game 22/23/7 at the top left). The A/B with the capture's
+  gsys_user1 and gsys_environment (`--captured-storage`, together or each alone) gives the same 23.8: the zoo's ambient
+  inputs now match the capture's. The slice-17 figure of 21.8 for that A/B predates the volume fog. What remains is the
+  missing terrain floor and foliage and the fog stand-ins; the centre cells are the floor and the light shaft.
+- **Kokiri:** the gain is small. The SH branch multiplies the bake's per-texel SH, and only baked instances have records
+  (others read user2 record 0 = zeros). The inside of the hollow trunk and the cliff faces get lighter. The bottom-centre
+  and middle-left cells were already brighter than the game (missing terrain and grass), and they get brighter still.
+- Images (zoo before | after | game): `work/zoo/out/ambient_dekutree.png`, `work/zoo/out/ambient_kokiri_day.png`.
+- **Goldens** (previous set `work/zoo/goldens_slice19`):
+  - all 14 re-recorded: zoo_static `fe1a348da5ef7ca5`, dekutree `0648ca395a6bd5c5`, kokiri_day `1000eef932e26721`;
+  - the 10 items that changed differ by 1-13 pixels, max 1-2 levels, the CrumblingGanonCastle rubble 12: 0x460 / 0x610
+    and the computed SH replace zeros / the copied words;
+  - kokiri_day also carries 484947e0 (gsys_*_only), whose golden had not been re-recorded: that commit alone gives
+    `9ffac47ac0dfb8e6`, masked 20.2 -> 18.9.
+- Validation 0 errors; page faults 16.
+

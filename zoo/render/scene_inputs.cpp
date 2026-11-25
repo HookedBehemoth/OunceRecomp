@@ -171,7 +171,13 @@ void BlankScene::apply(const PaletteScene& p, bool sage_room) {
     sun_intensity = p.sun_intensity;
     std::copy(p.sky_ambient, p.sky_ambient + 3, sky_ambient);
     std::copy(p.ground_ambient, p.ground_ambient + 3, ground_ambient);
-    captured_ambient = sage_room;
+    bounce[0] = p.bounce_directional, bounce[1] = p.bounce_sky;
+    std::copy(p.cube_ambient, p.cube_ambient + 4, cube_ambient);
+    // (the cube mean: the Sage Room capture's record words +0x80..+0x8c (STOPGAP: cube_map_probe_analyze over the game's
+    // probe cube; the zoo has no env cube yet, and the record's +0x80 is 1.04-1.31x below the texdumped cube's mean,
+    // open in ambient-probe.md 1b). Elsewhere zeros: the mean of the black cube the zoo binds)
+    std::fill(cube_mean, cube_mean + 4, 0.0f);
+    if (sage_room) std::memcpy(cube_mean, layout::sage_room_capture::kUser1Words + 0x80 / 4, sizeof cube_mean);
     bloom_threshold = p.bloom_threshold, bloom_intensity = p.bloom_intensity, bloom_clamp = p.bloom_clamp;
 }
 
@@ -447,12 +453,18 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__exp2_neg_ev, {ea});
     putf(out, env::procedural__exposure_ratio, {e / ea});
     putf(out, env::procedural__ev, {ev_adapted});
-    putf(out, env::procedural__ambient_blend, {0, 0});   // (1088, 1092)
     putf(out, env::procedural__fog_a_start, {1e30f, 0, 1e30f, 0});   // (GUESS: start far, scale 0, the fades' sign unchecked)
     putf(out, env::procedural__sun_shadow_fade_start, {shadow_fade[0], shadow_fade[1], shadow_fade[2], shadow_fade[3]});   // (= 0x3e0: shadow_fade)
-    putf(out, env::procedural__sh_l0_scale, {0, 0});
-    putf(out, env::must_fill_0x444, {0});
-    putf(out, env::procedural__cube_lod_scale, {0.0f});   // (the 1x1 cube's mip count - 1)
+    // (the ambient probe's words, ambient-probe.md 3: 0x220 the bake SH's weight (DirectionalLightBounceScale), 0x224 the
+    // sky SH L0's (SkyLightBounceScale); 0x440 = 1: the Model FS takes its diffuse ambient from the SH branch (bake
+    // lightmap x sky SH + the bake's light) and drops the diffuse cube, 0x444 = 1 (the fade factor's lerp); both 1 in all
+    // six captures (from the Volume0..7 flags, whose source is not read). 0x460 the SH colour (CubeMapAmbientColor, I).
+    // 0x610 the cube's level count - 1 (the game's 8-mip probe cube; the zoo's 1x1 neutral clamps any LOD to its level)
+    constexpr uint32_t kShColor = 0x460;
+    putf(out, env::procedural__sh_l0_scale, {bounce[0], bounce[1]});
+    putf(out, env::procedural__ambient_blend, {1, 1});
+    putf(out, kShColor, {cube_ambient[0], cube_ambient[1], cube_ambient[2], cube_ambient[3]});
+    putf(out, env::procedural__cube_lod_scale, {cube_lod});
     if (shadows) {   // (the mask pass's words, shadows.md 4: margins, far fade, normal offset; the Model programs' shadow
                      // weight 0x4cc; all captured_cascade_fit's)
         constexpr uint32_t kMargin = 0x410, kFade = 0x420, kOffsetScale = 0x428, kOffsetLight = 0x700;
@@ -474,11 +486,6 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
         putf(out, kRes, {fog.res_scale[0], fog.res_scale[1], fog.res_scale[2], 0});
         put(out, kSkyFog, fog.sky_fog, sizeof fog.sky_fog);
     }
-    // (with the captured ambient terms (gsys_user1 +0x30..): the capture's words that weigh them, 0x220..0x224 (the SH
-    // l0 scale) and 0x440..0x444 (the ambient / IBL blend), (1, 1) each in the Sage Room; zeros leave the terms unread)
-    if (captured_ambient)
-        for (uint32_t off : {env::procedural__sh_l0_scale, env::procedural__sh_l0_scale + 4, env::procedural__ambient_blend, env::procedural__ambient_blend + 4})
-            put(out, off, &layout::sage_room_capture::kEnvWords[off / 4], 4);
     // (the hemisphere ambient: albedo x lerp(ground, sky, 0.5 + 0.5 N.y))
     putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2]});
     putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2]});
@@ -538,7 +545,7 @@ size_t BlankScene::storage_size(const std::string& name) {
 void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
     // (gsys_view_proj_data: zeros, its tile lists hold no light. gsys_user1, the exposure record (blocks-environment.md):
     // +0x10..+0x2c = 2^-EV (exposure_light_readback: env 0x380 x the exposure object's +0x3a8, (1, 1, 1, 1) in both
-    // captures, I); +0x30..+0xbf the GPU's ambient terms: the Sage Room capture's with captured_ambient, else zeros)
+    // captures, I); +0x30..+0x6c the sky SH, +0x80..+0x8c the cube mean (sky_sh, cube_mean); the rest zeros)
     if (const auto it = captured_storage.find(name); it != captured_storage.end()) {
         std::copy_n(it->second.begin(), std::min(it->second.size(), out.size()), out.begin());
         return;
@@ -549,8 +556,8 @@ void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
     }
     if (name != "gsys_user1") return;
     namespace cap = layout::sage_room_capture;
-    if (captured_ambient)
-        for (uint32_t off = 0x30; off + 4 <= out.size() && off < 4 * std::size(cap::kUser1Words); off += 4) put(out, off, &cap::kUser1Words[off / 4], 4);
+    for (uint32_t b = 0; b < 4; b++) putf(out, 0x30 + 0x10 * b, {sky_sh[b][0], sky_sh[b][1], sky_sh[b][2], 0});
+    put(out, 0x80, cube_mean, sizeof cube_mean);
     const float e = std::exp2(-ev);
     for (uint32_t off = cap::exposure_user1_first; off <= cap::exposure_user1_last && off + 4 <= out.size(); off += 4)
         putf(out, off, {e});
