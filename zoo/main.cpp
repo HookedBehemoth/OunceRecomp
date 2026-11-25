@@ -894,7 +894,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                         r.pack.empty() ? "" : (" (" + r.pack + ")").c_str(), r.offset[0], r.offset[1], r.offset[2]);
         }
         hr::TerrainOptions to;
-        // (the bake files: TerrainSceneCategoryForBake's hash, GUESS (terrain.md 2): 3748694268 seen on HyruleField_Adult, 3784557986
+        // (the bake files: TerrainSceneCategoryForBake's hash, STOPGAP(terrain-bake-category): 3748694268 seen on HyruleField_Adult, 3784557986
         // on the child maps; none (the Deku Tree, whose .child. bake files are all zero): the plain files first)
         if (desc.terrain_bake_category == 3748694268u) to.bake_variants = {"adult", "", "child"};
         else if (desc.terrain_bake_category == 0) to.bake_variants = {"", "child", "adult"};

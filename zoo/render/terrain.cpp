@@ -1,4 +1,4 @@
-// The terrain (terrain.h; docs/graphics/terrain.md).
+// The terrain (terrain.h).
 #include "terrain.h"
 
 #include <algorithm>
@@ -17,7 +17,7 @@ namespace hr {
 namespace {
 
 constexpr uint32_t kTile = 260;       // (the tile textures' size: 256 + a border of 2 each side)
-constexpr float kLeaf = 15.625f;      // (the leaves' side, terrain.md 6)
+constexpr float kLeaf = 15.625f;      // (the leaves' side: STOPGAP(terrain-lod))
 constexpr uint32_t kUser0 = 5024, kUser1 = 320;
 
 // (the kinds in gsys_user1's row order 0x60 + 16 k)
@@ -49,7 +49,7 @@ struct Tscb {
     std::vector<Area> areas;
 };
 
-/// terrain.md 2: offsets are self-relative u32; every read bounds-checked
+/// The .tscb: offsets are self-relative u32; every read bounds-checked
 bool parse_tscb(const std::vector<uint8_t>& b, const float offset[3], Tscb& t, std::string& error) {
     auto ok = [&](uint64_t o, uint64_t n) { return o + n <= b.size(); };
     auto u32 = [&](uint64_t o) {
@@ -97,7 +97,7 @@ bool parse_tscb(const std::vector<uint8_t>& b, const float offset[3], Tscb& t, s
     return true;
 }
 
-/// A TARB tile's GPU part made linear (terrain.md 3): layers x rows of wb bytes
+/// A TARB tile's GPU part made linear (C: byte-exact against the captures' textures): layers x rows of wb bytes
 bool tile_texels(const Romfs& romfs, const std::string& rel, uint32_t bpb, uint32_t blk, uint32_t bh, uint32_t layers, std::vector<uint8_t>& out,
                  std::string& why) {
     std::vector<uint8_t> raw, d;
@@ -173,7 +173,7 @@ int upload(Device& dev, Pool& pool, VkFormat format, uint32_t layers, uint32_t m
     return id;
 }
 
-/// The grid meshes (terrain.md 5 "Mesh", work's terrain_mesh.py): vertices (x, z) / N in column bands (the first 7
+/// The grid meshes (C: byte-exact against the bytes the Kokiri draws read): vertices (x, z) / N in column bands (the first 7
 /// columns, then 6 each), each band row-major; strips per band of 6 cells and cell row, joined by two 0xffff
 void grid(uint32_t N, std::vector<float>& v, std::vector<uint16_t>& ix) {
     std::vector<int> pos((N + 1) * (N + 1), -1);
@@ -191,7 +191,7 @@ void grid(uint32_t N, std::vector<float>& v, std::vector<uint16_t>& ix) {
         }
 }
 
-// STOPGAP (from captures, terrain.md 7): the material block c5 of the colour programs is not found in the files. These
+// STOPGAP(terrain-material): the material block c5 of the colour programs is not found in the files. These
 // are the words that differ from the archive's gsys_material defaults, the same in sample_dekutree, sample_kokiri_day,
 // sample_hyrulefield_child and sample_kakariko_child: LOD 0 (c03eaa16b910a708) and LOD 1 (f4abe021f98f0e43)
 struct Word {
@@ -267,7 +267,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         out.draws.clear(), out.depth_draws.clear(), out.cube_draws.clear();
         return error = why, false;
     };
-    // (the programs, checked by their code keys: terrain.md 5)
+    // (the programs, checked by their code keys (TerrainGround archive))
     const Bfsha* arc = assets.archive("TerrainGround", error);
     if (!arc) return false;
     const ShadingModel* ground = arc->model("terrain_ground");
@@ -279,8 +279,8 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         uint64_t vs, fs;
         const Program* p = nullptr;
     };
-    // (the env cube's: terrain_ground 51 / 27, assign cubemap, LOD 0 / 1 (terrain.md 5: the captures' cube face draws
-    // cec7da99 / 762c6821); their stage keys are not in the notes: vs = fs = 0 skips the check, the keys are printed)
+    // (the env cube's: terrain_ground 51 / 27, assign cubemap, LOD 0 / 1 (the captures' cube face draws
+    // cec7da99 / 762c6821); their stage keys are not recorded: vs = fs = 0 skips the check, the keys are printed)
     enum { kLod0, kLod1, kZLod1, kZLod0, kCube0, kCube1, kProgs };
     Prog progs[kProgs] = {{ground, 48, 0xe96efcf1e36c274aull, 0xe44eaa187cd81e7eull},
                           {ground, 24, 0x762d05c635245e6eull, 0xabcfa60e6235ecd3ull},
@@ -314,7 +314,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     std::vector<uint16_t> i32, i16;
     grid(32, v32, i32), grid(16, v16, i16);
     if (i32.size() != 2814 || i16.size() != 702 || v32.size() != 2 * 1089 || v16.size() != 2 * 289)
-        return error = "the terrain grids are not the sizes of terrain.md 5", false;
+        return error = "the terrain grids are not the captured sizes", false;
     std::vector<uint8_t> mesh;
     auto append = [&](const void* p, size_t n) {
         const size_t at = (mesh.size() + 63) / 64 * 64;
@@ -333,7 +333,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     for (uint16_t i : i16)
         if (i != 0xffff && i >= 289) return error = "terrain grid 16: an index past its vertices", false;
 
-    // (the samplers, terrain.md 5 "Bindings": linear with mips, anisotropy 2, bias -0.5; wrap per kind)
+    // (the samplers, as the Kokiri draws bind them: linear with mips, anisotropy 2, bias -0.5; wrap per kind)
     auto sampler = [&](VkSamplerAddressMode u, VkSamplerAddressMode v, VkSamplerAddressMode w) {
         VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         ci.magFilter = ci.minFilter = VK_FILTER_LINEAR, ci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
@@ -347,7 +347,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     const VkSamplerAddressMode R = VK_SAMPLER_ADDRESS_MODE_REPEAT, C = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     const int s_repeat = sampler(R, R, R), s_clamp = sampler(C, C, C), s_gi = sampler(R, R, C);
 
-    // (the material textures: MaterialAlb / MaterialCmb from the store (terrain.md 5))
+    // (the material textures: MaterialAlb / MaterialCmb from the store)
     int alb = -1, cmb = -1;
     for (auto [name, id] : {std::pair<const char*, int*>{"MaterialAlb", &alb}, {"MaterialCmb", &cmb}}) {
         Image im;
@@ -372,7 +372,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         const float W = t.root_size * t.world_scale;
         const int max_level = (int)std::lround(std::log2(W / kLeaf));
         if (max_level < 0 || max_level > 15) return fail("terrain " + sc.scene + ": a root of " + std::to_string(W) + " m");
-        // (terrain.md 6: end_L = 2.25 W / 2^L (L >= 1), end_0 = 4 end_1; start_L = 14/17 end_L, start_0 = end_1)
+        // (STOPGAP(terrain-lod): end_L = 2.25 W / 2^L (L >= 1), end_0 = 4 end_1; start_L = 14/17 end_L, start_0 = end_1)
         float end[17], start[17];
         for (int L = 0; L <= 16; L++) end[L] = 2.25f * W / std::ldexp(1.0f, L), start[L] = end[L] * 14 / 17;
         end[0] = 4 * end[1], start[0] = end[1];
@@ -398,7 +398,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             int level, n;
         };
         std::vector<Tile> tiles;
-        // (terrain.md 6's select, without the frustum test: tiles behind the eye are drawn too (they also cast into the
+        // (STOPGAP(terrain-lod): the select, without the frustum test: tiles behind the eye are drawn too (they also cast into the
         // cascades); the distance from the eye to the node's box, its height range from the deepest height area)
         auto select = [&](auto&& self, float x0, float z0, int L) -> bool {
             const float s = W / std::ldexp(1.0f, L);
@@ -426,7 +426,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         };
         select(select, rx, rz, 0);
 
-        // (gsys_user0, the scene's block (terrain.md 5): sizes, the eye, the materials, the LOD ranges, the snap table)
+        // (gsys_user0, the scene's block (5024 bytes; C, Kokiri): sizes, the eye, the materials, the LOD ranges, the snap table)
         std::vector<uint8_t> u0(kUser0, 0);
         put(u0, 0x00, {W, t.max_height, 100, 0});
         // (+0x10: .y the placing actor's y, added to the heights; .x / .z as captured (twice the actor's x / z), not read
@@ -512,7 +512,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             return it->second = id;
         };
 
-        // (the fade of the VS's bake against the probe, user1 +0x48 / +0x4c: STOPGAP from captures: sat(d / 55 - 5 / 55)
+        // (the fade of the VS's bake against the probe, user1 +0x48 / +0x4c: STOPGAP(terrain-fade): sat(d / 55 - 5 / 55)
         // in sample_dekutree, sat(d / 27 - 5 / 27) in sample_kokiri_day; its source is not known)
         const bool deku = sc.scene.rfind("InsideTheDekuTree", 0) == 0;
         const float fade_a = deku ? 1.0f / 55 : 1.0f / 27, fade_b = deku ? -5.0f / 55 : -5.0f / 27;
@@ -520,13 +520,13 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         for (const Tile& tl : tiles) {
             const bool lod0 = tl.level == max_level && tl.n == 32 &&
                               std::hypot(tl.x0 + tl.s / 2 - eye[0], tl.z0 + tl.s / 2 - eye[2]) < start[max_level];
-            // (gsys_user1, the tile's block (terrain.md 5))
+            // (gsys_user1, the tile's block (320 bytes; C, Kokiri))
             std::vector<uint8_t> u1(kUser1, 0);
             const float n = (float)tl.n;
             put(u1, 0x00, {tl.s, tl.s, tl.x0, tl.z0});
             put(u1, 0x10, {(float)tl.level, 0, 1 / (end[tl.level] - start[tl.level]), start[tl.level] / (end[tl.level] - start[tl.level])});
             put(u1, 0x20, {n, n / 2, 1 / n, 2 / n});
-            put(u1, 0x30, {eye[1], eye[1], eye[1], eye[1]});   // (the corner heights of the morph distance: the eye's y, as captured)
+            put(u1, 0x30, {eye[1], eye[1], eye[1], eye[1]});   // (STOPGAP(terrain-morph-y): the corner heights of the morph distance: the eye's y, as captured)
             put(u1, 0x40, {1.0f / kTile, 0, fade_a, fade_b});
             put(u1, 0x50, {1 / tl.s, 1 / tl.s, -tl.x0 / tl.s, -tl.z0 / tl.s});
             int ids[kKinds];
@@ -561,7 +561,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                     const UniformBlock& blk = p.sm->blocks[bi];
                     d.material.assign(blk.size, 0);
                     if (blk.defaults) std::memcpy(d.material.data(), blk.defaults, blk.size);
-                    const bool l0 = &p == &progs[kLod0] || &p == &progs[kCube0];   // (STOPGAP words as for 48 / 24: terrain.md 7)
+                    const bool l0 = &p == &progs[kLod0] || &p == &progs[kCube0];   // (STOPGAP(terrain-material) words as for 48 / 24)
                     for (const Word& w : l0 ? std::vector<Word>(std::begin(kMaterialLod0), std::end(kMaterialLod0))
                                             : std::vector<Word>(std::begin(kMaterialLod1), std::end(kMaterialLod1)))
                         if (w.off + 4 <= d.material.size()) std::memcpy(d.material.data() + w.off, &w.value, 4);
@@ -610,8 +610,8 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             // program 54 too (the s28 capture of sample_dekutree: 17 terrain_zonly 2 and 17 program 54 draws in the prepass,
             // dop LESS, dw 1; 17 program 48 draws in the colour pass, dop EQUAL, dw 0). The colour draw then tests EQUAL
             // against the prepass's depth without writing, as the render job sets a prepass-drawn drawable's state
-            // (render_job_record 0x80084de0: 0x8008703c, 0x80086054-0x800860f8; model.cpp). The holes (terrain.md 5
-            // "Holes"): the zonly FSs and program 24's FS discard where the material tile marks a hole, program 48's FS does
+            // (render_job_record 0x80084de0: 0x8008703c, 0x80086054-0x800860f8; model.cpp). The holes (C, the
+            // zonly FSs' IR): the zonly FSs and program 24's FS discard where the material tile marks a hole, program 48's FS does
             // not, so the LOD-0 colour draw is cut by the prepass alone. Program 54's VS computes the position as program
             // 48's; terrain_zonly 2's lies behind it (its height lowered by 0.05, clip z biased), so the prepass depth there
             // is program 54's. Not traced: the CPU code that records both prepass draws for a tile)

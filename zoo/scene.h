@@ -54,7 +54,7 @@ struct SampleDesc {
     int fog_height_map_layer = 0;
 };
 
-/// A terrain scene the map draws (docs/graphics/terrain.md): TerrainArc/<scene>.tscb (romfs) or the same file in an
+/// A terrain scene the map draws: TerrainArc/<scene>.tscb (romfs) or the same file in an
 /// actor pack (pack: Pack/Actor/<actor>.pack.zs member TerrainArc/<scene>.tscb), its tiles in romfs TerrainArc/<scene>/,
 /// placed at offset (the placing actor's Translate; the map's own terrain at the origin)
 struct TerrainRef {
@@ -92,7 +92,7 @@ struct SceneDesc {
     float static_aabb[2][3] = {};
     // (the terrain: GameBancParam TerrainSceneName ($parent followed), and every banc actor whose name is a TerrainArc
     // folder with a scene file (the Deku Tree's floors InsideTheDekuTree_01..05, Kakariko's KakarikoVillage_02); and
-    // TerrainSceneCategoryForBake (the bake files' adult / child pick: GUESS, terrain.md 2))
+    // TerrainSceneCategoryForBake (the bake files' adult / child pick: STOPGAP(terrain-bake-category)))
     std::vector<TerrainRef> terrain;
     uint32_t terrain_bake_category = 0;
     // (GameBancParam RenderingMode, $parent followed: the enum's index by its table g_83f38bb0 (the parse f_80f5d470;

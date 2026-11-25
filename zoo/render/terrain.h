@@ -1,9 +1,10 @@
-// The terrain (docs/graphics/terrain.md): TerrainArc scenes (.tscb) and their TARB tiles drawn with the game's
-// TerrainGround programs. A scene's tiles are chosen for one eye with the CDLOD model of terrain.md 6; each becomes a
+// The terrain: TerrainArc scenes (.tscb) and their TARB tiles drawn with the game's
+// TerrainGround programs. A scene's tiles are chosen for one eye with a CDLOD model (STOPGAP(terrain-lod): it reproduces
+// four captures; the game's CPU selection code is not read); each becomes a
 // draw of the 32- or 16-cell grid (u16 triangle strips with primitive restart, base instance log2 N) with its own
 // gsys_user1 block and the scene's gsys_user0 block; the tile textures (height, material, bake_ao, bake_gi, custom)
 // come from the tile files (block-linear GPU parts deswizzled) and the normal map is made on the CPU from the height
-// (terrain.md 4). All draws of all the scenes are one GpuModel the renderer draws like any other (adopt()).
+// as tera_common.sharcb's gen_normalmap makes it. All draws of all the scenes are one GpuModel the renderer draws like any other (adopt()).
 #pragma once
 
 #include <array>
@@ -43,7 +44,7 @@ struct TerrainStats {
 bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::vector<TerrainScene>& scenes,
                   const TerrainOptions& opt, GpuModel& out, TerrainStats& st, std::string& error);
 
-/// The terrain.md 4 normal map of a 260x260 height tile (h / max height): RG8, 9 mips (mip-major), as gen_normalmap
+/// The normal map of a 260x260 height tile (h / max height): RG8, 9 mips (mip-major), as gen_normalmap
 /// makes it (k = 1/1040, the samples clamped to the edge; each mip one bilinear sample of the one before)
 std::vector<uint8_t> terrain_normal_map(const float* height, uint32_t size, uint32_t mips);
 
