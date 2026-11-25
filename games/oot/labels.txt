@@ -1541,3 +1541,14 @@
 831eeca0 sinit_opt_name_water_volume      # docs/graphics/water.md: static init of the option name o_water_volume (g_84caa018)
 831eed00 sinit_opt_name_water_surface     # docs/graphics/water.md: static init of the option name o_water_volume_surface (g_84caa028)
 831eed60 sinit_opt_name_indirect_after_opa # docs/graphics/water.md: static init of the option name o_indirect_after_opa
+80ec6bc0 fluid_ctor                       # docs/graphics/fluid.md 1: the 0x28a8-byte fluid object (vtable g_84baa238), made by texdata_model_procedural and kept at scene+0xb68; +0x2888 = 0x200 (N), +0x288c = 1 (projection loops)
+809e72e0 fluid_init                       # docs/graphics/fluid.md 2: per view record (0x1600 bytes at [+0x80]): the velocity / pressure / density pairs (RGBA16F / RG16F N²), the views at +0xe70.., the cUBO ubo at +0x1538
+8048b8a0 fluid_update                     # docs/graphics/fluid.md 4: from scene_env_procedural_update: picks the active area (max Priority among enabled records), the grid size, and writes the 0x2c0-byte cUBO word by word (copy at 0x8048caa4)
+80b6ad70 fluid_program_names_register     # docs/graphics/fluid.md 5: the eularian_fluid_simulation(_draw) name slots: ubo cUBO..Env, ssbo LightProbeSSBO..ProbeReference, tex cVelocity..cPredictor, img Velocity..OutImage4
+831f44f0 fluid_sim_gate                   # docs/graphics/fluid.md 5: pass_scene_pipeline+0x3080: pass_fluid_sim when fluid +0x30 == 1 and +8 bit 3 (cleared); stores view +0xe70 (the velocity) into ctx+0xa8 when ctx byte +0xa bit 1 is clear
+80e0ed90 fluid_area_unregister            # docs/graphics/fluid.md 3: the area actor's unregister: clears record +0x1ff, releases its 3 textures (fluid_area_texture_release), fluid +0x88 -= 1
+80e0ee90 fluid_area_texture_release       # docs/graphics/fluid.md 3: clears texture i of area k's set (fluid+0xb40 + k*0x600 + i*0x100, count +0xf8) and the record's +0x78 slot, under the area mutex
+809e9140 gfx_texture_info_init            # docs/graphics/fluid.md 2: fills a 0xc0-byte texture record (rec, ?, agl format, w, h, d, levels, 0x20); agl format to NVN through g_83f4848c
+811417c0 fluid_area_calc                  # docs/graphics/fluid.md 3: the area actor's calc: registers once (fluid_area_register, fluid +0x88 += 1, actor +0x3e9 = 1); with EnableInterpolation lerps the fluid's record k SigmaE / ScaleTexture0 / IntensityTexture2 by the camera's projection on the interpolation axis
+81141960 fluid_area_register              # docs/graphics/fluid.md 3: resolves the 3 Texture%d names into fluid+0xb40 + k*0x600, copies 0x219 bytes of the actor's record into fluid+0xa0 + k*0x220 (k = Priority, record +0x1f8), sets fluid +8 bit 25
+80ebd5d0 fluid_area_param_init            # docs/graphics/fluid.md 3: reads the area's parameters by name (SigmaE, FluidHeight, Priority, EnableVolumeRender, Texture%d ...) through the actor's vtable +0x18 into the record at actor+0x1c8

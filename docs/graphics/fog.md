@@ -238,9 +238,10 @@ What the vfx need (simulation, shaders, render state, bindings) is in vfx.md. Th
 - c2+0x20 = the 512x512 fluid grid (id 865); c2+0x28 = a 560x500x20 array (Deku) / `KokiriForest_Child` 1360x1000x8
   (Kokiri); then the 960x540 half depth and the fluid depth.
 
-**The fluid's areas** come from the scene (I: the `EftLoc_*_2dVolume_InArea_*` effects in the bancs, e.g.
-`EftLoc_HyruleField_2dVolume_InArea_Kokiri_00`, `EftLoc_FairyFountain_2dVolume_InArea_00`; their link to the fluid
-object's records is not traced).
+**The fluid's areas** (Deep RE 3, C; fluid.md 3): each area actor reads its parameters in `fluid_area_param_init`
+0x80ebd5d0 and registers its 0x219-byte record into slot Priority (`fluid_area_register` 0x81141960); the active area
+is the enabled record with the largest Priority. I: the actors are the `EftLoc_*_2dVolume_*` effects in the bancs.
+The parameter values are not traced (U). The sim, the cUBO and the depth draw are in fluid.md 4-6.
 
 ## 6. The reduce buffer and fog TYPE 3 (C for the gates)
 
@@ -267,7 +268,7 @@ match the captures.
 | R1 env 0x640..0x68c | **ready** | section 2 word by word. Read the palette values 0x43..0x47, 0x4d..0x50, 0x53, 0x81 and FogColor; P[0x9a0] = 0.3; switch = 1 when the sky bakes. Drop the VolumeFogDisableScatterFog rule; check Deku's palette SfParam_density (0 → exact; else wm+0xcf8 bit 0 is set there, U). |
 | R2 env 0x64c | **ready** | SfParam_oppositionscale (3 in Kokiri / Deku, 3.5 in Hyrule Field), not the constant 3 |
 | R3 FogPrePass pair (HF haze and clouds, Kokiri MidFog, Lost Woods dry ice) | needs vfx | draw the scene's `EftLoc_*` emitters with DrawPass 5 then 3 into both pair targets after the (0, 0, 0, 1) clear (section 4). Without the vfx simulation, a stopgap is the captured pair textures (capture question F1). |
-| R4 fluid fog (Deku / Kokiri ground fog) | needs the fluid object | `pass_fluid_sim`'s 7 dispatches, `pass_fluid_depth`, then `pass_fluid_fog`'s mesh draw (section 5); the fluid's area records are not traced. Stopgap: the captured pair (F1). |
+| R4 fluid fog (Deku / Kokiri ground fog) | ready except the area values | fluid.md: the object and textures (1-2), the area records (3), the cUBO (4), `pass_fluid_sim` (5), `pass_fluid_depth` (6), then `pass_fluid_fog` (section 5). The area parameter values are U (read them from a capture's cUBO). Stopgap: the captured pair (F1). |
 | R5 ReducePrePass + TYPE 3 | needs vfx | DrawPass 22 / 21 emitters into fog view +0x310, then `pass_fog_type3` |
 | R6 volume fog stand-ins | open | section 7 |
 

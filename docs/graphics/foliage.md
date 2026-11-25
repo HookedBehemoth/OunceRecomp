@@ -377,7 +377,14 @@ SsboMeshPlacement4. `Foliage.FoliageTurf1` = turf1 (`ac8b839aadfe397f`). Each re
 the placements UMin 0x21c00 entries of 0x30 bytes, so 0x654040-byte buffers hold them.
 
 Undergrowth4 with `ENABLE_VFOC 0` (slice 41, sharcb reflection; the CPU side is vegetation_mesh_placement's GridLeafMesh
-group, 0x80883c44..): leaf STEP 0 FOLIAGE_TYPE 0 is variation 0 (`6b176c683d045857`: u0 UboCtx, u1 UboShootLeafParam
+group, 0x80883c44..).
+
+The turf's t0 (Deep RE 3, C; fluid.md 7): `vegetation_mesh_placement` 0x8088349c..0x808834b8 binds `[fluid+0x80] +
+0xe70` (view 0's current velocity of the fluid `[[g_84c9e740]+0x1e8]+0xb68`) when the fluid's byte +0x30 == 1, else
+`[[g_84ca2d50]+0x18]` (the default texture); slot 0 at 0x808836f8 (also 0x80883ca0, 0x8088409c, 0x80884564, so the
+leaf STEP 1 t0 is the same texture). Without the fluid sim the exact input is that default texture.
+
+Undergrowth4 leaf STEP 0 FOLIAGE_TYPE 0 is variation 0 (`6b176c683d045857`: u0 UboCtx, u1 UboShootLeafParam
 [mgr+0x130], s0 the Undergrowth4 draw list, s1 its header, s2 SsboMeshTemp (the leaf temp, 0xa0040), t0 / t1
 cSamplerProjectionShadow0 / 1). STEP 1 is variation 32 (`102f5b0abb0f1e63`, the game's binary: u0 UboCtx, u1
 UboShootLeafParam, u2 Env; s0 SsboNodeTree, s1 header, s2 SsboMeshPlacement_Leaf, s3 _Stalk, s4 FoliageSsboFlower, s5
