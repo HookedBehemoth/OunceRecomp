@@ -966,45 +966,101 @@
   {
    "order": 16,
    "name": "SMAA (ndsr::smaa, compute)",
-   "source": "agl_ndsr_vr.pck (also agl_ndsr_vr_light.pck) items 0-2, no reflection",
+   "source": "agl_ndsr_vr.pck (also agl_ndsr_vr_light.pck) items 0-2; recorded by pass_texture_clear (f_81503660) + smaa_ndsr_blend_dispatch (f_81503720)",
+   "pre_clear": "pass_texture_clear zeroes edges (480x270 RG16_UINT) and blendweights (1920x1080 RGBA8) via nvnCommandBufferClearTexture",
+   "push_constants_u0": {
+    "slot": "u0 (nvnCommandBufferPushComputeConstants, 0x124c96c00)",
+    "size": 116,
+    "layout": {
+     "+0x00": "float2 inv_input_size (1/1920, 1/1080)",
+     "+0x08": "float2 input_size (1920, 1080)",
+     "+0x10": "float2 inv_edges_size (1/480, 1/270)",
+     "+0x18": "float2 edges_size (480, 270)",
+     "+0x20": "float2 inv_weights_size (1/1920, 1/1080)",
+     "+0x28": "float2 weights_size (1920, 1080)",
+     "+0x30": "float2 uv_min ((off+0.5)/size)",
+     "+0x38": "float2 uv_max ((off+dim-0.5)/size)",
+     "+0x40": "u32x4 quant_mask (NVN fmt 0x3f -> {0xffff, 0xffff, 0x1ffff, 0}; 0x29 -> {0xfff, 0xfff, 0xfff, 0}; else 0)",
+     "+0x50": "int2 offset (0, 0)",
+     "+0x58": "int2 size_minus_1 (1919, 1079)",
+     "+0x60": "int2 sub_offset (0, 0)",
+     "+0x68": "u32 edge_list_capacity_u32 (edge_list_bytes >> 2 = 0x3f480)",
+     "+0x6c": "u64 0"
+    }
+   },
+   "bindings": {
+    "images": {
+     "i0": "edges 480x270 RG16_UINT vk81",
+     "i1": "blendweights 1920x1080 RGBA8 vk37 viewed as R32_UINT (NVN 0x0b)",
+     "i2": "output #649 1920x1080 vk122"
+    },
+    "textures": {
+     "t3": "tonemapped input #2107 + sampler 264 (lin_clamp, 0x108009c1)",
+     "t4": "edges #2108 + sampler 267 (near_clamp, 0x10b009c2)",
+     "t5": "blendweights #2109 + sampler 267 (near_clamp, 0x10b009c3)",
+     "t6": "area texture id 289 192x128 RG8 + sampler 264 (lin_clamp, 0x10800121)",
+     "t7": "0 (null, no search texture)"
+    },
+    "ssbos": {
+     "s8": "ndsr::smaa_edge_list (0x10022d30000, ((W*H)>>3)*4 = 0xfd200 B): written by edges, read by blend weights",
+     "s9": "indirect_and_count (0x66720a00, 16 B = {u32 edge_count, u32 groups_x, u32 groups_y=1, u32 groups_z=1}): atomic count + indirect x written by edges, dispatched at +0x04",
+     "s0_to_s3": "stale bindings from earlier compute passes (not bound or read by SMAA)"
+    },
+    "ubos": {
+     "u10": "bound to s9 (0x66720a00, 16 B) so blend weights reads edge_count at +0x00",
+     "u4_u9_u12": "stale bindings from earlier compute passes (not bound or read by SMAA)"
+    }
+   },
    "dispatches": [
     {
      "step": "edges",
      "prog": "26fe0c70ab9fc547",
      "grid": "60x45x1 (workgroup 32x24 px, pck type-9 item 0x20,0x18)",
-     "in": "tonemapped 1920x1080 vk122 (c0+0x148)",
-     "out": "image 480x270 R16G16_UINT vk81 (c0+0x150), edge bits per 4x4 block (I)",
-     "indirect_args_out": "0x66720a00 (16 B)"
+     "in": [
+      "u0",
+      "t3 tonemapped (c0+0x148)"
+     ],
+     "out": [
+      "i0 edges 480x270 RG16_UINT (c0+0x150)",
+      "s8 edge list",
+      "s9 edge_count + groups_x"
+     ],
+     "barrier_after": "nvnCommandBufferBarrier(9)"
     },
     {
      "step": "blend weights",
      "prog": "685adb41edc19de7",
-     "grid": "indirect, args 0x66720a04",
+     "grid": "indirect, args 0x66720a04 (s9 + 4)",
      "in": [
-      "edges (c0+0x1f0)",
-      "area texture id 289 192x128 RG8 vk16 (c0+0x200)"
+      "u0",
+      "u10 (= s9)",
+      "s8 edge list",
+      "t4 edges (c0+0x1f0)",
+      "t6 area texture (c0+0x200)"
      ],
-     "out": "1920x1080 RGBA8 vk37 viewed as R32_UINT (c0+0x210)"
+     "out": "i1 blendweights 1920x1080 R32_UINT view of RGBA8 (c0+0x210)",
+     "barrier_after": "nvnCommandBufferBarrier(1)"
     },
     {
      "step": "neighbourhood blend",
      "prog": "e7a39928abb96f60",
      "grid": "120x68x1 (16x16 px)",
      "in": [
-      "tonemapped (c0+0xa8)",
-      "weights (c0+0xb8)"
+      "u0",
+      "t3 tonemapped (c0+0xa8)",
+      "t5 blendweights (c0+0xb8)"
      ],
-     "out": "image #649 1920x1080 vk122 (c0+0xd0), persistent"
+     "out": "i2 image #649 1920x1080 vk122 (c0+0xd0), persistent",
+     "reset_after": "nvnCommandBufferClearBuffer(0x66720a00, size=8, value=0): zeroes edge_count (+0) and groups_x (+4), preserving groups_y=1 (+8) and groups_z=1 (+12)"
     }
    ],
-   "blocks": "none read (code scan: no c3+ reads)",
    "area_texture": {
     "file": "Lib/agl/agl_resource...sarc.zs : agl_ndsr_vr.pck",
     "header_item": "type 11 at 0x98890: u16 192, u16 128, u16 0x0302, u16 0, u32 13 (NVN RG8)",
-    "texels_item": "type 12 at 0x400, 0xc000 bytes, block-linear (I: GOB block height 16 looks right)"
+    "texels_item": "type 12 at 0x400, 0xc000 bytes, Tegra block-linear (I: GOB block height 16 = bh_log2 4)"
    },
-   "search_texture": "none bound",
-   "zoo": "optional: copy tonemapped -> output instead (no AA)"
+   "search_texture": "none bound (t7 = 0)",
+   "zoo": "run the 3 compute dispatches with u0/u10/s8/s9/i0..i2/t3..t6 (pre-zeroing s9[0..7] with s9[8..15]={1,1} and clearing i0/i1), or copy tonemapped -> output (no AA)"
   },
   {
    "order": 17,

@@ -352,23 +352,45 @@ A zoo that feeds a black `cBloom` gets a visibly darker, harder picture: bloom i
 ### 16. SMAA (ndsr::smaa, compute)
 
 The three programs are in `agl_ndsr_vr.pck` (and the same bytes in `agl_ndsr_vr_light.pck`), items 0-2 **C** (code
-keys). They are not BAHS programs, so they have no reflection. The code scan finds no c3+ reads, so they use no
-uniform block, only texture and image handles in c0 **C**. pass_smaa / pass_smaa_edge / pass_smaa_output
-(f_80270da0, f_80271be0, f_802715b0) record them.
+keys). `pass_smaa` / `pass_smaa_edge` / `pass_smaa_output` (`f_80270da0`, `f_80271be0`, `f_802715b0`) allocate the
+transient targets and call `pass_texture_clear` (`f_81503660`) followed by `smaa_ndsr_blend_dispatch` (`f_81503720`) **C**.
 
 | Step | Program | Grid | In | Out |
 |---|---|---|---|---|
-| edges | `26fe0c70…` | 60x45; workgroup 32x24 px (pck type-9 item: 0x20, 0x18) | tonemapped #2107 (c0+0x148) | 480x270 RG16_UINT (c0+0x150): edge bits per 4x4 pixel block **I**; an indirect-args buffer `0x66720a00` (16 B) |
-| blend weights | `685adb41…` | indirect (args `0x66720a04`) | edges (c0+0x1f0), **area texture** 192x128 RG8 (id 289, c0+0x200) | 1920x1080 RGBA8 viewed as R32_UINT (c0+0x210) |
-| neighbourhood | `e7a39928…` | 120x68 (16x16 px) | tonemapped (c0+0xa8), weights (c0+0xb8) | #649 1920x1080 vk122 (c0+0xd0), the persistent output |
+| clear | `pass_texture_clear` (`nvnCommandBufferClearTexture`) | - | - | zeroes `ndsr::smaa_edge` (480x270) and `ndsr::smaa_blendweights` (1920x1080) **C** |
+| edges | `26fe0c70…` (`[x19+0x00]`) | `60x45x1` (workgroup `32x24` px, `[x19+0x320]`) | `t3` tonemapped #2107 (`c0+0x148`, sampler 264 linear clamp) | `i0` 480x270 `RG16_UINT` (`c0+0x150`); `s8` edge list (`0x10022d30000`, `0xfd200` B); `s9` atomic count + indirect `groups_x` (`0x66720a00`, 16 B) **C** |
+| blend weights | `685adb41…` (`[x19+0xa0]`) | indirect at `0x66720a04` (`s9+4`) | `t4` edges (`c0+0x1f0`, sampler 267 nearest clamp), `t6` **area texture** 192x128 RG8 (id 289, `c0+0x200`, sampler 264 linear clamp), `s8` edge list, `u10` (`= s9`, `edge_count` at `+0`) | `i1` 1920x1080 RGBA8 viewed as `R32_UINT` (NVN fmt `0x0b`, `c0+0x210`) **C** |
+| neighbourhood | `e7a39928…` (`[x19+0x140]`) | `120x68x1` (`16x16` px, `[x19+0x324]`) | `t3` tonemapped (`c0+0xa8`, sampler 264 linear clamp), `t5` weights (`c0+0xb8`, sampler 267 nearest clamp) | `i2` #649 1920x1080 vk122 (`c0+0xd0`), persistent output **C** |
 
+**Exact NVN bindings (`smaa_ndsr_blend_dispatch` `0x81503720`, C):**
+
+- **Push constants (`u0`, `0x124c96c00`, `0x74` = 116 B via `nvnCommandBufferPushComputeConstants`):**
+  - `+0x00`: `float2 inv_input_size` (`1/1920, 1/1080`); `+0x08`: `float2 input_size` (`1920, 1080`)
+  - `+0x10`: `float2 inv_edges_size` (`1/480, 1/270`); `+0x18`: `float2 edges_size` (`480, 270`)
+  - `+0x20`: `float2 inv_weights_size` (`1/1920, 1/1080`); `+0x28`: `float2 weights_size` (`1920, 1080`)
+  - `+0x30`: `float2 uv_min` (`(off.x + 0.5)/W, (off.y + 0.5)/H`); `+0x38`: `float2 uv_max` (`(off.x + w - 0.5)/W, (off.y + h - 0.5)/H`)
+  - `+0x40..+0x4f`: `u32x4 quant_mask` selected by output NVN format (`0x3f` R11G11B10F -> `{0xffff, 0xffff, 0x1ffff, 0}`; `0x29` RGBA16F -> `{0xfff, 0xfff, 0xfff, 0}`; else `{0, 0, 0, 0}`)
+  - `+0x50`: `int2 offset` (`0, 0`); `+0x58`: `int2 size_minus_1` (`1919, 1079`); `+0x60`: `int2 sub_offset` (`0, 0`)
+  - `+0x68`: `u32 edge_list_capacity_u32` (`edge_list_bytes >> 2` = `0x3f480` = `259,200`); `+0x6c..+0x73`: `0`
+- **Images (`BindImages` slots `0..2`):** `i0` = edges (`480x270` `RG16_UINT`), `i1` = blendweights (`1920x1080` `RGBA8` registered with an `NVNtextureView` of format `0x0b` `R32_UINT`), `i2` = output (`1920x1080` vk122 `#649`).
+- **Textures + samplers (`BindTextures` slots `3..7`):**
+  - `t3` = tonemapped input (`0x108009c1`: sampler `264` = `LINEAR` min/mag, `CLAMP_TO_EDGE`)
+  - `t4` = edges (`0x10b009c2`: sampler `267` = `NEAREST` min/mag, `CLAMP_TO_EDGE`)
+  - `t5` = blendweights (`0x10b009c3`: sampler `267` = `NEAREST` min/mag, `CLAMP_TO_EDGE`, RGBA8 view)
+  - `t6` = area texture (`0x10800121`: texture `289` `192x128 RG8` + sampler `264` = `LINEAR` min/mag, `CLAMP_TO_EDGE`)
+  - `t7` = `0` (no search texture)
+- **Storage & uniform buffers (`BindStorageBuffers` slots `8..9`, `BindUniformBuffer` slot `10`):**
+  - **`s8`** (`0x10022d30000`, `((W * H) >> 3) * 4 = 0xfd200` B = 1,036,800 B at 1920x1080, `ndsr::smaa_edge_list`): written by `26fe0c70` (active edge coordinates), read by `685adb41`.
+  - **`s9`** (`0x66720a00`, 16 B, `[x19+0x470]`): `{u32 edge_count, u32 groups_x, u32 groups_y, u32 groups_z}`. Initialized with `groups_y = 1, groups_z = 1`; `26fe0c70` atomically increments `edge_count` (`+0x00`) and updates `groups_x` (`+0x04`); `685adb41` is launched via `DispatchComputeIndirect(0x66720a00 + 4)`.
+  - **`u10`** (`0x66720a00`, 16 B): bound to the exact same 16 B buffer as `s9` so `685adb41` reads `edge_count` as a uniform.
+  - **`s0..s3` and `u4, u9, u12` in the drawlog are stale bindings** left over on the command buffer from earlier compute passes; `smaa_ndsr_blend_dispatch` never binds or reads them **C**.
+- **Barriers and counter reset:** `nvnCommandBufferBarrier(9)` between edges and blend-weights; `nvnCommandBufferBarrier(1)` between blend-weights and neighbourhood; then **`nvnCommandBufferClearBuffer(0x66720a00, size=8, value=0)` immediately after neighbourhood** (`0x81503b28`), zeroing only `+0x00` (`edge_count`) and `+0x04` (`groups_x`) for the next run while keeping `+0x08 = 1` and `+0x0c = 1` intact **C**. (When `[x20+0x80] == 1` for NDSR upscaling, `smaa_ndsr_blend_dispatch` selects `[x19+0x1e0]` or `[x19+0x280]` instead of `[x19+0x140]` to write sqrt-encoded colour; in native post-AA `[x20+0x80] == 0` -> `e7a39928`.)
 - **The area texture** ships in the pck:
   - a type-11 item at 0x98890 is its header: `u16 192, u16 128, u16 0x0302, u16 0, u32 0xd` (NVN RG8);
   - a type-12 item at 0x400 holds its 0xc000 texel bytes;
-  - the texels are block-linear. A GOB block height of 16 gives a sensible SMAA area layout **I**.
-- **No search texture** is bound.
-- **No history:** SMAA keeps no state from frame to frame.
-- **For the zoo:** for a still frame it may skip SMAA and copy the tonemapped image to the output (no AA).
+  - the texels are Tegra block-linear: 192x128 RG8 is 384 B x 128 rows = 6 GOBs wide x 16 GOBs tall, and **GOB block height 16 (`bh_log2 = 4`)** gives the standard SMAA 5x5 subpixel ortho/diag distance tables **I** (`0x0302` header word not yet traced to `nvnTextureBuilderSetPackagedTextureLayout`).
+- **No history:** SMAA keeps no state from frame to frame (provided `s9[0..7]` is zeroed before `edges` and `s9[8..15] = {1, 1}`).
+- **For the zoo:** can either run the 3 compute stages with the bindings above or copy the tonemapped image to `#649` (no AA).
 
 ### 17-18. UI and present
 
