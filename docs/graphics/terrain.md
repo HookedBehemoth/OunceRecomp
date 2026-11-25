@@ -125,8 +125,9 @@ The GPU copy is level 0 of the texture in Tegra **block-linear** layout: rows of
 
 The GOB-internal order that matches the captures byte for byte is
 `((x%64)/32)*256 + ((y%8)/4)*128 + ((x%32)/16)*64 + ((y%4)/2)*32 + (y%2)*16 + x%16` (x in bytes; `tera.py gob()`).
-`tools/dump/bntx.py`'s `gob_offset` uses another order and scrambles these tiles (52 % of the texels right; check
-before reusing it).
+It is the Switch 2's order for every block-linear surface: runtime/nvn_layout.c and ounce/tex (`bl_offset`, the
+prepared texture store) use it too. `tools/dump/bntx.py`'s `gob_offset` had the Switch 1 order until slice 15; fixed,
+it matches the prepared store byte for byte (3000 BC/plain textures at mip 0, 1500 each at mips 1 and 3).
 
 Verified byte-exact (tile file → `texdump` image): Kokiri height x5, material x7, custom x2, child bake_ao x3,
 child bake_gi x3; Hyrule Field height x3, Kakariko height x3. The texture is "written R" in the drawlog, i.e. only by

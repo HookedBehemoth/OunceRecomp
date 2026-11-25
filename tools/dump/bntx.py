@@ -144,8 +144,11 @@ def surface_layout(t):
 
 
 def gob_offset(x, y):
-    """Byte offset of (x bytes, y rows) within a 64x8 GOB."""
-    return ((x % 64) // 32) * 256 + ((y % 8) // 2) * 64 + ((x % 32) // 16) * 32 + (y % 2) * 16 + (x % 16)
+    """Byte offset of (x bytes, y rows) within a 64x8 GOB, in the Switch 2's order (as runtime/nvn_layout.c and
+    ounce/tex/src/bntx.rs bl_offset): x bit 5 -> 256, y bit 2 -> 128, x bit 4 -> 64, y bit 1 -> 32, y bit 0 -> 16.
+    (The Switch 1/Maxwell order, y bits 2..1 -> 64 and x bit 4 -> 32, is wrong for these files.) Checked byte-exact
+    against the prepared texture store (deswizzled by ounce/tex) and the terrain tile texdumps."""
+    return ((x % 64) // 32) * 256 + ((y % 8) // 4) * 128 + ((x % 32) // 16) * 64 + ((y % 4) // 2) * 32 + (y % 2) * 16 + (x % 16)
 
 
 def deswizzle(data, width_bytes, rows, bh, bpb=16, depth=1):
