@@ -1436,3 +1436,20 @@
 805100d0 model_cascade_mask_build         # docs/graphics/shadows.md 6c: per-material cascade mask from the instance extent vs the cascade settings' thresholds; IsFarActor gate
 80511b90 model_unit_actor_info_flags      # docs/graphics/shadows.md 6c: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
 805ca930 actor_info_row_parse             # docs/graphics/shadows.md 6c: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)
+80554440 render_pass_desc_init            # docs/graphics/frame-passes.md 0.1: (pipeline, view, pass index 0-0x20): the Model(...) pass descriptor of an index (jump table 0x8055458c); the same index is pass_job_caller's job key
+836ccdf0 pass_snapshot_models             # docs/graphics/frame-passes.md M4: "Model(SnapShot/...)", "SnapshotColor/Depth" (photo mode)
+8360b600 pass_reflection                  # docs/graphics/frame-passes.md M9: "reflection_color/depth/blur/reduce" (pass_opaque_xlu's [x21+0x30f8] path)
+83618e70 pass_volume_mask                 # docs/graphics/frame-passes.md M23: via f_834c1e80 "volume mask - mask", "%d : depth/mask/raw"
+80947090 pass_ao_bilateral                # docs/graphics/frame-passes.md M25: via f_80947380 "ao_buffer", "bilateral(tmp)"
+8361ef90 pass_decal_ao                    # docs/graphics/frame-passes.md: layer_decals_static_shadow: "decalAoTmp", DecalTextureDrawer
+80663980 pass_stars                       # docs/graphics/frame-passes.md M37b: stage 0x10 ([x21+0xc38]): vfx_star_ctx "StarCtx", "StarFieldCtx"
+8357aa80 pass_motion_blur                 # docs/graphics/frame-passes.md P9: "aglMotionBlur::tmp_tex"
+80680b80 pass_xlu_zprepass                # docs/graphics/frame-passes.md P12: "Model(XluZPrePass/...)"
+8065dca0 pass_shadow_prepass_light        # docs/graphics/frame-passes.md M27c: stage 0xc: pass_shadow_prepass + pass_shadow_prepass_temp
+8027e440 pass_visualize_debug             # docs/graphics/frame-passes.md P7: "Model(Visualize/...)" (debug, [x22+0x32f0])
+83614120 pass_pick_debug                  # docs/graphics/frame-passes.md M35: "Model(Pick/Opa|Xlu)", "pick_color" (debug)
+83614030 pass_visualize_opa_debug         # docs/graphics/frame-passes.md M35: "Model(Visualize/Opa)" (debug, [x21+0x32f0])
+8361b1a0 pass_radial_blur                 # docs/graphics/frame-passes.md P2: via f_8361b290 "radial_blur_HalfBuffer"
+80270b10 pass_aa                          # docs/graphics/frame-passes.md A1: layer_step_kind9: pass_smaa + pass_aa_color
+83626e70 pass_shadow_mask_temp_draw       # docs/graphics/frame-passes.md L7: layer_scene_layers: pass_shadow_mask_temp + its draw
+8048d2f0 map_frame_hook                   # docs/graphics/frame-passes.md M2: stage 0: "HyruleField_Adult", "KakarikoVillage" branches # ?

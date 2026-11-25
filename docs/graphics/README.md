@@ -13,6 +13,7 @@ This directory describes how OoT runs directly on platform-agnostic Vulkan (AMD,
 - [Scene and pre-recorded lists](scene.md)
 - [UI renderer](ui.md)
 - [Submission, synchronization and present](frame.md)
+- [The frame, pass by pass (code-traced, with the zoo's status)](frame-passes.md)
 - [AoT and patch capabilities](aot.md)
 - [Migration and validation](migration.md)
 - [Implementation progress](progress.md)
