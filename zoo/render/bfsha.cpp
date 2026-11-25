@@ -116,30 +116,32 @@ std::vector<StageBinary> bnsh_variation_stages(const uint8_t* data, size_t n, ui
     return out;
 }
 
-static std::vector<std::pair<std::string, int>> bnsh_variation_inputs_impl(const Reader& bnsh, uint32_t variation) {
+static std::vector<std::pair<std::string, int>> bnsh_reflection_impl(const Reader& bnsh, uint32_t variation, int stage, int kind) {
     std::vector<std::pair<std::string, int>> out;
     Reader g = bnsh.at(0x60);
     g.magic("grsc").skip(0x18);
     const uint32_t nv = g.u32();
     const uint64_t start = g.u64();
-    if (variation >= nv) return out;
+    if (variation >= nv || stage < 0 || stage > 5 || kind < 0 || kind > 4) return out;
     const uint64_t prog = bnsh.at(start + 0x40ull * variation + 0x10).ptr();
     if (!prog) return out;
     const uint64_t refl = bnsh.at(prog + 0x78).ptr();
     if (!refl) return out;
-    const uint64_t vs = bnsh.at(refl).ptr();
-    if (!vs) return out;
-    const std::vector<std::string> names = bnsh.dict_keys(bnsh.at(vs).ptr());
-    const uint64_t slots = bnsh.at(vs + 0x38).ptr();
-    if (!slots) return out;
-    Reader sl = bnsh.at(slots);
+    const uint64_t st = bnsh.at(refl + 8ull * stage).ptr();
+    if (!st) return out;
+    const std::vector<std::string> names = bnsh.dict_keys(bnsh.at(st + 8ull * kind).ptr());
+    const uint64_t slots = bnsh.at(st + 0x38).ptr();
+    if (!slots || names.empty()) return out;
+    const int first = kind == 0 ? 0 : bnsh.at(st + 0x28 + 4ull * (kind - 1)).i32();
+    if (first < 0 || first > 0x1000) return out;
+    Reader sl = bnsh.at(slots + 4ull * first);
     for (const std::string& nm : names) out.emplace_back(nm, sl.i32());
     return out;
 }
 
-std::vector<std::pair<std::string, int>> bnsh_vertex_inputs(const uint8_t* data, size_t n, uint32_t variation) {
+std::vector<std::pair<std::string, int>> bnsh_reflection(const uint8_t* data, size_t n, uint32_t variation, int stage, int kind) {
     try {
-        return bnsh_variation_inputs_impl(Reader(data, n), variation);
+        return bnsh_reflection_impl(Reader(data, n), variation, stage, kind);
     } catch (const ParseError&) {
         return {};
     }

@@ -1,0 +1,29 @@
+// The zoo's ordered float adds (docs/graphics/zoo.md slice 55; ZOO-ONLY, the game has no such pass). The analyses that
+// add floats into a record with atomic adds (sky_analyze, cube_map_probe_analyze) are translated so that each subgroup's
+// adds land in its own slot (translate.cpp order_float_adds): the GPU adds the subgroups' sums in the order they arrive,
+// which changes run to run, and float addition is not associative. This pass adds the slots into the record in slot
+// order, one thread a word: rec[i] = ((rec[i] + slot 0) + slot 1) + ..., a slot no subgroup wrote (all bits 0) left out.
+#version 460
+#extension GL_EXT_buffer_reference : require
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words { uint w[]; };
+
+layout(push_constant) uniform P {
+    Words rec;     // (the record)
+    Words slots;   // (slot k at k * slot_words)
+    uint words;    // (the record's words the slots cover)
+    uint nslots;
+    uint slot_words;
+} p;
+
+void main() {
+    const uint i = gl_GlobalInvocationID.x;
+    if (i >= p.words) return;
+    float v = uintBitsToFloat(p.rec.w[i]);
+    for (uint k = 0u; k < p.nslots; k++) {
+        const uint s = p.slots.w[k * p.slot_words + i];
+        if (s != 0u) v += uintBitsToFloat(s);
+    }
+    p.rec.w[i] = floatBitsToUint(v);
+}

@@ -2727,6 +2727,9 @@ write `frag_color0` with no colour attachment.
 
 ## Slice 46: the foliage tie mark (the scene checks)
 
+(Superseded by slice 55: the foliage lists are sorted and the checks are exact. The mark remains only as the opt-in
+`--tie-mark` diagnostic; the footprint frames and the mask are gone.)
+
 The scene checks (two frames equal, then the golden) left a blanket allowance for foliage: up to 64 pixels off by up to
 4 levels. With the kinds of slices 40-45 the two-frame check failed in nearly every Kokiri and Hyrule Field run. That
 allowance is gone. The checks now leave out exactly the pixels the foliage's draw order can change, which a check-only
@@ -2761,6 +2764,8 @@ only, off unless the zoo's scene mode turns it on; `--no-tie-mark` turns it off)
 - Nothing of the frame is written. depth_ goes through TRANSFER_SRC and back; colour_, the arena, the foliage buffers,
   the query and the stats are untouched. The replay comes after the foliage's own colour rendering and before the
   opaque colour pass.
+- (Slice 54b replaced this with one check frame per fragment index k, each patching the k-th passing fragment's real
+  colour; see "Slice 54b". The MIN / MAX version below missed pixels near ties on HF.)
 - The footprint: after the scene's two frames, two more check frames (`set_tie_patch(0 / 1)`). Each clears every tie
   pixel to its least, then its greatest colour (a 1x1 `vkCmdClearAttachments` at the end of the foliage's colour
   rendering). The pixels where these two presented frames differ form the footprint. The check frames run after the
@@ -2978,6 +2983,246 @@ Nothing new is drawn: the GPU draw of the DrawPass 3 emitters is not done, so ev
   scale (open writer, vfx.md 9) and the c14 +0x1c0 stopgap.
 - No GPU run: the render path is untouched (goldens and numbers as slice 50).
 
+
+## Slice 55: exact checks (the foliage lists sorted, the analyses' float adds ordered; both ZOO-ONLY)
+
+**Why.** The zoo's checks (the two frames of a scene against each other, the frame against its golden) were not
+exact: slice 46 left the foliage tie pixels and their footprint out, and allowed one level anywhere when an analysis
+ran. Slices 54 / 54b showed that this cannot be made exact as a mask. The user decided (2026-11-25) to make the
+foliage order deterministic instead: "Sort foliage lists". Both passes below are **ZOO-ONLY**: the game has no such
+pass, and its own frames vary in the same pixels from run to run. They exist so that the zoo can compare its frames
+byte for byte. `ZOO_NO_LIST_SORT=1` and `ZOO_NO_ORDERED_ADDS=1` turn them off (debugging aids).
+
+**1. The foliage list sort** (shaders/list_sort.comp, renderer.cpp `foliage_sort`, foliage.cpp `sort_specs` and the
+builder's step 7).
+- The problem: the game fills the lists its foliage draws read with atomic appends (a subgroup ballot, then one
+  GlobalAtomicIAdd on the list's count). The append order changes from run to run. The colour programs test EQUAL
+  against the prepass depth, so where two foliage fragments pass with different colours, the last one drawn shows.
+- The pass sorts each list between its last writer and its readers by a key that is total and independent of the
+  append order. The counts are never written. Every read and write is clamped to the list's capacity.
+  - After the mesh compute groups, before the task prep: the lists below.
+  - After the task steps: the task maps. The zoo's task-shader emulation (eden emit_spirv.h TASK_HEADER_*) places a
+    task workgroup's mesh workgroups in the header's map with atomicAdd, so that order varies too. The map entries
+    (task << 8 | index) are sorted by value, which gives task order (Vulkan's mesh primitive order).
+  - The barriers: compute to compute between steps. The final compute to indirect / mesh / fragment barrier that was
+    already there covers the draws.
+- The network: a bitonic sort that sorts ascending only (a "flip" step at block size h, then "disperse" steps at
+  distance d). A count that is not a power of two needs no padding: pairs past the count are skipped. Steps that fit a
+  512-element block run in shared memory; longer steps run globally.
+- The keys. The records carry no placement or cell index, so the key is the record content, compared word by word as
+  u32. On kokiri and HF the records were checked to be distinct (no two equal keys) and the same multiset across runs.
+  - **Records** (the list holds the records): the records are sorted through a permutation, gathered and copied back.
+  - **Index** (the list holds indices into records): the indices are sorted by the records they name. An index past
+    the records' capacity sorts after every record.
+  - **Value** (task draw lists, task maps): by the value.
+- The lists (offsets in the list's buffer; the IR stage keys are in foliage.cpp `sort_specs`):
+
+  | List | Key | Count word | Entries / records | Stride (words) | Capacity |
+  |---|---|---|---|---|---|
+  | SsboMeshPlacement4, SsboMeshPlacement1 (turf) | Records | 3 | +0x10 | 12 | 0x21c00 |
+  | FoliageSsboFlower | Records | 3 | +0x10 | 12 | 0x5000 |
+  | SsboMeshPlacement_Stalk | Records | 3 (and word 12) | +0x50040 | 12 | 0xa000 |
+  | Stalk cascade copies 1 / 2 | Index | 7 / 11 | +0x40 / +0x28040 into +0x50040 | 12 | 0xa000 |
+  | SsboMeshPlacement_Leaf (colour) | Index | 3 | +0x97060 into +0x173060 | 16 | 0x37000 |
+  | Leaf near | Index | 19 | +0x96060 | 16 | 0x400 |
+  | Leaf cascade copies | Index | 7 / 11 / 15 | +0x60 / +0x32060 / +0x64060 | 16 | 0xc800 each |
+  | MP_ShootLeaf_LowTree, MP_ShootBranch_LowTree, MP_ShootLeaf_Ornament | Records | 3 | +0x4b040 | 16 | 0x10000 / 0x1000 / 0x1400 |
+  | Their _Shadow lists | Index | 7 / 11 / 15 | +0x40 / +0x19040 / +0x32040 into +0x4b040 | 16 | 0x6400 each |
+  | The task kinds' draw lists (Moss, Stone) | Value | head word 0 (limit word 3) | +0x40 | 1 | list bytes |
+  | Each task header's map, per kind and pass | Value | header word 0 (limit word 8) | the map at header words 4-5 | 1 | tasks x threads |
+
+  Only lists whose buffer exists and is drawn are sorted: dekutree sorts 7, kokiri and HF 30.
+- The stalk's parent word. Stalk record word 1 is the index of its parent stalk in the same records (IR
+  d38b0d52a94ab5a8: v101 = word 1, read when below the count, the parent at +0x50040 + v101 x 0x30). Word 1 is left
+  out of the key and then remapped through the inverse permutation. The stalk cascade index arrays are remapped
+  the same way, then sorted.
+- A limit to say honestly: the game's appends keep a subgroup's entries together. A content order may therefore be an
+  order the game never produces. For the frames that does not matter: any fixed order is one of the orders at a tie,
+  and the game's order varies anyway.
+
+**2. The analyses' float adds** (translate.cpp `order_float_adds`, shaders/slot_sum.comp, renderer.cpp `slot_sum`).
+- With the lists sorted, the frames still varied in a few last bits on some runs. bloom/fog_probe.bin and scene.bin
+  differed by a few bytes. The cause: sky_analyze (one 32x32 workgroup, 32 subgroups) and cube_map_probe_analyze
+  (4x4x6 workgroups of 16x16, 768 subgroups) each sum within a subgroup and then add into gsys_user1 (+0x30..+0x6c,
+  +0x80..+0x8c) with float atomic adds. The GPU adds the subgroups' sums in the order they arrive, and float addition
+  does not associate.
+- The fix, a translate_compute option (`ordered_adds`): every StorageAtomicAddF32 of the program goes to its subgroup's
+  own 0x100-byte slot. The slot is (linear workgroup x subgroups a workgroup + linear local index / 32). The slots are
+  bound in place of the adds' storage binding and zeroed by the arena. slot_sum.comp then adds the slots into the
+  record in slot order, one thread a word, leaving out slots no subgroup wrote (all bits 0).
+- The translation refuses (an error, not a fallback) when:
+  - the adds use a dynamic binding or two bindings;
+  - their binding is touched in any other way;
+  - the program adds floats through global memory or in pairs.
+- sky_analyze has 12 adds and 32 slots; cube_map_probe_analyze has 4 adds and 8 slots a workgroup (768 slots).
+- The sums now differ from any one GPU order in their last bits. Every run gives the same bits.
+
+**What was removed** (54b's leftovers, made obsolete by the sort):
+- `set_tie_patch` and `tie_max_count`, the per-k footprint check frames, and `ZOO_TIE_PATCH_REPEAT`;
+- the tie pixels / footprint mask in the checks, and the one-level allowance;
+- `half_to_float`, which was unused.
+
+The tie mark itself (slice 46) is kept as an opt-in diagnostic: `--tie-mark` writes `<out>/scene_NAME_ties.png` and
+prints the tie pixel count. It is not part of the checks, and the zoo-vs-game tools do not use it. `--no-tie-mark` is
+gone. Frames are byte-identical with and without `--tie-mark`. Tie pixels: dekutree 36, kokiri 223, HF 287.
+
+**The checks are exact**: "the two frames: N pixels differ", and the golden must match in every byte.
+
+**Determinism.** With the vfx on, each sample was run 3 times (the first with `--validate`: 0 errors). Every run
+had 0 pixels different between the two frames, and every sample gave one hash across its runs. Page faults stayed at
+16.
+
+| Sample | Hash |
+|---|---|
+| zoo_static | 7dd51b45ee1768d7 |
+| kokiri_day | 91ef64ada69e4ae3 |
+| dekutree | 20d0c6c04d211380 |
+| hyrulefield_child | 9df4b134603fb10d |
+
+Controls:
+- `ZOO_NO_LIST_SORT=1` on HF: the two frames differ by 1001 and 892 pixels in two runs, with different hashes.
+- `ZOO_NO_ORDERED_ADDS=1`: the analyze bits vary on some runs (seen earlier as 498a14ec... vs c404783b... on
+  zoo_static).
+
+**Goldens re-recorded** (old set work/zoo/goldens_slice55). Why each changed:
+- zoo_static: 2 pixels by one level. The analyses' sums are now in slot order.
+- dekutree: 1 pixel by 9. It is a tie pixel (`--tie-mark`), now in the sorted order.
+- kokiri_day: 480032 pixels (60168 by > 8). This is the slice 54 vfx DrawPass 3 draw (the Kokiri ground mist),
+  recorded for the first time. With `ZOO_NO_VFX=1`, 2806 pixels differ from the old golden:
+  - 2709 by one level (the analyses);
+  - of the 97 by more, 81 are within 8 px of a tie pixel (the foliage order and its bloom footprint).
+- hyrulefield_child: 19705 pixels (1800 by > 8). This is the vfx draw: one blob left of centre (around x 250, y 440)
+  and a sparse halo. With `ZOO_NO_VFX=1`, 671 pixels differ: 251 by more than one, 238 of those within 8 px of a tie
+  pixel.
+- The 11 model goldens still pass unchanged.
+
+**Against the game** (all / masked / within 8; before = the slice 53 goldens, which have no vfx draw):
+
+| Sample | Before | After |
+|---|---|---|
+| kokiri_day | 18.0 / 15.8 / 33.7% | 17.1 / 15.1 / 34.1% |
+| dekutree | 9.0 / 8.4 / 49.2% | unchanged |
+| hyrulefield_child | 18.8 / 16.2 / 19.0% | unchanged at this precision |
+| zoo_static | 6.4 / 5.4 / 72.4% | unchanged |
+
+work/zoo/out/vfxfog_<scene>.png show zoo before | zoo after | game.
+- Kokiri: the vfx adds ground-mist puffs around the signpost and the path, where the game has its mist. The game's
+  mist is brighter and spreads further right.
+- HF: the only change is a faint puff over the far left. The game's visible vfx are missing: the river spray right of
+  the bridge, and the dust and haze over the field to the right. These are the Zora SubPrt draws that write no pixels
+  (vfx.md 10, the next item).
+
+## Slice 54: the DrawPass 3 vfx draw (drawn end to end; not yet deterministic, goldens not re-recorded)
+
+The 29 HF single-particle emitters (and 26 in kokiri_day) are now drawn into the fog pre-pass pair (fog_pre_[0..1], 960x540
+RGBA16F), after the pair's clear in `record_fog` and before the TYPE 2 composite, which samples the pair.
+
+- **Draw list order (traced).** `f_8027ce80` (0x8027cef4..0x8027cf30) builds a 16-byte entry {eset, key, 0} for each eset
+  with eset+0x18 == 1, eset+0x1a bit 0 clear, (eset+0x30 & a3) and (eset+0x38 & a2) nonzero, and f_81271130(eset) == -1.
+  The key is dot(eset+0xa0 .xyz, c13+0x60..0x68) + c13+0x6c + [eset+0x50] (SortingOffset; 0 when null) + eset+0x28,
+  then min(key, 0) (`fcsel ... gt`). If a0+0x930 is set, a callback computes the key. `f_8027ce10` sorts it ascending
+  (std::sort `f_812afcc0`; not stable), and `f_8027cdc0` resets the list. The builder is called from draw_method_dispatch
+  0x8027cc74 / 0x8027cca8, with x4 = {c13 (sp+0x20), info}. Within an eset the emitters are drawn in array order (matches
+  the capture). Implemented as key = min(SortingOffset, 0), with the position term taken as 0 and eset+0x28 as 0. (I:
+  eset+0xa0 as the eset translation would order HF as HC main, Desert, Zora, Kokiri, HC SubPrt, which contradicts the
+  capture's HC main, Desert, Zora SubPrt, HC SubPrt, Kokiri.) The tie order is a **STOPGAP**: equal keys keep the capture's
+  rt 44 eset order, because the game's list (creation) order is not modelled. Writer: the eset group lists a0+0x20 / +0x38.
+- **c13 NnVfx3ViewParam (built per f_8027d040 / f_8027cde0).** It is built from the camera block and matches the HF
+  capture's u13 to float rounding at every offset up to 0x200. +0x1c0 is the inverse view's rotation (the capture's
+  +0x1c0 equals +0x100's 3x3). Two parts are not exact:
+  - +0x30 = 1.57 is a **STOPGAP**; its writer, [[sys+0x1030]+0x22d0], is not traced.
+  - +0x200 (the util_hash64_block hash) is 0.
+
+  `ZOO_VFX_C13=1` prints the block.
+- **Sampler state (traced, vfx_particle_renderer_res_init).** The channels are "<sampler name past 'NnVfx3Sampler'>/WrapTypeU/V/W" and
+  "/FilterType". Wrap uses the table 0x03020001 >> 8v (record +0x10..+0x12). Filter 0 gives 0x2a (linear, mip linear),
+  1 gives 0x15 (point). The record defaults come from f_812bd1d0. `rd.sampler` holds them, and `--vfx-dump` prints them.
+- **Blocks bound by reflection name** (`bnsh_reflection`, bfsha.cpp):
+  - NnVfx3ViewParam = c13, NnVfx3EmitterInstanceNativeChannel = c14, Context = the camera block at half size, Env = c4.
+  - NnVfx3CustomShaderConstantBuffer3 = u7, a **STOPGAP**: 0x200 bytes captured from HF (`vfx_stopgap.h`); writer not
+    traced (bound through f_801a2530's slot names).
+  - Storage: EmitterInstanceChannel / ParticleChannel / ParticleContext.
+  - System samplers:
+    - the 3D samplers 0..2 = set A;
+    - cSkyInScatter = the sky LUT;
+    - DepthBufferTexture = the half depth;
+    - CustomShaderTexture11 = the water depth;
+    - cGSysCubeEnvMap = the probe cube.
+- **Meshes:** the mesh record's +0x08 points at the pooled GUID string (the loader had read +0x00, which is empty, so no mesh
+  was found). Indexed draws use a triangle list. SubPrt draws are 4 vertices with no attributes, drawn as a strip (I).
+- **Render state:** blend SRC_ALPHA / ONE_MINUS_SRC_ALPHA on both attachments (capture eq0 6/7/0); alpha ONE /
+  ONE_MINUS_SRC_ALPHA (I). Depth test per ZTest, against the half depth, LEQUAL (I), no write. Cull per surface (0 none,
+  1 back, 2 front).
+- Checks: 29 draws on HF, in the order HC main x10, Zora SubPrt x7, HC SubPrt x11, Kokiri x1 (Desert's 7 skipped:
+  not single-particle; the game has 36). `--validate` gives 0 errors, and GPU page faults are 16 before and after.
+- **What the pair shows on HF:** only the Kokiri entrance draw writes pixels: 991 half-res pixels at x 78..167,
+  y 205..232, peak 0.16. HC main and HC SubPrt write nothing, which is expected: HC is behind the camera, whose view
+  direction is +z. **Zora SubPrt also writes nothing,** even with cull and the depth test off (`ZOO_VFX_DBG=cd`,
+  `ZOO_VFX_ONLY=ZoraArea`). The game's left-hand haze over the hills is in Zora's direction, so this is the next thing to
+  trace: the SubPrt vertex shader's quad, or its particle / time inputs. The game's right-hand haze by the ranch is
+  Desert's, which is still skipped.
+- **Not deterministic yet:** HF intermittently reports "the two frames differ" (tens of pixels > 8, in the left-horizon
+  region the vfx writes). kokiri_day's hash changes from run to run but stays within the golden tolerance against itself.
+  Without the vfx (`ZOO_NO_VFX=1`), HF matches its golden. Two fixes ruled out the obvious causes without
+  curing it: a vmaFlushAllocation of the mesh buffer, and a pre-draw memory barrier (ALL_COMMANDS writes to vertex and
+  fragment reads). For that reason **the goldens were not re-recorded**. goldens_slice54 holds the old set, unchanged.
+- **Slice 54b: what the nondeterminism is.** The cause is the foliage draw-order ties (slice 46). The vfx draw is not
+  the cause.
+  - The pair (fog_pre_after) is byte-identical across runs (three `--dump-bloom` runs, Kokiri draw only).
+  - `ZOO_TIE_PATCH_REPEAT=1` re-renders the least-colour tie-patched check frame. That frame is identical to the first
+    one in every run (0 bytes off by more than one), with all 29 draws on.
+  - The 1-3 "over" pixels in the failing runs, e.g. (272, 374), (388, 401) and (175, 413), sit 1-7 px from tie pixels.
+    (388, 401) also fails the golden with `ZOO_NO_VFX=1`, so the problem exists without the vfx; the vfx only adds a few
+    more such pixels in its blob.
+  - The cause is that the footprint comes from per-channel MIN and MAX patch colours. Those colours are not the colours
+    the fragments actually produce, and the later passes (SMAA's edge thresholds, the bloom levels) do not respond
+    monotonically to them. So a real fragment colour can reach pixels that neither patch reaches.
+  - The fix belongs in the tie mark, not the vfx: patch with the actual fragment colours, i.e. replay the tape once in
+    each order with blending off so that the last fragment wins. Better still, make the foliage order deterministic.
+  - Ruled out along the way:
+    - sync validation (the same 14 hazards with and without the vfx, none on the pair);
+    - short blocks (none of the vfx banks is short);
+    - the mesh indices (in range);
+    - the textures (blacking all of the draw's textures still varies).
+- **Slice 54b, second part: the footprint from real fragment colours. Built, but not exact; HF still fails.**
+  - What changed:
+    - The check frames no longer patch with the MIN / MAX colours.
+    - `set_tie_patch(k)` replays the foliage tape onto the mark's depth + stencil with blending off. The stencil is
+      cleared to 0, tested k >= stencil, and incremented when the depth also passes. That leaves the k-th passing
+      fragment's colour (or the last one's, where the pixel has fewer), so every patch colour is a real fragment's.
+    - The tie pixels are then copied into colour_ before the opaque pass; colour_ gained TRANSFER_DST for this.
+    - main.cpp renders one check frame per k = 0 .. `tie_max_count()` - 1 (2 for kokiri and dekutree, 3 for HF). The
+      footprint is every pixel where some check frame differs from the k = 0 frame.
+  - Results, 3 runs each with the vfx on:
+    - kokiri: the two frames pass every time (0 over).
+    - HF: still fails every time, with 3, 8 and 10 pixels over (worst 63 levels). That is worse than the MIN / MAX
+      footprint's 0-3 over.
+    - dekutree and zoo_static: ok, with `--validate` at 0 errors.
+  - Excluded pixels, MIN / MAX (slice 46 table) to now:
+    - kokiri: 0.210% to 0.084-0.249%;
+    - HF: 0.080% to 0.064-0.069%;
+    - dekutree: 0.003% to 0.003%.
+  - Why it is not exact: the tape order is itself the nondeterministic order. The instance lists inside each indirect draw
+    are appended with atomics. So "the k-th fragment" picks a different combination of fragments across the tie pixels
+    in each run, and the footprint varies from run to run (kokiri 1519 to 4936 pixels). A real frame can show any
+    combination. The passes after the colour pass are not linear in the tie pixels (SMAA's edge thresholds, the bloom's
+    threshold), so a union of K whole-frame patches does not cover every combination. Showing equivalence fails for that
+    reason.
+  - Exact options, not done:
+    - one check frame per tie pixel per fragment (287 x 3 frames on HF: far too many);
+    - group tie pixels whose reach (SMAA's and the bloom's footprints) cannot overlap, and vary one group member at a
+      time;
+    - give the replay a deterministic fragment order (e.g. sort each pixel's passing colours), so that k means the same
+      fragment in every run. The combinations problem remains.
+  - The goldens were not re-recorded, since HF is not consistent. `ZOO_TIE_PATCH_REPEAT=1` now repeats the k = 0
+    frame.
+- Numbers (all / masked / within 8), slice 53 to now: HF 18.8 / 16.2 / 19.0% to 18.8 / 16.2 / 19.0%; kokiri
+  18.0 / 15.8 / 33.7% to 17.1 / 15.1 / 34.1%; dekutree 9.0 / 8.4 / 49.2% unchanged; zoo_static unchanged (golden ok).
+  Visible (work/zoo/out/vfxfog_<scene>.png, before | after | game): kokiri gets soft mist patches between the trees in
+  the middle distance, where the game has haze. HF barely changes: a faint haze at the far left of the horizon.
+- Debug switches: `ZOO_NO_VFX=1` skips the draw; `ZOO_VFX_ONLY=<substring>` limits it to matching draws;
+  `ZOO_VFX_DBG=c|d` turns off cull or the depth test. `--dump-bloom` writes bloom/fog_pre_before.bin / fog_pre_after.bin
+  (read_post 10 / 11) and prints "vfx drawn N".
 
 ## Slice 53: the vfx draw groundwork; the fog composite's sampler swap fixed
 

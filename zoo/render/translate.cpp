@@ -685,8 +685,51 @@ private:
 };
 }  // namespace
 
+namespace {
+/// ZOO-ONLY (slice 55): the float atomic adds of a compute program into per-subgroup slots (translate.h translate_compute)
+bool order_float_adds(Shader::IR::Program& prog, const uint32_t local[3], uint32_t slot_bytes, ComputeProgram& out, std::string& why) {
+    using namespace Shader;
+    int binding = -1;
+    for (IR::Block* b : prog.blocks)
+        for (IR::Inst& i : b->Instructions()) {
+            const IR::Opcode op = i.GetOpcode();
+            if (op == IR::Opcode::GlobalAtomicAddF32 || op == IR::Opcode::GlobalAtomicAddF16x2 || op == IR::Opcode::GlobalAtomicAddF32x2 ||
+                op == IR::Opcode::StorageAtomicAddF16x2 || op == IR::Opcode::StorageAtomicAddF32x2)
+                return why = std::string("a float add the slots do not take: ") + std::string(IR::NameOf(op)), false;
+            if (op != IR::Opcode::StorageAtomicAddF32) continue;
+            if (!i.Arg(0).IsImmediate()) return why = "a float add on a dynamic binding", false;
+            if (binding >= 0 && binding != (int)i.Arg(0).U32()) return why = "float adds on two bindings", false;
+            binding = (int)i.Arg(0).U32();
+        }
+    if (binding < 0) return why = "no float add", false;
+    for (IR::Block* b : prog.blocks)
+        for (IR::Inst& i : b->Instructions()) {
+            const IR::Opcode op = i.GetOpcode();
+            const std::string_view name = IR::NameOf(op);
+            const bool storage = name.starts_with("LoadStorage") || name.starts_with("WriteStorage") || name.starts_with("StorageAtomic");
+            if (storage && op != IR::Opcode::StorageAtomicAddF32 && (!i.Arg(0).IsImmediate() || (int)i.Arg(0).U32() == binding))
+                return why = std::string("the adds' storage is also touched by ") + std::string(name), false;
+        }
+    const uint32_t threads = local[0] * local[1] * local[2], per_group = (threads + 31) / 32;
+    uint32_t n = 0;
+    for (IR::Block* b : prog.blocks)
+        for (IR::Inst& i : b->Instructions()) {
+            if (i.GetOpcode() != IR::Opcode::StorageAtomicAddF32) continue;
+            IR::IREmitter ir{*b, IR::Block::InstructionList::s_iterator_to(i)};
+            const IR::U32 wg = ir.IAdd(ir.WorkgroupIdX(), ir.IMul(ir.NumWorkgroups(0), ir.IAdd(ir.WorkgroupIdY(), ir.IMul(ir.NumWorkgroups(1), ir.WorkgroupIdZ()))));
+            const IR::U32 li = ir.IAdd(ir.LocalInvocationIdX(), ir.IMul(ir.Imm32(local[0]), ir.IAdd(ir.LocalInvocationIdY(), ir.IMul(ir.Imm32(local[1]), ir.LocalInvocationIdZ()))));
+            const IR::U32 slot = ir.IAdd(ir.IMul(wg, ir.Imm32(per_group)), ir.ShiftRightLogical(li, ir.Imm32(5)));
+            i.SetArg(1, ir.IAdd(IR::U32{i.Arg(1)}, ir.IMul(slot, ir.Imm32(slot_bytes))));
+            n++;
+        }
+    prog.info.uses_workgroup_id = prog.info.uses_num_workgroups = prog.info.uses_local_invocation_id = true;   // (the slot's inputs)
+    out.slot_bytes = slot_bytes, out.slots_per_group = per_group, out.ordered_adds = n, out.ordered_binding = binding;
+    return true;
+}
+}  // namespace
+
 bool translate_compute(Device& dev, const Pool& pool, const StageBinary& csb, ComputeProgram& out, std::string& error,
-                       const std::function<bool(uint64_t)>& integer) {
+                       const std::function<bool(uint64_t)>& integer, uint32_t ordered_adds) {
     out = ComputeProgram{};
     uint32_t end = 0;
     if (csb.control_size < kControlSize || !control_end(csb.control, &end)) return error = "not an NVN2 control section", false;
@@ -729,6 +772,10 @@ bool translate_compute(Device& dev, const Pool& pool, const StageBinary& csb, Co
             }
         } reset;
         auto t = translate(dev, env);
+        if (ordered_adds) {
+            std::string why;
+            if (!order_float_adds(t->program, c.local, ordered_adds, out, why)) return error = "ordered float adds: " + why, false;
+        }
         Shader::RuntimeInfo rt{};
         Shader::Backend::Bindings bindings{};
         spirv = Shader::Backend::SPIRV::EmitSPIRV(make_profile(dev, VK_SHADER_STAGE_COMPUTE_BIT), rt, t->program, bindings);

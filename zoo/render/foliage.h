@@ -153,6 +153,31 @@ struct Foliage {
         float turf_roughness = 0.8f;
         std::string file;   // (the romfs file read; empty: none, the defaults)
     } scene_param;
+    /// ZOO-ONLY (slice 55, the user's decision of 2026-11-25; docs/graphics/zoo.md "Slice 55"): a list a draw reads whose
+    /// order the appends' atomics decide, sorted between the appends and the draws (renderer.cpp foliage_sort, the program
+    /// shaders/list_sort.comp) by a key that does not depend on the append order. The game has no such pass; the order it
+    /// leaves is one of the orders the appends can give. Offsets are bytes in `fixed`; counts are read on the GPU and never
+    /// written. The layouts are the drawing mesh stages' reads (foliage.cpp sort_specs)
+    struct Sort {
+        std::string what;
+        enum class Key : uint8_t {
+            Value,     // (u32 entries by value: a draw list's cells, a task map's task << 8 | index)
+            Index,     // (u32 indices by the record each indexes, word by word)
+            Records,   // (the records themselves, by their words: sorted through a permutation, moved, the indices into them remapped)
+        } key = Key::Value;
+        uint32_t list = 0;                 // (the list object's offset)
+        uint32_t count_word = 0;           // (the count, a word of the list (of the task header for a map))
+        int32_t limit_word = -1;           // (a second count word the readers clamp to)
+        uint32_t arr = 0, cap = 0;         // (Value / Index: the entries' offset in the list and their capacity)
+        uint32_t recs = 0, stride = 0, rcap = 0;   // (Index / Records: the records' offset in the list, words, capacity)
+        int32_t self_word = -1;            // (Records: a word that holds an index into the same records, left out of the key, remapped)
+        std::vector<int> remap;            // (Records: the Index sorts (indices into `sorts`) of arrays into these records, remapped first)
+        bool task_map = false;             // (Value: `list` is a task header; the map's address is its words 4-5)
+    };
+    std::vector<Sort> sorts;           // (before the task steps: the lists; then the task maps, task_map set)
+    Buffer sort_scratch;               // (device-local: the moved records, the permutation, its inverse)
+    uint32_t scratch_perm = 0, scratch_inv = 0;   // (offsets in sort_scratch; the records from 0)
+
     uint32_t subgroups_end[kTypes + 1] = {};   // (cSubgroupsPerType: per type the cumulative end, then the total)
     uint32_t groups = 0;               // (the dispatch's workgroups: 4 subgroups of 32 a group)
     ComputeProgram draw_list;          // (foliage_draw_list_unified variation 0)

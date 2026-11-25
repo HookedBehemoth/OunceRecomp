@@ -1114,6 +1114,40 @@ whose seeding / creation order is not traced: left out.
   `/WrapTypeV`, `/WrapTypeW`, `/FilterType` (0x8128e9f4..0x8128eb2c) into the sampler record +0x10..+0x12 with the
   map `0x03020001 >> (8·v)` for v < 4.
 
+## 10. The DrawPass 3 draw: list order, view block, sampler state (slice 54)
+
+**C** means read in the code; **I** means inferred.
+
+- **Draw list (C).** f_8027ce80 (vfx_draw_list_build) is called from draw_method_dispatch at 0x8027cc74 / 0x8027cca8,
+  with x4 = {c13 at sp+0x20, info}.
+  - Entry gates: eset+0x18 == 1; eset+0x1a bit 0 clear; (eset+0x30 & a3) && (eset+0x38 & a2);
+    f_81271130(eset) == -1.
+  - Key (0x8027cef4..0x8027cf30): (c13+0x60, +0x64, +0x68, 0) · eset+0xa0, plus c13+0x6c, plus [eset+0x50] (the
+    SortingOffset channel pointer, 0 when null), plus eset+0x28; then key = min(key, 0). If a0+0x930 is set, a callback
+    computes the key instead.
+  - Entries are 16 bytes {eset, key, 0}, in [a0+0x50] + core*0x18 (f_812b9c10).
+  - f_8027ce10 (vfx_draw_list_sort) sorts them with std::sort (f_812afcc0, introsort; not stable, and n <= 5 uses
+    sorting networks). f_8027cdc0 (vfx_draw_list_reset) resets the end pointer.
+  - SortingOffset on HF: HC main -1000, Desert -1000, DeathMountain Cloud MidRange Grave -2500, the rest 0.
+  - **Open:** what eset+0xa0 holds (as the translation, HF's order would contradict the capture), what writes eset+0x28,
+    and the tie order (the zoo uses the capture's order as a stopgap).
+- **c13 NnVfx3ViewParam (C for the layout, checked against the HF capture).** The layout, column-major:
+  - +0x00 eye; +0x10 normalize(-view row 2); +0x20 near, far; +0x28 / +0x2c u32 width / height.
+  - +0x30 [[sys+0x1030]+0x22d0] (1.57; writer not traced); +0x34 fovy; +0x38 aspect; +0x3c 0.001.
+  - Matrices: +0x40 V, +0x80 P, +0xc0 PV, +0x100 V^-1, +0x140 P^-1, +0x180 (PV)^-1, +0x1c0 the rotation of V^-1.
+  - +0x200 util_hash64_block(c13, 0x200).
+  - Built by vfx_view_param_build (f_8027d040) and vfx_view_param_finish (f_8027cde0).
+- **Sampler state (C, vfx_particle_renderer_res_init).**
+  - Prefix: the sampler name + 0xd, i.e. past "NnVfx3Sampler" (0x8128e9e8).
+  - WrapTypeU/V/W: v < 4 maps to (0x03020001 >> 8v) & 0xff, stored at record +0x10 / +0x11 / +0x12
+    (0x8128ea54..0x8128eac8).
+  - FilterType: 0 maps to 0x2a, 1 to 0x15, anything else to 0; stored as a halfword at +0x16 (0x8128eb6c..0x8128eb8c).
+  - Defaults come from gfx_sampler_info_default (f_812bd1d0): 02 02 02 00 00 01 2a, lod -1000..1000.
+  - The meaning of the nn::gfx address-mode values is I.
+- **Mesh record (C, from the file).** +0x08 points at the pooled GUID string that the renderers' ParticleMesh value names.
+- **u7 NnVfx3CustomShaderConstantBuffer3:** the slot names come from f_801a2530 (vfx_custom_shader_slot_names). The
+  writer of its contents is not traced; the zoo uses the HF capture's 0x200 bytes (zoo/render/vfx_stopgap.h).
+
 ## Not done / next
 
 - Done in slice 10: where the render-state channels sit, and the DrawPass values and `_1` rule (section 2).

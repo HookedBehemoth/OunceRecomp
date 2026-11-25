@@ -107,8 +107,32 @@ struct DrawRecord {
     std::string state;   // (cull, depth, blend)
 };
 
+/// One DrawPass 3 vfx emitter draw into the fog pre-pass pair (docs/graphics/vfx.md 9, "The GPU draw"; zoo.md slice 54)
+struct VfxDraw {
+    std::string name;                                    // (file/eset/emitter, for reports)
+    std::vector<uint8_t> vs_control, vs_code, fs_control, fs_code;   // (the variation's stages, copied out of the PtclBin)
+    // (the variation's reflection, name -> location: vs inputs, vs / fs uniform blocks, vs storage, fs / vs samplers)
+    std::vector<std::pair<std::string, int>> vs_in, vs_cb, fs_cb, vs_ss, vs_smp, fs_smp;
+    std::vector<uint8_t> c14, instance, records, live;   // (vfx_single_particle_blocks)
+    std::vector<uint8_t> u7;                             // (NnVfx3CustomShaderConstantBuffer3: the caller's)
+    struct Tex {
+        std::string sampler, stored;   // (NnVfx3SamplerTexture0 .. -> the prepared store's name)
+        int wrap[3] = {1, 1, 1}, filter = 0;   // (the file's WrapTypeU/V/W, FilterType)
+    };
+    std::vector<Tex> textures;
+    // (the static mesh: indices, float3 positions and float2 uvs; empty indices: a 4-vertex draw without attributes)
+    std::vector<uint32_t> indices;
+    std::vector<float> position, uv;
+    uint32_t vertices = 0;
+    int blend_type = 0, surface = 0, ztest = 1, zfunc = 5, zwrite = 0;
+};
+
 class Renderer {
 public:
+    /// The scene's DrawPass 3 vfx draws, in the game's order (the caller's sort, vfx.md 9): translated, their textures
+    /// and meshes uploaded; drawn into the fog pre-pass pair each frame the fog runs. false: why (nothing kept)
+    uint32_t vfx_drawn() const { return vfx_drawn_; }
+    bool set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& why);
     bool create(Device& dev, const TargetDesc& t, std::string& error);
     /// The game's own tonemap and present programs from the agl archives (blocks-sky-exposure.md, sharcb.md): AglShader's
     /// hdr_compose variation 1920 (code keys 7429ff0f03692b43 / 73320e720a317817) and agl_common's texture copy
@@ -213,6 +237,8 @@ private:
     bool ssao_ready_ = false, ssao_frame_ = false;
     bool load_ssao(Assets& assets, std::string& error);
     VkShaderEXT task_prep_ = VK_NULL_HANDLE;   // (shaders/task_prep.comp: a foliage draw's task header from its draw list's record)
+    VkShaderEXT list_sort_ = VK_NULL_HANDLE;   // (ZOO-ONLY, slice 55: shaders/list_sort.comp, the foliage lists sorted before the draws)
+    VkShaderEXT slot_sum_ = VK_NULL_HANDLE;   // (ZOO-ONLY, slice 55: shaders/slot_sum.comp, the analyses' float adds summed in order)
     Foliage* foliage_ = nullptr;
     Program shadow_merge_;
     bool shadow_frame_ = false;   // (while recording: the mask is drawn, the colour pass binds it)
@@ -258,6 +284,19 @@ private:
     int fog_src_id_ = -1;
     bool fog_ready_ = false, fog_frame_ = false;
     std::string fog_why_;
+    // (slice 54: the DrawPass 3 vfx (set_vfx): per draw its program, its textures' pool ids and samplers, its mesh's place
+    // in vfx_mesh_ (positions, uvs, indices))
+    struct VfxGpu {
+        VfxDraw d;
+        Program prog;
+        std::vector<std::pair<int, uint32_t>> fs_tex;   // (location, pool handle)
+        VkDeviceSize pos_off = 0, uv_off = 0, idx_off = 0;
+    };
+    std::vector<VfxGpu> vfx_;
+    std::vector<std::pair<int, Image>> vfx_images_;   // (pool id, image)
+    Buffer vfx_mesh_{};
+    VkImageView fog_pre_view_[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
+    uint32_t vfx_drawn_ = 0;
     bool load_fog(Assets& assets, std::string& error);
     // (the fog object's per-view targets, frame-passes.md M27i / M27j (slice 32): pass_fog_prepass_depth 0x8028a7f0's
     // " Depth For FogPrePass " (fog_water_depth_, 1920 D32F, cleared 1.0: the composite's cWaterDepth) and pass_fog_water
@@ -337,7 +376,8 @@ public:
     /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), or with the static
     /// depth shadow its coarse map (2, D32F), or a cascade layer (3 + i, D16, two bytes a texel), read back
     bool read_shadow(int which, PostImage& out, std::string& error);
-    /// The foliage tie mark, a check aid of the zoo's scene checks only (docs/graphics/zoo.md slice 46). When on, a frame
+    /// The foliage tie mark, a diagnostic of the zoo's scene mode only (--tie-mark; docs/graphics/zoo.md slices 46, 55: no
+    /// longer part of the checks, which are exact since the foliage lists are sorted). When on, a frame
     /// that drew foliage replays its foliage colour draws (the same programs, banks and indirect headers) once more after
     /// their own rendering into a target of the mark's own: a D32 + S8 image holding a copy of the colour pass's depth,
     /// depth test EQUAL without writes (as the colour programs test), stencil INCREMENT_AND_CLAMP on pass. Per pixel the
@@ -350,11 +390,6 @@ public:
     /// and MAX into another: per pixel 1 where they differ in a channel, i.e. where two foliage fragments that both pass
     /// give different colours, so that the order of the draws decides the pixel; else 0
     const std::vector<uint8_t>& tie_colour() const { return tie_colour_; }
-    /// The footprint of the tie pixels through the passes after the colour pass (the fog, depth of field, bloom, SMAA):
-    /// with set_tie_patch(0 / 1) the next frames write each tie pixel of the last mark frame with its least (0) or
-    /// greatest (1) colour at the end of the foliage's colour rendering (a 1x1 clear each, check frames only);
-    /// -1 turns it off. Comparing the two patched frames' presented images gives the pixels the tie pixels reach
-    void set_tie_patch(int which);
 private:
     bool tie_mark_ = false, tie_mark_frame_ = false;
     Image mark_ds_, mark_lo_, mark_hi_;
@@ -362,9 +397,6 @@ private:
     // (the depth copy (4 bytes a texel), then the stencil (1), then the replays' least and greatest colours (8 + 8))
     Buffer mark_buf_;
     std::vector<uint8_t> tie_counts_, tie_colour_;
-    std::vector<uint32_t> tie_px_;              // (the last mark frame's tie pixels, y * width + x)
-    std::vector<uint64_t> tie_lo_, tie_hi_;     // (their least and greatest colours, RGBA16F)
-    int tie_patch_ = -1;
     bool make_tie_mark(std::string& error);
 };
 

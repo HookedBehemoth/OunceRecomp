@@ -1,0 +1,139 @@
+// The zoo's foliage list sort (docs/graphics/zoo.md slice 55; ZOO-ONLY, the game has no such pass). The game's foliage
+// lists that the draws read are filled by atomic appends (a subgroup's ballot count added to the list's count), and the
+// zoo's task step places a task workgroup's mesh workgroups in its map the same way, so the order the draws read them in
+// changes from run to run, and with it the colour at the pixels where two foliage fragments pass the EQUAL depth test.
+// Between the appends and the draws this pass sorts each such list by a key that is total and does not depend on the
+// append order (renderer.cpp foliage_sort, foliage.cpp sort_specs): the value itself (a draw list's cells, a task map's
+// task << 8 | index), or the record a value indexes, compared word by word. Counts are never written. Every read and write
+// is held to the element count clamped to the list's capacity (`cap`), records to `rcap`.
+//
+// One dispatch is one step (`op`):
+//   0  global compare-exchange step of the bitonic network (the variant that sorts ascending only: a "flip" step at block
+//      size h when d == 0, else a "disperse" step at distance d), so a count that is no power of two needs no padding
+//   1  the steps a 512-element block holds, in shared memory: d == 0 the whole network up to h = 512, else the disperse
+//      steps d = 256 .. 1 of block size h
+//   2  arr[i] = i (a permutation to sort records through)
+//   3  gather: tmp[i] = recs[arr[i]] (stride words), inv[arr[i]] = i
+//   4  recs[i] = tmp[i]
+//   5  an index array through inv: arr[i] = inv[arr[i]] where arr[i] < the records' count (count2)
+//   6  a record word that holds an index into the same records (word `skip`): through inv where < count
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+layout(local_size_x = 256) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words { uint w[]; };
+
+layout(push_constant) uniform P {
+    Words count;    // (the element count word)
+    Words limit;    // (a second count word the readers clamp to; 0: none)
+    Words arr;      // (the u32 elements; with hdr: unused)
+    Words hdr;      // (non-zero: a task header, whose words 4-5 hold the map's address (the elements))
+    Words recs;     // (records: the key of an element (key 1), the records gathered (ops 3, 4, 6))
+    Words tmp;      // (scratch records (op 3, 4))
+    Words inv;      // (scratch: the inverse permutation (ops 3, 5, 6))
+    Words count2;   // (op 5: the records' count word)
+    Words limit2;   // (op 5: the records' second count word; 0: none)
+    uint cap;       // (the elements' capacity)
+    uint cap2;      // (op 5: the records' capacity)
+    uint op;
+    uint stride;    // (a record's words; 0: the key is the element's value)
+    uint skip;      // (a record word left out of the key (0xffffffff: none); op 6: the word remapped)
+    uint h, d;      // (ops 0 / 1: the step)
+    uint rcap;      // (the records' capacity: an element at or past it compares by value, after every record)
+} p;
+
+shared uint s[512];
+
+uint n_of() {
+    uint n = min(p.count.w[0], p.cap);
+    if (uint64_t(p.limit) != 0ul) n = min(n, p.limit.w[0]);
+    return n;
+}
+Words elems() {
+    if (uint64_t(p.hdr) == 0ul) return p.arr;
+    return Words(uint64_t(p.hdr.w[4]) | (uint64_t(p.hdr.w[5]) << 32));
+}
+// (a < b as keys)
+bool less(uint a, uint b) {
+    if (p.stride == 0u || a >= p.rcap || b >= p.rcap) {
+        const bool ra = p.stride != 0u && a < p.rcap, rb = p.stride != 0u && b < p.rcap;
+        if (ra != rb) return ra;   // (a record before an out-of-range index)
+        return a < b;
+    }
+    const uint ba = a * p.stride, bb = b * p.stride;
+    for (uint k = 0u; k < p.stride; k++) {
+        if (k == p.skip) continue;
+        const uint x = p.recs.w[ba + k], y = p.recs.w[bb + k];
+        if (x != y) return x < y;
+    }
+    return false;
+}
+
+void main() {
+    const uint n = n_of();
+    const uint g = gl_GlobalInvocationID.x;
+    if (p.op == 0u) {
+        uint i, l;
+        if (p.d == 0u) {   // (flip at block size h: i in a block's lower half, its mirror)
+            const uint half_h = p.h >> 1;
+            i = (g / half_h) * p.h + g % half_h;
+            l = i ^ (p.h - 1u);
+        } else {
+            i = (g / p.d) * (p.d << 1) + g % p.d;
+            l = i + p.d;
+        }
+        if (l >= n) return;   // (i < l)
+        Words e = elems();
+        const uint x = e.w[i], y = e.w[l];
+        if (less(y, x)) e.w[i] = y, e.w[l] = x;
+        return;
+    }
+    if (p.op == 1u) {
+        const uint t = gl_LocalInvocationID.x, base = gl_WorkGroupID.x * 512u;
+        if (base >= n) return;   // (the whole workgroup: no barrier is reached)
+        Words e = elems();
+        const uint m = min(512u, n - base);
+        for (uint k = t; k < 512u; k += 256u) s[k] = k < m ? e.w[base + k] : 0u;
+        barrier();
+        // (d == 0: block sizes 2 .. 512, each a flip and its disperse steps; else (h > 512) the disperse steps 256 .. 1)
+        const uint h1 = p.d == 0u ? 512u : 1u;
+        for (uint hh = 2u; hh <= h1; hh <<= 1) {
+            const uint half_h = hh >> 1, i = (t / half_h) * hh + t % half_h, l = i ^ (hh - 1u);
+            if (l < m && less(s[l], s[i])) { const uint x = s[i]; s[i] = s[l], s[l] = x; }
+            barrier();
+            for (uint dd = hh >> 2; dd > 0u; dd >>= 1) {
+                const uint i2 = (t / dd) * (dd << 1) + t % dd, l2 = i2 + dd;
+                if (l2 < m && less(s[l2], s[i2])) { const uint x = s[i2]; s[i2] = s[l2], s[l2] = x; }
+                barrier();
+            }
+        }
+        if (p.d != 0u)
+            for (uint dd = 256u; dd > 0u; dd >>= 1) {
+                const uint i2 = (t / dd) * (dd << 1) + t % dd, l2 = i2 + dd;
+                if (l2 < m && less(s[l2], s[i2])) { const uint x = s[i2]; s[i2] = s[l2], s[l2] = x; }
+                barrier();
+            }
+        for (uint k = t; k < m; k += 256u) e.w[base + k] = s[k];
+        return;
+    }
+    if (g >= n) return;
+    if (p.op == 2u) {
+        p.arr.w[g] = g;
+    } else if (p.op == 3u) {
+        const uint j = p.arr.w[g];
+        if (j >= n) return;
+        for (uint k = 0u; k < p.stride; k++) p.tmp.w[g * p.stride + k] = p.recs.w[j * p.stride + k];
+        p.inv.w[j] = g;
+    } else if (p.op == 4u) {
+        for (uint k = 0u; k < p.stride; k++) p.recs.w[g * p.stride + k] = p.tmp.w[g * p.stride + k];
+    } else if (p.op == 5u) {
+        uint nr = min(p.count2.w[0], p.cap2);
+        if (uint64_t(p.limit2) != 0ul) nr = min(nr, p.limit2.w[0]);
+        const uint v = p.arr.w[g];
+        if (v < nr) p.arr.w[g] = p.inv.w[v];
+    } else if (p.op == 6u) {
+        const uint v = p.recs.w[g * p.stride + p.skip];
+        if (v < n) p.recs.w[g * p.stride + p.skip] = p.inv.w[v];
+    }
+}

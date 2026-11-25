@@ -318,6 +318,13 @@ bool VfxFile::load(const Romfs& romfs, const std::string& file, std::string& err
                 rd.ztest = ch("RenderSettings/IsZBufferTestEnabled"), rd.zfunc = ch("RenderSettings/ZBufferTestPassType");
                 rd.zwrite = ch("RenderSettings/IsZBufferWriteEnabled"), rd.surface = ch("DisplaySurfaceType/DisplaySurfaceType");
                 rd.draw_pass = ch("DrawPass/DrawPass"), rd.rendering = ch("ParticleRenderingEnabled/IsParticleRenderingEnabled");
+                for (const auto& [sn0, g] : rd.textures) {
+                    (void)g;
+                    // (the format's argument is the sampler name + 0xd: past "NnVfx3Sampler" (13 characters), x27 + 0xd at 0x8128e9e8)
+                    const std::string sn = sn0.rfind("NnVfx3Sampler", 0) == 0 ? sn0.substr(13) : sn0;
+                    rd.sampler.push_back({ch((sn + "/WrapTypeU").c_str()), ch((sn + "/WrapTypeV").c_str()), ch((sn + "/WrapTypeW").c_str()),
+                                          ch((sn + "/FilterType").c_str())});
+                }
                 e.renderers.push_back(std::move(rd));
             }
             es.emitters.push_back(std::move(e));
@@ -339,13 +346,23 @@ bool VfxFile::load(const Romfs& romfs, const std::string& file, std::string& err
             break;
         }
     }
-    for (uint64_t p : inline_arr(root_at + 0x90)) meshes.emplace_back(r.s(p), p);
+    for (uint64_t p : inline_arr(root_at + 0x90)) {
+        // (the record's +0x08 points at a pooled-string field: the GUID string the renderers' ParticleMesh names)
+        std::string g = r.s(p);
+        if (g.empty() && r.q(p + 8)) g = r.s(r.q(p + 8));
+        meshes.emplace_back(g, p);
+    }
     return true;
 }
 
 std::vector<StageBinary> VfxFile::draw_stages(uint32_t variation, std::string& why) const {
     if (!draw.bnsh || draw.bnsh + draw.size > bin.size()) return why = "no draw shader container", std::vector<StageBinary>{};
     return bnsh_variation_stages((const uint8_t*)bin.data() + draw.bnsh, draw.size, variation, why);
+}
+
+std::vector<std::pair<std::string, int>> VfxFile::draw_reflection(uint32_t variation, int stage, int kind) const {
+    if (!draw.bnsh || draw.bnsh + draw.size > bin.size()) return {};
+    return bnsh_reflection((const uint8_t*)bin.data() + draw.bnsh, draw.size, variation, stage, kind);
 }
 
 bool VfxFile::mesh(const std::string& guid, VfxMesh& out, std::string& why) const {
@@ -384,7 +401,9 @@ bool VfxFile::mesh(const std::string& guid, VfxMesh& out, std::string& why) cons
         }
         return true;
     }
-    return why = "mesh " + guid + ": not in the file", false;
+    std::string have;
+    for (const auto& [g, at] : meshes) have += " \"" + g + "\"";
+    return why = "mesh " + guid + ": not in the file (it has" + have + ")", false;
 }
 
 int VfxFile::draw_variation(uint64_t value) const {
@@ -664,6 +683,11 @@ void vfx_dump(const VfxFile& f, std::FILE* out) {
     std::fprintf(out, "vfx %s: PtclBin %zu bytes, %zu textures, draw BNSH 0x%llx (%zu keys), compute BNSH 0x%llx (%zu keys), %zu meshes\n",
                  f.name.c_str(), f.bin.size(), f.textures.size(), (unsigned long long)f.draw.bnsh, f.draw.index.size(),
                  (unsigned long long)f.compute.bnsh, f.compute.index.size(), f.meshes.size());
+    for (const auto& [g, at] : f.meshes) {
+        std::fprintf(out, "  mesh \"%s\" at 0x%llx:", g.c_str(), (unsigned long long)at);
+        for (uint64_t o = 0; o < 0x38 && at + o + 8 <= f.bin.size(); o += 8) std::fprintf(out, " %016llx", (unsigned long long)l64((const uint8_t*)f.bin.data(), at + o));
+        std::fprintf(out, "\n");
+    }
     for (const VfxEset& es : f.esets) {
         std::fprintf(out, "  eset %s: %zu emitters\n", es.name.c_str(), es.emitters.size());
         for (const VfxEmitter& e : es.emitters) {
@@ -679,9 +703,12 @@ void vfx_dump(const VfxFile& f, std::FILE* out) {
                     if (vi >= 0)   // (the stages' code keys, as the drawlog prints them: compare with a capture's "codes")
                         for (const StageBinary& sb : f.draw_stages((uint32_t)vi, w)) std::fprintf(out, " %s%016llx", sb.nvn_stage == 0 ? "vs " : sb.nvn_stage == 1 ? "fs " : "? ", (unsigned long long)stage_key(sb));
                 }
-                for (const auto& [n, g] : rd.textures) {
+                for (size_t ti = 0; ti < rd.textures.size(); ti++) {
+                    const auto& [n, g] = rd.textures[ti];
                     const auto it = f.textures.find(g);
                     std::fprintf(out, " %s=%s", n.c_str(), it == f.textures.end() ? g.c_str() : it->second.c_str());
+                    if (ti < rd.sampler.size())
+                        std::fprintf(out, " (wrap %d/%d/%d filter %d)", rd.sampler[ti][0], rd.sampler[ti][1], rd.sampler[ti][2], rd.sampler[ti][3]);
                 }
                 if (!rd.mesh.empty()) std::fprintf(out, " mesh %s", rd.mesh.c_str());
                 std::fprintf(out, "\n");

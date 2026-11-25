@@ -43,6 +43,7 @@
 #include "render/select.h"
 #include "render/translate.h"
 #include "render/vfx.h"
+#include "render/vfx_stopgap.h"
 
 namespace {
 
@@ -91,9 +92,10 @@ bool g_volume_fog = true;
 bool g_terrain = true;
 // (--no-foliage, scene mode: the map's foliage (docs/graphics/foliage.md; zoo/render/foliage.h) not run, as before slice 25)
 bool g_foliage = true;
-// (--no-tie-mark, scene mode: the foliage tie mark (Renderer::set_tie_mark, a check aid: docs/graphics/zoo.md slice 46) not
-// run; its pixels are then compared like any other)
-bool g_tie_mark = true;
+// (--tie-mark, scene mode: the foliage tie mark (Renderer::set_tie_mark; docs/graphics/zoo.md slices 46, 55) run and
+// written to <out>/scene_NAME_ties.png: the pixels where two passing foliage fragments differ in colour, i.e. where the
+// foliage lists' order decides the pixel. A diagnostic only: the checks are exact)
+bool g_tie_mark = false;
 // (--no-env-cube, scene mode: the env cube (ambient-probe.md 2.0, slice 37) not run: the probe cube black, +0x80.. zero)
 bool g_env_cube = true;
 // (--scene-only PREFIX, repeatable, scene mode: only the placed actors whose name starts with one of them (an A/B test))
@@ -257,7 +259,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--no-probes] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--no-probes] [--dump-depth] [--tie-mark]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -964,7 +966,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     std::vector<hr::DrawRecord> recs;
     bool ok = true;
     const auto t1 = clk::now();
-    std::vector<uint8_t> ties[2], tiec[2];   // (per frame the tie mark's counts and colour ties, when it ran)
+    std::vector<uint8_t> ties[2], tiec[2];   // (per frame the tie mark's counts and colour ties, when it ran (--tie-mark))
     renderer.set_tie_mark(g_tie_mark);
     for (int f = 0; f < 2 && ok; f++) {
         ok = renderer.render(inst, scene, fs, error, dump && f == 1 ? &recs : nullptr) && renderer.present(tm, shot[f], error);
@@ -985,25 +987,10 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         if (const char* path = std::getenv("ZOO_FOLIAGE_DUMP")) {   // (a debugging aid: the fixed buffer as the last frame left it)
             if (FILE* f = std::fopen(path, "wb")) std::fwrite(foliage.fixed.map, 1, foliage.fixed.size, f), std::fclose(f);
             for (const auto& k : foliage.kinds)
-                std::printf("scene %s: foliage dump %s: %s list %#x header %#x task header %#x pool %#x\n", name.c_str(), path, k->name.c_str(),
-                            foliage.list_at[k->type], foliage.header_at[k->type], k->task_header, k->task_pool);
-        }
-    }
-    // (the tie pixels' footprint (Renderer::set_tie_patch): two check frames after the scene's two, each tie pixel written
-    // with its least then its greatest colour after the foliage's colour rendering; where their presented images differ
-    // the order of the foliage draws reaches. Not with --dump-bloom, whose targets show the scene's last frame)
-    hr::Presented patched[2];
-    bool foot = false;
-    if (ok && std::any_of(tiec[1].begin(), tiec[1].end(), [](uint8_t v) { return v != 0; })) {
-        if (g_dump_bloom) std::printf("scene %s: foliage tie footprint not measured (--dump-bloom): only the tie pixels are left out\n", name.c_str());
-        else {
-            hr::FrameStats pfs;
-            for (int v = 0; v < 2 && ok; v++) {
-                renderer.set_tie_patch(v);
-                ok = renderer.render(inst, scene, pfs, error) && renderer.present(tm, patched[v], error);
-            }
-            renderer.set_tie_patch(-1);
-            foot = ok;
+                std::printf("scene %s: foliage dump %s: %s list %#x header %#x task headers %#x %#x %#x %#x pools %#x %#x %#x %#x\n", name.c_str(), path,
+                            k->name.c_str(), foliage.list_at[k->type], foliage.header_at[k->type], k->task_header[0], k->task_header[1], k->task_header[2],
+                            k->task_header[3], k->task_pool[0], k->task_pool[1], k->task_pool[2], k->task_pool[3]);
+            for (const auto& b : foliage.bufs) std::printf("scene %s: foliage dump buffer %s at %#x (%#x bytes)\n", name.c_str(), b.name.c_str(), b.off, b.bytes);
         }
     }
     renderer.set_foliage(nullptr);
@@ -1025,7 +1012,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     if (!ok) return std::printf("scene %s: FAIL render: %s\n", name.c_str(), error.c_str()), 1;
     if (renderer.sky_ran()) {
         const float* r = renderer.sky_record();
-        std::printf("zoo: sky: W5 baked, sky_analyze's SH: L0 (%.6f, %.6f, %.6f) L1y (%.6f, %.6f, %.6f) L1z (%.6f, %.6f, %.6f) L1x (%.6f, %.6f, %.6f)\n", r[0], r[1],
+        std::printf("zoo: sky: W5 baked, sky_analyze's SH: L0 (%.9g, %.9g, %.9g) L1y (%.9g, %.9g, %.9g) L1z (%.9g, %.9g, %.9g) L1x (%.9g, %.9g, %.9g)\n", r[0], r[1],
                     r[2], r[4], r[5], r[6], r[8], r[9], r[10], r[12], r[13], r[14]);
     } else {
         std::string why;
@@ -1034,7 +1021,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     if (renderer.cube_ran()) {
         const float* r = renderer.cube_record();
         const uint32_t* n = renderer.cube_face_draws();
-        std::printf("zoo: env cube: six faces (draws %u %u %u %u %u %u), mips, copy, analyze: gsys_user1 +0x80 (%.6f, %.6f, %.6f) lum %.6f\n", n[0], n[1],
+        std::printf("zoo: env cube: six faces (draws %u %u %u %u %u %u), mips, copy, analyze: gsys_user1 +0x80 (%.9g, %.9g, %.9g) lum %.9g\n", n[0], n[1],
                     n[2], n[3], n[4], n[5], r[0], r[1], r[2], r[3]);
         const uint32_t *k = renderer.cube_face_kept(), *c = renderer.cube_face_culled();
         std::printf("zoo: env cube: cull, instances kept / culled per face: %u/%u %u/%u %u/%u %u/%u %u/%u %u/%u\n", k[0], c[0], k[1], c[1], k[2], c[2],
@@ -1081,6 +1068,11 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             for (int k = 0; k < 5; k++)
                 if (!write_post(renderer, 300 + k, outdir + "/bloom/" + kWater[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         }
+        if (renderer.fog_ran()) {   // (the fog pre-pass pair (DrawPass 3's vfx target), BeforeWater / AfterWater)
+            std::printf("zoo: vfx drawn %u\n", renderer.vfx_drawn());
+            for (int k = 0; k < 2; k++)
+                if (!write_post(renderer, 10 + k, outdir + "/bloom/" + (k ? "fog_pre_after" : "fog_pre_before") + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+        }
         if (renderer.fog_ran()) {   // (the volume fog's volumes: set A, set B, the light probe, HalfInfo)
             static const char* const kFog[10] = {"fog_add_a", "fog_mul_a", "fog_shadow_a", "fog_add_b", "fog_mul_b", "fog_shadow_b",
                                                  "fog_probe", "fog_probe_raw", "fog_half_raw", "fog_half"};
@@ -1102,63 +1094,34 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     const std::string gpath = goldens + "/scene_" + name + ".png";
     std::vector<uint8_t> golden;
     uint32_t gw = 0, gh = 0;
-    // (what may differ run to run, as in the game (docs/graphics/zoo.md slice 46):
-    // - the foliage tie pixels: the foliage's instance lists are appended with atomics, so their draw order varies, and
-    //   the colour programs test EQUAL against the prepass depth: where two passing foliage fragments give different
-    //   colours, the last drawn shows. The tie mark (Renderer::set_tie_mark) gives exactly those pixels (>= 2 passing
-    //   fragments whose least and greatest colours differ), and the two patched check frames their footprint through the
-    //   passes after the colour pass (mostly the bloom's); both are left out of both comparisons.
-    // - one level anywhere when the sky's sky_analyze or the env cube's analyze ran: they add with float atomics, so the
-    //   ambient they feed varies in its last bits.
-    // Every other pixel must match exactly; a pixel counts as differing in any of its four bytes)
-    const bool analyze = renderer.sky_ran() || renderer.cube_ran();
-    std::vector<uint8_t> tie_px;   // (1: a tie pixel in either frame; 2: in the tie pixels' footprint)
-    if (!ties[1].empty()) {
-        tie_px = tiec[1];
-        if (tiec[0].size() == tie_px.size())
-            for (size_t i = 0; i < tie_px.size(); i++) tie_px[i] |= tiec[0][i];
-        size_t n1 = 0, n2 = 0, nt = 0, nf = 0, nf1 = 0;
-        if (foot && patched[0].rgba.size() == frame.size() && patched[1].rgba.size() == frame.size())
-            for (size_t i = 0; i < tie_px.size(); i++) {
-                int m = 0;
-                for (int c = 0; c < 4; c++) m = std::max(m, std::abs((int)patched[0].rgba[i * 4 + c] - (int)patched[1].rgba[i * 4 + c]));
-                if (m && !tie_px[i]) tie_px[i] = 2, nf++, nf1 += m > 1;
-            }
-        for (size_t i = 0; i < ties[1].size(); i++) n1 += ties[1][i] >= 1, n2 += ties[1][i] >= 2, nt += tie_px[i] == 1;
-        const double all = (double)target.width * target.height;
-        std::printf("scene %s: foliage tie mark: %zu tie pixels and %zu of their footprint (%zu of them by more than one level) left out of the checks, "
-                    "%zu in all (%.3f%% of the frame); %zu pixels with >= 2 passing foliage fragments, %zu with >= 1; the frames' marks %s (hash %016llx)\n",
-                    name.c_str(), nt, nf, nf1, nt + nf, 100.0 * (nt + nf) / all, n2, n1, ties[0] == ties[1] && tiec[0] == tiec[1] ? "agree" : "DIFFER",
-                    (unsigned long long)fnv(tie_px));
-        // (<out>/scene_NAME_ties.png: the tie pixels white, their footprint red, the other pixels with >= 2 passing fragments
-        // grey, with one dark grey)
-        std::vector<uint8_t> vis(tie_px.size() * 4, 255);
-        for (size_t i = 0; i < tie_px.size(); i++) {
-            const uint8_t g = tie_px[i] == 1 ? 255 : ties[1][i] >= 2 ? 128 : ties[1][i] ? 48 : 0;
-            vis[i * 4] = tie_px[i] == 2 ? 255 : g, vis[i * 4 + 1] = vis[i * 4 + 2] = tie_px[i] == 2 ? 0 : g;
-        }
+    // (the checks are exact: the two frames, and the frame against the golden, must match in every byte. What made
+    // them vary run to run is ordered by zoo-only passes (docs/graphics/zoo.md slice 55): the foliage lists' atomic
+    // appends sorted (list_sort.comp), the analyses' float atomic adds summed in subgroup order (slot_sum.comp))
+    if (!ties[1].empty()) {   // (--tie-mark: where the foliage lists' order decides the pixel; not part of the checks)
+        size_t n1 = 0, n2 = 0, nt = 0;
+        for (size_t i = 0; i < ties[1].size(); i++) n1 += ties[1][i] >= 1, n2 += ties[1][i] >= 2, nt += tiec[1][i] != 0;
+        std::printf("scene %s: foliage tie mark: %zu tie pixels (%.3f%% of the frame), %zu pixels with >= 2 passing foliage fragments, %zu with >= 1; "
+                    "the frames' marks %s\n",
+                    name.c_str(), nt, 100.0 * nt / ((double)target.width * target.height), n2, n1, ties[0] == ties[1] && tiec[0] == tiec[1] ? "agree" : "DIFFER");
+        // (<out>/scene_NAME_ties.png: the tie pixels white, the other pixels with >= 2 passing fragments grey, with one dark grey)
+        std::vector<uint8_t> vis(ties[1].size() * 4, 255);
+        for (size_t i = 0; i < ties[1].size(); i++) vis[i * 4] = vis[i * 4 + 1] = vis[i * 4 + 2] = tiec[1][i] ? 255 : ties[1][i] >= 2 ? 128 : ties[1][i] ? 48 : 0;
         zoo::png_write(outdir + "/scene_" + name + "_ties.png", target.width, target.height, vis);
-    } else if (fs.foliage_draws)
-        std::printf("scene %s: foliage tie mark: not run (--no-tie-mark): foliage pixels are compared like the rest\n", name.c_str());
-    std::printf("scene %s: one-level allowance %s\n", name.c_str(), analyze ? "on (sky_analyze / the env cube's analyze ran)" : "off (no analyze ran)");
-    // (x against y: the pixels inside the mark, the pixels within one level, the pixels over; the first one over)
+    }
+    // (x against y: the pixels that differ in any byte; the first one)
     auto same = [&](const char* what, const std::vector<uint8_t>& x, const std::vector<uint8_t>& y) {
         if (x.size() != y.size()) return std::printf("scene %s: %s: sizes differ\n", name.c_str(), what), false;
-        size_t masked = 0, one = 0, over = 0, first = SIZE_MAX;
+        size_t over = 0, one = 0, first = SIZE_MAX;
         int worst = 0;
         for (size_t i = 0, p = 0; i < x.size(); i += 4, p++) {
             int m = 0;
             for (int c = 0; c < 4; c++) m = std::max(m, std::abs((int)x[i + c] - (int)y[i + c]));
             if (!m) continue;
-            if (p < tie_px.size() && tie_px[p]) masked++;
-            else if (m == 1 && analyze) one++;
-            else {
-                over++, worst = std::max(worst, m);
-                if (first == SIZE_MAX) first = p;
-            }
+            over++, one += m == 1, worst = std::max(worst, m);
+            if (first == SIZE_MAX) first = p;
         }
-        std::printf("scene %s: %s: %zu marked pixels differ (left out), %zu others by one level, %zu over", name.c_str(), what, masked, one, over);
-        if (over) std::printf(" (worst %d levels; first at x %zu y %zu)", worst, first % target.width, first / target.width);
+        std::printf("scene %s: %s: %zu pixels differ", name.c_str(), what, over);
+        if (over) std::printf(" (%zu by one level; worst %d levels; first at x %zu y %zu)", one, worst, first % target.width, first / target.width);
         std::printf("\n");
         return over == 0;
     };
@@ -1243,7 +1206,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-volume-fog") g_volume_fog = false;
         else if (a == "--no-terrain") g_terrain = false;
         else if (a == "--no-foliage") g_foliage = false;
-        else if (a == "--no-tie-mark") g_tie_mark = false;
+        else if (a == "--tie-mark") g_tie_mark = true;
         else if (a == "--dump-depth") g_dump_depth = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {
@@ -1317,6 +1280,12 @@ int main(int argc, char** argv) {
     const bool sheets = all_sheets || !sheet_name.empty();
     if (sheets) target.width = 1280, target.height = 720;   // (the sheets' cells, shown 1:1)
     zoo::SceneDesc desc;
+    struct SortedVfx {
+        float key;
+        int tie, made, order;
+        hr::VfxDraw d;
+    };
+    std::vector<SortedVfx> vfx_draws;
     if (!scene_name.empty()) {
         // (the description: games/oot/zoo/<name>.toml or a sample, games/oot/zoo/samples/<name>.toml)
         const std::string path = zoo::scene_path(scene_name);
@@ -1386,18 +1355,95 @@ int main(int argc, char** argv) {
                 if (!d3 || !desc.s.have_camera) continue;
                 std::string cw;
                 const bool in = hr::vfx_eset_in_view(es, p.world, cv, &cw);
-                std::printf("zoo: vfx   eset %s: %d DrawPass 3 emitters, %s (%s)\n", es.name.c_str(), d3, in ? "drawn" : "culled", cw.c_str());
-                if (!in || !bf) continue;
+                const hr::VfxChannel* so = es.find("EmitterSetRenderSettings/SortingOffset");
+                std::printf("zoo: vfx   eset %s: %d DrawPass 3 emitters, %s (%s); SortingOffset %g%s\n", es.name.c_str(), d3, in ? "drawn" : "culled", cw.c_str(),
+                            so ? so->f[0] : 0.0f, so ? (so->constant ? "" : " (not constant)") : " (absent)");
+                if (!in) continue;
+                // (the draw list's key, f_8027ce80 (0x8027cf04..0x8027cf30): dot(eset +0xa0 .xyz, c13 +0x60..+0x68) + c13 +0x6c
+                // + [eset +0x50] (EmitterSetRenderSettings/SortingOffset, bound by vfx_eset_init 0x8126fe64) + eset +0x28,
+                // then min(key, 0); f_8027ce10 sorts the list ascending (std::sort, f_812afcc0) and vfx_draw_method draws it.
+                // eset +0xa0 is the eset matrix's fourth row (I: 0, 0, 0 for the zoo's affine matrices; a translation there
+                // would order the HF capture's esets otherwise); c13 +0x6c is 0 (the view's row 3, column 2); eset +0x28:
+                // writer not traced, 0)
+                const float key = std::min(so ? so->f[0] : 0.0f, 0.0f);
+                int order = 0;
                 for (const hr::VfxEmitter& e : es.emitters) {
                     bool is3 = false;
-                    for (const hr::VfxRenderer& r : e.renderers) is3 |= r.draw_pass == 3;
+                    const hr::VfxRenderer* rd3 = nullptr;
+                    for (const hr::VfxRenderer& r : e.renderers)
+                        if (r.draw_pass == 3) is3 = true, rd3 = &r;
                     if (!is3) continue;
                     hr::VfxDrawBlocks b;
                     std::string bw;
                     if (!hr::vfx_single_particle_blocks(e, hr::vfx_single_particle(e), p.world, vfx_time, c14_1c0, b, bw)) {
-                        std::fprintf(bf, "skip %s/%s/%s %s\n", p.actor.c_str(), es.name.c_str(), e.name.c_str(), bw.c_str());
+                        if (bf) std::fprintf(bf, "skip %s/%s/%s %s\n", p.actor.c_str(), es.name.c_str(), e.name.c_str(), bw.c_str());
                         continue;
                     }
+                    if (!bf && rd3) {
+                        hr::VfxDraw d;
+                        d.name = p.actor + "/" + es.name + "/" + e.name;
+                        int vi = -1;
+                        for (const auto& [vn, vv] : rd3->variations)
+                            if (vn == "_0") vi = f.draw_variation(vv);
+                        std::string sw;
+                        const std::vector<hr::StageBinary> st = vi >= 0 ? f.draw_stages((uint32_t)vi, sw) : std::vector<hr::StageBinary>{};
+                        for (const hr::StageBinary& x : st) {
+                            if (x.nvn_stage == 0) d.vs_control.assign(x.control, x.control + x.control_size), d.vs_code.assign(x.code, x.code + x.code_size);
+                            if (x.nvn_stage == 1) d.fs_control.assign(x.control, x.control + x.control_size), d.fs_code.assign(x.code, x.code + x.code_size);
+                        }
+                        if (d.vs_code.empty() || d.fs_code.empty()) {
+                            std::printf("zoo: vfx %s: no draw stages (%s)\n", d.name.c_str(), sw.c_str());
+                            continue;
+                        }
+                        d.vs_in = f.draw_reflection((uint32_t)vi, 0, 0), d.vs_smp = f.draw_reflection((uint32_t)vi, 0, 2);
+                        d.vs_cb = f.draw_reflection((uint32_t)vi, 0, 3), d.vs_ss = f.draw_reflection((uint32_t)vi, 0, 4);
+                        d.fs_smp = f.draw_reflection((uint32_t)vi, 4, 2), d.fs_cb = f.draw_reflection((uint32_t)vi, 4, 3);
+                        d.c14 = b.c14, d.instance = b.instance, d.records = b.records, d.live = b.live;
+                        d.u7.assign((const uint8_t*)hr::kVfxU7Stopgap, (const uint8_t*)hr::kVfxU7Stopgap + sizeof hr::kVfxU7Stopgap);
+                        for (size_t ti = 0; ti < rd3->textures.size(); ti++) {
+                            hr::VfxDraw::Tex t;
+                            t.sampler = rd3->textures[ti].first;
+                            const auto it = f.textures.find(rd3->textures[ti].second);
+                            if (it == f.textures.end()) continue;
+                            t.stored = it->second;
+                            if (ti < rd3->sampler.size())
+                                for (int k = 0; k < 3; k++) t.wrap[k] = rd3->sampler[ti][k] >= 0 ? rd3->sampler[ti][k] : 1;
+                            if (ti < rd3->sampler.size()) t.filter = rd3->sampler[ti][3] >= 0 ? rd3->sampler[ti][3] : 0;
+                            d.textures.push_back(t);
+                        }
+                        if (!rd3->mesh.empty()) {
+                            hr::VfxMesh m;
+                            std::string mw;
+                            if (!f.mesh(rd3->mesh, m, mw)) {
+                                std::printf("zoo: vfx %s: %s\n", d.name.c_str(), mw.c_str());
+                                continue;
+                            }
+                            d.indices = m.indices, d.vertices = m.vertices;
+                            if (std::getenv("ZOO_VFX_MESH")) {
+                                uint32_t mx = 0;
+                                for (uint32_t ix : m.indices) mx = std::max(mx, ix);
+                                std::printf("zoo: vfx mesh %s: %zu indices (max %u), %u vertices, streams", d.name.c_str(), m.indices.size(), mx, (unsigned)m.vertices);
+                                for (const auto& [sn, sv] : m.streams) std::printf(" %s:%zu", sn.c_str(), sv.size());
+                                std::printf("\n");
+                            }
+                            d.position = m.streams["NnVfx3VertexAttrPosition0"], d.uv = m.streams["NnVfx3VertexAttrUv0"];
+                            if (d.position.size() != 3ull * m.vertices || d.uv.size() != 2ull * m.vertices) {
+                                std::printf("zoo: vfx %s: mesh streams not float3 / float2\n", d.name.c_str());
+                                continue;
+                            }
+                        }
+                        d.blend_type = rd3->blend_type, d.surface = rd3->surface, d.ztest = rd3->ztest, d.zfunc = rd3->zfunc, d.zwrite = rd3->zwrite;
+                        // (STOPGAP tie order: equal keys keep the game's list order, which is the order the esets entered
+                        // the system's group lists (a0+0x20, ranges a0+0x38; their creation is not modelled): the HF
+                        // capture's rt 44 order of the esets)
+                        static const char* const kTie[] = {"Env_Hyrule_Fog_HyruleCastle_00", "Env_HyruleField_Desert_Fog_00", "Env_Hyrule_Fog_ZoraArea_SubPrt_00",
+                                                           "Env_Hyrule_Fog_HyruleCastle_SubPrt_00", "Env_Hyrule_Fog_KokiriEntrance_00"};
+                        int tie = 100;
+                        for (int k = 0; k < 5; k++)
+                            if (es.name == kTie[k]) tie = k;
+                        vfx_draws.push_back({key, tie, (int)vfx_draws.size(), order++, std::move(d)});
+                    }
+                    if (!bf) continue;
                     auto hex = [&](const char* tag, const std::vector<uint8_t>& v, size_t n) {
                         std::fprintf(bf, " %s ", tag);
                         for (size_t i = 0; i < n && i < v.size(); i++) std::fprintf(bf, "%02x", v[i]);
@@ -1416,6 +1462,19 @@ int main(int argc, char** argv) {
     }
     if (!renderer.create(dev, target, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     if (!renderer.load_post(assets, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+    if (!vfx_draws.empty() && !std::getenv("ZOO_NO_VFX")) {   // (ZOO_NO_VFX: an A/B test without the DrawPass 3 draw)
+        // (the draw order: ascending key, then the stopgap tie order, then the eset's list order and the emitters' array
+        // order (vfx_draw 0x81270d60 draws an eset's emitters by a0+0xf0[i]))
+        std::stable_sort(vfx_draws.begin(), vfx_draws.end(), [](const SortedVfx& a, const SortedVfx& b) {
+            if (a.key != b.key) return a.key < b.key;
+            if (a.tie != b.tie) return a.tie < b.tie;
+            return a.made < b.made;
+        });
+        std::vector<hr::VfxDraw> ds;
+        for (SortedVfx& v : vfx_draws) std::printf("zoo: vfx draw %zu: %s (key %g)\n", ds.size(), v.d.name.c_str(), v.key), ds.push_back(std::move(v.d));
+        std::string vw;
+        if (!renderer.set_vfx(std::move(ds), assets, vw)) std::printf("zoo: vfx: %s\n", vw.c_str());
+    }
     const double device_ms = ms_since(t0);
     std::printf("zoo: assets %.0f ms, device + renderer %.0f ms (%s%s), target %ux%u\n", open_ms, device_ms, dev.props.deviceName,
                 validate ? ", validation on" : "", target.width, target.height);

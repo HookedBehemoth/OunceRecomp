@@ -77,11 +77,15 @@ private:
 /// variation 0x40 with its binary program at +0x10; the program's 11 stage slots at +8). data / n: the BNSH's bytes.
 /// The variation's stages (NVN order; empty with why set: not readable)
 std::vector<StageBinary> bnsh_variation_stages(const uint8_t* data, size_t n, uint32_t variation, std::string& why);
-/// The variation's vertex-stage inputs from its reflection (binary program +0x78, BNSH-relative: six stage records (vertex
-/// first), each with the dictionaries of inputs, outputs, samplers, uniform blocks and storage buffers at +0x00..+0x20 and
-/// the location array at +0x38, the inputs' locations first; tools/dump/bfsha.py, work/handover/tools/vfx_keys.py -r):
-/// (name, generic location); empty: none
-std::vector<std::pair<std::string, int>> bnsh_vertex_inputs(const uint8_t* data, size_t n, uint32_t variation);
+/// A variation's reflection (binary program +0x78, BNSH-relative: six stage records vs, hs, ds, gs, fs, cs, each with the
+/// dictionaries of inputs, outputs, samplers, uniform blocks and storage buffers at +0x00..+0x20, the first location
+/// index of outputs / samplers / blocks / storage at +0x28..+0x34 and the location array at +0x38;
+/// work/handover/tools/vfx_keys.py -r): (name, location) of one kind (0 inputs, 2 samplers, 3 uniform blocks, 4 storage)
+/// of one stage (0 vs .. 4 fs); empty: none
+std::vector<std::pair<std::string, int>> bnsh_reflection(const uint8_t* data, size_t n, uint32_t variation, int stage, int kind);
+inline std::vector<std::pair<std::string, int>> bnsh_vertex_inputs(const uint8_t* data, size_t n, uint32_t variation) {
+    return bnsh_reflection(data, n, variation, 0, 0);
+}
 
 class Bfsha {
 public:

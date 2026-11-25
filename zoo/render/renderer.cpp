@@ -13,6 +13,8 @@
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "layouts.h"
 #include "task_prep_spv.h"
+#include "list_sort_spv.h"
+#include "slot_sum_spv.h"
 #include "tonemap_spv.h"
 
 namespace hr {
@@ -23,6 +25,9 @@ constexpr VkDeviceSize kArena = 64u << 20;
 // (kept free at the arena's end: a bank read with a register offset (no bound in the translation) of up to 64 KB, or a
 // shader reading somewhat past the bytes given, stays inside the buffer even for the last allocation)
 constexpr VkDeviceSize kArenaTail = 1u << 20;
+// (ZOO-ONLY, slice 55: the slot of one subgroup's float adds (translate.h translate_compute ordered_adds); the analyses
+// add below gsys_user1 +0x90 (ambient-probe.md 1a / 1b), checked where the slots are summed)
+constexpr uint32_t kSlotBytes = 0x100;
 constexpr uint32_t kBank = 0x1000;   // (a driver bank's bytes: c0, c2)
 constexpr uint32_t kSsboTable[2] = {0x110, 0x510};   // (c0's storage-buffer table, by NVN stage: vertex, fragment)
 constexpr uint32_t kSsboTask = 0x670, kSsboMesh = 0x770;   // (and NVN's task (6) and mesh (7) stages)
@@ -102,22 +107,6 @@ struct Arena {
     }
 };
 
-/// An IEEE half as a float, exactly (subnormals, infinities and NaNs kept)
-float half_to_float(uint16_t h) {
-    const uint32_t s = (uint32_t)(h & 0x8000) << 16, e = (h >> 10) & 0x1f, m = h & 0x3ff;
-    float f;
-    if (e == 0) f = std::ldexp((float)m, -24);
-    else if (e == 31) {
-        const uint32_t u = 0x7f800000u | m << 13;
-        std::memcpy(&f, &u, 4);
-    } else f = std::ldexp((float)(m | 0x400), (int)e - 25);
-    uint32_t u;
-    std::memcpy(&u, &f, 4);
-    u |= s;
-    std::memcpy(&f, &u, 4);
-    return f;
-}
-
 void barrier(VkCommandBuffer cb, VkImage im, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src,
              VkAccessFlags2 src_a, VkPipelineStageFlags2 dst, VkAccessFlags2 dst_a) {
     VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
@@ -184,6 +173,7 @@ void bind_stages(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, con
             uint32_t used = 0;
             for (const auto& [b, u] : ts.cbufs)
                 if (b == bank) used = u;
+            if (used > bytes.size() && std::getenv("ZOO_SHORT_BLOCKS")) std::printf("zoo: short block: bank %u has 0x%zx bytes, the program reads 0x%x\n", bank, bytes.size(), used);
             Arena::A a = arena.alloc_shared(bytes, std::max<size_t>(bytes.size(), used));
             bank_addr[bank] = a.addr;
         }
@@ -384,7 +374,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         ci.mipLevels = 1, ci.arrayLayers = layers, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL, ci.usage = usage;
         return dev.make_image(ci, out);
     };
-    if (!image(t.color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, color_) ||
+    if (!image(t.color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, color_) ||
         !image(t.depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, depth_) ||
         !image(t.tonemapped, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, tonemapped_) ||
         !image(t.present, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, present_) ||
@@ -667,7 +657,11 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         if (dev.caps.mesh) {   // (the foliage's task prep step; push constants only)
             sci.codeSize = sizeof task_prep_spv, sci.pCode = task_prep_spv;
             if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &task_prep_) != VK_SUCCESS) return error = "the task prep step", false;
+            sci.codeSize = sizeof list_sort_spv, sci.pCode = list_sort_spv;
+            if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &list_sort_) != VK_SUCCESS) return error = "the foliage list sort", false;
         }
+        sci.codeSize = sizeof slot_sum_spv, sci.pCode = slot_sum_spv;   // (ZOO-ONLY, slice 55: the ordered float adds' sum)
+        if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &slot_sum_) != VK_SUCCESS) return error = "the slot sum step", false;
     }
     {   // (M21's targets (renderer.h; water.md 4): a quarter of the view, GENERAL between frames; each sub-pass clears its own)
         const uint32_t qw = std::max(1u, t.width / 4), qh = std::max(1u, t.height / 4);
@@ -732,7 +726,8 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         {
             const uint32_t hw = std::max(1u, t.width / 2), hh = std::max(1u, t.height / 2);
             for (int i = 0; i < 2 && ok; i++)
-                ok = image(VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                ok = image(VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                                   VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                            fog_pre_[i], 1, hw, hh) &&
                      (fog_pre_id_[i] = pool_.add_image(fog_pre_[i].image, VK_FORMAT_R16G16B16A16_SFLOAT, 1, 1, {}, false)) >= 0;
             ok = ok && image(VK_FORMAT_D32_SFLOAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, fog_water_depth_) &&
@@ -742,6 +737,8 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
                 dv.image = fog_water_depth_.image, dv.viewType = VK_IMAGE_VIEW_TYPE_2D, dv.format = VK_FORMAT_D32_SFLOAT;
                 dv.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
                 ok = vkCreateImageView(dev.device, &dv, nullptr, &fog_water_depth_view_) == VK_SUCCESS;
+                dv.format = VK_FORMAT_R16G16B16A16_SFLOAT, dv.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+                for (int i = 0; i < 2 && ok; i++) dv.image = fog_pre_[i].image, ok = vkCreateImageView(dev.device, &dv, nullptr, &fog_pre_view_[i]) == VK_SUCCESS;
             }
             if (!ok) fog_why_ = "the fog pre-pass targets";
         }
@@ -1016,12 +1013,14 @@ bool Renderer::load_cube(Assets& assets, std::string& error) {
     for (; pe && v < 64; v++)
         if (a->stage(*pe, v, 3, sb) && (sb.nvn_stage = 5, stage_key(sb) == 0xab7699ee7f536755ull)) break;
     if (!pe || v == 64) return error = "AglShader.sharcb: no cube_map_probe_analyze variation with code key ab7699ee7f536755", false;
-    if (!translate_compute(*dev_, pool_, sb, cube_analyze_, error)) return error = "cube_map_probe_analyze: " + error, false;
+    if (!translate_compute(*dev_, pool_, sb, cube_analyze_, error, {}, kSlotBytes)) return error = "cube_map_probe_analyze: " + error, false;
     const ComputeProgram& c = cube_analyze_;
     std::printf("    note: cube_map_probe_analyze: variation %u, local %ux%ux%u, ubo %u ssbo %u tex %u img %u, tex at %#x%s\n", v, c.local[0], c.local[1],
                 c.local[2], c.ubo, c.ssbo, c.tex, c.img, c.tex_at(), banks(c.cs).c_str());
     if (c.local[0] != 16 || c.local[1] != 16 || c.local[2] != 1 || c.ubo < 2 || c.ssbo < 1 || c.tex < 1)
         return error = "cube_map_probe_analyze: not ambient-probe.md 1b's bindings", false;
+    std::printf("    note: cube_map_probe_analyze: ZOO-ONLY ordered float adds (slice 55): %u adds on storage slot %d, %u slots a workgroup\n",
+                c.ordered_adds, c.ordered_binding, c.slots_per_group);
     return true;
 }
 
@@ -1065,8 +1064,10 @@ bool Renderer::load_sky(Assets& assets, std::string& error) {
         if (a->stage(*pe, v, 3, sb) && (sb.nvn_stage = 5, stage_key(sb) == 0x499dbfd0721d2858ull)) break;
     if (!pe || v == 64) return error = "AglShader.sharcb: no sky_analyze variation with code key 499dbfd0721d2858", false;
     std::printf("    note: sky_analyze: variation %u\n", v);
-    if (!translate_compute(*dev_, pool_, sb, sky_analyze_, error)) return error = "sky_analyze: " + error, false;
+    if (!translate_compute(*dev_, pool_, sb, sky_analyze_, error, {}, kSlotBytes)) return error = "sky_analyze: " + error, false;
     const ComputeProgram& c = sky_analyze_;
+    std::printf("    note: sky_analyze: ZOO-ONLY ordered float adds (slice 55): %u adds on storage slot %d, %u slots a workgroup\n", c.ordered_adds,
+                c.ordered_binding, c.slots_per_group);
     if (c.local[0] != 32 || c.local[1] != 32 || c.local[2] != 1 || c.ubo < 1 || c.ssbo < 1 || c.tex < 1) {
         char b[200];
         std::snprintf(b, sizeof b, "sky_analyze: local %ux%ux%u, ubo %u ssbo %u tex %u: not ambient-probe.md 1a's", c.local[0], c.local[1], c.local[2], c.ubo,
@@ -1099,6 +1100,89 @@ bool Renderer::upload_sky_volume(const std::vector<uint16_t>& texels, std::strin
     dev.free_buffer(up);
     if (!ok) return error = "the skybin's upload", false;
     sky_vol_src_ = &texels;
+    return true;
+}
+
+bool Renderer::set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& why) {
+    if (!dev_) return why = "no device", false;
+    Device& dev = *dev_;
+    const uint8_t float_targets[8] = {};   // (both pair targets RGBA16F)
+    std::map<std::string, int> loaded;     // (stored name -> pool id)
+    std::map<uint32_t, int> samplers;      // (wrap u | v << 4 | w << 8 | filter << 12 -> pool sampler)
+    std::vector<VfxGpu> out;
+    VkDeviceSize mesh_bytes = 0;
+    for (VfxDraw& d : draws) {
+        VfxGpu g;
+        StageBinary vs, fs;
+        vs.nvn_stage = 0, vs.control = d.vs_control.data(), vs.control_size = (uint32_t)d.vs_control.size();
+        vs.code = d.vs_code.data(), vs.code_size = (uint32_t)d.vs_code.size();
+        fs.nvn_stage = 1, fs.control = d.fs_control.data(), fs.control_size = (uint32_t)d.fs_control.size();
+        fs.code = d.fs_code.data(), fs.code_size = (uint32_t)d.fs_code.size();
+        std::string err;
+        if (!translate_program(dev, pool_, vs, fs, float_targets, g.prog, err)) {
+            std::printf("zoo: vfx %s: not translated: %s\n", d.name.c_str(), err.c_str());
+            continue;
+        }
+        // (the textures: the file's GUID -> its Tex name in the prepared store; the sampler record of
+        // vfx_particle_renderer_res_init: wrap = 0x03020001 >> 8 * file value (nn::gfx TextureAddressMode: 0 repeat,
+        // 1 mirror, 2 clamp to edge, 3 clamp to border; 0x8128ea54..0x8128eac8), filter 0 -> 0x2a (min / mag / mip
+        // linear), 1 -> 0x15 (point), else 0 (0x8128eb6c..0x8128eb8c), lod -1000..1000 (the record's defaults, f_812bd1d0))
+        for (const VfxDraw::Tex& t : d.textures) {
+            int loc = -1;
+            for (const auto& [n, l] : d.fs_smp)
+                if (n == t.sampler) loc = l;
+            if (loc < 0) continue;
+            int id;
+            if (const auto it = loaded.find(t.stored); it != loaded.end()) id = it->second;
+            else {
+                Image im;
+                std::string desc, w;
+                id = upload_store_texture(dev, pool_, assets, t.stored, im, desc, w);
+                if (id < 0) std::printf("zoo: vfx %s: texture %s: %s\n", d.name.c_str(), t.stored.c_str(), w.c_str());
+                else vfx_images_.emplace_back(id, im);
+                loaded[t.stored] = id;
+            }
+            if (id < 0) continue;
+            auto mode = [](int v) {
+                const int m = v >= 0 && v < 4 ? (int)(0x03020001u >> (8 * v) & 0xff) : 0;
+                return m == 0 ? VK_SAMPLER_ADDRESS_MODE_REPEAT : m == 1 ? VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT
+                                                                     : m == 2 ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
+                                                                              : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+            };
+            const uint32_t key = (uint32_t)(t.wrap[0] & 15) | (uint32_t)(t.wrap[1] & 15) << 4 | (uint32_t)(t.wrap[2] & 15) << 8 | (uint32_t)(t.filter & 15) << 12;
+            int smp;
+            if (const auto it = samplers.find(key); it != samplers.end()) smp = it->second;
+            else {
+                VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+                const bool lin = t.filter == 0;
+                si.magFilter = si.minFilter = lin ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
+                si.mipmapMode = lin ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+                si.addressModeU = mode(t.wrap[0]), si.addressModeV = mode(t.wrap[1]), si.addressModeW = mode(t.wrap[2]);
+                si.minLod = -1000, si.maxLod = 1000;
+                si.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+                smp = samplers[key] = std::max(0, pool_.add_sampler(si));
+            }
+            g.fs_tex.emplace_back(loc, Pool::handle(id, (uint32_t)smp));
+        }
+        g.pos_off = mesh_bytes, mesh_bytes += d.position.size() * 4;
+        g.uv_off = mesh_bytes, mesh_bytes += d.uv.size() * 4;
+        g.idx_off = mesh_bytes, mesh_bytes += d.indices.size() * 4;
+        mesh_bytes = (mesh_bytes + 15) & ~VkDeviceSize(15);
+        g.d = std::move(d);
+        out.push_back(std::move(g));
+    }
+    if (mesh_bytes) {
+        if (!dev.make_buffer(mesh_bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, vfx_mesh_))
+            return why = "the vfx mesh buffer", false;
+        for (const VfxGpu& g : out) {
+            uint8_t* m = (uint8_t*)vfx_mesh_.map;
+            if (!g.d.position.empty()) std::memcpy(m + g.pos_off, g.d.position.data(), g.d.position.size() * 4);
+            if (!g.d.uv.empty()) std::memcpy(m + g.uv_off, g.d.uv.data(), g.d.uv.size() * 4);
+            if (!g.d.indices.empty()) std::memcpy(m + g.idx_off, g.d.indices.data(), g.d.indices.size() * 4);
+        }
+        vmaFlushAllocation(dev.vma, vfx_mesh_.alloc, 0, VK_WHOLE_SIZE);
+    }
+    vfx_ = std::move(out);
     return true;
 }
 
@@ -1350,6 +1434,13 @@ void Renderer::destroy() {
         if (v) vkDestroyImageView(dev_->device, v, nullptr);
     dev_->free_image(cube_raw_), dev_->free_image(cube_probe_), dev_->free_image(cube_depth_), dev_->free_image(sky_lut_cube_);
     dev_->free_image(sky_lut_), dev_->free_image(sky_vol_), dev_->free_buffer(tri_);
+    for (VfxGpu& g : vfx_) destroy_program(*dev_, g.prog);
+    vfx_.clear();
+    for (auto& [id, im] : vfx_images_) pool_.remove_image(id), dev_->free_image(im);
+    vfx_images_.clear();
+    dev_->free_buffer(vfx_mesh_);
+    for (int i = 0; i < 2; i++)
+        if (fog_pre_view_[i]) vkDestroyImageView(dev_->device, fog_pre_view_[i], nullptr), fog_pre_view_[i] = VK_NULL_HANDLE;
     for (int i = 0; i < 2; i++)
         if (fog_pre_id_[i] >= 0) pool_.remove_image(fog_pre_id_[i]), dev_->free_image(fog_pre_[i]);
     if (fog_water_depth_view_) vkDestroyImageView(dev_->device, fog_water_depth_view_, nullptr);
@@ -1374,6 +1465,8 @@ void Renderer::destroy() {
     if (mask_view_) vkDestroyImageView(dev_->device, mask_view_, nullptr);
     for (Image* im : {&cascade_, &nld_, &nld_half_, &nld_quarter_, &depth_half_, &depth_quarter_, &mask_, &ssao_[0], &ssao_[1], &ssao_[2]}) dev_->free_image(*im);
     if (task_prep_) dev_->vkDestroyShaderEXT(dev_->device, task_prep_, nullptr), task_prep_ = VK_NULL_HANDLE;
+    if (list_sort_) dev_->vkDestroyShaderEXT(dev_->device, list_sort_, nullptr), list_sort_ = VK_NULL_HANDLE;
+    if (slot_sum_) dev_->vkDestroyShaderEXT(dev_->device, slot_sum_, nullptr), slot_sum_ = VK_NULL_HANDLE;
     for (ComputeProgram& p : smaa_) destroy_compute(*dev_, p);
     for (int id : {smaa_edges_img_, smaa_edges_tex_, smaa_weights_img_, smaa_weights_tex_, smaa_out_img_, smaa_out_tex_, smaa_area_tex_})
         if (id >= 0) pool_.remove_image(id);
@@ -1412,8 +1505,6 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
     for (size_t i = 0; i < models.size(); i++) inst[i].model = models[i];
     return render(inst, scene, st, error);
 }
-
-void Renderer::set_tie_patch(int which) { tie_patch_ = (which == 0 || which == 1) && !tie_px_.empty() ? which : -1; }
 
 /// The tie mark's own target (Renderer::set_tie_mark): D32 + S8 at the frame's size and a host-visible buffer for the
 /// depth copy into it and the stencil out of it; made on first use
@@ -1847,6 +1938,82 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
             vkCmdPipelineBarrier2(cb, &di);
         };
+        // (ZOO-ONLY, slice 55 (the user's decision of 2026-11-25; docs/graphics/zoo.md "Slice 55"): the lists the foliage
+        // draws read, filled by atomic appends in an order that changes run to run, sorted by a key independent of that
+        // order (Foliage::Sort, shaders/list_sort.comp) after their last writer and before their readers. maps: the task
+        // steps' maps (after the task steps), else the lists (after the mesh compute groups, before the task prep).
+        // ZOO_NO_LIST_SORT=1 leaves them as appended (a debugging aid: the draw order then varies again))
+        auto foliage_sort = [&](const Foliage& F, bool maps) {
+            static const bool off = std::getenv("ZOO_NO_LIST_SORT") != nullptr;
+            if (!list_sort_ || off) return;
+            struct {
+                VkDeviceAddress count, limit, arr, hdr, recs, tmp, inv, count2, limit2;
+                uint32_t cap, cap2, op, stride, skip, h, d, rcap;
+            } q{};
+            static_assert(sizeof q == 104);
+            const VkDeviceAddress A = F.fixed.address, X = F.sort_scratch.address;
+            const VkShaderStageFlagBits cs = VK_SHADER_STAGE_COMPUTE_BIT;
+            bool bound = false;
+            auto step = [&](uint32_t groups) {
+                pool_.push(cb, &q, sizeof q);
+                vkCmdDispatch(cb, std::max(1u, groups), 1, 1);
+                mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                            VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            };
+            // (the bitonic network over q's elements, capacity cap: 512-element blocks in shared memory, the longer steps global)
+            auto network = [&](uint32_t cap) {
+                uint32_t P = 2;
+                while (P < cap) P <<= 1;
+                const uint32_t blocks = (cap + 511) / 512;
+                q.op = 1, q.h = 512, q.d = 0, step(blocks);
+                for (uint32_t h = 1024; h <= P; h <<= 1) {
+                    q.op = 0, q.h = h, q.d = 0, step(P / 512);
+                    for (uint32_t d = h / 4; d >= 512; d >>= 1) q.d = d, step(P / 512);
+                    q.op = 1, q.d = 1, step(blocks);
+                }
+            };
+            auto word = [&](uint32_t list, int32_t w) -> VkDeviceAddress { return w < 0 ? 0 : A + list + 4ull * (uint32_t)w; };
+            auto index_params = [&](const Foliage::Sort& so) {
+                q = {};
+                q.count = word(so.list, (int32_t)so.count_word), q.limit = word(so.list, so.limit_word), q.cap = so.cap;
+                q.skip = 0xffffffffu;
+                if (so.task_map) q.hdr = A + so.list;
+                else q.arr = A + so.list + so.arr;
+                if (so.key == Foliage::Sort::Key::Index) q.recs = A + so.list + so.recs, q.stride = so.stride, q.rcap = so.rcap;
+            };
+            std::vector<bool> done(F.sorts.size(), false);
+            for (size_t si = 0; si < F.sorts.size(); si++) {
+                const Foliage::Sort& so = F.sorts[si];
+                if (so.task_map != maps || done[si]) continue;
+                if (!bound) dev.vkCmdBindShadersEXT(cb, 1, &cs, &list_sort_), bound = true;
+                if (so.key != Foliage::Sort::Key::Records) {
+                    index_params(so), network(so.cap);
+                    continue;
+                }
+                // (records: a permutation sorted by the records it names, the records gathered in that order and copied
+                // back, the self index word and the index arrays into them remapped through its inverse, then those sorted)
+                const uint32_t groups = (so.cap + 255) / 256;
+                q = {};
+                q.count = word(so.list, (int32_t)so.count_word), q.limit = word(so.list, so.limit_word), q.cap = so.cap;
+                q.arr = X + F.scratch_perm, q.tmp = X, q.inv = X + F.scratch_inv;
+                q.recs = A + so.list + so.recs, q.stride = so.stride, q.rcap = so.rcap;
+                q.skip = so.self_word >= 0 ? (uint32_t)so.self_word : 0xffffffffu;
+                const auto rec = q;
+                q.op = 2, step(groups);
+                network(so.cap);
+                q = rec, q.op = 3, step(groups);
+                q.op = 4, step(groups);
+                if (so.self_word >= 0) q.op = 6, step(groups);
+                for (int r : so.remap) {
+                    const Foliage::Sort& ix = F.sorts[(size_t)r];
+                    index_params(ix);
+                    q.inv = X + F.scratch_inv, q.count2 = rec.count, q.limit2 = rec.limit, q.cap2 = so.cap;
+                    q.op = 5, step((ix.cap + 255) / 256);
+                    index_params(ix), network(ix.cap);
+                    done[(size_t)r] = true;
+                }
+            }
+        };
         auto foliage_compute = [&]() {
             Foliage& F = *foliage_;
             using Src = Foliage::Src;
@@ -2022,6 +2189,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
                 st.foliage_tasks++;
             }
+            foliage_sort(F, false);
             // (per kind: the prep step (its record: the list's first head record (C: the Moss list's head read back after
             // the draw list, {215, 1, 1, 215} in the Kokiri frame)), then the task step of its colour program's task stage (the same
             // binary in its three programs))
@@ -2102,6 +2270,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 pool_.push(cb, tp, kPushBytes);
                 vkCmdDispatchIndirect(cb, F.fixed.buffer, k.task_header[tpass] + 40);   // (words 10-12: {tasks, 1, 1})
                 st.foliage_tasks++;
+            }
+            if (all) {
+                mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                            VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+                foliage_sort(F, true);
             }
             mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
@@ -2371,6 +2544,26 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // = 0x1130060 from sky_lut_set_construct (0x80cfcadc) with bits 0-2 (their writer is not found: the four captures all
         // bake, I), bit 16 cleared by sky_bake_on_demand_gate after its first bake; the set's bytes +0, +1 = 1
         // (sky_lut_set_setup). The cube sky [scene+0xca0] is not made: the zoo has no cube pass)
+        // (ZOO-ONLY, slice 55: an analysis translated with ordered float adds (translate.h) adds into `slots`, one slot a
+        // subgroup; this sums the slots into the record's first `bytes` in slot order (shaders/slot_sum.comp), after the
+        // analysis and before the record's readers. ZOO_NO_ORDERED_ADDS=1: the analyses add into the record directly, in
+        // the order the GPU gives (a debugging aid))
+        static const bool ordered_adds = std::getenv("ZOO_NO_ORDERED_ADDS") == nullptr;
+        auto slots_for = [&](const ComputeProgram& c, const uint32_t grid[3]) {
+            return c.ordered_adds && ordered_adds ? grid[0] * grid[1] * grid[2] * c.slots_per_group : 0u;
+        };
+        auto slot_sum = [&](const Arena::A& rec, const Arena::A& slots, uint32_t nslots, uint32_t bytes) {
+            mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                        VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            struct {
+                VkDeviceAddress rec, slots;
+                uint32_t words, nslots, slot_words, pad;
+            } q{rec.addr, slots.addr, bytes / 4, nslots, kSlotBytes / 4, 0};
+            const VkShaderStageFlagBits cs = VK_SHADER_STAGE_COMPUTE_BIT;
+            dev.vkCmdBindShadersEXT(cb, 1, &cs, &slot_sum_);
+            pool_.push(cb, &q, sizeof q);
+            vkCmdDispatch(cb, (q.words + 63) / 64, 1, 1);
+        };
         sky_frame_ = false;
         // (gsys_user1, the exposure record: exposure_light_readback zeroes its +0x30..+0x8f and the analyses add into it
         // (sky_analyze +0x30..+0x6c, cube_map_probe_analyze +0x80..+0x8c; ambient-probe.md 1a / 1b); placed here unshared
@@ -2428,14 +2621,16 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // is the frame's gsys_user1, placed here unshared (the dispatch writes it) for every later draw)
             const size_t n = scene.storage_size("gsys_user1");
             if (place_user1()) {
-                const Arena::A rec = user1, lb = arena.alloc(256);
+                const uint32_t grid[3] = {1, 1, 1};
+                const uint32_t nslots = slots_for(sky_analyze_, grid);
+                const Arena::A rec = user1, lb = arena.alloc(256), slots = nslots ? arena.alloc(size_t(nslots) * kSlotBytes) : Arena::A{};
                 if (!arena.full) {
                     std::memcpy(lb.map, sky->light, sizeof sky->light);
                     ComputeBinding b;
                     b.ubo = {{0, lb.guest, 0x40, lb.addr, 256}};
                     b.ssbo = {{0, rec.guest, (uint32_t)n}};
+                    if (nslots) b.ssbo[0] = {(uint32_t)sky_analyze_.ordered_binding, slots.guest, nslots * kSlotBytes};
                     b.tex = {{0, Pool::handle(sky_lut_id_, (uint32_t)clamp_sampler_)}};
-                    const uint32_t grid[3] = {1, 1, 1};
                     uint8_t cpush[kPushBytes] = {};
                     if (bind_compute(arena, zero.addr, pool_.window_table(), sky_analyze_, b, grid, cpush)) {
                         pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
@@ -2443,6 +2638,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         dev.vkCmdBindShadersEXT(cb, 1, &stage, &sky_analyze_.cs.object);
                         pool_.push(cb, cpush, kPushBytes);
                         vkCmdDispatch(cb, 1, 1, 1);
+                        if (nslots) slot_sum(rec, slots, nslots, 0x90);
                         VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
                         mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT;
                         mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_HOST_READ_BIT;
@@ -2713,7 +2909,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 b3.name = "gsys_context";
                 std::vector<uint8_t> c3(scene.block_size(b3), 0);
                 scene.block(b3, fc, DrawContext{}, c3);
+                const uint32_t grid[3] = {(kCubeSize >> 1) / 16, (kCubeSize >> 1) / 16, 6};
+                const uint32_t nslots = slots_for(cube_analyze_, grid);
                 const Arena::A a3 = arena.alloc(std::max<size_t>(c3.size(), 256)), a4 = arena.alloc(256);
+                const Arena::A slots = nslots ? arena.alloc(size_t(nslots) * kSlotBytes) : Arena::A{};
                 const size_t n = scene.storage_size("gsys_user1");
                 if (!arena.full) {
                     std::memcpy(a3.map, c3.data(), c3.size());
@@ -2721,9 +2920,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     std::memset(a4.map, 0, 256), std::memcpy(a4.map, c4, sizeof c4);
                     ComputeBinding b;
                     b.ubo = {{0, a3.guest, (uint32_t)c3.size(), a3.addr, (uint32_t)std::max<size_t>(c3.size(), 256)}, {1, a4.guest, 0x10, a4.addr, 256}};
-                    for (uint32_t k = 0; k < cube_analyze_.ssbo && k < 4; k++) b.ssbo.push_back({k, user1.guest, (uint32_t)n});
+                    for (uint32_t k = 0; k < cube_analyze_.ssbo && k < 4; k++)
+                        b.ssbo.emplace_back(k, nslots && (int32_t)k == cube_analyze_.ordered_binding ? slots.guest : user1.guest,
+                                            nslots && (int32_t)k == cube_analyze_.ordered_binding ? nslots * kSlotBytes : (uint32_t)n);
                     b.tex = {{0, Pool::handle(cube_probe_id_, (uint32_t)cube_sampler_)}};
-                    const uint32_t grid[3] = {(kCubeSize >> 1) / 16, (kCubeSize >> 1) / 16, 6};
                     uint8_t cpush[kPushBytes] = {};
                     if (bind_compute(arena, zero.addr, pool_.window_table(), cube_analyze_, b, grid, cpush)) {
                         pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
@@ -2731,6 +2931,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         dev.vkCmdBindShadersEXT(cb, 1, &stage, &cube_analyze_.cs.object);
                         pool_.push(cb, cpush, kPushBytes);
                         vkCmdDispatch(cb, grid[0], grid[1], grid[2]);
+                        if (nslots) slot_sum(user1, slots, nslots, 0x90);
                         mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_2_HOST_BIT,
                                     VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_HOST_READ_BIT);
                         cube_frame_ = !arena.full;
@@ -3069,16 +3270,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             tie_taping = tie_mark_ && mark_view_, tie_tape.clear();
             draw_foliage(0, -1);
             tie_taping = false;
-            if (tie_patch_ >= 0) {
-                // (a check frame (set_tie_patch): each tie pixel cleared to its least or greatest colour, as the halves read)
-                const std::vector<uint64_t>& val = tie_patch_ ? tie_hi_ : tie_lo_;
-                for (size_t i = 0; i < tie_px_.size(); i++) {
-                    VkClearAttachment a{VK_IMAGE_ASPECT_COLOR_BIT, 0, {}};
-                    for (int c = 0; c < 4; c++) a.clearValue.color.float32[c] = half_to_float((uint16_t)(val[i] >> 16 * c));
-                    VkClearRect r{{{(int32_t)(tie_px_[i] % t_.width), (int32_t)(tie_px_[i] / t_.width)}, {1, 1}}, 0, 1};
-                    vkCmdClearAttachments(cb, 1, &a, 1, &r);
-                }
-            }
             vkCmdEndRendering(cb);
             ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         }
@@ -3120,7 +3311,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 VkRenderingAttachmentInfo sa = ma;
                 if (r == 0) sa.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, sa.clearValue.depthStencil = {0.0f, 0};
                 VkRenderingAttachmentInfo xa{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-                xa.imageView = r ? mark_hi_view_ : mark_lo_view_, xa.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                xa.imageView = r == 1 ? mark_hi_view_ : mark_lo_view_, xa.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
                 xa.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, xa.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
                 const float big = r ? -65504.0f : 65504.0f;
                 for (float& v : xa.clearValue.color.float32) v = big;
@@ -3137,8 +3328,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, op, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, op};
                 dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
                 dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
-                vkCmdSetStencilTestEnable(cb, r == 0);
-                vkCmdSetStencilOp(cb, VK_STENCIL_FACE_FRONT_AND_BACK, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_INCREMENT_AND_CLAMP, VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS);
+                vkCmdSetStencilTestEnable(cb, r != 1);
+                vkCmdSetStencilOp(cb, VK_STENCIL_FACE_FRONT_AND_BACK, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_INCREMENT_AND_CLAMP, VK_STENCIL_OP_KEEP,
+                                  VK_COMPARE_OP_ALWAYS);
                 vkCmdSetStencilCompareMask(cb, VK_STENCIL_FACE_FRONT_AND_BACK, 0xff);
                 vkCmdSetStencilWriteMask(cb, VK_STENCIL_FACE_FRONT_AND_BACK, 0xff);
                 vkCmdSetStencilReference(cb, VK_STENCIL_FACE_FRONT_AND_BACK, 0);
@@ -3367,6 +3559,230 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
                 }
             }
+            // (slice 54: the DrawPass 3 vfx (set_vfx) into the pair, after the clear: vfx_draw_by_method 0x8027bfe0 ->
+            // draw_method_dispatch 0x8027c9e0 (the list built by f_8027ce80, sorted by f_8027ce10, drawn by vfx_draw_method
+            // 0x8027c880 / vfx_draw 0x81270d60; the order is the caller's, vfx.md 9). Both pair targets are the colour
+            // attachments (the program writes two outputs), the half depth (depth_half_, the game's 960x540 D32F) the depth
+            // attachment, tested and not written)
+            vfx_drawn_ = 0;
+            if (!vfx_.empty() && fog_pre_view_[0] && fog_pre_view_[1] && nld_frame_ && !arena.full) {
+                namespace ctx = layout::context;
+                const uint32_t hw = std::max(1u, t_.width / 2), hh = std::max(1u, t_.height / 2);
+                // (c13 NnVfx3ViewParam: draw_method_dispatch's header (+0x20 0.1, 1000; +0x30 pi/2, pi/2, 0, 0.001, the
+                // 0x1c8 tail cleared), f_8027d040 (0x8027cc1c) from the view rows, the projection, the viewport
+                // max(int(w), 1) x max(int(h), 1) and near / far, then f_8027cde0 (0x8027cc30): +0x30 = [[sys+0x1030]+0x22d0],
+                // +0x34 = the fovy; +0x200 = f_812bb500(out, 0x200) (a hash; not written here: 0))
+                std::vector<uint8_t> c13(0x210, 0);
+                {
+                    float V[16] = {}, P[16];
+                    std::memcpy(V, c3.data() + ctx::matrices__view, 48);
+                    V[15] = 1;
+                    std::memcpy(P, c3.data() + ctx::matrices__proj, 64);
+                    float nf[2], fovy;
+                    std::memcpy(nf, c3.data() + ctx::depth_params__near, 4), std::memcpy(nf + 1, c3.data() + ctx::depth_params__far, 4);
+                    std::memcpy(&fovy, c3.data() + ctx::depth_params__fovy, 4);
+                    auto mul = [](const float* a, const float* b, float* o) {
+                        for (int r = 0; r < 4; r++)
+                            for (int c = 0; c < 4; c++) {
+                                float x = 0;
+                                for (int k = 0; k < 4; k++) x += a[4 * r + k] * b[4 * k + c];
+                                o[4 * r + c] = x;
+                            }
+                    };
+                    auto inv = [](const float* m, float* o) {   // (a general 4x4 inverse, double: I, the game's is SIMD frecpe / frecps)
+                        double a[4][8];
+                        for (int r = 0; r < 4; r++)
+                            for (int c = 0; c < 8; c++) a[r][c] = c < 4 ? m[4 * r + c] : (c - 4 == r);
+                        for (int c = 0; c < 4; c++) {
+                            int pv = c;
+                            for (int r = c + 1; r < 4; r++)
+                                if (std::fabs(a[r][c]) > std::fabs(a[pv][c])) pv = r;
+                            for (int k = 0; k < 8; k++) std::swap(a[c][k], a[pv][k]);
+                            const double d = a[c][c] != 0 ? a[c][c] : 1e-30;
+                            for (int k = 0; k < 8; k++) a[c][k] /= d;
+                            for (int r = 0; r < 4; r++)
+                                if (r != c) {
+                                    const double f = a[r][c];
+                                    for (int k = 0; k < 8; k++) a[r][k] -= f * a[c][k];
+                                }
+                        }
+                        for (int r = 0; r < 4; r++)
+                            for (int c = 0; c < 4; c++) o[4 * r + c] = (float)a[r][c + 4];
+                    };
+                    auto put_cm = [&](uint32_t off, const float* m) {   // (column-major: column j at off + 16 j)
+                        for (int c = 0; c < 4; c++)
+                            for (int r = 0; r < 4; r++) std::memcpy(c13.data() + off + 16 * c + 4 * r, &m[4 * r + c], 4);
+                    };
+                    auto putf = [&](uint32_t off, std::initializer_list<float> v) {
+                        uint32_t o = off;
+                        for (float x : v) std::memcpy(c13.data() + o, &x, 4), o += 4;
+                    };
+                    float PV[16], IV[16], IP[16], IPV[16], R[16];
+                    mul(P, V, PV), inv(V, IV), inv(P, IP), inv(PV, IPV);
+                    // (+0x1c0: the inverse view's rotation, its translation 0 (the HF capture's +0x1c0 equals +0x100's 3x3))
+                    std::memcpy(R, IV, sizeof R);
+                    R[3] = R[7] = R[11] = 0;
+                    putf(0x00, {IV[3], IV[7], IV[11], 0});
+                    {
+                        const float x = -V[8], y = -V[9], z = -V[10], l2 = (x * x + z * z) + y * y;
+                        const float k = l2 > 0 ? 1 / std::sqrt(l2) : 0;   // (I: the game's frsqrte + two frsqrts steps)
+                        putf(0x10, {x * k, y * k, z * k, 0});
+                    }
+                    putf(0x20, {nf[0], nf[1]});
+                    const uint32_t vp[2] = {hw, hh};
+                    std::memcpy(c13.data() + 0x28, vp, 8);
+                    // (+0x30: [[sys+0x1030]+0x22d0], writer not traced: STOPGAP the HF capture's 0x3fc8f5c3 (1.57))
+                    uint32_t w30 = 0x3fc8f5c3u;
+                    std::memcpy(c13.data() + 0x30, &w30, 4);
+                    putf(0x34, {fovy, (float)hw / (float)hh, 0.001f});
+                    put_cm(0x40, V), put_cm(0x80, P), put_cm(0xc0, PV), put_cm(0x100, IV), put_cm(0x140, IP), put_cm(0x180, IPV), put_cm(0x1c0, R);
+                }
+                if (std::getenv("ZOO_VFX_C13")) {
+                    std::printf("zoo: vfx c13");
+                    for (size_t o = 0; o < 0x200; o += 4) {
+                        float f;
+                        std::memcpy(&f, c13.data() + o, 4);
+                        std::printf("%s%g", o % 16 ? " " : (o ? " |" : " "), f);
+                    }
+                    std::printf("\n");
+                }
+                std::vector<uint8_t> hc3 = c3;   // (Context: the camera block at the pass's half size, as the composite's)
+                {
+                    const float sz[4] = {(float)hw, (float)hh, 1 / (float)hw, 1 / (float)hh};
+                    std::memcpy(hc3.data() + ctx::target_size__render_size, sz, sizeof sz);
+                }
+                for (const Image& im : fog_pre_)
+                    barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                            VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                barrier(cb, depth_half_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                        VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT |
+                                                          VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT,
+                        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                {   // (the frame's earlier writes (the fog volumes' compute, the half depth, the sky LUT) made visible to the
+                    // draws' vertex stage too: the vfx vertex shaders sample them)
+                    VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+                    mb.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+                    mb.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+                    mb.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_UNIFORM_READ_BIT;
+                    VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                    di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+                    vkCmdPipelineBarrier2(cb, &di);
+                }
+                VkRenderingAttachmentInfo ca[2] = {{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}};
+                for (int i = 0; i < 2; i++) {
+                    ca[i].imageView = fog_pre_view_[i], ca[i].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                    ca[i].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ca[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                }
+                VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                da.imageView = depth_half_view_, da.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, da.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
+                VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                ri.renderArea = {{0, 0}, {hw, hh}};
+                ri.layerCount = 1, ri.colorAttachmentCount = 2, ri.pColorAttachments = ca, ri.pDepthAttachment = &da;
+                vkCmdBeginRendering(cb, &ri);
+                pool_.bind(cb);
+                fixed_state(cb, dev, hw, hh);
+                const uint32_t lin_s = (uint32_t)clamp_sampler_;
+                const uint32_t black = Pool::handle(neutral_id_[(int)Neutral::Black], lin_s);
+                for (VfxGpu& g : vfx_) {
+                    if (arena.full) break;
+                    const VfxDraw& d = g.d;
+                    if (const char* only = std::getenv("ZOO_VFX_ONLY"); only && d.name.find(only) == std::string::npos) continue;   // (debug A/B: only the draws whose name contains it)
+                    // (render state, the renderer's channels (vfx_particle_renderer_res_init): BlendType 0 -> colour
+                    // SRC_ALPHA / ONE_MINUS_SRC_ALPHA, alpha ONE / ONE_MINUS_SRC_ALPHA (the HF capture's eq0 6/7/0 for the
+                    // colour); DisplaySurfaceType 0 none, 1 back, 2 front culled (the capture's cull per emitter);
+                    // IsZBufferTestEnabled, ZBufferTestPassType 5 = LEQUAL, IsZBufferWriteEnabled)
+                    VkBool32 en[2] = {VK_TRUE, VK_TRUE};
+                    const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD,
+                                                     VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD};
+                    const VkColorBlendEquationEXT eqs[2] = {eq, eq};
+                    const VkColorComponentFlags all_c = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+                    const VkColorComponentFlags wm[2] = {all_c, all_c};
+                    dev.vkCmdSetColorBlendEnableEXT(cb, 0, 2, en);
+                    dev.vkCmdSetColorBlendEquationEXT(cb, 0, 2, eqs);
+                    dev.vkCmdSetColorWriteMaskEXT(cb, 0, 2, wm);
+                    static const char* const dbg = std::getenv("ZOO_VFX_DBG");   // (debug A/B: c no cull, d no depth test)
+                    const bool nocull = dbg && std::strchr(dbg, 'c'), nodepth = dbg && std::strchr(dbg, 'd');
+                    vkCmdSetCullMode(cb, nocull ? VK_CULL_MODE_NONE : d.surface == 1 ? VK_CULL_MODE_BACK_BIT : d.surface == 2 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE);
+                    vkCmdSetDepthTestEnable(cb, d.ztest == 1 && !nodepth), vkCmdSetDepthWriteEnable(cb, VK_FALSE);
+                    vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
+                    StageBinding sb[2];
+                    StageBinding::Storage st_inst, st_rec, st_live;
+                    st_inst.bytes = d.instance, st_rec.bytes = d.records, st_live.bytes = d.live;
+                    auto blocks = [&](const std::vector<std::pair<std::string, int>>& cbs, StageBinding& b) {
+                        for (const auto& [n, L] : cbs) {
+                            const std::vector<uint8_t>* v = n == "Env" ? &c4 : n == "Context" ? &hc3 : n == "NnVfx3ViewParam" ? &c13
+                                                          : n == "NnVfx3EmitterInstanceNativeChannel" ? &d.c14
+                                                          : n == "NnVfx3CustomShaderConstantBuffer3" ? &d.u7 : nullptr;
+                            if (v && !v->empty() && L >= 0) b.blocks.emplace_back((uint32_t)L + 3, *v);
+                        }
+                    };
+                    blocks(d.vs_cb, sb[0]), blocks(d.fs_cb, sb[1]);
+                    for (const auto& [n, L] : d.vs_ss) {
+                        StageBinding::Storage* p = n == "NnVfx3EmitterInstanceChannel" ? &st_inst : n == "NnVfx3ParticleChannel" ? &st_rec
+                                                 : n == "NnVfx3ParticleContext" ? &st_live : nullptr;
+                        if (p && !p->bytes.empty() && L >= 0) sb[0].storage.emplace_back((uint32_t)L, p);
+                    }
+                    // (the system textures by sampler name: the 3D samplers 0 / 1 / 2 = set A's AddA / MulA / ShadowA (the
+                    // HF capture's ids 874 / 876 / 878, the composite's), the sky's in-scatter LUT (id 726), the depth
+                    // buffer = the half depth (id 4709; vfx_core_texture_set from view record +0xd60, 0x8027c0fc),
+                    // CustomShaderTexture11 = " Depth For FogPrePass " (id 5217), the env cube; the rest black)
+                    auto sys_tex = [&](const std::string& n) -> uint32_t {
+                        if (const char* bl = std::getenv("ZOO_VFX_BLACK"); bl && std::strchr(bl, 'y')) return black;   // (debug A/B)
+                        if (n == "sysCustomShaderTexture3DSampler0") return Pool::handle(fog_vol_id_[kVolAddA], lin_s);
+                        if (n == "sysCustomShaderTexture3DSampler1") return Pool::handle(fog_vol_id_[kVolMulA], lin_s);
+                        if (n == "sysCustomShaderTexture3DSampler2") return Pool::handle(fog_vol_id_[kVolShadowA], lin_s);
+                        if (n == "cSkyInScatter") return sky_frame_ ? Pool::handle(sky_lut_id_, lin_s) : Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin_s);
+                        if (n == "NnVfx3SamplerDepthBufferTexture") return Pool::handle(depth_half_id_, (uint32_t)nearest_sampler_);
+                        if (n == "NnVfx3SamplerCustomShaderTexture11") return Pool::handle(fog_water_depth_id_, (uint32_t)nearest_sampler_);
+                        if (n == "cGSysCubeEnvMap" && cube_frame_ && cube_probe_id_ >= 0) return Pool::handle(cube_probe_id_, (uint32_t)cube_sampler_);
+                        return black;
+                    };
+                    for (const auto& [n, L] : d.vs_smp) sb[0].textures.emplace_back((uint32_t)L, sys_tex(n));
+                    for (const auto& [n, L] : d.fs_smp) {
+                        uint32_t h = 0;
+                        bool own = false;
+                        for (const auto& [l2, hh2] : g.fs_tex)
+                            if (l2 == L) h = hh2, own = true;
+                        if (const char* bl = std::getenv("ZOO_VFX_BLACK"); own && bl && std::strchr(bl, 't')) h = black;   // (debug A/B)
+                        sb[1].textures.emplace_back((uint32_t)L, own ? h : sys_tex(n));
+                    }
+                    uint8_t push[kPushBytes] = {};
+                    bind_banks(arena, zero.addr, pool_.window_table(), g.prog, sb, push);
+                    if (arena.full) break;
+                    VertexFetch vf[16];
+                    const bool indexed = !d.indices.empty();
+                    for (const auto& [n, L] : d.vs_in) {
+                        if (L < 0 || L >= 16 || !indexed) continue;
+                        const bool pos = n == "NnVfx3VertexAttrPosition0", uv = n == "NnVfx3VertexAttrUv0";
+                        if (!pos && !uv) continue;   // (normal / tangent / binormal: the shader reads only these two (vs loads 0x14))
+                        VertexFetch& f = vf[L];
+                        f.present = true, f.binding = (uint32_t)L, f.offset = 0, f.stride = pos ? 12 : 8;
+                        f.data_off = pos ? g.pos_off : g.uv_off;
+                        f.format = pos ? VK_FORMAT_R32G32B32_UINT : VK_FORMAT_R32G32_UINT;
+                        f.code = (uint8_t)(sp::VERTEX_CONVERT_RAW | 2 << 4 | (pos ? 2 : 1) << 6);
+                    }
+                    vertex_input_and_program(cb, dev, g.prog, vf, vfx_mesh_.buffer ? vfx_mesh_.buffer : arena_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                    pool_.push(cb, push, kPushBytes);
+                    if (indexed) {
+                        vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+                        vkCmdBindIndexBuffer(cb, vfx_mesh_.buffer, g.idx_off, VK_INDEX_TYPE_UINT32);
+                        vkCmdDrawIndexed(cb, (uint32_t)d.indices.size(), 1, 0, 0, 0);
+                    } else {
+                        // (the 4-vertex draws without attributes: a triangle strip, I (the drawlog does not print the
+                        // primitive; a quad list would have been counted apart (vk_draw.cpp R_QUADS)))
+                        vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
+                        vkCmdDraw(cb, 4, 1, 0, 0);
+                    }
+                    vfx_drawn_++;
+                }
+                vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+                vkCmdEndRendering(cb);
+                for (const Image& im : fog_pre_)
+                    barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            }
             // (the composite, fog_pre_pass TYPE 2: the scene colour copied to fog_src_ (cDstBuffer), then drawn over in place.
             // c3 the camera block with the half-size target at +0x120 (the game's: its pre-pass buffers are 960x540), c4 the
             // environment. Samplers: set A (0-2), cWaterDepth (fog_water_depth_), the water volume mask (Black2D), the
@@ -3477,9 +3893,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         const uint64_t* lo = (const uint64_t*)(mark_buf_.map + n * 5);
         const uint64_t* hi = (const uint64_t*)(mark_buf_.map + n * 13);
         tie_colour_.assign(n, 0);
-        tie_px_.clear(), tie_lo_.clear(), tie_hi_.clear();
-        for (size_t i = 0; i < n; i++)
-            if ((tie_colour_[i] = tie_counts_[i] >= 2 && lo[i] != hi[i])) tie_px_.push_back((uint32_t)i), tie_lo_.push_back(lo[i]), tie_hi_.push_back(hi[i]);
+        for (size_t i = 0; i < n; i++) tie_colour_[i] = tie_counts_[i] >= 2 && lo[i] != hi[i];
     }
     st.arena_bytes = arena.at, st.arena_shared = arena.saved;
     if (arena.full) return error = "the frame's arena overflowed (the frame was dropped, not submitted)", false;
@@ -4013,9 +4427,9 @@ bool Renderer::read_cube(int which, PostImage& out, std::string& error) {
 }
 
 bool Renderer::read_post(int which, PostImage& out, std::string& error) {
-    if (which < 0 || which > 9) return error = "read_post: no such target", false;
-    const Image& im = which == 0 ? color_ : which <= 5 ? bloom_[which - 1] : which == 6 ? smaa_edges_ : which == 7 ? smaa_weights_ : which == 8 ? smaa_out_ : sky_lut_;
-    const uint32_t texel = which == 0 || which == 9 ? 8 : 4;   // (RGBA16F; B10G11R11, RG16_UINT, R32_UINT; 9 the sky's LUT, RGBA16F)
+    if (which < 0 || which > 11 || (which >= 10 && !fog_pre_[which - 10].image)) return error = "read_post: no such target", false;
+    const Image& im = which == 0 ? color_ : which <= 5 ? bloom_[which - 1] : which == 6 ? smaa_edges_ : which == 7 ? smaa_weights_ : which == 8 ? smaa_out_ : which == 9 ? sky_lut_ : fog_pre_[which - 10];
+    const uint32_t texel = which == 0 || which >= 9 ? 8 : 4;   // (10 / 11: the fog pre-pass pair, RGBA16F)   // (RGBA16F; B10G11R11, RG16_UINT, R32_UINT; 9 the sky's LUT, RGBA16F)
     Device& dev = *dev_;
     Buffer buf;
     if (!dev.make_buffer((VkDeviceSize)im.width * im.height * texel, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))

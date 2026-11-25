@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <map>
+#include <array>
 #include <string>
 #include <vector>
 #include "bfsha.h"
@@ -44,6 +45,9 @@ struct VfxRenderer {
     std::vector<std::pair<std::string, uint64_t>> variations;     // ("_0", "_1" -> the draw container's key)
     std::vector<std::pair<std::string, std::string>> textures;    // (sampler name -> texture GUID string)
     std::string mesh;                                              // (ParticleMesh -> static mesh GUID string)
+    /// Per texture (textures' order): the channels "<sampler>/WrapTypeU", "/WrapTypeV", "/WrapTypeW", "/FilterType"
+    /// (vfx_particle_renderer_res_init 0x8128e9f4..0x8128eb2c, under the renderer's prefix; -1 absent)
+    std::vector<std::array<int, 4>> sampler;
     int blend_enabled = -1, blend_type = -1, ztest = -1, zfunc = -1, zwrite = -1, surface = -1, draw_pass = -1, rendering = -1;
 };
 
@@ -98,6 +102,8 @@ public:
     std::vector<std::pair<std::string, uint64_t>> meshes;   // (GUID string, offset of the 0x38-byte record)
     /// The draw container's variation index of a renderer's variation value; -1: none
     int draw_variation(uint64_t value) const;
+    /// The draw variation's reflection (bnsh_reflection: stage 0 vs / 4 fs, kind 0 inputs / 2 samplers / 3 blocks / 4 storage)
+    std::vector<std::pair<std::string, int>> draw_reflection(uint32_t variation, int stage, int kind) const;
     /// The draw container's BNSH variation's stages (bfsha.h bnsh_variation_stages; pointing into bin)
     std::vector<StageBinary> draw_stages(uint32_t variation, std::string& why) const;
     /// The static mesh of a GUID string (a renderer's ParticleMesh); false: why

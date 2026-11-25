@@ -538,6 +538,64 @@ const std::vector<DrawSpec>& draw_specs() {
     };
     return s;
 }
+/// ZOO-ONLY (slice 55; foliage.h Foliage::Sort): the lists the draws read in the order the appends left, with the layouts
+/// the drawing mesh stages read (the IR of the Kokiri carriers' stages, meshtool on ZOO_DUMP_STAGES; code keys below; the
+/// producers' clamps give the capacities). Records sorts first, each before the Index sorts into it (`of`)
+struct SortSpec {
+    const char* buf;
+    Foliage::Sort::Key key;
+    uint32_t count_word;
+    int32_t limit_word;
+    uint32_t arr, cap, recs, stride, rcap;
+    int32_t self_word = -1;
+    const char* of = nullptr;   // (an Index array into a Records sort of the same buffer: remapped through it)
+};
+const std::vector<SortSpec>& sort_specs() {
+    using K = Foliage::Sort::Key;
+    static const std::vector<SortSpec> s = {
+        // (turf4 / turf1 colour 354dde838352c262 / b509ae330829ce02, prepass a8370ece30f3eb42 / ac8b839aadfe397f: record 0's
+        // count (word 3), instance wg x 16 + lane / 2 at +0x10 + 0x30 x i (fields +0x14..+0x3c), clamped to 0x21c00)
+        {"SsboMeshPlacement4", K::Records, 3, -1, 0, 0, 0x10, 12, 0x21c00},
+        {"SsboMeshPlacement1", K::Records, 3, -1, 0, 0, 0x10, 12, 0x21c00},
+        // (flower e3fc8fcf540f7a48 / 04de48c28fb15a55 / cascade b1ae3a82b168426b: the one record's count, +0x10 + 0x30 x i;
+        // 0x5000 instances (cull_list_flower_create))
+        {"FoliageSsboFlower", K::Records, 3, -1, 0, 0, 0x10, 12, 0x5000},
+        // (stalk d38b0d52a94ab5a8 / 41f04d67fd5aa4d5: record 0 = instance i < count (word 3) and < the set member (word
+        // 12, 0xa000) at +0x50040 + 0x30 x i; record word 1 is the parent stalk's index into the same records (read when
+        // below the count, IR v101 >= v75); cascade c74d8a29d9aaa03a: copy 1 (cascade 0) count word 7, indices at +0x40;
+        // copy 2 word 11, indices at +0x28040 (0xa000 each))
+        {"SsboMeshPlacement_Stalk", K::Records, 3, 12, 0, 0, 0x50040, 12, 0xa000, 1},
+        {"SsboMeshPlacement_Stalk", K::Index, 7, -1, 0x40, 0xa000, 0x50040, 12, 0xa000, -1, "SsboMeshPlacement_Stalk"},
+        {"SsboMeshPlacement_Stalk", K::Index, 11, -1, 0x28040, 0xa000, 0x50040, 12, 0xa000, -1, "SsboMeshPlacement_Stalk"},
+        // (leaf c9ef41badee35012 / 2c90c8cbedf50657: record 0's count (word 3, UMin 0x37000), index i at +0x97060, the
+        // instance (index < word 20) at +0x173060 + 0x40 x index; leaf_near 73f4d0a5847272ca / 32423793502c71e7: record 4
+        // (word 19), indices at +0x96060 (0x400); cascade 5c93e3f11d52471d: words 7 / 11 / 15, indices at +0x60 /
+        // +0x32060 / +0x64060 (0xc800 each))
+        {"SsboMeshPlacement_Leaf", K::Index, 3, -1, 0x97060, 0x37000, 0x173060, 16, 0x37000},
+        {"SsboMeshPlacement_Leaf", K::Index, 19, -1, 0x96060, 0x400, 0x173060, 16, 0x37000},
+        {"SsboMeshPlacement_Leaf", K::Index, 7, -1, 0x60, 0xc800, 0x173060, 16, 0x37000},
+        {"SsboMeshPlacement_Leaf", K::Index, 11, -1, 0x32060, 0xc800, 0x173060, 16, 0x37000},
+        {"SsboMeshPlacement_Leaf", K::Index, 15, -1, 0x64060, 0xc800, 0x173060, 16, 0x37000},
+        // (the impostors' colour lists, low_tree_impostor 66c494fe4cfa930b / c97976573bc0588d, ornament 463f42630fce83a0 /
+        // 124d0223201dd752, shoot leaves 3d33bb73d3deee34 / fa2e135eda00d7c1: record 0's count, +0x4b040 + 0x40 x i (the
+        // lists' sizes give 0x10000 / 0x1000 / 0x1400 instances))
+        {"MP_ShootLeaf_LowTree", K::Records, 3, -1, 0, 0, 0x4b040, 16, 0x10000},
+        {"MP_ShootBranch_LowTree", K::Records, 3, -1, 0, 0, 0x4b040, 16, 0x1000},
+        {"MP_ShootLeaf_Ornament", K::Records, 3, -1, 0, 0, 0x4b040, 16, 0x1400},
+        // (their cascade lists, d697c8d47344648d / 64cd30b2d42e4d36 / 214df803d2345913: copy 1..3 (cascade 0..2) count
+        // words 7 / 11 / 15, indices at +0x40 / +0x19040 / +0x32040 (0x6400 each) into +0x4b040 + 0x40 x index)
+        {"MP_ShootLeaf_LowTree_Shadow", K::Index, 7, -1, 0x40, 0x6400, 0x4b040, 16, 0x10000},
+        {"MP_ShootLeaf_LowTree_Shadow", K::Index, 11, -1, 0x19040, 0x6400, 0x4b040, 16, 0x10000},
+        {"MP_ShootLeaf_LowTree_Shadow", K::Index, 15, -1, 0x32040, 0x6400, 0x4b040, 16, 0x10000},
+        {"MP_ShootBranch_LowTree_Shadow", K::Index, 7, -1, 0x40, 0x6400, 0x4b040, 16, 0x1000},
+        {"MP_ShootBranch_LowTree_Shadow", K::Index, 11, -1, 0x19040, 0x6400, 0x4b040, 16, 0x1000},
+        {"MP_ShootBranch_LowTree_Shadow", K::Index, 15, -1, 0x32040, 0x6400, 0x4b040, 16, 0x1000},
+        {"MP_ShootLeaf_Ornament_Shadow", K::Index, 7, -1, 0x40, 0x6400, 0x4b040, 16, 0x1400},
+        {"MP_ShootLeaf_Ornament_Shadow", K::Index, 11, -1, 0x19040, 0x6400, 0x4b040, 16, 0x1400},
+        {"MP_ShootLeaf_Ornament_Shadow", K::Index, 15, -1, 0x32040, 0x6400, 0x4b040, 16, 0x1400},
+    };
+    return s;
+}
 int buf_index(const std::vector<Foliage::Buf>& bufs, const char* name) {
     for (size_t i = 0; i < bufs.size(); i++)
         if (bufs[i].name == name) return (int)i;
@@ -839,6 +897,61 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     fixed_guest = pool.map_storage(fixed);
     for (const Buf& b : bufs)
         if (!b.init.empty()) std::memcpy(fixed.map + b.off, b.init.data(), std::min<size_t>(b.init.size(), b.bytes));
+    // (7. ZOO-ONLY, slice 55: the sorts (Foliage::Sort). The lists of the drawn kinds whose buffers the chain has (sort_specs);
+    // the task kinds' draw lists (Moss, Stone: the task stage reads entry `workgroup` of the type's list, +0x40, foliage.md
+    // 4; the task workgroups are the head's word 0, the entries its word 3; 0x2800 fit the list); after the task steps
+    // each task header's map ([header+0x10], words 0 placed, at most word 8: emit_spirv.h TASK_HEADER_*))
+    sorts.clear();
+    {
+        uint64_t tmp_bytes = 0;
+        uint32_t perm_n = 0;
+        for (const SortSpec& sp : sort_specs()) {
+            const int bi = buf_index(bufs, sp.buf);
+            bool drawn = false;
+            for (const auto& k : kinds) drawn |= (k->indirect_buf == bi || k->cascade_buf == bi);
+            if (bi < 0 || !drawn) continue;
+            Sort so;
+            so.what = std::string(sp.buf) + " word " + std::to_string(sp.count_word);
+            so.key = sp.key, so.list = bufs[bi].off, so.count_word = sp.count_word, so.limit_word = sp.limit_word;
+            so.arr = sp.arr, so.cap = sp.key == Sort::Key::Records ? sp.rcap : sp.cap, so.recs = sp.recs, so.stride = sp.stride, so.rcap = sp.rcap;
+            so.self_word = sp.self_word;
+            if (sp.key == Sort::Key::Records) tmp_bytes = std::max<uint64_t>(tmp_bytes, 4ull * sp.rcap * sp.stride), perm_n = std::max(perm_n, sp.rcap);
+            if (sp.of)
+                for (size_t r = sorts.size(); r-- > 0;)
+                    if (sorts[r].key == Sort::Key::Records && sorts[r].list == bufs[(size_t)buf_index(bufs, sp.of)].off) {
+                        sorts[r].remap.push_back((int)sorts.size());
+                        break;
+                    }
+            sorts.push_back(so);
+        }
+        for (const auto& k : kinds)
+            if (k->task) {
+                Sort so;
+                so.what = k->name + " draw list";
+                so.list = list_at[k->type], so.count_word = 0, so.limit_word = 3, so.arr = 0x40, so.cap = (kListBytes - 0x40) / 4;
+                sorts.push_back(so);
+            }
+        for (const auto& k : kinds)
+            if (k->task)
+                for (int i = 0; i < 4; i++)
+                    if (i == 0 || k->task_header[i]) {
+                        Sort so;
+                        so.what = k->name + " task map " + std::to_string(i);
+                        so.task_map = true, so.list = k->task_header[i], so.count_word = 0, so.limit_word = 8;
+                        so.cap = kMaxTasks * k->material->prog->task_threads;
+                        sorts.push_back(so);
+                    }
+        if (tmp_bytes) {
+            scratch_perm = (uint32_t)((tmp_bytes + 255) / 256 * 256);
+            scratch_inv = scratch_perm + (perm_n * 4 + 255) / 256 * 256;
+            if (!dev.make_buffer(scratch_inv + perm_n * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, sort_scratch))
+                return error = "foliage: no sort scratch buffer", false;
+        }
+        char line[160];
+        std::snprintf(line, sizeof line, "ZOO-ONLY list sort (slice 55): %zu lists sorted before the draws; scratch %.1f MB", sorts.size(),
+                      sort_scratch.size / 1048576.0);
+        notes.push_back(line);
+    }
     for (int t = 2; t < kTypes; t++)   // (a header: the file's (the unit block's) address)
         if (on[t]) std::memcpy(fixed.map + header_at[t], &files[t].guest, 8);
     // (UboBindless, foliage.md 4: gUnitBancPlacements[0..3] headers, ForWrite[0..3], gUnitGridPlacements[0..5] (types 4..8, then
@@ -1029,6 +1142,8 @@ void Foliage::unload() {
     if (height_image.image) dev_->free_image(height_image);
     height_map_on = false;
     if (fixed.buffer) pool_->unmap_storage(fixed_guest, fixed.size), dev_->free_buffer(fixed);
+    if (sort_scratch.buffer) dev_->free_buffer(sort_scratch);
+    sorts.clear();
     destroy_compute(*dev_, draw_list);
     dev_ = nullptr;
 }
