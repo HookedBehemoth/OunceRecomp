@@ -315,24 +315,44 @@ and pair +0xc68 (the draws' cDensity) is derived from it each step.
   dispatch writes it, so the state restarts from its contents (I: zero; the zoo should clear it). Bits 0 and 25 are
   cleared at 0x802afeb8..0x802afec0, after TYPE 13, so a reset lasts one frame. `fluid_area_register` sets bit 25 and
   both sample areas have EnableResetOnSwitch, so the first frame after the area registers is a reset.
-- **History matters, but only the last few hundred steps.** TYPE 13 writes (IR %2052..%2069)
-  `state' = (Σ injected texture terms · cStepRate + MacCormack-clamped advect(state)) · exp2(−k·cStepRate) · c3[0x14]`
-  with k = 0.0740006 (the xyz expressions share it, I: one CSE'd value) and 0.04394331 (w), c3[0x14] = 0.997497.
-  Per step at cStepRate 0.5 that is ×0.9721 (xyz) and ×0.9825 (w): time constants about 35 and 57 steps. After the
-  ~1117 (Kokiri) / ~1139 (Deku) steps the game had run (time / dt), the initial state is gone (< 1e-8); the field is
-  set by the last ~300 steps' injection (the cTexture samples with their scroll, triangle weights and phases), the
-  velocity, and the camera's grid position.
-- **The phases** are the only random input. In both samples no phase event falls in the last 2.5 s before the
-  capture (Kokiri: last event B at T = 15.0, A at 10.0; Deku: B at 10.0 / 12.5 / 13.0), so the captured phase words
-  (cUBO 0xb0/0xb4, 0xe0/0xe4, 0x110/0x114) were constant over the last ≥ 217 steps. Using them for the whole warm-up
-  leaves a residual of the earlier, different phases of at most 0.9825^217 ≈ 2% (w) / 0.9721^217 ≈ 0.2% (xyz) of the
-  state (I, from the decay factors alone; the injection weights near the event are not counted).
-- **What the zoo must reproduce:** fresh zeroed textures, one reset frame, then n = round(time/dt) frames, each with
-  fluid_update's cUBO for that frame's T = (step)·dt (scrolls and triangles follow T; the phases fixed to the captured
-  values; the camera static at the sample eye so the grid ints do not move), then the depth and fog draws once with
-  the last state. Run all n steps: the velocity decays more slowly than the state (TYPE 10 reads c3[0x14] =
-  0.997497 once, I: ×0.9975 per step, τ ≈ 400 steps, 0.9975^1117 ≈ 6%), so a shorter warm-up from zero would leave a
-  different velocity, while the game's own run also started from the reset (I: zero) at T = 0.
+- **+0x740.** `re field 0x740` finds only `fluid_init`'s address computation besides the reset bind; no dispatch or
+  copy writes it. Its contents are whatever the texture memory holds at creation (U: whether the allocator clears it;
+  the zoo clears it, a labelled assumption).
+- **The decay, per channel** (C, IR of `35de103a233e6361`, the four state outputs %2069 x, %2061 y, %2065 z, %2052 w):
+  `x' = (inj_x · %1698 + MacCormack(x)) · exp2(c3[0x1c] · −0.0740006) · c3[0x14]` (injection from cTexture0
+  Density_Fi, `tex[c0[0x70]]`, c3[0x90..0x98]); `w' = MacCormack(w) · exp2(c3[0x1c] · −0.04394331) · c3[0x14]`;
+  **y and z have no exp2**: `y' = (inj_y + MacCormack(y)) · c3[0x14]`, same for z (injection from cTexture2 Height_Fi,
+  `tex[c0[0x78]]`, c3[0xf0..]). (Correction: Deep RE 7's first pass said xyz share k.) The force loop over c4
+  (footsteps etc.) follows; with no force entries the values pass through (I: the Phis at the writes). Per step at
+  cStepRate 0.5: x ×0.9722 (τ ≈ 35 steps), w ×0.9825 (τ ≈ 57), **y, z ×0.997497 (τ ≈ 400 steps, 6.7 s)**.
+- **The velocity** (C, IR of `6f2a263dfafb02fe`, %496..%738 and the write at its last line): TYPE 10 back-traces the
+  previous cVelocity in three steps (weights 2/9, 3/9, 4/9 of cStepRate: RK3), then
+  `v' = (sat(min(1 − 4h, h + 3)) · v_adv + (lerp(Dst(phase B), Dst(phase A), c3[0xc4]) − c3[0xc8]) · (1 + c3[0x258])
+  · c3[0xc0] · mask) · c3[0x14]` (h a height-map difference along the step), then the force loops (c6, c7), then
+  `+ c3[0x25c] · c3[0x250 / 0x254]` (the world wind) and a clamp to length 10. So the velocity decays ×0.997497 per
+  step on flat ground (τ ≈ 400 steps), driven by the wind and the cTexture1 (Dst) injection.
+- **So the visible state depends on about the last 1000+ steps** (y, z and the velocity: 0.997497^1117 ≈ 6%), i.e.
+  most of the game's run from the reset at area registration to the capture.
+- **The phases cannot be reproduced from code.** The RNG at `[g_84c9df08]` is the game's one global sead xorshift128
+  (322 code references: UI animation, actors, ...). It is created and seeded once in `f_809ddfc0` (called from
+  `sead_heap_mgr_init` at 0x809ddf94) by `sead_random_init_tick` 0x80fd7080: seed = `nn::os::GetSystemTick()`,
+  w_i = (w_{i−1} ^ w_{i−1} >> 30) · 0x6c078965 + i. The boot tick, and every other draw from the same generator before
+  the fluid's, decide the phases. Each phase is redrawn only while its sample has weight 0 (A at a wrap, B at the half
+  period), but the old value was in use until then, and y / z / velocity remember ~400 steps. Example: Kokiri
+  cTexture2 (period 13) redrew A at T = 13.0, 337 steps before the capture; 0.9975^337 ≈ 43% of what was injected
+  with the old A is still in y / z.
+- **What the zoo must do (STOPGAP, labelled):** the area values, constants, cUBO and dispatches are exact from code;
+  the random phase history (and the camera history, below) are not. For a still sample the zoo takes **the fluid
+  state from the capture**: pair +0x530 current (the persistent state; capture ids 854 / 13476 by side), the velocity
+  pair +0x8 / +0xc8 (853 / 856) and the cUBO phase words, then runs the frame's 7 dispatches and the draws. The
+  code-only fallback (reset to zero, n = round(T/dt) steps with the captured phases and a static camera) is exact for
+  x and w (τ ≤ 57 steps; no phase event in the last 217 steps, true in both samples) but not for y, z and the
+  velocity.
+- **Grid recentring** (partly read): +8 bit 14 is set at 0x8048bd8c..0x8048bda4 when s0 < s1 (s0 = s12² + s11 at
+  0x8048bcc4, s1 = s9² at 0x8048bd48; their sources are not read), else through B 0x8048ce30 from byte
+  `[x20+0x894]`; with it set the path goes on at 0x8048ce54 (view +0x15e0 / +0x15e4, the grid ints). The captured ref
+  deltas (cUBO 0x50 / 0x54) are 0, so the grid did not move at the captured frame; whether it moved in the last ~400
+  steps is FL1. The zoo assumes a static camera at the sample eye.
 
 ## 6. `pass_fluid_depth` 0x802ad020 and `pass_fluid_fog` 0x80295650 (C)
 
@@ -355,7 +375,7 @@ slot 0 at 0x808836f8 (also 0x80883ca0, 0x8088409c, 0x80884564).
 |---|---|---|
 | fluid object + view textures | ready | sections 1, 2 |
 | cUBO | **ready** | sections 4, 4a (fluid constants from the ctor; area values 3a) |
-| sim | **ready** | section 5 (all bindings), 5a (reset, history, warm-up) |
+| sim | **ready**; its history is not | section 5 (all bindings); 5a: the phases come from the tick-seeded global RNG, so y / z / velocity (τ ≈ 400 steps) need the captured state (STOPGAP) |
 | depth + fog draws | ready | section 6 + fog.md 5 |
 | turf velocity | ready | section 7 (zero velocity when no fluid) |
 | area parameter values | **ready** | section 3a; `tools/dump/fluid_area.py` |

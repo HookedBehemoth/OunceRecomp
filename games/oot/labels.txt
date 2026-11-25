@@ -1603,3 +1603,8 @@
 812ac530 vfx_system_wind_get              # docs/graphics/vfx.md 9: returns the 16 bytes at sys+0xea0 (c14 +0x1c0)
 8126f440 vfx_eset_create                  # docs/graphics/vfx.md 9: after f_8126eb80 succeeds, binds the resource at +0x378 / +0x10 and writes the instance defaults (ones at +0x390.., +0x2b0/+0x2f0/+0x300) # ?
 812625b0 vfx_emitter_local_matrix_get     # docs/graphics/vfx.md 9: returns the 16 bytes at emitter +0xa80 # ?
+809ddfc0 sead_random_global_create        # docs/graphics/fluid.md 5a: makes the global xorshift128 [g_84c9df08] once (heap 0x30) and seeds it with sead_random_init_tick (GetSystemTick); from sead_heap_mgr_init 0x809ddf94
+8027d040 vfx_view_param_build             # docs/graphics/vfx.md 9: builds the c13 NnVfx3ViewParam block from the view / projection / viewport / near-far (aspect a9/a10 at +0x38), then hashes the 0x200 bytes into +0x200 (f_812bb500 at 0x8027d788)
+8027cde0 vfx_view_param_finish            # docs/graphics/vfx.md 9: stores +0x30 / +0x34 (fovy) and the hash of the 0x200-byte block at +0x200
+812bb500 util_hash64_block                # docs/graphics/vfx.md 9: a 64-bit hash over (x0 data, x1 length) in 64-byte blocks (FarmHash / CityHash-style constants 0x9ae16a3b2f90404f); hashes the vfx view param # ? which variant
+801a2530 vfx_custom_shader_slot_names     # docs/graphics/vfx.md 9: looks up the slots named NnVfx3SamplerCustomShaderTexture0..15, NnVfx3CustomShaderConstantBuffer0..4 and NnVfx3CustomShaderUnorderedAccessBuffer0
