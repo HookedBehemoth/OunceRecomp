@@ -2606,7 +2606,7 @@ void EmitContext::DefineImages(const Info& info, u32& binding, u32& scaling_inde
             .count = desc.count,
             .is_integer = desc.is_integer,
         });
-        if (profile.supported_spirv >= 0x00010400) {
+        if (profile.supported_spirv >= 0x00010400 && !profile.pool_handles) {   // (a pool variable is listed once, by PoolVariable)
             interfaces.push_back(id);
         }
         ++binding;
