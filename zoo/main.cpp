@@ -66,12 +66,11 @@ bool g_dump_depth = false;
 // gsys_shadow_prepass reads the neutral white, as before slice 16)
 bool g_shadows = true;
 // (--static-shadow, scene mode: the static depth shadow (docs/graphics/shadows.md 6b: the two maps drawn at load, the
-// mask's variation 51) where GameBancParam enables it, with the Bakeable actors out of the cascades (6c). STOPGAP, slice 26:
-// off by default (--no-static-shadow, the mask variation 48 with A white and every caster in the cascades, as before slice
-// 22). With it on, the Kokiri tunnel (Bakeable, so out of the cascades) takes the full sun, which the game's frame does not:
-// the game's mask there is G 255 / A 0 and its colour ~6, so the game darkens the direct light by a term the zoo does not
-// have yet (shadows.md 6d). Off: kokiri_day all 21.8 -> 12.7, within 8 34.0% -> 64.9%; the other samples unchanged)
-bool g_static_shadow = false;
+// mask's variation 51) where GameBancParam enables it, with the Bakeable actors out of the cascades (6c). On by default,
+// as the game does (--no-static-shadow is a debug switch only). Open: with it on, the Kokiri tunnel (Bakeable, so out of
+// the cascades) takes the full sun, which the game's frame does not (shadows.md 6d); the cause is to be traced in the
+// game's code, not worked around (slice 26's default-off was reverted))
+bool g_static_shadow = true;
 // (--bakeable-cascades, scene mode: the banc's Bakeable actors and the terrain also cast into the sun cascades when the map
 // has the static depth shadow, as before slice 23 (shadows.md 6c: the game leaves them out))
 bool g_bakeable_cascade_skip = true;
@@ -1312,7 +1311,7 @@ int main(int argc, char** argv) {
         }
         // (the static depth shadow, shadows.md 6b: GameBancParam's box, the sun's travel; with the sun's shadow only)
         if (g_shadows && desc.static_depth_shadow) {
-            const char* why = !g_static_shadow ? "off (the default; --static-shadow turns it on)"
+            const char* why = !g_static_shadow ? "off (--no-static-shadow)"
                               : desc.static_aabb_auto ? "off: IsEnableAutoCalcSDShadowAABB (the game's own box fit is not read)"
                               : desc.static_aabb_have != 3 ? "off: no ManualStaticDepthShadowAABBMin / Max"
                               : nullptr;

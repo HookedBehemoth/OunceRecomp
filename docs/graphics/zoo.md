@@ -1693,8 +1693,9 @@ Findings:
    walls, 2.5-4 m from the camera. Yet the game's colour there is ~6. The FS's sun term at d < 10 m depends only on
    G, R and the two projections. The game's R (0.47-0.77) explains part of the gap; nothing decoded explains the rest.
    The game must darken the direct light by a term the zoo does not have (open, shadows.md 6d).
-   **STOPGAP:** the static depth shadow is now off by default (`--static-shadow` turns it on). Every caster is then
-   back in the cascades and the walls shadow themselves. The user judged this run the closest of the candidates.
+   Slice 26 made the static depth shadow off by default as a workaround (every caster back in the cascades). That
+   was reverted: the zoo follows the game's code, and the tunnel's missing term and the cascade caster selection are
+   to be traced in the game's code (shadows.md 6c/6d), not worked around. `--no-static-shadow` is a debug switch.
 2. **SSAO (mask R) is the second term (C for the term, I for the size):** with the game's R the frame goes 21.8 -> 17.5
    (static shadow on). The zoo's R is 255; the game's is 133-198 per third.
 3. **Ambient in shade is missing (I).** With the sun off, the tunnel walls are 0-1 in the zoo and 5-9 in the game. The
