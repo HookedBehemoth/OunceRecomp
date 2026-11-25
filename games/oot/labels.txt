@@ -1552,3 +1552,10 @@
 811417c0 fluid_area_calc                  # docs/graphics/fluid.md 3: the area actor's calc: registers once (fluid_area_register, fluid +0x88 += 1, actor +0x3e9 = 1); with EnableInterpolation lerps the fluid's record k SigmaE / ScaleTexture0 / IntensityTexture2 by the camera's projection on the interpolation axis
 81141960 fluid_area_register              # docs/graphics/fluid.md 3: resolves the 3 Texture%d names into fluid+0xb40 + k*0x600, copies 0x219 bytes of the actor's record into fluid+0xa0 + k*0x220 (k = Priority, record +0x1f8), sets fluid +8 bit 25
 80ebd5d0 fluid_area_param_init            # docs/graphics/fluid.md 3: reads the area's parameters by name (SigmaE, FluidHeight, Priority, EnableVolumeRender, Texture%d ...) through the actor's vtable +0x18 into the record at actor+0x1c8
+8034cea0 water_volume_view_list_build     # docs/graphics/water.md 4b: per view, per volume a 0x70 ubo (world, world, idx) and a 0x600 storage entry, every frame
+808a5120 water_volume_register_model      # docs/graphics/water.md 4b: registers a model's water-volume item
+808a5260 water_volume_register_actor      # docs/graphics/water.md 4b: registers an actor's water-volume item
+808a53e0 water_volume_item_params         # docs/graphics/water.md 4b: WaterFogType (0), CausticsRatio (1.0), IsMainVolume / IsFollowMainVolumeHeight bits 6/7
+80c61ad0 water_volume_items_init          # docs/graphics/water.md 4b
+8029ffa0 water_volume_draw_shape          # docs/graphics/water.md 4: one volume's box / surface draw in the water-volume sub-passes
+80ea2840 water_volume_enable_set          # docs/graphics/water.md 4a: sets obj+0x290 bit 0 unconditionally (0x80ea2928)
