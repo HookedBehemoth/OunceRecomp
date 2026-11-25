@@ -462,7 +462,9 @@ void BlankScene::prepare_shadow(float aspect) {
 }
 
 void BlankScene::cube_eye(float out[3]) const {
-    // (entry +0x178: its writer is not found (ambient-probe.md 2.0, open). The captures put it at the camera's look-at
+    // (entry +0x178: its writer is not found (ambient-probe.md 2.0, open). Slice 38: the face cameras' eye is the unit's
+    // +0x278 (env_cube_frame_setup 0x8035dbb0), = [[scene]+0xbf0]+0x20 (env_cube_unit_position 0x8034d910); that
+    // object's writer is not found either. The captures put it at the camera's look-at
     // point as the sun shadow's focus finds it (prepare_shadow): the eye moved by the focus along the horizontal forward,
     // its y the eye's (the six captures, slice 36; sample_kokiri_day / sample_dekutree's cube sky view blocks, slice 37). I)
     float view[12], e[3], look[3];

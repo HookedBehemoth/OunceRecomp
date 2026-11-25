@@ -118,6 +118,11 @@ public:
     struct EnvCube {
         float eye[3] = {};
         float near = 0.1f, far = 10000.0f;
+        // (the cube cull camera's near / far (ambient-probe.md 2.0 "The cube cull"): the view's +0x60 object that
+        // cull_cpu_shapes 0x8009fb3c tests the instances' spheres against and f_80279e10 hands the cube sky: mgr+0x10 /
+        // +0x14 when > 0 (f_8035d6a0 0x8035d988..0x8035da4c), else the unit's; mgr+0x10 = 0.1 (texdata_model_procedural
+        // 0x80ddabdc), mgr+0x14 = 45 or 100 by the graphics mode (f_80ea2d60 0x80ea2d90))
+        float cull_near = 0.1f, cull_far = 45.0f;
         bool sky = false;
         uint8_t sky_atmosphere[0xf0] = {}, sky_view[6][0xec] = {};
     };

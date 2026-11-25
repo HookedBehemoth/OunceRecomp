@@ -473,8 +473,9 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             skip("named (--skip-shape)");
             continue;
         }
-        const Mesh& mesh = sh.encoded ? decoded[si].mesh : sh.meshes[0];
-        if (mesh.primitive != 3 || mesh.index_format > 2 || mesh.index_format == 0) { skip("not u16/u32 triangles"); continue; }
+        const Mesh& mesh0 = sh.encoded ? decoded[si].mesh : sh.meshes[0];
+        const Mesh* use_mesh = &mesh0;   // (the LOD build draws: LOD 0, the env cube's its own (below))
+        if (mesh0.primitive != 3 || mesh0.index_format > 2 || mesh0.index_format == 0) { skip("not u16/u32 triangles"); continue; }
         t0 = clk::now();
         const Bfsha* arc = assets.archive(mat.assign->archive, error);
         st.archive_ms += ms_since(t0);
@@ -482,6 +483,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         // (a draw of the shape for a pass slot: the main one (primary: it also gives the model's box and sample points),
         // or a depth pass's (depth_slots); false: not drawable for that slot, why noted (counted as a skip if primary))
         auto build = [&](int use_slot, bool primary, Draw& d) -> bool {
+            const Mesh& mesh = *use_mesh;
             const auto fail = [&](const std::string& why) {
                 if (primary) skip(why);
                 else st.notes.push_back("shape " + sh.name + ": depth slot " + std::to_string(use_slot) + ": " + why);
@@ -736,7 +738,14 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         // pass has none): LEQUAL, written (render_job_record, below); a translucent one keeps its render infos')
         if (slot == SLOT_MATERIAL && (starts_1("gsys_cube_map") || starts_1("gsys_cube_map_only"))) {
             Draw c;
-            if (build(SLOT_CUBEMAP, false, c)) {
+            // (its LOD: min(mgr+0xa, the LOD count - 1) (cull_cpu_shapes 0x8009fc84..0x8009fcbc, the job entry's +0xe bits
+            // 6..9), mgr+0xa = 0x10 (texdata_model_procedural 0x80ddabe4): the last. The count is the cull item's +0x17,
+            // taken as the shape's mesh count (I). A meshlet shape has its LOD 0 only (meshlet.h))
+            const Mesh* lod_mesh = sh.encoded ? &mesh0 : &sh.meshes[std::min<size_t>(16, sh.meshes.size() - 1)];
+            if (lod_mesh->primitive == 3 && lod_mesh->index_format >= 1 && lod_mesh->index_format <= 2) use_mesh = lod_mesh;
+            const bool built = build(SLOT_CUBEMAP, false, c);
+            use_mesh = &mesh0;
+            if (built) {
                 if (!c.translucent) c.depth_test = true, c.depth_write = true, c.depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
                 cube_draws.push_back(std::move(c));
             }

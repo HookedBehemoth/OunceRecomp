@@ -1008,6 +1008,9 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         const uint32_t* n = renderer.cube_face_draws();
         std::printf("zoo: env cube: six faces (draws %u %u %u %u %u %u), mips, copy, analyze: gsys_user1 +0x80 (%.6f, %.6f, %.6f) lum %.6f\n", n[0], n[1],
                     n[2], n[3], n[4], n[5], r[0], r[1], r[2], r[3]);
+        const uint32_t *k = renderer.cube_face_kept(), *c = renderer.cube_face_culled();
+        std::printf("zoo: env cube: cull, instances kept / culled per face: %u/%u %u/%u %u/%u %u/%u %u/%u %u/%u\n", k[0], c[0], k[1], c[1], k[2], c[2],
+                    k[3], c[3], k[4], c[4], k[5], c[5]);
     } else {
         std::string why;
         std::printf("zoo: env cube: not run (%s)\n", !renderer.cube_ready(why) ? why.c_str() : "the scene gives none");
@@ -1497,6 +1500,10 @@ int main(int argc, char** argv) {
             hr::SceneInputs::EnvCube& C = scene.cube_in;
             scene.cube_eye(C.eye);
             scene.cube_on = true;
+            // (the cube cull camera's near / far: mgr+0x10 = 0.1, mgr+0x14 = 45 when the graphics mode is 0, else 100
+            // (f_80ea2d60); the mode from GameBancParam RenderingMode (scene.h, I: the link))
+            C.cull_near = 0.1f, C.cull_far = desc.rendering_mode > 0 ? 100.0f : 45.0f;
+            std::printf("zoo: env cube: RenderingMode %d -> cull near %g far %g\n", desc.rendering_mode, C.cull_near, C.cull_far);
             if (sky_have) {
                 float view[12], proj[16], eye[3], nf[2];
                 if (desc.sample) {
@@ -1513,11 +1520,14 @@ int main(int argc, char** argv) {
                 hr::sky_frame_cube(f, rec, fc);
                 hr::sky_atmosphere_block(fc, eye[1], nf[0], nf[1], C.sky_atmosphere);
                 const float s2 = f.cube_coef * (rec / std::exp2(-scene.ev_adapted));
+                // (f_80279e10 hands sky_draw the cube view's +0x60 camera: its matrices (+0x148, +0xa8) and near / far
+                // (+0x1c8 / +0x1cc), the cull camera's (sead_persp_proj_inline_b from f_8035a410, the projection with
+                // mgr+0x10 / +0x14), not the face camera's 0.1 / 10000)
                 for (int face = 0; face < 6; face++) {
-                    hr::Camera cam = hr::cube_face_camera(face, C.eye, C.near, C.far);
+                    hr::Camera cam = hr::cube_face_camera(face, C.eye, C.cull_near, C.cull_far);
                     float fv[12], fp[16];
                     hr::camera_matrices(cam, 1.0f, fv, fp);
-                    hr::sky_view_block(fc, fp, fv, C.near, C.far, s2, 0, C.sky_view[face]);
+                    hr::sky_view_block(fc, fp, fv, C.cull_near, C.cull_far, s2, 0, C.sky_view[face]);
                 }
                 C.sky = true;
                 std::printf("zoo: env cube: eye (%g, %g, %g), near %g far %g; cube sky: SkyCubeMapCoef %g -> s2 %g, CubeMapFogDensityScale %g\n", C.eye[0],

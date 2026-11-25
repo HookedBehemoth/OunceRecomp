@@ -156,6 +156,53 @@ entry's `+0x1b0` is this object is **I** (the copy into the entry was not read),
 scene+0xdbc = max(CubeMapFogDensityScale, 0.001). Bindings: `cubemap_mipmap` VS c3 = ubo A, FS c3 = ubo B;
 `texture_cube_map` c3 +0x20 diag(2,2,2,1), +0x60 face, +0x100 mip.
 
+**The cube cull (slice 38, C unless marked).** `cull_cpu_shapes` builds the cube lists only for an instance whose
+`[[item+0x38]+0x24]` bit 5 is set (0x8009fa08; set when one of its material entries has bit 2 or 3, shadows.md 6c),
+when `[scene+0x30f0]` exists, `[[scene+0x2f08]+0x540] == 1` and the camera count `mgr+0xf18` ≥ 1. Then, per cube camera i
+(`[mgr+0xf20]`, one a face rendered this frame):
+- the instance sphere `[item+0x60]` = (x, y, z, r) goes into the camera's view (`+0x108`); depth = -z;
+- culled when `near - r > depth` (`+0x1c8`, 0x8009fc18) or `far < depth - r` (`+0x1cc`, 0x8009fc2c);
+- culled when the largest of the four side planes (`+0x8`, (n, d) each) gives `n·p - d ≥ r` (0x8009fc50);
+- otherwise bit i of the instance's camera mask is set, and each shape whose material entry has `& 0xc` (0x8009fcfc)
+  goes into the cube list at LOD `min(mgr+0xf1c, [item+0x17] - 1)` (0x8009fc84..0x8009fcbc; that +0x17 is the LOD
+  count is **I**). `mgr+0xf1c = mgr+0xa = 16`, so the last LOD.
+
+The cameras come from `env_cube_frame_setup` (f_8035d6a0; f_8035c940 ← job_calc_runner). Per face it sets the face's
+look-at camera (eye = the unit's `+0x278`, 0x8035dbb0, directions g_84ea18c0) and the projection through
+`view_camera_set` (f_8035a410 → sead_persp_proj_inline_b: fovy π/2, aspect 1; near / far stored at 0x8035ab9c /
+0x8035aba0, the planes at 0x8035b064..0x8035b1f4). Near = `mgr+0x10` when > 0, else the unit's; far likewise with
+`mgr+0x14` (0x8035d988..0x8035da4c):
+- `mgr+0x10 = 0.1`, `+0x14 = 100`, `+0xa = 16`, `+0xb = 1` (texdata_model_procedural 0x80ddabdc);
+- `env_cube_cull_far_set` (f_80ea2d60) then sets `mgr+0x14 = 45` when the graphics mode byte `[g_84e5e258]+0x2e5` is 0,
+  else 100. gfx_system_update (0x831dff00) copies that byte from +0x2e4, which f_803ed930 (0x803edad8) writes from
+  the env object's vfunc +0x180.
+- The mode's file source is **I**: GameBancParam `RenderingMode` (enum, `gamebancparam_rendering_mode_parse` f_80f5d470:
+  the hash's index in g_83f38bb0). Kokiri, Sage and Hyrule Field have index 0; the Deku Tree has 1. That agrees with
+  the captures (the cube sky view blocks' +0x70: Kokiri 45, Deku 100) and with env 0x454 (0x80498604:
+  mode 0 → 0.2, else 0.5).
+- The units' own near / far (`cubemap_unit_pool_init` f_80911e10, agl CubeMapMgrParam Common: 0.1 / 10000) are the
+  face draw's projection (2a). They are not the cull's.
+- The cube sky (f_80279e10 → sky_draw) reads this camera's `+0x1c8` / `+0x1cc`, so its view block has 0.1 / 45
+  (Kokiri), not 0.1 / 10000.
+
+The terrain is not in `cull_cpu_shapes`. Its tiles go through its own job, and that job's cull is not read: the game
+draws 55 terrain tiles in a Kokiri face and 88 in a Deku face.
+
+**The face draws' system textures** (slice 38). `env_cube_frame_setup` refreshes the cube context's system texture
+objects from `mgr+0x1148 + 8i` when non-null (0x8035d804..0x8035d8a0). Only slot 16 (`gsys_ssao`) is found set:
+White2D (agl primitive 7) at 0x800750f0 (f_80074b60), 0x80077290, 0x8007c67c, 0x8034e378, 0x803511c8 and 0x8035293c.
+No writer of slot 5 (`mgr+0x1170`, `gsys_shadow_prepass`) was found. The searches tried were:
+- every store at offsets 0x1148..0x11ff;
+- the candidates 0x806974d8 (pass_copy_color_buffer) and 0x8048c120 (a texture object), both unrelated.
+
+The capture agrees (s32_kokiri_fog, every model face draw): the only non-material textures are 4x4 agl primitives
+(image #6 with sampler 258, #11 with 259), the terrain's material array and the 260² bake textures. No screen-sized
+mask and no cascade are bound.
+
+**The cube sky's depth state:** test on, write off, EQUAL (the captures' dt 1 dw 0 dop 2, s32_kokiri_fog and
+s30_dekutree_keys; dop is the Vulkan op, since the terrain prepass logs 1 = LESS). It draws after the scene. The state
+block in sky_draw is not read. The copy's sampler (`texture_cube_map`) is 258 in the capture.
+
 **Open (slice 36):** the writer of entry +0x1b8 / +0x1b9 (the face range a frame) and of the eye (+0x178); the initial
 `[+0x18]` / `[+0x1c]` of `pass_env_cubemap`'s object; that `[entry+0x1b0]` is the `cubemap_mipmap` object;
 `pass_env_cube_camera`'s face-0 branch (B11..B32: `f_8353fd20`, `f_8353c990(…, 6 layers)`, `f_8353ed30`; it runs only
@@ -293,6 +340,7 @@ These programs never read the probe calc block (no LoadGlobal) (C). That block i
   ab7699ee's c0+0x40). Or record the ambient record's bytes after the frame's GPU work (a copy at present, not at
   replay).
 - (slice 36: the raw cube's mips 1..7 are `cubemap_mipmap`'s, 2.0 step 2.) Which instances the cubemap pass draws:
-  the cube lists of shadows.md 6c step 5 (material `gsys_cube_map` / `_only`); the per-face cull is not read.
+  the cube lists of shadows.md 6c step 5 (material `gsys_cube_map` / `_only`); the per-face cull: 2.0 "The cube cull"
+  (slice 38). Still open: the instance sphere's writer (`[item+0x60]`) and the terrain job's cull.
 - The bake_light_resource list: where its positions and colours come from.
 - What fills the Volume0..7 map; the palette names of values 0xc, 0xd, 0x35, 0x4f, 0x50, 0x79 (named by value only).

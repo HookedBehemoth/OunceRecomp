@@ -287,7 +287,7 @@ private:
     Program cube_mipmap_, cube_copy_;
     ComputeProgram cube_analyze_;
     bool cube_ready_ = false, cube_frame_ = false;
-    uint32_t cube_face_draws_[6] = {};
+    uint32_t cube_face_draws_[6] = {}, cube_face_kept_[6] = {}, cube_face_culled_[6] = {};   // (instances kept / culled by the cube cull)
     std::string cube_why_;
     float cube_record_[4] = {};   // (gsys_user1 +0x80..+0x8c after the last frame's analyze)
     bool load_cube(Assets& assets, std::string& error);
@@ -304,6 +304,8 @@ public:
     bool cube_ran() const { return cube_frame_; }
     const float* cube_record() const { return cube_record_; }
     const uint32_t* cube_face_draws() const { return cube_face_draws_; }
+    const uint32_t* cube_face_kept() const { return cube_face_kept_; }
+    const uint32_t* cube_face_culled() const { return cube_face_culled_; }
     /// The probe cube (which 0) or the raw cube (1), every layer and mip: layer-major, each layer's mips in order
     bool read_cube(int which, PostImage& out, std::string& error);
     /// The volume fog: loaded and ready (else why not); whether the last frame ran it

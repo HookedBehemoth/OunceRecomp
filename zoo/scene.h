@@ -80,6 +80,12 @@ struct SceneDesc {
     // TerrainSceneCategoryForBake (the bake files' adult / child pick: GUESS, terrain.md 2))
     std::vector<TerrainRef> terrain;
     uint32_t terrain_bake_category = 0;
+    // (GameBancParam RenderingMode, $parent followed: the enum's index by its table g_83f38bb0 (the parse f_80f5d470;
+    // the field at param +0x2e4, getter f_8083f6a0), -1 when no file of the chain sets it. Taken as the graphics mode byte
+    // [g_84e5e258]+0x2e5 (I: that byte comes from the env object's vfunc +0x180, f_803ed930 0x803edac4, whose read of
+    // this field is not found; the four captures agree: Kokiri / Sage / Hyrule Field 0, the Deku Tree 1). The env cube's
+    // cull far reads it (f_80ea2d60: 45 when 0, else 100; ambient-probe.md 2.0 "The cube cull")
+    int rendering_mode = -1;
     // (the projection shadow B (gsys_projection1, shadows.md 6c, C by the Kokiri capture): GameBancParam EnvSetName ->
     // gsys/EnvSetParam/<name> ProjShadowB (the texture) and Shadow (ModelSceneShadowParam ProjectionShadow[1]: the projector's
     // name, density, bias) -> EnvObj's agl EnvObjMgrParam lists -> the agl ProjectorParam of that name (the projector's view)

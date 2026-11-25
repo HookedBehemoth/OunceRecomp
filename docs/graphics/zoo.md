@@ -2339,7 +2339,7 @@ words) is still in place.
 **Runs:** none. No GPU run was made, so no goldens changed and no goldens_slice36 copy was needed. The four samples'
 numbers are slice 35's.
 
-## Slice 37: the env cube implemented (not yet measured)
+## Slice 37: the env cube implemented (measured in slice 38)
 
 The zoo now runs ambient-probe.md 2.0 steps 1-5 every scene frame (`--no-env-cube` turns it off):
 1. **W5 +0x63c**: the cube sky `[ca0]`'s LUT, from `hr::sky_frame_cube` (`scene_env_procedural_update 0x80494700`
@@ -2361,3 +2361,77 @@ dark. Cause found in code but not implemented: the cube lists are distance- and 
 (`cull_cpu_shapes` 0x8009fb3c..0x8009fc74, far 45 m in Kokiri), the zoo draws all 5579 listed shapes a face (game 135).
 **Not done:** the four samples' numbers, goldens (every scene changes; not re-recorded), frame-passes status. Handover:
 work/handover/re-cube.md "Slice 37".
+
+## Slice 38: the cube cull, measured
+
+Code (ambient-probe.md 2.0 "The cube cull"; labels env_cube_frame_setup 8035d6a0, env_cube_cull_far_set 80ea2d60,
+view_camera_set 8035a410, env_cube_unit_position 8034d860, cubemap_unit_pool_init 80911e10,
+gamebancparam_rendering_mode_parse 80f5d470):
+- **The per-face cull** (renderer.cpp, the face loop), cull_cpu_shapes 0x8009fb3c..0x8009fc74. An instance's cube draws
+  are drawn into face i unless its sphere fails one of three tests against the face's cull camera:
+  - `near - r > depth`;
+  - `far < depth - r`;
+  - the largest side-plane distance `(max(|x|, |y|) - t·depth) / sqrt(1 + t²)` is ≥ r, with t = tan(π/4).
+  The sphere is **I**: the model's drawn box through the instance's world matrix, its centre and half diagonal. The
+  game's `[item+0x60]` writer is not traced. The terrain is not culled; it has its own job, not read.
+- **Near / far:** `SceneInputs::EnvCube::cull_near` = 0.1 (mgr+0x10). `cull_far` = 45 when the graphics mode is 0, else
+  100 (mgr+0x14, f_80ea2d60). The mode comes from GameBancParam `RenderingMode` (`SceneDesc::rendering_mode`, the
+  index in g_83f38bb0). That link is **I**; it gives Kokiri / Sage / Hyrule Field 0 and Deku 1, as captured.
+- **The cube sky's view block** now uses the cull camera's projection and near / far (0.1 / 45 or 100), as `f_80279e10`
+  hands sky_draw.
+- **The cube sky's compare is EQUAL**, from the captures' dt 1 dw 0 dop 2. It was LEQUAL (I).
+- **The cube draws use the last LOD:** `min(16, meshes - 1)` (0x8009fc84..0x8009fcbc, mgr+0xa = 16). That the count is
+  the mesh count is **I**. A meshlet shape keeps LOD 0.
+- **The face draws' system textures:** unchanged (white `gsys_ssao` and shadow mask, neutral cascades). The game sets
+  only `gsys_ssao` = White2D, and its Kokiri face draws bind no mask or cascade image (s32_kokiri_fog).
+
+Per-face draws (instances kept / culled), with the terrain's 127 (Kokiri) tiles still in every face:
+
+| Scene | Draws per face, faces 0..5 |
+|---|---|
+| kokiri_day | 364 702 344 185 241 1302 |
+| dekutree | 232 1470 517 908 712 319 |
+| hyrulefield_child | 399 346 299 295 337 344 |
+| zoo_static | 48 48 12 16 12 270 |
+
+Kokiri face 0 keeps 178 of 3628 instances. The game's face has 135 draws in all (55 of them terrain).
+
+**The probe cube against the captures** (mip 0 per layer; the dumps hold mip 0 only, so mips 1..7 are checked only for
+keeping the mean, which they do within 6%: mip 7 is 4-6% below mip 0). Mean zoo / game:
+
+| Scene (dump) | L0 | L1 | L2 | L3 | L4 | L5 |
+|---|---|---|---|---|---|---|
+| kokiri_day (img469) | 0.53 | 1.03 | 0.32 | 1.09 | 1.03 | 0.67 |
+| dekutree (img469) | 1.07 | 1.20 | 1.06 | 1.15 | 1.01 | 1.27 |
+| hyrulefield_child (img469) | 1.15 | 0.71 | 0.40 | 8.58 | 3.70 | 0.34 |
+| zoo_static (img467) | 0.91 | 0.97 | 1.00 | 1.71 | 0.93 | 0.95 |
+
+- The geometry now matches face for face (Kokiri, Hyrule Field: the same walls, gates and floor in each layer).
+- Kokiri's sky and sunlit layers are still dark. The game's sky is brighter and has clouds, and its sunlit ground is
+  brighter.
+- In Hyrule Field the game's floor (layer 3) is in shadow (0.011) where the zoo's is lit. Its sky has clouds where the
+  zoo's has none.
+- Sage layer 3 (the water floor) is 1.7x.
+
+**Numbers** (all / masked / within 8; 3 runs each, the same every run):
+
+| Scene | Slice 36 | Now |
+|---|---|---|
+| kokiri_day | 19.5 / 18.0 / 32.3% | 19.5 / 18.0 / 32.7% |
+| dekutree | 9.0 / 8.4 / 49.3% | 9.0 / 8.5 / 48.9% |
+| hyrulefield_child | 21.1 / 18.7 / 14.7% | 21.3 / 18.8 / 14.0% |
+| zoo_static | 6.4 / 5.4 (70.2%) | 6.5 / 5.4 (70.4%) |
+
+Pictures: work/zoo/out/cube_<scene>.png (the slice 36 frame, i.e. goldens_slice37 | now | game). `--no-env-cube`
+reproduces the slice 36 frame up to the sky_analyze flake (zoo_static: 2 pixels by 1).
+
+**Goldens:** all four scene goldens were re-recorded, because every scene now binds the probe cube (`gsys_cube_map`)
+and the cube-analyze record (`gsys_user1` +0x80) where slice 36 had black and the Sage stopgap. The item goldens pass
+unchanged.
+
+**Stability:**
+- zoo_static failed the two-frame check in 3 of 3 runs with the cube (1-3 pixels by 1) and in 2 of 5 without it
+  (`--no-env-cube`). So the cube analyze's atomics add flake on top of sky_analyze's. The check was not loosened.
+- dekutree fails every run by 1 pixel (18 levels), the known moss tie.
+- kokiri_day and hyrulefield_child pass, by the foliage tie rule.
+- 0 validation errors; page faults 16 → 16.

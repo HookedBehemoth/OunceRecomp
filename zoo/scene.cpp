@@ -381,6 +381,13 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             }
             if (const hr::BymlNode* v = pg.get("TerrainSceneCategoryForBake"); v && !have_category)
                 out.terrain_bake_category = (uint32_t)v->num, have_category = true;
+            if (const hr::BymlNode* v = pg.get("RenderingMode"); v && out.rendering_mode < 0) {
+                // (the enum's name hashes in index order, g_83f38bb0 (seven words; f_80f5d470 searches them by the sorted
+                // index list at +0x1c and returns the index))
+                static const uint32_t kModes[7] = {0x6622bd46, 0x0741f1b1, 0x373335c7, 0x90aa4ae1, 0xb9cf1b40, 0x1412c3bb, 0x4e46d704};
+                for (int k = 0; k < 7; k++)
+                    if ((uint32_t)v->num == kModes[k]) out.rendering_mode = k;
+            }
             const hr::BymlNode* parent = pg.get("$parent");   // ("Work/Banc/GameBancParam/<file>.game__banc__GameBancParam.gyml")
             file.clear();
             if (parent && !parent->str.empty()) {

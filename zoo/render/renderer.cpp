@@ -2,6 +2,7 @@
 #include "renderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <cstdio>
 #include <cstring>
@@ -2244,6 +2245,31 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
             const FrameContext main_fc = fc;
+            // (the cube cull (ambient-probe.md 2.0 "The cube cull"; cull_cpu_shapes 0x8009fb3c..0x8009fc74): per cube
+            // camera (one a face: [mgr+0xf20], count +0xf18 = the faces this frame, each the view's +0x60 object), the
+            // instance's sphere ([item+0x60]: x, y, z, r) into the camera's view (+0x108); culled when near - r > depth or
+            // far < depth - r (+0x1c8 / +0x1cc), or when max over the four planes (+0x8, view space, outward) of
+            // n.p - d >= r. The planes (sead_persp_proj_inline_b 0x8035af04..0x8035b1f4) are the frustum's sides through
+            // the eye: fovy pi/2, aspect 1, so n.p - d = (|x| or |y| - t depth) / sqrt(1 + t^2), t = tan(fovy / 2).
+            // The sphere's writer is not traced: the zoo takes the model's drawn box through the instance's world matrix,
+            // its centre and half diagonal (I). The terrain is not culled (its own job, not cull_cpu_shapes))
+            std::vector<float> spheres(4 * instances.size(), 0.0f);
+            for (size_t i = 0; i < instances.size(); i++) {
+                if (!instances[i].model) continue;
+                const GpuModel& gm = *instances[i].model;
+                const float* w = instances[i].world;
+                float lo[3] = {}, hi[3] = {};
+                for (int c = 0; c < 8; c++) {
+                    const float p[3] = {c & 1 ? gm.box_hi[0] : gm.box_lo[0], c & 2 ? gm.box_hi[1] : gm.box_lo[1], c & 4 ? gm.box_hi[2] : gm.box_lo[2]};
+                    for (int k = 0; k < 3; k++) {
+                        const float q = w[4 * k] * p[0] + w[4 * k + 1] * p[1] + w[4 * k + 2] * p[2] + w[4 * k + 3];
+                        lo[k] = c ? std::min(lo[k], q) : q, hi[k] = c ? std::max(hi[k], q) : q;
+                    }
+                }
+                float r2 = 0;
+                for (int k = 0; k < 3; k++) spheres[4 * i + k] = (lo[k] + hi[k]) / 2, r2 += (hi[k] - lo[k]) * (hi[k] - lo[k]) / 4;
+                spheres[4 * i + 3] = std::sqrt(r2);
+            }
             for (int face = 0; face < 6 && !arena.full; face++) {
                 const Camera cam = cube_face_camera(face, ec->eye, ec->near, ec->far);
                 scene.face_camera = &cam;
@@ -2264,11 +2290,37 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 pool_.bind(cb);
                 fixed_state(cb, dev, kCubeSize, kCubeSize);
                 const uint32_t before = st.draws;
+                // (the cull camera: the face's look-at camera with the cull near / far; view-space x, y, depth by its basis)
+                float fwd[3], right[3], upv[3];
+                {
+                    const Camera cc = cube_face_camera(face, ec->eye, ec->cull_near, ec->cull_far);
+                    float n = 0;
+                    for (int k = 0; k < 3; k++) fwd[k] = cc.target[k] - cc.eye[k], n += fwd[k] * fwd[k];
+                    for (float& v : fwd) v /= std::sqrt(n);
+                    right[0] = fwd[1] * cc.up[2] - fwd[2] * cc.up[1], right[1] = fwd[2] * cc.up[0] - fwd[0] * cc.up[2], right[2] = fwd[0] * cc.up[1] - fwd[1] * cc.up[0];
+                    n = right[0] * right[0] + right[1] * right[1] + right[2] * right[2];
+                    for (float& v : right) v /= std::sqrt(n);
+                    upv[0] = right[1] * fwd[2] - right[2] * fwd[1], upv[1] = right[2] * fwd[0] - right[0] * fwd[2], upv[2] = right[0] * fwd[1] - right[1] * fwd[0];
+                }
+                const float tf = std::tan(1.57079637f / 2), tk = std::sqrt(1 + tf * tf);
+                uint32_t kept = 0, culled = 0;
                 for (uint32_t i = 0; i < instances.size() && !arena.full; i++)
-                    if (instances[i].model)
+                    if (instances[i].model && !instances[i].model->cube_draws.empty()) {
+                        const float* s = &spheres[4 * i];
+                        const float rel[3] = {s[0] - ec->eye[0], s[1] - ec->eye[1], s[2] - ec->eye[2]};
+                        const float depth = rel[0] * fwd[0] + rel[1] * fwd[1] + rel[2] * fwd[2];
+                        const float x = rel[0] * right[0] + rel[1] * right[1] + rel[2] * right[2];
+                        const float y = rel[0] * upv[0] + rel[1] * upv[1] + rel[2] * upv[2];
+                        const float r = s[3];
+                        const bool out = ec->cull_near - r > depth || ec->cull_far < depth - r ||
+                                         (std::max(std::fabs(x), std::fabs(y)) - tf * depth) / tk >= r;
+                        (out ? culled : kept)++;
+                        if (out) continue;
                         for (const Draw& d : instances[i].model->cube_draws)
                             if (!draw_one(Item{instances[i].model, &d, 0, i}, d, -1, false)) break;
+                    }
                 cube_face_draws_[face] = st.draws - before;
+                cube_face_kept_[face] = kept, cube_face_culled_[face] = culled;
                 st.draws = before;
                 if (cube_sky && !arena.full) {
                     const std::vector<uint8_t> view(ec->sky_view[face], ec->sky_view[face] + 0xec), atm(ec->sky_atmosphere, ec->sky_atmosphere + 0xf0);
@@ -2281,9 +2333,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     if (!arena.full) {
                         fixed_state(cb, dev, kCubeSize, kCubeSize);
                         vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
-                        // (depth test on, write off (x5 = 1, the capture's dt 1 dw 0); the compare: LEQUAL (I, sky_draw's state
-                        // block is not read: the triangle lies at the far plane, where a LESS test would draw nothing))
-                        vkCmdSetDepthTestEnable(cb, VK_TRUE), vkCmdSetDepthWriteEnable(cb, VK_FALSE), vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
+                        // (depth test on, write off (x5 = 1); the compare EQUAL: the captures' state of the cube sky draw, dt 1
+                        // dw 0 dop 2 (s32_kokiri_fog, s30_dekutree_keys; the log's dop is the Vulkan op: the terrain prepass
+                        // logs 1 = LESS, its colour draw 2 = EQUAL). It draws after the scene, on the cleared depth 1 only.
+                        // sky_draw's state block itself is not read)
+                        vkCmdSetDepthTestEnable(cb, VK_TRUE), vkCmdSetDepthWriteEnable(cb, VK_FALSE), vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_EQUAL);
                         VertexFetch tf[16];
                         tri_fetch(tf);
                         vertex_input_and_program(cb, dev, sky_draw_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
