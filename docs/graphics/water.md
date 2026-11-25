@@ -202,7 +202,7 @@ those slots for the whole view, and every draw in Hyrule Field reads ids 874/876
 | 7 | 2 depth_shadow_half | 0x80661ad0 | fog `+0x8a8` | the same |
 | 8 | 27 user3 | 0x80661af0 | fog `+0x9a0` | the same |
 | (none) | 28 user4 | 0x80661b10 | fog `+0xb90` (the view of `+0x570`, made at `gfx_volume_fog_init` 0x80b65078) | the same |
-| 14, 15 | 7, 8 projection0/1 | 0x80359744, 0x803597cc | the env's ProjShadowA / ProjShadowB textures | see shadows.md 6c |
+| 14, 15 | 7, 8 projection0/1 | 0x80359744, 0x803597cc | the env's ProjShadowA / ProjShadowB textures | see [shadows.md](shadows.md) "Projection shadow A" |
 | 17 | 24 user0 | `f_803503c0` 0x80350418 | sky `[scene+0xc98]+0x528` set + 8: the sky in-scatter LUT | sky `+0xbc0` bit 2 set, and a bit of 0x60 set, and ctx `+0xa` bit 1 clear (0x803503f8..0x8035040c) |
 
 - **Fog slots 11 / 2 / 27 (C).** They are written right after `f_802b22a0` (the volume fog chain, 0x80661a90). In

@@ -173,7 +173,7 @@ and 9 (P3, P6), the debug passes (M35, P7) and the UI.
 - Unmapped capture groups: the worker list's 80×45 pair condition; main list rt24-26 (960×540), rt31-33 (480×270),
   rt55 `65ecafe5`.
 - The SSAO Detect block's packing function (`ssao_compute_detect` u0; the values are `gsys/ModelSceneShadowParam`
-  `SSAO` fields, [shadows.md 4a](shadows.md)).
+  `SSAO` fields, [shadows.md](shadows.md) "Open questions").
 - The condition of the closest-surface pass (M21: Kokiri and HF only).
 - The exposure param struct `[[exposure+0x390]+0x150]` (sample window, depth range, average lengths +0x98 / +0x7c /
   +0x5c), the writer of exposure +0x310, the palette names of colour 0x52 and of `f_803e57d0` index 0x23.

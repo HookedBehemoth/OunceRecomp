@@ -123,7 +123,7 @@ show it), **I** = inferred.
 | 1a | — face camera | `pass_env_cube_camera 8025e740` | | rotation = `g_84ea18c0[face]` (0x24-byte 3x3, built at init by `pass_env_cube_face_table 80ec4220`: sead LookAtCameras at the origin, face 0..5 = +X up +Y, −X up +Y, +Y up +Z, −Y up −Z, **−Z** up +Y, **+Z** up +Y, `g_83f49338`); eye = entry +0x178 (its writer not read; the captures put it at the look-at point, 2a); fovy π/2 (`0x3fc90fdb`), aspect 1, near / far entry +0x184 / +0x188; target layer = face (`pass_env_cubemap_face`: +0x3ac = face, +0x3b0 = mip) **C** | the capture's face matrices (2a) match faces 0, 1, 2 **C** |
 | 1b | — clears | `pass_env_cubemap_face` (+0x8025e8ec), `pass_clear_helper` (+0x80288f94) | | depth to 1 only; the colour is **not cleared** **C** | s32 `clear mask 0x100` twice **C** |
 | 1c | — listener phase 0 | `[mgr+0x1140]` vfunc 0, flag word `3` | | may clear the flag bits that gate 1d / 1f | |
-| 1d | — the cube-map draws | `pass_key_draw(mgr+0x258, cmd, key mgr+0x48)` (+0x80289030) | flag bit 0 | the job draws of the cube lists (shadows.md 6c step 5: materials with `gsys_cube_map` or `gsys_cube_map_only`, material +0x160 bits 4 / 5, entry bits 2 / 3), with their **cubemap** slot programs; the terrain's own cube programs (`804383bc`) | kokiri 135, deku 108 draws, one camera block **C** |
+| 1d | — the cube-map draws | `pass_key_draw(mgr+0x258, cmd, key mgr+0x48)` (+0x80289030) | flag bit 0 | the job draws of the cube lists (`cull_cpu_shapes` 0x8009bb80, the cube-map path 0x8009fa08..0x8009fcfc: materials with `gsys_cube_map` or `gsys_cube_map_only`, material +0x160 bits 4 / 5, entry bits 2 / 3), with their **cubemap** slot programs; the terrain's own cube programs (`804383bc`) | kokiri 135, deku 108 draws, one camera block **C** |
 | 1e | — listener phase 1 | `[mgr+0x1140]` vfunc 0 (+0x80289058) → `f_80279e10` → `sky_draw` (the cube sky `[scene+0xca0]`'s set, the cube's view block), then the vfx (`9664d94c`, out of scope) | | the sky drawn **after** the scene with depth test on, write off | `92d275bc` bt 80279ebc < 8028905c **C** |
 | 1f | — the second key | `pass_key_draw(…, key mgr+0x148)` (+0x802891a0) | flag bit 1 | | no draws in either capture |
 | 1g | — listener phase 2 | (+0x802891c4) → `8027a258` | | the baked lights `bake_light_resource` (2a item 3) | kokiri 6, deku 156 **C** |
@@ -157,7 +157,7 @@ scene+0xdbc = max(CubeMapFogDensityScale, 0.001). Bindings: `cubemap_mipmap` VS 
 `texture_cube_map` c3 +0x20 diag(2,2,2,1), +0x60 face, +0x100 mip.
 
 **The cube cull (slice 38, C unless marked).** `cull_cpu_shapes` builds the cube lists only for an instance whose
-`[[item+0x38]+0x24]` bit 5 is set (0x8009fa08; set when one of its material entries has bit 2 or 3, shadows.md 6c),
+`[[item+0x38]+0x24]` bit 5 is set (0x8009fa08; set when one of its material entries has bit 2 or 3, `model_shape_flags_from_material` 0x80518380),
 when `[scene+0x30f0]` exists, `[[scene+0x2f08]+0x540] == 1` and the camera count `mgr+0xf18` ≥ 1. Then, per cube camera i
 (`[mgr+0xf20]`, one a face rendered this frame):
 - the instance sphere `[item+0x60]` = (x, y, z, r) goes into the camera's view (`+0x108`); depth = -z;
@@ -340,7 +340,7 @@ These programs never read the probe calc block (no LoadGlobal) (C). That block i
   ab7699ee's c0+0x40). Or record the ambient record's bytes after the frame's GPU work (a copy at present, not at
   replay).
 - (slice 36: the raw cube's mips 1..7 are `cubemap_mipmap`'s, 2.0 step 2.) Which instances the cubemap pass draws:
-  the cube lists of shadows.md 6c step 5 (material `gsys_cube_map` / `_only`); the per-face cull: 2.0 "The cube cull"
+  the cube lists of `cull_cpu_shapes` 0x8009bb80, the cube-map path 0x8009fa08..0x8009fcfc (material `gsys_cube_map` / `_only`); the per-face cull: 2.0 "The cube cull"
   (slice 38). Still open: the instance sphere's writer (`[item+0x60]`) and the terrain job's cull.
 - The bake_light_resource list: where its positions and colours come from.
 - What fills the Volume0..7 map; the palette names of values 0xc, 0xd, 0x35, 0x4f, 0x50, 0x79 (named by value only).

@@ -1154,7 +1154,7 @@ buffer (`#4204` in sample_kokiri_day, 960x540 B10G11R11) is the previous frame's
 (C, the texdump): a feedback the zoo replaces by this frame's opaque colour. No golden changed (Deku Tree has 7 such
 draws, zoo_static none).
 
-**The static depth shadow's gate** (shadows.md 6a): `SceneDesc::static_depth_shadow` = GameBancParam
+**The static depth shadow's gate** (shadows.md STOPGAP(static-shadow-gate)): `SceneDesc::static_depth_shadow` = GameBancParam
 `SceneShadowSetting.IsEnableStaticDepthShadow` (`$parent` followed); when set, env 0x3e0..0x3ec = (BakeShadowStartDist,
 StaticDepthShadowEndDist) twice from `System/GameGraphics/ModelSceneEnvParam/Default` (Bootup pack): 10, 20. Otherwise
 (0, 1e-7) twice (`BlankScene::shadow_fade`). The zoo wrote (1e30, 0, 1e30, 0) there before under the layout's name
@@ -1387,7 +1387,7 @@ with it the frames are byte-identical to the slice-20 goldens.
 
 ## Slice 22: the static depth shadow
 
-From [shadows.md](shadows.md) 6b. If GameBancParam `SceneShadowSetting.IsEnableStaticDepthShadow` is set and the sun's
+From `zoo/render/shadows.h` StaticShadow. If GameBancParam `SceneShadowSetting.IsEnableStaticDepthShadow` is set and the sun's
 shadow is on, the zoo draws the game's static depth shadow and runs the mask's variation 51. `--no-static-shadow` turns
 it off; kokiri_day is then byte-identical to the slice-21 golden (e4fe7b3da5e63df1).
 
@@ -1458,7 +1458,7 @@ The far forest is darker in the zoo than in the game, and A cannot reach it.
 
 ## Slice 23: the sun's casters and the leaf projection shadow (Kokiri)
 
-From [shadows.md](shadows.md) 6c. kokiri_day was lit too much by the sun. There were two causes, and the second
+From `zoo/render/model.cpp` (the caster flags). kokiri_day was lit too much by the sun. There were two causes, and the second
 matters more:
 - **The cascades had the wrong casters (I).** The terrain and the Bakeable actors cast into the zoo's cascades, so the
   tunnel shadowed itself and the mask's G was mostly 0. The game leaves both out when the map has the static depth
@@ -1664,7 +1664,7 @@ a neutral one. Two tools made the swaps:
 - the `ZOO_PATCH` hook, for byte ranges of c3 / c6 / c7.
 
 **The Model FS's direct light (C: the IR of a83142e5912ee3ab, the zoo's program for the tunnel; the game's task+mesh
-FS 96f6b8e9adb4ffe1 decompiles to the same IR line for line).** See shadows.md 6d. In short:
+FS 96f6b8e9adb4ffe1 decompiles to the same IR line for line).** See shadows.md "Open questions" (the Kokiri tunnel). In short:
 - the mask's R (SSAO) caps the sun term: `lit = min(1 - occ, mask.R)`;
 - mask A only scales the indirect terms;
 - the cloud and leaf projections multiply the sun term;
@@ -1690,10 +1690,10 @@ Findings:
    walls are Bakeable, so slice 23's rule keeps them out of the cascades. The game's mask agrees: G 255, A 0 on the
    walls, 2.5-4 m from the camera. Yet the game's colour there is ~6. The FS's sun term at d < 10 m depends only on
    G, R and the two projections. The game's R (0.47-0.77) explains part of the gap; nothing decoded explains the rest.
-   The game must darken the direct light by a term the zoo does not have (open, shadows.md 6d).
+   The game must darken the direct light by a term the zoo does not have (open, shadows.md "Open questions" (the Kokiri tunnel)).
    Slice 26 made the static depth shadow off by default as a workaround (every caster back in the cascades). That
    was reverted: the zoo follows the game's code, and the tunnel's missing term and the cascade caster selection are
-   to be traced in the game's code (shadows.md 6c/6d), not worked around. `--no-static-shadow` is a debug switch.
+   to be traced in the game's code (`zoo/render/model.cpp` (the caster flags)/6d), not worked around. `--no-static-shadow` is a debug switch.
 2. **SSAO (mask R) is the second term (C for the term, I for the size):** with the game's R the frame goes 21.8 -> 17.5
    (static shadow on). The zoo's R is 255; the game's is 133-198 per third.
 3. **Ambient in shade is missing (I).** With the sun off, the tunnel walls are 0-1 in the zoo and 5-9 in the game. The
@@ -1741,7 +1741,7 @@ shadow default. Nothing else changed: the scenes and the 11 items match their go
   If the sun's diffuse is one of those accumulators, A scales the sun too. That would mean the static shadow is
   right, and the zoo is missing the path that applies it. Check by writing the FS's outputs for one tunnel pixel with
   the game mask (a single-pixel debug of the translated SPIR-V).
-- *SSAO (from files).* Port the three-pass SSAO of shadows.md 4a (960x540 R8, the game's programs) into the mask's
+- *SSAO (from files).* Port the three-pass SSAO of `zoo/render/renderer.cpp` (SSAO) (960x540 R8, the game's programs) into the mask's
   c2+0x38. Expected: kokiri -3 to -4 all (the R-swap A/B).
 - *Probe SH (data decode).*
   - Decode probe_bake_load's bkprb / bkprcb (~150 MB) into the ProbeReference table that gsys_user5 points to
@@ -1905,7 +1905,7 @@ two-frame and golden comparisons. Then drop the tolerance.
 
 C = confirmed, I = inferred, G = guess.
 
-**What the game's code says** (C: the listings). The whole chain is in shadows.md 6c, "The cascade lists in the game's
+**What the game's code says** (C: the listings). The whole chain is in `zoo/render/model.cpp` (the caster flags), "The cascade lists in the game's
 code". In short:
 - **Material.** A material casts into the sun's cascades only when its render info `gsys_dynamic_depth_shadow` or
   `gsys_dynamic_depth_shadow_only` starts with `'1'`. With no render info it does not cast:
@@ -1972,7 +1972,7 @@ the FS (`work/shadercensus/m0/spv_oot/a83142e5912ee3ab.spv`, 9038 lines of SPIR-
 - The name match at f_805134c0 B272-B290 (IsBakeCaster).
 - f_8051f560's extra conditions for material kinds 2-4.
 - The terrain's cascade casting (another system).
-- Whether the static map also draws the 0x20 (dynamic) drawables: its key is 0x10, and shadows.md 6b's measured rule
+- Whether the static map also draws the 0x20 (dynamic) drawables: its key is 0x10, and the static depth shadow's measured caster rule (`zoo/scene.cpp`)
   says it holds them.
 
 ## Slice 30: the linear depth chain and SSAO from the game's programs

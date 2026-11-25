@@ -709,7 +709,7 @@
        "type": "float4x4",
        "name": "static_depth_shadow_proj",
        "conf": "C",
-       "note": "c3 0x3170 (mStaticDepthShadowProj): world -> (u, v, depth, 1) of the static depth shadow, an orthographic fit of GameBancParam ManualStaticDepthShadowAABBMin/Max along the sun travel, each 0..1 (shadows.md 6b; C to 1e-8, sample_kokiri_day)"
+       "note": "c3 0x3170 (mStaticDepthShadowProj): world -> (u, v, depth, 1) of the static depth shadow, an orthographic fit of GameBancParam ManualStaticDepthShadowAABBMin/Max along the sun travel, each 0..1 (zoo/render/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); C to 1e-8, sample_kokiri_day)"
       }
      ]
     }
@@ -992,14 +992,14 @@
        "type": "float",
        "name": "static_shadow_fade_start",
        "conf": "C",
-       "note": "env 0x3c8: the Model FS fades the mask A (the static depth shadow) out from here: X - SsaoDistDampWidth, X = [[scene+0xcf8]+0x528] (25 in both captures; I: the SSAO max view Z) (shadows.md 6b; was fog_a_start)"
+       "note": "env 0x3c8: the Model FS fades the mask A (the static depth shadow) out from here: X - SsaoDistDampWidth, X = [[scene+0xcf8]+0x528] (25 in both captures; I: the SSAO max view Z) (zoo/render/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); was fog_a_start)"
       },
       {
        "offset": 444,
        "type": "float",
        "name": "static_shadow_fade_end",
        "conf": "C",
-       "note": "env 0x3cc: X (25) (shadows.md 6b; was fog_a_end)"
+       "note": "env 0x3cc: X (25) (zoo/render/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); was fog_a_end)"
       },
       {
        "offset": 448,
@@ -1020,35 +1020,35 @@
        "type": "float",
        "name": "sun_shadow_fade_start",
        "conf": "C",
-       "note": "env 992 (0x3e0): the dynamic sun shadow fades out from here (shadows.md 6a; was fog_c_start)"
+       "note": "env 992 (0x3e0): the dynamic sun shadow fades out from here (shadows.md STOPGAP(static-shadow-gate); was fog_c_start)"
       },
       {
        "offset": 468,
        "type": "float",
        "name": "sun_shadow_fade_end",
        "conf": "C",
-       "note": "env 0x3e4 (shadows.md 6a)"
+       "note": "env 0x3e4 (shadows.md STOPGAP(static-shadow-gate))"
       },
       {
        "offset": 472,
        "type": "float",
        "name": "bake_shadow_fade_start",
        "conf": "C",
-       "note": "env 1000 (0x3e8): the baked shadow fades in from here (shadows.md 6a; was fog_d_start)"
+       "note": "env 1000 (0x3e8): the baked shadow fades in from here (shadows.md STOPGAP(static-shadow-gate); was fog_d_start)"
       },
       {
        "offset": 476,
        "type": "float",
        "name": "bake_shadow_fade_end",
        "conf": "C",
-       "note": "env 0x3ec (shadows.md 6a)"
+       "note": "env 0x3ec (shadows.md STOPGAP(static-shadow-gate))"
       },
       {
        "offset": 480,
        "type": "float2",
        "name": "static_shadow_fine_radius",
        "conf": "C",
-       "note": "env 0x3f0 / 0x3f4: the fine map taps' radius in uv, [sobj+0xb88] x g_83e60944 (1/8192 each in Kokiri; sobj = [env+0xba8]) (shadows.md 6b)"
+       "note": "env 0x3f0 / 0x3f4: the fine map taps' radius in uv, [sobj+0xb88] x g_83e60944 (1/8192 each in Kokiri; sobj = [env+0xba8]) (zoo/render/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias))"
       },
       {
        "offset": 488,
@@ -3022,7 +3022,7 @@
    "0x060": "same",
    "0x170": "sun travel dir (world) C",
    "0x384": "2^-EV (see 0x380..0x38c in blocks-environment.md); fixed exposure E: 0x380 = 0x384 = E, 0x388 = 1, 0x38c = -log2 E",
-   "0x3c8..0x3f0": "distance fades (shadows.md 6a, 6b): 0x3c8/0x3cc the static shadow A fade, 0x3d0/0x3d4 the cloud shadow, 0x3e0..0x3ec the sun / bake fades",
+   "0x3c8..0x3f0": "distance fades (shadows.md STOPGAP(static-shadow-gate), 6b): 0x3c8/0x3cc the static shadow A fade, 0x3d0/0x3d4 the cloud shadow, 0x3e0..0x3ec the sun / bake fades",
    "0x440": "0",
    "0x444": "1 (captured 1.0; 0 only when x = 0)",
    "0x490": "sky ambient RGB",
@@ -4948,7 +4948,7 @@
    "conf": "C (both scenes, all cascades; max err 2e-5 / 1e-3 / 8e-3 on ~250 translations)"
   },
   "ssao": {
-   "doc": "shadows.md 4a",
+   "doc": "zoo/render/renderer.cpp (SSAO, pass_ssao_chain)",
    "chain": [
     {
      "program": "ssao_compute_detect var 1",
