@@ -464,6 +464,19 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         if (sh.encoded && !decoded[si].error.empty()) { skip("meshlet geometry not decoded: " + decoded[si].error); continue; }
         if (!sh.encoded && sh.meshes.empty()) { skip("no mesh"); continue; }
         if (!mat.assign) { skip("no shader assign"); continue; }
+        // (water-volume shapes (water.md 2, C by the code and the HF capture): instance setup f_805134c0 reads the options
+        // o_water_volume / o_water_volume_surface (f_80512b40; 0x8051445c -> B463) and gives the material entry +4 bits
+        // 7 / 8 instead of its pass setup, +0xe |= 0x10 (0x80515654); model_shape_pass_bits_build (0x8051f560) turns them
+        // into pass bits 0x40000 / 0x80000 (0x8051ffd4 / 0x8051ffec), which pass_closest_surface (0x80299510) gates on
+        // (& 0xc0000, 0x802996c4) and draws with its own program "water_volume". The material's own programs are drawn by
+        // no pass (none of their keys in the HF drawlog); the water-volume pass is not built (water.md 4))
+        {
+            const auto opt = [&](const char* k) { auto it = mat.options.find(k); return it != mat.options.end() && it->second == "1"; };
+            if (opt("o_water_volume") || opt("o_water_volume_surface")) {
+                skip("water volume: drawn by the water-volume pass only (not built)");
+                continue;
+            }
+        }
         if (no_xlu && mat.info_string("gsys_render_state_mode") == "translucent") { skip("translucent (--no-xlu)"); continue; }
         const std::string label = sh.name + "__" + mat.name;
         if (std::any_of(skip_shapes.begin(), skip_shapes.end(), [&](const std::string& s) {

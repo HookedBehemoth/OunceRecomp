@@ -2821,3 +2821,27 @@ passes with the mark on and off).
 
 Files: `zoo/render/renderer.{h,cpp}` (the mark, the replays, the patch, `half_to_float`), `zoo/main.cpp` (the checks,
 `--no-tie-mark`, the check frames, `_ties.png`).
+
+## Slice 47: water-volume shapes kept out of the model passes (Hyrule Field's green water)
+
+The bright green blobs in Hyrule Field (20620 pixels, rows 681-843) were the `*_Surface` shapes of
+`Land_HrlField_ZoraRiver_A_0x` (`Mt_Water_HrlField_ZoraRiver_A_Surface`, `Mt_Water_Surface`, option
+`o_water_volume_surface` = 1), drawn by the zoo's colour pass with Model program 36. The game never draws these
+materials' own programs: instance setup (`f_805134c0` 0x8051445c → B463) gives o_water_volume / o_water_volume_surface
+materials pass bits 0x40000 / 0x80000 (`f_8051f560` 0x8051ffd4 / 0x8051ffec) instead of their pass setup, and only the
+water-volume pass (`pass_closest_surface` 0x80299510, gated on `& 0xc0000` at 0x802996c4) draws them, with AglShader
+`water_volume`. Full trace: docs/graphics/water.md.
+
+- model.cpp skips shapes whose material has `o_water_volume` or `o_water_volume_surface` = "1" (skip reason "water
+  volume"). HF 5 river models + 2 lake planes + 2 river rails, Kokiri 2, Deku 1.
+- Not built: the water-volume pass (4 DRAW_TYPEs at 480x270 into id5193). `gsys_gbuffer_albedo` stays the game's
+  WaterVolumeDataDummy (stopgap; the game binds that frame's id5193). The river surface (xlu_water) does not show in HF
+  where the game has blue water (water.md 5).
+
+Numbers (sample_vs_game all / masked / within 8):
+- hyrulefield_child 21.1 / 18.8 / 14.0% → 19.7 / 17.3 / 18.8%; 0 bright-green pixels.
+- kokiri_day 18.2 / 15.9 / 34.0%, dekutree 9.0 / 8.4 / 49.2%, zoo_static (zoo_regions overall) 6.5 / 5.4: unchanged
+  (their goldens pass as they were).
+
+Goldens: hyrulefield_child re-recorded (old set in work/zoo/goldens_slice47); the others unchanged. HF passed 3 / 3 runs
+with the tie mark; validation 0 errors; page faults 16 throughout.
