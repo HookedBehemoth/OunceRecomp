@@ -4537,6 +4537,18 @@
   },
   "light_basis": "rows: y = normalize(F - (F.Lz)Lz) with F the camera forward (-row2 of the main view), z = -env m5 (towards the light), x = y cross z; no translation. C (both scenes, 1e-3)",
   "tex_from_view": "m25[i] = m7[i] = T * VP_i * inverse(main view), T = [[.5,0,0,.5],[0,-.5,0,.5],[0,0,.5,.5],[0,0,0,1]]; C (both scenes, 1e-5)",
+  "splits": {
+   "formula": "focus = eye->look-at distance; s0 = min(2, max(cam_near, 0.1)); s1 = min(focus, 400) + 6; far = max(s1 + 5, min(140 + max(focus - 15, 0), cam_far)) + 20; s2 = s1 + 0.15 (far - s1); splits = (s0, s1, s2, far), margins 1",
+   "writer": "sun_shadow_split_update f_80492370 (shadow quality object env+0xb30); config DepthShadowNear0x/Far0 unused",
+   "conf": "C (code; reproduces Sage focus 3.5 and Kokiri focus 3.8 exactly)"
+  },
+  "projections": {
+   "cascade0": "orthographic: tight light-space AABB of the 8 slice corners -> [-1,1], z scale negative (towards the light = -1); no texel snap",
+   "cascade1_2": "LiSPSM along light y: n = (zn + sqrt(zn zf))/sinG; C = (eye_ls.x, ymin - n, z of the min-y corner); W = frustum(w = y - C.y, depth (f+n)/(f-n), -2fn/(f-n), f = n + (ymax - ymin)); then fit each of x,y,z of W p / w to [+1,-1] (negative scales)",
+   "depth_clamp": "needed (z fit tight to the slice); I",
+   "reference": "work/handover/tools/shadow_cascade_fit.py",
+   "conf": "C (both scenes, all cascades; max err 2e-5 / 1e-3 / 8e-3 on ~250 translations)"
+  },
   "per_cascade_range": "cascade 0: [splits[0], splits[1] + margin[0]]; k>0: [splits[k] - margin[k], splits[k+1] + (k last ? 0 : margin[k])]; f_80732f40 (C code)",
   "context_c3": {
    "0x3040": "float4x4[4] view -> shadow texture (m25 +0x000, = m7 at 0x2a0)",

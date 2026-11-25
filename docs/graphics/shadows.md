@@ -80,38 +80,95 @@ y = normalize(F - dot(F, z) z)  (the forward projected on the plane across the l
 x = cross(y, z)
 ```
 
-### The projections (bytes C, the fit W/I)
+### Splits and ranges (C: code, and both captures reproduced exactly)
 
-- **Cascade 0** is orthographic: rows `(sx,0,0,tx) (0,sy,0,ty) (0,0,sz,tz) (0,0,0,1)`.
-  - In the Sage Room it is 17.4 x 11.1 units wide and 9.6 deep. The layer's m1 holds those sizes: +0x30 width,
-    +0x34 height, +0x20 depth range.
-- **Cascades 1 and 2** are perspective along the light basis' y, a light-space perspective warp (LiSPSM-like).
-  - Row 3 is `(0, 1, 0, c)`, so w = y_light + c. The centre lies behind the camera along its forward: c = 21.4 / 78.5
-    in Sage, 132.4 / 199.7 in Kokiri.
-  - Rows 0-2 also carry a small shear.
-- Clip z is -w..w (the game's depth mode), so the stored depth is `0.5 z/w + 0.5`.
-- **Fit code:** `sun_shadow_view_update` (f_80731040) → `sun_shadow_cascade_ranges` (f_80732f40) → per cascade
-  `sun_shadow_cascade_setup` (f_80733120), which fits with f_80733be0 / f_80731c40.
-  - The calc type `[view+0x2b0]` picks a pair of function pointers at `+0x1c0/+0x1d0`: type 0 f_83565ac0/bf0,
-    1 f_83565260/3f0 or f_835657b0/940, 2 f_83565d60/e40, else f_83565f10/f50.
-  - **The fit is not decoded.** For the zoo's captured camera, use the captured matrices (JSON `sun_shadow.captured`).
-  - For another camera, an orthographic fit of each slice's light-space bounds is a fair approximation. It uses the
-    basis above, extends z towards the light to take in the casters, and gives cascades 1-2 lower resolution near the
-    camera than the game's warp.
+The game computes the splits itself every frame; the config file's `DepthShadowNear0x` (2/32/64/200) and `Far0` (3000)
+are not used. `pass_sun_shadow_quality_init` sets `[module+0x234]` bits 0x2002, and bit 1 makes
+`sun_shadow_view_update` skip its copy from the config. The writer is **`sun_shadow_split_update` (f_80492370)**, called
+from `scene_env_procedural_update`. It reads the game's shadow quality object (`env+0xb30`, 0x138 bytes, built by
+`sun_shadow_quality_ctor` f_80ddda00 and reset by `sun_shadow_quality_reset` f_80ea27b0) and a per-view entry whose
++0 is the **focus distance**.
 
-### Splits and ranges
+```
+focus = distance from the camera eye to its look-at point          (per-view entry +0; default 10)
+s0    = min(2.0, max(camera near, 0.1))                             = 0.1 in both captures
+s1    = min(focus, 400) + 4.0 * 1.5                                 = focus + 6
+far   = max(s1 + 5, min(160 - 20 + max(focus - 15, 0), depth max)) + 20     = 160 (depth max = camera far)
+s2    = s1 + (far - s1) * 0.15
+splits [view+0x330] = (s0, s1, s2, far); margins [view+0x378] = (1, 1, 1)
+```
 
-- **Splits** (view distance where cascade i ends): `[view+0x330]`, copied into c3 m8 (0x3a0) and m25 +0x110 (0x3150),
-  minus a bias `[module+0x374]` when `[module+0x370]` bit 0 is set.
-  - Captured: Sage (9.5, 32.075, 160), Kokiri (9.8, 32.33, 160). The 4th is FLT_MAX. **C**
-  - `sun_shadow_view_update` copies them from the config (+0x1db8, +0x1dd8, +0x1df8, +0x1e18 near values; +0x1e38
-    far) unless `[module+0x234]` bit 1 is set. The config file says Near 2/32/64/200 and Far 3000, which is not what
-    the game uses. **Where the used values come from is open**: they differ by scene and are not in WorldParam or
-    ModelSceneShadowParam.
-- **Cascade ranges** (`sun_shadow_cascade_ranges`, **W**), with margins `[view+0x378]`:
+- **Focus, C by the bytes:** the eye → look-at distance. In both captures the point `eye + focus * forward` lies
+  exactly above the player position (env m9 0x230): Sage focus 3.5 (look-at 1.21 above the player), Kokiri 3.8
+  (1.36 above). So the zoo takes the focus from its camera's look-at distance (or recovers it as in the script).
+- The object's constants (C, read in the constructor and the reset): +0xd0 0.1, +0xd4 2.0, +0x9c 400, +0xa4 4.0,
+  +0xa8 1.5, +0xac 15, +0xb4 160 (the reset's value; the constructor's 120), +0xbc 5, +0xc0 20, +0xdc 0.15 (the
+  reset's; the constructor's 0.2), +0xe8 3 cascades, margins +0x30 / +0x44 / +0x58 = 1.0.
+- Flags `+0x24` = 0x01501e40: bit 0x2000 is clear, so s1 uses +0xa8 (1.5, not 0.5) and the far uses +0xb4 (not
+  +0xb8 = 100). The far's `lerp(+0xb4, +0xb4, ShadowRatio)` is 160 whatever the ratio. Bit 3 (a depth-min input) is
+  clear.
+- **In c3:** `ubo_shadow_cascade_write` copies `splits[1..3]` into m8 (0x3a0) and m25 +0x110 (0x3150), minus a bias
+  `[module+0x374]` when `[module+0x370]` bit 0 is set (0 here). The 4th is FLT_MAX. Captured: Sage (9.5, 32.075, 160),
+  Kokiri (9.8, 32.33, 160).
+- **Cascade ranges** (`sun_shadow_cascade_ranges`):
   - cascade 0 = [s0, s1 + m0];
   - cascade k > 0 = [s_k - m_k, s_{k+1} + m_k]; the last one gets no margin at its far end.
-  - The mask blends across the overlap (section 4). The environment's margin (c6 0x410) is 1.0 per cascade.
+  - Sage: [0.1, 10.5], [8.5, 33.075], [31.075, 160]. The mask blends across the overlaps (section 4). The
+    environment's margin (c6 0x410) is the same 1.0 per cascade.
+
+### The projections (C: reproduced from the inputs to float precision, both scenes)
+
+Per cascade, take the **body**: the 8 corners of the main frustum's slice [near, far] of the range above (the plain
+symmetric frustum, `tan` from proj[0][0] and proj[1][1]), in the light basis. There is no extension towards the light
+and no clip by scene bounds: the fit is tight, so the cascade draws need **depth clamp** (casters above the slice get
+clamped; `depth_clamp` = 1 in the per-view params, I for the raster state).
+
+**Cascade 0 (type 1): orthographic.** Fit the body's light-space AABB to [-1, 1]:
+
+```
+P0 = | 2/(xmax-xmin)  0              0               -(xmax+xmin)/(xmax-xmin) |
+     | 0              2/(ymax-ymin)  0               -(ymax+ymin)/(ymax-ymin) |
+     | 0              0             -2/(zmax-zmin)    (zmax+zmin)/(zmax-zmin) |     (z towards the light: near the light = -1)
+     | 0              0              0                1                       |
+```
+
+No texel snapping (the captures match to 2e-5). The layer's m1 holds the sizes: +0x30 width, +0x34 height, +0x20 depth.
+
+**Cascades 1 and 2 (type 0): LiSPSM** (Wimmer et al. 2004), the warp along the light basis' y:
+
+```
+sinG = |sin(angle between the camera forward and the light)| = sqrt(1 - dot(F, z)^2)
+n    = (zn + sqrt(zn * zf)) / sinG            zn, zf = the cascade's range (view distances)
+d    = ymax - ymin  (body, light space);   f = n + d
+C    = (eye_ls.x,  ymin - n,  z of the body corner with the smallest y)     the projection centre
+W    = | 1  0            0  0            |
+       | 0  (f+n)/(f-n)  0  -2fn/(f-n)   |  · Translate(-C)               w = y - C.y
+       | 0  0            1  0            |
+       | 0  1            0  0            |
+P_k  = Fit · W,  Fit = for each of x, y, z: map the body's [min, max] of (W·p).xyz/w to [+1, -1]
+       (all three scales negative: max -> -1)
+```
+
+- Row 3 of the result is `(0, 1, 0, -C.y)`. Captured centres: c = 21.4 / 78.5 (Sage), 132.4 / 199.7 (Kokiri).
+- C.x is the eye's x, not the min-y corner's x (they differ in Kokiri).
+- Clip z is -w..w (the game's depth mode), so the stored depth is `0.5 z/w + 0.5`.
+- The cascade's c3 m0: view = the light basis (no translation), proj = P_k, view-projection = P_k · view.
+- **Script:** `work/handover/tools/shadow_cascade_fit.py` computes the splits from the camera + focus, the ranges, the
+  basis and all three projections, and compares them with blocks2_sage / blocks2_kokiri. Max |error| per matrix:
+  cascade 0 2e-5, cascade 1 1e-3, cascade 2 8e-3 on translations of ~250 (float32 world coordinates in the game).
+
+**Code path (W):** `sun_shadow_view_update` (f_80731040) → `sun_shadow_cascade_ranges` (f_80732f40) → per cascade
+`sun_shadow_cascade_setup` (f_80733120): the light basis (f_80733620), the slice (f_807352f0), the fit (f_80733be0,
+then f_80731c40, which also clips a polygon of up to 24 points).
+- The per-cascade type is record +0x70: `sun_shadow_split_update` writes table `{0, 1, 2, 0}`[flag clear], cascade 0
+  from flag 0x80 (clear → 1), the others from flag 0x40 (set → 0). Type 2 takes another slice routine (f_8356a8f0).
+  The mapping type 1 = orthographic, type 0 = LiSPSM is from the captures; the instructions that branch on 0/1 inside
+  the fit were not read.
+- The bounding calc type `[view+0x2b0]` is **2** (`pass_sun_shadow_quality_init` writes it per view; the default from
+  `sun_shadow_view_params_init` f_80cfbc70 is 1). Type 2 picks the pair f_83565d60/f_83565e40 at `+0x1c0/+0x1d0`. It
+  does not change the result above.
+- `optimize_offset_near/far` (`[view+0x2d0/0x2f0]`, from config `DepthShadowOffsetNear0/Far0` = 0) are 0;
+  `stable_texel_width` 1; `same_point_epsilon` 0.05.
 
 ### The texture matrices the shaders read (C, both scenes to 1e-5)
 
@@ -241,8 +298,10 @@ Not decoded further; Link is masked out of the zoo's comparison.
 2. **Cascades:** a 1600x1600x3 D16 array, cleared to 1.0.
    - For each layer i, draw the opaque casters with the material's `depthshadow` program (resolve slot 8 through the
      fallback; usually `zonly`). Use a c3 whose m0 holds the cascade view, view-projection and projection.
-   - No raster bias. Use the material's cull.
-   - zoo_static: use the captured layer blocks (JSON `sun_shadow.captured.sage_room.cascade_views`).
+   - No raster bias. Use the material's cull. Enable depth clamp (the z fit is tight to the slice).
+   - Splits from the camera's focus distance and the projections from the slice corners: section 3, "Splits" and
+     "The projections" (reference code: `work/handover/tools/shadow_cascade_fit.py`). zoo_static can still use the
+     captured layer blocks (JSON `sun_shadow.captured.sage_room.cascade_views`); they are what this computes.
 3. **Mask:** a 1920x1080 RGBA8 target cleared to (1,1,1,1).
    - Run `shadow_pre_pass_merge` variation 48 (Sage) with the bindings in section 4: compare sampler LEQUAL, border
      1; write mask RG; blend MIN.
@@ -254,11 +313,12 @@ Not decoded further; Link is masked out of the zoo's comparison.
 
 ## 8. Open
 
-- The cascade fit (f_80733be0 / f_80731c40, about 2,000 instructions) and the calc type each scene uses.
-- The source of the split distances (not the config file's values).
-- The depth compare op and any polygon offset of the cascade draws.
-  - Capture needed: the bridge's drawlog does not log `dfunc`, depth bias or the depth attachment's layer. Adding
-    those three fields to `drawlog()` (renderer/vk_draw.cpp, from the Dyn state) and re-running blocks2_sage would
+- Where the game writes the focus distance (per-view entry +0 of the shadow quality object): the captures fit the
+  camera's look-at distance exactly, but the writer was not read. Also when the fit's degenerate cases trigger
+  (sinG near 0, the light along the view) — f_80733be0 has branches for them that were not read.
+- The depth compare op, any polygon offset and depth clamp of the cascade draws.
+  - Capture needed: the bridge's drawlog does not log `dfunc`, depth bias, depth clamp or the depth attachment's
+    layer. Adding those four fields to `drawlog()` (renderer/vk_draw.cpp, from the Dyn state) and re-running blocks2_sage would
     settle it.
 - The exact depth-to-normal reconstruction of the mask (three cross products: the IR has it). It is the remaining
   error of the emulation.
