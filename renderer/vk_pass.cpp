@@ -384,6 +384,17 @@ void clear(List* l, uint32_t bit_mask, VkImageAspectFlags aspect, uint32_t colou
     bool whole;
     const VkRect2D rect = clear_rect(p, whole);
     if (!rect.extent.width || !rect.extent.height) return;
+    if (draw_log_frame()) {   // (which pass clears which image, with what: the targets by image number and the guest's caller)
+        char b[600];
+        int k = std::snprintf(b, sizeof b, "direct: drawlog clear mask %#x idx %u value %.4g,%.4g,%.4g,%.4g rt %llu %ux%u list lr %#llx kind %u", bit_mask,
+                              colour_index, v.color.float32[0], v.color.float32[1], v.color.float32[2], v.color.float32[3],
+                              (unsigned long long)p.set_rt_at, p.w, p.h, (unsigned long long)l->info.lr, l->info.kind);
+        for (int i = 0; i < 8 && i < p.n; i++)
+            if (p.color[i].im) k += std::snprintf(b + k, sizeof b - k, " tg c%d #%u", i, p.color[i].im->id);
+        if (p.depth.im) k += std::snprintf(b + k, sizeof b - k, " tg d #%u", p.depth.im->id);
+        drawlog_bt(b, k, (int)sizeof b);
+        logf("%s", b);
+    }
     if (!p.begun && whole && !query_cond_wanted(l)) {   // (M5: a gated clear is no load op)
         for (int b = 0; b < 10; b++)
             if (bit_mask >> b & 1) p.clear[b < 9 ? b : 8] = v;

@@ -1066,6 +1066,17 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
     int k = std::snprintf(b, sizeof b, "direct: drawlog lr %#llx kind %u rt %llu %ux%u c0 %d: %s", (unsigned long long)l->info.lr, l->info.kind,
                           (unsigned long long)l->pass.set_rt_at, l->pass.w, l->pass.h, l->pass.n ? (int)l->pass.color[0].format : -1, what);
     if (l->info.kind == GPU_LIST_JOB) k += std::snprintf(b + k, sizeof b - k, " key %#llx", (unsigned long long)l->info.pass_key);
+    // (the pass's attachments by image number, and its load-op clears: which pass writes which image)
+    for (int i = 0; i < 8 && i < l->pass.n; i++)
+        if (l->pass.color[i].im) k += std::snprintf(b + k, sizeof b - k, " tg c%d #%u", i, l->pass.color[i].im->id);
+    if (l->pass.depth.im) k += std::snprintf(b + k, sizeof b - k, " tg d #%u", l->pass.depth.im->id);
+    if (l->pass.load) {
+        k += std::snprintf(b + k, sizeof b - k, " load %#x", l->pass.load);
+        for (int i = 0; i < 8; i++)
+            if (l->pass.load >> i & 1)
+                k += std::snprintf(b + k, sizeof b - k, " clear%d %.4g,%.4g,%.4g,%.4g", i, l->pass.clear[i].color.float32[0], l->pass.clear[i].color.float32[1],
+                                   l->pass.clear[i].color.float32[2], l->pass.clear[i].color.float32[3]);
+    }
     k = drawlog_bt(b, k, (int)sizeof b);
     if (p)
         k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " prog %016llx codes %016llx/%016llx vs_loads %#x stores %#x comp %x push %u ubos %zu ra %d", (unsigned long long)p->key, (unsigned long long)p->codes[0], (unsigned long long)p->codes[1],
