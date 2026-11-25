@@ -1851,8 +1851,8 @@ int main(int argc, char** argv) {
             }
             std::printf("\n");
         }
-        // (the env cube, ambient-probe.md 2.0: the face cameras' eye (I: the look-at point), near / far 0.1 / 10000 (the
-        // captures' face camera blocks, entry +0x184 / +0x188: their writer is not found); with a sky, the cube sky [ca0]'s
+        // (the env cube: the face cameras' eye (I: the look-at point), near / far 0.1 / 10000 (the
+        // captures' face camera blocks, entry +0x184 / +0x188: their writer is not found, STOPGAP(cube-near-far)); with a sky, the cube sky [ca0]'s
         // blocks: its fields (sky_frame_cube), its atmosphere block from the main view's eye y, near and far (B10's
         // sky_atmosphere_update call), one view block per face from the face camera (f_80279e10's sky_draw call: s2 =
         // scene+0xe74 = SkyCubeMapCoef x env 0x388, depth mode 0))

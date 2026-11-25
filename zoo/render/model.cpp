@@ -752,7 +752,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         Draw d;
         if (!build(slot, true, d)) continue;
         auto starts_1 = [&](const char* k) { const std::string v = mat.info_string(k); return !v.empty() && v[0] == '1'; };
-        // (the env cube's draw (ambient-probe.md 2.0 step 1d): a material in the cube key job's lists, gsys_cube_map or
+        // (the env cube's draw: a material in the cube key job's lists, gsys_cube_map or
         // gsys_cube_map_only starting with '1' (model_render_state_from_render_info 0x80451d60's bits 4 / 5), drawn with
         // its cubemap slot program. Its depth state is the render job's for a drawable without a prepass draw (the cube
         // pass has none): LEQUAL, written (render_job_record, below); a translucent one keeps its render infos')

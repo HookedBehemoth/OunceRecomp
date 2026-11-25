@@ -111,13 +111,13 @@ public:
         const std::vector<uint16_t>* volume = nullptr;
     };
     virtual const Sky* sky() const { return nullptr; }
-    /// The env cube (docs/graphics/ambient-probe.md 2.0): the face cameras' eye (entry +0x178), near / far (entry +0x184 /
+    /// The env cube: the face cameras' eye (entry +0x178), near / far (entry +0x184 /
     /// +0x188), and the cube sky [scene+0xca0]'s blocks: its atmosphere block (the main view's eye y,
     /// near and far, scene_env_procedural_update +0x32c) and one sky_draw view block per face (f_80279e10)
     struct EnvCube {
         float eye[3] = {};
         float near = 0.1f, far = 10000.0f;
-        // (the cube cull camera's near / far (ambient-probe.md 2.0 "The cube cull"): the view's +0x60 object that
+        // (the cube cull camera's near / far: the view's +0x60 object that
         // cull_cpu_shapes 0x8009fb3c tests the instances' spheres against and f_80279e10 hands the cube sky: mgr+0x10 /
         // +0x14 when > 0 (f_8035d6a0 0x8035d988..0x8035da4c), else the unit's; mgr+0x10 = 0.1 (texdata_model_procedural
         // 0x80ddabdc), mgr+0x14 = 45 or 100 by the graphics mode (f_80ea2d60 0x80ea2d90))
@@ -151,7 +151,7 @@ public:
     float ev = 0, ev_adapted = 0;
     /// The tonemap's colour matrix rows (HdrComposeParam cColorTransformRow0..2): the palette's white balance
     float tonemap_m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-    /// The ambient probe (docs/graphics/ambient-probe.md). The exposure record (gsys_user1): +0x30..+0x6c the sky SH
+    /// The ambient probe. The exposure record (gsys_user1): +0x30..+0x6c the sky SH
     /// (sky_analyze, ambient.h: sky_sh[0] L0, [1] L1 y, [2] L1 z, [3] L1 x; zeros without a sky LUT), +0x80..+0x8c the
     /// probe cube's mean colour and luminance (zeros here: the renderer's cube_map_probe_analyze adds them on the GPU
     /// when it runs the env cube). The env words: 0x220 / 0x224 the

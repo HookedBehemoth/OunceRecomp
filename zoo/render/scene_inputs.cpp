@@ -324,7 +324,8 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     putf(out, ctx::depth_params__inv_aspect, {1 / a});
     putf(out, ctx::depth_params__far_minus_near, {fa - n});
     putf(out, ctx::depth_params__inv_one_minus_near_over_far, {1 / (1 - n / fa)});
-    putf(out, ctx::depth_params__minus_one_or_inv_range, {-1.0f});   // (GUESS: the global g_84e9f6c0 taken as 0)
+    putf(out, ctx::depth_params__minus_one_or_inv_range, {-1.0f});   // (STOPGAP(cam-range-sign): -1 when g_84e9f6c0 == 0, else 1 / (f - n); the
+                                                                     // global's writer is untraced, taken as 0)
     putf(out, ctx::depth_params__inv_tan_half_fov_x, {1 / (a * t)});
     putf(out, ctx::depth_params__tan_half_fov_x, {a * t});
     putf(out, ctx::depth_params__tan_half_fov_y, {t});
@@ -334,8 +335,12 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     const float w = (float)f.width, h = (float)f.height;
     putf(out, ctx::target_size__render_size, {w, h, 1 / w, 1 / h});
     putf(out, ctx::target_size__output_size, {w, h, 1 / w, 1 / h});
+    // (STOPGAP(dynres-ratios): (1, 1, 1, 1). The game's job_scheduler writes [r+0x3bdc] / [r+0x3bd8] .. here, which are
+    // not size ratios (captured (0.527, 0.421, 0.007, 0.635) Sage Room); no Model stage reads them as ratios)
     putf(out, ctx::dynres_ratios, {1, 1, 1, 1});
-    // m5: the projection texture rows (0,0,0,.5), (0,0,0,.5), (0,0,0,1) twice; m6 = 0 turns both projections off
+    // m5: the projection texture rows (0,0,0,.5), (0,0,0,.5), (0,0,0,1) twice; m6 = 0 turns both projections off.
+    // STOPGAP(proj-a-off): ubo_projection_tex_write 0x80426710 writes projection 0 from the ShadowClouds projector (captured
+    // m6 = (0, 1, 0, 0)); the zoo has no cloud projector, so projection A stays off (B is set below when the scene has it)
     for (uint32_t base : {ctx::projection_tex_matrices__projection0_uvw_rows, ctx::projection_tex_matrices__projection1_uvw_rows})
         putf(out, base, {0, 0, 0, 0.5f, 0, 0, 0, 0.5f, 0, 0, 0, 1});
     putf(out, ctx::projection_tex_params, {0, 0, 0, 0});
@@ -344,7 +349,8 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     putf(out, ctx::shadow_texel_scale, {1.0f, 1.0f});
     // m12: cube decode (1, 1, 1, 1), as captured in both scenes (the code default is (1024, 4, 1, 1)), a black cube map
     putf(out, ctx::cube_decode__cube_scale, {1.0f, 1.0f, 1.0f, 1.0f});
-    // m14 = 0; m15 (frame, 0); m16 (1, 0, 0, 0); m18 (0, 2.0)
+    // m14 = 0; m15 (frame, 0); m16 (1, 0, 0, 0); m18 (0, 2.0). STOPGAP(m20-zero): m20 (0x920) stays 0; no writer is
+    // found (captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088)
     putu(out, ctx::frame, {f.frame, 0});
     putf(out, ctx::channel_select, {1, 0, 0, 0});
     putf(out, ctx::view_flags__view_2ec, {2.0f});
@@ -465,7 +471,7 @@ void BlankScene::prepare_shadow(float aspect) {
 }
 
 void BlankScene::cube_eye(float out[3]) const {
-    // (entry +0x178: its writer is not found. The face cameras' eye is the unit's
+    // (STOPGAP(cube-eye). Entry +0x178: its writer is not found. The face cameras' eye is the unit's
     // +0x278 (env_cube_frame_setup 0x8035dbb0), = [[scene]+0xbf0]+0x20 (env_cube_unit_position 0x8034d910); that
     // object's writer is not found either. The captures put it at the camera's look-at
     // point as the sun shadow's focus finds it (prepare_shadow): the eye moved by the focus along the horizontal forward,
@@ -543,7 +549,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
         putf(out, env::procedural__static_shadow_coarse_start, {statics.blend[0], statics.blend[1]});
     }
     putf(out, env::procedural__sun_shadow_fade_start, {shadow_fade[0], shadow_fade[1], shadow_fade[2], shadow_fade[3]});   // (= 0x3e0: shadow_fade)
-    // (the ambient probe's words, ambient-probe.md 3: 0x220 the bake SH's weight (DirectionalLightBounceScale), 0x224 the
+    // (the ambient probe's words (scene_env_procedural_update f_80494700): 0x220 the bake SH's weight (DirectionalLightBounceScale), 0x224 the
     // sky SH L0's (SkyLightBounceScale); 0x440 = 1: the Model FS takes its diffuse ambient from the SH branch (bake
     // lightmap x sky SH + the bake's light) and drops the diffuse cube, 0x444 = 1 (the fade factor's lerp); both 1 in all
     // six captures (from the Volume0..7 flags, whose source is not read). 0x460 the SH colour (CubeMapAmbientColor, I).
@@ -661,7 +667,7 @@ void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
         std::copy_n(bake_records.begin(), std::min(bake_records.size(), out.size()), out.begin());
         return;
     }
-    if (name == "gsys_user5") {   // (the light probes' pointer table, light-probes.md 3; zeros without one)
+    if (name == "gsys_user5") {   // (the light probes' pointer table 0x823c0540; zeros without one)
         std::memcpy(out.data(), probe_table, std::min(sizeof probe_table, out.size()));
         return;
     }

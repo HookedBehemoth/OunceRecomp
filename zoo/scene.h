@@ -99,7 +99,7 @@ struct SceneDesc {
     // the field at param +0x2e4, getter f_8083f6a0), -1 when no file of the chain sets it. Taken as the graphics mode byte
     // [g_84e5e258]+0x2e5 (I: that byte comes from the env object's vfunc +0x180, f_803ed930 0x803edac4, whose read of
     // this field is not found; the four captures agree: Kokiri / Sage / Hyrule Field 0, the Deku Tree 1). The env cube's
-    // cull far reads it (f_80ea2d60: 45 when 0, else 100; ambient-probe.md 2.0 "The cube cull")
+    // cull far reads it (f_80ea2d60: 45 when 0, else 100)
     int rendering_mode = -1;
     // (the projection shadow B (gsys_projection1; ubo_shadow_cascade_write f_80425950 -> ubo_projection_tex_write
     // 0x80426710; C by the Kokiri capture): GameBancParam EnvSetName ->

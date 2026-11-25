@@ -149,7 +149,7 @@ public:
     /// SLOT_DEPTHSHADOW, which fall back to zonly), and their draws, which the opaque draws' `depth` index
     std::vector<int> depth_slots;
     std::vector<Draw> depth_draws;
-    /// The env cube's draws (ambient-probe.md 2.0 step 1d: the cube key job's lists hold the shapes whose material's
+    /// The env cube's draws (the cube key job's lists hold the shapes whose material's
     /// render info gsys_cube_map or gsys_cube_map_only starts with '1', material +0x160 bits 4 / 5), each
     /// with the material's cubemap slot program (SLOT_CUBEMAP, its fallback chain); also the terrain's (terrain.cpp)
     std::vector<Draw> cube_draws;

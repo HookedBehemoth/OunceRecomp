@@ -11,7 +11,7 @@ void sky_light_block(const PaletteScene& p, const float sun_travel[3], float out
     std::fill(out, out + 16, 0.0f);
     const double l = std::sqrt((double)sun_travel[0] * sun_travel[0] + (double)sun_travel[1] * sun_travel[1] + (double)sun_travel[2] * sun_travel[2]);
     for (int k = 0; k < 3; k++) out[k] = l > 0 ? (float)(-sun_travel[k] / l) : 0.0f;
-    out[3] = 1;   // (P+0xaf0: 1 in every capture)
+    out[3] = 1;   // (P+0xaf0, STOPGAP(sky-light-w): 1 in every capture; its writer is untraced)
     out[4] = p.sky_adhoc;
     // (k = scene+0xdac x P+0x9cc: 2^-EV' x FogColor.a. The three attenuations only count with k > 0: AfParam_attenuationForGrd
     // (>= 0), AfParam_attenuationForSky (>= 0.5), the constant 0.3 (scene_env_wm_apply))

@@ -22,8 +22,9 @@ struct SunShadow {
     // the values both captures hold)
     float margin[4] = {}, fade[2] = {}, offset_scale = 0, offset_light[3] = {};
     // (c6 0x4cc: the weight the Model programs give their shadow term, lit = lerp(1, ao x shadow, w) (C: the rock FS
-    // d6c27ce7433e3f36); 0 turns it off. STOPGAP(shadow-strength): captured 1.0; its writer is untraced (0x4c0..0x4c8 is
-    // CausticsIntensity, so 0x4cc is likely the slot-12 volume's last weight)
+    // d6c27ce7433e3f36); 0 turns it off. STOPGAP(shadow-strength): captured 1.0. The game writes min([env+0xdc4],
+    // [env+0xdc8]): [env+0xdc4] is palette value 0x39 CausticsShadowAffectedRatio (I), stored at 0x803dd0f8; [env+0xdc8]'s
+    // writer (a caustics weight) is untraced)
     float strength = 0;
 };
 

@@ -1,11 +1,11 @@
-// A map's baked light probes (docs/graphics/light-probes.md): romfs Bake/Probe/Scene/<map>/ meta.bkprmb, resident.bkprcb
+// A map's baked light probes (probe_bake_load, probe_meta_parse 0x80a9e1a0): romfs Bake/Probe/Scene/<map>/ meta.bkprmb, resident.bkprcb
 // and per top cell X<x>_Y<y>_Z<z>_<lod>.bkprb, built into the five buffers the game's programs read through the 0x40-byte
 // pointer table (gsys_user5 of the model and foliage stages; ProbeReference of volume fog 879):
 //   A: u32 strides (16, 32, 128)    B: meta.bkprmb's first 0x40 bytes (origin, cell size, dims)
 //   C: per top cell uint4 (brick base, n, probe base, probe count)
 //   D: per brick 8 u16 corner indices (relative to the cell's probe base), float4 (offset xyz, size)
 //   E: per probe float3 position, u32 w, 7 float4 (the file's 28 halves; denormals to signed zero)
-// (C: the layout matches the Deku capture byte for byte, light-probes.md 3.)
+// (gpu_calc_block_create 0x80c5c5a0 holds the five buffers. C: the layout matches the Deku capture byte for byte.)
 #pragma once
 
 #include <cstdint>

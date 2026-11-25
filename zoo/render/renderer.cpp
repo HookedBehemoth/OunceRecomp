@@ -26,7 +26,7 @@ constexpr VkDeviceSize kArena = 64u << 20;
 // shader reading somewhat past the bytes given, stays inside the buffer even for the last allocation)
 constexpr VkDeviceSize kArenaTail = 1u << 20;
 // (ZOO-ONLY: the slot of one subgroup's float adds (translate.h translate_compute ordered_adds); the analyses
-// add below gsys_user1 +0x90 (ambient-probe.md 1a / 1b), checked where the slots are summed)
+// add below gsys_user1 +0x90, checked where the slots are summed)
 constexpr uint32_t kSlotBytes = 0x100;
 constexpr uint32_t kBank = 0x1000;   // (a driver bank's bytes: c0, c2)
 constexpr uint32_t kSsboTable[2] = {0x110, 0x510};   // (c0's storage-buffer table, by NVN stage: vertex, fragment)
@@ -804,7 +804,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
     }
     {   // (the env cube (renderer.h): the raw and probe cubes, B10G11R11 128^2 x 6 with 8 mips (the game's #637 and #469:
         // HSTEX format 122), cleared to 0 once; the face depth (pass_cubemap_depth_alloc's "render_cubemap_depth", D32F
-        // 128^2); the cube sky's LUT (a second 256^2 RGBA16F set); sampler 258 (ambient-probe.md 1b / 2b: trilinear, clamped)
+        // 128^2); the cube sky's LUT (a second 256^2 RGBA16F set); sampler 258 (trilinear, clamped)
         const VkFormat cf = VK_FORMAT_B10G11R11_UFLOAT_PACK32, f16 = VK_FORMAT_R16G16B16A16_SFLOAT;
         auto cube = [&](Image& out) {
             VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
@@ -973,7 +973,7 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
 }
 
 bool Renderer::load_cube(Assets& assets, std::string& error) {
-    // (ambient-probe.md 2.0: agl_common's cubemap_mipmap (program table index 183) with USE_CUBEARRAY "0", and
+    // (pass_cubemap_filter 0x807d3000 and pass_env_cubemap 0x8025fee0's programs: agl_common's cubemap_mipmap (program table index 183) with USE_CUBEARRAY "0", and
     // texture_cube_map (index 46; the captures' VS 01de0c1c, FS a9b8dadc); AglShader's cube_map_probe_analyze (ab7699ee,
     // 16x16x1). Each found by its option / code key, its constant-buffer reads printed (which bank holds which block))
     const char* const agl = "Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs";
@@ -1030,7 +1030,7 @@ bool Renderer::load_cube(Assets& assets, std::string& error) {
     std::printf("    note: cube_map_probe_analyze: variation %u, local %ux%ux%u, ubo %u ssbo %u tex %u img %u, tex at %#x%s\n", v, c.local[0], c.local[1],
                 c.local[2], c.ubo, c.ssbo, c.tex, c.img, c.tex_at(), banks(c.cs).c_str());
     if (c.local[0] != 16 || c.local[1] != 16 || c.local[2] != 1 || c.ubo < 2 || c.ssbo < 1 || c.tex < 1)
-        return error = "cube_map_probe_analyze: not ambient-probe.md 1b's bindings", false;
+        return error = "cube_map_probe_analyze: not the captured bindings", false;
     std::printf("    note: cube_map_probe_analyze: ZOO-ONLY ordered float adds: %u adds on storage slot %d, %u slots a workgroup\n",
                 c.ordered_adds, c.ordered_binding, c.slots_per_group);
     return true;
@@ -1039,7 +1039,7 @@ bool Renderer::load_cube(Assets& assets, std::string& error) {
 bool Renderer::load_sky(Assets& assets, std::string& error) {
     // (pass_sky_lut 0x802a1ab0's program, sky_bake_inscatter variation 3 (the bake's capture keys: VS c3db4c36, FS
     // 5638f0cf); sky_draw's sky_postfx_sky variation 16 (VS 47f29883, FS fd5ed85c); exposure_record_pass's sky_analyze
-    // (AglShader, 499dbfd0, one 32x32 group: ambient-probe.md 1a))
+    // (AglShader, 499dbfd0, one 32x32 group))
     const char* const agl = "Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs";
     const Sharcb* pfx = assets.sharcb(agl, "agl_technique_pfx.sharcb", error);
     if (!pfx) return false;
@@ -1082,7 +1082,7 @@ bool Renderer::load_sky(Assets& assets, std::string& error) {
                 c.ordered_binding, c.slots_per_group);
     if (c.local[0] != 32 || c.local[1] != 32 || c.local[2] != 1 || c.ubo < 1 || c.ssbo < 1 || c.tex < 1) {
         char b[200];
-        std::snprintf(b, sizeof b, "sky_analyze: local %ux%ux%u, ubo %u ssbo %u tex %u: not ambient-probe.md 1a's", c.local[0], c.local[1], c.local[2], c.ubo,
+        std::snprintf(b, sizeof b, "sky_analyze: local %ux%ux%u, ubo %u ssbo %u tex %u: not the captured layout", c.local[0], c.local[1], c.local[2], c.ubo,
                       c.ssbo, c.tex);
         return error = b, false;
     }
@@ -2640,7 +2640,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         };
         sky_frame_ = false;
         // (gsys_user1, the exposure record: exposure_light_readback zeroes its +0x30..+0x8f and the analyses add into it
-        // (sky_analyze +0x30..+0x6c, cube_map_probe_analyze +0x80..+0x8c; ambient-probe.md 1a / 1b); placed here unshared
+        // (sky_analyze +0x30..+0x6c, cube_map_probe_analyze +0x80..+0x8c); placed here unshared
         // (the dispatches write it) for every later draw, once)
         Arena::A user1{};
         bool user1_placed = false;
@@ -2690,7 +2690,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             }
-            // (sky_analyze (ambient-probe.md 1a): exposure_light_readback zeroes the record's +0x30..+0x8f and the analyses
+            // (sky_analyze (exposure_record_pass 0x80291ab0): exposure_light_readback zeroes the record's +0x30..+0x8f and the analyses
             // add into it; the cube's analysis (+0x80..) is not run, its words stay as SceneInputs gives them. The record
             // is the frame's gsys_user1, placed here unshared (the dispatch writes it) for every later draw)
             const size_t n = scene.storage_size("gsys_user1");
@@ -2725,7 +2725,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
             }
         }
-        // (the env cube, ambient-probe.md 2.0, when the scene gives one (SceneInputs::env_cube). The zoo's still frame is the
+        // (the env cube, when the scene gives one (SceneInputs::env_cube). The zoo's still frame is the
         // game's first frames: pass_env_cube_capture_face captures one face a frame (pass_env_cube_capture_face 0x80288e50, face [entry+0x18c]), and
         // after the sixth the raw cube's mips are made (pass_env_cube_face_end 0x802b7f70 -> pass_cubemap_filter
         // 0x807d3000). Those six face frames run here first, face 0..5 in order, each with its own work; then the frame's
@@ -2779,7 +2779,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
             const FrameContext main_fc = fc;
-            // (the cube cull (ambient-probe.md 2.0 "The cube cull"; cull_cpu_shapes 0x8009fb3c..0x8009fc74): per cube
+            // (the cube cull (cull_cpu_shapes 0x8009fb3c..0x8009fc74): per cube
             // camera (one a face: [mgr+0xf20], count +0xf18 = the faces this frame, each the view's +0x60 object), the
             // instance's sphere ([item+0x60]: x, y, z, r) into the camera's view (+0x108); culled when near - r > depth or
             // far < depth - r (+0x1c8 / +0x1cc), or when max over the four planes (+0x8, view space, outward) of
@@ -3374,7 +3374,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const Arena::A a3 = place(c3), a4 = place(c4), a5 = place(scx);
             auto U = [&](uint32_t slot, const Arena::A& a, size_t size) { return ComputeBinding::Ubo{slot, a.guest, (uint32_t)size, a.addr, kUbo}; };
             // (879's storage: s0 SceneShadingAnalyzeInfo = the exposure record (gsys_user1's bytes); s1 ProbeReference, the
-            // light probes' pointer table (the game binds the same table, light-probes.md 3; five null pointers without one))
+            // light probes' pointer table. STOPGAP(probe-reference): the game binds table 0x823c0580, whose C is a second copy at
+            // base + 0x140; the zoo binds gsys_user5's table 0x823c0540 (C at base + 0x80, the same contents). Five null
+            // pointers without one)
             std::vector<uint8_t> user1(scene.storage_size("gsys_user1"), 0);
             scene.storage("gsys_user1", user1);
             const Arena::A s0 = place(user1), s1 = arena.alloc(256);

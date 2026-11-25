@@ -80,6 +80,9 @@ bool Bake::load(Device& dev, Pool& pool, Assets& assets, const std::string& base
                 // (the model's records: base + OriginalMaterialIndex, OriginalMaterialCount of them)
                 const uint32_t first = (uint32_t)(records.size() / 32), n = (uint32_t)count->num;
                 if (n == 0 || n > 4096) continue;
+                // (bake_records_fill 0x83ad7f40: for each slot 0 .. OriginalMaterialCount - 1 the MaterialElement whose
+                // OriginalMaterialIndex is the slot. STOPGAP(bake-default): a slot no MaterialElement names stays zeros; the
+                // game writes {1, 1, 0, 0} and zero handles there)
                 records.resize(records.size() + 32ull * n, 0);
                 for (const BymlNode& m : mats->items) {
                     const BymlNode *idx = m.get("OriginalMaterialIndex"), *sc = m.get("TexcoordScale"), *of = m.get("TexcoordOffset");
