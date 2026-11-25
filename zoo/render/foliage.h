@@ -21,6 +21,7 @@ namespace hr {
 
 struct FoliageOptions {
     bool moss = true;
+    bool turf = true;   // (the Turf kind: foliage_mesh_turf STEP 0 / STEP 1, then the turf4 / turf1 mesh draws)
     /// STOPGAP: the blocks not yet derived from files (foliage.md 5, 6, 10), from a capture of the same map (zoo/captured.h
     /// load_captured_foliage): UboCtx (0x700), the draw list's u2 (0x4880, the ShootLeaf parameters) and u3 (0x1800,
     /// UboShootBranchParam), the moss parameters (gsys_user2, 0x4800). Empty: zeros, and UboCtx from the camera alone
@@ -49,6 +50,12 @@ struct Foliage {
         bool params_captured = false;
         uint32_t task_header = 0;         // (offset in `fixed`: the task step's 64-byte header (emit_spirv.h TASK_HEADER_*))
         uint32_t task_pool = 0, task_pool_bytes = 0;   // (offset in `fixed`: the map and payloads the prep step hands out)
+        // (a mesh-only kind (Turf's turf4 / turf1): its draws are indirect on the head of its instance buffer, at `out`
+        // in `fixed`, which a mesh compute step fills; the mesh stage reads that buffer as the storage `out_storage`)
+        bool mesh_only = false;
+        uint32_t out = 0, out_bytes = 0;
+        std::string out_storage;
+        bool owns_file = true;   // (Turf's two kinds share one file: the first owns it)
     };
     std::vector<std::unique_ptr<Kind>> kinds;
 
@@ -69,6 +76,20 @@ struct Foliage {
     uint32_t subgroups_end[kTypes + 1] = {};   // (cSubgroupsPerType: per type the cumulative end, then the total)
     uint32_t groups = 0;               // (the dispatch's workgroups: 4 subgroups of 32 a group)
     ComputeProgram draw_list;          // (foliage_draw_list_unified variation 0)
+
+    // (Turf, foliage.md 7 rows 4 and 7: foliage_mesh_turf STEP 0 (variation 0: ENABLE_VFOC 0) from the Turf list into
+    // SsboMeshTemp, STEP 1 (variation 8) from SsboMeshTemp into SsboMeshPlacement1 / 4 (the turf1 / turf4 instances).
+    // Sizes: the game's buffers (C, the Kokiri drawlog: 0x118040 / 0x654040), which the programs' clamps keep to (C, IR:
+    // UMin 0x23000 8-byte temp entries, UMin 0x21c00 0x30-byte instances))
+    static constexpr uint32_t kTurfTemp = 0x118040, kTurfPlacement = 0x654040, kTurfParams = 0x1400;
+    bool turf = false;
+    ComputeProgram turf_step0, turf_step1;
+    uint32_t turf_temp = 0, turf_place1 = 0, turf_place4 = 0;   // (offsets in `fixed`)
+    std::vector<uint8_t> turf_params;   // (cTurfParam[64], 0x50 bytes a ResTurfList entry: u2 of STEP 1, gsys_user2 of the draws)
+    Image height_image;                 // (cHeightMap: the store texture GameBancParam HeightMapParam.FtxbName names)
+    int height_id = -1;
+    float height_map[8] = {};           // (env 0x390 / 0x3a0, cHeightMapParam0 / 1: f_8048ea60)
+    bool height_map_on = false;
 
     /// The frame's UboCtx from ctx_base and the camera block (c3: gsys_context): view_proj rows, the eye, and without a
     /// capture the main frustum's planes; the subgroups

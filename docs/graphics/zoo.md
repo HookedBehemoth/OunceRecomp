@@ -2449,3 +2449,56 @@ unchanged.
   - Hyrule Field: none.
   - The start comes from GPU atomics (nondeterministic in the game).
 - Next: the header's writer and its condition; then the bklight loader and the phase-2 draw in the zoo.
+
+## Slice 40: foliage, Turf (the shared chain's CPU blocks not yet derived)
+
+**Turf is drawn by the game's chain** ([foliage.md](foliage.md) 5, 7). `zoo/render/foliage.{h,cpp}`, `renderer.cpp`
+(`foliage_compute`, `draw_one`).
+- Load: `<banc>.<scene>.Turf.flnt.zs` is uploaded as is. Its header and UboBindless entry (type 7) are set as for Moss. Two
+  kinds share the file: `Turf4` (carrier `Foliage.FoliageTurf`) and `Turf1` (`Foliage.FoliageTurf1`). They are mesh-only:
+  no task stage.
+- From files:
+  - cTurfParam (0x1400) from ResTurfList/Default + ResTurf + ResTexArray/Turf. It matches the Kokiri capture byte for
+    byte in all 14 records.
+  - The height map: the store texture GameBancParam HeightMapParam.FtxbName names.
+  - Env 0x390 / 0x3a0 as `scene_env_height_map_params` (0x8048ea60) writes them. They match Kokiri and Hyrule Field to
+    the bit.
+- Per frame, after the draw list:
+  - the heads of SsboMeshTemp (0x118040) and the two instance buffers (0x654040 each, the game's sizes; the programs
+    clamp to them) are reset to `{0, 1, 1, 0}`;
+  - `foliage_mesh_turf` STEP 0 (variation 0, ENABLE_VFOC 0) runs indirect on the Turf list's head;
+  - STEP 1 (variation 8) runs indirect on SsboMeshTemp's head, with t0 cFluidSimulationVelocity Black (the capture's
+    texture is never written in that frame: I) and t1 the height map;
+  - the turf4 / turf1 draws are `vkCmdDrawMeshTasksIndirectEXT` on their buffer's head, MESH_FIRST 0. The prepass draws
+    program 2, the colour pass program 0 (EQUAL), and there are no cascade draws (DisableTurfShdw: the capture has none).
+  - The draws' `gsys_environment` is the frame's, with the height map words.
+- Foliage storage is now per kind (Moss: user4 / user6 header and list; Turf: user6 = its instance buffer).
+- Not drawn: maps with `MultiLayeredMapHeight` (the Deku Tree). Their layer pick reads runtime state that is not traced
+  (foliage.md 5).
+
+**Counts** (readback, every run the same): Kokiri: list 60 cells, temp 735, turf1 6, turf4 708. Hyrule Field: 25 cells,
+temp 16323, turf1 10385, turf4 4260.
+
+**Numbers** (3 runs each; before = goldens_slice40):
+
+| Sample | all | masked | within 8 | pixels changed (> 8 levels) |
+|---|---|---|---|---|
+| kokiri_day | 19.5 -> 19.5 | 18.0 -> 18.0 | 32.7% -> 32.7% | 541 |
+| hyrulefield_child | 21.3 -> 21.3 | 18.8 -> 18.8 | 14.0% -> 14.0% | 4691 |
+| dekutree | 9.0 -> 9.0 | 8.5 -> 8.5 | 48.9% -> 48.9% | (turf left out) 1 px tie |
+| zoo_static | | | | 0-1 px (sky / cube atomics) |
+
+The turf adds small tufts on paths and clearings. At this precision it neither helps nor hurts. The runs are stable: the
+turf pixels are the same in all 3 runs (only the moss ties vary, as before).
+
+**Goldens** (old set work/zoo/goldens_slice40): scene_kokiri_day and scene_hyrulefield_child re-recorded for the turf;
+the others are unchanged.
+
+**Not done in this slice** (the task's list, by the user's priority):
+- the shared chain's CPU blocks: UboCtx, ShootLeaf, ShootBranch and the moss params are still the capture's (STOPGAP).
+  The writer is found: `vegetation_ctx_update` (0x80587c80, 4790 instructions). It builds a 0x430-byte struct at sp+0x168,
+  memcpy's it into UboCtx (0x80589d20), then writes the frustums. It is not read field by field yet.
+- Undergrowth4, Stone, LowTree / Ornament: not started.
+- The structure: Turf is a second hand-written path beside Moss. The coordinator asks for one generic chain driven by the
+  game's per-kind tables (cull_scene_blocks_init's kinds, vegetation_mesh_placement's dispatch groups, the draws). That
+  is the next refactor, before more kinds are added (work/handover/re-foliage.md).

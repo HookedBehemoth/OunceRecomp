@@ -596,6 +596,13 @@
 83a6d8f0 terrain_write_texels             # docs/direct/terrain-texels.md, work/assets/native/block-linear.md: WriteTexels + Flush (w3 0) or CopyBufferToTexture
 808833e0 vegetation_mesh_placement        # work/assets/native/engine-layers.md: SsboMeshPlacement
 80388c00 foliage_placement_file_load      # docs/graphics/foliage.md: formats "Foliage/Placement/%s/%s.%s.%s.flnt" (kind name from the table at 0x83f10000 by [arg0+0x30], e.g. "Undergrowth4") and posts the file load; 6 calls from cull_scene_blocks_init (one per placement kind)
+80587c80 vegetation_ctx_update            # docs/graphics/foliage.md 6: under cull_frame_begin, the foliage's per-frame CPU work: zeroes a 0x430-byte struct at sp+0x168, fills it (e.g. +0x1cc LeafShadowMarginEx at sp+0x334), memcpy 0x430 into the UboCtx copy (0x80589d20), then the frustums; flushes. Not yet read field by field # ?
+82c222a0 vegetation_draw_list_dispatch    # docs/graphics/foliage.md 7: foliage_draw_list_unified's dispatch (from cull_pass_calls_a): UboCtx [[ctx+0x2a0]+0x488], UboShootLeafParam [mgr+0x130], UboShootBranchParam [mgr+0xa8] (mgr [[[[g_84eb50a8]+0x58]]+0x1b70]+0x10), the unit/grid placements, lists, gather, behaviour, grass cut, occlusion "BancDrawList"
+82c22820 vegetation_grid_draw_list_dispatch # docs/graphics/foliage.md 7: a second draw-list dispatch (occlusion "GridDrawList"), from cull_pass_calls_a and cull_pass_vegetation # ?
+82c24db0 vegetation_res_lists_load        # docs/graphics/foliage.md 5: loads the fixed Res lists by path (ResTurfList/Default at +0x754, ResMossList/Default +0x60c, ResShootLeafUndergrowthList/Default8Leaf +0x37c, ...)
+8048ea60 scene_env_height_map_params     # docs/graphics/foliage.md 5: env 0x390 / 0x3a0 (cHeightMapParam0 / 1) from GameBancParam HeightMapParam: (min.X, min.Z, min.Y, SizePerTexel), (1/(max.X-min.X), 1/(max.Z-min.Z), max.Y-min.Y, 4 x layer); the layer from MultiLayeredMapHeight by a height arg and a player state (f_8048e9a0)
+8048f4e0 scene_env_height_map_params_b   # docs/graphics/foliage.md 5: the same words without the player-state adjust, into [[scene+0xc50]+0x1250]+0x1d0 / +0x1e0 (from scene_env_procedural_update 0x80495d58)
+831dc210 gfx_height_map_param_fields_visit # docs/graphics/foliage.md 5: game::gfx::HeightMapParam's field visitor: BoundingBoxMin (f_8048f330), BoundingBoxMax (f_8048f390), SizePerTexel (f_8048ea00), FtxbName (f_8048f3f0)
 
 # --- effects (Vfx3)
 812eed00 vfx_boot_effect_hot_a            # work/assets/native/boot-speed.md: 934 ms at boot (effect resource setup)

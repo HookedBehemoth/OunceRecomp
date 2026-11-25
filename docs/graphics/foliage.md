@@ -150,6 +150,21 @@ word 15 at +0x3c is a further count, 46099 in Kokiri, I). One task workgroup per
   the Turf ResTexArray), `+8` unorm8[4] tex_weight_list (`Weight`, the first entry 1.0 when absent), `+0xc` f32
   tex_weight_sum = the sum of the weight bytes (255+43+145 = 443), `+0x10` 4 x vec4 colour = (R, G, B) x A of
   `ColorScale`, w 0 (the unused fourth slot is left uninitialised).
+  (slice 40) Checked against all 14 records of the Kokiri block: the byte for `Weight` is `Weight / max Weight x 255`
+  truncated (Wither: 0.5, 0.5, 1, 2 -> 63, 63, 127, 255), `tex_weight_sum` the float32 sum of the unrounded values
+  (Default 443.95; Gerudo 432.48, which only a float32 sum gives to the last bit). The list is fixed in code:
+  `vegetation_res_lists_load` (0x82c24db0) names `Work/Foliage/ResTurfList/Default` at +0x754. The packing function
+  itself is not traced (the layout is the capture's). The zoo fills the slots past a record's textures and the records
+  past the list with zeros, where the game leaves unused memory and a default record.
+- **Height map** (slice 40, C): `cHeightMap` is the store texture that GameBancParam `HeightMapParam.FtxbName` names
+  (romfs `Tex/<FtxbName>.bntx`, R16_UNORM 2D array, Kokiri 1360x1000x8). Env 0x390 / 0x3a0 (`cHeightMapParam0 / 1`) are
+  written by `scene_env_height_map_params` (0x8048ea60, from scene_env_procedural_update +0x1644; the field visitor
+  0x831dc210): p0 = (min.X, min.Z, min.Y, SizePerTexel), p1 = (1 / (max.X - min.X), 1 / (max.Z - min.Z), max.Y - min.Y,
+  4 x layer). Kokiri and Hyrule Field captures match to the bit with layer 0. With `MultiLayeredMapHeight` (the Deku Tree)
+  the code picks the first entry whose Z is below a height argument (`[obj+0x2a0]`, not traced), takes its X / Y as
+  min.Y / max.Y, and then adjusts min.Y by a player state (`f_8048e9a0`: 7 -> entry 2's X, 4 -> entry layer+1's X). The
+  Deku capture has layer 1, Y 75..117. That runtime state is not traced, so the zoo leaves turf out on such maps. A
+  game flag (gamedata hash 0xaae0bd8b, the 0x100 test) forces layer 1 with Y 0..250; it is clear in a new save.
 - **Moss params** (`gsys_user2` of moss, 0x4800 B): 0x20-byte records per `ResMossList` entry: `+0` u32 (0, 1, 0, 0,
   6, 0), `+4` u32 3 (texture count), `+8` u8[...] layers in the Moss texture array (Default 9, 10, 11). I beyond that.
 - **Stone 0x1000, Flower 0x6000, leaf `gsys_user2` 0xa280 / `gsys_user1` 0x4000, ShootBranch 0x1800, ShootLeaf 0x4880:**
@@ -197,6 +212,16 @@ captured block with +0x40/+0x50 and the frustums recomputed (the samples' camera
 | 9 | `foliage_mesh_leaf` STEP 1 (type 2 = Ornament) | | | |
 | 10 | `foliage_mesh_leaf` STEP 1 (type 3 = LowTree) | | | |
 | 11, 12 | `foliage_mesh_impostor` IS_DEPTH_SHADOW 1 (LowTree, Ornament) | | | the shadow-pass impostor instances |
+
+Turf with `ENABLE_VFOC 0` (slice 40, sharcb reflection): STEP 0 is variation 0 (`bdcc9ddf7ca7cabd`: u0 UboCtx, s0
+SsboUnitPlacement, s1 SsboMeshTemp, s2 the Turf draw list). STEP 1 is variation 8 (`3de6d86ec7e6720e`, the same binary
+as the game's: u0 UboCtx, u1 Env = `gsys_environment`, u2 cTurfParam, s0 SsboUnitPlacement, s1 SsboMeshTemp, s2
+SsboMeshPlacement1, s3 SsboMeshPlacement4, t0 cFluidSimulationVelocity, t1 cHeightMap). The CPU side is
+`vegetation_mesh_placement` (0x808833e0): the first dispatch group binds these names, `DispatchComputeIndirect` at
+0x808838d0. The draws: `Foliage.FoliageTurf` = turf4, with a prepass mesh `a8370ece30f3eb42` like the Kokiri draw that binds
+SsboMeshPlacement4. `Foliage.FoliageTurf1` = turf1 (`ac8b839aadfe397f`). Each reads its instances as storage
+`gsys_user6` and draws mesh-only, indirect on the buffer's head. The clamps (IR): SsboMeshTemp UMin 0x23000 entries,
+the placements UMin 0x21c00 entries of 0x30 bytes, so 0x654040-byte buffers hold them.
 
 Stage keys (Kokiri): 383a566958350efe, 44511d69b52282ad, 4247f1b4c3ce6cf3, d5a9475f2790532e, 521f8ef53a7fec7f,
 6344c53d07706e30, 3de6d86ec7e6720e, 102f5b0abb0f1e63, abccf81b45c5eb50, 7650519f88e59b19, cb2e06ddfb9d7d27,
@@ -250,7 +275,9 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
 2. The banc units (`gUnitBancPlacements[0..1]`: Land_ actors' leaves, "BancLeafMesh(LowTree|Ornament)"): built from the
    placed actors at load; layout and source not read.
 3. UboCtx beyond the fields in section 6 (wind, interaction spheres, LOD set selection docked vs handheld).
-4. Instance counts: the captures hold the CPU-visible buffers at record time, so GPU outputs read as zero. The zoo's
+4. (slice 40) Turf counts (zoo readback, VFC 0): Kokiri list 60 cells, SsboMeshTemp 735, turf1 6, turf4 708; Hyrule
+   Field list 25 cells, temp 16323, turf1 10385, turf4 4260.
+   Instance counts: the captures hold the CPU-visible buffers at record time, so GPU outputs read as zero. The zoo's
    readback (zoo.md Slice 25) gives its own: Moss Kokiri 215 cells listed, 12221 instances kept by the task. A capture
    with the heads read back after the compute list would give the game's to match.
 5. Record semantics of the grid files beyond the position bytes, and the unit record layout (only needed to check, the
