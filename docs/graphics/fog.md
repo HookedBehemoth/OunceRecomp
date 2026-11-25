@@ -243,7 +243,10 @@ eset `Env_Hyrule_Fog_ZoraRiver_00` (107, created by the model `Land_HrlField_Zor
 banc EftLoc), the sun `Obj_Sun` (1) and shared keys of HyruleLakeArea. The DP 22 static `Env_Fog_00..02` are
 continuous ground-emitted emitters with RandomType 0 (vfx-sim.md 2-4: channel values, the captured particle sets, the
 seed patch point 0x8127e494). The fluid fog's determinism (its only RNG draws, the patch point 0x8048c7cc, T's
-origin, recentring) is fluid.md 5b.
+origin, recentring) is fluid.md 5b. Deep RE 9b (vfx-sim.md 2a / 2b / 4): the Env_Fog esets come from the ELink user
+`Camera`; their particles are the circle shape's divisions (count, angles and every random draw read) kept only where
+a vertical ray (y + 1 to y − 600) hits the game's collision with normal y ≥ 0.05, at hit y + HeightOffset; the vfx
+step is read per group at vfx mgr +0x1420 (patchable at 0x8007f238 / 0x8007f930 / 0x800803fc).
 
 ## 5. The fluid fog (the Deku / Kokiri ground fog) (C for the gates and the draw)
 

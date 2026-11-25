@@ -61,11 +61,91 @@ Every one of rt 42's 164 draws has a vs/fs code pair that occurs in exactly one 
 EmissionSettings module; values not tabulated here. Neither it nor MorningFog is drawn in sample_hyrulefield_child
 (rt 44's 36 draws are all identified without them, vfx.md 8), so for that sample only Env_Fog_00..02 matter.
 
-**EmissionSettings is a game (gsys) module, not a Vfx3 core one**: its resource vtable is at 0x84b3b0e0 with the
-channel cache `vfx_emission_settings_res_init` 0x82be7a40 at slot +0x68 (C: it caches 21 channel pointers at +0x30..
-+0xd0 by name, "EnableGroundEmission" at +0x38 (0x82be7a74), "DestroyOnGroundContact" +0xc8, "EnableFixedHeight"
-+0x90). **Its emitter-side hook (the ground ray) is not found yet** (the vtable's other slots read are type-info
-helpers: 0x82be7fd0 / 0x82be8080 / 0x82be81c0 return guarded statics).
+## 2a. EmissionSettings: the ground ray and how a particle is dropped (C unless marked, Deep RE 9b)
+
+EmissionSettings is a game (gsys) module, not a Vfx3 core one. **Its vtable starts at 0x84b3ae30** (taken by
+f_80875dc0 at 0x80875e3c / 0x80875ed8; the dtor pair 0x82be7300 / 0x82be7310 at +0x280 as in the other module
+vtables; Deep RE 9's "0x84b3b0e0, slot +0x68" was a mid-table address). Slots:
+- **+0x318** `vfx_emission_settings_res_init` 0x82be7a40 (the emitter-start hook, as Randomness' +0x318): caches the
+  channel pointers: +0x30 DisableIndoors, +0x38 EnableGroundEmission, +0x40 DisableOnWater, +0x48 OnlyOnSoil, +0x50
+  OnlyOnStone, +0x58 OnlyOnLava, +0x60 OnlyOnWater, +0x68 OnlyOnGrass, +0x70 IgnoreWater, +0x78 IgnoreKinematic, +0x80
+  IgnoreDynamic, +0x88 HeightOffset, +0x90 EnableFixedHeight, +0xa0 InheritActorInitialVelocity, +0xa8
+  XZVelocityInheritRatio, +0xb0 YVelocityInheritRatio, +0xb8 InheritSpeedLimit, +0xc0 AlignRotationToInitialVelocity,
+  +0xc8 DestroyOnGroundContact, +0xd0 EmitXLinkOnGroundContact (0x82be7a54..0x82be7cbc).
+- **+0x358** `vfx_emission_settings_particle_init` 0x805eb620: the **particle-init hook** (vfx.md 3a step 5: called
+  per new particle in module order; returning 0 kills the particle at once, birth = −1, life = 0).
+- +0x360 f_805eaf90 (the per-frame hook; not read).
+
+**The ground emission branch** (`[+0x38]` == 1, 0x805eb664..0x805eb670 → 0x805eb700):
+1. The particle's emission position (the shape's output, from the batch info x1 = x20: `[x20+0x28]` + index `[x20]`)
+   is taken to world space through the emitter matrix (`f_8003d220([x2+0x10])` at 0x805eb710, `f_805eabe0` at
+   0x805eb72c).
+2. **Bounds**: rejected unless |x| < 5000 (`g_83e60fec`) and |z| < 4000 (0x457a0000) (0x805eb830..0x805eb854).
+3. **A vertical ray** from (x, y + 1, z) to (x, y − 600, z) (0x805eb858..0x805eb880: `fmov s1, #1.0`, 0xc4160000 =
+   −600), built by `f_80128c70` and cast through the physics world `[[g_84c9df00]+0xc0]` (vfunc +0x30, then the query's
+   vfuncs +0x70 / +0x78, 0x805eb888..0x805eb8fc). The collision filter word is **0x364**, or 0x344 when IgnoreWater is
+   set (0x805eb820 / 0x805ec554). So it hits the **game's collision** (Havok static and, unless ignored, kinematic /
+   dynamic bodies), not the height map or the depth buffer.
+4. **No hit** (result byte sp+0x50 != 1, 0x805eb910..0x805eb918): rejected.
+5. IgnoreKinematic (+0x78) / IgnoreDynamic (+0x80): rejected when the hit body's flags (+0x70 bit 6 / bit 7) say so
+   (0x805eb928..0x805eb954, 0x805ec560..0x805ec594).
+6. DisableOnWater (+0x40): rejected when the hit material (sp+0x78) < 0x2c and in the set 0x803f0000000 (0x805eb958..
+   0x805eb974 → 0x805ec30c).
+7. OnlyOn* (+0x48 soil = bit 0, +0x50 stone 1, +0x58 lava 2, +0x60 water 3, +0x68 grass 4): when any is set, the hit
+   material's class (2 → grass 0x10; 7 → lava 4 when the sub-material is 0x13 else stone 2; in 0x80270000000 → water
+   8; 0x1f → lava 4; 1 → soil 1; else 0) must be in the mask (0x805eb978..0x805eb9c8). All false for Env_Fog_0N.
+8. **Slope**: rejected when the hit normal's y (sp+0x64) < 0.05 (`g_83e60ab0`, 0x805eb9d0..0x805eb9dc).
+9. Accepted: **y = hit y + HeightOffset** (`fadd s0, s0, s8`, s8 = [+0x88] loaded at 0x805eb708), back to the emitter's
+   local space (the inverse at 0x805eba18..0x805ebb50) and written as the particle position (`f_8003d280` at
+   0x805ebb78).
+
+So a rejected division leaves a **dead record** (allocated by the slot allocator, then birth −1), which is why the
+captured live lists have dead entries between live ones, and why batches have fewer particles than the shape emits.
+No emitter-random draw is made in this branch (I: no call through the random object between 0x805eb700 and
+0x805ebb78; the rest of the 1207-instruction hook, DisableIndoors +0x30 and EnableFixedHeight +0x90, not read).
+
+**For the zoo** the drop rule and the y need a ray against HF's collision mesh. The zoo has no Havok: the exact
+rule is above, the data (the static collision of the field) is the missing input. STOPGAP: the captured records.
+
+## 2b. The circle shape with divisions: count, angles and the random draws (C unless marked)
+
+The shape module whose vtable starts at **0x848953b8** (I: EmitterShapeCircleEvenlyDivided, the only shape module
+reading EmitterDivideNum / EmitterDivideNumRandom / EmitterEmissionType together) caches (+0x310 f_8128d940, +0x318
+f_8128da00): +0x30 EmitterRadius (float3), +0x38 EmitterShapeArc, +0x40 EmitterShapeStartArc, +0x48
+IsEmitterShapeStartArcRandomEnabled, +0x50 EmitterRandomArc, +0x58 EmitterEmissionType, +0x60 EmitterDivideNum, +0x68
+EmitterDivideNumRandom, +0x70 EmitterShapeScale, +0x78 EmissionPositionRandom. Its hooks:
+
+- **+0x3b8 per batch** (f_8128df00, before the particles; vfx.md 3a step 2):
+  - type 0 and DivideNumRandom > 0: **one rand01** r; n = DivideNum − trunc(DivideNumRandom / 100 · (r − 1e-6) ·
+    DivideNum), at least 1 (0x8128df48..0x8128df88); else n = DivideNum. Stored at +0x84.
+  - step = Arc / (n − 1), or Arc / n when int(Arc) == 360 (divisor at least 1) → +0x88 (0x8128df8c..0x8128dfb4).
+  - **one rand01** always: +0x8c = r · 360, the random start arc (0x8128dfc4..0x8128dfd4), drawn even when the flag
+    is off.
+  - type 0: the division counter +0x80 = 0.
+- **+0x3b0 count** (f_8128e010): particles in the batch = (type != 0 ? 1 : n) · the batch's count (the
+  EmissionTimeBased rate). So **type 1 emits `rate` particles at random divisions; type 0 emits n · rate, one per
+  division in order.**
+- **+0x3c0 per particle** (f_8128dc60):
+  1. type 1: **rand01** r, division i = floor((r − 1e-6) · n) (0x8128dca0..0x8128dccc); type 0: i = +0x80.
+  2. **rand11** q (the random-object vfunc +0x28, 0x8128dcdc..): angle (degrees) = RandomArc · q + start + step · i
+     − Arc / 2, start = +0x8c when IsEmitterShapeStartArcRandomEnabled else EmitterShapeStartArc (`csel` at
+     0x8128dcf4); then to radians (·0.017453292), wrapped to [−π, π], and sin / cos by the game's polynomials
+     (tables g_84ca2be8 / g_84ca2bf0, as vfx.md 9's `game_sincos`).
+  3. `f_81464360` (position): **rand11** u, then **rand01** v; with s = sqrt(1 − u²), φ = 2π·v:
+     x = R.x · S.x · sin(angle) + P · s · cos φ, y = P · u, z = R.z · S.z · cos(angle) + P · s · sin φ, where
+     R = EmitterRadius, S = `f_81270fd0(emitter)` · EmitterShapeScale, P = EmissionPositionRandom.
+  4. `f_81464530`: the direction = normalize(sin, 0, cos) (no draws).
+  5. type 0: +0x80 = (+0x80 + 1), back to 0 when it reaches DivideNum.
+- **Draws per particle from this shape**: type 1: 4 (rand01, rand11, rand11, rand01); type 0: 3. Per batch: 1, plus
+  1 for type 0 with DivideNumRandom > 0. The random object is the emitter's (`[a1+0x18]` in +0x3b8, `[a3+0x28]` in
+  +0x3c0; I: both the emitter TinyMT e+0x68 of vfx.md 3a).
+
+**The draw order for Env_Fog_0N** (vfx.md 3a's order with this shape; I where the module order within the emitter is
+not read): per batch: the batch rand01 (info+0x20), this shape's +0x3b8 (1 or 2), then per particle: the shape (4 for
+Env_Fog_00, 3 for _01 / _02), the Randomness module's 4 rand01, ParticleLifetime's 1 rand01, the EmissionSettings hook
+(no draw); after the batch, EmissionTimeBased's next-interval rand01 (and its rate random when RateRandom > 0; vfx.md
+3a). **A rejected particle has already drawn its randoms**, so the stream does not depend on the collision, only the
+survivors do.
 
 ## 3. The captured particle sets (HF, present 1500; C from blockdump)
 
@@ -85,13 +165,23 @@ Read from this (I unless marked):
 - **The schedule** follows vfx.md 3a: Env_Fog_01 / _02 batch gaps 719.267 and 829.354 are within 700 + [0, 200]; the
   Env_Fog_00 gaps 237.267, 221, 155 within 150 + [0, 100] (C, consistent), but 976.354 − 613.267 = 363.087 is not: a
   batch at ~[763, 863] left no record (I: every particle rejected, e.g. by the ground test, or the count rounded to 0).
-- **Batch counts are below DivideNum** (24 / 20 / 15 / 16 of 35 ± 30%) and the rings have **gaps**: particles are
-  dropped per division (I: EmissionSettings' ground emission rejects divisions with no valid ground; the positions' y
-  vary with the terrain under each point). C that the records hold these positions; U the rule.
+- **Batch counts are below DivideNum** (24 / 20 / 15 / 16 of 35 ± 30%) and the rings have **gaps**: explained by 2a
+  and 2b (C for the rule): Env_Fog_01 / _02 are type 0 (n = 35 − trunc(0.3·r·35) ∈ 25..35 per batch, one per
+  division), Env_Fog_00 is type 1 (≤ 5 per batch at random divisions); every particle whose ray misses, hits a slope
+  (normal y < 0.05) or lies outside |x| < 5000 / |z| < 4000 is killed. The empty Env_Fog_00 batch is one whose
+  particles were all rejected (I).
 - **The emitter time is fractional** (births 237.267, 976.354; t = 1092.354): the calc step was not 1.0 on some frames
   (vfx.md 3: the calc job's float step). So t is not "frames since creation" exactly; it is the sum of the steps.
 - These esets were created 52.0 time units later than the HyruleCastle fog esets (t = 1144.35, vfx.md 8) (C, values).
-  Which code creates the static `Env_Fog_0N` esets is not read (no ELink user found by name).
+  **Who creates them** (C from the ELink file, Deep RE 9b): the ELink2 user **`Camera`** (CRC32 0x3cb0eb33, user
+  offset 0xab9d8, 374 call tables): call keys `フォグ煙_遠` → `Env_Fog_02`, `フォグ煙_遠_00` → `Env_Fog_00`,
+  `フォグ煙_遠_01` → `Env_Fog_01` (tables at 0xacb54 / 0xacb84 / 0xacbb4, asset ids 63 / 64 / 65), each with a
+  condition (condition-table offsets 15832 / 15712 / 13904; not decoded) and parent index 13. So they are camera
+  effects created when the camera's ELink condition becomes true (I: a scene / area condition; the 52-unit age
+  difference is that moment). The condition format is open (vfx.md 8's ELink notes do not decode it).
+- **Each eset creation also draws one u32 from the system TinyMT** (`vfx_eset_create` 0x8126f440: `blr x8` at
+  0x8126f500, stored at eset +0x3b4, the seed RandomType 1 children inherit), besides each RandomType 0 module's
+  draw at 0x8127e494. Both are system-TinyMT consumers whose order decides every later seed.
 - ParticleFollowType 1: positions are emitter-relative (I: the emitter follows the camera / player; its world
   translation is c14 +0x30..+0x38).
 
@@ -105,12 +195,23 @@ A continuous emitter's particle set at time t depends on (C for each source):
    word(0xd63f0100), instead, x0, …)` (the `blr x8`; mode instead on a BLR: the call is not made) returning a known seed (e.g. a hash of the eset / emitter name, or a creation
    counter) in capture mode; x19 = the Randomness module instance, x20 = the creation context (its +0x18 the parent,
    used by RandomType 1 at 0x8127e4f0). The zoo then seeds the emitter TinyMT the same way.
-2. **The emission times**: t's steps (the vfx calc job's float step; the capture mode's fixed step makes them 1.0, I)
-   and the eset's creation frame (log it: `vfx_eset_init` 0x8126f660 or the emitter create `vfx_emitter_init`
-   0x8125b9c0).
-3. **The ground positions** (EmissionSettings EnableGroundEmission): from the game's collision; the zoo has no
-   Havok. Until the module's hook is read, the y of each particle and which divisions are dropped can only come from
-   the capture's records (STOPGAP: load s9's records for the DP 22 draws).
+2. **The emission times**: t's steps and the eset's creation frame (log it: `vfx_eset_create` 0x8126f440 or the
+   emitter create `vfx_emitter_init` 0x8125b9c0).
+   - **The step** (C): the three callers of `vfx_calc_job` read it per group from the vfx manager's float array at
+     **mgr+0x1420 + group·4** (16 groups; `ldr s8, [x8]`, word 0xbd400108, at **0x8007f238** (f_8007f100),
+     **0x8007f930** (job_queue_drain) and **0x800803fc** (job_scheduler); 0 when the group's bit is clear, mgr+0x141c
+     when mgr+0x1360 == 1), then pass it as s0. The writer of mgr+0x1420.. is **not found** (`re field 0x1420` lists
+     only readers in the vfx range and unrelated objects; a byte scan of `mov w, #0x1420` finds only base
+     computations). I: it is the engine's frame step (the runtime already scales it through
+     `hos_oot_frame_step`, games/oot/patches/oot_probes.c 0x83b6eaf8 / 0x80706cc4), which is why the births are
+     fractional. A capture-mode fixed step can patch the three loads (`instead, s8` → 1.0f) without finding the
+     writer.
+   - A seed patch (item 1) also needs `vfx_eset_create`'s draw at 0x8126f500 (same form, `instead, x0`) when any
+     emitter uses RandomType 1.
+3. **The ground positions** (EmissionSettings EnableGroundEmission): the rule is 2a (a ray against the game's
+   collision); the zoo has no collision data, so the y of each particle and which particles are dropped come from the
+   capture's records (STOPGAP: s9's records for the DP 22 draws). Given the seed and the step, the random stream (2b)
+   is exact; only the survivor test needs the collision.
 4. **The wind** (GlobalWind, WindImpact 0.005): the captured velocities are ~0, so for these samples positions are
    birth positions (I: drift < 0.05 over the lifespans).
 
@@ -118,8 +219,27 @@ A continuous emitter's particle set at time t depends on (C for each source):
 
 | Gap | Next |
 |---|---|
-| EmissionSettings' emitter-side hook (ground ray, division drop, HeightOffset) | find the instance vtable (the resource's +0x2c0-style accessor gives the module; search code reading the resource's +0x38 pointer), or `re callers phys_hknp_world_cast_ray` from the 0x82be.. range |
-| EmitterShapeCircleEvenlyDivided's +0x3c0 shape hook (division angle, position jitter, the draw order of its randoms) | its vtable (module type hash in the file; find by the channel names "EmitterDivideNum", "EmissionPositionRandom" via `re xref`) |
-| Who creates the static Env_Fog_0N esets, and when | xref the eset name strings / the ELink users that name them |
+| EmissionSettings' other branches (DisableIndoors, EnableFixedHeight, DestroyOnGroundContact) and its per-frame hook f_805eaf90 | read 0x805eb674.. (B1..B11) and f_805eaf90 |
+| The ray query's world `[[g_84c9df00]+0xc0]` and the filter words 0x364 / 0x344 (which layers) | `f_80128c70`, the world's vfunc +0x30 |
+| The module order inside Env_Fog_0N's emitters (where Randomness / ParticleLifetime / EmissionSettings sit) | the emitter's module list (`ptcl.py`), checked against vfx.md 3a's flag bits |
+| The vfx step's writer (mgr+0x1420) | a scan for `str s, [x, #0x1420]` with a register base set from `add x, x19, w, lsl #2`; or the gsys vfx manager's per-frame update |
+| The `Camera` ELink conditions 15832 / 15712 / 13904 | decode the condition table (header +0x50) |
 | The ZoraRiver waterfall's 30 instances (which models, positions) | the per-draw c14 translations against the HF banc's `Land_HrlField_ZoraRiverFar_A_01` placements |
 | Capture-only: Env_Fog particle y and the dropped divisions | the records themselves (blockdump s9) |
+
+## 6. The draw-list key's eset terms (for vfx.md 10, slice 54; C unless marked)
+
+- **eset+0xa0** is the fourth 16-byte column of the 64 bytes `vfx_eset_set_matrix` 0x8012ba70 copies from its
+  argument: `stp x11, x8, [x0, #0xa0]` at 0x8012baa4 (from [x1+0x30] / [x1+0x38]). The setter takes +0x70 / +0x80 /
+  +0x90 as the three axis columns (their lengths go to +0x2b0, 0x8012bab0..), so **+0xa0 = the eset's translation
+  column (x, y, z, w)**, the same value as +0x2a0. The key uses lanes x, y, z (lane w times 0.0, 0x8027cf0c).
+- **The view term**: the key multiplies it with c13 +0x60 / +0x64 / +0x68 and adds c13 +0x6c. With c13's V at +0x40
+  stored column-major (vfx.md 10), +0x60..+0x6c is **V's column 2** (V[0][2], V[1][2], V[2][2], V[3][2]), not row 2,
+  so the key is not the view depth of the translation unless V is stored transposed there (I: check this before
+  rejecting the translation; a zoo using row 2 would get the order wrong while the game's term is still the
+  translation). U which one the HF capture's order agrees with.
+- **eset+0x28**: a float, set to 0.0 by `vfx_eset_create` (`str wzr, [x20, #0x28]` at 0x8126f4ac); no other writer
+  read (U: a gsys-side sort bias; 0 in every sample unless something writes it). `[eset+0x50]` is the SortingOffset
+  channel pointer (vfx.md 10).
+- The same create also sets +0x30 = −1 and +0x38 = 0 (`stp x10, xzr, [x20, #0x30]` at 0x8126f560, x10 = −1), the
+  masks the list builder tests (`eset+0x30 & a3`, `eset+0x38 & a2`); +0x38 is set later (not read).

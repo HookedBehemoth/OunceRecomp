@@ -1610,4 +1610,16 @@
 801a2530 vfx_custom_shader_slot_names     # docs/graphics/vfx.md 9: looks up the slots named NnVfx3SamplerCustomShaderTexture0..15, NnVfx3CustomShaderConstantBuffer0..4 and NnVfx3CustomShaderUnorderedAccessBuffer0
 80ec7530 fluid_views_create               # docs/graphics/fluid.md 5b: from fluid_init 0x809e739c: allocates count x 0x1600 view records and runs fluid_view_ctor on each
 80ec75e0 fluid_view_ctor                  # docs/graphics/fluid.md 5b: one fluid view record; zeroes +0x15c0..+0x15fc (0x80ec78d4..0x80ec78f8), so T (+0x15e8), the grid ints and the previous centre start at 0
-82be7a40 vfx_emission_settings_res_init   # docs/graphics/vfx-sim.md 2: the game's EmissionSettings module resource (vtable 0x84b3b0e0, slot +0x68): caches its channel pointers by name ("EnableGroundEmission" at +0x38)
+82be7a40 vfx_emission_settings_res_init   # docs/graphics/vfx-sim.md 2a: the game's EmissionSettings module (vtable 0x84b3ae30), slot +0x318: caches its 21 channel pointers by name (+0x38 EnableGroundEmission, +0x88 HeightOffset, ...)
+805eb620 vfx_emission_settings_particle_init # docs/graphics/vfx-sim.md 2a: EmissionSettings slot +0x358, per new particle: the ground emission ray (y+1 to y-600, filter 0x364 / 0x344), material / slope (normal y >= 0.05) / bounds tests, y = hit + HeightOffset; returns 0 to kill the particle
+8128df00 vfx_shape_circle_divided_batch   # docs/graphics/vfx-sim.md 2b: the divided circle shape's per-batch hook (+0x3b8): n from DivideNum / DivideNumRandom (type 0), the arc step, the random start arc (one rand01 always) # ? which shape name (CircleEvenlyDivided)
+8128dc60 vfx_shape_circle_divided_emit    # docs/graphics/vfx-sim.md 2b: the divided circle shape's per-particle hook (+0x3c0): division (rand01, type 1), arc jitter (rand11), position via f_81464360 (rand11, rand01), direction
+8128e010 vfx_shape_circle_divided_count   # docs/graphics/vfx-sim.md 2b: the divided circle shape's +0x3b0: particles per batch = (type != 0 ? 1 : n) x count
+8128da00 vfx_shape_circle_divided_res_init # docs/graphics/vfx-sim.md 2b: slot +0x318: caches EmitterRadius +0x30 .. EmissionPositionRandom +0x78 (EmitterEmissionType / DivideNum at +0x58 / +0x60 by f_8128d940, +0x310)
+81464360 vfx_shape_ring_position          # docs/graphics/vfx-sim.md 2b: (sin, cos, radius, scale, jitter P) -> position: R.xz x scale x (sin, cos) plus P x a random unit vector (rand11 u, rand01 v)
+81464530 vfx_shape_ring_direction         # docs/graphics/vfx-sim.md 2b: normalize(sin, 0, cos), no random draws
+8027ce80 vfx_draw_list_build              # docs/graphics/vfx.md 10: from draw_method_dispatch (0x8027cc74 / 0x8027cca8): per eset with +0x18 == 1, +0x1a bit 0 clear, masks +0x30 / +0x38, f_81271130 == -1: key = dot(eset+0xa0 xyz, c13+0x60..) + c13+0x6c + [eset+0x50] + eset+0x28, min(key, 0); 16-byte entries
+8027ce10 vfx_draw_list_sort               # docs/graphics/vfx.md 10: sorts the core's draw entries with f_812afcc0 (depth limit 2 log2 n)
+8027cdc0 vfx_draw_list_reset              # docs/graphics/vfx.md 10: the core's entry list end = begin
+812afcc0 std_sort_vfx_draw_entries        # docs/graphics/vfx.md 10: the std::sort (introsort) instance over the 16-byte vfx draw entries # ? std::sort by shape only
+812bd1d0 gfx_sampler_info_default         # docs/graphics/vfx.md 10: writes the default sampler info: 02 02 02 00 00 01 2a, lod -1000..1000, +0x10 = 0
