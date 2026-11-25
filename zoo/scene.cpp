@@ -309,6 +309,16 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             else if (k == "exposure_value" && !num.empty()) S.exposure_value = num[0];
             continue;
         }
+        if (table == "volume_fog") {
+            S.have_fog_state = true;
+            if (k == "clock" && !num.empty()) S.fog_clock = num[0];
+            else if (k == "frame" && !num.empty()) S.fog_frame = (uint32_t)num[0];
+            else if (k == "wind") copy(num, S.fog_wind, 3);
+            else if (k == "z_power" && !num.empty()) S.fog_zpow = num[0];
+            else if (k == "z_power_last" && !num.empty()) S.fog_zpow_last = num[0];
+            else if (k == "height_map_layer" && !num.empty()) S.fog_height_map_layer = (int)num[0];
+            continue;
+        }
         if (table != "actor" || actors.empty()) continue;
         Actor& a = actors.back();
         if (k == "name") a.name = str;
@@ -461,8 +471,9 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                             if (e.name == "TerrainArc/" + name + ".tscb") tr.pack = "Pack/Actor/" + name + ".pack.zs";
                     if (!tr.pack.empty() || std::filesystem::exists(romfs.root() + "/TerrainArc/" + name + ".tscb")) out.terrain.push_back(tr);
                 }
-                if (std::find(out.keep.begin(), out.keep.end(), name) == out.keep.end() && std::find(out.keep.begin(), out.keep.end(), "*") == out.keep.end())
-                    continue;
+                const bool kept = std::find(out.keep.begin(), out.keep.end(), name) != out.keep.end() ||
+                                  std::find(out.keep.begin(), out.keep.end(), "*") != out.keep.end();
+                if (!kept && name != "VolumeFogArea") continue;
                 // (Presence {FlagName, IsNegation}: the actor exists while the flag is set (unset with IsNegation), e.g.
                 // HyruleField's drawbridge, Land_HrlField_DrawBridge_A_01 (down) without IsHyruleFieldBridgeClose and _A_02
                 // (up) with it. The flags: the description's `flags`, Sequence_IsChildhood from a _Child map's name, the rest
@@ -480,6 +491,16 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                         }
                     }
                 }
+                if (name == "VolumeFogArea") {   // (the fog's area records, not a model)
+                    SceneDesc::FogArea fa;
+                    const hr::BymlNode* dyn = a.get("Dynamic");
+                    const hr::BymlNode* fp = dyn ? dyn->get("FogParams") : nullptr;
+                    fa.params = fp && !fp->str.empty() ? fp->str : "Default";
+                    std::copy(t, t + 3, fa.t), std::copy(r, r + 3, fa.r), std::copy(s, s + 3, fa.s);
+                    out.fog_areas.push_back(fa);
+                    continue;
+                }
+                if (!kept) continue;
                 Placed p;
                 p.actor = name, p.model = model_of(name);
                 if (const hr::BymlNode* h = a.get("Hash"); h && h->type == 0xD5) p.hash = h->u64;

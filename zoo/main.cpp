@@ -1074,9 +1074,9 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                 if (!write_post(renderer, 10 + k, outdir + "/bloom/" + (k ? "fog_pre_after" : "fog_pre_before") + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         }
         if (renderer.fog_ran()) {   // (the volume fog's volumes: set A, set B, the light probe, HalfInfo)
-            static const char* const kFog[10] = {"fog_add_a", "fog_mul_a", "fog_shadow_a", "fog_add_b", "fog_mul_b", "fog_shadow_b",
-                                                 "fog_probe", "fog_probe_raw", "fog_half_raw", "fog_half"};
-            for (int k = 0; k < 10; k++)
+            static const char* const kFog[11] = {"fog_add_a", "fog_mul_a", "fog_shadow_a", "fog_add_b", "fog_mul_b", "fog_shadow_b",
+                                                 "fog_probe", "fog_probe_raw", "fog_half_raw", "fog_half", "fog_noise"};
+            for (int k = 0; k < 11; k++)
                 if (!write_post(renderer, 200 + k, outdir + "/bloom/" + kFog[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         }
         if (scene.shadows)   // (the sun's shadow mask (RGBA8) and the linear depth (R32F))
@@ -1518,17 +1518,48 @@ int main(int argc, char** argv) {
         scene.volume_fog_on = g_volume_fog && !scene_name.empty() && scene.fog.enabled;
         if (!scene_name.empty()) {
             const hr::VolumeFogScene& vf = scene.fog;
+            // (the run-time state: a sample's [volume_fog], else a first frame's (clock 0, frame 0, no wind, power 1))
+            if (desc.s.have_fog_state) {
+                hr::BlankScene::FogState& st = scene.fog_state;
+                st.clock = desc.s.fog_clock, st.frame = desc.s.fog_frame, st.zpow = desc.s.fog_zpow, st.zpow_last = desc.s.fog_zpow_last;
+                std::copy(desc.s.fog_wind, desc.s.fog_wind + 3, st.wind);
+            }
+            // (the VolumeFogArea actors of the map's bancs, their records sorted as volume_fog_update does (0x80491788):
+            // descending by the volume, then translation x, y, z; at most 32)
+            std::string fwhy;
+            for (const zoo::SceneDesc::FogArea& fa : desc.fog_areas) {
+                hr::VolumeFogRecord r;
+                if (!hr::volume_fog_area(*assets.romfs, fa.params, fa.t, fa.r, fa.s, r, fwhy)) {
+                    std::printf("zoo: volume fog area %s: left out: %s\n", fa.params.c_str(), fwhy.c_str());
+                    continue;
+                }
+                scene.fog_areas.push_back(r);
+            }
+            auto key = [](const hr::VolumeFogRecord& a, const hr::VolumeFogRecord& b) {   // (> 0: b before a)
+                if (a.volume != b.volume) return b.volume - a.volume;
+                if (a.m[3] != b.m[3]) return b.m[3] - a.m[3];
+                if (a.m[7] != b.m[7]) return b.m[7] - a.m[7];
+                return b.m[11] - a.m[11];
+            };
+            std::stable_sort(scene.fog_areas.begin(), scene.fog_areas.end(), [&](const hr::VolumeFogRecord& a, const hr::VolumeFogRecord& b) { return key(a, b) < 0; });
+            if (scene.fog_areas.size() > 32) scene.fog_areas.resize(32);
+            if (!desc.banc_main.empty()) {
+                const std::string hb = desc.banc_main.substr(desc.banc_main.rfind('/') + 1);
+                if (!hr::volume_fog_height_map(*assets.romfs, hb, desc.s.fog_height_map_layer, scene.fog_height_map, fwhy))
+                    std::printf("zoo: volume fog height map: %s\n", fwhy.c_str());
+            }
             std::string fmiss;
             for (const std::string& m : vf.missing) fmiss += (fmiss.empty() ? "" : ", ") + m;
-            std::printf("zoo: volume fog %s (palette %s): %g..%g m, z power %g, main light x %g, probe scales (%g, %g, %g, %g); fog1 scatter (%.4g, %.4g, "
-                        "%.4g) near/far density %g/%g%s; fog2 scatter (%.4g, %.4g, %.4g) near/far density %g/%g%s; sky scatter fog %s%s%s\n",
+            std::string areas;
+            for (const hr::VolumeFogRecord& r : scene.fog_areas) areas += (areas.empty() ? "" : ", ") + r.name;
+            std::printf("zoo: volume fog %s (palette %s): %g..%g m, slice power %g%s, main light x %g; clock %g, frame %u, wind (%g, %g, %g)%s; "
+                        "fog1 %s, fog2 %s; %zu areas (%s); sky scatter fog %s%s%s\n",
                         scene.volume_fog_on ? "on" : vf.enabled ? "off (--no-volume-fog)" : "off (VolumeFogIsEnabled false)", palette_name.c_str(), vf.start,
-                        vf.end, vf.zpow, vf.main_light_scale, vf.light_params[0], vf.light_params[1], vf.light_params[2], vf.light_params[3],
-                        vf.fog[0].scatter[0], vf.fog[0].scatter[1], vf.fog[0].scatter[2], vf.fog[0].near_params[0], vf.fog[0].far_params[0],
-                        vf.fog[0].use_height_map ? " (UseHeightMap: not followed)" : "", vf.fog[1].scatter[0], vf.fog[1].scatter[1], vf.fog[1].scatter[2],
-                        vf.fog[1].near_params[0], vf.fog[1].far_params[0], vf.fog[1].use_height_map ? " (UseHeightMap: not followed)" : "",
-                        vf.scatter_fog ? "on in the palette" : "off (VolumeFogDisableScatterFog)", fmiss.empty() ? "" : "; defaulted: ",
-                        fmiss.c_str());
+                        vf.end, vf.constant_zpow ? vf.zpow : scene.fog_state.zpow, vf.constant_zpow ? " (constant)" : "", vf.main_light_scale,
+                        scene.fog_state.clock, scene.fog_state.frame, scene.fog_state.wind[0], scene.fog_state.wind[1], scene.fog_state.wind[2],
+                        desc.s.have_fog_state ? " (the sample's)" : " (a first frame's)", vf.global.set[0].flag[0] ? "on" : "off",
+                        vf.global.set[1].flag[0] ? "on" : "off", scene.fog_areas.size(), areas.c_str(),
+                        vf.scatter_fog ? "on in the palette" : "off (VolumeFogDisableScatterFog)", fmiss.empty() ? "" : "; defaulted: ", fmiss.c_str());
         }
         std::string wchain;
         for (const std::string& c : world.chain) wchain += (wchain.empty() ? "" : " <- ") + c;

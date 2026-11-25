@@ -45,6 +45,13 @@ struct SampleDesc {
     bool have_sun = false;
     float sun_travel[3] = {};        // (env m5 captured)
     float exposure_value = -1;       // (-log2 env 0x380 captured)
+    // ([volume_fog]: the fog's run-time state, the words volume_fog_update 0x80491580 writes from what earlier frames
+    // summed (fog.md 7b): the SceneContext's +0x188 clock, +0x1c4 frame, +0x1f0 wind, +0x18c / +0x1ac z power (this
+    // frame's, the previous), +0x1ec the height map's layer (the player's height picks it))
+    bool have_fog_state = false;
+    float fog_clock = 0, fog_wind[3] = {}, fog_zpow = 1, fog_zpow_last = 1;
+    uint32_t fog_frame = 0;
+    int fog_height_map_layer = 0;
 };
 
 /// A terrain scene the map draws (docs/graphics/terrain.md): TerrainArc/<scene>.tscb (romfs) or the same file in an
@@ -64,6 +71,13 @@ struct SceneDesc {
     uint32_t absent = 0;             // (actors left out by their Presence flag)
     std::vector<Placed> placed;
     std::vector<Placed> effects;     // (the bancs' EftLoc_* actors: no model; the effect file Effect/<actor> (vfx.h))
+    // (the bancs' VolumeFogArea actors (fog.md 7b), present by their Presence flag whatever `keep` says: Dynamic.FogParams
+    // (the blackboard's default "Default" when absent), Translate, Rotate (radians), Scale)
+    struct FogArea {
+        std::string params;
+        float t[3] = {}, r[3] = {}, s[3] = {1, 1, 1};
+    };
+    std::vector<FogArea> fog_areas;
     std::vector<std::string> notes;
     bool sample = false;             // (a games/oot/zoo/samples/*.toml)
     SampleDesc s;

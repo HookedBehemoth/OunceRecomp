@@ -109,5 +109,8 @@ void sky_atmosphere_block(const SkyFrame& f, float eye_y, float near, float far,
 /// inverse view (cofactors), the fog and sun words; proj the camera's 4x4 (cam +0x1a8), view its 3x4 (cam +0x108), both
 /// row-major; s2 sky_draw's third float (1.0 from pass_scene_pipeline); depth_mode the device's (0: minus_w)
 void sky_view_block(const SkyFrame& f, const float proj[16], const float view[12], float near, float far, float s2, int depth_mode, uint8_t out[0xec]);
+/// `math_mtx44_inverse` 0x802a5b60: the general 4x4 inverse (row-major), instruction by instruction with the code's fused
+/// multiply-adds; false (out untouched): a zero determinant
+bool mtx44_inverse(const float m[16], float out[16]);
 
 }  // namespace hr

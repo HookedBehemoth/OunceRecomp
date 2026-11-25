@@ -213,4 +213,8 @@ private:
     Pool* pool_ = nullptr;
 };
 
+/// The volume fog's height map words (SceneContext +0x1d0 / +0x1e0, fog.md 7b): GameBancParam HeightMapParam for the
+/// height map's layer (layer: the run's; 0 without MultiLayeredMapHeight); zeros (true, why says) without a height map
+bool volume_fog_height_map(const Romfs& romfs, const std::string& banc, int layer, float out[8], std::string& why);
+
 }  // namespace hr

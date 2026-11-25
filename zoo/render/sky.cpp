@@ -576,6 +576,8 @@ bool inverse4(const float m[16], float out[16]) {
 }
 }  // namespace
 
+bool mtx44_inverse(const float m[16], float out[16]) { return inverse4(m, out); }
+
 void sky_view_block(const SkyFrame& f, const float P[16], const float V[12], float n, float fa, float s2, int depth_mode, uint8_t out[0xec]) {
     std::memset(out, 0, 0xec);
     float ip[16] = {};

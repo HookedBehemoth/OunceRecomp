@@ -3296,3 +3296,41 @@ Nothing new is drawn: the GPU draw of the DrawPass 3 emitters is still not done,
 - Stopgap: c14 +0x1c0 stays the captured value; its writer is now known (`f_832c4c40`, the wind object's direction x
   speed into [sys+0xea0]).
 - No GPU run: the render path is untouched (goldens and numbers as slice 51; no goldens_slice52 copy was needed).
+
+## Slice 57: the volume fog's real inputs (fog.md 7a / 7b / 7c, R6)
+
+- **SceneContext word by word** (`BlankScene::volume_fog`, scene_inputs.cpp), from `volume_fog_update` 0x80491580:
+  the view / projection / inverses and last frame's copy, +0x180 max(start, 0.01) / end / the clock / the z power,
+  +0x190 the light colour x scale, +0x1a0 the normalized sun travel, +0x1ac the last z power, +0x1b0 values 0x13..0x16,
+  +0x1c0 the area count, +0x1c4 the frame, +0x1d0 / +0x1e0 the height map words (foliage.cpp `volume_fog_height_map`),
+  +0x1f0 the wind, +0x200 the res scale, +0x210 the global record (`volume_fog_record_pack` = f_803b1910, the sets by
+  `volume_fog_set_pack` = f_803b1a20), +0x5e0 the area records.
+- **Area fogs** (palette.cpp `volume_fog_area`): the banc VolumeFogArea actors (scene.cpp, by Presence, not `keep`),
+  their VolumeFogAreaParam chain, f_80df8100's box (R = Rz (Ry Rx) in float, x the scale per column, mtx34_inverse =
+  f_8035d5a0), f_80df8aa0's set fill; sorted as 0x80491788 (P60 descending, then tx, ty, tz), at most 32.
+- **The clock, frame, wind and z power** are the sample's (games/oot/zoo/samples/*.toml `[volume_fog]`, written by
+  sample_from_run.py from the blockdump). STOPGAP: Σdt and Σdt·speed·dir need the run's frame history.
+- **The fog volumes as view slots** (water.md 6a): the froxel chain now runs before the colour pass (M27a before M31),
+  and every draw binds set A for gsys_gbuffer_emission / gsys_depth_shadow_half / gsys_user3 (slots 11 / 2 / 27).
+  HF: 192 draws read them. Slot 28 (user4) has no Model-stage reader.
+- **Noise generator 2** (fog.md 7c): agl_technique_proc.sharcb noise_gradient variation 4 (VS 4bb0450e, FS
+  03342c9e; the selector is checked at 0x8065397c: index = 2 x the RENDER_TYPE stride 2 + 0, the array at +0x20 holds
+  variations 1..), drawn once after load into 64 R8 layers ((z + 0.5) / 64, coord_scale 2, 4.4 / 0.8), then copied
+  into the 64³ volume. No texdump of id850 exists in the runs, so the noise is not checked against the game.
+- **ProbeReference** stays the stand-in (labelled; light-probes.md).
+
+**Against the blockdumps** (the 882 u slot 2 block, 0x3a00 bytes):
+- Equal in all three samples: the matrices, the height map, the wind, the res scale, the global record. The area
+  records are equal in Kokiri and the Deku Tree; HF has 9 of 19x0x1a0 words off by 1-3 ulp (tiny rotation terms; the
+  actor matrix's maker is not read).
+- +0x1c8 history: the game 1, the zoo 0 (the zoo's single frame, no history).
+- +0x190 light: Kokiri 1 ulp (the same words as the env's +0x50, which shares the difference); HF 0.8% (EV' versus EV).
+- +0x1a0 HF's sun direction: ~3e-6 off (the sample's travel).
+- +0x3b0 the 5 water sets: zeros. Their source (spu 0x804960e4..) is not traced, and no froxel in these samples reads them.
+
+**Numbers** (all / masked / within 8): HF 18.8 / 16.2 / 19.0% -> 18.8 / 16.2 / 18.9%; kokiri 17.1 / 15.1 / 34.1% ->
+15.6 / 14.1 / 36.4%; dekutree 9.0 / 8.4 / 49.2% -> 8.6 / 7.6 / 54.0%. Images work/zoo/out/vfog_<scene>.png (before |
+after | game): the Deku Tree and Kokiri get the haze the game has.
+- Goldens re-recorded: hyrulefield_child, kokiri_day, dekutree, zoo_static (old set goldens_slice57). They changed
+  because of the real SceneContext, the area fogs, the noise and the fog slots in the forward draws. Each sample's
+  two frames give 0 differing pixels. `--validate` 0 errors; page faults 16 before and after.

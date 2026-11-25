@@ -742,6 +742,18 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             }
             if (!ok) fog_why_ = "the fog pre-pass targets";
         }
+        // (noise generator 2's slices: 64 layers of 64x64 R8_UNORM (noise_tex3d_create: agl format 1, 64^3, 1 level), one
+        // colour view per layer; not fatal, the noise then stays the mid-grey stand-in)
+        if (ok && image(VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, fog_noise_rt_, 64, 64, 64)) {
+            bool vok = true;
+            for (uint32_t z = 0; z < 64 && vok; z++) {
+                VkImageViewCreateInfo nv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+                nv.image = fog_noise_rt_.image, nv.viewType = VK_IMAGE_VIEW_TYPE_2D, nv.format = VK_FORMAT_R8_UNORM;
+                nv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, z, 1};
+                vok = vkCreateImageView(dev.device, &nv, nullptr, &fog_noise_rt_view_[z]) == VK_SUCCESS;
+            }
+            fog_noise_ready_ = vok;
+        }
         if (ok)
             ok = dev.run([&](VkCommandBuffer cb) {
                 const VkClearColorValue zero{}, grey{{128 / 255.f, 128 / 255.f, 128 / 255.f, 1}};
@@ -1235,6 +1247,19 @@ bool Renderer::load_fog(Assets& assets, std::string& error) {
     if (stage_key(vs) != 0xa91f8e8c326846c0ull || stage_key(fs) != 0x2407c9a14d62a1d6ull) return error = "fog_pre_pass 2: not the frame's stage keys", false;
     const uint8_t float_targets[8] = {};
     if (!translate_program(*dev_, pool_, vs, fs, float_targets, fog_composite_, error)) return error = "fog_pre_pass 2: " + error, false;
+    // (noise generator 2, fog.md 7c: agl technique entry 220 noise_gradient (agl_technique_proc.sharcb); noise_gradient_render
+    // 0x80653910 picks variation = type (+0x288 = 2) x the RENDER_TYPE stride + (cube ? the IS_RENDER_CUBEMAP stride : 0)
+    // (0x8065397c; index 0 the default at +0x10, else entry index - 1 of +0x20) = 2 x 2 + 0 = 4: VS 4bb0450e, FS 03342c9e.
+    // Not fatal: without it the noise stays the mid-grey stand-in)
+    if (fog_noise_ready_) {
+        std::string why;
+        const Sharcb* proc = assets.sharcb("Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_proc.sharcb", why);
+        const Sharcb::ProgramEntry* np = proc ? proc->program("noise_gradient") : nullptr;
+        StageBinary nvs, nfs;
+        fog_noise_ready_ = np && proc->stage(*np, 4, 0, nvs) && proc->stage(*np, 4, 1, nfs) && stage_key(nvs) == 0x4bb0450e0636233bull &&
+                           stage_key(nfs) == 0x03342c9e55ab5a69ull && translate_program(*dev_, pool_, nvs, nfs, float_targets, fog_noise_prog_, why);
+        if (!fog_noise_ready_) std::printf("    note: noise_gradient variation 4 not loaded (%s): the fog noise stays mid-grey\n", why.c_str());
+    }
     return true;
 }
 
@@ -1444,6 +1469,9 @@ void Renderer::destroy() {
     for (int i = 0; i < 2; i++)
         if (fog_pre_id_[i] >= 0) pool_.remove_image(fog_pre_id_[i]), dev_->free_image(fog_pre_[i]);
     if (fog_water_depth_view_) vkDestroyImageView(dev_->device, fog_water_depth_view_, nullptr);
+    for (VkImageView& v : fog_noise_rt_view_)
+        if (v) vkDestroyImageView(dev_->device, v, nullptr), v = VK_NULL_HANDLE;
+    dev_->free_image(fog_noise_rt_), destroy_program(*dev_, fog_noise_prog_);
     if (fog_water_depth_id_ >= 0) pool_.remove_image(fog_water_depth_id_);
     dev_->free_image(fog_water_depth_);
     for (int id : {cascade_id_, nld_id_, nld_half_id_, nld_quarter_id_, depth_half_id_, mask_id_, ssao_tex_[0], ssao_tex_[1], ssao_tex_[2], ssao_img_[0],
@@ -1712,6 +1740,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     auto record = [&](VkCommandBuffer cb) {
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
         shadow_frame_ = false;
+        fog_chain_ = false;
         static_frame_ = false;
         targets_fresh_ = false;
         // (depth cleared to the far end of the first draw's compare: 1 for less / lequal, 0 for greater / gequal)
@@ -1807,6 +1836,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     // (system slot 20: M19's full linear depth (blocks-environment.md, the HF water draw's
                                     // id4889, 1920x1080 R32F) once the chain ran this frame)
                                     : nld_frame_ && sname == "gsys_normalized_linear_depth" ? nld_id_
+                                    // (slice 57: system slots 11 / 2 / 27 = fog +0x7b0 / +0x8a8 / +0x9a0, the volumes the
+                                    // composite reads (set A), once this frame's froxel chain ran (water.md 6a, M27a). Slot 28
+                                    // (user4, fog +0xb90) has no Model-stage reader in the translator's table)
+                                    : fog_chain_ && sname == "gsys_gbuffer_emission"          ? fog_vol_id_[kVolAddA]
+                                    : fog_chain_ && sname == "gsys_depth_shadow_half"         ? fog_vol_id_[kVolMulA]
+                                    : fog_chain_ && sname == "gsys_user3"                     ? fog_vol_id_[kVolShadowA]
                                                                                              : -1;
                     const uint32_t own_sampler = own == cascade_id_ || own == static_coarse_id_ ? (uint32_t)shadow_sampler_
                                                  : own == cube_probe_id_                          ? (uint32_t)cube_sampler_
@@ -1824,6 +1859,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                                                                   : own == cube_probe_id_ ? "probe cube"
                                                                                   : own == water_id_[kWaterMerge] ? "water-volume merge"
                                                                                   : own == nld_id_ ? "linear depth"
+                                                                                  : own == fog_vol_id_[kVolAddA] ? "fog in-scatter (set A)"
+                                                                                  : own == fog_vol_id_[kVolMulA] ? "fog extinction (set A)"
+                                                                                  : own == fog_vol_id_[kVolShadowA] ? "fog shadow (set A)"
                                                                                                        : "BlackOpaque")
                                            : d.sampler_neutral[j] == 0
                                                ? std::string("system ") + kNeutralName[(int)scene.system_texture(d.model->samplers[j])]
@@ -3216,6 +3254,187 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 water_frame_ = !arena.full;
             }
         }
+        // (slice 57: the volume fog's froxel chain before the colour pass, as pass_scene_pipeline runs f_802b22a0 at
+        // 0x80661a90 and then publishes the volumes the composite reads (874 / 876 / 878 in the HF capture) as view slots
+        // 11 / 2 / 27 (0x80661ab0..0x80661af0, water.md 6a), which every forward draw then samples (fog_chain_)
+        auto record_fog_chain = [&](const std::vector<uint8_t>& scx) -> bool {
+            // (noise generator 2, once after load (fog.md 7c: noise_gen_holder_render on the first pass_vegetation_compute):
+            // noise_render_common 0x80653a60 per slice z = 0..63, a 64x64 viewport, blend off, agl's fullscreen triangle.
+            // FS c3 ProceduralNoiseCommon (0x24 bytes): coord_scale (2, 2, 2), +0xc (z + 0.5) / 64, coord_offset (0, 0, 0),
+            // +0x1c / +0x20 0; c4 GradientNoiseParam: value_scale 4.4 (g_83e6014c), feature_intensity 0.8 (g_83e605e8))
+            if (fog_noise_ready_ && !fog_noise_drawn_ && tri_.buffer && !arena.full) {
+                const std::vector<uint8_t> c4 = [] {
+                    std::vector<uint8_t> b(16, 0);
+                    const float v[2] = {4.4f, 0.8f};
+                    std::memcpy(b.data(), v, sizeof v);
+                    return b;
+                }();
+                barrier(cb, fog_noise_rt_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                bool drawn = true;
+                for (uint32_t z = 0; z < 64 && drawn; z++) {
+                    std::vector<uint8_t> c3(0x24, 0);
+                    const float w[4] = {2, 2, 2, (z + 0.5f) / 64};
+                    std::memcpy(c3.data(), w, sizeof w);
+                    StageBinding sb[2];
+                    sb[1].blocks = {{3, c3}, {4, c4}};
+                    uint8_t push[kPushBytes] = {};
+                    bind_banks(arena, zero.addr, pool_.window_table(), fog_noise_prog_, sb, push);
+                    if (arena.full) {
+                        drawn = false;
+                        break;
+                    }
+                    VkRenderingAttachmentInfo na{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                    na.imageView = fog_noise_rt_view_[z], na.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                    na.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, na.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                    VkRenderingInfo ni{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                    ni.renderArea = {{0, 0}, {64, 64}};
+                    ni.layerCount = 1, ni.colorAttachmentCount = 1, ni.pColorAttachments = &na;
+                    vkCmdBeginRendering(cb, &ni);
+                    pool_.bind(cb);
+                    fixed_state(cb, dev, 64, 64);
+                    VertexFetch tf[16];
+                    tri_fetch(tf);
+                    // (aTexCoord at location 1: the triangle's uv, halves 6-7 of each vertex)
+                    tf[1].present = true, tf[1].binding = 0, tf[1].offset = 12, tf[1].stride = 16, tf[1].format = VK_FORMAT_R16G16_UINT;
+                    tf[1].code = (uint8_t)(sp::VERTEX_CONVERT_HALF | 1 << 4 | 1 << 6);
+                    vertex_input_and_program(cb, dev, fog_noise_prog_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                    pool_.push(cb, push, kPushBytes);
+                    vkCmdDraw(cb, 3, 1, 0, 0);
+                    vkCmdEndRendering(cb);
+                }
+                if (drawn) {
+                    barrier(cb, fog_noise_rt_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                            VK_ACCESS_2_TRANSFER_READ_BIT);
+                    barrier(cb, fog_vol_[kVolNoise].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                            VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                            VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                    VkImageCopy nc{};
+                    nc.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 64};
+                    nc.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                    nc.extent = {64, 64, 64};
+                    vkCmdCopyImage(cb, fog_noise_rt_.image, VK_IMAGE_LAYOUT_GENERAL, fog_vol_[kVolNoise].image, VK_IMAGE_LAYOUT_GENERAL, 1, &nc);
+                    barrier(cb, fog_vol_[kVolNoise].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                    fog_noise_drawn_ = true;
+                }
+            }
+            // (the blocks: c3 the camera block, c4 the environment, c5 the SceneContext (c3 of 881 / 889); each placed once,
+            // 64 KB with zeros after its bytes, so a read through a register offset stays inside)
+            UniformBlock b3, b4;
+            b3.name = "gsys_context", b4.name = "gsys_environment";
+            std::vector<uint8_t> c3(scene.block_size(b3), 0), c4(scene.block_size(b4), 0);
+            scene.block(b3, fc, DrawContext{}, c3);
+            scene.block(b4, fc, DrawContext{}, c4);
+            constexpr uint32_t kUbo = 0x10000;
+            auto place = [&](const std::vector<uint8_t>& bytes) {
+                Arena::A a = arena.alloc(std::max<size_t>(bytes.size(), kUbo));
+                std::memcpy(a.map, bytes.data(), std::min<size_t>(bytes.size(), kUbo));
+                return a;
+            };
+            const Arena::A a3 = place(c3), a4 = place(c4), a5 = place(scx);
+            auto U = [&](uint32_t slot, const Arena::A& a, size_t size) { return ComputeBinding::Ubo{slot, a.guest, (uint32_t)size, a.addr, kUbo}; };
+            // (879's storage: s0 SceneShadingAnalyzeInfo = the exposure record (gsys_user1's bytes); s1 ProbeReference, the
+            // light probes' pointer table (the game binds the same table, light-probes.md 3; five null pointers without one))
+            std::vector<uint8_t> user1(scene.storage_size("gsys_user1"), 0);
+            scene.storage("gsys_user1", user1);
+            const Arena::A s0 = place(user1), s1 = arena.alloc(256);
+            if (arena.full) return false;
+            // (with the sky: the record sky_analyze added into, the one the draws read)
+            uint64_t s0_guest = s0.guest;
+            if (const auto u1 = storage.find("gsys_user1"); sky_frame_ && u1 != storage.end() && u1->second.placed) s0_guest = u1->second.guest;
+            {
+                std::vector<uint8_t> t(scene.storage_size("gsys_user5"), 0);
+                scene.storage("gsys_user5", t);
+                std::memset(s1.map, 0, 256), std::memcpy(s1.map, t.data(), 0x40);
+            }
+            // (the volumes cleared: a first frame, no history)
+            {
+                const VkClearColorValue zero_c{};
+                const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                for (int i = 0; i < kFogVolumes; i++) {
+                    if (i == kVolNoise) continue;
+                    barrier(cb, fog_vol_[i].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                            VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                    vkCmdClearColorImage(cb, fog_vol_[i].image, VK_IMAGE_LAYOUT_GENERAL, &zero_c, 1, &r);
+                    barrier(cb, fog_vol_[i].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                            VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+                }
+            }
+            const uint32_t lin = (uint32_t)clamp_sampler_;
+            const uint32_t casc = shadow_frame_ ? Pool::handle(cascade_id_, (uint32_t)shadow_sampler_) : Pool::handle(neutral_id_[(int)Neutral::Depth1], 0);
+            const uint32_t white = Pool::handle(neutral_id_[(int)Neutral::White], lin), black1 = Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin);
+            // (cWaterVolume: water obj+0x198 (the fog dispatch's c0+0x88), the merge target when M21 ran (renderer.h))
+            const uint32_t water = Pool::handle(water_frame_ ? water_id_[kWaterMerge] : neutral_id_[(int)Neutral::WaterVolume], lin);
+            auto vol = [&](int i) { return Pool::handle(fog_vol_id_[i], lin); };
+            auto img = [&](int i) { return (uint32_t)fog_vol_id_[i]; };
+            // (a dispatch over dims threads: the grid ceil(dims / local); the programs bound their writes by the volume's size
+            // (C, their IR), and 879's local size covers 64x36x48 exactly)
+            bool all = true;
+            auto run = [&](int k, const ComputeBinding& b, uint32_t dx, uint32_t dy, uint32_t dz) {
+                const ComputeProgram& p = fog_cs_[k];
+                const uint32_t grid[3] = {(dx + p.local[0] - 1) / p.local[0], (dy + p.local[1] - 1) / p.local[1], (dz + p.local[2] - 1) / p.local[2]};
+                uint8_t push[kPushBytes] = {};
+                if (!all || !bind_compute(arena, zero.addr, pool_.window_table(), p, b, grid, push)) return all = false;
+                pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
+                dev.vkCmdBindShadersEXT(cb, 1, &stage, &p.cs.object);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDispatch(cb, grid[0], grid[1], grid[2]);
+                VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+                mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+                mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+                mb.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+                VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+                vkCmdPipelineBarrier2(cb, &di);
+                return true;
+            };
+            {   // (879, STEP 0: the light probe per froxel pair, the HalfInfoRaw flags. Textures: the cascades, the static
+                // shadow (White2D), the water volume dummy, the inner mask (Black2D))
+                ComputeBinding b;
+                b.ubo = {U(0, a3, c3.size()), U(1, a4, c4.size()), U(2, a5, scx.size())};
+                b.ssbo = {{0, s0_guest, (uint32_t)user1.size()}, {1, s1.guest, 0x40}};
+                b.tex = {{0, casc}, {1, white}, {3, water}, {4, black1}};
+                b.img = {{0, img(kVolProbe)}, {1, img(kVolProbeRaw)}, {2, img(kVolHalfRaw)}};
+                run(kFog879, b, 64, 36, 48);
+            }
+            {   // (881, STEP 1: HalfInfoRaw dilated into HalfInfo)
+                ComputeBinding b;
+                b.ubo = {U(0, a5, scx.size())};
+                b.tex = {{0, Pool::handle(fog_vol_id_[kVolHalfRaw], (uint32_t)nearest_sampler_)}};
+                b.img = {{0, img(kVolHalf)}};
+                run(kFog881, b, 64, 36, 48);
+            }
+            {   // (882, STEP 2: the per-froxel in-scatter, extinction and shadow into set B. Textures: the cascades, the static
+                // shadow (White2D), the cloud shadow (GUESS: White2D, the ShadowClouds asset is not loaded; env +0x3d0 and c3
+                // +0x290 leave it off), projection 1 (White2D), the height map (Black2DArray), the noise (the mid-grey stand-in),
+                // the water volume dummy, the history (set A, cleared: unused with cIntParams.z = 0), the light probe, HalfInfo)
+                ComputeBinding b;
+                b.ubo = {U(0, a3, c3.size()), U(1, a4, c4.size()), U(2, a5, scx.size())};
+                b.tex = {{0, casc}, {1, white}, {2, white}, {3, white}, {4, black1}, {5, vol(kVolNoise)}, {6, water}, {7, vol(kVolAddA)},
+                         {8, vol(kVolMulA)}, {9, vol(kVolShadowA)}, {10, vol(kVolProbe)}, {11, vol(kVolHalf)}};
+                b.img = {{0, img(kVolAddB)}, {1, img(kVolMulB)}, {2, img(kVolShadowB)}};
+                run(kFog882, b, 128, 72, 96);
+            }
+            {   // (889, STEP 3: set B integrated along each column into set A)
+                ComputeBinding b;
+                b.ubo = {U(0, a5, scx.size())};
+                b.tex = {{0, vol(kVolAddB)}, {1, vol(kVolMulB)}, {2, vol(kVolShadowB)}};
+                b.img = {{0, img(kVolAddA)}, {1, img(kVolMulA)}, {2, img(kVolShadowA)}};
+                run(kFog889, b, 128, 72, 1);
+            }
+            return all;
+        };
+        std::vector<uint8_t> scx(layout::volume_fog_scene_context::kBound, 0);
+        fog_frame_ = fog_ready_ && !arena.full && scene.volume_fog(fc, scx);
+        if (const char* p = std::getenv("ZOO_FOG_SCX_DUMP"); p && fog_frame_)   // (debug: the SceneContext as bound)
+            if (FILE* fp = std::fopen(p, "wb")) std::fwrite(scx.data(), 1, scx.size(), fp), std::fclose(fp);
+        fog_frame_ = fog_frame_ && record_fog_chain(scx);
+        fog_chain_ = fog_frame_;
         // (the colour pass, on the prepass's depth (kept))
         barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -3409,119 +3628,21 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (the volume fog, post-chain.md 3a then 3: the froxel chain from this frame's cascades, then the composite over the
         // scene colour, before the post passes)
         // (the volume fog's passes, recorded after the colour pass (its depth_ still an attachment, its colour too))
-        auto record_fog = [&](const std::vector<uint8_t>& scx) {
+        auto record_fog = [&]() {
             // (the linear depth of the frame's final depth: cNLD)
             barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             // (cNLD / cHalfNLD: the prepass's linear depth chain (M19), as the game's composite reads them (s30: #3672, #3578))
-            // (the blocks: c3 the camera block, c4 the environment, c5 the SceneContext (c3 of 881 / 889); each placed once,
-            // 64 KB with zeros after its bytes, so a read through a register offset stays inside)
+            // (the blocks again for the composite and the vfx: c3 the camera block, c4 the environment)
             UniformBlock b3, b4;
             b3.name = "gsys_context", b4.name = "gsys_environment";
             std::vector<uint8_t> c3(scene.block_size(b3), 0), c4(scene.block_size(b4), 0);
             scene.block(b3, fc, DrawContext{}, c3);
             scene.block(b4, fc, DrawContext{}, c4);
-            constexpr uint32_t kUbo = 0x10000;
-            auto place = [&](const std::vector<uint8_t>& bytes) {
-                Arena::A a = arena.alloc(std::max<size_t>(bytes.size(), kUbo));
-                std::memcpy(a.map, bytes.data(), std::min<size_t>(bytes.size(), kUbo));
-                return a;
-            };
-            const Arena::A a3 = place(c3), a4 = place(c4), a5 = place(scx);
-            auto U = [&](uint32_t slot, const Arena::A& a, size_t size) { return ComputeBinding::Ubo{slot, a.guest, (uint32_t)size, a.addr, kUbo}; };
-            // (879's storage: s0 SceneShadingAnalyzeInfo = the exposure record (gsys_user1's bytes); s1 ProbeReference, the
-            // light probes' pointer table (the game binds the same table, light-probes.md 3; five null pointers without one))
-            std::vector<uint8_t> user1(scene.storage_size("gsys_user1"), 0);
-            scene.storage("gsys_user1", user1);
-            const Arena::A s0 = place(user1), s1 = arena.alloc(256);
-            if (arena.full) return;
-            // (with the sky: the record sky_analyze added into, the one the draws read)
-            uint64_t s0_guest = s0.guest;
-            if (const auto u1 = storage.find("gsys_user1"); sky_frame_ && u1 != storage.end() && u1->second.placed) s0_guest = u1->second.guest;
-            {
-                std::vector<uint8_t> t(scene.storage_size("gsys_user5"), 0);
-                scene.storage("gsys_user5", t);
-                std::memset(s1.map, 0, 256), std::memcpy(s1.map, t.data(), 0x40);
-            }
-            // (the volumes cleared: a first frame, no history)
-            {
-                const VkClearColorValue zero_c{};
-                const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-                for (int i = 0; i < kFogVolumes; i++) {
-                    if (i == kVolNoise) continue;
-                    barrier(cb, fog_vol_[i].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                            VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-                    vkCmdClearColorImage(cb, fog_vol_[i].image, VK_IMAGE_LAYOUT_GENERAL, &zero_c, 1, &r);
-                    barrier(cb, fog_vol_[i].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
-                            VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
-                }
-            }
             const uint32_t lin = (uint32_t)clamp_sampler_;
-            const uint32_t casc = shadow_frame_ ? Pool::handle(cascade_id_, (uint32_t)shadow_sampler_) : Pool::handle(neutral_id_[(int)Neutral::Depth1], 0);
-            const uint32_t white = Pool::handle(neutral_id_[(int)Neutral::White], lin), black1 = Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin);
-            // (cWaterVolume: water obj+0x198 (the fog dispatch's c0+0x88), the merge target when M21 ran (renderer.h))
             const uint32_t water = Pool::handle(water_frame_ ? water_id_[kWaterMerge] : neutral_id_[(int)Neutral::WaterVolume], lin);
             auto vol = [&](int i) { return Pool::handle(fog_vol_id_[i], lin); };
-            auto img = [&](int i) { return (uint32_t)fog_vol_id_[i]; };
-            // (a dispatch over dims threads: the grid ceil(dims / local); the programs bound their writes by the volume's size
-            // (C, their IR), and 879's local size covers 64x36x48 exactly)
-            bool all = true;
-            auto run = [&](int k, const ComputeBinding& b, uint32_t dx, uint32_t dy, uint32_t dz) {
-                const ComputeProgram& p = fog_cs_[k];
-                const uint32_t grid[3] = {(dx + p.local[0] - 1) / p.local[0], (dy + p.local[1] - 1) / p.local[1], (dz + p.local[2] - 1) / p.local[2]};
-                uint8_t push[kPushBytes] = {};
-                if (!all || !bind_compute(arena, zero.addr, pool_.window_table(), p, b, grid, push)) return all = false;
-                pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
-                const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
-                dev.vkCmdBindShadersEXT(cb, 1, &stage, &p.cs.object);
-                pool_.push(cb, push, kPushBytes);
-                vkCmdDispatch(cb, grid[0], grid[1], grid[2]);
-                VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-                mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-                mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-                mb.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
-                VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-                di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
-                vkCmdPipelineBarrier2(cb, &di);
-                return true;
-            };
-            {   // (879, STEP 0: the light probe per froxel pair, the HalfInfoRaw flags. Textures: the cascades, the static
-                // shadow (White2D), the water volume dummy, the inner mask (Black2D))
-                ComputeBinding b;
-                b.ubo = {U(0, a3, c3.size()), U(1, a4, c4.size()), U(2, a5, scx.size())};
-                b.ssbo = {{0, s0_guest, (uint32_t)user1.size()}, {1, s1.guest, 0x40}};
-                b.tex = {{0, casc}, {1, white}, {3, water}, {4, black1}};
-                b.img = {{0, img(kVolProbe)}, {1, img(kVolProbeRaw)}, {2, img(kVolHalfRaw)}};
-                run(kFog879, b, 64, 36, 48);
-            }
-            {   // (881, STEP 1: HalfInfoRaw dilated into HalfInfo)
-                ComputeBinding b;
-                b.ubo = {U(0, a5, scx.size())};
-                b.tex = {{0, Pool::handle(fog_vol_id_[kVolHalfRaw], (uint32_t)nearest_sampler_)}};
-                b.img = {{0, img(kVolHalf)}};
-                run(kFog881, b, 64, 36, 48);
-            }
-            {   // (882, STEP 2: the per-froxel in-scatter, extinction and shadow into set B. Textures: the cascades, the static
-                // shadow (White2D), the cloud shadow (GUESS: White2D, the ShadowClouds asset is not loaded; env +0x3d0 and c3
-                // +0x290 leave it off), projection 1 (White2D), the height map (Black2DArray), the noise (the mid-grey stand-in),
-                // the water volume dummy, the history (set A, cleared: unused with cIntParams.z = 0), the light probe, HalfInfo)
-                ComputeBinding b;
-                b.ubo = {U(0, a3, c3.size()), U(1, a4, c4.size()), U(2, a5, scx.size())};
-                b.tex = {{0, casc}, {1, white}, {2, white}, {3, white}, {4, black1}, {5, vol(kVolNoise)}, {6, water}, {7, vol(kVolAddA)},
-                         {8, vol(kVolMulA)}, {9, vol(kVolShadowA)}, {10, vol(kVolProbe)}, {11, vol(kVolHalf)}};
-                b.img = {{0, img(kVolAddB)}, {1, img(kVolMulB)}, {2, img(kVolShadowB)}};
-                run(kFog882, b, 128, 72, 96);
-            }
-            {   // (889, STEP 3: set B integrated along each column into set A)
-                ComputeBinding b;
-                b.ubo = {U(0, a5, scx.size())};
-                b.tex = {{0, vol(kVolAddB)}, {1, vol(kVolMulB)}, {2, vol(kVolShadowB)}};
-                b.img = {{0, img(kVolAddA)}, {1, img(kVolMulA)}, {2, img(kVolShadowA)}};
-                run(kFog889, b, 128, 72, 1);
-            }
-            if (!all) return;   // (a binding outside a layout or the arena full: no composite (the frame fails if full))
             // (stage 0xc after the deferred lighting, pass_scene_pipeline 0x80662cec..0x80662ee0 (frame-passes.md M27i,
             // M27j). The fog object's gates (+0x18 == 1, +0x38 bit 0 clear) hold from f_80dd9ae0 on. pass_fog_prepass_depth
             // 0x8028a7f0: " Depth For FogPrePass " cleared to 1.0 (pass_rt_setup, the s32 capture's clear of #3607), then the
@@ -3852,9 +3973,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             vkCmdEndRendering(cb);
         };
-        std::vector<uint8_t> scx(layout::volume_fog_scene_context::kBound, 0);
-        fog_frame_ = fog_ready_ && !arena.full && scene.volume_fog(fc, scx);
-        if (fog_frame_) record_fog(scx);
+        if (fog_frame_) record_fog();
         barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);

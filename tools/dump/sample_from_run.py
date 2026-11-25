@@ -109,6 +109,20 @@ def blocks(run, size):
         return f.read(int(r['bin_len'])), n, len(count)
 
 
+SCENE_CONTEXT_PROG = '27ee9883e2a20323'   # (the froxel chain's 882, whose u2 is the volume fog's SceneContext)
+
+
+def scene_context(run):
+    """the volume fog's SceneContext as 882 bound it (u slot 2, 0x3a00 bytes), else None"""
+    rows = list(csv.DictReader(open(f'{run}/blockdump.tsv'), delimiter='\t'))
+    for r in rows:
+        if r.get('prog') == SCENE_CONTEXT_PROG and r['type'] == 'u' and r.get('slot') == '2':
+            with open(f'{run}/blockdump.bin', 'rb') as f:
+                f.seek(int(r['bin_off']))
+                return f.read(int(r['bin_len']))
+    return None
+
+
 def fl(b, off, n):
     return list(struct.unpack_from('<%df' % n, b, off))
 
@@ -240,6 +254,18 @@ def main():
             same = max(abs(x - y) for x, y in zip(fixed, sun)) < 1e-5
             L.append('sun_fixed = %s   # the WorldParam\'s fixed light (sun-direction.md): %s' % (
                 'true' if same else 'false', 'the captured m5 is it' if same else 'not it: the time-of-day sun'))
+    scx = scene_context(run)
+    if scx is not None:   # (the volume fog's run-time state: fog.md 7b, volume_fog_update 0x80491580 writes these words)
+        u = lambda o: struct.unpack_from('<I', scx, o)[0]
+        L += ['', '[volume_fog]   # the froxel chain\'s SceneContext (882 u2, 0x3a00): run-time state a still cannot derive',
+              'clock = %s   # +0x188: fog+0xc88, the sum of the frame times' % fmt(fl(scx, 0x188, 1)[0]),
+              'frame = %d   # +0x1c4: fog+0xc8c, the fog\'s frame counter' % u(0x1c4),
+              'wind = %s   # +0x1f0: fog+0x1198, the sum of dt x wind speed x wind direction' % fmt(fl(scx, 0x1f0, 3)),
+              'z_power = %s   # +0x18c: fog+0x11a8, the dynamic slice power (or the WorldParam ConstantZPow)'
+              % fmt(fl(scx, 0x18c, 1)[0]),
+              'z_power_last = %s   # +0x1ac: fog+0x11ac, the previous frame\'s' % fmt(fl(scx, 0x1ac, 1)[0]),
+              'height_map_layer = %d   # +0x1ec / 4: the multi-layer height map\'s entry (the player\'s height picks it)'
+              % int(fl(scx, 0x1ec, 1)[0] / 4)]
     text = '\n'.join(L) + '\n'
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

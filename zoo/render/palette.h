@@ -65,29 +65,67 @@ struct PaletteScene {
 };
 PaletteScene palette_scene(const Palette& p);
 
-/// The volume fog's inputs from a palette (VolumeFog*, the sky-fog fields) and the world's WorldParam
-/// (VolumeFogStartDistance / EndDistance / ConstantZPow, VolumeFogNoiseParams, VolumeFogResScaleConsole): the values
-/// the game writes into the froxel chain's SceneContext (docs/graphics/post-chain.md 3a, block_layouts.json
-/// volume_fog_scene_context) and the environment block's fog words (+0x5e0..+0x68c). Encodings C against
-/// blocks2_sage and sample_kokiri_day; defaults for keys neither file has are the captures' values (I)
+/// A fog layer's 0x74-byte set (docs/graphics/fog.md 7b), as the game fills it before volume_fog_set_pack: Q0..Q6 bytes
+/// (Q0 the layer on, Q2 EnableProjectionShadow, Q4 the exponential height fog on, Q5 UseHeightMap, Q6
+/// CutoffAtHeightMapMin), then floats by byte offset (q(0x8) EmissionDensity, q(0xc..0x18) the emission rgba, q(0x1c)
+/// MieDensity, q(0x20..0x2c) the Mie rgba, q(0x30) MieAnisotropy, q(0x34) RayleighDensity, q(0x38) AbsorptionDensity,
+/// q(0x3c..0x48) the absorption rgba, q(0x4c) / q(0x50) the height falloff / Y offset, q(0x54) NoiseStrength,
+/// q(0x58..0x60) near density / fade start / end, q(0x64..0x6c) far, q(0x70) 1). The defaults: scene_env_wm_apply's stack
+/// set (0x803db428..0x803db538) = the area component's (f_80df8100 0x80df81f4..) = the palette class's
+struct VolumeFogSet {
+    uint8_t flag[8] = {0, 1, 1, 1, 1, 0, 0, 0};
+    float v[27] = {7, 1, 1, 1, 1, 7, 1, 1, 1, 1, 0.4f, 7, 7, 0, 0, 0, 1, 0.5f, 100, 0, 1, 3, 4, 1, 30, 100, 1};
+    float& q(uint32_t off) { return v[(off - 8) / 4]; }
+    float q(uint32_t off) const { return v[(off - 8) / 4]; }
+};
+/// `f_803b1a20` 0x803b1a20 (volume_fog_set_pack): the set as the shaders' 0x70-byte layer (cIntParams, cParams1,
+/// cEmissionColor, cScatterRate, cAbsorptionRate, cNear / cFarFogParams)
+void volume_fog_set_pack(const VolumeFogSet& s, uint8_t out[0x70]);
+
+/// A fog record P (0x1a0 bytes: the global one, fog +0xc90, and each VolumeFogArea's): two 3x4 matrices (the box and its
+/// inverse; identity for the global), +0x60 the volume (the sort key), +0x64 the shape, +0x68 the gradient width, +0x6c
+/// the main light scale, the bytes +0x70 (noise on) / +0x71 (own noise) / +0x72 (blend mix), the noise words +0x74..+0xb4
+/// (Noise1Scale xyz, Noise1Velocity xyz, Noise1Strength, Noise1Cutoff, Noise2Scale, Noise2Velocity, Noise2Strength,
+/// Noise2Cutoff, WindScale), the two sets +0xb8 / +0x12c
+struct VolumeFogRecord {
+    float m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0}, inv[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    float volume = 0, gradient = 0, light_scale = 1, wind_scale = 1;
+    uint32_t shape = 0;
+    uint8_t noise_on = 0, own_noise = 0, blend_mix = 0;
+    float noise[16] = {};   // (P+0x74..+0xb0)
+    VolumeFogSet set[2];
+    std::string name;       // (an area's FogParams)
+};
+/// `volume_fog_record_pack` 0x803b1910: P as the 0x1a0-byte record (SceneContext +0x210, the areas from +0x5e0). The noise
+/// rows +0x80..+0xbf are written only with P+0x70 or +0x71 set: out keeps its bytes there otherwise
+void volume_fog_record_pack(const VolumeFogRecord& p, uint8_t out[0x1a0]);
+
+/// The volume fog's inputs from a palette (VolumeFog*, the sky-fog fields) and the world's WorldParam: what
+/// scene_env_wm_apply 0x803da7d0 stores in the fog object (+0x1258.. the distances, the light words; +0xc90 the global
+/// record P), for volume_fog_update 0x80491580 to write the froxel chain's SceneContext (fog.md 7b)
 struct VolumeFogScene {
     bool enabled = false;          // (VolumeFogIsEnabled)
-    float start = 1, end = 200, zpow = 1;   // (cParams .x .y .w)
-    float main_light_scale = 1;    // (cLightColor.w)
-    float light_params[4] = {1, 0, 0, 1};   // (ProbeBakeLightScale, ProbeSkyLightScale, ProbeBounceLightScale, DynamicLightScale)
+    float start = 1, end = 200;    // (WorldParam VolumeFogStartDistance / EndDistance: fog +0x1258 / +0x125c)
+    bool constant_zpow = false;    // (WorldParam VolumeFogEnableConstantZPow: fog +0x1268)
+    float zpow = 1;                // (VolumeFogConstantZPow: fog +0x126c, the slice power when constant_zpow)
+    float main_light_scale = 1;    // (palette value 0x12, VolumeFogMainLightScale: fog +0x1288)
+    float light_params[4] = {1, 0, 0, 1};   // (values 0x13..0x16: ProbeBakeLightScale, ProbeSkyLightScale, ProbeBounceLightScale,
+                                            // DynamicLightScale (I: named by value): fog +0x128c..+0x1298)
     float res_scale[3] = {1, 1, 1};
-    float shape[4] = {0, 0, 0.75f, 1};      // (.z WindScale)
-    float noise1_scale[4] = {1, 1, 1, 1}, noise1_velocity[4] = {0, 0, 0, 0.5f};
-    float noise2_scale[4] = {1, 1, 1, 0.5f}, noise2_velocity[4] = {0, 0, 0, 0.5f};
-    struct Fog {   // (the 0x70-byte layer: cIntParams, cParams1, cEmissionColor, cScatterRate, cAbsorptionRate, cNear/FarFogParams)
-        uint32_t flags = 0;
-        float params1[4] = {}, emission[4] = {}, scatter[4] = {}, absorption[4] = {}, near_params[4] = {}, far_params[4] = {};
-        bool use_height_map = false;   // (the palette's UseHeightMap: flag bit 5, left clear by the zoo (no height map))
-    } fog[2];
+    VolumeFogRecord global;        // (P: identity boxes, VolumeFogEnableNoise, VolumeFogNoiseParams, the palette's two sets)
     bool scatter_fog = false;      // (!VolumeFogDisableScatterFog (sky_fog_words: env 0x668 cleared when set))
     std::vector<std::string> missing;
 };
 VolumeFogScene volume_fog_scene(const Palette& palette, const Palette& world);
+
+/// A VolumeFogArea actor's record (the component f_80df8100, its sets by f_80df8aa0): the box = the actor's rotation x
+/// scale with its translation, the inverse by f_8035d5a0, the volume sx sy sz; the VolumeFogAreaParam
+/// (romfs System/GameGraphics/VolumeFogAreaParam/<params>) fields over the class defaults (ctors f_80e31310, the common
+/// params f_80db8770, the noise f_80de7c30). false: the param file is unreadable (why)
+bool volume_fog_area(const Romfs& romfs, const std::string& params, const float t[3], const float r[3], const float s[3], VolumeFogRecord& out,
+                     std::string& why);
+/// `f_8035d5a0` (labelled cull_grid_view_rebuild): the 3x4 affine inverse, instruction by instruction; false: singular
+bool mtx34_inverse(const float m[12], float out[12]);
 
 /// The main light's travel direction, env m5 (docs/graphics/sun-direction.md, C for both captures): from the world's
 /// WorldParam, A = MainLightAzimuth, E = MainLightElevation, Emin = MainLightMinElevation (default -90), degrees:

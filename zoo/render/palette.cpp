@@ -314,58 +314,238 @@ void planckian_rgb(double T, double rgb[3]) {
     for (int r = 0; r < 3; r++) rgb[r] = m[3 * r] * X + m[3 * r + 1] + m[3 * r + 2] * Z;
 }
 
+void volume_fog_set_pack(const VolumeFogSet& q, uint8_t out[0x70]) {
+    // (f_803b1a20, by its stores: the flags word, then the six rows; the w words written 0)
+    const uint8_t* f = q.flag;
+    uint32_t bits = (uint32_t)f[0] | (uint32_t)f[1] << 1 | (uint32_t)f[2] << 2 | (uint32_t)f[3] << 3;
+    bits = (bits & 0xf) | ((f[4] & 1) ? 0x10u : 0u);
+    bits = (f[5] ? bits | 0x20u : bits) | (uint32_t)f[6] << 6;
+    float o[28] = {};
+    std::memcpy(o, &bits, 4);
+    const float an = q.q(0x30);
+    o[4] = an < -0.99f ? -0.99f : (an <= 0.99f ? an : 0.99f);
+    o[5] = ::powf(10.0f, -q.q(0x34));
+    o[6] = q.q(0x4c), o[7] = q.q(0x50);
+    const float ke = ::powf(10.0f, -q.q(0x8));
+    o[8] = q.q(0xc) * ke, o[9] = q.q(0x10) * ke, o[10] = q.q(0x14) * ke;
+    const float km = ::powf(10.0f, -q.q(0x1c));
+    o[12] = q.q(0x20) * km, o[13] = q.q(0x24) * km, o[14] = q.q(0x28) * km;
+    const float ka = ::powf(10.0f, -q.q(0x38));
+    for (int k = 0; k < 3; k++) {   // (c >= 0: 1 - min(c, 1); else 1)
+        const float c = q.q(0x3c + 4 * k);
+        o[16 + k] = (0.0f <= c ? 1.0f - (c <= 1.0f ? c : 1.0f) : 1.0f) * ka;
+    }
+    o[20] = q.q(0x58), o[21] = q.q(0x5c), o[22] = q.q(0x60), o[23] = q.q(0x54);
+    o[24] = q.q(0x64), o[25] = q.q(0x68), o[26] = q.q(0x6c), o[27] = q.q(0x70);
+    std::memcpy(out, o, 0x70);
+}
+
+void volume_fog_record_pack(const VolumeFogRecord& p, uint8_t out[0x1a0]) {
+    const uint32_t head[4] = {(uint32_t)p.noise_on | (uint32_t)p.own_noise << 1 | (uint32_t)p.blend_mix << 2, p.shape, 0, 0};
+    std::memcpy(out, head, 16);
+    std::memcpy(out + 0x10, p.m, 48), std::memcpy(out + 0x40, p.inv, 48);
+    const float w[4] = {::powf(p.volume, 0.333333343f), p.gradient, p.wind_scale, p.light_scale};   // (g_83e60564 = 1/3)
+    std::memcpy(out + 0x70, w, 16);
+    if (p.noise_on & 1 || p.own_noise & 1) {   // (P74..: rows (n1 scale, n1 strength), (n1 velocity, n1 cutoff), (n2 ...))
+        const float* n = p.noise;
+        const float r[16] = {n[0], n[1], n[2], n[6], n[3], n[4], n[5], n[7], n[8], n[9], n[10], n[14], n[11], n[12], n[13], n[15]};
+        std::memcpy(out + 0x80, r, 64);
+    }
+    volume_fog_set_pack(p.set[0], out + 0xc0);
+    volume_fog_set_pack(p.set[1], out + 0x130);
+}
+
+bool mtx34_inverse(const float m[12], float o[12]) {
+    // (f_8035d5a0 0x8035d5a0, its fused multiply-adds as written: fnmsub d = n m - a, fmadd d = a + n m, fnmadd -(a + n m))
+    const float s20 = std::fma(m[10], m[5], -(m[6] * m[9]));
+    const float s19 = std::fma(m[8], m[6], -(m[4] * m[10]));
+    const float s18 = std::fma(m[4], m[9], -(m[8] * m[5]));
+    float det = s20 * m[0];
+    det = std::fma(s19, m[1], det);
+    det = std::fma(s18, m[2], det);
+    if (det == 0.0f) return false;
+    const float r = 1.0f / det;
+    const float a22 = std::fma(m[2], m[9], -(m[1] * m[10]));
+    const float a23 = std::fma(m[1], m[6], -(m[2] * m[5]));
+    const float a3 = std::fma(m[10], m[0], -(m[2] * m[8]));
+    const float a1 = std::fma(m[8], m[1], -(m[9] * m[0]));
+    const float a4 = std::fma(m[2], m[4], -(m[6] * m[0]));
+    const float a2 = std::fma(m[5], m[0], -(m[4] * m[1]));
+    o[0] = r * s20, o[4] = r * s19, o[8] = r * s18;
+    o[1] = r * a22, o[5] = r * a3, o[9] = r * a1;
+    o[2] = r * a23, o[6] = r * a4, o[10] = r * a2;
+    o[3] = -std::fma(m[11], o[2], std::fma(m[7], o[1], m[3] * o[0]));
+    o[7] = -std::fma(m[11], o[6], std::fma(m[7], o[5], m[3] * o[4]));
+    o[11] = -std::fma(m[11], o[10], std::fma(m[7], o[9], m[3] * o[8]));
+    return true;
+}
+
+namespace {
+/// f_803da300: a palette layer set (VolumeFogParams1 / 2) over the class defaults (ctor f_80b43a60, palette.h)
+void palette_fog_set(const Palette& p, int i, VolumeFogSet& q, std::vector<std::string>* miss) {
+    const std::string F = "VolumeFogParams" + std::to_string(i + 1) + ".";
+    auto num = [&](const char* k, float d) { return (float)p.number(F + k, d, miss); };
+    auto col = [&](const char* k, uint32_t at, const float d[4]) {
+        float c[4];
+        if (!p.color4(F + k, c, miss)) std::memcpy(c, d, 16);
+        for (int j = 0; j < 4; j++) q.q(at + 4 * j) = c[j];
+    };
+    static const float kOne[4] = {1, 1, 1, 1}, kAbs[4] = {0, 0, 0, 1};
+    q.flag[2] = p.flag(F + "EnableProjectionShadow", true, miss);
+    q.flag[4] = 1;
+    q.flag[5] = p.flag(F + "UseHeightMap", false, miss);
+    q.flag[6] = p.flag("VolumeFogParams1.CutoffAtHeightMapMin", false, miss);   // (index 0 for both sets: mov w2, wzr 0x803da3c8)
+    q.q(0x4c) = num("EHFFalloff", 0.5f), q.q(0x50) = num("EHFYOffset", 100);
+    q.q(0x54) = num("NoiseStrength", 0);
+    q.q(0x58) = num("NearDensity", 1), q.q(0x5c) = num("NearFadeStart", 3), q.q(0x60) = num("NearFadeEnd", 4);
+    q.q(0x64) = num("FarDensity", 1), q.q(0x68) = num("FarFadeStart", 30), q.q(0x6c) = num("FarFadeEnd", 100);
+    q.q(0x70) = 1;   // (value 0x7b: the getter's default)
+    q.q(0x1c) = num("MieDensity", 7), col("MieColor", 0x20, kOne);
+    q.q(0x30) = num("MieAnisotropy", 0.4f), q.q(0x34) = num("RayleighDensity", 7);
+    q.q(0x38) = num("AbsorptionDensity", 7), col("AbsorptionColor", 0x3c, kAbs);
+    q.q(0x8) = num("EmissionDensity", 7), col("EmissionColor", 0xc, kOne);
+}
+}  // namespace
+
 VolumeFogScene volume_fog_scene(const Palette& p, const Palette& w) {
     VolumeFogScene s;
     std::vector<std::string>* miss = &s.missing;
     auto num = [&](const Palette& from, const std::string& k, double dflt) { return (float)from.number(k, dflt, miss); };
     s.enabled = p.flag("VolumeFogIsEnabled", false, miss);
-    s.start = num(w, "VolumeFogStartDistance", 1), s.end = num(w, "VolumeFogEndDistance", 200), s.zpow = num(w, "VolumeFogConstantZPow", 1);
+    // (scene_env_wm_apply: fog +0x1258 start, +0x125c end, +0x1268 / +0x126c the constant z power; the WorldParam defaults
+    // not read from its ctor (I): no sample's chain lacks End but the Deku Tree's (200 there, C by its capture))
+    s.start = num(w, "VolumeFogStartDistance", 1), s.end = num(w, "VolumeFogEndDistance", 200);
+    s.constant_zpow = w.flag("VolumeFogEnableConstantZPow", false, miss), s.zpow = num(w, "VolumeFogConstantZPow", 1);
     s.main_light_scale = num(p, "VolumeFogMainLightScale", 1);
     s.light_params[0] = num(p, "VolumeFogProbeBakeLightScale", 1), s.light_params[1] = num(p, "VolumeFogProbeSkyLightScale", 0);
     s.light_params[2] = num(p, "VolumeFogProbeBounceLightScale", 0), s.light_params[3] = num(p, "VolumeFogDynamicLightScale", 1);
     static const char* const kXyz[3] = {"X", "Y", "Z"};
     // (at most 1: the volumes are made at full size, and the programs bound their writes by the scaled size)
     for (int k = 0; k < 3; k++) s.res_scale[k] = std::clamp(num(w, std::string("VolumeFogResScaleConsole.") + kXyz[k], 1), 0.0f, 1.0f);
+    // (the global record P (scene_env_wm_apply 0x803db428..0x803db8f8): identity boxes, volume 0, shape 0, gradient 0,
+    // light scale 1; +0x70 VolumeFogEnableNoise (+0x171); the noise words from the WorldParam's VolumeFogNoiseParams, a field
+    // at a time up the $parent chain, over the class defaults (ctor f_80de7c30: scales 1, Noise1Strength 1, cutoffs 0.5,
+    // velocities 0, Noise2Strength 0, WindScale 0))
+    VolumeFogRecord& g = s.global;
+    g.noise_on = w.flag("VolumeFogEnableNoise", false, miss);
     const std::string N = "VolumeFogNoiseParams.";
-    s.shape[2] = num(w, N + "WindScale", 0.75);
     for (int k = 0; k < 3; k++) {
-        s.noise1_scale[k] = num(w, N + "Noise1Scale." + kXyz[k], 1), s.noise2_scale[k] = num(w, N + "Noise2Scale." + kXyz[k], 1);
-        s.noise1_velocity[k] = num(w, N + "Noise1Velocity." + kXyz[k], 0), s.noise2_velocity[k] = num(w, N + "Noise2Velocity." + kXyz[k], 0);
+        g.noise[k] = num(w, N + "Noise1Scale." + kXyz[k], 1), g.noise[3 + k] = num(w, N + "Noise1Velocity." + kXyz[k], 0);
+        g.noise[8 + k] = num(w, N + "Noise2Scale." + kXyz[k], 1), g.noise[11 + k] = num(w, N + "Noise2Velocity." + kXyz[k], 0);
     }
-    s.noise1_scale[3] = num(w, N + "Noise1Strength", 1), s.noise2_scale[3] = num(w, N + "Noise2Strength", 0.5);
-    s.noise1_velocity[3] = num(w, N + "Noise1Cutoff", 0.5), s.noise2_velocity[3] = num(w, N + "Noise2Cutoff", 0.5);
+    g.noise[6] = num(w, N + "Noise1Strength", 1), g.noise[7] = num(w, N + "Noise1Cutoff", 0.5);
+    g.noise[14] = num(w, N + "Noise2Strength", 0), g.noise[15] = num(w, N + "Noise2Cutoff", 0.5);
+    g.wind_scale = num(w, N + "WindScale", 0);
+    // (the two sets: the stack defaults with Q0 = palette flag 0x18 / 0x19 (VolumeFogEnableFog1 / 2), f_803da300 filling
+    // the rest only when set. The getter takes the nearest palette of the chain that has the VolumeFogParams dictionary,
+    // whole; the zoo merges per key: the same for every sample palette (no parent has the dictionaries). The override
+    // tables (wm_apply a4+0x448 / +0x578) are taken as inactive (I))
     for (int i = 0; i < 2; i++) {
-        VolumeFogScene::Fog& f = s.fog[i];
-        const std::string F = "VolumeFogParams" + std::to_string(i + 1) + ".";
-        auto col = [&](const char* k, float out[3], float dflt) {
-            auto it = p.fields.find(F + k);
-            if (it != p.fields.end() && it->second.kind == Palette::Value::Color) std::memcpy(out, it->second.rgba, 12);
-            else out[0] = out[1] = out[2] = dflt, miss->push_back(F + k);
-        };
-        // (cIntParams: bits 0, 1, 3, 4 set in both captures (I: the layer's enable flags), bit 2 EnableProjectionShadow, bit 5
-        // UseHeightMap (C, 0x1b / 0x1f / 0x3f). The zoo has no height map: bit 5 stays clear)
-        const bool on = p.flag("VolumeFogEnableFog" + std::to_string(i + 1), true, miss);
-        f.use_height_map = p.flag(F + "UseHeightMap", false, miss);
-        f.flags = on ? 0x1bu | (p.flag(F + "EnableProjectionShadow", false, miss) ? 4u : 0u) : 0u;
-        f.params1[0] = num(p, F + "MieAnisotropy", 0), f.params1[1] = std::pow(10.0f, -num(p, F + "RayleighDensity", 7));
-        f.params1[2] = num(p, F + "EHFFalloff", 0), f.params1[3] = num(p, F + "EHFYOffset", 0);
-        float c[3];
-        const float ke = std::pow(10.0f, -num(p, F + "EmissionDensity", 7)), km = std::pow(10.0f, -num(p, F + "MieDensity", 7)),
-                    ka = std::pow(10.0f, -num(p, F + "AbsorptionDensity", 7));
-        col("EmissionColor", c, 0);
-        for (int k = 0; k < 3; k++) f.emission[k] = c[k] * ke;
-        col("MieColor", c, 1);
-        for (int k = 0; k < 3; k++) f.scatter[k] = c[k] * km;
-        col("AbsorptionColor", c, 0);
-        for (int k = 0; k < 3; k++) f.absorption[k] = (1 - c[k]) * ka;
-        const float nf[4] = {num(p, F + "NearDensity", 1), num(p, F + "NearFadeStart", 1), num(p, F + "NearFadeEnd", 10), num(p, F + "NoiseStrength", 0)};
-        const float ff[4] = {num(p, F + "FarDensity", 1), num(p, F + "FarFadeStart", 30), num(p, F + "FarFadeEnd", 100), 1};
-        std::memcpy(f.near_params, nf, sizeof nf), std::memcpy(f.far_params, ff, sizeof ff);
+        VolumeFogSet& q = g.set[i];
+        q.flag[0] = p.flag("VolumeFogEnableFog" + std::to_string(i + 1), false, miss);
+        if (q.flag[0]) palette_fog_set(p, i, q, miss);
     }
     // (VolumeFogDisableScatterFog: flag getter f_803e7840 index 0x11 (+0x249); with VolumeFogIsEnabled it sets the volume fog
     // object's byte +0x1275, which clears env 0x668 (scene_env_wm_apply 0x803db1d0, scene_env_procedural_update 0x804987b4))
     s.scatter_fog = !p.flag("VolumeFogDisableScatterFog", false, miss);
     return s;
+}
+
+bool volume_fog_area(const Romfs& romfs, const std::string& params, const float t[3], const float r[3], const float sc[3], VolumeFogRecord& P,
+                     std::string& why) {
+    P = VolumeFogRecord();
+    P.name = params;
+    Palette a;
+    // ("Default", the blackboard's FogParams default, is only in Pack/Actor/VolumeFogArea.pack: an empty dictionary)
+    const bool ok = params == "Default" || load_chain(params, [&](const std::string& cur, std::vector<uint8_t>& out, std::string& err) {
+        const std::string rel = "System/GameGraphics/VolumeFogAreaParam/" + cur + ".game__gfx__VolumeFogAreaParam.bgyml";
+        if (romfs.read(rel, out, &err)) return true;
+        return err = rel + ": " + err, false;
+    }, a.chain, a.fields, why);
+    if (!ok) return false;
+    // (the box: the actor's rotation x the scale per column, its translation (f_80df8100 0x80df82d0..0x80df8350: [actor
+    // matrix] x scale, read from the actor's +0x1f0 object +0x31c.. / +0x34c..). The actor matrix's maker is not read (I):
+    // R = Rz (Ry Rx) of the banc's Rotate, float sines and products ((a0 b0 + a1 b1) + a2 b2) reproduces the Kokiri and Deku
+    // Tree boxes bit for bit and HF's but 7 of 171 words (1 ulp); scene.cpp's double form leaves signed zeros there)
+    {
+        const float sx = std::sin(r[0]), cx = std::cos(r[0]), sy = std::sin(r[1]), cy = std::cos(r[1]), sz = std::sin(r[2]), cz = std::cos(r[2]);
+        const float Rx[9] = {1, 0, 0, 0, cx, -sx, 0, sx, cx}, Ry[9] = {cy, 0, sy, 0, 1, 0, -sy, 0, cy}, Rz[9] = {cz, -sz, 0, sz, cz, 0, 0, 0, 1};
+        auto mul = [](const float* A, const float* B, float* C) {
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++) C[3 * i + j] = A[3 * i] * B[j] + A[3 * i + 1] * B[3 + j] + A[3 * i + 2] * B[6 + j];
+        };
+        float T[9], R[9];
+        mul(Ry, Rx, T), mul(Rz, T, R);
+        for (int row = 0; row < 3; row++) {
+            for (int c = 0; c < 3; c++) P.m[4 * row + c] = sc[c] * R[3 * row + c];
+            P.m[4 * row + 3] = t[row];
+        }
+    }
+    if (!mtx34_inverse(P.m, P.inv)) return why = params + ": a singular box", false;
+    P.volume = sc[1] * sc[0] * sc[2];   // (fmul s0, s9, s8; fmul s0, s0, s10: sy sx, then sz)
+    auto num = [&](const std::string& k, float d) { return (float)a.number(k, d, nullptr); };
+    auto flag = [&](const std::string& k, bool d) { return a.flag(k, d, nullptr); };
+    // (the area param (ctor f_80e31310): ShapeType an enum by its hash table 0x83f28350 (0x803b1009, 0xe5e9b0db, 0xf7cd962c),
+    // clamped to 0..2; ShapeGradientWidth 0, MainLightScale 1, EnableFog1 true, EnableFog2 / IsBlendTypeMix /
+    // OverwriteNoiseParam false)
+    const uint32_t kShape[3] = {0x803b1009u, 0xe5e9b0dbu, 0xf7cd962cu};
+    const uint32_t st = (uint32_t)a.number("ShapeType", 0x803b1009u, nullptr);
+    P.shape = 0;
+    for (uint32_t k = 0; k < 3; k++)
+        if (st == kShape[k]) P.shape = k;
+    P.gradient = num("ShapeGradientWidth", 0), P.light_scale = num("MainLightScale", 1);
+    P.blend_mix = flag("IsBlendTypeMix", false), P.own_noise = flag("OverwriteNoiseParam", false);
+    P.wind_scale = 1;   // (P+0xb4: 1 (0x80df822c) unless the area's own noise replaces it)
+    if (P.own_noise) {   // (f_80df8100 0x80df878c..: the area's NoiseParams, the noise class defaults under them)
+        static const char* const kXyz[3] = {"X", "Y", "Z"};
+        const std::string N = "NoiseParams.";
+        for (int k = 0; k < 3; k++) {
+            P.noise[k] = num(N + "Noise1Scale." + kXyz[k], 1), P.noise[3 + k] = num(N + "Noise1Velocity." + kXyz[k], 0);
+            P.noise[8 + k] = num(N + "Noise2Scale." + kXyz[k], 1), P.noise[11 + k] = num(N + "Noise2Velocity." + kXyz[k], 0);
+        }
+        P.noise[6] = num(N + "Noise1Strength", 1), P.noise[7] = num(N + "Noise1Cutoff", 0.5f);
+        P.noise[14] = num(N + "Noise2Strength", 0), P.noise[15] = num(N + "Noise2Cutoff", 0.5f);
+        P.wind_scale = num(N + "WindScale", 0);
+    }
+    // (the sets: Q0 = EnableFog1 / EnableFog2, then f_80df8aa0 from Fog1Params / Fog2Params when on, over the common
+    // param's defaults (ctor f_80db8770): rates rgba (absorption 0, emission (1, 1, 1, 0), Mie (1, 1, 1, 0)), a rate's
+    // density 7 - 8 x its A, Rayleigh 7 - 8 x RayleighScatterRate (0), anisotropy 0.4, near (1, 3, 4), far (1, 30, 100),
+    // NoiseStrength 0, the height fog off (falloff 0.5, Y offset 0))
+    for (int i = 0; i < 2; i++) {
+        VolumeFogSet& q = P.set[i];
+        q.flag[0] = flag(i == 0 ? "EnableFog1" : "EnableFog2", i == 0);
+        if (!q.flag[0]) continue;
+        const std::string F = i == 0 ? "Fog1Params." : "Fog2Params.";
+        auto rate = [&](const char* k, const float d[4], float out[4]) {
+            if (!a.color4(F + k, out, nullptr)) std::memcpy(out, d, 16);
+        };
+        static const float kZero[4] = {0, 0, 0, 0}, kWhite0[4] = {1, 1, 1, 0};
+        const bool ehd = flag(F + "EnableHeightDecreasingDensity", false);
+        q.flag[4] = ehd;
+        if (ehd) {   // (Q5 UseHeightMap, Q4c HeightFalloff, Q50 = UseHeightMap ? HeightYOffset : the actor's Y (+0x4c) + it)
+            const bool hm = flag(F + "UseHeightMap", false);
+            q.flag[5] = hm;
+            q.q(0x4c) = num(F + "HeightFalloff", 0.5f);
+            const float yo = num(F + "HeightYOffset", 0);
+            q.q(0x50) = hm ? yo : P.m[7] + yo;
+        }
+        q.q(0x54) = num(F + "NoiseStrength", 0);
+        q.q(0x58) = num(F + "NearDensity", 1), q.q(0x5c) = num(F + "NearFadeStart", 3), q.q(0x60) = num(F + "NearFadeEnd", 4);
+        q.q(0x64) = num(F + "FarDensity", 1), q.q(0x68) = num(F + "FarFadeStart", 30), q.q(0x6c) = num(F + "FarFadeEnd", 100);
+        float c[4];
+        rate("MieScatterRate", kWhite0, c);
+        q.q(0x1c) = std::fma(c[3], -8.0f, 7.0f);
+        for (int k = 0; k < 4; k++) q.q(0x20 + 4 * k) = c[k];
+        q.q(0x30) = num(F + "MieScatterAnisotropy", 0.4f);
+        q.q(0x34) = std::fma(num(F + "RayleighScatterRate", 0), -8.0f, 7.0f);
+        rate("AbsorptionRate", kZero, c);
+        q.q(0x38) = std::fma(c[3], -8.0f, 7.0f);
+        for (int k = 0; k < 4; k++) q.q(0x3c + 4 * k) = c[k];
+        rate("EmissionRate", kWhite0, c);
+        q.q(0x8) = std::fma(c[3], -8.0f, 7.0f);
+        for (int k = 0; k < 4; k++) q.q(0xc + 4 * k) = c[k];
+    }
+    return true;
 }
 
 PaletteScene palette_scene(const Palette& p) {

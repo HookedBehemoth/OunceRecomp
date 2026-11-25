@@ -236,6 +236,18 @@ public:
     /// froxel chain's SceneContext and the environment block's fog words (+0x5e0..+0x60c, the sky fog +0x640..+0x68c)
     bool volume_fog_on = false;
     VolumeFogScene fog;
+    /// The fog's run-time state (volume_fog_update 0x80491580, fog.md 7b: what earlier frames summed; a sample's
+    /// [volume_fog], else a first frame's): +0x188 the clock (fog +0xc88), +0x1c4 the frame (+0xc8c), +0x1f0 the wind
+    /// (+0x1198), +0x18c this frame's slice power (+0x11a8; the constant one when the WorldParam fixes it), +0x1ac the
+    /// previous frame's (+0x11ac)
+    struct FogState {
+        float clock = 0, wind[3] = {}, zpow = 1, zpow_last = 1;
+        uint32_t frame = 0;
+    } fog_state;
+    /// The VolumeFogArea records, sorted as volume_fog_update sorts them (at most 32); +0x1d0 / +0x1e0 the height map's
+    /// words (scene_env_height_map_params_b 0x8048f4e0: the layer the player's height picks), zeros without one
+    std::vector<VolumeFogRecord> fog_areas;
+    float fog_height_map[8] = {};
     /// The sky fog words (sky_fog_words, fog.md 2; set by the zoo's --scene): the procedural item's +0x600..+0x64c at env
     /// 0x7f0..0x83c and their copy at env 0x640..0x68c, written whatever the volume fog does (as the game does)
     bool sky_fog_on = false;

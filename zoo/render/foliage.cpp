@@ -603,6 +603,31 @@ int buf_index(const std::vector<Foliage::Buf>& bufs, const char* name) {
 }
 }  // namespace
 
+bool volume_fog_height_map(const Romfs& romfs, const std::string& banc, int layer, float out[8], std::string& why) {
+    // (scene_env_height_map_params_b 0x8048f4e0: no FtxbName: zeros. p0 = (min.X, min.Z, Ymin, SizePerTexel), p1 = (1 / (max.X
+    // - min.X), 1 / (max.Z - min.Z), Ymax - Ymin, float(i << 2)); with MultiLayeredMapHeight the entry i (the first whose Z
+    // is below the player's height (the run's layer here)) gives (Ymin, Ymax) = (entry.X, entry.Y), else the box's Y)
+    std::fill(out, out + 8, 0.0f);
+    BymlNode root;
+    if (!read_byml(romfs, "Banc/GameBancParam/" + banc + ".game__banc__GameBancParam.bgyml", root, why)) return false;
+    const BymlNode* h = root.get("HeightMapParam");
+    if (!h) return why = "GameBancParam " + banc + ": no HeightMapParam", true;
+    const BymlNode *mn = h->get("BoundingBoxMin"), *mx = h->get("BoundingBoxMax"), *sz = h->get("SizePerTexel"), *nm = h->get("FtxbName");
+    if (!nm || nm->str.empty()) return why = "GameBancParam " + banc + ": no FtxbName", true;
+    if (!mn || !mx || !sz) return why = "GameBancParam " + banc + ": HeightMapParam incomplete", false;
+    const float x0 = num_of(mn->get("X"), 0), z0 = num_of(mn->get("Z"), 0), x1 = num_of(mx->get("X"), 0), z1 = num_of(mx->get("Z"), 0);
+    float y0 = num_of(mn->get("Y"), 0), y1 = num_of(mx->get("Y"), 0);
+    int i = 0;
+    if (const BymlNode* ml = h->get("MultiLayeredMapHeight"); ml && !ml->items.empty()) {
+        if (layer < 0 || layer >= (int)ml->items.size()) return why = "GameBancParam " + banc + ": no MultiLayeredMapHeight entry " + std::to_string(layer), false;
+        i = layer;
+        y0 = num_of(ml->items[i].get("X"), 0), y1 = num_of(ml->items[i].get("Y"), 0);
+    }
+    const float v[8] = {x0, z0, y0, (float)sz->num, 1.0f / (x1 - x0), 1.0f / (z1 - z0), y1 - y0, (float)(i << 2)};
+    std::memcpy(out, v, sizeof v);
+    return true;
+}
+
 const std::vector<uint8_t>* Foliage::block(Src s) const {
     switch (s) {
     case Src::TurfParam: return &turf_params;

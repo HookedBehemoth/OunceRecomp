@@ -283,6 +283,13 @@ private:
     int fog_vol_id_[kFogVolumes] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
     int fog_src_id_ = -1;
     bool fog_ready_ = false, fog_frame_ = false;
+    bool fog_chain_ = false;
+    // (slice 57: noise generator 2 (fog.md 7c): agl_technique_proc's noise_gradient variation 4 drawn once, slice by slice,
+    // into a 64-layer R8 2D array, then copied into kVolNoise (the game renders into the 3D texture's layers directly))
+    Program fog_noise_prog_;
+    Image fog_noise_rt_;
+    VkImageView fog_noise_rt_view_[64] = {};
+    bool fog_noise_ready_ = false, fog_noise_drawn_ = false;   // (this frame's froxel chain ran before the colour pass: set A is view slots 11 / 2 / 27)
     std::string fog_why_;
     // (slice 54: the DrawPass 3 vfx (set_vfx): per draw its program, its textures' pool ids and samplers, its mesh's place
     // in vfx_mesh_ (positions, uvs, indices))

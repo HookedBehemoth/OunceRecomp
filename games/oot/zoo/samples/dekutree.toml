@@ -41,3 +41,11 @@ sun_travel = [0.0, -1.0, 1.6292068494294654e-07]   # env m5 (0x170): the main li
 exposure_value = 2.880000120538297   # -log2(env 0x380): the palette's ExposureValue (palette-chain.md)
 exposure_value_adapted = 2.880000114440918   # env 0x38c: EV' after the scene's adaptation
 sun_fixed = true   # the WorldParam's fixed light (sun-direction.md): the captured m5 is it
+
+[volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
+clock = 18.985715866088867   # +0x188: fog+0xc88, the sum of the frame times
+frame = 1134   # +0x1c4: fog+0xc8c, the fog's frame counter
+wind = [15.925127983093262, 0.0, 4.2741875648498535]   # +0x1f0: fog+0x1198, the sum of dt x wind speed x wind direction
+z_power = 1.0   # +0x18c: fog+0x11a8, the dynamic slice power (or the WorldParam ConstantZPow)
+z_power_last = 1.0   # +0x1ac: fog+0x11ac, the previous frame's
+height_map_layer = 1   # +0x1ec / 4: the multi-layer height map's entry (the player's height picks it)
