@@ -233,6 +233,26 @@ bool Device::run(const std::function<void(VkCommandBuffer)>& fn) {
     return ok;
 }
 
+bool Device::run_or_drop(const std::function<bool(VkCommandBuffer)>& fn) {
+    VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool_, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1};
+    VkCommandBuffer cb;
+    if (vkAllocateCommandBuffers(device, &ai, &cb) != VK_SUCCESS) return false;
+    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cb, &bi);
+    const bool submit = fn(cb);
+    vkEndCommandBuffer(cb);
+    bool ok = false;
+    if (submit) {
+        VkSubmitInfo si{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        si.commandBufferCount = 1, si.pCommandBuffers = &cb;
+        ok = vkQueueSubmit(queue, 1, &si, fence_) == VK_SUCCESS && vkWaitForFences(device, 1, &fence_, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
+        vkResetFences(device, 1, &fence_);
+    }
+    vkFreeCommandBuffers(device, pool_, 1, &cb);
+    return ok;
+}
+
 uint64_t Device::allocations() const {
     VmaTotalStatistics st;
     vmaCalculateStatistics(vma, &st);

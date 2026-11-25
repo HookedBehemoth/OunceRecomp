@@ -104,23 +104,24 @@ void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, cons
     std::memcpy(push + sp::FRAGMENT_INPUTS_PUSH_OFFSET, &p.vs.stores, 4);
     const uint64_t win[4] = {window, 0, 0, 0};
     std::memcpy(push + sp::WINDOW_TABLE_PUSH_OFFSET, win, sizeof win);
+    // (every bank is read-only to the programs, so identical bytes share one allocation: c0, c2, c1 and the address
+    // tables too, which keeps a scene of thousands of instances (a whole map) within the arena)
+    std::vector<uint8_t> c0(kBank), c2(kBank), table;
     for (int s = 0; s < 2; s++) {
         const TranslatedStage& ts = s == 0 ? p.vs : p.fs;
         VkDeviceAddress bank_addr[32] = {};
-        Arena::A c0 = arena.alloc(kBank), c2 = arena.alloc(kBank);
-        bank_addr[0] = c0.addr, bank_addr[2] = c2.addr;
-        Arena::A c1 = arena.alloc(std::max<size_t>(ts.c1.size(), 16));
-        std::memcpy(c1.map, ts.c1.data(), ts.c1.size());
-        bank_addr[1] = c1.addr;
+        std::fill(c0.begin(), c0.end(), 0), std::fill(c2.begin(), c2.end(), 0);
         for (const auto& [L, bytes] : sb[s].storage) {
             if (L >= 16) continue;
             Arena::A a = arena.alloc_shared(bytes, bytes.size());
             const uint32_t size = (uint32_t)bytes.size();
-            std::memcpy(c0.map + kSsboTable[s] + 16 * L, &a.guest, 8);
-            std::memcpy(c0.map + kSsboTable[s] + 16 * L + 8, &size, 4);
+            std::memcpy(c0.data() + kSsboTable[s] + 16 * L, &a.guest, 8);
+            std::memcpy(c0.data() + kSsboTable[s] + 16 * L + 8, &size, 4);
         }
         for (const auto& [L, handle] : sb[s].textures)
-            if (0x20 + 8 * L + 4 <= kBank) std::memcpy(c2.map + 0x20 + 8 * L, &handle, 4);
+            if (0x20 + 8 * L + 4 <= kBank) std::memcpy(c2.data() + 0x20 + 8 * L, &handle, 4);
+        bank_addr[0] = arena.alloc_shared(c0, kBank).addr, bank_addr[2] = arena.alloc_shared(c2, kBank).addr;
+        bank_addr[1] = arena.alloc_shared(ts.c1, std::max<size_t>(ts.c1.size(), 16)).addr;
         for (const auto& [bank, bytes] : sb[s].blocks) {
             if (bank >= 32 || bytes.empty()) continue;
             uint32_t used = 0;
@@ -129,15 +130,16 @@ void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, cons
             Arena::A a = arena.alloc_shared(bytes, std::max<size_t>(bytes.size(), used));
             bank_addr[bank] = a.addr;
         }
-        Arena::A table = arena.alloc(8 * std::max<size_t>(ts.cbufs.size(), 1));
+        table.assign(8 * std::max<size_t>(ts.cbufs.size(), 1), 0);
         for (size_t k = 0; k < ts.cbufs.size(); k++) {
             const auto [bank, used] = ts.cbufs[k];
             VkDeviceAddress a = bank < 32 ? bank_addr[bank] : 0;
             if (!a) a = used <= 64 * 1024 ? zero : arena.alloc(used).addr;
-            std::memcpy(table.map + 8 * k, &a, 8);
+            std::memcpy(table.data() + 8 * k, &a, 8);
         }
+        const Arena::A tab = arena.alloc_shared(table, table.size());
         const uint32_t slot = sp::UniformTableSlot(s == 0 ? Shader::Stage::VertexB : Shader::Stage::Fragment);
-        std::memcpy(push + sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * slot, &table.addr, 8);
+        std::memcpy(push + sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * slot, &tab.addr, 8);
     }
 }
 
@@ -858,7 +860,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // is loaded)
     const SunShadow* sun = scene.sun_shadow();
     const bool shadow = sun && shadow_merge_.vs.object && nld_shader_;
-    const bool ok = dev.run([&](VkCommandBuffer cb) {
+    // (recorded, then submitted only when every allocation fitted the arena: an overflowed frame is dropped unsubmitted)
+    auto record = [&](VkCommandBuffer cb) {
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
         shadow_frame_ = false;
         targets_fresh_ = false;
@@ -1155,11 +1158,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                 VK_ACCESS_2_TRANSFER_READ_BIT);
+    };
+    const bool ok = dev.run_or_drop([&](VkCommandBuffer cb) {
+        record(cb);
+        return !arena.full;
     });
     frame_++;
     st.arena_bytes = arena.at, st.arena_shared = arena.saved;
+    if (arena.full) return error = "the frame's arena overflowed (the frame was dropped, not submitted)", false;
     if (!ok) return error = "the frame's submission failed", false;
-    if (arena.full) return error = "the frame's arena overflowed", false;
     if (query_) {
         uint64_t r[3] = {};
         if (vkGetQueryPoolResults(dev.device, query_, 0, 1, sizeof r, r, sizeof r, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) == VK_SUCCESS)

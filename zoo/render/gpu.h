@@ -81,6 +81,9 @@ public:
     void free_image(Image& im);
     /// Records with fn into a one-shot command buffer, submits it and waits
     bool run(const std::function<void(VkCommandBuffer)>& fn);
+    /// The same, but fn's false drops the recorded commands unsubmitted (and run_or_drop returns false): a frame whose
+    /// recording failed (the renderer's arena overflowed) never reaches the GPU
+    bool run_or_drop(const std::function<bool(VkCommandBuffer)>& fn);
     /// Allocations VMA holds now (leak checks)
     uint64_t allocations() const;
 
