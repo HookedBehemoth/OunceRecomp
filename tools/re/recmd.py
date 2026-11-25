@@ -12,6 +12,9 @@ budget (cut with a note). Run through tools/re/re (work/venv's python -I).
     field <offset> [--all]            functions that load, store or add that offset (not sp/fp based), one line each
     fieldname <offset> <name>         a name fn shows at that offset
     asm <addr|label> [n]              raw instructions with their words: for patch sites only
+    dec <addr|label>...               Ghidra's decompiled C, compacted (oot only: work/ghidra's analyzed project): about
+                                      a third of fn's size, no FN_LIMIT. A reading aid: cite addresses from fn / asm,
+                                      and check what a claim rests on there (the decompiler can merge or drop details)
     export                            refresh the lifter's view (work/re/<game>/export, ounce-lift re-export)
 
 There is no default game. The lifter's view (function bodies, jump tables, PLT,
@@ -975,6 +978,147 @@ def cmd_asm(g, args):
     o.done()
 
 
+GHIDRA = "/opt/ghidra/support/analyzeHeadless"
+DEC_TYPES = {"long": "q", "ulong": "q", "undefined8": "q", "longlong": "q", "ulonglong": "q", "int": "w", "uint": "w",
+             "undefined4": "w", "float": "f", "short": "h", "ushort": "h", "undefined2": "h", "byte": "b", "char": "b",
+             "undefined1": "b", "undefined": "b", "bool": "b", "double": "d", "code": "p"}
+
+
+def dec_unscale(text, ptrs):
+    """C's pointer arithmetic on the variables still typed as pointers ({name: (element type, size)}, ReDec's POINTER
+    lines) made byte arithmetic: v[i] -> *(T*)(v + i*S), *v -> *(T*)(v + 0), v + n -> v + n*S, v++ -> v += S. A cast
+    first ((long)v + 8) is already bytes and kept. Returns the text and the names with arithmetic left that this could
+    not convert (checked after: any v + / v - / v[ it did not write): those must be read in fn"""
+    bad = []
+    M = "\x01"   # (marks what this wrote, for the check)
+    lit = r"(-?0x[0-9a-f]+|-?\d+|\w+)\b"
+    for v, (ty, n) in ptrs.items():
+        if n <= 0:
+            bad.append(v)
+            continue
+        letter = DEC_TYPES.get(ty, {1: "b", 2: "h", 4: "w", 8: "q"}.get(n, "?"))
+        sc = lambda e: ("%#x" % (int(e, 0) * n)) if regex.fullmatch(r"-?0x[0-9a-f]+|-?\d+", e) else ("(%s)*%d" % (e, n) if n > 1 else e)
+        pre = r"(?<![\w)])"   # (not after a cast or another name)
+        text = regex.sub(pre + r"%s\[([^\[\]]+)\]" % v, lambda m: "*(%s*)(%s%s+ %s)" % (letter, v, M, sc(m.group(1))), text)
+        text = regex.sub(pre + r"%s ([+-]) " % v + lit, lambda m: "%s%s%s %s" % (v, M, m.group(1), sc(m.group(2))), text)
+        text = regex.sub(pre + r"%s(\+\+|--)" % v, lambda m: "%s%s%s= %d" % (v, M, m.group(1)[0], n), text)
+        text = regex.sub(pre + r"%s ([+-])= " % v + lit, lambda m: "%s%s%s= %s" % (v, M, m.group(1), sc(m.group(2))), text)
+        text = regex.sub(r"(?<![\w)])\*%s\b" % v, "*(%s*)(%s%s+ 0)" % (letter, v, M), text)
+        if regex.search(r"(?<![\w)])\b%s(?: [+-]=? |\[|\+\+|--)" % v, text):
+            bad.append(v)
+    return text.replace(M, " "), bad
+
+
+def dec_compact(g, text):
+    """Ghidra's C made smaller, without changing what it says. The local declarations dropped (a variable keeps Ghidra's
+    type prefix instead: r a former pointer ReDec retyped as long, l long, u unsigned / undefined, i int, f float, b byte, c char, s short, d double, pX a pointer
+    to X, ppX a pointer to one, au a vector; so pl3[2] is the 8-byte word at pl3 + 0x10). A byte-addressed base (a
+    parameter: ReDec types them as long; or an l / u local) as x[o].T for *(T *)(x + o): T q 8 bytes, w 4, h 2, b 1, f
+    float, d double, p code pointer. Other casts kept, shortened. Blank and lone-brace lines dropped, functions and
+    globals by our names, one-space indent"""
+    lines, out, i = text.split("\n"), [], 0
+    while i < len(lines) and lines[i].strip() != "{":
+        out.append(lines[i])
+        i += 1
+    i += 1
+    while i < len(lines) and lines[i].strip() and lines[i].rstrip().endswith(";") and "=" not in lines[i]:
+        i += 1   # (Ghidra's declaration block: up to the first blank line)
+    for l in lines[i:]:
+        if l.strip() in ("", "{"):
+            continue
+        out.append(l)
+    s = "\n".join(out)
+    s = regex.sub(r"\bin_[wx]zr\b", "0", s)   # (the zero register, which Ghidra shows as an input)
+    s = regex.sub(r"\bparam_(\d+)\b", lambda m: "a%d" % (int(m.group(1)) - 1), s)
+    s = regex.sub(r"\b(p{0,3}[a-z]{1,2})Var(\d+)\b", lambda m: "%s%s" % (m.group(1), m.group(2)), s)
+    t = lambda k: DEC_TYPES.get(k, k)
+    byte_base = r"(a\d+|[lur]\d+)"
+    s = regex.sub(r"\*\((\w+) \*+\)\(" + byte_base + r" \+ (0x[0-9a-f]+|\d+)\)",
+                  lambda m: "%s[%s].%s" % (m.group(2), m.group(3), t(m.group(1))), s)
+    s = regex.sub(r"\*\((\w+) \*+\)" + byte_base + r"\b", lambda m: "%s[0].%s" % (m.group(2), t(m.group(1))), s)
+    s = regex.sub(r"\((\w+)( \*+)\)", lambda m: "(%s%s)" % (t(m.group(1)), m.group(2).replace(" ", "")), s)
+    s = regex.sub(r"\((?:long|ulong|longlong|ulonglong|uint|int|undefined[1248]?)\)", "", s)
+    s = regex.sub(r"\b(?:FUN_|func_0x)([0-9a-f]{8,16})\b", lambda m: g.name(int(m.group(1), 16)), s)
+    s = regex.sub(r"\b(?:[a-z]{1,4}Ram|DAT_|PTR_DAT_|PTR_)0*([0-9a-f]{8})\b", lambda m: "g_" + m.group(1), s)
+    s = regex.sub(r"\bLAB_([0-9a-f]{8})\b", r"L\1", s)
+    s = regex.sub(r"^((?:  )+)", lambda m: " " * (len(m.group(1)) // 2), s, flags=regex.M)
+    return s
+
+
+DEC_FLAGS = [
+    ("WARNING", r"/\* WARNING: (.*?) \*/", "the decompiler's warning comment"),
+    ("BADDATA", r"\bhalt_baddata\(\)", "code the decompiler could not decode"),
+    ("UNAFF", r"\bunaff_\w+", "a register read before it is written (a missed argument or callee-saved value)"),
+    ("IN_REG", r"\bin_(?![wx]zr\b)\w+", "a register input not among the parameters (a missed argument)"),
+    ("EXTRAOUT", r"\bextraout_\w+", "a value a callee left in a register (a missed return)"),
+    ("CONCAT", r"\bCONCAT\d+\b|\bSUB\d+\(|\bZEXT\d+\(|\bSEXT\d+\(", "split / joined values the decompiler could not type"),
+    ("GLOBAL_INDEX", r"\(&g_[0-9a-f]{8}\)\[|\bg_[0-9a-f]{8}\[", "an index on a typed global: scaled by its element size, not bytes"),
+    ("SWITCH", r"switchD_|\bjumptable\b", "a switch: check its cases against fn"),
+]
+
+
+def cmd_dec(g, args):
+    """Ghidra's decompiled C of each function, compacted (dec_compact), under a report of everything that could make it
+    wrong: ReDec's ERROR / WARN / POINTER lines, Ghidra's log errors, and the DEC_FLAGS found in the C; one Ghidra run
+    for all of them. Exit status 1 when a function got no C"""
+    import tempfile
+    proj = os.path.join(ROOT, "work", "ghidra")
+    if g.game != "oot" or not os.path.exists(os.path.join(proj, "Hookshot.gpr")):
+        sys.exit("re: dec needs work/ghidra's analyzed project of oot's main (Hookshot.gpr)")
+    addrs = []
+    for t in args:
+        a = g.parse_addr(t)
+        if not g.body(a) and g.func_of(a) is not None:
+            print("// %#x is in %s (+%#x): decompiling that" % (a, g.name(g.func_of(a)), a - g.func_of(a)))
+            a = g.func_of(a)
+        addrs.append(a)
+    failed = False
+    with tempfile.TemporaryDirectory(prefix="redec") as out:
+        cmd = ["flock", os.path.join(proj, "decomp.lock"), GHIDRA, proj, "Hookshot", "-process", "main", "-readOnly",
+               "-noanalysis", "-scriptPath", os.path.join(HERE, "ghidra"), "-postScript", "ReDec.java", out]
+        cmd += ["%08x" % a for a in addrs]
+        r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, GHIDRA_MAXMEM="6G"))
+        log = [l.strip() for l in (r.stdout + r.stderr).splitlines()
+               if regex.search(r"\bERROR\b|Exception|ReDec\.java>", l) and "HeadlessAnalyzer" not in l]
+        if r.returncode != 0:
+            log.append("Ghidra exited with %d" % r.returncode)
+        for a in addrs:
+            cf, rf = os.path.join(out, "%08x.c" % a), os.path.join(out, "%08x.txt" % a)
+            rep = open(rf).read().splitlines() if os.path.exists(rf) else ["ERROR Ghidra wrote no report"]
+            text = open(cf).read() if os.path.exists(cf) else ""
+            print("// %s @ %#x: %d insns; Ghidra's C, compacted. Every offset is a byte offset: x[o].T is the T at x + o"
+                  " (q 8 bytes, w 4, h 2, b 1, f float, d double, p code pointer)" % (g.name(a), a, len(g.body(a))))
+            notes = [l for l in rep if not l.startswith(("ROUNDS", "POINTER"))]
+            for l in log:
+                notes.append("GHIDRA " + l)
+            for key, pat, what in DEC_FLAGS:
+                hits = regex.findall(pat, text)
+                if hits:
+                    shown = sorted(set(h if isinstance(h, str) else h[0] for h in hits))
+                    notes.append("%s x%d: %s: %s" % (key, len(hits), what, ", ".join(shown[:8]) + (" ..." if len(shown) > 8 else "")))
+            ptrs = {}
+            for l in rep:
+                m = regex.match(r"POINTER (\w+) : (.*) (\d+)$", l)
+                if m:
+                    ptrs[m.group(1)] = (m.group(2), int(m.group(3)))
+            text, bad = dec_unscale(text, ptrs)
+            for v in bad:
+                notes.append("UNSCALED %s: pointer arithmetic in element units (%s): read its offsets in fn"
+                             % (regex.sub(r"^(p{0,3}[a-z]{1,2})Var(\d+)$", r"\1\2", v), "%s %d bytes" % ptrs[v]))
+            if notes:
+                print("// re dec CHECK BEFORE TRUSTING (%d):" % len(notes))
+                for l in notes:
+                    print("//   " + l)
+            else:
+                print("// re dec: no warnings, no pointer-typed variables, no unresolved registers")
+            if not text:
+                failed = True
+                continue
+            print(dec_compact(g, text))
+    if failed:
+        sys.exit(1)
+
+
 def cmd_export(g, args):
     print(export(g.dir, g.game, opt(args, "--exefs", None)))
 
@@ -1005,7 +1149,7 @@ def main(argv):
     g = Game(gamedir, exefs)
     cmds = {"fn": cmd_fn, "tree": cmd_tree,
             "fieldname": cmd_fieldname, "callers": cmd_callers, "callees": cmd_callees, "xref": cmd_xref, "field": cmd_field,
-            "asm": cmd_asm}
+            "asm": cmd_asm, "dec": cmd_dec}
     if cmd not in cmds or not args:
         sys.exit(__doc__)
     cmds[cmd](g, args)

@@ -14,7 +14,14 @@ there is no default game.
    question.
 2. Find the code with the one-line commands (each after `re --game <game>`): `re callers <fn>`, `re tree <fn> [--depth N]`, `re xref <string|addr>`,
    `re field <offset>`.
-3. Read the function with `re fn <fn>`: one instruction a line, the blocks marked, and at every call the callee's
+3. Understand the function with `re dec <fn>` (oot): Ghidra's decompiled C, compacted, about a third of `fn`'s size,
+   with no size limit. Every line ends with its lowest instruction address (`@80583f54`); every offset in it is a
+   byte offset (`a0[0x2aa0].w` is the 4-byte word at a0 + 0x2aa0; pointer arithmetic is rewritten as bytes). Read
+   the `CHECK BEFORE TRUSTING` block at its top first: decompiler warnings, missed arguments (IN_REG, UNAFF),
+   untyped splits (CONCAT), switches, a function Ghidra had to create, and UNSCALED variables whose offsets you must
+   read in `fn`. Several functions in one call: `re dec f1 f2 f3` (one Ghidra start, ~10 s).
+4. Cite from `re fn <fn>` or `re asm <addr> <n>`: check the instructions a claim rests on (a gate, an offset, a call's
+   argument) there, since the decompiler can merge or drop details. `re fn`: one instruction a line, the blocks marked, and at every call the callee's
    name and its arguments. The arguments are named from the NVN headers or the SDK symbol's signature when there is
    one, else shown as the registers set since the previous call. Values are constants, `&label`, `"string"`,
    `&pfn_<proc>`, `argN` (the function's own argument, unchanged), `sp+0x..` (a local), `[x19+0x20]` (a value just
@@ -30,7 +37,7 @@ there is no default game.
 
 ## Cost tips
 
-- `re fn` prints the whole function, never a cut; above 6000 instructions it exits with an error instead. Read the
-  callees that matter one by one, bottom-up, rather than paging through disassembly with `re asm`, which is for patch
-  sites only.
+- `re fn` prints the whole function, never a cut; above 6000 instructions it exits with an error instead. Prefer
+  `re dec` to read a function (and its callees: `re dec` takes several at once), then `re asm <addr> <n>` around the
+  lines you cite.
 - Nothing here sends game data anywhere but the session's own model. Do not upload listings elsewhere.

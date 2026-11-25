@@ -15,6 +15,7 @@ games. The project skill `.claude/skills/re` says how to use it.
 | `field <offset> [--all]` | functions that load, store or add that offset |
 | `fieldname <offset> <name>` | a name `fn` shows at that offset |
 | `asm <addr> [n]` | raw instructions with their words, for patch sites |
+| `dec <fn>...` | Ghidra's decompiled C, compacted (oot: `work/ghidra`'s analyzed project, read only; `ghidra/ReDec.java`): byte offsets only, each line's instruction address, and a `CHECK BEFORE TRUSTING` block of everything that could make it wrong |
 | `export` | refresh the lifter's view |
 
 The lifter's view (function bodies, jump tables, PLT, symbols) comes from `ounce-lift re-export` and is cached in
