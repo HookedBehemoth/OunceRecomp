@@ -2,6 +2,7 @@
 #include "renderer.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <unordered_map>
@@ -136,6 +137,69 @@ void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, cons
         const uint32_t slot = sp::UniformTableSlot(s == 0 ? Shader::Stage::VertexB : Shader::Stage::Fragment);
         std::memcpy(push + sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * slot, &table.addr, 8);
     }
+}
+
+/// What a compute dispatch binds (renderer/vk_compute.cpp bank_fill and dispatch_impl): c0's push words, its table
+/// entries by slot (uniform buffers: the guest address and size in c0, which a program may load through as global
+/// memory, and the device address for its address table when it reads the bank c(3 + slot); storage buffers: guest
+/// address and size), texture and image handles by slot
+struct ComputeBinding {
+    const uint8_t* push = nullptr;
+    uint32_t push_bytes = 0;
+    struct Ubo {
+        uint32_t slot;
+        uint64_t guest;
+        uint32_t size;
+        VkDeviceAddress addr;
+    };
+    std::vector<Ubo> ubo;
+    std::vector<std::tuple<uint32_t, uint64_t, uint32_t>> ssbo;
+    std::vector<std::pair<uint32_t, uint32_t>> tex, img;
+};
+/// c0 in the arena (grid, push words, tables, handles: the program's layout), the address table (0: c0, 1: the
+/// program's constants, 3 + slot: the uniform buffer bound there, else zeros) and the push data. false: a slot outside
+/// the program's layout (nothing written) or the arena full
+bool bind_compute(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, const ComputeProgram& p, const ComputeBinding& b,
+                  const uint32_t grid[3], uint8_t* push) {
+    for (const auto& u : b.ubo)
+        if (u.slot >= p.ubo) return false;
+    for (const auto& s : b.ssbo)
+        if (std::get<0>(s) >= p.ssbo) return false;
+    for (const auto& t : b.tex)
+        if (t.first >= p.tex) return false;
+    for (const auto& t : b.img)
+        if (t.first >= p.img) return false;
+    if (b.push_bytes > p.push) return false;
+    Arena::A c0 = arena.alloc(p.bank_bytes);
+    auto put32 = [&](uint32_t off, uint32_t v) {
+        if (off + 4 <= p.bank_bytes) std::memcpy(c0.map + off, &v, 4);
+    };
+    for (int i = 0; i < 3; i++) put32(4 * i, grid[i]);
+    if (0x10 + b.push_bytes <= p.bank_bytes) std::memcpy(c0.map + 0x10, b.push, b.push_bytes);
+    for (const auto& u : b.ubo)
+        put32(p.ubo_at() + 16 * u.slot, (uint32_t)u.guest), put32(p.ubo_at() + 16 * u.slot + 4, (uint32_t)(u.guest >> 32)), put32(p.ubo_at() + 16 * u.slot + 8, u.size);
+    for (const auto& [slot, guest, size] : b.ssbo)
+        put32(p.ssbo_at() + 16 * slot, (uint32_t)guest), put32(p.ssbo_at() + 16 * slot + 4, (uint32_t)(guest >> 32)), put32(p.ssbo_at() + 16 * slot + 8, size);
+    for (const auto& [slot, h] : b.tex) put32(p.tex_at() + 8 * slot, h);
+    for (const auto& [slot, h] : b.img) put32(p.img_at() + 8 * slot, h);
+    Arena::A c1 = arena.alloc(std::max<size_t>(p.cs.c1.size(), 16));
+    std::memcpy(c1.map, p.cs.c1.data(), p.cs.c1.size());
+    Arena::A table = arena.alloc(8 * std::max<size_t>(p.cs.cbufs.size(), 1));
+    for (size_t k = 0; k < p.cs.cbufs.size(); k++) {
+        const auto [bank, used] = p.cs.cbufs[k];
+        VkDeviceAddress a = bank == 0 ? c0.addr : bank == 1 ? c1.addr : 0;
+        for (const auto& u : b.ubo)
+            if (bank == 3 + u.slot && used <= 4096) a = u.addr;   // (the buffers given are 4 KB at least)
+        if (!a) a = used <= 64 * 1024 ? zero : arena.alloc(used).addr;
+        std::memcpy(table.map + 8 * k, &a, 8);
+    }
+    if (arena.full) return false;
+    const float one = 1.0f;
+    std::memcpy(push + sp::RESCALING_LAYOUT_DOWN_FACTOR_OFFSET, &one, 4);
+    const uint64_t win[4] = {window, 0, 0, 0};
+    std::memcpy(push + sp::WINDOW_TABLE_PUSH_OFFSET, win, sizeof win);
+    std::memcpy(push + sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * sp::UniformTableSlot(Shader::Stage::Compute), &table.addr, 8);
+    return true;
 }
 
 /// The fixed-function state, all of it dynamic with shader objects (NVN's +y up: the viewport flipped, which keeps the
@@ -365,6 +429,72 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
                     VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         });
     }
+    {   // (SMAA's targets and buffers (renderer.h); the programs and the area texture in load_post)
+        VkFormatProperties fp{};
+        vkGetPhysicalDeviceFormatProperties(dev.physical, VK_FORMAT_B10G11R11_UFLOAT_PACK32, &fp);
+        const bool out_storage = fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
+        const uint32_t ew = (t.width + 3) / 4, eh = (t.height + 3) / 4;
+        VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        ci.imageType = VK_IMAGE_TYPE_2D, ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+        const VkImageUsageFlags su = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        ci.format = VK_FORMAT_R16G16_UINT, ci.extent = {ew, eh, 1}, ci.usage = su;
+        bool ok = out_storage && dev.make_image(ci, smaa_edges_);
+        ci.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;   // (R32_UINT stored, RGBA8 sampled: NVN's texture view of format 0x0b)
+        ci.format = VK_FORMAT_R32_UINT, ci.extent = {t.width, t.height, 1};
+        ok = ok && dev.make_image(ci, smaa_weights_);
+        ci.flags = 0, ci.format = VK_FORMAT_B10G11R11_UFLOAT_PACK32, ci.usage = su;
+        ok = ok && dev.make_image(ci, smaa_out_);
+        ci.format = VK_FORMAT_R8G8_UNORM, ci.extent = {192, 128, 1}, ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        ok = ok && dev.make_image(ci, smaa_area_);
+        // (s8: ((W*H) >> 3) * 4 bytes as the game's; s9: 16 bytes used, the buffer 4 KB (a uniform read past 16 bytes stays
+        // inside it). Both rounded to whole window granules: map_storage points a granule's every byte at the buffer)
+        const VkDeviceSize granule = 64u << 10;
+        const VkDeviceSize list_bytes = ((VkDeviceSize)t.width * t.height >> 3) * 4;
+        smaa_list_cap_ = (uint32_t)(list_bytes >> 2);
+        ok = ok && dev.make_buffer((list_bytes + granule - 1) / granule * granule, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, false,
+                                   smaa_list_);
+        ok = ok && dev.make_buffer(granule, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                   true, smaa_args_, true);
+        if (ok) {
+            smaa_list_guest_ = pool_.map_storage(smaa_list_), smaa_args_guest_ = pool_.map_storage(smaa_args_);
+            std::memset(smaa_args_.map, 0, smaa_args_.size);
+            const uint32_t init[4] = {0, 0, 1, 1};   // (edge_count, groups_x, groups_y, groups_z)
+            std::memcpy(smaa_args_.map, init, sizeof init);
+            vmaFlushAllocation(dev.vma, smaa_args_.alloc, 0, VK_WHOLE_SIZE);
+            smaa_edges_img_ = pool_.add_storage_image(smaa_edges_.image, VK_FORMAT_R16G16_UINT);
+            smaa_edges_tex_ = pool_.add_image(smaa_edges_.image, VK_FORMAT_R16G16_UINT, 1, 1, {}, false);
+            smaa_weights_img_ = pool_.add_storage_image(smaa_weights_.image, VK_FORMAT_R32_UINT);
+            smaa_weights_tex_ = pool_.add_image(smaa_weights_.image, VK_FORMAT_R8G8B8A8_UNORM, 1, 1, {}, false);
+            smaa_out_img_ = pool_.add_storage_image(smaa_out_.image, VK_FORMAT_B10G11R11_UFLOAT_PACK32);
+            smaa_out_tex_ = pool_.add_image(smaa_out_.image, VK_FORMAT_B10G11R11_UFLOAT_PACK32, 1, 1, {}, false);
+            smaa_area_tex_ = pool_.add_image(smaa_area_.image, VK_FORMAT_R8G8_UNORM, 1, 1, {}, false);
+            ok = smaa_edges_img_ >= 0 && smaa_edges_tex_ >= 0 && smaa_weights_img_ >= 0 && smaa_weights_tex_ >= 0 && smaa_out_img_ >= 0 &&
+                 smaa_out_tex_ >= 0 && smaa_area_tex_ >= 0;
+        }
+        if (!ok) return error = out_storage ? "the SMAA targets" : "the GPU cannot store B10G11R11 (SMAA's output)", false;
+        dev.run([&](VkCommandBuffer cb) {   // (GENERAL from here on, cleared)
+            const VkClearColorValue zero{};
+            const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            for (const Image* im : {&smaa_edges_, &smaa_weights_, &smaa_out_, &smaa_area_}) {
+                barrier(cb, im->image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                vkCmdClearColorImage(cb, im->image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &r);
+                barrier(cb, im->image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+            }
+            vkCmdFillBuffer(cb, smaa_list_.buffer, 0, VK_WHOLE_SIZE, 0);
+            VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_CLEAR_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(cb, &di);
+        });
+        VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};   // (the game's sampler 267: nearest, clamped)
+        si.magFilter = si.minFilter = VK_FILTER_NEAREST, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        nearest_sampler_ = std::max(0, pool_.add_sampler(si));
+    }
     color_id_ = pool_.add_image(color_.image, t.color, 1, 1, {}, false);
     tonemapped_id_ = pool_.add_image(tonemapped_.image, t.tonemapped, 1, 1, {}, false);
     standin_id_ = pool_.add_storage_image(standin_.image, VK_FORMAT_R8G8B8A8_UNORM);
@@ -436,6 +566,105 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         }
         if (!translate_program(*dev_, pool_, vs, fs, float_targets, *w.out, error)) return error = std::string(w.program) + ": " + error, false;
     }
+    return load_smaa(assets, error);
+}
+
+bool Renderer::load_smaa(Assets& assets, std::string& error) {
+    // (agl_ndsr_vr.pck, an NDSR (tools/shadercensus/seed.py ndsr_programs): u32 +0x0c the item count, from +0x14 each item
+    // {u32 offset, u32 bytes << 4 | type}; type 6 a compute control section, the item after it (7) its code; type 11 the
+    // area texture's header, type 12 its texels (post-chain.md 16))
+    std::vector<uint8_t> pck;
+    if (!assets.sarc_member("Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_ndsr_vr.pck", pck, error)) return false;
+    auto u32_at = [&](size_t off) {
+        uint32_t v = 0;
+        if (off + 4 <= pck.size()) std::memcpy(&v, pck.data() + off, 4);
+        return v;
+    };
+    if (pck.size() < 0x14 || std::memcmp(pck.data(), "NDSR", 4) != 0) return error = "agl_ndsr_vr.pck: not an NDSR", false;
+    const uint32_t n = u32_at(0x0c);
+    if (n > 4096 || 0x14 + 8ull * n > pck.size()) return error = "agl_ndsr_vr.pck: its item table", false;
+    struct Item {
+        uint32_t off, bytes, type;
+    };
+    std::vector<Item> items(n);
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t o = u32_at(0x14 + 8 * i), w = u32_at(0x18 + 8 * i);
+        items[i] = {o, w >> 4, w & 15};
+        if ((uint64_t)o + (w >> 4) > pck.size()) return error = "agl_ndsr_vr.pck: an item past the file", false;
+    }
+    // (the three programs by their code keys, the frame's: edges 26fe0c70, blend weights 685adb41, neighbourhood e7a39928)
+    static const uint64_t kKeys[kSmaaPrograms] = {0x26fe0c70ab9fc547ull, 0x685adb41edc19de7ull, 0xe7a39928abb96f60ull};
+    for (int k = 0; k < kSmaaPrograms; k++) {
+        bool found = false;
+        for (uint32_t i = 0; i + 1 < n && !found; i++) {
+            if (items[i].type != 6 || items[i + 1].type != 7 || items[i].bytes < 0xd8) continue;
+            StageBinary sb;
+            sb.nvn_stage = 5;
+            sb.control = pck.data() + items[i].off, sb.control_size = items[i].bytes;
+            sb.code = pck.data() + items[i + 1].off, sb.code_size = items[i + 1].bytes;
+            if (stage_key(sb) != kKeys[k]) continue;
+            found = true;
+            // (the integer handles: the edges (RG16_UINT, i0 and t4) and the weights as stored (R32_UINT, i1); t3, t5 (the
+            // weights read as RGBA8), t6 and i2 are float ones)
+            ComputeProgram& p = smaa_[k];
+            const auto integer = [&p](uint64_t key) {
+                const bool image = key >> 63 & 1;
+                const uint32_t off = (uint32_t)key;
+                if ((key >> 32 & 0x7fffffffu) != 0) return false;
+                if (image) return off >= p.img_at() && (off - p.img_at()) / 8 <= 1;
+                return off >= p.tex_at() && (off - p.tex_at()) / 8 == 4;
+            };
+            if (!translate_compute(*dev_, pool_, sb, p, error, integer)) return error = "SMAA " + std::to_string(k) + ": " + error, false;
+            for (uint64_t key : p.mixed)
+                std::printf("    note: SMAA program %016llx: c0+%#x (%s) used both ways, taken as %s\n", (unsigned long long)kKeys[k], (uint32_t)key,
+                            key >> 63 ? "image" : "texture", integer(key) ? "integer" : "float");
+        }
+        if (!found) return error = "agl_ndsr_vr.pck: no SMAA program " + std::to_string(k), false;
+    }
+    // (the layouts the bindings below write into: post-chain.md 16's slots must exist, the push words cover 0x74 bytes)
+    const ComputeProgram &e = smaa_[kSmaaEdges], &w = smaa_[kSmaaWeights], &b = smaa_[kSmaaBlend];
+    if (e.tex < 4 || e.img < 1 || e.ssbo < 10 || w.ubo < 11 || w.ssbo < 9 || w.tex < 7 || w.img < 2 || b.tex < 6 || b.img < 3 || e.push < 0x74 ||
+        w.push < 0x74 || b.push < 0x74)
+        return error = "the SMAA programs' c0 layouts are not the frame's", false;
+    // (the area texture: header {u16 192, u16 128, u16 0x0302, u16 0, u32 NVN format 0xd (RG8)}, then 0xc000 texel bytes
+    // block-linear: GOBs of 64 bytes x 8 rows (runtime/nvn_layout.c's bit order: x bit 5 -> 256, y bit 2 -> 128, x bit 4
+    // -> 64, y bit 1 -> 32, y bit 0 -> 16), blocks 16 GOBs high (one block row). Checked: that order and height give
+    // SMAA's area texture (the 4x4 orthogonal 32x32 tiles, the diagonal 16x16 ones beside them); others give stripes)
+    const Item* head = nullptr;
+    const Item* texels = nullptr;
+    for (const Item& it : items)
+        if (it.type == 11 && !head) head = &it;
+        else if (it.type == 12 && !texels) texels = &it;
+    if (!head || !texels || head->bytes < 12 || texels->bytes < 0xc000) return error = "agl_ndsr_vr.pck: no area texture", false;
+    uint16_t hw[4];
+    std::memcpy(hw, pck.data() + head->off, 8);
+    if (hw[0] != 192 || hw[1] != 128 || hw[2] != 0x0302 || u32_at(head->off + 8) != 0xd) return error = "agl_ndsr_vr.pck: the area texture is not 192x128 RG8", false;
+    constexpr uint32_t W = 192, H = 128, WB = W * 2, kBh = 16;
+    std::vector<uint8_t> lin(WB * H);
+    const uint8_t* src = pck.data() + texels->off;
+    for (uint32_t y = 0; y < H; y++)
+        for (uint32_t x = 0; x < WB; x++) {
+            const uint32_t off = (y / (8 * kBh)) * (WB / 64) * 512 * kBh + (x / 64) * 512 * kBh + ((y / 8) % kBh) * 512 + ((y & 7) >> 2) * 128 +
+                                 ((y & 3) >> 1) * 32 + (y & 1) * 16 + ((x & 63) >> 5) * 256 + ((x & 31) >> 4) * 64 + (x & 15);
+            lin[y * WB + x] = src[off];
+        }
+    Buffer staging;
+    if (!dev_->make_buffer(lin.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging)) return error = "the area texture's staging", false;
+    std::memcpy(staging.map, lin.data(), lin.size());
+    vmaFlushAllocation(dev_->vma, staging.alloc, 0, VK_WHOLE_SIZE);
+    const bool ok = dev_->run([&](VkCommandBuffer cb) {
+        barrier(cb, smaa_area_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkBufferImageCopy c{};
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageExtent = {W, H, 1};
+        vkCmdCopyBufferToImage(cb, staging.buffer, smaa_area_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        barrier(cb, smaa_area_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COPY_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    });
+    dev_->free_buffer(staging);
+    if (!ok) return error = "the area texture's upload", false;
+    smaa_ready_ = true;
     return true;
 }
 
@@ -447,6 +676,13 @@ void Renderer::destroy() {
     destroy_program(*dev_, post_tonemap_), destroy_program(*dev_, post_present_);
     for (Program& p : post_bloom_) destroy_program(*dev_, p);
     for (Program& p : post_dof_) destroy_program(*dev_, p);
+    for (ComputeProgram& p : smaa_) destroy_compute(*dev_, p);
+    for (int id : {smaa_edges_img_, smaa_edges_tex_, smaa_weights_img_, smaa_weights_tex_, smaa_out_img_, smaa_out_tex_, smaa_area_tex_})
+        if (id >= 0) pool_.remove_image(id);
+    for (Image* im : {&smaa_edges_, &smaa_weights_, &smaa_out_, &smaa_area_}) dev_->free_image(*im);
+    if (smaa_list_.buffer) pool_.unmap_storage(smaa_list_guest_, smaa_list_.size);
+    if (smaa_args_.buffer) pool_.unmap_storage(smaa_args_guest_, smaa_args_.size);
+    dev_->free_buffer(smaa_list_), dev_->free_buffer(smaa_args_);
     pool_.remove_image(dof_id_), pool_.remove_image(depth_id_);
     if (dof_view_) vkDestroyImageView(dev_->device, dof_view_, nullptr);
     dev_->free_image(dof_);
@@ -705,53 +941,84 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
     if (!post_tonemap_.vs.object || !post_present_.vs.object) return error = "the post programs are not loaded (load_post)", false;
     Device& dev = *dev_;
     Arena arena{arena_, arena_guest_};
-    const bool ok = dev.run([&](VkCommandBuffer cb) {
-        Arena::A zero = arena.alloc(64 * 1024);
-        VertexFetch fetch[16];
-        quad_fetch(fetch);
-        // (one full-screen pass of a post program into `view`, of w x h (0: the frame's size); add: blend ONE + dst x
-        // CONSTANT_COLOR (1, 1, 1, 1) onto what the target holds (in GENERAL), RGB only (the bloom's upsample), else the
-        // target's contents are discarded)
-        auto pass = [&](VkImage target, VkImageView view, const Program& p, const StageBinding sb[2], uint32_t w = 0, uint32_t h = 0,
-                        bool add = false) {
-            w = w ? w : t_.width, h = h ? h : t_.height;
-            barrier(cb, target, VK_IMAGE_ASPECT_COLOR_BIT, add ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED,
-                    VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, add ? VK_ACCESS_2_SHADER_SAMPLED_READ_BIT : 0,
-                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
-            VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-            ca.imageView = view, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-            ca.loadOp = add ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-            VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
-            ri.renderArea = {{0, 0}, {w, h}};
-            ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca;
-            vkCmdBeginRendering(cb, &ri);
-            pool_.bind(cb);
-            fixed_state(cb, dev, w, h);
-            if (add) {
-                const VkBool32 on = VK_TRUE;
-                const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_OP_ADD,
-                                                 VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_OP_ADD};
-                const VkColorComponentFlags rgb = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
-                const float one[4] = {1, 1, 1, 1};
-                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
-                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
-                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &rgb);
-                vkCmdSetBlendConstants(cb, one);
-            }
-            uint8_t push[kPushBytes] = {};
-            bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
-            if (arena.full) { vkCmdEndRendering(cb); return; }   // (not drawn: present fails)
-            vertex_input_and_program(cb, dev, p, fetch, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
-            pool_.push(cb, push, kPushBytes);
-            vkCmdDraw(cb, 6, 1, 0, 0);
-            vkCmdEndRendering(cb);
-        };
-        // (a target just drawn, read by the next pass)
-        auto to_read = [&](VkImage im) {
-            barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-        };
+    // (two submissions: the post passes up to SMAA's edge pass, then (its counter checked on the CPU) the rest. cb: the
+    // one being recorded, which the helpers below use)
+    VkCommandBuffer cb = VK_NULL_HANDLE;
+    const bool smaa = tm.smaa && smaa_ready_;
+    smaa_count_ = smaa_groups_ = 0;
+    Arena::A zero = arena.alloc(64 * 1024);
+    VertexFetch fetch[16];
+    quad_fetch(fetch);
+    // (one full-screen pass of a post program into `view`, of w x h (0: the frame's size); add: blend ONE + dst x
+    // CONSTANT_COLOR (1, 1, 1, 1) onto what the target holds (in GENERAL), RGB only (the bloom's upsample), else the
+    // target's contents are discarded)
+    auto pass = [&](VkImage target, VkImageView view, const Program& p, const StageBinding sb[2], uint32_t w = 0, uint32_t h = 0,
+                    bool add = false) {
+        w = w ? w : t_.width, h = h ? h : t_.height;
+        barrier(cb, target, VK_IMAGE_ASPECT_COLOR_BIT, add ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, add ? VK_ACCESS_2_SHADER_SAMPLED_READ_BIT : 0,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+        VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        ca.imageView = view, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        ca.loadOp = add ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_DONT_CARE, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        ri.renderArea = {{0, 0}, {w, h}};
+        ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca;
+        vkCmdBeginRendering(cb, &ri);
+        pool_.bind(cb);
+        fixed_state(cb, dev, w, h);
+        if (add) {
+            const VkBool32 on = VK_TRUE;
+            const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_OP_ADD,
+                                             VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_CONSTANT_COLOR, VK_BLEND_OP_ADD};
+            const VkColorComponentFlags rgb = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+            const float one[4] = {1, 1, 1, 1};
+            dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
+            dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
+            dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &rgb);
+            vkCmdSetBlendConstants(cb, one);
+        }
+        uint8_t push[kPushBytes] = {};
+        bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
+        if (arena.full) { vkCmdEndRendering(cb); return; }   // (not drawn: present fails)
+        vertex_input_and_program(cb, dev, p, fetch, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+        pool_.push(cb, push, kPushBytes);
+        vkCmdDraw(cb, 6, 1, 0, 0);
+        vkCmdEndRendering(cb);
+    };
+    // (a target just drawn, read by the next pass)
+    auto to_read = [&](VkImage im) {
+        barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    };
+    // (SMAA's push constants (c0 + 0x10, post-chain.md 16, smaa_ndsr_blend_dispatch): the input, edges and weights sizes
+    // and their inverses, the UV clamp of the whole frame, the output's quantisation mask (B10G11R11, NVN 0x3f: {0xffff,
+    // 0xffff, 0x1ffff, 0}), offset (0, 0), size - 1, sub-offset (0, 0), the edge list's capacity in u32)
+    uint8_t smaa_push[0x74] = {};
+    {
+        const float W = (float)t_.width, H = (float)t_.height, EW = (float)((t_.width + 3) / 4), EH = (float)((t_.height + 3) / 4);
+        const float f[16] = {1 / W, 1 / H, W, H, 1 / EW, 1 / EH, EW, EH, 1 / W, 1 / H, W, H, 0.5f / W, 0.5f / H, (W - 0.5f) / W, (H - 0.5f) / H};
+        std::memcpy(smaa_push, f, sizeof f);
+        const uint32_t q[4] = {0xffff, 0xffff, 0x1ffff, 0};
+        std::memcpy(smaa_push + 0x40, q, sizeof q);
+        const int32_t i[6] = {0, 0, (int32_t)t_.width - 1, (int32_t)t_.height - 1, 0, 0};
+        std::memcpy(smaa_push + 0x50, i, sizeof i);
+        std::memcpy(smaa_push + 0x68, &smaa_list_cap_, 4);
+    }
+    bool dispatched = true;   // (false: a dispatch's bindings fell outside its layout, or the arena filled: not recorded)
+    auto dispatch = [&](const ComputeProgram& p, const ComputeBinding& b, const uint32_t grid[3]) {
+        uint8_t push[kPushBytes] = {};
+        if (!bind_compute(arena, zero.addr, pool_.window_table(), p, b, grid, push)) return dispatched = false;
+        pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+        const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        dev.vkCmdBindShadersEXT(cb, 1, &stage, &p.cs.object);
+        pool_.push(cb, push, kPushBytes);
+        vkCmdDispatch(cb, grid[0], grid[1], grid[2]);
+        return true;
+    };
+    bool ok = dev.run([&](VkCommandBuffer cmd) {
+        cb = cmd;
         // (the depth of field, post-chain.md 8-9, before the bloom. Each pass's RegisterUBO (c3 of both stages) as
         // blocks2_sage captured it (C, 1920x1080), the frame-size and camera members computed)
         if (tm.dof && post_dof_[kDofMipmap].vs.object && post_dof_[kDofFinal].vs.object) {
@@ -886,8 +1153,103 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
                           {1, Pool::handle(bloom ? bloom_id_[1] : neutral_id_[(int)Neutral::Black], (uint32_t)clamp_sampler_)}};
         pass(tonemapped_.image, tonemapped_view_, post_tonemap_, tb);
         barrier(cb, tonemapped_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        // (SMAA's clears and edge pass (post-chain.md 16): edges and weights zeroed (pass_texture_clear), then 26fe0c70 over
+        // 32x24-pixel tiles: t3 the tonemapped image (linear, clamped), i0 the edges, s8 the edge list, s9 the counter)
+        if (smaa) {
+            const VkClearColorValue zero_c{};
+            const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            for (const Image* im : {&smaa_edges_, &smaa_weights_}) {
+                barrier(cb, im->image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                        VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                vkCmdClearColorImage(cb, im->image, VK_IMAGE_LAYOUT_GENERAL, &zero_c, 1, &r);
+                barrier(cb, im->image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                        VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            }
+            ComputeBinding b;
+            b.push = smaa_push, b.push_bytes = sizeof smaa_push;
+            b.tex = {{3, Pool::handle(tonemapped_id_, (uint32_t)clamp_sampler_)}};
+            b.img = {{0, (uint32_t)smaa_edges_img_}};
+            b.ssbo = {{8, smaa_list_guest_, smaa_list_cap_ * 4}, {9, smaa_args_guest_, 16}};
+            const uint32_t grid[3] = {(t_.width + 31) / 32, (t_.height + 23) / 24, 1};
+            if (!dispatch(smaa_[kSmaaEdges], b, grid)) return;
+            // (the counter to the host, checked before the weight pass is recorded)
+            VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(cb, &di);
+        }
+    });
+    if (!ok) return error = "the present's submission failed", false;
+    if (arena.full || !dispatched) return error = arena.full ? "the present's arena overflowed" : "an SMAA dispatch's bindings outside its layout", false;
+    // (s9 as the edge pass left it: {edge_count, groups_x, groups_y, groups_z}. The weight pass is dispatched with these
+    // groups (the game: indirect from s9 + 4) only when they are in bounds: the count within the edge list, the groups
+    // what the count needs at most, y and z 1. Otherwise s9 is reset to {0, 0, 1, 1} and the frame fails)
+    uint32_t args[4] = {};
+    if (smaa) {
+        vmaInvalidateAllocation(dev.vma, smaa_args_.alloc, 0, 16);
+        std::memcpy(args, smaa_args_.map, 16);
+        const ComputeProgram& wp = smaa_[kSmaaWeights];
+        const uint64_t lanes = (uint64_t)std::max(1u, wp.local[0]) * std::max(1u, wp.local[1]) * std::max(1u, wp.local[2]);
+        const uint64_t max_groups = (smaa_list_cap_ + lanes - 1) / lanes;
+        smaa_count_ = args[0], smaa_groups_ = args[1];
+        if (args[0] > smaa_list_cap_ || args[1] > max_groups || args[2] != 1 || args[3] != 1) {
+            const uint32_t init[4] = {0, 0, 1, 1};
+            std::memcpy(smaa_args_.map, init, sizeof init);
+            vmaFlushAllocation(dev.vma, smaa_args_.alloc, 0, 16);
+            char b[200];
+            std::snprintf(b, sizeof b, "SMAA's edge pass left s9 = {%u, %u, %u, %u} (capacity %u, at most %llu groups): weight pass not run", args[0], args[1],
+                          args[2], args[3], smaa_list_cap_, (unsigned long long)max_groups);
+            return error = b, false;
+        }
+    }
+    ok = dev.run([&](VkCommandBuffer cmd) {
+        cb = cmd;
+        // (SMAA's weight pass (685adb41: t4 the edges (nearest), t6 the area texture (linear), s8 the list, u10 = s9, i1 the
+        // weights as R32_UINT) over the checked groups, then the neighbourhood pass (e7a39928 over 16x16-pixel tiles: t3 the
+        // tonemapped image, t5 the weights read as RGBA8 (nearest), i2 the output), then s9's first 8 bytes cleared
+        // (nvnCommandBufferClearBuffer after the pass): {0, 0, 1, 1} for the next frame)
+        if (smaa) {
+            VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+            mb.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_UNIFORM_READ_BIT;
+            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(cb, &di);
+            ComputeBinding w;
+            w.push = smaa_push, w.push_bytes = sizeof smaa_push;
+            w.tex = {{4, Pool::handle(smaa_edges_tex_, (uint32_t)nearest_sampler_)}, {6, Pool::handle(smaa_area_tex_, (uint32_t)clamp_sampler_)}};
+            w.img = {{1, (uint32_t)smaa_weights_img_}};
+            w.ssbo = {{8, smaa_list_guest_, smaa_list_cap_ * 4}};
+            w.ubo = {{10, smaa_args_guest_, 16, smaa_args_.address}};
+            const uint32_t wgrid[3] = {args[1], 1, 1};
+            if (args[1] && !dispatch(smaa_[kSmaaWeights], w, wgrid)) return;
+            vkCmdPipelineBarrier2(cb, &di);
+            ComputeBinding n;
+            n.push = smaa_push, n.push_bytes = sizeof smaa_push;
+            n.tex = {{3, Pool::handle(tonemapped_id_, (uint32_t)clamp_sampler_)}, {5, Pool::handle(smaa_weights_tex_, (uint32_t)nearest_sampler_)}};
+            n.img = {{2, (uint32_t)smaa_out_img_}};
+            barrier(cb, smaa_out_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            const uint32_t ngrid[3] = {(t_.width + 15) / 16, (t_.height + 15) / 16, 1};
+            if (!dispatch(smaa_[kSmaaBlend], n, ngrid)) return;
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+            mb.srcAccessMask = VK_ACCESS_2_UNIFORM_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_CLEAR_BIT, mb.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            vkCmdPipelineBarrier2(cb, &di);
+            vkCmdFillBuffer(cb, smaa_args_.buffer, 0, 8, 0);
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_CLEAR_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_HOST_BIT;
+            mb.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_HOST_READ_BIT;
+            vkCmdPipelineBarrier2(cb, &di);
+            barrier(cb, smaa_out_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        }
         // (the present copy, agl_common's texture: its vertex stage's c3 RegisterUBO with uProjViewWorld's rows at +0x20
         // (C, from its code): x2 for the +-0.5 quad; uTexture at sampler location 0)
         std::vector<uint8_t> reg(0x60, 0);
@@ -895,7 +1257,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
         std::memcpy(reg.data() + 0x20, m, sizeof m);
         StageBinding pb[2];
         pb[0].blocks.emplace_back(3, reg);
-        pb[1].textures = {{0, Pool::handle(tonemapped_id_, (uint32_t)clamp_sampler_)}};
+        pb[1].textures = {{0, Pool::handle(smaa ? smaa_out_tex_ : tonemapped_id_, (uint32_t)clamp_sampler_)}};   // (#649, or no AA)
         pass(present_.image, present_view_, post_present_, pb);
         barrier(cb, present_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
@@ -936,7 +1298,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
         vkCmdPipelineBarrier2(cb, &di);
     });
     if (!ok) return error = "the present's submission failed", false;
-    if (arena.full) return error = "the present's arena overflowed", false;
+    if (arena.full || !dispatched) return error = arena.full ? "the present's arena overflowed" : "an SMAA dispatch's bindings outside its layout", false;
     for (Buffer* b : {&readback_, &depth_readback_, &standin_readback_}) vmaInvalidateAllocation(dev.vma, b->alloc, 0, VK_WHOLE_SIZE);
     const size_t n = (size_t)t_.width * t_.height;
     out.rgba.assign(readback_.map, readback_.map + n * 4);
@@ -955,9 +1317,9 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
 }
 
 bool Renderer::read_post(int which, PostImage& out, std::string& error) {
-    if (which < 0 || which > 5) return error = "read_post: no such target", false;
-    const Image& im = which == 0 ? color_ : bloom_[which - 1];
-    const uint32_t texel = which == 0 ? 8 : 4;   // (RGBA16F; B10G11R11)
+    if (which < 0 || which > 8) return error = "read_post: no such target", false;
+    const Image& im = which == 0 ? color_ : which <= 5 ? bloom_[which - 1] : which == 6 ? smaa_edges_ : which == 7 ? smaa_weights_ : smaa_out_;
+    const uint32_t texel = which == 0 ? 8 : 4;   // (RGBA16F; B10G11R11, RG16_UINT, R32_UINT)
     Device& dev = *dev_;
     Buffer buf;
     if (!dev.make_buffer((VkDeviceSize)im.width * im.height * texel, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))

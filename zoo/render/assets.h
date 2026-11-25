@@ -26,6 +26,8 @@ public:
     const Bfsha* archive(const std::string& name, std::string& error);
     /// An agl shader archive inside a SARC under the romfs (parsed on first use and kept)
     const Sharcb* sharcb(const std::string& sarc_rel, const std::string& member, std::string& error);
+    /// A member of a SARC under the romfs, its bytes (e.g. agl_resource's agl_ndsr_vr.pck)
+    bool sarc_member(const std::string& sarc_rel, const std::string& member, std::vector<uint8_t>& out, std::string& error) const;
     /// A BFRES under the romfs, parsed
     bool bfres(const std::string& rel, Bfres& out, std::string& error) const;
 

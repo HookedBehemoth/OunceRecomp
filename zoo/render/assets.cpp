@@ -101,6 +101,20 @@ const Sharcb* Assets::sharcb(const std::string& sarc_rel, const std::string& mem
     return error = sarc_rel + ": no member " + member, nullptr;
 }
 
+bool Assets::sarc_member(const std::string& sarc_rel, const std::string& member, std::vector<uint8_t>& out, std::string& error) const {
+    std::vector<uint8_t> sarc;
+    std::vector<SarcEntry> es;
+    if (!romfs->read(sarc_rel, sarc, &error)) return false;
+    if (!sarc_entries(sarc, es)) return error = sarc_rel + ": not a SARC", false;
+    for (const SarcEntry& e : es)
+        if (e.name == member || (e.name.size() > member.size() && e.name.compare(e.name.size() - member.size() - 1, std::string::npos, "/" + member) == 0)) {
+            if ((size_t)e.offset + e.size > sarc.size()) return error = member + ": past its SARC", false;
+            out.assign(sarc.begin() + e.offset, sarc.begin() + e.offset + e.size);
+            return true;
+        }
+    return error = sarc_rel + ": no member " + member, false;
+}
+
 bool Assets::bfres(const std::string& rel, Bfres& out, std::string& error) const {
     std::vector<uint8_t> b;
     return romfs->read(rel, b, &error) && out.parse(std::move(b), &ext, error);

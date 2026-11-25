@@ -31,6 +31,12 @@
 #include "shader_recompiler/runtime_info.h"
 #include "translate_stamp.h"
 
+namespace Shader::Optimization {   // (collect_shader_info_pass.cpp: NVN2 compute's storage buffer table, this thread's program)
+extern thread_local u32 g_nvn2_compute_ssbo_base;
+extern thread_local u32 g_nvn2_compute_ssbo_count;
+extern thread_local u32 g_nvn2_compute_layout_end;
+}  // namespace Shader::Optimization
+
 namespace hr {
 
 namespace {
@@ -217,7 +223,7 @@ struct Translation {
     Shader::ObjectPool<Shader::Flow::Block> flow_blocks;
     Shader::IR::Program program;
 };
-std::unique_ptr<Translation> translate(const Device& dev, Env& env) {
+std::unique_ptr<Translation> translate(const Device& dev, Shader::Environment& env) {
     auto t = std::make_unique<Translation>();
     Shader::Ampere::Flow::CFG cfg{env, t->flow_blocks, false};
     t->program = Shader::Ampere::TranslateProgram(t->insts, t->blocks, env, cfg, host_info(dev));
@@ -493,6 +499,138 @@ bool translate_program(Device& dev, const Pool& pool, const StageBinary& vsb, co
         return false;
     }
     return true;
+}
+
+// ---- compute (renderer/vk_compute.cpp parse_code, Env, translate_variant, finish) ----
+namespace {
+struct ComputeCode {
+    uint64_t key = 0;
+    std::vector<u128> code;
+    std::vector<uint8_t> c1;
+    uint32_t local[3] = {}, shared = 0, local_mem = 0;
+    const ComputeProgram* lay = nullptr;
+};
+class ComputeEnv final : public Shader::Environment {
+public:
+    ComputeEnv(const ComputeCode& c, const std::function<bool(uint64_t)>& integer) : nvn{c}, integer{integer} {
+        stage = Shader::Stage::Compute;
+        start_address = 0;
+        is_proprietary_driver = true;
+    }
+    u64 ReadInstruction(u32 address) override { throw Shader::LogicError("a 64-bit instruction read at {:#x}", address); }
+    u128 ReadInstruction128(u32 address) override {
+        if (address % 16 || address / 16 >= nvn.code.size()) throw Shader::RuntimeError("instruction read past the program at {:#x}", address);
+        return nvn.code[address / 16];
+    }
+    u32 ReadCbufValue(u32 index, u32 offset) override {
+        uint32_t v = 0;
+        if (index == 1 && (size_t)offset + 4 <= nvn.c1.size()) std::memcpy(&v, nvn.c1.data() + offset, 4);
+        return v;
+    }
+    Shader::TextureType ReadTextureType(u32) override { return Shader::TextureType::Color2D; }
+    Shader::TexturePixelFormat ReadTexturePixelFormat(u32) override { return Shader::TexturePixelFormat{}; }
+    bool IsTexturePixelFormatInteger(u32) override { return false; }
+    bool IntegerFromUse() const override { return true; }
+    bool IntegerChoice(u64 key) override {   // (the variant of the bound textures; none: the back end's first, all floats)
+        mixed.push_back(key);
+        return integer && integer(key);
+    }
+    std::vector<uint64_t> mixed;
+    u32 ReadViewportTransformState() override { return 1; }
+    u32 TextureBoundBuffer() const override { return 0; }   // (NVN2 compute: c0)
+    u32 LocalMemorySize() const override { return nvn.local_mem; }
+    u32 SharedMemorySize() const override { return nvn.shared; }
+    std::array<u32, 3> WorkgroupSize() const override {
+        return {std::max(1u, nvn.local[0]), std::max(1u, nvn.local[1]), std::max(1u, nvn.local[2])};
+    }
+    bool HasHLEMacroState() const override { return true; }   // (the grid's words: GetReplaceConstBuffer)
+    bool HasNativeInstructions() const override { return true; }
+    bool IsNativeProgram() const override { return true; }
+    bool IsCbufStorageBufferPointer(u32 index, u32 offset) override {
+        const uint32_t base = nvn.lay->ssbo_at();
+        return index == 0 && offset >= base && offset < base + 16 * nvn.lay->ssbo && (offset - base) % 16 == 0;
+    }
+    std::optional<Shader::ReplaceConstant> GetReplaceConstBuffer(u32 bank, u32 offset) override {
+        if (bank != 0) return std::nullopt;
+        switch (offset) {
+        case 0x0: return Shader::ReplaceConstant::NumWorkgroupsX;
+        case 0x4: return Shader::ReplaceConstant::NumWorkgroupsY;
+        case 0x8: return Shader::ReplaceConstant::NumWorkgroupsZ;
+        default: return std::nullopt;
+        }
+    }
+    void Dump(u64, u64) override {}
+
+private:
+    const ComputeCode& nvn;
+    const std::function<bool(uint64_t)>& integer;
+};
+}  // namespace
+
+bool translate_compute(Device& dev, const Pool& pool, const StageBinary& csb, ComputeProgram& out, std::string& error,
+                       const std::function<bool(uint64_t)>& integer) {
+    out = ComputeProgram{};
+    uint32_t end = 0;
+    if (csb.control_size < kControlSize || !control_end(csb.control, &end)) return error = "not an NVN2 control section", false;
+    if (end > csb.code_size) return error = "a code area past its binary", false;
+    const uint8_t* ctl = csb.control;
+    uint32_t len, c1o;
+    uint16_t st;
+    std::memcpy(&len, ctl + 0x38, 4), std::memcpy(&c1o, ctl + 0x40, 4), std::memcpy(&st, ctl + 0x56, 2);
+    if (st != 5) return error = "not a compute stage", false;
+    out.ubo = ctl[0xb1], out.ssbo = ctl[0xb2], out.tex = ctl[0xb3], out.img = ctl[0xb6];
+    out.push = ((uint32_t)ctl[0xa9] * 4 + 15) & ~15u;
+    ComputeCode c;
+    c.lay = &out;
+    c.key = fnv(csb.code, end, fnv(ctl, kControlSize));
+    using Shader::Ampere::Instruction;
+    Shader::Ampere::ProgramCaptureState capture;
+    for (uint32_t i = 0; (i + 1) * sizeof(Instruction) <= len && (i + 1) * sizeof(Instruction) <= end; i++) {
+        Instruction insn;
+        std::memcpy(&insn, csb.code + i * sizeof(Instruction), sizeof insn);
+        c.code.push_back({uint64_t(insn.words[0]) | uint64_t(insn.words[1]) << 32, uint64_t(insn.words[2]) | uint64_t(insn.words[3]) << 32});
+        const auto r = capture.Observe(insn, i);
+        if (r == Shader::Ampere::ProgramCaptureState::Result::InvalidTarget) return error = "a branch target outside the program", false;
+        if (r == Shader::Ampere::ProgramCaptureState::Result::Complete) break;
+    }
+    c.c1.assign(csb.code + c1o, csb.code + end);
+    std::memcpy(c.local, ctl + 0x58, 12);
+    std::memcpy(&c.shared, ctl + 0x64, 4);
+    std::memcpy(&c.local_mem, ctl + 0x68, 4);
+    std::memcpy(out.local, c.local, sizeof out.local);
+    std::vector<uint32_t> spirv;
+    try {
+        ComputeEnv env{c, integer};
+        Shader::Optimization::g_nvn2_compute_ssbo_base = out.ssbo ? out.ssbo_at() : 0;
+        Shader::Optimization::g_nvn2_compute_ssbo_count = out.ssbo ? out.ssbo : 16;
+        Shader::Optimization::g_nvn2_compute_layout_end = 0;   // (no 0x880 pointer table: global memory by address)
+        struct Reset {
+            ~Reset() {
+                Shader::Optimization::g_nvn2_compute_ssbo_base = 0, Shader::Optimization::g_nvn2_compute_ssbo_count = 16;
+                Shader::Optimization::g_nvn2_compute_layout_end = 0;
+            }
+        } reset;
+        auto t = translate(dev, env);
+        Shader::RuntimeInfo rt{};
+        Shader::Backend::Bindings bindings{};
+        spirv = Shader::Backend::SPIRV::EmitSPIRV(make_profile(dev, VK_SHADER_STAGE_COMPUTE_BIT), rt, t->program, bindings);
+        const Shader::Info& info = t->program.info;
+        out.mixed = env.mixed;
+        std::string skip;
+        interface_of(info, out.cs, skip);
+        if (info.uses_cooperative_matrix && skip.empty()) skip = "cooperative matrices";
+        if (!skip.empty()) return error = "cannot be dispatched: " + skip, false;
+        const uint32_t used = info.constant_buffer_used_sizes.empty() ? 0 : info.constant_buffer_used_sizes[0];
+        out.bank_bytes = std::clamp<uint32_t>((std::max(used, out.end()) + 15) & ~15u, 16, 0x1000);
+    } catch (const std::exception& e) {
+        return error = std::string("not translated: ") + e.what(), false;
+    }
+    out.cs.nvn_stage = 5, out.cs.vk_stage = VK_SHADER_STAGE_COMPUTE_BIT, out.cs.key = c.key, out.cs.c1 = c.c1;
+    return make_object(dev, pool, out.cs, spirv, error);
+}
+
+void destroy_compute(Device& dev, ComputeProgram& p) {
+    if (p.cs.object) dev.vkDestroyShaderEXT(dev.device, p.cs.object, nullptr), p.cs.object = VK_NULL_HANDLE;
 }
 
 void destroy_program(Device& dev, Program& p) {

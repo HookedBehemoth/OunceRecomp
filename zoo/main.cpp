@@ -53,6 +53,8 @@ bool g_dump_bloom = false;
 bool g_bake = true;
 // (--no-dof: the depth of field (post-chain.md 8-9) not run, as before slice 13)
 bool g_dof = true;
+// (--no-smaa: SMAA (post-chain.md 16) not run; the present copy reads the tonemap's target, as before slice 15)
+bool g_smaa = true;
 // (--dump-depth, scene mode: the frame's depth as <out>/scene_<name>_depth.f32 (width x height float32, rows from the top
 // as presented): work/handover/tools/game_only_mask.py compares it with the capture's depth)
 bool g_dump_depth = false;
@@ -79,6 +81,7 @@ hr::Tonemap tonemap_of(const hr::BlankScene& s) {
     tm.bloom = g_bloom, tm.bloom_threshold = s.bloom_threshold, tm.bloom_intensity = s.bloom_intensity, tm.bloom_clamp = s.bloom_clamp;
     // (the depth of field's near and far: the camera's (the capture's 0.1 and 25000 with its camera))
     tm.dof = g_dof;
+    tm.smaa = g_smaa;
     if (!s.captured_camera) tm.dof_near = s.camera.near, tm.dof_far = s.camera.far;
     return tm;
 }
@@ -212,7 +215,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -800,6 +803,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     const auto t1 = clk::now();
     for (int f = 0; f < 2 && ok; f++) ok = renderer.render(inst, scene, fs, error, dump && f == 1 ? &recs : nullptr) && renderer.present(tm, shot[f], error);
     const double render_ms = ms_since(t1);
+    if (g_smaa && ok) std::printf("scene %s: SMAA edge list %u entries, weight pass %u groups\n", name.c_str(), renderer.smaa_edges(), renderer.smaa_groups());
     models.clear();
     bake.unload();
     scene.bake_words.clear(), scene.bake_records.clear();
@@ -816,8 +820,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         }
     if (g_dump_bloom) {
         std::filesystem::create_directories(outdir + "/bloom");
-        static const char* const kPost[6] = {"scene", "mask", "level1", "level2", "level3", "level4"};
-        for (int k = 0; k < 6; k++)
+        static const char* const kPost[9] = {"scene", "mask", "level1", "level2", "level3", "level4", "smaa_edges", "smaa_weights", "smaa_out"};
+        for (int k = 0; k < (g_smaa ? 9 : 6); k++)
             if (!write_post(renderer, k, outdir + "/bloom/" + kPost[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
     }
     std::string verdict;
@@ -882,6 +886,7 @@ int main(int argc, char** argv) {
         else if (a == "--dump-bloom") g_dump_bloom = true;
         else if (a == "--no-bake") g_bake = false;
         else if (a == "--no-dof") g_dof = false;
+        else if (a == "--no-smaa") g_smaa = false;
         else if (a == "--dump-depth") g_dump_depth = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {

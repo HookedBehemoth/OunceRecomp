@@ -48,6 +48,9 @@ struct Tonemap {
     // off: the zoo's --no-dof; the camera's near and far planes (its cNearFarParam: the depth to a view distance))
     bool dof = true;
     float dof_near = 0.1f, dof_far = 25000.0f;
+    // (SMAA after the tonemap (post-chain.md 16: agl_ndsr_vr.pck's three computes, edges, blend weights, neighbourhood)
+    // into the B10G11R11 output the present copy reads; off: the copy reads the tonemap's target (the zoo's --no-smaa))
+    bool smaa = true;
 };
 
 /// A post target read back (Renderer::read_post): its Vulkan format and texels as stored
@@ -118,7 +121,11 @@ public:
                 std::vector<DrawRecord>* dump = nullptr);
     /// The last frame through the game's tonemap and present programs into the presented image, read back
     bool present(const Tonemap& tm, Presented& out, std::string& error);
-    /// After present: the scene colour (which 0), the bloom mask (1) or bloom level 1..4 (2..5), read back
+    /// After a present with SMAA: the edge pass's count and the blend-weight pass's grid (s9 as the edge pass left it)
+    uint32_t smaa_edges() const { return smaa_count_; }
+    uint32_t smaa_groups() const { return smaa_groups_; }
+    /// After present: the scene colour (which 0), the bloom mask (1) or bloom level 1..4 (2..5), SMAA's edges (6), blend
+    /// weights (7) or output (8), read back
     bool read_post(int which, PostImage& out, std::string& error);
     const TargetDesc& target() const { return t_; }
 
@@ -160,6 +167,21 @@ private:
     VkImageView bloom_view_[kBloomImages] = {};
     int bloom_id_[kBloomImages] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
     int color_id_ = -1, tonemapped_id_ = -1, standin_id_ = -1, clamp_sampler_ = 0;
+    // (SMAA, post-chain.md 16: the three compute programs; edges (W/4 x H/4 RG16_UINT, i0 / t4), blend weights (W x H
+    // R32_UINT storage, i1, read as RGBA8 at t5), the output #649 (B10G11R11, i2); the area texture (192x128 RG8, t6);
+    // s8 the edge list (W*H/8 u32, rounded to whole window granules) and s9 = u10 the counter and the weight pass's
+    // grid {count, groups_x, 1, 1} (host-visible: checked on the CPU before the weight pass); each with its guest range)
+    enum { kSmaaEdges, kSmaaWeights, kSmaaBlend, kSmaaPrograms };
+    ComputeProgram smaa_[kSmaaPrograms];
+    Image smaa_edges_, smaa_weights_, smaa_out_, smaa_area_;
+    Buffer smaa_list_, smaa_args_;
+    uint64_t smaa_list_guest_ = 0, smaa_args_guest_ = 0;
+    uint32_t smaa_list_cap_ = 0;   // (u32 entries)
+    int smaa_edges_img_ = -1, smaa_edges_tex_ = -1, smaa_weights_img_ = -1, smaa_weights_tex_ = -1, smaa_out_img_ = -1, smaa_out_tex_ = -1;
+    int smaa_area_tex_ = -1, nearest_sampler_ = 0;
+    uint32_t smaa_count_ = 0, smaa_groups_ = 0;
+    bool smaa_ready_ = false;
+    bool load_smaa(Assets& assets, std::string& error);
     bool targets_fresh_ = true;
 };
 

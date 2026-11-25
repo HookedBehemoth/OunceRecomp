@@ -498,19 +498,9 @@ and the WorldParam.
   census.
 - The items' contact sheet (`contact.png`) fills empty cells with the background colour too.
 
-### SMAA (not done)
+### SMAA
 
-The doc and `post_chain.json` do not give enough to run the three NDSR computes safely:
-
-- the compute stages' storage buffers: the dispatches have s0..s3, s8 (`0x10022d30000`, 1 MB) and s9 =
-  `0x66720a00` (16 B, the indirect arguments) bound; which of them each stage reads or writes, and where the edge
-  pass's tile list lives, is not stated;
-- who resets the indirect-arguments counter before the edge pass each frame (no fill or copy is logged);
-- the sampler half of the texture handles at c0+0x148, +0x1f0, +0x200, +0xa8, +0xb8;
-- the area texture's block height (I: 16).
-
-The zoo would also need a compute translation path (the game's `vk_compute.cpp` settings). A wrong storage binding
-in a compute stage is an unchecked GPU write, so this waits for the RE notes.
+Done in slice 15 (below).
 
 ## Slice 10
 
@@ -1009,3 +999,44 @@ Bisecting `--captured-env` found the rock band's lever: env `0x540` and `0x550` 
 The rock wall is 53/41/31 now (game 61/62/69): lighter, still browner than the game. This equals the whole effect of
 `--captured-env` on these regions. Goldens: `scene_zoo_static` re-recorded (`32da9a517bd080ed`); the 11 items are
 unchanged. The previous set is in `work/zoo/goldens_slice13`. `--validate`: 0 errors. Page faults: 16.
+
+## Slice 15: SMAA
+
+`present` now runs the game's SMAA (post-chain.md 16) after the tonemap; `--no-smaa` leaves it out (the present copy
+reads the tonemap's target, exactly the slice 14 frame, `32da9a517bd080ed`).
+
+- **Programs:** `agl_ndsr_vr.pck` from agl_resource's SARC (`Assets::sarc_member`), its type-6/7 items found by code key
+  (26fe0c70 edges, 685adb41 blend weights, e7a39928 neighbourhood) and translated by `translate_compute`
+  (translate.cpp): a copy of renderer/vk_compute.cpp's Env and translate_variant (handles in c0, integer by use, the
+  grid words as NumWorkgroups, storage buffers by c0's table). Handles the code uses both ways are answered by what is
+  bound: integer for the edges (i0, t4) and the weights image (i1), float for the rest.
+- **c0** (`bind_compute`, after vk_compute.cpp bank_fill): grid, the 0x74-byte push block at +0x10, then the uniform
+  table, storage table, texture and image handles at the offsets the control section's counts give. They land on
+  post-chain.md's offsets (t3 c0+0x148, t4 +0x1f0, t6 +0x200, i1 +0x210, t3 +0xa8, t5 +0xb8, i2 +0xd0). A slot outside
+  the layout fails the frame before anything is recorded.
+- **u10 is read through c0, not a bank:** the weight program reads no c13; it loads `edge_count` through the guest
+  address in c0's uniform table entry 10 (global memory via the window table). With a device address there it read
+  the null window (zeros) and wrote no weights.
+- **Targets:** edges W/4 x H/4 RG16_UINT; weights R32_UINT (mutable, sampled as RGBA8); output B10G11R11 as #649; s8
+  W*H/8 u32 and s9 4 KB (16 B used), both rounded to whole 64 KB window granules (map_storage maps a whole granule).
+  s9 starts {0, 0, 1, 1}; after the neighbourhood pass its first 8 bytes are cleared (the game's ClearBuffer).
+- **The weight pass's grid is checked on the CPU:** present is two submissions; after the edge pass s9 is read and the
+  weight pass is dispatched directly with its groups only if count <= capacity, groups <= ceil(capacity / 96), y = z
+  = 1. Otherwise s9 is reset and the frame fails. Sage Room: 190,255 entries, 1,982 groups (= ceil(count / 96)).
+- **Area texture:** 192x128 RG8, block-linear with runtime/nvn_layout.c's GOB bit order and block height 16 (C: the
+  only combination that gives SMAA's area texture, the 4x4 orthogonal 32x32 tiles and the 16x16 diagonal ones; the
+  textbook Tegra order gives row stripes).
+- **Translator fix:** `DefineImages` listed a pool image variable in the entry point's interface a second time
+  (spirv-val: non-unique OpEntryPoint interface) when a program has two storage images of one view type.
+- `--dump-bloom` also writes `smaa_edges.bin`, `smaa_weights.bin`, `smaa_out.bin`.
+
+| | overall (masked) | all | water cube | rock wall | stone floor | marble | gold |
+|---|---|---|---|---|---|---|---|
+| no SMAA | 12.5 | 13.3 | 8.0 | 24.1 | 6.1 | 8.7 | 9.4 |
+| SMAA | **12.3** | 13.1 | 7.9 | 23.9 | 5.8 | 8.7 | 8.7 |
+
+On the 25,222 unmasked pixels SMAA changes by more than 8 (game resolution), the mean error to the game falls from
+64.1 to 48.6. `work/zoo/out/smaa_compare.png`: no SMAA / SMAA / game, the floor inlay. Goldens: all 12 re-recorded
+(`scene_zoo_static` `ebf64694401c3003`); the previous set is `work/zoo/goldens_slice14`. `--validate`: 0 errors.
+Page faults: 16.
+

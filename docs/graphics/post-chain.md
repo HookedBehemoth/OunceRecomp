@@ -389,7 +389,12 @@ transient targets and call `pass_texture_clear` (`f_81503660`) followed by `smaa
 - **The area texture** ships in the pck:
   - a type-11 item at 0x98890 is its header: `u16 192, u16 128, u16 0x0302, u16 0, u32 0xd` (NVN RG8);
   - a type-12 item at 0x400 holds its 0xc000 texel bytes;
-  - the texels are Tegra block-linear: 192x128 RG8 is 384 B x 128 rows = 6 GOBs wide x 16 GOBs tall, and **GOB block height 16 (`bh_log2 = 4`)** gives the standard SMAA 5x5 subpixel ortho/diag distance tables **I** (`0x0302` header word not yet traced to `nvnTextureBuilderSetPackagedTextureLayout`).
+  - the texels are block-linear: 192x128 RG8 is 384 B x 128 rows = 6 GOBs wide x 16 GOBs tall. With the GOB bit order of
+    runtime/nvn_layout.c and **block height 16** they are SMAA's area texture (4x4 orthogonal 32x32 tiles, 4x4 diagonal
+    16x16 tiles beside them) **C** (the zoo, slice 15; other heights and the textbook Tegra bit order give stripes). The
+    `0x0302` header word is not traced to `nvnTextureBuilderSetPackagedTextureLayout`.
+  - the weight pass reads `edge_count` (u10) through c0's uniform-table entry as a global address, not as a bank (its
+    code reads only c0) **C** (zoo slice 15).
 - **No history:** SMAA keeps no state from frame to frame (provided `s9[0..7]` is zeroed before `edges` and `s9[8..15] = {1, 1}`).
 - **For the zoo:** can either run the 3 compute stages with the bindings above or copy the tonemapped image to `#649` (no AA).
 
@@ -436,4 +441,3 @@ The tonemap adds the bloom unscaled: x = (c + b)·k with p = k = 1. The bloom is
 - The VB bytes of the fullscreen triangle.
 - The writers of the star block and of the sun-occlusion c3.
 - Whether the fog TYPE 2 pass really writes in place (its target image is not logged).
-- The deswizzle of the SMAA area texture (block height).
