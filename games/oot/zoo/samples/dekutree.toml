@@ -1,0 +1,42 @@
+# A zoo sample: the game's view of InsideTheDekuTree, for the zoo to render and compare.
+# Made by tools/dump/sample_from_run.py from work/oot/runs/sample_dekutree (game-derived files stay there).
+# Capture: make_chisel_overlay.py work/overlay/sample_dekutree --route newgame --banc InsideTheDekuTree --hour 12:00
+#          ounce run oot --headless --exclusive --seconds 40 --name sample_dekutree --set fs.overlay=$PWD/work/overlay/sample_dekutree
+#          --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500
+base = "InsideTheDekuTree"
+start = ""
+keep = ["*"]
+hour = 12   # the clock set as the map loaded (12:00); the game's clock runs on to the present
+
+[capture]
+run = "sample_dekutree"
+present = 1500   # the dumped present: blockdump, drawlog, texdump at it
+frame = "frame.png"   # the presented frame at that present, 1280x720 (the game renders 1920x1080)
+render_size = [1920, 1080]
+frame_counter = 1499   # camera block m15
+camera_bindings = 799   # draws that bound the main camera block (of 7 distinct 0x3500 blocks)
+banc_files = "InsideTheDekuTree/InsideTheDekuTree"   # romfs Banc/<folder>/<file>_Static / _Dynamic
+env_set = "Dungeon"
+world_param = ["InsideTheDekuTree", "Dungeon"]   # the WorldParam chain, own first
+
+[camera]   # the main view's camera block (gsys_context, c3)
+eye = [0.2161807119846344, 102.30472564697266, 18.275327682495117]
+forward = [-8.728542155722607e-08, 0.0, -1.0]
+up = [-0.0, 1.0, -0.0]
+right = [1.0, 0.0, -8.728542155722607e-08]
+yaw_deg = -179.99999499891373   # atan2(forward.x, forward.z)
+pitch_deg = 0.0
+fovy_deg = 50.00000366810648
+near = 0.10000000149011612
+far = 25000.0
+aspect = 1.7777777910232544
+view = [1.0, 0.0, -8.728542155722607e-08, -0.21617911756038666, -0.0, 1.0, 0.0, -102.30472564697266, 8.728542155722607e-08, 0.0, 1.0, -18.275327682495117]   # 3x4, world to view (m0 +0x00)
+inv_view = [1.0, -0.0, 8.728542155722607e-08, 0.2161807119846344, 0.0, 1.0, -0.0, 102.30472564697266, -8.728542155722607e-08, -0.0, 1.0, 18.275327682495117]   # 3x4, view to world (m0 +0xb0)
+proj = [1.206284999847412, 0.0, 0.0, 0.0, 0.0, 2.1445066928863525, 0.0, 0.0, 0.0, 0.0, -1.0000079870224, -0.2000007927417755, 0.0, 0.0, -1.0, 0.0]   # 4x4 (m0 +0x70)
+view_proj = [1.206284999847412, 0.0, -1.0529109317758412e-07, -0.260773628950119, 0.0, 2.1445066928863525, 0.0, -219.39317321777344, -8.728611788910712e-08, 0.0, -1.0000079870224, 18.07547378540039, -8.728542155722607e-08, 0.0, -1.0, 18.275327682495117]   # 4x4 (m0 +0x30)
+
+[environment]   # the environment block (gsys_environment, c6)
+sun_travel = [0.0, -1.0, 1.6292068494294654e-07]   # env m5 (0x170): the main light's direction of travel
+exposure_value = 2.880000120538297   # -log2(env 0x380): the palette's ExposureValue (palette-chain.md)
+exposure_value_adapted = 2.880000114440918   # env 0x38c: EV' after the scene's adaptation
+sun_fixed = true   # the WorldParam's fixed light (sun-direction.md): the captured m5 is it

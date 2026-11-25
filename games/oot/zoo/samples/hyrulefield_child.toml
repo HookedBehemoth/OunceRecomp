@@ -1,0 +1,42 @@
+# A zoo sample: the game's view of HyruleField_Child, for the zoo to render and compare.
+# Made by tools/dump/sample_from_run.py from work/oot/runs/sample_hyrulefield_child (game-derived files stay there).
+# Capture: make_chisel_overlay.py work/overlay/sample_hyrulefield_child --route newgame --banc HyruleField_Child --start HyruleField_FrontOfMarket --hour 12:00
+#          ounce run oot --headless --exclusive --seconds 40 --name sample_hyrulefield_child --set fs.overlay=$PWD/work/overlay/sample_hyrulefield_child
+#          --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500
+base = "HyruleField_Child"
+start = "HyruleField_FrontOfMarket"
+keep = ["*"]
+hour = 12   # the clock set as the map loaded (12:00); the game's clock runs on to the present
+
+[capture]
+run = "sample_hyrulefield_child"
+present = 1500   # the dumped present: blockdump, drawlog, texdump at it
+frame = "frame.png"   # the presented frame at that present, 1280x720 (the game renders 1920x1080)
+render_size = [1920, 1080]
+frame_counter = 1499   # camera block m15
+camera_bindings = 3000   # draws that bound the main camera block (of 8 distinct 0x3500 blocks)
+banc_files = "HyruleField/HyruleField_Child"   # romfs Banc/<folder>/<file>_Static / _Dynamic
+env_set = "HyruleField_Child"
+world_param = ["HyruleField_Child"]   # the WorldParam chain, own first
+# ConditionEnvTimePalette: BasePalette_Bluesky=MainField_Bluesky_First, BasePalette_Cloudy=MainField_Cloudy, GameDataCondition=HyruleField_ChangeENV
+
+[camera]   # the main view's camera block (gsys_context, c3)
+eye = [-0.0449838861823082, 151.99710083007812, 28.333927154541016]
+forward = [-3.2593277410342125e-07, 0.0, 1.0]
+up = [-0.0, 1.0, 0.0]
+right = [-1.0, 0.0, -3.2593277410342125e-07]
+yaw_deg = -1.867457236111623e-05   # atan2(forward.x, forward.z)
+pitch_deg = 0.0
+fovy_deg = 50.00000366810648
+near = 0.10000000149011612
+far = 25000.0
+aspect = 1.7777777910232544
+view = [-1.0, 0.0, -3.2593277410342125e-07, -0.04497465118765831, 0.0, 1.0, 0.0, -151.99710083007812, 3.2593277410342125e-07, 0.0, -1.0, 28.333927154541016]   # 3x4, world to view (m0 +0x00)
+inv_view = [-1.0, -0.0, 3.2593277410342125e-07, -0.0449838861823082, 0.0, 1.0, -0.0, 151.99710083007812, -3.2593277410342125e-07, 0.0, -1.0, 28.333927154541016]   # 3x4, view to world (m0 +0xb0)
+proj = [1.206284999847412, 0.0, 0.0, 0.0, 0.0, 2.1445066928863525, 0.0, 0.0, 0.0, 0.0, -1.0000079870224, -0.2000007927417755, 0.0, 0.0, -1.0, 0.0]   # 4x4 (m0 +0x70)
+view_proj = [-1.206284999847412, 0.0, -3.9316782363130187e-07, -0.054252248257398605, 0.0, 2.1445066928863525, 0.0, -325.95880126953125, -3.2593538890068885e-07, 0.0, 1.0000079870224, -28.534154891967773, -3.2593277410342125e-07, 0.0, 1.0, -28.333927154541016]   # 4x4 (m0 +0x30)
+
+[environment]   # the environment block (gsys_environment, c6)
+sun_travel = [0.044533926993608475, -0.672731876373291, -0.7385450005531311]   # env m5 (0x170): the main light's direction of travel
+exposure_value = 14.0   # -log2(env 0x380): the palette's ExposureValue (palette-chain.md)
+exposure_value_adapted = 13.988189697265625   # env 0x38c: EV' after the scene's adaptation

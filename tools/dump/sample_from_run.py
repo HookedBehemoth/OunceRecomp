@@ -1,0 +1,251 @@
+"""Describe a captured game run as a zoo sample: the map, the start, the clock, and the camera and sun the game used at
+the dumped present. Game-derived output stays local; the description holds numbers and names only.
+
+usage: work/venv/bin/python -I tools/dump/sample_from_run.py <run> [--out games/oot/zoo/samples/<name>.toml]
+
+<run> is a folder of work/oot/runs (or its name) made by
+    ounce run oot --headless --name <run> --set fs.overlay=<chiseled boot> --set debug.blockdump=P [debug.drawlog=P
+    debug.texdump=P]
+with an overlay from tools/dump/make_chisel_overlay.py --route newgame --banc <map> [--start <name>] [--hour H].
+The run's log gives the overlay and P. The overlay gives the map (FormalSequence FirstBancParam), the start (Opening
+ChangeBanc OverrideTraverseStartPosName) and the clock (OpeningEvent's EventTrigger_SetTime, when --hour patched it).
+The blocks give the camera: the main view's camera block is the 0x3500-byte block bound by the most draws
+(docs/graphics/blocks-camera.md), the environment the 0x4240-byte one (blocks-environment.md). The frame is
+shots/vk_<P>.png (the presented frame at 1280x720); it is copied to <run>/frame.png.
+
+The description is TOML: top-level `base`, `start`, `keep`, `hour` as in an actor zoo (games/oot/zoo/*.toml), then
+[capture], [camera] and [environment] tables. Matrices are row-major, a row per 4 floats (blocks-camera.md m0).
+"""
+import argparse, collections, csv, math, os, re, shutil, struct, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import ainb, evfl, zs, byml_write as B
+
+CAMERA_SIZE, ENV_SIZE = 0x3500, 0x4240
+
+
+def log_setting(log, key):
+    """a `settings: <key> = <value>` line of the run's log (read line by line: logs with a drawlog are large)"""
+    pat = re.compile(r'settings: %s = (.*) \(' % re.escape(key))
+    with open(log, errors='replace') as f:
+        for n, line in enumerate(f):
+            m = pat.search(line)
+            if m:
+                return m.group(1)
+            if n > 400:   # (the settings are at the top)
+                break
+    return None
+
+
+def ainb_input(path, name):
+    if not os.path.exists(path):
+        return None
+    g = ainb.load(open(path, 'rb').read())
+    for n in g['nodes']:
+        for ps in n.get('inputs', {}).values():
+            for p in ps:
+                if p['name'] == name and not p.get('src'):
+                    return p['default']
+    return None
+
+
+def overlay_desc(overlay, romfs):
+    banc = ainb_input(f'{overlay}/Sequence/FormalSequence.root.ainb', 'FirstBancParam')
+    banc = banc.split('/')[-1].split('.')[0] if banc else 'KokiriForest_Child'   # (a new game's own first map)
+    start = ainb_input(f'{overlay}/Sequence/Opening.module.ainb', 'OverrideTraverseStartPosName') or ''
+    hour = None
+    ev = f'{overlay}/Event/EventFlow/OpeningEvent.bfevfl.zs'
+    if os.path.exists(ev):
+        f = evfl.load(zs.decompress(open(ev, 'rb').read()))
+        st = [e for e in f.events if e.get('call', '').endswith('.EventTrigger_SetTime')]
+        if st and f.entries.get('Opening_Introduction', {}).get('main') == st[0]['index']:
+            hour = '%d:%02d' % (st[0]['params']['TimeHour'][1], st[0]['params']['TimeMin'][1])
+    return banc, start, hour
+
+
+def map_info(romfs, banc):
+    """the GameBancParam's world names: EnvSetName, and the WorldParam chain's palette time tables"""
+    out = {}
+    p = f'{romfs}/Banc/GameBancParam/{banc}.game__banc__GameBancParam.bgyml'
+    if not os.path.exists(p):
+        return out
+    g = B.load(open(p, 'rb').read())
+    main = g['Banc']['Main']
+    out['banc_folder'], out['banc_file'] = main.split('/')[-2], main.split('/')[-1].split('.')[0]
+    out['env_set'] = g.get('EnvSetName', '')
+    w = f'{romfs}/WorldMgr/WorldParam/{banc}.game__wm__WorldParam.bgyml'
+    chain, merged = [], {}
+    while w and os.path.exists(w):
+        d = B.load(open(w, 'rb').read())
+        chain.append(os.path.basename(w).split('.')[0])
+        for k, v in d.items():
+            merged.setdefault(k, v)
+        par = d.get('$parent')
+        w = f"{romfs}/WorldMgr/WorldParam/{par.split('/')[-1].split('.')[0]}.game__wm__WorldParam.bgyml" if par else None
+    if chain:
+        out['world_param'] = chain
+        for k in ('BasePalette_Bluesky', 'BasePalette_Cloudy', 'IsSolarMotion', 'IsExistSunMoon', 'MainLightAzimuth',
+                  'MainLightElevation'):
+            if k in merged:
+                out[k] = merged[k].split('/')[-1].split('.')[0] if isinstance(merged[k], str) else merged[k]
+        if 'ConditionEnvTimePalette' in merged:
+            out['ConditionEnvTimePalette'] = [{k: v.split('/')[-1].split('.')[0] for k, v in c.items()}
+                                              for c in merged['ConditionEnvTimePalette']]
+    return out
+
+
+def blocks(run, size):
+    """the block of `size` bound by the most draws: (bytes, number of bindings, distinct addresses)"""
+    rows = list(csv.DictReader(open(f'{run}/blockdump.tsv'), delimiter='\t'))
+    rows = [r for r in rows if r['type'] == 'u' and int(r['size'], 16) == size]
+    if not rows:
+        return None, 0, 0
+    count = collections.Counter(r['addr'] for r in rows)
+    addr, n = count.most_common(1)[0]
+    r = next(r for r in rows if r['addr'] == addr)
+    with open(f'{run}/blockdump.bin', 'rb') as f:
+        f.seek(int(r['bin_off']))
+        return f.read(int(r['bin_len'])), n, len(count)
+
+
+def fl(b, off, n):
+    return list(struct.unpack_from('<%df' % n, b, off))
+
+
+def fmt(v):
+    return repr(float(v)) if not isinstance(v, (list, tuple)) else '[' + ', '.join(fmt(x) for x in v) + ']'
+
+
+def tstr(s):
+    return '"%s"' % str(s).replace('\\', '\\\\').replace('"', '\\"')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('run')
+    ap.add_argument('--out', help='the description (default: print it)')
+    ap.add_argument('--romfs', help="the romfs folder (default: the config's oot dump + /romfs)")
+    a = ap.parse_args()
+    run = a.run if os.path.isdir(a.run) else os.path.join(ROOT, 'work', 'oot', 'runs', a.run)
+    run = os.path.abspath(run)
+    if a.romfs:
+        romfs = a.romfs
+    else:
+        sys.path.insert(0, os.path.dirname(HERE))
+        import ounce_config
+        romfs = os.path.join(ounce_config.dump('oot'), 'romfs')
+    log = f'{run}/log.txt'
+    overlay = log_setting(log, 'fs.overlay')
+    present = log_setting(log, 'debug.blockdump')
+    if not overlay or not present:
+        sys.exit(f'{log}: no fs.overlay or debug.blockdump setting')
+    present = int(present)
+    banc, start, hour = overlay_desc(overlay, romfs)
+    info = map_info(romfs, banc)
+
+    cam, ncam, naddr = blocks(run, CAMERA_SIZE)
+    if cam is None:
+        sys.exit(f'{run}: no camera block (0x{CAMERA_SIZE:x}) in blockdump.tsv')
+    view = fl(cam, 0x00, 12)
+    view_proj = fl(cam, 0x30, 16)
+    proj = fl(cam, 0x70, 16)
+    inv_view = fl(cam, 0xb0, 12)
+    m1 = fl(cam, 0xe0, 16)
+    near, far, aspect, t, fovy = m1[0], m1[1], m1[6], m1[13], m1[14]
+    size = struct.unpack_from('<2f', cam, 0x120)
+    frame_counter = struct.unpack_from('<I', cam, 0x428)[0]
+    eye = [inv_view[3], inv_view[7], inv_view[11]]
+    right = [inv_view[0], inv_view[4], inv_view[8]]
+    up = [inv_view[1], inv_view[5], inv_view[9]]
+    forward = [-inv_view[2], -inv_view[6], -inv_view[10]]
+    yaw = math.degrees(math.atan2(forward[0], forward[2]))
+    pitch = math.degrees(math.asin(max(-1.0, min(1.0, forward[1]))))
+
+    env, nenv, _ = blocks(run, ENV_SIZE)
+    sun = fl(env, 0x170, 3) if env is not None else None
+
+    shot = f'{run}/shots/vk_{present:06d}.png'
+    frame = None
+    if os.path.exists(shot):
+        shutil.copyfile(shot, f'{run}/frame.png')
+        frame = 'frame.png'
+    tex = os.path.isdir(f'{run}/texdump')
+    drawlog = log_setting(log, 'debug.drawlog')
+
+    name = os.path.basename(run)
+    L = ['# A zoo sample: the game\'s view of %s, for the zoo to render and compare.' % banc,
+         '# Made by tools/dump/sample_from_run.py from work/oot/runs/%s (game-derived files stay there).' % name,
+         '# Capture: make_chisel_overlay.py work/overlay/%s --route newgame --banc %s%s%s' % (
+             name, banc, ' --start ' + start if start else '', ' --hour ' + hour if hour else ''),
+         '#          ounce run oot --headless --exclusive --seconds 40 --name %s --set fs.overlay=$PWD/work/overlay/%s'
+         % (name, name),
+         '#          --set debug.blockdump=%d --set debug.drawlog=%d --set debug.texdump=%d' % (present, present, present),
+         'base = %s' % tstr(banc),
+         'start = %s' % tstr(start),
+         'keep = ["*"]']
+    if hour:
+        L.append('hour = %s   # the clock set as the map loaded (%s); the game\'s clock runs on to the present' % (
+            hour.split(':')[0], hour))
+    L += ['', '[capture]',
+          'run = %s' % tstr(name),
+          'present = %d   # the dumped present: blockdump, drawlog%s at it' % (present, ', texdump' if tex else ''),
+          'frame = %s   # the presented frame at that present, 1280x720 (the game renders 1920x1080)' % tstr(frame or ''),
+          'render_size = [%d, %d]' % (size[0], size[1]),
+          'frame_counter = %d   # camera block m15' % frame_counter,
+          'camera_bindings = %d   # draws that bound the main camera block (of %d distinct 0x3500 blocks)' % (ncam, naddr)]
+    if 'banc_folder' in info:
+        L.append('banc_files = %s   # romfs Banc/<folder>/<file>_Static / _Dynamic' % tstr(
+            '%s/%s' % (info['banc_folder'], info['banc_file'])))
+    if info.get('env_set'):
+        L.append('env_set = %s' % tstr(info['env_set']))
+    if info.get('world_param'):
+        L.append('world_param = [%s]   # the WorldParam chain, own first' % ', '.join(tstr(x) for x in info['world_param']))
+    for k in ('BasePalette_Bluesky', 'BasePalette_Cloudy'):
+        if k in info:
+            L.append('%s = %s' % (k.lower(), tstr(info[k])))
+    if 'ConditionEnvTimePalette' in info:
+        for c in info['ConditionEnvTimePalette']:
+            L.append('# ConditionEnvTimePalette: %s' % ', '.join('%s=%s' % kv for kv in c.items()))
+    L += ['', '[camera]   # the main view\'s camera block (gsys_context, c3)',
+          'eye = %s' % fmt(eye),
+          'forward = %s' % fmt(forward),
+          'up = %s' % fmt(up),
+          'right = %s' % fmt(right),
+          'yaw_deg = %s   # atan2(forward.x, forward.z)' % fmt(yaw),
+          'pitch_deg = %s' % fmt(pitch),
+          'fovy_deg = %s' % fmt(math.degrees(fovy)),
+          'near = %s' % fmt(near),
+          'far = %s' % fmt(far),
+          'aspect = %s' % fmt(aspect),
+          'view = %s   # 3x4, world to view (m0 +0x00)' % fmt(view),
+          'inv_view = %s   # 3x4, view to world (m0 +0xb0)' % fmt(inv_view),
+          'proj = %s   # 4x4 (m0 +0x70)' % fmt(proj),
+          'view_proj = %s   # 4x4 (m0 +0x30)' % fmt(view_proj)]
+    if sun:
+        L += ['', '[environment]   # the environment block (gsys_environment, c6)',
+              'sun_travel = %s   # env m5 (0x170): the main light\'s direction of travel' % fmt(sun)]
+        ev = fl(env, 0x380, 4)
+        if ev[0] > 0 and ev[1] > 0:
+            L.append('exposure_value = %s   # -log2(env 0x380): the palette\'s ExposureValue (palette-chain.md)'
+                     % fmt(-math.log2(ev[0])))
+            L.append("exposure_value_adapted = %s   # env 0x38c: EV' after the scene's adaptation" % fmt(ev[3]))
+        if 'MainLightAzimuth' in info:
+            A, E = math.radians(info['MainLightAzimuth']), math.radians(info['MainLightElevation'])
+            v = [math.sin(A) * math.cos(E), math.sin(E), math.cos(A) * math.cos(E)]
+            n = math.sqrt(sum(x * x for x in v))
+            fixed = [-x / n for x in v]
+            same = max(abs(x - y) for x, y in zip(fixed, sun)) < 1e-5
+            L.append('sun_fixed = %s   # the WorldParam\'s fixed light (sun-direction.md): %s' % (
+                'true' if same else 'false', 'the captured m5 is it' if same else 'not it: the time-of-day sun'))
+    text = '\n'.join(L) + '\n'
+    if a.out:
+        os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+        open(a.out, 'w').write(text)
+        print(a.out)
+    else:
+        sys.stdout.write(text)
+
+
+if __name__ == '__main__':
+    main()

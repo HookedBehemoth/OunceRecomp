@@ -1,0 +1,44 @@
+# A zoo sample: the game's view of KakarikoVillage_Child, for the zoo to render and compare.
+# Made by tools/dump/sample_from_run.py from work/oot/runs/sample_kakariko_child (game-derived files stay there).
+# Capture: make_chisel_overlay.py work/overlay/sample_kakariko_child --route newgame --banc KakarikoVillage_Child --start KakarikoVillage_Entrance --hour 12:00
+#          ounce run oot --headless --exclusive --seconds 40 --name sample_kakariko_child --set fs.overlay=$PWD/work/overlay/sample_kakariko_child
+#          --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500
+base = "KakarikoVillage_Child"
+start = "KakarikoVillage_Entrance"
+keep = ["*"]
+hour = 12   # the clock set as the map loaded (12:00); the game's clock runs on to the present
+
+[capture]
+run = "sample_kakariko_child"
+present = 1500   # the dumped present: blockdump, drawlog, texdump at it
+frame = "frame.png"   # the presented frame at that present, 1280x720 (the game renders 1920x1080)
+render_size = [1920, 1080]
+frame_counter = 1499   # camera block m15
+camera_bindings = 3028   # draws that bound the main camera block (of 11 distinct 0x3500 blocks)
+banc_files = "KakarikoVillage/KakarikoVillage_Child"   # romfs Banc/<folder>/<file>_Static / _Dynamic
+env_set = "KakarikoVillage"
+world_param = ["KakarikoVillage_Child", "FixedField"]   # the WorldParam chain, own first
+basepalette_bluesky = "FixedField_Bluesky"
+basepalette_cloudy = "FixedField_Cloudy"
+
+[camera]   # the main view's camera block (gsys_context, c3)
+eye = [-123.61564636230469, 97.94263458251953, 58.6857795715332]
+forward = [0.9998030066490173, 0.019700435921549797, 0.002406137529760599]
+up = [-0.01970037817955017, 0.9998058676719666, -4.7410099796252325e-05]
+right = [-0.002406604588031769, -1.0517513526764333e-09, 0.999997079372406]
+yaw_deg = 89.8621115776679   # atan2(forward.x, forward.z)
+pitch_deg = 1.1288248584081728
+fovy_deg = 50.00000366810648
+near = 0.10000000149011612
+far = 25000.0
+aspect = 1.7777777910232544
+view = [-0.002406604588031769, -1.0511603809604253e-09, 0.9999971389770508, -58.98310470581055, -0.01970038004219532, 0.9998059868812561, -4.741010707220994e-05, -100.35612487792969, -0.9998030662536621, -0.019700435921549797, -0.002406137529760599, -121.52058410644531]   # 3x4, world to view (m0 +0x00)
+inv_view = [-0.002406604588031769, -0.01970037817955017, -0.9998030066490173, -123.61564636230469, -1.0517513526764333e-09, 0.9998058676719666, -0.019700435921549797, 97.94263458251953, 0.999997079372406, -4.7410099796252325e-05, -0.002406137529760599, 58.6857795715332]   # 3x4, view to world (m0 +0xb0)
+proj = [1.206284999847412, 0.0, 0.0, 0.0, 0.0, 2.1445066928863525, 0.0, 0.0, 0.0, 0.0, -1.0000079870224, -0.2000007927417755, 0.0, 0.0, -1.0, 0.0]   # 4x4 (m0 +0x70)
+view_proj = [-0.0029030509758740664, -1.2679990391006868e-09, 1.2062815427780151, -71.15043640136719, -0.04224759712815285, 2.1440906524658203, -0.00010167129221372306, -215.21438598632812, 0.999811053276062, 0.019700592383742332, 0.0024061568547040224, 121.32154846191406, 0.9998030662536621, 0.019700435921549797, 0.002406137529760599, 121.52058410644531]   # 4x4 (m0 +0x30)
+
+[environment]   # the environment block (gsys_environment, c6)
+sun_travel = [0.12902632355690002, -0.8191521167755127, -0.5588756799697876]   # env m5 (0x170): the main light's direction of travel
+exposure_value = 14.0   # -log2(env 0x380): the palette's ExposureValue (palette-chain.md)
+exposure_value_adapted = 13.98828125   # env 0x38c: EV' after the scene's adaptation
+sun_fixed = true   # the WorldParam's fixed light (sun-direction.md): the captured m5 is it
