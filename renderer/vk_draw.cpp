@@ -1065,6 +1065,8 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
     static thread_local char b[20000];
     int k = std::snprintf(b, sizeof b, "direct: drawlog lr %#llx kind %u rt %llu %ux%u c0 %d: %s", (unsigned long long)l->info.lr, l->info.kind,
                           (unsigned long long)l->pass.set_rt_at, l->pass.w, l->pass.h, l->pass.n ? (int)l->pass.color[0].format : -1, what);
+    if (l->info.kind == GPU_LIST_JOB) k += std::snprintf(b + k, sizeof b - k, " key %#llx", (unsigned long long)l->info.pass_key);
+    k = drawlog_bt(b, k, (int)sizeof b);
     if (p)
         k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " prog %016llx codes %016llx/%016llx vs_loads %#x stores %#x comp %x push %u ubos %zu ra %d", (unsigned long long)p->key, (unsigned long long)p->codes[0], (unsigned long long)p->codes[1],
                            p->vs_loads, p->frag_stores, p->frag_components[0], p->push_bytes, p->ubos.size(), p->uses_render_area);
@@ -1276,6 +1278,13 @@ void dispatch_log_impl(const List* l, bool indirect, int gx, int gy, int gz, uin
 }  // namespace
 
 bool draw_log_frame() { return drawlog_on(); }
+int drawlog_bt(char* b, int k, int cap) {
+    uint64_t f[12];
+    const int n = host->guest_frames ? host->guest_frames(f, 12) : 0;
+    if (k < cap - 1) k += std::snprintf(b + k, cap - k, " bt");
+    for (int i = 0; i < n && k < cap - 20; i++) k += std::snprintf(b + k, cap - k, " %llx", (unsigned long long)f[i]);
+    return std::min(k, cap - 1);
+}
 bool blockdump_frame() { return blockdump_on(); }
 void blockdump_buffer(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size) {
     blockdump_write(l, what, prog, stage, type, slot, addr, size);

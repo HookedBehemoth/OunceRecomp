@@ -917,6 +917,8 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
                           (unsigned long long)v.key);
     if (args) k += std::snprintf(b + k, sizeof b - k, "indirect %#llx", (unsigned long long)args);
     else k += std::snprintf(b + k, sizeof b - k, "grid %ux%ux%u", grid[0], grid[1], grid[2]);
+    if (l->info.kind == GPU_LIST_JOB) k += std::snprintf(b + k, sizeof b - k, " key %#llx", (unsigned long long)l->info.pass_key);
+    k = drawlog_bt(b, k, (int)sizeof b);
     for (int i = 0; i < 16 && k < 4000; i++)
         if (c.ssbo[i].addr) {
             k += std::snprintf(b + k, sizeof b - k, " s%d=%#llx+%#llx", i, (unsigned long long)c.ssbo[i].addr, (unsigned long long)c.ssbo[i].size);

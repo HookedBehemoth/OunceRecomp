@@ -105,6 +105,9 @@ typedef struct MkwVkHost {
     /* (version 18) the guest's call of nvnTextureInitialize on this thread, for the texture the back end is told of now:
        its return address and its caller's (0 for a texture told of later) */
     void (*texture_site)(uint64_t out[2]);
+    /* (version 19, debug.drawlog) the guest's frame chain on this thread now: x30, then the return addresses up the x29
+       chain, at most n; the count written (0: no guest context) */
+    int (*guest_frames)(uint64_t *out, int n);
 } MkwVkHost;
 
 /* what the back end gives the executable: the rx_* functions (renderer/api/rx_nvn.h, rx_core) */

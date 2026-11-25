@@ -740,6 +740,14 @@ void pass_call(List* l, const List* callee) {
     if (l->info.kind == GPU_LIST_GATE && draw_log_frame())
         logf("direct: drawlog gate call kind %u draws %d cmds %d (noted %d begun %d)", callee->info.kind, (int)callee->draws, (int)callee->has_cmds,
              (int)l->pass.noted, (int)l->pass.begun);
+    if (callee->info.kind == GPU_LIST_JOB && draw_log_frame()) {   // (the pass key of a job call, and the guest's caller: pass_job_caller's)
+        char b[400];
+        int k = std::snprintf(b, sizeof b, "direct: drawlog job call key %#llx draws %d rt %llu %ux%u list lr %#llx kind %u",
+                              (unsigned long long)callee->info.pass_key, (int)callee->draws, (unsigned long long)l->pass.set_rt_at, l->pass.w,
+                              l->pass.h, (unsigned long long)l->info.lr, l->info.kind);
+        drawlog_bt(b, k, (int)sizeof b);
+        logf("%s", b);
+    }
     if (callee->info.kind == GPU_LIST_JOB) task_job_step(l, callee);
     if (callee->draws) l->draws = true;
     if ((callee->info.kind == GPU_LIST_JOB || callee->draws) && records(l) && l->pass.noted && !l->pass.begun) begin(l);

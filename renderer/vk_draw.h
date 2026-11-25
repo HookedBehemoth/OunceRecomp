@@ -24,6 +24,9 @@ struct DrawCmd {
     uint64_t ibuf = 0, indirect = 0, count_addr = 0;
 };
 bool draw_log_frame();   // (debug.drawlog's frame)
+/// (debug.drawlog) " bt <x30> <return addresses up the guest's x29 chain>" of the recording thread now, appended at b[k];
+/// the new length. Names the guest function that records a draw, a dispatch or a job call (the pass) and the layer step
+int drawlog_bt(char* b, int k, int cap);
 /// debug.blockdump=<present>: that frame's bound uniform and storage buffers, written to blockdump.tsv (one line per binding)
 /// and blockdump.bin (each distinct address+size once, at most 1 MB of each) in the run's folder
 bool blockdump_frame();

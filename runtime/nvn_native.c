@@ -1011,6 +1011,21 @@ static _Thread_local uint64_t tl_moved_serial;   /* (M6f: the serial a texture m
    and its caller's */
 static _Thread_local uint64_t tl_init_site[2];
 void nvn_texture_site(uint64_t out[2]) { out[0] = tl_init_site[0], out[1] = tl_init_site[1]; }
+/* (debug.drawlog) the guest's frame chain on this thread now: x30, then the return addresses up the x29 chain */
+int nvn_guest_frames(uint64_t *out, int n) {
+    Ctx *c = hos_ctx();
+    if (!c || n < 1) return 0;
+    int k = 0;
+    out[k++] = c->x[30];
+    uint64_t fp = c->x[29];
+    while (k < n && fp && !(fp & 15) && hos_mapped_range(GP(fp), 16)) {
+        const uint64_t lr = G64(fp + 8), next = G64(fp);
+        out[k++] = lr;
+        if (next <= fp) break;
+        fp = next;
+    }
+    return k;
+}
 NV(nvnTextureInitialize, reads(x29, "the caller's frame: its return address names the texture's creator")) {
     os_atomic_inc(&nvn_texture_inits);
     const nvn_tex_builder *b = CTB(P(1));

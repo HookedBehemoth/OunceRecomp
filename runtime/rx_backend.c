@@ -16,6 +16,7 @@
 /* what the back end is given */
 uint8_t *hos_gpu_ptr(uint64_t va, uint64_t *avail);
 void nvn_texture_site(uint64_t out[2]);
+int nvn_guest_frames(uint64_t *out, int n);
 int nvn_gpu_read(uint64_t gpu, void *dst, uint64_t n);
 int nvn_gpu_write(uint64_t gpu, const void *src, uint64_t n);
 uint64_t nvn_gpu_address_limit(void);
@@ -54,6 +55,7 @@ static const MkwVkHost vk_host = {
     hos_pad_raw, hos_binding, hos_bind, host_aspect_ratio, host_take_key_press,
     hos_mouse_pointer, hos_mic_count, hos_mic_name, hos_mic_select, hos_sdl_gyro_status, hos_log_flush, game_prompts_face,
     host_romfs_dir, host_setting_int, host_setting_float, host_setting_str, host_setting_given, nvn_texture_site,
+    nvn_guest_frames,
 };
 
 static const MkwVkRenderer *vk;   /* the back end, once started */
