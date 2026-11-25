@@ -194,7 +194,30 @@ private:
     Program shadow_merge_;
     bool shadow_frame_ = false;   // (while recording: the mask is drawn, the colour pass binds it)
 
+    // (the volume fog, post-chain.md 3 / 3a, when the scene gives a SceneContext (SceneInputs::volume_fog): AglShader
+    // volume_fog's four computes without clustered lights or occlusion culling (variations 0, 8, 16, 24: 879, 881, 882,
+    // 889) into the froxel volumes, then fog_pre_pass TYPE 2 (variation 2) over the scene colour (cDstBuffer: its copy
+    // fog_src_). Volumes: set A (accumulated: 889 writes, the composite reads) and set B (per froxel: 882 writes) of
+    // in-scatter, extinction (128x72x96 B10G11R11) and shadow (R16F); the light probe and its raw twin (64x36x96
+    // B10G11R11); HalfInfoRaw / HalfInfo (64x36x48 RG8); the noise #582 (64^3 R8, a mid-grey stand-in). Each id is both
+    // the 3D texture and the 3D storage image)
+    enum { kFog879, kFog881, kFog882, kFog889, kFogComputes };
+    enum { kVolAddA, kVolMulA, kVolShadowA, kVolAddB, kVolMulB, kVolShadowB, kVolProbe, kVolProbeRaw, kVolHalfRaw, kVolHalf, kVolNoise, kFogVolumes };
+    ComputeProgram fog_cs_[kFogComputes];
+    Program fog_composite_;
+    Image fog_vol_[kFogVolumes], fog_src_;
+    int fog_vol_id_[kFogVolumes] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    int fog_src_id_ = -1;
+    bool fog_ready_ = false, fog_frame_ = false;
+    std::string fog_why_;
+    bool load_fog(Assets& assets, std::string& error);
+
 public:
+    /// The volume fog: loaded and ready (else why not); whether the last frame ran it
+    bool fog_ready(std::string& why) const { return why = fog_why_, fog_ready_; }
+    bool fog_ran() const { return fog_frame_; }
+    /// After a frame with the volume fog: a volume (kVolAddA.. as above) read back
+    bool read_fog(int which, PostImage& out, std::string& error);
     /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), read back
     bool read_shadow(int which, PostImage& out, std::string& error);
 };

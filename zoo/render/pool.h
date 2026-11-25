@@ -31,6 +31,9 @@ public:
     /// a 3D texture. -1: the pool is full
     int add_image(VkImage image, VkFormat format, uint32_t layers, uint32_t mips, VkComponentMapping swizzle, bool cube,
                   VkImage image3d = VK_NULL_HANDLE, VkFormat format3d = VK_FORMAT_UNDEFINED);
+    /// A 3D image's id: its 3D view as a sampled image and, when storage, as a storage image (bindings kPoolSampledBinding
+    /// + 2 and kPoolStorageBinding + 2: a texture handle and an image handle of the same id); -1: the pool is full
+    int add_volume(VkImage image, VkFormat format, bool storage);
     /// A 2D storage image's id (binding kPoolStorageBinding + 1); -1: the pool is full
     int add_storage_image(VkImage image, VkFormat format);
     /// A sampler's id (its plain entry and its depth-compare twin, compare less-or-equal); equal ones share an id; 0 the

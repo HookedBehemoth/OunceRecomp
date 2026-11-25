@@ -323,6 +323,15 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     put(out, ctx::frustum_depth__proj, m.proj, sizeof m.proj);
     put(out, ctx::frustum_depth__inv_proj, m.inv_proj, sizeof m.inv_proj);
     putf(out, ctx::frustum_depth__near_times_far, {n * fa});
+    // (m22's scalars after near and far (the AglDepthBufferExView layout, post-chain.md 7; the Sage Room capture's words
+    // reproduce from n, f, the aspect and the fov): +0x08 aspect, +0x0c 1 - n/f, +0x18 f - n (mRange), +0x1c n/f, +0x20
+    // 1 - n/f, +0x24 f/n - 1, +0x28 1/f (captured 4e-5 = 1/25000), +0x2c 1/(1 - n/f), +0x30 tan(fovx/2), +0x34
+    // tan(fovy/2) (mTanFovyHalf), +0x38 fovy, +0x3c 1; +0x200 f, +0x204 -(f - n), +0x208 n, +0x20c 1/(1 - n/f), +0x210 -1,
+    // +0x214 1 (the depth -> view distance: n f / (f - d (f - n)), with +0x220 = n f). The fog composite reads +0x18,
+    // +0x1c, +0x34, +0x200, +0x204, +0x220)
+    putf(out, ctx::frustum_depth + 0x08, {a, 1 - n / fa});
+    putf(out, ctx::frustum_depth + 0x18, {fa - n, n / fa, 1 - n / fa, fa / n - 1, 1 / fa, 1 / (1 - n / fa), a * t, t, camera.fovy, 1});
+    putf(out, ctx::frustum_depth + 0x200, {fa, -(fa - n), n, 1 / (1 - n / fa), -1, 1});
     // m23: the occlusion grid's default header
     putu(out, ctx::occlusion_depth_grid__grid_header, {1, 1});
     putf(out, ctx::occlusion_depth_grid__grid_scale, {1.0f, 1.0f});
@@ -440,7 +449,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__ev, {ev_adapted});
     putf(out, env::procedural__ambient_blend, {0, 0});   // (1088, 1092)
     putf(out, env::procedural__fog_a_start, {1e30f, 0, 1e30f, 0});   // (GUESS: start far, scale 0, the fades' sign unchecked)
-    putf(out, env::procedural__fog_c_start, {shadow_fade[0], shadow_fade[1], shadow_fade[2], shadow_fade[3]});   // (= 0x3e0: shadow_fade)
+    putf(out, env::procedural__sun_shadow_fade_start, {shadow_fade[0], shadow_fade[1], shadow_fade[2], shadow_fade[3]});   // (= 0x3e0: shadow_fade)
     putf(out, env::procedural__sh_l0_scale, {0, 0});
     putf(out, env::must_fill_0x444, {0});
     putf(out, env::procedural__cube_lod_scale, {0.0f});   // (the 1x1 cube's mip count - 1)
@@ -455,6 +464,16 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
         put(out, kStrength, &shadow.strength, 4);
     }
     putu(out, env::procedural__max_lights_per_tile, {0});
+    if (volume_fog_on && fog.enabled) {
+        // (the fog words (post-chain.md 3, both captures): cSkySunDir +0x5e0 the sun's travel; cVolumeFogParams +0x5f0 (start,
+        // end, z power, 1); cResolutionScale +0x600 (xyz, 0); the sky fog +0x640..+0x68c from the palette, its scatter density
+        // +0x668 left 0: the scatter fog reads cSkyInScatter, the sky's in-scatter LUT, which the zoo does not make)
+        constexpr uint32_t kSunDir = 0x5e0, kVolume = 0x5f0, kRes = 0x600, kSkyFog = 0x640;
+        putf(out, kSunDir, {travel.x, travel.y, travel.z, 0});
+        putf(out, kVolume, {fog.start, fog.end, fog.zpow, 1});
+        putf(out, kRes, {fog.res_scale[0], fog.res_scale[1], fog.res_scale[2], 0});
+        put(out, kSkyFog, fog.sky_fog, sizeof fog.sky_fog);
+    }
     // (with the captured ambient terms (gsys_user1 +0x30..): the capture's words that weigh them, 0x220..0x224 (the SH
     // l0 scale) and 0x440..0x444 (the ambient / IBL blend), (1, 1) each in the Sage Room; zeros leave the terms unread)
     if (captured_ambient)
@@ -463,6 +482,52 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (the hemisphere ambient: albedo x lerp(ground, sky, 0.5 + 0.5 N.y))
     putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2]});
     putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2]});
+}
+
+bool BlankScene::volume_fog(const FrameContext& f, std::vector<uint8_t>& out) {
+    if (!volume_fog_on || !fog.enabled) return false;
+    namespace vf = layout::volume_fog_scene_context;
+    // (the matrices from the camera block (post-chain.md 3a, C): view +0x00 and inverse view +0xb0 (3x4, a row (0, 0, 0,
+    // 1) after), projection +0x70, inverse projection +0xab0 (m22); last frame's the same (a still camera))
+    UniformBlock b3;
+    b3.name = "gsys_context";
+    std::vector<uint8_t> c3(block_size(b3), 0);
+    context(f, c3);
+    const float row3[4] = {0, 0, 0, 1};
+    for (uint32_t base : {(uint32_t)vf::matrices__view, (uint32_t)vf::matrices__prev_view}) {
+        put(out, base, c3.data() + ctx::matrices__view, 48), put(out, base + 48, row3, 16);
+        put(out, base + (vf::matrices__proj - vf::matrices__view), c3.data() + ctx::matrices__proj, 64);
+    }
+    put(out, vf::matrices__inv_view, c3.data() + ctx::matrices__inv_view, 48), put(out, vf::matrices__inv_view + 48, row3, 16);
+    put(out, vf::matrices__inv_proj, c3.data() + ctx::frustum_depth__inv_proj, 64);
+    // (cParams: start, end, the fog clock (I: 0 here; it only moves the noise), z power; cLightColor: env +0x50's rgb
+    // (the sun's colour x intensity x 2^-EV') and VolumeFogMainLightScale; cLightDirection: the sun's travel, 1 / z power;
+    // cLightParams; cIntParams (local lights 0 (the zoo has none), the frame, history off (a still: post-chain.md 3a), 0))
+    const V3 travel = norm(V3{sun_travel[0], sun_travel[1], sun_travel[2]});
+    const float I = sun_intensity * std::exp2(-ev_adapted);
+    putf(out, vf::frame__params, {fog.start, fog.end, 0, fog.zpow});
+    putf(out, vf::frame__light_color, {sun_color[0] * I, sun_color[1] * I, sun_color[2] * I, fog.main_light_scale});
+    putf(out, vf::frame__light_direction, {travel.x, travel.y, travel.z, 1 / fog.zpow});
+    put(out, vf::frame__light_params, fog.light_params, 16);
+    putu(out, vf::frame__int_params, {0, f.frame, 0, 0});
+    // (no height map (the palette's UseHeightMap is not followed: bit 5 clear); the wind's travel 0 (I: random per run in the
+    // game), .w 1; cGlobalFogParams 1 (both captures); the two 3x4 matrices at +0x220 identity (both captures))
+    putf(out, vf::frame__wind_world_position, {0, 0, 0, 1});
+    putf(out, vf::frame__resolution_scale, {fog.res_scale[0], fog.res_scale[1], fog.res_scale[2], 0});
+    putu(out, vf::frame__global_fog_params, {1});
+    for (uint32_t m : {0x220u, 0x250u}) putf(out, m, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0});
+    put(out, vf::noise__shape_params, fog.shape, 16);
+    put(out, vf::noise__noise1_scale, fog.noise1_scale, 16), put(out, vf::noise__noise1_velocity, fog.noise1_velocity, 16);
+    put(out, vf::noise__noise2_scale, fog.noise2_scale, 16), put(out, vf::noise__noise2_velocity, fog.noise2_velocity, 16);
+    for (int i = 0; i < 2; i++) {
+        const VolumeFogScene::Fog& g = fog.fog[i];
+        const uint32_t base = i == 0 ? vf::fog1 : vf::fog2;
+        putu(out, base, {g.flags});
+        put(out, base + 0x10, g.params1, 16), put(out, base + 0x20, g.emission, 12), put(out, base + 0x30, g.scatter, 12);
+        put(out, base + 0x40, g.absorption, 12), put(out, base + 0x50, g.near_params, 16), put(out, base + 0x60, g.far_params, 16);
+    }
+    // (the water fogs and the area fogs: zeros (no water volume: the dummy keeps them off; no VolumeFogAreaParam actors))
+    return true;
 }
 
 size_t BlankScene::storage_size(const std::string& name) {

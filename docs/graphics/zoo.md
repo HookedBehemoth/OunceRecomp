@@ -1171,7 +1171,71 @@ trees, the sun with cascades, the bake. What is missing:
 - **Terrain** (the path and the forest floor): through its hole the zoo shows sunlit rocks and the stream bed the
   terrain covers in the game (bottom centre zoo 81 vs game 22).
 - **Ambient** (probe SH): the tunnel walls are black (game 29/21/17 on the right).
-- **Fog** (volume and distance): the game's opening is a bright haze (centre 208/200/182, zoo 25/22/11).
+- **Fog** (volume and distance): the game's opening is a bright haze (centre 208/200/182, zoo 25/22/11). Done in slice 19.
 - **Sky**: a dark band at the top where the game is white haze.
 - Foliage (grass, ferns), particles (leaves), Link, Navi; 3 models with no program for the slot (the cube-map model, two
   trophy statues).
+
+## Slice 19: volume fog
+
+The froxel chain and the composite of [post-chain.md](post-chain.md) 3 / 3a, from the game's programs and the game's
+files (palette, WorldParam, camera, sun); `--no-volume-fog` turns it off (scene mode only: the item sheets are never
+fogged). The frame without it is the slice-18 frame (`zoo_static` `--no-volume-fog` = `ebf64694401c3003`).
+
+- **Programs** (`Renderer::load_fog`, AglShader `volume_fog`, code keys and local sizes checked): the variations without
+  clustered lights *and* without occlusion culling, 0 (`c4c84220`, STEP 0), 8 (`735456b1`, STEP 1), 16 (`f5a6dff6`,
+  STEP 2) and 24 (`1e2fcee3`, STEP 3). Variation 16 instead of the spec's 20 (`0a55781f`, CL 1): the zoo has no local
+  lights, and CL 0 reads neither `ViewProjData` (9.5 MB) nor `EnvObjData`. The composite: `fog_pre_pass` variation 2
+  (`a91f8e8c` / `2407c9a1`).
+- **Slots** (reflection locations = c0 slots): variation 0 binds s0 `SceneShadingAnalyzeInfo` (gsys_user1's bytes) and
+  s1 `ProbeReference` (0x40 zero bytes: null probe pointers, their global loads read the null window); the spec's s2 is
+  the OC 1 layout. Textures as post-chain.md 3a, with these stand-ins: the static shadow, both projection shadows
+  (incl. the ShadowClouds asset: not loaded) White2D; the inner mask and the height map Black2D; the noise `#582` a
+  mid-grey 64^3 R8; the history (set A) cleared, cIntParams.z = 0 (a first frame).
+- **Volumes** (`renderer.h`): set A / set B (128x72x96 B10G11R11 x2 + R16F), the light probe pair (64x36x96), HalfInfoRaw /
+  HalfInfo (64x36x48 RG8), the noise; each a pool id that is both the 3D texture (binding 2) and the 3D storage image
+  (binding 7 + 2): `Pool::add_volume`. All cleared before the chain. Grids ceil(dims / local); the programs bound their
+  writes by `ceil(cResolutionScale x dims)` (C, their IR: 881's grid covers 40 rows of 36, its early exit drops the
+  rest), and cResolutionScale is clamped to <= 1.
+- **Order** (`Renderer::render`, after the colour pass): depth_ to GENERAL, the linear depth of the final depth (nld_,
+  the stand-in), the volumes cleared, 879 -> 881 -> 882 -> 889 with a compute barrier after each, then the composite: the
+  colour copied to `fog_src_` (cDstBuffer), drawn over in place (no blend; FogPrePass / BeforeWater (0, 0, 0, 1) as
+  captured, so the output is the volume term). The DOF and bloom follow in `present` as before.
+- **SceneContext** (`BlankScene::volume_fog`, block_layouts.json `volume_fog_scene_context`): matrices from the camera
+  block, cParams (start, end, clock 0, zpow), cLightColor (env +0x50's rgb, VolumeFogMainLightScale), cLightDirection
+  (the sun's travel, 1/zpow), cLightParams, cIntParams (0 lights, the frame, history off), wind (0, 0, 0, 1) (I: random
+  in the game), cResolutionScale, cGlobalFogParams 1, the two identity matrices at +0x220, the noise and both fog layers
+  (`hr::volume_fog_scene`, palette.cpp). The palette reader now flattens nested dictionaries ("VolumeFogParams1.MieDensity",
+  "VolumeFogNoiseParams.Noise1Velocity.Y"), so a $parent's nested fields merge one by one (C: Kokiri's WindScale 0.75
+  and Noise2Velocity come from SpecialField, as captured). Checked against the captures' SceneContext: all fog-layer
+  words of Sage and Kokiri day reproduce. Not followed: UseHeightMap (Kokiri fog 1: flag bit 5 left clear, no height
+  map), the water fogs and the area fogs (zeros).
+- **Environment** (scene mode with the fog): +0x5e0 cSkySunDir, +0x5f0 (start, end, zpow, 1), +0x600 cResolutionScale,
+  +0x640..+0x68c the sky fog from the palette (1/SfParam_far, 1/(FogEnd - FogStart), FogStart/(FogEnd - FogStart),
+  SfParam_attenuation, _horizontal, AfParam_*, FogColor; constants 3, 1, 1, 0.7 as captured). **+0x668 (the sky scatter
+  fog's density) is left 0**: it is SfParam_density when the palette's VolumeFogDisableScatterFog is false (I: Sage true
+  -> 0, Kokiri false -> 0.85 = the default), and the term it weights reads `cSkyInScatter` (the sky's in-scatter LUT),
+  which the zoo does not make.
+- **Camera block m22**: the scalars after near / far (`+0x9d8..+0xa0c`, `+0xbd0..+0xbe4`; the AglDepthBufferExView
+  layout, reproduced from the Sage capture's words) are now written for the zoo's own and the samples' cameras: the
+  composite reads mRange +0x9e8, n/f +0x9ec, mTanFovyHalf +0xa04 and the depth reconstruction +0xbd0 / +0xbd4. No model
+  frame changes (checked: kokiri_day without the fog has the same hash with and without these words).
+
+| | before (`--no-volume-fog`) | volume fog |
+|---|---|---|
+| zoo_static rock wall | 23.9 (zoo 54/42/32, game 61/62/69) | **5.0** (zoo 62/61/67) |
+| zoo_static overall masked (all) | 12.3 (13.1) | **6.8** (7.8) |
+| zoo_static water / stone / marble / gold | 7.9 / 5.8 / 8.7 / 8.7 | 4.2 / 3.3 / 7.9 / 5.8 |
+| kokiri_day masked (all) | 44.1 (55.4) | **20.2** (25.6) |
+| kokiri_day top centre (the opening) | zoo 25/23/14, game 208/200/182 | zoo **207/196/174** |
+| kokiri_day middle centre | zoo 68/59/28, game 153/145/130 | zoo 126/111/73 |
+| dekutree masked | 31.5 | 31.8 (no light in the room: the fog only attenuates) |
+
+Per-froxel in-scatter (set B, Sage) against the texdump's `#606` slice means: slices 0-8 at 75-95 % of the game's
+(0.00078 / 0.0015 / 0.0025 vs 0.0010 / 0.0021 / 0.0036 at the front), 24-48 within 10-30 %; from slice 56 (22 m) the
+zoo is ~0 where the game keeps 1.3e-4 in green / blue (I: the light probe, ProbeBakeLightScale 1, which the zoo feeds
+null pointers). Images: `work/zoo/out/fog_sage_rockband.png` (rows: no fog, fog, game) and
+`work/zoo/out/fog_kokiri_opening.png` (no fog | fog | game). `--dump-bloom` also writes the volumes
+(`bloom/fog_*.bin`, HSTEX 2D of height x depth rows). Validation 0 errors (zoo_static, kokiri_day, dekutree); page
+faults 16. Goldens: the three scene goldens re-recorded (zoo_static `467487ca05374782`, kokiri_day `9e3965d9d43f52d9`,
+dekutree `1cac17151386a411`); the previous set is `work/zoo/goldens_slice18`.

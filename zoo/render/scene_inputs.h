@@ -80,6 +80,9 @@ public:
     /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
     /// the mask (gsys_shadow_prepass); null: no shadow passes, the mask the neutral white
     virtual const SunShadow* sun_shadow() { return nullptr; }
+    /// The volume fog (docs/graphics/post-chain.md 3 / 3a) when the scene has one: its SceneContext block's bytes (out
+    /// comes zeroed, block_layouts.json volume_fog_scene_context's bound size); false: no froxel chain, no composite
+    virtual bool volume_fog(const FrameContext& f, std::vector<uint8_t>& scene_context) { return false; }
 };
 
 class BlankScene final : public SceneInputs {
@@ -145,13 +148,19 @@ public:
     // (env 0x3e0..0x3ec, shadows.md 6a: the Model FS's fades, f0 = the sun mask's fade-out from [0] to [1], f1 = the
     // bake's fade-in from [2] to [3] (view distance). The static depth shadow's gate set (GameBancParam
     // IsEnableStaticDepthShadow): ModelSceneEnvParam BakeShadowStartDist, StaticDepthShadowEndDist twice (10, 20);
-    // clear: (0, 1e-7) twice, every fragment past both fades. (block_layouts.json names these fog_c / fog_d: wrong)
+    // clear: (0, 1e-7) twice, every fragment past both fades. (block_layouts.json: sun_shadow_fade_* / bake_shadow_fade_*)
     float shadow_fade[4] = {0, 1e-7f, 0, 1e-7f};
     float shadow_focus = 0;
     /// shadows on, the setup computed (call after apply and the camera's choice); aspect: the target's
     void prepare_shadow(float aspect);
 
+    /// The volume fog (VolumeFogScene from the palette and the WorldParam; the zoo's --no-volume-fog leaves it off): the
+    /// froxel chain's SceneContext and the environment block's fog words (+0x5e0..+0x60c, the sky fog +0x640..+0x68c)
+    bool volume_fog_on = false;
+    VolumeFogScene fog;
+
     void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
+    bool volume_fog(const FrameContext& f, std::vector<uint8_t>& scene_context) override;
     size_t block_size(const UniformBlock& blk) override;
     void storage(const std::string& name, std::vector<uint8_t>& out) override;
     size_t storage_size(const std::string& name) override;

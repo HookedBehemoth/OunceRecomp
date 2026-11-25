@@ -56,6 +56,33 @@ struct PaletteScene {
 };
 PaletteScene palette_scene(const Palette& p);
 
+/// The volume fog's inputs from a palette (VolumeFog*, the sky-fog fields) and the world's WorldParam
+/// (VolumeFogStartDistance / EndDistance / ConstantZPow, VolumeFogNoiseParams, VolumeFogResScaleConsole): the values
+/// the game writes into the froxel chain's SceneContext (docs/graphics/post-chain.md 3a, block_layouts.json
+/// volume_fog_scene_context) and the environment block's fog words (+0x5e0..+0x68c). Encodings C against
+/// blocks2_sage and sample_kokiri_day; defaults for keys neither file has are the captures' values (I)
+struct VolumeFogScene {
+    bool enabled = false;          // (VolumeFogIsEnabled)
+    float start = 1, end = 200, zpow = 1;   // (cParams .x .y .w)
+    float main_light_scale = 1;    // (cLightColor.w)
+    float light_params[4] = {1, 0, 0, 1};   // (ProbeBakeLightScale, ProbeSkyLightScale, ProbeBounceLightScale, DynamicLightScale)
+    float res_scale[3] = {1, 1, 1};
+    float shape[4] = {0, 0, 0.75f, 1};      // (.z WindScale)
+    float noise1_scale[4] = {1, 1, 1, 1}, noise1_velocity[4] = {0, 0, 0, 0.5f};
+    float noise2_scale[4] = {1, 1, 1, 0.5f}, noise2_velocity[4] = {0, 0, 0, 0.5f};
+    struct Fog {   // (the 0x70-byte layer: cIntParams, cParams1, cEmissionColor, cScatterRate, cAbsorptionRate, cNear/FarFogParams)
+        uint32_t flags = 0;
+        float params1[4] = {}, emission[4] = {}, scatter[4] = {}, absorption[4] = {}, near_params[4] = {}, far_params[4] = {};
+        bool use_height_map = false;   // (the palette's UseHeightMap: flag bit 5, left clear by the zoo (no height map))
+    } fog[2];
+    // (the environment block's sky fog words +0x640..+0x68f as float words, palette Sf/Af/Fog fields)
+    float sky_fog[20] = {};
+    bool scatter_fog = false;      // (!VolumeFogDisableScatterFog: the sky scatter fog (env +0x668 = SfParam_density))
+    float scatter_density = 0;
+    std::vector<std::string> missing;
+};
+VolumeFogScene volume_fog_scene(const Palette& palette, const Palette& world);
+
 /// The main light's travel direction, env m5 (docs/graphics/sun-direction.md, C for both captures): from the world's
 /// WorldParam, A = MainLightAzimuth, E = MainLightElevation, Emin = MainLightMinElevation (default -90), degrees:
 /// -normalize(sin A cos E, max(sin E, sin Emin), cos A cos E), in float32. `missing` as for palette_scene

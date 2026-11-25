@@ -1009,28 +1009,30 @@
       {
        "offset": 464,
        "type": "float",
-       "name": "fog_c_start",
-       "conf": "I",
-       "note": "env 992"
+       "name": "sun_shadow_fade_start",
+       "conf": "C",
+       "note": "env 992 (0x3e0): the dynamic sun shadow fades out from here (shadows.md 6a; was fog_c_start)"
       },
       {
        "offset": 468,
        "type": "float",
-       "name": "fog_c_end",
-       "conf": "I"
+       "name": "sun_shadow_fade_end",
+       "conf": "C",
+       "note": "env 0x3e4 (shadows.md 6a)"
       },
       {
        "offset": 472,
        "type": "float",
-       "name": "fog_d_start",
-       "conf": "I",
-       "note": "env 1000"
+       "name": "bake_shadow_fade_start",
+       "conf": "C",
+       "note": "env 1000 (0x3e8): the baked shadow fades in from here (shadows.md 6a; was fog_d_start)"
       },
       {
        "offset": 476,
        "type": "float",
-       "name": "fog_d_end",
-       "conf": "I"
+       "name": "bake_shadow_fade_end",
+       "conf": "C",
+       "note": "env 0x3ec (shadows.md 6a)"
       },
       {
        "offset": 560,

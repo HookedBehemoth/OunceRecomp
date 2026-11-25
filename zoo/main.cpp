@@ -62,12 +62,16 @@ bool g_dump_depth = false;
 // (--no-shadows, scene mode: the sun's shadow passes (docs/graphics/shadows.md: depth prepass, cascades, mask) not run;
 // gsys_shadow_prepass reads the neutral white, as before slice 16)
 bool g_shadows = true;
+// (--no-volume-fog, scene mode: the volume fog's froxel chain and composite (post-chain.md 3 / 3a) not run)
+bool g_volume_fog = true;
 // (--scene-only PREFIX, repeatable, scene mode: only the placed actors whose name starts with one of them (an A/B test))
 std::vector<std::string> g_scene_only;
 
 bool write_post(hr::Renderer& r, int which, const std::string& path, std::string& error) {
     hr::PostImage im;
-    if (which >= 100 ? !r.read_shadow(which - 100, im, error) : !r.read_post(which, im, error)) return false;   // (100+: read_shadow's)
+    // (100+: read_shadow's; 200+: read_fog's volumes, written as 2D images of height x depth rows)
+    if (which >= 200 ? !r.read_fog(which - 200, im, error) : which >= 100 ? !r.read_shadow(which - 100, im, error) : !r.read_post(which, im, error))
+        return false;
     std::vector<uint8_t> h(96, 0);
     std::memcpy(h.data(), "HSTEX1", 6);
     const uint32_t w[14] = {(uint32_t)im.format, 0, (uint32_t)VK_IMAGE_TYPE_2D, im.width, im.height, 1, 1, 1, 0, 0, 0, 1, 0, 0};
@@ -221,7 +225,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--no-volume-fog] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -814,6 +818,11 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     const auto t1 = clk::now();
     for (int f = 0; f < 2 && ok; f++) ok = renderer.render(inst, scene, fs, error, dump && f == 1 ? &recs : nullptr) && renderer.present(tm, shot[f], error);
     const double render_ms = ms_since(t1);
+    {
+        std::string why;
+        if (scene.volume_fog_on && !renderer.fog_ready(why)) std::printf("scene %s: volume fog not run: %s\n", name.c_str(), why.c_str());
+        else if (ok && renderer.fog_ran()) std::printf("scene %s: volume fog: froxel chain (879, 881, 882, 889) and composite run\n", name.c_str());
+    }
     if (g_smaa && ok) std::printf("scene %s: SMAA edge list %u entries, weight pass %u groups\n", name.c_str(), renderer.smaa_edges(), renderer.smaa_groups());
     models.clear();
     bake.unload();
@@ -834,6 +843,12 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         static const char* const kPost[9] = {"scene", "mask", "level1", "level2", "level3", "level4", "smaa_edges", "smaa_weights", "smaa_out"};
         for (int k = 0; k < (g_smaa ? 9 : 6); k++)
             if (!write_post(renderer, k, outdir + "/bloom/" + kPost[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+        if (renderer.fog_ran()) {   // (the volume fog's volumes: set A, set B, the light probe, HalfInfo)
+            static const char* const kFog[10] = {"fog_add_a", "fog_mul_a", "fog_shadow_a", "fog_add_b", "fog_mul_b", "fog_shadow_b",
+                                                 "fog_probe", "fog_probe_raw", "fog_half_raw", "fog_half"};
+            for (int k = 0; k < 10; k++)
+                if (!write_post(renderer, 200 + k, outdir + "/bloom/" + kFog[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+        }
         if (scene.shadows)   // (the sun's shadow mask (RGBA8) and the linear depth (R32F))
             for (int k = 0; k < 2; k++)
                 if (!write_post(renderer, 100 + k, outdir + "/bloom/" + (k ? "nld" : "shadow_mask") + ".bin", error))
@@ -909,6 +924,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-dof") g_dof = false;
         else if (a == "--no-smaa") g_smaa = false;
         else if (a == "--no-shadows") g_shadows = false;
+        else if (a == "--no-volume-fog") g_volume_fog = false;
         else if (a == "--dump-depth") g_dump_depth = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {
@@ -1021,6 +1037,23 @@ int main(int argc, char** argv) {
         hr::Palette world;   // (the main light's direction: the world's WorldParam, sun-direction.md)
         if (!world.load_world_param(*assets.romfs, world_name, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
         hr::main_light_travel(world, scene.sun_travel);
+        // (the volume fog: the palette's VolumeFog fields and the WorldParam's (scene mode only: the item sheets stay unfogged))
+        scene.fog = hr::volume_fog_scene(pal, world);
+        scene.volume_fog_on = g_volume_fog && !scene_name.empty() && scene.fog.enabled;
+        if (!scene_name.empty()) {
+            const hr::VolumeFogScene& vf = scene.fog;
+            std::string fmiss;
+            for (const std::string& m : vf.missing) fmiss += (fmiss.empty() ? "" : ", ") + m;
+            std::printf("zoo: volume fog %s (palette %s): %g..%g m, z power %g, main light x %g, probe scales (%g, %g, %g, %g); fog1 scatter (%.4g, %.4g, "
+                        "%.4g) near/far density %g/%g%s; fog2 scatter (%.4g, %.4g, %.4g) near/far density %g/%g%s; sky scatter fog %s%s%s\n",
+                        scene.volume_fog_on ? "on" : vf.enabled ? "off (--no-volume-fog)" : "off (VolumeFogIsEnabled false)", palette_name.c_str(), vf.start,
+                        vf.end, vf.zpow, vf.main_light_scale, vf.light_params[0], vf.light_params[1], vf.light_params[2], vf.light_params[3],
+                        vf.fog[0].scatter[0], vf.fog[0].scatter[1], vf.fog[0].scatter[2], vf.fog[0].near_params[0], vf.fog[0].far_params[0],
+                        vf.fog[0].use_height_map ? " (UseHeightMap: not followed)" : "", vf.fog[1].scatter[0], vf.fog[1].scatter[1], vf.fog[1].scatter[2],
+                        vf.fog[1].near_params[0], vf.fog[1].far_params[0], vf.fog[1].use_height_map ? " (UseHeightMap: not followed)" : "",
+                        vf.scatter_fog ? "on in the palette (density left 0: no sky in-scatter LUT)" : "off", fmiss.empty() ? "" : "; defaulted: ",
+                        fmiss.c_str());
+        }
         std::string wchain;
         for (const std::string& c : world.chain) wchain += (wchain.empty() ? "" : " <- ") + c;
         std::printf("zoo: world %s: the main light travels (%.6g, %.6g, %.6g)\n", wchain.c_str(), scene.sun_travel[0], scene.sun_travel[1],

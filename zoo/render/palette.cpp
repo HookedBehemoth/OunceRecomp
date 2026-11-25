@@ -24,13 +24,26 @@ public:
         if (!strtab(u32(4), keys_) || !strtab(u32(8), strs_)) return false;
         const uint32_t r = u32(12);
         if (!r || at(r) != 0xC1) return false;
-        std::map<std::string, std::pair<uint8_t, uint32_t>> e;
-        if (!dict(r, e)) return false;
-        for (const auto& [k, tv] : e) out[k] = value(tv.first, tv.second);
-        return true;
+        return flatten(r, "", out, 0);
     }
 
 private:
+    /// A dictionary's entries into out; a nested dictionary that is not a colour as "Parent.Child" (e.g.
+    /// VolumeFogParams1.MieDensity, VolumeFogNoiseParams.Noise1Velocity.Y), so a $parent's nested fields merge one by one
+    bool flatten(uint32_t off, const std::string& prefix, std::map<std::string, Palette::Value>& out, int depth) const {
+        std::map<std::string, std::pair<uint8_t, uint32_t>> e;
+        if (depth > 8 || !dict(off, e)) return false;
+        for (const auto& [k, tv] : e) {
+            Palette::Value v = value(tv.first, tv.second);
+            if (tv.first == 0xC1 && v.kind != Palette::Value::Color && at(tv.second) == 0xC1) {
+                if (!flatten(tv.second, prefix + k + ".", out, depth + 1)) return false;
+                continue;
+            }
+            out[prefix + k] = v;
+        }
+        return true;
+    }
+
     const std::vector<uint8_t>& d_;
     std::vector<std::string> keys_, strs_;
     bool ok(uint64_t o, uint64_t n) const { return o + n <= d_.size(); }
@@ -281,6 +294,70 @@ void planckian_rgb(double T, double rgb[3]) {
     const double X = x / y, Z = (1 - x - y) / y;
     static const double m[9] = {3.2404542, -1.5371385, -0.4985314, -0.9692660, 1.8760108, 0.0415560, 0.0556434, -0.2040259, 1.0572252};
     for (int r = 0; r < 3; r++) rgb[r] = m[3 * r] * X + m[3 * r + 1] + m[3 * r + 2] * Z;
+}
+
+VolumeFogScene volume_fog_scene(const Palette& p, const Palette& w) {
+    VolumeFogScene s;
+    std::vector<std::string>* miss = &s.missing;
+    auto num = [&](const Palette& from, const std::string& k, double dflt) { return (float)from.number(k, dflt, miss); };
+    s.enabled = p.flag("VolumeFogIsEnabled", false, miss);
+    s.start = num(w, "VolumeFogStartDistance", 1), s.end = num(w, "VolumeFogEndDistance", 200), s.zpow = num(w, "VolumeFogConstantZPow", 1);
+    s.main_light_scale = num(p, "VolumeFogMainLightScale", 1);
+    s.light_params[0] = num(p, "VolumeFogProbeBakeLightScale", 1), s.light_params[1] = num(p, "VolumeFogProbeSkyLightScale", 0);
+    s.light_params[2] = num(p, "VolumeFogProbeBounceLightScale", 0), s.light_params[3] = num(p, "VolumeFogDynamicLightScale", 1);
+    static const char* const kXyz[3] = {"X", "Y", "Z"};
+    // (at most 1: the volumes are made at full size, and the programs bound their writes by the scaled size)
+    for (int k = 0; k < 3; k++) s.res_scale[k] = std::clamp(num(w, std::string("VolumeFogResScaleConsole.") + kXyz[k], 1), 0.0f, 1.0f);
+    const std::string N = "VolumeFogNoiseParams.";
+    s.shape[2] = num(w, N + "WindScale", 0.75);
+    for (int k = 0; k < 3; k++) {
+        s.noise1_scale[k] = num(w, N + "Noise1Scale." + kXyz[k], 1), s.noise2_scale[k] = num(w, N + "Noise2Scale." + kXyz[k], 1);
+        s.noise1_velocity[k] = num(w, N + "Noise1Velocity." + kXyz[k], 0), s.noise2_velocity[k] = num(w, N + "Noise2Velocity." + kXyz[k], 0);
+    }
+    s.noise1_scale[3] = num(w, N + "Noise1Strength", 1), s.noise2_scale[3] = num(w, N + "Noise2Strength", 0.5);
+    s.noise1_velocity[3] = num(w, N + "Noise1Cutoff", 0.5), s.noise2_velocity[3] = num(w, N + "Noise2Cutoff", 0.5);
+    for (int i = 0; i < 2; i++) {
+        VolumeFogScene::Fog& f = s.fog[i];
+        const std::string F = "VolumeFogParams" + std::to_string(i + 1) + ".";
+        auto col = [&](const char* k, float out[3], float dflt) {
+            auto it = p.fields.find(F + k);
+            if (it != p.fields.end() && it->second.kind == Palette::Value::Color) std::memcpy(out, it->second.rgba, 12);
+            else out[0] = out[1] = out[2] = dflt, miss->push_back(F + k);
+        };
+        // (cIntParams: bits 0, 1, 3, 4 set in both captures (I: the layer's enable flags), bit 2 EnableProjectionShadow, bit 5
+        // UseHeightMap (C, 0x1b / 0x1f / 0x3f). The zoo has no height map: bit 5 stays clear)
+        const bool on = p.flag("VolumeFogEnableFog" + std::to_string(i + 1), true, miss);
+        f.use_height_map = p.flag(F + "UseHeightMap", false, miss);
+        f.flags = on ? 0x1bu | (p.flag(F + "EnableProjectionShadow", false, miss) ? 4u : 0u) : 0u;
+        f.params1[0] = num(p, F + "MieAnisotropy", 0), f.params1[1] = std::pow(10.0f, -num(p, F + "RayleighDensity", 7));
+        f.params1[2] = num(p, F + "EHFFalloff", 0), f.params1[3] = num(p, F + "EHFYOffset", 0);
+        float c[3];
+        const float ke = std::pow(10.0f, -num(p, F + "EmissionDensity", 7)), km = std::pow(10.0f, -num(p, F + "MieDensity", 7)),
+                    ka = std::pow(10.0f, -num(p, F + "AbsorptionDensity", 7));
+        col("EmissionColor", c, 0);
+        for (int k = 0; k < 3; k++) f.emission[k] = c[k] * ke;
+        col("MieColor", c, 1);
+        for (int k = 0; k < 3; k++) f.scatter[k] = c[k] * km;
+        col("AbsorptionColor", c, 0);
+        for (int k = 0; k < 3; k++) f.absorption[k] = (1 - c[k]) * ka;
+        const float nf[4] = {num(p, F + "NearDensity", 1), num(p, F + "NearFadeStart", 1), num(p, F + "NearFadeEnd", 10), num(p, F + "NoiseStrength", 0)};
+        const float ff[4] = {num(p, F + "FarDensity", 1), num(p, F + "FarFadeStart", 30), num(p, F + "FarFadeEnd", 100), 1};
+        std::memcpy(f.near_params, nf, sizeof nf), std::memcpy(f.far_params, ff, sizeof ff);
+    }
+    // (the sky fog words, env +0x640.. (blocks-environment.md; both captures): 1/SfParam_far, SfParam_near/SfParam_far (I),
+    // 0, 3 (I: constant); 1/(FogEnd - FogStart), FogStart/(FogEnd - FogStart), 1, 1 (I); SfParam_attenuation,
+    // SfParam_horizontal, the scatter density (0 here), +0x66c (? -0.006 in both captures: 0); AfParam_attenuationForGrd, 0,
+    // AfParam_attenuationForSky, 0.7 (I: constant); FogColor.rgb, +0x68c (0 in both))
+    const float far = num(p, "SfParam_far", 15000), fs = num(p, "FogStart", 0), fe = num(p, "FogEnd", 600);
+    float fc[3];
+    p.color("FogColor", fc, miss);
+    const float sky[20] = {1 / far, num(p, "SfParam_near", 0) / far, 0, 3, 1 / std::max(fe - fs, 1e-6f), fs / std::max(fe - fs, 1e-6f), 1, 1,
+                           num(p, "SfParam_attenuation", 15), num(p, "SfParam_horizontal", 2.4), 0, 0, num(p, "AfParam_attenuationForGrd", 1), 0,
+                           num(p, "AfParam_attenuationForSky", 1), 0.7f, fc[0], fc[1], fc[2], 0};
+    std::memcpy(s.sky_fog, sky, sizeof sky);
+    s.scatter_fog = !p.flag("VolumeFogDisableScatterFog", false, miss);
+    s.scatter_density = num(p, "SfParam_density", 0.85);
+    return s;
 }
 
 PaletteScene palette_scene(const Palette& p) {
