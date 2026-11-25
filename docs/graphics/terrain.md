@@ -93,7 +93,7 @@ match the Kokiri child capture byte for byte (C). The zoo picks by GameBancParam
 maps 3784557986, HyruleField_Adult 3748694268, none for the Deku Tree (plain files first). The hash → variant map is I;
 the code that picks the file is not read.
 
-## Untagged: the normal map constant
+## STOPGAP(terrain-normal-k): the normal map constant
 
 `terrain_normal_map` uses k = 2 × `cTextureInfo.z` = 1/1040 (c3[0x48] of `gen_normalmap`). This value is fitted
 against five captured normal maps (every texel within 1, 77-86 % exact); the best k per tile is 0.000962-0.000963 for

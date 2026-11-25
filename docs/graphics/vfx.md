@@ -906,7 +906,7 @@ FairyDust_Follow_00 / NotFollow_00 and others), with its constants as literals:
 
 ### The fog pre-pass targets, by what is drawn (sample_hyrulefield_child, I by matching every draw's keys)
 
-fog.md §4 maps the captured render targets to methods by inference. Matching each draw's code keys and its c14 / record
+[fog.md](fog.md) "The pre-pass pair" once mapped the captured render targets to methods by inference. Matching each draw's code keys and its c14 / record
 blocks to the effect files gives this mapping instead (GPU order):
 
 | rt | draws | what |

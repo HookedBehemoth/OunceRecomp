@@ -7,7 +7,7 @@ The fluid is a 2D Eulerian fluid on a 512² (or 1024²) grid around the camera. 
 
 The zoo does not implement it yet. It binds zero velocity to the turf and skips the fluid fog draw. This page is the
 recipe to write it. The fog side (the target pair it draws into and the gates in `pass_fog_water`) is in
-[fog.md section 5](fog.md).
+[fog.md](fog.md) "The fluid fog".
 
 Marks: C = read in the listing at the cited address; I = inferred; U = unknown.
 
@@ -349,7 +349,7 @@ Other TYPEs under other flags are not followed: 15/16 (0x802b024c), 5 (0x802b042
   when rec+0x200 == 1). Gates: +8 bits 7, 9, 10, 12; +0x88 != 0; rec+0x1fe. Target view+0x15c0. cUBO = view+0x1538,
   tex 1 = view+0x1250, tex 5 = ctx+0xf0. `DrawMeshTasks(0, 0x10)`, 0x40 with bit 23.
 - **Fog, `pass_fluid_fog` 0x80295650.** TYPE 0 FORCE_Y 0 = `128f711b` (mesh `4de96741`, fragment `b9e7976b`, task
-  `563d4c2d`). Gates and bindings: [fog.md section 5](fog.md). The fragment shader reads Context, Env, ProbeReference,
+  `563d4c2d`). Gates and bindings: [fog.md](fog.md) "The fluid fog". The fragment shader reads Context, Env, ProbeReference,
   SceneShadingAnalyzeInfo, EnvObjData, ViewProjData, cDensity, cZPrePass, cDepth, cProbe, cShadow, cShadowPrePass,
   cVolumeFogAddition, cVolumeFogAttenuation and cInnerMask.
 
