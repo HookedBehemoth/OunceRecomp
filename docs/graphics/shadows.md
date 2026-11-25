@@ -588,7 +588,8 @@ C = confirmed, I = inferred, G = guess.
 the sun's cascades hold only:
 - the actors whose banc entry has `Bakeable = False` (LampPlant_A_03/04/05, signs, LiftRocks, Link);
 - among those, the materials with `gsys_dynamic_depth_shadow` other than `"0"`, plus the shapes that are
-  `gsys_dynamic_depth_shadow_only` (Obj_Tree_A_01's billboard shadow).
+  `gsys_dynamic_depth_shadow_only` (Obj_Tree_A_01's billboard shadow). Slice 29 replaces this with the code's rule (below):
+  the value must start with `'1'`, so an absent render info does not cast.
 
 The Bakeable actors and the terrain are left out. FarView_A_03/05, CubemapModel and the billboard trees have
 `gsys_dynamic_depth_shadow = 0`. With this rule, the zoo's three layers cover 1.3 / 1.4 / 2.5% of their texels; the game
@@ -596,6 +597,67 @@ covers 11.7 / 9.3 / 8.3%. Where both have a caster, the depths match to a median
 foliage, which the zoo does not draw. Where the game's code applies `Bakeable` is not traced: banc parse f_805d7660
 reads the field, but its consumer was not followed (I). The `dynamic_depth_shadow = 0` rule is applied in every scene;
 dekutree and zoo_static do not change.
+
+**The cascade lists in the game's code (slice 29; C: the listings, addresses below).** The order of work, from load to
+the frame:
+
+1. **Material flags.** `model_render_state_from_render_info` (0x80451d60) walks the 10 names at 0x84c26eb0. A value
+   that starts with `'1'` sets bit i of render state +0x90 (material +0x160); any other value, or **no render info**,
+   clears it. Bits: 0 `gsys_dynamic_depth_shadow`, 1 `_only`, 2 `gsys_static_depth_shadow`, 3 `_only`, 4
+   `gsys_cube_map`, 5 `_only`, 6 `gsys_bake`, 7 `gsys_dynamic_projection`, 8 `gsys_dynamic_reflection`, 9
+   `gsys_override_shader`.
+2. **Shape flags.** f_80518380 copies them per material, through a jump table, into the instance's tables at `X =
+   [instance+0x38]`:
+   - the 0x14-byte entry `[X+8][mat]`, word 0: bit 0 static_depth_shadow, 1 static_only, 2 cube_map, 3
+     cube_map_only, 4 dynamic_reflection, and bits from material +0x208/+0x209/+0x15d;
+   - the 0xc-byte entry `[X+0x10][mat * [X+0x20] + variant]`, word 0, through f_80518e00: bit 0
+     dynamic_depth_shadow, bit 1 `_only`. Each value can be overridden by vtable slot +0x238; the four model vtables
+     keep the default f_835ba090, which reads material +0x160.
+3. **Actor overrides, at instance setup.** f_805134c0 runs these:
+   - f_80511b90 copies the actor's RSDB ActorInfo row (row parser f_805ca930) into the model unit's `+0x88`:
+     IsBakeCaster → 0x80000, IsFarActor → 0x100000, IsForceEnableStaticDepthShadow → 0x2000, IsForceIndoor →
+     0x2000000, IsForceOutdoor → 0x4000000.
+   - **The static shadow clears the dynamic bits** (0x80514944-0x80514b04). It clears bits 0 and 1 of every variant
+     when the settings word `[[g_84c9e740]+0x1e8] +0xe30` has bit 0 or bit 1 set. That applies to a material whose
+     entry has `static_only`, and to every material of an actor with IsFarActor or IsForceEnableStaticDepthShadow. It
+     applies too when IsBakeCaster is set and a material-name match (B272-B290, not decoded) succeeds. Which state
+     sets +0xe30 is not traced (I: the static depth shadow's).
+   - **The per-cascade mask.** f_805100d0 (called when settings +0xe20 bit 1 is set) does the rest:
+     - It takes the instance's largest AABB extent and sets cascade k's bit when it is at least the threshold at
+       `[cascade settings +0xb30] + 0x28 / 0x3c / 0x50 / 0x64` (k = 0..3).
+     - A material's params at `[unit+0x18] + mat*0xc` (halfword +8) refine the mask: bit 0 forces every cascade, bit 1
+       keeps only the last, bit 2 drops it, and bit 5 runs a per-shape sphere test.
+     - The result goes to entry +0x12; their OR goes to `X+0x30`.
+     - An IsFarActor unit casts nothing while the cascade settings byte +0x8a has bit 0 clear (value not traced).
+4. **Pass bits.** f_8051f560 rebuilds X when `X+0x21` bit 0 is dirty (f_80513080). Per variant, byte +5:
+   - `0x10` when the material's static bits (0|1) are set;
+   - `0x20 | (entry+0x12 & X+0x30 & 0xf)` when the variant's dynamic bits (0|1) are set. This replaces the 0x10.
+   - Some material kinds (entry +0x10 & 7 ≥ 2) reach this only through extra conditions (w25, `[sp+4]`, entry bit
+     12); not decoded.
+
+   `X+0x2c` is the OR of the bytes, and X+0x24 bit 5 is set when an entry has a cube-map bit (bits 2|3).
+5. **Culling** (cull_cpu_shapes 0x8009bb80):
+   - The per-view state's +0x10 takes 0x20 only when the view asks for it and `X+0x2c` has it; it then adds
+     `(X+0x2c & 0xf) << 5` as the cascade bits (0x8009dbe0-0x8009dc44).
+   - Per shape (0x800a0434-0x800a0694), byte +5 must hold 0x20. Then each cascade in `byte5 & view cascades` is
+     tested against the cascade's planes (`[view+0xd60] + i*0x15d0`, +0x250 count, +0x388/+0x390).
+   - The drawable record (0x800a17a0) gets pass mask `+8 = hits | (byte5 & 0x30)`.
+   - The X+0x24-bit-5 path at 0x8009fa08 tests entry bits 2|3 (`& 0xc`, 0x8009fcfc): it builds the **cube-map**
+     lists in `[scene+0x30f0]`, not the cascades.
+6. **Draw.** The cascade job's key (f_80555a90) has `+0 = 1 << i`. render_job_record (0x80084de0) draws the drawables
+   with `[d+8] & key+0`, in list order.
+
+**What follows for the casters.**
+- A material without the render info does **not** cast (step 1). Slice 23's rule cast it.
+- `_only` counts as dynamic.
+- With the static shadow on, the static_only materials and the IsFarActor / IsForceEnableStaticDepthShadow actors cast
+  nothing into the cascades.
+- The thresholds keep small instances out of the far cascades. The zoo does not have the threshold values (I: in the
+  cascade settings object).
+- **Bakeable is still not traced.** It is parsed by f_805d7660 (a local that nothing reads) and by f_83b12ea0
+  (placement info +0x70 bit 0, set on presence alone). The placement info goes to actor creation (f_80c1ba50 →
+  f_83b072b0 / f_83b01540). No reader of it was found in f_805134c0, f_80511b90, f_805100d0, f_8051f560 or the cull.
+  The Kokiri capture shows the Bakeable actors and the terrain outside the cascades, so the zoo keeps that rule as I.
 
 **Projection shadows (C: c3 m5/m6 and the Model FS IR; the Kokiri capture).**
 - c3 0x230 (m5) holds two view → texture 3x4s: rows 0-2 (0x230..0x250) are projection 0, rows 3-5 (0x260..0x280) are

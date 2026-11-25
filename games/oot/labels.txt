@@ -1430,3 +1430,9 @@
 80842310 probe_stream_request_push        # docs/graphics/light-probes.md 2: pushes a 32-byte request into the worker's heap under its mutex
 80841840 probe_stream_level_update        # docs/graphics/light-probes.md 2: per level state (+0x14 the level): a cell whose wanted level <= it is requested (type 0), one above it released (type 1)
 82d03520 probe_stream_wanted_levels       # docs/graphics/light-probes.md 2: the streaming object's vtable slot 2: the eye's cell, per cell its Chebyshev distance d; wanted level = the first k in 1..L-1 with d <= k, minus 1, else L-1 # ? the other branch (object +0x39)
+80518380 model_shape_flags_from_material  # docs/graphics/shadows.md 6c: per material, render-state bits (+0x160 etc.) into the instance's 0x14 entries; the dynamic-depth-shadow bits into the 0xc variant entries
+80518e00 model_variant_flag_set           # docs/graphics/shadows.md 6c: set or clear bit `which` of a material's 0xc variant entries (variant -1: all), marks the instance dirty
+8051f560 model_shape_pass_bits_build      # docs/graphics/shadows.md 6c: per variant byte +5 (0x20 | cascade mask: dynamic shadow; 0x10: static), X+0x24/+0x2a/+0x2c summaries
+805100d0 model_cascade_mask_build         # docs/graphics/shadows.md 6c: per-material cascade mask from the instance extent vs the cascade settings' thresholds; IsFarActor gate
+80511b90 model_unit_actor_info_flags      # docs/graphics/shadows.md 6c: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
+805ca930 actor_info_row_parse             # docs/graphics/shadows.md 6c: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)

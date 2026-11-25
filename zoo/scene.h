@@ -23,6 +23,9 @@ struct Placed {
     // (the banc's Bakeable: such actors stay out of the sun cascades when the map has the static depth shadow
     // (shadows.md 6c, I by the Kokiri capture's cascades))
     bool bakeable = false;
+    // (its ActorInfo row has IsFarActor or IsForceEnableStaticDepthShadow: no dynamic depth shadow while the static depth
+    // shadow is on (f_805134c0 0x80514960, shadows.md 6c, C by the code))
+    bool static_shadow_actor = false;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (see scene.cpp))
 };
 

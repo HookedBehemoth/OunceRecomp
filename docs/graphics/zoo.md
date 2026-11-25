@@ -1902,3 +1902,77 @@ two-frame and golden comparisons. Then drop the tolerance.
 - The cascades' depth func (no cascades in the dekutree capture); their draws keep the render infos'.
 - The CPU code that records the terrain LOD-0 tile's two prepass draws.
 - The zoo draws LOD-1 terrain tiles (program 24) in dekutree that the game does not (it draws 18 LOD-0 tiles only).
+
+## Slice 29: the cascade casters from the game's code
+
+C = confirmed, I = inferred, G = guess.
+
+**What the game's code says** (C: the listings). The whole chain is in shadows.md 6c, "The cascade lists in the game's
+code". In short:
+- **Material.** A material casts into the sun's cascades only when its render info `gsys_dynamic_depth_shadow` or
+  `gsys_dynamic_depth_shadow_only` starts with `'1'`. With no render info it does not cast:
+  model_render_state_from_render_info 0x80451d60 → f_80518380 / f_80518e00 → f_8051f560 byte +5 bit 0x20 → cull
+  0x800a0460.
+- **Actor.** f_805134c0 at 0x80514944-0x80514b04 clears the dynamic bits of these, when the static depth shadow's
+  settings bits (+0xe30) are set:
+  - the static_only materials;
+  - every material of an actor whose RSDB ActorInfo row has IsFarActor or IsForceEnableStaticDepthShadow (f_805ca930,
+    f_80511b90).
+- **Instance.** f_805100d0 builds a per-cascade mask from the instance's AABB extent against four thresholds in the
+  cascade settings. A material's flags can refine it (all, last only, not last). An IsFarActor instance casts nothing
+  while settings byte +0x8a bit 0 is clear.
+- **Cull and draw.** Per shape, cull_cpu_shapes needs byte +5 bit 0x20 and then a hit in the cascade's planes. The
+  drawable's pass mask is the cascades hit. The cascade job (key `1 << i`) draws them in list order through
+  render_job_record.
+- The `X+0x24` bit-5 path at 0x8009fa08, which slice 28's notes took for the cascades, builds the **cube-map** lists:
+  entry bits 2|3 are gsys_cube_map / _only.
+- **Bakeable: not traced.** Its two parsers write a placement flag (f_83b12ea0: +0x70 bit 0, on presence alone) and a
+  local that nothing reads (f_805d7660). No reader was found on the path above. Slice 23's rule (Bakeable actors and
+  the terrain out of the cascades with the static shadow) stays as **I**, matched by the Kokiri capture.
+
+**Changes.**
+- `model.cpp`: `Draw::cascade_caster` follows the code: the value must start with `'1'`, either render info counts,
+  and an absent info does not cast. Before, anything other than `"0"` cast.
+- `scene.{h,cpp}`: `Placed::static_shadow_actor`, read from RSDB `ActorInfo.Product.*.rstbl.byml.zs`. `main.cpp` puts
+  such instances in `static_cascade_skip`, which the depth pass applies only with the static shadow on. It also prints
+  their count: Kokiri 93 (65 OuterTree, which are also Bakeable, and 28 FarView with `gsys_dynamic_depth_shadow` 0);
+  hyrulefield_child 376.
+- The Bakeable rule and `--bakeable-cascades` are unchanged, relabelled I in main.cpp.
+
+**Numbers** (all / masked / within 8): every sample's image is the same as slice 28's. On these samples the traced
+rules select the same casters as before.
+
+| Scene | Slice 28 | Slice 29 |
+|---|---|---|
+| dekutree | 9.0 / 8.4 / 49.3% | 9.0 / 8.4 / 49.3% |
+| kokiri_day | 21.7 / 20.7 / 31.0% | 21.7 / 20.7 / 31.0% |
+| hyrulefield_child | 35.6 / 33.8 / 12.3% | 35.6 / 33.8 / 12.3% |
+| zoo_static | golden b8bcc00fb1158289 | the same |
+
+`work/zoo/out/casters_kokiri_day.png` shows the zoo before | after | the game; before and after are equal.
+
+**Stability** (3 runs each, `--validate`, 0 validation errors, page faults 16 before and after every run):
+- zoo_static, kokiri_day and hyrulefield_child: the same hash 3 of 3 (7eb85c8ee54dacc9 for hyrulefield_child).
+- dekutree: 2 of 3 match the golden; run 3 fails the two-frame check (the known moss tie).
+
+No golden changed. The copy is in work/zoo/goldens_slice28.
+
+**The Kokiri tunnel (task 2, open).** The tunnel's walls are Bakeable, so they stay out of the cascades, as the
+game's cascades show (C, img3599). In the game's mask they read G 255 and A 0 (in the static map's shadow). With the
+sun off the zoo's walls are 0-1 and the game's 5-9, so in the game the walls take almost no sun.
+
+A reading of the game's design (I): Bakeable actors get their near shadow from the static map, so the sun term
+should see mask A. Slice 26 read the Model FS IR and found A only in the indirect factor S. The next step is to read
+the FS (`work/shadercensus/m0/spv_oot/a83142e5912ee3ab.spv`, 9038 lines of SPIR-V) from the mask sample's `.w` to
+`frag_color0`. Not done in this slice.
+
+**Not traced.**
+- Bakeable's reader.
+- Which state sets the settings word +0xe30 (bits 0/1) and +0xe20 bit 1.
+- The cascade settings' four size thresholds (+0x28 / +0x3c / +0x50 / +0x64) and byte +0x8a.
+- The per-material params at `[unit+0x18]`.
+- The name match at f_805134c0 B272-B290 (IsBakeCaster).
+- f_8051f560's extra conditions for material kinds 2-4.
+- The terrain's cascade casting (another system).
+- Whether the static map also draws the 0x20 (dynamic) drawables: its key is 0x10, and shadows.md 6b's measured rule
+  says it holds them.

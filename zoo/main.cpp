@@ -76,7 +76,9 @@ bool g_shadows = true;
 // game's code, not worked around (slice 26's default-off was reverted))
 bool g_static_shadow = true;
 // (--bakeable-cascades, scene mode: the banc's Bakeable actors and the terrain also cast into the sun cascades when the map
-// has the static depth shadow, as before slice 23 (shadows.md 6c: the game leaves them out))
+// has the static depth shadow, as before slice 23 (shadows.md 6c: the game leaves them out). I, not traced: slice 29
+// followed Bakeable from its parsers (f_805d7660, f_83b12ea0: placement +0x70 bit 0) but found no reader on the way to
+// the cascade lists (f_805134c0, f_805100d0, f_8051f560, cull_cpu_shapes))
 bool g_bakeable_cascade_skip = true;
 // (--no-projection-shadow, scene mode: no projection shadow B (gsys_projection1 neutral, c3 m6.y 0), as before slice 23
 // (shadows.md 6c: Kokiri's leaf shadow))
@@ -825,6 +827,11 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     std::vector<hr::Instance> inst;
     std::map<std::string, uint32_t> counts;
     const auto t0 = clk::now();
+    {
+        uint32_t far = 0, bak = 0;
+        for (const zoo::Placed& p : desc.placed) far += p.static_shadow_actor, bak += p.bakeable;
+        std::printf("scene %s: %u placed with ActorInfo IsFarActor / IsForceEnableStaticDepthShadow, %u Bakeable\n", name.c_str(), far, bak);
+    }
     for (const zoo::Placed& p : desc.placed) {
         auto& m = models[p.model];
         if (!m) {
@@ -845,7 +852,10 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         hr::Instance in;
         in.model = m.get();
         std::memcpy(in.world, p.world, sizeof in.world);
-        in.static_cascade_skip = p.bakeable && g_bakeable_cascade_skip;
+        // (out of the cascades while the static depth shadow is on (renderer.cpp's depth pass): the IsFarActor /
+        // IsForceEnableStaticDepthShadow actors (C by the code: f_805134c0 0x80514960), and the banc's Bakeable actors
+        // (I: by the Kokiri capture's cascades; the code that reads Bakeable for this is not traced, shadows.md 6c))
+        in.static_cascade_skip = p.static_shadow_actor || (p.bakeable && g_bakeable_cascade_skip);
         inst.push_back(in);
         counts[p.actor]++;
     }

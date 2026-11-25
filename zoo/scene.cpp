@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 
 #include "render/byml.h"
@@ -349,6 +350,28 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             out.notes.push_back("the capture's banc_files " + S.banc_files + " differ from GameBancParam's " + out.banc_main);
     }
     // (the kept actors, Static then Dynamic (Rotate in radians); a map without a Dynamic banc is no error)
+    // (the actors whose RSDB ActorInfo row has IsFarActor or IsForceEnableStaticDepthShadow true (row parser f_805ca930:
+    // +0x73, +0x74; f_80511b90 copies them into the model unit's flags +0x88 as 0x100000 and 0x2000). f_805134c0
+    // (0x80514960) clears such an actor's dynamic depth shadow bits when the static depth shadow is on (shadows.md 6c))
+    std::set<std::string> static_shadow_actors;
+    if (!out.base.empty() && std::filesystem::is_directory(romfs.root() + "/RSDB"))
+        for (const auto& e : std::filesystem::directory_iterator(romfs.root() + "/RSDB")) {
+            const std::string f = e.path().filename().string();
+            if (f.rfind("ActorInfo.Product.", 0) != 0 || f.find(".rstbl.byml.zs") == std::string::npos) continue;
+            std::vector<uint8_t> b;
+            hr::BymlNode rows;
+            if (!romfs.read("RSDB/" + f, b, nullptr) || !hr::byml_read(b, rows)) {
+                out.notes.push_back("RSDB/" + f + ": not read");
+                break;
+            }
+            for (const hr::BymlNode& row : rows.items) {
+                const hr::BymlNode* id = row.get("__RowId");
+                const hr::BymlNode* far = row.get("IsFarActor");
+                const hr::BymlNode* fs = row.get("IsForceEnableStaticDepthShadow");
+                if (id && ((far && far->num != 0) || (fs && fs->num != 0))) static_shadow_actors.insert(id->str);
+            }
+            break;
+        }
     std::map<std::string, uint32_t> no_model;
     for (const char* kind : {"_Static", "_Dynamic"}) {
         if (out.base.empty()) break;
@@ -409,6 +432,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 p.actor = name, p.model = model_of(name);
                 if (const hr::BymlNode* h = a.get("Hash"); h && h->type == 0xD5) p.hash = h->u64;
                 if (const hr::BymlNode* b = a.get("Bakeable")) p.bakeable = b->num != 0;
+                p.static_shadow_actor = static_shadow_actors.count(name) != 0;
                 srt(s, r, t, p.world);
                 if (p.model.empty()) {
                     out.without_model++;

@@ -739,7 +739,13 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         d.static_only = slot == SLOT_MATERIAL && mat.info_string("gsys_static_depth_shadow_only") == "1";
         d.static_caster = d.static_only || (slot == SLOT_MATERIAL && mat.info_string("gsys_dynamic_depth_shadow") == "1");
         d.shadow_only = d.static_only || (slot == SLOT_MATERIAL && mat.info_string("gsys_dynamic_depth_shadow_only") == "1");
-        d.cascade_caster = !d.static_only && (d.shadow_only || slot != SLOT_MATERIAL || mat.info_string("gsys_dynamic_depth_shadow") != "0");
+        // (the cascades (shadows.md 6c, C by the code): model_render_state_from_render_info (0x80451d60) sets render-state bit 0
+        // when gsys_dynamic_depth_shadow starts with '1', bit 1 for _only, and clears them when the info is absent;
+        // f_80518380 copies them into the shape's flags, and f_8051f560 marks the shape a cascade caster (0x20) only with
+        // one of them set. static_only: f_805134c0 clears both bits when the static depth shadow is on (0x80514aec))
+        auto starts_1 = [&](const char* k) { const std::string v = mat.info_string(k); return !v.empty() && v[0] == '1'; };
+        d.cascade_caster = !d.static_only && (slot != SLOT_MATERIAL || starts_1("gsys_dynamic_depth_shadow") ||
+                                              starts_1("gsys_dynamic_depth_shadow_only"));
         // (the depth passes' draws of an opaque shape: the material's zprepass / depthshadow programs (shadows.md 2))
         if (!d.translucent)
             for (size_t k = 0; k < depth_slots.size() && k < 2; k++) {
