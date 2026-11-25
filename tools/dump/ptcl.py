@@ -14,11 +14,12 @@ Layout (docs/graphics/vfx.md has the details and what is inferred):
             +0x90 static meshes (stride 0x38), +0xa0 (stride 0x28, unknown)
   EmitterSetResData (0x68): +0x00 name, +0x08 emitters (ptr array), +0x18 channels, +0x28 (ptr array, unknown),
             +0x38 modules
-  EmitterResData: +0x00 name, +0x08 channels, +0x18 / +0x28 (ptr arrays, unknown), +0x38 modules, +0x48 renderers,
-            +0x78 u32 channel-storage size (inferred)
+  EmitterResData: +0x00 name, +0x08 channels, +0x18 instance_channels (s11), +0x28 particle_channels (s12 record layout),
+            +0x38 modules, +0x48 renderers, +0x58 compute variation table, +0x78 u32 CPU channel-storage size,
+            +0x7c u32 instance-channel size, +0x80 u32 particle record stride
   module (ModuleBaseResData): +0x00 {ptr, n} type-hash list, +0x10 u64 type hash, +0x18 u32 version,
             u32 type id, +0x20 ptr type name, +0x28 ptr owner name
-  channel (ChannelResData, 0x10 + payload): u64 CityHash64("<owner>/<Module>/<Channel>"), u64 descriptor:
+  channel (ChannelResData, 0x10 + payload): u64 FarmHash64("<owner>/<Module>/<Channel>"), u64 descriptor:
             bits 0-1 ?, 2-6 value type (TYPE_NAMES), 7-26 storage offset, 32-41 kind, 45-60 int16 / table index;
             kinds < 0x33 are constants (CONST_KINDS, decoded), the rest evaluators (not decoded)
   shader container (0x40): +0x00 ptr BNSH, +0x08 u32 size, +0x10 ptr name-string array, +0x20 ptr hash array,
@@ -53,8 +54,17 @@ def _wh(s, o, a, b):
     return (a + z) & M64, (b + c) & M64
 
 
+def _h32(s, o, mul, seed0=0, seed1=0):
+    a = (_l64(s, o) * K1) & M64; b = _l64(s, o + 8); c = (_l64(s, o + 24) * mul) & M64; d = (_l64(s, o + 16) * K2) & M64
+    u = (_rot((a + b) & M64, 43) + _rot(c, 30) + d + seed0) & M64; v = (a + _rot((b + K2) & M64, 18) + c + seed1) & M64
+    a = _sm(((u ^ v) * mul) & M64)
+    return _sm(((v ^ a) * mul) & M64)
+
+
 def cityhash64(s):
-    """CityHash64 v1.1, the hash the game (f_80882590) applies to "<owner>/<Module>/<Channel>" channel paths"""
+    """The game's channel-path hash (f_80882590, label `cityhash64`): **FarmHash64 (farmhashxo::Hash64)**, which equals
+    CityHash64 v1.1 only up to 32 bytes. 33-64 and 65-96 bytes are farmhashxo's H32 forms (read in the game's code),
+    97-256 farmhashna. Names longer than 32 characters never matched with the CityHash form before slice 10."""
     n = len(s)
     if n <= 16:
         if n >= 8:
@@ -72,26 +82,33 @@ def cityhash64(s):
         c = (_l64(s, n - 8) * mul) & M64; d = (_l64(s, n - 16) * K2) & M64
         return _h16((_rot((a + b) & M64, 43) + _rot(c, 30) + d) & M64, (a + _rot((b + K2) & M64, 18) + c) & M64, mul)
     if n <= 64:
-        mul = (K2 + n * 2) & M64; a = (_l64(s, 0) * K2) & M64; b = _l64(s, 8); c = _l64(s, n - 24)
-        d = _l64(s, n - 32); e = (_l64(s, 16) * K2) & M64; f = (_l64(s, 24) * 9) & M64; g = _l64(s, n - 8)
-        h = (_l64(s, n - 16) * mul) & M64
-        u = (_rot((a + g) & M64, 43) + (_rot(b, 30) + c) * 9) & M64; v = ((((a + g) & M64) ^ d) + f + 1) & M64
-        w = (_bswap(((u + v) * mul) & M64) + h) & M64; x = (_rot((e + f) & M64, 42) + c) & M64
-        y = ((_bswap(((v + w) * mul) & M64) + g) * mul) & M64; z = (e + f + c) & M64
-        a = (_bswap(((x + z) * mul + y) & M64) + b) & M64; b = (_sm(((z + a) * mul + d + h) & M64) * mul) & M64
-        return (b + x) & M64
-    x = _l64(s, n - 40); y = (_l64(s, n - 16) + _l64(s, n - 56)) & M64
-    z = _h16((_l64(s, n - 48) + n) & M64, _l64(s, n - 24))
-    v = _wh(s, n - 64, n, z); w = _wh(s, n - 32, (y + K1) & M64, x); x = (x * K1 + _l64(s, 0)) & M64
-    ln = (n - 1) & ~63; o = 0
+        mul0 = (K2 - 30) & M64; mul1 = (K2 - 30 + 2 * n) & M64
+        return ((((_h32(s, n - 32, mul1) * mul1) & M64) + _h32(s, 0, mul0)) * mul1) & M64
+    if n <= 96:
+        mul0 = (K2 - 114) & M64; mul1 = (K2 - 114 + 2 * n) & M64
+        h0 = _h32(s, 0, mul0); h1 = _h32(s, 32, mul1); h2 = _h32(s, n - 32, mul1, h0, h1)
+        return ((h2 * 9 + (h0 >> 17) + (h1 >> 21)) * mul1) & M64
+    if n > 256:
+        raise ValueError('farmhash uo (> 256 bytes) not implemented')
+    # farmhashna::Hash64 for 97..256 bytes (confirmed against >96-byte ParticleRotationEulerAngles channel hashes)
+    x = 81; y = (81 * K1 + 113) & M64; z = (_sm((y * K2 + 113) & M64) * K2) & M64
+    v = (0, 0); w = (0, 0); x = (x * K2 + _l64(s, 0)) & M64
+    end = ((n - 1) // 64) * 64; last = n - 64; o = 0
     while True:
         x = (_rot((x + y + v[0] + _l64(s, o + 8)) & M64, 37) * K1) & M64
         y = (_rot((y + v[1] + _l64(s, o + 48)) & M64, 42) * K1) & M64
         x ^= w[1]; y = (y + v[0] + _l64(s, o + 40)) & M64; z = (_rot((z + w[0]) & M64, 33) * K1) & M64
         v = _wh(s, o, (v[1] * K1) & M64, (x + w[0]) & M64); w = _wh(s, o + 32, (z + w[1]) & M64, (y + _l64(s, o + 16)) & M64)
-        z, x = x, z; o += 64; ln -= 64
-        if not ln: break
-    return _h16((_h16(v[0], w[0]) + _sm(y) * K1 + z) & M64, (_h16(v[1], w[1]) + x) & M64)
+        z, x = x, z; o += 64
+        if o == end: break
+    mul = (K1 + ((z & 0xff) << 1)) & M64; o = last
+    w = ((w[0] + ((n - 1) & 63)) & M64, w[1]); v = ((v[0] + w[0]) & M64, v[1]); w = ((w[0] + v[0]) & M64, w[1])
+    x = (_rot((x + y + v[0] + _l64(s, o + 8)) & M64, 37) * mul) & M64
+    y = (_rot((y + v[1] + _l64(s, o + 48)) & M64, 42) * mul) & M64
+    x ^= (w[1] * 9) & M64; y = (y + v[0] * 9 + _l64(s, o + 40)) & M64; z = (_rot((z + w[0]) & M64, 33) * mul) & M64
+    v = _wh(s, o, (v[1] * mul) & M64, (x + w[0]) & M64); w = _wh(s, o + 32, (z + w[1]) & M64, (y + _l64(s, o + 16)) & M64)
+    z, x = x, z
+    return _h16((_h16(v[0], w[0], mul) + _sm(y) * K0 + z) & M64, (_h16(v[1], w[1], mul) + x) & M64, mul)
 
 
 def load_outer(raw):
@@ -333,15 +350,25 @@ def name_channels(eset_or_emitter_name, modules, channels, ids):
             if c: c['name'] = s.split('/', 1)[1]
 
 
-# A Vfx2ParticleRenderer's variation names: '_0' is the emitter's main pass (Navi: full-res rt 60; fish and insects:
-# the scene list or a 960x540 pass), '_1' a second pass of the same instance (Navi and fish: the half-res rt 50; the
-# sky cloud: the 128x128 rt 4). Inferred: the main pass is the channel DrawPass/DrawPass (f_81290e30, +0x38).
+# Variation slots and DrawPass mapping (confirmed via gsys VfxSystemCallback 0x84b3ffb8: f_80559ea0, f_80559f70,
+# f_8003bf90, f_8002e240, and f_80105170):
+#   '_0' is the emitter's main pass; '_1' is a second pass drawn only for specific original DrawPass values:
+#     - DrawPass 21, 26, 28 remap to effective passes 22 (960x540 prepass rt 35), 1 (scene XLU rt 0), 7 (after-DOF
+#       full-res rt 50/60, auto-switching to pass 6 before-DOF past dof_dist + NSurface/AfterDofAutoSwitchDist), AND
+#       also draw '_1' in the 960x540 half-res particle pass (rt 42/50). Plain DrawPass 1, 7, 22 draw '_0' only.
+#     - DrawPass 5 (sky cloud, 960x540 rt 37) also draws '_1' into the 128x128 env cube map (rt 4) unless
+#       NSurface/DisableCubeMapDraw is true.
+#     - DrawPass 12, 13 (opaque/alphatest scene rt 0) draw '_1' in the depth pass (keeping IsZBufferWriteEnabled) and
+#       '_0' in the colour pass (depth write overridden off via f_80105ec0).
 PASS_OF_VARIATION = {'_0': 'main pass', '_1': 'second pass'}
+DRAW_PASS_NAMES = {1: 'scene_xlu', 3: 'mid_fog_half', 5: 'sky_cloud+cubemap', 6: 'before_dof', 7: 'after_dof',
+                   12: 'scene_opa', 13: 'scene_mask', 21: 'fog_prepass+half', 22: 'fog_prepass',
+                   26: 'scene_xlu+half', 28: 'after_dof+half'}
 
 # Render state from the renderer's channels, as RendererModuleVfx2ParticleResource's init (f_8128e0c0) builds its
-# nn::gfx states (the same code in the HistoricalStripe1/2 and StripeConnection inits). The channel values
-# (RenderSettings/BlendType, ZBufferTestPassType, DisplaySurfaceType) are not located in the files yet (their hashes
-# are not CityHash64 of "<emitter>/<path>"), so these maps are for a value once it is known.
+# nn::gfx states (the same code in the HistoricalStripe1/2 and StripeConnection inits). The channels are the emitter's
+# own (+0x08 list), hashed as "<emitter>/<renderer type>/<path>" (the renderer's lookup f_812557a0 prefixes its
+# ResData +0x20 type name, the emitter's f_8126a6a0 its name; FarmHash64, see cityhash64). render_state() reads them.
 #   BlendType -> (src colour, dst colour, colour op, src alpha, dst alpha, alpha op), Vulkan names; any other value
 #   leaves the target's factors zero. IsBlendEnabled sets the enable bit.
 BLEND_TYPES = {0: ('SRC_ALPHA', 'ONE_MINUS_SRC_ALPHA', 'ADD', 'ONE', 'ONE_MINUS_SRC_ALPHA', 'ADD'),     # normal
@@ -354,6 +381,33 @@ BLEND_TYPES = {0: ('SRC_ALPHA', 'ONE_MINUS_SRC_ALPHA', 'ADD', 'ONE', 'ONE_MINUS_
 Z_TEST_PASS = ['NEVER', 'ALWAYS', 'EQUAL', 'NOT_EQUAL', 'LESS', 'LESS_OR_EQUAL', 'GREATER', 'GREATER_OR_EQUAL']
 #   DisplaySurfaceType -> cull mode (0 both faces drawn, 1 front only, 2 back only)
 DISPLAY_SURFACE_CULL = {0: 'NONE', 1: 'BACK', 2: 'FRONT'}
+
+
+RENDER_STATE_PATHS = ('RenderSettings/IsBlendEnabled', 'RenderSettings/BlendType', 'RenderSettings/IsZBufferTestEnabled',
+                      'RenderSettings/ZBufferTestPassType', 'RenderSettings/IsZBufferWriteEnabled',
+                      'DisplaySurfaceType/DisplaySurfaceType', 'DrawPass/DrawPass',
+                      'ParticleRenderingEnabled/IsParticleRenderingEnabled')
+
+
+def render_state(e, r):
+    """A renderer's render-state channels (None when absent: the game keeps its default) and the decoded state"""
+    by_hash = {c['hash']: c for c in e['channels']}
+    raw = {}
+    for path in RENDER_STATE_PATHS:
+        c = by_hash.get(cityhash64(f'{e["name"]}/{r["type"]}/{path}'.encode()))
+        raw[path.split('/')[1]] = c['value'] if c else None
+    bt = raw['BlendType']
+    blend = 'off' if raw['IsBlendEnabled'] is False else (
+        f'{bt} ' + ('normal', 'additive', 'subtractive', 'multiply', 'screen', 'premultiplied', '?')[min(bt, 6)]
+        + ' ' + '/'.join(BLEND_TYPES.get(bt, ('?',))[:2]) if isinstance(bt, int) else '?')
+    zt = raw['ZBufferTestPassType']
+    depth = ('test ' + (Z_TEST_PASS[zt] if isinstance(zt, int) and zt < 8 else str(zt))
+             if raw['IsZBufferTestEnabled'] else 'test off') + (', write' if raw['IsZBufferWriteEnabled'] else ', no write')
+    ds = raw['DisplaySurfaceType']
+    dp = raw['DrawPass']
+    dp_str = f'{dp} ({DRAW_PASS_NAMES[dp]})' if dp in DRAW_PASS_NAMES else str(dp)
+    return raw, (f'blend {blend}; depth {depth}; cull {DISPLAY_SURFACE_CULL.get(ds, ds)} (DisplaySurfaceType {ds});'
+                 f' DrawPass {dp_str}')
 
 
 def stage_keys(blob, p, idx, slot=0x60):
@@ -397,6 +451,8 @@ def dump(path, verbose=False, ids=(), extract=None, keys=False):
                 print(f'      renderer {r["type"]} (id {r["type_id"]:#x}): {named}')
                 for k, ent in r.get('tables', {}).items():
                     print(f'        {k}: ' + ', '.join(f'{n}={tex.get(int(v), v) if v.isdigit() else v}' for n, v in ent))
+                if r['type'] in ('Vfx2ParticleRenderer', 'HistoricalStripe1Renderer', 'HistoricalStripe2Renderer'):
+                    print('        state: ' + render_state(e, r)[1])
                 for n, v in r.get('tables', {}).get('variations', []):
                     idx = p.variation_index(v)
                     line = f'        draw {n} ({PASS_OF_VARIATION.get(n, "?")}): draw variation {idx}'

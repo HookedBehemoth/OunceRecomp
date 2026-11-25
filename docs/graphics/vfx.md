@@ -1,7 +1,8 @@
 # VFX (NintendoWare Vfx3 particles)
 
-State: 2026-11-25, slice 9 (variation index as data, the render-state channels and their decoding, Kokiri's programs
-matched); earlier: channel values, the Glow programs decompiled, the record layout. **C** = confirmed (read in the game code, the files or a capture), **I** = inferred.
+State: 2026-11-25, slice 10 (the channel hash is FarmHash64, the render-state channels located in the files, DrawPass
+values and the `_1` rule); slice 9: variation index as data, the render-state decoding, Kokiri's programs
+matched; earlier: channel values, the Glow programs decompiled, the record layout. **C** = confirmed (read in the game code, the files or a capture), **I** = inferred.
 Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog + blockdump). Tool:
 `tools/dump/ptcl.py`.
 
@@ -9,7 +10,7 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
 
 - The effects are **Vfx3 "ResourceModel" files**, not the classic VFXB/ptcl layout. An emitter is a list of
   **modules** (Randomness, EmissionTimeBased, ParticleLifetime, Vfx2Physics, ...) whose parameters are **channels**
-  addressed by `CityHash64("<emitter>/<Module>/<Channel>")`. **Every channel in every file is a constant** (10.9 M of
+  addressed by `FarmHash64("<emitter>/<Module>/<Channel>")` (equal to CityHash64 up to 32 bytes). **Every channel in every file is a constant** (10.9 M of
   10.9 M; kinds < 0x33), and ptcl.py prints its value. **C**
 - **Curves, randoms and colours are baked into the shader code** as literals (Navi: the pulse `0.975 - 0.025 cos`,
   the noise scroll 0.02 / 0.01 and scale 0.2, the inner colours 0.65 / 0.6196 / 0.9 / 0.7 are all VS/FS constants and
@@ -127,7 +128,10 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
 
 **Channel** (`ChannelResData`, 0x10 bytes plus an optional inline payload):
 
-- u64 hash = **CityHash64 v1.1** of `"<owner>/<Module>/<Channel>"`. The game's hash is `cityhash64` (`f_80882590`).
+- u64 hash = **FarmHash64** (`farmhashxo::Hash64`) of `"<owner>/<Module>/<Channel>"`. The game's hash is `cityhash64`
+  (`f_80882590`, label kept). It equals CityHash64 v1.1 only up to 32 bytes; 33-64 and 65-96 bytes use farmhashxo's
+  H32 forms (read in the game's code), 97-256 farmhashna (checked against the >96-byte
+  `ParticleRotationEulerAngles` channel hashes). `ptcl.py`'s `cityhash64()` implements all of it up to 256 bytes **C**.
   `vfx_channel_path_join` builds the path.
   - Matched in Navi: `PointLight/Randomness/RandomSeed`, `…/RandomType`, `…/FadeOut/FadeOutTime`,
     `…/FadeIn/FadeInTime`, `…/Vfx2Physics/Gravity`, `…/BasicChannels/Time`.
@@ -139,7 +143,8 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
   Nothing more. The names the game looks up by string are in the exe (RandomType, FadeInTime, Gravity, ...); the rest
   are consumed by offset (the shaders and the CPU modules address the storage directly) and their names are not
   shipped. Overall coverage not measured; expect the same 1 %. The renderer's sub-module type hashes (+0x00 list of 30)
-  are not CityHash64 of any candidate either. **C** for the negative result.
+  are not CityHash64 of any candidate either. **C** for the negative result, but only for paths up to 32 bytes: the
+  brute force used CityHash64, so longer candidates were hashed wrongly and should be retried with FarmHash64.
   - The expression-function names in the string pool give module / channel words for the evaluator authoring
     (`<emitter>ParticleScaleBasicParticleScaleAnimationValueAnimationFunction`, `…Color0ColorAnimationFunction`,
     `…EmissionTimeBasedEmissionRateAnimationFunction`), but `"<emitter>/ParticleScaleBasic/ParticleScaleAnimationValue"`
@@ -158,20 +163,20 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
   45-60 as a float, "table" = `vfx_const_table[bits 45-60]`, "f32" = the payload float; the scalar is splatted into the
   components the mask names, the rest are 0:
 
-  | Kind | Value |
-  |---|---|
-  | 0x0 / 0x1 / 0x2 | float: f32 / int / table |
-  | 0x3 | float2 inline |
-  | 0x4-0x6 / 0x7-0x9 / 0xa-0xc | float2 int / table / f32, masks x, y, xy |
-  | 0xd | float3 inline |
-  | 0xe-0x14 / 0x15-0x1b / 0x1c-0x22 | float3 int / table / f32, masks x, y, z, xy, yz, xz, xyz |
-  | 0x23 | float4 inline |
-  | 0x24-0x28 | float4 int, masks x, y, z, w, xyzw |
-  | 0x29-0x2d | float4 f32, masks **w, x, y, z, xyzw** (the order the code gives; 0x29 puts the value in w) |
-  | 0x2f / 0x30 | int: payload u32 / unsigned bits 45-60 |
-  | 0x31 | bool: bits 45-60 != 0 |
-  | 0x32 | 24 zero bytes (internal type 0x98) |
-  | 0x33-0x7c | per-kind handlers (`f_813581e0`, `f_8134b500`, `f_8133a2b0`, `f_813396d0`, ...): **never used by a file** |
+| Kind | Value |
+|---|---|
+| 0x0 / 0x1 / 0x2 | float: f32 / int / table |
+| 0x3 | float2 inline |
+| 0x4-0x6 / 0x7-0x9 / 0xa-0xc | float2 int / table / f32, masks x, y, xy |
+| 0xd | float3 inline |
+| 0xe-0x14 / 0x15-0x1b / 0x1c-0x22 | float3 int / table / f32, masks x, y, z, xy, yz, xz, xyz |
+| 0x23 | float4 inline |
+| 0x24-0x28 | float4 int, masks x, y, z, w, xyzw |
+| 0x29-0x2d | float4 f32, masks **w, x, y, z, xyzw** (the order the code gives; 0x29 puts the value in w) |
+| 0x2f / 0x30 | int: payload u32 / unsigned bits 45-60 |
+| 0x31 | bool: bits 45-60 != 0 |
+| 0x32 | 24 zero bytes (internal type 0x98) |
+| 0x33-0x7c | per-kind handlers (`f_813581e0`, `f_8134b500`, `f_8133a2b0`, `f_813396d0`, ...): **never used by a file** |
 
 - Counts over all files: 0x31 3.6 M, 0x30 3.1 M, 0x1 2.4 M, 0x6 0.89 M, 0x14 0.39 M, 0x2 0.36 M, ...: all < 0x33.
 - The evaluator families come from the executable's `SetEvaluator` overloads **C**:
@@ -276,10 +281,10 @@ The particle draws are in the post chain (docs/graphics/post-chain.md): **pass 6
   the c14 address is the same. `_0` = 378/380 drew at full res (rt 50/60), `_1` = 379/381 at half res. **C** for Navi.
   Across Kokiri (below) `_0` is the emitter's main pass (full-res rt 60, the scene list rt 0, or the 960x540 rt 35/39
   passes) and `_1` a second pass of the same instance (half-res rt 50, the 128x128 rt 4 for the sky cloud, a blend-off
-  depth-writing scene draw for the falling leaves). **I**: the main pass is the channel `DrawPass/DrawPass`
-  (`vfx_renderer_res_base_init` keeps it at +0x38); the second-pass rule is not traced.
+  depth-writing scene draw for the falling leaves). **C** (slice 10): the main pass is the channel `DrawPass/DrawPass`
+  (`vfx_renderer_res_base_init` keeps it at +0x38); the second-pass rule is in "DrawPass values" below.
 
-### Render state **C** for the code, **I** for where the values sit in the file
+### Render state **C** (the code and, since slice 10, where the values sit in the file)
 
 `vfx_particle_renderer_res_init` (`f_8128e0c0`, RendererModuleVfx2ParticleResource; HistoricalStripe1/2 and
 StripeConnection have the same code) reads these channels through the renderer's channel lookup (vfunc +0x40 int,
@@ -293,7 +298,7 @@ three nn::gfx state objects the draw binds (`f_802fd650`: blend, then depth/sten
 | `RenderSettings/IsBlendEnabled` (bool) | blend enable |
 | `RenderSettings/BlendType` (int) | 0 normal (SRC_ALPHA, 1-SRC_ALPHA; alpha ONE, 1-SRC_ALPHA), 1 additive (SRC_ALPHA, ONE; alpha ONE, ONE), 2 subtractive (as 1 with REVERSE_SUBTRACT), 3 multiply (ZERO, SRC_COLOR), 4 screen (1-DST_COLOR, ONE), 5 premultiplied (ONE, 1-SRC_ALPHA) |
 | `DisplaySurfaceType/DisplaySurfaceType` (int) | cull: 0 none, 1 back (front faces drawn), 2 front |
-| `DrawPass/DrawPass` (int, base init) | +0x38 of the renderer resource (**I**: the pass) |
+| `DrawPass/DrawPass` (int, base init) | +0x38 of the renderer resource: the pass (table below) **C** |
 | `ParticleRenderingEnabled/IsParticleRenderingEnabled` | checked by the init |
 
 Factors are Vulkan/nn::gfx numbering (they coincide). The captures fit: Glow_Outside, FairyDust, Dust, Env_Fog
@@ -301,13 +306,33 @@ Single_Smoke = type 1; Glow_Inside, fish, insects, fog, sky cloud = type 0; ever
 write off; cull 0 or 2 (Vk BACK) only, i.e. DisplaySurfaceType 0 or 1. `ptcl.py` holds the maps (`BLEND_TYPES`,
 `Z_TEST_PASS`, `DISPLAY_SURFACE_CULL`).
 
-**Where the values are in the file: not found.** CityHash64 of `"<emitter>/RenderSettings/BlendType"` (and of
-`<emitter>/<X>/…`, `<eset>/<emitter>/…`, with X over static's string pool, the module and renderer type names and 113 k
-executable identifiers, against the emitter's three channel lists and every u64 of the file) matches nothing, and
-neither does `<emitter>/BasicChannels/ParticlePosition` against the particle channels. The renderer's prefix comes from
-an object at +0x188 of the renderer resource (vfunc +0xc0), not read. Also no storage offset holds the blend type
-consistently across the 14 matched emitters (checked absolute and from the storage end). Next: read the emitter's
-vfunc +0x210 and the +0x188 object's +0xc0, or log the lookup's path string once at runtime.
+**Where the values are in the file (slice 10) C.** They are ordinary channels of the emitter's main list (+0x08),
+hashed as `"<emitter>/<renderer type>/<path>"`, e.g. `"Glow_Outside/Vfx2ParticleRenderer/RenderSettings/BlendType"`:
+the renderer's lookup (`f_812557a0`) prefixes the type name at its ResData +0x20, the emitter's (`f_8126a6a0`) its
+name. The earlier search failed because these paths are longer than 32 bytes, where the game's hash is not CityHash64
+(see section 1: it is FarmHash64). `ptcl.py`'s `render_state()` reads them; the dump prints a `state:` line per
+Vfx2Particle / HistoricalStripe1/2 renderer. Checks: every renderer in static decodes (no unknown values); Navi's
+Glow_Outside = additive, Glow_Inside = normal, both depth test LESS_OR_EQUAL without write, cull none, DrawPass 28,
+which is what the captures show.
+
+### DrawPass values and the `_1` variation **C**
+
+Read in gsys's VfxSystemCallback (vtable 0x84b3ffb8: `f_80559ea0`, `f_80559f70`, `f_8003bf90`, `f_8002e240`,
+`f_80105170`). `_0` is drawn in the pass the DrawPass value selects. `_1` is drawn only for some values:
+
+| DrawPass | `_0` drawn in | `_1` drawn in |
+|---|---|---|
+| 1 | scene translucent (rt 0) | - |
+| 5 | sky cloud, 960x540 (rt 37) | 128x128 env cube map (rt 4), unless `NSurface/DisableCubeMapDraw` |
+| 7 | after DOF, full res (rt 50/60); switches to 6 (before DOF) past `dof_dist + NSurface/AfterDofAutoSwitchDist` | - |
+| 12, 13 | opaque / alpha-test scene colour pass (rt 0), depth write forced off (`f_80105ec0`) | the depth pass, keeping `IsZBufferWriteEnabled` |
+| 21 | as 22 (960x540 fog prepass, rt 35) | half-res particle pass (rt 42/50) |
+| 22 | 960x540 fog prepass (rt 35) | - |
+| 26 | as 1 (scene translucent) | half-res particle pass |
+| 28 | as 7 (after DOF) | half-res particle pass |
+
+`ptcl.py` has the names as `DRAW_PASS_NAMES`. Values 3 (mid fog, half) and 6 (before DOF) are named from the code
+paths; no file sample was checked for them.
 - **Compute:** Navi's compute variations 1/2 (`755a777a`, shared code) are dispatched twice (the two Glow emitters).
   - Recorder: lr 0x80665580 (`vfx_compute_pass`).
   - Grid 1x1x1.
@@ -614,12 +639,9 @@ reproduced exactly.** **C** (numeric match, below); the consumers of the interme
 
 ## Not done / next
 
-- **Where the render-state channels sit in the file** (section 2, "Render state"): the decoding is known, the
-  channel hashes are not (the renderer's lookup prefix comes from the +0x188 object's vfunc +0xc0, unread; the
-  emitter's lookup is vfunc +0x210/+0x218). A one-line runtime log of the path string in `vfx_renderer_channel_int`
-  would settle it. Until then use the captured state (section 2 table, Kokiri table).
-- `DrawPass/DrawPass` values -> passes, and when `_1` is drawn (half-res, env-map, depth-writing variants).
-- Channel names beyond the 1 % (not shipped, see section 1); the evaluator kinds 0x33-0x7c (unused by the files).
+- Done in slice 10: where the render-state channels sit, and the DrawPass values and `_1` rule (section 2).
+- Channel names beyond the 1 % (not shipped, see section 1; retry the brute force with FarmHash64 for paths over 32
+  bytes); the evaluator kinds 0x33-0x7c (unused by the files).
 - The emission (CPU): the randoms are done (section 6); still open: which record a new particle takes, the live-list
   (s15) writer, the emission schedule (EmissionTimeBased channels by offset), death/removal, the consumers of draws
   0-5 / 10-15 (Outside) and 10-21 (Inside). Not started in slice 9.
