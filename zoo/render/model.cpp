@@ -748,11 +748,6 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 d.depth[k] = (int)depth_draws.size();
                 depth_draws.push_back(std::move(z));
             }
-        // (alpha test, gsys_alpha_test_enable: the game never calls nvnColorStateSetAlphaTest and the colour program has no
-        // discard; only the zprepass program kills (KILL). The game's colour draws test against the prepass's depth without
-        // writing (texdump: dt 1 dw 0); the compare is EQUAL (GUESS: LEQUAL would let the killed texels through). In the
-        // zoo the pair is drawn together in the colour pass: the zprepass draw (colour writes off), then the colour draw
-        // with EQUAL, no write)
         if (d.shadow_only) {   // (no prepass draw; the cascades' draw only)
             d.depth[0] = depth_slots.size() >= 1 && depth_slots[0] == SLOT_DEPTHSHADOW ? d.depth[0] : -1;
             if (depth_slots.size() < 2 || d.depth[1] < 0) {
@@ -761,11 +756,26 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 continue;
             }
         }
-        if (slot == SLOT_MATERIAL && !d.translucent && !d.shadow_only && mat.info_string("gsys_alpha_test_enable") == "true") {
-            int k = !depth_slots.empty() && depth_slots[0] == SLOT_ZPREPASS ? d.depth[0] : -1;
-            if (Draw z; k < 0 && build(SLOT_ZPREPASS, false, z)) k = (int)depth_draws.size(), depth_draws.push_back(std::move(z));
-            if (k >= 0) d.mask_depth = k, d.depth_write = false, d.depth_op = VK_COMPARE_OP_EQUAL;
+        // (the colour draw's depth state of an opaque or mask material: the render job's, not the render infos'. The job
+        // (render_job_record 0x80084de0, its depth block 0x80086054-0x800860f8; the gated draws' the same in
+        // draw_occlusion_gated 0x8008d640, 0x8008d6f8 and 0x8008ea28-0x8008eaf0) tests with LEQUAL and writes; a drawable
+        // whose pass mask (+8) meets the pass key's equal mask (key +0x4c into ctx +0x68, 0x80085b84) and whose +0xe bit 10
+        // is clear is or-ed 0xffffff80 (0x8008703c): EQUAL, no write. draw_material_bind (0x8008fc00) changes the depth
+        // state only for modes translucent and custom. So a draw that has a prepass draw tests EQUAL against the prepass's
+        // depth (the colour pass keeps it, renderer.cpp) without writing; one without tests LEQUAL and writes. The alpha
+        // test is the prepass program's KILL only (the game never calls nvnColorStateSetAlphaTest; the colour program has
+        // no discard). Verified by the s28 capture of sample_dekutree (dop in the drawlog): every alpha-tested, terrain
+        // and moss colour draw dt 1 dw 0 EQUAL. Not traced: which pass bits key +0x4c holds and which drawables set +0xe
+        // bit 10 (the capture's seven LEQUAL dw 1 colour draws))
+        if (slot == SLOT_MATERIAL && !d.translucent && !d.shadow_only && mat.info_string("gsys_render_state_mode") != "custom") {
+            d.depth_test = true;
+            if (!depth_slots.empty() && depth_slots[0] == SLOT_ZPREPASS && d.depth[0] >= 0) d.depth_write = false, d.depth_op = VK_COMPARE_OP_EQUAL;
+            else d.depth_write = true, d.depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
         }
+        // (the depth passes' draws: no colour target, so the job's func is LESS (ctx +0x70's colour word 0: 0x800860c8,
+        // 0x800871a4; the capture's prepass draws: dop LESS, dw 1. The cascades' func is not in that capture: their draws keep the
+        // render infos'))
+        if (!depth_slots.empty() && depth_slots[0] == SLOT_ZPREPASS && d.depth[0] >= 0) depth_draws[d.depth[0]].depth_op = VK_COMPARE_OP_LESS, depth_draws[d.depth[0]].depth_write = true;
         draws.push_back(std::move(d));
         st.draws++;
     }

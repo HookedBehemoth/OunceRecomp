@@ -1818,3 +1818,87 @@ Images: `work/zoo/out/probes_<scene>.png` (zoo before | zoo after | game).
 Nothing else changed.
 
 **Known flake.** dekutree fails the two-frame check in about 1 run in 3. The same pixel (391, 1529) differs by 9 levels, and sometimes a second pixel by 18. It is the foliage tie (stable with `--no-foliage`, 3 of 3 runs). Now that the moss is lit, two tied moss triangles differ by more than the 4-level tolerance. The check was left as is.
+
+## Slice 28: depth state per pass from the game's code, terrain's prepass, foliage order
+
+**What the game's code says** (C: the listings; verified by one capture, `work/oot/runs/s28_dekutree`, the
+sample_dekutree overlay with `debug.drawlog=1500`; the drawlog line now also prints `dop`, the Vulkan compare op, in
+`renderer/vk_draw.cpp`, only under `debug.drawlog`):
+- **render_job_record** (`0x80084de0`) builds a draw context per pass job. It starts with test 1, write 1, LEQUAL
+  (GEQUAL with reverse Z, view `+0x46a` bit 2) at `0x8008575c`. Per drawable (its flags word `+0xe`, low 4 bits in w20):
+  - if the drawable's pass mask (`+8`) meets the context's equal mask (`ctx +0x68` = pass key `+0x4c`, stored at
+    `0x80085b84` unless key flags bit 1) and `+0xe` bit 10 is clear, w20 |= `0xffffff80` (`0x8008703c`);
+  - the depth block `0x80086054`-`0x800860f8`: test = !(flags & 0x20); func LEQUAL, or **EQUAL when w20 < 0**
+    (`0x800860a0` → `0x80087168`); write = (w20 & `0xffffff86`) == 0 or flags bit 2, never with flags bit 3; pass 4
+    gives NOTEQUAL without write; pass 5 gives LESS or LEQUAL with write; **a job with no colour (ctx `+0x70` word 0)
+    gives LESS** (`0x800860c8` → `0x800871a4`; GREATER reversed); flags bit 5 gives ALWAYS.
+- **draw_occlusion_gated** (`0x8008d640`, the "drawn gated" colour draws): the same rule at `0x8008d6f8`-`0x8008d70c`
+  (equal mask, bit 10) and `0x8008ea28`-`0x8008eaf0` (test, write, func).
+- **draw_material_bind** (`0x8008fc00`) changes the depth state only when the drawable is a translucent kind (ctx
+  `+0x5c` bits 0 and 1): mode translucent sets test 1, write 0, LEQUAL (GEQUAL reversed); mode custom takes the
+  material's test, write and func (remapped when reversed). **Modes opaque and mask keep the job's state.**
+- Capture `s28_dekutree` (1920x1080 targets): prepass 241 draws LESS dw 1; colour pass 220 draws EQUAL dw 0 (every
+  gated draw, terrain 48, the moss task+mesh draws), 15 LEQUAL dw 0, 7 LEQUAL dw 1, a few with the test off.
+
+**Changes** (each line cites the code above):
+- `renderer.cpp`: the main view's prepass runs in every frame (not only with the sun's shadow) and draws every opaque
+  draw that has a prepass draw. The cascades' caster filters now apply to the shadow passes only: before, a
+  non-caster (e.g. the Sage room's symbols, `gsys_dynamic_depth_shadow 0`) was missing from the prepass, though the
+  game's prepass draws it (texdump2_sage: 4 draws of its zprepass program `a55366679ae84391`). **The colour pass keeps
+  the prepass's depth** (load, no clear). The per-draw mask redraw (`Draw::mask_depth`) and the foliage's prepass
+  redraw in the colour pass are gone.
+- `model.cpp`: an opaque or mask colour draw (not custom) with a prepass draw tests **EQUAL, no write**; one without
+  tests LEQUAL and writes. The prepass draws use **LESS**. This replaces slice 19's inferred EQUAL for alpha-tested
+  materials and slice 25's for the moss (whose bfres says lequal / write true).
+- `main.cpp`: every model gets the zprepass and depthshadow draws (`depth_slots`), and the terrain its prepass draws,
+  with or without the sun's shadow.
+- `terrain.cpp`: the LOD-0 tile's prepass draws terrain_zonly 2 **and** program 54, as the game's (capture: 17 + 17,
+  LESS, dw 1); its colour draw 48 tests EQUAL without writing (capture: 17, EQUAL, dw 0). The slice-24 STOPGAP (54 as
+  a colour-pass mask draw) is gone. `Draw::prepass2` holds the second prepass draw.
+- `Draw::mask_depth` is removed.
+
+**Foliage order (C, the IR).** The game's draw list stage (`383a566958350efe`, VFC; the zoo's variant 0
+`53caac5f38279735` the same) reserves list slots per subgroup with `GlobalAtomicIAdd32` of a ballot's bit count,
+clamped to 4096. The task stage only ballots; the mesh stage's atomics are statistics. So the moss's primitive
+order is the order subgroups reach that atomic, on the game's GPU too. Two moss triangles from different cells at the
+same depth both pass EQUAL, and the last drawn shows. **The game's own frame is not deterministic at those pixels.**
+The zoo now does exactly what the game does. Pixel evidence from the game is not possible with the captures we have:
+consecutive game shots differ over the whole frame (animation, effects), so a moss tie cannot be isolated.
+
+**Numbers** (zoo before → after vs the game; all / masked / within 8):
+
+| Scene | Before | After |
+|---|---|---|
+| dekutree | 9.0 / 8.4 / 49.3% | 9.0 / 8.4 / 49.3% (identical image) |
+| kokiri_day | 21.7 / 20.7 / 31.0% | 21.7 / 20.7 / 31.0% |
+| hyrulefield_child | 36.1 / 34.4 / 11.2% | 35.6 / 33.8 / 12.3% |
+| zoo_static | 6.6 / 5.5 (zoo_regions) | 6.6 / 5.5 (identical image) |
+
+- kokiri_day: 139k pixels change by up to 118 levels around the pine tree, the bushes and the near ground (7992 by
+  more than 8). Those non-casters are now in the prepass, so the shadow mask and the linear depth see them.
+- hyrulefield_child: the green blob at the right of the moat shrinks.
+
+**Stability** (3 runs each, `--validate`, 0 validation errors, page faults 16 before and after every run):
+- zoo_static, kokiri_day and hyrulefield_child: the same hash 3 of 3.
+- dekutree: the two-frame check fails 3 of 3 here (it failed about 1 in 3 before; the rate is chance). Pixels
+  (1529, 391) and (1339, 754) differ by 9 and 18 levels. With `--no-foliage` the hash is the same 3 of 3. Run 1's final
+  frame equals the golden exactly.
+
+**Goldens** (old set: work/zoo/goldens_slice27): scene_kokiri_day re-recorded, 768b1c11745cbd29 (the non-casters in
+the prepass). dekutree and zoo_static are unchanged. hyrulefield_child has no golden.
+
+**The two-frame check: left as is.** The slice-25 tolerance (64 pixels, 4 levels) does not cover the tie (9-18
+levels), and the game itself is not deterministic there. Proposal (not done): instead of a tolerance, mark the tie
+pixels exactly. In the colour pass, give the moss draws a stencil INCR on depth pass (EQUAL). A pixel with a count of
+2 or more is where tied moss fragments met. Read the stencil back, and leave those pixels (and only those) out of the
+two-frame and golden comparisons. Then drop the tolerance.
+
+**Not traced.**
+- Which pass bits the colour key's equal mask (`+0x4c`) holds, and which drawables set `+0xe` bit 10 (the capture's
+  seven LEQUAL dw 1 colour draws, e.g. `f49298a060817dcc` ×3, `e0b30c32c424bec8`). The zoo's "has a prepass draw"
+  stands for "flagged by the equal mask"; the capture agrees for every colour draw the zoo also draws.
+- The translucent draws keep the render infos' depth state (draw_material_bind's translucent rule depends on ctx
+  `+0x5c`, whose drawable bits are not traced). The custom-mode materials keep theirs too.
+- The cascades' depth func (no cascades in the dekutree capture); their draws keep the render infos'.
+- The CPU code that records the terrain LOD-0 tile's two prepass draws.
+- The zoo draws LOD-1 terrain tiles (program 24) in dekutree that the game does not (it draws 18 LOD-0 tiles only).

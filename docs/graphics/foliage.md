@@ -128,8 +128,19 @@ word 15 at +0x3c is a further count, 46099 in Kokiri, I). One task workgroup per
   each; `+0` flags: bit 0 culls the type, bit 2 drops the odd thread; `+4` non-zero to draw). Position
   `(key - 127) * cell + byte * cell / 256` (cell UboCtx +0x98), x from bytes 0, y from 1, z from 2. Atomics into
   `gsys_user3` (stats, I). Frustum again on UboCtx +0x4c0.
-- State: program 2 (prepass) writes depth; program 0 (material) tests EQUAL without writing (C: the bfres state), so
-  it needs the prepass first. Moss has no program 1 (it casts no shadow).
+- State: program 2 (prepass) writes depth with LESS; program 0 (material) tests EQUAL without writing, so it needs the
+  prepass first (C, slice 28: capture `s28_dekutree`, the moss colour draws `drawn_gated_task+mesh` EQUAL dw 0). The
+  EQUAL is not the bfres state: FoliageMoss's material says mode mask, depth test true, write true, func lequal, and
+  draw_material_bind (`0x8008fc00`) does not apply a mask material's depth state. It is the render job's: a drawable
+  flagged by the pass key's equal mask tests EQUAL without writing (render_job_record `0x8008703c`, the depth block
+  `0x80086054`-`0x800860f8`; for gated draws draw_occlusion_gated `0x8008d6f8`, `0x8008ea28`-`0x8008eaf0`). Moss has
+  no program 1 (it casts no shadow).
+- **Order and ties (C, the IR).** The draw list stage (`53caac5f38279735`; the game's VFC variant `383a566958350efe`
+  the same) reserves each subgroup's list slots with `GlobalAtomicIAdd32` of a ballot's bit count (clamped to 4096):
+  the cells' order in the list is the order the subgroups reach that atomic. The task stage (`8fb3abacd57f1ee6`) only
+  ballots; the mesh stage's (`8d46218ca9ecd4f9`) atomics are statistics (results unused). So primitive order follows
+  the list, which is not fixed run to run on any GPU. Where two moss triangles from different cells have the same
+  depth, both pass EQUAL and the last one drawn shows. The game's frame is not deterministic there either.
 
 ## 5. Static blocks from files
 

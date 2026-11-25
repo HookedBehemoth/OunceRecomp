@@ -589,32 +589,35 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             Draw d;
             build(progs[lod0 ? kLod0 : kLod1], d);
             // (the colour pass: the game's LOD 0 blends SRC_ALPHA / ONE_MINUS_SRC_ALPHA with the soft edge against
-            // gsys_depth_buffer (alpha 1 with the zoo's Depth1 system texture); the zoo's colour pass clears the depth again,
-            // so the terrain writes depth there (the game's: dw 0 after the prepass))
+            // gsys_depth_buffer (alpha 1 with the zoo's Depth1 system texture))
             if (lod0) {
                 d.blend = VK_TRUE;
                 d.blend_eq = {VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD,
                               VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD};
             }
-            if (opt.depth_passes) {   // (the prepass and the cascades: terrain_zonly 2 for LOD 0, program 54 otherwise)
+            // (the prepass and the cascades: terrain_zonly 2 for LOD 0, program 54 otherwise; the LOD-0 tile's prepass draws
+            // program 54 too (the s28 capture of sample_dekutree: 17 terrain_zonly 2 and 17 program 54 draws in the prepass,
+            // dop LESS, dw 1; 17 program 48 draws in the colour pass, dop EQUAL, dw 0). The colour draw then tests EQUAL
+            // against the prepass's depth without writing, as the render job sets a prepass-drawn drawable's state
+            // (render_job_record 0x80084de0: 0x8008703c, 0x80086054-0x800860f8; model.cpp). The holes (terrain.md 5
+            // "Holes"): the zonly FSs and program 24's FS discard where the material tile marks a hole, program 48's FS does
+            // not, so the LOD-0 colour draw is cut by the prepass alone. Program 54's VS computes the position as program
+            // 48's; terrain_zonly 2's lies behind it (its height lowered by 0.05, clip z biased), so the prepass depth there
+            // is program 54's. Not traced: the CPU code that records both prepass draws for a tile)
+            if (opt.depth_passes) {
                 Draw z;
                 build(progs[lod0 ? kZLod0 : kZLod1], z);
+                z.depth_op = VK_COMPARE_OP_LESS;   // (no colour target: LESS, render_job_record 0x800860c8 / 0x800871a4)
                 d.depth[0] = d.depth[1] = (int)out.depth_draws.size();
                 out.depth_draws.push_back(std::move(z));
-            }
-            // (the holes (terrain.md 5 "Holes"): the zonly FSs (terrain_zonly 2, program 54) and program 24's FS discard
-            // where the material tile's nearest texel is marked a hole; program 48's FS does not, so the game's LOD-0 colour
-            // draw is cut only by its prepass (dw 0 after it). The zoo's colour pass starts from a cleared depth, so the LOD-0
-            // tile draws a hole-discarding depth draw there first and tests EQUAL (Draw::mask_depth, as for the alpha-tested
-            // models). STOPGAP: that mask draw is program 54, not the game's terrain_zonly 2: zonly 2's VS lowers the height
-            // by 0.05, biases clip z by -0.005 * view z and pushes vertices nearer than 4.5 m past the far plane, so its depth
-            // never equals program 48's (the game's colour depth func is not in the capture; it must pass in front of that
-            // biased depth). Program 54's VS computes the position exactly as program 48's)
-            if (lod0) {
-                Draw z;
-                build(progs[kZLod1], z);
-                d.mask_depth = (int)out.depth_draws.size(), d.depth_write = false, d.depth_op = VK_COMPARE_OP_EQUAL;
-                out.depth_draws.push_back(std::move(z));
+                if (lod0) {
+                    Draw z2;
+                    build(progs[kZLod1], z2);
+                    z2.depth_op = VK_COMPARE_OP_LESS;
+                    d.prepass2 = (int)out.depth_draws.size();
+                    out.depth_draws.push_back(std::move(z2));
+                }
+                d.depth_write = false, d.depth_op = VK_COMPARE_OP_EQUAL;
             }
             out.draws.push_back(std::move(d));
             st.tiles++, st.lod0 += lod0, st.grid16 += tl.n == 16;

@@ -1458,16 +1458,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const Draw* d = which == 0 ? k.material : which == 1 ? k.shadow : k.prepass;
                 if (!d) continue;
                 Item it{&k.carrier, d, 0, kNoInstance, (int)ki};
-                if (which == 0 && k.prepass) {
-                    // (the colour programs test EQUAL without writing (C: the moss material's state): the prepass program's
-                    // depth first, colour writes off, as the game's colour pass reads its prepass depth (Draw::mask_depth))
-                    const VkColorComponentFlags none = 0, rgba = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                                                                 VK_COLOR_COMPONENT_A_BIT;
-                    dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &none);
-                    const bool drawn = draw_one(it, *k.prepass, layer, false);
-                    dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &rgba);
-                    if (!drawn) return false;
-                }
+                // (the colour programs test EQUAL against the prepass's moss depth without writing (model.cpp: the render
+                // job's state of a prepass-drawn drawable); the colour pass keeps the prepass's depth)
                 if (!draw_one(it, *d, layer, which == 0)) return false;
             }
             return true;
@@ -1499,11 +1491,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
-                if (static_layer ? !it.d->static_caster : !it.d->cascade_caster) continue;
+                // (the casters' filters are the shadow passes' (layer >= 0); the main view's prepass draws every opaque draw
+                // that has a prepass draw, as its colour draw tests EQUAL against it (model.cpp))
+                if (layer >= 0 && (static_layer ? !it.d->static_caster : !it.d->cascade_caster)) continue;
                 // (with the static depth shadow, the cascades leave out the Bakeable actors (shadows.md 6c, I: the
                 // Kokiri capture's cascades hold only the others: plants, billboard trees, signs, Link))
                 if (!static_layer && layer >= 0 && stat && instances[it.inst].static_cascade_skip) continue;
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
+                if (layer < 0 && it.d->prepass2 >= 0 && !draw_one(it, it.m->depth_draws[it.d->prepass2], layer, false)) break;
             }
             if (!static_layer && !arena.full) draw_foliage(k == 0 ? 2 : 1, layer);
             vkCmdEndRendering(cb);
@@ -1554,15 +1549,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             return;
         }
         if (foliage_ && !foliage_->empty() && dev.caps.mesh && task_prep_ && foliage_->groups) foliage_compute();
+        // (1: the main view's depth prepass, with the materials' zprepass programs, with or without the sun's shadow: the
+        // colour pass tests against its depth (the game's colour pass keeps it: its prepass-drawn draws test EQUAL without
+        // writing, render_job_record 0x8008703c and 0x80086054-0x800860f8; model.cpp))
+        barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+        depth_pass(depth_view_, t_.width, t_.height, clear_depth, 0, -1);
+        barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         if (shadow) {
-            // (1: the main view's depth prepass, with the materials' zprepass programs)
-            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
-            depth_pass(depth_view_, t_.width, t_.height, clear_depth, 0, -1);
-            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                    VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             // (2: its linear depth)
             nld_pass();
             // (3: the cascades, one layer each, with the materials' depthshadow programs; no raster bias)
@@ -1643,12 +1640,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             shadow_frame_ = true;
         }
-        // (the colour pass; its depth cleared again (GUESS: the game's colour pass tests against the prepass's depth; the
-        // zoo's draws write their own))
+        // (the colour pass, on the prepass's depth (kept))
         barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-        barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+        barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
         VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         ca.imageView = color_view_, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -1656,8 +1653,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         std::memcpy(ca.clearValue.color.float32, t_.clear, sizeof t_.clear);
         VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         da.imageView = depth_view_, da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-        da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        da.clearValue.depthStencil = {clear_depth, 0};
+        da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
         ri.renderArea = {{0, 0}, {t_.width, t_.height}};
         ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
@@ -1707,14 +1703,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (arena.full) break;
             if (k >= first_late && !copied) copy_half(true);
             if (it.d->shadow_only) continue;   // (Draw::shadow_only: the cascades only)
-            if (it.d->mask_depth >= 0) {   // (alpha test: the zprepass draw's depth first, colour writes off; Draw::mask_depth)
-                const VkColorComponentFlags none = 0, rgba = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                                                             VK_COLOR_COMPONENT_A_BIT;
-                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &none);
-                const bool drawn = draw_one(it, it.m->depth_draws[it.d->mask_depth], -1, false);
-                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &rgba);
-                if (!drawn) break;
-            }
             if (!draw_one(it, *it.d, -1, true)) break;
         }
         if (!copied) copy_half(false);

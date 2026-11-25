@@ -55,9 +55,9 @@ struct Draw {
     bool depth_test = true, depth_write = true;
     VkCompareOp depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
     int depth[2] = {-1, -1};   // (an opaque draw's draws for the depth passes, GpuModel::depth_slots: in depth_draws; -1 none)
-    // (an alpha-tested (mask) draw: its zprepass draw in depth_draws, drawn just before it in the colour pass with colour
-    // writes off; this draw then tests EQUAL without writing (-1: not alpha-tested))
-    int mask_depth = -1;
+    // (a second prepass draw in depth_draws, drawn after depth[0] in the main view's prepass only (-1: none): the terrain's
+    // LOD-0 tile, whose prepass draws terrain_zonly 2 and program 54 (terrain.cpp))
+    int prepass2 = -1;
     // (a material that only casts the dynamic sun shadow (render info gsys_dynamic_depth_shadow_only = 1, e.g. Obj_Tree_A_01's
     // billboard_shadow): drawn in the cascades (depth[1]) only, never in the colour pass or the depth prepass)
     bool shadow_only = false;

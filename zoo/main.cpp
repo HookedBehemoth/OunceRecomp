@@ -470,6 +470,7 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
         try {
             hr::GpuModel model;
             model.no_xlu = no_xlu;
+            model.depth_slots = {hr::SLOT_ZPREPASS, hr::SLOT_DEPTHSHADOW};   // (the prepass, as in a scene)
             if (!model.load(dev, renderer.pool(), renderer.programs(), assets, rel, slot, ls, error)) {
                 row.cls = "load failed", row.detail = error;
             } else if (model.draws.empty()) {
@@ -650,6 +651,7 @@ int sheet(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
         std::string cls, error;
         hr::LoadStats ls;
         hr::GpuModel model;
+        model.depth_slots = {hr::SLOT_ZPREPASS, hr::SLOT_DEPTHSHADOW};   // (the prepass, as in a scene)
         std::vector<uint8_t> frame;
         if (!model.load(dev, renderer.pool(), renderer.programs(), assets, rel, slot, ls, error)) {
             cls = "load failed";
@@ -828,7 +830,9 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         if (!m) {
             m = std::make_unique<hr::GpuModel>();
             m->flat_normals = flat_normals, m->no_xlu = no_xlu, m->skip_shapes = skip_shapes, m->textures = &textures;
-            if (scene.shadows) m->depth_slots = {hr::SLOT_ZPREPASS, hr::SLOT_DEPTHSHADOW};   // (the prepass's, the cascades')
+            // (the prepass's, the cascades'. The prepass is drawn with or without the sun's shadow: the colour pass tests
+            // against its depth (model.cpp, render_job_record); the depthshadow draws only with it)
+            m->depth_slots = {hr::SLOT_ZPREPASS, hr::SLOT_DEPTHSHADOW};
             hr::LoadStats ls;
             if (!m->load(dev, renderer.pool(), renderer.programs(), assets, p.model, slot, ls, error))
                 return std::fprintf(stderr, "zoo: %s: %s\n", p.model.c_str(), error.c_str()), 1;
@@ -868,7 +872,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         if (desc.terrain_bake_category == 3748694268u) to.bake_variants = {"adult", "", "child"};
         else if (desc.terrain_bake_category == 0) to.bake_variants = {"", "child", "adult"};
         if (!scene.eye(to.eye)) std::printf("scene %s: terrain: the scene has no eye; tiles chosen for the origin\n", name.c_str());
-        to.depth_passes = scene.shadows;
+        to.depth_passes = true;   // (the prepass with or without the sun's shadow, as for the models)
         hr::TerrainStats ts_st;
         if (!hr::load_terrain(dev, renderer.pool(), renderer.programs(), assets, ts, to, terrain, ts_st, error))
             return std::fprintf(stderr, "zoo: terrain: %s\n", error.c_str()), 1;
@@ -1423,6 +1427,7 @@ int main(int argc, char** argv) {
         t0 = clk::now();
         hr::GpuModel model;
         model.flat_normals = flat_normals, model.no_xlu = no_xlu, model.skip_shapes = skip_shapes;
+        model.depth_slots = {hr::SLOT_ZPREPASS, hr::SLOT_DEPTHSHADOW};   // (the prepass, as in a scene)
         if (!model.load(dev, renderer.pool(), renderer.programs(), assets, rel, slot, ls, error)) {
             std::printf("%-48s FAIL load: %s\n", name.c_str(), error.c_str());
             failed++;

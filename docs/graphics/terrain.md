@@ -327,17 +327,24 @@ bake GI: 6 layers of tera_bake_gi at the bake_gi kind's uv, combined with the st
 - The **zonly FSs** (terrain_zonly 2 `59847407de162004`, program 54 `76525ac5066e9677`) and **FS 24** discard
   there. They `textureGather` `tera_material` (c2+0x28, layer 0) at the uv, pick the nearest of the 4 by the
   quadrant of `frac(uv * 260 - 0.5)`, and discard when it is > 0.5018608 (~128/255).
-- **FS 48 (LOD 0) has no discard.** Its holes are cut by the prepass alone: the colour draw has dw 0 after the zonly
-  draw.
+- **FS 48 (LOD 0) has no discard.** Its holes are cut by the prepass alone: the colour draw tests EQUAL against the
+  prepass depth without writing (C, slice 28: the render job's state, see below).
 - Deku Tree: InsideTheDekuTree_03's map has the floor at R < 128 and the room's outside and the central pool at
   R >= 128. The curtains in the zoo before slice 24 were InsideTheDekuTree_04's L3 tiles at z = -16.875.
 - **terrain_zonly 2's VS is not program 48's position** (C, IR of `d1d1a84311b024bb`):
   - the height is lowered by 0.05;
   - clip z gets `-0.005 * view z` (pushed further);
   - a vertex nearer than 4.5 m (view z > -4.5) gets clip z + 100000 (past the far plane).
-  Program 54's VS (`4e0e6f527e808105`) computes the same position as 48's. So the game's LOD-0 colour depth test
-  passes in front of a slightly further depth; the depth func is not in the capture (the drawlog does not log it).
-  How the game then hides holes in front of farther geometry is not settled (I).
+  Program 54's VS (`4e0e6f527e808105`) computes the same position as 48's.
+- **The LOD-0 tile's prepass draws both terrain_zonly 2 and program 54** (C, slice 28 capture `s28_dekutree` with the
+  depth func in the drawlog: 17 zonly 2 and 17 program 54 draws in the prepass, LESS, dw 1; 17 program 48 draws in the
+  colour pass, **EQUAL, dw 0**). Program 54 lies in front of zonly 2, so the prepass depth on a LOD-0 tile is 54's,
+  and 48 (same position) passes EQUAL on it. A hole is discarded by both prepass draws, so 48 fails there and what is
+  behind shows.
+- The funcs are the render job's (render_job_record `0x80084de0`, the depth block `0x80086054`-`0x800860f8`): no
+  colour target (the ctx +0x70 colour word 0) gives LESS (`0x800860c8`, `0x800871a4`); a drawable flagged by the pass
+  key's equal mask gives EQUAL with no write (`0x8008703c`). Not traced: the CPU code that records both prepass draws
+  for one tile.
 - The game drew only near tiles in sample_dekutree: 18 LOD 0 tiles from _03/_04/_05, none from _01/_02, no LOD 1.
 
 ## 6. LOD and tile selection (a model that reproduces 4 captures; the CPU code is not read)
@@ -412,8 +419,8 @@ of 125 m). They are not in `KakarikoVillage_01.tscb`. The folder `TerrainArc/Kak
    a superset of the game's tiles (the game also culls some by occlusion).
 6. Fill `gsys_user0` (the material rows from the tscb, the LOD tables, max height, camera) and `gsys_user1` per tile
    (sections 5) and draw:
-   - the depth prepass with program 54 (zonly) or terrain_zonly 2;
-   - holes: the zonly / 24 FSs discard; LOD 0 (48) needs its prepass depth (section 5 "Holes");
+   - the depth prepass (LESS, write) with program 54 (LOD 1+), or terrain_zonly 2 and program 54 (LOD 0);
+   - holes: the zonly / 24 FSs discard; the colour draws test EQUAL against the prepass depth (section 5 "Holes");
    - the colour pass with 48 (near, blended) / 24 (others);
    - bind `MaterialAlb` / `MaterialCmb` from the texture store.
 7. The material block c5 (976 B) of the terrain is not yet known: take it from the capture
@@ -447,5 +454,4 @@ on the CPU, does not draw the hiatus seams, and has no frustum test.
   c5[0x368] = 0.05: a soft edge against what the prepass drew. The game's `gsys_depth_buffer` there is a copy of the
   depth (#3173/#3014 → #3018) (C from the IR; the copy from the drawlog).
 - `gsys_user0` +0x10 .x / .z (captured as twice the actor's x / z) are not read by programs 48, 24, 54 or zonly 2.
-- The LOD-0 colour draw's depth func, and how holes stay hidden in front of farther geometry (section 5 "Holes").
-  A capture that logs the depth state (func, test enable) per draw would settle it.
+- The CPU code that records the LOD-0 tile's two prepass draws (terrain_zonly 2 and program 54; section 5 "Holes").
