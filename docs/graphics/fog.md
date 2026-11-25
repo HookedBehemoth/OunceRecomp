@@ -238,6 +238,13 @@ is vfx.md §8's, made by matching every draw's code keys and c14 / record blocks
 
 What the vfx need (simulation, shaders, render state, bindings) is in vfx.md. The zoo has Navi's glow only.
 
+Deep RE 9 (vfx-sim.md 1): all 164 rt 42 draws are identified by code keys; the 113 above are the Zora River waterfall
+eset `Env_Hyrule_Fog_ZoraRiver_00` (107, created by the model `Land_HrlField_ZoraRiverFar_A_01`'s ELink user, not a
+banc EftLoc), the sun `Obj_Sun` (1) and shared keys of HyruleLakeArea. The DP 22 static `Env_Fog_00..02` are
+continuous ground-emitted emitters with RandomType 0 (vfx-sim.md 2-4: channel values, the captured particle sets, the
+seed patch point 0x8127e494). The fluid fog's determinism (its only RNG draws, the patch point 0x8048c7cc, T's
+origin, recentring) is fluid.md 5b.
+
 ## 5. The fluid fog (the Deku / Kokiri ground fog) (C for the gates and the draw)
 
 `pass_fluid_fog` 0x80295650 (x0 the fluid object `[scene+0xb68]`, x1 the pass context, w2 the view) draws one

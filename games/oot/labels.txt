@@ -1608,3 +1608,6 @@
 8027cde0 vfx_view_param_finish            # docs/graphics/vfx.md 9: stores +0x30 / +0x34 (fovy) and the hash of the 0x200-byte block at +0x200
 812bb500 util_hash64_block                # docs/graphics/vfx.md 9: a 64-bit hash over (x0 data, x1 length) in 64-byte blocks (FarmHash / CityHash-style constants 0x9ae16a3b2f90404f); hashes the vfx view param # ? which variant
 801a2530 vfx_custom_shader_slot_names     # docs/graphics/vfx.md 9: looks up the slots named NnVfx3SamplerCustomShaderTexture0..15, NnVfx3CustomShaderConstantBuffer0..4 and NnVfx3CustomShaderUnorderedAccessBuffer0
+80ec7530 fluid_views_create               # docs/graphics/fluid.md 5b: from fluid_init 0x809e739c: allocates count x 0x1600 view records and runs fluid_view_ctor on each
+80ec75e0 fluid_view_ctor                  # docs/graphics/fluid.md 5b: one fluid view record; zeroes +0x15c0..+0x15fc (0x80ec78d4..0x80ec78f8), so T (+0x15e8), the grid ints and the previous centre start at 0
+82be7a40 vfx_emission_settings_res_init   # docs/graphics/vfx-sim.md 2: the game's EmissionSettings module resource (vtable 0x84b3b0e0, slot +0x68): caches its channel pointers by name ("EnableGroundEmission" at +0x38)

@@ -348,11 +348,104 @@ and pair +0xc68 (the draws' cDensity) is derived from it each step.
   code-only fallback (reset to zero, n = round(T/dt) steps with the captured phases and a static camera) is exact for
   x and w (τ ≤ 57 steps; no phase event in the last 217 steps, true in both samples) but not for y, z and the
   velocity.
-- **Grid recentring** (partly read): +8 bit 14 is set at 0x8048bd8c..0x8048bda4 when s0 < s1 (s0 = s12² + s11 at
-  0x8048bcc4, s1 = s9² at 0x8048bd48; their sources are not read), else through B 0x8048ce30 from byte
-  `[x20+0x894]`; with it set the path goes on at 0x8048ce54 (view +0x15e0 / +0x15e4, the grid ints). The captured ref
-  deltas (cUBO 0x50 / 0x54) are 0, so the grid did not move at the captured frame; whether it moved in the last ~400
-  steps is FL1. The zoo assumes a static camera at the sample eye.
+- **Grid recentring**: read in full in section 5b (Deep RE 9; it corrects the Deep RE 7 note that bit 14 leads to
+  0x8048ce54: it is the other way round). The captured ref deltas (cUBO 0x50 / 0x54) are 0, so the grid did not move
+  at the captured frame; whether it moved in the last ~400 steps is FL1. The zoo assumes a static camera at the
+  sample eye.
+
+## 5b. Determinism: every RNG draw, the patch point, time and camera inputs (C unless marked, Deep RE 9)
+
+The user's plan: in capture mode a fixed tick and a fixed 1/60 step, the fluid's phase draws on their own xorshift128
+with a known seed, the fluid view record's creation logged, and the zoo running the same steps.
+
+**Every RNG draw of the fluid chain.** `fluid_update` is the only fluid function that touches the global RNG: `re fn`
+of `pass_fluid_sim`, `fluid_sim_gate`, `pass_fluid_depth`, `pass_fluid_fog`, `fluid_area_calc`,
+`fluid_area_register`, `fluid_area_param_init`, `fluid_init`, `fluid_ctor`, `fluid_area_ctor` and of fluid_update's
+callees (`scene_env_height_map_params`, f_8035a0f0, f_80bec0b0, f_80839480, f_8048f450, f_8113f450, depth 3) has no
+reference to 0x84c9df08 / 0x84e9f788, `sead_random_*` or GetSystemTick. In `fluid_update` the generator is **inlined**
+(no call), at exactly two places, both inside the cTextureParam loop (0x8048c7e0..0x8048c86c, i = 0, 1, 2 in order,
+area record R = x28 + i·0x40):
+
+| Draw | Address | Condition (f = frac(T/P), f0 = frac(T0/P), P = R+0xa0) | Computes |
+|---|---|---|---|
+| A | 0x8048cdbc..0x8048ce04 | `fcmp s4, s5; b.mi` at 0x8048c82c..0x8048c830: f < f0 (the period wrapped this frame) | A = frac(A − 1 + r) into R+0xa8 |
+| B | 0x8048cd68..0x8048cdb4 | else `fcmp s5, s1; fccmp s4, s1, #4, ls; b.gt` at 0x8048c834..0x8048c83c: f0 ≤ 0.5 < f | B = frac(B − 1 + r) into R+0xac |
+
+At most one draw per texture per update, so 0..3 draws per update, in texture order. Each draw: `ldr x12, [x10]` (the
+generator object), the four words w0..w3 at [x12] (ldp at +0 / +8), `t = w0 ^ (w0 << 11)`, new words (w1, w2, w3,
+`w3 ^ (w3 >> 19) ^ t ^ (t >> 8)`) stored back (stp at +0 / +8), r = the float with bits `0x3f800000 | (new w3 >> 9)`
+(`bfxil` at 0x8048cda0 / 0x8048cdf0), so r ∈ [1, 2); −1 is s2 (`fmov s2, #-1.0` at 0x8048c7c0; the 1.0 loaded at
+0x8048c68c is overwritten). The draws' state at R+0xa8 / +0xac is the fluid's area record (the copy made by
+`fluid_area_register`), so a re-registration resets A to 0 and B to InitPhase (the 0x219-byte copy).
+
+**The generator.** 0x84c9df08 is a pointer slot holding **0x84e9f788** (C, image word), the global `sead::Random*`
+variable that `sead_random_global_create` 0x809ddfc0 fills (heap 0x30 bytes; the state is the object's first 16 bytes,
+seeded by `sead_random_init_tick` 0x80fd7080: s = (u32)GetSystemTick, w0 = (s ^ s >> 30)·0x6c078965 + 1, w_i =
+(w_{i−1} ^ w_{i−1} >> 30)·0x6c078965 + (i+1), 0x80fd7098..0x80fd70d4, 32-bit arithmetic).
+
+**The patch point (one instruction).** `0x8048c7cc  f947854a  ldr x10, [x10, #0xf08]` loads the slot address
+0x84e9f788 into x10 once per update, before the loop; the two draws are the only users of x10 until it is rewritten at
+0x8048c9bc (C, every x10 reference of `re fn fluid_update` between 0x8048c7cc and 0x8048c9bc is the two `ldr x12, [x10]`).
+So `PATCH_AT(0x8048c7cc, word(0xf947854a), instead, x10, fluid_phase_rng, ...)` returning the address of a host
+variable that holds the address of a private 16-byte state (guest pointers are host pointers here: runtime/hos.h
+`GP` is the identity) redirects exactly the fluid's phase draws and nothing else; returning `IMG64(0x84c9df08)` keeps
+the game's behaviour outside capture mode. At that instruction x19 = the fluid object, x23 = the view record (T at
++0x15e8, already advanced this update), x28 = the active area record, x20 = fluid + 0x2000 (all C: 0x8048b99c,
+0x8048bd70, 0x8048bae4). Seeding the private state with `sead_random_init_tick`'s expansion of a known u32 makes it
+the same generator as the game's.
+
+How it would be written (not written: RE only): in a games/oot/patches file, as frame_counters.c / hooks.c do it
+(`PATCH_AT(pc, word(W), instead|after, <result reg>, fn, operands...) { body }`, runtime/patch.h). The body returns
+`(uint64_t)&slot` where `static uint64_t slot = (uint64_t)state; static uint32_t state[4]` is seeded once (capture mode)
+or returns the game's value. The view-record pointer is an operand `as(x23, view)` to log T and the update count. The
+capture-mode switch itself (fixed tick through `hos_tick_read`, `input.fixed_step`) is runtime-side.
+
+**The frame to log: the view record's creation.** `fluid_init` 0x809e72e0 calls `f_80ec7530` (0x809e739c, labelled
+`fluid_views_create`): allocate count × 0x1600, then `fluid_view_ctor` 0x80ec75e0 on each, which zeroes +0x15c0..
++0x15fc (0x80ec78d4..0x80ec78f8), so **T (+0x15e8) starts at 0** (C; it was I in section 4), as do the grid ints
++0x15e0 / +0x15e4 and the previous centre +0x15d4..+0x15dc. `fluid_init` is called once, from
+`texdata_model_procedural` 0x80ddab00 (from f_80dd9190). T then grows only in updates that pass the gates (fluid
++0x30 == 1 and the camera "Main" found, 0x8048b964 / 0x8048b968); every such update runs to the single exit through
+T += dt (0x8048bba8), the phase loop, the cUBO copy and bit 3 (C: the only `ret` is B106, reached from B0 / B1 before
+the T add and from B105 at the end). So the patch's own call count at 0x8048c7cc equals the number of T additions,
+and the zoo's n is that count.
+
+**dt and cStepRate.** Both come from the frame-time record of the running core: `[g_84c9e890]` + 0x20, or + 0x20 +
+0x30·core when `[g_84c9e890]+0x1c4 != 0` and the thread is a job worker (TLS record +0xd0 == 0x10, its id in the list
+at `[g_84c9dc40]+0x80`) and core < 6 (0x8048ba24..0x8048bad0 for +0, 0x8048baf4..0x8048bba0 for +8). +8 = dt (added to
+T), +0 × 0.5 = cStepRate (0x8048bad8, 0x8048bcc8). The writer of this record is not read here (I: the engine's frame
+step, which the runtime's frame-rate patches already drive: games/oot/patches/oot_probes.c 0x80706cc4 / 0x83b6eaf8).
+
+**The camera and the grid.** f_8035a0f0(`[g_84c9e888]`, "Main") (0x8048b964) returns the camera; with c = its +8:
+eye (s5, s6, s7) = c+0x38..+0x40, the second point c+0x44..+0x4c; d = that point − eye (3D), normalised (0 when |d| ≤
+g_83e604ac); the grid centre is (eye.x + 12·d.x, eye.z + 12·d.z) (28 with +8 bit 23) (0x8048b9a0..0x8048b9f0). The
+centre's y is not the camera's: s12 = `[env]+0x450 + 4` unless the word at +0x450 is the NaN 0x7fc00000, else
+`[env]+0x3a8 + 4` (env = `[g_84c9e870]`, 0x8048b930..0x8048b948; I: a player / focus position). Every update stores the
+centre at view +0x15d4 / +0x15d8 / +0x15dc and the grid ints floor(centre) − 16 (32 with bit 23) at +0x15e0 / +0x15e4
+(0x8048ba0c..0x8048bc60), after copying the previous +0x15c8 / +0x15d0 to +0x15f0 / +0x15f8 (0x8048bbac, 0x8048bbc4).
+
+**Recentring (bit 14 and the rebase), corrected.** s0 = dx² + dz² of the centre since the previous update (0x8048bcc4;
+dx, dz = previous − new), s1 = cStepRate² (0x8048bd48). At 0x8048bd74..0x8048bda8 and 0x8048ce30..0x8048ce50:
+- s0 < s1 (moved less than cStepRate): bit 14 **set**, no rebase;
+- else if `[env]+0x2fc` bit 9 is set now: bit 14 clear, **rebase**;
+- else: bit 14 = (byte fluid+0x2894 == 0); rebase iff that byte's bit 0 is set. fluid+0x2894 is the previous update's
+  `[env]+0x2fc` bit 9 (stored at 0x8048c438 from [sp+4] >> 9).
+- Rebase (sp+0x44 = 1, 0x8048ce88): the cUBO grid ints are the new ones (+0x15e0 / +0x15e4, else the previous ones
+  kept at sp+0x50), +0x15f0 / +0x15f8 get this update's +0x15c8 / +0x15d0, and the draws' cDensity view (+0x1250)
+  takes the **other** side of pair +0xc68 (B148 0x8048cf60: 1 − sel). I: env +0x2fc bit 9 marks a camera cut.
+- Bit 14's only reader is `fluid_sim_gate` 0x831f4514: set, it calls f_834bbe40(scene+0x13d0, …) (a query / marker
+  through g_84d68168, not read further) and then the sim; clear, it clears bits 3 and 14 (0x831f45c4) and runs the
+  sim. **The sim runs the same either way**; bit 14 does not change the image.
+- For a static camera: the first update moves from (0, 0) (ctor zeros), so it follows the byte +0x2894 branch; from
+  the second update on, s0 = 0 < s1: no rebase. Moving cameras need the per-frame centre (log cUBO 0x260 / view
+  +0x15d4..).
+
+**Other per-frame inputs a deterministic run needs** (from `fluid_update`): the world wind `[env]` +0x46c / +0x478 /
++0x480 (cUBO 0x18, 0x250..0x25c; **writer not found**: `re field 0x46c` lists 119 functions, none storing through
+`[g_84c9e870]`; U whether it varies with time or randomly), the main light `[[scene]+0x9a8]`, the camera matrices
+(`[a2+0x18]` +0x108.., +0x1a8..), the height map, the force UBOs (footsteps of actors), and +8 bit 22's sine
+(`view+0x15ec` += dt, not set in the samples). A capture that logs, per update, T, the update count, cUBO 0x18 /
+0x250..0x25c / 0x260 and the three phase pairs would let the zoo replay them.
 
 ## 6. `pass_fluid_depth` 0x802ad020 and `pass_fluid_fog` 0x80295650 (C)
 
