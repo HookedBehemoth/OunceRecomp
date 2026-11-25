@@ -55,6 +55,8 @@ struct SceneDesc {
     std::string path;                // (the description's file)
     int hour = -1, minute = 0;       // (the clock the map loaded at; -1: none given)
     std::vector<std::string> keep;
+    std::vector<std::string> flags;  // (game flags set (`flags = [...]`); the rest are false, a new save's; actors' Presence)
+    uint32_t absent = 0;             // (actors left out by their Presence flag)
     std::vector<Placed> placed;
     std::vector<std::string> notes;
     bool sample = false;             // (a games/oot/zoo/samples/*.toml)

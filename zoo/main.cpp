@@ -838,6 +838,10 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     if (g_terrain && !desc.terrain.empty()) {
         std::vector<hr::TerrainScene> ts;
         for (const zoo::TerrainRef& r : desc.terrain) {
+            // (--scene-only also picks terrain scenes, by the scene's name)
+            if (!g_scene_only.empty() &&
+                std::none_of(g_scene_only.begin(), g_scene_only.end(), [&](const std::string& o) { return r.scene.rfind(o, 0) == 0; }))
+                continue;
             hr::TerrainScene t;
             t.scene = r.scene, t.pack = r.pack;
             std::copy(r.offset, r.offset + 3, t.offset);
@@ -1086,9 +1090,10 @@ int main(int argc, char** argv) {
             std::printf("zoo: scene %s (%s): map %s, bancs Banc/%s_{Static,Dynamic}; palette %s from %s\n", desc.name.c_str(), path.c_str(),
                         desc.base.c_str(), desc.banc_main.c_str(), palette_name.c_str(), how.c_str());
         }
-        std::printf("zoo: scene %s: %zu placed (%u Static, %u Dynamic, the rest the description's), %u kept actors without a model; actor kinds "
-                    "whose model came from the actor pack's ModelInfo %u, by file name %u\n",
-                    desc.name.c_str(), desc.placed.size(), desc.from_static, desc.from_dynamic, desc.without_model, desc.by_model_info, desc.by_file_name);
+        std::printf("zoo: scene %s: %zu placed (%u Static, %u Dynamic, the rest the description's), %u kept actors without a model, %u absent by their Presence flag; "
+                    "actor kinds whose model came from the actor pack's ModelInfo %u, by file name %u\n",
+                    desc.name.c_str(), desc.placed.size(), desc.from_static, desc.from_dynamic, desc.without_model, desc.absent, desc.by_model_info,
+                    desc.by_file_name);
     }
     if (!renderer.create(dev, target, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     if (!renderer.load_post(assets, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;

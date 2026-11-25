@@ -171,8 +171,17 @@ bool Palette::load(const Romfs& romfs, const std::string& want, std::string& err
 
 bool Palette::load_world_param(const Romfs& romfs, const std::string& want, std::string& error) {
     name = want;
+    // (loose in the romfs, else in the Bootup pack: MainField, HyruleField_Child's / _Adult's $parent, is only there)
+    std::vector<uint8_t> pack;
+    std::vector<SarcEntry> es;
     return load_chain(want, [&](const std::string& cur, std::vector<uint8_t>& out, std::string& err) {
-        return romfs.read("WorldMgr/WorldParam/" + cur + ".game__wm__WorldParam.bgyml", out, &err);
+        const std::string rel = "WorldMgr/WorldParam/" + cur + ".game__wm__WorldParam.bgyml";
+        if (romfs.read(rel, out, &err)) return true;
+        const char* const bootup = "Pack/Bootup.Nin_Ounce_NVN2.pack.zs";
+        if (pack.empty() && (!romfs.read(bootup, pack, &err) || !sarc_entries(pack, es))) return err = rel + ": not loose, and " + bootup + " unreadable", false;
+        for (const SarcEntry& e : es)
+            if (e.name == rel) return out.assign(pack.begin() + e.offset, pack.begin() + e.offset + e.size), true;
+        return err = rel + ": neither loose nor in " + bootup, false;
     }, chain, fields, error);
 }
 

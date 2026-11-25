@@ -1509,3 +1509,70 @@ Left:
 - The left tunnel wall (bottom left) is still brighter than the game's.
 - The projection's swing animation and projection A (clouds) are not drawn.
 - Where the game reads Bakeable is not traced.
+
+## Slice 24: terrain holes, masks with terrain, hyrulefield_child
+
+**The Deku Tree's "curtains" were terrain holes (C).** See [terrain.md](terrain.md) 5 "Holes".
+- A material texel with layer-0 R >= 128 is a hole, and its height is 0. The zonly FSs and FS 24 discard there; FS 48
+  (LOD 0) does not.
+- The game hides LOD-0 holes with the prepass (dw 0 after it). The zoo's colour pass re-clears depth, so the LOD-0
+  tiles drew their holes' cliffs. The see-through yellow sheets were InsideTheDekuTree_04's L3 tiles at z = -16.875,
+  blended by FS 48's soft edge.
+- Fix (`terrain.cpp`): each LOD-0 tile gets a hole-discarding depth draw as `Draw::mask_depth`, and its colour draw
+  tests EQUAL with no depth write (as the alpha-tested models do).
+- **STOPGAP:** the mask draw is program 54, not the game's terrain_zonly 2. zonly 2's VS lowers the height by 0.05,
+  biases clip z by -0.005 view z, and pushes vertices nearer than 4.5 m past the far plane, so its depth never equals
+  48's. EQUAL against it lost most of the floor (LEQUAL too, near the camera). Program 54's position is 48's. The
+  prepass and cascades still use zonly 2 for LOD 0, as the game does. The game's colour depth func is not captured.
+
+**Game-only masks with terrain.** The masks were rebuilt from `--dump-depth` frames that include the terrain
+(`game_only_mask.py --sample <s> <depth>`; sage: `game_only_mask.py texdump2_sage <depth>`).
+- dekutree's mask is down from 48.2% to 30.8%: the floor is no longer masked.
+- What stays masked is nearer in the game than the zoo's terrain by 0.3-1 m, which is grass, leaves and Link (not
+  drawn by the zoo).
+- kokiri_day's mask: 23.5% to 21.2%. sage: 2.5%, unchanged.
+- Images: `work/zoo/out/slice24_mask_dekutree_old_new.png`, `slice24_mask_kokiri_old_new.png` (old | new, purple =
+  masked).
+
+| Sample | all | masked (old mask) | masked (new mask) | within 8 |
+|---|---|---|---|---|
+| dekutree | 19.1 | 23.8 (48.2%) | 22.1 (30.8%) | 33.6% |
+| kokiri_day | 21.7 | 19.8 (23.5%) | 20.6 (21.2%) | 35.1% |
+| zoo_static (zoo_regions) | 7.8 | 6.8 | 6.8 | |
+
+The dekutree row is after the hole fix. Its "all" is unchanged at 19.1: the curtain area was mostly masked before.
+
+**hyrulefield_child loads.** `Palette::load_world_param` now falls back to `Pack/Bootup.Nin_Ounce_NVN2.pack.zs`
+when a WorldParam is not loose. HyruleField_Child's `$parent` MainField is only there. The sun's travel matches the
+capture (3.3e-6), and so does EV 14.
+
+**Actor Presence (I for the flag values).** A banc actor's `Presence {FlagName, IsNegation}` now decides whether it
+is placed (`scene.cpp`).
+- The flags come from the description's new `flags = [...]` list, and `Sequence_IsChildhood` from a `_Child` map
+  name. All others are unset: a new save's (GUESS).
+- Without this, HyruleField's raised drawbridge (Land_HrlField_DrawBridge_A_02, IsHyruleFieldBridgeClose) was drawn
+  over the lowered one, and walled off the view.
+- Actors left out: dekutree 6, kokiri_day 26, hyrulefield_child 13. dekutree's and kokiri_day's frames are
+  unchanged.
+
+hyrulefield_child: all 40.8, masked 39.3 (mask 5.1%), within 8: 12.4%. Before the drawbridge fix: 111.5.
+- The top third is off by 60-80: no clouds, and the sky is darker and bluer (zoo 80/133/164 vs game 164/220/235 at the
+  top centre).
+- Bright green blobs sit at the moat's edges, left and right of the bridge (probably the water planes; not looked at).
+- Coverage is 73.3%.
+- Images: `work/zoo/out/slice24_hyrulefield_child_vs_game.png`, `_diff_masked.png`.
+
+Goldens (the old set is in work/zoo/goldens_slice23):
+- scene_dekutree was re-recorded as b8bf39e25bc55edf: no curtains.
+- kokiri_day (af5a53fb7a25cde6), zoo_static (fe1a348da5ef7ca5) and the items are unchanged.
+- hyrulefield_child has no golden.
+
+Image: `work/zoo/out/slice24_dekutree_holes.png` (before | after | game).
+
+`--scene-only` now also filters the terrain scenes by name (`main.cpp`).
+
+Left:
+- The terrain material block c5 and the bake fade constants are still stopgaps from captures (not looked at in this
+  slice).
+- The LOD-0 colour depth func.
+- hyrulefield_child's sky, clouds and green moat blobs.
