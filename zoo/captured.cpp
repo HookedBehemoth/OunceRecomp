@@ -258,4 +258,52 @@ bool load_captured_draws(const std::string& path, std::map<std::pair<uint32_t, s
     return true;
 }
 
+bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& ctx, std::vector<uint8_t>& u2, std::vector<uint8_t>& u3,
+                           std::vector<uint8_t>& moss_params, std::vector<std::string>& notes, std::string& error) {
+    std::ifstream tsv(run_dir + "/blockdump.tsv");
+    std::ifstream bin(run_dir + "/blockdump.bin", std::ios::binary);
+    if (!tsv || !bin) return error = run_dir + ": no blockdump.tsv / .bin", false;
+    // (columns: present, list_kind, lr, pass, what, prog, stage, type, slot, addr, size, bin_off, bin_len)
+    std::vector<std::vector<std::string>> rows;
+    std::string line;
+    std::getline(tsv, line);
+    while (std::getline(tsv, line)) {
+        std::vector<std::string> c;
+        std::stringstream ss(line);
+        std::string f;
+        while (std::getline(ss, f, '\t')) c.push_back(f);
+        if (c.size() >= 13) rows.push_back(std::move(c));
+    }
+    auto bytes = [&](const std::vector<std::string>& r, std::vector<uint8_t>& out) {
+        const uint64_t off = std::strtoull(r[11].c_str(), nullptr, 10), n = std::strtoull(r[12].c_str(), nullptr, 10);
+        out.assign(n, 0);
+        bin.clear();
+        bin.seekg((std::streamoff)off);
+        bin.read((char*)out.data(), (std::streamsize)n);
+        if (!bin) out.clear();
+        notes.push_back("STOPGAP captured: prog " + r[5] + " stage " + r[6] + " " + r[7] + r[8] + " at " + r[9] + " (" + r[10] + " bytes)" +
+                        (out.empty() ? ": not read" : ""));
+    };
+    std::string prog, lr, list;
+    for (const auto& r : rows)
+        if (r[4] == "dispatch" && r[7] == "u" && r[8] == "1" && r[10] == "0x180") {
+            prog = r[5], lr = r[2], list = r[3];
+            break;
+        }
+    if (prog.empty()) notes.push_back("capture: no foliage draw-list dispatch (a 0x180-byte u1)");
+    else
+        for (const auto& r : rows) {
+            if (r[4] != "dispatch" || r[5] != prog || r[2] != lr || r[3] != list || r[7] != "u") continue;
+            if (r[8] == "0" && ctx.empty()) bytes(r, ctx);
+            else if (r[8] == "2" && u2.empty()) bytes(r, u2);
+            else if (r[8] == "3" && u3.empty()) bytes(r, u3);
+        }
+    for (const auto& r : rows)
+        if (r[4].find("task+mesh") != std::string::npos && r[6] == "7" && r[7] == "u" && r[8] == "6" && r[10] == "0x4800") {
+            bytes(r, moss_params);
+            break;
+        }
+    return true;
+}
+
 }  // namespace zoo

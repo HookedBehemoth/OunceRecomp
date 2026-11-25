@@ -135,6 +135,11 @@ public:
     bool no_xlu = false;         // (a test: translucent shapes skipped)
     std::vector<std::string> skip_shapes;   // (a test: shapes skipped by name, --skip-shape)
     bool flat_normals = false;   // (a test: the material's normal maps (samplers _n*) replaced by a flat normal)
+    /// (a material carrier of a mesh shading model, the Foliage.Foliage<Kind> files (foliage.md 5, 8): its shapes' draws
+    /// take the program whose index is the slot's gsys_assign_type (0 material, 1 zonly / depth shadow, 2 zprepass; the
+    /// Foliage shading models have no options to select by) translated as a mesh program; their geometry is not drawn,
+    /// the foliage draws (foliage.h) use their material block, samplers and program)
+    bool mesh_programs = false;
     TextureCache* textures = nullptr;   // (set before load: textures shared with other models; else the model's own)
     std::vector<Draw> draws;
     /// The depth passes' slots (set before load; at most 2: the main view's depth prepass, the sun's cascades: SLOT_ZPREPASS,

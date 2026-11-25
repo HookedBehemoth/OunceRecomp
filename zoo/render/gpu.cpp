@@ -86,6 +86,7 @@ bool Device::create(const Options& o, std::string& error) {
     VkPhysicalDeviceRobustness2FeaturesEXT robust2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT};
     VkPhysicalDeviceExtendedDynamicState3FeaturesEXT eds3{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_FEATURES_EXT};
     VkPhysicalDeviceShaderMaximalReconvergenceFeaturesKHR reconv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MAXIMAL_RECONVERGENCE_FEATURES_KHR};
+    VkPhysicalDeviceMeshShaderFeaturesEXT mesh{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT};
     f.pNext = &f11, f11.pNext = &f12, f12.pNext = &f13;
     void** tail = &f13.pNext;
     auto add = [&](const char* name, void* s, void*& s_next) {
@@ -99,7 +100,13 @@ bool Device::create(const Options& o, std::string& error) {
         return error = "no VK_KHR_robustness2", false;
     if (!add(VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME, &eds3, eds3.pNext)) return error = "no VK_EXT_extended_dynamic_state3", false;
     const bool has_reconv = add(VK_KHR_SHADER_MAXIMAL_RECONVERGENCE_EXTENSION_NAME, &reconv, reconv.pNext);
+    const bool has_mesh = add(VK_EXT_MESH_SHADER_EXTENSION_NAME, &mesh, mesh.pNext);
     vkGetPhysicalDeviceFeatures2(physical, &f);
+    // (the game back end's: the mesh stage only; a task stage runs as a compute step before the draw (renderer/vk_task.cpp),
+    // as a native one loses the device there)
+    caps.mesh = has_mesh && mesh.meshShader;
+    mesh.taskShader = VK_FALSE, mesh.multiviewMeshShader = VK_FALSE, mesh.primitiveFragmentShadingRateMeshShader = VK_FALSE;
+    mesh.meshShaderQueries = VK_FALSE;
     if (!f13.dynamicRendering || !f13.synchronization2 || !f12.bufferDeviceAddress || !f.features.shaderInt64 || !shobj.shaderObject ||
         !robust2.nullDescriptor || !f12.runtimeDescriptorArray || !f12.descriptorBindingSampledImageUpdateAfterBind ||
         !f12.descriptorBindingStorageImageUpdateAfterBind || !f12.descriptorBindingUpdateUnusedWhilePending)
@@ -140,9 +147,13 @@ bool Device::create(const Options& o, std::string& error) {
         sc.pNext = &drv;
         VkPhysicalDeviceSubgroupProperties sg{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
         sg.pNext = &sc;
+        VkPhysicalDeviceMeshShaderPropertiesEXT mp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_PROPERTIES_EXT};
+        if (caps.mesh) mp.pNext = sg.pNext, sg.pNext = &mp;
         VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
         p2.pNext = &sg;
         vkGetPhysicalDeviceProperties2(physical, &p2);
+        if (caps.mesh) caps.mesh_max_groups = std::min(mp.maxMeshWorkGroupCount[0], mp.maxMeshWorkGroupTotalCount);
+        caps.max_compute_groups_x = props.limits.maxComputeWorkGroupCount[0];
         caps.sg32_stages = sc.minSubgroupSize <= 32 && sc.maxSubgroupSize >= 32 ? sc.requiredSubgroupSizeStages : 0;
         caps.subgroup_size = sg.subgroupSize;
         caps.subgroup_max = std::max(sc.maxSubgroupSize, sg.subgroupSize);

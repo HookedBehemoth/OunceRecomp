@@ -12,6 +12,7 @@
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "layouts.h"
 #include "nld_spv.h"
+#include "task_prep_spv.h"
 #include "tonemap_spv.h"
 
 namespace hr {
@@ -24,6 +25,7 @@ constexpr VkDeviceSize kArena = 64u << 20;
 constexpr VkDeviceSize kArenaTail = 1u << 20;
 constexpr uint32_t kBank = 0x1000;   // (a driver bank's bytes: c0, c2)
 constexpr uint32_t kSsboTable[2] = {0x110, 0x510};   // (c0's storage-buffer table, by NVN stage: vertex, fragment)
+constexpr uint32_t kSsboTask = 0x670, kSsboMesh = 0x770;   // (and NVN's task (6) and mesh (7) stages)
 constexpr uint32_t kPushBytes = sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * sp::UNIFORM_TABLE_SLOTS;
 static_assert(sp::UNIFORM_TABLE_PUSH_OFFSET == 120, "the push layout renderer/vk_shader.h kTablePush has");
 
@@ -127,18 +129,26 @@ struct StageBinding {
     std::vector<std::pair<uint32_t, Storage*>> storage;
 };
 
+/// A stage bind_stages fills: its translation, its kind (the push's uniform-table slot) and c0's storage table for it
+struct StageRef {
+    const TranslatedStage* ts;
+    Shader::Stage kind;
+    uint32_t ssbo_table;
+};
+
 /// The push data's fixed part, then each stage's banks and its address table in its descriptors' order
-void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, const Program& p, const StageBinding sb[2], uint8_t* push) {
+void bind_stages(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, const StageRef* refs, int n, const StageBinding* sb, uint32_t frag_inputs,
+                 uint8_t* push) {
     const float one = 1.0f;
     std::memcpy(push + offsetof(sp::RescalingLayout, down_factor), &one, 4);
-    std::memcpy(push + sp::FRAGMENT_INPUTS_PUSH_OFFSET, &p.vs.stores, 4);
+    std::memcpy(push + sp::FRAGMENT_INPUTS_PUSH_OFFSET, &frag_inputs, 4);
     const uint64_t win[4] = {window, 0, 0, 0};
     std::memcpy(push + sp::WINDOW_TABLE_PUSH_OFFSET, win, sizeof win);
     // (every bank is read-only to the programs, so identical bytes share one allocation: c0, c2, c1 and the address
     // tables too, which keeps a scene of thousands of instances (a whole map) within the arena)
     std::vector<uint8_t> c0(kBank), c2(kBank), table;
-    for (int s = 0; s < 2; s++) {
-        const TranslatedStage& ts = s == 0 ? p.vs : p.fs;
+    for (int s = 0; s < n; s++) {
+        const TranslatedStage& ts = *refs[s].ts;
         VkDeviceAddress bank_addr[32] = {};
         std::fill(c0.begin(), c0.end(), 0), std::fill(c2.begin(), c2.end(), 0);
         for (const auto& [L, st] : sb[s].storage) {
@@ -146,8 +156,8 @@ void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, cons
             if (!st->placed) st->guest = arena.alloc_shared(st->bytes, st->bytes.size()).guest, st->placed = true;
             else arena.saved += (st->bytes.size() + 255) & ~size_t(255);
             const uint32_t size = (uint32_t)st->bytes.size();
-            std::memcpy(c0.data() + kSsboTable[s] + 16 * L, &st->guest, 8);
-            std::memcpy(c0.data() + kSsboTable[s] + 16 * L + 8, &size, 4);
+            std::memcpy(c0.data() + refs[s].ssbo_table + 16 * L, &st->guest, 8);
+            std::memcpy(c0.data() + refs[s].ssbo_table + 16 * L + 8, &size, 4);
         }
         for (const auto& [L, handle] : sb[s].textures)
             if (0x20 + 8 * L + 4 <= kBank) std::memcpy(c2.data() + 0x20 + 8 * L, &handle, 4);
@@ -169,9 +179,15 @@ void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, cons
             std::memcpy(table.data() + 8 * k, &a, 8);
         }
         const Arena::A tab = arena.alloc_shared(table, table.size());
-        const uint32_t slot = sp::UniformTableSlot(s == 0 ? Shader::Stage::VertexB : Shader::Stage::Fragment);
+        const uint32_t slot = sp::UniformTableSlot(refs[s].kind);
         std::memcpy(push + sp::UNIFORM_TABLE_PUSH_OFFSET + 8 * slot, &tab.addr, 8);
     }
+}
+
+/// A vertex + fragment program's
+void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, const Program& p, const StageBinding sb[2], uint8_t* push) {
+    const StageRef refs[2] = {{&p.vs, Shader::Stage::VertexB, kSsboTable[0]}, {&p.fs, Shader::Stage::Fragment, kSsboTable[1]}};
+    bind_stages(arena, zero, window, refs, 2, sb, p.vs.stores, push);
 }
 
 /// What a compute dispatch binds (renderer/vk_compute.cpp bank_fill and dispatch_impl): c0's push words, its table
@@ -275,6 +291,10 @@ void fixed_state(VkCommandBuffer cb, const Device& dev, uint32_t w, uint32_t h) 
                                             VK_SHADER_STAGE_GEOMETRY_BIT};
     const VkShaderEXT nulls[3] = {};
     dev.vkCmdBindShadersEXT(cb, dev.features.tessellationShader ? 3 : 1, dev.features.tessellationShader ? unused : unused + 2, nulls);
+    if (dev.caps.mesh) {   // (with the mesh feature on, every draw binds the mesh stage: none for a vertex draw)
+        const VkShaderStageFlagBits ms = VK_SHADER_STAGE_MESH_BIT_EXT;
+        dev.vkCmdBindShadersEXT(cb, 1, &ms, nulls);
+    }
 }
 
 /// The vertex input the program reads (every attribute fetched as UINT, converted in the vertex stage by its pushed
@@ -314,9 +334,9 @@ void vertex_input_and_program(VkCommandBuffer cb, const Device& dev, const Progr
         vkCmdBindVertexBuffers(cb, 15, 1, &zero_buf, &zero_off);
     }
     dev.vkCmdSetVertexInputEXT(cb, nb, vb, na, va);
-    const VkShaderStageFlagBits stages[2] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
-    const VkShaderEXT objs[2] = {p.vs.object, p.fs.object};
-    dev.vkCmdBindShadersEXT(cb, 2, stages, objs);
+    const VkShaderStageFlagBits stages[3] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_MESH_BIT_EXT};
+    const VkShaderEXT objs[3] = {p.vs.object, p.fs.object, VK_NULL_HANDLE};
+    dev.vkCmdBindShadersEXT(cb, dev.caps.mesh ? 3 : 2, stages, objs);
 }
 
 /// agl's screen quad as the post programs read it: aPosition (location 0, float3) at +-0.5 (the tonemap's vertex stage
@@ -591,6 +611,10 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         sci.stage = VK_SHADER_STAGE_COMPUTE_BIT;
         sci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT, sci.codeSize = sizeof nld_spv, sci.pCode = nld_spv, sci.pName = "main";
         if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &nld_shader_) != VK_SUCCESS) return error = "the linear depth pass", false;
+        if (dev.caps.mesh) {   // (the foliage's task prep step; push constants only)
+            sci.codeSize = sizeof task_prep_spv, sci.pCode = task_prep_spv;
+            if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &task_prep_) != VK_SUCCESS) return error = "the task prep step", false;
+        }
     }
     {   // (the volume fog's volumes (renderer.h; post-chain.md 3a): GENERAL from here on, cleared; the noise mid-grey. Not
         // fatal: without 3D storage of a format the fog stays off)
@@ -898,6 +922,7 @@ void Renderer::destroy() {
     if (mask_view_) vkDestroyImageView(dev_->device, mask_view_, nullptr);
     for (Image* im : {&cascade_, &nld_, &mask_}) dev_->free_image(*im);
     if (nld_shader_) dev_->vkDestroyShaderEXT(dev_->device, nld_shader_, nullptr);
+    if (task_prep_) dev_->vkDestroyShaderEXT(dev_->device, task_prep_, nullptr), task_prep_ = VK_NULL_HANDLE;
     for (ComputeProgram& p : smaa_) destroy_compute(*dev_, p);
     for (int id : {smaa_edges_img_, smaa_edges_tex_, smaa_weights_img_, smaa_weights_tex_, smaa_out_img_, smaa_out_tex_, smaa_area_tex_})
         if (id >= 0) pool_.remove_image(id);
@@ -1033,8 +1058,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         const GpuModel* m;
         const Draw* d;
         float dist;
-        uint32_t inst;
+        uint32_t inst;   // (kNoInstance: a foliage draw (fol its kind's index): the carrier's own world and palette)
+        int fol = -1;
     };
+    constexpr uint32_t kNoInstance = ~0u;
     std::vector<Item> items, water, xlu;
     // (an opaque draw that samples gsys_color_buffer (the water planes): drawn after the other opaque draws and the
     // half-size colour copy, as the game's water reads a colour the scene was already drawn into (its own: the previous
@@ -1102,19 +1129,22 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (one draw: its blocks, textures and storage through the program's location tables, recorded. layer >= 0: a
         // cascade's draw, whose c3 holds that cascade's light view and projection in m0 (shadows.md 3); record: into the
         // draw dump. false: the arena is full (the draw is not recorded))
+        // (the foliage's storage buffers by name: the draws' own, in Foliage::fixed (not the scene's))
+        std::map<std::string, StageBinding::Storage> fol_storage;
+        bool fol_ran = false;   // (this frame's foliage compute and task steps recorded: its draws may be drawn)
         auto draw_one = [&](const Item& it, const Draw& d, int layer, bool record) {
             const GpuModel* m = it.m;
             DrawContext ctx;
-            const Instance& in = instances[it.inst];
-            ctx.instance = it.inst, ctx.label = &d.label, ctx.material = d.material_index;
-            ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
-            if (identity34(in.world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
-            else mul34(in.world, d.world, ctx.world);
+            const bool placed = it.inst != kNoInstance;
+            ctx.instance = placed ? it.inst : 0, ctx.label = &d.label, ctx.material = d.material_index;
+            ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = !placed || palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
+            if (!placed || identity34(instances[it.inst].world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
+            else mul34(instances[it.inst].world, d.world, ctx.world);
             DrawRecord* rec = nullptr;
             if (dump && record) {
                 rec = &dump->emplace_back();
                 rec->model = m->name, rec->label = d.label, rec->instance = it.inst, rec->program = d.program;
-                rec->vs_key = d.prog->vs.key, rec->fs_key = d.prog->fs.key, rec->translucent = d.translucent;
+                rec->vs_key = d.prog->mesh ? d.prog->ms.key : d.prog->vs.key, rec->fs_key = d.prog->fs.key, rec->translucent = d.translucent;
                 std::memcpy(rec->world, ctx.world, sizeof ctx.world);
                 char sb[160];
                 std::snprintf(sb, sizeof sb, "cull %u depth test %d write %d op %u blend %u %u/%u/%u", (unsigned)d.cull, d.depth_test, d.depth_write,
@@ -1123,13 +1153,23 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 rec->state = sb;
             }
             const Program& p = *d.prog;
-            // (what each stage reads, through the program's location tables)
-            StageBinding sb[2];
-            for (int s = 0; s < 2; s++) {
+            // (what each stage reads, through the program's location tables: a column a stage (vertex, fragment; a mesh
+            // program's fragment, task, mesh))
+            const int ns = p.mesh ? (int)std::min<size_t>(d.model->columns.size(), 3) : 2;
+            StageBinding sb[3];
+            for (int s = 0; s < ns; s++) {
                 for (size_t j = 0; j < d.info.storage.size(); j++) {   // (storage buffer at location L: c0's table entry L)
                     const int32_t L = d.info.storage[j][s];
                     if (L < 0) continue;
                     const std::string& name = d.model->storage_buffers.at(j);
+                    if (it.fol >= 0) {
+                        const auto f = fol_storage.find(name);
+                        if (f != fol_storage.end()) {
+                            if (rec) rec->storage.emplace_back(s, name + " L" + std::to_string(L) + " (foliage)");
+                            sb[s].storage.emplace_back((uint32_t)L, &f->second);
+                            continue;
+                        }
+                    }
                     auto [sit, fresh] = storage.try_emplace(name);
                     if (fresh) {
                         sit->second.bytes.assign(scene.storage_size(name), 0);
@@ -1199,6 +1239,39 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
             }
             uint8_t push[kPushBytes] = {};
+            if (p.mesh) {   // (a foliage draw: the fragment and mesh stages' banks (the task stage ran before, foliage_tasks))
+                if (it.fol < 0 || !fol_ran) return true;
+                StageRef refs[3];
+                StageBinding mb[3];
+                int n = 0;
+                for (int s = 0; s < ns; s++) {
+                    const int nvn = d.model->columns[s];
+                    if (nvn != 1 && nvn != 7) continue;
+                    refs[n] = nvn == 1 ? StageRef{&p.fs, Shader::Stage::Fragment, kSsboTable[1]} : StageRef{&p.ms, Shader::Stage::Mesh, kSsboMesh};
+                    mb[n++] = std::move(sb[s]);
+                }
+                bind_stages(arena, zero.addr, pool_.window_table(), refs, n, mb, 0, push);
+                if (arena.full) return false;
+                const Foliage::Kind& k = *foliage_->kinds[it.fol];
+                const VkDeviceAddress ha = foliage_->fixed.address + k.task_header;
+                const uint64_t z = 0;
+                std::memcpy(push + 56, &z, 4);   // (MESH_FIRST_PUSH_OFFSET: 0; the task header's address in the fallback's members)
+                std::memcpy(push + 64, &ha, 8), std::memcpy(push + 72, &ha, 8), std::memcpy(push + 80, &z, 8);
+                const VkShaderStageFlagBits stages[3] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_MESH_BIT_EXT};
+                const VkShaderEXT objs[3] = {VK_NULL_HANDLE, p.fs.object, p.ms.object};
+                dev.vkCmdBindShadersEXT(cb, 3, stages, objs);
+                vkCmdSetCullMode(cb, d.cull);
+                vkCmdSetDepthTestEnable(cb, d.depth_test);
+                vkCmdSetDepthWriteEnable(cb, d.depth_write);
+                vkCmdSetDepthCompareOp(cb, d.depth_op);
+                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &d.blend);
+                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &d.blend_eq);
+                pool_.push(cb, push, kPushBytes);
+                // (the header's words 0-2: the mesh workgroups the task step placed, at most its map's entries)
+                dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, k.task_header, 1, 16);
+                st.draws++, st.foliage_draws++;
+                return true;
+            }
             bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
             if (arena.full) return false;   // (this draw's data did not fit: it and the rest are not drawn, the frame fails)
             vertex_input_and_program(cb, dev, p, d.fetch, m->data.buffer, arena_.buffer, zero.addr - arena_.address, push);
@@ -1220,6 +1293,178 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdSetPrimitiveRestartEnable(cb, VK_FALSE);
             }
             st.draws++;
+            return true;
+        };
+        // (foliage.h, outside any rendering: the lists' heads reset, foliage_draw_list_unified, then per kind the task prep
+        // step and the task step (renderer/vk_task.cpp task_step's indirect path) whose header its mesh draws read)
+        auto mem_barrier = [&](VkPipelineStageFlags2 src, VkAccessFlags2 sa, VkPipelineStageFlags2 dst, VkAccessFlags2 da) {
+            VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+            mb.srcStageMask = src, mb.srcAccessMask = sa, mb.dstStageMask = dst, mb.dstAccessMask = da;
+            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(cb, &di);
+        };
+        auto foliage_compute = [&]() {
+            Foliage& F = *foliage_;
+            UniformBlock b3;
+            b3.name = "gsys_context";
+            std::vector<uint8_t> c3(scene.block_size(b3), 0);
+            scene.block(b3, fc, DrawContext{}, c3);
+            std::vector<uint8_t> uctx;
+            F.uboctx(c3, eye, uctx);
+            // (the draws' blocks: gsys_user0 the frame's UboCtx, gsys_user2 the kind's parameters; their storage: user4 the
+            // kind's header, user6 its draw list, user3 / user5 zeros (STOPGAP))
+            for (auto& k : F.kinds) {
+                for (auto* v : {&k->carrier.draws, &k->carrier.depth_draws})
+                    for (Draw& d : *v) d.own_blocks = {{"gsys_user0", uctx}, {"gsys_user2", k->params}};
+            }
+            auto fixed_storage = [&](uint32_t off, uint32_t size) {
+                StageBinding::Storage st;
+                st.bytes.assign(size, 0), st.placed = true, st.guest = F.fixed_guest + off;
+                return st;
+            };
+            fol_storage.clear();
+            if (F.kinds.size() == 1) {   // (the names are per kind: one kind drawn so far)
+                const Foliage::Kind& k = *F.kinds[0];
+                fol_storage["gsys_user4"] = fixed_storage(F.header_at[k.type], Foliage::kHeaderBytes);
+                fol_storage["gsys_user6"] = fixed_storage(F.list_at[k.type], Foliage::kListBytes);
+                fol_storage["gsys_user3"] = fixed_storage(F.user3, Foliage::kUser3);
+                fol_storage["gsys_user5"] = fixed_storage(F.user5, Foliage::kUser5);
+            }
+            // (the heads: three {0, 1, 1, 0} records, then zeros; the task headers {0, 1, 1, 0}; the pools' used and refused words)
+            uint32_t head[16] = {0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0};
+            for (int t = 0; t < Foliage::kTypes; t++) vkCmdUpdateBuffer(cb, F.fixed.buffer, F.list_at[t], sizeof head, head);
+            for (auto& k : F.kinds) {
+                const uint32_t th[16] = {0, 1, 1, 0};
+                const uint32_t pz[2] = {};
+                vkCmdUpdateBuffer(cb, F.fixed.buffer, k->task_header, sizeof th, th);
+                vkCmdUpdateBuffer(cb, F.fixed.buffer, k->task_pool, sizeof pz, pz);
+            }
+            mem_barrier(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+                        VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
+            // (foliage_draw_list_unified: u0 UboCtx, u1 UboBindless, u2 the ShootLeaf parameters, u3 the ShootBranch ones;
+            // s0 / s1 the Ornament / LowTree behaviour, s2 Gather, s3 GrassCut (zeros))
+            constexpr uint32_t kUbo = 0x10000;
+            auto place = [&](const std::vector<uint8_t>& bytes) {
+                Arena::A a = arena.alloc(kUbo);
+                std::memcpy(a.map, bytes.data(), std::min<size_t>(bytes.size(), kUbo));
+                return a;
+            };
+            const Arena::A u0 = place(uctx), u1 = place(F.bindless), u2 = place(F.shoot_leaf), u3 = place(F.shoot_branch);
+            if (arena.full) return;
+            auto U = [&](uint32_t slot, const Arena::A& a, size_t size) { return ComputeBinding::Ubo{slot, a.guest, (uint32_t)size, a.addr, kUbo}; };
+            ComputeBinding b;
+            b.ubo = {U(0, u0, uctx.size()), U(1, u1, F.bindless.size()), U(2, u2, F.shoot_leaf.size()), U(3, u3, F.shoot_branch.size())};
+            b.ssbo = {{0, F.fixed_guest + F.behaviour_ornament, Foliage::kBehaviourOrnament},
+                      {1, F.fixed_guest + F.behaviour_lowtree, Foliage::kBehaviourLowTree},
+                      {2, F.fixed_guest + F.gather, Foliage::kGather},
+                      {3, F.fixed_guest + F.grass_cut, Foliage::kGrassCut}};
+            const uint32_t grid[3] = {F.groups, 1, 1};
+            uint8_t push[kPushBytes] = {};
+            if (!bind_compute(arena, zero.addr, pool_.window_table(), F.draw_list, b, grid, push)) return;
+            pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+            const VkShaderStageFlagBits cs = VK_SHADER_STAGE_COMPUTE_BIT;
+            dev.vkCmdBindShadersEXT(cb, 1, &cs, &F.draw_list.cs.object);
+            pool_.push(cb, push, kPushBytes);
+            vkCmdDispatch(cb, grid[0], 1, 1);
+            mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+                        VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
+            // (per kind: the prep step (its record: the list's first head record (C: the Moss list's head read back after
+            // the draw list, {215, 1, 1, 215} in the Kokiri frame)), then the task step of its colour program's task stage (the same
+            // binary in its three programs))
+            bool all = true;
+            for (size_t ki = 0; ki < F.kinds.size(); ki++) {
+                const Foliage::Kind& k = *F.kinds[ki];
+                const Program& p = *k.material->prog;
+                struct {
+                    VkDeviceAddress header, record, pool;
+                    uint32_t pool_words, max_tasks, max_groups, threads, payload_words;
+                } pp{F.fixed.address + k.task_header, F.fixed.address + F.list_at[k.type], F.fixed.address + k.task_pool,
+                     (k.task_pool_bytes - 64) / 4, std::min(Foliage::kMaxTasks, dev.caps.max_compute_groups_x), dev.caps.mesh_max_groups,
+                     p.task_threads, p.task_payload_words};
+                dev.vkCmdBindShadersEXT(cb, 1, &cs, &task_prep_);
+                pool_.push(cb, &pp, sizeof pp);
+                vkCmdDispatch(cb, 1, 1, 1);
+                mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                            VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+                            VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
+                // (the task stage's banks: its column of the location tables)
+                const Draw& d = *k.material;
+                int col = -1;
+                for (size_t c = 0; c < d.model->columns.size(); c++)
+                    if (d.model->columns[c] == 6) col = (int)c;
+                if (col < 0) {
+                    all = false;
+                    continue;
+                }
+                StageBinding tb;
+                DrawContext ctx;
+                ctx.label = &d.label, ctx.model = &k.carrier.name, ctx.shape = d.shape, ctx.palette = &k.carrier.palette;
+                std::memcpy(ctx.world, d.world, sizeof ctx.world);
+                for (size_t j = 0; j < d.info.storage.size(); j++) {
+                    const int32_t L = d.info.storage[j][col];
+                    if (L < 0) continue;
+                    const auto f = fol_storage.find(d.model->storage_buffers.at(j));
+                    if (f == fol_storage.end()) {
+                        all = false;   // (a buffer the task stage reads that is not the foliage's: not bound with garbage)
+                        continue;
+                    }
+                    tb.storage.emplace_back((uint32_t)L, &f->second);
+                }
+                for (size_t j = 0; j < d.info.blocks.size(); j++) {
+                    const int32_t L = d.info.blocks[j][col];
+                    if (L < 0) continue;
+                    const UniformBlock& blk = d.model->blocks.at(j);
+                    std::vector<uint8_t> bytes;
+                    const auto own = std::find_if(d.own_blocks.begin(), d.own_blocks.end(), [&](const auto& o) { return o.first == blk.name; });
+                    if (own != d.own_blocks.end()) bytes = own->second;
+                    else if (blk.name == "gsys_material") bytes = d.material, scene.material(blk, ctx, bytes);
+                    else if (blk.size) bytes.assign(scene.block_size(blk), 0), scene.block(blk, fc, ctx, bytes);
+                    tb.blocks.emplace_back(3 + (uint32_t)L, std::move(bytes));
+                }
+                bool sampled = false;
+                for (size_t j = 0; j < d.info.samplers.size(); j++) sampled |= d.info.samplers[j][col] >= 0;
+                if (sampled) all = false;   // (no task stage samples (the Moss one does not): not bound)
+                if (!all) break;
+                uint8_t tp[kPushBytes] = {};
+                const StageRef ref{&p.ts, Shader::Stage::Task, kSsboTask};
+                bind_stages(arena, zero.addr, pool_.window_table(), &ref, 1, &tb, 0, tp);
+                if (arena.full) return;
+                const VkDeviceAddress ha = F.fixed.address + k.task_header;
+                const uint64_t z = 0;
+                std::memcpy(tp + 56, &z, 4);
+                std::memcpy(tp + 64, &ha, 8), std::memcpy(tp + 72, &ha, 8), std::memcpy(tp + 80, &z, 8);
+                dev.vkCmdBindShadersEXT(cb, 1, &cs, &p.ts.object);
+                pool_.push(cb, tp, kPushBytes);
+                vkCmdDispatchIndirect(cb, F.fixed.buffer, k.task_header + 40);   // (words 10-12: {tasks, 1, 1})
+                st.foliage_tasks++;
+            }
+            mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                        VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
+            fol_ran = all;
+        };
+        // (the foliage's draws of a pass: which 0 the colour programs, 1 the cascades', 2 the prepass's)
+        auto draw_foliage = [&](int which, int layer) {
+            if (!fol_ran) return true;
+            for (size_t ki = 0; ki < foliage_->kinds.size(); ki++) {
+                const Foliage::Kind& k = *foliage_->kinds[ki];
+                const Draw* d = which == 0 ? k.material : which == 1 ? k.shadow : k.prepass;
+                if (!d) continue;
+                Item it{&k.carrier, d, 0, kNoInstance, (int)ki};
+                if (which == 0 && k.prepass) {
+                    // (the colour programs test EQUAL without writing (C: the moss material's state): the prepass program's
+                    // depth first, colour writes off, as the game's colour pass reads its prepass depth (Draw::mask_depth))
+                    const VkColorComponentFlags none = 0, rgba = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
+                                                                 VK_COLOR_COMPONENT_A_BIT;
+                    dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &none);
+                    const bool drawn = draw_one(it, *k.prepass, layer, false);
+                    dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &rgba);
+                    if (!drawn) return false;
+                }
+                if (!draw_one(it, *d, layer, which == 0)) return false;
+            }
             return true;
         };
         // (a depth-only pass of the opaque draws' depth-pass draws (Draw::depth[k]) into `view`, cleared to `clear`. layer
@@ -1255,6 +1500,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!static_layer && layer >= 0 && stat && instances[it.inst].static_cascade_skip) continue;
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
             }
+            if (!static_layer && !arena.full) draw_foliage(k == 0 ? 2 : 1, layer);
             vkCmdEndRendering(cb);
         };
         // (the linear depth of depth_ (in GENERAL) into nld_: the stand-in shaders/nld.comp, from the projection's z and w rows
@@ -1302,6 +1548,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             return;
         }
+        if (foliage_ && !foliage_->empty() && dev.caps.mesh && task_prep_ && foliage_->groups) foliage_compute();
         if (shadow) {
             // (1: the main view's depth prepass, with the materials' zprepass programs)
             barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -1409,6 +1656,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
         ri.renderArea = {{0, 0}, {t_.width, t_.height}};
         ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
+        if (fol_ran) {
+            // (the foliage's colour draws first, in a rendering of their own: the pipeline statistics query (vertex
+            // invocations, clipping primitives) may not be active during a mesh draw, and an opaque draw's order among
+            // the opaque ones only decides equal-depth ties)
+            vkCmdBeginRendering(cb, &ri);
+            pool_.bind(cb);
+            fixed_state(cb, dev, t_.width, t_.height);
+            draw_foliage(0, -1);
+            vkCmdEndRendering(cb);
+            ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        }
         if (query_) vkCmdBeginQuery(cb, query_, 0, 0);
         vkCmdBeginRendering(cb, &ri);
         pool_.bind(cb);

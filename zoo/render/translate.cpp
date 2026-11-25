@@ -7,6 +7,7 @@
 #include "translate.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <atomic>
@@ -63,7 +64,18 @@ struct Code {
     std::vector<u128> code;
     std::vector<uint8_t> c1;
     uint8_t sph[sizeof(Shader::ProgramHeader)]{};
+    // (NVN2's task (6) and mesh (7) stages: control section +0x58 threads 15:0, payload bytes 31:16; +0x60 max primitives
+    // 15:0, max vertices 31:16; +0x5f the output topology, 1 points, 3 triangles (vk_shader.cpp mesh_fields))
+    uint32_t mesh_threads = 0, payload_bytes = 0, max_vertices = 0, max_primitives = 0, topology = 0;
 };
+void mesh_fields(const uint8_t* ctl, Code& c) {
+    if (c.stage != 6 && c.stage != 7) return;
+    uint32_t w58, w60;
+    std::memcpy(&w58, ctl + 0x58, 4), std::memcpy(&w60, ctl + 0x60, 4);
+    c.mesh_threads = w58 & 0xFFFF, c.payload_bytes = w58 >> 16;
+    c.max_primitives = w60 & 0xFFFF, c.max_vertices = w60 >> 16;
+    c.topology = ctl[0x5f];
+}
 /// The control section's checks and the code area's end (its constants included)
 bool control_end(const uint8_t* ctl, uint32_t* end_out) {
     uint32_t magic, len, c1o, end;
@@ -73,7 +85,7 @@ bool control_end(const uint8_t* ctl, uint32_t* end_out) {
     if (magic != kControlMagic || !len || end > (16u << 20) || c1o > end || len > end || st > 7) return false;
     return *end_out = end, true;
 }
-bool parse_stage(const StageBinary& s, Code& c, std::string& error) {
+bool parse_stage(const StageBinary& s, Code& c, std::string& error, bool mesh_ok = false) {
     uint32_t end = 0;
     if (s.control_size < kControlSize || !control_end(s.control, &end)) return error = "not an NVN2 control section", false;
     if (end > s.code_size) return error = "a code area past its binary", false;
@@ -84,7 +96,8 @@ bool parse_stage(const StageBinary& s, Code& c, std::string& error) {
     std::memcpy(&len, ctl + 0x38, 4), std::memcpy(&c1o, ctl + 0x40, 4), std::memcpy(&st, ctl + 0x56, 2);
     c.key = fnv(area, end, fnv(ctl, kControlSize));
     c.stage = st;
-    if (st != 0 && st != 1) return error = "not a vertex or fragment stage", false;
+    if (st != 0 && st != 1 && !(mesh_ok && (st == 6 || st == 7))) return error = "not a vertex or fragment stage", false;
+    mesh_fields(ctl, c);
     std::memcpy(c.sph, area, std::min<size_t>(sizeof c.sph, end));
     if (len <= kAmpereHeader + 16) return error = "a header-only stage", false;
     using Shader::Ampere::Instruction;
@@ -150,11 +163,26 @@ public:
         }
     }
     void Dump(u64, u64) override {}
+    /// a mesh program's SET_MESH_SHADER_A / B and SET_MESH_INIT_SHADER, and the header-only stage whose output map lists
+    /// its per-primitive outputs (vk_shader.cpp Env::set_mesh)
+    void set_mesh(const std::array<u32, 3>& registers, const uint8_t* primitive_sph) {
+        mesh_registers = registers;
+        if (primitive_sph) std::memcpy(&mesh_primitive_header, primitive_sph, sizeof mesh_primitive_header);
+    }
 
 private:
     const Code& nvn;
     uint32_t local_memory = 0;
 };
+
+/// SET_MESH_SHADER_A / B and SET_MESH_INIT_SHADER of a mesh program (vk_shader.cpp mesh_registers_of)
+std::array<u32, 3> mesh_registers_of(const Code& mesh, const Code* task = nullptr) {
+    const uint32_t topology = mesh.topology == 3 ? 4 : mesh.topology == 1 ? 0 : mesh.topology;
+    const uint32_t most = std::max(mesh.max_vertices, mesh.max_primitives);
+    const uint32_t lines = task ? (task->payload_bytes + 127) / 128 : 0;
+    return {(topology & 0xF) | (std::min(most, 0x100u) << 4) | (std::min(most, 0x100u) << 13), std::min(mesh.mesh_threads, 0x3Fu) << 20,
+            (task ? std::min(task->mesh_threads, 0x3Fu) : 0u) | (std::min(lines, 0x1FFu) << 12) | (std::min(lines, 0x1FFu) << 22)};
+}
 
 // ---- the profile (vk_shader.cpp make_profile, RX_VK_DESC_HEAP_BDA=2) ----
 Shader::Profile make_profile(const Device& dev, VkShaderStageFlags stage) {
@@ -223,9 +251,10 @@ struct Translation {
     Shader::ObjectPool<Shader::Flow::Block> flow_blocks;
     Shader::IR::Program program;
 };
-std::unique_ptr<Translation> translate(const Device& dev, Shader::Environment& env) {
+std::unique_ptr<Translation> translate(const Device& dev, Shader::Environment& env, bool one_exit = false) {
     auto t = std::make_unique<Translation>();
-    Shader::Ampere::Flow::CFG cfg{env, t->flow_blocks, false};
+    // (a mesh or task program gets one exit: its counts are set there, as the back end translates it)
+    Shader::Ampere::Flow::CFG cfg{env, t->flow_blocks, one_exit};
     t->program = Shader::Ampere::TranslateProgram(t->insts, t->blocks, env, cfg, host_info(dev));
     return t;
 }
@@ -285,7 +314,8 @@ bool make_object(Device& dev, const Pool& pool, TranslatedStage& st, const std::
             VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
             pool.shader_layout(ci);
             ci.stage = st.vk_stage;
-            ci.nextStage = st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT ? VK_SHADER_STAGE_FRAGMENT_BIT : 0;
+            ci.nextStage = st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT || st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT ? VK_SHADER_STAGE_FRAGMENT_BIT : 0;
+            if (st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT) ci.flags |= VK_SHADER_CREATE_NO_TASK_SHADER_BIT_EXT;
             ci.codeType = VK_SHADER_CODE_TYPE_BINARY_EXT;
             // (the driver's bytes must be 16-byte aligned, VUID-VkShaderCreateInfoEXT-pCode-08492; the file's 20-byte header
             // leaves them at +20, so they are copied)
@@ -303,7 +333,8 @@ bool make_object(Device& dev, const Pool& pool, TranslatedStage& st, const std::
     VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
     pool.shader_layout(ci);
     ci.stage = st.vk_stage;
-    ci.nextStage = st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT ? VK_SHADER_STAGE_FRAGMENT_BIT : 0;
+    ci.nextStage = st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT || st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT ? VK_SHADER_STAGE_FRAGMENT_BIT : 0;
+    if (st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT) ci.flags |= VK_SHADER_CREATE_NO_TASK_SHADER_BIT_EXT;
     ci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT;
     ci.codeSize = spirv.size() * 4, ci.pCode = spirv.data();
     ci.pName = "main";
@@ -501,6 +532,93 @@ bool translate_program(Device& dev, const Pool& pool, const StageBinary& vsb, co
     return true;
 }
 
+bool translate_mesh_program(Device& dev, const Pool& pool, const StageBinary* tsb, const StageBinary& msb, const StageBinary& fsb,
+                            const uint8_t color_types[8], Program& out, std::string& error) {
+    out = Program{};
+    if (!dev.caps.mesh) return error = "the device has no mesh shaders", false;
+    Code tc, mc, fc;
+    if ((tsb && !parse_stage(*tsb, tc, error, true)) || !parse_stage(msb, mc, error, true) || !parse_stage(fsb, fc, error)) return false;
+    if ((tsb && tc.stage != 6) || mc.stage != 7 || fc.stage != 1) return error = "not a [task +] mesh + fragment program", false;
+    if (const char* dir = std::getenv("ZOO_DUMP_STAGES"))   // (as translate_program's: the stages for stagetool / meshtool)
+        for (const StageBinary* sb : {tsb, &msb, &fsb}) {
+            if (!sb) continue;
+            char path[512];
+            std::snprintf(path, sizeof path, "%s/%016llx.bin", dir, (unsigned long long)stage_key(*sb));
+            if (FILE* f = std::fopen(path, "wb")) {
+                std::fwrite(sb->control, 1, std::min<uint32_t>(sb->control_size, kControlSize), f), std::fwrite(sb->code, 1, sb->code_size, f), std::fclose(f);
+            }
+        }
+    std::vector<uint32_t> ms_spirv, fs_spirv, ts_spirv;
+    try {
+        const std::array<u32, 3> regs = mesh_registers_of(mc, tsb ? &tc : nullptr);
+        std::unique_ptr<Translation> ts;
+        if (tsb) {
+            Env tenv{tc, Shader::Stage::Task};
+            tenv.set_mesh(regs, nullptr);
+            ts = translate(dev, tenv, true);
+            out.task_threads = ts->program.workgroup_size[0];
+            if (out.task_threads == 0 || out.task_threads > 256)   // (a map entry holds the index in its task in 8 bits)
+                return error = "a task stage of " + std::to_string(out.task_threads) + " threads", false;
+            out.task_payload_words = ts->program.mesh.payload_words;
+        }
+        Env menv{mc, Shader::Stage::Mesh};
+        menv.set_mesh(regs, nullptr);
+        auto ms = translate(dev, menv, true);
+        Shader::RuntimeInfo mrt{};
+        if (ts) mrt.previous_stage_stores = ts->program.info.stores;
+        else mrt.previous_stage_stores.mask.set();
+        mrt.convert_depth_mode = kDepthMinusW;
+        mrt.mesh_without_task = true;
+        mrt.task_buffer = tsb != nullptr;
+        Shader::Backend::Bindings mb{};
+        ms_spirv = Shader::Backend::SPIRV::EmitSPIRV(make_profile(dev, VK_SHADER_STAGE_MESH_BIT_EXT), mrt, ms->program, mb);
+        out.ms.nvn_stage = 7, out.ms.vk_stage = VK_SHADER_STAGE_MESH_BIT_EXT, out.ms.key = mc.key, out.ms.c1 = mc.c1;
+        interface_of(ms->program.info, out.ms, out.skip);
+
+        Env fs_env{fc, Shader::Stage::Fragment};
+        auto fs = translate(dev, fs_env);
+        Shader::RuntimeInfo frt{};
+        frt.previous_stage_stores = ms->program.info.stores;
+        for (const u32 line : ms->program.mesh.primitive_lines) {   // (its per-primitive generics: Eden's MakeRuntimeInfo)
+            const auto attribute = static_cast<Shader::IR::Attribute>(line);
+            if (Shader::IR::IsGeneric(attribute)) frt.per_primitive_generics.set(Shader::IR::GenericAttributeIndex(attribute));
+        }
+        if (ms->program.mesh.topology == 0)   // (points: a generic the fragment stage reads and the mesh stage never writes)
+            for (size_t i = 0; i < Shader::IR::NUM_GENERICS; i++)
+                if (fs->program.info.loads.Generic(i) && !ms->program.info.stores.Generic(i)) frt.point_coord_generics.set(i);
+        uint32_t float_targets = 0;
+        for (int i = 0; i < 8; i++) {
+            frt.color_output_types[i] = static_cast<Shader::AttributeType>(color_types[i]);
+            if (frt.color_output_types[i] == Shader::AttributeType::Float) float_targets |= 1u << i;
+        }
+        Shader::Optimization::GuardFragmentOutputs(fs->program, float_targets);
+        Shader::Backend::Bindings fb{};
+        fs_spirv = Shader::Backend::SPIRV::EmitSPIRV(make_profile(dev, VK_SHADER_STAGE_FRAGMENT_BIT), frt, fs->program, fb);
+        out.fs.nvn_stage = 1, out.fs.vk_stage = VK_SHADER_STAGE_FRAGMENT_BIT, out.fs.key = fc.key, out.fs.c1 = fc.c1;
+        interface_of(fs->program.info, out.fs, out.skip);
+
+        if (ts) {
+            Shader::RuntimeInfo trt{};
+            trt.previous_stage_stores.mask.set();
+            trt.mesh_fallback = true;
+            trt.task_buffer = true;
+            Shader::Backend::Bindings tb{};
+            ts_spirv = Shader::Backend::SPIRV::EmitSPIRV(make_profile(dev, VK_SHADER_STAGE_COMPUTE_BIT), trt, ts->program, tb);
+            out.ts.nvn_stage = 6, out.ts.vk_stage = VK_SHADER_STAGE_COMPUTE_BIT, out.ts.key = tc.key, out.ts.c1 = tc.c1;
+            interface_of(ts->program.info, out.ts, out.skip);
+        }
+    } catch (const std::exception& e) {
+        return error = std::string("not translated: ") + e.what(), false;
+    }
+    out.mesh = true, out.task = tsb != nullptr;
+    if (!make_object(dev, pool, out.ms, ms_spirv, error) || !make_object(dev, pool, out.fs, fs_spirv, error) ||
+        (out.task && !make_object(dev, pool, out.ts, ts_spirv, error))) {
+        destroy_program(dev, out);
+        return false;
+    }
+    return true;
+}
+
 // ---- compute (renderer/vk_compute.cpp parse_code, Env, translate_variant, finish) ----
 namespace {
 struct ComputeCode {
@@ -634,7 +752,7 @@ void destroy_compute(Device& dev, ComputeProgram& p) {
 }
 
 void destroy_program(Device& dev, Program& p) {
-    for (TranslatedStage* s : {&p.vs, &p.fs})
+    for (TranslatedStage* s : {&p.vs, &p.fs, &p.ms, &p.ts})
         if (s->object) dev.vkDestroyShaderEXT(dev.device, s->object, nullptr), s->object = VK_NULL_HANDLE;
 }
 
@@ -647,7 +765,15 @@ const Program* ProgramCache::get(Device& dev, const Pool& pool, const ShadingMod
     e->sm = &sm, e->program = program;
     const std::vector<StageBinary> stages = sm.stages(program);
     const uint8_t color_types[8] = {};   // (every target float)
-    if (stages.size() != 2) e->why = "not two stages";
+    const bool mesh = !stages.empty() && stages.back().nvn_stage == 7;
+    if (mesh && stages.size() >= 2 && stages.size() <= 3 && stages[0].nvn_stage == 1) {   // (fragment, [task,] mesh: sorted by NVN stage)
+        if (!translate_mesh_program(dev, pool, stages.size() == 3 ? &stages[1] : nullptr, stages.back(), stages[0], color_types, e->p, e->why)) {
+            if (e->why.empty()) e->why = "not translated";
+        } else if (!e->p.skip.empty()) {
+            e->why = e->p.skip;
+            destroy_program(dev, e->p);
+        }
+    } else if (stages.size() != 2) e->why = "not two stages";
     else if (!translate_program(dev, pool, stages[0], stages[1], color_types, e->p, e->why)) {
         if (e->why.empty()) e->why = "not translated";
     } else if (!e->p.skip.empty()) {

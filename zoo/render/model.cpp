@@ -488,12 +488,19 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 return false;
             };
             Selection sel;
-            if (!select_program(*arc, mat, sh.skin_count, use_slot, sel, sh.encoded)) return fail("no program for the slot");
+            if (mesh_programs) {   // (GpuModel::mesh_programs: the program by the slot's gsys_assign_type)
+                sel.model = arc->model(mat.assign->model);
+                if (!sel.model) return fail("no shading model " + mat.assign->model);
+                const uint32_t index = use_slot == SLOT_MATERIAL ? 0 : use_slot == SLOT_DEPTHSHADOW || use_slot == SLOT_ZONLY ? 1 : 2;
+                if (index >= sel.model->n_programs) return fail("no program for the slot");
+                sel.programs = {index};
+            } else if (!select_program(*arc, mat, sh.skin_count, use_slot, sel, sh.encoded)) return fail("no program for the slot");
             d.shape = si, d.model = sel.model, d.program = sel.programs[0];
             d.label = sh.name + "__" + mat.name;
             d.material_index = sh.material;
             d.info = sel.model->program(d.program);
-            if (sel.model->columns != std::vector<int>{0, 1}) return fail("not a vertex + fragment shading model");
+            if (mesh_programs ? sel.model->columns.empty() || sel.model->columns.back() != 7 : sel.model->columns != std::vector<int>{0, 1})
+                return fail(mesh_programs ? "not a mesh shading model" : "not a vertex + fragment shading model");
 
             // (the program: translated once a run)
             {
@@ -593,6 +600,16 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
 
             // (the material block, by the shading model's reflection)
             if (const int bi = d.model->block_index("gsys_material"); bi >= 0) d.material = material_block(d.model->blocks[bi], mat);
+            // (the alpha test's reference: render info gsys_alpha_test_value into gsys_alpha_test_ref_value, which the
+            // zprepass program compares the texel's alpha with (moss: 0.5, gequal; the block's default is 0, which kept
+            // every texel and drew the moss as solid triangles). Only for the foliage carriers so far: other models'
+            // goldens were recorded with the default (OPEN: the game fills it for every alpha-tested material, I))
+            if (mesh_programs)
+                if (const int bi = d.model->block_index("gsys_material"); bi >= 0)
+                    if (auto ri = mat.render_infos.find("gsys_alpha_test_value"); ri != mat.render_infos.end() && !ri->second.f.empty())
+                        for (const BlockMember& bm : d.model->blocks[bi].members)
+                            if (bm.name == "gsys_alpha_test_ref_value" && bm.offset >= 0 && (size_t)bm.offset + 4 <= d.material.size())
+                                std::memcpy(d.material.data() + bm.offset, &ri->second.f[0], 4);
 
             // (diagnostics: _u0's range as decoded, and through ns_tex_mtx0 as the material block holds it)
             if (const VertexFetch& u0 = d.fetch[8]; primary && u0.present && vb.vertex_count) {
@@ -703,7 +720,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             }
             char line[160];
             std::snprintf(line, sizeof line, "shape %s: %s program %u, stages %016llx / %016llx", sh.name.c_str(), d.model->name.c_str(), d.program,
-                          (unsigned long long)d.prog->vs.key, (unsigned long long)d.prog->fs.key);
+                          (unsigned long long)(d.prog->mesh ? d.prog->ms.key : d.prog->vs.key), (unsigned long long)d.prog->fs.key);
             st.notes.push_back(line);
             return true;
         };

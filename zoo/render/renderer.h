@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "assets.h"
+#include "foliage.h"
 #include "gpu.h"
 #include "model.h"
 #include "pool.h"
@@ -32,6 +33,7 @@ struct FrameStats {
     uint32_t draws = 0, translucent = 0, water = 0;   // (water: opaque draws that read gsys_color_buffer, drawn after its copy)
     uint64_t arena_bytes = 0;   // (the frame's arena use, of Renderer::arena_capacity())
     uint64_t arena_shared = 0;  // (the bytes the frame's identical uniform blocks and storage buffers did not take again)
+    uint32_t foliage_draws = 0, foliage_tasks = 0;   // (the foliage's mesh draws and task steps recorded (foliage.h))
 };
 
 /// The tonemap's parameters (blocks-sky-exposure.md, the zoo's pin): the colour matrix rows, the bloom exponent, the
@@ -115,6 +117,8 @@ public:
     void destroy();
     Pool& pool() { return pool_; }
     ProgramCache& programs() { return programs_; }
+    /// The foliage the scene's frames run and draw (foliage.h; null: none); kept by the caller while set
+    void set_foliage(Foliage* f) { foliage_ = f; }
 
     /// One frame of the models' draws: the opaque ones, then the translucent ones back to front from the scene's eye
     bool render(const std::vector<const GpuModel*>& models, SceneInputs& scene, FrameStats& st, std::string& error);
@@ -193,6 +197,8 @@ private:
     VkImageView cascade_view_[SunShadow::kCascades] = {}, mask_view_ = VK_NULL_HANDLE;
     int cascade_id_ = -1, nld_img_ = -1, nld_id_ = -1, mask_id_ = -1, shadow_sampler_ = 0;
     VkShaderEXT nld_shader_ = VK_NULL_HANDLE;
+    VkShaderEXT task_prep_ = VK_NULL_HANDLE;   // (shaders/task_prep.comp: a foliage draw's task header from its draw list's record)
+    Foliage* foliage_ = nullptr;
     Program shadow_merge_;
     bool shadow_frame_ = false;   // (while recording: the mask is drawn, the colour pass binds it)
     // (the static depth shadow, shadows.md 6b, when the scene gives one (SceneInputs::static_shadow): the fine map

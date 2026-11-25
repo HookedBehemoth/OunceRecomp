@@ -37,6 +37,7 @@
 #include "render/renderer.h"
 #include "render/scene_inputs.h"
 #include "render/terrain.h"
+#include "render/foliage.h"
 #include "render/select.h"
 #include "render/translate.h"
 
@@ -77,6 +78,8 @@ bool g_proj_shadow = true;
 bool g_volume_fog = true;
 // (--no-terrain, scene mode: the map's terrain (docs/graphics/terrain.md; zoo/render/terrain.h) not drawn, as before slice 21)
 bool g_terrain = true;
+// (--no-foliage, scene mode: the map's foliage (docs/graphics/foliage.md; zoo/render/foliage.h) not run, as before slice 25)
+bool g_foliage = true;
 // (--scene-only PREFIX, repeatable, scene mode: only the placed actors whose name starts with one of them (an A/B test))
 std::vector<std::string> g_scene_only;
 
@@ -238,7 +241,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -401,6 +404,9 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
             n.find("_Animation") != std::string::npos || n.find(".Skeleton.") != std::string::npos)
             continue;
         if (!filter.empty() && n.find(filter) == std::string::npos) continue;
+        // (the Foliage.Foliage* files are the foliage draws' material carriers (a dummy cube under a mesh shading model,
+        // foliage.md 8): drawn through the scene's foliage (zoo/render/foliage.h), not counted here)
+        if (n.rfind("Foliage.Foliage", 0) == 0) continue;
         files.push_back("Model/" + n);
     }
     std::sort(files.begin(), files.end());
@@ -867,6 +873,26 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         in.static_cascade_skip = g_bakeable_cascade_skip;   // (the terrain is not in the game's Kokiri cascades either)
         inst.push_back(in);
     }
+    // (the foliage: the banc's placement files through the game's draw list and Foliage programs (foliage.h). STOPGAP: the
+    // blocks not derived yet from the sample's capture (load_captured_foliage))
+    hr::Foliage foliage;
+    if (g_foliage && !desc.banc_main.empty()) {
+        if (!dev.caps.mesh) std::printf("scene %s: foliage: not drawn (the device has no mesh stage)\n", name.c_str());
+        else {
+            hr::FoliageOptions fo;
+            std::vector<std::string> notes;
+            if (desc.sample && !desc.s.run.empty()) {
+                std::string why;
+                if (!zoo::load_captured_foliage("work/oot/runs/" + desc.s.run, fo.ctx, fo.shoot_leaf, fo.shoot_branch, fo.moss_params, notes, why))
+                    notes.push_back("no captured blocks: " + why);
+            } else notes.push_back("no capture for the blocks not derived (not a sample): zeros");
+            if (!foliage.load(dev, renderer.pool(), renderer.programs(), assets, desc.banc_main, fo, notes, error))
+                return std::fprintf(stderr, "zoo: foliage: %s\n", error.c_str()), 1;
+            for (const std::string& n : notes) std::printf("    foliage: %s\n", n.c_str());
+            std::printf("scene %s: foliage: %zu kinds\n", name.c_str(), foliage.kinds.size());
+            if (!foliage.empty()) renderer.set_foliage(&foliage);
+        }
+    }
     // (the base map's baked lighting: per kept actor its c4 words by the banc's Hash, the records in gsys_user2)
     hr::Bake bake;
     scene.bake_words.clear(), scene.bake_records.clear();
@@ -892,6 +918,24 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     const auto t1 = clk::now();
     for (int f = 0; f < 2 && ok; f++) ok = renderer.render(inst, scene, fs, error, dump && f == 1 ? &recs : nullptr) && renderer.present(tm, shot[f], error);
     const double render_ms = ms_since(t1);
+    if (!foliage.empty()) {   // (the heads as the last frame's draw list left them)
+        std::vector<std::pair<std::string, std::vector<uint32_t>>> heads;
+        foliage.heads(heads);
+        for (const auto& [n, w] : heads) {
+            if (std::all_of(w.begin(), w.end(), [](uint32_t v) { return v == 0; })) continue;
+            std::string t;
+            for (uint32_t v : w) t += " " + std::to_string(v);
+            std::printf("scene %s: foliage head %s:%s\n", name.c_str(), n.c_str(), t.c_str());
+        }
+        std::printf("scene %s: foliage: %u mesh draws, %u task steps in the last frame\n", name.c_str(), fs.foliage_draws, fs.foliage_tasks);
+        if (const char* path = std::getenv("ZOO_FOLIAGE_DUMP")) {   // (a debugging aid: the fixed buffer as the last frame left it)
+            if (FILE* f = std::fopen(path, "wb")) std::fwrite(foliage.fixed.map, 1, foliage.fixed.size, f), std::fclose(f);
+            for (const auto& k : foliage.kinds)
+                std::printf("scene %s: foliage dump %s: %s list %#x header %#x task header %#x pool %#x\n", name.c_str(), path, k->name.c_str(),
+                            foliage.list_at[k->type], foliage.header_at[k->type], k->task_header, k->task_pool);
+        }
+    }
+    renderer.set_foliage(nullptr);
     {
         std::string why;
         if (scene.volume_fog_on && !renderer.fog_ready(why)) std::printf("scene %s: volume fog not run: %s\n", name.c_str(), why.c_str());
@@ -900,6 +944,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     if (g_smaa && ok) std::printf("scene %s: SMAA edge list %u entries, weight pass %u groups\n", name.c_str(), renderer.smaa_edges(), renderer.smaa_groups());
     models.clear();
     terrain.unload();
+    foliage.unload();
     bake.unload();
     scene.bake_words.clear(), scene.bake_records.clear();
     if (!ok) return std::printf("scene %s: FAIL render: %s\n", name.c_str(), error.c_str()), 1;
@@ -939,7 +984,24 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     const std::string gpath = goldens + "/scene_" + name + ".png";
     std::vector<uint8_t> golden;
     uint32_t gw = 0, gh = 0;
-    if (frame != shot[0].rgba) {
+    // (with foliage drawn, a few pixels may differ run to run: the game's programs order the draw lists and the mesh
+    // workgroups by atomics, and the colour programs test EQUAL against the prepass depth, so where two foliage triangles
+    // meet at one depth the last one drawn shows (dekutree: 1-2 pixels by 1-2 levels). Those count as equal: at most
+    // kFoliageTiePixels pixels, each by at most kFoliageTieLevels in every channel)
+    constexpr size_t kFoliageTiePixels = 64;
+    constexpr int kFoliageTieLevels = 4;
+    auto same = [&](const std::vector<uint8_t>& x, const std::vector<uint8_t>& y) {
+        if (x == y) return true;
+        if (!fs.foliage_draws || x.size() != y.size()) return false;
+        size_t n = 0;
+        for (size_t i = 0; i < x.size(); i += 4) {
+            int m = 0;
+            for (int c = 0; c < 3; c++) m = std::max(m, std::abs((int)x[i + c] - (int)y[i + c]));
+            if (m > kFoliageTieLevels || (m && ++n > kFoliageTiePixels)) return false;
+        }
+        return true;
+    };
+    if (!same(frame, shot[0].rgba)) {
         // (the first frame too, to see where they differ)
         std::vector<uint8_t> first = shot[0].rgba;
         for (size_t i = 3; i < first.size(); i += 4) first[i] = 255;
@@ -947,7 +1009,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         verdict = "FAIL (the two frames differ; _frame0.png written)";
     }
     else if (!std::filesystem::exists(gpath)) verdict = zoo::png_write(gpath, target.width, target.height, frame) ? "RECORDED" : "FAIL (golden not written)";
-    else if (!zoo::png_read(gpath, gw, gh, golden) || golden != frame) {
+    else if (!zoo::png_read(gpath, gw, gh, golden) || !same(golden, frame)) {
         zoo::png_write(goldens + "/scene_" + name + ".new.png", target.width, target.height, frame);
         verdict = "FAIL (differs from the golden; .new.png written)";
     } else verdict = "ok";
@@ -1010,6 +1072,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-projection-shadow") g_proj_shadow = false;
         else if (a == "--no-volume-fog") g_volume_fog = false;
         else if (a == "--no-terrain") g_terrain = false;
+        else if (a == "--no-foliage") g_foliage = false;
         else if (a == "--dump-depth") g_dump_depth = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {

@@ -102,8 +102,8 @@ Buffers (size; written by; role):
 | 64-byte headers | 0x40 | CPU once | `{file address}`; `SsboUnitPlacement` of the mesh programs |
 | SsboNodeTree pool | 0x8bfc0 | CPU at load | node-tree shape files back to back (mostly zero) |
 | UboCtx (`gsys_user0` in the draws) | 0x700 | CPU per frame | section 6 |
-| UboShootBranchParam | 0x4880 | CPU at load | `cShootBranch_Param[]` (0x20 B: node_tree_id, flag, root_scale, size/bone u8 params, bounding sphere) |
-| ShootLeaf params | 0x1800 | CPU at load | `cShootLeafIdOffset[]` at 0, `cShootLeaf_Param[]` from 0x80 (0x40 B: node_tree_id, flags, u8 size/bone/leaf params, leaf_root_ofs, flower_wind, bounding sphere) |
+| UboShootBranchParam (draw list u3) | 0x1800 | CPU at load | `cShootBranch_Param[]` (0x20 B: node_tree_id, flag, root_scale, size/bone u8 params, bounding sphere) |
+| ShootLeaf params (draw list u2) | 0x4880 | CPU at load | `cShootLeafIdOffset[]` at 0, `cShootLeaf_Param[]` from 0x80 (0x40 B: node_tree_id, flags, u8 size/bone/leaf params, leaf_root_ofs, flower_wind, bounding sphere) |
 | draw lists (`gDrawLists`, SsboUnitPlacement_DrawList) | 0x4040 / 0xa040 | draw_list | 0x40-B header = indirect dispatch args, then entries |
 | SsboMeshTemp (turf, leaf) | 0x118040 / 0xa0040 | mesh STEP 0 | header {x groups, 1, 1, count} + 8-B entries (cap 0x23000; C, turf IR) |
 | mesh outputs (turf1, turf4, leaf, stalk, flower, impostors) | 0x654040, 0xf33080, 0x230040, 0xf0040, 0x44b040, 0x9b040, 0x8b040 | mesh STEP 1 / impostor | 0x40-B header = the draw's indirect args, then per-instance data the mesh stage reads |
@@ -113,6 +113,23 @@ Buffers (size; written by; role):
 Every header must be reset each frame to `{0, 1, 1, 0}` before the chain (C: the captured SsboMeshTemp head is
 `{0, 1, 1, 0}` with stale entries behind it; docs/graphics/memory.md: the game's own record resets). The draws use
 `drawMeshTasksIndirect` with count 1 from the output buffer's head (I: the indirect address is not in the drawlog).
+For Moss (no mesh compute) the draw's record is the Moss draw list's own head at list +0x00, `{cells, 1, 1, cells}`
+(C, zoo readback after foliage_draw_list_unified: Kokiri 215; the records at +0x10 and +0x20 stay `{0, 1, 1, 0}`,
+word 15 at +0x3c is a further count, 46099 in Kokiri, I). One task workgroup per list entry.
+
+**Moss draws (C, zoo, stage IR).**
+- Task (32 threads, payload 800 words): reads list entry `workgroup` (the cell), loops over the cell's records (at most
+  256), keeps an instance unless culled: frustum against UboCtx +0x4c0 (skipped when UboCtx +0x5c is non-zero), a
+  dithered distance fade `(0.0325 - d * c[0xb8]) / (d * (c[0xbc] - c[0xb8])) > hash` (Kokiri 0.0029662 / 0.0016234:
+  gone by about 20 m), a facing test against the eye (UboCtx +0x40), and record word 2 flags 0x40000000 / 0x20000000
+  against UboCtx +0x60 bit 0x20000. Payload: word 1 mesh workgroups `ceil(2 kept / 32)`, word 4 the cell, word 5 kept,
+  words 6+i / 262+i / 518+i the kept records' words 0 / 1 / 2.
+- Mesh: two threads an instance, one triangle each (I, from the map writes); type `(record word 1 >> 8) & 63` indexes the moss params (0x20 B
+  each; `+0` flags: bit 0 culls the type, bit 2 drops the odd thread; `+4` non-zero to draw). Position
+  `(key - 127) * cell + byte * cell / 256` (cell UboCtx +0x98), x from bytes 0, y from 1, z from 2. Atomics into
+  `gsys_user3` (stats, I). Frustum again on UboCtx +0x4c0.
+- State: program 2 (prepass) writes depth; program 0 (material) tests EQUAL without writing (C: the bfres state), so
+  it needs the prepass first. Moss has no program 1 (it casts no shadow).
 
 ## 5. Static blocks from files
 
@@ -124,7 +141,7 @@ Every header must be reset each frame to `{0, 1, 1, 0}` before the chain (C: the
   `ColorScale`, w 0 (the unused fourth slot is left uninitialised).
 - **Moss params** (`gsys_user2` of moss, 0x4800 B): 0x20-byte records per `ResMossList` entry: `+0` u32 (0, 1, 0, 0,
   6, 0), `+4` u32 3 (texture count), `+8` u8[...] layers in the Moss texture array (Default 9, 10, 11). I beyond that.
-- **Stone 0x1000, Flower 0x6000, leaf `gsys_user2` 0xa280 / `gsys_user1` 0x4000, ShootBranch 0x4880, ShootLeaf 0x1800:**
+- **Stone 0x1000, Flower 0x6000, leaf `gsys_user2` 0xa280 / `gsys_user1` 0x4000, ShootBranch 0x1800, ShootLeaf 0x4880:**
   captured, not yet derived. Their member names and offsets are in the stage reflection (`sharcb.py --key`).
   Until derived the zoo may take them from the capture (blockdump of sample_kokiri_day, by address), as a stated gap.
 - **Materials:** the fragment stage binds `gsys_shape` (0x100) and `gsys_material` (0x3d0) of the kind's
@@ -222,7 +239,8 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
 2. The banc units (`gUnitBancPlacements[0..1]`: Land_ actors' leaves, "BancLeafMesh(LowTree|Ornament)"): built from the
    placed actors at load; layout and source not read.
 3. UboCtx beyond the fields in section 6 (wind, interaction spheres, LOD set selection docked vs handheld).
-4. Instance counts: the captures hold the CPU-visible buffers at record time, so GPU outputs read as zero. A capture
-   with the indirect heads read back after the compute list (or the zoo's own readback) gives the counts to match.
+4. Instance counts: the captures hold the CPU-visible buffers at record time, so GPU outputs read as zero. The zoo's
+   readback (zoo.md Slice 25) gives its own: Moss Kokiri 215 cells listed, 12221 instances kept by the task. A capture
+   with the heads read back after the compute list would give the game's to match.
 5. Record semantics of the grid files beyond the position bytes, and the unit record layout (only needed to check, the
    GPU parses them).

@@ -1,0 +1,92 @@
+// Foliage (docs/graphics/foliage.md): the game's GPU vegetation pipeline run on the game's files. The placement files
+// (Foliage/Placement/Scene/<folder>/<banc>.<scene>.<Kind>.flnt.zs) are uploaded unchanged; their 64-byte headers, the
+// draw lists and the UboBindless pointer table hold their guest addresses (the window table maps them); per frame the
+// renderer resets the lists' indirect heads, runs foliage_draw_list_unified (VFC_TYPE 0: no occlusion culling) and then
+// draws each kind with its Foliage shading model's programs (task step + indirect mesh draw) in the depth prepass, the
+// cascades (the kinds that cast) and the colour pass. Kinds drawn so far: Moss (task + mesh, no mesh compute).
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "assets.h"
+#include "gpu.h"
+#include "model.h"
+#include "pool.h"
+#include "translate.h"
+
+namespace hr {
+
+struct FoliageOptions {
+    bool moss = true;
+    /// STOPGAP: the blocks not yet derived from files (foliage.md 5, 6, 10), from a capture of the same map (zoo/captured.h
+    /// load_captured_foliage): UboCtx (0x700), the draw list's u2 (0x4880, the ShootLeaf parameters) and u3 (0x1800,
+    /// UboShootBranchParam), the moss parameters (gsys_user2, 0x4800). Empty: zeros, and UboCtx from the camera alone
+    std::vector<uint8_t> ctx, shoot_leaf, shoot_branch, moss_params;
+};
+
+/// The per-frame inputs foliage_draw_list_unified and the draws read, and what the renderer binds
+struct Foliage {
+    static constexpr int kTypes = 9;           // (cSubgroupsPerType's kinds: 0/1 banc LowTree / Ornament, 2/3 their .flnt
+                                               // files, 4 Undergrowth4, 5 Undergrowth8, 6 Moss, 7 Turf, 8 Stone)
+    static constexpr uint32_t kListBytes = 0xa040;   // (a draw list: the 0x40-byte indirect head, then entries; foliage.md 4)
+    static constexpr uint32_t kHeaderBytes = 0x40;
+    static constexpr uint32_t kMaxTasks = 2048;   // (a task step's most workgroups: a list's most entries)
+
+    struct Kind {
+        std::string name;   // ("Moss")
+        int type = -1;
+        Buffer file;        // (the placement file as is, padded to 64 KB granules with zeros)
+        uint64_t file_guest = 0;
+        uint32_t file_bytes = 0, cells = 0, records = 0;
+        GpuModel carrier;   // (Model/Foliage.Foliage<Kind>.bfres: material block, samplers, programs (GpuModel::mesh_programs))
+        const Draw* material = nullptr;   // (program 0: the colour pass)
+        const Draw* prepass = nullptr;    // (program 2: the depth prepass)
+        const Draw* shadow = nullptr;     // (program 1: the cascades; null: the kind does not cast)
+        std::vector<uint8_t> params;      // (gsys_user2 of the draws)
+        bool params_captured = false;
+        uint32_t task_header = 0;         // (offset in `fixed`: the task step's 64-byte header (emit_spirv.h TASK_HEADER_*))
+        uint32_t task_pool = 0, task_pool_bytes = 0;   // (offset in `fixed`: the map and payloads the prep step hands out)
+    };
+    std::vector<std::unique_ptr<Kind>> kinds;
+
+    /// One host-visible buffer (readback: the heads are read after the frame) holding, by offset: per type its header
+    /// and draw list, the zeroed interaction buffers, the draws' zeroed storage, the task headers and pools
+    Buffer fixed;
+    uint64_t fixed_guest = 0;
+    uint32_t header_at[kTypes] = {}, list_at[kTypes] = {};
+    uint32_t behaviour_ornament = 0, behaviour_lowtree = 0, gather = 0, grass_cut = 0;   // (foliage_draw_list's ssbo 0..3)
+    uint32_t user3 = 0, user5 = 0;   // (STOPGAP zeros: the moss mesh stage's gsys_user3 (0x1840) and gsys_user5 (0x40, a pointer table))
+    static constexpr uint32_t kBehaviourOrnament = 0x480, kBehaviourLowTree = 0x200, kGather = 0x1d840, kGrassCut = 0x1040;
+    static constexpr uint32_t kUser3 = 0x1840, kUser5 = 0x40;
+
+    std::vector<uint8_t> bindless;     // (UboBindless, 0x180: guest addresses)
+    std::vector<uint8_t> ctx_base;     // (UboCtx, 0x700: captured (STOPGAP) or zeros; uboctx() completes it per frame)
+    bool ctx_captured = false;
+    std::vector<uint8_t> shoot_leaf, shoot_branch;   // (u2 0x4880 / u3 0x1800: STOPGAP captured, else zeros)
+    uint32_t subgroups_end[kTypes + 1] = {};   // (cSubgroupsPerType: per type the cumulative end, then the total)
+    uint32_t groups = 0;               // (the dispatch's workgroups: 4 subgroups of 32 a group)
+    ComputeProgram draw_list;          // (foliage_draw_list_unified variation 0)
+
+    /// The frame's UboCtx from ctx_base and the camera block (c3: gsys_context): view_proj rows, the eye, and without a
+    /// capture the main frustum's planes; the subgroups
+    void uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::vector<uint8_t>& out) const;
+
+    bool load(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::string& banc_main, const FoliageOptions& o,
+              std::vector<std::string>& notes, std::string& error);
+    void unload();
+    ~Foliage() { unload(); }
+    bool empty() const { return kinds.empty(); }
+
+    /// After a frame: the heads of the draw lists (per type: {x, 1, 1, count} records at +0x00, +0x10, +0x20 and words
+    /// at +0x30..) as the GPU left them
+    void heads(std::vector<std::pair<std::string, std::vector<uint32_t>>>& out) const;
+
+private:
+    Device* dev_ = nullptr;
+    Pool* pool_ = nullptr;
+};
+
+}  // namespace hr

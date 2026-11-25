@@ -21,7 +21,7 @@ namespace hr {
     X(vkCmdSetPolygonModeEXT) X(vkCmdSetRasterizationSamplesEXT) X(vkCmdSetSampleMaskEXT) \
     X(vkCmdSetAlphaToCoverageEnableEXT) X(vkCmdSetColorBlendEnableEXT) X(vkCmdSetColorBlendEquationEXT) \
     X(vkCmdSetColorWriteMaskEXT) X(vkCmdSetDepthClampEnableEXT) X(vkCmdSetLogicOpEnableEXT) X(vkCmdSetAlphaToOneEnableEXT) \
-    X(vkGetShaderBinaryDataEXT)
+    X(vkGetShaderBinaryDataEXT) X(vkCmdDrawMeshTasksIndirectEXT)
 
 struct Caps {
     uint32_t sg32_stages = 0;   // (stages the device runs at a required 32 lanes)
@@ -30,6 +30,8 @@ struct Caps {
     bool maximal_reconvergence = false;
     uint32_t max_push = 128;
     bool alpha_to_one = false, logic_op = false, depth_clamp = false;
+    uint32_t mesh_max_groups = 0, max_compute_groups_x = 0;   // (the task step's bounds: maxMeshWorkGroupCount[0] / Total, maxComputeWorkGroupCount[0])
+    bool mesh = false;   // (VK_EXT_mesh_shader's mesh stage (no task stage: task stages run as compute steps, foliage))
     uint8_t shader_binary_uuid[16] = {};   // (the driver's shader-object binaries: their compatibility)
     uint32_t shader_binary_version = 0;
 };

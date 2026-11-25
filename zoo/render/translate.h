@@ -31,6 +31,13 @@ struct TranslatedStage {
 struct Program {
     TranslatedStage vs, fs;
     std::string skip;   // (non-empty: a program the draw path cannot draw, and why)
+    // (a mesh program (the Foliage shading models, foliage.md 8): ms the mesh stage (NVN 7, vk MESH, made with no task stage
+    // before it) in place of vs; with a task stage (task), ts its compute step (NVN 6, vk COMPUTE: Eden's task fallback with
+    // RuntimeInfo::task_buffer, renderer/vk_shader.cpp translate_task_mesh_variant), its threads and payload words for the
+    // draw's task header)
+    bool mesh = false, task = false;
+    TranslatedStage ms, ts;
+    uint32_t task_threads = 0, task_payload_words = 0;
 };
 
 /// A compute program (one stage): its stage (vk_stage COMPUTE; cbufs, c1, object as a graphics stage's) and its control
@@ -57,6 +64,11 @@ uint64_t stage_key(const StageBinary& s);
 bool translate_program(Device& dev, const Pool& pool, const StageBinary& vs, const StageBinary& fs, const uint8_t color_types[8],
                        Program& out, std::string& error);
 void destroy_program(Device& dev, Program& p);
+/// Translates a mesh program as the game's back end does (renderer/vk_shader.cpp translate_mesh_variant /
+/// translate_task_mesh_variant): the mesh stage native (one exit, mesh registers from the control sections), the task stage
+/// (null: none) as a compute step writing the draw's task header, the fragment stage after the mesh stage. Not cached on disk
+bool translate_mesh_program(Device& dev, const Pool& pool, const StageBinary* task, const StageBinary& mesh, const StageBinary& fs,
+                            const uint8_t color_types[8], Program& out, std::string& error);
 /// Translates a compute stage (NVN stage 5) as the game's back end does (renderer/vk_compute.cpp Env and
 /// translate_variant: handles from c0, integer textures and images from their use, the grid words as NumWorkgroups,
 /// storage buffers by c0's table) and makes its shader object. Not cached. integer: for a handle the code uses both ways

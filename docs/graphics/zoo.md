@@ -1576,3 +1576,81 @@ Left:
   slice).
 - The LOD-0 colour depth func.
 - hyrulefield_child's sky, clouds and green moat blobs.
+
+## Slice 25: foliage (Moss)
+
+**Moss is drawn by the game's programs on the game's file** ([foliage.md](foliage.md) 4, 5). `zoo/render/foliage.{h,cpp}`,
+`renderer.cpp` (`foliage_compute`, `draw_foliage`), `--no-foliage` to leave it out.
+- Load: `<banc>.<scene>.Moss.flnt.zs` uploaded as is (64 KB granules, mapped in the window table); its 64-byte header
+  and the UboBindless table hold its guest address. The carrier `Model/Foliage.FoliageMoss.bfres.zs` gives the
+  programs (index = gsys_assign_type: 0 material, 2 prepass), samplers and the material block. The model sweep skips
+  `Foliage.Foliage*` (material carriers, a dummy cube).
+- Per frame, after the static pass: the heads reset (`{0, 1, 1, 0}` records, task headers, pool words), then
+  `foliage_draw_list_unified` variation 0 (VFC_TYPE 0, no occlusion), 4 subgroups a workgroup over cSubgroupsPerType
+  (UboCtx +0x660). Then per kind the back end's task step: `task_prep.comp` (a copy of the renderer's) reads the
+  draw's record, the Moss list head at list +0x00, `{cells, 1, 1, cells}`, takes the map and payloads from the
+  kind's pool, and the task stage runs as a compute dispatch indirect on header +40. The draws are
+  `vkCmdDrawMeshTasksIndirectEXT` on the task header.
+- Draws: the depth prepass draws program 2; the colour pass draws program 2 then program 0 (EQUAL, no write) in its
+  own rendering before the pipeline-statistics query (mesh draws may not run inside it). Volume fog applies as to
+  every opaque draw. Moss has no program 1: no cascade draws.
+- The back end needed nothing new; the zoo ports the renderer's path. Device: `VK_EXT_mesh_shader` (task off),
+  the null MESH stage bound for vertex draws, `bind_stages` for any stage list (task c0 ssbo table 0x670, mesh 0x770).
+
+**Transparency.** The moss's cutout is the zprepass program's alpha test: it compares the albedo texel's alpha with
+`gsys_material` +0x1b0, `gsys_alpha_test_ref_value`. The zoo left it at the block default 0, so every texel passed
+and the moss drew as solid triangles. `model.cpp` now writes render info `gsys_alpha_test_value` (moss 0.5) there,
+for the foliage carriers only. OPEN: no model gets it filled today (`material_block` fills shader params, and this is
+a render info); the game presumably fills it for every alpha-tested material (I). Doing that for all models changes
+their goldens, so it is left for a slice of its own.
+
+**The bug that hid it.** The task header's words 13 (payload stride) and 14 (threads), which the renderer's CPU
+writes, were zero after the per-frame reset: every mesh workgroup read task 0's payload, and only one cell's moss
+showed. `task_prep.comp` now writes them.
+
+**STOPGAP blocks** (captured, by address, `zoo/captured.cpp load_captured_foliage`, a note per block): UboCtx
+(0x700; the zoo writes view_proj, the eye and the subgroups over it), draw list u2 (ShootLeaf, 0x4880), u3
+(UboShootBranchParam, 0x1800), the moss params (gsys_user2, 0x4800). Zeros: gsys_user3 (stats the mesh adds to) and
+gsys_user5 (a pointer table). Without a capture: UboCtx from the camera (planes, cell 4 m), the rest zeros.
+
+**Counts** (zoo readback, last frame; Moss only):
+
+| Sample | list cells | tasks with meshlets | mesh workgroups | instances kept |
+|---|---|---|---|---|
+| kokiri_day | 215 | 129 | 824 | 12221 |
+| dekutree | 337 | 194 | 1444 | 21707 |
+| hyrulefield_child | 124 | 41 | 95 | 1198 |
+
+**Against the game** (`sample_vs_game.py`; before = `--no-foliage`, equal to the slice 24 goldens):
+
+| Sample | all before / after | masked before / after | within 8 before / after |
+|---|---|---|---|
+| kokiri_day | 21.7 / 21.8 | 20.6 / 20.9 | 35.1% / 34.0% |
+| dekutree | 19.1 / 20.3 | 22.1 / 23.1 | 33.6% / 31.3% |
+| hyrulefield_child | 40.8 / 40.8 | 39.3 / 39.3 | 12.4% / 12.4% |
+
+A little worse: the moss is lit wrong. In the sun it is yellow-green and bright; in shade it is near black (dekutree's
+floor patches, Kokiri's rock at the bottom left), where the game's is dark green and lit. Not looked into; the user
+notes dekutree's lighting is wrong apart from foliage too. One lead (I): the
+moss fragment samples `gsys_cube_map` (slot 19, explicit LOD), which the zoo binds Black. In hyrulefield_child the moss
+draws (`--scene-only`) but nothing of it shows in the full frame: under the terrain's depth (not checked why).
+Images: `work/zoo/out/foliage_<sample>.png` (zoo before | zoo after | game).
+
+**Goldens** (the old set is in work/zoo/goldens_slice24): scene_kokiri_day re-recorded (f165888ce46e388c) and
+scene_dekutree (126530444ba3f240; other runs give other hashes, see below), for the moss. zoo_static and the items are unchanged.
+With foliage drawn the frames may differ in a few pixels run to run (dekutree: 1-2 pixels by 1-2 levels). The draw
+lists and the mesh workgroups are ordered by atomics, and the EQUAL colour test lets the last of two equal-depth
+triangles show. `main.cpp` counts up to 64 pixels off by up to 4 levels as equal, and only when foliage drew.
+
+Debugging aids: `ZOO_FOLIAGE_DUMP=<file>` writes the fixed buffer (lists, heads, task headers, pools) after the
+frame. `ZOO_DUMP_STAGES=<dir>` now also writes task and mesh stages (for meshtool).
+
+Left:
+- Moss lighting (above).
+- Turf (needs the scene height map, an R16 array named after the map, and the turf mesh compute chain),
+  Undergrowth4 and flowers, Stone: not started.
+- LowTree / Ornament: the banc units (`gUnitBancPlacements`) are CPU-built from placed actors (layout not read), and the
+  ShootLeaf / ShootBranch blocks are captured only. Both are needed before those kinds can be drawn.
+- The STOPGAP blocks above, derived from files.
+- The colour pass draws the prepass again (its depth is re-cleared); the depth pass's moss depth is used for the
+  shadow mask and fog only.
