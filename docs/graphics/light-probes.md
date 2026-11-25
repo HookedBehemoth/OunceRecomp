@@ -116,7 +116,7 @@ The two C copies are double-buffered, and in this frame they are identical.
     `[mgr+0x80]` is still not traced.
   - The result (0x146630000, 0xafc80) is the **FS `gsys_user6` (L3)** of actor models: Obj_Plant_Grass, Land_Deku_RoomProp, candles, Enemy_Dekubaba / Skulltula / ScrubDeku, chests, switches, mushrooms (zoo dump).
   - It is also read by three compute programs (8acfcae0, 755a777a, 27426cb3) through s1 / s4.
-  - Untraced: which actor writes which point, and how a draw picks its index (c4 or the shape block).
+  - Who writes which point and how a draw picks its index: section 4b (Deep RE 11).
 
 ### 4a. A writer of `[mgr+0x80]` (C, deep RE 4; its meaning is still open)
 
@@ -151,6 +151,72 @@ compare the s1 PointsBuffer bytes with the C buffer of section 3.
 `[a0+0xd8]` (stride 0x38, count `+0xd0`, each with a mutex, a count at `+0x2c`, a frame stamp at `+0x30`, and the
 record at `+0x20/+0x28`) into the `+0xf0` block (0x803641d8..0x803641ec). It then dispatches 8x1x1 at 0x80364608.
 That is the label's note, re-read with dec.
+
+### 4b. The interpolator's points and the per-draw index (C unless marked; Deep RE 11)
+
+The "query object" labelled `depth_grid_buffers_*` / `cull_gpu_dispatch` is the **light_probe_interpolator
+manager**. It is kept at `[[g_84c9e740]+0x1e8]+0xc80`, made by `texdata_model_procedural`, and its constructor
+`depth_grid_buffers_ctor` sets vtable `[g_84ca5850]+0x10` = 0x84b59068.
+
+**`depth_grid_buffers_create` 0x80366600**, with N = arg +4 (5000):
+- **+0x210**: the program `light_probe_interpolator`, found by name. `f_80b69a40` names its bindings: c0
+  cPointsInfoUBO, c1 cViewUBO, c2 Env; s0 PointsBuffer, s1 ProbePtrBuffer, s2 ResultBuffer, s3
+  SceneShadingAnalyzeInfo, s4 IndoorRateBuffer; t0 cInnerMaskLinear, t1 cInnerMaskNearest.
+- **+0x8**: N × 0x90 records, zeroed. 0x90 = 144 B = the ResultBuffer stride.
+- **+0xf0**: (arg +0 + 2000) × 16 B, double-buffered: the PointsBuffer upload.
+- **+0x180**: N × 16 B, set to 1e6.
+- **+0x2a0**: 0x80 bytes of uniforms.
+- **The free list** at +0xb8: indices **1 .. N−1** (cap +0xc0, head +0xc4, count +0xc8, mutex +0x98). Slot 0 is
+  never handed out.
+- **The slot table** at +0xd8: N entries of 0x38 bytes, count +0xd0. Each entry is {mutex, ..., +0x20 x, y, +0x28 z,
+  +0x2c slot or −1, +0x30 frame stamp}. The frame counter is +0xe0.
+
+**The vtable** (0x84b59068):
+
+| vfunc | Function | What it does |
+|---|---|---|
+| +0x10 | **alloc** 0x82d032e0 | pops a slot from the free list (0 when the list is empty) |
+| +0x18 | **set** 0x82d03360 | `(mgr, slot, float3 *pos)`: entry[slot] gets +0x20 / +0x28 = pos, **+0x2c = slot**, +0x30 = mgr +0xe0 (this frame) |
+| +0x20 | **free** 0x82d033e0 | pushes the slot back and sets entry +0x2c = −1 |
+
+**Upload and dispatch** (`cull_gpu_dispatch` 0x80364080):
+- Each frame, it copies the 16-byte records {x, y, z, slot} of every slot stamped this frame. It also copies up to
+  2000 stale ones (entry +0x2c > 0), round-robin from +0xec, into +0xf0.
+- It then binds the program and dispatches 8x1x1: the interpolator's local size.
+- So **PointsBuffer record = {world x, y, z, slot}**, and ResultBuffer[slot] (144 B) is that point's interpolated
+  probe light. That buffer is the FS `gsys_user6` that section 4 found.
+
+**Who owns a slot and writes the model's index.** Three paths allocate a slot and write
+**`f_800a8ae0(unit, 6, {slot, 0, 0, 0})`** into every shape unit of the model:
+1. `f_8050d9f0`, an actor model component's per-frame update (vtable ptr at 0x84b6a600):
+   - It allocates once (slot cached at component +0xf0, −1 = none, 0x8050e03c..0x8050e05c).
+   - It writes param 6 for the model's units and for the sub-model list at holder +0x1d0.
+   - Then, **every frame**, it calls `set(slot, pos)` (0x8050e1d4) with one of two positions:
+     - Normally, **the model's AABB centre in world space**: c = (min +0x3b8 + max +0x3c4) / 2,
+       pos = T(+0x31c..+0x324) + R(rows +0x328 / +0x334 / +0x340) · c, on the model object at
+       `[owner+0x270]+8`'s model.
+     - When a global flag is set or `[owner+0x270]+0x3b0` != 0, a position read from `[model+0x70]` or
+       `f_807e5bb0` (I: the actor / bone position).
+2. `f_80984c60` (registered by `gfx_system_init` +0x1278) allocates, writes param 6 the same way, and calls set at
+   0x80984c64.
+3. The message handler `f_831f6210` (hash 0xd4b48608, registered by `f_80eed7a0`) allocates, keeps a model → slot map
+   at +0x218, and writes param 6. `f_831f6370` (hash 0x31af0dfb) frees.
+
+**`f_800a8ae0(unit, k, float4)`** writes 16 bytes into the shape's uniform block:
+- the member is 0xe + k for k >= 8, else member 0xe at offset k·16;
+- the member's base offset comes from the runtime table `[[g_84cb5a08]+0xa0]`.
+- I: member 0xe is the user-param array at c4 **+0x80**. Then param 6 is **c4 +0xe0** (the point index the FS
+  reads), and param 0's .y / .z are the bake records' +0x84 / +0x88 (section 5). The captured mushrooms read
+  0x9b..0x9d: small slot numbers, consistent.
+
+**For the zoo** (mushrooms black, Deep RE 2 notes):
+1. Give each model with a light-probe FS a slot (1, 2, …).
+2. Write c4 +0xe0 = slot.
+3. Each frame, put {AABB centre in world space, slot} into PointsBuffer.
+4. Run `light_probe_interpolator` 8x1x1 over the points, and bind its ResultBuffer as `gsys_user6`.
+
+The order slots are handed out in (creation order) and the stale-record round-robin only matter for matching
+captured indices exactly (I).
 
 ## 5. The bake records: `gsys_user2` and c4 +0x84 / +0x88 (C unless marked)
 
