@@ -226,6 +226,14 @@ These programs never read the probe calc block (no LoadGlobal) (C). That block i
 
 ## Open
 
+- (slice 26) The Deku Tree's sky SH is zero in the game too. sample_dekutree's user1 (0x120681f00, 0xc0 bytes) has
+  +0x30..+0x7f = 0, +0x10..+0x2f = 0.1358, and +0x80 = (0.0171, 0.0129, 0.0027, 0.0130) (C). So the Deku Tree's
+  diffuse ambient and its lit areas come from the probe SH and/or local lights, not from user1 (I). The moss mesh
+  reads the probe SH through `gsys_user5`: 61 LoadGlobal128 from a ProbeReference sibling at 0x823c0540+0x40, which
+  points at 0x16ccb0000, 0x16ccb0040, 0x16ccb0140, 0x16ccb0200 and 0x16d61e200. That data (probe_bake_load
+  bkprb / bkprcb) is not in the blockdump (C). A capture that dumps those five buffers would let a decoder of the
+  bkprb files be checked.
+
 - The +0x80 gap (section 1b). Capture to settle it: in a run like sample_dekutree, texdump the image a **compute**
   dispatch samples (`renderer/vk_draw.cpp texdump_draw` takes only scene-colour draws: add dispatches, here
   ab7699ee's c0+0x40). Or record the ambient record's bytes after the frame's GPU work (a copy at present, not at

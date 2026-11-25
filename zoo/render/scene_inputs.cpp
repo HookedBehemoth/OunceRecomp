@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "layouts.h"
@@ -216,10 +217,30 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         std::copy_n(it->second.begin(), std::min(it->second.size(), out.size()), out.begin());
         return;
     }
-    if (blk.name == "gsys_context") return context(f, out);
+    // (debugging aid, slice 26: ZOO_PATCH="gsys_context:0x940-0x980,gsys_environment:0x700-0x720" copies those byte ranges
+    // from the --captured-storage entry "cap_<block>" over the zoo's block; blocks: gsys_context, gsys_environment,
+    // gsys_scene_material)
+    auto patch = [&](const std::string& name) {
+        const char* e = std::getenv("ZOO_PATCH");
+        const auto c = captured_storage.find("cap_" + name);
+        if (!e || c == captured_storage.end()) return;
+        std::string s = e;
+        for (size_t p = 0; p < s.size();) {
+            size_t q = s.find(',', p);
+            if (q == std::string::npos) q = s.size();
+            const std::string item = s.substr(p, q - p);
+            p = q + 1;
+            const size_t colon = item.find(':'), dash = item.find('-');
+            if (colon == std::string::npos || dash == std::string::npos || item.substr(0, colon) != name) continue;
+            const size_t lo = std::stoul(item.substr(colon + 1, dash - colon - 1), nullptr, 0), hi = std::stoul(item.substr(dash + 1), nullptr, 0);
+            for (size_t i = lo; i < hi && i < out.size() && i < c->second.size(); i++) out[i] = c->second[i];
+        }
+    };
+    if (blk.name == "gsys_context") return context(f, out), patch(blk.name);
     if (blk.name == "gsys_environment") {
         environment(out);
         if (captured_env) put(out, 0, layout::sage_room_capture::kEnvWords, sizeof layout::sage_room_capture::kEnvWords);
+        patch(blk.name);
         return;
     }
     if (blk.name == "gsys_scene_material" && captured_env) {
@@ -255,6 +276,7 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         for (const layout::NamedValue& v : layout::kSceneMaterialNeutral)
             for (const BlockMember& m : blk.members)
                 if (m.name == v.name && m.offset >= 0) put(out, (uint32_t)m.offset, m.name == "p_dynamic_exposure" ? &dyn : &v.value, 4);
+        patch(blk.name);
         return;
     }
     if (blk.name == "gsys_skeleton" && d.palette) {   // (the palette: 3x4 row-major entries, 48 bytes each)

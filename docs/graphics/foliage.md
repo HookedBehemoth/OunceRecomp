@@ -244,3 +244,8 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
    with the heads read back after the compute list would give the game's to match.
 5. Record semantics of the grid files beyond the position bytes, and the unit record layout (only needed to check, the
    GPU parses them).
+6. (slice 26) Moss in shade is near black because of the probe SH (I, strong). The mesh stage's Generic9 is the
+   diffuse ambient: a Geomerics-style SH evaluation (0.162868, 0.2820948, env 0x384), multiplied by env 0x440. Its
+   inputs are `gsys_user1` (the sky SH) and the probe SH through `gsys_user5`, a pointer table into the bkprb /
+   bkprcb data. The zoo binds user5 as zeros. The env cube (slot 19) is specular only here, because env 0x440 = 1
+   makes the diffuse-cube weight 0. See ambient-probe.md Open.

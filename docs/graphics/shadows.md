@@ -631,6 +631,35 @@ dekutree and zoo_static do not change.
 - Its m5 rows 3-5 match the capture to 0.1 in translation (the swing) and 1e-4 in rotation.
 - Projection A stays off, with m6.x = 0 as captured.
 
+## 6d. The Model FS's direct-light term, and the Kokiri tunnel (slice 26)
+
+C = confirmed, I = inferred, G = guess.
+
+**The term (C: the IR of a83142e5912ee3ab; the game's task+mesh FS 96f6b8e9adb4ffe1 gives the same IR; the
+Kokiri tunnel's program).** Here d is the fragment's view distance.
+
+```
+occ   = (1 - mask.G) * (1 - f0) + f1 * (1 - bake)              // as in 6a
+cloud = c3[0x290] * saturate((d - env 0x3d0) * env 0x3d4) * (1 - projection0.x)
+leaf  = (1 - projection1.x) * c3[0x294]
+lit   = saturate(min(1 - saturate(occ), mask.R) * (1 - saturate(cloud + leaf)) + c7[0x8]) * c7[0x4]
+S     = lerp(mask.A, 1, fade(env 0x3c8, 0x3cc)) * (1 + bakeAO_term * env 0x444)   // 6b: indirect only
+```
+
+So **the mask's R (SSAO) caps the sun term** (C). The zoo's R is white (no SSAO yet), so its sun is too bright
+wherever the game's SSAO is dark. Mask A appears only in S (C: v329's two uses).
+
+**The Kokiri tunnel (open).** The camera stands in Land_Kokiri_FieldProp_LostWoodGate_A_01, which is Bakeable. Its
+walls are 2.5-4 m away, so f0 = f1 = 0. The game's mask on the walls is G 255 (not in the cascades, as 6c says),
+A 0, and R 0.47-0.77; the game's colour there is ~6. Fed the game's mask, the zoo gives 39-53. With the sun off
+(c7 +0x4 = 0), it gives 0-1. By the formula above, the walls should take the sun scaled by R only. The game darkens
+them further, so some term is not accounted for (I). Candidates:
+- the light loop after `v1563`: S feeds its accumulators, so the sun may be applied there with A;
+- per-draw storage (s1.0 vpd, s1.3) the zoo binds as zeros.
+
+The zoo's stopgap: the static shadow is off by default (zoo.md slice 26), so the tunnel shadows itself through the
+cascades.
+
 ## 7. Recipe for the zoo
 
 1. **Depth prepass** of the opaque models with their `zonly` programs, into the scene depth.

@@ -65,9 +65,13 @@ bool g_dump_depth = false;
 // (--no-shadows, scene mode: the sun's shadow passes (docs/graphics/shadows.md: depth prepass, cascades, mask) not run;
 // gsys_shadow_prepass reads the neutral white, as before slice 16)
 bool g_shadows = true;
-// (--no-static-shadow, scene mode: the static depth shadow (docs/graphics/shadows.md 6b: the two maps drawn at load, the
-// mask's variation 51) not used where GameBancParam enables it: the mask variation 48, its A white, as before slice 22)
-bool g_static_shadow = true;
+// (--static-shadow, scene mode: the static depth shadow (docs/graphics/shadows.md 6b: the two maps drawn at load, the
+// mask's variation 51) where GameBancParam enables it, with the Bakeable actors out of the cascades (6c). STOPGAP, slice 26:
+// off by default (--no-static-shadow, the mask variation 48 with A white and every caster in the cascades, as before slice
+// 22). With it on, the Kokiri tunnel (Bakeable, so out of the cascades) takes the full sun, which the game's frame does not:
+// the game's mask there is G 255 / A 0 and its colour ~6, so the game darkens the direct light by a term the zoo does not
+// have yet (shadows.md 6d). Off: kokiri_day all 21.8 -> 12.7, within 8 34.0% -> 64.9%; the other samples unchanged)
+bool g_static_shadow = false;
 // (--bakeable-cascades, scene mode: the banc's Bakeable actors and the terrain also cast into the sun cascades when the map
 // has the static depth shadow, as before slice 23 (shadows.md 6c: the game leaves them out))
 bool g_bakeable_cascade_skip = true;
@@ -241,7 +245,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -1068,6 +1072,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-smaa") g_smaa = false;
         else if (a == "--no-shadows") g_shadows = false;
         else if (a == "--no-static-shadow") g_static_shadow = false;
+        else if (a == "--static-shadow") g_static_shadow = true;
         else if (a == "--bakeable-cascades") g_bakeable_cascade_skip = false;
         else if (a == "--no-projection-shadow") g_proj_shadow = false;
         else if (a == "--no-volume-fog") g_volume_fog = false;
@@ -1307,7 +1312,7 @@ int main(int argc, char** argv) {
         }
         // (the static depth shadow, shadows.md 6b: GameBancParam's box, the sun's travel; with the sun's shadow only)
         if (g_shadows && desc.static_depth_shadow) {
-            const char* why = !g_static_shadow ? "off (--no-static-shadow)"
+            const char* why = !g_static_shadow ? "off (the default; --static-shadow turns it on)"
                               : desc.static_aabb_auto ? "off: IsEnableAutoCalcSDShadowAABB (the game's own box fit is not read)"
                               : desc.static_aabb_have != 3 ? "off: no ManualStaticDepthShadowAABBMin / Max"
                               : nullptr;

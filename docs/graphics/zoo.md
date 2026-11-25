@@ -1654,3 +1654,104 @@ Left:
 - The STOPGAP blocks above, derived from files.
 - The colour pass draws the prepass again (its depth is re-cleared); the depth pass's moss depth is used for the
   shadow mask and fog only.
+
+## Slice 26: lighting near the camera and in shade, the alpha-test reference
+
+C = confirmed, I = inferred, G = guess.
+
+**The question.** The user's report: Kokiri's front (the shaded tunnel the camera stands in) is wrong for every surface,
+and the Deku Tree has no lit areas. The causes were ranked by A/B runs. Each run swaps one input for the capture's or
+a neutral one. Two tools made the swaps:
+- `--captured-systex` with a one-line systex.tsv, for the game's shadow mask img3666;
+- the `ZOO_PATCH` hook, for byte ranges of c3 / c6 / c7.
+
+**The Model FS's direct light (C: the IR of a83142e5912ee3ab, the zoo's program for the tunnel; the game's task+mesh
+FS 96f6b8e9adb4ffe1 decompiles to the same IR line for line).** See shadows.md 6d. In short:
+- the mask's R (SSAO) caps the sun term: `lit = min(1 - occ, mask.R)`;
+- mask A only scales the indirect terms;
+- the cloud and leaf projections multiply the sun term;
+- c7 +0x8 is added to it, and c7 +0x4 scales it.
+
+**Ranking (kokiri_day bottom third and the frame; all / masked / within 8):**
+
+| Swap | all | masked | within 8 | bottom-left zoo (game 7/9/3) |
+|---|---|---|---|---|
+| none (slice 25) | 21.8 | 20.9 | 34.0% | 66/57/15 |
+| captured c6 entire (0-0x4240) | 21.4 | 20.4 | | 65/57/15 |
+| captured c3 entire (0-0x3500) | 22.1 | 21.4 | | 65/57/15 |
+| captured c7 (0-0xf0) | 21.8 | 20.9 | 34.0% | 66/58/15 |
+| the game's mask (img3666) | 17.5 | 16.1 | 36.9% | 38/33/7 |
+| the game's mask, R white | 20.9 | 20.3 | 35.4% | 66/58/15 |
+| the game's mask, A white | 18.0 | 16.5 | 39.5% | 42/37/9 |
+| `--bakeable-cascades` | 14.1 | 11.3 | 51.8% | 1/1/0 |
+| **`--no-static-shadow`** | **12.7** | **9.5** | **64.9%** | 5/5/1 |
+| c7 +0x4 = 0 (no sun), game mask | 15.3 | 12.7 | 52.6% | 1/1/0 |
+
+Findings:
+1. **The tunnel's walls take the full sun in the zoo (C).** With c7 +0x4 = 0 they go to 0-1 (the game's are 5-9). The
+   walls are Bakeable, so slice 23's rule keeps them out of the cascades. The game's mask agrees: G 255, A 0 on the
+   walls, 2.5-4 m from the camera. Yet the game's colour there is ~6. The FS's sun term at d < 10 m depends only on
+   G, R and the two projections. The game's R (0.47-0.77) explains part of the gap; nothing decoded explains the rest.
+   The game must darken the direct light by a term the zoo does not have (open, shadows.md 6d).
+   **STOPGAP:** the static depth shadow is now off by default (`--static-shadow` turns it on). Every caster is then
+   back in the cascades and the walls shadow themselves. The user judged this run the closest of the candidates.
+2. **SSAO (mask R) is the second term (C for the term, I for the size):** with the game's R the frame goes 21.8 -> 17.5
+   (static shadow on). The zoo's R is 255; the game's is 133-198 per third.
+3. **Ambient in shade is missing (I).** With the sun off, the tunnel walls are 0-1 in the zoo and 5-9 in the game. The
+   Model FS evaluates the sky SH (0.162868 / 0.2820948, as the moss mesh does) from `gsys_user1`. Both the zoo's
+   and the game's user1 sky SH are zero in the Deku Tree (C: sample_dekutree blockdump, user1 +0x30..+0x7f = 0;
+   +0x10..+0x2f = 0.1358, +0x80 = (0.0171, 0.0129, 0.0027, 0.0130)). So the Deku Tree's ambient and lit areas come
+   from what the zoo binds as zeros:
+   - the probe SH behind `gsys_user5` (moss mesh) and `ProbeReference` (bkprb / bkprcb, not in the blockdump);
+   - the local lights (vpd / env_obj_data loop).
+4. c3, c6 and c7 are not the cause: swapping in the captured blocks changes nothing.
+5. The moss in shade (slice 25's question): its diffuse ambient is the mesh stage's Generic9. That is a probe SH read
+   through `gsys_user5` (61 LoadGlobal128 from the ProbeReference table), bound as zeros. The env cube is
+   specular only (env 0x440 = 1) (I, strong; foliage.md 10).
+
+**Alpha-test reference (C).** `gsys_alpha_test_ref_value` is gsys_material +0x1b0 (Model reflection, 16 bytes). In
+Kokiri's blockdump all 162 distinct game material blocks hold 0.5 there. The 813 zoo draws matched to a game block (at
+most 4 other words differing) agree. The render info `gsys_alpha_test_value` is 0.5 in every material read. Most zoo
+materials already had 0.5 from their shader params. Only the Kokiri NPCs' `Mt_EyeShadow` (mask) and `Mt_Eye_Outer`
+(translucent) had 0. model.cpp now writes the render info for every material, not just the foliage carriers. The
+cutouts the task named (Kokiri spruce, Talon / Darunia hair, Navi wings, Land_LonLon_FieldProp) already had 0.5. Their
+images do not change: all 11 item goldens pass unchanged. Their differences from the game lie elsewhere.
+
+**Numbers (before -> after; all / masked / within 8):**
+
+| Scene | Before | After |
+|---|---|---|
+| dekutree | 20.3 / 23.1 / 31.3% | 20.3 / 23.1 / 31.3% |
+| kokiri_day | 21.8 / 20.9 / 34.0% | 12.7 / 9.5 / 64.9% |
+| zoo_static | 7.8 / 6.8 / 57.2% | 7.8 / 6.8 / 57.2% |
+| hyrulefield_child | 40.8 / 39.3 / 12.4% | 40.8 / 39.3 / 12.4% |
+
+Images: `work/zoo/out/slice26_<scene>.png` (zoo before | zoo after | game).
+
+**Goldens** (old set: work/zoo/goldens_slice25): scene_kokiri_day re-recorded (df5660810a20b595), for the static
+shadow default. Nothing else changed: the scenes and the 11 items match their goldens.
+
+**Debugging aid kept:** `ZOO_PATCH="<block>:<lo>-<hi>,..."` copies byte ranges of the `--captured-storage` entry
+`cap_<block>` over the zoo's gsys_context, gsys_environment or gsys_scene_material (scene_inputs.cpp).
+
+**Next slices (plans):**
+- *The tunnel's direct light (needs reading, no capture).* Trace the FS's light loop:
+  - the `v1563` branch: it runs whenever min(count, env 0x710) + 1 > 0;
+  - the storage loads LoadStorage32(0) from vpd at c0+0x510;
+  - S = lerp(mask.A, 1, fade) feeds the loop's accumulators v1593 / v1595.
+  If the sun's diffuse is one of those accumulators, A scales the sun too. That would mean the static shadow is
+  right, and the zoo is missing the path that applies it. Check by writing the FS's outputs for one tunnel pixel with
+  the game mask (a single-pixel debug of the translated SPIR-V).
+- *SSAO (from files).* Port the three-pass SSAO of shadows.md 4a (960x540 R8, the game's programs) into the mask's
+  c2+0x38. Expected: kokiri -3 to -4 all (the R-swap A/B).
+- *Probe SH (data decode).*
+  - Decode probe_bake_load's bkprb / bkprcb (~150 MB) into the ProbeReference table that gsys_user5 points to
+    (the 5 pointers: 0x16ccb0000, +0x40, +0x140, +0x200, 0x16d61e200).
+  - Then bind it to the moss mesh's user5 and find the Model programs' equivalent (s1.3 / the bake records).
+  - Needed for Deku's lit areas and the moss in shade. A capture that dumps those five buffers at present 1500 would
+    let the decoder be checked byte for byte.
+- *Local lights.*
+  - Fill gsys_view_proj_data's light list and gsys_env_obj_data's 96-byte records (type at +16) from the
+    bake_light_resource list. Substituting the captured vpd + eod gave a black frame, because the capture's indices
+    (765...) point into a list the zoo does not have.
+  - The record layout must be decoded from the writer first (ambient-probe.md Open).
