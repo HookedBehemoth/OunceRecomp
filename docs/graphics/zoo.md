@@ -955,3 +955,57 @@ The capture's frame shows Link and Navi, which the zoo does not draw. The compar
 
 The named regions already avoided Link, so their numbers are unchanged. With the mask, the rock band (29.4 in
 `zoo_vs_game.py`'s rock rows) is the largest remaining gap, then the top band (11.6) and the bottom floor (10.0).
+
+## Slice 14
+
+### Fog: no distance fog in the Sage Room capture (pass not wired)
+
+The fog composite (post-chain.md pass 3, AglShader `fog_pre_pass` variation 2, VS `a91f8e8c326846c0` / FS
+`2407c9a14d62a1d6`) was read from the translator's IR (`work/handover/tools/irshow.py`) and checked against texdump2_sage.
+The zoo does not run it yet: in this capture it cannot change a pixel. It is still needed for fogged scenes (Kokiri).
+
+- **The formula (C, IR).** With `viewZ = NLD * c3[0x9e8] + c3[0x9d0]` (`mRange`, `mNear`) and `d` the view distance:
+  - first the distance (sky) fog, only when `c4[0x658] != 0`: `X = scene + (fog - scene) * s` with `fog` from
+    `cSkyNormalFogColor` (`0x680`) and the in-scatter LUT (`cSkyInScatter`), and
+    `s = 1 - 2^(-0.000216 * k * c4[0x668]) * (1 - m)`, `k` a distance and view-angle term, and
+    `m = t * sat((1 - (1 - sat(d * c4[0x650] - c4[0x654]))^c4[0x670]) * (1 - up^c4[0x678] * c4[0x67c]) * c4[0x68c])`
+    (`0x650` / `0x654` = 1 / (FogEnd − FogStart) and FogStart / (FogEnd − FogStart): 20 and 101.85 in SageRoom);
+  - then the volume term: `X = X * 2^-(f * Mul(uv, w)) + f * Add(uv, w)`, `f = sat(viewZ / c4[0x5f0])`,
+    `w = ln(clamp(viewZ, c4[0x5f0], c4[0x5f4]) / c4[0x5f0]) / ln(c4[0x5f4] / c4[0x5f0])` (captured `0x5f0` =
+    (1, 200, 1, 1), `0x600` = (1, 1, 1, 0));
+  - then `out = FogPrePass.w * (BeforeWater.w * X + BeforeWater.rgb) + (water ? FogPrePass.rgb : 0)`, alpha 1.
+- **Why it is a no-op indoors (C, captured bytes).** The Sage Room's env has `0x668 = 0` and `0x68c = 0`, so `s = 0`. The
+  second fog set at env `0x7f0..0x83c` has 0.85 and 0.7 in those slots (I: the palette's values, scaled to 0 for an
+  interior). The fog pass's c3 is the camera block with the frame buffer at 960x540 (`+0x120..+0x12c`, `+0x920`); c4
+  is the scene's environment block exactly.
+- **The volume term is small (C, texdump2_sage).** FogPrePass (#2089) and BeforeWater (#2090) are (0, 0, 0, 1) everywhere,
+  the water depth (#2140) is 1.0, but the froxel volumes have content: Add (#606, 128x72x96 B10G11R11) up to 0.008, Mul
+  (#608) up to 0.07, Shadow (#610, R16F). `work/handover/tools/volfog.py` runs the term on the capture's scene colour:
+  the rock band keeps 97-98 % (adds about 0.0002-0.0009), the top band 96.4 %. The volumes come from the async compute
+  chain (`ee7764a6…`, `735456b1…`, `27ee9883…`, `1e2fcee3…`), which the zoo does not have.
+- **The scene shaders' distance fades** (env `0x3c8..0x3f0`, captured (22.5, 25), (0, inf)): putting every captured env
+  word below 0x420 into the zoo changes no pixel.
+- So the grey-blue rock band is not fog: the capture's scene colour before any post pass (img2067) already has it
+  (HDR 0.049 / 0.044 / 0.045 against the zoo's 0.032 / 0.022 / 0.014).
+
+### The light-set entry at env 0x540 / 0x550
+
+Bisecting `--captured-env` found the rock band's lever: env `0x540` and `0x550` together (neither alone).
+
+- `scene_env_procedural_lights` (`f_80493480`) fills the procedural struct from the light set: entry `[+0x18]` gives
+  S +0x330 = colour x intensity (env 0x540) and S +0x340 = the light's per-view direction, w 0 (env 0x550) **C**. The
+  object is skipped (zeros, direction (0, 1, 0)) when absent or disabled.
+- Captured: 0x540 = (1, 1, 1, 1) and 0x550 = (0, −0.98481, −0.17365, 0), bit-equal to the main light's view-space
+  direction at env 0x40. Which light object sits in that slot, and who writes the set, is not found (the set has no
+  direct stores by field offset; **I**: an object left at colour 1, intensity 1 that follows the main light).
+- The zoo now writes 0x540 = (1, 1, 1, 1) and 0x550 = (view3x3 · the sun's world travel, 0), the same vector as 0x40
+  (`BlankScene::environment`).
+
+| Variant | Overall (masked) | Overall (all) | Water cube | Rock wall | Stone floor | Marble floor | Gold |
+|---|---|---|---|---|---|---|---|
+| slice 13 | 13.6 | 14.4 | 8.2 | 30.2 | 6.1 | 8.7 | 9.4 |
+| **light entry** | **12.5** | 13.3 | 8.0 | **24.1** | 6.1 | 8.7 | 9.4 |
+
+The rock wall is 53/41/31 now (game 61/62/69): lighter, still browner than the game. This equals the whole effect of
+`--captured-env` on these regions. Goldens: `scene_zoo_static` re-recorded (`32da9a517bd080ed`); the 11 items are
+unchanged. The previous set is in `work/zoo/goldens_slice13`. `--validate`: 0 errors. Page faults: 16.

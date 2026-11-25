@@ -367,6 +367,14 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::directional_lights__color_x_intensity, {c[0], c[1], c[2], I});
     putf(out, env::directional_lights__color_x_intensity_b, {c[0], c[1], c[2], I});
     putf(out, env::ambient_light__color_x_intensity, {0, 0, 0, 1});
+    // (the procedural struct's light-set entry [+0x18] (scene_env_procedural_lights, blocks-environment.md): S +0x330 =
+    // env 0x540 colour x intensity, S +0x340 = env 0x550 the light's per-view direction, w 0. In the Sage Room capture
+    // 0x540 = (1, 1, 1, 1) (I: a light object left at colour 1, intensity 1; its writer is not found) and 0x550 equals
+    // the main light's view-space direction (env 0x40) to the last bit (C, texdump2_sage / kEnvWords). The scene shaders
+    // light with it: the rock band's grey (docs/graphics/zoo.md slice 14))
+    constexpr uint32_t kLightSet18Color = 0x540, kLightSet18Direction = 0x550;
+    putf(out, kLightSet18Color, {1, 1, 1, 1});
+    putf(out, kLightSet18Direction, {tv[0], tv[1], tv[2], 0});
     // (no probe SH, no ambient blend, no fog, no volume, no local lights)
     // (the exposure words, exposure_env_set (palette-chain.md 2, C): 0x380 = 2^-EV (scene+0xe20 bit 0x1000 clear, as in
     // both captures), 0x384 = 2^-EV', 0x388 = 0x380 / 0x384, 0x38c = EV')
