@@ -602,6 +602,20 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                 d.depth[0] = d.depth[1] = (int)out.depth_draws.size();
                 out.depth_draws.push_back(std::move(z));
             }
+            // (the holes (terrain.md 5 "Holes"): the zonly FSs (terrain_zonly 2, program 54) and program 24's FS discard
+            // where the material tile's nearest texel is marked a hole; program 48's FS does not, so the game's LOD-0 colour
+            // draw is cut only by its prepass (dw 0 after it). The zoo's colour pass starts from a cleared depth, so the LOD-0
+            // tile draws a hole-discarding depth draw there first and tests EQUAL (Draw::mask_depth, as for the alpha-tested
+            // models). STOPGAP: that mask draw is program 54, not the game's terrain_zonly 2: zonly 2's VS lowers the height
+            // by 0.05, biases clip z by -0.005 * view z and pushes vertices nearer than 4.5 m past the far plane, so its depth
+            // never equals program 48's (the game's colour depth func is not in the capture; it must pass in front of that
+            // biased depth). Program 54's VS computes the position exactly as program 48's)
+            if (lod0) {
+                Draw z;
+                build(progs[kZLod1], z);
+                d.mask_depth = (int)out.depth_draws.size(), d.depth_write = false, d.depth_op = VK_COMPARE_OP_EQUAL;
+                out.depth_draws.push_back(std::move(z));
+            }
             out.draws.push_back(std::move(d));
             st.tiles++, st.lod0 += lod0, st.grid16 += tl.n == 16;
             for (int k = 0; k < 3; k++) {
