@@ -945,7 +945,7 @@ def cmd_field(g, args):
 
 def cmd_asm(g, args):
     a = g.parse_addr(args[0])
-    n = int(args[1]) if len(args) > 1 else 16
+    n = int(args[1], 0) if len(args) > 1 else 16
     n = min(n, 200)
     o = Out(n + 4)
     data = g.read(a, 4 * n)
