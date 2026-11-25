@@ -706,3 +706,109 @@ captured_blocks.py left them out because several game draws (submesh ranges) fal
 
 - The humanoids' 5 non-deterministic cells are there with `--no-bloom` too, so the bloom did not cause them.
 - The Gorons are still saturated yellow. That is not the bloom.
+
+## Slice 12
+
+### Scene `--skip-shape` wired (`zoo/main.cpp`, `zoo/render/model.cpp`)
+
+- `run_scene` now forwards `flat_normals`, `no_xlu`, and `skip_shapes` onto each `GpuModel` before `load()`, and prints
+  per-shape `--skip-shape` notes alongside program and texture notes.
+- In `Land_SageRoom_Base_A_01` and `Base_A_02`, BFRES shape names already include `__Mt_...` (e.g.
+  `water_07_Bev5_2_a9__Mt_Water_SageRoom_Water_A_Top`), so `d.label` (`sh.name + "__" + mat.name`) repeats the material
+  suffix. `GpuModel::load` now matches `--skip-shape` against `sh.name`, `sh.name + "__" + mat.name`, or the shape
+  prefix before `__` (e.g. `--skip-shape water_07_Bev5_2_a9`).
+- Validation: `zoo --validate` (11 items, 0 errors, 0 warnings) and `zoo --validate --scene zoo_static` (hash
+  `7ea392720b5dd2f5` `ok`, 0 validation errors); kernel GPU page fault count unchanged at `16` (`0` new).
+- **Centre-line floor seam note:** at `(x, y) ≈ (644, 420..470)` in the 1280×720 comparison (`scene_zoo_static_vs_game.png`),
+  Link occludes that joint in the game capture (`RGB ≈ [52, 74, 54]`, green tunic), while skipping `water_07_Bev5_2_a9`
+  leaves `(642..646, 420..480)` unchanged. The visible lighter/darker floor seam below the far Ice Medallion (`x ≈ 360`
+  in 1280×720) can now be isolated directly with `--scene zoo_static --skip-shape <name>` (candidates: `Floor_018`,
+  `SagePedestal_A_000_low`, `PillarSurf_low_1`).
+
+### Root cause of the dark metal pieces (`Land_SageRoom_Base_A_01`, C)
+
+Decompiled `75a9f6f9e064142c` (VS, 139 insns) and `339fed8c1bb6097a` (FS, 1,845 insns; `Model` program `11313`) with
+`stagetool`, and checked BFRES vertex streams, prepared textures, `gsys_user2`, and `romfs/Bake/Scene`:
+
+- **Vertex streams and material textures match the game (`C`):**
+  - Game draw `658` (`TriForce_Gold_A_000_low1__Mt_Rock_SageRoom_TriForce_A`, 23,157 indices across 3 contiguous LOD 0
+    submeshes `8349 + 7314 + 7494`) binds `vs_loads = 0x5107` (`a0, a1, a2, a8, a12, a14`), stride 28:
+    `a0` `_p0` `RGBA16F` (+0), `a1` `_n0` `RGB10A2_SNORM` (+8), `a2` `_t0` `RGB10A2_SNORM` (+12, `.w` tangent sign to
+    `Generic4X`), `a8` `_u0` `RG16F` (+20), `a12` `_c0` `RGBA8_UNORM` (+16, `.r` to `Generic12X` for `ns_ao_select=300`),
+    `a14` `_u254` `RG16_UNORM` (+24, bake UV). Every format, offset, and conversion code in `model.cpp` `fetch_of` matches.
+  - Prepared store records for `Rock_SageRoom_{TriForce,Mark,PillarDeco}_A_{Alb,Mtl,Nrm,Rgh}` (`rec 18041..18058`) match
+    the drawlog's NVN formats and component swizzles (`Alb` BC7 sRGB, `Nrm` BC5 UNORM `map 3334` `sel (2,5,0,1)`,
+    `Rgh`/`Mtl` BC4 UNORM). `TriForce_A_Mtl` has BC4 `ep0` mean `242.3/255 ≈ 0.95` (`ns_enable_metalness = 1`).
+- **Why the metal pieces are dark brown in Zoo (`RGB ~ 58/34/9`) vs bright gold/silver in the game (`RGB ~ 159/147/74`, HDR max `[43.0, 31.8, 5.8]`):**
+  - With `metalness ≈ 0.95–1.0`, diffuse `(1 − metalness) · albedo ≈ 0`: all reflected light is specular.
+  - In SageRoom, the directional sun travels straight down `(0, −1, 0)`, the local light cluster grid is empty (`1×1×1`,
+    0 lights), and `gsys_cube_map` (`img467.bin`) is dim (`mean RGB ≈ [0.039, 0.073, 0.132]`).
+  - **The bright gold/silver specular comes from the baked L1 SH lightmap (`o_enable_bake_texture = 1`) via `c4 +0x84 / +0x88` and `gsys_user2`:**
+    1. In `75a9f6f9e064142c` (VS), when `(c4[+0x84] & 0xc0000000) == 0x80000000`, `rec84 = ((c4[+0x84] & 0xfffff) + c5.gsys_material_id) * 32`
+       in `gsys_user2` (VS SSBO `L0`); `vec4 st = user2[rec84 + 0..15]` transforms `a14` into `bake_uv = st.xy * a14 + st.zw`.
+    2. In `339fed8c1bb6097a` (FS), `rec84` (`c4[+0x84] = 0x80004206`) and `rec88` (`c4[+0x88] = 0x8001a206`) index
+       32-byte records in `gsys_user2` (FS SSBO `L3`, `0x81e30000+0x580020`, 5.5 MB):
+       - `rec84 + 16`: `uvec2(h_d0_t0, h_d0_t1)` — `Sampler2D` baked AO/shadow;
+       - `rec88 + 16`: `uvec2(h_shgi0_uf3, h_shgi1_uf3)` and `rec88 + 24`: `uvec2(h_shgi0_un3, h_shgi1_un3)` — 3-layer
+         `Sampler2DArray` L1 SH irradiance (`uf3` BC6H_UFLOAT + `un3` BC7_UNORM).
+    3. When `shgi0_{uf3,un3}` handles are non-zero (`v227` true), the FS samples layers `0..2` at `bake_uv`, extracts a
+       **virtual directional light** (dominant SH direction and radiance), and in block `B294` evaluates **full GGX
+       specular** against the metallic `F0 = Alb`.
+    4. Why Slice 11's substitutions left Gold at `95.2`: `scene_inputs.cpp` explicitly zeroes `c4 +0x84 / +0x88` even
+       under `--captured-shape` (for pool safety), and `blockdump` truncated `gsys_user2` at `1 MB` while `rec88 =
+       (0x1a206 + mat_id) * 32` sits at **`0x3440c0..0x344200` (3.27 MB)**. With `v227` false, the FS falls back to
+       `gsys_user1` (`s2` +48..+96), whose L1 directional terms in SageRoom are `~ −0.001`, producing zero SH specular.
+- **All baked lightmap assets are shipped in RomFS + the prepared texture store (`C`):**
+  - `romfs/Bake/Scene/SageRoom_G_1_1.bkres.zs` (`LevelOfDetail = 0`; `SageRoom_G1_0_0.bkres.zs` is `LevelOfDetail = 1`)
+    is a SARC containing big-endian BYML `bkdat.byaml` (`BY\x00\x07`) with two `DataElements`:
+    - `DataType = 3`: `RBake_Scene_SageRoom_G_1_1_d0_t0` (`prepared/tex` `rec=16363`, `3072×1960×1`, `BC5_UNORM` `vk=141`);
+      this is the mysterious `id 1981` (`0x102007bd`, linear-clamp sampler `258`) from Slice 11!
+    - `DataType = 5` (`MonoSH = True`): `RBake_Scene_SageRoom_G_1_1_d1_shgi0_uf3` (`rec=16364`, `1536×980×3`,
+      `BC6H_UFLOAT` `vk=143`, `2D_ARRAY`) and `RBake_Scene_SageRoom_G_1_1_d1_shgi0_un3` (`rec=16365`, `1536×980×3`,
+      `BC7_UNORM` `vk=145`, `2D_ARRAY`).
+  - Per actor `Guid` (`4508210412473462298_0` = `Base_A_01`, `12013939319111085107_0` = `Base_A_02`) and
+    `OriginalMaterialIndex` (`0..10` on `Base_A_01`: `6` Floor, `7` Mark_A, `8` PillarDeco_A, `9` PillarSurf_A, `10`
+    TriForce_A; `1..4` on `Base_A_02` water), `bkdat.byaml`'s `(TexcoordScale.X, TexcoordScale.Y, TexcoordOffset.X, TexcoordOffset.Y)`
+    match the captured `gsys_user2` floats at `0x4206..0x4210` **bit-for-bit**.
+
+### Depth of Field specification verified (`agl_technique_pfx.sharcb`, not yet wired)
+
+Decompiled `dof_mipmap` var 1 (`fd4febf700693c7f` / `f587b7b6cdfc5d46`) and `dof_final` var 208 (`036a3d0d20a05a28` /
+`7ec46e127ebf7cbf`) and cross-checked against `texdump2_sage` (`#1166/#1167`), `blocks2_sage` (`#1351/#1353`), and
+`blocks2_kokiri` (`#823/#825`):
+
+- **`cTexMipMap` (`#2092` in Sage, `#4335` in Kokiri) is `960×540×1 L1` (`mipLevels = 1`, `B10G11R11_UFLOAT_PACK32`):**
+  sampled with `lod 0.00..0.00` (`min 5 mag 1 wrap 7/7/7`). In `7ec46e127ebf7cbf`, `cParam0 = (0.75, 1.681793, 5600, 0)`
+  computes `alpha = sat(log2(1 + 0.681793 · t)) ∈ [0, 0.75]` and `lod = log2(...) − 1.0 ∈ [−1.0, −0.25]`, which clamps
+  to mip 0 (`960×540`). No mip chain beyond level 0 is used.
+- **`dof_mipmap` var 1:** draws full-screen into half-res `max(1, W/2) × max(1, H/2)` `B10G11R11_UFLOAT_PACK32`,
+  `wm0 = 7` (RGB only), blend off, depth off. Samples `color_` at FS `loc 0` (linear clamp) at 4 corners `(u ± dx, v ± dy)`
+  averaged `× 0.25`, with VS `RegisterUBO` (`c3`) `+0x70 = (-0.9996448, 0, 0, 0)` and `+0x80 = (0.5/W, 0.5/H, 0, 0)`.
+- **`dof_final` var 208:** draws into full-res `color_` (`LOAD_OP_LOAD`) with `depth_view_` attached read-only
+  (`depthTestEnable = VK_TRUE`, `depthWriteEnable = VK_FALSE`, `VK_COMPARE_OP_LESS_OR_EQUAL`), `wm0 = 7` (RGB only),
+  blend `SRC_ALPHA` / `ONE_MINUS_SRC_ALPHA` `ADD`.
+  - VS `PositionZ = clamp(c3[+0x68], c3[+0x70], c3[+0x74])`: with `+0x68 = -0.9996448` and `+0x70..+0x74 = (-1, 1)`,
+    NVN's `(z + w) * 0.5` yields Vulkan `frag_z = 0.0001776` (`viewZ ≈ 0.100018`), so `LEQUAL` passes for all pixels
+    beyond `10.002 cm`.
+  - FS binds `depth_` at `loc 0` (`cTexDepth`) and half-res `dof_` at `loc 1` (`cTexMipMap`), so `depth_` must be in
+    `VK_IMAGE_LAYOUT_GENERAL` (matching `Pool` descriptors and read-only depth attachment) during `dof_final` before
+    transitioning to `TRANSFER_SRC_OPTIMAL` for readback.
+  - `RegisterUBO` (`c3` VS+FS): `+0x40 = (0.75, 1.681793, 5600, 0)`, `+0x50 = (0, 0, 0, 0)`,
+    `+0x60 = (1/near, 1/near - 1/far, -0.9996448, 0)` (`(10.0, 9.99996, -0.9996448, 0)` in scene mode),
+    `+0x70 = (-1.0, 1.0, 0, 0)` (verify exact `blocks2_sage` `+0x70` words), `+0x80 = (1/half_w, 1/half_h, half_w, half_h)`.
+
+### Remaining skipped model classes (`C`)
+
+- **14 `Foliage.*` models (`not a vertex + fragment shading model`):** all 14 shading models in
+  `Foliage.Product.110.product.Nin_Ounce_NVN2.bfsha.zs` have `n_attribs = 0` and columns either `['fragment', 'task', 'mesh']`
+  (`moss`, `stone`, `forest`, `frost`) or `['fragment', 'mesh']` (`blade`, `leaf`, `leaf_near`, `stalk`, `flower`,
+  `turf1`, `turf4`, `*_impostor`). None has a vertex stage.
+- **44 `no program for the slot` shapes (`37` `program not found` + `7` `partial`):** all 44 have `sh.encoded == true`
+  (`gsys_meshlet_override = taskmesh`) and have 9 programs each in `model_meshlet_taskmesh_override` (`['fragment', 'task', 'mesh']`):
+  - **41 shapes** (including all 4 `Cubemap_Model` files, which also set `gsys_cube_map_only = 1`) have **0 programs**
+    (`base_rng = 0`) for their static key in base `model` (e.g. `ns_enable_texcoord0_model_scale_link = 1`,
+    `o_enable_bake_texture = 1`, `o_material_attribute`, or `o_replace_albedo_select` only compiled into the task+mesh
+    override archive).
+  - **3 shapes** (`Npc_Equipment_022`, `Obj_AmosStatue_A_01`, `Obj_Goron_Statue_A_01`) have static-key matches in base
+    `model`, but only for skinned `gsys_weight >= 1` (`1..4`, `3`, and `1` respectively), whereas the meshlet shape has
+    `skin_count = 0`. Left skipped to avoid guessing skinning weights.
