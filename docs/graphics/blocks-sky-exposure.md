@@ -82,7 +82,7 @@ The zoo runs the same program with its own c3:
 |---|---|
 | +0x00 | 4 sums, zeroed; the GPU's luminance passes then add into them |
 | +0x10, +0x20 | the same float4 twice: `adapt * G[0xdb0]`, where `adapt` is the object's float4 at +0x3a8 and `G = [[g_84c9e740]]+0x1e8` the scene environment object (the same object whose +0xc98 is `diag_env.c`'s parameter object) |
-| +0x30-+0x90 | zeroed; then `exposure_record_pass` writes +0x30..+0x60 and `env_cube_exposure_pass` writes +0x60..+0x70 |
+| +0x30-+0x90 | zeroed; then the GPU adds: `exposure_record_pass` (`sky_analyze`) the sky SH into +0x30..+0x6c, `env_cube_exposure_pass` (`cube_map_probe_analyze`) the env cube's mean into +0x80..+0x8c ([ambient-probe.md](ambient-probe.md)) |
 
 `adapt` comes from three moving averages of the GPU luminance sums. Their lengths come from
 `exposure_param_len_a/b/c`. The averaging into +0x3a8 is not decoded. `f_83485280` (labelled `exposure_compute`) is a

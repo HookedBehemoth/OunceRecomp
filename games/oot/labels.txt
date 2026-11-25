@@ -228,8 +228,8 @@
 80681320 pass_draw_inline                 # docs/direct-backend-plan.md, docs/direct/jobs.md: the layer list drawing a pass itself
 802ab6c0 pass_draw_main_screen            # work/assets/native/engine-frame.md: "Draw(drawMainScreen_)"
 80295060 pass_env_cube_compute            # work/assets/native/engine-frame.md: compute 4x4x6 (#239)
-8025fee0 pass_env_cubemap                 # work/assets/native/engine-frame.md: env cubemap prefilter (x16 f_802631a0)
-802631a0 pass_env_cubemap_face            # work/assets/native/engine-frame.md: one prefilter draw
+8025fee0 pass_env_cubemap                 # docs/graphics/ambient-probe.md 2b: copies the raw env cube capture into the probe cube's mips with agl texture_cube_map, [+0x3a] faces a frame from [+0x39] mod 6, blend constant alpha [+0x18] (0.2); weight >= 1: all 6 faces unblended
+802631a0 pass_env_cubemap_face            # docs/graphics/ambient-probe.md 2b: (cube object, cmd, face, mip): sets the render target to the probe cube's face and mip
 80285b00 pass_final_blit                  # work/assets/native/engine-frame.md: the final draw to the window texture
 802ad020 pass_fluid_depth                 # work/assets/native/engine-frame.md: "Fluid 2dVolume New Depth"
 80289590 pass_fog_half_depth              # games/oot/patches/depth_copy.c: FogPrePass::HalfDepth (its depth copy, blr at 0x80289cc0, replaced by an instead row)
@@ -415,8 +415,8 @@
 831e5dd0 render_light_visibility_buffer   # makes a light (0x870 bytes; type names from "Player") with, for types 0 and 1, the 0x40 counter block at +0x720 (+0x5f8 bit 14 set) that light_visibility_pass adds to and render_light_visibility_readback reads
 80293f10 exposure_pass_sum_a             # games/oot/patches/pools.c: pass_scene_pipeline's exposure pass of the +0x30 light-sum buffer (x0 the exposure object, x1 the pass context, command buffer at +0xd8): program, uniforms, ubo_object_bind of the buffer (0x8029410c), four textures, one 1x1x1 dispatch (0x80294180) whose atomic adds make the frame's sum
 80658660 light_visibility_pass            # the deleted claims-era patches/gpu_readers.c: pass_scene_pipeline's (0x80662120) lights' visibility compute: per light with a counter, binds its +0x720 block (ubo_object_bind 0x80658d44, x1 the pass context) and dispatches (0x80658758, [ctx+0xd8]) atomic adds into it
-80291ab0 exposure_record_pass             # the deleted claims-era patches/gpu_readers.c: from pass_vegetation_compute: binds the exposure object's light block (+0x150, uniform) and record (+0xc0, storage, 0x80291b30), one 1x1x1 dispatch that writes the record's words +0x30..+0x60; the first GPU writer of the record in a frame
-802952b0 env_cube_exposure_pass           # the deleted claims-era patches/gpu_readers.c: from pass_env_cube_compute: binds the exposure record (0x80295414) and dispatches six layers; writes its words +0x60..+0x70
+80291ab0 exposure_record_pass             # docs/graphics/ambient-probe.md 1a: from pass_vegetation_compute: binds the exposure object's light block (+0x150, uniform) and record (+0xc0, storage, 0x80291b30), one 1x1x1 dispatch of sky_analyze (499dbfd0) that adds the sky SH into the record's +0x30..+0x6c
+802952b0 env_cube_exposure_pass           # docs/graphics/ambient-probe.md 1b: from pass_env_cube_compute: binds the exposure record (0x80295414) and dispatches cube_map_probe_analyze (ab7699ee) 4x4x6: adds the env cube's mean colour and luminance into +0x80..+0x8c
 831cd830 exposure_param_len_a             # exposure_light_readback: the parameter object's (inherited through f_831cde80) int at +0x98: average A's length
 831cdb60 exposure_param_len_b             # the same at +0x7c: average B's length
 831cdcb0 exposure_param_len_c             # the same at +0x5c: average C's length
@@ -1420,6 +1420,7 @@
 80b64d80 gfx_volume_fog_init             # docs/graphics/post-chain.md 3a: the volume fog object's set-up (model-procedural +0xc50, 0x12a0 B): the froxel images via gfx_volume_fog_tex3d_create (4x 128x72x96 fmt 0x1a, 2x fmt 9, 2x 64x36x96, 2x 64x36x48) and the SceneContext UBO at +0x11c8 (one 0x39e0 B member)
 80b653d0 gfx_volume_fog_tex3d_create     # docs/graphics/post-chain.md 3a: (texture object, heap, w | h << 32, depth, agl format): a 3D texture for the volume fog
 80b6a7f0 gfx_volume_fog_bind_names       # docs/graphics/post-chain.md 3a: looks up the volume_fog program's sampler, image and block locations by name (SamplerCascadeDepthShadow.., AdditionPerGrid.., SceneContext, ProbeReference, AdditionAccumulated..)
+80b021e0 gfx_volume_flags_read            # docs/graphics/ambient-probe.md 3: a virtual (vtable slot 0x84bf0ba0); reads bools Volume0..Volume7 (murmur3 keys 0x77668456..) from the hash map [[x0+0x30]+0xb0] (count +0xbc) into x0+0x1f8..+0x1ff; scene_env_procedural_update turns the scene+0xfa8 copy's Volume1/3 into env 0x440 and Volume0/2 into 0x444 # ? which object, and what fills the map
 80cfee50 texdata_noise_caustics_ctor     # docs/graphics/post-chain.md 3a: the caustics noise generator (0x330 B, vtable g_84c1f870, type +0x288 picks "コースティクスノイズ[...]"); texdata_noise_generators renders it 512x512x64
 80cff070 texdata_noise_cellular_ctor     # docs/graphics/post-chain.md 3a: the cellular noise generator (0x290 B, vtable g_84c1f918, random_scale); rendered 64x64x64
 80cfe290 texdata_noise_gradient_ctor     # docs/graphics/post-chain.md 3a: the gradient noise generator (0x2d0 B, vtable g_84c1f9a8, type +0x288 picks "グラディエントノイズ[...]", 2 = flow fBm); rendered 64x64x64

@@ -1427,5 +1427,67 @@
    "particles b26602e2, 88d8dec2, 93dc0d46, 3c7a05d5, cdf1f603"
   ],
   "sage_check": "texdump2_sage per-froxel volumes integrated with 889 (irpy) + composite: rock band A = (0.0096, 0.0192, 0.0315) vs fitted game-zoo floor (0.0113, 0.0213, 0.0340); T = (0.88, 0.85, 0.82)"
+ },
+ "ambient_probe_chain": {
+  "doc": "docs/graphics/ambient-probe.md",
+  "record": "block_layouts.json exposure_record (gsys_user1, 0xc0 B): CPU zeroes +0x30..+0x8f, then the two dispatches add",
+  "dispatches": [
+   {
+    "program": "sky_analyze",
+    "archive": "AglShader.sharcb",
+    "key": "499dbfd0721d2858",
+    "caller": "exposure_record_pass f_80291ab0",
+    "grid": [
+     1,
+     1,
+     1
+    ],
+    "local": [
+     32,
+     32,
+     1
+    ],
+    "c3": "block_layouts.json ambient_probe.sky_analyze_light_block",
+    "s0": "the ambient record",
+    "texture": "c0+0x30: sky LUT set 1 output 256x256 RGBA16F (Sage #458, Deku #459), linear clamp",
+    "writes": "+0x30..+0x6c sky SH (L0, L1 y, L1 z, L1 x)"
+   },
+   {
+    "program": "cube_map_probe_analyze",
+    "archive": "AglShader.sharcb",
+    "key": "ab7699ee7f536755",
+    "caller": "env_cube_exposure_pass f_802952b0",
+    "grid": [
+     4,
+     4,
+     6
+    ],
+    "local": [
+     16,
+     16,
+     1
+    ],
+    "c3": "main camera block (m12 +0x400 only)",
+    "c4": "(64, 64, 1): n, n, LOD",
+    "s0": "the ambient record (also s3)",
+    "s2": "ProbeReference (bound, not read)",
+    "texture": "c0+0x40: the probe cube gsys_cube_map (Sage #467, others #469), sampler 258 trilinear clamp",
+    "writes": "+0x80..+0x8c mean rgb and luminance"
+   }
+  ],
+  "env_cube": {
+   "capture": "block_layouts.json ambient_probe.env_cube_capture_view; draws: sky_postfx_sky (LUT set 2), cubemap-slot model/terrain job draws, bake_light_resource (1db60f10018f042b LIGHT_TYPE 0/2, b3478a1409526492 LIGHT_TYPE 1; blend 6/7)",
+   "copy": {
+    "program": "agl_common texture_cube_map",
+    "key": "1edafd4859845f24",
+    "vs": "01de0c1cc9aae946",
+    "fs": "a9b8dadc667bafde",
+    "caller": "pass_env_cubemap f_8025fee0 / pass_env_cubemap_face f_802631a0",
+    "draws": "per mip 0..7 (128..1) x [x28+0x3a] faces (2 a frame in the captures)",
+    "blend": "CONSTANT_ALPHA / ONE_MINUS_CONSTANT_ALPHA, constant a 0.2",
+    "c3": "RegisterUBO 0x623d0000: +0x20..+0x5c matrix, +0x60 face",
+    "zoo": "a still: capture 6 faces, box mip chain, use it directly"
+   }
+  }
  }
 }

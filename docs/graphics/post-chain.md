@@ -87,7 +87,7 @@ Notes on the order:
   - the 256x144 occlusion-test depth: `d31709d4…`, then `950563ab…` x43;
   - `sky_bake_inscatter` (`37178ba0…`, 256x256 x2);
   - **`sky_analyze`** (`499dbfd0…`) and `cube_map_probe_analyze` (`ab7699ee…`): the exposure light measurement. They
-    write the exposure record 0x120671f00 that `exposure_light_readback` reads ([blocks-sky-exposure.md](blocks-sky-exposure.md));
+    add into the ambient record 0x120671f00 (sky SH +0x30..+0x6c, cube mean +0x80..+0x8c; [ambient-probe.md](ambient-probe.md));
   - the env cube: `sky_postfx_sky`, `9664d94c…`, `bake_light_resource`, then the **cube refilter** (agl_common
     `texture_cube_map`, `1edafd48…`, 16 draws 128 → 1).
 
@@ -256,7 +256,7 @@ Storage (log `s0..s2`):
 
 | # | s0 | s1 | s2 |
 |---|---|---|---|
-| 879 | `SceneShadingAnalyzeInfo` = the ambient record 0x120671f00 (0xc0 B; +0x30..+0x6f the SH that `cube_map_probe_analyze` writes, see re-ambient handover) | `AglOcclusionDepthData` 0x3980 B: the occlusion camera (near 0.1, far 25000, view, proj, frustum planes) and from +0x1550 a 64x36 float depth grid (only with OC 1) | `ProbeReference` 0x40 B: five 64-bit GPU pointers (light-probe data, read with LoadGlobal) |
+| 879 | `SceneShadingAnalyzeInfo` = the ambient record 0x120671f00 (0xc0 B; +0x30..+0x6c the sky SH that `sky_analyze` writes, +0x80 the env cube mean from `cube_map_probe_analyze`: [ambient-probe.md](ambient-probe.md)) | `AglOcclusionDepthData` 0x3980 B: the occlusion camera (near 0.1, far 25000, view, proj, frustum planes) and from +0x1550 a 64x36 float depth grid (only with OC 1) | `ProbeReference` 0x40 B: five 64-bit GPU pointers (light-probe data, read with LoadGlobal) |
 | 882 | `ViewProjData` 0x980000 B (the clustered light lists) | `EnvObjData` 0x18040 B (local lights) | (bound, not read) |
 
 **The SceneContext block** (`gsys`-style UBO object at fog+0x11c8, one raw member of 0x39e0 B, bound 0x3a00 B; c5 for

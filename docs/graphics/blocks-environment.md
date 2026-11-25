@@ -170,7 +170,7 @@ The roles come from the decompiled IR of `db42548a80196b9a` and `bb83f8098cd9dd7
 | 5 | c6 0x170-0x17c | 8,647 | m5, the sun's direction of travel (world) | normalize(sun direction of travel) |
 | 6 | c3 0x230-0x298 | 8,504 | m5 projection matrices, m6 projection strengths: `shadow = sat((-z - c6[976]) * c6[980]) * m6.x * (1 - proj0.x) + m6.y * (1 - proj1.x)` **C** | **m6 = 0** (then the matrices and textures do not matter) |
 | 7 | c6 0x3c8-0x3f0 (968-1004) | 8,504 | distance ranges on the view depth: `saturate((-z - start) * scale)`, and `(end - start)` | scale 0, start 1e30 (I: the sign of what each fade does is unchecked) |
-| 8 | c6 0x408-0x44c | 7,634 | 0x440 (1088): the blend of hemisphere and probe ambient against cube diffuse; 0x444 (1092): a factor `1 + x * c` (captured as `1.0`, not `0`) | 0x440 = 0, 0x444 = 1 (or 0 when x = 0) |
+| 8 | c6 0x408-0x44c | 7,634 | 0x440 (1088): the SH ambient switch (the bake/sky SH branch × 0x440, the diffuse cube × (1 - 0x440)); 0x444 (1092): `lerp(1, x, c)` (both 1 in all six captures; writers in [ambient-probe.md](ambient-probe.md) 3) | 0x440 = 0x444 = 1 with the bake and the ambient record (ambient-probe.md); 0x440 = 0 only for a zoo without them |
 | 9 | c3 0x400 | 7,504 | m12: cube decode scale | 1 with a black cube, or the game's 1024/4 with a real cube |
 | 10 | c6 0x610 | 7,502 | cube LOD scale **C** | mip count - 1 |
 | 11 | c3 0x940-0x974 | 6,540 | m21 cluster grid | the defaults (below) |
@@ -179,7 +179,7 @@ The roles come from the decompiled IR of `db42548a80196b9a` and `bb83f8098cd9dd7
 | 14 | c6 0x490-0x4ac | 4,810 | **hemisphere ambient**: `ambient = lerp(c6[0x4a0..0x4a8], c6[0x490..0x498], 0.5 + 0.5*N.y)`, times albedo **C** (form) | both = the ambient colour (sky and ground) |
 | 15 | c6 0x4b0-0x4f8 | 4,272 | 1200-1212: the scale and offset of a 3D volume sample (slot 12); 1224, 1228: its weights; 1264: an offset | 0 (the sample is skipped when the program's volume flag is clear) |
 | 16 | c3 0x3040-0x31b0 | 1,586-4,398 | m25 shadow block (cascades, static shadow) | 0, with the shadow textures as below |
-| 17 | c6 0x220-0x228 | 2,673 | sun into SH (`0.2820948 * c6[548]`, `* c6[544]` per channel) | 0 (I) |
+| 17 | c6 0x220-0x228 | 2,673 | 0x220 = DirectionalLightBounceScale (the bake SH term), 0x224 = SkyLightBounceScale (the sky SH L0 × 0.2820948) ([ambient-probe.md](ambient-probe.md) 3) | the palette's values |
 | 18 | c6 0x70-0x8c | 2,367 | directional light 1 (moon) | 0 |
 
 Two storage buffers matter too (the program's storage locations; driver bank c0 +0x510 + 16·loc):

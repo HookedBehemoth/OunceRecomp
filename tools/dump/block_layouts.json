@@ -3402,12 +3402,18 @@
    "0x00": "4 luminance sums (0 in the captures)",
    "0x10": "float4 scene+0xdb0 (= env 0x380 = 2^-ExposureValue) x exposure obj +0x3a8; C (bytes, code: exposure_light_readback)",
    "0x20": "same C",
-   "0x30": "ambient SH, 4 float4 (GPU-written, I)",
-   "0x80": "float4 (0.0328,0.0586,0.0981,0.0554) Sage Room (I)",
+   "0x30": "sky SH L0 rgb (w 0): sky_analyze adds 0.282095 c x 4pi/1024; C (reproduced in 6 captures, ambient_record.py)",
+   "0x40": "sky SH L1 y (up) term rgb: 0.488603 d.y c; C",
+   "0x50": "sky SH L1 z term rgb: 0.488603 d.z c; C",
+   "0x60": "sky SH L1 x term rgb: 0.488603 d.x c; C",
+   "0x70": "0",
+   "0x80": "rgb: the probe cube's mean colour (cube_map_probe_analyze, 64x64 per face at LOD 1); C (code); the texdumped cube's mean is 1.04-1.31x the captured value (open)",
+   "0x8c": "its luminance 0.2989 r + 0.5866 g + 0.1144 b; C",
    "0x90": "0"
   },
-  "writer": "exposure_light_readback f_80357060",
-  "binding": "gsys_user1 storage buffer (0xc0 bound), one address in both captures"
+  "writer": "exposure_light_readback f_80357060 (+0x10/+0x20, zeroes +0x30..+0x8f each frame); the GPU adds +0x30..+0x6c (sky_analyze 499dbfd0721d2858) and +0x80..+0x8c (cube_map_probe_analyze ab7699ee7f536755)",
+  "binding": "gsys_user1 storage buffer (0xc0 bound), one address in both captures",
+  "doc": "docs/graphics/ambient-probe.md 1"
  },
  "reference_sage_room": {
   "source": "debug.blockdump=1500 (bridge commit 8c13f19c), zoo_static (SageRoom), work/oot/runs/blocks_sage; checked word for word against blockdump.bin; floats rounded, other words as hex",
@@ -5735,6 +5741,87 @@
      }
     ]
    }
+  }
+ },
+ "ambient_probe": {
+  "doc": "docs/graphics/ambient-probe.md",
+  "sky_analyze_light_block": {
+   "where": "exposure object +0x150 (64 B), c3 of sky_analyze; written by exposure_light_readback 0x80357a38..0x80357a64 from P = [scene+0xc98]",
+   "fields": {
+    "0x00": "float3 -normalize(P+0x6c0): direction to the main light (= -env m5) C",
+    "0x0c": "P+0xaf0 (1 in every capture)",
+    "0x10": "exposure obj +0x37c: palette vector value 0x35 component 1 (= SkyLightAdhocScale in Sage 2 / Kokiri 1, I)",
+    "0x14": "0, 0, 0",
+    "0x20": "k > 0 ? max(P+0x960, 0) : 0; P+0x960 = max(value 0x4f, 0) (AfParam_attenuationForGrd, I)",
+    "0x24": "k > 0 ? P+0x980 : 1; P+0x980 = max(value 0x50, 0.5) (AfParam_attenuationForSky, I)",
+    "0x28": "k > 0 ? max(P+0x9a0, 0) : 1; P+0x9a0 = 0.3 constant",
+    "0x2c": "k = scene+0xdac x P+0x9cc (2^-EV' x FogColor.a)",
+    "0x30": "float3 P+0x9c0..: FogColor.rgb C",
+    "0x3c": "1"
+   },
+   "sage": [
+    -0.0,
+    1.0,
+    -1.62921e-07,
+    1.0,
+    2.0,
+    0,
+    0,
+    0,
+    1.6,
+    2.0,
+    0.3,
+    0.0875,
+    0.0,
+    0.023,
+    0.052,
+    1.0
+   ],
+   "kokiri_day": [
+    -0.283634,
+    0.774503,
+    0.565418,
+    1.0,
+    1.0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  "cube_map_probe_analyze_c4": {
+   "0x00": "n = 64 (samples per face edge, x)",
+   "0x04": "n = 64 (y)",
+   "0x08": "LOD = 1"
+  },
+  "env_cube_capture_view": {
+   "eye": "the camera's look-at point = eye + focus x forward (the sun-shadow focus); 6 captures C",
+   "projection": "fov 90 deg, aspect 1, near 0.1, far 10000 (GL form P22 -1.00002, P23 -0.2) C",
+   "target": "128x128x6 R11G11B10F, 8 mips, own 128^2 D32F depth; one face a frame in the game",
+   "layout": "standard cube layer order (+X,-X,+Y,-Y,+Z,-Z), checked on the dumped probe cubes (I)",
+   "camera_block": "m2 (128,128,1/128,1/128), m12 (1,1,1,1), m18 +0 = 0x44",
+   "environment": "a byte-identical copy of the main view's env block C; the same ambient record"
+  },
+  "env_words": {
+   "0x220": "scene+0xddc = scene_env_value_get(0xc) (DirectionalLightBounceScale, I); scales the bake SH term",
+   "0x224": "scene+0xde0 = scene_env_value_get(0xd) (SkyLightBounceScale, I); scales the sky SH L0",
+   "0x228": "scene+0xed0 = palette colour 0x78 .w, 0 unless scene+0xe36 bit 2",
+   "0x440": "Volume3 ? 0 : Volume1 || (scene+0x1178 bit 5) ? 1 : 0 (flags at scene+0xfa8 +0x1f8..); 1 in all six captures",
+   "0x444": "Volume0 && !Volume2 ? 1 : 0; 1 in all six captures",
+   "0x448": "scene+0x14f8",
+   "0x44c": "0",
+   "0x450": "scene+0x1534",
+   "0x454": "0.5 or g_83e60998 by [[g_84c9e740]]+0x2e5",
+   "0x460": "float4 scene+0xed4 = palette colour value 0x79 (CubeMapAmbientColor, I); (1,1,1,1) in the captures",
+   "0x5f0": "f_831fad80(scene+0xc50): its +0x1258, +0x125c, +0x11a8, +0x1170",
+   "0x610": "(float)(probe cube level count - 1) = 7"
   }
  }
 }
