@@ -10,6 +10,8 @@ game's dictionaries in `work/zsdic` (`ZSDIC=<folder>` for another).
 |---|---|
 | `make_chisel_overlay.py` | builds a `fs.overlay` folder whose patched sequence graphs boot straight into a map |
 | `make_zoo.py` | builds an actor-zoo overlay from a scene description (`games/oot/zoo/*.toml`): the chiseled boot into an existing map whose bancs hold the scene's actors |
+| `sample_from_run.py` | describes a captured run (chiseled boot + `debug.blockdump`) as a zoo sample (`games/oot/zoo/samples/*.toml`): map, start, clock, the camera and sun from the captured blocks |
+| `evfl.py` | BFEVFL (event flow) reader: entry points, events, parameters with their offsets; `python tools/dump/evfl.py <file>` prints it |
 | `ainb.py` | AINB (AI node graph) reader: `ainb.load(bytes)`, `ainb.to_text(graph)`; `python tools/dump/ainb.py <file>` prints it |
 | `ainb_patch.py` | patches an AINB's parameters and plugs (`in:`, `prop:`, `plug:`, `unlink:` operations) and writes a copy |
 | `byml.py`, `byml_be.py` | BYML readers (little endian; both endiannesses with hash dicts) to Python objects or JSON |
@@ -27,5 +29,6 @@ To make a chiseled boot into Kokiri Forest from a new game and run it:
     ounce run oot --set fs.overlay=$PWD/work/overlay/chisel_kokiri
 
 `--route load` continues the save instead; `--start NAME` picks a start position (the market overlay is a start in
-Hyrule Field at the drawbridge); `--skip-fades` and `--skip-title` cut the loading fades and the title movie.
+Hyrule Field at the drawbridge); `--hour H` sets the clock as the map loads (a new game is at night); `--skip-fades` and
+`--skip-title` cut the loading fades and the title movie.
 [Test in the game](../../docs/testing.md#start-in-a-scene) shows how runs and smoke tests use the overlays.

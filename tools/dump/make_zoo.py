@@ -10,9 +10,9 @@ The scene description (games/oot/zoo/*.toml) holds actor names and numbers only:
     base = "SageRoom"            an existing map (its GameBancParam name); its two bancs are rewritten in the overlay
     start = ""                   the StartPos (its Name) the player starts at; "" the map's unnamed one
     keep = ["StartPos", ...]     the base map's actors kept, by Gyaml name ("*" every one); the rest are left out
-    hour = 12                    the time of day the run sets (0-23): the overlay's live.txt holds the host command
-                                 ("!cheat 1<hour>", the Cheats page's Set time), passed with
-                                 --set input.live=<overlay>/live.txt (optional; a new game's field is at night)
+    hour = 12                    the time of day (0-23) the boot sets as the map loads (make_chisel_overlay.py
+                                 --hour: the new game's intro event cut down to its clock); optional, a new game
+                                 without it stays at night
     [[actor]]                    one entry per actor, or per grid of copies
     name = "Obj_Pot_A_01"        the actor (Pack/Actor/<name>.pack.zs)
     translate = [x, y, z]        metres; rotate = [x, y, z] degrees; scale = [x, y, z] (both optional)
@@ -21,8 +21,8 @@ The scene description (games/oot/zoo/*.toml) holds actor names and numbers only:
     fields = { ... }             other keys of the banc entry, e.g. IsPhysicsStable = true (optional)
 Added actors go to the map's Dynamic banc. Their instance hashes come from the scene's name, the entry and the copy, so
 the same description gives the same files. The overlay holds the chiseled boot (make_chisel_overlay.py --route newgame
---banc <base> --start <start>), the two bancs, and the resource size table with the bancs' entries raised when they grew
-(the loader drops a file larger than its entry).
+--banc <base> --start <start> [--hour <hour>]), the two bancs, and the resource size table with the bancs' entries
+raised when they grew (the loader drops a file larger than its entry).
 """
 import argparse, hashlib, math, os, shutil, struct, subprocess, sys, tomllib, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -119,8 +119,9 @@ def build(a):
             sys.exit(f'{a.out} exists and was not made by make_zoo.py: left alone')
         shutil.rmtree(a.out)
     os.makedirs(a.out)
+    hour = ['--hour', str(int(desc['hour']) % 24)] if 'hour' in desc else []
     subprocess.run([sys.executable, '-I', os.path.join(HERE, 'make_chisel_overlay.py'), a.out, '--route', 'newgame',
-                    '--banc', base, '--start', start, '--romfs', romfs], check=True, stdout=sys.stdout)
+                    '--banc', base, '--start', start, '--romfs', romfs] + hour, check=True, stdout=sys.stdout)
 
     main_path = B.load(open(param, 'rb').read())['Banc']['Main']   # Work/Banc/Scene/<dir>/<banc>.bcett.json
     folder, banc = main_path.split('/')[-2], main_path.split('/')[-1].split('.')[0]
@@ -149,8 +150,6 @@ def build(a):
         sizes[rel] = (len(zs.decompress(raw)), len(data))
         print(f'{rel}: {len(kept)} actors ({len(added) if part == "Dynamic" else 0} added), {len(data)} bytes')
     rstb.raise_sizes(romfs, a.out, sizes)
-    if 'hour' in desc:
-        open(os.path.join(a.out, 'live.txt'), 'w').write('!cheat %d\n' % (100 + int(desc['hour']) % 24))
     open(os.path.join(a.out, MARK), 'w').write(os.path.abspath(a.scene) + '\n')
 
 

@@ -1,9 +1,13 @@
 """Build a fs.overlay folder that boots straight into a map (patched sequence graphs). Game-derived output: local only.
 
 usage: work/venv/bin/python tools/dump/make_chisel_overlay.py <out_dir> --route newgame|load [--banc KokiriForest_Child] [--start NAME] [--keep-intro]
-                              [--skip-title] [--skip-fades] [--slot N] [--romfs DIR]
+                              [--hour H[:MM]] [--skip-title] [--skip-fades] [--slot N] [--romfs DIR]
   newgame: title menu is skipped, "New game" runs at once, ChangeBanc goes to --banc at StartPos --start
            (banc default start pos when --start is omitted); the opening events are cut unless --keep-intro.
+           --hour: the world clock set once the map is in. Without it a new game without the intro stays at its
+           starting time, night. The intro's boot event (OpeningEvent: Opening_Introduction) is kept but cut down to
+           its EventTrigger_SetTime (6:00 in the game), set to H:MM, and the loading fade-out and fade-in: a patched
+           Event/EventFlow/OpeningEvent.
   load:    title menu is skipped, "Continue" runs at once (save slot as the game picks it); --start puts the player
            at a named StartPos of the saved banc; --banc forces another banc (cuts BancParam from the save).
   both:    --skip-title: the title background event (Title_Background: the title movie Dm_Title_0005.webm) is neither
@@ -43,6 +47,41 @@ def emit(out, name, ops):
     print(f'{name}: {len(ops)} edits, {os.path.getsize(src)} -> {len(data)} bytes')
 
 
+def opening_clock(romfs, out, hour):
+    """Event/EventFlow/OpeningEvent with its entry Opening_Introduction (the new game's boot event) cut down to the
+    EventTrigger_SetTime it holds, at hour[:min]: the entry starts at that event, then closes the loading screen and
+    ends. Same size: the edits are in place (the entry's main event, the event's next, the TimeHour / TimeMin values)."""
+    import struct, zstandard
+    import evfl, zs
+    h, _, m = hour.partition(':')
+    h, m = int(h), int(m or 0)
+    if not (0 <= h < 24 and 0 <= m < 60):
+        sys.exit(f'--hour {hour}: 0-23[:00-59] wanted')
+    rel = 'Event/EventFlow/OpeningEvent.bfevfl.zs'
+    raw = open(f'{romfs}/{rel}', 'rb').read()
+    d = bytearray(zs.decompress(raw))
+    f = evfl.load(bytes(d))
+    ev = [e for e in f.events if e.get('call', '').endswith('.EventTrigger_SetTime')]
+    if len(ev) != 1 or 'Opening_Introduction' not in f.entries:
+        sys.exit(f'{rel}: expected one EventTrigger_SetTime and the entry Opening_Introduction')
+    ev = ev[0]
+    # (a reserved boot event owns the loading screen: the flow must close it itself. The loading entry's
+    # EventLoadingFadeOut -> EventEventFadeIn -> EventWait 120 frames -> end does; the clock then goes on to it)
+    fade = [e for e in f.events if e.get('call', '') == 'UISystemActor.EventLoadingFadeOut']
+    if len(fade) != 1:
+        sys.exit(f'{rel}: expected one UISystemActor.EventLoadingFadeOut')
+    struct.pack_into('<H', d, f.entries['Opening_Introduction']['main_off'], ev['index'])
+    struct.pack_into('<H', d, ev['next_off'], fade[0]['index'])
+    for k, v in (('TimeHour', h), ('TimeMin', m)):
+        t, _, off = ev['params'][k]
+        assert t == 2, (k, t)
+        struct.pack_into('<i', d, off, v)
+    dic = zs._dicts()[zstandard.get_frame_parameters(raw).dict_id]
+    os.makedirs(os.path.dirname(f'{out}/{rel}'), exist_ok=True)
+    open(f'{out}/{rel}', 'wb').write(zstandard.ZstdCompressor(level=19, dict_data=dic).compress(bytes(d)))
+    print(f'{rel}: Opening_Introduction cut down to {ev["call"]} at {h}:{m:02d}')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out')
@@ -50,6 +89,7 @@ def main():
     ap.add_argument('--banc')
     ap.add_argument('--start', default='')
     ap.add_argument('--keep-intro', action='store_true')
+    ap.add_argument('--hour', help='newgame: the time of day set after the load, H or H:MM (0-23)')
     ap.add_argument('--skip-title', action='store_true', help='leave out the title background event (the title movie)')
     ap.add_argument('--skip-fades', action='store_true', help='no loading fade-out before, no fade-in after the first load')
     ap.add_argument('--slot', type=int, help='load route: force SeqExecuteLoadSaveData Index (else CaptionData.SelectedSavePathIndex)')
@@ -87,14 +127,23 @@ def main():
         ops = []
         if a.start:
             ops += ['in:2:Bool:IsOverrideTraverseBasePos=true', f'in:2:String:OverrideTraverseStartPosName={a.start}']
+        if a.hour is not None and a.keep_intro:
+            sys.exit('--hour cuts the intro event down to its clock: not with --keep-intro')
         if not a.keep_intro:
             # Opening #3 (ChangeBanc's DoAfterDestroyBanc): children 5 #17 event fade-out, 6 #4 request
             # 'Opening_LoadingKokiriForest', 7 #7 wait event start, 9 #27 reserve boot event 'Opening_Introduction'.
             # Point them at one-shot no-ops already in the graph (#11 SeqOneShotEnd, #12 FinishStartupLogo).
-            ops += ['plug:3:Child:5=11', 'plug:3:Child:6=12', 'plug:3:Child:7=11', 'plug:3:Child:9=12']
+            # With --hour the boot event stays reserved: it is cut down to the clock (opening_clock).
+            ops += ['plug:3:Child:5=11', 'plug:3:Child:6=12', 'plug:3:Child:7=11']
+            if a.hour is None:
+                ops += ['plug:3:Child:9=12']
+            else:
+                opening_clock(romfs, a.out, a.hour)
         if ops:
             emit(a.out, 'Opening.module.ainb', ops)
     else:
+        if a.hour is not None:
+            sys.exit('--hour: newgame route only (a save keeps its own clock)')
         # NormalTitle #38's transition (new game) -> #42 (pause + TitleToMainWithLoadSave); #8 both ways -> #38
         emit(a.out, 'NormalTitle.module.ainb', ['plug:8:Child:0=38', 'plug:8:Child:1=38', 'plug:38:Transition:0=42'])
         ops = []
