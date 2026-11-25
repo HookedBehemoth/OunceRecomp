@@ -722,6 +722,33 @@ them further, so some term is not accounted for (I). Candidates:
 The zoo's stopgap: the static shadow is off by default (zoo.md slice 26), so the tunnel shadows itself through the
 cascades.
 
+**Slice 30: the sun inside the light loop (C: the IR of a83142e5912ee3ab with its CFG; stopped early, notes in
+work/handover/re-tunnel.md).**
+- The game draws the tunnel (LostWoodGate_A_01, `Wood_Kokiri_LostWoodTunnel_A`) with task+mesh FS
+  `96f6b8e9adb4ffe1`. Its IR, CFG included, is line for line that of the zoo's `a83142e5912ee3ab` (C: diff of the two
+  dumps).
+- The sun is iteration 0 of the light loop (CFG `loop body $201 cont $281`). The loop runs
+  `min(vpd[cluster], env 0x710) + 1` times when that is > 0 (%4393, %4437). In iteration 0 (block $202, `%4734 == 0`):
+  - shadow = `lit` (%4523, the formula above, unchanged in the loop);
+  - colour = env 0x50/0x54/0x58 (%3645), times `exp(-depth * c6[0x2d0 + 32k])` only when the fragment is under water
+    (%3088: the water texture c2+0x68 says so);
+  - N·L = N · (-env 0x170) (%4852);
+  - the local-light factor `%4648` (which holds S, so mask A) is replaced by 1 for the sun (%7784).
+  - So diffuse += (sat(N·L) · albedo · env 0x50 · lit) / π, plus a GGX specular with the same `lit` (%7831, %7864).
+- **Mask A reaches only S** (C: the users of the mask sample %1037: .w → %4259/%4275 → %4301 = S → %4510 (specular /
+  cube) and %4514 (local lights, probe SH)). **Nothing in the IR gates the sun by A.**
+- The local lights (C, the capture): c3 0x940..0x970 = (1, 1, 0, 0, 0, 1, 1, 0...) puts every pixel in one cluster;
+  vpd[0] = 1 light, its index list at vpd[1] = 0x1ebe, index 0 = eod record 0, type 1 (a spot at (-51.9, 120, -62.8),
+  radius 7.5). It does not darken. The zoo's vpd is zeros (no local light).
+- `KokiriForest_shadow_leaves`' sampler 411 is wrap 7 = NVN CLAMP_TO_EDGE (nvn_api.h), as the zoo's.
+- **Measured (C):** over the bottom half's pixels where the game's mask has G 255 and A 0, the game is 11.4/12.2/7.8,
+  the zoo with the game's mask 25.4/21.5/6.5, the zoo with the game's mask and no sun 1.3/1.5/0.4. Where A is 255 the
+  zoo with the game's mask is close (75.6/65.5/35.8 vs 72.3/67.8/48.9). The game's A=0 area shows no leaf-pattern
+  sun at all, the zoo's does. So the game's sun is about 0 wherever A = 0, **and** its ambient there is ~10x the zoo's.
+- **Open (untraced):** what removes the sun there. By the IR the inputs left are the fragment's attributes (the normal
+  from the mesh stage), the bake records (user2) and their textures, and the storages. None was compared per pixel.
+  Next step: run the FS in irpy (work/handover/tools/irpy.py) on one game pixel with the capture's blocks and storages.
+
 ## 7. Recipe for the zoo
 
 1. **Depth prepass** of the opaque models with their `zonly` programs, into the scene depth.
