@@ -72,6 +72,28 @@ struct LoadStats {
 /// than its data); why says why
 int upload_store_texture(Device& dev, Pool& pool, Assets& assets, const std::string& stored, Image& image, std::string& desc, std::string& why);
 
+/// Store textures shared by the models of a scene (by stored name, counted): a map loads each texture once instead of
+/// once per model that names it (Kokiri: 3309 loads of 1361 textures, 9.3 GB decompressed and uploaded -> 1.3 GB).
+/// Must outlive the models that use it
+class TextureCache {
+public:
+    struct Entry {
+        Image image;
+        int id = -1;
+        std::string desc, why;
+        uint32_t refs = 0;
+    };
+    /// The texture's entry (uploaded on first use; id < 0 when it could not be: `why` says why), its count raised
+    const Entry& acquire(Device& dev, Pool& pool, Assets& assets, const std::string& stored);
+    void release(const std::string& stored);
+    ~TextureCache();
+
+private:
+    Device* dev_ = nullptr;
+    Pool* pool_ = nullptr;
+    std::map<std::string, Entry> entries_;
+};
+
 class GpuModel {
 public:
     /// Loads romfs file rel and prepares its shapes' draws for pass slot `slot`
@@ -84,6 +106,7 @@ public:
     bool no_xlu = false;         // (a test: translucent shapes skipped)
     std::vector<std::string> skip_shapes;   // (a test: shapes skipped by name, --skip-shape)
     bool flat_normals = false;   // (a test: the material's normal maps (samplers _n*) replaced by a flat normal)
+    TextureCache* textures = nullptr;   // (set before load: textures shared with other models; else the model's own)
     std::vector<Draw> draws;
     /// The depth passes' slots (set before load; at most 2: the main view's depth prepass, the sun's cascades: SLOT_ZPREPASS,
     /// SLOT_DEPTHSHADOW, which fall back to zonly), and their draws, which the opaque draws' `depth` index
@@ -106,6 +129,7 @@ private:
         std::string desc;   // (WxHxlayers Lmips vkFORMAT)
         Image image;
         int id = -1;
+        std::string stored;   // (held in `textures` (TextureCache) under this name; empty: the model's own image)
     };
     std::vector<Tex> textures_;
     int texture(Assets& assets, const std::string& name, LoadStats& st);

@@ -761,6 +761,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             return std::none_of(g_scene_only.begin(), g_scene_only.end(), [&](const std::string& o) { return p.actor.rfind(o, 0) == 0; });
         }), desc.placed.end());
     if (desc.placed.size() > limit) desc.placed.resize(limit);
+    hr::TextureCache textures;   // (before the models: they release into it)
     std::map<std::string, std::unique_ptr<hr::GpuModel>> models;
     std::vector<hr::Instance> inst;
     std::map<std::string, uint32_t> counts;
@@ -769,7 +770,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         auto& m = models[p.model];
         if (!m) {
             m = std::make_unique<hr::GpuModel>();
-            m->flat_normals = flat_normals, m->no_xlu = no_xlu, m->skip_shapes = skip_shapes;
+            m->flat_normals = flat_normals, m->no_xlu = no_xlu, m->skip_shapes = skip_shapes, m->textures = &textures;
             if (scene.shadows) m->depth_slots = {hr::SLOT_ZPREPASS, hr::SLOT_DEPTHSHADOW};   // (the prepass's, the cascades')
             hr::LoadStats ls;
             if (!m->load(dev, renderer.pool(), renderer.programs(), assets, p.model, slot, ls, error))
@@ -841,7 +842,13 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     const std::string gpath = goldens + "/scene_" + name + ".png";
     std::vector<uint8_t> golden;
     uint32_t gw = 0, gh = 0;
-    if (frame != shot[0].rgba) verdict = "FAIL (the two frames differ)";
+    if (frame != shot[0].rgba) {
+        // (the first frame too, to see where they differ)
+        std::vector<uint8_t> first = shot[0].rgba;
+        for (size_t i = 3; i < first.size(); i += 4) first[i] = 255;
+        zoo::png_write(outdir + "/scene_" + name + "_frame0.png", target.width, target.height, first);
+        verdict = "FAIL (the two frames differ; _frame0.png written)";
+    }
     else if (!std::filesystem::exists(gpath)) verdict = zoo::png_write(gpath, target.width, target.height, frame) ? "RECORDED" : "FAIL (golden not written)";
     else if (!zoo::png_read(gpath, gw, gh, golden) || golden != frame) {
         zoo::png_write(goldens + "/scene_" + name + ".new.png", target.width, target.height, frame);

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <map>
 #include <unordered_map>
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
@@ -41,22 +42,43 @@ struct Arena {
     // can still hold an earlier one's pointer (bind_banks fills c0's table after later allocations))
     std::vector<std::unique_ptr<uint8_t[]>> sink;
     // (identical read-only bytes within a frame (uniform blocks, storage buffers: every draw's camera and environment)
-    // share one allocation: by content and size, checked byte for byte)
-    std::unordered_multimap<uint64_t, A> shared;
+    // share one allocation: by content and size, checked byte for byte against a host copy (the arena is write-combined
+    // device memory: reading it back for the comparison was 90 % of a scene's CPU time))
+    struct Shared {
+        A a;
+        std::vector<uint8_t> bytes;
+    };
+    std::unordered_multimap<uint64_t, Shared> shared;
     uint64_t saved = 0;
+    static uint64_t content_hash(const std::vector<uint8_t>& bytes, size_t n) {
+        // (four independent 8-byte lanes (32 bytes a step), the rest byte-wise; a bucket's candidates are compared in full)
+        constexpr uint64_t k = 0x9e3779b97f4a7c15ull;
+        uint64_t l[4] = {0xcbf29ce484222325ull ^ n, k, k * 3, k * 5};
+        const size_t steps = bytes.size() / 32;
+        const uint8_t* p = bytes.data();
+        for (size_t i = 0; i < steps; i++)
+            for (int j = 0; j < 4; j++) {
+                uint64_t w;
+                std::memcpy(&w, p + 32 * i + 8 * j, 8);
+                l[j] = (l[j] ^ w) * k;
+                l[j] ^= l[j] >> 31;
+            }
+        uint64_t h = l[0] ^ (l[1] * 3) ^ (l[2] * 5) ^ (l[3] * 7);
+        for (size_t i = 32 * steps; i < bytes.size(); i++) h = (h ^ p[i]) * 0x100000001b3ull;
+        return h;
+    }
     A alloc_shared(const std::vector<uint8_t>& bytes, size_t n) {
-        uint64_t h = 0xcbf29ce484222325ull ^ n;
-        for (uint8_t c : bytes) h = (h ^ c) * 0x100000001b3ull;
+        const uint64_t h = content_hash(bytes, n);
         const size_t want = (n + 255) & ~size_t(255);
         auto [lo, hi] = shared.equal_range(h);
         for (auto it = lo; it != hi; ++it)
-            if (std::memcmp(it->second.map, bytes.data(), bytes.size()) == 0) {
+            if (it->second.bytes == bytes) {
                 saved += want;
-                return it->second;
+                return it->second.a;
             }
         A a = alloc(n);
         std::memcpy(a.map, bytes.data(), bytes.size());
-        if (!full) shared.emplace(h, a);
+        if (!full) shared.emplace(h, Shared{a, bytes});
         return a;
     }
     A alloc(size_t n) {
@@ -94,7 +116,14 @@ void barrier(VkCommandBuffer cb, VkImage im, VkImageAspectFlags aspect, VkImageL
 struct StageBinding {
     std::vector<std::pair<uint32_t, std::vector<uint8_t>>> blocks;
     std::vector<std::pair<uint32_t, uint32_t>> textures;
-    std::vector<std::pair<uint32_t, std::vector<uint8_t>>> storage;
+    /// A storage buffer's bytes, the same for every draw of a frame (SceneInputs::storage by name): placed in the arena
+    /// on first use, then that allocation again (no hashing of a 64 KB buffer per draw)
+    struct Storage {
+        std::vector<uint8_t> bytes;
+        bool placed = false;
+        uint64_t guest = 0;
+    };
+    std::vector<std::pair<uint32_t, Storage*>> storage;
 };
 
 /// The push data's fixed part, then each stage's banks and its address table in its descriptors' order
@@ -111,11 +140,12 @@ void bind_banks(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, cons
         const TranslatedStage& ts = s == 0 ? p.vs : p.fs;
         VkDeviceAddress bank_addr[32] = {};
         std::fill(c0.begin(), c0.end(), 0), std::fill(c2.begin(), c2.end(), 0);
-        for (const auto& [L, bytes] : sb[s].storage) {
+        for (const auto& [L, st] : sb[s].storage) {
             if (L >= 16) continue;
-            Arena::A a = arena.alloc_shared(bytes, bytes.size());
-            const uint32_t size = (uint32_t)bytes.size();
-            std::memcpy(c0.data() + kSsboTable[s] + 16 * L, &a.guest, 8);
+            if (!st->placed) st->guest = arena.alloc_shared(st->bytes, st->bytes.size()).guest, st->placed = true;
+            else arena.saved += (st->bytes.size() + 255) & ~size_t(255);
+            const uint32_t size = (uint32_t)st->bytes.size();
+            std::memcpy(c0.data() + kSsboTable[s] + 16 * L, &st->guest, 8);
             std::memcpy(c0.data() + kSsboTable[s] + 16 * L + 8, &size, 4);
         }
         for (const auto& [L, handle] : sb[s].textures)
@@ -821,6 +851,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                       std::vector<DrawRecord>* dump) {
     Device& dev = *dev_;
     Arena arena{arena_, arena_guest_};
+    std::map<std::string, StageBinding::Storage> storage;   // (the frame's storage buffers by name)
     st = FrameStats{};
     if (dump) dump->clear();
     // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
@@ -905,10 +936,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const int32_t L = d.info.storage[j][s];
                     if (L < 0) continue;
                     const std::string& name = d.model->storage_buffers.at(j);
-                    std::vector<uint8_t> bytes(scene.storage_size(name), 0);
-                    scene.storage(name, bytes);
+                    auto [sit, fresh] = storage.try_emplace(name);
+                    if (fresh) {
+                        sit->second.bytes.assign(scene.storage_size(name), 0);
+                        scene.storage(name, sit->second.bytes);
+                    }
                     if (rec) rec->storage.emplace_back(s, name + " L" + std::to_string(L));
-                    sb[s].storage.emplace_back((uint32_t)L, std::move(bytes));
+                    sb[s].storage.emplace_back((uint32_t)L, &sit->second);
                 }
                 for (size_t j = 0; j < d.info.samplers.size(); j++) {   // (sampler at location L: c2 + 0x20 + 8L)
                     const int32_t L = d.info.samplers[j][s];

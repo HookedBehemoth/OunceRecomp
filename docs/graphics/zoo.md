@@ -1103,12 +1103,27 @@ parsed into `SceneDesc::s`. Everything but the camera comes from the game's file
 depth passes) 11.3 MB. And `Renderer::render` records with `Device::run_or_drop`: a frame whose arena overflowed is
 dropped unsubmitted, so the overflow path no longer reaches the GPU (it was not forced).
 
+**Run time** (CPU profile, `perf record -e cpu-clock:u --call-graph dwarf --user-callchains`: kernel and plain `-g`
+callchains are not allowed at perf_event_paranoid 2). Three hot spots, outputs bit-identical (zoo_static, dekutree,
+the 11 items):
+- `Arena::alloc_shared` compared each candidate against the arena's own bytes: host-visible, write-combined device
+  memory, so every hit read it back (92 % of a Deku Tree run). It now keeps a host copy of each shared allocation, hashes
+  in four 8-byte lanes, and a frame's storage buffers (`SceneInputs::storage` by name: the same for every draw) are
+  built and placed once per frame instead of copied and hashed per draw (gsys_user2 is 64 KB).
+- Textures: every model uploaded its own copy (Kokiri: 3309 loads of 1361 textures, 9.3 GB decompressed and uploaded).
+  `hr::TextureCache` (model.h; `GpuModel::textures`, set by `run_scene`) shares them by stored name with a count
+  (Kokiri 1.3 GB). Image ids change, pixels do not.
+- `TexStore::read` decompresses a texture's zstd frames on up to 8 threads.
+- Deku Tree: 90 s -> 3.0 s wall (load 5.0 -> 2.3 s, render + present x2 84.8 s -> 0.25 s). Kokiri: 34 s after the first
+  fix -> 3.5 s (load 31 s -> 2.5 s, render x2 2.4 -> 0.6 s). What is left is mostly zstd (textures, bfres).
+- Validation: 0 errors on all of dekutree and kokiri_day.
+
 **Comparison:** `work/handover/tools/sample_vs_game.py <sample> [out]` (side by side, diff, masked diff, a 3x3 grid);
 `game_only_mask.py --sample <sample> <zoo depth>` picks the texdump's first non-constant D32 1920x1080 image (img3014
 for sample_dekutree). The mask is "game nearer than zoo": with missing geometry (terrain) it also hides that.
 
 **dekutree** (golden `work/zoo/goldens/scene_dekutree.png`, `8029e969aa320ee7`; 1655 instances, 204 models, load
-6 s, render + present x2 80 s; validation 0 errors on the first 300 instances):
+2.3 s, render + present x2 0.25 s; validation 0 errors):
 - Geometry and camera line up with the game frame (walls, cliffs, the Deku emblem, the spider-web disc rim).
 - **Almost black** (masked mean |diff| 31.5; zoo 1-3 / 255): the room is lit by the ambient probe, which the zoo does not
   produce. The game has env 0x220/0x224 = 1, 0x440/0x444 = 1 (the probe SH ambient on, the diffuse cube off), cube LOD

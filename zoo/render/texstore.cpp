@@ -2,8 +2,10 @@
 #include "texstore.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <thread>
 
 #include <zstd.h>
 
@@ -140,26 +142,44 @@ bool TexStore::read(uint32_t rec, std::vector<uint8_t>& out) const {
     const Reader idx(idx_.data(), idx_.size());
     const Rec r = rec_at(idx.at(off_[1], 128, rec));
     out.assign(r.raw, 0);
-    std::vector<uint8_t> z;
-    ZSTD_DCtx* dc = ZSTD_createDCtx();
-    bool ok = true;
-    for (uint32_t i = 0; i < r.fr_n && ok; i++) {
+    // (the frames read in order, then decompressed on several threads when there are a few: most of a map's texture
+    // bytes are in textures of 3 to 219 frames, and zstd was most of a map's load time)
+    struct Frame {
+        std::vector<uint8_t> z;
+        uint64_t raw_off;
+        uint32_t raw_size;
+    };
+    std::vector<Frame> frames(r.fr_n);
+    for (uint32_t i = 0; i < r.fr_n; i++) {
         // (frame record 32 bytes: u16 pack, pad, u32 compressed size, u64 offset in the pack, u64 offset and u32 size in
         // the texture's raw data)
         Reader f = idx.at(off_[3], 32, r.fr_first + i);
         const uint16_t pack = f.u16();
         f.u16();
         const uint32_t csize = f.u32();
-        const uint64_t off = f.u64(), raw_off = f.u64();
-        const uint32_t raw_size = f.u32();
+        const uint64_t off = f.u64();
+        Frame& fr = frames[i];
+        fr.raw_off = f.u64(), fr.raw_size = f.u32();
         FILE* pf = pack < packs_.size() ? (FILE*)packs_[pack] : nullptr;
-        z.resize(csize);
-        ok = pf && raw_off + raw_size <= r.raw && !fseeko(pf, (off_t)off, SEEK_SET) && std::fread(z.data(), 1, csize, pf) == csize;
-        if (!ok) break;
-        const size_t n = ZSTD_decompressDCtx(dc, out.data() + raw_off, raw_size, z.data(), csize);
-        ok = !ZSTD_isError(n) && n == raw_size;
+        fr.z.resize(csize);
+        if (!pf || fr.raw_off + fr.raw_size > r.raw || fseeko(pf, (off_t)off, SEEK_SET) || std::fread(fr.z.data(), 1, csize, pf) != csize) return false;
     }
-    ZSTD_freeDCtx(dc);
+    std::atomic<uint32_t> next{0};
+    std::atomic<bool> ok{true};
+    auto work = [&]() {
+        ZSTD_DCtx* dc = ZSTD_createDCtx();
+        for (uint32_t i; ok && (i = next++) < frames.size();) {
+            const Frame& fr = frames[i];
+            const size_t n = ZSTD_decompressDCtx(dc, out.data() + fr.raw_off, fr.raw_size, fr.z.data(), fr.z.size());
+            if (ZSTD_isError(n) || n != fr.raw_size) ok = false;
+        }
+        ZSTD_freeDCtx(dc);
+    };
+    const uint32_t threads = std::min<uint32_t>(std::max(1u, std::thread::hardware_concurrency()), std::min<uint32_t>(8, r.fr_n)) - 1;
+    std::vector<std::thread> pool;
+    for (uint32_t t = 0; t < threads; t++) pool.emplace_back(work);
+    work();
+    for (std::thread& t : pool) t.join();
     return ok;
 }
 

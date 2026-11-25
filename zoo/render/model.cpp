@@ -311,6 +311,29 @@ int upload_store_texture(Device& dev, Pool& pool, Assets& assets, const std::str
     return id;
 }
 
+const TextureCache::Entry& TextureCache::acquire(Device& dev, Pool& pool, Assets& assets, const std::string& stored) {
+    dev_ = &dev, pool_ = &pool;
+    auto [it, fresh] = entries_.try_emplace(stored);
+    Entry& e = it->second;
+    if (fresh) e.id = upload_store_texture(dev, pool, assets, stored, e.image, e.desc, e.why);
+    e.refs++;
+    return e;
+}
+
+void TextureCache::release(const std::string& stored) {
+    auto it = entries_.find(stored);
+    if (it == entries_.end() || --it->second.refs) return;
+    if (it->second.id >= 0) pool_->remove_image(it->second.id), dev_->free_image(it->second.image);
+    entries_.erase(it);
+}
+
+TextureCache::~TextureCache() {
+    if (!dev_) return;
+    vkDeviceWaitIdle(dev_->device);
+    for (auto& [n, e] : entries_)
+        if (e.id >= 0) pool_->remove_image(e.id), dev_->free_image(e.image);
+}
+
 int GpuModel::load_texture(Assets& assets, const std::string& tname, LoadStats& st) {
     Tex t;
     t.name = tname;
@@ -324,7 +347,11 @@ int GpuModel::load_texture(Assets& assets, const std::string& tname, LoadStats& 
             st.notes.push_back("texture " + tname + ": as " + stored + " (UnifyTex)");
         }
     std::string why;
-    t.id = upload_store_texture(*dev_, *pool_, assets, stored, t.image, t.desc, why);
+    if (textures) {
+        const TextureCache::Entry& e = textures->acquire(*dev_, *pool_, assets, stored);
+        t.id = e.id, t.desc = e.desc, why = e.why, t.stored = stored;
+    } else
+        t.id = upload_store_texture(*dev_, *pool_, assets, stored, t.image, t.desc, why);
     if (t.id < 0) {
         if (t.id == -2 || why == "not in the prepared store") {   // (counted with the missing ones: the sampler reads the neutral Gray2D)
             st.textures_missing++;
@@ -506,11 +533,19 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                     bad = "indices past the file";
                 } else {
                     uint32_t top = 0;
-                    for (uint32_t k = 0; k < mesh.index_count; k++) {
-                        uint32_t i = 0;
-                        std::memcpy(&i, file.data() + mesh.index_off + (uint64_t)k * isz, isz);
-                        top = std::max(top, i);
-                    }
+                    const uint8_t* ix = file.data() + mesh.index_off;
+                    if (isz == 2)
+                        for (uint32_t k = 0; k < mesh.index_count; k++) {
+                            uint16_t i;
+                            std::memcpy(&i, ix + 2 * (uint64_t)k, 2);
+                            top = std::max<uint32_t>(top, i);
+                        }
+                    else
+                        for (uint32_t k = 0; k < mesh.index_count; k++) {
+                            uint32_t i;
+                            std::memcpy(&i, ix + 4 * (uint64_t)k, 4);
+                            top = std::max(top, i);
+                        }
                     const uint64_t verts = std::max<uint64_t>(mesh.index_count ? (uint64_t)top + mesh.first_vertex + 1 : 0, vb.vertex_count);
                     for (const VertexFetch& f : d.fetch) {
                         if (!f.present || !verts) continue;
@@ -688,6 +723,11 @@ void GpuModel::unload() {
     if (!dev_) return;
     vkDeviceWaitIdle(dev_->device);
     for (Tex& t : textures_) {
+        if (!t.stored.empty()) {
+            textures->release(t.stored);
+            continue;
+        }
+        if (t.id < 0) continue;
         pool_->remove_image(t.id);
         dev_->free_image(t.image);
     }
