@@ -864,7 +864,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
     color_id_ = pool_.add_image(color_.image, t.color, 1, 1, {}, false);
     tonemapped_id_ = pool_.add_image(tonemapped_.image, t.tonemapped, 1, 1, {}, false);
     standin_id_ = pool_.add_storage_image(standin_.image, VK_FORMAT_R8G8B8A8_UNORM);
-    {   // (the post passes' sampler: linear, clamped (GUESS: the game's is not decoded); at texel centres it reads texels)
+    {   // (the post passes' sampler: linear, clamped (STOPGAP(post-sampler): the game's is not decoded); at texel centres it reads texels)
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         si.magFilter = si.minFilter = VK_FILTER_LINEAR, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -900,7 +900,7 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
          0x73320e720a317817ull, &post_tonemap_},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "texture", 0, 0, 0xf2f1fee734612e86ull,
          0x8a0f095aef5b62f2ull, &post_present_},
-        // (the bloom chain: post-chain.md 12-14, post_chain.json's code keys)
+        // (the bloom chain (pass_bloom_stage 0x8027e6c0): tools/dump/post_chain.json's code keys)
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_mask", 3, 3, 0x04667446f2bfe57eull,
          0x8b9e43edab6f1cd5ull, &post_bloom_[kBloomMask]},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_compose", 2, 2, 0x3234df86ca5d0099ull,
@@ -911,7 +911,7 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
          0xa9948d1f15c1e343ull, &post_bloom_[kBloomGaussY]},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_compose", 0, 0, 0x13f294975e00b2f4ull,
          0x1a856d5d3d408735ull, &post_bloom_[kBloomUp]},
-        // (the depth of field: post-chain.md 8-9)
+        // (the depth of field (pass_dof_stage 0x8027f550))
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "dof_mipmap", 1, 1, 0xfd4febf700693c7full,
          0xf587b7b6cdfc5d46ull, &post_dof_[kDofMipmap]},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "dof_final", 208, 208, 0x036a3d0d20a05a28ull,
@@ -988,7 +988,7 @@ bool Renderer::load_cube(Assets& assets, std::string& error) {
     {
         const Sharcb::ProgramEntry* p = common->program("cubemap_mipmap");
         if (!p) return error = "agl_common.sharcb: no cubemap_mipmap", false;
-        // (the variation: options in order, the last varying fastest (sharcb.md); USE_CUBEARRAY "0", every other option its first value)
+        // (the variation: options in order, the last varying fastest (the sharcb's variation table); USE_CUBEARRAY "0", every other option its first value)
         uint32_t var = 0, stride = 1;
         bool found = false;
         for (size_t i = p->options.size(); i-- > 0;) {
@@ -1330,7 +1330,7 @@ bool Renderer::load_ssao(Assets& assets, std::string& error) {
 bool Renderer::load_smaa(Assets& assets, std::string& error) {
     // (agl_ndsr_vr.pck, an NDSR (tools/shadercensus/seed.py ndsr_programs): u32 +0x0c the item count, from +0x14 each item
     // {u32 offset, u32 bytes << 4 | type}; type 6 a compute control section, the item after it (7) its code; type 11 the
-    // area texture's header, type 12 its texels (post-chain.md 16))
+    // area texture's header, type 12 its texels)
     std::vector<uint8_t> pck;
     if (!assets.sarc_member("Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_ndsr_vr.pck", pck, error)) return false;
     auto u32_at = [&](size_t off) {
@@ -1379,7 +1379,7 @@ bool Renderer::load_smaa(Assets& assets, std::string& error) {
         }
         if (!found) return error = "agl_ndsr_vr.pck: no SMAA program " + std::to_string(k), false;
     }
-    // (the layouts the bindings below write into: post-chain.md 16's slots must exist, the push words cover 0x74 bytes)
+    // (the layouts the bindings below write into: the captured SMAA slots must exist, the push words cover 0x74 bytes)
     const ComputeProgram &e = smaa_[kSmaaEdges], &w = smaa_[kSmaaWeights], &b = smaa_[kSmaaBlend];
     if (e.tex < 4 || e.img < 1 || e.ssbo < 10 || w.ubo < 11 || w.ssbo < 9 || w.tex < 7 || w.img < 2 || b.tex < 6 || b.img < 3 || e.push < 0x74 ||
         w.push < 0x74 || b.push < 0x74)
@@ -1709,7 +1709,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     std::vector<Item> items, water, xlu;
     // (an opaque draw that samples gsys_color_buffer (the water planes): drawn after the other opaque draws and the
     // half-size colour copy, as the game's water reads a colour the scene was already drawn into (its own: the previous
-    // frame's finished scene, post-chain.md). Drawn with the opaque ones, it read last frame's copy: two frames differed)
+    // frame's finished scene). Drawn with the opaque ones, it read last frame's copy: two frames differed)
     auto reads_colour = [](const Draw& d) {
         for (size_t j = 0; j < d.info.samplers.size() && j < d.model->samplers.size(); j++)
             if ((d.info.samplers[j][0] >= 0 || d.info.samplers[j][1] >= 0) && d.model->samplers[j] == "gsys_color_buffer") return true;
@@ -4125,7 +4125,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                 VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     };
-    // (SMAA's push constants (c0 + 0x10, post-chain.md 16, smaa_ndsr_blend_dispatch): the input, edges and weights sizes
+    // (SMAA's push constants (c0 + 0x10, smaa_ndsr_blend_dispatch 0x81503720): the input, edges and weights sizes
     // and their inverses, the UV clamp of the whole frame, the output's quantisation mask (B10G11R11, NVN 0x3f: {0xffff,
     // 0xffff, 0x1ffff, 0}), offset (0, 0), size - 1, sub-offset (0, 0), the edge list's capacity in u32)
     uint8_t smaa_push[0x74] = {};
@@ -4152,7 +4152,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
     };
     bool ok = dev.run([&](VkCommandBuffer cmd) {
         cb = cmd;
-        // (the depth of field, post-chain.md 8-9, before the bloom. Each pass's RegisterUBO (c3 of both stages) as
+        // (the depth of field, pass_dof_stage 0x8027f550, before the bloom. Each pass's RegisterUBO (c3 of both stages) as
         // blocks2_sage captured it (C, 1920x1080), the frame-size and camera members computed)
         if (tm.dof && post_dof_[kDofMipmap].vs.object && post_dof_[kDofFinal].vs.object) {
             const float W = (float)t_.width, H = (float)t_.height;
@@ -4173,7 +4173,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
             mb[1].textures = {{0, Pool::handle(color_id_, (uint32_t)clamp_sampler_)}};
             pass(dof_.image, dof_view_, post_dof_[kDofMipmap], mb, dof_.width, dof_.height);
             to_read(dof_.image);
-            // (dof_final: cParam0 +0x00 (0.75, 2^0.75, 5600, 0); +0x20 / +0x30 the quad's rows; cMulParam +0x40 and
+            // (dof_final: STOPGAP(dof-params): cParam0 +0x00 (0.75, 2^0.75, 5600, 0); +0x20 / +0x30 the quad's rows; cMulParam +0x40 and
             // cAddParam +0x50 (the far ramp: t = 0 at 550.75, 1 at 3006.75 view units); cNearFarParam +0x60 (1/n,
             // 1/n - 1/f, the triangle's z -0.9996448 (I: a constant), 0); cDepthParam +0x70 (-1, 1, 0, 0): the triangle
             // sits just beyond the near plane, the depth test (less-or-equal) passes everything drawn and the clear.
@@ -4232,7 +4232,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                     VK_ACCESS_2_TRANSFER_READ_BIT);
         }
-        // (the bloom chain, post-chain.md 12-14. One register file (RegisterUBO, c3 of every stage) as the game keeps it:
+        // (the bloom chain, pass_bloom_stage 0x8027e6c0. One register file (RegisterUBO, c3 of every stage) as the game keeps it:
         // each pass sets its own members, the rest keep earlier passes' values)
         const bool bloom = tm.bloom && post_bloom_[kBloomMask].vs.object;
         if (bloom) {
@@ -4251,7 +4251,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
                 to_read(bloom_[dst].image);
             };
             // (mask: the frame's scene colour into a quarter; cNearFarTexSize +0x40 (1 - n/f, 1/(f - n), 1/source size; n 0.1,
-            // f 25000 as captured); cLuminanceWeight +0x00 (Rec. 601, -BloomThreshold); cThresholdParam +0x10
+            // f 25000 as captured, STOPGAP(bloom-near-far)); cLuminanceWeight +0x00 (Rec. 601, -BloomThreshold); cThresholdParam +0x10
             // (BloomClampedLuminance, 0, BloomIntensity, the colour clamp 10000))
             set4(0x40, 0.999996f, 4.000016e-06f, 1.0f / t_.width, 1.0f / t_.height);
             set4(0x00, 0.2989117f, 0.5866104f, 0.1144779f, -tm.bloom_threshold);
@@ -4273,7 +4273,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
             for (int n = 3; n >= 1; n--) run(kBloomUp, n, n + 1, true);
         }
         // (the tonemap, hdr_compose: HdrComposeParam (cColorTransformRow0..2, cBaseParam: .x the vertex stage's z, .y the bloom
-        // exponent, .z k) at the fragment stage's c3 and the vertex stage's c4 (location 1, sharcb.md's reflection); cHDRImage
+        // exponent, .z k) at the fragment stage's c3 and the vertex stage's c4 (location 1, the sharcb's reflection); cHDRImage
         // at sampler location 0, cBloom at 1 (bloom level 1; black without the bloom))
         std::vector<uint8_t> param(64, 0);
         std::memcpy(param.data(), tm.m, sizeof tm.m);
@@ -4288,7 +4288,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
         barrier(cb, tonemapped_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-        // (SMAA's clears and edge pass (post-chain.md 16): edges and weights zeroed (pass_texture_clear), then 26fe0c70 over
+        // (SMAA's clears and edge pass (pass_smaa_edge 0x80271be0): edges and weights zeroed (pass_texture_clear), then 26fe0c70 over
         // 32x24-pixel tiles: t3 the tonemapped image (linear, clamped), i0 the edges, s8 the edge list, s9 the counter)
         if (smaa) {
             const VkClearColorValue zero_c{};

@@ -24,7 +24,7 @@ bool Bake::load(Device& dev, Pool& pool, Assets& assets, const std::string& base
     }
     std::sort(files.begin(), files.end());
     // (the sampler the game's records name: 258, linear and clamped (C: texdump2_sage's handle 0x102007bd); the mips
-    // filtered linearly (GUESS: the bake textures have one mip))
+    // filtered linearly (I: the bake textures have one mip, so the mip filter is not used))
     VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     si.magFilter = si.minFilter = VK_FILTER_LINEAR, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
     si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;

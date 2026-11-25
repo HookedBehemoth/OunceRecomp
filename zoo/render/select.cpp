@@ -24,7 +24,7 @@ void put(std::vector<uint32_t>& key, uint32_t word, const ShaderOption& o, uint3
     key[word] = (key[word] & ~o.mask) | ((c << o.shift) & o.mask);
 }
 
-/// The five static options gsys writes after the material's own (program-selection.md 3.2 step 3)
+/// The five static options gsys writes after the material's own (model_material_static_key_build 0x80451460)
 std::vector<std::pair<const char*, int>> gsys_static(const Material& m) {
     static const char* const mode_n[] = {"opaque", "mask", "translucent", "custom"};
     static const int mode_v[] = {0, 1, 2, 3};

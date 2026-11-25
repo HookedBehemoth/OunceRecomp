@@ -1,5 +1,5 @@
 // agl shader archives (.sharcb, "BAHS" version 11): programs, their option variations and each stage's binary. A port
-// of tools/dump/sharcb.py's reading (docs/graphics/sharcb.md); the reflection lists are not read (their headers are not
+// of tools/dump/sharcb.py's reading (loaded in game by shader_sharcb_load 0x80b65f00); the reflection lists are not read (their headers are not
 // established): the zoo binds these programs by the locations the notes give.
 #pragma once
 

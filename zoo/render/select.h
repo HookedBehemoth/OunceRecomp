@@ -1,5 +1,6 @@
 // Program selection: the shading model and program the game picks for (material, shape skin weight count, pass
-// slot). A port of tools/dump/program_select.py (docs/graphics/program-selection.md): the static key from the options'
+// slot). A port of tools/dump/program_select.py (g3d_material_shader_setup 0x81279cd0,
+// model_material_static_key_build 0x80451460, g3d_shader_program_update 0x814f1f50): the static key from the options'
 // defaults, the material's options and five gsys options from its render infos; the dynamic key from gsys_weight and
 // the slot's gsys_assign_type after the fallback chain; the sets "<model>_meshlet_*_override" before "<model>" as the
 // material's gsys_meshlet_override asks. The override sets' gsys_meshlet_* options are runtime data: left free.

@@ -54,7 +54,7 @@ struct PaletteScene {
     bool adaptation = false;           // (the palette adapts its exposure (ExposureBakeLightCorrect or ShadowCorrect != 0):
                                        // EV' = EV is then an approximation)
     float bloom_threshold = 0, bloom_intensity = 0, bloom_clamp = 0;   // (BloomThreshold, BloomIntensity,
-                                       // BloomClampedLuminance: the bloom mask's RegisterUBO, post-chain.md 12)
+                                       // BloomClampedLuminance: the bloom mask's RegisterUBO)
     // (the ambient probe's inputs (scene_env_procedural_update f_80494700 at 0x804982c4 / 0x804982cc): env 0x220 DirectionalLightBounceScale and 0x224 SkyLightBounceScale (I:
     // palette values 0xc / 0xd, named by value), env 0x460 CubeMapAmbientColor (I: value 0x79); sky_analyze's light block
     // (ambient.h): SkyLightAdhocScale (I: value 0x35), AfParam_attenuationForGrd / ForSky (I: 0x4f / 0x50), FogColor rgba (C))

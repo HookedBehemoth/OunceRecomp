@@ -682,7 +682,8 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 }
                 d.sampler_image[s] = texture(assets, mat.textures[idx], st);
                 // (a texture the zoo has not got: the engine's Gray2D, which a name in neither Tex nor UnifyTex most likely
-                // resolves to (I, texture-fallback.md 2); also for one the zoo could not upload)
+                // resolves to (I: g3d_res_bind_textures f_80380230 -> texres_request_retry_dummy f_831ded30; which branch a
+                // model load takes ([bindarg+0x1d]) is untraced, STOPGAP(missing-texture)); also for one the zoo could not upload)
                 if (d.sampler_image[s] < 0) d.sampler_neutral[s] = 1 + (int)Neutral::Gray;
                 if ((size_t)idx < mat.sampler_recs.size()) {
                     const VkSamplerCreateInfo sci = sampler_of(mat.sampler_recs[idx], dev);

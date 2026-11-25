@@ -59,7 +59,7 @@ struct DrawContext {
 
 /// The neutral textures the renderer holds (1x1; readable as 2D, 2D array, cube and 3D)
 /// (White (1,1,1,1) is the engine's White2D, Black (0,0,0,0) its Zero2D; BlackOpaque (0,0,0,1) Black2D; Gray (0.502, 0.502,
-/// 0.502, 1) Gray2D; WaterVolume the RGBA32F WaterVolumeDataDummy (50000, 50000, 0, 0); docs/graphics/texture-fallback.md)
+/// 0.502, 1) Gray2D; WaterVolume the RGBA32F WaterVolumeDataDummy (50000, 50000, 0, 0); the primitive textures gfx_system_init 0x831ddcc0 makes)
 enum class Neutral : uint8_t { White, Black, FlatNormal, Depth1, BlackOpaque, Gray, WaterVolume, Count };
 
 class SceneInputs {
@@ -143,7 +143,7 @@ public:
     /// The tonemap's scale before the tone curve and its bloom exponent (HdrComposeParam.cBaseParam .z k, .y p). STOPGAP(tonemap-kp):
     /// SageRoom's captured k = p = 1 (the Model shaders apply the exposure, not the tonemap)
     float exposure_k = 1, bloom_p = 1;
-    /// The bloom mask's parameters (post-chain.md 12): the palette's BloomThreshold, BloomIntensity, BloomClampedLuminance
+    /// The bloom mask's parameters (pass_bloom_stage 0x8027e6c0): the palette's BloomThreshold, BloomIntensity, BloomClampedLuminance
     float bloom_threshold = -0.4f, bloom_intensity = 0.15f, bloom_clamp = 10.0f;
     /// The exposure value EV (the palette's ExposureValue) and the adapted EV' (= EV: the zoo has no adaptation pass).
     /// exposure_env_set f_803e16a0: env 0x380 = 2^-EV, 0x384 = 2^-EV', 0x388 their ratio, 0x38c = EV'; the exposure record's

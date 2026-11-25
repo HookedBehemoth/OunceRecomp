@@ -236,7 +236,7 @@ void res_set_check(const Romfs& romfs, const std::vector<std::string>& set, cons
 using Src = Foliage::Src;
 using Bind = Foliage::Bind;
 /// A FoliageShader.sharcb compute program by name and option values (the variation: mixed radix, the last option varying
-/// fastest (sharcb.md)), its code key checked
+/// fastest, as the sharcb's variation table counts), its code key checked
 bool load_foliage_compute(Device& dev, Pool& pool, Assets& assets, const char* program, const std::vector<std::pair<std::string, std::string>>& opts,
                           uint64_t key, ComputeProgram& out, std::string& error) {
     const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "FoliageShader.sharcb", error);

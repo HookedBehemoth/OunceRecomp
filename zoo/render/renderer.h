@@ -42,15 +42,15 @@ struct Tonemap {
     float m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
     float p = 1, k = 1;
     bool standin = false;   // (also run the stand-in, shaders/tonemap.comp, and compare: the zoo's --standin)
-    // (the bloom chain before it (post-chain.md 12-14): off, cBloom reads black (the zoo's --no-bloom); the palette's
+    // (the bloom chain before it (pass_bloom_stage 0x8027e6c0): off, cBloom reads black (the zoo's --no-bloom); the palette's
     // BloomThreshold, BloomIntensity, BloomClampedLuminance (defaults: SageRoom's))
     bool bloom = true;
     float bloom_threshold = -0.4f, bloom_intensity = 0.15f, bloom_clamp = 10.0f;
-    // (the depth of field before the bloom (post-chain.md 8-9, agl_technique_pfx dof_mipmap var 1 and dof_final var 208):
+    // (the depth of field before the bloom (pass_dof_stage 0x8027f550, agl_technique_pfx dof_mipmap var 1 and dof_final var 208):
     // off: the zoo's --no-dof; the camera's near and far planes (its cNearFarParam: the depth to a view distance))
     bool dof = true;
     float dof_near = 0.1f, dof_far = 25000.0f;
-    // (SMAA after the tonemap (post-chain.md 16: agl_ndsr_vr.pck's three computes, edges, blend weights, neighbourhood)
+    // (SMAA after the tonemap (pass_smaa 0x80270da0: agl_ndsr_vr.pck's three computes, edges, blend weights, neighbourhood)
     // into the B10G11R11 output the present copy reads; off: the copy reads the tonemap's target (the zoo's --no-smaa))
     bool smaa = true;
 };
@@ -179,10 +179,10 @@ private:
     VkQueryPool query_ = VK_NULL_HANDLE;
     VkShaderEXT tonemap_ = VK_NULL_HANDLE;   // (the stand-in)
     Program post_tonemap_, post_present_;
-    // (the bloom chain, post-chain.md 12-14: agl_technique_pfx's bloom_mask var 3, bloom_compose var 2 (reduce),
+    // (the bloom chain, pass_bloom_stage 0x8027e6c0: agl_technique_pfx's bloom_mask var 3, bloom_compose var 2 (reduce),
     // bloom_gaussian var 0 / 1 (x / y), bloom_compose var 0 (upsample); its targets B10G11R11 as the game's: [0] the mask
     // at a quarter of the frame, [1..4] the levels (each half the one before), [5..8] the Gaussian's ping images)
-    // (the depth of field, post-chain.md 8-9: dof_mipmap var 1 (the scene colour box-filtered into dof_, half size,
+    // (the depth of field, pass_dof_stage 0x8027f550: dof_mipmap var 1 (the scene colour box-filtered into dof_, half size,
     // B10G11R11 like the game's) and dof_final var 208 (dof_ blended back over the scene colour by view distance, with
     // the scene depth as a read-only attachment and sampled (depth_id_), both in GENERAL))
     enum { kDofMipmap, kDofFinal, kDofPrograms };
@@ -197,7 +197,7 @@ private:
     VkImageView bloom_view_[kBloomImages] = {};
     int bloom_id_[kBloomImages] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
     int color_id_ = -1, tonemapped_id_ = -1, standin_id_ = -1, clamp_sampler_ = 0;
-    // (SMAA, post-chain.md 16: the three compute programs; edges (W/4 x H/4 RG16_UINT, i0 / t4), blend weights (W x H
+    // (SMAA, pass_smaa 0x80270da0: the three compute programs; edges (W/4 x H/4 RG16_UINT, i0 / t4), blend weights (W x H
     // R32_UINT storage, i1, read as RGBA8 at t5), the output #649 (B10G11R11, i2); the area texture (192x128 RG8, t6);
     // s8 the edge list (W*H/8 u32, rounded to whole window granules) and s9 = u10 the counter and the weight pass's
     // grid {count, groups_x, 1, 1} (host-visible: checked on the CPU before the weight pass); each with its guest range)

@@ -18,7 +18,7 @@ namespace zoo {
 
 namespace {
 
-/// R = Rz Ry Rx (radians), then the scale per axis; the translation in the last column. (GUESS for rotations about more
+/// R = Rz Ry Rx (radians), then the scale per axis; the translation in the last column. (STOPGAP(euler-order) for rotations about more
 /// than one axis: the scenes so far rotate about y only, which the capture's shape blocks confirm: Ry(+45 deg) =
 /// [[c 0 s] [0 1 0] [-s 0 c]])
 void srt(const float s[3], const float r[3], const float t[3], float out[12]) {
@@ -477,7 +477,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 // (Presence {FlagName, IsNegation}: the actor exists while the flag is set (unset with IsNegation), e.g.
                 // HyruleField's drawbridge, Land_HrlField_DrawBridge_A_01 (down) without IsHyruleFieldBridgeClose and _A_02
                 // (up) with it. The flags: the description's `flags`, Sequence_IsChildhood from a _Child map's name, the rest
-                // unset (GUESS: a new save's, as the samples' newgame route; no flag values are captured))
+                // unset (STOPGAP(save-flags): a new save's, as the samples' newgame route; no flag values are captured))
                 if (const hr::BymlNode* pr = a.get("Presence")) {
                     const hr::BymlNode* f = pr->get("FlagName");
                     const hr::BymlNode* neg = pr->get("IsNegation");

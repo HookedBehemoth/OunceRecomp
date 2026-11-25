@@ -1,6 +1,6 @@
 // The blank scene (scene_inputs.h). Every offset comes from layouts.h (generated from tools/dump/block_layouts.json);
-// every value from the notes' "neutral values for a blank scene" and the environment's must-fill list. Values the
-// notes mark inferred, or leave open, are marked GUESS below.
+// each value the game's writer gives (named at its store), or a neutral or captured value tagged STOPGAP(<id>)
+// (docs/graphics/zoo-inputs.md lists the ids).
 #include "scene_inputs.h"
 
 #include <algorithm>
@@ -374,7 +374,7 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     put(out, ctx::frustum_depth__proj, m.proj, sizeof m.proj);
     put(out, ctx::frustum_depth__inv_proj, m.inv_proj, sizeof m.inv_proj);
     putf(out, ctx::frustum_depth__near_times_far, {n * fa});
-    // (m22's scalars after near and far (the AglDepthBufferExView layout, post-chain.md 7; the Sage Room capture's words
+    // (m22's scalars after near and far (the AglDepthBufferExView layout; the Sage Room capture's words
     // reproduce from n, f, the aspect and the fov): +0x08 aspect, +0x0c 1 - n/f, +0x18 f - n (mRange), +0x1c n/f, +0x20
     // 1 - n/f, +0x24 f/n - 1, +0x28 1/f (captured 4e-5 = 1/25000), +0x2c 1/(1 - n/f), +0x30 tan(fovx/2), +0x34
     // tan(fovy/2) (mTanFovyHalf), +0x38 fovy, +0x3c 1; +0x200 f, +0x204 -(f - n), +0x208 n, +0x20c 1/(1 - n/f), +0x210 -1,
@@ -540,7 +540,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__exp2_neg_ev, {ea});
     putf(out, env::procedural__exposure_ratio, {e / ea});
     putf(out, env::procedural__ev, {ev_adapted});
-    // (0x3c8..0x3d4: without the static depth shadow (GUESS) start far, scale 0; the mask's A is then white, and the
+    // (0x3c8..0x3d4: without the static depth shadow (STOPGAP(static-off-words)) start far, scale 0; the mask's A is then white, and the
     // A fade's words do not matter)
     putf(out, env::procedural__static_shadow_fade_start, {1e30f, 0, 1e30f, 0});
     if (shadows && static_on) {   // (the static depth shadow's words (scene_env_procedural_update f_80494700): the A fade 0x3c8 / 0x3cc; 0x3f0..0x404 the mask's)
@@ -728,7 +728,7 @@ bool palette_selftest(const Romfs& romfs, std::string& report) {
         }
     };
     for (int k = 0; k < 12; k++) check("tonemap M", 4 * k, ps.tonemap_m[k], layout::kSageRoomHdrComposeParam[k]);
-    // (the bloom mask's RegisterUBO as blocks2_sage captured it, post-chain.md 12: -w, x and z)
+    // (the bloom mask's RegisterUBO as blocks2_sage captured it: -w, x and z)
     check("bloom cLuminanceWeight.w", 0x0c, -ps.bloom_threshold, 0.4f);
     check("bloom cThresholdParam.x", 0x10, ps.bloom_clamp, 10.0f);
     check("bloom cThresholdParam.z", 0x18, ps.bloom_intensity, 0.15f);
