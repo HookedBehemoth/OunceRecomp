@@ -600,16 +600,19 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
 
             // (the material block, by the shading model's reflection)
             if (const int bi = d.model->block_index("gsys_material"); bi >= 0) d.material = material_block(d.model->blocks[bi], mat);
-            // (the alpha test's reference: render info gsys_alpha_test_value into gsys_alpha_test_ref_value, which the
-            // zprepass program compares the texel's alpha with (moss: 0.5, gequal; the block's default is 0, which kept
-            // every texel and drew the moss as solid triangles). Only for the foliage carriers so far: other models'
-            // goldens were recorded with the default (OPEN: the game fills it for every alpha-tested material, I))
-            if (mesh_programs)
+            // (the alpha test's reference: render info gsys_alpha_test_value into gsys_alpha_test_ref_value (+0x1b0), which
+            // the zprepass program compares the texel's alpha with (moss: 0.5, gequal; the block's default is 0, which kept
+            // every texel and drew the moss as solid triangles). For every material (slice 26, C: Kokiri's blockdump, all 162
+            // distinct game material blocks hold 0.5 there, and the 813 zoo draws matched to one of them by the other
+            // words agree; the render info is 0.5 in the materials read. Most materials already had 0.5 from their shader
+            // params; those without the param (the Kokiri NPCs' Mt_EyeShadow / Mt_Eye_Outer) had 0)
+            {
                 if (const int bi = d.model->block_index("gsys_material"); bi >= 0)
                     if (auto ri = mat.render_infos.find("gsys_alpha_test_value"); ri != mat.render_infos.end() && !ri->second.f.empty())
                         for (const BlockMember& bm : d.model->blocks[bi].members)
                             if (bm.name == "gsys_alpha_test_ref_value" && bm.offset >= 0 && (size_t)bm.offset + 4 <= d.material.size())
                                 std::memcpy(d.material.data() + bm.offset, &ri->second.f[0], 4);
+            }
 
             // (diagnostics: _u0's range as decoded, and through ns_tex_mtx0 as the material block holds it)
             if (const VertexFetch& u0 = d.fetch[8]; primary && u0.present && vb.vertex_count) {
