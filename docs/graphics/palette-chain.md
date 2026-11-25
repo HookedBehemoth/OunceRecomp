@@ -38,6 +38,9 @@ The getter's index is not the order of the field visitor (`scene_env_palette_fie
 | 0x00 | ExposureValue | C (bytes) |
 | 0x2e | WhiteBalanceTemperature | C (bytes) |
 | 0x2f | WhiteBalanceTint | C (bytes) |
+| 0x3b | SkySunColor + SkySunColorIntensity (BgDifColor + BgDifIntensity with SkySunColorNoUse), colour getter `f_803e3ca0` | C (code, sky.md "The files") |
+| 0x3c, 0x3d, 0x3e | SkyRParam_rayleigh_amplifier, SkyRParam_mie_symmetrical, SkyRParam_mie_amplifier (scalar getter `f_80478a60`, cases 60..62) | C (code) |
+| 0x6b..0x71 | SkyArbitraryColorHour0, Hour6, Hour12, ZenithA, ZenithB, ZenithC, ZenithD (colour getter) | C (code) |
 | 0x01-0x04 | ExposureShadowCorrect, ExposureBakeLightCorrect, ExposureBakeLightMinLuminance, ExposureBakeLightMaxLuminance | I: their roles in the code fit, and the visitor lists them in this order |
 
 ## 1. The tonemap colour matrix M (hdr_compose c3 +0x00..+0x2f)

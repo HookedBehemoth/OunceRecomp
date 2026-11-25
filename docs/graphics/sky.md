@@ -166,6 +166,69 @@ colour, ...) are its output; the per-word formulas are **not read yet** (the nex
 - **M6 `pass_sky_a` / `pass_sky_b`** contain no sky object, program or texture (two memcpys, a render-target set);
   the name was a guess of engine-frame.md. The 512² draw there is vfx (slice 30).
 
+## The files (slice 34)
+
+**The SkyParam** (C, code and files). The env set binds its EnvSetParam's `Sky` path to the binding at entry +0x388
+(`f_80a705e0` +0x2738 calls `f_80a75350`; the entries are 0x630 bytes, `f_80a6cc20`). The binding's apply,
+`sky_param_list_apply` (`f_80f04250`), copies all 48 fields of the reflected `agl__SkyParam` into the sky object's
+"sky" parameter list (made in `sky_lut_set_construct 0x80cfc060`). It matches each field by the crc32 of its snake_case
+name: `version` 0xbf1cd3c3, `ground_color` 0xfcbdae14, `flg` 0xa985bed0, `sun_color` 0x4db24624, and the rest. Its
+modes are: 0 copies everything; 1 compares, writes and notifies (vtable +0x48); 2 applies one hash.
+
+- `gsys/EnvSetParam/MainField` and `Dungeon` both name `Work/agl/SkyParam/MainField.agl__SkyParam.gyml`, which is the
+  romfs file `agl/SkyParam/MainField.agl__SkyParam.bgyml`. KokiriForest, HyruleField_Child and the others inherit it
+  through `$parent`. `NoSky` is named by ActorCapture, IconCapture, Title, UI and Viewer.
+- MainField's values that the capture checks:
+  - `StaticRayleighScatteringCoeff` (0.00411, 0.011275, 0.028364) and `StaticMieScatteringCoeff` 0.0018 equal the
+    atmosphere block (+0x5f0, +0x638);
+  - `DynamicModifySunColor` true equals the bake c3 +0x78 = 1 (the constructor's default is 0).
+- Other MainField values: `Flg` 100, `RadiusGround` 6360, `RadiusAtmosphere` 6420, `GroundColor` (0.5, 0.4, 0.3, 1).
+- **`ground_color` is open (U).**
+  - The capture's block +0x60 is (0, 0, 0, 1), while the file says (0.5, 0.4, 0.3, 1) and the constructor default is
+    (0.2, 0.2, 0.2, 0).
+  - `sky_atmosphere_block_write` reads +0xa48..+0xa54 raw. No other writer turned up: `scene_env_wm_apply` and the
+    procedural update don't write it, the hash 0xfcbdae14 appears only in the apply, the string only in the
+    constructor, and the romfs has `GroundColor` only in the hemisphere and sky files.
+  - The LUT bake's FS does not read it (reflection: no cGroundColor).
+
+**The skybin** (C, files and code).
+
+- `Env/GameScene.Nin_Ounce_NVN2.genvb.zs` is a zstd SARC. It holds:
+  - `gamescene.bgenv`, an AAMP v2 "genv" file. Its part list maps each EnvSetParam `Name` (Master_Field, KokiriForest,
+    SacredForestMeadow, HyruleField_Child, HyruleField_Adult, DeathMountainTrail_Adult, ZoraRiver, KakarikoVillage,
+    Dungeon) to the param `file` = `res/master_field.skybin`.
+  - The skybins themselves: `res/Master_Field.skybin` and `res/master_field.skybin`, byte-identical.
+- A skybin is 1212416 bytes with no header. It holds three RGBA16F textures' block-linear storage, one after the
+  other:
+  - 256x64 (131072 bytes), the object's +0x238;
+  - 256x32x16 3D (1048576 bytes), +0x330, the bake's cTexInscatter;
+  - 64x64 (32768 bytes), +0x428.
+
+  `sky_lut_scene_load 0x80845d80` and `sky_lut_copy` memcpy them (games/oot/patches/sky_lut.c).
+- The textures come from `sky_lut_textures_create` (`f_8093b0d0`; `f_8093b340`, `f_809e9140`) through
+  nvnTextureBuilder with no packaged layout, so the driver's automatic layout applies (runtime/nvn_layout.c):
+  - the 2D parts get block height 8 GOBs (tileH 3);
+  - the 3D part gets tileH 0 and tileD 4. The s30 log line "256x32x16 format 0x29 ... block height 0" confirms it.
+- Plausibility (not a fit): each part deswizzled with these blocks has the smallest mean neighbour step of the
+  candidate blocks. For example, 3D x/y/z steps are 0.034 / 0.022 / 0.029 with tileD 4, against 0.046 / 0.032 / 0.043
+  with tileD 3.
+
+**The palette values the sky reads** (C, code). `scene_env_wm_apply` 0x803dbac4..0x803dbbd4 calls `f_803e2380` (the
+palette colour getter's wrapper) for 0x3b and 0x6b..0x71:
+
+- 0x3b is `env_palette_color_get` (`f_803e3ca0`, vtable +0x48):
+  - normally `SkySunColor` (+0x204 rgb) and `SkySunColorIntensity` (+0x214);
+  - `BgDifColor` (+0x60) and `BgDifIntensity` (+0x70) when `SkySunColorNoUse` (+0x248) is set.
+  - It is stored at sky +0x6f0..+0x6f8, with +0x6fc = 1.0. **+0x718 = the intensity × wm +0x6bc (2^-EV')**
+    (0x803dbaf0, 0x803dbafc).
+- 0x6b..0x71 are `SkyArbitraryColorHour0`, `Hour6`, `Hour12`, `ZenithA`, `ZenithB`, `ZenithC` and `ZenithD`. They are
+  stored as float4 at +0x760, +0x788, +0x7b0, +0x7d8, +0x800, +0x828 and +0x850.
+- 0x3c..0x3e are `env_palette_value_get` (`f_80478a60`, vtable +0x38, switch cases 60..62): `SkyRParam_rayleigh_amplifier`
+  (+0x200), `SkyRParam_mie_symmetrical` (+0x1fc) and `SkyRParam_mie_amplifier` (+0x1f8).
+
+**The zoo** (zoo/render/sky.{h,cpp}): `load_sky_param` and `load_skybin` read and deswizzle these files. Nothing draws
+with them yet.
+
 ## What a zoo needs to draw the Kokiri sky
 
 - The two programs above (non-archive: the agl shader binaries, no reflection; the slots are as listed).
@@ -180,10 +243,11 @@ colour, ...) are its output; the per-word formulas are **not read yet** (the nex
 
 - (slice 33: the atmosphere block's writer and every word are traced above; the sky pass's target is the HDR colour
   at stage 0xc, before the opaque colour.)
-- The source of `static_rayleigh_scattering_coeff`, `static_mie_scattering_coeff` and `ground_color` (an agl parameter
-  file, U); the palette names of values 0x6b..0x71; the view block's per-word formulas (`sky_draw`).
-- The skybin: `res/Master_Field.skybin` in `Env/GameScene.Nin_Ounce_NVN2.genvb.zs` (a zstd SARC with the romfs
-  dictionary), three block-linear parts (games/oot/patches/sky_lut.c). The zoo does not read it yet.
+- (slice 34: the SkyParam file, the skybin and the palette indices are found, "The files" below.)
+- `ground_color`: the file says (0.5, 0.4, 0.3, 1), but the capture's atmosphere block +0x60 holds (0, 0, 0, 1) (U, "The
+  files"). The bake does not read it; only the sky draw's FS does (cGroundColor, c4 +0x60).
+- The view block's per-word formulas (`sky_draw`). The zoo does not bake the LUT or draw the sky yet (frame-passes.md
+  W5, M27e2).
 - Stars (`pass_stars 80663980`, stage 0x10, frame-passes.md M37b): they record only when `[[scene+0xc38]+0x700] == 1`
   (0x80663980). Neither s30 capture records a star draw (no call chain through `pass_stars`), and all four zoo samples
   are noon or indoor, so the zoo has nothing to draw yet; a night capture is needed to check them (slice 31).

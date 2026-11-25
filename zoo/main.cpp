@@ -37,6 +37,7 @@
 #include "render/palette.h"
 #include "render/renderer.h"
 #include "render/scene_inputs.h"
+#include "render/sky.h"
 #include "render/terrain.h"
 #include "render/foliage.h"
 #include "render/select.h"
@@ -1290,6 +1291,52 @@ int main(int argc, char** argv) {
                     sh[0][1], sh[0][2], sh[1][0], sh[1][1], sh[1][2], sh[2][0], sh[2][1], sh[2][2], sh[3][0], sh[3][1], sh[3][2], scene.cube_mean[0],
                     scene.cube_mean[1], scene.cube_mean[2], scene.cube_mean[3],
                     scene.cube_mean[3] != 0 ? "STOPGAP: the Sage Room capture's record" : "zeros: the zoo's cube is black");
+    }
+    if (!scene_name.empty()) {
+        // (the agl sky object's files, sky.md "The files": the SkyParam the scene's EnvSetParam names (its $parent chain), and
+        // the skybin the genv part list names for the EnvSetParam's Name. Read and checked here; the passes that use them
+        // (W5, M27e2) are not in the zoo yet)
+        const std::string& es = desc.proj_shadow_b.env_set;
+        hr::SkyParam sp;
+        hr::SkyLuts luts;
+        std::string why;
+        if (es.empty()) std::printf("zoo: sky: no EnvSetName for the map\n");
+        else if (!hr::load_sky_param(*assets.romfs, es, sp, why)) std::printf("zoo: sky: %s\n", why.c_str());
+        else {
+            std::printf("zoo: sky: %s -> %s: version %d flg %d, static rayleigh (%g, %g, %g) mie %g, ground (%g, %g, %g, %g), radii %g/%g, "
+                        "dynamic_modify_sun_color %d\n",
+                        sp.envset.c_str(), sp.file.c_str(), sp.version, sp.flg, sp.static_rayleigh_scattering_coeff[0], sp.static_rayleigh_scattering_coeff[1],
+                        sp.static_rayleigh_scattering_coeff[2], sp.static_mie_scattering_coeff, sp.ground_color[0], sp.ground_color[1], sp.ground_color[2],
+                        sp.ground_color[3], sp.radius_ground, sp.radius_atmosphere, (int)sp.dynamic_modify_sun_color);
+            if (!hr::load_skybin(*assets.romfs, sp.name, luts, why)) std::printf("zoo: sky: skybin: %s\n", why.c_str());
+            else {
+                // (each part's mean and its largest step between x neighbours over its mean step: a block-linear order read
+                // wrong shows as steps far larger than the rest)
+                for (int k = 0; k < 3; k++) {
+                    const std::vector<uint16_t>& p = luts.part[k];
+                    const auto half = [](uint16_t h) {
+                        const int e = (h >> 10) & 31, m = h & 1023;
+                        const float v = e == 0 ? std::ldexp((float)m, -24) : e == 31 ? (m ? NAN : INFINITY) : std::ldexp((float)(m | 1024), e - 25);
+                        return h & 0x8000 ? -v : v;
+                    };
+                    const uint32_t W = hr::SkyLuts::kW[k], rows = hr::SkyLuts::kH[k] * hr::SkyLuts::kD[k];
+                    double mean[4] = {}, step = 0, big = 0;
+                    for (uint32_t y = 0; y < rows; y++)
+                        for (uint32_t x = 0; x < W; x++)
+                            for (int c = 0; c < 4; c++) {
+                                const double v = half(p[4 * ((size_t)y * W + x) + c]);
+                                mean[c] += v / ((double)W * rows);
+                                if (x) {
+                                    const double d = std::fabs(v - half(p[4 * ((size_t)y * W + x - 1) + c]));
+                                    step += d, big = std::max(big, d);
+                                }
+                            }
+                    step /= (double)(W - 1) * rows * 4;
+                    std::printf("zoo: sky: %s part %d %ux%ux%u: mean (%.5g, %.5g, %.5g, %.5g), x step mean %.3g max %.3g\n", luts.file.c_str(), k, W,
+                                hr::SkyLuts::kH[k], hr::SkyLuts::kD[k], mean[0], mean[1], mean[2], mean[3], step, big);
+                }
+            }
+        }
     }
     if (!scene_name.empty()) {
         // (the camera: a sample's own (its [camera] table: the view the game frame was taken with), else the Sage Room

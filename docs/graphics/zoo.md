@@ -2189,3 +2189,18 @@ parameter list's offsets) extended.
 - the palette names of values 0x3b-0x3e and 0x6b-0x71 (matched by value only);
 - `sky_draw`'s view block (0xec bytes) word by word;
 - `pass_sky_a` / `pass_sky_b`.
+
+## Slice 34: the sky's files read (loaders only, no image change)
+
+- **`zoo/render/sky.{h,cpp}`** (new):
+  - `load_sky_param` follows the scene's EnvSetParam `Sky` path through `$parent` and reads the agl SkyParam bgyml (all
+    48 fields).
+  - `load_skybin` finds the EnvSetParam `Name`'s entry in `Env/GameScene.Nin_Ounce_NVN2.genvb.zs`'s `gamescene.bgenv`
+    (an AAMP genv file). It then deswizzles the named skybin's three RGBA16F parts, using the NVN automatic
+    block-linear layout (2D: block height 8 GOBs; 3D: block depth 16). Sources are in sky.md "The files".
+- `main.cpp` loads both for a scene and prints them. For kokiri_day: MainField SkyParam (static Rayleigh (0.00411,
+  0.011275, 0.028364), Mie 0.0018, ground (0.5, 0.4, 0.3, 1), radii 6360/6420), and `res/master_field.skybin`.
+- The bake, the GPU `sky_analyze` and the sky draw are not in the zoo yet. `load_capture_sky_lut` and the CPU
+  `sky_analyze` remain the stopgap.
+- Validation: `--validate --scene kokiri_day`, 0 errors. Kernel page faults were 16 before and after. No goldens were
+  re-recorded (none changed: no render path changed).
