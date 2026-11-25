@@ -6,7 +6,7 @@ with the programs of `Shader/TerrainGround...bfsha`. This page specifies the fil
 them, the draws and their blocks, so that the zoo can draw the terrain from the game's files with the game's programs.
 
 Evidence marks: **C** = confirmed (byte-exact against a capture, or read in code/IR); **I** = inferred.
-Captures used: `work/oot/runs/sample_kokiri_day` (main), `sample_hyrulefield_child`, `sample_kakariko_child`
+Captures used: `work/oot/runs/sample_kokiri_day` (main), `terrain_mesh_kokiri` (the same overlay, with the mesh bytes), `sample_hyrulefield_child`, `sample_kakariko_child`
 (spot checks). Tools: `tools/dump/tera.py` (tscb and tile reader, the tile deswizzle), `drawseq.py`,
 `blk.py`, `hstex.py`.
 
@@ -150,12 +150,26 @@ texture (9 mips) when the tile loads. That is not in the dumped frame: the progr
 h00 = texelFetch-like sample at (0,0), h10 at offset (1,0), h01 at (0,1), h11 at (1,1)      // cTexHeight, LOD 0
 nx  = (h00 - h10) + (h01 - h11)
 ny  = (h00 - h01) + (h10 - h11)
-k   = 2 * cTextureInfo.z                                     // c3[0x48]; value not captured (I: texel size / max height)
+k   = 2 * cTextureInfo.z                                     // c3[0x48]
 out.rg = normalize(nx, ny, k).xy * 0.5 + 0.5;  out.ba = 0
 ```
 
-The terrain FS decodes it as `n.xy = rg * 2.007874 - 1` and `n.z = sqrt(1 - x² - y²)`. The mips come from
-`gen_mipmap_*` (I). The zoo can compute the same from the height.
+**The constant and the edges.** These are fitted against the 5 captured normal maps of sample_kokiri_day, each against
+its own height tile. The pairs, taken from the draws' bindings, are height image #1850/1915/1927/1879/1887 with normal
+#1903/1954/1955/1905/1906.
+- `k = 1/1040` (`cTextureInfo.z = 1/2080`; I for the meaning). With that k, every texel of mip 0 is within 1 of the
+  capture, and 77-86 % are exact.
+- The best k per tile is 0.000962-0.000963, the same for tiles of area levels 3-5. So k does not depend on the area's
+  size; the FS rescales instead (section 5).
+- The heights are the stored `h / max_height` values (0..1), not metres.
+- The samples **clamp to the edge**: column and row 259 use h10 = h00 (or h01 = h00). Wrapping gives no match.
+
+**Mips (C, ±1):** mip L is one bilinear sample of mip L-1 at each texel's centre, clamped. For even sizes that is the
+2x2 average. For mip 3 (65 → 32 texels) it is the bilinear sample at `(i + 0.5) * 65/32 - 0.5`; a 2x2 box does not
+match there. The mips are made from the normals, not from the height.
+
+The terrain FS decodes it as `n.xy = rg * 2.007874 - 1` and `n.z = sqrt(1 - x² - y²)`. The zoo can compute the same
+from the height.
 
 ## 5. The draws (C: sample_kokiri_day drawlog and blocks)
 
@@ -173,12 +187,52 @@ The terrain FS decodes it as `n.xy = rg * 2.007874 - 1` and `n.z = sqrt(1 - x² 
 
 - Shared options: dynamic depth shadow, shadow prepass, projection shadow, static depth shadow, fog, bake texture,
   probe, point light, wet, normal map.
-- `tera_render_hiatus_x/_y` draws have 190 indices. They are the seam strips between tiles of different levels (I).
-- Normal tiles have **2814 indices** (32-cell grid) or **702** (16-cell grid). Index type, topology and the vertex
-  and index bytes were not captured (open).
+- `tera_render_hiatus_x/_y` draws have 190 indices. They are seam strips (section "Mesh").
+- Normal tiles have **2814 indices** (32-cell grid) or **702** (16-cell grid). The mesh is in the next subsection.
 - Terrain is **not drawn into the sun-shadow cascades** in this capture (no terrain program on a 1600² target).
 - Other programs in the frame bind the terrain height (Model `e3be1a04bd43272f`, `7a8738f3a0e24533`,
   `0171304c649eeef2`). These are models that sample the ground (I); they are not terrain.
+
+### Mesh (C: byte-exact against `work/oot/runs/terrain_mesh_kokiri`, the bytes the draws read)
+
+The capture is sample_kokiri_day's overlay, run again with `debug.blockdump` writing the draws' indices ('I') and
+vertices ('V'); see section 8. The generator is `work/handover/tools/terrain_mesh.py` (`grid_vertices`, `grid_indices`,
+`hiatus`). It reproduces all four meshes byte for byte.
+
+The draw:
+- **Topology:** triangle strip (NVN primitive 5).
+- **Indices:** u16 (index type 1), with **primitive restart at 0xffff**. Two restarts join consecutive strips.
+- **Base instance:** log2 of the grid's cell count (5 for the 32 grid and the hiatus strips, 4 for the 16 grid). This
+  is the row of `gsys_user0` 0x11a0 that the VS reads (section "The vertex shader").
+- **Vertex:** one attribute, a0 RG32F at stride 8: the unit-square position (u, v) = (x/N, z/N).
+
+All the terrain meshes share one CPU-written buffer pair; `base_vertex` picks the mesh (Kokiri: 5864 for the 32 grid,
+5575 for the 16 grid, 12629 / 12563 for the hiatus strips).
+
+**Grid N (32 or 16): (N+1)² vertices (1089 / 289), 2814 / 702 indices.**
+- **Vertex order:** column bands. Band 0 holds columns x = 0..6 (7 columns). Each later band holds the next 6 columns
+  (7..12, 13..18, ...), and the last band takes what is left. Within a band, rows z = 0..N, row-major (x fastest).
+- **Index order:** the cells come in bands of 6 columns, b0 = 0, 6, 12, ..., with b1 = min(b0 + 6, N). For each band,
+  and for each cell row z = 0..N-1 in turn, one strip is
+  `(b0,z), (b0,z+1), (b0+1,z), (b0+1,z+1), ..., (b1,z), (b1,z+1)`, each vertex given by its index in the vertex order.
+  The strips are separated by `0xffff, 0xffff`.
+  - N = 32: 6 bands (5 x 6 cells + 1 x 2 cells), 192 strips. 2048 triangles cover the square once.
+  - Read with the strip's alternating order, every triangle has the same winding: clockwise seen from +y (negative
+    cross product in (x, z)).
+
+**Hiatus strips: 66 vertices, 190 indices (32 separate quads).**
+- Program `1aea2d8205bb6a0e` / `d8fb2215aaaa28fe` (option `hiatus_y`):
+  - vertices `(i/32, 0), (i/32, 1)` for i = 0..32;
+  - quad i is `2i+2, 2i, 2i+3, 2i+1`.
+- Program `3b09769bed11c369` / `413ef39aea7f63f6` (option `hiatus_x`):
+  - vertices `(0, i/32), (1, i/32)`;
+  - quad i is `2i, 2i+2, 2i+1, 2i+3`.
+- Each quad is followed by `0xffff, 0xffff`, except the last.
+- Their `gsys_user1` differs from a tile's:
+  - `+0x00/+0x04` is (length, 1) or (1, length);
+  - `+0x08/+0x0c` is the seam's start corner;
+  - `+0x58/+0x5c` holds two small integers, (2, 5), (3, 5), (2, 1) or (1, 0); not decoded.
+  - So a seam runs along one tile edge, 1 unit wide (I). How the hiatus VS uses the second coordinate is not read.
 
 ### Bindings (program 48; names from the reflection)
 
@@ -261,16 +315,63 @@ bake GI: 6 layers of tera_bake_gi at the bake_gi kind's uv, combined with the st
   the materials' normals (I).
 - The rest is the common gsys lighting (shadow prepass, bake ao/gi, probes, fog), as in the Model FS.
 
-## 6. LOD and tile selection (observed; the CPU code is not read)
+## 6. LOD and tile selection (a model that reproduces 4 captures; the CPU code is not read)
 
-- In the Kokiri frame (camera at (-33.9, 122.5, -69.2)), the colour pass draws level-6 tiles (15.625 m) around the
-  camera: LOD-0 program for the 4 nearest, LOD-1 for the others. Further out it draws level-5 (31.25 m) and level-4
-  (62.5 m) tiles, plus hiatus strips where the levels meet.
-- The levels and morph ranges follow `user0` 0x10a0.
-- The per-kind texture comes from the deepest area with a file of that kind (section 2). The height and material
-  tiles used were levels 3-5. The bake tiles were level 4.
-- Which LOD program a tile uses (`o_terrain_shader_lod` 0/1/2) and the culling/selection thresholds are open. The
-  source of the morph ranges (GameBancParam `EnableLODSetting`?) is open.
+**Ranges (C, the `user0` 0x10a0 values in all four captures):**
+- The render quadtree is regular. Its root is the scene's square: side `W = root_size * world_scale`, centred on the
+  origin. Level L has nodes of side `W / 2^L`.
+- **The leaves are 15.625 m.** The max level is `log2(W / 15.625)`: Kokiri 6, Kakariko 7, Hyrule Field 8. It is not
+  the area quadtree's depth; height areas stop at level 4 in Kokiri.
+- Range end: `end_L = 2.25 * W / 2^L` for L ≥ 1, and `end_0 = 4 * end_1` (Kokiri 4500, 1125, 562.5, ...; Hyrule
+  Field 18000, 4500, ...).
+- Morph start: `start_L = end_L * 14/17`. The row is
+  `(start, end, 1/(end - start), start/(end - start))`, so the last two words are `17/(3 end)` and `14/3`.
+- The source of 2.25 and 14/17 is not found. Neither constant is in the image as a float; it may be a parameter or an
+  `fmov`.
+
+**Selection (I; checked on terrain_mesh_kokiri, sample_hyrulefield_child, sample_hyrulefield_adult,
+sample_kakariko_child):** it is CDLOD's, with the node's box `[x0, x0+s] x [lo, hi] x [z0, z0+s]`. `lo..hi` is the
+height range (`* max_height`) of the deepest tscb area with a height file containing the node.
+
+```
+select(node, L):                                   # returns "handled"
+  if no height area contains node: return true     # (no terrain there; I)
+  if dist(camera, box) > end_L: return false       # the parent draws this quarter
+  if box outside the frustum: return true
+  if L == max or dist(camera, box) > end_{L+1}:
+      draw node whole: 32 grid, size s, level L; return true
+  for each child quarter c:
+      if not select(c, L + 1):
+          draw c with the 16 grid at level L (size s/2: the parent's cell size)
+  return true
+```
+
+- The distance is to the box. Horizontal and 3D give the same sets in all four captures; the camera was inside the
+  boxes' height ranges.
+- **Every non-seam tile the game drew is predicted:** position, size, level, and 32 vs 16 grid. Kokiri 18 of 18;
+  Hyrule Field child and adult all; Kakariko all of the main scene.
+- The model also predicts 19-30 tiles per frame that the game did not draw. They pass the box/frustum test (some are
+  mid-screen, 200-300 m out, behind the forest walls). Some other cull removes them: occlusion (the frame-start
+  256x144 occlusion pass has 58 query draws) or a test not modelled (I). For the zoo they only cost time, because
+  depth hides them.
+- **The LOD program** (`o_terrain_shader_lod`):
+  - LOD 0 (`c03eaa16b910a708`: blended soft edge, VS bake) for max-level tiles whose **centre** is within about
+    28.95 m horizontally. That is the leaf level's morph start (I). Observed: LOD 0 at ≤ 27.5 m, LOD 1 at ≥ 29.5 m in
+    all four captures. The distance to the box does not separate them: Kokiri LOD 1 at 19.5 m, Hyrule Field LOD 0 at
+    18.5 m.
+  - LOD 1 (`f4abe021f98f0e43`) for every other tile.
+  - LOD 2 only for the hiatus programs.
+  - The depth prepass draws the same tiles: `490bfe23af80e3a7` for the LOD-0 ones, `63a1a81067e91eec` for the others.
+- **Hiatus placement** is not modelled. Seams were drawn along edges between equal levels as well as unequal ones
+  (Kokiri: below the LOD-0 tiles at z = -62.5).
+- The per-kind texture comes from the deepest area with a file of that kind (section 2).
+- Tool: `work/handover/tools/terrain_select.py <run> <tscb> [3d|2d] [max level] [--near]`. It runs the model against a
+  capture: it lists the tiles only one side has, and the LOD-program check.
+
+**Kakariko has a second terrain:** at least 12 tiles at an offset origin (-32.409, 0.321), level 1 = 62.5 m (a root
+of 125 m). They are not in `KakarikoVillage_01.tscb`. The folder `TerrainArc/KakarikoVillage_02/` has 132 tile files
+(root area `0100000000`) but no .tscb. It is probably placed by an actor with a shared scene file, as in the Deku Tree
+(section 2).
 
 ## 7. Recipe for the zoo
 
@@ -279,11 +380,11 @@ bake GI: 6 layers of tera_bake_gi at the bake_gi kind's uv, combined with the st
    above (or upload the block-linear bytes as the console texture, which is what the game does). Make the 260²
    textures: height R32F, material RGBA8 x2, bake_ao BC5, bake_gi BC6H x6, custom RGBA8. Pick child or adult bake
    files.
-3. Make the normal map with section 4 (or `gen_normalmap`).
-4. Build the unit grid mesh, 32 and 16 cells; the exact index order is open, any 2-triangle-per-cell list works for a
-   first pass.
-5. Choose tiles: a CDLOD quadtree over the areas with the morph ranges of `user0` 0x10a0 (or use the captured tile
-   list for sample comparison).
+3. Make the normal map with section 4: k = 1/1040, edges clamped, mips by bilinear halving (or run `gen_normalmap`).
+4. Build the meshes of section 5 "Mesh": `terrain_mesh.py` `grid_vertices` / `grid_indices` (N = 32, 16) and `hiatus`.
+   Draw them as u16 triangle strips with primitive restart, and set the base instance to log2 N.
+5. Choose tiles with section 6's `select` from the root, and the LOD program by the centre distance. The model draws
+   a superset of the game's tiles (the game also culls some by occlusion).
 6. Fill `gsys_user0` (the material rows from the tscb, the LOD tables, max height, camera) and `gsys_user1` per tile
    (sections 5) and draw:
    - the depth prepass with program 54 (zonly) or terrain_zonly 2;
@@ -294,13 +395,20 @@ bake GI: 6 layers of tera_bake_gi at the bake_gi kind's uv, combined with the st
 
 ## 8. Open, and captures that would settle them
 
-- **Vertex and index buffers** of a terrain draw (2814 / 702 / 190 indices, the vertex count, the topology). Capture:
-  add the draw's index range and vertex buffer bytes to `debug.blockdump` for programs `c03eaa16b910a708` /
-  `f4abe021f98f0e43` (or log the topology and index type in the drawlog), then re-run `sample_kokiri_day`.
-- `gen_normalmap`'s `cTextureInfo` values and the mip generation. Capture: a drawlog window over a tile load (walk
-  into a new area during the capture), so the gen passes are in it.
-- The CPU tile selection, the LOD-program choice and the hiatus placement (code: the tera library around
-  f_80a320e0, which names the tile extensions).
+- Settled in slice 15: the mesh bytes (section 5 "Mesh"), gen_normalmap's constant and mips (section 4), and the
+  ranges, selection and LOD-program rule as a model (section 6).
+  - How the mesh capture was made: `debug.blockdump` now also writes each indexed draw's indices ('I', slot = the index
+    type; draws up to 64 KB of indices). It also writes the vertex range they reach ('V', slot = the stream; up to
+    256 KB). `debug.drawlog` logs `drawlog draw: prim .. itype .. ibuf .. first .. count .. base_vertex ..
+    base_instance .. instances` per direct draw (renderer/vk_draw.cpp, draw_emit).
+  - Run: `ounce run oot --headless --exclusive --seconds 40 --name terrain_mesh_kokiri --set
+    fs.overlay=$PWD/work/overlay/sample_kokiri_day --set debug.blockdump=1500 --set debug.drawlog=1500`.
+- Still open:
+  - the culling that removes the model's extra tiles: occlusion (I) or another test;
+  - the hiatus seams' placement, their user1 `+0x58/+0x5c` words, and their VS;
+  - the CPU code of the selection (the tera library around f_80a320e0; `terrain_streams_create` sets up a stream of
+    format 0x16 (RG32F) at stride 8 and one of format 0x12 at stride 4; where the CPU writes the meshes is not found). The source of 2.25 and 14/17.
+  - The meaning of `cTextureInfo.z = 1/2080`.
 - The CPU copy part of height/custom tiles (270,400 bytes, not linear texels).
 - `gsys_user0` 0x50-0x9f, the terrain material block c5, `TerrainSceneCategoryForBake`'s hash → adult/child,
   `KokiriForest_01_sub` and the Deku actors' use of `InsideTheDekuTree_B01.tscb`.
