@@ -55,6 +55,9 @@ struct Draw {
     bool depth_test = true, depth_write = true;
     VkCompareOp depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
     int depth[2] = {-1, -1};   // (an opaque draw's draws for the depth passes, GpuModel::depth_slots: in depth_draws; -1 none)
+    // (an alpha-tested (mask) draw: its zprepass draw in depth_draws, drawn just before it in the colour pass with colour
+    // writes off; this draw then tests EQUAL without writing (-1: not alpha-tested))
+    int mask_depth = -1;
 };
 
 struct LoadStats {

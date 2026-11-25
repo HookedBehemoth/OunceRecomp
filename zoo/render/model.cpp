@@ -713,6 +713,16 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 d.depth[k] = (int)depth_draws.size();
                 depth_draws.push_back(std::move(z));
             }
+        // (alpha test, gsys_alpha_test_enable: the game never calls nvnColorStateSetAlphaTest and the colour program has no
+        // discard; only the zprepass program kills (KILL). The game's colour draws test against the prepass's depth without
+        // writing (texdump: dt 1 dw 0); the compare is EQUAL (GUESS: LEQUAL would let the killed texels through). In the
+        // zoo the pair is drawn together in the colour pass: the zprepass draw (colour writes off), then the colour draw
+        // with EQUAL, no write)
+        if (slot == SLOT_MATERIAL && !d.translucent && mat.info_string("gsys_alpha_test_enable") == "true") {
+            int k = !depth_slots.empty() && depth_slots[0] == SLOT_ZPREPASS ? d.depth[0] : -1;
+            if (Draw z; k < 0 && build(SLOT_ZPREPASS, false, z)) k = (int)depth_draws.size(), depth_draws.push_back(std::move(z));
+            if (k >= 0) d.mask_depth = k, d.depth_write = false, d.depth_op = VK_COMPARE_OP_EQUAL;
+        }
         draws.push_back(std::move(d));
         st.draws++;
     }
