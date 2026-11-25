@@ -2638,3 +2638,41 @@ Goldens: kokiri_day (db5f028e6fba3db6, run 1), dekutree (b6e7f3aa572f4b16, run 3
 (8c6006777bce0685, run 2) re-recorded for the stones. Each is a measured run's final frame whose two-frame check passed.
 zoo_static is unchanged. The old set is goldens_slice43. Images: `work/zoo/out/canopy_<scene>.png` (before | after |
 game; only the stones change).
+
+## Slice 44: foliage Res sets and param ids traced; LowTree / Ornament unit blocks built and listed
+
+**Ids (C, foliage.md 3a).** Each foliage Res set's members are the Pack/Foliage.pack (SARC) entries that match the set's
+directory and bgyml suffix, in archive order: `vegetation_res_lists_load` 0x82c24db0 (filter 0x82c268c4..0x82c26984,
+stores 0x82c26aec / 0x82c2759c / 0x82c2804c / 0x82c28afc). A member's index is its id, so the
+`vegetation_shoot*_id_lookup` maps, the param blocks' record indices and the node-pool slots all use it. The ShootLeaf
+ids are 0..202 (the set; `vegetation_undergrowth_leaf_params` 0x80cb56e0), then 203..263 Default4Leaf (0x80cb4c40) and
+264..276 Default8Leaf (0x80cb4350); these are the head words [mgr+0x240/0x244/0x248] that
+`vegetation_shoot_param_pack` 0x80cb14e0 writes. Checked at load (`res_set_check`): the node-tree id of every captured
+UboShootLeafParam / UboShootBranchParam record equals the member's ResNodeTree index (195 + 75 agree, 0 differ).
+
+**LowTree / Ornament (in, list stage only).** `unit_block_build` builds the cull_task_block_fill (0x80cb2a40) block from
+`Foliage/Placement/Scene/<folder>/<banc>.<LowTree|Ornament>.flnt.zs`, with m5 = the kinds' set indices (ShootBranch set
+for LowTree, ShootLeaf set for Ornament; max(0, -1) for a missing name, none missing in the samples). Types 2 / 3 get
+their header, UboBindless gUnitGridPlacements entry and ceil(n / 32) subgroups. The draw list now fills their lists. Its
+unit branch stores 4-byte entries at list+0x40 and skips an index >= 0x1000 (IR 383a566958350efe lines 7246-7440), so a
+list uses at most 0x4040 of its 0xa040 bytes. Readback heads (instances / entries): Kokiri LowTree 1548, Ornament 2310;
+Deku 0 / 146; Hyrule Field 2780 / 427. Subgroups match all three captures (Kokiri 141 / 145, Deku 2 / 104, HF 134 /
+158). No mesh dispatch or draw reads these lists yet, so the image does not change. Option `FoliageOptions::units`.
+
+**Not done.** The record packing inside `vegetation_shoot_param_register` (0x40 / 0x90), f_80cabe50 (ShootBranch 0x30),
+f_80cae3f0 (0x4000), f_80caf250 (0x6000) and the pool's ImpostorInfo slots (384..488). So the captured ShootLeaf /
+ShootBranch / 0xa280 / 0x4000 / 0x6000 / pool stopgaps stay. Also open: the impostor dispatches (not in
+vegetation_mesh_placement), their VFC 0 keys and the impostor draws (foliage.md 10.8).
+
+**Numbers** (3 runs each, --validate, 0 validation errors, kernel page faults 16 before and after; before = goldens_slice44):
+
+| Sample | all | masked | within 8 (masked) | vs old golden |
+|---|---|---|---|---|
+| kokiri_day | 16.8 -> 16.8 | 15.2 -> 15.2 | 33.7% -> 33.7% | 1-3 px (leaf tie) |
+| hyrulefield_child | 21.2 -> 21.2 | 18.8 -> 18.8 | 14.0% -> 14.0% | 1-26 px (plant flip, up to 89) |
+| dekutree | 9.0 -> 9.0 | 8.4 -> 8.4 | 49.2% -> 49.2% | 1 px |
+| zoo_static | 6.5 / 5.4 (regions) | | | 1-2 px |
+
+The two-frame check failed in most runs (the known foliage / atomics ties); it was left alone. Goldens are not
+re-recorded: the output is the old goldens' within the known tie pixels. Images: `work/zoo/out/canopy2_<scene>.png`
+(before | after | game; identical but for ties).

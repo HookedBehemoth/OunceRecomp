@@ -105,12 +105,51 @@ Check on the Kokiri LowTree file: 0x20 + 15 x 0x100 + 4502 x 64 + 4502 x 4 + 716
 size. The impostor reads a record's kind as the low 16 bits of its word +0x30 and its param id as m5[kind]. The m5 ids
 come from `vegetation_shootbranch_id_lookup` (0x80cb2560, map at mgr+0x820; LowTree) and
 `vegetation_shootleaf_id_lookup` (0x80cb20c0, mgr+0x880; Ornament), mgr = `[[g_84c9f2c8]]+0x120`: hash maps of
-{hash(name), id}. The ids are given in registration order by an atomic counter in `vegetation_shoot_param_register`
-(0x80cb5d30), called from f_80cb4c40 / f_80cb4350, which walk the arrays at mgr+0xae8 / mgr+0xb18. These are called
-under `vegetation_shoot_param_pack` (0x80cb14e0), which then writes counts into the blocks at mgr+0x130 (ShootLeaf)
-and mgr+0x1b8 (the 0xa280 block): the place to look for the writers the slice 42 notes looked for. What fills mgr+0xae8 / +0xb18, and so the id order, is not traced (`re field`
-gives only f_80c13be0). No capture holds a unit block (only the 0x40 headers), so the ids cannot be checked either:
-**gap 10.8**.
+{hash(name), id}; a name not in the map gives -1, stored as 0 (section 3a). Kokiri (slice 44, the zoo's notes): LowTree
+ids 21, 60, 29, 14, 45, 74, 17, 39, 72, 30, 5, 22, 69, 63, 70; Ornament 129, 5, 45, 189, 197, 71, 16, 38, 191, 46, 64,
+86; every kind's name is in its set. No capture holds a unit block (only the 0x40 headers), so the blocks are checked
+by the file sizes and the set order by the captured param blocks (3a).
+
+### 3a. The Res sets and the param ids (C, slice 44)
+
+The manager (constructor `vegetation_manager_ctor` 0x80ecc2f0) holds one 0x60-byte set per Res type: +0 the map
+entries {hash, value}, +8 count, +0xc capacity, +0x10 / +0x18 a u32 array, +0x20 / +0x28 count and handles, +0x40.. the
+gyml / bgyml suffixes and the directory. ShootBranch at mgr+0x820, ShootLeaf +0x880, Flower +0x8e0,
+NodeTreeShootBranch +0x940, NodeTreeShootLeaf +0x9a0, and two ShapeParamExtra sets at +0xa00 / +0xa60; texture sets at
++0x6a0..+0x7e0; list objects (0x30) at +0xac0 (Default4Leaf: count +0xae0, entries +0xae8), +0xaf0 (Default8Leaf: +0xb10
+/ +0xb18), +0xb20, +0xb50, +0xb80, +0xbb0.
+
+`vegetation_res_lists_load` (0x82c24db0) fills each set from the foliage archive (the handle [[g_84c9f2c8]+0x178],
+Pack/Foliage.pack): it walks the archive's entries by index (count [x23+0x38], the name by vtable +0x40), keeps the
+names that start with the set's directory and end with its bgyml suffix (0x82c268c4..0x82c26984), allocates the arrays
+for that many, then inserts them in the same order (stores: NodeTreeShootBranch 0x82c26aec, NodeTreeShootLeaf
+0x82c2759c, ShootBranch 0x82c2804c, ShootLeaf 0x82c28afc). The map value is the member's index. **A member's id is its
+index in the archive's (SARC) entry order**, filtered by directory and suffix:
+
+| ids | source |
+|---|---|
+| ShootLeaf 0..202 | the 203 ResShootLeaf in pack order (`vegetation_undergrowth_leaf_params` 0x80cb56e0: [mgr+0x240] = 0, [mgr+0x244] = [mgr+0x888]) |
+| ShootLeaf 203..263 | Default4Leaf's 61 list entries in list order (`vegetation_default4leaf_params` 0x80cb4c40: [mgr+0x248] = [mgr+0x244] + [mgr+0xae0]) |
+| ShootLeaf 264..276 | Default8Leaf's 13 entries (`vegetation_default8leaf_params` 0x80cb4350) |
+| ShootBranch 0..75 | the 76 ResShootBranch in pack order (f_80cabe50, 0x30-byte records in the 0x1800 block at mgr+0xa8) |
+| node-tree pool slot i | ResNodeTreeShootLeaf member i; slot 256 + j: ResNodeTreeShootBranch member j |
+
+All ids are clamped to 0x11f by the packers. `vegetation_shoot_param_pack` (0x80cb14e0) calls f_80cabe50 then the
+three leaf packers, writes [mgr+0x240 / 0x244 / 0x248] (0, 203, 264 in every capture) into the heads of the
+UboShootLeafParam block (mgr+0x130: 0x80 id-offset table + 0x120 x 0x40) and of the 0xa280 block (mgr+0x1b8: 0x80 +
+0x120 x 0x90), flushes them and mgr+0x250 (the 0x4000 block: 0x80-byte records from the texture set mgr+0x6a0,
+f_80cae3f0), then calls the flower (f_80caf250, mgr+0x2d8, set +0x8e0), stone (f_80cb0340), f_80cadc10, turf
+(f_80cb0c40) and f_80cb3c40 packers. Each leaf record is packed by `vegetation_shoot_param_register` (0x80cb5d30, 4368
+instructions): a 0x40-byte param and a 0x90-byte record from the ResShootLeaf handle and its ShapeParamExtra (the
+0xa00 map keyed by the u32 at set+0x18[i]); its ldadds are handle refcounts, not an id counter.
+
+Check (zoo, slice 44, all three captures): reading each member's ResNodeTree and taking its index in the node-tree set
+gives the node-tree id byte of every captured record: ShootLeaf 195 agree, 0 differ (8 have no node tree in the set);
+ShootBranch 75 agree, 0 differ (1 without). The captured ShootLeaf, ShootBranch and 0x6000 blocks are byte-identical
+across Kokiri, Deku and Hyrule Field; the 0xa280 block differs in 388 bytes and the pool in about 1570 bytes.
+The node pool's slots 384..488 hold the ImpostorInfo files (Ornament from 384, LowTreeShootLeaf, LowTreeShootBranch:
+headers {2, 0, n, layers}, n x 0x100 names; 36 / 200, 64 / 396, 63 / 378) rearranged; the builder is in
+vegetation_res_lists_load around 0x82c2cc88..0x82c2cf50 and is not decoded.
 
 Subgroups (C, the draw list IR's ten type branches, all three captures): ceil(instances / 32) for the unit kinds,
 ceil(cells / 32) for the grid kinds. Kokiri LowTree 141 (4502), Ornament 145 (4618); Hyrule Field LowTree 134, Ornament
@@ -365,7 +404,9 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
 
 ## 10. Gaps
 
-1. The CPU packing of ShootLeaf / ShootBranch / Stone / Flower / leaf `gsys_user1|2` blocks from the Res* files.
+1. The CPU packing of ShootLeaf / ShootBranch / Flower / leaf `gsys_user1|2` blocks from the Res* files. (slice 44) The
+   ids, the block heads and the callers are traced (3a); the record packing inside `vegetation_shoot_param_register`
+   (0x40 / 0x90), f_80cabe50 (ShootBranch 0x30), f_80cae3f0 (0x4000) and f_80caf250 (0x6000) is not.
 2. The banc units (`gUnitBancPlacements[0..1]`: Land_ actors' leaves, "BancLeafMesh(LowTree|Ornament)"): built from the
    placed actors at load; layout and source not read.
 3. UboCtx beyond the fields in section 6 (wind, interaction spheres, LOD set selection docked vs handheld).
@@ -386,12 +427,18 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
    `murmur64a(name) mod 490 / 512` for the plain name or the file paths (tried). Where the ids are assigned is not
    found yet; vegetation_res_lists_load (12394 instructions) is too long for `re fn`, so it has to be read by its
    callees (f_82c04000 / f_82c04200 / f_82c04a00, the ubo_object_init / memcpy sites).
+   (slice 44) Done for the node trees: slot i = ResNodeTreeShootLeaf member i, 256 + j = ResNodeTreeShootBranch member
+   j, members in Pack/Foliage.pack order (3a). Open: the ImpostorInfo region (slots 384..488).
 8. (slice 43) The LowTree / Ornament unit blocks' m5 param ids (section 3): assigned in registration order by
    `vegetation_shoot_param_register`; the order of the arrays at mgr+0xae8 / +0xb18 it walks is not traced. Next:
    find the writer of those arrays (the res manager's ShootBranch / ShootLeaf resource lists, probably filled while
    vegetation_res_lists_load reads the Res*List files), then the impostor and leaf type 2 / 3 dispatches can run
    (chain order in section 7; variations: impostor VFC 0 LowTree 16 / shadow 20, Ornament 0 / shadow 4; leaf STEP 0
    type 3 var 24, STEP 1 type 2 var 48, STEP 1 type 3 var 56). The ShootBranch block (gsys_user3) is still captured.
+   (slice 44) Done: the ids are set indices in pack order (3a); the zoo builds both unit blocks and runs them through the
+   draw list (Kokiri heads: LowTree {1548, 1, 1, 1548}, Ornament {73, 1, 1, 2310}, within the 2048 / 0x1000 clamps).
+   Open: the impostor dispatches (not in vegetation_mesh_placement; probably cull_pass_calls_a / f_80583e70) and their
+   VFC 0 keys, the leaf type 2 / 3 dispatches, the impostor draws, and the pool's impostor slots.
 6. (slice 26) Moss in shade is near black because of the probe SH (I, strong). The mesh stage's Generic9 is the
    diffuse ambient: a Geomerics-style SH evaluation (0.162868, 0.2820948, env 0x384), multiplied by env 0x440. Its
    inputs are `gsys_user1` (the sky SH) and the probe SH through `gsys_user5`, a pointer table into the bkprb /

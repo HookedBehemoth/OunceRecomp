@@ -140,6 +140,98 @@ bool stone_params_build(const Romfs& romfs, std::vector<uint8_t>& out, std::stri
     }
     return true;
 }
+/// A foliage resource set's members in id order (C, slice 44; foliage.md 3a). The manager (constructor 0x80ecc2f0; mgr =
+/// [[g_84c9f2c8]]+0x120) holds one set of 0x60 bytes per Res type: a hash map {hash, index} (+0), the entries (+0x10 u32
+/// array, +0x20 count / +0x28 handles), the type's gyml / bgyml suffixes and directory (+0x40.. e.g. ShootBranch at mgr+0x820:
+/// "game__foliage__ResShootBranch.bgyml" +0x48, "Foliage/ResShootBranch" +0x50; ShootLeaf at mgr+0x880). vegetation_res_lists_load
+/// (0x82c24db0) fills each set from the archive of the foliage system's handle [[g_84c9f2c8]]+0x178: it walks the archive's
+/// entries by index (count [x23+0x38], name by vtable +0x40), keeps those whose name starts with the set's directory and
+/// ends with its bgyml suffix (0x82c268c4..0x82c26984), allocates the arrays for that many, then inserts them in the same
+/// order (the ShootBranch set at 0x82c2804c.., ShootLeaf 0x82c28afc..). A member's index is its id: the map value that
+/// vegetation_shootbranch_id_lookup / vegetation_shootleaf_id_lookup return, the record index of its param block, and for
+/// the node-tree sets the SsboNodeTree pool slot (leaf trees from 0, branch trees from 256). The archive is Pack/Foliage.pack
+/// (a SARC, entries in its own order). Checked: the 203 ResShootLeaf and 76 ResShootBranch members in this order give the
+/// node-tree ids of every record of the captured UboShootLeafParam / UboShootBranchParam (Kokiri, Deku, Hyrule Field)
+bool res_set(const Romfs& romfs, const std::string& dir, const std::string& suffix, std::vector<std::string>& out, std::string& why) {
+    std::vector<uint8_t> pack;
+    std::vector<SarcEntry> es;
+    if (!romfs.read("Pack/Foliage.pack.zs", pack, &why)) return why = "Pack/Foliage.pack.zs: " + why, false;
+    if (!sarc_entries(pack, es)) return why = "Pack/Foliage.pack.zs: not a SARC", false;
+    out.clear();
+    for (const SarcEntry& e : es)
+        if (e.name.rfind(dir, 0) == 0 && e.name.size() >= suffix.size() && e.name.compare(e.name.size() - suffix.size(), suffix.size(), suffix) == 0)
+            out.push_back(e.name);
+    return true;
+}
+/// A unit kind's GPU block from its file (C, cull_task_block_fill 0x80cb2a40 with cull_task_block_create 0x80c5da90;
+/// foliage.md 3): ten members of 1-word elements (the object's flag [obj+0x4b] bit 8), each at align4 of the running
+/// offset, the end aligned to 0x40. File: +0 k kinds, +4 n instances, +8 version (< 2: not loaded, 0x80cb2ae8), +0x10 b
+/// bytes, +0x14 s words, +0x20 k x 0x100 kind names (u8 length + "Work/Foliage/Res<ShootBranch|ShootLeaf>/<name>.gyml"),
+/// then n 0x40-byte records, n words, s words, b bytes. Members: m0 n, m1 1, m2 / m3 / m4 (4 words) not written, m5 0x200
+/// words: kind i's param id max(0, id) (bic at 0x80cb2c14; LowTree vegetation_shootbranch_id_lookup on mgr+0x820, Ornament
+/// vegetation_shootleaf_id_lookup on mgr+0x880: the member's index in `set`, -1 when absent), m6 the records, m7 the n
+/// words, m8 the s words (f_80cb30c0), m9 the b bytes
+bool unit_block_build(const std::vector<uint8_t>& f, const std::vector<std::string>& set, std::vector<uint8_t>& out, uint32_t& n_out,
+                      std::vector<std::string>& notes, const char* kind, std::string& why) {
+    auto u32 = [&](size_t o) { uint32_t v = 0; std::memcpy(&v, f.data() + o, 4); return v; };
+    if (f.size() < 0x20) return why = "shorter than its header", false;
+    const uint32_t k = u32(0), n = u32(4), ver = u32(8), b = u32(0x10), s = u32(0x14);
+    if (ver < 2) return why = "version " + std::to_string(ver) + " (< 2: the game does not load it)", false;
+    const uint64_t at_rec = 0x20 + 0x100ull * k, at_words = at_rec + 0x40ull * n, at_s = at_words + 4ull * n, at_b = at_s + 4ull * s;
+    if (at_b + b != f.size()) return why = "its sections do not add up to its size", false;
+    auto a4 = [](uint64_t w) { return (w + 3) / 4 * 4; };
+    const uint64_t m6 = 0x20 + 4 * 0x200, m7 = m6 + 0x40ull * n, m8 = m7 + 4 * a4(n), m9 = m8 + 4 * a4(std::max<uint32_t>(s, 1)),
+                   end = (m9 + 4 * a4((b + 3) / 4) + 0x3f) / 0x40 * 0x40;
+    out.assign(end, 0);
+    std::memcpy(out.data(), &n, 4);
+    const uint32_t one = 1;
+    std::memcpy(out.data() + 4, &one, 4);
+    std::string missing;
+    for (uint32_t i = 0; i < k && i < 0x200; i++) {   // (min(k - 1, 0x1ff) + 1 kinds, 0x80cb2be8)
+        const uint8_t len = f[0x20 + 0x100 * i];
+        const std::string name = work_rel(std::string((const char*)f.data() + 0x21 + 0x100 * i, len));
+        int id = -1;
+        for (size_t j = 0; j < set.size(); j++)
+            if (set[j] == name) id = (int)j;
+        if (id < 0) missing += " " + name;
+        const uint32_t v = (uint32_t)std::max(0, id);
+        std::memcpy(out.data() + 0x20 + 4 * i, &v, 4);
+    }
+    std::memcpy(out.data() + m6, f.data() + at_rec, 0x40ull * n);
+    std::memcpy(out.data() + m7, f.data() + at_words, 4ull * n);
+    std::memcpy(out.data() + m8, f.data() + at_s, 4ull * s);
+    std::memcpy(out.data() + m9, f.data() + at_b, b);
+    n_out = n;
+    char line[200];
+    std::snprintf(line, sizeof line, "%s: %u kinds, %u instances, block 0x%llx bytes (m6 0x%llx m7 0x%llx m8 0x%llx m9 0x%llx)", kind, k, n,
+                  (unsigned long long)end, (unsigned long long)m6, (unsigned long long)m7, (unsigned long long)m8, (unsigned long long)m9);
+    notes.push_back(line);
+    if (!missing.empty()) notes.push_back(std::string(kind) + ": kinds not in the set (id 0, as the game's max(0, -1)):" + missing);
+    return true;
+}
+/// The check of the set order against a captured param block: each member's ResNodeTree index (in the node-tree set)
+/// against the record's node_tree_id byte (record word 0, low byte; ShootLeaf records 0x40 bytes from +0x80, ShootBranch
+/// 0x30 bytes from +0)
+void res_set_check(const Romfs& romfs, const std::vector<std::string>& set, const std::vector<std::string>& trees, const std::vector<uint8_t>& block,
+                   uint32_t first, uint32_t stride, const char* what, std::vector<std::string>& notes) {
+    if (block.empty()) return;
+    uint32_t same = 0, other = 0, none = 0;
+    for (size_t i = 0; i < set.size() && first + stride * (i + 1) <= block.size(); i++) {
+        BymlNode r;
+        std::string why;
+        if (!read_byml(romfs, set[i], r, why)) { none++; continue; }
+        const BymlNode* nt = r.get("ResNodeTree");
+        int id = -1;
+        for (size_t j = 0; nt && j < trees.size(); j++)
+            if (trees[j] == work_rel(nt->str)) id = (int)j;
+        if (id < 0) none++;
+        else if (block[first + stride * i] == (uint8_t)id) same++;
+        else other++;
+    }
+    char line[200];
+    std::snprintf(line, sizeof line, "%s set order vs the capture's node-tree ids: %u agree, %u differ, %u without a node tree in the set", what, same, other, none);
+    notes.push_back(line);
+}
 using Src = Foliage::Src;
 using Bind = Foliage::Bind;
 /// A FoliageShader.sharcb compute program by name and option values (the variation: mixed radix, the last option varying
@@ -357,7 +449,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
 
     // (1. the placement kinds: the grid files of the banc's own scene (foliage_placement_file_load's path), types 4..8
     // (UboBindless gUnitGridPlacements order); which are wanted)
-    const bool want[kTypes] = {false, false, false, false, o.undergrowth4, false, o.moss, o.turf, o.stone};
+    const bool want[kTypes] = {false, false, o.units, o.units, o.undergrowth4, false, o.moss, o.turf, o.stone};
     auto read_grid = [&](int t, std::vector<uint8_t>& file) {
         const std::string rel = "Foliage/Placement/Scene/" + folder + "/" + banc + "." + banc + "." + kTypeName[t] + ".flnt.zs";
         std::string why;
@@ -393,6 +485,38 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     };
     bool on[kTypes] = {};
     std::vector<uint8_t> file_bytes[kTypes];
+    // (the unit kinds LowTree / Ornament (types 2 / 3): foliage_unit_placement_file_load (0x80c63b80) formats
+    // "Foliage/Placement/%s/%s.%s.flnt" (0x83e21963) with the scene folder, the banc and the kind (the table at 0x83f0ffe0);
+    // cull_task_block_fill builds their blocks with the param ids of the ShootBranch (LowTree) / ShootLeaf (Ornament) sets)
+    if (o.units) {
+        std::string why;
+        std::vector<std::string> branch, leaf, branch_trees, leaf_trees;
+        if (!res_set(*assets.romfs, "Foliage/ResShootBranch", "game__foliage__ResShootBranch.bgyml", branch, why) ||
+            !res_set(*assets.romfs, "Foliage/ResShootLeaf", "game__foliage__ResShootLeaf.bgyml", leaf, why) ||
+            !res_set(*assets.romfs, "Foliage/ResNodeTreeShootBranch", "game__foliage__ResNodeTreeShootBranch.bgyml", branch_trees, why) ||
+            !res_set(*assets.romfs, "Foliage/ResNodeTreeShootLeaf", "game__foliage__ResNodeTreeShootLeaf.bgyml", leaf_trees, why))
+            notes.push_back("LowTree / Ornament: not loaded: " + why);
+        else {
+            char line[160];
+            std::snprintf(line, sizeof line, "foliage sets (Pack/Foliage.pack order): ResShootBranch %zu, ResShootLeaf %zu, ResNodeTreeShootBranch %zu, ResNodeTreeShootLeaf %zu",
+                          branch.size(), leaf.size(), branch_trees.size(), leaf_trees.size());
+            notes.push_back(line);
+            res_set_check(*assets.romfs, leaf, leaf_trees, o.shoot_leaf, 0x80, 0x40, "ResShootLeaf", notes);
+            res_set_check(*assets.romfs, branch, branch_trees, o.shoot_branch, 0, 0x30, "ResShootBranch", notes);
+            for (int t = 2; t <= 3; t++) {
+                const std::string rel = "Foliage/Placement/Scene/" + folder + "/" + banc + "." + kTypeName[t] + ".flnt.zs";
+                std::vector<uint8_t> f;
+                if (!assets.romfs->read(rel, f, &why)) { notes.push_back(std::string(kTypeName[t]) + ": no placement file (" + rel + ")"); continue; }
+                uint32_t n = 0;
+                if (!unit_block_build(f, t == 2 ? branch : leaf, file_bytes[t], n, notes, kTypeName[t], why)) {
+                    notes.push_back(std::string(kTypeName[t]) + ": " + rel + ": " + why);
+                    continue;
+                }
+                files[t].cells = n, files[t].records = n, files[t].bytes = (uint32_t)file_bytes[t].size();
+                on[t] = true;
+            }
+        }
+    }
     for (int t = 4; t < kTypes; t++) {
         if (!want[t] || !read_grid(t, file_bytes[t])) continue;
         std::string why;
@@ -477,10 +601,10 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     // (a type left out by one of its carriers: its other kinds too)
     for (size_t i = kinds.size(); i-- > 0;)
         if (!on[kinds[i]->type]) kinds[i]->carrier.unload(), kinds.erase(kinds.begin() + (long)i);
-    if (kinds.empty()) return true;
+    if (kinds.empty() && !on[2] && !on[3]) return true;
 
-    // (4. the files: uploaded as is)
-    for (int t = 4; t < kTypes; t++) {
+    // (4. the files: uploaded as is (the unit kinds: their blocks))
+    for (int t = 2; t < kTypes; t++) {
         if (!on[t]) continue;
         File& f = files[t];
         if (!dev.make_buffer(granules(file_bytes[t].size()), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, f.buf)) return error = "foliage: no file buffer", false;
@@ -570,18 +694,20 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     fixed_guest = pool.map_storage(fixed);
     for (const Buf& b : bufs)
         if (!b.init.empty()) std::memcpy(fixed.map + b.off, b.init.data(), std::min<size_t>(b.init.size(), b.bytes));
-    for (int t = 4; t < kTypes; t++)   // (a header: the file's address)
+    for (int t = 2; t < kTypes; t++)   // (a header: the file's (the unit block's) address)
         if (on[t]) std::memcpy(fixed.map + header_at[t], &files[t].guest, 8);
     // (UboBindless, foliage.md 4: gUnitBancPlacements[0..3] headers, ForWrite[0..3], gUnitGridPlacements[0..5] (types 4..8, then
     // a sixth: 0), gDrawLists[0..8])
     bindless.assign(0x180, 0);
     for (int t = 0; t < 4; t++) put64(bindless, 0x00 + 16 * t, fixed_guest + header_at[t]);
+    for (int t = 2; t < 4; t++)
+        if (on[t]) put64(bindless, 0x40 + 16 * t, files[t].guest);
     for (int t = 4; t < kTypes; t++) put64(bindless, 0x80 + 16 * (t - 4), fixed_guest + header_at[t]);
     for (int t = 0; t < kTypes; t++) put64(bindless, 0xe0 + 16 * t, fixed_guest + list_at[t]);
-    // (cSubgroupsPerType: cumulative ends, ceil(cells / 32) a type (C: the Kokiri capture's 0, 0, 141, 286, 360, 360, 614,
-    // 652, 675, 675 are its files' cells / 32))
+    // (cSubgroupsPerType: cumulative ends, ceil(cells / 32) a type, ceil(instances / 32) a unit type (C: the Kokiri
+    // capture's 0, 0, 141, 286, 360, 360, 614, 652, 675, 675 are its files' cells / instances / 32))
     uint32_t sub[kTypes] = {};
-    for (int t = 4; t < kTypes; t++)
+    for (int t = 2; t < kTypes; t++)
         if (on[t]) sub[t] = (files[t].cells + 31) / 32;
     uint32_t sum = 0;
     for (int t = 0; t < kTypes; t++) subgroups_end[t] = sum += sub[t];

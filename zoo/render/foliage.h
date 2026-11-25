@@ -33,6 +33,8 @@ struct FoliageOptions {
     bool turf = true;           // (Turf: foliage_mesh_turf STEP 0 / STEP 1, then the turf4 / turf1 draws)
     bool undergrowth4 = true;   // (Undergrowth4: foliage_mesh_leaf STEP 0 / STEP 1 FOLIAGE_TYPE 0, then leaf / leaf_near / stalk / flower)
     bool stone = true;          // (Stone: task + mesh on the Stone draw list, like Moss; it casts (three cascades))
+    bool units = true;          // (LowTree / Ornament (types 2 / 3): their unit blocks (cull_task_block_fill) into the draw list; no
+                                //  mesh dispatch or draw reads their lists yet (foliage.md 10.8))
     /// STOPGAP: the blocks not yet derived from files (foliage.md 5, 6, 10), from a capture of the same map (zoo/captured.h
     /// load_captured_foliage): UboCtx (0x700), the draw list's u2 (0x4880, UboShootLeafParam) and u3 (0x1800,
     /// UboShootBranchParam), the moss parameters (gsys_user2, 0x4800); for Undergrowth4 the SsboNodeTree pool (0x8bfc0),
@@ -110,7 +112,7 @@ struct Foliage {
     };
     std::vector<std::unique_ptr<Kind>> kinds;
 
-    /// A placement kind's file (types 4..8): uploaded as is
+    /// A placement kind's file (types 4..8): uploaded as is; a unit kind's (types 2, 3) block built from its file
     struct File {
         Buffer buf;   // (padded to 64 KB granules with zeros)
         uint64_t guest = 0;
