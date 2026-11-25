@@ -105,3 +105,8 @@ The same in both captures and both sets.
 - The unknown words above. The sky program's IR has not been read: these programs have no archive reflection, so
   decompiling them needs the agl `.sharcb` path.
 - The sky pass's target and its order against the opaque jobs.
+- Stars (`pass_stars 80663980`, stage 0x10, frame-passes.md M37b): they record only when `[[scene+0xc38]+0x700] == 1`
+  (0x80663980). Neither s30 capture records a star draw (no call chain through `pass_stars`), and all four zoo samples
+  are noon or indoor, so the zoo has nothing to draw yet; a night capture is needed to check them (slice 31).
+- The sun occlusion (frame-passes.md M18, M37c; blocks-sky-exposure.md): `effect_sun_occlusion_cs` takes the minimum of
+  1000 × cReducedBuffer.a over 8x8 texels at the sun's screen point. Its result goes to the CPU only (reader U).

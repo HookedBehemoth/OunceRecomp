@@ -84,9 +84,10 @@ The zoo runs the same program with its own c3:
 | +0x10, +0x20 | the same float4 twice: `adapt * G[0xdb0]`, where `adapt` is the object's float4 at +0x3a8 and `G = [[g_84c9e740]]+0x1e8` the scene environment object (the same object whose +0xc98 is `diag_env.c`'s parameter object) |
 | +0x30-+0x90 | zeroed; then the GPU adds: `exposure_record_pass` (`sky_analyze`) the sky SH into +0x30..+0x6c, `env_cube_exposure_pass` (`cube_map_probe_analyze`) the env cube's mean into +0x80..+0x8c ([ambient-probe.md](ambient-probe.md)) |
 
-`adapt` comes from three moving averages of the GPU luminance sums. Their lengths come from
-`exposure_param_len_a/b/c`. The averaging into +0x3a8 is not decoded. `f_83485280` (labelled `exposure_compute`) is a
-4-instruction store, not the formula.
+`adapt` (+0x3a8) is **not** made from the averages (slice 31, C, code): `scene_env_wm_apply` (0x803dab2c-0x803dab58)
+stores the palette colour value 0x52 (`f_803e2380`) as `(r·a, g·a, b·a, 1)`. The palette field name of colour 0x52 is
+U. The averages feed EV' instead (below). `f_83485280` (labelled `exposure_compute`) is a 4-instruction store, not the
+formula.
 
 The zoo's tonemap does not read the record. Programs that do read it (the deferred composite, the luminance chain, the
 env cube) get a constant record from the zoo: +0x10 and +0x20 = `(k, k, k, k)` (I), the rest zero.
@@ -131,7 +132,50 @@ The formats were misread above. The pstats/manifest format column is a **VkForma
   - The matrix is written each frame by `f_831f25a0` from `scene_white_balance_update` (`f_80355d20`): UE4's white
     balance (Bradford to D65) of the palette's WhiteBalanceTemperature and WhiteBalanceTint, exact in both captures.
     See [palette-chain.md](palette-chain.md).
-- How +0x3a8 is computed from the averages.
+- (Settled in slice 31: +0x3a8 is the palette colour 0x52, not the averages; its field name is U.)
 - Which programs read the record's +0x10, and how.
 - The light-class type ids: not started. (c12/c15 are not sky blocks: they are the view's context and environment
   blocks, see [sky.md](sky.md).)
+
+## The exposure measurement (slice 31, C unless marked)
+
+Stage 8's dispatch (`f_80660190`, now `pass_sun_occlusion_clear`) is **not** exposure: it resets the sun occlusion word
+(frame-passes.md M18, M37c). Exposure is measured at stage 0xc (M27b) and settled on the CPU.
+
+**The GPU sums.** Each pass dispatches one group of 16x16 threads (s30 call sites `80661e74`, `80661ef4`, `80662098`,
+in that order). Thread i samples the screen at `uv = (((i + 0.5)/16)·2 - 1)·scale + offset` (·0.5 + 0.5), writes a
+16-byte record at buffer + 0x10 + 16·i, and atomically adds into the 16-byte header. The view depth is clamped to
+`[-c.far, 0]` after `c.near` is added (c = the pass's param block; IR of each program).
+
+| buffer (exposure object) | pass, program | per sample | header |
+|---|---|---|---|
+| C (+0x268) | `exposure_pass_sum_c`, `aba5e6af` | a 0/1 flag from three depth textures (c0+0x40/0x48/0x50) and the view depth | +0 += flag |
+| B (+0x1d8) | `exposure_pass_sum_b`, `435a0138` | the baked light at the depth position: the probe grid's SH (storage s2, the ProbeReference pointers, trilinear) × env 0x380, the record's sky SH (+0x40..) and env 0x50..0x58 × env 0x220, both × env 0x388 | +0..+8 += rgb, +0xc += 0.2989 r + 0.5866 g + 0.1144 b |
+| A (+0x30) | `exposure_pass_sum_a`, `59207944` | the sun shadow term at the depth position (cascade compare, c0+0x48, cascade data c3 +0x280..) | +0 += term |
+
+The sample windows in sample_kokiri_day (blockdump, param blocks u1/u2): A and B scale (0.5, 0.8), offset (0, -0.15),
+near 1, far 10; C scale (0.8, 0.8), far 12. `exposure_pass_sum_b` packs its block from the param struct
+`P = [[exposure+0x390]+0x150]` (+0x88, +0x8c, +0x80, +0x84, `f_80295000` = +0x78, +0x90; each with the `$parent`
+fallback through `f_831cde80`). P's file and field names are U, so the zoo cannot fill these blocks yet.
+
+**The CPU** (`exposure_light_readback`, each frame, on the buffers' current copies, then it zeroes the headers):
+- `A = 1 + exposure[+0x310] · (A.header[0] - 256)/256` (or `+0x380` when `+0x3a0` bit 3); avgA (+0x32c) = the mean of
+  the last `P+0x98` values (`exposure_param_len_a`). The writer of +0x310 is U.
+- `b = saturate((B.header[0xc]/256 - Min)/(Max - Min))` when Max (+0x30c) > Min (+0x308), else 0 (or `+0x388` when
+  bit 5); avgB (+0x34c) = the mean of the last `P+0x7c` values of `1 - b`. Skipped while `+0x3a4` bit 0 or 1 is set.
+- `C = C.header[0]/256` (or `+0x384`, bit 4); avgC (+0x36c) over `P+0x5c` frames. Its reader is U.
+- It then writes the record (+0x10, +0x20 = `+0x3a8 × scene+0xdb0`, the rest zero for the GPU to add into) and the
+  0x40 light block (+0x150).
+
+**EV'** (`scene_env_value_adjusted`, index 0xd, read in full): when `scene+0xe20` bit 1 is set it copies EV and
+palette values 1..4 into exposure +0x2f8, +0x300, +0x304, +0x308 (Min), +0x30c (Max), then
+- `+0x3a0` bit 2 set: `s = +0x378`;
+- else bit 1 clear: `s = EV`;
+- else `s = EV + value(1)·avgA + value(2)·avgB`;
+
+(NaN → 1), and returns `s + f_803e57d0(wm+0x448, 0x23)` (NaN → 1). Without bit 1 of `+0xe20`, `s = EV`.
+
+**The loop.** B's samples carry env 0x388 = 2^-EV / 2^-EV', so B depends on EV': the game settles over frames. To run
+it the zoo needs: P (window, depth range, lengths), +0x310, the palette names of value 1..4 (I), colour 0x52 and
+`f_803e57d0` 0x23, A's cascade inputs, and several frames per sample. None of these is traced yet, so the zoo keeps
+EV' = EV (slice 31: not changed).

@@ -107,7 +107,7 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | M7f | — vfx compute (1), `f_8007dcb0` | `gsys_vfx_compute` | | | | | C-code | out |
 | M8 | sun shadow, mode 0 | `pass_sun_shadow 80668fc0`, keys 1-4 | `[x21+0x168]+0x1e98` bit 0 clear and `+0x1eb8 == 0` | cascades | | | C-code | (see M17) |
 | M9 | reflection path | `f_8360b600` (`pass_reflection`), keys 5, 7-0xc, 0x10-0x12, `f_8360a1b0`, `f_836c3670` | `[x21+0x30f8] != 0` (branch at B28) | reflection_color/depth/blur, GBuffer | | | C-code (off in both captures) | missing |
-| M10 | compute 12x1, viewport, SET_RT `[view+0x520]`; stage 1 | `f_8067fe20` → `pass_compute_12x1 8067ffb0` | | | k3 `f78bce74` 18x1x1, `3237af3d` 20x1x1, `82a3a0b9` 1x1x1 (I) | every frame | I | missing |
+| M10 | compute 12x1, viewport, SET_RT `[view+0x520]`; stage 1 | `f_8067fe20` → `pass_compute_12x1 8067ffb0` | | | k3 `f78bce74` 18x1x1, `3237af3d` 20x1x1 (I; `82a3a0b9` is M18's, slice 31) | every frame | I | missing |
 | M11 | compute 242 | `pass_compute_242 80664d00` | `[x21+0x3b38] == 2` | | | | C-code | missing |
 | M12 | prepass skip test | `f_835b3870` | unless `[x21+0x2ef8]` bit 7 | | | | C-code | |
 | M13 | **depth prepass** | `pass_opaque 806685b0`: systex 4, key 5 | not (`[x0+8]+0x580 == 1` and view bit 4) | depth | jobs, LESS dw1 (s28: 241 draws) | every frame | C | in |
@@ -115,7 +115,7 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | M15 | occlusion grid dispatch | `job_occlusion_grid_dispatch` | unless `+0x1a8` bit 0 | | (see W3) | every frame | C | missing |
 | M16 | stage 4 (no-op); sun shadow mode 1 | `pass_sun_shadow` | `1e98` bit 0 set or `1eb8 == 1` | | | | C-code | |
 | M17 | barriers; WaitEvent d88 (async #242) | | `[x21+0x1b60]+0x5c0` and 54dc bit 6; `[x21+0x168]+0x6a0` | | | | C | |
-| M18 | stage 8: exposure dispatch | `f_80660190` (`[x21+0xb50]`, 1x1x1) | the prepass ran | | | every frame | I | partial (EV from the palette on the CPU) |
+| M18 | stage 8: sun occlusion clear (not exposure) | `pass_sun_occlusion_clear 80660190` (`[x21+0xb50]` = the sun occlusion object, `sun_occlusion_init 80ecdd80`) | the stage-8 hook runs (B59: `[x1+0x18] == 8`); one dispatch per item (`[obj+8]`) | writes Occlusion = (1000, 0, 0, 0) | `82a3a0b9` 1x1x1 (s30 bt `80660234`; IR: one `WriteStorage128`) | every frame | C | missing (only M37c and the CPU read the word) |
 | M19 | **linear depth grid** (NLD, half, quarter) | `pass_linear_depth_grid 8067d7a0` | the prepass ran | R32F 1920, 960, 480 | `cd9a8335` rt8, `f2ba477f` rt9, `a336b54d` rt10; grid `8df993dd`, `3018813b`, `fd958faa` (s30 chain: `pass_linear_depth` < `f_8067a5f0` < `f_8067c9a0` < `pass_linear_depth_grid`; half / quarter `pass_half_nld_max` < `f_80038030` < `f_8067a850`; grid `pass_occlusion_grid_gather` when `[[x0+8]+0x10e8] == 1` (0x8067d82c), read by the CPU cull `f_80365f00` only) | every frame | C | in (slice 30: the game's agl_common programs, full, half, quarter; the grid gather missing: CPU occlusion only) |
 | M20 | stage 9: compute list #243 | `pass_screen_space_shadow 80664830`, `f_8065e9a0`, `pass_ssao`, `pass_ssao_work`, `pass_ssao_chain 802a0590` (`[x21+0xc28]`); signal ea8 | runs when `[[x21+0x1b60]+0x580] == 1` and `[x24+0x4dc]` bit 4 (0x806612a8-0x806612c4); the SSAO chain when `[ssao+0x1e8] == 1` (0x802a0590) | SSAO | s30: only `pass_ssao_chain` records: `171c34b2`, `de8569e5`, `bf75a630`, `de8569e5`, `bf75a630`; the other four record nothing in either scene | every frame | C | in (slice 30: the game's five programs, read by the mask) |
 | M21 | stage 9: closest surface | `pass_closest_surface 80299510` (`pass_scene_pipeline+0x13c0`), helper `f_8029fef0`; wait cf8 | U (kokiri only) | 480x270 rt15-18 | kokiri: cube draws from a storage buffer, `3953931c`, `d7203064`, `ca79a158`, `ae130d43`, `405c39c8`, `ce21e1ec`, `b4bd5e51`, `3c40ed9a`; none in dekutree | | C (kokiri) | missing |
@@ -126,7 +126,7 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | M26 | `f_80656e30`; `f_836189c0` | | `[x21+0x168]+0x640` | | | | U | missing |
 | M27 | **stage 0xc: lighting block** | `pass_scene_pipeline` B154 | | | | every frame | C | |
 | M27a | — froxel fog (#244) | `f_802b22a0` | | froxel volume | `ee7764a6`, `735456b1`, `27ee9883`, `1e2fcee3` | every frame | C | in (879/881/882/889) |
-| M27b | — exposure sums, light visibility (#245) | `exposure_pass_sum_c/b/a`, `light_visibility_pass 80658660` (`[x21+0xba8]`) | | | `435a0138`, `612a27de` (I) | every frame | C | partial (no light list; exposure on the CPU) |
+| M27b | — exposure sums, light visibility (#245) | `exposure_pass_sum_c` (`80661e74`), `_b` (`80661ef4`), `_a` (`80662098`), `light_visibility_pass 80658660` (`80662124`) | | buffers C, B, A (0x1010 bytes: a 16-byte header of atomic sums, 256 16-byte records), the lights' counters | `aba5e6af`, `435a0138`, `59207944`, `6214a97b`, each 1x1x1 of 16x16 (s30 call chains; blocks-sky-exposure.md "The exposure measurement") | every frame | C | missing (the zoo sets EV' = EV and the record's tint to 2^-EV; the inputs that block the passes are listed there) |
 | M27c | — shadow prepass light buffer | `f_8065dca0` (`pass_shadow_prepass_light`) | `[x21+0xe37]` bit 3 | shadow_prepass_light_buffer(_temp, _half) | | every frame | C | missing |
 | M27d | — local light shadows: static, updatable, dynamic | `f_80663ac0` → `pass_local_shadow_static`, `pass_local_shadow_updatable 80663f00`, `pass_local_shadow 80255be0` | `[ba8]+0xc0d` bit 7 for the last | 256² depth atlas + 1920 mask box | s28 rt12-19 256x256 model draws / `a3823aaf` x4; none in kokiri (no local lights) | every frame | C | missing |
 | M27e | — depth reprojection, `f_802a5e20` | `pass_depth_buffer 8065c660`, `[x21+0xc98]` | | | | | C-code | missing |
@@ -147,8 +147,8 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | M36 | compute list end + submit | `f_80272ae0`, `f_802731c0` | | | | | C | |
 | M37 | **stage 0x10** | `pass_scene_pipeline` B4 | | | | every frame | C | |
 | M37a | — shading-rate palette | `[x21+0xc10]` | | | | | C-code | missing (VRS) |
-| M37b | — stars | `f_80663980` (`pass_stars`: StarCtx, StarFieldCtx) | | | `11663c87` (post-chain 1) | every frame | C | missing |
-| M37c | — sun occlusion | `pass_scene_dispatch 8065fa70` (`[x21+0xb50]`) + barrier | | | DISP `600f56f6` (I) | every frame | I | missing |
+| M37b | — stars | `pass_stars 80663980` (`[x21+0xc38]`: StarCtx, StarFieldCtx) | `[stars+0x700] == 1` | | `11663c87` (post-chain 1); no draw in either s30 capture (bt `80663...` absent, day / indoor) | night | C-code (off in all captures) | missing (nothing to draw in the four samples) |
+| M37c | — sun occlusion | barrier, `pass_scene_dispatch 8065fa70` (`[x21+0xb50]`, program "effect_sun_occlusion_cs": cReducedBuffer, cParameters, Occlusion; `sun_occlusion_program_bindings 80b693b0`) | `[x21+0xb50] != 0` | atomic min of 1000 x cReducedBuffer.a over 8x8 texels at the sun's screen point (cParameters.xy) into Occlusion | `600f56f6` 1x1x1 (s30 bt `8065fc80` < `80660604`); cReducedBuffer = the 960x540 RGBA16F #3615 that the fog composite M37d also reads; no GPU reader of Occlusion in the frame (CPU, reader U) | every frame | C | missing (its input is M27i's, missing; its output only reaches the CPU) |
 | M37d | — volume fog composite TYPE 2 | `f_802a7380` (`[x21+0xb80]`, the fog object) | | | rt45 `1c3387c4` (I) | every frame | I | in |
 | M37e | — `f_802ab030` (`[x21+0xbd8]`) | | | | rt46 occlusion queries `950563ab` 480x270 (I) | | U | missing |
 | M37f | — Indirect Opa/Xlu after Opa | systex 0x1d, `pass_key_draw` x2 ("Model(IndirectOpaAfterOpa)") | `[view+0x600]` | | | | C-code | missing |
@@ -166,7 +166,7 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | P2 | radial blur | `f_8361b770`, `f_8361aee0` / `f_8361b1a0` ("radial_blur_HalfBuffer"), `f_8361b890` (`[x22+0x1af8]`) | `[x22+0x1aa0]+0x860 == 1` | | | | C-code | missing |
 | P3 | vfx draw method 7 | `f_8027c330(…, 7)` | `[x24+0x13ec]` bit 7 and the draw-method mask 0x80 | | rt58 particles (I) | every frame | C | out |
 | P4 | hook 1; depth analysis, DOF | `f_8067e030` < `pass_vrs_bilateral` (`0ba2f076`, `53fcaee4`); `pass_dof` < `pass_dof_stage` (s30 call chains) | | | `0ba2f076`, `53fcaee4`; `0f72307d`, rt56 `fde3faeb` | every frame | C | in (DOF mip, final) |
-| P5 | fog TYPE 3 | `f_802a54e0` < `pass_vrs_bilateral+0x404` (s30) | | | rt57 `1371acdc` | every frame | C | missing |
+| P5 | fog TYPE 3 | `f_802a54e0` < `pass_vrs_bilateral+0x404` (s30) | | full-screen draw into the HDR colour, blend on; reads the full NLD (#3672), the half NLD (#3578) and the 960x540 RGBA16F #3612 (also read by the VRS 120x68 pass) | rt57 `1371acdc` (VS `a91f8e8c`, FS `0996f709`) | every frame | C | missing (#3612 comes from the missing 960x540 fog passes, M27i) |
 | P6 | vfx draw method 9, `f_8025d950` | `f_8027c330(…, 9)` | `[x25+0x13ed]` bit 1 | | | | C | out |
 | P7 | visualize | `f_8027e440` | `[x22+0x32f0]` | | | | C-code | out (debug) |
 | P8 | `f_8027f950`, `f_80273120` | | | | | | U | |
@@ -194,7 +194,7 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | foliage lists | hook +0x50 `f_802910a0` | C | partial (captured blocks) |
 | light lists, light visibility | `light_visibility_pass 80658660` | C | missing |
 | probe interpolation | `pass_env_cube_compute` (`light_probe_interpolator`) | C | partial (CPU bake) |
-| exposure | `f_80357060`, stage 8 `f_80660190` | I | partial (palette EV) |
+| exposure | `exposure_light_readback 80357060` (the sums' moving averages), `scene_env_value_adjusted 803d94b0` (EV'), `scene_env_wm_apply 0x803dab48` (+0x3a8 = palette colour 0x52); stage 8 is not exposure (M18) | C | partial (EV' = EV; tint 2^-EV) |
 | dynamic resolution | `f_8007c120` (GPU timestamps `f_80354060`) | C | missing (fixed 1920x1080; not needed) |
 | Vfx3 calc job | `f_8007f340` → `f_81270540` | C | out |
 
@@ -260,10 +260,10 @@ step 5 (`pass_half_color`, 0x19, 0x1a, `pass_half_color`, 0x1d), step 7, step 9 
 | M7c | env cube analyze on the GPU, probe interpolation | W6 | S |
 | M7e | sky / atmosphere compute | sky | M |
 | M14 | soft-edge depth, ZPrePass/Blend | prepass | S |
-| M18 | exposure dispatch | exposure sums (M27b) | S |
+| M18, M37c | sun occlusion clear and dispatch | M27i (cReducedBuffer); its reader is on the CPU (U) | S |
 | M21 | closest surface | M19 | S |
 | M23, M25 | volume mask, AO bilateral | M20 | S |
-| M27b | light visibility, exposure sums | light lists | M |
+| M27b | light visibility, exposure sums, and the CPU averages / EV' (blocks-sky-exposure.md) | the exposure param struct (U), the cascades, the probes, light lists | M |
 | M27c | shadow prepass light buffer | M19 | S |
 | M27d | local light shadows (static, updatable, dynamic) | light lists, M27c | L |
 | M27e, M27f | depth reprojection, wet mask | | S |
@@ -275,7 +275,7 @@ step 5 (`pass_half_color`, 0x19, 0x1a, `pass_half_color`, 0x1d), step 7, step 9 
 | M37e, M37f | `f_802ab030`, indirect after opa | | S |
 | L1-L3 | half colour placement, water, translucent order (traced: kind 5 after kind 4, keys 0x18, 0x19, 0x1a) | M31 | S |
 | L5, L6 | indirect layers, reduced buffer | L3 | M |
-| P5 | fog TYPE 3 | M27a | S |
+| P5 | fog TYPE 3 | M27i (#3612) | S |
 | P11, P12, P14 | depth grid, XLU z-prepass, the tail calls | | S |
 | A2 | AfterToneMapping | A1 | S |
 | M27j, M37a | shading-rate image (VRS) | | S (optional) |
@@ -290,5 +290,7 @@ step 5 (`pass_half_color`, 0x19, 0x1a, `pass_half_color`, 0x1d), step 7, step 9 
 - The condition of the closest-surface pass (M21: kokiri only).
 - `f_80278650`, `f_80656e30`, `f_836189c0`, `f_8028c510`, `f_8067acb0`, `f_8027f950`, `f_80273120`, `f_8027aa60`;
   keys 7-0xa, 0xf, 0x21, 0x22.
+- The exposure param struct `[[exposure+0x390]+0x150]` (the sum passes' sample window and depth range, the average lengths +0x98 / +0x7c / +0x5c), the writer of exposure +0x310, the palette names of colour 0x52 and of `f_803e57d0` index 0x23; the CPU reader of the sun occlusion word (slice 31).
+- The writer of AglDepthBufferExView +0x300 (32, 18).
 - The worker list's 80x45 pair's condition; rt22-27, rt31-33, rt55 of the main list. (`138596a0` / `7984161d`:
   `f_80295f30` < `pass_compute_242` < `layer_decals_static_shadow`, s30.)

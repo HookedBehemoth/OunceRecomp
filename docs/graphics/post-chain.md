@@ -455,6 +455,11 @@ FS: viewZ = 1 / (cNearFarParam.x - depth * cNearFarParam.y)  // (10, 9.99996) = 
 - **Blend:** ONE + dst·SRC_ALPHA, so out = in-scatter + scene × transmittance **I**.
 - **Samplers:** `cNLD`, `cHalfNLD`, `cFogPrePass` (locations 0-2).
 - **Block:** c3 `Context` (`0x124ca3500`).
+- **Recorder and inputs (slice 31, C from the s30 call chain and drawlog):** `f_802a54e0` < `pass_vrs_bilateral+0x404`
+  in `layer_post_effects` (frame-passes.md P5), one full-screen draw into the 1920x1080 HDR colour. `cNLD` is the
+  prepass's full NLD (#3672, M19), `cHalfNLD` the half NLD (#3578), and `cFogPrePass` a 960x540 RGBA16F (#3612) that the
+  VRS 120x68 pass (`f_802a866c`) also reads. #3612 is made by the 960x540 fog passes of stage 0xc (M27i), which the zoo
+  does not have, so TYPE 3 is not run (slice 31).
 
 ### 11. Full-res particles
 

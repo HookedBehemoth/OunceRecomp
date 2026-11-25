@@ -2028,3 +2028,47 @@ is in work/zoo/goldens_slice30.
 **Untraced:** the Detect block's packing function and cSpiralTurns; the writer of the view block's +0x300; the
 closest-surface pass (M21, kokiri only: cube draws from a CPU-built storage buffer, not implemented); the volume mask
 and AO bilateral (M23, M25), which are off in both captures.
+
+## Slice 31: exposure, sun occlusion, stars and fog TYPE 3 traced (no zoo change)
+
+C = confirmed, I = inferred, U = untraced. The plan was to run exposure (M18, M27b), stars (M37b), the sun occlusion
+(M37c) and fog TYPE 3 (P5) as the game records them. Tracing them showed that none can run exactly yet: each needs an
+input that the zoo does not make or a value whose source is untraced. Running them with stand-ins would break the
+standing rule, so the zoo is unchanged. The traces are in frame-passes.md (M10, M18, M27b, M37b, M37c, P5, 1.1, 3, 4),
+blocks-sky-exposure.md "The exposure measurement", post-chain.md 10 and sky.md "Not done".
+
+**Corrections to the plan.**
+- Stage 8 (`f_80660190`, now `pass_sun_occlusion_clear`) is not the exposure dispatch. It writes (1000, 0, 0, 0) into
+  the sun occlusion object's Occlusion word (program `82a3a0b9`, IR; s30 bt `80660234`). M10's capture match of
+  `82a3a0b9` was wrong.
+- M37c (`pass_scene_dispatch`, same object `[scene+0xb50]`) is `effect_sun_occlusion_cs` (`600f56f6`): the minimum of
+  1000 × cReducedBuffer.a over 8x8 texels at the sun's screen point. cReducedBuffer is the 960x540 RGBA16F #3615 from
+  the missing M27i passes. No GPU program in the frame reads the word: it goes to the CPU (reader U).
+- Exposure is measured at stage 0xc by three 16x16 sample passes. A is the sun shadow term, B the baked probe light
+  (rgb and luminance), C a depth flag. The CPU (`exposure_light_readback`) keeps their moving averages, and
+  `scene_env_value_adjusted` makes EV' = EV + value(1)·avgA + value(2)·avgB (+ `f_803e57d0` 0x23), under flags. The
+  record's tint +0x3a8 is the palette colour 0x52 (`scene_env_wm_apply` 0x803dab48), not a capture value and not the
+  averages.
+- Stars record only when `[[scene+0xc38]+0x700] == 1`. They are off in both s30 captures, and all four samples are
+  noon or indoor.
+- Fog TYPE 3 reads the full NLD, the half NLD and the 960x540 #3612 from M27i, so it depends on M27i, not M27a.
+
+**What blocks the exposure passes** (handover: work/handover/re-exposure.md):
+- the param struct `[[exposure+0x390]+0x150]`: the sample window, the depth range and the average lengths (file and
+  field names U);
+- the writer of exposure +0x310;
+- the palette names of colour 0x52 and of `f_803e57d0` index 0x23 (the index switch is at 0x803e2bb8, table
+  `g_83f37810`);
+- A's cascade inputs;
+- several frames per sample (B carries env 0x388, so EV' settles over frames).
+
+**Stand-ins kept** (unchanged from slice 30): EV' = EV; the exposure record's +0x10..+0x2c = 2^-EV (the game's
+`+0x3a8 × scene+0xdb0` with +0x3a8 = 1); AglDepthBufferExView +0x300 = (32, 18) captured (writer U: not in
+`pass_linear_depth_grid`, `f_8067c9a0`, `f_8067cfc0` or `f_8067a850`).
+
+**Numbers and goldens.** No zoo code changed, so the four samples' hashes and numbers are slice 30's. No golden was
+re-recorded, and no exposure_<scene>.png was written (before = after).
+
+**Labels:** `pass_sun_occlusion_clear 80660190`, `sun_occlusion_init 80ecdd80`, `sun_occlusion_program_bindings
+80b693b0`, `sun_occlusion_ctor 80ddaa40`. The notes of `pass_scene_dispatch`, `exposure_pass_sum_a/b/c` and
+`scene_env_value_adjusted` are extended.
