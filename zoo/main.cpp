@@ -28,6 +28,7 @@
 #include "scene.h"
 #include "sheet.h"
 #include "render/assets.h"
+#include "render/bake.h"
 #include "render/gpu.h"
 #include "render/model.h"
 #include "render/palette.h"
@@ -47,6 +48,9 @@ bool g_bloom = true;
 // (--dump-bloom, scene mode: the scene colour, the bloom mask and the four levels after the frame as texdump files
 // (<out>/bloom/*.bin, the bridge's HSTEX1 layout: work/handover/tools/bloom_ref.py reads them))
 bool g_dump_bloom = false;
+// (--no-bake, scene mode: the base map's baked AO and SH lightmaps (romfs Bake/Scene, render/bake.h) not loaded: c4
+// +0x84 / +0x88 stay 0 and gsys_user2 holds zeros, as before slice 13)
+bool g_bake = true;
 
 bool write_post(hr::Renderer& r, int which, const std::string& path, std::string& error) {
     hr::PostImage im;
@@ -200,7 +204,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom]] [--no-bloom] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake]] [--no-bloom] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -763,6 +767,21 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         counts[p.actor]++;
     }
     for (const auto& [a, n] : counts) std::printf("scene %s: %u x %s\n", name.c_str(), n, a.c_str());
+    // (the base map's baked lighting: per kept actor its c4 words by the banc's Hash, the records in gsys_user2)
+    hr::Bake bake;
+    scene.bake_words.clear(), scene.bake_records.clear();
+    if (g_bake && !desc.base.empty()) {
+        if (!bake.load(dev, renderer.pool(), assets, desc.base, error)) return std::fprintf(stderr, "zoo: bake: %s\n", error.c_str()), 1;
+        for (const std::string& n : bake.notes) std::printf("    bake: %s\n", n.c_str());
+        for (size_t i = 0; i < desc.placed.size(); i++) {
+            uint32_t w84 = 0, w88 = 0;
+            if (desc.placed[i].hash && bake.words(desc.placed[i].hash, w84, w88)) {
+                scene.bake_words[(uint32_t)i] = {w84, w88};
+                std::printf("scene %s: %s baked (c4 +0x84 %08x, +0x88 %08x)\n", name.c_str(), desc.placed[i].actor.c_str(), w84, w88);
+            }
+        }
+        scene.bake_records = bake.records;
+    }
     const double load_ms = ms_since(t0);
     hr::FrameStats fs;
     hr::Presented shot[2];
@@ -774,6 +793,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     for (int f = 0; f < 2 && ok; f++) ok = renderer.render(inst, scene, fs, error, dump && f == 1 ? &recs : nullptr) && renderer.present(tm, shot[f], error);
     const double render_ms = ms_since(t1);
     models.clear();
+    bake.unload();
+    scene.bake_words.clear(), scene.bake_records.clear();
     if (!ok) return std::printf("scene %s: FAIL render: %s\n", name.c_str(), error.c_str()), 1;
     const std::vector<uint8_t>& frame = shot[1].rgba;
     std::vector<uint8_t> view = frame;
@@ -846,6 +867,7 @@ int main(int argc, char** argv) {
         else if (a == "--standin") standin = true, g_bloom = false;
         else if (a == "--no-bloom") g_bloom = false;
         else if (a == "--dump-bloom") g_dump_bloom = true;
+        else if (a == "--no-bake") g_bake = false;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {
             if (std::sscanf(val().c_str(), "%f,%f,%f", &sun_dir[0], &sun_dir[1], &sun_dir[2]) != 3) return usage();

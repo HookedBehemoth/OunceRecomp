@@ -3,6 +3,7 @@
 // as a model file and a world matrix. For rendering the same scene the game drew in a capture of that overlay.
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@ namespace zoo {
 struct Placed {
     std::string actor;   // (the Gyaml name)
     std::string model;   // (romfs path: Model/<file>.bfres.zs; empty: none found)
+    uint64_t hash = 0;   // (the banc's Hash: the bake files' ModelElements Guid "<hash>_0"; 0: none (the description's actors))
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (see scene.cpp))
 };
 

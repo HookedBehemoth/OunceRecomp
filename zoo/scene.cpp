@@ -9,99 +9,12 @@
 #include <map>
 #include <sstream>
 
+#include "render/byml.h"
 #include "render/romfs.h"
 
 namespace zoo {
 
 namespace {
-
-/// The BYML nodes the bancs use: dictionaries, arrays, strings and numbers (tools/dump/byml.py)
-struct Node {
-    uint8_t type = 0;
-    double num = 0;
-    std::string str;
-    std::vector<Node> items;
-    std::map<std::string, Node> dict;
-};
-
-class Byml {
-public:
-    explicit Byml(const std::vector<uint8_t>& d) : d_(d) {}
-    bool root(Node& out) {
-        if (d_.size() < 16 || d_[0] != 'Y' || d_[1] != 'B') return false;
-        if (!strtab(u32(4), keys_) || !strtab(u32(8), strs_)) return false;
-        return node(at(u32(12)), u32(12), out, 0);
-    }
-
-private:
-    const std::vector<uint8_t>& d_;
-    std::vector<std::string> keys_, strs_;
-    bool ok(uint64_t o, uint64_t n) const { return o + n <= d_.size(); }
-    uint8_t at(uint64_t o) const { return ok(o, 1) ? d_[o] : 0; }
-    uint32_t u32(uint64_t o) const {
-        uint32_t v = 0;
-        if (ok(o, 4)) std::memcpy(&v, d_.data() + o, 4);
-        return v;
-    }
-    bool strtab(uint32_t off, std::vector<std::string>& out) const {
-        if (!off) return true;
-        if (at(off) != 0xC2) return false;
-        const uint32_t n = u32(off) >> 8;
-        for (uint32_t i = 0; i < n; i++) {
-            const uint64_t s = off + u32(off + 4 + 4ull * i);
-            uint64_t e = s;
-            while (e < d_.size() && d_[e]) e++;
-            if (e >= d_.size()) return false;
-            out.emplace_back((const char*)d_.data() + s, e - s);
-        }
-        return true;
-    }
-    bool node(uint8_t t, uint32_t v, Node& out, int depth) const {
-        if (depth > 32) return false;
-        out.type = t;
-        switch (t) {
-        case 0xA0: out.str = v < strs_.size() ? strs_[v] : ""; return true;
-        case 0xD0: out.num = v != 0; return true;
-        case 0xD1: out.num = (int32_t)v; return true;
-        case 0xD3: out.num = v; return true;
-        case 0xD2: {
-            float f;
-            std::memcpy(&f, &v, 4);
-            out.num = f;
-            return true;
-        }
-        case 0xD6: {
-            double x = 0;
-            if (ok(v, 8)) std::memcpy(&x, d_.data() + v, 8);
-            out.num = x;
-            return true;
-        }
-        case 0xC0: {
-            if (at(v) != 0xC0) return false;
-            const uint32_t n = u32(v) >> 8;
-            const uint64_t vals = v + 4 + ((n + 3) & ~3u);
-            if (!ok(v + 4, n) || !ok(vals, 4ull * n)) return false;
-            out.items.resize(n);
-            for (uint32_t i = 0; i < n; i++)
-                if (!node(at(v + 4 + i), u32(vals + 4ull * i), out.items[i], depth + 1)) return false;
-            return true;
-        }
-        case 0xC1: {
-            if (at(v) != 0xC1) return false;
-            const uint32_t n = u32(v) >> 8;
-            if (!ok(v + 4, 8ull * n)) return false;
-            for (uint32_t i = 0; i < n; i++) {
-                const uint64_t e = v + 4 + 8ull * i;
-                const uint32_t k = u32(e) & 0xFFFFFF;
-                if (k >= keys_.size()) return false;
-                if (!node(at(e + 3), u32(e + 4), out.dict[keys_[k]], depth + 1)) return false;
-            }
-            return true;
-        }
-        default: return true;   // (other kinds (64-bit integers, binary): kept as their type only)
-        }
-    }
-};
 
 /// R = Rz Ry Rx (radians), then the scale per axis; the translation in the last column. (GUESS for rotations about more
 /// than one axis: the scenes so far rotate about y only, which the capture's shape blocks confirm: Ry(+45 deg) =
@@ -200,11 +113,11 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
     if (!out.base.empty()) {
         std::vector<uint8_t> b;
         const std::string rel = "Banc/" + out.base + "/" + out.base + "_Static.bcett.byml.zs";
-        Node root;
-        if (!romfs.read(rel, b, &error) || !Byml(b).root(root)) return error = rel + ": " + (error.empty() ? "not a BYML file" : error), false;
+        hr::BymlNode root;
+        if (!romfs.read(rel, b, &error) || !hr::byml_read(b, root)) return error = rel + ": " + (error.empty() ? "not a BYML file" : error), false;
         const auto it = root.dict.find("Actors");
         if (it != root.dict.end())
-            for (const Node& a : it->second.items) {
+            for (const hr::BymlNode& a : it->second.items) {
                 const auto g = a.dict.find("Gyaml");
                 if (g == a.dict.end()) continue;
                 const std::string name = g->second.str;
@@ -219,6 +132,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 vec("Translate", t), vec("Rotate", r), vec("Scale", s);
                 Placed p;
                 p.actor = name, p.model = model_of(name);
+                if (const hr::BymlNode* h = a.get("Hash"); h && h->type == 0xD5) p.hash = h->u64;
                 srt(s, r, t, p.world);
                 if (p.model.empty()) out.notes.push_back("kept actor " + name + ": no model file");
                 else out.placed.push_back(p);

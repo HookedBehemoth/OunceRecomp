@@ -562,7 +562,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (d.translucent && !copied) copy_half(true);
             DrawContext ctx;
             const Instance& in = instances[it.inst];
-            ctx.instance = it.inst, ctx.label = &d.label;
+            ctx.instance = it.inst, ctx.label = &d.label, ctx.material = d.material_index;
             ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
             if (identity34(in.world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
             else mul34(in.world, d.world, ctx.world);

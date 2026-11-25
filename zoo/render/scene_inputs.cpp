@@ -191,6 +191,10 @@ bool BlankScene::system_handle(const std::string& sampler, uint32_t& handle) {
 }
 
 void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {
+    // (a baked instance: gsys_material_id = the shape's material index, which selects its record (bake.h))
+    if (bake_words.count(d.instance))
+        for (const BlockMember& m : blk.members)
+            if (m.name == "gsys_material_id" && m.offset >= 0 && (size_t)m.offset + 4 <= bytes.size()) std::memcpy(bytes.data() + m.offset, &d.material, 4);
     if (!captured_material || !d.label) return;
     const auto it = captured_draws.find({d.instance, *d.label});
     if (it == captured_draws.end()) return;
@@ -225,6 +229,10 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         put(out, shp::extra + 0x10, one4, sizeof one4);
         put(out, shp::extra + 0x70, one4, sizeof one4);
         put(out, shp::f60, one4, 4);   // (1 in every captured draw; left 0, the far water's and the water cubes' colour is black)
+        if (const auto b = bake_words.find(d.instance); b != bake_words.end()) {   // (the bake's records, bake.h)
+            put(out, shp::extra__user2_record_d0, &b->second.first, 4);
+            put(out, shp::extra__user2_record_d1, &b->second.second, 4);
+        }
         if (captured_shape && d.label)
             if (auto it = captured_draws.find({d.instance, *d.label}); it != captured_draws.end() && !it->second.c4.empty()) {
                 std::vector<uint8_t> c4 = it->second.c4;   // (the game's world rows are relative to its +0x40 offset: both taken)
@@ -385,6 +393,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
 
 size_t BlankScene::storage_size(const std::string& name) {
     if (const auto it = captured_storage.find(name); it != captured_storage.end()) return std::max<size_t>(it->second.size(), 256);
+    if (name == "gsys_user2") return std::max<size_t>(bake_records.size(), 64 * 1024);
     return name == "gsys_user1" ? 192 : 64 * 1024;   // (gsys_user1: the exposure record, 192 bytes)
 }
 void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
@@ -393,6 +402,10 @@ void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
     // captures, I); +0x30..+0xbf the GPU's ambient terms: the Sage Room capture's with captured_ambient, else zeros)
     if (const auto it = captured_storage.find(name); it != captured_storage.end()) {
         std::copy_n(it->second.begin(), std::min(it->second.size(), out.size()), out.begin());
+        return;
+    }
+    if (name == "gsys_user2") {   // (the bake's records; zeros without one)
+        std::copy_n(bake_records.begin(), std::min(bake_records.size(), out.size()), out.begin());
         return;
     }
     if (name != "gsys_user1") return;

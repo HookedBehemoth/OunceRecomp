@@ -30,6 +30,7 @@ struct VertexFetch {
 struct Draw {
     uint32_t shape = 0;
     std::string label;   // (shape__material, for reports and the draw dump)
+    uint32_t material_index = 0;   // (the shape's material in the model: the bake files' OriginalMaterialIndex)
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (object -> world, 3x4 rows: a shape with no skin weights)
     const ShadingModel* model = nullptr;
     uint32_t program = 0;
@@ -64,6 +65,11 @@ struct LoadStats {
     std::map<std::string, uint32_t> skipped;   // (shapes skipped, by reason)
     std::map<std::string, uint32_t> skipped_detail;   // (the same by the full text: the attribute, the program and why)
 };
+
+/// A texture of the prepared store (by its stored name) as an image in the pools: its id, the image (the caller frees it
+/// after pool.remove_image) and its description (WxHxlayers Lmips vkFORMAT). -1: not loaded (-2: its mips are larger
+/// than its data); why says why
+int upload_store_texture(Device& dev, Pool& pool, Assets& assets, const std::string& stored, Image& image, std::string& desc, std::string& why);
 
 class GpuModel {
 public:

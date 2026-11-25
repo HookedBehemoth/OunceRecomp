@@ -20,6 +20,7 @@ build/zoo/zoo/zoo --sweep [--sweep-filter TEXT] [--sweep-limit N] [--validate] [
 build/zoo/zoo/zoo --sheets            # the standard contact sheets: work/zoo/out/sheets/{humanoids,creatures,items,objects}_NN.png
 build/zoo/zoo/zoo --sheet NAME --sheet-filter PREFIX [--sheet-filter PREFIX ...] [--sheet-every N] [--sheet-grid CxR] [--sheet-zoom F]
 build/zoo/zoo/zoo --scene zoo_static [--dump-draws] [--captured-env] [--scene-limit N]   # the in-game zoo scene, the capture's camera
+build/zoo/zoo/zoo --scene zoo_static --no-bake   # without the base map's baked AO / SH lightmaps (slice 13)
 build/zoo/zoo/zoo --scene zoo_static [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE]   # substitution tests (slice 10)
 python3 -I work/handover/tools/zoo_vs_game.py blocks_sage work/zoo/out zoo_static <drawseq output>   # against the game's frame
 ```
@@ -70,6 +71,8 @@ made from the game (`.gitignore`).
 | `translate.*` | stage binaries to SPIR-V shader objects (copied from `renderer/vk_shader.cpp`, see below) |
 | `model.*` | a model on the GPU: buffers, textures, the program per shape, vertex fetch, material block, state |
 | `scene_inputs.*` | the interface for what the files do not give, and the placeholder |
+| `byml.*` | BYML in both byte orders (`YB` bancs, `BY` bake files) as a tree |
+| `bake.*` | a map's baked AO and SH lightmaps (`Bake/Scene/*.bkres.zs`): textures in the pools, `gsys_user2` records |
 | `renderer.*` | the targets, the frame arena, the draw binding, present and read back |
 
 **The library boundary.** `zoo/render` (namespace `hr`) depends only on Vulkan, VMA, the translator, Sirit and zstd. It
@@ -812,3 +815,68 @@ Decompiled `dof_mipmap` var 1 (`fd4febf700693c7f` / `f587b7b6cdfc5d46`) and `dof
   - **3 shapes** (`Npc_Equipment_022`, `Obj_AmosStatue_A_01`, `Obj_Goron_Statue_A_01`) have static-key matches in base
     `model`, but only for skinned `gsys_weight >= 1` (`1..4`, `3`, and `1` respectively), whereas the meshlet shape has
     `skin_count = 0`. Left skipped to avoid guessing skinning weights.
+
+## Slice 13
+
+### Baked AO and L1 SH lightmaps (`zoo/render/bake.*`, `byml.*`)
+
+The base map's bake files are loaded in scene mode. This fixes the dark metal pieces, and the water and marble floors as
+well: their colour was the bake's irradiance too.
+
+- **Files.**
+  - Every `Bake/Scene/<base>_G_*.bkres.zs` whose `bkdat.byaml` has `LevelOfDetail = 0` is read. For SageRoom these are
+    `G_0_0`, `G_0_1`, `G_1_0` and `G_1_1`.
+  - Only `G_1_1` has model elements. The other three have DataElements but no ModelElements, so their textures are not
+    loaded.
+  - `G1_0_0` (`LevelOfDetail = 1`, a 0.00244-scale corner of another atlas) is skipped.
+- **BYML.**
+  - `byml.*` reads both byte orders. In `BY`, a container's count is `u32 & 0xffffff` and a dictionary entry's key is
+    `u32 >> 8`. The type byte sits at the same place in both orders.
+  - 64-bit nodes (`0xD4`/`0xD5`/`0xD6`) keep their exact bits in `u64`.
+  - `scene.cpp` now uses this reader and keeps the banc's `Hash` (`0xD5`) on `Placed::hash`. Its own LE-only reader is
+    gone; `palette.cpp`'s stays.
+- **Records** (`gsys_user2`, 32 bytes each):
+  - record 0 is all zeros;
+  - each DataElement × ModelElement gets `OriginalMaterialCount` records from the next free index (`base`);
+  - record `base + OriginalMaterialIndex` holds `(TexcoordScale.X, .Y, TexcoordOffset.X, .Y)`;
+  - `+16` holds the handle of `TextureNames[TextureIndex]` and `+24` that of `TextureNames[TextureIndex1]`. A value of
+    −1 leaves the handle at 0.
+  - The `+24` placement is C for DataType 5: the FS samples `rec88+16` as the uf3 array and `rec88+24` as the un3 array
+    (`339fed8c1bb6097a` v42 / v49). `+20` and `+28` would be a second SH set (`shgi1`), which SageRoom does not have.
+    DataType 3 sets no `TextureIndex1` here.
+  - Handles are `image | sampler << 20`, with a linear, clamped sampler.
+- **Per draw** (`BlankScene::bake_words` by instance, `bake_records`):
+  - c4 `extra__user2_record_d0` (+0x84) = `0x80000000 | base(DataType 3)`;
+  - c4 `extra__user2_record_d1` (+0x88) = `0x80000000 | base(DataType 5)`;
+  - c5 `gsys_material_id` = the shape's material index (`Draw::material_index`, BFRES order = `OriginalMaterialIndex`);
+  - instances are matched by `Placed::hash` against `Guid` = `"<hash>_0"`. Only the kept banc actors have a hash; the
+    toml's props have none and stay unbaked (their words are 0 and they read record 0).
+  - `gsys_user2` is `max(records, 64 KB)` long, zero-padded.
+  - `--captured-shape` still keeps the zoo's +0x84 / +0x88, which are now the bake words.
+- **Textures:** `RBake_Scene_SageRoom_G_1_1_d0_t0` (3072x1960 BC5), `_d1_shgi0_uf3` (1536x980x3 BC6H) and `_d1_shgi0_un3`
+  (1536x980x3 BC7), all from the prepared store. `model.cpp`'s upload is now the free function `upload_store_texture`,
+  which `GpuModel::load_texture` and `Bake` share.
+- **Switch:** `--no-bake` gives the slice-12 frame (`7ea392720b5dd2f5`), bit for bit.
+- **Validation:** `--validate` passes with 0 errors for the 11 items (all ok) and for the scene. The page-fault count
+  is unchanged at 16.
+
+**Region table** (mean |zoo − game|, 0..255 at 1280x720):
+
+| Variant | Overall | Water cube | Rock wall | Stone floor | Marble floor | Gold |
+|---|---|---|---|---|---|---|
+| slice 12 (= `--no-bake`) | 52.3 | 91.3 | 31.6 | 7.0 | 111.7 | 92.9 |
+| **now (bake)** | **14.4** | **8.2** | 30.2 | 6.1 | **8.7** | **9.4** |
+
+Per-region means (zoo vs game, RGB):
+
+| Region | Zoo | Game |
+|---|---|---|
+| gold | 156/144/61 | 158/146/73 |
+| marble | 100/154/193 | 108/157/192 |
+| water cube | 32/96/143 | 38/100/144 |
+| rock wall | 42/33/27 | 61/62/69 |
+
+The rock wall is now the largest gap. It is darker and browner than the game's grey-blue (I: fog, which the zoo does not
+have yet; the wall is the farthest band).
+
+Goldens: only `scene_zoo_static` changed (`c99f1ed57a445930`). The previous set is in `work/zoo/goldens_slice12`.

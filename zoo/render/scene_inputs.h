@@ -46,6 +46,7 @@ struct DrawContext {
     uint32_t shape = 0;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (object -> world, 3x4 rows)
     const std::vector<float>* palette = nullptr;               // (the skeleton palette: 3x4 rows an entry)
+    uint32_t material = 0;                                     // (the shape's material index in its model)
     uint32_t instance = 0;                                     // (the placed instance's index, and the draw's shape__material
     const std::string* label = nullptr;                        // label: a capture's per-draw values are looked up by them)
 };
@@ -121,6 +122,10 @@ public:
     };
     std::map<std::pair<uint32_t, std::string>, CapturedDraw> captured_draws;
     bool captured_shape = false, captured_material = false;
+    /// The map's baked lighting (bake.h): per placed instance its c4 words +0x84 / +0x88, for which the draw's material
+    /// index goes into c5 gsys_material_id; and gsys_user2's records
+    std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
+    std::vector<uint8_t> bake_records;
 
     void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
     size_t block_size(const UniformBlock& blk) override;

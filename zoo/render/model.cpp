@@ -249,27 +249,11 @@ int GpuModel::texture(Assets& assets, const std::string& tname, LoadStats& st) {
     return load_texture(assets, tname, st);
 }
 
-int GpuModel::load_texture(Assets& assets, const std::string& tname, LoadStats& st) {
-    Tex t;
-    t.name = tname;
+int upload_store_texture(Device& dev, Pool& pool, Assets& assets, const std::string& stored, Image& image, std::string& desc, std::string& why) {
     uint32_t rec;
     TexDesc d;
     std::vector<uint8_t> raw;
-    // (a name the game does not ship: the texture UnifyTex gives for it, the same content under another name)
-    std::string stored = tname;
-    if (!assets.store.find(stored, rec))
-        if (auto u = assets.unify_tex.find(tname); u != assets.unify_tex.end()) {
-            stored = u->second;
-            st.textures_unified++;
-            st.notes.push_back("texture " + tname + ": as " + stored + " (UnifyTex)");
-        }
-    if (!assets.store.find(stored, rec) || !assets.store.desc(rec, d) || !assets.store.read(rec, raw)) {
-        st.textures_missing++;
-        st.missing_textures.push_back(tname);
-        st.notes.push_back("texture " + tname + ": not in the prepared store");
-        textures_.push_back(t);
-        return -1;
-    }
+    if (!assets.store.find(stored, rec) || !assets.store.desc(rec, d) || !assets.store.read(rec, raw)) return why = "not in the prepared store", -1;
     const bool cube = d.view == VK_IMAGE_VIEW_TYPE_CUBE || d.view == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY;
     VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     ci.flags = cube && d.layers % 6 == 0 ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
@@ -277,13 +261,6 @@ int GpuModel::load_texture(Assets& assets, const std::string& tname, LoadStats& 
     ci.extent = {d.width, d.height, 1}, ci.mipLevels = d.mips, ci.arrayLayers = d.layers;
     ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
     ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    Buffer staging;
-    if (!dev_->make_image(ci, t.image) || !dev_->make_buffer(raw.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging)) {
-        st.notes.push_back("texture " + tname + ": no image");
-        dev_->free_image(t.image);
-        textures_.push_back(t);
-        return -1;
-    }
     // (every mip's copy inside the raw data: a copy reading past the staging buffer is an unchecked device read)
     bool fits = d.mips_at.size() >= d.mips;
     for (uint32_t m = 0; m < d.mips && fits; m++) {
@@ -292,21 +269,19 @@ int GpuModel::load_texture(Assets& assets, const std::string& tname, LoadStats& 
         const uint64_t bytes = (w + blk.width - 1) / blk.width * ((h + blk.height - 1) / blk.height) * vkuFormatTexelBlockSize(d.format) * d.layers;
         fits = d.mips_at[m].offset <= raw.size() && bytes <= raw.size() - d.mips_at[m].offset;
     }
-    if (!fits) {
-        st.textures_missing++;   // (counted with the missing ones: the sampler reads the neutral Gray2D)
-        st.missing_textures.push_back(tname + " (mips)");
-        st.notes.push_back("texture " + tname + ": its mips are larger than its data");
-        dev_->free_image(t.image), dev_->free_buffer(staging);
-        textures_.push_back(t);
-        return -1;
+    if (!fits) return why = "its mips are larger than its data", -2;
+    Buffer staging;
+    if (!dev.make_image(ci, image) || !dev.make_buffer(raw.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging)) {
+        dev.free_image(image);
+        return why = "no image", -1;
     }
     std::memcpy(staging.map, raw.data(), raw.size());
-    dev_->run([&](VkCommandBuffer cb) {
+    dev.run([&](VkCommandBuffer cb) {
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        b.image = t.image.image, b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+        b.image = image.image, b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
         VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         di.imageMemoryBarrierCount = 1, di.pImageMemoryBarriers = &b;
         vkCmdPipelineBarrier2(cb, &di);
@@ -318,17 +293,48 @@ int GpuModel::load_texture(Assets& assets, const std::string& tname, LoadStats& 
             x.imageExtent = {std::max(1u, d.width >> m), std::max(1u, d.height >> m), 1};
             c.push_back(x);
         }
-        vkCmdCopyBufferToImage(cb, staging.buffer, t.image.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)c.size(), c.data());
+        vkCmdCopyBufferToImage(cb, staging.buffer, image.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)c.size(), c.data());
         b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
         b.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT;
         b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
         b.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
         vkCmdPipelineBarrier2(cb, &di);
     });
-    dev_->free_buffer(staging);
-    t.id = pool_->add_image(t.image.image, d.format, d.layers, d.mips, d.swizzle, ci.flags != 0);
-    t.desc = std::to_string(d.width) + "x" + std::to_string(d.height) + "x" + std::to_string(d.layers) + " L" + std::to_string(d.mips) +
-             " vk" + std::to_string((int)d.format);
+    dev.free_buffer(staging);
+    const int id = pool.add_image(image.image, d.format, d.layers, d.mips, d.swizzle, ci.flags != 0);
+    if (id < 0) {
+        dev.free_image(image);
+        return why = "the pool is full", -1;
+    }
+    desc = std::to_string(d.width) + "x" + std::to_string(d.height) + "x" + std::to_string(d.layers) + " L" + std::to_string(d.mips) + " vk" +
+           std::to_string((int)d.format);
+    return id;
+}
+
+int GpuModel::load_texture(Assets& assets, const std::string& tname, LoadStats& st) {
+    Tex t;
+    t.name = tname;
+    uint32_t rec;
+    // (a name the game does not ship: the texture UnifyTex gives for it, the same content under another name)
+    std::string stored = tname;
+    if (!assets.store.find(stored, rec))
+        if (auto u = assets.unify_tex.find(tname); u != assets.unify_tex.end()) {
+            stored = u->second;
+            st.textures_unified++;
+            st.notes.push_back("texture " + tname + ": as " + stored + " (UnifyTex)");
+        }
+    std::string why;
+    t.id = upload_store_texture(*dev_, *pool_, assets, stored, t.image, t.desc, why);
+    if (t.id < 0) {
+        if (t.id == -2 || why == "not in the prepared store") {   // (counted with the missing ones: the sampler reads the neutral Gray2D)
+            st.textures_missing++;
+            st.missing_textures.push_back(t.id == -2 ? tname + " (mips)" : tname);
+        }
+        st.notes.push_back("texture " + tname + ": " + why);
+        t.id = -1;
+        textures_.push_back(t);
+        return -1;
+    }
     st.textures++;
     textures_.push_back(t);
     return t.id;
@@ -447,6 +453,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         Draw d;
         d.shape = si, d.model = sel.model, d.program = sel.programs[0];
         d.label = sh.name + "__" + mat.name;
+        d.material_index = sh.material;
         d.info = sel.model->program(d.program);
         if (sel.model->columns != std::vector<int>{0, 1}) { skip("not a vertex + fragment shading model"); continue; }
 
