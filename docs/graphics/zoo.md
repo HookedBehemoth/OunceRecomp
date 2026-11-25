@@ -2874,3 +2874,73 @@ dekutree unchanged (their frames match the goldens). The HF river surface stays 
 the merge (water.md 6: the volume fog's volumes, id872, id895 / id898, id726 in slots the zoo fills with dummies).
 Picture: work/zoo/out/water2_hyrulefield_child.png (before | after | game; the two moat crops below).
 Goldens re-recorded: zoo_static, hyrulefield_child (old set goldens_slice48).
+
+## Slice 49: the sky fog env words and UboCtx from code
+
+**1. The sky fog words** (fog.md 2; `scene_env_procedural_update` 0x80494700). zoo/render/sky.cpp `sky_fog_words`
+writes the procedural item's +0x600..+0x64c (env 0x7f0..0x83c) by B14 (0x80494a78..0x80494b9c, the sky's frame fields) or
+B230 (0x80495a80, no sky), copies them reordered to env 0x640..0x68c (0x804986b8..0x80498748), then applies the two clears
+after the copy (C, new in this slice): env 0x68c = 0 when the volume fog object's byte +0x1274 is 1, env 0x668 = 0 when
+its byte +0x1275 is 1 (0x804987a4..0x804987c0, 0x80498b70). `scene_env_wm_apply` stores those bytes at 0x803db968 from the
+palette flags VolumeFogIsEnabled (getter `f_803e7840` index 0x10) and VolumeFogDisableScatterFog (index 0x11). So the zoo's
+old VolumeFogDisableScatterFog rule was right; the brief's "drop it" was not applied (fog.md 2 had it as G). `sky_set_b74`
+is the sky view set's +0xb74 (`sky_atmosphere_block_write` 0x8049a148..0x8049a190; B14 reads it at 0x80494aa0). main.cpp
+computes the words in scene mode, written whatever the volume fog does (scene_inputs.cpp; they were under
+`volume_fog_on` before). Changes from before: 0x640 / 0x644 = 1 / (far − near), near / (far − near) (was 1 / far, near /
+far); 0x64c = the palette's SfParam_oppositionscale (scene+0xde8, 0x803dbf50; was a constant 3); 0x66c = +0xb74 (was 0);
+0x670 / 0x678 / 0x660 with the fmaxnm eps; 0x67c = 1 − min(0.3, g_83e61200); 0x68c from the clear; the item copy
+0x7f0..0x83c (was zeros). palette.cpp's `sky_fog[20]` / `scatter_density` are gone.
+
+Verification (bit for bit, `zoo: sky fog` log line vs the blockdump's env block): 40 / 40 words equal in
+sample_kokiri_day, sample_dekutree, sample_hyrulefield_child and texdump2_sage (zoo_static).
+
+| env | source | Kokiri | Deku | HF | Sage |
+|---|---|---|---|---|---|
+| 0x640 / 0x644 | 1 / (SfParam_far − near), near · that | = | = | = | = |
+| 0x648 | P 0x860 (wm+0xb5c, 0) | = | = | = | = |
+| 0x64c | SfParam_oppositionscale (STOPGAP default 3) | = (3, default) | = (3, default) | = (3.5) | = (3, default) |
+| 0x650 / 0x654 | 1 / (FogEnd − FogStart), FogStart · that | = | = | = | = |
+| 0x658 / 0x65c | the switch (1), 1 | = | = | = | = |
+| 0x660 / 0x664 | fmaxnm(SfParam_attenuation, eps), SfParam_horizontal | = | = | = | = |
+| 0x668 | SfParam_density, cleared by +0x1275 | = (0.85) | = (0: DisableScatterFog) | = (1.6) | = (0) |
+| 0x66c | set +0xb74 | = | = | = | = |
+| 0x670..0x67c | adhoc attenuations, 0, 1 − 0.3 | = | = | = | = |
+| 0x680..0x68c | FogColor, alpha cleared by +0x1274 | = | = | = | = (alpha 0.7 → 0) |
+| 0x7f0..0x83c | the item (before the clears) | = | = | = | = |
+
+**2. UboCtx from code** (foliage.md 6; `vegetation_ctx_update` 0x80587c80). `Foliage::uboctx` now builds, over the
+captured base: members 0..3 (view_proj, eye twice, the copy index per copy), cFoliageGlobalParam's P words (+0x98 GridSize,
++0x9c FrostEmissionRate, +0x134 TurfDensity, +0x150 200 / TurfDensity, +0x154 (TurfMinBlades + 1e-4) / TurfDensity, +0x16c
+LeafShadowMargin, +0x170 TurfFarPow, +0x174 TurfRoughness, +0x1cc LeafShadowMarginEx, +0x218 / +0x21c ImpostorTransRate /
+NoShdw), +0xa8 / +0xac (1 − 0x3f5db22d^step, 0x3f7d70a4^step), +0xb4 / +0x130 zero, member 11 +0x640 (fmul / fmadd
+dot of the planes and the sun direction, ≥ 0), member 12 ones, member 13 subgroups. P is read from
+`Foliage/ResFoliageScene/<banc>`; absent fields take the constructor `f_80e53c90`'s defaults (0x80e53ce0..0x80e53d20).
+The captured words left (STOPGAP, each labelled in foliage.cpp by its untraced source): +0x60, +0x64 / +0x68 (runtime
+counters), the wind +0x70.., +0x90 / +0x94 / +0xa0 / +0xa4 / +0xb0..+0xbc, the near-player boxes +0xc0..+0x12c and
++0x1a0..+0x1bc, the Turf file words +0x138..+0x14c / +0x1d0 / +0x1d4 / +0x228 / +0x22c, +0x158 / +0x15c, the view
+direction +0x160.., +0x178..+0x19c, +0x1c0..+0x1c8, +0x1d8, the sun direction +0x1e0.., +0x1ec..+0x214, +0x230..+0x2af,
+the interaction records +0x2b0..+0x4bf, the frustum planes +0x4c0..+0x63f.
+
+Verification (`ZOO_UBOCTX_DUMP=<file>`: the frame's copy 0 as built; compared with every captured copy, the copy word set
+to its index): sample_kokiri_day all four copies (0x147810a00, 0x147820000, 0x147820e00, 0x147830000) equal byte for byte,
+87 / 87 built words. sample_dekutree (one copy) and sample_hyrulefield_child (four copies): every built word equal but
+cSubgroupsPerType: Deku +0x6a0.. 0x6a / 0xb0 / 0xca vs the game's 0x7b / 0xc1 / 0xc3 / 0xdd (Undergrowth4 +17 groups,
+then type 6 +2); HF from +0x6b0 (type 5 +20, the forest type 9 +0x71 that the zoo does not count). This difference
+predates the slice (the zoo counts its files' cells; the game counts `[arg0+0x338]`'s per-type counts).
+
+**Numbers** (all / masked / within 8; `--validate` 0 errors; page faults 16 before and after every run):
+
+| Sample | before | after | pixels changed (720p) |
+|---|---|---|---|
+| kokiri_day | 18.170 / 15.874 / 33.96% | unchanged | 50 (tie pixels) |
+| dekutree | 8.968 / 8.395 / 49.19% | unchanged | 2 (tie pixels) |
+| hyrulefield_child | 19.682 / 17.321 / 18.82% | 19.709 / 17.349 / 18.82% | 89042 |
+| zoo_static (zoo_regions) | 6.4 / 5.4 | unchanged | 1 |
+
+Hyrule Field's sky and far haze change with 0x64c = 3.5 (was 3) and 0x66c: the inputs are now the game's, and the frame
+moves slightly away from the game's. The missing DrawPass 5 / 3 vfx (clouds, haze; fog.md 4) dominate there. Kokiri,
+Deku and zoo_static pass their old goldens (the UboCtx words built equal the captured ones they replace).
+Images: `work/zoo/out/envfog_<scene>.png` (before | after | game).
+
+Goldens: old set in work/zoo/goldens_slice49; scene_hyrulefield_child re-recorded (the sky fog words), passed a second
+run against it. The others are unchanged.

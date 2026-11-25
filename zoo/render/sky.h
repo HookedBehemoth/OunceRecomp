@@ -80,6 +80,7 @@ struct SkyFrame {
     float set478 = 1;                          // (the view set's +0x478: 1.0 from sky_lut_set_setup)
     float cube_coef = 0;                       // (SkyCubeMapCoef, value 0xf: scene+0xe74 = it x wm +0x6c0 / +0x6bc, scene_env_wm_apply 0x803dbf3c)
     float cube_fog_density = 0.001f;           // (scene+0xdbc = max(CubeMapFogDensityScale (value 0x53), 0.001), 0x803db138)
+    float opposition = 0;                      // (scene+0xde8 = value 0x81 SfParam_oppositionscale (palette +0x178), 0x803dbf50)
 };
 /// The frame fields from the SkyParam, the scene's palette (2^-EV' = exp2(-EV')) and the main light's travel; the palette
 /// fields neither the palette nor its parents have go to missing (their getters' defaults are not read: 0)
@@ -89,6 +90,15 @@ void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const 
 /// (sky.md row 2): the travel normalised, the colour times +0x718 with +0x718 = +0x6fc (1), the amplifiers and fog
 /// parameters clamped, the fog's alpha x scene+0xdb0 (exp2_ev_record) x scene+0xdbc
 void sky_frame_cube(const SkyFrame& main, float exp2_ev_record, SkyFrame& out);
+/// The sky's view set 0 word +0xb74 (`sky_atmosphere_block_write` 0x8049a148..0x8049a190): -sqrt(sat(1 - (Rg / (Rg + (y +
+/// altitude_offset) / 1000))^2)), y the eye's height
+float sky_set_b74(const SkyFrame& f, float eye_y);
+/// The sky fog words of `scene_env_procedural_update` 0x80494700 (docs/graphics/fog.md 2): the procedural item's
+/// +0x600..+0x64c (env 0x7f0..0x83c) from B14 (0x80494a78..0x80494b9c: f = the sky [scene+0xc98]'s frame fields, b74 its
+/// view set 0's +0xb74) or B230 (0x80495a80..0x80495ad4, f null: the sky's gate 0x80494a50..0x80494a74 failed), then their
+/// copy to env 0x640..0x68c (0x804986b8..0x80498748) and the two clears after it: env 0x68c = 0 when the volume fog object's
+/// byte +0x1274 is 1 (0x804987a4..0x804987b0), env 0x668 = 0 when its byte +0x1275 is 1 (0x804987b4..0x804987c0, 0x80498b70)
+void sky_fog_words(const SkyFrame* f, float b74, bool clear_alpha, bool clear_scatter, float item[20], float env[20]);
 /// `sky_dims_block_write` 0x808462f0 (the sky's c3 at sky +0xb18): 0x90 bytes, the LUT sizes, the sample counts
 /// (sky +0x1e8..+0x1f4) and the radii
 void sky_dims_block(const SkyFrame& f, uint8_t out[0x90]);

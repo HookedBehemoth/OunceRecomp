@@ -1368,7 +1368,7 @@ int main(int argc, char** argv) {
                         vf.fog[0].scatter[0], vf.fog[0].scatter[1], vf.fog[0].scatter[2], vf.fog[0].near_params[0], vf.fog[0].far_params[0],
                         vf.fog[0].use_height_map ? " (UseHeightMap: not followed)" : "", vf.fog[1].scatter[0], vf.fog[1].scatter[1], vf.fog[1].scatter[2],
                         vf.fog[1].near_params[0], vf.fog[1].far_params[0], vf.fog[1].use_height_map ? " (UseHeightMap: not followed)" : "",
-                        vf.scatter_fog ? "on in the palette (density left 0: no sky in-scatter LUT)" : "off", fmiss.empty() ? "" : "; defaulted: ",
+                        vf.scatter_fog ? "on in the palette" : "off (VolumeFogDisableScatterFog)", fmiss.empty() ? "" : "; defaulted: ",
                         fmiss.c_str());
         }
         std::string wchain;
@@ -1566,6 +1566,39 @@ int main(int argc, char** argv) {
                         }
                         std::printf("\n");
                     }
+        }
+        // (the sky fog words, fog.md 2 (sky_fog_words): B14 with the sky [scene+0xc98] (its gate, bc0 bits 2 and 6 and the
+        // set bytes, holds whenever the sky bakes), else B230. The volume fog object's bytes +0x1274 / +0x1275
+        // (scene_env_wm_apply 0x803db968): +0x1274 = 1 on the path where the palette's VolumeFogIsEnabled (flag getter
+        // f_803e7840 index 0x10, +0x24c) holds and wm+0xcf8 bit 4 is clear (0x803db18c..0x803db1a0; no writer of that bit:
+        // clear); +0x1275 = 1 there when VolumeFogDisableScatterFog (index 0x11, +0x249) holds (0x803db1d0..0x803db1dc))
+        if (!scene_name.empty()) {
+            hr::SkyFrame f;
+            float b74 = 0;
+            if (sky_have) {
+                float view[12], proj[16], eye[3], nf[2];
+                if (desc.sample) std::copy(desc.s.eye, desc.s.eye + 3, eye);
+                else hr::sage_capture_camera(view, proj, eye, nf);
+                std::vector<std::string> miss;
+                hr::sky_frame(sky_param, scene_pal, std::exp2(-scene.ev_adapted), scene.sun_travel, f, miss);
+                b74 = hr::sky_set_b74(f, eye[1]);
+            }
+            const bool clear_alpha = scene.fog.enabled, clear_scatter = scene.fog.enabled && !scene.fog.scatter_fog;
+            hr::sky_fog_words(sky_have ? &f : nullptr, b74, clear_alpha, clear_scatter, scene.sky_fog_item, scene.sky_fog_env);
+            scene.sky_fog_on = true;
+            std::printf("zoo: sky fog: %s; env 0x640..0x68c", sky_have ? "B14 (the sky)" : "B230 (no sky)");
+            for (int k = 0; k < 20; k++) {
+                uint32_t w;
+                std::memcpy(&w, &scene.sky_fog_env[k], 4);
+                std::printf(" %08x", w);
+            }
+            std::printf("; item +0x600..+0x64c");
+            for (int k = 0; k < 20; k++) {
+                uint32_t w;
+                std::memcpy(&w, &scene.sky_fog_item[k], 4);
+                std::printf(" %08x", w);
+            }
+            std::printf("\n");
         }
         // (the env cube, ambient-probe.md 2.0: the face cameras' eye (I: the look-at point), near / far 0.1 / 10000 (the
         // captures' face camera blocks, entry +0x184 / +0x188: their writer is not found); with a sky, the cube sky [ca0]'s

@@ -84,10 +84,7 @@ struct VolumeFogScene {
         float params1[4] = {}, emission[4] = {}, scatter[4] = {}, absorption[4] = {}, near_params[4] = {}, far_params[4] = {};
         bool use_height_map = false;   // (the palette's UseHeightMap: flag bit 5, left clear by the zoo (no height map))
     } fog[2];
-    // (the environment block's sky fog words +0x640..+0x68f as float words, palette Sf/Af/Fog fields)
-    float sky_fog[20] = {};
-    bool scatter_fog = false;      // (!VolumeFogDisableScatterFog: the sky scatter fog (env +0x668 = SfParam_density))
-    float scatter_density = 0;
+    bool scatter_fog = false;      // (!VolumeFogDisableScatterFog (sky_fog_words: env 0x668 cleared when set))
     std::vector<std::string> missing;
 };
 VolumeFogScene volume_fog_scene(const Palette& palette, const Palette& world);

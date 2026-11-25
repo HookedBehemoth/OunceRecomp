@@ -362,19 +362,9 @@ VolumeFogScene volume_fog_scene(const Palette& p, const Palette& w) {
         const float ff[4] = {num(p, F + "FarDensity", 1), num(p, F + "FarFadeStart", 30), num(p, F + "FarFadeEnd", 100), 1};
         std::memcpy(f.near_params, nf, sizeof nf), std::memcpy(f.far_params, ff, sizeof ff);
     }
-    // (the sky fog words, env +0x640.. (blocks-environment.md; both captures): 1/SfParam_far, SfParam_near/SfParam_far (I),
-    // 0, 3 (I: constant); 1/(FogEnd - FogStart), FogStart/(FogEnd - FogStart), 1, 1 (I); SfParam_attenuation,
-    // SfParam_horizontal, the scatter density (0 here), +0x66c (? -0.006 in both captures: 0); AfParam_attenuationForGrd, 0,
-    // AfParam_attenuationForSky, 0.7 (I: constant); FogColor.rgb, +0x68c (0 in both))
-    const float far = num(p, "SfParam_far", 15000), fs = num(p, "FogStart", 0), fe = num(p, "FogEnd", 600);
-    float fc[3];
-    p.color("FogColor", fc, miss);
-    const float sky[20] = {1 / far, num(p, "SfParam_near", 0) / far, 0, 3, 1 / std::max(fe - fs, 1e-6f), fs / std::max(fe - fs, 1e-6f), 1, 1,
-                           num(p, "SfParam_attenuation", 15), num(p, "SfParam_horizontal", 2.4), 0, 0, num(p, "AfParam_attenuationForGrd", 1), 0,
-                           num(p, "AfParam_attenuationForSky", 1), 0.7f, fc[0], fc[1], fc[2], 0};
-    std::memcpy(s.sky_fog, sky, sizeof sky);
+    // (VolumeFogDisableScatterFog: flag getter f_803e7840 index 0x11 (+0x249); with VolumeFogIsEnabled it sets the volume fog
+    // object's byte +0x1275, which clears env 0x668 (scene_env_wm_apply 0x803db1d0, scene_env_procedural_update 0x804987b4))
     s.scatter_fog = !p.flag("VolumeFogDisableScatterFog", false, miss);
-    s.scatter_density = num(p, "SfParam_density", 0.85);
     return s;
 }
 

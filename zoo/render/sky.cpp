@@ -291,6 +291,53 @@ void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const 
     f.set478 = 1;
     f.cube_coef = num("SkyCubeMapCoef");                                        // (value 0xf, palette +0x1ec)
     f.cube_fog_density = std::max((float)pal.number("CubeMapFogDensityScale", 0, &missing), 0.001f);   // (value 0x53 +0xb0; scene+0xdbc)
+    // (scene+0xde8: scene_env_value_get(wm+0x60, 0x81) stored at 0x803dbf50; env_palette_value_get case 0x81 = +0x178,
+    // SfParam_oppositionscale (block_layouts.json env_palette_fields)). STOPGAP default 3 when no palette of the chain has
+    // the field: the ResEnvPalette constructor's default is not traced (as SfParam_far / _density's above); 3 is what
+    // env 0x64c holds in the three captures whose palettes lack it (KokiriForest_Noon, InsideTheDekuTree, SageRoom)
+    f.opposition = (float)pal.number("SfParam_oppositionscale", 3, &missing);
+}
+
+float sky_set_b74(const SkyFrame& f, float y) {
+    // (0x8049a138..0x8049a17c: a = y + altitude_offset; +0xb70 = Rg + a / 1000; s = 1 - (Rg / +0xb70)^2 (fmsub); clamped
+    // to 0..1 (fcsel gt / mi); +0xb74 = -sqrt(s))
+    const float a = y + f.altitude;
+    const float r = f.rg + a / 1000.0f;
+    const float q = f.rg / r;
+    float s = std::fma(-q, q, 1.0f);
+    s = s > 1.0f ? 1.0f : s;
+    s = s < 0.0f ? 0.0f : s;
+    return -std::sqrt(s);
+}
+
+void sky_fog_words(const SkyFrame* f, float b74, bool clear_alpha, bool clear_scatter, float item[20], float env[20]) {
+    const auto bits = [](uint32_t u) {
+        float x;
+        std::memcpy(&x, &u, 4);
+        return x;
+    };
+    if (f) {
+        // (B14: P = the sky's fields; eps = 0x35a00000 for the fmaxnm's (0x80494b04); g_83e61200 = 0x3f7fffec)
+        const float eps = bits(0x35a00000u), cap = bits(0x3f7fffecu);
+        const float sf = 1.0f / (f->p8a0 - f->p880), af = 1.0f / (f->p940 - f->p920);
+        const float atten = std::fmax(f->p8e0 < 0 ? 0.0f : f->p8e0, eps), horz = f->p900 < 0 ? 0.0f : f->p900, dens = f->p8c0 < 0 ? 0.0f : f->p8c0;
+        const float grd = std::fmax(f->p960 < 0 ? 0.0f : f->p960, eps), sky = std::fmax(f->p980 < 0.5f ? 0.5f : f->p980, eps);
+        const float mins = f->p9a0 < 0 ? 0.0f : f->p9a0;
+        // (+0x628: [scene+0xe34] bit 17 clear ? 1 : 0 (0x80494b48..0x80494b60); no writer of the bit exists (fog.md 2): 1)
+        const float v[20] = {sf,  f->p880 * sf, f->p860, f->opposition, atten, horz, dens, b74, af, f->p920 * af, 1, 1, grd,
+                             0,   // (+0x634: B14 does not write it; B230's 0 (the 64-bit store at 0x80495acc) or the item's zero)
+                             sky, 1.0f - (mins > cap ? cap : mins), f->fog[0], f->fog[1], f->fog[2], f->fog[3]};
+        std::memcpy(item, v, sizeof v);
+    } else {
+        const float v[20] = {bits(0x3a03126fu), bits(0x3851b718u), 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0};
+        std::memcpy(item, v, sizeof v);
+    }
+    // (the copy, 8 bytes a step: env 0x640 <- +0x600, 0x648 <- +0x608, 0x650 <- +0x620, 0x658 <- +0x628, 0x660 <- +0x610,
+    // 0x668 <- +0x618, 0x670 <- +0x630, 0x678 <- +0x638, 0x680 <- +0x640, 0x688 <- +0x648)
+    static const int from[10] = {0, 2, 8, 10, 4, 6, 12, 14, 16, 18};
+    for (int k = 0; k < 10; k++) env[2 * k] = item[from[k]], env[2 * k + 1] = item[from[k] + 1];
+    if (clear_alpha) env[19] = 0;
+    if (clear_scatter) env[10] = 0;
 }
 
 void sky_frame_cube(const SkyFrame& m, float exp2_ev_record, SkyFrame& f) {

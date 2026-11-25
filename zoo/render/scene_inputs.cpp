@@ -563,17 +563,16 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putu(out, env::procedural__max_lights_per_tile, {0});
     if (volume_fog_on && fog.enabled) {
         // (the fog words (post-chain.md 3, both captures): cSkySunDir +0x5e0 the sun's travel; cVolumeFogParams +0x5f0 (start,
-        // end, z power, 1); cResolutionScale +0x600 (xyz, 0); the sky fog +0x640..+0x68c from the palette, its scatter density
-        // +0x668 SfParam_density when the palette's VolumeFogDisableScatterFog is clear (I) and the sky bakes its in-scatter
-        // LUT, which the composite reads as cSkyInScatter; else 0)
-        constexpr uint32_t kSunDir = 0x5e0, kVolume = 0x5f0, kRes = 0x600, kSkyFog = 0x640;
+        // end, z power, 1); cResolutionScale +0x600 (xyz, 0))
+        constexpr uint32_t kSunDir = 0x5e0, kVolume = 0x5f0, kRes = 0x600;
         putf(out, kSunDir, {travel.x, travel.y, travel.z, 0});
         putf(out, kVolume, {fog.start, fog.end, fog.zpow, 1});
         putf(out, kRes, {fog.res_scale[0], fog.res_scale[1], fog.res_scale[2], 0});
-        float sf[20];
-        std::memcpy(sf, fog.sky_fog, sizeof sf);
-        sf[10] = sky_on && fog.scatter_fog ? fog.scatter_density : 0;
-        put(out, kSkyFog, sf, sizeof sf);
+    }
+    if (sky_fog_on) {   // (the sky fog, scene_env_procedural_update 0x80494700 (sky_fog_words): env 0x640..0x68c, 0x7f0..0x83c)
+        constexpr uint32_t kSkyFog = 0x640, kItem = 0x7f0;
+        put(out, kSkyFog, sky_fog_env, sizeof sky_fog_env);
+        put(out, kItem, sky_fog_item, sizeof sky_fog_item);
     }
     // (the hemisphere ambient: albedo x lerp(ground, sky, 0.5 + 0.5 N.y))
     putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2]});

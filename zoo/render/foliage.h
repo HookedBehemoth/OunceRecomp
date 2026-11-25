@@ -143,8 +143,16 @@ struct Foliage {
     /// from the main 0x147810a00 only at this word, 1 / 2 / 3), copy 0 elsewhere
     static constexpr uint32_t kCtxCopyWord = 0x5c;
     std::vector<uint8_t> bindless;     // (UboBindless, 0x180: guest addresses)
-    std::vector<uint8_t> ctx_base;     // (UboCtx, 0x700: captured (STOPGAP) or zeros; uboctx() completes it per frame)
+    std::vector<uint8_t> ctx_base;     // (UboCtx, 0x700: captured (STOPGAP, the untraced words only) or zeros; uboctx() builds the rest per frame)
     bool ctx_captured = false;
+    /// The scene's ResFoliageScene (P = [[arg0+0x2a90]+0x150] in vegetation_ctx_update; foliage.md 6): the fields UboCtx
+    /// reads, with the constructor's defaults (f_80e53c90 0x80e53ce0..0x80e53d20) where the file has none
+    struct SceneParam {
+        float frost = 0, grid = 4, imp = 0.5f, imp_noshdw = 0.1f, margin = 0, margin_ex = 0, turf_density = 50, turf_far_pow = 1;
+        int32_t turf_min_blades = 1;
+        float turf_roughness = 0.8f;
+        std::string file;   // (the romfs file read; empty: none, the defaults)
+    } scene_param;
     uint32_t subgroups_end[kTypes + 1] = {};   // (cSubgroupsPerType: per type the cumulative end, then the total)
     uint32_t groups = 0;               // (the dispatch's workgroups: 4 subgroups of 32 a group)
     ComputeProgram draw_list;          // (foliage_draw_list_unified variation 0)
@@ -160,8 +168,9 @@ struct Foliage {
     float height_map[8] = {};           // (env 0x390 / 0x3a0, cHeightMapParam0 / 1: f_8048ea60)
     bool height_map_on = false;
 
-    /// The frame's UboCtx from ctx_base and the camera block (c3: gsys_context): view_proj rows, the eye, and without a
-    /// capture the main frustum's planes; the subgroups
+    /// The frame's UboCtx (vegetation_ctx_update 0x80587c80, foliage.md 6) from the traced sources: the camera block (c3:
+    /// gsys_context) view_proj rows, the eye, the ResFoliageScene words, the step-rate powers, the shadow margin scale,
+    /// the ones, the subgroups; the untraced words from ctx_base; without a capture the main frustum's planes
     void uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::vector<uint8_t>& out) const;
 
     bool load(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::string& banc_main, const FoliageOptions& o,

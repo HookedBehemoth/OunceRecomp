@@ -236,6 +236,10 @@ public:
     /// froxel chain's SceneContext and the environment block's fog words (+0x5e0..+0x60c, the sky fog +0x640..+0x68c)
     bool volume_fog_on = false;
     VolumeFogScene fog;
+    /// The sky fog words (sky_fog_words, fog.md 2; set by the zoo's --scene): the procedural item's +0x600..+0x64c at env
+    /// 0x7f0..0x83c and their copy at env 0x640..0x68c, written whatever the volume fog does (as the game does)
+    bool sky_fog_on = false;
+    float sky_fog_item[20] = {}, sky_fog_env[20] = {};
 
     void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
     bool volume_fog(const FrameContext& f, std::vector<uint8_t>& scene_context) override;
