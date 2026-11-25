@@ -1,6 +1,5 @@
 // Scene inputs: what a draw reads that the model's files do not give, the blocks and textures the engine fills in the
-// game. Their layouts come from the RE notes (docs/graphics/blocks-camera.md, blocks-environment.md) through
-// tools/dump/block_layouts.json, from which the build generates layouts.h (gen_layouts.py): no offset is written by
+// game. Their layouts come from tools/dump/block_layouts.json, from which the build generates layouts.h (gen_layouts.py): no offset is written by
 // hand here. BlankScene is a blank scene: the zoo's camera, one sun, a hemisphere ambient, no fog, no local lights, no
 // shadows, no image-based light, the system textures as the notes' neutral 1x1 substitutes.
 #pragma once
@@ -102,7 +101,7 @@ public:
     /// The volume fog (docs/graphics/post-chain.md 3 / 3a) when the scene has one: its SceneContext block's bytes (out
     /// comes zeroed, block_layouts.json volume_fog_scene_context's bound size); false: no froxel chain, no composite
     virtual bool volume_fog(const FrameContext& f, std::vector<uint8_t>& scene_context) { return false; }
-    /// The agl sky's per-frame inputs (docs/graphics/sky.md "The chain"): the dims block (c3, sky +0xb18), the main view
+    /// The agl sky's per-frame inputs: the dims block (c3, sky +0xb18), the main view
     /// set's atmosphere block (c4, set +0x480), sky_draw's view block, sky_analyze's light block (ambient.h) and the
     /// skybin's 256x32x16 RGBA16F part (sky +0x330, the bake's 3D LUT; 4 halves a texel, linear). The renderer then bakes
     /// the in-scatter LUT (W5), runs sky_analyze into gsys_user1 +0x30..+0x6c and draws the sky (M27e2)
@@ -113,7 +112,7 @@ public:
     };
     virtual const Sky* sky() const { return nullptr; }
     /// The env cube (docs/graphics/ambient-probe.md 2.0): the face cameras' eye (entry +0x178), near / far (entry +0x184 /
-    /// +0x188), and the cube sky [scene+0xca0]'s blocks (sky.md rows 2, 3, 7): its atmosphere block (the main view's eye y,
+    /// +0x188), and the cube sky [scene+0xca0]'s blocks: its atmosphere block (the main view's eye y,
     /// near and far, scene_env_procedural_update +0x32c) and one sky_draw view block per face (f_80279e10)
     struct EnvCube {
         float eye[3] = {};
@@ -136,7 +135,7 @@ class BlankScene final : public SceneInputs {
 public:
     BlankScene();
     Camera camera;
-    // (one sun: the world-space direction its light travels (blocks-environment.md m5, from the WorldParam:
+    // (one sun: the world-space direction its light travels (env m5, from the WorldParam:
     // main_light_travel), its colour and intensity (before the exposure); the hemisphere ambient's sky and ground
     // colours. Set from a palette by apply
     float sun_travel[3] = {}, sun_color[3] = {}, sun_intensity = 1;
@@ -147,7 +146,7 @@ public:
     /// The bloom mask's parameters (post-chain.md 12): the palette's BloomThreshold, BloomIntensity, BloomClampedLuminance
     float bloom_threshold = -0.4f, bloom_intensity = 0.15f, bloom_clamp = 10.0f;
     /// The exposure value EV (the palette's ExposureValue) and the adapted EV' (= EV: the zoo has no adaptation pass).
-    /// palette-chain.md 2: env 0x380 = 2^-EV, 0x384 = 2^-EV', 0x388 their ratio, 0x38c = EV'; the exposure record's
+    /// exposure_env_set f_803e16a0: env 0x380 = 2^-EV, 0x384 = 2^-EV', 0x388 their ratio, 0x38c = EV'; the exposure record's
     /// +0x10..+0x2c = 2^-EV; the sun's intensity x 2^-EV'; c7 p_dynamic_exposure = min(EV'/18 + 1/9, 1)
     float ev = 0, ev_adapted = 0;
     /// The tonemap's colour matrix rows (HdrComposeParam cColorTransformRow0..2): the palette's white balance
@@ -167,7 +166,7 @@ public:
     /// depth scalars; m22) in place of `camera`'s matrices: the zoo's --scene, compared with that capture
     bool captured_camera = false;
     /// A sample's camera (the zoo's --scene with games/oot/zoo/samples/*.toml): m0 (and m4) as the game wrote it (view,
-    /// view-projection, projection, inverse view: 56 floats, blocks-camera.md), m22's matrices from it; `camera` must hold
+    /// view-projection, projection, inverse view: 56 floats), m22's matrices from it; `camera` must hold
     /// the same eye, fovy, near and far for the rest of c3 (m1, m22's scalars). look_at (env 0x230, when given) sets the
     /// sun shadow's focus as with the Sage Room capture
     bool sample_camera = false;

@@ -319,7 +319,7 @@ private:
     ComputeProgram sun_clear_;
     bool sun_ready_ = false, sun_frame_ = false;
     bool load_sun_occlusion(Assets& assets, std::string& error);
-    // (the agl sky, docs/graphics/sky.md "The chain" (SceneInputs::sky): W5 pass_sky_lut 0x802a1ab0's sky_bake_inscatter
+    // (the agl sky (SceneInputs::sky): pass_sky_lut 0x802a1ab0's sky_bake_inscatter
     // variation 3 (agl_technique_pfx) over agl's fullscreen triangle (tri_, f_8090d600) into the main view set's 256x256
     // RGBA16F (sky_lut_), from the skybin's 256x32x16 part (sky_vol_); exposure_record_pass's sky_analyze (AglShader,
     // 499dbfd0) adding the sky SH into gsys_user1; M27e2 sky_draw 0x802a5e20's sky_postfx_sky variation 16 into the HDR

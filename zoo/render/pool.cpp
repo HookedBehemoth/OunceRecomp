@@ -57,7 +57,7 @@ bool Pool::create(Device& dev, std::string& error) {
         si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.maxLod = VK_LOD_CLAMP_NONE;
-        // (GUESS, blocks-environment.md: the system shadow textures are read through the default sampler; its compare
+        // (STOPGAP(shadow-sampler): the system shadow textures are read through the default sampler (untraced); its compare
         // twin compares ALWAYS, so a cascade lookup reads "lit" whatever the neutral depth holds)
         si.compareEnable = cmp, si.compareOp = VK_COMPARE_OP_ALWAYS;
         if (vkCreateSampler(dev.device, &si, nullptr, &samplers_[cmp]) != VK_SUCCESS) return error = "the default sampler", false;

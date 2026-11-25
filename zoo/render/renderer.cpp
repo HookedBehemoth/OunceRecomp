@@ -1037,7 +1037,7 @@ bool Renderer::load_cube(Assets& assets, std::string& error) {
 }
 
 bool Renderer::load_sky(Assets& assets, std::string& error) {
-    // (sky.md "The chain": pass_sky_lut's program, sky_bake_inscatter variation 3 (the bake's capture keys: VS c3db4c36, FS
+    // (pass_sky_lut 0x802a1ab0's program, sky_bake_inscatter variation 3 (the bake's capture keys: VS c3db4c36, FS
     // 5638f0cf); sky_draw's sky_postfx_sky variation 16 (VS 47f29883, FS fd5ed85c); exposure_record_pass's sky_analyze
     // (AglShader, 499dbfd0, one 32x32 group: ambient-probe.md 1a))
     const char* const agl = "Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs";
@@ -1866,7 +1866,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     // (B341 / B342, pass_scene_pipeline 0x80663064-0x8066308c: system slot 9 (+0x68) =
                                     // water obj+0x198, the merge target when M21 ran this frame, else the dummy)
                                     : water_frame_ && sname == "gsys_gbuffer_albedo"        ? water_id_[kWaterMerge]
-                                    // (system slot 20: M19's full linear depth (blocks-environment.md, the HF water draw's
+                                    // (system slot 20: the full linear depth of pass_linear_depth_grid (the HF water draw's
                                     // id4889, 1920x1080 R32F) once the chain ran this frame)
                                     : nld_frame_ && sname == "gsys_normalized_linear_depth" ? nld_id_
                                     // (system slots 11 / 2 / 27 = fog +0x7b0 / +0x8a8 / +0x9a0, the volumes the
@@ -2610,7 +2610,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             return;
         }
         if (foliage_ && !foliage_->empty() && dev.caps.mesh && task_prep_ && foliage_->groups) foliage_compute();
-        // (W5, the sky (sky.md "The chain" rows 4, 5): pass_sky_lut 0x802a1ab0 for the main sky's view set 0, then
+        // (the sky: pass_sky_lut 0x802a1ab0 (from pass_vegetation_compute 0x802910a0 +0x61c, sky_bake_on_demand_gate 0x80291850) for the main sky's view set 0, then
         // exposure_record_pass 0x80291ab0's sky_analyze. The gates as the code leaves them for a scene with a sky: [sky+0xbc0]
         // = 0x1130060 from sky_lut_set_construct (0x80cfcadc) with bits 0-2 (their writer is not found: the four captures all
         // bake, I), bit 16 cleared by sky_bake_on_demand_gate after its first bake; the set's bytes +0, +1 = 1
@@ -3947,7 +3947,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // environment. Samplers: set A (0-2), cWaterDepth (fog_water_depth_), the water volume mask (Black2D), the
             // sky's in-scatter (the LUT when W5 ran; else black and env +0x668 is 0), cNLD / cHalfNLD (nld_),
             // cFogPrePass = AfterWater (fog_pre_[1]) and cFogPrePassBeforeWater = BeforeWater (fog_pre_[0]) (the s32
-            // capture: #3615 and #3616), cDstBuffer (nearest). cSkyInScatter is the sky's LUT when W5 ran (sky.md row 8))
+            // capture: #3615 and #3616), cDstBuffer (nearest). cSkyInScatter is the sky's LUT when pass_sky_lut ran (pass_vegetation_compute 0x802916f8: view+0xe0))
             barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
                     VK_ACCESS_2_TRANSFER_READ_BIT);

@@ -1172,8 +1172,8 @@ int main(int argc, char** argv) {
     // time (default 1144.35: the HF capture's, for the block check work/handover/tools/vfx_blocks_cmp.py))
     std::string vfx_blocks;
     float vfx_time = 1144.35f;
-    // (the default scene: Kokiri Forest at noon, a sun from the side (sun-direction.md; KokiriForest_Child's WorldParam is
-    // the captured one). The Sage Room's own inputs (a sun straight down, no ambient) leave vertical faces black; the
+    // (the default scene: Kokiri Forest at noon, a sun from the side (KokiriForest_Child's WorldParam, the captured
+    // one). The Sage Room's own inputs (a sun straight down, no ambient) leave vertical faces black; the
     // self-test against its capture runs whatever these are)
     std::string palette_name = "KokiriForest_Noon", world_name = "KokiriForest_Child";
     bool no_captured_ambient = false;
@@ -1553,7 +1553,7 @@ int main(int argc, char** argv) {
     uint8_t bg[3] = {0, 0, 0};
     bool have_bg = false;
 
-    // (the scene values from the environment palette (palette-chain.md), after the self-test of the chain against the
+    // (the scene values from the environment palette (palette_scene), after the self-test of the chain against the
     // Sage Room capture: a mismatch fails the run)
     {
         std::string report;
@@ -1571,7 +1571,7 @@ int main(int argc, char** argv) {
         const hr::PaletteScene ps = hr::palette_scene(pal);
         scene_ps = ps;
         scene.apply(ps, palette_name == "SageRoom" && !no_captured_ambient);
-        hr::Palette world;   // (the main light's direction: the world's WorldParam, sun-direction.md)
+        hr::Palette world;   // (the main light's direction: the world's WorldParam)
         if (!world.load_world_param(*assets.romfs, world_name, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
         hr::main_light_travel(world, scene.sun_travel);
         // (the volume fog: the palette's VolumeFog fields and the WorldParam's (scene mode only: the item sheets stay unfogged))
@@ -1654,9 +1654,8 @@ int main(int argc, char** argv) {
     hr::SkyLuts sky_luts;   // (the renderer reads the 3D part through scene.sky_in.volume)
     bool sky_have = false;
     if (!scene_name.empty()) {
-        // (the agl sky object's files, sky.md "The files": the SkyParam the scene's EnvSetParam names (its $parent chain), and
-        // the skybin the genv part list names for the EnvSetParam's Name. Read and checked here; the passes that use them
-        // (W5, M27e2) are not in the zoo yet)
+        // (the agl sky object's files: the SkyParam the scene's EnvSetParam names (its $parent chain), and
+        // the skybin the genv part list names for the EnvSetParam's Name. Read and checked here)
         const std::string& es = desc.proj_shadow_b.env_set;
         hr::SkyParam& sp = sky_param;
         hr::SkyLuts& luts = sky_luts;
@@ -1782,7 +1781,7 @@ int main(int argc, char** argv) {
             } else
                 std::printf("zoo: scene %s: static depth shadow %s\n", desc.name.c_str(), why);
         }
-        // (the sky (sky.md "The chain"): its frame fields from the SkyParam, the palette and the main light; the blocks from
+        // (the sky: its frame fields from the SkyParam, the palette and the main light; the blocks from
         // the camera the frame is drawn with (a sample's, else the Sage Room capture's: view, projection, eye, near, far))
         if (sky_have) {
             float view[12], proj[16], eye[3], nf[2];

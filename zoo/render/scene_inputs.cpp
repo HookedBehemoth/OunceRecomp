@@ -42,7 +42,7 @@ V3 norm(V3 a) {
     return l > 0 ? V3{a.x / l, a.y / l, a.z / l} : a;
 }
 
-/// The camera's matrices, row-major, a point transformed as dot(row, (p, 1)) (blocks-camera.md m0, C)
+/// The camera's matrices, row-major, a point transformed as dot(row, (p, 1)) (gsys_context m0, C)
 struct Matrices {
     float view[12], inv_view[12], proj[16], view_proj[16], inv_proj[16];
 };
@@ -285,7 +285,7 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         return;
     }
     if (blk.name == "gsys_scene_material") {   // (c7: the neutrals by the archive's member names; the rest 0)
-        // (p_dynamic_exposure from EV' (exposure_env_set, palette-chain.md 2, C))
+        // (p_dynamic_exposure = min(EV'/18 + 1/9, 1), exposure_env_set f_803e16a0, C)
         const float dyn = std::min(ev_adapted / 18 + 1.0f / 9, 1.0f);
         for (const layout::NamedValue& v : layout::kSceneMaterialNeutral)
             for (const BlockMember& m : blk.members)
@@ -340,7 +340,7 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         putf(out, base, {0, 0, 0, 0.5f, 0, 0, 0, 0.5f, 0, 0, 0, 1});
     putf(out, ctx::projection_tex_params, {0, 0, 0, 0});
     putf(out, ctx::shadow_cascade_splits, {1e30f, 1e30f, 1e30f, 1e30f});   // (splits far beyond the scene)
-    // m9: 1 / the cascade's size (C, blocks-camera.md: 1/1600 captured): the zoo's cascade is the 1x1 neutral
+    // m9: 1 / the cascade's size (C: 1/1600 captured): the zoo's cascade is the 1x1 neutral
     putf(out, ctx::shadow_texel_scale, {1.0f, 1.0f});
     // m12: cube decode (1, 1, 1, 1), as captured in both scenes (the code default is (1024, 4, 1, 1)), a black cube map
     putf(out, ctx::cube_decode__cube_scale, {1.0f, 1.0f, 1.0f, 1.0f});
@@ -348,7 +348,8 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     putu(out, ctx::frame, {f.frame, 0});
     putf(out, ctx::channel_select, {1, 0, 0, 0});
     putf(out, ctx::view_flags__view_2ec, {2.0f});
-    // m19: the default (palette-chain.md 4): 16 zero bytes and a 3x4 identity (the Sage Room's captured words 0..15),
+    // m19: the default (I: f_80364ee0's, which f_8007b3c0 overwrites for some views): 16 zero bytes and a 3x4 identity
+    // (STOPGAP(m19-default): the Sage Room's captured words 0..15),
     // then 18 x (0, 0, 0, 1). The debug colour table the Sage Room's main view holds is per-view data, not the default
     put(out, ctx::m19_default_identity, layout::sage_room_capture::kCamera_m19, 16 * 4);
     for (uint32_t i = 0; i < 18; i++) putf(out, ctx::m19_default_identity + 16 * 4 + 16 * i, {0, 0, 0, 1});
@@ -497,10 +498,10 @@ bool BlankScene::eye(float out[3]) {
 }
 
 void BlankScene::environment(std::vector<uint8_t>& out) const {
-    // (the procedural struct's defaults first, then the must-fill list, blocks-environment.md)
+    // (the procedural struct's defaults first (layout::kProceduralDefaults), then the words the CPU writes every frame)
     for (const layout::Word& wd : layout::kProceduralDefaults) putf(out, wd.offset, {wd.value});
     const V3 travel = norm(V3{sun_travel[0], sun_travel[1], sun_travel[2]});
-    // (the sun's intensity as the CPU writes it: BgDifIntensity x 2^-EV' (palette-chain.md 3; captured: 0x04c = 18 x
+    // (the sun's intensity as the CPU writes it: BgDifIntensity x 2^-EV' (f_803da7d0; captured: 0x04c = 18 x
     // 0.125 = 2.25, and the colour fields' .w the same intensity))
     const float e = std::exp2(-ev), ea = std::exp2(-ev_adapted);
     const float I = sun_intensity * ea;
@@ -526,7 +527,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, kLightSet18Color, {1, 1, 1, 1});
     putf(out, kLightSet18Direction, {tv[0], tv[1], tv[2], 0});
     // (no probe SH, no ambient blend, no fog, no volume, no local lights)
-    // (the exposure words, exposure_env_set (palette-chain.md 2, C): 0x380 = 2^-EV (scene+0xe20 bit 0x1000 clear, as in
+    // (the exposure words, exposure_env_set f_803e16a0 from f_803da7d0 (C): 0x380 = 2^-EV (scene+0xe20 bit 0x1000 clear, as in
     // both captures), 0x384 = 2^-EV', 0x388 = 0x380 / 0x384, 0x38c = EV')
     putf(out, env::procedural__exposure, {e});
     putf(out, env::procedural__exp2_neg_ev, {ea});
@@ -648,7 +649,7 @@ size_t BlankScene::storage_size(const std::string& name) {
     return name == "gsys_user1" ? 192 : 64 * 1024;   // (gsys_user1: the exposure record, 192 bytes)
 }
 void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
-    // (gsys_view_proj_data: zeros, its tile lists hold no light. gsys_user1, the exposure record (blocks-environment.md):
+    // (gsys_view_proj_data: zeros, its tile lists hold no light. gsys_user1, the exposure record:
     // +0x10..+0x2c = 2^-EV (exposure_light_readback: env 0x380 x the exposure object's +0x3a8, (1, 1, 1, 1) in both
     // captures, I); +0x30..+0x6c the sky SH, +0x80..+0x8c the cube mean (sky_sh, cube_mean); the rest zeros)
     if (const auto it = captured_storage.find(name); it != captured_storage.end()) {
@@ -682,7 +683,7 @@ void sage_capture_camera(float view[12], float proj[16], float eye[3], float nea
 }
 
 Neutral BlankScene::system_texture(const std::string& sampler) {
-    // (the engine's dummies where the RE notes (texture-fallback.md, blocks-environment.md "dummies") correct the table:
+    // (the engine's dummies where the captures correct the table:
     // the captures bind Black2D for gbuffer_shadow and sssss, Black2DArray for user2, and the water-volume dummy for
     // gbuffer_albedo (Sage Room))
     if (sampler == "gsys_gbuffer_shadow" || sampler == "gsys_sssss" || sampler == "gsys_user2") return Neutral::BlackOpaque;
@@ -743,7 +744,7 @@ bool palette_selftest(const Romfs& romfs, std::string& report) {
     }
     UniformBlock c7;
     c7.name = "gsys_scene_material";
-    c7.members.push_back({"p_dynamic_exposure", 24});   // (c7 +24, palette-chain.md 2)
+    c7.members.push_back({"p_dynamic_exposure", 24});   // (c7 +24, set by exposure_env_set f_803e16a0)
     std::vector<uint8_t> m(64, 0);
     sc.block(c7, FrameContext{}, DrawContext{}, m);
     float dyn;

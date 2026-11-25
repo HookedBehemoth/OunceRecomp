@@ -160,7 +160,7 @@ public:
     float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
     std::vector<float> points;   // (a sample of the drawn shapes' positions, world space, bind pose: about 1024 a shape; xyz)
     /// The skeleton palette in bind pose (12 floats, a 3x4 row-major matrix, an entry: smooth entries the model's world
-    /// matrix, rigid ones the model's world matrix times the bone's bind matrix; blocks-camera.md "Bind pose")
+    /// matrix, rigid ones the model's world matrix times the bone's bind matrix)
     std::vector<float> palette;
 
 private:

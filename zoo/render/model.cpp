@@ -581,7 +581,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 }
                 if (!bad.empty()) return fail("geometry out of range: " + bad);
             }
-            // (a shape with no skin weights is placed by its bone's world matrix (I, blocks-camera.md); a skinned one by the
+            // (a shape with no skin weights is placed by its bone's world matrix (I); a skinned one by the
             // palette, which the vertex stage reads)
             const M34 shape_world = !sh.skin_count && sh.bone < bone_world.size() ? bone_world[sh.bone] : kIdentity;
             std::memcpy(d.world, shape_world.data(), sizeof d.world);

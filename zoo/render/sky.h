@@ -1,5 +1,5 @@
-// The agl sky object's files (docs/graphics/sky.md "The files"): its parameter file (agl SkyParam, the EnvSetParam's
-// "Sky" member) and its three skybin LUTs (Env/GameScene.*.genvb.zs: the genv part list names the file per scene).
+// The agl sky object's files: its parameter file (agl SkyParam, the EnvSetParam's "Sky" member, bound at env set entry
+// +0x388 by f_80a75350 and copied field by field by sky_param_list_apply f_80f04250) and its three skybin LUTs (Env/GameScene.*.genvb.zs: the genv part list names the file per scene).
 #pragma once
 
 #include <cstdint>
@@ -59,8 +59,7 @@ bool load_skybin(const Romfs& romfs, const std::string& scene, SkyLuts& out, std
 class Palette;
 
 /// The sky object's per-frame fields that `scene_env_wm_apply` (0x803dba08..0x803dbf14, gate scene+0xe20 bit 1 and
-/// [scene+0xc98] set) stores from the palette, the WorldParam's light and the SkyParam file (docs/graphics/sky.md "The
-/// chain", row 1), plus the file's own (+0x5f0, +0x638, +0xa48..+0xaf0). Names: the sky offsets
+/// [scene+0xc98] set) stores from the palette, the WorldParam's light and the SkyParam file, plus the file's own (+0x5f0, +0x638, +0xa48..+0xaf0). Names: the sky offsets
 struct SkyFrame {
     float rayleigh[3] = {}, mie = 0;           // +0x5f0 static_rayleigh_scattering_coeff, +0x638 static_mie_scattering_coeff (file)
     float p678 = 0, p698 = 0, p6b8 = 0;        // (values 0x3c..0x3e: SkyRParam_rayleigh_amplifier >= 0, _mie_symmetrical in 0..1, _mie_amplifier >= 0)
@@ -73,7 +72,7 @@ struct SkyFrame {
     float p960 = 0, p980 = 0, p9a0 = 0.3f;     // (values 0x4f, 0x50: AfParam_attenuationForGrd >= 0, _ForSky >= 0.5; 0.3)
     float fog[4] = {};                         // +0x9c0 FogColor rgba
     float sun_intensity = 0, sun_size = 0, sun_lerp = 0;   // +0x9e8, +0xa08, +0xa28 (file)
-    float ground[4] = {};                      // +0xa48 (file; the capture has 0: sky.md "Not done")
+    float ground[4] = {};                      // +0xa48 (file. STOPGAP(sky-ground): the captures hold 0 here; the store that zeroes it is untraced)
     float rg = 0, rt = 0;                      // +0xa70, +0xa90 radius_ground, radius_atmosphere (file)
     float altitude = 0, pad0 = 0, pad1 = 0;    // +0xab0 (file), +0xad0, +0xaf0 (file)
     bool modify_sun_color = false;             // +0x740 (file)
@@ -87,7 +86,7 @@ struct SkyFrame {
 void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const float travel[3], SkyFrame& out, std::vector<std::string>& missing);
 
 /// The cube sky [scene+0xca0]'s fields as `scene_env_procedural_update` 0x80494700 B6-B10 copies them from [scene+0xc98]
-/// (sky.md row 2): the travel normalised, the colour times +0x718 with +0x718 = +0x6fc (1), the amplifiers and fog
+/// (for [scene+0xca0]'s atmosphere block, sky_atmosphere_update 0x80499fc0 from +0x32c): the travel normalised, the colour times +0x718 with +0x718 = +0x6fc (1), the amplifiers and fog
 /// parameters clamped, the fog's alpha x scene+0xdb0 (exp2_ev_record) x scene+0xdbc
 void sky_frame_cube(const SkyFrame& main, float exp2_ev_record, SkyFrame& out);
 /// The sky's view set 0 word +0xb74 (`sky_atmosphere_block_write` 0x8049a148..0x8049a190): -sqrt(sat(1 - (Rg / (Rg + (y +

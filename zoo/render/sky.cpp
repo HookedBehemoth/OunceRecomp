@@ -273,7 +273,7 @@ void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const 
     // the palette's time window), which the zoo's fixed clock does not run: I)
     f.p860 = 0;
     // (values 0x43..0x47; +0x8c0 is 0 when wm +0xcf8 bit 0 is set: that flag's writer is not read, clear here)
-    // (SfParam_far and _density absent from a palette chain: palette.cpp's defaults 15000 / 0.85 (volume_fog_scene; the
+    // (SfParam_far and _density absent from a palette chain (STOPGAP(palette-defaults)): palette.cpp's defaults 15000 / 0.85 (volume_fog_scene; the
     // struct's constructor is not read, I))
     f.p880 = num("SfParam_near"), f.p8a0 = (float)pal.number("SfParam_far", 15000, &missing);
     f.p8c0 = std::max(0.0f, (float)pal.number("SfParam_density", 0.85, &missing));
@@ -292,7 +292,7 @@ void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const 
     f.cube_coef = num("SkyCubeMapCoef");                                        // (value 0xf, palette +0x1ec)
     f.cube_fog_density = std::max((float)pal.number("CubeMapFogDensityScale", 0, &missing), 0.001f);   // (value 0x53 +0xb0; scene+0xdbc)
     // (scene+0xde8: scene_env_value_get(wm+0x60, 0x81) stored at 0x803dbf50; env_palette_value_get case 0x81 = +0x178,
-    // SfParam_oppositionscale (block_layouts.json env_palette_fields)). STOPGAP default 3 when no palette of the chain has
+    // SfParam_oppositionscale (block_layouts.json env_palette_fields)). STOPGAP(palette-defaults): 3 when no palette of the chain has
     // the field: the ResEnvPalette constructor's default is not traced (as SfParam_far / _density's above); 3 is what
     // env 0x64c holds in the three captures whose palettes lack it (KokiriForest_Noon, InsideTheDekuTree, SageRoom)
     f.opposition = (float)pal.number("SfParam_oppositionscale", 3, &missing);

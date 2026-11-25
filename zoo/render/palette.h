@@ -1,5 +1,5 @@
 // The environment palettes (game::wm::ResEnvPalette, romfs/Pack/EnvPalette.pack: BYML files, a field the file lacks
-// read from its `$parent`) and the scene values the game computes from one (docs/graphics/palette-chain.md): the
+// read from its `$parent`) and the scene values the game computes from one (scene_env_wm_apply 0x803da7d0 at 0x803dd08c): the
 // tonemap's white-balance matrix, the exposure words, the sun's colour and intensity, the hemisphere ambient.
 #pragma once
 
@@ -42,7 +42,8 @@ public:
 /// A BYML file whose root is a dictionary of strings (e.g. System/Gfx/UnifyTex.*.byml), as a map; false: not one
 bool byml_string_map(const std::vector<uint8_t>& data, std::map<std::string, std::string>& out);
 
-/// What the game derives from a palette for a still scene (palette-chain.md; C (bytes) for both captures unless noted)
+/// What the game derives from a palette for a still scene (scene_env_wm_update f_803ce120, scene_env_wm_apply
+/// f_803da7d0, scene_white_balance_update f_80355d20, exposure_env_set f_803e16a0; C (bytes) for both captures unless noted)
 struct PaletteScene {
     float tonemap_m[12] = {};          // (hdr_compose c3 rows 0..2, w = 0: the white balance, WhiteBalanceTemperature / Tint)
     float ev = 0, ev_adapted = 0;      // (ExposureValue; EV' = EV: the zoo has no adaptation pass)
@@ -127,7 +128,8 @@ bool volume_fog_area(const Romfs& romfs, const std::string& params, const float 
 /// `mtx34_inverse` 0x8035d5a0: the 3x4 affine inverse, instruction by instruction; false: singular
 bool mtx34_inverse(const float m[12], float out[12]);
 
-/// The main light's travel direction, env m5 (docs/graphics/sun-direction.md, C for both captures): from the world's
+/// The main light's travel direction, env m5 (scene_env_wm_input_build f_803eb170 0x803eb4d4..0x803eb53c, then
+/// scene_env_wm_update f_803ce120 at 0x803ce880 when input +0x60 == 1; C for both captures): from the world's
 /// WorldParam, A = MainLightAzimuth, E = MainLightElevation, Emin = MainLightMinElevation (default -90), degrees:
 /// -normalize(sin A cos E, max(sin E, sin Emin), cos A cos E), in float32. `missing` as for palette_scene
 void main_light_travel(const Palette& world_param, float out[3], std::vector<std::string>* missing = nullptr);
@@ -135,7 +137,7 @@ void main_light_travel(const Palette& world_param, float out[3], std::vector<std
 /// The palette a world shows at a clock (hour:minute; hour < 0: noon): with a BasePalette_Bluesky time table
 /// (ResEnvPaletteTimeTable in Pack/EnvPalette.pack) the entry in force, the last whose Hour:Min is not after the clock
 /// (before the first: the last, from the day before), with no blending (I: the zoo has no transition); else the
-/// DefaultEnvPalette. The Cloudy table and the weather are not read (GUESS: blue sky). how says which rule applied
+/// DefaultEnvPalette. STOPGAP(weather): the Cloudy table and the weather are not read (blue sky). how says which rule applied
 bool world_palette(const Romfs& romfs, const Palette& world, int hour, int minute, std::string& palette, std::string& how, std::string& error);
 
 /// The white-balance matrix (UE4 WhiteBalance, f_80355d20), row-major 3x3

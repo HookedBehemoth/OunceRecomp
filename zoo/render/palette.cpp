@@ -1,4 +1,4 @@
-// The environment palettes and what the game derives from them (palette.h, docs/graphics/palette-chain.md).
+// The environment palettes and what the game derives from them (palette.h).
 #include "palette.h"
 
 #include <algorithm>
@@ -276,7 +276,7 @@ bool Palette::color4(const std::string& f, float out[4], std::vector<std::string
 }
 
 void white_balance(double T, double tint, double m[9]) {
-    // (palette-chain.md 1, the constants of f_80355d20: the daylight locus x_D in 1/T' (T' = T x 1.4388/1.438), the
+    // (scene_white_balance_update f_80355d20 (from f_831f25a0 at 0x831f2a94), its constants: the daylight locus x_D in 1/T' (T' = T x 1.4388/1.438), the
     // Planckian (u, v), the tint along the isotherm, Bradford to D65)
     const double Tp = T * 1.4388 / 1.438, i = 1 / Tp;
     const bool hi = Tp > 7000;
@@ -304,7 +304,7 @@ void white_balance(double T, double tint, double m[9]) {
 }
 
 void planckian_rgb(double T, double rgb[3]) {
-    // (palette-chain.md 3: the locus point at Y = 1, to linear sRGB with the XYZ -> sRGB matrix that reproduces the bytes
+    // (the sun's colour (env m2[0], f_803da7d0 at 0x803de514's colour temperature path): the locus point at Y = 1, to linear sRGB with the XYZ -> sRGB matrix that reproduces the bytes
     // (Lindbloom's D65 one; the white balance's own differs in the 4th digit))
     double u, v, x, y;
     planck_uv(T, u, v);
@@ -413,7 +413,7 @@ VolumeFogScene volume_fog_scene(const Palette& p, const Palette& w) {
     auto num = [&](const Palette& from, const std::string& k, double dflt) { return (float)from.number(k, dflt, miss); };
     s.enabled = p.flag("VolumeFogIsEnabled", false, miss);
     // (scene_env_wm_apply: fog +0x1258 start, +0x125c end, +0x1268 / +0x126c the constant z power; the WorldParam defaults
-    // not read from its ctor (I): no sample's chain lacks End but the Deku Tree's (200 there, C by its capture))
+    // not read from its ctor (STOPGAP(worldparam-defaults)): no sample's chain lacks End but the Deku Tree's (200 there, C by its capture))
     s.start = num(w, "VolumeFogStartDistance", 1), s.end = num(w, "VolumeFogEndDistance", 200);
     s.constant_zpow = w.flag("VolumeFogEnableConstantZPow", false, miss), s.zpow = num(w, "VolumeFogConstantZPow", 1);
     s.main_light_scale = num(p, "VolumeFogMainLightScale", 1);
@@ -574,7 +574,7 @@ PaletteScene palette_scene(const Palette& p) {
     s.bloom_threshold = (float)p.number("BloomThreshold", 0, miss);
     s.bloom_intensity = (float)p.number("BloomIntensity", 0, miss);
     s.bloom_clamp = (float)p.number("BloomClampedLuminance", 10, miss);
-    // (the ambient probe's values; defaults: the captures' words where a palette lacks them (InsideTheDekuTree: env
+    // (the ambient probe's values; defaults (STOPGAP(palette-defaults)): the captures' words where a palette lacks them (InsideTheDekuTree: env
     // 0x220 = 0x224 = 1, light block +0x10 = 1))
     s.bounce_directional = (float)p.number("DirectionalLightBounceScale", 1, miss);
     s.bounce_sky = (float)p.number("SkyLightBounceScale", 1, miss);
