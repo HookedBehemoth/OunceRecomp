@@ -585,6 +585,7 @@
 80c17040 terrain_tile_load                # docs/direct/terrain-texels.md: its memcpy at +0x544 is an At row (games/oot/patches/assets.c direct_assets_tile)
 83a6d8f0 terrain_write_texels             # docs/direct/terrain-texels.md, work/assets/native/block-linear.md: WriteTexels + Flush (w3 0) or CopyBufferToTexture
 808833e0 vegetation_mesh_placement        # work/assets/native/engine-layers.md: SsboMeshPlacement
+80388c00 foliage_placement_file_load      # docs/graphics/foliage.md: formats "Foliage/Placement/%s/%s.%s.%s.flnt" (kind name from the table at 0x83f10000 by [arg0+0x30], e.g. "Undergrowth4") and posts the file load; 6 calls from cull_scene_blocks_init (one per placement kind)
 
 # --- effects (Vfx3)
 812eed00 vfx_boot_effect_hot_a            # work/assets/native/boot-speed.md: 934 ms at boot (effect resource setup)

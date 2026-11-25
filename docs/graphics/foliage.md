@@ -1,0 +1,228 @@
+# Foliage: placement files, the GPU vegetation pipeline and the Foliage shading models
+
+Grass, moss, undergrowth plants, pebbles, flowers, the leaf crowns of the forest trees and the bushes, and their far
+impostors are not models. They are a **foliage scene**: per-map placement files that the game uploads to GPU memory as
+they are, a chain of compute programs from `FoliageShader.sharcb` that culls and expands them each frame, and indirect
+mesh-shader draws with the `Foliage` BFSHA. This page specifies the files, the buffers, the dispatch chain and the draws,
+so that the zoo can run the game's own programs on the game's own files.
+
+Evidence marks: **C** = confirmed (byte-exact against a capture, or read in code / shader IR); **I** = inferred.
+Captures: `work/oot/runs/sample_kokiri_day` (main), `sample_dekutree`, `sample_hyrulefield_child`,
+`sample_kakariko_child` (draw sets). Tools: `tools/dump/flnt.py` (new), `tools/dump/sharcb.py` (stage reflection),
+`work/handover/tools/stagetool.cpp` (stage -> C), `drawseq.py`, `blk.py`.
+
+## 1. Summary
+
+1. **Files.** Per map `Foliage/ResFoliageScene/<banc>.game__foliage__ResFoliageScene.bgyml` (switches, LOD distances,
+   turf density) and up to six placement files `Foliage/Placement/Scene/<folder>/<banc>.<scene>.<Kind>.flnt.zs`
+   (`Kind` = Moss, Turf, Stone, Undergrowth4, Undergrowth8; plus `<banc>.LowTree.flnt` and `<banc>.Ornament.flnt`). The
+   path is formatted by `foliage_placement_file_load` (0x80388c00, "Foliage/Placement/%s/%s.%s.%s.flnt"), called six
+   times from `cull_scene_blocks_init` (C). Placement is **precomputed**: there is no CPU random scatter; every grass
+   tuft and fern is a record in a file.
+2. **Upload as is (C).** Each placement file sits verbatim in GPU memory; a 64-byte buffer holds its 64-bit GPU address
+   (`{addr_lo, addr_hi, 0...}`). The compute programs read the file header, the cell table and the records through that
+   pointer (`foliage_mesh_turf` reads `n` at `+4` and the offset table at `+0x20 + 4n`). The zoo uploads the files and
+   writes the pointers; it does not need to decode the records.
+3. **Shapes.** The plants are node trees (`Foliage/NodeTreeShootLeaf|NodeTreeShootBranch/<name>.foliage.flnt`, and
+   `Foliage/ImpostorInfo/*.flnt`), also copied byte for byte into one pool (SsboNodeTree; C: `Land_Kokiri_Plant_B_01`
+   at pool +0x29a40). Their parameters (`ResShootLeaf`, `ResShootBranch`, `ResShapeParamExtra_*`, `ResTurf`, `ResMoss`,
+   `ResStone`, `ResFlower`, ...) are packed into uniform blocks (section 5).
+4. **Per frame (C, drawlog).** One compute list: `foliage_draw_list_unified` (169 groups) culls cells / units into
+   per-kind draw lists, then 11 indirect `foliage_mesh_*` dispatches expand them into instance buffers, each with a
+   0x40-byte header that is the next indirect argument. Then indirect **mesh** draws (and task+mesh for Moss and Stone)
+   in three passes: depth prepass, shadow cascades, the material pass.
+5. **The Foliage shading models.** 14 models in `Shader/Foliage...bfsha`, 4 programs each, one per
+   `gsys_assign_type` (C): 0 `material`, 1 `zonly` (shadow), 2 `zprepass`, 3 `visualize`. No vertex stage. The 14
+   `Model/Foliage.Foliage*.bfres` files the zoo census counts as "unsupported shading model" are **material carriers**:
+   one dummy 36-index cube shape each, whose material (samplers, params, render infos) the foliage draws use. They are
+   never drawn as models.
+
+## 2. The scene description
+
+`ResFoliageScene/<banc>` (BYML; `$parent`-free in the samples), KokiriForest_Child:
+
+| key | value | use (C = seen in a block) |
+|---|---|---|
+| IsEnableMoss / Turf / Stone / Undergrowth4 | true | which placement kinds load (DefaultBase also has Undergrowth8) |
+| DisableBlade, DisableTurfShdw, FixedProjShdwCull, HandheldAggressive, MossBoost | | I: switches (blade = the Undergrowth8/blade programs, drawn in Hyrule Field) |
+| TurfDensity | 150 | C: UboCtx +0x134 |
+| TurfMinBlades | 16 | I |
+| LeafShadowMargin / Ex | 0.5 / 4.5 | C: 4.5 at UboCtx +0x1cc |
+| LodSetting_hh {Dist_LowTree 50, Dist_LowTreeShadow 10, Dist_LowTreeShootLeaf 15, Dist_Undergrowth0 20, Dist_Undergrowth1 40, Range_LowTree01 5, Range_LowTree12 15} | | I: the `_hh` set is handheld; the docked defaults are in code (UboCtx +0x1f0.. holds 6, 0.12, 0, 40, 35, 30, 135, 40, 10, 45, 0.5, 0.1) |
+
+Lists that index the per-kind parameter records: `ResTurfList/Default` (14 ResTurf), `ResMossList/Default` (10 ResMoss),
+`ResStoneList`, `ResForestList`, `ResShootLeafUndergrowthList/Default4Leaf|Default8Leaf`. Texture arrays:
+`ResTexArray/{Turf, Moss, Stone, Flower, ShootLeaf, Forest}` list `ResTexName` entries; the GPU arrays are prepared
+store textures named `Foliage_<Kind>_Alb|Nrm|Rgh` (C, texdump entries: `Foliage_Turf_Alb` 64x128x4 = the 4 Turf
+ResTexArray names; `Foliage_Moss_Alb` 128x128x27; `Foliage_Stone_*` 128x128x9; `Foliage_Flower_*` 256x256x42;
+`Foliage_ShootLeaf_*` 128x128x88; impostors `Foliage_LowTree_Impostor_*` 128x128x378,
+`Foliage_LowTreeShootLeaf_Impostor_*` 128x128x396, `Foliage_ShootLeaf_Impostor_*` 128x128x200).
+
+## 3. Placement files (`tools/dump/flnt.py`; `--check` passes 216 of 218 grid files)
+
+**Grid kinds** (Moss, Turf, Stone, Undergrowth4/8), C for the layout on all files:
+
+| offset | type | meaning |
+|---|---|---|
+| 0x00 | u32 | 4 |
+| 0x04 | u32 | n cells |
+| 0x08 | f32[6] | kind parameters: dequantisation ranges (Turf Kokiri 0.01, 0.4, 0.2, 0.99997, 0, 0.29785; Stone 0.0050193, 0.125). C: copied into UboCtx (Turf at +0x138..+0x14f, Stone at +0x1d0) |
+| 0x20 | u8[4] x n | cell key (x, y, z, w); cell corner = (key - 127) x cell size, cell size = UboCtx +0x98 = 4.0 m (C for the -127 on one axis and the size; the other axes I; Kokiri keys x 94..154, y 152..162, z 109..141 fit the camera at (-34, 122, -69)) |
+| 0x20+4n | u32 x n | first record of each cell (ascending, starts at 0) |
+| 0x20+8n | u32 | total records |
+| 0x24+8n | 12 B x total | records: word 0 bytes = position in the cell in 1/256 cell; the other bytes unorm8 values the shaders scale by the kind parameters (I beyond the position) |
+
+Kokiri child: Moss 8106 cells / 1,748,824 records (21 MB), Undergrowth4 2364 / 207,382, Stone 712 / 11,289,
+Turf 1216 / 7,565. Deku Tree: Moss 2228 / 376,412, Undergrowth4 527 / 39,136, Stone 822 / 24,693, Turf 42 / 235.
+The two GerudoFortress_Adult Moss files have 136 bytes more than the layout (not looked at).
+
+**Unit kinds** (LowTree = the tree crowns and bushes built from branches; Ornament = leaf clusters): +0x00 u32 kind count
+(Kokiri LowTree 15), +0x04 u32 instances (4502), +0x08 2, +0x0c 0, +0x10/+0x14 u32 (851894, 71698: I, section sizes),
++0x20 kind table, 0x100 bytes each (u8 length + `Work/Foliage/ResShootBranch|ResShootLeaf/<name>.gyml`), records after
+it (variable, not decoded; the GPU reads them).
+
+## 4. GPU memory the pipeline uses (sample_kokiri_day, C from the drawlog and blockdump)
+
+All pointers below are 64-bit GPU addresses in 16-byte slots (`{lo, hi, 0, 0}`); "file" = the decompressed file as is.
+
+**UboBindless** (0x180 B, `u1` of the draw list; reflection names): 
+
+| offset | name | Kokiri target |
+|---|---|---|
+| 0x00..0x30 | `gUnitBancPlacements[0..3]` | headers -> [0] banc LowTree units, [1] banc Ornament units (CPU-built, not captured), [2] LowTree.flnt, [3] Ornament.flnt |
+| 0x40..0x70 | `gUnitBancPlacementsForWrite[0..3]` | the same four data addresses, without the header |
+| 0x80..0xd0 | `gUnitGridPlacements[0..5]` | headers -> Undergrowth4.flnt, (Undergrowth8: 0), Moss.flnt, Turf.flnt, Stone.flnt, 0 |
+| 0xe0.. | `gDrawLists[...]` | draw-list buffers: LowTree, Ornament, LowTree, Ornament, Undergrowth4, 0, Moss, Turf, Stone |
+
+Buffers (size; written by; role):
+
+| buffer | size | written by | role |
+|---|---|---|---|
+| placement files | file size | load (verbatim) | section 3 |
+| 64-byte headers | 0x40 | CPU once | `{file address}`; `SsboUnitPlacement` of the mesh programs |
+| SsboNodeTree pool | 0x8bfc0 | CPU at load | node-tree shape files back to back (mostly zero) |
+| UboCtx (`gsys_user0` in the draws) | 0x700 | CPU per frame | section 6 |
+| UboShootBranchParam | 0x4880 | CPU at load | `cShootBranch_Param[]` (0x20 B: node_tree_id, flag, root_scale, size/bone u8 params, bounding sphere) |
+| ShootLeaf params | 0x1800 | CPU at load | `cShootLeafIdOffset[]` at 0, `cShootLeaf_Param[]` from 0x80 (0x40 B: node_tree_id, flags, u8 size/bone/leaf params, leaf_root_ofs, flower_wind, bounding sphere) |
+| draw lists (`gDrawLists`, SsboUnitPlacement_DrawList) | 0x4040 / 0xa040 | draw_list | 0x40-B header = indirect dispatch args, then entries |
+| SsboMeshTemp (turf, leaf) | 0x118040 / 0xa0040 | mesh STEP 0 | header {x groups, 1, 1, count} + 8-B entries (cap 0x23000; C, turf IR) |
+| mesh outputs (turf1, turf4, leaf, stalk, flower, impostors) | 0x654040, 0xf33080, 0x230040, 0xf0040, 0x44b040, 0x9b040, 0x8b040 | mesh STEP 1 / impostor | 0x40-B header = the draw's indirect args, then per-instance data the mesh stage reads |
+| `AglOcclusionDepthData` | 0x3980 | engine | occlusion depth for `ENABLE_VFOC` / `VFC_TYPE` variants; shared with non-foliage passes |
+| behaviour / grass cut (`SsboVegeBehaviour*`, `SsboGrassCut`, `SsboGather`) | 0x480, 0x200 | CPU + GPU | small int arrays (interaction state); zero is "untouched" (I) |
+
+Every header must be reset each frame to `{0, 1, 1, 0}` before the chain (C: the captured SsboMeshTemp head is
+`{0, 1, 1, 0}` with stale entries behind it; docs/graphics/memory.md: the game's own record resets). The draws use
+`drawMeshTasksIndirect` with count 1 from the output buffer's head (I: the indirect address is not in the drawlog).
+
+## 5. Static blocks from files
+
+- **Turf params** (`gsys_user2` of the turf draws and `cTurfParam[]` of `foliage_mesh_turf` STEP 1, 0x1400 B), C byte
+  for byte for record 0: one 0x50-byte record per `ResTurfList` entry in list order, the rest (to 64) a default
+  record `{1, 0, 0xff, 701.25, colours 1}` (I: what fills it). Record: `+0` u32 tex_num, `+4` u8[4] tex_id_list (layer in
+  the Turf ResTexArray), `+8` unorm8[4] tex_weight_list (`Weight`, the first entry 1.0 when absent), `+0xc` f32
+  tex_weight_sum = the sum of the weight bytes (255+43+145 = 443), `+0x10` 4 x vec4 colour = (R, G, B) x A of
+  `ColorScale`, w 0 (the unused fourth slot is left uninitialised).
+- **Moss params** (`gsys_user2` of moss, 0x4800 B): 0x20-byte records per `ResMossList` entry: `+0` u32 (0, 1, 0, 0,
+  6, 0), `+4` u32 3 (texture count), `+8` u8[...] layers in the Moss texture array (Default 9, 10, 11). I beyond that.
+- **Stone 0x1000, Flower 0x6000, leaf `gsys_user2` 0xa280 / `gsys_user1` 0x4000, ShootBranch 0x4880, ShootLeaf 0x1800:**
+  captured, not yet derived. Their member names and offsets are in the stage reflection (`sharcb.py --key`).
+  Until derived the zoo may take them from the capture (blockdump of sample_kokiri_day, by address), as a stated gap.
+- **Materials:** the fragment stage binds `gsys_shape` (0x100) and `gsys_material` (0x3d0) of the kind's
+  `Model/Foliage.Foliage<Kind>.bfres` material, like a model draw (I: the zoo's material block code applies).
+
+## 6. UboCtx (0x700, per frame; `gsys_user0` of the draws, `UboCtx` of the computes)
+
+Members (reflection): `cLodViewPos` +0x40, `cDebugFlag` +0x60, `cFoliageCurrFrameCount` +0x64,
+`cFoliageCurrFrameStepRate` +0x68, `cFoliageWindParam[]` +0x70, `cFoliageGlobalParam[]` +0x90, `cFrustums[][]` +0x4c0,
+`cViewFrustumShadowMarginScale` +0x640, `cSubgroupsPerType[]` +0x660. Captured values (Kokiri):
+
+| offset | value | meaning |
+|---|---|---|
+| +0x00..+0x3f | camera-derived rows (0.4226, 0, 0.9063, 76.88 twice at +0x20/+0x30) | I: view axes / planes |
+| +0x40, +0x50 | (-33.889, 122.54, -69.247) | camera position (cLodViewPos) (C: = the sample camera) |
+| +0x60 | 0xd00a, 1106, 1.0 | debug flag, frame count, step rate |
+| +0x70, +0x80 | (0.289, 0.117, 1), (-0.976, -0.218, ...) | wind (I: direction, strength) |
+| +0x90 | 65, 35, **4 (cell size)**, 0.333 | global params |
+| +0xc0..+0x12f | positions near Link (-32.3, 121.3, -65.8) with radii 100, 60, 22 | player / interaction (I) |
+| +0x130.. | 0, **150 TurfDensity**, then the Turf file params | C |
+| +0x1c0.. | 0.0069, 0.0026, 0, **4.5** LeafShadowMarginEx; +0x1d0 Stone file params | C |
+| +0x1f0..+0x21f | LOD distances (section 2) | I |
+| +0x230..+0x2af | matrices (projection-like, 8000 / 11426) | I: shadow / projection |
+| +0x340..+0x3bf | 8 spheres (r 0.15 / 0.095) | I: feet / sword for bending |
+| +0x4c0.. | planes (normal, d), 6 per frustum: main view then the cascades | C: cFrustums |
+
+Making UboCtx from the zoo's camera and the files is the main remaining CPU work; for the first bring-up it can be the
+captured block with +0x40/+0x50 and the frustums recomputed (the samples' cameras are the captured ones anyway).
+
+## 7. The dispatch chain (one compute list, kind 5, lr 0x80665580; C, sample_kokiri_day order)
+
+| # | program (variation options) | grid | reads | writes |
+|---|---|---|---|---|
+| 1 | `foliage_draw_list_unified` (VFC_TYPE 1) | 169x1x1 | UboCtx, UboBindless, ShootBranch / ShootLeaf params, occlusion, behaviour | `gDrawLists` (+ indirect heads) |
+| 2 | `foliage_mesh_impostor` (LowTree, VFC 1) | indirect LowTree list | node pool, LowTree units | impostor + shoot-leaf-impostor instances |
+| 3 | `foliage_mesh_impostor` (Ornament) | indirect Ornament list | | ornament impostor instances |
+| 4 | `foliage_mesh_turf` STEP 0 (VFOC) | indirect Turf list | Turf file | SsboMeshTemp (turf) |
+| 5 | `foliage_mesh_leaf` STEP 0 (type 0 = undergrowth) | indirect Undergrowth4 list | Undergrowth4 file | SsboMeshTemp (leaf) |
+| 6 | `foliage_mesh_leaf` STEP 0 (type 3 = LowTree leaves) | indirect | | |
+| 7 | `foliage_mesh_turf` STEP 1 | indirect SsboMeshTemp head | Turf file, turf params, env, height map | turf1 / turf4 instances |
+| 8 | `foliage_mesh_leaf` STEP 1 (type 0) | indirect leaf temp | node pool, ShootLeaf params, env, shadow-projection textures | leaf, stalk, flower, gather |
+| 9 | `foliage_mesh_leaf` STEP 1 (type 2 = Ornament) | | | |
+| 10 | `foliage_mesh_leaf` STEP 1 (type 3 = LowTree) | | | |
+| 11, 12 | `foliage_mesh_impostor` IS_DEPTH_SHADOW 1 (LowTree, Ornament) | | | the shadow-pass impostor instances |
+
+Stage keys (Kokiri): 383a566958350efe, 44511d69b52282ad, 4247f1b4c3ce6cf3, d5a9475f2790532e, 521f8ef53a7fec7f,
+6344c53d07706e30, 3de6d86ec7e6720e, 102f5b0abb0f1e63, abccf81b45c5eb50, 7650519f88e59b19, cb2e06ddfb9d7d27,
+f0fed2bbccae7bdc (the variation listed is the first with that binary). Textures the computes sample: the height map
+(`cHeightMap`, store texture named after the banc, R16 1360x1000x8 array, `KokiriForest_Child`; parameters env
++0x390/+0x3a0), the fluid velocity (512x512, `cFluidSimulationVelocity`), the cloud shadow maps. Moss and Stone have no
+mesh compute: their task stage reads the file and the draw list directly.
+
+**Simplest correct choice for a still frame:** the `ENABLE_VFOC 0` / `VFC_TYPE 0` variations exist for every program;
+they skip the occlusion buffer. Occluded instances are then drawn and hidden by depth: the same opaque pixels (I), more
+work. The wind, interaction and grass-cut inputs only move things; zero interaction state is the untouched scene.
+
+## 8. The draws (C, sample_kokiri_day; the same set in dekutree, kakariko; Hyrule Field adds `blade` and `forest`)
+
+| shading model | instance buffer (mesh `s0`) | material pass (0) | shadow (1) | prepass (2) |
+|---|---|---|---|---|
+| turf4 / turf1 | turf4 / turf1 output | yes | - (DisableTurfShdw) | yes |
+| moss (task+mesh) | Moss file + moss draw list | yes | - | yes (programs 1 and 2 share one binary) |
+| stone (task+mesh) | Stone file + stone draw list | yes | x3 | yes |
+| leaf / leaf_near | leaf output (0xf33080) | yes | leaf x3, leaf_near - | yes |
+| stalk | stalk output | yes | x2 | yes |
+| flower | flower output | yes | x2 | yes |
+| low_tree_impostor, low_tree_shootleaf_impostor, ornament_impostor | impostor outputs | yes | x3 each | yes |
+
+Kokiri: 11 prepass + 19 shadow-cascade + 11 material-pass draws (41), one indirect draw per kind and pass. Pass targets:
+prepass and material pass 1920x1080 (the material pass is the "gated" G-buffer pass: I), shadow 1600x1600.
+Blocks (mesh stage): c3 `gsys_context`, c4 `gsys_environment` (material pass) or UboCtx, c5.. UboCtx / `gsys_user2`
+/ `gsys_user1` as the reflection gives; storage: exposure record (0xc0), a pointer table (0x40), the instance buffer,
+the node pool. Fragment: `gsys_context`, `gsys_shape`, `gsys_material`, `gsys_environment`, a 0xf0 block, UboCtx,
+`gsys_user2`, `gsys_user1`; samplers: the kind's `Foliage_*` arrays, the SSAO / shadow / cloud textures like a model.
+The zoo's pass-manifest join already lists these slots by program (docs/graphics/pass-manifest.md: Foliage mesh stages
+put `gsys_environment` at c4, `gsys_user0` at c3..c6 and `gsys_user2` at c5..c8).
+
+## 9. What the zoo needs, in order of visual impact
+
+1. **Moss** (the green cover on every rock, cliff and the ground in Kokiri and Deku Tree): upload Moss.flnt, the
+   header, the moss params; task+mesh draws in the three passes. No compute but the draw list.
+2. **Turf** (the grass on the paths): Turf.flnt, turf params (section 5, from files), draw list -> turf STEP 0 -> STEP 1
+   -> turf1 / turf4 draws. Needs the height map texture.
+3. **Undergrowth4 leaves** (the ferns and leafy plants left and right in the Kokiri frame): Undergrowth4.flnt, the node
+   pool (NodeTreeShootLeaf files), ShootLeaf params; leaf STEP 0 / 1 (type 0); leaf, leaf_near, stalk, flower draws.
+4. **LowTree / Ornament** (the forest canopy and bush leaves; impostors in the distance; the background trees of the
+   Kokiri frame): the unit files, ShootBranch params, the banc units (not yet specified), impostor + leaf type 2/3.
+5. **Stone** (pebbles), **flowers** (come with 3).
+
+Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-list headers; `VFC 0` variations.
+
+## 10. Gaps
+
+1. The CPU packing of ShootLeaf / ShootBranch / Stone / Flower / leaf `gsys_user1|2` blocks from the Res* files.
+2. The banc units (`gUnitBancPlacements[0..1]`: Land_ actors' leaves, "BancLeafMesh(LowTree|Ornament)"): built from the
+   placed actors at load; layout and source not read.
+3. UboCtx beyond the fields in section 6 (wind, interaction spheres, LOD set selection docked vs handheld).
+4. Instance counts: the captures hold the CPU-visible buffers at record time, so GPU outputs read as zero. A capture
+   with the indirect heads read back after the compute list (or the zoo's own readback) gives the counts to match.
+5. Record semantics of the grid files beyond the position bytes, and the unit record layout (only needed to check, the
+   GPU parses them).

@@ -22,6 +22,7 @@ game's dictionaries in `work/zsdic` (`ZSDIC=<folder>` for another).
 | `bfres.py` | BFRES model reader: shapes, materials, shader assigns (`-v`: options and samplers) |
 | `bfsha.py` | BFSHA shader archive and embedded BNSH reader (`--program MODEL IDX` decodes one program's key) |
 | `ptcl.py` | Vfx3 effect files (`Effect/*.vsetb.byml.zs`): emitter sets, emitters, modules, channels, textures, shaders (`--census DIR`, `--extract DIR`; docs/graphics/vfx.md) |
+| `flnt.py` | foliage placement files (`Foliage/Placement/Scene/*/*.flnt.zs`): grid kinds (cells, records), unit kinds (kind table); `--check <romfs>` checks every grid file (docs/graphics/foliage.md) |
 
 To make a chiseled boot into Kokiri Forest from a new game and run it:
 
