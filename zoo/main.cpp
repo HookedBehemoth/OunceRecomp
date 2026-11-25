@@ -423,7 +423,7 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
             continue;
         if (!filter.empty() && n.find(filter) == std::string::npos) continue;
         // (the Foliage.Foliage* files are the foliage draws' material carriers (a dummy cube under a mesh shading model,
-        // foliage.md 8): drawn through the scene's foliage (zoo/render/foliage.h), not counted here)
+        // their draw methods): drawn through the scene's foliage (zoo/render/foliage.h), not counted here)
         if (n.rfind("Foliage.Foliage", 0) == 0) continue;
         files.push_back("Model/" + n);
     }

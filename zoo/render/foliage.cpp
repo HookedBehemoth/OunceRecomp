@@ -59,7 +59,7 @@ bool height_map_params(const Romfs& romfs, const std::string& banc, float out[8]
 /// list order: +0 u32 tex_num, +4 u8[4] tex_id_list (the Tex's index in ResTexArray/Turf), +8 unorm8[4] tex_weight_list
 /// (Weight / the record's largest Weight, x 255 truncated; Weight absent: 1), +0xc f32 tex_weight_sum (the sum of the
 /// unrounded Weight / max x 255), +0x10 4 x vec4 colour (R, G, B) x A of ColorScale, w 0. The packing code is not traced:
-/// the layout is the capture's, checked byte for byte against the Kokiri block (foliage.md 5). The slots past a record's
+/// the layout is the capture's, checked byte for byte against the Kokiri block. The slots past a record's
 /// textures and the records past the list: zeros (the game's are unused memory / a default record not derived)
 bool turf_params_build(const Romfs& romfs, std::vector<uint8_t>& out, std::string& why) {
     out.assign(kTurfParams, 0);
@@ -108,7 +108,7 @@ bool turf_params_build(const Romfs& romfs, std::vector<uint8_t>& out, std::strin
 /// WidthRateRange, +0x20 ColorScale (absent: 1), ColorDiffPlus, ColorDiffMinus, RghScale (absent: 1), +0x30 ColorAdjust
 /// R, G, B (absent: 1; A not stored), +0x3c Metalness (absent: 0). The packing code is not traced: the layout and the
 /// absent values are the capture's, checked byte for byte against the whole Kokiri block (39 records; identical in the
-/// Deku and Hyrule Field captures; foliage.md 5). Records past the list: zeros (as captured). A field the defaults above
+/// Deku and Hyrule Field captures). Records past the list: zeros (as captured). A field the defaults above
 /// do not cover is required (every file has them)
 bool stone_params_build(const Romfs& romfs, std::vector<uint8_t>& out, std::string& why) {
     out.assign(kStoneParams, 0);
@@ -165,7 +165,7 @@ bool res_set(const Romfs& romfs, const std::string& dir, const std::string& suff
     return true;
 }
 /// A unit kind's GPU block from its file (C, cull_task_block_fill 0x80cb2a40 with cull_task_block_create 0x80c5da90;
-/// foliage.md 3): ten members of 1-word elements (the object's flag [obj+0x4b] bit 8), each at align4 of the running
+/// C on 216 of 218 grid files): ten members of 1-word elements (the object's flag [obj+0x4b] bit 8), each at align4 of the running
 /// offset, the end aligned to 0x40. File: +0 k kinds, +4 n instances, +8 version (< 2: not loaded, 0x80cb2ae8), +0x10 b
 /// bytes, +0x14 s words, +0x20 k x 0x100 kind names (u8 length + "Work/Foliage/Res<ShootBranch|ShootLeaf>/<name>.gyml"),
 /// then n 0x40-byte records, n words, s words, b bytes. Members: m0 n, m1 1, m2 / m3 / m4 (4 words) not written, m5 0x200
@@ -265,7 +265,7 @@ bool load_foliage_compute(Device& dev, Pool& pool, Assets& assets, const char* p
 const char* const kTypeName[Foliage::kTypes] = {"banc LowTree", "banc Ornament", "LowTree", "Ornament", "Undergrowth4", "Undergrowth8",
                                                 "Moss", "Turf", "Stone"};
 
-// ---- The game's tables (foliage.md 4, 7, 8) ----
+// ---- The game's tables (C, sample_kokiri_day's drawlog and blockdump) ----
 
 /// The chain's buffers: vegetation_mesh_placement's list objects ([sp+0x58]+off, the gather [x21+0x338]+0x1b0); sizes the
 /// Kokiri drawlog's (the programs clamp to them: turf IR UMin 0x23000 temp entries, UMin 0x21c00 0x30-byte instances)
@@ -329,7 +329,7 @@ struct BindSpec {
     const char* buf = nullptr;
     uint32_t off = 0;   // (an indirect binding: its record's byte offset)
 };
-/// vegetation_mesh_placement's dispatch groups that the zoo runs, in the game's order (foliage.md 7: turf STEP 0, leaf
+/// vegetation_mesh_placement's dispatch groups that the zoo runs, in the game's order (one compute list, kind 5, lr 0x80665580: turf STEP 0, leaf
 /// STEP 0 type 0, turf STEP 1, leaf STEP 1 type 0). The variations: ENABLE_VFOC 0 (no occlusion), the rest the game's.
 /// Slots: the variation's reflection (sharcb.py --program; the game's own binaries' drawlog slots agree)
 struct DispatchSpec {
@@ -451,7 +451,7 @@ const std::vector<DispatchSpec>& dispatch_specs() {
     return s;
 }
 /// The draws: a carrier (Model/Foliage.Foliage<carrier>.bfres) and what its programs read by name. Every kind's mesh
-/// stage gets user3 (zeros, STOPGAP) and user5 (the probe table) as before
+/// stage gets user3 (zeros, STOPGAP(moss-user3)) and user5 (the probe table) as before
 struct DrawSpec {
     const char* name;
     int type;
@@ -465,7 +465,7 @@ struct DrawSpec {
 };
 constexpr int kNo = -1;
 /// The drawers' records (C, the drawer classes' draw methods; each class's vtable holds its name methods ("Leaf" /
-/// "FoliageLeaf" f_82c021b0 / f_82c021c0 at 0x84b41f98) and, after them, its draw method; foliage.md 8). A draw method
+/// "FoliageLeaf" f_82c021b0 / f_82c021c0 at 0x84b41f98) and, after them, its draw method). A draw method
 /// takes the pass from the render context: in the zonly / depthshadow layer passes ([ctx+0x39] 1 or 8) the cascade
 /// [ctx+0x64] picks the record, in every other pass the record is the main one. Its DrawMeshTasksIndirect address is the
 /// list block's GPU address ([block+0x80], the current copy) plus 16 x the record:
@@ -473,8 +473,8 @@ constexpr int kNo = -1;
 ///   LeafNear  0x801a4090: cascades 0..2 return before drawing (0x801a40fc); else record 4 (+0x40, 0x801a42f0);
 ///   Stalk     0x801a4a30: cascade 0 -> record 1, 1 -> record 2, 2 returns (0x801a4abc); else record 0;
 ///   Flower    0x801a43e0: cascade 2 returns (0x801a4464); else the list's one record (+0, 0x801a4594).
-/// Moss (0x82c024f0) and Turf (0x82c03470) have no cascade program in their carriers (foliage.md 8: Moss has no program
-/// 1; DisableTurfShdw). The UboCtx each binds (name 9) is copy [record-or-cascade index] of the ubo object's copies,
+/// Moss (0x82c024f0) and Turf (0x82c03470) have no cascade program in their carriers (Moss has no program 1;
+/// Turf has DisableTurfShdw). The UboCtx each binds (name 9) is copy [record-or-cascade index] of the ubo object's copies,
 /// see Foliage::kCtxCopyWord
 const std::vector<DrawSpec>& draw_specs() {
     static const std::vector<DrawSpec> s = {
@@ -650,10 +650,10 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     if (slash == std::string::npos) return error = "foliage: the banc " + banc_main + " has no folder", false;
     const std::string folder = banc_main.substr(0, slash), banc = banc_main.substr(slash + 1);
     // (the draw list: foliage_draw_list_unified variation 0 = VFC_TYPE 0, no grass cut, no projection-shadow update, no
-    // gather query; foliage.md 7)
+    // gather query)
     if (!load_foliage_compute(dev, pool, assets, "foliage_draw_list_unified", {}, 0x53caac5f38279735ull, draw_list, error)) return false;
     if (draw_list.ubo < 4 || draw_list.ssbo < 4 || draw_list.local[0] != 128)
-        return error = "foliage_draw_list_unified 0: not the layout foliage.md gives (4 ubo, 4 ssbo, 128 threads)", false;
+        return error = "foliage_draw_list_unified 0: not the captured layout (4 ubo, 4 ssbo, 128 threads)", false;
 
     // (1. the placement kinds: the grid files of the banc's own scene (foliage_placement_file_load's path), types 4..8
     // (UboBindless gUnitGridPlacements order); which are wanted)
@@ -662,7 +662,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
         const std::string rel = "Foliage/Placement/Scene/" + folder + "/" + banc + "." + banc + "." + kTypeName[t] + ".flnt.zs";
         std::string why;
         if (!assets.romfs->read(rel, file, &why)) return notes.push_back(std::string(kTypeName[t]) + ": no placement file (" + rel + ")"), false;
-        // (the grid layout, foliage.md 3: 4, n cells, 6 floats, keys, firsts, total, 12-byte records)
+        // (the grid layout: 4, n cells, 6 floats, keys, firsts, total, 12-byte records)
         uint32_t four = 0, n = 0, total = 0;
         if (file.size() >= 8) std::memcpy(&four, file.data(), 4), std::memcpy(&n, file.data() + 4, 4);
         const uint64_t at_total = 0x20 + 8ull * n;
@@ -728,9 +728,9 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     for (int t = 4; t < kTypes; t++) {
         if (!want[t] || !read_grid(t, file_bytes[t])) continue;
         std::string why;
-        if (t == 6) {   // (Moss: gsys_user2 STOPGAP captured (foliage.md 5: not derived); zeros without a capture, as before)
+        if (t == 6) {   // (Moss: gsys_user2 STOPGAP(foliage-blocks), captured; zeros without a capture)
             moss_params = o.moss_params;
-            if (moss_params.empty()) notes.push_back("Moss: gsys_user2 (moss parameters) zeros: no capture given (foliage.md 5: not derived)");
+            if (moss_params.empty()) notes.push_back("Moss: gsys_user2 (moss parameters) zeros: no capture given (not derived from files)");
             moss_params.resize(0x4800, 0);
         } else if (t == 8) {   // (Stone: cStoneParam from ResStoneList (stone_params_build))
             if (!stone_params_build(*assets.romfs, stone_params, why)) {
@@ -743,17 +743,17 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
                 notes.push_back("Turf: not drawn: " + why);
                 continue;
             }
-        } else if (t == 4) {   // (Undergrowth4: the height map; STOPGAP the captured UboShootLeafParam, node pool, draw blocks)
+        } else if (t == 4) {   // (Undergrowth4: the height map; STOPGAP(foliage-blocks): the captured UboShootLeafParam, node pool, draw blocks)
             if (!height_map("Undergrowth4")) continue;
             if (o.shoot_leaf.empty() || o.node_pool.empty() || o.leaf_a280.empty() || o.leaf_4000.empty() || o.flower_6000.empty()) {
-                notes.push_back("Undergrowth4: not drawn: UboShootLeafParam / the node pool / the leaf and flower blocks are not derived (foliage.md 10) and no capture gives them");
+                notes.push_back("Undergrowth4: not drawn: UboShootLeafParam / the node pool / the leaf and flower blocks are not derived and no capture gives them");
                 continue;
             }
         }
         on[t] = true;
     }
     // (the unit types' chain (impostor and leaf dispatches, impostor draws) needs what Undergrowth4's does
-    // (STOPGAP captured: UboShootLeafParam, the node pool with its ImpostorInfo slots (the impostor IR returns when the
+    // (STOPGAP(foliage-blocks), captured: UboShootLeafParam, the node pool with its ImpostorInfo slots (the impostor IR returns when the
     // pool's word at +0x6d808 is 0), the draw blocks) and, for the Ornament groups' t1, the height map. Without them the
     // unit blocks still go into the draw list as before)
     bool chain[kTypes];
@@ -761,7 +761,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     for (int t = 2; t <= 3; t++) {
         if (!on[t]) continue;
         if (o.shoot_leaf.empty() || o.node_pool.empty() || o.leaf_a280.empty() || o.leaf_4000.empty())
-            chain[t] = false, notes.push_back(std::string(kTypeName[t]) + ": impostors not drawn: UboShootLeafParam / the node pool / the draw blocks are not derived (foliage.md 10) and no capture gives them");
+            chain[t] = false, notes.push_back(std::string(kTypeName[t]) + ": impostors not drawn: UboShootLeafParam / the node pool / the draw blocks are not derived and no capture gives them");
         else if (!height_map(kTypeName[t]))
             chain[t] = false;
     }
@@ -884,7 +884,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
         if (ds->cascade && (k.cascade_buf = use_buf(ds->cascade)) < 0) return error = std::string("foliage: no buffer ") + ds->cascade, false;
         for (int c = 0; c < 3; c++) k.cascade_off[c] = ds->cascade_off[c];
     }
-    if (const int i = buf_index(bufs, "SsboNodeTree"); i >= 0) {   // (STOPGAP: the captured pool (its slot order not traced))
+    if (const int i = buf_index(bufs, "SsboNodeTree"); i >= 0) {   // (STOPGAP(foliage-blocks): the captured pool (its slot order not traced))
         bufs[i].init = o.node_pool;
         bufs[i].init.resize(bufs[i].bytes, 0);
     }
@@ -923,8 +923,8 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     for (const Buf& b : bufs)
         if (!b.init.empty()) std::memcpy(fixed.map + b.off, b.init.data(), std::min<size_t>(b.init.size(), b.bytes));
     // (7. ZOO-ONLY: the sorts (Foliage::Sort). The lists of the drawn kinds whose buffers the chain has (sort_specs);
-    // the task kinds' draw lists (Moss, Stone: the task stage reads entry `workgroup` of the type's list, +0x40, foliage.md
-    // 4; the task workgroups are the head's word 0, the entries its word 3; 0x2800 fit the list); after the task steps
+    // the task kinds' draw lists (Moss, Stone: the task stage reads entry `workgroup` of the type's list, +0x40;
+    // the task workgroups are the head's word 0, the entries its word 3; 0x2800 fit the list); after the task steps
     // each task header's map ([header+0x10], words 0 placed, at most word 8: emit_spirv.h TASK_HEADER_*))
     sorts.clear();
     {
@@ -979,7 +979,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     }
     for (int t = 2; t < kTypes; t++)   // (a header: the file's (the unit block's) address)
         if (on[t]) std::memcpy(fixed.map + header_at[t], &files[t].guest, 8);
-    // (UboBindless, foliage.md 4: gUnitBancPlacements[0..3] headers, ForWrite[0..3], gUnitGridPlacements[0..5] (types 4..8, then
+    // (UboBindless (0x180 bytes, u1 of the draw list): gUnitBancPlacements[0..3] headers, ForWrite[0..3], gUnitGridPlacements[0..5] (types 4..8, then
     // a sixth: 0), gDrawLists[0..8])
     bindless.assign(0x180, 0);
     for (int t = 0; t < 4; t++) put64(bindless, 0x00 + 16 * t, fixed_guest + header_at[t]);
@@ -1054,7 +1054,7 @@ void Foliage::uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::ve
     if (!ctx_captured) {
         // (the main view's planes, outward (inside: n.p + d <= 0), from the clip rows (z in -w..w): left, right, near, far,
         // top, bottom as the capture orders them. The capture's sides are a little wider and its far plane nearer: a
-        // margin not derived)
+        // margin not derived (STOPGAP(foliage-ctx)))
         const float* r = vp;
         float pl[6][4];
         for (int i = 0; i < 4; i++) {
@@ -1069,7 +1069,7 @@ void Foliage::uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::ve
         }
         std::memcpy(out.data() + 0x4c0, pl, sizeof pl);
     }
-    // (STOPGAP captured, labelled by their untraced source; everything else below is built:
+    // (STOPGAP(foliage-ctx), captured, labelled by their untraced source; everything else below is built:
     //  +0x60 cDebugFlag ([sp+0xe8] = w26 | w24 << 18, bits not split); +0x64 / +0x68 frame count / step rate ([arg0+0x2a40] /
     //  [arg0+0x2a3c]: runtime counters of the culling context); +0x70..+0x8c the wind object's 8 words; +0x90 ([x29-0xb8]),
     //  +0x94 / +0xb8 / +0xbc / +0x15c / +0x1c0 / +0x1c4 (m = max([arg1+0x38], 0.2454): the view's +0x34 / +0x38 writer),
@@ -1081,7 +1081,7 @@ void Foliage::uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::ve
     //  +0x3ec..); +0x2b0..+0x4bf (the interaction records); +0x4c0..+0x63f (the view's planes +0x230.. / +0x2bc..))
     const SceneParam& P = scene_param;
     const auto putf = [&](uint32_t off, float v) { std::memcpy(out.data() + off, &v, 4); };
-    // (cFoliageGlobalParam from P (foliage.md 6): +0x98 GridSize, +0x9c FrostEmissionRate, +0x134 TurfDensity, +0x150 200 /
+    // (cFoliageGlobalParam from P (vegetation_ctx_update 0x80587c80): +0x98 GridSize, +0x9c FrostEmissionRate, +0x134 TurfDensity, +0x150 200 /
     // TurfDensity (0x80588f8c), +0x154 (TurfMinBlades + 0x38d1b717) / TurfDensity (0x80588f40..0x80588f58), +0x16c
     // LeafShadowMargin, +0x170 TurfFarPow, +0x174 TurfRoughness, +0x1cc LeafShadowMarginEx, +0x218 / +0x21c
     // ImpostorTransRate / NoShdw; +0xb4 and +0x130 zero)

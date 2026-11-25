@@ -160,7 +160,7 @@ void Bfres::shape(Reader r, Shape& sh) {
     sh.encoded = sh.flags & 0x10;
     if (sh.encoded) {
         // (the meshlet mesh record, 0x50: u64 ?, runtime buffer, size record (u32 size, u32 alignment), u64 blob offset
-        // in the GPU data, u32 triangles per LOD, u32 meshlets per LOD, ..., u8 1, u8 LOD count; docs/graphics/meshlets.md)
+        // in the GPU data, u32 triangles per LOD, u32 meshlets per LOD, ..., u8 1, u8 LOD count)
         if (!meshes) return;
         Reader me = file_.at(meshes);
         me.ptr(), me.ptr();

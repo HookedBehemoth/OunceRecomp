@@ -1,5 +1,5 @@
 // The meshlet decoder (meshlet.h). The layout is the mesh stage's of model_meshlet_taskmesh_override, read from its
-// translated IR (docs/graphics/meshlets.md); the names below follow that page.
+// translated IR.
 #include "meshlet.h"
 
 #include <cmath>

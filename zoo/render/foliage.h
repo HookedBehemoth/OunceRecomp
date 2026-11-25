@@ -1,4 +1,4 @@
-// Foliage (docs/graphics/foliage.md): the game's GPU vegetation pipeline run on the game's files. The placement files
+// Foliage: the game's GPU vegetation pipeline run on the game's files. The placement files
 // (Foliage/Placement/Scene/<folder>/<banc>.<scene>.<Kind>.flnt.zs) are uploaded unchanged; their 64-byte headers, the
 // draw lists and the UboBindless pointer table hold their guest addresses (the window table maps them). Per frame the
 // renderer resets the indirect heads, runs foliage_draw_list_unified (VFC_TYPE 0: no occlusion culling), then the mesh
@@ -35,8 +35,8 @@ struct FoliageOptions {
     bool stone = true;          // (Stone: task + mesh on the Stone draw list, like Moss; it casts (three cascades))
     bool units = true;          // (LowTree / Ornament (types 2 / 3): their unit blocks (cull_task_block_fill) into the draw list, the
                                 //  impostor dispatches (cull_dispatch_lists 0x80583e70), the leaf groups of types 2 / 3, the three
-                                //  impostor draws (foliage.md 7, 8))
-    /// STOPGAP: the blocks not yet derived from files (foliage.md 5, 6, 10), from a capture of the same map (zoo/captured.h
+                                //  impostor draws)
+    /// STOPGAP(foliage-ctx), STOPGAP(foliage-blocks): the blocks not yet derived from files, from a capture of the same map (zoo/captured.h
     /// load_captured_foliage): UboCtx (0x700), the draw list's u2 (0x4880, UboShootLeafParam) and u3 (0x1800,
     /// UboShootBranchParam), the moss parameters (gsys_user2, 0x4800); for Undergrowth4 the SsboNodeTree pool (0x8bfc0),
     /// the leaf draws' 0xa280 / 0x4000 blocks and the flower draws' 0x6000 block. Empty: zeros (a kind that needs one is
@@ -48,7 +48,7 @@ struct FoliageOptions {
 struct Foliage {
     static constexpr int kTypes = 9;           // (cSubgroupsPerType's kinds: 0/1 banc LowTree / Ornament, 2/3 their .flnt
                                                // files, 4 Undergrowth4, 5 Undergrowth8, 6 Moss, 7 Turf, 8 Stone)
-    static constexpr uint32_t kListBytes = 0xa040;   // (a draw list: the 0x40-byte indirect head, then entries; foliage.md 4)
+    static constexpr uint32_t kListBytes = 0xa040;   // (a draw list: the 0x40-byte indirect head, then entries)
     static constexpr uint32_t kHeaderBytes = 0x40;
     static constexpr uint32_t kMaxTasks = 2048;   // (a task step's most workgroups: a list's most entries)
 
@@ -74,7 +74,7 @@ struct Foliage {
     };
     /// A buffer of the chain in `fixed` (the game's list objects of vegetation_mesh_placement, [sp+0x58]+off), sized as the
     /// game's (the Kokiri drawlog) which the programs' clamps keep to; `head`: its 0x40-byte indirect head is reset to
-    /// {0, 1, 1, 0} records each frame (foliage.md 4)
+    /// {0, 1, 1, 0} records each frame)
     struct Buf {
         std::string name;
         uint32_t off = 0, bytes = 0;
@@ -93,7 +93,7 @@ struct Foliage {
         std::vector<Bind> ubo, ssbo, tex;
         Bind indirect;      // (Src::List of a type, or Src::Buf)
     };
-    std::vector<std::unique_ptr<Dispatch>> dispatches;   // (in the game's order, foliage.md 7)
+    std::vector<std::unique_ptr<Dispatch>> dispatches;   // (in the game's order: one compute list, kind 5, lr 0x80665580)
 
     struct Kind {
         std::string name;   // ("Moss")
@@ -107,7 +107,7 @@ struct Foliage {
         // (a task kind (Moss, Stone): the task step's 64-byte header (emit_spirv.h TASK_HEADER_*) and pool in `fixed`, from
         // the type's draw list, one per pass the kind draws in: [0] the prepass and colour pass (UboCtx copy 0), [1 + c]
         // cascade c (copy c + 1: the task stage reads the copy's +0x5c and skips the main view's frustum test when it is
-        // non-zero; foliage.md 4). A mesh-only kind: its draws are indirect on `indirect` (a named buffer's head record)
+        // non-zero). A mesh-only kind: its draws are indirect on `indirect` (a named buffer's head record)
         bool task = false;
         uint32_t task_header[4] = {}, task_pool[4] = {}, task_pool_bytes = 0;
         int indirect_buf = -1;
@@ -132,7 +132,7 @@ struct Foliage {
     uint64_t fixed_guest = 0;
     uint32_t header_at[kTypes] = {}, list_at[kTypes] = {};
     uint32_t behaviour_ornament = 0, behaviour_lowtree = 0, gather = 0, grass_cut = 0;   // (foliage_draw_list's ssbo 0..3)
-    uint32_t user3 = 0, user5 = 0;   // (STOPGAP zeros: the moss mesh stage's gsys_user3 (0x1840) and gsys_user5 (0x40, a pointer table))
+    uint32_t user3 = 0, user5 = 0;   // (STOPGAP(moss-user3): zeros for the moss mesh stage's gsys_user3 (0x1840) and gsys_user5 (0x40, a pointer table))
     static constexpr uint32_t kBehaviourOrnament = 0x480, kBehaviourLowTree = 0x200, kGather = 0x1d840, kGrassCut = 0x1040;
     static constexpr uint32_t kUser3 = 0x1840, kUser5 = 0x40;
 
@@ -143,9 +143,9 @@ struct Foliage {
     /// from the main 0x147810a00 only at this word, 1 / 2 / 3), copy 0 elsewhere
     static constexpr uint32_t kCtxCopyWord = 0x5c;
     std::vector<uint8_t> bindless;     // (UboBindless, 0x180: guest addresses)
-    std::vector<uint8_t> ctx_base;     // (UboCtx, 0x700: captured (STOPGAP, the untraced words only) or zeros; uboctx() builds the rest per frame)
+    std::vector<uint8_t> ctx_base;     // (UboCtx, 0x700: captured (STOPGAP(foliage-ctx), the untraced words only) or zeros; uboctx() builds the rest per frame)
     bool ctx_captured = false;
-    /// The scene's ResFoliageScene (P = [[arg0+0x2a90]+0x150] in vegetation_ctx_update; foliage.md 6): the fields UboCtx
+    /// The scene's ResFoliageScene (P = [[arg0+0x2a90]+0x150] in vegetation_ctx_update): the fields UboCtx
     /// reads, with the constructor's defaults (f_80e53c90 0x80e53ce0..0x80e53d20) where the file has none
     struct SceneParam {
         float frost = 0, grid = 4, imp = 0.5f, imp_noshdw = 0.1f, margin = 0, margin_ex = 0, turf_density = 50, turf_far_pow = 1;
@@ -185,7 +185,7 @@ struct Foliage {
     /// The uniform blocks by source (load time; Ctx and Env are the frame's)
     std::vector<uint8_t> turf_params;   // (cTurfParam[64], 0x50 bytes a ResTurfList entry: u2 of turf STEP 1, gsys_user2 of the turf draws)
     std::vector<uint8_t> stone_params;   // (cStoneParam (0x1000, gsys_user2 of the stone draws): from ResStoneList (stone_params_build))
-    std::vector<uint8_t> moss_params, shoot_leaf, shoot_branch, leaf_a280, leaf_4000, flower_6000;   // (STOPGAP captured)
+    std::vector<uint8_t> moss_params, shoot_leaf, shoot_branch, leaf_a280, leaf_4000, flower_6000;   // (STOPGAP(foliage-blocks), captured)
     const std::vector<uint8_t>* block(Src s) const;
 
     Image height_image;                 // (cHeightMap: the store texture GameBancParam HeightMapParam.FtxbName names)
@@ -193,7 +193,7 @@ struct Foliage {
     float height_map[8] = {};           // (env 0x390 / 0x3a0, cHeightMapParam0 / 1: f_8048ea60)
     bool height_map_on = false;
 
-    /// The frame's UboCtx (vegetation_ctx_update 0x80587c80, foliage.md 6) from the traced sources: the camera block (c3:
+    /// The frame's UboCtx (vegetation_ctx_update 0x80587c80) from the traced sources: the camera block (c3:
     /// gsys_context) view_proj rows, the eye, the ResFoliageScene words, the step-rate powers, the shadow margin scale,
     /// the ones, the subgroups; the untraced words from ctx_base; without a capture the main frustum's planes
     void uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::vector<uint8_t>& out) const;

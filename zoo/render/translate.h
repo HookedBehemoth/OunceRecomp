@@ -31,7 +31,7 @@ struct TranslatedStage {
 struct Program {
     TranslatedStage vs, fs;
     std::string skip;   // (non-empty: a program the draw path cannot draw, and why)
-    // (a mesh program (the Foliage shading models, foliage.md 8): ms the mesh stage (NVN 7, vk MESH, made with no task stage
+    // (a mesh program (the Foliage shading models): ms the mesh stage (NVN 7, vk MESH, made with no task stage
     // before it) in place of vs; with a task stage (task), ts its compute step (NVN 6, vk COMPUTE: Eden's task fallback with
     // RuntimeInfo::task_buffer, renderer/vk_shader.cpp translate_task_mesh_variant), its threads and payload words for the
     // draw's task header)

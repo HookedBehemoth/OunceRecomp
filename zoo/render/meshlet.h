@@ -1,6 +1,6 @@
 // Meshlet geometry (BFRES shapes with flag 0x10) decoded to plain indexed triangles at load. The game draws these
 // shapes with the task + mesh programs of `model_meshlet_taskmesh_override`, whose mesh stage unpacks a bit-packed
-// meshlet blob; the format is in docs/graphics/meshlets.md. The zoo decodes LOD 0 on the CPU instead and draws it with
+// meshlet blob (meshlet.cpp decodes that layout). The zoo decodes LOD 0 on the CPU instead and draws it with
 // the material's `model` (vertex + fragment) program. Every read is checked against the blob; a meshlet whose index
 // names a vertex it does not have fails the shape.
 #pragma once
