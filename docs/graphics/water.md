@@ -186,6 +186,65 @@ what the zoo binds:
 | 19 | id5226 960x540 | the half-size colour |
 | 20 | id4889 1920x1080 R32F (M19's linear depth) | the linear depth (slice 48; was Depth1) |
 
-The zoo's surface stays a flat grey where the game's is blue with ripples. Open: the binder that puts the fog volumes,
-id872, id895 / id898 and id726 into these slots for the water draws (they are not the slots' usual system textures),
-and the surface program's use of them (its IR).
+The zoo's surface stays a flat grey where the game's is blue with ripples.
+
+### 6a. Who fills those slots (C, deep RE 4)
+
+There is no water-specific binder. The zoo column above already names the right system slots. The game overrides
+those slots for the whole view, and every draw in Hyrule Field reads ids 874/876/878/895/898/726, not only the water
+(D). Each override stores the texture object to `ctx+0x20+8·slot` and clears bit 0 of the slot's flag byte
+`ctx+0x188+0x10·slot`.
+
+| L | slot | written at | source | gate |
+|---|---|---|---|---|
+| 5 | 13 gbuffer_shadow | `f_803503c0` 0x803504ac | water surface sim: `[scene+0xc58]` record `view·0x8b8 + 0x718` | sim timer `+0x1e4 > 0` (0x80350480..88); else `[g_84ea1ba8+0x18]` |
+| 6 | 11 gbuffer_emission | `pass_scene_pipeline` 0x80661ab0 | volume fog `[scene+0xc50]+0x7b0` | ctx `+0xa` bit 1 clear (0x80661a98) and fog `+0x18 == 1` (0x80661aa4); else the default `[[g_84ca2d50]+0x28]` (0x80663478) |
+| 7 | 2 depth_shadow_half | 0x80661ad0 | fog `+0x8a8` | the same |
+| 8 | 27 user3 | 0x80661af0 | fog `+0x9a0` | the same |
+| (none) | 28 user4 | 0x80661b10 | fog `+0xb90` (the view of `+0x570`, made at `gfx_volume_fog_init` 0x80b65078) | the same |
+| 14, 15 | 7, 8 projection0/1 | 0x80359744, 0x803597cc | the env's ProjShadowA / ProjShadowB textures | see shadows.md 6c |
+| 17 | 24 user0 | `f_803503c0` 0x80350418 | sky `[scene+0xc98]+0x528` set + 8: the sky in-scatter LUT | sky `+0xbc0` bit 2 set, and a bit of 0x60 set, and ctx `+0xa` bit 1 clear (0x803503f8..0x8035040c) |
+
+- **Fog slots 11 / 2 / 27 (C).** They are written right after `f_802b22a0` (the volume fog chain, 0x80661a90). In
+  `f_802b22a0` the three views `+0x7b0` / `+0x8a8` / `+0x9a0` copy the descriptor of
+  `base + ((fog+0x28 + 1) & 1)·0xc0` (0x802b55c8, 0x802b5778, 0x802b5928). That is the ping-pong set that is *not*
+  current.
+  - Bases: `+0x7b0` from fog `+0x30` (0x802b3474/0x802b3484); `+0x9a0` from `+0x330` (x25, 0x802b3788).
+  - `+0x8a8` uses x26. Its base is not confirmed (I: `+0x1b0`, by the allocation order).
+  - So L6 / L7 / L8 are the accumulated in-scatter (B10G11R11) / attenuation / shadow (R16F) froxel volumes
+    (post-chain.md 3a). The capture agrees: they are written by 889 and read by the composite (D).
+- **Projections (C, romfs).** In HF, id895 is `ShadowClouds.ftxb` (EnvSetParam MainField ProjShadowA), and id898 is
+  `ShadowHyrule_Child.ftxb` (HyruleField_Child ProjShadowB). The strings are read by `f_8357e250` / `f_8357f660`.
+- **Sim slot 13.** id872 is a 256x256 RGBA16F. Its texdump has x ≈ 0 and y, z in ±0.8 (I: a ripple normal or
+  gradient).
+
+**The surface program's use (C, the IR of `8303d6314a008f98`, sampler names `fs_tex2_<0x20+8L>`):**
+- L5 (`0x48`): 2D, at an fma of the interpolants with context words 166/167.
+- L6/L7/L8 (`0x50/0x58/0x60`): 3D, at (x, y, z) · context words 384..386: the froxel lookup.
+- L14/L15 (`0x90/0x98`): projective (u/w, v/w), the projection-texture rows.
+- L17 (`0xa8`): x = angle · 2/π (0.636619747) and y clamped to [0.5, 0.5]. This is the sky in-scatter LUT lookup by
+  angle.
+
+### 6b. The water surface simulation (`[scene+0xc58]`) (C unless marked)
+
+- **Ctor `f_80ecc740`.** Type string "water_surface_simulation". Its textures are made through
+  `texdata_model_procedural` (0x80ddb588 / 0x80ddb590). Per-view records have stride 0x8b8, and the sim texture is at
+  record `+0x718`.
+- **Gate `f_80067160`.** `pass_scene_pipeline` calls it at +0xccc and +0x3040. Its object is the sim (I: from the
+  shared timer at `+0x1e4`).
+  1. It returns unless `+0xc == 1` (0x80067164) and flag word `+8` bit 3 is set (0x80067170). It then clears bit 3.
+  2. With any of bits 0x1c0, it sets the timer `+0x1e4` to 3.0 and tail-calls `pass_mip_chain_compute`
+     (0x80067188 / 0x8006718c).
+  3. Else, with the timer below 0, it sets bit 0 and returns (0x80067198 → 0x800672c0).
+  4. Else it subtracts `[g_84eb4b20]+8` (I: the frame's dt) from the timer (0x800671c8..d4). The rest of that path is
+     not read.
+
+  `pass_mip_chain_compute` records the sim's compute dispatches: 7 in HF (D).
+- **Disturbances.** `f_80278650` draws the vfx group 0x10000 ("countup") into the 256x256 target.
+- Open: the 7 dispatches' programs and their order, from `pass_mip_chain_compute`'s listing.
+- **Recipe for the zoo.**
+  - L6..L8: bind the fog's previous-set volumes.
+  - L5: bind the sim texture when the sim is active, else the `g_84ea1ba8` default (the zoo's BlackOpaque stands in).
+  - L14/L15: bind the EnvSetParam projection textures.
+  - L17: bind the sky LUT.
+  - The sim itself needs the vfx disturbance pass and the compute chain (open).

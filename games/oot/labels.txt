@@ -1559,3 +1559,13 @@
 80c61ad0 water_volume_items_init          # docs/graphics/water.md 4b
 8029ffa0 water_volume_draw_shape          # docs/graphics/water.md 4: one volume's box / surface draw in the water-volume sub-passes
 80ea2840 water_volume_enable_set          # docs/graphics/water.md 4a: sets obj+0x290 bit 0 unconditionally (0x80ea2928)
+80067160 water_surface_sim_gate           # docs/graphics/water.md 6b: +0xc==1 and +8 bit 3; bits 0x1c0 -> timer +0x1e4 = 3.0 and tail call pass_mip_chain_compute; timer < 0 -> bit 0
+80278650 water_surface_vfx_draw           # docs/graphics/water.md 6b: vfx group 0x10000 ("countup") into the sim's 256x256 target
+80ecc740 water_surface_sim_ctor           # docs/graphics/water.md 6b: "water_surface_simulation" object [scene+0xc58]; per-view records 0x8b8, sim texture +0x718
+803503c0 view_system_slots_env_write      # docs/graphics/water.md 6a: view slot overrides: 24 user0 = sky LUT (0x80350418), 13 = water sim texture (0x803504ac), and 25/12/16/22/14/26
+802b22a0 volume_fog_chain_record          # docs/graphics/fog.md 7a: the froxel fog chain (879..889); views +0x7b0/+0x8a8/+0x9a0 copy the non-current ping-pong set
+831d4040 volume_fog_common_param_visit    # docs/graphics/fog.md 7a: VolumeFogCommonParam field visitor
+831d2870 volume_fog_area_param_visit      # docs/graphics/fog.md 7a: area param visitor (+0x38 Fog1Params, +0x40 Fog2Params, +0x48 NoiseParams)
+82849ab0 volume_fog_area_param_load       # docs/graphics/fog.md 7a: FogParams name -> resource at a0+0x20
+80297a60 volume_fog_882_bind              # docs/graphics/fog.md 7a: 882's bindings; HeightMap = view slot 26, SceneContext at 0x80297cdc
+80710850 probe_stream_table_refill        # docs/graphics/light-probes.md 4a: [mgr+0x80][a1] = 16 B of the next pool's valid entry (mutex +0x88); pushes {2, pool, entry+0x10} into the ring +0x398

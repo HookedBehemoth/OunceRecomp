@@ -347,6 +347,14 @@ MossBoost +0x92, StoneBoost +0x93, IsEnableUndergrowth4 +0x94.
 | +0x330..+0x33c | w27, the record count w24, flags w28, 0 (0x80589cb4..0x80589cc0) | 0, 4 |
 
 So the old reading "TurfDensity at sp+0x29c" was off by the member offset 0x90: sp+0x29c is UboCtx +0x1c4.
+
+**Implemented (zoo slice 49):** `Foliage::uboctx` builds members 0, 1, 2, 3 (by the renderer per copy), 11, 12, 13 and the
+P words of member 8 (+0x98, +0x9c, +0x134, +0x150, +0x154, +0x16c, +0x170, +0x174, +0x1cc, +0x218, +0x21c), +0xa8 / +0xac,
++0xb4, +0x130 from the sources above. P's defaults are the constructor `f_80e53c90`'s (0x80e53ce0..0x80e53d20: +0x50
+0x3eaa7efa, +0x54 4.0, +0x58 0.5, +0x5c 0.1, +0x60 / +0x64 0, +0x68 50, +0x6c 1.0, +0x70 1, +0x74 0.8, +0x78 0.97, +0x7c 8.0,
++0x84 DisableBlade 1). The built words equal sample_kokiri_day's four copies byte for byte (the whole block too);
+dekutree and hyrulefield_child differ only in cSubgroupsPerType (the zoo's counts per type, not the culling object's).
+The other words stay captured, each labelled in foliage.cpp by its untraced source.
 Not traced yet (marked above): [x29−0xb8], f_803a8c20, [sp+0xfc], [sp+0x104], [sp+0x100], f_82c24cc0 /
 f_82c24d30 / f_82c1f8c0's formulas, the LOD object's identity, the interaction records, arg0's +0x348..+0x3a0 writer.
 

@@ -118,6 +118,33 @@ The two C copies are double-buffered, and in this frame they are identical.
   - It is also read by three compute programs (8acfcae0, 755a777a, 27426cb3) through s1 / s4.
   - Untraced: which actor writes which point, and how a draw picks its index (c4 or the shape block).
 
+### 4a. A writer of `[mgr+0x80]` (C, deep RE 4; its meaning is still open)
+
+`f_80710850(mgr, a1 = entry index, a2 = pool index)` is called by `probe_stream_worker` (bl at +0x2a4) and by
+`f_83ad5b50` (+0x58). Its mgr layout is the same as `probe_calc_stream_gate`'s.
+
+1. **The search.** The pool records are at `[mgr+0x70] + i·0x98`, with the pool count at `mgr+0x68`. Each record's
+   entry array is at `+0x90` (stride 0x24), with its count at `+0x88`. Starting after `a2`, the function looks for
+   the first pool whose entry `a1` has the byte at `+0x20 == 1` (0x807108a8..0x807108e0). The pool range is
+   `mgr+0x60`.
+2. **The copy.** Under the mutex `mgr+0x88`, it copies that entry's first 16 bytes to `[mgr+0x80] + a1·16`
+   (0x8071094c / 0x80710950). `a1` is clamped to `mgr+0x78`.
+3. **The free ring.** Under the mutex `mgr+0x378`, it pushes a type-2 record into the ring:
+   - The ring is at `[mgr+0x398]`, stride 0x18. Its count is `+0x3a8`, its capacity `+0x3a0`, its head `+0x3a4`.
+   - The record is `{2, a2, entry +0x10..+0x1f}` (0x807109d0..0x807109d8).
+4. **The release.** It clears pool `a2`'s entry byte `+0x20` (0x807109fc).
+
+So `[mgr+0x80]` (the 16-byte records that `probe_calc_stream_write` uploads) is a table indexed by `a1`. When a
+pool's entry is released, the table's slot is refilled from the next pool that holds a valid entry.
+
+Whether these records are the interpolator's PointsBuffer, or the streaming's per-cell table, needs one capture check:
+compare the s1 PointsBuffer bytes with the C buffer of section 3.
+
+`cull_gpu_dispatch` (0x80364080) is a different producer. It gathers up to 2000 16-byte records from the lists at
+`[a0+0xd8]` (stride 0x38, count `+0xd0`, each with a mutex, a count at `+0x2c`, a frame stamp at `+0x30`, and the
+record at `+0x20/+0x28`) into the `+0xf0` block (0x803641d8..0x803641ec). It then dispatches 8x1x1 at 0x80364608.
+That is the label's note, re-read with dec.
+
 ## Open
 
 - The `+0x39` streaming branch and the object's first byte (section 2).

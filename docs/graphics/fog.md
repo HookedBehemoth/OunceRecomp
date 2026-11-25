@@ -84,6 +84,17 @@ Otherwise B230 writes the "fog off" defaults.
   - So in every sample the switch is 1 whenever B14 runs (C: 1 in all three captures). The bit's meaning is U.
 - **`eps`:** 0x35a00000 (1.19e-6), loaded at 0x80494b28 for the `fmaxnm`s.
 
+**Implemented (zoo slice 49):** `sky_fog_words` / `sky_set_b74` (zoo/render/sky.cpp) write env 0x640..0x68c and the
+item copy 0x7f0..0x83c as above; all 40 words equal the captures bit for bit in sample_kokiri_day, sample_dekutree,
+sample_hyrulefield_child and texdump2_sage. Two clears after the copy are in the code (C, scene_env_procedural_update):
+env 0x68c = 0 when the volume fog object's (`[scene+0xc50]`) byte +0x1274 is 1 (0x804987a4..0x804987b0), env 0x668 = 0
+when its byte +0x1275 is 1 (0x804987b4..0x804987c0 → 0x80498b70). `scene_env_wm_apply` stores both (0x803db968): +0x1274
+= 1 when the palette's VolumeFogIsEnabled (flag getter `f_803e7840` index 0x10, +0x24c) holds and wm+0xcf8 bit 4 is
+clear; +0x1275 = 1 there when **VolumeFogDisableScatterFog** (index 0x11, +0x249) holds (0x803db1b8..0x803db1dc). So the
+zoo's VolumeFogDisableScatterFog rule is the code's (Deku's and Sage's 0x668 = 0 while their item +0x618 = 0.85), and
+Sage's 0x68c = 0 is the other clear (its item +0x64c is 0.7).
+Stopgap left: SfParam_oppositionscale's default 3 when no palette has the field (the ResEnvPalette constructor not traced).
+
 **The sky params, from the palette** (`scene_env_wm_apply` 0x803da7d0, block 0x803dbd1c..0x803dbe80; gate `[scene+0xe20]` bit
 1 and `[scene+0xc98]` set, 0x803dba00..0x803dba0c). The palette indices are those of `scene_env_value_get` 0x803da5b0,
 which blends the active palettes by +0x28c (palette-chain.md). The names are the ResEnvPalette fields at the offsets
@@ -254,12 +265,45 @@ The parameter values are not traced (U). The sim, the cUBO and the depth draw ar
 - **cReducedBuffer.** M37c's sun occlusion (`pass_scene_dispatch` 0x8065fa70) reads `cReducedBuffer` = fog view
   +0x28, so these vfx also occlude the sun.
 
-## 7. Volume fog inputs that the zoo still stands in for (not traced in this session)
+## 7. Volume fog inputs that the zoo still stands in for
 
-The noise `#582` generator, the SceneContext (fog +0x11c8) writer and its clock, `cGlobalFogParams`, and the probe
-data behind ProbeReference (post-chain.md 3a "Open"; light-probes.md). The env words 0x5f0..0x60c come from the
-same item (`scene_env_procedural_update` writes env 0x5f0..0x60c directly, blocks-environment.md); the zoo's values
-match the captures.
+Still untraced:
+- The noise `#582` generator.
+- The SceneContext (fog +0x11c8) writer and its clock.
+- `cGlobalFogParams`.
+- The probe data behind ProbeReference (post-chain.md 3a "Open"; light-probes.md).
+
+The env words 0x5f0..0x60c come from the same item (`scene_env_procedural_update` writes env 0x5f0..0x60c directly,
+blocks-environment.md). The zoo's values match the captures.
+
+### 7a. Traced in deep RE 4 (C unless marked)
+
+- **The fog object `[scene+0xc50]`** (`gfx_volume_fog_init` 0x80b64d80).
+  - Texture objects have stride 0xc0:
+    - `+0x30/+0xf0` and `+0x1b0/+0x270`: B10G11R11 ping-pong pairs.
+    - `+0x330/+0x3f0`: R16F.
+    - `+0x4b0/+0x570`: 64x36x96.
+    - `+0x630/+0x6f0`: 64x36x48.
+  - Views at `+0x7b0/+0x8a8/+0x9a0/+0xa98/+0xb90` (stride 0xf8).
+  - The SceneContext ubo is at `+0x11c8`.
+  - The current set is `fog+0x28 & 1`. The views given to the rest of the frame take the other set (water.md 6a).
+- **The fog's system slots.** `pass_scene_pipeline` publishes fog `+0x7b0/+0x8a8/+0x9a0/+0xb90` as view slots
+  11/2/27/28 (0x80661ab0..0x80661b10), gated on fog `+0x18 == 1`. Every forward draw then reads the accumulated
+  volumes through them (water.md 6a).
+- **Area parameters.**
+  - `f_831d4040` visits the VolumeFogCommonParam fields.
+  - `f_831d2870` visits the area param struct: `+0x38` Fog1Params, `+0x40` Fog2Params, `+0x48` NoiseParams names.
+  - `f_82849ab0` resolves a FogParams name to its resource at `a0+0x20`.
+- **The 882 binder `f_80297a60`.**
+  - HeightMap = view slot 26 (user2).
+  - SceneContext is bound at 0x80297cdc.
+  - The noise volume comes from `[scene+0xbd0]` (I).
+  - The capture's noise is id850, 64³ R8, "written A". Its producer is not found.
+- **Still open:** the SceneContext writer (fog +0x11c8, the "frame"/"noise" words of post-chain.md's table), the
+  noise producer, and `cGlobalFogParams`.
+
+Recipe for the open part: find the stores into the SceneContext ubo's mapped copy. Search for the `ubo_object` write
+call whose object is `fog+0x11c8`, starting at `f_802b22a0` and its callees.
 
 ## 8. Gap → recipe (fog)
 
@@ -270,7 +314,7 @@ match the captures.
 | R3 FogPrePass pair (HF haze and clouds, Kokiri MidFog, Lost Woods dry ice) | needs vfx | draw the scene's `EftLoc_*` emitters with DrawPass 5 then 3 into both pair targets after the (0, 0, 0, 1) clear (section 4). Without the vfx simulation, a stopgap is the captured pair textures (capture question F1). |
 | R4 fluid fog (Deku / Kokiri ground fog) | ready except the area values | fluid.md: the object and textures (1-2), the area records (3), the cUBO (4), `pass_fluid_sim` (5), `pass_fluid_depth` (6), then `pass_fluid_fog` (section 5). The area parameter values are U (read them from a capture's cUBO). Stopgap: the captured pair (F1). |
 | R5 ReducePrePass + TYPE 3 | needs vfx | DrawPass 22 / 21 emitters into fog view +0x310, then `pass_fog_type3` |
-| R6 volume fog stand-ins | open | section 7 |
+| R6 volume fog stand-ins | partly ready | section 7a: bind the fog's previous-set volumes to slots 11/2/27/28 for every forward draw; SceneContext writer and the noise producer still open |
 
 ## 9. Capture questions (verification only)
 
