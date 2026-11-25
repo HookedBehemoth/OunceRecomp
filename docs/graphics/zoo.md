@@ -2845,3 +2845,32 @@ Numbers (sample_vs_game all / masked / within 8):
 
 Goldens: hyrulefield_child re-recorded (old set in work/zoo/goldens_slice47); the others unchanged. HF passed 3 / 3 runs
 with the tie mark; validation 0 errors; page faults 16 throughout.
+
+## Slice 48: the water-volume pass (M21) and the linear depth as a system texture
+
+The water-volume pass `pass_closest_surface` (0x80299510) is built from the game's code (water.md 4a-4c: gate,
+targets, the four sub-passes' clears and state, the per-view list `f_8034cea0`, the per-volume blocks, the binder B341).
+
+- model.cpp: the o_water_volume / _surface shapes are built (non-primary: not in the model's box) into
+  `GpuModel::water_draws` (Draw::water_volume 1 box, 2 surface) and still drawn by no model pass.
+- renderer.cpp: AglShader `water_volume` variations 2 / 5 / 8 / 11 (checked by code key); six quarter-size targets
+  (R32F, R16F, R32F, RG16F, RGBA32F, D32F); M21 recorded after the linear depth chain, before the colour pass. One volume
+  per placed instance with water-volume shapes: u0.6 = (world, world, (0x40 + k, 0, 0, 0)), the 0x600-byte storage with
+  `f_808a53e0`'s defaults (0, 1.0, 0, world row 1 .w); vertex blocks context / shape / environment / volume at c3-c6,
+  fragment as the capture binds them; DRAW_TYPE 3's samplers at 0-3 by the stage's reflection.
+- When the pass ran (`water_frame_`, obj+0x290 bit 4): `gsys_gbuffer_albedo` and the fog's cWaterVolume read the merge
+  target; else WaterVolumeDataDummy (the game's "no water in this view"). Stopgap of slice 47 removed.
+- `gsys_normalized_linear_depth` (system slot 20) now reads M19's linear depth `nld_` once the chain ran this frame
+  (the HF water draw binds id4889, 1920x1080 R32F, there; blocks-environment.md slot 20). It was the Depth1 neutral.
+- `--dump-bloom` also writes the five colour targets (bloom/water_*.bin; Renderer::read_water).
+
+Verification (D): on the 40449 texels the game's id5193 covers, the zoo's merge matches within 1.6e-4 on all four
+channels. The zoo has no view test (every volume is drawn: 14 in the HF view, the game's list has 2), so 6534 more
+texels hold far volumes.
+
+Numbers (all / masked / within 8): HF 19.7 / 17.3 / 18.8% (unchanged at this precision; 2507 pixels changed);
+zoo_static 6.5 / 5.4 / 72.0% -> 6.4 / 5.4 / 72.4% (the Sage Room water cubes read the linear depth); kokiri_day and
+dekutree unchanged (their frames match the goldens). The HF river surface stays flat grey: its program reads more than
+the merge (water.md 6: the volume fog's volumes, id872, id895 / id898, id726 in slots the zoo fills with dummies).
+Picture: work/zoo/out/water2_hyrulefield_child.png (before | after | game; the two moat crops below).
+Goldens re-recorded: zoo_static, hyrulefield_child (old set goldens_slice48).

@@ -669,6 +669,32 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &task_prep_) != VK_SUCCESS) return error = "the task prep step", false;
         }
     }
+    {   // (M21's targets (renderer.h; water.md 4): a quarter of the view, GENERAL between frames; each sub-pass clears its own)
+        const uint32_t qw = std::max(1u, t.width / 4), qh = std::max(1u, t.height / 4);
+        static const VkFormat kFmt[kWaterTargets] = {VK_FORMAT_R32_SFLOAT, VK_FORMAT_R16_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R16G16_SFLOAT,
+                                                     VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_D32_SFLOAT};
+        bool ok = true;
+        for (int i = 0; i < kWaterTargets && ok; i++) {
+            const bool depth = i == kWaterDepth;
+            VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ci.imageType = VK_IMAGE_TYPE_2D, ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ci.format = kFmt[i], ci.extent = {qw, qh, 1};
+            ci.usage = (depth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) | VK_IMAGE_USAGE_SAMPLED_BIT |
+                       VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            ok = dev.make_image(ci, water_t_[i]);
+            VkImageViewCreateInfo dv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            dv.viewType = VK_IMAGE_VIEW_TYPE_2D, dv.image = water_t_[i].image, dv.format = kFmt[i];
+            dv.subresourceRange = {(VkImageAspectFlags)(depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT), 0, 1, 0, 1};
+            ok = ok && vkCreateImageView(dev.device, &dv, nullptr, &water_view_[i]) == VK_SUCCESS;
+            if (ok && !depth) ok = (water_id_[i] = pool_.add_image(water_t_[i].image, kFmt[i], 1, 1, {}, false)) >= 0;
+        }
+        if (!ok) return error = "the water-volume targets", false;
+        dev.run([&](VkCommandBuffer cb) {
+            for (int i = 0; i < kWaterTargets; i++)
+                barrier(cb, water_t_[i].image, i == kWaterDepth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                        VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
+        });
+    }
     {   // (the volume fog's volumes (renderer.h; post-chain.md 3a): GENERAL from here on, cleared; the noise mid-grey. Not
         // fatal: without 3D storage of a format the fog stays off)
         struct Vol {
@@ -893,7 +919,16 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "depth_buffer_ex_to_linear_half_quat", 209, 209,
          0x9cee381e3b5276cfull, 0x954261b81af3be1eull, &nld_half_prog_},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "depth_buffer_ex_to_linear_half_quat", 216, 216,
-         0x9cee381e3b5276cfull, 0xae33128f159f4a4dull, &nld_quarter_prog_}};
+         0x9cee381e3b5276cfull, 0xae33128f159f4a4dull, &nld_quarter_prog_},
+        // (M21, the water-volume pass (water.md 4): water_volume's DRAW_TYPE 0-3, the HF capture's code keys)
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 2, 2, 0x26ba3caa3a445283ull,
+         0xb6fcdbae068eae69ull, &water_prog_[0]},
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 5, 5, 0x26ba3caa3a445283ull,
+         0xe03f8a917371f94cull, &water_prog_[1]},
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 8, 8, 0x9080a6f95c19a709ull,
+         0x0f63c5091a0d4668ull, &water_prog_[2]},
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 11, 11, 0x6bf65827f38fe7c5ull,
+         0x58116debc3508d5full, &water_prog_[3]}};
     const uint8_t float_targets[8] = {};
     for (const Want& w : wants) {
         const Sharcb* a = assets.sharcb(w.sarc, w.archive, error);
@@ -909,6 +944,14 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
             return error = b, false;
         }
         if (!translate_program(*dev_, pool_, vs, fs, float_targets, *w.out, error)) return error = std::string(w.program) + ": " + error, false;
+        if (std::strcmp(w.program, "water_volume") == 0) {   // (which banks each stage reads: the blocks' locations, water.md 4)
+            std::string s;
+            for (const TranslatedStage* ts : {&w.out->vs, &w.out->fs}) {
+                s += ts == &w.out->vs ? " vs" : "; fs";
+                for (const auto& [bank, bytes] : ts->cbufs) s += " c" + std::to_string(bank) + ":" + std::to_string(bytes);
+            }
+            std::printf("    note: water_volume variation %u:%s\n", w.vs_variation, s.c_str());
+        }
     }
     if (!load_smaa(assets, error)) return false;
     if (!load_ssao(assets, error)) return false;
@@ -1318,6 +1361,12 @@ void Renderer::destroy() {
     for (VkImageView v : {nld_view_, nld_half_view_, nld_quarter_view_, depth_half_view_, depth_quarter_view_})
         if (v) vkDestroyImageView(dev_->device, v, nullptr);
     for (Program* p : {&nld_full_, &nld_half_prog_, &nld_quarter_prog_}) destroy_program(*dev_, *p);
+    for (int i = 0; i < kWaterTargets; i++) {
+        if (water_id_[i] >= 0) pool_.remove_image(water_id_[i]), water_id_[i] = -1;
+        if (water_view_[i]) vkDestroyImageView(dev_->device, water_view_[i], nullptr), water_view_[i] = VK_NULL_HANDLE;
+        dev_->free_image(water_t_[i]);
+    }
+    for (Program& p : water_prog_) destroy_program(*dev_, p);
     destroy_compute(*dev_, ssao_detect_);
     for (ComputeProgram& p : ssao_blur_) destroy_compute(*dev_, p);
     for (VkImageView v : cascade_view_)
@@ -1661,6 +1710,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     : shadow_frame_ && sname == "gsys_shadow_prepass"        ? mask_id_
                                     : shadow_frame_ && sname == "gsys_depth_shadow_cascade" ? cascade_id_
                                     : static_frame_ && sname == "gsys_static_depth_shadow"  ? static_coarse_id_
+                                    // (B341 / B342, pass_scene_pipeline 0x80663064-0x8066308c: system slot 9 (+0x68) =
+                                    // water obj+0x198, the merge target when M21 ran this frame, else the dummy)
+                                    : water_frame_ && sname == "gsys_gbuffer_albedo"        ? water_id_[kWaterMerge]
+                                    // (system slot 20: M19's full linear depth (blocks-environment.md, the HF water draw's
+                                    // id4889, 1920x1080 R32F) once the chain ran this frame)
+                                    : nld_frame_ && sname == "gsys_normalized_linear_depth" ? nld_id_
                                                                                              : -1;
                     const uint32_t own_sampler = own == cascade_id_ || own == static_coarse_id_ ? (uint32_t)shadow_sampler_
                                                  : own == cube_probe_id_                          ? (uint32_t)cube_sampler_
@@ -1676,6 +1731,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                                                                   : own == cascade_id_ ? "shadow cascades"
                                                                                   : own == static_coarse_id_ ? "static depth shadow"
                                                                                   : own == cube_probe_id_ ? "probe cube"
+                                                                                  : own == water_id_[kWaterMerge] ? "water-volume merge"
+                                                                                  : own == nld_id_ ? "linear depth"
                                                                                                        : "BlackOpaque")
                                            : d.sampler_neutral[j] == 0
                                                ? std::string("system ") + kNeutralName[(int)scene.system_texture(d.model->samplers[j])]
@@ -2114,6 +2171,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // also writes its storage s0, the 0x5b40-byte work buffer the grid gather reads (CPU occlusion only: no consumer here,
         // a zeroed bounded buffer each frame). depth_ is in GENERAL here)
         bool nld_done = false;
+        nld_frame_ = false;
         auto nld_chain = [&]() {
             if (!nld_full_.vs.object || !nld_half_prog_.vs.object || !nld_quarter_prog_.vs.object || arena.full) return;
             UniformBlock cb3;
@@ -2205,6 +2263,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             }
             nld_done = !arena.full;
+            nld_frame_ = nld_done;
         };
         // (M20, frame-passes.md / shadows.md 4a: stage 9's pass_ssao_chain 0x802a0590, when the SSAO object's +0x1e8 is 1
         // (here: the scene's SSAO param on, SceneInputs::ssao): ssao_compute_detect over the half linear depth into
@@ -2797,6 +2856,165 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             shadow_frame_ = true;
         }
+        // (M21, the water-volume pass: pass_closest_surface 0x80299510 (water.md 4), recorded where the game records it,
+        // after the linear depth chain and before the colour pass that reads its merge target (and the volume fog))
+        water_frame_ = false;
+        if (water_prog_[3].vs.object && !arena.full) {
+            // (the volumes, f_8034cea0's per-view list: one item a model instance with water-volume shapes (the model path,
+            // registered by f_808a5120 from f_8050d9f0), its box (item +0xc8, o_water_volume) and surface (+0xd0,
+            // o_water_volume_surface) the instance's shapes (I: the setter of +0xc8 / +0xd0 is not traced; the HF drawlog's
+            // index counts match). The view test (the instance's view bits and its sphere against the frustum) is not
+            // made: the zoo draws every instance)
+            struct Vol {
+                uint32_t inst;
+                std::vector<uint8_t> block;   // (u0.6: the 0x70-byte ubo object)
+            };
+            std::vector<Vol> vols;
+            StageBinding::Storage table;   // (the list's storage ubo (+0x30): 0x60 entries of 16 bytes, zeroed, then each volume's)
+            table.bytes.assign(0x600, 0);
+            for (uint32_t i = 0; i < instances.size() && vols.size() < 0x60; i++) {
+                const Instance& in = instances[i];
+                if (!in.model || in.model->water_draws.empty()) continue;
+                // (the 0x70 bytes f_8034cea0 copies from sp+0x60: rows 0-2 and 3-5 the model's world matrix (3x4 rows; the
+                // shape item's matrix from [item+0xb8]'s vtable +0x78), row 6 (float(idx), 0, 0, 0). idx = item+8, + 0x40 for
+                // a model item (item+0x18 set): item+8 is the item's slot, whose writer is not traced; the zoo numbers the
+                // frame's volumes 0x40 + k (I). The block and its storage entry only need the same index)
+                const uint32_t idx = 0x40 + (uint32_t)vols.size();
+                Vol v;
+                v.inst = i;
+                v.block.assign(0x70, 0);
+                std::memcpy(v.block.data(), in.world, 48), std::memcpy(v.block.data() + 0x30, in.world, 48);
+                const float fi = (float)idx;
+                std::memcpy(v.block.data() + 0x60, &fi, 4);
+                // (the storage entry: (float(WaterFogType item+0x74), CausticsRatio +0x78, (flags & 0xc0) ? 1 : 0, M row 1 .w).
+                // f_808a53e0's defaults: WaterFogType 0, CausticsRatio 1.0, IsMainVolume / IsFollowMainVolumeHeight clear;
+                // the model path's own values (its hashed parameter tables) are not read: the defaults, which the HF
+                // capture's two entries hold)
+                const float e[4] = {0.0f, 1.0f, 0.0f, in.world[7]};
+                std::memcpy(table.bytes.data() + 16 * idx, e, 16);
+                vols.push_back(std::move(v));
+            }
+            if (!vols.empty()) {
+                UniformBlock bc, be, bs;
+                bc.name = "gsys_context", be.name = "gsys_environment", bs.name = "gsys_shape";
+                std::vector<uint8_t> c3(scene.block_size(bc), 0), c5(scene.block_size(be), 0);
+                scene.block(bc, fc, DrawContext{}, c3);
+                scene.block(be, fc, DrawContext{}, c5);
+                const uint32_t qw = std::max(1u, t_.width / 4), qh = std::max(1u, t_.height / 4);
+                // (the targets: last frame's reads (the colour pass, the fog) before this frame's writes)
+                mem_barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT,
+                            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+                                VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                            VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT |
+                                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+                // (a sub-pass: pass_rt_setup's targets and clears, then the draws. NVN cull 1 front, 2 back (draw_state +0x65);
+                // func 4 LEQUAL (+0x64))
+                struct Att {
+                    int target;
+                    float clear[4];
+                };
+                auto sub = [&](int prog, std::initializer_list<Att> atts, bool depth, VkCullModeFlags cull, VkColorComponentFlags mask, bool add,
+                               uint8_t kind, bool second_front) {
+                    VkRenderingAttachmentInfo ca[2]{};
+                    uint32_t n = 0;
+                    for (const Att& a : atts) {
+                        VkRenderingAttachmentInfo& c = ca[n++];
+                        c = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                        c.imageView = water_view_[a.target], c.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                        c.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, c.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                        std::memcpy(c.clearValue.color.float32, a.clear, 16);
+                    }
+                    VkRenderingAttachmentInfo za{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                    za.imageView = water_view_[kWaterDepth], za.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                    za.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, za.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                    za.clearValue.depthStencil = {1.0f, 0};
+                    VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                    ri.renderArea = {{0, 0}, {qw, qh}};
+                    ri.layerCount = 1, ri.colorAttachmentCount = n, ri.pColorAttachments = ca, ri.pDepthAttachment = depth ? &za : nullptr;
+                    vkCmdBeginRendering(cb, &ri);
+                    pool_.bind(cb);
+                    fixed_state(cb, dev, qw, qh);
+                    const Program& p = water_prog_[prog];
+                    std::vector<VkBool32> blend(n, add ? VK_TRUE : VK_FALSE);
+                    std::vector<VkColorComponentFlags> wm(n, mask);
+                    const VkColorBlendEquationEXT one{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD};
+                    std::vector<VkColorBlendEquationEXT> eq(n, one);
+                    dev.vkCmdSetColorBlendEnableEXT(cb, 0, n, blend.data());
+                    dev.vkCmdSetColorBlendEquationEXT(cb, 0, n, eq.data());
+                    dev.vkCmdSetColorWriteMaskEXT(cb, 0, n, wm.data());
+                    vkCmdSetDepthTestEnable(cb, depth), vkCmdSetDepthWriteEnable(cb, depth);
+                    vkCmdSetDepthCompareOp(cb, depth ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_ALWAYS);
+                    for (int pass = 0; pass < (second_front ? 2 : 1) && !arena.full; pass++) {
+                        vkCmdSetCullMode(cb, pass ? VK_CULL_MODE_FRONT_BIT : cull);
+                        for (const Vol& v : vols) {
+                            const Instance& in = instances[v.inst];
+                            for (const Draw& d : in.model->water_draws) {
+                                if (d.water_volume != kind) continue;
+                                DrawContext ctx;
+                                ctx.instance = v.inst, ctx.label = &d.label, ctx.material = d.material_index, ctx.model = &in.model->name, ctx.shape = d.shape;
+                                if (identity34(in.world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
+                                else mul34(in.world, d.world, ctx.world);
+                                std::vector<uint8_t> c4(scene.block_size(bs), 0);
+                                scene.block(bs, fc, ctx, c4);
+                                // (the vertex stage: u0.3 the context ([ctx+0x18]+0x3e0), u0.4 the shape's block (f_8029ffa0),
+                                // u0.5 the environment ([x0+0x598]), u0.6 the volume's ubo object, s0 the list's storage; the
+                                // fragment stage as the capture binds it: DRAW_TYPE 1 / 2 u1.3 the volume, DRAW_TYPE 3 u1.3
+                                // the context and u1.4 the volume, s0 the storage, and the four targets (f_802a67c0))
+                                StageBinding sb[2];
+                                sb[0].blocks = {{3, c3}, {4, std::move(c4)}, {5, c5}, {6, v.block}};
+                                sb[0].storage = {{0u, &table}};
+                                if (prog == 1 || prog == 2) sb[1].blocks = {{3, v.block}};
+                                if (prog == 3) {
+                                    sb[1].blocks = {{3, c3}, {4, v.block}};
+                                    sb[1].storage = {{0u, &table}};
+                                    // (the fragment stage's samplers by its reflection: cClosestSurfaceDepth 0, cClosestFrontInfo 1,
+                                    // cClosestFrontDepth 2, cAddition 3 (the capture's c2+0x20 .. +0x38); their samplers (D):
+                                    // min 5 mag 0 wrap 7, 5196's mag 1)
+                                    sb[1].textures = {{0, Pool::handle(water_id_[kWaterSurfaceDepth], (uint32_t)nearest_sampler_)},
+                                                      {1, Pool::handle(water_id_[kWaterFrontInfo], (uint32_t)nearest_sampler_)},
+                                                      {2, Pool::handle(water_id_[kWaterFrontDepth], (uint32_t)clamp_sampler_)},
+                                                      {3, Pool::handle(water_id_[kWaterAddition], (uint32_t)nearest_sampler_)}};
+                                }
+                                uint8_t push[kPushBytes] = {};
+                                bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
+                                if (arena.full) break;
+                                vertex_input_and_program(cb, dev, p, d.fetch, in.model->data.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                                pool_.push(cb, push, kPushBytes);
+                                vkCmdBindIndexBuffer(cb, in.model->data.buffer, d.index_off, d.index_type);
+                                vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, 0);
+                                st.draws++;
+                            }
+                            if (arena.full) break;
+                        }
+                    }
+                    vkCmdEndRendering(cb);
+                    mem_barrier(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
+                                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+                                    VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT |
+                                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+                };
+                const VkColorComponentFlags R = VK_COLOR_COMPONENT_R_BIT, RG = R | VK_COLOR_COMPONENT_G_BIT,
+                                            RGBA = RG | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+                // (1, 0x8029a1e8: pass_rt_setup 0x101, closest_surface_depth cleared (50000, 0, 0, 0) and the depth 1.0; LEQUAL
+                // test + write, cull front, mask R, no blend; the surfaces (item +0xd0), DRAW_TYPE 0)
+                sub(0, {{kWaterSurfaceDepth, {50000, 0, 0, 0}}}, true, VK_CULL_MODE_FRONT_BIT, R, false, 2, false);
+                // (2, 0x8029ab64: 0x103, closest_front_info + closest_front_depth cleared 0, depth 1.0; LEQUAL, cull back, masks
+                // R / R; the boxes (+0xc8), DRAW_TYPE 1)
+                sub(1, {{kWaterFrontInfo, {0, 0, 0, 0}}, {kWaterFrontDepth, {0, 0, 0, 0}}}, true, VK_CULL_MODE_BACK_BIT, R, false, 1, false);
+                // (3, 0x8029b36c: 1, addition cleared 0, no depth; blend ONE + ONE, mask RG; the boxes culled back, then again
+                // culled front (0x8029b97c), DRAW_TYPE 2)
+                sub(2, {{kWaterAddition, {0, 0, 0, 0}}}, false, VK_CULL_MODE_BACK_BIT, RG, true, 1, true);
+                // (4, 0x8029c1b4: 0x101, merge cleared (50000, 50000, 0, 0), depth 1.0; LEQUAL, cull front, mask RGBA; the
+                // boxes, DRAW_TYPE 3, reading the other three targets and the addition)
+                sub(3, {{kWaterMerge, {50000, 50000, 0, 0}}}, true, VK_CULL_MODE_FRONT_BIT, RGBA, false, 1, false);
+                // (obj+0x290 bit 4 (0x802996f8); obj+0x198 = the merge target (0x802997bc), which B341 binds as
+                // gsys_gbuffer_albedo and the fog reads)
+                water_frame_ = !arena.full;
+            }
+        }
         // (the colour pass, on the prepass's depth (kept))
         barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -3051,7 +3269,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const uint32_t lin = (uint32_t)clamp_sampler_;
             const uint32_t casc = shadow_frame_ ? Pool::handle(cascade_id_, (uint32_t)shadow_sampler_) : Pool::handle(neutral_id_[(int)Neutral::Depth1], 0);
             const uint32_t white = Pool::handle(neutral_id_[(int)Neutral::White], lin), black1 = Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin);
-            const uint32_t water = Pool::handle(neutral_id_[(int)Neutral::WaterVolume], lin);
+            // (cWaterVolume: water obj+0x198 (the fog dispatch's c0+0x88), the merge target when M21 ran (renderer.h))
+            const uint32_t water = Pool::handle(water_frame_ ? water_id_[kWaterMerge] : neutral_id_[(int)Neutral::WaterVolume], lin);
             auto vol = [&](int i) { return Pool::handle(fog_vol_id_[i], lin); };
             auto img = [&](int i) { return (uint32_t)fog_vol_id_[i]; };
             // (a dispatch over dims threads: the grid ceil(dims / local); the programs bound their writes by the volume's size
@@ -3681,6 +3900,39 @@ bool Renderer::read_shadow(int which, PostImage& out, std::string& error) {
     }
     dev.free_buffer(buf);
     return ok || (error = "read_shadow: the submission failed", false);
+}
+
+/// M21's colour targets (renderer.h kWaterSurfaceDepth .. kWaterMerge) as the last frame left them
+bool Renderer::read_water(int which, PostImage& out, std::string& error) {
+    if (which < 0 || which >= kWaterDepth || !water_t_[which].image) return error = "read_water: no such target", false;
+    const Image& im = water_t_[which];
+    static const uint32_t kTexel[kWaterDepth] = {4, 2, 4, 4, 16};
+    const uint32_t texel = kTexel[which];
+    Device& dev = *dev_;
+    Buffer buf;
+    if (!dev.make_buffer((VkDeviceSize)im.width * im.height * texel, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))
+        return error = "read_water: the buffer", false;
+    const bool ok = dev.run([&](VkCommandBuffer cb) {
+        barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        VkBufferImageCopy c{};
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageExtent = {im.width, im.height, 1};
+        vkCmdCopyImageToBuffer(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, buf.buffer, 1, &c);
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        mb.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    if (ok) {
+        vmaInvalidateAllocation(dev.vma, buf.alloc, 0, VK_WHOLE_SIZE);
+        out.format = im.format, out.width = im.width, out.height = im.height;
+        out.bytes.assign(buf.map, buf.map + (size_t)im.width * im.height * texel);
+    }
+    dev.free_buffer(buf);
+    return ok || (error = "read_water: the submission failed", false);
 }
 
 bool Renderer::read_fog(int which, PostImage& out, std::string& error) {

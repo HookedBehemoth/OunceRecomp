@@ -100,8 +100,8 @@ std::vector<std::string> g_scene_only;
 
 bool write_post(hr::Renderer& r, int which, const std::string& path, std::string& error) {
     hr::PostImage im;
-    // (100+: read_shadow's; 200+: read_fog's volumes, written as 2D images of height x depth rows)
-    if (which >= 200 ? !r.read_fog(which - 200, im, error) : which >= 100 ? !r.read_shadow(which - 100, im, error) : !r.read_post(which, im, error))
+    // (100+: read_shadow's; 200+: read_fog's volumes, written as 2D images of height x depth rows; 300+: read_water's)
+    if (which >= 300 ? !r.read_water(which - 300, im, error) : which >= 200 ? !r.read_fog(which - 200, im, error) : which >= 100 ? !r.read_shadow(which - 100, im, error) : !r.read_post(which, im, error))
         return false;
     std::vector<uint8_t> h(96, 0);
     std::memcpy(h.data(), "HSTEX1", 6);
@@ -1075,6 +1075,11 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             }
         if (renderer.sky_ran() && !write_post(renderer, 9, outdir + "/bloom/sky_lut.bin", error))   // (the sky's in-scatter LUT, W5)
             return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+        if (renderer.water_ran()) {   // (M21's targets: closest_surface_depth, closest_front_info / _depth, addition, merge)
+            static const char* const kWater[5] = {"water_surface_depth", "water_front_info", "water_front_depth", "water_addition", "water_merge"};
+            for (int k = 0; k < 5; k++)
+                if (!write_post(renderer, 300 + k, outdir + "/bloom/" + kWater[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+        }
         if (renderer.fog_ran()) {   // (the volume fog's volumes: set A, set B, the light probe, HalfInfo)
             static const char* const kFog[10] = {"fog_add_a", "fog_mul_a", "fog_shadow_a", "fog_add_b", "fog_mul_b", "fog_shadow_b",
                                                  "fog_probe", "fog_probe_raw", "fog_half_raw", "fog_half"};

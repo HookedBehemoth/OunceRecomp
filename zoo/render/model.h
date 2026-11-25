@@ -78,6 +78,9 @@ struct Draw {
     std::vector<std::pair<std::string, std::vector<uint8_t>>> own_blocks;
     bool strip = false;
     uint32_t base_instance = 0;
+    // (a water-volume shape (water.md 2): 1 the box (material option o_water_volume, pass bit 0x40000), 2 the surface
+    // (o_water_volume_surface, 0x80000). In GpuModel::water_draws only: drawn by the water-volume pass with its own program)
+    uint8_t water_volume = 0;
 };
 
 struct LoadStats {
@@ -150,6 +153,9 @@ public:
     /// render info gsys_cube_map or gsys_cube_map_only starts with '1', material +0x160 bits 4 / 5, shadows.md 6c), each
     /// with the material's cubemap slot program (SLOT_CUBEMAP, its fallback chain); also the terrain's (terrain.cpp)
     std::vector<Draw> cube_draws;
+    /// The water-volume shapes (Draw::water_volume): no model pass draws them; the water-volume pass (renderer.cpp M21) draws
+    /// their geometry with its own programs (water.md 2, 4)
+    std::vector<Draw> water_draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets; then decoded meshlet shapes)
     float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
     std::vector<float> points;   // (a sample of the drawn shapes' positions, world space, bind pose: about 1024 a shape; xyz)

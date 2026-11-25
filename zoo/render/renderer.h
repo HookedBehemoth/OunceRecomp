@@ -204,6 +204,7 @@ private:
                 depth_quarter_view_ = VK_NULL_HANDLE;
     int nld_half_id_ = -1, nld_quarter_id_ = -1, depth_half_id_ = -1;
     Program nld_full_, nld_half_prog_, nld_quarter_prog_;
+    bool nld_frame_ = false;   // (while recording: the chain ran this frame; gsys_normalized_linear_depth reads nld_)
     // (SSAO, frame-passes.md M20 / shadows.md 4a: pass_ssao_chain's five dispatches, ssao_compute_detect var 1 then
     // ssao_compute_gaussian V, H, V, H over three 960x540 R8 images; ssao_[2] is what the mask samples)
     Image ssao_[3];
@@ -227,6 +228,19 @@ private:
     std::vector<uint8_t> static_drawn_;   // (the StaticShadow the maps hold, as bytes; empty: not drawn)
     bool static_frame_ = false;           // (while recording: the maps are drawn and the mask reads them)
     bool make_static_maps(std::string& error);
+
+    // (M21, the water-volume pass (water.md 4): pass_closest_surface 0x80299510's targets, all a quarter of the view
+    // (dta_alloc, viewport / 4): kWaterSurfaceDepth "closest_surface_depth" (agl 0x14, R32F, the capture's id5194),
+    // kWaterFrontInfo "closest_front_info" (agl 9, R16F, id5195), kWaterFrontDepth "closest_front_depth" (0x14, R32F,
+    // id5196), kWaterAddition "addition" (0x19, RG16F, id5197), kWaterMerge "merge" (0x2f, RGBA32F, id5193: what
+    // gsys_gbuffer_albedo and the fog read when the pass ran), and the sub-passes' depth "depth" (agl 0x5c: D32F here, I).
+    // The four programs: AglShader water_volume variations 2, 5, 8, 11 (DRAW_TYPE 0-3)
+    enum { kWaterSurfaceDepth, kWaterFrontInfo, kWaterFrontDepth, kWaterAddition, kWaterMerge, kWaterDepth, kWaterTargets };
+    Image water_t_[kWaterTargets];
+    VkImageView water_view_[kWaterTargets] = {};
+    int water_id_[kWaterTargets] = {-1, -1, -1, -1, -1, -1};
+    Program water_prog_[4];
+    bool water_frame_ = false;   // (while recording: the pass ran (obj+0x290 bit 4); the merge target replaces the dummy)
 
     // (the volume fog, post-chain.md 3 / 3a, when the scene gives a SceneContext (SceneInputs::volume_fog): AglShader
     // volume_fog's four computes without clustered lights or occlusion culling (variations 0, 8, 16, 24: 879, 881, 882,
@@ -317,6 +331,9 @@ public:
     bool static_ran() const { return static_frame_; }
     /// After a frame with the volume fog: a volume (kVolAddA.. as above) read back
     bool read_fog(int which, PostImage& out, std::string& error);
+    /// M21's colour targets (0 closest_surface_depth .. 4 merge) after the frame; water_ran: the last frame ran the pass
+    bool read_water(int which, PostImage& out, std::string& error);
+    bool water_ran() const { return water_frame_; }
     /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), or with the static
     /// depth shadow its coarse map (2, D32F), or a cascade layer (3 + i, D16, two bytes a texel), read back
     bool read_shadow(int which, PostImage& out, std::string& error);

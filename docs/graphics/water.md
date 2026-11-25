@@ -72,7 +72,7 @@ when it does not (B419, 0x8029d640). Four sub-passes, each `pass_rt_setup` + `dr
 | 1 | 0x101 (0x8029a1e8) | 1570, 1573, rt15 | var 2: DRAW_TYPE 0, SHAPE_TYPE 2; vs `26ba3caa3a445283` fs `b6fcdbae068eae69` | the surface shapes (210, 21); colour mask 1, no blend, cull 1, depth test + write |
 | 2 | 0x103 (0x8029ab64) | 1577, 1580, rt16 | var 5: DRAW_TYPE 1; vs `26ba3caa…` fs `e03f8a917371f94c` | the boxes (852, 96); mask 1, cull 2, depth test + write |
 | 3 | 1 (0x8029b36c), and a second batch after 0x8029b97c | 1583, 1591 (cull 2), 1612, 1613 (cull 1), rt17 | var 8: DRAW_TYPE 2; vs `9080a6f95c19a709` fs `0f63c5091a0d4668` | the boxes; mask 3, blend on (eq 1/1/0), no depth |
-| 4 | 0x101 (0x8029c1b4) | 1622, 1624, rt18 | var 11: DRAW_TYPE 3; vs `6bf65827f38fe7c5` fs `58116debc3508d5f` | the boxes; mask f; samples id5194 (480x270 vk100), id5195 (vk76), id5196 (vk100), id5197 (vk83) through `f_802a67c0` (slots 0, 1, 2, 4) |
+| 4 | 0x101 (0x8029c1b4) | 1622, 1624, rt18 | var 11: DRAW_TYPE 3; vs `6bf65827f38fe7c5` fs `58116debc3508d5f` | the boxes; mask f; samples id5194 (480x270 vk100), id5195 (vk76), id5196 (vk100), id5197 (vk83) through `f_802a67c0` (locations 0, 1, 2, 3: c2+0x20..+0x38) |
 
 All at 480x270, on the main thread's list (lr 0x8007b0c8), interleaved with the colour pass's worker draws (HF 1570-1624),
 before the volume-fog dispatch at 1632 (`ee7764a6b1ef459c`, reads id5193 and id5007). Per-draw UBOs: u0.5
@@ -83,14 +83,109 @@ The result (D, img4183 = id5193, RGBA32F 480x270): .x 9.46..23 where water is, e
 the channels' use in the model programs (.x/.y depths against -z and near, .z a height (+ camera Y), .w a clamped
 thickness).
 
-Open (the next slice): the per-volume UBO contents and their writer (the 0x3600 pools), the four sub-passes' clears
-and exact depth funcs from `pass_rt_setup` / `f_802a2bf0` / `f_8029ffa0`, the formats of id5194-5197, and which binder
-picks id5193 vs the dummy (`[obj+0x290]` bit 4, I).
+### 4a. Gate, targets and sub-passes (C, slice 48)
 
-## 5. In the zoo (slice 47)
+- Gate: `[obj+0x290]` bit 0 (set unconditionally by `f_80ea2840` at 0x80ea2928, so always on), then the pass-bit union
+  test above or a non-empty per-view list. At entry obj+0x198 = obj+0xd8 (the dummy); 0x802997bc stores the merge target
+  there once the pass runs.
+- Targets (`dta_alloc`, viewport / 4 = 480x270; agl format codes): "merge" 0x2f RGBA32F (id5193), "depth" 0x5c (a depth
+  format; the zoo uses D32F, I), "closest_surface_depth" 0x14 R32F (id5194), "closest_front_info" 9 R16F (id5195),
+  "closest_front_depth" 0x14 R32F (id5196), "addition" 0x19 RG16F (id5197).
+- Draw state (`f_802a2bf0` init, `draw_state_blend` 0x802a2fc0): +0 depth test / write, +0x64 func (4 LEQUAL), +0x65 cull
+  (NVN 1 front, 2 back), +0x4 bit 0 blend, +0x1c colour mask (a nibble a target), +0x28 factors, +0x2c equation.
+  `pass_rt_setup` 0x8028f500 (x3 targets, x4 clears; bit i colour target i, bit 8 depth): clear colours at x5, depth at
+  x5+0x80.
 
-- model.cpp skips a shape whose material has `o_water_volume` or `o_water_volume_surface` = "1" (section 2). This removed
-  the bright green blobs in Hyrule Field (the Surface shapes drawn by Model program 36 in the colour pass, 20620 pixels).
-- The water-volume pass is not built. `gsys_gbuffer_albedo` stays `WaterVolumeDataDummy` (the game's own object, section
-  3) — a **stopgap**: the game binds this frame's id5193. Effect: the river surface (xlu_water) does not show in Hyrule
-  Field (the game's frame has blue water there); its programs read "no water" from the dummy (I: not checked in the programs' IR).
+| sub-pass | targets, clears | state | draws | program |
+|---|---|---|---|---|
+| 1 (0x8029a1e8) | closest_surface_depth (50000, 0, 0, 0) + depth 1.0 | LEQUAL test + write, cull front, mask R, no blend | the surfaces (item +0xd0) | DRAW_TYPE 0 (var 2) |
+| 2 (0x8029ab64) | closest_front_info 0 + closest_front_depth 0 + depth 1.0 | LEQUAL, cull back, masks R / R | the boxes (item +0xc8) | DRAW_TYPE 1 (var 5) |
+| 3 (0x8029b36c) | addition 0, no depth | no depth, blend ONE + ONE add, mask RG | the boxes culled back, then again culled front (0x8029b97c) | DRAW_TYPE 2 (var 8) |
+| 4 (0x8029c1b4) | merge (50000, 50000, 0, 0) + depth 1.0 | LEQUAL, cull front, mask RGBA | the boxes | DRAW_TYPE 3 (var 11) |
+
+- Bindings per draw (C + D): vertex u0.3 the context (`[ctx+0x18]+0x3e0`), u0.4 the shape's block (`f_8029ffa0`), u0.5
+  the environment (`[x0+0x598]`, the 0x4240 block other programs bind as their fragment c6), u0.6 the volume's ubo object,
+  s0 the list's storage. Fragment: DRAW_TYPE 1 / 2 u1.3 the volume; DRAW_TYPE 3 u1.3 the context, u1.4 the volume, s0, and
+  samplers by the stage's reflection (sharcb): cClosestSurfaceDepth 0, cClosestFrontInfo 1, cClosestFrontDepth 2,
+  cAddition 3 (the capture's c2+0x20..+0x38). Vertex reflection: Context L0, ShpMtx L1 (cShpMtxData, mWorldTrans +0x40),
+  Env L2, cPrimitive L3 (cParams +0x60), cSSBOParams storage 0.
+- The programs (C, their IR): DRAW_TYPE 2 writes (front ? 1 : -1, front ? idx : -idx) — with the two cull batches the
+  addition holds the net count of box faces crossed (0 for a pixel outside every volume or through a closed box).
+  DRAW_TYPE 3 reads the four targets and the storage entry of the front volume's index (clamped 0..95) and subtracts
+  the context's c3+204 (camera Y) from the entry's height.
+
+### 4b. The per-view list and the per-volume blocks (C, slice 48)
+
+`f_8034cea0(obj, view, viewctx)` builds the list each frame (its callers are mislabelled dynres_*). Per view (obj+0x10,
+stride 0xc8): +0 count, +8 the item pointers, +0x10 / +0x18 a pool of 0x60 ubo objects (0x70 bytes), +0x30 the storage
+ubo (0x60 x 16 = 0x600 bytes, zeroed each frame), +0x48 its mapping. It walks the registered items (`[obj+0xb8]` count,
+`[obj+0xc0]` pointers):
+
+- a primitive item (item+0xd8 bit 3 clear): its sphere item+0x50 (r at +0x5c) against the view matrix (viewctx+0x108),
+  near / far (+0x1c8 / +0x1cc) and four planes (viewctx+8); visible: +0xc0 = 1, appended. Its block: rows 0-2 item
+  +0x20..+0x4f, rows 3-5 that matrix times a rotation from sincos(`g_83e60c3c`).
+- a shape item (bit 3 set): the model's view bits (`[item+0xb8]+8` / `+0xc` has 1 << view, or with `[item+0xb8]+0x48`
+  set `[item+0xc0]+0x86` bit 0 and `+0x70`) and the model's sphere; visible: +0xc1 = 1, appended. Its block: rows 0-2 and
+  3-5 the model's world matrix (`[item+0xb8]` vtable +0x78, or `f_8034d670([item+0xc0])`).
+- row 6: (float(idx), 0, 0, 0), idx = item+8, + 0x40 when item+0x18 is set (a model item). Storage entry idx:
+  (float(WaterFogType item+0x74), CausticsRatio +0x78, (flags & 0xc0) ? 1 : 0, the matrix's row 1 .w).
+
+D (HF blockdump): u0.6 0x12f162900 = (M, M, (95, 0, 0, 0)) with M = the ZoraRiver_A_03 instance's world (rotation 180
+degrees about Y, translation (61.97, 147.6, 49.56)); 0x12f162700 the same for A_04 with 94; storage entries 94 / 95 =
+(0, 1, 0, 145.5) / (0, 1, 0, 147.6), and 62 = (1, 1, 0, 132.8) (an item not drawn this frame).
+
+Items (0xe0 bytes, `f_80c61ad0`): the ctor makes 0x40 at obj+0x68 (free list +0x98 / +0xa0, in use +0xa8 / +0xb0) and
+0x20 at obj+0x18 (+0x48 / +0x50, +0x58 / +0x60). `f_808a5120(obj, x1, flag)` registers a model item (from `f_8050d9f0`
+0x8050e56c / 0x8050e5d4 by the instance's +0x128 bits 20 / 19); `f_808a5260` an actor item (from `f_8002b300`).
+`f_808a53e0` reads the parameters: defaults WaterFogType 0, CausticsRatio 1.0, bits 6 / 7 clear; actors read
+"WaterFogType", "CausticsRatio", "IsMainVolume" (bit 6), "IsFollowMainVolumeHeight" (bit 7); the model path reads
+hashed tables (keys 0x97ec0313, 0x3f97d6c6 and two more); an override from `[x20]+0x7c..+0x7f` sets WaterFogType 1-4.
+
+### 4c. The binder (C)
+
+`pass_scene_pipeline` B341 / B342 (0x80663064-0x8066308c), after the deferred lighting: unless `[x20+0xa]` bit 1, the
+system texture table's slot 9 (+0x68, `gsys_gbuffer_albedo`) = water obj+0x198: the merge target when the pass ran this
+frame, else the dummy. At 0x80662fec `f_802a81e0` gets obj+0x290 bit 4 (the volume fog: its dispatch reads id5193 at
+c0+0x88). So the dummy means "no water volume in this view".
+
+Open: the setter of item +0xb8 / +0xc8 / +0xd0 (the box and surface; I: the instance's o_water_volume / _surface
+shapes, the counts match); how item+8 is numbered; the model path's parameter tables; the render-job key mask that keeps
+pass bits 0x40000 / 0x80000 out of the other jobs; the agl depth format 0x5c; Kokiri's primitive volumes (a cube from
+`g_84ca9c38` / `g_84ca9c30`), not built.
+
+## 5. In the zoo
+
+- Slice 47: model.cpp skipped the o_water_volume / _surface shapes (the green blobs in Hyrule Field).
+- Slice 48: the shapes go to `GpuModel::water_draws` (their position stream, indices and world), and renderer.cpp records
+  M21 before the colour pass: one volume per placed instance with water-volume shapes, the 0x70-byte block (world,
+  world, idx) and the 0x600-byte storage (the defaults 0, 1.0, 0 and the world's row 1 .w), the four sub-passes as 4a.
+  When it ran, `gsys_gbuffer_albedo` and the fog's water slot read the merge target, else the dummy.
+  - Check (D): on the 40449 texels the game's id5193 covers, the zoo's merge matches it within 1.6e-4 (.x 9.46..29.95,
+    .y 10000, .z -4.397, .w 0.1).
+  - Not as the game: no view test. The zoo draws every volume (14 in the HF view, the game 2), so 6534 more merge
+    texels (rows 128-176) hold far volumes. The index is 0x40 + the zoo's volume order (I; only the pairing of block
+    and storage entry matters).
+
+## 6. What the water surface (xlu_water) reads beyond the merge (D, HF draw 1953 vs the zoo's draw dump)
+
+The game's fragment samplers for Mt_Water_HrlField_ZoraRiver_B (program 1602, fs `8303d6314a008f98`) by location, and
+what the zoo binds:
+
+| L | game | zoo |
+|---|---|---|
+| 0-2 | the material's textures (flow map, Ind, Water_Common Fx) | the same |
+| 4 | id5193 merge | the merge (slice 48) |
+| 5 | id872 256x256 (f 0x29) | gsys_gbuffer_shadow: BlackOpaque |
+| 6, 7 | id874 / id876 128x72x96 (f 0x3f: the volume fog's set A) | gsys_gbuffer_emission / gsys_depth_shadow_half: Black |
+| 8 | id878 128x72x96 (f 0x5, R16F: the fog's shadow) | gsys_user3: Black |
+| 11 | id5224 960x540 | gsys_user5: BlackOpaque |
+| 13 | id5198 cascades | the cascades |
+| 14, 15 | id895 / id898 1024x1024 L11 | gsys_projection0 / 1: White |
+| 16 | id736 cube | the probe cube |
+| 17 | id726 256x256 | gsys_user0: BlackOpaque |
+| 19 | id5226 960x540 | the half-size colour |
+| 20 | id4889 1920x1080 R32F (M19's linear depth) | the linear depth (slice 48; was Depth1) |
+
+The zoo's surface stays a flat grey where the game's is blue with ripples. Open: the binder that puts the fog volumes,
+id872, id895 / id898 and id726 into these slots for the water draws (they are not the slots' usual system textures),
+and the surface program's use of them (its IR).

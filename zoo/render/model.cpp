@@ -469,13 +469,12 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         // 7 / 8 instead of its pass setup, +0xe |= 0x10 (0x80515654); model_shape_pass_bits_build (0x8051f560) turns them
         // into pass bits 0x40000 / 0x80000 (0x8051ffd4 / 0x8051ffec), which pass_closest_surface (0x80299510) gates on
         // (& 0xc0000, 0x802996c4) and draws with its own program "water_volume". The material's own programs are drawn by
-        // no pass (none of their keys in the HF drawlog); the water-volume pass is not built (water.md 4))
+        // no pass (none of their keys in the HF drawlog). Their geometry goes to water_draws (below), which the water-volume
+        // pass draws (renderer.cpp M21, water.md 4))
+        uint8_t water_kind = 0;
         {
             const auto opt = [&](const char* k) { auto it = mat.options.find(k); return it != mat.options.end() && it->second == "1"; };
-            if (opt("o_water_volume") || opt("o_water_volume_surface")) {
-                skip("water volume: drawn by the water-volume pass only (not built)");
-                continue;
-            }
+            water_kind = opt("o_water_volume_surface") ? 2 : opt("o_water_volume") ? 1 : 0;
         }
         if (no_xlu && mat.info_string("gsys_render_state_mode") == "translucent") { skip("translucent (--no-xlu)"); continue; }
         const std::string label = sh.name + "__" + mat.name;
@@ -742,6 +741,14 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             st.notes.push_back(line);
             return true;
         };
+        if (water_kind) {   // (its geometry (the position stream, location 0 _p0), world and indices; not in the model's box)
+            Draw w;
+            if (!build(slot, false, w)) { skip("water volume: geometry not built"); continue; }
+            w.water_volume = water_kind;
+            water_draws.push_back(std::move(w));
+            skip("water volume: drawn by the water-volume pass only");
+            continue;
+        }
         Draw d;
         if (!build(slot, true, d)) continue;
         auto starts_1 = [&](const char* k) { const std::string v = mat.info_string(k); return !v.empty() && v[0] == '1'; };
@@ -847,6 +854,7 @@ void GpuModel::unload() {
     draws.clear();
     depth_draws.clear();
     cube_draws.clear();
+    water_draws.clear();
     points.clear();
     dev_->free_buffer(data);
     res_ = Bfres();
