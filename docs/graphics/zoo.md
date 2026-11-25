@@ -2543,3 +2543,53 @@ params (as before); new: SsboNodeTree (0x8bfc0), the leaf / stalk 0xa280 and 0x4
 The flowers add no tie pixels (the spread is the turf / moss one). Images: `work/zoo/out/foliage2_<scene>.png` (before |
 after | game). Goldens re-recorded: kokiri_day 3b2d9e4d396d2a15, hyrulefield_child 933193c5691ac568 (flowers); dekutree
 and zoo_static unchanged.
+
+## Slice 42: the leaf, leaf_near and stalk draws (the ferns)
+
+**The indirect records, from the drawers' code** ([foliage.md](foliage.md) 8). Each foliage draw kind is a drawer class;
+its vtable holds its name methods and a draw method. The draw method picks the record of the instance list by the pass
+(`[ctx+0x39]` 1 / 8 = the cascade passes, `[ctx+0x64]` = the cascade) and draws `DrawMeshTasksIndirect` on the list
+block's address + 16 x record:
+- leaf (`801a46a0`): record 0 in the prepass and colour pass, cascade c -> record c + 1;
+- leaf_near (`801a4090`): record 4; no cascade draws;
+- stalk (`801a4a30`): record 0; cascades 0 / 1 -> records 1 / 2; none in cascade 2;
+- flower (`801a43e0`): its one record; none in cascade 2 (slice 41 drew it in all three).
+
+In a cascade each binds the UboCtx copy cascade + 1. vegetation_ctx_update fills the copies the same and stores the copy
+index at +0x5c (0x80589d48; the Kokiri blockdump's cascade copies differ from the main one only there).
+
+`foliage.cpp` `draw_specs`: `held` is gone; each DrawSpec has `indirect_off` (the main record) and `cascade_off[3]` (-1:
+no draw in that cascade). `renderer.cpp`: `draw_foliage` skips a cascade with no record, `draw_one` takes the cascade's
+record and writes the copy index into the kind's Ctx block (`Foliage::kCtxCopyWord`). No per-kind code.
+
+**Readback before enabling** (draws held, Kokiri): leaf records {1592 groups, 50944} / {196, 6241} / {720, 23023} /
+{137, 4357} / {0, 0} (leaf_near draws nothing at this camera), set word 225280; stalk {91, 2884} / {31, 972} / {30, 942},
+set word 40960. All counts are within the lists' clamps. Kokiri now has 21 foliage mesh draws: the game's set without
+stone and impostors. Page faults stayed at 16; validation errors 0.
+
+**Numbers** (3 runs each; before = goldens_slice42):
+
+| Sample | all | masked | within 8 | run-to-run |
+|---|---|---|---|---|
+| kokiri_day | 19.5 -> 16.8 | 18.0 -> 15.2 | 32.7% -> 33.7% | 1-93 px, mostly 1-4 levels, 1-2 px up to 44 |
+| hyrulefield_child | 21.3 -> 21.2 | 18.8 -> 18.8 | 14.0% -> 14.0% | 0 or 24-26 px (one small plant flips, up to 89 levels) |
+| dekutree | 9.0 -> 9.0 | 8.5 -> 8.5 | 48.9% -> 48.9% | 1-2 px (moss tie; no Undergrowth4 on this map) |
+| zoo_static | 6.5 / 5.4 (regions) | | | 0-1 px (sky / cube atomics) |
+
+The new spread is the foliage tie: the leaf instances' order comes from the STEP 1 compute's atomics, and the colour
+pass tests EQUAL against the prepass, so where two leaves meet at one depth the last one drawn shows. In Kokiri 87 of 92
+differing pixels lie on the newly drawn leaves and their shadows. The leaves are high-contrast, so some tie pixels go over
+the two-frame check's 4 levels: kokiri_day failed it in 8 of 10 runs, hyrulefield_child in 6 of 9. A run whose
+plant state differs from the golden's fails the golden compare.
+The checks were left as they are. Zeroing FoliageSsboGather each frame does not change this (tried); the STEP 1 program
+only appends to it.
+
+Goldens: kokiri_day (5d8281ba469320c2, a run's final frame, since the two-frame check rarely passes) and
+hyrulefield_child (85a015428b1162c3) re-recorded for the ferns; dekutree and zoo_static unchanged. The old set is
+goldens_slice42. Images: `work/zoo/out/ferns_<scene>.png` (before | after | game).
+
+**Still captured** (STOPGAP, zoo/captured.cpp): UboCtx, UboShootLeafParam, UboShootBranchParam, moss params, SsboNodeTree,
+the 0xa280 / 0x4000 / 0x6000 draw blocks. What slice 42 found for them is in foliage.md 8 / 10.7: the drawers bind the
+blocks from the manager `[[g_84c9f2c8]+0x120]` (+0x250 the 0x4000 block, +0x1b8 the 0xa280 block, +0x2d8 the flower's 0x6000,
++0xa8 ShootBranch), so their writers are the writers of those ubo objects. A pool slot's index is the node-tree id in
+the UboShootLeafParam records (word 0, low byte). Where those ids are assigned is still open.

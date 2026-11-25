@@ -122,7 +122,8 @@ that word; a zero there makes `x = ((0 - 1) >> 5) + 1 = 0x8000000` (the zoo saw 
 
 Every header must be reset each frame to `{0, 1, 1, 0}` before the chain (C: the captured SsboMeshTemp head is
 `{0, 1, 1, 0}` with stale entries behind it; docs/graphics/memory.md: the game's own record resets). The draws use
-`drawMeshTasksIndirect` with count 1 from the output buffer's head (I: the indirect address is not in the drawlog).
+`drawMeshTasksIndirect` with count 1 on one record of the output list's head (C, slice 42: the drawers' draw methods,
+section 8: the address is the list block's GPU address `[block+0x80]` plus 16 x the record).
 For Moss (no mesh compute) the draw's record is the Moss draw list's own head at list +0x00, `{cells, 1, 1, cells}`
 (C, zoo readback after foliage_draw_list_unified: Kokiri 215; the records at +0x10 and +0x20 stay `{0, 1, 1, 0}`,
 word 15 at +0x3c is a further count, 46099 in Kokiri, I). One task workgroup per list entry.
@@ -268,8 +269,30 @@ work. The wind, interaction and grass-cut inputs only move things; zero interact
 (slice 41) The Kokiri drawlog's mesh banks of the Undergrowth4 carriers: leaf / leaf_near c5 `gsys_user2` = a 0xa280 block,
 c6 `gsys_user1` = a 0x4000 block; stalk c5 `gsys_user0` UboCtx, c6 `gsys_user2` the 0xa280 block, c7 `gsys_user3` the
 ShootBranch 0x1800; flower c5 `gsys_user0` UboCtx, c6 `gsys_user2` a 0x6000 block; storage s7.2 the instance list. The
-flower cascade draws are in cascades 0 and 1 only (contexts 124cf3500, 124d03500), the leaf ones in all three: the
-condition is not traced.
+flower cascade draws are in cascades 0 and 1 only (contexts 124cf3500, 124d03500), the leaf ones in all three.
+
+**The drawers (slice 42, C).** Each foliage draw kind is a drawer class whose vtable holds two name methods and a draw
+method (Leaf: "Leaf" / "FoliageLeaf" f_82c021b0 / f_82c021c0, draw at slot 0x84b41fe0). The draw method reads the pass
+from the render context: `[ctx+0x39]` is the layer pass (program-selection.md 4.3; 1 zonly, 8 depthshadow are the
+cascade passes) and `[ctx+0x64]` the cascade. It binds UboCtx (name 9) as copy `[obj+0x488] + 0x88 x i` of the UboCtx
+ubo object, the leaf / flower blocks by name from the manager `[[g_84c9f2c8]+0x120]` (name 0xa = +0x250, the 0x4000
+`gsys_user1`; 0xb = +0x1b8, the 0xa280 `gsys_user2`, for the flower +0x2d8, the 0x6000 block; 0xc = +0xa8,
+ShootBranch `gsys_user3`), the instance list as storage (`mesh_bind_name4`, name 7: culling object a `[...+0x340]` +
+0x38 leaf, +0x148 stalk, +0x8 flower), then `DrawMeshTasksIndirect` on `[block+0x80]` + 16 x record:
+
+| kind | draw method | prepass / colour | cascade 0 | cascade 1 | cascade 2 | UboCtx copy |
+|---|---|---|---|---|---|---|
+| leaf | `801a46a0` | record 0 | record 1 | record 2 | record 3 | cascade + 1 (csinc 0x801a4718) |
+| leaf_near | `801a4090` | record 4 (+0x40, 0x801a42f0) | - | - | - (returns, 0x801a40fc) | 0 |
+| stalk | `801a4a30` | record 0 | record 1 | record 2 | - (returns, 0x801a4abc) | cascade + 1 |
+| flower | `801a43e0` | the one record | the one record | the one record | - (returns, 0x801a4464) | cascade + 1 |
+
+The Kokiri drawlog agrees (leaf x3, leaf_near none, stalk x2, flower x2). Moss (`82c024f0`) and Turf (`82c03470`) have
+no cascade program. **The UboCtx copies:** vegetation_ctx_update fills every copy the same and stores the copy's index at
++0x5c (0x80589d48); the Kokiri blockdump's cascade copies 0x147820000 / 0x147820e00 / 0x147830000 differ from the main
+0x147810a00 only there (1 / 2 / 3). All four draw methods return without drawing when none of six per-type flags of
+`[[drawer+0x18]+0x338]` (+0x5a0, +0x5e8, +0x630, +0x678 with a non-zero count 0x18 after each, +0x880, +0x9b0) is set;
+vegetation_ctx_update reads the same object's flags and counts for cSubgroupsPerType (0x80589d50..0x80589e28).
 
 Kokiri: 11 prepass + 19 shadow-cascade + 11 material-pass draws (41), one indirect draw per kind and pass. Pass targets:
 prepass and material pass 1920x1080 (the material pass is the "gated" G-buffer pass: I), shadow 1600x1600.
@@ -307,13 +330,16 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
    with the heads read back after the compute list would give the game's to match.
 5. Record semantics of the grid files beyond the position bytes, and the unit record layout (only needed to check, the
    GPU parses them).
-7. (slice 41) Which record of the leaf list (5) and of the stalk list (3) each carrier's draw (leaf, leaf_near, and their
-   cascade programs; stalk) reads: the drawers' indirect address is not in the drawlog. The leaf / leaf_near drawer classes
-   have name methods f_82c021c0 / f_82c02290 (vtable slot at 0x84b42018) and f_82c06280 / f_82c064a0 (0x84b42a38); their
-   draw method is the next thing to read. The SsboNodeTree pool's slot order (0x490-byte NodeTree*/ImpostorInfo files at
+7. (slice 41; the records done in slice 42, section 8) The SsboNodeTree pool's slot order (0x490-byte NodeTree*/ImpostorInfo files at
    slots of 0x490, not in name order: Land_Plant_C_02 slot 1, Land_ShadowTemple_Plant_A_01 slot 3, ...; built under
    vegetation_res_lists_load 0x82c24db0, 12k instructions) and the UboShootLeafParam packing (0x80 id-offset table, then
    0x40-byte records from ResShootLeafUndergrowth (NumBone, NumLeaf, ScaleMin / Max) + ResShootLeaf + a bounding sphere).
+   (slice 42, C from the capture) A pool slot's index is the node-tree id the records carry: UboShootLeafParam record
+   word 0 low byte (Kokiri record 0 id 0x9d, record 1 0x3f, record 2 0x1d = slot 29, Land_HrlCity_Plant_A_03). 490
+   slots of 0x490 (+0x420 bytes), 231 non-zero; identical files share a slot (Land_Plant_E_01 / _02 at 9). Not
+   `murmur64a(name) mod 490 / 512` for the plain name or the file paths (tried). Where the ids are assigned is not
+   found yet; vegetation_res_lists_load (12394 instructions) is too long for `re fn`, so it has to be read by its
+   callees (f_82c04000 / f_82c04200 / f_82c04a00, the ubo_object_init / memcpy sites).
 6. (slice 26) Moss in shade is near black because of the probe SH (I, strong). The mesh stage's Generic9 is the
    diffuse ambient: a Geomerics-style SH evaluation (0.162868, 0.2820948, env 0x384), multiplied by env 0x440. Its
    inputs are `gsys_user1` (the sky SH) and the probe SH through `gsys_user5`, a pointer table into the bkprb /

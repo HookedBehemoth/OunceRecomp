@@ -330,8 +330,10 @@
 802a46e0 draw_viewport_scissor            # games/oot/patches/oot_probes.c hos_oot_wide_save_picture: SetScissor then SetViewport (At row at 0x802a4824, io w1-w4)
 801a2d70 mesh_bind_name4                  # docs/direct/jobs.md, games/oot/patches/mesh_binds.c: binds resource name 4 of a mesh drawer (ctx, item, 4, ..)
 801a6a40 mesh_bind_name5                  # docs/direct/jobs.md, games/oot/patches/mesh_binds.c: binds resource name 5 (ctx, item, 5, ..)
-801a43e0 mesh_drawer_a                    # docs/direct/jobs.md: a mesh-task drawer that binds neither task slot
-801a46a0 mesh_drawer_b                    # docs/direct/jobs.md: (same)
+801a43e0 mesh_drawer_a                    # docs/direct/jobs.md: a mesh-task drawer that binds neither task slot; docs/graphics/foliage.md 8: the FoliageFlower drawer's draw method (vtable 0x84b41e78): returns in cascade 2, else the flower list's one record, UboCtx copy cascade + 1 in the cascades
+801a46a0 mesh_drawer_b                    # docs/direct/jobs.md: (same); docs/graphics/foliage.md 8: the FoliageLeaf drawer's draw method (vtable 0x84b41fe0): record cascade + 1 in the zonly / depthshadow passes ([ctx+0x39] 1 or 8, cascade [ctx+0x64] 0..2), else record 0 of the leaf list
+801a4090 foliage_draw_leaf_near           # docs/graphics/foliage.md 8: the FoliageLeafNear drawer's draw method (vtable 0x84b42058): returns in cascades 0..2; else DrawMeshTasksIndirect on the leaf list's record 4 (+0x40), UboCtx copy 0
+801a4a30 foliage_draw_stalk                # docs/graphics/foliage.md 8: the FoliageStalk drawer's draw method (vtable 0x84b422b0): cascade 0 / 1 -> record 1 / 2 (and UboCtx copy), returns in cascade 2, else record 0 of the stalk list
 801a60f0 mesh_drawer_c                    # docs/direct/jobs.md: (same, stage 7 slot 1)
 82c02bc0 mesh_drawer_culled_a             # docs/direct/jobs.md: culled-instance drawer (binds names 4 and 5)
 82c039c0 mesh_drawer_gather_a            # games/oot/patches/cull_lists.c: a render job's mesh drawer that binds object b's +0x2d0 gather list as storage (bind at 0x82c03bb0) # ?
@@ -596,7 +598,7 @@
 83a6d8f0 terrain_write_texels             # docs/direct/terrain-texels.md, work/assets/native/block-linear.md: WriteTexels + Flush (w3 0) or CopyBufferToTexture
 808833e0 vegetation_mesh_placement        # work/assets/native/engine-layers.md: SsboMeshPlacement
 80388c00 foliage_placement_file_load      # docs/graphics/foliage.md: formats "Foliage/Placement/%s/%s.%s.%s.flnt" (kind name from the table at 0x83f10000 by [arg0+0x30], e.g. "Undergrowth4") and posts the file load; 6 calls from cull_scene_blocks_init (one per placement kind)
-80587c80 vegetation_ctx_update            # docs/graphics/foliage.md 6: under cull_frame_begin, the foliage's per-frame CPU work: zeroes a 0x430-byte struct at sp+0x168, fills it (e.g. +0x1cc LeafShadowMarginEx at sp+0x334), memcpy 0x430 into the UboCtx copy (0x80589d20), then the frustums; flushes. Not yet read field by field # ?
+80587c80 vegetation_ctx_update            # docs/graphics/foliage.md 6: under cull_frame_begin, the foliage's per-frame CPU work: zeroes a 0x430-byte struct at sp+0x168, fills it (e.g. +0x1cc LeafShadowMarginEx at sp+0x334), memcpy 0x430 into each UboCtx copy (0x80589d20; copies [x1+0x480] of 0x88 at [x1+0x488]), stores the copy index at +0x5c (0x80589d48), then the frustums; flushes. Not yet read field by field # ?
 82c222a0 vegetation_draw_list_dispatch    # docs/graphics/foliage.md 7: foliage_draw_list_unified's dispatch (from cull_pass_calls_a): UboCtx [[ctx+0x2a0]+0x488], UboShootLeafParam [mgr+0x130], UboShootBranchParam [mgr+0xa8] (mgr [[[[g_84eb50a8]+0x58]]+0x1b70]+0x10), the unit/grid placements, lists, gather, behaviour, grass cut, occlusion "BancDrawList"
 82c22820 vegetation_grid_draw_list_dispatch # docs/graphics/foliage.md 7: a second draw-list dispatch (occlusion "GridDrawList"), from cull_pass_calls_a and cull_pass_vegetation # ?
 82c24db0 vegetation_res_lists_load        # docs/graphics/foliage.md 5: loads the fixed Res lists by path (ResTurfList/Default at +0x754, ResMossList/Default +0x60c, ResShootLeafUndergrowthList/Default8Leaf +0x37c, ...)

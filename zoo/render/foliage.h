@@ -102,7 +102,8 @@ struct Foliage {
         bool task = false;
         uint32_t task_header = 0, task_pool = 0, task_pool_bytes = 0;
         int indirect_buf = -1;
-        uint32_t indirect_off = 0;   // (the record's offset in that buffer)
+        uint32_t indirect_off = 0;   // (the prepass's and colour pass's record: its offset in that buffer)
+        int cascade_off[3] = {-1, -1, -1};   // (per sun cascade its record's offset; -1: no draw in that cascade)
     };
     std::vector<std::unique_ptr<Kind>> kinds;
 
@@ -124,6 +125,12 @@ struct Foliage {
     static constexpr uint32_t kBehaviourOrnament = 0x480, kBehaviourLowTree = 0x200, kGather = 0x1d840, kGrassCut = 0x1040;
     static constexpr uint32_t kUser3 = 0x1840, kUser5 = 0x40;
 
+    /// The UboCtx copies (C, vegetation_ctx_update 0x80587c80): the ubo object holds [obj+0x480] copies (0x88 bytes each at
+    /// [obj+0x488]); the function fills each the same and stores the copy's index at this word (0x80589d48: str of
+    /// [sp+0x14c], the loop index, at the member offset [[copy+0x10]]+0x28). The foliage draws bind copy cascade + 1 in a
+    /// cascade (the drawers' f_801a4dd0 name 9 calls; Kokiri blockdump: 0x147820000 / 0x147820e00 / 0x147830000 differ
+    /// from the main 0x147810a00 only at this word, 1 / 2 / 3), copy 0 elsewhere
+    static constexpr uint32_t kCtxCopyWord = 0x5c;
     std::vector<uint8_t> bindless;     // (UboBindless, 0x180: guest addresses)
     std::vector<uint8_t> ctx_base;     // (UboCtx, 0x700: captured (STOPGAP) or zeros; uboctx() completes it per frame)
     bool ctx_captured = false;

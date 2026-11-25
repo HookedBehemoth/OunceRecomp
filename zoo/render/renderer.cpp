@@ -1621,8 +1621,16 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const UniformBlock& blk = d.model->blocks.at(j);
                     std::vector<uint8_t> bytes;
                     const auto own = std::find_if(d.own_blocks.begin(), d.own_blocks.end(), [&](const auto& o) { return o.first == blk.name; });
-                    if (own != d.own_blocks.end()) bytes = own->second;   // (Draw::own_blocks: the terrain's user0 / user1)
-                    else if (blk.name == "gsys_material") bytes = d.material, scene.material(blk, ctx, bytes);
+                    if (own != d.own_blocks.end()) {
+                        bytes = own->second;   // (Draw::own_blocks: the terrain's user0 / user1, the foliage's blocks)
+                        // (a foliage cascade draw binds UboCtx copy cascade + 1 (Foliage::kCtxCopyWord))
+                        if (it.fol >= 0 && layer >= 0 && layer < SunShadow::kCascades && bytes.size() >= Foliage::kCtxCopyWord + 4)
+                            for (const Foliage::Bind& b : foliage_->kinds[it.fol]->blocks)
+                                if (b.src == Foliage::Src::Ctx && b.name == blk.name) {
+                                    const uint32_t copy = (uint32_t)layer + 1;
+                                    std::memcpy(bytes.data() + Foliage::kCtxCopyWord, &copy, 4);
+                                }
+                    } else if (blk.name == "gsys_material") bytes = d.material, scene.material(blk, ctx, bytes);
                     else if (blk.size) {
                         bytes.assign(scene.block_size(blk), 0);
                         scene.block(blk, fc, ctx, bytes);
@@ -1650,7 +1658,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 bind_stages(arena, zero.addr, pool_.window_table(), refs, n, mb, 0, push);
                 if (arena.full) return false;
                 const Foliage::Kind& k = *foliage_->kinds[it.fol];
-                const uint32_t hoff = k.task ? k.task_header : foliage_->bufs[k.indirect_buf].off + k.indirect_off;
+                // (a cascade's draw reads its cascade's record (foliage.cpp draw_specs); draw_foliage skips the cascades a
+                // kind has none for)
+                const uint32_t rec_off = layer >= 0 && layer < SunShadow::kCascades && k.cascade_off[layer] >= 0 ? (uint32_t)k.cascade_off[layer] : k.indirect_off;
+                const uint32_t hoff = k.task ? k.task_header : foliage_->bufs[k.indirect_buf].off + rec_off;
                 const VkDeviceAddress ha = foliage_->fixed.address + hoff;
                 const uint64_t z = 0;
                 std::memcpy(push + 56, &z, 4);   // (MESH_FIRST_PUSH_OFFSET: 0; the task header's address in the fallback's members)
@@ -1944,6 +1955,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const Foliage::Kind& k = *foliage_->kinds[ki];
                 const Draw* d = which == 0 ? k.material : which == 1 ? k.shadow : k.prepass;
                 if (!d) continue;
+                if (which == 1 && (layer < 0 || layer >= SunShadow::kCascades || k.cascade_off[layer] < 0)) continue;   // (the drawer returns in that cascade)
                 Item it{&k.carrier, d, 0, kNoInstance, (int)ki};
                 // (the colour programs test EQUAL against the prepass's moss depth without writing (model.cpp: the render
                 // job's state of a prepass-drawn drawable); the colour pass keeps the prepass's depth)

@@ -222,44 +222,52 @@ struct DrawSpec {
     const char* carrier;
     bool task;               // (task + mesh on the type's draw list (Moss); else mesh-only, indirect on `indirect`'s head)
     const char* indirect;    // (a kBufs name)
-    uint32_t indirect_off;
-    bool shadow;             // (drawn in the cascades: the capture's foliage.md 8 table)
+    uint32_t indirect_off;   // (the prepass's and the colour pass's record: its byte offset in `indirect`)
+    int cascade_off[3];      // (per sun cascade the record its cascade draw reads; -1: not drawn in that cascade)
     std::vector<BindSpec> blocks, storage;
-    const char* held = nullptr;   // (not drawn yet: why)
 };
+constexpr int kNo = -1;
+/// The drawers' records (C, the drawer classes' draw methods; each class's vtable holds its name methods ("Leaf" /
+/// "FoliageLeaf" f_82c021b0 / f_82c021c0 at 0x84b41f98) and, after them, its draw method; foliage.md 8). A draw method
+/// takes the pass from the render context: in the zonly / depthshadow layer passes ([ctx+0x39] 1 or 8) the cascade
+/// [ctx+0x64] picks the record, in every other pass the record is the main one. Its DrawMeshTasksIndirect address is the
+/// list block's GPU address ([block+0x80], the current copy) plus 16 x the record:
+///   Leaf      0x801a46a0: record = cascade + 1 for cascades 0..2 (csinc at 0x801a4718), else 0;
+///   LeafNear  0x801a4090: cascades 0..2 return before drawing (0x801a40fc); else record 4 (+0x40, 0x801a42f0);
+///   Stalk     0x801a4a30: cascade 0 -> record 1, 1 -> record 2, 2 returns (0x801a4abc); else record 0;
+///   Flower    0x801a43e0: cascade 2 returns (0x801a4464); else the list's one record (+0, 0x801a4594).
+/// Moss (0x82c024f0) and Turf (0x82c03470) have no cascade program in their carriers (foliage.md 8: Moss has no program
+/// 1; DisableTurfShdw). The UboCtx each binds (name 9) is copy [record-or-cascade index] of the ubo object's copies,
+/// see Foliage::kCtxCopyWord
 const std::vector<DrawSpec>& draw_specs() {
     static const std::vector<DrawSpec> s = {
-        {"Moss", 6, "Moss", true, nullptr, 0, false,
+        {"Moss", 6, "Moss", true, nullptr, 0, {kNo, kNo, kNo},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::MossParam}},
          {{0, "gsys_user4", Src::Header, 6}, {0, "gsys_user6", Src::List, 6}}},
         // (turf4 / turf1: their instance buffer as storage gsys_user6 (C: the Kokiri drawlog's s7.0); no cascade draw
         // (DisableTurfShdw))
-        {"Turf4", 7, "Turf", false, "SsboMeshPlacement4", 0, false,
+        {"Turf4", 7, "Turf", false, "SsboMeshPlacement4", 0, {kNo, kNo, kNo},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::TurfParam}, {0, "gsys_environment", Src::Env}},
          {{0, "gsys_user6", Src::Buf, -1, "SsboMeshPlacement4"}}},
-        {"Turf1", 7, "Turf1", false, "SsboMeshPlacement1", 0, false,
+        {"Turf1", 7, "Turf1", false, "SsboMeshPlacement1", 0, {kNo, kNo, kNo},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::TurfParam}, {0, "gsys_environment", Src::Env}},
          {{0, "gsys_user6", Src::Buf, -1, "SsboMeshPlacement1"}}},
-        // (Undergrowth4's draws (the Kokiri drawlog: leaf x3 cascades, leaf_near none, stalk x2, flower x2). The blocks by
-        // the carriers' names = the drawlog's banks: leaf / leaf_near mesh c5 gsys_user2 = the 0xa280 block, c6
-        // gsys_user1 = the 0x4000 block; stalk c5 gsys_user0 = UboCtx, c6 gsys_user2 = 0xa280, c7 gsys_user3 = the
-        // ShootBranch 0x1800; flower c5 gsys_user0 = UboCtx, c6 gsys_user2 = the 0x6000 block. Storage gsys_user6 = the
-        // instance buffer (s7.2). The indirect record: the flower list has one (f_80c587e0: one record member, then
-        // 0x5000 0x30-byte instances); the leaf list has five and the stalk list three (f_80c57cd0 / f_80c571b0), and which
-        // record each carrier's draw reads is not traced: those draws are held (`held`) until it is)
-        {"Leaf", 4, "Leaf", false, "SsboMeshPlacement_Leaf", 0, true,
+        // (Undergrowth4's draws. The blocks by the carriers' names = the drawlog's banks: leaf / leaf_near mesh c5
+        // gsys_user2 = the 0xa280 block, c6 gsys_user1 = the 0x4000 block; stalk c5 gsys_user0 = UboCtx, c6 gsys_user2 =
+        // 0xa280, c7 gsys_user3 = the ShootBranch 0x1800; flower c5 gsys_user0 = UboCtx, c6 gsys_user2 = the 0x6000 block.
+        // Storage gsys_user6 = the instance buffer (s7.2). The leaf list's five records and the stalk list's three
+        // (f_80c57cd0 / f_80c571b0): see above. The Kokiri drawlog agrees: leaf x3 cascades, leaf_near none, stalk x2,
+        // flower x2)
+        {"Leaf", 4, "Leaf", false, "SsboMeshPlacement_Leaf", 0x00, {0x10, 0x20, 0x30},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::LeafA280}, {0, "gsys_user1", Src::Leaf4000}},
-         {{0, "gsys_user6", Src::Buf, -1, "SsboMeshPlacement_Leaf"}},
-         "which of the leaf list's five records its draws read is not traced"},
-        {"LeafNear", 4, "LeafNear", false, "SsboMeshPlacement_Leaf", 0, false,
+         {{0, "gsys_user6", Src::Buf, -1, "SsboMeshPlacement_Leaf"}}},
+        {"LeafNear", 4, "LeafNear", false, "SsboMeshPlacement_Leaf", 0x40, {kNo, kNo, kNo},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::LeafA280}, {0, "gsys_user1", Src::Leaf4000}},
-         {{0, "gsys_user6", Src::Buf, -1, "SsboMeshPlacement_Leaf"}},
-         "which of the leaf list's five records its draws read is not traced"},
-        {"Stalk", 4, "Stalk", false, "SsboMeshPlacement_Stalk", 0, true,
+         {{0, "gsys_user6", Src::Buf, -1, "SsboMeshPlacement_Leaf"}}},
+        {"Stalk", 4, "Stalk", false, "SsboMeshPlacement_Stalk", 0x00, {0x10, 0x20, kNo},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::LeafA280}, {0, "gsys_user3", Src::ShootBranch}},
-         {{0, "gsys_user6", Src::Buf, -1, "SsboMeshPlacement_Stalk"}},
-         "which of the stalk list's three records its draws read is not traced"},
-        {"Flower", 4, "Flower", false, "FoliageSsboFlower", 0, true,
+         {{0, "gsys_user6", Src::Buf, -1, "SsboMeshPlacement_Stalk"}}},
+        {"Flower", 4, "Flower", false, "FoliageSsboFlower", 0x00, {0x00, 0x00, kNo},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::Flower6000}},
          {{0, "gsys_user6", Src::Buf, -1, "FoliageSsboFlower"}}},
     };
@@ -366,10 +374,6 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     // (3. the draws: per kind its carrier's programs; a type whose carriers do not all load is left out)
     for (const DrawSpec& ds : draw_specs()) {
         if (!on[ds.type]) continue;
-        if (ds.held) {
-            notes.push_back(std::string(ds.name) + ": not drawn: " + ds.held);
-            continue;
-        }
         auto k = std::make_unique<Kind>();
         k->name = ds.name, k->type = ds.type, k->task = ds.task;
         k->carrier.mesh_programs = true;
@@ -391,7 +395,8 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
         const Draw& d = k->carrier.draws[0];
         k->material = &d;
         k->prepass = d.depth[0] >= 0 ? &k->carrier.depth_draws[d.depth[0]] : nullptr;
-        k->shadow = ds.shadow && d.depth[1] >= 0 ? &k->carrier.depth_draws[d.depth[1]] : nullptr;
+        const bool casts = ds.cascade_off[0] >= 0 || ds.cascade_off[1] >= 0 || ds.cascade_off[2] >= 0;
+        k->shadow = casts && d.depth[1] >= 0 ? &k->carrier.depth_draws[d.depth[1]] : nullptr;
         for (const BindSpec& b : ds.blocks) k->blocks.push_back({0, b.name, b.src, b.type, -1});
         for (const BindSpec& b : ds.storage) k->storage.push_back({0, b.name, b.src, b.type, -1});
         k->storage.push_back({0, "gsys_user3", Src::User3}), k->storage.push_back({0, "gsys_user5", Src::User5});
@@ -471,6 +476,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
             if (ds->storage[i].src == Src::Buf && !resolve(ds->storage[i], k.storage[i])) return false;
         if (ds->indirect && (k.indirect_buf = use_buf(ds->indirect)) < 0) return error = std::string("foliage: no buffer ") + ds->indirect, false;
         k.indirect_off = ds->indirect_off;
+        for (int c = 0; c < 3; c++) k.cascade_off[c] = ds->cascade_off[c];
     }
     if (const int i = buf_index(bufs, "SsboNodeTree"); i >= 0) {   // (STOPGAP: the captured pool (its slot order not traced))
         bufs[i].init = o.node_pool;
