@@ -1,6 +1,9 @@
 // A zoo scene (--scene NAME): the actors an in-game zoo description places (games/oot/zoo/NAME.toml, the format
-// tools/dump/make_zoo.py reads), and the base map's actors it keeps (from the map's Static banc in the romfs), each
-// as a model file and a world matrix. For rendering the same scene the game drew in a capture of that overlay.
+// tools/dump/make_zoo.py reads), and the base map's actors it keeps (from the map's Static and Dynamic bancs in the
+// romfs), each as a model file and a world matrix. For rendering the same scene the game drew in a capture of that
+// overlay. A sample (games/oot/zoo/samples/NAME.toml, tools/dump/sample_from_run.py) adds the game's view: [capture]
+// (the run and its frame), [camera] (the main view's matrices) and [environment] (the captured sun and exposure, for
+// checks only: the zoo computes both from the files).
 #pragma once
 
 #include <cstdint>
@@ -20,14 +23,42 @@ struct Placed {
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (see scene.cpp))
 };
 
+/// A sample's [capture], [camera] and [environment] tables
+struct SampleDesc {
+    std::string run, frame;          // (work/oot/runs/<run>; its frame file)
+    uint32_t render_size[2] = {0, 0};
+    std::string banc_files;          // (the capture's GameBancParam Banc.Main "<folder>/<file>": a cross-check)
+    bool have_camera = false;
+    float eye[3] = {}, forward[3] = {}, up[3] = {};
+    float fovy_deg = 0, near = 0, far = 0, aspect = 0;
+    float view[12] = {}, inv_view[12] = {}, proj[16] = {}, view_proj[16] = {};   // (row-major, m0 as the game wrote it)
+    bool have_look_at = false;
+    float look_at[3] = {};           // (env 0x230: the camera's look-at point, above the player)
+    bool have_sun = false;
+    float sun_travel[3] = {};        // (env m5 captured)
+    float exposure_value = -1;       // (-log2 env 0x380 captured)
+};
+
 struct SceneDesc {
     std::string name, base, start;
+    std::string path;                // (the description's file)
+    int hour = -1, minute = 0;       // (the clock the map loaded at; -1: none given)
     std::vector<std::string> keep;
     std::vector<Placed> placed;
     std::vector<std::string> notes;
+    bool sample = false;             // (a games/oot/zoo/samples/*.toml)
+    SampleDesc s;
+    std::string banc_main;           // (Banc/<folder>/<file>: from the map's GameBancParam (Banc.Main), else <base>/<base>)
+    uint32_t from_static = 0, from_dynamic = 0, without_model = 0;   // (placed actors by banc; kept actors with no model)
+    uint32_t by_model_info = 0, by_file_name = 0;                    // (how the models were found)
 };
 
-/// Reads games/oot/zoo/<name>.toml (path) and the base map's Static banc (romfs Banc/<base>/<base>_Static.bcett.byml.zs)
+/// games/oot/zoo/<name>.toml, else games/oot/zoo/samples/<name>.toml; empty: neither exists
+std::string scene_path(const std::string& name);
+
+/// Reads the description (path) and the base map's bancs (romfs Banc/<banc_main>_Static and _Dynamic .bcett.byml.zs).
+/// An actor's model: its actor pack's ModelInfo (Pack/Actor/<actor>.pack.zs: the ActorParam's ModelInfoRef ->
+/// Model/<ModelProjectName>.<FmdbName>.bfres.zs), else a model file named after the actor (Model/<anything>.<actor>.bfres.zs)
 bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out, std::string& error);
 
 }  // namespace zoo

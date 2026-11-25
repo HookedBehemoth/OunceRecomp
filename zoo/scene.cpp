@@ -63,57 +63,186 @@ std::string inline_field(const std::string& v, const std::string& key) {
     return a == std::string::npos || b == std::string::npos ? "" : v.substr(a, b - a + 1);
 }
 
+/// "Work/Actor/X.engine__actor__ActorParam.gyml" or "?Component/ModelInfo/X....bgyml" -> the pack member
+/// "Actor/X.engine__actor__ActorParam.bgyml" / "Component/ModelInfo/X....bgyml"
+std::string pack_member(std::string ref) {
+    if (!ref.empty() && ref[0] == '?') ref.erase(0, 1);
+    if (ref.rfind("Work/", 0) == 0) ref.erase(0, 5);
+    if (ref.size() > 5 && ref.compare(ref.size() - 5, 5, ".gyml") == 0 && (ref.size() < 6 || ref[ref.size() - 6] != 'b'))
+        ref.insert(ref.size() - 4, "b");
+    return ref;
+}
+
+/// An actor's model from its actor pack: (ModelProjectName, FmdbName) of the ModelInfo the ActorParam (or a $parent
+/// within the pack) names; false: no pack, no ModelInfoRef, or no names (why says which)
+bool model_info(const hr::Romfs& romfs, const std::string& actor, std::string& project, std::string& fmdb, std::string& why) {
+    std::vector<uint8_t> pack;
+    if (!romfs.read("Pack/Actor/" + actor + ".pack.zs", pack, nullptr)) return why = "no actor pack", false;
+    std::vector<hr::SarcEntry> es;
+    if (!hr::sarc_entries(pack, es)) return why = "the actor pack is not a SARC", false;
+    auto member = [&](const std::string& name, hr::BymlNode& out) {
+        for (const hr::SarcEntry& e : es)
+            if (e.name == name) return hr::byml_read(std::vector<uint8_t>(pack.begin() + e.offset, pack.begin() + e.offset + e.size), out);
+        return false;
+    };
+    // (the ActorParam chain: the first file naming Components.ModelInfoRef)
+    std::string param = "Actor/" + actor + ".engine__actor__ActorParam.bgyml", ref;
+    for (int depth = 0; depth < 8 && !param.empty() && ref.empty(); depth++) {
+        hr::BymlNode ap;
+        if (!member(param, ap)) break;
+        if (const hr::BymlNode* c = ap.get("Components"))
+            if (const hr::BymlNode* r = c->get("ModelInfoRef")) ref = r->str;
+        const hr::BymlNode* par = ap.get("$parent");
+        param = par ? pack_member(par->str) : std::string();
+    }
+    if (ref.empty()) return why = "no ModelInfoRef", false;
+    // (the ModelInfo chain: a field the file lacks from its $parent)
+    std::string mi = pack_member(ref);
+    for (int depth = 0; depth < 8 && !mi.empty() && (project.empty() || fmdb.empty()); depth++) {
+        hr::BymlNode m;
+        if (!member(mi, m)) break;
+        if (const hr::BymlNode* v = m.get("ModelProjectName"); v && project.empty()) project = v->str;
+        if (const hr::BymlNode* v = m.get("FmdbName"); v && fmdb.empty()) fmdb = v->str;
+        const hr::BymlNode* par = m.get("$parent");
+        mi = par ? pack_member(par->str) : std::string();
+    }
+    if (project.empty() || fmdb.empty()) return why = "ModelInfo without ModelProjectName / FmdbName", false;
+    return true;
+}
+
 }  // namespace
+
+std::string scene_path(const std::string& name) {
+    for (const std::string& p : {"games/oot/zoo/" + name + ".toml", "games/oot/zoo/samples/" + name + ".toml"})
+        if (std::filesystem::exists(p)) return p;
+    return "";
+}
 
 bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out, std::string& error) {
     std::ifstream in(path);
     if (!in) return error = "no scene " + path, false;
     out.name = std::filesystem::path(path).stem().string();
+    out.path = path;
     // (the TOML subset make_zoo.py's descriptions use: top-level keys, then [[actor]] tables of name, translate, rotate
-    // (degrees), scale and grid = { count, step }; params / fields do not move the model and are ignored)
+    // (degrees), scale and grid = { count, step }; params / fields do not move the model and are ignored. A sample's
+    // [capture], [camera] and [environment] tables: sample_from_run.py's keys)
     struct Actor {
         std::string name;
         std::vector<float> t{0, 0, 0}, r{0, 0, 0}, s{1, 1, 1}, count{1, 1, 1}, step{0, 0, 0};
     };
     std::vector<Actor> actors;
-    std::string line;
+    std::string line, table;
+    SampleDesc& S = out.s;
+    auto copy = [](const std::vector<float>& v, float* dst, size_t n) {
+        if (v.size() != n) return false;
+        std::copy(v.begin(), v.end(), dst);
+        return true;
+    };
+    bool have[6] = {};
     while (std::getline(in, line)) {
         if (const size_t h = line.find('#'); h != std::string::npos && line.find('"') > h) line.resize(h);
         line = trim(line);
         if (line.empty()) continue;
-        if (line == "[[actor]]") { actors.emplace_back(); continue; }
+        if (line == "[[actor]]") { actors.emplace_back(), table = "actor"; continue; }
+        if (line.front() == '[') {
+            table = trim(line.substr(1, line.find(']') - 1));
+            out.sample |= table == "capture" || table == "camera" || table == "environment";
+            continue;
+        }
         const size_t eq = line.find('=');
         if (eq == std::string::npos) continue;
         const std::string k = trim(line.substr(0, eq)), v = trim(line.substr(eq + 1));
-        if (actors.empty()) {
-            if (k == "base") out.base = strings(v).empty() ? "" : strings(v)[0];
-            else if (k == "start") out.start = strings(v).empty() ? "" : strings(v)[0];
+        const std::string str = strings(v).empty() ? "" : strings(v)[0];
+        const std::vector<float> num = numbers(v);
+        if (table.empty()) {
+            if (k == "base") out.base = str;
+            else if (k == "start") out.start = str;
             else if (k == "keep") out.keep = strings(v);
+            else if (k == "hour" && !num.empty()) out.hour = (int)num[0];
             continue;
         }
+        if (table == "capture") {
+            if (k == "run") S.run = str;
+            else if (k == "frame") S.frame = str;
+            else if (k == "banc_files") S.banc_files = str;
+            else if (k == "render_size" && num.size() == 2) S.render_size[0] = (uint32_t)num[0], S.render_size[1] = (uint32_t)num[1];
+            continue;
+        }
+        if (table == "camera") {
+            if (k == "eye") have[0] = copy(num, S.eye, 3);
+            else if (k == "forward") have[1] = copy(num, S.forward, 3);
+            else if (k == "up") have[2] = copy(num, S.up, 3);
+            else if (k == "fovy_deg" && !num.empty()) S.fovy_deg = num[0];
+            else if (k == "near" && !num.empty()) S.near = num[0];
+            else if (k == "far" && !num.empty()) S.far = num[0];
+            else if (k == "aspect" && !num.empty()) S.aspect = num[0];
+            else if (k == "view") have[3] = copy(num, S.view, 12);
+            else if (k == "inv_view") have[4] = copy(num, S.inv_view, 12);
+            else if (k == "proj") have[5] = copy(num, S.proj, 16);
+            else if (k == "view_proj") copy(num, S.view_proj, 16);
+            else if (k == "look_at") S.have_look_at = copy(num, S.look_at, 3);
+            continue;
+        }
+        if (table == "environment") {
+            if (k == "sun_travel") S.have_sun = copy(num, S.sun_travel, 3);
+            else if (k == "exposure_value" && !num.empty()) S.exposure_value = num[0];
+            continue;
+        }
+        if (table != "actor" || actors.empty()) continue;
         Actor& a = actors.back();
-        if (k == "name") a.name = strings(v).empty() ? "" : strings(v)[0];
-        else if (k == "translate") a.t = numbers(v);
-        else if (k == "rotate") a.r = numbers(v);
-        else if (k == "scale") a.s = numbers(v);
+        if (k == "name") a.name = str;
+        else if (k == "translate") a.t = num;
+        else if (k == "rotate") a.r = num;
+        else if (k == "scale") a.s = num;
         else if (k == "grid") a.count = numbers(inline_field(v, "count")), a.step = numbers(inline_field(v, "step"));
     }
-    // (model files by actor: Model/<anything>.<actor>.bfres.zs, ASSUMED: the actor pack's model info is not read)
+    S.have_camera = have[0] && have[1] && have[2] && have[3] && have[4] && have[5] && S.fovy_deg > 0 && S.near > 0 && S.far > S.near;
+    if (out.sample && !S.have_camera) return error = path + ": a sample without a whole [camera] (eye, forward, up, fovy_deg, near, far, view, inv_view, proj)", false;
+    // (an actor's model: its pack's ModelInfo, else by file name (Model/<anything>.<actor>.bfres.zs, ASSUMED); cached by actor)
     std::vector<std::string> models;
     for (const auto& e : std::filesystem::directory_iterator(romfs.root() + "/Model")) models.push_back(e.path().filename().string());
     std::sort(models.begin(), models.end());
+    std::map<std::string, std::string> found;
     auto model_of = [&](const std::string& actor) -> std::string {
+        if (const auto it = found.find(actor); it != found.end()) return it->second;
+        std::string& m = found[actor];
+        std::string project, fmdb, why;
+        if (model_info(romfs, actor, project, fmdb, why)) {
+            const std::string f = project + "." + fmdb + ".bfres.zs";
+            if (std::binary_search(models.begin(), models.end(), f)) return out.by_model_info++, m = "Model/" + f;
+            out.notes.push_back("actor " + actor + ": ModelInfo names " + f + ", not in Model/");
+        }
         const std::string tail = "." + actor + ".bfres.zs";
-        for (const std::string& m : models)
-            if (m.size() > tail.size() && m.compare(m.size() - tail.size(), tail.size(), tail) == 0) return "Model/" + m;
-        if (std::find(models.begin(), models.end(), actor + ".bfres.zs") != models.end()) return "Model/" + actor + ".bfres.zs";
-        return "";
+        for (const std::string& f : models)
+            if (f.size() > tail.size() && f.compare(f.size() - tail.size(), tail.size(), tail) == 0) return out.by_file_name++, m = "Model/" + f;
+        if (std::binary_search(models.begin(), models.end(), actor + ".bfres.zs")) return out.by_file_name++, m = "Model/" + actor + ".bfres.zs";
+        return m;
     };
-    // (the base map's kept actors, from its Static banc (Rotate in radians))
+    // (the base map's bancs: GameBancParam's Banc.Main "Work/Banc/Scene/<folder>/<file>.bcett.json", else <base>/<base>)
     if (!out.base.empty()) {
+        out.banc_main = out.base + "/" + out.base;
+        std::vector<uint8_t> gb;
+        hr::BymlNode g;
+        if (romfs.read("Banc/GameBancParam/" + out.base + ".game__banc__GameBancParam.bgyml", gb, nullptr) && hr::byml_read(gb, g))
+            if (const hr::BymlNode* banc = g.get("Banc"))
+                if (const hr::BymlNode* m = banc->get("Main"); m && !m->str.empty()) {
+                    std::string p = m->str;
+                    p = p.substr(0, p.find('.'));
+                    const size_t b = p.rfind('/'), a = b == std::string::npos ? std::string::npos : p.rfind('/', b - 1);
+                    if (a != std::string::npos) out.banc_main = p.substr(a + 1);
+                }
+        if (!S.banc_files.empty() && S.banc_files != out.banc_main)
+            out.notes.push_back("the capture's banc_files " + S.banc_files + " differ from GameBancParam's " + out.banc_main);
+    }
+    // (the kept actors, Static then Dynamic (Rotate in radians); a map without a Dynamic banc is no error)
+    std::map<std::string, uint32_t> no_model;
+    for (const char* kind : {"_Static", "_Dynamic"}) {
+        if (out.base.empty()) break;
+        const bool dynamic = kind[1] == 'D';
         std::vector<uint8_t> b;
-        const std::string rel = "Banc/" + out.base + "/" + out.base + "_Static.bcett.byml.zs";
+        const std::string rel = "Banc/" + out.banc_main + kind + ".bcett.byml.zs";
         hr::BymlNode root;
+        if (dynamic && !std::filesystem::exists(romfs.root() + "/" + rel)) continue;
         if (!romfs.read(rel, b, &error) || !hr::byml_read(b, root)) return error = rel + ": " + (error.empty() ? "not a BYML file" : error), false;
         const auto it = root.dict.find("Actors");
         if (it != root.dict.end())
@@ -134,9 +263,19 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 p.actor = name, p.model = model_of(name);
                 if (const hr::BymlNode* h = a.get("Hash"); h && h->type == 0xD5) p.hash = h->u64;
                 srt(s, r, t, p.world);
-                if (p.model.empty()) out.notes.push_back("kept actor " + name + ": no model file");
-                else out.placed.push_back(p);
+                if (p.model.empty()) {
+                    out.without_model++;
+                    if (no_model[name]++ == 0 && !out.sample) out.notes.push_back("kept actor " + name + ": no model file");
+                } else {
+                    out.placed.push_back(p);
+                    (dynamic ? out.from_dynamic : out.from_static)++;
+                }
             }
+    }
+    if (out.sample && !no_model.empty()) {   // (a whole map: one line of the actors without a model)
+        std::string list;
+        for (const auto& [n, c] : no_model) list += (list.empty() ? "" : ", ") + n + (c > 1 ? " x" + std::to_string(c) : "");
+        out.notes.push_back(std::to_string(no_model.size()) + " kinds of kept actors without a model (" + std::to_string(out.without_model) + "): " + list);
     }
     for (const Actor& a : actors) {
         if (a.t.size() != 3 || a.r.size() != 3 || a.s.size() != 3 || a.count.size() != 3 || a.step.size() != 3)

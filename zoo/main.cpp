@@ -61,6 +61,8 @@ bool g_dump_depth = false;
 // (--no-shadows, scene mode: the sun's shadow passes (docs/graphics/shadows.md: depth prepass, cascades, mask) not run;
 // gsys_shadow_prepass reads the neutral white, as before slice 16)
 bool g_shadows = true;
+// (--scene-only PREFIX, repeatable, scene mode: only the placed actors whose name starts with one of them (an A/B test))
+std::vector<std::string> g_scene_only;
 
 bool write_post(hr::Renderer& r, int which, const std::string& path, std::string& error) {
     hr::PostImage im;
@@ -218,7 +220,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -749,12 +751,15 @@ void write_draw_dump(const std::string& path, const std::vector<hr::DrawRecord>&
 /// as the game places it, seen through the Sage Room capture's camera (blocks_sage, present 1500), in one frame; the
 /// frame is compared with <goldens>/scene_NAME.png like an item's
 int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::BlankScene& scene, const hr::TargetDesc& target, int slot,
-              const std::string& name, size_t limit, bool dump, bool flat_normals, bool no_xlu, const std::vector<std::string>& skip_shapes,
+              zoo::SceneDesc& desc, size_t limit, bool dump, bool flat_normals, bool no_xlu, const std::vector<std::string>& skip_shapes,
               const std::string& outdir, const std::string& goldens) {
-    zoo::SceneDesc desc;
+    const std::string& name = desc.name;
     std::string error;
-    if (!zoo::load_scene(*assets.romfs, "games/oot/zoo/" + name + ".toml", desc, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     for (const std::string& n : desc.notes) std::printf("    note: %s\n", n.c_str());
+    if (!g_scene_only.empty())
+        desc.placed.erase(std::remove_if(desc.placed.begin(), desc.placed.end(), [](const zoo::Placed& p) {
+            return std::none_of(g_scene_only.begin(), g_scene_only.end(), [&](const std::string& o) { return p.actor.rfind(o, 0) == 0; });
+        }), desc.placed.end());
     if (desc.placed.size() > limit) desc.placed.resize(limit);
     std::map<std::string, std::unique_ptr<hr::GpuModel>> models;
     std::vector<hr::Instance> inst;
@@ -930,6 +935,7 @@ int main(int argc, char** argv) {
         else if (a == "--sheets") all_sheets = true;
         else if (a == "--scene") scene_name = val();
         else if (a == "--scene-limit") scene_limit = (size_t)std::atoll(val().c_str());
+        else if (a == "--scene-only") g_scene_only.push_back(val());
         else if (a == "--dump-draws") dump_draws = true;
         else if (a == "--captured-env") captured_env = true;
         else if (a == "--captured-systex") captured_systex = val();
@@ -956,9 +962,28 @@ int main(int argc, char** argv) {
     hr::TargetDesc target;
     const bool sheets = all_sheets || !sheet_name.empty();
     if (sheets) target.width = 1280, target.height = 720;   // (the sheets' cells, shown 1:1)
+    zoo::SceneDesc desc;
     if (!scene_name.empty()) {
+        // (the description: games/oot/zoo/<name>.toml or a sample, games/oot/zoo/samples/<name>.toml)
+        const std::string path = zoo::scene_path(scene_name);
+        if (path.empty()) return std::fprintf(stderr, "zoo: no scene %s (games/oot/zoo/ or games/oot/zoo/samples/)\n", scene_name.c_str()), 1;
+        if (!zoo::load_scene(*assets.romfs, path, desc, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
         target.width = 1920, target.height = 1080;   // (the capture's render size, camera m2)
-        if (!palette_given) palette_name = world_name = "SageRoom";   // (the Sage Room's own palette and world, as captured)
+        if (desc.sample && desc.s.render_size[0]) target.width = desc.s.render_size[0], target.height = desc.s.render_size[1];
+        // (the map's own world (WorldParam <base>) and the palette it shows at the description's clock: SageRoom's for
+        // zoo_static, as captured)
+        if (!palette_given && !desc.base.empty()) {
+            world_name = desc.base;
+            hr::Palette world;
+            std::string how;
+            if (!world.load_world_param(*assets.romfs, world_name, error) || !hr::world_palette(*assets.romfs, world, desc.hour, desc.minute, palette_name, how, error))
+                return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+            std::printf("zoo: scene %s (%s): map %s, bancs Banc/%s_{Static,Dynamic}; palette %s from %s\n", desc.name.c_str(), path.c_str(),
+                        desc.base.c_str(), desc.banc_main.c_str(), palette_name.c_str(), how.c_str());
+        }
+        std::printf("zoo: scene %s: %zu placed (%u Static, %u Dynamic, the rest the description's), %u kept actors without a model; actor kinds "
+                    "whose model came from the actor pack's ModelInfo %u, by file name %u\n",
+                    desc.name.c_str(), desc.placed.size(), desc.from_static, desc.from_dynamic, desc.without_model, desc.by_model_info, desc.by_file_name);
     }
     if (!renderer.create(dev, target, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     if (!renderer.load_post(assets, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
@@ -1004,14 +1029,44 @@ int main(int argc, char** argv) {
     if (sun >= 0) scene.sun_intensity = sun;
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
     if (!scene_name.empty()) {
-        scene.captured_camera = true, scene.captured_env = captured_env;
+        // (the camera: a sample's own (its [camera] table: the view the game frame was taken with), else the Sage Room
+        // capture's)
+        scene.captured_camera = !desc.sample, scene.captured_env = captured_env;
+        if (desc.sample) {
+            const zoo::SampleDesc& S = desc.s;
+            scene.sample_camera = true;
+            std::copy(S.view, S.view + 12, scene.sample_m0);
+            std::copy(S.view_proj, S.view_proj + 16, scene.sample_m0 + 12);
+            std::copy(S.proj, S.proj + 16, scene.sample_m0 + 28);
+            std::copy(S.inv_view, S.inv_view + 12, scene.sample_m0 + 44);
+            for (int k = 0; k < 3; k++)
+                scene.camera.eye[k] = S.eye[k], scene.camera.target[k] = S.eye[k] + S.forward[k], scene.camera.up[k] = S.up[k];
+            scene.camera.fovy = S.fovy_deg * (float)M_PI / 180, scene.camera.near = S.near, scene.camera.far = S.far;
+            scene.sample_have_look_at = S.have_look_at;
+            std::copy(S.look_at, S.look_at + 3, scene.sample_look_at);
+            // (checks against the capture: the computed sun and EV are what the zoo renders with)
+            if (S.have_sun) {
+                double d = 0;
+                for (int k = 0; k < 3; k++) d = std::max(d, std::fabs((double)scene.sun_travel[k] - S.sun_travel[k]));
+                std::printf("zoo: sample %s: the sun's travel (%.4f, %.4f, %.4f) vs the capture's (%.4f, %.4f, %.4f): max |difference| %.2g\n", desc.name.c_str(),
+                            scene.sun_travel[0], scene.sun_travel[1], scene.sun_travel[2], S.sun_travel[0], S.sun_travel[1], S.sun_travel[2], d);
+            }
+            if (S.exposure_value >= 0)
+                std::printf("zoo: sample %s: EV %g vs the capture's %g\n", desc.name.c_str(), scene.ev, S.exposure_value);
+            if (std::fabs(S.aspect - (float)target.width / (float)target.height) > 1e-4f)
+                std::printf("zoo: sample %s: WARNING the capture's aspect %g is not the target's %ux%u\n", desc.name.c_str(), S.aspect, target.width, target.height);
+        }
         if (g_shadows) {   // (the sun's shadow, computed as the game does (shadows.h); checked against the capture's matrices)
             scene.prepare_shadow((float)target.width / (float)target.height);
-            float ve = 0, se = 0, pe[hr::SunShadow::kCascades] = {};
-            hr::shadow_check_capture(scene.shadow, ve, se, pe);
-            std::printf("zoo: sun shadow: focus %.4f, splits %.4f %.4f %.4f; vs the capture: view %.2g, splits %.2g, projections %.2g %.2g %.2g "
-                        "(the fit script's tolerances 2e-5 / 1e-3 / 8e-3)\n",
-                        scene.shadow_focus, scene.shadow.splits[0], scene.shadow.splits[1], scene.shadow.splits[2], ve, se, pe[0], pe[1], pe[2]);
+            if (!desc.sample) {
+                float ve = 0, se = 0, pe[hr::SunShadow::kCascades] = {};
+                hr::shadow_check_capture(scene.shadow, ve, se, pe);
+                std::printf("zoo: sun shadow: focus %.4f, splits %.4f %.4f %.4f; vs the capture: view %.2g, splits %.2g, projections %.2g %.2g %.2g "
+                            "(the fit script's tolerances 2e-5 / 1e-3 / 8e-3)\n",
+                            scene.shadow_focus, scene.shadow.splits[0], scene.shadow.splits[1], scene.shadow.splits[2], ve, se, pe[0], pe[1], pe[2]);
+            } else
+                std::printf("zoo: sun shadow: focus %.4f, splits %.4f %.4f %.4f\n", scene.shadow_focus, scene.shadow.splits[0], scene.shadow.splits[1],
+                            scene.shadow.splits[2]);
         }
         // (the substitution tests: the capture's system textures, c4 and c5 members in place of the zoo's)
         zoo::CapturedTextures systex;
@@ -1037,7 +1092,7 @@ int main(int argc, char** argv) {
             }
             if (scene.captured_storage.empty()) return std::fprintf(stderr, "zoo: --captured-storage: nothing read\n"), 1;
         }
-        const int rc = run_scene(dev, renderer, assets, scene, target, slot, scene_name, scene_limit, dump_draws, flat_normals, no_xlu, skip_shapes,
+        const int rc = run_scene(dev, renderer, assets, scene, target, slot, desc, scene_limit, dump_draws, flat_normals, no_xlu, skip_shapes,
                                  outdir, goldens);
         systex.unload();
         renderer.destroy();

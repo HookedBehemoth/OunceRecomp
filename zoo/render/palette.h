@@ -61,6 +61,12 @@ PaletteScene palette_scene(const Palette& p);
 /// -normalize(sin A cos E, max(sin E, sin Emin), cos A cos E), in float32. `missing` as for palette_scene
 void main_light_travel(const Palette& world_param, float out[3], std::vector<std::string>* missing = nullptr);
 
+/// The palette a world shows at a clock (hour:minute; hour < 0: noon): with a BasePalette_Bluesky time table
+/// (ResEnvPaletteTimeTable in Pack/EnvPalette.pack) the entry in force, the last whose Hour:Min is not after the clock
+/// (before the first: the last, from the day before), with no blending (I: the zoo has no transition); else the
+/// DefaultEnvPalette. The Cloudy table and the weather are not read (GUESS: blue sky). how says which rule applied
+bool world_palette(const Romfs& romfs, const Palette& world, int hour, int minute, std::string& palette, std::string& how, std::string& error);
+
 /// The white-balance matrix (UE4 WhiteBalance, f_80355d20), row-major 3x3
 void white_balance(double temperature, double tint, double m[9]);
 /// The Planckian-locus white at `temperature` as linear sRGB with luminance 1

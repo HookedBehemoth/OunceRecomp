@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 
+#include "byml.h"
 #include "romfs.h"
 
 namespace hr {
@@ -159,6 +161,48 @@ bool Palette::load_world_param(const Romfs& romfs, const std::string& want, std:
     return load_chain(want, [&](const std::string& cur, std::vector<uint8_t>& out, std::string& err) {
         return romfs.read("WorldMgr/WorldParam/" + cur + ".game__wm__WorldParam.bgyml", out, &err);
     }, chain, fields, error);
+}
+
+bool world_palette(const Romfs& romfs, const Palette& world, int hour, int minute, std::string& palette, std::string& how, std::string& error) {
+    const auto str = [&](const char* k) {
+        const auto it = world.fields.find(k);
+        return it != world.fields.end() && it->second.kind == Palette::Value::String ? base_name(it->second.str) : std::string();
+    };
+    const std::string table = str("BasePalette_Bluesky");
+    if (table.empty()) {
+        palette = str("DefaultEnvPalette");
+        how = "the WorldParam's DefaultEnvPalette";
+        return !palette.empty() || (error = world.name + ": neither BasePalette_Bluesky nor DefaultEnvPalette", false);
+    }
+    std::vector<uint8_t> pack;
+    if (!romfs.read("Pack/EnvPalette.pack.zs", pack, &error)) return false;
+    std::vector<SarcEntry> es;
+    if (!sarc_entries(pack, es)) return error = "Pack/EnvPalette.pack.zs is not a SARC", false;
+    const std::string want = "WorldMgr/ResEnvPaletteTimeTable/" + table + ".game__wm__ResEnvPaletteTimeTable.bgyml";
+    BymlNode root;
+    bool got = false;
+    for (const SarcEntry& e : es)
+        if (e.name == want) got = byml_read(std::vector<uint8_t>(pack.begin() + e.offset, pack.begin() + e.offset + e.size), root);
+    if (!got) return error = want + ": not in Pack/EnvPalette.pack", false;
+    const BymlNode* arr = root.get("TimeTableArray");
+    if (!arr || arr->items.empty()) return error = want + ": no TimeTableArray", false;
+    if (hour < 0) hour = 12, minute = 0;
+    const int now = 60 * hour + minute;
+    const BymlNode* pick = &arr->items.back();   // (before the first entry: the day before's last)
+    int pick_at = -1;
+    for (const BymlNode& e : arr->items) {
+        const BymlNode *h = e.get("Hour"), *m = e.get("Min");
+        const int at = 60 * (h ? (int)h->num : 0) + (m ? (int)m->num : 0);
+        if (at <= now && at >= pick_at) pick = &e, pick_at = at;
+    }
+    const BymlNode* p = pick->get("EnvPalette");
+    if (!p || p->str.empty()) return error = want + ": an entry without EnvPalette", false;
+    palette = base_name(p->str);
+    char b[160];
+    std::snprintf(b, sizeof b, "the time table %s at %02d:%02d (entry %s)", table.c_str(), hour, minute,
+                  pick->get("Name") ? pick->get("Name")->str.c_str() : "?");
+    how = b;
+    return true;
 }
 
 bool byml_string_map(const std::vector<uint8_t>& data, std::map<std::string, std::string>& out) {

@@ -107,6 +107,14 @@ public:
     /// The Sage Room capture's camera (reference_sage_room: m0 = m4 view, view-projection, projection, inverse view; m1
     /// depth scalars; m22) in place of `camera`'s matrices: the zoo's --scene, compared with that capture
     bool captured_camera = false;
+    /// A sample's camera (the zoo's --scene with games/oot/zoo/samples/*.toml): m0 (and m4) as the game wrote it (view,
+    /// view-projection, projection, inverse view: 56 floats, blocks-camera.md), m22's matrices from it; `camera` must hold
+    /// the same eye, fovy, near and far for the rest of c3 (m1, m22's scalars). look_at (env 0x230, when given) sets the
+    /// sun shadow's focus as with the Sage Room capture
+    bool sample_camera = false;
+    float sample_m0[56] = {};
+    bool sample_have_look_at = false;
+    float sample_look_at[3] = {};
     /// An A/B test (--captured-env): the Sage Room capture's environment words 0..0x83f (all reference_sage_room
     /// holds) and its c7 words in place of the computed ones; the frame then shows what the remaining inputs (textures)
     /// account for

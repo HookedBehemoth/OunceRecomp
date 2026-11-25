@@ -341,6 +341,13 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         putf(out, ctx::shadow_block__cascade_splits + 0x10, {inv, inv});   // (the PCF offset, 0x3160)
         putf(out, ctx::shadow_texel_scale, {inv, inv});
     }
+    if (sample_camera && !captured_camera) {   // (the sample's m0; m22's view, inverse view and projection from it)
+        put(out, ctx::matrices, sample_m0, sizeof sample_m0);
+        put(out, ctx::prev_matrices, sample_m0, sizeof sample_m0);
+        put(out, ctx::frustum_depth__view, sample_m0, 12 * 4);
+        put(out, ctx::frustum_depth__inv_view, sample_m0 + 44, 12 * 4);
+        put(out, ctx::frustum_depth__proj, sample_m0 + 28, 16 * 4);
+    }
     if (captured_camera) {   // (the capture's matrices and depth scalars (near 0.1, far 25000, fovy 50 degrees, 16:9))
         namespace cap = layout::sage_room_capture;
         put(out, ctx::matrices, cap::kCamera_m0, sizeof cap::kCamera_m0);
@@ -368,9 +375,15 @@ void BlankScene::prepare_shadow(float aspect) {
     } else {
         const Matrices m = matrices_of(camera, aspect);
         std::memcpy(sc.view, m.view, sizeof sc.view), std::memcpy(sc.proj, m.proj, sizeof sc.proj);
+        if (sample_camera) std::memcpy(sc.view, sample_m0, sizeof sc.view), std::memcpy(sc.proj, sample_m0 + 28, sizeof sc.proj);
         sc.near = camera.near, sc.far = camera.far;
         const V3 d = sub(V3{camera.target[0], camera.target[1], camera.target[2]}, V3{camera.eye[0], camera.eye[1], camera.eye[2]});
         sc.focus = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+        if (sample_camera && sample_have_look_at) {   // (as for the Sage Room capture: the look-at's distance along the forward)
+            const float* iv = sample_m0 + 44;
+            const float fx = -sc.view[8], fzz = -sc.view[10];
+            sc.focus = (fx * (sample_look_at[0] - iv[3]) + fzz * (sample_look_at[2] - iv[11])) / (fx * fx + fzz * fzz);
+        }
     }
     shadow_focus = sc.focus;
     const V3 travel = norm(V3{sun_travel[0], sun_travel[1], sun_travel[2]});
@@ -401,6 +414,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // m5: the world-space direction the sun's light travels; m2[0].direction its view-space form, view3x3 x m5 (C, the
     // capture)
     Matrices vm = matrices_of(camera, 1.0f);
+    if (sample_camera) std::memcpy(vm.view, sample_m0, sizeof vm.view);
     if (captured_camera) std::memcpy(vm.view, layout::sage_room_capture::kCamera_m0, sizeof vm.view);
     float tv[3];
     for (int r = 0; r < 3; r++) tv[r] = vm.view[4 * r] * travel.x + vm.view[4 * r + 1] * travel.y + vm.view[4 * r + 2] * travel.z;

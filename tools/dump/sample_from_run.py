@@ -222,6 +222,8 @@ def main():
           'inv_view = %s   # 3x4, view to world (m0 +0xb0)' % fmt(inv_view),
           'proj = %s   # 4x4 (m0 +0x70)' % fmt(proj),
           'view_proj = %s   # 4x4 (m0 +0x30)' % fmt(view_proj)]
+    if env is not None:   # (the point the camera follows, above the player: the sun shadow's focus, shadows.md 3)
+        L.append('look_at = %s   # env m9 (0x230): the camera\'s look-at point' % fmt(fl(env, 0x230, 3)))
     if sun:
         L += ['', '[environment]   # the environment block (gsys_environment, c6)',
               'sun_travel = %s   # env m5 (0x170): the main light\'s direction of travel' % fmt(sun)]

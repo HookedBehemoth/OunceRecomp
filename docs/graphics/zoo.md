@@ -20,6 +20,8 @@ build/zoo/zoo/zoo --sweep [--sweep-filter TEXT] [--sweep-limit N] [--validate] [
 build/zoo/zoo/zoo --sheets            # the standard contact sheets: work/zoo/out/sheets/{humanoids,creatures,items,objects}_NN.png
 build/zoo/zoo/zoo --sheet NAME --sheet-filter PREFIX [--sheet-filter PREFIX ...] [--sheet-every N] [--sheet-grid CxR] [--sheet-zoom F]
 build/zoo/zoo/zoo --scene zoo_static [--dump-draws] [--captured-env] [--scene-limit N]   # the in-game zoo scene, the capture's camera
+build/zoo/zoo/zoo --scene dekutree [--scene-only PREFIX ...] [--dump-depth]   # a sample (games/oot/zoo/samples/*.toml), slice 17
+python3 -I work/handover/tools/sample_vs_game.py dekutree   # the sample's frame against the game's (and the game-only mask)
 build/zoo/zoo/zoo --scene zoo_static --no-bake   # without the base map's baked AO / SH lightmaps (slice 13)
 build/zoo/zoo/zoo --no-dof              # without the depth of field (slice 13)
 build/zoo/zoo/zoo --scene zoo_static --dump-depth   # also <out>/scene_<name>_depth.f32 (float32 W x H, top row first)
@@ -59,7 +61,7 @@ made from the game (`.gitignore`).
 | File | What |
 |---|---|
 | `zoo/main.cpp`, `zoo/png.*` | the loop, the goldens, the RGBA8 PNG writer and reader |
-| `zoo/scene.*` | `--scene`: a games/oot/zoo/*.toml description and the base map's kept actors as placed models |
+| `zoo/scene.*` | `--scene`: a games/oot/zoo/*.toml description or a samples/*.toml, the base map's kept actors (Static and Dynamic bancs, models by the actor packs' ModelInfo) as placed models |
 | `zoo/sheet.*` | `--sheet(s)`: contact-sheet pages, a 5x7 bitmap font for the labels |
 | `zoo/render/reader.h` | a consuming reader over a file in memory, with NintendoWare strings and dictionaries |
 | `romfs.*` | romfs files, `.zs` decompressed with the dictionaries from `Pack/ZsDic.pack.zs` (SARC) |
@@ -1069,3 +1071,53 @@ specular cube term is small. The blue haze is not the IBL (open for RE).
   - The zoo's own fog_c words (1e30, 0) fade it out the same way.
 - **Validation:** 0 errors (one warning: the zonly FS writes colour with no attachment). Arena 25.4 MB of 64. The 11
   item goldens pass; the scene golden is unchanged, so nothing was re-recorded. Page faults: 16.
+
+## Slice 17: samples (`--scene <sample>`), dekutree
+
+**Loading a sample.** `--scene NAME` reads `games/oot/zoo/NAME.toml`, else `games/oot/zoo/samples/NAME.toml`
+(`zoo::scene_path`). A sample's `[capture]`, `[camera]` and `[environment]` tables (tools/dump/sample_from_run.py) are
+parsed into `SceneDesc::s`. Everything but the camera comes from the game's files:
+
+- **Bancs:** `Banc/GameBancParam/<base>.game__banc__GameBancParam.bgyml` `Banc.Main` ("Work/Banc/Scene/<folder>/<file>
+  .bcett.json") gives `Banc/<folder>/<file>_Static` and `_Dynamic` (both read, Static first). The capture's
+  `banc_files` is only a cross-check (a note when it differs). Rotation order Rz Ry Rx: **C**, 105 of 105 rotated
+  Deku Tree actors match the game's c4 world matrices to 4e-7 (the other five orders fail).
+- **Models:** the actor pack's ModelInfo: `Pack/Actor/<Gyaml>.pack.zs` -> `Actor/<Gyaml>.engine__actor__ActorParam
+  .bgyml` `Components.ModelInfoRef` (following `$parent` inside the pack) -> `Component/ModelInfo/*.bgyml`
+  -> `Model/<ModelProjectName>.<FmdbName>.bfres.zs`. The file-name rule is the fallback. Deku Tree: 204 actor kinds
+  by ModelInfo, 0 by file name; 435 kept actors (76 kinds: areas, anchors, air walls, effect locators, StartPos, the
+  terrain actors `InsideTheDekuTree_0N`) have no model. Examples the old rule missed: Obj_Rupee_Green ->
+  Obj_Rupee.Obj_Rupee, Obj_WaterPlane_A_01 -> Land_WaterPlane_A.Land_WaterPlane_A_01.
+- **Palette and world:** world = WorldParam `<base>` (with parents); palette (`hr::world_palette`): the
+  `BasePalette_Bluesky` time table's entry in force at the sample's `hour` (Pack/EnvPalette.pack
+  `ResEnvPaletteTimeTable`; the last entry whose Hour:Min is not after the clock), else `DefaultEnvPalette`.
+  InsideTheDekuTree -> palette InsideTheDekuTree (EV 2.88 = the capture's; sun travel (0, -1, 0) = the capture's,
+  BgDifIntensity 0). zoo_static resolves to SageRoom / SageRoom as before. Cloudy / weather not read.
+- **Camera:** `BlankScene::sample_camera` + `sample_m0` (the sample's view, view-projection, projection, inverse view
+  as m0 / m4; m22's view, inverse view, projection); `camera` holds eye, eye + forward, up, fovy, near, far for m1 and
+  the rest. The shadow focus uses the sample's `look_at` (env 0x230, added to sample_from_run.py's `[camera]`).
+- `--scene-only PREFIX` (repeatable): only the placed actors whose name starts with a prefix (an A/B test).
+
+**The arena.** All banks are read-only, so `bind_banks` now shares c0, c2, c1 and the address tables by content
+(`alloc_shared`) like the uniform blocks: zoo_static 25.4 MB -> 0.9 MB, Deku Tree (1655 instances, 11493 draws with the
+depth passes) 11.3 MB. And `Renderer::render` records with `Device::run_or_drop`: a frame whose arena overflowed is
+dropped unsubmitted, so the overflow path no longer reaches the GPU (it was not forced).
+
+**Comparison:** `work/handover/tools/sample_vs_game.py <sample> [out]` (side by side, diff, masked diff, a 3x3 grid);
+`game_only_mask.py --sample <sample> <zoo depth>` picks the texdump's first non-constant D32 1920x1080 image (img3014
+for sample_dekutree). The mask is "game nearer than zoo": with missing geometry (terrain) it also hides that.
+
+**dekutree** (golden `work/zoo/goldens/scene_dekutree.png`, `8029e969aa320ee7`; 1655 instances, 204 models, load
+6 s, render + present x2 80 s; validation 0 errors on the first 300 instances):
+- Geometry and camera line up with the game frame (walls, cliffs, the Deku emblem, the spider-web disc rim).
+- **Almost black** (masked mean |diff| 31.5; zoo 1-3 / 255): the room is lit by the ambient probe, which the zoo does not
+  produce. The game has env 0x220/0x224 = 1, 0x440/0x444 = 1 (the probe SH ambient on, the diffuse cube off), cube LOD
+  0x610 = 7 and gsys_user1 +0x30..+0xbf. An A/B with the capture's gsys_user1 and gsys_environment
+  (`--captured-storage`, captured_storage.py `gsys_user1=0x120681f00 gsys_environment=0x124c90000`) lights it up:
+  masked 21.8, within 8: 6 % -> 42 % (`work/zoo/out/scene_dekutree_captured_ambient_vs_game.png`). Producing these from
+  the game's passes is the RE ambient agent's spec (ambient-probe.md).
+- **Missing: the floor is terrain.** The game's floor draws (program c03eaa16b910a708, indexed, no c4; texture arrays
+  MaterialAlb / MaterialCmb 1365x1365x90) are the terrain of the Static actors `InsideTheDekuTree_01..05`
+  (romfs `TerrainArc/InsideTheDekuTree_0N`, `_B01.tscb`). Not implemented. The zoo shows the clear colour there.
+- Also missing: the foliage scene (Foliage_Moss / Turf / ShootLeaf / Flower / impostors at one pseudo-position), the
+  light shaft and volume fog, local lights, particles (water drops), Link, Navi.
