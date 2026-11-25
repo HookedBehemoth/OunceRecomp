@@ -508,7 +508,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 p.static_shadow_actor = static_shadow_actors.count(name) != 0;
                 srt(s, r, t, p.world);
                 if (p.model.empty() && name.rfind("EftLoc_", 0) == 0) {
-                    // (an effect locator: the vfx emitter sets of its effect file (docs/graphics/vfx.md "Scene effects"))
+                    // (an effect locator: the vfx emitter sets of its effect file (created through the ELink, elink_container_create 0x80460e50))
                     out.effects.push_back(p);
                 } else if (p.model.empty()) {
                     out.without_model++;

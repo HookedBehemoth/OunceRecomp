@@ -3723,7 +3723,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             // (the vfx (set_vfx) into the pair, after the clear: vfx_draw_by_method 0x8027bfe0 ->
             // draw_method_dispatch 0x8027c9e0 (the list built by f_8027ce80, sorted by f_8027ce10, drawn by vfx_draw_method
-            // 0x8027c880 / vfx_draw 0x81270d60; the order is the caller's, vfx.md 9). Both pair targets are the colour
+            // 0x8027c880 / vfx_draw 0x81270d60; the order is the caller's). Both pair targets are the colour
             // attachments (the program writes two outputs), the half depth (depth_half_, the game's 960x540 D32F) the depth
             // attachment, tested and not written)
             vfx_drawn_ = 0;
@@ -3793,7 +3793,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     putf(0x20, {nf[0], nf[1]});
                     const uint32_t vp[2] = {hw, hh};
                     std::memcpy(c13.data() + 0x28, vp, 8);
-                    // (+0x30: [[sys+0x1030]+0x22d0], writer not traced: STOPGAP the HF capture's 0x3fc8f5c3 (1.57))
+                    // (+0x30: [[sys+0x1030]+0x22d0], writer not traced: STOPGAP(vfx-c13-30), the HF capture's 0x3fc8f5c3 (1.57))
                     uint32_t w30 = 0x3fc8f5c3u;
                     std::memcpy(c13.data() + 0x30, &w30, 4);
                     putf(0x34, {fovy, (float)hw / (float)hh, 0.001f});

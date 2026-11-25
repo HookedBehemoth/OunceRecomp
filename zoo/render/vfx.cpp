@@ -1,4 +1,4 @@
-// Vfx3 effect files: see vfx.h. Layout, kinds and hashes as tools/dump/ptcl.py (docs/graphics/vfx.md 1).
+// Vfx3 effect files: see vfx.h. Layout, kinds and hashes as tools/dump/ptcl.py.
 #include "vfx.h"
 
 #include <algorithm>
@@ -64,7 +64,7 @@ const float kConstTable[171] = {
     0.95f, 0.96f, 0.97f, 0.98f, 0.99f, 0.999f, 0.9999f, 1.01f, 1.02f, 1.03f, 1.04f, 1.05f, 1.06f, 1.07f, 1.08f, 1.09f, 1.1f, 1.2f, 1.3f,
     1.4f, 1.5f, 1.6f, 1.7f, 1.8f, 1.9f, 2.5f, 3.6f};
 
-/// The constant kinds (vfx_attr_channel_defaults f_81337e80, vfx.md 1 "Kinds"): the value of channel c at p
+/// The constant kinds (vfx_attr_channel_defaults 0x81337e80): the value of channel c at p
 void const_value(const uint8_t* b, size_t p, uint64_t desc, VfxChannel& c) {
     const uint32_t kind = c.kind, arg = (uint32_t)(desc >> 45) & 0xffff;
     auto scalar = [&](int src) -> float {   // (0 payload f32, 1 int16, 2 table)
@@ -94,7 +94,7 @@ void const_value(const uint8_t* b, size_t p, uint64_t desc, VfxChannel& c) {
     else if (kind == 0x30) c.u = arg, c.f[0] = (float)arg;
     else if (kind == 0x31) c.u = arg != 0, c.f[0] = (float)c.u;
     else if (kind == 0x32) c.u = 0;
-    else c.constant = false;   // (0x2e and >= 0x33: evaluators, never used by a file (vfx.md 1))
+    else c.constant = false;   // (0x2e and >= 0x33: evaluators, never used by a file (the ptcl.py census of romfs/Effect))
 }
 
 struct Reader {
@@ -309,7 +309,7 @@ bool VfxFile::load(const Romfs& romfs, const std::string& file, std::string& err
                         else rd.mesh = r.s(vals + 8 * i);
                     }
                 }
-                // (the render state channels, "<emitter>/<renderer type>/<path>" (vfx.md 2 "Render state"))
+                // (the render state channels, "<emitter>/<renderer type>/<path>" (vfx_particle_renderer_res_init 0x8128e0c0))
                 auto ch = [&](const char* path) -> int {
                     const VfxChannel* c = e.find(rd.type + "/" + path);
                     return c && c->constant ? (int)c->u : -1;
@@ -420,7 +420,7 @@ VfxSingleParticle vfx_single_particle(const VfxEmitter& e) {
     auto vec = [&](const char* p, float* v) {
         if (const VfxChannel* c = e.find(p); c && c->constant) std::memcpy(v, c->f, 12);
     };
-    // (the schedule of vfx_emission_time_calc 0x8128b800 that gives one particle at t = 0 and none after (vfx.md 3a))
+    // (the schedule of vfx_emission_time_calc 0x8128b800 that gives one particle at t = 0 and none after)
     if (num("EmissionTimeBased/IsOneTimeEnabled", 0) != 1) return out.why = "not one-time", out;
     if (num("EmissionTimeBased/EmissionInterval", 0) != 1 || num("EmissionTimeBased/EmissionDuration", 0) != 1 ||
         num("EmissionTimeBased/StartFrame", -1) != 0 || num("EmissionTimeBased/EmissionRate", 0) != 1 ||
@@ -433,7 +433,8 @@ VfxSingleParticle vfx_single_particle(const VfxEmitter& e) {
         if (m.rfind("EmitterShape", 0) == 0 && m != "EmitterShapePoint") return out.why = "shape " + m, out;
     if (num("Randomness/RandomType", -1) != 2) return out.why = "RandomType is not 2 (RandomSeed)", out;
     out.seed = (uint32_t)num("Randomness/RandomSeed", 0);
-    // (the TinyMT draw order of vfx.md 3a: 0-5 creation (EmitterTransform factors), 6-9 EmitterRandomValueX..W, 10 the
+    // (the TinyMT draw order (vfx_emitter_set_random 0x812620a0, vfx_randomness_emitter_values 0x8127e560,
+    // vfx_randomness_particle_values 0x8127e720): 0-5 creation (EmitterTransform factors), 6-9 EmitterRandomValueX..W, 10 the
     // batch, 11-15 EmitterShapePoint, 16-19 ParticleRandomValueX..W)
     TinyMt mt;
     mt.init(out.seed);
@@ -628,7 +629,7 @@ bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp
     // (column-major 4x4); +0x140 the eset column lengths (eset +0x2b0), +0x150 the emitter scale ([e+0x530]: 1 here),
     // +0x160 eset +0x300 (1: f_8126f440); +0x16c = t - 1 (e+0xe0); +0x1a0 1, 1, +0x1a8 0; the rest ones as the
     // writer's header (0x812608f0..). +0x1c0 = [sys+0xea0] (f_812ac530), set only by f_832c4c40 (0x832c7234) from the
-    // world manager's wind object: the caller's (STOPGAP: the captured (-4.82764, 0, -2.53643, 0))
+    // world manager's wind object: the caller's (STOPGAP(vfx-wind): the captured (-4.82764, 0, -2.53643, 0))
     out.c14.assign(0x1d0, 0);
     float eset_rt[12], eset_len[3];
     eset_set_matrix(eset, eset_rt, eset_len);
@@ -653,11 +654,11 @@ bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp
         if (!put(out.instance, 0, e.find_in(e.instance, std::string("Randomness/EmitterRandomValue") + xyzw[i]), &sp.emitter_random[i], 4))
             return why = "no EmitterRandomValue channel", false;
     if (!put(out.instance, 0, e.find_in(e.instance, "BasicChannels/Time"), &t, 4)) return why = "no BasicChannels/Time channel", false;
-    // (the records: 64 (the pool, vfx.md 3a) of the 0x6f fill; record 0 = the particle born at t = 0: every particle
-    // channel's constant at its offset, then the setters of the particle init (vfx.md 3a): EmitterMatrixPerParticle0..2
+    // (the records: 64 (the pool) of vfx_attr_buffer_init 0x812efb80's 0x6f fill; record 0 = the particle born at t = 0: every particle
+    // channel's constant at its offset, then the setters of vfx_particle_init_callbacks 0x812618c0: EmitterMatrixPerParticle0..2
     // (the world's rows), ParticleRandomValueX..W (draws 16-19), ParticleBirthTime 0, RandomMomentum, ParticleLifespan
     // 0x10000000 (the compute's int(float(0x0fffffff))), ParticlePositionDelta (0, 1e-6, 0) (the compute's rule for a
-    // still particle, vfx.md 7))
+    // still particle (C: compute 274's IR)))
     out.records.assign(64 * (size_t)e.stride, 0x6f);
     for (const VfxChannel& c : e.particle)
         if (c.constant && c.offset + type_bytes(c.type) <= e.stride)
@@ -674,7 +675,7 @@ bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp
         !put(out.records, 0, e.find_in(e.particle, "ParticleLifetime/ParticleLifespan"), &life, 4) || !put(out.records, 0, e.find_in(e.particle, "BasicChannels/ParticlePositionDelta"), delta, 12) ||
         !put(out.records, 0, e.find_in(e.particle, "Vfx2ParticleRenderer/ParticleScale/ParticleScale"), sp.particle_scale, 12))
         return why = "a record channel is missing", false;
-    // (the live list: record 0 only, at instance 0 (vfx_emitter_calc's list, vfx.md 3a))
+    // (the live list: record 0 only, at instance 0 (vfx_emitter_calc 0x8125f0e0's list))
     out.live.assign(0x400, 0);
     return true;
 }

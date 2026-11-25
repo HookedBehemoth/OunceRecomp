@@ -1,4 +1,4 @@
-// NintendoWare Vfx3 effect files (romfs Effect/<name>.Nin_Ounce_NVN2.vsetb.byml.zs, docs/graphics/vfx.md 1): the
+// NintendoWare Vfx3 effect files (romfs Effect/<name>.Nin_Ounce_NVN2.vsetb.byml.zs, vfx_resource_load 0x81272760): the
 // outer BYML (Esets, Textures, PtclBin) and the PtclBin's emitter sets, emitters, channels, renderers, shader
 // containers. A port of tools/dump/ptcl.py. Plus the game's channel hash (FarmHash64, ptcl.cityhash64), the TinyMT the
 // Randomness module draws from, and the closed form of a one-time single-particle emitter (the scenes' Single_Smoke
@@ -112,7 +112,8 @@ public:
 
 /// The closed form of a one-time, single-particle, endless emitter (EmissionTimeBased IsOneTimeEnabled, interval and
 /// duration 1, rate 1; ParticleLifetime IsInfiniteLifespanEnabled; EmitterShapePoint at radius 0; no
-/// IsRandomWidthUpdateEnabled), vfx.md 3a: one particle at emitter time 0 into record 0, never moving, never dying.
+/// IsRandomWidthUpdateEnabled), vfx_emission_time_calc 0x8128b800 and vfx_particle_init_callbacks
+/// 0x812618c0: one particle at emitter time 0 into record 0, never moving, never dying.
 /// Its random values come from the Randomness module's TinyMT: RandomType 2 seeds it with RandomSeed (the only type
 /// whose values are static data; 0 needs the system TinyMT's creation order)
 struct VfxSingleParticle {
@@ -157,14 +158,14 @@ struct VfxCullView {
 /// +0xa8 != -1. why: which test culled it
 bool vfx_eset_in_view(const VfxEset& es, const float eset_world[12], const VfxCullView& v, std::string* why = nullptr);
 
-/// The per-draw blocks of a single-particle emitter (vfx.md 8, checked against the HF blockdump): c14
+/// The per-draw blocks of a single-particle emitter (vfx_particle_stream_write 0x81260600, checked against the HF blockdump): c14
 /// (NnVfx3EmitterInstanceNativeChannel, 0x1d0), the instance channels (0x80), the record pool (64 x stride) and the
 /// live list (0x400)
 struct VfxDrawBlocks {
     std::vector<uint8_t> c14, instance, records, live;
     float world[12] = {};   // (eset x emitter local, 3x4 row-major)
 };
-/// t: the emitter time (s11 BasicChannels/Time); c14_1c0: c14 +0x1c0..+0x1cc (open; the caller's stopgap)
+/// t: the emitter time (s11 BasicChannels/Time); c14_1c0: c14 +0x1c0..+0x1cc (the caller's, STOPGAP(vfx-wind))
 bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp, const float eset_world[12], float t,
                                 const float c14_1c0[4], VfxDrawBlocks& out, std::string& why);
 

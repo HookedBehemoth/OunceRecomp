@@ -911,7 +911,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         in.static_cascade_skip = g_bakeable_cascade_skip;   // (the terrain is not in the game's Kokiri cascades either)
         inst.push_back(in);
     }
-    // (the foliage: the banc's placement files through the game's draw list and Foliage programs (foliage.h). STOPGAP: the
+    // (the foliage: the banc's placement files through the game's draw list and Foliage programs (foliage.h). STOPGAP(foliage-blocks): the
     // blocks not derived yet from the sample's capture (load_captured_foliage))
     hr::Foliage foliage;
     if (g_foliage && !desc.banc_main.empty()) {
@@ -1309,7 +1309,7 @@ int main(int argc, char** argv) {
                     "actor kinds whose model came from the actor pack's ModelInfo %u, by file name %u\n",
                     desc.name.c_str(), desc.placed.size(), desc.from_static, desc.from_dynamic, desc.without_model, desc.absent, desc.by_model_info,
                     desc.by_file_name);
-        // (the effect locators and their fog pre-pass emitters (DrawPass 3 / 5 / 22, docs/graphics/vfx.md 8). The actor
+        // (the effect locators and their fog pre-pass emitters (DrawPass 3 / 5 / 22). The actor
         // creates every eset of its file (I: the ELink users of the HF fog actors (tools/dump/elink.py) call each eset of the
         // file under one "Always" container); the eset cull (vfx_eset_in_view, the gsys callback f_82bf1020) with the
         // sample's camera)
@@ -1321,7 +1321,7 @@ int main(int argc, char** argv) {
         }
         std::FILE* bf = vfx_blocks.empty() ? nullptr : std::fopen(vfx_blocks.c_str(), "w");
         if (!vfx_blocks.empty() && !bf) return std::fprintf(stderr, "zoo: cannot write %s\n", vfx_blocks.c_str()), 1;
-        // (STOPGAP: c14 +0x1c0 = [sys+0xea0] (vfx_particle_stream_write reads it through f_812ac530), set only by
+        // (STOPGAP(vfx-wind): c14 +0x1c0 = [sys+0xea0] (vfx_particle_stream_write reads it through f_812ac530), set only by
         // f_832c4c40 at 0x832c7234 from the world manager's wind object ([[[g_84c9e898]]+0x578] vfunc +0x100 direction
         // x vfunc +0xf8 speed; the wind state is not modelled): the HF capture's (bits c09a7c11, 0, c02254cd, 0), the same
         // in every HF emitter draw)
@@ -1359,7 +1359,7 @@ int main(int argc, char** argv) {
         };
         {
             // (the Camera user, B = the camera's world matrix. The area values (環境エフェクトの種類 / 雲環境の種類) are
-            // I, from the captures' draws (vfx-sim.md 7b: their writers are not traced): HyruleField / HyruleField,
+            // I, from the captures' draws (STOPGAP(vfx-camera-area): their writers are not traced): HyruleField / HyruleField,
             // KokiriForest / Kokiri, KakarikoVillage / FixedSun*; clear weather, dry land (rate -1), 天候 "Bluesky" (I))
             const std::string& bm = desc.banc_main;
             const float* B = desc.s.inv_view;
@@ -1500,7 +1500,7 @@ int main(int argc, char** argv) {
                                 }
                             }
                             d.blend_type = rd3->blend_type, d.surface = rd3->surface, d.ztest = rd3->ztest, d.zfunc = rd3->zfunc, d.zwrite = rd3->zwrite;
-                            // (STOPGAP tie order: equal keys keep the game's list order, which is the order the esets entered
+                            // (STOPGAP(vfx-tie): equal keys keep the game's list order, which is the order the esets entered
                             // the system's group lists (a0+0x20, ranges a0+0x38; their creation is not modelled): the HF
                             // capture's rt 44 order of the esets)
                             static const char* const kTie[] = {"Env_Hyrule_Fog_HyruleCastle_00", "Env_HyruleField_Desert_Fog_00", "Env_Hyrule_Fog_ZoraArea_SubPrt_00",

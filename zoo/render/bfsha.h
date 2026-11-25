@@ -72,7 +72,7 @@ private:
     uint32_t n_variations_ = 0;
 };
 
-/// A bare BNSH (a Vfx3 PtclBin's shader container, docs/graphics/vfx.md 1; the layout bfsha.cpp reads inside a BFSHA:
+/// A bare BNSH (a Vfx3 PtclBin's shader container, tools/dump/ptcl.py; the layout bfsha.cpp reads inside a BFSHA:
 /// 'BNSH' header 0x20, 0x40 reserved, 'grsc' with the variation count at +0x1c and the variation start at +0x20; a
 /// variation 0x40 with its binary program at +0x10; the program's 11 stage slots at +8). data / n: the BNSH's bytes.
 /// The variation's stages (NVN order; empty with why set: not readable)

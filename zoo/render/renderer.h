@@ -129,7 +129,7 @@ struct VfxDraw {
 
 class Renderer {
 public:
-    /// The scene's DrawPass 3 vfx draws, in the game's order (the caller's sort, vfx.md 9): translated, their textures
+    /// The scene's DrawPass 3 vfx draws, in the game's order (the caller's sort as vfx_draw_list_sort 0x8027ce10's): translated, their textures
     /// and meshes uploaded; drawn into the fog pre-pass pair each frame the fog runs. false: why (nothing kept)
     uint32_t vfx_drawn() const { return vfx_drawn_; }
     bool set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& why);
