@@ -432,7 +432,11 @@ The Matrix param ("getMtxSetType", `elink_asset_get_mtx_set_type` 0x8011f8d0) pi
 - **L = Rz(RotationZ) · Ry(RotationY) · Rx(RotationX) · diag(Scale)**, angles in radians. Column 0 of L =
   Scale·(cy·cz, cy·sz, −sy).
 - **M = B·L; translation = B3x3 · (PositionX, PositionY, PositionZ) + B_translation + G**.
-- G = (*g_84ca2bd0) +0x12ec / +0x12f0 / +0x12f4 (U: a global origin offset; take 0).
+- G = ELink2 System +0x12ec / +0x12f0 / +0x12f4. The System is the 0x1370-byte object in g_84ea40e0 (pointer slot
+  0x84ca2bd0), created once by `elink_system_get_or_create` 0x80fd6b40. G is added only when `f_8012b940(a0+0xb8)`
+  is true (the eset handle is live), C. Its ctor `elink_system_ctor` 0x80fd6c70 does not write these words, and no
+  instruction in the exe stores to +0x12ec by immediate offset or forms that address with `add` (scan of
+  0x80000000..0x85800000), C. U: the writer (a struct copy or a pointer computed elsewhere). Take 0.
 - The result goes to `vfx_eset_set_matrix` (0x8013b8f4) every frame while the eset is alive.
 
 **The values used**:

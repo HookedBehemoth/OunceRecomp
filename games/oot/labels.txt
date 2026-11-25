@@ -407,7 +407,7 @@
 80365940 ssb_alignment_get                # games/oot/patches/cull_lists.c: agl::ShaderStorageBlock's vtable +0x28: returns +0x88 (the block alignment)
 8002a580 ubo_alignment_get                # games/oot/patches/cull_lists.c: agl::UniformBlock's vtable +0x28: returns 0x100
 80822260 cull_grid_occluder               # docs/direct/frame-loop.md: the grid's CPU occluder: one view's grid from the GPU depth grid (f_80365f00) and its camera
-8035d5a0 cull_grid_view_rebuild           # work/assets/native/readback.md: rebuilds the producing frame's camera view
+8035d5a0 mtx34_inverse                     # slice 57 (implementer), checked: 3x4 matrix inverse by cofactors, false when the determinant is 0 (was cull_grid_view_rebuild)
 800a8120 cull_submesh_next_visible        # docs/direct/frame-loop.md: next sub-mesh bounds (0x20-byte AABBs) of a shape's LOD that passes the frustum test of f_80029240
 82bde830 cull_precomputed                 # work/assets/native/engine-layers.md: precomputed culling
 8034dac0 dynres_a                         # work/assets/native/cpu-to-gpu.md: dynamic resolution
@@ -1055,6 +1055,8 @@
 # --- boot and the main loop (docs/direct/boot-to-main-loop.md)
 809db6a0 sead_framework_init_systems      # heap mgr, thread mgr, resource mgr, file device mgr (romfs mount)
 809ddf00 sead_heap_mgr_init               # the root heap on nninitStartup's arena, the ThreadMgr
+80fd6b40 elink_system_get_or_create     # Deep RE 12: creates the 0x1370-byte ELink2 System once into g_84ea40e0 (pointer at 0x84ca2bd0); +0x12ec/f0/f4 is the G offset in elink_asset_matrix_update
+80fd6c70 elink_system_ctor               # Deep RE 12: memsets +0x1238..+0x12d8, +0x12e8 h = 1; does not write +0x12ec..+0x12f4
 80fd7080 sead_random_init_tick           # renderer survey: sead::Random::init(): seeds the four xorshift words from nn::os::GetSystemTick (x*0x6c078965+i); 28 call sites
 80df5690 thread_adopt_main                # the nn main thread becomes sead::MainThread, priority 16
 80f70240 config_heapdef_load              # reads System/HeapSize's HeapDef
@@ -1664,3 +1666,19 @@
 800a8ae0 shape_user_param_write           # docs/graphics/light-probes.md 4b: (unit, k, float4): member 0xe + k*16 (k < 8) of the shape uniform block (I: c4 +0x80 + 16k)
 831f6210 probe_point_msg_attach           # docs/graphics/light-probes.md 4b: message 0xd4b48608: allocates a slot, model -> slot map at +0x218, param 6
 831f6370 probe_point_msg_detach           # docs/graphics/light-probes.md 4b: message 0x31af0dfb: frees the model's slot
+803b1a20 volume_fog_set_pack               # slice 57 (implementer), checked: packs a fog set (flag bits 0..6, clamp ±0.99 at +0x30, pow(10, −x) of +0x34) into the GPU record
+803da300 env_volume_fog_set_fill           # slice 57 (implementer), checked: fills a fog set from the env holder (+0x70 / +0x78 vtable +0x30 queries 0x1a, 0x1d, …) under its mutex
+80df8100 volume_fog_area_component_update  # slice 57 (implementer), checked shape: per-frame update of the VolumeFogArea component (defaults 0.1, 7.0, 1.0 when its source is set)
+80df8aa0 volume_fog_area_set_fill          # slice 57 (implementer), checked shape: fills a fog set from a VolumeFogArea param chain
+80db8770 volume_fog_common_param_ctor      # slice 57 (implementer): VolumeFogCommonParam, 0xa8 bytes
+80e31310 volume_fog_area_param_ctor        # slice 57 (implementer): VolumeFogAreaParam, 0x70 bytes, vtable 0x84ba8cc8
+80de7c30 volume_fog_noise_param_ctor       # slice 57 (implementer): VolumeFogNoiseParam, 0x88 bytes
+831d5d10 volume_fog_noise_param_visit      # slice 57 (implementer): the noise param field visitor
+831d2cc0 volume_fog_area_fields_visit      # slice 57 (implementer): the area param field visitor
+831d3fb0 volume_fog_shape_type_from_hash   # slice 57 (implementer), checked: binary search of the ShapeType hash table 0x83f28350 / 0x83f2835c; −1 when absent
+80b43a60 volume_fog_param_ctor             # slice 57 (implementer): VolumeFogParam, 0xb8 bytes
+83463160 volume_fog_param_visit            # slice 57 (implementer): the VolumeFogParam field visitor
+8346daf0 volume_fog_world_param_visit      # slice 57 (implementer): the WorldParam field visitor
+80625940 player_height_write_a             # slice 57 (implementer): one of the two player height writers
+802c0540 player_height_write_b             # slice 57 (implementer): the other player height writer
+80653a40 texture_is_cube                   # slice 57 (implementer), checked: (dim +0x82 & ~1) == 8
