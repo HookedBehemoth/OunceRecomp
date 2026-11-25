@@ -1594,3 +1594,12 @@
 812ad7a0 vfx_callback_emitter_draw_check  # docs/graphics/vfx.md 9: the emitter's draw check callback
 81261320 vfx_emitter_draw                 # docs/graphics/vfx.md 9: one emitter's draw
 812902e0 vfx_particle_renderer_draw       # docs/graphics/vfx.md 9: the particle renderer's draw (renderer vtable 0x84895858 slot +0x358)
+80c31c10 fluid_area_ctor                  # docs/graphics/fluid.md 3a: the Vfx3 VolumeRenderer (2dVolume area) constructor: vtable 0x84b3f0a0 (fluid_area_param_init is slot +0x340), the record defaults
+81252f10 fluid_area_param_float_get       # docs/graphics/fluid.md 3a: the VolumeRenderer's vtable +0x18 getter: "<prefix>/<name>" (prefix from [this+0x190] vtable +0x2b8), looked up through [this+0x188] vtable +0x18; the channel hash path is "<emitter>/VolumeRenderer/<Name>"
+8012ba70 vfx_eset_set_matrix              # docs/graphics/vfx.md 9: stores the eset's 3x4 at +0x70, the column lengths at +0x2b0, the normalised columns at +0x270/+0x280/+0x290, the translation at +0x2a0
+81291250 vfx_particle_renderer_particle_init # docs/graphics/vfx.md 9: the Vfx2ParticleRenderer instance's particle init (vtable slot +0x380, pointer at 0x84895fa0): the particle scale
+81290f40 vfx_particle_renderer_inst_setup # docs/graphics/vfx.md 9: the renderer instance's slot setup: caches its channel slots (ParticleScaleBasic, ParticleRotation ...) through vtable +0xd0 / +0x28
+812ac520 vfx_system_wind_set              # docs/graphics/vfx.md 9: stores the 16-byte wind at sys+0xea0 (only caller f_832c4c40 at 0x832c7234)
+812ac530 vfx_system_wind_get              # docs/graphics/vfx.md 9: returns the 16 bytes at sys+0xea0 (c14 +0x1c0)
+8126f440 vfx_eset_create                  # docs/graphics/vfx.md 9: after f_8126eb80 succeeds, binds the resource at +0x378 / +0x10 and writes the instance defaults (ones at +0x390.., +0x2b0/+0x2f0/+0x300) # ?
+812625b0 vfx_emitter_local_matrix_get     # docs/graphics/vfx.md 9: returns the 16 bytes at emitter +0xa80 # ?

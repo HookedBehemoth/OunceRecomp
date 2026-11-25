@@ -79,7 +79,7 @@ ints and time.
 | 0x5c (x20) | BaseColor (vec, `f_80ebe510`) | cBaseColor |
 | 0x68 | Emission (vec) | cEmissionColor |
 | 0x78 + i·0x40, i<3 | Texture%d (name) | cTexture{i} (registered, below) |
-| 0x84.. + i·0x40 | IntensityTexture%d, ScrollAddTexture%d (+0x88), ScrollInitTexture%d (+0x90), ScaleTexture%d (+0x98), PeriodTexture%d / InitPhaseTexture%d / PhaseDiffTexture%d (+0xa0, +0xa4, +0xb0), StandardTexture%d | cTextureParam[i] (`fluid_update` loop 0x8048c7e0) |
+| 0x84.. + i·0x40 | IntensityTexture%d (+0x84), ScrollAddTexture%d (+0x88), ScrollInitTexture%d (+0x90), ScaleTexture%d (+0x98), PeriodTexture%d (+0xa0, 0x80ebd9e0), PhaseDiffTexture%d (+0xa4, 0x80ebdaac), phase A (+0xa8, zeroed at 0x80ebd9f4), InitPhaseTexture%d = phase B (+0xac, 0x80ebda48), StandardTexture%d (+0xb0, 0x80ebdb10) | cTextureParam[i] (`fluid_update` loop 0x8048c7e0, section 4a) |
 | 0x1f8 | Priority | **the slot** and the selection key |
 | 0x1fc / 0x1fd | HighQuality / DrawModeThin | U |
 | 0x1fe | EnableVolumeRender | the depth / fog draw gate |
@@ -94,15 +94,22 @@ ints and time.
 | 0x218 | EnableResetOnSwitch | sim gate B0 |
 | 0x222..0x258 | EnableInterpolation, InterpolationBasePosition, InterpolationVectorDir, InterpolationDistance, TargetSigmaE, TargetScaleTexture0, TargetIntensityTexture2 | per-frame lerp (below) |
 
-- **Values: U.** No romfs file holds these names as text (all 102185 `.zs` decompressed and searched, and the raw
-  files): the getter probably hashes the name; the data behind it is not traced.
+- **Values: section 3a** (Deep RE 7). The "actor" is a Vfx3 **VolumeRenderer** (the renderer of a 2dVolume emitter),
+  and its parameters are ordinary emitter channels, hashed.
 - **Per frame** `fluid_area_calc` 0x811417c0 (vtable entry, the actor's calc):
   - needs `[[g_84e5e258]+0x1e8]+0xb68` (the fluid); actor byte +0x3e8 == 1 clears itself and returns;
   - if actor byte +0x3e9 bit 0 is clear: `fluid_area_register` 0x81141960(fluid, rec), fluid+0x88 += 1, +0x3e9 = 1;
   - with EnableInterpolation: t = dot(camera pos `[g_84c9e870]+0x3f0` − BasePosition, Dir) / |Dir|, divided by
     Distance and clamped to [0, 1] (0x8114185c..0x81141920, 0x81141954); writes into the **fluid's** record k
     (= +0x3c0): +0x10 = lerp(SigmaE, TargetSigmaE), +0x98/+0x9c = lerp(ScaleTexture0), +0x104 =
-    lerp(IntensityTexture2) (each target only when > 0).
+    lerp(IntensityTexture2) (each target only when > 0). The bases are the actor's copies made at read time
+    (+0x414 = SigmaE at 0x80ebe430, +0x418/+0x41c = ScaleTexture0 at 0x80ebe46c, +0x420 = IntensityTexture2 at
+    0x80ebe4a4), the targets actor +0x408 / +0x40c / +0x410. TargetScaleTexture0 is read with the **float** getter
+    (vtable +0x18, 0x80ebe478) although the files store it as a float2; in both captures the scale stays at
+    ScaleTexture0 while SigmaE and IntensityTexture2 are lerped (C, capture), so the getter does not deliver it (I:
+    type mismatch) and the scale lerp is a no-op.
+  - The camera position used is `[g_84c9e870]+0x3f0`; in both samples it equals the main camera's eye (t checked:
+    Kokiri 0.432, Deku 0.761 → the captured cBaseDensity, section 3a).
 - **Register** `fluid_area_register` 0x81141960 (under the mutex): for each of the 3 texture names at rec+0x78+i·0x40,
   resolves the texture (`f_80793250`) into the set `fluid+0xb40 + k·0x600 + i·0x100` (descriptor refcounts at
   `[g_84ca2d60]`, `desc_register_view` "countup"; count +0xf8 = 1); then memcpy 0x219 bytes of rec into
@@ -111,6 +118,63 @@ ints and time.
   fluid+0x88 −= 1. `f_83b41870` copies +0x1fe → +0x1ff from +0x204 (not read further).
 - **The active area** (`fluid_update` 0x8048bcb8..0x8048bd34): k = the largest record +0x1f8 (Priority) among records
   with byte +0x1ff != 0, else −1; stored at +0x90 and +0x8c. Since slot = Priority, k is also the record index.
+
+## 3a. The area values: where they live, and the Kokiri / Deku tables (C, Deep RE 7)
+
+- **The class.** `fluid_area_param_init` is slot 104 of the vtable at 0x84b3f0a0 (its start: the only code reference is
+  the store in `f_80c31c10` at 0x80c31c48, the constructor, which also writes the defaults; the slot pointer is at
+  0x84b3f3e0). Slot +0x18 = `f_81252f10`: it gets a prefix from `[this+0x190]`'s vtable +0x2b8 (through slot +0x2c0,
+  `f_81252390`), joins `"<prefix>/<name>"` (`vfx_channel_path_join`, 0x81252f14..) and calls `[this+0x188]` vtable
+  +0x18 with it. This is the Vfx3 renderer channel lookup (the same shape as `f_812557a0`, the particle renderer's;
+  the emitter side `f_8126a6a0` hashes the path with `cityhash64` = FarmHash64 and looks it up). Slot +0x20 is the
+  float2 getter, +0x48 the bool getter, +0x308 the texture getter (`f_812524d0` → `[this+0x190]` vtable +0x2f8).
+- **The hash path** (C, data): every name of the reader matches a channel of the emitter as
+  `FarmHash64("<emitter>/VolumeRenderer/<Name>")`, e.g. `Volume_Base/VolumeRenderer/SigmaE`. All the names but
+  `Texture0..2` are channels; `Texture%d` resolves to the renderer's sampler table `NnVfx3SamplerTexture%d`
+  (C, capture: the sim binds cTexture0 = `2dVolume_Texture_00_Density_Fi` (id 309), cTexture1 =
+  `2dVolume_Texture_00_Dst` (310), cTexture2 = `2dVolume_Texture_00_Height_Fi` (311); the getter's own code is not
+  read).
+- **The files.** The emitter sets `Env_2DVolume_<area>` are in the resident `Effect/static.Nin_Ounce_NVN2.vsetb.byml.zs`
+  (34 of them, one emitter each with a VolumeRenderer); a few more in level effect files (`EftLoc_*_2dVolume_*`). The
+  ELink2 file names `Env_2DVolume_KokiriForest` and `2DVolume_InsideDekuTree` (which user spawns them is not read).
+  `tools/dump/fluid_area.py <file> <eset>` prints the record of one.
+- **Which one is active.** Kokiri: `Env_2DVolume_KokiriForest_00` / emitter `Volume_Base`. Deku (InsideTheDekuTree):
+  `Env_2DVolume_InsideDekuTree_00` / `Volume_Main_Test01`. Both Priority 0, so k = 0. Proof: every area-sourced cUBO
+  word of the two captures (u0 of `6f2a263d`, 0x124cb6a00) equals these files' values (below), including the
+  interpolated ones.
+
+| rec+ | Name | Kokiri_00 | InsideDekuTree_00 | cUBO (Kokiri / Deku capture) |
+|---|---|---|---|---|
+| 0x0 | MainLightIntensity | 1 | 1 | (scale of 0x20) |
+| 0x4 | ViewCorrectionFactor | 0.95 | 0.95 | 0x24c 0.95 / 0.95 |
+| 0x8 | DensityCorrection | 0.15 | 0.225 | 0x220 = 1/(x + 1e-5) 6.66622 / 4.44425 |
+| 0xc | MaxAlpha | 0.99 | 0.99 | 0x224 0.99 / 0.99 |
+| 0x10 | SigmaE (→ TargetSigmaE) | 55 → 70 | 90 → 40 | 0x228 61.477 (t 0.432) / 51.956 (t 0.761) |
+| 0x14 | ScatterAnisotropy | 0.1 | 0.5 | 0x22c |
+| 0x18 | FluidHeight | 100 | 90 | 0x230 |
+| 0x1c / 0x20 / 0x24 | ProbeIntensity / ProbeLuminanceMin / DynamicLightIntensity | 1 / 0.01 / 1.75 | 1 / 0.05 / 1.75 | 0x234..0x23c |
+| 0x28 | EdgeDecrease | 0.2 | 0.25 | 0x4c = 1/x: 5 / 4 |
+| 0x2c | DensityBoostRatio | 0 | 0 | 0x2c |
+| 0x30 | VolumeLevelAdd | 0.725 | 0.5 | 0xc |
+| 0x34..0x58 | FootStep RadiusMult/Intensity/Radius/Frame; Shootable Intensity/Radius/Frame; Weapon Intensity/Radius/Frame | 1/10/0.3/5; 1/0.5/1; 10/2/1 | same | force UBOs (not in cUBO) |
+| 0x5c | BaseColor | (0.45, 0.45, 0.45) | (0.4, 0.4, 0.4) | 0x240 |
+| 0x68 | Emission | 0 | 0 | 0x270 |
+| tex 0 | Intensity / ScrollAdd / ScrollInit / Scale / Period / PhaseDiff / InitPhase / Standard | 0.0015 / (0.02, −0.02) / 0 / 4.5 (target 4, no effect) / 10 / 0.25 / 0.6 / 0.175 | 0.00125 / (0.01, −0.01) / 0 / 5 (target 5) / 20 / 0.25 / 0.5 / 0.2 | 0x90.. |
+| tex 1 | same | 0.012 / (0.1, −0.1) / 0 / 2 / 25 / 0.2 / 0.5 / 0 | 0.0075 / (0.05, 0.05) / 0 / 3 / 25 / 0.2 / 0.5 / 0 | 0xc0.. |
+| tex 2 | same (Intensity → TargetIntensityTexture2) | 0.0016 → 0.0018 / (−0.01, 0.01) / 0 / 2 / 13 / 0.17 / 0.5 / 0.28 | 0.0065 → 0.0055 / (0.05, −0.05) / 0 / 3 / 26 / 1 / 0.2 / 0.45 | 0xf0..: intensity 0.00168636 / 0.00573913 |
+| 0x1f8 | Priority | 0 | 0 | k |
+| 0x1fc / 0x1fd | HighQuality / DrawModeThin | false / false | false / false | |
+| 0x1fe | EnableVolumeRender | true | true | the draws run |
+| 0x200 | EnableForceY | false | false | TYPE 13, FORCE_Y 0 |
+| 0x201 | FlowMapIndoorAttenuation | false | false | 0x27c = 1 (true would give 0.1, g_83e60fb4) |
+| 0x202 | InnerRoomFix | false | false | 0x28c = 0 |
+| 0x203 | PreCalc | true | true | |
+| 0x204 | ForcedY | 0 | 0 | 0x26c |
+| 0x208 | WorldWindMultiplier | 1 | 1 | 0x25c |
+| 0x20c | ForceCalc | 0 | 0 | |
+| 0x210 / 0x214 | OverwriteCameraRadius / CameraRadius | true / 1.25 | false / 2 | 0x8c = 1.25 / fluid+0x74 = 2 |
+| 0x218 | EnableResetOnSwitch | true | true | reset on the first frame (section 5a) |
+| actor | EnableInterpolation, BasePosition, VectorDir, Distance | true, (22.2, 11.41, 0.39), (0.7049, 0.0322, −0.7086), 31 | true, (0, 46, 0), (0, 1, 0), 74 | t (section 3) |
 
 ## 4. Per frame: `fluid_update` 0x8048b8a0 (from `scene_env_procedural_update` 0x80494700 +0xc8) (C)
 
@@ -121,14 +185,14 @@ builds the cUBO at sp+0x58 and copies 0x2c0 bytes into the view's ubo at 0x8048c
 |---|---|---|
 | 0x0 / 0x4 / 0x8 | cResolution / cResByFluidSize / cGridNum | +0x2888 / 16.0 / [sp+0x48] |
 | 0xc | cVolumeLevelAdd | area+0x30 |
-| 0x10 / 0x14 | — / cVelocityDamping | pow(fluid+0x50, s9) / pow(fluid+0x54, s9) |
-| 0x18 | — | fluid+0x64 · env[0x46c] + fluid+0x4c |
-| 0x1c | cStepRate | s9 = 12, 28 with bit 23; 0 with +8 bit 1 |
+| 0x10 / 0x14 | — / cVelocityDamping | pow(fluid+0x50, cStepRate) / pow(fluid+0x54, cStepRate) (0x8048c548, 0x8048c558): sqrt(0.995) = 0.997497 in both captures |
+| 0x18 | — | fluid+0x64 · env[0x46c] + fluid+0x4c (0x8048ca4c); env = `[g_84c9e870]`, +0x46c the world wind strength (Kokiri 0.7785, Deku 0.902 from the captured words) |
+| 0x1c | cStepRate | frame-time record +0 × 0.5 (`ldr s9, [x24]` 0x8048bad8, `fmul s9, s9, s13` 0x8048bcc8, s13 = 0.5; stored 0x8048c724); 0 with +8 bit 1 (0x8048c468). The record is `[g_84c9e890]+0x20` (+0x30·core on a worker). 0.5 in both captures. **Correction:** the 12 / 28 (bit 23) of 0x8048b918 is not cStepRate: it is how far ahead of the camera the grid centre sits (centre = camera + forward·12, 0x8048b9e8 / 0x8048b9f0) |
 | 0x20..0x28 / 0x30..0x38 | cMainLightColor / cMainLightDir | area+0 × `[[scene]+0x9a8]+0x178` × its +0x128..+0x130 / its +0x198..+0x1a0 |
 | 0x2c / 0x3c | — | area+0x2c / fluid+0x68 |
 | 0x40 / 0x48 / 0x4c | cBasePos / — / cInvEdgeDecrease | s14, s8 / s10 / 1/area+0x28 |
 | 0x50..0x8f | cReferencePosParam | grid ints ×16, view+0x15e0..0x15e8, fluid+0x70, fluid+0x6c·0.5, camera deltas, area+0x214 or fluid+0x74 |
-| 0x90..0x1af | cTextureParam[3] | loop 0x8048c7e0, area+0x84+i·0x40: intensity, scroll = area[0x88..]·t + area[0x90..], scale area[0x98], phases from time / area[0xa0]; stride 0x30 |
+| 0x90..0x1af | cTextureParam[3] | loop 0x8048c7e0, stride 0x30 (section 4a) |
 | 0x1b0 | cViewProjMtx | camera matrices |
 | 0x1f0 / 0x200 | cHeightMapParam0 / 1 | height-map params |
 | 0x210 | cCameraPos | s17..s19 |
@@ -139,7 +203,50 @@ builds the cUBO at sp+0x58 and copies 0x2c0 bytes into the view's ubo at 0x8048c
 | 0x270 / 0x27c | cEmissionColor / cFlowMapIndoorAttenuation | area+0x68 / area byte +0x201 ? g_83e60fb4 : 1 |
 | 0x288 / 0x28c / 0x290 / 0x2a0 / 0x2a4 | — / cInnerMaskType / — / — / — | fluid+0x54 / area byte +0x202 / [sp+0x28]·16 / +8 bit 20 / (1.0, 0.04) |
 
-The fluid+0x4c..+0x74 sources (damping, wind, radius) have no traced writer (U).
+**The fluid+0x4c..+0x78 constants** (C): written once by `fluid_ctor` (0x80ec6c40..0x80ec6c7c) and by nothing else
+found; every one matches both captures.
+
+| fluid+ | Value | Use |
+|---|---|---|
+| 0x4c | 0.04 | cUBO 0x18 base |
+| 0x50 / 0x54 / 0x58 | 0.995 / 0.995 / 0 | cUBO 0x10 / 0x14 (pow), 0x288 (0.995) |
+| 0x5c / 0x60 / 0x64 | 0.0005 / 0.2 / 0.005 | cWorldWindParam.xz scale, .y scale, cUBO 0x18 scale |
+| 0x68 | 1.0 | cUBO 0x3c |
+| 0x6c / 0x70 | 1.0 / 0 | cUBO 0x7c (= ·0.5), 0x78 |
+| 0x74 | 2.0 | cUBO 0x8c unless OverwriteCameraRadius |
+
+**Time.** `view+0x15e8` += the frame-time record +8 (dt, seconds) at 0x8048bbc8..0x8048bbd0, every update; only
+`fluid_update` writes it (`re field 0x15e8`), so it is the seconds since the view record was made (I: its memory
+starts at 0). cUBO 0x74 = time; 0x290 = 16·dt (0x8048c9f4; with +8 bit 22 also × (0.5 + 0.5·sin(+0x15ec·k)), not
+set in the samples). Captures: time 18.6199 (Kokiri), 18.9857 (Deku); dt = 1/60 (0x290 = 0.266667).
+
+## 4a. cTextureParam[i] and the phase state (C, 0x8048c7e0..0x8048c86c, 0x8048cd68..0x8048cdf8)
+
+Per texture i (R = area record + i·0x40, E = cUBO 0x90 + i·0x30, time T = view+0x15e8 after this frame's add,
+T0 = the value before it, s15 at 0x8048baf0):
+
+| E+ | Value |
+|---|---|
+| 0x0 | R+0x84 Intensity (for i = 2 after the interpolation) |
+| 0x4 | w = 1 − \|1 − 2·frac(T / R+0xa0)\| (triangle, 0x8048c844..0x8048c85c) |
+| 0x8 | R+0xb0 Standard |
+| 0xc, 0x28, 0x2c | 0 (the block is memset at 0x8048c528) |
+| 0x10 / 0x14 | R+0x88·T + R+0x90, R+0x8c·T + R+0x94 (scroll) |
+| 0x18 / 0x1c | R+0x98 / R+0x9c (scale) |
+| 0x20 / 0x24 | phase A = R+0xa8, phase B = R+0xac |
+
+The phases are state in the fluid's record: f = frac(T/P), f0 = frac(T0/P). If f < f0 (the period wrapped):
+A = frac(A − 1 + r) (B134); else if f0 ≤ 0.5 < f: B = frac(B − 1 + r) (B133); r ∈ [1, 2) from the xorshift128 at
+`[g_84c9df08]` (`mov w12, #0x3f800000; bfxil w12, w13, #9, #23`). So A starts at 0 and is redrawn at each wrap, B starts
+at InitPhase and is redrawn at each half period, each when its weight is (I) zero. PhaseDiffTexture is not read here.
+Checked on both captures: Deku tex 1 (period 25, T 18.99 < 25) still has A = 0; every wrapped one has a random value.
+
+## 4b. The ping-pong flips (C, 0x8048bdbc..0x8048bdec)
+
+Every update: sel +0xe68 (density pair +0xc68), +0x730 (pair +0x530), +0x208 (velocity pair +0x8) := 1 − sel. Then
+view +0x1060 := pair +0x530 current (0x8048bdf0..0x8048be44). +8 bit 3 (run the sim) is set on every update that
+reaches the cUBO copy (0x8048cb10..0x8048cb64), so the sim runs once per frame. +8 bit 25 (reset) is set when the
+active area changes (0x8048cf78, B151) or by `fluid_area_register`.
 
 ## 5. `pass_fluid_sim` 0x802adf20 (C)
 
@@ -176,6 +283,57 @@ cTexture0..2, 0x10 cInnerMask, 0x11 cPredictor; img 0 Velocity, 1 Density, 2 Pre
 Other variations under other flags: TYPE 15/16 (0x802b024c), 5 (0x802b042c), 15 (0x802b05b8), 17..20
 (0x802b0e24..0x802b114c), 6 (0x802b1318); not followed.
 
+**The bindings in the Kokiri capture (C, capture; the view record offsets by allocation order, I).** The view
+textures are allocated in `fluid_init`'s call order (0x809e740c..0x809e7708: +0x8, +0x530, +0x848, +0xc8, +0x5f0,
++0x908, +0x218, +0x740, RG16F +0x320, +0x3e0, +0xa58, R16F +0xb60, +0xc68, +0xd28), and the captured addresses
+step exactly so (0x12aa70000 + 0x200000 each for RGBA16F, 0x100000 for RG16F), which gives: id 853 = +0x8, 854 =
++0x530, 855 = +0x848, 856 = +0xc8, 13476 = +0x5f0, 13462 = +0x218, RG 0x12ba7.. = +0x320, 0x12bb7.. = +0x3e0,
+0x12bc7.. = +0xa58, 865 = +0xc68, 13477 = +0xd28.
+
+| Dispatch | Reads | Writes |
+|---|---|---|
+| TYPE 10 `6f2a263d` 64×64 | cHeightMap (scene height map, id 2047), cVelocity = +0x8 (853), cNoise (4271, 128² R8), cTexture1 Dst (310) | +0x218 (img 3) |
+| TYPE 1 `0f3a461a` 64×64 | +0x218 | +0xa58 (divergence) |
+| TYPE 2 `45ab4d73` 64×16 | +0xa58 | +0x3e0 |
+| TYPE 3 `a95d2355` 64×16 | +0x3e0 | +0x320 |
+| TYPE 4 `14058c1a` 64×64 | img +0x218, +0x320 (pressure), **img 1 = +0x530 current** (854; was U) | +0xc8 (velocity other) |
+| TYPE 11 `9273a012` 64×64 | cVelocity +0xc8 (856), **tex 1 = +0x530 current** (854; was U) | +0x848 |
+| TYPE 13 `35de103a` 64×64 | cHeightMap, cVelocity +0xc8, cNoise, cTexture0 Density_Fi (309), cTexture2 Height_Fi (311), cPredictor = +0x848 (855), img 0 = +0x848 | img 3 / 4 (the log line is cut here) |
+
+**TYPE 13's images, from the code** (0x802afaf4..0x802afc08, `texview_mip_chain_register` in slot order): img 0 =
+x27 = pair +0x848 side `[sp+0x28]` (0x802af430), img 1 = x23 = pair +0x530 **current** (0x802ae1c8; +0x740 on a reset,
+0x802b03e8), img 3 = pair +0x530 other, img 4 = pair +0xc68 other. The IR reads img 0 (`ImageRead c0[0x88]` at the
+own texel) and img 1 (`c0[0x90]`, at back-traced texels: the advected previous state), and writes two images
+(`c0[0x98]`, `c0[0xa0]`) = img 3 / 4. So **pair +0x530 is the persistent fog state** (advected, injected, decayed),
+and pair +0xc68 (the draws' cDensity) is derived from it each step.
+
+## 5a. Reset, history, and what the zoo must reproduce (C unless marked)
+
+- **Reset.** On a frame with +8 bit 0, or bit 25 with (bit 26 or area +0x218), or bit 26 (0x802ae1a0..0x802ae1ac,
+  0x802b03d4): cVelocity (view+0xf68) = the velocity pair's *other* side and view+0x1060 / TYPE 13 img 1 = **+0x740**
+  instead of pair +0x530 current (0x802b03e0..0x802b03e8). +0x740 is created in `fluid_init` (0x809e75ac) and no traced
+  dispatch writes it, so the state restarts from its contents (I: zero; the zoo should clear it). Bits 0 and 25 are
+  cleared at 0x802afeb8..0x802afec0, after TYPE 13, so a reset lasts one frame. `fluid_area_register` sets bit 25 and
+  both sample areas have EnableResetOnSwitch, so the first frame after the area registers is a reset.
+- **History matters, but only the last few hundred steps.** TYPE 13 writes (IR %2052..%2069)
+  `state' = (Σ injected texture terms · cStepRate + MacCormack-clamped advect(state)) · exp2(−k·cStepRate) · c3[0x14]`
+  with k = 0.0740006 (the xyz expressions share it, I: one CSE'd value) and 0.04394331 (w), c3[0x14] = 0.997497.
+  Per step at cStepRate 0.5 that is ×0.9721 (xyz) and ×0.9825 (w): time constants about 35 and 57 steps. After the
+  ~1117 (Kokiri) / ~1139 (Deku) steps the game had run (time / dt), the initial state is gone (< 1e-8); the field is
+  set by the last ~300 steps' injection (the cTexture samples with their scroll, triangle weights and phases), the
+  velocity, and the camera's grid position.
+- **The phases** are the only random input. In both samples no phase event falls in the last 2.5 s before the
+  capture (Kokiri: last event B at T = 15.0, A at 10.0; Deku: B at 10.0 / 12.5 / 13.0), so the captured phase words
+  (cUBO 0xb0/0xb4, 0xe0/0xe4, 0x110/0x114) were constant over the last ≥ 217 steps. Using them for the whole warm-up
+  leaves a residual of the earlier, different phases of at most 0.9825^217 ≈ 2% (w) / 0.9721^217 ≈ 0.2% (xyz) of the
+  state (I, from the decay factors alone; the injection weights near the event are not counted).
+- **What the zoo must reproduce:** fresh zeroed textures, one reset frame, then n = round(time/dt) frames, each with
+  fluid_update's cUBO for that frame's T = (step)·dt (scrolls and triangles follow T; the phases fixed to the captured
+  values; the camera static at the sample eye so the grid ints do not move), then the depth and fog draws once with
+  the last state. Run all n steps: the velocity decays more slowly than the state (TYPE 10 reads c3[0x14] =
+  0.997497 once, I: ×0.9975 per step, τ ≈ 400 steps, 0.9975^1117 ≈ 6%), so a shorter warm-up from zero would leave a
+  different velocity, while the game's own run also started from the reset (I: zero) at T = 0.
+
 ## 6. `pass_fluid_depth` 0x802ad020 and `pass_fluid_fog` 0x80295650 (C)
 
 - **Depth:** draw TYPE 2 FORCE_Y 0 (mesh `5215d3b1`, frag `4a9b89f5`; +[x10+0x28] when area byte +0x200 == 1).
@@ -196,8 +354,10 @@ slot 0 at 0x808836f8 (also 0x80883ca0, 0x8088409c, 0x80884564).
 | Gap | State | Recipe |
 |---|---|---|
 | fluid object + view textures | ready | sections 1, 2 |
-| cUBO | ready except the fluid+0x4c..0x74 constants and the area values | section 4; the area values are U (capture: blockdump of the cUBO, u?.0 of `6f2a263d`) |
-| sim | ready except TYPE 4 img 1, TYPE 11 tex 1, TYPE 13 img 0/1 sources (U) | section 5 |
+| cUBO | **ready** | sections 4, 4a (fluid constants from the ctor; area values 3a) |
+| sim | **ready** | section 5 (all bindings), 5a (reset, history, warm-up) |
 | depth + fog draws | ready | section 6 + fog.md 5 |
 | turf velocity | ready | section 7 (zero velocity when no fluid) |
-| area parameter values | **open** | find the vtable +0x18 getter's data (hash lookup); or read them from a capture's cUBO |
+| area parameter values | **ready** | section 3a; `tools/dump/fluid_area.py` |
+| inputs from other systems | needed | the scene height map (ctx+0xf0, cHeightMapParam0/1), cNoise (`texdata_noise_gradient`), the main light (`[[scene]+0x9a8]`), the world wind (`[g_84c9e870]` +0x46c / +0x478 / +0x480), the camera matrices; sample values in the captured cUBO |
+| which ELink user spawns the area eset | open (not needed for the samples) | the ELink2 user whose asset is `Env_2DVolume_KokiriForest_00` / `_InsideDekuTree_00` |
