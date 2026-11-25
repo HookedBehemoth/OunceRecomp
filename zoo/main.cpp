@@ -1281,6 +1281,7 @@ int main(int argc, char** argv) {
     if (sheets) target.width = 1280, target.height = 720;   // (the sheets' cells, shown 1:1)
     zoo::SceneDesc desc;
     struct SortedVfx {
+        int pass;   // (0 DrawPass 5, 1 DrawPass 3: drawn in that order)
         float key;
         int tie, made, order;
         hr::VfxDraw d;
@@ -1329,7 +1330,61 @@ int main(int argc, char** argv) {
             const uint32_t w[4] = {0xc09a7c11u, 0, 0xc02254cdu, 0};
             std::memcpy(c14_1c0, w, sizeof w);
         }
-        for (const zoo::Placed& p : desc.effects) {
+        // (slice 58: the esets the ELink users create (vfx-sim.md 7): the banc's EftLoc_* actors as before (every eset of
+        // their file), plus the Camera user's FieldEnvEffect / CloudSet trees (Effect/static) and the actor users
+        // (Land_HrlField_ZoraRiverFar_A_01's Always). Each source names its esets (empty: all) and the eset matrix
+        // M = B L (elink_asset_matrix_update 0x8013b4f0, L = Rz Ry Rx S, translation B3x3 pos + B_t; Matrix 4: identity
+        // rotation, B's translation, scale 1)
+        struct VfxSource {
+            zoo::Placed p;
+            std::vector<std::string> only;
+        };
+        std::vector<VfxSource> vsrc;
+        for (const zoo::Placed& p : desc.effects) vsrc.push_back({p, {}});
+        auto add_eset = [&](const char* file, const char* eset, const float B[12], int mtx, const float pos[3], float rot_y) {
+            VfxSource v;
+            v.p.actor = file, v.only = {eset};
+            float base[12];
+            std::memcpy(base, B, sizeof base);
+            if (mtx == 4)
+                for (int r = 0; r < 3; r++)
+                    for (int c = 0; c < 3; c++) base[4 * r + c] = r == c ? 1.0f : 0.0f;
+            const float cy = std::cos(rot_y), sy = std::sin(rot_y);
+            const float L[9] = {cy, 0, sy, 0, 1, 0, -sy, 0, cy};
+            for (int r = 0; r < 3; r++) {
+                for (int c = 0; c < 3; c++) v.p.world[4 * r + c] = base[4 * r] * L[c] + base[4 * r + 1] * L[3 + c] + base[4 * r + 2] * L[6 + c];
+                v.p.world[4 * r + 3] = base[4 * r] * pos[0] + base[4 * r + 1] * pos[1] + base[4 * r + 2] * pos[2] + base[4 * r + 3];
+            }
+            vsrc.push_back(v);
+        };
+        {
+            // (the Camera user, B = the camera's world matrix. The area values (環境エフェクトの種類 / 雲環境の種類) are
+            // I, from the captures' draws (vfx-sim.md 7b: their writers are not traced): HyruleField / HyruleField,
+            // KokiriForest / Kokiri, KakarikoVillage / FixedSun*; clear weather, dry land (rate -1), 天候 "Bluesky" (I))
+            const std::string& bm = desc.banc_main;
+            const float* B = desc.s.inv_view;
+            const float z0[3] = {0, 0, 0};
+            if (desc.s.have_camera && bm.rfind("HyruleField/", 0) == 0) {
+                for (const char* e : {"Env_Fog_00", "Env_Fog_01", "Env_Fog_02", "Env_Grass_00", "Env_Dust_Outside_Hyrle_00", "Env_Dust_Outside_01"})
+                    add_eset("static", e, B, 0, z0, 0);
+                const float c0[3] = {0, -500, 0}, c1[3] = {0, -50, 0};
+                add_eset("static", "Env_CloudSetSky_00", B, 4, c0, 0), add_eset("static", "Env_Basic_Cloud_Final_00", B, 4, c1, 0);
+            } else if (desc.s.have_camera && bm.rfind("KokiriForest/", 0) == 0) {
+                const float d[3] = {0, 0, -3.5f}, fz[3] = {0, 0, -5};
+                add_eset("static", "Env_Dust_Outside_Hyrle_00", B, 0, d, 0), add_eset("static", "Env_Dust_Outside_01", B, 0, z0, 0);
+                add_eset("static", "Env_Fog_Kokiri_00", B, 0, fz, 0), add_eset("static", "Env_KokiriForest_Insect_OutdoorOnly", B, 0, z0, 0);
+                add_eset("static", "Env_CloudSetSky_01", B, 0, z0, 0);
+            } else if (desc.s.have_camera && bm.rfind("KakarikoVillage/", 0) == 0) {
+                add_eset("static", "Env_Dust_Outside_Hyrle_00", B, 0, z0, 0), add_eset("static", "Env_Dust_Outside_01", B, 0, z0, 0);
+            }
+            // (actor users: Land_HrlField_ZoraRiverFar_A_01's Always -> Env_Hyrule_Fog_ZoraRiver_00 at (90, 67, -10), Ry -80
+            // degrees, one per placed model)
+            const float zr[3] = {90, 67, -10};
+            for (const zoo::Placed& p : desc.placed)
+                if (p.actor == "Land_HrlField_ZoraRiverFar_A_01") add_eset("Land_HrlField_ZoraRiverFar_A_01", "Env_Hyrule_Fog_ZoraRiver_00", p.world, 0, zr, -1.3962634f);
+        }
+        for (const VfxSource& src : vsrc) {
+            const zoo::Placed& p = src.p;
             hr::VfxFile f;
             std::string why;
             if (!f.load(*assets.romfs, p.actor, why)) {
@@ -1349,14 +1404,15 @@ int main(int argc, char** argv) {
             std::printf("zoo: vfx %s at (%g, %g, %g): %zu esets, %d emitters; DrawPass 3: %d, 5: %d, 22: %d (%d single-particle)\n", p.actor.c_str(),
                         p.world[3], p.world[7], p.world[11], f.esets.size(), n, dp[0], dp[1], dp[2], closed);
             for (const hr::VfxEset& es : f.esets) {
-                int d3 = 0;
+                if (!src.only.empty() && std::find(src.only.begin(), src.only.end(), es.name) == src.only.end()) continue;
+                int d3 = 0, d5 = 0;
                 for (const hr::VfxEmitter& e : es.emitters)
-                    for (const hr::VfxRenderer& r : e.renderers) d3 += r.draw_pass == 3;
-                if (!d3 || !desc.s.have_camera) continue;
+                    for (const hr::VfxRenderer& r : e.renderers) d3 += r.draw_pass == 3, d5 += r.draw_pass == 5;
+                if ((!d3 && !d5) || !desc.s.have_camera) continue;
                 std::string cw;
                 const bool in = hr::vfx_eset_in_view(es, p.world, cv, &cw);
                 const hr::VfxChannel* so = es.find("EmitterSetRenderSettings/SortingOffset");
-                std::printf("zoo: vfx   eset %s: %d DrawPass 3 emitters, %s (%s); SortingOffset %g%s\n", es.name.c_str(), d3, in ? "drawn" : "culled", cw.c_str(),
+                std::printf("zoo: vfx   eset %s: %d DrawPass 3 / %d DrawPass 5 emitters, %s (%s); SortingOffset %g%s\n", es.name.c_str(), d3, d5, in ? "drawn" : "culled", cw.c_str(),
                             so ? so->f[0] : 0.0f, so ? (so->constant ? "" : " (not constant)") : " (absent)");
                 if (!in) continue;
                 // (the draw list's key, f_8027ce80 (0x8027cf04..0x8027cf30): dot(eset +0xa0 .xyz, c13 +0x60..+0x68) + c13 +0x6c
@@ -1368,97 +1424,101 @@ int main(int argc, char** argv) {
                 const float key = std::min(so ? so->f[0] : 0.0f, 0.0f);
                 int order = 0;
                 for (const hr::VfxEmitter& e : es.emitters) {
-                    bool is3 = false;
-                    const hr::VfxRenderer* rd3 = nullptr;
-                    for (const hr::VfxRenderer& r : e.renderers)
-                        if (r.draw_pass == 3) is3 = true, rd3 = &r;
-                    if (!is3) continue;
-                    hr::VfxDrawBlocks b;
-                    std::string bw;
-                    if (!hr::vfx_single_particle_blocks(e, hr::vfx_single_particle(e), p.world, vfx_time, c14_1c0, b, bw)) {
-                        if (bf) std::fprintf(bf, "skip %s/%s/%s %s\n", p.actor.c_str(), es.name.c_str(), e.name.c_str(), bw.c_str());
-                        continue;
-                    }
-                    if (!bf && rd3) {
-                        hr::VfxDraw d;
-                        d.name = p.actor + "/" + es.name + "/" + e.name;
-                        int vi = -1;
-                        for (const auto& [vn, vv] : rd3->variations)
-                            if (vn == "_0") vi = f.draw_variation(vv);
-                        std::string sw;
-                        const std::vector<hr::StageBinary> st = vi >= 0 ? f.draw_stages((uint32_t)vi, sw) : std::vector<hr::StageBinary>{};
-                        for (const hr::StageBinary& x : st) {
-                            if (x.nvn_stage == 0) d.vs_control.assign(x.control, x.control + x.control_size), d.vs_code.assign(x.code, x.code + x.code_size);
-                            if (x.nvn_stage == 1) d.fs_control.assign(x.control, x.control + x.control_size), d.fs_code.assign(x.code, x.code + x.code_size);
-                        }
-                        if (d.vs_code.empty() || d.fs_code.empty()) {
-                            std::printf("zoo: vfx %s: no draw stages (%s)\n", d.name.c_str(), sw.c_str());
+                    // (slice 58: DrawPass 5 then DrawPass 3 into the pair (fog.md 4: pass_fog_water's vfx draws method 5 (the HF
+                    // capture's rt 42) before method 3 (rt 44)); the --vfx-blocks dump stays DrawPass 3's)
+                    for (const int want : {5, 3}) {
+                        bool is3 = false;
+                        const hr::VfxRenderer* rd3 = nullptr;
+                        for (const hr::VfxRenderer& r : e.renderers)
+                            if (r.draw_pass == want) is3 = true, rd3 = &r;
+                        if (!is3 || (bf && want != 3)) continue;
+                        hr::VfxDrawBlocks b;
+                        std::string bw;
+                        if (!hr::vfx_single_particle_blocks(e, hr::vfx_single_particle(e), p.world, vfx_time, c14_1c0, b, bw)) {
+                            if (bf) std::fprintf(bf, "skip %s/%s/%s %s\n", p.actor.c_str(), es.name.c_str(), e.name.c_str(), bw.c_str());
                             continue;
                         }
-                        d.vs_in = f.draw_reflection((uint32_t)vi, 0, 0), d.vs_smp = f.draw_reflection((uint32_t)vi, 0, 2);
-                        d.vs_cb = f.draw_reflection((uint32_t)vi, 0, 3), d.vs_ss = f.draw_reflection((uint32_t)vi, 0, 4);
-                        d.fs_smp = f.draw_reflection((uint32_t)vi, 4, 2), d.fs_cb = f.draw_reflection((uint32_t)vi, 4, 3);
-                        if (std::getenv("ZOO_VFX_REFL")) {   // (debug: the draw's reflected names and slots)
-                            std::printf("zoo: vfx refl %s", d.name.c_str());
-                            for (const auto* v : {&d.vs_in, &d.vs_smp, &d.vs_cb, &d.vs_ss, &d.fs_smp, &d.fs_cb}) {
-                                std::printf(" |");
-                                for (const auto& [n, L] : *v) std::printf(" %s=%d", n.c_str(), L);
+                        if (!bf && rd3) {
+                            hr::VfxDraw d;
+                            d.name = p.actor + "/" + es.name + "/" + e.name;
+                            int vi = -1;
+                            for (const auto& [vn, vv] : rd3->variations)
+                                if (vn == "_0") vi = f.draw_variation(vv);
+                            std::string sw;
+                            const std::vector<hr::StageBinary> st = vi >= 0 ? f.draw_stages((uint32_t)vi, sw) : std::vector<hr::StageBinary>{};
+                            for (const hr::StageBinary& x : st) {
+                                if (x.nvn_stage == 0) d.vs_control.assign(x.control, x.control + x.control_size), d.vs_code.assign(x.code, x.code + x.code_size);
+                                if (x.nvn_stage == 1) d.fs_control.assign(x.control, x.control + x.control_size), d.fs_code.assign(x.code, x.code + x.code_size);
                             }
-                            std::printf("\n");
-                        }
-                        d.c14 = b.c14, d.instance = b.instance, d.records = b.records, d.live = b.live;
-                        d.u7.assign((const uint8_t*)hr::kVfxU7Stopgap, (const uint8_t*)hr::kVfxU7Stopgap + sizeof hr::kVfxU7Stopgap);
-                        for (size_t ti = 0; ti < rd3->textures.size(); ti++) {
-                            hr::VfxDraw::Tex t;
-                            t.sampler = rd3->textures[ti].first;
-                            const auto it = f.textures.find(rd3->textures[ti].second);
-                            if (it == f.textures.end()) continue;
-                            t.stored = it->second;
-                            if (ti < rd3->sampler.size())
-                                for (int k = 0; k < 3; k++) t.wrap[k] = rd3->sampler[ti][k] >= 0 ? rd3->sampler[ti][k] : 1;
-                            if (ti < rd3->sampler.size()) t.filter = rd3->sampler[ti][3] >= 0 ? rd3->sampler[ti][3] : 0;
-                            d.textures.push_back(t);
-                        }
-                        if (!rd3->mesh.empty()) {
-                            hr::VfxMesh m;
-                            std::string mw;
-                            if (!f.mesh(rd3->mesh, m, mw)) {
-                                std::printf("zoo: vfx %s: %s\n", d.name.c_str(), mw.c_str());
+                            if (d.vs_code.empty() || d.fs_code.empty()) {
+                                std::printf("zoo: vfx %s: no draw stages (%s)\n", d.name.c_str(), sw.c_str());
                                 continue;
                             }
-                            d.indices = m.indices, d.vertices = m.vertices;
-                            if (std::getenv("ZOO_VFX_MESH")) {
-                                uint32_t mx = 0;
-                                for (uint32_t ix : m.indices) mx = std::max(mx, ix);
-                                std::printf("zoo: vfx mesh %s: %zu indices (max %u), %u vertices, streams", d.name.c_str(), m.indices.size(), mx, (unsigned)m.vertices);
-                                for (const auto& [sn, sv] : m.streams) std::printf(" %s:%zu", sn.c_str(), sv.size());
+                            d.vs_in = f.draw_reflection((uint32_t)vi, 0, 0), d.vs_smp = f.draw_reflection((uint32_t)vi, 0, 2);
+                            d.vs_cb = f.draw_reflection((uint32_t)vi, 0, 3), d.vs_ss = f.draw_reflection((uint32_t)vi, 0, 4);
+                            d.fs_smp = f.draw_reflection((uint32_t)vi, 4, 2), d.fs_cb = f.draw_reflection((uint32_t)vi, 4, 3);
+                            if (std::getenv("ZOO_VFX_REFL")) {   // (debug: the draw's reflected names and slots)
+                                std::printf("zoo: vfx refl %s", d.name.c_str());
+                                for (const auto* v : {&d.vs_in, &d.vs_smp, &d.vs_cb, &d.vs_ss, &d.fs_smp, &d.fs_cb}) {
+                                    std::printf(" |");
+                                    for (const auto& [n, L] : *v) std::printf(" %s=%d", n.c_str(), L);
+                                }
                                 std::printf("\n");
                             }
-                            d.position = m.streams["NnVfx3VertexAttrPosition0"], d.uv = m.streams["NnVfx3VertexAttrUv0"];
-                            if (d.position.size() != 3ull * m.vertices || d.uv.size() != 2ull * m.vertices) {
-                                std::printf("zoo: vfx %s: mesh streams not float3 / float2\n", d.name.c_str());
-                                continue;
+                            d.c14 = b.c14, d.instance = b.instance, d.records = b.records, d.live = b.live;
+                            d.u7.assign((const uint8_t*)hr::kVfxU7Stopgap, (const uint8_t*)hr::kVfxU7Stopgap + sizeof hr::kVfxU7Stopgap);
+                            for (size_t ti = 0; ti < rd3->textures.size(); ti++) {
+                                hr::VfxDraw::Tex t;
+                                t.sampler = rd3->textures[ti].first;
+                                const auto it = f.textures.find(rd3->textures[ti].second);
+                                if (it == f.textures.end()) continue;
+                                t.stored = it->second;
+                                if (ti < rd3->sampler.size())
+                                    for (int k = 0; k < 3; k++) t.wrap[k] = rd3->sampler[ti][k] >= 0 ? rd3->sampler[ti][k] : 1;
+                                if (ti < rd3->sampler.size()) t.filter = rd3->sampler[ti][3] >= 0 ? rd3->sampler[ti][3] : 0;
+                                d.textures.push_back(t);
                             }
+                            if (!rd3->mesh.empty()) {
+                                hr::VfxMesh m;
+                                std::string mw;
+                                if (!f.mesh(rd3->mesh, m, mw)) {
+                                    std::printf("zoo: vfx %s: %s\n", d.name.c_str(), mw.c_str());
+                                    continue;
+                                }
+                                d.indices = m.indices, d.vertices = m.vertices;
+                                if (std::getenv("ZOO_VFX_MESH")) {
+                                    uint32_t mx = 0;
+                                    for (uint32_t ix : m.indices) mx = std::max(mx, ix);
+                                    std::printf("zoo: vfx mesh %s: %zu indices (max %u), %u vertices, streams", d.name.c_str(), m.indices.size(), mx, (unsigned)m.vertices);
+                                    for (const auto& [sn, sv] : m.streams) std::printf(" %s:%zu", sn.c_str(), sv.size());
+                                    std::printf("\n");
+                                }
+                                d.position = m.streams["NnVfx3VertexAttrPosition0"], d.uv = m.streams["NnVfx3VertexAttrUv0"];
+                                if (d.position.size() != 3ull * m.vertices || d.uv.size() != 2ull * m.vertices) {
+                                    std::printf("zoo: vfx %s: mesh streams not float3 / float2\n", d.name.c_str());
+                                    continue;
+                                }
+                            }
+                            d.blend_type = rd3->blend_type, d.surface = rd3->surface, d.ztest = rd3->ztest, d.zfunc = rd3->zfunc, d.zwrite = rd3->zwrite;
+                            // (STOPGAP tie order: equal keys keep the game's list order, which is the order the esets entered
+                            // the system's group lists (a0+0x20, ranges a0+0x38; their creation is not modelled): the HF
+                            // capture's rt 44 order of the esets)
+                            static const char* const kTie[] = {"Env_Hyrule_Fog_HyruleCastle_00", "Env_HyruleField_Desert_Fog_00", "Env_Hyrule_Fog_ZoraArea_SubPrt_00",
+                                                               "Env_Hyrule_Fog_HyruleCastle_SubPrt_00", "Env_Hyrule_Fog_KokiriEntrance_00"};
+                            int tie = 100;
+                            for (int k = 0; k < 5; k++)
+                                if (es.name == kTie[k]) tie = k;
+                            vfx_draws.push_back({want == 5 ? 0 : 1, key, tie, (int)vfx_draws.size(), order++, std::move(d)});
                         }
-                        d.blend_type = rd3->blend_type, d.surface = rd3->surface, d.ztest = rd3->ztest, d.zfunc = rd3->zfunc, d.zwrite = rd3->zwrite;
-                        // (STOPGAP tie order: equal keys keep the game's list order, which is the order the esets entered
-                        // the system's group lists (a0+0x20, ranges a0+0x38; their creation is not modelled): the HF
-                        // capture's rt 44 order of the esets)
-                        static const char* const kTie[] = {"Env_Hyrule_Fog_HyruleCastle_00", "Env_HyruleField_Desert_Fog_00", "Env_Hyrule_Fog_ZoraArea_SubPrt_00",
-                                                           "Env_Hyrule_Fog_HyruleCastle_SubPrt_00", "Env_Hyrule_Fog_KokiriEntrance_00"};
-                        int tie = 100;
-                        for (int k = 0; k < 5; k++)
-                            if (es.name == kTie[k]) tie = k;
-                        vfx_draws.push_back({key, tie, (int)vfx_draws.size(), order++, std::move(d)});
+                        if (!bf) continue;
+                        auto hex = [&](const char* tag, const std::vector<uint8_t>& v, size_t n) {
+                            std::fprintf(bf, " %s ", tag);
+                            for (size_t i = 0; i < n && i < v.size(); i++) std::fprintf(bf, "%02x", v[i]);
+                        };
+                        std::fprintf(bf, "emitter %s/%s/%s", p.actor.c_str(), es.name.c_str(), e.name.c_str());
+                        hex("c14", b.c14, b.c14.size()), hex("inst", b.instance, b.instance.size()), hex("rec0", b.records, e.stride);
+                        std::fprintf(bf, "\n");
                     }
-                    if (!bf) continue;
-                    auto hex = [&](const char* tag, const std::vector<uint8_t>& v, size_t n) {
-                        std::fprintf(bf, " %s ", tag);
-                        for (size_t i = 0; i < n && i < v.size(); i++) std::fprintf(bf, "%02x", v[i]);
-                    };
-                    std::fprintf(bf, "emitter %s/%s/%s", p.actor.c_str(), es.name.c_str(), e.name.c_str());
-                    hex("c14", b.c14, b.c14.size()), hex("inst", b.instance, b.instance.size()), hex("rec0", b.records, e.stride);
-                    std::fprintf(bf, "\n");
                 }
             }
         }
@@ -1474,6 +1534,7 @@ int main(int argc, char** argv) {
         // (the draw order: ascending key, then the stopgap tie order, then the eset's list order and the emitters' array
         // order (vfx_draw 0x81270d60 draws an eset's emitters by a0+0xf0[i]))
         std::stable_sort(vfx_draws.begin(), vfx_draws.end(), [](const SortedVfx& a, const SortedVfx& b) {
+            if (a.pass != b.pass) return a.pass < b.pass;
             if (a.key != b.key) return a.key < b.key;
             if (a.tie != b.tie) return a.tie < b.tie;
             return a.made < b.made;
