@@ -2435,3 +2435,17 @@ unchanged.
 - dekutree fails every run by 1 pixel (18 levels), the known moss tie.
 - kokiri_day and hyrulefield_child pass, by the foliage tie rule.
 - 0 validation errors; page faults 16 → 16.
+
+## Slice 39: local lights (traced only; stopped early for the change of priorities)
+
+- No zoo code changed, no GPU run, goldens untouched. The findings are in [lights.md](lights.md):
+  - the Bake/Light `.bklight` format (points, spots, area lights);
+  - the env cube's phase-2 bake-light draw (`bake_light_cube_draw` 0x8098bff0) over its point list;
+  - the cluster light lists, which the GPU builds (agl_common `view_frustum_cluster`, output = gsys_view_proj_data).
+- The main view's c3 cluster header (0x940..0x97c) is the default 1x1x1 in all samples. So the material FS reads
+  cluster 0's count and start, and indices from the cluster-header words. That gives:
+  - Kokiri: eod record 0, a spot of radius 7.5;
+  - Deku: an empty record;
+  - Hyrule Field: none.
+  - The start comes from GPU atomics (nondeterministic in the game).
+- Next: the header's writer and its condition; then the bklight loader and the phase-2 draw in the zoo.
