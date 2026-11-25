@@ -440,7 +440,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__ev, {ev_adapted});
     putf(out, env::procedural__ambient_blend, {0, 0});   // (1088, 1092)
     putf(out, env::procedural__fog_a_start, {1e30f, 0, 1e30f, 0});   // (GUESS: start far, scale 0, the fades' sign unchecked)
-    putf(out, env::procedural__fog_c_start, {1e30f, 0, 1e30f, 0});
+    putf(out, env::procedural__fog_c_start, {shadow_fade[0], shadow_fade[1], shadow_fade[2], shadow_fade[3]});   // (= 0x3e0: shadow_fade)
     putf(out, env::procedural__sh_l0_scale, {0, 0});
     putf(out, env::must_fill_0x444, {0});
     putf(out, env::procedural__cube_lod_scale, {0.0f});   // (the 1x1 cube's mip count - 1)

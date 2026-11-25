@@ -28,6 +28,7 @@
 #include "scene.h"
 #include "sheet.h"
 #include "render/assets.h"
+#include "render/byml.h"
 #include "render/bake.h"
 #include "render/gpu.h"
 #include "render/model.h"
@@ -854,9 +855,9 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         zoo::png_write(goldens + "/scene_" + name + ".new.png", target.width, target.height, frame);
         verdict = "FAIL (differs from the golden; .new.png written)";
     } else verdict = "ok";
-    std::printf("scene %s: %016llx %s | %zu instances, %zu models, load %.0f ms, render+present x2 %.0f ms | draws %u (%u translucent), vs %llu, fs %llu, "
+    std::printf("scene %s: %016llx %s | %zu instances, %zu models, load %.0f ms, render+present x2 %.0f ms | draws %u (%u translucent, %u water), vs %llu, fs %llu, "
                 "coverage %.1f%% | arena %.1f MB (%.1f MB shared)\n",
-                name.c_str(), (unsigned long long)fnv(frame), verdict.c_str(), inst.size(), counts.size(), load_ms, render_ms, fs.draws, fs.translucent,
+                name.c_str(), (unsigned long long)fnv(frame), verdict.c_str(), inst.size(), counts.size(), load_ms, render_ms, fs.draws, fs.translucent, fs.water,
                 (unsigned long long)fs.vs_invocations, (unsigned long long)fs.fs_invocations,
                 100.0 * shot[1].covered_pixels / ((double)target.width * target.height), fs.arena_bytes / 1048576.0, fs.arena_shared / 1048576.0);
     return verdict == "ok" || verdict == "RECORDED" ? 0 : 1;
@@ -1062,6 +1063,23 @@ int main(int argc, char** argv) {
                 std::printf("zoo: sample %s: EV %g vs the capture's %g\n", desc.name.c_str(), scene.ev, S.exposure_value);
             if (std::fabs(S.aspect - (float)target.width / (float)target.height) > 1e-4f)
                 std::printf("zoo: sample %s: WARNING the capture's aspect %g is not the target's %ux%u\n", desc.name.c_str(), S.aspect, target.width, target.height);
+        }
+        // (the static depth shadow's gate (shadows.md 6a): the Model FS's sun-mask fade-out and bake fade-in distances from
+        // ModelSceneEnvParam Default (Bootup pack))
+        if (desc.static_depth_shadow) {
+            std::vector<uint8_t> b;
+            hr::BymlNode root;
+            const char* const pack = "Pack/Bootup.Nin_Ounce_NVN2.pack.zs";
+            const char* const member = "System/GameGraphics/ModelSceneEnvParam/Default.game__gfx__ModelSceneEnvParam.bgyml";
+            if (!assets.sarc_member(pack, member, b, error) || !hr::byml_read(b, root))
+                return std::fprintf(stderr, "zoo: %s: %s\n", member, error.empty() ? "not a BYML file" : error.c_str()), 1;
+            const hr::BymlNode* start = root.get("BakeShadowStartDist");
+            const hr::BymlNode* end = root.get("StaticDepthShadowEndDist");
+            if (!start || !end) return std::fprintf(stderr, "zoo: %s: no BakeShadowStartDist / StaticDepthShadowEndDist\n", member), 1;
+            const float s0 = std::max((float)start->num, 0.0f), e0 = std::max((float)end->num, 1e-7f);
+            scene.shadow_fade[0] = scene.shadow_fade[2] = s0, scene.shadow_fade[1] = scene.shadow_fade[3] = e0;
+            std::printf("zoo: scene %s: static depth shadow on (GameBancParam): env 0x3e0..0x3ec = %g %g %g %g (the sun mask fades out, the bake in)\n",
+                        desc.name.c_str(), s0, e0, s0, e0);
         }
         if (g_shadows) {   // (the sun's shadow, computed as the game does (shadows.h); checked against the capture's matrices)
             scene.prepare_shadow((float)target.width / (float)target.height);

@@ -862,7 +862,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         float dist;
         uint32_t inst;
     };
-    std::vector<Item> items, xlu;
+    std::vector<Item> items, water, xlu;
+    // (an opaque draw that samples gsys_color_buffer (the water planes): drawn after the other opaque draws and the
+    // half-size colour copy, as the game's water reads a colour the scene was already drawn into (its own: the previous
+    // frame's finished scene, post-chain.md). Drawn with the opaque ones, it read last frame's copy: two frames differed)
+    auto reads_colour = [](const Draw& d) {
+        for (size_t j = 0; j < d.info.samplers.size() && j < d.model->samplers.size(); j++)
+            if ((d.info.samplers[j][0] >= 0 || d.info.samplers[j][1] >= 0) && d.model->samplers[j] == "gsys_color_buffer") return true;
+        return false;
+    };
     float eye[3] = {};
     const bool have_eye = scene.eye(eye);
     // (each placed instance's palette: the instance's matrix times the model's bind-pose entries)
@@ -881,11 +889,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 c[r] = in.world[4 * r] * d.center[0] + in.world[4 * r + 1] * d.center[1] + in.world[4 * r + 2] * d.center[2] + in.world[4 * r + 3];
             float dist = 0;
             for (int k = 0; k < 3; k++) dist += (c[k] - eye[k]) * (c[k] - eye[k]);
-            (d.translucent ? xlu : items).push_back({in.model, &d, have_eye ? dist : 0, i});
+            (d.translucent ? xlu : reads_colour(d) ? water : items).push_back({in.model, &d, have_eye ? dist : 0, i});
         }
     }
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
+    st.water = (uint32_t)water.size();
+    const size_t first_late = items.size();   // (the copy goes before this item: the first water or translucent draw)
+    items.insert(items.end(), water.begin(), water.end());
     items.insert(items.end(), xlu.begin(), xlu.end());
     // (the sun's shadow passes before the colour pass, shadows.md 2: when the scene gives a shadow and the mask program
     // is loaded)
@@ -1178,9 +1189,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             pool_.bind(cb);
             fixed_state(cb, dev, t_.width, t_.height);
         };
-        for (const Item& it : items) {
+        for (size_t k = 0; k < items.size(); k++) {
+            const Item& it = items[k];
             if (arena.full) break;
-            if (it.d->translucent && !copied) copy_half(true);
+            if (k >= first_late && !copied) copy_half(true);
             if (!draw_one(it, *it.d, -1, true)) break;
         }
         if (!copied) copy_half(false);

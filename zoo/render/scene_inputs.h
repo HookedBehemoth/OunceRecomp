@@ -142,6 +142,11 @@ public:
     /// camera (the captured one with captured_camera) and the sun's travel; shadow_focus the focus distance it took
     bool shadows = false;
     SunShadow shadow;
+    // (env 0x3e0..0x3ec, shadows.md 6a: the Model FS's fades, f0 = the sun mask's fade-out from [0] to [1], f1 = the
+    // bake's fade-in from [2] to [3] (view distance). The static depth shadow's gate set (GameBancParam
+    // IsEnableStaticDepthShadow): ModelSceneEnvParam BakeShadowStartDist, StaticDepthShadowEndDist twice (10, 20);
+    // clear: (0, 1e-7) twice, every fragment past both fades. (block_layouts.json names these fog_c / fog_d: wrong)
+    float shadow_fade[4] = {0, 1e-7f, 0, 1e-7f};
     float shadow_focus = 0;
     /// shadows on, the setup computed (call after apply and the camera's choice); aspect: the target's
     void prepare_shadow(float aspect);

@@ -1136,3 +1136,42 @@ for sample_dekutree). The mask is "game nearer than zoo": with missing geometry 
   (romfs `TerrainArc/InsideTheDekuTree_0N`, `_B01.tscb`). Not implemented. The zoo shows the clear colour there.
 - Also missing: the foliage scene (Foliage_Moss / Turf / ShootLeaf / Flower / impostors at one pseudo-position), the
   light shaft and volume fog, local lights, particles (water drops), Link, Navi.
+
+## Slice 18: kokiri_day
+
+`--scene kokiri_day` (golden `work/zoo/goldens/scene_kokiri_day.png`, `773a523a689f9c9d`; 3666 instances (187
+Static, 3479 Dynamic), 397 models, 28878 draws with the depth passes (138 translucent, 49 water); load 4 s, render +
+present x2 0.65 s; validation 0 errors). Palette KokiriForest_Noon from the time table at 12:00, EV 10 and the sun's
+travel equal to the capture's.
+
+**Water after the colour copy.** The two frames differed: `Land_Kokiri_WaterPlane_A_01/_02` are opaque (the game draws
+them with blending off and depth write on, k2 1920x1080) and sample `gsys_color_buffer`, which the zoo copied only before
+the first translucent draw, so frame 0 read an empty copy and frame 1 frame 0's. `Renderer::render` now puts every opaque
+draw that samples `gsys_color_buffer` after the other opaque draws and the copy (`FrameStats::water`). In the game the
+buffer (`#4204` in sample_kokiri_day, 960x540 B10G11R11) is the previous frame's finished scene, fog and Link included
+(C, the texdump): a feedback the zoo replaces by this frame's opaque colour. No golden changed (Deku Tree has 7 such
+draws, zoo_static none).
+
+**The static depth shadow's gate** (shadows.md 6a): `SceneDesc::static_depth_shadow` = GameBancParam
+`SceneShadowSetting.IsEnableStaticDepthShadow` (`$parent` followed); when set, env 0x3e0..0x3ec = (BakeShadowStartDist,
+StaticDepthShadowEndDist) twice from `System/GameGraphics/ModelSceneEnvParam/Default` (Bootup pack): 10, 20. Otherwise
+(0, 1e-7) twice (`BlankScene::shadow_fade`). The zoo wrote (1e30, 0, 1e30, 0) there before under the layout's name
+`fog_c_start` / `fog_d_start` (block_layouts.json's names for these words are wrong); the old and new values give the
+same pixels in Sage, Deku Tree and the items. In Kokiri the gate makes the cascades' shadow show near the camera (the
+tunnel's walls).
+
+**Bake:** already per map: 9 of the 12 `KokiriForest_Child_G_x_y.bkres.zs` files hold records for placed actors (2413
+baked actors); 5 of 27 bake textures are not in the prepared store (G_2_4 d0_t0, G_3_2 all three; GUESS: the store
+predates them or they are unused).
+
+**Against the game** (`sample_vs_game.py kokiri_day`, `work/zoo/out/scene_kokiri_day_vs_game.png`): mean |diff| 55.4,
+masked 44.2 (the game-only mask is 23.5 % of the frame: Link, Navi and everywhere the terrain and grass are nearer).
+Geometry and camera line up (the tunnel's opening, the sign, the tree). What renders: the Land_ props, rocks, cliffs,
+trees, the sun with cascades, the bake. What is missing:
+- **Terrain** (the path and the forest floor): through its hole the zoo shows sunlit rocks and the stream bed the
+  terrain covers in the game (bottom centre zoo 81 vs game 22).
+- **Ambient** (probe SH): the tunnel walls are black (game 29/21/17 on the right).
+- **Fog** (volume and distance): the game's opening is a bright haze (centre 208/200/182, zoo 25/22/11).
+- **Sky**: a dark band at the top where the game is white haze.
+- Foliage (grass, ferns), particles (leaves), Link, Navi; 3 models with no program for the slot (the cube-map model, two
+  trophy statues).

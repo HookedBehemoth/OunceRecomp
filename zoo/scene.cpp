@@ -231,6 +231,25 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                     const size_t b = p.rfind('/'), a = b == std::string::npos ? std::string::npos : p.rfind('/', b - 1);
                     if (a != std::string::npos) out.banc_main = p.substr(a + 1);
                 }
+        // (the static depth shadow's gate: the first file of the $parent chain that sets it)
+        std::string file = out.base;
+        for (int depth = 0; depth < 8 && !file.empty(); depth++) {
+            std::vector<uint8_t> pb;
+            hr::BymlNode pg;
+            if (!romfs.read("Banc/GameBancParam/" + file + ".game__banc__GameBancParam.bgyml", pb, nullptr) || !hr::byml_read(pb, pg)) break;
+            if (const hr::BymlNode* ss = pg.get("SceneShadowSetting"))
+                if (const hr::BymlNode* v = ss->get("IsEnableStaticDepthShadow")) {
+                    out.static_depth_shadow = v->num != 0;
+                    break;
+                }
+            const hr::BymlNode* parent = pg.get("$parent");   // ("Work/Banc/GameBancParam/<file>.game__banc__GameBancParam.gyml")
+            file.clear();
+            if (parent && !parent->str.empty()) {
+                const std::string& q = parent->str;
+                const size_t a = q.rfind('/') + 1, b = q.find('.', a);
+                file = q.substr(a, b == std::string::npos ? std::string::npos : b - a);
+            }
+        }
         if (!S.banc_files.empty() && S.banc_files != out.banc_main)
             out.notes.push_back("the capture's banc_files " + S.banc_files + " differ from GameBancParam's " + out.banc_main);
     }

@@ -49,6 +49,9 @@ struct SceneDesc {
     bool sample = false;             // (a games/oot/zoo/samples/*.toml)
     SampleDesc s;
     std::string banc_main;           // (Banc/<folder>/<file>: from the map's GameBancParam (Banc.Main), else <base>/<base>)
+    // (GameBancParam SceneShadowSetting.IsEnableStaticDepthShadow, $parent followed: the gate of env 0x3e0..0x3ec, the
+    // fade from the sun's mask to the bake (shadows.md 6a))
+    bool static_depth_shadow = false;
     uint32_t from_static = 0, from_dynamic = 0, without_model = 0;   // (placed actors by banc; kept actors with no model)
     uint32_t by_model_info = 0, by_file_name = 0;                    // (how the models were found)
 };
