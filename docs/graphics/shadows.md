@@ -286,6 +286,10 @@ off) in agl_common.sharcb, all with VS `9cee381e3b5276cf`. Each FS reads the dep
   mViewZReconstructCoeffX/Y +0x200/+0x204, mNearMulFar +0x220. The quarter pass also reads mOcclusionDivideNum +0x300
   and a second block, `AglDepthBufferExWork`. To run the game's full pass, the zoo needs m22 at +0 (and the sizes).
 
+- **Zoo (slice 30):** runs these three programs after the prepass (zoo.md slice 30). The s30 capture shows the
+  targets: full #3672, half #3578 + half depth #3579 (D32F), quarter #3581 + its storage s0 (0x5b40 bytes, the grid
+  gather's input). The recorder is `pass_nld_levels 8067a5f0` (frame-passes.md M19).
+
 ## 4a. SSAO: the mask's R input (c2+0x38)
 
 Five compute dispatches on the half-res linear depth, between the linear-depth chain and the cascades (blocks2_sage
@@ -350,6 +354,20 @@ for i in 0 .. cNumSample-1:                         // two taps per sample
 ao  = saturate(1 - sum * fade)
 out = 1 - cIntensity * (1 - ao^cPowerExponent)     // C; R = out (G gets the raw depth, dropped by R8)
 ```
+
+**Where the Detect words come from (slice 30):** `gsys/ModelSceneShadowParam` `SSAO` (agl::SSAOParam, visitor
+`f_83502460`). MainField's struct, which KokiriForest inherits through `$parent` "MainField...?SSAO", gives the
+captured words by name:
+- AlchemyRadius 0.8 → 0x00, and 1/r² → 0x04;
+- AlchemyMaxRadius 0.102, AlchemyBias 0.015;
+- AlchemyDetectionIntensity 0.8 → 0x14, AlchemyDensity 0.95 → 0x18 (cIntensity);
+- AlchemySamplePairNum 5;
+- ScalableMipBias 3, ScalableNumMipDepth 3 → 0x24, 0x28;
+- AoFar 25 → 0x2c.
+
+The name-to-word match is I. The function that packs the block is U. The block is the SSAO object itself
+(`[x21+0xc28]`), which `pass_ssao_chain` binds as u0. cSpiralTurns (9·2π) has no param (U). The chain runs when
+`[ssao+0x1e8] == 1` (0x802a0590). The zoo runs it (zoo.md slice 30).
 
 This is the Alchemy / Scalable Ambient Obscurance estimator (McGuire 2011/2012: spiral taps, `(v·n - bias)/(v·v + ε)`).
 The exact tap placement (the normal-oriented disk) was not decoded.

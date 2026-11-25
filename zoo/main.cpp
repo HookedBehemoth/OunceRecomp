@@ -823,6 +823,14 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             }
         }
     }
+    // (SSAO, shadows.md 4a: the ModelSceneShadowParam's SSAO struct; the renderer runs the game's chain when it is on)
+    scene.ssao = desc.ssao;
+    if (desc.ssao.on)
+        std::printf("scene %s: SSAO: radius %g, max %g, bias %g, detect %g, density %g, %u pairs, far %g, blur %u\n", name.c_str(), desc.ssao.radius,
+                    desc.ssao.max_radius, desc.ssao.bias, desc.ssao.detect_intensity, desc.ssao.density, desc.ssao.sample_pairs, desc.ssao.ao_far,
+                    desc.ssao.blur_num);
+    else
+        std::printf("scene %s: SSAO off: %s\n", name.c_str(), desc.ssao_why.c_str());
     std::map<std::string, std::unique_ptr<hr::GpuModel>> models;
     std::vector<hr::Instance> inst;
     std::map<std::string, uint32_t> counts;

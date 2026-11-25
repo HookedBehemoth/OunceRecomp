@@ -83,6 +83,16 @@ public:
     /// The static depth shadow (shadows.h, docs/graphics/shadows.md 6b) when the scene has one (and the sun's shadow): the
     /// renderer draws its maps once and the mask pass takes variation 51 (the map into the mask's A); null: none
     virtual const StaticShadow* static_shadow() { return nullptr; }
+    /// SSAO (shadows.md 4a): the scene's gsys ModelSceneShadowParam `SSAO` struct (EnvSetParam `Shadow`). on: IsEnable
+    /// with SsaoType 2 (Alchemy, the ssao_compute_detect chain); off or null, the mask's SSAO input stays white
+    struct Ssao {
+        bool on = false;
+        float radius = 0, max_radius = 0, bias = 0, detect_intensity = 0, density = 0, ao_far = 0;
+        uint32_t sample_pairs = 0, mip_bias = 0, num_mip_depth = 0, blur_num = 0;
+        bool use_mip_depth = false, use_falloff = false;
+        float power_exponent = 1;   // (ScalablePowerExponent: absent from the samples' files; 1 in both captures: agl's default, I)
+    };
+    virtual const Ssao* ssao_params() const { return nullptr; }
     /// The volume fog (docs/graphics/post-chain.md 3 / 3a) when the scene has one: its SceneContext block's bytes (out
     /// comes zeroed, block_layouts.json volume_fog_scene_context's bound size); false: no froxel chain, no composite
     virtual bool volume_fog(const FrameContext& f, std::vector<uint8_t>& scene_context) { return false; }
@@ -172,6 +182,9 @@ public:
     /// weight (c3 m6.y: the ProjectionShadow entry's Density, clamped); the host binds the texture (systex_handles)
     bool proj_b_on = false;
     float proj_b_world[12] = {}, proj_b_weight = 0;
+    /// SSAO's parameters (SceneInputs::Ssao), set by the zoo's --scene
+    Ssao ssao;
+    const Ssao* ssao_params() const override { return &ssao; }
     /// shadows on, the setup computed (call after apply and the camera's choice); aspect: the target's
     void prepare_shadow(float aspect);
 

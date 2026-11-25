@@ -1976,3 +1976,55 @@ the FS (`work/shadercensus/m0/spv_oot/a83142e5912ee3ab.spv`, 9038 lines of SPIR-
 - The terrain's cascade casting (another system).
 - Whether the static map also draws the 0x20 (dynamic) drawables: its key is 0x10, and shadows.md 6b's measured rule
   says it holds them.
+
+## Slice 30: the linear depth chain and SSAO from the game's programs
+
+C = confirmed, I = inferred, U = untraced. The frame order and the capture that settles it: frame-passes.md 2.1.
+
+**Capture** (`work/oot/runs/s30_kokiri_keys`, `s30_dekutree_keys`; the drawlog now logs the pass key and the guest call
+chain per draw, docs/direct/shader-contract.md). It names the recorders of M3, M7b, M7d, M7e, M14, M19-M21, M27g, M30,
+M34, L2, L5, P4, P5 (C) and corrects M6, M7b and M7e's earlier matches and the dekutree cube (it runs).
+
+**Changes.**
+- `renderer.cpp`: the stand-in `shaders/nld.comp` is gone. After the prepass (whatever the shadow), the game's M19
+  chain (`pass_linear_depth_grid` → `f_8067c9a0` → `pass_nld_levels` 0x8067a5f0): agl_common
+  `depth_buffer_ex_to_linear_full` (16) into a 1920 R32F, `_half_quat` 209 into 960 R32F + D32F, 216 into 480 R32F +
+  D32F from the half depth; compare ALWAYS with depth write (s30 dop 7). FS c3 is the `AglDepthBufferExView` block
+  (m22, view, projection, level sizes, +0x300 mOcclusionDivideNum (32, 18), captured, writer U). The quarter's
+  storage is a zeroed, bounded 0x5b40-byte buffer each frame. The grid gather (`pass_occlusion_grid_gather`, when
+  `[[x0+8]+0x10e8] == 1`) feeds only the CPU occlusion cull (`f_80365f00`), so it is not run.
+- `renderer.cpp`: SSAO (M20) as `pass_ssao_chain` 0x802a0590 records it: `ssao_compute_detect` 1, then
+  `ssao_compute_gaussian` V, H, V, H over three 960x540 R8 images. The mask binds the result at c2+0x38 (variation 48)
+  or c2+0x48 (51), and the half NLD at c2+0x28. The fog composite takes cHalfNLD (slot 7) and reads the prepass's NLD,
+  not one remade from the final depth (s30: #3672 / #3578, both made in M19).
+- `scene.cpp` / `scene_inputs.h`: the SSAO parameters come from `gsys/ModelSceneShadowParam` `SSAO` (the EnvSetParam's
+  Shadow; the struct's `$parent` "file?SSAO" chain field by field, and the file's `$parent` where the struct is null).
+  The Detect block's words take these fields by name. The match of names to values is I. The packing function is U, and
+  so is cSpiralTurns 9·2π. ScalablePowerExponent defaults to 1 (I).
+- `scene_inputs.cpp`: m22 +0x1c / +0x28 now hold n/(f-n) and 1/(f-n) (blocks-camera.md, C), and +0x1e0..+0x1fc are
+  filled (mRawDepthDirection 1; +0x1f0 = 1/a, I).
+
+**Numbers** (all / masked / within 8):
+
+| Scene | Slice 29 | Slice 30 |
+|---|---|---|
+| dekutree | 9.0 / 8.4 / 49.3% | 9.0 / 8.4 / 49.3% (no sun mask; 49 px vs the old golden, max 9) |
+| kokiri_day | 21.7 / 20.7 / 31.0% | 19.4 / 17.9 / 32.7% |
+| hyrulefield_child | 35.6 / 33.8 / 12.3% | 35.1 / 33.3 / 14.3% |
+| zoo_static | golden | SSAO in the rock crevices (golden re-recorded) |
+
+Images: `work/zoo/out/ssao_<scene>.png` (before | after | game; zoo_static before | after; hyrulefield has no
+before frame).
+
+**Stability** (`--validate`, 0 errors, page faults 16 throughout):
+- zoo_static `f88e0d7065eed737`, kokiri_day `e42c1e8fb89e7f8f` and hyrulefield_child `d74dedbd483df1e5` gave the same
+  hash in 3 of 3 runs.
+- dekutree: 5 of 6 runs fail the two-frame check on the one moss pixel (1339, 754; max 18). This is the known tie, but
+  it now happens in most runs, not 1 in 3.
+
+Goldens re-recorded: zoo_static and kokiri_day (SSAO), dekutree (the fog's NLD from the prepass, m22 words). The copy
+is in work/zoo/goldens_slice30.
+
+**Untraced:** the Detect block's packing function and cSpiralTurns; the writer of the view block's +0x300; the
+closest-surface pass (M21, kokiri only: cube draws from a CPU-built storage buffer, not implemented); the volume mask
+and AO bilateral (M23, M25), which are off in both captures.

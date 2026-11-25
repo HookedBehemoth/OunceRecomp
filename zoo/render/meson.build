@@ -8,7 +8,7 @@ zoo_layouts = custom_target('layouts.h',
 
 # (the zoo's own shaders as SPIR-V headers, <name>_spv.h with the array <name>_spv)
 zoo_spv = []
-foreach name : ['tonemap', 'nld', 'task_prep']
+foreach name : ['tonemap', 'task_prep']
   zoo_spv += custom_target(name + '_spv.h',
     input: 'shaders' / name + '.comp',
     output: name + '_spv.h',

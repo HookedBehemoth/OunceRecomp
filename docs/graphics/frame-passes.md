@@ -1,7 +1,9 @@
 # The game's frame, pass by pass, and the zoo against it (2026-11-25)
 
 The ordered inventory of what the game records in a frame, each entry cited to the function that records it or
-decides it, checked against two drawlog captures (`work/oot/runs/sample_kokiri_day`, `work/oot/runs/s28_dekutree`;
+decides it, checked against two drawlog captures (`work/oot/runs/sample_kokiri_day`, `work/oot/runs/s28_dekutree`; since slice 30
+also `work/oot/runs/s30_kokiri_keys` and `s30_dekutree_keys`, whose drawlog carries the pass key and the guest call
+chain of every draw, section 2;
 `work/oot/runs/manifest/pstats.csv` for the cascade and cube sizes) and diffed against the zoo
 (`zoo/render/renderer.cpp` `Renderer::render` / `present`, `zoo/main.cpp`). It replaces the INFERRED pass rows of
 [pass-manifest.md](pass-manifest.md) and `work/assets/native/engine-frame.md` where they disagree.
@@ -85,23 +87,23 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | W1 | static sun shadow depth (fine, coarse) | `f_8006fbc0` → `pass_static_shadow_depth`, key 0 | the static shadow changed | StaticDepthShadow maps | kokiri k3 1024x1024 x18 | on demand | C | in (own submission when it changes) |
 | W2 | GPU cull + foliage task lists | hook +0x50 → `f_802910a0` (async list #241) | foliage present | indirect args | k5 `b6122162`, `44511d69`, `4247f1b4` | every frame | C | partial (foliage compute runs; inputs are captured blocks) |
 | W3 | occlusion depth 256x144 + occlusion queries | `job_occlusion_grid_dispatch` (from `pass_opaque`, unless `+0x1a8` bit 0) | | occlusion grid, read back by `f_80365f00` | `d31709d4`, `950563ab` x11, DISP `6ccba775` | every frame | I (list placement) | missing |
-| W4 | 80x45 pair | U | | | `02887b95`, `0777e778` x78 (dekutree only) | | U | missing |
+| W4 | 80x45 pair | `f_80292ef0` / `f_8043f6a0` via `f_80291fc0` (s30 call chains) | U | | `02887b95`, `0777e778` x78 (dekutree only) | | C (recorder); condition U | missing |
 | W5 | sky in-scatter bake, sky analyze | U (sky object; `sky_analyze` per ambient-probe.md 1a) | | sky LUT, ambient SH | `37178ba0` x2, `499dbfd0`, `138596a0`, `7984161d` | every frame | I | partial (LUT from the capture, `sky_analyze` on the CPU) |
-| W6 | env cube capture, one face | `pass_env_cubemap 8025fee0` / `pass_env_cubemap_face 802631a0` (ambient-probe.md 2) | one face a frame | 128² R11G11B10F cube | kokiri k2 128x128 x153; none in s28 | every frame | C (kokiri); condition off in s28 U | missing (the cube is black) |
+| W6 | env cube capture, one face | `pass_env_cubemap 8025fee0` / `pass_env_cubemap_face 802631a0` (ambient-probe.md 2) | one face a frame | 128² R11G11B10F cube | kokiri k2 128x128 x135, dekutree x115 (s30: `f_80288e50` < `f_80288d10` < `layer_decals_static_shadow`; s28's "none" was wrong) | every frame | C | missing (the cube is black) |
 | W7 | cube prefilter | `pass_cubemap_filter 807d3000` | every ~8th frame | probe cube mips | `1edafd48`, 128 → 1 | on demand | C | missing |
 | **M** | **main 3D list, step kind 4: `pass_opaque_xlu`** | | | | | | | |
 | M1 | scene depth helper | `pass_scene_depth_helper 806790d0` | `[view+0x54dc]` bit 0 and the `+0x1b70` entry flag bit 4 clear | | | | C-code | missing |
 | M2 | stage 0: map hook | `f_8048d2f0` | always (HyruleField_Adult / KakarikoVillage branches) | | | every frame | C-code | missing (S) |
-| M3 | stage 0: depth probes | `pass_depth_probes 802867f0` (`[x21+0xb60]`) | | probe depth | | every frame | C-code | missing |
+| M3 | stage 0: depth probes | `pass_depth_probes 802867f0` (`[x21+0xb60]`) → `pass_key_draw` | | probe depth | kokiri 4 x 480x270 key draws (`365b92d2`: section 2's "8 k2 480x270 depth draws") | every frame | C | missing |
 | M4 | stage 0: snapshot | `pass_snapshot`, `f_836ccdf0` (`pass_snapshot_models`) | `54dc` bit 2, `[x21+0x3b68]`, `[x21+0x168]+0x4c0 == 1` | SnapshotColor/Depth | | on demand (photo) | C-code | out |
 | M5 | stage 0: "countup" pass | `f_80278650` (`[x21+0xc58]`) | | | | every frame | U (purpose) | missing |
-| M6 | stage 0: sky pre-render | `f_802b8d70` → `pass_sky_a 802b8eb0` | | 512x512 RGBA16F | rt1 `156c6f1c` x3 | every frame | C | missing |
+| M6 | stage 0: sky pre-render | `f_802b8d70` → `pass_sky_a 802b8eb0` | | 512x512 RGBA16F | rt1 `156c6f1c` x3: the s30 call chain gives `f_8027b1b0` (vfx), not `pass_sky_a`: this row's capture match is wrong (U which) | every frame | C-code | missing |
 | M7 | stage 0: compute list #239 | `frame_compute_list_begin`, waits bd8 / c20 / c68 | | | | every frame | C | |
 | M7a | — vfx compute (2) | `gsys_vfx_compute 80664210` | `54de & 3 == 3` and `54dc` bit 2 | | | | C-code | out |
-| M7b | — interaction / water wave sim | `f_80067160` (I) | | 32x32 | `27e4d197`, `48590e0b` x5, `2872d992` | every frame | I | missing |
+| M7b | — mip chain compute | `pass_mip_chain_compute` (s30 call chain; not `f_80067160`) | | 32x32 | `27e4d197`, `48590e0b` x5, `2872d992` | every frame | C | missing |
 | M7c | — env cube analyze, probe interpolation | `pass_env_cube_compute 80295060` | | gsys_user1 +0x80, ProbeReference | `ab7699ee` 4x4x6, `4b03b304` 8x1x1 | every frame | C | partial (baked probes on the CPU as gsys_user5; cube analyze reads a black cube) |
-| M7d | — GPU cull (main view) | `cull_gpu_dispatch` (`[x21+0xc80]`) | | | 64x64 / 64x16 set | every frame | I | missing |
-| M7e | — sky / atmosphere compute | `f_802adf20` | `[x21+0xb68]+0x30` and its flags bit 3 | | `755a777a`, `27426cb3`, `c0303679`, `8acfcae0` (I) | | I | missing |
+| M7d | — GPU cull (main view) | `cull_gpu_dispatch` (`[x21+0xc80]`) | | | `4b03b304` (s30) | every frame | C | missing |
+| M7e | — sky / atmosphere compute | `f_802adf20` | `[x21+0xb68]+0x30` and its flags bit 3 | | s30: 7 dispatches `6f2a263d`, `0f3a461a`, `45ab4d73`, `a95d2355`, `14058c1a`, `9273a012`, `35de103a` (`755a777a`, `27426cb3`, `c0303679` are vfx compute at `pass_scene_pipeline+0xea0`, not this) | every frame | C | missing |
 | M7f | — vfx compute (1), `f_8007dcb0` | `gsys_vfx_compute` | | | | | C-code | out |
 | M8 | sun shadow, mode 0 | `pass_sun_shadow 80668fc0`, keys 1-4 | `[x21+0x168]+0x1e98` bit 0 clear and `+0x1eb8 == 0` | cascades | | | C-code | (see M17) |
 | M9 | reflection path | `f_8360b600` (`pass_reflection`), keys 5, 7-0xc, 0x10-0x12, `f_8360a1b0`, `f_836c3670` | `[x21+0x30f8] != 0` (branch at B28) | reflection_color/depth/blur, GBuffer | | | C-code (off in both captures) | missing |
@@ -109,18 +111,18 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | M11 | compute 242 | `pass_compute_242 80664d00` | `[x21+0x3b38] == 2` | | | | C-code | missing |
 | M12 | prepass skip test | `f_835b3870` | unless `[x21+0x2ef8]` bit 7 | | | | C-code | |
 | M13 | **depth prepass** | `pass_opaque 806685b0`: systex 4, key 5 | not (`[x0+8]+0x580 == 1` and view bit 4) | depth | jobs, LESS dw1 (s28: 241 draws) | every frame | C | in |
-| M14 | soft-edge depth + ZPrePass/Blend | `pass_soft_edge_depth 80666d20`, key 6 | `[x0+8]+0x620` | SoftEdgeDepth | | | C-code | missing |
+| M14 | soft-edge depth + ZPrePass/Blend | `pass_soft_edge_depth 80666d20`, key 6 (`pass_opaque+0x140`) | `[x0+8]+0x620` | SoftEdgeDepth | key 6: kokiri 12 job draws, dekutree 24 (s30) | every frame | C | missing |
 | M15 | occlusion grid dispatch | `job_occlusion_grid_dispatch` | unless `+0x1a8` bit 0 | | (see W3) | every frame | C | missing |
 | M16 | stage 4 (no-op); sun shadow mode 1 | `pass_sun_shadow` | `1e98` bit 0 set or `1eb8 == 1` | | | | C-code | |
 | M17 | barriers; WaitEvent d88 (async #242) | | `[x21+0x1b60]+0x5c0` and 54dc bit 6; `[x21+0x168]+0x6a0` | | | | C | |
 | M18 | stage 8: exposure dispatch | `f_80660190` (`[x21+0xb50]`, 1x1x1) | the prepass ran | | | every frame | I | partial (EV from the palette on the CPU) |
-| M19 | **linear depth grid** (NLD, half, quarter) | `pass_linear_depth_grid 8067d7a0` | the prepass ran | R32F 1920, 960, 480 | `cd9a8335` rt8, `f2ba477f` rt9, `a336b54d` rt10; grid `8df993dd`, `3018813b`, `fd958faa` | every frame | C | partial (stand-in `shaders/nld.comp`, full size only) |
-| M20 | stage 9: compute list #243 | `pass_screen_space_shadow 80664830`, `f_8065e9a0`, `pass_ssao`, `pass_ssao_work`, `f_802a0590`; signal ea8 | unless the condition at `0x806612c4` (54dc, `+0x580`) | SSAO, contact shadow | `171c34b2`, `de8569e5`, `bf75a630` | every frame | C | missing (SSAO reads white) |
-| M21 | stage 9: closest surface | `pass_closest_surface 80299510`; wait cf8 | | | | | C-code | missing |
+| M19 | **linear depth grid** (NLD, half, quarter) | `pass_linear_depth_grid 8067d7a0` | the prepass ran | R32F 1920, 960, 480 | `cd9a8335` rt8, `f2ba477f` rt9, `a336b54d` rt10; grid `8df993dd`, `3018813b`, `fd958faa` (s30 chain: `pass_linear_depth` < `f_8067a5f0` < `f_8067c9a0` < `pass_linear_depth_grid`; half / quarter `pass_half_nld_max` < `f_80038030` < `f_8067a850`; grid `pass_occlusion_grid_gather` when `[[x0+8]+0x10e8] == 1` (0x8067d82c), read by the CPU cull `f_80365f00` only) | every frame | C | in (slice 30: the game's agl_common programs, full, half, quarter; the grid gather missing: CPU occlusion only) |
+| M20 | stage 9: compute list #243 | `pass_screen_space_shadow 80664830`, `f_8065e9a0`, `pass_ssao`, `pass_ssao_work`, `pass_ssao_chain 802a0590` (`[x21+0xc28]`); signal ea8 | runs when `[[x21+0x1b60]+0x580] == 1` and `[x24+0x4dc]` bit 4 (0x806612a8-0x806612c4); the SSAO chain when `[ssao+0x1e8] == 1` (0x802a0590) | SSAO | s30: only `pass_ssao_chain` records: `171c34b2`, `de8569e5`, `bf75a630`, `de8569e5`, `bf75a630`; the other four record nothing in either scene | every frame | C | in (slice 30: the game's five programs, read by the mask) |
+| M21 | stage 9: closest surface | `pass_closest_surface 80299510` (`pass_scene_pipeline+0x13c0`), helper `f_8029fef0`; wait cf8 | U (kokiri only) | 480x270 rt15-18 | kokiri: cube draws from a storage buffer, `3953931c`, `d7203064`, `ca79a158`, `ae130d43`, `405c39c8`, `ce21e1ec`, `b4bd5e51`, `3c40ed9a`; none in dekutree | | C (kokiri) | missing |
 | M22 | **sun shadow cascades, mode 2** | `pass_sun_shadow`, keys 1-4 | `1e98` bit 0 clear and `1eb8 == 2` (Kokiri) | 3 x 1600² depth | kokiri k2 1600x1600 x144; none in s28 (indoors) | every frame | C | in |
-| M23 | volume mask | `f_83618e70` (`pass_volume_mask`: "volume mask", "%d : depth/mask/raw") | unless the `[x21+0x2ed8]` entry +1 bit 0 | | | | C-code | missing |
+| M23 | volume mask | `f_83618e70` (`pass_volume_mask`: "volume mask", "%d : depth/mask/raw") | unless the `[x21+0x2ed8]` entry +1 bit 0 | | | off in both s30 captures | C-code | missing |
 | M24 | stage 0xa (no-op); `f_83620810`; `f_802731c0(0x2000)` | | | | | | C-code | |
-| M25 | AO bilateral | `f_80947090` (`pass_ao_bilateral`: "ao_buffer", "bilateral(tmp)") | the M23 entry flag set | | | | C-code | missing |
+| M25 | AO bilateral | `f_80947090` (`pass_ao_bilateral`: "ao_buffer", "bilateral(tmp)") | the M23 entry flag set | | | off in both s30 captures | C-code | missing |
 | M26 | `f_80656e30`; `f_836189c0` | | `[x21+0x168]+0x640` | | | | U | missing |
 | M27 | **stage 0xc: lighting block** | `pass_scene_pipeline` B154 | | | | every frame | C | |
 | M27a | — froxel fog (#244) | `f_802b22a0` | | froxel volume | `ee7764a6`, `735456b1`, `27ee9883`, `1e2fcee3` | every frame | C | in (879/881/882/889) |
@@ -129,18 +131,18 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | M27d | — local light shadows: static, updatable, dynamic | `f_80663ac0` → `pass_local_shadow_static`, `pass_local_shadow_updatable 80663f00`, `pass_local_shadow 80255be0` | `[ba8]+0xc0d` bit 7 for the last | 256² depth atlas + 1920 mask box | s28 rt12-19 256x256 model draws / `a3823aaf` x4; none in kokiri (no local lights) | every frame | C | missing |
 | M27e | — depth reprojection, `f_802a5e20` | `pass_depth_buffer 8065c660`, `[x21+0xc98]` | | | | | C-code | missing |
 | M27f | — wet mask | `pass_wet_mask` | `[x21+0xb80]+0x18 == 1` and `+0x38` bit 0 clear | | | | C-code | missing |
-| M27g | — sun shadow mask (shadow_pre_pass_merge) | (in the block; recorder I) | | 1920 RGBA8 | rt23 `dba8de00` | every frame | I | in (variation 51 / 48) |
+| M27g | — sun shadow mask (shadow_pre_pass_merge) | `pass_deferred_lighting` (+0x7a4 draw, s30 call chain) | | 1920 RGBA8 | rt23 `dba8de00`, FS `ce62c81d` | every frame | C | in (variation 51 / 48) |
 | M27h | — deferred lighting | `pass_deferred_lighting 8066bec0` (`[x21+0xc30]`) | `[x27+0xd08]+0x248` and `0x80662a90-0x80662b00` | lit buffers | rt28 `1a291c2d`, `baa8a431` (13 tex), rt29 `f049ae0c` (14 tex) (I) | every frame | I | missing (the zoo lights in the forward colour pass) |
 | M27i | — fog prepass depth, skin shading, fog half depth | `pass_fog_prepass_depth 8028a7f0`, `pass_skin_shading 8028ca00`, `pass_fog_half_depth 80289590` | | 960 depth, 960 RGBA16F | rt37 `0e5d6287`, rt39 `128f711b` (11 tex) (I) | every frame | I | missing |
 | M27j | — shading-rate image, reduce prepass, fog water | `pass_reduce_prepass 8027a310`, `pass_fog_water 8028b110`, `pass_shading_rate_image` (`[x21+0xc10]`) | | 120x68 R8UI | rt41 `b565bc4f` | every frame | C | missing (VRS: optional) |
 | M27k | — env UBOs, `f_802b9490` (`[x21+0xe48]`) | `ubo_env_block_write` x5 | | | | every frame | C-code | partial (the zoo writes the env block from the palette) |
 | M28 | stage 0xd, DeferredShading | `f_8360daf0` → key 0xe, `f_8360dbe0` | `f_8360daf0` returns true | | | | C-code (U whether on) | missing |
 | M29 | `f_8028c510`; stage 0xf | | | | | | U | |
-| M30 | depth silhouette | key 0x13, 0x14 (via `f_8360dcd0`: 0x21, 0x22) | | | | | C-code | missing |
+| M30 | depth silhouette | key 0x13, 0x14 (`pass_opaque_xlu+0xa44`) (via `f_8360dcd0`: 0x21, 0x22) | | | key 0x14: kokiri 12, dekutree 24 job draws; key 0x13 never called (s30) | every frame | C (0x14); C-code (0x13) | missing |
 | M31 | **opaque colour** | systex 0xf, key 0x15 | always | HDR colour | jobs, EQUAL (s28: 218 draws) | every frame | C | in (foliage first; lighting forward) |
 | M32 | `f_8067acb0` | | `[x21+0x1b60]+0x620` | | | | U | |
 | M33 | NLD rebuild when no prepass | `f_8360d9b0` → `f_8067c9a0` ("NLD", "Depth(Half)", "Adjust", "Water") | the prepass did not run | | | | C-code | n/a |
-| M34 | XluDepthFill, XluSeal | key 0x16 (right after 0x13 / 0x14, before M33); systex 0x12, key 0x17 (after M33) | | | | | C-code | missing |
+| M34 | XluDepthFill, XluSeal | key 0x16 (`pass_opaque_xlu+0xac0`, right after 0x13 / 0x14, before M33); systex 0x12, key 0x17 (`+0xb5c`, after M33) | | | 0x16: 1 draw both; 0x17: kokiri 10, dekutree 1 (s30) | every frame | C | missing |
 | M35 | visualize / pick | `f_83614030`, `f_83614120` | `[x21+0x32f0]` | | | | C-code | out (debug) |
 | M36 | compute list end + submit | `f_80272ae0`, `f_802731c0` | | | | | C | |
 | M37 | **stage 0x10** | `pass_scene_pipeline` B4 | | | | every frame | C | |
@@ -153,24 +155,24 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | M38 | vfx compute (tail) | `gsys_vfx_compute` (x4=1) | | | | every frame | C-code | out |
 | **L** | **step kind 5: `layer_scene_layers`** | | `[view+0x54dc]` bit 0 | | | | | |
 | L1 | half colour | `pass_half_color` (`+6` bit 0, view `+0xa` bit 1) | | 960 colour | rt51 `ba5be890` | every frame | C | partial (a half copy before the first translucent: GUESS placement) |
-| L2 | hook 0 (FullDepthCopy), water | `pass_scene_layers_b 80668370`: keys 0x18 OpaWater, 0x19 XluWater; hook 1 | `+6` bit 0 | | | every frame | C | partial (water drawn with the opaque, after the half copy) |
+| L2 | hook 0 (FullDepthCopy), water | `pass_scene_layers_b 80668370`: keys 0x18 OpaWater, 0x19 XluWater; hook 1 | `+6` bit 0 | | key 0x19 (`pass_scene_layers_b+0x84`): kokiri 5, none in dekutree (s30) | every frame | C | partial (water drawn with the opaque, after the half copy) |
 | L3 | **translucent** | systex 0x14, 0x18, key 0x1a Xlu | `[view+0x4d48]` bit 0 | | | every frame | C | partial (back to front: GUESS) |
 | L4 | hook 2; second half colour | `pass_half_color` | `+5` bit 7 | | | | C-code | missing |
-| L5 | indirect: OpaIndirect, XluIndirect, XluIndirectPtcl | systex 0x15, keys 0x1b, 0x1c, 0x1d | any of `[view+0x4e18/0x4ee8/0x4fb8]` bit 0 | | | | C-code | missing |
+| L5 | indirect: OpaIndirect, XluIndirect, XluIndirectPtcl | systex 0x15, keys 0x1b, 0x1c, 0x1d | any of `[view+0x4e18/0x4ee8/0x4fb8]` bit 0 | | key 0x1d (`layer_scene_layers+0x338`): kokiri 5, dekutree 6 (s30) | every frame | C (0x1d) | missing |
 | L6 | ReducedBuffer/Xlu | `f_8027f2b0`: systex 0x16, key 0x1e; `f_8360def0`: systex 0x17, key 0x1f | | 480x270 | | | C-code | missing |
 | L7 | shadow mask temp | `f_83626e70` (`pass_shadow_mask_temp_draw`) | `[x20+0xd00]`, `[+0xae8]+0x840 == 1`, `+0x5d0` bit 0 | | | | C-code | missing |
 | **P** | **step kind 7: `layer_post_effects`** | | `54dc` bit 0 | | | | | |
 | P1 | hook 0; `f_8027f4c0`; hook 2 | | | | | | U | |
 | P2 | radial blur | `f_8361b770`, `f_8361aee0` / `f_8361b1a0` ("radial_blur_HalfBuffer"), `f_8361b890` (`[x22+0x1af8]`) | `[x22+0x1aa0]+0x860 == 1` | | | | C-code | missing |
 | P3 | vfx draw method 7 | `f_8027c330(…, 7)` | `[x24+0x13ec]` bit 7 and the draw-method mask 0x80 | | rt58 particles (I) | every frame | C | out |
-| P4 | hook 1; depth analysis, DOF | (U: the recorder between hook 1 and `pass_bloom_stage`) | | | `0ba2f076`, `53fcaee4`; `0f72307d`, rt56 `fde3faeb` | every frame | I | in (DOF mip, final) |
-| P5 | fog TYPE 3 | U | | | rt57 `1371acdc` | every frame | I | missing |
+| P4 | hook 1; depth analysis, DOF | `f_8067e030` < `pass_vrs_bilateral` (`0ba2f076`, `53fcaee4`); `pass_dof` < `pass_dof_stage` (s30 call chains) | | | `0ba2f076`, `53fcaee4`; `0f72307d`, rt56 `fde3faeb` | every frame | C | in (DOF mip, final) |
+| P5 | fog TYPE 3 | `f_802a54e0` < `pass_vrs_bilateral+0x404` (s30) | | | rt57 `1371acdc` | every frame | C | missing |
 | P6 | vfx draw method 9, `f_8025d950` | `f_8027c330(…, 9)` | `[x25+0x13ed]` bit 1 | | | | C | out |
 | P7 | visualize | `f_8027e440` | `[x22+0x32f0]` | | | | C-code | out (debug) |
 | P8 | `f_8027f950`, `f_80273120` | | | | | | U | |
 | P9 | motion blur | `f_83579320`, `f_8357aa80` (`pass_motion_blur`) | `[x22+0x19f0]+0x920 == 1` | aglMotionBlur::tmp_tex | | | C-code | missing |
 | P10 | **bloom** | `pass_bloom_stage 8027e6c0`, `f_8027f3a0` | `[sp+0xc]` bit 5 | | `3d60e929`, `0ec6887a`, `90fcf91a`, `3fd7fda7`, `327d63b5`; rt60-75 | every frame | C | in |
-| P11 | hook 3; depth grid compute | `f_8067e030` | | | | | C-code | missing |
+| P11 | hook 3; depth grid compute | `f_8067e030` (s30: called from `pass_vrs_bilateral`, see P4) | | | | | C-code | missing |
 | P12 | XLU z-prepass | systex 0x1b, `f_80680b80` (`pass_xlu_zprepass`) | `+0x504 == 1` | | | | C-code | missing |
 | P13 | **tonemap** | U (in the post step, after bloom) | | | rt77 `e3e07e0e` | every frame | I | in |
 | P14 | `f_835a5a20`, `f_8360c0a0`, `f_834c2000`, `f_8360de60` (half colour) | | `[x22+0x2f08]+0x5e0`, `+0x560` and 54d9 bit 6, `[x22+0x1aa0]+0x7a0` | | | | U | missing |
@@ -205,17 +207,47 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 - worker list: rt1/rt2 80x45 `02887b95`, `0777e778` x78 (dekutree); `138596a0`; `7984161d` 504x1x1.
 - main list: rt22 `92d275bc` (sky_postfx_sky: the recorder is U), rt24-26 960x540, rt27, rt31-33 480x270, rt55
   `65ecafe5`; the 64x64 / 64x16 compute set in #239 (assigned to M7d by order only).
-- kokiri: 8 k2 480x270 depth draws (program `365b92d206544e3f`) at the list start (an occlusion depth by size, I).
-- The recorders of tonemap, DOF, fog TYPE 3 and the depth analysis inside `layer_post_effects` (P4, P5, P13): the
-  groups are named by program but the call inside the step is not traced.
+- (settled in 2.1: the 480x270 depth draws are M3's depth probes; the DOF, depth analysis and fog TYPE 3 recorders
+  are P4 / P5.) The tonemap's recorder (P13) is still U.
 
 **Code entries not in the captures** (condition off): the reflection path (`[x21+0x30f8] == 0`), the snapshot (54dc
 bit 2), soft-edge depth (`[+8]+0x620`), sun-shadow modes 0 and 1 (Kokiri runs mode 2), the cascades in s28 (indoors),
 local shadows in kokiri (no local lights), motion blur (`+0x920`), radial blur (`+0x860`), the wet mask, the
 visualize / pick debug passes (`[x21+0x32f0] == 0`), DeferredShading (key 0xe, `f_8360daf0`), the indirect layers
 (the `+0x4e18/0x4ee8/0x4fb8` bits), and the reflection keys 7-0xa, 0x10-0x12. Which of the conditional passes run in
-a given scene is settled by a drawlog with the pass key per job, which the current drawlog does not carry: a
-`debug.drawlog` that logs `render_job_record`'s x3 would map every job draw to its key.
+a given scene is settled by the pass-key drawlog below.
+
+### 2.1 The pass-key captures (slice 30)
+
+`debug.drawlog` now logs, on every job draw and dispatch, ` key <x3>` (`render_job_record`'s x3: the pass-key pointer
+= the pipeline + 0x3830 + index · 0xd0) and ` bt <x30> <return addresses up the x29 chain>` (the guest call chain,
+`MkwVkHost::guest_frames`, `runtime/nvn_native.c nvn_guest_frames`), and on each job call a `direct: drawlog job call
+key .. draws .. rt ..` line (`renderer/vk_pass.cpp pass_call`). The index comes from the `pass_job_caller` call site's
+`mov w2, #imm`. Runs `work/oot/runs/s30_kokiri_keys`, `s30_dekutree_keys` (present 1500); one pipeline owner in both.
+
+| key | call site | kokiri draws | dekutree draws |
+|---|---|---|---|
+| 5 ZPrePass | `pass_opaque+0x60` | 535 | 219 |
+| 6 ZPrePass/Blend | `pass_opaque+0x140` | 12 | 24 |
+| 1-3 cascades | `pass_sun_shadow_cascade_caller+0xa8` < `pass_sun_shadow+0x160` | 1600² x3 | none |
+| 0x15 Opa | `pass_opaque_xlu+0x948` | 531 | 201 |
+| 0x14 AfterDepthSilhouette | `pass_opaque_xlu+0xa44` | 12 | 24 |
+| 0x16 XluDepthFill | `pass_opaque_xlu+0xac0` | 1 | 1 |
+| 0x17 XluSeal | `pass_opaque_xlu+0xb5c` | 10 | 1 |
+| 0x19 XluWater | `pass_scene_layers_b+0x84` | 5 | none |
+| 0x1a Xlu | `layer_scene_layers+0x1bc` | 48 | called, 0 draws |
+| 0x1d XluIndirectPtcl | `layer_scene_layers+0x338` | 5 | 6 |
+
+Key 0x13 is never called. Main 3D list order seen (both scenes; recorders from the call chains): depth probes (M3),
+`f_8027b1b0` 512² (M6), vfx compute, `pass_mip_chain_compute` (M7b), `pass_env_cube_compute` (M7c),
+`cull_gpu_dispatch` (M7d), `f_802adf20` (M7e), vfx compute, `pass_compute_12x1`, `job_occlusion_grid_dispatch`, keys
+5 and 6, `f_80660190` (stage 8), the NLD chain and grid gather (M19), `pass_ssao_chain` (M20), `pass_closest_surface`
+(M21, kokiri), the cascades, froxel fog, exposure sums, light visibility, `pass_local_shadow` (kokiri 1024² x18 and a
+1920 draw; dekutree 4 x 256²), `f_802a5e20`, `pass_wet_mask`, `pass_deferred_lighting` (the mask merge at +0x7a4),
+fog prepass depth, skin shading, fog half depth, fog water, `f_802a81e0` (VRS 120x68), keys 0x15, 0x14, 0x16, 0x17,
+`pass_scene_dispatch`, the fog composite `f_802a7380`, the 480x270 occlusion draws (`f_802ab030`, `f_80684b20`), then
+step 5 (`pass_half_color`, 0x19, 0x1a, `pass_half_color`, 0x1d), step 7, step 9 (`pass_copy_aa` < `pass_smaa` <
+`pass_aa`, `smaa_ndsr_blend_dispatch`).
 
 ## 3. Missing, in frame order
 
@@ -229,8 +261,6 @@ a given scene is settled by a drawlog with the pass key per job, which the curre
 | M7e | sky / atmosphere compute | sky | M |
 | M14 | soft-edge depth, ZPrePass/Blend | prepass | S |
 | M18 | exposure dispatch | exposure sums (M27b) | S |
-| M19 | linear depth grid (replace the stand-in; half and quarter) | prepass | S |
-| M20 | SSAO, screen-space shadow (#243) | M19 | M |
 | M21 | closest surface | M19 | S |
 | M23, M25 | volume mask, AO bilateral | M20 | S |
 | M27b | light visibility, exposure sums | light lists | M |
@@ -254,9 +284,11 @@ a given scene is settled by a drawlog with the pass key per job, which the curre
 ## 4. Untraced
 
 - The layer step order and which agl::lyr layer is which (data at init; engine-layers.md 6.2 gives the probe).
-- The recorders of tonemap, DOF, depth analysis and fog TYPE 3 inside `layer_post_effects` (between hook 1 and
-  `pass_bloom_stage`; I by program).
+- The tonemap's recorder inside `layer_post_effects` (P13). The 512² draw M6 matched by order (`f_8027b1b0`, vfx).
+- The writer of the SSAO Detect block (`ssao_compute_detect` u0, the object `[x21+0xc28]` itself, bound by
+  `pass_ssao_chain`): its values are `gsys/ModelSceneShadowParam` `SSAO` fields (shadows.md 4a), the packing function U.
+- The condition of the closest-surface pass (M21: kokiri only).
 - `f_80278650`, `f_80656e30`, `f_836189c0`, `f_8028c510`, `f_8067acb0`, `f_8027f950`, `f_80273120`, `f_8027aa60`;
   keys 7-0xa, 0xf, 0x21, 0x22.
-- The worker list's 80x45 pair and `138596a0` / `7984161d`; rt22-27, rt31-33, rt55 of the main list.
-- The condition that kept the cube capture out of s28_dekutree.
+- The worker list's 80x45 pair's condition; rt22-27, rt31-33, rt55 of the main list. (`138596a0` / `7984161d`:
+  `f_80295f30` < `pass_compute_242` < `layer_decals_static_shadow`, s30.)

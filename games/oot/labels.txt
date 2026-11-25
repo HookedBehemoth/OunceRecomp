@@ -1453,3 +1453,8 @@
 80270b10 pass_aa                          # docs/graphics/frame-passes.md A1: layer_step_kind9: pass_smaa + pass_aa_color
 83626e70 pass_shadow_mask_temp_draw       # docs/graphics/frame-passes.md L7: layer_scene_layers: pass_shadow_mask_temp + its draw
 8048d2f0 map_frame_hook                   # docs/graphics/frame-passes.md M2: stage 0: "HyruleField_Adult", "KakarikoVillage" branches # ?
+802a0590 pass_ssao_chain                  # docs/graphics/frame-passes.md M20: stage 9's SSAO recorder (gate [x0+0x1e8] == 1): ssao_compute_detect then the gaussian V/H loop; u1 = ubo_ring_16mb {w, h, 1/w, 1/h}, detect's u0 the object itself
+8067a5f0 pass_nld_levels                  # docs/graphics/frame-passes.md M19: pass_nld_chain, "Nld(Full)" pass_linear_depth (mode 2, flags bit 0), then f_8067a850 for the half / quarter levels
+8067a850 pass_nld_level                   # docs/graphics/frame-passes.md M19: one reduced linear-depth level (x5 0 half, 1 quarter) via pass_half_nld_max; ? the flag bits that pick it
+802a54e0 pass_fog_type3                   # docs/graphics/frame-passes.md P5: fog TYPE 3 (prog 1371acdc), called from pass_vrs_bilateral+0x404; ? from the s30 call chain
+802adf20 pass_compute_seven               # docs/graphics/frame-passes.md M7e: seven compute dispatches in #239 (6f2a263d .. 35de103a); ? purpose

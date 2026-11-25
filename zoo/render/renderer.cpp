@@ -11,7 +11,6 @@
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "layouts.h"
-#include "nld_spv.h"
 #include "task_prep_spv.h"
 #include "tonemap_spv.h"
 
@@ -558,9 +557,23 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         ci.format = VK_FORMAT_D16_UNORM, ci.extent = {SunShadow::kSize, SunShadow::kSize, 1}, ci.arrayLayers = SunShadow::kCascades;
         ci.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         bool ok = dev.make_image(ci, cascade_);
-        ci.format = VK_FORMAT_R32_SFLOAT, ci.extent = {t.width, t.height, 1}, ci.arrayLayers = 1;
+        // (the linear depth chain's targets (frame-passes.md M19): the game's 1920, 960 and 480 R32F, and the D32F depths of
+        // the half and quarter passes (NVN 0x34, s30 capture #3579))
+        const uint32_t hw = std::max(1u, t.width / 2), hh = std::max(1u, t.height / 2), qw = std::max(1u, t.width / 4), qh = std::max(1u, t.height / 4);
+        ci.format = VK_FORMAT_R32_SFLOAT, ci.arrayLayers = 1;
+        ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        ci.extent = {t.width, t.height, 1}, ok = ok && dev.make_image(ci, nld_);
+        ci.extent = {hw, hh, 1}, ok = ok && dev.make_image(ci, nld_half_);
+        ci.extent = {qw, qh, 1}, ok = ok && dev.make_image(ci, nld_quarter_);
+        ci.format = VK_FORMAT_D32_SFLOAT;
+        ci.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        ci.extent = {hw, hh, 1}, ok = ok && dev.make_image(ci, depth_half_);
+        ci.extent = {qw, qh, 1}, ok = ok && dev.make_image(ci, depth_quarter_);
+        // (SSAO's three images: 960x540 R8 (NVN 0x1), storage and sampled)
+        ci.format = VK_FORMAT_R8_UNORM, ci.extent = {hw, hh, 1};
         ci.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        ok = ok && dev.make_image(ci, nld_);
+        for (Image& im : ssao_) ok = ok && dev.make_image(ci, im);
+        ci.extent = {t.width, t.height, 1};
         ci.format = VK_FORMAT_R8G8B8A8_UNORM;
         ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         ok = ok && dev.make_image(ci, mask_);
@@ -573,20 +586,38 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         }
         dv.image = mask_.image, dv.format = VK_FORMAT_R8G8B8A8_UNORM, dv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         if (vkCreateImageView(dev.device, &dv, nullptr, &mask_view_) != VK_SUCCESS) return error = "the mask view", false;
+        dv.format = VK_FORMAT_R32_SFLOAT;
+        for (auto [im, v] : {std::pair{&nld_, &nld_view_}, {&nld_half_, &nld_half_view_}, {&nld_quarter_, &nld_quarter_view_}})
+            if (dv.image = im->image; vkCreateImageView(dev.device, &dv, nullptr, v) != VK_SUCCESS) return error = "the linear depth views", false;
+        dv.format = VK_FORMAT_D32_SFLOAT, dv.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+        for (auto [im, v] : {std::pair{&depth_half_, &depth_half_view_}, {&depth_quarter_, &depth_quarter_view_}})
+            if (dv.image = im->image; vkCreateImageView(dev.device, &dv, nullptr, v) != VK_SUCCESS) return error = "the linear depth's depth views", false;
         cascade_id_ = pool_.add_image(cascade_.image, VK_FORMAT_D16_UNORM, SunShadow::kCascades, 1, {}, false);
         nld_id_ = pool_.add_image(nld_.image, VK_FORMAT_R32_SFLOAT, 1, 1, {}, false);
-        nld_img_ = pool_.add_storage_image(nld_.image, VK_FORMAT_R32_SFLOAT);
+        nld_half_id_ = pool_.add_image(nld_half_.image, VK_FORMAT_R32_SFLOAT, 1, 1, {}, false);
+        nld_quarter_id_ = pool_.add_image(nld_quarter_.image, VK_FORMAT_R32_SFLOAT, 1, 1, {}, false);
+        depth_half_id_ = pool_.add_image(depth_half_.image, VK_FORMAT_D32_SFLOAT, 1, 1, {}, false);
         mask_id_ = pool_.add_image(mask_.image, VK_FORMAT_R8G8B8A8_UNORM, 1, 1, {}, false);
-        if (cascade_id_ < 0 || nld_id_ < 0 || nld_img_ < 0 || mask_id_ < 0) return error = "the shadow targets' ids", false;
+        for (int i = 0; i < 3; i++)
+            ssao_tex_[i] = pool_.add_image(ssao_[i].image, VK_FORMAT_R8_UNORM, 1, 1, {}, false), ssao_img_[i] = pool_.add_storage_image(ssao_[i].image, VK_FORMAT_R8_UNORM);
+        if (cascade_id_ < 0 || nld_id_ < 0 || nld_half_id_ < 0 || nld_quarter_id_ < 0 || depth_half_id_ < 0 || mask_id_ < 0 ||
+            *std::min_element(ssao_tex_, ssao_tex_ + 3) < 0 || *std::min_element(ssao_img_, ssao_img_ + 3) < 0)
+            return error = "the shadow targets' ids", false;
         dev.run([&](VkCommandBuffer cb) {
             barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
                     VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
             const VkClearDepthStencilValue one{1.0f, 0};
             const VkImageSubresourceRange dr{VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, SunShadow::kCascades};
             vkCmdClearDepthStencilImage(cb, cascade_.image, VK_IMAGE_LAYOUT_GENERAL, &one, 1, &dr);
+            const VkImageSubresourceRange d1{VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+            for (VkImage im : {depth_half_.image, depth_quarter_.image}) {
+                barrier(cb, im, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                vkCmdClearDepthStencilImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &one, 1, &d1);
+            }
             const VkClearColorValue white{{1, 1, 1, 1}};
             const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            for (VkImage im : {nld_.image, mask_.image}) {
+            for (VkImage im : {nld_.image, nld_half_.image, nld_quarter_.image, mask_.image, ssao_[0].image, ssao_[1].image, ssao_[2].image}) {
                 barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
                         VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
                 vkCmdClearColorImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &white, 1, &r);
@@ -609,8 +640,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         VkShaderCreateInfoEXT sci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
         pool_.shader_layout(sci);
         sci.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-        sci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT, sci.codeSize = sizeof nld_spv, sci.pCode = nld_spv, sci.pName = "main";
-        if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &nld_shader_) != VK_SUCCESS) return error = "the linear depth pass", false;
+        sci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT, sci.pName = "main";
         if (dev.caps.mesh) {   // (the foliage's task prep step; push constants only)
             sci.codeSize = sizeof task_prep_spv, sci.pCode = task_prep_spv;
             if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &task_prep_) != VK_SUCCESS) return error = "the task prep step", false;
@@ -722,7 +752,14 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
          0xe520b2b15e5a17faull, &shadow_merge_},
         // (with the static depth shadow: Kokiri's variation 51 (STATIC_DEPTH_SHADOW_TYPE 1), the same VS; shadows.md 6b)
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 51, 51, 0xb25d5396e4398b0bull,
-         0xce62c81dd5a4d9b0ull, &shadow_merge_static_}};
+         0xce62c81dd5a4d9b0ull, &shadow_merge_static_},
+        // (the linear depth chain, shadows.md 3a / frame-passes.md M19: full (16), half (209), quarter (216), one VS)
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "depth_buffer_ex_to_linear_full", 16, 16, 0x9cee381e3b5276cfull,
+         0x4fbcb227cf342a6cull, &nld_full_},
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "depth_buffer_ex_to_linear_half_quat", 209, 209,
+         0x9cee381e3b5276cfull, 0x954261b81af3be1eull, &nld_half_prog_},
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "depth_buffer_ex_to_linear_half_quat", 216, 216,
+         0x9cee381e3b5276cfull, 0xae33128f159f4a4dull, &nld_quarter_prog_}};
     const uint8_t float_targets[8] = {};
     for (const Want& w : wants) {
         const Sharcb* a = assets.sharcb(w.sarc, w.archive, error);
@@ -740,6 +777,7 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         if (!translate_program(*dev_, pool_, vs, fs, float_targets, *w.out, error)) return error = std::string(w.program) + ": " + error, false;
     }
     if (!load_smaa(assets, error)) return false;
+    if (!load_ssao(assets, error)) return false;
     std::string why;
     if (fog_ready_ && !load_fog(assets, why)) fog_ready_ = false, fog_why_ = why;
     return true;
@@ -794,6 +832,47 @@ bool Renderer::load_fog(Assets& assets, std::string& error) {
     if (stage_key(vs) != 0xa91f8e8c326846c0ull || stage_key(fs) != 0x2407c9a14d62a1d6ull) return error = "fog_pre_pass 2: not the frame's stage keys", false;
     const uint8_t float_targets[8] = {};
     if (!translate_program(*dev_, pool_, vs, fs, float_targets, fog_composite_, error)) return error = "fog_pre_pass 2: " + error, false;
+    return true;
+}
+
+bool Renderer::load_ssao(Assets& assets, std::string& error) {
+    // (shadows.md 4a: AglShader's ssao_compute_detect variation 1 (USE_LINEAR_DEPTH 1, USE_MIP_DEPTH 0, USE_FALLOFF 0) and
+    // ssao_compute_gaussian 0 (vertical) / 1 (horizontal); code keys and local sizes checked, then the slots each binds:
+    // detect u0 Detect, u1 Dynamic, t0 (c0+0x30) the half linear depth, i0 (c0+0x38); the blurs u0 Dynamic, t0 (c0+0x20), i0)
+    const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", error);
+    if (!a) return false;
+    struct Want {
+        const char* program;
+        uint32_t variation;
+        uint64_t key;
+        uint32_t local[3];
+        uint32_t ubo;
+        ComputeProgram* out;
+    };
+    const Want wants[] = {{"ssao_compute_detect", 1, 0x171c34b219c9c1a5ull, {16, 32, 1}, 2, &ssao_detect_},
+                          {"ssao_compute_gaussian", 0, 0xde8569e5db7cab73ull, {8, 16, 1}, 1, &ssao_blur_[0]},
+                          {"ssao_compute_gaussian", 1, 0xbf75a6300919b337ull, {16, 8, 1}, 1, &ssao_blur_[1]}};
+    for (const Want& w : wants) {
+        const Sharcb::ProgramEntry* pe = a->program(w.program);
+        StageBinary sb;
+        if (!pe || !a->stage(*pe, w.variation, 3, sb)) return error = std::string("AglShader.sharcb: no ") + w.program + " " + std::to_string(w.variation), false;
+        sb.nvn_stage = 5;
+        if (stage_key(sb) != w.key) {
+            char b[160];
+            std::snprintf(b, sizeof b, "%s %u: code key %016llx, not %016llx", w.program, w.variation, (unsigned long long)stage_key(sb), (unsigned long long)w.key);
+            return error = b, false;
+        }
+        ComputeProgram& p = *w.out;
+        if (!translate_compute(*dev_, pool_, sb, p, error)) return error = std::string(w.program) + ": " + error, false;
+        if (p.local[0] != w.local[0] || p.local[1] != w.local[1] || p.local[2] != w.local[2] || p.ubo != w.ubo || p.ssbo != 0 || p.tex != 1 || p.img != 1 ||
+            p.push != 0) {
+            char b[200];
+            std::snprintf(b, sizeof b, "%s %u: local %ux%ux%u, ubo %u ssbo %u tex %u img %u push %u: not the layout shadows.md 4a gives", w.program, w.variation,
+                          p.local[0], p.local[1], p.local[2], p.ubo, p.ssbo, p.tex, p.img, p.push);
+            return error = b, false;
+        }
+    }
+    ssao_ready_ = true;
     return true;
 }
 
@@ -915,13 +994,18 @@ void Renderer::destroy() {
     destroy_program(*dev_, fog_composite_);
     for (int i = 0; i < kFogVolumes; i++) pool_.remove_image(fog_vol_id_[i]), dev_->free_image(fog_vol_[i]);
     pool_.remove_image(fog_src_id_), dev_->free_image(fog_src_);
-    for (int id : {cascade_id_, nld_id_, nld_img_, mask_id_})
+    for (int id : {cascade_id_, nld_id_, nld_half_id_, nld_quarter_id_, depth_half_id_, mask_id_, ssao_tex_[0], ssao_tex_[1], ssao_tex_[2], ssao_img_[0],
+                   ssao_img_[1], ssao_img_[2]})
         if (id >= 0) pool_.remove_image(id);
+    for (VkImageView v : {nld_view_, nld_half_view_, nld_quarter_view_, depth_half_view_, depth_quarter_view_})
+        if (v) vkDestroyImageView(dev_->device, v, nullptr);
+    for (Program* p : {&nld_full_, &nld_half_prog_, &nld_quarter_prog_}) destroy_program(*dev_, *p);
+    destroy_compute(*dev_, ssao_detect_);
+    for (ComputeProgram& p : ssao_blur_) destroy_compute(*dev_, p);
     for (VkImageView v : cascade_view_)
         if (v) vkDestroyImageView(dev_->device, v, nullptr);
     if (mask_view_) vkDestroyImageView(dev_->device, mask_view_, nullptr);
-    for (Image* im : {&cascade_, &nld_, &mask_}) dev_->free_image(*im);
-    if (nld_shader_) dev_->vkDestroyShaderEXT(dev_->device, nld_shader_, nullptr);
+    for (Image* im : {&cascade_, &nld_, &nld_half_, &nld_quarter_, &depth_half_, &depth_quarter_, &mask_, &ssao_[0], &ssao_[1], &ssao_[2]}) dev_->free_image(*im);
     if (task_prep_) dev_->vkDestroyShaderEXT(dev_->device, task_prep_, nullptr), task_prep_ = VK_NULL_HANDLE;
     for (ComputeProgram& p : smaa_) destroy_compute(*dev_, p);
     for (int id : {smaa_edges_img_, smaa_edges_tex_, smaa_weights_img_, smaa_weights_tex_, smaa_out_img_, smaa_out_tex_, smaa_area_tex_})
@@ -1101,7 +1185,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // (the sun's shadow passes before the colour pass, shadows.md 2: when the scene gives a shadow and the mask program
     // is loaded)
     const SunShadow* sun = scene.sun_shadow();
-    const bool shadow = sun && shadow_merge_.vs.object && nld_shader_;
+    const bool shadow = sun && shadow_merge_.vs.object && nld_full_.vs.object;
     // (the static depth shadow (shadows.md 6b), with the sun's: its maps made on first use and drawn, in a submission of
     // their own before the frame, whenever the StaticShadow differs from the one they hold)
     const StaticShadow* stat = shadow && shadow_merge_static_.vs.object ? scene.static_shadow() : nullptr;
@@ -1503,36 +1587,192 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (!static_layer && !arena.full) draw_foliage(k == 0 ? 2 : 1, layer);
             vkCmdEndRendering(cb);
         };
-        // (the linear depth of depth_ (in GENERAL) into nld_: the stand-in shaders/nld.comp, from the projection's z and w rows
-        // and m1's near / range; read by the fragment and compute stages after)
-        auto nld_pass = [&]() {
-            barrier(cb, nld_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        // (M19, frame-passes.md / shadows.md 3a: the linear depth chain after the prepass, as pass_linear_depth_grid 0x8067d7a0
+        // records it (f_8067c9a0 → f_8067a5f0): "Nld(Full)" (pass_linear_depth, mode 2, when flags [x23+4] bit 0;
+        // 0x8067a710), then f_8067a850 (0x8067a760 / 0x8067a7e4 / 0x8067a80c) → pass_half_nld_max: the half NLD and depth
+        // from the scene depth, the quarter's from the half depth. Fullscreen draws of agl_common's programs, VS
+        // 9cee381e (slot 0 the target, slot 1 the source: its size), FS slot 0 the source depth; FS c3 the
+        // AglDepthBufferExView block; the half and quarter write depth too (compare ALWAYS, write on: s30 dop 7). The quarter
+        // also writes its storage s0, the 0x5b40-byte work buffer the grid gather reads (CPU occlusion only: no consumer here,
+        // a zeroed bounded buffer each frame). depth_ is in GENERAL here)
+        bool nld_done = false;
+        auto nld_chain = [&]() {
+            if (!nld_full_.vs.object || !nld_half_prog_.vs.object || !nld_quarter_prog_.vs.object || arena.full) return;
+            UniformBlock cb3;
+            cb3.name = "gsys_context";
+            std::vector<uint8_t> c3(scene.block_size(cb3), 0);
+            scene.block(cb3, fc, DrawContext{}, c3);
+            namespace ctx = layout::context;
+            // (AglDepthBufferExView, 0x3c0 bytes (shadows.md 3a, the s30 capture's 0x124c30000): +0 m22 (byte-identical),
+            // +0x240 the view 3x4 (m22 +0x40), +0x270 the projection (m22 +0xa0), +0x2e0 / +0x2f0 the full and half sizes,
+            // +0x300 mOcclusionDivideNum (u32 32, 18, then 1/32, 1/18: as captured; its writer is U), which the quarter
+            // reads. The rest (the reprojection +0x2b0, the smaller levels) no program here reads: zeros)
+            std::vector<uint8_t> view(0x3c0, 0);
+            if (ctx::frustum_depth + 0x240 <= c3.size()) {
+                std::memcpy(view.data(), c3.data() + ctx::frustum_depth, 0x240);
+                std::memcpy(view.data() + 0x240, c3.data() + ctx::frustum_depth + 0x40, 0x30);
+                std::memcpy(view.data() + 0x270, c3.data() + ctx::frustum_depth + 0xa0, 0x40);
+            }
+            const uint32_t hw = std::max(1u, t_.width / 2), hh = std::max(1u, t_.height / 2), qw = std::max(1u, t_.width / 4), qh = std::max(1u, t_.height / 4);
             {
-                UniformBlock cb3;
-                cb3.name = "gsys_context";
-                std::vector<uint8_t> c3(scene.block_size(cb3), 0);
-                scene.block(cb3, fc, DrawContext{}, c3);
-                auto f = [&](uint32_t off) {
-                    float v = 0;
-                    if (off + 4 <= c3.size()) std::memcpy(&v, c3.data() + off, 4);
-                    return v;
-                };
-                namespace ctx = layout::context;
-                const uint32_t P = ctx::matrices__proj;
-                struct {
-                    float p22, p23, p32, p33, near, range;
-                    uint32_t src, dst, width, height;
-                } np{f(P + 40), f(P + 44), f(P + 56), f(P + 60), f(ctx::depth_params__near), f(ctx::depth_params__far_minus_near),
-                     (uint32_t)depth_id_, (uint32_t)nld_img_, t_.width, t_.height};
+                const float sz[8] = {(float)t_.width, (float)t_.height, 1.0f / t_.width, 1.0f / t_.height, (float)hw, (float)hh, 1.0f / hw, 1.0f / hh};
+                std::memcpy(view.data() + 0x2e0, sz, sizeof sz);
+                const uint32_t dn[2] = {32, 18};
+                const float inv[2] = {1 / 32.0f, 1 / 18.0f};
+                std::memcpy(view.data() + 0x300, dn, 8), std::memcpy(view.data() + 0x308, inv, 8);
+            }
+            StageBinding::Storage work;
+            work.bytes.assign(0x5b40, 0);
+            {
+                const Arena::A w = arena.alloc(work.bytes.size());   // (zeroed; its own allocation: the quarter writes it)
+                work.guest = w.guest, work.placed = true;
+            }
+            if (arena.full) return;
+            const uint32_t near_s = (uint32_t)nearest_sampler_;
+            struct Pass {
+                const Program* p;
+                VkImage color, depth;
+                VkImageView color_view, depth_view;
+                uint32_t w, h;
+                int out_id, src_id;
+            };
+            const Pass passes[3] = {{&nld_full_, nld_.image, VK_NULL_HANDLE, nld_view_, VK_NULL_HANDLE, t_.width, t_.height, nld_id_, depth_id_},
+                                    {&nld_half_prog_, nld_half_.image, depth_half_.image, nld_half_view_, depth_half_view_, hw, hh, nld_half_id_, depth_id_},
+                                    {&nld_quarter_prog_, nld_quarter_.image, depth_quarter_.image, nld_quarter_view_, depth_quarter_view_, qw, qh, nld_quarter_id_,
+                                     depth_half_id_}};
+            for (int k = 0; k < 3 && !arena.full; k++) {
+                const Pass& P = passes[k];
+                barrier(cb, P.color, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                if (P.depth)
+                    barrier(cb, P.depth, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                            VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+                VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                ca.imageView = P.color_view, ca.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                da.imageView = P.depth_view, da.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                da.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                ri.renderArea = {{0, 0}, {P.w, P.h}};
+                ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca;
+                if (P.depth) ri.pDepthAttachment = &da;
+                vkCmdBeginRendering(cb, &ri);
+                pool_.bind(cb);
+                fixed_state(cb, dev, P.w, P.h);
+                if (P.depth) vkCmdSetDepthTestEnable(cb, VK_TRUE), vkCmdSetDepthWriteEnable(cb, VK_TRUE), vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_ALWAYS);
+                const VkColorComponentFlags all_c = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &all_c);
+                StageBinding sb[2];
+                sb[0].textures = {{0, Pool::handle(P.out_id, near_s)}, {1, Pool::handle(P.src_id, near_s)}};
+                sb[1].textures = {{0, Pool::handle(P.src_id, near_s)}};
+                sb[1].blocks.emplace_back(3, view);
+                if (k == 2) sb[1].storage.emplace_back(0, &work);
+                VertexFetch qf[16];
+                quad_fetch(qf);
+                uint8_t push[kPushBytes] = {};
+                bind_banks(arena, zero.addr, pool_.window_table(), *P.p, sb, push);
+                if (!arena.full) {
+                    vertex_input_and_program(cb, dev, *P.p, qf, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                    pool_.push(cb, push, kPushBytes);
+                    vkCmdDraw(cb, 6, 1, 0, 0);
+                }
+                vkCmdEndRendering(cb);
+                barrier(cb, P.color, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                if (P.depth)
+                    barrier(cb, P.depth, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                            VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            }
+            nld_done = !arena.full;
+        };
+        // (M20, frame-passes.md / shadows.md 4a: stage 9's pass_ssao_chain 0x802a0590, when the SSAO object's +0x1e8 is 1
+        // (here: the scene's SSAO param on, SceneInputs::ssao): ssao_compute_detect over the half linear depth into
+        // ssao_[0], then ssao_compute_gaussian V, H, V, H ping-ponging ssao_[0] / ssao_[1], the last into ssao_[2] (the s30
+        // capture's #3584, #3585, #3583). u1 Dynamic {960, 540, 1/960, 1/540} (ubo_ring_16mb at 0x802a0634, the half target's
+        // size); detect's u0 Detect (0x2c0, the SSAO object itself, ubo_object_bind_uniform(x0 = the object)): the SSAO
+        // param fields (shadows.md 4a: AlchemyRadius r and 1/r², AlchemyMaxRadius, AlchemyBias, cSpiralTurns 9·2π (U: no
+        // param), AlchemyDetectionIntensity, AlchemyDensity, AlchemySamplePairNum and its inverse, ScalableMipBias,
+        // ScalableNumMipDepth, AoFar, ScalablePowerExponent; the name / value match is I, the packing function U), m22 at
+        // 0x40, (-a t, -t) at 0x280, (0, 0) at 0x288. The blur pairs: BlurNum (2 in both captures' files and 2 pairs in both
+        // captures; the loop's bound in pass_ssao_chain is I))
+        auto ssao_chain = [&]() {
+            ssao_frame_ = false;
+            const SceneInputs::Ssao* sp = scene.ssao_params();
+            if (!ssao_ready_ || !sp || !sp->on || !nld_done || arena.full) return;
+            const SceneInputs::Ssao& S = *sp;
+            UniformBlock cb3;
+            cb3.name = "gsys_context";
+            std::vector<uint8_t> c3(scene.block_size(cb3), 0);
+            scene.block(cb3, fc, DrawContext{}, c3);
+            namespace ctx = layout::context;
+            const uint32_t hw = std::max(1u, t_.width / 2), hh = std::max(1u, t_.height / 2);
+            std::vector<uint8_t> detect(0x2c0, 0), dyn(0x100, 0);
+            {
+                const float d0[12] = {S.radius, 1 / (S.radius * S.radius), S.max_radius, S.bias, 9 * 6.28318530718f, S.detect_intensity, S.density, 0,
+                                      1.0f / S.sample_pairs, (float)S.mip_bias, (float)S.num_mip_depth, S.ao_far};
+                std::memcpy(detect.data(), d0, sizeof d0);
+                std::memcpy(detect.data() + 0x1c, &S.sample_pairs, 4);
+                std::memcpy(detect.data() + 0x30, &S.power_exponent, 4);
+                float at = 0, tt = 0;
+                if (ctx::frustum_depth + 0x240 <= c3.size()) {
+                    std::memcpy(detect.data() + 0x40, c3.data() + ctx::frustum_depth, 0x240);
+                    std::memcpy(&at, c3.data() + ctx::frustum_depth + 0x30, 4), std::memcpy(&tt, c3.data() + ctx::frustum_depth + 0x34, 4);
+                }
+                const float sc[4] = {-at, -tt, 0, 0};
+                std::memcpy(detect.data() + 0x280, sc, sizeof sc);
+                const float dy[4] = {(float)hw, (float)hh, 1.0f / hw, 1.0f / hh};
+                std::memcpy(dyn.data(), dy, sizeof dy);
+            }
+            constexpr uint32_t kUbo = 0x10000;
+            auto place = [&](const std::vector<uint8_t>& bytes) {
+                Arena::A a = arena.alloc(kUbo);
+                std::memcpy(a.map, bytes.data(), bytes.size());
+                return a;
+            };
+            const Arena::A ad = place(detect), ay = place(dyn);
+            if (arena.full) return;
+            auto U = [&](uint32_t slot, const Arena::A& a, size_t size) { return ComputeBinding::Ubo{slot, a.guest, (uint32_t)size, a.addr, kUbo}; };
+            const uint32_t lin = (uint32_t)clamp_sampler_;
+            bool ok = true;
+            auto run = [&](const ComputeProgram& p, const ComputeBinding& b, int out) {
+                if (!ok) return;
+                const uint32_t grid[3] = {(hw + p.local[0] - 1) / p.local[0], (hh + p.local[1] - 1) / p.local[1], 1};
+                barrier(cb, ssao_[out].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+                uint8_t push[kPushBytes] = {};
+                if (!bind_compute(arena, zero.addr, pool_.window_table(), p, b, grid, push)) return void(ok = false);
                 pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
                 const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
-                dev.vkCmdBindShadersEXT(cb, 1, &stage, &nld_shader_);
-                pool_.push(cb, &np, sizeof np);
-                vkCmdDispatch(cb, (t_.width + 7) / 8, (t_.height + 7) / 8, 1);
+                dev.vkCmdBindShadersEXT(cb, 1, &stage, &p.cs.object);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDispatch(cb, grid[0], grid[1], grid[2]);
+                barrier(cb, ssao_[out].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                        VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            };
+            {
+                ComputeBinding b;
+                b.ubo = {U(0, ad, detect.size()), U(1, ay, dyn.size())};
+                b.tex = {{0, Pool::handle(nld_half_id_, lin)}};
+                b.img = {{0, (uint32_t)ssao_img_[0]}};
+                run(ssao_detect_, b, 0);
             }
-            barrier(cb, nld_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                    VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            int src = 0;
+            for (uint32_t pair = 0; pair < S.blur_num && ok; pair++)
+                for (int dir = 0; dir < 2 && ok; dir++) {
+                    const bool last = pair + 1 == S.blur_num && dir == 1;
+                    const int dst = last ? 2 : 1 - src;
+                    ComputeBinding b;
+                    b.ubo = {U(0, ay, dyn.size())};
+                    b.tex = {{0, Pool::handle(ssao_tex_[src], lin)}};
+                    b.img = {{0, (uint32_t)ssao_img_[dst]}};
+                    run(ssao_blur_[dir], b, dst);
+                    src = dst;
+                }
+            ssao_frame_ = ok && src == 2 && !arena.full;
         };
         if (static_pass) {   // (the static maps only, shadows.md 6b: fine then coarse, the depthshadow programs (slot 8))
             for (VkImage im : {static_fine_.image, static_coarse_.image})
@@ -1557,11 +1797,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
         depth_pass(depth_view_, t_.width, t_.height, clear_depth, 0, -1);
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        // (2: its linear depth chain (M19), then stage 9's SSAO (M20), before the cascades (M22) as in the game's order)
+        nld_chain();
+        ssao_chain();
         if (shadow) {
-            // (2: its linear depth)
-            nld_pass();
             // (3: the cascades, one layer each, with the materials' depthshadow programs; no raster bias)
             barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
@@ -1573,9 +1814,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             // (4: the mask, shadow_pre_pass_merge's fullscreen triangle onto white with blend MIN into R|G (shadows.md 4):
             // c3 the main view, c4 the environment; c2 + 0x20 the linear depth, + 0x28 the half-size one (the SSAO
-            // upsample's depth test: the full-size one stands in), + 0x30 the cascades (compare), + 0x38 SSAO (white).
-            // With the static depth shadow (shadows.md 6b): variation 51 into R|G|A; + 0x38 the fine map (compare),
-            // + 0x40 the coarse one, + 0x48 SSAO (white); c5 (u1.5) the target's size and the fine map's)
+            // upsample's depth test), + 0x30 the cascades (compare), + 0x38 SSAO (ssao_[2]; white when the scene's SSAO is
+            // off). With the static depth shadow (shadows.md 6b): variation 51 into R|G|A; + 0x38 the fine map (compare),
+            // + 0x40 the coarse one, + 0x48 SSAO; c5 (u1.5) the target's size and the fine map's (the s30 kokiri binding))
             barrier(cb, mask_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
@@ -1607,16 +1848,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 StageBinding mb[2];
                 mb[0].blocks.emplace_back(3, c3);
                 mb[1].blocks.emplace_back(3, c3), mb[1].blocks.emplace_back(4, c4);
+                const uint32_t ssao_h = ssao_frame_ ? Pool::handle(ssao_tex_[2], (uint32_t)clamp_sampler_)
+                                                    : Pool::handle(neutral_id_[(int)Neutral::White], (uint32_t)clamp_sampler_);
                 mb[1].textures = {{0, Pool::handle(nld_id_, (uint32_t)nearest_sampler_)},
-                                  {1, Pool::handle(nld_id_, (uint32_t)nearest_sampler_)},
+                                  {1, Pool::handle(nld_half_id_, (uint32_t)nearest_sampler_)},
                                   {2, Pool::handle(cascade_id_, (uint32_t)shadow_sampler_)},
-                                  {3, Pool::handle(neutral_id_[(int)Neutral::White], (uint32_t)clamp_sampler_)}};
+                                  {3, ssao_h}};
                 if (with_static) {
                     // (the game's samplers: the fine map's compare LEQUAL with a white border (sampler 421; its gathers ignore
                     // the filter), the coarse map's linear with a white border (399): the cascades' sampler and its twin)
                     mb[1].textures[3] = {3, Pool::handle(static_fine_id_, (uint32_t)shadow_sampler_)};
                     mb[1].textures.push_back({4, Pool::handle(static_coarse_id_, (uint32_t)shadow_sampler_)});
-                    mb[1].textures.push_back({5, Pool::handle(neutral_id_[(int)Neutral::White], (uint32_t)clamp_sampler_)});
+                    mb[1].textures.push_back({5, ssao_h});
                     // (c5, 0x100 bytes as captured: (w, h, 1/w, 1/h), (inf, nan, F, F), (1/F, 1/F))
                     std::vector<uint8_t> c5(0x100, 0);
                     const float F = (float)StaticShadow::kFine;
@@ -1716,7 +1959,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-            nld_pass();
+            // (cNLD / cHalfNLD: the prepass's linear depth chain (M19), as the game's composite reads them (s30: #3672, #3578))
             // (the blocks: c3 the camera block, c4 the environment, c5 the SceneContext (c3 of 881 / 889); each placed once,
             // 64 KB with zeros after its bytes, so a read through a register offset stays inside)
             UniformBlock b3, b4;
@@ -1857,7 +2100,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                               {4, Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin)},
                               {5, Pool::handle(neutral_id_[(int)Neutral::Black], lin)},
                               {6, nld_near},
-                              {7, nld_near},
+                              {7, Pool::handle(nld_half_id_, (uint32_t)nearest_sampler_)},
                               {8, black1},
                               {9, black1},
                               {10, Pool::handle(fog_src_id_, (uint32_t)nearest_sampler_)}};

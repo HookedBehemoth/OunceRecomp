@@ -190,13 +190,27 @@ private:
     bool load_smaa(Assets& assets, std::string& error);
     bool targets_fresh_ = true;
     // (the sun's shadow, docs/graphics/shadows.md, when the scene gives one (SceneInputs::sun_shadow): the depth prepass
-    // into depth_ with the materials' zprepass programs; the linear depth nld_ (R32F, the stand-in shaders/nld.comp);
+    // into depth_ with the materials' zprepass programs; the linear depth chain (below);
     // the cascades cascade_ (1600x1600x3 D16, cleared 1.0) with their depthshadow programs; the mask mask_ (RGBA8, white,
     // AglShader shadow_pre_pass_merge var 48, blend MIN into R|G), which the colour pass binds as gsys_shadow_prepass)
     Image cascade_, nld_, mask_;
     VkImageView cascade_view_[SunShadow::kCascades] = {}, mask_view_ = VK_NULL_HANDLE;
-    int cascade_id_ = -1, nld_img_ = -1, nld_id_ = -1, mask_id_ = -1, shadow_sampler_ = 0;
-    VkShaderEXT nld_shader_ = VK_NULL_HANDLE;
+    int cascade_id_ = -1, nld_id_ = -1, mask_id_ = -1, shadow_sampler_ = 0;
+    // (the linear depth chain, frame-passes.md M19 / shadows.md 3a, after the prepass whatever the shadow: agl_common's
+    // depth_buffer_ex_to_linear_full into nld_ (1920 R32F), _half_quat 209 into nld_half_ + depth_half_ (960, R32F + D32F)
+    // and 216 into nld_quarter_ + depth_quarter_ (480, from the half depth; its storage the 0x5b40-byte work buffer))
+    Image nld_half_, nld_quarter_, depth_half_, depth_quarter_;
+    VkImageView nld_view_ = VK_NULL_HANDLE, nld_half_view_ = VK_NULL_HANDLE, nld_quarter_view_ = VK_NULL_HANDLE, depth_half_view_ = VK_NULL_HANDLE,
+                depth_quarter_view_ = VK_NULL_HANDLE;
+    int nld_half_id_ = -1, nld_quarter_id_ = -1, depth_half_id_ = -1;
+    Program nld_full_, nld_half_prog_, nld_quarter_prog_;
+    // (SSAO, frame-passes.md M20 / shadows.md 4a: pass_ssao_chain's five dispatches, ssao_compute_detect var 1 then
+    // ssao_compute_gaussian V, H, V, H over three 960x540 R8 images; ssao_[2] is what the mask samples)
+    Image ssao_[3];
+    int ssao_tex_[3] = {-1, -1, -1}, ssao_img_[3] = {-1, -1, -1};
+    ComputeProgram ssao_detect_, ssao_blur_[2];
+    bool ssao_ready_ = false, ssao_frame_ = false;
+    bool load_ssao(Assets& assets, std::string& error);
     VkShaderEXT task_prep_ = VK_NULL_HANDLE;   // (shaders/task_prep.comp: a foliage draw's task header from its draw list's record)
     Foliage* foliage_ = nullptr;
     Program shadow_merge_;

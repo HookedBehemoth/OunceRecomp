@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "render/scene_inputs.h"
+
 namespace hr {
 class Romfs;
 }
@@ -91,6 +93,10 @@ struct SceneDesc {
         float density = 1, bias_rotate = 0, bias_scale[2] = {1, 1}, bias_trans[2] = {0, 0};
         std::string why;         // (off: why)
     } proj_shadow_b;
+    // (SSAO, shadows.md 4a: GameBancParam EnvSetName -> gsys/EnvSetParam/<name> Shadow -> ModelSceneShadowParam SSAO (the
+    // $parent chain followed); why: off, or the file missing)
+    hr::SceneInputs::Ssao ssao;
+    std::string ssao_why;
     uint32_t from_static = 0, from_dynamic = 0, without_model = 0;   // (placed actors by banc; kept actors with no model)
     uint32_t by_model_info = 0, by_file_name = 0;                    // (how the models were found)
 };

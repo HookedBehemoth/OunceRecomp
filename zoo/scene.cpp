@@ -142,6 +142,50 @@ const hr::BymlNode* chain_get(const hr::Romfs& romfs, std::string rel, const std
     }
     return nullptr;
 }
+/// The SSAO parameters (SceneDesc::ssao) of the map `base`: the ModelSceneShadowParam the EnvSetParam's Shadow names, its
+/// SSAO struct (agl::SSAOParam's fields, the visitor f_83502460: IsEnable, SsaoType, AoFar, the Alchemy* and Scalable*
+/// fields, BlurNum)
+void read_ssao(const hr::Romfs& romfs, const std::string& base, hr::SceneInputs::Ssao& o, std::string& why) {
+    std::deque<hr::BymlNode> keep;
+    const hr::BymlNode* es = chain_get(romfs, "Banc/GameBancParam/" + base + ".game__banc__GameBancParam.bgyml", "EnvSetName", keep);
+    if (!es || es->str.empty()) return void(why = "no GameBancParam EnvSetName");
+    const hr::BymlNode* shadow = chain_get(romfs, "gsys/EnvSetParam/" + es->str + ".gsys__EnvSetParam.bgyml", "Shadow", keep);
+    if (!shadow) return void(why = "EnvSetParam " + es->str + ": no Shadow");
+    // (the SSAO struct, field by field: the struct's own "$parent" ("<file>?SSAO") first, then, where a file's SSAO is
+    // absent or null (HyruleField_Adult), the file's $parent)
+    std::vector<const hr::BymlNode*> chain;
+    for (std::string rel = work_to_romfs(shadow->str); !rel.empty() && chain.size() < 8 && keep.size() < 32;) {
+        std::vector<uint8_t> b;
+        hr::BymlNode n;
+        if (!romfs.read(rel, b, nullptr) || !hr::byml_read(b, n)) break;
+        keep.push_back(std::move(n));
+        const hr::BymlNode& r = keep.back();
+        const hr::BymlNode* s = r.get("SSAO");
+        const hr::BymlNode* par = nullptr;
+        if (s && s->type == 0xC1) chain.push_back(s), par = s->get("$parent");
+        else par = r.get("$parent");
+        rel = par && !par->str.empty() ? work_to_romfs(par->str) : std::string();
+    }
+    if (chain.empty()) return void(why = "ModelSceneShadowParam " + shadow->str + ": no SSAO");
+    auto num = [&](const char* k, double d) {
+        for (const hr::BymlNode* c : chain)
+            if (const hr::BymlNode* v = c->get(k)) return v->num;
+        return d;
+    };
+    const bool enable = num("IsEnable", 0) != 0;
+    const int type = (int)num("SsaoType", 0);
+    o.radius = (float)num("AlchemyRadius", 0), o.max_radius = (float)num("AlchemyMaxRadius", 0), o.bias = (float)num("AlchemyBias", 0);
+    o.detect_intensity = (float)num("AlchemyDetectionIntensity", 0), o.density = (float)num("AlchemyDensity", 0);
+    o.ao_far = (float)num("AoFar", 0), o.sample_pairs = (uint32_t)num("AlchemySamplePairNum", 0);
+    o.mip_bias = (uint32_t)num("ScalableMipBias", 0), o.num_mip_depth = (uint32_t)num("ScalableNumMipDepth", 0);
+    o.use_mip_depth = num("ScalableUseMipDepth", 0) != 0, o.use_falloff = num("ScalableUseFalloff", 0) != 0;
+    o.power_exponent = (float)num("ScalablePowerExponent", 1), o.blur_num = (uint32_t)num("BlurNum", 0);
+    if (!enable) return void(why = "SSAO IsEnable false");
+    if (type != 2) return void(why = "SsaoType " + std::to_string(type) + " (only 2, Alchemy, is the traced chain)");
+    if (o.use_mip_depth || o.use_falloff) return void(why = "ScalableUseMipDepth / UseFalloff set: another ssao_compute_detect variation (not loaded)");
+    if (o.sample_pairs == 0 || o.radius <= 0) return void(why = "SSAO with no samples or radius");
+    o.on = true;
+}
 /// The projection shadow B (SceneDesc::ProjShadow) of the map `base`
 void read_proj_shadow(const hr::Romfs& romfs, const std::string& base, SceneDesc::ProjShadow& ps) {
     std::deque<hr::BymlNode> keep;   // (the files read: the nodes returned point into them; a deque keeps them in place)
@@ -346,6 +390,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             }
         }
         read_proj_shadow(romfs, out.base, out.proj_shadow_b);
+        read_ssao(romfs, out.base, out.ssao, out.ssao_why);
         if (!S.banc_files.empty() && S.banc_files != out.banc_main)
             out.notes.push_back("the capture's banc_files " + S.banc_files + " differ from GameBancParam's " + out.banc_main);
     }

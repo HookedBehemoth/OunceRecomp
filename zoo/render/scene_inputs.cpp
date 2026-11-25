@@ -358,7 +358,11 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     // +0x214 1 (the depth -> view distance: n f / (f - d (f - n)), with +0x220 = n f). The fog composite reads +0x18,
     // +0x1c, +0x34, +0x200, +0x204, +0x220)
     putf(out, ctx::frustum_depth + 0x08, {a, 1 - n / fa});
-    putf(out, ctx::frustum_depth + 0x18, {fa - n, n / fa, 1 - n / fa, fa / n - 1, 1 / fa, 1 / (1 - n / fa), a * t, t, camera.fovy, 1});
+    // (slice 30: +0x1c and +0x28 as blocks-camera.md's m22 table gives them (C from the bytes): n/(f-n) and 1/(f-n),
+    // mRangeInv, which the game's linear depth programs read; and +0x1e0..+0x1fc, which they and SSAO's detect read:
+    // -2at, 2t, at(1 - P[0][2]), t(1 - P[1][2]), 1/a (0.5625 captured, I: which ratio), 1/(at), 1/t, mRawDepthDirection 1 (not reversed))
+    putf(out, ctx::frustum_depth + 0x18, {fa - n, n / (fa - n), 1 - n / fa, fa / n - 1, 1 / (fa - n), 1 / (1 - n / fa), a * t, t, camera.fovy, 1});
+    putf(out, ctx::frustum_depth + 0x1e0, {-2 * a * t, 2 * t, a * t * (1 - m.proj[2]), t * (1 - m.proj[6]), 1 / a, 1 / (a * t), 1 / t, 1});
     putf(out, ctx::frustum_depth + 0x200, {fa, -(fa - n), n, 1 / (1 - n / fa), -1, 1});
     // m23: the occlusion grid's default header
     putu(out, ctx::occlusion_depth_grid__grid_header, {1, 1});
