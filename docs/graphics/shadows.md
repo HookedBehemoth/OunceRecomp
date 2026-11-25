@@ -767,6 +767,18 @@ work/handover/re-tunnel.md).**
   from the mesh stage), the bake records (user2) and their textures, and the storages. None was compared per pixel.
   Next step: run the FS in irpy (work/handover/tools/irpy.py) on one game pixel with the capture's blocks and storages.
 
+**Deep RE 2026-11-25: the tunnel FS's storages (C, drawlog of sample_kokiri_day for `96f6b8e9adb4ffe1`).** s1.0 =
+0x124e70000+0x980000 (the ViewProjData clustered-light buffer, vpd above), s1.1 = 0x126570000+0x18040 (EnvObjData
+local lights, eod), s1.2 = the ambient record (exposure object +0xc0, ambient-probe.md 1), s1.3 = 0x81e30000+0x580020
+= `gsys_user2`'s bake records, indexed by c4 +0x84 / +0x88. The zoo zeroes c4 +0x84 / +0x88 for scene inputs (zoo.md),
+so it reads bake record 0 (no SH, no bake textures) where the game reads LostWoodGate's own record. That matches the
+measured "ambient ~10x the zoo's" and is the first candidate for the A = 0 area too (the bake's shadow term enters
+`occ` through `bake`) (I: not run per pixel). Recipe and the irpy run: work/handover/re-deep.md, "tunnel".
+
+**Not a cascade caster: Hyrule Field's foliage forest.** `foliage_forest_draw` 0x82c01af0 returns in passes 1 and 8,
+so the forest (type 9) never enters a cascade or the zonly pass (C; foliage.md 8). The Blade drawer does draw in
+cascades 0 and 1 and not in cascade 2 (0x801a3d88).
+
 ## 7. Recipe for the zoo
 
 1. **Depth prepass** of the opaque models with their `zonly` programs, into the scene depth.

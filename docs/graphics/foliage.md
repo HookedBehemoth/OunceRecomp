@@ -270,25 +270,85 @@ word 15 at +0x3c is a further count, 46099 in Kokiri, I). One task workgroup per
 
 Members (reflection): `cLodViewPos` +0x40, `cDebugFlag` +0x60, `cFoliageCurrFrameCount` +0x64,
 `cFoliageCurrFrameStepRate` +0x68, `cFoliageWindParam[]` +0x70, `cFoliageGlobalParam[]` +0x90, `cFrustums[][]` +0x4c0,
-`cViewFrustumShadowMarginScale` +0x640, `cSubgroupsPerType[]` +0x660. Captured values (Kokiri):
+`cViewFrustumShadowMarginScale` +0x640, `cSubgroupsPerType[]` +0x660.
 
-| offset | value | meaning |
+**Writer (C, deep RE 2026-11-25): `vegetation_ctx_update` 0x80587c80** (arg0 = the culling context, x25; arg1 = the
+view, x21; arg2 = flags, x28). The `re fn` listing hides some reloads of saved registers (e.g. `ldr x25, [sp, #0x150]`
+at 0x80587eb0); read this function with `re asm` when tracing a register. Every UboCtx member is written through the
+ubo object's member table (`[[copy+0x10]] + 4 + 0xc·i` = member i's offset), once per copy i < `[arg1+0x480]` (copies
+of 0x88 bytes at `[arg1+0x488]`; loop head 0x80588540, back edge 0x80589f90).
+
+| member | UboCtx | written at | value (source) |
+|---|---|---|---|
+| 0 | +0x00..+0x3f | 0x8058861c | the 3x4 rows of `[arg1+0x478]` (4 vec4) multiplied by the 3x3 of `[arg1+0x470]` (fmla chain 0x805885b4..0x80588610) |
+| 1 | +0x40 `cLodViewPos` | 0x80588988 | `[arg1+0x10..+0x18]` (eye) |
+| 2 | +0x50 | 0x805889bc | `[arg1+0x1c..+0x24]` (the eye again in the captures) |
+| 3 | +0x5c | 0x80588898 (0), 0x80589d48 | the copy index (0 main, 1..3 cascades) |
+| 4 | +0x60 `cDebugFlag` | 0x80588a14 | `[sp+0xe8]` = w26 \| w24 << 18 (0x805884a0); 0xd00a in Kokiri (bits not split) |
+| 5 | +0x64 frame count | 0x80589368 | `[arg0+0x2a40]` |
+| 6 | +0x68 step rate | 0x8058939c | `[arg0+0x2a3c]` |
+| 7 | +0x70 `cFoliageWindParam[2]` | 0x80588ad0..adc | 8 words `[[[g_84c9e898]]+0x578] + 0x12bc..+0x12d8` (the wind object; zeros when absent) |
+| 8 | +0x90 `cFoliageGlobalParam[0x43]` | memcpy 0x80589d20 | the 0x430-byte struct built at sp+0x168 (table below) |
+| 9 | +0x4c0 `cFrustums[0]` | 0x80588650..0x805887fc | 6 planes: `arg1+0x230, +0x240, +0x250, +0x260, +0x270, +0x280` (via sp+0xe0, +0xd0, +0xa8, +0xa0, +0xc8, +0xc0) |
+| 10 | +0x520 `cFrustums[1..3]` | memcpy 0x120 at 0x80588854 | from `[sp+0xd8]` = `arg1+0x2bc` (the three cascades' planes) |
+| 11 | +0x640 `cViewFrustumShadowMarginScale` | 0x80588950 | `max(0, dot(plane.xyz, [arg1+0x3dc..0x3e4]))` for the planes at `arg1+0x230, +0x240, +0x270, +0x280` (arg1+0x3dc = the sun direction) |
+| 12 | +0x650 | 0x805889ec | (1, 1, 1, 1) |
+| 13 | +0x660 `cSubgroupsPerType[10]` (stride 0x10) | 0x80589eac..0x80589ef4 | prefix sums of `ceil(count / 32)` over types 0..9: flag / count pairs of `[arg0+0x338]` at +0x5a0/+0x5b8, +0x5e8/+0x600, +0x630/+0x648, +0x678/+0x690, +0x880/+0x88c, +0x9b0/+0x9bc, +0xae0/+0xaec, +0xc10/+0xc1c, +0xd40/+0xd4c, +0xe70/+0xe7c (a type counts 0 when its flag is clear) |
+
+Checked against sample_kokiri_day's 0x147810a00: +0x5c = 0, +0x60 = 0xd00a, +0x64 = 1106, +0x68 = 1.0, +0x640 =
+(0, 0.1305, 0.5349, 0), +0x650 = 1, +0x660.. = 0, 0, 0x8d, 0x11e, 0x168, 0x168, 0x266, 0x28c, 0x2a3, 0x2a3 (C).
+
+**P**, the scene's ResFoliageScene param object = `[[arg0+0x2a90]+0x150]`. Each getter is "if the field's override flag
+byte is clear and the object has a parent (+0x10), take the parent's" (0x80588bb8 pattern). Field offsets and flags from
+its field visitor `foliage_scene_param_fields_visit` 0x82c091f0 (C): DropParam +0x38 (flag 0x9b), FrostEmissionRate
++0x50 (0xa0), GridSize +0x54 (0xa3), ImpostorTransRate +0x58 (0xa1), ImpostorTransRateNoShdw +0x5c (0xa2),
+LeafShadowMargin +0x60 (0xae), LeafShadowMarginEx +0x64 (0xaf), TurfDensity +0x68 (0x9c), TurfFarPow +0x6c (0xb1),
+TurfMinBlades +0x70 int (0x9d), TurfRoughness +0x74 (0x9e), TurfShadowAlpha +0x78 (0x9f), TurfStart +0x7c (0xb0),
+Undergrowth8DistCoef +0x80 (0xad), DisableBlade +0x84, DisableLieError +0x85, DisableTurfShdw +0x86,
+DisableVfocImpostor +0x87, FixedProjShdwCull +0x88, HandheldAggressive +0x89, IsEnableForest +0x8a, IsEnableFrost +0x8b,
+IsEnableMoss +0x8c, IsEnableStone +0x8d, IsEnableTurf +0x8e, IsEnableUndergrowth8 +0x90, IsExistLakeHylia +0x91,
+MossBoost +0x92, StoneBoost +0x93, IsEnableUndergrowth4 +0x94.
+
+**cFoliageGlobalParam (struct offset s = UboCtx 0x90 + s; C for the loads and stores, from the stores 0x80588d2c..
+0x80589490 and 0x80589cb4..0x80589cc0).** `m` = max([arg1+0x38], 0.2454) (fcsel against w22 = 0x3e7b5003).
+
+| UboCtx | value | Kokiri |
 |---|---|---|
-| +0x00..+0x3f | camera-derived rows (0.4226, 0, 0.9063, 76.88 twice at +0x20/+0x30) | I: view axes / planes |
-| +0x40, +0x50 | (-33.889, 122.54, -69.247) | camera position (cLodViewPos) (C: = the sample camera) |
-| +0x60 | 0xd00a, 1106, 1.0 | debug flag, frame count, step rate |
-| +0x70, +0x80 | (0.289, 0.117, 1), (-0.976, -0.218, ...) | wind (I: direction, strength) |
-| +0x90 | 65, 35, **4 (cell size)**, 0.333 | global params |
-| +0xc0..+0x12f | positions near Link (-32.3, 121.3, -65.8) with radii 100, 60, 22 | player / interaction (I) |
-| +0x130.. | 0, **150 TurfDensity**, then the Turf file params | C |
-| +0x1c0.. | 0.0069, 0.0026, 0, **4.5** LeafShadowMarginEx; +0x1d0 Stone file params | C |
-| +0x1f0..+0x21f | LOD distances (section 2) | I |
-| +0x230..+0x2af | matrices (projection-like, 8000 / 11426) | I: shadow / projection |
-| +0x340..+0x3bf | 8 spheres (r 0.15 / 0.095) | I: feet / sword for bending |
-| +0x4c0.. | planes (normal, d), 6 per frustum: main view then the cascades | C: cFrustums |
+| +0x90 | 1 / (m · 2.1445 / [x29−0xb8]) (0x80588cbc..0x80588ce8; [x29−0xb8] not traced) | 65 |
+| +0x94 | 1 / (m · 2.1445 / g_84d611ec) | 35 |
+| +0x98 | GridSize (P+0x54; 4.0 without P) | 4 |
+| +0x9c | FrostEmissionRate (P+0x50) | 0.333 |
+| +0xa0 | `[f_803a8c20(..)]` (0x80588364; not traced) | 0.2 |
+| +0xa4 | 1.0 when the `[g_84c9e180]` table entry has byte +0x16 == 1 (0x80588b04..0x80588b90), else 0 | 0 |
+| +0xa8 / +0xac | 1 − 0.866^step, 0.99^step (step = [arg0+0x2a3c]; math_powf 0x80588c74 / 0x80588c8c) | 0.134 / 0.99 |
+| +0xb0, +0xb4 | [arg1+0x34], 0 | 0.466, 0 |
+| +0xb8 / +0xbc | [arg1+0x34] · [sp+0x94] / · [sp+0x90] (constants chosen at 0x80588530) | |
+| +0xc0 | ([arg0+0x348], [arg0+0x34c], [arg0+0x350], 0) | near Link |
+| +0xd0 / +0xe0 | midpoints ([arg0+0x354..] + [arg0+0x36c..]) / 2 and ([arg0+0x360..] + [arg0+0x378..]) / 2, w 0 | |
+| +0xf0, +0x100, +0x110, +0x120 | xyz = [arg0+0x354..], [arg0+0x360..], [arg0+0x36c..], [arg0+0x378..]; w = 0.001851 · [arg0+0x11c] · m, 100 (or a [arg2+0x1d] path), 1 / (…), 22 (30 when the flag at 0x8058847c is set) | radii 100 / 60 / 22 |
+| +0x130, +0x134 | 0, TurfDensity (`[f_8058c770(P)]`) | 0, 150 |
+| +0x138..+0x14c | `[[arg0+0x338]+0xc20..+0xc34]` (the Turf file's params, section 5) | |
+| +0x150, +0x154 | 200 / TurfDensity, (TurfMinBlades + 1e-4) / TurfDensity | |
+| +0x158, +0x15c | [sp+0xfc] (not traced), m · 0.0037 | |
+| +0x160..+0x168 | [arg1+0x28..+0x30] (view direction), +0x16c LeafShadowMargin (P+0x60) | (−0.4226, 0, −0.9063), 0.5 |
+| +0x170, +0x174 | TurfFarPow (P+0x6c), TurfRoughness (P+0x74) | 1, 0.8 |
+| +0x178..+0x19c | five (scale, bias) pairs from f_82c24d30 / f_82c24cc0(arg1) of: x29−0xc8, x29−0xbc, g_84d611f4, (sp+0x15c = the LOD object's +0x48 / +0x4c), g_84d611dc | |
+| +0x1a0..+0x1bc | [arg0+0x384] (8 B), [arg0+0x38c], [arg0+0x39c]², [arg0+0x390] (8 B), [arg0+0x398], 0 | |
+| +0x1c0, +0x1c4 | m · 0.01479, m · 0.005556 | |
+| +0x1c8, +0x1cc | [sp+0x104] (not traced), **LeafShadowMarginEx** (P+0x64) | 0, 4.5 |
+| +0x1d0, +0x1d4, +0x1d8 | [[arg0+0x338]+0xd50], [..+0xd54], f_82c24cc0(g_84d611e8) | |
+| +0x1e0..+0x1ec | [arg1+0x3dc..+0x3e4] (sun direction), [sp+0x100] | (−0.284, 0.775, 0.565) |
+| +0x1f0..+0x1fc | f_82c1f8c0(arg0+0x2a48, [sp+0x100]) (4 floats) | 6, 0.12, 0, 40 |
+| +0x200..+0x214 | the LOD object (x19 chain, defaults 135, 40, 30, 35, 40, 60, 10, 45 stored at 0x80587ed4..) fields +0x44, +0x40, +0x38, max(+0x3c, +0x40 + 0.01), +0x50, +0x54 | 35, 30, 135, 40, 10, 45 |
+| +0x218, +0x21c | ImpostorTransRate (P+0x58), ImpostorTransRateNoShdw (P+0x5c) | 0.5, 0.1 |
+| +0x228, +0x22c | [[arg0+0x338]+0xe90], [..+0xe94] | |
+| +0x230..+0x2af | arg1+0x3ec..+0x468 (8-byte and 4-byte loads, 0x805893a0..0x80589490): matrices (I: projection-like) | |
+| +0x2b0..+0x4bf | cleared / filled from the double-buffered interaction list at arg0+0x3d0 (slot [arg0+0x3c8], 0x800 bytes each) under the mutex arg0+0x3a8 (0x80589494..0x80589760); record layout not read | 8 spheres r 0.15 / 0.095 at +0x340 |
+| +0x330..+0x33c | w27, the record count w24, flags w28, 0 (0x80589cb4..0x80589cc0) | 0, 4 |
 
-Making UboCtx from the zoo's camera and the files is the main remaining CPU work; for the first bring-up it can be the
-captured block with +0x40/+0x50 and the frustums recomputed (the samples' cameras are the captured ones anyway).
+So the old reading "TurfDensity at sp+0x29c" was off by the member offset 0x90: sp+0x29c is UboCtx +0x1c4.
+Not traced yet (marked above): [x29−0xb8], f_803a8c20, [sp+0xfc], [sp+0x104], [sp+0x100], f_82c24cc0 /
+f_82c24d30 / f_82c1f8c0's formulas, the LOD object's identity, the interaction records, arg0's +0x348..+0x3a0 writer.
 
 ## 7. The dispatch chain (one compute list, kind 5, lr 0x80665580; C, sample_kokiri_day order)
 
@@ -393,6 +453,29 @@ Blocks (mesh stage): c3 `gsys_context`, c4 `gsys_environment` (material pass) or
 / `gsys_user1` as the reflection gives; storage: exposure record (0xc0), a pointer table (0x40), the instance buffer,
 the node pool. Fragment: `gsys_context`, `gsys_shape`, `gsys_material`, `gsys_environment`, a 0xf0 block, UboCtx,
 `gsys_user2`, `gsys_user1`; samplers: the kind's `Foliage_*` arrays, the SSAO / shadow / cloud textures like a model.
+**Hyrule Field's two extra drawers (C, deep RE 2026-11-25; captured in sample_hyrule_field):**
+
+- **Forest (type 9), `foliage_forest_draw` 0x82c01af0** (vtable slot 0x84b41ef0; names f_82c01e40 / "FoliageForest"
+  f_82c01e50). It returns unless `[[g_84e42540]+0x31]` bit 3 is set, `+0x142` bit 0 is clear, `+0x2b1` bit 3 is clear
+  and the type-9 file flag `[obj338+0xe70]` == 1, and **it returns in passes 1 (zonly) and 8 (depthshadow)
+  (0x82c01b6c..): the forest casts no cascade shadow and has no zonly draw**. It binds name 9 = UboCtx copy 0, 0xb =
+  `[g_84e42540]+0x120` +0x4f8 (the 0x5400 texture-param block, writer `vegetation_tex_param_block_pack` 0x80cb3c40,
+  section 5), 4 = obj338+0x1b0 (mesh_bind_name4), 5 = obj338+0xea0 (mesh_bind_name5), 7 = obj338+0xf70 (its draw
+  list; 0x147a40000, 0x4040 in the capture), and issues DrawMeshTasksIndirect on record 0 of the list at
+  `x22+0xf90` (stride 0x90, args `[rec+0x80]` + aligned offset; 0x82c01cac..0x82c01d14). Programs: prepass
+  `8150e8e2866d4df9` (9d026703ad5da78c / c5f8c2c8c0969b9f), colour `30dcbaf546843b46` (b86297c24c8d8c7a /
+  aee23868f3be9186), Foliage__forest.json, textures Foliage_Forest_*. Its fragment u1.4 / u1.5 are the forest file's
+  shape / material blocks (0x1477e0100 / 0x1477e0600).
+- **Blade, `foliage_blade_draw` 0x801a3d00** (vtable slot 0x84b41e00; names f_82c01940 / f_82c01950). Record and
+  UboCtx copy as the leaf drawers (copy 0 outside the cascades; copy 1 / 2 for cascades 0 / 1; it returns in
+  cascade 2, 0x801a3d88). It needs one of types 0..3 with a non-zero count or the type 4 / 5 flags (0x801a3dec..
+  0x801a3e58); binds 0xa = mgr+0x250, 0xb = +0x1b8, 0xc = +0xa8, 7 = culling object a +0x110 (the blade list), and
+  draws DrawMeshTasksIndirect at 0x801a3f74 (record `[a+0x130] + idx · 0x90`, idx = `[a+0x120]` when < `[a+0x128]`).
+  The `[g+0x2b0]` bits 14..16 branches (0x801a3ebc..) were not read.
+- **Not foliage: the far forest.** Hyrule Field's distant tree band is also a meshlet **Model**:
+  `bee3d34e53bf3e34` model_meshlet_taskmesh_override (6eaef39e69dd118b / 28b6342b2e8b0493),
+  CmnTex_Plant_HrlField_FarForest_A, storage 0x1aa660000+0x44600 (meshlets.md path, not this pipeline).
+
 The zoo's pass-manifest join already lists these slots by program (docs/graphics/pass-manifest.md: Foliage mesh stages
 put `gsys_environment` at c4, `gsys_user0` at c3..c6 and `gsys_user2` at c5..c8).
 
@@ -458,9 +541,9 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
    ShootLeaf LowTree 6280, ShootBranch 1203, Ornament 2165 (clamps 0x10000 / 0x1000 / 0x1400); shadow lists per cascade
    0 / 642 / 9006 (LowTree leaves), 0 / 15 / 1209 (branches), 0 / 453 / 1544 (Ornament); LowTree leaf temp 302 (clamp
    0x4000); Leaf 56547 (clamp 0x37000), Stalk 14132 (0xa000). Open: the ImpostorInfo region of the pool (slots
-   384..488; still the captured pool), gsys_user1 of the impostor draws (a 0xc0-byte buffer, drawlog s7.0 / s1.2,
-   0x120681f00; the zoo gives the scene's), the banc units (types 0 / 1: bound as empty headers), the Blade list's
-   drawer (Hyrule Field) and its forest (type 9).
+   384..488; still the captured pool), the banc units (types 0 / 1: bound as empty headers). Resolved (deep RE): the impostor draws'
+   gsys_user1 0x120681f00+0xc0 is the ambient record (exposure object +0xc0, ambient-probe.md 1), the same buffer as
+   every Model's user1; the Blade and forest drawers are in section 8.
 6. (slice 26) Moss in shade is near black because of the probe SH (I, strong). The mesh stage's Generic9 is the
    diffuse ambient: a Geomerics-style SH evaluation (0.162868, 0.2820948, env 0x384), multiplied by env 0x440. Its
    inputs are `gsys_user1` (the sky SH) and the probe SH through `gsys_user5`, a pointer table into the bkprb /
