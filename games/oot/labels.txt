@@ -251,7 +251,7 @@
 8028f500 pass_rt_setup                    # work/assets/native/nvn-callpaths.md, work/assets/native/engine-jobs.md: render targets (SET_RT, clears)
 806790d0 pass_scene_depth_helper          # docs/direct/jobs.md: called from the opaque pipeline, scene depth and probes
 8065fa70 pass_scene_dispatch              # docs/graphics/frame-passes.md M37c: the sun occlusion dispatch (stage 0x10, x0 = [scene+0xb50]): per item binds the program entry's variation +0x10 (effect_sun_occlusion_cs TYPE 0, 600f56f6), cReducedBuffer (f_802a67c0 slot 0: the fog object's BeforeWater, fog view +0x28, when [obj+0x20] is the fog object with +0x18 == 1 and +0x38 bit 0 clear), cParameters (the item's +0x90 ubo object) and Occlusion (item +0); one 1x1x1 dispatch that atomic-mins 1000 x cReducedBuffer.a around the sun into the item's Occlusion word
-80660190 pass_sun_occlusion_clear         # docs/graphics/frame-passes.md M18: stage 8 tail of pass_scene_pipeline (x0 = [scene+0xb50]): per item binds variation +0x20 (82a3a0b9) and the item's Occlusion storage, one 1x1x1 dispatch that writes (1000, 0, 0, 0); not exposure
+80660190 pass_sun_occlusion_clear         # stage 8 tail of pass_scene_pipeline (x0 = [scene+0xb50]): per item binds variation +0x20 (82a3a0b9) and the item's Occlusion storage, one 1x1x1 dispatch that writes (1000, 0, 0, 0); not exposure
 80ecdd80 sun_occlusion_init               # texdata_model_procedural +0x724: the sun occlusion object's items (stride 0x118: +0 the Occlusion storage 0x10 bytes x1, +0x90 0x10 bytes x2) and +0x18 the program entry "effect_sun_occlusion_cs" (g_84baa198)
 80b693b0 sun_occlusion_program_bindings   # effect_sun_occlusion_cs's resources: sampler cReducedBuffer, uniform cParameters, storage Occlusion
 80ddaa40 sun_occlusion_ctor               # the 0x40-byte sun occlusion object (vtable g_84baa188), held at scene+0xb50
@@ -1484,8 +1484,8 @@
 805100d0 model_cascade_mask_build         # docs/graphics/shadows.md 6c: per-material cascade mask from the instance extent vs the cascade settings' thresholds; IsFarActor gate
 80511b90 model_unit_actor_info_flags      # docs/graphics/shadows.md 6c: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
 805ca930 actor_info_row_parse             # docs/graphics/shadows.md 6c: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)
-80554440 render_pass_desc_init            # docs/graphics/frame-passes.md 0.1: (pipeline, view, pass index 0-0x20): the Model(...) pass descriptor of an index (jump table 0x8055458c); the same index is pass_job_caller's job key
-836ccdf0 pass_snapshot_models             # docs/graphics/frame-passes.md M4: "Model(SnapShot/...)", "SnapshotColor/Depth" (photo mode)
+80554440 render_pass_desc_init            # docs/graphics/frame-passes.md "Pass keys": (pipeline, view, pass index 0-0x20): the Model(...) pass descriptor of an index (jump table 0x8055458c); the same index is pass_job_caller's job key
+836ccdf0 pass_snapshot_models             # "Model(SnapShot/...)", "SnapshotColor/Depth" (photo mode)
 8360b600 pass_reflection                  # docs/graphics/frame-passes.md M9: "reflection_color/depth/blur/reduce" (pass_opaque_xlu's [x21+0x30f8] path)
 83618e70 pass_volume_mask                 # docs/graphics/frame-passes.md M23: via f_834c1e80 "volume mask - mask", "%d : depth/mask/raw"
 80947090 pass_ao_bilateral                # docs/graphics/frame-passes.md M25: via f_80947380 "ao_buffer", "bilateral(tmp)"
@@ -1494,16 +1494,16 @@
 8357aa80 pass_motion_blur                 # docs/graphics/frame-passes.md P9: "aglMotionBlur::tmp_tex"
 80680b80 pass_xlu_zprepass                # docs/graphics/frame-passes.md P12: "Model(XluZPrePass/...)"
 8065dca0 pass_shadow_prepass_light        # docs/graphics/frame-passes.md M27c: stage 0xc: pass_shadow_prepass + pass_shadow_prepass_temp
-8027e440 pass_visualize_debug             # docs/graphics/frame-passes.md P7: "Model(Visualize/...)" (debug, [x22+0x32f0])
-83614120 pass_pick_debug                  # docs/graphics/frame-passes.md M35: "Model(Pick/Opa|Xlu)", "pick_color" (debug)
-83614030 pass_visualize_opa_debug         # docs/graphics/frame-passes.md M35: "Model(Visualize/Opa)" (debug, [x21+0x32f0])
+8027e440 pass_visualize_debug             # "Model(Visualize/...)" (debug, [x22+0x32f0])
+83614120 pass_pick_debug                  # "Model(Pick/Opa|Xlu)", "pick_color" (debug)
+83614030 pass_visualize_opa_debug         # "Model(Visualize/Opa)" (debug, [x21+0x32f0])
 8361b1a0 pass_radial_blur                 # docs/graphics/frame-passes.md P2: via f_8361b290 "radial_blur_HalfBuffer"
-80270b10 pass_aa                          # docs/graphics/frame-passes.md A1: layer_step_kind9: pass_smaa + pass_aa_color
+80270b10 pass_aa                          # layer_step_kind9: pass_smaa + pass_aa_color
 83626e70 pass_shadow_mask_temp_draw       # docs/graphics/frame-passes.md L7: layer_scene_layers: pass_shadow_mask_temp + its draw
 8048d2f0 map_frame_hook                   # docs/graphics/frame-passes.md M2: stage 0: "HyruleField_Adult", "KakarikoVillage" branches # ?
-802a0590 pass_ssao_chain                  # docs/graphics/frame-passes.md M20: stage 9's SSAO recorder (gate [x0+0x1e8] == 1): ssao_compute_detect then the gaussian V/H loop; u1 = ubo_ring_16mb {w, h, 1/w, 1/h}, detect's u0 the object itself
-8067a5f0 pass_nld_levels                  # docs/graphics/frame-passes.md M19: pass_nld_chain, "Nld(Full)" pass_linear_depth (mode 2, flags bit 0), then f_8067a850 for the half / quarter levels
-8067a850 pass_nld_level                   # docs/graphics/frame-passes.md M19: one reduced linear-depth level (x5 0 half, 1 quarter) via pass_half_nld_max; ? the flag bits that pick it
+802a0590 pass_ssao_chain                  # stage 9's SSAO recorder (gate [x0+0x1e8] == 1): ssao_compute_detect then the gaussian V/H loop; u1 = ubo_ring_16mb {w, h, 1/w, 1/h}, detect's u0 the object itself
+8067a5f0 pass_nld_levels                  # pass_nld_chain, "Nld(Full)" pass_linear_depth (mode 2, flags bit 0), then f_8067a850 for the half / quarter levels
+8067a850 pass_nld_level                   # one reduced linear-depth level (x5 0 half, 1 quarter) via pass_half_nld_max; ? the flag bits that pick it
 802a54e0 pass_fog_type3                   # docs/graphics/frame-passes.md P5: fog TYPE 3, the reduce-buffer composite (prog 1371acdc), called from pass_vrs_bilateral+0x404; gate: fog +0x18 == 1, +0x38 bit 0 clear, fog view +0x10 (ReducePrePass's target) set; binds slot 6 the full NLD, 7 the half NLD, 8 fog view +0x310 (ReducePrePass)
 802adf20 pass_fluid_sim                   # docs/graphics/frame-passes.md M7e (slice 33): from pass_scene_pipeline+0xe2c when the fluid object [scene+0xb68] (pass_fluid_depth's x0) has +0x30 == 1 and +8 bit 3 (cleared here): seven compute dispatches (6f2a263d .. 35de103a) over 512x512 RGBA16F / RG16F grids; not sky (was pass_compute_seven)
 80dd9800 fog_object_ctor                  # docs/graphics/frame-passes.md M27i: the 0x40-byte fog object (scene +0xb80): +0x18 = 0, +0x19 = +0x1a = 1, +0x28..+0x37 the pre-pass clear colour (0, 0, 0, 1), +0x38 = 0
@@ -1641,24 +1641,24 @@
 8027cdc0 vfx_draw_list_reset              # docs/graphics/vfx.md 10: the core's entry list end = begin
 812afcc0 std_sort_vfx_draw_entries        # docs/graphics/vfx.md 10: the std::sort (introsort) instance over the 16-byte vfx draw entries # ? std::sort by shape only
 812bd1d0 gfx_sampler_info_default         # docs/graphics/vfx.md 10: writes the default sampler info: 02 02 02 00 00 01 2a, lod -1000..1000, +0x10 = 0
-80460e50 elink_container_create           # work/handover/re-deep.md Deep RE 11: ELink2 call factory; type = [call+0x20] byte if call+0xa bit 0 else 7 (asset); 0 Switch 1 Random 2 Random2 3 Blend 4 Sequence 5 Grid 6 Jump 7 Asset
-80460be0 elink_blend_start                # work/handover/re-deep.md Deep RE 11: creates and starts every child start..end; never reads conditions
-804613c0 elink_switch_start               # work/handover/re-deep.md Deep RE 11: starts the first child whose condition holds (via elink_switch_select)
-804614c0 elink_switch_select              # work/handover/re-deep.md Deep RE 11: condition compare 0 == 1 > 2 >= 3 < 4 <= 5 != against the global / local property
-801958c0 elink_register_local_prop        # work/handover/re-deep.md Deep RE 11: registers one RSDB PropertyTable row; value 0 for types 0..2
-8019d000 elink_set_float_prop_by_hash     # work/handover/re-deep.md Deep RE 11: (s0 value, component, MurmurHash3 of the name); binary search over component +0x60
-83befec0 elink_set_float_prop_by_name     # work/handover/re-deep.md Deep RE 11: float property setter by name
-83bf0240 elink_set_float_prop_slot        # work/handover/re-deep.md Deep RE 11: float property setter by slot {s16 idx, u16 bit0 ELink / bit1 SLink}
-801939e0 murmur3_32                       # work/handover/re-deep.md Deep RE 11: MurmurHash3_x86_32, seed 0
-803baa30 camera_water_surface_rate        # work/handover/re-deep.md Deep RE 11: water point / ray for the camera; no water: rate = -1.0, returns 0
-807e21b0 elink_event_prop_override        # work/handover/re-deep.md Deep RE 11: (val, event, idx) per-event property override chain (system +0xc0, head event +0x60)
-80c8c660 xlink_property_table_load        # work/handover/re-deep.md Deep RE 11: RSDB XLinkPropertyTable loader; float definitions 0x68 bytes (+0x58 type 2, +0x60 min, +0x64 max)
-83bed740 elink_component_init             # work/handover/re-deep.md Deep RE 11: creates the ELink user instance, registers the local properties, looks up the "Always" call
-82678f80 camera_env_elink_update          # work/handover/re-deep.md Deep RE 11: the camera's ELink driver: property name loop, searchAndEmit FieldEnvEffect (a0+0x20) / CloudSet (a0+0x40) / ...
-8013b4f0 elink_asset_matrix_update        # work/handover/re-deep.md Deep RE 11: per-frame eset matrix: M = B·Rz·Ry·Rx·S, T = B3x3·Pos + B_t + G by the Matrix (getMtxSetType) value
-8011f8d0 elink_asset_get_mtx_set_type     # work/handover/re-deep.md Deep RE 11: the asset param "Matrix" ("getMtxSetType")
-8114c760 elink_find_call_by_name          # work/handover/re-deep.md Deep RE 11: binary search by strcmp over the user's sorted call keys (used for "Always")
-83bf29b0 elink_instance_build             # work/handover/re-deep.md Deep RE 11: builds the ELink instance; resolves and plays the "Always" call
+80460e50 elink_container_create           # docs/graphics/vfx-sim.md 7: ELink2 call factory; type = [call+0x20] byte if call+0xa bit 0 else 7 (asset); 0 Switch 1 Random 2 Random2 3 Blend 4 Sequence 5 Grid 6 Jump 7 Asset
+80460be0 elink_blend_start                # docs/graphics/vfx-sim.md 7: creates and starts every child start..end; never reads conditions
+804613c0 elink_switch_start               # docs/graphics/vfx-sim.md 7: starts the first child whose condition holds (via elink_switch_select)
+804614c0 elink_switch_select              # docs/graphics/vfx-sim.md 7: condition compare 0 == 1 > 2 >= 3 < 4 <= 5 != against the global / local property
+801958c0 elink_register_local_prop        # docs/graphics/vfx-sim.md 7: registers one RSDB PropertyTable row; value 0 for types 0..2
+8019d000 elink_set_float_prop_by_hash     # docs/graphics/vfx-sim.md 7: (s0 value, component, MurmurHash3 of the name); binary search over component +0x60
+83befec0 elink_set_float_prop_by_name     # docs/graphics/vfx-sim.md 7: float property setter by name
+83bf0240 elink_set_float_prop_slot        # docs/graphics/vfx-sim.md 7: float property setter by slot {s16 idx, u16 bit0 ELink / bit1 SLink}
+801939e0 murmur3_32                       # docs/graphics/vfx-sim.md 7: MurmurHash3_x86_32, seed 0
+803baa30 camera_water_surface_rate        # docs/graphics/vfx-sim.md 7: water point / ray for the camera; no water: rate = -1.0, returns 0
+807e21b0 elink_event_prop_override        # docs/graphics/vfx-sim.md 7: (val, event, idx) per-event property override chain (system +0xc0, head event +0x60)
+80c8c660 xlink_property_table_load        # docs/graphics/vfx-sim.md 7: RSDB XLinkPropertyTable loader; float definitions 0x68 bytes (+0x58 type 2, +0x60 min, +0x64 max)
+83bed740 elink_component_init             # docs/graphics/vfx-sim.md 7: creates the ELink user instance, registers the local properties, looks up the "Always" call
+82678f80 camera_env_elink_update          # docs/graphics/vfx-sim.md 7: the camera's ELink driver: property name loop, searchAndEmit FieldEnvEffect (a0+0x20) / CloudSet (a0+0x40) / ...
+8013b4f0 elink_asset_matrix_update        # docs/graphics/vfx-sim.md 7: per-frame eset matrix: M = B·Rz·Ry·Rx·S, T = B3x3·Pos + B_t + G by the Matrix (getMtxSetType) value
+8011f8d0 elink_asset_get_mtx_set_type     # docs/graphics/vfx-sim.md 7: the asset param "Matrix" ("getMtxSetType")
+8114c760 elink_find_call_by_name          # docs/graphics/vfx-sim.md 7: binary search by strcmp over the user's sorted call keys (used for "Always")
+83bf29b0 elink_instance_build             # docs/graphics/vfx-sim.md 7: builds the ELink instance; resolves and plays the "Always" call
 82d032e0 probe_points_alloc               # docs/graphics/light-probes.md 4b: light_probe_interpolator manager vfunc +0x10: pops a point slot (1..N-1) from the free list at +0xb8
 82d03360 probe_points_set                 # docs/graphics/light-probes.md 4b: vfunc +0x18 (mgr, slot, float3*): slot entry +0x20/+0x28 = pos, +0x2c = slot, +0x30 = frame stamp
 82d033e0 probe_points_free                # docs/graphics/light-probes.md 4b: vfunc +0x20: pushes the slot back, entry +0x2c = -1
