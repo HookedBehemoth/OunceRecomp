@@ -4830,7 +4830,7 @@
   }
  },
  "sun_direction": {
-  "source": "docs/graphics/sun-direction.md",
+  "source": "zoo/render/palette.h main_light_travel; open questions in docs/graphics/palette-chain.md",
   "formula": "v = (sin A cos E, max(sin E, sin Emin), cos A cos E) with A = MainLightAzimuth, E = MainLightElevation, Emin = MainLightMinElevation (degrees x 0.01745329424738884f); m5 = -v/|v| (float32). C: bit-exact in both captures",
   "asset": "romfs WorldMgr/WorldParam/<world>.game__wm__WorldParam.bgyml ($parent chain); MainLightAzimuth/MainLightElevation/MainLightMinElevation",
   "min_elevation_default_deg": -90.0,

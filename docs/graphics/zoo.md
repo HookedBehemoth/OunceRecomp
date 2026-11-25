@@ -158,7 +158,7 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
   columns `[m00 m10 m01 m11 m02 m12]`. That is the layout of the archive's own identity default,
   `(1, -0, 0, 1, 0, 0)`. Slice 2 wrote two float4 rows, so v became a constant and every texture smeared into stripes.
   Each load notes the `_u0` range, before and through `ns_tex_mtx0`, and each sampler's decoded wrap and filter.
-- **Skinning in bind pose** (blocks-camera.md, "Bind pose for the zoo").
+- **Skinning in bind pose** (`zoo/render/model.cpp`, the skeleton palette).
   - The FSKL bones (SRT, Euler XYZ or quaternion) give each bone's world matrix.
   - The palette, in `gsys_skeleton`: smooth entries are the model's world matrix (identity); rigid entries are the
     bone's world matrix.
@@ -197,7 +197,7 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
   - The quad's layout and the UV orientation come from the two vertex stages' SPIR-V (`HR_DUMP_SPIRV=<dir>`).
   - HdrComposeParam is SageRoom's captured one where the notes settle it: p and k from `cBaseParam`
     (`reference_sage_room.tonemap_HdrComposeParam`, through `gen_layouts.py`), so **k = p = 1**: the Model shaders
-    apply the exposure, the tonemap does not ([blocks-sky-exposure.md](blocks-sky-exposure.md)). M is the identity
+    apply the exposure, the tonemap does not ([palette-chain.md](palette-chain.md)). M is the identity
     (slice 5: M is the captured white-balance matrix, below).
   - The stand-in, `shaders/tonemap.comp`, runs only with `--standin`, as a cross-check. It is not byte-identical: over
     the 9 items 27,679 colour bytes differ, each by 1. The likely cause is the RGBA16F intermediate and the hardware
@@ -228,7 +228,7 @@ tonemap; slices 3 and 4 add it). `--sun I` and `--sun-dir X,Y,Z` change the sun.
   skipped with a note.
 - **Bind pose only.** Bone animation is not applied.
 - **Tonemap inputs.** The bloom is black. The post passes' sampler is linear and clamped (GUESS). The scene target is
-  RGBA16F; the capture says the game's is B10G11R11 (see blocks-sky-exposure.md).
+  RGBA16F; the capture says the game's is B10G11R11 (see palette-chain.md).
 - **Ambient.** The cube map is black and the Sage Room's hemisphere is 0, so faces away from the sun are black (slice 7:
   that is what the Sage Room's inputs give).
 
@@ -344,7 +344,7 @@ and the WorldParam.
 - **Self-test.** Every run first computes SageRoom's values and compares them with `reference_sage_room`: M, env
   0x04c..0x06c (sun intensity and colour), 0x170..0x178 (m5), 0x380..0x38c, `gsys_user1` +0x10..+0x2c and c7
   `p_dynamic_exposure`, each within 1e-5. A mismatch fails the run. Worst now: 2.1e-6 (env 0x060, the sun colour).
-- **The sun's direction** comes from the world's WorldParam ([sun-direction.md](sun-direction.md)), `--world NAME`
+- **The sun's direction** comes from the world's WorldParam (`main_light_travel` (`zoo/render/palette.h`)), `--world NAME`
   (default SageRoom, which inherits Dungeon: straight down, (0, -1, 1.6e-7), as captured). `dir_main` is no longer
   used. The pictures changed most from this: vertical faces now get no sun.
 - **m19** is the default: identity, then 18 x (0, 0, 0, 1). The Sage Room's debug colour table is per-view data.
@@ -391,14 +391,14 @@ and the WorldParam.
     "geometry out of range" check against the model buffer. None of the 896 fails.
   - 44 meshlet shapes (37 models: the `Cubemap_Model` files and some `Land_*`) have no program in `model` for their
     material's static key: class `program not found`. The game draws them with the override set, which the zoo cannot.
-- **Engine dummies for system textures** (texture-fallback.md, blocks-environment.md "dummies"). New neutrals:
+- **Engine dummies for system textures** (texture-fallback.md, `block_layouts.json` system_textures.dummies). New neutrals:
   BlackOpaque (Black2D, (0,0,0,1)) for `gsys_gbuffer_shadow`, `gsys_sssss`, `gsys_user2`; WaterVolume (RGBA32F
   (50000, 50000, 0, 0), the WaterVolumeDataDummy) for `gsys_gbuffer_albedo`; Gray (Gray2D, (0.502, 0.502, 0.502, 1))
   for a material texture the zoo has not got (the one name in neither Tex nor UnifyTex). The table's other entries
   already matched (projection0/1 white, normal_modify zero). No item's frame changed with them; the Sage Room water
   plane is still flat black.
 - **Default scene: Kokiri Forest at noon** (`--palette KokiriForest_Noon --world KokiriForest_Child`): the sun travels
-  (0.284, -0.775, -0.565) (the WorldParam the Kokiri capture checks, sun-direction.md), EV 10, sun colour (1.30, 0.95,
+  (0.284, -0.775, -0.565) (the WorldParam the Kokiri capture checks, `main_light_travel`), EV 10, sun colour (1.30, 0.95,
   0.65) x 10000, a small hemisphere. The Sage Room's own inputs (sun straight down, no ambient) left vertical faces black.
   KokiriForest_Noon adapts in the game, so EV' = EV is an approximation; the frames are well exposed (Navi's body still
   saturates white). The other candidate, `FixedField_Bluesky_3_Noon` with `KakarikoVillage_Child` (EV 14), looked
@@ -2033,7 +2033,7 @@ C = confirmed, I = inferred, U = untraced. The plan was to run exposure (M18, M2
 (M37c) and fog TYPE 3 (P5) as the game records them. Tracing them showed that none can run exactly yet: each needs an
 input that the zoo does not make or a value whose source is untraced. Running them with stand-ins would break the
 standing rule, so the zoo is unchanged. The traces are in frame-passes.md (M10, M18, M27b, M37b, M37c, P5, 1.1, 3, 4),
-blocks-sky-exposure.md "The exposure measurement", post-chain.md 10 and sky.md "Not done".
+palette-chain.md STOPGAP(ev-adapted), post-chain.md 10 and sky.md "Open questions".
 
 **Corrections to the plan.**
 - Stage 8 (`f_80660190`, now `pass_sun_occlusion_clear`) is not the exposure dispatch. It writes (1000, 0, 0, 0) into
@@ -2195,7 +2195,7 @@ parameter list's offsets) extended.
     48 fields).
   - `load_skybin` finds the EnvSetParam `Name`'s entry in `Env/GameScene.Nin_Ounce_NVN2.genvb.zs`'s `gamescene.bgenv`
     (an AAMP genv file). It then deswizzles the named skybin's three RGBA16F parts, using the NVN automatic
-    block-linear layout (2D: block height 8 GOBs; 3D: block depth 16). Sources are in sky.md "The files".
+    block-linear layout (2D: block height 8 GOBs; 3D: block depth 16). Sources are in `zoo/render/sky.cpp`.
 - `main.cpp` loads both for a scene and prints them. For kokiri_day: MainField SkyParam (static Rayleigh (0.00411,
   0.011275, 0.028364), Mie 0.0018, ground (0.5, 0.4, 0.3, 1), radii 6360/6420), and `res/master_field.skybin`.
 - The bake, the GPU `sky_analyze` and the sky draw are not in the zoo yet. `load_capture_sky_lut` and the CPU
@@ -2205,7 +2205,7 @@ parameter list's offsets) extended.
 
 ## Slice 35: the sky baked and drawn (W5, M27e2)
 
-What the zoo now runs, in the game's order (sky.md "The chain"; the code is zoo/render/sky.{h,cpp} and renderer.cpp):
+What the zoo now runs, in the game's order (`zoo/render/sky.cpp`; the code is zoo/render/sky.{h,cpp} and renderer.cpp):
 
 1. **W5, the in-scatter bake** (`pass_sky_lut 0x802a1ab0`), at the frame's start, for the main sky's view set 0.
    - Program: agl_technique_pfx `sky_bake_inscatter` variation 3 (VS c3db4c36cc185af4, FS 5638f0cfa2897d74).
@@ -2234,7 +2234,7 @@ What the zoo now runs, in the game's order (sky.md "The chain"; the code is zoo/
    - the fog composite's cSkyInScatter.
    - Env +0x668 is now SfParam_density when the palette's VolumeFogDisableScatterFog is clear (I) and the sky bakes.
 
-**Inputs from the game's path** (`hr::sky_frame`, the `scene_env_wm_apply` stores; sky.md "The chain" row 1):
+**Inputs from the game's path** (`hr::sky_frame`, the `scene_env_wm_apply` stores; `zoo/render/sky.cpp`):
 - from the SkyParam file: static rayleigh / mie, radii, altitude and post-fx offsets, render_sun_*, ground_color,
   DynamicModifySunColor;
 - from the palette: values 0x3b..0x3e, 0x43..0x47, 0x4d..0x50 (FogStart / FogEnd = `env_palette_value_get` cases

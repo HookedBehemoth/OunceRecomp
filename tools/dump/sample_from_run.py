@@ -252,7 +252,7 @@ def main():
             n = math.sqrt(sum(x * x for x in v))
             fixed = [-x / n for x in v]
             same = max(abs(x - y) for x, y in zip(fixed, sun)) < 1e-5
-            L.append('sun_fixed = %s   # the WorldParam\'s fixed light (sun-direction.md): %s' % (
+            L.append('sun_fixed = %s   # the WorldParam\'s fixed light (palette.h main_light_travel): %s' % (
                 'true' if same else 'false', 'the captured m5 is it' if same else 'not it: the time-of-day sun'))
     scx = scene_context(run)
     if scx is not None:   # (the volume fog's run-time state: fog.md 7b, volume_fog_update 0x80491580 writes these words)

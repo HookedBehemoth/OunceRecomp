@@ -72,7 +72,7 @@ HdrComposeParam        block, location 0 (c3)
 cColorTransformRow0    block 0, +0x00
 cColorTransformRow1    block 0, +0x10
 cColorTransformRow2    block 0, +0x20
-cBaseParam             block 0, +0x30      (.y = bloom exponent p, .z = scale k: blocks-sky-exposure.md)
+cBaseParam             block 0, +0x30      (.y = bloom exponent p, .z = scale k: palette-chain.md)
 cHDRImage              sampler location 0
 cBloom                 sampler location 1
 ```

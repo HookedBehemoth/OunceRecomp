@@ -108,7 +108,7 @@ Size: S, M or L, the implementation effort.
 | M23 | Volume mask | `pass_volume_mask` 0x83618e70 ("volume mask", "%d : depth/mask/raw") | unless the `[x21+0x2ed8]` entry +1 bit 0 | | C-code (off in s30) | missing | S |
 | M25 | AO bilateral | `pass_ao_bilateral` 0x80947090 ("ao_buffer", "bilateral(tmp)") | the M23 entry flag set | | C-code (off in s30) | missing | S |
 | M26 | `f_80656e30`; `f_836189c0` | | `[x21+0x168]+0x640` | | U | missing | |
-| M27b | Exposure sums, light visibility (#245) | `exposure_pass_sum_c` (0x80661e74), `_b` (0x80661ef4), `_a` (0x80662098), `light_visibility_pass` 0x80658660 (0x80662124) | | buffers C, B, A (0x1010 bytes: a 16-byte header of atomic sums, 256 16-byte records); the lights' counters; `aba5e6af`, `435a0138`, `59207944`, `6214a97b`, each 1×1×1 of 16×16 | C | missing: the zoo sets EV' = EV and the tint to 2^−EV ([blocks-sky-exposure.md](blocks-sky-exposure.md)) | M |
+| M27b | Exposure sums, light visibility (#245) | `exposure_pass_sum_c` (0x80661e74), `_b` (0x80661ef4), `_a` (0x80662098), `light_visibility_pass` 0x80658660 (0x80662124) | | buffers C, B, A (0x1010 bytes: a 16-byte header of atomic sums, 256 16-byte records); the lights' counters; `aba5e6af`, `435a0138`, `59207944`, `6214a97b`, each 1×1×1 of 16×16 | C | missing: the zoo sets EV' = EV and the tint to 2^−EV ([palette-chain.md](palette-chain.md)) | M |
 | M27c | Shadow prepass light buffer | `pass_shadow_prepass_light` 0x8065dca0 | `[x21+0xe37]` bit 3 | shadow_prepass_light_buffer (_temp, _half) | C | missing | S |
 | M27d | Local light shadows: static, updatable, dynamic | `f_80663ac0` → `pass_local_shadow_static`, `pass_local_shadow_updatable` 0x80663f00, `pass_local_shadow` 0x80255be0 | `[ba8]+0xc0d` bit 7 for the last | 256² depth atlas and a 1920 mask box; s28 rt12-19 256×256 / `a3823aaf` ×4; none in Kokiri | C | missing | L |
 | M27e | Depth reprojection | `pass_depth_buffer` 0x8065c660 | | | C-code | missing | S |
@@ -163,19 +163,6 @@ and 9 (P3, P6), the debug passes (M35, P7) and the UI.
 | Light lists | cluster lists by `view_frustum_cluster_dispatch` 0x80295f30 (agl_common `view_frustum_cluster` var 0 and 2, output gsys_view_proj_data); c3 0x940 header is 1×1×1 in every sample ([lights.md section 2](lights.md)) | C (cluster pass), U (CPU and header writers) | missing |
 | Exposure | `exposure_light_readback` 0x80357060 (moving averages), `scene_env_value_adjusted` 0x803d94b0 (EV'), `scene_env_wm_apply` 0x803dab48 | C | partial: EV' = EV, tint 2^−EV |
 | Dynamic resolution | `f_8007c120` (timestamps `f_80354060`) | C | missing (not needed: fixed 1920×1080) |
-
-## Reproduced passes whose condition is not in the code
-
-The zoo runs these. Their gates are traced but not yet carried by a comment in `zoo/`:
-
-- **Env cube capture** (step 4): `pass_env_cube_capture_gate` 0x80288be0 (`layer_decals_static_shadow`+0xe4) →
-  `pass_env_cube_capture` 0x80288d10. Runs when view +0x54dc bit 2, `[scene+0x30f0]` set and `[[x0+8]+0x540] == 1`.
-  Faces `[entry+0x1b8]` .. `[+0x1b9]` (writer U).
-- **Sky LUT bake** (step 3): `sky_bake_on_demand_gate` 0x80291850 from `pass_vegetation_compute` +0x61c / +0x63c.
-- **Sun shadow mode** (step 9): mode 0 when `[x21+0x168]+0x1e98` bit 0 is clear and +0x1eb8 == 0; mode 1 when bit 0 is
-  set or +0x1eb8 == 1; mode 2 (the cascades) when bit 0 is clear and +0x1eb8 == 2. The code carries +0x1eb8 only.
-- **Water and translucent layers** (step 12): `pass_scene_layers_b` 0x80668370 records keys 0x18 / 0x19 under +6 bit
-  0; the translucent key 0x1a runs under `[view+0x4d48]` bit 0.
 
 ## Open questions
 

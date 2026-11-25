@@ -1,165 +1,111 @@
-# From the environment palette to the scene-dependent block values
+# Palette, exposure and sun: stopgap sources and open questions
 
-This page covers the values the zoo used to copy from a capture: the tonemap colour matrix, the exposure words, the sun
-colour and intensity, and c7's `p_dynamic_exposure`. For each it gives the function that produces it, the palette
-fields it reads, the formula, and the check against both `debug.blockdump=1500` captures:
+The zoo reproduces the palette chain for a still scene: palette and WorldParam loading, the white-balance matrix
+(`scene_white_balance_update` 0x80355d20), the exposure words (`exposure_env_set` 0x803e16a0), c7
+`p_dynamic_exposure`, the sun colour and intensity, the fixed main-light direction, and the tonemap. The code in
+`zoo/render/palette.{h,cpp}` and `zoo/render/scene_inputs.{h,cpp}` cites the game functions. This page keeps the
+sources behind the STOPGAP tags, the exposure measurement the zoo does not run, and open questions.
 
-- `work/oot/runs/blocks_sage`, the Sage Room zoo;
-- `work/oot/runs/blocks_kokiri`, Kokiri Forest at night.
+Marks: C = read in the code, or the formula reproduces the captured bytes; I = inferred; U = unknown.
 
-The block layouts are in [blocks-environment.md](blocks-environment.md) and [blocks-camera.md](blocks-camera.md).
+## STOPGAP(ev-adapted): EV' = EV
 
-**Marks:**
+The game adapts the exposure every frame from GPU light sums. The zoo has no adaptation pass, so it sets EV' = EV.
+This is exact when ExposureShadowCorrect and ExposureBakeLightCorrect are 0 (the Sage Room). Kokiri night needs
+EV' = 6.084756 against EV = 8.
 
-- **C (bytes)**: the formula reproduces both captures to float precision.
-- **C (code)**: read in the listing.
-- **I**: inferred.
+**The chain** (C unless marked):
 
-## The palettes
+1. `scene_env_wm_update` 0x803ce120 sets wm+0x6b4 = EV = palette value 0 (ExposureValue) and wm+0x6c0 =
+   1 / max(exp2(EV), ε).
+2. It sets wm+0x6b0 = EV' = `scene_env_value_adjusted` 0x803d94b0 (index 0xd), and wm+0x6bc = 2^−EV'.
+3. `scene_env_value_adjusted`, when `scene+0xe20` bit 1 is set, copies EV and palette values 1..4 into exposure +0x2f8,
+   +0x300, +0x304, +0x308 (Min), +0x30c (Max). Then:
+   - if exposure +0x3a0 bit 2 is set: s = +0x378;
+   - else if bit 1 is clear: s = EV;
+   - else s = EV + value(1)·avgA + value(2)·avgB.
 
-Palettes are `game::wm::ResEnvPalette` files in `romfs/Pack/EnvPalette.pack` (274 of them). A file may name a
-`$parent`, and a field it lacks falls back to the parent. `work/handover/tools/palette.py <Name> [field...]` prints
-one.
+   NaN gives 1. It returns s + `f_803e57d0(wm+0x448, 0x23)` (0 in both captures). Without `scene+0xe20` bit 1, s = EV.
+4. `exposure_light_readback` 0x80357060 keeps the averages each frame from the buffers' current copies, then zeroes the
+   headers:
+   - A = 1 + exposure[+0x310] · (A.header[0] − 256) / 256 (or +0x380 when +0x3a0 bit 3); avgA (+0x32c) = mean of the
+     last P+0x98 values. The writer of +0x310 is U.
+   - b = saturate((B.header[0xc] / 256 − Min) / (Max − Min)) when Max > Min, else 0 (or +0x388 when bit 5); avgB
+     (+0x34c) = mean of the last P+0x7c values of 1 − b. Skipped while +0x3a4 bit 0 or 1 is set.
+   - C = C.header[0] / 256 (or +0x384, bit 4); avgC (+0x36c) over P+0x5c frames. Its reader is U.
+   - P = `[[exposure+0x390]+0x150]`, the exposure param struct (U: its file and field names).
+5. Palette values 1..4 are I by name: ExposureShadowCorrect, ExposureBakeLightCorrect,
+   ExposureBakeLightMinLuminance, ExposureBakeLightMaxLuminance (their roles fit, and the field visitor lists them in
+   this order). Kokiri: avgB implied = (EV' − EV) / BakeLightCorrect = 1.915244 / 2.5 = 0.766.
 
-The scene's wm environment object keeps the active palettes at `+0x10`, `+0x18` and `+0x20`, and a blend weight at
-`+0x28c`. **`scene_env_value_get` (`f_803da5b0`)** returns a palette value by index (the palette's virtual getter,
-vtable `+0x38`). It blends two palettes by `+0x28c` during a transition **C (code)**. With a still scene, one palette
-applies.
+**The GPU sums** (frame-passes.md M27b, missing in the zoo). Stage 0xc dispatches one 16×16 group per pass, at
+0x80661e74, 0x80661ef4, 0x80662098 in that order. Thread i samples the screen at
+uv = (((i + 0.5) / 16)·2 − 1)·scale + offset (then ·0.5 + 0.5), writes a 16-byte record at buffer + 0x10 + 16·i, and
+atomically adds into the 16-byte header. The view depth is clamped to [−c.far, 0] after adding c.near (IR of each
+program).
 
-| Capture | Palette | Evidence |
-|---|---|---|
-| Sage Room | `SageRoom` | every value below matches |
-| Kokiri (night) | `KokiriForest_Night` | WhiteBalance 5500/0, ExposureValue 8, BgDifColor (0.425, 0.8, 1.0) and BgDifIntensity 4480 all match |
-
-The getter's index is not the order of the field visitor (`scene_env_palette_fields_visit`). These are known:
-
-| Index | Field | How it is known |
-|---|---|---|
-| 0x00 | ExposureValue | C (bytes) |
-| 0x2e | WhiteBalanceTemperature | C (bytes) |
-| 0x2f | WhiteBalanceTint | C (bytes) |
-| 0x3b | SkySunColor + SkySunColorIntensity (BgDifColor + BgDifIntensity with SkySunColorNoUse), colour getter `f_803e3ca0` | C (code, sky.md "The files") |
-| 0x3c, 0x3d, 0x3e | SkyRParam_rayleigh_amplifier, SkyRParam_mie_symmetrical, SkyRParam_mie_amplifier (scalar getter `f_80478a60`, cases 60..62) | C (code) |
-| 0x6b..0x71 | SkyArbitraryColorHour0, Hour6, Hour12, ZenithA, ZenithB, ZenithC, ZenithD (colour getter) | C (code) |
-| 0x01-0x04 | ExposureShadowCorrect, ExposureBakeLightCorrect, ExposureBakeLightMinLuminance, ExposureBakeLightMaxLuminance | I: their roles in the code fit, and the visitor lists them in this order |
-
-## 1. The tonemap colour matrix M (hdr_compose c3 +0x00..+0x2f)
-
-**The chain** (C, code):
-
-1. **`f_803da7d0`** (the wm environment's per-frame apply, at `0x803dd08c`) writes
-   `[scene+0xc68]+0xc0 = value(0x2e)` and `+0xc4 = value(0x2f)`.
-2. **`scene_white_balance_update` (`f_80355d20`)**, called from `f_831f25a0` (`0x831f2a94`), builds a 3x3 matrix at
-   `[scene+0xc68]+0x98..+0xb8` from those two values. It also uploads `(T, tint, 0, 0)` and the three rows into its own
-   uniform block.
-3. **`f_831f25a0`** then copies the three rows, as float4 rows with w = 0, to `[scene+0xb98]+0x08/+0x18/+0x28`. That
-   is the HdrCompose parameter object, so they land at c3 +0x00, +0x10 and +0x20.
-
-**The formula.** It is UE4's `WhiteBalance` (all constants read from the listing):
-
-1. **Daylight locus.** `x_D(T')` is the CIE daylight polynomial in `1/T'`, with `T' = T · 1.4388/1.438`. Below
-   `T' = 7000` the coefficients are (-4.607e9, 2.9678e6, 99.11, 0.244063); above it (-2.0064e9, 1.9018e6, 247.48,
-   0.23704). Then `y_D = -3x² + 2.87x - 0.275`.
-2. **Planckian locus.** `(u, v)(T)` is Krystek's rational fit, and `x = 3u/(2u - 8v + 4)`, `y = 2v/(2u - 8v + 4)`.
-3. **The source white** is the Planckian point when T < 4000, else the daylight point.
-4. **The tint** moves the white along the isotherm, as UE4 does: `(u, v) += tint · 0.05 · (-v̂, û)`, where `(û, v̂)`
-   is `(u, v)` normalised. The source white gets that same offset.
-5. **The matrix** is a Bradford adaptation from the source white to D65 (LMS of D65 = (0.941379, 1.040436, 1.089767)):
-   `M = XYZ→sRGB · Bradford⁻¹ · diag(LMS_D65 / LMS_src) · Bradford · sRGB→XYZ`.
-
-| Capture | Palette T, tint | Max error vs the bytes |
-|---|---|---|
-| Sage Room | 6000, 0 | 5.6e-7 |
-| Kokiri | 5500, 0 | 5.5e-7 |
-
-**C (bytes)** for both. `work/handover/tools/wb_game.py` is the float32 reference.
-
-## 2. The exposure words
-
-**`exposure_env_set` (`f_803e16a0`)** takes the scene (`[[g_84c9e740]+0x1e8]`) and three floats: s0 = EV', s1 =
-2^-EV', s2 = 2^-EV. Its caller is `f_803da7d0`, which passes `+0x6b0`, `+0x6bc` and `+0x6c0` of the wm object. It
-stores the values on the scene (C, code):
-
-- `scene+0xda8 = EV'`, `+0xdac = 2^-EV'`;
-- `+0xdb0 = (scene+0xe20 & 0x1000) ? 2^-EV' : 2^-EV`;
-- `[scene+0xc00]+0x2fc = EV'` (the exposure object).
-
-It then copies them into every procedural item of `[scene+0x990]` (0x8d0 bytes each; the env block is item + 0x1f0):
-
-| env | Value |
-|---|---|
-| 0x380 | `+0xdb0` |
-| 0x384 | `+0xdac` |
-| 0x388 | `+0xdb0 / +0xdac` |
-| 0x38c | `+0xda8` |
-
-**Where EV and EV' come from** (`f_803ce120`, the wm environment's update; C, code):
-
-- **EV.** `wm+0x6b4 = EV = value(0)` (ExposureValue), and `wm+0x6c0 = 1/max(exp2(EV), ε)`.
-- **EV'.** `wm+0x6b0 = EV' = scene_env_value_adjusted` (`f_803d94b0`, index 0xd). When the exposure object's flags
-  allow it (`+0x3a0` bit 1 set, bit 2 clear), that function returns
-  `EV' = EV + value(1) · avgA + value(2) · avgB + value(0x23 of the second table)`. Then `wm+0x6bc = 2^-EV'`.
-- **The averages** are kept by **`exposure_light_readback`** over `exposure_param_len_a/b` frames.
-  - avgA (`+0x32c`) comes from buffer A, which is not decoded.
-  - avgB (`+0x34c`) is the mean of `1 - saturate((L - value(3)) / (value(4) - value(3)))`, where L is
-    `light_sum_B[+0xc] / 256`. That sum is GPU-computed by `exposure_pass_sum_b`.
-
-So EV' is the **per-frame adaptation**. With a still camera it settles at
-`EV + ExposureBakeLightCorrect · (1 - saturate((L - Min)/(Max - Min)))`, plus the ShadowCorrect term (I for the field
-names). L is measured on the GPU, so the zoo can only reproduce it with that pass. When both corrections are 0 (the
-Sage Room), EV' = EV exactly.
-
-**The exposure record.** `gsys_user1 +0x10..+0x2c = scene+0xdb0 × (exposure object +0x3a8)`, written by
-`exposure_light_readback` (C, code). The bytes equal env 0x380 in both captures, so `+0x3a8` is (1, 1, 1, 1) there (I).
-
-**Checks against the bytes:**
-
-| | Sage Room | Kokiri |
-|---|---|---|
-| ExposureValue (palette) | 3 | 8 |
-| env 0x380 = 2^-EV | 0.125 | 2^-8 |
-| env 0x38c = EV' | 3 | 6.084756 |
-| implied avgB = (EV' - EV) / BakeLightCorrect | (correction 0) | 1.915244 / 2.5 = 0.766 |
-| env 0x384 = 2^-EV' | 0.125 | 0.0147335 = 2^-6.084756 |
-| env 0x388 = 0x380 / 0x384 | 1 | 0.265127 |
-
-All are **C (bytes)**. The flag `scene+0xe20 & 0x1000` was clear in both captures.
-
-**c7 `p_dynamic_exposure` (24).** `exposure_env_set` sets this scene-material parameter to `min(EV'/18 + 1/9, 1)`
-(constants `g_83e60f64` = 1/18, `g_83e60f50` = 1/9). It gives 0.27778 for the Sage Room and 0.44916 for Kokiri.
-**C (bytes, code)**.
-
-## 3. The sun (env m2[0])
-
-**The colour.** With `BgDifUseTemperature`, the colour is the Planckian-locus chromaticity at BgDifTemperature, as
-linear sRGB at luminance Y = 1. Otherwise it is BgDifColor.
-
-| Capture | Palette | Formula | Bytes / intensity |
+| Buffer (exposure object) | Pass, program | Per sample | Header |
 |---|---|---|---|
-| Sage Room | 7500 K | (0.973985, 0.989973, 1.176004) | (0.973987, 0.989973, 1.176004): error 1.5e-6 |
-| Kokiri | UseTemperature off, BgDifColor (0.425, 0.8, 1.0) | (0.425, 0.8, 1.0) | (0.42500, 0.80000, 1.0) |
+| C (+0x268) | `exposure_pass_sum_c`, `aba5e6af` | a 0/1 flag from three depth textures (c0+0x40 / 0x48 / 0x50) and the view depth | +0 += flag |
+| B (+0x1d8) | `exposure_pass_sum_b`, `435a0138` | the baked light at the depth position: the probe grid's SH (s2, the ProbeReference pointers, trilinear) × env 0x380, plus the record's sky SH (+0x40..) and env 0x50..0x58 × env 0x220, both × env 0x388 | +0..+8 += rgb; +0xc += 0.2989 r + 0.5866 g + 0.1144 b |
+| A (+0x30) | `exposure_pass_sum_a`, `59207944` | the sun shadow term at the depth position (cascade compare, c0+0x48, cascade data c3 +0x280..) | +0 += term |
 
-**C (bytes).** The converter is **`math_color_temperature_to_rgb` (`f_831fa050`)**: it holds the same Krystek constants,
-a tint term (×0.05) and a 3x3 output. Its call site for the sun is not read (I). `f_803da7d0` calls it at
-`0x803de514` with a constant temperature for another light.
+- Sample windows in `sample_kokiri_day` (param blocks u1 / u2): A and B scale (0.5, 0.8), offset (0, −0.15), near 1,
+  far 10; C scale (0.8, 0.8), far 12.
+- `exposure_pass_sum_b` packs its block from P (+0x88, +0x8c, +0x80, +0x84, `f_80295000` = +0x78, +0x90; each with the
+  `$parent` fallback through `f_831cde80`).
+- B's samples carry env 0x388 = 2^−EV / 2^−EV', so the game settles over several frames.
 
-**The intensity** (m2[0] +0x0c, and the w of +0x10 and +0x20) is `BgDifIntensity × env 0x384` (2^-EV'):
+**To replace the stopgap**, trace: P (window, depth range, lengths), exposure +0x310, the palette names of values 1..4,
+`f_803e57d0` index 0x23, and A's cascade inputs. Then run the sums and the averages over several frames per sample.
 
-- Sage Room: 18 × 0.125 = 2.25;
-- Kokiri: 4480 × 0.0147335 = 66.0061 (bytes 66.00609).
+## STOPGAP(exposure-tint): exposure object +0x3a8
 
-**C (bytes).** The site that multiplies them is not found (I). The palette field `HemiLightIsEnableExposureLink`
-suggests the same link for the hemisphere light.
+The exposure record (`gsys_user1`) +0x10..+0x2c = `scene+0xdb0` × exposure +0x3a8, written by `exposure_light_readback`
+(0x803575a0..0x8035761c). `scene_env_wm_apply` stores +0x3a8 (0x803dab2c..0x803dab58) from palette colour 0x52
+(`f_803e2380`) as (r·a, g·a, b·a, 1) (C). The palette field name of colour 0x52 is U. Both captures hold (1, 1, 1, 1),
+which the zoo uses.
 
-## 4. Camera m19
+## STOPGAP(tonemap-kp): HdrComposeParam.cBaseParam k and p
 
-m19 holds the debug colour table (RGB/RG/RB/GB at 1.0, again at 0.498, RGB at 0.247) only in the Sage Room's main
-view. Kokiri's main view, and the Sage Room's shadow views (5, 6, 7), hold the default `(0, 0, 0, 1)` x18. So the table
-is **data written for some views**, probably by `f_8007b3c0` over `f_80364ee0`'s default (I). For a zoo, use the
-default.
+Both captures hold p = 1 and k = 1 at c3 +0x34 / +0x38; the zoo uses them. The writer is not found:
 
-## Not done
+- The parameter object is made in `texdata_model_procedural` (0x80 bytes, ctor `f_80dd9900`, vtable `g_84baa338`, at
+  scene+0xb98). Its +0x08 is the 3×4 colour transform (identity at construction, then the white balance from
+  `f_831f25a0`); its program is at +0x78. The wrapper is set up by `f_80b678b0`.
+- `pass_copy_color_buffer` updates +0x38..+0x68 every frame from `[scene+0xb88]` +0x11 / +0x14 / +0x1c,
+  `scene+0x1568..+0x1580`, and `scene+0x1570` / `+0x1574` (I: p and k).
+- The upload itself is not found (agl uploads 16 bytes at a time with `shader_uniform_block_bind`).
+- c3 +0x40 / +0x50 are not decoded: (3.5, 0.65, 0.75, 0.1) and (1e-6, −1.192, −3.710, 1) in the Sage Room; +0x54 /
+  +0x58 change by scene.
 
-- The site that scales the sun by 2^-EV'.
-- Exposure buffer A's quantity.
-- The term `value(0x23)` of the second table in `f_803d94b0`: 0 in both captures.
+## STOPGAP(m19-default): camera block m19
+
+m19 holds a debug colour table (RGB / RG / RB / GB at 1.0, again at 0.498, RGB at 0.247) only in the Sage Room's main
+view. Kokiri's main view and the Sage Room's shadow views (5, 6, 7) hold the default (0, 0, 0, 1) × 18. I: the table
+is written for some views by `f_8007b3c0` over `f_80364ee0`'s default. The zoo takes the Sage Room's captured words
+0..15. To close it, read `f_80364ee0`'s default stores.
+
+## STOPGAP(weather): palette selection
+
+The zoo picks the palette from the WorldParam's `BasePalette_Bluesky` time table, or its `DefaultEnvPalette`. The
+Cloudy table and the weather state are not read, so every scene gets a blue sky. U: the code that picks the table by
+weather and blends palettes (wm +0x10 / +0x18 / +0x20 and the weight +0x28c read by `scene_env_value_get` 0x803da5b0).
+
+## Open questions
+
+- **The time-of-day sun.** `scene_env_wm_input_build` 0x803eb170 sets input +0x60 = 1 (the fixed light) unless the
+  WorldParam component's byte +0x16f bit 0 is set (I: IsSolarMotion). Otherwise `scene_env_wm_update` (0x803cf718)
+  takes the sun (`scene_env_sun_dir_time` 0x803cd750, into wm +0xafc / +0xb08) or the moon (`f_803cd150`, +0xb14 /
+  +0xb20) by the time against wm+0xcdc. The sun is the base vector wm+0x50 rotated about the axis wm+0x38 by an angle
+  from `f_803cd500(time)`·π, warped by atan(tan(·)·wm+0x8a8). Not decoded. HyruleField (MainField) probably uses it.
+- **DemoPalette direct sun**: with input +0x60 == 1, palette index 0x55 (IsDirectSun*) switches the direction to
+  palette values 0x57 (azimuth) and 0x56 (elevation) (0x803ce880).
+- **WorldParam field names** (MainLightAzimuth, Elevation, MinElevation at component +0xdc, +0xe0, +0x104) are I, from
+  the bgyml key order and the values.
+- **The sun intensity site.** Sun intensity = BgDifIntensity × 2^−EV' matches both captures, but the multiplying site
+  is not found. `math_color_temperature_to_rgb` 0x831fa050 (Planckian colour) is called at 0x803de514 with a constant
+  temperature for another light; the sun's call site is not read.
+- **The light object step** (`[obj+0x1e0][view]`, written by `ubo_env_block_write`) between `[scene+0xc98]+0x6c0` and
+  env m5 is not read; the values are equal (I).
+- **Exposure buffer A's quantity**, and which programs read the record's +0x10.

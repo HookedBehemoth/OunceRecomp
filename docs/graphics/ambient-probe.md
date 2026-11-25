@@ -30,7 +30,7 @@ the cube-capture draws, `volume_fog` 879 (`SceneShadingAnalyzeInfo`) and `light_
 
 | Offset | Contents | Writer |
 |---|---|---|
-| +0x00 | 4 luminance sums (0 in every capture) | the GPU luminance passes (blocks-sky-exposure.md) |
+| +0x00 | 4 luminance sums (0 in every capture) | the GPU luminance passes (palette-chain.md) |
 | +0x10, +0x20 | exposure, the same float4 twice: `scene+0xdb0 × exposure object +0x3a8` | CPU, `exposure_light_readback` **C** |
 | +0x30 | sky SH L0 (rgb, w 0) | `sky_analyze` **C** |
 | +0x40 | sky SH L1, the **y** (up) term | `sky_analyze` **C** |

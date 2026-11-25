@@ -272,7 +272,7 @@ the palette encodings. Layout: `tools/dump/block_layouts.json` `volume_fog_scene
 | +0x100 / +0x140 | cPrevViewMatrix / cPrevProjectionMatrix | = current | last frame's +0x000 / +0x040 (a still camera: the same) **C** |
 | +0x180 | cParams | (1, 200, 19.9178, 1) | (VolumeFogStartDistance (default 1), VolumeFogEndDistance (WorldParam; default 200, Kokiri 500), time in s (I: fog clock; 19.87-19.92 at present 1500 in the three Sage runs), z power (VolumeFogConstantZPow, 1)) |
 | +0x190 | cLightColor | (2.19147, 2.22744, 2.64601, 1) | env +0x50 rgb (main light colour) **C**; .w = VolumeFogMainLightScale (I) |
-| +0x1a0 | cLightDirection | (0, −1, 1.63e-7, 1) | the sun's world travel direction = env +0x5e0 (sun-direction.md) **C**; .w = 1 / z power (I: read as 1/x) |
+| +0x1a0 | cLightDirection | (0, −1, 1.63e-7, 1) | the sun's world travel direction = env +0x5e0 (`main_light_travel`, `zoo/render/palette.h`) **C**; .w = 1 / z power (I: read as 1/x) |
 | +0x1b0 | cLightParams | (1, 0, 0, 1) | (VolumeFogProbeBakeLightScale, ProbeSkyLightScale, ProbeBounceLightScale, DynamicLightScale) **C** (Kokiri (5, 1, 3, 1) = its palette) |
 | +0x1c0 | cIntParams (u32) | (0, 1192, 1, 0) | .x: 0 Sage, 9 Kokiri (I: local light count); .y frame counter (1189-1192, I); .z history on (882 blends only if ≠ 0) **C** |
 | +0x1d0 / +0x1e0 | cHeightMapParam0/1 | 0 | height-map fog (Kokiri (−160, −150, 100, 0.25), (1/340, 0.004, 55, 0)); 0 without UseHeightMap |
@@ -298,7 +298,7 @@ the palette encodings. Layout: `tools/dump/block_layouts.json` `volume_fog_scene
 
 Palette = `VolumeFogParams1/2` of the room's ResEnvPalette (Sage values in `block_layouts.json` `palette_sage_room`);
 WorldParam = `VolumeFogNoiseParams`, `VolumeFogEndDistance`, `VolumeFogResScaleConsole` of the world's chain
-(sun-direction.md). Defaults for keys a file leaves out are the values seen in the captures (I).
+(`main_light_travel`, `zoo/render/palette.h`). Defaults for keys a file leaves out are the values seen in the captures (I).
 
 **What each step does (C for the structure, from the IR):**
 
@@ -544,7 +544,7 @@ A zoo that feeds a black `cBloom` gets a visibly darker, harder picture: bloom i
 
 ### 15. Tonemap, hdr_compose 1920
 
-- **The formula:** in [blocks-sky-exposure.md](blocks-sky-exposure.md) **C**.
+- **The formula:** the zoo runs the game's program (`hdr_compose`); its k / p source is in [palette-chain.md](palette-chain.md) STOPGAP(tonemap-kp).
 - **Samplers:** `cHDRImage` = the scene, `cBloom` = bloom level 1 (both trilinear, clamp).
 - **Target:** 1920x1080 vk122 (#2107).
 - **Block:** `HdrComposeParam`, FS c3 and VS c4 (Sage `0x62a7b000`, Kokiri `0x62998000`), captured **C**:
@@ -638,7 +638,7 @@ The tonemap adds the bloom unscaled: x = (c + b)·k with p = k = 1. The bloom is
 ## State carried between frames
 
 - **Exposure:** the three moving averages in `exposure_light_readback`, fed by the frame-start `sky_analyze` and
-  `cube_map_probe_analyze` and the exposure sum passes (blocks-sky-exposure.md). The tonemap itself uses k = 1, so the
+  `cube_map_probe_analyze` and the exposure sum passes ([palette-chain.md](palette-chain.md) STOPGAP(ev-adapted)). The tonemap itself uses k = 1, so the
   exposure reaches the picture through the Model shaders' env 0x380.
 - **Depth analysis:** the work buffer is read by the next frame (DOF focus I, the sun occlusion's s1).
 - **Occlusion queries:** the results are read back on the CPU the next frame (I).
