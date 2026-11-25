@@ -113,7 +113,7 @@ offsets from the block start:
 | 0x220 (struct +0x10), 0x224 | scaled by 0.2820948 = SH Y00: the ambient's SH L0 scale and band | I |
 | 0x2d0 + 32*i (struct +0xc0, 5 entries of 32 bytes) | the only **dynamically indexed** range: per-entry u32 and u32x2 at +0, +8, +0x10. `f_80dd9970` zeroes +0xc0..+0x160 | C (indexing), I (meaning) |
 | 0x370-0x39c (880-924) | 0x380: the exposure (= exposure record +0x10); 0x38c: an EV; 0x384 = 2^-[0x38c]; 0x388 = [0x380]/[0x384] (bytes, both scenes; see the capture section); 884 a max clamp; 888, 892 scale and bias | C (values), I (names) |
-| 0x3c8-0x3f0 (968-1004) | pairs `(start, inverse range)` applied to the view-space depth: `saturate((-z - start) * scale)`: distance fog fades | C (form), I (names) |
+| 0x3c8-0x3f0 (968-1004) | pairs `(start, inverse range)` applied to the view-space depth: `saturate((-z - start) * scale)`: distance fog fades. **0x3e0-0x3ec are (start, end) pairs of the sun-shadow / baked-shadow fade** (shadows.md 6a: BakeShadowStartDist, StaticDepthShadowEndDist) | C (form), I (names); C for 0x3e0-0x3ec |
 | 0x408-0x44c (1032-1100) | 1088 (0x440) is a blend weight for the ambient and IBL term, also `1 - w` with c7 `p_dynamic_diffuse_ambient_intensity` | I |
 | 0x490-0x4f8 (1168-1272) | sky or fog colour lerps (`a + t*(b-a)` over 1168..1192) and a fog colour scale and bias (1200-1212, 1264) | I |
 | 0x610 (1552) | the `gsys_cube_map` sample's LOD bias/maximum: `textureLod(cube, dir, roughness * c6[0x610])` | C |

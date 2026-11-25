@@ -386,8 +386,8 @@ Not decoded further; Link is masked out of the zoo's comparison.
   screen UV). **C** for the channel uses, **I** for the names:
   - `.x` (SSAO): min-ed into the material's ambient occlusion, then the ambient/diffuse indirect term
     (`saturate(min(AO,1)*k + c7[0x8]) * c7[0x4]`).
-  - `.y` (shadow): the sun term's occlusion is `(1 - .y)` times a factor, plus the projection shadows' terms; lit =
-    1 - saturate(sum).
+  - `.y` (shadow): the sun term's occlusion is `(1 - .y)` times a distance fade, plus the baked shadow, plus the
+    projection shadows' terms; lit = 1 - saturate(sum). The fade and the baked term are in section 6a.
   - `.z` (local): scales two terms as `.z` and `0.8*.z + 0.2`.
   - `.w`: a blend weight with a computed term (`sat(k)*(1-.w) + .w`); it is 1 in the captures.
   - So a white mask means: no SSAO, lit, no local shadow.
@@ -397,6 +397,74 @@ Not decoded further; Link is masked out of the zoo's comparison.
   - volume fog / froxels (`ee7764a6b1ef459c`, `27ee9883e2a20323`) read the cascades;
   - `6e36cb36b062d2e2` reads linear depth + cascades;
   - `612a27de13e44e79` reads the cascades and the 4096² static map.
+
+## 6a. The shadow words of the environment block: their writer and their files
+
+All of these are written once per frame by `scene_env_procedural_update` (f_80494700) into the procedural struct
+(env offset = the listing's `x28` offset + 0x1f0). Most come from one file:
+**`System/GameGraphics/ModelSceneEnvParam/Default.game__gfx__ModelSceneEnvParam.bgyml`**, inside romfs
+`Pack/Bootup.Nin_Ounce_NVN2.pack.zs` (the only file of that type). Its field visitor is f_831c5fc0, which pairs each
+name with its getter (`[[env+0xd28]+0x150]` + offset, with a `$parent` fallback).
+
+### The Model FS's fade and baked-shadow term (C, the IR of `db42548a80196b9a`)
+
+```
+d  = -(view · P).z                                              // view distance of the fragment
+f0 = saturate((d - env[0x3e0]) / (env[0x3e4] - env[0x3e0]))
+f1 = saturate((d - env[0x3e8]) / (env[0x3ec] - env[0x3e8]))
+bake = baked shadow (.y of the bake texture) when the draw has a bake record (c4 storage, the record handles
+       non-zero), else the term is 0
+occ  = (1 - mask.G) * (1 - f0) + f1 * (1 - bake)
+lit  = 1 - saturate(occ)        // then min-ed with the projection-shadow term
+```
+
+So the dynamic sun shadow (the mask's G) is used near the camera and faded out from `0x3e0` to `0x3e4`, and the baked
+shadow fades in over `0x3e8`..`0x3ec`. With `(0, 1e-7)` (the Sage Room, Hyrule Field, the Deku Tree) f0 = f1 = 1 for
+every fragment: **this program then ignores the mask's G**: unbaked models get no sun shadow, baked ones only their
+baked shadow. That is what "the sun shadow is off indoors" was.
+
+### The words (C: code and the six captures, unless marked)
+
+| env | Value | Source |
+|---|---|---|
+| 0x3e0, 0x3e8 | `max(BakeShadowStartDist, 0)` (10) | if the gate below is set; else 0 |
+| 0x3e4, 0x3ec | `max(StaticDepthShadowEndDist, 1e-7)` (20) | if the gate is set; else 1e-7 (g_83e61094) |
+| 0x3f0, 0x3f4 | `[sobj+0xb88] / 12288` (1/8192 captured) | sobj = the static depth shadow object `[env+0xba8]` |
+| 0x3f8 | `[sobj+0xba4]` (0) | |
+| 0x3fc | `[sobj+0xba8]` (0.5) | |
+| 0x400 | `[sobj+0xc20]` = the 0x3e4 value (the same store sets it) | |
+| 0x404 | `0x400 + [sobj+0xc24]` (+5) | |
+| 0x408 / 0x40c | `[env+0xe20]` bit 41 / bit 40 set ? 1 : 0 (1) | the bits' writer not read |
+| 0x410, 0x414, 0x418 | the view's cascade margins `[view +0x378][0..2]` | sun_shadow_split_update: quality object +0x30/+0x44/+0x58 = 1 (sun_shadow_quality_reset) |
+| 0x41c | 1 | not written here (I: from the item's initial value) |
+| 0x420 | `1 / v`, v = `max(DynamicDepthShadowFadeOutDist + q[0xb0] - q[0xb4], 1)` | q = the shadow quality object (`[env+0xb30]`, +0xb0 = +0xb4 = 160); DynamicDepthShadowFadeOutDist is not in Default.bgyml, so the class default; captured v = 80, so it is 80 (I) |
+| 0x424 | `(q[0xb0] - v) / v` (1) | so the mask's far fade runs from 160 - v = 80 to 160 |
+| 0x428 | `ShadowOffsetViewZScale * [env+0xe68]` (0.4 x 1) | |
+| 0x42c | `ShadowOffsetSkinScale` (0: the class default) | |
+| 0x430..0x43c | LocalShadowOffsetLightV, LocalShadowOffsetLight, LocalShadowOffsetPowNL, LocalShadowOffsetDepthNrmWeight | (0.001, 0.0005, 2, 0) |
+| 0x700..0x70c | ShadowOffsetLightV, ShadowOffsetLight, ShadowOffsetPowNL, ShadowOffsetDepthNrmWeight | (0.01, 0.005, 3, 1) |
+| 0x4c0..0x4c8 | `CausticsColor.rgb * CausticsIntensity` (palette; Sage 75, Kokiri 150000) | |
+| 0x4cc | `min([env+0xdc4], [env+0xdc8])` | see below |
+
+**The gate** (for 0x3e0-0x3ec): `[env+0xfa8+0x22d] == 1` and `([env+0xe35] & 0x60) == 0`. Neither writer was found
+(the byte has no direct store; the struct at env+0xfa8 is filled by copy). In all six captures it matches the
+**static depth shadow**: it is set exactly when the frame's mask uses a `STATIC_DEPTH_SHADOW_TYPE 1` variation
+(Kokiri, Kakariko: variation 51, `ce62c81dd5a4d9b0`, values 10 / 20) and clear otherwise (Sage: variation 48; Hyrule
+Field child and adult: variation 120 `1548f5f99204d503`, SS_SHADOW 1, no static; Deku Tree: no mask draw logged; all
+0 / 1e-7). **I** for the rule. The agl `ShadowPrePassParam.IsUseStaticDepthShadow` does not decide it (KokiriForest's
+file says false, MainField's true: the opposite of the captures). The WorldParams that set
+`StaticDepthShadowClampMax` / `GaussianNum` (KokiriForest_Child, KakarikoVillage_Child, ...: SpecialField or
+FixedField maps) are the ones with the static shadow in the captures; Hyrule Field (MainField) and the dungeons have
+none. Until the gate's writer is read, the zoo can take: static depth shadow on ⇔ the WorldParam chain sets
+`StaticDepthShadowClampMax`.
+
+**0x4cc** is not a shadow weight: the Model FS uses it only in the caustics term, `caustics * (1 + (lit - 1) *
+env[0x4cc])`, i.e. how much the sun shadow darkens the caustics. `[env+0xdc4]` is the palette value at index 0x39,
+written by scene_env_wm_apply (0x803dd0f8) next to 0x37 = CausticsIntensity (env+0xe78) and 0x38 =
+CausticsReflectionIntensity (env+0xe7c): by the visitor's field order that is **CausticsShadowAffectedRatio** (I; no
+palette of the samples sets it, so the palette class default, 1 by the captures). The writer of `[env+0xdc8]` was not
+found. Captured: 1 everywhere except the Deku Tree (0, with CausticsIntensity 130: not explained; the zoo can use
+the captured value per sample until `[env+0xdc8]`'s writer is read).
 
 ## 7. Recipe for the zoo
 
@@ -413,12 +481,18 @@ Not decoded further; Link is masked out of the zoo's comparison.
    - Run `shadow_pre_pass_merge` variation 48 (Sage) with the bindings in section 4: compare sampler LEQUAL, border
      1; write mask RG; blend MIN.
    - c3 needs m1, the FovyParam (0x110), m2, m18 (0x780/0x784), the inverse view, and m25 (0x3040-0x3170).
-   - c6 needs 0x170, 0x410-0x42c and 0x700-0x708 (values in the JSON; the same in both scenes).
+   - c6 needs 0x170, 0x410-0x42c and 0x700-0x708 (values in the JSON; the same in all six captures; their sources
+     in section 6a).
    - Without SSAO, bind a white R8 at c2+0x38: R stays 1.
    - Or compute G in your own shader with the formula above.
 4. **Colour pass:** bind the mask as `gsys_shadow_prepass` (slot 5) instead of the neutral white.
 
 ## 8. Open
+
+- Section 6a: the writer of the gate `[env+0xfa8+0x22d]` (the static depth shadow on/off; the rule from the
+  WorldParam is I), of `[env+0xe35]` bits 0x20/0x40, and of `[env+0xdc8]` (env 0x4cc = 0 in the Deku Tree). The
+  ModelSceneEnvParam class defaults (DynamicDepthShadowFadeOutDist 80 and ShadowOffsetSkinScale 0 are inferred from
+  the captures; the constructor was not read).
 
 - Where the game writes the focus distance (per-view entry +0 of the shadow quality object): the captures fit the
   camera's look-at distance exactly, but the writer was not read. Also when the fit's degenerate cases trigger
