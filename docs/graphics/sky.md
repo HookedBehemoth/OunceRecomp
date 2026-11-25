@@ -40,7 +40,7 @@ both scenes). The sky programs below do not bind c12/c15.
 |---|---|---|---|---|
 | Sky LUT, twice (passes 1, 2) | `37178ba042499af8` (`c3db4c36cc185af4` / `5638f0cfa2897d74`) | 256x256 RGBA16F, one per LUT set | fullscreen triangle: 3 indices, attribute a0 RGBA16F, stride 16; depth test off, cull back | c3 0xc0 B LUT dimensions; c4 the atmosphere block; texture a 256x32x16 RGBA16F 3D LUT (CPU-uploaded: the skybin, `sky_lut_copy`), trilinear, clamp to edge |
 | Sky (Kokiri pass 0x16, 1920x1080 format 122) | `92d275bc43ace7ba` (`47f298834098c29d` / `fd5ed85c82643039`) | the HDR colour (I) | fullscreen triangle as above; **depth test off, depth write off, blend off**, cull back | VS c4 and FS c3: the sky view block; FS c4: the atmosphere block; texture: the LUT pass's 256x256 RGBA16F output, trilinear, clamp to edge |
-| Sky into the cube capture (one face a frame, 128x128) | `92d275bc43ace7ba` | the cube face | as above, but **depth test on** (dt 1, dw 0: after the face's scene draws; slice 36) | the second view block (identity rotation) and LUT set 2 |
+| Sky into the cube capture (one face a frame, 128x128) | `92d275bc43ace7ba` | the cube face | as above, but **depth test on** (dt 1, dw 0: after the face's scene draws; slice 36) | the second view block (the face camera's rotation and eye, an inverse projection of fovy pi/2 with near 0.1 and far 45 (Kokiri) / 100 (Deku): slice 37, sample blockdumps) and LUT set 2 |
 
 - **The Sage Room** runs both LUT passes but **draws no sky**: an interior. A zoo needs no sky for it.
 - **Kokiri** draws the sky once at full resolution (and into the cube).
@@ -79,7 +79,7 @@ Captured in Kokiri. Set 1 is 0x124c21800 (main view), set 2 is 0x124c21b00 (cube
 | 0xa0 | (0, 0, 1, 0) | ? |
 | 0xb0 | (0.0627, 0.0941, 0.0863, 1) | FogColor.rgb, 1 **C** (palette) |
 | 0xc0 | (10.605, 1, 10000, 9999) | ? (the cube's set has 100 for x) |
-| 0xd0 | (1, 1, 0.4, 0) | x = 1 in the main view; in the cube face x = env 0x388 (0.26513, the exposure ratio) |
+| 0xd0 | (1, 1, 0.4, 0) | x = sky_draw's s2: 1 in the main view; in the cube face scene+0xe74 = SkyCubeMapCoef x env 0x388 (`scene_env_wm_apply` 0x803dbf3c; Kokiri day 0.5, slice 37) |
 | 0xe0 | (1, 1, -1, 0) | ? |
 
 ### LUT pass c3 (0xc0 bytes)

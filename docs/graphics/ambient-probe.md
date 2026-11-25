@@ -150,6 +150,12 @@ entry's `+0x1b0` is this object is **I** (the copy into the entry was not read),
   blends towards the same raw cube, so a still converges to the same result;
 - step 4 unchanged.
 
+**Slice 37 (code):** the cube lists are culled per cube camera in `cull_cpu_shapes` (0x8009fb3c..0x8009fc74: cameras
+`[scene+0x30f0]+0xf20`, count `+0xf18`; the instance sphere within the camera's near / far `+0x1c8` / `+0x1cc` (Kokiri
+45, Deku 100) and 4 planes, then entry bits 2|3). scene+0xe74 (the cube sky's s2) = SkyCubeMapCoef x env 0x388;
+scene+0xdbc = max(CubeMapFogDensityScale, 0.001). Bindings: `cubemap_mipmap` VS c3 = ubo A, FS c3 = ubo B;
+`texture_cube_map` c3 +0x20 diag(2,2,2,1), +0x60 face, +0x100 mip.
+
 **Open (slice 36):** the writer of entry +0x1b8 / +0x1b9 (the face range a frame) and of the eye (+0x178); the initial
 `[+0x18]` / `[+0x1c]` of `pass_env_cubemap`'s object; that `[entry+0x1b0]` is the `cubemap_mipmap` object;
 `pass_env_cube_camera`'s face-0 branch (B11..B32: `f_8353fd20`, `f_8353c990(…, 6 layers)`, `f_8353ed30`; it runs only

@@ -2338,3 +2338,26 @@ words) is still in place.
 
 **Runs:** none. No GPU run was made, so no goldens changed and no goldens_slice36 copy was needed. The four samples'
 numbers are slice 35's.
+
+## Slice 37: the env cube implemented (not yet measured)
+
+The zoo now runs ambient-probe.md 2.0 steps 1-5 every scene frame (`--no-env-cube` turns it off):
+1. **W5 +0x63c**: the cube sky `[ca0]`'s LUT, from `hr::sky_frame_cube` (`scene_env_procedural_update 0x80494700`
+   B6-B10: the travel normalised, colour x +0x718 with +0x718 = 1, the clamps, fog alpha x scene+0xdb0 x scene+0xdbc)
+   and the main view's eye y / near / far (B10's `sky_atmosphere_update` call).
+2. **W6**, six face frames before the measured one, faces 0..5: the face camera (`hr::cube_face_camera`, the table of
+   `pass_env_cube_face_table`) into gsys_context (`SceneInputs::face_camera`, 128²), depth cleared to 1, colour kept;
+   the cube draws (`GpuModel::cube_draws`: materials with `gsys_cube_map` / `_only` starting with '1', SLOT_CUBEMAP; the
+   terrain's programs 51 / 27); the cube sky (`sky_draw` view block per face, s2 = scene+0xe74 = SkyCubeMapCoef x env
+   0x388, `scene_env_wm_apply 0x803dbf3c`), depth test on.
+3. **W7**: `cubemap_mipmap` (USE_CUBEARRAY 0) mips 1..7 as 6-target MRT; `texture_cube_map` into the probe cube, all
+   six faces x 8 mips unblended.
+4. **M7c**: `cube_map_probe_analyze` 4x4x6 into gsys_user1 +0x80..+0x8c (the record now zeroed +0x30..+0x8f).
+5. The probe cube is bound as `gsys_cube_map` (sampler 258). **Stopgap removed:** the Sage Room capture's +0x80 words.
+
+**Verify (kokiri_day, one run):** the eye equals the capture's cube view (-32.27, 122.54, -65.78) and s2 its 0.5; the
+probe's geometry-only layers (1, 3, 4) are within 2-10 % of img469's means, the sky / sunlit layers (0, 2, 5) 2-4x too
+dark. Cause found in code but not implemented: the cube lists are distance- and plane-culled per cube camera
+(`cull_cpu_shapes` 0x8009fb3c..0x8009fc74, far 45 m in Kokiri), the zoo draws all 5579 listed shapes a face (game 135).
+**Not done:** the four samples' numbers, goldens (every scene changes; not re-recorded), frame-passes status. Handover:
+work/handover/re-cube.md "Slice 37".

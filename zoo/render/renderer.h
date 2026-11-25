@@ -275,6 +275,22 @@ private:
     std::string sky_why_;
     float sky_record_[16] = {};   // (gsys_user1 +0x30..+0x6c after the last frame's sky_analyze)
     bool load_sky(Assets& assets, std::string& error);
+    // (the env cube, docs/graphics/ambient-probe.md 2.0 (SceneInputs::env_cube): W6's six faces (pass_env_cube_capture_face)
+    // into the raw cube cube_raw_ (128^2 x 6, 8 mips, B10G11R11 as the game's #637) on the 128^2 D32F cube_depth_, the
+    // cube sky [ca0]'s LUT (sky_lut_cube_, W5 pass_vegetation_compute +0x63c) and its sky draw per face; W7's
+    // cubemap_mipmap (agl_common, USE_CUBEARRAY 0) for mips 1..7 and texture_cube_map (1edafd48) into the probe cube
+    // cube_probe_ (gsys_cube_map, #469 / #467); M7c's cube_map_probe_analyze (ab7699ee) into gsys_user1 +0x80..+0x8c)
+    static constexpr uint32_t kCubeSize = 128, kCubeMips = 8;
+    Image cube_raw_, cube_depth_, cube_probe_, sky_lut_cube_;
+    VkImageView cube_raw_rt_[6][kCubeMips] = {}, cube_probe_rt_[6][kCubeMips] = {}, cube_depth_view_ = VK_NULL_HANDLE, sky_lut_cube_view_ = VK_NULL_HANDLE;
+    int cube_raw_id_ = -1, cube_probe_id_ = -1, sky_lut_cube_id_ = -1, cube_sampler_ = 0;
+    Program cube_mipmap_, cube_copy_;
+    ComputeProgram cube_analyze_;
+    bool cube_ready_ = false, cube_frame_ = false;
+    uint32_t cube_face_draws_[6] = {};
+    std::string cube_why_;
+    float cube_record_[4] = {};   // (gsys_user1 +0x80..+0x8c after the last frame's analyze)
+    bool load_cube(Assets& assets, std::string& error);
     bool upload_sky_volume(const std::vector<uint16_t>& texels, std::string& error);
 
 public:
@@ -283,6 +299,13 @@ public:
     bool sky_ready(std::string& why) const { return why = sky_why_, sky_ready_; }
     bool sky_ran() const { return sky_frame_; }
     const float* sky_record() const { return sky_record_; }
+    /// The env cube: loaded (else why not); whether the last frame ran it, its record words +0x80..+0x8c, each face's draws
+    bool cube_ready(std::string& why) const { return why = cube_why_, cube_ready_; }
+    bool cube_ran() const { return cube_frame_; }
+    const float* cube_record() const { return cube_record_; }
+    const uint32_t* cube_face_draws() const { return cube_face_draws_; }
+    /// The probe cube (which 0) or the raw cube (1), every layer and mip: layer-major, each layer's mips in order
+    bool read_cube(int which, PostImage& out, std::string& error);
     /// The volume fog: loaded and ready (else why not); whether the last frame ran it
     bool fog_ready(std::string& why) const { return why = fog_why_, fog_ready_; }
     bool fog_ran() const { return fog_frame_; }

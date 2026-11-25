@@ -90,6 +90,8 @@ bool g_volume_fog = true;
 bool g_terrain = true;
 // (--no-foliage, scene mode: the map's foliage (docs/graphics/foliage.md; zoo/render/foliage.h) not run, as before slice 25)
 bool g_foliage = true;
+// (--no-env-cube, scene mode: the env cube (ambient-probe.md 2.0, slice 37) not run: the probe cube black, +0x80.. zero)
+bool g_env_cube = true;
 // (--scene-only PREFIX, repeatable, scene mode: only the placed actors whose name starts with one of them (an A/B test))
 std::vector<std::string> g_scene_only;
 
@@ -1001,6 +1003,15 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         std::string why;
         std::printf("zoo: sky: not run (%s)\n", !renderer.sky_ready(why) ? why.c_str() : "the scene has no sky");
     }
+    if (renderer.cube_ran()) {
+        const float* r = renderer.cube_record();
+        const uint32_t* n = renderer.cube_face_draws();
+        std::printf("zoo: env cube: six faces (draws %u %u %u %u %u %u), mips, copy, analyze: gsys_user1 +0x80 (%.6f, %.6f, %.6f) lum %.6f\n", n[0], n[1],
+                    n[2], n[3], n[4], n[5], r[0], r[1], r[2], r[3]);
+    } else {
+        std::string why;
+        std::printf("zoo: env cube: not run (%s)\n", !renderer.cube_ready(why) ? why.c_str() : "the scene gives none");
+    }
     const std::vector<uint8_t>& frame = shot[1].rgba;
     std::vector<uint8_t> view = frame;
     for (size_t i = 3; i < view.size(); i += 4) view[i] = 255;
@@ -1016,6 +1027,22 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         static const char* const kPost[9] = {"scene", "mask", "level1", "level2", "level3", "level4", "smaa_edges", "smaa_weights", "smaa_out"};
         for (int k = 0; k < (g_smaa ? 9 : 6); k++)
             if (!write_post(renderer, k, outdir + "/bloom/" + kPost[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+        if (renderer.cube_ran())   // (the env cube: the probe and raw cubes, HSTEX1 with 8 mips x 6 layers, layer-major)
+            for (int which = 0; which < 2; which++) {
+                hr::PostImage im;
+                const std::string path = outdir + (which ? "/bloom/cube_raw.bin" : "/bloom/cube_probe.bin");
+                if (!renderer.read_cube(which, im, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+                std::vector<uint8_t> h(96, 0);
+                std::memcpy(h.data(), "HSTEX1", 6);
+                const uint32_t w[14] = {(uint32_t)im.format, 0, (uint32_t)VK_IMAGE_TYPE_2D, im.width, im.height, 1, 8, 6, 0, 0, 4, 1, 0, 0};
+                std::memcpy(h.data() + 8, w, sizeof w);
+                const uint64_t lv[2] = {96, im.bytes.size()};
+                std::memcpy(h.data() + 80, lv, sizeof lv);
+                FILE* f = std::fopen(path.c_str(), "wb");
+                if (!f || std::fwrite(h.data(), 1, h.size(), f) != h.size() || std::fwrite(im.bytes.data(), 1, im.bytes.size(), f) != im.bytes.size())
+                    return std::fprintf(stderr, "zoo: %s: not written\n", path.c_str()), 1;
+                std::fclose(f);
+            }
         if (renderer.sky_ran() && !write_post(renderer, 9, outdir + "/bloom/sky_lut.bin", error))   // (the sky's in-scatter LUT, W5)
             return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         if (renderer.fog_ran()) {   // (the volume fog's volumes: set A, set B, the light probe, HalfInfo)
@@ -1118,6 +1145,7 @@ int main(int argc, char** argv) {
         else if (a == "--standin") standin = true, g_bloom = false;
         else if (a == "--no-bloom") g_bloom = false;
         else if (a == "--dump-bloom") g_dump_bloom = true;
+        else if (a == "--no-env-cube") g_env_cube = false;
         else if (a == "--no-bake") g_bake = false;
         else if (a == "--no-probes") g_probes = false;
         else if (a == "--no-dof") g_dof = false;
@@ -1290,7 +1318,7 @@ int main(int argc, char** argv) {
                     scene.bounce[0], scene.bounce[1], scene.cube_ambient[0], scene.cube_ambient[1], scene.cube_ambient[2], scene.cube_ambient[3],
                     scene.cube_lod, lb[0], lb[1], lb[2], lb[4], lb[8], lb[9], lb[10], lb[11], lb[12], lb[13], lb[14], scene.cube_mean[0],
                     scene.cube_mean[1], scene.cube_mean[2], scene.cube_mean[3],
-                    scene.cube_mean[3] != 0 ? "STOPGAP: the Sage Room capture's record" : "zeros: the zoo's cube is black");
+                    "zeros: cube_map_probe_analyze adds the env cube's on the GPU");
     }
     hr::SkyParam sky_param;
     hr::SkyLuts sky_luts;   // (the renderer reads the 3D part through scene.sky_in.volume)
@@ -1459,6 +1487,43 @@ int main(int argc, char** argv) {
                         }
                         std::printf("\n");
                     }
+        }
+        // (the env cube, ambient-probe.md 2.0: the face cameras' eye (I: the look-at point), near / far 0.1 / 10000 (the
+        // captures' face camera blocks, entry +0x184 / +0x188: their writer is not found); with a sky, the cube sky [ca0]'s
+        // blocks: its fields (sky_frame_cube), its atmosphere block from the main view's eye y, near and far (B10's
+        // sky_atmosphere_update call), one view block per face from the face camera (f_80279e10's sky_draw call: s2 =
+        // scene+0xe74 = SkyCubeMapCoef x env 0x388, depth mode 0))
+        if (g_env_cube) {
+            hr::SceneInputs::EnvCube& C = scene.cube_in;
+            scene.cube_eye(C.eye);
+            scene.cube_on = true;
+            if (sky_have) {
+                float view[12], proj[16], eye[3], nf[2];
+                if (desc.sample) {
+                    const zoo::SampleDesc& S = desc.s;
+                    std::copy(S.view, S.view + 12, view), std::copy(S.proj, S.proj + 16, proj), std::copy(S.eye, S.eye + 3, eye);
+                    nf[0] = S.near, nf[1] = S.far;
+                } else {
+                    hr::sage_capture_camera(view, proj, eye, nf);
+                }
+                hr::SkyFrame f, fc;
+                std::vector<std::string> miss;
+                hr::sky_frame(sky_param, scene_pal, std::exp2(-scene.ev_adapted), scene.sun_travel, f, miss);
+                const float rec = std::exp2(-scene.ev);   // (scene+0xdb0: 2^-EV, scene+0xe20 bit 0x1000 clear as in the captures)
+                hr::sky_frame_cube(f, rec, fc);
+                hr::sky_atmosphere_block(fc, eye[1], nf[0], nf[1], C.sky_atmosphere);
+                const float s2 = f.cube_coef * (rec / std::exp2(-scene.ev_adapted));
+                for (int face = 0; face < 6; face++) {
+                    hr::Camera cam = hr::cube_face_camera(face, C.eye, C.near, C.far);
+                    float fv[12], fp[16];
+                    hr::camera_matrices(cam, 1.0f, fv, fp);
+                    hr::sky_view_block(fc, fp, fv, C.near, C.far, s2, 0, C.sky_view[face]);
+                }
+                C.sky = true;
+                std::printf("zoo: env cube: eye (%g, %g, %g), near %g far %g; cube sky: SkyCubeMapCoef %g -> s2 %g, CubeMapFogDensityScale %g\n", C.eye[0],
+                            C.eye[1], C.eye[2], C.near, C.far, f.cube_coef, s2, f.cube_fog_density);
+            } else
+                std::printf("zoo: env cube: eye (%g, %g, %g), near %g far %g; no cube sky (no sky)\n", C.eye[0], C.eye[1], C.eye[2], C.near, C.far);
         }
         // (the substitution tests: the capture's system textures, c4 and c5 members in place of the zoo's)
         zoo::CapturedTextures systex;

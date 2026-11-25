@@ -78,11 +78,17 @@ struct SkyFrame {
     float altitude = 0, pad0 = 0, pad1 = 0;    // +0xab0 (file), +0xad0, +0xaf0 (file)
     bool modify_sun_color = false;             // +0x740 (file)
     float set478 = 1;                          // (the view set's +0x478: 1.0 from sky_lut_set_setup)
+    float cube_coef = 0;                       // (SkyCubeMapCoef, value 0xf: scene+0xe74 = it x wm +0x6c0 / +0x6bc, scene_env_wm_apply 0x803dbf3c)
+    float cube_fog_density = 0.001f;           // (scene+0xdbc = max(CubeMapFogDensityScale (value 0x53), 0.001), 0x803db138)
 };
 /// The frame fields from the SkyParam, the scene's palette (2^-EV' = exp2(-EV')) and the main light's travel; the palette
 /// fields neither the palette nor its parents have go to missing (their getters' defaults are not read: 0)
 void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const float travel[3], SkyFrame& out, std::vector<std::string>& missing);
 
+/// The cube sky [scene+0xca0]'s fields as `scene_env_procedural_update` 0x80494700 B6-B10 copies them from [scene+0xc98]
+/// (sky.md row 2): the travel normalised, the colour times +0x718 with +0x718 = +0x6fc (1), the amplifiers and fog
+/// parameters clamped, the fog's alpha x scene+0xdb0 (exp2_ev_record) x scene+0xdbc
+void sky_frame_cube(const SkyFrame& main, float exp2_ev_record, SkyFrame& out);
 /// `sky_dims_block_write` 0x808462f0 (the sky's c3 at sky +0xb18): 0x90 bytes, the LUT sizes, the sample counts
 /// (sky +0x1e8..+0x1f4) and the radii
 void sky_dims_block(const SkyFrame& f, uint8_t out[0x90]);

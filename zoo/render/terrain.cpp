@@ -264,7 +264,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     auto fail = [&](const std::string& why) {
         vkDeviceWaitIdle(dev.device);
         for (auto& [id, im] : images) pool.remove_image(id), dev.free_image(im);
-        out.draws.clear(), out.depth_draws.clear();
+        out.draws.clear(), out.depth_draws.clear(), out.cube_draws.clear();
         return error = why, false;
     };
     // (the programs, checked by their code keys: terrain.md 5)
@@ -279,17 +279,28 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         uint64_t vs, fs;
         const Program* p = nullptr;
     };
-    enum { kLod0, kLod1, kZLod1, kZLod0, kProgs };
+    // (the env cube's: terrain_ground 51 / 27, assign cubemap, LOD 0 / 1 (terrain.md 5: the captures' cube face draws
+    // cec7da99 / 762c6821); their stage keys are not in the notes: vs = fs = 0 skips the check, the keys are printed)
+    enum { kLod0, kLod1, kZLod1, kZLod0, kCube0, kCube1, kProgs };
     Prog progs[kProgs] = {{ground, 48, 0xe96efcf1e36c274aull, 0xe44eaa187cd81e7eull},
                           {ground, 24, 0x762d05c635245e6eull, 0xabcfa60e6235ecd3ull},
                           {ground, 54, 0x4e0e6f527e808105ull, 0x76525ac5066e9677ull},
-                          {zonly, 2, 0xd1d1a84311b024bbull, 0x59847407de162004ull}};
+                          {zonly, 2, 0xd1d1a84311b024bbull, 0x59847407de162004ull},
+                          {ground, 51, 0, 0},
+                          {ground, 27, 0, 0}};
     for (Prog& p : progs) {
         bool fresh = false;
         std::string why;
         if (p.index >= p.sm->n_programs) return error = p.sm->name + " has no program " + std::to_string(p.index), false;
         p.p = programs.get(dev, pool, *p.sm, p.index, fresh, why);
         if (!p.p) return error = p.sm->name + " program " + std::to_string(p.index) + ": " + why, false;
+        if (!p.vs) {
+            char b[160];
+            std::snprintf(b, sizeof b, "terrain: %s program %u (env cube): stages %016llx / %016llx", p.sm->name.c_str(), p.index,
+                          (unsigned long long)p.p->vs.key, (unsigned long long)p.p->fs.key);
+            st.notes.push_back(b);
+            continue;
+        }
         if (p.p->vs.key != p.vs || p.p->fs.key != p.fs) {
             char b[200];
             std::snprintf(b, sizeof b, "%s program %u: stages %016llx / %016llx, expected %016llx / %016llx", p.sm->name.c_str(), p.index,
@@ -550,7 +561,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                     const UniformBlock& blk = p.sm->blocks[bi];
                     d.material.assign(blk.size, 0);
                     if (blk.defaults) std::memcpy(d.material.data(), blk.defaults, blk.size);
-                    const bool l0 = &p == &progs[kLod0];
+                    const bool l0 = &p == &progs[kLod0] || &p == &progs[kCube0];   // (STOPGAP words as for 48 / 24: terrain.md 7)
                     for (const Word& w : l0 ? std::vector<Word>(std::begin(kMaterialLod0), std::end(kMaterialLod0))
                                             : std::vector<Word>(std::begin(kMaterialLod1), std::end(kMaterialLod1)))
                         if (w.off + 4 <= d.material.size()) std::memcpy(d.material.data() + w.off, &w.value, 4);
@@ -618,6 +629,11 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                     out.depth_draws.push_back(std::move(z2));
                 }
                 d.depth_write = false, d.depth_op = VK_COMPARE_OP_EQUAL;
+            }
+            {   // (the env cube's draw of the tile: program 51 / 27 by its LOD, the render job's LEQUAL with a write, no blend)
+                Draw c;
+                build(progs[lod0 ? kCube0 : kCube1], c);
+                out.cube_draws.push_back(std::move(c));
             }
             out.draws.push_back(std::move(d));
             st.tiles++, st.lod0 += lod0, st.grid16 += tl.n == 16;

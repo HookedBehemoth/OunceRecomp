@@ -729,11 +729,23 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         };
         Draw d;
         if (!build(slot, true, d)) continue;
+        auto starts_1 = [&](const char* k) { const std::string v = mat.info_string(k); return !v.empty() && v[0] == '1'; };
+        // (the env cube's draw (ambient-probe.md 2.0 step 1d): a material in the cube key job's lists, gsys_cube_map or
+        // gsys_cube_map_only starting with '1' (model_render_state_from_render_info's bits 4 / 5, shadows.md 6c), drawn with
+        // its cubemap slot program. Its depth state is the render job's for a drawable without a prepass draw (the cube
+        // pass has none): LEQUAL, written (render_job_record, below); a translucent one keeps its render infos')
+        if (slot == SLOT_MATERIAL && (starts_1("gsys_cube_map") || starts_1("gsys_cube_map_only"))) {
+            Draw c;
+            if (build(SLOT_CUBEMAP, false, c)) {
+                if (!c.translucent) c.depth_test = true, c.depth_write = true, c.depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
+                cube_draws.push_back(std::move(c));
+            }
+        }
         // (gsys_*_only render infos: a shape for one pass only. dynamic_depth_shadow_only: the sun cascades only (Draw::
-        // shadow_only); static_depth_shadow_only: the static maps only (Draw::static_only); cube_map_only: a pass the zoo
-        // does not draw, so skipped)
+        // shadow_only); static_depth_shadow_only: the static maps only (Draw::static_only); cube_map_only: the env cube's
+        // draw only (above))
         if (slot == SLOT_MATERIAL && mat.info_string("gsys_cube_map_only") == "1") {
-            skip("cube-map only (gsys_cube_map_only)");
+            skip("cube-map only (gsys_cube_map_only): the env cube's draw only");
             continue;
         }
         d.static_only = slot == SLOT_MATERIAL && mat.info_string("gsys_static_depth_shadow_only") == "1";
@@ -743,7 +755,6 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         // when gsys_dynamic_depth_shadow starts with '1', bit 1 for _only, and clears them when the info is absent;
         // f_80518380 copies them into the shape's flags, and f_8051f560 marks the shape a cascade caster (0x20) only with
         // one of them set. static_only: f_805134c0 clears both bits when the static depth shadow is on (0x80514aec))
-        auto starts_1 = [&](const char* k) { const std::string v = mat.info_string(k); return !v.empty() && v[0] == '1'; };
         d.cascade_caster = !d.static_only && (slot != SLOT_MATERIAL || starts_1("gsys_dynamic_depth_shadow") ||
                                               starts_1("gsys_dynamic_depth_shadow_only"));
         // (the depth passes' draws of an opaque shape: the material's zprepass / depthshadow programs (shadows.md 2))
@@ -813,6 +824,7 @@ void GpuModel::unload() {
     textures_.clear();
     draws.clear();
     depth_draws.clear();
+    cube_draws.clear();
     points.clear();
     dev_->free_buffer(data);
     res_ = Bfres();

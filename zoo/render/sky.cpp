@@ -289,6 +289,22 @@ void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const 
     f.altitude = sp.altitude_offset, f.pad0 = sp.postfx_view_dir_y_offset, f.pad1 = sp.postfx_zenith_angle_scale;
     f.modify_sun_color = sp.dynamic_modify_sun_color;
     f.set478 = 1;
+    f.cube_coef = num("SkyCubeMapCoef");                                        // (value 0xf, palette +0x1ec)
+    f.cube_fog_density = std::max((float)pal.number("CubeMapFogDensityScale", 0, &missing), 0.001f);   // (value 0x53 +0xb0; scene+0xdbc)
+}
+
+void sky_frame_cube(const SkyFrame& m, float exp2_ev_record, SkyFrame& f) {
+    f = m;   // (the file's fields: [ca0] reads the same SkyParam; the captures' atmosphere words +0x00 and view words +0xc0.yzw agree)
+    const float l = std::sqrt(m.travel[0] * m.travel[0] + m.travel[1] * m.travel[1] + m.travel[2] * m.travel[2]);
+    if (l > 0 && !std::isinf(l))   // (B6-B8: normalised unless its length is below g_83e604ac or infinite (B229 / B254 not followed: kept))
+        for (int k = 0; k < 3; k++) f.travel[k] = m.travel[k] * (1 / l);
+    for (int k = 0; k < 3; k++) f.color[k] = m.p718 * m.color[k];   // (B10: +0x6f0.. = [c98] colour x +0x718)
+    f.color[3] = 1, f.p718 = m.color[3];                             // (+0x6fc = 1; +0x718 = [c98] +0x6fc)
+    f.p8c0 = std::max(m.p8c0, 0.0f), f.p8e0 = std::max(m.p8e0, 0.0f), f.p900 = std::max(m.p900, 0.0f);
+    f.p960 = std::max(m.p960, 0.0f), f.p980 = std::max(m.p980, 0.5f), f.p9a0 = std::max(m.p9a0, 0.0f);
+    f.fog[3] = exp2_ev_record * m.cube_fog_density * m.fog[3];        // (+0x9cc = scene+0xdb0 x scene+0xdbc x [c98] +0x9cc)
+    f.p678 = std::max(m.p678, 0.0f), f.p6b8 = std::max(m.p6b8, 0.0f);
+    f.p698 = std::max(std::min(m.p698, 1.0f), 0.0f);
 }
 
 namespace {

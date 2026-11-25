@@ -146,6 +146,10 @@ public:
     /// SLOT_DEPTHSHADOW, which fall back to zonly), and their draws, which the opaque draws' `depth` index
     std::vector<int> depth_slots;
     std::vector<Draw> depth_draws;
+    /// The env cube's draws (ambient-probe.md 2.0 step 1d: the cube key job's lists hold the shapes whose material's
+    /// render info gsys_cube_map or gsys_cube_map_only starts with '1', material +0x160 bits 4 / 5, shadows.md 6c), each
+    /// with the material's cubemap slot program (SLOT_CUBEMAP, its fallback chain); also the terrain's (terrain.cpp)
+    std::vector<Draw> cube_draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets; then decoded meshlet shapes)
     float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
     std::vector<float> points;   // (a sample of the drawn shapes' positions, world space, bind pose: about 1024 a shape; xyz)

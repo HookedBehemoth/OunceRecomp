@@ -35,6 +35,12 @@ constexpr int kFrameViews = 4;
 
 /// Where a world point lands, through the matrices BlankScene writes and the draw's viewport: pixel x (from the left),
 /// y (from the top row of the presented image) and the window depth 0..1 (the vertex stage's -w..w converted)
+/// The env cube's face camera (pass_env_cube_camera 0x8025e740): the sead LookAtCamera of pass_env_cube_face_table
+/// 0x80ec4220 for the face (0..5: +X up +Y, -X up +Y, +Y up +Z, -Y up -Z, -Z up +Y, +Z up +Y) moved to the eye, fovy
+/// pi/2 (0x3fc90fdb), the aspect 1 the caller gives, near / far
+Camera cube_face_camera(int face, const float eye[3], float near, float far);
+/// The camera's view (3x4) and projection (4x4), row-major, as BlankScene writes them into gsys_context m0
+void camera_matrices(const Camera& c, float aspect, float view[12], float proj[16]);
 void project_point(const Camera& c, uint32_t width, uint32_t height, const float p[3], float& x, float& y, float& depth);
 
 struct FrameContext {
@@ -106,6 +112,19 @@ public:
         const std::vector<uint16_t>* volume = nullptr;
     };
     virtual const Sky* sky() const { return nullptr; }
+    /// The env cube (docs/graphics/ambient-probe.md 2.0): the face cameras' eye (entry +0x178), near / far (entry +0x184 /
+    /// +0x188), and the cube sky [scene+0xca0]'s blocks (sky.md rows 2, 3, 7): its atmosphere block (the main view's eye y,
+    /// near and far, scene_env_procedural_update +0x32c) and one sky_draw view block per face (f_80279e10)
+    struct EnvCube {
+        float eye[3] = {};
+        float near = 0.1f, far = 10000.0f;
+        bool sky = false;
+        uint8_t sky_atmosphere[0xf0] = {}, sky_view[6][0xec] = {};
+    };
+    virtual const EnvCube* env_cube() const { return nullptr; }
+    /// While the renderer draws a cube face: the face camera (fovy pi/2, aspect 1) that gsys_context is built from, in
+    /// place of the frame's camera; null otherwise
+    const Camera* face_camera = nullptr;
 };
 
 class BlankScene final : public SceneInputs {
@@ -130,8 +149,8 @@ public:
     float tonemap_m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
     /// The ambient probe (docs/graphics/ambient-probe.md). The exposure record (gsys_user1): +0x30..+0x6c the sky SH
     /// (sky_analyze, ambient.h: sky_sh[0] L0, [1] L1 y, [2] L1 z, [3] L1 x; zeros without a sky LUT), +0x80..+0x8c the
-    /// probe cube's mean colour and luminance (cube_map_probe_analyze; the zoo binds a black cube, so zeros, but for the
-    /// Sage Room capture's record that apply(.., sage_room) puts in: a stopgap). The env words: 0x220 / 0x224 the
+    /// probe cube's mean colour and luminance (zeros here: the renderer's cube_map_probe_analyze adds them on the GPU
+    /// when it runs the env cube, slice 37). The env words: 0x220 / 0x224 the
     /// palette's bounce scales, 0x440 = 0x444 = 1 (the SH ambient on, the diffuse cube off: every capture), 0x460 the
     /// palette's CubeMapAmbientColor, 0x610 = cube_lod (the game's probe cube's level count - 1)
     float sky_sh[4][3] = {};
@@ -199,6 +218,11 @@ public:
     /// camera; off: no sky passes, the sky SH stays sky_sh
     bool sky_on = false;
     Sky sky_in;
+    EnvCube cube_in;
+    bool cube_on = false;
+    const EnvCube* env_cube() const override { return cube_on ? &cube_in : nullptr; }
+    /// The env cube's eye (entry +0x178, I: the look-at point; scene_inputs.cpp)
+    void cube_eye(float out[3]) const;
     const Sky* sky() const override { return sky_on ? &sky_in : nullptr; }
     /// shadows on, the setup computed (call after apply and the camera's choice); aspect: the target's
     void prepare_shadow(float aspect);

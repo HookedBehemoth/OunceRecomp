@@ -78,6 +78,20 @@ Matrices matrices_of(const Camera& c, float aspect) {
 }
 }  // namespace
 
+Camera cube_face_camera(int face, const float eye[3], float near, float far) {
+    static const float kDir[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, -1}, {0, 0, 1}};
+    static const float kUp[6][3] = {{0, 1, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, 1, 0}};
+    Camera c;
+    for (int k = 0; k < 3; k++) c.eye[k] = eye[k], c.target[k] = eye[k] + kDir[face][k], c.up[k] = kUp[face][k];
+    c.fovy = 1.57079637f, c.near = near, c.far = far;
+    return c;
+}
+
+void camera_matrices(const Camera& c, float aspect, float view[12], float proj[16]) {
+    const Matrices m = matrices_of(c, aspect);
+    std::memcpy(view, m.view, sizeof m.view), std::memcpy(proj, m.proj, sizeof m.proj);
+}
+
 void project_point(const Camera& c, uint32_t width, uint32_t height, const float p[3], float& x, float& y, float& depth) {
     const Matrices m = matrices_of(c, (float)width / (float)height);
     float clip[4];
@@ -174,11 +188,10 @@ void BlankScene::apply(const PaletteScene& p, bool sage_room) {
     std::copy(p.ground_ambient, p.ground_ambient + 3, ground_ambient);
     bounce[0] = p.bounce_directional, bounce[1] = p.bounce_sky;
     std::copy(p.cube_ambient, p.cube_ambient + 4, cube_ambient);
-    // (the cube mean: the Sage Room capture's record words +0x80..+0x8c (STOPGAP: cube_map_probe_analyze over the game's
-    // probe cube; the zoo has no env cube yet, and the record's +0x80 is 1.04-1.31x below the texdumped cube's mean,
-    // open in ambient-probe.md 1b). Elsewhere zeros: the mean of the black cube the zoo binds)
+    // (the cube mean, +0x80..+0x8c: zeros, the words exposure_light_readback zeroes; cube_map_probe_analyze adds into them
+    // on the GPU when the renderer runs the env cube (ambient-probe.md 2.0 step 4; slice 37 removed the Sage Room
+    // capture's words that stood in for it))
     std::fill(cube_mean, cube_mean + 4, 0.0f);
-    if (sage_room) std::memcpy(cube_mean, layout::sage_room_capture::kUser1Words + 0x80 / 4, sizeof cube_mean);
     bloom_threshold = p.bloom_threshold, bloom_intensity = p.bloom_intensity, bloom_clamp = p.bloom_clamp;
 }
 
@@ -288,6 +301,8 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
 
 void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const {
     const float aspect = (float)f.width / (float)f.height;
+    // (a cube face (face_camera): the face camera's matrices and scalars, not the sample's or the capture's)
+    const Camera& camera = face_camera ? *face_camera : this->camera;
     const Matrices m = matrices_of(camera, aspect);
     // m0 and m4 (last frame's m0: a static camera)
     for (uint32_t base : {ctx::matrices, ctx::prev_matrices}) {
@@ -384,14 +399,14 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     }
     if (shadows && static_on)   // (the static depth shadow's world -> texture matrix, shadows.md 6b: c3 0x3170, read by the mask's A)
         put(out, ctx::shadow_block__static_depth_shadow_proj, statics.tex, sizeof statics.tex);
-    if (sample_camera && !captured_camera) {   // (the sample's m0; m22's view, inverse view and projection from it)
+    if (sample_camera && !captured_camera && !face_camera) {   // (the sample's m0; m22's view, inverse view and projection from it)
         put(out, ctx::matrices, sample_m0, sizeof sample_m0);
         put(out, ctx::prev_matrices, sample_m0, sizeof sample_m0);
         put(out, ctx::frustum_depth__view, sample_m0, 12 * 4);
         put(out, ctx::frustum_depth__inv_view, sample_m0 + 44, 12 * 4);
         put(out, ctx::frustum_depth__proj, sample_m0 + 28, 16 * 4);
     }
-    if (captured_camera) {   // (the capture's matrices and depth scalars (near 0.1, far 25000, fovy 50 degrees, 16:9))
+    if (captured_camera && !face_camera) {   // (the capture's matrices and depth scalars (near 0.1, far 25000, fovy 50 degrees, 16:9))
         namespace cap = layout::sage_room_capture;
         put(out, ctx::matrices, cap::kCamera_m0, sizeof cap::kCamera_m0);
         put(out, ctx::prev_matrices, cap::kCamera_m0, sizeof cap::kCamera_m0);
@@ -444,6 +459,27 @@ void BlankScene::prepare_shadow(float aspect) {
     const V3 travel = norm(V3{sun_travel[0], sun_travel[1], sun_travel[2]});
     const float t[3] = {travel.x, travel.y, travel.z};
     sun_shadow_setup(sc, t, shadow);
+}
+
+void BlankScene::cube_eye(float out[3]) const {
+    // (entry +0x178: its writer is not found (ambient-probe.md 2.0, open). The captures put it at the camera's look-at
+    // point as the sun shadow's focus finds it (prepare_shadow): the eye moved by the focus along the horizontal forward,
+    // its y the eye's (the six captures, slice 36; sample_kokiri_day / sample_dekutree's cube sky view blocks, slice 37). I)
+    float view[12], e[3], look[3];
+    if (captured_camera) {
+        namespace cap = layout::sage_room_capture;
+        std::memcpy(view, cap::kCamera_m0, sizeof view);
+        for (int k = 0; k < 3; k++) std::memcpy(e + k, cap::kCamera_m0 + 44 + 3 + 4 * k, 4);
+        std::memcpy(look, cap::kEnvWords + 0x230 / 4, sizeof look);
+    } else {
+        const Matrices m = matrices_of(camera, 1);
+        std::memcpy(view, sample_camera ? sample_m0 : m.view, sizeof view);
+        std::copy(camera.eye, camera.eye + 3, e);
+        std::copy(sample_camera && sample_have_look_at ? sample_look_at : camera.target, (sample_camera && sample_have_look_at ? sample_look_at : camera.target) + 3, look);
+    }
+    const float fx = -view[8], fz = -view[10], h = fx * fx + fz * fz;
+    const float focus = h > 0 ? (fx * (look[0] - e[0]) + fz * (look[2] - e[2])) / h : 0;
+    out[0] = e[0] + focus * fx, out[1] = e[1], out[2] = e[2] + focus * fz;
 }
 
 bool BlankScene::eye(float out[3]) {

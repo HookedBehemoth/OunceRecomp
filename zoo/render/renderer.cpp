@@ -750,6 +750,65 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             });
         if (!ok) sky_why_ = "the sky's targets";
     }
+    {   // (the env cube (renderer.h): the raw and probe cubes, B10G11R11 128^2 x 6 with 8 mips (the game's #637 and #469:
+        // HSTEX format 122), cleared to 0 once; the face depth (pass_cubemap_depth_alloc's "render_cubemap_depth", D32F
+        // 128^2); the cube sky's LUT (a second 256^2 RGBA16F set); sampler 258 (ambient-probe.md 1b / 2b: trilinear, clamped)
+        const VkFormat cf = VK_FORMAT_B10G11R11_UFLOAT_PACK32, f16 = VK_FORMAT_R16G16B16A16_SFLOAT;
+        auto cube = [&](Image& out) {
+            VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ci.flags = VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+            ci.imageType = VK_IMAGE_TYPE_2D, ci.format = cf, ci.extent = {kCubeSize, kCubeSize, 1};
+            ci.mipLevels = kCubeMips, ci.arrayLayers = 6, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            return dev.make_image(ci, out);
+        };
+        bool ok = cube(cube_raw_) && cube(cube_probe_) &&
+                  image(VK_FORMAT_D32_SFLOAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, cube_depth_, 1, kCubeSize, kCubeSize) &&
+                  image(f16, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, sky_lut_cube_, 1, 256, 256);
+        VkImageViewCreateInfo cv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        cv.viewType = VK_IMAGE_VIEW_TYPE_2D, cv.format = cf;
+        for (int l = 0; l < 6 && ok; l++)
+            for (uint32_t m = 0; m < kCubeMips && ok; m++) {
+                cv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, m, 1, (uint32_t)l, 1};
+                cv.image = cube_raw_.image;
+                ok = vkCreateImageView(dev.device, &cv, nullptr, &cube_raw_rt_[l][m]) == VK_SUCCESS;
+                cv.image = cube_probe_.image;
+                ok = ok && vkCreateImageView(dev.device, &cv, nullptr, &cube_probe_rt_[l][m]) == VK_SUCCESS;
+            }
+        if (ok) {
+            cv.image = cube_depth_.image, cv.format = VK_FORMAT_D32_SFLOAT, cv.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+            ok = vkCreateImageView(dev.device, &cv, nullptr, &cube_depth_view_) == VK_SUCCESS;
+            cv.image = sky_lut_cube_.image, cv.format = f16, cv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            ok = ok && vkCreateImageView(dev.device, &cv, nullptr, &sky_lut_cube_view_) == VK_SUCCESS;
+        }
+        ok = ok && (cube_raw_id_ = pool_.add_image(cube_raw_.image, cf, 6, kCubeMips, {}, true)) >= 0 &&
+             (cube_probe_id_ = pool_.add_image(cube_probe_.image, cf, 6, kCubeMips, {}, true)) >= 0 &&
+             (sky_lut_cube_id_ = pool_.add_image(sky_lut_cube_.image, f16, 1, 1, {}, false)) >= 0;
+        if (ok) {
+            VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+            si.magFilter = si.minFilter = VK_FILTER_LINEAR, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+            si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            si.maxLod = VK_LOD_CLAMP_NONE;
+            cube_sampler_ = pool_.add_sampler(si);
+            ok = cube_sampler_ >= 0;
+        }
+        if (ok)
+            ok = dev.run([&](VkCommandBuffer cb) {
+                const VkClearColorValue zero{};
+                const VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0, kCubeMips, 0, 6};
+                for (VkImage im : {cube_raw_.image, cube_probe_.image}) {
+                    barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                            VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                    vkCmdClearColorImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &all);
+                    barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                            VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
+                }
+                barrier(cb, sky_lut_cube_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
+            });
+        if (!ok) cube_why_ = "the env cube's targets";
+        cube_ready_ = ok;   // (the programs too: load_cube)
+    }
     color_id_ = pool_.add_image(color_.image, t.color, 1, 1, {}, false);
     tonemapped_id_ = pool_.add_image(tonemapped_.image, t.tonemapped, 1, 1, {}, false);
     standin_id_ = pool_.add_storage_image(standin_.image, VK_FORMAT_R8G8B8A8_UNORM);
@@ -840,6 +899,69 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
     std::string why;
     if (fog_ready_ && !load_fog(assets, why)) fog_ready_ = false, fog_why_ = why;
     if (!load_sky(assets, why)) sky_ready_ = false, sky_why_ = why;
+    if (cube_ready_ && !load_cube(assets, why)) cube_ready_ = false, cube_why_ = why;
+    return true;
+}
+
+bool Renderer::load_cube(Assets& assets, std::string& error) {
+    // (ambient-probe.md 2.0: agl_common's cubemap_mipmap (program table index 183) with USE_CUBEARRAY "0", and
+    // texture_cube_map (index 46; the captures' VS 01de0c1c, FS a9b8dadc); AglShader's cube_map_probe_analyze (ab7699ee,
+    // 16x16x1). Each found by its option / code key, its constant-buffer reads printed (which bank holds which block))
+    const char* const agl = "Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs";
+    const Sharcb* common = assets.sharcb(agl, "agl_common.sharcb", error);
+    if (!common) return false;
+    const uint8_t float_targets[8] = {};
+    auto banks = [](const TranslatedStage& t) {
+        std::string b;
+        for (const auto& [bank, bytes] : t.cbufs) b += " c" + std::to_string(bank) + ":" + std::to_string(bytes);
+        return b;
+    };
+    {
+        const Sharcb::ProgramEntry* p = common->program("cubemap_mipmap");
+        if (!p) return error = "agl_common.sharcb: no cubemap_mipmap", false;
+        // (the variation: options in order, the last varying fastest (sharcb.md); USE_CUBEARRAY "0", every other option its first value)
+        uint32_t var = 0, stride = 1;
+        bool found = false;
+        for (size_t i = p->options.size(); i-- > 0;) {
+            const auto& [name, values] = p->options[i];
+            if (name == "USE_CUBEARRAY") {
+                for (size_t v = 0; v < values.size(); v++)
+                    if (values[v] == "0") var += (uint32_t)v * stride, found = true;
+            }
+            stride *= (uint32_t)std::max<size_t>(values.size(), 1);
+        }
+        if (!found) return error = "cubemap_mipmap: no USE_CUBEARRAY 0", false;
+        StageBinary vs, fs;
+        if (!common->stage(*p, var, 0, vs) || !common->stage(*p, var, 1, fs)) return error = "cubemap_mipmap: no stages", false;
+        if (!translate_program(*dev_, pool_, vs, fs, float_targets, cube_mipmap_, error)) return error = "cubemap_mipmap: " + error, false;
+        std::printf("    note: cubemap_mipmap: variation %u of %zu options, stages %016llx / %016llx, VS loads %#x%s, FS%s\n", var, p->options.size(),
+                    (unsigned long long)cube_mipmap_.vs.key, (unsigned long long)cube_mipmap_.fs.key, cube_mipmap_.vs.loads, banks(cube_mipmap_.vs).c_str(),
+                    banks(cube_mipmap_.fs).c_str());
+    }
+    {
+        const Sharcb::ProgramEntry* p = common->program("texture_cube_map");
+        StageBinary vs, fs;
+        uint32_t v = 0;
+        for (; p && v < 64; v++)
+            if (common->stage(*p, v, 0, vs) && common->stage(*p, v, 1, fs) && stage_key(vs) == 0x01de0c1cc9aae946ull && stage_key(fs) == 0xa9b8dadc667bafdeull) break;
+        if (!p || v == 64) return error = "agl_common.sharcb: no texture_cube_map variation with stages 01de0c1c / a9b8dadc", false;
+        if (!translate_program(*dev_, pool_, vs, fs, float_targets, cube_copy_, error)) return error = "texture_cube_map: " + error, false;
+        std::printf("    note: texture_cube_map: variation %u, VS loads %#x%s, FS%s\n", v, cube_copy_.vs.loads, banks(cube_copy_.vs).c_str(), banks(cube_copy_.fs).c_str());
+    }
+    const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", error);
+    if (!a) return false;
+    const Sharcb::ProgramEntry* pe = a->program("cube_map_probe_analyze");
+    StageBinary sb;
+    uint32_t v = 0;
+    for (; pe && v < 64; v++)
+        if (a->stage(*pe, v, 3, sb) && (sb.nvn_stage = 5, stage_key(sb) == 0xab7699ee7f536755ull)) break;
+    if (!pe || v == 64) return error = "AglShader.sharcb: no cube_map_probe_analyze variation with code key ab7699ee7f536755", false;
+    if (!translate_compute(*dev_, pool_, sb, cube_analyze_, error)) return error = "cube_map_probe_analyze: " + error, false;
+    const ComputeProgram& c = cube_analyze_;
+    std::printf("    note: cube_map_probe_analyze: variation %u, local %ux%ux%u, ubo %u ssbo %u tex %u img %u, tex at %#x%s\n", v, c.local[0], c.local[1],
+                c.local[2], c.ubo, c.ssbo, c.tex, c.img, c.tex_at(), banks(c.cs).c_str());
+    if (c.local[0] != 16 || c.local[1] != 16 || c.local[2] != 1 || c.ubo < 2 || c.ssbo < 1 || c.tex < 1)
+        return error = "cube_map_probe_analyze: not ambient-probe.md 1b's bindings", false;
     return true;
 }
 
@@ -1156,9 +1278,17 @@ void Renderer::destroy() {
     pool_.remove_image(fog_src_id_), dev_->free_image(fog_src_);
     destroy_compute(*dev_, sun_clear_);
     destroy_program(*dev_, sky_bake_), destroy_program(*dev_, sky_draw_), destroy_compute(*dev_, sky_analyze_);
-    for (int id : {sky_lut_id_, sky_vol_id_})
+    destroy_program(*dev_, cube_mipmap_), destroy_program(*dev_, cube_copy_), destroy_compute(*dev_, cube_analyze_);
+    for (int id : {sky_lut_id_, sky_vol_id_, cube_raw_id_, cube_probe_id_, sky_lut_cube_id_})
         if (id >= 0) pool_.remove_image(id);
     if (sky_lut_view_) vkDestroyImageView(dev_->device, sky_lut_view_, nullptr);
+    for (int l = 0; l < 6; l++)
+        for (uint32_t m = 0; m < kCubeMips; m++)
+            for (VkImageView v : {cube_raw_rt_[l][m], cube_probe_rt_[l][m]})
+                if (v) vkDestroyImageView(dev_->device, v, nullptr);
+    for (VkImageView v : {cube_depth_view_, sky_lut_cube_view_})
+        if (v) vkDestroyImageView(dev_->device, v, nullptr);
+    dev_->free_image(cube_raw_), dev_->free_image(cube_probe_), dev_->free_image(cube_depth_), dev_->free_image(sky_lut_cube_);
     dev_->free_image(sky_lut_), dev_->free_image(sky_vol_), dev_->free_buffer(tri_);
     for (int i = 0; i < 2; i++)
         if (fog_pre_id_[i] >= 0) pool_.remove_image(fog_pre_id_[i]), dev_->free_image(fog_pre_[i]);
@@ -1370,6 +1500,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     if (sky_ready_)
         if (const SceneInputs::Sky* sk = scene.sky(); sk && sk->volume && sk->volume != sky_vol_src_ && !upload_sky_volume(*sk->volume, error)) return false;
     const uint8_t* sky_rec_map = nullptr;   // (the sky SH words of the frame's gsys_user1 in the arena: read after the frame)
+    const uint8_t* cube_rec_map = nullptr;  // (and its cube mean words, +0x80..+0x8c)
     auto record = [&](VkCommandBuffer cb) {
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
         shadow_frame_ = false;
@@ -1383,7 +1514,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         }
         clear_depth_ = clear_depth;
         Arena::A zero = arena.alloc(64 * 1024);   // (a constant buffer nothing provides reads zeros)
-        const FrameContext fc{t_.width, t_.height, frame_};
+        FrameContext fc{t_.width, t_.height, frame_};   // (a cube face's draws: 128^2 while it is drawn)
         // (one draw: its blocks, textures and storage through the program's location tables, recorded. layer >= 0: a
         // cascade's draw, whose c3 holds that cascade's light view and projection in m0 (shadows.md 3); record: into the
         // draw dump. false: the arena is full (the draw is not recorded))
@@ -1456,11 +1587,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                         ? neutral_id_[(int)Neutral::BlackOpaque]
                                     : sky_frame_ && sname == "gsys_user0"   // (sysbind_system's "SkyInscatter": the main set's LUT, W5)
                                         ? sky_lut_id_
+                                    : cube_frame_ && sname == "gsys_cube_map"   // (the probe cube, W7's copy (ambient-probe.md 2.0))
+                                        ? cube_probe_id_
                                     : shadow_frame_ && sname == "gsys_shadow_prepass"        ? mask_id_
                                     : shadow_frame_ && sname == "gsys_depth_shadow_cascade" ? cascade_id_
                                     : static_frame_ && sname == "gsys_static_depth_shadow"  ? static_coarse_id_
                                                                                              : -1;
-                    const uint32_t own_sampler = own == cascade_id_ || own == static_coarse_id_ ? (uint32_t)shadow_sampler_ : (uint32_t)clamp_sampler_;
+                    const uint32_t own_sampler = own == cascade_id_ || own == static_coarse_id_ ? (uint32_t)shadow_sampler_
+                                                 : own == cube_probe_id_                          ? (uint32_t)cube_sampler_
+                                                                                                  : (uint32_t)clamp_sampler_;
                     sb[s].textures.emplace_back((uint32_t)L, real ? sys : own >= 0 ? Pool::handle(own, own_sampler)
                                                                       : Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0));
                     if (rec) {
@@ -1471,6 +1606,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                                                                   : own == mask_id_ ? "shadow mask"
                                                                                   : own == cascade_id_ ? "shadow cascades"
                                                                                   : own == static_coarse_id_ ? "static depth shadow"
+                                                                                  : own == cube_probe_id_ ? "probe cube"
                                                                                                        : "BlackOpaque")
                                            : d.sampler_neutral[j] == 0
                                                ? std::string("system ") + kNeutralName[(int)scene.system_texture(d.model->samplers[j])]
@@ -1971,6 +2107,24 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // bake, I), bit 16 cleared by sky_bake_on_demand_gate after its first bake; the set's bytes +0, +1 = 1
         // (sky_lut_set_setup). The cube sky [scene+0xca0] is not made: the zoo has no cube pass)
         sky_frame_ = false;
+        // (gsys_user1, the exposure record: exposure_light_readback zeroes its +0x30..+0x8f and the analyses add into it
+        // (sky_analyze +0x30..+0x6c, cube_map_probe_analyze +0x80..+0x8c; ambient-probe.md 1a / 1b); placed here unshared
+        // (the dispatches write it) for every later draw, once)
+        Arena::A user1{};
+        bool user1_placed = false;
+        auto place_user1 = [&]() {
+            if (user1_placed) return true;
+            const size_t n = scene.storage_size("gsys_user1");
+            if (arena.full || n < 0x90) return false;
+            StageBinding::Storage& st = storage["gsys_user1"];
+            st.bytes.assign(n, 0);
+            scene.storage("gsys_user1", st.bytes);
+            std::memset(st.bytes.data() + 0x30, 0, 0x60);
+            user1 = arena.alloc(n);
+            if (arena.full) return false;
+            std::memcpy(user1.map, st.bytes.data(), n), st.guest = user1.guest, st.placed = true;
+            return user1_placed = true;
+        };
         const SceneInputs::Sky* sky = sky_ready_ && !arena.full ? scene.sky() : nullptr;
         if (sky && sky_vol_src_ == sky->volume) {
             // (the bake: dims c3 and atmosphere c4 for both stages, the 3D LUT at the fragment stage's location 0 (agl slot
@@ -2008,14 +2162,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // add into it; the cube's analysis (+0x80..) is not run, its words stay as SceneInputs gives them. The record
             // is the frame's gsys_user1, placed here unshared (the dispatch writes it) for every later draw)
             const size_t n = scene.storage_size("gsys_user1");
-            if (!arena.full && n >= 0x70) {
-                StageBinding::Storage& st = storage["gsys_user1"];
-                st.bytes.assign(n, 0);
-                scene.storage("gsys_user1", st.bytes);
-                std::memset(st.bytes.data() + 0x30, 0, 0x40);
-                const Arena::A rec = arena.alloc(n), lb = arena.alloc(256);
+            if (place_user1()) {
+                const Arena::A rec = user1, lb = arena.alloc(256);
                 if (!arena.full) {
-                    std::memcpy(rec.map, st.bytes.data(), n), st.guest = rec.guest, st.placed = true;
                     std::memcpy(lb.map, sky->light, sizeof sky->light);
                     ComputeBinding b;
                     b.ubo = {{0, lb.guest, 0x40, lb.addr, 256}};
@@ -2037,6 +2186,237 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         vkCmdPipelineBarrier2(cb, &di);
                         sky_frame_ = true;
                         sky_rec_map = rec.map + 0x30;
+                    }
+                }
+            }
+        }
+        // (the env cube, ambient-probe.md 2.0, when the scene gives one (SceneInputs::env_cube). The zoo's still frame is the
+        // game's first frames: W6 captures one face a frame (pass_env_cube_capture_face 0x80288e50, face [entry+0x18c]), and
+        // after the sixth W7 makes the raw cube's mips (pass_env_cube_face_end 0x802b7f70 -> pass_cubemap_filter
+        // 0x807d3000). Those six face frames run here first, face 0..5 in order, each with its own work; then the frame's
+        // own W7 copy (pass_env_cubemap 0x8025fee0: with the weight >= 1 all six faces unblended, 0x80260068) and M7c
+        // (env_cube_exposure_pass 0x802952b0). The face the frame itself would capture next (face 0 again) is not drawn:
+        // it changes no input of this frame)
+        cube_frame_ = false;
+        std::fill(cube_face_draws_, cube_face_draws_ + 6, 0u);
+        const SceneInputs::EnvCube* ec = cube_ready_ && !arena.full ? scene.env_cube() : nullptr;
+        if (ec && place_user1()) {
+            const VkColorComponentFlags all_c = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            const bool cube_sky = ec->sky && sky && sky_vol_src_ == sky->volume;
+            // (W5, pass_vegetation_compute +0x63c: the cube sky [ca0]'s LUT, as the main one: dims c3, its atmosphere c4)
+            if (cube_sky) {
+                const std::vector<uint8_t> dims(sky->dims, sky->dims + sizeof sky->dims), atm(ec->sky_atmosphere, ec->sky_atmosphere + sizeof ec->sky_atmosphere);
+                StageBinding sb[2];
+                for (StageBinding& b : sb) b.blocks = {{3, dims}, {4, atm}};
+                sb[1].textures = {{0, Pool::handle(sky_vol_id_, (uint32_t)clamp_sampler_)}};
+                VkRenderingAttachmentInfo la{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                la.imageView = sky_lut_cube_view_, la.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                la.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, la.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                VkRenderingInfo li{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                li.renderArea = {{0, 0}, {256, 256}};
+                li.layerCount = 1, li.colorAttachmentCount = 1, li.pColorAttachments = &la;
+                uint8_t push[kPushBytes] = {};
+                bind_banks(arena, zero.addr, pool_.window_table(), sky_bake_, sb, push);
+                if (!arena.full) {
+                    barrier(cb, sky_lut_cube_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                    vkCmdBeginRendering(cb, &li);
+                    pool_.bind(cb);
+                    fixed_state(cb, dev, 256, 256);
+                    vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
+                    VertexFetch tf[16];
+                    tri_fetch(tf);
+                    vertex_input_and_program(cb, dev, sky_bake_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                    pool_.push(cb, push, kPushBytes);
+                    vkCmdDraw(cb, 3, 1, 0, 0);
+                    vkCmdEndRendering(cb);
+                    barrier(cb, sky_lut_cube_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                }
+            }
+            // (W6, one face: the face camera (pass_env_cube_camera 0x8025e740); the depth cleared to 1, the colour kept
+            // (pass_env_cubemap_face, pass_clear_helper); the cube key job's draws (pass_key_draw, key mgr+0x48: every
+            // listed shape, models' and terrain's, in instance order; the per-face cull is not traced); listener phase 1: the
+            // cube sky (f_80279e10 -> sky_draw with x5 = 1: depth test on, no write); the vfx and phase 2's bake lights
+            // (bake_light_resource) are not drawn (their lists are not traced))
+            barrier(cb, cube_raw_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            const FrameContext main_fc = fc;
+            for (int face = 0; face < 6 && !arena.full; face++) {
+                const Camera cam = cube_face_camera(face, ec->eye, ec->near, ec->far);
+                scene.face_camera = &cam;
+                fc.width = fc.height = kCubeSize;
+                barrier(cb, cube_depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+                VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, za{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                ca.imageView = cube_raw_rt_[face][0], ca.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                ca.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                za.imageView = cube_depth_view_, za.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+                za.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, za.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+                za.clearValue.depthStencil = {1.0f, 0};
+                VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                ri.renderArea = {{0, 0}, {kCubeSize, kCubeSize}};
+                ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &za;
+                vkCmdBeginRendering(cb, &ri);
+                pool_.bind(cb);
+                fixed_state(cb, dev, kCubeSize, kCubeSize);
+                const uint32_t before = st.draws;
+                for (uint32_t i = 0; i < instances.size() && !arena.full; i++)
+                    if (instances[i].model)
+                        for (const Draw& d : instances[i].model->cube_draws)
+                            if (!draw_one(Item{instances[i].model, &d, 0, i}, d, -1, false)) break;
+                cube_face_draws_[face] = st.draws - before;
+                st.draws = before;
+                if (cube_sky && !arena.full) {
+                    const std::vector<uint8_t> view(ec->sky_view[face], ec->sky_view[face] + 0xec), atm(ec->sky_atmosphere, ec->sky_atmosphere + 0xf0);
+                    StageBinding sb[2];
+                    sb[0].blocks = {{4, view}};
+                    sb[1].blocks = {{3, view}, {4, atm}};
+                    sb[1].textures = {{0, Pool::handle(sky_lut_cube_id_, (uint32_t)clamp_sampler_)}};
+                    uint8_t push[kPushBytes] = {};
+                    bind_banks(arena, zero.addr, pool_.window_table(), sky_draw_, sb, push);
+                    if (!arena.full) {
+                        fixed_state(cb, dev, kCubeSize, kCubeSize);
+                        vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
+                        // (depth test on, write off (x5 = 1, the capture's dt 1 dw 0); the compare: LEQUAL (I, sky_draw's state
+                        // block is not read: the triangle lies at the far plane, where a LESS test would draw nothing))
+                        vkCmdSetDepthTestEnable(cb, VK_TRUE), vkCmdSetDepthWriteEnable(cb, VK_FALSE), vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
+                        VertexFetch tf[16];
+                        tri_fetch(tf);
+                        vertex_input_and_program(cb, dev, sky_draw_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                        pool_.push(cb, push, kPushBytes);
+                        vkCmdDraw(cb, 3, 1, 0, 0);
+                    }
+                }
+                vkCmdEndRendering(cb);
+            }
+            scene.face_camera = nullptr;
+            fc = main_fc;
+            mem_barrier(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            // (W7 part 1, after the sixth face: cubemap_mipmap for mip m = 1..7, all six layers of mip m as MRT (mask 0x3f),
+            // ubo A the six face bases (0x130 bytes: the constants g_83e414a0.. and +0x120 = the first layer, 0 for a
+            // 6-layer cube), ubo B (m - 1, 0, 0, 0) (pass_cubemap_filter); the source the raw cube itself, sampler 258)
+            std::vector<uint8_t> ubo_a(0x130, 0);
+            {
+                const float basis[6][3][3] = {{{0, 1, 0}, {0, 0, 1}, {-1, 0, 0}}, {{0, -1, 0}, {0, 0, 1}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}, {0, 0, -1}},
+                                              {{1, 0, 0}, {0, -1, 0}, {0, 0, 1}}, {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{-1, 0, 0}, {0, 0, 1}, {0, -1, 0}}};
+                for (int f = 0; f < 6; f++)
+                    for (int r = 0; r < 3; r++) std::memcpy(ubo_a.data() + 0x30 * f + 0x10 * r, basis[f][r], 12);
+            }
+            for (uint32_t m = 1; m < kCubeMips && !arena.full; m++) {
+                const uint32_t sz = std::max(1u, kCubeSize >> m);
+                std::vector<uint8_t> ubo_b(0x10, 0);
+                const float lod = (float)(m - 1);
+                std::memcpy(ubo_b.data(), &lod, 4);
+                // (the stages' reads (load_cube's note): the VS's c3 0x120 bytes = ubo A, the FS's c3 0x10 bytes = ubo B)
+                StageBinding sb[2];
+                sb[0].blocks = {{3, ubo_a}};
+                sb[1].blocks = {{3, ubo_b}};
+                sb[1].textures = {{0, Pool::handle(cube_raw_id_, (uint32_t)cube_sampler_)}};
+                VkRenderingAttachmentInfo ca[6];
+                for (int l = 0; l < 6; l++) {
+                    ca[l] = VkRenderingAttachmentInfo{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                    ca[l].imageView = cube_raw_rt_[l][m], ca[l].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                    ca[l].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ca[l].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                }
+                VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                ri.renderArea = {{0, 0}, {sz, sz}};
+                ri.layerCount = 1, ri.colorAttachmentCount = 6, ri.pColorAttachments = ca;
+                uint8_t push[kPushBytes] = {};
+                bind_banks(arena, zero.addr, pool_.window_table(), cube_mipmap_, sb, push);
+                if (arena.full) break;
+                vkCmdBeginRendering(cb, &ri);
+                pool_.bind(cb);
+                fixed_state(cb, dev, sz, sz);
+                const VkBool32 off[6] = {};
+                const VkColorBlendEquationEXT eq[6] = {};
+                const VkColorComponentFlags wm[6] = {all_c, all_c, all_c, all_c, all_c, all_c};
+                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 6, off);
+                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 6, eq);
+                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 6, wm);
+                VertexFetch qf[16];
+                quad_fetch(qf);
+                vertex_input_and_program(cb, dev, cube_mipmap_, qf, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDraw(cb, 6, 1, 0, 0);
+                vkCmdEndRendering(cb);
+                mem_barrier(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            }
+            // (W7 part 2, the frame's copy: texture_cube_map into the probe cube, every mip, the six faces unblended (the
+            // weight >= 1 path). Its one block, c3 at location 0 for both stages (the captures' 1edafd48 blocks): +0x20 the
+            // matrix (g_83e40770, g_83e40220, g_83e410d0, g_83e40b50: diag(2, 2, 2, 1)), +0x60 the face (u32), +0x100 the mip
+            // (float); the source the raw cube, sampler 258; agl's quad)
+            barrier(cb, cube_probe_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            for (uint32_t m = 0; m < kCubeMips && !arena.full; m++)
+                for (uint32_t face = 0; face < 6 && !arena.full; face++) {
+                    const uint32_t sz = std::max(1u, kCubeSize >> m);
+                    std::vector<uint8_t> c3(0x110, 0);
+                    const float mtx[16] = {2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1};
+                    const float mf = (float)m;
+                    std::memcpy(c3.data() + 0x20, mtx, sizeof mtx), std::memcpy(c3.data() + 0x60, &face, 4), std::memcpy(c3.data() + 0x100, &mf, 4);
+                    StageBinding sb[2];
+                    for (StageBinding& b : sb) b.blocks = {{3, c3}};
+                    sb[1].textures = {{0, Pool::handle(cube_raw_id_, (uint32_t)cube_sampler_)}};
+                    VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                    ca.imageView = cube_probe_rt_[face][m], ca.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                    ca.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                    VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                    ri.renderArea = {{0, 0}, {sz, sz}};
+                    ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca;
+                    uint8_t push[kPushBytes] = {};
+                    bind_banks(arena, zero.addr, pool_.window_table(), cube_copy_, sb, push);
+                    if (arena.full) break;
+                    vkCmdBeginRendering(cb, &ri);
+                    pool_.bind(cb);
+                    fixed_state(cb, dev, sz, sz);
+                    VertexFetch qf[16];
+                    quad_fetch(qf);
+                    vertex_input_and_program(cb, dev, cube_copy_, qf, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                    pool_.push(cb, push, kPushBytes);
+                    vkCmdDraw(cb, 6, 1, 0, 0);
+                    vkCmdEndRendering(cb);
+                }
+            barrier(cb, cube_probe_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            // (M7c: cube_map_probe_analyze 4x4x6 over the probe cube at LOD 1: c3 (slot 0) the main camera block (m12),
+            // c4 (slot 1) (128 >> 1, 128 >> 1, 1) as floats (env_cube_exposure_pass 0x80295300..0x8029533c), s0 / s3 the
+            // record (s2 ProbeReference, bound but not read: the record too), the texture the probe cube, sampler 258)
+            if (!arena.full) {
+                UniformBlock b3;
+                b3.name = "gsys_context";
+                std::vector<uint8_t> c3(scene.block_size(b3), 0);
+                scene.block(b3, fc, DrawContext{}, c3);
+                const Arena::A a3 = arena.alloc(std::max<size_t>(c3.size(), 256)), a4 = arena.alloc(256);
+                const size_t n = scene.storage_size("gsys_user1");
+                if (!arena.full) {
+                    std::memcpy(a3.map, c3.data(), c3.size());
+                    const float c4[4] = {(float)(kCubeSize >> 1), (float)(kCubeSize >> 1), 1.0f, 0};
+                    std::memset(a4.map, 0, 256), std::memcpy(a4.map, c4, sizeof c4);
+                    ComputeBinding b;
+                    b.ubo = {{0, a3.guest, (uint32_t)c3.size(), a3.addr, (uint32_t)std::max<size_t>(c3.size(), 256)}, {1, a4.guest, 0x10, a4.addr, 256}};
+                    for (uint32_t k = 0; k < cube_analyze_.ssbo && k < 4; k++) b.ssbo.push_back({k, user1.guest, (uint32_t)n});
+                    b.tex = {{0, Pool::handle(cube_probe_id_, (uint32_t)cube_sampler_)}};
+                    const uint32_t grid[3] = {(kCubeSize >> 1) / 16, (kCubeSize >> 1) / 16, 6};
+                    uint8_t cpush[kPushBytes] = {};
+                    if (bind_compute(arena, zero.addr, pool_.window_table(), cube_analyze_, b, grid, cpush)) {
+                        pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                        const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
+                        dev.vkCmdBindShadersEXT(cb, 1, &stage, &cube_analyze_.cs.object);
+                        pool_.push(cb, cpush, kPushBytes);
+                        vkCmdDispatch(cb, grid[0], grid[1], grid[2]);
+                        mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_2_HOST_BIT,
+                                    VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_HOST_READ_BIT);
+                        cube_frame_ = !arena.full;
+                        cube_rec_map = user1.map + 0x80;
                     }
                 }
             }
@@ -2501,6 +2881,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         vmaInvalidateAllocation(dev.vma, arena_.alloc, 0, VK_WHOLE_SIZE);
         std::memcpy(sky_record_, sky_rec_map, sizeof sky_record_);
     }
+    if (ok && cube_frame_ && cube_rec_map) {
+        vmaInvalidateAllocation(dev.vma, arena_.alloc, 0, VK_WHOLE_SIZE);
+        std::memcpy(cube_record_, cube_rec_map, sizeof cube_record_);
+    }
     st.arena_bytes = arena.at, st.arena_shared = arena.saved;
     if (arena.full) return error = "the frame's arena overflowed (the frame was dropped, not submitted)", false;
     if (!ok) return error = "the frame's submission failed", false;
@@ -2960,6 +3344,43 @@ bool Renderer::read_fog(int which, PostImage& out, std::string& error) {
     }
     dev.free_buffer(buf);
     return ok || (error = "read_fog: the submission failed", false);
+}
+
+bool Renderer::read_cube(int which, PostImage& out, std::string& error) {
+    const Image& im = which == 0 ? cube_probe_ : cube_raw_;
+    Device& dev = *dev_;
+    VkDeviceSize total = 0;
+    for (uint32_t m = 0; m < kCubeMips; m++) total += 6ull * std::max(1u, kCubeSize >> m) * std::max(1u, kCubeSize >> m) * 4;
+    Buffer buf;
+    if (!dev.make_buffer(total, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true)) return error = "read_cube: the buffer", false;
+    const bool ok = dev.run([&](VkCommandBuffer cb) {
+        barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        VkDeviceSize at = 0;
+        for (uint32_t l = 0; l < 6; l++)   // (layer-major: each layer's mips in order)
+            for (uint32_t m = 0; m < kCubeMips; m++) {
+                const uint32_t sz = std::max(1u, kCubeSize >> m);
+                VkBufferImageCopy c{};
+                c.bufferOffset = at;
+                c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, l, 1};
+                c.imageExtent = {sz, sz, 1};
+                vkCmdCopyImageToBuffer(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, buf.buffer, 1, &c);
+                at += (VkDeviceSize)sz * sz * 4;
+            }
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        mb.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    if (ok) {
+        vmaInvalidateAllocation(dev.vma, buf.alloc, 0, VK_WHOLE_SIZE);
+        out.format = VK_FORMAT_B10G11R11_UFLOAT_PACK32, out.width = kCubeSize, out.height = kCubeSize;
+        out.bytes.assign(buf.map, buf.map + total);
+    }
+    dev.free_buffer(buf);
+    return ok || (error = "read_cube: the submission failed", false);
 }
 
 bool Renderer::read_post(int which, PostImage& out, std::string& error) {
