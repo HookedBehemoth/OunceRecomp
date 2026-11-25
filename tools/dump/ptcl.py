@@ -341,7 +341,10 @@ def load_names(path):
 
 
 def name_channels(eset_or_emitter_name, modules, channels, ids):
-    """Resolve channel hashes by trying <owner>/<Module>/<id> for every id in the list"""
+    """Resolve channel hashes by trying <owner>/<Module>/<id> for every id in the list (ids may also be full
+    "<Module>/<Channel>" paths). The names the modules look up by string are all in the executable: every identifier
+    string of it x the emitter's module and renderer types names about 60 channels per emitter (the CPU-read module
+    parameters and the record layout; work/handover/tools/vfx_channel_names.py --list makes such a list)."""
     want = {c['hash']: c for c in channels}
     for m in set(x['type'] for x in modules if x['type']) | {''}:
         for i in ids:
@@ -464,10 +467,11 @@ def dump(path, verbose=False, ids=(), extract=None, keys=False):
                 if keys and idx is not None: line += ' code ' + '/'.join(stage_keys(blob, p, idx, 0x70))
                 print(line)
             if verbose:
+                if ids: name_channels(e['name'], e['modules'] + e['renderers'],
+                                      e['channels'] + e['instance_channels'] + e['particle_channels'], ids)
                 for key in ('instance_channels', 'particle_channels'):
                     print(f'      {key}: ' + ', '.join(f'+0x{c["offset"]:x} {TYPE_NAMES.get(c["type"], c["type"])}'
-                                                     for c in e[key]))
-                if ids: name_channels(e['name'], e['modules'], e['channels'], ids)
+                                                     + (f' {c["name"]}' if 'name' in c else '') for c in e[key]))
                 for c in e['channels']:
                     v = c['value']
                     v = ('(' + ', '.join('%g' % x for x in v) + ')') if isinstance(v, list) else (

@@ -1,7 +1,8 @@
 # VFX (NintendoWare Vfx3 particles)
 
-State: 2026-11-25, slice 10 (the channel hash is FarmHash64, the render-state channels located in the files, DrawPass
-values and the `_1` rule); slice 9: variation index as data, the render-state decoding, Kokiri's programs
+State: 2026-11-25, slice 11 (CPU emission, record allocation, live list and the TinyMT draw order: section 3a;
+channel names from the executable; Navi's sparkle program 375 and compute 274: section 7); slice 10 (the channel hash
+is FarmHash64, the render-state channels located in the files, DrawPass values and the `_1` rule); slice 9: variation index as data, the render-state decoding, Kokiri's programs
 matched; earlier: channel values, the Glow programs decompiled, the record layout. **C** = confirmed (read in the game code, the files or a capture), **I** = inferred.
 Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog + blockdump). Tool:
 `tools/dump/ptcl.py`.
@@ -27,6 +28,12 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
 - **A still frame needs the particle records:** for the glow one record per emitter, all of it known (section 5). The
   VS reads only +0x80 (position), +0xc0 (scale), +0xd0 (rotation), +0xdc..+0xe0 (randoms), +0xec (birth time) and +0xf4
   (life) of the record. Section 5 has the recipe and the expected numbers.
+- **Emission is simple to reproduce** (section 3a): EmissionTimeBased's interval/rate schedule on the emitter time,
+  records taken in ring order (0, 1, 2, … reusing dead ones), the live list = the ring from the oldest live slot to the
+  newest, and a fixed per-module order of TinyMT draws. Navi's Glow and sparkle emit **one endless particle at t = 0**
+  into record 0.
+- **Navi's sparkle** (the Sage draw 1355, `Npc_Navi_Trail_00/FairyDust_Follow_00`, variation 375): one camera-facing
+  quad with procedural twinkling stars in screen space (section 7). Compute 274 is the 0x120-stride twin of compute 6.
 - Decompiled programs (IR prints): `work/handover/vfx_ir/` (`static_s_<variation>_<stage>.ir.c`), made with
   `work/handover/tools/stagetool.cpp` (meshtool's twin for VS/FS/CS).
 
@@ -123,8 +130,8 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
   debbc43eefe8c1b2 -> 750 -> **379**; Glow_Inside `_0` 19d418a00b22e96f -> **380**, `_1` 72bff52126c6e02c -> **381**.
   The emitter's own +0x58/+0x60/+0x68 table (one entry `_0`) is the same for the compute container. `ptcl.py` prints
   `draw _0: draw variation N` per renderer and `compute: variation N` per emitter, `--keys` adds the code keys.
-- **Blend, depth and cull come from renderer channels** (section 2, "Render state"); their storage in the file is not
-  located yet.
+- **Blend, depth and cull come from renderer channels** (section 2, "Render state"), ordinary channels of the
+  emitter's main list (slice 10).
 
 **Channel** (`ChannelResData`, 0x10 bytes plus an optional inline payload):
 
@@ -133,18 +140,15 @@ Captures: `work/oot/runs/blocks2_sage`, `blocks2_kokiri` (present 1500, drawlog 
   H32 forms (read in the game's code), 97-256 farmhashna (checked against the >96-byte
   `ParticleRotationEulerAngles` channel hashes). `ptcl.py`'s `cityhash64()` implements all of it up to 256 bytes **C**.
   `vfx_channel_path_join` builds the path.
-  - Matched in Navi: `PointLight/Randomness/RandomSeed`, `…/RandomType`, `…/FadeOut/FadeOutTime`,
-    `…/FadeIn/FadeInTime`, `…/Vfx2Physics/Gravity`, `…/BasicChannels/Time`.
-  - Most channel names are not plain strings in the executable. `ptcl.py --names <ids.txt> -v` tries a word list.
-- Matched names (exe strings and module types): only the six above, **11 of Navi's 1,136 channel hashes (1 %)**.
-  Tried with `work/handover/tools/vfx_names.c` (C brute force, 50 M hashes/s): 2,038 module candidates (the files'
-  module types, renderer types, every identifier in static's string pool, Color0-5 / Texture0-5 / Alpha0-5,
-  ParticleScaleBasic, ...) x 108 k identifiers from the executable, prefixes `<emitter>/<module>/` and `<emitter>/`.
-  Nothing more. The names the game looks up by string are in the exe (RandomType, FadeInTime, Gravity, ...); the rest
-  are consumed by offset (the shaders and the CPU modules address the storage directly) and their names are not
-  shipped. Overall coverage not measured; expect the same 1 %. The renderer's sub-module type hashes (+0x00 list of 30)
-  are not CityHash64 of any candidate either. **C** for the negative result, but only for paths up to 32 bytes: the
-  brute force used CityHash64, so longer candidates were hashed wrongly and should be retried with FarmHash64.
+- **Names (slice 11):** every identifier string of the executable (80 k) x the emitter's module and renderer types,
+  hashed with FarmHash64, names **about 60 channels per emitter** (Navi's Glow: 60 of 524): every module parameter
+  the CPU looks up by string (`EmissionTimeBased/EmissionInterval`, `ParticleLifetime/IsInfiniteLifespanEnabled`,
+  `RenderSettings/BlendType`, ...) and the record / instance layouts (`BasicChannels/ParticleBirthTime`,
+  `Randomness/ParticleRandomValueX`, ...). Table in section 3a. The rest (about 90 %) are read only by the shaders
+  (by offset) and their names are not shipped. `ptcl.py --names <list> -v` prints them; the list is made by
+  `work/handover/tools/vfx_channel_names.py --list <files>` (exe strings, so not in the repo). **C**
+  - Earlier (slices 6-9) only 11 of Navi's 1,136 hashes matched: the brute force hashed paths over 32 bytes with
+    CityHash64, which is wrong there (`vfx_names.c` still is).
   - The expression-function names in the string pool give module / channel words for the evaluator authoring
     (`<emitter>ParticleScaleBasicParticleScaleAnimationValueAnimationFunction`, `…Color0ColorAnimationFunction`,
     `…EmissionTimeBasedEmissionRateAnimationFunction`), but `"<emitter>/ParticleScaleBasic/ParticleScaleAnimationValue"`
@@ -409,13 +413,13 @@ values (Outside 0x68552400, Inside 0x68557200). **C**
 | +0x10..+0x3f | 3x4 emitter matrix at birth (EmitterMatrixPerParticle; translation (0.092, 100.2, 0.0005)); not read by the Glow programs (they follow the emitter: c14) | | |
 | +0x80 | float3 position (emitter-local) | 0 | 0 |
 | +0x90 | float3 velocity | 0 | 0 |
-| +0xa0 | float3 last movement direction (compute: normalised, x 1e-6 when tiny) | (0, 1e-6, 0) | (0, 1e-6, 0) |
+| +0xa0 | float3 `ParticlePositionDelta`: the last step's move (compute; section 7 has the exact rule) | (0, 1e-6, 0) | (0, 1e-6, 0) |
 | +0xc0 | float3 scale | (1, 1, 1) | (0.2, 0.2, 0.2) |
 | +0xd0 | float3 rotation, radians (Euler, x y z) | 0 | 0 |
 | +0xdc | f32 random (noise phase x) | 0.312305 | 0.763928 |
 | +0xe0 | f32 random (noise phase y); +0xe4, +0xe8 more randoms | 0.862385, 0.448613, 0.941937 | 0.663031, 0.139968, 0.717298 |
 | +0xec | f32 birth time (emitter time); < 0 = dead | 0 | 0 |
-| +0xf0 | f32 velocity scale (compute) | 1 | 1 |
+| +0xf0 | f32 `RandomMomentum/RandomMomentum`: the velocity scale (compute) | 1 | 1 |
 | +0xf4 | s32 lifespan in frames (0x10000000 = endless) | 0x10000000 | 0x10000000 |
 
 - The other records hold the 0x6f fill of `vfx_attr_buffer_init`.
@@ -502,15 +506,17 @@ the sky's far cloud, the outdoor dust and Navi (glow + trail).
   - **C** for the call chain; **I**: s0 is the frame step.
 - **GPU:** `vfx_compute_pass` records one dispatch per GPU emitter (`vfx_compute_2x1`), on the compute container's
   program. It updates every live record in place. **C**
+- **Emission, record allocation, the live list and death:** section 3a (slice 11).
 - **The compute program `755a777a` (static compute variation 6, decompiled)** **C** for the code, **I** for the
   meaning of the global words:
   - one thread per record: index = workgroup·64 + local id; record = storage 0 + index·0x100;
   - reads two words at a GPU address from c0+0xc0 plus the program's c1 offset: **t** at the address, **step** at
-    address - 16 (**I**: s11 +0x70 / +0x60 if the address is the emitter-instance buffer);
+    address - 16. **I** (compute 274, section 7, reads the same pair at literal offsets of the c14 block): c14 +0x16c
+    (1203.07 = s11.t - 1, the time at the start of the frame) and c14 +0x15c (1);
   - dead (no write) if birth (+0xec) < 0, or t < birth, or t - birth >= lifespan (+0xf4 as float);
   - otherwise: position (+0x80) += velocity (+0x90) · (+0xf0 · step); velocity written back unchanged (no forces in
-    this variation); +0xf4 rewritten as int(lifespan); +0xa0 = the movement direction (normalised; x 1e-6 when the
-    move is tiny).
+    this variation); +0xf4 rewritten as int(lifespan); +0xa0 = `ParticlePositionDelta`, the step's move (the rule,
+    with its 1e-6 fallbacks, in section 7's compute 274, which is this program for the 0x120 stride).
   - So with velocity 0 (the Glow) the record never changes after emission: a closed form is exact.
 - **Time is a float accumulator, not a frame count:** the Glow emitters' time is 1203.07 in c14 and 1204.07 in s11 at
   present 1500 (frames, **I**). The step is not exactly 1 per present. The calc job runs on the frame's step, so
@@ -544,6 +550,154 @@ the sky's far cloud, the outdoor dust and Navi (glow + trail).
 
   The alternative for a still: replay one captured frame's GPU particle buffer. That needs a capture of the
   GPU-written buffer (a readback after `vfx_compute_pass`), which blockdump cannot do today.
+
+## 3a. Emission on the CPU (slice 11) **C** unless marked
+
+Read in `vfx_emitter_calc` (`f_8125f0e0`), `vfx_particle_init_callbacks` (`f_812618c0`), the module vtables and
+`f_8125b9c0` (`vfx_emitter_create`). Field names are emitter-instance offsets (`e+…`).
+
+### Channel names: the modules' own lookups
+
+The modules look their parameters up by name: `"<emitter>/<Module>/<Channel>"`, FarmHash64. With the slice-10 hash,
+**every identifier the executable holds** (80 k strings) **x the emitter's module types** names about 60 channels per
+emitter: all the module parameters the CPU reads (the rest are shader-only). Navi's three emitters, for example:
+
+| Channel (Glow_Outside / Glow_Inside / FairyDust_Follow_00) | Value |
+|---|---|
+| `EmissionTimeBased/StartFrame`, `EmissionDuration`, `EmissionInterval`, `RandomEmissionInterval` (int) | 0, 1, **1**, 0 / same / 0, 1, **10**, 0 |
+| `EmissionTimeBased/EmissionRate`, `EmissionRateRandom` (float) | 1, 0 (all three) |
+| `EmissionTimeBased/IsOneTimeEnabled` | true (all three) |
+| `ParticleLifetime/IsInfiniteLifespanEnabled`; `ParticleLifespan` (particle channel, int); `LifespanRandom` | true; 100 / 100 / 60; 0 / 0 / 20 |
+| `Randomness/RandomType`, `RandomSeed` | 0, 1 (all three) |
+| `FadeIn/FadeInTime`, `FadeOut/FadeOutTime`; `AlphaFadeInType`, `AlphaFadeOutType` | 8, 8 / 8, 8 / 10, 10; 1, 1 / 1, 1 / 0, 1 |
+| `ParticleFollowType/ParticleFollowType` | 0 / 0 / **2** |
+| `EmitterShapePoint/RandomEmissionPositionRadius` | 0 |
+| `EmitterTransform/IsRandomWidthUpdateEnabled` | **false / true** / false |
+| `InitialVelocitySetting/*`, `Vfx2Physics/Gravity`, `InheritEmitterVelocity/InheritedEmitterVelocityRatio` | all 0 (AirResistance 1) |
+
+The particle channels named the same way give the record layout by name (Glow, stride 0x100 / FairyDust, 0x120):
+`EmitterMatrixPerParticle0-2` +0x10/+0x20/+0x30, `BasicChannels/ParticlePosition` +0x80, `ParticleVelocity` +0x90,
+`ParticlePositionDelta` +0xa0, `Acceleration/ParticleVelocityDelta` +0xb0, `Randomness/ParticleRandomValueX..W`
++0xdc..+0xe8 / +0xfc..+0x108, `BasicChannels/ParticleBirthTime` +0xec / +0x10c, `RandomMomentum/RandomMomentum` +0xf0 /
++0x110, `ParticleLifetime/ParticleLifespan` +0xf4 / +0x114. The instance channels: `Randomness/EmitterRandomValueX..W`
+s11 +0x60..+0x6c (FairyDust +0x6c..+0x78), `BasicChannels/Time` +0x70 (+0x7c). The scale (+0xc0 / +0xe0) and rotation
+(+0xd0 / +0xf0) are renderer channels (`vfx_particle_renderer_hashes`: `ParticleScale/ParticleScale`,
+`ParticleRotation/ParticleInitialRotation`). Scratch tool: `work/handover/tools/vfx_channel_names.py`.
+
+### The per-frame calc (`vfx_emitter_calc`, step `s` = the calc job's float step)
+
+1. `e+0xe4 += s`.
+2. CPU emitters only (`e+0x20 == 1`): per live slot, the modules' particle-calc hooks. Not used by the GPU emitters.
+3. **The live list (s15)** for GPU emitters: clear `e+0x2c8` (`e+0x2d0` entries of 16 bytes), count `e+0xd0 = 0`. If
+   the ring is not empty (`tail = e+0xcc >= 0`, `head = e+0xc8`): advance `tail` over dead slots (birth < 0, or age =
+   t - birth outside [0, life)) up to `head`, store it, then write every index from `tail` to `head` (mod `e+0x7c`, the
+   record count) into the list at 16-byte stride, `e+0xd0` = their number. **Slots in between that died are still
+   listed**: the compute and the VS cull them by birth/life. A single-slot ring is listed only if alive. The u32 at
+   `instance * 16` is what the VS reads. **I**: `e+0xd0` is the instance count of the draw.
+4. Modules' emission hooks (vfunc +0x338; EmissionTimeBased `f_8128b800`, EmissionDistanceBased `f_8128a600`), then
+   the other per-frame hooks (+0x340, +0x360 / +0x4d8 renderers, +0x368 / +0x4e0).
+5. `e+0xe8 += s` (**the emitter time `t`**, written to s11 `BasicChannels/Time`). Before it, an end check: unless the
+   emitter resource's byte +0x19 is set (and +0x1a clear) or `e+0x26`, an emitter with `t >= e+0xec` goes to
+   `f_81260460` instead (**I**: the finished emitter's last frame; not reached by Navi). Emission in step 4 used the
+   time **before** this increment.
+6. The emitter matrix (`e+0xa80..`) from `EmitterTransform` (scale, rotation + `RandomRotation * e+0x568..0x570`,
+   position + `RandomPosition * e+0x548..0x550`).
+
+### EmissionTimeBased (`f_8128b800`, state in the module instance)
+
+Instance fields: `+0x30` → `EmissionRate`, `+0x48` IsOneTimeEnabled, `+0x49` the infinite-lifespan flag, `+0x4c`
+EmissionDuration, `+0x50` float(EmissionInterval), `+0x54` float(RandomEmissionInterval), `+0x58` EmissionRateRandom,
+`+0x5c` current interval, `+0x60` particle accumulator, `+0x64` phase, `+0x68` first-emission-done, `+0x6c`
+float(StartFrame), `+0x70` float(StartFrame + Duration). Start/reset (`f_8128b5b0`, `f_8128bd40`): `+0x5c = +0x64 =
+interval`, `+0x60 = 0`, `+0x68 = 0`.
+
+Per frame, at emitter time `t` (before the increment) and step `s`:
+
+```
+if !emission_enabled (e+0x83) or t < start: return
+if one_time and first_done and end <= t: return
+phase   = fmod(+0x64, +0x5c)
+rate    = EmissionRate * eset_rate_scale            (f_81270fe0, 1 for Navi)
+k       = 1 - r * EmissionRateRandom / 100   with r = rand01()   -- the draw only when EmissionRateRandom != 0
+count   = int(+0x64 / +0x5c) * k * rate             (summed one interval at a time)
+if !first_done:
+    if interval >= s: count = max(count, 1)
+    else: f = ((min(end, t + s) if one_time else t + s) - start) / interval
+          count = max(rate * f, rate) if one_time else rate * f;  phase += fract(f)
+    first_done = 1
+acc += count; n = floor(acc)
+if n >= 1:
+    vfx_particle_init_callbacks(e, n, ...)
+    +0x5c = (EmissionInterval + round(rand01() * RandomEmissionInterval)) * eset_interval_scale   -- always one draw
+    acc -= n
++0x64 = phase + (min(s, max(0, end - (t + s))) if one_time else s)
+```
+
+So Navi's Glow (interval 1, duration 1, one-time, rate 1) emits **exactly one particle, at t = 0**, and nothing after
+(`end` = 1). FairyDust_Follow_00 (interval 10) the same. The per-emitter record count is `f_8128b770` (2·ceil(rate) +
+ceil(rate)·emissions per lifetime), rounded up by the buffer setup (Glow: 64 records).
+
+### A new particle (`vfx_particle_init_callbacks(e, n, info)`)
+
+1. `info+0x20` = **one `rand01()`** for the batch; `e+0xc4 = t` (last emission time).
+2. Modules with flag bit 2 of byte +0xa: vfunc +0x3b8 (none in Navi's modules).
+3. If `EmitterTransform/IsRandomWidthUpdateEnabled`: **six `rand11()`** (2r - 1) into `e+0x548..0x550` and
+   `e+0x568..0x570` (the creation-time values otherwise; see the draw order below).
+4. Modules with bit 1 of +0xa: vfunc +0x3b0, may change `n` (some shapes).
+5. Per particle:
+   - **slot** = `f_81261700(e, head + 1)`: the first index from `head + 1` (mod the record count) whose birth < 0 or
+     whose age is outside [0, life); -1 when all are alive (then the batch stops). So records fill **0, 1, 2, …** and
+     wrap, reusing dead ones. `head = slot`; `tail = slot` if the ring was empty.
+   - the shape (bit 3 of +0xa, vfunc +0x3c0): position and direction. **EmitterShapePoint** (`f_81282230`): position =
+     `RandomEmissionPositionRadius * random unit vector` (`f_81464180`: z = rand11, angle = 2π·rand01: **2 draws**), then
+     direction = normalize(rand11, rand11, rand11) (**3 draws**).
+   - the modules' particle-init hooks in module order (vfunc +0x358, modules with bit 1 of byte +9), then the
+     renderers' (+0x380). The ones Navi's emitters have:
+
+     | Module (vtable) | Particle init | Draws |
+     |---|---|---|
+     | Randomness (0x84886d88) | `vfx_randomness_particle_values`: ParticleRandomValueX..W = rand01 ×4 | **4** |
+     | EmitterMatrixPerParticle (0x84894bc8) | `f_8128d140`: **birth = `t`** (into the slot), the emitter matrix into +0x10..+0x3f | 0 |
+     | ParticleLifetime (0x84885da8) | `f_8127d860`: infinite (and emitter res +0x19) → life **0x0FFFFFFF**; else life = int(int((100 - rand01·LifespanRandom)·0.01·ParticleLifespan)·eset_life_scale) | 0 / 1 |
+     | InitialVelocitySetting (0x84882e08) | `f_8127a980`: velocity from the shape direction; two rand11 only when that direction is ~0 | 0 |
+     | Vfx2Physics (0x8488ad08) | `f_81281db0`: one float channel | 0 |
+     | InheritEmitterVelocity (0x84886598) | `f_8127dd60` | 0 |
+
+   - then the slot's birth, life, position, velocity and the values the hooks left go into the particle channels
+     (the record), through the dirty-range setters (`f_805e8ba0` float, `f_812eecd0` int, `f_8003d280` float3).
+   - a hook returning failure kills the particle at once: birth = -1, life = 0.
+6. **Death** is passive: a slot is dead when birth < 0, or `t - birth` is outside [0, life). Nothing clears it; the
+   allocator reuses it and the list builder skips it at the tail. The GPU compute rewrites +0xf4 as int(float(life))
+   every frame, which turns the CPU's 0x0FFFFFFF into the **0x10000000** the captures show.
+
+### The TinyMT draw order (emitter TinyMT, `e+0x68` = the Randomness module's +0x40)
+
+The random object's vtable (0x8489a3d8): +0x10 u32, +0x20 `vfx_random_f32` (rand01 = (u32 >> 8) / 2^24), +0x28 rand11
+= 2·rand01 - 1, +0x30 u32 mod n, +0x38 ±1, +0x40 (u32 & 1) == 0. Each takes **one** TinyMT u32. Draw indices for a
+Point-shape emitter with one particle per batch:
+
+| Draws | When | What |
+|---|---|---|
+| 0-5 | creation (`f_8125b9c0`, end) | rand11 ×6: EmitterTransform random factors `e+0x548..0x550`, `e+0x568..0x570` **C** (code) |
+| 6-9 | emitter start (Randomness vfunc +0x318, `f_8127e560`) | rand01 ×4: `EmitterRandomValueX..W` = s11 +0x60 **C** (code and capture) |
+| 10 | first batch | rand01: the batch value (`info+0x20`) |
+| (+6) | if IsRandomWidthUpdateEnabled | rand11 ×6: the transform factors again |
+| 11-15 | per particle | EmitterShapePoint: 2 + 3 |
+| 16-19 | per particle | `ParticleRandomValueX..W` = record +0xdc.. **C** (capture) |
+| (+1) | per particle, finite lifespan | ParticleLifetime's rand01 |
+| 20 | after the batch | EmissionTimeBased's next-interval rand01 |
+
+This explains the Sage capture exactly: Glow_Outside's particle randoms are draws 16-19 and Glow_Inside's 22-25,
+because Glow_Inside has IsRandomWidthUpdateEnabled (6 more draws). **C**
+
+### Navi's Glow, particle for particle
+
+Per Glow emitter: seed the emitter TinyMT from the system TinyMT (0x12345678; Sage run: draw 7 Outside, 8 Inside);
+skip draws 0-5; s11 +0x60 = draws 6-9; at t = 0 emit one particle into **record 0** with birth 0, life 0x10000000 (as
+the GPU leaves it), randoms = draws 16-19 (Outside) / 22-25 (Inside), position 0, velocity 0, `RandomMomentum` 1,
+`ParticlePositionDelta` (0, 1e-6, 0) after the first compute; live list `[0]`, one instance. No later emission and no
+death: from then on only `t` advances (s11 `BasicChannels/Time`). FairyDust_Follow_00 is the same with stride 0x120
+(section 7).
 
 ## 4. Navi
 
@@ -608,7 +762,8 @@ capture's for a match), birth 0, life 0x10000000, +0xf0 1; s15 zeros; s11.t = th
 ## 6. Randomness, reproduced on the Sage capture (slice 8)
 
 **The emitter's random values come from a TinyMT seeded from the system TinyMT, and the Sage capture's values are
-reproduced exactly.** **C** (numeric match, below); the consumers of the intermediate draws are **I**.
+reproduced exactly.** **C** (numeric match, below); since slice 11 every draw's consumer is known from the code
+(section 3a, "The TinyMT draw order").
 
 - System TinyMT: `nn::util::TinyMt::Initialize(0x12345678)` at `vfx3_pools_create`. In the Sage run its **draw 7
   (0-based) = 0x9710aac8 = Glow_Outside's seed** and **draw 8 = 0xf7c38fb8 = Glow_Inside's seed** (RandomType 0: a u32
@@ -619,10 +774,11 @@ reproduced exactly.** **C** (numeric match, below); the consumers of the interme
   - 6-9 = 0.593270, 0.131740, 0.150904, 0.221636 = **s11 +0x60** (the emitter's random float4);
   - 16-19 = 0.312305, 0.862385, 0.448613, 0.941937 = **record +0xdc, +0xe0, +0xe4, +0xe8**
     (`vfx_randomness_particle_values` `f_8127e720`: four draws per new particle, X Y Z W);
-  - 0-5 and 10-15: other consumers (**I**: emitter-level random channels and the other modules' emission draws).
+  - 0-5 = the EmitterTransform random factors at creation, 10 = the emission batch's rand01, 11-15 =
+    EmitterShapePoint (section 3a).
 - Glow_Inside's TinyMT(0xf7c38fb8): 6-9 = 0.919771, 0.092269, 0.492367, 0.538029 = s9 +0x60; **22-25** = 0.763928,
-  0.663031, 0.139968, 0.717298 = the record's. Six more draws precede its particle than Outside's (**I**: a module or
-  random channel Glow_Inside has and Outside lacks).
+  0.663031, 0.139968, 0.717298 = the record's. The six extra draws are `EmitterTransform/IsRandomWidthUpdateEnabled`
+  (true on Glow_Inside only): the transform factors are drawn again at each emission (section 3a). **C**
 - **For the zoo:** a fixed per-emitter seed is faithful as long as the per-emitter draw sequence is replayed (same
   draws, same order). To match the Sage frame, use seeds 0x9710aac8 / 0xf7c38fb8 and the draw indices above, or the
   values directly. The system-TinyMT order (which draw an emitter gets) depends on every earlier creation in the
@@ -637,18 +793,127 @@ reproduced exactly.** **C** (numeric match, below); the consumers of the interme
   0xdc-0xf0, int 0xf4). Their kinds are the constants' defaults. Names: only `BasicChannels/Time` (the exe's
   `BasicChannels/ParticlePosition` etc. do not match these hashes with `<emitter>/` as prefix; not resolved).
 
+## 7. Navi's sparkle: `Npc_Navi_Trail_00/FairyDust_Follow_00` (draw variation 375, compute 274) **C** for the code
+
+The Sage capture's draw 1355 (`93dc0d46`, full res rt 50, additive, cull 2, 4 vertices, non-indexed). Prints:
+`work/handover/vfx_ir/static_s_375_{vertex,fragment}.{ir,flat}.c`, `static_c_274_compute.{ir,flat}.c`. It is **one
+endless camera-facing quad on Navi with procedural twinkling stars drawn in screen space inside a soft disc**, not a
+trail of particles: the eset emits one particle (one-time, interval 10, infinite lifespan; section 3a).
+
+**Record (stride 0x120, `NnVfx3ParticleChannel` s10; captured values of record 0):**
+
+| Offset | Field | Value |
+|---|---|---|
+| +0x10..+0x3f | `EmitterMatrixPerParticle0-2`: the emitter's 3x4 at birth, row-major with the translation in .w | rows (0.9997, 0.0029, -0.025, 0.501) … |
+| +0x80 / +0x90 / +0xa0 | position / velocity / position delta | 0 / 0 / (0, 1e-6, 0) |
+| +0xe0 | float3 scale (`ParticleScale`) | (0.13, 0.13, 0.13) |
+| +0xf0 | float3 rotation, radians | 0 |
+| +0xfc..+0x108 | `ParticleRandomValueX..W` | 0.586793, 0.307643, 0.0418515, 0.744575 |
+| +0x10c | birth | 0 |
+| +0x110 | `RandomMomentum` (velocity scale) | 1 |
+| +0x114 | s32 life | 0x10000000 |
+
+s9 (`NnVfx3EmitterInstanceChannel`, 0x80): +0x6c..+0x78 `EmitterRandomValueX..W` (0.633209, 0.867267, 0.0940468,
+0.0545471), **+0x7c the time** (1199.07; the Glow emitters' is 1204.07: this eset was created 5 frames later). c14 as
+the Glow's (emitter matrix, the same translation (0.554, 101.29, -0.148)) with +0x14c 1, +0x15c 1, +0x16c 1198.07 =
+t - 1. Bindings: VS c13/c14, s9 (instance), s10 (records), s15 (live list); FS c12 (camera), c13, c15 (Env), s9-s10,
+textures c2+0x40, c2+0x48, and the fog/inscatter set c2+0x80/0x90/0x98/0xd8 as the Glow. **No depth texture** (no soft
+particle term).
+
+**Textures:** c2+0x40 = `NnVfx3SamplerTexture0` = `Glow_Sphere_03_Fi` (the disc mask), c2+0x48 = the renderer's
+Texture3 (a distortion map). The file names `Noise_Perlin_Distrotion_03_Dst` for Texture3, but the **capture bound
+`Noise_Abstract_FlowMap_00_Dst`** at c2+0x48 (same size and kind, both `_Dst`). Not resolved: either a stale handle or
+another eset's copy of this code; use the capture's texture to match the frame. **open**
+
+### VS (375)
+
+1. `idx = s15[instance·16]`, `rec = s10 + idx·0x120`; Generic4.x = idx (the FS reads the record too).
+2. `age = s9.t - c14[+0x14c] - rec.birth` (Generic10.x). Culled (position (0, 0, 5·far)) if birth < 0, `s9.t -
+   c14[+0x14c] < birth`, or age > float(life).
+3. **Centre** `C = R_birth · rec.position + c14 translation` (R = the 3x3 of record +0x10..+0x3f, the translation from
+   c14 +0x30/+0x34/+0x38: ParticleFollowType 2 = follow the emitter's position, keep the birth rotation). Generic8 = C.
+4. `d = C - eye` (c13 +0x00); culled if `dot(d, c13 +0x10) <= 0`; `n = d / |d|`; the quad is pushed **0.06 units away
+   from the eye** (`C' = C + 0.06·n`; culled again if behind), and grown by `g = |d + 0.06·n| / |d|` to keep its
+   screen size.
+5. Billboard basis: `F = normalize(eye - C)`, `U` = c13 (+0x44, +0x54, +0x64) (the camera up: the view matrix's second
+   row, the matrix being column-major at +0x40), `Rt = normalize(cross(U, F))`, `Up = cross(F, Rt)`.
+6. Corner from the vertex id: `cx = vid&1 ? +0.5 : -0.5`, `cy = vid&2 ? +0.5 : -0.5`; size `qx = g · scale.x · c14[+0x160]
+   · c14[+0x140] · cx`, `qy = g · scale.y · c14[+0x164] · c14[+0x144] · cy`.
+7. Rotation: angles `a = rot.x · sx`, `b = rot.y · sy`, `c = rot.z · sz` with `s_i = +1` if `int(r_i·10000 - 5000)` is
+   even else -1 (`r` = randoms +0xfc, +0x100, +0x104: a random spin sign per axis). The local corner `(qx, qy)` maps to
+   `qx·(cb·cc·Rt + (ca·cb·sc + sa·sb)·Up + (sa·cb·sc - ca·sb)·F) + qy·(-sc·Rt + ca·cc·Up + sa·cc·F)` (ca = cos a, …).
+   Navi: rotation 0, so the plain billboard.
+8. `P = C' + that`; Generic17 = P; clip = c13 proj (+0x80, column-major 4x4) · c13 view (+0x40, column-major 4x4) · P
+   = Position = Generic15.
+9. Generic12 = uv = (`vid&1 ? 1 : 0`, `vid&2 ? 0 : 1`); Generic14 = uv - (fract(sin(r0·666.666)·444.444)·2 - 1,
+   fract(sin(r1·555.555)·555.555)·2 - 1) (the distortion lookup, per-particle offset); Generic2.w = Generic11.w = c14
+   +0x17c (colour alpha); Generic9.x = c14 +0x1a4.
+
+### FS (375)
+
+All in screen space around the projected centre; `r0..r3` = the record's randoms +0xfc..+0x108.
+
+1. `s = saturate(-10 · view_z(C))²` (view z from c13 +0x48/+0x58/+0x68/+0x78; 1 beyond 0.1 units).
+2. `P = ((frag_ndc.x - C_ndc.x)·0.5·1.7777778, (C_ndc.y - frag_ndc.y)·0.5)` with C projected by c13's view-projection
+   (+0xc0) (the aspect 16/9 is a literal).
+3. Mask `m = Glow_Sphere_03_Fi(uv).a · Generic2.w`; distortion `D = 3 · tex(c2+0x48, Generic14).xy`.
+4. **Two star layers**, A (rotation `2π·r2`, cell scale `300·s`) and B (rotation `2π·r3`, scale `500·s`). For a layer
+   with angle θ and scale k:
+   - `u = (P.x·sinθ + P.y·cosθ)·k`, row = ceil(u), `h = fract(sin(row·91.2228)·43758.547)`;
+     `v = (P.x·cosθ - P.y·sinθ)·k + rX·h` (rX = r0 for A, r1 for B: rows are staggered);
+   - per-star values from a hash chain (the print's v33…v61): `x0 = sin((r0·2π + ceil(v)·1.7 - row·0.01) mod 2π) ·
+     10000` (r0 for both layers), then `y_k = 1 - fract(x_k)`, `x_(k+1) = 100.3·y_k`: **y0** twinkle phase, **y1**
+     presence, **y2** hue, **y3** size;
+   - star size `w = 1/(0.5·y3² + 0.5)`; local coordinates `(fract(u)·2 - 1, fract(v)·2 - 1)·w + D.yx`; distance `ρ`;
+   - twinkle: `τ = |fract(age/60 + y0)·2 - 1|`, `tw = 0.01·(1 - τ) / (1 - 0.99·(1 - τ)²)` (1 at τ = 0, a sharp pulse
+     once per 60 frames, each star with its own phase);
+   - presence: `saturate((y1 - (1 - 1.1·m))·10)` (stars appear where the mask is strong; the 10 is
+     1 / (1.1 - 1.1m - (1 - 1.1m)) = 1 / 0.1);
+   - layer A intensity `IA = (1 - saturate(6ρ - 5))⁶ / (2 - saturate(1.2ρ)²) · tw² · presence`; layer B
+     `IB = (1 - saturate((ρB - 1)/(0.2 - 1.2·min(0, 1 - 2s))))⁶ / (1 + (1 - saturate(ρB)²)·max(0, 1 - 2s)) · tw² ·
+     presence` with `ρB = (1.2 - 1.2·min(0, 1 - 2s))·ρ` (s = 1: `ρB = 2.4ρ`, `(1 - saturate((2.4ρ - 1)/1.4))⁶`).
+5. **Colour per star**: `q = saturate(y2)`, `T = saturate(age/100)` (0 when age < 0): `rgb(q) = lerp((180 -
+   170q, 240 - 220q, 360 - 300q), (40 - 35q, 70 - 60q, 90 - 60q), T)` (unnormalised: blue-white at birth, warmer and
+   darker by age 100). Sum `c = rgbA·IA + rgbB·IB`, then `c *= s² · max(IA + IB, 1) · (max3(rgbA) + max3(rgbB)) /
+   max(0.27·c.r + 0.55·c.g + 0.1·c.b, 1e-5)` (the hue keeps, the brightness is renormalised).
+6. Alpha `α = saturate((IA + IB) · Generic11.w · Generic9.x)`; **discard if α <= 0** (then the output is 1,1,1,1, not
+   written).
+7. Fog / inscatter / volume terms: the **same tail as the Glow FS 378** (c15 +1504..+1676, c2+0x80/0x90/0x98/0xd8, c12),
+   on `c` with Generic17 as the world position. Out alpha = α, forced to 1 when |α - 1| < 1e-6. Port the tail from
+   `static_s_375_fragment.ir.c` lines 301-490 (or share the 378 port).
+
+### Compute 274 (the FairyDust update; static compute variation 274)
+
+The same algorithm as compute 6 (section 3) **for stride 0x120** (`EmitterShapePoint` emitters with the 0x120 record:
+FairyDust_Follow_00 / NotFollow_00 and others), with its constants as literals:
+
+- thread `i = wg·64 + lid`, `rec = s1 + i·0x120`; the time `t = c14 +0x16c` and the step `= c14 +0x15c` (storage 0
+  = the c14 block; compute 6 took the address from c1);
+- dead (no write) if birth (+0x10c) < 0, `t < birth`, or `t - birth >= float(life)` (+0x114);
+- `d = vel (+0x90) · (RandomMomentum (+0x110) · step)`; position (+0x80) += d; velocity written back; +0x114 =
+  int(float(life)) (clamped to s32, NaN → 0);
+- **ParticlePositionDelta (+0xa0)** (the earlier "direction" is this channel): `d` itself if `|d| >= 1e-8` (not
+  normalised), except when `0 < step·|vel| < 0.001` and `|d| < 0.001`: then `vel·step` (normalised ·1e-6 when
+  `|vel·step| < 1e-8`); if `|d| < 1e-8`: keep the old +0xa0 when its length >= 1e-8, else `vel·1e-6/|vel|`, else
+  `pos·1e-6/|pos|`, else **(0, 1e-6, 0)** (what both captures show).
+
 ## Not done / next
 
 - Done in slice 10: where the render-state channels sit, and the DrawPass values and `_1` rule (section 2).
-- Channel names beyond the 1 % (not shipped, see section 1; retry the brute force with FarmHash64 for paths over 32
-  bytes); the evaluator kinds 0x33-0x7c (unused by the files).
-- The emission (CPU): the randoms are done (section 6); still open: which record a new particle takes, the live-list
-  (s15) writer, the emission schedule (EmissionTimeBased channels by offset), death/removal, the consumers of draws
-  0-5 / 10-15 (Outside) and 10-21 (Inside). Not started in slice 9.
+- Done in slice 11: the CPU emission (section 3a: schedule, slot allocation, live list, death, every TinyMT draw's
+  consumer), the channel names the executable holds, Navi's sparkle (section 7).
+- Channel names: the shader-only 90 % stay unnamed (not shipped); the evaluator kinds 0x33-0x7c (unused by the files).
+- Emission, still open: the modules not in Navi's emitters (other shapes' +0x3c0 / +0x3b0 draw counts, Spin,
+  GpuNoise, EmissionDistanceBased in detail), the CPU-emitter path (`e+0x20 == 1`, `f_8125ff80`), the emitter's end
+  (`e+0xec`, `f_81260460`) and the eset-level scales (`f_81270fe0` rate, `f_81270ff0` interval, `f_81271000` life).
+- Sparkle (section 7): which texture the game really binds at c2+0x48 (the file says
+  `Noise_Perlin_Distrotion_03_Dst`, the capture `Noise_Abstract_FlowMap_00_Dst`).
+- s11 `BasicChannels/Time` vs c14 +0x14c / +0x15c / +0x16c: (1, 1, t - 1) in both captures; **I** +0x15c is the step
+  and +0x16c the time at the start of the frame (the compute's t).
 - Light renderer (PointLight): what it writes and where it enters the scene pass: not started. Its `_0` value
   (a6ee70e22f3871b3) is not a key of static's draw container.
 - Half-res composite: settle by logging, per drawlog "rt N", the colour attachment's image id (`#N`) as the sampled
   textures are printed; if rt 42's colour is #2092, dof_final's sampling of #2092 is the composite.
-- s11 +0x60 and c14 +0x1c0 meaning.
+- c14 +0x1c0 meaning (s11 +0x60 is `Randomness/EmitterRandomValueX..W`).
 - The rt42 / rt47 images (confirm the half-res composite).
 - What the job runner passes as the step.

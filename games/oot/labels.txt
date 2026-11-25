@@ -598,7 +598,7 @@
 81270d60 vfx_draw                         # work/assets/native/engine-layers.md: Vfx3 draw under the draw-method dispatcher
 8027c880 vfx_draw_method                  # work/assets/native/engine-layers.md: Vfx3 draw method
 8002d010 vfx_emitter_c14_write            # work/assets/native/uniform-buffers.md: vfx3 c14 block (sites 0x8002d138, 0x8002d190)
-8125f0e0 vfx_emitter_calc                 # work/assets/native/cpu-to-gpu.md: per-emitter calc (Vfx3)
+8125f0e0 vfx_emitter_calc                 # work/assets/native/cpu-to-gpu.md: per-emitter calc (Vfx3); docs/graphics/vfx.md 3a: builds the live list e+0x2c8 (s15, ring tail e+0xcc .. head e+0xc8, count e+0xd0), runs the emission hooks (+0x338), then the emitter time e+0xe8 += step
 8002d440 vfx_emitter_ubo_write            # work/assets/native/uniform-buffers.md: vfx3 c13 emitter block
 81260600 vfx_particle_stream_write        # work/assets/native/cpu-to-gpu.md, work/assets/native/alloc-transfer.md: particle vertex/instance stream: matrix build, ~37 KB a frame
 81272760 vfx_resource_load                # work/assets/native/second-map.md, work/assets/native/boot-speed.md: effect resources: static meshes, shaders, textures
@@ -613,6 +613,23 @@
 81463f80 vfx_channel_path_join3           # docs/graphics/vfx.md: (buf, a, alen, b, blen, c) -> "<a>/<b>/<c>" in a 0x100 buffer
 8128fcf0 vfx_particle_renderer_hashes     # docs/graphics/vfx.md: cityhash64 of "<emitter name>/<renderer prefix>/ParticleRotation/ParticleInitialRotation" (+0x160) and ".../ParticleScale/ParticleScale" (+0x168)
 812f0130 vfx_channel_table_find           # docs/graphics/vfx.md: (table, out, hash, 1): looks the hash up in the table's map at +0x58; 0 and *out = value pointer when found, 1 when absent
+8125b9c0 vfx_emitter_init                 # docs/graphics/vfx.md 3a: an emitter instance's setup: channel buffers, module instances, render state, then six rand11 draws (vfunc +0x28 of [e+0x68]) into the EmitterTransform random factors e+0x548..0x550 / e+0x568..0x570 (the emitter TinyMT's draws 0-5) # ? the name; callers f_8126f660, f_8126ff40
+81261700 vfx_particle_slot_alloc          # docs/graphics/vfx.md 3a: (emitter, start) the first record index from start (mod [e+0x7c]) whose birth < 0 or age outside [0, life); -1 when all live
+812eecb0 vfx_particle_accessor_init       # docs/graphics/vfx.md 3a: (acc, e+0x1f8, e+0x970 birth/life slots, e+0x988 0x34-byte CPU slots): index -1, the slot pointers cleared
+8128b0c0 vfx_emission_time_res_init       # docs/graphics/vfx.md 3a: EmissionTimeBased resource: channel pointers EmissionDuration +0x20, EmissionInterval +0x28, StartFrame +0x30, RandomEmissionInterval +0x38, IsOneTimeEnabled +0x40, EmissionRate +0x48, EmissionRateRandom +0x50
+8128b410 vfx_emission_time_init           # docs/graphics/vfx.md 3a: EmissionTimeBased instance (vfunc +0x310): +0x48 IsOneTimeEnabled, +0x4c EmissionDuration, +0x50 float(EmissionInterval), +0x49 ParticleLifetime/IsInfiniteLifespanEnabled
+8128b5b0 vfx_emission_time_start          # docs/graphics/vfx.md 3a: EmissionTimeBased vfunc +0x318: +0x6c start = StartFrame, +0x70 end = StartFrame + duration, +0x30 rate pointer, +0x58 rate random, +0x54 random interval, +0x5c = +0x64 = interval, +0x60 = 0
+8128b800 vfx_emission_time_calc           # docs/graphics/vfx.md 3a: EmissionTimeBased per frame (vfunc +0x338): the interval/rate/one-time schedule, vfx_particle_init_callbacks for floor(acc) particles, then one rand01 for the next interval
+8128b770 vfx_emission_time_max_particles  # docs/graphics/vfx.md 3a: EmissionTimeBased vfunc +0x3a0: 2*ceil(rate) + ceil(rate)*emissions per lifetime (the record count)
+8128bd40 vfx_emission_time_reset          # docs/graphics/vfx.md 3a: EmissionTimeBased vfunc +0x388: +0x60 = 0, first-done = 0, +0x5c = +0x64 = interval
+8128a600 vfx_emission_distance_calc       # docs/graphics/vfx.md 3a: EmissionDistanceBased per frame (vfunc +0x338 of vtable 0x84891c28): particles by distance moved, one vfx_particle_init_callbacks per particle # ? only the outline read
+8127e560 vfx_randomness_emitter_values    # docs/graphics/vfx.md 3a: Randomness vfunc +0x318 (emitter start): EmitterRandomValueX..W = four vfx_random_f32 (the emitter TinyMT's draws 6-9, s11 +0x60)
+812620a0 vfx_emitter_set_random           # docs/graphics/vfx.md 3a: e+0x68 = the random object (the Randomness module's +0x40), from vfx_random_property_init
+814e6ac0 vfx_random_f32_signed            # docs/graphics/vfx.md 3a: random object vfunc +0x28: 2 * vfunc +0x20 (vfx_random_f32) - 1
+81464180 vfx_random_unit_vector           # docs/graphics/vfx.md 3a: (random) z = rand11, angle = 2*pi*rand01 (two draws), (sqrt(1-z^2) cos, sin, z)
+81282230 vfx_shape_point_emit             # docs/graphics/vfx.md 3a: EmitterShapePoint vfunc +0x3c0: position = RandomEmissionPositionRadius * vfx_random_unit_vector, direction = normalize(3 x rand11): 5 draws
+8127d860 vfx_lifetime_particle_init       # docs/graphics/vfx.md 3a: ParticleLifetime vfunc +0x358: infinite (+0x60) and emitter res +0x19 -> life 0x0fffffff, else int((100 - rand01*LifespanRandom)*0.01*ParticleLifespan)*eset scale; into the slot +4 and the channel
+8128d140 vfx_matrix_per_particle_init     # docs/graphics/vfx.md 3a: EmitterMatrixPerParticle vfunc +0x358: the slot's birth = emitter time e+0xe8; the emitter matrix into the particle's +0x10..+0x3f channels
 8127e120 vfx_random_resource_init         #docs/graphics/vfx.md: caches the "RandomType" / "RandomSeed" channel pointers at +0x20 / +0x28 through the module's lookup (vfunc +0x40)
 81463f30 vfx_channel_path_join            # docs/graphics/vfx.md: (buf, owner, path) -> "<owner>/<path>" in a 0x100 buffer (strncpy, '/', strncat)
 81269280 vfx_emitter_channel_hashes       # docs/graphics/vfx.md: hashes "<emitter>/Module/Channel" paths (ParticleLifetime/ParticleLifespan, BasicChannels/ParticleBirthTime, ...) with cityhash64 into the emitter's fields from +0x320
@@ -1346,7 +1363,7 @@
 80b16530 probe_storage_init               # docs/direct/pool-users.md: the probe module's storage: storage_block_create's 0x581000 block and a 0x10 ubo object (+0xe8) # ?
 83b0d020 probe_module_scene_init          # docs/direct/pool-users.md: a module's virtual (vtable at 0x84c7d108) that makes probe_storage_init's and probe_bake_load's resources # ?
 806acbd0 probe_calc_block_init            # docs/direct/pool-users.md: the same module's job (f_806acde0) that makes gpu_calc_block_create's 150 MB block and two siblings # ?
-812618c0 vfx_particle_init_callbacks      # docs/direct/pool-users.md: Vfx3: a new particle's setup; runs the emitter plugins' callbacks (slots 0x3b8, 0x3b0, 0x358, 0x380; the 0x380 call at 0x81261e08 writes the particle record)
+812618c0 vfx_particle_init_callbacks      # docs/direct/pool-users.md: Vfx3: a new particle's setup; runs the emitter plugins' callbacks (slots 0x3b8, 0x3b0, 0x358, 0x380; the 0x380 call at 0x81261e08 writes the particle record); docs/graphics/vfx.md 3a: (emitter, n, info): one rand01 per batch, IsRandomWidthUpdateEnabled re-draws, per particle vfx_particle_slot_alloc(head + 1), shape (+0x3c0), module hooks, then the slot into the record
 831f8620 texdata_snapshot_textures        # docs/direct/pool-users.md: "SnapShotTexture" and "CopySnapShotTexture": texture storage by ubo_object_block_alloc and dta_alloc_b
 80dd8280 texdata_block_alloc              # docs/direct/pool-users.md: a texture-storage block by ubo_object_block_alloc (texdata_storage_block, the PNG and TGA serializers, tera_unit_textures_init)
 80365950 cull_veg_task_records_write      # games/oot/patches/pools.c: writes object b's task count (str w24 at the list's first record) and count x 0x40 bytes of records (memcpy) into f_80c5da90's pools each frame; from f_80586fd0
