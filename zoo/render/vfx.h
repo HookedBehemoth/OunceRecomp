@@ -55,11 +55,15 @@ struct VfxEmitter {
     uint32_t storage = 0, instance_size = 0, stride = 0;   // (+0x78, +0x7c, +0x80)
     /// The channel "<name>/<path>" in any of the three lists; null: none
     const VfxChannel* find(const std::string& path) const;
+    /// The same in one list (a name can be in two: RandomMomentum/RandomMomentum is a main-list parameter and a record field)
+    const VfxChannel* find_in(const std::vector<VfxChannel>& list, const std::string& path) const;
 };
 
 struct VfxEset {
     std::string name;
     std::vector<VfxEmitter> emitters;
+    std::vector<VfxChannel> channels;   // (EmitterSetResData +0x18: "<Module>/<Channel>" (no eset prefix), e.g. BoundingSphereInfo)
+    const VfxChannel* find(const std::string& path) const;
 };
 
 /// A shader container (0x40): the BNSH (offset in the PtclBin) and its key (u64) -> BNSH variation index map
@@ -95,8 +99,43 @@ struct VfxSingleParticle {
     float emitter_random[4] = {};  // (Randomness/EmitterRandomValueX..W: the TinyMT's draws 6-9, instance +0x60)
     float particle_random[4] = {}; // (Randomness/ParticleRandomValueX..W: draws 16-19, record +0xdc..)
     float position[3] = {}, rotation_deg[3] = {}, scale[3] = {1, 1, 1};   // (EmitterTransform/EmitterTransform*)
+    /// RandomMomentum/RandomMomentum of the record: Vfx2Physics' particle init 0x81281db0 writes R + 1 - 2 R u, R the
+    /// emitter channel "RandomMomentum/RandomMomentum" (read by 0x81281620 into +0x4c), u = ParticleRandomValueX (I: the
+    /// float at [info+0x28]+0x18; equal on HyruleCastle FrontR_08 (seed 403) and SubPrt Mid_90 (seed 793))
+    float momentum = 1;
 };
 VfxSingleParticle vfx_single_particle(const VfxEmitter& e);
+
+/// The eset's bounding sphere (BoundingSphereInfo/BoundingRadius, BoundingOffset; eset +0xb4 = !IsBoundingDisabled,
+/// vfx_eset_init 0x8126fc24..0x8126fcd0)
+struct VfxBound {
+    bool enabled = false;
+    float radius = 0, offset[3] = {};
+};
+VfxBound vfx_eset_bound(const VfxEset& es);
+
+/// The main view as the eset cull reads it (the view's +0x108 3x4, near +0x1c8, far +0x1cc, its four side planes +0x08..)
+struct VfxCullView {
+    float view[12] = {};   // (world -> view, 3x4 row-major; the camera looks down -z)
+    float near = 0.1f, far = 25000, tan_half_fovy = 0, aspect = 1;
+};
+/// The gsys eset draw callback's frustum test (f_82bf1020, vfunc +0xf8 of the VfxSystemCallback 0x84b3ffb8, called by
+/// vfx_draw 0x81270d60 through f_812ad700): culled when the sphere (eset matrix x (offset x max scale), radius x max
+/// scale) is in front of the near plane, past the far plane, or outside a side plane by its radius. Not done: the
+/// occlusion test after it (only when eset +0xb0 == 1, writer not found) and the extra clip planes of views with
+/// +0xa8 != -1. why: which test culled it
+bool vfx_eset_in_view(const VfxEset& es, const float eset_world[12], const VfxCullView& v, std::string* why = nullptr);
+
+/// The per-draw blocks of a single-particle emitter (vfx.md 8, checked against the HF blockdump): c14
+/// (NnVfx3EmitterInstanceNativeChannel, 0x1d0), the instance channels (0x80), the record pool (64 x stride) and the
+/// live list (0x400)
+struct VfxDrawBlocks {
+    std::vector<uint8_t> c14, instance, records, live;
+    float world[12] = {};   // (eset x emitter local, 3x4 row-major)
+};
+/// t: the emitter time (s11 BasicChannels/Time); c14_1c0: c14 +0x1c0..+0x1cc (open; the caller's stopgap)
+bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp, const float eset_world[12], float t,
+                                const float c14_1c0[4], VfxDrawBlocks& out, std::string& why);
 
 /// The file's esets, emitters, render state, variation indices and single-particle closed forms, as text (zoo --vfx-dump)
 void vfx_dump(const VfxFile& f, std::FILE* out);

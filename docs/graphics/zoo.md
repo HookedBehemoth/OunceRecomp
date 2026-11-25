@@ -2962,3 +2962,19 @@ frame is unchanged.
 Runs: all four samples with --validate, 0 errors; kernel page faults 16 before and after. Goldens: copied to
 work/zoo/goldens_slice50; all four pass unchanged (the tie mark on HF and Kokiri), none re-recorded. Numbers unchanged
 from slice 49.
+
+## Slice 51: which esets are drawn, the single-particle blocks (stage b, first half)
+
+Nothing new is drawn: the GPU draw of the DrawPass 3 emitters is not done, so every frame is unchanged.
+
+- `tools/dump/elink.py`: the ELink2 (XLNK) users, call tables and asset parameters (vfx.md 9).
+- `vfx.{h,cpp}`: the eset channels (`VfxEset::find`; hashed without the eset name), `vfx_eset_bound`,
+  `vfx_eset_in_view` (the gsys eset cull `f_82bf1020`), the record's RandomMomentum (0x81281db0), and
+  `vfx_single_particle_blocks` (c14 / instance / record pool / live list).
+- main.cpp scene mode prints each eset's cull result; `--vfx-blocks FILE [--vfx-time T]` writes the blocks and exits
+  (no GPU). `work/handover/tools/vfx_blocks_cmp.py <run> FILE` compares them with the capture.
+- Verified: the cull matches the HF drawlog (DeathMountain SubPrt culled; ZoraArea SubPrt, HyruleCastle, KokiriEntrance
+  drawn) and Kokiri (MidFog_04 / 05 culled). Blocks: 29 HF emitters match but for 1-4 ulp rotation terms, the particle
+  scale (open writer, vfx.md 9) and the c14 +0x1c0 stopgap.
+- No GPU run: the render path is untouched (goldens and numbers as slice 50).
+

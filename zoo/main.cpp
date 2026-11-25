@@ -1204,6 +1204,11 @@ int main(int argc, char** argv) {
     bool dump_draws = false, palette_given = false, captured_env = false;
     std::string captured_systex, captured_shape, captured_material, captured_storage;
     std::vector<std::string> vfx_dumps;   // (--vfx-dump <Effect file name>: the Vfx3 loader's view of it, no GPU)
+    // (--vfx-blocks FILE, scene mode: the DrawPass 3 single-particle emitters' per-draw blocks (vfx.h
+    // vfx_single_particle_blocks) of the esets the cull keeps, as hex, then exit before the GPU; --vfx-time T their emitter
+    // time (default 1144.35: the HF capture's, for the block check work/handover/tools/vfx_blocks_cmp.py))
+    std::string vfx_blocks;
+    float vfx_time = 1144.35f;
     // (the default scene: Kokiri Forest at noon, a sun from the side (sun-direction.md; KokiriForest_Child's WorldParam is
     // the captured one). The Sage Room's own inputs (a sun straight down, no ambient) leave vertical faces black; the
     // self-test against its capture runs whatever these are)
@@ -1276,6 +1281,8 @@ int main(int argc, char** argv) {
         else if (a == "--scene-only") g_scene_only.push_back(val());
         else if (a == "--dump-draws") dump_draws = true;
         else if (a == "--vfx-dump") vfx_dumps.push_back(val());
+        else if (a == "--vfx-blocks") vfx_blocks = val();
+        else if (a == "--vfx-time") vfx_time = std::strtof(val().c_str(), nullptr);
         else if (a == "--captured-env") captured_env = true;
         else if (a == "--captured-systex") captured_systex = val();
         else if (a == "--captured-shape") captured_shape = val();
@@ -1332,8 +1339,25 @@ int main(int argc, char** argv) {
                     "actor kinds whose model came from the actor pack's ModelInfo %u, by file name %u\n",
                     desc.name.c_str(), desc.placed.size(), desc.from_static, desc.from_dynamic, desc.without_model, desc.absent, desc.by_model_info,
                     desc.by_file_name);
-        // (the effect locators and their fog pre-pass emitters (DrawPass 3 / 5 / 22, docs/graphics/vfx.md "Scene effects");
-        // which of the file's esets the actor creates is the ELink's (not read yet): all are listed)
+        // (the effect locators and their fog pre-pass emitters (DrawPass 3 / 5 / 22, docs/graphics/vfx.md 8). The actor
+        // creates every eset of its file (I: the ELink users of the HF fog actors (tools/dump/elink.py) call each eset of the
+        // file under one "Always" container); the eset cull (vfx_eset_in_view, the gsys callback f_82bf1020) with the
+        // sample's camera)
+        hr::VfxCullView cv;
+        if (desc.s.have_camera) {
+            std::memcpy(cv.view, desc.s.view, sizeof cv.view);
+            cv.near = desc.s.near, cv.far = desc.s.far, cv.aspect = desc.s.aspect;
+            cv.tan_half_fovy = std::tan(desc.s.fovy_deg * 3.14159265f / 360.0f);
+        }
+        std::FILE* bf = vfx_blocks.empty() ? nullptr : std::fopen(vfx_blocks.c_str(), "w");
+        if (!vfx_blocks.empty() && !bf) return std::fprintf(stderr, "zoo: cannot write %s\n", vfx_blocks.c_str()), 1;
+        // (STOPGAP, writer vfx_emitter_c14_write 0x8002d010 not traced for +0x1c0: the HF capture's c14 +0x1c0 (bits
+        // c09a7c11, 0, c02254cd, 0), the same in every HF emitter draw)
+        float c14_1c0[4] = {};
+        {
+            const uint32_t w[4] = {0xc09a7c11u, 0, 0xc02254cdu, 0};
+            std::memcpy(c14_1c0, w, sizeof w);
+        }
         for (const zoo::Placed& p : desc.effects) {
             hr::VfxFile f;
             std::string why;
@@ -1353,6 +1377,39 @@ int main(int argc, char** argv) {
                 }
             std::printf("zoo: vfx %s at (%g, %g, %g): %zu esets, %d emitters; DrawPass 3: %d, 5: %d, 22: %d (%d single-particle)\n", p.actor.c_str(),
                         p.world[3], p.world[7], p.world[11], f.esets.size(), n, dp[0], dp[1], dp[2], closed);
+            for (const hr::VfxEset& es : f.esets) {
+                int d3 = 0;
+                for (const hr::VfxEmitter& e : es.emitters)
+                    for (const hr::VfxRenderer& r : e.renderers) d3 += r.draw_pass == 3;
+                if (!d3 || !desc.s.have_camera) continue;
+                std::string cw;
+                const bool in = hr::vfx_eset_in_view(es, p.world, cv, &cw);
+                std::printf("zoo: vfx   eset %s: %d DrawPass 3 emitters, %s (%s)\n", es.name.c_str(), d3, in ? "drawn" : "culled", cw.c_str());
+                if (!in || !bf) continue;
+                for (const hr::VfxEmitter& e : es.emitters) {
+                    bool is3 = false;
+                    for (const hr::VfxRenderer& r : e.renderers) is3 |= r.draw_pass == 3;
+                    if (!is3) continue;
+                    hr::VfxDrawBlocks b;
+                    std::string bw;
+                    if (!hr::vfx_single_particle_blocks(e, hr::vfx_single_particle(e), p.world, vfx_time, c14_1c0, b, bw)) {
+                        std::fprintf(bf, "skip %s/%s/%s %s\n", p.actor.c_str(), es.name.c_str(), e.name.c_str(), bw.c_str());
+                        continue;
+                    }
+                    auto hex = [&](const char* tag, const std::vector<uint8_t>& v, size_t n) {
+                        std::fprintf(bf, " %s ", tag);
+                        for (size_t i = 0; i < n && i < v.size(); i++) std::fprintf(bf, "%02x", v[i]);
+                    };
+                    std::fprintf(bf, "emitter %s/%s/%s", p.actor.c_str(), es.name.c_str(), e.name.c_str());
+                    hex("c14", b.c14, b.c14.size()), hex("inst", b.instance, b.instance.size()), hex("rec0", b.records, e.stride);
+                    std::fprintf(bf, "\n");
+                }
+            }
+        }
+        if (bf) {
+            std::fclose(bf);
+            std::printf("zoo: vfx blocks written to %s\n", vfx_blocks.c_str());
+            return 0;
         }
     }
     if (!renderer.create(dev, target, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;

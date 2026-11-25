@@ -981,6 +981,78 @@ c2+0x40 / +0x48 (the renderer's NnVfx3SamplerTexture0 / 1), the fog and volume t
   EftLoc_DekunoKiSama_{HoleFx_00, BackFog_00, GohmaRoom_00, B1_FX_00} have no file of their name. The ELink
   (romfs/ELink2/elink2.Product.110.belnk.zs, XLNK, user = actor name) names the esets; no parser yet.
 
+## 9. Which esets are drawn; the single-particle blocks (slice 51)
+
+### The ELink (romfs ELink2/elink2.Product.110.belnk.zs, XLNK; `tools/dump/elink.py`)
+
+**C** from the file, **I** where a field's meaning is read from its values only:
+- Header: +0x48 u32 user count (1267), +0x50 u64 the condition table, +0x58 u64 the name table; +0x60 the users' CRC32
+  name hashes (sorted), then (8-aligned) their u64 offsets.
+- User: +0x08 the call-table count, +0x0c the asset count. Call table entries (0x30): u64 key name, u16 asset id
+  (0xffff: a container), u16 flag, s32, s32 parent, u32 guid, u32 key hash, u64 param position, u64 condition (-1
+  none). An asset's parameter set is at pos + 0x4640 (**I**); values whose high byte is 1 are name refs.
+- The HF fog actors (DeathMountain, HyruleCastle, ZoraArea) are an "Always" container with "Main" -> the main eset and
+  "Sub" -> the SubPrt eset under one condition, so both esets are created. Hyrule_Fog_Kokiri_00 calls
+  KokiriEntrance_00 and Kokiri_00; MidFog_0N calls Env_KokiriForest_Fog_Mid_0N; HrlField_Desert_00 calls
+  Env_HyruleField_Desert_Fog_00. Not ELink users (the actor's ELink name is elsewhere, open): EftLoc_KokiriForest_Fog_01,
+  EftLoc_DekunoKiSama_HoleFx_00, EftLoc_HyruleField_KokiriFog_01. The zoo creates every eset of the file (I).
+
+### The draw gates (`vfx_draw` 0x81270d60)
+
+- Per eset: +0x19 bit 0 and +0x1a bit 0 clear, |+0x32c| > eps; then the system callbacks' eset check (list
+  sys+0xc58, count +0xc60, vfunc +0xf8, via `f_812ad700`). Per emitter: `emitter+0x28 & mask` (the draw pass's bit),
+  the emitter callbacks (+0xc70 / +0xc78, vfunc +0x100, via `f_812ad7a0`), then `f_81261320` (the emitter draw).
+- gsys's VfxSystemCallback (vtable 0x84b3ffb8): +0x100 = 0x812bb1a0 returns 1; **+0xf8 = `f_82bf1020`, the eset
+  cull**:
+  - drawn without a test when the view type ([view+0xbc] - 4) is 4, 5, 16 or 25, [a1+0x380]+0xb bit 2 is set,
+    eset +0xb4 != 1, or the debug bit g_84e41668+0x300 bit 2;
+  - eset +0xb4 = !`BoundingSphereInfo/IsBoundingDisabled` (`vfx_eset_init` 0x8126f660, 0x8126fc24..0x8126fcd0; a
+    missing channel clears it); radius [+0x108] = `BoundingSphereInfo/BoundingRadius` (0: the global
+    [g_84eb3030]+0x13c), offset [+0x110] = `BoundingOffset`; both times max(eset scale +0x300..+0x308);
+  - center = eset matrix (+0x270..+0x2a8) x the scaled offset, into view space (view +0x108..); culled when
+    -z < near(+0x1c8) - r, far(+0x1cc) < -z - r, or max over the four planes (view +0x08..+0x44) of n.p - d >= r;
+  - then, only when eset +0xb0 == 1, an occlusion grid test (writer of +0xb0 not found); views with +0xa8 != -1 add
+    clip planes (+0x494).
+- The eset channels (EmitterSetResData +0x18) are hashed **without** the eset's name: FarmHash64("BoundingSphereInfo/
+  BoundingRadius").
+- Bounds (radius / offset): DeathMountain SubPrt 600 / 0, main 495 / (0, -250, 0); ZoraArea main 400 / 0, SubPrt 500 /
+  (0, 0, 250); HyruleCastle main 550 / 0 (SortingOffset -1000), SubPrt 600 / 0.
+- Result with the samples' cameras (zoo `vfx_eset_in_view`; the side planes are the symmetric frustum's from fovy and
+  aspect, **I**: the planes' writer is not traced) **matches every capture checked**: HF DeathMountain SubPrt culled
+  (a plane at 706 > 600), ZoraArea SubPrt, HyruleCastle main and SubPrt, KokiriEntrance drawn; Kokiri MidFog_04 and
+  MidFog_05 culled (the rest of MidFog / DekuArea drawn).
+- Open: the DrawPass 5 esets DeathMountain main and ZoraArea main fail this test with the main camera yet are drawn in
+  rt 42: the DrawPass 5 pass's view is (I) one of the exempt view types, or another camera; not traced.
+
+### RandomMomentum
+
+`Vfx2Physics`' particle init 0x81281db0 writes the record's `RandomMomentum` = R + 1 - 2 R u, R = the emitter
+channel `RandomMomentum/RandomMomentum` (read into module +0x4c by 0x81281620), u = `ParticleRandomValueX` (**I**:
+the float at [info+0x28]+0x18; equal to the capture on seed 403 (0.938394) and seed 793 (1.08765)).
+
+### The per-draw blocks (`vfx_single_particle_blocks`, checked with work/handover/tools/vfx_blocks_cmp.py)
+
+`zoo --scene S --vfx-blocks FILE` writes the blocks of the drawn esets' single-particle DrawPass 3 emitters; the tool
+matches each to the captured draw by its world translation and compares c14, the instance block and record 0.
+HF: 29 emitters matched (ZoraArea SubPrt 7, KokiriEntrance 1, HyruleCastle 10 + 11). What differs:
+- the rotation terms by 1-4 ulp (the game's sin / cos and product order; the local Euler order R = Rz Ry Rx is **I**,
+  0x8125f9a0..0x8125fa98 not read term by term) and three near-zero terms; c14 +0x140..0x148 is 0x3f7fffff on some
+  draws (computed, not 1);
+- **record +0xc0..+0xc8 (the particle scale)**: the file's `Vfx2ParticleRenderer/ParticleScale/ParticleScale` is 1;
+  the game's is the emitter's unnamed main channel at +0x140 (xy; z stays 1): HyruleCastle FrontR_05 (320, 384),
+  SubPrt Mid_90 (420, 420), KokiriEntrance (45). Its writer (a particle init reading the main channel) is not traced
+  (the renderer's +0x358 is its draw `0x812902e0`, not an init); the zoo leaves the file's 1 (open);
+- c14 +0x1c0: a STOPGAP (the HF capture's bits c09a7c11, 0, c02254cd, 0 in every emitter; writer
+  `vfx_emitter_c14_write` 0x8002d010 not traced).
+Desert (`Env_HyruleField_Desert_Fog_00`, 7 emitters): RandomType is not 2, so its values come from the system TinyMT,
+whose seeding / creation order is not traced: left out.
+
+### Draw order (HF rt 44, 36 draws)
+
+17 indexed (HyruleCastle main x 10, Desert x 7), 18 quads (ZoraArea SubPrt x 7, HyruleCastle SubPrt x 11), 1 indexed
+(KokiriEntrance). The list is the per-view list a0+0x50 iterated by `vfx_draw_method` 0x8027c880; its builder / sort
+(SortingOffset) is not traced.
+
 ## Not done / next
 
 - Done in slice 10: where the render-state channels sit, and the DrawPass values and `_1` rule (section 2).
@@ -1003,3 +1075,6 @@ c2+0x40 / +0x48 (the renderer's NnVfx3SamplerTexture0 / 1), the fog and volume t
 - What the job runner passes as the step.
 - Slice 50 (section 8): the draw of the Single_Smoke emitters (stage b), the ELink2 parser (eset choice, effect file
   per actor), the rule that leaves some emitters undrawn, c14 +0x1c0, RandomMomentum, the 113 unidentified rt 42 draws.
+- Slice 51 (section 9): the particle scale's writer (record +0xc0 from main +0x140), c14 +0x1c0, the local Euler
+  order, the DrawPass 5 view, the occlusion test (+0xb0), the draw list's sort, the Desert system TinyMT; the GPU draw
+  itself (stage b's programs, textures, meshes) not started.

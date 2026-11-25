@@ -1,6 +1,8 @@
 // Vfx3 effect files: see vfx.h. Layout, kinds and hashes as tools/dump/ptcl.py (docs/graphics/vfx.md 1).
 #include "vfx.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -224,6 +226,20 @@ const VfxChannel* VfxEmitter::find(const std::string& path) const {
     return nullptr;
 }
 
+const VfxChannel* VfxEmitter::find_in(const std::vector<VfxChannel>& list, const std::string& path) const {
+    const uint64_t h = farmhash64(name + "/" + path);
+    for (const VfxChannel& c : list)
+        if (c.hash == h) return &c;
+    return nullptr;
+}
+
+const VfxChannel* VfxEset::find(const std::string& path) const {
+    const uint64_t h = farmhash64(path);   // (the eset's channels are hashed without the eset's name)
+    for (const VfxChannel& c : channels)
+        if (c.hash == h) return &c;
+    return nullptr;
+}
+
 bool VfxFile::load(const Romfs& romfs, const std::string& file, std::string& error) {
     name = file;
     std::vector<uint8_t> raw;
@@ -261,6 +277,7 @@ bool VfxFile::load(const Romfs& romfs, const std::string& file, std::string& err
     for (uint64_t ep : inline_arr(root_at + 0x30)) {
         VfxEset es;
         es.name = r.s(ep);
+        for (uint64_t c : r.ptrs(ep + 0x18)) es.channels.push_back(r.channel(c));
         for (uint64_t mp : r.ptrs(ep + 0x08)) {
             VfxEmitter e;
             e.name = r.s(mp);
@@ -366,8 +383,141 @@ VfxSingleParticle vfx_single_particle(const VfxEmitter& e) {
     vec("EmitterTransform/EmitterTransformRandomPosition", rp);
     vec("EmitterTransform/EmitterTransformRandomRotation", rr);
     if (rp[0] || rp[1] || rp[2] || rr[0] || rr[1] || rr[2]) return out.why = "random emitter transform (draws 0-5 not applied)", out;
+    const float R = num("RandomMomentum/RandomMomentum", 0);
+    out.momentum = R + 1.0f - 2.0f * R * out.particle_random[0];
     out.ok = true;
     return out;
+}
+
+VfxBound vfx_eset_bound(const VfxEset& es) {
+    VfxBound b;
+    const VfxChannel* dis = es.find("BoundingSphereInfo/IsBoundingDisabled");
+    const VfxChannel* rad = es.find("BoundingSphereInfo/BoundingRadius");
+    const VfxChannel* off = es.find("BoundingSphereInfo/BoundingOffset");
+    // (vfx_eset_init 0x8126fc90..0x8126fcd0: a missing channel (lookup result 1) clears +0xb4; else +0xb4 = !value)
+    b.enabled = dis && dis->constant && dis->u == 0;
+    if (rad && rad->constant) b.radius = rad->f[0];
+    if (off && off->constant) std::memcpy(b.offset, off->f, 12);
+    return b;
+}
+
+bool vfx_eset_in_view(const VfxEset& es, const float m[12], const VfxCullView& v, std::string* why) {
+    auto say = [&](const char* w, bool r) {
+        if (why) *why = w;
+        return r;
+    };
+    const VfxBound b = vfx_eset_bound(es);
+    // (f_82bf1020: +0xb4 != 1 -> drawn (0x82bf1078); radius [+0x108] == 0 takes the global default [g_84eb3030]+0x13c:
+    // not read here, so such an eset is drawn)
+    if (!b.enabled) return say("bound disabled", true);
+    if (b.radius == 0) return say("radius 0 (the global default, not read)", true);
+    // (the max of the eset's scale +0x300..+0x308 (0x82bf10b4..0x82bf10e0): the columns' lengths of the SRT here)
+    float sc = 0;
+    for (int c = 0; c < 3; c++) sc = std::max(sc, std::sqrt(m[c] * m[c] + m[4 + c] * m[4 + c] + m[8 + c] * m[8 + c]));
+    const float r = b.radius * sc, o[3] = {b.offset[0] * sc, b.offset[1] * sc, b.offset[2] * sc};
+    // (center = eset matrix +0x270..+0x2a8 x the scaled offset (0x82bf1110..0x82bf1124); the eset matrix's rotation is
+    // the SRT's with the scale divided out: o is already scaled)
+    float c[3];
+    for (int i = 0; i < 3; i++) c[i] = (m[4 * i] * o[0] + m[4 * i + 1] * o[1] + m[4 * i + 2] * o[2]) / sc + m[4 * i + 3];
+    float p[3];
+    for (int i = 0; i < 3; i++) p[i] = v.view[4 * i] * c[0] + v.view[4 * i + 1] * c[1] + v.view[4 * i + 2] * c[2] + v.view[4 * i + 3];
+    const float z = -p[2];
+    // (0x82bf1178 / 0x82bf1184: -z < near - r or far < -z - r)
+    if (z < v.near - r || v.far < z - r) return say("near / far", false);
+    // (0x82bf11a4..0x82bf11b8: the four side planes, max(n.p - d) >= r culls; here the planes of the symmetric frustum
+    // (I: the view's planes +0x08..+0x44 are not traced to their writer))
+    const float ty = v.tan_half_fovy, tx = ty * v.aspect;
+    const float ny = 1 / std::sqrt(1 + ty * ty), nx = 1 / std::sqrt(1 + tx * tx);
+    const float d[4] = {(p[0] - tx * z) * nx, (-p[0] - tx * z) * nx, (p[1] - ty * z) * ny, (-p[1] - ty * z) * ny};
+    if (std::max(std::max(d[0], d[1]), std::max(d[2], d[3])) >= r) return say("outside a side plane", false);
+    return say("in view", true);
+}
+
+namespace {
+/// R = Rz Ry Rx of degrees (the banc SRT's convention, scene.cpp srt), 3x3 row-major
+void rot_deg(const float deg[3], double R[9]) {
+    const double k = 3.14159265358979323846 / 180.0;
+    const double cx = std::cos(deg[0] * k), sx = std::sin(deg[0] * k), cy = std::cos(deg[1] * k), sy = std::sin(deg[1] * k);
+    const double cz = std::cos(deg[2] * k), sz = std::sin(deg[2] * k);
+    const double r[9] = {cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx, sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx, -sy, cy * sx, cy * cx};
+    std::memcpy(R, r, sizeof r);
+}
+/// A 3x4 row-major matrix as a column-major 4x4 at out
+void put_cm(const float m[12], uint8_t* out) {
+    float c[16];
+    for (int col = 0; col < 4; col++) {
+        for (int row = 0; row < 3; row++) c[4 * col + row] = m[4 * row + col];
+        c[4 * col + 3] = col == 3 ? 1.0f : 0.0f;
+    }
+    std::memcpy(out, c, sizeof c);
+}
+size_t type_bytes(uint32_t type) { return type == 0 ? 4 : type == 1 ? 8 : type == 2 ? 12 : type == 3 ? 16 : 4; }
+}  // namespace
+
+bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp, const float eset[12], float t, const float c14_1c0[4],
+                                VfxDrawBlocks& out, std::string& why) {
+    if (!sp.ok) return why = "not a single-particle emitter: " + sp.why, false;
+    if (e.stride < 0x100 || e.stride > 0x200 || e.instance_size != 0x80) return why = "record stride / instance size", false;
+    // (the emitter's local transform: EmitterTransformScale, Rotation (degrees), Position; I: R = Rz Ry Rx, the
+    // composition at 0x8125f9a0..0x8125fa98 (vfx_emitter_calc) not read term by term; matched on the HF capture)
+    double R[9];
+    rot_deg(sp.rotation_deg, R);
+    float local[12];
+    for (int row = 0; row < 3; row++) {
+        for (int c = 0; c < 3; c++) local[4 * row + c] = (float)(R[3 * row + c] * sp.scale[c]);
+        local[4 * row + 3] = sp.position[row];
+    }
+    for (int row = 0; row < 3; row++)
+        for (int c = 0; c < 4; c++)
+            out.world[4 * row + c] = eset[4 * row] * local[c] + eset[4 * row + 1] * local[4 + c] + eset[4 * row + 2] * local[8 + c] + (c == 3 ? eset[4 * row + 3] : 0.0f);
+    // (c14, NnVfx3EmitterInstanceNativeChannel; layout from the capture (its writer not traced): +0x00 world, +0x40 and
+    // +0x80 the eset matrix, +0xc0 and +0x100 the local transform (column-major 4x4); +0x140..+0x19f ones but +0x16c =
+    // t - 1 (the compute's frame-start time, vfx.md 3; I: 1 = the step +0x15c); +0x1a0 1, 1, 0, 0; +0x1c0 the caller's
+    // (STOPGAP: the captured (-4.82764, 0, -2.53643, 0), the same in every HF emitter; open)
+    out.c14.assign(0x1d0, 0);
+    put_cm(out.world, out.c14.data()), put_cm(eset, out.c14.data() + 0x40), put_cm(eset, out.c14.data() + 0x80);
+    put_cm(local, out.c14.data() + 0xc0), put_cm(local, out.c14.data() + 0x100);
+    const float one = 1.0f, tm1 = t - 1.0f;
+    for (size_t o = 0x140; o < 0x1a8; o += 4) std::memcpy(out.c14.data() + o, &one, 4);
+    std::memcpy(out.c14.data() + 0x16c, &tm1, 4);
+    std::memset(out.c14.data() + 0x1a8, 0, 8);
+    std::memcpy(out.c14.data() + 0x1c0, c14_1c0, 16);
+    // (the instance channels (s9 / s11): vfx_attr_buffer_init's 0x6f fill; Randomness/EmitterRandomValueX..W (draws 6-9) and
+    // BasicChannels/Time at their channels' offsets)
+    out.instance.assign(0x80, 0x6f);
+    auto put = [&](std::vector<uint8_t>& b, size_t base, const VfxChannel* c, const void* v, size_t n) {
+        if (!c || base + c->offset + n > b.size()) return false;
+        std::memcpy(b.data() + base + c->offset, v, n);
+        return true;
+    };
+    static const char* xyzw = "XYZW";
+    for (int i = 0; i < 4; i++)
+        if (!put(out.instance, 0, e.find_in(e.instance, std::string("Randomness/EmitterRandomValue") + xyzw[i]), &sp.emitter_random[i], 4))
+            return why = "no EmitterRandomValue channel", false;
+    if (!put(out.instance, 0, e.find_in(e.instance, "BasicChannels/Time"), &t, 4)) return why = "no BasicChannels/Time channel", false;
+    // (the records: 64 (the pool, vfx.md 3a) of the 0x6f fill; record 0 = the particle born at t = 0: every particle
+    // channel's constant at its offset, then the setters of the particle init (vfx.md 3a): EmitterMatrixPerParticle0..2
+    // (the world's rows), ParticleRandomValueX..W (draws 16-19), ParticleBirthTime 0, RandomMomentum, ParticleLifespan
+    // 0x10000000 (the compute's int(float(0x0fffffff))), ParticlePositionDelta (0, 1e-6, 0) (the compute's rule for a
+    // still particle, vfx.md 7))
+    out.records.assign(64 * (size_t)e.stride, 0x6f);
+    for (const VfxChannel& c : e.particle)
+        if (c.constant && c.offset + type_bytes(c.type) <= e.stride)
+            std::memcpy(out.records.data() + c.offset, c.type >= 6 ? (const void*)&c.u : (const void*)c.f, type_bytes(c.type));
+    for (int i = 0; i < 3; i++)
+        if (!put(out.records, 0, e.find_in(e.particle, "EmitterMatrixPerParticle/EmitterMatrixPerParticle" + std::to_string(i)), out.world + 4 * i, 16))
+            return why = "no EmitterMatrixPerParticle channel", false;
+    for (int i = 0; i < 4; i++)
+        if (!put(out.records, 0, e.find_in(e.particle, std::string("Randomness/ParticleRandomValue") + xyzw[i]), &sp.particle_random[i], 4))
+            return why = "no ParticleRandomValue channel", false;
+    const float zero = 0, delta[3] = {0, 1e-6f, 0};
+    const uint32_t life = 0x10000000;
+    if (!put(out.records, 0, e.find_in(e.particle, "BasicChannels/ParticleBirthTime"), &zero, 4) || !put(out.records, 0, e.find_in(e.particle, "RandomMomentum/RandomMomentum"), &sp.momentum, 4) ||
+        !put(out.records, 0, e.find_in(e.particle, "ParticleLifetime/ParticleLifespan"), &life, 4) || !put(out.records, 0, e.find_in(e.particle, "BasicChannels/ParticlePositionDelta"), delta, 12))
+        return why = "a record channel is missing", false;
+    // (the live list: record 0 only, at instance 0 (vfx_emitter_calc's list, vfx.md 3a))
+    out.live.assign(0x400, 0);
+    return true;
 }
 
 void vfx_dump(const VfxFile& f, std::FILE* out) {
