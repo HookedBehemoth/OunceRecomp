@@ -379,18 +379,33 @@ blocks-environment.md). The zoo's values match the captures.
   The Fog1 / Fog2 sets are sp+0xc8 / sp+0x13c, whose first bytes are the palette flags 0x18 / 0x19
   (`env_palette_flag_get`, 0x803db7cc / 0x803db824) and, when set, `f_803da300(…, 0 / 1)` fills them.
 
-### 7c. Noise generator 2: started in Deep RE 9b (C from `re dec`, line addresses; not yet checked in `fn`)
+### 7c. Noise generator 2: the render (C, Deep RE 9b / 10, checked in `fn` / `asm`)
 
-- The gradient generator's vtable (`g_84c1f9a8`, `texdata_noise_gradient_ctor`) slot +0x60 is `f_809e5fb0`: it
-  takes the name from the table at 0x84c1fa28 indexed by type +0x288 (0 "グラディエントノイズ[シンプル]", 1 "[fBm]",
-  **2 "[フローfBm]"**, 3 "[リッジ]"; 0x809e5fc0) and calls `f_809e60a0(gen, 1, w, h, d, flags, …)`.
-- `f_809e60a0` only **creates the texture**: `gfx_texture_info_init(gen+0x38, 2, 1, w, h, d, levels, …)`
-  (0x809e60f0; levels = 1, or floor(log(max(w, h, d))·g_83e61090) + 1 with flags bit 0), the view at +0xf8
-  (`f_809e8270`, 0x809e6120), the debug name "<type name>３Ｄ" (format at 0x83d541df, 0x809e6188). It draws nothing.
-- **So the generator's render (the agl `noise_gradient` technique, its uniforms from +0x238 frequency (2, 2, 2),
-  +0x2a8 `g_83e6014c`, +0x2c8 `g_83e605e8`, and the dispatch or draw per slice) is in another slot.** Next: the
-  other non-default slots of `g_84c1f9a8` (compare with the cellular vtable `g_84c1f918`, whose +0x60 is 0x809e6050),
-  and `texdata_noise_generators`' three indirect calls (+0xbc, +0x11c, +0x1c0 of the generators' vtables, 0x809eb4a0).
+- **Texture:** the gradient vtable (`g_84c1f9a8`, `texdata_noise_gradient_ctor`) slot +0x60 `noise_gradient_create_3d`
+  0x809e5fb0 names it from the table at 0x84c1fa28 by type +0x288 (**2 "グラディエントノイズ[フローfBm]"**) and calls
+  `noise_tex3d_create` 0x809e60a0 (gen, agl fmt 1, 64, 64, 64, flags 0): `gfx_texture_info_init(gen+0x38, …)`,
+  **R8_UNORM (agl 1 → NVN 1, table 0x83f4848c), 64³, 1 level**; the view at +0xf8. It draws nothing.
+- **When:** `noise_gen_holder_render` 0x80291c60 (from `pass_vegetation_compute` 0x8029172c, holder
+  `[scene+0xbd0]`, gated on `[x21+0x54dc]` bit 2): per generator whose dirty word +0x218 != 0: vtable +0x78 (empty for
+  gradient), clear +0x218, **vtable +0x70 (render)**, then `f_80939bd0` copies the texture into the slot's own when
+  slot+0x1d0 != 0. `texdata_noise_base_ctor` 0x80cfe3d0 sets +0x218 = 1 (0x80cfe468) and only the parameter setters
+  set it again (none runs per frame): **rendered once, on the first pass_vegetation_compute after load.** Generator 2
+  is the slot at +0x3c0 (0x80291cf4..0x80291e6c).
+- **Program:** `noise_gradient_render` 0x80653910 (vtable +0x70; cellular f_80653810, caustics f_80653650) loads agl
+  technique entry 220 `noise_gradient` (`[[[g_84caa4a8]]+0x10]+0x6e0`, 0x80653948; table 0x84c23b58). Options
+  RENDER_TYPE (4) x IS_RENDER_CUBEMAP (2): type 2, not a cube = **variation 4: VS `4bb0450e0636233b`, FS
+  `03342c9e55ab5a69`** (variation index at 0x8065397c; I for the runtime factor w22 = 2, the only value that gives a
+  type-2 non-cube variation).
+- **Uniforms:** FS c4 `GradientNoiseParam` (ubo_ring 0x806539f0): +0 value_scale = gen+0x2a8 = `g_83e6014c` = **4.4**,
+  +4 feature_intensity = gen+0x2c8 = `g_83e605e8` = **0.8** (0x806539b4..0x806539d8); +8 / +0xc are not read by the FS.
+  FS c3 `ProceduralNoiseCommon` (0x24 bytes per slice, 0x80653ce8..0x80653d44): coord_scale (2, 2, 2) (gen+0x238 /
+  +0x240; the FS takes exp2 → 4), +0x0c = **(z + 0.5) / 64**, coord_offset (0, 0, 0) (gen+0x260 / +0x268, base ctor
+  0x80cfe51c / 0x80cfe520), +0x1c / +0x20 = 0. FS p = (uv.x·2^c3[0] + c3[0x10], uv.y·2^c3[4] + c3[0x14],
+  c3[0xc]·2^c3[8] + c3[0x18]).
+- **Draw:** `noise_render_common` 0x80653a60, per slice z = 0..63: colour target = the texture's layer z, mip 0;
+  viewport 64 x 64; blend off, write mask 0xf; agl's fullscreen triangle (the buffers `pass_sky_lut` uses,
+  0x80653e3c..0x80653e9c); VS pos = 2·aPosition, uv = aTexCoord. FS output R = G = B = the clamped fBm, A = 1.
+- The volume fog binds the generator's own view (gen+0x160, 0x80297c2c..0x80297c74).
 
 ## 8. Gap → recipe (fog)
 
@@ -401,7 +416,7 @@ blocks-environment.md). The zoo's values match the captures.
 | R3 FogPrePass pair (HF haze and clouds, Kokiri MidFog, Lost Woods dry ice) | needs vfx | draw the scene's `EftLoc_*` emitters with DrawPass 5 then 3 into both pair targets after the (0, 0, 0, 1) clear (section 4). Without the vfx simulation, a stopgap is the captured pair textures (capture question F1). |
 | R4 fluid fog (Deku / Kokiri ground fog) | **ready** | fluid.md: the object and textures (1-2), the area records and values (3, 3a), the cUBO (4, 4a, 4b), `pass_fluid_sim` (5) with the reset and warm-up (5a), `pass_fluid_depth` (6), then `pass_fluid_fog` (section 5). Recipe: work/handover/re-deep.md Deep RE 7. Stopgap: the captured pair (F1). |
 | R5 ReducePrePass + TYPE 3 | needs vfx | DrawPass 22 / 21 emitters into fog view +0x310, then `pass_fog_type3` |
-| R6 volume fog stand-ins | **ready** except the noise contents and ProbeReference | 7a/7b: bind the previous-set volumes (`+0x30`, `+0x1b0`, `+0x330` pairs) to slots 11/2/27/28 for every forward draw; build SceneContext word by word from 7b's table (clock = Σ dt, wind = Σ dt·speed·dir, history bit, global record from fog +0xc90); the noise is generator 2 (gradient flow fBm 64³, freq 2): the agl generator's shader output is still not reproduced, so keep the captured texture (or texdump id850) as the stopgap |
+| R6 volume fog stand-ins | **ready** except ProbeReference | 7a/7b: bind the previous-set volumes (`+0x30`, `+0x1b0`, `+0x330` pairs) to slots 11/2/27/28 for every forward draw; build SceneContext word by word from 7b's table (clock = Σ dt, wind = Σ dt·speed·dir, history bit, global record from fog +0xc90); the noise is generator 2: render it once at load with 7c's recipe (`noise_gradient` variation 4, 64 slices into R8_UNORM 64³, c3 / c4 as listed); ProbeReference stays open |
 
 ## 9. Capture questions (verification only)
 

@@ -413,8 +413,12 @@ and the zoo's n is that count.
 **dt and cStepRate.** Both come from the frame-time record of the running core: `[g_84c9e890]` + 0x20, or + 0x20 +
 0x30·core when `[g_84c9e890]+0x1c4 != 0` and the thread is a job worker (TLS record +0xd0 == 0x10, its id in the list
 at `[g_84c9dc40]+0x80`) and core < 6 (0x8048ba24..0x8048bad0 for +0, 0x8048baf4..0x8048bba0 for +8). +8 = dt (added to
-T), +0 × 0.5 = cStepRate (0x8048bad8, 0x8048bcc8). The writer of this record is not read here (I: the engine's frame
-step, which the runtime's frame-rate patches already drive: games/oot/patches/oot_probes.c 0x80706cc4 / 0x83b6eaf8).
+T), +0 × 0.5 = cStepRate (0x8048bad8, 0x8048bcc8). **The writer** (C, Deep RE 10) is `frame_seconds_from_ratio`
+0x83b6e300, called from `module_calc` (0x80706dd8) with ratio = ((`[mod+0x24f]` & 1) ? 30 : 60) / `[mod+0x2c8]`
+(0x80706c98..0x80706cc4): record +0 = ratio·T[0x1c0]·(the time-scale slot), **+8 = that·(1/60 f32)**; per core k the
+same at +0x20+0x30k with slot `(T[0x1c4] >> 4k) & 0xf` (0x83b6e500..0x83b6e5bc). With the runtime's
+input.fixed_step = 60, `[mod+0x2c8]` = 60 and the ratio is exactly 1.0, so **dt = 1/60 f32 and cStepRate = 0.5
+exactly** (the time-scale slots' defaults are not read, U; the captures' cStepRate 0.5 shows them at 1).
 
 **The camera and the grid.** f_8035a0f0(`[g_84c9e888]`, "Main") (0x8048b964) returns the camera; with c = its +8:
 eye (s5, s6, s7) = c+0x38..+0x40, the second point c+0x44..+0x4c; d = that point − eye (3D), normalised (0 when |d| ≤

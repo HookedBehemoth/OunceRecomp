@@ -50,11 +50,11 @@ Every one of rt 42's 164 draws has a vs/fs code pair that occurs in exactly one 
 | ParticleLifespan / LifespanRandom % / infinite | 400 / 30 / false | 1000 / 30 / false | 500 / 30 / false |
 | Randomness RandomType / RandomSeed | **0** / 1 | **0** / 1 | **0** / 1 |
 | Shape | CircleEvenlyDivided: radius 10, arc 360, start arc 0 (random start: true), EmissionPositionRandom 6, EmitterEmissionType 1, DivideNum 35, DivideNumRandom 30 | same, radius 75 / 125, EmitterEmissionType **0** | radius 45, arc 220, start 180 (random false), PositionRandom 4, type 1, DivideNum 16, random 0 |
-| EmissionSettings | **EnableGroundEmission true**, HeightOffset 0, DisableIndoors false | same | EnableGroundEmission true, **OnlyOnWater true**, DisableIndoors true, HeightOffset 1.5 |
+| EmissionSettings | **EnableGroundEmission true**, HeightOffset 0, **DisableIndoors true, DisableOnWater true** (the rest false) | same | EnableGroundEmission true, **OnlyOnWater true**, DisableIndoors true, HeightOffset 1.5 |
 | Physics | AirResistance 0.97, Gravity 0, GlobalWind WindImpact 0.005 | same | same |
 | FadeIn / FadeOut | 10 / 100 (alpha type 1), IsStoppingEmissionEnabled | same | 10 / 200 |
 | ParticleFollowType | 1 | 1 | 1 |
-| EmitterTransformPosition | 0 | 0 | (0, 0, −60) |
+| EmitterTransformPosition | 0 (rotation 0, scale 1, IsRandomWidthUpdateEnabled false) | same | (0, 0, −60) |
 | record stride / birth / life offsets | 0x100 / +0xec / +0xfc | same | same |
 
 `EftLoc_HyruleField_KokiriFog_00` (eset `Env_KokiriForest_Fog_Hyrl_00`, DP 3, blend additive): CircleVolume shape, no
@@ -74,7 +74,8 @@ vtables; Deep RE 9's "0x84b3b0e0, slot +0x68" was a mid-table address). Slots:
   +0xc8 DestroyOnGroundContact, +0xd0 EmitXLinkOnGroundContact (0x82be7a54..0x82be7cbc).
 - **+0x358** `vfx_emission_settings_particle_init` 0x805eb620: the **particle-init hook** (vfx.md 3a step 5: called
   per new particle in module order; returning 0 kills the particle at once, birth = −1, life = 0).
-- +0x360 f_805eaf90 (the per-frame hook; not read).
+- +0x360 `vfx_emission_settings_frame` 0x805eaf90 (the per-frame hook): returns at once unless DestroyOnGroundContact
+  `[+0xc8]` == 1 (0x805eafc0..0x805eafd4): a no-op for Env_Fog_0N (Deep RE 10).
 
 **The ground emission branch** (`[+0x38]` == 1, 0x805eb664..0x805eb670 → 0x805eb700):
 1. The particle's emission position (the shape's output, from the batch info x1 = x20: `[x20+0x28]` + index `[x20]`)
@@ -102,10 +103,48 @@ vtables; Deep RE 9's "0x84b3b0e0, slot +0x68" was a mid-table address). Slots:
 So a rejected division leaves a **dead record** (allocated by the slot allocator, then birth −1), which is why the
 captured live lists have dead entries between live ones, and why batches have fewer particles than the shape emits.
 No emitter-random draw is made in this branch (I: no call through the random object between 0x805eb700 and
-0x805ebb78; the rest of the 1207-instruction hook, DisableIndoors +0x30 and EnableFixedHeight +0x90, not read).
+0x805ebb78).
 
-**For the zoo** the drop rule and the y need a ray against HF's collision mesh. The zoo has no Havok: the exact
-rule is above, the data (the static collision of the field) is the missing input. STOPGAP: the captured records.
+**The other branches, in the hook's order** (Deep RE 10; each gate `ldr x8, [x19, #off]; ldrb; cmp #1`): after the
+ground branch (`b` back at 0x805ebb7c):
+1. **EnableFixedHeight** `[+0x90]` (0x805eb674 → 0x805ec6f0): the world position (`vfx_particle_world_pos`
+   0x805e4a40) is written back with **y = FixedHeight** `[[+0x98]]` (`vfx_particle_set_world_pos` 0x82be7d00).
+2. **DisableIndoors** `[+0x30]` (0x805eb688 → 0x805ec08c..0x805ec290): the world position again (after the ground
+   branch placed it); a ray **from (x, y + 1, z) up to (x, y + 50, z)** (`fmov s0, #1.0` and 0x42480000 at
+   0x805ec1fc..0x805ec238) with a filter info whose layer word is **3 (Player)** (0x805ec23c..0x805ec248) and whose
+   mask is **0x360** (0x805ec200 / 0x805ec208: Water, GroundHighRes, GroundHighResRough, GroundStaticTree; not
+   GroundObject), cast by `vfx_emission_ray_cast` 0x805efbc0. **A hit kills the particle** (`tbz w22, #0` at
+   0x805ec288, else return 0). **Env_Fog_0N have it set**: a particle is also dropped under a tree or overhang
+   within 49 units.
+3. InheritActorInitialVelocity `[+0xa0]` (0x805eb69c), only with an owning actor (`[[x2+8]+0x380]`); false here.
+4. DestroyOnGroundContact `[+0xc8]` (0x805eb6bc → 0x805ec33c): another ray whose result is cached at module +0xd8
+   (0x805ec504) for the per-frame hook (U beyond that; false here).
+Then return 1 (0x805eb6d0).
+
+**The collision filter** (C, Deep RE 10): the query's filter info (vtable `[g_84cd7580]+0x10`, at query+0x128) holds
++8 = the query layer (4 Character for the ground ray), +0x10 = the target-layer mask (0x364 / 0x344 / 0x360), +0x18 /
++0x28 sublayer masks, +0x20 layer-hit mask. The game filter (vtable 0x84c74480) `phys_filter_body_test` 0x80253750
+accepts a body only when (0x80253b80..0x80253bf0): the global layer matrix row of the query layer has the body's
+layer bit, **mask & (1 << body layer)** (0x80253ba0), the body's own query mask has the query layer, and the
+sublayer masks agree. Layers (names at 0x83f10210, offsets 0x83f1031c): 0 Object, 1 SmallObject, 2 GroundObject,
+3 Player, 4 Character, 5 Water, 6 GroundHighRes, 7 GroundHighResSmooth, 8 GroundHighResRough, 9 GroundStaticTree,
+10 HitOnlyGround, 11 CharacterSight, 12 CameraSight, 13 CameraBody, 14 NoHit, 15 CustomReceiver, 16 Fluid, 17 Smoke,
+18 Gas, 19 LowTree, 20 IK, 21 CameraAlphaCtrlCheck. So **0x364 = layers 2, 5, 6, 8, 9**.
+
+**The collision data** (C for the decode and placement, checked against the capture; `tools/dump/phive.py`):
+`phys_phive_static_compound` 0x80715ae0 loads `Phive/StaticCompoundBody/<map>/<prefix>_X<i>_Z<j>.Nin_Ounce_NVN2.bphsc`
+(0x807169cc / 0x8071757c) for a 4 x 4 block of tiles around the nearest tile corner (0x80715c58..0x80715d84). HF:
+16 x 16 tiles of 250, tile (i, j) at x = −2000 + 250 i, z = −2000 + 250 j, prefix `HyruleField_Child` /
+`HyruleField_Adult` (I: from the banc). Each tile holds Havok 2025 tagfiles: compound shapes (props) and **two
+coincident terrain hknpMeshShapes ~0.01 apart, whose records carry the words 8 and 7** (I: their layers,
+GroundHighResRough in 0x364, GroundHighResSmooth not). Check: the youngest captured Env_Fog_00 particle (world
+(7.31569, 147.95535, 22.64822)) lies **exactly** on child X8_Z8's word-8 terrain mesh (`phive.py ray work/dump/romfs
+HyruleField HyruleField_Child 7.3157 147.95535 22.64822`). Not decoded: which layer each compound instance is on
+(outer sections 0..5), so `phive.py` lists every mesh hit and leaves the 0x364 / 0x360 choice for those to the reader.
+
+**For the zoo**: the ground ray and the DisableIndoors ray can be cast offline against these tiles (terrain word-8
+mesh for 0x364; props' layers open). Until the compound layers are decoded, STOPGAP: the captured records for which
+particles survive.
 
 ## 2b. The circle shape with divisions: count, angles and the random draws (C unless marked)
 
@@ -163,7 +202,7 @@ in the Sage capture) the new modules are the shape, GlobalWind and EmissionSetti
    type 1: rand01 division, rand11 arc, rand11 u, rand01 v; _01 / _02 type 0: rand11, rand11, rand01), Randomness'
    4 rand01 (ParticleRandomValueX..W), ParticleLifetime's rand01 (life = int(int((100 − r·30)·0.01·L)·scale));
    EmissionSettings (no draw; may kill the particle); (vfx.md 3a step 3's six rand11 per batch only if
-   EmitterTransform/IsRandomWidthUpdateEnabled is set: not checked for these emitters); after the batch, the next-interval rand01 (+0x5c =
+   EmitterTransform/IsRandomWidthUpdateEnabled is set: false for all three, so none); after the batch, the next-interval rand01 (+0x5c =
    (Interval + round(r·RandomEmissionInterval))·scale).
 
 **A rejected particle has already drawn its randoms**, so the stream does not depend on the collision; only which
@@ -222,17 +261,18 @@ A continuous emitter's particle set at time t depends on (C for each source):
    - **The step** (C): the three callers of `vfx_calc_job` read it per group from the vfx manager's float array at
      **mgr+0x1420 + group·4** (16 groups; `ldr s8, [x8]`, word 0xbd400108, at **0x8007f238** (f_8007f100),
      **0x8007f930** (job_queue_drain) and **0x800803fc** (job_scheduler); 0 when the group's bit is clear, mgr+0x141c
-     when mgr+0x1360 == 1), then pass it as s0. The writer of mgr+0x1420.. is **not found** (`re field 0x1420` lists
-     only readers in the vfx range and unrelated objects; a byte scan of `mov w, #0x1420` finds only base
-     computations). I: it is the engine's frame step (the runtime already scales it through
-     `hos_oot_frame_step`, games/oot/patches/oot_probes.c 0x83b6eaf8 / 0x80706cc4), which is why the births are
-     fractional. A capture-mode fixed step can patch the three loads (`instead, s8` → 1.0f) without finding the
-     writer.
+     when mgr+0x1360 == 1), then pass it as s0. **The writer** (Deep RE 10) is `vfx_step_write` 0x82bee380
+     (0x82beea78..0x82beeb04, vfx system `[g_84ca2bc8]`): group 1 = T+0x10 (the frame ratio), groups 0 and 2 = the
+     running core's `frame_seconds_from_ratio` record +0 plus `[[g_84ca2cc0]+0x1c0]` (read and zeroed), group 3 = 0
+     (1e-4 when `[x19+0x2fe]` bit 3), and group `[[vfx+0x1030]+0x28]−1` the same as group 0. The ratio is
+     (30 or 60) / `[mod+0x2c8]` (`module_calc` 0x80706c98..), so with the runtime's input.fixed_step = 60 **the step
+     is exactly 1.0** (given the time-scale slots at 1, as the captures' fluid cStepRate 0.5 shows): no step patch
+     is needed. The fractional births come from runs without the fixed step.
    - A seed patch (item 1) also needs `vfx_eset_create`'s draw at 0x8126f500 (same form, `instead, x0`) when any
      emitter uses RandomType 1.
-3. **The ground positions** (EmissionSettings EnableGroundEmission): the rule is 2a (a ray against the game's
-   collision); the zoo has no collision data, so the y of each particle and which particles are dropped come from the
-   capture's records (STOPGAP: s9's records for the DP 22 draws). Given the seed and the step, the random stream (2b)
+3. **The ground positions** (EmissionSettings EnableGroundEmission, DisableIndoors): the rules are 2a (a ray down
+   and a ray up against the game's collision); the terrain part can be cast offline against the Phive tiles
+   (`tools/dump/phive.py`), the props' layers are not decoded (STOPGAP: s9's records for which particles survive). Given the seed and the step, the random stream (2b)
    is exact; only the survivor test needs the collision.
 4. **The wind** (GlobalWind, WindImpact 0.005): the captured velocities are ~0, so for these samples positions are
    birth positions (I: drift < 0.05 over the lifespans).
@@ -241,11 +281,10 @@ A continuous emitter's particle set at time t depends on (C for each source):
 
 | Gap | Next |
 |---|---|
-| EmissionSettings' other branches (DisableIndoors, EnableFixedHeight, DestroyOnGroundContact) and its per-frame hook f_805eaf90 | read 0x805eb674.. (B1..B11) and f_805eaf90 |
-| The ray query's world `[[g_84c9df00]+0xc0]` and the filter words 0x364 / 0x344 (which layers) | `f_80128c70`, the world's vfunc +0x30 |
+| The compound instances' collision layers (outer sections 0..5 of a .bphsc) and the reader of the terrain records' word +0x24 | the Phive loader under `phys_phive_static_compound` (which section feeds the body's filter info +8) |
+| DestroyOnGroundContact's init ray (0x805ec33c..) | only if a captured emitter uses it |
 | The module order inside Env_Fog_0N's emitters (where Randomness / ParticleLifetime / EmissionSettings sit) | the emitter's module list (`ptcl.py`), checked against vfx.md 3a's flag bits |
-| The vfx step's writer (mgr+0x1420) | a scan for `str s, [x, #0x1420]` with a register base set from `add x, x19, w, lsl #2`; or the gsys vfx manager's per-frame update |
-| The `Camera` ELink conditions 15832 / 15712 / 13904 | decode the condition table (header +0x50) |
+| The `Camera` ELink conditions 15832 / 15712 / 13904 | the parent (call 13) is a type-3 container watching `画面上での水面の高さレート` (record at 0xb0af4); its children's records read as {float > 5.0}, {float < 0.0} and {== "SacredForestMeadow"}, which cannot all be switch cases (I: a blend-like container). Needs the ELink runtime's reader (Deep RE 10) |
 | The ZoraRiver waterfall's 30 instances (which models, positions) | the per-draw c14 translations against the HF banc's `Land_HrlField_ZoraRiverFar_A_01` placements |
 | Capture-only: Env_Fog particle y and the dropped divisions | the records themselves (blockdump s9) |
 
