@@ -72,6 +72,17 @@ private:
     uint32_t n_variations_ = 0;
 };
 
+/// A bare BNSH (a Vfx3 PtclBin's shader container, docs/graphics/vfx.md 1; the layout bfsha.cpp reads inside a BFSHA:
+/// 'BNSH' header 0x20, 0x40 reserved, 'grsc' with the variation count at +0x1c and the variation start at +0x20; a
+/// variation 0x40 with its binary program at +0x10; the program's 11 stage slots at +8). data / n: the BNSH's bytes.
+/// The variation's stages (NVN order; empty with why set: not readable)
+std::vector<StageBinary> bnsh_variation_stages(const uint8_t* data, size_t n, uint32_t variation, std::string& why);
+/// The variation's vertex-stage inputs from its reflection (binary program +0x78, BNSH-relative: six stage records (vertex
+/// first), each with the dictionaries of inputs, outputs, samplers, uniform blocks and storage buffers at +0x00..+0x20 and
+/// the location array at +0x38, the inputs' locations first; tools/dump/bfsha.py, work/handover/tools/vfx_keys.py -r):
+/// (name, generic location); empty: none
+std::vector<std::pair<std::string, int>> bnsh_vertex_inputs(const uint8_t* data, size_t n, uint32_t variation);
+
 class Bfsha {
 public:
     bool parse(std::vector<uint8_t> bytes, std::string& error);

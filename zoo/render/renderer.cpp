@@ -3402,8 +3402,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                               {1, vol(kVolMulA)},
                               {2, vol(kVolShadowA)},
                               {3, Pool::handle(fog_water_depth_id_, (uint32_t)nearest_sampler_)},
-                              {4, sky_frame_ ? Pool::handle(sky_lut_id_, (uint32_t)clamp_sampler_) : Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin)},
-                              {5, Pool::handle(neutral_id_[(int)Neutral::Black], lin)},
+                              // (slice 53: location 4 is cWaterVolumeMask and 5 cSkyInScatter (C: the variation's reflection,
+                              // post-chain.md 3; the HF capture's c2+0x40 = id5193 the 480x270 water merge, c2+0x48 = id726 the
+                              // 256x256 sky LUT). Before, the sky LUT sat at 4 and Black at 5)
+                              {4, water},
+                              {5, sky_frame_ ? Pool::handle(sky_lut_id_, (uint32_t)clamp_sampler_) : Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin)},
                               {6, nld_near},
                               {7, Pool::handle(nld_half_id_, (uint32_t)nearest_sampler_)},
                               {8, Pool::handle(fog_pre_id_[1], lin)},

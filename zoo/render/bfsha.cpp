@@ -81,6 +81,70 @@ std::vector<StageBinary> ShadingModel::stages(uint32_t program) const {
     return out;
 }
 
+std::vector<StageBinary> bnsh_variation_stages(const uint8_t* data, size_t n, uint32_t variation, std::string& why) {
+    std::vector<StageBinary> out;
+    try {
+        const Reader bnsh(data, n);
+        Reader g = bnsh.at(0);
+        g.magic("BNSH");
+        g = bnsh.at(0x60);
+        g.magic("grsc").skip(0x18);
+        const uint32_t nv = g.u32();
+        const uint64_t start = g.u64();
+        if (variation >= nv) return why = "variation " + std::to_string(variation) + " of " + std::to_string(nv), out;
+        const uint64_t prog = bnsh.at(start + 0x40ull * variation + 0x10).ptr();
+        if (!prog) return why = "variation " + std::to_string(variation) + " has no binary program", out;
+        Reader slots = bnsh.at(prog + 8);
+        for (int k = 0; k < 11; k++) {
+            const uint64_t s = slots.ptr();
+            if (!s) continue;
+            Reader st = bnsh.at(s + 8);
+            const uint64_t ctrl = st.ptr(), code = st.ptr();
+            StageBinary sb;
+            sb.nvn_stage = kSlotStage[k];
+            sb.code_size = st.u32(), sb.control_size = st.u32();
+            sb.control = bnsh.view(ctrl, sb.control_size);
+            sb.code = bnsh.view(code, sb.code_size);
+            out.push_back(sb);
+        }
+    } catch (const ParseError& e) {
+        why = e.what();
+        out.clear();
+        return out;
+    }
+    std::sort(out.begin(), out.end(), [](const StageBinary& a, const StageBinary& b) { return a.nvn_stage < b.nvn_stage; });
+    return out;
+}
+
+static std::vector<std::pair<std::string, int>> bnsh_variation_inputs_impl(const Reader& bnsh, uint32_t variation) {
+    std::vector<std::pair<std::string, int>> out;
+    Reader g = bnsh.at(0x60);
+    g.magic("grsc").skip(0x18);
+    const uint32_t nv = g.u32();
+    const uint64_t start = g.u64();
+    if (variation >= nv) return out;
+    const uint64_t prog = bnsh.at(start + 0x40ull * variation + 0x10).ptr();
+    if (!prog) return out;
+    const uint64_t refl = bnsh.at(prog + 0x78).ptr();
+    if (!refl) return out;
+    const uint64_t vs = bnsh.at(refl).ptr();
+    if (!vs) return out;
+    const std::vector<std::string> names = bnsh.dict_keys(bnsh.at(vs).ptr());
+    const uint64_t slots = bnsh.at(vs + 0x38).ptr();
+    if (!slots) return out;
+    Reader sl = bnsh.at(slots);
+    for (const std::string& nm : names) out.emplace_back(nm, sl.i32());
+    return out;
+}
+
+std::vector<std::pair<std::string, int>> bnsh_vertex_inputs(const uint8_t* data, size_t n, uint32_t variation) {
+    try {
+        return bnsh_variation_inputs_impl(Reader(data, n), variation);
+    } catch (const ParseError&) {
+        return {};
+    }
+}
+
 bool Bfsha::parse(std::vector<uint8_t> bytes, std::string& error) {
     own_ = std::move(bytes);
     return parse_view(own_.data(), own_.size(), error);

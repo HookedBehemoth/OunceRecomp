@@ -1077,6 +1077,43 @@ whose seeding / creation order is not traced: left out.
 (KokiriEntrance). The list is the per-view list a0+0x50 iterated by `vfx_draw_method` 0x8027c880; its builder / sort
 (SortingOffset) is not traced.
 
+### The GPU draw: what is read and traced so far (slice 53; the draw itself is not done)
+
+- **The draw container.** `bnsh_variation_stages` (zoo/render/bfsha.cpp) reads the PtclBin's bare BNSH: `grsc` at
+  0x60, variation `start + 0x40·v + 0x10` -> the program, its 11 stage slots at +8. `VfxFile::draw_stages(v)`.
+  Checked: `zoo --vfx-dump EftLoc_Hyrule_Fog_HyruleCastle_00` gives FrontR_08 -> variation 1, vs `00c772847eb454aa`,
+  fs `6995eed58855cdb8`, the HF capture's codes for prog 65ab5a3d (rt 44).
+- **Vertex inputs.** `bnsh_vertex_inputs(v)`: the program's reflection (+0x78), vertex record, input dictionary and
+  location array (+0x38). Variation 1: Uv0 4, Binormal0 0, Tangent0 3, Normal0 1, Position0 2. The capture binds
+  generic 2 (fmt 0x22, stride 12) and 4 (fmt 0x16, stride 8): the shader reads only those two.
+- **The static mesh.** `VfxFile::mesh(guid)`: record 0x38, +0x28 -> {name, +0x10 u32 vertices, u32 indices,
+  +0x18 the stream table (0x10 each: name, u32 code), +0x20 count, stride 0x10, +0x28 u32 indices, +0x30 count, 4}.
+  The streams' floats follow the indices in the table's order (I: Smoke_Fog_00, 8 vertices / 18 indices, sizes agree
+  with the capture's index count 18 and stream strides).
+- **Slots (variation 1 reflection; bank = location + 3).** Uniform blocks: Env 12, NnVfx3ViewParam 10,
+  NnVfx3EmitterInstanceNativeChannel 11, NnVfx3CustomShaderConstantBuffer3 4, Context 9. VS storage:
+  ParticleChannel 10, ParticleContext 15, EmitterInstanceChannel 9. Samplers (fs): Texture0 4, Texture1 5,
+  cGSysCubeEnvMap 11, cSkyInScatter 12, 3D samplers 0..3 at 15 (AddA), 14 (MulA), 23 (ShadowA), 19, the depth
+  buffer 17 (the 960x540 D32F half depth), CustomShaderTexture11 24 (" Depth For FogPrePass "); vs Sampler2 23.
+- **Render state** (capture, rt 44): blend 0 = SRC_ALPHA / ONE_MINUS_SRC_ALPHA (alpha ONE, ONE_MINUS_SRC_ALPHA),
+  cull = surface 2 (front), depth test LEQUAL on, write off, viewport 960x540 flipped.
+- **c13 NnVfx3ViewParam (traced, C).** `draw_method_dispatch` 0x8027c9e0 clears the 0x1c8 tail, sets the defaults
+  (+0x20 = 0.1, 1000; +0x30 = pi/2, pi/2, 0, 0.001), then calls `f_8027d040` (0x8027cc1c) with the view rows, the
+  projection (info +0x30), the viewport (`max(int(info+0x7c / +0x80), 1)`) and near / far (info +0x84 / +0x88).
+  `f_8027d040` writes: +0x00 eye (inverse view translation), +0x10 normalize(-view z column) (frsqrte + 2 frsqrts,
+  0 for length 0), +0x20 near / far, +0x28 viewport ints, +0x38 w / h, +0x40 view, +0x80 projection, +0xc0
+  view-projection, +0x100 inverse view, +0x140 inverse projection, +0x180 inverse view-projection (SIMD frecpe /
+  frecps), +0x1c0 the view rotation (`f_814e6be0` for the 4x4s). Then `f_8027cde0` (0x8027cc30): +0x30 =
+  `[[sys+0x1030]+0x22d0]` (writer not traced; HF 1.57), +0x34 = info +0x90 (fovy, camera +0x6b0), and +0x200 =
+  `f_812bb500(out, 0x200)` (a hash of the block). The info struct: `vfx_draw_by_method` 0x8027bfe0 from the camera
+  (+0x480 view rows, +0x628 projection, +0x6a8 near / far, +0x6b0 fovy).
+- **NnVfx3CustomShaderConstantBuffer0..4** names are bound by `f_801a2530` (called from
+  `vfx_particle_renderer_res_init` 0x8128e0c0 and three sibling renderer inits); the u7 block's writer is not traced.
+- **The draw-list builder** for `vfx_draw_method`'s per-core list: probably `f_8027ce80` (called per method from
+  `draw_method_dispatch`), not read yet. Sampler state: `vfx_particle_renderer_res_init` reads `%s/WrapTypeU`,
+  `/WrapTypeV`, `/WrapTypeW`, `/FilterType` (0x8128e9f4..0x8128eb2c) into the sampler record +0x10..+0x12 with the
+  map `0x03020001 >> (8·v)` for v < 4.
+
 ## Not done / next
 
 - Done in slice 10: where the render-state channels sit, and the DrawPass values and `_1` rule (section 2).

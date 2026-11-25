@@ -2979,6 +2979,26 @@ Nothing new is drawn: the GPU draw of the DrawPass 3 emitters is not done, so ev
 - No GPU run: the render path is untouched (goldens and numbers as slice 50).
 
 
+## Slice 53: the vfx draw groundwork; the fog composite's sampler swap fixed
+
+The DrawPass 3 vfx are still not drawn: the pair stays (0, 0, 0, 1). Groundwork read and checked (vfx.md 9, "The GPU draw"):
+
+- `bfsha.cpp`: `bnsh_variation_stages` (a PtclBin's bare BNSH -> a variation's stages) and `bnsh_vertex_inputs` (the
+  reflection's vertex inputs and locations). `VfxFile::draw_stages`, `VfxFile::mesh` (the static mesh: indices and
+  float streams). `--vfx-dump` prints each variation's vs / fs code keys; HF FrontR_08 matches the capture's codes.
+- Traced: the c13 NnVfx3ViewParam writer (`draw_method_dispatch` 0x8027c9e0 -> `f_8027d040`, `f_8027cde0`), the slots
+  and render state of variation 1, the pair's sampled depth (the half depth).
+- **Fixed (renderer.cpp, the TYPE 2 composite):** location 4 is cWaterVolumeMask (the water merge, or the WaterVolume
+  dummy) and 5 is cSkyInScatter (the sky LUT, or BlackOpaque without the sky). The zoo had the sky LUT at 4 and Black
+  at 5, so the scatter fog read black. Source: the variation's reflection (post-chain.md 3) and the HF capture
+  (c2+0x40 = id5193 the 480x270 water merge, c2+0x48 = id726 the sky LUT).
+- Numbers (all / masked / within 8): HF 19.7 / 17.3 / 18.8% -> 18.8 / 16.2 / 19.0%; kokiri 18.2 / 15.9 / 34.0% ->
+  18.0 / 15.8 / 33.7%; dekutree 9.0 / 8.4 / 49.2% and zoo_static unchanged (goldens pass). Visible: HF's distant
+  mountains and the horizon get the blue aerial haze the game has; kokiri barely changes.
+- Goldens: hyrulefield_child 3e23495f16b21089, kokiri_day f69f98eefa16a6e4 re-recorded; old set goldens_slice53.
+  `--validate` 0 errors in all four; GPU page faults 16 before and after. Images: work/zoo/out/vfxfog_<scene>.png
+  (before | after | game).
+
 ## Slice 52: the single-particle blocks exact (stage b, first half done)
 
 Nothing new is drawn: the GPU draw of the DrawPass 3 emitters is still not done, so every frame is unchanged.

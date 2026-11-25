@@ -7,7 +7,9 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "bfsha.h"
 #include "byml.h"
+#include "translate.h"
 
 namespace hr {
 
@@ -341,6 +343,50 @@ bool VfxFile::load(const Romfs& romfs, const std::string& file, std::string& err
     return true;
 }
 
+std::vector<StageBinary> VfxFile::draw_stages(uint32_t variation, std::string& why) const {
+    if (!draw.bnsh || draw.bnsh + draw.size > bin.size()) return why = "no draw shader container", std::vector<StageBinary>{};
+    return bnsh_variation_stages((const uint8_t*)bin.data() + draw.bnsh, draw.size, variation, why);
+}
+
+bool VfxFile::mesh(const std::string& guid, VfxMesh& out, std::string& why) const {
+    for (const auto& [g, at] : meshes) {
+        if (g != guid) continue;
+        const uint8_t* b = (const uint8_t*)bin.data();
+        const size_t n = bin.size();
+        auto q = [&](uint64_t o) { return o + 8 <= n ? l64(b, o) : 0; };
+        auto u = [&](uint64_t o) { return o + 4 <= n ? l32(b, o) : 0u; };
+        const uint64_t m = q(at + 0x28);
+        if (!m) return why = "mesh " + guid + ": no mesh record", false;
+        out.vertices = u(m + 0x10);
+        const uint32_t ni = u(m + 0x14), ns = u(m + 0x20), sst = u(m + 0x24);
+        const uint64_t st = q(m + 0x18), ix = q(m + 0x28);
+        if (u(m + 0x30) != ni || u(m + 0x34) != 4 || sst != 0x10 || ns > 8 || out.vertices > 0x10000 || ni > 0x30000)
+            return why = "mesh " + guid + ": not the layout read so far", false;
+        if (ix + 4ull * ni > n) return why = "mesh " + guid + ": indices outside the file", false;
+        for (uint32_t i = 0; i < ni; i++) out.indices.push_back(u(ix + 4 * i));
+        uint64_t data = ix + 4ull * ni;
+        for (uint32_t k = 0; k < ns; k++) {
+            const uint64_t e = st + 0x10ull * k;
+            const uint64_t np = q(e);
+            std::string nm;
+            for (uint64_t c = np; c && c < n && b[c]; c++) nm += (char)b[c];
+            const uint32_t comps = b[e + 9 < n ? e + 9 : 0] + 1u;
+            if (comps > 4 || data + 4ull * comps * out.vertices > n) return why = "mesh " + guid + ": a stream outside the file", false;
+            std::vector<float>& v = out.streams[nm];
+            v.resize((size_t)comps * out.vertices);
+            std::memcpy(v.data(), b + data, 4 * v.size());
+            out.components[nm] = comps;
+            data += 4ull * v.size();
+        }
+        {
+            const uint64_t np = q(m);
+            for (uint64_t c = np; c && c < n && b[c]; c++) out.name += (char)b[c];
+        }
+        return true;
+    }
+    return why = "mesh " + guid + ": not in the file", false;
+}
+
 int VfxFile::draw_variation(uint64_t value) const {
     const auto it = draw.index.find(value);
     return it == draw.index.end() ? -1 : (int)it->second;
@@ -626,7 +672,13 @@ void vfx_dump(const VfxFile& f, std::FILE* out) {
             for (const VfxRenderer& rd : e.renderers) {
                 std::fprintf(out, "      %s: DrawPass %d rendering %d blend %d/%d ztest %d func %d zwrite %d surface %d", rd.type.c_str(), rd.draw_pass,
                              rd.rendering, rd.blend_enabled, rd.blend_type, rd.ztest, rd.zfunc, rd.zwrite, rd.surface);
-                for (const auto& [n, v] : rd.variations) std::fprintf(out, " %s %016llx -> %d", n.c_str(), (unsigned long long)v, f.draw_variation(v));
+                for (const auto& [n, v] : rd.variations) {
+                    const int vi = f.draw_variation(v);
+                    std::fprintf(out, " %s %016llx -> %d", n.c_str(), (unsigned long long)v, vi);
+                    std::string w;
+                    if (vi >= 0)   // (the stages' code keys, as the drawlog prints them: compare with a capture's "codes")
+                        for (const StageBinary& sb : f.draw_stages((uint32_t)vi, w)) std::fprintf(out, " %s%016llx", sb.nvn_stage == 0 ? "vs " : sb.nvn_stage == 1 ? "fs " : "? ", (unsigned long long)stage_key(sb));
+                }
                 for (const auto& [n, g] : rd.textures) {
                     const auto it = f.textures.find(g);
                     std::fprintf(out, " %s=%s", n.c_str(), it == f.textures.end() ? g.c_str() : it->second.c_str());

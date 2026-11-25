@@ -169,6 +169,8 @@ palettes are `Pack/EnvPalette.pack` → `WorldMgr/ResEnvPalette/<name>`, with `$
   `out = FogPrePass.w · (BeforeWater.w · X + BeforeWater.rgb) + …`. The final colour is `%1623·(%220·X + %216.xyz)
   + (sky ? %207.xyz : 0)`: %216 / %220 are the pre-pass sample, %207 the other.
 - **The zoo runs this shader as is**, so the composite is exact once its inputs are (sections 2, 4, 5).
+  **Implemented (zoo slice 53):** sampler locations 4 = cWaterVolumeMask and 5 = cSkyInScatter as post-chain.md 3
+  (the zoo had the sky LUT at 4 and Black at 5).
 
 ## 4. The pre-pass pair: which vfx draw into it, and how the game decides per scene (C)
 
