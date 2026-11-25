@@ -1639,3 +1639,21 @@
 8027cdc0 vfx_draw_list_reset              # docs/graphics/vfx.md 10: the core's entry list end = begin
 812afcc0 std_sort_vfx_draw_entries        # docs/graphics/vfx.md 10: the std::sort (introsort) instance over the 16-byte vfx draw entries # ? std::sort by shape only
 812bd1d0 gfx_sampler_info_default         # docs/graphics/vfx.md 10: writes the default sampler info: 02 02 02 00 00 01 2a, lod -1000..1000, +0x10 = 0
+80460e50 elink_container_create           # work/handover/re-deep.md Deep RE 11: ELink2 call factory; type = [call+0x20] byte if call+0xa bit 0 else 7 (asset); 0 Switch 1 Random 2 Random2 3 Blend 4 Sequence 5 Grid 6 Jump 7 Asset
+80460be0 elink_blend_start                # work/handover/re-deep.md Deep RE 11: creates and starts every child start..end; never reads conditions
+804613c0 elink_switch_start               # work/handover/re-deep.md Deep RE 11: starts the first child whose condition holds (via elink_switch_select)
+804614c0 elink_switch_select              # work/handover/re-deep.md Deep RE 11: condition compare 0 == 1 > 2 >= 3 < 4 <= 5 != against the global / local property
+801958c0 elink_register_local_prop        # work/handover/re-deep.md Deep RE 11: registers one RSDB PropertyTable row; value 0 for types 0..2
+8019d000 elink_set_float_prop_by_hash     # work/handover/re-deep.md Deep RE 11: (s0 value, component, MurmurHash3 of the name); binary search over component +0x60
+83befec0 elink_set_float_prop_by_name     # work/handover/re-deep.md Deep RE 11: float property setter by name
+83bf0240 elink_set_float_prop_slot        # work/handover/re-deep.md Deep RE 11: float property setter by slot {s16 idx, u16 bit0 ELink / bit1 SLink}
+801939e0 murmur3_32                       # work/handover/re-deep.md Deep RE 11: MurmurHash3_x86_32, seed 0
+803baa30 camera_water_surface_rate        # work/handover/re-deep.md Deep RE 11: water point / ray for the camera; no water: rate = -1.0, returns 0
+807e21b0 elink_event_prop_override        # work/handover/re-deep.md Deep RE 11: (val, event, idx) per-event property override chain (system +0xc0, head event +0x60)
+80c8c660 xlink_property_table_load        # work/handover/re-deep.md Deep RE 11: RSDB XLinkPropertyTable loader; float definitions 0x68 bytes (+0x58 type 2, +0x60 min, +0x64 max)
+83bed740 elink_component_init             # work/handover/re-deep.md Deep RE 11: creates the ELink user instance, registers the local properties, looks up the "Always" call
+82678f80 camera_env_elink_update          # work/handover/re-deep.md Deep RE 11: the camera's ELink driver: property name loop, searchAndEmit FieldEnvEffect (a0+0x20) / CloudSet (a0+0x40) / ...
+8013b4f0 elink_asset_matrix_update        # work/handover/re-deep.md Deep RE 11: per-frame eset matrix: M = B·Rz·Ry·Rx·S, T = B3x3·Pos + B_t + G by the Matrix (getMtxSetType) value
+8011f8d0 elink_asset_get_mtx_set_type     # work/handover/re-deep.md Deep RE 11: the asset param "Matrix" ("getMtxSetType")
+8114c760 elink_find_call_by_name          # work/handover/re-deep.md Deep RE 11: binary search by strcmp over the user's sorted call keys (used for "Always")
+83bf29b0 elink_instance_build             # work/handover/re-deep.md Deep RE 11: builds the ELink instance; resolves and plays the "Always" call
