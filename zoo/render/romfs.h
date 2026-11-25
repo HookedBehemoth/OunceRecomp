@@ -27,6 +27,9 @@ public:
 
     /// The file at root/rel, decompressed when it is a zstd frame; false: missing or unreadable (error says why)
     bool read(const std::string& rel, std::vector<uint8_t>& out, std::string* error = nullptr) const;
+    /// A zstd frame inside another file (a terrain tile's TARB) decompressed with the dictionary it names; false: not a
+    /// frame, an unknown dictionary or corrupt
+    bool decompress(const uint8_t* src, size_t n, std::vector<uint8_t>& out) const;
 
 private:
     std::string root_, error_;

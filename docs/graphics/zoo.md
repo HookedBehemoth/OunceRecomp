@@ -1295,3 +1295,95 @@ the Sage Room, and the Sage Room copied them from its capture. Without 0x440 the
     `9ffac47ac0dfb8e6`, masked 20.2 -> 18.9.
 - Validation 0 errors; page faults 16.
 
+
+## Slice 21: the terrain
+
+From [terrain.md](terrain.md). `zoo/render/terrain.{h,cpp}` draws the maps' TerrainArc scenes with the game's
+TerrainGround programs. All the terrain's draws are one more `GpuModel` instance at the identity. Its meshes, tile
+textures and blocks are made from the game files, with the two stopgaps listed below. `--no-terrain` turns it off, and
+with it the frames are byte-identical to the slice-20 goldens.
+
+- **Scenes** (`zoo/scene.cpp`):
+  - `TerrainSceneName` and `TerrainSceneCategoryForBake` come from the GameBancParam chain (Kokiri: `KokiriForest_01` at
+    the origin).
+  - Banc actors that have a romfs `TerrainArc/<name>/` folder are also terrain scenes. Their scene file is the member
+    `TerrainArc/<name>.tscb` of `Pack/Actor/<name>.pack.zs`, placed at the actor's Translate (Deku: `InsideTheDekuTree_01..05`,
+    W = 125 m each).
+  - The run prints one `terrain` line a scene.
+- **Meshes:** terrain.md 5, the 32 and 16 grids. They are u16 triangle strips with primitive restart, and the base
+  instance is log2 N (the VS reads `BaseInstance`). A new `Draw` field each covers the strip, the base instance and a
+  draw's own blocks.
+- **Tile textures** are the TARB GPU parts, deswizzled on the CPU (GOB order, terrain.md 3):
+  - height R32F;
+  - material RGBA8 x2;
+  - bake_ao BC5 and bake_gi BC6H x6;
+  - custom RGBA8.
+
+  Each one is loaded once per (area, kind). `MaterialAlb` / `MaterialCmb` come from the texture store. The buffers are
+  sized from the data; every copy is checked against them.
+- **Normal map:** made **on the CPU** with terrain.md 4's fit (k = 1/1040, edges clamped, 9 mips, each one bilinear
+  sample of the one before), not with the game's `gen_normalmap` program.
+- **Bake variant:** by `TerrainSceneCategoryForBake` (GUESS).
+  - 3748694268 (seen on HyruleField_Adult): adult, then plain, then child.
+  - Other values (the child maps): child, then plain, then adult.
+  - No value (Deku): plain first, because `InsideTheDekuTree_03`'s `.child.` bake files are all zero.
+- **Selection:** terrain.md 6's CDLOD for the scene's eye:
+  - 3D distance to the node's box, whose height range comes from the deepest height area;
+  - **no frustum test** and no occlusion, so tiles behind the camera and the ones the game culls are drawn too (depth
+    hides them);
+  - LOD 0 (program 48, prepass `terrain_zonly` 2) for whole max-level tiles whose centre is within the leaf level's
+    morph start horizontally;
+  - program 24 (prepass 54) for everything else.
+  - Deku: 170 tiles (39 LOD 0, 44 on the 16 grid). Kokiri: 127 tiles (10 LOD 0, 46 on the 16 grid).
+- **Blocks:**
+  - `gsys_user0` per scene: W, max height, 100; the offset; the eye; 260 and 1/260; the material rows; the LOD rows
+    (start_0 = end_1); the snap table 2^k.
+  - `gsys_user1` per tile (terrain.md 5).
+  - user0 0x50..0x9f stays zero, and user0 +0x10 .x / .z are not read by these programs (from their IR).
+- **Depth and shadows:** every tile has its prepass draw in `depth[0]` and `depth[1]`, so it goes through the depth
+  prepass and the sun's cascades: it casts, and it receives through the shadow mask. The volume fog applies as to any
+  opaque draw.
+- **Deviations:**
+  - FS48 alpha is a soft edge against `gsys_depth_buffer` (terrain.md 8). The zoo binds the neutral Depth1 there, so
+    alpha = 1 and the LOD-0 tiles are opaque.
+  - The colour pass re-clears depth, so terrain draws there write depth with LEQUAL. The game uses dw 0 after its
+    prepass.
+- **Hiatus seams are not drawn.** No crack was visible in the dekutree and kokiri_day frames, but they were not
+  searched for systematically. Cracks would show along the edges between 32- and 16-grid tiles or between levels where
+  the CDLOD morph does not close the gap.
+- **STOPGAPS (from captures):**
+  1. The material block c5 (`kMaterialLod0` / `kMaterialLod1`, terrain.cpp) is the archive's `gsys_material`
+     defaults with the captured words over them. The c5 block is identical in sample_dekutree, sample_kokiri_day,
+     sample_hyrulefield_child and sample_kakariko_child.
+  2. The user1 +0x48/+0x4c fade: (1/55, -5/55) for `InsideTheDekuTree*` as in sample_dekutree, (1/27, -5/27) for
+     every other scene as in sample_kokiri_day. Its source is not found.
+
+| | before (slice 20) | slice 21 |
+|---|---|---|
+| zoo_static masked (all) | 6.8 (7.8) | 6.8 (7.8): no terrain, frame unchanged |
+| dekutree masked (all); within 8 | 23.8 (23.3); 39.6 % | **23.6** (19.1); 39.4 % |
+| kokiri_day masked (all); within 8 | 18.7 (24.8); 57.5 % | 19.0 (27.9); 56.3 % |
+
+- **The game-only masks were made from the slice-17/18 zoo depth, which had no floor.** Most of the terrain's pixels
+  were therefore counted as "game in front" and fall in the masked-out part. On the pixels the terrain changed (more
+  than 4 levels):
+  - dekutree: 34.1 % of the frame, |diff| 34.8 -> **22.2**;
+  - kokiri_day: 13.8 %, 57.2 -> **79.5**.
+
+  Regenerating the masks (`game_only_mask.py`, `--dump-depth`) would make the masked number cover the terrain.
+- **Deku Tree:** the floor around the web, the paths and the slopes are now drawn. The centre cells stay dark: the web,
+  the light shaft and the fog stand-ins.
+- **Kokiri:** the ground in front of the hollow trunk is drawn, a leaf-litter path with moss. In the game the same
+  ground is covered with grass (foliage, not drawn) and shadowed. The zoo's ground is lit by the sun and brighter, so
+  those pixels get worse. The far ground hides the under-map rocks the zoo showed before.
+- Images (zoo before | after | game): `work/zoo/out/slice21_terrain_dekutree.png`, `work/zoo/out/slice21_terrain_kokiri_day.png`,
+  `work/zoo/out/slice21_terrain_kokiri_day_ground.png` (the ground crop).
+- **hyrulefield_child** does not run, independent of the terrain: `zoo: no file
+  WorldMgr/WorldParam/MainField.game__wm__WorldParam.bgyml` (its WorldParam chain names a parent the romfs dump does not
+  hold as a loose file).
+- **Goldens** (previous set `work/zoo/goldens_slice20`):
+  - dekutree `81a0542917e9dcb3` and kokiri_day `e4fe7b3da5e63df1` were re-recorded: the terrain is drawn;
+  - zoo_static and the 11 items are unchanged.
+- Validation 0 errors; page faults 16 before and after every run.
+- Tools: `tools/dump/terrain_mesh.py` (checked again: `terrain_mesh_kokiri` vertices and indices match) and
+  `tools/dump/terrain_select.py`, moved from work/handover/tools.

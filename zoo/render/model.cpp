@@ -21,6 +21,8 @@ namespace sp = Shader::Backend::SPIRV;
 using clk = std::chrono::steady_clock;
 double ms_since(clk::time_point t) { return std::chrono::duration<double, std::milli>(clk::now() - t).count(); }
 
+}  // namespace
+
 /// A BFRES vertex attribute format as the vertex stage fetches it: the UINT format of its layout and the conversion code
 /// (renderer/vk_draw.cpp vertex_fetch, from the BFRES's (type, variant) instead of NVN's format)
 bool fetch_of(uint8_t type, uint8_t variant, VkFormat& f, uint8_t& code) {
@@ -62,6 +64,8 @@ bool fetch_of(uint8_t type, uint8_t variant, VkFormat& f, uint8_t& code) {
     code = (uint8_t)(kind | width << 4 | (n - 1) << 6);
     return true;
 }
+
+namespace {
 
 /// The bytes a shader param's data has (bfres.py PARAM_TYPE)
 uint32_t param_bytes(uint16_t type) {
@@ -738,6 +742,16 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         st.draws++;
     }
     return true;
+}
+
+void GpuModel::adopt(Device& dev, Pool& pool, Buffer buffer, std::vector<std::pair<int, Image>> images) {
+    dev_ = &dev, pool_ = &pool;
+    data = buffer;
+    for (auto& [id, im] : images) {
+        Tex t;
+        t.id = id, t.image = im;
+        textures_.push_back(t);
+    }
 }
 
 void GpuModel::unload() {

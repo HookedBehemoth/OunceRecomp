@@ -96,8 +96,13 @@ The tile's block says which area and where (section 5). The selection rule is I;
 
 The scene is centred on the world origin. The tile positions in the draws are the areas' world positions, with no
 offset (C: Kokiri). Deku Tree is different: its floors are Static banc actors `InsideTheDekuTree_01..05` with a
-Translate. Their tiles are in `TerrainArc/InsideTheDekuTree_0N/`, and only `InsideTheDekuTree_B01.tscb` exists (I:
-one scene file shared, placed per actor; not checked against the Deku draws). `KokiriForest_01_sub.tscb` (114 areas)
+Translate. Their tiles are in romfs `TerrainArc/InsideTheDekuTree_0N/`; each actor's scene file is in its own actor
+pack, `Pack/Actor/InsideTheDekuTree_0N.pack.zs` member `TerrainArc/InsideTheDekuTree_0N.tscb` (C: read by the zoo in
+slice 21; every one has W = 125 m, max level 3, 21 areas). The packs also hold a `Terrain/` copy that differs in 8
+bytes; the zoo reads `TerrainArc/`. The root area is centred on the actor's x / z and the actor's y is added to the
+heights (`gsys_user0` +0x14). `InsideTheDekuTree_B01.tscb` in the romfs is not used by these actors (correction:
+earlier versions of this page said it was shared). Deku's bake files come as plain, `.child.`, `.reverse.` and
+`.dream.`; the `.child.` ones of `InsideTheDekuTree_03` are all zero, so the plain ones are the ones drawn (I). `KokiriForest_01_sub.tscb` (114 areas)
 is not drawn in the Kokiri capture.
 
 ## 3. Tile files (TARB) (C: byte-exact against the capture's textures)
@@ -196,7 +201,7 @@ from the height.
 ### Mesh (C: byte-exact against `work/oot/runs/terrain_mesh_kokiri`, the bytes the draws read)
 
 The capture is sample_kokiri_day's overlay, run again with `debug.blockdump` writing the draws' indices ('I') and
-vertices ('V'); see section 8. The generator is `work/handover/tools/terrain_mesh.py` (`grid_vertices`, `grid_indices`,
+vertices ('V'); see section 8. The generator is `tools/dump/terrain_mesh.py` (`grid_vertices`, `grid_indices`,
 `hiatus`). It reproduces all four meshes byte for byte.
 
 The draw:
@@ -279,7 +284,7 @@ record the ambient doc covers).
 | 0x10 | (6, 0, 0.1612, 4.667) | level; 0; the level's morph row (1/(end-start), start/(end-start)) |
 | 0x20 | (32, 16, 1/32, 1/16) | grid cells n, n/2, 1/n, 2/n (16, 8, ... for the 702-index mesh) |
 | 0x30 | 4 x 122.543 | the four corner heights of the morph distance. Captured as the camera's y, so the distance is horizontal (I) |
-| 0x40 | (1/260, 0, 0.037, -0.185) | half-texel term for the height fetch; `+0x48/+0x4c` a distance fade: `sat(d * 0.037 - 0.185)` = 5→32 m (LOD 0's soft edge; I) |
+| 0x40 | (1/260, 0, 0.037, -0.185) | half-texel term for the height fetch; `+0x48/+0x4c` a distance fade `sat(d * a + b)` that scales env 0x224 times SH0 in the VS (the bake against the probe; C from the IR). Kokiri 1/27, -5/27 (5→32 m); sample_dekutree 1/55, -5/55 (5→60 m). Its source is not found |
 | 0x50 | (0.064, 0.064, 3, 5) | 1/size, and -origin/size: world xz → tile-local 0..1 |
 | 0x60 + 16 k | (scale, area size m, u0, v0) | for k = height, normal, material, bake_ao, bake_gi, custom: texture uv = local * scale + (u0, v0) |
 
@@ -324,7 +329,7 @@ bake GI: 6 layers of tera_bake_gi at the bake_gi kind's uv, combined with the st
   the area quadtree's depth; height areas stop at level 4 in Kokiri.
 - Range end: `end_L = 2.25 * W / 2^L` for L ≥ 1, and `end_0 = 4 * end_1` (Kokiri 4500, 1125, 562.5, ...; Hyrule
   Field 18000, 4500, ...).
-- Morph start: `start_L = end_L * 14/17`. The row is
+- Morph start: `start_L = end_L * 14/17` for L ≥ 1, and `start_0 = end_1` (correction: not `end_0 * 14/17`). The row is
   `(start, end, 1/(end - start), start/(end - start))`, so the last two words are `17/(3 end)` and `14/3`.
 - The source of 2.25 and 14/17 is not found. Neither constant is in the image as a float; it may be a parameter or an
   `fmov`.
@@ -365,7 +370,7 @@ select(node, L):                                   # returns "handled"
 - **Hiatus placement** is not modelled. Seams were drawn along edges between equal levels as well as unequal ones
   (Kokiri: below the LOD-0 tiles at z = -62.5).
 - The per-kind texture comes from the deepest area with a file of that kind (section 2).
-- Tool: `work/handover/tools/terrain_select.py <run> <tscb> [3d|2d] [max level] [--near]`. It runs the model against a
+- Tool: `tools/dump/terrain_select.py <run> <tscb> [3d|2d] [max level] [--near]`. It runs the model against a
   capture: it lists the tiles only one side has, and the LOD-program check.
 
 **Kakariko has a second terrain:** at least 12 tiles at an offset origin (-32.409, 0.321), level 1 = 62.5 m (a root
@@ -391,7 +396,12 @@ of 125 m). They are not in `KakarikoVillage_01.tscb`. The folder `TerrainArc/Kak
    - the colour pass with 48 (near, blended) / 24 (others);
    - bind `MaterialAlb` / `MaterialCmb` from the texture store.
 7. The material block c5 (976 B) of the terrain is not yet known: take it from the capture
-   (`blk.py <run> c03eaa16b910a708`, u5) for now.
+   (`blk.py <run> c03eaa16b910a708`, u5) for now. It is the same in sample_dekutree, sample_kokiri_day,
+   sample_hyrulefield_child and sample_kakariko_child; the words that differ from the archive's `gsys_material`
+   defaults are in `zoo/render/terrain.cpp` (`kMaterialLod0` / `kMaterialLod1`).
+
+The zoo does this in slice 21 (`zoo/render/terrain.cpp`, docs/graphics/zoo.md "Slice 21"). It makes the normal map
+on the CPU, does not draw the hiatus seams, and has no frustum test.
 
 ## 8. Open, and captures that would settle them
 
@@ -411,4 +421,8 @@ of 125 m). They are not in `KakarikoVillage_01.tscb`. The folder `TerrainArc/Kak
   - The meaning of `cTextureInfo.z = 1/2080`.
 - The CPU copy part of height/custom tiles (270,400 bytes, not linear texels).
 - `gsys_user0` 0x50-0x9f, the terrain material block c5, `TerrainSceneCategoryForBake`'s hash → adult/child,
-  `KokiriForest_01_sub` and the Deku actors' use of `InsideTheDekuTree_B01.tscb`.
+  `KokiriForest_01_sub`, and what `InsideTheDekuTree_B01.tscb` is for (the Deku actors use their packs' files).
+- FS48's alpha is `saturate((linear scene depth from gsys_depth_buffer - fragment distance) / c5[0x368])` with
+  c5[0x368] = 0.05: a soft edge against what the prepass drew. The game's `gsys_depth_buffer` there is a copy of the
+  depth (#3173/#3014 → #3018) (C from the IR; the copy from the drawlog).
+- `gsys_user0` +0x10 .x / .z (captured as twice the actor's x / z) are not read by programs 48, 24, 54 or zonly 2.

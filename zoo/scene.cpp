@@ -231,17 +231,25 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                     const size_t b = p.rfind('/'), a = b == std::string::npos ? std::string::npos : p.rfind('/', b - 1);
                     if (a != std::string::npos) out.banc_main = p.substr(a + 1);
                 }
-        // (the static depth shadow's gate: the first file of the $parent chain that sets it)
+        // (the static depth shadow's gate: the first file of the $parent chain that sets it; the terrain scene the same)
         std::string file = out.base;
-        for (int depth = 0; depth < 8 && !file.empty(); depth++) {
+        bool have_shadow = false, have_terrain = false, have_category = false;
+        for (int depth = 0; depth < 8 && !file.empty() && !(have_shadow && have_terrain && have_category); depth++) {
             std::vector<uint8_t> pb;
             hr::BymlNode pg;
             if (!romfs.read("Banc/GameBancParam/" + file + ".game__banc__GameBancParam.bgyml", pb, nullptr) || !hr::byml_read(pb, pg)) break;
-            if (const hr::BymlNode* ss = pg.get("SceneShadowSetting"))
-                if (const hr::BymlNode* v = ss->get("IsEnableStaticDepthShadow")) {
-                    out.static_depth_shadow = v->num != 0;
-                    break;
+            if (const hr::BymlNode* ss = pg.get("SceneShadowSetting"); ss && !have_shadow)
+                if (const hr::BymlNode* v = ss->get("IsEnableStaticDepthShadow")) out.static_depth_shadow = v->num != 0, have_shadow = true;
+            if (const hr::BymlNode* v = pg.get("TerrainSceneName"); v && !have_terrain) {
+                have_terrain = true;
+                if (!v->str.empty()) {
+                    TerrainRef t;
+                    t.scene = v->str, t.from = "GameBancParam";
+                    out.terrain.push_back(t);
                 }
+            }
+            if (const hr::BymlNode* v = pg.get("TerrainSceneCategoryForBake"); v && !have_category)
+                out.terrain_bake_category = (uint32_t)v->num, have_category = true;
             const hr::BymlNode* parent = pg.get("$parent");   // ("Work/Banc/GameBancParam/<file>.game__banc__GameBancParam.gyml")
             file.clear();
             if (parent && !parent->str.empty()) {
@@ -269,8 +277,6 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 const auto g = a.dict.find("Gyaml");
                 if (g == a.dict.end()) continue;
                 const std::string name = g->second.str;
-                if (std::find(out.keep.begin(), out.keep.end(), name) == out.keep.end() && std::find(out.keep.begin(), out.keep.end(), "*") == out.keep.end())
-                    continue;
                 float t[3] = {0, 0, 0}, r[3] = {0, 0, 0}, s[3] = {1, 1, 1};
                 auto vec = [&](const char* key, float v[3]) {
                     const auto f = a.dict.find(key);
@@ -278,6 +284,23 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                         for (size_t i = 0; i < 3 && i < f->second.items.size(); i++) v[i] = (float)f->second.items[i].num;
                 };
                 vec("Translate", t), vec("Rotate", r), vec("Scale", s);
+                // (an actor that places a terrain scene: its name is a TerrainArc folder, and its pack (or the romfs) holds
+                // TerrainArc/<name>.tscb (C: the Deku Tree's InsideTheDekuTree_0N packs). Rotation and scale are not applied
+                // (the Deku actors have none))
+                if (std::filesystem::is_directory(romfs.root() + "/TerrainArc/" + name) &&
+                    std::none_of(out.terrain.begin(), out.terrain.end(), [&](const TerrainRef& x) { return x.scene == name && x.from == "GameBancParam"; })) {
+                    TerrainRef tr;
+                    tr.scene = name, tr.from = std::string("banc") + kind;
+                    std::copy(t, t + 3, tr.offset);
+                    std::vector<uint8_t> pack;
+                    std::vector<hr::SarcEntry> es;
+                    if (romfs.read("Pack/Actor/" + name + ".pack.zs", pack, nullptr) && hr::sarc_entries(pack, es))
+                        for (const hr::SarcEntry& e : es)
+                            if (e.name == "TerrainArc/" + name + ".tscb") tr.pack = "Pack/Actor/" + name + ".pack.zs";
+                    if (!tr.pack.empty() || std::filesystem::exists(romfs.root() + "/TerrainArc/" + name + ".tscb")) out.terrain.push_back(tr);
+                }
+                if (std::find(out.keep.begin(), out.keep.end(), name) == out.keep.end() && std::find(out.keep.begin(), out.keep.end(), "*") == out.keep.end())
+                    continue;
                 Placed p;
                 p.actor = name, p.model = model_of(name);
                 if (const hr::BymlNode* h = a.get("Hash"); h && h->type == 0xD5) p.hash = h->u64;

@@ -136,4 +136,16 @@ bool Romfs::read(const std::string& rel, std::vector<uint8_t>& out, std::string*
     return true;
 }
 
+bool Romfs::decompress(const uint8_t* src, size_t n, std::vector<uint8_t>& out) const {
+    if (n < 4 || Reader(src, n).u32() != 0xFD2FB528u) return false;
+    const unsigned id = ZSTD_getDictID_fromFrame(src, n);
+    const ZSTD_DDict* dict = nullptr;
+    if (id) {
+        auto it = dicts_.find(id);
+        if (it == dicts_.end()) return false;
+        dict = it->second;
+    }
+    return zstd_decompress(src, n, dict, out);
+}
+
 }  // namespace hr

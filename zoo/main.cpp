@@ -36,6 +36,7 @@
 #include "render/palette.h"
 #include "render/renderer.h"
 #include "render/scene_inputs.h"
+#include "render/terrain.h"
 #include "render/select.h"
 #include "render/translate.h"
 
@@ -65,6 +66,8 @@ bool g_dump_depth = false;
 bool g_shadows = true;
 // (--no-volume-fog, scene mode: the volume fog's froxel chain and composite (post-chain.md 3 / 3a) not run)
 bool g_volume_fog = true;
+// (--no-terrain, scene mode: the map's terrain (docs/graphics/terrain.md; zoo/render/terrain.h) not drawn, as before slice 21)
+bool g_terrain = true;
 // (--scene-only PREFIX, repeatable, scene mode: only the placed actors whose name starts with one of them (an A/B test))
 std::vector<std::string> g_scene_only;
 
@@ -226,7 +229,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--no-volume-fog] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--no-volume-fog] [--no-terrain] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -794,6 +797,35 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         counts[p.actor]++;
     }
     for (const auto& [a, n] : counts) std::printf("scene %s: %u x %s\n", name.c_str(), n, a.c_str());
+    // (the terrain: the map's TerrainArc scenes, tiles chosen for the scene's eye; one more instance at the identity)
+    hr::GpuModel terrain;
+    if (g_terrain && !desc.terrain.empty()) {
+        std::vector<hr::TerrainScene> ts;
+        for (const zoo::TerrainRef& r : desc.terrain) {
+            hr::TerrainScene t;
+            t.scene = r.scene, t.pack = r.pack;
+            std::copy(r.offset, r.offset + 3, t.offset);
+            ts.push_back(t);
+            std::printf("scene %s: terrain %s from %s%s at (%.3f, %.3f, %.3f)\n", name.c_str(), r.scene.c_str(), r.from.c_str(),
+                        r.pack.empty() ? "" : (" (" + r.pack + ")").c_str(), r.offset[0], r.offset[1], r.offset[2]);
+        }
+        hr::TerrainOptions to;
+        // (the bake files: TerrainSceneCategoryForBake's hash, GUESS (terrain.md 2): 3748694268 seen on HyruleField_Adult, 3784557986
+        // on the child maps; none (the Deku Tree, whose .child. bake files are all zero): the plain files first)
+        if (desc.terrain_bake_category == 3748694268u) to.bake_variants = {"adult", "", "child"};
+        else if (desc.terrain_bake_category == 0) to.bake_variants = {"", "child", "adult"};
+        if (!scene.eye(to.eye)) std::printf("scene %s: terrain: the scene has no eye; tiles chosen for the origin\n", name.c_str());
+        to.depth_passes = scene.shadows;
+        hr::TerrainStats ts_st;
+        if (!hr::load_terrain(dev, renderer.pool(), renderer.programs(), assets, ts, to, terrain, ts_st, error))
+            return std::fprintf(stderr, "zoo: terrain: %s\n", error.c_str()), 1;
+        for (const std::string& n : ts_st.notes) std::printf("    terrain: %s\n", n.c_str());
+        std::printf("scene %s: terrain: %u scenes, %u tiles (%u LOD 0, %u on the 16 grid), %u tile textures\n", name.c_str(), ts_st.scenes,
+                    ts_st.tiles, ts_st.lod0, ts_st.grid16, ts_st.textures);
+        hr::Instance in;
+        in.model = &terrain;
+        inst.push_back(in);
+    }
     // (the base map's baked lighting: per kept actor its c4 words by the banc's Hash, the records in gsys_user2)
     hr::Bake bake;
     scene.bake_words.clear(), scene.bake_records.clear();
@@ -826,6 +858,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     }
     if (g_smaa && ok) std::printf("scene %s: SMAA edge list %u entries, weight pass %u groups\n", name.c_str(), renderer.smaa_edges(), renderer.smaa_groups());
     models.clear();
+    terrain.unload();
     bake.unload();
     scene.bake_words.clear(), scene.bake_records.clear();
     if (!ok) return std::printf("scene %s: FAIL render: %s\n", name.c_str(), error.c_str()), 1;
@@ -926,6 +959,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-smaa") g_smaa = false;
         else if (a == "--no-shadows") g_shadows = false;
         else if (a == "--no-volume-fog") g_volume_fog = false;
+        else if (a == "--no-terrain") g_terrain = false;
         else if (a == "--dump-depth") g_dump_depth = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {

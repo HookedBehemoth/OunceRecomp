@@ -61,6 +61,12 @@ struct Draw {
     // (a material that only casts the dynamic sun shadow (render info gsys_dynamic_depth_shadow_only = 1, e.g. Obj_Tree_A_01's
     // billboard_shadow): drawn in the cascades (depth[1]) only, never in the colour pass or the depth prepass)
     bool shadow_only = false;
+    // (a draw built outside a BFRES (terrain.h): blocks of its own by block name, bound in place of the scene's (the
+    // terrain's gsys_user0 / gsys_user1); a triangle strip with primitive restart; the base instance the vertex stage
+    // reads (BaseInstance))
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> own_blocks;
+    bool strip = false;
+    uint32_t base_instance = 0;
 };
 
 struct LoadStats {
@@ -77,6 +83,9 @@ struct LoadStats {
 /// after pool.remove_image) and its description (WxHxlayers Lmips vkFORMAT). -1: not loaded (-2: its mips are larger
 /// than its data); why says why
 int upload_store_texture(Device& dev, Pool& pool, Assets& assets, const std::string& stored, Image& image, std::string& desc, std::string& why);
+
+/// A BFRES vertex attribute format (type, variant) as the vertex stage fetches it: its UINT format and conversion code
+bool fetch_of(uint8_t type, uint8_t variant, VkFormat& f, uint8_t& code);
 
 /// Store textures shared by the models of a scene (by stored name, counted): a map loads each texture once instead of
 /// once per model that names it (Kokiri: 3309 loads of 1361 textures, 9.3 GB decompressed and uploaded -> 1.3 GB).
@@ -107,6 +116,9 @@ public:
               std::string& error);
     void unload();
     ~GpuModel() { unload(); }
+    /// A model whose draws other code built (terrain.h): its buffer and its own images (id in the pools, image) are the
+    /// model's from now on and freed by unload
+    void adopt(Device& dev, Pool& pool, Buffer buffer, std::vector<std::pair<int, Image>> images);
 
     std::string name;
     bool no_xlu = false;         // (a test: translucent shapes skipped)

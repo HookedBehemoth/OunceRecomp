@@ -39,6 +39,14 @@ struct SampleDesc {
     float exposure_value = -1;       // (-log2 env 0x380 captured)
 };
 
+/// A terrain scene the map draws (docs/graphics/terrain.md): TerrainArc/<scene>.tscb (romfs) or the same file in an
+/// actor pack (pack: Pack/Actor/<actor>.pack.zs member TerrainArc/<scene>.tscb), its tiles in romfs TerrainArc/<scene>/,
+/// placed at offset (the placing actor's Translate; the map's own terrain at the origin)
+struct TerrainRef {
+    std::string scene, pack, from;   // (from: "GameBancParam" or the actor's banc)
+    float offset[3] = {0, 0, 0};
+};
+
 struct SceneDesc {
     std::string name, base, start;
     std::string path;                // (the description's file)
@@ -52,6 +60,11 @@ struct SceneDesc {
     // (GameBancParam SceneShadowSetting.IsEnableStaticDepthShadow, $parent followed: the gate of env 0x3e0..0x3ec, the
     // fade from the sun's mask to the bake (shadows.md 6a))
     bool static_depth_shadow = false;
+    // (the terrain: GameBancParam TerrainSceneName ($parent followed), and every banc actor whose name is a TerrainArc
+    // folder with a scene file (the Deku Tree's floors InsideTheDekuTree_01..05, Kakariko's KakarikoVillage_02); and
+    // TerrainSceneCategoryForBake (the bake files' adult / child pick: GUESS, terrain.md 2))
+    std::vector<TerrainRef> terrain;
+    uint32_t terrain_bake_category = 0;
     uint32_t from_static = 0, from_dynamic = 0, without_model = 0;   // (placed actors by banc; kept actors with no model)
     uint32_t by_model_info = 0, by_file_name = 0;                    // (how the models were found)
 };

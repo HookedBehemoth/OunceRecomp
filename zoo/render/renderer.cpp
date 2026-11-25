@@ -1104,7 +1104,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     if (L < 0) continue;
                     const UniformBlock& blk = d.model->blocks.at(j);
                     std::vector<uint8_t> bytes;
-                    if (blk.name == "gsys_material") bytes = d.material, scene.material(blk, ctx, bytes);
+                    const auto own = std::find_if(d.own_blocks.begin(), d.own_blocks.end(), [&](const auto& o) { return o.first == blk.name; });
+                    if (own != d.own_blocks.end()) bytes = own->second;   // (Draw::own_blocks: the terrain's user0 / user1)
+                    else if (blk.name == "gsys_material") bytes = d.material, scene.material(blk, ctx, bytes);
                     else if (blk.size) {
                         bytes.assign(scene.block_size(blk), 0);
                         scene.block(blk, fc, ctx, bytes);
@@ -1126,7 +1128,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &d.blend_eq);
             pool_.push(cb, push, kPushBytes);
             vkCmdBindIndexBuffer(cb, m->data.buffer, d.index_off, d.index_type);
-            vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, 0);
+            if (d.strip) {   // (Draw::strip: the terrain's u16 strips joined by 0xffff restarts)
+                vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
+                vkCmdSetPrimitiveRestartEnable(cb, VK_TRUE);
+            }
+            vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, d.base_instance);
+            if (d.strip) {
+                vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+                vkCmdSetPrimitiveRestartEnable(cb, VK_FALSE);
+            }
             st.draws++;
             return true;
         };

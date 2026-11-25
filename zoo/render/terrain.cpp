@@ -1,0 +1,631 @@
+// The terrain (terrain.h; docs/graphics/terrain.md).
+#include "terrain.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <functional>
+#include <map>
+
+#include "romfs.h"
+#include "shader_recompiler/backend/spirv/emit_spirv.h"
+
+namespace hr {
+
+namespace {
+
+constexpr uint32_t kTile = 260;       // (the tile textures' size: 256 + a border of 2 each side)
+constexpr float kLeaf = 15.625f;      // (the leaves' side, terrain.md 6)
+constexpr uint32_t kUser0 = 5024, kUser1 = 320;
+
+// (the kinds in gsys_user1's row order 0x60 + 16 k)
+enum { kHeight, kNormal, kMaterial, kBakeAo, kBakeGi, kCustom, kKinds };
+constexpr uint32_t kKindId[kKinds] = {0x0000, 0x0100, 0x2000, 0x5100, 0x5200, 0x5300};
+const char* const kKindName[kKinds] = {"height", "normal", "material", "bake_ao", "bake_gi", "custom"};
+
+struct AreaFile {
+    uint32_t kind = 0;
+    float lo = 0, hi = 0;
+};
+struct Area {
+    std::string name;
+    float x = 0, z = 0, size = 0;   // (world metres: centre with the scene's offset, side)
+    std::vector<AreaFile> files;
+    const AreaFile* file(uint32_t kind) const {
+        for (const AreaFile& f : files)
+            if (f.kind == kind) return &f;
+        return nullptr;
+    }
+};
+struct Material {
+    uint32_t index = 0;
+    float u = 1, v = 1;
+};
+struct Tscb {
+    float world_scale = 0, max_height = 0, root_size = 0;
+    std::vector<Material> materials;
+    std::vector<Area> areas;
+};
+
+/// terrain.md 2: offsets are self-relative u32; every read bounds-checked
+bool parse_tscb(const std::vector<uint8_t>& b, const float offset[3], Tscb& t, std::string& error) {
+    auto ok = [&](uint64_t o, uint64_t n) { return o + n <= b.size(); };
+    auto u32 = [&](uint64_t o) {
+        uint32_t v = 0;
+        if (ok(o, 4)) std::memcpy(&v, b.data() + o, 4);
+        return v;
+    };
+    auto f32 = [&](uint64_t o) {
+        float v = 0;
+        if (ok(o, 4)) std::memcpy(&v, b.data() + o, 4);
+        return v;
+    };
+    auto rel = [&](uint64_t o) { return o + u32(o); };
+    auto str = [&](uint64_t o) {
+        std::string s;
+        while (ok(o, 1) && b[o] && s.size() < 256) s += (char)b[o++];
+        return s;
+    };
+    if (b.size() < 0x80 || std::memcmp(b.data(), "TSCB", 4)) return error = "not a TSCB file", false;
+    t.world_scale = f32(0x10), t.max_height = f32(0x14), t.root_size = f32(0x58);
+    const uint32_t nmat = u32(0x34), narea = u32(0x38);
+    if (!(t.world_scale > 0) || !(t.root_size > 0) || nmat > 4096 || narea > 65536) return error = "a TSCB header out of range", false;
+    const uint64_t mb = rel(0x74), ab = rel(0x78);
+    if (!ok(mb, 4ull * nmat) || !ok(ab, 4ull * narea)) return error = "TSCB tables past the file", false;
+    for (uint32_t i = 0; i < nmat; i++) {
+        const uint64_t p = rel(mb + 4 * i);
+        if (!ok(p, 0x40)) return error = "a TSCB material past the file", false;
+        t.materials.push_back({u32(p), f32(p + 0x10), f32(p + 0x14)});
+    }
+    for (uint32_t i = 0; i < narea; i++) {
+        const uint64_t p = rel(ab + 4 * i);
+        if (!ok(p, 0x68)) return error = "a TSCB area past the file", false;
+        Area a;
+        a.x = f32(p) * t.world_scale + offset[0], a.z = f32(p + 4) * t.world_scale + offset[2], a.size = f32(p + 8) * t.world_scale;
+        a.name = str(rel(p + 0x60));
+        const uint32_t nf = u32(p + 0x20);
+        if (nf > 16 || !ok(p + 0x68, 4ull * nf)) return error = "a TSCB area's files out of range", false;
+        for (uint32_t k = 0; k < nf; k++) {
+            const uint64_t q = rel(p + 0x68 + 4 * k);
+            if (!ok(q, 0x28)) return error = "a TSCB file record past the file", false;
+            a.files.push_back({u32(q), f32(q + 0x20), f32(q + 0x24)});
+        }
+        t.areas.push_back(std::move(a));
+    }
+    return true;
+}
+
+/// A TARB tile's GPU part made linear (terrain.md 3): layers x rows of wb bytes
+bool tile_texels(const Romfs& romfs, const std::string& rel, uint32_t bpb, uint32_t blk, uint32_t bh, uint32_t layers, std::vector<uint8_t>& out,
+                 std::string& why) {
+    std::vector<uint8_t> raw, d;
+    if (!romfs.read(rel, raw, &why)) return false;
+    if (raw.size() < 0x14 || std::memcmp(raw.data(), "TARB", 4)) return why = rel + ": not a TARB file", false;
+    uint16_t hs;
+    uint32_t csize;
+    std::memcpy(&hs, raw.data() + 10, 2), std::memcpy(&csize, raw.data() + 16, 4);
+    if (hs < 0x14 || (uint64_t)hs + csize > raw.size() || !romfs.decompress(raw.data() + hs, csize, d)) return why = rel + ": TARB not decompressed", false;
+    if (d.size() < 0x34) return why = rel + ": TARB too short", false;
+    uint32_t off, size;
+    std::memcpy(&off, d.data() + 0x2c, 4), std::memcpy(&size, d.data() + 0x30, 4);
+    const uint64_t at = 0x2cull + off;
+    if (at + size > d.size()) return why = rel + ": the GPU part past the tile", false;
+    const uint32_t wb = (kTile + blk - 1) / blk * bpb, rows = (kTile + blk - 1) / blk, gw = (wb + 63) / 64;
+    const uint64_t layer = (uint64_t)gw * 512 * bh * ((rows + 8 * bh - 1) / (8 * bh));
+    if (layer * layers > size) return why = rel + ": the GPU part is smaller than its layers", false;
+    out.assign((size_t)wb * rows * layers, 0);
+    const uint8_t* src = d.data() + at;
+    for (uint32_t l = 0; l < layers; l++)
+        for (uint32_t y = 0; y < rows; y++)
+            for (uint32_t x = 0; x < wb; x += 16) {
+                const uint64_t gob = ((x % 64) / 32) * 256 + ((y % 8) / 4) * 128 + ((x % 32) / 16) * 64 + ((y % 4) / 2) * 32 + (y % 2) * 16;
+                const uint64_t o = l * layer + ((y / (8 * bh)) * gw + x / 64) * (512ull * bh) + ((y % (8 * bh)) / 8) * 512 + gob;
+                std::memcpy(out.data() + ((size_t)l * rows + y) * wb + x, src + o, std::min<uint32_t>(16, wb - x));
+            }
+    return true;
+}
+
+/// An image of the given texels (mip-major, the layers of a mip together) in the pools; -1: not made
+int upload(Device& dev, Pool& pool, VkFormat format, uint32_t layers, uint32_t mips, const std::vector<uint8_t>& bytes, Image& image) {
+    const uint32_t bw = format == VK_FORMAT_BC5_UNORM_BLOCK || format == VK_FORMAT_BC6H_SFLOAT_BLOCK ? 4 : 1;
+    const uint32_t bs = bw == 4 ? 16 : format == VK_FORMAT_R8G8_UNORM ? 2 : 4;
+    std::vector<VkBufferImageCopy> c;
+    uint64_t at = 0;
+    for (uint32_t m = 0; m < mips; m++) {
+        const uint32_t w = std::max(1u, kTile >> m);
+        VkBufferImageCopy x{};
+        x.bufferOffset = at;
+        x.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, layers};
+        x.imageExtent = {w, w, 1};
+        c.push_back(x);
+        at += (uint64_t)((w + bw - 1) / bw) * ((w + bw - 1) / bw) * bs * layers;
+    }
+    if (at != bytes.size()) return -1;   // (every copy inside the staging buffer: the sizes must agree)
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.imageType = VK_IMAGE_TYPE_2D, ci.format = format, ci.extent = {kTile, kTile, 1}, ci.mipLevels = mips, ci.arrayLayers = layers;
+    ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    Buffer staging;
+    if (!dev.make_image(ci, image)) return -1;
+    if (!dev.make_buffer(bytes.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, staging)) return dev.free_image(image), -1;
+    std::memcpy(staging.map, bytes.data(), bytes.size());
+    dev.run([&](VkCommandBuffer cb) {
+        VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+        b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = image.image, b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS};
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.imageMemoryBarrierCount = 1, di.pImageMemoryBarriers = &b;
+        vkCmdPipelineBarrier2(cb, &di);
+        vkCmdCopyBufferToImage(cb, staging.buffer, image.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)c.size(), c.data());
+        b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        b.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT;
+        b.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    dev.free_buffer(staging);
+    const int id = pool.add_image(image.image, format, layers, mips, VkComponentMapping{}, false);
+    if (id < 0) dev.free_image(image);
+    return id;
+}
+
+/// The grid meshes (terrain.md 5 "Mesh", work's terrain_mesh.py): vertices (x, z) / N in column bands (the first 7
+/// columns, then 6 each), each band row-major; strips per band of 6 cells and cell row, joined by two 0xffff
+void grid(uint32_t N, std::vector<float>& v, std::vector<uint16_t>& ix) {
+    std::vector<int> pos((N + 1) * (N + 1), -1);
+    uint32_t c0 = 0, n = 0;
+    while (c0 < N + 1) {
+        const uint32_t c1 = std::min(c0 + 6 + (c0 == 0 ? 1 : 0), N + 1);
+        for (uint32_t z = 0; z <= N; z++)
+            for (uint32_t x = c0; x < c1; x++) pos[z * (N + 1) + x] = (int)n++, v.push_back((float)x / N), v.push_back((float)z / N);
+        c0 = c1;
+    }
+    for (uint32_t b0 = 0; b0 < N; b0 += 6)
+        for (uint32_t z = 0; z < N; z++) {
+            if (!ix.empty()) ix.push_back(0xffff), ix.push_back(0xffff);
+            for (uint32_t x = b0; x <= std::min(b0 + 6, N); x++) ix.push_back((uint16_t)pos[z * (N + 1) + x]), ix.push_back((uint16_t)pos[(z + 1) * (N + 1) + x]);
+        }
+}
+
+// STOPGAP (from captures, terrain.md 7): the material block c5 of the colour programs is not found in the files. These
+// are the words that differ from the archive's gsys_material defaults, the same in sample_dekutree, sample_kokiri_day,
+// sample_hyrulefield_child and sample_kakariko_child: LOD 0 (c03eaa16b910a708) and LOD 1 (f4abe021f98f0e43)
+struct Word {
+    uint32_t off, value;
+};
+constexpr Word kMaterialLod0[] = {{0x060, 0x3a83126f}, {0x06c, 0x3a83126f}, {0x074, 0x3f7fbe77}, {0x08c, 0x00000000}, {0x09c, 0x3ed1eb85},
+                                  {0x118, 0x00000001}, {0x11c, 0x00000001}, {0x120, 0x00000000}, {0x124, 0x00000000}, {0x128, 0x3e19999a},
+                                  {0x130, 0x3d851eb8}, {0x1b0, 0x3f000000}, {0x1f0, 0x3dcccccd}, {0x1fc, 0x3dcccccd}, {0x204, 0x3f666666},
+                                  {0x230, 0x00000000}, {0x234, 0x00000000}, {0x238, 0x00000000}, {0x23c, 0x00000000}, {0x2ec, 0x00000004},
+                                  {0x368, 0x3d4ccccd}, {0x3a8, 0x00000000}};
+constexpr Word kMaterialLod1[] = {{0x060, 0x3a83126f}, {0x06c, 0x3a83126f}, {0x074, 0x3f7fbe77}, {0x08c, 0x00000000}, {0x118, 0x00000001},
+                                  {0x11c, 0x00000001}, {0x120, 0x3e8a3d71}, {0x124, 0x3ecccccd}, {0x1b0, 0x3f000000}, {0x1f0, 0x3dcccccd},
+                                  {0x1fc, 0x3dcccccd}, {0x204, 0x3f666666}, {0x230, 0x00000000}, {0x234, 0x00000000}, {0x238, 0x00000000},
+                                  {0x23c, 0x00000000}, {0x2ec, 0x00000002}, {0x368, 0x3d4ccccd}, {0x3a8, 0x00000000}};
+
+void put(std::vector<uint8_t>& b, uint32_t off, std::initializer_list<float> v) {
+    uint32_t o = off;
+    for (float f : v) {
+        if (o + 4 <= b.size()) std::memcpy(b.data() + o, &f, 4);
+        o += 4;
+    }
+}
+
+}  // namespace
+
+std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mips) {
+    const float k = 1.0f / 1040;
+    auto q = [](float v) { return (uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255); };
+    std::vector<uint8_t> out((size_t)n * n * 2);
+    for (uint32_t y = 0; y < n; y++)
+        for (uint32_t x = 0; x < n; x++) {
+            const uint32_t x1 = std::min(x + 1, n - 1), y1 = std::min(y + 1, n - 1);
+            const float h00 = h[y * n + x], h10 = h[y * n + x1], h01 = h[y1 * n + x], h11 = h[y1 * n + x1];
+            const float nx = (h00 - h10) + (h01 - h11), ny = (h00 - h01) + (h10 - h11);
+            const float l = std::sqrt(nx * nx + ny * ny + k * k);
+            out[2 * ((size_t)y * n + x)] = q(nx / l * 0.5f + 0.5f), out[2 * ((size_t)y * n + x) + 1] = q(ny / l * 0.5f + 0.5f);
+        }
+    // (mip m: one bilinear sample of mip m - 1 (as unorm) at each texel's centre, clamped)
+    size_t prev_at = 0;
+    uint32_t pw = n;
+    for (uint32_t m = 1; m < mips; m++) {
+        const uint32_t w = std::max(1u, n >> m);
+        const size_t at = out.size();
+        out.resize(at + (size_t)w * w * 2);
+        auto texel = [&](int x, int y, int c) {
+            x = std::clamp(x, 0, (int)pw - 1), y = std::clamp(y, 0, (int)pw - 1);
+            return out[prev_at + 2 * ((size_t)y * pw + x) + c] / 255.0f;
+        };
+        for (uint32_t y = 0; y < w; y++)
+            for (uint32_t x = 0; x < w; x++) {
+                const float sx = (x + 0.5f) * pw / w - 0.5f, sy = (y + 0.5f) * pw / w - 0.5f;
+                const int ix = (int)std::floor(sx), iy = (int)std::floor(sy);
+                const float fx = sx - ix, fy = sy - iy;
+                for (int c = 0; c < 2; c++) {
+                    const float v = (texel(ix, iy, c) * (1 - fx) + texel(ix + 1, iy, c) * fx) * (1 - fy) +
+                                    (texel(ix, iy + 1, c) * (1 - fx) + texel(ix + 1, iy + 1, c) * fx) * fy;
+                    out[at + 2 * ((size_t)y * w + x) + c] = q(v);
+                }
+            }
+        prev_at = at, pw = w;
+    }
+    return out;
+}
+
+bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::vector<TerrainScene>& scenes,
+                  const TerrainOptions& opt, GpuModel& out, TerrainStats& st, std::string& error) {
+    out.unload();
+    out.name = "terrain";
+    std::vector<std::pair<int, Image>> images;
+    auto fail = [&](const std::string& why) {
+        vkDeviceWaitIdle(dev.device);
+        for (auto& [id, im] : images) pool.remove_image(id), dev.free_image(im);
+        out.draws.clear(), out.depth_draws.clear();
+        return error = why, false;
+    };
+    // (the programs, checked by their code keys: terrain.md 5)
+    const Bfsha* arc = assets.archive("TerrainGround", error);
+    if (!arc) return false;
+    const ShadingModel* ground = arc->model("terrain_ground");
+    const ShadingModel* zonly = arc->model("terrain_zonly");
+    if (!ground || !zonly) return error = "TerrainGround: no terrain_ground / terrain_zonly", false;
+    struct Prog {
+        const ShadingModel* sm;
+        uint32_t index;
+        uint64_t vs, fs;
+        const Program* p = nullptr;
+    };
+    enum { kLod0, kLod1, kZLod1, kZLod0, kProgs };
+    Prog progs[kProgs] = {{ground, 48, 0xe96efcf1e36c274aull, 0xe44eaa187cd81e7eull},
+                          {ground, 24, 0x762d05c635245e6eull, 0xabcfa60e6235ecd3ull},
+                          {ground, 54, 0x4e0e6f527e808105ull, 0x76525ac5066e9677ull},
+                          {zonly, 2, 0xd1d1a84311b024bbull, 0x59847407de162004ull}};
+    for (Prog& p : progs) {
+        bool fresh = false;
+        std::string why;
+        if (p.index >= p.sm->n_programs) return error = p.sm->name + " has no program " + std::to_string(p.index), false;
+        p.p = programs.get(dev, pool, *p.sm, p.index, fresh, why);
+        if (!p.p) return error = p.sm->name + " program " + std::to_string(p.index) + ": " + why, false;
+        if (p.p->vs.key != p.vs || p.p->fs.key != p.fs) {
+            char b[200];
+            std::snprintf(b, sizeof b, "%s program %u: stages %016llx / %016llx, expected %016llx / %016llx", p.sm->name.c_str(), p.index,
+                          (unsigned long long)p.p->vs.key, (unsigned long long)p.p->fs.key, (unsigned long long)p.vs, (unsigned long long)p.fs);
+            return error = b, false;
+        }
+    }
+
+    // (the meshes: one buffer, the 32 grid's vertices then the 16 grid's, then their indices)
+    std::vector<float> v32, v16;
+    std::vector<uint16_t> i32, i16;
+    grid(32, v32, i32), grid(16, v16, i16);
+    if (i32.size() != 2814 || i16.size() != 702 || v32.size() != 2 * 1089 || v16.size() != 2 * 289)
+        return error = "the terrain grids are not the sizes of terrain.md 5", false;
+    std::vector<uint8_t> mesh;
+    auto append = [&](const void* p, size_t n) {
+        const size_t at = (mesh.size() + 63) / 64 * 64;
+        mesh.resize(at + n);
+        std::memcpy(mesh.data() + at, p, n);
+        return (uint64_t)at;
+    };
+    std::vector<float> verts = v32;
+    verts.insert(verts.end(), v16.begin(), v16.end());
+    const uint64_t vbase = append(verts.data(), verts.size() * 4);
+    const uint32_t first16 = 1089;
+    const uint64_t ioff32 = append(i32.data(), i32.size() * 2), ioff16 = append(i16.data(), i16.size() * 2);
+    const uint32_t nverts = 1089 + 289;
+    for (uint16_t i : i32)
+        if (i != 0xffff && i >= 1089) return error = "terrain grid 32: an index past its vertices", false;
+    for (uint16_t i : i16)
+        if (i != 0xffff && i >= 289) return error = "terrain grid 16: an index past its vertices", false;
+
+    // (the samplers, terrain.md 5 "Bindings": linear with mips, anisotropy 2, bias -0.5; wrap per kind)
+    auto sampler = [&](VkSamplerAddressMode u, VkSamplerAddressMode v, VkSamplerAddressMode w) {
+        VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        ci.magFilter = ci.minFilter = VK_FILTER_LINEAR, ci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        ci.addressModeU = u, ci.addressModeV = v, ci.addressModeW = w;
+        ci.anisotropyEnable = dev.features.samplerAnisotropy;
+        ci.maxAnisotropy = ci.anisotropyEnable ? std::min(2.0f, dev.props.limits.maxSamplerAnisotropy) : 1.0f;
+        ci.mipLodBias = -0.5f, ci.minLod = 0, ci.maxLod = 13;
+        ci.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+        return std::max(0, pool.add_sampler(ci));
+    };
+    const VkSamplerAddressMode R = VK_SAMPLER_ADDRESS_MODE_REPEAT, C = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    const int s_repeat = sampler(R, R, R), s_clamp = sampler(C, C, C), s_gi = sampler(R, R, C);
+
+    // (the material textures: MaterialAlb / MaterialCmb from the store (terrain.md 5))
+    int alb = -1, cmb = -1;
+    for (auto [name, id] : {std::pair<const char*, int*>{"MaterialAlb", &alb}, {"MaterialCmb", &cmb}}) {
+        Image im;
+        std::string desc, why;
+        *id = upload_store_texture(dev, pool, assets, name, im, desc, why);
+        if (*id < 0) return fail(std::string("terrain: ") + name + ": " + why);
+        images.emplace_back(*id, im);
+        st.notes.push_back(std::string(name) + " " + desc);
+    }
+
+    for (size_t si = 0; si < scenes.size(); si++) {
+        const TerrainScene& sc = scenes[si];
+        std::vector<uint8_t> file;
+        std::string why;
+        if (!sc.pack.empty()) {
+            if (!assets.sarc_member(sc.pack, "TerrainArc/" + sc.scene + ".tscb", file, why)) return fail("terrain " + sc.scene + ": " + why);
+        } else if (!assets.romfs->read("TerrainArc/" + sc.scene + ".tscb", file, &why))
+            return fail("terrain " + sc.scene + ": " + why);
+        Tscb t;
+        if (!parse_tscb(file, sc.offset, t, why)) return fail("terrain " + sc.scene + ".tscb: " + why);
+        st.scenes++;
+        const float W = t.root_size * t.world_scale;
+        const int max_level = (int)std::lround(std::log2(W / kLeaf));
+        if (max_level < 0 || max_level > 15) return fail("terrain " + sc.scene + ": a root of " + std::to_string(W) + " m");
+        // (terrain.md 6: end_L = 2.25 W / 2^L (L >= 1), end_0 = 4 end_1; start_L = 14/17 end_L, start_0 = end_1)
+        float end[17], start[17];
+        for (int L = 0; L <= 16; L++) end[L] = 2.25f * W / std::ldexp(1.0f, L), start[L] = end[L] * 14 / 17;
+        end[0] = 4 * end[1], start[0] = end[1];
+        // (the root: the area whose size is W, centred on the offset)
+        const float rx = sc.offset[0] - W / 2, rz = sc.offset[2] - W / 2;
+        const float* eye = opt.eye;
+
+        // (the deepest area with a file of `kind` containing the square [x0, x0 + s] x [z0, z0 + s]; -1: none)
+        auto area_of = [&](uint32_t kind, float x0, float z0, float s) {
+            int best = -1;
+            const float e = 1e-3f;
+            for (size_t i = 0; i < t.areas.size(); i++) {
+                const Area& a = t.areas[i];
+                if (!a.file(kind)) continue;
+                if (a.x - a.size / 2 <= x0 + e && a.z - a.size / 2 <= z0 + e && x0 + s <= a.x + a.size / 2 + e && z0 + s <= a.z + a.size / 2 + e)
+                    if (best < 0 || a.size < t.areas[best].size) best = (int)i;
+            }
+            return best;
+        };
+
+        struct Tile {
+            float x0, z0, s, lo, hi;
+            int level, n;
+        };
+        std::vector<Tile> tiles;
+        // (terrain.md 6's select, without the frustum test: tiles behind the eye are drawn too (they also cast into the
+        // cascades); the distance from the eye to the node's box, its height range from the deepest height area)
+        auto select = [&](auto&& self, float x0, float z0, int L) -> bool {
+            const float s = W / std::ldexp(1.0f, L);
+            const int ha = area_of(kKindId[kHeight], x0, z0, s);
+            if (ha < 0) return true;
+            const AreaFile& hf = *t.areas[ha].file(kKindId[kHeight]);
+            const float lo = hf.lo * t.max_height + sc.offset[1], hi = hf.hi * t.max_height + sc.offset[1];
+            const float dx = std::max({x0 - eye[0], 0.0f, eye[0] - (x0 + s)}), dy = std::max({lo - eye[1], 0.0f, eye[1] - hi}),
+                        dz = std::max({z0 - eye[2], 0.0f, eye[2] - (z0 + s)});
+            const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (d > end[L]) return false;
+            if (L == max_level || d > end[L + 1]) {
+                tiles.push_back({x0, z0, s, lo, hi, L, 32});
+                return true;
+            }
+            for (int c = 0; c < 4; c++) {
+                const float cx = x0 + (c & 1) * s / 2, cz = z0 + (c >> 1) * s / 2;
+                if (!self(self, cx, cz, L + 1)) {
+                    const int ca = area_of(kKindId[kHeight], cx, cz, s / 2);
+                    const AreaFile& cf = *t.areas[ca >= 0 ? ca : ha].file(kKindId[kHeight]);
+                    tiles.push_back({cx, cz, s / 2, cf.lo * t.max_height + sc.offset[1], cf.hi * t.max_height + sc.offset[1], L, 16});
+                }
+            }
+            return true;
+        };
+        select(select, rx, rz, 0);
+
+        // (gsys_user0, the scene's block (terrain.md 5): sizes, the eye, the materials, the LOD ranges, the snap table)
+        std::vector<uint8_t> u0(kUser0, 0);
+        put(u0, 0x00, {W, t.max_height, 100, 0});
+        // (+0x10: .y the placing actor's y, added to the heights; .x / .z as captured (twice the actor's x / z), not read
+        // by programs 48 / 24 / 54 / zonly 2 (their IR))
+        put(u0, 0x10, {2 * sc.offset[0], sc.offset[1], 2 * sc.offset[2], 0});
+        put(u0, 0x20, {eye[0], eye[1], eye[2], 0});
+        put(u0, 0x30, {(float)kTile, 1.0f / kTile, 0, 0});
+        // (0x50..0x9f: not decoded and not read by these programs; left zero)
+        for (size_t i = 0; i < t.materials.size() && 0xa0 + 16 * i + 16 <= 0x10a0; i++)
+            put(u0, (uint32_t)(0xa0 + 16 * i), {t.materials[i].u, t.materials[i].v, (float)t.materials[i].index, 4097.0f});
+        for (int L = 0; L <= max_level && L < 16; L++)
+            put(u0, 0x10a0 + 16 * L, {start[L], end[L], 1 / (end[L] - start[L]), start[L] / (end[L] - start[L])});
+        for (int k = 0; 0x11a0 + 16 * k + 16 <= (int)kUser0; k++)
+            put(u0, 0x11a0 + 16 * k, {std::ldexp(1.0f, k), std::ldexp(1.0f, k - 1), std::ldexp(1.0f, -k), std::ldexp(1.0f, 1 - k)});
+
+        // (the tile textures, per (area, kind), loaded on first use)
+        std::map<std::pair<int, int>, int> tex;
+        std::map<int, std::vector<float>> heights;   // (by area: for its normal map)
+        std::function<int(int, int)> texture;
+        texture = [&](int area, int kind) -> int {
+            if (area < 0) return -1;
+            auto [it, fresh] = tex.try_emplace({area, kind}, -1);
+            if (!fresh) return it->second;
+            const Area& a = t.areas[area];
+            const std::string dir = "TerrainArc/" + sc.scene + "/" + a.name;
+            std::vector<uint8_t> texels;
+            std::string why;
+            VkFormat fmt = VK_FORMAT_UNDEFINED;
+            uint32_t layers = 1, mips = 1;
+            std::string rel;
+            bool ok = false;
+            switch (kind) {
+            case kHeight:
+                rel = dir + ".hght", fmt = VK_FORMAT_R32_SFLOAT;
+                ok = tile_texels(*assets.romfs, rel, 4, 1, 16, 1, texels, why);
+                if (ok) {
+                    std::vector<float>& h = heights[area];
+                    h.resize((size_t)kTile * kTile);
+                    std::memcpy(h.data(), texels.data(), h.size() * 4);
+                }
+                break;
+            case kNormal: {
+                const int hid = texture(area, kHeight);   // (the normal map of the same area's height, made on the CPU)
+                auto h = heights.find(area);
+                if (hid < 0 || h == heights.end()) break;
+                rel = dir + " (normal map from the height)", fmt = VK_FORMAT_R8G8_UNORM, mips = 9;
+                texels = terrain_normal_map(h->second.data(), kTile, mips);
+                ok = true;
+                break;
+            }
+            case kMaterial:
+                rel = dir + ".mate", fmt = VK_FORMAT_R8G8B8A8_UNORM, layers = 2;
+                ok = tile_texels(*assets.romfs, rel, 4, 1, 16, 2, texels, why);
+                break;
+            case kCustom:
+                rel = dir + ".custom.extm", fmt = VK_FORMAT_R8G8B8A8_UNORM;
+                ok = tile_texels(*assets.romfs, rel, 4, 1, 16, 1, texels, why);
+                break;
+            case kBakeAo:
+            case kBakeGi:
+                fmt = kind == kBakeAo ? VK_FORMAT_BC5_UNORM_BLOCK : VK_FORMAT_BC6H_SFLOAT_BLOCK, layers = kind == kBakeAo ? 1 : 6;
+                for (const std::string& var : opt.bake_variants) {
+                    rel = dir + (var.empty() ? "" : "." + var) + (kind == kBakeAo ? ".bake_ao.extm" : ".bake_gi.extm");
+                    if (!std::filesystem::exists(assets.romfs->root() + "/" + rel)) continue;
+                    ok = tile_texels(*assets.romfs, rel, 16, 4, 8, layers, texels, why);
+                    break;
+                }
+                if (!ok && why.empty()) why = dir + ": no bake file of the variants tried";
+                break;
+            }
+            if (!ok) {
+                st.notes.push_back(sc.scene + " " + a.name + " " + kKindName[kind] + ": " + why);
+                return -1;
+            }
+            Image im;
+            const int id = upload(dev, pool, fmt, layers, mips, texels, im);
+            if (id < 0) {
+                st.notes.push_back(sc.scene + " " + a.name + " " + kKindName[kind] + ": no image");
+                return -1;
+            }
+            images.emplace_back(id, im);
+            st.textures++;
+            return it->second = id;
+        };
+
+        // (the fade of the VS's bake against the probe, user1 +0x48 / +0x4c: STOPGAP from captures: sat(d / 55 - 5 / 55)
+        // in sample_dekutree, sat(d / 27 - 5 / 27) in sample_kokiri_day; its source is not known)
+        const bool deku = sc.scene.rfind("InsideTheDekuTree", 0) == 0;
+        const float fade_a = deku ? 1.0f / 55 : 1.0f / 27, fade_b = deku ? -5.0f / 55 : -5.0f / 27;
+
+        for (const Tile& tl : tiles) {
+            const bool lod0 = tl.level == max_level && tl.n == 32 &&
+                              std::hypot(tl.x0 + tl.s / 2 - eye[0], tl.z0 + tl.s / 2 - eye[2]) < start[max_level];
+            // (gsys_user1, the tile's block (terrain.md 5))
+            std::vector<uint8_t> u1(kUser1, 0);
+            const float n = (float)tl.n;
+            put(u1, 0x00, {tl.s, tl.s, tl.x0, tl.z0});
+            put(u1, 0x10, {(float)tl.level, 0, 1 / (end[tl.level] - start[tl.level]), start[tl.level] / (end[tl.level] - start[tl.level])});
+            put(u1, 0x20, {n, n / 2, 1 / n, 2 / n});
+            put(u1, 0x30, {eye[1], eye[1], eye[1], eye[1]});   // (the corner heights of the morph distance: the eye's y, as captured)
+            put(u1, 0x40, {1.0f / kTile, 0, fade_a, fade_b});
+            put(u1, 0x50, {1 / tl.s, 1 / tl.s, -tl.x0 / tl.s, -tl.z0 / tl.s});
+            int ids[kKinds];
+            for (int k = 0; k < kKinds; k++) {
+                const int a = area_of(kKindId[k == kNormal ? kHeight : k], tl.x0, tl.z0, tl.s);
+                ids[k] = texture(a, k);
+                if (a < 0) continue;
+                const Area& ar = t.areas[a];
+                const float amin_x = ar.x - ar.size / 2, amin_z = ar.z - ar.size / 2;
+                put(u1, 0x60 + 16 * k, {tl.s / ar.size * 256 / kTile, ar.size, (2 + (tl.x0 - amin_x) / ar.size * 256) / kTile,
+                                        (2 + (tl.z0 - amin_z) / ar.size * 256) / kTile});
+            }
+            if (ids[kHeight] < 0) {
+                st.notes.push_back(sc.scene + ": a tile without its height texture skipped");
+                continue;
+            }
+            char label[160];
+            std::snprintf(label, sizeof label, "%s L%d n%d (%.3f, %.3f) %.3f m", sc.scene.c_str(), tl.level, tl.n, tl.x0, tl.z0, tl.s);
+            auto build = [&](const Prog& p, Draw& d) {
+                d.shape = (uint32_t)st.tiles, d.label = label, d.model = p.sm, d.program = p.index, d.info = p.sm->program(p.index), d.prog = p.p;
+                for (const auto& [aname, loc] : p.sm->attributes)
+                    if (loc == 0) {   // (a0: RG32F at stride 8, the unit grid)
+                        VertexFetch& f = d.fetch[0];
+                        f.present = fetch_of(0x17, 5, f.format, f.code);
+                        f.binding = 0, f.offset = 0, f.stride = 8, f.data_off = vbase;
+                    }
+                d.first_vertex = tl.n == 32 ? 0 : first16;
+                d.index_off = tl.n == 32 ? ioff32 : ioff16, d.index_count = tl.n == 32 ? 2814 : 702, d.index_type = VK_INDEX_TYPE_UINT16;
+                d.strip = true, d.base_instance = tl.n == 32 ? 5 : 4;
+                d.own_blocks = {{"gsys_user0", u0}, {"gsys_user1", u1}};
+                if (const int bi = p.sm->block_index("gsys_material"); bi >= 0) {
+                    const UniformBlock& blk = p.sm->blocks[bi];
+                    d.material.assign(blk.size, 0);
+                    if (blk.defaults) std::memcpy(d.material.data(), blk.defaults, blk.size);
+                    const bool l0 = &p == &progs[kLod0];
+                    for (const Word& w : l0 ? std::vector<Word>(std::begin(kMaterialLod0), std::end(kMaterialLod0))
+                                            : std::vector<Word>(std::begin(kMaterialLod1), std::end(kMaterialLod1)))
+                        if (w.off + 4 <= d.material.size()) std::memcpy(d.material.data() + w.off, &w.value, 4);
+                }
+                const size_t ns = p.sm->samplers.size();
+                d.sampler_image.assign(ns, -1), d.sampler_id.assign(ns, 0), d.sampler_neutral.assign(ns, -1), d.sampler_desc.assign(ns, "");
+                for (size_t j = 0; j < ns; j++) {
+                    bool used = false;
+                    for (int32_t l : d.info.samplers[j]) used |= l >= 0;
+                    if (!used) continue;
+                    const std::string& sn = p.sm->samplers[j];
+                    int id = -2, smp = s_repeat;
+                    if (sn == "_a0") id = alb;
+                    else if (sn == "_n0" || sn == "_array1") id = cmb;
+                    else if (sn == "tera_height") id = ids[kHeight];
+                    else if (sn == "tera_normal") id = ids[kNormal];
+                    else if (sn == "tera_material") id = ids[kMaterial];
+                    else if (sn == "tera_bake_ao") id = ids[kBakeAo], smp = s_clamp;
+                    else if (sn == "tera_bake_gi") id = ids[kBakeGi], smp = s_gi;
+                    else if (sn == "tera_custom") id = ids[kCustom], smp = s_clamp;
+                    if (id == -2) {
+                        d.sampler_neutral[j] = 0;   // (a system sampler: the scene's, as for the models)
+                        continue;
+                    }
+                    if (id < 0) {   // (a kind the tile has no file for: black)
+                        d.sampler_neutral[j] = 1 + (int)Neutral::Black;
+                        continue;
+                    }
+                    d.sampler_image[j] = id, d.sampler_id[j] = smp;
+                    d.sampler_desc[j] = "terrain " + sn;
+                }
+                d.cull = VK_CULL_MODE_BACK_BIT;
+                d.depth_test = d.depth_write = true, d.depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
+                d.center[0] = tl.x0 + tl.s / 2, d.center[1] = (tl.lo + tl.hi) / 2, d.center[2] = tl.z0 + tl.s / 2;
+            };
+            Draw d;
+            build(progs[lod0 ? kLod0 : kLod1], d);
+            // (the colour pass: the game's LOD 0 blends SRC_ALPHA / ONE_MINUS_SRC_ALPHA with the soft edge against
+            // gsys_depth_buffer (alpha 1 with the zoo's Depth1 system texture); the zoo's colour pass clears the depth again,
+            // so the terrain writes depth there (the game's: dw 0 after the prepass))
+            if (lod0) {
+                d.blend = VK_TRUE;
+                d.blend_eq = {VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD,
+                              VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD};
+            }
+            if (opt.depth_passes) {   // (the prepass and the cascades: terrain_zonly 2 for LOD 0, program 54 otherwise)
+                Draw z;
+                build(progs[lod0 ? kZLod0 : kZLod1], z);
+                d.depth[0] = d.depth[1] = (int)out.depth_draws.size();
+                out.depth_draws.push_back(std::move(z));
+            }
+            out.draws.push_back(std::move(d));
+            st.tiles++, st.lod0 += lod0, st.grid16 += tl.n == 16;
+            for (int k = 0; k < 3; k++) {
+                out.box_lo[k] = st.tiles == 1 ? (k == 1 ? tl.lo : k == 0 ? tl.x0 : tl.z0) : std::min(out.box_lo[k], k == 1 ? tl.lo : k == 0 ? tl.x0 : tl.z0);
+                out.box_hi[k] = st.tiles == 1 ? (k == 1 ? tl.hi : k == 0 ? tl.x0 + tl.s : tl.z0 + tl.s)
+                                              : std::max(out.box_hi[k], k == 1 ? tl.hi : k == 0 ? tl.x0 + tl.s : tl.z0 + tl.s);
+            }
+        }
+        char line[200];
+        std::snprintf(line, sizeof line, "%s: W %.0f m, max level %d, max height %.0f, offset (%.3f, %.3f, %.3f), %zu areas, %zu tiles", sc.scene.c_str(), W,
+                      max_level, t.max_height, sc.offset[0], sc.offset[1], sc.offset[2], t.areas.size(), tiles.size());
+        st.notes.push_back(line);
+    }
+    Buffer buf;
+    if (mesh.empty() || !dev.make_buffer(mesh.size(), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true, buf))
+        return fail("terrain: no mesh buffer");
+    std::memcpy(buf.map, mesh.data(), mesh.size());
+    // (bounds: the meshes' last vertex and index inside the buffer)
+    if (vbase + (uint64_t)nverts * 8 > mesh.size() || ioff16 + 702 * 2 > mesh.size()) {
+        dev.free_buffer(buf);
+        return fail("terrain: the meshes past their buffer");
+    }
+    out.adopt(dev, pool, buf, std::move(images));
+    return true;
+}
+
+}  // namespace hr

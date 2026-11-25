@@ -23,6 +23,8 @@ game's dictionaries in `work/zsdic` (`ZSDIC=<folder>` for another).
 | `bfsha.py` | BFSHA shader archive and embedded BNSH reader (`--program MODEL IDX` decodes one program's key) |
 | `ptcl.py` | Vfx3 effect files (`Effect/*.vsetb.byml.zs`): emitter sets, emitters, modules, channels, textures, shaders (`--census DIR`, `--extract DIR`; docs/graphics/vfx.md) |
 | `flnt.py` | foliage placement files (`Foliage/Placement/Scene/*/*.flnt.zs`): grid kinds (cells, records), unit kinds (kind table); `--check <romfs>` checks every grid file (docs/graphics/foliage.md) |
+| `terrain_mesh.py` | the terrain tile meshes (32 / 16 grids, hiatus seam strips; docs/graphics/terrain.md 5); with a capture run's draw log, checks them against its index and vertex records |
+| `terrain_select.py` | the terrain's CDLOD tile choice (docs/graphics/terrain.md 6) against a capture's tiles: `terrain_select.py <run> <tscb> [3d\|2d] [max level] [--near]` |
 
 To make a chiseled boot into Kokiri Forest from a new game and run it:
 
