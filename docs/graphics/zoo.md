@@ -21,6 +21,7 @@ build/zoo/zoo/zoo --sheets            # the standard contact sheets: work/zoo/ou
 build/zoo/zoo/zoo --sheet NAME --sheet-filter PREFIX [--sheet-filter PREFIX ...] [--sheet-every N] [--sheet-grid CxR] [--sheet-zoom F]
 build/zoo/zoo/zoo --scene zoo_static [--dump-draws] [--captured-env] [--scene-limit N]   # the in-game zoo scene, the capture's camera
 build/zoo/zoo/zoo --scene zoo_static --no-bake   # without the base map's baked AO / SH lightmaps (slice 13)
+build/zoo/zoo/zoo --no-dof              # without the depth of field (slice 13)
 build/zoo/zoo/zoo --scene zoo_static [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE]   # substitution tests (slice 10)
 python3 -I work/handover/tools/zoo_vs_game.py blocks_sage work/zoo/out zoo_static <drawseq output>   # against the game's frame
 ```
@@ -880,3 +881,46 @@ The rock wall is now the largest gap. It is darker and browner than the game's g
 have yet; the wall is the farthest band).
 
 Goldens: only `scene_zoo_static` changed (`c99f1ed57a445930`). The previous set is in `work/zoo/goldens_slice12`.
+
+### Depth of field (`Renderer::present`, `--no-dof`)
+
+The game's two DOF passes now run before the bloom (post-chain.md 8-9), in every mode, with the game's programs:
+`dof_mipmap` var 1 (`fd4febf7…`/`f587b7b6…`) and `dof_final` var 208 (`036a3d0d…`/`7ec46e12…`). The stage keys are
+checked at load.
+
+- **Captured RegisterUBO** (blocks2_sage, present 1500, `U` rows of prog `0f72307d…` and `fde3faeb…`; C). These bytes
+  correct the slice-12 notes above: that list had `cParam0` at +0x40 and a +0x80 member for `dof_final`.
+  - `dof_mipmap` (0x90 bytes):
+    - +0x00 = (480, 270, 1/480, 1/270), i.e. W/4, H/4 (I: left over, not read);
+    - +0x20..+0x5f = the quad matrix rows (2,0,0,0), (0,2,0,0), (0,0,0,−1), (0,0,0,1);
+    - `cDepthParam` +0x70 = (−1, 1, 0, 0);
+    - `cTexParam` +0x80 = (0.5/W, 0.5/H).
+  - `dof_final` (0x80 bytes):
+    - `cParam0` +0x00 = (0.75, 1.681793, 5600, 0);
+    - +0x20 / +0x30 = the quad rows;
+    - `cMulParam` +0x40 = (0.000407164, 0, 0, 0);
+    - `cAddParam` +0x50 = (−0.2242446, 0, 0, 0);
+    - `cNearFarParam` +0x60 = (10, 9.99996, −0.9996448, 0);
+    - **`cDepthParam` +0x70 = (−1, 1, 0, 0) exactly.**
+  - Both blocks are written as captured. The frame-size members come from the target, and `cNearFarParam.xy` from the
+    camera's near and far (`Tonemap::dof_near` / `dof_far`: the capture's 0.1 / 25000 with `--scene`).
+- **Targets:**
+  - `dof_mipmap` draws into the zoo's own `dof_` (W/2 x H/2, B10G11R11).
+  - `dof_final` samples `dof_` at location 1 and the scene depth at location 0. `depth_` is now SAMPLED and in the
+    pools (`depth_id_`).
+  - In the texdump2_sage sequence, `dof_final` reads id 2477. That is the 960x540 target `dof_mipmap` wrote (rt47),
+    not the pass-5 half-res colour (rt41).
+- **`dof_final` state:**
+  - colour LOAD, RGB only, blend SRC_ALPHA / ONE_MINUS_SRC_ALPHA;
+  - `depth_` attached read-only (load, store NONE), depth test LEQUAL, no write;
+  - `depth_` is in GENERAL for the pass (attachment and sampled at once), then goes to TRANSFER_SRC for the readback.
+  - The triangle's z (−0.9996448, from −w..w to 0..1) is 0.000178, just beyond the near plane. So the test passes
+    everything (post-chain.md's "near the far plane" is wrong).
+- **Result:** no pixel changes.
+  - The Sage Room frame is bit-identical (`c99f1ed57a445930`), and so are all 11 items.
+  - The far ramp starts at 551 view units and the room is nearer than that, so alpha = sat(log2(1 + 0.68 t)) = 0
+    everywhere. This matches post-chain.md's expectation.
+  - A forced test (`cAddParam` = 1, so t = 1 and alpha = 0.75, since removed) did change the frame (`dcacb2121ebc230d`,
+    gold 9.4 → 10.4). So the pass runs and blends.
+  - `--validate`: 0 errors. Page faults: 16.
+- Goldens unchanged.

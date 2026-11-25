@@ -44,6 +44,10 @@ struct Tonemap {
     // BloomThreshold, BloomIntensity, BloomClampedLuminance (defaults: SageRoom's))
     bool bloom = true;
     float bloom_threshold = -0.4f, bloom_intensity = 0.15f, bloom_clamp = 10.0f;
+    // (the depth of field before the bloom (post-chain.md 8-9, agl_technique_pfx dof_mipmap var 1 and dof_final var 208):
+    // off: the zoo's --no-dof; the camera's near and far planes (its cNearFarParam: the depth to a view distance))
+    bool dof = true;
+    float dof_near = 0.1f, dof_far = 25000.0f;
 };
 
 /// A post target read back (Renderer::read_post): its Vulkan format and texels as stored
@@ -141,6 +145,14 @@ private:
     // (the bloom chain, post-chain.md 12-14: agl_technique_pfx's bloom_mask var 3, bloom_compose var 2 (reduce),
     // bloom_gaussian var 0 / 1 (x / y), bloom_compose var 0 (upsample); its targets B10G11R11 as the game's: [0] the mask
     // at a quarter of the frame, [1..4] the levels (each half the one before), [5..8] the Gaussian's ping images)
+    // (the depth of field, post-chain.md 8-9: dof_mipmap var 1 (the scene colour box-filtered into dof_, half size,
+    // B10G11R11 like the game's) and dof_final var 208 (dof_ blended back over the scene colour by view distance, with
+    // the scene depth as a read-only attachment and sampled (depth_id_), both in GENERAL))
+    enum { kDofMipmap, kDofFinal, kDofPrograms };
+    Program post_dof_[kDofPrograms];
+    Image dof_;
+    VkImageView dof_view_ = VK_NULL_HANDLE;
+    int dof_id_ = -1, depth_id_ = -1;
     enum { kBloomMask, kBloomReduce, kBloomGaussX, kBloomGaussY, kBloomUp, kBloomPrograms };
     Program post_bloom_[kBloomPrograms];
     static constexpr int kBloomImages = 9;

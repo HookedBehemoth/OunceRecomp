@@ -51,6 +51,8 @@ bool g_dump_bloom = false;
 // (--no-bake, scene mode: the base map's baked AO and SH lightmaps (romfs Bake/Scene, render/bake.h) not loaded: c4
 // +0x84 / +0x88 stay 0 and gsys_user2 holds zeros, as before slice 13)
 bool g_bake = true;
+// (--no-dof: the depth of field (post-chain.md 8-9) not run, as before slice 13)
+bool g_dof = true;
 
 bool write_post(hr::Renderer& r, int which, const std::string& path, std::string& error) {
     hr::PostImage im;
@@ -72,6 +74,9 @@ hr::Tonemap tonemap_of(const hr::BlankScene& s) {
     hr::Tonemap tm;
     std::copy(s.tonemap_m, s.tonemap_m + 12, tm.m), tm.k = s.exposure_k, tm.p = s.bloom_p;
     tm.bloom = g_bloom, tm.bloom_threshold = s.bloom_threshold, tm.bloom_intensity = s.bloom_intensity, tm.bloom_clamp = s.bloom_clamp;
+    // (the depth of field's near and far: the camera's (the capture's 0.1 and 25000 with its camera))
+    tm.dof = g_dof;
+    if (!s.captured_camera) tm.dof_near = s.camera.near, tm.dof_far = s.camera.far;
     return tm;
 }
 
@@ -204,7 +209,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake]] [--no-bloom] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake]] [--no-bloom] [--no-dof] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -868,6 +873,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-bloom") g_bloom = false;
         else if (a == "--dump-bloom") g_dump_bloom = true;
         else if (a == "--no-bake") g_bake = false;
+        else if (a == "--no-dof") g_dof = false;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {
             if (std::sscanf(val().c_str(), "%f,%f,%f", &sun_dir[0], &sun_dir[1], &sun_dir[2]) != 3) return usage();

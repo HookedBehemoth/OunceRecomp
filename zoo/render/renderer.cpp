@@ -243,7 +243,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         return dev.make_image(ci, out);
     };
     if (!image(t.color, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, color_) ||
-        !image(t.depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, depth_) ||
+        !image(t.depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, depth_) ||
         !image(t.tonemapped, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, tonemapped_) ||
         !image(t.present, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, present_) ||
         !image(VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, standin_))
@@ -345,6 +345,26 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             }
         });
     }
+    {   // (the depth of field's half-size target: renderer.h; GENERAL between frames, cleared)
+        const uint32_t hw = std::max(1u, t.width / 2), hh = std::max(1u, t.height / 2);
+        if (!image(VK_FORMAT_B10G11R11_UFLOAT_PACK32, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, dof_, 1,
+                   hw, hh))
+            return error = "the depth-of-field target", false;
+        vi.image = dof_.image, vi.format = VK_FORMAT_B10G11R11_UFLOAT_PACK32, vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        if (vkCreateImageView(dev.device, &vi, nullptr, &dof_view_) != VK_SUCCESS) return error = "the depth-of-field view", false;
+        dof_id_ = pool_.add_image(dof_.image, VK_FORMAT_B10G11R11_UFLOAT_PACK32, 1, 1, {}, false);
+        depth_id_ = pool_.add_image(depth_.image, t.depth, 1, 1, {}, false);
+        if (dof_id_ < 0 || depth_id_ < 0) return error = "the depth-of-field ids", false;
+        dev.run([&](VkCommandBuffer cb) {
+            const VkClearColorValue black{};
+            const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            barrier(cb, dof_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                    VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            vkCmdClearColorImage(cb, dof_.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &r);
+            barrier(cb, dof_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        });
+    }
     color_id_ = pool_.add_image(color_.image, t.color, 1, 1, {}, false);
     tonemapped_id_ = pool_.add_image(tonemapped_.image, t.tonemapped, 1, 1, {}, false);
     standin_id_ = pool_.add_storage_image(standin_.image, VK_FORMAT_R8G8B8A8_UNORM);
@@ -394,7 +414,12 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_gaussian", 1, 1, 0x7fa82c67c35d3065ull,
          0xa9948d1f15c1e343ull, &post_bloom_[kBloomGaussY]},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "bloom_compose", 0, 0, 0x13f294975e00b2f4ull,
-         0x1a856d5d3d408735ull, &post_bloom_[kBloomUp]}};
+         0x1a856d5d3d408735ull, &post_bloom_[kBloomUp]},
+        // (the depth of field: post-chain.md 8-9)
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "dof_mipmap", 1, 1, 0xfd4febf700693c7full,
+         0xf587b7b6cdfc5d46ull, &post_dof_[kDofMipmap]},
+        {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "dof_final", 208, 208, 0x036a3d0d20a05a28ull,
+         0x7ec46e127ebf7cbfull, &post_dof_[kDofFinal]}};
     const uint8_t float_targets[8] = {};
     for (const Want& w : wants) {
         const Sharcb* a = assets.sharcb(w.sarc, w.archive, error);
@@ -421,6 +446,10 @@ void Renderer::destroy() {
     programs_.clear(*dev_);
     destroy_program(*dev_, post_tonemap_), destroy_program(*dev_, post_present_);
     for (Program& p : post_bloom_) destroy_program(*dev_, p);
+    for (Program& p : post_dof_) destroy_program(*dev_, p);
+    pool_.remove_image(dof_id_), pool_.remove_image(depth_id_);
+    if (dof_view_) vkDestroyImageView(dev_->device, dof_view_, nullptr);
+    dev_->free_image(dof_);
     for (int i = 0; i < kBloomImages; i++) {
         pool_.remove_image(bloom_id_[i]);
         if (bloom_view_[i]) vkDestroyImageView(dev_->device, bloom_view_[i], nullptr);
@@ -723,6 +752,86 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         };
+        // (the depth of field, post-chain.md 8-9, before the bloom. Each pass's RegisterUBO (c3 of both stages) as
+        // blocks2_sage captured it (C, 1920x1080), the frame-size and camera members computed)
+        if (tm.dof && post_dof_[kDofMipmap].vs.object && post_dof_[kDofFinal].vs.object) {
+            const float W = (float)t_.width, H = (float)t_.height;
+            auto set4 = [](std::vector<uint8_t>& reg, uint32_t off, float a, float b, float c, float d) {
+                const float v[4] = {a, b, c, d};
+                std::memcpy(reg.data() + off, v, sizeof v);
+            };
+            // (dof_mipmap: +0x00 (W/4, H/4, 4/W, 4/H) as captured (I: the bloom mask's size, not read); +0x20..+0x5f the
+            // quad's matrix rows (2, 0, 0, 0), (0, 2, 0, 0), (0, 0, 0, -1), (0, 0, 0, 1); cDepthParam +0x70 (-1, 1, 0, 0);
+            // cTexParam +0x80 half a scene texel (0.5/W, 0.5/H). cTexColor (location 0): the scene colour)
+            std::vector<uint8_t> mip(0x90, 0);
+            set4(mip, 0x00, W / 4, H / 4, 4 / W, 4 / H);
+            set4(mip, 0x20, 2, 0, 0, 0), set4(mip, 0x30, 0, 2, 0, 0), set4(mip, 0x40, 0, 0, 0, -1), set4(mip, 0x50, 0, 0, 0, 1);
+            set4(mip, 0x70, -1, 1, 0, 0);
+            set4(mip, 0x80, 0.5f / W, 0.5f / H, 0, 0);
+            StageBinding mb[2];
+            mb[0].blocks.emplace_back(3, mip), mb[1].blocks.emplace_back(3, mip);
+            mb[1].textures = {{0, Pool::handle(color_id_, (uint32_t)clamp_sampler_)}};
+            pass(dof_.image, dof_view_, post_dof_[kDofMipmap], mb, dof_.width, dof_.height);
+            to_read(dof_.image);
+            // (dof_final: cParam0 +0x00 (0.75, 2^0.75, 5600, 0); +0x20 / +0x30 the quad's rows; cMulParam +0x40 and
+            // cAddParam +0x50 (the far ramp: t = 0 at 550.75, 1 at 3006.75 view units); cNearFarParam +0x60 (1/n,
+            // 1/n - 1/f, the triangle's z -0.9996448 (I: a constant), 0); cDepthParam +0x70 (-1, 1, 0, 0): the triangle
+            // sits just beyond the near plane, the depth test (less-or-equal) passes everything drawn and the clear.
+            // cTexDepth (location 0) the scene depth, cTexMipMap (location 1) dof_)
+            std::vector<uint8_t> fin(0x80, 0);
+            set4(fin, 0x00, 0.75f, 1.681793f, 5600, 0);
+            set4(fin, 0x20, 2, 0, 0, 0), set4(fin, 0x30, 0, 2, 0, 0);
+            set4(fin, 0x40, 0.000407164072f, 0, 0, 0);
+            set4(fin, 0x50, -0.224244595f, 0, 0, 0);
+            set4(fin, 0x60, 1 / tm.dof_near, 1 / tm.dof_near - 1 / tm.dof_far, -0.999644756f, 0);
+            set4(fin, 0x70, -1, 1, 0, 0);
+            StageBinding fb[2];
+            fb[0].blocks.emplace_back(3, fin), fb[1].blocks.emplace_back(3, fin);
+            fb[1].textures = {{0, Pool::handle(depth_id_, (uint32_t)clamp_sampler_)}, {1, Pool::handle(dof_id_, (uint32_t)clamp_sampler_)}};
+            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
+                    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            ca.imageView = color_view_, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            ca.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};   // (read only: no store)
+            da.imageView = depth_view_, da.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+            da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, da.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
+            VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            ri.renderArea = {{0, 0}, {t_.width, t_.height}};
+            ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
+            vkCmdBeginRendering(cb, &ri);
+            pool_.bind(cb);
+            fixed_state(cb, dev, t_.width, t_.height);
+            vkCmdSetDepthTestEnable(cb, VK_TRUE);
+            vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
+            const VkBool32 on = VK_TRUE;
+            const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD,
+                                             VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD};
+            const VkColorComponentFlags rgb = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+            dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
+            dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
+            dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &rgb);
+            uint8_t push[kPushBytes] = {};
+            bind_banks(arena, zero.addr, pool_.window_table(), post_dof_[kDofFinal], fb, push);
+            if (!arena.full) {   // (not drawn: present fails)
+                vertex_input_and_program(cb, dev, post_dof_[kDofFinal], fetch, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDraw(cb, 6, 1, 0, 0);
+            }
+            vkCmdEndRendering(cb);
+            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                    VK_ACCESS_2_TRANSFER_READ_BIT);
+        }
         // (the bloom chain, post-chain.md 12-14. One register file (RegisterUBO, c3 of every stage) as the game keeps it:
         // each pass sets its own members, the rest keep earlier passes' values)
         const bool bloom = tm.bloom && post_bloom_[kBloomMask].vs.object;
