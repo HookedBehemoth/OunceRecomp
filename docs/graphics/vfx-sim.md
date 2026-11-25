@@ -140,12 +140,34 @@ EmitterDivideNumRandom, +0x70 EmitterShapeScale, +0x78 EmissionPositionRandom. I
   1 for type 0 with DivideNumRandom > 0. The random object is the emitter's (`[a1+0x18]` in +0x3b8, `[a3+0x28]` in
   +0x3c0; I: both the emitter TinyMT e+0x68 of vfx.md 3a).
 
-**The draw order for Env_Fog_0N** (vfx.md 3a's order with this shape; I where the module order within the emitter is
-not read): per batch: the batch rand01 (info+0x20), this shape's +0x3b8 (1 or 2), then per particle: the shape (4 for
-Env_Fog_00, 3 for _01 / _02), the Randomness module's 4 rand01, ParticleLifetime's 1 rand01, the EmissionSettings hook
-(no draw); after the batch, EmissionTimeBased's next-interval rand01 (and its rate random when RateRandom > 0; vfx.md
-3a). **A rejected particle has already drawn its randoms**, so the stream does not depend on the collision, only the
-survivors do.
+**The module order** (C, `ptcl.py -v` on romfs/Effect/static, emitter `Single_Smoke` of each of Env_Fog_00 / 01 /
+02, identical): Randomness, BasicChannels, SimulationSettings, FadeOut, FadeIn, EmitterMatrixPerParticle,
+Acceleration, ParticleFollowType, CustomParticleChannels, EmitterShapeCircleEvenlyDivided, EmitterTransform,
+ParticleLifetime, EmissionTimeBased, InitialVelocitySetting, Vfx2Physics, InheritEmitterVelocity, RandomMomentum,
+GlobalWind, EmissionSettings, UserDefinedChannel. Against Navi's emitters (whose order vfx.md 3a checked draw by draw
+in the Sage capture) the new modules are the shape, GlobalWind and EmissionSettings:
+- GlobalWind's vtable (0x8488fc68: res_init `f_81288400` "WindImpact" at +0x318) has the default +0x358
+  (0x8124e1b0, `mov w0, #1; ret`): no particle-init hook, no draw (C).
+- EmissionSettings' +0x358 makes no draw (2a). The shape's hooks are the vfx.md 3a steps 2 / 4 / 5 (not +0x358).
+- The common modules (BasicChannels .. RandomMomentum, UserDefinedChannel) draw what vfx.md 3a's table says (C there,
+  by the Sage capture): only Randomness (4) and ParticleLifetime (1, finite) per particle; InitialVelocitySetting's
+  two rand11 only for a ~0 shape direction, never here (the direction (sin, 0, cos) is unit length).
+
+**The draw order for Env_Fog_0N, per calc frame of the emitter** (C, vfx.md 3a + 2b + the order above):
+1. EmissionTimeBased, every frame past its start gate: **one rand01 when EmissionRateRandom != 0** (`blr x8` at
+   0x8128b8c4, after the `fcmp s0, #0.0` of +0x58 at 0x8128b8ac), whether or not this frame emits. So Env_Fog_00
+   (RateRandom 30) draws once per calc frame; _01 / _02 (0) do not. **Env_Fog_00's stream therefore depends on the
+   number of calc frames, not only on t**: a deterministic run needs the fixed step and the frame count.
+2. If floor(acc) ≥ 1 (a batch): the batch rand01 (info+0x20); the shape's +0x3b8 (1 rand01, plus 1 first for type 0
+   with DivideNumRandom > 0: Env_Fog_01 / 02 draw r_n then r_start); then per particle in slot order: the shape (Env_Fog_00
+   type 1: rand01 division, rand11 arc, rand11 u, rand01 v; _01 / _02 type 0: rand11, rand11, rand01), Randomness'
+   4 rand01 (ParticleRandomValueX..W), ParticleLifetime's rand01 (life = int(int((100 − r·30)·0.01·L)·scale));
+   EmissionSettings (no draw; may kill the particle); (vfx.md 3a step 3's six rand11 per batch only if
+   EmitterTransform/IsRandomWidthUpdateEnabled is set: not checked for these emitters); after the batch, the next-interval rand01 (+0x5c =
+   (Interval + round(r·RandomEmissionInterval))·scale).
+
+**A rejected particle has already drawn its randoms**, so the stream does not depend on the collision; only which
+particles survive does.
 
 ## 3. The captured particle sets (HF, present 1500; C from blockdump)
 

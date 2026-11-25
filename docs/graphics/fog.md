@@ -379,6 +379,19 @@ blocks-environment.md). The zoo's values match the captures.
   The Fog1 / Fog2 sets are sp+0xc8 / sp+0x13c, whose first bytes are the palette flags 0x18 / 0x19
   (`env_palette_flag_get`, 0x803db7cc / 0x803db824) and, when set, `f_803da300(…, 0 / 1)` fills them.
 
+### 7c. Noise generator 2: started in Deep RE 9b (C from `re dec`, line addresses; not yet checked in `fn`)
+
+- The gradient generator's vtable (`g_84c1f9a8`, `texdata_noise_gradient_ctor`) slot +0x60 is `f_809e5fb0`: it
+  takes the name from the table at 0x84c1fa28 indexed by type +0x288 (0 "グラディエントノイズ[シンプル]", 1 "[fBm]",
+  **2 "[フローfBm]"**, 3 "[リッジ]"; 0x809e5fc0) and calls `f_809e60a0(gen, 1, w, h, d, flags, …)`.
+- `f_809e60a0` only **creates the texture**: `gfx_texture_info_init(gen+0x38, 2, 1, w, h, d, levels, …)`
+  (0x809e60f0; levels = 1, or floor(log(max(w, h, d))·g_83e61090) + 1 with flags bit 0), the view at +0xf8
+  (`f_809e8270`, 0x809e6120), the debug name "<type name>３Ｄ" (format at 0x83d541df, 0x809e6188). It draws nothing.
+- **So the generator's render (the agl `noise_gradient` technique, its uniforms from +0x238 frequency (2, 2, 2),
+  +0x2a8 `g_83e6014c`, +0x2c8 `g_83e605e8`, and the dispatch or draw per slice) is in another slot.** Next: the
+  other non-default slots of `g_84c1f9a8` (compare with the cellular vtable `g_84c1f918`, whose +0x60 is 0x809e6050),
+  and `texdata_noise_generators`' three indirect calls (+0xbc, +0x11c, +0x1c0 of the generators' vtables, 0x809eb4a0).
+
 ## 8. Gap → recipe (fog)
 
 | Gap in the zoo | State | Recipe |
