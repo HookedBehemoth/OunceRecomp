@@ -1040,3 +1040,37 @@ On the 25,222 unmasked pixels SMAA changes by more than 8 (game resolution), the
 (`scene_zoo_static` `ebf64694401c3003`); the previous set is `work/zoo/goldens_slice14`. `--validate`: 0 errors.
 Page faults: 16.
 
+
+## Slice 16: the cube-map IBL test, and sun shadows
+
+**Cube-map IBL (a test, nothing kept).** The rock band is Obj_BrokenRock_A_01 (Model 6489, FS `d6c27ce7433e3f36`).
+With the captured cube (`gsys_cube_map`, img467) and env 0x610 = 7, the rock wall stays at 23.9; the band moves by
+less than 0.1 of 255. The FS's diffuse cube term is weighted by `(1 - env 0x440) x c7 0x20` and multiplied by the
+albedo, and the capture has 0x440 = 1, so the game also lights these rocks with the probe SH, not the cube. The
+specular cube term is small. The blue haze is not the IBL (open for RE).
+
+**Sun shadows (shadows.md, all from the camera and the sun; no captured data).**
+- **Setup:** `render/shadows.{h,cpp}`, `sun_shadow_setup`. Splits from near, far and focus; the ranges; the light
+  basis; cascade 0 orthographic, cascades 1 and 2 LiSPSM; then m7 / m25 / m8 / m9 in c3, and env 0x410, 0x420, 0x428,
+  0x700 and 0x4cc.
+  - zoo_static's focus is 3.5, recovered from the capture's camera and env 0x230.
+  - The Sage Room capture's matrices are only a cross-check (`shadow_check_capture`). Measured: view 1.5e-8, splits
+    1e-6, projections 2.1e-5 / 6.1e-5 / 6.8e-3, within the fit script's tolerances.
+- **Draws:**
+  - `GpuModel::depth_slots` gives each opaque shape a zprepass draw and a depthshadow draw (`Draw::depth`).
+  - `Renderer::render` draws the depth prepass, then the linear depth (the stand-in `shaders/nld.comp`; it matches
+    img2114 to 8e-6 relative), the three cascades (1600x1600x3 D16, depth clamp on) and the mask (AglShader
+    `shadow_pre_pass_merge` var 48, blend MIN into R|G, SSAO white).
+  - The colour pass then binds the mask as `gsys_shadow_prepass` and the cascades as `gsys_depth_shadow_cascade`.
+  - The colour pass clears its depth again (GUESS: the game's tests against the prepass).
+  - `--no-shadows` turns all of it off.
+- **Mask vs the game's img2079 (G, where the local light did not draw):** mean |error| 0.009; 1.4 % of pixels are off
+  by more than 0.1. RE's emulator got 0.032. R differs because there is no SSAO pass (game mean 234 / 255).
+- **The frame does not change** (`ebf64694401c3003`, rock 23.9, masked overall 12.3). The Model FS's shadow
+  occlusion is `(1 - G) x (1 - sat((d - env 0x3e0) / (env 0x3e4 - env 0x3e0)))`, weighted by env 0x4cc.
+  - The capture has 0x3e0 = 0 and 0x3e4 = 1e-7, so the factor is 0 at every distance: the sun shadow is faded out in
+    the Sage Room.
+  - Checked: with the captured env and G forced to 0, 29 pixels change.
+  - The zoo's own fog_c words (1e30, 0) fade it out the same way.
+- **Validation:** 0 errors (one warning: the zonly FS writes colour with no attachment). Arena 25.4 MB of 64. The 11
+  item goldens pass; the scene golden is unchanged, so nothing was re-recorded. Page faults: 16.

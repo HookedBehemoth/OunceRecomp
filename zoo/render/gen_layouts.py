@@ -138,6 +138,20 @@ def main():
             o.append('constexpr uint32_t %s_user1_first = %s, %s_user1_last = %s;' % (label, m.group(1), label, m.group(2)))
     o.append('}  // namespace sage_room_capture')
     o.append('')
+    # (the Sage Room capture's sun shadow cascades, splits and texture matrices: only the cross-check of the computed
+    # setup, render/shadows.cpp shadow_check_capture)
+    cap = d['sun_shadow']['captured']['sage_room']
+    o.append('/// The capture\'s (%s) sun shadow cascades (4x4 rows), splits and texture matrices: a cross-check only' % cap['run'])
+    o.append('namespace sun_shadow_capture {')
+    o.append('inline constexpr float kProj[%d][16] = {%s};' % (len(cap['cascade_views']), ', '.join(
+        '{' + ', '.join(num(x) for row in c['proj'] for x in row) + '}' for c in cap['cascade_views'])))
+    o.append('inline constexpr float kView[%d][12] = {%s};' % (len(cap['cascade_views']), ', '.join(
+        '{' + ', '.join(num(x) for row in c['view_3x4'] for x in row) + '}' for c in cap['cascade_views'])))
+    o.append('inline constexpr float kTexFromView[%d][16] = {%s};' % (len(cap['main_c3_m25_tex_from_view']), ', '.join(
+        '{' + ', '.join(num(x) for row in m for x in row) + '}' for m in cap['main_c3_m25_tex_from_view'])))
+    o.append('inline constexpr float kSplits[3] = {%s};' % ', '.join(num(x) for x in cap['splits_m25_0x110']))
+    o.append('}  // namespace sun_shadow_capture')
+    o.append('')
     o.append('}  // namespace hr::layout')
     open(out, 'w').write('\n'.join(o) + '\n')
 

@@ -54,6 +54,7 @@ struct Draw {
     float center[3] = {};   // (its positions' box centre, world: the translucent order)
     bool depth_test = true, depth_write = true;
     VkCompareOp depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
+    int depth[2] = {-1, -1};   // (an opaque draw's draws for the depth passes, GpuModel::depth_slots: in depth_draws; -1 none)
 };
 
 struct LoadStats {
@@ -84,6 +85,10 @@ public:
     std::vector<std::string> skip_shapes;   // (a test: shapes skipped by name, --skip-shape)
     bool flat_normals = false;   // (a test: the material's normal maps (samplers _n*) replaced by a flat normal)
     std::vector<Draw> draws;
+    /// The depth passes' slots (set before load; at most 2: the main view's depth prepass, the sun's cascades: SLOT_ZPREPASS,
+    /// SLOT_DEPTHSHADOW, which fall back to zonly), and their draws, which the opaque draws' `depth` index
+    std::vector<int> depth_slots;
+    std::vector<Draw> depth_draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets; then decoded meshlet shapes)
     float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
     std::vector<float> points;   // (a sample of the drawn shapes' positions, world space, bind pose: about 1024 a shape; xyz)

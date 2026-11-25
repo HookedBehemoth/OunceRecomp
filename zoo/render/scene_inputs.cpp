@@ -327,6 +327,20 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     putu(out, ctx::occlusion_depth_grid__grid_header, {1, 1});
     putf(out, ctx::occlusion_depth_grid__grid_scale, {1.0f, 1.0f});
     // (m24, m25: zeros, with the shadow textures bound as lit)
+    if (shadows) {   // (the sun's shadow, shadows.md 3: c3 m7 = m25 +0 the cascades' view -> texture matrices (the 4th (0, .., 1)
+                     // as captured), m8 = m25 +0x110 the splits, m25 +0x100 the map's size, m9 = m25 +0x120 the texel size)
+        const float S = (float)SunShadow::kSize, inv = 1.0f / S;
+        float m[4][16] = {};
+        for (int i = 0; i < SunShadow::kCascades; i++) std::memcpy(m[i], shadow.tex_from_view[i], sizeof m[i]);
+        m[3][15] = 1;
+        put(out, ctx::shadow_cascade_matrices, m, sizeof m);
+        put(out, ctx::shadow_block__cascade_matrices, m, sizeof m);
+        putf(out, ctx::shadow_block__cascade_size, {S, S, inv, inv});
+        put(out, ctx::shadow_block__cascade_splits, shadow.splits, sizeof shadow.splits);
+        put(out, ctx::shadow_cascade_splits, shadow.splits, sizeof shadow.splits);
+        putf(out, ctx::shadow_block__cascade_splits + 0x10, {inv, inv});   // (the PCF offset, 0x3160)
+        putf(out, ctx::shadow_texel_scale, {inv, inv});
+    }
     if (captured_camera) {   // (the capture's matrices and depth scalars (near 0.1, far 25000, fovy 50 degrees, 16:9))
         namespace cap = layout::sage_room_capture;
         put(out, ctx::matrices, cap::kCamera_m0, sizeof cap::kCamera_m0);
@@ -334,6 +348,34 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         put(out, ctx::depth_params, cap::kCamera_m1, sizeof cap::kCamera_m1);
         put(out, ctx::frustum_depth, cap::kCamera_m22, sizeof cap::kCamera_m22);
     }
+}
+
+void BlankScene::prepare_shadow(float aspect) {
+    shadows = true;
+    ShadowCamera sc;
+    if (captured_camera) {   // (the capture's m0 (view; projection at +0x70) and m1 (near, far))
+        namespace cap = layout::sage_room_capture;
+        std::memcpy(sc.view, cap::kCamera_m0, sizeof sc.view);
+        std::memcpy(sc.proj, cap::kCamera_m0 + 28, sizeof sc.proj);
+        std::memcpy(&sc.near, cap::kCamera_m1, 4), std::memcpy(&sc.far, cap::kCamera_m1 + 1, 4);
+        // (the focus: the eye -> look-at distance, the look-at above the player (env m9 0x230) along the forward
+        // (shadows.md 3, as shadow_cascade_fit.py recovers it): 3.5)
+        float p[3], iv[12];
+        std::memcpy(p, cap::kEnvWords + 0x230 / 4, sizeof p);
+        std::memcpy(iv, cap::kCamera_m0 + 44, sizeof iv);
+        const float fx = -sc.view[8], fzz = -sc.view[10];
+        sc.focus = (fx * (p[0] - iv[3]) + fzz * (p[2] - iv[11])) / (fx * fx + fzz * fzz);
+    } else {
+        const Matrices m = matrices_of(camera, aspect);
+        std::memcpy(sc.view, m.view, sizeof sc.view), std::memcpy(sc.proj, m.proj, sizeof sc.proj);
+        sc.near = camera.near, sc.far = camera.far;
+        const V3 d = sub(V3{camera.target[0], camera.target[1], camera.target[2]}, V3{camera.eye[0], camera.eye[1], camera.eye[2]});
+        sc.focus = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    }
+    shadow_focus = sc.focus;
+    const V3 travel = norm(V3{sun_travel[0], sun_travel[1], sun_travel[2]});
+    const float t[3] = {travel.x, travel.y, travel.z};
+    sun_shadow_setup(sc, t, shadow);
 }
 
 bool BlankScene::eye(float out[3]) {
@@ -388,6 +430,16 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__sh_l0_scale, {0, 0});
     putf(out, env::must_fill_0x444, {0});
     putf(out, env::procedural__cube_lod_scale, {0.0f});   // (the 1x1 cube's mip count - 1)
+    if (shadows) {   // (the mask pass's words, shadows.md 4: margins, far fade, normal offset; the Model programs' shadow
+                     // weight 0x4cc; all captured_cascade_fit's)
+        constexpr uint32_t kMargin = 0x410, kFade = 0x420, kOffsetScale = 0x428, kOffsetLight = 0x700;
+        put(out, kMargin, shadow.margin, sizeof shadow.margin);
+        put(out, kFade, shadow.fade, sizeof shadow.fade);
+        put(out, kOffsetScale, &shadow.offset_scale, 4);
+        put(out, kOffsetLight, shadow.offset_light, sizeof shadow.offset_light);
+        constexpr uint32_t kStrength = 0x4cc;
+        put(out, kStrength, &shadow.strength, 4);
+    }
     putu(out, env::procedural__max_lights_per_tile, {0});
     // (with the captured ambient terms (gsys_user1 +0x30..): the capture's words that weigh them, 0x220..0x224 (the SH
     // l0 scale) and 0x440..0x444 (the ambient / IBL blend), (1, 1) each in the Sage Room; zeros leave the terms unread)

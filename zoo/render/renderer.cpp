@@ -8,6 +8,8 @@
 #include <unordered_map>
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
+#include "layouts.h"
+#include "nld_spv.h"
 #include "tonemap_spv.h"
 
 namespace hr {
@@ -495,6 +497,67 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         nearest_sampler_ = std::max(0, pool_.add_sampler(si));
     }
+    {   // (the sun's shadow targets (renderer.h): GENERAL between passes, cleared to what an empty pass leaves: the cascades
+        // 1.0, the linear depth 1.0, the mask white)
+        VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+        ci.imageType = VK_IMAGE_TYPE_2D, ci.mipLevels = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ci.format = VK_FORMAT_D16_UNORM, ci.extent = {SunShadow::kSize, SunShadow::kSize, 1}, ci.arrayLayers = SunShadow::kCascades;
+        ci.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        bool ok = dev.make_image(ci, cascade_);
+        ci.format = VK_FORMAT_R32_SFLOAT, ci.extent = {t.width, t.height, 1}, ci.arrayLayers = 1;
+        ci.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        ok = ok && dev.make_image(ci, nld_);
+        ci.format = VK_FORMAT_R8G8B8A8_UNORM;
+        ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        ok = ok && dev.make_image(ci, mask_);
+        if (!ok) return error = "the shadow targets", false;
+        VkImageViewCreateInfo dv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        dv.viewType = VK_IMAGE_VIEW_TYPE_2D, dv.image = cascade_.image, dv.format = VK_FORMAT_D16_UNORM;
+        for (uint32_t i = 0; i < SunShadow::kCascades; i++) {
+            dv.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, i, 1};
+            if (vkCreateImageView(dev.device, &dv, nullptr, &cascade_view_[i]) != VK_SUCCESS) return error = "the cascade views", false;
+        }
+        dv.image = mask_.image, dv.format = VK_FORMAT_R8G8B8A8_UNORM, dv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        if (vkCreateImageView(dev.device, &dv, nullptr, &mask_view_) != VK_SUCCESS) return error = "the mask view", false;
+        cascade_id_ = pool_.add_image(cascade_.image, VK_FORMAT_D16_UNORM, SunShadow::kCascades, 1, {}, false);
+        nld_id_ = pool_.add_image(nld_.image, VK_FORMAT_R32_SFLOAT, 1, 1, {}, false);
+        nld_img_ = pool_.add_storage_image(nld_.image, VK_FORMAT_R32_SFLOAT);
+        mask_id_ = pool_.add_image(mask_.image, VK_FORMAT_R8G8B8A8_UNORM, 1, 1, {}, false);
+        if (cascade_id_ < 0 || nld_id_ < 0 || nld_img_ < 0 || mask_id_ < 0) return error = "the shadow targets' ids", false;
+        dev.run([&](VkCommandBuffer cb) {
+            barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                    VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            const VkClearDepthStencilValue one{1.0f, 0};
+            const VkImageSubresourceRange dr{VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, SunShadow::kCascades};
+            vkCmdClearDepthStencilImage(cb, cascade_.image, VK_IMAGE_LAYOUT_GENERAL, &one, 1, &dr);
+            const VkClearColorValue white{{1, 1, 1, 1}};
+            const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            for (VkImage im : {nld_.image, mask_.image}) {
+                barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                vkCmdClearColorImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &white, 1, &r);
+            }
+            VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_CLEAR_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(cb, &di);
+        });
+        // (the cascades' sampler (shadows.md 4): linear, mips linear, clamped to a white border; the shader's depth-compare
+        // lookups take its twin, compare less-or-equal)
+        VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        si.magFilter = si.minFilter = VK_FILTER_LINEAR, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+        si.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE, si.maxLod = VK_LOD_CLAMP_NONE;
+        shadow_sampler_ = pool_.add_sampler(si);
+        if (shadow_sampler_ < 0) return error = "the shadow sampler", false;
+        VkShaderCreateInfoEXT sci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
+        pool_.shader_layout(sci);
+        sci.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        sci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT, sci.codeSize = sizeof nld_spv, sci.pCode = nld_spv, sci.pName = "main";
+        if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &nld_shader_) != VK_SUCCESS) return error = "the linear depth pass", false;
+    }
     color_id_ = pool_.add_image(color_.image, t.color, 1, 1, {}, false);
     tonemapped_id_ = pool_.add_image(tonemapped_.image, t.tonemapped, 1, 1, {}, false);
     standin_id_ = pool_.add_storage_image(standin_.image, VK_FORMAT_R8G8B8A8_UNORM);
@@ -549,7 +612,10 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "dof_mipmap", 1, 1, 0xfd4febf700693c7full,
          0xf587b7b6cdfc5d46ull, &post_dof_[kDofMipmap]},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "dof_final", 208, 208, 0x036a3d0d20a05a28ull,
-         0x7ec46e127ebf7cbfull, &post_dof_[kDofFinal]}};
+         0x7ec46e127ebf7cbfull, &post_dof_[kDofFinal]},
+        // (the sun's shadow mask: shadows.md 4, the Sage Room's variation 48 (SSAO 2, DYNAMIC_DEPTH_SHADOW 2))
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 48, 48, 0xb25d5396e4398b0bull,
+         0xe520b2b15e5a17faull, &shadow_merge_}};
     const uint8_t float_targets[8] = {};
     for (const Want& w : wants) {
         const Sharcb* a = assets.sharcb(w.sarc, w.archive, error);
@@ -676,6 +742,14 @@ void Renderer::destroy() {
     destroy_program(*dev_, post_tonemap_), destroy_program(*dev_, post_present_);
     for (Program& p : post_bloom_) destroy_program(*dev_, p);
     for (Program& p : post_dof_) destroy_program(*dev_, p);
+    destroy_program(*dev_, shadow_merge_);
+    for (int id : {cascade_id_, nld_id_, nld_img_, mask_id_})
+        if (id >= 0) pool_.remove_image(id);
+    for (VkImageView v : cascade_view_)
+        if (v) vkDestroyImageView(dev_->device, v, nullptr);
+    if (mask_view_) vkDestroyImageView(dev_->device, mask_view_, nullptr);
+    for (Image* im : {&cascade_, &nld_, &mask_}) dev_->free_image(*im);
+    if (nld_shader_) dev_->vkDestroyShaderEXT(dev_->device, nld_shader_, nullptr);
     for (ComputeProgram& p : smaa_) destroy_compute(*dev_, p);
     for (int id : {smaa_edges_img_, smaa_edges_tex_, smaa_weights_img_, smaa_weights_tex_, smaa_out_img_, smaa_out_tex_, smaa_area_tex_})
         if (id >= 0) pool_.remove_image(id);
@@ -717,6 +791,23 @@ void mul34(const float a[12], const float b[12], float out[12]) {
     for (int r = 0; r < 3; r++)
         for (int c = 0; c < 4; c++)
             out[4 * r + c] = a[4 * r] * b[c] + a[4 * r + 1] * b[4 + c] + a[4 * r + 2] * b[8 + c] + (c == 3 ? a[4 * r + 3] : 0.0f);
+}
+/// A cascade's camera block (shadows.md 3): the main view's c3 with m0 the cascade's: the light view (a rotation), its
+/// view-projection, projection and inverse view (the zonly vertex stage reads c3 0x00-0xb0 only)
+void cascade_context(const SunShadow& s, int layer, std::vector<uint8_t>& c3) {
+    namespace ctx = layout::context;
+    float inv[12];
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) inv[4 * r + c] = s.light_view[4 * c + r];
+        inv[4 * r + 3] = 0;
+    }
+    const std::pair<uint32_t, std::pair<const float*, size_t>> parts[] = {
+        {ctx::matrices__view, {s.light_view, sizeof s.light_view}},
+        {ctx::matrices__view_proj, {s.view_proj[layer], sizeof s.view_proj[layer]}},
+        {ctx::matrices__proj, {s.proj[layer], sizeof s.proj[layer]}},
+        {ctx::matrices__inv_view, {inv, sizeof inv}}};
+    for (const auto& [off, part] : parts)
+        if (off + part.second <= c3.size()) std::memcpy(c3.data() + off, part.first, part.second);
 }
 bool identity34(const float m[12]) {
     static const float id[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
@@ -763,13 +854,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
     items.insert(items.end(), xlu.begin(), xlu.end());
+    // (the sun's shadow passes before the colour pass, shadows.md 2: when the scene gives a shadow and the mask program
+    // is loaded)
+    const SunShadow* sun = scene.sun_shadow();
+    const bool shadow = sun && shadow_merge_.vs.object && nld_shader_;
     const bool ok = dev.run([&](VkCommandBuffer cb) {
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
-        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-        barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+        shadow_frame_ = false;
         targets_fresh_ = false;
         // (depth cleared to the far end of the first draw's compare: 1 for less / lequal, 0 for greater / gequal)
         float clear_depth = 1.0f;
@@ -778,53 +869,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             clear_depth = op == VK_COMPARE_OP_GREATER || op == VK_COMPARE_OP_GREATER_OR_EQUAL ? 0.0f : 1.0f;
         }
         clear_depth_ = clear_depth;
-        VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        ca.imageView = color_view_, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        std::memcpy(ca.clearValue.color.float32, t_.clear, sizeof t_.clear);
-        VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-        da.imageView = depth_view_, da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
-        da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        da.clearValue.depthStencil = {clear_depth, 0};
-        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
-        ri.renderArea = {{0, 0}, {t_.width, t_.height}};
-        ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
-        if (query_) vkCmdBeginQuery(cb, query_, 0, 0);
-        vkCmdBeginRendering(cb, &ri);
-        pool_.bind(cb);
-        fixed_state(cb, dev, t_.width, t_.height);
         Arena::A zero = arena.alloc(64 * 1024);   // (a constant buffer nothing provides reads zeros)
         const FrameContext fc{t_.width, t_.height, frame_};
-        bool copied = false;
-        // (gsys_color_buffer: the opaque draws' colour at half size, before the first translucent draw or at the end)
-        auto copy_half = [&](bool resume) {
-            copied = true;
-            vkCmdEndRendering(cb);
-            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
-                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
-                    VK_ACCESS_2_TRANSFER_READ_BIT);
-            barrier(cb, half_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
-                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-            VkImageBlit b{};
-            b.srcSubresource = b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            b.srcOffsets[1] = {(int32_t)t_.width, (int32_t)t_.height, 1};
-            b.dstOffsets[1] = {(int32_t)half_.width, (int32_t)half_.height, 1};
-            vkCmdBlitImage(cb, color_.image, VK_IMAGE_LAYOUT_GENERAL, half_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);
-            barrier(cb, half_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_BLIT_BIT,
-                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
-            if (!resume) return;
-            ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-            vkCmdBeginRendering(cb, &ri);
-            pool_.bind(cb);
-            fixed_state(cb, dev, t_.width, t_.height);
-        };
-        for (const Item& it : items) {
+        // (one draw: its blocks, textures and storage through the program's location tables, recorded. layer >= 0: a
+        // cascade's draw, whose c3 holds that cascade's light view and projection in m0 (shadows.md 3); record: into the
+        // draw dump. false: the arena is full (the draw is not recorded))
+        auto draw_one = [&](const Item& it, const Draw& d, int layer, bool record) {
             const GpuModel* m = it.m;
-            const Draw& d = *it.d;
-            if (d.translucent && !copied) copy_half(true);
             DrawContext ctx;
             const Instance& in = instances[it.inst];
             ctx.instance = it.inst, ctx.label = &d.label, ctx.material = d.material_index;
@@ -832,7 +883,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (identity34(in.world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
             else mul34(in.world, d.world, ctx.world);
             DrawRecord* rec = nullptr;
-            if (dump) {
+            if (dump && record) {
                 rec = &dump->emplace_back();
                 rec->model = m->name, rec->label = d.label, rec->instance = it.inst, rec->program = d.program;
                 rec->vs_key = d.prog->vs.key, rec->fs_key = d.prog->fs.key, rec->translucent = d.translucent;
@@ -867,18 +918,27 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                                : d.sampler_neutral[j] > 0 ? (Neutral)(d.sampler_neutral[j] - 1)
                                                                           : Neutral::White)];
                     const std::string& sname = d.model->samplers[j];
-                    const int own = real || d.sampler_image[j] >= 0 || d.sampler_neutral[j] != 0 ? -1
-                                    : sname == "gsys_color_buffer"                                  ? half_id_
+                    // (the renderer's own system images: the half-size colour, user5's black, and in a frame with the sun's
+                    // shadow its mask and cascades)
+                    const bool sys_own = !real && d.sampler_image[j] < 0 && d.sampler_neutral[j] == 0;
+                    const int own = !sys_own                                                         ? -1
+                                    : sname == "gsys_color_buffer"                                   ? half_id_
                                     : sname == "gsys_user5"   // (the capture's: 960x540 RGBA16F, (0, 0, 0, 1) everywhere)
                                         ? neutral_id_[(int)Neutral::BlackOpaque]
-                                                                                                    : -1;
-                    sb[s].textures.emplace_back((uint32_t)L, real ? sys : own >= 0 ? Pool::handle(own, (uint32_t)clamp_sampler_)
+                                    : shadow_frame_ && sname == "gsys_shadow_prepass"        ? mask_id_
+                                    : shadow_frame_ && sname == "gsys_depth_shadow_cascade" ? cascade_id_
+                                                                                             : -1;
+                    const uint32_t own_sampler = own == cascade_id_ ? (uint32_t)shadow_sampler_ : (uint32_t)clamp_sampler_;
+                    sb[s].textures.emplace_back((uint32_t)L, real ? sys : own >= 0 ? Pool::handle(own, own_sampler)
                                                                       : Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0));
                     if (rec) {
                         static const char* const kNeutralName[] = {"White", "Black", "FlatNormal", "Depth1", "BlackOpaque", "Gray", "WaterVolume"};
                         std::string desc = d.sampler_image[j] >= 0 ? d.sampler_desc[j]
                                            : real ? std::string("system captured")
-                                           : own >= 0 ? std::string("system ") + (own == half_id_ ? "half-size colour" : "BlackOpaque")
+                                           : own >= 0 ? std::string("system ") + (own == half_id_ ? "half-size colour"
+                                                                                  : own == mask_id_ ? "shadow mask"
+                                                                                  : own == cascade_id_ ? "shadow cascades"
+                                                                                                       : "BlackOpaque")
                                            : d.sampler_neutral[j] == 0
                                                ? std::string("system ") + kNeutralName[(int)scene.system_texture(d.model->samplers[j])]
                                                : std::string("neutral ") + kNeutralName[d.sampler_neutral[j] > 0 ? d.sampler_neutral[j] - 1 : 0];
@@ -894,6 +954,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     else if (blk.size) {
                         bytes.assign(scene.block_size(blk), 0);
                         scene.block(blk, fc, ctx, bytes);
+                        if (layer >= 0 && blk.name == "gsys_context") cascade_context(*sun, layer, bytes);
                     }
                     if (rec) rec->blocks.push_back({s, 3 + (uint32_t)L, blk.name, bytes});
                     sb[s].blocks.emplace_back(3 + (uint32_t)L, std::move(bytes));
@@ -901,7 +962,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             uint8_t push[kPushBytes] = {};
             bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
-            if (arena.full) break;   // (this draw's data did not fit: it and the rest are not drawn, the frame fails)
+            if (arena.full) return false;   // (this draw's data did not fit: it and the rest are not drawn, the frame fails)
             vertex_input_and_program(cb, dev, p, d.fetch, m->data.buffer, arena_.buffer, zero.addr - arena_.address, push);
             vkCmdSetCullMode(cb, d.cull);
             vkCmdSetDepthTestEnable(cb, d.depth_test);
@@ -913,6 +974,177 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             vkCmdBindIndexBuffer(cb, m->data.buffer, d.index_off, d.index_type);
             vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, 0);
             st.draws++;
+            return true;
+        };
+        // (a depth-only pass of the opaque draws' depth-pass draws (Draw::depth[k]) into `view`, cleared to `clear`)
+        auto depth_pass = [&](VkImageView view, uint32_t w, uint32_t h, float clear, int k, int layer) {
+            VkRenderingAttachmentInfo za{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            za.imageView = view, za.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+            za.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, za.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            za.clearValue.depthStencil = {clear, 0};
+            VkRenderingInfo zi{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            zi.renderArea = {{0, 0}, {w, h}};
+            zi.layerCount = 1, zi.pDepthAttachment = &za;
+            vkCmdBeginRendering(cb, &zi);
+            pool_.bind(cb);
+            fixed_state(cb, dev, w, h);
+            // (the cascades' fit is tight on the view slice: casters towards the light are clamped, shadows.md 3)
+            if (layer >= 0 && dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, VK_TRUE);
+            for (const Item& it : items) {
+                if (it.d->translucent || it.d->depth[k] < 0) continue;
+                if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
+            }
+            vkCmdEndRendering(cb);
+        };
+        if (shadow) {
+            // (1: the main view's depth prepass, with the materials' zprepass programs)
+            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+            depth_pass(depth_view_, t_.width, t_.height, clear_depth, 0, -1);
+            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            // (2: its linear depth, the stand-in shaders/nld.comp, from the projection's z and w rows and m1's near / range)
+            barrier(cb, nld_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            {
+                UniformBlock cb3;
+                cb3.name = "gsys_context";
+                std::vector<uint8_t> c3(scene.block_size(cb3), 0);
+                scene.block(cb3, fc, DrawContext{}, c3);
+                auto f = [&](uint32_t off) {
+                    float v = 0;
+                    if (off + 4 <= c3.size()) std::memcpy(&v, c3.data() + off, 4);
+                    return v;
+                };
+                namespace ctx = layout::context;
+                const uint32_t P = ctx::matrices__proj;
+                struct {
+                    float p22, p23, p32, p33, near, range;
+                    uint32_t src, dst, width, height;
+                } np{f(P + 40), f(P + 44), f(P + 56), f(P + 60), f(ctx::depth_params__near), f(ctx::depth_params__far_minus_near),
+                     (uint32_t)depth_id_, (uint32_t)nld_img_, t_.width, t_.height};
+                pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
+                dev.vkCmdBindShadersEXT(cb, 1, &stage, &nld_shader_);
+                pool_.push(cb, &np, sizeof np);
+                vkCmdDispatch(cb, (t_.width + 7) / 8, (t_.height + 7) / 8, 1);
+            }
+            barrier(cb, nld_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            // (3: the cascades, one layer each, with the materials' depthshadow programs; no raster bias)
+            barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+            for (int i = 0; i < SunShadow::kCascades && !arena.full; i++) depth_pass(cascade_view_[i], SunShadow::kSize, SunShadow::kSize, 1.0f, 1, i);
+            barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            // (4: the mask, shadow_pre_pass_merge's fullscreen triangle onto white with blend MIN into R|G (shadows.md 4):
+            // c3 the main view, c4 the environment; c2 + 0x20 the linear depth, + 0x28 the half-size one (the SSAO
+            // upsample's depth test: the full-size one stands in), + 0x30 the cascades (compare), + 0x38 SSAO (white))
+            barrier(cb, mask_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            if (!arena.full) {
+                VkRenderingAttachmentInfo ma{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                ma.imageView = mask_view_, ma.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                ma.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, ma.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                ma.clearValue.color = {{1, 1, 1, 1}};
+                VkRenderingInfo mi{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                mi.renderArea = {{0, 0}, {t_.width, t_.height}};
+                mi.layerCount = 1, mi.colorAttachmentCount = 1, mi.pColorAttachments = &ma;
+                vkCmdBeginRendering(cb, &mi);
+                pool_.bind(cb);
+                fixed_state(cb, dev, t_.width, t_.height);
+                const VkBool32 on = VK_TRUE;
+                const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN,
+                                                 VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN};
+                const VkColorComponentFlags rg = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
+                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
+                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
+                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &rg);
+                UniformBlock b3, b4;
+                b3.name = "gsys_context", b4.name = "gsys_environment";
+                std::vector<uint8_t> c3(scene.block_size(b3), 0), c4(scene.block_size(b4), 0);
+                scene.block(b3, fc, DrawContext{}, c3);
+                scene.block(b4, fc, DrawContext{}, c4);
+                StageBinding mb[2];
+                mb[0].blocks.emplace_back(3, c3);
+                mb[1].blocks.emplace_back(3, c3), mb[1].blocks.emplace_back(4, c4);
+                mb[1].textures = {{0, Pool::handle(nld_id_, (uint32_t)nearest_sampler_)},
+                                  {1, Pool::handle(nld_id_, (uint32_t)nearest_sampler_)},
+                                  {2, Pool::handle(cascade_id_, (uint32_t)shadow_sampler_)},
+                                  {3, Pool::handle(neutral_id_[(int)Neutral::White], (uint32_t)clamp_sampler_)}};
+                VertexFetch none[16];
+                uint8_t push[kPushBytes] = {};
+                bind_banks(arena, zero.addr, pool_.window_table(), shadow_merge_, mb, push);
+                if (!arena.full) {
+                    vertex_input_and_program(cb, dev, shadow_merge_, none, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                    pool_.push(cb, push, kPushBytes);
+                    vkCmdDraw(cb, 3, 1, 0, 0);
+                }
+                vkCmdEndRendering(cb);
+            }
+            barrier(cb, mask_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            shadow_frame_ = true;
+        }
+        // (the colour pass; its depth cleared again (GUESS: the game's colour pass tests against the prepass's depth; the
+        // zoo's draws write their own))
+        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+        VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        ca.imageView = color_view_, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        std::memcpy(ca.clearValue.color.float32, t_.clear, sizeof t_.clear);
+        VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        da.imageView = depth_view_, da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        da.clearValue.depthStencil = {clear_depth, 0};
+        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        ri.renderArea = {{0, 0}, {t_.width, t_.height}};
+        ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
+        if (query_) vkCmdBeginQuery(cb, query_, 0, 0);
+        vkCmdBeginRendering(cb, &ri);
+        pool_.bind(cb);
+        fixed_state(cb, dev, t_.width, t_.height);
+        bool copied = false;
+        // (gsys_color_buffer: the opaque draws' colour at half size, before the first translucent draw or at the end)
+        auto copy_half = [&](bool resume) {
+            copied = true;
+            vkCmdEndRendering(cb);
+            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                    VK_ACCESS_2_TRANSFER_READ_BIT);
+            barrier(cb, half_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            VkImageBlit b{};
+            b.srcSubresource = b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            b.srcOffsets[1] = {(int32_t)t_.width, (int32_t)t_.height, 1};
+            b.dstOffsets[1] = {(int32_t)half_.width, (int32_t)half_.height, 1};
+            vkCmdBlitImage(cb, color_.image, VK_IMAGE_LAYOUT_GENERAL, half_.image, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);
+            barrier(cb, half_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            if (!resume) return;
+            ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+            vkCmdBeginRendering(cb, &ri);
+            pool_.bind(cb);
+            fixed_state(cb, dev, t_.width, t_.height);
+        };
+        for (const Item& it : items) {
+            if (arena.full) break;
+            if (it.d->translucent && !copied) copy_half(true);
+            if (!draw_one(it, *it.d, -1, true)) break;
         }
         if (!copied) copy_half(false);
         else vkCmdEndRendering(cb);
@@ -1314,6 +1546,36 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
     out.depth.assign(depth, depth + n);
     for (size_t i = 0; i < n; i++) out.covered_pixels += out.covered[i] = depth[i] != clear_depth_;
     return true;
+}
+
+bool Renderer::read_shadow(int which, PostImage& out, std::string& error) {
+    if (which < 0 || which > 1) return error = "read_shadow: no such target", false;
+    const Image& im = which == 0 ? mask_ : nld_;
+    Device& dev = *dev_;
+    Buffer buf;
+    if (!dev.make_buffer((VkDeviceSize)im.width * im.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))
+        return error = "read_shadow: the buffer", false;
+    const bool ok = dev.run([&](VkCommandBuffer cb) {
+        barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        VkBufferImageCopy c{};
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageExtent = {im.width, im.height, 1};
+        vkCmdCopyImageToBuffer(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, buf.buffer, 1, &c);
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        mb.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    if (ok) {
+        vmaInvalidateAllocation(dev.vma, buf.alloc, 0, VK_WHOLE_SIZE);
+        out.format = im.format, out.width = im.width, out.height = im.height;
+        out.bytes.assign(buf.map, buf.map + (size_t)im.width * im.height * 4);
+    }
+    dev.free_buffer(buf);
+    return ok || (error = "read_shadow: the submission failed", false);
 }
 
 bool Renderer::read_post(int which, PostImage& out, std::string& error) {

@@ -8,7 +8,7 @@ zoo_layouts = custom_target('layouts.h',
 
 # (the zoo's own shaders as SPIR-V headers, <name>_spv.h with the array <name>_spv)
 zoo_spv = []
-foreach name : ['tonemap']
+foreach name : ['tonemap', 'nld']
   zoo_spv += custom_target(name + '_spv.h',
     input: 'shaders' / name + '.comp',
     output: name + '_spv.h',
@@ -27,7 +27,7 @@ zoo_stamp = custom_target('translate_stamp.h',
 
 zoo_render_lib = static_library('hookshot_render', zoo_layouts, zoo_spv, zoo_stamp, files(
     'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'meshlet.cpp', 'sharcb.cpp', 'texstore.cpp',
-    'gpu.cpp', 'pool.cpp', 'translate.cpp', 'palette.cpp', 'scene_inputs.cpp', 'model.cpp', 'renderer.cpp', 'byml.cpp', 'bake.cpp'),
+    'gpu.cpp', 'pool.cpp', 'translate.cpp', 'palette.cpp', 'scene_inputs.cpp', 'model.cpp', 'renderer.cpp', 'byml.cpp', 'bake.cpp', 'shadows.cpp'),
   cpp_args: zoo_cpp_args + zoo_sys,
   include_directories: include_directories('.'),
   implicit_include_directories: false,

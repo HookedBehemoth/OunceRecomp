@@ -183,6 +183,20 @@ private:
     bool smaa_ready_ = false;
     bool load_smaa(Assets& assets, std::string& error);
     bool targets_fresh_ = true;
+    // (the sun's shadow, docs/graphics/shadows.md, when the scene gives one (SceneInputs::sun_shadow): the depth prepass
+    // into depth_ with the materials' zprepass programs; the linear depth nld_ (R32F, the stand-in shaders/nld.comp);
+    // the cascades cascade_ (1600x1600x3 D16, cleared 1.0) with their depthshadow programs; the mask mask_ (RGBA8, white,
+    // AglShader shadow_pre_pass_merge var 48, blend MIN into R|G), which the colour pass binds as gsys_shadow_prepass)
+    Image cascade_, nld_, mask_;
+    VkImageView cascade_view_[SunShadow::kCascades] = {}, mask_view_ = VK_NULL_HANDLE;
+    int cascade_id_ = -1, nld_img_ = -1, nld_id_ = -1, mask_id_ = -1, shadow_sampler_ = 0;
+    VkShaderEXT nld_shader_ = VK_NULL_HANDLE;
+    Program shadow_merge_;
+    bool shadow_frame_ = false;   // (while recording: the mask is drawn, the colour pass binds it)
+
+public:
+    /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), read back
+    bool read_shadow(int which, PostImage& out, std::string& error);
 };
 
 }  // namespace hr

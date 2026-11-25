@@ -1,0 +1,50 @@
+// The sun's shadow (docs/graphics/shadows.md): what the cascades and the mask pass read, computed as the game does from
+// the main camera (view, projection, near, far, focus distance) and the sun's travel direction (env m5): the split
+// distances (sun_shadow_split_update), the cascade ranges, the light basis and the projections (cascade 0 orthographic,
+// 1-2 LiSPSM), section 3. The Sage Room capture's matrices are kept only as a cross-check (shadow_check_capture).
+#pragma once
+
+#include <cstdint>
+
+namespace hr {
+
+struct SunShadow {
+    static constexpr int kCascades = 3;
+    static constexpr uint32_t kSize = 1600;   // (1600x1600x3 D16: pass_sun_shadow_quality_init, docked)
+    float light_view[12] = {};                // (world -> light, 3x4 rows: a rotation, no translation; every cascade's)
+    float proj[kCascades][16] = {};           // (4x4 rows, clip z -w..w)
+    float view_proj[kCascades][16] = {};      // (proj x light_view)
+    float tex_from_view[kCascades][16] = {};  // (T x view_proj x inverse(main view): c3 m7 / m25, view space -> shadow texture)
+    float splits[4] = {};                     // (c3 m8 / m25 +0x110: view distance where cascade i ends, s1..s3; the 4th FLT_MAX)
+    float range[kCascades][2] = {};           // (each cascade's [near, far] view distances, margins included)
+    // (the environment's shadow words (shadows.md 4): c6 0x410 the cascade blend margins, 0x420 the far fade {1/len,
+    // start/len}, 0x428 the normal offset's distance scale, 0x700 {OffsetLightV, OffsetLight, PowNL}; the same in both
+    // captures, their source not traced)
+    float margin[4] = {}, fade[2] = {}, offset_scale = 0, offset_light[3] = {};
+    // (c6 0x4cc: the weight the Model programs give their shadow term, lit = lerp(1, ao x shadow, w) (C: the rock FS
+    // d6c27ce7433e3f36); 0 turns it off. Captured 1.0; its writer is not found: blocks-environment.md lists 0x4cc among
+    // the slot-12 volume's weights, 0x4c0..0x4c8 being CausticsIntensity)
+    float strength = 0;
+};
+
+/// The main camera as the shadow setup reads it
+struct ShadowCamera {
+    float view[12] = {};   // (world -> view, 3x4 rows)
+    float proj[16] = {};   // (4x4 rows; proj[0][0], proj[1][1] give the frustum's slopes)
+    float near = 0.1f, far = 1000.0f;
+    float focus = 10.0f;   // (the eye -> look-at distance: the per-view entry +0, default 10)
+};
+
+/// The light basis (shadows.md 3, C): z = -travel (towards the light), y = the camera's forward (-row 2 of the main view)
+/// projected off z, x = y x z; rows x, y, z, no translation
+void sun_light_basis(const float main_view[12], const float travel[3], float out[12]);
+
+/// The whole setup (shadows.md 3, C): splits, ranges, basis, projections, the composed matrices and the environment words
+void sun_shadow_setup(const ShadowCamera& cam, const float travel[3], SunShadow& out);
+
+/// A cross-check against the Sage Room capture (block_layouts.json sun_shadow.captured.sage_room): the largest error of
+/// the light view, the splits and each cascade's projection (the script's tolerances: 2e-5, 1e-3, 8e-3), for a setup
+/// made with that capture's camera
+void shadow_check_capture(const SunShadow& s, float& view_err, float& split_err, float proj_err[SunShadow::kCascades]);
+
+}  // namespace hr

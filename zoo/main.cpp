@@ -58,10 +58,13 @@ bool g_smaa = true;
 // (--dump-depth, scene mode: the frame's depth as <out>/scene_<name>_depth.f32 (width x height float32, rows from the top
 // as presented): work/handover/tools/game_only_mask.py compares it with the capture's depth)
 bool g_dump_depth = false;
+// (--no-shadows, scene mode: the sun's shadow passes (docs/graphics/shadows.md: depth prepass, cascades, mask) not run;
+// gsys_shadow_prepass reads the neutral white, as before slice 16)
+bool g_shadows = true;
 
 bool write_post(hr::Renderer& r, int which, const std::string& path, std::string& error) {
     hr::PostImage im;
-    if (!r.read_post(which, im, error)) return false;
+    if (which >= 100 ? !r.read_shadow(which - 100, im, error) : !r.read_post(which, im, error)) return false;   // (100+: read_shadow's)
     std::vector<uint8_t> h(96, 0);
     std::memcpy(h.data(), "HSTEX1", 6);
     const uint32_t w[14] = {(uint32_t)im.format, 0, (uint32_t)VK_IMAGE_TYPE_2D, im.width, im.height, 1, 1, 1, 0, 0, 0, 1, 0, 0};
@@ -215,7 +218,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -762,6 +765,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         if (!m) {
             m = std::make_unique<hr::GpuModel>();
             m->flat_normals = flat_normals, m->no_xlu = no_xlu, m->skip_shapes = skip_shapes;
+            if (scene.shadows) m->depth_slots = {hr::SLOT_ZPREPASS, hr::SLOT_DEPTHSHADOW};   // (the prepass's, the cascades')
             hr::LoadStats ls;
             if (!m->load(dev, renderer.pool(), renderer.programs(), assets, p.model, slot, ls, error))
                 return std::fprintf(stderr, "zoo: %s: %s\n", p.model.c_str(), error.c_str()), 1;
@@ -823,6 +827,10 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         static const char* const kPost[9] = {"scene", "mask", "level1", "level2", "level3", "level4", "smaa_edges", "smaa_weights", "smaa_out"};
         for (int k = 0; k < (g_smaa ? 9 : 6); k++)
             if (!write_post(renderer, k, outdir + "/bloom/" + kPost[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+        if (scene.shadows)   // (the sun's shadow mask (RGBA8) and the linear depth (R32F))
+            for (int k = 0; k < 2; k++)
+                if (!write_post(renderer, 100 + k, outdir + "/bloom/" + (k ? "nld" : "shadow_mask") + ".bin", error))
+                    return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
     }
     std::string verdict;
     const std::string gpath = goldens + "/scene_" + name + ".png";
@@ -887,6 +895,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-bake") g_bake = false;
         else if (a == "--no-dof") g_dof = false;
         else if (a == "--no-smaa") g_smaa = false;
+        else if (a == "--no-shadows") g_shadows = false;
         else if (a == "--dump-depth") g_dump_depth = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {
@@ -996,6 +1005,14 @@ int main(int argc, char** argv) {
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
     if (!scene_name.empty()) {
         scene.captured_camera = true, scene.captured_env = captured_env;
+        if (g_shadows) {   // (the sun's shadow, computed as the game does (shadows.h); checked against the capture's matrices)
+            scene.prepare_shadow((float)target.width / (float)target.height);
+            float ve = 0, se = 0, pe[hr::SunShadow::kCascades] = {};
+            hr::shadow_check_capture(scene.shadow, ve, se, pe);
+            std::printf("zoo: sun shadow: focus %.4f, splits %.4f %.4f %.4f; vs the capture: view %.2g, splits %.2g, projections %.2g %.2g %.2g "
+                        "(the fit script's tolerances 2e-5 / 1e-3 / 8e-3)\n",
+                        scene.shadow_focus, scene.shadow.splits[0], scene.shadow.splits[1], scene.shadow.splits[2], ve, se, pe[0], pe[1], pe[2]);
+        }
         // (the substitution tests: the capture's system textures, c4 and c5 members in place of the zoo's)
         zoo::CapturedTextures systex;
         if (!captured_systex.empty()) {

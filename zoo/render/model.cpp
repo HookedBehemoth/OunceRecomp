@@ -448,220 +448,236 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         const Bfsha* arc = assets.archive(mat.assign->archive, error);
         st.archive_ms += ms_since(t0);
         if (!arc) { skip("no shader archive: " + mat.assign->archive); continue; }
-        Selection sel;
-        if (!select_program(*arc, mat, sh.skin_count, slot, sel, sh.encoded)) { skip("no program for the slot"); continue; }
-        Draw d;
-        d.shape = si, d.model = sel.model, d.program = sel.programs[0];
-        d.label = sh.name + "__" + mat.name;
-        d.material_index = sh.material;
-        d.info = sel.model->program(d.program);
-        if (sel.model->columns != std::vector<int>{0, 1}) { skip("not a vertex + fragment shading model"); continue; }
+        // (a draw of the shape for a pass slot: the main one (primary: it also gives the model's box and sample points),
+        // or a depth pass's (depth_slots); false: not drawable for that slot, why noted (counted as a skip if primary))
+        auto build = [&](int use_slot, bool primary, Draw& d) -> bool {
+            const auto fail = [&](const std::string& why) {
+                if (primary) skip(why);
+                else st.notes.push_back("shape " + sh.name + ": depth slot " + std::to_string(use_slot) + ": " + why);
+                return false;
+            };
+            Selection sel;
+            if (!select_program(*arc, mat, sh.skin_count, use_slot, sel, sh.encoded)) return fail("no program for the slot");
+            d.shape = si, d.model = sel.model, d.program = sel.programs[0];
+            d.label = sh.name + "__" + mat.name;
+            d.material_index = sh.material;
+            d.info = sel.model->program(d.program);
+            if (sel.model->columns != std::vector<int>{0, 1}) return fail("not a vertex + fragment shading model");
 
-        // (the program: translated once a run)
-        {
-            t0 = clk::now();
-            bool fresh = false;
-            std::string why;
-            d.prog = programs.get(dev, pool, *d.model, d.program, fresh, why);
-            st.translate_ms += ms_since(t0);
-            (fresh ? st.programs : st.programs_cached)++;
-            if (!d.prog) {
-                skip("program not drawable: " + std::to_string(d.program) + " " + why);
-                continue;
+            // (the program: translated once a run)
+            {
+                t0 = clk::now();
+                bool fresh = false;
+                std::string why;
+                d.prog = programs.get(dev, pool, *d.model, d.program, fresh, why);
+                st.translate_ms += ms_since(t0);
+                (fresh ? st.programs : st.programs_cached)++;
+                if (!d.prog) return fail("program not drawable: " + std::to_string(d.program) + " " + why);
             }
-        }
 
-        // (vertex fetch: per shader attribute, its location, the vertex attribute the material assigns to it)
-        const VertexBuffer& vb = sh.encoded ? decoded[si].vb : m.vertex_buffers.at(sh.vertex_buffer);
-        std::string bad_format;
-        for (const auto& [aname, loc] : d.model->attributes) {
-            if (loc >= 16) continue;
-            auto it = mat.attrib_assign.find(aname);
-            if (it == mat.attrib_assign.end()) continue;
-            for (const VertexAttr& va : vb.attrs) {
-                if (va.name != it->second || va.buffer >= vb.bufs.size()) continue;
-                VertexFetch& f = d.fetch[loc];
-                if (!fetch_of(va.type, va.variant, f.format, f.code)) {
-                    char fb[48];
-                    std::snprintf(fb, sizeof fb, " (type %#x variant %#x)", va.type, va.variant);
-                    bad_format = "vertex format not taken: " + va.name + fb;
-                    break;
-                }
-                f.present = true, f.binding = va.buffer, f.offset = va.offset;
-                f.stride = vb.bufs[va.buffer].stride, f.data_off = vb.bufs[va.buffer].data_off;
-            }
-        }
-        if (!bad_format.empty()) { skip(bad_format); continue; }
-        // (the geometry inside the file: the device has no robust buffer access, so an index or a vertex fetch past the
-        // model buffer is an unchecked read that can fault the GPU; the box and _u0 loops below read vertex_count vertices)
-        {
-            const std::vector<uint8_t>& file = bytes_;
-            const uint32_t isz = mesh.index_format == 1 ? 2 : 4;
-            std::string bad;
-            if (mesh.index_off > file.size() || (uint64_t)mesh.index_count * isz > file.size() - mesh.index_off) {
-                bad = "indices past the file";
-            } else {
-                uint32_t top = 0;
-                for (uint32_t k = 0; k < mesh.index_count; k++) {
-                    uint32_t i = 0;
-                    std::memcpy(&i, file.data() + mesh.index_off + (uint64_t)k * isz, isz);
-                    top = std::max(top, i);
-                }
-                const uint64_t verts = std::max<uint64_t>(mesh.index_count ? (uint64_t)top + mesh.first_vertex + 1 : 0, vb.vertex_count);
-                for (const VertexFetch& f : d.fetch) {
-                    if (!f.present || !verts) continue;
-                    const uint32_t width = f.code >> 4 & 3, n = (f.code >> 6) + 1;
-                    const uint64_t end = f.data_off + (verts - 1) * f.stride + f.offset + (width == 3 ? 4 : (1u << width) * n);
-                    if (end > file.size()) bad = "vertices past the file";
+            // (vertex fetch: per shader attribute, its location, the vertex attribute the material assigns to it)
+            const VertexBuffer& vb = sh.encoded ? decoded[si].vb : m.vertex_buffers.at(sh.vertex_buffer);
+            std::string bad_format;
+            for (const auto& [aname, loc] : d.model->attributes) {
+                if (loc >= 16) continue;
+                auto it = mat.attrib_assign.find(aname);
+                if (it == mat.attrib_assign.end()) continue;
+                for (const VertexAttr& va : vb.attrs) {
+                    if (va.name != it->second || va.buffer >= vb.bufs.size()) continue;
+                    VertexFetch& f = d.fetch[loc];
+                    if (!fetch_of(va.type, va.variant, f.format, f.code)) {
+                        char fb[48];
+                        std::snprintf(fb, sizeof fb, " (type %#x variant %#x)", va.type, va.variant);
+                        bad_format = "vertex format not taken: " + va.name + fb;
+                        break;
+                    }
+                    f.present = true, f.binding = va.buffer, f.offset = va.offset;
+                    f.stride = vb.bufs[va.buffer].stride, f.data_off = vb.bufs[va.buffer].data_off;
                 }
             }
-            if (!bad.empty()) { skip("geometry out of range: " + bad); continue; }
-        }
-        // (a shape with no skin weights is placed by its bone's world matrix (I, blocks-camera.md); a skinned one by the
-        // palette, which the vertex stage reads)
-        const M34 shape_world = !sh.skin_count && sh.bone < bone_world.size() ? bone_world[sh.bone] : kIdentity;
-        std::memcpy(d.world, shape_world.data(), sizeof d.world);
-        // (the box: positions through the shape's world matrix; a rigid skin's (one weight) through its palette entry,
-        // its first index _i0 at location 6)
-        const VertexFetch& i0 = d.fetch[6];
-        float shape_lo[3] = {}, shape_hi[3] = {};
-        if (const VertexFetch& p0 = d.fetch[0]; p0.present)   // (location 0 is _p0, the position)
-            for (uint32_t v = 0; v < vb.vertex_count; v++) {
-                const uint8_t* at = bytes_.data() + p0.data_off + (uint64_t)v * p0.stride + p0.offset;
-                float local[3], pos[3];
-                if (!position_of(at, p0, local)) break;
-                const float* place = shape_world.data();
-                if (sh.skin_count == 1 && i0.present) {
-                    const uint8_t* ip = bytes_.data() + i0.data_off + (uint64_t)v * i0.stride + i0.offset;
-                    const uint32_t idx = (i0.code >> 4 & 3) == 0 ? ip[0] : (uint32_t)ip[0] | ip[1] << 8;
-                    if (12 * (idx + 1) <= palette.size()) place = palette.data() + 12 * idx;
+            if (!bad_format.empty()) return fail(bad_format);
+            // (the geometry inside the file: the device has no robust buffer access, so an index or a vertex fetch past the
+            // model buffer is an unchecked read that can fault the GPU; the box and _u0 loops below read vertex_count vertices)
+            {
+                const std::vector<uint8_t>& file = bytes_;
+                const uint32_t isz = mesh.index_format == 1 ? 2 : 4;
+                std::string bad;
+                if (mesh.index_off > file.size() || (uint64_t)mesh.index_count * isz > file.size() - mesh.index_off) {
+                    bad = "indices past the file";
+                } else {
+                    uint32_t top = 0;
+                    for (uint32_t k = 0; k < mesh.index_count; k++) {
+                        uint32_t i = 0;
+                        std::memcpy(&i, file.data() + mesh.index_off + (uint64_t)k * isz, isz);
+                        top = std::max(top, i);
+                    }
+                    const uint64_t verts = std::max<uint64_t>(mesh.index_count ? (uint64_t)top + mesh.first_vertex + 1 : 0, vb.vertex_count);
+                    for (const VertexFetch& f : d.fetch) {
+                        if (!f.present || !verts) continue;
+                        const uint32_t width = f.code >> 4 & 3, n = (f.code >> 6) + 1;
+                        const uint64_t end = f.data_off + (verts - 1) * f.stride + f.offset + (width == 3 ? 4 : (1u << width) * n);
+                        if (end > file.size()) bad = "vertices past the file";
+                    }
                 }
-                apply(place, local, pos);
-                if (v % std::max(1u, vb.vertex_count / 1024) == 0) points.insert(points.end(), pos, pos + 3);
-                for (int k = 0; k < 3; k++) {
-                    shape_lo[k] = v ? std::min(shape_lo[k], pos[k]) : pos[k], shape_hi[k] = v ? std::max(shape_hi[k], pos[k]) : pos[k];
-                    box_lo[k] = have_box ? std::min(box_lo[k], pos[k]) : pos[k];
-                    box_hi[k] = have_box ? std::max(box_hi[k], pos[k]) : pos[k];
-                }
-                have_box = true;
+                if (!bad.empty()) return fail("geometry out of range: " + bad);
             }
-        d.index_off = mesh.index_off, d.index_count = mesh.index_count, d.first_vertex = mesh.first_vertex;
-        d.index_type = mesh.index_format == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
+            // (a shape with no skin weights is placed by its bone's world matrix (I, blocks-camera.md); a skinned one by the
+            // palette, which the vertex stage reads)
+            const M34 shape_world = !sh.skin_count && sh.bone < bone_world.size() ? bone_world[sh.bone] : kIdentity;
+            std::memcpy(d.world, shape_world.data(), sizeof d.world);
+            // (the box: positions through the shape's world matrix; a rigid skin's (one weight) through its palette entry,
+            // its first index _i0 at location 6)
+            const VertexFetch& i0 = d.fetch[6];
+            float shape_lo[3] = {}, shape_hi[3] = {};
+            if (const VertexFetch& p0 = d.fetch[0]; primary && p0.present)   // (location 0 is _p0, the position)
+                for (uint32_t v = 0; v < vb.vertex_count; v++) {
+                    const uint8_t* at = bytes_.data() + p0.data_off + (uint64_t)v * p0.stride + p0.offset;
+                    float local[3], pos[3];
+                    if (!position_of(at, p0, local)) break;
+                    const float* place = shape_world.data();
+                    if (sh.skin_count == 1 && i0.present) {
+                        const uint8_t* ip = bytes_.data() + i0.data_off + (uint64_t)v * i0.stride + i0.offset;
+                        const uint32_t idx = (i0.code >> 4 & 3) == 0 ? ip[0] : (uint32_t)ip[0] | ip[1] << 8;
+                        if (12 * (idx + 1) <= palette.size()) place = palette.data() + 12 * idx;
+                    }
+                    apply(place, local, pos);
+                    if (v % std::max(1u, vb.vertex_count / 1024) == 0) points.insert(points.end(), pos, pos + 3);
+                    for (int k = 0; k < 3; k++) {
+                        shape_lo[k] = v ? std::min(shape_lo[k], pos[k]) : pos[k], shape_hi[k] = v ? std::max(shape_hi[k], pos[k]) : pos[k];
+                        box_lo[k] = have_box ? std::min(box_lo[k], pos[k]) : pos[k];
+                        box_hi[k] = have_box ? std::max(box_hi[k], pos[k]) : pos[k];
+                    }
+                    have_box = true;
+                }
+            d.index_off = mesh.index_off, d.index_count = mesh.index_count, d.first_vertex = mesh.first_vertex;
+            d.index_type = mesh.index_format == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
 
-        // (the material block, by the shading model's reflection)
-        if (const int bi = d.model->block_index("gsys_material"); bi >= 0) d.material = material_block(d.model->blocks[bi], mat);
+            // (the material block, by the shading model's reflection)
+            if (const int bi = d.model->block_index("gsys_material"); bi >= 0) d.material = material_block(d.model->blocks[bi], mat);
 
-        // (diagnostics: _u0's range as decoded, and through ns_tex_mtx0 as the material block holds it)
-        if (const VertexFetch& u0 = d.fetch[8]; u0.present && vb.vertex_count) {
-            float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f}, tlo[2] = {1e30f, 1e30f}, thi[2] = {-1e30f, -1e30f};
-            float mtx[6] = {1, 0, 0, 1, 0, 0};
-            if (const int bi = d.model->block_index("gsys_material"); bi >= 0)
-                for (const BlockMember& bm : d.model->blocks[bi].members)
-                    if (bm.name == "ns_tex_mtx0" && bm.offset >= 0 && (size_t)bm.offset + 24 <= d.material.size())
-                        std::memcpy(mtx, d.material.data() + bm.offset, 24);
-            bool ok = true;
-            for (uint32_t v = 0; v < vb.vertex_count && ok; v++) {
-                const uint8_t* at = bytes_.data() + u0.data_off + (uint64_t)v * u0.stride + u0.offset;
-                float uv[2];
-                ok = uv_of(at, u0, uv);
-                const float t[2] = {mtx[0] * uv[0] + mtx[2] * uv[1] + mtx[4], mtx[1] * uv[0] + mtx[3] * uv[1] + mtx[5]};
-                for (int k = 0; k < 2; k++)
-                    lo[k] = std::min(lo[k], uv[k]), hi[k] = std::max(hi[k], uv[k]), tlo[k] = std::min(tlo[k], t[k]), thi[k] = std::max(thi[k], t[k]);
-            }
-            char line[200];
-            if (ok)
-                std::snprintf(line, sizeof line, "shape %s: _u0 u %.3f..%.3f v %.3f..%.3f; through ns_tex_mtx0 u %.3f..%.3f v %.3f..%.3f", sh.name.c_str(),
-                              lo[0], hi[0], lo[1], hi[1], tlo[0], thi[0], tlo[1], thi[1]);
-            else
-                std::snprintf(line, sizeof line, "shape %s: _u0 in a format the diagnostic does not decode", sh.name.c_str());
-            st.notes.push_back(line);
-        }
-        // (textures: a material sampler's through the material's assign; a system one's from the scene)
-        t0 = clk::now();
-        d.sampler_image.assign(d.model->samplers.size(), -1);
-        d.sampler_neutral.assign(d.model->samplers.size(), -1);
-        d.sampler_id.assign(d.model->samplers.size(), 0);
-        d.sampler_desc.assign(d.model->samplers.size(), std::string());
-        for (size_t s = 0; s < d.model->samplers.size(); s++) {
-            bool used = false;
-            for (int32_t l : d.info.samplers[s]) used |= l >= 0;
-            if (!used) continue;
-            const std::string& sname = d.model->samplers[s];
-            auto it = mat.sampler_assign.find(sname);
-            if (it == mat.sampler_assign.end()) {
-                d.sampler_neutral[s] = 0;   // (a system sampler: SceneInputs::system_texture at the draw)
-                continue;
-            }
-            if (flat_normals && sname.rfind("_n", 0) == 0) {
-                d.sampler_neutral[s] = 1 + (int)Neutral::FlatNormal;
-                continue;
-            }
-            int idx = -1;
-            for (size_t k = 0; k < mat.samplers.size(); k++)
-                if (mat.samplers[k] == it->second) idx = (int)k;
-            if (idx < 0 || (size_t)idx >= mat.textures.size()) {
-                skip("sampler with no texture: " + sname);
-                continue;
-            }
-            d.sampler_image[s] = texture(assets, mat.textures[idx], st);
-            // (a texture the zoo has not got: the engine's Gray2D, which a name in neither Tex nor UnifyTex most likely
-            // resolves to (I, texture-fallback.md 2); also for one the zoo could not upload)
-            if (d.sampler_image[s] < 0) d.sampler_neutral[s] = 1 + (int)Neutral::Gray;
-            if ((size_t)idx < mat.sampler_recs.size()) {
-                const VkSamplerCreateInfo sci = sampler_of(mat.sampler_recs[idx], dev);
-                d.sampler_id[s] = std::max(0, pool.add_sampler(sci));
-                static const char* const kWrap[] = {"repeat", "mirror", "clamp", "border", "mirror-clamp"};
+            // (diagnostics: _u0's range as decoded, and through ns_tex_mtx0 as the material block holds it)
+            if (const VertexFetch& u0 = d.fetch[8]; primary && u0.present && vb.vertex_count) {
+                float lo[2] = {1e30f, 1e30f}, hi[2] = {-1e30f, -1e30f}, tlo[2] = {1e30f, 1e30f}, thi[2] = {-1e30f, -1e30f};
+                float mtx[6] = {1, 0, 0, 1, 0, 0};
+                if (const int bi = d.model->block_index("gsys_material"); bi >= 0)
+                    for (const BlockMember& bm : d.model->blocks[bi].members)
+                        if (bm.name == "ns_tex_mtx0" && bm.offset >= 0 && (size_t)bm.offset + 24 <= d.material.size())
+                            std::memcpy(mtx, d.material.data() + bm.offset, 24);
+                bool ok = true;
+                for (uint32_t v = 0; v < vb.vertex_count && ok; v++) {
+                    const uint8_t* at = bytes_.data() + u0.data_off + (uint64_t)v * u0.stride + u0.offset;
+                    float uv[2];
+                    ok = uv_of(at, u0, uv);
+                    const float t[2] = {mtx[0] * uv[0] + mtx[2] * uv[1] + mtx[4], mtx[1] * uv[0] + mtx[3] * uv[1] + mtx[5]};
+                    for (int k = 0; k < 2; k++)
+                        lo[k] = std::min(lo[k], uv[k]), hi[k] = std::max(hi[k], uv[k]), tlo[k] = std::min(tlo[k], t[k]), thi[k] = std::max(thi[k], t[k]);
+                }
                 char line[200];
-                std::snprintf(line, sizeof line, "sampler %s (%s): wrap %s/%s/%s, filter %#x, lod %.0f..%.0f bias %.1f, aniso %u", sname.c_str(),
-                              mat.textures[idx].c_str(), kWrap[sci.addressModeU], kWrap[sci.addressModeV], kWrap[sci.addressModeW],
-                              mat.sampler_recs[idx].filter, sci.minLod, sci.maxLod, sci.mipLodBias, mat.sampler_recs[idx].max_aniso);
+                if (ok)
+                    std::snprintf(line, sizeof line, "shape %s: _u0 u %.3f..%.3f v %.3f..%.3f; through ns_tex_mtx0 u %.3f..%.3f v %.3f..%.3f", sh.name.c_str(),
+                                  lo[0], hi[0], lo[1], hi[1], tlo[0], thi[0], tlo[1], thi[1]);
+                else
+                    std::snprintf(line, sizeof line, "shape %s: _u0 in a format the diagnostic does not decode", sh.name.c_str());
                 st.notes.push_back(line);
-                std::string tdesc = "-";
-                for (const Tex& t : textures_)
-                    if (t.name == mat.textures[idx]) tdesc = t.desc.empty() ? "missing" : t.desc;
-                std::snprintf(line, sizeof line, "%s %s wrap %u/%u/%u mag %u min %u mip %u lod %.2f..%.2f bias %.2f aniso %u", mat.textures[idx].c_str(),
-                              tdesc.c_str(), (unsigned)sci.addressModeU, (unsigned)sci.addressModeV, (unsigned)sci.addressModeW, (unsigned)sci.magFilter,
-                              (unsigned)sci.minFilter, (unsigned)sci.mipmapMode, sci.minLod, sci.maxLod, sci.mipLodBias,
-                              (unsigned)(sci.anisotropyEnable ? sci.maxAnisotropy : 1));
-                d.sampler_desc[s] = line;
             }
-        }
-        st.textures_ms += ms_since(t0);
+            // (textures: a material sampler's through the material's assign; a system one's from the scene)
+            t0 = clk::now();
+            d.sampler_image.assign(d.model->samplers.size(), -1);
+            d.sampler_neutral.assign(d.model->samplers.size(), -1);
+            d.sampler_id.assign(d.model->samplers.size(), 0);
+            d.sampler_desc.assign(d.model->samplers.size(), std::string());
+            for (size_t s = 0; s < d.model->samplers.size(); s++) {
+                bool used = false;
+                for (int32_t l : d.info.samplers[s]) used |= l >= 0;
+                if (!used) continue;
+                const std::string& sname = d.model->samplers[s];
+                auto it = mat.sampler_assign.find(sname);
+                if (it == mat.sampler_assign.end()) {
+                    d.sampler_neutral[s] = 0;   // (a system sampler: SceneInputs::system_texture at the draw)
+                    continue;
+                }
+                if (flat_normals && sname.rfind("_n", 0) == 0) {
+                    d.sampler_neutral[s] = 1 + (int)Neutral::FlatNormal;
+                    continue;
+                }
+                int idx = -1;
+                for (size_t k = 0; k < mat.samplers.size(); k++)
+                    if (mat.samplers[k] == it->second) idx = (int)k;
+                if (idx < 0 || (size_t)idx >= mat.textures.size()) {
+                    fail("sampler with no texture: " + sname);
+                    continue;
+                }
+                d.sampler_image[s] = texture(assets, mat.textures[idx], st);
+                // (a texture the zoo has not got: the engine's Gray2D, which a name in neither Tex nor UnifyTex most likely
+                // resolves to (I, texture-fallback.md 2); also for one the zoo could not upload)
+                if (d.sampler_image[s] < 0) d.sampler_neutral[s] = 1 + (int)Neutral::Gray;
+                if ((size_t)idx < mat.sampler_recs.size()) {
+                    const VkSamplerCreateInfo sci = sampler_of(mat.sampler_recs[idx], dev);
+                    d.sampler_id[s] = std::max(0, pool.add_sampler(sci));
+                    static const char* const kWrap[] = {"repeat", "mirror", "clamp", "border", "mirror-clamp"};
+                    char line[200];
+                    std::snprintf(line, sizeof line, "sampler %s (%s): wrap %s/%s/%s, filter %#x, lod %.0f..%.0f bias %.1f, aniso %u", sname.c_str(),
+                                  mat.textures[idx].c_str(), kWrap[sci.addressModeU], kWrap[sci.addressModeV], kWrap[sci.addressModeW],
+                                  mat.sampler_recs[idx].filter, sci.minLod, sci.maxLod, sci.mipLodBias, mat.sampler_recs[idx].max_aniso);
+                    st.notes.push_back(line);
+                    std::string tdesc = "-";
+                    for (const Tex& t : textures_)
+                        if (t.name == mat.textures[idx]) tdesc = t.desc.empty() ? "missing" : t.desc;
+                    std::snprintf(line, sizeof line, "%s %s wrap %u/%u/%u mag %u min %u mip %u lod %.2f..%.2f bias %.2f aniso %u", mat.textures[idx].c_str(),
+                                  tdesc.c_str(), (unsigned)sci.addressModeU, (unsigned)sci.addressModeV, (unsigned)sci.addressModeW, (unsigned)sci.magFilter,
+                                  (unsigned)sci.minFilter, (unsigned)sci.mipmapMode, sci.minLod, sci.maxLod, sci.mipLodBias,
+                                  (unsigned)(sci.anisotropyEnable ? sci.maxAnisotropy : 1));
+                    d.sampler_desc[s] = line;
+                }
+            }
+            st.textures_ms += ms_since(t0);
 
-        // (fixed-function state from the render infos, as model_render_state_from_render_info parses them)
-        const std::string face = mat.info_string("gsys_render_state_display_face");
-        d.cull = face == "both" ? VK_CULL_MODE_NONE : face == "back" ? VK_CULL_MODE_FRONT_BIT : face == "none" ? VK_CULL_MODE_FRONT_AND_BACK
-                                                                                                          : VK_CULL_MODE_BACK_BIT;
-        d.depth_test = mat.info_string("gsys_depth_test_enable") != "false";
-        d.depth_write = mat.info_string("gsys_depth_test_write") != "false";
-        d.depth_op = compare_of(mat.info_string("gsys_depth_test_func"));
-        // (translucent: the blend from the render infos, gsys_color_blend_*; blend mode "none" draws unblended)
-        d.translucent = mat.info_string("gsys_render_state_mode") == "translucent";
-        if (d.translucent && mat.info_string("gsys_render_state_blend_mode") != "none") {
-            d.blend = VK_TRUE;
-            d.blend_eq = {blend_factor(mat.info_string("gsys_color_blend_rgb_src_func"), VK_BLEND_FACTOR_SRC_ALPHA),
-                          blend_factor(mat.info_string("gsys_color_blend_rgb_dst_func"), VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA),
-                          blend_op(mat.info_string("gsys_color_blend_rgb_op")),
-                          blend_factor(mat.info_string("gsys_color_blend_alpha_src_func"), VK_BLEND_FACTOR_ONE),
-                          blend_factor(mat.info_string("gsys_color_blend_alpha_dst_func"), VK_BLEND_FACTOR_ZERO),
-                          blend_op(mat.info_string("gsys_color_blend_alpha_op"))};
-        }
-        if (have_box)
-            for (int k = 0; k < 3; k++) d.center[k] = (shape_lo[k] + shape_hi[k]) / 2;
-        if (d.translucent) {
-            char tl[256];
-            std::snprintf(tl, sizeof tl, "shape %s: translucent, blend %s (%s %s %s / %s %s %s), depth test %d write %d func %s", sh.name.c_str(),
-                          mat.info_string("gsys_render_state_blend_mode").c_str(), mat.info_string("gsys_color_blend_rgb_src_func").c_str(),
-                          mat.info_string("gsys_color_blend_rgb_op").c_str(), mat.info_string("gsys_color_blend_rgb_dst_func").c_str(),
-                          mat.info_string("gsys_color_blend_alpha_src_func").c_str(), mat.info_string("gsys_color_blend_alpha_op").c_str(),
-                          mat.info_string("gsys_color_blend_alpha_dst_func").c_str(), d.depth_test, d.depth_write,
-                          mat.info_string("gsys_depth_test_func").c_str());
-            st.notes.push_back(tl);
-        }
-        char line[160];
-        std::snprintf(line, sizeof line, "shape %s: %s program %u, stages %016llx / %016llx", sh.name.c_str(), d.model->name.c_str(), d.program,
-                      (unsigned long long)d.prog->vs.key, (unsigned long long)d.prog->fs.key);
-        st.notes.push_back(line);
+            // (fixed-function state from the render infos, as model_render_state_from_render_info parses them)
+            const std::string face = mat.info_string("gsys_render_state_display_face");
+            d.cull = face == "both" ? VK_CULL_MODE_NONE : face == "back" ? VK_CULL_MODE_FRONT_BIT : face == "none" ? VK_CULL_MODE_FRONT_AND_BACK
+                                                                                                              : VK_CULL_MODE_BACK_BIT;
+            d.depth_test = mat.info_string("gsys_depth_test_enable") != "false";
+            d.depth_write = mat.info_string("gsys_depth_test_write") != "false";
+            d.depth_op = compare_of(mat.info_string("gsys_depth_test_func"));
+            // (translucent: the blend from the render infos, gsys_color_blend_*; blend mode "none" draws unblended)
+            d.translucent = mat.info_string("gsys_render_state_mode") == "translucent";
+            if (d.translucent && mat.info_string("gsys_render_state_blend_mode") != "none") {
+                d.blend = VK_TRUE;
+                d.blend_eq = {blend_factor(mat.info_string("gsys_color_blend_rgb_src_func"), VK_BLEND_FACTOR_SRC_ALPHA),
+                              blend_factor(mat.info_string("gsys_color_blend_rgb_dst_func"), VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA),
+                              blend_op(mat.info_string("gsys_color_blend_rgb_op")),
+                              blend_factor(mat.info_string("gsys_color_blend_alpha_src_func"), VK_BLEND_FACTOR_ONE),
+                              blend_factor(mat.info_string("gsys_color_blend_alpha_dst_func"), VK_BLEND_FACTOR_ZERO),
+                              blend_op(mat.info_string("gsys_color_blend_alpha_op"))};
+            }
+            if (have_box)
+                for (int k = 0; k < 3; k++) d.center[k] = (shape_lo[k] + shape_hi[k]) / 2;
+            if (d.translucent) {
+                char tl[256];
+                std::snprintf(tl, sizeof tl, "shape %s: translucent, blend %s (%s %s %s / %s %s %s), depth test %d write %d func %s", sh.name.c_str(),
+                              mat.info_string("gsys_render_state_blend_mode").c_str(), mat.info_string("gsys_color_blend_rgb_src_func").c_str(),
+                              mat.info_string("gsys_color_blend_rgb_op").c_str(), mat.info_string("gsys_color_blend_rgb_dst_func").c_str(),
+                              mat.info_string("gsys_color_blend_alpha_src_func").c_str(), mat.info_string("gsys_color_blend_alpha_op").c_str(),
+                              mat.info_string("gsys_color_blend_alpha_dst_func").c_str(), d.depth_test, d.depth_write,
+                              mat.info_string("gsys_depth_test_func").c_str());
+                st.notes.push_back(tl);
+            }
+            char line[160];
+            std::snprintf(line, sizeof line, "shape %s: %s program %u, stages %016llx / %016llx", sh.name.c_str(), d.model->name.c_str(), d.program,
+                          (unsigned long long)d.prog->vs.key, (unsigned long long)d.prog->fs.key);
+            st.notes.push_back(line);
+            return true;
+        };
+        Draw d;
+        if (!build(slot, true, d)) continue;
+        // (the depth passes' draws of an opaque shape: the material's zprepass / depthshadow programs (shadows.md 2))
+        if (!d.translucent)
+            for (size_t k = 0; k < depth_slots.size() && k < 2; k++) {
+                Draw z;
+                if (!build(depth_slots[k], false, z)) continue;
+                d.depth[k] = (int)depth_draws.size();
+                depth_draws.push_back(std::move(z));
+            }
         draws.push_back(std::move(d));
         st.draws++;
     }
@@ -677,6 +693,7 @@ void GpuModel::unload() {
     }
     textures_.clear();
     draws.clear();
+    depth_draws.clear();
     points.clear();
     dev_->free_buffer(data);
     res_ = Bfres();

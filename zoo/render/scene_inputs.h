@@ -12,6 +12,7 @@
 
 #include "bfsha.h"
 #include "palette.h"
+#include "shadows.h"
 
 namespace hr {
 
@@ -76,6 +77,9 @@ public:
     virtual void material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {}
     /// The camera's position (world), which orders translucent draws; false: none
     virtual bool eye(float out[3]) { return false; }
+    /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
+    /// the mask (gsys_shadow_prepass); null: no shadow passes, the mask the neutral white
+    virtual const SunShadow* sun_shadow() { return nullptr; }
 };
 
 class BlankScene final : public SceneInputs {
@@ -126,6 +130,13 @@ public:
     /// index goes into c5 gsys_material_id; and gsys_user2's records
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
     std::vector<uint8_t> bake_records;
+    /// The sun's shadow (shadows.h): set by prepare_shadow (the zoo's --scene; --no-shadows leaves it off), from the
+    /// camera (the captured one with captured_camera) and the sun's travel; shadow_focus the focus distance it took
+    bool shadows = false;
+    SunShadow shadow;
+    float shadow_focus = 0;
+    /// shadows on, the setup computed (call after apply and the camera's choice); aspect: the target's
+    void prepare_shadow(float aspect);
 
     void block(const UniformBlock& blk, const FrameContext& f, const DrawContext& d, std::vector<uint8_t>& out) override;
     size_t block_size(const UniformBlock& blk) override;
@@ -135,6 +146,7 @@ public:
     bool system_handle(const std::string& sampler, uint32_t& handle) override;
     void material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) override;
     bool eye(float out[3]) override;
+    const SunShadow* sun_shadow() override { return shadows ? &shadow : nullptr; }
 
 private:
     void context(const FrameContext& f, std::vector<uint8_t>& out) const;
