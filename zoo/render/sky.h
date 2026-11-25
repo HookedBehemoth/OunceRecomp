@@ -56,4 +56,42 @@ struct SkyLuts {
 /// gamescene.bgenv: an AAMP "genv"), deswizzled; false: no such entry or a file of another size (why says what)
 bool load_skybin(const Romfs& romfs, const std::string& scene, SkyLuts& out, std::string& why);
 
+class Palette;
+
+/// The sky object's per-frame fields that `scene_env_wm_apply` (0x803dba08..0x803dbf14, gate scene+0xe20 bit 1 and
+/// [scene+0xc98] set) stores from the palette, the WorldParam's light and the SkyParam file (docs/graphics/sky.md "The
+/// chain", row 1), plus the file's own (+0x5f0, +0x638, +0xa48..+0xaf0). Names: the sky offsets
+struct SkyFrame {
+    float rayleigh[3] = {}, mie = 0;           // +0x5f0 static_rayleigh_scattering_coeff, +0x638 static_mie_scattering_coeff (file)
+    float p678 = 0, p698 = 0, p6b8 = 0;        // (values 0x3c..0x3e: SkyRParam_rayleigh_amplifier >= 0, _mie_symmetrical in 0..1, _mie_amplifier >= 0)
+    float travel[3] = {};                      // +0x6c0 the main light's travel (env m5)
+    float color[4] = {}, p718 = 0;             // +0x6f0 (value 0x3b's rgb, 1), +0x718 its intensity x 2^-EV'
+    float arbitrary[7][4] = {};                // +0x760, +0x788, ... +0x850 (values 0x6b..0x71)
+    float p860 = 0;                            // (wm +0xb5c)
+    float p880 = 0, p8a0 = 0, p8c0 = 0, p8e0 = 0, p900 = 0;   // (values 0x43..0x47: SfParam_near, _far, _density, _attenuation, _horizontal)
+    float p920 = 0, p940 = 0;                  // (values 0x4d, 0x4e: FogStart, FogEnd)
+    float p960 = 0, p980 = 0, p9a0 = 0.3f;     // (values 0x4f, 0x50: AfParam_attenuationForGrd >= 0, _ForSky >= 0.5; 0.3)
+    float fog[4] = {};                         // +0x9c0 FogColor rgba
+    float sun_intensity = 0, sun_size = 0, sun_lerp = 0;   // +0x9e8, +0xa08, +0xa28 (file)
+    float ground[4] = {};                      // +0xa48 (file; the capture has 0: sky.md "Not done")
+    float rg = 0, rt = 0;                      // +0xa70, +0xa90 radius_ground, radius_atmosphere (file)
+    float altitude = 0, pad0 = 0, pad1 = 0;    // +0xab0 (file), +0xad0, +0xaf0 (file)
+    bool modify_sun_color = false;             // +0x740 (file)
+    float set478 = 1;                          // (the view set's +0x478: 1.0 from sky_lut_set_setup)
+};
+/// The frame fields from the SkyParam, the scene's palette (2^-EV' = exp2(-EV')) and the main light's travel; the palette
+/// fields neither the palette nor its parents have go to missing (their getters' defaults are not read: 0)
+void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const float travel[3], SkyFrame& out, std::vector<std::string>& missing);
+
+/// `sky_dims_block_write` 0x808462f0 (the sky's c3 at sky +0xb18): 0x90 bytes, the LUT sizes, the sample counts
+/// (sky +0x1e8..+0x1f4) and the radii
+void sky_dims_block(const SkyFrame& f, uint8_t out[0x90]);
+/// `sky_atmosphere_block_write` 0x8049a0c0 (the set's c4 at set +0x480): 0xf0 bytes from the frame fields, the eye's y
+/// and the camera's near / far, in float32 with the code's fused multiply-adds
+void sky_atmosphere_block(const SkyFrame& f, float eye_y, float near, float far, uint8_t out[0xf0]);
+/// `sky_draw` 0x802a5e20's view block (0xec bytes, 0x802a6130..0x802a63cc): the inverse projection (f_802a5b60), the
+/// inverse view (cofactors), the fog and sun words; proj the camera's 4x4 (cam +0x1a8), view its 3x4 (cam +0x108), both
+/// row-major; s2 sky_draw's third float (1.0 from pass_scene_pipeline); depth_mode the device's (0: minus_w)
+void sky_view_block(const SkyFrame& f, const float proj[16], const float view[12], float near, float far, float s2, int depth_mode, uint8_t out[0xec]);
+
 }  // namespace hr

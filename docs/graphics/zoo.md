@@ -1262,12 +1262,8 @@ the Sage Room, and the Sage Room copied them from its capture. Without 0x440 the
 
   It reproduces the captured blocks of texdump2_sage, sample_dekutree and sample_kokiri_day word for word. The SH
   equals `ambient_record.py`'s (5e-5 of the captured record).
-- **STOPGAP, the sky LUT:** the zoo does not run the sky LUT pass yet (sky.md: the atmosphere block's words and writer
-  are open). `zoo::load_capture_sky_lut` (captured.cpp) reads the LUT that the capture's first sky_analyze dispatch
-  samples: the drawlog line in the run's log.txt, then texdump/img<N>.bin, RGBA16F. The capture is the sample's own run,
-  or texdump2_sage (img458) for the SageRoom palette (zoo_static, the item sheets). Other palettes get no LUT and a zero
-  SH, as does `--no-captured-ambient`. The Deku Tree's LUT is all zeros, so its sky SH is zero (as captured) and nothing
-  in its frame depends on the stopgap.
+- **(Removed in slice 35) the captured sky LUT:** `load_capture_sky_lut` and the CPU `sky_analyze` are gone. The LUT
+  is baked and `sky_analyze` runs on the GPU (slice 35 below).
 - **Cube mean** +0x80..+0x8c: still the Sage Room capture's record words for the SageRoom palette (stopgap, kept).
   Elsewhere it is zero, the mean of the black cube the zoo binds. It only divides the specular-cube factor
   (`min(lum / +0x8c, 1)`, NMin, so 0 gives 1), and that factor multiplies the black cube.
@@ -2204,3 +2200,82 @@ parameter list's offsets) extended.
   `sky_analyze` remain the stopgap.
 - Validation: `--validate --scene kokiri_day`, 0 errors. Kernel page faults were 16 before and after. No goldens were
   re-recorded (none changed: no render path changed).
+
+## Slice 35: the sky baked and drawn (W5, M27e2)
+
+What the zoo now runs, in the game's order (sky.md "The chain"; the code is zoo/render/sky.{h,cpp} and renderer.cpp):
+
+1. **W5, the in-scatter bake** (`pass_sky_lut 0x802a1ab0`), at the frame's start, for the main sky's view set 0.
+   - Program: agl_technique_pfx `sky_bake_inscatter` variation 3 (VS c3db4c36cc185af4, FS 5638f0cfa2897d74).
+   - Geometry: agl's fullscreen triangle (`agl_primitive_shape_fullscreen_triangle 0x8090d600`, drawn as indices 0, 2, 1),
+     attribute 0 RGBA16F at stride 16.
+   - Inputs:
+     - c3 is the dims block (`sky_dims_block_write 0x808462f0`);
+     - c4 is the atmosphere block (`sky_atmosphere_block_write 0x8049a0c0`, float32 with its fused multiply-adds);
+     - the fragment stage's location 0 is the skybin's 256x32x16 part, trilinear and clamped.
+   - Output: a 256x256 RGBA16F LUT. Blend and depth are off, and back faces are culled (the capture's cull 2).
+   - Gates: `[sky+0xbc0]` as the code leaves it is 0x1130060 from `sky_lut_set_construct` (0x80cfcadc). Bits 0-2 are on
+     (their writer is not found; all four captures bake). Bit 16 is cleared after the on-demand bake. The set's bytes
+     +0 and +1 are 1.
+2. **`sky_analyze`** (AglShader 499dbfd0721d2858, one 32x32 group, `exposure_record_pass`).
+   - gsys_user1 is placed unshared in the arena with +0x30..+0x6f zeroed, and the dispatch adds into it.
+   - Every later draw, and the fog's 879, reads that record.
+3. **M27e2, the sky draw** (`sky_draw 0x802a5e20`): agl_technique_pfx `sky_postfx_sky` variation 16 (VS 47f298834098c29d,
+   FS fd5ed85c82643039).
+   - It draws into the HDR colour before the foliage and opaque draws. The depth is bound with test and write off; blend
+     is off and back faces are culled.
+   - The 0xec-byte view block (`hr::sky_view_block`) is transcribed word by word, including `math_mtx44_inverse
+     0x802a5b60` instruction by instruction. It sits at VS c4 and FS c3, the atmosphere block at FS c4, and the LUT at FS
+     location 0.
+4. **Where the LUT is read:**
+   - the Model FS's `gsys_user0` (sysbind "SkyInscatter");
+   - the fog composite's cSkyInScatter.
+   - Env +0x668 is now SfParam_density when the palette's VolumeFogDisableScatterFog is clear (I) and the sky bakes.
+
+**Inputs from the game's path** (`hr::sky_frame`, the `scene_env_wm_apply` stores; sky.md "The chain" row 1):
+- from the SkyParam file: static rayleigh / mie, radii, altitude and post-fx offsets, render_sun_*, ground_color,
+  DynamicModifySunColor;
+- from the palette: values 0x3b..0x3e, 0x43..0x47, 0x4d..0x50 (FogStart / FogEnd = `env_palette_value_get` cases
+  77 / 78) and FogColor;
+- the main light's travel, and 2^-EV' for +0x718.
+
+**Verification** (captures only check):
+- **LUT:** bit-exact (every texel) against sample_kokiri_day img459 and texdump2_sage img458.
+  - hyrulefield_child is within 0.9% everywhere. Its atmosphere block differs only in +0x20..+0x3c: the light's
+    intensity × 2^-EV' (the game adapts EV: 6.769 vs the zoo's 6.711) and the sun's direction (1e-6). Both are known
+    approximations (EV' = EV, the WorldParam sun).
+  - The Deku Tree's SH is zero, as captured.
+- **SH:** sky_analyze on the GPU gives Kokiri's record (0.811056, 1.047762, 1.613407 ...) and Sage's (0.055818,
+  0.182661, 0.488387), matching the capture to the 6th digit.
+- **Blocks:** Kokiri's dims block and its view block are word-for-word the capture's.
+  - The atmosphere block differs only at +0x60..+0x6f (ground_color, below) and +0x90 / +0xa0. SkyArbitraryColorHour6 /
+    Hour12 are not in Kokiri's palette chain; the game reads the root struct's default, (1, 1, 1, 0) in the capture, but
+    the constructor that sets it is not found, so the zoo uses 0.
+  - The bake does not read those words (the LUT is exact). Whether the sky FS does is not checked.
+
+**Numbers** (all / masked / within 8; 3 runs each, the same every run):
+
+| Scene | Before | After |
+|---|---|---|
+| kokiri_day | 19.4 / 17.9 / 32.7% | 19.5 / 18.0 / 32.3% (the top-left and top-centre cells 0.8 / 0.5 worse: the distant haze brighter) |
+| dekutree | 9.0 / 8.4 / 49.3% | unchanged (zero LUT) |
+| hyrulefield_child | 35.1 / 33.3 / 14.3% | 21.1 / 18.7 / 14.7% (the sky drawn) |
+| zoo_static | overall 6.4 / masked 5.4 | unchanged (305 pixels by at most 3) |
+
+**Goldens:** kokiri_day, hyrulefield_child and zoo_static were re-recorded; the old set is in goldens_slice35.
+
+**Open:**
+- `sky_analyze` adds atomically, so the record's last bits depend on the GPU's order, as in the game. One or two
+  pixels then differ by 1 level from run to run. In kokiri / hyrulefield the foliage tie rule absorbs that. In
+  zoo_static (no foliage, exact compare) the "two frames differ" check failed in 3 of 5 runs, by one pixel by 1 level.
+  The check was not loosened.
+- The Sage Room's capture records the bake but no sky draw, while the call-site gate (`[c98]+0xbc0` bits 2 and 5) and
+  `sky_draw`'s own gates pass with the traced state. Whatever stops it is not found, so the zoo draws the sky there; it
+  is hidden by the room.
+- ground_color: the file has (0.5, 0.4, 0.3, 1) and the capture's block (0, 0, 0, 1). No writer was found, so the zoo
+  uses the file's value. Only the sky FS reads it (cGroundColor).
+- wm +0xb5c (atmosphere +0x70) is 0 from the init store (0x803ce96c). Its clock blend (0x803cfc28) is not run.
+- `[scene+0x9f0]` +0x118 / +0x138's blend paths (0x803daf..0x803db10c) and wm +0xcf8 bit 0 (the density's zeroing)
+  are not read.
+- The cube sky `[ca0]` (its bake and draw) is not made.
+

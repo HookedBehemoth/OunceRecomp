@@ -526,12 +526,16 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     if (volume_fog_on && fog.enabled) {
         // (the fog words (post-chain.md 3, both captures): cSkySunDir +0x5e0 the sun's travel; cVolumeFogParams +0x5f0 (start,
         // end, z power, 1); cResolutionScale +0x600 (xyz, 0); the sky fog +0x640..+0x68c from the palette, its scatter density
-        // +0x668 left 0: the scatter fog reads cSkyInScatter, the sky's in-scatter LUT, which the zoo does not make)
+        // +0x668 SfParam_density when the palette's VolumeFogDisableScatterFog is clear (I) and the sky bakes its in-scatter
+        // LUT, which the composite reads as cSkyInScatter; else 0)
         constexpr uint32_t kSunDir = 0x5e0, kVolume = 0x5f0, kRes = 0x600, kSkyFog = 0x640;
         putf(out, kSunDir, {travel.x, travel.y, travel.z, 0});
         putf(out, kVolume, {fog.start, fog.end, fog.zpow, 1});
         putf(out, kRes, {fog.res_scale[0], fog.res_scale[1], fog.res_scale[2], 0});
-        put(out, kSkyFog, fog.sky_fog, sizeof fog.sky_fog);
+        float sf[20];
+        std::memcpy(sf, fog.sky_fog, sizeof sf);
+        sf[10] = sky_on && fog.scatter_fog ? fog.scatter_density : 0;
+        put(out, kSkyFog, sf, sizeof sf);
     }
     // (the hemisphere ambient: albedo x lerp(ground, sky, 0.5 + 0.5 N.y))
     putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2]});
@@ -612,6 +616,15 @@ void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
     const float e = std::exp2(-ev);
     for (uint32_t off = cap::exposure_user1_first; off <= cap::exposure_user1_last && off + 4 <= out.size(); off += 4)
         putf(out, off, {e});
+}
+
+void sage_capture_camera(float view[12], float proj[16], float eye[3], float near_far[2]) {
+    namespace cap = layout::sage_room_capture;
+    float m0[56];
+    std::memcpy(m0, cap::kCamera_m0, sizeof m0);
+    std::memcpy(view, m0, 48), std::memcpy(proj, m0 + 28, 64);
+    eye[0] = m0[44 + 3], eye[1] = m0[44 + 7], eye[2] = m0[44 + 11];
+    std::memcpy(near_far, cap::kCamera_m1, 8);
 }
 
 Neutral BlankScene::system_texture(const std::string& sampler) {

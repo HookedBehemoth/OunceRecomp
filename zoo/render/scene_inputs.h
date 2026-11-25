@@ -96,6 +96,16 @@ public:
     /// The volume fog (docs/graphics/post-chain.md 3 / 3a) when the scene has one: its SceneContext block's bytes (out
     /// comes zeroed, block_layouts.json volume_fog_scene_context's bound size); false: no froxel chain, no composite
     virtual bool volume_fog(const FrameContext& f, std::vector<uint8_t>& scene_context) { return false; }
+    /// The agl sky's per-frame inputs (docs/graphics/sky.md "The chain"): the dims block (c3, sky +0xb18), the main view
+    /// set's atmosphere block (c4, set +0x480), sky_draw's view block, sky_analyze's light block (ambient.h) and the
+    /// skybin's 256x32x16 RGBA16F part (sky +0x330, the bake's 3D LUT; 4 halves a texel, linear). The renderer then bakes
+    /// the in-scatter LUT (W5), runs sky_analyze into gsys_user1 +0x30..+0x6c and draws the sky (M27e2)
+    struct Sky {
+        uint8_t dims[0x90] = {}, atmosphere[0xf0] = {}, view[0xec] = {};
+        float light[16] = {};
+        const std::vector<uint16_t>* volume = nullptr;
+    };
+    virtual const Sky* sky() const { return nullptr; }
 };
 
 class BlankScene final : public SceneInputs {
@@ -185,6 +195,11 @@ public:
     /// SSAO's parameters (SceneInputs::Ssao), set by the zoo's --scene
     Ssao ssao;
     const Ssao* ssao_params() const override { return &ssao; }
+    /// The sky's inputs (SceneInputs::Sky), set by the zoo's --scene from the SkyParam, the skybin, the palette and the
+    /// camera; off: no sky passes, the sky SH stays sky_sh
+    bool sky_on = false;
+    Sky sky_in;
+    const Sky* sky() const override { return sky_on ? &sky_in : nullptr; }
     /// shadows on, the setup computed (call after apply and the camera's choice); aspect: the target's
     void prepare_shadow(float aspect);
 
@@ -209,6 +224,10 @@ private:
     void context(const FrameContext& f, std::vector<uint8_t>& out) const;
     void environment(std::vector<uint8_t>& out) const;
 };
+
+/// The Sage Room capture's camera (reference_sage_room m0, m1): its view (3x4), projection (4x4), eye (the inverse view's
+/// translation) and near / far
+void sage_capture_camera(float view[12], float proj[16], float eye[3], float near_far[2]);
 
 /// The self-test of the palette chain: SageRoom's palette through palette_scene and BlankScene, against the Sage Room
 /// capture's words (reference_sage_room): the tonemap matrix, the sun's intensity and colour (env 0x04c..0x06c), the

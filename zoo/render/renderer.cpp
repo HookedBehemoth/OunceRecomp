@@ -349,6 +349,12 @@ void quad_fetch(VertexFetch f[16]) {
     f[1].present = true, f[1].binding = 0, f[1].offset = 12, f[1].stride = 20, f[1].format = VK_FORMAT_R32G32_UINT;
     f[1].code = (uint8_t)(sp::VERTEX_CONVERT_RAW | 2 << 4 | 1 << 6);
 }
+/// agl's fullscreen triangle as the sky programs read it: attribute 0 the vertex's first four halves (x, y, 0, 0), RGBA16F
+/// at stride 16 (the capture's a0 format 0x29)
+void tri_fetch(VertexFetch f[16]) {
+    f[0].present = true, f[0].binding = 0, f[0].offset = 0, f[0].stride = 16, f[0].format = VK_FORMAT_R16G16B16A16_UINT;
+    f[0].code = (uint8_t)(sp::VERTEX_CONVERT_HALF | 1 << 4 | 3 << 6);
+}
 }  // namespace
 
 bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
@@ -711,6 +717,39 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             });
         fog_ready_ = ok;   // (the programs too: load_fog)
     }
+    {   // (the sky (renderer.h): the main view set's in-scatter LUT, 256x256 RGBA16F (sky_lut_set_setup's arg block), the
+        // skybin's 3D part (256x32x16 RGBA16F, sky +0x330), both GENERAL from here on; agl's fullscreen triangle
+        // (f_8090d600: three vertices of 8 halves, position xyz, a normal, uv; drawn by its index buffer (0, 2, 1),
+        // f_8090ca10), here in that order)
+        const VkFormat f16 = VK_FORMAT_R16G16B16A16_SFLOAT;
+        bool ok = image(f16, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, sky_lut_, 1, 256, 256) &&
+                  (sky_lut_id_ = pool_.add_image(sky_lut_.image, f16, 1, 1, {}, false)) >= 0;
+        if (ok) {
+            VkImageViewCreateInfo lv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            lv.image = sky_lut_.image, lv.viewType = VK_IMAGE_VIEW_TYPE_2D, lv.format = f16, lv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            ok = vkCreateImageView(dev.device, &lv, nullptr, &sky_lut_view_) == VK_SUCCESS;
+        }
+        if (ok) {
+            VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ci.imageType = VK_IMAGE_TYPE_3D, ci.format = f16, ci.extent = {256, 32, 16};
+            ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            ok = dev.make_image(ci, sky_vol_) && (sky_vol_id_ = pool_.add_volume(sky_vol_.image, f16, false)) >= 0;
+        }
+        static const uint16_t kTri[3][8] = {{0xb800, 0x3800, 0, 0, 0, 0x3c00, 0, 0},
+                                            {0xb800, 0xbe00, 0, 0, 0, 0x3c00, 0, 0x4000},
+                                            {0x3e00, 0x3800, 0, 0, 0, 0x3c00, 0x4000, 0}};
+        ok = ok && dev.make_buffer(sizeof kTri, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true, tri_);
+        if (ok) std::memcpy(tri_.map, kTri, sizeof kTri);
+        if (ok)
+            ok = dev.run([&](VkCommandBuffer cb) {
+                barrier(cb, sky_lut_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
+                barrier(cb, sky_vol_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
+            });
+        if (!ok) sky_why_ = "the sky's targets";
+    }
     color_id_ = pool_.add_image(color_.image, t.color, 1, 1, {}, false);
     tonemapped_id_ = pool_.add_image(tonemapped_.image, t.tonemapped, 1, 1, {}, false);
     standin_id_ = pool_.add_storage_image(standin_.image, VK_FORMAT_R8G8B8A8_UNORM);
@@ -800,6 +839,84 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
     if (!load_sun_occlusion(assets, error)) return false;
     std::string why;
     if (fog_ready_ && !load_fog(assets, why)) fog_ready_ = false, fog_why_ = why;
+    if (!load_sky(assets, why)) sky_ready_ = false, sky_why_ = why;
+    return true;
+}
+
+bool Renderer::load_sky(Assets& assets, std::string& error) {
+    // (sky.md "The chain": pass_sky_lut's program, sky_bake_inscatter variation 3 (the bake's capture keys: VS c3db4c36, FS
+    // 5638f0cf); sky_draw's sky_postfx_sky variation 16 (VS 47f29883, FS fd5ed85c); exposure_record_pass's sky_analyze
+    // (AglShader, 499dbfd0, one 32x32 group: ambient-probe.md 1a))
+    const char* const agl = "Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs";
+    const Sharcb* pfx = assets.sharcb(agl, "agl_technique_pfx.sharcb", error);
+    if (!pfx) return false;
+    struct Want {
+        const char* program;
+        uint32_t variation;
+        uint64_t vs_key, fs_key;
+        Program* out;
+    };
+    const Want wants[2] = {{"sky_bake_inscatter", 3, 0xc3db4c36cc185af4ull, 0x5638f0cfa2897d74ull, &sky_bake_},
+                           {"sky_postfx_sky", 16, 0x47f298834098c29dull, 0xfd5ed85c82643039ull, &sky_draw_}};
+    const uint8_t float_targets[8] = {};
+    for (const Want& w : wants) {
+        const Sharcb::ProgramEntry* p = pfx->program(w.program);
+        StageBinary vs, fs;
+        if (!p || !pfx->stage(*p, w.variation, 0, vs) || !pfx->stage(*p, w.variation, 1, fs))
+            return error = std::string("agl_technique_pfx.sharcb: no ") + w.program + " " + std::to_string(w.variation), false;
+        if (stage_key(vs) != w.vs_key || stage_key(fs) != w.fs_key) {
+            char b[200];
+            std::snprintf(b, sizeof b, "%s %u: stage keys %016llx / %016llx, not the frame's", w.program, w.variation, (unsigned long long)stage_key(vs),
+                          (unsigned long long)stage_key(fs));
+            return error = b, false;
+        }
+        if (!translate_program(*dev_, pool_, vs, fs, float_targets, *w.out, error)) return error = std::string(w.program) + ": " + error, false;
+        // (agl's fullscreen triangle feeds attribute 0 only: f_80905430's vertex array, slot 0 the stream's element 0)
+        if (w.out->vs.loads & ~1u) return error = std::string(w.program) + ": reads vertex attributes other than 0", false;
+    }
+    const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", error);
+    if (!a) return false;
+    const Sharcb::ProgramEntry* pe = a->program("sky_analyze");
+    StageBinary sb;
+    uint32_t v = 0;
+    for (; pe && v < 64; v++)
+        if (a->stage(*pe, v, 3, sb) && (sb.nvn_stage = 5, stage_key(sb) == 0x499dbfd0721d2858ull)) break;
+    if (!pe || v == 64) return error = "AglShader.sharcb: no sky_analyze variation with code key 499dbfd0721d2858", false;
+    std::printf("    note: sky_analyze: variation %u\n", v);
+    if (!translate_compute(*dev_, pool_, sb, sky_analyze_, error)) return error = "sky_analyze: " + error, false;
+    const ComputeProgram& c = sky_analyze_;
+    if (c.local[0] != 32 || c.local[1] != 32 || c.local[2] != 1 || c.ubo < 1 || c.ssbo < 1 || c.tex < 1) {
+        char b[200];
+        std::snprintf(b, sizeof b, "sky_analyze: local %ux%ux%u, ubo %u ssbo %u tex %u: not ambient-probe.md 1a's", c.local[0], c.local[1], c.local[2], c.ubo,
+                      c.ssbo, c.tex);
+        return error = b, false;
+    }
+    sky_ready_ = sky_lut_id_ >= 0 && sky_vol_id_ >= 0 && tri_.buffer;
+    if (!sky_ready_) return error = "the sky's targets", false;
+    return true;
+}
+
+bool Renderer::upload_sky_volume(const std::vector<uint16_t>& texels, std::string& error) {
+    const VkDeviceSize bytes = 256ull * 32 * 16 * 8;
+    if (texels.size() * 2 != bytes) return error = "the skybin's 3D part is not 256x32x16 RGBA16F", false;
+    Device& dev = *dev_;
+    Buffer up;
+    if (!dev.make_buffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, up)) return error = "the skybin's upload buffer", false;
+    std::memcpy(up.map, texels.data(), bytes);
+    vmaFlushAllocation(dev.vma, up.alloc, 0, VK_WHOLE_SIZE);
+    const bool ok = dev.run([&](VkCommandBuffer cb) {
+        barrier(cb, sky_vol_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkBufferImageCopy c{};
+        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageExtent = {256, 32, 16};
+        vkCmdCopyBufferToImage(cb, up.buffer, sky_vol_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+        barrier(cb, sky_vol_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    });
+    dev.free_buffer(up);
+    if (!ok) return error = "the skybin's upload", false;
+    sky_vol_src_ = &texels;
     return true;
 }
 
@@ -1038,6 +1155,11 @@ void Renderer::destroy() {
     for (int i = 0; i < kFogVolumes; i++) pool_.remove_image(fog_vol_id_[i]), dev_->free_image(fog_vol_[i]);
     pool_.remove_image(fog_src_id_), dev_->free_image(fog_src_);
     destroy_compute(*dev_, sun_clear_);
+    destroy_program(*dev_, sky_bake_), destroy_program(*dev_, sky_draw_), destroy_compute(*dev_, sky_analyze_);
+    for (int id : {sky_lut_id_, sky_vol_id_})
+        if (id >= 0) pool_.remove_image(id);
+    if (sky_lut_view_) vkDestroyImageView(dev_->device, sky_lut_view_, nullptr);
+    dev_->free_image(sky_lut_), dev_->free_image(sky_vol_), dev_->free_buffer(tri_);
     for (int i = 0; i < 2; i++)
         if (fog_pre_id_[i] >= 0) pool_.remove_image(fog_pre_id_[i]), dev_->free_image(fog_pre_[i]);
     if (fog_water_depth_view_) vkDestroyImageView(dev_->device, fog_water_depth_view_, nullptr);
@@ -1245,6 +1367,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     }
     bool static_pass = stat && stat_key != static_drawn_;   // (while recording: draw the maps only)
     // (recorded, then submitted only when every allocation fitted the arena: an overflowed frame is dropped unsubmitted)
+    if (sky_ready_)
+        if (const SceneInputs::Sky* sk = scene.sky(); sk && sk->volume && sk->volume != sky_vol_src_ && !upload_sky_volume(*sk->volume, error)) return false;
+    const uint8_t* sky_rec_map = nullptr;   // (the sky SH words of the frame's gsys_user1 in the arena: read after the frame)
     auto record = [&](VkCommandBuffer cb) {
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
         shadow_frame_ = false;
@@ -1329,6 +1454,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     : sname == "gsys_color_buffer"                                   ? half_id_
                                     : sname == "gsys_user5"   // (the capture's: 960x540 RGBA16F, (0, 0, 0, 1) everywhere)
                                         ? neutral_id_[(int)Neutral::BlackOpaque]
+                                    : sky_frame_ && sname == "gsys_user0"   // (sysbind_system's "SkyInscatter": the main set's LUT, W5)
+                                        ? sky_lut_id_
                                     : shadow_frame_ && sname == "gsys_shadow_prepass"        ? mask_id_
                                     : shadow_frame_ && sname == "gsys_depth_shadow_cascade" ? cascade_id_
                                     : static_frame_ && sname == "gsys_static_depth_shadow"  ? static_coarse_id_
@@ -1838,6 +1965,82 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             return;
         }
         if (foliage_ && !foliage_->empty() && dev.caps.mesh && task_prep_ && foliage_->groups) foliage_compute();
+        // (W5, the sky (sky.md "The chain" rows 4, 5): pass_sky_lut 0x802a1ab0 for the main sky's view set 0, then
+        // exposure_record_pass 0x80291ab0's sky_analyze. The gates as the code leaves them for a scene with a sky: [sky+0xbc0]
+        // = 0x1130060 from sky_lut_set_construct (0x80cfcadc) with bits 0-2 (their writer is not found: the four captures all
+        // bake, I), bit 16 cleared by sky_bake_on_demand_gate after its first bake; the set's bytes +0, +1 = 1
+        // (sky_lut_set_setup). The cube sky [scene+0xca0] is not made: the zoo has no cube pass)
+        sky_frame_ = false;
+        const SceneInputs::Sky* sky = sky_ready_ && !arena.full ? scene.sky() : nullptr;
+        if (sky && sky_vol_src_ == sky->volume) {
+            // (the bake: dims c3 and atmosphere c4 for both stages, the 3D LUT at the fragment stage's location 0 (agl slot
+            // 4), trilinear and clamped (sampler 258); blend off, depth off, back faces culled (the capture's cull 2))
+            barrier(cb, sky_lut_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            const std::vector<uint8_t> dims(sky->dims, sky->dims + sizeof sky->dims), atm(sky->atmosphere, sky->atmosphere + sizeof sky->atmosphere);
+            StageBinding sb[2];
+            for (StageBinding& b : sb) b.blocks = {{3, dims}, {4, atm}};
+            sb[1].textures = {{0, Pool::handle(sky_vol_id_, (uint32_t)clamp_sampler_)}};
+            VkRenderingAttachmentInfo la{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            la.imageView = sky_lut_view_, la.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+            la.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, la.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            VkRenderingInfo li{VK_STRUCTURE_TYPE_RENDERING_INFO};
+            li.renderArea = {{0, 0}, {256, 256}};
+            li.layerCount = 1, li.colorAttachmentCount = 1, li.pColorAttachments = &la;
+            uint8_t push[kPushBytes] = {};
+            bind_banks(arena, zero.addr, pool_.window_table(), sky_bake_, sb, push);
+            if (!arena.full) {
+                vkCmdBeginRendering(cb, &li);
+                pool_.bind(cb);
+                fixed_state(cb, dev, 256, 256);
+                vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
+                VertexFetch tf[16];
+                tri_fetch(tf);
+                vertex_input_and_program(cb, dev, sky_bake_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDraw(cb, 3, 1, 0, 0);
+                vkCmdEndRendering(cb);
+                barrier(cb, sky_lut_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            }
+            // (sky_analyze (ambient-probe.md 1a): exposure_light_readback zeroes the record's +0x30..+0x8f and the analyses
+            // add into it; the cube's analysis (+0x80..) is not run, its words stay as SceneInputs gives them. The record
+            // is the frame's gsys_user1, placed here unshared (the dispatch writes it) for every later draw)
+            const size_t n = scene.storage_size("gsys_user1");
+            if (!arena.full && n >= 0x70) {
+                StageBinding::Storage& st = storage["gsys_user1"];
+                st.bytes.assign(n, 0);
+                scene.storage("gsys_user1", st.bytes);
+                std::memset(st.bytes.data() + 0x30, 0, 0x40);
+                const Arena::A rec = arena.alloc(n), lb = arena.alloc(256);
+                if (!arena.full) {
+                    std::memcpy(rec.map, st.bytes.data(), n), st.guest = rec.guest, st.placed = true;
+                    std::memcpy(lb.map, sky->light, sizeof sky->light);
+                    ComputeBinding b;
+                    b.ubo = {{0, lb.guest, 0x40, lb.addr, 256}};
+                    b.ssbo = {{0, rec.guest, (uint32_t)n}};
+                    b.tex = {{0, Pool::handle(sky_lut_id_, (uint32_t)clamp_sampler_)}};
+                    const uint32_t grid[3] = {1, 1, 1};
+                    uint8_t cpush[kPushBytes] = {};
+                    if (bind_compute(arena, zero.addr, pool_.window_table(), sky_analyze_, b, grid, cpush)) {
+                        pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                        const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
+                        dev.vkCmdBindShadersEXT(cb, 1, &stage, &sky_analyze_.cs.object);
+                        pool_.push(cb, cpush, kPushBytes);
+                        vkCmdDispatch(cb, 1, 1, 1);
+                        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+                        mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT;
+                        mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_2_HOST_BIT, mb.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_HOST_READ_BIT;
+                        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                        di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+                        vkCmdPipelineBarrier2(cb, &di);
+                        sky_frame_ = true;
+                        sky_rec_map = rec.map + 0x30;
+                    }
+                }
+            }
+        }
         // (1: the main view's depth prepass, with the materials' zprepass programs, with or without the sun's shadow: the
         // colour pass tests against its depth (the game's colour pass keeps it: its prepass-drawn draws test EQUAL without
         // writing, render_job_record 0x8008703c and 0x80086054-0x800860f8; model.cpp))
@@ -1972,6 +2175,33 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
         ri.renderArea = {{0, 0}, {t_.width, t_.height}};
         ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
+        if (sky_frame_) {
+            // (M27e2, sky_draw 0x802a5e20 at stage 0xc (pass_scene_pipeline+0x25b8, after pass_depth_buffer and draw_viewport):
+            // sky_postfx_sky variation 16 into the HDR colour, the depth bound with test and write off (x5 = 0), blend off,
+            // back faces culled (the capture's cull 2). Blocks: the view block (ubo_ring_16mb, 0xec bytes) at the vertex
+            // stage's c4 and the fragment stage's c3, the atmosphere block at the fragment stage's c4 (the capture's u0.4,
+            // u1.3, u1.4); the fragment stage's one texture, location 0, the set's LUT (agl slot 5, set +0x8), sampler 258)
+            const std::vector<uint8_t> view(sky->view, sky->view + sizeof sky->view), atm(sky->atmosphere, sky->atmosphere + sizeof sky->atmosphere);
+            StageBinding sb[2];
+            sb[0].blocks = {{4, view}};
+            sb[1].blocks = {{3, view}, {4, atm}};
+            sb[1].textures = {{0, Pool::handle(sky_lut_id_, (uint32_t)clamp_sampler_)}};
+            uint8_t push[kPushBytes] = {};
+            bind_banks(arena, zero.addr, pool_.window_table(), sky_draw_, sb, push);
+            vkCmdBeginRendering(cb, &ri);
+            if (!arena.full) {
+                pool_.bind(cb);
+                fixed_state(cb, dev, t_.width, t_.height);
+                vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
+                VertexFetch tf[16];
+                tri_fetch(tf);
+                vertex_input_and_program(cb, dev, sky_draw_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDraw(cb, 3, 1, 0, 0);
+            }
+            vkCmdEndRendering(cb);
+            ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        }
         if (fol_ran) {
             // (the foliage's colour draws first, in a rendering of their own: the pipeline statistics query (vertex
             // invocations, clipping primitives) may not be active during a mesh draw, and an opaque draw's order among
@@ -2053,6 +2283,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             scene.storage("gsys_user1", user1);
             const Arena::A s0 = place(user1), s1 = arena.alloc(256);
             if (arena.full) return;
+            // (with the sky: the record sky_analyze added into, the one the draws read)
+            uint64_t s0_guest = s0.guest;
+            if (const auto u1 = storage.find("gsys_user1"); sky_frame_ && u1 != storage.end() && u1->second.placed) s0_guest = u1->second.guest;
             {
                 std::vector<uint8_t> t(scene.storage_size("gsys_user5"), 0);
                 scene.storage("gsys_user5", t);
@@ -2104,7 +2337,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // shadow (White2D), the water volume dummy, the inner mask (Black2D))
                 ComputeBinding b;
                 b.ubo = {U(0, a3, c3.size()), U(1, a4, c4.size()), U(2, a5, scx.size())};
-                b.ssbo = {{0, s0.guest, (uint32_t)user1.size()}, {1, s1.guest, 0x40}};
+                b.ssbo = {{0, s0_guest, (uint32_t)user1.size()}, {1, s1.guest, 0x40}};
                 b.tex = {{0, casc}, {1, white}, {3, water}, {4, black1}};
                 b.img = {{0, img(kVolProbe)}, {1, img(kVolProbeRaw)}, {2, img(kVolHalfRaw)}};
                 run(kFog879, b, 64, 36, 48);
@@ -2175,9 +2408,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (the composite, fog_pre_pass TYPE 2: the scene colour copied to fog_src_ (cDstBuffer), then drawn over in place.
             // c3 the camera block with the half-size target at +0x120 (the game's: its pre-pass buffers are 960x540), c4 the
             // environment. Samplers: set A (0-2), cWaterDepth (fog_water_depth_), the water volume mask (Black2D), the
-            // sky's in-scatter (black: not made; its fog's density env +0x668 is 0), cNLD / cHalfNLD (nld_),
+            // sky's in-scatter (the LUT when W5 ran; else black and env +0x668 is 0), cNLD / cHalfNLD (nld_),
             // cFogPrePass = AfterWater (fog_pre_[1]) and cFogPrePassBeforeWater = BeforeWater (fog_pre_[0]) (the s32
-            // capture: #3615 and #3616), cDstBuffer (nearest))
+            // capture: #3615 and #3616), cDstBuffer (nearest). cSkyInScatter is the sky's LUT when W5 ran (sky.md row 8))
             barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
                     VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -2207,7 +2440,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                               {1, vol(kVolMulA)},
                               {2, vol(kVolShadowA)},
                               {3, Pool::handle(fog_water_depth_id_, (uint32_t)nearest_sampler_)},
-                              {4, Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin)},
+                              {4, sky_frame_ ? Pool::handle(sky_lut_id_, (uint32_t)clamp_sampler_) : Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin)},
                               {5, Pool::handle(neutral_id_[(int)Neutral::Black], lin)},
                               {6, nld_near},
                               {7, Pool::handle(nld_half_id_, (uint32_t)nearest_sampler_)},
@@ -2264,6 +2497,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         return !arena.full;
     });
     frame_++;
+    if (ok && sky_frame_ && sky_rec_map) {
+        vmaInvalidateAllocation(dev.vma, arena_.alloc, 0, VK_WHOLE_SIZE);
+        std::memcpy(sky_record_, sky_rec_map, sizeof sky_record_);
+    }
     st.arena_bytes = arena.at, st.arena_shared = arena.saved;
     if (arena.full) return error = "the frame's arena overflowed (the frame was dropped, not submitted)", false;
     if (!ok) return error = "the frame's submission failed", false;
@@ -2726,9 +2963,9 @@ bool Renderer::read_fog(int which, PostImage& out, std::string& error) {
 }
 
 bool Renderer::read_post(int which, PostImage& out, std::string& error) {
-    if (which < 0 || which > 8) return error = "read_post: no such target", false;
-    const Image& im = which == 0 ? color_ : which <= 5 ? bloom_[which - 1] : which == 6 ? smaa_edges_ : which == 7 ? smaa_weights_ : smaa_out_;
-    const uint32_t texel = which == 0 ? 8 : 4;   // (RGBA16F; B10G11R11, RG16_UINT, R32_UINT)
+    if (which < 0 || which > 9) return error = "read_post: no such target", false;
+    const Image& im = which == 0 ? color_ : which <= 5 ? bloom_[which - 1] : which == 6 ? smaa_edges_ : which == 7 ? smaa_weights_ : which == 8 ? smaa_out_ : sky_lut_;
+    const uint32_t texel = which == 0 || which == 9 ? 8 : 4;   // (RGBA16F; B10G11R11, RG16_UINT, R32_UINT; 9 the sky's LUT, RGBA16F)
     Device& dev = *dev_;
     Buffer buf;
     if (!dev.make_buffer((VkDeviceSize)im.width * im.height * texel, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))

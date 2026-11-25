@@ -993,6 +993,14 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     scene.bake_words.clear(), scene.bake_records.clear();
     std::memset(scene.probe_table, 0, sizeof scene.probe_table);
     if (!ok) return std::printf("scene %s: FAIL render: %s\n", name.c_str(), error.c_str()), 1;
+    if (renderer.sky_ran()) {
+        const float* r = renderer.sky_record();
+        std::printf("zoo: sky: W5 baked, sky_analyze's SH: L0 (%.6f, %.6f, %.6f) L1y (%.6f, %.6f, %.6f) L1z (%.6f, %.6f, %.6f) L1x (%.6f, %.6f, %.6f)\n", r[0], r[1],
+                    r[2], r[4], r[5], r[6], r[8], r[9], r[10], r[12], r[13], r[14]);
+    } else {
+        std::string why;
+        std::printf("zoo: sky: not run (%s)\n", !renderer.sky_ready(why) ? why.c_str() : "the scene has no sky");
+    }
     const std::vector<uint8_t>& frame = shot[1].rgba;
     std::vector<uint8_t> view = frame;
     for (size_t i = 3; i < view.size(); i += 4) view[i] = 255;
@@ -1008,6 +1016,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         static const char* const kPost[9] = {"scene", "mask", "level1", "level2", "level3", "level4", "smaa_edges", "smaa_weights", "smaa_out"};
         for (int k = 0; k < (g_smaa ? 9 : 6); k++)
             if (!write_post(renderer, k, outdir + "/bloom/" + kPost[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+        if (renderer.sky_ran() && !write_post(renderer, 9, outdir + "/bloom/sky_lut.bin", error))   // (the sky's in-scatter LUT, W5)
+            return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         if (renderer.fog_ran()) {   // (the volume fog's volumes: set A, set B, the light probe, HalfInfo)
             static const char* const kFog[10] = {"fog_add_a", "fog_mul_a", "fog_shadow_a", "fog_add_b", "fog_mul_b", "fog_shadow_b",
                                                  "fog_probe", "fog_probe_raw", "fog_half_raw", "fog_half"};
@@ -1226,9 +1236,11 @@ int main(int argc, char** argv) {
     }
     hr::BlankScene scene;
     hr::PaletteScene scene_ps;
+    hr::Palette scene_pal;   // (the scene's palette: the sky's frame fields read it)
     {
         hr::Palette pal;
         if (!pal.load(*assets.romfs, palette_name, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+        scene_pal = pal;
         const hr::PaletteScene ps = hr::palette_scene(pal);
         scene_ps = ps;
         scene.apply(ps, palette_name == "SageRoom" && !no_captured_ambient);
@@ -1268,37 +1280,28 @@ int main(int argc, char** argv) {
     if (sun >= 0) scene.sun_intensity = sun;
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
     {
-        // (the ambient record's sky SH (ambient-probe.md 1a): sky_analyze on the CPU, its light block from the palette and
-        // the sun. The sky LUT it integrates is the game's LUT pass output, which the zoo does not render yet (sky.md):
-        // STOPGAP, the LUT from the capture the scene was taken from (a sample's run; the Sage Room's texdump2_sage for the
-        // SageRoom palette); --no-captured-ambient or no capture: no LUT, a zero sky SH)
+        // (the ambient record's sky SH (ambient-probe.md 1a): sky_analyze runs on the GPU after the sky's LUT bake (W5),
+        // with this light block; without a sky (no SkyParam or skybin, or not a scene) the SH stays zero)
         float lb[16];
         hr::sky_light_block(scene_ps, scene.sun_travel, lb);
-        std::string run;
-        if (!no_captured_ambient) run = desc.sample ? desc.s.run : palette_name == "SageRoom" ? "texdump2_sage" : "";
-        std::vector<float> lut;
-        int lw = 0, lh = 0, image = -1;
-        std::string why = no_captured_ambient ? "--no-captured-ambient" : "no capture for this palette";
-        if (!run.empty() && !zoo::load_capture_sky_lut("work/oot/runs/" + run, lut, lw, lh, image, why)) lut.clear();
-        if (!lut.empty()) hr::sky_analyze(lut, lw, lh, lb, scene.sky_sh);
-        const float(&sh)[4][3] = scene.sky_sh;
+        std::copy(lb, lb + 16, scene.sky_in.light);
         std::printf("zoo: ambient: env 0x220/0x224 = %g/%g, 0x440 = 0x444 = 1, 0x460 = (%g, %g, %g, %g), 0x610 = %g; sky light block dir (%.4f, %.4f, "
-                    "%.4f) adhoc %g att (%g, %g, %g) k %g fog (%g, %g, %g); sky SH %s: L0 (%.5f, %.5f, %.5f) L1y (%.5f, %.5f, %.5f) L1z (%.5f, "
-                    "%.5f, %.5f) L1x (%.5f, %.5f, %.5f); cube mean (%.5f, %.5f, %.5f) lum %.5f (%s)\n",
+                    "%.4f) adhoc %g att (%g, %g, %g) k %g fog (%g, %g, %g); cube mean (%.5f, %.5f, %.5f) lum %.5f (%s)\n",
                     scene.bounce[0], scene.bounce[1], scene.cube_ambient[0], scene.cube_ambient[1], scene.cube_ambient[2], scene.cube_ambient[3],
-                    scene.cube_lod, lb[0], lb[1], lb[2], lb[4], lb[8], lb[9], lb[10], lb[11], lb[12], lb[13], lb[14],
-                    lut.empty() ? ("zero (" + why + ")").c_str() : ("from the STOPGAP LUT " + run + " img" + std::to_string(image)).c_str(), sh[0][0],
-                    sh[0][1], sh[0][2], sh[1][0], sh[1][1], sh[1][2], sh[2][0], sh[2][1], sh[2][2], sh[3][0], sh[3][1], sh[3][2], scene.cube_mean[0],
+                    scene.cube_lod, lb[0], lb[1], lb[2], lb[4], lb[8], lb[9], lb[10], lb[11], lb[12], lb[13], lb[14], scene.cube_mean[0],
                     scene.cube_mean[1], scene.cube_mean[2], scene.cube_mean[3],
                     scene.cube_mean[3] != 0 ? "STOPGAP: the Sage Room capture's record" : "zeros: the zoo's cube is black");
     }
+    hr::SkyParam sky_param;
+    hr::SkyLuts sky_luts;   // (the renderer reads the 3D part through scene.sky_in.volume)
+    bool sky_have = false;
     if (!scene_name.empty()) {
         // (the agl sky object's files, sky.md "The files": the SkyParam the scene's EnvSetParam names (its $parent chain), and
         // the skybin the genv part list names for the EnvSetParam's Name. Read and checked here; the passes that use them
         // (W5, M27e2) are not in the zoo yet)
         const std::string& es = desc.proj_shadow_b.env_set;
-        hr::SkyParam sp;
-        hr::SkyLuts luts;
+        hr::SkyParam& sp = sky_param;
+        hr::SkyLuts& luts = sky_luts;
         std::string why;
         if (es.empty()) std::printf("zoo: sky: no EnvSetName for the map\n");
         else if (!hr::load_sky_param(*assets.romfs, es, sp, why)) std::printf("zoo: sky: %s\n", why.c_str());
@@ -1310,6 +1313,7 @@ int main(int argc, char** argv) {
                         sp.ground_color[3], sp.radius_ground, sp.radius_atmosphere, (int)sp.dynamic_modify_sun_color);
             if (!hr::load_skybin(*assets.romfs, sp.name, luts, why)) std::printf("zoo: sky: skybin: %s\n", why.c_str());
             else {
+                sky_have = true;
                 // (each part's mean and its largest step between x neighbours over its mean step: a block-linear order read
                 // wrong shows as steps far larger than the rest)
                 for (int k = 0; k < 3; k++) {
@@ -1419,6 +1423,42 @@ int main(int argc, char** argv) {
                             st.radius[0], st.radius[1], st.ramp[0], st.ramp[1], st.blend[0], st.blend[1]);
             } else
                 std::printf("zoo: scene %s: static depth shadow %s\n", desc.name.c_str(), why);
+        }
+        // (the sky (sky.md "The chain"): its frame fields from the SkyParam, the palette and the main light; the blocks from
+        // the camera the frame is drawn with (a sample's, else the Sage Room capture's: view, projection, eye, near, far))
+        if (sky_have) {
+            float view[12], proj[16], eye[3], nf[2];
+            if (desc.sample) {
+                const zoo::SampleDesc& S = desc.s;
+                std::copy(S.view, S.view + 12, view), std::copy(S.proj, S.proj + 16, proj), std::copy(S.eye, S.eye + 3, eye);
+                nf[0] = S.near, nf[1] = S.far;
+            } else {
+                hr::sage_capture_camera(view, proj, eye, nf);
+            }
+            hr::SkyFrame f;
+            std::vector<std::string> miss;
+            hr::sky_frame(sky_param, scene_pal, std::exp2(-scene.ev_adapted), scene.sun_travel, f, miss);
+            hr::sky_dims_block(f, scene.sky_in.dims);
+            hr::sky_atmosphere_block(f, eye[1], nf[0], nf[1], scene.sky_in.atmosphere);
+            hr::sky_view_block(f, proj, view, nf[0], nf[1], 1.0f, 0, scene.sky_in.view);
+            scene.sky_in.volume = &sky_luts.part[1];
+            scene.sky_on = true;
+            std::string m;
+            for (const std::string& x : miss) m += (m.empty() ? "" : ", ") + x;
+            std::printf("zoo: sky: on; eye y %g, near %g far %g; palette fields missing (0): %s\n", eye[1], nf[0], nf[1], m.empty() ? "none" : m.c_str());
+            if (std::getenv("ZOO_SKY_BLOCKS"))
+                for (const auto& [name, bytes, n] : {std::tuple<const char*, const uint8_t*, int>{"dims", scene.sky_in.dims, 0x90},
+                                                     {"atmosphere", scene.sky_in.atmosphere, 0xf0},
+                                                     {"view", scene.sky_in.view, 0xec}})
+                    for (int o = 0; o < n; o += 16) {
+                        std::printf("zoo: sky block %s +%#05x", name, o);
+                        for (int k = 0; k < 4 && o + 4 * k < n; k++) {
+                            uint32_t w;
+                            std::memcpy(&w, bytes + o + 4 * k, 4);
+                            std::printf(" %08x", w);
+                        }
+                        std::printf("\n");
+                    }
         }
         // (the substitution tests: the capture's system textures, c4 and c5 members in place of the zoo's)
         zoo::CapturedTextures systex;

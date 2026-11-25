@@ -36,11 +36,6 @@ private:
     std::map<std::string, int> by_file_;   // (an image file loaded once, shared by sampler names)
 };
 
-/// STOPGAP until the zoo renders the sky LUT pass (sky.md): the main view's sky LUT (LUT set 1, 256x256 RGBA16F) from a
-/// capture run's texdump (work/oot/runs/<run>): the image the run's first sky_analyze dispatch (499dbfd0721d2858)
-/// samples, found by its drawlog line in log.txt, as RGBA floats (row 0 first). image: its texdump id
-bool load_capture_sky_lut(const std::string& run_dir, std::vector<float>& rgba, int& width, int& height, int& image, std::string& error);
-
 /// The captured_blocks.py file: per line "inst label c4hex c5hex"
 bool load_captured_draws(const std::string& path, std::map<std::pair<uint32_t, std::string>, hr::BlankScene::CapturedDraw>& out,
                          std::string& error);

@@ -226,8 +226,32 @@ palette colour getter's wrapper) for 0x3b and 0x6b..0x71:
 - 0x3c..0x3e are `env_palette_value_get` (`f_80478a60`, vtable +0x38, switch cases 60..62): `SkyRParam_rayleigh_amplifier`
   (+0x200), `SkyRParam_mie_symmetrical` (+0x1fc) and `SkyRParam_mie_amplifier` (+0x1f8).
 
-**The zoo** (zoo/render/sky.{h,cpp}): `load_sky_param` and `load_skybin` read and deswizzle these files. Nothing draws
-with them yet.
+**The zoo** (zoo/render/sky.{h,cpp}): `load_sky_param` and `load_skybin` read and deswizzle these files. Since slice 35,
+`sky_frame` / `sky_dims_block` / `sky_atmosphere_block` / `sky_view_block` build the blocks, and the renderer bakes the LUT,
+runs `sky_analyze` and draws the sky (zoo.md "Slice 35").
+
+## The view block (`sky_draw` 0x802a6130..0x802a63cc), slice 35
+
+Base sp+0x7c; P = the projection (x3, cam +0x1a8), V = the view 3x4 (x4, cam +0x108), n / f = s0 / s1, sky fields by
+offset. Every word is reproduced bit for bit against sample_kokiri_day's block (C).
+
+| Offset | Contents |
+|---|---|
+| 0x00 | `math_mtx44_inverse(P)` (0x802a5b60, float32 cofactors) |
+| 0x40 | the 3x4 inverse of V by cofactors (0x802a613c..0x802a6230, with fused multiply-adds); +0x5c = its y translation + 0xab0 |
+| 0x70 | 1/(0x8a0 − 0x880), 0x880 × that, 0x880/(f − n), (f − n)/(0x8a0 − 0x880) |
+| 0x80 | 0x8e0, 0x900, 0x8c0, 0 |
+| 0x90 | 1/(0x940 − 0x920), 0x920 × that, 0x920/(f − n), (f − n)/(0x940 − 0x920) |
+| 0xa0 | 0x9cc > 0 ? (0x960, 0x980, 0x9a0) : (0, 0, 1); 0x9cc |
+| 0xb0 | 0x9c0, 0x9c4, 0x9c8, 1 |
+| 0xc0 | 0x9e8 / fmaxnm(0x718, 0.001); 0xa08; k = 0xa28 / (fmaxnm(0xa08, 0.001) × 1e-4); fma(fmaxnm(0xa08, 0.001), −1e-4, 1) × k |
+| 0xd0 | s2 (1), set +0x478 (1), 0.4, 0xad0, 0xaf0 |
+| 0xe4 | d = [[g_84ca5858]] (the depth mode; 0 minus_w): a = d < 2 ? 1 : 0, b = d == 0 ? −1 : 0; with s = P[0x38] < −0.5 ? P[0x2c] : P[0x28], (b, a) when s > 0, else (a, b) |
+
+Palette sources (`scene_env_wm_apply`): 0x880..0x900 = values 0x43..0x47 (SfParam_near, _far, _density (0 with wm
++0xcf8 bit 0), _attenuation, _horizontal; ≥ 0 but near / far); 0x920 / 0x940 = `[scene+0x9f0]` +0x118 / +0x138 = values
+0x4d / 0x4e (`env_palette_value_get` cases 77 / 78: FogStart +0x128, FogEnd +0x124; blend paths not read); 0x960 = max(0,
+v4f), 0x980 = max(0.5, v50), 0x9a0 = 0.3; 0x9c0..0x9cc = `[scene+0x9f0]` +0x178.. (FogColor, I).
 
 ## What a zoo needs to draw the Kokiri sky
 
@@ -246,8 +270,14 @@ with them yet.
 - (slice 34: the SkyParam file, the skybin and the palette indices are found, "The files" below.)
 - `ground_color`: the file says (0.5, 0.4, 0.3, 1), but the capture's atmosphere block +0x60 holds (0, 0, 0, 1) (U, "The
   files"). The bake does not read it; only the sky draw's FS does (cGroundColor, c4 +0x60).
-- The view block's per-word formulas (`sky_draw`). The zoo does not bake the LUT or draw the sky yet (frame-passes.md
-  W5, M27e2).
+- (slice 35: the view block is read word by word (below) and the zoo bakes and draws; the LUT is bit-exact against
+  Kokiri #459 and Sage #458.)
+- `[sky+0xbc0]` bits 0-2: their writer is not found (the constructor stores 0x1130060; texdata_model_procedural sets bit 2
+  for the cube sky only). The Sage Room's capture bakes but records no sky draw, though the traced gates pass.
+- SkyArbitraryColorHour6 / Hour12, absent from Kokiri's palette chain: the game reads the root struct's value (the
+  capture's atmosphere +0x90 / +0xa0 hold (1, 1, 1, 0)); the ResEnvPalette constructor that sets it is not found.
+- wm +0xb5c (atmosphere +0x70): 0 from `scene_env_wm_update`'s init store (0x803ce96c); its clock blend (0x803cfc28,
+  f_83445180) is not read.
 - Stars (`pass_stars 80663980`, stage 0x10, frame-passes.md M37b): they record only when `[[scene+0xc38]+0x700] == 1`
   (0x80663980). Neither s30 capture records a star draw (no call chain through `pass_stars`), and all four zoo samples
   are noon or indoor, so the zoo has nothing to draw yet; a night capture is needed to check them (slice 31).

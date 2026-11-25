@@ -1,9 +1,12 @@
 // The agl sky object's files (sky.h).
 #include "sky.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 #include "byml.h"
+#include "palette.h"
 
 namespace hr {
 
@@ -240,6 +243,319 @@ bool load_skybin(const Romfs& romfs, const std::string& scene, SkyLuts& out, std
         at += sizes[k];
     }
     return true;
+}
+
+void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const float travel[3], SkyFrame& f, std::vector<std::string>& missing) {
+    f = SkyFrame{};
+    const auto num = [&](const char* k) { return (float)pal.number(k, 0, &missing); };
+    const auto col = [&](const char* k, float out[4]) {
+        if (!pal.color4(k, out, &missing)) out[0] = out[1] = out[2] = out[3] = 0;
+    };
+    std::copy(sp.static_rayleigh_scattering_coeff, sp.static_rayleigh_scattering_coeff + 3, f.rayleigh);
+    f.mie = sp.static_mie_scattering_coeff;
+    // (scene_env_wm_apply: +0x678 = max(0, v3c), +0x698 = clamp(v3d, 0, 1), +0x6b8 = max(0, v3e); the debug overrides at
+    // [x20+0x10d8] / [x20+0x10dc] are NaN outside the debug menu)
+    f.p678 = std::max(0.0f, num("SkyRParam_rayleigh_amplifier"));
+    f.p698 = std::min(std::max(num("SkyRParam_mie_symmetrical"), 0.0f), 1.0f);
+    f.p6b8 = std::max(0.0f, num("SkyRParam_mie_amplifier"));
+    std::copy(travel, travel + 3, f.travel);
+    // (value 0x3b, env_palette_color_get f_803e3ca0: SkySunColor / SkySunColorIntensity, BgDifColor / BgDifIntensity with
+    // SkySunColorNoUse; +0x6fc = 1, +0x718 = the intensity x wm +0x6bc (2^-EV'))
+    float c[4];
+    const bool nouse = pal.flag("SkySunColorNoUse", false, &missing);
+    col(nouse ? "BgDifColor" : "SkySunColor", c);
+    f.color[0] = c[0], f.color[1] = c[1], f.color[2] = c[2], f.color[3] = 1;
+    f.p718 = num(nouse ? "BgDifIntensity" : "SkySunColorIntensity") * exp2_neg_ev;
+    static const char* const kArb[7] = {"SkyArbitraryColorHour0", "SkyArbitraryColorHour6", "SkyArbitraryColorHour12", "SkyArbitraryColorZenithA",
+                                        "SkyArbitraryColorZenithB", "SkyArbitraryColorZenithC", "SkyArbitraryColorZenithD"};
+    for (int k = 0; k < 7; k++) col(kArb[k], f.arbitrary[k]);
+    // (+0x860 = wm +0xb5c: scene_env_wm_update stores 0 at 0x803ce96c, then the clock's blend (0x803cfc28, f_83445180 over
+    // the palette's time window), which the zoo's fixed clock does not run: I)
+    f.p860 = 0;
+    // (values 0x43..0x47; +0x8c0 is 0 when wm +0xcf8 bit 0 is set: that flag's writer is not read, clear here)
+    // (SfParam_far and _density absent from a palette chain: palette.cpp's defaults 15000 / 0.85 (volume_fog_scene; the
+    // struct's constructor is not read, I))
+    f.p880 = num("SfParam_near"), f.p8a0 = (float)pal.number("SfParam_far", 15000, &missing);
+    f.p8c0 = std::max(0.0f, (float)pal.number("SfParam_density", 0.85, &missing));
+    f.p8e0 = std::max(0.0f, num("SfParam_attenuation")), f.p900 = std::max(0.0f, num("SfParam_horizontal"));
+    // ([scene+0x9f0] +0x118 / +0x138: values 0x4d / 0x4e (f_80478a60 cases 77 / 78: palette +0x128 FogStart, +0x124 FogEnd),
+    // their blend paths 0x803daf..0x803db10c not taken for a still scene: I)
+    f.p920 = num("FogStart"), f.p940 = num("FogEnd");
+    f.p960 = std::max(0.0f, num("AfParam_attenuationForGrd")), f.p980 = std::max(0.5f, num("AfParam_attenuationForSky")), f.p9a0 = 0.3f;
+    col("FogColor", f.fog);
+    f.sun_intensity = sp.render_sun_intensity, f.sun_size = sp.render_sun_size, f.sun_lerp = sp.render_sun_lerp;
+    std::copy(sp.ground_color, sp.ground_color + 4, f.ground);
+    f.rg = sp.radius_ground, f.rt = sp.radius_atmosphere;
+    f.altitude = sp.altitude_offset, f.pad0 = sp.postfx_view_dir_y_offset, f.pad1 = sp.postfx_zenith_angle_scale;
+    f.modify_sun_color = sp.dynamic_modify_sun_color;
+    f.set478 = 1;
+}
+
+namespace {
+void put(uint8_t* out, uint32_t off, std::initializer_list<float> v) {
+    for (float x : v) std::memcpy(out + off, &x, 4), off += 4;
+}
+}  // namespace
+
+void sky_dims_block(const SkyFrame& f, uint8_t out[0x90]) {
+    std::memset(out, 0, 0x90);
+    // (the sizes from texdata_model_procedural's arg block: the LUTs 256x64, 64x64, the set's 256x256, 64x64; the sample
+    // counts sky +0x1f0 = 32, +0x1ec = 32, +0x1f4 = 8, +0x1e8 = 16)
+    const auto size = [&](uint32_t off, float w, float h) { put(out, off, {w, h, 1 / w, 1 / h}); };
+    size(0x00, 256, 64), size(0x10, 64, 64), size(0x20, 256, 256), size(0x30, 64, 64);
+    const auto count = [&](uint32_t off, float n) { put(out, off, {n, 1 / n, 1 / (n - 1), 1 / (0.5f * n - 1)}); };
+    count(0x40, 32), count(0x50, 32), count(0x60, 8), count(0x70, 16);
+    put(out, 0x80, {f.rg, f.rt});
+}
+
+void sky_atmosphere_block(const SkyFrame& f, float y, float n, float fa, uint8_t out[0xf0]) {
+    std::memset(out, 0, 0xf0);
+    const float Rg = f.rg, Rt = f.rt;
+    const float h = (y + f.altitude) / ((Rt - Rg) * 1000.0f);
+    const float s0 = std::fma(Rt, Rt, -(Rg * Rg));
+    const float r = std::sqrt(std::fma(Rg, Rg, s0 * (h * h)));
+    // (g_83e60430 = -0.001 at the top, g_83e6140c = 0.001 at or below the ground)
+    const float e = h > 0 ? (h >= 1 ? -0.001f : 0.0f) : 0.001f;
+    const float r1 = e + r;
+    const float s = std::sqrt(std::fma(r1, r1, -(Rg * Rg)));
+    const float H = std::sqrt(s0);
+    put(out, 0x00, {f.rayleigh[0], f.rayleigh[1], f.rayleigh[2], f.mie});
+    put(out, 0x10, {f.p698, f.p678, f.p6b8});
+    float d[3] = {0, 0, 0};
+    {
+        const float l = std::sqrt(std::fma(f.travel[2], f.travel[2], std::fma(f.travel[0], f.travel[0], f.travel[1] * f.travel[1])));
+        if (l > 9.09494702e-13f) {   // (g_83e604ac)
+            const float inv = 1 / l;
+            for (int k = 0; k < 3; k++) d[k] = -(f.travel[k] * inv);
+        }
+    }
+    put(out, 0x20, {d[0], d[1], d[2], f.p718});
+    put(out, 0x30, {f.color[0] * f.p718, f.color[1] * f.p718, f.color[2] * f.p718, h});
+    put(out, 0x40, {Rt - r1, s + H, r1 - Rg, s});
+    put(out, 0x50, {n, fa, fa - n, 1 / ((fa - n) * 0.001f)});
+    const float a = f.ground[3];
+    put(out, 0x60, {f.ground[0], f.ground[1], f.ground[2], a < 0 ? 1.0f : 1 - std::min(a, 1.0f)});
+    put(out, 0x70, {f.p860});
+    const int32_t byte3 = 0, mod = f.modify_sun_color ? 1 : 0;   // (the set's byte +3: cleared by texdata_model_procedural)
+    std::memcpy(out + 0x74, &byte3, 4), std::memcpy(out + 0x78, &mod, 4);
+    for (int k = 0; k < 7; k++) std::memcpy(out + 0x80 + 0x10 * k, f.arbitrary[k], 16);
+}
+
+namespace {
+/// f_802a5b60: the general 4x4 inverse (row-major) by cofactors, transcribed instruction by instruction (registers as
+/// names; the fused multiply-adds as the code has them); false (out untouched): a zero determinant
+bool inverse4(const float m[16], float out[16]) {
+    float s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20, s21, s22, s23, s24, s25, s26, s27, s28, s29,
+        s30, s31, sp8, sp12;
+    s4 = m[4]; s5 = m[5];
+    s22 = m[10]; s25 = m[11];
+    s6 = m[6]; s17 = m[7];
+    s27 = s22 * s5;
+    s19 = m[8]; s20 = m[9];
+    s24 = m[12]; s21 = m[13];
+    s30 = s20 * s17;
+    s26 = m[14]; s23 = m[15];
+    s28 = s19 * s6;
+    s16 = s20 * s4;
+    s29 = s25 * s4;
+    s0 = m[2]; s2 = m[3];
+    s18 = s19 * s5;
+    s31 = s25 * s6;
+    s8 = s19 * s17;
+    s9 = s22 * s4;
+    s10 = s22 * s17;
+    s1 = m[0]; s3 = m[1];
+    s11 = s25 * s5;
+    s12 = s20 * s6;
+    s14 = s24 * s27;
+    s13 = s24 * s30;
+    s7 = s24 * s10;
+    s14 = std::fma(s21, s28, s14);
+    s13 = std::fma(s21, s29, s13);
+    s7 = std::fma(s26, s29, s7);
+    s14 = std::fma(s26, s16, s14);
+    s13 = std::fma(s23, s18, s13);
+    s7 = std::fma(s23, s28, s7);
+    s14 = s14 * s2;
+    s13 = std::fma(s13, s0, s14);
+    s14 = s31 * s24;
+    s14 = std::fma(s26, s8, s14);
+    s14 = std::fma(s23, s9, s14);
+    s13 = std::fma(s14, s3, s13);
+    s14 = s21 * s10;
+    s14 = std::fma(s26, s11, s14);
+    s14 = std::fma(s23, s12, s14);
+    s13 = std::fma(s14, s1, s13);
+    s14 = s24 * s12;
+    s14 = std::fma(s21, s9, s14);
+    s14 = std::fma(s26, s18, s14);
+    s14 = s14 * s2;
+    s7 = std::fma(s7, s3, s14);
+    s14 = s21 * s31;
+    s14 = std::fma(s26, s30, s14);
+    s14 = std::fma(s23, s27, s14);
+    s7 = std::fma(s14, s1, s7);
+    s14 = s11 * s24;
+    s14 = std::fma(s21, s8, s14);
+    s14 = std::fma(s23, s16, s14);
+    s7 = std::fma(s14, s0, s7);
+    s13 = s7 - s13;
+    if (s13 == 0) return false;
+    sp12 = s13;
+    s13 = s26 * s20;
+    s14 = s26 * s19;
+    s27 = s12 - s27;
+    s12 = s21 * s25;
+    s29 = s8 - s29;
+    s8 = s24 * s25;
+    s25 = s26 * s25;
+    s15 = s21 * s19;
+    s31 = s10 - s31;
+    s10 = s21 * s6;
+    s7 = s26 * s4;
+    s30 = s11 - s30;
+    s11 = s24 * s17;
+    s28 = s9 - s28;
+    s9 = s23 * s5;
+    s13 = std::fma(s21, s22, -s13);
+    s14 = std::fma(s24, s22, -s14);
+    s22 = std::fma(s23, s22, -s25);
+    s25 = std::fma(s23, s20, -s12);
+    s8 = std::fma(s23, s19, -s8);
+    s15 = std::fma(s24, s20, -s15);
+    s10 = std::fma(s26, s5, -s10);
+    s7 = std::fma(s24, s6, -s7);
+    s26 = s26 * s17;
+    s24 = s24 * s5;
+    s11 = std::fma(s23, s4, -s11);
+    s23 = std::fma(s23, s6, -s26);
+    s26 = std::fma(s21, s17, -s9);
+    s21 = std::fma(s21, s4, -s24);
+    s19 = s13 * s17;
+    s20 = s14 * s17;
+    s12 = s14 * s2;
+    s17 = s15 * s17;
+    s19 = std::fma(s25, s6, s19);
+    s20 = std::fma(s8, s6, s20);
+    s12 = std::fma(s8, s0, s12);
+    s6 = s15 * s6;
+    s17 = std::fma(s8, s5, s17);
+    s24 = std::fma(s22, s5, -s19);
+    s19 = s13 * s2;
+    s20 = std::fma(-s4, s22, s20);
+    s17 = std::fma(s25, s4, -s17);
+    s4 = std::fma(s13, s4, s6);
+    s6 = s7 * s3;
+    s19 = std::fma(s25, s0, s19);
+    s4 = std::fma(-s5, s14, s4);
+    s5 = s15 * s0;
+    s6 = std::fma(s10, s1, s6);
+    s9 = std::fma(-s3, s22, s19);
+    s19 = s10 * s2;
+    s22 = std::fma(s22, s1, -s12);
+    s12 = s7 * s2;
+    s5 = std::fma(s13, s1, s5);
+    s13 = sp12;
+    s6 = std::fma(s21, s0, s6);
+    s19 = std::fma(s26, s0, s19);
+    s12 = std::fma(s11, s0, s12);
+    s5 = std::fma(s14, s3, -s5);
+    s19 = std::fma(s23, s3, s19);
+    sp8 = s19;
+    s23 = std::fma(-s1, s23, s12);
+    s12 = s27 * s2;
+    s19 = s28 * s2;
+    s12 = std::fma(s30, s0, s12);
+    s12 = std::fma(s31, s3, s12);
+    s19 = std::fma(s29, s0, s19);
+    s29 = s29 * s3;
+    s19 = std::fma(-s1, s31, s19);
+    s31 = s15 * s2;
+    s29 = std::fma(s30, s1, s29);
+    s31 = std::fma(s8, s3, s31);
+    s25 = std::fma(-s1, s25, s31);
+    s31 = s11 * s3;
+    s3 = s28 * s3;
+    s26 = std::fma(s26, s1, s31);
+    s1 = std::fma(s27, s1, s3);
+    s3 = s18 - s16;
+    s0 = std::fma(s3, s0, s1);
+    s1 = 1.0f;
+    s7 = std::fma(s21, s2, -s26);
+    s2 = std::fma(s3, s2, -s29);
+    s1 = s1 / s13;
+    s3 = s1 * s24;
+    s16 = s1 * s9;
+    s2 = s1 * s2;
+    s0 = -(s0 * s1);
+    out[0] = s3; out[1] = s16;
+    s3 = sp8;
+    s16 = s1 * s12;
+    s3 = s1 * s3;
+    out[2] = s3; out[3] = s16;
+    s3 = s1 * s20;
+    s16 = s1 * s22;
+    out[4] = s3; out[5] = s16;
+    s3 = s1 * s23;
+    s16 = s1 * s19;
+    out[6] = s3; out[7] = s16;
+    s3 = s1 * s17;
+    s16 = s1 * s25;
+    out[8] = s3; out[9] = s16;
+    s3 = s1 * s7;
+    out[10] = s3; out[11] = s2;
+    s2 = s1 * s4;
+    s3 = s1 * s5;
+    out[12] = s2; out[13] = s3;
+    s2 = -(s6 * s1);
+    out[14] = s2; out[15] = s0;
+    return true;
+}
+}  // namespace
+
+void sky_view_block(const SkyFrame& f, const float P[16], const float V[12], float n, float fa, float s2, int depth_mode, uint8_t out[0xec]) {
+    std::memset(out, 0, 0xec);
+    float ip[16] = {};
+    if (inverse4(P, ip)) std::memcpy(out, ip, 64);
+    // (0x802a613c..0x802a6230: the 3x4 inverse by cofactors, in this order of operations)
+    const float m00 = V[0], m01 = V[1], m02 = V[2], m03 = V[3], m10 = V[4], m11 = V[5], m12 = V[6], m13 = V[7], m20 = V[8], m21 = V[9], m22 = V[10],
+                m23 = V[11];
+    const float c00 = std::fma(m11, m22, -(m12 * m21));
+    const float c01 = std::fma(m12, m20, -(m22 * m10));
+    const float c02 = std::fma(m10, m21, -(m11 * m20));
+    const float det = std::fma(m02, c02, std::fma(m00, c00, m01 * c01));
+    float ty = 0;
+    if (det != 0) {
+        const float inv = 1 / det;
+        const float r01 = -(std::fma(m01, m22, -(m02 * m21)) * inv), r02 = std::fma(m01, m12, -(m02 * m11)) * inv;
+        const float r10 = -(std::fma(m10, m22, -(m20 * m12)) * inv), r11 = std::fma(m00, m22, -(m02 * m20)) * inv;
+        const float r12 = -(std::fma(m00, m12, -(m02 * m10)) * inv);
+        const float r21 = -(std::fma(m00, m21, -(m01 * m20)) * inv), r22 = std::fma(m00, m11, -(m01 * m10)) * inv;
+        const float r00 = c00 * inv, r20 = c02 * inv;
+        const float tx = std::fma(-r02, m23, std::fma(-r00, m03, -(m13 * r01)));
+        ty = std::fma(-r12, m23, std::fma(-r10, m03, -(m13 * r11)));
+        const float tz = std::fma(-r22, m23, std::fma(-r20, m03, -(m13 * r21)));
+        put(out, 0x40, {r00, r01, r02, tx, r10, r11, r12, 0, r20, r21, r22, tz});
+    }
+    put(out, 0x5c, {f.altitude + ty});
+    const float fn = fa - n, sf = f.p8a0 - f.p880, fg = f.p940 - f.p920;
+    const float isf = 1 / sf, ifg = 1 / fg;
+    put(out, 0x70, {isf, f.p880 * isf, f.p880 / fn, fn / sf});
+    put(out, 0x80, {f.p8e0, f.p900, f.p8c0, 0});
+    put(out, 0x90, {ifg, f.p920 * ifg, f.p920 / fn, fn / fg});
+    const bool fog = f.fog[3] > 0;
+    put(out, 0xa0, {fog ? f.p960 : 0, fog ? f.p980 : 0, fog ? f.p9a0 : 1, f.fog[3]});
+    put(out, 0xb0, {f.fog[0], f.fog[1], f.fog[2], 1});
+    // (g_83e6140c = 0.001, g_83e61234 = 1e-4, g_83e60bb4 = -1e-4)
+    const float sz = std::fmax(f.sun_size, 0.001f);
+    const float k = f.sun_lerp / (sz * 1e-4f);
+    put(out, 0xc0, {f.sun_intensity / std::fmax(f.p718, 0.001f), f.sun_size, k, std::fma(sz, -1e-4f, 1.0f) * k});
+    put(out, 0xd0, {s2, f.set478, 0.4f, f.pad0, f.pad1});
+    // (0x802a6384..0x802a63c8: the depth mode [[g_84ca5858]] and the projection's sign)
+    const float a = depth_mode < 2 ? 1.0f : 0.0f, b = depth_mode == 0 ? -1.0f : 0.0f;
+    const float sel = P[14] < -0.5f ? P[11] : P[10];
+    if (sel > 0) put(out, 0xe4, {b, a});
+    else put(out, 0xe4, {a, b});
 }
 
 }  // namespace hr

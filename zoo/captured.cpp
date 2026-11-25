@@ -205,39 +205,6 @@ void CapturedTextures::unload() {
     dev_ = nullptr;
 }
 
-bool load_capture_sky_lut(const std::string& run_dir, std::vector<float>& rgba, int& width, int& height, int& image, std::string& error) {
-    std::ifstream log(run_dir + "/log.txt");
-    if (!log) return error = run_dir + "/log.txt: not readable", false;
-    image = -1;
-    std::string line;
-    while (image < 0 && std::getline(log, line)) {
-        if (line.find("drawlog dispatch") == std::string::npos || line.find("prog 499dbfd0721d2858") == std::string::npos) continue;
-        const size_t at = line.find("image #");
-        if (at != std::string::npos) image = std::atoi(line.c_str() + at + 7);
-    }
-    if (image < 0) return error = run_dir + "/log.txt: no sky_analyze dispatch (499dbfd0721d2858) with an image", false;
-    const std::string path = run_dir + "/texdump/img" + std::to_string(image) + ".bin";
-    std::vector<uint8_t> raw;
-    if (!read_file(path, raw) || raw.size() < 96 || std::memcmp(raw.data(), "HSTEX1", 6) != 0) return error = path + ": not a texdump file", false;
-    uint32_t w[14];
-    std::memcpy(w, raw.data() + 8, sizeof w);
-    uint64_t off, size;
-    std::memcpy(&off, raw.data() + 80, 8), std::memcpy(&size, raw.data() + 88, 8);
-    if (w[0] != VK_FORMAT_R16G16B16A16_SFLOAT) return error = path + ": not RGBA16F", false;
-    width = (int)w[3], height = (int)w[4];
-    const uint64_t n = (uint64_t)width * height * 4;
-    if (size < n * 2 || off > raw.size() || n * 2 > raw.size() - off) return error = path + ": level 0 short", false;
-    rgba.resize(n);
-    for (uint64_t i = 0; i < n; i++) {   // (binary16 -> float)
-        uint16_t h;
-        std::memcpy(&h, raw.data() + off + 2 * i, 2);
-        const int e = (h >> 10) & 31, m = h & 1023;
-        const float v = e == 0 ? std::ldexp((float)m, -24) : e == 31 ? (m ? NAN : INFINITY) : std::ldexp((float)(m | 1024), e - 25);
-        rgba[i] = h & 0x8000 ? -v : v;
-    }
-    return true;
-}
-
 bool load_captured_draws(const std::string& path, std::map<std::pair<uint32_t, std::string>, hr::BlankScene::CapturedDraw>& out,
                          std::string& error) {
     std::ifstream f(path);

@@ -259,8 +259,30 @@ private:
     ComputeProgram sun_clear_;
     bool sun_ready_ = false, sun_frame_ = false;
     bool load_sun_occlusion(Assets& assets, std::string& error);
+    // (the agl sky, docs/graphics/sky.md "The chain" (SceneInputs::sky): W5 pass_sky_lut 0x802a1ab0's sky_bake_inscatter
+    // variation 3 (agl_technique_pfx) over agl's fullscreen triangle (tri_, f_8090d600) into the main view set's 256x256
+    // RGBA16F (sky_lut_), from the skybin's 256x32x16 part (sky_vol_); exposure_record_pass's sky_analyze (AglShader,
+    // 499dbfd0) adding the sky SH into gsys_user1; M27e2 sky_draw 0x802a5e20's sky_postfx_sky variation 16 into the HDR
+    // colour before the opaque draws)
+    Program sky_bake_, sky_draw_;
+    ComputeProgram sky_analyze_;
+    Image sky_lut_, sky_vol_;
+    VkImageView sky_lut_view_ = VK_NULL_HANDLE;
+    int sky_lut_id_ = -1, sky_vol_id_ = -1;
+    Buffer tri_;
+    const std::vector<uint16_t>* sky_vol_src_ = nullptr;   // (the skybin part sky_vol_ holds)
+    bool sky_ready_ = false, sky_frame_ = false;
+    std::string sky_why_;
+    float sky_record_[16] = {};   // (gsys_user1 +0x30..+0x6c after the last frame's sky_analyze)
+    bool load_sky(Assets& assets, std::string& error);
+    bool upload_sky_volume(const std::vector<uint16_t>& texels, std::string& error);
 
 public:
+    /// The sky passes: loaded (else why not); whether the last frame ran them, and the sky SH sky_analyze added there
+    /// (gsys_user1 +0x30..+0x6c as 16 floats)
+    bool sky_ready(std::string& why) const { return why = sky_why_, sky_ready_; }
+    bool sky_ran() const { return sky_frame_; }
+    const float* sky_record() const { return sky_record_; }
     /// The volume fog: loaded and ready (else why not); whether the last frame ran it
     bool fog_ready(std::string& why) const { return why = fog_why_, fog_ready_; }
     bool fog_ran() const { return fog_frame_; }
