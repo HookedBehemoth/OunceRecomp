@@ -452,11 +452,15 @@ baked shadow. That is what "the sun shadow is off indoors" was.
 (Kokiri, Kakariko: variation 51, `ce62c81dd5a4d9b0`, values 10 / 20) and clear otherwise (Sage: variation 48; Hyrule
 Field child and adult: variation 120 `1548f5f99204d503`, SS_SHADOW 1, no static; Deku Tree: no mask draw logged; all
 0 / 1e-7). **I** for the rule. The agl `ShadowPrePassParam.IsUseStaticDepthShadow` does not decide it (KokiriForest's
-file says false, MainField's true: the opposite of the captures). The WorldParams that set
-`StaticDepthShadowClampMax` / `GaussianNum` (KokiriForest_Child, KakarikoVillage_Child, ...: SpecialField or
-FixedField maps) are the ones with the static shadow in the captures; Hyrule Field (MainField) and the dungeons have
-none. Until the gate's writer is read, the zoo can take: static depth shadow on ⇔ the WorldParam chain sets
-`StaticDepthShadowClampMax`.
+file says false, MainField's true: the opposite of the captures).
+
+**The file that decides it (slice 14b, I for the link, C for the data):** romfs
+`Banc/GameBancParam/<banc>.game__banc__GameBancParam.bgyml`, `SceneShadowSetting.IsEnableStaticDepthShadow`
+(follow `$parent`). KokiriForest_Child and KakarikoVillage_Child: true. SageRoom: false. HyruleField_Child (and
+HyruleField_Adult, its child): not set. InsideTheDekuTree: not set. That matches all six captures. The same block also
+holds `IsEnableFadeStaticDepthShadow`, `ManualStaticDepthShadowAABBMin/Max` (the static map's box) and
+`IsEnableScreenSpaceShadow` (Hyrule Field: true, the mask's SS_SHADOW 1 variation). The zoo should use this flag. The
+code path from the flag to `[env+0xfa8+0x22d]` was not read.
 
 **0x4cc** is not a shadow weight: the Model FS uses it only in the caustics term, `caustics * (1 + (lit - 1) *
 env[0x4cc])`, i.e. how much the sun shadow darkens the caustics. `[env+0xdc4]` is the palette value at index 0x39,
@@ -489,8 +493,8 @@ the captured value per sample until `[env+0xdc8]`'s writer is read).
 
 ## 8. Open
 
-- Section 6a: the writer of the gate `[env+0xfa8+0x22d]` (the static depth shadow on/off; the rule from the
-  WorldParam is I), of `[env+0xe35]` bits 0x20/0x40, and of `[env+0xdc8]` (env 0x4cc = 0 in the Deku Tree). The
+- Section 6a: the writer of the gate `[env+0xfa8+0x22d]` (the static depth shadow on/off; GameBancParam
+  `SceneShadowSetting.IsEnableStaticDepthShadow` matches every capture, the path is not read), of `[env+0xe35]` bits 0x20/0x40, and of `[env+0xdc8]` (env 0x4cc = 0 in the Deku Tree). The
   ModelSceneEnvParam class defaults (DynamicDepthShadowFadeOutDist 80 and ShadowOffsetSkinScale 0 are inferred from
   the captures; the constructor was not read).
 
