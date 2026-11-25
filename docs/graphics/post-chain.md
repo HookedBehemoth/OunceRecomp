@@ -229,8 +229,9 @@ The rest is the view frustum record: matrices at +0x40/+0x70/+0xa0/+0xe0, planes
 What the code shows **C**:
 
 ```
-VS: z = clamp(cNearFarParam.z, cDepthParam.x, cDepthParam.y)   // -0.99964: the triangle sits near the far plane, so the
-                                                              // depth test keeps only pixels behind it
+VS: z = clamp(cNearFarParam.z, cDepthParam.x, cDepthParam.y)   // -0.99964 (-w..w): window depth 0.000178, just past the
+                                                              // near plane (view 0.100018), so the LEQUAL test passes
+                                                              // every pixel drawn and the clear (zoo.md slice 13)
 FS: viewZ = 1 / (cNearFarParam.x - depth * cNearFarParam.y)  // (10, 9.99996) = (1/n, 1/n - 1/f): view distance
     t     = sat(viewZ * cMulParam.x + cAddParam.x)
     lod   = log2(t * (cParam0.y - 1) + 1) - 1                // then a bicubic (B-spline) fetch of cTexMipMap at that level

@@ -22,6 +22,7 @@ build/zoo/zoo/zoo --sheet NAME --sheet-filter PREFIX [--sheet-filter PREFIX ...]
 build/zoo/zoo/zoo --scene zoo_static [--dump-draws] [--captured-env] [--scene-limit N]   # the in-game zoo scene, the capture's camera
 build/zoo/zoo/zoo --scene zoo_static --no-bake   # without the base map's baked AO / SH lightmaps (slice 13)
 build/zoo/zoo/zoo --no-dof              # without the depth of field (slice 13)
+build/zoo/zoo/zoo --scene zoo_static --dump-depth   # also <out>/scene_<name>_depth.f32 (float32 W x H, top row first)
 build/zoo/zoo/zoo --scene zoo_static [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE]   # substitution tests (slice 10)
 python3 -I work/handover/tools/zoo_vs_game.py blocks_sage work/zoo/out zoo_static <drawseq output>   # against the game's frame
 ```
@@ -924,3 +925,33 @@ checked at load.
     gold 9.4 → 10.4). So the pass runs and blends.
   - `--validate`: 0 errors. Page faults: 16.
 - Goldens unchanged.
+
+### Link and Navi left out of the metrics (`--dump-depth`, `work/handover/tools/game_only_mask.py`)
+
+The capture's frame shows Link and Navi, which the zoo does not draw. The comparison now leaves their pixels out.
+
+- **How the mask is built** (C, from depth, no hand-drawn shapes):
+  - The capture's colour-pass depth is texdump2_sage `img2068` (D32 1920x1080, standard z, near 0.1, far 25000).
+    It is compared with the zoo's own depth from `--dump-depth`, converted to view distance.
+  - A pixel is game-only where the game's surface is more than 5 % + 5 cm nearer than the zoo's.
+  - Only connected pieces of at least 1500 pixels are kept. That leaves two:
+    - Navi: 2,029 px, x 787-838, y 524-596 at 1920x1080;
+    - Link: 32,783 px, x 877-1042, y 549-890.
+  - The small slivers along the rock tops and cube edges are dropped.
+  - The kept pieces are scaled to 1280x720 and dilated by 6 px. The result is 23,319 pixels (2.5 %), x 518-700,
+    y 343-599.
+  - It is saved as `work/handover/tools/game_only_mask_texdump2_sage.png`.
+- **What it does not cover:** Link's shadow beyond the dilation, Navi's glow beyond it, and the UI hearts. The hearts
+  are not in the depth and fall in no region.
+- **Scripts:**
+  - `zoo_regions.py` drops the masked pixels from every region and prints `overall (all)` beside the masked
+    `overall`.
+  - `zoo_vs_game.py` prints a masked image line and writes `scene_<name>_diff_masked.png` (the mask in dark purple).
+
+| Frame | Overall (all pixels) | Overall (Link / Navi masked) |
+|---|---|---|
+| slice 12 (no bake) | 52.3 | 52.3 |
+| now (bake, DOF) | 14.4 | **13.6** |
+
+The named regions already avoided Link, so their numbers are unchanged. With the mask, the rock band (29.4 in
+`zoo_vs_game.py`'s rock rows) is the largest remaining gap, then the top band (11.6) and the bottom floor (10.0).

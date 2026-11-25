@@ -53,6 +53,9 @@ bool g_dump_bloom = false;
 bool g_bake = true;
 // (--no-dof: the depth of field (post-chain.md 8-9) not run, as before slice 13)
 bool g_dof = true;
+// (--dump-depth, scene mode: the frame's depth as <out>/scene_<name>_depth.f32 (width x height float32, rows from the top
+// as presented): work/handover/tools/game_only_mask.py compares it with the capture's depth)
+bool g_dump_depth = false;
 
 bool write_post(hr::Renderer& r, int which, const std::string& path, std::string& error) {
     hr::PostImage im;
@@ -209,7 +212,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake]] [--no-bloom] [--no-dof] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -806,6 +809,11 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     for (size_t i = 3; i < view.size(); i += 4) view[i] = 255;
     zoo::png_write(outdir + "/scene_" + name + ".png", target.width, target.height, view);
     if (dump) write_draw_dump(outdir + "/scene_" + name + "_draws.txt", recs);
+    if (g_dump_depth)
+        if (FILE* f = std::fopen((outdir + "/scene_" + name + "_depth.f32").c_str(), "wb")) {
+            std::fwrite(shot[1].depth.data(), 4, shot[1].depth.size(), f);
+            std::fclose(f);
+        }
     if (g_dump_bloom) {
         std::filesystem::create_directories(outdir + "/bloom");
         static const char* const kPost[6] = {"scene", "mask", "level1", "level2", "level3", "level4"};
@@ -874,6 +882,7 @@ int main(int argc, char** argv) {
         else if (a == "--dump-bloom") g_dump_bloom = true;
         else if (a == "--no-bake") g_bake = false;
         else if (a == "--no-dof") g_dof = false;
+        else if (a == "--dump-depth") g_dump_depth = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {
             if (std::sscanf(val().c_str(), "%f,%f,%f", &sun_dir[0], &sun_dir[1], &sun_dir[2]) != 3) return usage();
