@@ -705,6 +705,13 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         };
         Draw d;
         if (!build(slot, true, d)) continue;
+        // (gsys_*_only render infos: a shape for one pass only. dynamic_depth_shadow_only: the sun cascades only (Draw::
+        // shadow_only); static_depth_shadow_only / cube_map_only: passes the zoo does not draw, so skipped)
+        if (slot == SLOT_MATERIAL && (mat.info_string("gsys_static_depth_shadow_only") == "1" || mat.info_string("gsys_cube_map_only") == "1")) {
+            skip("static-shadow / cube-map only (gsys_*_only)");
+            continue;
+        }
+        d.shadow_only = slot == SLOT_MATERIAL && mat.info_string("gsys_dynamic_depth_shadow_only") == "1";
         // (the depth passes' draws of an opaque shape: the material's zprepass / depthshadow programs (shadows.md 2))
         if (!d.translucent)
             for (size_t k = 0; k < depth_slots.size() && k < 2; k++) {
@@ -718,7 +725,11 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         // writing (texdump: dt 1 dw 0); the compare is EQUAL (GUESS: LEQUAL would let the killed texels through). In the
         // zoo the pair is drawn together in the colour pass: the zprepass draw (colour writes off), then the colour draw
         // with EQUAL, no write)
-        if (slot == SLOT_MATERIAL && !d.translucent && mat.info_string("gsys_alpha_test_enable") == "true") {
+        if (d.shadow_only) {   // (no prepass draw; the cascades' draw only)
+            d.depth[0] = depth_slots.size() >= 1 && depth_slots[0] == SLOT_DEPTHSHADOW ? d.depth[0] : -1;
+            if (depth_slots.size() < 2 || d.depth[1] < 0) { skip("dynamic shadow only (gsys_dynamic_depth_shadow_only), shadows off"); continue; }
+        }
+        if (slot == SLOT_MATERIAL && !d.translucent && !d.shadow_only && mat.info_string("gsys_alpha_test_enable") == "true") {
             int k = !depth_slots.empty() && depth_slots[0] == SLOT_ZPREPASS ? d.depth[0] : -1;
             if (Draw z; k < 0 && build(SLOT_ZPREPASS, false, z)) k = (int)depth_draws.size(), depth_draws.push_back(std::move(z));
             if (k >= 0) d.mask_depth = k, d.depth_write = false, d.depth_op = VK_COMPARE_OP_EQUAL;

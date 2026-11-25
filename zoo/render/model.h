@@ -58,6 +58,9 @@ struct Draw {
     // (an alpha-tested (mask) draw: its zprepass draw in depth_draws, drawn just before it in the colour pass with colour
     // writes off; this draw then tests EQUAL without writing (-1: not alpha-tested))
     int mask_depth = -1;
+    // (a material that only casts the dynamic sun shadow (render info gsys_dynamic_depth_shadow_only = 1, e.g. Obj_Tree_A_01's
+    // billboard_shadow): drawn in the cascades (depth[1]) only, never in the colour pass or the depth prepass)
+    bool shadow_only = false;
 };
 
 struct LoadStats {

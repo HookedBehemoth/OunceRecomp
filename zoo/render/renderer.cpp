@@ -1304,6 +1304,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const Item& it = items[k];
             if (arena.full) break;
             if (k >= first_late && !copied) copy_half(true);
+            if (it.d->shadow_only) continue;   // (Draw::shadow_only: the cascades only)
             if (it.d->mask_depth >= 0) {   // (alpha test: the zprepass draw's depth first, colour writes off; Draw::mask_depth)
                 const VkColorComponentFlags none = 0, rgba = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
                                                              VK_COLOR_COMPONENT_A_BIT;
