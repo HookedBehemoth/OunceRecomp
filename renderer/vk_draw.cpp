@@ -1558,6 +1558,37 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
              (unsigned long long)dc.indirect, stride, (unsigned long long)count_addr, w[0], w[1], w[2], w[3], w[4],
              indexed ? (unsigned long long)dc.ibuf : 0ull);
     }
+    if (!ind && drawlog_on())   // (the draw's own numbers: the topology, the index type and buffer, the bases)
+        logf("direct: drawlog draw: prog %016llx prim %d itype %d ibuf %#llx first %d count %d base_vertex %d base_instance %d instances %d",
+             (unsigned long long)prog->key, dc.prim, indexed ? itype : -1, indexed ? (unsigned long long)dc.ibuf : 0ull, dc.first, dc.count,
+             dc.base_vertex, dc.base_instance, dc.instances);
+    if (!ind && indexed && blockdump_on() && dc.count > 0) {
+        // (debug.blockdump: a small indexed draw's indices as type 'I' (slot = the index type), and the vertices they reach,
+        // [base_vertex + min, base_vertex + max], of each stream the program reads as type 'V' (slot = the stream))
+        const uint32_t unit = itype == 0 ? 1 : itype == 1 ? 2 : 4;
+        const uint64_t ibytes = (uint64_t)dc.count * unit;
+        if (ibytes <= (64u << 10)) {
+            std::vector<uint8_t> ix(ibytes);
+            if (host->nvn_read(dc.ibuf, ix.data(), ibytes)) {
+                blockdump_write(l, "indices", prog->key, 0, 'I', itype, dc.ibuf, ibytes, ix.data(), ibytes);
+                uint32_t lo = ~0u, hi = 0;
+                for (int i = 0; i < dc.count; i++) {
+                    const uint32_t v = unit == 1 ? ix[i] : unit == 2 ? (uint32_t)ix[2 * i] | (uint32_t)ix[2 * i + 1] << 8
+                                                                     : (uint32_t)ix[4 * i] | (uint32_t)ix[4 * i + 1] << 8 | (uint32_t)ix[4 * i + 2] << 16 |
+                                                                           (uint32_t)ix[4 * i + 3] << 24;
+                    if (unit == 2 && v == 0xffff) continue;
+                    if (unit == 4 && v == 0xffffffffu) continue;
+                    lo = std::min(lo, v), hi = std::max(hi, v);
+                }
+                for (int b = 0; b < 15 && lo <= hi; b++) {
+                    if (!used[b] || !s.vbuf[b].address) continue;
+                    const uint64_t st = s.vstream[b].stride, n = (uint64_t)(hi - lo + 1) * st;
+                    if (!st || n > (256u << 10)) continue;
+                    blockdump_write(l, "vertices", prog->key, 0, 'V', b, s.vbuf[b].address + ((int64_t)dc.base_vertex + lo) * st, n);
+                }
+            }
+        }
+    }
     const uint32_t mk = marks_on() ? mark_before(cb, ind ? "draw indirect" : indexed ? "draw indexed" : "draw", prog->key, l->info.kind, l->info.lr,
                                                  ind ? nargs : (uint32_t)dc.count,
                                                  ind ? 0 : (uint32_t)std::max(1, dc.instances)) : 0;   // 
