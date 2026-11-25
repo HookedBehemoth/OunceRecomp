@@ -15,6 +15,7 @@ namespace hr {
 
 namespace {
 constexpr uint32_t kTurfParams = 0x1400;   // (cTurfParam[64]: 0x50 bytes a record)
+constexpr uint32_t kStoneParams = 0x1000;   // (cStoneParam: 0x40 bytes a record, the stone draws' gsys_user2 (Kokiri drawlog u5 0x126520000))
 constexpr uint64_t kGranule = 64 * 1024;   // (the window table's: a mapped buffer is padded to it, nothing past its end is read)
 uint64_t granules(uint64_t n) { return (n + kGranule - 1) / kGranule * kGranule; }
 void put64(std::vector<uint8_t>& b, uint32_t off, uint64_t v) { std::memcpy(b.data() + off, &v, 8); }
@@ -97,6 +98,45 @@ bool turf_params_build(const Romfs& romfs, std::vector<uint8_t>& out, std::strin
             std::memcpy(rec + 0x10 + 0x10 * i, col, 16);
         }
         std::memcpy(rec + 0xc, &sum, 4);
+    }
+    return true;
+}
+/// cStoneParam (0x1000, the stone draws' gsys_user2; the drawer's name 0xb, [[g_84e42540]+0x120]+0x360 at 0x82c02ca8):
+/// one 0x40-byte record per ResStoneList/Default entry, in list order: +0 u32 the StoneTexName's index in
+/// ResTexArray/Stone, +4 f32 VtxTransRange, +8 two zero words, +0x10 HeightRate, HeightRateRange, WidthRate,
+/// WidthRateRange, +0x20 ColorScale (absent: 1), ColorDiffPlus, ColorDiffMinus, RghScale (absent: 1), +0x30 ColorAdjust
+/// R, G, B (absent: 1; A not stored), +0x3c Metalness (absent: 0). The packing code is not traced: the layout and the
+/// absent values are the capture's, checked byte for byte against the whole Kokiri block (39 records; identical in the
+/// Deku and Hyrule Field captures; foliage.md 5). Records past the list: zeros (as captured). A field the defaults above
+/// do not cover is required (every file has them)
+bool stone_params_build(const Romfs& romfs, std::vector<uint8_t>& out, std::string& why) {
+    out.assign(kStoneParams, 0);
+    BymlNode list, texa;
+    if (!read_byml(romfs, "Foliage/ResStoneList/Default.game__foliage__ResStoneList.bgyml", list, why) ||
+        !read_byml(romfs, "Foliage/ResTexArray/Stone.game__foliage__ResTexArray.bgyml", texa, why))
+        return false;
+    const BymlNode *sl = list.get("StoneList"), *ta = texa.get("TexList");
+    if (!sl || !ta) return why = "ResStoneList / ResTexArray Stone: no list", false;
+    if (sl->items.size() > kStoneParams / 0x40) return why = "ResStoneList: more records than cStoneParam holds", false;
+    for (size_t r = 0; r < sl->items.size(); r++) {
+        BymlNode s;
+        if (!read_byml(romfs, work_rel(sl->items[r].str), s, why)) return false;
+        const BymlNode* tex = s.get("StoneTexName");
+        int id = -1;
+        for (size_t j = 0; tex && j < ta->items.size(); j++)
+            if (ta->items[j].str == tex->str) id = (int)j;
+        if (id < 0) return why = "ResStone " + sl->items[r].str + ": its StoneTexName is not in ResTexArray/Stone", false;
+        for (const char* f : {"VtxTransRange", "HeightRate", "HeightRateRange", "WidthRate", "WidthRateRange", "ColorDiffPlus", "ColorDiffMinus"})
+            if (!s.get(f)) return why = "ResStone " + sl->items[r].str + ": no " + f + " (its absent value is not known)", false;
+        const BymlNode* ca = s.get("ColorAdjust");
+        const float v[15] = {num_of(s.get("VtxTransRange"), 0), 0, 0,
+                             num_of(s.get("HeightRate"), 0), num_of(s.get("HeightRateRange"), 0), num_of(s.get("WidthRate"), 0),
+                             num_of(s.get("WidthRateRange"), 0), num_of(s.get("ColorScale"), 1.0f), num_of(s.get("ColorDiffPlus"), 0),
+                             num_of(s.get("ColorDiffMinus"), 0), num_of(s.get("RghScale"), 1.0f), num_of(ca ? ca->get("R") : nullptr, 1.0f),
+                             num_of(ca ? ca->get("G") : nullptr, 1.0f), num_of(ca ? ca->get("B") : nullptr, 1.0f), num_of(s.get("Metalness"), 0)};
+        uint8_t* rec = out.data() + 0x40 * r;
+        const uint32_t u = (uint32_t)id;
+        std::memcpy(rec, &u, 4), std::memcpy(rec + 4, v, sizeof v);
     }
     return true;
 }
@@ -241,6 +281,14 @@ constexpr int kNo = -1;
 /// see Foliage::kCtxCopyWord
 const std::vector<DrawSpec>& draw_specs() {
     static const std::vector<DrawSpec> s = {
+        // (Stone, 0x82c02bc0: task + mesh on the Stone list like Moss; in the zonly / depthshadow passes it binds UboCtx
+        // copy cascade + 1 for cascades 0..2 (csinc at 0x82c02c20), so it draws in all three; name 0xb = the 0x1000 block
+        // [[g_84e42540]+0x120]+0x360. Kokiri drawlog: prepass 116a3b54 (seq 361, before Moss 373), cascades 0af26971 x3
+        // (copies 0x147820000 / 0x147820e00 / 0x147830000), colour 494b9757 (1247, before Moss 1252). The record offsets
+        // are unused (a task kind draws on its pass's task header))
+        {"Stone", 8, "Stone", true, nullptr, 0, {0, 0, 0},
+         {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::StoneParam}},
+         {{0, "gsys_user4", Src::Header, 8}, {0, "gsys_user6", Src::List, 8}}},
         {"Moss", 6, "Moss", true, nullptr, 0, {kNo, kNo, kNo},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::MossParam}},
          {{0, "gsys_user4", Src::Header, 6}, {0, "gsys_user6", Src::List, 6}}},
@@ -284,6 +332,7 @@ const std::vector<uint8_t>* Foliage::block(Src s) const {
     switch (s) {
     case Src::TurfParam: return &turf_params;
     case Src::MossParam: return &moss_params;
+    case Src::StoneParam: return &stone_params;
     case Src::ShootLeaf: return &shoot_leaf;
     case Src::ShootBranch: return &shoot_branch;
     case Src::LeafA280: return &leaf_a280;
@@ -308,7 +357,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
 
     // (1. the placement kinds: the grid files of the banc's own scene (foliage_placement_file_load's path), types 4..8
     // (UboBindless gUnitGridPlacements order); which are wanted)
-    const bool want[kTypes] = {false, false, false, false, o.undergrowth4, false, o.moss, o.turf, false};
+    const bool want[kTypes] = {false, false, false, false, o.undergrowth4, false, o.moss, o.turf, o.stone};
     auto read_grid = [&](int t, std::vector<uint8_t>& file) {
         const std::string rel = "Foliage/Placement/Scene/" + folder + "/" + banc + "." + banc + "." + kTypeName[t] + ".flnt.zs";
         std::string why;
@@ -351,6 +400,11 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
             moss_params = o.moss_params;
             if (moss_params.empty()) notes.push_back("Moss: gsys_user2 (moss parameters) zeros: no capture given (foliage.md 5: not derived)");
             moss_params.resize(0x4800, 0);
+        } else if (t == 8) {   // (Stone: cStoneParam from ResStoneList (stone_params_build))
+            if (!stone_params_build(*assets.romfs, stone_params, why)) {
+                notes.push_back("Stone: not drawn: " + why);
+                continue;
+            }
         } else if (t == 7) {   // (Turf: cTurfParam from ResTurfList (turf_params_build); the height map)
             if (!height_map("Turf")) continue;
             if (!turf_params_build(*assets.romfs, turf_params, why)) {
@@ -501,9 +555,13 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
         const Program& p = *k->material->prog;
         // (the prep step hands each frame's task workgroups their map entries and payloads from here: at most kMaxTasks
         // task workgroups (the list's entries: the program clamps its count to 2048, IR UMin32(.., 2048)))
-        k->task_header = take(64);
+        // (one header and pool per pass whose UboCtx copy differs: [0] copy 0, [1 + c] cascade c's copy c + 1)
         k->task_pool_bytes = 64 + 4 * kMaxTasks * (p.task_threads + p.task_payload_words);
-        k->task_pool = take(k->task_pool_bytes);
+        for (int i = 0; i < 4; i++) {
+            if (i > 0 && (!k->shadow || k->cascade_off[i - 1] < 0)) continue;
+            k->task_header[i] = take(64);
+            k->task_pool[i] = take(k->task_pool_bytes);
+        }
     }
     if (!dev.make_buffer(granules(at), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, true,
                          fixed, true))
@@ -592,12 +650,16 @@ void Foliage::heads(std::vector<std::pair<std::string, std::vector<uint32_t>>>& 
     }
     for (const auto& k : kinds) {
         if (!k->task) continue;
-        std::vector<uint32_t> w(16);
-        std::memcpy(w.data(), fixed.map + k->task_header, 64);
-        out.emplace_back(k->name + " task header", std::move(w));
-        std::vector<uint32_t> p(2);
-        std::memcpy(p.data(), fixed.map + k->task_pool, 8);
-        out.emplace_back(k->name + " task pool", std::move(p));
+        for (int i = 0; i < 4; i++) {
+            if (i > 0 && !k->task_header[i]) continue;
+            const std::string pass = i == 0 ? "" : " cascade " + std::to_string(i - 1);
+            std::vector<uint32_t> w(16);
+            std::memcpy(w.data(), fixed.map + k->task_header[i], 64);
+            out.emplace_back(k->name + pass + " task header", std::move(w));
+            std::vector<uint32_t> p(2);
+            std::memcpy(p.data(), fixed.map + k->task_pool[i], 8);
+            out.emplace_back(k->name + pass + " task pool", std::move(p));
+        }
     }
 }
 

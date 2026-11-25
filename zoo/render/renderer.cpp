@@ -1661,7 +1661,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (a cascade's draw reads its cascade's record (foliage.cpp draw_specs); draw_foliage skips the cascades a
                 // kind has none for)
                 const uint32_t rec_off = layer >= 0 && layer < SunShadow::kCascades && k.cascade_off[layer] >= 0 ? (uint32_t)k.cascade_off[layer] : k.indirect_off;
-                const uint32_t hoff = k.task ? k.task_header : foliage_->bufs[k.indirect_buf].off + rec_off;
+                // (a task kind: the header of its pass's task step (a cascade's own, run with that cascade's UboCtx copy))
+                const int tpass = layer >= 0 && layer < SunShadow::kCascades && k.task_header[1 + layer] ? 1 + layer : 0;
+                const uint32_t hoff = k.task ? k.task_header[tpass] : foliage_->bufs[k.indirect_buf].off + rec_off;
                 const VkDeviceAddress ha = foliage_->fixed.address + hoff;
                 const uint64_t z = 0;
                 std::memcpy(push + 56, &z, 4);   // (MESH_FIRST_PUSH_OFFSET: 0; the task header's address in the fallback's members)
@@ -1792,8 +1794,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!k->task) continue;
                 const uint32_t th[16] = {0, 1, 1, 0};
                 const uint32_t pz[2] = {};
-                vkCmdUpdateBuffer(cb, F.fixed.buffer, k->task_header, sizeof th, th);
-                vkCmdUpdateBuffer(cb, F.fixed.buffer, k->task_pool, sizeof pz, pz);
+                for (int i = 0; i < 4; i++)
+                    if (i == 0 || k->task_header[i]) {
+                        vkCmdUpdateBuffer(cb, F.fixed.buffer, k->task_header[i], sizeof th, th);
+                        vkCmdUpdateBuffer(cb, F.fixed.buffer, k->task_pool[i], sizeof pz, pz);
+                    }
             }
             mem_barrier(VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
                         VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
@@ -1876,14 +1881,16 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // the draw list, {215, 1, 1, 215} in the Kokiri frame)), then the task step of its colour program's task stage (the same
             // binary in its three programs))
             bool all = true;
-            for (size_t ki = 0; ki < F.kinds.size(); ki++) {
+            for (size_t ki = 0; ki < F.kinds.size(); ki++)
+              for (int tpass = 0; tpass < 4; tpass++) {
                 const Foliage::Kind& k = *F.kinds[ki];
-                if (!k.task) continue;   // (no task step: its draws are mesh-only)
+                if (!k.task) break;   // (no task step: its draws are mesh-only)
+                if (tpass > 0 && !k.task_header[tpass]) continue;   // (a cascade the kind does not draw in)
                 const Program& p = *k.material->prog;
                 struct {
                     VkDeviceAddress header, record, pool;
                     uint32_t pool_words, max_tasks, max_groups, threads, payload_words;
-                } pp{F.fixed.address + k.task_header, F.fixed.address + F.list_at[k.type], F.fixed.address + k.task_pool,
+                } pp{F.fixed.address + k.task_header[tpass], F.fixed.address + F.list_at[k.type], F.fixed.address + k.task_pool[tpass],
                      (k.task_pool_bytes - 64) / 4, std::min(Foliage::kMaxTasks, dev.caps.max_compute_groups_x), dev.caps.mesh_max_groups,
                      p.task_threads, p.task_payload_words};
                 dev.vkCmdBindShadersEXT(cb, 1, &cs, &task_prep_);
@@ -1921,8 +1928,16 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const UniformBlock& blk = d.model->blocks.at(j);
                     std::vector<uint8_t> bytes;
                     const auto own = std::find_if(d.own_blocks.begin(), d.own_blocks.end(), [&](const auto& o) { return o.first == blk.name; });
-                    if (own != d.own_blocks.end()) bytes = own->second;
-                    else if (blk.name == "gsys_material") bytes = d.material, scene.material(blk, ctx, bytes);
+                    if (own != d.own_blocks.end()) {
+                        bytes = own->second;
+                        // (a cascade's task step: UboCtx copy cascade + 1, as the drawer binds it (Foliage::kCtxCopyWord))
+                        if (tpass > 0 && bytes.size() >= Foliage::kCtxCopyWord + 4)
+                            for (const Foliage::Bind& b : k.blocks)
+                                if (b.src == Foliage::Src::Ctx && b.name == blk.name) {
+                                    const uint32_t copy = (uint32_t)tpass;
+                                    std::memcpy(bytes.data() + Foliage::kCtxCopyWord, &copy, 4);
+                                }
+                    } else if (blk.name == "gsys_material") bytes = d.material, scene.material(blk, ctx, bytes);
                     else if (blk.size) bytes.assign(scene.block_size(blk), 0), scene.block(blk, fc, ctx, bytes);
                     tb.blocks.emplace_back(3 + (uint32_t)L, std::move(bytes));
                 }
@@ -1934,13 +1949,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const StageRef ref{&p.ts, Shader::Stage::Task, kSsboTask};
                 bind_stages(arena, zero.addr, pool_.window_table(), &ref, 1, &tb, 0, tp);
                 if (arena.full) return;
-                const VkDeviceAddress ha = F.fixed.address + k.task_header;
+                const VkDeviceAddress ha = F.fixed.address + k.task_header[tpass];
                 const uint64_t z = 0;
                 std::memcpy(tp + 56, &z, 4);
                 std::memcpy(tp + 64, &ha, 8), std::memcpy(tp + 72, &ha, 8), std::memcpy(tp + 80, &z, 8);
                 dev.vkCmdBindShadersEXT(cb, 1, &cs, &p.ts.object);
                 pool_.push(cb, tp, kPushBytes);
-                vkCmdDispatchIndirect(cb, F.fixed.buffer, k.task_header + 40);   // (words 10-12: {tasks, 1, 1})
+                vkCmdDispatchIndirect(cb, F.fixed.buffer, k.task_header[tpass] + 40);   // (words 10-12: {tasks, 1, 1})
                 st.foliage_tasks++;
             }
             mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,

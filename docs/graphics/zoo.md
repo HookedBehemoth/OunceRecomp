@@ -2593,3 +2593,48 @@ the 0xa280 / 0x4000 / 0x6000 draw blocks. What slice 42 found for them is in fol
 blocks from the manager `[[g_84c9f2c8]+0x120]` (+0x250 the 0x4000 block, +0x1b8 the 0xa280 block, +0x2d8 the flower's 0x6000,
 +0xa8 ShootBranch), so their writers are the writers of those ubo objects. A pool slot's index is the node-tree id in
 the UboShootLeafParam records (word 0, low byte). Where those ids are assigned is still open.
+
+## Slice 43: foliage Stone; the LowTree / Ornament unit block traced, its param ids not
+
+**Stone (in).** The Stone grid file (type 8) runs through the same table as Moss: a task + mesh kind on the Stone draw
+list (`foliage.cpp` `draw_specs`, entry "Stone", placed before Moss as in the Kokiri drawlog: prepass seq 361 / 373,
+colour 1247 / 1252). The stone drawer `82c02bc0` binds UboCtx copy cascade + 1 in cascades 0..2 (csinc 0x82c02c20), so
+it draws in all three. Its task stage reads that copy (the +0x5c word) to skip the main view's frustum test, so a
+cascade needs its own task step. `Foliage::Kind::task_header / task_pool` are now one per pass ([0] prepass and colour,
+[1 + c] cascade c). The renderer runs the prep and task steps per pass, with the cascade's copy index written into the
+task stage's UboCtx, and each draw reads its pass's header. Moss keeps one (no cascade program).
+
+**cStoneParam from files** (`stone_params_build`, foliage.md 5): 0x40 bytes per ResStoneList/Default entry (tex index in
+ResTexArray/Stone, VtxTransRange, Height / Width rates, ColorScale, ColorDiffPlus / Minus, RghScale, ColorAdjust RGB,
+Metalness). It matches the captured 0x1000 block byte for byte (all 39 records and the zero tail; the Deku and HF
+captures hold the same block). The packing code is not traced, as for Turf. No stopgap was added for it.
+
+**Readback before enabling** (task headers {mesh groups, 1, 1, ...}): Kokiri list 60 cells, prepass 27 groups,
+cascades 15 / 23 / 1. Deku 78 cells, 171 / 81 / 81 / 81. HF 33 cells, 131 / 0 / 176 / 6. The pool used at most 64896
+of 1,703,936 words (2048 tasks x (32 threads + 800 payload words)). Validation errors 0. Page faults stayed at 16.
+
+**LowTree / Ornament (not in).** Traced (foliage.md 3): `foliage_unit_placement_file_load` 0x80c63b80. The GPU block is
+not the file. `cull_task_block_fill` 0x80cb2a40 repacks it through `cull_task_block_create` into ten members (the file
+size checks the layout). Member 5 holds each kind's param id from `vegetation_shootbranch_id_lookup` /
+`vegetation_shootleaf_id_lookup`, hash maps filled in registration order (`vegetation_shoot_param_register`'s atomic
+counter, under `vegetation_shoot_param_pack` 0x80cb14e0). The order of the arrays it walks (mgr+0xae8 / +0xb18) is not
+traced, and no capture holds a unit block to check against. So the block cannot be built exactly yet, and the impostor
+and leaf type 2 / 3 dispatches, the impostor draws and the banc units are not enabled (foliage.md 10.8). The subgroup
+rule for all ten types is confirmed (ceil(n / 32); banc types 0 / 1 are 0 in every capture).
+
+**Numbers** (3 runs each; before = goldens_slice43):
+
+| Sample | all | masked | within 8 | run-to-run |
+|---|---|---|---|---|
+| kokiri_day | 16.8 -> 16.8 | 15.2 -> 15.2 | 33.7% -> 33.7% | 2-93 px (leaf tie, up to 44 levels) |
+| hyrulefield_child | 21.2 -> 21.2 | 18.8 -> 18.8 | 14.0% -> 14.0% | 2-26 px (the plant flip, up to 89) |
+| dekutree | 9.0 -> 9.0 | 8.5 -> 8.4 | 48.9% -> 49.2% | 0-1 px (two-frame check failed in 2 of 3: 3 px, stone / moss tie) |
+| zoo_static | 6.5 / 5.4 (regions) | | | 1-2 px (sky / cube atomics), no foliage |
+
+The pebbles are small at the Kokiri and HF cameras (Kokiri: 57 px with Stone alone over bare ground). Deku changes most
+(50k px vs the old golden).
+
+Goldens: kokiri_day (db5f028e6fba3db6, run 1), dekutree (b6e7f3aa572f4b16, run 3) and hyrulefield_child
+(8c6006777bce0685, run 2) re-recorded for the stones. Each is a measured run's final frame whose two-frame check passed.
+zoo_static is unchanged. The old set is goldens_slice43. Images: `work/zoo/out/canopy_<scene>.png` (before | after |
+game; only the stones change).

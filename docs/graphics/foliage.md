@@ -81,6 +81,42 @@ The two GerudoFortress_Adult Moss files have 136 bytes more than the layout (not
 +0x20 kind table, 0x100 bytes each (u8 length + `Work/Foliage/ResShootBranch|ResShootLeaf/<name>.gyml`), records after
 it (variable, not decoded; the GPU reads them).
 
+(slice 43, C) **The unit files are not uploaded as they are.** `foliage_unit_placement_file_load` (0x80c63b80) formats
+`Foliage/Placement/%s/%s.%s.flnt` (0x83e21963; kind name from the table at 0x83f0ffe0 by `[arg0+0xc]`) and posts the
+load; cull_scene_blocks_init calls it at +0xf8 (LowTree, object +0x628) and +0x12c (Ornament, +0x670). Its
+`cull_task_block_fill` (0x80cb2a40) then builds the GPU block with `cull_task_block_create` (0x80c5da90): ten members,
+each at align4 of the running offset, 1-word elements (flag `[obj+0x4b]` bit 8; the impostor IR's records at block
++0x820 confirm it), the end aligned to 0x40. The file header: +0 k kinds, +4 n instances, +8 version (>= 2 required),
++0x10 b bytes, +0x14 s words.
+
+| member | block offset | contents |
+|---|---|---|
+| m0 | 0x0 | n |
+| m1 | 0x4 | 1 |
+| m2, m3 | 0x8, 0xc | not written by the fill |
+| m4 | 0x10 | 4 words, not written |
+| m5 | 0x20 | 0x200 words: per kind max(0, param id) |
+| m6 | 0x820 | n x 0x40 records, verbatim from the file after the kind table |
+| m7 | after m6 | align4(n) words, from the file next |
+| m8 | after m7 | align4(max(s, 1)) words; s words copied (f_80cb30c0) |
+| m9 | after m8 | align4(ceil(b / 4)) words, the file's last b bytes |
+
+Check on the Kokiri LowTree file: 0x20 + 15 x 0x100 + 4502 x 64 + 4502 x 4 + 71698 x 4 + 851894 = 1,448,694 bytes, its
+size. The impostor reads a record's kind as the low 16 bits of its word +0x30 and its param id as m5[kind]. The m5 ids
+come from `vegetation_shootbranch_id_lookup` (0x80cb2560, map at mgr+0x820; LowTree) and
+`vegetation_shootleaf_id_lookup` (0x80cb20c0, mgr+0x880; Ornament), mgr = `[[g_84c9f2c8]]+0x120`: hash maps of
+{hash(name), id}. The ids are given in registration order by an atomic counter in `vegetation_shoot_param_register`
+(0x80cb5d30), called from f_80cb4c40 / f_80cb4350, which walk the arrays at mgr+0xae8 / mgr+0xb18. These are called
+under `vegetation_shoot_param_pack` (0x80cb14e0), which then writes counts into the blocks at mgr+0x130 (ShootLeaf)
+and mgr+0x1b8 (the 0xa280 block): the place to look for the writers the slice 42 notes looked for. What fills mgr+0xae8 / +0xb18, and so the id order, is not traced (`re field`
+gives only f_80c13be0). No capture holds a unit block (only the 0x40 headers), so the ids cannot be checked either:
+**gap 10.8**.
+
+Subgroups (C, the draw list IR's ten type branches, all three captures): ceil(instances / 32) for the unit kinds,
+ceil(cells / 32) for the grid kinds. Kokiri LowTree 141 (4502), Ornament 145 (4618); Hyrule Field LowTree 134, Ornament
+158, Undergrowth8 20 (612 cells), Forest (type 9, the sixth gUnitGridPlacements header) 93 (2968 cells); Deku LowTree 2,
+Ornament 104. The banc unit types 0 / 1 have 0 subgroups in all three captures.
+
 ## 4. GPU memory the pipeline uses (sample_kokiri_day, C from the drawlog and blockdump)
 
 All pointers below are 64-bit GPU addresses in 16-byte slots (`{lo, hi, 0, 0}`); "file" = the decompressed file as is.
@@ -178,7 +214,14 @@ word 15 at +0x3c is a further count, 46099 in Kokiri, I). One task workgroup per
   game flag (gamedata hash 0xaae0bd8b, the 0x100 test) forces layer 1 with Y 0..250; it is clear in a new save.
 - **Moss params** (`gsys_user2` of moss, 0x4800 B): 0x20-byte records per `ResMossList` entry: `+0` u32 (0, 1, 0, 0,
   6, 0), `+4` u32 3 (texture count), `+8` u8[...] layers in the Moss texture array (Default 9, 10, 11). I beyond that.
-- **Stone 0x1000, Flower 0x6000, leaf `gsys_user2` 0xa280 / `gsys_user1` 0x4000, ShootBranch 0x1800, ShootLeaf 0x4880:**
+- **Stone params** (`gsys_user2` of the stone draws, 0x1000; slice 43): one 0x40-byte record per `ResStoneList/Default`
+  entry in list order: +0 u32 the `StoneTexName`'s index in `ResTexArray/Stone`, +4 VtxTransRange, +8 two zero words,
+  +0x10 HeightRate, HeightRateRange, WidthRate, WidthRateRange, +0x20 ColorScale (absent: 1), ColorDiffPlus,
+  ColorDiffMinus, RghScale (absent: 1), +0x30 ColorAdjust R, G, B (absent: 1; A not stored), +0x3c Metalness (absent:
+  0); zeros past the 39 records. C: byte for byte against the whole Kokiri block, which the Deku and Hyrule Field
+  captures repeat exactly. The packing code is not traced (as for Turf). The stone drawer binds it as name 0xb from
+  `[[g_84e42540]+0x120]+0x360` (0x82c02ca8).
+- **Flower 0x6000, leaf `gsys_user2` 0xa280 / `gsys_user1` 0x4000, ShootBranch 0x1800, ShootLeaf 0x4880:**
   captured, not yet derived. Their member names and offsets are in the stage reflection (`sharcb.py --key`).
   Until derived the zoo may take them from the capture (blockdump of sample_kokiri_day, by address), as a stated gap.
 - **Materials:** the fragment stage binds `gsys_shape` (0x100) and `gsys_material` (0x3d0) of the kind's
@@ -288,7 +331,10 @@ ShootBranch `gsys_user3`), the instance list as storage (`mesh_bind_name4`, name
 | flower | `801a43e0` | the one record | the one record | the one record | - (returns, 0x801a4464) | cascade + 1 |
 
 The Kokiri drawlog agrees (leaf x3, leaf_near none, stalk x2, flower x2). Moss (`82c024f0`) and Turf (`82c03470`) have
-no cascade program. **The UboCtx copies:** vegetation_ctx_update fills every copy the same and stores the copy's index at
+no cascade program. **Stone** (`82c02bc0`, slice 43) is task + mesh like Moss: UboCtx copy cascade + 1 in the zonly /
+depthshadow passes for cascades 0..2 (csinc at 0x82c02c20), else 0, so it draws in all three cascades (Kokiri drawlog:
+prepass 116a3b54 seq 361, cascades 0af26971 with copies 0x147820000 / 0x147820e00 / 0x147830000, colour 494b9757 seq
+1247; before Moss in both passes, 373 / 1252). The task stage reads the copy, so each cascade has its own task step. **The UboCtx copies:** vegetation_ctx_update fills every copy the same and stores the copy's index at
 +0x5c (0x80589d48); the Kokiri blockdump's cascade copies 0x147820000 / 0x147820e00 / 0x147830000 differ from the main
 0x147810a00 only there (1 / 2 / 3). All four draw methods return without drawing when none of six per-type flags of
 `[[drawer+0x18]+0x338]` (+0x5a0, +0x5e8, +0x630, +0x678 with a non-zero count 0x18 after each, +0x880, +0x9b0) is set;
@@ -313,7 +359,7 @@ put `gsys_environment` at c4, `gsys_user0` at c3..c6 and `gsys_user2` at c5..c8)
    pool (NodeTreeShootLeaf files), ShootLeaf params; leaf STEP 0 / 1 (type 0); leaf, leaf_near, stalk, flower draws.
 4. **LowTree / Ornament** (the forest canopy and bush leaves; impostors in the distance; the background trees of the
    Kokiri frame): the unit files, ShootBranch params, the banc units (not yet specified), impostor + leaf type 2/3.
-5. **Stone** (pebbles), **flowers** (come with 3).
+5. **Stone** (pebbles; done in slice 43, params from files), **flowers** (come with 3).
 
 Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-list headers; `VFC 0` variations.
 
@@ -340,6 +386,12 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
    `murmur64a(name) mod 490 / 512` for the plain name or the file paths (tried). Where the ids are assigned is not
    found yet; vegetation_res_lists_load (12394 instructions) is too long for `re fn`, so it has to be read by its
    callees (f_82c04000 / f_82c04200 / f_82c04a00, the ubo_object_init / memcpy sites).
+8. (slice 43) The LowTree / Ornament unit blocks' m5 param ids (section 3): assigned in registration order by
+   `vegetation_shoot_param_register`; the order of the arrays at mgr+0xae8 / +0xb18 it walks is not traced. Next:
+   find the writer of those arrays (the res manager's ShootBranch / ShootLeaf resource lists, probably filled while
+   vegetation_res_lists_load reads the Res*List files), then the impostor and leaf type 2 / 3 dispatches can run
+   (chain order in section 7; variations: impostor VFC 0 LowTree 16 / shadow 20, Ornament 0 / shadow 4; leaf STEP 0
+   type 3 var 24, STEP 1 type 2 var 48, STEP 1 type 3 var 56). The ShootBranch block (gsys_user3) is still captured.
 6. (slice 26) Moss in shade is near black because of the probe SH (I, strong). The mesh stage's Generic9 is the
    diffuse ambient: a Geomerics-style SH evaluation (0.162868, 0.2820948, env 0x384), multiplied by env 0x440. Its
    inputs are `gsys_user1` (the sky SH) and the probe SH through `gsys_user5`, a pointer table into the bkprb /

@@ -32,6 +32,7 @@ struct FoliageOptions {
     bool moss = true;
     bool turf = true;           // (Turf: foliage_mesh_turf STEP 0 / STEP 1, then the turf4 / turf1 draws)
     bool undergrowth4 = true;   // (Undergrowth4: foliage_mesh_leaf STEP 0 / STEP 1 FOLIAGE_TYPE 0, then leaf / leaf_near / stalk / flower)
+    bool stone = true;          // (Stone: task + mesh on the Stone draw list, like Moss; it casts (three cascades))
     /// STOPGAP: the blocks not yet derived from files (foliage.md 5, 6, 10), from a capture of the same map (zoo/captured.h
     /// load_captured_foliage): UboCtx (0x700), the draw list's u2 (0x4880, UboShootLeafParam) and u3 (0x1800,
     /// UboShootBranchParam), the moss parameters (gsys_user2, 0x4800); for Undergrowth4 the SsboNodeTree pool (0x8bfc0),
@@ -53,7 +54,7 @@ struct Foliage {
     enum class Src : uint8_t {
         None,
         // (uniform blocks)
-        Ctx, Env, TurfParam, MossParam, ShootLeaf, ShootBranch, LeafA280, Leaf4000, Flower6000,
+        Ctx, Env, TurfParam, MossParam, StoneParam, ShootLeaf, ShootBranch, LeafA280, Leaf4000, Flower6000,
         // (storage: a placement type's header / draw list (Bind::type), a named buffer in `fixed` (Bind::buf), zeros, the probe table)
         Header, List, Buf, User3, User5,
         // (textures)
@@ -97,10 +98,12 @@ struct Foliage {
         const Draw* shadow = nullptr;     // (program 1: the cascades; null: the kind does not cast)
         std::vector<Bind> blocks;         // (the draws' blocks by name (gsys_user0 UboCtx, ...))
         std::vector<Bind> storage;        // (the draws' storage by name)
-        // (a task kind (Moss): the task step's 64-byte header (emit_spirv.h TASK_HEADER_*) and pool in `fixed`, from the
-        // type's draw list; a mesh-only kind: its draws are indirect on `indirect` (a named buffer's head record))
+        // (a task kind (Moss, Stone): the task step's 64-byte header (emit_spirv.h TASK_HEADER_*) and pool in `fixed`, from
+        // the type's draw list, one per pass the kind draws in: [0] the prepass and colour pass (UboCtx copy 0), [1 + c]
+        // cascade c (copy c + 1: the task stage reads the copy's +0x5c and skips the main view's frustum test when it is
+        // non-zero; foliage.md 4). A mesh-only kind: its draws are indirect on `indirect` (a named buffer's head record)
         bool task = false;
-        uint32_t task_header = 0, task_pool = 0, task_pool_bytes = 0;
+        uint32_t task_header[4] = {}, task_pool[4] = {}, task_pool_bytes = 0;
         int indirect_buf = -1;
         uint32_t indirect_off = 0;   // (the prepass's and colour pass's record: its offset in that buffer)
         int cascade_off[3] = {-1, -1, -1};   // (per sun cascade its record's offset; -1: no draw in that cascade)
@@ -140,6 +143,7 @@ struct Foliage {
 
     /// The uniform blocks by source (load time; Ctx and Env are the frame's)
     std::vector<uint8_t> turf_params;   // (cTurfParam[64], 0x50 bytes a ResTurfList entry: u2 of turf STEP 1, gsys_user2 of the turf draws)
+    std::vector<uint8_t> stone_params;   // (cStoneParam (0x1000, gsys_user2 of the stone draws): from ResStoneList (stone_params_build))
     std::vector<uint8_t> moss_params, shoot_leaf, shoot_branch, leaf_a280, leaf_4000, flower_6000;   // (STOPGAP captured)
     const std::vector<uint8_t>* block(Src s) const;
 
