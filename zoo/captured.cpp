@@ -273,4 +273,31 @@ bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& ctx
     return true;
 }
 
+void load_captured_foliage_leaf(const std::string& run_dir, std::vector<uint8_t>& node_pool, std::vector<uint8_t>& a280, std::vector<uint8_t>& b4000,
+                                std::vector<uint8_t>& c6000, std::vector<std::string>& notes) {
+    std::ifstream tsv(run_dir + "/blockdump.tsv");
+    std::ifstream bin(run_dir + "/blockdump.bin", std::ios::binary);
+    if (!tsv || !bin) return;
+    std::string line;
+    std::getline(tsv, line);
+    const std::pair<const char*, std::vector<uint8_t>*> want[] = {{"0x8bfc0", &node_pool}, {"0xa280", &a280}, {"0x4000", &b4000}, {"0x6000", &c6000}};
+    while (std::getline(tsv, line)) {
+        std::vector<std::string> c;
+        std::stringstream ss(line);
+        std::string f;
+        while (std::getline(ss, f, '\t')) c.push_back(f);
+        if (c.size() < 13 || c[4].find("mesh indirect") == std::string::npos) continue;
+        for (const auto& [size, out] : want) {
+            if (c[10] != size || !out->empty()) continue;
+            const uint64_t off = std::strtoull(c[11].c_str(), nullptr, 10), n = std::strtoull(c[12].c_str(), nullptr, 10);
+            out->assign(n, 0);
+            bin.clear();
+            bin.seekg((std::streamoff)off);
+            bin.read((char*)out->data(), (std::streamsize)n);
+            if (!bin) out->clear();
+            notes.push_back("STOPGAP captured: prog " + c[5] + " stage " + c[6] + " " + c[7] + c[8] + " at " + c[9] + " (" + c[10] + " bytes)" + (out->empty() ? ": not read" : ""));
+        }
+    }
+}
+
 }  // namespace zoo

@@ -1,9 +1,18 @@
 // Foliage (docs/graphics/foliage.md): the game's GPU vegetation pipeline run on the game's files. The placement files
 // (Foliage/Placement/Scene/<folder>/<banc>.<scene>.<Kind>.flnt.zs) are uploaded unchanged; their 64-byte headers, the
-// draw lists and the UboBindless pointer table hold their guest addresses (the window table maps them); per frame the
-// renderer resets the lists' indirect heads, runs foliage_draw_list_unified (VFC_TYPE 0: no occlusion culling) and then
-// draws each kind with its Foliage shading model's programs (task step + indirect mesh draw) in the depth prepass, the
-// cascades (the kinds that cast) and the colour pass. Kinds drawn so far: Moss (task + mesh, no mesh compute).
+// draw lists and the UboBindless pointer table hold their guest addresses (the window table maps them). Per frame the
+// renderer resets the indirect heads, runs foliage_draw_list_unified (VFC_TYPE 0: no occlusion culling), then the mesh
+// compute groups in the game's order, then draws each kind with its Foliage carrier's programs in the depth prepass, the
+// cascades (the kinds that cast) and the colour pass.
+//
+// One generic chain, driven by tables in foliage.cpp that mirror the game's:
+//   - the placement kinds: cull_scene_blocks_init's six foliage_placement_file_load (0x80388c00) calls (types 4..8 of
+//     UboBindless's gUnitGridPlacements);
+//   - the dispatch groups: vegetation_mesh_placement (0x808833e0), each a program bind, named ubo / ssbo / texture
+//     bindings and a DispatchComputeIndirect on a list head (Foliage::Dispatch);
+//   - the draws: the carriers' programs by gsys_assign_type (0 colour, 1 cascades, 2 prepass), each indirect on a head
+//     (Foliage::Kind).
+// Per-kind code only where the game's CPU code is per kind (the parameter blocks a kind's Res* records pack).
 #pragma once
 
 #include <cstdint>
@@ -21,11 +30,14 @@ namespace hr {
 
 struct FoliageOptions {
     bool moss = true;
-    bool turf = true;   // (the Turf kind: foliage_mesh_turf STEP 0 / STEP 1, then the turf4 / turf1 mesh draws)
+    bool turf = true;           // (Turf: foliage_mesh_turf STEP 0 / STEP 1, then the turf4 / turf1 draws)
+    bool undergrowth4 = true;   // (Undergrowth4: foliage_mesh_leaf STEP 0 / STEP 1 FOLIAGE_TYPE 0, then leaf / leaf_near / stalk / flower)
     /// STOPGAP: the blocks not yet derived from files (foliage.md 5, 6, 10), from a capture of the same map (zoo/captured.h
-    /// load_captured_foliage): UboCtx (0x700), the draw list's u2 (0x4880, the ShootLeaf parameters) and u3 (0x1800,
-    /// UboShootBranchParam), the moss parameters (gsys_user2, 0x4800). Empty: zeros, and UboCtx from the camera alone
-    std::vector<uint8_t> ctx, shoot_leaf, shoot_branch, moss_params;
+    /// load_captured_foliage): UboCtx (0x700), the draw list's u2 (0x4880, UboShootLeafParam) and u3 (0x1800,
+    /// UboShootBranchParam), the moss parameters (gsys_user2, 0x4800); for Undergrowth4 the SsboNodeTree pool (0x8bfc0),
+    /// the leaf draws' 0xa280 / 0x4000 blocks and the flower draws' 0x6000 block. Empty: zeros (a kind that needs one is
+    /// left out), UboCtx from the camera alone
+    std::vector<uint8_t> ctx, shoot_leaf, shoot_branch, moss_params, node_pool, leaf_a280, leaf_4000, flower_6000;
 };
 
 /// The per-frame inputs foliage_draw_list_unified and the draws read, and what the renderer binds
@@ -36,31 +48,74 @@ struct Foliage {
     static constexpr uint32_t kHeaderBytes = 0x40;
     static constexpr uint32_t kMaxTasks = 2048;   // (a task step's most workgroups: a list's most entries)
 
+    /// A source a dispatch or a draw binds by name (the game binds by name: f_80583170 / cull_header_bind_named /
+    /// cull_list_bind_named / f_802a67c0 in vegetation_mesh_placement)
+    enum class Src : uint8_t {
+        None,
+        // (uniform blocks)
+        Ctx, Env, TurfParam, MossParam, ShootLeaf, ShootBranch, LeafA280, Leaf4000, Flower6000,
+        // (storage: a placement type's header / draw list (Bind::type), a named buffer in `fixed` (Bind::buf), zeros, the probe table)
+        Header, List, Buf, User3, User5,
+        // (textures)
+        FluidVelocity, HeightMap, Projection0, Projection1,
+    };
+    struct Bind {
+        uint32_t slot = 0;   // (a compute binding's slot (the program's reflection); for a draw unused)
+        std::string name;    // (the program's name for it)
+        Src src = Src::None;
+        int type = -1;       // (Src::Header / List: the placement type)
+        int buf = -1;        // (Src::Buf: Foliage::bufs index)
+    };
+    /// A buffer of the chain in `fixed` (the game's list objects of vegetation_mesh_placement, [sp+0x58]+off), sized as the
+    /// game's (the Kokiri drawlog) which the programs' clamps keep to; `head`: its 0x40-byte indirect head is reset to
+    /// {0, 1, 1, 0} records each frame (foliage.md 4)
+    struct Buf {
+        std::string name;
+        uint32_t off = 0, bytes = 0;
+        bool head = true;
+        uint32_t set_word = 0, set_value = 0;   // (a list's set member: reset to the list's value each frame (0: none))
+        std::vector<uint8_t> init;   // (load-time contents (the node pool), else zeros)
+    };
+    std::vector<Buf> bufs;
+
+    /// One dispatch group of vegetation_mesh_placement: the program (by name, its option values, the code key checked),
+    /// its named bindings, the indirect head it runs on
+    struct Dispatch {
+        std::string what;   // ("foliage_mesh_turf STEP 0")
+        ComputeProgram prog;
+        std::vector<Bind> ubo, ssbo, tex;
+        Bind indirect;      // (Src::List of a type, or Src::Buf)
+    };
+    std::vector<std::unique_ptr<Dispatch>> dispatches;   // (in the game's order, foliage.md 7)
+
     struct Kind {
         std::string name;   // ("Moss")
         int type = -1;
-        Buffer file;        // (the placement file as is, padded to 64 KB granules with zeros)
-        uint64_t file_guest = 0;
-        uint32_t file_bytes = 0, cells = 0, records = 0;
         GpuModel carrier;   // (Model/Foliage.Foliage<Kind>.bfres: material block, samplers, programs (GpuModel::mesh_programs))
         const Draw* material = nullptr;   // (program 0: the colour pass)
         const Draw* prepass = nullptr;    // (program 2: the depth prepass)
         const Draw* shadow = nullptr;     // (program 1: the cascades; null: the kind does not cast)
-        std::vector<uint8_t> params;      // (gsys_user2 of the draws)
-        bool params_captured = false;
-        uint32_t task_header = 0;         // (offset in `fixed`: the task step's 64-byte header (emit_spirv.h TASK_HEADER_*))
-        uint32_t task_pool = 0, task_pool_bytes = 0;   // (offset in `fixed`: the map and payloads the prep step hands out)
-        // (a mesh-only kind (Turf's turf4 / turf1): its draws are indirect on the head of its instance buffer, at `out`
-        // in `fixed`, which a mesh compute step fills; the mesh stage reads that buffer as the storage `out_storage`)
-        bool mesh_only = false;
-        uint32_t out = 0, out_bytes = 0;
-        std::string out_storage;
-        bool owns_file = true;   // (Turf's two kinds share one file: the first owns it)
+        std::vector<Bind> blocks;         // (the draws' blocks by name (gsys_user0 UboCtx, ...))
+        std::vector<Bind> storage;        // (the draws' storage by name)
+        // (a task kind (Moss): the task step's 64-byte header (emit_spirv.h TASK_HEADER_*) and pool in `fixed`, from the
+        // type's draw list; a mesh-only kind: its draws are indirect on `indirect` (a named buffer's head record))
+        bool task = false;
+        uint32_t task_header = 0, task_pool = 0, task_pool_bytes = 0;
+        int indirect_buf = -1;
+        uint32_t indirect_off = 0;   // (the record's offset in that buffer)
     };
     std::vector<std::unique_ptr<Kind>> kinds;
 
+    /// A placement kind's file (types 4..8): uploaded as is
+    struct File {
+        Buffer buf;   // (padded to 64 KB granules with zeros)
+        uint64_t guest = 0;
+        uint32_t bytes = 0, cells = 0, records = 0;
+    };
+    File files[kTypes];
+
     /// One host-visible buffer (readback: the heads are read after the frame) holding, by offset: per type its header
-    /// and draw list, the zeroed interaction buffers, the draws' zeroed storage, the task headers and pools
+    /// and draw list, the zeroed interaction buffers, the draws' zeroed storage, the task headers and pools, `bufs`
     Buffer fixed;
     uint64_t fixed_guest = 0;
     uint32_t header_at[kTypes] = {}, list_at[kTypes] = {};
@@ -72,20 +127,15 @@ struct Foliage {
     std::vector<uint8_t> bindless;     // (UboBindless, 0x180: guest addresses)
     std::vector<uint8_t> ctx_base;     // (UboCtx, 0x700: captured (STOPGAP) or zeros; uboctx() completes it per frame)
     bool ctx_captured = false;
-    std::vector<uint8_t> shoot_leaf, shoot_branch;   // (u2 0x4880 / u3 0x1800: STOPGAP captured, else zeros)
     uint32_t subgroups_end[kTypes + 1] = {};   // (cSubgroupsPerType: per type the cumulative end, then the total)
     uint32_t groups = 0;               // (the dispatch's workgroups: 4 subgroups of 32 a group)
     ComputeProgram draw_list;          // (foliage_draw_list_unified variation 0)
 
-    // (Turf, foliage.md 7 rows 4 and 7: foliage_mesh_turf STEP 0 (variation 0: ENABLE_VFOC 0) from the Turf list into
-    // SsboMeshTemp, STEP 1 (variation 8) from SsboMeshTemp into SsboMeshPlacement1 / 4 (the turf1 / turf4 instances).
-    // Sizes: the game's buffers (C, the Kokiri drawlog: 0x118040 / 0x654040), which the programs' clamps keep to (C, IR:
-    // UMin 0x23000 8-byte temp entries, UMin 0x21c00 0x30-byte instances))
-    static constexpr uint32_t kTurfTemp = 0x118040, kTurfPlacement = 0x654040, kTurfParams = 0x1400;
-    bool turf = false;
-    ComputeProgram turf_step0, turf_step1;
-    uint32_t turf_temp = 0, turf_place1 = 0, turf_place4 = 0;   // (offsets in `fixed`)
-    std::vector<uint8_t> turf_params;   // (cTurfParam[64], 0x50 bytes a ResTurfList entry: u2 of STEP 1, gsys_user2 of the draws)
+    /// The uniform blocks by source (load time; Ctx and Env are the frame's)
+    std::vector<uint8_t> turf_params;   // (cTurfParam[64], 0x50 bytes a ResTurfList entry: u2 of turf STEP 1, gsys_user2 of the turf draws)
+    std::vector<uint8_t> moss_params, shoot_leaf, shoot_branch, leaf_a280, leaf_4000, flower_6000;   // (STOPGAP captured)
+    const std::vector<uint8_t>* block(Src s) const;
+
     Image height_image;                 // (cHeightMap: the store texture GameBancParam HeightMapParam.FtxbName names)
     int height_id = -1;
     float height_map[8] = {};           // (env 0x390 / 0x3a0, cHeightMapParam0 / 1: f_8048ea60)
@@ -101,8 +151,8 @@ struct Foliage {
     ~Foliage() { unload(); }
     bool empty() const { return kinds.empty(); }
 
-    /// After a frame: the heads of the draw lists (per type: {x, 1, 1, count} records at +0x00, +0x10, +0x20 and words
-    /// at +0x30..) as the GPU left them
+    /// After a frame: the heads of the draw lists and the named buffers (records {x, 1, 1, count} at +0x00, +0x10, +0x20
+    /// and words at +0x30..) as the GPU left them
     void heads(std::vector<std::pair<std::string, std::vector<uint32_t>>>& out) const;
 
 private:

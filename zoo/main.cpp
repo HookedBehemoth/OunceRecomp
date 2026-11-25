@@ -917,6 +917,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                 std::string why;
                 if (!zoo::load_captured_foliage("work/oot/runs/" + desc.s.run, fo.ctx, fo.shoot_leaf, fo.shoot_branch, fo.moss_params, notes, why))
                     notes.push_back("no captured blocks: " + why);
+                zoo::load_captured_foliage_leaf("work/oot/runs/" + desc.s.run, fo.node_pool, fo.leaf_a280, fo.leaf_4000, fo.flower_6000, notes);
             } else notes.push_back("no capture for the blocks not derived (not a sample): zeros");
             if (!foliage.load(dev, renderer.pool(), renderer.programs(), assets, desc.banc_main, fo, notes, error))
                 return std::fprintf(stderr, "zoo: foliage: %s\n", error.c_str()), 1;

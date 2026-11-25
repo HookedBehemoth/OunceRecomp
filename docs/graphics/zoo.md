@@ -2502,3 +2502,44 @@ the others are unchanged.
 - The structure: Turf is a second hand-written path beside Moss. The coordinator asks for one generic chain driven by the
   game's per-kind tables (cull_scene_blocks_init's kinds, vegetation_mesh_placement's dispatch groups, the draws). That
   is the next refactor, before more kinds are added (work/handover/re-foliage.md).
+
+## Slice 41: foliage, one table-driven chain; Undergrowth4's chain and flowers
+
+**The chain is generic** ([foliage.md](foliage.md) 4, 7, 8). `zoo/render/foliage.{h,cpp}` holds the game's tables;
+`renderer.cpp` (`foliage_compute`, `draw_one`) runs them without per-kind code.
+- Kinds: the grid placement types 4..8 (cull_scene_blocks_init's foliage_placement_file_load calls). A kind's file is
+  uploaded as is; per-kind code only for its parameter blocks (Turf: cTurfParam from ResTurfList; Moss / Undergrowth4:
+  STOPGAP captured).
+- Dispatches (`dispatch_specs`): vegetation_mesh_placement's groups in the game's order: turf STEP 0, leaf STEP 0 type 0,
+  turf STEP 1, leaf STEP 1 type 0. Each is a program chosen by its option values (code key checked), named ubo / ssbo /
+  texture bindings (slots: the variation's reflection) and the head it runs indirect on.
+- Buffers (`kBufs`): culling object a's lists, sized as the game's. Their heads are reset each frame as
+  cull_gpu_lists_reset does, with the leaf / stalk lists' set member (0x37000 / 0xa000 from their constructors
+  0x80c57cd0 / 0x80c571b0).
+- Draws (`draw_specs`): a carrier per draw, blocks and storage by the carrier's names, the indirect record.
+- Refactor proof: with Undergrowth4 off, kokiri_day and hyrulefield_child differ from slice 40's binary by 1-4 pixels of
+  1 level, the same as slice 40's own run-to-run spread (1-3 pixels, 1 level: turf instances are ordered by atomics, as
+  in the game; slice 40's "stable" was luck). dekutree is unchanged (4db7c06f8812e0a2, its known moss tie).
+
+**Undergrowth4.** Leaf STEP 0 (variation 0, `6b176c683d045857`) and STEP 1 (variation 32, `102f5b0abb0f1e63` = the game's)
+run on the Undergrowth4 file with the captured UboShootLeafParam and node pool. Readback, Kokiri: list 382 cells, temp
+22172, leaf records 50944 / 6241 / 23023 / 4357 / 0, stalk 2884 / 972 / 942, flower 88. Drawn: **flowers** (their list
+has one record: f_80c587e0), prepass, colour (EQUAL) and the cascades. Held: leaf, leaf_near and stalk; which of the
+lists' 5 / 3 records each draw reads is not traced (foliage.md 10.7). Not on the Deku Tree map (its height map needs the
+untraced MultiLayeredMapHeight state, as Turf).
+
+**STOPGAPs** (zoo/captured.cpp, from the sample's blockdump): UboCtx, UboShootLeafParam, UboShootBranchParam, moss
+params (as before); new: SsboNodeTree (0x8bfc0), the leaf / stalk 0xa280 and 0x4000 blocks, the flower 0x6000 block.
+
+**Numbers** (3 runs each; before = goldens_slice41):
+
+| Sample | all | masked | within 8 | pixels changed (> 8 levels) | run-to-run |
+|---|---|---|---|---|---|
+| kokiri_day | 19.5 -> 19.5 | 18.0 -> 18.0 | 32.7% -> 32.7% | 85 (flowers) | 1-3 px |
+| hyrulefield_child | 21.3 -> 21.3 | 18.8 -> 18.8 | 14.0% -> 14.0% | 466 (flowers) | 2-3 px |
+| dekutree | 9.0 -> 9.0 | 8.5 -> 8.5 | 48.9% -> 48.9% | 2 (moss tie) | 0-2 px |
+| zoo_static | | | | 0 | 0-2 px (sky / cube atomics) |
+
+The flowers add no tie pixels (the spread is the turf / moss one). Images: `work/zoo/out/foliage2_<scene>.png` (before |
+after | game). Goldens re-recorded: kokiri_day 3b2d9e4d396d2a15, hyrulefield_child 933193c5691ac568 (flowers); dekutree
+and zoo_static unchanged.

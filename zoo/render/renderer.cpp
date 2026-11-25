@@ -1650,7 +1650,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 bind_stages(arena, zero.addr, pool_.window_table(), refs, n, mb, 0, push);
                 if (arena.full) return false;
                 const Foliage::Kind& k = *foliage_->kinds[it.fol];
-                const VkDeviceAddress ha = foliage_->fixed.address + (k.mesh_only ? k.out : k.task_header);
+                const uint32_t hoff = k.task ? k.task_header : foliage_->bufs[k.indirect_buf].off + k.indirect_off;
+                const VkDeviceAddress ha = foliage_->fixed.address + hoff;
                 const uint64_t z = 0;
                 std::memcpy(push + 56, &z, 4);   // (MESH_FIRST_PUSH_OFFSET: 0; the task header's address in the fallback's members)
                 std::memcpy(push + 64, &ha, 8), std::memcpy(push + 72, &ha, 8), std::memcpy(push + 80, &z, 8);
@@ -1666,7 +1667,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 pool_.push(cb, push, kPushBytes);
                 // (the header's words 0-2: the mesh workgroups the task step placed, at most its map's entries)
                 // (a mesh-only kind: the mesh compute's instance head {x, 1, 1, n}, as the game's indirect mesh draw reads it)
-                dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, k.mesh_only ? k.out : k.task_header, 1, 16);
+                dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, hoff, 1, 16);
                 st.draws++, st.foliage_draws++;
                 return true;
             }
@@ -1704,50 +1705,80 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         };
         auto foliage_compute = [&]() {
             Foliage& F = *foliage_;
+            using Src = Foliage::Src;
             UniformBlock b3;
             b3.name = "gsys_context";
             std::vector<uint8_t> c3(scene.block_size(b3), 0);
             scene.block(b3, fc, DrawContext{}, c3);
             std::vector<uint8_t> uctx;
             F.uboctx(c3, eye, uctx);
-            // (the draws' blocks: gsys_user0 the frame's UboCtx, gsys_user2 the kind's parameters; their storage: user4 the
-            // kind's header, user6 its draw list, user5 the probe table, user3 zeros (STOPGAP))
+            // (Env: the frame's gsys_environment with the height map's words (env 0x390 / 0x3a0), for the dispatches and
+            // draws that bind it by name)
+            std::vector<uint8_t> env;
+            {
+                UniformBlock be;
+                be.name = "gsys_environment";
+                env.assign(scene.block_size(be), 0);
+                DrawContext ectx;
+                scene.block(be, fc, ectx, env);
+                if (F.height_map_on && env.size() >= 0x3b0) std::memcpy(env.data() + 0x390, F.height_map, sizeof F.height_map);
+            }
+            auto block_of = [&](Src s) -> const std::vector<uint8_t>& {
+                static const std::vector<uint8_t> none;
+                if (s == Src::Ctx) return uctx;
+                if (s == Src::Env) return env;
+                const std::vector<uint8_t>* b = F.block(s);
+                return b ? *b : none;
+            };
+            // (the draws' blocks and storage by name, from each kind's table (foliage.cpp draw_specs))
             for (auto& k : F.kinds) {
+                std::vector<std::pair<std::string, std::vector<uint8_t>>> own;
+                for (const Foliage::Bind& b : k->blocks) own.push_back({b.name, block_of(b.src)});
                 for (auto* v : {&k->carrier.draws, &k->carrier.depth_draws})
-                    for (Draw& d : *v) d.own_blocks = {{"gsys_user0", uctx}, {"gsys_user2", k->params}};
+                    for (Draw& d : *v) d.own_blocks = own;
             }
             auto fixed_storage = [&](uint32_t off, uint32_t size) {
                 StageBinding::Storage st;
                 st.bytes.assign(size, 0), st.placed = true, st.guest = F.fixed_guest + off;
                 return st;
             };
-            // (per kind: Moss's task and mesh stages read user4 its header, user6 its draw list, user3 zeros (STOPGAP), user5 the
-            // probe table; a mesh-only kind (Turf) its instance buffer under its carrier's name for it)
-            fol_storage.assign(F.kinds.size(), {});
-            for (size_t ki = 0; ki < F.kinds.size(); ki++) {
-                const Foliage::Kind& k = *F.kinds[ki];
-                auto& m = fol_storage[ki];
-                m["gsys_user3"] = fixed_storage(F.user3, Foliage::kUser3);
-                m["gsys_user5"] = fixed_storage(F.user5, Foliage::kUser5);
-                if (k.mesh_only) {
-                    if (!k.out_storage.empty()) m[k.out_storage] = fixed_storage(k.out, k.out_bytes);
-                } else {
-                    m["gsys_user4"] = fixed_storage(F.header_at[k.type], Foliage::kHeaderBytes);
-                    m["gsys_user6"] = fixed_storage(F.list_at[k.type], Foliage::kListBytes);
+            auto where = [&](const Foliage::Bind& b, uint32_t& off, uint32_t& size) {
+                switch (b.src) {
+                case Src::Header: off = F.header_at[b.type], size = Foliage::kHeaderBytes; return true;
+                case Src::List: off = F.list_at[b.type], size = Foliage::kListBytes; return true;
+                case Src::Buf: off = F.bufs[b.buf].off, size = F.bufs[b.buf].bytes; return true;
+                case Src::User3: off = F.user3, size = Foliage::kUser3; return true;
+                case Src::User5: off = F.user5, size = Foliage::kUser5; return true;
+                default: return false;
                 }
-            }
+            };
+            fol_storage.assign(F.kinds.size(), {});
+            for (size_t ki = 0; ki < F.kinds.size(); ki++)
+                for (const Foliage::Bind& b : F.kinds[ki]->storage) {
+                    uint32_t off = 0, size = 0;
+                    if (where(b, off, size)) fol_storage[ki][b.name] = fixed_storage(off, size);
+                }
             {   // (user5: the light probes' pointer table (scene storage gsys_user5, probes.h); the rest of kUser5 zeros)
                 std::vector<uint8_t> t(scene.storage_size("gsys_user5"), 0);
                 scene.storage("gsys_user5", t);
                 vkCmdUpdateBuffer(cb, F.fixed.buffer, F.user5, 0x40, t.data());
             }
-            // (the heads: three {0, 1, 1, 0} records, then zeros; the task headers {0, 1, 1, 0}; the pools' used and refused words)
+            // (the heads: three {0, 1, 1, 0} records, then zeros, of every draw list and chain buffer; the task headers {0, 1,
+            // 1, 0}; the pools' used and refused words)
             uint32_t head[16] = {0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0};
             for (int t = 0; t < Foliage::kTypes; t++) vkCmdUpdateBuffer(cb, F.fixed.buffer, F.list_at[t], sizeof head, head);
-            if (F.turf)   // (SsboMeshTemp and the two instance buffers: their heads {0, 1, 1, 0} (foliage.md 4))
-                for (uint32_t off : {F.turf_temp, F.turf_place1, F.turf_place4}) vkCmdUpdateBuffer(cb, F.fixed.buffer, off, sizeof head, head);
+            for (const Foliage::Buf& b : F.bufs) {
+                if (!b.head) continue;
+                if (!b.set_word) vkCmdUpdateBuffer(cb, F.fixed.buffer, b.off, sizeof head, head);
+                else {   // (records {0, 1, 1, 0} up to the set member, then the list's value, then a zero count)
+                    uint32_t h[24] = {};
+                    for (uint32_t i = 0; i + 4 <= b.set_word; i += 4) h[i] = 0, h[i + 1] = 1, h[i + 2] = 1, h[i + 3] = 0;
+                    h[b.set_word] = b.set_value;
+                    vkCmdUpdateBuffer(cb, F.fixed.buffer, b.off, sizeof h, h);
+                }
+            }
             for (auto& k : F.kinds) {
-                if (k->mesh_only) continue;
+                if (!k->task) continue;
                 const uint32_t th[16] = {0, 1, 1, 0};
                 const uint32_t pz[2] = {};
                 vkCmdUpdateBuffer(cb, F.fixed.buffer, k->task_header, sizeof th, th);
@@ -1783,55 +1814,52 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
                         VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
-            // (Turf, foliage.md 7 rows 4 and 7, in the game's order (vegetation_mesh_placement 0x808833e0): STEP 0 indirect on
-            // the Turf list's head, STEP 1 indirect on SsboMeshTemp's head; the instance heads are the draws' arguments)
-            if (F.turf) {
-                const int ti = [&] {
-                    for (size_t ki = 0; ki < F.kinds.size(); ki++)
-                        if (F.kinds[ki]->type == 7) return (int)ki;
-                    return -1;
-                }();
-                UniformBlock be;
-                be.name = "gsys_environment";
-                std::vector<uint8_t> env(scene.block_size(be), 0);
-                DrawContext ectx;
-                scene.block(be, fc, ectx, env);
-                if (F.height_map_on && env.size() >= 0x3b0) std::memcpy(env.data() + 0x390, F.height_map, sizeof F.height_map);
-                for (auto& k : F.kinds)
-                    if (k->type == 7)
-                        for (auto* v : {&k->carrier.draws, &k->carrier.depth_draws})
-                            for (Draw& d : *v) d.own_blocks.push_back({"gsys_environment", env});
-                const Arena::A e = place(env), tp = place(F.turf_params);
-                if (arena.full || ti < 0) return;
-                const uint64_t G = F.fixed_guest;
-                ComputeBinding b0;
-                b0.ubo = {U(0, u0, uctx.size())};
-                b0.ssbo = {{0, G + F.header_at[7], Foliage::kHeaderBytes}, {1, G + F.turf_temp, Foliage::kTurfTemp}, {2, G + F.list_at[7], Foliage::kListBytes}};
-                const uint32_t one[3] = {1, 1, 1};
-                uint8_t p0[kPushBytes] = {};
-                if (!bind_compute(arena, zero.addr, pool_.window_table(), F.turf_step0, b0, one, p0)) return;
-                dev.vkCmdBindShadersEXT(cb, 1, &cs, &F.turf_step0.cs.object);
-                pool_.push(cb, p0, kPushBytes);
-                vkCmdDispatchIndirect(cb, F.fixed.buffer, F.list_at[7]);
-                mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                            VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
-                            VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
-                ComputeBinding b1;
-                b1.ubo = {U(0, u0, uctx.size()), U(1, e, env.size()), U(2, tp, F.turf_params.size())};
-                b1.ssbo = {{0, G + F.header_at[7], Foliage::kHeaderBytes}, {1, G + F.turf_temp, Foliage::kTurfTemp},
-                           {2, G + F.turf_place1, Foliage::kTurfPlacement}, {3, G + F.turf_place4, Foliage::kTurfPlacement}};
+            // (the mesh compute groups in the game's order (vegetation_mesh_placement 0x808833e0; foliage.cpp
+            // dispatch_specs): each binds its sources by name and runs indirect on its list's or buffer's head)
+            std::map<Src, Arena::A> placed{{Src::Ctx, u0}, {Src::ShootLeaf, u2}, {Src::ShootBranch, u3}};
+            auto tex_handle = [&](Src s) -> uint32_t {
                 // (t0 cFluidSimulationVelocity: the capture's 512x512 is "written never" in that frame: zero velocity (Black,
-                // I); t1 cHeightMap: the map's height map, sampler clamped (the capture's 406: linear, clamp))
-                b1.tex = {{0, Pool::handle(neutral_id_[(int)Neutral::Black], clamp_sampler_)}, {1, Pool::handle(F.height_id, clamp_sampler_)}};
-                uint8_t p1[kPushBytes] = {};
-                if (!bind_compute(arena, zero.addr, pool_.window_table(), F.turf_step1, b1, one, p1)) return;
-                dev.vkCmdBindShadersEXT(cb, 1, &cs, &F.turf_step1.cs.object);
-                pool_.push(cb, p1, kPushBytes);
-                vkCmdDispatchIndirect(cb, F.fixed.buffer, F.turf_temp);
+                // I); cHeightMap: the map's height map, sampler clamped (the capture's 406: linear, clamp); the projection
+                // shadows: the scene's gsys_projection0 / 1, the textures the Kokiri drawlog binds there (ShadowClouds,
+                // <banc>_shadow_leaves))
+                if (s == Src::HeightMap) return Pool::handle(F.height_id, clamp_sampler_);
+                if (s == Src::Projection0 || s == Src::Projection1) {
+                    const char* name = s == Src::Projection0 ? "gsys_projection0" : "gsys_projection1";
+                    uint32_t sys = 0;
+                    if (scene.system_handle(name, sys)) return sys;
+                    return Pool::handle(neutral_id_[(int)scene.system_texture(name)], clamp_sampler_);
+                }
+                return Pool::handle(neutral_id_[(int)Neutral::Black], clamp_sampler_);
+            };
+            for (const auto& dp : F.dispatches) {
+                const Foliage::Dispatch& D = *dp;
+                ComputeBinding cbd;
+                for (const Foliage::Bind& u : D.ubo) {
+                    auto it = placed.find(u.src);
+                    if (it == placed.end()) it = placed.emplace(u.src, place(block_of(u.src))).first;
+                    if (arena.full) return;
+                    cbd.ubo.push_back(U(u.slot, it->second, block_of(u.src).size()));
+                }
+                for (const Foliage::Bind& s : D.ssbo) {
+                    uint32_t off = 0, size = 0;
+                    if (!where(s, off, size)) return;
+                    cbd.ssbo.emplace_back(s.slot, F.fixed_guest + off, size);
+                }
+                for (const Foliage::Bind& t : D.tex) cbd.tex.emplace_back(t.slot, tex_handle(t.src));
+                uint32_t ioff = 0, isize = 0;
+                if (!where(D.indirect, ioff, isize)) return;
+                const uint32_t one[3] = {1, 1, 1};
+                uint8_t pd[kPushBytes] = {};
+                if (!bind_compute(arena, zero.addr, pool_.window_table(), D.prog, cbd, one, pd)) return;
+                dev.vkCmdBindShadersEXT(cb, 1, &cs, &D.prog.cs.object);
+                pool_.push(cb, pd, kPushBytes);
+                vkCmdDispatchIndirect(cb, F.fixed.buffer, ioff);
+                // (each group reads what the ones before wrote; after the last, the draws read the instance buffers)
+                const bool last = &dp == &F.dispatches.back();
                 mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-                            VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT,
+                            VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | (last ? VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT : 0),
                             VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
-                st.foliage_tasks += 2;
+                st.foliage_tasks++;
             }
             // (per kind: the prep step (its record: the list's first head record (C: the Moss list's head read back after
             // the draw list, {215, 1, 1, 215} in the Kokiri frame)), then the task step of its colour program's task stage (the same
@@ -1839,7 +1867,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             bool all = true;
             for (size_t ki = 0; ki < F.kinds.size(); ki++) {
                 const Foliage::Kind& k = *F.kinds[ki];
-                if (k.mesh_only) continue;   // (no task step: its draws are mesh-only)
+                if (!k.task) continue;   // (no task step: its draws are mesh-only)
                 const Program& p = *k.material->prog;
                 struct {
                     VkDeviceAddress header, record, pool;

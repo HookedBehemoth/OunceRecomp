@@ -46,5 +46,10 @@ bool load_captured_draws(const std::string& path, std::map<std::pair<uint32_t, s
 /// draw's mesh-stage u6 of 0x4800 bytes). A block not in the capture is left empty; false: no blockdump
 bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& ctx, std::vector<uint8_t>& u2, std::vector<uint8_t>& u3,
                            std::vector<uint8_t>& moss_params, std::vector<std::string>& notes, std::string& error);
+/// STOPGAP likewise for Undergrowth4 (foliage.md 10): the mesh draws' storage and blocks by their (unique) size in the
+/// capture's mesh draws: the SsboNodeTree pool (0x8bfc0; its files' slot order is not traced), the leaf / stalk draws'
+/// 0xa280 and 0x4000 blocks, the flower draws' 0x6000 block. A block not in the capture is left empty
+void load_captured_foliage_leaf(const std::string& run_dir, std::vector<uint8_t>& node_pool, std::vector<uint8_t>& a280, std::vector<uint8_t>& b4000,
+                                std::vector<uint8_t>& c6000, std::vector<std::string>& notes);
 
 }  // namespace zoo

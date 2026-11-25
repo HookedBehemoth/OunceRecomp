@@ -110,6 +110,16 @@ Buffers (size; written by; role):
 | `AglOcclusionDepthData` | 0x3980 | engine | occlusion depth for `ENABLE_VFOC` / `VFC_TYPE` variants; shared with non-foliage passes |
 | behaviour / grass cut (`SsboVegeBehaviour*`, `SsboGrassCut`, `SsboGather`) | 0x480, 0x200 | CPU + GPU | small int arrays (interaction state); zero is "untouched" (I) |
 
+(slice 41, C from code) The mesh compute outputs are agl blocks of culling object a (`cull_gpu_object_a_create`
+0x80c58a80; the list objects vegetation_mesh_placement binds at `[sp+0x58]+off`). Their members, from their constructors:
+the leaf list (`cull_list_leaf_create` 0x80c57cd0, +0x38) is 5 x (mesh record u32x3, count u32), then counts, arrays and
+the instances; the stalk list (`cull_list_stalk_create` 0x80c571b0, +0x148) 3 x (record, count), counts, then 0xa000
+0x30-byte instances; the flower list (`cull_list_flower_create` 0x80c587e0, +0x8) one (record, count), then 0x5000 0x30-byte
+instances. cull_gpu_lists_reset resets the records to `{0, 1, 1, 0}`, the counts to 0 and a **set member** to the list's
+value `[list+0x30]`: leaf member 10 (word 20) = 0x37000 (0x80c57d14), stalk member 6 (word 12) = 0xa000 (0x80c571e0).
+The capture's CPU-written heads hold exactly these words. The leaf STEP 1 program clamps each count with `UMin` against
+that word; a zero there makes `x = ((0 - 1) >> 5) + 1 = 0x8000000` (the zoo saw it before it wrote the word).
+
 Every header must be reset each frame to `{0, 1, 1, 0}` before the chain (C: the captured SsboMeshTemp head is
 `{0, 1, 1, 0}` with stale entries behind it; docs/graphics/memory.md: the game's own record resets). The draws use
 `drawMeshTasksIndirect` with count 1 from the output buffer's head (I: the indirect address is not in the drawlog).
@@ -223,6 +233,15 @@ SsboMeshPlacement4. `Foliage.FoliageTurf1` = turf1 (`ac8b839aadfe397f`). Each re
 `gsys_user6` and draws mesh-only, indirect on the buffer's head. The clamps (IR): SsboMeshTemp UMin 0x23000 entries,
 the placements UMin 0x21c00 entries of 0x30 bytes, so 0x654040-byte buffers hold them.
 
+Undergrowth4 with `ENABLE_VFOC 0` (slice 41, sharcb reflection; the CPU side is vegetation_mesh_placement's GridLeafMesh
+group, 0x80883c44..): leaf STEP 0 FOLIAGE_TYPE 0 is variation 0 (`6b176c683d045857`: u0 UboCtx, u1 UboShootLeafParam
+[mgr+0x130], s0 the Undergrowth4 draw list, s1 its header, s2 SsboMeshTemp (the leaf temp, 0xa0040), t0 / t1
+cSamplerProjectionShadow0 / 1). STEP 1 is variation 32 (`102f5b0abb0f1e63`, the game's binary: u0 UboCtx, u1
+UboShootLeafParam, u2 Env; s0 SsboNodeTree, s1 header, s2 SsboMeshPlacement_Leaf, s3 _Stalk, s4 FoliageSsboFlower, s5
+FoliageSsboGather (0x1840), s6 the temp; t0 fluid velocity, t1 cHeightMap, t2 / t3 the projection shadows, which the Kokiri
+drawlog binds to ShadowClouds and `KokiriForest_shadow_leaves`). Zoo readback, Kokiri: list 382 cells, temp 22172, leaf
+records 50944 / 6241 / 23023 / 4357 / 0 (+ word 21: 51379), stalk 2884 / 972 / 942, flower 88.
+
 Stage keys (Kokiri): 383a566958350efe, 44511d69b52282ad, 4247f1b4c3ce6cf3, d5a9475f2790532e, 521f8ef53a7fec7f,
 6344c53d07706e30, 3de6d86ec7e6720e, 102f5b0abb0f1e63, abccf81b45c5eb50, 7650519f88e59b19, cb2e06ddfb9d7d27,
 f0fed2bbccae7bdc (the variation listed is the first with that binary). Textures the computes sample: the height map
@@ -245,6 +264,12 @@ work. The wind, interaction and grass-cut inputs only move things; zero interact
 | stalk | stalk output | yes | x2 | yes |
 | flower | flower output | yes | x2 | yes |
 | low_tree_impostor, low_tree_shootleaf_impostor, ornament_impostor | impostor outputs | yes | x3 each | yes |
+
+(slice 41) The Kokiri drawlog's mesh banks of the Undergrowth4 carriers: leaf / leaf_near c5 `gsys_user2` = a 0xa280 block,
+c6 `gsys_user1` = a 0x4000 block; stalk c5 `gsys_user0` UboCtx, c6 `gsys_user2` the 0xa280 block, c7 `gsys_user3` the
+ShootBranch 0x1800; flower c5 `gsys_user0` UboCtx, c6 `gsys_user2` a 0x6000 block; storage s7.2 the instance list. The
+flower cascade draws are in cascades 0 and 1 only (contexts 124cf3500, 124d03500), the leaf ones in all three: the
+condition is not traced.
 
 Kokiri: 11 prepass + 19 shadow-cascade + 11 material-pass draws (41), one indirect draw per kind and pass. Pass targets:
 prepass and material pass 1920x1080 (the material pass is the "gated" G-buffer pass: I), shadow 1600x1600.
@@ -282,6 +307,13 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
    with the heads read back after the compute list would give the game's to match.
 5. Record semantics of the grid files beyond the position bytes, and the unit record layout (only needed to check, the
    GPU parses them).
+7. (slice 41) Which record of the leaf list (5) and of the stalk list (3) each carrier's draw (leaf, leaf_near, and their
+   cascade programs; stalk) reads: the drawers' indirect address is not in the drawlog. The leaf / leaf_near drawer classes
+   have name methods f_82c021c0 / f_82c02290 (vtable slot at 0x84b42018) and f_82c06280 / f_82c064a0 (0x84b42a38); their
+   draw method is the next thing to read. The SsboNodeTree pool's slot order (0x490-byte NodeTree*/ImpostorInfo files at
+   slots of 0x490, not in name order: Land_Plant_C_02 slot 1, Land_ShadowTemple_Plant_A_01 slot 3, ...; built under
+   vegetation_res_lists_load 0x82c24db0, 12k instructions) and the UboShootLeafParam packing (0x80 id-offset table, then
+   0x40-byte records from ResShootLeafUndergrowth (NumBone, NumLeaf, ScaleMin / Max) + ResShootLeaf + a bounding sphere).
 6. (slice 26) Moss in shade is near black because of the probe SH (I, strong). The mesh stage's Generic9 is the
    diffuse ambient: a Geomerics-style SH evaluation (0.162868, 0.2820948, env 0x384), multiplied by env 0x440. Its
    inputs are `gsys_user1` (the sky SH) and the probe SH through `gsys_user5`, a pointer table into the bkprb /
