@@ -180,7 +180,7 @@ BlankScene::BlankScene() {
     exposure_k = layout::kSageRoomHdrComposeParam[14], bloom_p = layout::kSageRoomHdrComposeParam[13];
 }
 
-void BlankScene::apply(const PaletteScene& p, bool sage_room) {
+void BlankScene::apply(const PaletteScene& p) {
     std::copy(p.tonemap_m, p.tonemap_m + 12, tonemap_m);
     ev = p.ev, ev_adapted = p.ev_adapted;
     std::copy(p.sun_color, p.sun_color + 3, sun_color);
@@ -708,7 +708,7 @@ bool palette_selftest(const Romfs& romfs, std::string& report) {
     if (!pal.load(romfs, "SageRoom", report)) return false;
     const PaletteScene ps = palette_scene(pal);
     BlankScene sc;
-    sc.apply(ps, true);
+    sc.apply(ps);
     Palette world;
     if (!world.load_world_param(romfs, "SageRoom", report)) return false;
     main_light_travel(world, sc.sun_travel);

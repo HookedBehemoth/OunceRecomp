@@ -180,7 +180,6 @@ run-to-run variation deterministic. Both are ZOO-ONLY: the game has no such pass
 | `--palette NAME`, `--world NAME` | Another EnvPalette or WorldParam (default `KokiriForest_Noon` and `KokiriForest_Child`) |
 | `--sun I`, `--sun-dir X,Y,Z` | Override the sun's intensity or direction of travel |
 | `--slot N` | The pass slot for the model items |
-| `--no-captured-ambient` | No effect: the ambient now comes from the game's files |
 
 ### Passes off (A/B tests)
 

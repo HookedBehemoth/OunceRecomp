@@ -178,7 +178,7 @@ public:
     /// account for
     bool captured_env = false;
     /// The palette's values (palette_scene) in place of the defaults
-    void apply(const PaletteScene& p, bool sage_room);
+    void apply(const PaletteScene& p);
     /// Substitution tests against a capture (the zoo's --captured-systex / --captured-shape / --captured-material): the
     /// system textures by sampler name (handles of images the host loaded), and per draw (instance, label) the game's
     /// c4 bytes and c5 bytes of the matched draw. captured_shape puts the c4 words in but for the storage-lookup words
