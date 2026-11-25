@@ -1289,6 +1289,352 @@
      ]
     }
    ]
+  },
+  {
+   "name": "volume_fog_scene_context",
+   "slot": "c5 of volume_fog STEP 0/2 (c3 of STEP 1/3)",
+   "declared_size": 14816,
+   "bound_size": 14848,
+   "layout_source": "f_80b64d80 (ubo_object_add_member 0x14, 1, 0x39e0, 0x10 at fog+0x11c8); members from the sharcb reflection",
+   "doc": "docs/graphics/post-chain.md 3a",
+   "members": [
+    {
+     "index": 0,
+     "type": "raw",
+     "count": 1,
+     "offset": 0,
+     "size": 384,
+     "name": "matrices",
+     "writer": "? (fog+0x11c8)",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float3x4",
+       "name": "view",
+       "conf": "C",
+       "note": "camera block +0x00 (row 3 = 0,0,0,1)"
+      },
+      {
+       "offset": 64,
+       "type": "float4x4",
+       "name": "proj",
+       "conf": "C",
+       "note": "camera +0x70"
+      },
+      {
+       "offset": 128,
+       "type": "float3x4",
+       "name": "inv_view",
+       "conf": "C",
+       "note": "camera +0xb0 (row 3 = 0,0,0,1)"
+      },
+      {
+       "offset": 192,
+       "type": "float4x4",
+       "name": "inv_proj",
+       "conf": "C",
+       "note": "camera +0xab0"
+      },
+      {
+       "offset": 256,
+       "type": "float3x4",
+       "name": "prev_view",
+       "conf": "C",
+       "note": "last frame view"
+      },
+      {
+       "offset": 320,
+       "type": "float4x4",
+       "name": "prev_proj",
+       "conf": "C",
+       "note": "last frame proj"
+      }
+     ]
+    },
+    {
+     "index": 0,
+     "type": "raw",
+     "count": 1,
+     "offset": 384,
+     "size": 256,
+     "name": "frame",
+     "writer": "?",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float4",
+       "name": "params",
+       "conf": "I",
+       "note": "(VolumeFogStartDistance 1, VolumeFogEndDistance (WorldParam, 200 Sage / 500 Kokiri), time s, z power 1)"
+      },
+      {
+       "offset": 16,
+       "type": "float4",
+       "name": "light_color",
+       "conf": "C",
+       "note": "env +0x50 rgb; w VolumeFogMainLightScale (I)"
+      },
+      {
+       "offset": 32,
+       "type": "float4",
+       "name": "light_direction",
+       "conf": "C",
+       "note": "sun world travel direction = env +0x5e0; w 1/zpow (I)"
+      },
+      {
+       "offset": 48,
+       "type": "float4",
+       "name": "light_params",
+       "conf": "C",
+       "note": "(ProbeBakeLightScale, ProbeSkyLightScale, ProbeBounceLightScale, DynamicLightScale)"
+      },
+      {
+       "offset": 64,
+       "type": "uint4",
+       "name": "int_params",
+       "conf": "I",
+       "note": "(local lights? 0 Sage / 9 Kokiri, frame counter, history on (C: 882 blends only if != 0), 0)"
+      },
+      {
+       "offset": 80,
+       "type": "float4",
+       "name": "height_map_param0",
+       "conf": "I",
+       "note": "0 without UseHeightMap"
+      },
+      {
+       "offset": 96,
+       "type": "float4",
+       "name": "height_map_param1",
+       "conf": "I",
+       "note": "0 without UseHeightMap"
+      },
+      {
+       "offset": 112,
+       "type": "float4",
+       "name": "wind_world_position",
+       "conf": "I",
+       "note": "xyz accumulated wind travel, random per run; w scales the history in-scatter (1; I: exposure ratio)"
+      },
+      {
+       "offset": 128,
+       "type": "float4",
+       "name": "resolution_scale",
+       "conf": "C",
+       "note": "WorldParam VolumeFogResScaleConsole"
+      },
+      {
+       "offset": 144,
+       "type": "uint4",
+       "name": "global_fog_params",
+       "conf": "I",
+       "note": "1 in both captures"
+      }
+     ]
+    },
+    {
+     "index": 0,
+     "type": "raw",
+     "count": 1,
+     "offset": 640,
+     "size": 80,
+     "name": "noise",
+     "writer": "?",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float4",
+       "name": "shape_params",
+       "conf": "C",
+       "note": "z = WorldParam VolumeFogNoiseParams.WindScale (0.75)"
+      },
+      {
+       "offset": 16,
+       "type": "float4",
+       "name": "noise1_scale",
+       "conf": "I",
+       "note": "xyz Noise1Scale (1), w Noise1Strength (1)"
+      },
+      {
+       "offset": 32,
+       "type": "float4",
+       "name": "noise1_velocity",
+       "conf": "C",
+       "note": "xyz Noise1Velocity, w Noise1Cutoff (0.5)"
+      },
+      {
+       "offset": 48,
+       "type": "float4",
+       "name": "noise2_scale",
+       "conf": "C",
+       "note": "xyz (1), w Noise2Strength"
+      },
+      {
+       "offset": 64,
+       "type": "float4",
+       "name": "noise2_velocity",
+       "conf": "C",
+       "note": "xyz Noise2Velocity, w Noise2Cutoff (0.5)"
+      }
+     ]
+    },
+    {
+     "index": 0,
+     "type": "raw",
+     "count": 1,
+     "offset": 720,
+     "size": 112,
+     "name": "fog1",
+     "writer": "palette VolumeFogParams1",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "uint4",
+       "name": "int_params",
+       "conf": "C",
+       "note": "bit 2 EnableProjectionShadow, bit 5 UseHeightMap; bits 0,1,3,4 set (I)"
+      },
+      {
+       "offset": 16,
+       "type": "float4",
+       "name": "params1",
+       "conf": "C",
+       "note": "(MieAnisotropy, 10^-RayleighDensity, EHFFalloff, EHFYOffset)"
+      },
+      {
+       "offset": 32,
+       "type": "float4",
+       "name": "emission_color",
+       "conf": "C",
+       "note": "EmissionColor.rgb * 10^-EmissionDensity"
+      },
+      {
+       "offset": 48,
+       "type": "float4",
+       "name": "scatter_rate",
+       "conf": "C",
+       "note": "MieColor.rgb * 10^-MieDensity"
+      },
+      {
+       "offset": 64,
+       "type": "float4",
+       "name": "absorption_rate",
+       "conf": "C",
+       "note": "(1 - AbsorptionColor.rgb) * 10^-AbsorptionDensity"
+      },
+      {
+       "offset": 80,
+       "type": "float4",
+       "name": "near_fog_params",
+       "conf": "C",
+       "note": "(NearDensity, NearFadeStart, NearFadeEnd, NoiseStrength)"
+      },
+      {
+       "offset": 96,
+       "type": "float4",
+       "name": "far_fog_params",
+       "conf": "C",
+       "note": "(FarDensity, FarFadeStart, FarFadeEnd, 1 ?)"
+      }
+     ]
+    },
+    {
+     "index": 0,
+     "type": "raw",
+     "count": 1,
+     "offset": 832,
+     "size": 112,
+     "name": "fog2",
+     "writer": "palette VolumeFogParams2",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "uint4",
+       "name": "int_params",
+       "conf": "C",
+       "note": "bit 2 EnableProjectionShadow, bit 5 UseHeightMap; bits 0,1,3,4 set (I)"
+      },
+      {
+       "offset": 16,
+       "type": "float4",
+       "name": "params1",
+       "conf": "C",
+       "note": "(MieAnisotropy, 10^-RayleighDensity, EHFFalloff, EHFYOffset)"
+      },
+      {
+       "offset": 32,
+       "type": "float4",
+       "name": "emission_color",
+       "conf": "C",
+       "note": "EmissionColor.rgb * 10^-EmissionDensity"
+      },
+      {
+       "offset": 48,
+       "type": "float4",
+       "name": "scatter_rate",
+       "conf": "C",
+       "note": "MieColor.rgb * 10^-MieDensity"
+      },
+      {
+       "offset": 64,
+       "type": "float4",
+       "name": "absorption_rate",
+       "conf": "C",
+       "note": "(1 - AbsorptionColor.rgb) * 10^-AbsorptionDensity"
+      },
+      {
+       "offset": 80,
+       "type": "float4",
+       "name": "near_fog_params",
+       "conf": "C",
+       "note": "(NearDensity, NearFadeStart, NearFadeEnd, NoiseStrength)"
+      },
+      {
+       "offset": 96,
+       "type": "float4",
+       "name": "far_fog_params",
+       "conf": "C",
+       "note": "(FarDensity, FarFadeStart, FarFadeEnd, 1 ?)"
+      }
+     ]
+    },
+    {
+     "index": 0,
+     "type": "raw",
+     "count": 5,
+     "offset": 944,
+     "size": 560,
+     "name": "water_fogs",
+     "writer": "?",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "raw",
+       "name": "first",
+       "conf": "I",
+       "note": "5 x 0x70, the fog layout; inactive without a water volume: copy the captured bytes"
+      }
+     ]
+    },
+    {
+     "index": 0,
+     "type": "raw",
+     "count": 1,
+     "offset": 1504,
+     "size": 13312,
+     "name": "area_fogs",
+     "writer": "?",
+     "fields": [
+      {
+       "offset": 0,
+       "type": "raw",
+       "name": "first",
+       "conf": "I",
+       "note": "stride 0x1a0: int_params +0, cSRTMtxInv +0x40, cShapeParams +0x70, noise +0x80..; 0 in Sage"
+      }
+     ]
+    }
+   ]
   }
  ],
  "scene_material_c7": {

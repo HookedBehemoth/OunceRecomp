@@ -1139,5 +1139,293 @@
   "sky_bake_inscatter 256x256 x2 (37178ba042499af8)",
   "sky_analyze (499dbfd0721d2858) and cube_map_probe_analyze (ab7699ee7f536755): write the exposure record 0x120671f00",
   "env cube: sky_postfx_sky 92d275bc43ace7ba, 9664d94c983793cd, bake_light_resource 1db60f10018f042b, texture_cube_map refilter 1edafd4859845f24 128->1 (11 + 16 draws)"
- ]
+ ],
+ "volume_fog_chain": {
+  "doc": "docs/graphics/post-chain.md section 3a",
+  "archive": "AglShader.sharcb",
+  "program": "volume_fog",
+  "options": [
+   "STEP",
+   "USE_CLUSTERED_LIGHTS",
+   "USE_OCCLUSION_CULLING",
+   "DISABLE_ONLY_FOG"
+  ],
+  "list": "async compute (lr 0x80665580, kind 5); GPU after the sun cascades, before the fog composite (pass 3)",
+  "images": {
+   "set_A": "128x72x96 B10G11R11 x2 (in-scatter, extinction) + R16F (shadow): accumulated this frame / per-froxel history next frame",
+   "set_B": "the same three: per-froxel this frame; A and B swap roles every frame",
+   "light_probe": "#612 LightProbe, #613 LightProbeRaw: 64x36x96 B10G11R11",
+   "half_info": "#614 HalfInfoRaw, #615 HalfInfo: 64x36x48 RG8 (vk 16)"
+  },
+  "scene_context": "block_layouts.json volume_fog_scene_context (0x3a00 B)",
+  "dispatches": [
+   {
+    "step": 0,
+    "key": "ee7764a6b1ef459c",
+    "variation": 2,
+    "oc0_key": "c4c84220f030a658",
+    "local": [
+     8,
+     4,
+     4
+    ],
+    "grid": [
+     8,
+     9,
+     12
+    ],
+    "blocks": {
+     "c3": "camera block (cascades +0x3040.., indexed)",
+     "c4": "env (+0x50 light colour, +0x220 bake bounce scale, +0x384 exposure.y)",
+     "c5": "scene_context"
+    },
+    "storage": {
+     "s0": "ambient record 0x120671f00 (0xc0 B, SceneShadingAnalyzeInfo)",
+     "s1": "AglOcclusionDepthData 0x3980 B (OC 1 only)",
+     "s2": "ProbeReference 0x40 B: 5 GPU pointers to probe data"
+    },
+    "textures": [
+     {
+      "c0": "0x70",
+      "name": "SamplerCascadeDepthShadow",
+      "bound": "#2078 1600x1600x3 cascades"
+     },
+     {
+      "c0": "0x78",
+      "name": "SamplerStaticDepthShadow",
+      "bound": "White2D (id 263)"
+     },
+     {
+      "c0": "0x88",
+      "name": "SamplerWaterVolume",
+      "bound": "#605 4x4 RGBA32F (50000,50000,0,0)"
+     },
+     {
+      "c0": "0x90",
+      "name": "SamplerInnerMask",
+      "bound": "id 258 4x4 dummy"
+     }
+    ],
+    "images": [
+     {
+      "c0": "0x98",
+      "name": "LightProbe",
+      "bound": "#612"
+     },
+     {
+      "c0": "0xa0",
+      "name": "LightProbeRaw",
+      "bound": "#613"
+     },
+     {
+      "c0": "0xa8",
+      "name": "HalfInfoRaw",
+      "bound": "#614"
+     }
+    ]
+   },
+   {
+    "step": 1,
+    "key": "735456b1f220de07",
+    "variation": "8-15",
+    "local": [
+     8,
+     8,
+     8
+    ],
+    "grid": [
+     8,
+     5,
+     6
+    ],
+    "blocks": {
+     "c3": "scene_context (+0x200..0x208)"
+    },
+    "textures": [
+     {
+      "c0": "0x20",
+      "name": "SamplerHalfInfoRaw",
+      "bound": "#614 (ImageFetch)"
+     }
+    ],
+    "images": [
+     {
+      "c0": "0x28",
+      "name": "HalfInfo",
+      "bound": "#615"
+     }
+    ]
+   },
+   {
+    "step": 2,
+    "key": "27ee9883e2a20323",
+    "variation": 22,
+    "oc0_key": "0a55781f46174010",
+    "local": [
+     8,
+     8,
+     8
+    ],
+    "grid": [
+     16,
+     9,
+     12
+    ],
+    "blocks": {
+     "c3": "camera block (+0x230 cloud-shadow projection, +0x290 density, +0x940 cluster header, +0x3040 cascades)",
+     "c4": "env (+0x3d0 cCloudShadowParam)",
+     "c5": "scene_context"
+    },
+    "storage": {
+     "s0": "ViewProjData 0x980000 B (cluster lists)",
+     "s1": "EnvObjData 0x18040 B (local lights)"
+    },
+    "textures": [
+     {
+      "c0": "0x60",
+      "name": "SamplerCascadeDepthShadow",
+      "bound": "#2078"
+     },
+     {
+      "c0": "0x68",
+      "name": "SamplerStaticDepthShadow",
+      "bound": "White2D"
+     },
+     {
+      "c0": "0x70",
+      "name": "SamplerProjectionShadow0",
+      "bound": "#627 ShadowClouds 1024x1024 BC4 (asset)"
+     },
+     {
+      "c0": "0x78",
+      "name": "SamplerProjectionShadow1",
+      "bound": "White2D"
+     },
+     {
+      "c0": "0x80",
+      "name": "SamplerHeightMap",
+      "bound": "id 259 4x4 dummy"
+     },
+     {
+      "c0": "0x88",
+      "name": "SamplerNoise",
+      "bound": "#582 64x64x64 R8 (generated at load, capture wanted)"
+     },
+     {
+      "c0": "0x90",
+      "name": "SamplerWaterVolume",
+      "bound": "#605"
+     },
+     {
+      "c0": "0x98",
+      "name": "SamplerPrevAdditionPerGrid",
+      "bound": "set A (history)",
+      "sampler": "400 (unknown; linear)"
+     },
+     {
+      "c0": "0xa0",
+      "name": "SamplerPrevAttenuationPerGrid",
+      "bound": "set A",
+      "sampler": "258 lin_mip_clamp"
+     },
+     {
+      "c0": "0xa8",
+      "name": "SamplerPrevShadowPerGrid",
+      "bound": "set A",
+      "sampler": "417 (unknown; linear)"
+     },
+     {
+      "c0": "0xb0",
+      "name": "SamplerLightProbe",
+      "bound": "#612"
+     },
+     {
+      "c0": "0xb8",
+      "name": "SamplerHalfInfo",
+      "bound": "#615"
+     }
+    ],
+    "images": [
+     {
+      "c0": "0xc0",
+      "name": "AdditionPerGrid",
+      "bound": "set B"
+     },
+     {
+      "c0": "0xc8",
+      "name": "AttenuationPerGrid",
+      "bound": "set B"
+     },
+     {
+      "c0": "0xd0",
+      "name": "ShadowPerGrid",
+      "bound": "set B (R16F)"
+     }
+    ],
+    "history": "out = cur + (prev - cur) * w; scatter: prev = min(PrevAddition * scene_context +0x1fc, 1e5), w = 0.8*(1 - sat(3*|prevAtt.x - curAtt.x|)); extinction w = 0.6*(same); shadow w = 0.8. Only if scene_context +0x1c8 != 0, the reprojection is inside, and the prev scatter texel is non-zero. Still frame: run once with history cleared."
+   },
+   {
+    "step": 3,
+    "key": "1e2fcee33a0c7209",
+    "variation": "24/26/28/30",
+    "local": [
+     8,
+     8,
+     1
+    ],
+    "grid": [
+     16,
+     9,
+     1
+    ],
+    "blocks": {
+     "c3": "scene_context (+0x180, +0x184, +0x18c, +0x200..0x208)"
+    },
+    "textures": [
+     {
+      "c0": "0x20",
+      "name": "SamplerAdditionPerGrid",
+      "bound": "set B",
+      "sampler": "400"
+     },
+     {
+      "c0": "0x28",
+      "name": "SamplerAttenuationPerGrid",
+      "bound": "set B",
+      "sampler": "258"
+     },
+     {
+      "c0": "0x30",
+      "name": "SamplerShadowPerGrid",
+      "bound": "set B",
+      "sampler": "417"
+     }
+    ],
+    "images": [
+     {
+      "c0": "0x38",
+      "name": "AdditionAccumulated",
+      "bound": "set A"
+     },
+     {
+      "c0": "0x40",
+      "name": "AttenuationAccumulated",
+      "bound": "set A"
+     },
+     {
+      "c0": "0x48",
+      "name": "ShadowAccumulated",
+      "bound": "set A"
+     }
+    ],
+    "formula": "d(t) = near*(far/near)^(sat(t/96)^zpow); dk = d(k+.5)-d(k-.5); tau_k += dk*att; S_k += dk*scat*2^-tau_k; Sh_k += dk*shadow; per-froxel read at (x/128, y/72, (k-1)/96)"
+   }
+  ],
+  "consumers_of_set_A": [
+   "fog_pre_pass TYPE 2 (pass 3)",
+   "translucent water 0614537db201cfbe, de802b3ac3aa9c93",
+   "particles b26602e2, 88d8dec2, 93dc0d46, 3c7a05d5, cdf1f603"
+  ],
+  "sage_check": "texdump2_sage per-froxel volumes integrated with 889 (irpy) + composite: rock band A = (0.0096, 0.0192, 0.0315) vs fitted game-zoo floor (0.0113, 0.0213, 0.0340); T = (0.88, 0.85, 0.82)"
+ }
 }

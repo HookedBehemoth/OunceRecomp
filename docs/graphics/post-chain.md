@@ -159,27 +159,201 @@ The writer is not found. The zoo can skip this pass for the Sage Room.
     `cWaterFogOffset` +0x22c, `cSkySunDir` +0x5e0, `cVolumeFogParams` +0x5f0, `cResolutionScale` +0x600, `cNsEnvExt`
     +0x610, `cSkyScatterFogDistance` +0x640, `cSkyNormalFogDistance` +0x650, `cSkyScatterFogCoeff` +0x660,
     `cSkyNormalFogParam` +0x670, `cSkyNormalFogColor` +0x680. See [blocks-environment.md](blocks-environment.md).
-- **For the zoo:** the froxel volumes come from the async compute list (engine-frame #244), which the zoo does not run.
-  Skipping the pass gives an unfogged scene **I**.
-- **The Sage Room is fogged (correction, 2026-11-25).** The blue-grey haze on the rock band (game − zoo in img2067 ≈
-  1.1·zoo + (0.011, 0.021, 0.033); darkest pixels (0.008, 0.016, 0.026) at any height, and the same floor on every
-  upper-frame surface; it moves over time in the shots) is this pass's in-scatter, not a Model-FS term (see
-  "Why not the rock FS" below). Evidence: the running sum along z of the dumped `#606` sampled at each pixel's froxel
-  matches the residual's pattern (30x30-block correlation 0.92 in blue over the band) and its colour ratio (1 : 2.1 :
-  3.4 vs the floor's 1 : 1.9 : 3.1). The earlier "volume term only 2-3 %" (volfog.py) read `#606` as already
-  integrated, but the dumped `#606` is **not** the integrator's output: 25 % of its z steps decrease, which the
-  integrator below cannot produce (the texdump copied it when the k2 water draw bound it, not after compute 889).
-  Treat the texdump's `#606/#608/#610` as unreliable; the zoo needs the compute chain:
+- **What it does with the volumes (C, IR of `2407c9a1…`; formula in [zoo.md](zoo.md) "fog composite"):**
+  `X = X · 2^-(f · Mul(uv, w)) + f · Add(uv, w)`, with `f = sat(viewZ / c4[0x5f0])` and
+  `w = (ln(clamp(viewZ, c4[0x5f0], c4[0x5f4]) / c4[0x5f0]) / ln(c4[0x5f4] / c4[0x5f0]))^(1 / c4[0x5f8]) · c4[0x608]`;
+  then the half-res fog pre-pass (`cFogPrePass`, `cFogPrePassBeforeWater`) is applied on top. Env `0x5f0` =
+  (VolumeFogStartDistance, VolumeFogEndDistance, z power, 1) = (1, 200, 1, 1) in Sage, (1, 500, 1, 1) in Kokiri; `0x600`
+  = cResolutionScale (1, 1, 1, 0). Texel k of an accumulated volume holds the integral up to depth
+  `near · (far/near)^((k + 0.5)/96)`, so `w` lands on the far edge of the pixel's slice.
+- **The Sage Room is fogged (C, 2026-11-25).** The blue-grey haze on the rock band (it moves over time in the shots) is
+  this pass's in-scatter, not a Model-FS term (see "Why not the rock FS" below). It is reproduced from the capture:
+  the texdump's `#606/#608/#610` hold the **per-froxel** volumes (see "the texdump's volumes" below), and running
+  compute 889's IR (`irpy`) over all 128x72 columns on them, then the composite formula above, gives on the rock band
+  (rows 255-435 of img2067, view z ≈ 19 m):
 
-| Order | Program (dispatch) | Grid | Reads | Writes |
+| | R | G | B |
+|---|---|---|---|
+| fitted additive floor of game − zoo (`game − zoo ≈ a·zoo + c`) | 0.0113 | 0.0213 | 0.0340 |
+| predicted `f · Add` (nearest per-grid reads; linear: +1 %) | 0.0096 | 0.0192 | 0.0315 |
+| predicted transmittance `2^-(f·Mul)` | 0.884 | 0.845 | 0.817 |
+
+  After the prediction, `game ≈ (1.35, 1.28, 1.05) · (zoo · T + A) + (−0.003, −0.005, −0.000)`: the additive floor is
+  fully explained; the remaining factor is a zoo lighting deficit in red/green, not fog. 30x30-block correlation of
+  `game − zoo·T` with `A` on the band: 0.88 in blue (red/green are dominated by that deficit). In the upper frame (view
+  z ≈ 65 m) the prediction is A ≈ (0.006, 0.015, 0.026) and T ≈ 0.32: the far wall loses two thirds of its light to the
+  fog (the fitted residual slope there is −0.6 in green/blue). Scripts: `work/handover/tools/volfog_integrate.py`,
+  `volfog_predict.py`.
+
+#### 3a. The froxel chain (compute), build-ready
+
+Four dispatches of AglShader.sharcb **`volume_fog`** (options `STEP`, `USE_CLUSTERED_LIGHTS`, `USE_OCCLUSION_CULLING`,
+`DISABLE_ONLY_FOG`), in the async compute list (`lr 0x80665580`, kind 5, `frame_compute_list_begin`). GPU order (Kokiri
+pstats, µs from frame start): sun cascades 3025-3288, **879** 3578, **881** 3701, **882** 3707, **889** 3841-3873, then
+the composite (draw 1063) at 6650. So the chain reads this frame's cascades. The same keys run in both captures.
+
+| # | Variation (options) | Key | Local size | Grid (Sage, scale 1) | Covers |
+|---|---|---|---|---|---|
+| 879 | 2 (STEP 0, CL 0, OC 1, DOF 0) | `ee7764a6b1ef459c` | 8x4x4 | 8x9x12 | 64x36x48 threads; each writes 2 LightProbe slices (z·2, z·2+1) and 1 HalfInfoRaw slice |
+| 881 | 8-15 (STEP 1; one binary for all) | `735456b1f220de07` | 8x8x8 | 8x5x6 | 64x36x48 (rows ≥ 36 clamp) |
+| 882 | 22 (STEP 2, CL 1, OC 1, DOF 0) | `27ee9883e2a20323` | 8x8x8 | 16x9x12 | 128x72x96, one froxel a thread |
+| 889 | 24/26/28/30 (STEP 3; one binary) | `1e2fcee33a0c7209` | 8x8x1 | 16x9x1 | 128x72 columns, each loops k = 0..95 |
+
+Local sizes: from the IR (`wg·8 + lid` etc.) and pstats `cs_invocations` / groups (128, 512, 512, 64) **C**. The grid is
+`ceil(dim · cResolutionScale / local)` (I; scale is (1, 1, 1) on console, WorldParam `VolumeFogResScaleConsole`).
+Without the occlusion data (below), use the OC 0 binaries: STEP 0 `c4c84220f030a658` (variation 0), STEP 2
+`0a55781f46174010` (variation 20); they skip the froxel culling, nothing else (I).
+
+**Images** (all made once by the fog object's init `f_80b64d80`, x19 = model-procedural +0xc50, via `f_80b653d0`
+(w, h, depth, agl format) **C**): four 128x72x96 B10G11R11 (vk 122), two 128x72x96 R16F (vk 76), two 64x36x96
+B10G11R11, two 64x36x48 RG8 (vk 16). The 128x72x96 ones are **two sets that swap roles every frame** (C: blocks_sage
+and blocks2_sage have the roles at the same addresses swapped; texdump2_sage as blocks_sage): this frame's per-froxel
+set (written by 882, read by 889) is next frame's history (read by 882 as `Prev*`), and the accumulated set (written by
+889, read by the composite) is overwritten by 889 every frame. In the table, set A = `#606/#608/#610`, set B =
+`#607/#609/#611` (texdump2_sage numbering).
+
+Texture word L of a compute stage is `c0 + base + 8·L` (bases below, from the log against the reflection) **C**:
+
+| # | c0 | Name (reflection loc) | Bound (Sage) | Sampler |
 |---|---|---|---|---|
-| 879 | `ee7764a6b1ef459c` | 8x9x12 | sun cascades `#2078`, static shadow, water dummy `#605` | `#612`, `#613` 64x36x96 B10G11R11, `#614` 64x36x48 (fmt 0xd) |
-| 881 | `735456b1f220de07` | 8x5x6 | `#614` | `#615` 64x36x48 (a filter of `#614`) |
-| 882 | `27ee9883e2a20323` | 16x9x12 (128x72x96) | cascades, the 64³ R8 noise `#582` (id 849: the animation), `#605`, last frame's `#606`/`#608`/`#610` (temporal history), `#612`, `#615`, caustics volume `#579` | `#607` scatter, `#609` extinction (B10G11R11), `#611` R16F |
-| 889 | `1e2fcee33a0c7209` | 16x9x1 (one thread per 128x72 column, loop over 96 slices) | `#607`, `#609`, `#611` | `#606` = running Σ Δk·scatter_k·2^-(τ before k), `#608` = running τ (Σ Δk·ext_k), `#610` running R16F; Δk from c3 +0x180..+0x18c (log slice spacing), grid fractions c3 +0x200..+0x208 |
+| 879 | +0x70 | SamplerCascadeDepthShadow (0) | `#2078` 1600x1600x3 D16 cascades (shadows.md) | compare (I) |
+| | +0x78 | SamplerStaticDepthShadow (1) | id 263 White2D 4x4 (no static map) | |
+| | +0x88 | SamplerWaterVolume (3) | `#605` 4x4 RGBA32F dummy (50000, 50000, 0, 0) | 258 |
+| | +0x90 | SamplerInnerMask (4) | id 258 = `#6` 4x4 RGBA8 system dummy | |
+| | img +0x98 / +0xa0 / +0xa8 | LightProbe (0) / LightProbeRaw (1) / HalfInfoRaw (2) | `#612` / `#613` 64x36x96 B10G11R11, `#614` 64x36x48 RG8 | |
+| 881 | +0x20 | SamplerHalfInfoRaw | `#614` (ImageFetch only) | |
+| | img +0x28 | HalfInfo | `#615` 64x36x48 RG8 (a 6-neighbour dilation of `#614`'s bit flags) | |
+| 882 | +0x60 | SamplerCascadeDepthShadow (0) | `#2078` | compare (I) |
+| | +0x68 | SamplerStaticDepthShadow (1) | id 263 White2D | |
+| | +0x70 | SamplerProjectionShadow0 (2) | `#627` 1024x1024 BC4 asset `ShadowClouds` (the cloud shadow) | |
+| | +0x78 | SamplerProjectionShadow1 (3) | id 263 White2D | |
+| | +0x80 | SamplerHeightMap (4) | id 259 = `#7` 4x4 dummy | |
+| | +0x88 | SamplerNoise (5) | `#582` 64x64x64 R8 (see "noise") | |
+| | +0x90 | SamplerWaterVolume (6) | `#605` dummy | 258 |
+| | +0x98 / +0xa0 / +0xa8 | SamplerPrevAddition / PrevAttenuation / PrevShadow (7-9) | history: last frame's per-froxel set (A in this frame) | 400 / 258 / 417 |
+| | +0xb0 | SamplerLightProbe (10) | `#612` | |
+| | +0xb8 | SamplerHalfInfo (11) | `#615` | |
+| | img +0xc0 / +0xc8 / +0xd0 | AdditionPerGrid / AttenuationPerGrid / ShadowPerGrid | set B: in-scatter rgb, extinction rgb (B10G11R11), shadow R16F | |
+| 889 | +0x20 / +0x28 / +0x30 | SamplerAdditionPerGrid / Attenuation / Shadow | set B (882's output) | 400 / 258 / 417 |
+| | img +0x38 / +0x40 / +0x48 | AdditionAccumulated / AttenuationAccumulated / ShadowAccumulated | set A → composite `cVolumeFogAdd` / `Mul` / `cVolumeShadow` | |
 
-  Code keys are the program ids (seed `work/shadercensus/m0/oot.seed`, e.g. `irexec --key 1e2fcee33a0c7209 --ir`).
-  A capture that copies `#606`/`#608` just before draw 1063 would settle the magnitudes.
+Samplers: the handles carry sampler ids 400, 258, 417 (`handle >> 20`). 258 is LINEAR_MIPMAP_LINEAR / LINEAR,
+clamp-to-edge **C** (logged). 400 and 417 are not used by any draw in the Sage frame, and the ids are reused across
+runs, so their state is unknown: use linear clamp (the result above changes by 1 % between nearest and linear). 889 samples
+at `(x / 128, y / 72, (min(k, 95) − 1) / 96)` (texel corners, not centres) **C**, so with nearest it reads per-froxel
+slice `k − 1` (slice 0 for k = 0). The composite samples set A with sampler 407 (linear, clamp) **C**.
+
+**Blocks** (compute uniform location L = c(3+L); `u0/u1/u2` in the log):
+
+| # | c3 | c4 | c5 |
+|---|---|---|---|
+| 879 | Context = camera block (only the indexed cascade info +0x3040.., `cGSysDepthShadowInfo`) | Env (0x4240 B): +0x50..0x58 `cGSysEnvDirectionalLight[0].cColor` (= cLightColor below), +0x220/+0x224 `cBakeLightBounceScale` (1, 1), +0x384 `cExposure`.y (0.125) | SceneContext (below): +0x0..0xef, +0x180..0x18c, +0x1b0..0x1b8, +0x1c0, +0x200..0x208 |
+| 881 | SceneContext +0x200..0x208 | | |
+| 882 | camera block: +0x230..0x28f `cGSysCtxProjTextureProj[0]` (the cloud-shadow projection, 3 rows), +0x290 `cGSysCtxProjTextureDensity` (0, 1, 0, 0), +0x940..0x970 `cGSysViewFrustumClusterHeader` (Sage: 1x1x1 cluster, mCoeffLogZ 0.1), +0x3040.. cascades (indexed) | Env +0x3d0/+0x3d4 `cCloudShadowParam` (0, inf) | SceneContext: +0x80..0x1bc, +0x1c8, +0x1d0..0x210, +0x288..0x3ac, area fogs (indexed, stride 0x1a0 from +0x5e0) |
+| 889 | SceneContext +0x180, +0x184, +0x18c, +0x200..0x208 | | |
+
+Storage (log `s0..s2`):
+
+| # | s0 | s1 | s2 |
+|---|---|---|---|
+| 879 | `SceneShadingAnalyzeInfo` = the ambient record 0x120671f00 (0xc0 B; +0x30..+0x6f the SH that `cube_map_probe_analyze` writes, see re-ambient handover) | `AglOcclusionDepthData` 0x3980 B: the occlusion camera (near 0.1, far 25000, view, proj, frustum planes) and from +0x1550 a 64x36 float depth grid (only with OC 1) | `ProbeReference` 0x40 B: five 64-bit GPU pointers (light-probe data, read with LoadGlobal) |
+| 882 | `ViewProjData` 0x980000 B (the clustered light lists) | `EnvObjData` 0x18040 B (local lights) | (bound, not read) |
+
+**The SceneContext block** (`gsys`-style UBO object at fog+0x11c8, one raw member of 0x39e0 B, bound 0x3a00 B; c5 for
+879/882, c3 for 881/889). Sage values (blocks2_sage) and their sources; Kokiri (blocks2_kokiri, night) cross-checks
+the palette encodings. Layout: `tools/dump/block_layouts.json` `volume_fog_scene_context`.
+
+| Offset | Member | Sage | Source |
+|---|---|---|---|
+| +0x000 | cViewMatrix (3x4) + row (0,0,0,1) | | camera block +0x00 **C** |
+| +0x040 | cProjectionMatrix | | camera +0x70 **C** |
+| +0x080 | cViewMatrixInv (3x4) + row | | camera +0xb0 **C** |
+| +0x0c0 | cProjectionMatrixInv | | camera +0xab0 **C** |
+| +0x100 / +0x140 | cPrevViewMatrix / cPrevProjectionMatrix | = current | last frame's +0x000 / +0x040 (a still camera: the same) **C** |
+| +0x180 | cParams | (1, 200, 19.9178, 1) | (VolumeFogStartDistance (default 1), VolumeFogEndDistance (WorldParam; default 200, Kokiri 500), time in s (I: fog clock; 19.87-19.92 at present 1500 in the three Sage runs), z power (VolumeFogConstantZPow, 1)) |
+| +0x190 | cLightColor | (2.19147, 2.22744, 2.64601, 1) | env +0x50 rgb (main light colour) **C**; .w = VolumeFogMainLightScale (I) |
+| +0x1a0 | cLightDirection | (0, −1, 1.63e-7, 1) | the sun's world travel direction = env +0x5e0 (sun-direction.md) **C**; .w = 1 / z power (I: read as 1/x) |
+| +0x1b0 | cLightParams | (1, 0, 0, 1) | (VolumeFogProbeBakeLightScale, ProbeSkyLightScale, ProbeBounceLightScale, DynamicLightScale) **C** (Kokiri (5, 1, 3, 1) = its palette) |
+| +0x1c0 | cIntParams (u32) | (0, 1192, 1, 0) | .x: 0 Sage, 9 Kokiri (I: local light count); .y frame counter (1189-1192, I); .z history on (882 blends only if ≠ 0) **C** |
+| +0x1d0 / +0x1e0 | cHeightMapParam0/1 | 0 | height-map fog (Kokiri (−160, −150, 100, 0.25), (1/340, 0.004, 55, 0)); 0 without UseHeightMap |
+| +0x1f0 | cWindWorldPosition | (15.8221, 0, 8.92674, 1) | xyz accumulated wind travel (I; random per run: (11.6, 0, −3.4), (6.1, 0, 14.6) in the other Sage runs; WorldParam Min/MaxWindSpeed 0.5/1); .w scales the history's in-scatter (Kokiri 0.999999; I: last/current exposure) |
+| +0x200 | cResolutionScale | (1, 1, 1, 0) | WorldParam VolumeFogResScaleConsole **C** |
+| +0x210 | cGlobalFogParams (u32) | 1 | ? (1 in both) |
+| +0x220..0x27f | two 3x4 matrices | identity | ? (height-map / wind frames, I) |
+| +0x280 | cShapeParams | (0, 0, 0.75, 1) | .z = WorldParam VolumeFogNoiseParams.WindScale **C** |
+| +0x290 | cNoise1Scale | (1, 1, 1, 1) | Noise1Scale xyz (default 1), .w Noise1Strength (default 1) |
+| +0x2a0 | cNoise1Velocity | (0, −0.3, 0, 0.5) | Noise1Velocity (Dungeon WorldParam; Kokiri −0.5) **C**, .w Noise1Cutoff (default 0.5, Kokiri file 0.5) |
+| +0x2b0 | cNoise2Scale | (1, 1, 1, 0.5) | .w Noise2Strength **C** |
+| +0x2c0 | cNoise2Velocity | (0, 0.5, 0, 0.5) | Noise2Velocity **C**, .w Noise2Cutoff (default 0.5) |
+| +0x2d0 | Fog1: cIntParams (u32) | 0x1b | bit 2 EnableProjectionShadow, bit 5 UseHeightMap **C** (Kokiri 0x3f); bits 0, 1, 3, 4 always set (enabled flags, I) |
+| +0x2e0 | Fog1: cParams1 | (0, 1e-7, 0.004, 101) | (MieAnisotropy, 10^−RayleighDensity, EHFFalloff, EHFYOffset) **C** |
+| +0x2f0 | Fog1: cEmissionColor | 0 | EmissionColor.rgb · 10^−EmissionDensity **C** |
+| +0x300 | Fog1: cScatterRate | (0.014937, 0.028695, 0.040095) | MieColor.rgb · 10^−MieDensity **C** |
+| +0x310 | Fog1: cAbsorptionRate | 1e-7 | (1 − AbsorptionColor.rgb) · 10^−AbsorptionDensity **C** (Kokiri fog 2) |
+| +0x320 | Fog1: cNearFogParams | (1, 1, 10, 0.8) | (NearDensity, NearFadeStart, NearFadeEnd, NoiseStrength) **C** |
+| +0x330 | Fog1: cFarFogParams | (1, 30, 100, 1) | (FarDensity, FarFadeStart, FarFadeEnd, 1 (?)) **C** for xyz |
+| +0x340..0x3af | Fog2: the same seven | 0x1f, (0, 1e-7, 2, 400), 1e-7, 0.025119, 0.031623, (0, 10, 30, 0), (1, 30, 100, 1) | palette VolumeFogParams2 **C** |
+| +0x3b0..0x5df | cWaterFogParams[5] (stride 0x70, the same seven) | defaults (anisotropy 0.4, ...) | water fogs; inactive without a water volume (`#605` dummy): copy the captured bytes |
+| +0x5e0.. | cAreaFogParams[] (stride 0x1a0: cIntParams, ..., cSRTMtxInv +0x40, cShapeParams +0x70, noise +0x80..) | 0 | area fog volumes (`game__gfx__VolumeFogAreaParam`); none in Sage |
+
+Palette = `VolumeFogParams1/2` of the room's ResEnvPalette (Sage values in `block_layouts.json` `palette_sage_room`);
+WorldParam = `VolumeFogNoiseParams`, `VolumeFogEndDistance`, `VolumeFogResScaleConsole` of the world's chain
+(sun-direction.md). Defaults for keys a file leaves out are the values seen in the captures (I).
+
+**What each step does (C for the structure, from the IR):**
+
+- 879 (STEP 0): per 64x36 froxel pair, the light-probe irradiance (`#612` = probe terms weighted by cLightParams
+  .y/.z, `#613` raw = the same with env +0x384), and with OC 1 the HalfInfoRaw flags (occluded / visible bits) from
+  the occlusion depth grid.
+- 881 (STEP 1): dilates HalfInfoRaw's bit flags over the 6 neighbours → HalfInfo.
+- 882 (STEP 2): per froxel at slice depth `near·(far/near)^((z − 0.5)/96)`..`^(z/96)` (I: the pair it evaluates), the
+  two fog layers' density (near/far fades, height falloff, the noise: two taps of `#582` at `0.1 · NoiseScale ·
+  (world − (WindScale · cWindWorldPosition + time · NoiseVelocity))`, `sat(((n1 + n2)/2 − (cutoff − 0.15)) · 3.33)`),
+  in-scatter (sun with cascade + cloud shadow, phase 1/4π for anisotropy 0, the probe, clustered local lights),
+  extinction (scatter + absorption), shadow.
+- 882's history: `out = cur + (prev − cur) · wgt`, `wgt = 0.8 · (1 − sat(3 · |prevAtt.x − curAtt.x|))` for
+  in-scatter (prev = min(PrevAddition · SceneContext +0x1fc, 1e5)), `0.6 · (…)` for extinction, a constant 0.8 for
+  the shadow; prev is sampled at the froxel reprojected with cPrevView/Proj.
+  It is used only when cIntParams.z ≠ 0, the reprojected point lies inside the volume, and the nearest prev in-scatter
+  texel is non-zero in some channel **C**. So on the first frame (history cleared to 0) it is skipped. With a still
+  camera the steady state equals the current frame's value: the history only smooths the noise's motion over ~5
+  frames. **For a still, run the chain once with the history images cleared** (or cIntParams.z = 0).
+- 889 (STEP 3), per column, k = 0..95, `Δk = d(k + 0.5) − d(k − 0.5)`, `d(t) = near · (far/near)^(sat(t/96)^zpow)`
+  (so `d(−0.5) = near`):
+  `τ_k = τ_{k−1} + Δk · att_k`, `S_k = S_{k−1} + Δk · scat_k · 2^−τ_k`, `Sh_k = Sh_{k−1} + Δk · shadow_k`; writes
+  `S → AdditionAccumulated`, `τ → AttenuationAccumulated`, `Sh → ShadowAccumulated` at slice k **C** (irpy run).
+
+**Barriers:** 879 → 881 (`#614`) → 882 (`#612`, `#615`) → 889 (set B) → the composite and the other readers of set
+A. Readers of set A besides the composite (texdump2_sage): the translucent water programs (`0614537db201cfbe`,
+`de802b3ac3aa9c93`) and the particle programs (`b26602e2…`, `88d8dec2…`, `93dc0d46…`, `3c7a05d5…`, `cdf1f603…`;
+vfx.md `sysCustomShaderTexture3DSampler*`).
+
+**The noise `#582`:** 64x64x64 R8_UNORM, "written A" (rendered as an attachment, not loaded) and never written in the
+captured frames. It is made at load by `texdata_noise_generators` (`0x809eb4a0`, holder at model-procedural +0xbd0):
+three agl procedural generators rendered once (vtable entry `[+0x60]`(w, h, d)):
+
+| Gen | Class (name table) | Size | Frequency (+0x238) | Other settings |
+|---|---|---|---|---|
+| 0 | caustics noise, type 0 "コースティクスノイズ[グラディエント]" (`f_80cfee50`) | 512x512x64 | (3, 2, 3) | +0x2a8 = 2, +0x2e8 = 4, +0x2c8 = −0.5, +0x308 = `g_83e610ec`: the caustics volume `#579` (Model FS, not the fog) |
+| 1 | cellular noise "セルラーノイズ" (`f_80cff070`) | 64³ | (3, 3, 3) | random_scale |
+| 2 | gradient noise type 2 "グラディエントノイズ[フローfBm]" (`f_80cfe290`) | 64³ | (2, 2, 2) | +0x2a8 = `g_83e6014c`, +0x2c8 = `g_83e605e8` |
+
+Which 64³ generator is the fog's `#582` is not settled (I: gen 2 by creation order, `#579` = gen 0 → `#580..#582`).
+Programs: agl_technique_proc.sharcb `noise_gradient` / `noise_cellular` / `noise_caustics` (name table at
+`0x84c24918`). **Capture wanted** (static, once): copy image `#582` (texture id 849 in texdump2_sage; the id moves
+between runs, take the 882 dispatch's c0+0x88 handle) — needs the texdump to cover compute-dispatch textures (today it
+only follows scene-colour draws ≥ 1280x720, `renderer/vk_draw.cpp` `texdump_draw`). Until then the zoo can bind a
+mid-grey 64³ R8 (I) and compare its per-froxel output's slice means with the texdump's `#606` (below).
+
+**The texdump's volumes.** texdump2_sage's `#606/#608/#610` are set A's images, but their contents are **per-froxel**
+values, not accumulated ones (25 % of z steps decrease; slice means fall with depth): set A held last frame's
+per-froxel output when the texdump copied it (the copy follows the k2 water pass in recording order, not the GPU
+order of the async list), I. They are the right input for 889, which is how the table above was made.
+
+**Open (none blocks the zoo):** the samplers 400 / 417; which generator made `#582`; the probe data behind
+`ProbeReference` (879's LightProbe; in Sage cLightParams.x = ProbeBakeLightScale 1, so it may contribute: compare the
+zoo's per-froxel output with the texdump's `#606`, slice means 2.25e-3 at the front, 1.3e-4 at slice 56); the writer
+of the SceneContext (fog+0x11c8) and its clock; `cGlobalFogParams`.
 - **Why not the rock FS (C, `d6c27ce7433e3f36` run on the capture's blocks and storage with
   `work/handover/tools/irpy.py`):** with the rocks' c4 +0x84/+0x88 = 0x02000000 (bits 31-30 not 10b → user2 record 0,
   all handles 0, in the game too) the probe-SH weights that multiply `gsys_user1` +0x30..+0x6c default to 0, so the SH
@@ -440,7 +614,8 @@ transient targets and call `pass_texture_clear` (`f_81503660`) followed by `smaa
 | Pass | Needed? | Constant / neutral feed |
 |---|---|---|
 | 1 stars, 2 sun occlusion, 4 queries, 6/11 particles, 17 UI | no | skip |
-| 3 / 10 fog composite | only for fogged scenes | skip (no froxel volumes in the zoo) |
+| 3 fog composite + the froxel chain (3a) | **yes** for the Sage Room (its blue floor on the rocks, about (0.010, 0.019, 0.032), and T ≈ 0.85 at 19 m, 0.32 at 65 m) | the four computes once, history cleared; SceneContext from palette + WorldParam (3a) |
+| 10 fog TYPE 3 | Kokiri only | skip |
 | 5, 8, 9 DOF | no for the Sage Room (it starts at 551 units); optional elsewhere | skip |
 | 12-14 bloom | **yes**: about 0.24-0.6 × the blurred scene is added before the tone curve | palette BloomThreshold / BloomIntensity / BloomClampedLuminance, the rest constants (above) |
 | 15 tonemap | **yes** | captured bytes above |
@@ -456,6 +631,8 @@ The tonemap adds the bloom unscaled: x = (c + b)·k with p = k = 1. The bloom is
   exposure reaches the picture through the Model shaders' env 0x380.
 - **Depth analysis:** the work buffer is read by the next frame (DOF focus I, the sun occlusion's s1).
 - **Occlusion queries:** the results are read back on the CPU the next frame (I).
+- **Volume fog:** the per-froxel set (882's output) is the next frame's history; the two 128x72x96 sets swap roles
+  every frame (section 3a). A still needs one run with the history cleared.
 - **Image #649:** it persists (UI layer and AA output), but it is written in full each frame.
 - **None of the colour passes keeps a history:** no TAA, no temporal bloom. `cTextureAutoExposure` is a 4x4
   constant.
