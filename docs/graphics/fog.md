@@ -1,63 +1,279 @@
 # Fog: every pass that fogs the frame, its gate, and its inputs
 
-C = confirmed (code or a capture), I = inferred, G = guess. This page is an index: the details stay in the pages it
-points to. Written 2026-11-25 (deep RE). No new code was read for fog in that session beyond what is cited; the
-"Open" list is the work left.
+C = confirmed (code or a capture), I = inferred, G = guess. Addresses are guest addresses; "env" is the environment
+block (`gsys_environment`, the composite's c4, [blocks-environment.md](blocks-environment.md)); "item" is one 0x8d0-byte
+procedural item at `[scene+0x990]` (env offset = item offset + 0x1f0); "sky" / P is the agl sky object `[scene+0xc98]`
+and its "sky" parameter values (value = param + 0x18, `sky_lut_set_construct` 0x80cfc060); "wm" is the wm environment
+object (`scene_env_wm_apply`'s x19). Written 2026-11-25 (deep RE, then "Deep RE 2" the same day).
+
+**Summary of what fogs a frame (C):**
+
+- **The sky fog** (scatter fog + "adhoc" normal fog) is computed in the composite from env 0x640..0x68c. Its words are
+  traced to the palette below (section 2). In all three samples the normal fog's alpha (env 0x68c) is **0**, so only
+  the scatter fog (density env 0x668: Kokiri 0.85, Hyrule Field 1.6, Deku 0) acts.
+- **The ground fog, haze banks and clouds** are **vfx** (NintendoWare Vfx3 emitters placed by the scene's banc as
+  `EftLoc_*` effects). The game draws them into the 960x540 pre-pass pair (DrawPass 5 and 3) and the reduce buffer
+  (DrawPass 22 / 21). The composite then applies them (section 4). The zoo clears these targets, so it loses all of them.
+- **The Deku / Kokiri ground fog** also has a **fluid fog** (`pass_fluid_fog`, prog `128f711b`), which draws into the same pair
+  from the fluid simulation (section 5).
+- **The volume fog** (froxels) is built and run by the zoo (post-chain.md 3a); its open inputs are in section 7.
 
 ## 1. The passes, in GPU order
 
 | # | Pass | Recorder (address) | Gate | Writes | Details |
 |---|---|---|---|---|---|
-| 1 | volume fog froxel chain: 879, 881, 882, 889 (async compute, kind 5) | `f_802b22a0` (frame-passes.md M27a); set-up `gfx_volume_fog_init` 0x80b64d80, images `gfx_volume_fog_tex3d_create` 0x80b653d0, bindings `gfx_volume_fog_bind_names` 0x80b6a7f0 | the palette's VolumeFogIsEnabled (I: the zoo's gate, `hr::volume_fog_scene`) | set A / set B 128x72x96 volumes, LightProbe, HalfInfo | post-chain.md 3a (C: build-ready, run by the zoo) |
-| 2 | fog pre-pass depth " Depth For FogPrePass " | `pass_fog_prepass_depth` 0x8028a7f0 (fog view +0x20, cleared 1.0) | fog object present | `cWaterDepth` D32 1920x1080: water key draws (FogPrePass::OpaWaterDepth / XluWaterDepth) | frame-passes.md M27i |
-| 3 | fog half depth | `pass_fog_half_depth` 0x80289590 (its depth copy at 0x80289cc0) | | `cHalfNLD` 960x540 R32F | frame-passes.md M27i |
-| 4 | ReducePrePass (vfx method 0x16) | `pass_reduce_prepass` 0x8027a310 (fog view +0x10, cleared to fog +0x28) via `vfx_draw_by_method` 0x8027bfe0 | | the reduce buffer (cFogPrePassBeforeWater's twin, M37c's cReducedBuffer) | frame-passes.md M27j |
-| 5 | FogPrePass BeforeWater / AfterWater (vfx methods 5, then 3), fluid fog | `pass_fog_water` 0x8028b110; `pass_fluid_fog` 0x80295650 | | `cFogPrePassBeforeWater` (c0), `cFogPrePass` (c1), 960x540 RGBA16F, each cleared (0, 0, 0, 1) | frame-passes.md M27j |
-| 6 | **composite TYPE 2** (fog_pre_pass variation 2) | `f_802a7380` (`[scene+0xb80]`, the fog object: `fog_object_ctor` 0x80dd9800, `fog_object_init` 0x80dd9ae0) | every frame | the scene colour, in place | post-chain.md 3; formula below |
-| 7 | fog TYPE 3, the reduce-buffer composite (Kokiri only) | `pass_fog_type3` 0x802a54e0 < `pass_vrs_bilateral`+0x404 | I: a reduce buffer with content | HDR colour, blend on | frame-passes.md P5, post-chain.md 10 |
+| 0 | fluid simulation (7 compute dispatches, 512x512 grids) | `pass_fluid_sim` 0x802adf20 | the fluid object `[scene+0xb68]`: +0x30 == 1, +8 bit 3 | the fluid grids (fluid fog's c2+0x20 is the 512x512 id 865 in both samples) | frame-passes.md M7e. C: all 7 keys dispatched in sample_dekutree and sample_kokiri_day (6f2a263d, 0f3a461a, 45ab4d73, a95d2355, 14058c1a, 9273a012, 35de103a), 5 in hyrulefield (the log stops before the last two, U) |
+| 1 | volume fog froxel chain: 879, 881, 882, 889 (async compute, kind 5) | `f_802b22a0` (frame-passes.md M27a); set-up `gfx_volume_fog_init` 0x80b64d80 | the palette's VolumeFogIsEnabled (I: the zoo's gate) | set A / set B 128x72x96 volumes | post-chain.md 3a (C: run by the zoo) |
+| 2 | fog pre-pass depth " Depth For FogPrePass " | `pass_fog_prepass_depth` 0x8028a7f0 | fog object +0x18 == 1, +0x38 bit 0 clear | `cWaterDepth` D32 1920x1080 (water key draws) | frame-passes.md M27i |
+| 3 | fog half depth | `pass_fog_half_depth` 0x80289590 | as 2 | `cHalfNLD` 960x540 R32F | frame-passes.md M27i |
+| 4 | **ReducePrePass** (vfx DrawPass 0x16 = 22) | `pass_reduce_prepass` 0x8027a310 → `vfx_draw_by_method` 0x8027bfe0 (w3 = 0x16) | the fog gates, `[[g_84ca2bc8]+0x13ee]` bit 6, `vfx_group_has_emitters` 0x8027be40 for group 0x400000 | fog view +0x310, 960x540 RGBA16F, cleared (0, 0, 0, 1) | section 6 |
+| 5a | fluid depth "Fluid 2dVolume New Depth" | `pass_fluid_depth` 0x802ad020 from `pass_fog_water` 0x8028b20c | fog +0x19 == 1 and the fluid object set | a 960x540 depth (prog `0e5d6287`, c0 -1) | C (Deku rt 37, Kokiri rt 41) |
+| 5b | **FogPrePass pair: vfx DrawPass 5** | `pass_fog_water` 0x8028b110 → `pass_rt_setup` 0x8028bc1c (clear flags 3, 3; colour fog +0x28 = (0, 0, 0, 1)) → `vfx_draw_by_method` 0x8028bc3c (w3 = 5) | the fog gates; section 4 | both pair targets bound together (section 4) | section 4 |
+| 5c | **fluid fog** | `pass_fluid_fog` 0x80295650 from 0x8028be98 (and 0x8028c428) | section 5 | the pair, no clear (`pass_rt_setup` flags 0, 0 at 0x8028be7c) | section 5 |
+| 5d | **FogPrePass pair: vfx DrawPass 3** | `pass_fog_water` → `pass_rt_setup` 0x8028c0f0 (flags 0, 0) → `vfx_draw_by_method` 0x8028c114 (w3 = 3) | as 5b | the pair | section 4 |
+| 6 | **composite TYPE 2** (fog_pre_pass variation 2, `2407c9a1…`) | `f_802a7380` (`[scene+0xb80]`, the fog object: `fog_object_ctor` 0x80dd9800, `fog_object_init` 0x80dd9ae0) | every frame | the scene colour, in place | section 3, post-chain.md 3 |
+| 7 | **fog TYPE 3**, the reduce-buffer composite | `pass_fog_type3` 0x802a54e0 < `pass_vrs_bilateral`+0x404 | fog +0x18 == 1, +0x38 bit 0 clear, fog view +0x10 (pass 4's target) set | HDR colour, ONE + dst·SRC_ALPHA | section 6, post-chain.md 10 |
 
 Besides these, every Model / foliage FS applies its own distance fades from env 0x3c8..0x3f0
-(blocks-environment.md; `saturate((-z - start) · scale)`), and the sky draw fogs itself from the view block's palette
-words (sky.md, `sky_draw` 0x802a5e20).
+(blocks-environment.md), and `sky_draw` 0x802a5e20 fogs the sky from its own view block (sky.md; its +0x70..+0xb0 are
+the same sky params as section 2). The sky draw has no clouds: the clouds of Hyrule Field are the DrawPass 5 vfx
+(section 4).
 
-## 2. The composite (TYPE 2), what it reads
+## 2. The env sky-fog words (0x640..0x68c): writer and every source (C)
 
-From zoo.md "Fog" and post-chain.md 3 (C, the IR of `2407c9a1…`):
+**Writer:** `scene_env_procedural_update` 0x80494700 (from `scene_env_state`), for each view, into the item
+`x28 = [scene+0x990] + i·0x8d0` (i = the view byte `[x25+8]` when below the count `[scene+0x988]`, else 0;
+0x80494a38..0x80494a4c).
 
-1. Distance (sky) fog, only when `c4[0x658] != 0`: `X = scene + (fog − scene) · s`, fog colour from
-   `cSkyNormalFogColor` (env +0x680) and the in-scatter LUT `cSkyInScatter`; `s` from `cSkyNormalFogDistance`
-   (+0x650 / +0x654 = 1 / (FogEnd − FogStart), FogStart / (FogEnd − FogStart)).
-2. Volume: `X = X · 2^-(f · Mul(uv, w)) + f · Add(uv, w)`, `f = sat(viewZ / c4[0x5f0])`, `w` the log slice
-   coordinate from env 0x5f0..0x5f8 and 0x608.
-3. Pre-pass: `out = FogPrePass.w · (BeforeWater.w · X + BeforeWater.rgb) + (water ? FogPrePass.rgb : 0)`.
+1. It first fills **item+0x600..+0x64c (env 0x7f0..0x83c)**, in B14 (0x80494a78..0x80494b84) or B230 (0x80495a80).
+2. It then copies them, reordered, to **item+0x450..+0x49c (env 0x640..0x68c)** at 0x804986b8..0x80498748: env 0x640
+   ← 0x7f0, 0x650 ← 0x810, 0x660 ← 0x800, 0x670 ← 0x820, 0x680 ← 0x830 (8 bytes each step). The captures hold both
+   copies with the same values (sample_kokiri_day env 0x640..0x68c = 0x7f0..0x83c reordered, C).
+3. `ubo_env_user_data_set` copies the item into env m9 (blocks-environment.md).
 
-The env words (blocks-environment.md, Sage values): `cSkyScatterFogDistance` +0x640 (1/15000 = 1/SfParam_far),
-`cSkyNormalFogDistance` +0x650, `cSkyScatterFogCoeff` +0x660 (15, 2.4), `cSkyNormalFogParam` +0x670 (AfParam 1.6, 2;
-FogColor.a 0.7 at +0x67c), `cSkyNormalFogColor` +0x680 (FogColor.rgb), `cVolumeFogParams` +0x5f0, `cResolutionScale`
-+0x600. The palette sources: SfParam values 0x43..0x47 and FogStart / FogEnd (0x4d / 0x4e, `env_palette_value_get`
-cases 77 / 78: FogStart +0x128, FogEnd +0x124) through `scene_env_wm_apply` (sky.md).
+**Gate (the distance-fog switch).** B14 runs only when all of these hold (0x80494a50..0x80494a74):
+- sky `+0xbc0` has bits 2 **and** 6 (`bics wzr, 0x44, w9`);
+- the sky's first view set `[sky+0x528]` has byte +0 == 1 and byte +2 == 1.
 
-## 3. What the zoo runs today (read from zoo/main.cpp, not changed)
+Otherwise B230 writes the "fog off" defaults.
 
-The froxel chain and the composite run in scene mode (`g_volume_fog`, `--no-volume-fog`; main.cpp 1011..1013,
-1352..1361). The pre-pass pair is **cleared, not drawn** (so step 3 of the composite is the identity), the water depth
-is cleared, and the env words come from the zoo's environment build.
+| env | item | B14 (the sky is on) | B230 (off) | sample_kokiri_day / dekutree / hyrulefield_child |
+|---|---|---|---|---|
+| 0x640 | +0x600 | `1 / (P[0x8a0] − P[0x880])` = 1 / (scatter_fog_far − scatter_fog_near) | 0.0005 (0x3a03126f) | 6.667e-5 / 6.667e-5 / 0.0005 |
+| 0x644 | +0x604 | `P[0x880] · that` (near / (far − near)) | 0.00005 (0x3851b718) | 0 / 0 / 0 |
+| 0x648 | +0x608 | `P[0x860]` (= wm+0xb5c, `scene_env_wm_apply` 0x803dbd30..34; the name is U) | 0 | 0 |
+| 0x64c | +0x60c | `[scene+0xde8]` = palette **SfParam_oppositionscale** (value 0x81, ResEnvPalette +0x178; stored at 0x803dbf50) | 0 | 3 / 3 / 3.5 |
+| 0x650 | +0x620 | `1 / (P[0x940] − P[0x920])` = 1 / (adhoc_fog_far − adhoc_fog_near) | 1 | 1/600 in all three |
+| 0x654 | +0x624 | `P[0x920] · that` | 0 | 0 |
+| 0x658 | +0x628 | **the switch:** `[scene+0xe34]` bit 17 clear ? 1 : 0 (0x80494b48..0x80494b60) | 0 | 1 |
+| 0x65c | +0x62c | 1.0 | 0 | 1 |
+| 0x660 | +0x610 | `fmaxnm(max(P[0x8e0], 0), eps)`: scatter_fog_atten | 1 | 15 |
+| 0x664 | +0x614 | `max(P[0x900], 0)`: scatter_fog_horz | 1 | 2.4 |
+| 0x668 | +0x618 | `max(P[0x8c0], 0)`: **scatter_fog_density** | 0 | 0.85 / **0** / 1.6 |
+| 0x66c | +0x61c | the view set's +0xb74 = −sqrt(sat(1 − (Rg / (Rg + (y + altitude_offset)/1000))²)) (`sky_atmosphere_block_write`, sky.md) | 0 | −0.0062 / −0.0057 / −0.0069 |
+| 0x670 | +0x630 | `fmaxnm(max(P[0x960], 0), eps)`: adhoc_fog_atten_grd | 1 | 1 |
+| 0x674 | +0x634 | not written by B14 (B230 writes 0, the 64-bit store at 0x80495acc) | 0 | 0 |
+| 0x678 | +0x638 | `fmaxnm(max(P[0x980], 0.5), eps)`: adhoc_fog_atten_sky | 1 | 1 |
+| 0x67c | +0x63c | `1 − min(max(P[0x9a0], 0), g_83e61200)`: 1 − adhoc_fog_atten_minscale_sky | 0 | 0.7 |
+| 0x680..0x688 | +0x640..+0x648 | `P[0x9c0..0x9c8]`: adhoc_fog_color.rgb | (1, 0, 1) | 0 |
+| 0x68c | +0x64c | `P[0x9cc]`: adhoc_fog_color.a | 0 | **0** |
 
-## 4. Open: why fog differs in every scene (none of these was traced in the deep RE session)
+- **The switch's bit 17.** No setter was found. `re field 0xe34` / `0xe36` show only these:
+  - the constructor-like `f_80eca420` zeroes the byte +0xe36 (0x80eca878);
+  - `gfx_scene_ext_setup` 0x80b64718 sets bit 27.
+  - So in every sample the switch is 1 whenever B14 runs (C: 1 in all three captures). The bit's meaning is U.
+- **`eps`:** 0x35a00000 (1.19e-6), loaded at 0x80494b28 for the `fmaxnm`s.
 
-1. **The writer of env +0x640..+0x690** (sky fog words). It is not in `f_80494700`'s store list; the struct sits at
-   the env object's +0x430.. (blocks-environment.md). Until it is read, the zoo's values for `c4[0x658]` (the distance
-   fog's switch) and the coefficients are a reconstruction. Next: `re xref` the palette getters for cases 0x43..0x4e
-   and follow their results to the env member writes (ubo descriptor member stores, as in foliage.md 6).
-2. **The pre-pass pair (passes 4, 5) is vfx-drawn** (methods 0x16, 5, 3). With them cleared the zoo drops every
-   particle / fluid fog contribution and the BeforeWater multiply. Which vfx draw into them per scene needs a capture's
-   drawlog filtered to those targets (capture question).
-3. **Fog TYPE 3** (Kokiri) is not run by the zoo. Its gate and its inputs are only in frame-passes.md P5 (I).
-4. **Volume fog inputs still stand-ins** (post-chain.md 3a Open): the noise `#582` (generator not settled), the
-   SceneContext (fog +0x11c8) writer and its clock, `cGlobalFogParams`, the probe data behind ProbeReference (879's
-   LightProbe; the same light_probe_interpolator data the Deku mushrooms read, light-probes.md).
-5. Per-model distance fades (env 0x3c8..0x3f0): their writer is in blocks-environment.md 6a for the shadow pairs; the
-   fog pairs' (0x3e0..0x3ec) writer is not cited there.
+**The sky params, from the palette** (`scene_env_wm_apply` 0x803da7d0, block 0x803dbd1c..0x803dbe80; gate `[scene+0xe20]` bit
+1 and `[scene+0xc98]` set, 0x803dba00..0x803dba0c). The palette indices are those of `scene_env_value_get` 0x803da5b0,
+which blends the active palettes by +0x28c (palette-chain.md). The names are the ResEnvPalette fields at the offsets
+that `env_palette_value_get` 0x80478a60 returns, matched to `env_palette_fields` (block_layouts.json):
 
-Recipe order: (1) the env writer, since it changes every pixel past FogStart in every scene; (4) the probe data; then
-(2) and (3), which need a capture.
+| P | param name (`sky_lut_set_construct`) | from | ResEnvPalette field (case → offset) |
+|---|---|---|---|
+| 0x860 | (unnamed word before `scatter_fog_near`'s object, zeroed 0x80cfc604) | wm+0xb5c | U |
+| 0x880 | scatter_fog_near (default 1000) | value 0x43 | SfParam_near (+0x174, case 67 at 0x8047a7c0) |
+| 0x8a0 | scatter_fog_far (8000) | value 0x44 | SfParam_far (+0x16c, 0x8047aba0) |
+| 0x8c0 | scatter_fog_density | value 0x45, clamped ≥ 0; **0 when wm+0xcf8 bit 0** (B817 0x803dedb0) | SfParam_density (+0x168, 0x804790b0) |
+| 0x8e0 | scatter_fog_atten (2.5) | value 0x46, ≥ 0 | SfParam_attenuation (+0x164, 0x8047aef4) |
+| 0x900 | scatter_fog_horz | value 0x47, ≥ 0 | SfParam_horizontal (+0x170, 0x8047ae48) |
+| 0x920 | adhoc_fog_near (1000) | `[scene+0x9f0]`+0x118 (below), or `f_803e57d0(wm+0x448, 9)` when `f_803dfcd0(wm+0x448 or wm+0x578, 8)` | FogStart (+0x128, case 77) |
+| 0x940 | adhoc_fog_far (8000) | `[scene+0x9f0]`+0x138, or `f_803e57d0(wm+0x448, 0xb)` when `f_803dfcd0(…, 0xa)` | FogEnd (+0x124, case 78) |
+| 0x960 | adhoc_fog_atten_grd | value 0x4f, ≥ 0 | AfParam_attenuationForGrd (+0x54, 0x804798b4) |
+| 0x980 | adhoc_fog_atten_sky (0.5) | max(value 0x50, 0.5) | AfParam_attenuationForSky (+0x58, 0x8047afa0) |
+| 0x9a0 | adhoc_fog_atten_minscale_sky (0.5) | the constant 0.3 (0x3e99999a, 0x803dbe6c) | — |
+| 0x9c0..0x9cc | adhoc_fog_color | `[scene+0x9f0]`+0x178..+0x184 | FogColor (colour getter `f_803e2380` index 0x4c; C by value against Sage's 0x680) |
+
+**`[scene+0x9f0]`** is a 0x1b0-byte object. `gfx_scene_ext_setup` 0x80b646cc makes it (constructor `f_80cff920`).
+`scene_env_wm_apply` 0x803dad38..0x803db11c fills it each frame:
+- **+0x178..+0x184 (adhoc_fog_color).** FogColor (`f_803e2380` 0x4c), then two adjustments:
+  - lerped towards the constants `g_83e610b8`, `g_83e60bf4`, `g_83e6021c`, `g_83e6103c` by `wm+0xaf8` when > 0 (clamped
+    ≤ 1);
+  - then the area transition `wm+0xc80` (0..1) towards a target (`wm+0xc84..+0xc94`). Its curve is chosen by
+    `f_803e7020(0x4c)`: 0 / 2 / 4 / 5 are a step at 0.5 or a pow curve, 0x803dadc4..0x803daed0.
+  - The alpha can instead come from `f_803e57d0(wm+0x448, 7)` when `f_803dfcd0(…, 6)`.
+  - **+0x184 = 0 when wm+0xcf8 bit 0** (0x803daf0c..0x803daf34).
+- **+0x118 (adhoc near).** FogStart (value 0x4d), lerped towards −25 by wm+0xaf8, then the transition to wm+0xc90.
+- **+0x138 (adhoc far).** FogEnd (value 0x4e), lerped towards 600 (0x44160000) by wm+0xaf8, then the transition to wm+0xc94.
+- **`[scene+0xdbc]`** = max(value 0x53 CubeMapFogDensityScale (+0xb0), `g_83e6140c`) (0x803db138).
+  - `scene_env_procedural_update` 0x8049496c..0x80494998 multiplies the second sky's (`[scene+0xca0]`, the cube capture's)
+    adhoc alpha by `[scene+0xdb0]` (2^-EV, `exposure_env_set`) × `[scene+0xdbc]`.
+- **wm+0xaf8** = wm+0xaf0 when > 0, else wm+0xaf4 (`scene_env_wm_update` 0x803ce850..0x803ce860). Its sources are not
+  traced.
+- **The transition targets.** wm+0xc84..+0xc94 are copied from a record at x20+0x9f0..+0xa00, and wm+0xc80 ramps by
+  wm+0x870 × rate (`scene_env_wm_update` 0x803d0f94..0x803d1038). The record's owner is not traced (I: an area fog
+  override).
+- **wm+0xcf8 bit 0** (zero the scatter density and the adhoc alpha): no writer found. `re field 0xcf8` shows only
+  `scene_env_wm_update`'s RMWs of bits 9, 10 and 16..19.
+  - The zoo's "VolumeFogDisableScatterFog → 0" is therefore not the code's rule (G).
+  - Deku's 0 density is explained either by this bit or by its palette's SfParam_density = 0. Check the palette
+    (recipe R1).
+
+**Interpolation over time of day:** `scene_env_value_get` blends the active palettes by +0x28c (palette-chain.md). The
+palettes are `Pack/EnvPalette.pack` → `WorldMgr/ResEnvPalette/<name>`, with `$parent` fallback through the field visitor
+`scene_env_palette_fields_visit` 0x834552c0.
+
+## 3. The composite (TYPE 2): what it computes from those words (C, IR of `2407c9a14d62a1d6`)
+
+`work/irexec/irexec work/shadercensus/m0/oot.seed --key 2407c9a14d62a1d6 --ir | work/handover/tools/irssa.py`
+(%-names below are that output's).
+
+- **The switch.** `c4[0x658] != 0` (`FPUnordNotEqual32 0, c4[1624]`, IR %377) selects the block that computes the sky fog.
+- **The scatter fog.**
+  - Let `d` = the view distance (%318), `y` = the view ray's normalised y (%428), and `t_s = 1 − sat(d·c4[0x640] − c4[0x644])`.
+  - LUT: `cSkyInScatter` (c2+0x48) at `u = 1 − (2/π)·acos(sat(−0.5·dot(ray, sun) + 0.5))` (the polynomial acos) and
+    `v = 0.5·(2^(log2 t_s · c4[0x664])·(1 − c4[0x66c]) + c4[0x66c]) + 0.5`.
+  - Amount: `sat((1 − 2^(log2 t_s · c4[0x660])) · c4[0x668])` (%569).
+- **The normal (adhoc) fog.** `N = sat((1 − t_n^c4[0x670]) · (1 − c4[0x67c] · sat(y)^c4[0x678]) · c4[0x68c])`, with
+  `t_n = 1 − sat(d·c4[0x650] − c4[0x654])`. Its colour is c4[0x680..0x688] (%590, %597, %612). The scatter term is
+  weighted by `1 − N` (%606).
+- **The sky pixels** (depth ≥ 0.9999). A second form (%907..%1016) uses:
+  - `c4[0x64c]` (SfParam_oppositionscale) as `(0.5·dot + 0.5)·(c4[0x64c] − 1) + 1`;
+  - `c4[0x668]·1.17647`;
+  - `30 / max(c4[0x660], 0.1)`;
+  - and `c4[0x648]`, which lerps the ray's origin (`p + (−p − c3[t])·c4[0x648]`, %670..%689; meaning I).
+- **The volume and pre-pass steps** are as post-chain.md 3: `X·2^-(f·Mul) + f·Add`, then
+  `out = FogPrePass.w · (BeforeWater.w · X + BeforeWater.rgb) + …`. The final colour is `%1623·(%220·X + %216.xyz)
+  + (sky ? %207.xyz : 0)`: %216 / %220 are the pre-pass sample, %207 the other.
+- **The zoo runs this shader as is**, so the composite is exact once its inputs are (sections 2, 4, 5).
+
+## 4. The pre-pass pair: which vfx draw into it, and how the game decides per scene (C)
+
+**The draw call.** `vfx_draw_by_method` 0x8027bfe0 (x0 the fog object, w3 = the method) draws the vfx emitters whose
+**DrawPass** channel equals w3. Its gate:
+- fog +0x1a == 1 (0x8027c004);
+- the view's byte +0x54de has bits 0 **and** 1 (0x8027c014..0x8027c024);
+- `[[g_84ca2bc8]+0x13ec]` has bit w3 (0x8027c044);
+- `vfx_group_has_emitters([[g_84ca2bc8]+0x1030], 0 or f_8007f690(), 1 << w3)` (0x8027c06c / 0x8027c08c).
+
+The method numbers are the emitter's DrawPass values (vfx.md "DrawPass values"; `ptcl.py`'s `DRAW_PASS_NAMES`):
+
+| method | `pass_fog_water` step | DrawPass name |
+|---|---|---|
+| 5 | 5b, the first draw after the clear | `sky_cloud+cubemap` (the `_1` variation also goes into the env cube) |
+| 3 | 5d, after the fluid fog | `mid_fog_half` |
+| 22 (0x16) | ReducePrePass (pass 4) | `fog_prepass`; 21 is `fog_prepass+half` (also the half-res particles) |
+
+**The targets.** `pass_fog_water` allocates "FogPrePass AfterWater" and "FogPrePass BeforeWataer" (`dta_alloc`
+0x8028b254 / 0x8028b290; BeforeWater stored at fog view +0, 0x8028b294). It copies both into the RT object's colour
+slots at fog view +0x580 and +0x5d0 (0x8028b2b4.. and the memcpy to +0x610 at 0x8028b3f0).
+- So the vfx draw with **both** targets bound as c0 / c1. Which slot each emitter's FS writes is decided by its shader
+  (I: the slots are not followed per emitter).
+- The depth slot (+0x790.., from the view record x25+0xcf8.., 0x8028b97c) is the half-res depth (I).
+
+**The per-scene decision is data.** The emitters come from `EftLoc_*` effects placed in the scene's banc
+(`Banc/<Scene>/<Scene>_{Child,Adult}_{Static,Dynamic}.bcett.byml.zs`). DrawPass counts per file (`ptcl.py` on
+`romfs/Effect/<name>.Nin_Ounce_NVN2.vsetb.byml.zs`; C):
+
+| Scene (banc file) | Effects | DrawPass 5 / 3 / 22 emitters |
+|---|---|---|
+| HyruleField Child Static | `EftLoc_Hyrule_Fog_DeathMountain_00` | 6 / 7 / 0 |
+| | `EftLoc_Hyrule_Fog_HyruleCastle_00` | 0 / 21 / 0 |
+| | `EftLoc_Hyrule_Fog_HyruleLakeArea_00` | 29 / 0 / 0 |
+| | `EftLoc_Hyrule_Fog_Kokiri_00` | 6 / 1 / 0 |
+| | `EftLoc_Hyrule_Fog_ZoraArea_00` | 5 / 7 / 0 |
+| | `EftLoc_Hyrule_MorningFog_CameraEnvEffect_00` | 0 / 2 / 0 |
+| HyruleField Child Dynamic | `EftLoc_HyruleField_KokiriFog_00` | 0 / 1 / 0 |
+| KokiriForest Child Dynamic | `EftLoc_KokiriForest_MidFog_00`..`_07` | 0 / 2-3 each / 0 |
+| | `EftLoc_KokiriForest_DekuArea_Fog_00`..`_02` | 0 / 4, 3, 6 / 0 |
+| | `EftLoc_KokiriForest_WaterFall_DryIce_00`..`_04` | 0 / 4, 6, 2, 2, 2 / 0 |
+| | `EftLoc_KokiriForest_WaterFall_DryIceGround_00`, `EftLoc_DekuTree_Fog_HideFace_00` | 0 / 0 / 1 each |
+| KokiriForest Child Static | `EftLoc_KokiriForest_WaterFall_00` | 0 / 0 / 1 |
+| InsideTheDekuTree Dynamic | `EftLoc_DekunoKiSama_HoleFx_00`..`_05` | 0 / 6, 4, 2, 5, 3 (01..05) / 0 |
+| LostWood Child Dynamic | `EftLoc_LostForest_DryIceHint_00` / `_01` | 0 / 4 / 0; 0 / 0 / 2 |
+
+**Checked against the samples' drawlogs** (kind 3, lr 0x8007b0c8, 960x540, present 1500; C for the draws, I for the
+rt → method mapping, which follows the GPU order):
+- **hyrulefield_child.**
+  - rt 41: 3 draws (`Smoke_Fog_00_Fia`), method 5.
+  - rt 44: 36 draws (`Noise_Cloud_02_Fi` + `Smoke_Fog_00_Fia`), method 3.
+  - No fluid fog.
+- **kokiri_day.**
+  - rt 40: 6 draws (`Glow_Sphere_00_Fi`, `Smoke_DryIce_00_Fca`): the ReducePrePass.
+  - rt 41: fluid depth `0e5d6287`. rt 43: fluid fog `128f711b`.
+  - rt 44: 13 draws (`Smoke_Fog_00_Fia`), the MidFog, method 3.
+- **dekutree.**
+  - rt 37: fluid depth. rt 39: fluid fog.
+  - **No HoleFx draw at this camera.** Its ground fog in this frame is the fluid fog alone (section 5).
+
+What the vfx need (simulation, shaders, render state, bindings) is in vfx.md. The zoo has Navi's glow only.
+
+## 5. The fluid fog (the Deku / Kokiri ground fog) (C for the gates and the draw)
+
+`pass_fluid_fog` 0x80295650 (x0 the fluid object `[scene+0xb68]`, x1 the pass context, w2 the view) draws one
+`nvnCommandBufferDrawMeshTasks` (0x80295b38) with geometry mode 1, into the bound pair, without a clear. Gate:
+
+1. fluid +8 has bits 9 and 10 (`bics 0x600`, 0x80295658), bit 12 (0x8029568c) and bit 6 (0x802956d4);
+2. fluid +0x88 != 0;
+3. `[[g_84e5e258]+0x1e8]` (the scene) has +0xc00 and +0xb60 set;
+4. the active area record `fluid+0xa0 + k·0x220`, with k = byte +0x289c ? [+0x2898] : [+0x8c] (when k < 4, else
+   record 0), has byte +0x1fe == 1 (0x802956d8..0x80295710).
+
+**Bindings** (`f_802a67c0` slots 1, 5, 6, 7, 8, 9, 0xa, 0xb, 0xc, 0x10; ubo binds at 0x80295a98..0x80295b10;
+`ubo_env_block_write` 0x80295c18 for the env).
+
+**The capture** (sample_dekutree / kokiri_day `128f711b`, task+mesh, c0 97):
+- u7.3 and u1.5 = 0x124cb6a00; u1.3 = the camera block; u1.4 = the env block;
+- s1.0 = 0x124e70000+0x980000, s1.1, s1.2 = 0x120681f00+0xc0, s1.3 = 0x823c0580+0x40;
+- c2+0x20 = the 512x512 fluid grid (id 865); c2+0x28 = a 560x500x20 array (Deku) / `KokiriForest_Child` 1360x1000x8
+  (Kokiri); then the 960x540 half depth and the fluid depth.
+
+**The fluid's areas** come from the scene (I: the `EftLoc_*_2dVolume_InArea_*` effects in the bancs, e.g.
+`EftLoc_HyruleField_2dVolume_InArea_Kokiri_00`, `EftLoc_FairyFountain_2dVolume_InArea_00`; their link to the fluid
+object's records is not traced).
+
+## 6. The reduce buffer and fog TYPE 3 (C for the gates)
+
+- **ReducePrePass.** `pass_reduce_prepass` 0x8027a310 clears fog view +0x10's target to fog +0x28 and draws DrawPass 22
+  emitters (and 21's main pass). It records only when `vfx_group_has_emitters` finds group 0x400000 (bit 22).
+  - In the samples the emitters are the waterfall / dry-ice effects of section 4's table.
+  - The Kokiri rt 40 draws are this pass (I).
+- **TYPE 3.** `pass_fog_type3` 0x802a54e0 composites that buffer into the HDR colour. It has the same gate plus fog
+  view +0x10 set, binds slot 8 = fog view +0x310, and blends ONE + dst·SRC_ALPHA (post-chain.md 10).
+- **cReducedBuffer.** M37c's sun occlusion (`pass_scene_dispatch` 0x8065fa70) reads `cReducedBuffer` = fog view
+  +0x28, so these vfx also occlude the sun.
+
+## 7. Volume fog inputs that the zoo still stands in for (not traced in this session)
+
+The noise `#582` generator, the SceneContext (fog +0x11c8) writer and its clock, `cGlobalFogParams`, and the probe
+data behind ProbeReference (post-chain.md 3a "Open"; light-probes.md). The env words 0x5f0..0x60c come from the
+same item (`scene_env_procedural_update` writes env 0x5f0..0x60c directly, blocks-environment.md); the zoo's values
+match the captures.
+
+## 8. Gap → recipe (fog)
+
+| Gap in the zoo | State | Recipe |
+|---|---|---|
+| R1 env 0x640..0x68c | **ready** | section 2 word by word. Read the palette values 0x43..0x47, 0x4d..0x50, 0x53, 0x81 and FogColor; P[0x9a0] = 0.3; switch = 1 when the sky bakes. Drop the VolumeFogDisableScatterFog rule; check Deku's palette SfParam_density (0 → exact; else wm+0xcf8 bit 0 is set there, U). |
+| R2 env 0x64c | **ready** | SfParam_oppositionscale (3 in Kokiri / Deku, 3.5 in Hyrule Field), not the constant 3 |
+| R3 FogPrePass pair (HF haze and clouds, Kokiri MidFog, Lost Woods dry ice) | needs vfx | draw the scene's `EftLoc_*` emitters with DrawPass 5 then 3 into both pair targets after the (0, 0, 0, 1) clear (section 4). Without the vfx simulation, a stopgap is the captured pair textures (capture question F1). |
+| R4 fluid fog (Deku / Kokiri ground fog) | needs the fluid object | `pass_fluid_sim`'s 7 dispatches, `pass_fluid_depth`, then `pass_fluid_fog`'s mesh draw (section 5); the fluid's area records are not traced. Stopgap: the captured pair (F1). |
+| R5 ReducePrePass + TYPE 3 | needs vfx | DrawPass 22 / 21 emitters into fog view +0x310, then `pass_fog_type3` |
+| R6 volume fog stand-ins | open | section 7 |
+
+## 9. Capture questions (verification only)
+
+- F1: the pair's two 960x540 RGBA16F images after `pass_fog_water` (texdump), per sample; this also settles which
+  slot (c0 / c1) each emitter kind writes.
+- F2: the rt index → image mapping of rt 40 / 41 / 44 (the drawlog lines cut off before the target list).
+- F3: Deku's palette chain (SfParam_density), or wm+0xcf8 in memory, for the 0 density.

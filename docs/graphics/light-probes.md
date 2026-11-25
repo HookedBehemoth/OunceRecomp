@@ -110,7 +110,10 @@ The two C copies are double-buffered, and in this frame they are identical.
 
   For each point it trilinearly interpolates 8 corners × 8 float4. It writes 0x80 bytes, plus a luminance at +0x80 (weights 0.16547681, 0.08431814, 0.032271646), into ResultBuffer: 144 B per point.
   - Its options are DISABLE_STATIC_LIGHT, SKY_LIGHT, BOUNCED_SKY_LIGHT and BOUNCED_DIRECTIONAL_LIGHT.
-  - The CPU writes the points (`probe_calc_stream_write`: count × 16 B), once per frame.
+  - The CPU writes the points (`probe_calc_stream_write`: count × 16 B), once per frame. Its only caller is a tail call
+    from `probe_calc_stream_gate` 0x806ad110, which `probe_calc_fields_write` calls at +0x54. The gate runs only when
+    `[x0+0x168] == 2`, and passes `[x0+8]` (C, 2026-11-25 Deep RE 2). Who appends the points to `[mgr+0x78]` /
+    `[mgr+0x80]` is still not traced.
   - The result (0x146630000, 0xafc80) is the **FS `gsys_user6` (L3)** of actor models: Obj_Plant_Grass, Land_Deku_RoomProp, candles, Enemy_Dekubaba / Skulltula / ScrubDeku, chests, switches, mushrooms (zoo dump).
   - It is also read by three compute programs (8acfcae0, 755a777a, 27426cb3) through s1 / s4.
   - Untraced: which actor writes which point, and how a draw picks its index (c4 or the shape block).
