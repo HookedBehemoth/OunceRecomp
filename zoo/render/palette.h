@@ -46,7 +46,7 @@ bool byml_string_map(const std::vector<uint8_t>& data, std::map<std::string, std
 /// f_803da7d0, scene_white_balance_update f_80355d20, exposure_env_set f_803e16a0; C (bytes) for both captures unless noted)
 struct PaletteScene {
     float tonemap_m[12] = {};          // (hdr_compose c3 rows 0..2, w = 0: the white balance, WhiteBalanceTemperature / Tint)
-    float ev = 0, ev_adapted = 0;      // (ExposureValue; EV' = EV: the zoo has no adaptation pass)
+    float ev = 0, ev_adapted = 0;      // (ExposureValue; STOPGAP(ev-adapted): EV' = EV, the zoo has no adaptation pass)
     float sun_color[3] = {};           // (Planckian white at BgDifTemperature (Y = 1) when BgDifUseTemperature, else BgDifColor)
     float sun_intensity = 0;           // (BgDifIntensity; the CPU multiplies it by 2^-EV')
     float sky_ambient[3] = {}, ground_ambient[3] = {};   // (HemiLightColorTop / Bottom x HemiLightIntensity (x 2^-EV' with

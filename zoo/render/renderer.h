@@ -22,7 +22,7 @@ namespace hr {
 struct TargetDesc {
     uint32_t width = 640, height = 360;
     // (the scene target: the game's HDR colour, RGBA16F; the tonemap's target RGBA16F; the presented image the window's
-    // sRGB RGBA8 (blocks-sky-exposure.md: NVN format 43, sRGB, I))
+    // sRGB RGBA8 (NVN format 43, sRGB, I))
     VkFormat color = VK_FORMAT_R16G16B16A16_SFLOAT, depth = VK_FORMAT_D32_SFLOAT, tonemapped = VK_FORMAT_R16G16B16A16_SFLOAT;
     VkFormat present = VK_FORMAT_R8G8B8A8_SRGB;
     float clear[4] = {0.02f, 0.02f, 0.03f, 1.0f};
@@ -36,7 +36,7 @@ struct FrameStats {
     uint32_t foliage_draws = 0, foliage_tasks = 0;   // (the foliage's mesh draws and task steps recorded (foliage.h))
 };
 
-/// The tonemap's parameters (blocks-sky-exposure.md, the zoo's pin): the colour matrix rows, the bloom exponent, the
+/// The tonemap's parameters: the colour matrix rows, the bloom exponent, the
 /// exposure scale (hdr_compose's HdrComposeParam: cColorTransformRow0..2, cBaseParam .y p, .z k)
 struct Tonemap {
     float m[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
@@ -134,7 +134,7 @@ public:
     uint32_t vfx_drawn() const { return vfx_drawn_; }
     bool set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& why);
     bool create(Device& dev, const TargetDesc& t, std::string& error);
-    /// The game's own tonemap and present programs from the agl archives (blocks-sky-exposure.md, sharcb.md): AglShader's
+    /// The game's own tonemap and present programs from the agl archives: AglShader's
     /// hdr_compose variation 1920 (code keys 7429ff0f03692b43 / 73320e720a317817) and agl_common's texture copy
     /// (f2f1fee734612e86 / 8a0f095aef5b62f2), translated; checked by their code keys
     bool load_post(Assets& assets, std::string& error);

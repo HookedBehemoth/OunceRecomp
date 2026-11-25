@@ -557,7 +557,7 @@ PaletteScene palette_scene(const Palette& p) {
         for (int c = 0; c < 3; c++) s.tonemap_m[4 * r + c] = (float)m[3 * r + c];
     s.ev = (float)p.number("ExposureValue", 0, miss);
     s.adaptation = p.number("ExposureBakeLightCorrect", 0, miss) != 0 || p.number("ExposureShadowCorrect", 0, miss) != 0;
-    s.ev_adapted = s.ev;   // (EV' = EV: exact without adaptation; else the settled value needs the GPU's light sum)
+    s.ev_adapted = s.ev;   // (STOPGAP(ev-adapted): EV' = EV (scene_env_value_adjusted f_803d94b0 index 0xd): exact without adaptation; else the settled value needs the GPU's light sum)
     if (p.flag("BgDifUseTemperature", false, miss)) {
         double rgb[3];
         planckian_rgb(p.number("BgDifTemperature", 6500, miss), rgb);

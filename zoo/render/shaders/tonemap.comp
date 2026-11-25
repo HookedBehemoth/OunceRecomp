@@ -1,5 +1,5 @@
 // STAND-IN for the game's tonemap / compose program e3e07e0e75b0b6ca (FS 73320e720a317817), which lives in an engine
-// sharcb container the zoo does not parse yet. Its formula, as docs/graphics/blocks-sky-exposure.md decodes it (C):
+// sharcb container the zoo does not parse yet. Its formula, decoded from the FS (C):
 //   c = clamp(M * (scene.rgb, 1), 0, 10000); x = (c + bloom^p) * k; out = saturate(x(2.51x + 0.03) / (x(2.43x + 0.59) + 0.14))
 // with the zoo's pin: bloom black (so its term is 0), M and k pushed. The game then copies the result into an sRGB
 // window format, whose store encodes it; this stand-in writes an RGBA8 UNORM image and encodes sRGB itself. Alpha is

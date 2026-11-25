@@ -140,8 +140,8 @@ public:
     // colours. Set from a palette by apply
     float sun_travel[3] = {}, sun_color[3] = {}, sun_intensity = 1;
     float sky_ambient[3] = {}, ground_ambient[3] = {};
-    /// The tonemap's scale before the tone curve and its bloom exponent (blocks-sky-exposure.md k, p): SageRoom's captured
-    /// HdrComposeParam.cBaseParam, k = p = 1 (the Model shaders apply the exposure, not the tonemap)
+    /// The tonemap's scale before the tone curve and its bloom exponent (HdrComposeParam.cBaseParam .z k, .y p). STOPGAP(tonemap-kp):
+    /// SageRoom's captured k = p = 1 (the Model shaders apply the exposure, not the tonemap)
     float exposure_k = 1, bloom_p = 1;
     /// The bloom mask's parameters (post-chain.md 12): the palette's BloomThreshold, BloomIntensity, BloomClampedLuminance
     float bloom_threshold = -0.4f, bloom_intensity = 0.15f, bloom_clamp = 10.0f;

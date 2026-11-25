@@ -650,8 +650,8 @@ size_t BlankScene::storage_size(const std::string& name) {
 }
 void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
     // (gsys_view_proj_data: zeros, its tile lists hold no light. gsys_user1, the exposure record:
-    // +0x10..+0x2c = 2^-EV (exposure_light_readback: env 0x380 x the exposure object's +0x3a8, (1, 1, 1, 1) in both
-    // captures, I); +0x30..+0x6c the sky SH, +0x80..+0x8c the cube mean (sky_sh, cube_mean); the rest zeros)
+    // +0x10..+0x2c = 2^-EV (exposure_light_readback: env 0x380 x the exposure object's +0x3a8;
+    // STOPGAP(exposure-tint): (1, 1, 1, 1) as in both captures; the writer is scene_env_wm_apply 0x803dab48, palette colour 0x52, I); +0x30..+0x6c the sky SH, +0x80..+0x8c the cube mean (sky_sh, cube_mean); the rest zeros)
     if (const auto it = captured_storage.find(name); it != captured_storage.end()) {
         std::copy_n(it->second.begin(), std::min(it->second.size(), out.size()), out.begin());
         return;
