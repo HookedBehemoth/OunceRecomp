@@ -216,9 +216,9 @@
 802abe30 pass_copy_aa                     # work/assets/native/engine-frame.md: under SMAA
 80697370 pass_copy_color_buffer           # work/assets/native/engine-frame.md, work/assets/native/rt-alloc.md: copy_color_buffer
 809edb50 pass_copy_target                 # work/assets/native/block-linear.md: CopyTextureToTexture (Snapshot, copy_color_buffer)
-807d3000 pass_cubemap_filter              # work/assets/native/engine-frame.md: "cubemap_filter" (every ~8th frame)
+807d3000 pass_cubemap_filter              # docs/graphics/ambient-probe.md 2b: the raw env cube's mips: agl_common cubemap_mipmap (program table index 183, USE_CUBEARRAY 0), per mip from arg3: 6-layer MRT, ubo 0x130 (six face bases from constants, +0x120 = layer), ubo 0x10 = (mip - 1)
 807d45e0 pass_cubemap_filter_b            # work/assets/native/engine-frame.md
-8086e790 pass_cubemap_filter_caller       # work/assets/native/engine-frame.md
+8086e790 pass_cubemap_filter_caller       # docs/graphics/ambient-probe.md 2b: after the sixth face (pass_env_cube_face_end) or a range end > 6: [entry+0x1b0] vfuncs (the cubemap_mipmap filter object) else pass_cubemap_gaussian_caller; then entry +0x1a0 = 1
 8066bec0 pass_deferred_lighting           # work/assets/native/engine-frame.md: deferred lighting / composite
 8065c660 pass_depth_buffer                # work/assets/native/engine-frame.md, work/assets/native/rt-alloc.md: "DepthBuffer", "Reprojection"
 8028a2a0 pass_key_draw                    # docs/direct/jobs.md, games/oot/patches/passes.c: (owner, drawctx, key): draws a pass by its key, inline through pass_draw_inline (0x8028a588); shared by the depth probes, fog half depth, fog pre-pass depth, skin shading and others (was pass_depth_probe_list, its first caller)
@@ -229,7 +229,7 @@
 802ab6c0 pass_draw_main_screen            # work/assets/native/engine-frame.md: "Draw(drawMainScreen_)"
 80295060 pass_env_cube_compute            # work/assets/native/engine-frame.md: compute 4x4x6 (#239)
 8025fee0 pass_env_cubemap                 # docs/graphics/ambient-probe.md 2b: copies the raw env cube capture into the probe cube's mips with agl texture_cube_map, [+0x3a] faces a frame from [+0x39] mod 6, blend constant alpha [+0x18] (0.2); weight >= 1: all 6 faces unblended
-802631a0 pass_env_cubemap_face            # docs/graphics/ambient-probe.md 2b: (cube object, cmd, face, mip): sets the render target to the probe cube's face and mip
+802631a0 pass_env_cubemap_face            # docs/graphics/ambient-probe.md 2a/2b: (cube texture object, cmd, face, mip): sets the render target to the cube's layer (+0x3ac = face) and mip (+0x3b0); used for the raw capture face (pass_env_cube_camera) and the probe copy (pass_env_cubemap)
 80285b00 pass_final_blit                  # work/assets/native/engine-frame.md: the final draw to the window texture
 802ad020 pass_fluid_depth                 # work/assets/native/engine-frame.md: "Fluid 2dVolume New Depth"
 80289590 pass_fog_half_depth              # games/oot/patches/depth_copy.c: FogPrePass::HalfDepth (its depth copy, blr at 0x80289cc0, replaced by an instead row)
@@ -1483,3 +1483,12 @@
 8090d600 agl_primitive_shape_fullscreen_triangle # docs/graphics/sky.md "The chain": "agl::PrimitiveShape": three vertices of 16 bytes (8 halves: position xyz, a normal (0,0,1), uv) at (-0.5,0.5), (1.5,0.5), (-0.5,-1.5), uv (0,0), (2,0), (0,2); its index buffer (0, 2, 1) through f_8090ca10
 8090ea70 agl_vertex_pack                  # docs/graphics/sky.md "The chain": packs a vertex's attributes into the stream by its format (agl_primitive_shape_fullscreen_triangle: 8 halves a vertex); ? the other 46 callers not read
 8090ca10 agl_index_buffer_setup           # docs/graphics/sky.md "The chain": an index buffer's setup (count, type, data); the fullscreen triangle's 3 u8 indices; ? its other 38 callers not read
+80288be0 pass_env_cube_capture_gate       # docs/graphics/ambient-probe.md 2a: from layer_decals_static_shadow+0xe4; runs when view +0x54dc bit 2, [x0+0x1f0] (the cube capture manager, = [scene+0x30f0]) and [[x0+8]+0x540] == 1; tail-calls pass_env_cube_capture
+80288d10 pass_env_cube_capture            # docs/graphics/ambient-probe.md 2a: per cube entry (mgr +0xef0, count +0xee8, stride 0x1c0) with +0x160 set: pass_env_cube_capture_face for faces [+0x1b8] .. min([+0x1b9], 6); [+0x1b9] > 6 runs pass_cubemap_filter_caller instead; then +0x1b8 = +0x1b9
+80288e50 pass_env_cube_capture_face       # docs/graphics/ambient-probe.md 2a: one face: pass_env_cube_camera, the face's depth clear, listener phase 0, the cube key job (mgr+0x48, pass_key_draw), phase 1 (the cube sky via f_80279e10, vfx), the second key (mgr+0x148) when flag bit 1, phase 2 (bake lights), pass_env_cube_face_end
+8025e740 pass_env_cube_camera             # docs/graphics/ambient-probe.md 2a: the face camera for face [+0x18c]: rotation from pass_env_cube_face_table (g_84ea18c0, stride 0x24), eye at entry +0x178, fovy pi/2, aspect 1, near/far +0x184/+0x188; binds the 128^2 depth and the raw cube's layer (pass_env_cubemap_face)
+802b7f70 pass_env_cube_face_end           # docs/graphics/ambient-probe.md 2a: after a face: +0x18c += 1; at 6 with +0x198 bit 0 runs pass_cubemap_filter_caller (the raw cube's mips)
+80ec4220 pass_env_cube_face_table         # docs/graphics/ambient-probe.md 2a: static init of g_84ea18c0: six sead LookAtCameras at the origin: +X up +Y, -X up +Y, +Y up +Z, -Y up -Z, -Z up +Y, +Z up +Y (g_83f49338)
+80ddaa10 pass_cubemap_filter_init         # docs/graphics/ambient-probe.md 2b: the 0x38-byte filter object (vtable g_84c1b298 -> f_807d2fa0 -> pass_cubemap_filter), made by texdata_model_procedural and stored at [scene+0x30f0]+0xef8
+807d2fa0 pass_cubemap_filter_mips         # docs/graphics/ambient-probe.md 2b: vtable g_84c1b298 slot 0: pass_cubemap_filter(tex, cmd, layer 0 for a 6-layer cube, first mip 1, last -1)
+80275b40 pass_cubemap_gaussian_caller     # docs/graphics/ambient-probe.md 2b: pass_cubemap_filter_caller's path when the entry's filter object +0x1b0 is null: f_80275cc0 (agl_common cubemap_gaussian)

@@ -2279,3 +2279,62 @@ What the zoo now runs, in the game's order (sky.md "The chain"; the code is zoo/
   are not read.
 - The cube sky `[ca0]` (its bake and draw) is not made.
 
+
+
+## Slice 36: the env cube chain traced (no zoo change)
+
+The env cube's chain is traced from the game's code, end to end, in ambient-probe.md "2.0 The chain, traced". This
+slice did not change the zoo: the cube is still black. The cube-mean stopgap (the Sage capture's gsys_user1 +0x80..+0x8c
+words) is still in place.
+
+**What the code says** (C, the listings; frame-passes W6, W7, M7c):
+1. **Capture** (W6). The call chain is `layer_decals_static_shadow+0xe4` → `pass_env_cube_capture_gate 80288be0` →
+   `pass_env_cube_capture 80288d10` → `pass_env_cube_capture_face 80288e50`.
+   - It renders one face a frame, face `[entry+0x18c]`, into the raw 128² R11G11B10F cube's layer of the same index.
+   - The face camera (`pass_env_cube_camera 8025e740`) is one of six sead LookAtCameras made at init
+     (`pass_env_cube_face_table 80ec4220`), with fovy π/2 and aspect 1. Faces 0..5 look along +X, −X, +Y, −Y, −Z, +Z,
+     with up +Y, +Y, +Z, −Z, +Y, +Y.
+   - The order within a face:
+     - depth cleared to 1 (the colour is not cleared);
+     - the cube-key job: the `gsys_cube_map` / `_only` materials with their cubemap programs, and the terrain's cube
+       programs;
+     - listener phase 1: the cube sky `[ca0]` (depth test on, after the scene) and vfx;
+     - a second key when flag bit 1 is set;
+     - listener phase 2: the bake lights.
+2. **Raw mips** (W7, part 1). After the sixth face, `pass_env_cube_face_end 802b7f70` → `pass_cubemap_filter_caller`
+   → `pass_cubemap_filter 807d3000` runs agl_common `cubemap_mipmap`, variation USE_CUBEARRAY 0. The program was
+   found by the game's program-table index 183 against the name table at 0x84c23e38.
+   - It draws per mip m = 1..7 into all six layers as MRT.
+   - Its uniforms: a 0x130-byte block of six face bases (read from the constants, listed in ambient-probe.md) and
+     (m − 1).
+   - This is the "prefilter". The frame-passes row that gave `1edafd48` for it was the copy, below.
+3. **Copy** (W7, part 2). `pass_env_cubemap 8025fee0` runs `texture_cube_map` (`1edafd48`) into `gsys_cube_map`:
+   - every frame, 2 faces x 8 mips, blended with constant alpha 0.2;
+   - while the weight `[+0x18]` is ≥ 1, all six faces unblended.
+4. **Analyze** (M7c). `pass_env_cube_compute` → `env_cube_exposure_pass` → `ab7699ee` into gsys_user1 +0x80..+0x8c.
+   - Nothing else is dispatched there.
+   - The 8x1x1 `4b03b304` dispatch that frame-passes had put under M7c is recorded by `cull_gpu_dispatch` (s30 call
+     chain).
+   - Env 0x460 is not the analyze's output: it is the palette's CubeMapAmbientColor (ambient-probe.md 3).
+
+**The zoo plan** (in order; handover work/handover/re-cube.md):
+1. Bake the cube sky `[ca0]`'s LUT set (sky.md rows 2-4: the `[ca0]` params copy, its atmosphere block and its
+   view's near / far).
+2. Render the six faces: the game's face cameras at the look-at point; per face a camera block built like the main
+   one; draw the cube-map draws (SLOT_CUBEMAP, materials with `gsys_cube_map` / `_only`), then the sky with the cube
+   view block.
+3. Run `cubemap_mipmap` for mips 1..7.
+4. Copy with `texture_cube_map`, six faces unblended.
+5. Dispatch `ab7699ee`, then bind the probe cube as `gsys_cube_map` (the Model FS slot; the moss slot 19), and remove
+   the stopgap.
+6. Verify against the probe cubes dumped by sample_* (`img469.bin`, 8 mips) and texdump2_sage (`img467.bin`).
+
+**Open:**
+- the writer of the face range (entry +0x1b8 / +0x1b9) and of the eye (+0x178);
+- the copy's initial weight;
+- that the entry's filter object (+0x1b0) is the `cubemap_mipmap` object (I);
+- the face-0 branch of `pass_env_cube_camera`;
+- the bake-light list.
+
+**Runs:** none. No GPU run was made, so no goldens changed and no goldens_slice36 copy was needed. The four samples'
+numbers are slice 35's.

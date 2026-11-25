@@ -111,6 +111,51 @@ from the env-param object P = `[scene+0xc98]`:
 
 ## 2. The env cube
 
+### 2.0 The chain, traced (slice 36)
+
+Three steps on the worker list (frame-passes W6, W7), then the analyze on the main list (M7c). Addresses are labels in
+games/oot/labels.txt; **C** = read in the listing (and seen in s30_kokiri_keys / s32_kokiri_fog where a capture can
+show it), **I** = inferred.
+
+| # | step | recorder | condition | what | capture |
+|---|---|---|---|---|---|
+| 1 | **capture one face** into the raw cube | `layer_decals_static_shadow+0xe4` → `pass_env_cube_capture_gate 80288be0` → `pass_env_cube_capture 80288d10` → `pass_env_cube_capture_face 80288e50` | view `+0x54dc` bit 2; the manager `[x0+0x1f0]` (= `[scene+0x30f0]`, the object whose `+0xb30` is the level count of env 0x610) set; `[[x0+8]+0x540] == 1`; per entry (`+0xef0`, count `+0xee8`, stride 0x1c0) `+0x160` set; faces `[+0x1b8]` up to `min([+0x1b9], 6)` (the writer of +0x1b8 / +0x1b9 is **not found**) **C** | the 128² face of the raw cube (R11G11B10F, 8 mips; s32 `#637`) at the face `[entry+0x18c]` | s30 / s32 kokiri: one face a frame **C** |
+| 1a | — face camera | `pass_env_cube_camera 8025e740` | | rotation = `g_84ea18c0[face]` (0x24-byte 3x3, built at init by `pass_env_cube_face_table 80ec4220`: sead LookAtCameras at the origin, face 0..5 = +X up +Y, −X up +Y, +Y up +Z, −Y up −Z, **−Z** up +Y, **+Z** up +Y, `g_83f49338`); eye = entry +0x178 (its writer not read; the captures put it at the look-at point, 2a); fovy π/2 (`0x3fc90fdb`), aspect 1, near / far entry +0x184 / +0x188; target layer = face (`pass_env_cubemap_face`: +0x3ac = face, +0x3b0 = mip) **C** | the capture's face matrices (2a) match faces 0, 1, 2 **C** |
+| 1b | — clears | `pass_env_cubemap_face` (+0x8025e8ec), `pass_clear_helper` (+0x80288f94) | | depth to 1 only; the colour is **not cleared** **C** | s32 `clear mask 0x100` twice **C** |
+| 1c | — listener phase 0 | `[mgr+0x1140]` vfunc 0, flag word `3` | | may clear the flag bits that gate 1d / 1f | |
+| 1d | — the cube-map draws | `pass_key_draw(mgr+0x258, cmd, key mgr+0x48)` (+0x80289030) | flag bit 0 | the job draws of the cube lists (shadows.md 6c step 5: materials with `gsys_cube_map` or `gsys_cube_map_only`, material +0x160 bits 4 / 5, entry bits 2 / 3), with their **cubemap** slot programs; the terrain's own cube programs (`804383bc`) | kokiri 135, deku 108 draws, one camera block **C** |
+| 1e | — listener phase 1 | `[mgr+0x1140]` vfunc 0 (+0x80289058) → `f_80279e10` → `sky_draw` (the cube sky `[scene+0xca0]`'s set, the cube's view block), then the vfx (`9664d94c`, out of scope) | | the sky drawn **after** the scene with depth test on, write off | `92d275bc` bt 80279ebc < 8028905c **C** |
+| 1f | — the second key | `pass_key_draw(…, key mgr+0x148)` (+0x802891a0) | flag bit 1 | | no draws in either capture |
+| 1g | — listener phase 2 | (+0x802891c4) → `8027a258` | | the baked lights `bake_light_resource` (2a item 3) | kokiri 6, deku 156 **C** |
+| 1h | — face end | `pass_env_cube_face_end 802b7f70` | | `entry+0x18c += 1`; at 6 with `+0x198` bit 0 → step 2 | |
+| 2 | **the raw cube's mips** | `pass_cubemap_filter_caller 8086e790` (from 1h, or from `pass_env_cube_capture` when `+0x1b9 > 6`) → `[entry+0x1b0]` vfuncs → `pass_cubemap_filter_mips 807d2fa0` → `pass_cubemap_filter 807d3000`; with no filter object: `pass_cubemap_gaussian_caller 80275b40` (agl_common `cubemap_gaussian`) | after the sixth face | agl_common **`cubemap_mipmap`** (the program table `[[g_84caa4a8]+0x10]` index 183 = 0x5b8/8; the table's name pointers at 0x84c23e38 + 16·i: 46 `texture_cube_map`, 182 `cubemap_filter_ggx`, 183 `cubemap_mipmap`), option USE_CUBEARRAY "0"; for mip m = 1 .. levels−1: all six layers as MRT (mask 0x3f), ubo A (0x130 bytes, below), ubo B (0x10 bytes) = (float)(m − 1) **C** | not in s30 / s32 (one face a frame; the filter runs only on a sixth face) |
+| 3 | **copy into the probe cube** | `pass_vegetation_compute` (+0x138) → `pass_env_cubemap 8025fee0` | object +0x40 bit 0 set, bit 7 clear; the raw ring `[[obj+8]+0x228]` has ≥ 2 entries | agl_common `texture_cube_map` (table index 46; 47 for a cube array) into `gsys_cube_map` (`#469`, Sage `#467`), every mip, `[+0x3a]` faces from `[+0x39]` mod 6, blend CONSTANT_ALPHA with `[+0x18]` (0.2); **while `[+0x18] ≥ 1`: all six faces, no blend, and `[+0x18] = max([+0x18] − 1, [+0x1c])`** (0x80260068) **C** | 2 faces x 8 mips, bc a 0.2 **C** |
+| 4 | **the analyze** | `pass_env_cube_compute 80295060` → `env_cube_exposure_pass 802952b0` | | `cube_map_probe_analyze` (ab7699ee) 4x4x6 over the probe cube at LOD 1 → gsys_user1 +0x80..+0x8c (1b) | **C** |
+
+**Ubo A of `cubemap_mipmap`** (0x130 bytes, constants `g_83e414a0` (0,1,0), `g_83e40ba0` (0,0,1), `g_83e405c0` (−1,0,0),
+`g_83e409c0` (0,−1,0), `g_83e40760` (1,0,0), `g_83e404c0` (0,0,−1), w 0): six 0x30-byte face bases
+- +0x00: (0,1,0), (0,0,1), (−1,0,0); +0x30: (0,−1,0), (0,0,1), (1,0,0); +0x60: (1,0,0), (0,1,0), (0,0,−1);
+- +0x90: (1,0,0), (0,−1,0), (0,0,1); +0xc0: (1,0,0), (0,0,1), (0,1,0); +0xf0: (−1,0,0), (0,0,1), (0,−1,0);
+- +0x120: (float) the first layer (0 for a single cube: `pass_cubemap_filter_mips` passes 0 when the texture has 6 layers).
+
+**The filter object** is made by `texdata_model_procedural` (+0x11c, `pass_cubemap_filter_init 80ddaa10`, vtable
+`g_84c1b298`) and stored at `[scene+0x30f0]+0xef8`, which also clears `[scene+0x30f0]+0xcb8` bit 0 **C**. That the cube
+entry's `+0x1b0` is this object is **I** (the copy into the entry was not read), so step 2 takes `cubemap_mipmap` (I) and
+`cubemap_gaussian` only when no object exists.
+
+**What the zoo's still frame takes from this** (its frame is the game's first after a load):
+- the six faces in the order 0..5 (the steady state of one face a frame), each with the game's face camera;
+- step 2 once all six are in (the same condition as the game's);
+- step 3 with `[+0x18] ≥ 1`: six faces, unblended (the first fill). Its initial value is not read; a value below 1 only
+  blends towards the same raw cube, so a still converges to the same result;
+- step 4 unchanged.
+
+**Open (slice 36):** the writer of entry +0x1b8 / +0x1b9 (the face range a frame) and of the eye (+0x178); the initial
+`[+0x18]` / `[+0x1c]` of `pass_env_cubemap`'s object; that `[entry+0x1b0]` is the `cubemap_mipmap` object;
+`pass_env_cube_camera`'s face-0 branch (B11..B32: `f_8353fd20`, `f_8353c990(…, 6 layers)`, `f_8353ed30`; it runs only
+when +0x18c is 0, I: the cycle start); the bake-light list (2a item 3); the cube sky `[ca0]` bake (sky.md row 4 already
+traces it; the zoo does not make it).
+
 ### 2a. The capture (pass-manifest 4b)
 
 - **Target:** a 128x128x6 R11G11B10F cube with 8 mips (the raw capture: Sage texture id 904, Deku id 905 = `#637`). It
@@ -167,8 +212,9 @@ from the env-param object P = `[scene+0xc98]`:
     temporal average.
   - The weight is `[x28+0x18]`. When it is 1 or more, the pass instead writes all 6 faces unblended and lowers it by 1
     (0x80260068) (I: the first fill after a cut).
-- **The source's mips:** the implicit LOD reads raw mip k for target mip k. No draw in the frame writes the raw cube's
-  mips 1..7, so how they are made is open.
+- **The source's mips:** the implicit LOD reads raw mip k for target mip k. No draw in the captured frames writes the
+  raw cube's mips 1..7: they are made by `cubemap_mipmap` only on the frame that captures the sixth face (2.0 step 2,
+  slice 36).
   - The dumped probe cubes behave like box mip chains: every mip's mean is within 1-4 % of the 2x2 box of the mip above.
   - The detail differs by 2-22 %: the temporal blend, and faces of different ages.
 
@@ -240,6 +286,7 @@ These programs never read the probe calc block (no LoadGlobal) (C). That block i
   dispatch samples (`renderer/vk_draw.cpp texdump_draw` takes only scene-colour draws: add dispatches, here
   ab7699ee's c0+0x40). Or record the ambient record's bytes after the frame's GPU work (a copy at present, not at
   replay).
-- The raw capture cube's mips 1..7, and which instances the cubemap pass draws.
+- (slice 36: the raw cube's mips 1..7 are `cubemap_mipmap`'s, 2.0 step 2.) Which instances the cubemap pass draws:
+  the cube lists of shadows.md 6c step 5 (material `gsys_cube_map` / `_only`); the per-face cull is not read.
 - The bake_light_resource list: where its positions and colours come from.
 - What fills the Volume0..7 map; the palette names of values 0xc, 0xd, 0x35, 0x4f, 0x50, 0x79 (named by value only).
