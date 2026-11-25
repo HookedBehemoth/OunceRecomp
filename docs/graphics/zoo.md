@@ -2984,6 +2984,45 @@ Nothing new is drawn: the GPU draw of the DrawPass 3 emitters is not done, so ev
 - No GPU run: the render path is untouched (goldens and numbers as slice 50).
 
 
+## Slice 56: the HF SubPrt draws write nothing in the game either (no render change)
+
+**Question.** The 18 DrawPass 3 quad draws of HF (`Env_Hyrule_Fog_ZoraArea_SubPrt_00` 7 emitters,
+`Env_Hyrule_Fog_HyruleCastle_SubPrt_00` 11) leave the fog pre-pass pair untouched in the zoo. Were they the missing
+river spray / dust?
+
+**Answer: no. In the captured frame they cover no pixel the game writes.** Checked on the capture's own data, not the zoo's:
+
+- Inputs equal. The zoo's c14 / instance / record 0 equal the capture (vfx_blocks_cmp.py; only the time words differ by
+  ~0.002). The zoo's c13 equals the capture's c13 word for word. The FS banks the draws read also match: Context (c12:
+  +0x0..+0x2c, +0xc0..+0xc8, +0x128 / +0x12c, +3024 / +3028 / +3056), Env (c15 +1504..+1676) and c13 +0x20 / +0x24.
+  The u7 +0x40..+0xb8 words come from the capture (the stopgap). The FS bank mapping comes from reflection
+  (`ZOO_VFX_REFL=1`): ViewParam 13, CB3 7, Context 12, Env 15. The blocks were compared with
+  `ZOO_VFX_CB_DUMP=<prefix>`.
+- **Positions.** Each draw's VS (its own stage: 17 programs, each with its own VS) was run on the CPU with the capture's
+  blockdump (c13, c14, s9 instance, s10 records, s15 live list = index 0). The four strip corners were then clipped
+  against the frustum.
+  - All 11 HyruleCastle SubPrt quads have w < 0 at every corner: they are behind the camera.
+  - 6 of the 7 Zora quads lie fully left of the screen (x/w < -1), or are clipped away (Mid_40 crosses w = 0).
+  - Zora `Single_SmokeC_Mid_50` (prog 70f268a5) keeps 137 px at x 0..11, y 219..243 of the 960x540 target.
+- **The game's targets there.** The texdump has the game's pre-pass images: #4211 (id 5223, read as c2+0x30 by fog
+  TYPE 3) and #4213 (id 5224). Both are exactly (0, 0, 0, 1) in that 137 px box. So the game's draw writes nothing
+  either. **I**: the corner on screen is at uv v = 1.19, clamped to the texture's edge. The smoke there is about done
+  by the alpha.
+- The smoke the game does write into #4211 (x 77..885, y 197..411) comes from the indexed SmokeR mesh draws
+  (HyruleCastle_00, KokiriEntrance), which the zoo already draws.
+- **Where the river spray is.** It is DrawPass 5 (rt 42): vfx-sim.md 1's `Land_HrlField_ZoraRiverFar_A_01` /
+  `Env_Hyrule_Fog_ZoraRiver_00` (107 of rt 42's 164 draws, ELink-created, continuous). Two parts are missing:
+  - the zoo draws no DrawPass 5;
+  - the zoo creates no ELink effects.
+
+**Code.** Debug output only: `ZOO_VFX_REFL=1` (main.cpp: each vfx draw's reflected names and slots) and
+`ZOO_VFX_CB_DUMP=<prefix>` (renderer.cpp: the pass's Context / Env as bound, to `<prefix>.ctx` / `.env`). Results:
+HF golden 0 px differ, `--validate` 0 errors, page faults 16 before and after every run. Goldens unchanged (no backup
+needed).
+
+**Scratch method** (not kept). The VS was run with a one-lane interpreter of stagetool's .flat.c (the structured IR
+with Phi by last visited block). The quads were clipped against the 6 planes in clip space, with the y-flipped viewport.
+
 ## Slice 55: exact checks (the foliage lists sorted, the analyses' float adds ordered; both ZOO-ONLY)
 
 **Why.** The zoo's checks (the two frames of a scene against each other, the frame against its golden) were not

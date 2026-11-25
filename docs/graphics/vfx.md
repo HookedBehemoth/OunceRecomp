@@ -1148,6 +1148,16 @@ whose seeding / creation order is not traced: left out.
 - **u7 NnVfx3CustomShaderConstantBuffer3:** the slot names come from f_801a2530 (vfx_custom_shader_slot_names). The
   writer of its contents is not traced; the zoo uses the HF capture's 0x200 bytes (zoo/render/vfx_stopgap.h).
 
+- **The SubPrt quads (slice 56, zoo.md "Slice 56").** In the HF capture the 18 SubPrt draws write no pixel:
+  - HyruleCastle SubPrt: every corner has w < 0 (behind the camera).
+  - Zora SubPrt: left of the screen, except 137 px of Mid_50. The game's pre-pass images are untouched there (texdump
+    #4211 / #4213).
+  - Checked by running each draw's VS on the capture's blocks.
+  - The topology is consistent with the capture. It is a strip of 4 vertex-id corners (bit 0 / bit 1, ±0.5) with (**I**)
+    one instance per live-list entry (e+0xd0), the same as Navi's. The zoo draws one instance, and the live list holds
+    index 0 for these single-particle emitters.
+  - The HF river spray is DrawPass 5 (vfx-sim.md 1), not these draws.
+
 ## Not done / next
 
 - Done in slice 10: where the render-state channels sit, and the DrawPass values and `_1` rule (section 2).

@@ -1398,6 +1398,14 @@ int main(int argc, char** argv) {
                         d.vs_in = f.draw_reflection((uint32_t)vi, 0, 0), d.vs_smp = f.draw_reflection((uint32_t)vi, 0, 2);
                         d.vs_cb = f.draw_reflection((uint32_t)vi, 0, 3), d.vs_ss = f.draw_reflection((uint32_t)vi, 0, 4);
                         d.fs_smp = f.draw_reflection((uint32_t)vi, 4, 2), d.fs_cb = f.draw_reflection((uint32_t)vi, 4, 3);
+                        if (std::getenv("ZOO_VFX_REFL")) {   // (debug: the draw's reflected names and slots)
+                            std::printf("zoo: vfx refl %s", d.name.c_str());
+                            for (const auto* v : {&d.vs_in, &d.vs_smp, &d.vs_cb, &d.vs_ss, &d.fs_smp, &d.fs_cb}) {
+                                std::printf(" |");
+                                for (const auto& [n, L] : *v) std::printf(" %s=%d", n.c_str(), L);
+                            }
+                            std::printf("\n");
+                        }
                         d.c14 = b.c14, d.instance = b.instance, d.records = b.records, d.live = b.live;
                         d.u7.assign((const uint8_t*)hr::kVfxU7Stopgap, (const uint8_t*)hr::kVfxU7Stopgap + sizeof hr::kVfxU7Stopgap);
                         for (size_t ti = 0; ti < rd3->textures.size(); ti++) {

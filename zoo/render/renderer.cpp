@@ -3651,6 +3651,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const float sz[4] = {(float)hw, (float)hh, 1 / (float)hw, 1 / (float)hh};
                     std::memcpy(hc3.data() + ctx::target_size__render_size, sz, sizeof sz);
                 }
+                if (const char* cbd = std::getenv("ZOO_VFX_CB_DUMP")) {   // (debug: the pass's Context and Env blocks as bound)
+                    for (const auto& [suf, v] : {std::pair{".ctx", &hc3}, std::pair{".env", &c4}})
+                        if (FILE* fp = std::fopen((std::string(cbd) + suf).c_str(), "wb")) std::fwrite(v->data(), 1, v->size(), fp), std::fclose(fp);
+                }
                 for (const Image& im : fog_pre_)
                     barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
                             VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
