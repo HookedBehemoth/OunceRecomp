@@ -719,6 +719,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         d.static_only = slot == SLOT_MATERIAL && mat.info_string("gsys_static_depth_shadow_only") == "1";
         d.static_caster = d.static_only || (slot == SLOT_MATERIAL && mat.info_string("gsys_dynamic_depth_shadow") == "1");
         d.shadow_only = d.static_only || (slot == SLOT_MATERIAL && mat.info_string("gsys_dynamic_depth_shadow_only") == "1");
+        d.cascade_caster = !d.static_only && (d.shadow_only || slot != SLOT_MATERIAL || mat.info_string("gsys_dynamic_depth_shadow") != "0");
         // (the depth passes' draws of an opaque shape: the material's zprepass / depthshadow programs (shadows.md 2))
         if (!d.translucent)
             for (size_t k = 0; k < depth_slots.size() && k < 2; k++) {

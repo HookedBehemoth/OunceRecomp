@@ -167,6 +167,10 @@ public:
     /// (--no-static-shadow leaves it off); only with `shadows`. c3 0x3170 and env 0x3c8 / 0x3cc, 0x3f0..0x404 then hold its words
     bool static_on = false;
     StaticShadow statics;
+    /// The projection shadow B (gsys_projection1, shadows.md 6c): its world -> (u, v, w) rows (projector_tex_rows) and its
+    /// weight (c3 m6.y: the ProjectionShadow entry's Density, clamped); the host binds the texture (systex_handles)
+    bool proj_b_on = false;
+    float proj_b_world[12] = {}, proj_b_weight = 0;
     /// shadows on, the setup computed (call after apply and the camera's choice); aspect: the target's
     void prepare_shadow(float aspect);
 

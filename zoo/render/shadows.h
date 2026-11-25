@@ -46,6 +46,14 @@ struct StaticShadow {
 /// the box's 8 corners fit to 0..1 on each axis (the low end 0); false: a degenerate travel or box
 bool static_shadow_setup(const float travel[3], const float lo[3], const float hi[3], StaticShadow& out);
 
+/// A projection shadow's world -> texture rows (shadows.md 6c, C to 3e-4 against the Kokiri capture's c3 m5 rows 3-5): an agl
+/// projector (ProjectorParam: look-at view from pos to at with up, perspective fovy / aspect), u = 0.5 + 0.5 x/w, v = 0.5 -
+/// 0.5 y/w, then the ModelSceneShadowParam bias: rotated by `rotate` about (0.5, 0.5), scaled, translated (only rotate = pi
+/// with scale 1 and no translation is checked). out: 3x4 rows (u, v, w) of world positions; the shader samples .x at
+/// (u/w, v/w). The animated swing (AnimSwingAmp, about 1e-4 in Kokiri) is left out. False: a degenerate projector
+bool projector_tex_rows(const float pos[3], const float at[3], const float up[3], float fovy_deg, float aspect, float rotate,
+                        const float scale[2], const float trans[2], float out[12]);
+
 /// The main camera as the shadow setup reads it
 struct ShadowCamera {
     float view[12] = {};   // (world -> view, 3x4 rows)

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -117,6 +118,80 @@ std::string scene_path(const std::string& name) {
         if (std::filesystem::exists(p)) return p;
     return "";
 }
+
+namespace {
+/// "Work/<dir>/<file>.<type>.gyml" (optionally "?<member>") -> romfs "<dir>/<file>.<type>.bgyml"
+std::string work_to_romfs(const std::string& w) {
+    std::string p = w.substr(0, w.find('?'));
+    if (p.compare(0, 5, "Work/") == 0) p = p.substr(5);
+    if (p.size() > 5 && p.compare(p.size() - 5, 5, ".gyml") == 0) p = p.substr(0, p.size() - 5) + ".bgyml";
+    return p;
+}
+/// The first file of the $parent chain (from rel) whose root sets key; null: none
+const hr::BymlNode* chain_get(const hr::Romfs& romfs, std::string rel, const std::string& key, std::deque<hr::BymlNode>& keep) {
+    for (int depth = 0; depth < 8 && !rel.empty(); depth++) {
+        std::vector<uint8_t> b;
+        hr::BymlNode n;
+        if (!romfs.read(rel, b, nullptr) || !hr::byml_read(b, n)) return nullptr;
+        keep.push_back(std::move(n));
+        const hr::BymlNode& r = keep.back();
+        if (const hr::BymlNode* v = r.get(key)) return v;
+        const hr::BymlNode* parent = r.get("$parent");
+        rel = parent ? work_to_romfs(parent->str) : std::string();
+    }
+    return nullptr;
+}
+/// The projection shadow B (SceneDesc::ProjShadow) of the map `base`
+void read_proj_shadow(const hr::Romfs& romfs, const std::string& base, SceneDesc::ProjShadow& ps) {
+    std::deque<hr::BymlNode> keep;   // (the files read: the nodes returned point into them; a deque keeps them in place)
+    const hr::BymlNode* es = chain_get(romfs, "Banc/GameBancParam/" + base + ".game__banc__GameBancParam.bgyml", "EnvSetName", keep);
+    if (!es || es->str.empty()) return void(ps.why = "no GameBancParam EnvSetName");
+    ps.env_set = es->str;
+    const std::string set = "gsys/EnvSetParam/" + ps.env_set + ".gsys__EnvSetParam.bgyml";
+    const hr::BymlNode* tex = chain_get(romfs, set, "ProjShadowB", keep);
+    if (!tex || tex->str.empty()) return void(ps.why = "EnvSetParam " + ps.env_set + ": no ProjShadowB");
+    {   // ("Work/Env/ShadowLeaves/output/textures/KokiriForest_shadow_leaves.ftxb": the store's name is the file's)
+        std::string t = tex->str.substr(tex->str.rfind('/') + 1);
+        ps.texture = t.substr(0, t.find('.'));
+    }
+    const hr::BymlNode* shadow = chain_get(romfs, set, "Shadow", keep);
+    if (!shadow) return void(ps.why = "EnvSetParam " + ps.env_set + ": no Shadow");
+    const hr::BymlNode* list = chain_get(romfs, work_to_romfs(shadow->str), "ProjectionShadow", keep);
+    if (!list || list->items.size() < 2) return void(ps.why = "ModelSceneShadowParam: no ProjectionShadow[1]");
+    const hr::BymlNode& e = list->items[1];
+    auto num = [](const hr::BymlNode* n, float d) { return n ? (float)n->num : d; };
+    if (const hr::BymlNode* v = e.get("ProjName")) ps.projector = v->str;
+    if (ps.projector.empty()) return void(ps.why = "ProjectionShadow[1] has no projector");
+    ps.density = num(e.get("Density"), 1), ps.bias_rotate = num(e.get("BiasRotate"), 0);
+    if (const hr::BymlNode* v = e.get("Repeat")) ps.repeat = v->num != 0;
+    if (const hr::BymlNode* v = e.get("BiasScale")) ps.bias_scale[0] = num(v->get("X"), 1), ps.bias_scale[1] = num(v->get("Y"), 1);
+    if (const hr::BymlNode* v = e.get("BiasTrans")) ps.bias_trans[0] = num(v->get("X"), 0), ps.bias_trans[1] = num(v->get("Y"), 0);
+    // (the projector: an agl ProjectorParam named so, listed by one of the set's EnvObj files (agl EnvObjMgrParam))
+    const hr::BymlNode* objs = chain_get(romfs, set, "EnvObj", keep);
+    const hr::BymlNode* proj = nullptr;
+    for (size_t i = 0; objs && i < objs->items.size() && !proj; i++) {
+        const hr::BymlNode* files = chain_get(romfs, work_to_romfs(objs->items[i].str), "EnvObj", keep);
+        for (size_t k = 0; files && k < files->items.size() && !proj; k++) {
+            std::vector<uint8_t> b;
+            hr::BymlNode n;
+            if (!romfs.read(work_to_romfs(files->items[k].str), b, nullptr) || !hr::byml_read(b, n)) continue;
+            const hr::BymlNode* name = n.get("Name");
+            if (name && name->str == ps.projector) keep.push_back(std::move(n)), proj = &keep.back();
+        }
+    }
+    if (!proj) return void(ps.why = "no ProjectorParam " + ps.projector + " in the set's EnvObj lists");
+    if (const hr::BymlNode* v = proj->get("Enable"); v && v->num == 0) return void(ps.why = "ProjectorParam " + ps.projector + " disabled");
+    auto vec = [&](const char* key, float out[3]) {
+        if (const hr::BymlNode* v = proj->get(key)) out[0] = num(v->get("X"), out[0]), out[1] = num(v->get("Y"), out[1]), out[2] = num(v->get("Z"), out[2]);
+    };
+    vec("ViewPos", ps.pos), vec("ViewAt", ps.at), vec("ViewUp", ps.up);
+    ps.fovy_deg = num(proj->get("Fovy"), 0), ps.aspect = num(proj->get("Aspect"), 1);
+    ps.near = num(proj->get("Near"), 1), ps.far = num(proj->get("Far"), 10000);
+    ps.type = (int)num(proj->get("ProjType"), 0);
+    if (ps.type != 0) return void(ps.why = "ProjectorParam " + ps.projector + ": ProjType " + std::to_string(ps.type) + " (only 0, perspective, is read)");
+    ps.on = true;
+}
+}  // namespace
 
 bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out, std::string& error) {
     std::ifstream in(path);
@@ -268,6 +343,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 file = q.substr(a, b == std::string::npos ? std::string::npos : b - a);
             }
         }
+        read_proj_shadow(romfs, out.base, out.proj_shadow_b);
         if (!S.banc_files.empty() && S.banc_files != out.banc_main)
             out.notes.push_back("the capture's banc_files " + S.banc_files + " differ from GameBancParam's " + out.banc_main);
     }
@@ -314,6 +390,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 Placed p;
                 p.actor = name, p.model = model_of(name);
                 if (const hr::BymlNode* h = a.get("Hash"); h && h->type == 0xD5) p.hash = h->u64;
+                if (const hr::BymlNode* b = a.get("Bakeable")) p.bakeable = b->num != 0;
                 srt(s, r, t, p.world);
                 if (p.model.empty()) {
                     out.without_model++;

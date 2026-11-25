@@ -68,6 +68,10 @@ struct Draw {
     // gsys_static_depth_shadow is 0 on every Kokiri material, yet the map holds their casters; it lacks those with
     // gsys_dynamic_depth_shadow 0 (the billboard trees) and the terrain (no render infos))
     bool static_caster = false;
+    // (the material casts into the sun cascades (shadows.md 6c, C by the Kokiri capture's cascades): not when its render
+    // info gsys_dynamic_depth_shadow is 0 (the billboard trees, the far-view cliffs, the cube-map model), unless it is a
+    // gsys_dynamic_depth_shadow_only shape. A material without the render info casts)
+    bool cascade_caster = true;
     // (a draw built outside a BFRES (terrain.h): blocks of its own by block name, bound in place of the scene's (the
     // terrain's gsys_user0 / gsys_user1); a triangle strip with primitive restart; the base instance the vertex stage
     // reads (BaseInstance))

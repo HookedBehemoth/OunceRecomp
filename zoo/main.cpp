@@ -67,6 +67,12 @@ bool g_shadows = true;
 // (--no-static-shadow, scene mode: the static depth shadow (docs/graphics/shadows.md 6b: the two maps drawn at load, the
 // mask's variation 51) not used where GameBancParam enables it: the mask variation 48, its A white, as before slice 22)
 bool g_static_shadow = true;
+// (--bakeable-cascades, scene mode: the banc's Bakeable actors and the terrain also cast into the sun cascades when the map
+// has the static depth shadow, as before slice 23 (shadows.md 6c: the game leaves them out))
+bool g_bakeable_cascade_skip = true;
+// (--no-projection-shadow, scene mode: no projection shadow B (gsys_projection1 neutral, c3 m6.y 0), as before slice 23
+// (shadows.md 6c: Kokiri's leaf shadow))
+bool g_proj_shadow = true;
 // (--no-volume-fog, scene mode: the volume fog's froxel chain and composite (post-chain.md 3 / 3a) not run)
 bool g_volume_fog = true;
 // (--no-terrain, scene mode: the map's terrain (docs/graphics/terrain.md; zoo/render/terrain.h) not drawn, as before slice 21)
@@ -232,7 +238,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--no-static-shadow] [--no-volume-fog] [--no-terrain] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -774,6 +780,32 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         }), desc.placed.end());
     if (desc.placed.size() > limit) desc.placed.resize(limit);
     hr::TextureCache textures;   // (before the models: they release into it)
+    // (the projection shadow B, shadows.md 6c: the EnvSetParam's ProjShadowB texture through its ModelSceneShadowParam
+    // entry's projector, bound as gsys_projection1 with c3 m5 rows 3-5 and m6.y; clamped unless the entry repeats)
+    if (const zoo::SceneDesc::ProjShadow& ps = desc.proj_shadow_b; !g_proj_shadow || !ps.on) {
+        if (!ps.why.empty() || !g_proj_shadow)
+            std::printf("scene %s: projection shadow B off: %s\n", name.c_str(), !g_proj_shadow ? "--no-projection-shadow" : ps.why.c_str());
+    } else if (!scene.systex_handles.count("gsys_projection1")) {
+        const hr::TextureCache::Entry& e = textures.acquire(dev, renderer.pool(), assets, ps.texture);   // (held for the scene, never released)
+        if (e.id < 0)
+            std::printf("scene %s: projection shadow B off: texture %s: %s\n", name.c_str(), ps.texture.c_str(), e.why.c_str());
+        else if (!hr::projector_tex_rows(ps.pos, ps.at, ps.up, ps.fovy_deg, ps.aspect, ps.bias_rotate, ps.bias_scale, ps.bias_trans, scene.proj_b_world))
+            std::printf("scene %s: projection shadow B off: projector %s is degenerate\n", name.c_str(), ps.projector.c_str());
+        else {
+            VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+            ci.magFilter = ci.minFilter = VK_FILTER_LINEAR, ci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+            ci.addressModeU = ci.addressModeV = ci.addressModeW = ps.repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            ci.minLod = 0, ci.maxLod = 16;
+            const int sid = renderer.pool().add_sampler(ci);
+            if (sid < 0) std::printf("scene %s: projection shadow B off: no sampler\n", name.c_str());
+            else {
+                scene.systex_handles["gsys_projection1"] = hr::Pool::handle(e.id, (uint32_t)sid);
+                scene.proj_b_on = true, scene.proj_b_weight = std::clamp(ps.density, 0.0f, 1.0f);
+                std::printf("scene %s: projection shadow B: %s through projector %s (EnvSet %s), %s, weight %g\n", name.c_str(), ps.texture.c_str(),
+                            ps.projector.c_str(), ps.env_set.c_str(), e.desc.c_str(), scene.proj_b_weight);
+            }
+        }
+    }
     std::map<std::string, std::unique_ptr<hr::GpuModel>> models;
     std::vector<hr::Instance> inst;
     std::map<std::string, uint32_t> counts;
@@ -796,6 +828,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         hr::Instance in;
         in.model = m.get();
         std::memcpy(in.world, p.world, sizeof in.world);
+        in.static_cascade_skip = p.bakeable && g_bakeable_cascade_skip;
         inst.push_back(in);
         counts[p.actor]++;
     }
@@ -827,6 +860,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                     ts_st.tiles, ts_st.lod0, ts_st.grid16, ts_st.textures);
         hr::Instance in;
         in.model = &terrain;
+        in.static_cascade_skip = g_bakeable_cascade_skip;   // (the terrain is not in the game's Kokiri cascades either)
         inst.push_back(in);
     }
     // (the base map's baked lighting: per kept actor its c4 words by the banc's Hash, the records in gsys_user2)
@@ -892,6 +926,10 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                     return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         if (renderer.static_ran() && !write_post(renderer, 102, outdir + "/bloom/static_coarse.bin", error))   // (the static map, D32F)
             return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
+        if (scene.shadows)   // (the cascades, D16, one file a layer)
+            for (int k = 0; k < hr::SunShadow::kCascades; k++)
+                if (!write_post(renderer, 103 + k, outdir + "/bloom/cascade" + std::to_string(k) + ".bin", error))
+                    return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
     }
     std::string verdict;
     const std::string gpath = goldens + "/scene_" + name + ".png";
@@ -964,6 +1002,8 @@ int main(int argc, char** argv) {
         else if (a == "--no-smaa") g_smaa = false;
         else if (a == "--no-shadows") g_shadows = false;
         else if (a == "--no-static-shadow") g_static_shadow = false;
+        else if (a == "--bakeable-cascades") g_bakeable_cascade_skip = false;
+        else if (a == "--no-projection-shadow") g_proj_shadow = false;
         else if (a == "--no-volume-fog") g_volume_fog = false;
         else if (a == "--no-terrain") g_terrain = false;
         else if (a == "--dump-depth") g_dump_depth = true;

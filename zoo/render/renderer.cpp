@@ -1249,7 +1249,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
-                if (static_layer ? !it.d->static_caster : it.d->static_only) continue;
+                if (static_layer ? !it.d->static_caster : !it.d->cascade_caster) continue;
+                // (with the static depth shadow, the cascades leave out the Bakeable actors (shadows.md 6c, I: the
+                // Kokiri capture's cascades hold only the others: plants, billboard trees, signs, Link))
+                if (!static_layer && layer >= 0 && stat && instances[it.inst].static_cascade_skip) continue;
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
             }
             vkCmdEndRendering(cb);
@@ -2044,18 +2047,20 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
 }
 
 bool Renderer::read_shadow(int which, PostImage& out, std::string& error) {
-    if (which < 0 || which > 2 || (which == 2 && static_coarse_id_ < 0)) return error = "read_shadow: no such target", false;
-    const Image& im = which == 0 ? mask_ : which == 1 ? nld_ : static_coarse_;
-    const VkImageAspectFlags aspect = which == 2 ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+    if (which < 0 || which > 2 + SunShadow::kCascades || (which == 2 && static_coarse_id_ < 0)) return error = "read_shadow: no such target", false;
+    const int layer = which >= 3 ? which - 3 : 0;
+    const Image& im = which == 0 ? mask_ : which == 1 ? nld_ : which == 2 ? static_coarse_ : cascade_;
+    const VkImageAspectFlags aspect = which >= 2 ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+    const uint32_t texel = which >= 3 ? 2 : 4;   // (the cascades: D16)
     Device& dev = *dev_;
     Buffer buf;
-    if (!dev.make_buffer((VkDeviceSize)im.width * im.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))
+    if (!dev.make_buffer((VkDeviceSize)im.width * im.height * texel, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))
         return error = "read_shadow: the buffer", false;
     const bool ok = dev.run([&](VkCommandBuffer cb) {
         barrier(cb, im.image, aspect, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         VkBufferImageCopy c{};
-        c.imageSubresource = {aspect, 0, 0, 1};
+        c.imageSubresource = {aspect, 0, (uint32_t)layer, 1};
         c.imageExtent = {im.width, im.height, 1};
         vkCmdCopyImageToBuffer(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, buf.buffer, 1, &c);
         VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -2068,7 +2073,7 @@ bool Renderer::read_shadow(int which, PostImage& out, std::string& error) {
     if (ok) {
         vmaInvalidateAllocation(dev.vma, buf.alloc, 0, VK_WHOLE_SIZE);
         out.format = im.format, out.width = im.width, out.height = im.height;
-        out.bytes.assign(buf.map, buf.map + (size_t)im.width * im.height * 4);
+        out.bytes.assign(buf.map, buf.map + (size_t)im.width * im.height * texel);
     }
     dev.free_buffer(buf);
     return ok || (error = "read_shadow: the submission failed", false);

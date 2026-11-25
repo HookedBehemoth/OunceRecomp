@@ -77,6 +77,8 @@ struct Presented {
 struct Instance {
     const GpuModel* model = nullptr;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows)
+    // (left out of the sun cascades when the frame has the static depth shadow: the banc's Bakeable actors, shadows.md 6c)
+    bool static_cascade_skip = false;
 };
 
 /// What a frame's draws bound, per draw (the zoo's --dump-draws): for a numeric comparison with a capture's block dump
@@ -233,7 +235,7 @@ public:
     /// After a frame with the volume fog: a volume (kVolAddA.. as above) read back
     bool read_fog(int which, PostImage& out, std::string& error);
     /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), or with the static
-    /// depth shadow its coarse map (2, D32F), read back
+    /// depth shadow its coarse map (2, D32F), or a cascade layer (3 + i, D16, two bytes a texel), read back
     bool read_shadow(int which, PostImage& out, std::string& error);
 };
 

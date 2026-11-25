@@ -1458,3 +1458,54 @@ The far forest is darker in the zoo than in the game, and A cannot reach it.
   - The zoo does not honour `gsys_dynamic_depth_shadow = 0` in the cascades (the billboard trees cast there).
   - gsys_projection1 (KokiriForest_shadow_leaves) is unbound.
   - The game frame has foliage that the zoo lacks.
+
+## Slice 23: the sun's casters and the leaf projection shadow (Kokiri)
+
+From [shadows.md](shadows.md) 6c. kokiri_day was lit too much by the sun. There were two causes, and the second
+matters more:
+- **The cascades had the wrong casters (I).** The terrain and the Bakeable actors cast into the zoo's cascades, so the
+  tunnel shadowed itself and the mask's G was mostly 0. The game leaves both out when the map has the static depth
+  shadow, and it also leaves out every material with `gsys_dynamic_depth_shadow = "0"`.
+  - Fixing the casters alone made the zoo too bright: the tunnel became sunlit, bottom centre 190/179/82.
+- **The leaf projection shadow was unbound (C).** In the game, the tunnel and the ground are darkened by
+  `gsys_projection1` (KokiriForest_shadow_leaves) through c3 m5 rows 3-5 with m6.y = 1, not by the cascades.
+
+Code:
+- `Draw::cascade_caster` in `model.cpp`;
+- `Placed::bakeable` from the banc in `scene.cpp`, and `Instance::static_cascade_skip`, which `main.cpp` also sets for
+  the terrain; `renderer.cpp`'s depth pass skips those in the cascade layers when the static shadow is on;
+- `SceneDesc::proj_shadow_b` and `read_proj_shadow` in `scene.cpp`;
+- `projector_tex_rows` in `shadows.cpp`;
+- `BlankScene::proj_b_*`, written into m5 and m6 by `context()`;
+- `main.cpp` uploads the texture and binds `gsys_projection1` with a clamp sampler through `systex_handles`;
+- the `--bakeable-cascades` and `--no-projection-shadow` flags undo the two changes;
+- `read_shadow(3..5)` and `--dump-bloom` write `bloom/cascade0..2.bin`.
+
+Numbers, kokiri_day:
+
+| Measure | Before (4e93e713) | After (af5a53fb) | Game |
+|---|---|---|---|
+| all | 28.0 | 21.7 | |
+| masked | 19.2 | 19.8 | |
+| within 8 | 52.4% | 36.1% | |
+| bottom centre | 88/80/37 | 16/13/5 | 22/24/16 |
+| bottom left | 15/13/4 | 65/57/15 | 7/9/3 |
+| mask G mean | 89.5 | 246.7 | 230.7 |
+| mask G, bottom centre | 57 | 239 | 194 |
+
+Image: `work/zoo/out/sunmask_kokiri.png`. Its top row is zoo before | after | game. Its bottom row is the masks, with G
+in red and green and A in blue.
+
+Goldens:
+- scene_kokiri_day was re-recorded as af5a53fb7a25cde6.
+- dekutree, zoo_static and the 11 items are unchanged. Neither scene has a ProjShadowB: their EnvSet is Dungeon.
+- The slice-22 set is in work/zoo/goldens_slice22.
+
+The SMAA edge list (76290 entries) fits again. The lit tunnel of the casters-only stage had overflowed it.
+
+Left:
+- The zoo has no foliage, and foliage is most of the game-only cascade texels and much of the frame.
+- The zoo has no SSAO: the mask's R is 255 against the game's 198, and 133 in the game's bottom left.
+- The left tunnel wall (bottom left) is still brighter than the game's.
+- The projection's swing animation and projection A (clouds) are not drawn.
+- Where the game reads Bakeable is not traced.

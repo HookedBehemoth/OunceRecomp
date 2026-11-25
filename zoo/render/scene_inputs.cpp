@@ -372,6 +372,18 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         put(out, ctx::depth_params, cap::kCamera_m1, sizeof cap::kCamera_m1);
         put(out, ctx::frustum_depth, cap::kCamera_m22, sizeof cap::kCamera_m22);
     }
+    if (proj_b_on) {   // (m5 rows 3-5: the projection shadow B's world rows times the final inverse view; m6.y its weight)
+        float iv[12];
+        std::memcpy(iv, out.data() + ctx::matrices__inv_view, sizeof iv);
+        float rows[12];
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 4; c++) {
+                const float* w = proj_b_world + 4 * r;
+                rows[4 * r + c] = w[0] * iv[c] + w[1] * iv[4 + c] + w[2] * iv[8 + c] + (c == 3 ? w[3] : 0.0f);
+            }
+        put(out, ctx::projection_tex_matrices__projection1_uvw_rows, rows, sizeof rows);
+        putf(out, ctx::projection_tex_params + 4, {proj_b_weight});
+    }
 }
 
 void BlankScene::prepare_shadow(float aspect) {

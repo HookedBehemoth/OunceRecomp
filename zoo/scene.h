@@ -20,6 +20,9 @@ struct Placed {
     std::string actor;   // (the Gyaml name)
     std::string model;   // (romfs path: Model/<file>.bfres.zs; empty: none found)
     uint64_t hash = 0;   // (the banc's Hash: the bake files' ModelElements Guid "<hash>_0"; 0: none (the description's actors))
+    // (the banc's Bakeable: such actors stay out of the sun cascades when the map has the static depth shadow
+    // (shadows.md 6c, I by the Kokiri capture's cascades))
+    bool bakeable = false;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (see scene.cpp))
 };
 
@@ -70,6 +73,19 @@ struct SceneDesc {
     // TerrainSceneCategoryForBake (the bake files' adult / child pick: GUESS, terrain.md 2))
     std::vector<TerrainRef> terrain;
     uint32_t terrain_bake_category = 0;
+    // (the projection shadow B (gsys_projection1, shadows.md 6c, C by the Kokiri capture): GameBancParam EnvSetName ->
+    // gsys/EnvSetParam/<name> ProjShadowB (the texture) and Shadow (ModelSceneShadowParam ProjectionShadow[1]: the projector's
+    // name, density, bias) -> EnvObj's agl EnvObjMgrParam lists -> the agl ProjectorParam of that name (the projector's view)
+    struct ProjShadow {
+        bool on = false;
+        std::string env_set, texture, projector;
+        float pos[3] = {}, at[3] = {}, up[3] = {0, 1, 0};
+        float fovy_deg = 0, aspect = 1, near = 1, far = 10000;
+        int type = 0;            // (ProjectorParam ProjType: 0 perspective (C); others not read)
+        bool repeat = false;
+        float density = 1, bias_rotate = 0, bias_scale[2] = {1, 1}, bias_trans[2] = {0, 0};
+        std::string why;         // (off: why)
+    } proj_shadow_b;
     uint32_t from_static = 0, from_dynamic = 0, without_model = 0;   // (placed actors by banc; kept actors with no model)
     uint32_t by_model_info = 0, by_file_name = 0;                    // (how the models were found)
 };

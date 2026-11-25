@@ -580,6 +580,57 @@ role; ModelSceneEnvParam's "Lds" AO rates are 0.8).
 - Remaining difference: the game's A is 0 over Link's pixels, and the zoo's is not. Link is not in the static map in
   either, so the game zeroes A there some other way. That way was not read.
 
+## 6c. The cascades' casters with the static shadow, and the projection shadows (slice 23)
+
+C = confirmed, I = inferred, G = guess.
+
+**Cascade casters (I, from the Kokiri capture's cascades, texdump img3599).** When the map has the static depth shadow,
+the sun's cascades hold only:
+- the actors whose banc entry has `Bakeable = False` (LampPlant_A_03/04/05, signs, LiftRocks, Link);
+- among those, the materials with `gsys_dynamic_depth_shadow` other than `"0"`, plus the shapes that are
+  `gsys_dynamic_depth_shadow_only` (Obj_Tree_A_01's billboard shadow).
+
+The Bakeable actors and the terrain are left out. FarView_A_03/05, CubemapModel and the billboard trees have
+`gsys_dynamic_depth_shadow = 0`. With this rule, the zoo's three layers cover 1.3 / 1.4 / 2.5% of their texels; the game
+covers 11.7 / 9.3 / 8.3%. Where both have a caster, the depths match to a median of 1e-4. The game-only texels are
+foliage, which the zoo does not draw. Where the game's code applies `Bakeable` is not traced: banc parse f_805d7660
+reads the field, but its consumer was not followed (I). The `dynamic_depth_shadow = 0` rule is applied in every scene;
+dekutree and zoo_static do not change.
+
+**Projection shadows (C: c3 m5/m6 and the Model FS IR; the Kokiri capture).**
+- c3 0x230 (m5) holds two view → texture 3x4s: rows 0-2 (0x230..0x250) are projection 0, rows 3-5 (0x260..0x280) are
+  projection 1. m6 at 0x290 holds the weights (x for projection 0, y for projection 1).
+- Model FS: `shadow = sat((-z - env 0x3d0) * env 0x3d4) * m6.x * (1 - proj0.x) + m6.y * (1 - proj1.x)`, where proj
+  samples `gsys_projection0/1` at (u/w, v/w). The result goes into occ, and lit = 1 - sat(occ).
+- The writers: ubo_shadow_cascade_write (f_80425950) walks the items at [pipe+0xee0] (count [pipe+0xed8], 0x5d8 bytes
+  each). Each item has:
+  - an enabled byte at +0x5d0;
+  - a weight clamp(+0x500, 0, 1) x clamp(+0x5c4, 0, 1);
+  - world → clip rows at +0x578/+0x588/+0x5a8, multiplied by the view's inverse.
+
+  It then calls ubo_projection_tex_write (0x80426710).
+- The files (C, Kokiri):
+  - GameBancParam `EnvSetName` (KokiriForest) → `gsys/EnvSetParam/<name>`, with the `$parent` chain followed;
+  - `ProjShadowA` is the texture of projection 0 (ShadowClouds, from MainField) and `ProjShadowB` that of projection 1
+    (KokiriForest_shadow_leaves, 2048² BC4, sampled clamp);
+  - the set's `Shadow` (ModelSceneShadowParam/KokiriForest) holds `ProjectionShadow[i]`: ProjName, Density,
+    BiasRotate/Scale/Trans, AnimSwing*, Repeat;
+  - the projector is the agl `ProjectorParam` of that name, listed by one of the set's `EnvObj` agl EnvObjMgrParam
+    files. leaves_shadow: perspective, fovy 18.098°, aspect 1, from (0, 903.2, 501.8) to (0, 100, -54.8), up (0, 0, 1).
+- The decode (C to 3e-4, which is the swing animation):
+  - look-at z = normalize(pos - at), x = normalize(up × z), y = z × x;
+  - u0 = 0.5 + 0.5 f/aspect · x/w and v0 = 0.5 - 0.5 f · y/w, with w = -view z and f = 1/tan(fovy/2);
+  - the bias rotates (u0, v0) about 0.5 by BiasRotate (π: u = 1 - u0, v = 1 - v0), then scales and translates (only
+    scale 1 and translation 0 are checked);
+  - m5 = the world rows × the main view's inverse.
+- Kokiri's captured m6 = (0, 1, 0, 0): the clouds are off and the leaves have weight 1 (= Density). Where m6.x comes
+  from is not traced (I: weather or time).
+
+**The zoo (slice 23).**
+- It follows the chain for projection B only and draws without the swing.
+- Its m5 rows 3-5 match the capture to 0.1 in translation (the swing) and 1e-4 in rotation.
+- Projection A stays off, with m6.x = 0 as captured.
+
 ## 7. Recipe for the zoo
 
 1. **Depth prepass** of the opaque models with their `zonly` programs, into the scene depth.
