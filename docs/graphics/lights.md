@@ -156,10 +156,10 @@ bake_light_cube_draw, scene_listener_draw, view_frustum_cluster_dispatch (games/
     fade × f_831b0840 × s0.
   - Then come a 0x50-byte spot loop (cos of the angles, program +0x20) and a third loop (program x25), not read in
     detail.
-  - Deku draws 156, Kokiri 6 (ambient-probe.md 1g): these are the file's points after the cull.
+  - Deku draws 156, Kokiri 6 ([ambient-probe.md](ambient-probe.md) "Passes the zoo does not draw"): these are the file's points after the cull.
 - **They share the bklight data, not the per-frame light list.** This is the zoo's next implementable item: a loader
   for the file (section 1) plus this draw in the env cube's phase 2, with the bake_light_resource programs
-  (ambient-probe.md 2a item 3).
+  ([ambient-probe.md](ambient-probe.md) "Passes the zoo does not draw").
 
 ## Next
 

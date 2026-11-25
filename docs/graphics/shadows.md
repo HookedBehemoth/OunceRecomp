@@ -99,10 +99,20 @@ It is not a plain polygon offset. How the game makes it is not read (G: one of t
 `592079442d7129da` or `6214a97bec4cc0bf`; or `StaticDepthShadowGaussianNum`). The map holds unclamped negative values
 (down to −0.066) where casters lie above the box, so no depth clamp (C).
 
-Related untagged constants in `zoo/main.cpp` (the capture's values): env 0x404 − 0x400 = 5 (`[sobj+0xc24]`) and
-env 0x3cc = X = 25 (`[[scene+0xcf8]+0x528]`, I: the SSAO detect's max view Z, AoFar). Their writers are U. env
-0x3f0..0x3fc: `[sobj+0xb88]` / 12288, `[sobj+0xba4]`, `[sobj+0xba8]` with sobj = `[env+0xba8]` (C for the reads, U for
-the sobj writers; captured 1/8192, 0, 0.5).
+Related words: env 0x3f0..0x3fc are `[sobj+0xb88]` / 12288, `[sobj+0xba4]` and `[sobj+0xba8]`, with sobj =
+`[env+0xba8]` (C for the reads, U for the sobj writers; captured 1/8192, 0, 0.5).
+
+## STOPGAP(static-fade-words): env 0x404 − 0x400 and 0x3cc
+
+`zoo/main.cpp` writes the capture's values (C for the reads):
+
+| Word | Value | Source | Writer |
+|---|---|---|---|
+| env 0x404 − 0x400 | 5 | `[sobj+0xc24]` | U |
+| env 0x3cc (X) | 25 | `[[scene+0xcf8]+0x528]` (I: the SSAO detect's max view Z, AoFar) | U |
+
+env 0x3c8 = X − SsaoDistDampWidth follows from X (C). To close it, find the stores to `sobj+0xc24` and
+`[scene+0xcf8]+0x528`.
 
 ## STOPGAP(shadow-sampler): the system shadow samplers
 

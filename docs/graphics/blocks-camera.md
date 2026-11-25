@@ -61,13 +61,13 @@ The camera block's layout function is `ubo_context_layout_init` 0x80c57410, call
 
 | Member | Zoo value | Game source | To reproduce |
 |---|---|---|---|
-| m1 +0x28 | −1 | −1 when `g_84e9f6c0` == 0, else 1 / (f − n) | read `g_84e9f6c0`'s writer |
-| m3 (0x140) | (1, 1, 1, 1) | `job_scheduler` from `[r+0x3bdc] / [r+0x3bd8]` …; captured (0.527, 0.421, 0.007, 0.635) Sage Room, (0.513, 0.419, 0.007, 0.563) Kokiri, not size ratios. No Model stage reads it as a ratio (U) | trace the `job_scheduler` stores |
-| m5, m6 (0x230, 0x290) | m6 = 0: projections off | `ubo_projection_tex_write`: two view → texture 3×4 matrices for `gsys_projection0/1`; captured m6 = (0, 1, 0, 0), rows 0-2 the ShadowClouds projection | the cloud projector (`cloud_proj`) |
+| m1 +0x28 | −1 (STOPGAP(cam-range-sign)) | −1 when `g_84e9f6c0` == 0, else 1 / (f − n) | read `g_84e9f6c0`'s writer |
+| m3 (0x140) | (1, 1, 1, 1) (STOPGAP(dynres-ratios)) | `job_scheduler` from `[r+0x3bdc] / [r+0x3bd8]` …; captured (0.527, 0.421, 0.007, 0.635) Sage Room, (0.513, 0.419, 0.007, 0.563) Kokiri, not size ratios. No Model stage reads it as a ratio (U) | trace the `job_scheduler` stores |
+| m5, m6 (0x230, 0x290) | m6 = 0: projections off (STOPGAP(proj-a-off)) | `ubo_projection_tex_write`: two view → texture 3×4 matrices for `gsys_projection0/1`; captured m6 = (0, 1, 0, 0), rows 0-2 the ShadowClouds projection | the cloud projector (`cloud_proj`) |
 | m10, m11 (0x3b8, 0x3c0) | 0 | m10 = `[+0xe24], [+0xe28]` (captured (0, 0) Sage, (80, 0) Kokiri); m11 = 64 bytes from `[+0xda0]` | not read by Model stages |
 | m14 (0x420) | (0, 0) | `{[pipe+8], view index}`: main (0, 0), others (0, 1/5/6/7/248) | per view |
 | m18 (0x780) | (0, 2.0) | +0 flags `((m & 0xa) ? 0x40 : 0) \| ((m & 5) != 0) \| ((m >> 4) & 0x3e)`, m = `[pipe+0x5e0] & view[0x468]`; captured 0x14 main, 5 or 4 others | the task stage reads it |
-| m20 (0x920) | 0 | no writer found; captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088 | U |
+| m20 (0x920) | 0 (STOPGAP(m20-zero)) | no writer found; captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088 | U |
 | m21 (0x940) | the default 1×1×1 grid | `ubo_view_camera_write` from `[view+0x2d8]+0x390` (the light cluster) | local lights (below) |
 | m23 (0xc10) | the default header {1, 1, 1.0, 1.0} | `depth_grid_camera_write` from `[view+0x2e0]`; captured 32×18 | the occlusion depth grid |
 

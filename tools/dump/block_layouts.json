@@ -3459,7 +3459,7 @@
   },
   "writer": "exposure_light_readback f_80357060 (+0x10/+0x20, zeroes +0x30..+0x8f each frame); the GPU adds +0x30..+0x6c (sky_analyze 499dbfd0721d2858) and +0x80..+0x8c (cube_map_probe_analyze ab7699ee7f536755)",
   "binding": "gsys_user1 storage buffer (0xc0 bound), one address in both captures",
-  "doc": "docs/graphics/ambient-probe.md 1"
+  "doc": "zoo/render/ambient.cpp; docs/graphics/ambient-probe.md"
  },
  "reference_sage_room": {
   "source": "debug.blockdump=1500 (bridge commit 8c13f19c), zoo_static (SageRoom), work/oot/runs/blocks_sage; checked word for word against blockdump.bin; floats rounded, other words as hex",

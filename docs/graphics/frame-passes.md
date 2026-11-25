@@ -96,7 +96,7 @@ Size: S, M or L, the implementation effort.
 | M5 | Stage 0: "countup" pass | `f_80278650` (`[x21+0xc58]`) | | | U (purpose) | missing | |
 | M6 | Stage 0: `pass_sky_a` 0x802b8eb0 via `f_802b8d70` | | | not the sky (no sky object, program or texture in it) | C-code | missing (purpose U) | |
 | M7b | Water surface sim ([water.md 6b, 6c](water.md)) | `pass_mip_chain_compute`, tail call from `water_surface_sim_gate` 0x8006718c (`pass_scene_pipeline` +0xccc and +0x3040) | after a disturbance (bits 0x1c0) and while the 3 s timer is ≥ 0 | 32×32; reset entry (bit 0), `27e4d197` (TYPE 2), `48590e0b` (TYPE 1) ×(n−1), `2872d992` (TYPE 5 → id 872); n = 6 in HF | C | missing | M |
-| M7d | GPU cull (main view) and probe interpolation | `cull_gpu_dispatch` 0x80364080 (`[x21+0xc80]`, the light_probe_interpolator manager) | | `4b03b304` 8×1×1 ([light-probes.md 4b](light-probes.md)) | C | missing (CPU bake instead) | M |
+| M7d | GPU cull (main view) and probe interpolation | `cull_gpu_dispatch` 0x80364080 (`[x21+0xc80]`, the light_probe_interpolator manager) | | `4b03b304` 8×1×1 ([light-probes.md](light-probes.md) "Recipe: light_probe_interpolator") | C | missing (CPU bake instead) | M |
 | M7e | Fluid simulation | `pass_fluid_sim` 0x802adf20 | the fluid object `[x21+0xb68]`: +0x30 == 1 and +8 bit 3 (cleared) | 7 dispatches; recipe in [fluid.md](fluid.md) | C | missing | M |
 | M9 | Reflection path | `pass_reflection` 0x8360b600, keys 5, 7-0xc, 0x10-0x12, `f_8360a1b0`, `f_836c3670` | `[x21+0x30f8] != 0` (branch at B28) | reflection colour, depth, blur; GBuffer | C-code (off in every capture) | missing | L |
 | M10 | Compute 12×1; stage 1 | `f_8067fe20` → `pass_compute_12x1` 0x8067ffb0 | | k3 `f78bce74` 18×1×1, `3237af3d` 20×1×1 | I | missing | |
