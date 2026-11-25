@@ -245,11 +245,27 @@ private:
     bool fog_ready_ = false, fog_frame_ = false;
     std::string fog_why_;
     bool load_fog(Assets& assets, std::string& error);
+    // (the fog object's per-view targets, frame-passes.md M27i / M27j (slice 32): pass_fog_prepass_depth 0x8028a7f0's
+    // " Depth For FogPrePass " (fog_water_depth_, 1920 D32F, cleared 1.0: the composite's cWaterDepth) and pass_fog_water
+    // 0x8028b110's "FogPrePass BeforeWataer" / "FogPrePass AfterWater" (fog_pre_[0] / [1], 960x540 RGBA16F, cleared to the
+    // fog object's +0x28 colour (0, 0, 0, 1), f_80dd9800: cFogPrePassBeforeWater / cFogPrePass). Their draws (the water
+    // depth key draws, the fluid fog f_80295650, the vfx) are not made: the targets keep their clears)
+    Image fog_water_depth_, fog_pre_[2];
+    VkImageView fog_water_depth_view_ = VK_NULL_HANDLE;
+    int fog_water_depth_id_ = -1, fog_pre_id_[2] = {-1, -1};
+    // (M18, pass_sun_occlusion_clear 0x80660190 at stage 8: effect_sun_occlusion_cs's clear variation (82a3a0b9, 1x1x1)
+    // writes the item's 16-byte Occlusion storage (1000, 0, 0, 0); M37c, its reader, is not run (its cParameters' writer
+    // is untraced))
+    ComputeProgram sun_clear_;
+    bool sun_ready_ = false, sun_frame_ = false;
+    bool load_sun_occlusion(Assets& assets, std::string& error);
 
 public:
     /// The volume fog: loaded and ready (else why not); whether the last frame ran it
     bool fog_ready(std::string& why) const { return why = fog_why_, fog_ready_; }
     bool fog_ran() const { return fog_frame_; }
+    /// Whether the last frame ran the sun occlusion clear (M18)
+    bool sun_clear_ran() const { return sun_frame_; }
     /// The last frame read the static depth shadow (its maps drawn, the mask variation 51)
     bool static_ran() const { return static_frame_; }
     /// After a frame with the volume fog: a volume (kVolAddA.. as above) read back

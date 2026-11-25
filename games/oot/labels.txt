@@ -233,8 +233,8 @@
 80285b00 pass_final_blit                  # work/assets/native/engine-frame.md: the final draw to the window texture
 802ad020 pass_fluid_depth                 # work/assets/native/engine-frame.md: "Fluid 2dVolume New Depth"
 80289590 pass_fog_half_depth              # games/oot/patches/depth_copy.c: FogPrePass::HalfDepth (its depth copy, blr at 0x80289cc0, replaced by an instead row)
-8028a7f0 pass_fog_prepass_depth           # work/assets/native/engine-frame.md: " Depth For FogPrePass "
-8028b110 pass_fog_water                   # work/assets/native/engine-frame.md: "FogPrePass AfterWater/BeforeWataer"
+8028a7f0 pass_fog_prepass_depth           # docs/graphics/frame-passes.md M27i: " Depth For FogPrePass " (fog view +0x20, cleared 1.0), key draws FogPrePass::OpaWaterDepth / XluWaterDepth ([x20+0x600], +0x100): the fog composite's cWaterDepth
+8028b110 pass_fog_water                   # docs/graphics/frame-passes.md M27j: "FogPrePass AfterWater" (fog view +8) and "FogPrePass BeforeWataer" (fog view +0), 960x540 RGBA16F, RT at fog view +0x510 cleared to fog +0x28 (0,0,0,1); then the vfx (f_8027bfe0 5), the fluid fog f_80295650, the vfx (3); pass_fluid_depth first when fog +0x19 == 1 and the fluid object is set
 802a3700 pass_half_color                  # work/assets/native/engine-frame.md: "gsys::RenderBuffer::Color(half)"
 802a48b0 pass_half_nld_max                # work/assets/native/engine-frame.md: "agl::utl::DepthBufferEx::HalfNld(Max)"
 806688c0 pass_job_caller                  # docs/direct/jobs.md: (pipeline, drawctx, idx): calls a pass's render jobs (job-call splice at 0x80668a9c)
@@ -247,10 +247,10 @@
 8067d890 pass_occlusion_grid_gather        # the deleted claims-era patches/depth_grid.c: agl::utl::DepthBufferEx's grid pass (render): binds slot [+0x13] (depth_grid_pass_bind), dispatches the grid programs, then a 1x1x1 dispatch; the camera copies are recorded after 0x8067d944, when its command buffer is chosen (the scene's, or its own frame_compute_list_begin list)
 806685b0 pass_opaque                      # work/assets/native/engine-frame.md: opaque G-buffer / forward opaque
 80a47660 pass_opaque_xlu                  # work/assets/native/engine-layers.md, work/assets/native/engine-frame.md: gsys pipeline: opaque / XLU (raises hook +0x58)
-8027a310 pass_reduce_prepass              # work/assets/native/engine-frame.md: "ReducePrePass"
+8027a310 pass_reduce_prepass              # docs/graphics/frame-passes.md M27j: "ReducePrePass" (fog view +0x10), cleared to fog +0x28, vfx draws (f_8027bfe0 0x16); only when f_8027be40 finds a vfx emitter set in group 0x400000
 8028f500 pass_rt_setup                    # work/assets/native/nvn-callpaths.md, work/assets/native/engine-jobs.md: render targets (SET_RT, clears)
 806790d0 pass_scene_depth_helper          # docs/direct/jobs.md: called from the opaque pipeline, scene depth and probes
-8065fa70 pass_scene_dispatch              # docs/graphics/frame-passes.md M37c: the sun occlusion dispatch (stage 0x10, x0 = [scene+0xb50]): per item binds the program entry's variation +0x10 (effect_sun_occlusion_cs, 600f56f6) and its cParameters (the view +0x4958 block), one 1x1x1 dispatch that atomic-mins 1000 x cReducedBuffer.a around the sun into the item's Occlusion word
+8065fa70 pass_scene_dispatch              # docs/graphics/frame-passes.md M37c: the sun occlusion dispatch (stage 0x10, x0 = [scene+0xb50]): per item binds the program entry's variation +0x10 (effect_sun_occlusion_cs TYPE 0, 600f56f6), cReducedBuffer (f_802a67c0 slot 0: the fog object's BeforeWater, fog view +0x28, when [obj+0x20] is the fog object with +0x18 == 1 and +0x38 bit 0 clear), cParameters (the item's +0x90 ubo object) and Occlusion (item +0); one 1x1x1 dispatch that atomic-mins 1000 x cReducedBuffer.a around the sun into the item's Occlusion word
 80660190 pass_sun_occlusion_clear         # docs/graphics/frame-passes.md M18: stage 8 tail of pass_scene_pipeline (x0 = [scene+0xb50]): per item binds variation +0x20 (82a3a0b9) and the item's Occlusion storage, one 1x1x1 dispatch that writes (1000, 0, 0, 0); not exposure
 80ecdd80 sun_occlusion_init               # texdata_model_procedural +0x724: the sun occlusion object's items (stride 0x118: +0 the Occlusion storage 0x10 bytes x1, +0x90 0x10 bytes x2) and +0x18 the program entry "effect_sun_occlusion_cs" (g_84baa198)
 80b693b0 sun_occlusion_program_bindings   # effect_sun_occlusion_cs's resources: sampler cReducedBuffer, uniform cParameters, storage Occlusion
@@ -1460,5 +1460,10 @@
 802a0590 pass_ssao_chain                  # docs/graphics/frame-passes.md M20: stage 9's SSAO recorder (gate [x0+0x1e8] == 1): ssao_compute_detect then the gaussian V/H loop; u1 = ubo_ring_16mb {w, h, 1/w, 1/h}, detect's u0 the object itself
 8067a5f0 pass_nld_levels                  # docs/graphics/frame-passes.md M19: pass_nld_chain, "Nld(Full)" pass_linear_depth (mode 2, flags bit 0), then f_8067a850 for the half / quarter levels
 8067a850 pass_nld_level                   # docs/graphics/frame-passes.md M19: one reduced linear-depth level (x5 0 half, 1 quarter) via pass_half_nld_max; ? the flag bits that pick it
-802a54e0 pass_fog_type3                   # docs/graphics/frame-passes.md P5: fog TYPE 3 (prog 1371acdc), called from pass_vrs_bilateral+0x404; ? from the s30 call chain
+802a54e0 pass_fog_type3                   # docs/graphics/frame-passes.md P5: fog TYPE 3, the reduce-buffer composite (prog 1371acdc), called from pass_vrs_bilateral+0x404; gate: fog +0x18 == 1, +0x38 bit 0 clear, fog view +0x10 (ReducePrePass's target) set; binds slot 6 the full NLD, 7 the half NLD, 8 fog view +0x310 (ReducePrePass)
 802adf20 pass_compute_seven               # docs/graphics/frame-passes.md M7e: seven compute dispatches in #239 (6f2a263d .. 35de103a); ? purpose
+80dd9800 fog_object_ctor                  # docs/graphics/frame-passes.md M27i: the 0x40-byte fog object (scene +0xb80): +0x18 = 0, +0x19 = +0x1a = 1, +0x28..+0x37 the pre-pass clear colour (0, 0, 0, 1), +0x38 = 0
+80dd9ae0 fog_object_init                  # docs/graphics/frame-passes.md M27i: the fog object's per-view records (stride 0xb90, RT objects at +0x530 / +0x538 / +0x570 / +0x8b0 / +0x8f0); sets +0x18 = 1 and +0x38 = 0
+8027be40 vfx_group_has_emitters           # docs/graphics/frame-passes.md M27j: true when a vfx emitter set (+0x68, count +0x70, stride 0x80) has [+0x38][group] & the mask (pass_reduce_prepass: 0x400000)
+8027bfe0 vfx_draw_by_method               # docs/graphics/frame-passes.md M27j: draws the vfx of a draw-path method into the bound target (pass_fog_water: 5 then 3; pass_reduce_prepass: 0x16)
+80295650 pass_fluid_fog                   # docs/graphics/frame-passes.md M27j: the fluid fog into pass_fog_water's pair (prog 128f711b, reads the fog half depth), no clear; gated on pass_fog_water's [sp+0x14] bit 0 clear and fog view +0x18

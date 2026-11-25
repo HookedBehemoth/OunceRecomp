@@ -142,13 +142,13 @@ The writer is not found. The zoo can skip this pass for the Sage Room.
 | 0 | `cVolumeFogAdd` | 128x72x96 B10G11R11 | linear |
 | 1 | `cVolumeFogMul` | 128x72x96 | linear |
 | 2 | `cVolumeShadow` | 128x72x96 R16F | linear |
-| 3 | `cWaterDepth` | 1920x1080 D32 (Sage id 2700) | |
+| 3 | `cWaterDepth` | 1920x1080 D32 (Sage id 2700) | `pass_fog_prepass_depth 0x8028a7f0`'s " Depth For FogPrePass ", cleared 1.0, water key draws (frame-passes.md M27i) |
 | 4 | `cWaterVolumeMask` | Sage: a 4x4 dummy; Kokiri: 480x270, vk109 | |
 | 5 | `cSkyInScatter` | 256x256 RGBA16F | |
 | 6 | `cNLD` | R32F linear depth | nearest |
 | 7 | `cHalfNLD` | 960x540 R32F | |
-| 8 | `cFogPrePass` | 960x540 RGBA16F | |
-| 9 | `cFogPrePassBeforeWater` | 960x540 RGBA16F | |
+| 8 | `cFogPrePass` | 960x540 RGBA16F | `pass_fog_water 0x8028b110`'s "FogPrePass AfterWater" (c1), cleared (0, 0, 0, 1) (M27j) |
+| 9 | `cFogPrePassBeforeWater` | 960x540 RGBA16F | its "FogPrePass BeforeWataer" (c0), cleared (0, 0, 0, 1); also M37c's cReducedBuffer |
 | 10 | `cDstBuffer` | the scene colour | nearest |
 
 - **Blocks:**
@@ -460,6 +460,12 @@ FS: viewZ = 1 / (cNearFarParam.x - depth * cNearFarParam.y)  // (10, 9.99996) = 
   prepass's full NLD (#3672, M19), `cHalfNLD` the half NLD (#3578), and `cFogPrePass` a 960x540 RGBA16F (#3612) that the
   VRS 120x68 pass (`f_802a866c`) also reads. #3612 is made by the 960x540 fog passes of stage 0xc (M27i), which the zoo
   does not have, so TYPE 3 is not run (slice 31).
+- **Correction (slice 32, C):** `cFogPrePass` here is not the fog water pair: `pass_fog_type3` binds slot 8 = fog view
+  +0x310, the "ReducePrePass" target of `pass_reduce_prepass 0x8027a310` (s30 #3612 = s32 #3613; its clear is in the s32
+  capture at bt `80662ecc`). TYPE 3 is the reduce-buffer composite: it runs only when fog view +0x10 (ReducePrePass's
+  target) is set, and `pass_reduce_prepass` records only when `vfx_group_has_emitters 0x8027be40` finds a vfx emitter
+  set in group 0x400000 (`pass_vrs_bilateral` frees the target each frame, 0x802747e0-0x8027481c). Its content is vfx
+  drawn over (0, 0, 0, 1). The zoo has no vfx, so neither pass is recorded (frame-passes.md M27j, P5).
 
 ### 11. Full-res particles
 

@@ -979,7 +979,9 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     {
         std::string why;
         if (scene.volume_fog_on && !renderer.fog_ready(why)) std::printf("scene %s: volume fog not run: %s\n", name.c_str(), why.c_str());
-        else if (ok && renderer.fog_ran()) std::printf("scene %s: volume fog: froxel chain (879, 881, 882, 889) and composite run\n", name.c_str());
+        else if (ok && renderer.fog_ran())
+            std::printf("scene %s: volume fog: froxel chain (879, 881, 882, 889), water depth and pre-pass pair cleared, composite run\n", name.c_str());
+        if (ok && renderer.sun_clear_ran()) std::printf("scene %s: sun occlusion clear (M18, 82a3a0b9) run\n", name.c_str());
     }
     if (g_smaa && ok) std::printf("scene %s: SMAA edge list %u entries, weight pass %u groups\n", name.c_str(), renderer.smaa_edges(), renderer.smaa_groups());
     models.clear();

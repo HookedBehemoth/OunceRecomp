@@ -2072,3 +2072,67 @@ re-recorded, and no exposure_<scene>.png was written (before = after).
 **Labels:** `pass_sun_occlusion_clear 80660190`, `sun_occlusion_init 80ecdd80`, `sun_occlusion_program_bindings
 80b693b0`, `sun_occlusion_ctor 80ddaa40`. The notes of `pass_scene_dispatch`, `exposure_pass_sum_a/b/c` and
 `scene_env_value_adjusted` are extended.
+
+## Slice 32: the fog object's stage 0xc passes traced; their targets, clears and the sun occlusion clear
+
+**Traced (C; the s32 capture `work/oot/runs/s32_kokiri_fog` verifies).** Stage 0xc after the deferred lighting
+(`pass_scene_pipeline` 0x80662be4 on), in order: `pass_fog_prepass_depth 0x8028a7f0` (0x80662cec), `pass_skin_shading`
+(0x80662d50), `pass_fog_half_depth 0x80289590` (0x80662da0), the shading-rate palette, `pass_reduce_prepass 0x8027a310`
+(0x80662ec8), `pass_fog_water 0x8028b110` (0x80662ee0). The fog object `[scene+0xb80]` (`fog_object_ctor 0x80dd9800`,
+`fog_object_init 0x80dd9ae0`, both from `texdata_model_procedural`, which also sets the sun occlusion object's +0x20 to
+it) gates them (+0x18 == 1, +0x38 bit 0 clear: true from init on) and holds the pre-pass clear colour at +0x28,
+(0, 0, 0, 1).
+- The fog composite's cWaterDepth is the prepass depth pass's " Depth For FogPrePass " (1920 D32F, cleared 1.0, the
+  water key draws FogPrePass::OpaWaterDepth / XluWaterDepth into it). cFogPrePass and cFogPrePassBeforeWater are
+  `pass_fog_water`'s AfterWater (c1) and BeforeWater (c0), 960x540 RGBA16F, cleared (0, 0, 0, 1), then vfx, the fluid fog
+  `pass_fluid_fog 0x80295650` (`128f711b`) and vfx. M37c's cReducedBuffer is BeforeWater (fog view +0x28).
+- s30's #3612 (P5's input) is not M27i's: it is `pass_reduce_prepass`'s "ReducePrePass" target, which records only with
+  vfx in group 0x400000 (`vfx_group_has_emitters 0x8027be40`). Fog TYPE 3 (P5) is the reduce-buffer composite and runs
+  only after it. The zoo has no vfx, so neither is recorded.
+- frame-passes.md M27i's old capture column (rt37 `0e5d6287`, rt39 `128f711b`) was M27j's fluid depth and fluid fog.
+
+**Zoo.**
+- In `record_fog`, after 889 and before the composite (the zoo records stage 0xc's fog work with the composite):
+  - the water depth target is cleared to 1.0;
+  - the BeforeWater / AfterWater pair is cleared to (0, 0, 0, 1);
+  - the composite binds them at slots 3, 9 and 8 in place of the Neutral Depth1 / BlackOpaque stand-ins.
+- M18 (`pass_sun_occlusion_clear`): before the linear depth chain, effect_sun_occlusion_cs TYPE 1 (`82a3a0b9`, code key
+  and one storage slot checked) is dispatched 1x1x1 on a 16-byte Occlusion storage (a 256-byte arena block).
+- Not made: the water key draws (the water materials' program for the FogPrePass key is untraced; the capture's is Model
+  program 1541, `82d6442d`), skin shading, the half depth's draws, the fluid depth / fluid fog (no fluid object), and
+  ReducePrePass / TYPE 3 (no vfx). M37c is not run: the writer of its cParameters (the item's +0x90 ubo object; s30 value
+  (1.26, 2.62, 1.0, 1.0)) is untraced, and its output only reaches the CPU (reader untraced).
+
+**Numbers** (all / masked / within 8): unchanged, as the targets hold their clears and the stand-ins held the same values.
+- dekutree 9.0 / 8.4 / 49.3%
+- kokiri_day 19.4 / 17.9 / 32.7%
+- hyrulefield_child 35.1 / 33.3 / 14.3%
+
+Images: `work/zoo/out/fog_<scene>.png` (before | after | game; zoo_static before | after).
+
+**Stability** (`--validate`, 0 errors, page faults 16 throughout, 3 runs each):
+- zoo_static `f88e0d7065eed737`, kokiri_day `e42c1e8fb89e7f8f` and hyrulefield_child `d74dedbd483df1e5` match their
+  goldens in 3 of 3 runs.
+- dekutree:
+  - run 1 differs from the golden by the one moss pixel (1339, 754);
+  - runs 2 and 3 fail the two-frame check on (1339, 754) and (1529, 391), max 18.
+  - This is the known tie.
+
+No golden was re-recorded. The copy is in work/zoo/goldens_slice32.
+
+**Drawlog.** renderer/vk_draw.cpp and vk_pass.cpp now log, behind debug.drawlog only:
+- each pass's attachments by image number (`tg c<i> #id`, `tg d #id`);
+- its load clears;
+- direct clears (`drawlog clear`), with their targets and bt.
+
+**Labels:** `fog_object_ctor 80dd9800`, `fog_object_init 80dd9ae0`, `vfx_group_has_emitters 8027be40`,
+`vfx_draw_by_method 8027bfe0`, `pass_fluid_fog 80295650`. The notes of `pass_scene_dispatch` (cParameters is the item's
++0x90 ubo object, not view +0x4958), `pass_fog_type3`, `pass_fog_water`, `pass_reduce_prepass` and
+`pass_fog_prepass_depth` are extended.
+
+**Untraced:**
+- the writer of the sun occlusion item's cParameters;
+- the CPU reader of the Occlusion word;
+- the water materials' program for the FogPrePass keys;
+- `pass_skin_shading`'s inputs;
+- the exposure param object's file (task 4 of slice 32: not reached).
