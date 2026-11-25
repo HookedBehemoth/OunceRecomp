@@ -307,7 +307,7 @@ It leaves the `gsys_meshlet_*` dynamic options of the override sets free, becaus
 4. The `_override` set's flag (render state `+0x90` bit 9) and the `+0x2dd` forced set are not tied to a render info or a
    setting.
 5. Meshlet details: the BFRES meshlet geometry encoding and task/mesh stage pipeline are now decoded in
-   [meshlets.md](meshlets.md) (`tools/dump/meshlet.py`); still open here are whether a non-encoded shape of a
+   `zoo/render/meshlet.{h,cpp}` and `tools/dump/meshlet.py` (open items: [meshlets.md](meshlets.md)); still open here are whether a non-encoded shape of a
    `gsys_meshlet_override` material skips the override sets (it falls back to `model` when no program matches), how
    `gsys` populates shape resource `+0x6a0` from the meshlet header's attribute mask, and `computemesh`'s value.
 6. Which layer pass (`ctx+0x39`) draws which slot in each frame stage, and who sets `ctx+0x62`. Section 4.3 gives only the
