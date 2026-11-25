@@ -323,7 +323,7 @@ void sky_fog_words(const SkyFrame* f, float b74, bool clear_alpha, bool clear_sc
         const float atten = std::fmax(f->p8e0 < 0 ? 0.0f : f->p8e0, eps), horz = f->p900 < 0 ? 0.0f : f->p900, dens = f->p8c0 < 0 ? 0.0f : f->p8c0;
         const float grd = std::fmax(f->p960 < 0 ? 0.0f : f->p960, eps), sky = std::fmax(f->p980 < 0.5f ? 0.5f : f->p980, eps);
         const float mins = f->p9a0 < 0 ? 0.0f : f->p9a0;
-        // (+0x628: [scene+0xe34] bit 17 clear ? 1 : 0 (0x80494b48..0x80494b60); no writer of the bit exists (fog.md 2): 1)
+        // (+0x628: [scene+0xe34] bit 17 clear ? 1 : 0 (0x80494b48..0x80494b60); no writer of the bit exists: 1)
         const float v[20] = {sf,  f->p880 * sf, f->p860, f->opposition, atten, horz, dens, b74, af, f->p920 * af, 1, 1, grd,
                              0,   // (+0x634: B14 does not write it; B230's 0 (the 64-bit store at 0x80495acc) or the item's zero)
                              sky, 1.0f - (mins > cap ? cap : mins), f->fog[0], f->fog[1], f->fog[2], f->fog[3]};

@@ -1772,7 +1772,7 @@ int main(int argc, char** argv) {
                 scene.static_on = true;
                 hr::StaticShadow& st = scene.statics;
                 // (env 0x400 = StaticDepthShadowEndDist (C); 0x404 = 0x400 + [sobj+0xc24] and 0x3cc = X = [[scene+0xcf8]+0x528]:
-                // STOPGAP, the capture's 5 and 25 (their sources not traced); 0x3c8 = X - SsaoDistDampWidth (C))
+                // STOPGAP(static-fade-words): the capture's 5 and 25 (their writers are untraced); 0x3c8 = X - SsaoDistDampWidth (C))
                 st.blend[0] = static_end, st.blend[1] = static_end + 5;
                 st.a_fade[1] = 25, st.a_fade[0] = std::max(st.a_fade[1] - ssao_damp, 0.0f);
                 std::printf("zoo: scene %s: static depth shadow: box (%g %g %g)..(%g %g %g), fine %u^2, coarse %u^2; env 0x3c8 %g %g, 0x3f0 %g %g %g %g, 0x400 %g %g\n",
@@ -1818,7 +1818,7 @@ int main(int argc, char** argv) {
                         std::printf("\n");
                     }
         }
-        // (the sky fog words, fog.md 2 (sky_fog_words): B14 with the sky [scene+0xc98] (its gate, bc0 bits 2 and 6 and the
+        // (the sky fog words (sky_fog_words): B14 with the sky [scene+0xc98] (its gate, bc0 bits 2 and 6 and the
         // set bytes, holds whenever the sky bakes), else B230. The volume fog object's bytes +0x1274 / +0x1275
         // (scene_env_wm_apply 0x803db968): +0x1274 = 1 on the path where the palette's VolumeFogIsEnabled (flag getter
         // f_803e7840 index 0x10, +0x24c) holds and wm+0xcf8 bit 4 is clear (0x803db18c..0x803db1a0; no writer of that bit:

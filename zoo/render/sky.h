@@ -92,7 +92,7 @@ void sky_frame_cube(const SkyFrame& main, float exp2_ev_record, SkyFrame& out);
 /// The sky's view set 0 word +0xb74 (`sky_atmosphere_block_write` 0x8049a148..0x8049a190): -sqrt(sat(1 - (Rg / (Rg + (y +
 /// altitude_offset) / 1000))^2)), y the eye's height
 float sky_set_b74(const SkyFrame& f, float eye_y);
-/// The sky fog words of `scene_env_procedural_update` 0x80494700 (docs/graphics/fog.md 2): the procedural item's
+/// The sky fog words of `scene_env_procedural_update` 0x80494700: the procedural item's
 /// +0x600..+0x64c (env 0x7f0..0x83c) from B14 (0x80494a78..0x80494b9c: f = the sky [scene+0xc98]'s frame fields, b74 its
 /// view set 0's +0xb74) or B230 (0x80495a80..0x80495ad4, f null: the sky's gate 0x80494a50..0x80494a74 failed), then their
 /// copy to env 0x640..0x68c (0x804986b8..0x80498748) and the two clears after it: env 0x68c = 0 when the volume fog object's

@@ -268,12 +268,13 @@ private:
     Program water_prog_[4];
     bool water_frame_ = false;   // (while recording: the pass ran (obj+0x290 bit 4); the merge target replaces the dummy)
 
-    // (the volume fog, post-chain.md 3 / 3a, when the scene gives a SceneContext (SceneInputs::volume_fog): AglShader
+    // (the volume fog (the froxel chain f_802b22a0 at 0x80661a90, the composite f_802a7380 at stage 0x10), when the scene gives a SceneContext (SceneInputs::volume_fog): AglShader
     // volume_fog's four computes without clustered lights or occlusion culling (variations 0, 8, 16, 24: 879, 881, 882,
     // 889) into the froxel volumes, then fog_pre_pass TYPE 2 (variation 2) over the scene colour (cDstBuffer: its copy
     // fog_src_). Volumes: set A (accumulated: 889 writes, the composite reads) and set B (per froxel: 882 writes) of
     // in-scatter, extinction (128x72x96 B10G11R11) and shadow (R16F); the light probe and its raw twin (64x36x96
-    // B10G11R11); HalfInfoRaw / HalfInfo (64x36x48 RG8); the noise #582 (64^3 R8, a mid-grey stand-in). Each id is both
+    // B10G11R11); HalfInfoRaw / HalfInfo (64x36x48 RG8); the noise #582 (64^3 R8, drawn once by noise generator 2;
+    // mid-grey when its program is missing). Each id is both
     // the 3D texture and the 3D storage image)
     enum { kFog879, kFog881, kFog882, kFog889, kFogComputes };
     enum { kVolAddA, kVolMulA, kVolShadowA, kVolAddB, kVolMulB, kVolShadowB, kVolProbe, kVolProbeRaw, kVolHalfRaw, kVolHalf, kVolNoise, kFogVolumes };

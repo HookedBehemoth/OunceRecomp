@@ -66,7 +66,7 @@ struct PaletteScene {
 };
 PaletteScene palette_scene(const Palette& p);
 
-/// A fog layer's 0x74-byte set (docs/graphics/fog.md 7b), as the game fills it before volume_fog_set_pack: Q0..Q6 bytes
+/// A fog layer's 0x74-byte set, as the game fills it before volume_fog_set_pack: Q0..Q6 bytes
 /// (Q0 the layer on, Q2 EnableProjectionShadow, Q4 the exponential height fog on, Q5 UseHeightMap, Q6
 /// CutoffAtHeightMapMin), then floats by byte offset (q(0x8) EmissionDensity, q(0xc..0x18) the emission rgba, q(0x1c)
 /// MieDensity, q(0x20..0x2c) the Mie rgba, q(0x30) MieAnisotropy, q(0x34) RayleighDensity, q(0x38) AbsorptionDensity,
@@ -103,7 +103,7 @@ void volume_fog_record_pack(const VolumeFogRecord& p, uint8_t out[0x1a0]);
 
 /// The volume fog's inputs from a palette (VolumeFog*, the sky-fog fields) and the world's WorldParam: what
 /// scene_env_wm_apply 0x803da7d0 stores in the fog object (+0x1258.. the distances, the light words; +0xc90 the global
-/// record P), for volume_fog_update 0x80491580 to write the froxel chain's SceneContext (fog.md 7b)
+/// record P), for volume_fog_update 0x80491580 to write the froxel chain's SceneContext
 struct VolumeFogScene {
     bool enabled = false;          // (VolumeFogIsEnabled)
     float start = 1, end = 200;    // (WorldParam VolumeFogStartDistance / EndDistance: fog +0x1258 / +0x125c)

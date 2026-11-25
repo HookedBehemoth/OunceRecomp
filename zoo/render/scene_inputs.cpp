@@ -571,7 +571,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     }
     putu(out, env::procedural__max_lights_per_tile, {0});
     if (volume_fog_on && fog.enabled) {
-        // (the fog words (post-chain.md 3, both captures): cSkySunDir +0x5e0 the sun's travel; cVolumeFogParams +0x5f0 (start,
+        // (the fog words (both captures): cSkySunDir +0x5e0 the sun's travel; cVolumeFogParams +0x5f0 (start,
         // end, z power, 1); cResolutionScale +0x600 (xyz, 0))
         constexpr uint32_t kSunDir = 0x5e0, kVolume = 0x5f0, kRes = 0x600;
         putf(out, kSunDir, {travel.x, travel.y, travel.z, 0});
@@ -591,7 +591,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
 bool BlankScene::volume_fog(const FrameContext& f, std::vector<uint8_t>& out) {
     if (!volume_fog_on || !fog.enabled) return false;
     namespace vf = layout::volume_fog_scene_context;
-    // (volume_fog_update 0x80491580 (fog.md 7b), its stores in order, into S = the CPU copy [fog+0x1250].
+    // (volume_fog_update 0x80491580, its stores in order, into S = the CPU copy [fog+0x1250].
     // +0x00 the view's rows and the row g_83e40770 (0, 0, 0, 1); +0x40 the projection [cam+0x1a8]; +0x80 the inverse
     // view's rows and the row; +0xc0 math_mtx44_inverse(projection); +0x100..+0x17f the previous frame's +0..+0x7f (a still
     // camera: the same))
@@ -631,14 +631,14 @@ bool BlankScene::volume_fog(const FrameContext& f, std::vector<uint8_t>& out) {
         putf(out, vf::frame__light_direction, {d[0], d[1], d[2], fog.constant_zpow ? fog.zpow : fog_state.zpow_last});
     }
     // (+0x1b0 values 0x13..0x16; +0x1c0 the area count, +0x1c4 the frame, +0x1c8 the history bit: 0, the code's first frame
-    // (the zoo renders one fog frame from cleared volumes; the game's word is 1 in every capture, its history then a
-    // running one), +0x1cc 0)
+    // (STOPGAP(fog-history): the zoo renders one fog frame from cleared volumes; the game's word is 1 in every capture,
+    // its history then a running one), +0x1cc 0)
     put(out, vf::frame__light_params, fog.light_params, 16);
     const uint32_t areas = (uint32_t)std::min<size_t>(fog_areas.size(), 32);
     putu(out, vf::frame__int_params, {areas, fog_state.frame, 0, 0});
     // (+0x1d0 / +0x1e0 the height map (scene_env_procedural_update 0x80495d68 / 0x80495d74, after volume_fog_update: the
     // previous frame's words, the same for a still); +0x1f0 the wind (fog +0x1198 += dt x speed x direction), w 1; +0x1fc
-    // the exposure ratio (1: a steady exposure); +0x200 the resolution scale (fog +0x1180 / +0x118c))
+    // the exposure ratio (1: a steady exposure, STOPGAP(ev-adapted)); +0x200 the resolution scale (fog +0x1180 / +0x118c))
     put(out, 0x1d0, fog_height_map, sizeof fog_height_map);
     putf(out, vf::frame__wind_world_position, {fog_state.wind[0], fog_state.wind[1], fog_state.wind[2], 1});
     putf(out, vf::frame__resolution_scale, {fog.res_scale[0], fog.res_scale[1], fog.res_scale[2], 0});
@@ -646,7 +646,7 @@ bool BlankScene::volume_fog(const FrameContext& f, std::vector<uint8_t>& out) {
     volume_fog_record_pack(fog.global, out.data() + 0x210);
     for (uint32_t i = 0; i < areas; i++) volume_fog_record_pack(fog_areas[i], out.data() + 0x5e0 + 0x1a0 * i);
     // (+0x3b0 + 0x70 i the five water sets (scene_env_procedural_update 0x80498024..0x804980dc): not built (their stack sets
-    // 0x804960e4.. are not traced): zeros; the zoo has no water volume, so no froxel reads them)
+    // 0x804960e4.. are not traced): zeros, STOPGAP(fog-water-sets); the zoo has no water volume, so no froxel reads them)
     return true;
 }
 

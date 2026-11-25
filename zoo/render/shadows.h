@@ -21,8 +21,8 @@ struct SunShadow {
     // start/len}, 0x428 the normal offset's distance scale, 0x700 {OffsetLightV, OffsetLight, PowNL}; STOPGAP(shadow-env-words):
     // the values both captures hold)
     float margin[4] = {}, fade[2] = {}, offset_scale = 0, offset_light[3] = {};
-    // (c6 0x4cc: the weight the Model programs give their shadow term, lit = lerp(1, ao x shadow, w) (C: the rock FS
-    // d6c27ce7433e3f36); 0 turns it off. STOPGAP(shadow-strength): captured 1.0. The game writes min([env+0xdc4],
+    // (c6 0x4cc: the shadow weight of the caustics term; the Model programs read it only there (C: the rock FS
+    // d6c27ce7433e3f36). STOPGAP(shadow-strength): captured 1.0. The game writes min([env+0xdc4],
     // [env+0xdc8]): [env+0xdc4] is palette value 0x39 CausticsShadowAffectedRatio (I), stored at 0x803dd0f8; [env+0xdc8]'s
     // writer (a caustics weight) is untraced)
     float strength = 0;

@@ -98,7 +98,7 @@ public:
         float power_exponent = 1;   // (ScalablePowerExponent: absent from the samples' files; 1 in both captures: agl's default, I)
     };
     virtual const Ssao* ssao_params() const { return nullptr; }
-    /// The volume fog (docs/graphics/post-chain.md 3 / 3a) when the scene has one: its SceneContext block's bytes (out
+    /// The volume fog (the froxel chain f_802b22a0, the composite f_802a7380) when the scene has one: its SceneContext block's bytes (out
     /// comes zeroed, block_layouts.json volume_fog_scene_context's bound size); false: no froxel chain, no composite
     virtual bool volume_fog(const FrameContext& f, std::vector<uint8_t>& scene_context) { return false; }
     /// The agl sky's per-frame inputs: the dims block (c3, sky +0xb18), the main view
@@ -235,7 +235,7 @@ public:
     /// froxel chain's SceneContext and the environment block's fog words (+0x5e0..+0x60c, the sky fog +0x640..+0x68c)
     bool volume_fog_on = false;
     VolumeFogScene fog;
-    /// The fog's run-time state (volume_fog_update 0x80491580, fog.md 7b: what earlier frames summed; a sample's
+    /// The fog's run-time state (volume_fog_update 0x80491580: what earlier frames summed; STOPGAP(fog-state): a sample's
     /// [volume_fog], else a first frame's): +0x188 the clock (fog +0xc88), +0x1c4 the frame (+0xc8c), +0x1f0 the wind
     /// (+0x1198), +0x18c this frame's slice power (+0x11a8; the constant one when the WorldParam fixes it), +0x1ac the
     /// previous frame's (+0x11ac)
@@ -247,7 +247,7 @@ public:
     /// words (scene_env_height_map_params_b 0x8048f4e0: the layer the player's height picks), zeros without one
     std::vector<VolumeFogRecord> fog_areas;
     float fog_height_map[8] = {};
-    /// The sky fog words (sky_fog_words, fog.md 2; set by the zoo's --scene): the procedural item's +0x600..+0x64c at env
+    /// The sky fog words (sky_fog_words; set by the zoo's --scene): the procedural item's +0x600..+0x64c at env
     /// 0x7f0..0x83c and their copy at env 0x640..0x68c, written whatever the volume fog does (as the game does)
     bool sky_fog_on = false;
     float sky_fog_item[20] = {}, sky_fog_env[20] = {};

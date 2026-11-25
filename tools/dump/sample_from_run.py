@@ -236,14 +236,14 @@ def main():
           'inv_view = %s   # 3x4, view to world (m0 +0xb0)' % fmt(inv_view),
           'proj = %s   # 4x4 (m0 +0x70)' % fmt(proj),
           'view_proj = %s   # 4x4 (m0 +0x30)' % fmt(view_proj)]
-    if env is not None:   # (the point the camera follows, above the player: the sun shadow's focus, shadows.md STOPGAP(shadow-focus))
+    if env is not None:   # (the point the camera follows, above the player: the sun shadow's focus, STOPGAP(shadow-focus))
         L.append('look_at = %s   # env m9 (0x230): the camera\'s look-at point' % fmt(fl(env, 0x230, 3)))
     if sun:
         L += ['', '[environment]   # the environment block (gsys_environment, c6)',
               'sun_travel = %s   # env m5 (0x170): the main light\'s direction of travel' % fmt(sun)]
         ev = fl(env, 0x380, 4)
         if ev[0] > 0 and ev[1] > 0:
-            L.append('exposure_value = %s   # -log2(env 0x380): the palette\'s ExposureValue (palette-chain.md)'
+            L.append('exposure_value = %s   # -log2(env 0x380): the palette\'s ExposureValue (scene_env_value_get 0x803da5b0, value 0)'
                      % fmt(-math.log2(ev[0])))
             L.append("exposure_value_adapted = %s   # env 0x38c: EV' after the scene's adaptation" % fmt(ev[3]))
         if 'MainLightAzimuth' in info:
@@ -255,7 +255,7 @@ def main():
             L.append('sun_fixed = %s   # the WorldParam\'s fixed light (palette.h main_light_travel): %s' % (
                 'true' if same else 'false', 'the captured m5 is it' if same else 'not it: the time-of-day sun'))
     scx = scene_context(run)
-    if scx is not None:   # (the volume fog's run-time state: fog.md 7b, volume_fog_update 0x80491580 writes these words)
+    if scx is not None:   # (the volume fog's run-time state, STOPGAP(fog-state): volume_fog_update 0x80491580 writes these words)
         u = lambda o: struct.unpack_from('<I', scx, o)[0]
         L += ['', '[volume_fog]   # the froxel chain\'s SceneContext (882 u2, 0x3a00): run-time state a still cannot derive',
               'clock = %s   # +0x188: fog+0xc88, the sum of the frame times' % fmt(fl(scx, 0x188, 1)[0]),

@@ -689,7 +689,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
                         VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT);
         });
     }
-    {   // (the volume fog's volumes (renderer.h; post-chain.md 3a): GENERAL from here on, cleared; the noise mid-grey. Not
+    {   // (the volume fog's volumes (renderer.h): GENERAL from here on, cleared; the noise drawn once (noise generator 2). Not
         // fatal: without 3D storage of a format the fog stays off)
         struct Vol {
             VkFormat f;
@@ -1199,7 +1199,7 @@ bool Renderer::set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& 
 }
 
 bool Renderer::load_fog(Assets& assets, std::string& error) {
-    // (post-chain.md 3a: volume_fog's variations without clustered lights and occlusion culling (the zoo has neither the
+    // (f_802b22a0's programs: volume_fog's variations without clustered lights and occlusion culling (the zoo has neither the
     // light lists nor the occlusion depth): 0 (STEP 0), 8 (STEP 1, one binary for 8-15), 16 (STEP 2), 24 (STEP 3, one binary);
     // their code keys and local sizes checked, then the slots each binds must exist in its c0 layout)
     const char* const sarc = "Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs";
@@ -1233,7 +1233,7 @@ bool Renderer::load_fog(Assets& assets, std::string& error) {
         if (p.local[0] != w.local[0] || p.local[1] != w.local[1] || p.local[2] != w.local[2] || p.ubo < w.ubo || p.ssbo < w.ssbo || p.tex < w.tex ||
             p.img < w.img) {
             char b[200];
-            std::snprintf(b, sizeof b, "volume_fog variation %u: local %ux%ux%u, slots ubo %u ssbo %u tex %u img %u: not the layout post-chain.md gives",
+            std::snprintf(b, sizeof b, "volume_fog variation %u: local %ux%ux%u, slots ubo %u ssbo %u tex %u img %u: not the captured layout",
                           w.variation, p.local[0], p.local[1], p.local[2], p.ubo, p.ssbo, p.tex, p.img);
             return error = b, false;
         }
@@ -1247,7 +1247,7 @@ bool Renderer::load_fog(Assets& assets, std::string& error) {
     if (stage_key(vs) != 0xa91f8e8c326846c0ull || stage_key(fs) != 0x2407c9a14d62a1d6ull) return error = "fog_pre_pass 2: not the frame's stage keys", false;
     const uint8_t float_targets[8] = {};
     if (!translate_program(*dev_, pool_, vs, fs, float_targets, fog_composite_, error)) return error = "fog_pre_pass 2: " + error, false;
-    // (noise generator 2, fog.md 7c: agl technique entry 220 noise_gradient (agl_technique_proc.sharcb); noise_gradient_render
+    // (noise generator 2: agl technique entry 220 noise_gradient (agl_technique_proc.sharcb); noise_gradient_render
     // 0x80653910 picks variation = type (+0x288 = 2) x the RENDER_TYPE stride + (cube ? the IS_RENDER_CUBEMAP stride : 0)
     // (0x8065397c; index 0 the default at +0x10, else entry index - 1 of +0x20) = 2 x 2 + 0 = 4: VS 4bb0450e, FS 03342c9e.
     // Not fatal: without it the noise stays the mid-grey stand-in)
@@ -3295,7 +3295,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // 0x80661a90 and then publishes the volumes the composite reads (874 / 876 / 878 in the HF capture) as view slots
         // 11 / 2 / 27 (0x80661ab0..0x80661af0, water.md 6a), which every forward draw then samples (fog_chain_)
         auto record_fog_chain = [&](const std::vector<uint8_t>& scx) -> bool {
-            // (noise generator 2, once after load (fog.md 7c: noise_gen_holder_render on the first pass_vegetation_compute):
+            // (noise generator 2, once after load (noise_gen_holder_render on the first pass_vegetation_compute):
             // noise_render_common 0x80653a60 per slice z = 0..63, a 64x64 viewport, blend off, agl's fullscreen triangle.
             // FS c3 ProceduralNoiseCommon (0x24 bytes): coord_scale (2, 2, 2), +0xc (z + 0.5) / 64, coord_offset (0, 0, 0),
             // +0x1c / +0x20 0; c4 GradientNoiseParam: value_scale 4.4 (g_83e6014c), feature_intensity 0.8 (g_83e605e8))
@@ -3433,7 +3433,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 return true;
             };
             {   // (879, STEP 0: the light probe per froxel pair, the HalfInfoRaw flags. Textures: the cascades, the static
-                // shadow (White2D), the water volume dummy, the inner mask (Black2D))
+                // shadow (White2D, STOPGAP(fog-static-shadow)), the water volume dummy, the inner mask (Black2D))
                 ComputeBinding b;
                 b.ubo = {U(0, a3, c3.size()), U(1, a4, c4.size()), U(2, a5, scx.size())};
                 b.ssbo = {{0, s0_guest, (uint32_t)user1.size()}, {1, s1.guest, 0x40}};
@@ -3449,8 +3449,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 run(kFog881, b, 64, 36, 48);
             }
             {   // (882, STEP 2: the per-froxel in-scatter, extinction and shadow into set B. Textures: the cascades, the static
-                // shadow (White2D), the cloud shadow (GUESS: White2D, the ShadowClouds asset is not loaded; env +0x3d0 and c3
-                // +0x290 leave it off), projection 1 (White2D), the height map (Black2DArray), the noise (the mid-grey stand-in),
+                // shadow (White2D, STOPGAP(fog-static-shadow)), the cloud shadow (White2D, STOPGAP(proj-a-off): the ShadowClouds
+                // asset is not loaded; env +0x3d0 and c3 +0x290 leave it off), projection 1 (White2D, STOPGAP(fog-projection)),
+                // the height map (Black2DArray, STOPGAP(fog-height-map-tex)), the noise (noise generator 2's volume),
                 // the water volume dummy, the history (set A, cleared: unused with cIntParams.z = 0), the light probe, HalfInfo)
                 ComputeBinding b;
                 b.ubo = {U(0, a3, c3.size()), U(1, a4, c4.size()), U(2, a5, scx.size())};
@@ -3665,8 +3666,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         if (!copied) copy_half(false);
         else vkCmdEndRendering(cb);
         if (query_) vkCmdEndQuery(cb, query_, 0);
-        // (the volume fog, post-chain.md 3a then 3: the froxel chain from this frame's cascades, then the composite over the
-        // scene colour, before the post passes)
+        // (the volume fog's tail: the fog object's passes, the vfx, then the composite (f_802a7380, stage 0x10) over the
+        // scene colour, before the post passes; the froxel chain ran before the colour pass)
         // (the volume fog's passes, recorded after the colour pass (its depth_ still an attachment, its colour too))
         auto record_fog = [&]() {
             // (the linear depth of the frame's final depth: cNLD)
@@ -3983,9 +3984,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                               {1, vol(kVolMulA)},
                               {2, vol(kVolShadowA)},
                               {3, Pool::handle(fog_water_depth_id_, (uint32_t)nearest_sampler_)},
-                              // (location 4 is cWaterVolumeMask and 5 cSkyInScatter (C: the variation's reflection,
-                              // post-chain.md 3; the HF capture's c2+0x40 = id5193 the 480x270 water merge, c2+0x48 = id726 the
-                              // 256x256 sky LUT). Before, the sky LUT sat at 4 and Black at 5)
+                              // (location 4 is cWaterVolumeMask and 5 cSkyInScatter (C: the variation's reflection;
+                              // the HF capture's c2+0x40 = id5193 the 480x270 water merge, c2+0x48 = id726 the 256x256 sky LUT))
                               {4, water},
                               {5, sky_frame_ ? Pool::handle(sky_lut_id_, (uint32_t)clamp_sampler_) : Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin)},
                               {6, nld_near},
