@@ -943,6 +943,38 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
                  (unsigned long long)(l->info.kind == GPU_LIST_JOB ? l->info.pass_key : l->pass.set_rt_at), what, (unsigned long long)prog,
                  stage, type, slot, (unsigned long long)addr, (unsigned long long)size, (unsigned long long)(bytes ? own.first : it->second.first),
                  (unsigned long long)(bytes ? own.second : it->second.second));
+    // (the baked light probes' pointer table, docs/graphics/light-probes.md: a storage buffer whose qwords hold five
+    // ascending addresses, the second 0x40 after the first. Each buffer they name is written once as type 'P' (slot = its
+    // index in the table), up to the next one's address (the last: kProbeLast bytes))
+    static std::unordered_map<uint64_t, bool> probe_tables;
+    if (type == 's' && !bytes && size >= 0x28) {
+        constexpr uint64_t kProbeEach = 32ull << 20, kProbeLast = 64ull << 20;
+        uint8_t head[0x100] = {};
+        const uint64_t hn = std::min<uint64_t>(size, sizeof head);
+        if (host->nvn_read(addr, head, hn))
+            for (uint64_t o = 0; o + 0x28 <= hn; o += 8) {
+                uint64_t p[5];
+                std::memcpy(p, head + o, sizeof p);
+                if (!p[0] || p[1] != p[0] + 0x40 || !(p[2] > p[1] && p[3] > p[2] && p[4] > p[3]) || p[4] - p[0] > (1ull << 32)) continue;
+                if (!probe_tables.emplace(addr + o, true).second) break;
+                for (int k = 0; k < 5; k++) {
+                    uint64_t n = std::min(k < 4 ? p[k + 1] - p[k] : kProbeLast, kProbeEach * (k < 4 ? 1 : 2));
+                    uint64_t at = written, got = 0;
+                    for (; n >= 0x40 && !got; n /= 2) {   // (a range the read refuses: half of it, down to 64 bytes)
+                        if (written + n > kTotal + (192ull << 20)) continue;
+                        std::vector<uint8_t> buf(n);
+                        if (host->nvn_read(p[k], buf.data(), n)) std::fwrite(buf.data(), 1, n, bin), written += n, got = n;
+                    }
+                    if (!got) n = 0;
+                    else n = got;
+                    std::fprintf(tsv, "%llu\t%u\t%#llx\t%#llx\tprobe_table\t%016llx\t%d\tP\t%d\t%#llx\t%#llx\t%llu\t%llu\n",
+                                 (unsigned long long)present_count(), l->info.kind, (unsigned long long)l->info.lr,
+                                 (unsigned long long)(addr + o), (unsigned long long)prog, stage, k, (unsigned long long)p[k],
+                                 (unsigned long long)n, (unsigned long long)at, (unsigned long long)got);
+                }
+                break;
+            }
+    }
     std::fflush(tsv), std::fflush(bin);   // (the process may end without closing them)
 }
 void blockdump_draw(const List* l, const char* what, const DrawProg* p) {
