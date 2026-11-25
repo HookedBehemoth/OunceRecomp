@@ -806,7 +806,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         }), desc.placed.end());
     if (desc.placed.size() > limit) desc.placed.resize(limit);
     hr::TextureCache textures;   // (before the models: they release into it)
-    // (the projection shadow B, shadows.md 6c: the EnvSetParam's ProjShadowB texture through its ModelSceneShadowParam
+    // (the projection shadow B: the EnvSetParam's ProjShadowB texture through its ModelSceneShadowParam
     // entry's projector, bound as gsys_projection1 with c3 m5 rows 3-5 and m6.y; clamped unless the entry repeats)
     if (const zoo::SceneDesc::ProjShadow& ps = desc.proj_shadow_b; !g_proj_shadow || !ps.on) {
         if (!ps.why.empty() || !g_proj_shadow)
@@ -832,7 +832,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             }
         }
     }
-    // (SSAO, shadows.md 4a: the ModelSceneShadowParam's SSAO struct; the renderer runs the game's chain when it is on)
+    // (SSAO: the ModelSceneShadowParam's SSAO struct; the renderer runs the game's chain when it is on)
     scene.ssao = desc.ssao;
     if (desc.ssao.on)
         std::printf("scene %s: SSAO: radius %g, max %g, bias %g, detect %g, density %g, %u pairs, far %g, blur %u\n", name.c_str(), desc.ssao.radius,
@@ -871,7 +871,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         std::memcpy(in.world, p.world, sizeof in.world);
         // (out of the cascades while the static depth shadow is on (renderer.cpp's depth pass): the IsFarActor /
         // IsForceEnableStaticDepthShadow actors (C by the code: f_805134c0 0x80514960), and the banc's Bakeable actors
-        // (I: by the Kokiri capture's cascades; the code that reads Bakeable for this is not traced, shadows.md 6c))
+        // (I: by the Kokiri capture's cascades; the code that reads Bakeable for this is not traced))
         in.static_cascade_skip = p.static_shadow_actor || (p.bakeable && g_bakeable_cascade_skip);
         inst.push_back(in);
         counts[p.actor]++;
@@ -999,7 +999,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         if (scene.volume_fog_on && !renderer.fog_ready(why)) std::printf("scene %s: volume fog not run: %s\n", name.c_str(), why.c_str());
         else if (ok && renderer.fog_ran())
             std::printf("scene %s: volume fog: froxel chain (879, 881, 882, 889), water depth and pre-pass pair cleared, composite run\n", name.c_str());
-        if (ok && renderer.sun_clear_ran()) std::printf("scene %s: sun occlusion clear (M18, 82a3a0b9) run\n", name.c_str());
+        if (ok && renderer.sun_clear_ran()) std::printf("scene %s: sun occlusion clear (pass_sun_occlusion_clear, 82a3a0b9) run\n", name.c_str());
     }
     if (g_smaa && ok) std::printf("scene %s: SMAA edge list %u entries, weight pass %u groups\n", name.c_str(), renderer.smaa_edges(), renderer.smaa_groups());
     models.clear();
@@ -1012,7 +1012,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     if (!ok) return std::printf("scene %s: FAIL render: %s\n", name.c_str(), error.c_str()), 1;
     if (renderer.sky_ran()) {
         const float* r = renderer.sky_record();
-        std::printf("zoo: sky: W5 baked, sky_analyze's SH: L0 (%.9g, %.9g, %.9g) L1y (%.9g, %.9g, %.9g) L1z (%.9g, %.9g, %.9g) L1x (%.9g, %.9g, %.9g)\n", r[0], r[1],
+        std::printf("zoo: sky: LUT baked, sky_analyze's SH: L0 (%.9g, %.9g, %.9g) L1y (%.9g, %.9g, %.9g) L1z (%.9g, %.9g, %.9g) L1x (%.9g, %.9g, %.9g)\n", r[0], r[1],
                     r[2], r[4], r[5], r[6], r[8], r[9], r[10], r[12], r[13], r[14]);
     } else {
         std::string why;
@@ -1061,9 +1061,9 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                     return std::fprintf(stderr, "zoo: %s: not written\n", path.c_str()), 1;
                 std::fclose(f);
             }
-        if (renderer.sky_ran() && !write_post(renderer, 9, outdir + "/bloom/sky_lut.bin", error))   // (the sky's in-scatter LUT, W5)
+        if (renderer.sky_ran() && !write_post(renderer, 9, outdir + "/bloom/sky_lut.bin", error))   // (the sky's in-scatter LUT, pass_sky_lut)
             return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
-        if (renderer.water_ran()) {   // (M21's targets: closest_surface_depth, closest_front_info / _depth, addition, merge)
+        if (renderer.water_ran()) {   // (pass_closest_surface's targets: closest_surface_depth, closest_front_info / _depth, addition, merge)
             static const char* const kWater[5] = {"water_surface_depth", "water_front_info", "water_front_depth", "water_addition", "water_merge"};
             for (int k = 0; k < 5; k++)
                 if (!write_post(renderer, 300 + k, outdir + "/bloom/" + kWater[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
@@ -1638,7 +1638,7 @@ int main(int argc, char** argv) {
     if (sun >= 0) scene.sun_intensity = sun;
     if (have_sun_dir) std::copy(sun_dir, sun_dir + 3, scene.sun_travel);
     {
-        // (the ambient record's sky SH (ambient-probe.md 1a): sky_analyze runs on the GPU after the sky's LUT bake (W5),
+        // (the ambient record's sky SH: sky_analyze (exposure_record_pass 0x80291ab0) runs on the GPU after the sky's LUT bake,
         // with this light block; without a sky (no SkyParam or skybin, or not a scene) the SH stays zero)
         float lb[16];
         hr::sky_light_block(scene_ps, scene.sun_travel, lb);
@@ -1727,7 +1727,8 @@ int main(int argc, char** argv) {
             if (std::fabs(S.aspect - (float)target.width / (float)target.height) > 1e-4f)
                 std::printf("zoo: sample %s: WARNING the capture's aspect %g is not the target's %ux%u\n", desc.name.c_str(), S.aspect, target.width, target.height);
         }
-        // (the static depth shadow's gate (shadows.md 6a): the Model FS's sun-mask fade-out and bake fade-in distances from
+        // (the static depth shadow's gate ([env+0xfa8+0x22d] == 1 and [env+0xe35] & 0x60 == 0; writers not found, so the
+        // zoo uses GameBancParam's flag: STOPGAP(static-shadow-gate)): the Model FS's sun-mask fade-out and bake fade-in distances from
         // ModelSceneEnvParam Default (Bootup pack))
         float static_end = 20, ssao_damp = 2.5f;
         if (desc.static_depth_shadow) {
@@ -1743,7 +1744,7 @@ int main(int argc, char** argv) {
             const float s0 = std::max((float)start->num, 0.0f), e0 = std::max((float)end->num, 1e-7f);
             scene.shadow_fade[0] = scene.shadow_fade[2] = s0, scene.shadow_fade[1] = scene.shadow_fade[3] = e0;
             static_end = (float)end->num;
-            if (const hr::BymlNode* d = root.get("SsaoDistDampWidth")) ssao_damp = (float)d->num;   // (env 0x3c8's: shadows.md 6b)
+            if (const hr::BymlNode* d = root.get("SsaoDistDampWidth")) ssao_damp = (float)d->num;   // (env 0x3c8's)
             std::printf("zoo: scene %s: static depth shadow on (GameBancParam): env 0x3e0..0x3ec = %g %g %g %g (the sun mask fades out, the bake in)\n",
                         desc.name.c_str(), s0, e0, s0, e0);
         }
@@ -1759,7 +1760,7 @@ int main(int argc, char** argv) {
                 std::printf("zoo: sun shadow: focus %.4f, splits %.4f %.4f %.4f\n", scene.shadow_focus, scene.shadow.splits[0], scene.shadow.splits[1],
                             scene.shadow.splits[2]);
         }
-        // (the static depth shadow, shadows.md 6b: GameBancParam's box, the sun's travel; with the sun's shadow only)
+        // (the static depth shadow: GameBancParam's box, the sun's travel; with the sun's shadow only)
         if (g_shadows && desc.static_depth_shadow) {
             const char* why = !g_static_shadow ? "off (--no-static-shadow)"
                               : desc.static_aabb_auto ? "off: IsEnableAutoCalcSDShadowAABB (the game's own box fit is not read)"

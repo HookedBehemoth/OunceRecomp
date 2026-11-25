@@ -414,7 +414,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
     // (the kept actors, Static then Dynamic (Rotate in radians); a map without a Dynamic banc is no error)
     // (the actors whose RSDB ActorInfo row has IsFarActor or IsForceEnableStaticDepthShadow true (row parser f_805ca930:
     // +0x73, +0x74; f_80511b90 copies them into the model unit's flags +0x88 as 0x100000 and 0x2000). f_805134c0
-    // (0x80514960) clears such an actor's dynamic depth shadow bits when the static depth shadow is on (shadows.md 6c))
+    // (0x80514960) clears such an actor's dynamic depth shadow bits when the static depth shadow is on)
     std::set<std::string> static_shadow_actors;
     if (!out.base.empty() && std::filesystem::is_directory(romfs.root() + "/RSDB"))
         for (const auto& e : std::filesystem::directory_iterator(romfs.root() + "/RSDB")) {

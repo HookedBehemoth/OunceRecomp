@@ -1,4 +1,4 @@
-// The sun's shadow (docs/graphics/shadows.md): what the cascades and the mask pass read, computed as the game does from
+// The sun's shadow: what the cascades and the mask pass read, computed as the game does from
 // the main camera (view, projection, near, far, focus distance) and the sun's travel direction (env m5): the split
 // distances (sun_shadow_split_update), the cascade ranges, the light basis and the projections (cascade 0 orthographic,
 // 1-2 LiSPSM), section 3. The Sage Room capture's matrices are kept only as a cross-check (shadow_check_capture).
@@ -17,9 +17,9 @@ struct SunShadow {
     float tex_from_view[kCascades][16] = {};  // (T x view_proj x inverse(main view): c3 m7 / m25, view space -> shadow texture)
     float splits[4] = {};                     // (c3 m8 / m25 +0x110: view distance where cascade i ends, s1..s3; the 4th FLT_MAX)
     float range[kCascades][2] = {};           // (each cascade's [near, far] view distances, margins included)
-    // (the environment's shadow words (shadows.md 4): c6 0x410 the cascade blend margins, 0x420 the far fade {1/len,
-    // start/len}, 0x428 the normal offset's distance scale, 0x700 {OffsetLightV, OffsetLight, PowNL}; the same in both
-    // captures, their source not traced)
+    // (the environment's shadow words (scene_env_procedural_update f_80494700): c6 0x410 the cascade blend margins, 0x420 the far fade {1/len,
+    // start/len}, 0x428 the normal offset's distance scale, 0x700 {OffsetLightV, OffsetLight, PowNL}; STOPGAP(shadow-env-words):
+    // the values both captures hold)
     float margin[4] = {}, fade[2] = {}, offset_scale = 0, offset_light[3] = {};
     // (c6 0x4cc: the weight the Model programs give their shadow term, lit = lerp(1, ao x shadow, w) (C: the rock FS
     // d6c27ce7433e3f36); 0 turns it off. STOPGAP(shadow-strength): captured 1.0; its writer is untraced (0x4c0..0x4c8 is
@@ -27,7 +27,8 @@ struct SunShadow {
     float strength = 0;
 };
 
-/// The static depth shadow (shadows.md 6b): one orthographic map of the scene's box, drawn once at load, read only by the
+/// The static depth shadow ("Model(StaticDepthShadow/ZOnly)", set up by f_80555e40; pass_static_shadow_depth
+/// 0x809ec950): one orthographic map of the scene's box, drawn once at load, read only by the
 /// mask pass (shadow_pre_pass_merge variation 51, into the mask's A) and the systems that bind gsys_static_depth_shadow
 struct StaticShadow {
     static constexpr uint32_t kFine = 12288;    // (the fine map: 12288^2 D16, compare LEQUAL (C: texdump #1688))
@@ -42,11 +43,11 @@ struct StaticShadow {
     float radius[2] = {}, ramp[2] = {}, blend[2] = {}, a_fade[2] = {};
 };
 
-/// The static map's basis and box fit (shadows.md 6b, C): z = the travel, x = normalize(travel x (0, 0, 1)), y = z x x;
+/// The static map's basis and box fit (C): z = the travel, x = normalize(travel x (0, 0, 1)), y = z x x;
 /// the box's 8 corners fit to 0..1 on each axis (the low end 0); false: a degenerate travel or box
 bool static_shadow_setup(const float travel[3], const float lo[3], const float hi[3], StaticShadow& out);
 
-/// A projection shadow's world -> texture rows (shadows.md 6c, C to 3e-4 against the Kokiri capture's c3 m5 rows 3-5): an agl
+/// A projection shadow's world -> texture rows (ubo_projection_tex_write 0x80426710; C to 3e-4 against the Kokiri capture's c3 m5 rows 3-5): an agl
 /// projector (ProjectorParam: look-at view from pos to at with up, perspective fovy / aspect), u = 0.5 + 0.5 x/w, v = 0.5 -
 /// 0.5 y/w, then the ModelSceneShadowParam bias: rotated by `rotate` about (0.5, 0.5), scaled, translated (only rotate = pi
 /// with scale 1 and no translation is checked). out: 3x4 rows (u, v, w) of world positions; the shader samples .x at
@@ -62,11 +63,12 @@ struct ShadowCamera {
     float focus = 10.0f;   // (the eye -> look-at distance: the per-view entry +0, default 10)
 };
 
-/// The light basis (shadows.md 3, C): z = -travel (towards the light), y = the camera's forward (-row 2 of the main view)
+/// The light basis (sun_shadow_cascade_setup f_80733120's basis f_80733620, C): z = -travel (towards the light), y = the camera's forward (-row 2 of the main view)
 /// projected off z, x = y x z; rows x, y, z, no translation
 void sun_light_basis(const float main_view[12], const float travel[3], float out[12]);
 
-/// The whole setup (shadows.md 3, C): splits, ranges, basis, projections, the composed matrices and the environment words
+/// The whole setup (sun_shadow_view_update f_80731040 -> sun_shadow_cascade_ranges f_80732f40 -> per cascade
+/// sun_shadow_cascade_setup f_80733120: the slice f_807352f0, the fit f_80733be0; C): splits, ranges, basis, projections, the composed matrices and the environment words
 void sun_shadow_setup(const ShadowCamera& cam, const float travel[3], SunShadow& out);
 
 /// A cross-check against the Sage Room capture (block_layouts.json sun_shadow.captured.sage_room): the largest error of

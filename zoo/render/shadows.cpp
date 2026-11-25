@@ -77,7 +77,8 @@ void sun_light_basis(const float main_view[12], const float travel[3], float out
 }
 
 void sun_shadow_setup(const ShadowCamera& cam, const float travel[3], SunShadow& s) {
-    // (the splits, sun_shadow_split_update f_80492370 with the shadow quality object's constants (shadows.md 3, C):
+    // (the splits, sun_shadow_split_update f_80492370 (from scene_env_procedural_update) with the shadow quality object's
+    // constants (env+0xb30: sun_shadow_quality_ctor f_80ddda00, sun_shadow_quality_reset f_80ea27b0; C):
     // s0 = min(2, max(near, 0.1)), s1 = min(focus, 400) + 4 x 1.5, far = max(s1 + 5, min(160 - 20 + max(focus - 15, 0),
     // camera far)) + 20, s2 = s1 + (far - s1) x 0.15; margins 1 each)
     const double s0 = std::min(2.0, std::max((double)cam.near, 0.1));
@@ -153,7 +154,7 @@ void sun_shadow_setup(const ShadowCamera& cam, const float travel[3], SunShadow&
         mul44(T, s.view_proj[i], t);
         mul44(t, iv, s.tex_from_view[i]);
     }
-    // (the environment's words: the same in both captures)
+    // (STOPGAP(shadow-env-words): the environment's words, the same in both captures)
     const float mg[4] = {1, 1, 1, 1}, fade[2] = {0.0125f, 1}, light[3] = {0.01f, 0.005f, 3};
     std::copy(mg, mg + 4, s.margin), std::copy(fade, fade + 2, s.fade), std::copy(light, light + 3, s.offset_light);
     s.offset_scale = 0.4f;

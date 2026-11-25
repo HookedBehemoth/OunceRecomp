@@ -64,11 +64,11 @@ struct Draw {
     // (a material that only casts the static depth shadow (gsys_static_depth_shadow_only = 1, e.g. Kokiri's hollow log
     // caster): also shadow_only, but drawn into the static maps (depth[1]) only, never into the cascades)
     bool static_only = false;
-    // (the material casts into the static maps (shadows.md 6b, I): render info gsys_dynamic_depth_shadow = 1, or static_only.
+    // (the material casts into the static maps (I, by the Kokiri map: 0% of its texels missing): render info gsys_dynamic_depth_shadow = 1, or static_only.
     // gsys_static_depth_shadow is 0 on every Kokiri material, yet the map holds their casters; it lacks those with
     // gsys_dynamic_depth_shadow 0 (the billboard trees) and the terrain (no render infos))
     bool static_caster = false;
-    // (the material casts into the sun cascades (shadows.md 6c, C by the game's code): render info gsys_dynamic_depth_shadow
+    // (the material casts into the sun cascades (C by the game's code): render info gsys_dynamic_depth_shadow
     // or gsys_dynamic_depth_shadow_only starts with '1' (model_render_state_from_render_info 0x80451d60, f_80518380,
     // f_8051f560). A material without either does not cast. Not static_only)
     bool cascade_caster = true;
@@ -150,10 +150,10 @@ public:
     std::vector<int> depth_slots;
     std::vector<Draw> depth_draws;
     /// The env cube's draws (ambient-probe.md 2.0 step 1d: the cube key job's lists hold the shapes whose material's
-    /// render info gsys_cube_map or gsys_cube_map_only starts with '1', material +0x160 bits 4 / 5, shadows.md 6c), each
+    /// render info gsys_cube_map or gsys_cube_map_only starts with '1', material +0x160 bits 4 / 5), each
     /// with the material's cubemap slot program (SLOT_CUBEMAP, its fallback chain); also the terrain's (terrain.cpp)
     std::vector<Draw> cube_draws;
-    /// The water-volume shapes (Draw::water_volume): no model pass draws them; the water-volume pass (renderer.cpp M21) draws
+    /// The water-volume shapes (Draw::water_volume): no model pass draws them; the water-volume pass (renderer.cpp, pass_closest_surface) draws
     /// their geometry with its own programs (water.md 2, 4)
     std::vector<Draw> water_draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets; then decoded meshlet shapes)

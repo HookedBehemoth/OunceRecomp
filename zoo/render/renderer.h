@@ -79,7 +79,7 @@ struct Presented {
 struct Instance {
     const GpuModel* model = nullptr;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows)
-    // (left out of the sun cascades when the frame has the static depth shadow: the banc's Bakeable actors, shadows.md 6c)
+    // (left out of the sun cascades when the frame has the static depth shadow: the banc's Bakeable actors (I))
     bool static_cascade_skip = false;
 };
 
@@ -213,7 +213,7 @@ private:
     bool smaa_ready_ = false;
     bool load_smaa(Assets& assets, std::string& error);
     bool targets_fresh_ = true;
-    // (the sun's shadow, docs/graphics/shadows.md, when the scene gives one (SceneInputs::sun_shadow): the depth prepass
+    // (the sun's shadow (pass_sun_shadow 0x80668fc0, shadow_pre_pass_merge), when the scene gives one (SceneInputs::sun_shadow): the depth prepass
     // into depth_ with the materials' zprepass programs; the linear depth chain (below);
     // the cascades cascade_ (1600x1600x3 D16, cleared 1.0) with their depthshadow programs; the mask mask_ (RGBA8, white,
     // AglShader shadow_pre_pass_merge var 48, blend MIN into R|G), which the colour pass binds as gsys_shadow_prepass)
@@ -242,7 +242,7 @@ private:
     Foliage* foliage_ = nullptr;
     Program shadow_merge_;
     bool shadow_frame_ = false;   // (while recording: the mask is drawn, the colour pass binds it)
-    // (the static depth shadow, shadows.md 6b, when the scene gives one (SceneInputs::static_shadow): the fine map
+    // (the static depth shadow ("Model(StaticDepthShadow/ZOnly)", f_80555e40), when the scene gives one (SceneInputs::static_shadow): the fine map
     // static_fine_ (12288^2 D16) and the coarse map static_coarse_ (4096^2 D32F, gsys_static_depth_shadow), made on first
     // use and drawn once per StaticShadow (a submission of their own before the frame, as the game draws them at load:
     // SeqOneShotUpdateStaticDepthShadow) with the materials' depthshadow programs; the mask then takes variation 51
@@ -255,7 +255,7 @@ private:
     bool static_frame_ = false;           // (while recording: the maps are drawn and the mask reads them)
     bool make_static_maps(std::string& error);
 
-    // (M21, the water-volume pass (water.md 4): pass_closest_surface 0x80299510's targets, all a quarter of the view
+    // (the water-volume pass: pass_closest_surface 0x80299510's targets, all a quarter of the view
     // (dta_alloc, viewport / 4): kWaterSurfaceDepth "closest_surface_depth" (agl 0x14, R32F, the capture's id5194),
     // kWaterFrontInfo "closest_front_info" (agl 9, R16F, id5195), kWaterFrontDepth "closest_front_depth" (0x14, R32F,
     // id5196), kWaterAddition "addition" (0x19, RG16F, id5197), kWaterMerge "merge" (0x2f, RGBA32F, id5193: what
@@ -313,8 +313,8 @@ private:
     Image fog_water_depth_, fog_pre_[2];
     VkImageView fog_water_depth_view_ = VK_NULL_HANDLE;
     int fog_water_depth_id_ = -1, fog_pre_id_[2] = {-1, -1};
-    // (M18, pass_sun_occlusion_clear 0x80660190 at stage 8: effect_sun_occlusion_cs's clear variation (82a3a0b9, 1x1x1)
-    // writes the item's 16-byte Occlusion storage (1000, 0, 0, 0); M37c, its reader, is not run (its cParameters' writer
+    // (pass_sun_occlusion_clear 0x80660190 at stage 8: effect_sun_occlusion_cs's clear variation (82a3a0b9, 1x1x1)
+    // writes the item's 16-byte Occlusion storage (1000, 0, 0, 0); its reader, pass_scene_dispatch 0x8065fa70's effect_sun_occlusion_cs, is not run (its cParameters' writer
     // is untraced))
     ComputeProgram sun_clear_;
     bool sun_ready_ = false, sun_frame_ = false;
@@ -322,7 +322,7 @@ private:
     // (the agl sky (SceneInputs::sky): pass_sky_lut 0x802a1ab0's sky_bake_inscatter
     // variation 3 (agl_technique_pfx) over agl's fullscreen triangle (tri_, f_8090d600) into the main view set's 256x256
     // RGBA16F (sky_lut_), from the skybin's 256x32x16 part (sky_vol_); exposure_record_pass's sky_analyze (AglShader,
-    // 499dbfd0) adding the sky SH into gsys_user1; M27e2 sky_draw 0x802a5e20's sky_postfx_sky variation 16 into the HDR
+    // 499dbfd0) adding the sky SH into gsys_user1; sky_draw 0x802a5e20's sky_postfx_sky variation 16 into the HDR
     // colour before the opaque draws)
     Program sky_bake_, sky_draw_;
     ComputeProgram sky_analyze_;
@@ -335,11 +335,12 @@ private:
     std::string sky_why_;
     float sky_record_[16] = {};   // (gsys_user1 +0x30..+0x6c after the last frame's sky_analyze)
     bool load_sky(Assets& assets, std::string& error);
-    // (the env cube, docs/graphics/ambient-probe.md 2.0 (SceneInputs::env_cube): W6's six faces (pass_env_cube_capture_face)
+    // (the env cube (SceneInputs::env_cube), gated as pass_env_cube_capture_gate 0x80288be0 gates it (view +0x54dc bit 2,
+    // [scene+0x30f0], [[x0+8]+0x540] == 1, faces [entry+0x1b8..0x1b9]): the six faces (pass_env_cube_capture_face 0x80288e50)
     // into the raw cube cube_raw_ (128^2 x 6, 8 mips, B10G11R11 as the game's #637) on the 128^2 D32F cube_depth_, the
-    // cube sky [ca0]'s LUT (sky_lut_cube_, W5 pass_vegetation_compute +0x63c) and its sky draw per face; W7's
+    // cube sky [ca0]'s LUT (sky_lut_cube_, pass_vegetation_compute +0x63c) and its sky draw per face; pass_env_cubemap 0x8025fee0's
     // cubemap_mipmap (agl_common, USE_CUBEARRAY 0) for mips 1..7 and texture_cube_map (1edafd48) into the probe cube
-    // cube_probe_ (gsys_cube_map, #469 / #467); M7c's cube_map_probe_analyze (ab7699ee) into gsys_user1 +0x80..+0x8c)
+    // cube_probe_ (gsys_cube_map, #469 / #467); env_cube_exposure_pass 0x802952b0's cube_map_probe_analyze (ab7699ee) into gsys_user1 +0x80..+0x8c)
     static constexpr uint32_t kCubeSize = 128, kCubeMips = 8;
     Image cube_raw_, cube_depth_, cube_probe_, sky_lut_cube_;
     VkImageView cube_raw_rt_[6][kCubeMips] = {}, cube_probe_rt_[6][kCubeMips] = {}, cube_depth_view_ = VK_NULL_HANDLE, sky_lut_cube_view_ = VK_NULL_HANDLE;
@@ -371,13 +372,13 @@ public:
     /// The volume fog: loaded and ready (else why not); whether the last frame ran it
     bool fog_ready(std::string& why) const { return why = fog_why_, fog_ready_; }
     bool fog_ran() const { return fog_frame_; }
-    /// Whether the last frame ran the sun occlusion clear (M18)
+    /// Whether the last frame ran the sun occlusion clear (pass_sun_occlusion_clear)
     bool sun_clear_ran() const { return sun_frame_; }
     /// The last frame read the static depth shadow (its maps drawn, the mask variation 51)
     bool static_ran() const { return static_frame_; }
     /// After a frame with the volume fog: a volume (kVolAddA.. as above) read back
     bool read_fog(int which, PostImage& out, std::string& error);
-    /// M21's colour targets (0 closest_surface_depth .. 4 merge) after the frame; water_ran: the last frame ran the pass
+    /// pass_closest_surface's colour targets (0 closest_surface_depth .. 4 merge) after the frame; water_ran: the last frame ran the pass
     bool read_water(int which, PostImage& out, std::string& error);
     bool water_ran() const { return water_frame_; }
     /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), or with the static

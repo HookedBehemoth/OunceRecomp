@@ -1,5 +1,5 @@
 // The ambient record's sky SH (docs/graphics/ambient-probe.md 1a): the light block of the game's `sky_analyze` compute
-// (AglShader, 499dbfd0721d2858), which the renderer runs on the GPU over the sky's LUT (W5) and which adds L0 / L1 SH into
+// (AglShader, 499dbfd0721d2858), which the renderer runs on the GPU over the sky's LUT (pass_sky_lut) and which adds L0 / L1 SH into
 // gsys_user1 +0x30..+0x6c for the Model FS (weighted by env 0x224 and the bake's per-texel SH).
 #pragma once
 

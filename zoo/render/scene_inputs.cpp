@@ -385,7 +385,7 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     putu(out, ctx::occlusion_depth_grid__grid_header, {1, 1});
     putf(out, ctx::occlusion_depth_grid__grid_scale, {1.0f, 1.0f});
     // (m24, m25: zeros, with the shadow textures bound as lit)
-    if (shadows) {   // (the sun's shadow, shadows.md 3: c3 m7 = m25 +0 the cascades' view -> texture matrices (the 4th (0, .., 1)
+    if (shadows) {   // (the sun's shadow (sun_shadow_view_update f_80731040): c3 m7 = m25 +0 the cascades' view -> texture matrices (the 4th (0, .., 1)
                      // as captured), m8 = m25 +0x110 the splits, m25 +0x100 the map's size, m9 = m25 +0x120 the texel size)
         const float S = (float)SunShadow::kSize, inv = 1.0f / S;
         float m[4][16] = {};
@@ -399,7 +399,7 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         putf(out, ctx::shadow_block__cascade_splits + 0x10, {inv, inv});   // (the PCF offset, 0x3160)
         putf(out, ctx::shadow_texel_scale, {inv, inv});
     }
-    if (shadows && static_on)   // (the static depth shadow's world -> texture matrix, shadows.md 6b: c3 0x3170, read by the mask's A)
+    if (shadows && static_on)   // (the static depth shadow's world -> texture matrix: c3 0x3170, read by the mask's A)
         put(out, ctx::shadow_block__static_depth_shadow_proj, statics.tex, sizeof statics.tex);
     if (sample_camera && !captured_camera && !face_camera) {   // (the sample's m0; m22's view, inverse view and projection from it)
         put(out, ctx::matrices, sample_m0, sizeof sample_m0);
@@ -438,7 +438,8 @@ void BlankScene::prepare_shadow(float aspect) {
         std::memcpy(sc.proj, cap::kCamera_m0 + 28, sizeof sc.proj);
         std::memcpy(&sc.near, cap::kCamera_m1, 4), std::memcpy(&sc.far, cap::kCamera_m1 + 1, 4);
         // (the focus: the eye -> look-at distance, the look-at above the player (env m9 0x230) along the forward
-        // (shadows.md 3, as shadow_cascade_fit.py recovers it): 3.5)
+        // (STOPGAP(shadow-focus): 3.5, as shadow_cascade_fit.py recovers it from the captures; the per-view entry's
+        // writer is untraced)
         float p[3], iv[12];
         std::memcpy(p, cap::kEnvWords + 0x230 / 4, sizeof p);
         std::memcpy(iv, cap::kCamera_m0 + 44, sizeof iv);
@@ -536,7 +537,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (0x3c8..0x3d4: without the static depth shadow (GUESS) start far, scale 0; the mask's A is then white, and the
     // A fade's words do not matter)
     putf(out, env::procedural__static_shadow_fade_start, {1e30f, 0, 1e30f, 0});
-    if (shadows && static_on) {   // (the static depth shadow's words, shadows.md 6b: the A fade 0x3c8 / 0x3cc; 0x3f0..0x404 the mask's)
+    if (shadows && static_on) {   // (the static depth shadow's words (scene_env_procedural_update f_80494700): the A fade 0x3c8 / 0x3cc; 0x3f0..0x404 the mask's)
         putf(out, env::procedural__static_shadow_fade_start, {statics.a_fade[0], statics.a_fade[1]});
         putf(out, env::procedural__static_shadow_fine_radius, {statics.radius[0], statics.radius[1], statics.ramp[0], statics.ramp[1]});
         putf(out, env::procedural__static_shadow_coarse_start, {statics.blend[0], statics.blend[1]});
@@ -552,8 +553,8 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__ambient_blend, {1, 1});
     putf(out, kShColor, {cube_ambient[0], cube_ambient[1], cube_ambient[2], cube_ambient[3]});
     putf(out, env::procedural__cube_lod_scale, {cube_lod});
-    if (shadows) {   // (the mask pass's words, shadows.md 4: margins, far fade, normal offset; the Model programs' shadow
-                     // weight 0x4cc; all captured_cascade_fit's)
+    if (shadows) {   // (the mask pass's words: margins, far fade, normal offset; the Model programs' shadow weight
+                     // 0x4cc; STOPGAP(shadow-env-words), STOPGAP(shadow-strength))
         constexpr uint32_t kMargin = 0x410, kFade = 0x420, kOffsetScale = 0x428, kOffsetLight = 0x700;
         put(out, kMargin, shadow.margin, sizeof shadow.margin);
         put(out, kFade, shadow.fade, sizeof shadow.fade);

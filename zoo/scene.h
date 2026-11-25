@@ -23,10 +23,10 @@ struct Placed {
     std::string model;   // (romfs path: Model/<file>.bfres.zs; empty: none found)
     uint64_t hash = 0;   // (the banc's Hash: the bake files' ModelElements Guid "<hash>_0"; 0: none (the description's actors))
     // (the banc's Bakeable: such actors stay out of the sun cascades when the map has the static depth shadow
-    // (shadows.md 6c, I by the Kokiri capture's cascades))
+    // (I by the Kokiri capture's cascades; no reader of Bakeable on the way to the cascade lists was found))
     bool bakeable = false;
     // (its ActorInfo row has IsFarActor or IsForceEnableStaticDepthShadow: no dynamic depth shadow while the static depth
-    // shadow is on (f_805134c0 0x80514960, shadows.md 6c, C by the code))
+    // shadow is on (f_805134c0 0x80514960, C by the code))
     bool static_shadow_actor = false;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (see scene.cpp))
 };
@@ -83,9 +83,9 @@ struct SceneDesc {
     SampleDesc s;
     std::string banc_main;           // (Banc/<folder>/<file>: from the map's GameBancParam (Banc.Main), else <base>/<base>)
     // (GameBancParam SceneShadowSetting.IsEnableStaticDepthShadow, $parent followed: the gate of env 0x3e0..0x3ec, the
-    // fade from the sun's mask to the bake (shadows.md 6a))
+    // fade from the sun's mask to the bake (scene_env_procedural_update f_80494700: env 0x3e0..0x3ec))
     bool static_depth_shadow = false;
-    // (the static depth shadow's box (shadows.md 6b, C): SceneShadowSetting.ManualStaticDepthShadowAABBMin / Max, each the
+    // (the static depth shadow's box (C): SceneShadowSetting.ManualStaticDepthShadowAABBMin / Max, each the
     // first of the $parent chain that sets it; IsEnableAutoCalcSDShadowAABB: the game fits the box itself (how is not read))
     bool static_aabb_auto = false;
     int static_aabb_have = 0;   // (bit 0 Min, bit 1 Max)
@@ -101,7 +101,8 @@ struct SceneDesc {
     // this field is not found; the four captures agree: Kokiri / Sage / Hyrule Field 0, the Deku Tree 1). The env cube's
     // cull far reads it (f_80ea2d60: 45 when 0, else 100; ambient-probe.md 2.0 "The cube cull")
     int rendering_mode = -1;
-    // (the projection shadow B (gsys_projection1, shadows.md 6c, C by the Kokiri capture): GameBancParam EnvSetName ->
+    // (the projection shadow B (gsys_projection1; ubo_shadow_cascade_write f_80425950 -> ubo_projection_tex_write
+    // 0x80426710; C by the Kokiri capture): GameBancParam EnvSetName ->
     // gsys/EnvSetParam/<name> ProjShadowB (the texture) and Shadow (ModelSceneShadowParam ProjectionShadow[1]: the projector's
     // name, density, bias) -> EnvObj's agl EnvObjMgrParam lists -> the agl ProjectorParam of that name (the projector's view)
     struct ProjShadow {
@@ -114,7 +115,7 @@ struct SceneDesc {
         float density = 1, bias_rotate = 0, bias_scale[2] = {1, 1}, bias_trans[2] = {0, 0};
         std::string why;         // (off: why)
     } proj_shadow_b;
-    // (SSAO, shadows.md 4a: GameBancParam EnvSetName -> gsys/EnvSetParam/<name> Shadow -> ModelSceneShadowParam SSAO (the
+    // (SSAO, pass_ssao_chain 0x802a0590's parameters: GameBancParam EnvSetName -> gsys/EnvSetParam/<name> Shadow -> ModelSceneShadowParam SSAO (the
     // $parent chain followed); why: off, or the file missing)
     hr::SceneInputs::Ssao ssao;
     std::string ssao_why;

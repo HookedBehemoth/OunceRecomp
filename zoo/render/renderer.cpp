@@ -642,7 +642,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
             vkCmdPipelineBarrier2(cb, &di);
         });
-        // (the cascades' sampler (shadows.md 4): linear, mips linear, clamped to a white border; the shader's depth-compare
+        // (the cascades' sampler: linear, mips linear, clamped to a white border; the shader's depth-compare
         // lookups take its twin, compare less-or-equal)
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         si.magFilter = si.minFilter = VK_FILTER_LINEAR, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
@@ -663,7 +663,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         sci.codeSize = sizeof slot_sum_spv, sci.pCode = slot_sum_spv;   // (ZOO-ONLY: the ordered float adds' sum)
         if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &slot_sum_) != VK_SUCCESS) return error = "the slot sum step", false;
     }
-    {   // (M21's targets (renderer.h; water.md 4): a quarter of the view, GENERAL between frames; each sub-pass clears its own)
+    {   // (pass_closest_surface's targets (renderer.h): a quarter of the view, GENERAL between frames; each sub-pass clears its own)
         const uint32_t qw = std::max(1u, t.width / 4), qh = std::max(1u, t.height / 4);
         static const VkFormat kFmt[kWaterTargets] = {VK_FORMAT_R32_SFLOAT, VK_FORMAT_R16_SFLOAT, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R16G16_SFLOAT,
                                                      VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_D32_SFLOAT};
@@ -916,10 +916,10 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
          0xf587b7b6cdfc5d46ull, &post_dof_[kDofMipmap]},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_pfx.sharcb", "dof_final", 208, 208, 0x036a3d0d20a05a28ull,
          0x7ec46e127ebf7cbfull, &post_dof_[kDofFinal]},
-        // (the sun's shadow mask: shadows.md 4, the Sage Room's variation 48 (SSAO 2, DYNAMIC_DEPTH_SHADOW 2))
+        // (the sun's shadow mask: the Sage Room's variation 48 (SSAO 2, DYNAMIC_DEPTH_SHADOW 2))
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 48, 48, 0xb25d5396e4398b0bull,
          0xe520b2b15e5a17faull, &shadow_merge_},
-        // (with the static depth shadow: Kokiri's variation 51 (STATIC_DEPTH_SHADOW_TYPE 1), the same VS; shadows.md 6b)
+        // (with the static depth shadow: Kokiri's variation 51 (STATIC_DEPTH_SHADOW_TYPE 1), the same VS)
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 51, 51, 0xb25d5396e4398b0bull,
          0xce62c81dd5a4d9b0ull, &shadow_merge_static_},
         // (the linear depth chain (pass_linear_depth_grid 0x8067d7a0): agl_common's full (16), half (209), quarter (216), one VS)
@@ -929,7 +929,7 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
          0x9cee381e3b5276cfull, 0x954261b81af3be1eull, &nld_half_prog_},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "depth_buffer_ex_to_linear_half_quat", 216, 216,
          0x9cee381e3b5276cfull, 0xae33128f159f4a4dull, &nld_quarter_prog_},
-        // (M21, the water-volume pass (water.md 4): water_volume's DRAW_TYPE 0-3, the HF capture's code keys)
+        // (the water-volume pass (pass_closest_surface 0x80299510): water_volume's DRAW_TYPE 0-3, the HF capture's code keys)
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 2, 2, 0x26ba3caa3a445283ull,
          0xb6fcdbae068eae69ull, &water_prog_[0]},
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "water_volume", 5, 5, 0x26ba3caa3a445283ull,
@@ -1287,7 +1287,7 @@ bool Renderer::load_sun_occlusion(Assets& assets, std::string& error) {
 }
 
 bool Renderer::load_ssao(Assets& assets, std::string& error) {
-    // (shadows.md 4a: AglShader's ssao_compute_detect variation 1 (USE_LINEAR_DEPTH 1, USE_MIP_DEPTH 0, USE_FALLOFF 0) and
+    // (pass_ssao_chain 0x802a0590's programs: AglShader's ssao_compute_detect variation 1 (USE_LINEAR_DEPTH 1, USE_MIP_DEPTH 0, USE_FALLOFF 0) and
     // ssao_compute_gaussian 0 (vertical) / 1 (horizontal); code keys and local sizes checked, then the slots each binds:
     // detect u0 Detect, u1 Dynamic, t0 (c0+0x30) the half linear depth, i0 (c0+0x38); the blurs u0 Dynamic, t0 (c0+0x20), i0)
     const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", error);
@@ -1318,7 +1318,7 @@ bool Renderer::load_ssao(Assets& assets, std::string& error) {
         if (p.local[0] != w.local[0] || p.local[1] != w.local[1] || p.local[2] != w.local[2] || p.ubo != w.ubo || p.ssbo != 0 || p.tex != 1 || p.img != 1 ||
             p.push != 0) {
             char b[200];
-            std::snprintf(b, sizeof b, "%s %u: local %ux%ux%u, ubo %u ssbo %u tex %u img %u push %u: not the layout shadows.md 4a gives", w.program, w.variation,
+            std::snprintf(b, sizeof b, "%s %u: local %ux%ux%u, ubo %u ssbo %u tex %u img %u push %u: not the captured layout", w.program, w.variation,
                           p.local[0], p.local[1], p.local[2], p.ubo, p.ssbo, p.tex, p.img, p.push);
             return error = b, false;
         }
@@ -1613,7 +1613,7 @@ void mul34(const float a[12], const float b[12], float out[12]) {
         for (int c = 0; c < 4; c++)
             out[4 * r + c] = a[4 * r] * b[c] + a[4 * r + 1] * b[4 + c] + a[4 * r + 2] * b[8 + c] + (c == 3 ? a[4 * r + 3] : 0.0f);
 }
-/// A cascade's camera block (shadows.md 3): the main view's c3 with m0 the cascade's: the light view (a rotation), its
+/// A cascade's camera block (sun_shadow_cascade_setup f_80733120): the main view's c3 with m0 the cascade's: the light view (a rotation), its
 /// view-projection, projection and inverse view (the zonly vertex stage reads c3 0x00-0xb0 only)
 void cascade_context(const SunShadow& s, int layer, std::vector<uint8_t>& c3) {
     namespace ctx = layout::context;
@@ -1630,7 +1630,7 @@ void cascade_context(const SunShadow& s, int layer, std::vector<uint8_t>& c3) {
     for (const auto& [off, part] : parts)
         if (off + part.second <= c3.size()) std::memcpy(c3.data() + off, part.first, part.second);
 }
-/// The static depth shadow's camera block (shadows.md 6b): as cascade_context, with the static map's light view (no
+/// The static depth shadow's camera block: as cascade_context, with the static map's light view (no
 /// translation) and its orthographic projection
 void static_context(const StaticShadow& s, std::vector<uint8_t>& c3) {
     namespace ctx = layout::context;
@@ -1660,9 +1660,10 @@ bool identity34(const float m[12]) {
 //     SeqOneShotUpdateStaticDepthShadow; `pass_static_shadow_depth` 0x809ec950 owns the target.
 //  2. The foliage lists: per kind the mesh compute groups, the task prep and the task steps. Game: hook +0x50
 //     f_802910a0 and `pass_vegetation_compute`, before the prepass.
-//  3. The sky LUT and the sky analysis. Game: `pass_sky_lut` 0x802a1ab0, then `exposure_record_pass` 0x80291ab0's
+//  3. The sky LUT and the sky analysis. Game: `pass_sky_lut` 0x802a1ab0 behind `sky_bake_on_demand_gate` 0x80291850, then `exposure_record_pass` 0x80291ab0's
 //     sky_analyze into gsys_user1.
-//  4. The env cube: six face frames (`pass_env_cube_capture_face` 0x80288e50, `pass_env_cube_face_end` 0x802b7f70,
+//  4. The env cube, gated as `pass_env_cube_capture_gate` 0x80288be0 gates it (view +0x54dc bit 2, [scene+0x30f0],
+//     [[x0+8]+0x540] == 1, faces [entry+0x1b8..0x1b9]): six face frames (`pass_env_cube_capture_face` 0x80288e50, `pass_env_cube_face_end` 0x802b7f70,
 //     `pass_cubemap_filter` 0x807d3000), then `pass_env_cubemap` 0x8025fee0 and `env_cube_exposure_pass` 0x802952b0
 //     (from `pass_env_cube_compute` 0x80295060).
 //  5. The depth prepass. Game: `pass_opaque` 0x806685b0, systex 4, pass key 5; it runs unless [[x0+8]+0x580] == 1 and
@@ -1672,7 +1673,8 @@ bool identity34(const float m[12]) {
 //  8. SSAO. Game: stage 9's `pass_ssao_chain` 0x802a0590 when [ssao+0x1e8] == 1 and [[x21+0x1b60]+0x580] == 1
 //     (0x806612a8..0x806612c4).
 //  9. The sun cascades, then the shadow mask. Game: `pass_sun_shadow` 0x80668fc0 pass keys 1-4 in mode 2
-//     ([[x21+0x168]+0x1eb8] == 2), then the mask (`shadow_pre_pass_merge`) at `pass_deferred_lighting` +0x7a4. The game
+//     ([[x21+0x168]+0x1eb8] == 2 and +0x1e98 bit 0 clear; STOPGAP(shadow-mode): the zoo takes mode 2 whenever the scene
+//     gives a shadow, as every sample's capture does), then the mask (`shadow_pre_pass_merge`) at `pass_deferred_lighting` +0x7a4. The game
 //     draws the mask after the froxel fog (step 11); no input of either depends on the other.
 // 10. The water-volume pass. Game: `pass_closest_surface` 0x80299510 (`pass_scene_pipeline` +0x13c0) when the frame's
 //     pass-bit union & 0xc0000 is non-zero (0x802996c4). The game records it before the cascades; no input of either
@@ -1681,7 +1683,8 @@ bool identity34(const float m[12]) {
 //     then 0x80661ab0..0x80661b10.
 // 12. The colour pass on the prepass's depth: the sky (`sky_draw` 0x802a5e20, `pass_scene_pipeline` +0x25b8), the
 //     foliage, the opaque draws (systex 0xf, pass key 0x15), the half colour copy (`pass_half_color`), the water
-//     (keys 0x18 / 0x19) and the translucent draws (key 0x1a).
+//     (`pass_scene_layers_b` 0x80668370 keys 0x18 OpaWater / 0x19 XluWater, gate +6 bit 0) and the translucent draws
+//     (key 0x1a, gate [view+0x4d48] bit 0).
 // 13. The fog object's passes, the vfx draws (DrawPass 5, then 3) and the volume fog composite. Game:
 //     `pass_fog_prepass_depth` 0x8028a7f0, `pass_fog_water` 0x8028b110, then f_802a7380 at stage 0x10.
 // `present` then runs the post chain: the depth of field (`pass_dof`), the bloom (`pass_bloom_stage` 0x8027e6c0), the
@@ -1739,11 +1742,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     const size_t first_late = items.size();   // (the copy goes before this item: the first water or translucent draw)
     items.insert(items.end(), water.begin(), water.end());
     items.insert(items.end(), xlu.begin(), xlu.end());
-    // (the sun's shadow passes before the colour pass, shadows.md 2: when the scene gives a shadow and the mask program
+    // (the sun's shadow passes before the colour pass: when the scene gives a shadow and the mask program
     // is loaded)
     const SunShadow* sun = scene.sun_shadow();
     const bool shadow = sun && shadow_merge_.vs.object && nld_full_.vs.object;
-    // (the static depth shadow (shadows.md 6b), with the sun's: its maps made on first use and drawn, in a submission of
+    // (the static depth shadow, with the sun's: its maps made on first use and drawn, in a submission of
     // their own before the frame, whenever the StaticShadow differs from the one they hold)
     const StaticShadow* stat = shadow && shadow_merge_static_.vs.object ? scene.static_shadow() : nullptr;
     std::vector<uint8_t> stat_key;
@@ -1786,7 +1789,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         Arena::A zero = arena.alloc(64 * 1024);   // (a constant buffer nothing provides reads zeros)
         FrameContext fc{t_.width, t_.height, frame_};   // (a cube face's draws: 128^2 while it is drawn)
         // (one draw: its blocks, textures and storage through the program's location tables, recorded. layer >= 0: a
-        // cascade's draw, whose c3 holds that cascade's light view and projection in m0 (shadows.md 3); record: into the
+        // cascade's draw, whose c3 holds that cascade's light view and projection in m0; record: into the
         // draw dump. false: the arena is full (the draw is not recorded))
         // (the foliage's storage buffers by name: the draws' own, in Foliage::fixed (not the scene's))
         std::vector<std::map<std::string, StageBinding::Storage>> fol_storage, fol_storage_cascade;   // (per kind; the cascades' when the kind has its own list)
@@ -1856,21 +1859,21 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     : sname == "gsys_color_buffer"                                   ? half_id_
                                     : sname == "gsys_user5"   // (the capture's: 960x540 RGBA16F, (0, 0, 0, 1) everywhere)
                                         ? neutral_id_[(int)Neutral::BlackOpaque]
-                                    : sky_frame_ && sname == "gsys_user0"   // (sysbind_system's "SkyInscatter": the main set's LUT, W5)
+                                    : sky_frame_ && sname == "gsys_user0"   // (sysbind_system's "SkyInscatter": the main set's LUT, pass_sky_lut)
                                         ? sky_lut_id_
-                                    : cube_frame_ && sname == "gsys_cube_map"   // (the probe cube, W7's copy (ambient-probe.md 2.0))
+                                    : cube_frame_ && sname == "gsys_cube_map"   // (the probe cube, pass_env_cubemap 0x8025fee0's copy)
                                         ? cube_probe_id_
                                     : shadow_frame_ && sname == "gsys_shadow_prepass"        ? mask_id_
                                     : shadow_frame_ && sname == "gsys_depth_shadow_cascade" ? cascade_id_
                                     : static_frame_ && sname == "gsys_static_depth_shadow"  ? static_coarse_id_
                                     // (B341 / B342, pass_scene_pipeline 0x80663064-0x8066308c: system slot 9 (+0x68) =
-                                    // water obj+0x198, the merge target when M21 ran this frame, else the dummy)
+                                    // water obj+0x198, the merge target when pass_closest_surface ran this frame, else the dummy)
                                     : water_frame_ && sname == "gsys_gbuffer_albedo"        ? water_id_[kWaterMerge]
                                     // (system slot 20: the full linear depth of pass_linear_depth_grid (the HF water draw's
                                     // id4889, 1920x1080 R32F) once the chain ran this frame)
                                     : nld_frame_ && sname == "gsys_normalized_linear_depth" ? nld_id_
                                     // (system slots 11 / 2 / 27 = fog +0x7b0 / +0x8a8 / +0x9a0, the volumes the
-                                    // composite reads (set A), once this frame's froxel chain ran (water.md 6a, M27a). Slot 28
+                                    // composite reads (set A), once this frame's froxel chain (f_802b22a0) ran. Slot 28
                                     // (user4, fog +0xb90) has no Model-stage reader in the translator's table)
                                     : fog_chain_ && sname == "gsys_gbuffer_emission"          ? fog_vol_id_[kVolAddA]
                                     : fog_chain_ && sname == "gsys_depth_shadow_half"         ? fog_vol_id_[kVolMulA]
@@ -2381,13 +2384,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             vkCmdBeginRendering(cb, &zi);
             pool_.bind(cb);
             fixed_state(cb, dev, w, h);
-            // (the cascades' fit is tight on the view slice: casters towards the light are clamped, shadows.md 3)
+            // (the cascades' fit is tight on the view slice: casters towards the light are clamped)
             if (layer >= 0 && dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, VK_TRUE);
             const bool static_layer = layer >= SunShadow::kCascades;
             if (layer == SunShadow::kCascades + 1) {
                 // (the coarse map: the game's #3655 is its fine map plus a bias that grows with the depth slope s per
-                // 4096 texel, about 0.09 sqrt(s): 8e-5 at s < 1e-5, 5e-4 at 5e-5, 1.7e-3 at 3e-4, 4.9e-3 at 3e-3 (shadows.md
-                // 6b; how the game makes it is not read). STOPGAP fitted to that capture: constant 1000 r (D32F near 0.5:
+                // 4096 texel, about 0.09 sqrt(s): 8e-5 at s < 1e-5, 5e-4 at 5e-5, 1.7e-3 at 3e-4, 4.9e-3 at 3e-3 (how the game makes it is
+                // not read). STOPGAP(static-bias), fitted to that capture: constant 1000 r (D32F near 0.5:
                 // r = 2^-24, ~6e-5), slope 5, clamped to 0.005)
                 vkCmdSetDepthBiasEnable(cb, VK_TRUE);
                 vkCmdSetDepthBias(cb, 1000.0f, dev.features.depthBiasClamp ? 0.005f : 0.0f, 5.0f);
@@ -2397,7 +2400,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (the casters' filters are the shadow passes' (layer >= 0); the main view's prepass draws every opaque draw
                 // that has a prepass draw, as its colour draw tests EQUAL against it (model.cpp))
                 if (layer >= 0 && (static_layer ? !it.d->static_caster : !it.d->cascade_caster)) continue;
-                // (with the static depth shadow, the cascades leave out the Bakeable actors (shadows.md 6c, I: the
+                // (with the static depth shadow, the cascades leave out the Bakeable actors (I: the
                 // Kokiri capture's cascades hold only the others: plants, billboard trees, signs, Link))
                 if (!static_layer && layer >= 0 && stat && instances[it.inst].static_cascade_skip) continue;
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
@@ -2423,7 +2426,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             std::vector<uint8_t> c3(scene.block_size(cb3), 0);
             scene.block(cb3, fc, DrawContext{}, c3);
             namespace ctx = layout::context;
-            // (AglDepthBufferExView, 0x3c0 bytes (shadows.md 3a, the s30 capture's 0x124c30000): +0 m22 (byte-identical),
+            // (AglDepthBufferExView, 0x3c0 bytes (the s30 capture's 0x124c30000): +0 m22 (byte-identical),
             // +0x240 the view 3x4 (m22 +0x40), +0x270 the projection (m22 +0xa0), +0x2e0 / +0x2f0 the full and half sizes,
             // +0x300 mOcclusionDivideNum (u32 32, 18, then 1/32, 1/18: as captured; its writer is U), which the quarter
             // reads. The rest (the reprojection +0x2b0, the smaller levels) no program here reads: zeros)
@@ -2514,7 +2517,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // ssao_[0], then ssao_compute_gaussian V, H, V, H ping-ponging ssao_[0] / ssao_[1], the last into ssao_[2] (the s30
         // capture's #3584, #3585, #3583). u1 Dynamic {960, 540, 1/960, 1/540} (ubo_ring_16mb at 0x802a0634, the half target's
         // size); detect's u0 Detect (0x2c0, the SSAO object itself, ubo_object_bind_uniform(x0 = the object)): the SSAO
-        // param fields (shadows.md 4a: AlchemyRadius r and 1/r², AlchemyMaxRadius, AlchemyBias, cSpiralTurns 9·2π (U: no
+        // param fields (AlchemyRadius r and 1/r², AlchemyMaxRadius, AlchemyBias, cSpiralTurns 9·2π (U: no
         // param), AlchemyDetectionIntensity, AlchemyDensity, AlchemySamplePairNum and its inverse, ScalableMipBias,
         // ScalableNumMipDepth, AoFar, ScalablePowerExponent; the name / value match is I, the packing function U), m22 at
         // 0x40, (-a t, -t) at 0x280, (0, 0) at 0x288. The blur pairs: BlurNum (2 in both captures' files and 2 pairs in both
@@ -2595,7 +2598,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
             ssao_frame_ = ok && src == 2 && !arena.full;
         };
-        if (static_pass) {   // (the static maps only, shadows.md 6b: fine then coarse, the depthshadow programs (slot 8))
+        if (static_pass) {   // (the static maps only: fine then coarse, the depthshadow programs (slot 8))
             for (VkImage im : {static_fine_.image, static_coarse_.image})
                 barrier(cb, im, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                         VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
@@ -2723,10 +2726,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
         }
         // (the env cube, ambient-probe.md 2.0, when the scene gives one (SceneInputs::env_cube). The zoo's still frame is the
-        // game's first frames: W6 captures one face a frame (pass_env_cube_capture_face 0x80288e50, face [entry+0x18c]), and
-        // after the sixth W7 makes the raw cube's mips (pass_env_cube_face_end 0x802b7f70 -> pass_cubemap_filter
+        // game's first frames: pass_env_cube_capture_face captures one face a frame (pass_env_cube_capture_face 0x80288e50, face [entry+0x18c]), and
+        // after the sixth the raw cube's mips are made (pass_env_cube_face_end 0x802b7f70 -> pass_cubemap_filter
         // 0x807d3000). Those six face frames run here first, face 0..5 in order, each with its own work; then the frame's
-        // own W7 copy (pass_env_cubemap 0x8025fee0: with the weight >= 1 all six faces unblended, 0x80260068) and M7c
+        // own copy (pass_env_cubemap 0x8025fee0: with the weight >= 1 all six faces unblended, 0x80260068) and the cube analysis
         // (env_cube_exposure_pass 0x802952b0). The face the frame itself would capture next (face 0 again) is not drawn:
         // it changes no input of this frame)
         cube_frame_ = false;
@@ -2735,7 +2738,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         if (ec && place_user1()) {
             const VkColorComponentFlags all_c = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
             const bool cube_sky = ec->sky && sky && sky_vol_src_ == sky->volume;
-            // (W5, pass_vegetation_compute +0x63c: the cube sky [ca0]'s LUT, as the main one: dims c3, its atmosphere c4)
+            // (pass_sky_lut from pass_vegetation_compute +0x63c: the cube sky [ca0]'s LUT, as the main one: dims c3, its atmosphere c4)
             if (cube_sky) {
                 const std::vector<uint8_t> dims(sky->dims, sky->dims + sizeof sky->dims), atm(ec->sky_atmosphere, ec->sky_atmosphere + sizeof ec->sky_atmosphere);
                 StageBinding sb[2];
@@ -2767,7 +2770,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
                 }
             }
-            // (W6, one face: the face camera (pass_env_cube_camera 0x8025e740); the depth cleared to 1, the colour kept
+            // (pass_env_cube_capture_face 0x80288e50, one face: the face camera (pass_env_cube_camera 0x8025e740); the depth cleared to 1, the colour kept
             // (pass_env_cubemap_face, pass_clear_helper); the cube key job's draws (pass_key_draw, key mgr+0x48: every
             // listed shape, models' and terrain's, in instance order; the per-face cull is not traced); listener phase 1: the
             // cube sky (f_80279e10 -> sky_draw with x5 = 1: depth test on, no write); the vfx and phase 2's bake lights
@@ -2883,7 +2886,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             mem_barrier(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-            // (W7 part 1, after the sixth face: cubemap_mipmap for mip m = 1..7, all six layers of mip m as MRT (mask 0x3f),
+            // (pass_env_cube_face_end 0x802b7f70 -> pass_cubemap_filter 0x807d3000, after the sixth face: cubemap_mipmap for mip m = 1..7, all six layers of mip m as MRT (mask 0x3f),
             // ubo A the six face bases (0x130 bytes: the constants g_83e414a0.. and +0x120 = the first layer, 0 for a
             // 6-layer cube), ubo B (m - 1, 0, 0, 0) (pass_cubemap_filter); the source the raw cube itself, sampler 258)
             std::vector<uint8_t> ubo_a(0x130, 0);
@@ -2934,7 +2937,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
             }
-            // (W7 part 2, the frame's copy: texture_cube_map into the probe cube, every mip, the six faces unblended (the
+            // (pass_env_cubemap 0x8025fee0, the frame's copy: texture_cube_map into the probe cube, every mip, the six faces unblended (the
             // weight >= 1 path). Its one block, c3 at location 0 for both stages (the captures' 1edafd48 blocks): +0x20 the
             // matrix (g_83e40770, g_83e40220, g_83e410d0, g_83e40b50: diag(2, 2, 2, 1)), +0x60 the face (u32), +0x100 the mip
             // (float); the source the raw cube, sampler 258; agl's quad)
@@ -2972,7 +2975,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             barrier(cb, cube_probe_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-            // (M7c: cube_map_probe_analyze 4x4x6 over the probe cube at LOD 1: c3 (slot 0) the main camera block (m12),
+            // (env_cube_exposure_pass 0x802952b0: cube_map_probe_analyze 4x4x6 over the probe cube at LOD 1: c3 (slot 0) the main camera block (m12),
             // c4 (slot 1) (128 >> 1, 128 >> 1, 1) as floats (env_cube_exposure_pass 0x80295300..0x8029533c), s0 / s3 the
             // record (s2 ProbeReference, bound but not read: the record too), the texture the probe cube, sampler 258)
             if (!arena.full) {
@@ -3021,10 +3024,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                 VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-        // (M18, stage 8's tail (pass_scene_pipeline B59, [x1+0x18] == 8): pass_sun_occlusion_clear 0x80660190, one 1x1x1
+        // (stage 8's tail (pass_scene_pipeline B59, [x1+0x18] == 8): pass_sun_occlusion_clear 0x80660190, one 1x1x1
         // dispatch per item of the sun occlusion object [scene+0xb50] (one item: the s32 capture's one dispatch) with the
         // item's Occlusion storage (16 bytes, ubo_object_bind 0x80660218), which it sets to (1000, 0, 0, 0). Its readers are
-        // M37c (not run) and the CPU (untraced): nothing in the zoo's frame reads it)
+        // pass_scene_dispatch 0x8065fa70 (not run) and the CPU (untraced): nothing in the zoo's frame reads it)
         sun_frame_ = false;
         if (sun_ready_ && !arena.full) {
             const Arena::A occ = arena.alloc(256);
@@ -3044,7 +3047,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
             }
         }
-        // (2: its linear depth chain (M19), then stage 9's SSAO (M20), before the cascades (M22) as in the game's order)
+        // (2: its linear depth chain (pass_linear_depth_grid), then stage 9's SSAO (pass_ssao_chain), before the cascades
+        // (pass_sun_shadow) as in the game's order)
         nld_chain();
         ssao_chain();
         if (shadow) {
@@ -3057,10 +3061,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-            // (4: the mask, shadow_pre_pass_merge's fullscreen triangle onto white with blend MIN into R|G (shadows.md 4):
+            // (4: the mask, shadow_pre_pass_merge's fullscreen triangle onto white with blend MIN into R|G (pass_deferred_lighting +0x7a4):
             // c3 the main view, c4 the environment; c2 + 0x20 the linear depth, + 0x28 the half-size one (the SSAO
             // upsample's depth test), + 0x30 the cascades (compare), + 0x38 SSAO (ssao_[2]; white when the scene's SSAO is
-            // off). With the static depth shadow (shadows.md 6b): variation 51 into R|G|A; + 0x38 the fine map (compare),
+            // off). With the static depth shadow: variation 51 into R|G|A; + 0x38 the fine map (compare),
             // + 0x40 the coarse one, + 0x48 SSAO; c5 (u1.5) the target's size and the fine map's (the s30 kokiri binding))
             barrier(cb, mask_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -3128,7 +3132,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             shadow_frame_ = true;
         }
-        // (M21, the water-volume pass: pass_closest_surface 0x80299510 (water.md 4), recorded where the game records it,
+        // (the water-volume pass: pass_closest_surface 0x80299510, recorded where the game records it,
         // after the linear depth chain and before the colour pass that reads its merge target (and the volume fog))
         water_frame_ = false;
         if (water_prog_[3].vs.object && !arena.full) {
@@ -3400,7 +3404,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const uint32_t lin = (uint32_t)clamp_sampler_;
             const uint32_t casc = shadow_frame_ ? Pool::handle(cascade_id_, (uint32_t)shadow_sampler_) : Pool::handle(neutral_id_[(int)Neutral::Depth1], 0);
             const uint32_t white = Pool::handle(neutral_id_[(int)Neutral::White], lin), black1 = Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin);
-            // (cWaterVolume: water obj+0x198 (the fog dispatch's c0+0x88), the merge target when M21 ran (renderer.h))
+            // (cWaterVolume: water obj+0x198 (the fog dispatch's c0+0x88), the merge target when pass_closest_surface ran (renderer.h))
             const uint32_t water = Pool::handle(water_frame_ ? water_id_[kWaterMerge] : neutral_id_[(int)Neutral::WaterVolume], lin);
             auto vol = [&](int i) { return Pool::handle(fog_vol_id_[i], lin); };
             auto img = [&](int i) { return (uint32_t)fog_vol_id_[i]; };
@@ -3486,7 +3490,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         ri.renderArea = {{0, 0}, {t_.width, t_.height}};
         ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
         if (sky_frame_) {
-            // (M27e2, sky_draw 0x802a5e20 at stage 0xc (pass_scene_pipeline+0x25b8, after pass_depth_buffer and draw_viewport):
+            // (sky_draw 0x802a5e20 at stage 0xc (pass_scene_pipeline+0x25b8, after pass_depth_buffer and draw_viewport):
             // sky_postfx_sky variation 16 into the HDR colour, the depth bound with test and write off (x5 = 0), blend off,
             // back faces culled (the capture's cull 2). Blocks: the view block (ubo_ring_16mb, 0xec bytes) at the vertex
             // stage's c4 and the fragment stage's c3, the atmosphere block at the fragment stage's c4 (the capture's u0.4,
@@ -3667,7 +3671,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-            // (cNLD / cHalfNLD: the prepass's linear depth chain (M19), as the game's composite reads them (s30: #3672, #3578))
+            // (cNLD / cHalfNLD: the prepass's linear depth chain (pass_linear_depth_grid), as the game's composite reads them (s30: #3672, #3578))
             // (the blocks again for the composite and the vfx: c3 the camera block, c4 the environment)
             UniformBlock b3, b4;
             b3.name = "gsys_context", b4.name = "gsys_environment";
@@ -3677,14 +3681,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const uint32_t lin = (uint32_t)clamp_sampler_;
             const uint32_t water = Pool::handle(water_frame_ ? water_id_[kWaterMerge] : neutral_id_[(int)Neutral::WaterVolume], lin);
             auto vol = [&](int i) { return Pool::handle(fog_vol_id_[i], lin); };
-            // (stage 0xc after the deferred lighting, pass_scene_pipeline 0x80662cec..0x80662ee0 (
-            // M27j). The fog object's gates (+0x18 == 1, +0x38 bit 0 clear) hold from f_80dd9ae0 on. pass_fog_prepass_depth
+            // (stage 0xc after the deferred lighting, pass_scene_pipeline 0x80662cec..0x80662ee0).
+            // The fog object's gates (+0x18 == 1, +0x38 bit 0 clear) hold from f_80dd9ae0 on. pass_fog_prepass_depth
             // 0x8028a7f0: " Depth For FogPrePass " cleared to 1.0 (pass_rt_setup, the s32 capture's clear of #3607), then the
             // key draws FogPrePass::OpaWaterDepth / XluWaterDepth (Model program 1541, 82d6442d, and 6393d9f1 in the
             // capture): not drawn (the water materials' program for that key is untraced). pass_skin_shading (skin models,
             // none here) and pass_fog_half_depth (the same water draws at 960) draw nothing the composite reads.
             // pass_reduce_prepass 0x8027a310 is not recorded: f_8027be40 finds no vfx emitter set in group 0x400000 (no
-            // vfx), and with it fog TYPE 3 (P5, pass_fog_type3 0x802a54e0, gated on its target). pass_fog_water 0x8028b110:
+            // vfx), and with it fog TYPE 3 (pass_fog_type3 0x802a54e0, gated on its target). pass_fog_water 0x8028b110:
             // "FogPrePass BeforeWataer" (c0) and "FogPrePass AfterWater" (c1) cleared to the fog object's +0x28, (0, 0, 0, 1)
             // (f_80dd9800); then the vfx (none), the fluid fog f_80295650 (128f711b: not drawn, the fluid object
             // [[[g_84c9e740]+0x1e8]+0xb68] is not made) and the vfx again (none))
@@ -3945,7 +3949,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (the composite, fog_pre_pass TYPE 2: the scene colour copied to fog_src_ (cDstBuffer), then drawn over in place.
             // c3 the camera block with the half-size target at +0x120 (the game's: its pre-pass buffers are 960x540), c4 the
             // environment. Samplers: set A (0-2), cWaterDepth (fog_water_depth_), the water volume mask (Black2D), the
-            // sky's in-scatter (the LUT when W5 ran; else black and env +0x668 is 0), cNLD / cHalfNLD (nld_),
+            // sky's in-scatter (the LUT when pass_sky_lut ran; else black and env +0x668 is 0), cNLD / cHalfNLD (nld_),
             // cFogPrePass = AfterWater (fog_pre_[1]) and cFogPrePassBeforeWater = BeforeWater (fog_pre_[0]) (the s32
             // capture: #3615 and #3616), cDstBuffer (nearest). cSkyInScatter is the sky's LUT when pass_sky_lut ran (pass_vegetation_compute 0x802916f8: view+0xe0))
             barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -4476,7 +4480,7 @@ bool Renderer::read_shadow(int which, PostImage& out, std::string& error) {
     return ok || (error = "read_shadow: the submission failed", false);
 }
 
-/// M21's colour targets (renderer.h kWaterSurfaceDepth .. kWaterMerge) as the last frame left them
+/// pass_closest_surface's colour targets (renderer.h kWaterSurfaceDepth .. kWaterMerge) as the last frame left them
 bool Renderer::read_water(int which, PostImage& out, std::string& error) {
     if (which < 0 || which >= kWaterDepth || !water_t_[which].image) return error = "read_water: no such target", false;
     const Image& im = water_t_[which];

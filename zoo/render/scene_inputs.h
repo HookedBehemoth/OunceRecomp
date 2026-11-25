@@ -85,10 +85,10 @@ public:
     /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
     /// the mask (gsys_shadow_prepass); null: no shadow passes, the mask the neutral white
     virtual const SunShadow* sun_shadow() { return nullptr; }
-    /// The static depth shadow (shadows.h, docs/graphics/shadows.md 6b) when the scene has one (and the sun's shadow): the
+    /// The static depth shadow (shadows.h) when the scene has one (and the sun's shadow): the
     /// renderer draws its maps once and the mask pass takes variation 51 (the map into the mask's A); null: none
     virtual const StaticShadow* static_shadow() { return nullptr; }
-    /// SSAO (shadows.md 4a): the scene's gsys ModelSceneShadowParam `SSAO` struct (EnvSetParam `Shadow`). on: IsEnable
+    /// SSAO (pass_ssao_chain 0x802a0590): the scene's gsys ModelSceneShadowParam `SSAO` struct (EnvSetParam `Shadow`). on: IsEnable
     /// with SsaoType 2 (Alchemy, the ssao_compute_detect chain); off or null, the mask's SSAO input stays white
     struct Ssao {
         bool on = false;
@@ -104,7 +104,7 @@ public:
     /// The agl sky's per-frame inputs: the dims block (c3, sky +0xb18), the main view
     /// set's atmosphere block (c4, set +0x480), sky_draw's view block, sky_analyze's light block (ambient.h) and the
     /// skybin's 256x32x16 RGBA16F part (sky +0x330, the bake's 3D LUT; 4 halves a texel, linear). The renderer then bakes
-    /// the in-scatter LUT (W5), runs sky_analyze into gsys_user1 +0x30..+0x6c and draws the sky (M27e2)
+    /// the in-scatter LUT (pass_sky_lut), runs sky_analyze into gsys_user1 +0x30..+0x6c and draws the sky (sky_draw)
     struct Sky {
         uint8_t dims[0x90] = {}, atmosphere[0xf0] = {}, view[0xec] = {};
         float light[16] = {};
@@ -201,7 +201,7 @@ public:
     /// camera (the captured one with captured_camera) and the sun's travel; shadow_focus the focus distance it took
     bool shadows = false;
     SunShadow shadow;
-    // (env 0x3e0..0x3ec, shadows.md 6a: the Model FS's fades, f0 = the sun mask's fade-out from [0] to [1], f1 = the
+    // (env 0x3e0..0x3ec, scene_env_procedural_update f_80494700: the Model FS's fades, f0 = the sun mask's fade-out from [0] to [1], f1 = the
     // bake's fade-in from [2] to [3] (view distance). The static depth shadow's gate set (GameBancParam
     // IsEnableStaticDepthShadow): ModelSceneEnvParam BakeShadowStartDist, StaticDepthShadowEndDist twice (10, 20);
     // clear: (0, 1e-7) twice, every fragment past both fades. (block_layouts.json: sun_shadow_fade_* / bake_shadow_fade_*)
@@ -211,7 +211,7 @@ public:
     /// (--no-static-shadow leaves it off); only with `shadows`. c3 0x3170 and env 0x3c8 / 0x3cc, 0x3f0..0x404 then hold its words
     bool static_on = false;
     StaticShadow statics;
-    /// The projection shadow B (gsys_projection1, shadows.md 6c): its world -> (u, v, w) rows (projector_tex_rows) and its
+    /// The projection shadow B (gsys_projection1, ubo_projection_tex_write 0x80426710): its world -> (u, v, w) rows (projector_tex_rows) and its
     /// weight (c3 m6.y: the ProjectionShadow entry's Density, clamped); the host binds the texture (systex_handles)
     bool proj_b_on = false;
     float proj_b_world[12] = {}, proj_b_weight = 0;
