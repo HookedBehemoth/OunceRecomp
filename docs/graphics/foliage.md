@@ -491,6 +491,62 @@ the node pool. Fragment: `gsys_context`, `gsys_shape`, `gsys_material`, `gsys_en
   `bee3d34e53bf3e34` model_meshlet_taskmesh_override (6eaef39e69dd118b / 28b6342b2e8b0493),
   CmnTex_Plant_HrlField_FarForest_A, storage 0x1aa660000+0x44600 (meshlets.md path, not this pipeline).
 
+### 8a. The forest (type 9) end to end (Deep RE 8; C from sample_hyrulefield_child's blockdump and the stage IR unless marked)
+
+**cSubgroupsPerType (C, capture).** HF child UboCtx 0x147811100 +0x660.. = 0, 0, 0x86, 0x124, 0x1e5, 0x1f9, 0x30e,
+0x3b0, 0x432, 0x48f: per type 0, 0, 134, 158, 193, 20, 277, 162, 130, 93. Each equals ceil(cells / 32) of the scene's
+placement file of that kind (`tools/dump/flnt.py`'s header word 1): Undergrowth4 6173 -> 193, **Undergrowth8 612 ->
+20**, Moss 8840 -> 277, Turf 5160 -> 162, Stone 4131 -> 130, **Forest 2968 -> 93** (LowTree / Ornament: units / 32).
+Deku's Undergrowth4 (`InsideTheDekuTree.InsideTheDekuTree.Undergrowth4`) has 527 cells -> **17**. So the game counts
+every placement file the scene has, whether or not the zoo draws that kind; the zoo's shortfalls (Deku 17, HF type 5
+20, HF type 9 93) are the files it skips. The writer of the per-type flag / count words (obj338 +0x880 + i·0x130 /
++0x88c + i·0x130 for types 4..9) was not found (`re field 0x88c`: stores in `cull_gpu_object_b_create`, `f_80a31220`
+(resets), `vegetation_res_lists_load` (12394 instructions, not read)); the capture match makes the rule exact for
+these samples.
+
+**The list (C, capture).** UboBindless (the draw-list dispatch's u1, 0x147821e00, 0x180 bytes) holds
+`gUnitGridPlacements[0..5]` at +0x80..+0xd0 = the headers of Undergrowth4, Undergrowth8, Moss, Turf, Stone and
+**Forest (0x17ab2bac0)**, and `gDrawLists[0..9]` at +0xe0..+0x170, the tenth = **0x147a40000, the forest's list**
+(obj338+0xf70, the forest draws' task s1). So `foliage_draw_list_unified` (dispatch 1 of section 7) culls the forest
+cells into list 9 with the other types; there is no forest-specific compute. The forest header is the usual 0x40
+block `{file address 0x17cd00000}`. Zoo: header 5 = the Forest file, list 9, cSubgroupsPerType[9] = 93 (the zoo's
+`gUnitGridPlacements[5] = 0` and `gDrawLists[0..8]` are short by one each).
+
+**The draws (C, blockdump; programs in section 8).** Prepass `8150e8e2866d4df9` and colour (gated material pass)
+`30dcbaf546843b46`, both task + mesh + fragment, indirect on list 9's record. Task stage `d91e4f46becaba90` (one
+binary for all four programs; bfsha `forest` program 0..3 share task sha1 48fcc0eeca8536ad): u3 `gsys_context`, u4
+UboCtx; s0 the forest header, s1 the forest list, s2 0x823c0580 (ProbeReference, light-probes.md). Colour mesh
+`b86297c24c8d8c7a`: u3 context, u4 `gsys_environment` (0x124c94300), u5 UboCtx, u6 the 0x5400 texture-param block;
+s0 the ambient record 0x120681f00+0xc0, s1 ProbeReference, s2 the forest header, s3 FoliageSsboGather (0x147960000,
+not read by this stage's IR). Colour fragment `aee23868f3be9186`: u4 / u5 the forest file's `gsys_shape` /
+`gsys_material` (0x1477e0100 / 0x1477e0600), u6 env, u7 a 0xf0 block, u8 the 0x5400 block; s0 0x124e70000
+(0x980000), s1 0x126588040; textures `Foliage_Forest_Alb` (id 844, 192x384x10 array, NVN 0x48), `_Nrm` (845, 0x4b),
+`_Rgh` (846, 0x49), then the scene's shadow / AO textures. bfsha options (program 0, `gsys_assign_material`): albedo
+texture 0, normal map texture 1 (decoded), roughness texture 2, alpha from albedo .a with alpha test (func 6), SSS and
+transmission on, backface normal modify, fog on, probe fetch in the vertex (mesh) stage (`o_enable_probe_fetch_vertex
+1`).
+
+**The instance decode (C, mesh IR %100..%555).** Per instance: cell word (bytes 0 / 8 / 16 ×32 − 4064) + record bytes
+×0.125 = the position (x, y, z); record word 0 bytes 0..2 = the offsets, byte 3 = b, a direction index: u = 1 − (2b + 1)/256 (%301) and a
+golden-angle spiral, angle b · 3.883221 rad (%310, %391, %400; a spherical-Fibonacci normal, the polar term a
+polynomial in u at %358); the second record word >> 8 & 63 = the forest type, which indexes the 0x5400
+block in 80-byte records (c6 [type · 80] and [type · 80 + 8]); a hash of the position gives a per-instance random
+byte (%374) scaled by record +8 .y. The camera (UboCtx +0x40..+0x48) gives the view vector.
+
+**Lighting inputs (C, mesh IR %4435..%5695).** Per vertex: the sky SH from the ambient record (s0 +0x30 / +0x40 /
++0x50 / +0x60) scaled by env +0x224 · 0.2820948 plus env +0x220 · env +0x50..+0x58, times the probe SH of 8 probes
+fetched through ProbeReference (global loads), blended with normalised weights (%4700 = 1 / Σw). This is the same
+probe ambient as Moss (section 10 item 6, ambient-probe.md); without the probe term (zeros or ones) the forest is lit
+by the unoccluded sky (I: the "too bright" look). The fragment adds the sun and shadows as a Foliage material.
+
+**The zoo's state (I, from `zoo/render/foliage.cpp`):** no forest drawer; `kTypes` = 9 (types 0..8), so type 9 is not
+loaded, counted, listed or drawn. The forest is the canopy layer of the Hyrule Field tree band (I: the Alb array's
+192x384 portrait crowns); the far-forest meshlet Model below is a separate path. That fits "the forest's top missing".
+
+Not read: the colour fragment's IR, the task stage's LOD / cull rules beyond the frustum planes (c4 +0x4c0..), the
+0x5400 block's forest records (writer `vegetation_tex_param_block_pack` 0x80cb3c40, section 5), how many vertices a
+forest instance emits.
+
 The zoo's pass-manifest join already lists these slots by program (docs/graphics/pass-manifest.md: Foliage mesh stages
 put `gsys_environment` at c4, `gsys_user0` at c3..c6 and `gsys_user2` at c5..c8).
 
