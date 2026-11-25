@@ -953,7 +953,7 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
             return error = b, false;
         }
         if (!translate_program(*dev_, pool_, vs, fs, float_targets, *w.out, error)) return error = std::string(w.program) + ": " + error, false;
-        if (std::strcmp(w.program, "water_volume") == 0) {   // (which banks each stage reads: the blocks' locations, water.md 4)
+        if (std::strcmp(w.program, "water_volume") == 0) {   // (which banks each stage reads: the blocks' locations)
             std::string s;
             for (const TranslatedStage* ts : {&w.out->vs, &w.out->fs}) {
                 s += ts == &w.out->vs ? " vs" : "; fs";
@@ -3139,8 +3139,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (the volumes, f_8034cea0's per-view list: one item a model instance with water-volume shapes (the model path,
             // registered by f_808a5120 from f_8050d9f0), its box (item +0xc8, o_water_volume) and surface (+0xd0,
             // o_water_volume_surface) the instance's shapes (I: the setter of +0xc8 / +0xd0 is not traced; the HF drawlog's
-            // index counts match). The view test (the instance's view bits and its sphere against the frustum) is not
-            // made: the zoo draws every instance)
+            // index counts match). STOPGAP(water-view-test): the view test (the instance's view bits and its sphere against the
+            // frustum) is not made; the zoo draws every instance)
             struct Vol {
                 uint32_t inst;
                 std::vector<uint8_t> block;   // (u0.6: the 0x70-byte ubo object)
@@ -3153,8 +3153,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!in.model || in.model->water_draws.empty()) continue;
                 // (the 0x70 bytes f_8034cea0 copies from sp+0x60: rows 0-2 and 3-5 the model's world matrix (3x4 rows; the
                 // shape item's matrix from [item+0xb8]'s vtable +0x78), row 6 (float(idx), 0, 0, 0). idx = item+8, + 0x40 for
-                // a model item (item+0x18 set): item+8 is the item's slot, whose writer is not traced; the zoo numbers the
-                // frame's volumes 0x40 + k (I). The block and its storage entry only need the same index)
+                // a model item (item+0x18 set): item+8 is the item's slot, whose writer is not traced; STOPGAP(water-volume-index): the zoo
+                // numbers the frame's volumes 0x40 + k (I). The block and its storage entry only need the same index)
                 const uint32_t idx = 0x40 + (uint32_t)vols.size();
                 Vol v;
                 v.inst = i;
@@ -3293,7 +3293,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         }
         // (the volume fog's froxel chain before the colour pass, as pass_scene_pipeline runs f_802b22a0 at
         // 0x80661a90 and then publishes the volumes the composite reads (874 / 876 / 878 in the HF capture) as view slots
-        // 11 / 2 / 27 (0x80661ab0..0x80661af0, water.md 6a), which every forward draw then samples (fog_chain_)
+        // 11 / 2 / 27 (0x80661ab0..0x80661af0), which every forward draw then samples (fog_chain_)
         auto record_fog_chain = [&](const std::vector<uint8_t>& scx) -> bool {
             // (noise generator 2, once after load (noise_gen_holder_render on the first pass_vegetation_compute):
             // noise_render_common 0x80653a60 per slice z = 0..63, a 64x64 viewport, blend off, agl's fullscreen triangle.

@@ -464,7 +464,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         if (sh.encoded && !decoded[si].error.empty()) { skip("meshlet geometry not decoded: " + decoded[si].error); continue; }
         if (!sh.encoded && sh.meshes.empty()) { skip("no mesh"); continue; }
         if (!mat.assign) { skip("no shader assign"); continue; }
-        // (water-volume shapes (water.md 2, C by the code and the HF capture): instance setup f_805134c0 reads the options
+        // (water-volume shapes (C by the code and the HF capture): instance setup f_805134c0 reads the options
         // o_water_volume / o_water_volume_surface (f_80512b40; 0x8051445c -> B463) and gives the material entry +4 bits
         // 7 / 8 instead of its pass setup, +0xe |= 0x10 (0x80515654); model_shape_pass_bits_build (0x8051f560) turns them
         // into pass bits 0x40000 / 0x80000 (0x8051ffd4 / 0x8051ffec), which pass_closest_surface (0x80299510) gates on

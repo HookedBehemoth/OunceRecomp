@@ -690,14 +690,15 @@ void sage_capture_camera(float view[12], float proj[16], float eye[3], float nea
 }
 
 Neutral BlankScene::system_texture(const std::string& sampler) {
-    // (the engine's dummies where the captures correct the table:
+    // (the engine's dummies where the captures correct the table. STOPGAP(water-sim): gbuffer_shadow is the water surface
+    // sim's texture (f_803503c0 at 0x803504ac, [scene+0xc58]) while its timer runs; the zoo has no sim, so the dummy.
     // the captures bind Black2D for gbuffer_shadow and sssss, Black2DArray for user2, and the water-volume dummy for
     // gbuffer_albedo (Sage Room))
     if (sampler == "gsys_gbuffer_shadow" || sampler == "gsys_sssss" || sampler == "gsys_user2") return Neutral::BlackOpaque;
     if (sampler == "gsys_gbuffer_albedo") return Neutral::WaterVolume;
     for (const layout::SystemTexture& s : layout::kSystemTextures)
         if (sampler == s.name) return (Neutral)s.neutral;
-    return Neutral::Black;   // (GUESS: a name the table lacks (slots 30, 31: the lightmaps))
+    return Neutral::Black;   // (STOPGAP(lightmap-slots): a name the table lacks (slots 30, 31: the lightmaps))
 }
 
 bool palette_selftest(const Romfs& romfs, std::string& report) {
