@@ -2136,3 +2136,56 @@ No golden was re-recorded. The copy is in work/zoo/goldens_slice32.
 - the water materials' program for the FogPrePass keys;
 - `pass_skin_shading`'s inputs;
 - the exposure param object's file (task 4 of slice 32: not reached).
+
+
+## Slice 33: the sky chain traced (no zoo change)
+
+The task was to replace the captured sky LUT (`load_capture_sky_lut`, slice 20) with the game's own sky passes. The
+chain is now traced end to end ([sky.md](sky.md) "The chain, traced"); two inputs of the LUT pass are not, so the zoo
+is unchanged and the stopgap stays.
+
+**Traced (C, code and the s30 / s32 call chains):**
+- The sky is the agl sky object ("aglsky", `sky_lut_set_construct 80cfc060`), two of them: `[scene+0xc98]` for the
+  main view, `[scene+0xca0]` for the cube capture. Each has per-view sets (`+0x528`, stride 0xb78).
+- **W5**, the in-scatter LUT bake: `pass_vegetation_compute` (hook +0x50) → `sky_bake_on_demand_gate 80291850` →
+  `pass_sky_lut 802a1ab0` for each sky; program `sky_bake_inscatter` (`37178ba0`). Then `exposure_record_pass`
+  (`sky_analyze`) in the same function. Gates and bindings in sky.md and frame-passes.md W5.
+- **The atmosphere block** (set+0x480, 0xf0 bytes): `sky_atmosphere_update 80499fc0` → `sky_atmosphere_block_write
+  8049a0c0`, from `scene_env_procedural_update`. Every word reproduces the Kokiri capture from the formula (eye height
+  116.33, near 0.1, far 25000), including the geometry words 0x40..0x4c sky.md had as unknown. The dims block (sky+0xb18)
+  is `sky_dims_block_write 808462f0`.
+- **The sky draw** (`sky_postfx_sky`, `92d275bc`): `sky_draw 802a5e20` from `pass_scene_pipeline+0x25b8`, at stage
+  0xc after `pass_depth_buffer`, into the HDR colour (s32 #3571, depth test and write off), under the opaque colour pass.
+  This is the old unmapped "rt22" (s30 "rt27"). New row M27e2. The same function draws the sky into the cube face
+  (`f_80279e10`).
+- **Readers of the LUT** (s30 kokiri, image #458): `sky_analyze`, the sky draw, the Model FS job draws (slots c2+0x90 /
+  +0xa8 / +0xc8 by shader), the vfx (c2+0x80, `sysbind_system`'s "SkyInscatter", set by `pass_vegetation_compute` into
+  view+0xe0), the fog composite `1c3387c4` (cSkyInScatter, c2+0x48), the cube capture's `9664d94c`.
+- `sky_analyze` runs on the GPU in the game (one 32x32 dispatch, atomic adds into gsys_user1). The zoo's CPU port
+  (`ambient.cpp`) is the same sum (slice 20, 5e-5); it should become the dispatch once the zoo makes the LUT.
+
+**Corrections to frame-passes.md:**
+- M7e `f_802adf20` is the **fluid simulation** (`pass_fluid_sim`, was `pass_compute_seven`): its object
+  `[scene+0xb68]` is the one `pass_fog_water` passes to `pass_fluid_depth`. It is not sky.
+- M6 `pass_sky_a` / `pass_sky_b` contain no sky object, program or texture; their purpose is open (labels marked `?`).
+- W5's recorder is traced (was U); rt22 `92d275bc` is mapped (M27e2); M27e no longer names `f_802a5e20`.
+
+**Why the zoo is unchanged.** The LUT pass needs the whole atmosphere block. Three of its parameters,
+`static_rayleigh_scattering_coeff` (0x00), `static_mie_scattering_coeff` (0x0c) and `ground_color` (0x60), come from
+neither the palette nor the code: the constructor's defaults (mie 0.004, ground (0.2, 0.2, 0.2, 0)) differ from the
+capture (0.0018, 0), and no per-frame store writes them. An agl parameter file sets them, and which one is not traced.
+Copying the captured values would be a fitted constant. The skybin reader (a SARC member, block-linear) is also not in
+the zoo yet. The sky draw additionally needs `sky_draw`'s view-block formulas, not read.
+
+**Numbers:** none measured; no zoo code changed (slice 32's figures stand). No GPU run, no golden touched.
+
+**Labels:** `sky_draw 802a5e20`, `sky_atmosphere_update 80499fc0`, `sky_atmosphere_block_write 8049a0c0`,
+`sky_dims_block_write 808462f0`, `sky_bake_on_demand_gate 80291850`, `sky_bake_on_demand 83519420` (`?`),
+`pass_fluid_sim 802adf20` (renamed); notes of `pass_sky_lut`, `pass_sky_a` / `_b` and `sky_lut_set_construct` (the
+parameter list's offsets) extended.
+
+**Untraced:**
+- the parameter file of the "aglsky" list (static scattering coefficients, ground colour);
+- the palette names of values 0x3b-0x3e and 0x6b-0x71 (matched by value only);
+- `sky_draw`'s view block (0xec bytes) word by word;
+- `pass_sky_a` / `pass_sky_b`.

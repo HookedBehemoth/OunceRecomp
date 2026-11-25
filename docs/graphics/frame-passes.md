@@ -88,7 +88,7 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | W2 | GPU cull + foliage task lists | hook +0x50 → `f_802910a0` (async list #241) | foliage present | indirect args | k5 `b6122162`, `44511d69`, `4247f1b4` | every frame | C | partial (foliage compute runs; inputs are captured blocks) |
 | W3 | occlusion depth 256x144 + occlusion queries | `job_occlusion_grid_dispatch` (from `pass_opaque`, unless `+0x1a8` bit 0) | | occlusion grid, read back by `f_80365f00` | `d31709d4`, `950563ab` x11, DISP `6ccba775` | every frame | I (list placement) | missing |
 | W4 | 80x45 pair | `f_80292ef0` / `f_8043f6a0` via `f_80291fc0` (s30 call chains) | U | | `02887b95`, `0777e778` x78 (dekutree only) | | C (recorder); condition U | missing |
-| W5 | sky in-scatter bake, sky analyze | U (sky object; `sky_analyze` per ambient-probe.md 1a) | | sky LUT, ambient SH | `37178ba0` x2, `499dbfd0`, `138596a0`, `7984161d` | every frame | I | partial (LUT from the capture, `sky_analyze` on the CPU) |
+| W5 | sky in-scatter LUT bake (x2), sky analyze | `pass_vegetation_compute` (hook +0x50) +0x61c / +0x63c → `sky_bake_on_demand_gate 80291850`, `pass_sky_lut 802a1ab0` for the sky objects `[scene+0xc98]` and `[scene+0xca0]`; then `exposure_record_pass 80291ab0` (+0x6c4) (sky.md "The chain" rows 4, 5) | `[c98]+0xbc0` bit 2 and w25 bit 3 clear; `pass_sky_lut`: bc0 bits 0-2 set, bit 16 clear, bit 5 or 6, the view set's byte +0 == 1 | the skybin 3D LUT (sky+0x330), the dims block (sky+0xb18), the atmosphere block (set+0x480, `sky_atmosphere_block_write 8049a0c0`) → each set's 256x256 RGBA16F; `sky_analyze` adds the sky SH into gsys_user1 +0x30..+0x6c | `37178ba0` x2 (bt `802a1e58` < `802916c0` / `802916e0`), `499dbfd0` (bt `80291768`) (`138596a0` / `7984161d` are `pass_compute_242`'s, section 4) | every frame | C | partial (LUT from the capture, `sky_analyze` on the CPU; blocked: the static scattering coefficients' source and the skybin reader, sky.md) |
 | W6 | env cube capture, one face | `pass_env_cubemap 8025fee0` / `pass_env_cubemap_face 802631a0` (ambient-probe.md 2) | one face a frame | 128² R11G11B10F cube | kokiri k2 128x128 x135, dekutree x115 (s30: `f_80288e50` < `f_80288d10` < `layer_decals_static_shadow`; s28's "none" was wrong) | every frame | C | missing (the cube is black) |
 | W7 | cube prefilter | `pass_cubemap_filter 807d3000` | every ~8th frame | probe cube mips | `1edafd48`, 128 → 1 | on demand | C | missing |
 | **M** | **main 3D list, step kind 4: `pass_opaque_xlu`** | | | | | | | |
@@ -97,13 +97,13 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | M3 | stage 0: depth probes | `pass_depth_probes 802867f0` (`[x21+0xb60]`) → `pass_key_draw` | | probe depth | kokiri 4 x 480x270 key draws (`365b92d2`: section 2's "8 k2 480x270 depth draws") | every frame | C | missing |
 | M4 | stage 0: snapshot | `pass_snapshot`, `f_836ccdf0` (`pass_snapshot_models`) | `54dc` bit 2, `[x21+0x3b68]`, `[x21+0x168]+0x4c0 == 1` | SnapshotColor/Depth | | on demand (photo) | C-code | out |
 | M5 | stage 0: "countup" pass | `f_80278650` (`[x21+0xc58]`) | | | | every frame | U (purpose) | missing |
-| M6 | stage 0: sky pre-render | `f_802b8d70` → `pass_sky_a 802b8eb0` | | 512x512 RGBA16F | rt1 `156c6f1c` x3: the s30 call chain gives `f_8027b1b0` (vfx), not `pass_sky_a`: this row's capture match is wrong (U which) | every frame | C-code | missing |
+| M6 | stage 0: `f_802b8d70` → `pass_sky_a 802b8eb0` (not sky: slice 33 found no sky object, program or texture in it; purpose U) | `f_802b8d70` | | | rt1 `156c6f1c` x3 is `f_8027b1b0` (vfx), not this (s30) | | C-code | missing (purpose U) |
 | M7 | stage 0: compute list #239 | `frame_compute_list_begin`, waits bd8 / c20 / c68 | | | | every frame | C | |
 | M7a | — vfx compute (2) | `gsys_vfx_compute 80664210` | `54de & 3 == 3` and `54dc` bit 2 | | | | C-code | out |
 | M7b | — mip chain compute | `pass_mip_chain_compute` (s30 call chain; not `f_80067160`) | | 32x32 | `27e4d197`, `48590e0b` x5, `2872d992` | every frame | C | missing |
 | M7c | — env cube analyze, probe interpolation | `pass_env_cube_compute 80295060` | | gsys_user1 +0x80, ProbeReference | `ab7699ee` 4x4x6, `4b03b304` 8x1x1 | every frame | C | partial (baked probes on the CPU as gsys_user5; cube analyze reads a black cube) |
 | M7d | — GPU cull (main view) | `cull_gpu_dispatch` (`[x21+0xc80]`) | | | `4b03b304` (s30) | every frame | C | missing |
-| M7e | — sky / atmosphere compute | `f_802adf20` | `[x21+0xb68]+0x30` and its flags bit 3 | | s30: 7 dispatches `6f2a263d`, `0f3a461a`, `45ab4d73`, `a95d2355`, `14058c1a`, `9273a012`, `35de103a` (`755a777a`, `27426cb3`, `c0303679` are vfx compute at `pass_scene_pipeline+0xea0`, not this) | every frame | C | missing |
+| M7e | — fluid simulation (not sky, slice 33) | `pass_fluid_sim 802adf20` | the fluid object `[x21+0xb68]` (`pass_fluid_depth`'s x0): `+0x30 == 1` and `+8` bit 3 (cleared) | 512x512 RGBA16F / RG16F grids | s30: 7 dispatches `6f2a263d`, `0f3a461a`, `45ab4d73`, `a95d2355`, `14058c1a`, `9273a012`, `35de103a` (`755a777a`, `27426cb3`, `c0303679` are vfx compute at `pass_scene_pipeline+0xea0`, not this) | every frame | C | missing |
 | M7f | — vfx compute (1), `f_8007dcb0` | `gsys_vfx_compute` | | | | | C-code | out |
 | M8 | sun shadow, mode 0 | `pass_sun_shadow 80668fc0`, keys 1-4 | `[x21+0x168]+0x1e98` bit 0 clear and `+0x1eb8 == 0` | cascades | | | C-code | (see M17) |
 | M9 | reflection path | `f_8360b600` (`pass_reflection`), keys 5, 7-0xc, 0x10-0x12, `f_8360a1b0`, `f_836c3670` | `[x21+0x30f8] != 0` (branch at B28) | reflection_color/depth/blur, GBuffer | | | C-code (off in both captures) | missing |
@@ -129,7 +129,8 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 | M27b | — exposure sums, light visibility (#245) | `exposure_pass_sum_c` (`80661e74`), `_b` (`80661ef4`), `_a` (`80662098`), `light_visibility_pass 80658660` (`80662124`) | | buffers C, B, A (0x1010 bytes: a 16-byte header of atomic sums, 256 16-byte records), the lights' counters | `aba5e6af`, `435a0138`, `59207944`, `6214a97b`, each 1x1x1 of 16x16 (s30 call chains; blocks-sky-exposure.md "The exposure measurement") | every frame | C | missing (the zoo sets EV' = EV and the record's tint to 2^-EV; the inputs that block the passes are listed there) |
 | M27c | — shadow prepass light buffer | `f_8065dca0` (`pass_shadow_prepass_light`) | `[x21+0xe37]` bit 3 | shadow_prepass_light_buffer(_temp, _half) | | every frame | C | missing |
 | M27d | — local light shadows: static, updatable, dynamic | `f_80663ac0` → `pass_local_shadow_static`, `pass_local_shadow_updatable 80663f00`, `pass_local_shadow 80255be0` | `[ba8]+0xc0d` bit 7 for the last | 256² depth atlas + 1920 mask box | s28 rt12-19 256x256 model draws / `a3823aaf` x4; none in kokiri (no local lights) | every frame | C | missing |
-| M27e | — depth reprojection, `f_802a5e20` | `pass_depth_buffer 8065c660`, `[x21+0xc98]` | | | | | C-code | missing |
+| M27e | — depth reprojection | `pass_depth_buffer 8065c660` | | | | | C-code | missing |
+| M27e2 | — **the sky draw** (`sky_postfx_sky`) | `sky_draw 802a5e20` (`pass_scene_pipeline+0x25b8`, after `draw_viewport`; sky.md "The chain" row 6) | `[[x21+0xc98]+0xbc0]` bits 2 and 5; in `sky_draw` bc0 & 0x1ffff & 0xffff0007 == 7 and the set's bytes +0, +1 == 1 | the set's LUT (W5), the skybin parts, the atmosphere block, a 0xec-byte view block → the HDR colour (s32 #3571; depth bound, test / write off), under the opaque colour (M31) | `92d275bc` (bt `802a653c` < `806628dc`; s30 "rt27", the old unmapped rt22) | every frame | C | missing (the view block's formulas are not read) |
 | M27f | — wet mask | `pass_wet_mask` | `[x21+0xb80]+0x18 == 1` and `+0x38` bit 0 clear | | | | C-code | missing |
 | M27g | — sun shadow mask (shadow_pre_pass_merge) | `pass_deferred_lighting` (+0x7a4 draw, s30 call chain) | | 1920 RGBA8 | rt23 `dba8de00`, FS `ce62c81d` | every frame | C | in (variation 51 / 48) |
 | M27h | — deferred lighting | `pass_deferred_lighting 8066bec0` (`[x21+0xc30]`) | `[x27+0xd08]+0x248` and `0x80662a90-0x80662b00` | lit buffers | rt28 `1a291c2d`, `baa8a431` (13 tex), rt29 `f049ae0c` (14 tex) (I) | every frame | I | missing (the zoo lights in the forward colour pass) |
@@ -205,7 +206,7 @@ The 3D list order (`pass_opaque_xlu` main path, `x21` the pipeline, `x19` the vi
 
 **Unmapped capture groups** (in the capture, no traced recorder):
 - worker list: rt1/rt2 80x45 `02887b95`, `0777e778` x78 (dekutree); `138596a0`; `7984161d` 504x1x1.
-- main list: rt22 `92d275bc` (sky_postfx_sky: the recorder is U), rt24-26 960x540, rt27, rt31-33 480x270, rt55
+- main list: rt24-26 960x540, rt31-33 480x270, rt55
   `65ecafe5`; the 64x64 / 64x16 compute set in #239 (assigned to M7d by order only).
 - (settled in 2.1: the 480x270 depth draws are M3's depth probes; the DOF, depth analysis and fog TYPE 3 recorders
   are P4 / P5.) The tonemap's recorder (P13) is still U.
@@ -240,10 +241,10 @@ key .. draws .. rt ..` line (`renderer/vk_pass.cpp pass_call`). The index comes 
 
 Key 0x13 is never called. Main 3D list order seen (both scenes; recorders from the call chains): depth probes (M3),
 `f_8027b1b0` 512² (M6), vfx compute, `pass_mip_chain_compute` (M7b), `pass_env_cube_compute` (M7c),
-`cull_gpu_dispatch` (M7d), `f_802adf20` (M7e), vfx compute, `pass_compute_12x1`, `job_occlusion_grid_dispatch`, keys
+`cull_gpu_dispatch` (M7d), `pass_fluid_sim` (M7e), vfx compute, `pass_compute_12x1`, `job_occlusion_grid_dispatch`, keys
 5 and 6, `f_80660190` (stage 8), the NLD chain and grid gather (M19), `pass_ssao_chain` (M20), `pass_closest_surface`
 (M21, kokiri), the cascades, froxel fog, exposure sums, light visibility, `pass_local_shadow` (kokiri 1024² x18 and a
-1920 draw; dekutree 4 x 256²), `f_802a5e20`, `pass_wet_mask`, `pass_deferred_lighting` (the mask merge at +0x7a4),
+1920 draw; dekutree 4 x 256²), `sky_draw` (M27e2; slice 33), `pass_wet_mask`, `pass_deferred_lighting` (the mask merge at +0x7a4),
 fog prepass depth, skin shading, fog half depth, fog water, `f_802a81e0` (VRS 120x68), keys 0x15, 0x14, 0x16, 0x17,
 `pass_scene_dispatch`, the fog composite `f_802a7380`, the 480x270 occlusion draws (`f_802ab030`, `f_80684b20`), then
 step 5 (`pass_half_color`, 0x19, 0x1a, `pass_half_color`, 0x1d), step 7, step 9 (`pass_copy_aa` < `pass_smaa` <
@@ -254,11 +255,12 @@ step 5 (`pass_half_color`, 0x19, 0x1a, `pass_half_color`, 0x1d), step 7, step 9 
 | # | pass | depends on | size |
 |---|---|---|---|
 | W3 / M15 | occlusion depth, grid, queries | prepass depth | M |
-| W5 / M6 | sky pre-render and in-scatter bake (replace the captured LUT) | sky params | M |
+| W5 | sky in-scatter LUT bake, `sky_analyze` on the GPU (replace the captured LUT) | the skybin reader, the static scattering coefficients' source (U, sky.md) | M |
+| M27e2 | the sky draw into the HDR colour | W5, the view block (`sky_draw`, formulas not read) | M |
 | W6, W7 | env cube capture and prefilter | the colour pass at 128², sky | M |
 | M7b | interaction / water wave sim | | M |
 | M7c | env cube analyze on the GPU, probe interpolation | W6 | S |
-| M7e | sky / atmosphere compute | sky | M |
+| M7e | fluid simulation | the fluid object (none in the samples) | M |
 | M14 | soft-edge depth, ZPrePass/Blend | prepass | S |
 | M37c | sun occlusion dispatch (M18 is in) | cParameters' writer (U); its reader is on the CPU (U) | S |
 | M21 | closest surface | M19 | S |
@@ -285,6 +287,9 @@ step 5 (`pass_half_color`, 0x19, 0x1a, `pass_half_color`, 0x1d), step 7, step 9 
 
 - The layer step order and which agl::lyr layer is which (data at init; engine-layers.md 6.2 gives the probe).
 - The tonemap's recorder inside `layer_post_effects` (P13). The 512² draw M6 matched by order (`f_8027b1b0`, vfx).
+- The sky (slice 33, sky.md): the agl parameter file that sets `static_rayleigh_scattering_coeff`,
+  `static_mie_scattering_coeff` and `ground_color`; the palette names of values 0x3b-0x3e and 0x6b-0x71 (by value only);
+  `sky_draw`'s view-block formulas; `pass_sky_a` / `pass_sky_b` (M6), whose purpose is open.
 - The writer of the SSAO Detect block (`ssao_compute_detect` u0, the object `[x21+0xc28]` itself, bound by
   `pass_ssao_chain`): its values are `gsys/ModelSceneShadowParam` `SSAO` fields (shadows.md 4a), the packing function U.
 - The condition of the closest-surface pass (M21: kokiri only).
@@ -293,5 +298,6 @@ step 5 (`pass_half_color`, 0x19, 0x1a, `pass_half_color`, 0x1d), step 7, step 9 
 - The exposure param struct `[[exposure+0x390]+0x150]` (the sum passes' sample window and depth range, the average lengths +0x98 / +0x7c / +0x5c), the writer of exposure +0x310, the palette names of colour 0x52 and of `f_803e57d0` index 0x23; the CPU reader of the sun occlusion word (slice 31); the writer of the sun occlusion item's cParameters (+0x90 ubo object), slice 32.
 - The program the water materials take for the FogPrePass::OpaWaterDepth / XluWaterDepth keys (`[fog view+0x600]`; s32: Model program 1541, `82d6442d`, and `6393d9f1`), and `pass_skin_shading`'s inputs (slice 32).
 - The writer of AglDepthBufferExView +0x300 (32, 18).
-- The worker list's 80x45 pair's condition; rt22-27, rt31-33, rt55 of the main list. (`138596a0` / `7984161d`:
+- The worker list's 80x45 pair's condition; rt24-26, rt31-33, rt55 of the main list (rt22 / rt27 is the sky draw,
+  M27e2). (`138596a0` / `7984161d`:
   `f_80295f30` < `pass_compute_242` < `layer_decals_static_shadow`, s30.)
