@@ -136,9 +136,11 @@ that `env_palette_value_get` 0x80478a60 returns, matched to `env_palette_fields`
   override).
 - **wm+0xcf8 bit 0** (zero the scatter density and the adhoc alpha): no writer found. `re field 0xcf8` shows only
   `scene_env_wm_update`'s RMWs of bits 9, 10 and 16..19.
-  - The zoo's "VolumeFogDisableScatterFog → 0" is therefore not the code's rule (G).
-  - Deku's 0 density is explained either by this bit or by its palette's SfParam_density = 0. Check the palette
-    (recipe R1).
+  - Correction (deep RE 5): the zoo's "VolumeFogDisableScatterFog → 0" **is** the code's rule. It is the env 0x668
+    clear after the copy (`scene_env_procedural_update` 0x804987b4..0x804987c0 → `str wzr, [x28, #0x478]` at
+    0x80498b70 when the fog byte +0x1275 is 1), and +0x1275 is set from the flag getter's index 0x11 in
+    `scene_env_wm_apply` (stored with +0x1274..+0x1277 by one `str w8, [x27, #0x1274]` at 0x803db968). See the
+    "Implemented" note above. The earlier "(G)" here was wrong.
 
 **Interpolation over time of day:** `scene_env_value_get` blends the active palettes by +0x28c (palette-chain.md). The
 palettes are `Pack/EnvPalette.pack` → `WorldMgr/ResEnvPalette/<name>`, with `$parent` fallback through the field visitor
@@ -213,11 +215,16 @@ slots at fog view +0x580 and +0x5d0 (0x8028b2b4.. and the memcpy to +0x610 at 0x
 | InsideTheDekuTree Dynamic | `EftLoc_DekunoKiSama_HoleFx_00`..`_05` | 0 / 6, 4, 2, 5, 3 (01..05) / 0 |
 | LostWood Child Dynamic | `EftLoc_LostForest_DryIceHint_00` / `_01` | 0 / 4 / 0; 0 / 0 / 2 |
 
-**Checked against the samples' drawlogs** (kind 3, lr 0x8007b0c8, 960x540, present 1500; C for the draws, I for the
-rt → method mapping, which follows the GPU order):
+**Checked against the samples' drawlogs** (kind 3, lr 0x8007b0c8, 960x540, present 1500; C for the draws). The
+hyrulefield_child rt → method mapping below replaces the earlier GPU-order inference (which read rt 41 as method 5); it
+is vfx.md §8's, made by matching every draw's code keys and c14 / record blocks to the effect files (I by that match):
 - **hyrulefield_child.**
-  - rt 41: 3 draws (`Smoke_Fog_00_Fia`), method 5.
-  - rt 44: 36 draws (`Noise_Cloud_02_Fi` + `Smoke_Fog_00_Fia`), method 3.
+  - rt 41: 3 draws, the ReducePrePass, DrawPass 22: the static `Env_Fog_00/01/02` (`Single_Smoke`).
+  - rt 42: 164 draws, the pair, method 5 (DrawPass 5; HyruleLakeArea, DeathMountain, Kokiri, ZoraArea, the static
+    clouds; 113 not identified).
+  - rt 44: 36 draws, the pair, method 3 (DrawPass 3; HyruleCastle, HrlField_Desert, ZoraArea SubPrt, KokiriEntrance).
+  - So in Hyrule Field the ReducePrePass **does** draw (the DrawPass 22 emitters come from the static banc, which the
+    per-file table above does not list for HF).
   - No fluid fog.
 - **kokiri_day.**
   - rt 40: 6 draws (`Glow_Sphere_00_Fi`, `Smoke_DryIce_00_Fca`): the ReducePrePass.
@@ -268,10 +275,9 @@ The parameter values are not traced (U). The sim, the cUBO and the depth draw ar
 ## 7. Volume fog inputs that the zoo still stands in for
 
 Still untraced:
-- The noise `#582` generator.
-- The SceneContext (fog +0x11c8) writer and its clock.
-- `cGlobalFogParams`.
 - The probe data behind ProbeReference (post-chain.md 3a "Open"; light-probes.md).
+
+The noise, the SceneContext writer and its clock, and `cGlobalFogParams` are traced in 7b (deep RE 5).
 
 The env words 0x5f0..0x60c come from the same item (`scene_env_procedural_update` writes env 0x5f0..0x60c directly,
 blocks-environment.md). The zoo's values match the captures.
@@ -297,13 +303,67 @@ blocks-environment.md). The zoo's values match the captures.
 - **The 882 binder `f_80297a60`.**
   - HeightMap = view slot 26 (user2).
   - SceneContext is bound at 0x80297cdc.
-  - The noise volume comes from `[scene+0xbd0]` (I).
-  - The capture's noise is id850, 64³ R8, "written A". Its producer is not found.
-- **Still open:** the SceneContext writer (fog +0x11c8, the "frame"/"noise" words of post-chain.md's table), the
-  noise producer, and `cGlobalFogParams`.
+  - The noise volume: see 7b (C now).
 
-Recipe for the open part: find the stores into the SceneContext ubo's mapped copy. Search for the `ubo_object` write
-call whose object is `fog+0x11c8`, starting at `f_802b22a0` and its callees.
+### 7b. Traced in deep RE 5 (C unless marked)
+
+- **View `+0x8a8`'s base is fog `+0x1b0`** (the second B10G11R11 pair, `+0x1b0/+0x270`). `add x28, x19, #0x1b0`
+  (0x802b35dc) → `str x28, [sp, #0x10]` (0x802b3c74) → `ldr x26, [sp, #0x10]` (0x802b50d8) → the set select
+  `umaddl x9, w8, #0xc0, x26` (0x802b5764) → `str x8, [x19, #0x8a8]` (0x802b5778). No other store to sp+0x10 and no
+  other write of x28 lies between (asm scan 0x802b35dc..0x802b50d8). So the three published volumes are
+  `+0x7b0` ← `+0x30` pair, `+0x8a8` ← `+0x1b0` pair, `+0x9a0` ← `+0x330` pair, each the non-current set.
+- **The noise (#582 / id850) is noise generator 2.** `texdata_noise_generators` 0x809eb4a0 stores generator 0
+  (caustics, 512x512x64) at `[holder+0x10]+0`, generator 1 (cellular, 64³) at `+0x1e0` (0x809eb5dc), generator 2
+  (gradient "flow fBm", 64³, frequency (2, 2, 2), type +0x288 = 2) at `+0x3c0` (0x809eb680). The 882 binder loads
+  `[[[scene+0xbd0]+0x10]+0x3c0]` when the count `+8` > 2 (0x80297c14..0x80297c2c) and binds its view `+0x160`
+  (sampler `+0x1ea`) at texture name slot 12 (`[prog+0x70]+0xc0`, 0x80297c3c..0x80297c74). This settles
+  post-chain.md 3a's "gen 2 by creation order" (C). The view system slot 12 (`view_system_slots_env_write`
+  0x80350460..0x8035047c) is generator **0**'s view `+0xf8` (the caustics volume), not the fog noise.
+  - Next to it, 882's texture slot 13 is `[scene+0xc60]`'s view `+0x200` (0x80297c80..0x80297cc0); the object at
+    scene+0xc60 is not identified (U).
+- **The SceneContext writer is `volume_fog_update` 0x80491580** (from `scene_env_procedural_update` +0xb8). It fills
+  a CPU copy at `[fog+0x1250]` (0x39e0 bytes) and copies it into the SceneContext ubo's current copy (the copy
+  nibble flipped at 0x80492178, `memcpy(…, [fog+0x1250], 0x39e0)` at 0x80492228, flushed at 0x80492280..). Every
+  word of post-chain.md 3a's table, with its source (S = the CPU copy, a2 = the view, `[a2+0x18]` its camera):
+
+  | S | written at | source |
+  |---|---|---|
+  | +0x00..+0x2f, +0x30 | 0x80491a44..0x80491a58 | `[a2+0x18]+0x00..+0x2f` (view matrix rows), the constant row `g_83e40770/78` |
+  | +0x40..+0x7f | 0x80491a64..0x80491a84 | `[a2+0x18]+0x1a8..+0x1e7` (projection) |
+  | +0x80..+0xbf | 0x80491a8c..0x80491a9c | `[a2+0x18]+0x30..+0x5f` (inverse view rows), the constant row |
+  | +0xc0 | 0x80491aa0 | `math_mtx44_inverse([a2+0x18]+0x1a8)` |
+  | +0x100..+0x17f | 0x80491ab8..0x80491b00 | last frame's S+0x00..+0x7f, kept at fog `+0x10e8..+0x1167` (refreshed 0x80491b34..0x80491b7c) |
+  | +0x180 | 0x80491e70 | `max(fog+0x1258, g_83e60aac)` (fog +0x1258 from `scene_env_wm_apply` 0x803db970) |
+  | +0x184 | 0x80491e7c | fog `+0x125c` (wm_apply 0x803db920) |
+  | +0x188 | 0x80491e74 | **the clock** fog `+0xc88`: `+= [per-core g_84eb4b20 rec]+8` (the frame dt) each frame while `[a1+0x3b40] > 0` (0x804919d0..0x804919d4) |
+  | +0x18c | 0x80491e78 | fog `+0x11a8`: fog `+0x126c` when byte `+0x1268 == 1` (0x80491b78); else unchanged when `[scene+0xb28]` is 0 (0x80491b98); else k = the number of the 28 words `[[scene+0xb28]+0x18]+0x6f54+0x10·i` below fog `+0x1264`, and k·`g_83e613d4` ≤ fog `+0x1260` ? max(v − r, 0.5) : min(v + r, 1), v the old value, r = fog `+0x11a4` × dt (0x80491bac..0x80491e34) |
+  | +0x190..+0x198 | 0x80491ec0..0x80491ec8 | (fog `+0x1278/+0x127c/+0x1280` when byte `+0x1277`, else `[scene+0x9a8]+0x128/+0x12c/+0x130`) × `[scene+0x9a8]+0x178` |
+  | +0x19c | 0x80491e88 | fog `+0x1288` |
+  | +0x1a0..+0x1a8 | 0x80491f30..0x80491f38 | normalize(`[scene+0x9a8]+0x198..+0x1a0`), 0 below `g_83e604ac` |
+  | +0x1ac | 0x80491f3c | fog `+0x11ac` = **last frame's** S+0x18c (0x80491f44), not 1 / z power |
+  | +0x1b0..+0x1bc | 0x80491f4c..0x80491f68 | fog `+0x128c` (8 bytes), `+0x1294`, `+0x1298` (wm_apply 0x803db93c..0x803db948) |
+  | +0x1c0 | 0x804918ec | the area fog count fog `+0x10c8` (not a light count) |
+  | +0x1c4 | 0x80492080 | the frame counter fog `+0xc8c` (`+= 1` at 0x804915e8) |
+  | +0x1c8 | 0x804920e0 | history on: (fog `+0x1c` < 1 and none of [S+0x200 changed (0x80491f74..0x80491fd8), `g_84eb7648+0x490` bit 1, the camera moved > 5 between last and this frame's inverse views (0x80492098)] ? the previous fog `+0x19` byte (1 when fog `+0x18` is 0; 0x804918f4..0x80491908) : 0) & (fog `+0x24` >> 1) |
+  | +0x1cc | 0x80492110 | 0 |
+  | +0x1f0..+0x1f8 | 0x8049204c..0x80492060 | **the wind**: fog `+0x1198..+0x11a0` `+= dt·[g_84c9e870]+0x46c · ([g_84c9e870]+0x478, +0x47c, +0x480)` (0x804919ec..0x80491a1c) |
+  | +0x1fc | 0x80492064 | the exposure ratio: m = exp2(`[scene+0xda8]`)·s14 (s14's source U), kept at fog `+0x11c4`; 1, or when m and the last m both exceed 10, exp2(last EV − EV)·m / last m (0x80491ff0..0x80492038) |
+  | +0x200..+0x208 | 0x8049206c..0x8049207c | fog `+0x1180` (when `[[g_84ca2e00]+0x20] == 1`) or `+0x118c` (0x80491f78..0x80491f98); +0x20c = 0 |
+  | +0x210..+0x3af | 0x80492114 | `f_803b1910(fog+0xc90)`: the **global fog record** (below) |
+  | +0x3b0..+0x5df | 0x80492128..0x80492168 | `f_803b1a20` of fog `+0xe30/+0xea4/+0xf18/+0xf8c/+0x1000` (5 water fog param sets) |
+  | +0x5e0 + i·0x1a0 | 0x804918c8 | `f_803b1910` of the area fog volumes, sorted by (+0x60, +0x1c, +0xc, +0x2c) (0x80491794..0x804918b0) |
+
+- **`f_803b1910` (one 0x1a0 fog record from a param set P).** +0 = byte P+0x70 | P+0x71 << 1 | P+0x72 << 2
+  (0x803b1930); +4 = P+0x64; +0x10..+0x6f = P+0x00..+0x5f (two 3x4 matrices); +0x70 = `powf(P+0x60, g_83e60564)`,
+  +0x74 = P+0x68, +0x78 = P+0xb4, +0x7c = P+0x6c; +0x80..+0xbf = the noise rows from P+0x74..+0xb0 only when bit 0 or
+  bit 1 (0x803b1998); +0xc0 = `f_803b1a20(P+0xb8)` (Fog1), +0x130 = `f_803b1a20(P+0x12c)` (Fog2).
+- **`cGlobalFogParams` (S+0x210) = the global record's +0.** P = fog `+0xc90`, filled in `scene_env_wm_apply` from a
+  local struct (sp+0x10): +0xc90..+0xcf4 by the stores at 0x803db8e4..0x803db90c, +0xcf8..+0xe2f by
+  `memcpy(fog+0xcf8, sp+0x78, 0x138)` (0x803db910). So bit 0 = sp+0x80 = the byte `+0x171` of the world param
+  resource `[[wm+0x30]+0x150]` (after its `$parent` walk, 0x803db53c..0x803db554); bits 1 and 2 (sp+0x81/0x82) are
+  zeroed at 0x803db3f8..0x803db3fc and not written again there. The field name of +0x171 is U. Sage's 1 = bit 0.
+  The Fog1 / Fog2 sets are sp+0xc8 / sp+0x13c, whose first bytes are the palette flags 0x18 / 0x19
+  (`env_palette_flag_get`, 0x803db7cc / 0x803db824) and, when set, `f_803da300(…, 0 / 1)` fills them.
 
 ## 8. Gap → recipe (fog)
 
@@ -314,7 +374,7 @@ call whose object is `fog+0x11c8`, starting at `f_802b22a0` and its callees.
 | R3 FogPrePass pair (HF haze and clouds, Kokiri MidFog, Lost Woods dry ice) | needs vfx | draw the scene's `EftLoc_*` emitters with DrawPass 5 then 3 into both pair targets after the (0, 0, 0, 1) clear (section 4). Without the vfx simulation, a stopgap is the captured pair textures (capture question F1). |
 | R4 fluid fog (Deku / Kokiri ground fog) | ready except the area values | fluid.md: the object and textures (1-2), the area records (3), the cUBO (4), `pass_fluid_sim` (5), `pass_fluid_depth` (6), then `pass_fluid_fog` (section 5). The area parameter values are U (read them from a capture's cUBO). Stopgap: the captured pair (F1). |
 | R5 ReducePrePass + TYPE 3 | needs vfx | DrawPass 22 / 21 emitters into fog view +0x310, then `pass_fog_type3` |
-| R6 volume fog stand-ins | partly ready | section 7a: bind the fog's previous-set volumes to slots 11/2/27/28 for every forward draw; SceneContext writer and the noise producer still open |
+| R6 volume fog stand-ins | **ready** except the noise contents and ProbeReference | 7a/7b: bind the previous-set volumes (`+0x30`, `+0x1b0`, `+0x330` pairs) to slots 11/2/27/28 for every forward draw; build SceneContext word by word from 7b's table (clock = Σ dt, wind = Σ dt·speed·dir, history bit, global record from fog +0xc90); the noise is generator 2 (gradient flow fBm 64³, freq 2): the agl generator's shader output is still not reproduced, so keep the captured texture (or texdump id850) as the stopgap |
 
 ## 9. Capture questions (verification only)
 

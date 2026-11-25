@@ -240,11 +240,72 @@ those slots for the whole view, and every draw in Hyrule Field reads ids 874/876
      not read.
 
   `pass_mip_chain_compute` records the sim's compute dispatches: 7 in HF (D).
-- **Disturbances.** `f_80278650` draws the vfx group 0x10000 ("countup") into the 256x256 target.
-- Open: the 7 dispatches' programs and their order, from `pass_mip_chain_compute`'s listing.
+  5. Correction (deep RE 5, `re dec` + asm 0x80067180..0x8006718c): the timer path does not stop there. With a timer
+     ≥ 0 it stores timer − dt (dt = `[per-core g_84eb4b20 record]+8`, 0x800671c8) and tail-calls
+     `pass_mip_chain_compute` (`b 0x800672e0` at 0x8006718c) on that path too. Only "timer < 0" skips the sim (and
+     sets bit 0, the reset request). So the sim runs every frame for 3 s after the last disturbance.
+- **Disturbances.** `water_surface_vfx_draw` 0x80278650 (`pass_scene_pipeline` 0x80660b14, before both gate calls
+  0x80660fec / 0x80663360): skipped with `+8` bit 4; when the vfx system's `+0x13ee` bit 0 is set and group 0x10000
+  ("countup") has emitters (`vfx_group_has_emitters` in group 0 or `f_8007f690`'s, 0x802786c8 / 0x802786e8), it sets
+  `+8` bit 8 (0x100, one of the gate's 0x1c0 bits) and draws them (`draw_method_dispatch` 0x80278cec) into the record's
+  velocity pair **current** texture (`+8 + [+0x208]·0xc0`, 0x8027882c), 256x256; otherwise it clears bit 8
+  (0x802786f4). The setter of the gate's `+8` bit 3 (the per-frame request) and of bits 6/7 is not traced.
+
+### 6c. The sim object and its compute chain (C, deep RE 5)
+
+**Set-up `f_809e58d0`** (`texdata_model_procedural` 0x80ddb5b4, right after the ctor). The program is the
+AglShader program named "water_surface_simulation" (`shader_program_find_by_name` 0x809e5914 → `+0x10`). Per view
+(count `+0x20`, records `+0x28`, stride 0x8b8):
+
+| Record | What | Made at |
+|---|---|---|
+| `+0x8` / `+0xc8` (select `+0x208`) | "velocity" pair: RG16F 256x256 (agl 0x19) | 0x809e5994 / 0x809e59fc |
+| `+0x218` / `+0x2d8` (select `+0x418`) | "height" pair: R16F 256x256 (agl 9) | 0x809e59c0 / 0x809e5a38 |
+| `+0x428` | the output: RGBA16F 256x256 (agl 0x2c); its view `+0x718` is view slot 13 (6a) = **id872** | 0x809e5a74, view 0x809e5ba4 |
+| `+0x528` / `+0x620` | sampler views of the current velocity / height texture | 0x809e5b0c / 0x809e5b50 |
+| `+0x810` | cUBO: one raw member of 0x80 bytes, 2 copies | 0x809e5aac..0x809e5ad4 |
+
+On the object: `+0x38` and `+0x100` are two ubo objects of {type 9 × 1, type 8 × 0x100} (cConstantVelocityUBO and
+cRippleUBO, 0x1040 bytes bound), each with a 0x1e00-byte list of 128 × 0x3c records (`+0xe8`, `+0x1b0`); `+0x1e8` is
+a parameter resource found by name (0x809e5d64..0x809e5dd4; its type is U).
+
+**Name slots** (`f_80b69ea0`, called from the AglShader registration `f_80b696d0`): ubo 0 cUBO, 1
+cConstantVelocityUBO, 2 cRippleUBO; tex 0 cVelocity, 1 cHeight, 2 cHeightMap; img 0 Velocity, 1 Height, 2
+OutImage1, 3 OutImage2. (Images are `[var+0x80]` + slot·0x10, `f_80b6ad10`.)
+
+**`pass_mip_chain_compute` 0x800672e0** (x21 = the sim, x23 = the view's record `[+0x28] + view·0x8b8`, view =
+`[a2+8]` byte when below the count, else 0):
+1. **Reset** when `+8` bit 0 (0x800674c0): the holder's separate entry `[[sim+0x10]+8]+0x10`; img 2 OutImage1 = the
+   velocity current texture, img 3 OutImage2 = the height current texture (0x8006a3e8..0x8006a468); one 32x32x1
+   dispatch (0x8006a4ac); clears bit 0 (0x8006a4d8).
+2. **Substeps** n = `[res+0x4c]` (int) × (int)`[per-core g_84c9e890 record]+0` (0x800675f4..0x8006760c); res =
+   `[[sim+0x1e8]+0x150]` after its `$parent`-style walk (0x800675c0..0x800675f0). For i = 0..n−1 (0x80067660..
+   0x8006769c): variation index 1 for i = 0, else 0 (with `+8` bit 2: 3, else 2), i.e. TYPE 2 then TYPE 1. Each:
+   - ubo 0 = record `+0x810` (0x800677f0), ubo 1 = sim `+0x38` (0x80067994), ubo 2 = sim `+0x100` (0x80067b34);
+   - tex 0 cVelocity = view `+0x528` (0x80067c34), tex 1 cHeight = view `+0x620` (0x80067d34), tex 2 cHeightMap =
+     ctx `+0xf0` (`[sp+0x40]` = a2, 0x80067dc0..0x80067e44);
+   - img 2 OutImage1 = the velocity **other** texture, img 3 OutImage2 = the height other (0x800680b8 /
+     0x800682a8), img 0 Velocity = velocity current (0x80068488), img 1 Height = height current (0x80068684);
+   - dispatch 32x32x1 (0x800686a4), two barriers (0x800686d0 / 0x800686fc), then both selects flip
+     (0x80068700..0x8006871c) and the views `+0x528` / `+0x620` are re-pointed to the new current textures.
+3. **Final** (0x80069540..): variation 4 (TYPE 5) when there are ≥ 5 variations, ubo 0 = `+0x810`
+   (0x80069578), img 2 OutImage1 = `+0x428` (0x80069594 / 0x800695ac), img 1 Height = the height current
+   (0x800695d0 / 0x80069600), tex 2 cHeightMap (`f_802a67c0(…, 2, [a2+0xf0])`, 0x80069634); dispatch 32x32x1
+   (0x80069640).
+
+**The capture agrees (D, sample_hyrulefield_child log lines 423..466):** `27e4d19777b634e0` (TYPE 2) once,
+`48590e0b8589d6ca` (TYPE 1) five times, `2872d9926efb8a87` (TYPE 5) once: n = 6. The first reads tex 868 (velocity
+A) and the HeightMap array 2096 (1800x1380x8), and writes 870 / 0x12f0b0000 (the other sides) while also binding
+868 / 0x12f050000 as Velocity / Height. The textures alternate 868 ↔ 870 per substep; the final reads the height
+0x12f050000 and writes id872 (0x12f0d0000). Formats: velocity NVN 0x11 (RG16F), height 0x5 (R16F), 872 0x29 (RGBA16F).
+
+Open: the cUBO (`+0x810`) and the two ripple UBOs' writers (none in `pass_mip_chain_compute`; the writer of the
+ripple lists `+0xe8` / `+0x1b0` is not found), `[res+0x4c]` and the per-core scale (I: 6 × 1 in HF), and the setter
+of the gate's bit 3.
 - **Recipe for the zoo.**
   - L6..L8: bind the fog's previous-set volumes.
   - L5: bind the sim texture when the sim is active, else the `g_84ea1ba8` default (the zoo's BlackOpaque stands in).
   - L14/L15: bind the EnvSetParam projection textures.
   - L17: bind the sky LUT.
-  - The sim itself needs the vfx disturbance pass and the compute chain (open).
+  - The sim itself: the compute chain is in 6c (programs, bindings, order). It still needs the vfx "countup"
+    disturbance draw and the cUBO / ripple UBO contents (open, 6c).
