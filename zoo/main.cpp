@@ -731,7 +731,8 @@ void write_draw_dump(const std::string& path, const std::vector<hr::DrawRecord>&
 /// as the game places it, seen through the Sage Room capture's camera (blocks_sage, present 1500), in one frame; the
 /// frame is compared with <goldens>/scene_NAME.png like an item's
 int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::BlankScene& scene, const hr::TargetDesc& target, int slot,
-              const std::string& name, size_t limit, bool dump, const std::string& outdir, const std::string& goldens) {
+              const std::string& name, size_t limit, bool dump, bool flat_normals, bool no_xlu, const std::vector<std::string>& skip_shapes,
+              const std::string& outdir, const std::string& goldens) {
     zoo::SceneDesc desc;
     std::string error;
     if (!zoo::load_scene(*assets.romfs, "games/oot/zoo/" + name + ".toml", desc, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
@@ -745,13 +746,15 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         auto& m = models[p.model];
         if (!m) {
             m = std::make_unique<hr::GpuModel>();
+            m->flat_normals = flat_normals, m->no_xlu = no_xlu, m->skip_shapes = skip_shapes;
             hr::LoadStats ls;
             if (!m->load(dev, renderer.pool(), renderer.programs(), assets, p.model, slot, ls, error))
                 return std::fprintf(stderr, "zoo: %s: %s\n", p.model.c_str(), error.c_str()), 1;
             std::printf("scene %s: %s: %u of %u shapes drawn, textures %u (%u missing)%s\n", name.c_str(), item_name(p.model).c_str(), ls.draws, ls.shapes,
                         ls.textures, ls.textures_missing, skipped_text(ls).c_str());
             for (const std::string& n : ls.notes)
-                if (n.find(": program ") != std::string::npos || n.find("texture ") == 0) std::printf("    note: %s\n", n.c_str());
+                if (n.find(": program ") != std::string::npos || n.find("texture ") == 0 || n.find("(--skip-shape)") != std::string::npos)
+                    std::printf("    note: %s\n", n.c_str());
         }
         hr::Instance in;
         in.model = m.get();
@@ -975,7 +978,8 @@ int main(int argc, char** argv) {
             }
             if (scene.captured_storage.empty()) return std::fprintf(stderr, "zoo: --captured-storage: nothing read\n"), 1;
         }
-        const int rc = run_scene(dev, renderer, assets, scene, target, slot, scene_name, scene_limit, dump_draws, outdir, goldens);
+        const int rc = run_scene(dev, renderer, assets, scene, target, slot, scene_name, scene_limit, dump_draws, flat_normals, no_xlu, skip_shapes,
+                                 outdir, goldens);
         systex.unload();
         renderer.destroy();
         const uint32_t verr = dev.validation_errors;

@@ -428,7 +428,14 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         if (!sh.encoded && sh.meshes.empty()) { skip("no mesh"); continue; }
         if (!mat.assign) { skip("no shader assign"); continue; }
         if (no_xlu && mat.info_string("gsys_render_state_mode") == "translucent") { skip("translucent (--no-xlu)"); continue; }
-        if (std::find(skip_shapes.begin(), skip_shapes.end(), sh.name) != skip_shapes.end()) { skip("named (--skip-shape)"); continue; }
+        const std::string label = sh.name + "__" + mat.name;
+        if (std::any_of(skip_shapes.begin(), skip_shapes.end(), [&](const std::string& s) {
+                return s == sh.name || s == label ||
+                       (sh.name.size() > s.size() + 2 && sh.name.compare(0, s.size(), s) == 0 && sh.name.compare(s.size(), 2, "__") == 0);
+            })) {
+            skip("named (--skip-shape)");
+            continue;
+        }
         const Mesh& mesh = sh.encoded ? decoded[si].mesh : sh.meshes[0];
         if (mesh.primitive != 3 || mesh.index_format > 2 || mesh.index_format == 0) { skip("not u16/u32 triangles"); continue; }
         t0 = clk::now();
