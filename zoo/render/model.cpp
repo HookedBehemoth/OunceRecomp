@@ -616,7 +616,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             if (const int bi = d.model->block_index("gsys_material"); bi >= 0) d.material = material_block(d.model->blocks[bi], mat);
             // (the alpha test's reference: render info gsys_alpha_test_value into gsys_alpha_test_ref_value (+0x1b0), which
             // the zprepass program compares the texel's alpha with (moss: 0.5, gequal; the block's default is 0, which kept
-            // every texel and drew the moss as solid triangles). For every material (slice 26, C: Kokiri's blockdump, all 162
+            // every texel and drew the moss as solid triangles). For every material (C: Kokiri's blockdump, all 162
             // distinct game material blocks hold 0.5 there, and the 813 zoo draws matched to one of them by the other
             // words agree; the render info is 0.5 in the materials read. Most materials already had 0.5 from their shader
             // params; those without the param (the Kokiri NPCs' Mt_EyeShadow / Mt_Eye_Outer) had 0)

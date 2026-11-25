@@ -2,7 +2,7 @@
 // outer BYML (Esets, Textures, PtclBin) and the PtclBin's emitter sets, emitters, channels, renderers, shader
 // containers. A port of tools/dump/ptcl.py. Plus the game's channel hash (FarmHash64, ptcl.cityhash64), the TinyMT the
 // Randomness module draws from, and the closed form of a one-time single-particle emitter (the scenes' Single_Smoke
-// fog emitters, vfx.md "Slice 50"), whose per-draw blocks are then known word for word.
+// fog emitters), whose per-draw blocks are then known word for word.
 #pragma once
 #include <cstdint>
 #include <cstdio>

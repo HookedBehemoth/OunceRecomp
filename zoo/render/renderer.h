@@ -1,5 +1,5 @@
 // The renderer: models' draws into an offscreen colour + depth target of the game's opaque-pass formats (B10G11R11
-// HDR colour, D32 depth; work/assets/native/engine-frame.md pass 8), bound the way the translated programs read
+// HDR colour, D32 depth: the game's opaque colour pass, systex 0xf, pass key 0x15), bound the way the translated programs read
 // (docs/direct/shader-contract.md): per stage an address table of its constant buffers (driver banks c0 / c2 with the
 // storage-buffer table and the texture handles, c1 the program's constants, c3 + L the uniform block at location L
 // through the program's own location table), the vertex formats and the generics in the push data. Presenting blits
@@ -107,7 +107,7 @@ struct DrawRecord {
     std::string state;   // (cull, depth, blend)
 };
 
-/// One DrawPass 3 vfx emitter draw into the fog pre-pass pair (docs/graphics/vfx.md 9, "The GPU draw"; zoo.md slice 54)
+/// One DrawPass 3 vfx emitter draw into the fog pre-pass pair (vfx_draw_by_method 0x8027bfe0)
 struct VfxDraw {
     std::string name;                                    // (file/eset/emitter, for reports)
     std::vector<uint8_t> vs_control, vs_code, fs_control, fs_code;   // (the variation's stages, copied out of the PtclBin)
@@ -220,7 +220,7 @@ private:
     Image cascade_, nld_, mask_;
     VkImageView cascade_view_[SunShadow::kCascades] = {}, mask_view_ = VK_NULL_HANDLE;
     int cascade_id_ = -1, nld_id_ = -1, mask_id_ = -1, shadow_sampler_ = 0;
-    // (the linear depth chain, frame-passes.md M19 / shadows.md 3a, after the prepass whatever the shadow: agl_common's
+    // (the linear depth chain, pass_linear_depth_grid 0x8067d7a0, after the prepass whatever the shadow: agl_common's
     // depth_buffer_ex_to_linear_full into nld_ (1920 R32F), _half_quat 209 into nld_half_ + depth_half_ (960, R32F + D32F)
     // and 216 into nld_quarter_ + depth_quarter_ (480, from the half depth; its storage the 0x5b40-byte work buffer))
     Image nld_half_, nld_quarter_, depth_half_, depth_quarter_;
@@ -229,7 +229,7 @@ private:
     int nld_half_id_ = -1, nld_quarter_id_ = -1, depth_half_id_ = -1;
     Program nld_full_, nld_half_prog_, nld_quarter_prog_;
     bool nld_frame_ = false;   // (while recording: the chain ran this frame; gsys_normalized_linear_depth reads nld_)
-    // (SSAO, frame-passes.md M20 / shadows.md 4a: pass_ssao_chain's five dispatches, ssao_compute_detect var 1 then
+    // (SSAO, pass_ssao_chain 0x802a0590's five dispatches, ssao_compute_detect var 1 then
     // ssao_compute_gaussian V, H, V, H over three 960x540 R8 images; ssao_[2] is what the mask samples)
     Image ssao_[3];
     int ssao_tex_[3] = {-1, -1, -1}, ssao_img_[3] = {-1, -1, -1};
@@ -237,8 +237,8 @@ private:
     bool ssao_ready_ = false, ssao_frame_ = false;
     bool load_ssao(Assets& assets, std::string& error);
     VkShaderEXT task_prep_ = VK_NULL_HANDLE;   // (shaders/task_prep.comp: a foliage draw's task header from its draw list's record)
-    VkShaderEXT list_sort_ = VK_NULL_HANDLE;   // (ZOO-ONLY, slice 55: shaders/list_sort.comp, the foliage lists sorted before the draws)
-    VkShaderEXT slot_sum_ = VK_NULL_HANDLE;   // (ZOO-ONLY, slice 55: shaders/slot_sum.comp, the analyses' float adds summed in order)
+    VkShaderEXT list_sort_ = VK_NULL_HANDLE;   // (ZOO-ONLY: shaders/list_sort.comp, the foliage lists sorted before the draws)
+    VkShaderEXT slot_sum_ = VK_NULL_HANDLE;   // (ZOO-ONLY: shaders/slot_sum.comp, the analyses' float adds summed in order)
     Foliage* foliage_ = nullptr;
     Program shadow_merge_;
     bool shadow_frame_ = false;   // (while recording: the mask is drawn, the colour pass binds it)
@@ -284,14 +284,14 @@ private:
     int fog_src_id_ = -1;
     bool fog_ready_ = false, fog_frame_ = false;
     bool fog_chain_ = false;
-    // (slice 57: noise generator 2 (fog.md 7c): agl_technique_proc's noise_gradient variation 4 drawn once, slice by slice,
+    // (noise generator 2 (noise_gen_holder_render, on the first pass_vegetation_compute): agl_technique_proc's noise_gradient variation 4 drawn once, slice by slice,
     // into a 64-layer R8 2D array, then copied into kVolNoise (the game renders into the 3D texture's layers directly))
     Program fog_noise_prog_;
     Image fog_noise_rt_;
     VkImageView fog_noise_rt_view_[64] = {};
     bool fog_noise_ready_ = false, fog_noise_drawn_ = false;   // (this frame's froxel chain ran before the colour pass: set A is view slots 11 / 2 / 27)
     std::string fog_why_;
-    // (slice 54: the DrawPass 3 vfx (set_vfx): per draw its program, its textures' pool ids and samplers, its mesh's place
+    // (the vfx draws (set_vfx): per draw its program, its textures' pool ids and samplers, its mesh's place
     // in vfx_mesh_ (positions, uvs, indices))
     struct VfxGpu {
         VfxDraw d;
@@ -305,7 +305,7 @@ private:
     VkImageView fog_pre_view_[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
     uint32_t vfx_drawn_ = 0;
     bool load_fog(Assets& assets, std::string& error);
-    // (the fog object's per-view targets, frame-passes.md M27i / M27j (slice 32): pass_fog_prepass_depth 0x8028a7f0's
+    // (the fog object's per-view targets: pass_fog_prepass_depth 0x8028a7f0's
     // " Depth For FogPrePass " (fog_water_depth_, 1920 D32F, cleared 1.0: the composite's cWaterDepth) and pass_fog_water
     // 0x8028b110's "FogPrePass BeforeWataer" / "FogPrePass AfterWater" (fog_pre_[0] / [1], 960x540 RGBA16F, cleared to the
     // fog object's +0x28 colour (0, 0, 0, 1), f_80dd9800: cFogPrePassBeforeWater / cFogPrePass). Their draws (the water
@@ -383,7 +383,7 @@ public:
     /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), or with the static
     /// depth shadow its coarse map (2, D32F), or a cascade layer (3 + i, D16, two bytes a texel), read back
     bool read_shadow(int which, PostImage& out, std::string& error);
-    /// The foliage tie mark, a diagnostic of the zoo's scene mode only (--tie-mark; docs/graphics/zoo.md slices 46, 55: no
+    /// The foliage tie mark, a diagnostic of the zoo's scene mode only (--tie-mark: no
     /// longer part of the checks, which are exact since the foliage lists are sorted). When on, a frame
     /// that drew foliage replays its foliage colour draws (the same programs, banks and indirect headers) once more after
     /// their own rendering into a target of the mark's own: a D32 + S8 image holding a copy of the colour pass's depth,

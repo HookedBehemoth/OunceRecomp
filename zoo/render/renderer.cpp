@@ -25,7 +25,7 @@ constexpr VkDeviceSize kArena = 64u << 20;
 // (kept free at the arena's end: a bank read with a register offset (no bound in the translation) of up to 64 KB, or a
 // shader reading somewhat past the bytes given, stays inside the buffer even for the last allocation)
 constexpr VkDeviceSize kArenaTail = 1u << 20;
-// (ZOO-ONLY, slice 55: the slot of one subgroup's float adds (translate.h translate_compute ordered_adds); the analyses
+// (ZOO-ONLY: the slot of one subgroup's float adds (translate.h translate_compute ordered_adds); the analyses
 // add below gsys_user1 +0x90 (ambient-probe.md 1a / 1b), checked where the slots are summed)
 constexpr uint32_t kSlotBytes = 0x100;
 constexpr uint32_t kBank = 0x1000;   // (a driver bank's bytes: c0, c2)
@@ -570,7 +570,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         ci.format = VK_FORMAT_D16_UNORM, ci.extent = {SunShadow::kSize, SunShadow::kSize, 1}, ci.arrayLayers = SunShadow::kCascades;
         ci.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         bool ok = dev.make_image(ci, cascade_);
-        // (the linear depth chain's targets (frame-passes.md M19): the game's 1920, 960 and 480 R32F, and the D32F depths of
+        // (the linear depth chain's targets (pass_linear_depth_grid 0x8067d7a0): the game's 1920, 960 and 480 R32F, and the D32F depths of
         // the half and quarter passes (NVN 0x34, s30 capture #3579))
         const uint32_t hw = std::max(1u, t.width / 2), hh = std::max(1u, t.height / 2), qw = std::max(1u, t.width / 4), qh = std::max(1u, t.height / 4);
         ci.format = VK_FORMAT_R32_SFLOAT, ci.arrayLayers = 1;
@@ -660,7 +660,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             sci.codeSize = sizeof list_sort_spv, sci.pCode = list_sort_spv;
             if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &list_sort_) != VK_SUCCESS) return error = "the foliage list sort", false;
         }
-        sci.codeSize = sizeof slot_sum_spv, sci.pCode = slot_sum_spv;   // (ZOO-ONLY, slice 55: the ordered float adds' sum)
+        sci.codeSize = sizeof slot_sum_spv, sci.pCode = slot_sum_spv;   // (ZOO-ONLY: the ordered float adds' sum)
         if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &slot_sum_) != VK_SUCCESS) return error = "the slot sum step", false;
     }
     {   // (M21's targets (renderer.h; water.md 4): a quarter of the view, GENERAL between frames; each sub-pass clears its own)
@@ -922,7 +922,7 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         // (with the static depth shadow: Kokiri's variation 51 (STATIC_DEPTH_SHADOW_TYPE 1), the same VS; shadows.md 6b)
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 51, 51, 0xb25d5396e4398b0bull,
          0xce62c81dd5a4d9b0ull, &shadow_merge_static_},
-        // (the linear depth chain, shadows.md 3a / frame-passes.md M19: full (16), half (209), quarter (216), one VS)
+        // (the linear depth chain (pass_linear_depth_grid 0x8067d7a0): agl_common's full (16), half (209), quarter (216), one VS)
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "depth_buffer_ex_to_linear_full", 16, 16, 0x9cee381e3b5276cfull,
          0x4fbcb227cf342a6cull, &nld_full_},
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "depth_buffer_ex_to_linear_half_quat", 209, 209,
@@ -1031,7 +1031,7 @@ bool Renderer::load_cube(Assets& assets, std::string& error) {
                 c.local[2], c.ubo, c.ssbo, c.tex, c.img, c.tex_at(), banks(c.cs).c_str());
     if (c.local[0] != 16 || c.local[1] != 16 || c.local[2] != 1 || c.ubo < 2 || c.ssbo < 1 || c.tex < 1)
         return error = "cube_map_probe_analyze: not ambient-probe.md 1b's bindings", false;
-    std::printf("    note: cube_map_probe_analyze: ZOO-ONLY ordered float adds (slice 55): %u adds on storage slot %d, %u slots a workgroup\n",
+    std::printf("    note: cube_map_probe_analyze: ZOO-ONLY ordered float adds: %u adds on storage slot %d, %u slots a workgroup\n",
                 c.ordered_adds, c.ordered_binding, c.slots_per_group);
     return true;
 }
@@ -1078,7 +1078,7 @@ bool Renderer::load_sky(Assets& assets, std::string& error) {
     std::printf("    note: sky_analyze: variation %u\n", v);
     if (!translate_compute(*dev_, pool_, sb, sky_analyze_, error, {}, kSlotBytes)) return error = "sky_analyze: " + error, false;
     const ComputeProgram& c = sky_analyze_;
-    std::printf("    note: sky_analyze: ZOO-ONLY ordered float adds (slice 55): %u adds on storage slot %d, %u slots a workgroup\n", c.ordered_adds,
+    std::printf("    note: sky_analyze: ZOO-ONLY ordered float adds: %u adds on storage slot %d, %u slots a workgroup\n", c.ordered_adds,
                 c.ordered_binding, c.slots_per_group);
     if (c.local[0] != 32 || c.local[1] != 32 || c.local[2] != 1 || c.ubo < 1 || c.ssbo < 1 || c.tex < 1) {
         char b[200];
@@ -1264,7 +1264,7 @@ bool Renderer::load_fog(Assets& assets, std::string& error) {
 }
 
 bool Renderer::load_sun_occlusion(Assets& assets, std::string& error) {
-    // (frame-passes.md M18: pass_sun_occlusion_clear 0x80660190 binds the program entry's variation at +0x20 (the entry's
+    // (pass_sun_occlusion_clear 0x80660190 binds the program entry's variation at +0x20 (the entry's
     // +0x10 is pass_scene_dispatch's, TYPE 0, 600f56f6): AglShader effect_sun_occlusion_cs TYPE 1, code key 82a3a0b9,
     // 1x1x1, its one storage slot the item's Occlusion (sun_occlusion_init 0x80ecdd80: item +0, 0x10 bytes))
     const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", error);
@@ -1653,6 +1653,39 @@ bool identity34(const float m[12]) {
 }
 }  // namespace
 
+// The frame, as `pass_scene_pipeline` records the game's frame. Each step names the game function it reproduces. The
+// zoo records the steps in this order:
+//  1. The static depth shadow's two maps, in a submission of their own, when the StaticShadow changes.
+//     Game: "Model(StaticDepthShadow/ZOnly)", set up by f_80555e40 (from f_80554440 +0xebc) on the AfterChangeBanc node
+//     SeqOneShotUpdateStaticDepthShadow; `pass_static_shadow_depth` 0x809ec950 owns the target.
+//  2. The foliage lists: per kind the mesh compute groups, the task prep and the task steps. Game: hook +0x50
+//     f_802910a0 and `pass_vegetation_compute`, before the prepass.
+//  3. The sky LUT and the sky analysis. Game: `pass_sky_lut` 0x802a1ab0, then `exposure_record_pass` 0x80291ab0's
+//     sky_analyze into gsys_user1.
+//  4. The env cube: six face frames (`pass_env_cube_capture_face` 0x80288e50, `pass_env_cube_face_end` 0x802b7f70,
+//     `pass_cubemap_filter` 0x807d3000), then `pass_env_cubemap` 0x8025fee0 and `env_cube_exposure_pass` 0x802952b0
+//     (from `pass_env_cube_compute` 0x80295060).
+//  5. The depth prepass. Game: `pass_opaque` 0x806685b0, systex 4, pass key 5; it runs unless [[x0+8]+0x580] == 1 and
+//     the view's bit 4 is set.
+//  6. The sun occlusion clear. Game: `pass_sun_occlusion_clear` 0x80660190 at stage 8's tail ([x1+0x18] == 8).
+//  7. The linear depth chain. Game: `pass_linear_depth_grid` 0x8067d7a0, after the prepass.
+//  8. SSAO. Game: stage 9's `pass_ssao_chain` 0x802a0590 when [ssao+0x1e8] == 1 and [[x21+0x1b60]+0x580] == 1
+//     (0x806612a8..0x806612c4).
+//  9. The sun cascades, then the shadow mask. Game: `pass_sun_shadow` 0x80668fc0 pass keys 1-4 in mode 2
+//     ([[x21+0x168]+0x1eb8] == 2), then the mask (`shadow_pre_pass_merge`) at `pass_deferred_lighting` +0x7a4. The game
+//     draws the mask after the froxel fog (step 11); no input of either depends on the other.
+// 10. The water-volume pass. Game: `pass_closest_surface` 0x80299510 (`pass_scene_pipeline` +0x13c0) when the frame's
+//     pass-bit union & 0xc0000 is non-zero (0x802996c4). The game records it before the cascades; no input of either
+//     depends on the other.
+// 11. The froxel fog chain, and the volumes published to view slots 11 / 2 / 27 / 28. Game: f_802b22a0 at 0x80661a90,
+//     then 0x80661ab0..0x80661b10.
+// 12. The colour pass on the prepass's depth: the sky (`sky_draw` 0x802a5e20, `pass_scene_pipeline` +0x25b8), the
+//     foliage, the opaque draws (systex 0xf, pass key 0x15), the half colour copy (`pass_half_color`), the water
+//     (keys 0x18 / 0x19) and the translucent draws (key 0x1a).
+// 13. The fog object's passes, the vfx draws (DrawPass 5, then 3) and the volume fog composite. Game:
+//     `pass_fog_prepass_depth` 0x8028a7f0, `pass_fog_water` 0x8028b110, then f_802a7380 at stage 0x10.
+// `present` then runs the post chain: the depth of field (`pass_dof`), the bloom (`pass_bloom_stage` 0x8027e6c0), the
+// tonemap, SMAA (`pass_smaa` 0x80270da0) and the present copy (`pass_final_blit` 0x80285b00).
 bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene, FrameStats& st, std::string& error,
                       std::vector<DrawRecord>* dump) {
     Device& dev = *dev_;
@@ -1661,7 +1694,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     st = FrameStats{};
     if (dump) dump->clear();
     // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
-    // (GUESS: the notes do not give the game's translucent order), the nearer of equal distances later)
+    // (STOPGAP(xlu-order): the game's translucent order is untraced), the nearer of equal distances later)
     struct Item {
         const GpuModel* m;
         const Draw* d;
@@ -1836,7 +1869,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     // (system slot 20: M19's full linear depth (blocks-environment.md, the HF water draw's
                                     // id4889, 1920x1080 R32F) once the chain ran this frame)
                                     : nld_frame_ && sname == "gsys_normalized_linear_depth" ? nld_id_
-                                    // (slice 57: system slots 11 / 2 / 27 = fog +0x7b0 / +0x8a8 / +0x9a0, the volumes the
+                                    // (system slots 11 / 2 / 27 = fog +0x7b0 / +0x8a8 / +0x9a0, the volumes the
                                     // composite reads (set A), once this frame's froxel chain ran (water.md 6a, M27a). Slot 28
                                     // (user4, fog +0xb90) has no Model-stage reader in the translator's table)
                                     : fog_chain_ && sname == "gsys_gbuffer_emission"          ? fog_vol_id_[kVolAddA]
@@ -1976,7 +2009,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
             vkCmdPipelineBarrier2(cb, &di);
         };
-        // (ZOO-ONLY, slice 55 (the user's decision of 2026-11-25; docs/graphics/zoo.md "Slice 55"): the lists the foliage
+        // (ZOO-ONLY (the user's decision of 2026-11-25: exact checks): the lists the foliage
         // draws read, filled by atomic appends in an order that changes run to run, sorted by a key independent of that
         // order (Foliage::Sort, shaders/list_sort.comp) after their last writer and before their readers. maps: the task
         // steps' maps (after the task steps), else the lists (after the mesh compute groups, before the task prep).
@@ -2373,7 +2406,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (!static_layer && !arena.full) draw_foliage(k == 0 ? 2 : 1, layer);
             vkCmdEndRendering(cb);
         };
-        // (M19, frame-passes.md / shadows.md 3a: the linear depth chain after the prepass, as pass_linear_depth_grid 0x8067d7a0
+        // (the linear depth chain after the prepass, as pass_linear_depth_grid 0x8067d7a0
         // records it (f_8067c9a0 → f_8067a5f0): "Nld(Full)" (pass_linear_depth, mode 2, when flags [x23+4] bit 0;
         // 0x8067a710), then f_8067a850 (0x8067a760 / 0x8067a7e4 / 0x8067a80c) → pass_half_nld_max: the half NLD and depth
         // from the scene depth, the quarter's from the half depth. Fullscreen draws of agl_common's programs, VS
@@ -2476,7 +2509,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             nld_done = !arena.full;
             nld_frame_ = nld_done;
         };
-        // (M20, frame-passes.md / shadows.md 4a: stage 9's pass_ssao_chain 0x802a0590, when the SSAO object's +0x1e8 is 1
+        // (stage 9's pass_ssao_chain 0x802a0590, when the SSAO object's +0x1e8 is 1
         // (here: the scene's SSAO param on, SceneInputs::ssao): ssao_compute_detect over the half linear depth into
         // ssao_[0], then ssao_compute_gaussian V, H, V, H ping-ponging ssao_[0] / ssao_[1], the last into ssao_[2] (the s30
         // capture's #3584, #3585, #3583). u1 Dynamic {960, 540, 1/960, 1/540} (ubo_ring_16mb at 0x802a0634, the half target's
@@ -2582,7 +2615,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // = 0x1130060 from sky_lut_set_construct (0x80cfcadc) with bits 0-2 (their writer is not found: the four captures all
         // bake, I), bit 16 cleared by sky_bake_on_demand_gate after its first bake; the set's bytes +0, +1 = 1
         // (sky_lut_set_setup). The cube sky [scene+0xca0] is not made: the zoo has no cube pass)
-        // (ZOO-ONLY, slice 55: an analysis translated with ordered float adds (translate.h) adds into `slots`, one slot a
+        // (ZOO-ONLY: an analysis translated with ordered float adds (translate.h) adds into `slots`, one slot a
         // subgroup; this sums the slots into the record's first `bytes` in slot order (shaders/slot_sum.comp), after the
         // analysis and before the record's readers. ZOO_NO_ORDERED_ADDS=1: the analyses add into the record directly, in
         // the order the GPU gives (a debugging aid))
@@ -3254,7 +3287,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 water_frame_ = !arena.full;
             }
         }
-        // (slice 57: the volume fog's froxel chain before the colour pass, as pass_scene_pipeline runs f_802b22a0 at
+        // (the volume fog's froxel chain before the colour pass, as pass_scene_pipeline runs f_802b22a0 at
         // 0x80661a90 and then publishes the volumes the composite reads (874 / 876 / 878 in the HF capture) as view slots
         // 11 / 2 / 27 (0x80661ab0..0x80661af0, water.md 6a), which every forward draw then samples (fog_chain_)
         auto record_fog_chain = [&](const std::vector<uint8_t>& scx) -> bool {
@@ -3590,7 +3623,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         pool_.bind(cb);
         fixed_state(cb, dev, t_.width, t_.height);
         bool copied = false;
-        // (gsys_color_buffer: the opaque draws' colour at half size, before the first translucent draw or at the end)
+        // (gsys_color_buffer: the opaque draws' colour at half size (pass_half_color), before the first translucent draw or at
+        // the end. STOPGAP(half-copy): the game's point in the layer list is untraced)
         auto copy_half = [&](bool resume) {
             copied = true;
             vkCmdEndRendering(cb);
@@ -3643,7 +3677,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const uint32_t lin = (uint32_t)clamp_sampler_;
             const uint32_t water = Pool::handle(water_frame_ ? water_id_[kWaterMerge] : neutral_id_[(int)Neutral::WaterVolume], lin);
             auto vol = [&](int i) { return Pool::handle(fog_vol_id_[i], lin); };
-            // (stage 0xc after the deferred lighting, pass_scene_pipeline 0x80662cec..0x80662ee0 (frame-passes.md M27i,
+            // (stage 0xc after the deferred lighting, pass_scene_pipeline 0x80662cec..0x80662ee0 (
             // M27j). The fog object's gates (+0x18 == 1, +0x38 bit 0 clear) hold from f_80dd9ae0 on. pass_fog_prepass_depth
             // 0x8028a7f0: " Depth For FogPrePass " cleared to 1.0 (pass_rt_setup, the s32 capture's clear of #3607), then the
             // key draws FogPrePass::OpaWaterDepth / XluWaterDepth (Model program 1541, 82d6442d, and 6393d9f1 in the
@@ -3680,7 +3714,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
                 }
             }
-            // (slice 54: the DrawPass 3 vfx (set_vfx) into the pair, after the clear: vfx_draw_by_method 0x8027bfe0 ->
+            // (the vfx (set_vfx) into the pair, after the clear: vfx_draw_by_method 0x8027bfe0 ->
             // draw_method_dispatch 0x8027c9e0 (the list built by f_8027ce80, sorted by f_8027ce10, drawn by vfx_draw_method
             // 0x8027c880 / vfx_draw 0x81270d60; the order is the caller's, vfx.md 9). Both pair targets are the colour
             // attachments (the program writes two outputs), the half depth (depth_half_, the game's 960x540 D32F) the depth
@@ -3943,7 +3977,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                               {1, vol(kVolMulA)},
                               {2, vol(kVolShadowA)},
                               {3, Pool::handle(fog_water_depth_id_, (uint32_t)nearest_sampler_)},
-                              // (slice 53: location 4 is cWaterVolumeMask and 5 cSkyInScatter (C: the variation's reflection,
+                              // (location 4 is cWaterVolumeMask and 5 cSkyInScatter (C: the variation's reflection,
                               // post-chain.md 3; the HF capture's c2+0x40 = id5193 the 480x270 water merge, c2+0x48 = id726 the
                               // 256x256 sky LUT). Before, the sky LUT sat at 4 and Black at 5)
                               {4, water},

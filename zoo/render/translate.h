@@ -55,7 +55,7 @@ struct ComputeProgram {
     uint32_t end() const { return img_at() + 8 * img; }
     uint32_t bank_bytes = 0;   // (c0's copy: what the program reads of it and the layout, 16..0x1000)
     std::vector<uint64_t> mixed;   // (handles the code uses both as integer and float: the keys the translation asked about)
-    /// ZOO-ONLY (slice 55, translate_compute's ordered_adds): the float adds' slots. Each subgroup's adds go into its own
+    /// ZOO-ONLY (translate_compute's ordered_adds; the game has no such pass): the float adds' slots. Each subgroup's adds go into its own
     /// slot of `slot_bytes` bytes (slot = linear workgroup x subgroups a workgroup + linear local index / 32) of the
     /// buffer bound in place of their binding; a later pass adds the slots into the real words in slot order
     uint32_t slot_bytes = 0, slots_per_group = 0, ordered_adds = 0;   // (ordered_adds: the float adds rewritten)
@@ -79,7 +79,7 @@ bool translate_mesh_program(Device& dev, const Pool& pool, const StageBinary* ta
 /// storage buffers by c0's table) and makes its shader object. Not cached. integer: for a handle the code uses both ways
 /// (key: bank << 32 | c0 offset, bit 63 an image), whether the bound one is an integer texture (the back end picks
 /// the variant of what is bound; none: every such handle a float one). false: error says why
-/// ordered_adds (ZOO-ONLY, slice 55; docs/graphics/zoo.md "Slice 55"): non-zero: every float atomic add
+/// ordered_adds (ZOO-ONLY; the game has no such pass): non-zero: every float atomic add
 /// (StorageAtomicAddF32) goes to its subgroup's own slot, ordered_adds bytes apart (ComputeProgram::slot_bytes), so that
 /// the zoo can add the subgroups' sums in a fixed order (the GPU adds them in the order they arrive, which changes run to
 /// run). false (error) when the program touches the adds' storage in any other way, or adds through global memory

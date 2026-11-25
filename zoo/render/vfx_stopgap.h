@@ -1,4 +1,4 @@
-// Zoo stopgap data (slice 54): NnVfx3CustomShaderConstantBuffer3 (u7, 0x200 bytes) of the HF sample's DrawPass 3 vfx draws, the
+// STOPGAP(vfx-cb3): NnVfx3CustomShaderConstantBuffer3 (u7, 0x200 bytes) of the HF sample's DrawPass 3 vfx draws, the
 // capture sample_hyrulefield_child (rt 44, program 65ab5a3d, block 0x120600200; the same block in every rt 44 draw). STOPGAP:
 // its writer is not traced (the names CustomShaderConstantBuffer0..4 are bound by f_801a2530 from
 // vfx_particle_renderer_res_init 0x8128e0c0; the contents look like gsys's: the camera direction and eye at +0x00 / +0x10,

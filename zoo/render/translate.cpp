@@ -3,7 +3,7 @@
 // with the back end's globals (caps, dev, host->depth_minus_w) as the Device's answers and the game's constant depth
 // mode. Those regions are stamped for the game's program cache (renderer/meson/shader_stamp.py): moving them out of
 // vk_shader.cpp would change the stamps and the cache layout, so they are copied; a change to the translation settings
-// there must be made here too (docs/graphics/zoo.md).
+// there must be made here too.
 #include "translate.h"
 
 #include <algorithm>
@@ -686,7 +686,7 @@ private:
 }  // namespace
 
 namespace {
-/// ZOO-ONLY (slice 55): the float atomic adds of a compute program into per-subgroup slots (translate.h translate_compute)
+/// ZOO-ONLY: the float atomic adds of a compute program into per-subgroup slots (translate.h translate_compute)
 bool order_float_adds(Shader::IR::Program& prog, const uint32_t local[3], uint32_t slot_bytes, ComputeProgram& out, std::string& why) {
     using namespace Shader;
     int binding = -1;

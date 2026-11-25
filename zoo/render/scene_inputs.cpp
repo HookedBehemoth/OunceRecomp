@@ -190,8 +190,8 @@ void BlankScene::apply(const PaletteScene& p, bool sage_room) {
     bounce[0] = p.bounce_directional, bounce[1] = p.bounce_sky;
     std::copy(p.cube_ambient, p.cube_ambient + 4, cube_ambient);
     // (the cube mean, +0x80..+0x8c: zeros, the words exposure_light_readback zeroes; cube_map_probe_analyze adds into them
-    // on the GPU when the renderer runs the env cube (ambient-probe.md 2.0 step 4; slice 37 removed the Sage Room
-    // capture's words that stood in for it))
+    // on the GPU when the renderer runs the env cube (env_cube_exposure_pass 0x802952b0, from pass_env_cube_compute
+    // 0x80295060))
     std::fill(cube_mean, cube_mean + 4, 0.0f);
     bloom_threshold = p.bloom_threshold, bloom_intensity = p.bloom_intensity, bloom_clamp = p.bloom_clamp;
 }
@@ -200,7 +200,7 @@ size_t BlankScene::block_size(const UniformBlock& blk) {
     if (blk.name == "gsys_context") return ctx::kBound;
     if (blk.name == "gsys_environment") return env::kBound;
     if (blk.name == "gsys_shape") return shp::kBound;
-    if (blk.name == "gsys_skeleton") return 13440;   // (the palette the game binds, pass-manifest.md)
+    if (blk.name == "gsys_skeleton") return 13440;   // (the size of the skeleton palette the game binds: 280 3x4 matrices)
     return std::max<size_t>(blk.size, 256);
 }
 
@@ -231,7 +231,7 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         std::copy_n(it->second.begin(), std::min(it->second.size(), out.size()), out.begin());
         return;
     }
-    // (debugging aid, slice 26: ZOO_PATCH="gsys_context:0x940-0x980,gsys_environment:0x700-0x720" copies those byte ranges
+    // (debugging aid: ZOO_PATCH="gsys_context:0x940-0x980,gsys_environment:0x700-0x720" copies those byte ranges
     // from the --captured-storage entry "cap_<block>" over the zoo's block; blocks: gsys_context, gsys_environment,
     // gsys_scene_material)
     auto patch = [&](const std::string& name) {
@@ -265,7 +265,7 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         put(out, shp::world__world, d.world, sizeof d.world);
         // (+0x90 and +0xf0: (1, 1, 1, 1) in every colour-pass draw of the Sage Room capture (C: texdump2_sage, 234 draws of
         // 9 materials). +0xf0 scales the lit colour: left 0, the props' and floors' colour was black but for their
-        // emission (the zoo's --captured-shape bisection, docs/graphics/zoo.md slice 10); its name is not in the layout)
+        // emission (found by bisecting with --captured-shape); its name is not in the layout)
         const float one4[4] = {1, 1, 1, 1};
         put(out, shp::extra + 0x10, one4, sizeof one4);
         put(out, shp::extra + 0x70, one4, sizeof one4);
@@ -374,7 +374,7 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     // +0x214 1 (the depth -> view distance: n f / (f - d (f - n)), with +0x220 = n f). The fog composite reads +0x18,
     // +0x1c, +0x34, +0x200, +0x204, +0x220)
     putf(out, ctx::frustum_depth + 0x08, {a, 1 - n / fa});
-    // (slice 30: +0x1c and +0x28 as blocks-camera.md's m22 table gives them (C from the bytes): n/(f-n) and 1/(f-n),
+    // (+0x1c and +0x28 (C from the captured bytes): n/(f-n) and 1/(f-n),
     // mRangeInv, which the game's linear depth programs read; and +0x1e0..+0x1fc, which they and SSAO's detect read:
     // -2at, 2t, at(1 - P[0][2]), t(1 - P[1][2]), 1/a (0.5625 captured, I: which ratio), 1/(at), 1/t, mRawDepthDirection 1 (not reversed))
     putf(out, ctx::frustum_depth + 0x18, {fa - n, n / (fa - n), 1 - n / fa, fa / n - 1, 1 / (fa - n), 1 / (1 - n / fa), a * t, t, camera.fovy, 1});
@@ -463,11 +463,11 @@ void BlankScene::prepare_shadow(float aspect) {
 }
 
 void BlankScene::cube_eye(float out[3]) const {
-    // (entry +0x178: its writer is not found (ambient-probe.md 2.0, open). Slice 38: the face cameras' eye is the unit's
+    // (entry +0x178: its writer is not found. The face cameras' eye is the unit's
     // +0x278 (env_cube_frame_setup 0x8035dbb0), = [[scene]+0xbf0]+0x20 (env_cube_unit_position 0x8034d910); that
     // object's writer is not found either. The captures put it at the camera's look-at
     // point as the sun shadow's focus finds it (prepare_shadow): the eye moved by the focus along the horizontal forward,
-    // its y the eye's (the six captures, slice 36; sample_kokiri_day / sample_dekutree's cube sky view blocks, slice 37). I)
+    // its y the eye's (the six env cube captures; sample_kokiri_day / sample_dekutree's cube sky view blocks). I)
     float view[12], e[3], look[3];
     if (captured_camera) {
         namespace cap = layout::sage_room_capture;
@@ -517,11 +517,11 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::directional_lights__color_x_intensity, {c[0], c[1], c[2], I});
     putf(out, env::directional_lights__color_x_intensity_b, {c[0], c[1], c[2], I});
     putf(out, env::ambient_light__color_x_intensity, {0, 0, 0, 1});
-    // (the procedural struct's light-set entry [+0x18] (scene_env_procedural_lights, blocks-environment.md): S +0x330 =
+    // (the procedural struct's light-set entry [+0x18] (scene_env_procedural_lights): S +0x330 =
     // env 0x540 colour x intensity, S +0x340 = env 0x550 the light's per-view direction, w 0. In the Sage Room capture
     // 0x540 = (1, 1, 1, 1) (I: a light object left at colour 1, intensity 1; its writer is not found) and 0x550 equals
     // the main light's view-space direction (env 0x40) to the last bit (C, texdump2_sage / kEnvWords). The scene shaders
-    // light with it: the rock band's grey (docs/graphics/zoo.md slice 14))
+    // light with it: the Sage Room's grey rock band)
     constexpr uint32_t kLightSet18Color = 0x540, kLightSet18Direction = 0x550;
     putf(out, kLightSet18Color, {1, 1, 1, 1});
     putf(out, kLightSet18Direction, {tv[0], tv[1], tv[2], 0});

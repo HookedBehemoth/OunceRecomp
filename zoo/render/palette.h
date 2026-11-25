@@ -124,7 +124,7 @@ VolumeFogScene volume_fog_scene(const Palette& palette, const Palette& world);
 /// params f_80db8770, the noise f_80de7c30). false: the param file is unreadable (why)
 bool volume_fog_area(const Romfs& romfs, const std::string& params, const float t[3], const float r[3], const float s[3], VolumeFogRecord& out,
                      std::string& why);
-/// `f_8035d5a0` (labelled cull_grid_view_rebuild): the 3x4 affine inverse, instruction by instruction; false: singular
+/// `mtx34_inverse` 0x8035d5a0: the 3x4 affine inverse, instruction by instruction; false: singular
 bool mtx34_inverse(const float m[12], float out[12]);
 
 /// The main light's travel direction, env m5 (docs/graphics/sun-direction.md, C for both captures): from the world's

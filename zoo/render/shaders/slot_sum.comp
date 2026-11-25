@@ -1,4 +1,4 @@
-// The zoo's ordered float adds (docs/graphics/zoo.md slice 55; ZOO-ONLY, the game has no such pass). The analyses that
+// The zoo's ordered float adds (ZOO-ONLY: the game has no such pass; it makes the frame checks exact). The analyses that
 // add floats into a record with atomic adds (sky_analyze, cube_map_probe_analyze) are translated so that each subgroup's
 // adds land in its own slot (translate.cpp order_float_adds): the GPU adds the subgroups' sums in the order they arrive,
 // which changes run to run, and float addition is not associative. This pass adds the slots into the record in slot

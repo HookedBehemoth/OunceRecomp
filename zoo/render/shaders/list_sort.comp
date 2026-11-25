@@ -1,4 +1,4 @@
-// The zoo's foliage list sort (docs/graphics/zoo.md slice 55; ZOO-ONLY, the game has no such pass). The game's foliage
+// The zoo's foliage list sort (ZOO-ONLY: the game has no such pass; it makes the frame checks exact). The game's foliage
 // lists that the draws read are filled by atomic appends (a subgroup's ballot count added to the list's count), and the
 // zoo's task step places a task workgroup's mesh workgroups in its map the same way, so the order the draws read them in
 // changes from run to run, and with it the colour at the pixels where two foliage fragments pass the EQUAL depth test.

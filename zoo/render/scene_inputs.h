@@ -155,7 +155,7 @@ public:
     /// The ambient probe (docs/graphics/ambient-probe.md). The exposure record (gsys_user1): +0x30..+0x6c the sky SH
     /// (sky_analyze, ambient.h: sky_sh[0] L0, [1] L1 y, [2] L1 z, [3] L1 x; zeros without a sky LUT), +0x80..+0x8c the
     /// probe cube's mean colour and luminance (zeros here: the renderer's cube_map_probe_analyze adds them on the GPU
-    /// when it runs the env cube, slice 37). The env words: 0x220 / 0x224 the
+    /// when it runs the env cube). The env words: 0x220 / 0x224 the
     /// palette's bounce scales, 0x440 = 0x444 = 1 (the SH ambient on, the diffuse cube off: every capture), 0x460 the
     /// palette's CubeMapAmbientColor, 0x610 = cube_lod (the game's probe cube's level count - 1)
     float sky_sh[4][3] = {};

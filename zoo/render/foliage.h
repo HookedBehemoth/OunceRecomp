@@ -153,7 +153,7 @@ struct Foliage {
         float turf_roughness = 0.8f;
         std::string file;   // (the romfs file read; empty: none, the defaults)
     } scene_param;
-    /// ZOO-ONLY (slice 55, the user's decision of 2026-11-25; docs/graphics/zoo.md "Slice 55"): a list a draw reads whose
+    /// ZOO-ONLY (the user's decision of 2026-11-25: exact checks): a list a draw reads whose
     /// order the appends' atomics decide, sorted between the appends and the draws (renderer.cpp foliage_sort, the program
     /// shaders/list_sort.comp) by a key that does not depend on the append order. The game has no such pass; the order it
     /// leaves is one of the orders the appends can give. Offsets are bytes in `fixed`; counts are read on the GPU and never

@@ -1,4 +1,4 @@
-// A map's baked lighting (docs/graphics/zoo.md slices 12-13): romfs Bake/Scene/<base>_G_<x>_<y>.bkres.zs, a SARC holding
+// A map's baked lighting: romfs Bake/Scene/<base>_G_<x>_<y>.bkres.zs, a SARC holding
 // a big-endian BYML bkdat.byaml. Its DataElements are the baked AO / shadow (DataType 3, the d0 textures) and the L1 SH
 // irradiance (DataType 5, MonoSH: the d1 shgi textures); each lists the models it covers by Guid ("<banc Hash>_0") and
 // per material (OriginalMaterialIndex) an atlas rectangle and the textures it reads.

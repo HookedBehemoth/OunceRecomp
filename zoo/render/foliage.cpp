@@ -141,7 +141,7 @@ bool stone_params_build(const Romfs& romfs, std::vector<uint8_t>& out, std::stri
     }
     return true;
 }
-/// A foliage resource set's members in id order (C, slice 44; foliage.md 3a). The manager (constructor 0x80ecc2f0; mgr =
+/// A foliage resource set's members in id order (C). The manager (constructor 0x80ecc2f0; mgr =
 /// [[g_84c9f2c8]]+0x120) holds one set of 0x60 bytes per Res type: a hash map {hash, index} (+0), the entries (+0x10 u32
 /// array, +0x20 count / +0x28 handles), the type's gyml / bgyml suffixes and directory (+0x40.. e.g. ShootBranch at mgr+0x820:
 /// "game__foliage__ResShootBranch.bgyml" +0x48, "Foliage/ResShootBranch" +0x50; ShootLeaf at mgr+0x880). vegetation_res_lists_load
@@ -293,7 +293,7 @@ const BufSpec kBufs[] = {
     {"FoliageSsboFlower", 0xf0040, true},          // (+0x8)
     {"FoliageSsboGather", 0x1840, false},          // ([x21+0x338]+0x1b0)
     {"SsboNodeTree", 0x8bfc0, false},              // ([mgr+0x18]: the node-tree shapes, loaded once)
-    // (slice 45, the unit types. The impostor instance lists: culling object a's six result lists (cull_gpu_object_a_create
+    // (the unit types. The impostor instance lists: culling object a's six result lists (cull_gpu_object_a_create
     // 0x80c58a80 -> cull_gpu_results_create 0x80c612a0: a+0x1f0 / +0x2a0 / +0x350 colour, +0x400 / +0x4b0 / +0x560 the
     // cascades' copies (a + 0x210)), each a head of four {0, 1, 1, 0} records (1 + the three cascades; the capture's heads
     // agree, no set member) and its instances; sizes the Kokiri drawlog's (s4 / s5 of the impostor dispatches))
@@ -343,7 +343,7 @@ struct DispatchSpec {
 };
 const std::vector<DispatchSpec>& dispatch_specs() {
     static const std::vector<DispatchSpec> s = {
-        // (slice 45: cull_dispatch_lists 0x80583e70, IS_DEPTH_SHADOW = its argument 3 bit 0: colour from cull_pass_calls_a
+        // (cull_dispatch_lists 0x80583e70, IS_DEPTH_SHADOW = its argument 3 bit 0: colour from cull_pass_calls_a
         // (0x80290ffc), the cascades' from cull_pass_calls_c (0x80583e0c). Per type LowTree (w28 0) then Ornament (w28 1),
         // each when its file's flag / count is set ([scn+0x630] / +0x648, +0x678 / +0x690); indirect on the type's draw
         // list, record 0 (colour) or +0x20 (0x8058460c..0x805846a8). Bindings 0x805841a8..0x80584408 (LowTree) and
@@ -378,7 +378,7 @@ const std::vector<DispatchSpec>& dispatch_specs() {
          {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}},
          {{0, "SsboUnitPlacement_DrawList", Src::List, 4}, {1, "SsboUnitPlacement", Src::Header, 4}, {2, "SsboMeshTemp", Src::Buf, -1, "LeafTemp"}},
          {{0, "cSamplerProjectionShadow0", Src::Projection0}, {1, "cSamplerProjectionShadow1", Src::Projection1}}},
-        // (slice 45: vegetation_mesh_placement's unit-type leaf groups, block B101 0x80883fa4..0x80884420 with [x29-0xc] bit 0 =
+        // (vegetation_mesh_placement's unit-type leaf groups, block B101 0x80883fa4..0x80884420 with [x29-0xc] bit 0 =
         // STEP. STEP 0 (B117): LowTree only, FOLIAGE_TYPE 3, indirect on the LowTree list's record 1 (+0x10; the drawlog's
         // 0x147890010), DrawList scn+0x6d0, VegeBehaviour mgr+0x610, Stalk a+0x148, its own SsboMeshTemp (s6). Var 24 =
         // VFOC 0 (the game's VFOC variation 28 is 6344c53d07706e30))
@@ -515,7 +515,7 @@ const std::vector<DrawSpec>& draw_specs() {
         {"Flower", 4, "Flower", false, "FoliageSsboFlower", 0x00, {0x00, 0x00, kNo},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::Flower6000}},
          {{0, "gsys_user6", Src::Buf, -1, "FoliageSsboFlower"}}},
-        // (slice 45, the impostors. low_tree_impostor 0x801a60f0 (guard: mgr [[g_84e42540]+0x120] flags +4 bit 2), its
+        // (the impostors. low_tree_impostor 0x801a60f0 (guard: mgr [[g_84e42540]+0x120] flags +4 bit 2), its
         // shoot leaves 0x801a6720 (bit 1), ornament_impostor 0x801a6410 (bit 0); each needs its type's file flag / count
         // (LowTree +0x630 / +0x648, Ornament +0x678 / +0x690). Each binds name 9 = UboCtx copy w23 (cascade + 1 in passes
         // 1 / 8 for cascades 0..2 (csinc 0x801a6178), else 0), name 3 = the node pool mgr+0x18, name 7 = its instance list
@@ -538,7 +538,7 @@ const std::vector<DrawSpec>& draw_specs() {
     };
     return s;
 }
-/// ZOO-ONLY (slice 55; foliage.h Foliage::Sort): the lists the draws read in the order the appends left, with the layouts
+/// ZOO-ONLY (foliage.h Foliage::Sort): the lists the draws read in the order the appends left, with the layouts
 /// the drawing mesh stages read (the IR of the Kokiri carriers' stages, meshtool on ZOO_DUMP_STAGES; code keys below; the
 /// producers' clamps give the capacities). Records sorts first, each before the Index sorts into it (`of`)
 struct SortSpec {
@@ -752,7 +752,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
         }
         on[t] = true;
     }
-    // (the unit types' chain (impostor and leaf dispatches, impostor draws; slice 45) needs what Undergrowth4's does
+    // (the unit types' chain (impostor and leaf dispatches, impostor draws) needs what Undergrowth4's does
     // (STOPGAP captured: UboShootLeafParam, the node pool with its ImpostorInfo slots (the impostor IR returns when the
     // pool's word at +0x6d808 is 0), the draw blocks) and, for the Ornament groups' t1, the height map. Without them the
     // unit blocks still go into the draw list as before)
@@ -922,7 +922,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     fixed_guest = pool.map_storage(fixed);
     for (const Buf& b : bufs)
         if (!b.init.empty()) std::memcpy(fixed.map + b.off, b.init.data(), std::min<size_t>(b.init.size(), b.bytes));
-    // (7. ZOO-ONLY, slice 55: the sorts (Foliage::Sort). The lists of the drawn kinds whose buffers the chain has (sort_specs);
+    // (7. ZOO-ONLY: the sorts (Foliage::Sort). The lists of the drawn kinds whose buffers the chain has (sort_specs);
     // the task kinds' draw lists (Moss, Stone: the task stage reads entry `workgroup` of the type's list, +0x40, foliage.md
     // 4; the task workgroups are the head's word 0, the entries its word 3; 0x2800 fit the list); after the task steps
     // each task header's map ([header+0x10], words 0 placed, at most word 8: emit_spirv.h TASK_HEADER_*))
@@ -973,7 +973,7 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
                 return error = "foliage: no sort scratch buffer", false;
         }
         char line[160];
-        std::snprintf(line, sizeof line, "ZOO-ONLY list sort (slice 55): %zu lists sorted before the draws; scratch %.1f MB", sorts.size(),
+        std::snprintf(line, sizeof line, "ZOO-ONLY list sort: %zu lists sorted before the draws; scratch %.1f MB", sorts.size(),
                       sort_scratch.size / 1048576.0);
         notes.push_back(line);
     }

@@ -57,46 +57,46 @@ bool g_bloom = true;
 // (<out>/bloom/*.bin, the bridge's HSTEX1 layout: work/handover/tools/bloom_ref.py reads them))
 bool g_dump_bloom = false;
 // (--no-bake, scene mode: the base map's baked AO and SH lightmaps (romfs Bake/Scene, render/bake.h) not loaded: c4
-// +0x84 / +0x88 stay 0 and gsys_user2 holds zeros, as before slice 13)
+// +0x84 / +0x88 stay 0 and gsys_user2 holds zeros)
 bool g_bake = true;
 // (--no-probes, scene mode: the map's baked light probes (romfs Bake/Probe/Scene, render/probes.h) not loaded: gsys_user5
-// and 879's ProbeReference hold five null pointers, as before slice 27)
+// and 879's ProbeReference hold five null pointers)
 bool g_probes = true;
-// (--no-dof: the depth of field (post-chain.md 8-9) not run, as before slice 13)
+// (--no-dof: the depth of field (pass_dof: dof_mipmap, dof_final) not run)
 bool g_dof = true;
-// (--no-smaa: SMAA (post-chain.md 16) not run; the present copy reads the tonemap's target, as before slice 15)
+// (--no-smaa: SMAA (pass_smaa 0x80270da0) not run; the present copy reads the tonemap's target)
 bool g_smaa = true;
 // (--dump-depth, scene mode: the frame's depth as <out>/scene_<name>_depth.f32 (width x height float32, rows from the top
 // as presented): work/handover/tools/game_only_mask.py compares it with the capture's depth)
 bool g_dump_depth = false;
-// (--no-shadows, scene mode: the sun's shadow passes (docs/graphics/shadows.md: depth prepass, cascades, mask) not run;
-// gsys_shadow_prepass reads the neutral white, as before slice 16)
+// (--no-shadows, scene mode: the sun's shadow passes (depth prepass, cascades, mask) not run; gsys_shadow_prepass reads
+// the neutral white)
 bool g_shadows = true;
-// (--static-shadow, scene mode: the static depth shadow (docs/graphics/shadows.md 6b: the two maps drawn at load, the
-// mask's variation 51) where GameBancParam enables it, with the Bakeable actors out of the cascades (6c). On by default,
-// as the game does (--no-static-shadow is a debug switch only). Open: with it on, the Kokiri tunnel (Bakeable, so out of
-// the cascades) takes the full sun, which the game's frame does not (shadows.md 6d); the cause is to be traced in the
-// game's code, not worked around (slice 26's default-off was reverted))
+// (--static-shadow, scene mode: the static depth shadow (the two maps drawn at load, the mask's variation 51) where
+// GameBancParam enables it, with the Bakeable actors out of the cascades. On by default, as the game does
+// (--no-static-shadow is a debug switch only). Open: with it on, the Kokiri tunnel (Bakeable, so out of the cascades)
+// takes the full sun, which the game's frame does not; the cause is to be traced in the game's code, not worked around)
 bool g_static_shadow = true;
-// (--bakeable-cascades, scene mode: the banc's Bakeable actors and the terrain also cast into the sun cascades when the map
-// has the static depth shadow, as before slice 23 (shadows.md 6c: the game leaves them out). I, not traced: slice 29
-// followed Bakeable from its parsers (f_805d7660, f_83b12ea0: placement +0x70 bit 0) but found no reader on the way to
-// the cascade lists (f_805134c0, f_805100d0, f_8051f560, cull_cpu_shapes))
+// (--bakeable-cascades, scene mode: the banc's Bakeable actors and the terrain also cast into the sun cascades when the
+// map has the static depth shadow; the game leaves them out (C by the Kokiri captures). The rule is I: Bakeable was
+// followed from its parsers (f_805d7660, f_83b12ea0: placement +0x70 bit 0), but no reader was found on the way to the
+// cascade lists (f_805134c0, f_805100d0, f_8051f560, cull_cpu_shapes))
 bool g_bakeable_cascade_skip = true;
-// (--no-projection-shadow, scene mode: no projection shadow B (gsys_projection1 neutral, c3 m6.y 0), as before slice 23
-// (shadows.md 6c: Kokiri's leaf shadow))
+// (--no-projection-shadow, scene mode: no projection shadow B (gsys_projection1 neutral, c3 m6.y 0): Kokiri's leaf
+// shadow off)
 bool g_proj_shadow = true;
-// (--no-volume-fog, scene mode: the volume fog's froxel chain and composite (post-chain.md 3 / 3a) not run)
+// (--no-volume-fog, scene mode: the volume fog's froxel chain (f_802b22a0) and composite (f_802a7380) not run)
 bool g_volume_fog = true;
-// (--no-terrain, scene mode: the map's terrain (docs/graphics/terrain.md; zoo/render/terrain.h) not drawn, as before slice 21)
+// (--no-terrain, scene mode: the map's terrain (zoo/render/terrain.h) not drawn)
 bool g_terrain = true;
-// (--no-foliage, scene mode: the map's foliage (docs/graphics/foliage.md; zoo/render/foliage.h) not run, as before slice 25)
+// (--no-foliage, scene mode: the map's foliage (zoo/render/foliage.h) not run)
 bool g_foliage = true;
-// (--tie-mark, scene mode: the foliage tie mark (Renderer::set_tie_mark; docs/graphics/zoo.md slices 46, 55) run and
-// written to <out>/scene_NAME_ties.png: the pixels where two passing foliage fragments differ in colour, i.e. where the
-// foliage lists' order decides the pixel. A diagnostic only: the checks are exact)
+// (--tie-mark, scene mode: the foliage tie mark (Renderer::set_tie_mark) run and written to <out>/scene_NAME_ties.png:
+// the pixels where two passing foliage fragments differ in colour, i.e. where the foliage lists' order decides the pixel.
+// A diagnostic only: the checks are exact)
 bool g_tie_mark = false;
-// (--no-env-cube, scene mode: the env cube (ambient-probe.md 2.0, slice 37) not run: the probe cube black, +0x80.. zero)
+// (--no-env-cube, scene mode: the env cube (pass_env_cube_compute 0x80295060) not run: the probe cube black, user1
+// +0x80.. zero)
 bool g_env_cube = true;
 // (--scene-only PREFIX, repeatable, scene mode: only the placed actors whose name starts with one of them (an A/B test))
 std::vector<std::string> g_scene_only;
@@ -1095,7 +1095,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     std::vector<uint8_t> golden;
     uint32_t gw = 0, gh = 0;
     // (the checks are exact: the two frames, and the frame against the golden, must match in every byte. What made
-    // them vary run to run is ordered by zoo-only passes (docs/graphics/zoo.md slice 55): the foliage lists' atomic
+    // them vary run to run is ordered by ZOO-ONLY passes: the foliage lists' atomic
     // appends sorted (list_sort.comp), the analyses' float atomic adds summed in subgroup order (slot_sum.comp))
     if (!ties[1].empty()) {   // (--tie-mark: where the foliage lists' order decides the pixel; not part of the checks)
         size_t n1 = 0, n2 = 0, nt = 0;
@@ -1330,7 +1330,7 @@ int main(int argc, char** argv) {
             const uint32_t w[4] = {0xc09a7c11u, 0, 0xc02254cdu, 0};
             std::memcpy(c14_1c0, w, sizeof w);
         }
-        // (slice 58: the esets the ELink users create (vfx-sim.md 7): the banc's EftLoc_* actors as before (every eset of
+        // (the esets the ELink users create (elink_container_create 0x80460e50, type 7 Asset): the banc's EftLoc_* actors as before (every eset of
         // their file), plus the Camera user's FieldEnvEffect / CloudSet trees (Effect/static) and the actor users
         // (Land_HrlField_ZoraRiverFar_A_01's Always). Each source names its esets (empty: all) and the eset matrix
         // M = B L (elink_asset_matrix_update 0x8013b4f0, L = Rz Ry Rx S, translation B3x3 pos + B_t; Matrix 4: identity
@@ -1424,7 +1424,7 @@ int main(int argc, char** argv) {
                 const float key = std::min(so ? so->f[0] : 0.0f, 0.0f);
                 int order = 0;
                 for (const hr::VfxEmitter& e : es.emitters) {
-                    // (slice 58: DrawPass 5 then DrawPass 3 into the pair (fog.md 4: pass_fog_water's vfx draws method 5 (the HF
+                    // (DrawPass 5 then DrawPass 3 into the pair (pass_fog_water 0x8028b110 draws vfx method 5 (the HF
                     // capture's rt 42) before method 3 (rt 44)); the --vfx-blocks dump stays DrawPass 3's)
                     for (const int want : {5, 3}) {
                         bool is3 = false;
