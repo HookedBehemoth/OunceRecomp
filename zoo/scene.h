@@ -60,6 +60,11 @@ struct SceneDesc {
     // (GameBancParam SceneShadowSetting.IsEnableStaticDepthShadow, $parent followed: the gate of env 0x3e0..0x3ec, the
     // fade from the sun's mask to the bake (shadows.md 6a))
     bool static_depth_shadow = false;
+    // (the static depth shadow's box (shadows.md 6b, C): SceneShadowSetting.ManualStaticDepthShadowAABBMin / Max, each the
+    // first of the $parent chain that sets it; IsEnableAutoCalcSDShadowAABB: the game fits the box itself (how is not read))
+    bool static_aabb_auto = false;
+    int static_aabb_have = 0;   // (bit 0 Min, bit 1 Max)
+    float static_aabb[2][3] = {};
     // (the terrain: GameBancParam TerrainSceneName ($parent followed), and every banc actor whose name is a TerrainArc
     // folder with a scene file (the Deku Tree's floors InsideTheDekuTree_01..05, Kakariko's KakarikoVillage_02); and
     // TerrainSceneCategoryForBake (the bake files' adult / child pick: GUESS, terrain.md 2))

@@ -2,6 +2,7 @@
 #include "renderer.h"
 
 #include <algorithm>
+#include <limits>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -694,7 +695,10 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
          0x7ec46e127ebf7cbfull, &post_dof_[kDofFinal]},
         // (the sun's shadow mask: shadows.md 4, the Sage Room's variation 48 (SSAO 2, DYNAMIC_DEPTH_SHADOW 2))
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 48, 48, 0xb25d5396e4398b0bull,
-         0xe520b2b15e5a17faull, &shadow_merge_}};
+         0xe520b2b15e5a17faull, &shadow_merge_},
+        // (with the static depth shadow: Kokiri's variation 51 (STATIC_DEPTH_SHADOW_TYPE 1), the same VS; shadows.md 6b)
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 51, 51, 0xb25d5396e4398b0bull,
+         0xce62c81dd5a4d9b0ull, &shadow_merge_static_}};
     const uint8_t float_targets[8] = {};
     for (const Want& w : wants) {
         const Sharcb* a = assets.sharcb(w.sarc, w.archive, error);
@@ -877,6 +881,12 @@ void Renderer::destroy() {
     for (Program& p : post_bloom_) destroy_program(*dev_, p);
     for (Program& p : post_dof_) destroy_program(*dev_, p);
     destroy_program(*dev_, shadow_merge_);
+    destroy_program(*dev_, shadow_merge_static_);
+    for (int id : {static_fine_id_, static_coarse_id_})
+        if (id >= 0) pool_.remove_image(id);
+    for (VkImageView v : {static_fine_view_, static_coarse_view_})
+        if (v) vkDestroyImageView(dev_->device, v, nullptr);
+    for (Image* im : {&static_fine_, &static_coarse_}) dev_->free_image(*im);
     for (ComputeProgram& p : fog_cs_) destroy_compute(*dev_, p);
     destroy_program(*dev_, fog_composite_);
     for (int i = 0; i < kFogVolumes; i++) pool_.remove_image(fog_vol_id_[i]), dev_->free_image(fog_vol_[i]);
@@ -923,6 +933,46 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
     return render(inst, scene, st, error);
 }
 
+bool Renderer::make_static_maps(std::string& error) {
+    if (static_fine_id_ >= 0 && static_coarse_id_ >= 0) return true;
+    Device& dev = *dev_;
+    const VkPhysicalDeviceLimits& lim = dev.props.limits;
+    const uint32_t F = StaticShadow::kFine, C = StaticShadow::kCoarse;
+    // (the fine map's size against the device: an image, a framebuffer and a viewport that large)
+    if (lim.maxImageDimension2D < F || lim.maxFramebufferWidth < F || lim.maxFramebufferHeight < F || lim.maxViewportDimensions[0] < F ||
+        lim.maxViewportDimensions[1] < F)
+        return error = "the device's limits are below the static depth shadow's 12288^2", false;
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.imageType = VK_IMAGE_TYPE_2D, ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ci.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    ci.format = VK_FORMAT_D16_UNORM, ci.extent = {F, F, 1};
+    bool ok = dev.make_image(ci, static_fine_);
+    ci.format = VK_FORMAT_D32_SFLOAT, ci.extent = {C, C, 1};
+    ok = ok && dev.make_image(ci, static_coarse_);
+    if (!ok) return error = "the static depth shadow's maps", false;
+    VkImageViewCreateInfo dv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    dv.viewType = VK_IMAGE_VIEW_TYPE_2D, dv.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+    dv.image = static_fine_.image, dv.format = VK_FORMAT_D16_UNORM;
+    if (vkCreateImageView(dev.device, &dv, nullptr, &static_fine_view_) != VK_SUCCESS) return error = "the static fine map's view", false;
+    dv.image = static_coarse_.image, dv.format = VK_FORMAT_D32_SFLOAT;
+    if (vkCreateImageView(dev.device, &dv, nullptr, &static_coarse_view_) != VK_SUCCESS) return error = "the static coarse map's view", false;
+    static_fine_id_ = pool_.add_image(static_fine_.image, VK_FORMAT_D16_UNORM, 1, 1, {}, false);
+    static_coarse_id_ = pool_.add_image(static_coarse_.image, VK_FORMAT_D32_SFLOAT, 1, 1, {}, false);
+    if (static_fine_id_ < 0 || static_coarse_id_ < 0) return error = "the static depth shadow's ids", false;
+    // (GENERAL between passes, cleared to 1: an empty map lights everything)
+    return dev.run([&](VkCommandBuffer cb) {
+        const VkClearDepthStencilValue one{1.0f, 0};
+        const VkImageSubresourceRange dr{VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1};
+        for (VkImage im : {static_fine_.image, static_coarse_.image}) {
+            barrier(cb, im, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                    VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            vkCmdClearDepthStencilImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &one, 1, &dr);
+            barrier(cb, im, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_CLEAR_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        }
+    }) || (error = "the static depth shadow's clear", false);
+}
+
 namespace {
 /// a x b, 3x4 rows each (the fourth row (0, 0, 0, 1))
 void mul34(const float a[12], const float b[12], float out[12]) {
@@ -943,6 +993,23 @@ void cascade_context(const SunShadow& s, int layer, std::vector<uint8_t>& c3) {
         {ctx::matrices__view, {s.light_view, sizeof s.light_view}},
         {ctx::matrices__view_proj, {s.view_proj[layer], sizeof s.view_proj[layer]}},
         {ctx::matrices__proj, {s.proj[layer], sizeof s.proj[layer]}},
+        {ctx::matrices__inv_view, {inv, sizeof inv}}};
+    for (const auto& [off, part] : parts)
+        if (off + part.second <= c3.size()) std::memcpy(c3.data() + off, part.first, part.second);
+}
+/// The static depth shadow's camera block (shadows.md 6b): as cascade_context, with the static map's light view (no
+/// translation) and its orthographic projection
+void static_context(const StaticShadow& s, std::vector<uint8_t>& c3) {
+    namespace ctx = layout::context;
+    float inv[12];
+    for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 3; c++) inv[4 * r + c] = s.light_view[4 * c + r];
+        inv[4 * r + 3] = 0;
+    }
+    const std::pair<uint32_t, std::pair<const float*, size_t>> parts[] = {
+        {ctx::matrices__view, {s.light_view, sizeof s.light_view}},
+        {ctx::matrices__view_proj, {s.view_proj, sizeof s.view_proj}},
+        {ctx::matrices__proj, {s.proj, sizeof s.proj}},
         {ctx::matrices__inv_view, {inv, sizeof inv}}};
     for (const auto& [off, part] : parts)
         if (off + part.second <= c3.size()) std::memcpy(c3.data() + off, part.first, part.second);
@@ -1008,10 +1075,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // is loaded)
     const SunShadow* sun = scene.sun_shadow();
     const bool shadow = sun && shadow_merge_.vs.object && nld_shader_;
+    // (the static depth shadow (shadows.md 6b), with the sun's: its maps made on first use and drawn, in a submission of
+    // their own before the frame, whenever the StaticShadow differs from the one they hold)
+    const StaticShadow* stat = shadow && shadow_merge_static_.vs.object ? scene.static_shadow() : nullptr;
+    std::vector<uint8_t> stat_key;
+    if (stat) {
+        if (!make_static_maps(error)) return false;
+        stat_key.assign((const uint8_t*)stat, (const uint8_t*)stat + sizeof *stat);
+    }
+    bool static_pass = stat && stat_key != static_drawn_;   // (while recording: draw the maps only)
     // (recorded, then submitted only when every allocation fitted the arena: an overflowed frame is dropped unsubmitted)
     auto record = [&](VkCommandBuffer cb) {
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
         shadow_frame_ = false;
+        static_frame_ = false;
         targets_fresh_ = false;
         // (depth cleared to the far end of the first draw's compare: 1 for less / lequal, 0 for greater / gequal)
         float clear_depth = 1.0f;
@@ -1081,8 +1158,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                         ? neutral_id_[(int)Neutral::BlackOpaque]
                                     : shadow_frame_ && sname == "gsys_shadow_prepass"        ? mask_id_
                                     : shadow_frame_ && sname == "gsys_depth_shadow_cascade" ? cascade_id_
+                                    : static_frame_ && sname == "gsys_static_depth_shadow"  ? static_coarse_id_
                                                                                              : -1;
-                    const uint32_t own_sampler = own == cascade_id_ ? (uint32_t)shadow_sampler_ : (uint32_t)clamp_sampler_;
+                    const uint32_t own_sampler = own == cascade_id_ || own == static_coarse_id_ ? (uint32_t)shadow_sampler_ : (uint32_t)clamp_sampler_;
                     sb[s].textures.emplace_back((uint32_t)L, real ? sys : own >= 0 ? Pool::handle(own, own_sampler)
                                                                       : Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0));
                     if (rec) {
@@ -1092,6 +1170,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                            : own >= 0 ? std::string("system ") + (own == half_id_ ? "half-size colour"
                                                                                   : own == mask_id_ ? "shadow mask"
                                                                                   : own == cascade_id_ ? "shadow cascades"
+                                                                                  : own == static_coarse_id_ ? "static depth shadow"
                                                                                                        : "BlackOpaque")
                                            : d.sampler_neutral[j] == 0
                                                ? std::string("system ") + kNeutralName[(int)scene.system_texture(d.model->samplers[j])]
@@ -1110,7 +1189,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     else if (blk.size) {
                         bytes.assign(scene.block_size(blk), 0);
                         scene.block(blk, fc, ctx, bytes);
-                        if (layer >= 0 && blk.name == "gsys_context") cascade_context(*sun, layer, bytes);
+                        if (layer >= 0 && blk.name == "gsys_context") {
+                            if (layer < SunShadow::kCascades) cascade_context(*sun, layer, bytes);
+                            else static_context(*stat, bytes);
+                        }
                     }
                     if (rec) rec->blocks.push_back({s, 3 + (uint32_t)L, blk.name, bytes});
                     sb[s].blocks.emplace_back(3 + (uint32_t)L, std::move(bytes));
@@ -1140,7 +1222,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             st.draws++;
             return true;
         };
-        // (a depth-only pass of the opaque draws' depth-pass draws (Draw::depth[k]) into `view`, cleared to `clear`)
+        // (a depth-only pass of the opaque draws' depth-pass draws (Draw::depth[k]) into `view`, cleared to `clear`. layer
+        // 0..2: a cascade (without the static-only casters); kCascades: the static fine map, kCascades + 1 the coarse one
+        // (without the dynamic-only casters))
         auto depth_pass = [&](VkImageView view, uint32_t w, uint32_t h, float clear, int k, int layer) {
             VkRenderingAttachmentInfo za{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
             za.imageView = view, za.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
@@ -1154,8 +1238,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             fixed_state(cb, dev, w, h);
             // (the cascades' fit is tight on the view slice: casters towards the light are clamped, shadows.md 3)
             if (layer >= 0 && dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, VK_TRUE);
+            const bool static_layer = layer >= SunShadow::kCascades;
+            if (layer == SunShadow::kCascades + 1) {
+                // (the coarse map: the game's #3655 is its fine map plus a bias that grows with the depth slope s per
+                // 4096 texel, about 0.09 sqrt(s): 8e-5 at s < 1e-5, 5e-4 at 5e-5, 1.7e-3 at 3e-4, 4.9e-3 at 3e-3 (shadows.md
+                // 6b; how the game makes it is not read). STOPGAP fitted to that capture: constant 1000 r (D32F near 0.5:
+                // r = 2^-24, ~6e-5), slope 5, clamped to 0.005)
+                vkCmdSetDepthBiasEnable(cb, VK_TRUE);
+                vkCmdSetDepthBias(cb, 1000.0f, dev.features.depthBiasClamp ? 0.005f : 0.0f, 5.0f);
+            }
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
+                if (static_layer ? !it.d->static_caster : it.d->static_only) continue;
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
             }
             vkCmdEndRendering(cb);
@@ -1191,6 +1285,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             barrier(cb, nld_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                     VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         };
+        if (static_pass) {   // (the static maps only, shadows.md 6b: fine then coarse, the depthshadow programs (slot 8))
+            for (VkImage im : {static_fine_.image, static_coarse_.image})
+                barrier(cb, im, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+            depth_pass(static_fine_view_, StaticShadow::kFine, StaticShadow::kFine, 1.0f, 1, SunShadow::kCascades);
+            if (!arena.full) depth_pass(static_coarse_view_, StaticShadow::kCoarse, StaticShadow::kCoarse, 1.0f, 1, SunShadow::kCascades + 1);
+            for (VkImage im : {static_fine_.image, static_coarse_.image})
+                barrier(cb, im, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
+                        VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                        VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            return;
+        }
         if (shadow) {
             // (1: the main view's depth prepass, with the materials' zprepass programs)
             barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -1213,7 +1321,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             // (4: the mask, shadow_pre_pass_merge's fullscreen triangle onto white with blend MIN into R|G (shadows.md 4):
             // c3 the main view, c4 the environment; c2 + 0x20 the linear depth, + 0x28 the half-size one (the SSAO
-            // upsample's depth test: the full-size one stands in), + 0x30 the cascades (compare), + 0x38 SSAO (white))
+            // upsample's depth test: the full-size one stands in), + 0x30 the cascades (compare), + 0x38 SSAO (white).
+            // With the static depth shadow (shadows.md 6b): variation 51 into R|G|A; + 0x38 the fine map (compare),
+            // + 0x40 the coarse one, + 0x48 SSAO (white); c5 (u1.5) the target's size and the fine map's)
             barrier(cb, mask_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
@@ -1231,7 +1341,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const VkBool32 on = VK_TRUE;
                 const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN,
                                                  VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN};
-                const VkColorComponentFlags rg = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
+                const bool with_static = stat && static_drawn_ == stat_key;
+                const Program& merge = with_static ? shadow_merge_static_ : shadow_merge_;
+                const VkColorComponentFlags rg = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | (with_static ? VK_COLOR_COMPONENT_A_BIT : 0);
                 dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
                 dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
                 dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &rg);
@@ -1247,13 +1359,27 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                   {1, Pool::handle(nld_id_, (uint32_t)nearest_sampler_)},
                                   {2, Pool::handle(cascade_id_, (uint32_t)shadow_sampler_)},
                                   {3, Pool::handle(neutral_id_[(int)Neutral::White], (uint32_t)clamp_sampler_)}};
+                if (with_static) {
+                    // (the game's samplers: the fine map's compare LEQUAL with a white border (sampler 421; its gathers ignore
+                    // the filter), the coarse map's linear with a white border (399): the cascades' sampler and its twin)
+                    mb[1].textures[3] = {3, Pool::handle(static_fine_id_, (uint32_t)shadow_sampler_)};
+                    mb[1].textures.push_back({4, Pool::handle(static_coarse_id_, (uint32_t)shadow_sampler_)});
+                    mb[1].textures.push_back({5, Pool::handle(neutral_id_[(int)Neutral::White], (uint32_t)clamp_sampler_)});
+                    // (c5, 0x100 bytes as captured: (w, h, 1/w, 1/h), (inf, nan, F, F), (1/F, 1/F))
+                    std::vector<uint8_t> c5(0x100, 0);
+                    const float F = (float)StaticShadow::kFine;
+                    const float w5[10] = {(float)t_.width, (float)t_.height, 1.0f / t_.width, 1.0f / t_.height, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN(), F, F, 1 / F, 1 / F};
+                    std::memcpy(c5.data(), w5, sizeof w5);
+                    mb[1].blocks.emplace_back(5, std::move(c5));
+                }
                 VertexFetch none[16];
                 uint8_t push[kPushBytes] = {};
-                bind_banks(arena, zero.addr, pool_.window_table(), shadow_merge_, mb, push);
+                bind_banks(arena, zero.addr, pool_.window_table(), merge, mb, push);
                 if (!arena.full) {
-                    vertex_input_and_program(cb, dev, shadow_merge_, none, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                    vertex_input_and_program(cb, dev, merge, none, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
                     pool_.push(cb, push, kPushBytes);
                     vkCmdDraw(cb, 3, 1, 0, 0);
+                    static_frame_ = with_static;
                 }
                 vkCmdEndRendering(cb);
             }
@@ -1506,6 +1632,21 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     };
+    if (static_pass) {   // (the static maps' own submission; then the arena starts over for the frame)
+        const uint32_t draws = st.draws;
+        const bool sok = dev.run_or_drop([&](VkCommandBuffer cb) {
+            record(cb);
+            return !arena.full;
+        });
+        if (arena.full) return error = "the static depth shadow's arena overflowed (not submitted)", false;
+        if (!sok) return error = "the static depth shadow's submission failed", false;
+        static_drawn_ = stat_key;
+        static_pass = false;
+        st.draws = draws;
+        arena.at = 0, arena.full = false, arena.saved = 0;
+        arena.sink.clear(), arena.shared.clear();
+        storage.clear();   // (the storage buffers were placed in the arena: placed again)
+    }
     const bool ok = dev.run_or_drop([&](VkCommandBuffer cb) {
         record(cb);
         return !arena.full;
@@ -1903,17 +2044,18 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
 }
 
 bool Renderer::read_shadow(int which, PostImage& out, std::string& error) {
-    if (which < 0 || which > 1) return error = "read_shadow: no such target", false;
-    const Image& im = which == 0 ? mask_ : nld_;
+    if (which < 0 || which > 2 || (which == 2 && static_coarse_id_ < 0)) return error = "read_shadow: no such target", false;
+    const Image& im = which == 0 ? mask_ : which == 1 ? nld_ : static_coarse_;
+    const VkImageAspectFlags aspect = which == 2 ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     Device& dev = *dev_;
     Buffer buf;
     if (!dev.make_buffer((VkDeviceSize)im.width * im.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))
         return error = "read_shadow: the buffer", false;
     const bool ok = dev.run([&](VkCommandBuffer cb) {
-        barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        barrier(cb, im.image, aspect, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         VkBufferImageCopy c{};
-        c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        c.imageSubresource = {aspect, 0, 0, 1};
         c.imageExtent = {im.width, im.height, 1};
         vkCmdCopyImageToBuffer(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, buf.buffer, 1, &c);
         VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};

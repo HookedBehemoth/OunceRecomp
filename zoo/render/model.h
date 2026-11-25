@@ -61,6 +61,13 @@ struct Draw {
     // (a material that only casts the dynamic sun shadow (render info gsys_dynamic_depth_shadow_only = 1, e.g. Obj_Tree_A_01's
     // billboard_shadow): drawn in the cascades (depth[1]) only, never in the colour pass or the depth prepass)
     bool shadow_only = false;
+    // (a material that only casts the static depth shadow (gsys_static_depth_shadow_only = 1, e.g. Kokiri's hollow log
+    // caster): also shadow_only, but drawn into the static maps (depth[1]) only, never into the cascades)
+    bool static_only = false;
+    // (the material casts into the static maps (shadows.md 6b, I): render info gsys_dynamic_depth_shadow = 1, or static_only.
+    // gsys_static_depth_shadow is 0 on every Kokiri material, yet the map holds their casters; it lacks those with
+    // gsys_dynamic_depth_shadow 0 (the billboard trees) and the terrain (no render infos))
+    bool static_caster = false;
     // (a draw built outside a BFRES (terrain.h): blocks of its own by block name, bound in place of the scene's (the
     // terrain's gsys_user0 / gsys_user1); a triangle strip with primitive restart; the base instance the vertex stage
     // reads (BaseInstance))

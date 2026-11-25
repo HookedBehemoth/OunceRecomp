@@ -257,7 +257,7 @@ G = sh + (1 - sh) * saturate(d*env[0x420] - env[0x424])          // far fade: 0.
   - `mStaticDepthShadowProj` at c3 0x3170;
   - env 0x3f0/0x400 (`cStaticDepthShadowParam1/2`).
 
-  Not decoded.
+  Decoded in section 6b: it writes the mask's A.
 
 ## 3a. The linear-depth inputs (pass-manifest 11-12; the game's programs)
 
@@ -470,6 +470,116 @@ palette of the samples sets it, so the palette class default, 1 by the captures)
 found. Captured: 1 everywhere except the Deku Tree (0, with CausticsIntensity 130: not explained; the zoo can use
 the captured value per sample until `[env+0xdc8]`'s writer is read).
 
+## 6b. The static depth shadow (slice 22)
+
+Each line is marked C (confirmed), I (inferred) or G (guess).
+
+**What it is (C).** It is one orthographic depth map of a fixed box of the map, drawn once at load. Only the mask pass
+reads it, and it writes the result into the mask's **A** channel. The Model FS uses A **only near the camera**: it fades
+A out from env 0x3c8 to 0x3cc (22.5 m to 25 m in Kokiri), and A scales the AO-like terms, not the sun term. Past 20 m
+the only sun shadow is the bake's (section 6a). It is **not** a far-field sun shadow for the main view. The 4096² map
+(`gsys_static_depth_shadow`) is bound in the cube-capture draws, the async computes and the mask; the 1920x1080 colour
+draws do not bind it (C, the Kokiri drawlog).
+
+**Where it comes from.**
+- The AfterChangeBanc sequence has node `SeqOneShotUpdateStaticDepthShadow` (C).
+- f_80555e40, called from f_80554440 at +0xebc, sets up the pass "Model(StaticDepthShadow/ZOnly)" (C). Its call is
+  `f_80555f00(ctx, name, 0x10, 8, 9, 0x400000, 0xffff, 0x10)`. The 8 is the `depthshadow` pass slot (I).
+- `pass_static_shadow_depth` (0x809ec950) allocates "static_shadow_depth" (C).
+- **Casters (C by the map, I for the rule):** the materials with render info `gsys_dynamic_depth_shadow = 1`, plus the
+  `gsys_static_depth_shadow_only = 1` shapes. Not included: the terrain, and the materials with
+  `gsys_dynamic_depth_shadow = 0` (Kokiri's billboard trees). `gsys_static_depth_shadow` is 0 on every one of the 969
+  materials in the Kokiri scene, so it is not the gate.
+  - With that rule, the zoo's 4096² map covers the same texels as the game's #3655: 0% of the game's texels missing,
+    1.4% extra.
+  - Only the Static banc: 35% missing. Everything except the terrain: 28% extra.
+
+**The maps (C: the Kokiri texdump).**
+
+| Image | Format | Notes |
+|---|---|---|
+| #1688 | 12288² D16 | The **fine** map. |
+| #1689 | 4096² D16 | Equal to the centre texels of #1688 (mean \|diff\| 2e-5). The same projection. |
+| #3655 | 4096² D32F | The **coarse** map, `gsys_static_depth_shadow`. #1689 plus a positive bias. |
+
+- The coarse map's bias grows with the depth slope s per 4096 texel, roughly as 0.09·sqrt(s):
+
+  | Slope s | Bias |
+  |---|---|
+  | below 1e-5 | 8e-5 |
+  | 5e-5 | 5.2e-4 |
+  | 3e-4 | 1.7e-3 |
+  | 3e-3 | 4.9e-3 |
+
+  That is not a plain polygon offset. How the game makes it is not read (G: one of the computes that bind #3655
+  (592079442d7129da, 6214a97bec4cc0bf); or "StaticDepthShadowGaussianNum").
+- #3655 holds unclamped negative values (down to -0.066) where casters lie above the box: no depth clamp (C).
+
+**The projection (C to 1e-8, Kokiri c3 0x3170).**
+- `L` = env 0x170, the direction the sun travels.
+- `x = normalize(L × (0,0,1))`, `y = L × x`, `z = L`.
+- The 8 corners of GameBancParam `SceneShadowSetting.ManualStaticDepthShadowAABBMin/Max` are fit to [0,1] on each axis,
+  the minimum to 0.
+- c3 0x3170 = mStaticDepthShadowProj is that world → (u, v, depth, 1) matrix, rows as stored.
+- Kokiri's box is (-130, 100, -80)..(140, 160, 70); `IsEnableAutoCalcSDShadowAABB` is false.
+- Some maps set `IsEnableAutoCalcSDShadowAABB` true (SageRoom, ZoraDomain_Child): that fit is not read.
+- Like the other SceneShadowSetting fields, Min and Max are inherited separately through `$parent`
+  (GerudoValley_Adult sets only Min).
+
+**Mask variation 51 (C: the IR of FS `ce62c81dd5a4d9b0`, the drawlog).**
+- R (SSAO), G (cascades) and B are as in variation 48. Write mask R|G|A, blend MIN.
+
+| Binding | Contents |
+|---|---|
+| c2+0x30 | The cascades. |
+| c2+0x38 | The fine map. Sampler 421: compare LEQUAL, white border. |
+| c2+0x40 | The coarse map. Sampler 399: linear, no compare, white border. |
+| c2+0x48 | SSAO. |
+| c5 (u1.5, 0x100 bytes) | (W, H, 1/W, 1/H), (inf, nan, 12288, 12288), (1/12288, 1/12288). |
+
+How A is computed, with d the view distance:
+
+```
+P = inverse view x (the view position with the cascades' normal offset)
+(u, v, z) = mStaticDepthShadowProj x P
+fine   (d < env 0x404): 9 ImageGatherDref taps at the texel-snapped uv (floor(u*12288 - 0.5) + 0.5) / 12288,
+         bilinear weights, rotated by interleaved gradient noise 2pi*fract(52.98292*fract(0.06711056x + 0.00583715y)),
+         radius env 0x3f0 / 0x3f4; weights centre 4, cross 2, diagonal 1 (/16), early out at 0x3fc*16;
+         fine = saturate((sum/16 - env 0x3f8) / (env 0x3fc - env 0x3f8))
+coarse (d > env 0x400): saturate(z) <= coarse(uv).x ? 1 : 0
+t = saturate((d - 0x400) / (0x404 - 0x400)); fine' = d >= 0x404 ? 1 : fine
+A = fine' + (coarse - fine') * t
+```
+
+**The Model FS (C: the IR of 91f5b9d77f262725).**
+
+```
+S = lerp(mask.A, 1, fade(env 0x3c8, env 0x3cc)) * ((bakeAO - 1) * env 0x444 + 1)
+```
+
+S multiplies mask.B, `0.8*mask.B + 0.2`, and a half-Lambert-like term. These are the indirect / AO terms (I for the
+role; ModelSceneEnvParam's "Lds" AO rates are 0.8).
+
+**The env words (C: writer scene_env_procedural_update f_80494700; the Kokiri and Kakariko captures).**
+
+| env | Value |
+|---|---|
+| 0x3c8 | X - SsaoDistDampWidth (ModelSceneEnvParam, 2.5) = 22.5. X = `[[scene+0xcf8]+0x528]` = 25 (I: the SSAO detect's max view Z). Written only when `[scene+0xcf8]` != 0. |
+| 0x3cc | X = 25. |
+| 0x3d0 / 0x3d4 | 10 and 1/20 (I: GameBancParam CloudShadowFadeInStart and 1/CloudShadowFadeInRange). |
+| 0x3c0 / 0x3c4 | 0 / 0.1. |
+| 0x3f0..0x404 | See section 6a's table. |
+
+**The zoo (slice 22; docs/graphics/zoo.md).**
+- It draws both maps at load with the materials' `depthshadow` programs and runs variation 51.
+- Stopgaps:
+  - the coarse bias (a polygon offset fitted to the capture: constant ~6e-5, slope 5, clamp 0.005);
+  - X = 25 and the 0x404 - 0x400 = 5 (the capture's values; their sources are not traced);
+  - the 0x3f0..0x3fc values (also the capture's).
+- Against the game's mask, A's mean |diff| is 11.2 (was 160.9 with A white).
+- Remaining difference: the game's A is 0 over Link's pixels, and the zoo's is not. Link is not in the static map in
+  either, so the game zeroes A there some other way. That way was not read.
+
 ## 7. Recipe for the zoo
 
 1. **Depth prepass** of the opaque models with their `zonly` programs, into the scene depth.
@@ -490,6 +600,8 @@ the captured value per sample until `[env+0xdc8]`'s writer is read).
    - Without SSAO, bind a white R8 at c2+0x38: R stays 1.
    - Or compute G in your own shader with the formula above.
 4. **Colour pass:** bind the mask as `gsys_shadow_prepass` (slot 5) instead of the neutral white.
+5. **Static depth shadow** (when GameBancParam enables it): section 6b. Draw the fine and coarse maps once, then use
+   mask variation 51 (into A), env 0x3c8/0x3cc and 0x3f0..0x404, and c3 0x3170.
 
 ## 8. Open
 
@@ -507,7 +619,12 @@ the captured value per sample until `[env+0xdc8]`'s writer is read).
     settle it.
 - The exact depth-to-normal reconstruction of the mask (three cross products: the IR has it). It is the remaining
   error of the emulation.
-- The static depth shadow (Kokiri, variation 51), and the 4096² `gsys_static_depth_shadow` the Model FS samples.
+- The static depth shadow (section 6b) has these open points:
+  - how the coarse map gets its sqrt-like bias;
+  - the source of X (env 0x3cc) and of `[sobj+0xc24]`;
+  - the game's box fit when `IsEnableAutoCalcSDShadowAABB` is set;
+  - why the game's A is 0 over Link;
+  - whether the froxel computes (879/882) read the static map through c3 0x3170. The zoo still binds White2D there.
 - SSAO (section 4a): the detect shader's tap placement (the normal-oriented disk), the pixel hash, and the blur's
   sampler. Running the game's programs avoids all three. Also: which code dispatches it, and whether the 25-unit
   cMaxViewZ or the constants change per scene (equal in Sage and Kokiri).

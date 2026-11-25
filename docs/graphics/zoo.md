@@ -1387,3 +1387,74 @@ with it the frames are byte-identical to the slice-20 goldens.
 - Validation 0 errors; page faults 16 before and after every run.
 - Tools: `tools/dump/terrain_mesh.py` (checked again: `terrain_mesh_kokiri` vertices and indices match) and
   `tools/dump/terrain_select.py`, moved from work/handover/tools.
+
+## Slice 22: the static depth shadow
+
+From [shadows.md](shadows.md) 6b. If GameBancParam `SceneShadowSetting.IsEnableStaticDepthShadow` is set and the sun's
+shadow is on, the zoo draws the game's static depth shadow and runs the mask's variation 51. `--no-static-shadow` turns
+it off; kokiri_day is then byte-identical to the slice-21 golden (e4fe7b3da5e63df1).
+
+**The premise was wrong.** The static map does not light or shadow the far field. It feeds only the mask's A, which the
+Model FS uses near the camera (faded out 22.5..25 m) as an AO-like factor. Past 20 m only the bake shadows. Measured on
+kokiri_day by the zoo's view distance, masked, as mean |diff| (zoo mean / game mean):
+
+| Distance | Pixels | Before | After |
+|---|---|---|---|
+| 0-10 m | 62% | 16.5 (25.3 / 10.6) | 16.7 (19.3 / 10.6) |
+| 10-20 m | 2% | 88.8 (159.4 / 73.2) | unchanged |
+| more than 25 m (the far forest) | 13% | 20.6 (174.5 / 187.4) | unchanged |
+
+The far forest is darker in the zoo than in the game, and A cannot reach it.
+
+- **Scene** (`zoo/scene.cpp`): it reads `ManualStaticDepthShadowAABBMin/Max` and `IsEnableAutoCalcSDShadowAABB`, each
+  through the `$parent` chain. If the auto fit is set (its code is not read) or the box is missing, the static shadow
+  is off and the run says why.
+- **Setup** (`static_shadow_setup`, `zoo/render/shadows.cpp`): the box's ortho fit along env 0x170. It matches the
+  Kokiri capture's c3 0x3170 to 1e-8. The `StaticShadow` holds:
+  - the light view, the projection and c3 0x3170;
+  - env 0x3c8/0x3cc = 25 - SsaoDistDampWidth / 25;
+  - env 0x3f0..0x3fc = 1/8192, 1/8192, 0, 0.5;
+  - env 0x400/0x404 = StaticDepthShadowEndDist / +5.
+
+  Stopgaps (the capture's values, sources not traced): the 25, the +5 and 0x3f0..0x3fc.
+- **Maps** (`Renderer::make_static_maps`): 12288² D16 fine and 4096² D32F coarse. They are made on first use, after a
+  check against the device's image, framebuffer and viewport limits, and cleared to 1.
+  - They are drawn once per `StaticShadow`, in a submission of their own before the frame (the game draws them at load).
+    The arena and the placed storage buffers are reset after it.
+  - The casters are the opaque draws' `depthshadow` programs (`Draw::depth[1]`), with depth clamp, gated by
+    `Draw::static_caster`:
+    - render info `gsys_dynamic_depth_shadow = 1`, or the `gsys_static_depth_shadow_only` shapes (`Draw::static_only`),
+      which are new draws that only this pass draws;
+    - not the terrain.
+  - With this rule the coarse map covers the game's #3655 texel for texel (0% missing, 1.4% extra). The depths are
+    within a median of 4e-4.
+  - The coarse map is drawn with a polygon offset: constant 1000 r, slope 5, clamp 0.005. This is a STOPGAP fitted to
+    #3655's bias, which the game makes some other way.
+- **Mask:** AglShader `shadow_pre_pass_merge` variation 51 (FS `ce62c81dd5a4d9b0`):
+  - write mask R|G|A, blend MIN;
+  - c2+0x38 the fine map and c2+0x40 the coarse one, both with the cascades' sampler (white border; its compare twin
+    for the fine map's gathers);
+  - c2+0x48 SSAO, white;
+  - c5 0x100 bytes as captured.
+
+  The colour pass also binds `gsys_static_depth_shadow` to the coarse map; no Kokiri colour draw reads it. A against
+  the game's mask (img3666): mean |diff| 11.2, was 160.9.
+- `--dump-bloom` also writes `bloom/static_coarse.bin` (the D32F map).
+- **Numbers, kokiri_day** (sample_vs_game, before → after):
+
+  | Measure | Before | After |
+  |---|---|---|
+  | all | 27.9 | 28.0 |
+  | masked | 19.0 | 19.2 |
+  | within 8 | 56.3% | 52.4% |
+  | bottom centre (zoo vs game's 22/24/16) | 97/89/41 | 88/80/37 |
+
+  Image: `work/zoo/out/static_shadow_kokiri.png` (zoo before | after | game).
+- **Goldens:** scene_kokiri_day re-recorded (4e93e713efc477a4). dekutree and zoo_static have no static shadow and are
+  unchanged; the 11 items are unchanged. The slice-21 set is in work/zoo/goldens_slice21.
+- **Leads for kokiri's remaining brightness** (not this slice):
+  - The game's cascades (mask G) shadow the near ground below the camera; the zoo's do not.
+  - The zoo's G is 0 beyond about 25 m where the game's is 1. f0 hides it in Kokiri.
+  - The zoo does not honour `gsys_dynamic_depth_shadow = 0` in the cascades (the billboard trees cast there).
+  - gsys_projection1 (KokiriForest_shadow_leaves) is unbound.
+  - The game frame has foliage that the zoo lacks.

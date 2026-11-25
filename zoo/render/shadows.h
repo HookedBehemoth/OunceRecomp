@@ -27,6 +27,25 @@ struct SunShadow {
     float strength = 0;
 };
 
+/// The static depth shadow (shadows.md 6b): one orthographic map of the scene's box, drawn once at load, read only by the
+/// mask pass (shadow_pre_pass_merge variation 51, into the mask's A) and the systems that bind gsys_static_depth_shadow
+struct StaticShadow {
+    static constexpr uint32_t kFine = 12288;    // (the fine map: 12288^2 D16, compare LEQUAL (C: texdump #1688))
+    static constexpr uint32_t kCoarse = 4096;   // (the coarse map: 4096^2 D32F (C: texdump #3655, gsys_static_depth_shadow))
+    float light_view[12] = {};   // (world -> light, 3x4 rows: x, y, z = the travel; no translation)
+    float proj[16] = {};         // (4x4 rows, clip z -w..w, as SunShadow's)
+    float view_proj[16] = {};    // (proj x light_view)
+    float tex[16] = {};          // (c3 0x3170: world -> (u, v, depth, 1), each 0..1 over the box (C to 1e-8, Kokiri))
+    // (the environment's words 0x3f0..0x404 (C: scene_env_procedural_update f_80494700 and the capture): the fine taps'
+    // radius (1/8192 each), the fine ramp {lo 0, hi 0.5}, the coarse blend {start 20, end 25}; and 0x3c8 / 0x3cc, the
+    // Model FS's fade of the mask's A {25 - SsaoDistDampWidth, 25})
+    float radius[2] = {}, ramp[2] = {}, blend[2] = {}, a_fade[2] = {};
+};
+
+/// The static map's basis and box fit (shadows.md 6b, C): z = the travel, x = normalize(travel x (0, 0, 1)), y = z x x;
+/// the box's 8 corners fit to 0..1 on each axis (the low end 0); false: a degenerate travel or box
+bool static_shadow_setup(const float travel[3], const float lo[3], const float hi[3], StaticShadow& out);
+
 /// The main camera as the shadow setup reads it
 struct ShadowCamera {
     float view[12] = {};   // (world -> view, 3x4 rows)

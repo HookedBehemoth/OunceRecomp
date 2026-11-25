@@ -193,6 +193,18 @@ private:
     VkShaderEXT nld_shader_ = VK_NULL_HANDLE;
     Program shadow_merge_;
     bool shadow_frame_ = false;   // (while recording: the mask is drawn, the colour pass binds it)
+    // (the static depth shadow, shadows.md 6b, when the scene gives one (SceneInputs::static_shadow): the fine map
+    // static_fine_ (12288^2 D16) and the coarse map static_coarse_ (4096^2 D32F, gsys_static_depth_shadow), made on first
+    // use and drawn once per StaticShadow (a submission of their own before the frame, as the game draws them at load:
+    // SeqOneShotUpdateStaticDepthShadow) with the materials' depthshadow programs; the mask then takes variation 51
+    // (STATIC_DEPTH_SHADOW_TYPE 1), which writes the map's term into A)
+    Image static_fine_, static_coarse_;
+    VkImageView static_fine_view_ = VK_NULL_HANDLE, static_coarse_view_ = VK_NULL_HANDLE;
+    int static_fine_id_ = -1, static_coarse_id_ = -1;
+    Program shadow_merge_static_;
+    std::vector<uint8_t> static_drawn_;   // (the StaticShadow the maps hold, as bytes; empty: not drawn)
+    bool static_frame_ = false;           // (while recording: the maps are drawn and the mask reads them)
+    bool make_static_maps(std::string& error);
 
     // (the volume fog, post-chain.md 3 / 3a, when the scene gives a SceneContext (SceneInputs::volume_fog): AglShader
     // volume_fog's four computes without clustered lights or occlusion culling (variations 0, 8, 16, 24: 879, 881, 882,
@@ -216,9 +228,12 @@ public:
     /// The volume fog: loaded and ready (else why not); whether the last frame ran it
     bool fog_ready(std::string& why) const { return why = fog_why_, fog_ready_; }
     bool fog_ran() const { return fog_frame_; }
+    /// The last frame read the static depth shadow (its maps drawn, the mask variation 51)
+    bool static_ran() const { return static_frame_; }
     /// After a frame with the volume fog: a volume (kVolAddA.. as above) read back
     bool read_fog(int which, PostImage& out, std::string& error);
-    /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), read back
+    /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), or with the static
+    /// depth shadow its coarse map (2, D32F), read back
     bool read_shadow(int which, PostImage& out, std::string& error);
 };
 

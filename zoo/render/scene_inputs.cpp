@@ -356,6 +356,8 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         putf(out, ctx::shadow_block__cascade_splits + 0x10, {inv, inv});   // (the PCF offset, 0x3160)
         putf(out, ctx::shadow_texel_scale, {inv, inv});
     }
+    if (shadows && static_on)   // (the static depth shadow's world -> texture matrix, shadows.md 6b: c3 0x3170, read by the mask's A)
+        put(out, ctx::shadow_block__static_depth_shadow_proj, statics.tex, sizeof statics.tex);
     if (sample_camera && !captured_camera) {   // (the sample's m0; m22's view, inverse view and projection from it)
         put(out, ctx::matrices, sample_m0, sizeof sample_m0);
         put(out, ctx::prev_matrices, sample_m0, sizeof sample_m0);
@@ -453,7 +455,14 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__exp2_neg_ev, {ea});
     putf(out, env::procedural__exposure_ratio, {e / ea});
     putf(out, env::procedural__ev, {ev_adapted});
-    putf(out, env::procedural__fog_a_start, {1e30f, 0, 1e30f, 0});   // (GUESS: start far, scale 0, the fades' sign unchecked)
+    // (0x3c8..0x3d4: without the static depth shadow (GUESS) start far, scale 0; the mask's A is then white, and the
+    // A fade's words do not matter)
+    putf(out, env::procedural__static_shadow_fade_start, {1e30f, 0, 1e30f, 0});
+    if (shadows && static_on) {   // (the static depth shadow's words, shadows.md 6b: the A fade 0x3c8 / 0x3cc; 0x3f0..0x404 the mask's)
+        putf(out, env::procedural__static_shadow_fade_start, {statics.a_fade[0], statics.a_fade[1]});
+        putf(out, env::procedural__static_shadow_fine_radius, {statics.radius[0], statics.radius[1], statics.ramp[0], statics.ramp[1]});
+        putf(out, env::procedural__static_shadow_coarse_start, {statics.blend[0], statics.blend[1]});
+    }
     putf(out, env::procedural__sun_shadow_fade_start, {shadow_fade[0], shadow_fade[1], shadow_fade[2], shadow_fade[3]});   // (= 0x3e0: shadow_fade)
     // (the ambient probe's words, ambient-probe.md 3: 0x220 the bake SH's weight (DirectionalLightBounceScale), 0x224 the
     // sky SH L0's (SkyLightBounceScale); 0x440 = 1: the Model FS takes its diffuse ambient from the SH branch (bake

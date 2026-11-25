@@ -160,6 +160,44 @@ void sun_shadow_setup(const ShadowCamera& cam, const float travel[3], SunShadow&
     s.strength = 1;
 }
 
+bool static_shadow_setup(const float travel[3], const float lo[3], const float hi[3], StaticShadow& s) {
+    double z[3] = {travel[0], travel[1], travel[2]};
+    const double zl = std::sqrt(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]);
+    if (!(zl > 0)) return false;
+    for (double& v : z) v /= zl;
+    double x[3] = {z[1], -z[0], 0};   // (z x (0, 0, 1))
+    const double xl = std::sqrt(x[0] * x[0] + x[1] * x[1]);
+    if (!(xl > 1e-6)) return false;
+    for (double& v : x) v /= xl;
+    const double y[3] = {z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]};
+    const double* rows[3] = {x, y, z};
+    double tex[16] = {}, proj[16] = {};
+    tex[15] = proj[15] = 1;
+    for (int r = 0; r < 3; r++) {
+        double a = 1e300, b = -1e300;
+        for (int c = 0; c < 8; c++) {
+            const double p[3] = {(c & 1 ? hi : lo)[0], (c & 2 ? hi : lo)[1], (c & 4 ? hi : lo)[2]};
+            const double d = rows[r][0] * p[0] + rows[r][1] * p[1] + rows[r][2] * p[2];
+            a = std::min(a, d), b = std::max(b, d);
+        }
+        if (!(b - a > 1e-6)) return false;
+        const double sc = 1 / (b - a);
+        for (int c = 0; c < 3; c++) tex[4 * r + c] = rows[r][c] * sc, s.light_view[4 * r + c] = (float)rows[r][c];
+        tex[4 * r + 3] = -a * sc, s.light_view[4 * r + 3] = 0;
+        // (clip from the light space: x = 2u - 1, y = 1 - 2v (SunShadow's T: v downwards), z = 2 depth - 1)
+        const double sign = r == 1 ? -1 : 1;
+        proj[5 * r] = sign * 2 * sc;
+        proj[4 * r + 3] = sign * (-2 * a * sc - 1);
+    }
+    for (int i = 0; i < 16; i++) s.tex[i] = (float)tex[i], s.proj[i] = (float)proj[i];
+    float lv[16];
+    to44(s.light_view, lv);
+    mul44(s.proj, lv, s.view_proj);
+    s.radius[0] = s.radius[1] = 1.0f / 8192, s.ramp[0] = 0, s.ramp[1] = 0.5f, s.blend[0] = 20, s.blend[1] = 25;
+    s.a_fade[0] = 22.5f, s.a_fade[1] = 25;
+    return true;
+}
+
 void shadow_check_capture(const SunShadow& s, float& view_err, float& split_err, float proj_err[SunShadow::kCascades]) {
     namespace cap = layout::sun_shadow_capture;
     view_err = split_err = 0;

@@ -703,6 +703,13 @@
        "type": "float4",
        "name": "cascade_splits",
        "conf": "C"
+      },
+      {
+       "offset": 304,
+       "type": "float4x4",
+       "name": "static_depth_shadow_proj",
+       "conf": "C",
+       "note": "c3 0x3170 (mStaticDepthShadowProj): world -> (u, v, depth, 1) of the static depth shadow, an orthographic fit of GameBancParam ManualStaticDepthShadowAABBMin/Max along the sun travel, each 0..1 (shadows.md 6b; C to 1e-8, sample_kokiri_day)"
       }
      ]
     }
@@ -983,28 +990,30 @@
       {
        "offset": 440,
        "type": "float",
-       "name": "fog_a_start",
-       "conf": "I",
-       "note": "env 968"
+       "name": "static_shadow_fade_start",
+       "conf": "C",
+       "note": "env 0x3c8: the Model FS fades the mask A (the static depth shadow) out from here: X - SsaoDistDampWidth, X = [[scene+0xcf8]+0x528] (25 in both captures; I: the SSAO max view Z) (shadows.md 6b; was fog_a_start)"
       },
       {
        "offset": 444,
        "type": "float",
-       "name": "fog_a_end",
-       "conf": "I"
+       "name": "static_shadow_fade_end",
+       "conf": "C",
+       "note": "env 0x3cc: X (25) (shadows.md 6b; was fog_a_end)"
       },
       {
        "offset": 448,
        "type": "float",
-       "name": "fog_b_start",
+       "name": "cloud_shadow_fade_start",
        "conf": "I",
-       "note": "env 976"
+       "note": "env 0x3d0: [x19+0x1528] (10 in Kokiri; I: GameBancParam CloudShadowFadeInStart) (was fog_b_start)"
       },
       {
        "offset": 452,
        "type": "float",
-       "name": "fog_b_scale",
-       "conf": "I"
+       "name": "cloud_shadow_fade_inv_range",
+       "conf": "I",
+       "note": "env 0x3d4: 1/[x19+0x152c] (1/20 in Kokiri; I: 1/CloudShadowFadeInRange) (was fog_b_scale)"
       },
       {
        "offset": 464,
@@ -1033,6 +1042,41 @@
        "name": "bake_shadow_fade_end",
        "conf": "C",
        "note": "env 0x3ec (shadows.md 6a)"
+      },
+      {
+       "offset": 480,
+       "type": "float2",
+       "name": "static_shadow_fine_radius",
+       "conf": "C",
+       "note": "env 0x3f0 / 0x3f4: the fine map taps' radius in uv, [sobj+0xb88] x g_83e60944 (1/8192 each in Kokiri; sobj = [env+0xba8]) (shadows.md 6b)"
+      },
+      {
+       "offset": 488,
+       "type": "float",
+       "name": "static_shadow_fine_lo",
+       "conf": "C",
+       "note": "env 0x3f8: [sobj+0xba4] (0): the fine ramp's low end"
+      },
+      {
+       "offset": 492,
+       "type": "float",
+       "name": "static_shadow_fine_hi",
+       "conf": "C",
+       "note": "env 0x3fc: [sobj+0xba8] (0.5): the fine ramp's high end"
+      },
+      {
+       "offset": 496,
+       "type": "float",
+       "name": "static_shadow_coarse_start",
+       "conf": "C",
+       "note": "env 0x400: [sobj+0xc20] = ModelSceneEnvParam StaticDepthShadowEndDist (20): the coarse map blends in from here"
+      },
+      {
+       "offset": 500,
+       "type": "float",
+       "name": "static_shadow_coarse_end",
+       "conf": "C",
+       "note": "env 0x404: 0x400 + [sobj+0xc24] (25): the fine map ends here"
       },
       {
        "offset": 560,
@@ -2978,7 +3022,7 @@
    "0x060": "same",
    "0x170": "sun travel dir (world) C",
    "0x384": "2^-EV (see 0x380..0x38c in blocks-environment.md); fixed exposure E: 0x380 = 0x384 = E, 0x388 = 1, 0x38c = -log2 E",
-   "0x3c8..0x3f0": "distance fades: scale 0",
+   "0x3c8..0x3f0": "distance fades (shadows.md 6a, 6b): 0x3c8/0x3cc the static shadow A fade, 0x3d0/0x3d4 the cloud shadow, 0x3e0..0x3ec the sun / bake fades",
    "0x440": "0",
    "0x444": "1 (captured 1.0; 0 only when x = 0)",
    "0x490": "sky ambient RGB",

@@ -80,6 +80,9 @@ public:
     /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
     /// the mask (gsys_shadow_prepass); null: no shadow passes, the mask the neutral white
     virtual const SunShadow* sun_shadow() { return nullptr; }
+    /// The static depth shadow (shadows.h, docs/graphics/shadows.md 6b) when the scene has one (and the sun's shadow): the
+    /// renderer draws its maps once and the mask pass takes variation 51 (the map into the mask's A); null: none
+    virtual const StaticShadow* static_shadow() { return nullptr; }
     /// The volume fog (docs/graphics/post-chain.md 3 / 3a) when the scene has one: its SceneContext block's bytes (out
     /// comes zeroed, block_layouts.json volume_fog_scene_context's bound size); false: no froxel chain, no composite
     virtual bool volume_fog(const FrameContext& f, std::vector<uint8_t>& scene_context) { return false; }
@@ -160,6 +163,10 @@ public:
     // clear: (0, 1e-7) twice, every fragment past both fades. (block_layouts.json: sun_shadow_fade_* / bake_shadow_fade_*)
     float shadow_fade[4] = {0, 1e-7f, 0, 1e-7f};
     float shadow_focus = 0;
+    /// The static depth shadow (StaticShadow): set by the zoo's --scene when GameBancParam enables it and gives its box
+    /// (--no-static-shadow leaves it off); only with `shadows`. c3 0x3170 and env 0x3c8 / 0x3cc, 0x3f0..0x404 then hold its words
+    bool static_on = false;
+    StaticShadow statics;
     /// shadows on, the setup computed (call after apply and the camera's choice); aspect: the target's
     void prepare_shadow(float aspect);
 
@@ -178,6 +185,7 @@ public:
     void material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) override;
     bool eye(float out[3]) override;
     const SunShadow* sun_shadow() override { return shadows ? &shadow : nullptr; }
+    const StaticShadow* static_shadow() override { return shadows && static_on ? &statics : nullptr; }
 
 private:
     void context(const FrameContext& f, std::vector<uint8_t>& out) const;

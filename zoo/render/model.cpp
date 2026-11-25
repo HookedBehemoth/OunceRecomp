@@ -710,12 +710,15 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         Draw d;
         if (!build(slot, true, d)) continue;
         // (gsys_*_only render infos: a shape for one pass only. dynamic_depth_shadow_only: the sun cascades only (Draw::
-        // shadow_only); static_depth_shadow_only / cube_map_only: passes the zoo does not draw, so skipped)
-        if (slot == SLOT_MATERIAL && (mat.info_string("gsys_static_depth_shadow_only") == "1" || mat.info_string("gsys_cube_map_only") == "1")) {
-            skip("static-shadow / cube-map only (gsys_*_only)");
+        // shadow_only); static_depth_shadow_only: the static maps only (Draw::static_only); cube_map_only: a pass the zoo
+        // does not draw, so skipped)
+        if (slot == SLOT_MATERIAL && mat.info_string("gsys_cube_map_only") == "1") {
+            skip("cube-map only (gsys_cube_map_only)");
             continue;
         }
-        d.shadow_only = slot == SLOT_MATERIAL && mat.info_string("gsys_dynamic_depth_shadow_only") == "1";
+        d.static_only = slot == SLOT_MATERIAL && mat.info_string("gsys_static_depth_shadow_only") == "1";
+        d.static_caster = d.static_only || (slot == SLOT_MATERIAL && mat.info_string("gsys_dynamic_depth_shadow") == "1");
+        d.shadow_only = d.static_only || (slot == SLOT_MATERIAL && mat.info_string("gsys_dynamic_depth_shadow_only") == "1");
         // (the depth passes' draws of an opaque shape: the material's zprepass / depthshadow programs (shadows.md 2))
         if (!d.translucent)
             for (size_t k = 0; k < depth_slots.size() && k < 2; k++) {
@@ -731,7 +734,11 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         // with EQUAL, no write)
         if (d.shadow_only) {   // (no prepass draw; the cascades' draw only)
             d.depth[0] = depth_slots.size() >= 1 && depth_slots[0] == SLOT_DEPTHSHADOW ? d.depth[0] : -1;
-            if (depth_slots.size() < 2 || d.depth[1] < 0) { skip("dynamic shadow only (gsys_dynamic_depth_shadow_only), shadows off"); continue; }
+            if (depth_slots.size() < 2 || d.depth[1] < 0) {
+                skip(d.static_only ? "static shadow only (gsys_static_depth_shadow_only), shadows off"
+                                   : "dynamic shadow only (gsys_dynamic_depth_shadow_only), shadows off");
+                continue;
+            }
         }
         if (slot == SLOT_MATERIAL && !d.translucent && !d.shadow_only && mat.info_string("gsys_alpha_test_enable") == "true") {
             int k = !depth_slots.empty() && depth_slots[0] == SLOT_ZPREPASS ? d.depth[0] : -1;

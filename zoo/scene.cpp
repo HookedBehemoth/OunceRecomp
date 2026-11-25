@@ -233,13 +233,23 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 }
         // (the static depth shadow's gate: the first file of the $parent chain that sets it; the terrain scene the same)
         std::string file = out.base;
-        bool have_shadow = false, have_terrain = false, have_category = false;
-        for (int depth = 0; depth < 8 && !file.empty() && !(have_shadow && have_terrain && have_category); depth++) {
+        bool have_shadow = false, have_terrain = false, have_category = false, have_auto = false;
+        for (int depth = 0; depth < 8 && !file.empty() && !(have_shadow && have_terrain && have_category && have_auto && out.static_aabb_have == 3); depth++) {
             std::vector<uint8_t> pb;
             hr::BymlNode pg;
             if (!romfs.read("Banc/GameBancParam/" + file + ".game__banc__GameBancParam.bgyml", pb, nullptr) || !hr::byml_read(pb, pg)) break;
-            if (const hr::BymlNode* ss = pg.get("SceneShadowSetting"); ss && !have_shadow)
-                if (const hr::BymlNode* v = ss->get("IsEnableStaticDepthShadow")) out.static_depth_shadow = v->num != 0, have_shadow = true;
+            if (const hr::BymlNode* ss = pg.get("SceneShadowSetting")) {
+                if (const hr::BymlNode* v = ss->get("IsEnableStaticDepthShadow"); v && !have_shadow) out.static_depth_shadow = v->num != 0, have_shadow = true;
+                if (const hr::BymlNode* v = ss->get("IsEnableAutoCalcSDShadowAABB"); v && !have_auto) out.static_aabb_auto = v->num != 0, have_auto = true;
+                const char* const box[2] = {"ManualStaticDepthShadowAABBMin", "ManualStaticDepthShadowAABBMax"};
+                for (int k = 0; k < 2; k++)
+                    if (const hr::BymlNode* v = ss->get(box[k]); v && !(out.static_aabb_have & (1 << k))) {
+                        out.static_aabb_have |= 1 << k;
+                        const char* const axes[3] = {"X", "Y", "Z"};
+                        for (int i = 0; i < 3; i++)
+                            if (const hr::BymlNode* c = v->get(axes[i])) out.static_aabb[k][i] = (float)c->num;
+                    }
+            }
             if (const hr::BymlNode* v = pg.get("TerrainSceneName"); v && !have_terrain) {
                 have_terrain = true;
                 if (!v->str.empty()) {
