@@ -7,6 +7,9 @@
 // retyped as a 64-bit integer and the function decompiled again (up to 4 rounds), until no variable is a pointer: then
 // every offset in the C is a byte offset. Any pointer-typed variable left is named in the report (POINTER lines).
 //
+// Extents: the lifter's (<outdir>/<addr>.body, written by recmd), not Ghidra's guess, which ran into neighbours and
+// tail-call targets. Every branch leaving the extent is overridden to CALL_RETURN and its target made a function.
+//
 // The report's lines: ERROR (no C: why), WARN (the decompiler's own error / warning text, an unfinished decompile, a
 // function created here), POINTER (a variable still typed as a pointer), ROUNDS n. Args: <outdir> <addr>...
 import ghidra.app.decompiler.DecompInterface;
@@ -14,7 +17,10 @@ import ghidra.app.decompiler.ClangLine;
 import ghidra.app.decompiler.ClangToken;
 import ghidra.app.decompiler.DecompileResults;
 import ghidra.app.decompiler.PrettyPrinter;
+import ghidra.app.cmd.function.CreateFunctionCmd;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressRange;
+import ghidra.program.model.address.AddressSet;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.data.DataType;
 import ghidra.program.model.data.LongDataType;
@@ -38,6 +44,15 @@ public class ReDec extends GhidraScript {
 
     private int renamed = 1000;
 
+    private List<Function> overlapping(AddressRange rg) {
+        List<Function> l = new ArrayList<>();
+        Iterator<Function> it = currentProgram.getFunctionManager().getFunctionsOverlapping(new AddressSet(rg));
+        while (it.hasNext()) {
+            l.add(it.next());
+        }
+        return l;
+    }
+
     @Override
     public void run() throws Exception {
         String[] a = getScriptArgs();
@@ -46,12 +61,84 @@ public class ReDec extends GhidraScript {
         for (int i = 1; i < a.length; i++) {
             List<String> rep = new ArrayList<>();
             String text = "";
-            Function f = getFunctionAt(toAddr(a[i]));
+            // (the function's extent is the lifter's (<outdir>/<addr>.body: "start end" runs, end exclusive), not
+            // Ghidra's: its own analysis misses functions and guesses extents that run into neighbours)
+            AddressSet body = new AddressSet();
+            java.io.File bf = new java.io.File(a[0] + "/" + a[i] + ".body");
+            if (bf.exists()) {
+                for (String l : java.nio.file.Files.readAllLines(bf.toPath())) {
+                    String[] se = l.trim().split(" ");
+                    if (se.length == 2) {
+                        body.add(toAddr(se[0]), toAddr(se[1]).subtract(1));
+                    }
+                }
+            }
+            Address entry = toAddr(a[i]);
+            Function f = getFunctionAt(entry);
+            if (!body.isEmpty()) {
+                for (AddressRange rg : body) {
+                    disassemble(rg.getMinAddress());
+                }
+                if (f != null && !f.getBody().equals(body)) {
+                    try {
+                        f.setBody(body);
+                    } catch (Exception e) {
+                        // (a neighbour Ghidra made overlaps the lifter's extent: remove those, in memory)
+                        for (AddressRange rg : body) {
+                            for (Function o : overlapping(rg)) {
+                                if (!o.getEntryPoint().equals(entry)) {
+                                    removeFunction(o);
+                                }
+                            }
+                        }
+                        try {
+                            f.setBody(body);
+                        } catch (Exception e2) {
+                            rep.add("WARN the extent is Ghidra's, not the lifter's: " + e2.getMessage());
+                        }
+                    }
+                } else if (f == null) {
+                    for (AddressRange rg : body) {
+                        for (Function o : overlapping(rg)) {
+                            removeFunction(o);
+                        }
+                    }
+                    CreateFunctionCmd c = new CreateFunctionCmd(null, entry, body, SourceType.USER_DEFINED);
+                    if (c.applyTo(currentProgram)) {
+                        f = getFunctionAt(entry);
+                    }
+                }
+            }
+            if (f != null && !body.isEmpty()) {
+                // (a branch out of the lifter's extent is a tail call: give its target a function, in memory, or the
+                // decompiler reads the target's code as more of this one)
+                for (Address pc : body.getAddresses(true)) {
+                    ghidra.program.model.listing.Instruction ins = getInstructionAt(pc);
+                    if (ins == null) {
+                        continue;
+                    }
+                    for (Address t : ins.getFlows()) {
+                        if (!body.contains(t) && ins.getFlowType().isJump()) {
+                            ins.setFlowOverride(ghidra.program.model.listing.FlowOverride.CALL_RETURN);
+                        }
+                        if (!body.contains(t) && getFunctionAt(t) == null) {
+                            Function o = getFunctionContaining(t);
+                            if (o != null && !o.getEntryPoint().equals(entry)) {
+                                removeFunction(o);
+                            }
+                            disassemble(t);
+                            if (createFunction(t, null) == null) {
+                                rep.add("WARN no function could be made at the tail-call target " + t);
+                            }
+                        }
+                    }
+                }
+            }
             if (f == null) {
-                disassemble(toAddr(a[i]));
-                f = createFunction(toAddr(a[i]), null);
+                disassemble(entry);
+                f = createFunction(entry, null);
                 if (f != null) {
-                    rep.add("WARN the analysis had no function here: created now (its extent is Ghidra's guess)");
+                    rep.add("WARN no lifter extent: the function and its extent are Ghidra's guess");
                 }
             }
             if (f == null) {

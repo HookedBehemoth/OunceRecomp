@@ -1016,7 +1016,7 @@ def dec_compact(g, text):
     parameter: ReDec types them as long; or an l / u local) as x[o].T for *(T *)(x + o): T q 8 bytes, w 4, h 2, b 1, f
     float, d double, p code pointer. Other casts kept, shortened. Blank and lone-brace lines dropped, functions and
     globals by our names, one-space indent"""
-    lines, out, i = text.split("\n"), [], 0
+    lines, out, i = [l for l in text.split("\n") if "WARNING: Unable to use type for symbol" not in l], [], 0
     while i < len(lines) and lines[i].strip() != "{":
         out.append(lines[i])
         i += 1
@@ -1046,7 +1046,9 @@ def dec_compact(g, text):
 
 
 DEC_FLAGS = [
-    ("WARNING", r"/\* WARNING: (.*?) \*/", "the decompiler's warning comment"),
+    # (not "Unable to use type for symbol": that is our own long retype refused; the variable stays a pointer and
+    # its arithmetic is converted to bytes or flagged UNSCALED)
+    ("WARNING", r"/\* WARNING: (?!Unable to use type for symbol)(.*?) \*/", "the decompiler's warning comment"),
     ("BADDATA", r"\bhalt_baddata\(\)", "code the decompiler could not decode"),
     ("UNAFF", r"\bunaff_\w+", "a register read before it is written (a missed argument or callee-saved value)"),
     ("IN_REG", r"\bin_(?![wx]zr\b)\w+", "a register input not among the parameters (a missed argument)"),
@@ -1077,6 +1079,15 @@ def cmd_dec(g, args):
         cmd = ["flock", os.path.join(proj, "decomp.lock"), GHIDRA, proj, "Hookshot", "-process", "main", "-readOnly",
                "-noanalysis", "-scriptPath", os.path.join(HERE, "ghidra"), "-postScript", "ReDec.java", out]
         cmd += ["%08x" % a for a in addrs]
+        for a in addrs:   # (the lifter's extent of each, for ReDec: runs "start end", end exclusive)
+            pcs, runs = g.body(a), []
+            for pc in pcs:
+                if runs and runs[-1][1] == pc:
+                    runs[-1][1] = pc + 4
+                else:
+                    runs.append([pc, pc + 4])
+            with open(os.path.join(out, "%08x.body" % a), "w") as bf:
+                bf.write("".join("%08x %08x\n" % (lo, hi) for lo, hi in runs))
         r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, GHIDRA_MAXMEM="6G"))
         log = [l.strip() for l in (r.stdout + r.stderr).splitlines()
                if regex.search(r"\bERROR\b|Exception|ReDec\.java>", l) and "HeadlessAnalyzer" not in l]

@@ -19,7 +19,9 @@ there is no default game.
    byte offset (`a0[0x2aa0].w` is the 4-byte word at a0 + 0x2aa0; pointer arithmetic is rewritten as bytes). Read
    the `CHECK BEFORE TRUSTING` block at its top first: decompiler warnings, missed arguments (IN_REG, UNAFF),
    untyped splits (CONCAT), switches, a function Ghidra had to create, and UNSCALED variables whose offsets you must
-   read in `fn`. Several functions in one call: `re dec f1 f2 f3` (one Ghidra start, ~10 s).
+   read in `fn`. The function's extent is the lifter's, as in `fn`: a branch out of it is shown as a tail call.
+   Register-built bases (e.g. a struct address kept in x26) can stay unresolved: read those offsets in `asm`.
+   Several functions in one call: `re dec f1 f2 f3` (one Ghidra start, ~10 s).
 4. Cite from `re fn <fn>` or `re asm <addr> <n>`: check the instructions a claim rests on (a gate, an offset, a call's
    argument) there, since the decompiler can merge or drop details. `re fn`: one instruction a line, the blocks marked, and at every call the callee's
    name and its arguments. The arguments are named from the NVN headers or the SDK symbol's signature when there is
