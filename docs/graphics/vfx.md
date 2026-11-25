@@ -902,6 +902,85 @@ FairyDust_Follow_00 / NotFollow_00 and others), with its constants as literals:
   `|vel·step| < 1e-8`); if `|d| < 1e-8`: keep the old +0xa0 when its length >= 1e-8, else `vel·1e-6/|vel|`, else
   `pos·1e-6/|pos|`, else **(0, 1e-6, 0)** (what both captures show).
 
+## 8. The scenes' fog emitters and the zoo's loader (slice 50)
+
+### The fog pre-pass targets, by what is drawn (sample_hyrulefield_child, I by matching every draw's keys)
+
+fog.md §4 maps the captured render targets to methods by inference. Matching each draw's code keys and its c14 / record
+blocks to the effect files gives this mapping instead (GPU order):
+
+| rt | draws | what |
+|---|---|---|
+| 40 | 5 | not identified |
+| 41 | 3 | ReducePrePass, DrawPass 22: static `Env_Fog_00/01/02/Single_Smoke` (variations 232 / 233 / 234); one attachment; continuous (records 0xc000) |
+| 42 | 164 | the FogPrePass pair, method 5 (DrawPass 5): HyruleLakeArea 29, Hyrule_Fog_DeathMountain_00 DP5 6, Hyrule_Fog_Kokiri_00 `Env_Hyrule_Fog_Kokiri_00` 6, ZoraArea_00 main eset 5, DeathMountain_Cloud_Far_00 1, DeathMountain_CloudRed_Far_00 2, static clouds (`Env_Basic_Cloud_Final_00`, `Env_CloudSetSky_00/FarCloud`) 7; 113 not identified |
+| 44 | 36 | the pair, method 3 (DrawPass 3): HyruleCastle_00 both esets 9 + 12, `EftLoc_HrlField_Desert_00` (Dynamic banc) `Single_SmokeFar_*` 7, ZoraArea `SubPrt_00` 7, Kokiri `KokiriEntrance` `Single_SmokeR_Center_00` 1; both attachments, blend 6/7, depth test on, write off |
+| 4 | | the 128x128 env cube: the DrawPass 5 `_1` variations |
+
+So the brief's "3 fog draws in one target, 36 in the other" read rt 41 as method 5: method 5 has 164 draws (with the
+static clouds), method 3 36, the ReducePrePass 3. Hyrule_Fog_DeathMountain_00's DrawPass 3 `SubPrt` emitters are not
+drawn at all. sample_kokiri_day rt 44: 13 MidFog draws, all identified (MidFog_02 Front_06 x5, MidFog_01 Front_05,
+MidFog_03 Front_06 / 05, MidFog_00 Back_00, MidFog_07 L / R_Front_00, MidFog_06 Front_04 / 05); the files' other
+emitters, and all of MidFog_04 / 05, are not drawn. The rule that leaves them out is open (the actor's
+GameLifeConditionRef Landmark02km / Landmark200m, the ELink's eset choice, or vfx_draw 0x81270d60's per-emitter culling).
+
+`vfx_draw_by_method` 0x8027bfe0 (`re dec`, the gates C by the listing): fog object +0x1a == 1; view +0x54de bits 0 and 1;
+`[[0x84ca2bc8]+0x13ec]` bit a3; `vfx_group_has_emitters(l9+0x1030, 0 or f_8007f690(), 1 << a3)`. Method 0x16 (22) takes
+f_8027c320 with `[[view+0x18]+0x68]` and binds u8 = 0x1d; the others `a5[0x10] + idx * 0x53d8 + 0xd60` and u8 = 0x1e. It
+builds the view block from `a4[0x18]` (+0x480.. matrices, +0x628.., +0x6a8, +0x6b0..+0x6cc), viewport a6 x a7.
+
+### The Single_Smoke emitters: a closed form
+
+Nearly all the scene fog emitters (Hyrule_Fog_*, MidFog_*, DekuArea_Fog_*) are, like Navi's glow: EmissionTimeBased
+one-time, interval 1, duration 1, rate 1 (one particle at emitter time 0, section 3a); ParticleLifetime infinite (the
+record's life reads 0x10000000); EmitterShapePoint at radius 0; no IsRandomWidthUpdateEnabled; RandomType 2 with a fixed
+RandomSeed (679, 403, 793, 383). The TinyMT draws are then static: 0-5 the transform randoms, 6-9 EmitterRandomValueX..W
+(instance +0x60), 10 the batch, 11-15 the point shape, 16-19 ParticleRandomValueX..W (record +0xdc..+0xe8), 20 the next
+interval. The pool is 64 records (s10 0x4000 bytes). Exceptions (continuous emitters, not closed form):
+Hyrule_MorningFog FarSmoke / NearSmoke (DrawPass 3, rate 8, interval 250, RandomType 0, CircleEvenlyDivided,
+GlobalWind), HyruleField_KokiriFog_00 Single_Smoke (DP 3, rate 8, interval 150, CircleVolume, GlobalWind), static's
+Env_Fog_00/01/02 Single_Smoke (DP 22), HrlField_Desert_00's Single_SmokeFar_* (RandomType not 2: the system TinyMT).
+
+Verified word for word on HyruleCastle `Single_SmokeR_FrontR_08` (prog 65ab5a3d0eb0ce22, codes 00c772847eb454aa /
+6995eed58855cdb8, seed 403; channel names by work/handover/tools/vfx_channel_names.py):
+- c14 (EmitterInstanceNativeChannel, 0x1d0): +0x00..+0x3f world = eset x local (column-major; translation (-800.057,
+  274.722, -848.276)); +0x40 and +0x80 the eset matrix = the banc SRT (Translate (-0.0569, 249.72, -348.28), Rotate
+  (pi, ~0, pi)); +0xc0 and +0x100 the emitter local transform (`EmitterTransform/EmitterTransformPosition` (800, 25,
+  500), `.../EmitterTransformRotation` (30, 10, 0) degrees, `.../EmitterTransformScale` 1); +0x140..+0x1af ones but
+  +0x14c = 1, +0x15c = 1, +0x16c = t - 1 = 1143.35, +0x1a8 / +0x1ac = 0; +0x1c0 = (-4.83, 0, -2.54) (open).
+- instance channel block (s9 here, 0x80): +0x60 = TinyMT(403) draws 6-9 (0.331756, 0.032485, 0.216939, 0.410913);
+  +0x70 `BasicChannels/Time` = t = 1144.35; the rest the 0x6f fill.
+- record 0 (s10, stride 0x100): +0x10..+0x3f `EmitterMatrixPerParticle0..2` = c14's world, row-major; position,
+  velocity 0; +0xa0 `ParticlePositionDelta` (0, 1e-6, 0); +0xc0 scale (1000, 480, 213.333) (a channel value);
+  +0xd0 rotation 0; +0xdc..+0xe8 draws 16-19 (0.654016, 0.685067, 0.618701, 0.798447); +0xec `ParticleBirthTime` 0;
+  +0xf0 `RandomMomentum` 0.938394 (source open; no effect while the velocity is 0); +0xf4 `ParticleLifespan` 0x10000000.
+- Time: the emitter's time at the capture is 1144.35 frames. Plan: t = the zoo's frames since load (the actor is
+  created at load). Whether the shaders use the age beyond the 10-frame FadeIn is not checked yet.
+
+Draw bindings of these programs (captured): u13 ViewParam (0x210), u14 c14 (0x1d0); storage s8 / s9 the instance block
+(0x80), s9 / s10 the records (stride 0x100), s15 the live list (0x400 / 0xc00); FS u7, u12 (Context), u13; textures
+c2+0x40 / +0x48 (the renderer's NnVfx3SamplerTexture0 / 1), the fog and volume textures c2+0x78 / 0x80 / 0x90 / 0x98 /
+0xb8 / 0xd8, c2+0xa8 the 960x540 half depth. Mesh streams: a1 (stride 12, 96 B), a2 position (stride 12), a3 (format
+0x2e, stride 16), a4 uv (stride 8); 18 indices (the Smoke_Fog_00 mesh) or 4.
+
+### The loader (zoo/render/vfx.{h,cpp}, slice 50)
+
+- `VfxFile::load(romfs, name)`: Effect/<name>.Nin_Ounce_NVN2.vsetb.byml.zs; the BYML (byml.cpp now reads the 0xA1 /
+  0xA2 binary nodes: PtclBin), the Textures (guid -> name), the PtclBin's esets, emitters (the three channel lists with
+  their constant values, modules, renderers with their variation / texture / mesh tables and render state), the draw and
+  compute shader containers (key -> BNSH variation index) and the meshes. A port of tools/dump/ptcl.py; `farmhash64` is
+  ptcl.cityhash64, `TinyMt` vfx_tinymt.py.
+- `vfx_single_particle(emitter)`: the closed form above (its conditions checked channel by channel; `why` when not).
+- `zoo --vfx-dump <file>` prints a file; in scene mode the zoo lists the bancs' EftLoc_* placements (`SceneDesc::effects`)
+  with their files' DrawPass 3 / 5 / 22 emitters.
+- Checked: render state (8 channels) and the `_0` / `_1` variation indices equal ptcl.py's for all 104 renderers of the
+  12 scene fog files and all 1512 of static; the seed-403 draws equal the HF capture's instance +0x60 and record
+  +0xdc. The single-particle emitters per sample: HF 82 (DeathMountain 13, LakeArea 29, ZoraArea 12, Kokiri 7,
+  HyruleCastle 21), Kokiri 34 (MidFog 18, DekuArea 13, ...), Deku 0.
+- Effect file = actor name is not always so: EftLoc_KokiriForest_Fog_01, EftLoc_HyruleField_KokiriFog_01,
+  EftLoc_DekunoKiSama_{HoleFx_00, BackFog_00, GohmaRoom_00, B1_FX_00} have no file of their name. The ELink
+  (romfs/ELink2/elink2.Product.110.belnk.zs, XLNK, user = actor name) names the esets; no parser yet.
+
 ## Not done / next
 
 - Done in slice 10: where the render-state channels sit, and the DrawPass values and `_1` rule (section 2).
@@ -922,3 +1001,5 @@ FairyDust_Follow_00 / NotFollow_00 and others), with its constants as literals:
 - c14 +0x1c0 meaning (s11 +0x60 is `Randomness/EmitterRandomValueX..W`).
 - The rt42 / rt47 images (confirm the half-res composite).
 - What the job runner passes as the step.
+- Slice 50 (section 8): the draw of the Single_Smoke emitters (stage b), the ELink2 parser (eset choice, effect file
+  per actor), the rule that leaves some emitters undrawn, c14 +0x1c0, RandomMomentum, the 113 unidentified rt 42 draws.

@@ -42,6 +42,7 @@
 #include "render/foliage.h"
 #include "render/select.h"
 #include "render/translate.h"
+#include "render/vfx.h"
 
 namespace {
 
@@ -1202,6 +1203,7 @@ int main(int argc, char** argv) {
     size_t scene_limit = SIZE_MAX;
     bool dump_draws = false, palette_given = false, captured_env = false;
     std::string captured_systex, captured_shape, captured_material, captured_storage;
+    std::vector<std::string> vfx_dumps;   // (--vfx-dump <Effect file name>: the Vfx3 loader's view of it, no GPU)
     // (the default scene: Kokiri Forest at noon, a sun from the side (sun-direction.md; KokiriForest_Child's WorldParam is
     // the captured one). The Sage Room's own inputs (a sun straight down, no ambient) leave vertical faces black; the
     // self-test against its capture runs whatever these are)
@@ -1273,6 +1275,7 @@ int main(int argc, char** argv) {
         else if (a == "--scene-limit") scene_limit = (size_t)std::atoll(val().c_str());
         else if (a == "--scene-only") g_scene_only.push_back(val());
         else if (a == "--dump-draws") dump_draws = true;
+        else if (a == "--vfx-dump") vfx_dumps.push_back(val());
         else if (a == "--captured-env") captured_env = true;
         else if (a == "--captured-systex") captured_systex = val();
         else if (a == "--captured-shape") captured_shape = val();
@@ -1290,6 +1293,14 @@ int main(int argc, char** argv) {
     assets.cache_dir = cache;
     hr::set_translation_cache(cache.empty() ? std::string() : cache + "/spirv");
     if (!assets.open(romfs, store, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+    if (!vfx_dumps.empty()) {
+        for (const std::string& n : vfx_dumps) {
+            hr::VfxFile f;
+            if (!f.load(*assets.romfs, n, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
+            hr::vfx_dump(f, stdout);
+        }
+        return 0;
+    }
     const double open_ms = ms_since(t0);
     t0 = clk::now();
     hr::Device dev;
@@ -1321,6 +1332,28 @@ int main(int argc, char** argv) {
                     "actor kinds whose model came from the actor pack's ModelInfo %u, by file name %u\n",
                     desc.name.c_str(), desc.placed.size(), desc.from_static, desc.from_dynamic, desc.without_model, desc.absent, desc.by_model_info,
                     desc.by_file_name);
+        // (the effect locators and their fog pre-pass emitters (DrawPass 3 / 5 / 22, docs/graphics/vfx.md "Scene effects");
+        // which of the file's esets the actor creates is the ELink's (not read yet): all are listed)
+        for (const zoo::Placed& p : desc.effects) {
+            hr::VfxFile f;
+            std::string why;
+            if (!f.load(*assets.romfs, p.actor, why)) {
+                std::printf("zoo: vfx %s: %s\n", p.actor.c_str(), why.c_str());
+                continue;
+            }
+            int n = 0, dp[3] = {}, closed = 0;
+            for (const hr::VfxEset& es : f.esets)
+                for (const hr::VfxEmitter& e : es.emitters) {
+                    n++;
+                    for (const hr::VfxRenderer& r : e.renderers)
+                        if (r.draw_pass == 3 || r.draw_pass == 5 || r.draw_pass == 22) {
+                            dp[r.draw_pass == 3 ? 0 : r.draw_pass == 5 ? 1 : 2]++;
+                            closed += hr::vfx_single_particle(e).ok;
+                        }
+                }
+            std::printf("zoo: vfx %s at (%g, %g, %g): %zu esets, %d emitters; DrawPass 3: %d, 5: %d, 22: %d (%d single-particle)\n", p.actor.c_str(),
+                        p.world[3], p.world[7], p.world[11], f.esets.size(), n, dp[0], dp[1], dp[2], closed);
+        }
     }
     if (!renderer.create(dev, target, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
     if (!renderer.load_post(assets, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;

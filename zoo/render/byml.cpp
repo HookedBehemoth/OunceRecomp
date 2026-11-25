@@ -52,6 +52,16 @@ private:
         out.type = t;
         switch (t) {
         case 0xA0: out.str = v < strs_.size() ? strs_[v] : ""; return true;
+        case 0xA1:
+        case 0xA2: {   // (binary: u32 size, then the data; 0xA2 adds a u32 alignment and puts the data at that alignment
+            // from the file start (the effect files' PtclBin, docs/graphics/vfx.md 1))
+            const uint32_t n = u32(v), align = t == 0xA2 ? u32(v + 4) : 1;
+            uint64_t s = v + (t == 0xA2 ? 8 : 4);
+            if (t == 0xA2 && align > 1) s = (s + align - 1) / align * align;
+            if (!ok(s, n)) return false;
+            out.str.assign((const char*)d_.data() + s, n);
+            return true;
+        }
         case 0xD0: out.num = v != 0, out.u64 = v != 0; return true;
         case 0xD1: out.num = (int32_t)v, out.u64 = (uint64_t)(int64_t)(int32_t)v; return true;
         case 0xD3: out.num = v, out.u64 = v; return true;

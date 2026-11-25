@@ -2944,3 +2944,21 @@ Images: `work/zoo/out/envfog_<scene>.png` (before | after | game).
 
 Goldens: old set in work/zoo/goldens_slice49; scene_hyrulefield_child re-recorded (the sky fog words), passed a second
 run against it. The others are unchanged.
+
+## Slice 50: the vfx loader (stage a of the fog pre-pass emitters)
+
+The fog pre-pass's content is vfx emitters (fog.md 4, vfx.md 8). Stage (a) only: nothing new is drawn yet, so every
+frame is unchanged.
+
+- `zoo/render/vfx.{h,cpp}`: the Vfx3 effect file loader (a port of tools/dump/ptcl.py), FarmHash64, TinyMT, and the
+  closed form of the one-particle Single_Smoke emitters (vfx.md 8). `byml.cpp` reads the binary nodes (0xA1 / 0xA2).
+- `zoo --vfx-dump <Effect file>`: the loader's view of a file (no GPU). In scene mode the bancs' `EftLoc_*` actors go to
+  `SceneDesc::effects` (scene.cpp), and main.cpp lists each with its file's DrawPass 3 / 5 / 22 emitter counts.
+- Verified: render state and variation indices equal ptcl.py's for 1616 renderers (the 12 scene fog files and static);
+  the closed form's random values equal the HF capture's blocks (HyruleCastle `Single_SmokeR_FrontR_08`, seed 403).
+- The target mapping found while matching draws (vfx.md 8): HF rt 41 is the ReducePrePass (3 draws), rt 42 the DrawPass 5
+  pair (164 draws), rt 44 the DrawPass 3 pair (36). fog.md 4's rt -> method mapping (inferred) reads rt 41 as method 5.
+
+Runs: all four samples with --validate, 0 errors; kernel page faults 16 before and after. Goldens: copied to
+work/zoo/goldens_slice50; all four pass unchanged (the tie mark on HF and Kokiri), none re-recorded. Numbers unchanged
+from slice 49.

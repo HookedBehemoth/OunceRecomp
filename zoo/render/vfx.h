@@ -1,0 +1,104 @@
+// NintendoWare Vfx3 effect files (romfs Effect/<name>.Nin_Ounce_NVN2.vsetb.byml.zs, docs/graphics/vfx.md 1): the
+// outer BYML (Esets, Textures, PtclBin) and the PtclBin's emitter sets, emitters, channels, renderers, shader
+// containers. A port of tools/dump/ptcl.py. Plus the game's channel hash (FarmHash64, ptcl.cityhash64), the TinyMT the
+// Randomness module draws from, and the closed form of a one-time single-particle emitter (the scenes' Single_Smoke
+// fog emitters, vfx.md "Slice 50"), whose per-draw blocks are then known word for word.
+#pragma once
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <vector>
+#include "romfs.h"
+
+namespace hr {
+
+/// The game's channel-path hash (f_80882590 `cityhash64`): FarmHash64 (farmhashxo::Hash64; up to 256 bytes)
+uint64_t farmhash64(const void* data, size_t n);
+inline uint64_t farmhash64(const std::string& s) { return farmhash64(s.data(), s.size()); }
+
+/// nn::util::TinyMt (tinymt32, parameters 0x8f7011ee / 0xfc78ff1f / 0x3793fdff), as vfx_random_seed 0x814e6a10 inits
+/// it; f01 = vfx_random_f32 0x814e6a70: (u32 >> 8) / 2^24; f11 = 2 f01 - 1 (vfx_random_f32_signed 0x814e6ac0)
+struct TinyMt {
+    uint32_t s[4] = {};
+    void init(uint32_t seed);
+    uint32_t u32();
+    float f01() { return (float)(u32() >> 8) * (1.0f / 16777216.0f); }
+    float f11() { return 2.0f * f01() - 1.0f; }
+};
+
+/// A channel (ChannelResData): the hash, the descriptor's fields and, for a constant kind (< 0x33), its value
+struct VfxChannel {
+    uint64_t hash = 0;
+    uint32_t type = 0, offset = 0, kind = 0;   // (type: 0 float, 1 float2, 2 float3, 3 float4, 6 int, 7 bool)
+    bool constant = false;
+    float f[4] = {};                           // (float kinds: the components; int / bool: f[0] too)
+    uint32_t u = 0;                            // (int / bool kinds)
+};
+
+/// A renderer module (Vfx2ParticleRenderer and the others): its type, the three name tables and its render state
+/// (vfx_particle_renderer_res_init 0x8128e0c0: the "<emitter>/<type>/<path>" channels; -1: the channel is absent)
+struct VfxRenderer {
+    std::string type;
+    std::vector<std::pair<std::string, uint64_t>> variations;     // ("_0", "_1" -> the draw container's key)
+    std::vector<std::pair<std::string, std::string>> textures;    // (sampler name -> texture GUID string)
+    std::string mesh;                                              // (ParticleMesh -> static mesh GUID string)
+    int blend_enabled = -1, blend_type = -1, ztest = -1, zfunc = -1, zwrite = -1, surface = -1, draw_pass = -1, rendering = -1;
+};
+
+struct VfxEmitter {
+    std::string name;
+    std::vector<VfxChannel> channels, instance, particle;   // (+0x08 the main list, +0x18 the s11 block, +0x28 the record)
+    std::vector<std::string> modules;
+    std::vector<VfxRenderer> renderers;
+    std::vector<uint64_t> compute;   // (+0x60: the compute container's key per variation name)
+    uint32_t storage = 0, instance_size = 0, stride = 0;   // (+0x78, +0x7c, +0x80)
+    /// The channel "<name>/<path>" in any of the three lists; null: none
+    const VfxChannel* find(const std::string& path) const;
+};
+
+struct VfxEset {
+    std::string name;
+    std::vector<VfxEmitter> emitters;
+};
+
+/// A shader container (0x40): the BNSH (offset in the PtclBin) and its key (u64) -> BNSH variation index map
+struct VfxShaders {
+    uint64_t bnsh = 0;
+    uint32_t size = 0;
+    std::map<uint64_t, uint32_t> index;
+};
+
+class VfxFile {
+public:
+    /// romfs Effect/<name>.Nin_Ounce_NVN2.vsetb.byml.zs; false: error says why
+    bool load(const Romfs& romfs, const std::string& name, std::string& error);
+    std::string name;
+    std::string bin;                                  // (the PtclBin)
+    std::map<std::string, std::string> textures;      // (GUID string -> Tex/ texture name)
+    std::vector<VfxEset> esets;
+    VfxShaders draw, compute;                          // (+0x60, +0x70)
+    std::vector<std::pair<std::string, uint64_t>> meshes;   // (GUID string, offset of the 0x38-byte record)
+    /// The draw container's variation index of a renderer's variation value; -1: none
+    int draw_variation(uint64_t value) const;
+};
+
+/// The closed form of a one-time, single-particle, endless emitter (EmissionTimeBased IsOneTimeEnabled, interval and
+/// duration 1, rate 1; ParticleLifetime IsInfiniteLifespanEnabled; EmitterShapePoint at radius 0; no
+/// IsRandomWidthUpdateEnabled), vfx.md 3a: one particle at emitter time 0 into record 0, never moving, never dying.
+/// Its random values come from the Randomness module's TinyMT: RandomType 2 seeds it with RandomSeed (the only type
+/// whose values are static data; 0 needs the system TinyMT's creation order)
+struct VfxSingleParticle {
+    bool ok = false;
+    std::string why;               // (not ok: what the emitter does that the closed form does not cover)
+    uint32_t seed = 0;
+    float emitter_random[4] = {};  // (Randomness/EmitterRandomValueX..W: the TinyMT's draws 6-9, instance +0x60)
+    float particle_random[4] = {}; // (Randomness/ParticleRandomValueX..W: draws 16-19, record +0xdc..)
+    float position[3] = {}, rotation_deg[3] = {}, scale[3] = {1, 1, 1};   // (EmitterTransform/EmitterTransform*)
+};
+VfxSingleParticle vfx_single_particle(const VfxEmitter& e);
+
+/// The file's esets, emitters, render state, variation indices and single-particle closed forms, as text (zoo --vfx-dump)
+void vfx_dump(const VfxFile& f, std::FILE* out);
+
+}  // namespace hr

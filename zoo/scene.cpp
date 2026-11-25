@@ -486,7 +486,10 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 if (const hr::BymlNode* b = a.get("Bakeable")) p.bakeable = b->num != 0;
                 p.static_shadow_actor = static_shadow_actors.count(name) != 0;
                 srt(s, r, t, p.world);
-                if (p.model.empty()) {
+                if (p.model.empty() && name.rfind("EftLoc_", 0) == 0) {
+                    // (an effect locator: the vfx emitter sets of its effect file (docs/graphics/vfx.md "Scene effects"))
+                    out.effects.push_back(p);
+                } else if (p.model.empty()) {
                     out.without_model++;
                     if (no_model[name]++ == 0 && !out.sample) out.notes.push_back("kept actor " + name + ": no model file");
                 } else {

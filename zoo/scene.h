@@ -63,6 +63,7 @@ struct SceneDesc {
     std::vector<std::string> flags;  // (game flags set (`flags = [...]`); the rest are false, a new save's; actors' Presence)
     uint32_t absent = 0;             // (actors left out by their Presence flag)
     std::vector<Placed> placed;
+    std::vector<Placed> effects;     // (the bancs' EftLoc_* actors: no model; the effect file Effect/<actor> (vfx.h))
     std::vector<std::string> notes;
     bool sample = false;             // (a games/oot/zoo/samples/*.toml)
     SampleDesc s;
