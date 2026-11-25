@@ -35,14 +35,14 @@ The cull's near / far are a different pair: `mgr+0x10` (0.1) and `mgr+0x14` (45,
 I: GameBancParam `RenderingMode` (`gamebancparam_rendering_mode_parse` 0x80f5d470); Kokiri, Sage and Hyrule Field have
 index 0, the Deku Tree 1.
 
-## Untagged hard-codes
+## STOPGAP(volume-flags): env 0x440 and 0x444
 
-- **env 0x440 = 0x444 = 1** (`procedural__ambient_blend` in `scene_inputs.cpp`). The game derives them from the
-  Volume0..7 flags at `scene+0xfa8` +0x1f8.. (`scene_env_procedural_update` 0x8049815c / 0x80498180): 0x440 = Volume3
-  ? 0 : Volume1 ? 1 : (`scene+0x1178` bit 5) ? 1 : 0; 0x444 = Volume0 && !Volume2. `f_80b021e0` reads the eight bools
-  from a hash map at `[[obj+0x30]+0xb0]` keyed by murmur3_32 (seed 0) of "Volume0".."Volume7" (0x77668456, 0xa111530f,
-  0x4e000d81, 0x552950d7, 0x8472bd33, 0xe3ca3043, 0x21a31b6a, 0x40048493) (C for the hashes). What fills the map is
-  U; that the object is `scene+0xfa8`'s is I. Both are 1 in all six captures.
+`scene_inputs.cpp` writes env 0x440 = 0x444 = 1 (`procedural__ambient_blend`). The game derives them from the
+Volume0..7 flags at `scene+0xfa8` +0x1f8.. (`scene_env_procedural_update` 0x8049815c / 0x80498180): 0x440 = Volume3
+? 0 : Volume1 ? 1 : (`scene+0x1178` bit 5) ? 1 : 0; 0x444 = Volume0 && !Volume2. `f_80b021e0` reads the eight bools
+from a hash map at `[[obj+0x30]+0xb0]` keyed by murmur3_32 (seed 0) of "Volume0".."Volume7" (0x77668456, 0xa111530f,
+0x4e000d81, 0x552950d7, 0x8472bd33, 0xe3ca3043, 0x21a31b6a, 0x40048493) (C for the hashes). What fills the map is
+U; that the object is `scene+0xfa8`'s is I. Both are 1 in all six captures.
 
 ## Passes the zoo does not draw
 

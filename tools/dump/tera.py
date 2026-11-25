@@ -1,4 +1,4 @@
-"""Terrain files (docs/graphics/terrain.md): TerrainArc/*.tscb scenes and their TARB tiles.
+"""Terrain files (the layouts: zoo/render/terrain.cpp parse_tscb / the TARB loader): TerrainArc/*.tscb scenes and their TARB tiles.
 
 python3 -I tools/dump/tera.py tscb <file.tscb> [n_areas]      # header, image kinds, first materials, areas
 python3 -I tools/dump/tera.py tile <tile file> [out.npy]       # TARB header, parts, the GPU part made linear (numpy array)
