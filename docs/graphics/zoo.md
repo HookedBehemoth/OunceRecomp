@@ -968,15 +968,10 @@ The zoo does not run it yet: in this capture it cannot change a pixel. It is sti
   second fog set at env `0x7f0..0x83c` has 0.85 and 0.7 in those slots (I: the palette's values, scaled to 0 for an
   interior). The fog pass's c3 is the camera block with the frame buffer at 960x540 (`+0x120..+0x12c`, `+0x920`); c4
   is the scene's environment block exactly.
-- **The volume term is small (C, texdump2_sage).** FogPrePass (#2089) and BeforeWater (#2090) are (0, 0, 0, 1) everywhere,
-  the water depth (#2140) is 1.0, but the froxel volumes have content: Add (#606, 128x72x96 B10G11R11) up to 0.008, Mul
-  (#608) up to 0.07, Shadow (#610, R16F). `work/handover/tools/volfog.py` runs the term on the capture's scene colour:
-  the rock band keeps 97-98 % (adds about 0.0002-0.0009), the top band 96.4 %. The volumes come from the async compute
-  chain (`ee7764a6…`, `735456b1…`, `27ee9883…`, `1e2fcee3…`), which the zoo does not have.
+- **Corrected (RE, slice 16+): the volume term is NOT small.** The earlier reading here ("rock band keeps 97-98 %", from `work/handover/tools/volfog.py`) treated the dumped #606/#608/#610 as the integrated froxel volumes. They are not: compute 889 (`1e2fcee3…`) only accumulates along depth, the dump decreases on 25 % of depth steps, and it was copied when the water draw bound it. Treat the texdump's #606/#608/#610 as unreliable. The fog composite (draw 1063) writes img2067 **in place**, so "already in img2067" does not rule fog out. See post-chain.md section 3.
 - **The scene shaders' distance fades** (env `0x3c8..0x3f0`, captured (22.5, 25), (0, inf)): putting every captured env
   word below 0x420 into the zoo changes no pixel.
-- So the grey-blue rock band is not fog: the capture's scene colour before any post pass (img2067) already has it
-  (HDR 0.049 / 0.044 / 0.045 against the zoo's 0.032 / 0.022 / 0.014).
+- So the grey-blue rock band **is** the volume-fog in-scatter (I, strong): game ≈ 1.1·zoo + (0.011, 0.021, 0.033) in HDR on the band, an additive blue floor everywhere in the upper frame; its froxel pattern correlates 0.92 with the residual. It animates because compute 882 reads a 64³ noise texture (#582). The zoo needs the four computes plus the composite (post-chain.md section 3).
 
 ### The light-set entry at env 0x540 / 0x550
 

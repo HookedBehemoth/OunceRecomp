@@ -161,6 +161,32 @@ The writer is not found. The zoo can skip this pass for the Sage Room.
     `cSkyNormalFogParam` +0x670, `cSkyNormalFogColor` +0x680. See [blocks-environment.md](blocks-environment.md).
 - **For the zoo:** the froxel volumes come from the async compute list (engine-frame #244), which the zoo does not run.
   Skipping the pass gives an unfogged scene **I**.
+- **The Sage Room is fogged (correction, 2026-11-25).** The blue-grey haze on the rock band (game − zoo in img2067 ≈
+  1.1·zoo + (0.011, 0.021, 0.033); darkest pixels (0.008, 0.016, 0.026) at any height, and the same floor on every
+  upper-frame surface; it moves over time in the shots) is this pass's in-scatter, not a Model-FS term (see
+  "Why not the rock FS" below). Evidence: the running sum along z of the dumped `#606` sampled at each pixel's froxel
+  matches the residual's pattern (30x30-block correlation 0.92 in blue over the band) and its colour ratio (1 : 2.1 :
+  3.4 vs the floor's 1 : 1.9 : 3.1). The earlier "volume term only 2-3 %" (volfog.py) read `#606` as already
+  integrated, but the dumped `#606` is **not** the integrator's output: 25 % of its z steps decrease, which the
+  integrator below cannot produce (the texdump copied it when the k2 water draw bound it, not after compute 889).
+  Treat the texdump's `#606/#608/#610` as unreliable; the zoo needs the compute chain:
+
+| Order | Program (dispatch) | Grid | Reads | Writes |
+|---|---|---|---|---|
+| 879 | `ee7764a6b1ef459c` | 8x9x12 | sun cascades `#2078`, static shadow, water dummy `#605` | `#612`, `#613` 64x36x96 B10G11R11, `#614` 64x36x48 (fmt 0xd) |
+| 881 | `735456b1f220de07` | 8x5x6 | `#614` | `#615` 64x36x48 (a filter of `#614`) |
+| 882 | `27ee9883e2a20323` | 16x9x12 (128x72x96) | cascades, the 64³ R8 noise `#582` (id 849: the animation), `#605`, last frame's `#606`/`#608`/`#610` (temporal history), `#612`, `#615`, caustics volume `#579` | `#607` scatter, `#609` extinction (B10G11R11), `#611` R16F |
+| 889 | `1e2fcee33a0c7209` | 16x9x1 (one thread per 128x72 column, loop over 96 slices) | `#607`, `#609`, `#611` | `#606` = running Σ Δk·scatter_k·2^-(τ before k), `#608` = running τ (Σ Δk·ext_k), `#610` running R16F; Δk from c3 +0x180..+0x18c (log slice spacing), grid fractions c3 +0x200..+0x208 |
+
+  Code keys are the program ids (seed `work/shadercensus/m0/oot.seed`, e.g. `irexec --key 1e2fcee33a0c7209 --ir`).
+  A capture that copies `#606`/`#608` just before draw 1063 would settle the magnitudes.
+- **Why not the rock FS (C, `d6c27ce7433e3f36` run on the capture's blocks and storage with
+  `work/handover/tools/irpy.py`):** with the rocks' c4 +0x84/+0x88 = 0x02000000 (bits 31-30 not 10b → user2 record 0,
+  all handles 0, in the game too) the probe-SH weights that multiply `gsys_user1` +0x30..+0x6c default to 0, so the SH
+  ambient is 0; the specular cube is × min(SH luminance / user1 +0x8c, 1) (0x440 = 1) = 0 too; the diffuse cube is ×
+  (1 − 0x440) = 0; the caustics volume (slot `gsys_gbuffer_material_id`) runs only inside water (the water-data dummy
+  `#605` = (50000, 50000, 0, 0) keeps it off); with albedo 0 the output is ≤ 0.002 (direct specular). Every remaining
+  term is albedo-weighted. So unbaked props get no ambient in this FS at all.
 
 ### 4. Sky occlusion copy and occlusion queries
 
