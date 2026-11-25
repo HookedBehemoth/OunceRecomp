@@ -1121,10 +1121,10 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
         }
     }
     if (d)
-        k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " n %u vp %.0f,%.0f %.0fx%.0f z %.2f-%.2f sc %d,%d %ux%u wm0 %x en0 %u eq0 %d/%d/%d cull %u dt %u dw %u st %u count %u samples %u bc %.4g,%.4g,%.4g,%.4g",
+        k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " n %u vp %.0f,%.0f %.0fx%.0f z %.2f-%.2f sc %d,%d %ux%u wm0 %x en0 %u eq0 %d/%d/%d cull %u dt %u dw %u dop %u st %u count %u samples %u bc %.4g,%.4g,%.4g,%.4g",
                            d->n, d->vp.x, d->vp.y, d->vp.width, d->vp.height, d->vp.minDepth, d->vp.maxDepth, d->sc.offset.x, d->sc.offset.y,
                            d->sc.extent.width, d->sc.extent.height, d->n ? d->wm[0] : 0, d->n ? d->en[0] : 0, d->n ? (int)d->eq[0].srcColorBlendFactor : 0,
-                           d->n ? (int)d->eq[0].dstColorBlendFactor : 0, d->n ? (int)d->eq[0].colorBlendOp : 0, d->cull, d->dt, d->dw, d->st, count, (unsigned)d->samples,
+                           d->n ? (int)d->eq[0].dstColorBlendFactor : 0, d->n ? (int)d->eq[0].colorBlendOp : 0, d->cull, d->dt, d->dw, (unsigned)d->dop, d->st, count, (unsigned)d->samples,
                            l->dctx ? l->dctx->s.blend_color[0] : 0.f, l->dctx ? l->dctx->s.blend_color[1] : 0.f,
                            l->dctx ? l->dctx->s.blend_color[2] : 0.f, l->dctx ? l->dctx->s.blend_color[3] : 0.f);
     log_long(b, "direct: drawlog");
