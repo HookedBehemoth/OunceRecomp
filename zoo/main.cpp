@@ -31,6 +31,7 @@
 #include "render/assets.h"
 #include "render/byml.h"
 #include "render/bake.h"
+#include "render/probes.h"
 #include "render/gpu.h"
 #include "render/model.h"
 #include "render/palette.h"
@@ -55,6 +56,9 @@ bool g_dump_bloom = false;
 // (--no-bake, scene mode: the base map's baked AO and SH lightmaps (romfs Bake/Scene, render/bake.h) not loaded: c4
 // +0x84 / +0x88 stay 0 and gsys_user2 holds zeros, as before slice 13)
 bool g_bake = true;
+// (--no-probes, scene mode: the map's baked light probes (romfs Bake/Probe/Scene, render/probes.h) not loaded: gsys_user5
+// and 879's ProbeReference hold five null pointers, as before slice 27)
+bool g_probes = true;
 // (--no-dof: the depth of field (post-chain.md 8-9) not run, as before slice 13)
 bool g_dof = true;
 // (--no-smaa: SMAA (post-chain.md 16) not run; the present copy reads the tonemap's target, as before slice 15)
@@ -244,7 +248,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-captured-ambient] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--no-probes] [--dump-depth]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -911,6 +915,17 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         }
         scene.bake_records = bake.records;
     }
+    // (the map's light probes: the pointer table in gsys_user5 and 879's ProbeReference)
+    hr::Probes probes;
+    std::memset(scene.probe_table, 0, sizeof scene.probe_table);
+    if (g_probes && !desc.base.empty()) {
+        float eye[3];
+        const bool has_eye = scene.eye(eye);
+        if (!probes.load(dev, renderer.pool(), assets, desc.base, has_eye ? eye : nullptr, error))
+            return std::fprintf(stderr, "zoo: probes: %s\n", error.c_str()), 1;
+        for (const std::string& n : probes.notes) std::printf("    probes: %s\n", n.c_str());
+        std::memcpy(scene.probe_table, probes.table, sizeof probes.table);
+    }
     const double load_ms = ms_since(t0);
     hr::FrameStats fs;
     hr::Presented shot[2];
@@ -949,7 +964,9 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     terrain.unload();
     foliage.unload();
     bake.unload();
+    probes.unload();
     scene.bake_words.clear(), scene.bake_records.clear();
+    std::memset(scene.probe_table, 0, sizeof scene.probe_table);
     if (!ok) return std::printf("scene %s: FAIL render: %s\n", name.c_str(), error.c_str()), 1;
     const std::vector<uint8_t>& frame = shot[1].rgba;
     std::vector<uint8_t> view = frame;
@@ -1067,6 +1084,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-bloom") g_bloom = false;
         else if (a == "--dump-bloom") g_dump_bloom = true;
         else if (a == "--no-bake") g_bake = false;
+        else if (a == "--no-probes") g_probes = false;
         else if (a == "--no-dof") g_dof = false;
         else if (a == "--no-smaa") g_smaa = false;
         else if (a == "--no-shadows") g_shadows = false;

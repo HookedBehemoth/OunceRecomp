@@ -249,3 +249,5 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
    inputs are `gsys_user1` (the sky SH) and the probe SH through `gsys_user5`, a pointer table into the bkprb /
    bkprcb data. The zoo binds user5 as zeros. The env cube (slot 19) is specular only here, because env 0x440 = 1
    makes the diffuse-cube weight 0. See ambient-probe.md Open.
+   (slice 27) Done: the zoo now builds the probe buffers from the files and binds their table as the moss's user5
+   (light-probes.md; zoo.md Slice 27). The Deku moss in shade is lit by the probes. user3 is still zeros.

@@ -597,6 +597,10 @@ void BlankScene::storage(const std::string& name, std::vector<uint8_t>& out) {
         std::copy_n(bake_records.begin(), std::min(bake_records.size(), out.size()), out.begin());
         return;
     }
+    if (name == "gsys_user5") {   // (the light probes' pointer table, light-probes.md 3; zeros without one)
+        std::memcpy(out.data(), probe_table, std::min(sizeof probe_table, out.size()));
+        return;
+    }
     if (name != "gsys_user1") return;
     namespace cap = layout::sage_room_capture;
     for (uint32_t b = 0; b < 4; b++) putf(out, 0x30 + 0x10 * b, {sky_sh[b][0], sky_sh[b][1], sky_sh[b][2], 0});

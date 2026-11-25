@@ -153,6 +153,7 @@ public:
     /// index goes into c5 gsys_material_id; and gsys_user2's records
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
     std::vector<uint8_t> bake_records;
+    uint8_t probe_table[0x40] = {};   // (gsys_user5: the light probes' five pointers (probes.h); zeros: none)
     /// The sun's shadow (shadows.h): set by prepare_shadow (the zoo's --scene; --no-shadows leaves it off), from the
     /// camera (the captured one with captured_camera) and the sun's travel; shadow_focus the focus distance it took
     bool shadows = false;

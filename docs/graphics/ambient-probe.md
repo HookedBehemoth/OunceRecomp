@@ -222,7 +222,9 @@ These programs never read the probe calc block (no LoadGlobal) (C). That block i
 - It holds five 64-bit GPU pointers, Sage `0x16ccb0000, +0x40, +0x80, 0x16ccb0e80, 0x16e774e80`.
 - `light_probe_interpolator` (`4b03b3040d7cf076`, 8x1x1) and 879 read it with LoadGlobal. ab7699ee binds it but does
   not read it.
-- It is not the env cube or the sky SH: the Model ambient above never reads it. Its layout is not decoded.
+- It is not the env cube or the sky SH: the Model ambient above never reads it.
+- (slice 27) Decoded: light-probes.md. Its five buffers come from the bkprb / bkprcb / bkprmb files (C, byte for
+  byte). The same table (with the other C copy) is the models' and the moss's `gsys_user5`.
 
 ## Open
 
@@ -232,7 +234,7 @@ These programs never read the probe calc block (no LoadGlobal) (C). That block i
   reads the probe SH through `gsys_user5`: 61 LoadGlobal128 from a ProbeReference sibling at 0x823c0540+0x40, which
   points at 0x16ccb0000, 0x16ccb0040, 0x16ccb0140, 0x16ccb0200 and 0x16d61e200. That data (probe_bake_load
   bkprb / bkprcb) is not in the blockdump (C). A capture that dumps those five buffers would let a decoder of the
-  bkprb files be checked.
+  bkprb files be checked. (slice 27: done, probe_dekutree; light-probes.md 3.)
 
 - The +0x80 gap (section 1b). Capture to settle it: in a run like sample_dekutree, texdump the image a **compute**
   dispatch samples (`renderer/vk_draw.cpp texdump_draw` takes only scene-colour draws: add dispatches, here

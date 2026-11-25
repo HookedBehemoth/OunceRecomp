@@ -1313,7 +1313,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             std::vector<uint8_t> uctx;
             F.uboctx(c3, eye, uctx);
             // (the draws' blocks: gsys_user0 the frame's UboCtx, gsys_user2 the kind's parameters; their storage: user4 the
-            // kind's header, user6 its draw list, user3 / user5 zeros (STOPGAP))
+            // kind's header, user6 its draw list, user5 the probe table, user3 zeros (STOPGAP))
             for (auto& k : F.kinds) {
                 for (auto* v : {&k->carrier.draws, &k->carrier.depth_draws})
                     for (Draw& d : *v) d.own_blocks = {{"gsys_user0", uctx}, {"gsys_user2", k->params}};
@@ -1330,6 +1330,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 fol_storage["gsys_user6"] = fixed_storage(F.list_at[k.type], Foliage::kListBytes);
                 fol_storage["gsys_user3"] = fixed_storage(F.user3, Foliage::kUser3);
                 fol_storage["gsys_user5"] = fixed_storage(F.user5, Foliage::kUser5);
+            }
+            {   // (user5: the light probes' pointer table (scene storage gsys_user5, probes.h); the rest of kUser5 zeros)
+                std::vector<uint8_t> t(scene.storage_size("gsys_user5"), 0);
+                scene.storage("gsys_user5", t);
+                vkCmdUpdateBuffer(cb, F.fixed.buffer, F.user5, 0x40, t.data());
             }
             // (the heads: three {0, 1, 1, 0} records, then zeros; the task headers {0, 1, 1, 0}; the pools' used and refused words)
             uint32_t head[16] = {0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0};
@@ -1739,12 +1744,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             };
             const Arena::A a3 = place(c3), a4 = place(c4), a5 = place(scx);
             auto U = [&](uint32_t slot, const Arena::A& a, size_t size) { return ComputeBinding::Ubo{slot, a.guest, (uint32_t)size, a.addr, kUbo}; };
-            // (879's storage: s0 SceneShadingAnalyzeInfo = the exposure record (gsys_user1's bytes); s1 ProbeReference, 0x40
-            // bytes of zeros: five null probe-data pointers, whose global loads read the null window)
+            // (879's storage: s0 SceneShadingAnalyzeInfo = the exposure record (gsys_user1's bytes); s1 ProbeReference, the
+            // light probes' pointer table (the game binds the same table, light-probes.md 3; five null pointers without one))
             std::vector<uint8_t> user1(scene.storage_size("gsys_user1"), 0);
             scene.storage("gsys_user1", user1);
             const Arena::A s0 = place(user1), s1 = arena.alloc(256);
             if (arena.full) return;
+            {
+                std::vector<uint8_t> t(scene.storage_size("gsys_user5"), 0);
+                scene.storage("gsys_user5", t);
+                std::memset(s1.map, 0, 256), std::memcpy(s1.map, t.data(), 0x40);
+            }
             // (the volumes cleared: a first frame, no history)
             {
                 const VkClearColorValue zero_c{};

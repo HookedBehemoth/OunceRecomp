@@ -1756,3 +1756,65 @@ shadow default. Nothing else changed: the scenes and the 11 items match their go
     bake_light_resource list. Substituting the captured vpd + eod gave a black frame, because the capture's indices
     (765...) point into a list the zoo does not have.
   - The record layout must be decoded from the writer first (ambient-probe.md Open).
+
+## Slice 27: the baked light probes (gsys_user5, ProbeReference)
+
+The format, the game's streaming rule and the GPU layout are in light-probes.md. All three are confirmed by code
+reading and byte for byte against the capture `probe_dekutree`: one headless run, with `debug.blockdump` dumping the
+buffers the pointer table points at (renderer/vk_draw.cpp `blockdump_write`, 'P' records).
+
+**What the zoo does (`zoo/render/probes.{h,cpp}`, `--no-probes` turns it off).**
+- It reads meta.bkprmb and resident.bkprcb from `Bake/Probe/Scene/<base>/`. The folder name is the map name (I, untraced).
+- Per cell, the level is max(wanted, finest):
+  - the wanted level comes from `probe_stream_wanted_levels` for the scene's eye (Chebyshev distance d: d ≤ 1 → LOD 0, 2 → 1, 3 → 2, else resident);
+  - the finest level comes from the meta's per-cell records.
+  - The streaming branch for object +0x39 is untraced and not implemented.
+- It builds A, B and C, then D and E, in one host-visible buffer mapped with `pool.map_storage`. Each part starts at a granule boundary, and the zeros after each part read as zeros.
+- Every corner index is checked against its cell's probe count (clamped, and counted in the notes; none are clamped in the four scenes).
+  - n ≤ 32;
+  - counts ≤ 65536 (u16);
+  - every block is bounded by its file.
+- The 0x40-byte table (five guest addresses) is bound in three places:
+  - as scene storage `gsys_user5` for every model / terrain draw that declares it;
+  - in the foliage fixed buffer's user5 (vkCmdUpdateBuffer each frame);
+  - as 879's s1 ProbeReference.
+
+  Only the table is copied: the programs follow its pointers with global loads.
+- The resident block of every cell stays loaded, as in the game. A cell at a finer level uses only its finer block, as C in the capture does.
+
+| Scene | LOD 0 | LOD 1 | LOD 2 | Resident | Eye cell | Probes | Size |
+|---|---|---|---|---|---|---|---|
+| dekutree | 8 | 2 | 0 | 2 | (1, 0, 0) | 52351 | 15 MB |
+| kokiri_day | 12 | 18 | 16 | 2 | — | 200316 | 40 MB |
+| hyrulefield_child | 11 | 19 | 25 | 269 | — | 112394 | 29 MB |
+| zoo_static (SageRoom) | 18 | 7 | 2 | 85 | — | 81848 | 30 MB |
+
+The dekutree split is exactly the capture's (cells 2 and 11 at LOD 1, 5 and 9 resident).
+
+**Not done.**
+- `light_probe_interpolator` is not run. Its points are written by the CPU per actor, and the index each draw reads is untraced (light-probes.md 4).
+- The actor models that read its result through FS `gsys_user6` (grass, Deku room props, candles, enemies, chests, switches) still read zeros.
+
+**Numbers (zoo before → after vs the game; all / masked / within 8; the before run uses `--no-probes` on the same build, static shadow on):**
+
+| Scene | Before | After |
+|---|---|---|
+| dekutree | 20.3 / 23.1 / 31.3% | 9.0 / 8.4 / 49.3% |
+| kokiri_day | 21.8 / 20.9 / 34.0% | 21.7 / 20.7 / 31.0% |
+| hyrulefield_child | 40.8 / 39.3 / 12.4% | 36.1 / 34.4 / 11.2% |
+| zoo_static | 7.8 / 6.8 / 57.2% | 6.6 / 5.5 / 72.4% |
+
+- dekutree: the ivy curtain, the webs and the room are lit, the moss in shade is green, and the volume fog's shaft shows.
+- kokiri_day: the far fog is brighter.
+- zoo_static: the top band's mean |diff| goes from 8.9 to 2.4.
+
+Images: `work/zoo/out/probes_<scene>.png` (zoo before | zoo after | game).
+
+**Goldens** (old set: work/zoo/goldens_slice26). Re-recorded, because the probes light them:
+- scene_dekutree 6b2c21bd54d5c12b;
+- scene_kokiri_day 660132e109b5daec;
+- scene_zoo_static b8bcc00fb1158289.
+
+Nothing else changed.
+
+**Known flake.** dekutree fails the two-frame check in about 1 run in 3. The same pixel (391, 1529) differs by 9 levels, and sometimes a second pixel by 18. It is the foliage tie (stable with `--no-foliage`, 3 of 3 runs). Now that the moss is lit, two tied moss triangles differ by more than the 4-level tolerance. The check was left as is.
