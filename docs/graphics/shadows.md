@@ -30,7 +30,7 @@ some compute passes sample the cascade array directly.
 | 2 | linear depth, HalfNld(Max), quarter-res merge | 1920x1080 R32F (`gsys_normalized_linear_depth`), 960x540, 480x270 | post-chain / pass-manifest passes 11-13 |
 | 3 | **sun cascades**, 3 job lists, one per layer | `shadow_map_depth` 1600x1600x3 D16, layer i | the materials' `depthshadow` slot (falls back to `zonly`) |
 | 4 | local light shadow (one per shadowed light) | `local_shadow_depth` square D32F (Sage 1024x1024) | `zonly` casters, then `local_depth_shadow` (box volume, 36 indices) into the mask |
-| 5 | async compute (froxel fog, screen-space shadow) | reads the cascades and the static map | `ee7764a6...`, `27ee9883...`, `612a27de...` |
+| 5 | async compute (froxel fog, screen-space shadow; **SSAO**, section 4a, overlaps the cascade lists) | reads the cascades and the static map; SSAO reads the half-res linear depth | `ee7764a6...`, `27ee9883...`, `612a27de...` |
 | 6 | **`shadow_pre_pass_merge`** (fullscreen triangle) | the mask, RGBA8 1920x1080 | Sage `0556017e4a3037ed`, Kokiri `f398b3f8450010bb` |
 | 7 | opaque colour pass (job lists) | HDR R11G11B10F + depth | Model programs: `gsys_shadow_prepass` at the screen UV |
 
@@ -259,6 +259,113 @@ G = sh + (1 - sh) * saturate(d*env[0x420] - env[0x424])          // far fade: 0.
 
   Not decoded.
 
+## 3a. The linear-depth inputs (pass-manifest 11-12; the game's programs)
+
+The mask (c2+0x20, c2+0x28) and SSAO read these images. These are three fullscreen triangles (count 3, colour blend
+off) in agl_common.sharcb, all with VS `9cee381e3b5276cf`. Each FS reads the depth at FS c2+0x20; FS c3 is the
+`AglDepthBufferExView` block (blocks2_sage drawlog 1087 / 1091 / 1108).
+
+| Pass | Program (variation, options) | FS key | Target | Source |
+|---|---|---|---|---|
+| full | `depth_buffer_ex_to_linear_full` (16: OUTPUT_NLD 1, others 0) | `4fbcb227cf342a6c` (prog `cd9a833558b45f3b`) | 1920x1080 R32F `#2114` (`gsys_normalized_linear_depth`); no depth test | the scene depth `#2131`, 1920x1080 D (NVN 0x34) |
+| half | `depth_buffer_ex_to_linear_half_quat` (209: OUTPUT_NLD 1, OUTPUT_DEPTH 1, OUTPUT_DEPTH_MAX 1, SRC_DEPTH_IS_RAW 1) | `954261b81af3be1e` (prog `f2ba477f95c5630d`) | 960x540 R32F `#2070`, plus a 960x540 depth (`#2444`), depth test and write on | the scene depth |
+| quarter | same program (216: OUTPUT_NLD 1, OUTPUT_DEPTH 1, OUTPUT_MIN 1, SRC_DEPTH_IS_RAW 1) | `ae33128f159f4a4d` (prog `a336b54dcef7d51c`) | 480x270 R32F `#2073` + depth, test and write on | the half-res depth `#2444` |
+
+- Which image each draw writes is **I**: the drawlog does not log render-target addresses. The sizes, formats and
+  each image's consumers fit (SSAO and the mask read `#2070`; the mask reads `#2114`).
+- **`AglDepthBufferExView`** (c3, 0x3c0 bytes; `0x124c20000`):
+  - +0x000: the camera block's **m22**, byte-identical;
+  - +0x240: the view 3x4;
+  - +0x270: the projection;
+  - +0x2b0: a near-identity 3x4 (I: a reprojection);
+  - +0x2e0: `{1920, 1080, 1/1920, 1/1080}`;
+  - +0x2f0: `{960, 540, 1/960, 1/540}`;
+  - then the smaller levels.
+
+  The FS reflection reads only m22 fields: mNear +0x0, mRangeInv +0x28, mRawDepthDirection +0x1fc,
+  mViewZReconstructCoeffX/Y +0x200/+0x204, mNearMulFar +0x220. The quarter pass also reads mOcclusionDivideNum +0x300
+  and a second block, `AglDepthBufferExWork`. To run the game's full pass, the zoo needs m22 at +0 (and the sizes).
+
+## 4a. SSAO: the mask's R input (c2+0x38)
+
+Five compute dispatches on the half-res linear depth, between the linear-depth chain and the cascades (blocks2_sage
+drawlog lines 1172-1240, all `lr 0x80665580`). Programs: AglShader.sharcb (`sharcb_pair.py`). **C** for the chain,
+bindings, block contents and the output formula; **I** for the parts of the sampling loop marked so.
+
+| # | Program (variation) | Key | Grid (local size) | Reads | Writes |
+|---|---|---|---|---|---|
+| 1 | `ssao_compute_detect` (1: USE_LINEAR_DEPTH 1, USE_MIP_DEPTH 0, USE_FALLOFF 0) | `171c34b219c9c1a5` | 60x17 (16x32) | c0+0x30 `#2070` 960x540 R32F normalized linear depth (pass-manifest 12) | img c0+0x38 `#2076` 960x540 R8 |
+| 2 | `ssao_compute_gaussian` (0: BLUR_DIRECTION 0, vertical) | `de8569e5db7cab73` | 120x34 (8x16) | c0+0x20 `#2076` | img c0+0x28 `#2077` |
+| 3 | `ssao_compute_gaussian` (1: horizontal) | `bf75a6300919b337` | 60x68 (16x8) | `#2077` | `#2076` |
+| 4 | as 2 | | | `#2076` | `#2077` |
+| 5 | as 3 | | | `#2077` | **`#2075`**: the SSAO the mask samples |
+
+So: detect, then the separable blur twice (V, H, V, H), ping-ponging two R8 images. No normals buffer: the normal is
+rebuilt from depth. All three images are 960x540 R8_UNORM (NVN 0x1). The mask samples `#2075` bilinear (sampler
+min/mag 1, clamp).
+
+**Blocks:**
+- u1 (`Dynamic`, 0x100 bytes; also u0 and u1 of the blur passes): `{960, 540, 1/960, 1/540}` (cTextureSize,
+  cInvTextureSize).
+- u0 of detect (`Detect`, 0x2c0 bytes; the same constants in both scenes):
+
+| Offset | Name (reflection) | Value |
+|---|---|---|
+| 0x00 | cRadius (r, 1/r²) | 0.8, 1.5625 |
+| 0x08 | cMaxRadius (UV units) | 0.102 |
+| 0x0c | cBias | 0.015 |
+| 0x10 | cSpiralTurns (radians) | 56.5487 = 9 · 2π |
+| 0x14 | cDetectIntensity | 0.8 |
+| 0x18 | cIntensity | 0.95 |
+| 0x1c | cNumSample (u32) | 5 |
+| 0x20 | cInvNumSample | 0.2 |
+| 0x24, 0x28 | (not named, not read) | 3, 3 |
+| 0x2c | cMaxViewZ | 25 |
+| 0x30 | cPowerExponent | 1 |
+| 0x40-0x27f | cViewFrustumData | **the camera block's m22** (c3 0x9d0, 0x240 bytes), byte-identical except padding words: mNear 0x40, mAspect 0x48, mRange (f-n) 0x58, ... |
+| 0x280 | cScreenCoordScale | (-a·t, -t) = (-0.8290, -0.4663) |
+| 0x288 | cScreenCoordOffset | (0, 0) |
+
+**Detect, per pixel (x, y) of 960x540** (IR: `irexec work/shadercensus/m0/oot.seed --key 171c34b219c9c1a5 --ir`):
+
+```
+uv  = ((x, y) + 0.5) / (960, 540)
+g   = textureGather(depth, uv)                     // 2x2 normalized linear depth
+z   = g.w * (f-n) + n                              // this pixel's view distance
+if z > cMaxViewZ (25): out = 1; done               // C
+P   = view position: z * (-(2uv.x-1)·sx - ox, -(1-2uv.y)·sy - oy, ...) with (sx,sy) = cScreenCoordScale, o = offset
+N   = normalize(cross of the two neighbour positions from g.x, g.z and the +1 texel)   // C: the rebuild; I: winding
+rs  = min(cRadius.x / z, cMaxRadius)               // the sample radius in UV
+fade= min(rs * 960 - 1, 1) * 0.5 * cInvNumSample   // C; the pixel exits with no AO when rs < 1/960 (I)
+phi = (hash(x, y) * 0.618034 + 0.5) * π            // hash: bit-interleaved xor of the pixel's coordinate bits (I)
+sum = 0
+for i in 0 .. cNumSample-1:                         // two taps per sample
+    a     = (i + 0.5) * cInvNumSample
+    theta = a * cSpiralTurns + phi
+    two tap UVs at radius a * rs in direction (cos theta, sin theta), oriented by the normal
+    (the sin > 0 branch flips the direction; the disk is fitted to the surface, I)
+    for each tap Q (view position from its depth sample):
+        v    = Q - P
+        sum += max(0, (dot(v, N) - cBias) / (dot(v, v) + 1e-5)) * cDetectIntensity      // C
+ao  = saturate(1 - sum * fade)
+out = 1 - cIntensity * (1 - ao^cPowerExponent)     // C; R = out (G gets the raw depth, dropped by R8)
+```
+
+This is the Alchemy / Scalable Ambient Obscurance estimator (McGuire 2011/2012: spiral taps, `(v·n - bias)/(v·v + ε)`).
+The exact tap placement (the normal-oriented disk) was not decoded.
+
+**Blur** (both variations, C from the IR): one output texel per thread, three bilinear taps along the blur axis at
+-1.3636, 0 and +1.3636 texels (UV `(i + 0.5 ± 1.3636) / size`), weights 0.3529412, 0.29411766, 0.3529412 (6/17, 5/17,
+6/17). Linear filtering is assumed (the dispatch log does not show the sampler; the 1.36-texel offsets only make sense
+with it, I). R only.
+
+**Capture check:** texdump2_sage `#2075`: mean 0.917, min 0.235, 28% exactly 1. 82% of the pixels are nearer than 25;
+only 2.9% of the farther ones are below 1 (the blur's spill).
+
+**For the zoo:** dispatch the game's three compute programs as above. Fill Detect with the constants above + the
+camera's m22 at 0x40 + cScreenCoordScale (-a·t, -t), and Dynamic with the 960x540 size. Bind the result `#2075` at the
+mask's c2+0x38 (until then, a white R8 keeps R = 1).
+
 ## 5. Local light shadow (the Sage Room's shadow under Link)
 
 1. The local light's casters draw into a square D32F map (Sage 1024x1024, image #2080 in texdump2_sage).
@@ -323,4 +430,6 @@ Not decoded further; Link is masked out of the zoo's comparison.
 - The exact depth-to-normal reconstruction of the mask (three cross products: the IR has it). It is the remaining
   error of the emulation.
 - The static depth shadow (Kokiri, variation 51), and the 4096² `gsys_static_depth_shadow` the Model FS samples.
-- The SSAO pass (the R input).
+- SSAO (section 4a): the detect shader's tap placement (the normal-oriented disk), the pixel hash, and the blur's
+  sampler. Running the game's programs avoids all three. Also: which code dispatches it, and whether the 25-unit
+  cMaxViewZ or the constants change per scene (equal in Sage and Kokiri).

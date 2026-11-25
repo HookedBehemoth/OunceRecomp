@@ -4549,6 +4549,74 @@
    "reference": "work/handover/tools/shadow_cascade_fit.py",
    "conf": "C (both scenes, all cascades; max err 2e-5 / 1e-3 / 8e-3 on ~250 translations)"
   },
+  "ssao": {
+   "doc": "shadows.md 4a",
+   "chain": [
+    {
+     "program": "ssao_compute_detect var 1",
+     "key": "171c34b219c9c1a5",
+     "local": [
+      16,
+      32
+     ],
+     "grid": [
+      60,
+      17
+     ],
+     "read": "c0+0x30 half-res nld R32F 960x540",
+     "write": "img c0+0x38 R8 960x540 (A)"
+    },
+    {
+     "program": "ssao_compute_gaussian var 0 (vertical)",
+     "key": "de8569e5db7cab73",
+     "local": [
+      8,
+      16
+     ],
+     "grid": [
+      120,
+      34
+     ],
+     "read": "c0+0x20 A",
+     "write": "img c0+0x28 B"
+    },
+    {
+     "program": "ssao_compute_gaussian var 1 (horizontal)",
+     "key": "bf75a6300919b337",
+     "local": [
+      16,
+      8
+     ],
+     "grid": [
+      60,
+      68
+     ],
+     "read": "c0+0x20 B",
+     "write": "img c0+0x28 A"
+    },
+    {
+     "repeat": "vertical B, then horizontal into the final R8 image bound at the mask c2+0x38"
+    }
+   ],
+   "dynamic_u1": "{960, 540, 1/960, 1/540}",
+   "detect_u0": {
+    "0x00": "cRadius (0.8, 1.5625)",
+    "0x08": "cMaxRadius 0.102",
+    "0x0c": "cBias 0.015",
+    "0x10": "cSpiralTurns 56.5487",
+    "0x14": "cDetectIntensity 0.8",
+    "0x18": "cIntensity 0.95",
+    "0x1c": "cNumSample u32 5",
+    "0x20": "cInvNumSample 0.2",
+    "0x2c": "cMaxViewZ 25",
+    "0x30": "cPowerExponent 1",
+    "0x40": "cViewFrustumData = camera m22 (c3 0x9d0, 0x240 bytes)",
+    "0x280": "cScreenCoordScale (-a*t, -t)",
+    "0x288": "cScreenCoordOffset (0, 0)"
+   },
+   "output": "out = 1 - cIntensity * (1 - saturate(1 - sum * min(rs*960 - 1, 1) * 0.5 / N)^cPowerExponent); sum += cDetectIntensity * max(0, (v.n - cBias)/(v.v + 1e-5)); 1 beyond z 25",
+   "blur": "3 bilinear taps at -1.3636, 0, +1.3636 texels, weights 6/17, 5/17, 6/17"
+  },
   "per_cascade_range": "cascade 0: [splits[0], splits[1] + margin[0]]; k>0: [splits[k] - margin[k], splits[k+1] + (k last ? 0 : margin[k])]; f_80732f40 (C code)",
   "context_c3": {
    "0x3040": "float4x4[4] view -> shadow texture (m25 +0x000, = m7 at 0x2a0)",

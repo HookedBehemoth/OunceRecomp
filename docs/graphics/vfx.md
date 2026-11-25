@@ -690,6 +690,10 @@ Point-shape emitter with one particle per batch:
 This explains the Sage capture exactly: Glow_Outside's particle randoms are draws 16-19 and Glow_Inside's 22-25,
 because Glow_Inside has IsRandomWidthUpdateEnabled (6 more draws). **C**
 
+Second emitter, the trail sparkle: a brute-force search over all 2^32 seeds for its `EmitterRandomValueX, Y`
+(0x3f2219f5, 0x3f5e0539) finds one seed, **0x2a20cb72**, with X at draw 6. That seed's draws 16-19 are 0.586793,
+0.307643, 0.041852, 0.744575: exactly the capture's record randoms. So the table holds on a second emitter. **C**
+
 ### Navi's Glow, particle for particle
 
 Per Glow emitter: seed the emitter TinyMT from the system TinyMT (0x12345678; Sage run: draw 7 Outside, 8 Inside);
@@ -786,7 +790,8 @@ reproduced exactly.** **C** (numeric match, below); since slice 11 every draw's 
   order), not static data.
 - Tools: `work/handover/tools/vfx_tinymt.py <seed hex> <n>` (prints draws as floats), `vfx_tinymt_seed.c` (OpenMP brute
   force over all 2^32 seeds for two consecutive floats given as hex bits, within the first 64 draws; 2 min on 16
-  threads), `vfx_tinymt_sys.c` (finds a value's draw index in the system stream from 0x12345678).
+  threads) — run it as `tmseed <A hex> <B hex> 8` (the third argument is the float conversion: 8 = `(u32 >> 8) /
+  2^24`, the game's; 9, 32, 33 are alternatives; without it the program crashes), `vfx_tinymt_sys.c` (finds a value's draw index in the system stream from 0x12345678).
 - **Channel sets on the emitter** (`EmitterResData` +0x18 and +0x28, ChannelResData like the main list) **C**:
   +0x18 = the **emitter-instance channels** (s11: 6 float4 at 0x00-0x50, 4 floats 0x60-0x6c, `BasicChannels/Time` at
   0x70), +0x28 = the **particle channels** (the record layout: 8 float4 at 0x00-0x70, 6 float3 at 0x80-0xd0, floats
