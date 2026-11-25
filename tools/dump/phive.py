@@ -4,7 +4,8 @@ inside a tile, its mesh shapes as world-space triangles, and a vertical ray agai
   work/venv/bin/python tools/dump/phive.py info <tile.bphsc[.zs]>        tagfiles, root types, compound instances
   work/venv/bin/python tools/dump/phive.py ray <romfs> <map> <prefix> X Y Z
         e.g. ray work/dump/romfs HyruleField HyruleField_Child 12.3 152 -40
-        every mesh hit of the ray (X, Y+1, Z) -> (X, Y-600, Z) in the tile holding (X, Z), top first
+        every mesh hit of the ray (X, Y+1, Z) -> (X, Y-600, Z) in the tile holding (X, Z), top first, with its layer
+  work/venv/bin/python tools/dump/phive.py ray --mask 0x364 <romfs> <map> <prefix> X Y Z   only layers in the mask
 
 What is read (C: checked against captured Env_Fog particle heights, Deep RE 10):
 - A tile file is a "Phive" container (magic, version 2): a header of section offsets at +0x10 and section sizes at
@@ -14,12 +15,20 @@ What is read (C: checked against captured Env_Fog particle heights, Deep RE 10):
   shapes are in tile-local coordinates (the stand-alone shapes' 0x2c-byte records hold the tile translation, e.g.
   500 / 0 for Adult X10_Z8; `wrapped_records`).
 - hknpMeshShape: geometry sections (64 bytes: rel-array views for the section BVH, primitives, vertex buffer, interior
-  bits; sectionOffset u32[3]); vertices are u16[3], position = (sectionOffset + v) * bitScale16Inv (mesh +0x50);
+  bits; sectionOffset u32[3]); vertices are u16[3], position = (sectionOffset + v) * bitScale16Inv (mesh +0x50; sectionOffset is s32, negative in
+  compound children);
   primitives are u8[4] (a, b, c, d): triangle (a, b, c) and, when d != c, (a, c, d).
 - hknpCompoundShape: instances (64 bytes: quaternion, translation, leafIdAndFlags, scale, shapeTag, shape rel-ptr).
-Not decoded: the per-instance and per-shape-tag tables (outer sections 0..5), so the ray's layer filter (0x364: layers
-2, 5, 6, 8, 9) is not applied here: every mesh hit is listed, the stand-alone terrain meshes with their record word
-(8 = in the mask, 7 = not, I).
+- Outer sections (Deep RE 11; C for the bytes): the header's u32 at +0x10 + 4k is the END of section k (section 0
+  starts at 0x510), u32 at +0x28c + 4k its size (16-padded). Section 4 is an array of 20-byte records {u32 index,
+  u8 type, u8 layer, u8, u8, u16, u16, u32, u32}; a compound instance's shapeTag (+0x2c) is the index of its record
+  (record[tag].index == tag in all 174 HyruleField compounds) and every instance of one compound has the same
+  (type, layer): type 0 layers 6 / 7 / 8 / 2, type 1 layers 13 / 14 / 23. I: (type 0, layer) is the body's
+  collision layer (the coincident 7 / 8 compound pair mirrors the stand-alone terrain words 7 / 8) and type 1 a
+  sensor-layer body (23 is past the 22-entry layer enum), which no ground query hits. The game's reader is not
+  traced.
+  ray --mask M (e.g. 0x364): keep only hits whose layer is type 0 with bit set in M (stand-alone meshes: the record
+  word as the layer).
 """
 import os, re, struct, sys
 
@@ -91,7 +100,7 @@ def mesh_triangles(d, m):
         g = m + 0x88 + gso + 64 * s
         po, pn = struct.unpack_from('<2i', d, g + 8)
         vo, vn = struct.unpack_from('<2i', d, g + 16)
-        off = struct.unpack_from('<3I', d, g + 0x20)
+        off = struct.unpack_from('<3i', d, g + 0x20)   # signed (negative in compound children)
         vb, pb = g + 16 + vo, g + 8 + po
         V = []
         for i in range(vn // 6):
@@ -122,11 +131,24 @@ def wrapped_records(d):
             for k, o in enumerate(w)}
 
 
+def shape_tag_layers(d):
+    """Section 4's records: [(type, layer)] indexed by compound-instance shapeTag (see the module doc; I for meaning)."""
+    ends = struct.unpack_from('<4I', d, 0x10)
+    start, size = ends[3], struct.unpack_from('<I', d, 0x28c + 16)[0]
+    out = []
+    for i in range(size // 20):
+        idx, ty, layer = struct.unpack_from('<IBB', d, start + 20 * i)
+        if idx != i: break
+        out.append((ty, layer))
+    return out
+
+
 def tile_meshes(d, origin=(0.0, 0.0, 0.0)):
-    """Every mesh in a tile in world space: [(name, triangles)], name = 'tagfile offset' (+ ' word N' for a wrapped
-    stand-alone mesh) or 'offset/instance shapeTag'."""
+    """Every mesh in a tile in world space: [(name, triangles, (type, layer))], name = 'tagfile offset' (+ ' word N' for
+    a wrapped stand-alone mesh) or 'offset/instance shapeTag'; layer None when unknown."""
     res = []
     rec = wrapped_records(d)
+    tags = shape_tag_layers(d)
     for b in tagfiles(d):
         try:
             tf = Tagfile(d, b)
@@ -136,7 +158,7 @@ def tile_meshes(d, origin=(0.0, 0.0, 0.0)):
         if kind == 'hknpMeshShape':
             name = '0x%x' % b + (' word %d' % rec[b][1] if b in rec else '')
             res.append((name, [tuple((v[0] + origin[0], v[1] + origin[1], v[2] + origin[2]) for v in t[2])
-                               for t in mesh_triangles(d, r)]))
+                               for t in mesh_triangles(d, r)], (0, rec[b][1]) if b in rec else None))
         elif kind == 'hknpCompoundShape':
             eo = struct.unpack_from('<q', d, r + 0x38)[0]
             en = struct.unpack_from('<i', d, r + 0x40)[0]
@@ -152,7 +174,7 @@ def tile_meshes(d, origin=(0.0, 0.0, 0.0)):
                 for tri in mesh_triangles(d, ins + 0x30 + so):
                     tris.append(tuple(tuple(a + b + o for a, b, o in zip(_qrot(q, (v[0] * s[0], v[1] * s[1], v[2] * s[2])), t, origin))
                                       for v in tri[2]))
-                res.append(('0x%x/0x%x' % (b, tag), tris))
+                res.append(('0x%x/0x%x' % (b, tag), tris, tags[tag] if tag < len(tags) else None))
     return res
 
 
@@ -196,17 +218,22 @@ def main(a):
                 n = struct.unpack_from('<i', d, r + 0x40)[0]
                 print('   instances', n)
     elif a[:1] == ['ray']:
-        romfs, mp, prefix = a[1:4]
-        x, y, z = map(float, a[4:7])
+        a = a[1:]
+        mask = None
+        if a[:1] == ['--mask']:
+            mask, a = int(a[1], 0), a[2:]
+        romfs, mp, prefix = a[0:3]
+        x, y, z = map(float, a[3:6])
         i, j = int((x + 2000) // 250), int((z + 2000) // 250)
         path = os.path.join(romfs, 'Phive/StaticCompoundBody', mp, '%s_X%d_Z%d.Nin_Ounce_NVN2.bphsc.zs' % (prefix, i, j))
         d = read(path)
         hits = []
-        for name, tris in tile_meshes(d, (-2000.0 + 250 * i, 0.0, -2000.0 + 250 * j)):
-            hits += [(h, n, name) for h, n in vertical_hits(tris, x, z) if y - 600 <= h <= y + 1]
+        for name, tris, lay in tile_meshes(d, (-2000.0 + 250 * i, 0.0, -2000.0 + 250 * j)):
+            if mask is not None and not (lay and lay[0] == 0 and mask >> lay[1] & 1): continue
+            hits += [(h, n, name, lay) for h, n in vertical_hits(tris, x, z) if y - 600 <= h <= y + 1]
         print(os.path.basename(path))
-        for h, n, name in sorted(hits, reverse=True):
-            print('  y %.5f  normal y %.4f  %s' % (h, n, name))
+        for h, n, name, lay in sorted(hits, reverse=True):
+            print('  y %.5f  normal y %.4f  %s  layer %s' % (h, n, name, '?' if lay is None else '%d:%d' % lay))
     else:
         print(__doc__)
 

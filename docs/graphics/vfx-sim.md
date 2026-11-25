@@ -139,12 +139,27 @@ sublayer masks agree. Layers (names at 0x83f10210, offsets 0x83f1031c): 0 Object
 coincident terrain hknpMeshShapes ~0.01 apart, whose records carry the words 8 and 7** (I: their layers,
 GroundHighResRough in 0x364, GroundHighResSmooth not). Check: the youngest captured Env_Fog_00 particle (world
 (7.31569, 147.95535, 22.64822)) lies **exactly** on child X8_Z8's word-8 terrain mesh (`phive.py ray work/dump/romfs
-HyruleField HyruleField_Child 7.3157 147.95535 22.64822`). Not decoded: which layer each compound instance is on
-(outer sections 0..5), so `phive.py` lists every mesh hit and leaves the 0x364 / 0x360 choice for those to the reader.
+HyruleField HyruleField_Child 7.3157 147.95535 22.64822`). 
+**The compound instances' layers** (Deep RE 11; C for the bytes, I for the meaning):
+- The file's outer section table: the u32 at +0x10 + 4k is the END of section k (section 0 starts at 0x510), and the
+  u32 at +0x28c + 4k is its size (padded to 16).
+- **Section 4** holds 20-byte records {u32 index, u8 type, u8 layer, u8, u8, u16, u16, u32, u32}.
+- A compound instance's shapeTag (instance +0x2c) is the index of its record. In all 174 HyruleField compounds,
+  record[tag].index == tag, and all instances of one compound share one (type, layer).
+- Type 0 has the layers 6 GroundHighRes, 7 GroundHighResSmooth, 8 GroundHighResRough and 2 GroundObject. A coincident
+  7 / 8 compound pair mirrors the stand-alone terrain's words 7 / 8.
+- Type 1 has the layers 13 / 14 / 23. 23 is past the 22-entry entity-layer enum (I: sensor layers, which no ground
+  ray hits).
+- So the 0x364 / 0x344 rays hit type-0 layers 2, 6 and 8 (plus Water and GroundStaticTree, which have none here), and
+  0x360 hits 6 and 8.
+- `phive.py ray --mask 0x364 …` applies this.
+- Also fixed in `phive.py`: a mesh section's sectionOffset is **s32** (negative in compound children). Read as u32,
+  every compound mesh landed ~8.4e6 away.
+- Still not tested by the ray: convex / other compound children (shape types 0, 2, 3, 5, 9). Many GroundObject props
+  are convex (type 5).
 
-**For the zoo**: the ground ray and the DisableIndoors ray can be cast offline against these tiles (terrain word-8
-mesh for 0x364; props' layers open). Until the compound layers are decoded, STOPGAP: the captured records for which
-particles survive.
+**For the zoo**: the ground ray and the DisableIndoors ray can be cast offline against these tiles (`phive.py ray
+--mask 0x364`: terrain word 8 and the type-0 compounds of layers 2 / 6 / 8). Convex children are not cast yet.
 
 ## 2b. The circle shape with divisions: count, angles and the random draws (C unless marked)
 
@@ -236,10 +251,9 @@ Read from this (I unless marked):
 - These esets were created 52.0 time units later than the HyruleCastle fog esets (t = 1144.35, vfx.md 8) (C, values).
   **Who creates them** (C from the ELink file, Deep RE 9b): the ELink2 user **`Camera`** (CRC32 0x3cb0eb33, user
   offset 0xab9d8, 374 call tables): call keys `フォグ煙_遠` → `Env_Fog_02`, `フォグ煙_遠_00` → `Env_Fog_00`,
-  `フォグ煙_遠_01` → `Env_Fog_01` (tables at 0xacb54 / 0xacb84 / 0xacbb4, asset ids 63 / 64 / 65), each with a
-  condition (condition-table offsets 15832 / 15712 / 13904; not decoded) and parent index 13. So they are camera
-  effects created when the camera's ELink condition becomes true (I: a scene / area condition; the 52-unit age
-  difference is that moment). The condition format is open (vfx.md 8's ELink notes do not decode it).
+  `フォグ煙_遠_01` → `Env_Fog_01` (tables at 0xacb54 / 0xacb84 / 0xacbb4) are the title demo's
+  Blend (call 13). In HF the three are created by the `FieldEnvEffect` tree (calls 343..345), once the camera's water
+  rate is −1.0 (section 7b; I: that first write is the 52-unit delay).
 - **Each eset creation also draws one u32 from the system TinyMT** (`vfx_eset_create` 0x8126f440: `blr x8` at
   0x8126f500, stored at eset +0x3b4, the seed RandomType 1 children inherit), besides each RandomType 0 module's
   draw at 0x8127e494. Both are system-TinyMT consumers whose order decides every later seed.
@@ -281,10 +295,10 @@ A continuous emitter's particle set at time t depends on (C for each source):
 
 | Gap | Next |
 |---|---|
-| The compound instances' collision layers (outer sections 0..5 of a .bphsc) and the reader of the terrain records' word +0x24 | the Phive loader under `phys_phive_static_compound` (which section feeds the body's filter info +8) |
+| The game's reader of the .bphsc section-4 records (the layer byte; section 2a is from the data only) and the reader of the stand-alone records' word +0x24 | the Phive body builder (not found from `phys_phive_static_compound`; the loader is a generic resource) |
 | DestroyOnGroundContact's init ray (0x805ec33c..) | only if a captured emitter uses it |
 | The module order inside Env_Fog_0N's emitters (where Randomness / ParticleLifetime / EmissionSettings sit) | the emitter's module list (`ptcl.py`), checked against vfx.md 3a's flag bits |
-| The `Camera` ELink conditions 15832 / 15712 / 13904 | the parent (call 13) is a type-3 container watching `画面上での水面の高さレート` (record at 0xb0af4); its children's records read as {float > 5.0}, {float < 0.0} and {== "SacredForestMeadow"}, which cannot all be switch cases (I: a blend-like container). Needs the ELink runtime's reader (Deep RE 10) |
+| ELink leftovers (section 7) | the 2DVolumeFog and Obj_Sun key emitters; the area / 雲環境の種類 value writers; the curve (ref 2) params; HF adult missing Env_Grass_00 |
 | The ZoraRiver waterfall's 30 instances (which models, positions) | the per-draw c14 translations against the HF banc's `Land_HrlField_ZoraRiverFar_A_01` placements |
 | Capture-only: Env_Fog particle y and the dropped divisions | the records themselves (blockdump s9) |
 
@@ -304,3 +318,157 @@ A continuous emitter's particle set at time t depends on (C for each source):
   channel pointer (vfx.md 10).
 - The same create also sets +0x30 = −1 and +0x38 = 0 (`stp x10, xzr, [x20, #0x30]` at 0x8126f560, x10 = −1), the
   masks the list builder tests (`eset+0x30 & a3`, `eset+0x38 & a2`); +0x38 is set later (not read).
+
+## 7. Which esets the ELink creates and keeps alive, with their transforms (Deep RE 11; C unless marked)
+
+Source data: romfs `ELink2/elink2.Product.110.belnk.zs` (XLNK). Users are looked up by the CRC32 of the user name
+(`tools/dump/elink.py`). In a user, the call tables (0x30 bytes each) are followed directly by the container records:
+a container's param position is an offset from the end of its user's call tables. A call's eset name is the
+asset param **RuntimeAssetName**, the param set's 2nd string; `elink.py`'s `param_strings[-1]` is wrong for this.
+
+### 7a. The runtime rules
+
+- **Call types** (`elink_container_create` 0x80460e50): the type is `[call+0x20]` byte when call +0xa bit 0 is set,
+  else 7 (an asset, i.e. one eset). The types are 0 Switch, 1 Random, 2 Random2, 3 Blend, 4 Sequence, 5 Grid,
+  6 Jump and 7 Asset.
+- **Blend** (`elink_blend_start` 0x80460be0) creates every child in [start, end]. It never reads a child's
+  condition. A child that fails is dropped; the Blend lives if any child started.
+  - Record (0x10 bytes): {u8 3, u8, .., s32 start, s32 end, 0}.
+- **Switch** (`elink_switch_start` 0x804613c0 → `elink_switch_select` 0x804614c0) creates the **first** child in
+  [start, end] whose condition holds, and only that one.
+  - With no match, it still starts (empty) iff the resource's call-flag byte +2 bit 1 is set and event +8 bit 3 is
+    clear.
+  - Record (0x20 bytes): {u32 0, s32 start, s32 end, u32 0, u64 property name, s32 −1, s16 property index +0x1c,
+    u8 global +0x1e, u8 is-string +0x1f}.
+- **The child's condition** (call +0x28 → condition table, header +0x50): compare byte +5 is 0 ==, 1 prop > v,
+  2 >=, 3 prop < v, 4 <=, 5 !=. The value is at +0xc (float or int, by the property type); a string condition
+  compares the name at +0x10. A Switch reads its property **after** the parent event's override chain.
+- **Property values**:
+  - Global: the ELink system's array (registered by `f_80d40b90`: 天候, 雨の遷移率, 曇りの遷移率,
+    環境エフェクトの種類, ...).
+  - Local: per user instance, registered from the actor's row of romfs
+    `RSDB/XLinkPropertyTable.Product.111.rstbl.byml` with initial value **0**.
+  - Setters:
+    - By name: `elink_set_float_prop_by_name` 0x83befec0.
+    - By slot: 0x83bf0240.
+    - By hash: `elink_set_float_prop_by_hash` 0x8019d000, with the hash = MurmurHash3_x86_32 (seed 0) of the
+      UTF-8 name (`murmur3_32` 0x801939e0).
+- **"Always"**: when an actor's ELink instance is built, `elink_instance_build` 0x83bf29b0 looks up the user's call
+  named `Always` (`elink_find_call_by_name` 0x8114c760; also `elink_component_init` 0x83bed740) and plays it. So an
+  `Always` call's esets live as long as the actor (I for "until the actor dies": the kill path is not traced).
+
+### 7b. The Camera user (CRC32 0x3cb0eb33; 374 calls at 0xabd74, container records from 0xb0394)
+
+**Who emits.** `camera_env_elink_update` 0x82678f80 emits two keys through `f_804609e0` ("searchAndEmit(%s)") /
+`f_8045db00` / `f_80460630`:
+- `FieldEnvEffect` (call 71), whenever its handle a0+0x20 is not alive.
+- `CloudSet` (call 70), whenever handle a0+0x40 is not alive.
+
+The same function also sets the camera's local properties (name loop): 2dVolumeの種類, 雲環境の種類, 移動速度,
+夜から早朝, 隠し穴, 葉っぱ, キングドドンゴ, ガノン and the メガネ ones.
+
+**The water rate.** 画面上での水面の高さレート (local) is written every frame through the MurmurHash3 hash
+0x3218e48e (0x82bef37c..0x82bef388, in the function at 0x82bee380). `camera_water_surface_rate` 0x803baa30
+returns **−1.0 when there is no water** on screen. So on dry land every "rate < 0" child is chosen.
+- I: before its first write, the value is the registered 0.0, so FieldEnvEffect creates nothing until then. This is
+  a candidate for the 52-unit creation delay noted in section 3.
+
+**FieldEnvEffect** = a Switch on 環境エフェクトの種類 (global, the area name). The branches for the sampled scenes:
+
+| Area (== value) | Tree | Esets alive (dry land, clear weather) |
+|---|---|---|
+| `HyruleField` (125) | Blend → Switch rate → (< 0.0) Switch 雨の遷移率 → (< 0.2) Blend {343 Env_Fog_00, 344 Env_Fog_01, 345 Env_Fog_02, 346 [Switch 雨の遷移率 → (< 0.5) Blend {Env_Dust_Outside_Hyrle_00, [Switch 天候 → (== "Bluesky") Env_Dust_Outside_01]}], 347 Env_Grass_00} | Env_Fog_00/01/02, Env_Grass_00, Env_Dust_Outside_Hyrle_00, Env_Dust_Outside_01 (Bluesky only) |
+| `KokiriForest` (120) | Blend {Switch rate → (< 0.0) Blend {Blend {Env_Dust_Outside_Hyrle_00, Env_Dust_Outside_01}, Env_Fog_Kokiri_00, Env_KokiriForest_Insect_OutdoorOnly}, Switch コキリの森の葉っぱタイプ (local) → (== "緑色") Env_LeafFall_Ply_00 / (== "茶色") Env_LeafFall_Ply_01} | the four, plus one LeafFall if the leaf property is set (U: its value) |
+| `KakarikoVillage` (129) | Blend → Switch 雨の遷移率 → (< 0.5) Switch rate → (< 0.0) Blend {Env_Dust_Outside_Hyrle_00, [Switch 天候 → (== "Bluesky") Env_Dust_Outside_01]} | the dust |
+
+**CloudSet** = a Switch on 雲環境の種類 (local, Camera idx 260):
+
+| Value | Esets alive (clear weather: 雨の遷移率 <= 0.5, 曇りの遷移率 == 0) |
+|---|---|
+| `HyruleField` (114) | Env_CloudSetSky_00, Env_Basic_Cloud_Final_00 (+ Env_CloudSet_Rain_00 when 曇りの遷移率 != 0) |
+| `Kokiri` (115) | Env_CloudSetSky_01 (no condition) |
+| `FixedSunMid` (118) | Env_Cloud_TimeChange_01, Env_CloudSetSky_00, Env_Basic_Cloud_Mid_00 (needs 曇りの遷移率 != 1.0 and 雨の遷移率 <= 0.5) |
+| `FixedSunHigh` (119) | the same three |
+| `Heights` (113), `Gerudo` (117), `GanonCastle` (116) | DeathMountain / Gerudo / Gannon sets (in the file) |
+
+**Which value each scene has** (I, from the captures' draws, since the writers `f_80e3a970` / `f_80e90180` /
+`f_81002c60` / `f_80e8dee0` are not traced):
+- HF: 環境エフェクトの種類 = "HyruleField", 雲環境の種類 = "HyruleField". The HF child capture draws Env_Fog_00/01/02,
+  Env_Grass_00, the dust, Env_Basic_Cloud_Final_00 and Env_CloudSetSky_00.
+- Kokiri: "KokiriForest" / "Kokiri". The capture draws Env_Fog_Kokiri_00 and the dust.
+- Kakariko: "KakarikoVillage" / FixedSunMid or FixedSunHigh. The capture draws Env_Basic_Cloud_Mid_00.
+- Unexplained (U): the HF adult capture has no Env_Grass_00, though the tree has no age condition.
+
+**Other Camera roots**:
+- `Dm_Title_0000_Fog_01` (call 13), a Blend of Env_Fog_02 / _00 / _01, is the title demo's and not on the HF path.
+- `2DVolumeFog` (call 69) is a Switch on 環境エフェクトの種類 → Env_2DVolume_<area>_00 (HyruleField →
+  Env_2DVolume_Hyrule_00). Its emitter is unknown (U): the key is in no exe string and in no romfs file outside
+  ELink2.
+
+### 7c. The eset's matrix (`elink_asset_matrix_update` 0x8013b4f0, 0x8013b6a0..0x8013b8f4)
+
+**Asset params.** The param definitions are 76 × 0x18 bytes at file 0x3be0: {u64 name in the pool at 0x4300, u64
+type (0 int, 1 float, 2 bool, 3 enum, 4 string), u64 default}. A param set is at param pos + 0x4640:
+- a u64 mask (bit b = definition 4 + b),
+- then one u32 per set bit: high byte 0 = an index into the direct-value table at 0x5ee34, 1 = a name-table string,
+  2 = a curve / property reference.
+- Defaults: Matrix 1, Scale 1.0, Position / Rotation 0.
+
+**The matrix.** B is the user's base matrix (3x4).
+- I: the actor's world matrix for an actor user; for Camera, the camera's world matrix. It comes from the user's
+  matrix callback (+0x68 vfunc +8) or the cache at +0xe0.
+
+The Matrix param ("getMtxSetType", `elink_asset_get_mtx_set_type` 0x8011f8d0) picks the base:
+
+| Matrix | Base used |
+|---|---|
+| 0, 1 | B as is |
+| 2 | B's rotation + translation, scale removed |
+| 3, 5 | identity rotation, B's translation, B's scale |
+| **4**, 6 | **identity rotation, B's translation, scale 1** |
+
+- Types 5 / 6 also rotate the position offset by B. For types 2, 3 and 5, the scale is taken off B by normalising its
+  columns.
+- **L = Rz(RotationZ) · Ry(RotationY) · Rx(RotationX) · diag(Scale)**, angles in radians. Column 0 of L =
+  Scale·(cy·cz, cy·sz, −sy).
+- **M = B·L; translation = B3x3 · (PositionX, PositionY, PositionZ) + B_translation + G**.
+- G = (*g_84ca2bd0) +0x12ec / +0x12f0 / +0x12f4 (U: a global origin offset; take 0).
+- The result goes to `vfx_eset_set_matrix` (0x8013b8f4) every frame while the eset is alive.
+
+**The values used**:
+
+| Eset | Matrix | Offsets | Result |
+|---|---|---|---|
+| Env_Fog_00, Env_Fog_01, Env_Grass_00 | 0 | none | the camera matrix |
+| Env_Fog_02 | 0 | none (Alpha a curve) | the camera matrix |
+| Env_Dust_Outside_Hyrle_00 (HF) | 0 | none, EmissionRate 0.5 | the camera matrix |
+| Env_Dust_Outside_01 | 0 | none, Alpha 0.425, EmissionRate a curve | the camera matrix |
+| Env_Fog_Kokiri_00 | 0 | PositionZ −5.0, Alpha 0.26 | the camera matrix, offset 5 along its −z |
+| Env_Dust_Outside_Hyrle_00 (Kokiri) | 0 | PositionZ −3.5 | the camera matrix |
+| **Env_CloudSetSky_00** | **4** | PositionY **−500**; RotationY, Alpha and ShaderParam0..7 curves | camera position − (0, 500, 0), no rotation |
+| **Env_Basic_Cloud_Final_00** | **4** | PositionY **−50**, the same curves | camera position − (0, 50, 0) |
+
+The curve-driven params (ref type 2) are not decoded (U); the cloud esets' rotation and alpha need them.
+
+### 7d. Actor users
+
+- **Land_HrlField_ZoraRiverFar_A_01** (user 0x1857a0, 1 call): `Always` → **Env_Hyrule_Fog_ZoraRiver_00**, Matrix 0,
+  Position (90, 67, −10), RotationY −1.3962634 (−80°). So: model world matrix · Ry(−80°) at local (90, 67, −10), one
+  eset per placed instance (I: the capture's 30 instances are the banc's placements; section 5).
+- **EftLoc_HyruleField_KokiriFog_00** (user 0x957b8): `Always` = Blend → **Env_KokiriForest_Fog_Hyrl_00** +
+  **EftLoc_HyruleField_KokiriInsect_00**, both Matrix 0 with no offsets (the actor's matrix).
+- **EftLoc_KokiriForest_Fog_01, EftLoc_DekunoKiSama_HoleFx_00**: their users exist (0x7c788, 0x1a6e0c) but hold
+  **0 calls**. **EftLoc_HyruleField_KokiriFog_01**: its ELinkParam names user `EftLoc_HyruleField_KokiriFog_01`,
+  which is **not in the file**. Their packs hold only ELink / XLink(ActorBasic) / LOD components and
+  ActorLogicSimpleActor, so these three create **no eset** (I for "nothing else creates one").
+- **Obj_Sun_A_01** (user 0x11cb94, 7 calls, **no `Always`**):
+
+  | Key | Eset | Notes |
+  |---|---|---|
+  | `Sun` | Obj_Sun | Red / Green / Blue curves |
+  | `WaterCorona` | Obj_Sun_Corona | Switch 時間 (global) > 6.0 → Switch 時間 < 19.8; Scale and RGBA curves, ModelDispLinkOnOnetime |
+  | `HideCloud` | Obj_Sun_HideCloud_00 | |
+  | `Sunrise_Loop` | Obj_Sun_LakeHrl_Arrow_Fire_00 | |
+  | `Dm_LakeHrl_0030_Sun` | Dm_LakeHrl_0030_SunFlash_00 | demo |
+
+  None of these keys is an exe string, so the code that emits them is open (U: a hash, or a data-driven key).
