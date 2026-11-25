@@ -297,12 +297,11 @@ Laid out by `f_80c56160` (its first 15 members, at `+0x90`):
 | 0x4c | uint | |
 | 0x50 | float3 | |
 | 0x5c | uint | |
-| 0x60..0x6c | 4 float | |
+| 0x60..0x6c | 4 float | `0x60` = `1.0` (`0x64..0x6c` = `0`) **C** (bytes) |
 | 0x70 | float4 | |
-| 0x80 | float4[8] | 0x84: u32 instance or record index (low 20 bits) + 2 flag bits (`& 0xc0000000`), read by VS/FS to index storage buffers; 0x9c: a UV scale (VS) |
+| 0x80 | float4[8] | `0x84`, `0x88`: `gsys_user2` (32 B record) indices — when bits 31..30 == `10b` (`0x80000000`), record index is `(w & 0xfffff) + gsys_material_id`, holding bindless texture handles at `+16..+28` **C**; `0x90`: `(1, 1, 1, 1)` (`0x9c` also acts as a VS UV scale) **C**; `0xa0..0xbc`: shape bounding box **C**; `0xd0`: placement position/data **C**; `0xf0`: `(1, 1, 1, 1)` colour multiplier on lit colour **C** |
 
-**Neutral:** the world matrix and zeros. A per-instance word of 0 with the flags clear makes the shader skip the
-storage lookups (VS: `select(flags == 0x80000000, ...)`).
+**Neutral:** the world matrix, `0x60 = 1.0`, `0x90 = (1, 1, 1, 1)`, `0xf0 = (1, 1, 1, 1)` (leaving `0xf0` zero blacks out lit colour), and zeros elsewhere. A per-instance word at `0x84`/`0x88` with bits 31..30 != `10b` makes the shader skip the `gsys_user2` storage lookups (`select((w & 0xc0000000) == 0x80000000, ...)`).
 
 ## The skeleton palette (`gsys_skeleton`, VS c6 or c7) and skinning
 
@@ -420,8 +419,9 @@ The per-member results are in the layout table above (C now means "the bytes agr
   (bound at VS c6 or c7, 0x3480 B) has all 280 entries non-zero, each a rotation with scale 0.96-1.004 and
   translations under 1.3, so the palette is relative to the offset.
 - **Other shape words:**
-  - +0x60: float4 (1, 0, 0, 0) in 316 blocks; +0x90: (1, 1, 1, 1) in 316;
-  - +0x80: u32 (0, 0x2000000, 0x2000000, 0) in 300; 11 have +0x84 = 0x80004206 (the flag 0x80000000 and an index).
+  - `+0x60`: float4 `(1, 0, 0, 0)` in 316 blocks; `+0x90`: `(1, 1, 1, 1)` in 316; `+0xf0`: `(1, 1, 1, 1)` (multiplies lit colour);
+  - `+0x80`: u32 `(0, 0x2000000, 0x2000000, 0)` in 300; 11 have `+0x84` / `+0x88` with bits 31..30 == `10b` (`0x80004206`), indexing 32 B records `(w & 0xfffff) + gsys_material_id` in `gsys_user2` (bindless handles at `+16..+28`);
+  - `+0xa0..+0xbc`: bounding box; `+0xd0`: placement.
 
 **c7 (`gsys_scene_material`):**
 

@@ -170,7 +170,7 @@ The roles come from the decompiled IR of `db42548a80196b9a` and `bb83f8098cd9dd7
 | 5 | c6 0x170-0x17c | 8,647 | m5, the sun's direction of travel (world) | normalize(sun direction of travel) |
 | 6 | c3 0x230-0x298 | 8,504 | m5 projection matrices, m6 projection strengths: `shadow = sat((-z - c6[976]) * c6[980]) * m6.x * (1 - proj0.x) + m6.y * (1 - proj1.x)` **C** | **m6 = 0** (then the matrices and textures do not matter) |
 | 7 | c6 0x3c8-0x3f0 (968-1004) | 8,504 | distance ranges on the view depth: `saturate((-z - start) * scale)`, and `(end - start)` | scale 0, start 1e30 (I: the sign of what each fade does is unchecked) |
-| 8 | c6 0x408-0x44c | 7,634 | 0x440 (1088): the blend of hemisphere and probe ambient against cube diffuse; 0x444 (1092): a factor `1 + x * c` | 0x440 = 0, 0x444 = 0 |
+| 8 | c6 0x408-0x44c | 7,634 | 0x440 (1088): the blend of hemisphere and probe ambient against cube diffuse; 0x444 (1092): a factor `1 + x * c` (captured as `1.0`, not `0`) | 0x440 = 0, 0x444 = 1 (or 0 when x = 0) |
 | 9 | c3 0x400 | 7,504 | m12: cube decode scale | 1 with a black cube, or the game's 1024/4 with a real cube |
 | 10 | c6 0x610 | 7,502 | cube LOD scale **C** | mip count - 1 |
 | 11 | c3 0x940-0x974 | 6,540 | m21 cluster grid | the defaults (below) |
@@ -249,16 +249,16 @@ use.
 | 6 | `gsys_light_prepass` | 2D | | black |
 | 7 | `gsys_projection0` | 2D | `.x` at m5 rows 0-2; enters as `1 - x` times m6.x **C** | any; m6 = 0 |
 | 8 | `gsys_projection1` | 2D | the same with m5 rows 3-5 and m6.y **C** | any; m6 = 0 |
-| 9 | `gsys_gbuffer_albedo` | 2D at the screen UV | **water/volume depth**: .x and .y are depths compared with `-z` and `near`, .z a height (+ camera Y), .w a clamped thickness. With x = y = 0 no branch fires **C** (conditions) | RGBA32F **zero** |
+| 9 | `gsys_gbuffer_albedo` | 2D at the screen UV | **water/volume depth**: .x and .y are depths compared with `-z` and `near`, .z a height (+ camera Y), .w a clamped thickness. `WaterVolumeDataDummy` sets `(50000, 50000, 0, 0)` **C** | RGBA32F **`(50000, 50000, 0, 0)`** (`WaterVolumeDataDummy`) |
 | 10 | `gsys_gbuffer_normal` | 2D (VS only) | | (0.5, 0.5, 1, 0) |
 | 11 | `gsys_gbuffer_emission` | 3D (in these programs) | a volume | 1x1x1 zero |
 | 12 | `gsys_gbuffer_material_id` | **3D** | a volume sampled at `view_pos * c6[1212] + c6[1200..1208]` under a program flag (irradiance or fog volume, I) | 1x1x1 zero; env 1200-1212 = 0 |
-| 13 | `gsys_gbuffer_shadow` | 2D (cmp in some) | | white / D 1.0 |
+| 13 | `gsys_gbuffer_shadow` | 2D (cmp in some) | | **`Black2D` `(0, 0, 0, 1)`** (dummy C in Kokiri) |
 | 14 | `gsys_dynamic_reflection` | 2D | | black |
 | 15 | `gsys_local_reflection` | | | black |
 | 16 | `gsys_ssao` | | | white |
 | 17 | `gsys_sssss` | 2D (VS) | | black |
-| 18 | `gsys_color_buffer` | 2D | colour copy (refraction) | black |
+| 18 | `gsys_color_buffer` | 2D | colour copy (refraction); in Sage binds `#2141` (960x540 R11G11B10F pre-translucent copy, distinct from post-chain pass 5's `#2092`) | black |
 | 19 | `gsys_depth_buffer` | 2D | scene depth | the zoo's depth, or R32F 1.0 |
 | 20 | `gsys_normalized_linear_depth` | 2D (cmp in a few) | linear depth 0..1 | R32F 1.0 |
 | 21 | `gsys_half_normalized_linear_depth` | | | R32F 1.0 |
@@ -269,7 +269,7 @@ use.
 | 26 | `gsys_user2` | 2D array | | zero |
 | 27 | `gsys_user3` | 3D | | 1x1x1 zero |
 | 28 | `gsys_user4` | | | zero |
-| 29 | `gsys_user5` | 2D | | zero |
+| 29 | `gsys_user5` | 2D | 960x540 RGBA16F render target | RGBA16F **`(0, 0, 0, 1)`** |
 
 - **Locations against slots.** A program's sampler *location* (its c2 word `0x20+8*loc`) is not the slot: the bind
   maps slot *i* to the location of the program's sampler named *i*. `db42548a` has `gsys_shadow_prepass` (slot 5) at
@@ -415,7 +415,7 @@ zero.
 - 0x3c8: (22.5, 25.0, 0, inf); FogStart 20 / FogEnd 101.85 do not appear there (I).
 
 **Other m9 values:** 0x220 (1, 1); 0x230 a position near Link's ((0.09, 100.15, 0), w 1.17: the player or focus, I);
-0x440 = 1.0 (ambient/IBL blend).
+0x440 = 1.0 (ambient/IBL blend), 0x444 = 1.0.
 
 **The exposure words (correction).** The earlier reading "0x380 = 0x384 = 2^-EV, 0x38c = EV" holds only in the Sage
 Room, where everything is 0.125. Kokiri shows:
@@ -496,7 +496,7 @@ The dummies' contents come from the code (texture-fallback.md).
 | 13 | gbuffer_shadow | - | dummy C | lin-mip-lin, edge | Black2D (0,0,0,1) (I, see below) |
 | 14-16 | dynamic/local_reflection, ssao | - | - | | not sampled |
 | 17 | sssss | - | dummy C, or 512x512 RGBA16F (A, border 0) | | black |
-| 18 | color_buffer | 960x540 R11G11B10F (A) | same | linear, edge | |
+| 18 | color_buffer | 960x540 R11G11B10F (A; Sage `#2141`, pre-translucent copy; post-chain pass 5 writes `#2092` separately for DOF) | same | linear, edge | black |
 | 19 | depth_buffer | 1920x1080 D32F (A, C) | same | **nearest**, edge | the zoo's depth |
 | 20 | normalized_linear_depth | 1920x1080 R32F (A) | same | linear, edge | R32F 1.0 |
 | 21 | half_normalized_linear_depth | - | - | | not sampled |
@@ -507,7 +507,7 @@ The dummies' contents come from the code (texture-fallback.md).
 | 26 | user2 | dummy D (RGBA8 4x4 2D array) | R16 1360x1000x8 2D array (S), border 0 | lin-mip-lin | zero |
 | 27 | user3 | 128x72x96 R16F 3D (never) | same | linear, edge, lod 0 | zero |
 | 28 | user4 | - | - | | not sampled |
-| 29 | user5 | 960x540 RGBA16F (A) | same | lin-mip-lin, edge | zero |
+| 29 | user5 | 960x540 RGBA16F (A) | same | lin-mip-lin, edge | RGBA16F (0,0,0,1) |
 
 The dummies are 4x4 CPU uploads the engine binds where a feature is off. The same image appears in several slots.
 Four of them are agl primitive textures, the fifth is the water-volume dummy (texture-fallback.md, section 4; the

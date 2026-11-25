@@ -1183,7 +1183,15 @@
      "offset": 96,
      "size": 4,
      "name": "f60",
-     "fields": []
+     "fields": [
+      {
+       "offset": 0,
+       "type": "float",
+       "name": "one",
+       "conf": "C",
+       "note": "1.0 in every colour draw (0x64..0x6c = 0)"
+      }
+     ]
     },
     {
      "index": 10,
@@ -1232,15 +1240,51 @@
       {
        "offset": 4,
        "type": "uint",
-       "name": "record_index_and_flags",
-       "conf": "I",
-       "note": "low 20 bits index, 0xc0000000 flags"
+       "name": "user2_record_d0",
+       "conf": "C",
+       "note": "gsys_user2 32 B record index: used when bits 31..30 == 10b; record = (w & 0xfffff) + gsys_material_id; bindless handles at record +16..+28"
+      },
+      {
+       "offset": 8,
+       "type": "uint",
+       "name": "user2_record_d1",
+       "conf": "C",
+       "note": "as user2_record_d0 (second record)"
+      },
+      {
+       "offset": 16,
+       "type": "float4",
+       "name": "ones_90",
+       "conf": "C",
+       "note": "(1, 1, 1, 1) in every colour draw; 0x9c also read as a VS UV scale"
       },
       {
        "offset": 28,
        "type": "float",
        "name": "uv_scale",
-       "conf": "I"
+       "conf": "I",
+       "note": "VS UV scale (w of the 0x90 float4)"
+      },
+      {
+       "offset": 32,
+       "type": "float4",
+       "name": "bbox",
+       "conf": "C",
+       "note": "shape bounding box, 0xa0..0xbc"
+      },
+      {
+       "offset": 80,
+       "type": "float4",
+       "name": "placement",
+       "conf": "C",
+       "note": "placement position/data"
+      },
+      {
+       "offset": 112,
+       "type": "float4",
+       "name": "lit_colour_mul",
+       "conf": "C",
+       "note": "(1, 1, 1, 1): multiplies the lit colour; zero blacks it out"
       }
      ]
     }
@@ -1374,7 +1418,7 @@
     "slot": 9,
     "name": "gsys_gbuffer_albedo",
     "type": "2D",
-    "neutral": "RGBA32F zero (no water volume)",
+    "neutral": "RGBA32F (50000, 50000, 0, 0) (WaterVolumeDataDummy; the zoo overrides)",
     "observed": "Sage: a 4x4 RGBA32F dummy (T, 0x125f71e00) or the RGBA8 dummy; Kokiri: a 480x270 RGBA32F render target (A). Dummy contents not dumped"
    },
    {
@@ -1402,7 +1446,7 @@
     "slot": 13,
     "name": "gsys_gbuffer_shadow",
     "type": "2D",
-    "neutral": "white / 1.0",
+    "neutral": "Black2D (0,0,0,1) (dummy C in Kokiri; the zoo overrides)",
     "observed": "Kokiri only: the 4x4 RGBA8 dummy (T, 0x41cb1a00)"
    },
    {
@@ -1514,7 +1558,7 @@
     "slot": 29,
     "name": "gsys_user5",
     "type": "2D",
-    "neutral": "zero",
+    "neutral": "RGBA16F (0,0,0,1) black",
     "observed": "C both: 960x540 RGBA16F target (A)"
    }
   ],
@@ -2588,7 +2632,7 @@
    "0x384": "2^-EV (see 0x380..0x38c in blocks-environment.md); fixed exposure E: 0x380 = 0x384 = E, 0x388 = 1, 0x38c = -log2 E",
    "0x3c8..0x3f0": "distance fades: scale 0",
    "0x440": "0",
-   "0x444": "0",
+   "0x444": "1 (captured 1.0; 0 only when x = 0)",
    "0x490": "sky ambient RGB",
    "0x4a0": "ground ambient RGB",
    "0x610": "cube mip count-1",
