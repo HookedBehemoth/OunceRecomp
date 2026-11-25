@@ -33,8 +33,9 @@ struct FoliageOptions {
     bool turf = true;           // (Turf: foliage_mesh_turf STEP 0 / STEP 1, then the turf4 / turf1 draws)
     bool undergrowth4 = true;   // (Undergrowth4: foliage_mesh_leaf STEP 0 / STEP 1 FOLIAGE_TYPE 0, then leaf / leaf_near / stalk / flower)
     bool stone = true;          // (Stone: task + mesh on the Stone draw list, like Moss; it casts (three cascades))
-    bool units = true;          // (LowTree / Ornament (types 2 / 3): their unit blocks (cull_task_block_fill) into the draw list; no
-                                //  mesh dispatch or draw reads their lists yet (foliage.md 10.8))
+    bool units = true;          // (LowTree / Ornament (types 2 / 3): their unit blocks (cull_task_block_fill) into the draw list, the
+                                //  impostor dispatches (cull_dispatch_lists 0x80583e70), the leaf groups of types 2 / 3, the three
+                                //  impostor draws (foliage.md 7, 8))
     /// STOPGAP: the blocks not yet derived from files (foliage.md 5, 6, 10), from a capture of the same map (zoo/captured.h
     /// load_captured_foliage): UboCtx (0x700), the draw list's u2 (0x4880, UboShootLeafParam) and u3 (0x1800,
     /// UboShootBranchParam), the moss parameters (gsys_user2, 0x4800); for Undergrowth4 the SsboNodeTree pool (0x8bfc0),
@@ -57,8 +58,9 @@ struct Foliage {
         None,
         // (uniform blocks)
         Ctx, Env, TurfParam, MossParam, StoneParam, ShootLeaf, ShootBranch, LeafA280, Leaf4000, Flower6000,
-        // (storage: a placement type's header / draw list (Bind::type), a named buffer in `fixed` (Bind::buf), zeros, the probe table)
-        Header, List, Buf, User3, User5,
+        // (storage: a placement type's header / draw list (Bind::type), a named buffer in `fixed` (Bind::buf), zeros, the probe table,
+        // a unit type's behaviour buffer (the draw list's s1 / s2: type 3 Ornament, 2 LowTree), the draw list's gather (s3))
+        Header, List, Buf, User3, User5, Behaviour, Gather,
         // (textures)
         FluidVelocity, HeightMap, Projection0, Projection1,
     };
@@ -68,6 +70,7 @@ struct Foliage {
         Src src = Src::None;
         int type = -1;       // (Src::Header / List: the placement type)
         int buf = -1;        // (Src::Buf: Foliage::bufs index)
+        uint32_t off = 0;    // (an indirect binding: the record's byte offset in its list / buffer)
     };
     /// A buffer of the chain in `fixed` (the game's list objects of vegetation_mesh_placement, [sp+0x58]+off), sized as the
     /// game's (the Kokiri drawlog) which the programs' clamps keep to; `head`: its 0x40-byte indirect head is reset to
@@ -77,7 +80,8 @@ struct Foliage {
         uint32_t off = 0, bytes = 0;
         bool head = true;
         uint32_t set_word = 0, set_value = 0;   // (a list's set member: reset to the list's value each frame (0: none))
-        std::vector<uint8_t> init;   // (load-time contents (the node pool), else zeros)
+        uint32_t records = 3;        // (`head`: the {0, 1, 1, 0} records the reset writes (the impostor lists: 4))
+        std::vector<uint8_t> init;   // (load-time contents (the node pool, the impostor transition states), else zeros)
     };
     std::vector<Buf> bufs;
 
@@ -109,6 +113,8 @@ struct Foliage {
         int indirect_buf = -1;
         uint32_t indirect_off = 0;   // (the prepass's and colour pass's record: its offset in that buffer)
         int cascade_off[3] = {-1, -1, -1};   // (per sun cascade its record's offset; -1: no draw in that cascade)
+        int cascade_buf = -1;        // (the cascades' own instance list (the impostors: culling object a + 0x210): their records'
+                                     //  buffer and, in place of the main list, their storage; -1: the main one)
     };
     std::vector<std::unique_ptr<Kind>> kinds;
 

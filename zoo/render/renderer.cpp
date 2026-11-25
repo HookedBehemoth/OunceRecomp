@@ -1520,7 +1520,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // cascade's draw, whose c3 holds that cascade's light view and projection in m0 (shadows.md 3); record: into the
         // draw dump. false: the arena is full (the draw is not recorded))
         // (the foliage's storage buffers by name: the draws' own, in Foliage::fixed (not the scene's))
-        std::vector<std::map<std::string, StageBinding::Storage>> fol_storage;   // (per kind)
+        std::vector<std::map<std::string, StageBinding::Storage>> fol_storage, fol_storage_cascade;   // (per kind; the cascades' when the kind has its own list)
         bool fol_ran = false;   // (this frame's foliage compute and task steps recorded: its draws may be drawn)
         auto draw_one = [&](const Item& it, const Draw& d, int layer, bool record) {
             const GpuModel* m = it.m;
@@ -1553,8 +1553,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     if (L < 0) continue;
                     const std::string& name = d.model->storage_buffers.at(j);
                     if (it.fol >= 0 && it.fol < (int)fol_storage.size()) {
-                        const auto f = fol_storage[it.fol].find(name);
-                        if (f != fol_storage[it.fol].end()) {
+                        auto& fs = layer >= 0 && layer < SunShadow::kCascades && foliage_->kinds[it.fol]->cascade_buf >= 0 ? fol_storage_cascade : fol_storage;
+                        const auto f = fs[it.fol].find(name);
+                        if (f != fs[it.fol].end()) {
                             if (rec) rec->storage.emplace_back(s, name + " L" + std::to_string(L) + " (foliage)");
                             sb[s].storage.emplace_back((uint32_t)L, &f->second);
                             continue;
@@ -1663,7 +1664,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const uint32_t rec_off = layer >= 0 && layer < SunShadow::kCascades && k.cascade_off[layer] >= 0 ? (uint32_t)k.cascade_off[layer] : k.indirect_off;
                 // (a task kind: the header of its pass's task step (a cascade's own, run with that cascade's UboCtx copy))
                 const int tpass = layer >= 0 && layer < SunShadow::kCascades && k.task_header[1 + layer] ? 1 + layer : 0;
-                const uint32_t hoff = k.task ? k.task_header[tpass] : foliage_->bufs[k.indirect_buf].off + rec_off;
+                const bool own_cascade = layer >= 0 && layer < SunShadow::kCascades && k.cascade_buf >= 0;
+                const uint32_t hoff = k.task ? k.task_header[tpass] : foliage_->bufs[own_cascade ? k.cascade_buf : k.indirect_buf].off + rec_off;
                 const VkDeviceAddress ha = foliage_->fixed.address + hoff;
                 const uint64_t z = 0;
                 std::memcpy(push + 56, &z, 4);   // (MESH_FIRST_PUSH_OFFSET: 0; the task header's address in the fallback's members)
@@ -1762,14 +1764,25 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 case Src::Buf: off = F.bufs[b.buf].off, size = F.bufs[b.buf].bytes; return true;
                 case Src::User3: off = F.user3, size = Foliage::kUser3; return true;
                 case Src::User5: off = F.user5, size = Foliage::kUser5; return true;
+                case Src::Behaviour:   // (the draw list's s1 (LowTree) / s0 (Ornament))
+                    if (b.type == 2) off = F.behaviour_lowtree, size = Foliage::kBehaviourLowTree;
+                    else off = F.behaviour_ornament, size = Foliage::kBehaviourOrnament;
+                    return true;
+                case Src::Gather: off = F.gather, size = Foliage::kGather; return true;
                 default: return false;
                 }
             };
             fol_storage.assign(F.kinds.size(), {});
+            fol_storage_cascade.assign(F.kinds.size(), {});
             for (size_t ki = 0; ki < F.kinds.size(); ki++)
                 for (const Foliage::Bind& b : F.kinds[ki]->storage) {
                     uint32_t off = 0, size = 0;
-                    if (where(b, off, size)) fol_storage[ki][b.name] = fixed_storage(off, size);
+                    if (!where(b, off, size)) continue;
+                    fol_storage[ki][b.name] = fixed_storage(off, size);
+                    // (a kind with its own cascade list: there its instance storage is that list)
+                    const int cb = F.kinds[ki]->cascade_buf;
+                    if (cb >= 0 && b.src == Src::Buf && b.buf == F.kinds[ki]->indirect_buf) off = F.bufs[cb].off, size = F.bufs[cb].bytes;
+                    if (cb >= 0) fol_storage_cascade[ki][b.name] = fixed_storage(off, size);
                 }
             {   // (user5: the light probes' pointer table (scene storage gsys_user5, probes.h); the rest of kUser5 zeros)
                 std::vector<uint8_t> t(scene.storage_size("gsys_user5"), 0);
@@ -1782,7 +1795,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             for (int t = 0; t < Foliage::kTypes; t++) vkCmdUpdateBuffer(cb, F.fixed.buffer, F.list_at[t], sizeof head, head);
             for (const Foliage::Buf& b : F.bufs) {
                 if (!b.head) continue;
-                if (!b.set_word) vkCmdUpdateBuffer(cb, F.fixed.buffer, b.off, sizeof head, head);
+                if (b.records == 4) {   // (the impostor lists: four records, no set member)
+                    const uint32_t h4[16] = {0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0};
+                    vkCmdUpdateBuffer(cb, F.fixed.buffer, b.off, sizeof h4, h4);
+                } else if (!b.set_word) vkCmdUpdateBuffer(cb, F.fixed.buffer, b.off, sizeof head, head);
                 else {   // (records {0, 1, 1, 0} up to the set member, then the list's value, then a zero count)
                     uint32_t h[24] = {};
                     for (uint32_t i = 0; i + 4 <= b.set_word; i += 4) h[i] = 0, h[i + 1] = 1, h[i + 2] = 1, h[i + 3] = 0;
@@ -1869,7 +1885,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!bind_compute(arena, zero.addr, pool_.window_table(), D.prog, cbd, one, pd)) return;
                 dev.vkCmdBindShadersEXT(cb, 1, &cs, &D.prog.cs.object);
                 pool_.push(cb, pd, kPushBytes);
-                vkCmdDispatchIndirect(cb, F.fixed.buffer, ioff);
+                vkCmdDispatchIndirect(cb, F.fixed.buffer, ioff + D.indirect.off);
                 // (each group reads what the ones before wrote; after the last, the draws read the instance buffers)
                 const bool last = &dp == &F.dispatches.back();
                 mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,

@@ -348,6 +348,14 @@ work. The wind, interaction and grass-cut inputs only move things; zero interact
 | flower | flower output | yes | x2 | yes |
 | low_tree_impostor, low_tree_shootleaf_impostor, ornament_impostor | impostor outputs | yes | x3 each | yes |
 
+(slice 45) The impostor drawers: low_tree_impostor 0x801a60f0 (guard mgr [[g_84e42540]+0x120] flags +4 bit 2),
+low_tree_shootleaf_impostor 0x801a6720 (bit 1), ornament_impostor 0x801a6410 (bit 0); each also needs its type's file
+flag / count. Name 9 = UboCtx copy w23 (cascade + 1 in passes 1 / 8 for cascades 0..2, csinc 0x801a6178; else 0); name
+3 = node pool (gsys_user2, s7.3); name 7 = the instance list (gsys_user6, s7.2): a + shadow x 0x210 + 0x358 (branches)
+/ +0x2a8 (LowTree shoot leaves) / +0x1f8 (Ornament); outside the depth passes names 0xa (+0x250, 0x4000 block) and 0xb
+(+0x1b8, 0xa280 block). DrawMeshTasksIndirect at [list+0x80] + 16 x w23: record 0 of the colour list in the prepass
+and colour pass, records 1..3 of the shadow list (the +0x210 copy) in cascades 0..2.
+
 (slice 41) The Kokiri drawlog's mesh banks of the Undergrowth4 carriers: leaf / leaf_near c5 `gsys_user2` = a 0xa280 block,
 c6 `gsys_user1` = a 0x4000 block; stalk c5 `gsys_user0` UboCtx, c6 `gsys_user2` the 0xa280 block, c7 `gsys_user3` the
 ShootBranch 0x1800; flower c5 `gsys_user0` UboCtx, c6 `gsys_user2` a 0x6000 block; storage s7.2 the instance list. The
@@ -439,6 +447,20 @@ Common first step: the draw-list dispatch with UboCtx, UboBindless and the draw-
    draw list (Kokiri heads: LowTree {1548, 1, 1, 1548}, Ornament {73, 1, 1, 2310}, within the 2048 / 0x1000 clamps).
    Open: the impostor dispatches (not in vegetation_mesh_placement; probably cull_pass_calls_a / f_80583e70) and their
    VFC 0 keys, the leaf type 2 / 3 dispatches, the impostor draws, and the pool's impostor slots.
+   (slice 45) Done: the impostor dispatches are `cull_dispatch_lists` 0x80583e70 (colour from cull_pass_calls_a
+   0x80290ffc, the cascades' from cull_pass_calls_c 0x80583e0c; argument 3 bit 0 = IS_DEPTH_SHADOW; LowTree then
+   Ornament, each when its file's flag / count is set ([scn+0x630] / +0x648, +0x678 / +0x690); indirect on the type's
+   list, record 0 or +0x20). The leaf groups of types 2 / 3 are vegetation_mesh_placement's block B101 (0x80883fa4..
+   0x80884420): STEP 0 type 3 on the LowTree list's record 1 with its own temp; STEP 1 type 2 on the Ornament list's
+   record 1; STEP 1 type 3 on that temp. The three impostor drawers (section 8) are traced and drawn. The transition
+   states are filled once by cull_scene_blocks_init with {0, -1, -1, 1.0} (0x80c6301c); the lie states are zeroed
+   (0x80c62af0). Kokiri readback: LowTree list {1548, 1, 1, 1548 | 15, 1, 1, 45 | 1553, 1, 1, 1553}; impostor outputs
+   ShootLeaf LowTree 6280, ShootBranch 1203, Ornament 2165 (clamps 0x10000 / 0x1000 / 0x1400); shadow lists per cascade
+   0 / 642 / 9006 (LowTree leaves), 0 / 15 / 1209 (branches), 0 / 453 / 1544 (Ornament); LowTree leaf temp 302 (clamp
+   0x4000); Leaf 56547 (clamp 0x37000), Stalk 14132 (0xa000). Open: the ImpostorInfo region of the pool (slots
+   384..488; still the captured pool), gsys_user1 of the impostor draws (a 0xc0-byte buffer, drawlog s7.0 / s1.2,
+   0x120681f00; the zoo gives the scene's), the banc units (types 0 / 1: bound as empty headers), the Blade list's
+   drawer (Hyrule Field) and its forest (type 9).
 6. (slice 26) Moss in shade is near black because of the probe SH (I, strong). The mesh stage's Generic9 is the
    diffuse ambient: a Geomerics-style SH evaluation (0.162868, 0.2820948, env 0x384), multiplied by env 0x440. Its
    inputs are `gsys_user1` (the sky SH) and the probe SH through `gsys_user5`, a pointer table into the bkprb /

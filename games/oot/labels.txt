@@ -334,13 +334,13 @@
 801a46a0 mesh_drawer_b                    # docs/direct/jobs.md: (same); docs/graphics/foliage.md 8: the FoliageLeaf drawer's draw method (vtable 0x84b41fe0): record cascade + 1 in the zonly / depthshadow passes ([ctx+0x39] 1 or 8, cascade [ctx+0x64] 0..2), else record 0 of the leaf list
 801a4090 foliage_draw_leaf_near           # docs/graphics/foliage.md 8: the FoliageLeafNear drawer's draw method (vtable 0x84b42058): returns in cascades 0..2; else DrawMeshTasksIndirect on the leaf list's record 4 (+0x40), UboCtx copy 0
 801a4a30 foliage_draw_stalk                # docs/graphics/foliage.md 8: the FoliageStalk drawer's draw method (vtable 0x84b422b0): cascade 0 / 1 -> record 1 / 2 (and UboCtx copy), returns in cascade 2, else record 0 of the stalk list
-801a60f0 mesh_drawer_c                    # docs/direct/jobs.md: (same, stage 7 slot 1)
+801a60f0 foliage_low_tree_impostor_draw   # docs/graphics/foliage.md 8: low_tree_impostor draw method (was mesh_drawer_c): guard mgr flags +4 bit 2, LowTree file flag; name 9 UboCtx copy cascade+1 (csinc 0x801a6178), 3 node pool, 7 a+shadow*0x210+0x358; DrawMeshTasksIndirect [list+0x80]+16*record
 82c02bc0 mesh_drawer_culled_a             # docs/direct/jobs.md: culled-instance drawer (binds names 4 and 5); docs/graphics/foliage.md 8: the foliage Stone drawer (task+mesh; name 0xb = cStoneParam at [[g_84e42540]+0x120]+0x360; UboCtx copy cascade + 1 in cascades 0..2)
 82c039c0 mesh_drawer_gather_a            # games/oot/patches/cull_lists.c: a render job's mesh drawer that binds object b's +0x2d0 gather list as storage (bind at 0x82c03bb0) # ?
 82c03470 mesh_drawer_gather_b            # games/oot/patches/cull_lists.c: the same (bind at 0x82c03660) # ?
 82c024f0 mesh_drawer_culled_b             # docs/direct/jobs.md: culled-instance drawer
-801a6410 mesh_drawer_d                    # docs/direct/jobs.md, work/assets/native/engine-layers.md: (same; reads the GPU-culling append counters)
-801a6720 mesh_drawer_e                    # docs/direct/jobs.md: (same)
+801a6410 foliage_ornament_impostor_draw   # docs/graphics/foliage.md 8: ornament_impostor draw method (was mesh_drawer_d): guard bit 0, Ornament file flag (+0x678 / +0x690), instances a+0x1f8 (+0x210 in the cascades), record cascade+1
+801a6720 foliage_low_tree_shootleaf_impostor_draw # docs/graphics/foliage.md 8: low_tree_shootleaf_impostor draw method (was mesh_drawer_e): guard bit 1, instances a+0x2a8 (+0x210 in the cascades), record cascade+1
 83607fc0 occl_gating_a                    # work/assets/native/engine-jobs.md: occlusion gating (ResetCounter, ReportCounter)
 83607730 occl_gating_b                    # work/assets/native/engine-jobs.md
 83607e80 occl_gating_c                    # work/assets/native/engine-jobs.md
@@ -402,7 +402,7 @@
 80290f20 cull_pass_calls_a                # games/oot/patches/cull_lists.c: pass_vegetation_compute's first culling call (per item of a list), on its compute context
 808832f0 cull_pass_vegetation             # games/oot/patches/cull_lists.c: pass_vegetation_compute's second culling call: vegetation_mesh_placement
 80583d90 cull_pass_calls_c                # games/oot/patches/cull_lists.c: pass_vegetation_compute's third culling call: f_80583e70
-80583e70 cull_dispatch_lists              # games/oot/patches/cull_lists.c: binds object a's lists and headers (cull_list_bind_named, cull_header_bind_named) and dispatches the culling compute (DispatchComputeIndirect at +0x83c)
+80583e70 cull_dispatch_lists              # games/oot/patches/cull_lists.c: binds object a's lists and headers (cull_list_bind_named, cull_header_bind_named) and dispatches the culling compute (DispatchComputeIndirect at +0x83c); docs/graphics/foliage.md 7 (slice 45): the impostor dispatches, LowTree then Ornament, arg3 bit 0 = IS_DEPTH_SHADOW, indirect on the type list record 0 / +0x20
 82c21140 cull_pass_calls_a_scene          # games/oot/patches/cull_lists.c: pass_vegetation_compute's other path's first culling call (calls cull_pass_calls_a) # ?
 80365940 ssb_alignment_get                # games/oot/patches/cull_lists.c: agl::ShaderStorageBlock's vtable +0x28: returns +0x88 (the block alignment)
 8002a580 ubo_alignment_get                # games/oot/patches/cull_lists.c: agl::UniformBlock's vtable +0x28: returns 0x100
@@ -1343,6 +1343,7 @@
 80deeb90 cull_gpu_objects_create          # games/oot/patches/pools.c: makes the two GPU culling objects (f_80c58a80 at +0xa78, f_80c594e0 at +0xa48)
 80c58a80 cull_gpu_object_a_create         # games/oot/patches/pools.c: a GPU culling object's pools by ubo_object_pool_alloc: lists, instance buffers, indirect arguments (30 MB, 8.6 MB x2, ...), its result lists by f_80c612a0
 80c57cd0 cull_list_leaf_create           # docs/graphics/foliage.md 4: culling object a's leaf instance list (+0x38, SsboMeshPlacement_Leaf): [list+0x30] = 0x37000 (the value cull_gpu_lists_reset sets member 10 to), members 5 x (mesh record, count) then counts and arrays
+80c56f50 cull_list_blade_create           # docs/graphics/foliage.md 4: culling object a's blade instance list (+0x110, SsboMeshPlacement_Blade): [list+0x30] = 0x5000 (mov 0x80c56f68, str 0x80c56f80; set member 12), three records
 80c571b0 cull_list_stalk_create          # docs/graphics/foliage.md 4: culling object a's stalk instance list (+0x148, SsboMeshPlacement_Stalk): [list+0x30] = 0xa000 (set member 6), members 3 x (mesh record, count), counts, 0xa000-entry arrays, the 0x30-byte instances
 80c587e0 cull_list_flower_create         # docs/graphics/foliage.md 4: culling object a's flower instance list (+0x8, FoliageSsboFlower): one (mesh record, count) then 0x5000 0x30-byte instances
 80c594e0 cull_gpu_object_b_create         # docs/direct/pool-users.md: the vegetation culling object ("GatherLeaf", "GatherUndergrowth", "GatherTurf"): task records, indirect arguments, 0x5000 and 0xb000 blocks; cull_gpu_lists_reset resets its lists
@@ -1401,7 +1402,7 @@
 80cb4c40 vegetation_default4leaf_params      # docs/graphics/foliage.md 3a: [mgr+0x248] = [mgr+0x244] + [mgr+0xae0]; per Default4Leaf list entry j (mgr+0xae8) id [mgr+0x244]+j: its ResShootLeaf looked up in the mgr+0x880 map, registered and packed
 80cb4350 vegetation_default8leaf_params      # docs/graphics/foliage.md 3a: as vegetation_default4leaf_params on the Default8Leaf list (mgr+0xb18) from id [mgr+0x248]
 80ecc2f0 vegetation_manager_ctor             # docs/graphics/foliage.md 3a: the vegetation manager (mgr = [[g_84c9f2c8]]+0x120): ubo objects at +0xa8 .. +0x4f8, +0x18 / +0x580 / +0x610, the Res sets (0x60 bytes) and list objects (+0xac0 ..)
-80c62260 cull_scene_blocks_init           # docs/direct/pool-users.md: a scene's GPU culling blocks on SceneLowPriority: two block sets (ubo_object_pool_alloc, each zeroed or filled 16 bytes an entry), cull_task_block_fill twice, f_80c63e70 # ?
+80c62260 cull_scene_blocks_init           # docs/direct/pool-users.md: a scene's GPU culling blocks on SceneLowPriority: two block sets (ubo_object_pool_alloc, each zeroed or filled 16 bytes an entry), cull_task_block_fill twice, f_80c63e70 # ?; fills the impostor TransState lists scn+0x788.. with {0, -1, -1, 1.0} (stp 0x80c6301c), zeroes the lie states (0x80c62af0)
 80c64650 cull_address_block_create        # docs/direct/pool-users.md: a block (Upload) and a one-word block holding a GPU address (a ubo object's +0x80) that shaders load to find their data # ?
 80c5f870 cull_records_block_create        # games/oot/patches/pools.c: two CPU-written record blocks (+0x2c4, +0x318) that actor_records_read_b writes and binds read: Upload
 80c576b0 cull_gather_lists_create         # games/oot/patches/pools.c: object b's "GatherLeaf", "GatherUndergrowth", "GatherTurf" lists (ubo blocks 0x1e000 and 0x2000) the GPU appends to and actor_records_read_a reads and zeroes

@@ -2676,3 +2676,49 @@ vegetation_mesh_placement), their VFC 0 keys and the impostor draws (foliage.md 
 The two-frame check failed in most runs (the known foliage / atomics ties); it was left alone. Goldens are not
 re-recorded: the output is the old goldens' within the known tie pixels. Images: `work/zoo/out/canopy2_<scene>.png`
 (before | after | game; identical but for ties).
+
+## Slice 45: foliage impostors and the LowTree / Ornament leaves (the Kokiri canopy and background trees)
+
+All from game code (foliage.md 7, 8, 10.8):
+
+- **Dispatches** (foliage.cpp `dispatch_specs`, in the drawlog's order): impostor LowTree / Ornament colour
+  (`cull_dispatch_lists` 0x80583e70, argument 3 bit 0 = IS_DEPTH_SHADOW; variations VFC 0: LowTree 16 `3e6fe279`,
+  Ornament 0 `4247f1b4`), after the draw list; leaf STEP 0 type 3 (var 24, LowTree list record 1, its own temp) after
+  leaf STEP 0 type 0; leaf STEP 1 type 2 (var 48, Ornament list record 1) and type 3 (var 56, on that temp) after leaf
+  STEP 1 type 0; the impostor shadow dispatches (var 20 / 4, the game's own) last, on record 2 (+0x20). Bindings from
+  the code at 0x805841a8..0x805845f8 and vegetation_mesh_placement's block B101; slots from the reflection.
+- **Buffers** (kBufs): the culling object's six impostor lists (cull_gpu_results_create: four {0, 1, 1, 0} records, no
+  set member), the transition states (filled once with {0, -1, -1, 1.0} as cull_scene_blocks_init does, 0x80c6301c),
+  the lie states (zeroed, 0x80c62af0), STEP 0 type 3's temp, the Blade list (f_80c56f50, set word 12 = 0x5000). New
+  binding sources: a unit type's VegeBehaviour (the draw list's s0 / s1) and the draw list's gather.
+- **Draws** (`draw_specs`): LowTreeImpostor (0x801a60f0), OrnamentImpostor (0x801a6410), LowTreeShootLeafImpostor
+  (0x801a6720): record 0 in the prepass and colour pass; in cascades 0..2 records 1..3 of the cascade list (a + 0x210),
+  which is also their instance storage (`DrawSpec::cascade`, renderer `fol_storage_cascade`).
+- The unit types' chain needs the same STOPGAP captured blocks as Undergrowth4 (UboShootLeafParam, the node pool with
+  its ImpostorInfo slots, the leaf blocks); without them only the unit blocks run, as in slice 44.
+
+Read back (Kokiri, last frame) and within the game's clamps: impostor outputs LowTree leaves 6280 (0x10000), branches
+1203 (0x1000), Ornament 2165 (0x1400); cascades 0 / 642 / 9006, 0 / 15 / 1209, 0 / 453 / 1544; LowTree leaf temp 302
+(0x4000); Leaf 56547 (0x37000); Stalk 14132 (0xa000). 41 foliage mesh draws in Kokiri and Hyrule Field, 7 in Deku.
+
+**Numbers** (3 runs each, identical across runs; --validate, 0 validation errors; kernel page faults 16 before and
+after every run; before = goldens_slice45):
+
+| Sample | all | masked | within 8 (masked) | vs old golden |
+|---|---|---|---|---|
+| kokiri_day | 16.8 -> 18.2 | 15.2 -> 15.9 | 33.7% -> 34.0% | 1018351 px (the canopy) |
+| hyrulefield_child | 21.2 -> 21.1 | 18.8 -> 18.8 | 14.0% -> 14.0% | ~253800 px (hill trees) |
+| dekutree | 9.0 -> 9.0 | 8.4 -> 8.4 | 49.2% -> 49.2% | 1-3 px (ties) |
+| zoo_static | unchanged | | | 1-3 px (atomics) |
+
+Kokiri's background trees now have their canopies; they are darker than the game's through the fog (middle centre zoo
+116 vs game 144), so the mean rises while within 8 improves. Images: `work/zoo/out/canopy3_<scene>.png` (before |
+after | game).
+
+Stability: the two-frame check failed in all 8 Kokiri and 8 Hyrule Field runs (several hundred 1-level tie pixels,
+which also differ between runs: the impostor outputs are appended with atomics). It was left alone. The Kokiri and
+Hyrule Field goldens are **not** re-recorded, because no run passed the check; candidates from run 1's final frame are
+`work/zoo/out/golden_candidate_scene_<scene>.png`. Dekutree and zoo_static goldens are unchanged.
+
+The depth passes now give a validation warning (not an error): the impostor prepass and cascade fragment programs
+write `frag_color0` with no colour attachment.
