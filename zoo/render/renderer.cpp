@@ -102,6 +102,22 @@ struct Arena {
     }
 };
 
+/// An IEEE half as a float, exactly (subnormals, infinities and NaNs kept)
+float half_to_float(uint16_t h) {
+    const uint32_t s = (uint32_t)(h & 0x8000) << 16, e = (h >> 10) & 0x1f, m = h & 0x3ff;
+    float f;
+    if (e == 0) f = std::ldexp((float)m, -24);
+    else if (e == 31) {
+        const uint32_t u = 0x7f800000u | m << 13;
+        std::memcpy(&f, &u, 4);
+    } else f = std::ldexp((float)(m | 0x400), (int)e - 25);
+    uint32_t u;
+    std::memcpy(&u, &f, 4);
+    u |= s;
+    std::memcpy(&f, &u, 4);
+    return f;
+}
+
 void barrier(VkCommandBuffer cb, VkImage im, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src,
              VkAccessFlags2 src_a, VkPipelineStageFlags2 dst, VkAccessFlags2 dst_a) {
     VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
@@ -1334,6 +1350,10 @@ void Renderer::destroy() {
     for (VkImageView v : {color_view_, depth_view_, tonemapped_view_, present_view_})
         if (v) vkDestroyImageView(dev_->device, v, nullptr);
     for (Image* im : {&color_, &depth_, &tonemapped_, &present_, &standin_, &half_}) dev_->free_image(*im);
+    for (VkImageView* v : {&mark_view_, &mark_lo_view_, &mark_hi_view_})
+        if (*v) vkDestroyImageView(dev_->device, *v, nullptr), *v = VK_NULL_HANDLE;
+    for (Image* im : {&mark_ds_, &mark_lo_, &mark_hi_}) dev_->free_image(*im);
+    dev_->free_buffer(mark_buf_);
     pool_.destroy();
     dev_ = nullptr;
 }
@@ -1342,6 +1362,40 @@ bool Renderer::render(const std::vector<const GpuModel*>& models, SceneInputs& s
     std::vector<Instance> inst(models.size());
     for (size_t i = 0; i < models.size(); i++) inst[i].model = models[i];
     return render(inst, scene, st, error);
+}
+
+void Renderer::set_tie_patch(int which) { tie_patch_ = (which == 0 || which == 1) && !tie_px_.empty() ? which : -1; }
+
+/// The tie mark's own target (Renderer::set_tie_mark): D32 + S8 at the frame's size and a host-visible buffer for the
+/// depth copy into it and the stencil out of it; made on first use
+bool Renderer::make_tie_mark(std::string& error) {
+    if (mark_view_ && mark_lo_view_ && mark_hi_view_) return true;
+    Device& dev = *dev_;
+    VkFormatProperties fp{};
+    vkGetPhysicalDeviceFormatProperties(dev.physical, VK_FORMAT_D32_SFLOAT_S8_UINT, &fp);
+    const VkFormatFeatureFlags need = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+    if ((fp.optimalTilingFeatures & need) != need) return error = "the tie mark: D32_SFLOAT_S8_UINT is not a depth-stencil attachment with copies here", false;
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.imageType = VK_IMAGE_TYPE_2D, ci.format = VK_FORMAT_D32_SFLOAT_S8_UINT, ci.extent = {t_.width, t_.height, 1};
+    ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ci.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (!dev.make_image(ci, mark_ds_)) return error = "the tie mark's image", false;
+    VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.image = mark_ds_.image, vi.format = ci.format;
+    vi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
+    if (vkCreateImageView(dev.device, &vi, nullptr, &mark_view_) != VK_SUCCESS) return mark_view_ = VK_NULL_HANDLE, error = "the tie mark's view", false;
+    ci.format = t_.color, ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    vi.format = t_.color, vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    for (auto [im, v] : {std::pair{&mark_lo_, &mark_lo_view_}, std::pair{&mark_hi_, &mark_hi_view_}}) {
+        if (!dev.make_image(ci, *im)) return error = "the tie mark's colour image", false;
+        vi.image = im->image;
+        if (vkCreateImageView(dev.device, &vi, nullptr, v) != VK_SUCCESS) return *v = VK_NULL_HANDLE, error = "the tie mark's colour view", false;
+    }
+    if (t_.color != VK_FORMAT_R16G16B16A16_SFLOAT || (size_t)t_.width * t_.height % 8)
+        return error = "the tie mark reads the colour target as RGBA16F, at 8-byte aligned offsets", false;
+    if (!dev.make_buffer((VkDeviceSize)t_.width * t_.height * 21, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, mark_buf_, true))
+        return error = "the tie mark's buffer", false;
+    return true;
 }
 
 bool Renderer::make_static_maps(std::string& error) {
@@ -1502,6 +1556,19 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         if (const SceneInputs::Sky* sk = scene.sky(); sk && sk->volume && sk->volume != sky_vol_src_ && !upload_sky_volume(*sk->volume, error)) return false;
     const uint8_t* sky_rec_map = nullptr;   // (the sky SH words of the frame's gsys_user1 in the arena: read after the frame)
     const uint8_t* cube_rec_map = nullptr;  // (and its cube mean words, +0x80..+0x8c)
+    // (the tie mark's replay (set_tie_mark): each foliage colour draw as it was bound, taped while draw_foliage(0) records)
+    struct TieDraw {
+        VkShaderEXT fs, ms;
+        VkCullModeFlags cull;
+        VkBool32 test;
+        uint32_t hoff;
+        uint8_t push[kPushBytes];
+    };
+    std::vector<TieDraw> tie_tape;
+    bool tie_taping = false;
+    tie_mark_frame_ = false;
+    tie_counts_.clear(), tie_colour_.clear();
+    if (tie_mark_ && foliage_ && !foliage_->empty() && !make_tie_mark(error)) return false;
     auto record = [&](VkCommandBuffer cb) {
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
         shadow_frame_ = false;
@@ -1683,6 +1750,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (the header's words 0-2: the mesh workgroups the task step placed, at most its map's entries)
                 // (a mesh-only kind: the mesh compute's instance head {x, 1, 1, n}, as the game's indirect mesh draw reads it)
                 dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, hoff, 1, 16);
+                if (tie_taping) {
+                    TieDraw& t = tie_tape.emplace_back();
+                    t.fs = p.fs.object, t.ms = p.ms.object, t.cull = d.cull, t.test = d.depth_test, t.hoff = hoff;
+                    std::memcpy(t.push, push, kPushBytes);
+                }
                 st.draws++, st.foliage_draws++;
                 return true;
             }
@@ -2776,9 +2848,113 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             vkCmdBeginRendering(cb, &ri);
             pool_.bind(cb);
             fixed_state(cb, dev, t_.width, t_.height);
+            tie_taping = tie_mark_ && mark_view_, tie_tape.clear();
             draw_foliage(0, -1);
+            tie_taping = false;
+            if (tie_patch_ >= 0) {
+                // (a check frame (set_tie_patch): each tie pixel cleared to its least or greatest colour, as the halves read)
+                const std::vector<uint64_t>& val = tie_patch_ ? tie_hi_ : tie_lo_;
+                for (size_t i = 0; i < tie_px_.size(); i++) {
+                    VkClearAttachment a{VK_IMAGE_ASPECT_COLOR_BIT, 0, {}};
+                    for (int c = 0; c < 4; c++) a.clearValue.color.float32[c] = half_to_float((uint16_t)(val[i] >> 16 * c));
+                    VkClearRect r{{{(int32_t)(tie_px_[i] % t_.width), (int32_t)(tie_px_[i] / t_.width)}, {1, 1}}, 0, 1};
+                    vkCmdClearAttachments(cb, 1, &a, 1, &r);
+                }
+            }
             vkCmdEndRendering(cb);
             ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        }
+        if (fol_ran && tie_mark_ && mark_view_ && !tie_tape.empty()) {
+            // (the tie mark, a check aid (set_tie_mark): the depth copied into the mark's own D32 + S8, its stencil cleared,
+            // the taped foliage colour draws replayed onto it with depth EQUAL and no depth write, stencil + 1 on pass; then the
+            // stencil read back. depth_ is only read (a copy); colour_, the arena and the foliage buffers are not touched)
+            const VkImageAspectFlags ds = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+            const VkDeviceSize stencil_at = (VkDeviceSize)t_.width * t_.height * 4;
+            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            barrier(cb, mark_ds_.image, ds, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            VkBufferImageCopy c{};
+            c.imageSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
+            c.imageExtent = {t_.width, t_.height, 1};
+            vkCmdCopyImageToBuffer(cb, depth_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, mark_buf_.buffer, 1, &c);
+            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+            mem_barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            vkCmdCopyBufferToImage(cb, mark_buf_.buffer, mark_ds_.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+            barrier(cb, mark_ds_.image, ds, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+            for (Image* im : {&mark_lo_, &mark_hi_})
+                barrier(cb, im->image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                        VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            // (two replays: 0 blends MIN into mark_lo_ (cleared to the largest half) and counts in the stencil (cleared to 0);
+            // 1 blends MAX into mark_hi_ (cleared to the lowest half), the stencil test off)
+            const VkShaderStageFlagBits stages[3] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_MESH_BIT_EXT};
+            for (int r = 0; r < 2; r++) {
+                VkRenderingAttachmentInfo ma{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                ma.imageView = mark_view_, ma.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+                ma.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ma.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                VkRenderingAttachmentInfo sa = ma;
+                if (r == 0) sa.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, sa.clearValue.depthStencil = {0.0f, 0};
+                VkRenderingAttachmentInfo xa{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                xa.imageView = r ? mark_hi_view_ : mark_lo_view_, xa.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                xa.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, xa.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                const float big = r ? -65504.0f : 65504.0f;
+                for (float& v : xa.clearValue.color.float32) v = big;
+                VkRenderingInfo mi{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                mi.renderArea = {{0, 0}, {t_.width, t_.height}};
+                mi.layerCount = 1, mi.colorAttachmentCount = 1, mi.pColorAttachments = &xa, mi.pDepthAttachment = &ma, mi.pStencilAttachment = &sa;
+                vkCmdBeginRendering(cb, &mi);
+                pool_.bind(cb);
+                fixed_state(cb, dev, t_.width, t_.height);
+                vkCmdSetDepthWriteEnable(cb, VK_FALSE);
+                vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_EQUAL);
+                const VkBool32 on = VK_TRUE;
+                const VkBlendOp op = r ? VK_BLEND_OP_MAX : VK_BLEND_OP_MIN;
+                const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, op, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, op};
+                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
+                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
+                vkCmdSetStencilTestEnable(cb, r == 0);
+                vkCmdSetStencilOp(cb, VK_STENCIL_FACE_FRONT_AND_BACK, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_INCREMENT_AND_CLAMP, VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS);
+                vkCmdSetStencilCompareMask(cb, VK_STENCIL_FACE_FRONT_AND_BACK, 0xff);
+                vkCmdSetStencilWriteMask(cb, VK_STENCIL_FACE_FRONT_AND_BACK, 0xff);
+                vkCmdSetStencilReference(cb, VK_STENCIL_FACE_FRONT_AND_BACK, 0);
+                for (const TieDraw& t : tie_tape) {
+                    const VkShaderEXT objs[3] = {VK_NULL_HANDLE, t.fs, t.ms};
+                    dev.vkCmdBindShadersEXT(cb, 3, stages, objs);
+                    vkCmdSetCullMode(cb, t.cull);
+                    vkCmdSetDepthTestEnable(cb, t.test);
+                    pool_.push(cb, t.push, kPushBytes);
+                    dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, t.hoff, 1, 16);
+                }
+                vkCmdEndRendering(cb);
+                if (r == 0)
+                    barrier(cb, mark_ds_.image, ds, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                            VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                            VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                            VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+            }
+            barrier(cb, mark_ds_.image, ds, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            for (Image* im : {&mark_lo_, &mark_hi_})
+                barrier(cb, im->image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                        VK_ACCESS_2_TRANSFER_READ_BIT);
+            c.bufferOffset = stencil_at, c.imageSubresource.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+            vkCmdCopyImageToBuffer(cb, mark_ds_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, mark_buf_.buffer, 1, &c);
+            c.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            c.bufferOffset = stencil_at / 4 * 5;
+            vkCmdCopyImageToBuffer(cb, mark_lo_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, mark_buf_.buffer, 1, &c);
+            c.bufferOffset = stencil_at / 4 * 13;
+            vkCmdCopyImageToBuffer(cb, mark_hi_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, mark_buf_.buffer, 1, &c);
+            mem_barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
+            tie_mark_frame_ = true;
         }
         if (query_) vkCmdBeginQuery(cb, query_, 0, 0);
         vkCmdBeginRendering(cb, &ri);
@@ -3071,6 +3247,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     if (ok && cube_frame_ && cube_rec_map) {
         vmaInvalidateAllocation(dev.vma, arena_.alloc, 0, VK_WHOLE_SIZE);
         std::memcpy(cube_record_, cube_rec_map, sizeof cube_record_);
+    }
+    if (ok && tie_mark_frame_) {
+        vmaInvalidateAllocation(dev.vma, mark_buf_.alloc, 0, VK_WHOLE_SIZE);
+        const size_t n = (size_t)t_.width * t_.height;
+        tie_counts_.assign(mark_buf_.map + n * 4, mark_buf_.map + n * 5);
+        const uint64_t* lo = (const uint64_t*)(mark_buf_.map + n * 5);
+        const uint64_t* hi = (const uint64_t*)(mark_buf_.map + n * 13);
+        tie_colour_.assign(n, 0);
+        tie_px_.clear(), tie_lo_.clear(), tie_hi_.clear();
+        for (size_t i = 0; i < n; i++)
+            if ((tie_colour_[i] = tie_counts_[i] >= 2 && lo[i] != hi[i])) tie_px_.push_back((uint32_t)i), tie_lo_.push_back(lo[i]), tie_hi_.push_back(hi[i]);
     }
     st.arena_bytes = arena.at, st.arena_shared = arena.saved;
     if (arena.full) return error = "the frame's arena overflowed (the frame was dropped, not submitted)", false;

@@ -23,6 +23,7 @@ build/zoo/zoo/zoo --scene zoo_static [--dump-draws] [--captured-env] [--scene-li
 build/zoo/zoo/zoo --scene dekutree [--scene-only PREFIX ...] [--dump-depth]   # a sample (games/oot/zoo/samples/*.toml), slice 17
 python3 -I work/handover/tools/sample_vs_game.py dekutree   # the sample's frame against the game's (and the game-only mask)
 build/zoo/zoo/zoo --scene zoo_static --no-bake   # without the base map's baked AO / SH lightmaps (slice 13)
+build/zoo/zoo/zoo --scene kokiri_day --no-tie-mark   # without the foliage tie mark: foliage pixels compared like the rest (slice 46)
 build/zoo/zoo/zoo --no-dof              # without the depth of field (slice 13)
 build/zoo/zoo/zoo --scene zoo_static --dump-depth   # also <out>/scene_<name>_depth.f32 (float32 W x H, top row first)
 build/zoo/zoo/zoo --scene zoo_static [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE]   # substitution tests (slice 10)
@@ -1636,7 +1637,8 @@ Images: `work/zoo/out/foliage_<sample>.png` (zoo before | zoo after | game).
 scene_dekutree (126530444ba3f240; other runs give other hashes, see below), for the moss. zoo_static and the items are unchanged.
 With foliage drawn the frames may differ in a few pixels run to run (dekutree: 1-2 pixels by 1-2 levels). The draw
 lists and the mesh workgroups are ordered by atomics, and the EQUAL colour test lets the last of two equal-depth
-triangles show. `main.cpp` counts up to 64 pixels off by up to 4 levels as equal, and only when foliage drew.
+triangles show. `main.cpp` counts up to 64 pixels off by up to 4 levels as equal, and only when foliage drew. (Replaced
+in slice 46 by the foliage tie mark.)
 
 Debugging aids: `ZOO_FOLIAGE_DUMP=<file>` writes the fixed buffer (lists, heads, task headers, pools) after the
 frame. `ZOO_DUMP_STAGES=<dir>` now also writes task and mesh stages (for meshtool).
@@ -2722,3 +2724,100 @@ Hyrule Field goldens are **not** re-recorded, because no run passed the check; c
 
 The depth passes now give a validation warning (not an error): the impostor prepass and cascade fragment programs
 write `frag_color0` with no colour attachment.
+
+## Slice 46: the foliage tie mark (the scene checks)
+
+The scene checks (two frames equal, then the golden) left a blanket allowance for foliage: up to 64 pixels off by up to
+4 levels. With the kinds of slices 40-45 the two-frame check failed in nearly every Kokiri and Hyrule Field run. That
+allowance is gone. The checks now leave out exactly the pixels the foliage's draw order can change, which a check-only
+mark finds, plus one level elsewhere where an analyze compute ran.
+
+**What varies run to run, and where** (measured on kokiri_day with intermediate dumps, `--dump-bloom`, two runs):
+- The cascades, shadow mask, linear depth, SMAA edges and weights are identical across runs. The foliage colour programs'
+  output at pixels with one passing foliage fragment is identical (to 3e-5 in HDR: the analyze noise).
+- The scene colour differs at 20 of the 223 tie pixels (below) by up to 80%, and elsewhere by < 0.1% (the env cube's raw
+  faces and the fog's light probe differ in single bytes: sky_analyze / the cube analyze add with float atomics).
+- In the presented frame every difference of more than one level sits on a tie pixel or within the bloom's reach of
+  one. `--no-bloom` (3 runs): only tie pixels differ, plus 0-2 pixels by one level. The bloom spreads a tie pixel's
+  change over hundreds of pixels, mostly by one level, and by up to ~13 levels next to bright ones.
+
+**The definition.** A *tie pixel* is a pixel where two or more foliage colour fragments pass the colour pass's depth test
+(EQUAL against the prepass depth, no discard) and their colours differ. Only there does the draw order (atomics) decide
+the colour pass's result. The pixels where a foliage draw wrote are far more (Kokiri 617404, 29.8% of the frame). The
+pixels with >= 2 passing fragments are as few as the tie pixels in these scenes (Kokiri 223, all of which differ in
+colour). The *footprint* is the set of other pixels the tie pixels reach through the passes after the colour pass (the
+fog composite, depth of field, bloom, SMAA). The mark is the tie pixels plus their footprint.
+
+**The mechanism** (renderer.cpp, renderer.h `set_tie_mark`, `tie_mark`, `tie_colour`, `set_tie_patch`; check build
+only, off unless the zoo's scene mode turns it on; `--no-tie-mark` turns it off):
+- The depth-stencil is D32_SFLOAT without stencil, so nothing of the game's is reused. While the foliage's colour draws
+  record, each draw's bound state is taped: shader objects, cull, depth test, push data (the banks' addresses in the
+  frame's arena) and the indirect header's offset.
+- After that rendering, the prepass depth is copied (through a buffer) into the mark's own D32_SFLOAT_S8_UINT image. The
+  tape is then replayed twice onto it, depth EQUAL without writes:
+  - replay 1: stencil INCREMENT_AND_CLAMP on pass (cleared 0 by the load op), and colour blend MIN into an RGBA16F image;
+  - replay 2: colour blend MAX into another.
+- The stencil and both colour images are read back. A tie pixel is count >= 2 with MIN != MAX in any channel.
+- Nothing of the frame is written. depth_ goes through TRANSFER_SRC and back; colour_, the arena, the foliage buffers,
+  the query and the stats are untouched. The replay comes after the foliage's own colour rendering and before the
+  opaque colour pass.
+- The footprint: after the scene's two frames, two more check frames (`set_tie_patch(0 / 1)`). Each clears every tie
+  pixel to its least, then its greatest colour (a 1x1 `vkCmdClearAttachments` at the end of the foliage's colour
+  rendering). The pixels where these two presented frames differ form the footprint. The check frames run after the
+  scene's frames, so they never feed them. They are skipped with `--dump-bloom`, whose targets must show the scene's
+  last frame; then only the tie pixels are left out. The summary lines printed after the frames (sky / cube records,
+  fog) now come from the last check frame (the same up to the analyze noise).
+- The mark is deterministic: the counts and the MIN / MAX are independent of the draw order. Both frames' marks agree in
+  every run, the tie count is the same in every run, and the footprint changes by 1-2 pixels (the analyze noise between
+  the check frames).
+
+**The checks** (main.cpp `run_scene`):
+- Pixels in the mark are left out of both comparisons.
+- When sky_analyze or the env cube's analyze ran (all four scenes: the record words feed the ambient everywhere), a
+  pixel off by exactly one level passes.
+- Every other pixel must match in all four bytes.
+- Each comparison prints the marked pixels that differ, the one-level pixels and the pixels over. The first pixel over
+  is named.
+- `<out>/scene_NAME_ties.png`: the tie pixels white, the footprint red, other pixels with >= 2 passing fragments grey,
+  with one passing fragment dark grey.
+
+**Excluded pixels per scene** (1920x1080 = 2073600):
+
+| Scene | tie pixels | footprint (> 1 level) | in all | >= 2 passing | >= 1 passing (foliage drawn) |
+|---|---|---|---|---|---|
+| kokiri_day | 223 | 4135-4137 (210-211) | 4358-4360 (0.210%) | 223 | 617404 (29.8%) |
+| hyrulefield_child | 287 | 1366-1369 (136) | 1653-1656 (0.080%) | 287 | 52482 (2.5%) |
+| dekutree | 36 | 26 (3) | 62 (0.003%) | 36 | 306382 (14.8%) |
+| zoo_static | no foliage | | 0 | | |
+
+**Proof that the mark changes no pixel.** Each foliage scene was run once with `--no-tie-mark`. Its frames were then
+compared with a mark-on run's final frame, outside that run's mark:
+- kokiri_day: frame 1 / frame 0: 1 / 0 pixels differ, by 1 level;
+- hyrulefield_child: 2 / 2 pixels, by 1;
+- dekutree: 0 / 0, and frame 1 is the very same image (hash b6e7f3aa572f4b16, as on runs 1, 2 and 5 with the mark).
+
+That is the analyze noise, the same as between two mark-on runs. Without the mark the checks fail: Kokiri 24 pixels
+over, worst 15; Hyrule Field 163, worst 99; Deku 1, worst 18.
+
+**Runs** (5 per scene, `--validate`, 0 validation errors, kernel page faults 16 before and after each):
+
+| Scene | two frames | golden | marked pixels differing per run | others by one level |
+|---|---|---|---|---|
+| kokiri_day | 5 / 5 | 5 / 5 | 97-1614 | 0-2 |
+| hyrulefield_child | 5 / 5 | 5 / 5 | 291-705 | 0-1 |
+| dekutree | 5 / 5 | 5 / 5 | 0-3 | 0 |
+| zoo_static | 5 / 5 | 5 / 5 | 0 | 0-3 |
+
+**Goldens:** the old set is in work/zoo/goldens_slice46. scene_kokiri_day and scene_hyrulefield_child were re-recorded
+(stale since slice 45). They match slice 45's candidates (`work/zoo/out/golden_candidate_scene_<scene>.png`) outside
+the mark, but for 1 pixel by 1 level each. The mark is not stored: it is found again each run. So dekutree, zoo_static
+and the items are unchanged.
+
+**Numbers** (unchanged, as expected; all / masked / within 8): kokiri_day 18.2 / 15.9 / 34.0%, hyrulefield_child
+21.1 / 18.8 / 14.0%, dekutree 9.0 / 8.4 / 49.2%.
+
+Validation: the replays bind a colour target, so they add no warning (the same 9 `frag_color0` warnings of the depth
+passes with the mark on and off).
+
+Files: `zoo/render/renderer.{h,cpp}` (the mark, the replays, the patch, `half_to_float`), `zoo/main.cpp` (the checks,
+`--no-tie-mark`, the check frames, `_ties.png`).

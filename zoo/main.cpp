@@ -90,6 +90,9 @@ bool g_volume_fog = true;
 bool g_terrain = true;
 // (--no-foliage, scene mode: the map's foliage (docs/graphics/foliage.md; zoo/render/foliage.h) not run, as before slice 25)
 bool g_foliage = true;
+// (--no-tie-mark, scene mode: the foliage tie mark (Renderer::set_tie_mark, a check aid: docs/graphics/zoo.md slice 46) not
+// run; its pixels are then compared like any other)
+bool g_tie_mark = true;
 // (--no-env-cube, scene mode: the env cube (ambient-probe.md 2.0, slice 37) not run: the probe cube black, +0x80.. zero)
 bool g_env_cube = true;
 // (--scene-only PREFIX, repeatable, scene mode: only the placed actors whose name starts with one of them (an A/B test))
@@ -960,7 +963,13 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     std::vector<hr::DrawRecord> recs;
     bool ok = true;
     const auto t1 = clk::now();
-    for (int f = 0; f < 2 && ok; f++) ok = renderer.render(inst, scene, fs, error, dump && f == 1 ? &recs : nullptr) && renderer.present(tm, shot[f], error);
+    std::vector<uint8_t> ties[2], tiec[2];   // (per frame the tie mark's counts and colour ties, when it ran)
+    renderer.set_tie_mark(g_tie_mark);
+    for (int f = 0; f < 2 && ok; f++) {
+        ok = renderer.render(inst, scene, fs, error, dump && f == 1 ? &recs : nullptr) && renderer.present(tm, shot[f], error);
+        if (ok && renderer.tie_mark_ran()) ties[f] = renderer.tie_mark(), tiec[f] = renderer.tie_colour();
+    }
+    renderer.set_tie_mark(false);
     const double render_ms = ms_since(t1);
     if (!foliage.empty()) {   // (the heads as the last frame's draw list left them)
         std::vector<std::pair<std::string, std::vector<uint32_t>>> heads;
@@ -977,6 +986,23 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             for (const auto& k : foliage.kinds)
                 std::printf("scene %s: foliage dump %s: %s list %#x header %#x task header %#x pool %#x\n", name.c_str(), path, k->name.c_str(),
                             foliage.list_at[k->type], foliage.header_at[k->type], k->task_header, k->task_pool);
+        }
+    }
+    // (the tie pixels' footprint (Renderer::set_tie_patch): two check frames after the scene's two, each tie pixel written
+    // with its least then its greatest colour after the foliage's colour rendering; where their presented images differ
+    // the order of the foliage draws reaches. Not with --dump-bloom, whose targets show the scene's last frame)
+    hr::Presented patched[2];
+    bool foot = false;
+    if (ok && std::any_of(tiec[1].begin(), tiec[1].end(), [](uint8_t v) { return v != 0; })) {
+        if (g_dump_bloom) std::printf("scene %s: foliage tie footprint not measured (--dump-bloom): only the tie pixels are left out\n", name.c_str());
+        else {
+            hr::FrameStats pfs;
+            for (int v = 0; v < 2 && ok; v++) {
+                renderer.set_tie_patch(v);
+                ok = renderer.render(inst, scene, pfs, error) && renderer.present(tm, patched[v], error);
+            }
+            renderer.set_tie_patch(-1);
+            foot = ok;
         }
     }
     renderer.set_foliage(nullptr);
@@ -1070,24 +1096,67 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     const std::string gpath = goldens + "/scene_" + name + ".png";
     std::vector<uint8_t> golden;
     uint32_t gw = 0, gh = 0;
-    // (with foliage drawn, a few pixels may differ run to run: the game's programs order the draw lists and the mesh
-    // workgroups by atomics, and the colour programs test EQUAL against the prepass depth, so where two foliage triangles
-    // meet at one depth the last one drawn shows (dekutree: 1-2 pixels by 1-2 levels). Those count as equal: at most
-    // kFoliageTiePixels pixels, each by at most kFoliageTieLevels in every channel)
-    constexpr size_t kFoliageTiePixels = 64;
-    constexpr int kFoliageTieLevels = 4;
-    auto same = [&](const std::vector<uint8_t>& x, const std::vector<uint8_t>& y) {
-        if (x == y) return true;
-        if (!fs.foliage_draws || x.size() != y.size()) return false;
-        size_t n = 0;
-        for (size_t i = 0; i < x.size(); i += 4) {
-            int m = 0;
-            for (int c = 0; c < 3; c++) m = std::max(m, std::abs((int)x[i + c] - (int)y[i + c]));
-            if (m > kFoliageTieLevels || (m && ++n > kFoliageTiePixels)) return false;
+    // (what may differ run to run, as in the game (docs/graphics/zoo.md slice 46):
+    // - the foliage tie pixels: the foliage's instance lists are appended with atomics, so their draw order varies, and
+    //   the colour programs test EQUAL against the prepass depth: where two passing foliage fragments give different
+    //   colours, the last drawn shows. The tie mark (Renderer::set_tie_mark) gives exactly those pixels (>= 2 passing
+    //   fragments whose least and greatest colours differ), and the two patched check frames their footprint through the
+    //   passes after the colour pass (mostly the bloom's); both are left out of both comparisons.
+    // - one level anywhere when the sky's sky_analyze or the env cube's analyze ran: they add with float atomics, so the
+    //   ambient they feed varies in its last bits.
+    // Every other pixel must match exactly; a pixel counts as differing in any of its four bytes)
+    const bool analyze = renderer.sky_ran() || renderer.cube_ran();
+    std::vector<uint8_t> tie_px;   // (1: a tie pixel in either frame; 2: in the tie pixels' footprint)
+    if (!ties[1].empty()) {
+        tie_px = tiec[1];
+        if (tiec[0].size() == tie_px.size())
+            for (size_t i = 0; i < tie_px.size(); i++) tie_px[i] |= tiec[0][i];
+        size_t n1 = 0, n2 = 0, nt = 0, nf = 0, nf1 = 0;
+        if (foot && patched[0].rgba.size() == frame.size() && patched[1].rgba.size() == frame.size())
+            for (size_t i = 0; i < tie_px.size(); i++) {
+                int m = 0;
+                for (int c = 0; c < 4; c++) m = std::max(m, std::abs((int)patched[0].rgba[i * 4 + c] - (int)patched[1].rgba[i * 4 + c]));
+                if (m && !tie_px[i]) tie_px[i] = 2, nf++, nf1 += m > 1;
+            }
+        for (size_t i = 0; i < ties[1].size(); i++) n1 += ties[1][i] >= 1, n2 += ties[1][i] >= 2, nt += tie_px[i] == 1;
+        const double all = (double)target.width * target.height;
+        std::printf("scene %s: foliage tie mark: %zu tie pixels and %zu of their footprint (%zu of them by more than one level) left out of the checks, "
+                    "%zu in all (%.3f%% of the frame); %zu pixels with >= 2 passing foliage fragments, %zu with >= 1; the frames' marks %s (hash %016llx)\n",
+                    name.c_str(), nt, nf, nf1, nt + nf, 100.0 * (nt + nf) / all, n2, n1, ties[0] == ties[1] && tiec[0] == tiec[1] ? "agree" : "DIFFER",
+                    (unsigned long long)fnv(tie_px));
+        // (<out>/scene_NAME_ties.png: the tie pixels white, their footprint red, the other pixels with >= 2 passing fragments
+        // grey, with one dark grey)
+        std::vector<uint8_t> vis(tie_px.size() * 4, 255);
+        for (size_t i = 0; i < tie_px.size(); i++) {
+            const uint8_t g = tie_px[i] == 1 ? 255 : ties[1][i] >= 2 ? 128 : ties[1][i] ? 48 : 0;
+            vis[i * 4] = tie_px[i] == 2 ? 255 : g, vis[i * 4 + 1] = vis[i * 4 + 2] = tie_px[i] == 2 ? 0 : g;
         }
-        return true;
+        zoo::png_write(outdir + "/scene_" + name + "_ties.png", target.width, target.height, vis);
+    } else if (fs.foliage_draws)
+        std::printf("scene %s: foliage tie mark: not run (--no-tie-mark): foliage pixels are compared like the rest\n", name.c_str());
+    std::printf("scene %s: one-level allowance %s\n", name.c_str(), analyze ? "on (sky_analyze / the env cube's analyze ran)" : "off (no analyze ran)");
+    // (x against y: the pixels inside the mark, the pixels within one level, the pixels over; the first one over)
+    auto same = [&](const char* what, const std::vector<uint8_t>& x, const std::vector<uint8_t>& y) {
+        if (x.size() != y.size()) return std::printf("scene %s: %s: sizes differ\n", name.c_str(), what), false;
+        size_t masked = 0, one = 0, over = 0, first = SIZE_MAX;
+        int worst = 0;
+        for (size_t i = 0, p = 0; i < x.size(); i += 4, p++) {
+            int m = 0;
+            for (int c = 0; c < 4; c++) m = std::max(m, std::abs((int)x[i + c] - (int)y[i + c]));
+            if (!m) continue;
+            if (p < tie_px.size() && tie_px[p]) masked++;
+            else if (m == 1 && analyze) one++;
+            else {
+                over++, worst = std::max(worst, m);
+                if (first == SIZE_MAX) first = p;
+            }
+        }
+        std::printf("scene %s: %s: %zu marked pixels differ (left out), %zu others by one level, %zu over", name.c_str(), what, masked, one, over);
+        if (over) std::printf(" (worst %d levels; first at x %zu y %zu)", worst, first % target.width, first / target.width);
+        std::printf("\n");
+        return over == 0;
     };
-    if (!same(frame, shot[0].rgba)) {
+    if (!same("the two frames", frame, shot[0].rgba)) {
         // (the first frame too, to see where they differ)
         std::vector<uint8_t> first = shot[0].rgba;
         for (size_t i = 3; i < first.size(); i += 4) first[i] = 255;
@@ -1095,7 +1164,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         verdict = "FAIL (the two frames differ; _frame0.png written)";
     }
     else if (!std::filesystem::exists(gpath)) verdict = zoo::png_write(gpath, target.width, target.height, frame) ? "RECORDED" : "FAIL (golden not written)";
-    else if (!zoo::png_read(gpath, gw, gh, golden) || !same(golden, frame)) {
+    else if (!zoo::png_read(gpath, gw, gh, golden) || gw != target.width || gh != target.height || !same("the golden", golden, frame)) {
         zoo::png_write(goldens + "/scene_" + name + ".new.png", target.width, target.height, frame);
         verdict = "FAIL (differs from the golden; .new.png written)";
     } else verdict = "ok";
@@ -1162,6 +1231,7 @@ int main(int argc, char** argv) {
         else if (a == "--no-volume-fog") g_volume_fog = false;
         else if (a == "--no-terrain") g_terrain = false;
         else if (a == "--no-foliage") g_foliage = false;
+        else if (a == "--no-tie-mark") g_tie_mark = false;
         else if (a == "--dump-depth") g_dump_depth = true;
         else if (a == "--sun") sun = (float)std::atof(val().c_str());
         else if (a == "--sun-dir") {

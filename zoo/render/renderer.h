@@ -320,6 +320,35 @@ public:
     /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), or with the static
     /// depth shadow its coarse map (2, D32F), or a cascade layer (3 + i, D16, two bytes a texel), read back
     bool read_shadow(int which, PostImage& out, std::string& error);
+    /// The foliage tie mark, a check aid of the zoo's scene checks only (docs/graphics/zoo.md slice 46). When on, a frame
+    /// that drew foliage replays its foliage colour draws (the same programs, banks and indirect headers) once more after
+    /// their own rendering into a target of the mark's own: a D32 + S8 image holding a copy of the colour pass's depth,
+    /// depth test EQUAL without writes (as the colour programs test), stencil INCREMENT_AND_CLAMP on pass. Per pixel the
+    /// stencil then counts the foliage colour fragments that passed (not discarded, depth equal). No target, pass or block
+    /// of the frame is touched (the depth is only copied)
+    void set_tie_mark(bool on) { tie_mark_ = on; }
+    bool tie_mark_ran() const { return tie_mark_frame_; }
+    const std::vector<uint8_t>& tie_mark() const { return tie_counts_; }   // (width x height counts, row 0 the top as read back)
+    /// The same replays also blend every passing fragment's colour (the colour target's format) with MIN into one target
+    /// and MAX into another: per pixel 1 where they differ in a channel, i.e. where two foliage fragments that both pass
+    /// give different colours, so that the order of the draws decides the pixel; else 0
+    const std::vector<uint8_t>& tie_colour() const { return tie_colour_; }
+    /// The footprint of the tie pixels through the passes after the colour pass (the fog, depth of field, bloom, SMAA):
+    /// with set_tie_patch(0 / 1) the next frames write each tie pixel of the last mark frame with its least (0) or
+    /// greatest (1) colour at the end of the foliage's colour rendering (a 1x1 clear each, check frames only);
+    /// -1 turns it off. Comparing the two patched frames' presented images gives the pixels the tie pixels reach
+    void set_tie_patch(int which);
+private:
+    bool tie_mark_ = false, tie_mark_frame_ = false;
+    Image mark_ds_, mark_lo_, mark_hi_;
+    VkImageView mark_view_ = VK_NULL_HANDLE, mark_lo_view_ = VK_NULL_HANDLE, mark_hi_view_ = VK_NULL_HANDLE;
+    // (the depth copy (4 bytes a texel), then the stencil (1), then the replays' least and greatest colours (8 + 8))
+    Buffer mark_buf_;
+    std::vector<uint8_t> tie_counts_, tie_colour_;
+    std::vector<uint32_t> tie_px_;              // (the last mark frame's tie pixels, y * width + x)
+    std::vector<uint64_t> tie_lo_, tie_hi_;     // (their least and greatest colours, RGBA16F)
+    int tie_patch_ = -1;
+    bool make_tie_mark(std::string& error);
 };
 
 }  // namespace hr
