@@ -556,6 +556,8 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // 0x610 the cube's level count - 1 (the game's 8-mip probe cube; the zoo's 1x1 neutral clamps any LOD to its level)
     constexpr uint32_t kShColor = 0x460;
     putf(out, env::procedural__sh_l0_scale, {bounce[0], bounce[1]});
+    // (STOPGAP(volume-flags): 0x440 = Volume3 ? 0 : Volume1 ? 1 : (scene+0x1178 bit 5) ? 1 : 0; 0x444 = Volume0 && !Volume2
+    // (scene_env_procedural_update 0x8049815c / 0x80498180; f_80b021e0 reads the flags, what fills its map is untraced))
     putf(out, env::procedural__ambient_blend, {1, 1});
     putf(out, kShColor, {cube_ambient[0], cube_ambient[1], cube_ambient[2], cube_ambient[3]});
     putf(out, env::procedural__cube_lod_scale, {cube_lod});

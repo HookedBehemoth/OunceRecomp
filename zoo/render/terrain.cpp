@@ -218,6 +218,8 @@ void put(std::vector<uint8_t>& b, uint32_t off, std::initializer_list<float> v) 
 }  // namespace
 
 std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mips) {
+    // (STOPGAP(terrain-normal-k): k = 1/1040, fitted against five captured normal maps. The game's is gen_normalmap's c3
+    // word cTextureInfo.z x 2; that word's writer is untraced)
     const float k = 1.0f / 1040;
     auto q = [](float v) { return (uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255); };
     std::vector<uint8_t> out((size_t)n * n * 2);

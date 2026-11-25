@@ -1700,8 +1700,8 @@ int main(int argc, char** argv) {
         }
     }
     if (!scene_name.empty()) {
-        // (the camera: a sample's own (its [camera] table: the view the game frame was taken with), else the Sage Room
-        // capture's)
+        // (the camera: a sample's own (its [camera] table: the view the game frame was taken with; a test input), else
+        // STOPGAP(capture-camera): the Sage Room capture's matrices and depth scalars)
         scene.captured_camera = !desc.sample, scene.captured_env = captured_env;
         if (desc.sample) {
             const zoo::SampleDesc& S = desc.s;

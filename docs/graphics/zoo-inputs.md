@@ -1,0 +1,157 @@
+# Zoo inputs: the STOPGAP register
+
+The zoo reproduces the game's renderer from the game's code. Where the zoo does not yet compute a value the way the
+game does, the value is hard-coded, captured from a game frame, or a stand-in. Each such value carries a
+`STOPGAP(<id>)` tag at its point of use in `zoo/`. This page lists every id.
+
+Each entry gives:
+
+- **Zoo location:** the file and function or block that holds the value.
+- **Now:** what the value is and where it comes from today.
+- **Game producer:** the game function or store that writes the real value, or "untraced".
+- **To replace:** the reverse-engineering (RE) work or zoo code that removes the stopgap.
+
+Markers in the entries: *I* means inferred (from captures or naming, not read in code); *C* means confirmed in the
+game's code. Addresses are guest addresses in `games/oot`; `f_<addr>` is a function without a label.
+
+## Keep the register in sync
+
+1. When you add a stand-in value to `zoo/`, tag it `STOPGAP(<id>)` and add a row here under its topic.
+2. When you replace one with the game's computation, remove the tag and the row in the same change.
+3. Check that the tags and the rows match:
+
+   ```sh
+   grep -rhoE 'STOPGAP\([a-z0-9-]+\)' zoo/ | sort -u
+   ```
+
+Values that change the goldens when replaced say so in **To replace**. Regenerate the goldens only for such a change.
+
+Test inputs are not stopgaps: a sample's camera, clock and captured comparison values in
+`games/oot/zoo/samples/*.toml`, and the A/B substitution switches in `zoo/captured.h` (`--captured-systex`,
+`--captured-shape`, `--captured-material`). Values a sample supplies in place of game code (for example the volume
+fog's run-time state) are tagged like any other stopgap.
+
+## Frame order
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `xlu-order` | `zoo/render/renderer.cpp` Renderer::render (Item sort) | Translucent draws sorted back to front by draw centre; equal distances keep instance order | Untraced (key `0x1a` Xlu job list order) | RE: the Xlu job list's sort |
+| `half-copy` | `zoo/render/renderer.cpp` `copy_half` | The half colour copy runs before the first water or translucent draw | `pass_half_color` (step kind 5, `layer_scene_layers`); placement untraced | RE: the layer step's order |
+
+## Camera block
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `capture-camera` | `zoo/main.cpp`, `zoo/render/scene_inputs.cpp` (`captured_camera`, `sage_capture_camera`) | A --scene without a sample: the Sage Room capture's m0 / m1 / m22 (near 0.1, far 25000, fovy 50 degrees, 16:9) | `ubo_view_camera_write` `0x806dc520` from the game's camera | More zoo code: a sample for the Sage Room, or a camera rig |
+| `cam-range-sign` | `zoo/render/scene_inputs.cpp` context() m1 `+0x28` | -1 (`g_84e9f6c0` taken as 0) | -1 when `g_84e9f6c0` == 0, else 1 / (f - n); the global's writer is untraced | RE: `g_84e9f6c0`'s writer |
+| `dynres-ratios` | `zoo/render/scene_inputs.cpp` context() m3 | (1, 1, 1, 1) | `job_scheduler` from `[r+0x3bdc]` / `[r+0x3bd8]`; captured (0.527, 0.421, 0.007, 0.635), not size ratios | RE: the `job_scheduler` stores |
+| `proj-a-off` | `zoo/render/scene_inputs.cpp` context() m5 / m6 | Projection A (the cloud shadow) off: m6.x = 0 | `ubo_projection_tex_write` `0x80426710` from the `ShadowClouds` projector; captured m6 = (0, 1, 0, 0) | More zoo code: the cloud projector (`cloud_proj`) |
+| `m19-default` | `zoo/render/scene_inputs.cpp` context() m19 | The Sage Room's captured m19 words 0..15 (zeros and a 3x4 identity) | I: `f_80364ee0`'s default, overwritten by `f_8007b3c0` for some views | RE: confirm `f_80364ee0`'s words; then write them from code |
+| `m20-zero` | `zoo/render/scene_inputs.cpp` context() m20 | 0 | No writer found; captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088 | RE: m20's writer |
+
+## Sky and palette
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `sky-ground` | `zoo/render/sky.h` `SkyFrame`::ground (`+0xa48`) | The `SkyParam` file's `ground_color`; the captures hold 0 | Untraced (the store that zeroes `+0xa48`) | RE: the writer of sky `+0xa48` |
+| `weather` | `zoo/render/palette.h` `world_palette` | Blue-sky time table only; no Cloudy table, no weather, no blending between entries | The weather / palette transition code, untraced | RE: the weather state and the time-table blend |
+| `worldparam-defaults` | `zoo/render/palette.cpp` `volume_fog_scene` | `WorldParam` defaults when a field is absent (`VolumeFogStartDistance` 1, `VolumeFogEndDistance` 200, ...); 200 from the Deku Tree capture | The `WorldParam` constructor, untraced | RE: read the constructor's defaults |
+| `palette-defaults` | `zoo/render/palette.cpp` `palette_scene`, `zoo/render/sky.cpp` `sky_frame` | `ResEnvPalette` defaults when no palette of the chain has a field (SfParam_far 15000, SfParam_density 0.85, SfParam_oppositionscale 3, the ambient probe scales 1); captured env words | The `ResEnvPalette` constructor, untraced | RE: read the constructor's defaults |
+
+## Exposure and tonemap
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `ev-adapted` | `zoo/render/palette.cpp` `palette_scene` (`ev_adapted`) | EV' = EV; exact for palettes without adaptation, an approximation with `ExposureBakeLightCorrect` / `ShadowCorrect` | `scene_env_value_adjusted` `f_803d94b0` (index `0xd`) from `exposure_light_readback` `0x80357060`'s moving averages of the GPU sums (`exposure_pass_sum_a`/b/c, `light_visibility_pass` `0x80658660`) | More zoo code: the exposure sum passes and the CPU averages; RE: the exposure param struct |
+| `exposure-tint` | `zoo/render/scene_inputs.cpp` storage (`gsys_user1` `+0x10..``+0x2c`) | The exposure object's `+0x3a8` tint = (1, 1, 1, 1), as both captures hold | I: `scene_env_wm_apply` `0x803dab48` (`+0x3a8` = palette colour `0x52`) | More zoo code: read palette colour `0x52` once confirmed |
+| `tonemap-kp` | `zoo/render/scene_inputs.h` `exposure_k`, `bloom_p` | `HdrComposeParam`.cBaseParam k = p = 1, the Sage Room capture's | Untraced (the post step's tonemap writer) | RE: the `HdrComposeParam` writer |
+
+## Terrain
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `terrain-lod` | `zoo/render/terrain.cpp` (kLeaf, the LOD ranges, select) | A CDLOD model whose ranges (end_L = 2.25 W / 2^L, start = 14/17 end) reproduce four captures; no frustum test | The game's CPU tile selection, untraced | RE: the terrain CPU selection code |
+| `terrain-material` | `zoo/render/terrain.cpp` kMaterialLod0 / kMaterialLod1 | The colour programs' c5 material words that differ from the archive defaults, captured (the same in four samples) | Untraced (not in the files) | RE: the terrain material block's writer |
+| `terrain-fade` | `zoo/render/terrain.cpp` (user1 `+0x48` / `+0x4c`) | The bake-to-probe fade: sat(d/55 - 5/55) for the Deku Tree, sat(d/27 - 5/27) otherwise, captured | Untraced | RE: the per-scene source of the fade distances |
+| `terrain-morph-y` | `zoo/render/terrain.cpp` (user1 `+0x30`) | The corner heights of the morph distance = the eye's y, as captured | Untraced | RE: the tile block's writer |
+| `terrain-bake-category` | `zoo/main.cpp` (`TerrainSceneCategoryForBake`), `zoo/scene.h` | The adult / child bake file pick from the category hash seen per map | Untraced | RE: the bake file selection |
+| `terrain-normal-k` | `zoo/render/terrain.cpp` `terrain_normal_map` | k = 1/1040, fitted against five captured normal maps | `gen_normalmap` c3 cTextureInfo.z x 2; the word's writer is untraced | RE: the cTextureInfo writer; then compute k from it |
+
+## Shadows
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `shadow-mode` | `zoo/render/renderer.cpp` Renderer::render (step 9) | Sun shadow mode 2 (cascades after the prepass) whenever the scene gives a shadow | `pass_sun_shadow` `0x80668fc0`'s mode: `[[x21+0x168]+0x1eb8]` and `+0x1e98` bit 0; the bit's writer is untraced | RE: the writer of `+0x1e98` bit 0; then gate on it |
+| `shadow-env-words` | `zoo/render/shadows.cpp` `sun_shadow_setup` (margin, fade, `offset_light`, `offset_scale`) | env `0x410` margins 1, `0x420` fade (0.0125, 1), `0x428` 0.4, `0x700` (0.01, 0.005, 3): the captures' values | `scene_env_procedural_update` `f_80494700` from `ModelSceneEnvParam` Default.bgyml and the shadow quality object (env`+0xb30`) | More zoo code: read Default.bgyml and the quality object's constants |
+| `shadow-strength` | `zoo/render/shadows.cpp` `sun_shadow_setup` (strength, env `0x4cc`) | 1.0, captured | min(`[env+0xdc4]`, `[env+0xdc8]`): `[env+0xdc4]` is palette value `0x39` `CausticsShadowAffectedRatio` (I), stored at `0x803dd0f8`; `[env+0xdc8]`'s writer (a caustics weight) is untraced | RE: `[env+0xdc8]`'s writer; more zoo code: read palette value `0x39` |
+| `shadow-focus` | `zoo/render/scene_inputs.cpp` `prepare_shadow` | The Sage Room focus distance 3.5, recovered from the captures; samples use the eye -> look-at distance | The per-view entry's +0 (`sun_shadow_split_update` `f_80492370` reads it); writer untraced | RE: the focus entry's writer |
+| `shadow-sampler` | `zoo/render/pool.cpp` (default sampler) | System shadow textures are read through the pool's default sampler; its compare twin compares ALWAYS | Untraced | RE: the sampler the game binds with the system shadow textures |
+| `static-shadow-gate` | `zoo/main.cpp` (static depth shadow gate) | The static depth shadow and the env `0x3e0..0x3ec` fades follow `GameBancParam`'s flag | `[env+0xfa8+0x22d]` == 1 and `[env+0xe35]` & `0x60` == 0; writers not found | RE: the gate byte's writer |
+| `static-fade-words` | `zoo/main.cpp` (static depth shadow setup: env `0x404`, `0x3cc`) | `0x404` = `0x400` + 5 (`[sobj+0xc24]`); `0x3cc` = X = 25 (`[[scene+0xcf8]+0x528]`); the Kokiri capture values | Untraced: the writers of `[sobj+0xc24]` and `[[scene+0xcf8]+0x528]` | RE: those two writers |
+| `static-off-words` | `zoo/render/scene_inputs.cpp` environment (`0x3c8..0x3d4`) | Without the static depth shadow: start 1e30, scale 0 | Untraced (what the game writes when the static shadow is off) | RE: `scene_env_procedural_update`'s branch for the static shadow off |
+| `static-bias` | `zoo/render/renderer.cpp` `depth_pass` (coarse static map) | Depth bias constant 1000 r, slope 5, clamp 0.005, fitted to the Kokiri capture's #3655 | Untraced (how the coarse map is made from the fine one) | RE: the coarse static map's pass |
+
+## Foliage
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `foliage-ctx` | `zoo/render/foliage.cpp` Foliage::uboctx (`ctx_base`), `zoo/captured.h` `load_captured_foliage` | `UboCtx`'s untraced words (debug flag, frame count / step rate, wind, near-player boxes, interaction records, view planes and others), copied from the same map's capture; without one, zeros and the main frustum's planes | `vegetation_ctx_update` `0x80587c80`; each word's source is listed at the copy (most untraced) | RE: each listed word's writer; then build it in uboctx() |
+| `foliage-blocks` | `zoo/captured.h`, `zoo/render/foliage.cpp` (Moss `gsys_user2`, `UboShootLeafParam`, `ShootBranch`, the node pool, the leaf / flower blocks) | The foliage blocks not derived from the Res files, from the same map's capture; Undergrowth4 and the impostors are not drawn without one | `vegetation_shoot_param_register` (`0x40` / `0x90`), `f_80cabe50` (`ShootBranch` `0x30`), `f_80cae3f0` (`0x4000`), `f_80caf250` (`0x6000`); the moss parameters and node pool slot order untraced | RE: the record packing in those functions |
+| `moss-user3` | `zoo/render/foliage.h` Kind::user3 | The moss mesh stage's `gsys_user3` (`0x1840`) is zeros | Untraced | RE: the moss draw's user3 writer |
+
+## Probes and the env cube
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `volume-flags` | `zoo/render/scene_inputs.cpp` environment (env `0x440` / `0x444`, procedural__ambient_blend) | 1, 1, as all six captures hold | `scene_env_procedural_update` `0x8049815c` / `0x80498180` from the Volume0..7 flags (`f_80b021e0`, a hash map at `[[obj+0x30]+0xb0]`): `0x440` = Volume3 ? 0 : Volume1 ? 1 : scene`+0x1178` bit 5; `0x444` = Volume0 and not Volume2. What fills the map is untraced | RE: the flag map's filler; then compute both words |
+| `bake-default` | `zoo/render/bake.cpp` Bake::load | A material slot no `MaterialElement` names gets a zero record | `bake_records_fill` `0x83ad7f40` writes {1, 1, 0, 0} and zero handles | More zoo code: write {1, 1, 0, 0} (changes the goldens) |
+| `probe-reference` | `zoo/render/renderer.cpp` (volume fog 879 s1 `ProbeReference`) | `gsys_user5`'s pointer table `0x823c0540` (C at base + `0x80`) | The game binds `0x823c0580` (C copy at base + `0x140`, `gpu_calc_block_create` `0x80c5c5a0`); same contents | More zoo code: a second table with its own C copy |
+| `cube-eye` | `zoo/render/scene_inputs.cpp` `BlankScene`::`cube_eye` | The face cameras' eye = the camera's look-at point as the shadow focus finds it (I, the six captures) | `env_cube_frame_setup` `0x8035dbb0` reads unit `+0x278` = `[[scene]+0xbf0]``+0x20` (`env_cube_unit_position` `0x8034d910`); that object's writer is untraced | RE: the env cube unit's position writer |
+| `cube-near-far` | `zoo/main.cpp` (env cube face cameras) | near / far 0.1 / 10000, the captures' face camera blocks (entry `+0x184` / `+0x188`) | Untraced | RE: the writer of entry `+0x184` / `+0x188` |
+| `sky-light-w` | `zoo/render/ambient.cpp` `sky_light_block` | The light block's `+0x0c` (P`+0xaf0`) = 1, as every capture holds | Untraced | RE: the writer of P`+0xaf0` |
+
+## Volume fog
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `fog-state` | `zoo/scene.h`, `zoo/render/scene_inputs.h` (`VolumeFogState`) | The `SceneContext` clock `+0x188`, frame `+0x1c4`, wind `+0x1f0`, z power `+0x18c` / `+0x1ac`, height-map layer `+0x1ec`: the sample's captured values, or a first frame's | `volume_fog_update` `0x80491580` sums them across frames | More zoo code: run the frames (a clock and wind source) |
+| `fog-history` | `zoo/render/scene_inputs.cpp` `volume_fog` (`+0x1c8`) | History bit 0 and cleared volumes: one fog frame | The game's word is 1 in every capture, with a running history | More zoo code: keep the froxel volumes across frames |
+| `fog-water-sets` | `zoo/render/scene_inputs.cpp` `volume_fog` (`+0x3b0` + `0x70` i) | The five water sets: zeros | `scene_env_procedural_update` `0x80498024..0x804980dc` from stack sets `0x804960e4..` (untraced) | RE: the stack sets; more zoo code: a water volume |
+| `fog-static-shadow` | `zoo/render/renderer.cpp` froxel chain 879 / 882 t1 | The static shadow: White2D | The static depth shadow map | More zoo code: bind the static map when it is on |
+| `fog-projection` | `zoo/render/renderer.cpp` froxel chain 882 t3 | Projection 1: White2D | `ubo_projection_tex_write` `0x80426710`'s projection B texture | More zoo code: bind the projection |
+| `fog-height-map-tex` | `zoo/render/renderer.cpp` froxel chain 882 t4 | The height map: Black2DArray | The `GameBancParam` height map texture | More zoo code: load the height map texture |
+
+## Visual effects
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `vfx-cb3` | `zoo/render/vfx_stopgap.h` kVfxU7Stopgap | `NnVfx3CustomShaderConstantBuffer3` (u7, `0x200` bytes) of the HF sample's `DrawPass` 3 draws, captured; every scene's vfx draws get it | Untraced (the name is bound by `f_801a2530` from `vfx_particle_renderer_res_init` `0x8128e0c0`) | RE: the buffer's writer |
+| `vfx-wind` | `zoo/main.cpp`, `zoo/render/vfx.cpp` (c14 `+0x1c0`) | The HF capture's (-4.82764, 0, -2.53643, 0) | `[sys+0xea0]`, set by `f_832c4c40` at `0x832c7234` from the world manager's wind object (direction x speed) | More zoo code: model the wind state |
+| `vfx-camera-area` | `zoo/main.cpp` (the Camera user's esets) | The area values (環境エフェクトの種類 / 雲環境の種類) per map, weather clear, rate -1, 天候 Bluesky: I from the captures' draws | Untraced | RE: the area values' writers |
+| `vfx-tie` | `zoo/main.cpp` kTie | Equal draw keys keep the HF capture's rt 44 eset order | The order the esets entered the system's group lists (a0`+0x20`, ranges a0`+0x38`) | More zoo code: model the eset creation order |
+| `vfx-c13-30` | `zoo/render/renderer.cpp` (vfx c13 `+0x30`) | The HF capture's `0x3fc8f5c3` (1.57) | `[[sys+0x1030]+0x22d0]`, untraced | RE: its writer |
+
+## Water
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `water-view-test` | `zoo/render/renderer.cpp` (water-volume pass) | Every instance with water-volume shapes is drawn (14 in the HF view; the game draws 2) | `f_8034cea0`'s per-view list: the instance's view bits and its sphere against the frustum | More zoo code: the view test (changes the goldens) |
+| `water-volume-index` | `zoo/render/renderer.cpp` (water-volume block row 6) | idx = `0x40` + the zoo's volume order (I) | item+8 + `0x40` for a model item; item+8's writer is untraced | RE: item+8's writer |
+| `water-sim` | `zoo/render/scene_inputs.cpp` `system_texture` (`gsys_gbuffer_shadow`) | The `BlackOpaque` dummy | `f_803503c0` at `0x803504ac`: the water surface sim `[scene+0xc58]` record view·`0x8b8` + `0x718` while `+0x1e4` > 0, else `[g_84ea1ba8+0x18]` | More zoo code: the water surface sim and its compute chain |
+
+## Post chain
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `dof-params` | `zoo/render/renderer.cpp` present (`dof_final` RegisterUBO) | cParam0 (0.75, 2^0.75, 5600, 0), cMulParam / cAddParam the far ramp (550.75..3006.75), the triangle z -0.9996448: the Sage Room capture | `pass_dof_stage` `0x8027f550`'s register writer, untraced | RE: the DOF parameter writer |
+| `bloom-near-far` | `zoo/render/renderer.cpp` present (bloom mask cNearFarTexSize) | n 0.1, f 25000 as captured, whatever the camera | `pass_bloom_stage` `0x8027e6c0`'s register writer, untraced | RE: the writer; more zoo code: use the camera's planes |
+| `post-sampler` | `zoo/render/renderer.cpp` (the post passes' sampler) | Linear, clamped | Untraced (the game's sampler is not decoded) | RE: decode the post passes' sampler descriptors |
+
+## Scene loading and textures
+
+| ID | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|
+| `euler-order` | `zoo/scene.cpp` (an actor's rotation) | R = Rz Ry Rx; checked only for rotations about y | Untraced (the actor's matrix build) | RE: the actor matrix builder |
+| `save-flags` | `zoo/scene.cpp` (Presence flags) | The description's flags, Sequence_IsChildhood from a _Child map; the rest unset (a new save's) | The save's flags | More zoo code: a save state per sample |
+| `missing-texture` | `zoo/render/model.cpp` (a texture the zoo has not got) | The engine's Gray2D (I) | `g3d_res_bind_textures` `f_80380230` -> `texres_request_retry_dummy` `f_831ded30`: `DummyTextureForEvent` when `[bindarg+0x1d]` is set, else none; the setter of `+0x1d` is untraced | RE: the setter of `[bindarg+0x1d]` |
+| `lightmap-slots` | `zoo/render/scene_inputs.cpp` `system_texture` | Black for a sampler name the table lacks (slots 30, 31: the lightmaps) | Untraced | RE: the lightmap slots' binder |
