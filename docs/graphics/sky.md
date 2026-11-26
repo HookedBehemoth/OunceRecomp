@@ -115,6 +115,62 @@ struct's constructor is not found (U), so the 0.0018 default is read only from t
 The function then binds a texture through `[[[g_84c9e880]+0x58]]+0x1af0` and writes the mode byte table at
 `[g_84c9e870]+0xedc8` from E+0x860 (not traced further).
 
+## What stands between the sky draw and the scene target (C, `verify_hf_batch15`)
+
+The sky draw (`92d275bc`) is not scaled or tinted afterwards. The only pass that changes sky pixels before the post
+chain is the fog composite `f_802a7380` (`1c3387c4`), which reads the fog pre-pass pair:
+
+| Stage (dump item) | Mean of the top 300 rows |
+|---|---|
+| After the sky draw (63) | (0.096, 0.447, 1.307) |
+| After the opaque and translucent colour passes (90) | (0.094, 0.380, 1.087): geometry covers part of the rows |
+| After the composite (92) | (0.278, 0.563, 0.943) |
+| The scene target at the bloom mask (114) | (0.278, 0.563, 0.942) |
+
+The clouds are not drawn into the scene colour. They are the DrawPass 5 vfx draws into the pair's BeforeWater
+target, and the composite lays them over the sky with the pair's alpha as the sky's weight. The zoo's pair has alpha
+1 everywhere, so the zoo adds the clouds to the full sky colour. That is the too-bright sky and the clouds without
+shading: both are one defect, and its recipe is in [fog.md](fog.md) "Recipe: the blend states of the fog targets".
+Where the game's alpha is below 0.01 (8.8% of the frame, the dense clouds), the zoo's scene target is above the
+game's by (0.17, 0.58, 1.30), which is the sky colour beneath (0.12, 0.51, 1.42) within the pair's own colour error.
+
+## How the clouds are shaded (C, the fragment program `6ede931b`)
+
+The seven Hyrule Field cloud draws are `Env_CloudSetSky_00/FarCloud` (`129a3ba2` / `59dfa087`) and
+`Env_Basic_Cloud_Final_00`'s `Tex00`..`Tex02` (`3eab6019` / `6ede931b`) and `Near_Tex00`..`02` (FS `33b5f408`). There
+is no shadow pass, no second sample along the sun and no shadow term from another target. The self-shadow is baked
+into two textures per cloud sheet, as light arriving along six axes:
+
+| Input | Where | Use |
+|---|---|---|
+| Texture0, `..._10degLgtA_NN_Fca` | c2 +0x40 | rgb: the light arriving from the three positive axes of the sheet's frame; a: the shape's alpha |
+| Texture1, `..._10degLgtB_NN_Fca` | c2 +0x48 | rgb: the light arriving from the three negative axes |
+| Texture2, `..._10deg_NN_Fi` | c2 +0x50 | r, squared: added to the sun term near the sun |
+| A noise texture | c2 +0x68 | a: scales the lit colour by 1 + (a − 1) × u7 +0xb0 |
+| The sky in-scatter LUT | c2 +0x80 | the fade to the sky colour towards the horizon, and the fog colour |
+| Two froxel volumes | c2 +0x90, +0x98 | the volume fog's extinction and in-scatter along the view |
+| The water-volume result (480×270 RGBA32F) | c2 +0xe0 | r and g: depths that split the froxel lookup |
+| The ambient record, `gsys_user1` | FS storage 0 (c0 +0x540): +0x30 the constant term, +0x40 / +0x50 / +0x60 the linear terms | the sky's SH from `sky_analyze` |
+| u7, `NnVfx3CustomShaderConstantBuffer3` | +0x00 sun direction, +0x40 sun colour, +0x80 lit tint, +0x90 ambient tint, +0x8c, +0x9c, +0xa0, +0xac, +0xb0 scalars | `STOPGAP(vfx-cb3)` |
+| u16 | +0x1c (ShaderParam7) | scales the sun and horizon terms |
+
+- **The sun term** (v119): the light's direction of travel (u7 +0x00) is taken into the sheet's tangent frame (the
+  vertex stage's Generic15, 16 and 18). Per axis, a negative component is multiplied by LgtA's channel and a positive
+  one by LgtB's; the three sums are added, raised to 1.1 and scaled by 0.5625 and by the luminance of the sun colour ×
+  0.10142 (blended to 1 by u7 +0xa0 × ShaderParam7). The result × 25 × the lit tint u7 +0x80 is the sun-lit colour.
+- **The ambient term** (v120): the SH of the ambient record is evaluated along the six axes of the same frame, with
+  the exponent 1 + 2·sat(0.162868·|L1| / 0.282095·L0). Each value is blended to the constant term, clamped at 0 and
+  multiplied by the matching LgtA or LgtB channel; 5 × the luminance of the sum × the ambient tint u7 +0x90 is added.
+- **Alpha** is sat(Texture0's alpha × Generic6 w × Generic9 x) × Generic9 x; the fragment is discarded when it is
+  0. I: Generic9 x is the emitter's alpha (the ELink's Alpha curve), Generic6 w the particle's.
+
+Checked against the capture for the seven draws: every uniform word the fragment stage reads (u7, u12, u13, u15,
+u16) and u14 equal the zoo's. Not compared, because the capture does not dump them for these draws: the ambient
+record at the draw, the froxel volumes, and the water-volume result (which diverges on 5% of its pixels,
+[pass-manifest.md](pass-manifest.md) row 32). The zoo's cloud colour where the game's alpha is below 0.01 is
+(0.330, 0.653, 1.034) against (0.336, 0.677, 1.093): 2% to 5% low. No input is at a neutral value; the shading is
+lost in the composite, not in the draw.
+
 ## Open questions
 
 - **`[sky+0xbc0]` bits 0-2.** Their writer is not found. The constructor stores 0x1130060;

@@ -105,13 +105,15 @@ inits (C). The writer of the contents is not traced. They look like gsys's: the 
 - **Emitters with RandomType 0 or 1.** `HrlField_Desert_00`'s `Single_SmokeFar_*` (7 draws in HF rt 44) take their seed
   from the system TinyMT, whose creation order is not traced. The zoo skips them. See "Recipe: randomness".
 - **The DrawPass 5 cull.** With the main camera, the gsys eset cull rejects DeathMountain main and ZoraArea main (a
-  side plane), yet the game draws them in rt 42. I: the DrawPass 5 view is one of the exempt view types, or another
-  camera. Not traced. The zoo's side planes are the symmetric frustum's from fovy and aspect (I: the planes' writer is
-  not traced). The cull itself is below.
+  side plane), yet the game draws them in rt 42: the method 5 draw is exempt from the cull (C, [fog.md](fog.md)
+  "Recipe: the eset cull does not apply to method 5"). The zoo still culls them. The zoo's side planes are the
+  symmetric frustum's from fovy and aspect (I: the planes' writer is not traced). The cull itself is below.
 - **The DeathMountain clouds and the sun** (`Env_Cloud_DeathMountain_*`, `Obj_Sun`): not read. The HF cloud esets
   (`Env_Basic_Cloud_Final_00` Tex00..02 / Near_Tex00..02, `Env_CloudSetSky_00/FarCloud`) are drawn from the curves in
   [vfx-sim.md](vfx-sim.md) "Curve params (reference type 2)".
-- **Render state.** The zoo fixes BlendType 0 and LEQUAL; the table below has the rest.
+- **Render state.** The zoo fixes BlendType 0 and LEQUAL; the table below has the rest. For the fog targets the
+  game does not blend with the file's state: gsys rebinds its own blend state per draw (C, [fog.md](fog.md) "Recipe:
+  the blend states of the fog targets"). The zoo's pair therefore keeps alpha 1.
 
 ### The eset cull (`vfx_draw` 0x81270d60), C
 
@@ -121,8 +123,8 @@ inits (C). The writer of the contents is not traced. They look like gsys's: the 
   through `vfx_callback_emitter_draw_check` 0x812ad7a0), then `vfx_emitter_draw` 0x81261320.
 - gsys's VfxSystemCallback (vtable 0x84b3ffb8): +0x100 = 0x812bb1a0 returns 1; +0xf8 = `vfx_gsys_eset_cull`
   0x82bf1020:
-  - drawn without a test when the view type ([view+0xbc] − 4) is 4, 5, 16 or 25, `[a1+0x380]+0xb` bit 2 is set, eset
-    +0xb4 != 1, or the debug bit `g_84e41668+0x300` bit 2 is set;
+  - drawn without a test when the view's draw method `[view+0xbc]` is 4, 5, 16 or 25 (the method `vfx_draw_by_method`
+    stores), `[a1+0x380]+0xb` bit 2 is set, eset +0xb4 != 1, or the debug bit `g_84e41668+0x300` bit 2 is set;
   - otherwise the sphere test the zoo implements;
   - then, only when eset +0xb0 == 1, an occlusion grid test (the writer of +0xb0 is not found);
   - views with +0xa8 != −1 add clip planes (+0x494).
@@ -487,10 +489,11 @@ the fog / in-scatter / volume terms from c15 and the 3D textures; out alpha forc
 
 ## Open questions
 
-- **The DrawPass 5 view and cull** (from slice 58): which view rt 42 draws with, so that DeathMountain main and
-  ZoraArea main pass ("What the zoo does not draw").
-- **The DrawPass 5 haze** over the HF far mountains is too strong in the zoo (slice 58): check the HyruleLakeArea and
-  `Hyrule_Fog_Kokiri_00` draws' alpha, depth fade and composite weight against the capture.
+- **The DrawPass 5 haze** over the HF far mountains is too strong in the zoo (slice 58). I: the draws the zoo lacks
+  lie in front of it ([fog.md](fog.md) "The haze draws of Hyrule Field the zoo still lacks"). Check again once the
+  blend states and those draws are in.
+- **The renderer flags 5 and 6** (instance vfunc +0x2e0, `f_81255240`: the table at instance +0x10) pick the gsys
+  blend state. Which file channel fills them is not read.
 - **The emitter time.** The zoo passes the HF capture's 1144.35 (`--vfx-time`) to every scene's emitters. The game's
   is the calc job's accumulated step since the eset's creation (C, "Recipe: CPU emission"); the creation frame per
   scene is U. Whether the shaders use the age beyond the 10-frame FadeIn is not checked.

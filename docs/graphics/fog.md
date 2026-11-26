@@ -84,8 +84,9 @@ The zoo clears the pair, draws the single-particle DrawPass 5 and DrawPass 3 emi
 2. The fluid fog (below), no clear (`pass_rt_setup` flags 0, 0 at 0x8028be7c).
 3. `vfx_draw_by_method` 0x8028c114, w3 = 3 (`mid_fog_half`), no clear.
 
-The vfx draw with both targets bound as c0 / c1. Which slot an emitter writes is decided by its shader (I: not followed
-per emitter). The depth slot (+0x790.., from the view record x25+0xcf8..) is the half-res depth (I).
+The vfx draw with both targets bound as c0 / c1. Which slot an emitter writes is decided by its shader (C, "Recipe:
+the blend states of the fog targets" below). The depth slot (+0x790.., from the view record x25+0xcf8..) is the
+half-res depth (I).
 
 `vfx_draw_by_method` 0x8027bfe0 (x0 the fog object, w3 = the method) draws the emitters whose DrawPass equals w3. Its
 gate:
@@ -126,6 +127,105 @@ The captures' draws (kind 3, 960×540; C for the draws, I for the method match b
 - **dekutree:** rt 37 the fluid depth, rt 39 the fluid fog. No HoleFx draw at this camera.
 
 What the vfx need (simulation, shaders, state, bindings) is in [vfx.md](vfx.md) and [vfx-sim.md](vfx-sim.md).
+
+### Recipe: the blend states of the fog targets (C)
+
+This recipe is the cause of three Hyrule Field defects at once: the missing haze, the clouds without shading, and the
+sky that is too bright. In `verify_hf_batch15` the game's BeforeWater target has a mean alpha of 0.873; the zoo's has
+1.0 in every texel, while its colour is close to the game's (mean 0.066, 0.106, 0.127 against 0.068, 0.108, 0.132).
+
+**What the pair holds.** Colour is the fog's light, already weighted by its coverage. Alpha is the transmittance of
+what lies behind: 1 after the clear, 0 behind an opaque cloud. `f_802a7380` (program `1c3387c4`, the composite the
+zoo runs) uses alpha as the weight of the scene colour. In the capture, where alpha < 0.001 (44,155 texels of the
+half-size target) the scene colour after the composite is the pair's colour (mean absolute difference 0.008, the
+edges included), and where alpha is 1 the scene colour is kept and the composite's own fog terms are added.
+
+**The file's state cannot produce that alpha.** `vfx_particle_renderer_res_init` builds BlendType 0 as colour
+(SRC_ALPHA, 1 − SRC_ALPHA) and alpha (ONE, 1 − SRC_ALPHA) ([vfx.md](vfx.md) "Render state"). On a target cleared to
+alpha 1 that equation gives a + 1·(1 − a) = 1 for every draw. The zoo binds this state, so its alpha stays 1.
+
+**The game rebinds the blend state per draw.** The renderer instance's draw `f_81291e00` calls
+`vfx_renderer_draw_setup` 0x805e5a30, which runs, in order:
+
+1. the resource's slot +0x358, `vfx_particle_renderer_draw`: the program, then the file's blend, depth and polygon
+   states (`f_802fd650`);
+2. the instance's slot +0x520;
+3. the system callbacks' slots +0x130 (`f_80105170`: textures, the channel mask for methods 4, 0xe, 0xf and 0x19,
+   depth clamp) and +0x138;
+4. the draw-path callbacks (`f_812ac580`);
+5. the system callbacks' slot +0x140 (`f_812ae1e0`), which for gsys is `vfx_gsys_blend_override` 0x80038110.
+
+`vfx_gsys_blend_override` (x4 = 1 << the emitter's DrawPass, x5 the draw context, x2 the renderer instance) acts when
+the DrawPass bit is in the mask 0x80c00108 (DrawPass 3, 8, 22, 23, 31), or when it is DrawPass 5 and
+`[[[x5+0x48]+0xe0]+0]` is not 0 (0x80038134..0x80038158). I: that pointer is set for the pair's draw and clear for the
+env cube's DrawPass 5 draw, where `f_80105170` turns the depth clamp on instead (0x801051e0). It then binds one of
+three gsys blend states with `gfx_bind_blend_state` (0x800381c0). The state is `[g_84e41668]` + the offset
+`g_83f0f7e8[k]`, with k = 4 when the instance's flag 6 is set (vfunc +0x2e0 with 6), else flag 5 (vfunc +0x2e0 with
+5; `f_81255240` reads the instance's flag table at +0x10, count +0x18).
+
+`vfx_gsys_blend_states_init` 0x80880160 builds the three states. Each has three targets with the same equation
+(0x808801b8: target count 3, the independent flag cleared):
+
+| k | State | Colour (src, dst, op) | Alpha (src, dst, op) | Effect on a fog target |
+|---|---|---|---|---|
+| 0 | +0xef18 | SRC_ALPHA, 1 − SRC_ALPHA, ADD | ZERO, 1 − SRC_ALPHA, ADD | "over", and alpha × (1 − a): the transmittance |
+| 1 | +0xef40 | SRC_ALPHA, ONE, ADD | ZERO, ONE, ADD | additive light, alpha kept |
+| 4 | +0xef68 | ONE, ONE, MAX | ONE, ONE, MIN | the brightest colour, the lowest alpha |
+
+(The info bytes are source colour, destination colour, colour op, source alpha, destination alpha, alpha op at +1..+6:
+0x706 / 7, 0x106 / 1 and 0x01040101 / 0x301. `f_812c3430` and `f_812c3420` map them to NVN.)
+
+The enable bit, the depth state, the cull mode and the channel mask stay the file's. The capture's logged colour
+equation of every rt 41, rt 42 and rt 44 draw is SRC_ALPHA / 1 − SRC_ALPHA (k = 0), except draw 65 (`Obj_Sun`'s glow:
+SRC_ALPHA / ONE, k = 1). Which file channel sets flags 5 and 6 is U; I: flag 5 follows BlendType 1.
+
+**Which target a draw writes** (C, the fragment programs' outputs):
+
+- A DrawPass 5 program (`6ede931b`, `59dfa087`, `566821d3`) writes output 0 only: BeforeWater, c0. The capture's c1 is
+  still (0, 0, 0, 1) after rt 42.
+- A DrawPass 3 program (`89603202`) writes (0, 0, 0, 0) to output 0 and its colour and alpha to output 1: AfterWater,
+  c1. With state k = 0 the zero output leaves c0 unchanged: c0 is bit-equal before and after rt 44.
+- A DrawPass 5 program writes alpha = 1 when |alpha − 1| < 1e-6, else its alpha.
+
+**To implement.** For every vfx draw into the pair (methods 5 and 3) and into the ReducePrePass target (method 22),
+bind state k for both targets in place of the file's blend equation. With k = 0 on all the zoo's present draws, the
+zoo's alpha becomes the product of (1 − a) over its draws.
+
+**What it accounts for.** The scene target's mean is (0.268, 0.357, 0.486) in the game and (0.285, 0.431, 0.658) in the
+zoo. The scene colour the game's composite removes, mean of before × (1 − alpha), is (0.015, 0.059, 0.161): 87%, 79%
+and 93% of the difference. Where the game's alpha is 1 (67% of the frame) the two scene targets differ by less than
+0.006.
+
+### Recipe: the eset cull does not apply to method 5 (C)
+
+`vfx_gsys_eset_cull` 0x82bf1020 returns "draw" before any test when the view's method `[view+0xbc]` is 4, 5, 16 or 25
+(0x82bf1034..0x82bf1044: method − 4 < 0x16 and bit (method − 4) of 0x201003). `vfx_draw_by_method` stores its w3 at
+that offset (0x8027c27c). So the pair's method 5 draw takes every emitter set whose emitters have the DrawPass 5 bit,
+with no sphere test. The method 3 and method 22 draws are tested.
+
+This is why the game's rt 42 holds `Env_Hyrule_Fog_DeathMountain_00` and `Env_Hyrule_Fog_ZoraArea_00`, which the main
+camera's sphere test rejects. To implement: skip `vfx_eset_in_view` for the method 5 list.
+
+### The haze draws of Hyrule Field the zoo still lacks (C, `verify_hf_batch15`)
+
+The game's rt 42 has 164 draws; the zoo has 42 of them (the seven cloud draws and 35 fog draws). The rest, in the
+game's order (dn is the draw's number in its list):
+
+| dn | Draws | Emitter set / emitter | Why the zoo lacks it |
+|---|---|---|---|
+| 65 | 1 | `Obj_Sun`'s glow (`Glow_Sphere_04_Fi`), state k = 1 | not created ([vfx-sim.md](vfx-sim.md)) |
+| 73-179 | 107 | `Env_Hyrule_Fog_ZoraRiver_00`: 102 waterfall quads, 5 `Smoke_Fog_SingleShot` | continuous emitters |
+| 180 | 1 | `Env_DeathMountain_Cloud_MidRange_00/CloudFar_00_04` (`6148d18a` / `0703a496`) | not created |
+| 193-197 | 5 | `Env_Hyrule_Fog_ZoraArea_00`: `Single_SmokeR_FrontR_09`..`_11`, `FrontL_10`, `_11` (FS `539f3142`) | the cull above |
+| 198-199 | 2 | `Env_Cloud_DeathMountain_AdultFar_02`: `Smoke_Thick_Top` (4 instances), `Smoke_Thick_Long` (10) (FS `518bfff0`) | not created |
+| 217-222 | 6 | `Env_Hyrule_Fog_DeathMountain_00`: `Single_SmokeR_FrontR_09`..`_12`, `_15`, `FrontL_09` | the cull above |
+
+- The pair's colour differs beyond 0.05 on 11% of the texels, all in rows 0..246 of 540. The game is brighter over
+  the left hill and the left mountains. The zoo is brighter over the right mountains, where these draws lie in front of
+  the HyruleLakeArea haze (I: by the draw order; the "over" of a darker layer lowers the colour beneath it).
+- rt 44 (method 3): the zoo has all 36 draws.
+- rt 41 (the ReducePrePass, method 22: `Env_Fog_00` / `_01` / `_02`, 3 draws) and its composite `pass_fog_type3`
+  change 4.9% of the scene's pixels by more than 0.002, with a mean of 0.0003. They are not the visible haze.
 
 ### The fluid fog (the Deku / Kokiri ground fog)
 
@@ -179,7 +279,7 @@ The simulation, the areas and the cUBO: [fluid.md](fluid.md).
 
 Capture questions (verification only):
 
-- F1: the pair's two 960×540 RGBA16F images after `pass_fog_water`, per sample. This also settles which slot each
-  emitter writes.
+- F1: the pair's two 960×540 RGBA16F images after `pass_fog_water`, for the samples other than Hyrule Field
+  (`verify_hf_batch15` has them: dump items 79, 80, 82 and 83).
 - F2: the rt index → image mapping of rt 40 / 41 / 44 (the drawlog lines stop before the target list).
 - F3: Deku's palette chain (SfParam_density), or wm+0xcf8 in memory, for its 0 density.
