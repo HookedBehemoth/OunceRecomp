@@ -112,10 +112,17 @@ index) is I: the header words are not decoded, but c3[0x48] is the only c3 word 
   when > 0 (0x80a35118..0x80a35138). The float is 0 in all 25 OoT tscb files (C), so s = 1.
   (`f_83a75060`, an XML scene loader, sets the same from `normal_precision_scale`; not on the tscb path.)
 
-So k = 2 / N. The fitted 1/1040 needs N = 2080 = 8 × 260, while the zoo's height tiles are 260 wide. Open (U): what
-the input texture at `[[list entry]+8]+0x2d0` is (its width), i.e. whether the game's height input is not the
-260-texel tile, or the zoo's heights differ from the game's by a factor 8. To close it: read the producer of that
-texture (the vfunc +0x40 caller and its list), or a texdump of the height input in a capture that loads a tile.
+So k = 2 / (s × N), with s = 1 by the code.
+
+**The capture (C, sample_kokiri_day texdump).** The input is the 260² R32F height tile, and its values equal the
+zoo's heights: img1850 / 1879 / 1887 / 1915 / 1927 each pair with one 9-level RG8 normal map (img1903 / 1905 / 1906
+/ 1954 / 1955), and k = 1/1040 reproduces 85-92 % of their texels exactly and all within 1, while k = 2/260 does not.
+So s × N = 2080 = 8 × 260 in the game, against s = 1 and a 260-wide input by this reading.
+
+Open (U): one of the two readings is wrong. Either the u16 at input +0x40 is not the texture's width (the input
+object is `[[list entry]+8]+0x2d0`, and +0x40..+0x68 is a 0x28-byte block copied whole; its layout is not read), or
+something else writes NormalMapResource +8 or scene +0x2c (no other writer found in 0x80a30000..0x80a40000; no
+`fmov #8.0` feeds a +8 / +0x2c store anywhere). To close it: read who fills the input object at +0x2d0 (its +0x40).
 
 ## The seams the zoo does not draw
 
