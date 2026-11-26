@@ -87,8 +87,37 @@ Each entry is a directional light object, stored as colour × intensity (+0x128 
 sources it reads: the scene's environment object (for example `scene+0xd58` / `+0xd68` → env 0x490 / 0x4a0),
 `[scene+0xc98]` (the sky, fields 0x880-0x9cc), `scene+0xba8`, and `scene+0xebc..+0xec8` (→ env 0x270).
 
-Captured words the zoo does not produce: 0x230 a position near Link's ((0.09, 100.15, 0), w 1.17; I: the player or
-focus); env 0x2a0-0x2ac, 0x490-0x4bc and 0x730-0x7a0 change every frame (time-of-day colours and wind, I).
+Captured words the zoo does not produce: env 0x2a0-0x2ac, 0x490-0x4bc and 0x730-0x7a0 change every frame
+(time-of-day colours and wind, I).
+
+## Recipe: the player and wind words (env 0x230..0x2ac)
+
+The plant and web vertex stages read these words for bending. `scene_env_procedural_update` stores them at
+0x80494bbc..0x80494c6c and 0x804982c0..0x80498350. G is the game object `[[g_84c9e740]]`; the scene is `[G+0x1e8]`. C
+unless marked:
+
+| env | Value |
+|---|---|
+| 0x230..0x238 | G+0x29c..+0x2a4 (I: the player position; captured (0.09, 100.15, 0)) |
+| 0x23c | G+0x2a8 (captured 1.17) |
+| 0x240..0x25c | `[scene+0xb68]` +0x2860..+0x287c, 32 bytes |
+| 0x260 | the wind speed `scene+0xdf8` |
+| 0x264..0x26c | the wind direction `scene+0xdec..+0xdf4` |
+| 0x2a0 / 0x2a4 | `scene+0xeb4` and `scene+0xeb4` / 24 |
+| 0x2a8 | the wind clock `scene+0xeb8` (below) |
+| 0x2ac | G+0x2ac |
+
+- **The wind words.** `f_803e9130` 0x803e95a8..0x803e9638 runs on the world manager's wind object W =
+  `[[[g_84c9e898]]+0x578]`:
+  - The speed W+0x1320 follows W's vfunc +0x138, limited per update to the range [old − 0.05, old + 0.02].
+  - The direction W+0x1324..+0x132c is written by W's vfunc +0x140.
+  - Both are copied to scene+0xdf8 and +0xdec..+0xdf4.
+- **The wind clock.** Each update, 0x80498304..0x80498338 computes eb8 += speed · (1 / 120) · step, with step =
+  `[[arg1]+0x3b40]` (I: the frame step that also drives the caustics clock). Above 10000 it subtracts 10000.
+- **Open (U):**
+  - the writer of G+0x29c..+0x2ac (no direct store through `g_84c9e740` was found);
+  - the producer of `[scene+0xb68]+0x2860`;
+  - the targets of W's vfuncs +0x138 and +0x140.
 
 ## Recipe: the wet, cloud-fade and caustics words
 
