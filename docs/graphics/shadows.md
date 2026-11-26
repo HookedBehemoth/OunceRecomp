@@ -337,18 +337,88 @@ captured.
 | Deku | (0, 1) | (0, −1, 0, 7897.695) | identity |
 | HF | (0.85, 1) | (0, −1, 0, 7848.003) | rows (1.207, −0.5, 0, 1303.3), (0, −0.5, 1.207, 1027.7), (0, −1, 0, 2848.0) |
 
-Row 2 is the down-looking projector's w row in world space. That suggests `[[mod+8]+0x1f58]` == 0 in these captures
-(I).
+Row 2 is not a world-space row: the rows are multiplied by the view's inverse (see "Checked against Kokiri" below).
+
+**The bias rows: `f_80528860` (C).** It runs from `proj_shadow_items_update` when item+0x5d1 == 1, with
+dt = item+0x5cc · `[mod+0x230]` (0x8052846c..0x80528478). The writers of +0x5cc, +0x5d1 and mod+0x230 are U. The
+animation state is item+0x2e8.. (zeroed by the constructor `f_80cf8f30`):
+
+1. The scroll s = (+0x2e8, +0x2ec). Each component first wraps: +1 when < 0, then −1 when > 1. Then
+   s += dt · AnimTransVel (+0x3a0, +0x3a4) / 60. The wrap runs before the add, so the stored value can leave [0, 1].
+2. The rotation ρ (+0x2f0) first wraps: −2π when > π, then +2π when < −π. Then ρ += dt · AnimRotSpeed (+0x440) / 60.
+3. When AnimSwingCycX (+0x3c0, an integer) ≥ 2: φx (+0x2fc) += dt · 2π / CycX, and the swing
+   wx (+0x2f4) = AnimSwingAmp.x (+0x400) · cos(φx). Otherwise neither changes.
+4. When AnimSwingCycY (+0x3e0) ≥ 2: φy (+0x300) += dt · 2π / CycY, and wy (+0x2f8) = AnimSwingAmp.y (+0x404) · sin(φy).
+5. `f_80528a00` builds the rows from θ = BiasRotate (+0x460) + ρ, BiasScale S (+0x380, +0x384) and
+   BiasTrans T (+0x420, +0x424):
+
+   | Row | Bytes | Value |
+   |---|---|---|
+   | v0 | +0x2b8..+0x2c4 | (0.5·cos θ / Sx, 0.5·sin θ / Sy, 0, Tx + 0.5 + sx + wx) |
+   | v1 | +0x2c8..+0x2d4 | (0.5·sin θ / Sx, −0.5·cos θ / Sy, 0, Ty + 0.5 + sy + wy) |
+   | v2 | +0x2d8..+0x2e4 | (−0, 0, 1, 0) |
+
+   The function computes two more angles as sincos(0); they only add zero terms. Repeat (+0x480) is not read here.
+
+**The projector's M (C).** The ProjectorParam env object (`Projector`, 0x2e8 bytes; factory `f_80cfe540`,
+constructor `f_80cfe580`, vtable 0x84c21480) holds its parameters as value nodes. Their order follows the visitor
+`f_834fc3d0` (ProjType, ViewPos, ViewAt, ViewUp, Near, Far, Aspect, Fovy, Height):
+
+| Value | Field | Constructor default |
+|---|---|---|
+| +0x118 | ProjType | 0 |
+| +0x138 | ViewPos | (0, 1000, 0) |
+| +0x160 | ViewAt | (0, 0, 0.1) |
+| +0x188 | ViewUp | (0, 0, 1) |
+| +0x1b0 | Near | 1 |
+| +0x1d0, +0x1f0, +0x210, +0x230 | Far, Aspect, Fovy (degrees), Height | I: by the visitor's order |
+
+The env binding `f_80e80ea0` copies the file's values into the nodes (by name hash). No other writer of +0x138 was
+found: the projector does not follow the camera. Vtable slot +0x80, `f_8025c8a0`, computes:
+
+1. `f_8025cb00`, the look-at V (3×4 at +0x238):
+   - d = normalize(ViewPos − ViewAt). It is (0, 1, 0) when that length is ≤ 9.1e−14.
+   - u = normalize(ViewUp). When |d·u| > 0.99999988, another up is used (0x8025cd94..).
+   - r = normalize(u × d), and the rows are r, d × r and d. Each row's w is −row · ViewPos.
+2. `f_8025c950`, the projection P (4×4 at +0x268):
+   - ProjType 0: a sead perspective projection. It is fed Near, Far, Fovy·π/180, sin / cos / tan of
+     Fovy·π/360 and Aspect.
+   - ProjType 1: an orthographic one, through `f_80dd9840`(0, 0, Aspect · Height) and `f_834a5ed0`(Near, Far, …).
+3. M = P · V (V as a 4×4 with last row (0, 0, 0, 1)), stored at +0x2a8, rows at +0x2a8 / +0x2b8 / +0x2c8 / +0x2d8.
+
+m5 reads M's rows 0, 1 and 3 only. For a perspective P these are (1 / (Aspect·t))·r, (1 / t)·(d × r) and −d, plus
+w terms, with t = tan(Fovy / 2).
+
+**Checked against Kokiri (`sample_kokiri_day`, present 1500).** Undoing the inverse view (rows · the captured m0
+view) gives matrix 0's world rows:
+
+| Row | World row |
+|---|---|
+| 0 | (−11.452, −1.382, 0, 11058.45) |
+| 1 | (0, −0.608, −11.452, 4864.52) |
+| 2 | (0, −1, 0, 8000.00) |
+
+These are exactly B · M for `cloud_proj`:
+
+- ViewPos (0, 8000, 0) and ViewAt (0, 0, 0.1) give d = (0, 1, 0), r = (−1, 0, 0) and d × r = (0, 0, 1).
+- With Fovy 5, 0.5 / tan(2.5°) = 11.452, so Sx · Aspect = 1 and Sy = 1.
+- θ = 0. The translations are Tx + 0.5 + sx + wx = 1.382 and Ty + 0.5 + sy + wy = 0.608 (1.382 · 8000 = 11058).
+
+So in this capture `[[mod+8]+0x1f58]` == 1: the game multiplies the world rows by the inverse view
+(`[pipe+0x18]` + `[pipe+0x54e0]`·0x480 + 0x30, rows +0x30 / +0x40 / +0x50). The 7877.46 is 8000 minus the camera's
+y, 122.54. The writer of +0x1f58 was not found (no byte store at that offset); the rows match only with it set.
+
+**What the zoo needs to reproduce m5 / m6.**
+
+- **Static (C):** the ProjectorParam values, the bias rows, M = P · V, B · M, then × the frame's inverse view, as the
+  zoo already does for projection B.
+- **Time-dependent:** the scroll s, the rotation ρ and the swing phases. They accumulate from 0 at item construction
+  with dt = item+0x5cc · `[mod+0x230]`. The captured state needs the frame count since load (U).
 
 **Open.**
 
-- `f_80528860`, which builds the bias rows item+0x2b8 / +0x2c8 / +0x2d8 from BiasScale, BiasTrans, BiasRotate, the
-  scroll, the swing and Repeat. It runs when item+0x5d1 == 1.
-- The projector's M: how ViewPos, ViewAt, ViewUp, Fovy, Near, Far, Height and ProjType make it, and what moves it.
-  The w row's constant is 7850..7900 against ViewPos.y 8000, and it differs per scene (U).
-- The writer of `[[mod+8]+0x1f58]`.
+- The writers of item+0x5cc, item+0x5d1, `[mod+0x230]` and `[[mod+8]+0x1f58]`.
 - The proof of palette index 0x48 and the meaning of WorldParam +0x16c.
-- The zoo draws projection B without the AnimSwing* animation (m5 rows 3-5 match to 0.1 in translation).
 
 ### Per-cascade size thresholds
 

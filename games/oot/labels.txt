@@ -1738,3 +1738,10 @@
 83ad79d0 bake_data_model_lookup           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0x48: ModelElement index by {u64 Guid hash, u32}, else -1
 83ad7b60 bake_data_record_ref             # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0x68: out = {[DE+0x58]+0x40, ME+0x20 + DE+0x14, 0xf}
 83ad7c10 bake_data_records_base_set       # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0xb8: DE+0x14 = w1, DE+0x58 = x2 # ? caller
+80528860 proj_shadow_bias_animate         # docs/graphics/shadows.md "The bias rows": scroll / rotation / swing += dt, then proj_shadow_bias_rows
+80528a00 proj_shadow_bias_rows            # docs/graphics/shadows.md "The bias rows": item +0x2b8..+0x2e4 from BiasScale / BiasTrans / BiasRotate + the animation state
+8025c8a0 projector_matrix_update          # docs/graphics/shadows.md "The projector's M": Projector vtable +0x80: M (+0x2a8) = P (+0x268) * V (+0x238)
+8025cb00 projector_view_lookat            # docs/graphics/shadows.md "The projector's M": V = look-at(ViewPos +0x138, ViewAt +0x160, ViewUp +0x188)
+8025c950 projector_proj_update            # docs/graphics/shadows.md "The projector's M": P from ProjType +0x118 (0 perspective, 1 ortho), Near/Far/Aspect/Fovy/Height
+80cfe580 projector_construct              # docs/graphics/shadows.md "The projector's M": agl ProjectorParam env object (0x2e8 bytes, vtable 0x84c21480)
+80e80ea0 projector_param_bind             # docs/graphics/shadows.md "The projector's M": copies the ProjectorParam file's fields into the value nodes by name hash
