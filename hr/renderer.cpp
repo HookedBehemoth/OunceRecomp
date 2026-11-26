@@ -155,8 +155,27 @@ Isolate g_isolate;
 thread_local std::string g_trace_what;
 uint32_t g_trace_pass = 0;   // (the rendering the draws are in: its number, from 1; 0 outside one)
 std::string g_trace_target;   // (its render area, WxH)
+/// ZOO_PIXEL_PROBE=x,y (a diagnosis, the zoo's scene mode): every model draw in a rendering of the frame's size is
+/// scissored to that one pixel and wrapped in an occlusion query; after the frame the draws whose fragments passed
+/// there are printed in order (pass, model, shape label, FS key, samples). The frame's other pixels are then wrong
+struct PixelProbe {
+    bool on = false;
+    int x = 0, y = 0;
+    VkQueryPool pool = VK_NULL_HANDLE;
+    uint32_t used = 0;
+    static constexpr uint32_t kMax = 32768;
+    struct Row { uint32_t pass, tseq; std::string what; uint64_t fs; int layer; uint32_t w, h; };
+    std::vector<Row> rows;
+    uint32_t pass_w = 0, pass_h = 0;
+};
+PixelProbe g_probe = [] {
+    PixelProbe p;
+    if (const char* v = std::getenv("ZOO_PIXEL_PROBE")) p.on = std::sscanf(v, "%d,%d", &p.x, &p.y) == 2;
+    return p;
+}();
 /// vkCmdBeginRendering, the trace told which pass its draws are in
 void begin_rendering(VkCommandBuffer cb, const VkRenderingInfo* ri) {
+    g_probe.pass_w = ri->renderArea.extent.width, g_probe.pass_h = ri->renderArea.extent.height;
     if (g_trace.tsv) {
         g_trace_pass = ++g_trace.passes, g_trace_target = std::to_string(ri->renderArea.extent.width) + "x" + std::to_string(ri->renderArea.extent.height);
         for (const std::string& r : g_trace.held) std::fprintf(g_trace.tsv, "%s\t%u\t%s\t%s", r.substr(0, r.find('\t')).c_str(), g_trace_pass, g_trace_target.c_str(), r.substr(r.find('\t') + 1).c_str());
@@ -1585,6 +1604,7 @@ void Renderer::destroy() {
     if (!dev_) return;
     vkDeviceWaitIdle(dev_->device);
     if (query_) vkDestroyQueryPool(dev_->device, query_, nullptr);
+    if (g_probe.pool) vkDestroyQueryPool(dev_->device, g_probe.pool, nullptr), g_probe.pool = VK_NULL_HANDLE;
     programs_.clear(*dev_);
     destroy_program(*dev_, post_tonemap_), destroy_program(*dev_, post_present_);
     for (Program& p : post_bloom_) destroy_program(*dev_, p);
@@ -2076,8 +2096,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     tie_mark_frame_ = false;
     tie_counts_.clear(), tie_colour_.clear();
     if (tie_mark_ && foliage_ && !foliage_->empty() && !make_tie_mark(error)) return false;
+    if (g_probe.on && !g_probe.pool) {
+        VkQueryPoolCreateInfo pi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+        pi.queryType = VK_QUERY_TYPE_OCCLUSION, pi.queryCount = PixelProbe::kMax;
+        if (vkCreateQueryPool(dev.device, &pi, nullptr, &g_probe.pool) != VK_SUCCESS) g_probe.pool = VK_NULL_HANDLE;
+    }
+    g_probe.used = 0, g_probe.rows.clear();
     auto record = [&](VkCommandBuffer cb) {
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
+        if (g_probe.pool) vkCmdResetQueryPool(cb, g_probe.pool, 0, PixelProbe::kMax);
         shadow_frame_ = false;
         fog_chain_ = false;
         static_frame_ = false;
@@ -2328,7 +2355,22 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
                 vkCmdSetPrimitiveRestartEnable(cb, VK_TRUE);
             }
+            const bool probe = g_probe.on && g_probe.pool && g_probe.used < PixelProbe::kMax && g_probe.x < (int)g_probe.pass_w &&
+                               g_probe.y < (int)g_probe.pass_h && g_probe.pass_w >= 1280;
+            if (probe) {
+                const VkRect2D px{{g_probe.x, g_probe.y}, {1, 1}};
+                vkCmdSetScissorWithCount(cb, 1, &px);
+                vkCmdBeginQuery(cb, g_probe.pool, g_probe.used, 0);
+            }
             vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, d.base_instance);
+            if (probe) {
+                vkCmdEndQuery(cb, g_probe.pool, g_probe.used);
+                const VkRect2D full{{0, 0}, {g_probe.pass_w, g_probe.pass_h}};
+                vkCmdSetScissorWithCount(cb, 1, &full);
+                g_probe.rows.push_back({g_trace_pass, g_trace.tsv ? g_trace.seq - 1 : 0, m->name.substr(m->name.rfind('.') + 1) + ":" + d.label,
+                                        p.fs.key, layer, g_probe.pass_w, g_probe.pass_h});
+                g_probe.used++;
+            }
             if (d.strip) {
                 vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
                 vkCmdSetPrimitiveRestartEnable(cb, VK_FALSE);
@@ -4518,6 +4560,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         uint64_t r[3] = {};
         if (vkGetQueryPoolResults(dev.device, query_, 0, 1, sizeof r, r, sizeof r, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) == VK_SUCCESS)
             st.vs_invocations = r[0], st.clip_primitives = r[1], st.fs_invocations = r[2];
+    }
+    if (g_probe.pool && g_probe.used) {
+        std::vector<uint64_t> r(g_probe.used);
+        if (vkGetQueryPoolResults(dev.device, g_probe.pool, 0, g_probe.used, r.size() * 8, r.data(), 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT) ==
+            VK_SUCCESS) {
+            std::printf("zoo: pixel probe (%d, %d): %u draws probed\n", g_probe.x, g_probe.y, g_probe.used);
+            for (uint32_t i = 0; i < g_probe.used; i++)
+                if (r[i])
+                    std::printf("zoo: pixel probe: #%u pass %u (%ux%u) layer %d trace %u fs %016llx samples %llu %s\n", i, g_probe.rows[i].pass,
+                                g_probe.rows[i].w, g_probe.rows[i].h, g_probe.rows[i].layer, g_probe.rows[i].tseq,
+                                (unsigned long long)g_probe.rows[i].fs, (unsigned long long)r[i], g_probe.rows[i].what.c_str());
+        }
     }
     return true;
 }
