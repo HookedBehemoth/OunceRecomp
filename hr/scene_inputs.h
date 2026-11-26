@@ -62,8 +62,10 @@ struct DrawContext {
 
 /// The neutral textures the renderer holds (1x1; readable as 2D, 2D array, cube and 3D)
 /// (White (1,1,1,1) is the engine's White2D, Black (0,0,0,0) its Zero2D; BlackOpaque (0,0,0,1) Black2D; Gray (0.502, 0.502,
-/// 0.502, 1) Gray2D; WaterVolume the RGBA32F WaterVolumeDataDummy (50000, 50000, 0, 0); the primitive textures gfx_system_init 0x831ddcc0 makes)
-enum class Neutral : uint8_t { White, Black, FlatNormal, Depth1, BlackOpaque, Gray, WaterVolume, Count };
+/// 0.502, 1) Gray2D; WaterVolume the RGBA32F WaterVolumeDataDummy (50000, 50000, 0, 0); the primitive textures gfx_system_init 0x831ddcc0 makes;
+/// Depth0 a D32 depth of 0.0: the static depth shadow's coarse map while nothing draws it (the HF capture's #447, R32F
+/// 4096x4096, "written never", every texel 0 (cube_tex447))
+enum class Neutral : uint8_t { White, Black, FlatNormal, Depth1, BlackOpaque, Gray, WaterVolume, Depth0, Count };
 
 /// The instance LOD choice's inputs that are not ours (docs/graphics/foliage.md "Recipe: the spruce trees' crowns",
 /// f_836b82e0 with the owner the scene: its distance rule). The LOD table T is ours (the renderer computes it per
@@ -353,9 +355,10 @@ public:
         float clock = 0, wind[3] = {}, zpow = 1, zpow_last = 1;
         uint32_t frame = 0;
     } fog_state;
-    /// The VolumeFogArea records, sorted as volume_fog_update sorts them (at most 32); +0x1d0 / +0x1e0 the height map's
-    /// words (scene_env_height_map_params_b 0x8048f4e0: the layer the player's height picks), zeros without one
+    /// The VolumeFogArea records, sorted as volume_fog_update sorts them (at most 32)
     std::vector<VolumeFogRecord> fog_areas;
+    /// The height map's words (scene_env_height_map_params_b 0x8048f4e0: the layer the player's height picks), zeros
+    /// without one: env 0x390 / 0x3a0 (cHeightMapParam0 / 1) and the volume fog's +0x1d0 / +0x1e0
     float fog_height_map[8] = {};
     /// The sky fog words (sky_fog_words; set by the zoo's --scene): the procedural item's +0x600..+0x64c at env
     /// 0x7f0..0x83c and their copy at env 0x640..0x68c, written whatever the volume fog does (as the game does)

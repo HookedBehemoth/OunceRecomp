@@ -29,6 +29,9 @@ struct TargetDesc {
     // (the shadow mask's format and swizzle, ShadowPrePassParam::full: 1 RGBA8 (G, A, B, R), 0 RG8 (G, 1, 1, R); -1 not
     // handed over (the game's host): STOPGAP(shadow-prepass-host), taken as 1, what every env set's file gives)
     int shadow_prepass_full = -1;
+    // (the env set's ShadowPrePassParam IsUseStaticDepthShadow: 1 cascade 0 draws with the code's bias (units 6, factor 7),
+    // 0 with the parameter pair; -1 not handed over (the game's host): STOPGAP(cascade-bias), taken as 1)
+    int use_static_depth_shadow = -1;
 };
 
 struct FrameStats {
@@ -440,6 +443,8 @@ private:
     Program cube_mipmap_, cube_copy_;
     ComputeProgram cube_analyze_;
     bool cube_ready_ = false, cube_frame_ = false;
+    bool cube_face_ = false;   // (while recording a cube face's draws: the cube context's system textures, renderer.cpp)
+    bool cube_static_ = false;   // (while recording: the static depth shadow's maps are drawn for this frame's key)
     uint32_t cube_face_draws_[6] = {}, cube_face_kept_[6] = {}, cube_face_culled_[6] = {};   // (instances kept / culled by the cube cull)
     std::string cube_why_;
     float cube_record_[4] = {};   // (gsys_user1 +0x80..+0x8c after the last frame's analyze)

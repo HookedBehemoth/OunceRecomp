@@ -580,9 +580,9 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
     // 1.0, which depth-compare lookups can read, and whose plain reads give 1.0 in .x)
     static const VkClearColorValue kNeutral[(int)Neutral::Count] = {{{1, 1, 1, 1}}, {{0, 0, 0, 0}}, {{0.5f, 0.5f, 1, 0}}, {{1, 0, 0, 1}},
                                                                     {{0, 0, 0, 1}}, {{128 / 255.f, 128 / 255.f, 128 / 255.f, 1}},
-                                                                    {{50000, 50000, 0, 0}}};
+                                                                    {{50000, 50000, 0, 0}}, {{0, 0, 0, 0}}};
     for (int i = 0; i < (int)Neutral::Count; i++) {
-        const bool depth = i == (int)Neutral::Depth1;
+        const bool depth = i == (int)Neutral::Depth1 || i == (int)Neutral::Depth0;
         const VkFormat f = depth ? VK_FORMAT_D32_SFLOAT : i == (int)Neutral::WaterVolume ? VK_FORMAT_R32G32B32A32_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
         if (!image(f, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, neutral_[i], 6, 1, 1, true))
             return error = "the neutral textures", false;
@@ -600,7 +600,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
                         VK_ACCESS_2_TRANSFER_WRITE_BIT);
                 const VkImageSubresourceRange r{a, 0, 1, 0, is3d ? 1u : 6u};
                 if (!is3d && depth) {
-                    const VkClearDepthStencilValue one{1.0f, 0};
+                    const VkClearDepthStencilValue one{i == (int)Neutral::Depth0 ? 0.0f : 1.0f, 0};
                     vkCmdClearDepthStencilImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &one, 1, &r);
                 } else {
                     vkCmdClearColorImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &kNeutral[i], 1, &r);
@@ -2365,6 +2365,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         fog_chain_ = false;
         fog_pre_frame_ = false;
         static_frame_ = false;
+        cube_static_ = !static_pass && stat && static_drawn_ == stat_key;
         targets_fresh_ = false;
         // (depth cleared to the far end of the first draw's compare: 1 for less / lequal, 0 for greater / gequal)
         float clear_depth = 1.0f;
@@ -2537,7 +2538,19 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     // (the renderer's own system images: the half-size colour, user5's black, and in a frame with the sun's
                     // shadow its mask and cascades)
                     const bool sys_own = !real && d.sampler_image[j] < 0 && d.sampler_neutral[j] == 0;
-                    const int own = !sys_own                                                         ? -1
+                    // (a cube face's draws: the cube context's own system-texture table, refreshed from mgr+0x1148 + 8i
+                    // where that is non-null (env_cube_frame_setup 0x8035d804..0x8035d8a0). Which entries are non-null is
+                    // runtime state; the HF capture's cube draws (verify_hf_batch, eb93ed44 / e6f97987) bind the static
+                    // depth shadow's coarse map (#447, sampler 399) and White2D (#11) for gsys_gbuffer_albedo and both
+                    // projections. The coarse map is bound whether or not the static shadow runs: in HF (gate off,
+                    // STOPGAP(static-shadow-gate)) nothing writes it and every texel is 0 (cube_tex447), Depth0 here)
+                    const bool system_slot = d.sampler_image[j] < 0 && d.sampler_neutral[j] == 0;
+                    const bool cube_white = cube_face_ && system_slot && (sname == "gsys_gbuffer_albedo" || sname == "gsys_projection0" || sname == "gsys_projection1");
+                    const bool cube_static = cube_face_ && system_slot && sname == "gsys_static_depth_shadow";
+                    const bool real_sys = real && !cube_white && !cube_static;
+                    const int own = cube_white                                                       ? neutral_id_[(int)Neutral::White]
+                                    : cube_static                                                    ? (cube_static_ ? static_coarse_id_ : neutral_id_[(int)Neutral::Depth0])
+                                    : !sys_own                                                       ? -1
                                     : sname == "gsys_color_buffer"                                   ? half_id_
                                     // (system slot 11: the fog pre-pass's AfterWater target (the HF capture's water draw: #4205,
                                     // 960x540 RGBA16F, (0, 0, 0, 1) but for 840 texels) once this frame's pre-pass ran; else black)
@@ -2564,17 +2577,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     // (system slot 25: noise generator 1's texture (cellular) once drawn)
                                     : cell_noise_drawn_ && sname == "gsys_user1"              ? cell_noise_id_
                                                                                              : -1;
-                    const uint32_t own_sampler = own == cascade_id_ || own == static_coarse_id_ ? (uint32_t)shadow_sampler_
+                    const uint32_t own_sampler = own == cascade_id_ || own == static_coarse_id_ || cube_static ? (uint32_t)shadow_sampler_
                                                  : own == cube_probe_id_                          ? (uint32_t)cube_sampler_
                                                  : own == cell_noise_id_                          ? (uint32_t)wrap_sampler_
                                                                                                   : (uint32_t)clamp_sampler_;
-                    sb[s].textures.emplace_back((uint32_t)L, real ? sys : own >= 0 ? Pool::handle(own, own_sampler)
+                    sb[s].textures.emplace_back((uint32_t)L, real_sys ? sys : own >= 0 ? Pool::handle(own, own_sampler)
                                                                       : Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0));
                     if (rec) {
-                        static const char* const kNeutralName[] = {"White", "Black", "FlatNormal", "Depth1", "BlackOpaque", "Gray", "WaterVolume"};
+                        static const char* const kNeutralName[] = {"White", "Black", "FlatNormal", "Depth1", "BlackOpaque", "Gray", "WaterVolume", "Depth0"};
                         std::string desc = d.sampler_image[j] >= 0 ? d.sampler_desc[j]
-                                           : real ? std::string("system captured")
-                                           : own >= 0 ? std::string("system ") + (own == half_id_ ? "half-size colour"
+                                           : real_sys ? std::string("system captured")
+                                           : own >= 0 ? std::string("system ") + (cube_white ? "White (the cube context's)"
+                                                                                  : own == half_id_ ? "half-size colour"
                                                                                   : own == mask_id_ ? "shadow mask"
                                                                                   : own == cascade_id_ ? "shadow cascades"
                                                                                   : own == static_coarse_id_ ? "static depth shadow"
@@ -3145,11 +3159,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (the cascades' fit is tight on the view slice: casters towards the light are clamped)
             if (layer >= 0 && dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, VK_TRUE);
             const bool static_layer = layer >= SunShadow::kCascades;
-            if (layer == 0) {
-                // (cascade 0's draws carry depth bias constant 6 r (D16: r = 2^-16), slope 7, no clamp; cascades 1 and 2 have
-                // the bias enabled at 0. STOPGAP(cascade-bias): captured, every draw of verify_hf_state's cascades (rt 19:
-                // 51 draws; rt 20 / 21: 325 draws at 0); the writer is a game::gfx::PolygonOffset parameter (f_82d7c800),
-                // not traced to its file)
+            if (layer == 0 && t_.use_static_depth_shadow != 0) {
+                // (cascade 0's draws carry depth bias units 6 r (D16: r = 2^-16), factor 7, no clamp while b[scene+0x190c] & 3
+                // is set: scene_env_procedural_update stores the code constant 0x40e0000040c00000 into the view's bias slot
+                // m = 4 (0x80495a2c..0x80495a50). Otherwise, and for cascades 1 and 2, the parameter pair P+0x1c38 / +0x1c58,
+                // (0, 0) in verify_hf_state (rt 20 / 21: 325 draws). STOPGAP(cascade-bias): the flag taken to follow the env
+                // set's IsUseStaticDepthShadow (env_static_shadow_update 0x8049a790 sets bit 0 on that path; the tie is I),
+                // and the pair taken as 0)
                 vkCmdSetDepthBiasEnable(cb, VK_TRUE);
                 vkCmdSetDepthBias(cb, 6.0f, 0.0f, 7.0f);
             }
@@ -3735,6 +3751,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
                 const float tf = std::tan(1.57079637f / 2), tk = std::sqrt(1 + tf * tf);
                 uint32_t kept = 0, culled = 0;
+                cube_face_ = true;
                 for (uint32_t i = 0; i < instances.size() && !arena.full; i++)
                     if (instances[i].model && !instances[i].model->cube_draws.empty()) {
                         const float* s = &spheres[4 * i];
@@ -3750,6 +3767,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         for (const Draw& d : instances[i].model->cube_draws)
                             if (!draw_one(Item{instances[i].model, &d, 0, i}, d, -1, false)) break;
                     }
+                cube_face_ = false;
                 cube_face_draws_[face] = st.draws - before;
                 cube_face_kept_[face] = kept, cube_face_culled_[face] = culled;
                 st.draws = before;

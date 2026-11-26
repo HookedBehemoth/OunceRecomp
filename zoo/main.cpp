@@ -885,6 +885,13 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             std::printf("scene %s: height map (gsys_user2): %s, %s\n", name.c_str(), ftxb.c_str(), e.desc.c_str());
         }
     }
+    // (the height map's words, env 0x390 / 0x3a0 (scene_env_height_map_params_b 0x8048f4e0, every frame from
+    // scene_env_procedural_update), for every draw that binds the environment; the volume fog's +0x1d0 / +0x1e0 copy them)
+    if (!desc.banc_main.empty()) {
+        std::string hwhy;
+        if (!hr::volume_fog_height_map(*assets.romfs, desc.banc_main.substr(desc.banc_main.rfind('/') + 1), desc.s.fog_height_map_layer, scene.fog_height_map, hwhy))
+            std::printf("scene %s: the height map's words: %s\n", name.c_str(), hwhy.c_str());
+    }
     // (SSAO: the ModelSceneShadowParam's SSAO struct; the renderer runs the game's chain when it is on)
     scene.ssao = desc.ssao;
     scene.ss.on = desc.ss_shadow;
@@ -1438,6 +1445,7 @@ int main(int argc, char** argv) {
             if (!desc.proj_shadow_b.env_set.empty() && !hr::load_shadow_prepass_param(*assets.romfs, desc.proj_shadow_b.env_set, spp, why))
                 return std::fprintf(stderr, "zoo: shadow pre-pass: %s\n", why.c_str()), 1;
             target.shadow_prepass_full = spp.full() ? 1 : 0;
+            target.use_static_depth_shadow = spp.use_static_depth_shadow ? 1 : 0;
             std::printf("zoo: shadow pre-pass: env set '%s' -> %s: static depth shadow %d, decal AO %d, depth2normal %d, pre-comb SSAO %d: mask %s\n",
                         desc.proj_shadow_b.env_set.c_str(), spp.file.empty() ? "(none: the constructor's)" : spp.file.c_str(), spp.use_static_depth_shadow,
                         spp.use_decal_ao, spp.use_depth2_normal, spp.use_pre_comb_ssao, spp.full() ? "RGBA8 (G, A, B, R)" : "RG8 (G, 1, 1, R)");
@@ -1859,11 +1867,6 @@ int main(int argc, char** argv) {
                 scene.fog_areas.push_back(r);
             }
             hr::volume_fog_areas_sort(scene.fog_areas);
-            if (!desc.banc_main.empty()) {
-                const std::string hb = desc.banc_main.substr(desc.banc_main.rfind('/') + 1);
-                if (!hr::volume_fog_height_map(*assets.romfs, hb, desc.s.fog_height_map_layer, scene.fog_height_map, fwhy))
-                    std::printf("zoo: volume fog height map: %s\n", fwhy.c_str());
-            }
             std::string fmiss;
             for (const std::string& m : vf.missing) fmiss += (fmiss.empty() ? "" : ", ") + m;
             std::string areas;

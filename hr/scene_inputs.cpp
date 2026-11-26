@@ -423,7 +423,9 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     }
     // (m5: an enabled item's world rows times the final inverse view, as [[mod+8]+0x1f58] == 1 in every capture; m6 its
     // weight. ubo_shadow_cascade_write 0x80425950: a disabled item has the identity rows (0x83e40760, 0x83e414a0,
-    // 0x83e40ba0) and weight 1)
+    // 0x83e40ba0) and weight 1. A cube face's context holds neither: m5 and m6 are 0 in the HF capture's cube draws
+    // (verify_hf_batch, every matched face draw); the writer that leaves them so is not read)
+    if (face_camera) return;
     putf(out, ctx::projection_tex_params, {1, 1, 0, 0});
     const struct {
         bool on;
@@ -573,6 +575,10 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
         putf(out, env::procedural__static_shadow_coarse_start, {statics.blend[0], statics.blend[1]});
     }
     putf(out, env::procedural__sun_shadow_fade_start, {shadow_fade[0], shadow_fade[1], shadow_fade[2], shadow_fade[3]});   // (= 0x3e0: shadow_fade)
+    // (0x390 / 0x3a0 the height map's words, cHeightMapParam0 / 1 (scene_env_procedural_update 0x80495d44); the Model FS
+    // reads them at computed offsets with gsys_user2, the height map)
+    constexpr uint32_t kHeightMap = 0x390;
+    put(out, kHeightMap, fog_height_map, sizeof fog_height_map);
     // (the ambient probe's words (scene_env_procedural_update f_80494700): 0x220 the bake SH's weight (DirectionalLightBounceScale), 0x224 the
     // sky SH L0's (SkyLightBounceScale); 0x440 = 1: the Model FS takes its diffuse ambient from the SH branch (bake
     // lightmap x sky SH + the bake's light) and drops the diffuse cube, 0x444 = 1 (the fade factor's lerp); both 1 in all
