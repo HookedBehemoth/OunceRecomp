@@ -16,6 +16,7 @@ This directory describes how OoT runs directly on platform-agnostic Vulkan (AMD,
 - [Submission, synchronization and present](frame.md)
 - [Frame passes the zoo does not reproduce](frame-passes.md)
 - [Where our renderer hooks into the game](injection.md)
+- [hr in the game process](hr-in-process.md)
 - [Zoo inputs: every hard-coded value and its game source](zoo-inputs.md)
 - [Open RE work by topic](open-work.md)
 - [AoT and patch capabilities](aot.md)
