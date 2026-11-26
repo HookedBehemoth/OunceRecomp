@@ -155,6 +155,7 @@ struct MirrorEnv {
     VolumeFogPalette fog;
     bool have_fog = false;
     std::string world_param;   // (the WorldParam the WorldMgr selected, wm_world_param_select's name; "" none yet)
+    std::string probe_folder;  // (the light probes' folder the bake streaming requested (f_80fd2c00), Bake/Probe/Scene/<map>)
 };
 
 /// The palette's part of a frame's environment as hr's scene takes it (the same fields as palette_scene(const Palette&),
@@ -194,6 +195,24 @@ struct MirrorDrawItem {
     // (an instanced model: each drawn instance's record rows (+0x30) and scale (+0x60), as handed over, for the per-instance cull)
     std::vector<std::array<float, 12>> rows;
     std::vector<std::array<float, 3>> scales;
+    std::vector<uint64_t> records;   // (each drawn instance's record, the key of its bake words)
+};
+
+/// The models' lighting inputs as game logic writes them: the shape user params (shape_user_param_write 0x800a8ae0:
+/// unit, index, 4 words; index 6 the probe-light slot, the bake index [[g_84ca75f0]+0x120] the bake words), the probe
+/// points by slot (probe_points_set 0x82d03360), a pre-actor instance record's bake words (f_83b0dcd0: the index and
+/// the two words), and the streaming positions (bake_scene_stream_update: 0 the bake grid's at 0x8083fc9c, 1 the probe
+/// streaming's at 0x80840638; the player position, MapQuery vfunc +0x30)
+struct MirrorLighting {
+    std::map<uint64_t, std::map<uint32_t, std::array<uint32_t, 4>>> shape_params;
+    std::map<uint32_t, std::array<float, 3>> probe_points;
+    struct Bake {
+        uint32_t index = 0, w0 = 0, w1 = 0;
+    };
+    std::map<uint64_t, Bake> instance_bake;
+    bool have_position[2] = {};
+    float position[2][3] = {};
+    uint64_t shape_param_calls = 0, probe_point_calls = 0, instance_bake_calls = 0;
 };
 
 /// A model of a shown group that draw_set leaves out, and the first of the engine's draw tests ("What makes a model
@@ -283,8 +302,16 @@ public:
     // ---- the environment (MirrorEnv): the palette values by index, the flags and the wm words, once a frame
     void env_palette(const uint32_t* value_index, const float* values, uint32_t n_values, const uint32_t* color_index,
                      const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words);
+    /// The models' lighting inputs (MirrorLighting)
+    void shape_param(uint64_t unit, uint32_t index, const uint32_t words[4]);
+    void probe_point(uint32_t slot, const float point[3]);
+    void instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1);
+    void stream_position(uint32_t which, const float p[3]);
+    MirrorLighting lighting() const;
     /// The WorldMgr's WorldParam name (wm_world_param_select)
     void world_param(const std::string& name);
+    /// The light probes' folder the bake streaming requested (f_80fd2c00)
+    void probe_folder(const std::string& path);
     /// The last frame's environment (have false: none yet)
     MirrorEnv env() const;
 
@@ -397,6 +424,8 @@ private:
     std::string main_env_set_;
     uint64_t env_set_applies_ = 0;
     MirrorEnv env_;
+    mutable std::mutex lighting_lock_;
+    MirrorLighting lighting_;
     struct CameraCheck {   // (cumulative: the engine takes the camera every frame)
         uint64_t same = 0, differ = 0, unknown = 0;
         std::string first;

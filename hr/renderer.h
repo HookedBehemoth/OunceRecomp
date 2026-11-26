@@ -119,6 +119,13 @@ struct Instance {
     /// engine's matrix buffer). palette: the skeleton palette, 12 floats (3x4 rows) an entry; shape_world: per shape index,
     /// 12 floats, the world of a shape without skin weights (its bone's). Empty: the bind pose through world
     std::vector<float> palette, shape_world;
+    /// The probe light's slot and point as game logic gave them (the in-game mirror: shape param 6 by
+    /// shape_user_param_write 0x800a8ae0, the point by probe_points_set 0x82d03360). When any instance of the frame has
+    /// one, the renderer takes these slots and points and gives the others none; otherwise it allocates its own
+    /// (STOPGAP(probe-slot-owner))
+    bool probe_given = false;
+    uint32_t probe_slot = 0;
+    float probe_point[3] = {};
 };
 
 /// What a frame's draws bound, per draw (the zoo's --dump-draws): for a numeric comparison with a capture's block dump
@@ -320,7 +327,9 @@ private:
     VkShaderEXT slot_sum_ = VK_NULL_HANDLE;   // (ZOO-ONLY: shaders/slot_sum.comp, the analyses' float adds summed in order)
     Foliage* foliage_ = nullptr;
     Program shadow_merge_;
+    Program shadow_merge_nodyn_;   // (variation 36 (SSAO 2, DYNAMIC_DEPTH_SHADOW 0): the merge when the cascades are not drawn)
     bool shadow_frame_ = false;   // (while recording: the mask is drawn, the colour pass binds it)
+    bool cascade_frame_ = false;   // (while recording: the cascades are drawn, the colour pass binds them)
     // (the static depth shadow ("Model(StaticDepthShadow/ZOnly)", f_80555e40), when the scene gives one (SceneInputs::static_shadow): the fine map
     // static_fine_ (12288^2 D16) and the coarse map static_coarse_ (4096^2 D32F, gsys_static_depth_shadow), made on first
     // use and drawn once per StaticShadow (a submission of their own before the frame, as the game draws them at load:

@@ -192,6 +192,37 @@ void Mirror::world_param(const std::string& name) {
     env_.world_param = name;
 }
 
+void Mirror::shape_param(uint64_t unit, uint32_t index, const uint32_t words[4]) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.shape_param_calls++;
+    std::copy(words, words + 4, lighting_.shape_params[unit][index].begin());
+}
+void Mirror::probe_point(uint32_t slot, const float point[3]) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.probe_point_calls++;
+    std::copy(point, point + 3, lighting_.probe_points[slot].begin());
+}
+void Mirror::instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.instance_bake_calls++;
+    lighting_.instance_bake[record] = {index, w0, w1};
+}
+void Mirror::stream_position(uint32_t which, const float p[3]) {
+    if (which > 1) return;
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.have_position[which] = true;
+    std::copy(p, p + 3, lighting_.position[which]);
+}
+MirrorLighting Mirror::lighting() const {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    return lighting_;
+}
+
+void Mirror::probe_folder(const std::string& path) {
+    std::lock_guard<std::mutex> l(lock_);
+    env_.probe_folder = path;
+}
+
 VolumeFogPalette mirror_fog_palette(const MirrorEnv& e, std::vector<std::string>& missing) {
     VolumeFogPalette f = e.fog;
     if (!e.have_fog) missing.push_back("the fog sets");
@@ -542,6 +573,7 @@ std::vector<MirrorDrawItem> Mirror::draw_set(std::vector<MirrorHeld>* held) cons
                         std::copy(in.world, in.world + 12, r.begin());
                         d.rows.push_back(r);
                         d.scales.push_back({in.scale[0], in.scale[1], in.scale[2]});
+                        d.records.push_back(in.record);
                     }
                 if (d.worlds.empty()) hold("M3");
             } else if (c.has_world) {

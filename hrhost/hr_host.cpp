@@ -140,6 +140,11 @@ HR_HOST_EXPORT void hr_host_env_palette(const uint32_t* value_index, const float
     g_mirror.env_palette(value_index, values, n_values, color_index, colors, n_colors, flags, words, n_words);
 }
 HR_HOST_EXPORT void hr_host_world_param(const char* name) { g_mirror.world_param(name ? name : ""); }
+HR_HOST_EXPORT void hr_host_probe_folder(const char* path) { g_mirror.probe_folder(path ? path : ""); }
+HR_HOST_EXPORT void hr_host_shape_param(uint64_t unit, uint32_t index, const uint32_t* words) { g_mirror.shape_param(unit, index, words); }
+HR_HOST_EXPORT void hr_host_probe_point(uint32_t slot, const float* point) { g_mirror.probe_point(slot, point); }
+HR_HOST_EXPORT void hr_host_instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1) { g_mirror.instance_bake(record, index, w0, w1); }
+HR_HOST_EXPORT void hr_host_stream_position(uint32_t which, const float* p) { g_mirror.stream_position(which, p); }
 
 HR_HOST_EXPORT void hr_host_resource_model(uint64_t res_model, const char* file_name, const char* model_name) {
     g_mirror.resource_model(res_model, file_name ? file_name : "", model_name ? model_name : "");

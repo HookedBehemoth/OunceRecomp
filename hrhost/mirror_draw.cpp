@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
+#include <climits>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -20,6 +21,8 @@
 #include "hr/gpu.h"
 #include "hr/map.h"
 #include "hr/mirror.h"
+#include "hr/probes.h"
+#include "hr/bake.h"
 #include "hr/model.h"
 #include "hr/renderer.h"
 #include "hr/scene_inputs.h"
@@ -48,6 +51,7 @@ struct Job {
     std::vector<hr::MirrorTerrainScene> terrain;   // (the tera scenes the game loaded, at the fence)
     std::string env_set;                           // (the Main scene's active env set, at the fence)
     hr::MirrorEnv env;                             // (the frame's environment, at the fence)
+    hr::MirrorLighting lighting;                   // (the models' lighting inputs, at the fence)
 };
 
 struct State {
@@ -62,6 +66,16 @@ struct State {
     // (the sky's files for the Main scene's env set (load_sky_param, load_skybin), loaded once per set)
     std::string sky_set;
     // (the WorldParam the WorldMgr selected (wm_world_param_select's name), loaded once per name)
+    // (the light probes of the folder the bake streaming requested, loaded once per folder)
+    std::string probe_folder;
+    hr::Probes probes;
+    // (the map's bake files, hr's own streaming for the game's reference position: loaded again when the base or the
+    // reference's 125-unit cell changes)
+    std::string bake_base;
+    int bake_cell[2] = {INT32_MIN, INT32_MIN};
+    bool bake_have = false;
+    hr::Bake bake;
+    hr::MapDesc bake_desc;
     std::string light_set_name;   // (the env set's light set, read once per set)
     bool light_set_have = false;
     hr::LightSet light_set;
@@ -328,6 +342,34 @@ void draw(const Job& job) {
     check_skeletons(job, posed);
     uint64_t posed_drawn = 0;
     std::vector<hr::Instance> inst;
+    // (the models' lighting as game logic wrote it (MirrorLighting): a unit's shape param 6 = {slot, 0, 0, 0} and the slot's
+    // point; its bake param n = [[g_84ca75f0]+0x120] = {0, c4 +0x84, c4 +0x88, 0}; a pre-actor instance's two words by
+    // its record (f_83b0dcd0, written at index n of the instance's buffer))
+    const hr::MirrorLighting& lit = job.lighting;
+    std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
+    uint32_t lit_slot = 0, lit_point = 0, lit_unit_bake = 0, lit_inst_bake = 0, lit_units = 0;
+    auto lighting_of = [&](hr::Instance& in, uint64_t unit, bool instanced, uint64_t record) {
+        const auto u = lit.shape_params.find(unit);
+        if (u != lit.shape_params.end()) lit_units++;
+        if (u != lit.shape_params.end())
+            if (const auto p6 = u->second.find(6); p6 != u->second.end() && p6->second[0]) {
+                in.probe_given = true, in.probe_slot = p6->second[0], lit_slot++;
+                if (const auto pt = lit.probe_points.find(in.probe_slot); pt != lit.probe_points.end())
+                    std::copy(pt->second.begin(), pt->second.end(), in.probe_point), lit_point++;
+                else in.probe_given = false;   // (a slot no point was stamped for this run: none)
+            }
+        const uint32_t idx = (uint32_t)inst.size();
+        if (instanced) {
+            if (const auto b = lit.instance_bake.find(record); b != lit.instance_bake.end())
+                bake_words[idx] = {b->second.w0, b->second.w1}, lit_inst_bake++;
+        } else if (u != lit.shape_params.end()) {
+            for (const auto& [n, w] : u->second)
+                if (n != 6 && n != 7 && (w[1] == 0x02000000u || w[1] >> 30 == 2) && (w[2] == 0x02000000u || w[2] >> 30 == 2)) {
+                    bake_words[idx] = {w[1], w[2]}, lit_unit_bake++;
+                    break;
+                }
+        }
+    };
     uint64_t placements = 0, missing = 0;
     std::map<std::string, uint32_t> missing_names;
     for (const hr::MirrorDrawItem& d : set) {
@@ -378,9 +420,18 @@ void draw(const Job& job) {
                 }
                 posed_drawn++;
             }
+            lighting_of(in, d.id, d.instanced, d.instanced && k < d.records.size() ? d.records[k] : 0);
             inst.push_back(in);
         }
     }
+    logf("hr mirror draw at present %lld: lighting handed over: %zu units with shape params (%llu writes), %zu probe points "
+         "(%llu stamps), %zu instance bakes (%llu writes); %u instances of a unit with params, %u with a probe slot, %u with "
+         "its point, %u unit bake words, %u instance bake words; stream positions bake %s (%.6g, %.6g, %.6g), probes %s (%.6g, %.6g, %.6g)",
+         (long long)present, lit.shape_params.size(), (unsigned long long)lit.shape_param_calls, lit.probe_points.size(),
+         (unsigned long long)lit.probe_point_calls, lit.instance_bake.size(), (unsigned long long)lit.instance_bake_calls,
+         lit_units, lit_slot, lit_point, lit_unit_bake, lit_inst_bake, lit.have_position[0] ? "taken" : "none", lit.position[0][0],
+         lit.position[0][1], lit.position[0][2], lit.have_position[1] ? "taken" : "none", lit.position[1][0], lit.position[1][1],
+         lit.position[1][2]);
     logf("hr mirror draw at present %lld: %llu posed models drawn with their handed-over pose", (long long)present,
          (unsigned long long)posed_drawn);
     // (the terrain: the tera scenes the game loaded (tera_scene_load_tscb's name: TerrainArc/<scene>), their tiles chosen
@@ -462,6 +513,78 @@ void draw(const Job& job) {
         const hr::PaletteScene ps = hr::mirror_palette_scene(job.env);
         scene.apply(ps);
         hr::mirror_sun_travel(job.env, scene.sun_travel);
+        // (the light probes: the folder the bake streaming requested (f_80fd2c00), Bake/Probe/Scene/<map>, loaded once per
+        // folder for the probe streaming's position; the pointer table into gsys_user5. The slots and points are the
+        // game's (lighting_of above))
+        if (!job.env.probe_folder.empty() && job.env.probe_folder != g->probe_folder) {
+            g->probe_folder = job.env.probe_folder;
+            g->probes.unload();
+            const std::string pre = "Bake/Probe/Scene/";
+            const std::string map = g->probe_folder.rfind(pre, 0) == 0 ? g->probe_folder.substr(pre.size()) : g->probe_folder;
+            std::string why;
+            // (the probe streaming's player position (0x80840638); before its first call, the camera's eye)
+            float at[3];
+            std::memcpy(at, lit.have_position[1] ? lit.position[1] : cam.eye, sizeof at);
+            logf("hr mirror draw: probes %s for %s (%.6g, %.6g, %.6g)", map.c_str(), lit.have_position[1] ? "the probe streaming's position" : "the camera's eye (no position taken)", at[0], at[1], at[2]);
+            if (!g->probes.load(*g->dev, g->renderer.pool(), *g->assets, map, at, why))
+                logf("hr mirror draw: probes %s: %s", map.c_str(), why.c_str());
+            else {
+                std::string notes;
+                for (const std::string& n : g->probes.notes) notes += "; " + n;
+                logf("hr mirror draw: probes %s: %s%s", map.c_str(), g->probes.empty() ? "no files" : "loaded", notes.c_str());
+            }
+        }
+        std::memcpy(scene.probe_table, g->probes.table, sizeof scene.probe_table);
+        // (the bake files: hr's streaming (hr::Bake, the grid mode) for the game's reference position, the bake grid's
+        // player position (0x8083fc9c); the map is the probe folder's (STOPGAP(bake-stream-base)); WorldAabbMin / Max and
+        // IsEnableBakeTextureLOD from its GameBancParam chain (load_map). The words are the game's: they select records
+        // by the game's slots, which hr's slot order (STOPGAP(bake-load-order)) must match)
+        if (!g->probe_folder.empty() && lit.have_position[0]) {
+            const std::string pre = "Bake/Probe/Scene/";
+            const std::string base = g->probe_folder.rfind(pre, 0) == 0 ? g->probe_folder.substr(pre.size()) : g->probe_folder;
+            const int cell[2] = {(int)std::floor(lit.position[0][0] / 125.0f), (int)std::floor(lit.position[0][2] / 125.0f)};
+            std::string why;
+            if (base != g->bake_base) {
+                g->bake_desc = hr::MapDesc();
+                hr::MapQuery q;
+                q.base = base;
+                if (!hr::load_map(*g->assets->romfs, q, g->bake_desc, why))
+                    logf("hr mirror draw: bake %s: GameBancParam: %s (the constructor's box)", base.c_str(), why.c_str());
+            }
+            if (base != g->bake_base || cell[0] != g->bake_cell[0] || cell[1] != g->bake_cell[1]) {
+                g->bake_base = base, g->bake_cell[0] = cell[0], g->bake_cell[1] = cell[1];
+                g->bake.unload();
+                hr::Bake::Stream st;
+                const hr::MapDesc& md = g->bake_desc;
+                st.base = base, st.texture_lod = md.bake_texture_lod, st.have_ref = true;
+                st.min[0] = md.world_aabb_min[0], st.min[1] = md.world_aabb_min[2], st.max[0] = md.world_aabb_max[0], st.max[1] = md.world_aabb_max[2];
+                st.ref[0] = lit.position[0][0], st.ref[1] = lit.position[0][2];
+                g->bake_have = g->bake.load(*g->dev, g->renderer.pool(), *g->assets, st, why);
+                std::string notes;
+                for (const std::string& n : g->bake.notes) notes += "; " + n;
+                logf("hr mirror draw at present %lld: bake %s for (%.6g, %.6g): %s%s", (long long)present, base.c_str(), st.ref[0], st.ref[1],
+                     g->bake_have ? "loaded" : why.c_str(), notes.c_str());
+            }
+            if (g->bake_have) {
+                scene.bake_words = bake_words;
+                scene.bake_records = g->bake.records;
+                // (the cross-check: the game's words' slots against hr's records)
+                std::map<uint32_t, uint32_t> slots;
+                uint32_t beyond = 0;
+                const size_t n_rec = g->bake.records.size() / 32;
+                for (const auto& [i, w] : bake_words)
+                    for (uint32_t x : {w.first, w.second})
+                        if (x >> 30 == 2) {
+                            const uint32_t r = x & 0x3fffffffu;
+                            slots[(r - 1) / 0x1600 % 16]++;
+                            if (r >= n_rec) beyond++;
+                        }
+                std::string sl;
+                for (const auto& [k, c] : slots) sl += " " + std::to_string(k) + ":" + std::to_string(c);
+                logf("hr mirror draw at present %lld: bake words %zu instances; the game's slots (slot:words)%s; %u words beyond hr's %zu records",
+                     (long long)present, bake_words.size(), sl.c_str(), beyond, n_rec);
+            }
+        }
         // (the light set: the env set's files (read_light_set), once per set, and the handed intensities (apply_lights))
         if (!job.env_set.empty() && job.env_set != g->light_set_name) {
             g->light_set_name = job.env_set, g->light_set = hr::LightSet();
@@ -715,6 +838,7 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     j.terrain = g->mirror->terrain_scenes();
     j.env_set = g->mirror->main_env_set();
     j.env = g->mirror->env();
+    j.lighting = g->mirror->lighting();
     for (const auto& [id, w] : j.bone_worlds) {
         hr::MirrorCallState c;
         if (g->mirror->call_state(id, c)) j.calls[id] = std::move(c);

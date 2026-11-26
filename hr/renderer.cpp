@@ -1145,6 +1145,9 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         // (with the static depth shadow: Kokiri's variation 51 (STATIC_DEPTH_SHADOW_TYPE 1), the same VS)
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 51, 51, 0xb25d5396e4398b0bull,
          0xce62c81dd5a4d9b0ull, &shadow_merge_static_},
+        // (without the cascades: Deku's variation 36 (SSAO 2, DYNAMIC_DEPTH_SHADOW 0), its own VS)
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 36, 36, 0xbdf04fe642c233dcull,
+         0xa6ca4fba6181d394ull, &shadow_merge_nodyn_},
         // (the linear depth chain (pass_linear_depth_grid 0x8067d7a0): agl_common's full (16), half (209), quarter (216), one VS)
         {"Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_common.sharcb", "depth_buffer_ex_to_linear_full", 16, 16, 0x9cee381e3b5276cfull,
          0x4fbcb227cf342a6cull, &nld_full_},
@@ -1750,6 +1753,7 @@ void Renderer::destroy() {
     destroy_program(*dev_, shadow_merge_);
     destroy_program(*dev_, shadow_merge_static_);
     destroy_program(*dev_, shadow_merge_ss_);
+    destroy_program(*dev_, shadow_merge_nodyn_);
     for (int id : {static_fine_id_, static_coarse_id_})
         if (id >= 0) pool_.remove_image(id);
     for (VkImageView v : {static_fine_view_, static_coarse_view_})
@@ -2149,7 +2153,24 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // game's +0x3b8 box, whose writer is not traced) through the instance's world matrix)
     std::vector<uint32_t> probe_slot(instances.size(), 0);
     std::vector<uint32_t> probe_points;   // ({x, y, z, slot} a point, as the PointsBuffer holds it)
-    if (probe_ready_)
+    const bool probes_given = std::any_of(instances.begin(), instances.end(), [](const Instance& in) { return in.probe_given; });
+    if (probe_ready_ && probes_given) {
+        // (the game's slots and points, each slot once (several instances of one model share its slot))
+        std::vector<bool> seen(kProbePoints, false);
+        for (uint32_t i = 0; i < instances.size(); i++) {
+            const Instance& in = instances[i];
+            if (!in.probe_given || !in.probe_slot || in.probe_slot >= kProbePoints) continue;
+            probe_slot[i] = in.probe_slot;
+            if (seen[in.probe_slot]) continue;
+            seen[in.probe_slot] = true;
+            for (int r = 0; r < 3; r++) {
+                uint32_t u;
+                std::memcpy(&u, &in.probe_point[r], 4);
+                probe_points.push_back(u);
+            }
+            probe_points.push_back(in.probe_slot);
+        }
+    } else if (probe_ready_)
         for (uint32_t i = 0; i < instances.size() && probe_points.size() / 4 + 1 < kProbePoints; i++) {
             const Instance& in = instances[i];
             if (!in.model || in.model->mesh_programs) continue;
@@ -2324,7 +2345,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // (the sun's shadow passes before the colour pass: when the scene gives a shadow and the mask program
     // is loaded)
     const SunShadow* sun = scene.sun_shadow();
-    const bool shadow = sun && shadow_merge_.vs.object && nld_full_.vs.object;
+    const bool shadow = sun && shadow_merge_.vs.object && nld_full_.vs.object && (sun->cascades || shadow_merge_nodyn_.vs.object);
     // (the static depth shadow, with the sun's: its maps made on first use and drawn, in a submission of
     // their own before the frame, whenever the StaticShadow differs from the one they hold)
     const StaticShadow* stat = shadow && shadow_merge_static_.vs.object ? scene.static_shadow() : nullptr;
@@ -2362,6 +2383,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         if (query_) vkCmdResetQueryPool(cb, query_, 0, 1);
         if (g_probe.pool) vkCmdResetQueryPool(cb, g_probe.pool, 0, PixelProbe::kMax);
         shadow_frame_ = false;
+        cascade_frame_ = false;
         fog_chain_ = false;
         fog_pre_frame_ = false;
         static_frame_ = false;
@@ -2560,7 +2582,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     : cube_frame_ && sname == "gsys_cube_map"   // (the probe cube, pass_env_cubemap 0x8025fee0's copy)
                                         ? cube_probe_id_
                                     : shadow_frame_ && sname == "gsys_shadow_prepass"        ? mask_id_
-                                    : shadow_frame_ && sname == "gsys_depth_shadow_cascade" ? cascade_id_
+                                    : cascade_frame_ && sname == "gsys_depth_shadow_cascade" ? cascade_id_
                                     : static_frame_ && sname == "gsys_static_depth_shadow"  ? static_coarse_id_
                                     // (B341 / B342, pass_scene_pipeline 0x80663064-0x8066308c: system slot 9 (+0x68) =
                                     // water obj+0x198, the merge target when pass_closest_surface ran this frame, else the dummy)
@@ -4285,7 +4307,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         nld_chain();
         ssao_chain();
         ss_chain();
-        if (shadow) {
+        if (shadow && sun->cascades) {
             // (3: the cascades, one layer each, with the materials' depthshadow programs; no raster bias)
             barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
@@ -4295,11 +4317,16 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            cascade_frame_ = true;
+        }
+        if (shadow) {
             // (4: the mask, shadow_pre_pass_merge's fullscreen triangle onto white with blend MIN into R|G (pass_deferred_lighting +0x7a4):
             // c3 the main view, c4 the environment; c2 + 0x20 the linear depth, + 0x28 the half-size one (the SSAO
             // upsample's depth test), + 0x30 the cascades (compare), + 0x38 SSAO (ssao_[2]; white when the scene's SSAO is
             // off). With the static depth shadow: variation 51 into R|G|A; + 0x38 the fine map (compare),
-            // + 0x40 the coarse one, + 0x48 SSAO; c5 (u1.5) the target's size and the fine map's (the s30 kokiri binding))
+            // + 0x40 the coarse one, + 0x48 SSAO; c5 (u1.5) the target's size and the fine map's (the s30 kokiri binding).
+            // Without the cascades (SunShadow::cascades): variation 36, c3 only; + 0x20 the linear depth, + 0x28 the half one,
+            // + 0x30 SSAO (I: the blend and write mask as with the cascades, the pass's state, not the variation's))
             barrier(cb, mask_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
@@ -4317,9 +4344,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const VkBool32 on = VK_TRUE;
                 const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN,
                                                  VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN};
-                const bool with_static = stat && static_drawn_ == stat_key;
-                const bool with_ss = !with_static && ss_frame_;
-                const Program& merge = with_static ? shadow_merge_static_ : with_ss ? shadow_merge_ss_ : shadow_merge_;
+                // (without the cascades, variation 36 only: the DYNAMIC_DEPTH_SHADOW 0 variations with the static map or the
+                // screen-space shadow are not loaded, as no capture draws them)
+                const bool nodyn = !sun->cascades;
+                const bool with_static = !nodyn && stat && static_drawn_ == stat_key;
+                const bool with_ss = !nodyn && !with_static && ss_frame_;
+                const Program& merge = nodyn ? shadow_merge_nodyn_ : with_static ? shadow_merge_static_ : with_ss ? shadow_merge_ss_ : shadow_merge_;
                 const VkColorComponentFlags rg = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | (with_static ? VK_COLOR_COMPONENT_A_BIT : 0);
                 dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
                 dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
@@ -4338,7 +4368,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                   {1, Pool::handle(nld_half_id_, (uint32_t)nearest_sampler_)},
                                   {2, Pool::handle(cascade_id_, (uint32_t)shadow_sampler_)},
                                   {3, ssao_h}};
-                if (with_static) {
+                if (nodyn) {
+                    mb[1].blocks.resize(1);   // (c3 only)
+                    mb[1].textures.resize(2);
+                    mb[1].textures.push_back({2, ssao_h});
+                } else if (with_static) {
                     // (the game's samplers: the fine map's compare LEQUAL with a white border (sampler 421; its gathers ignore
                     // the filter), the coarse map's linear with a white border (399): the cascades' sampler and its twin)
                     mb[1].textures[3] = {3, Pool::handle(static_fine_id_, (uint32_t)shadow_sampler_)};
@@ -4601,7 +4635,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
             }
             const uint32_t lin = (uint32_t)clamp_sampler_;
-            const uint32_t casc = shadow_frame_ ? Pool::handle(cascade_id_, (uint32_t)shadow_sampler_) : Pool::handle(neutral_id_[(int)Neutral::Depth1], 0);
+            const uint32_t casc = cascade_frame_ ? Pool::handle(cascade_id_, (uint32_t)shadow_sampler_) : Pool::handle(neutral_id_[(int)Neutral::Depth1], 0);
             const uint32_t white = Pool::handle(neutral_id_[(int)Neutral::White], lin), black1 = Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin);
             // (cWaterVolume: water obj+0x198 (the fog dispatch's c0+0x88), the merge target when pass_closest_surface ran (renderer.h))
             const uint32_t water = Pool::handle(water_frame_ ? water_id_[kWaterMerge] : neutral_id_[(int)Neutral::WaterVolume], lin);

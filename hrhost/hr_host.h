@@ -69,6 +69,15 @@ void hr_host_env_palette(const uint32_t* value_index, const float* values, uint3
                          const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words);
 /* The world's WorldParam the WorldMgr selects (wm_world_param_select 0x803edb40's name, each frame) */
 void hr_host_world_param(const char* name);
+/* The light probes' folder the bake streaming requests (f_80fd2c00's request path, Bake/Probe/Scene/<map>) */
+void hr_host_probe_folder(const char* path);
+/* The models' lighting inputs (hr::MirrorLighting): a shape user param (shape_user_param_write 0x800a8ae0's unit, index
+   and 4 words), a probe point (probe_points_set 0x82d03360's slot and point), a pre-actor instance record's bake words
+   (f_83b0dcd0: the param index and the two words), a streaming position (0 the bake grid's, 1 the probe streaming's) */
+void hr_host_shape_param(uint64_t unit, uint32_t index, const uint32_t* words);
+void hr_host_probe_point(uint32_t slot, const float* point);
+void hr_host_instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1);
+void hr_host_stream_position(uint32_t which, const float* p);
 /* A model's resource: a bfres model of a loaded file (res_model: its handle; the file's and the model's names), the bfres
    model a model is made from, and the unit's actor-info words as the game set them (flags, DisplayRadius, half diagonal) */
 void hr_host_resource_model(uint64_t res_model, const char *file_name, const char *model_name);

@@ -17,6 +17,12 @@ struct SunShadow {
     float tex_from_view[kCascades][16] = {};  // (T x view_proj x inverse(main view): c3 m7 / m25, view space -> shadow texture)
     float splits[4] = {};                     // (c3 m8 / m25 +0x110: view distance where cascade i ends, s1..s3; the 4th FLT_MAX)
     float range[kCascades][2] = {};           // (each cascade's [near, far] view distances, margins included)
+    // (whether the cascades are drawn: pass_sun_shadow 0x80668fc0 (0x8066900c..0x80669044) and sun_shadow_view_update
+    // 0x80731040 run them only when [mod+8] (the ModelScene's config) +0xa40 == 1, +0x4e0 == 1, +0x19f8 bit 0 clear and the
+    // view's bit in [mod+0x360] is set; without them the mask takes the DYNAMIC_DEPTH_SHADOW_TYPE 0 merge (variation 36).
+    // STOPGAP(depth-shadow-gate): the writers of those bytes are not traced; a sample's [shadow] dynamic_depth_shadow
+    // (the reference run's merge variation) decides, true without one)
+    bool cascades = true;
     // (the environment's shadow words (scene_env_procedural_update f_80494700): c6 0x410 the cascade blend margins, 0x420 the far fade {1/len,
     // start/len}, 0x428 the normal offset's distance scale, 0x700 {OffsetLightV, OffsetLight, PowNL, DepthNrmWeight}; STOPGAP(shadow-env-words):
     // the values both captures hold)

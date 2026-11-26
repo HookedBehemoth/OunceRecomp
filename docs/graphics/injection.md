@@ -1748,10 +1748,44 @@ the in-game draw.
 
 The sky's LUT is exact against the game's (`sky_lut` 0.00 %, mirror_draw_35). The light set is the env set's files
 (`read_light_set`) with these intensities. The env cube runs as the zoo builds it (mirror_draw_38). Not handed over
-yet: the baked light probes and the probe points of the models, the model bakes (bkres), the cloud scroll (W+0x2f0), the wind, the volume fog's run-time state (`STOPGAP(mirror-fog-state)`), the
+yet: the cloud scroll (W+0x2f0), the wind, the volume fog's run-time state (`STOPGAP(mirror-fog-state)`), the
 VolumeFogArea records and the height map (`STOPGAP(mirror-fog-areas)`). The getters and the hook run on the game thread, so
 the flag call at 0x75 does not take the mutex W+0x88 that the apply takes around it. That thread is also the only one
 that changes the palettes.
+
+### The models' lighting at the seam
+
+The baked light probes, each model's probe point and the model bakes come from these calls (C). hr streams the probe
+and bake files itself; the positions and the per-model words are the game's.
+
+| Input | Hook | What hr takes |
+|---|---|---|
+| The probe folder | `f_80fd2c00` entry, from `f_80845540` under `bake_scene_stream_update` 0x8083fba0 (at 0x80845bd4) | `[x1]`, the path `Bake/Probe/Scene/<map>`; hr loads the map's probes once per folder (`hr::Probes`) |
+| The probe streaming's position | 0x80840638 in `bake_scene_stream_update`, after MapQuery `[[g_84c9f3e0]]` vfunc +0x98, then +0x30(0) | x0 (x, y), x1 (z); NaN x is none. The probes load for it |
+| The bake grid's position | 0x8083fc9c, the same call in the grid mode | The bake files' reference (x, z) (`hr::Bake::Stream`); hr loads the files again when its 125-unit cell changes |
+| A shape user param | `shape_user_param_write` 0x800a8ae0 entry (unit, index, 16 bytes) | Index 6 is the probe slot {slot, 0, 0, 0} (`model_probe_point_update` 0x8050d9f0). Index n = `[[g_84ca75f0]+0x120]` is the bake words {0, c4 +0x84, c4 +0x88, 0} (`shape_bake_words_set` 0x83b0e050, `shape_bake_words_reset` 0x83b0dc10) |
+| A probe point | `probe_points_set` 0x82d03360 entry (manager, slot, point) | The slot's point (x, y, z), stamped each frame by `model_probe_point_update` at 0x8050e1d4 |
+| A pre-actor instance's bake words | `f_83b0dcd0` entry (I, words) | The two words `[x1]`, `[x1+4]` for the instance record I, written at index n of its buffer |
+
+The unit of `shape_user_param_write` is the ModelUnit the mirror keys its models by (the RTTI cast of
+`model_probe_point_update` returns the object itself). A frame's instance takes its unit's slot and the slot's point,
+and its unit's bake words; a pre-actor instance takes the words of its record. When any instance has a handed-over
+slot, the renderer uses those slots and points and gives the others none (`hr::Instance::probe_given`); otherwise it
+allocates its own (`STOPGAP(probe-slot-owner)`, the zoo).
+
+The bake's map is the probe folder's (`STOPGAP(bake-stream-base)`). Its WorldAabbMin / Max and IsEnableBakeTextureLOD
+come from the GameBancParam chain (`load_map`). The words select records by the game's slots, so hr's slot order
+(`STOPGAP(bake-load-order)`) must match the game's.
+
+**In Hyrule Field (mirror_draw_40, present 1500).** 812 units had shape params (3462 writes), 362 probe points (44545
+stamps) and 2246 instance records had bake words. Of 1128 drawn instances, 58 had a probe slot with its point, 57 had
+unit bake words and 1005 had instance bake words. Both positions were (−0.045, 150.609, 32.164). hr loaded 12 bake
+files; the game's words name slots 0 to 10 and 12, and none lies beyond hr's records.
+
+| Region (scene target, red) | Game | hr, mirror_draw_39 | hr, mirror_draw_40 |
+|---|---|---|---|
+| Link's body (x 900..1010, y 720..900) | 0.102 | 0.0935 | 0.0953 |
+| A shadowed pillar (x 0..150, y 300..900) | 0.0787 | 0.0292 | 0.0738 |
 
 ### Lights from game logic
 
@@ -2146,9 +2180,16 @@ The open ones are tracked, grouped into game runs, in [run-requests](run-request
 |---|---|
 | The frame buffer's format, size and texture | `debug.trace` at 0x80270470: `[[L+0x1b70]+0x10]+0x40` and +0x18 (16 words); drawlog of the last 3D draw and of `pass_final_blit`'s source |
 | That the blitter's source `[a0+0x20]` is E+0x40's colour | `debug.trace` at 0x80285b00: x0, `[x0+0x20]`, `[[x0+0x20]+0x48]:4`, `[[x0+0x20]+0x70]:4` |
-| Which `layer3d_frame_output` path runs | `debug.trace` at 0x8027abf8, 0x8027ac98 and 0x8027aed0 (hit counts, six frames) |
 | UI_2D's id | `debug.trace` after 0x83b722ec: `[x0+0x94]:4` |
 | Which picture the pause background and captures use | `debug.trace` at 0x8006f46c (`dta_alloc` of "pause texture"): x19 (the layer), `[x19+0x94]:4`, `[x22+0x48]`, while you open the pause menu; `debug.watch` on that layer's +0x884:2; at 0x80bd22b0 (x1) when you save |
+
+Results from `mirror_draw_40` (HF, presents 0 to 1759), which `layer3d_frame_output` path runs:
+
+- Path A (0x8027abf8) runs once per present from present 809, the first frame of the 3D layer, to the end of the run.
+  Three presents had two hits. Its caller is `layer_step_kind9` (lr 0x8027abcc, < 0x80270480), on the main thread
+  and the module workers.
+- Paths B and C did not run. 0x8027ac98 and 0x8027aed0 are branch targets, so the sites are at the next
+  instructions, 0x8027ac9c and 0x8027aed4, which those paths always reach.
 
 ## Retiring the engine's frame
 
@@ -3122,10 +3163,19 @@ Each row gives the sites to add to `games/oot/patches/diag_trace.c` or the switc
 | Who appends the job entries, and when they are final | `debug.watch=[[[[84ca9cc0]]+38]]+3c28:4` |
 | Which threads change the model chains outside stage C | `debug.watch=[[[[84ca9cc0]]+38]]+3288:4,[[[[84ca9cc0]]+38]]+3250:4`; the log names the thread |
 | Scenes and views in menus | `debug.guestlog=[[84ca9cc0]]+30:4,[[[[84ca9cc0]]+38]]+130:4` in the pause menu and the inventory |
-| When `job_gpu_sync` and `pass_pause_texture` run | `debug.trace` at 0x8007de00 and 0x8006ec60 with six frames |
 | The stage of the palette, wind and terrain writers | `debug.trace` at 0x803ec480 and 0x80a39c40; the log names the thread |
 
 | The reader's layout assumptions (the shape index equals the file's, the model name rule, the FSHP at `[SR+8]`) | run the observer's self-checks over the HF, Kokiri and Deku samples; they stop on the first wrong offset |
+
+Results from `mirror_draw_40` (HF, presents 0 to 1759), when `job_gpu_sync` and `pass_pause_texture` run:
+
+- `job_gpu_sync` 0x8007de00 runs three times per present from present 809 (942 of 948 presents), each time through
+  `f_8007dcb0` (lr 0x8007dd54). The three callers are `pass_scene_pipeline` +0xea8 and +0x18e8 (under
+  `pass_scene_pipeline_entry`) and `pass_vrs_bilateral` +0x328. It runs on the main thread and the module workers.
+- `pass_pause_texture` 0x8006ec60 runs four to eight times per present from present 0, before the 3D layer exists.
+  Every call comes from `layer_list_record_post` +0x674, which `job_scheduler` +0x19d0 calls, on the main thread and
+  every module worker. The site's 4096-entry log was full at present 998, so later frames are not logged. The pause
+  menu was not opened in this run.
 
 Results from `mirror_draw_36` (HF, presents 1500 to 1505):
 

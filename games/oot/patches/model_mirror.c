@@ -104,6 +104,11 @@ static struct {
     void (*env_palette)(const uint32_t *, const float *, uint32_t, const uint32_t *, const float *, uint32_t, uint32_t,
                         const float *, uint32_t);
     void (*world_param)(const char *);
+    void (*probe_folder)(const char *);
+    void (*shape_param)(uint64_t, uint32_t, const uint32_t *);
+    void (*probe_point)(uint32_t, const float *);
+    void (*instance_bake)(uint64_t, uint32_t, uint32_t, uint32_t);
+    void (*stream_position)(uint32_t, const float *);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -124,7 +129,8 @@ static void bind(void *arg) {
                      (void **)&hr.check_walk_end, (void **)&hr.terrain_scene, (void **)&hr.terrain_view,
                      (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload,
                      (void **)&hr.camera_bind, (void **)&hr.env_set, (void **)&hr.env_palette,
-                     (void **)&hr.world_param};
+                     (void **)&hr.world_param, (void **)&hr.probe_folder,
+                     (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.stream_position};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -137,7 +143,8 @@ static void bind(void *arg) {
                            "hr_host_check_walk_end", "hr_host_terrain_scene", "hr_host_terrain_view",
                            "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload",
                            "hr_host_camera_bind", "hr_host_env_set", "hr_host_env_palette",
-                           "hr_host_world_param"};
+                           "hr_host_world_param", "hr_host_probe_folder",
+                           "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_stream_position"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -846,6 +853,56 @@ PATCH_AT(0x803edb40, word(0xd503237f), before, none, mirror_world_param, x1) {
         if (!sread(p + k, &name[k], 1) || !name[k]) break;
     hr.world_param(name);
 }
+
+/* ---- the light probes' folder (docs/graphics/light-probes.md): bake_scene_stream_update's f_80845540 formats
+   "Bake/Probe/Scene/%s" and hands the request to f_80fd2c00 (0x80845bd4: x0 = [g_84ca0fa8], x1 = the request, its first
+   word the path), which copies it into the probe streaming object (+0x18, read by probe_meta_parse). The entry's x1 */
+PATCH_AT(0x80fd2c00, word(0xd503237f), before, none, mirror_probe_folder, x1) {
+    if (!level() || !hr.probe_folder || !x1) return;
+    char name[256] = {0};
+    const uint64_t p = rq(x1);
+    for (size_t k = 0; p && k + 1 < sizeof name; k++)
+        if (!sread(p + k, &name[k], 1) || !name[k]) break;
+    hr.probe_folder(name);
+    hos_log("model mirror: probe folder \"%s\" at present %lld", name, (long long)hos_present_count);
+}
+
+/* ---- the models' lighting inputs (docs/graphics/injection.md "The models' lighting at the seam") */
+/* (shape_user_param_write 0x800a8ae0(unit, index, words): the 16 bytes it writes into member 0xe + index of every shape
+   record of the unit; model_probe_point_update writes index 6 = {slot, 0, 0, 0}, bake_unit_words_update and
+   shape_bake_words_reset the bake index's words) */
+PATCH_AT(0x800a8ae0, word(0xd503237f), before, none, mirror_shape_param, x0, w1, x2) {
+    if (!level() || !hr.shape_param || !x0) return;
+    uint32_t w[4];
+    if (sread(x2, w, sizeof w)) hr.shape_param(x0, w1, w);
+}
+/* (probe_points_set 0x82d03360(manager, slot, point): the point (x, y, z) stamped for the slot this frame) */
+PATCH_AT(0x82d03360, word(0xd503237f), before, none, mirror_probe_point, w1, x2) {
+    if (!level() || !hr.probe_point) return;
+    float p[3];
+    if (sread(x2, p, sizeof p)) hr.probe_point(w1, p);
+}
+/* (f_83b0dcd0(I, words): a pre-actor instance record's bake words {0, [x1], [x1+4], 0} into its object buffer at member
+   0xe + n, n = [[g_84ca75f0]+0x120] (the function's own read)) */
+PATCH_AT(0x83b0dcd0, word(0xd503237f), before, none, mirror_instance_bake, x0, x1) {
+    if (!level() || !hr.instance_bake || !x0) return;
+    uint32_t w[2], n = 0;
+    const uint64_t B = rq(hos_img_addr(0x84ca75f0));
+    if (B) sread(B + 0x120, &n, 4);
+    if (sread(x1, w, sizeof w)) hr.instance_bake(x0, n, w[0], w[1]);
+}
+/* (bake_scene_stream_update: the player position each streaming takes, MapQuery [[g_84c9f3e0]] vfunc +0x98 then +0x30(0),
+   returned in x0 (x, y) and x1 (z); NaN x: none. 0x8083fc9c the bake grid's (grid mode), 0x80840638 the probe
+   streaming's (stored at [S+0x3f0]+0x20)) */
+static void stream_pos(uint32_t which, uint64_t x0, uint64_t x1) {
+    if (!level() || !hr.stream_position || (uint32_t)x0 == 0x7fc00000u) return;
+    float p[3];
+    uint32_t a = (uint32_t)x0, b = (uint32_t)(x0 >> 32), c = (uint32_t)x1;
+    memcpy(&p[0], &a, 4), memcpy(&p[1], &b, 4), memcpy(&p[2], &c, 4);
+    hr.stream_position(which, p);
+}
+PATCH_AT(0x8083fc9c, word(0x52aff808), before, none, mirror_bake_stream_pos, x0, x1) { stream_pos(0, x0, x1); }
+PATCH_AT(0x80840638, word(0x52aff808), before, none, mirror_probe_stream_pos, x0, x1) { stream_pos(1, x0, x1); }
 
 /* (the cross-check: the engine's main view takes them in f_8035a240 (job_calc_runner): view 0 from the layer L =
    [pipeline+0x5f0], x2 = [L+0x78]+8 the view matrix, x3 = [L+0x80] the projection) */

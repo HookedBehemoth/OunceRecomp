@@ -19,7 +19,7 @@ Conventions:
 
 | Run | Scene and moment | Requests |
 |---|---|---|
-| A | HF, steady frame at present 1500 | A1 to A24 (A14 done) |
+| A | HF, steady frame at present 1500 | A1 to A24 (A3, A13 and A14 done) |
 | B | Boot to HF: the scene load | B1 to B4 |
 | C | HF, Link swings his sword at grass | C1 to C3 |
 | D | A stage change: HF into a building, and HF to Kokiri | D1 to D3 |
@@ -34,7 +34,6 @@ Conventions:
 |---|---|---|---|
 | A1 | trace 0x80270470: `[[L+0x1b70]+0x10]+0x40` and +0x18 (16 words). `debug.guestlog=[[[[84ca6bc0]]+18]]+18:64`. Drawlog target of the last 3D draw and of `pass_final_blit`'s source | The frame buffer's format, size and texture, and whether its alpha is read | injection.md "Presenting hr's picture" (Run requests); reference "Runs and static work" |
 | A2 | trace 0x80285b00: x0, `[x0+0x20]`, `[[x0+0x20]+0x48]:4`, `[[x0+0x20]+0x70]:4` | That the blitter reads E+0x40's colour | injection.md "Presenting hr's picture" |
-| A3 | trace 0x8027abf8, 0x8027ac98 and 0x8027aed0 (hit counts) | Which `layer3d_frame_output` path runs | injection.md "Presenting hr's picture" |
 | A4 | trace after 0x83b722ec: `[x0+0x94]:4` | UI_2D's layer id | injection.md "Presenting hr's picture" |
 | A5 | trace `group_calc_job` 0x835afcb0, ModelUnit +0x70 (0x835b63a0) and +0x80, and `model_bone_world_matrix_get` 0x803a1360. Log the thread id and frame counter | Whether stage C setters run before or after the world pass, and that the bone readers run in stage A of the next frame | injection.md "Retiring the engine's frame" and "What hr must answer" 1 |
 | A6 | trace 0x80ba37a0 (`model_bounds_get`) and 0x835b5a00, with the lr chain | Callers of the bounds slot and of the material-visibility slot | injection.md "What hr must answer" 1; "Unknowns" |
@@ -44,7 +43,6 @@ Conventions:
 | A10 | trace 0x80652a80: `[x0+0x3480]q`, `[x0+0x3488]q` | The targets of the depth-analysis delegate (row 2) | injection.md reference "Runs and static work" |
 | A11 | trace 0x83572370, 0x806dc370 and 0x8353f4c0: x0, `[x0]q` | The owners of rows 12 and 13, and whether the debug pick request bit is ever set | injection.md reference "Row 12", "Rows 13 to 15" |
 | A12 | watch `[[[[84ca9cc0]]+38]]+3c28:4`; watch `+3288:4` and `+3250:4` of the same scene. The log names the thread | Who appends the job entries and when they are final; which threads change the model chains outside stage C | injection.md reference "Runs and static work" |
-| A13 | trace 0x8007de00 (`job_gpu_sync`) and 0x8006ec60 (`pass_pause_texture`) | When they run in the frame | injection.md reference "Runs and static work" |
 | A15 | trace 0x835b6280, 0x835b6300 and 0x835b63a0 (the pose setters). Watch g+0x241 of one animated group. Watch `[mu+0x168]` of one animated model | Who animates through the setters; who requests the stage C apply; who binds the material animation object | injection.md "Where a pose crosses the seam" (Run requests 4); "Unknowns" |
 | A16 | For Npc_Navi and Enemy_ReDead: `[SK+0x50]` and h`[SK+0x4a]`. Watch the differing bones' records after `f_802c8520` / `f_814f9460`; a hit in `model_unit_calculator_calc` or `f_80ba2270` settles it, otherwise log the PC | The third record writer for 5 of 22 bones | injection.md "Where a pose crosses the seam" |
 | A17 | For Peahat's mu: the list sizes at `[mu+0x168]`+0x10 / +0x18; break 0x814f50f4 with x8 inside its record set; b mu+0x2fd, mu+0x2d0..+0x2d8, `[mu+0x170]` / `[mu+0x178]`. The mirror logs these for `$peahat`; only the write-up is missing | Peahat's auto-play set and calculator delegate | injection.md "Results from `mirror_draw_16`" (Peahat) |
