@@ -1,92 +1,29 @@
-# Foliage: stopgap sources, the forest recipe and open questions
+# Foliage: stopgap sources and open questions
 
-The zoo runs the game's foliage pipeline for the placement kinds Moss, Turf, Stone, Undergrowth4, LowTree and
-Ornament. It loads the placement files, builds the unit blocks, the Res set ids, the Turf and Stone params, the height
-map words and most of UboCtx (`vegetation_ctx_update` 0x80587c80), runs the draw list, the mesh computes and the
-impostors, and issues the drawers' indirect draws. The code in `zoo/render/foliage.{h,cpp}` cites the game functions;
-`tools/dump/flnt.py` reads the placement files.
-
-This page keeps the forest (type 9) recipe, the sources behind the foliage STOPGAP tags, the other missing parts and
-open questions.
+The zoo runs the foliage pipeline for Moss, Turf, Stone, Undergrowth4, LowTree, Ornament and the forest: see
+`zoo/render/foliage.{h,cpp}` and `tools/dump/flnt.py`. This page keeps the sources behind the foliage STOPGAP tags,
+the other missing parts and open questions.
 
 Marks: C = read in the code, the stage IR or the bytes; I = inferred; U = unknown.
 
-## Recipe: the forest (type 9)
+## STOPGAP(forest-params): the forest's 0x5400 block
 
-The forest is the canopy layer of the Hyrule Field tree band (I: the Alb array's 192×384 portrait crowns). The zoo
-has no forest: `Foliage::kTypes` is 9 (types 0..8), so type 9 is not loaded, counted, listed or drawn. The far-forest
-meshlet Model (`bee3d34e53bf3e34` `model_meshlet_taskmesh_override`, CmnTex_Plant_HrlField_FarForest_A) is a separate
-model path, not this one.
+The forest draws (`foliage_forest_draw` 0x82c01af0, implemented in `zoo/render/foliage.cpp`) bind name 0xb = the
+0x5400 texture-param block `[[g_84e42540]+0x120]+0x4f8` (mesh u6, FS u8). The mesh stage indexes its 80-byte records
+by the forest type, (record word 1 >> 8) & 63 (c6 [type × 80] and [type × 80 + 8]; the second scales the per-instance
+random byte) (C, mesh IR).
 
-### Inputs
+Its writer is `vegetation_tex_param_block_pack` 0x80cb3c40 (mgr +0x4f8): member 0, 0x40 records of 0x50 from the list
+`[mgr+0xbd8]`; member 1, up to 0x80 records of 0x80 from `f_80cae3f0` (not read) (C for the shape, I for the source
+ResForestList). The zoo binds the block from the same map's capture, so the forest is not drawn without one. To close
+it, read the packer and the list's source, then build the block from the files.
 
-| Input | Source |
-|---|---|
-| Placement file | `Foliage/Placement/Scene/<folder>/<banc>.<banc>.Forest.flnt.zs`: a standard grid file (version 4; HyruleField_Child 2968 cells, 18,246 records of 12 bytes; kind params (0, 0, 1.587, 4.950, 4.201, 16.490)) (C, `tools/dump/flnt.py`) |
-| Scene switch | ResFoliageScene `IsEnableForest` (P+0x8a, C from `foliage_scene_param_fields_visit` 0x82c091f0); whether it gates the forest is not read (U) |
-| Header | the usual 0x40-byte block `{file GPU address}` |
-| Draw list | `gDrawLists[9]`, 0x4040 bytes (obj338+0xf70) |
-| 0x5400 texture-param block | `[[g_84e42540]+0x120]+0x4f8`, 80-byte records per forest type; writer `vegetation_tex_param_block_pack` 0x80cb3c40 (not read) |
-| Material | the forest file's `gsys_shape` / `gsys_material` (captured 0x1477e0100 / 0x1477e0600); I: the `Model/Foliage.Foliage<Kind>.bfres` carrier's material, as for the other kinds |
-| Textures | `Foliage_Forest_Alb` (192×384×10 array, NVN 0x48), `_Nrm` (0x4b), `_Rgh` (0x49) from `ResTexArray/Forest` |
-| Probes | ProbeReference (s2 of the task stage) and the ambient record |
+### Other open forest work
 
-### Steps
-
-1. **Load and count.** Upload the file as is and write its header. Set `UboBindless.gUnitGridPlacements[5]` (+0xd0)
-   to the header and `gDrawLists[9]` (+0x170) to the forest's list. Set `cSubgroupsPerType[9]` to ceil(cells / 32)
-   (HF child: 93; prefix sum UboCtx +0x660.. = 0, 0, 0x86, 0x124, 0x1e5, 0x1f9, 0x30e, 0x3b0, 0x432, 0x48f) (C,
-   capture). The game counts every placement file the scene has. Types 5 (Undergrowth8, 612 cells → 20) and 9 must be
-   counted even when not drawn.
-2. **Cull.** `foliage_draw_list_unified` (dispatch 1) culls the forest cells into list 9 with the other types. There
-   is no forest-specific compute (C).
-3. **Draw.** `foliage_forest_draw` 0x82c01af0 (vtable slot 0x84b41ef0):
-   1. Return unless `[[g_84e42540]+0x31]` bit 3 is set, `+0x142` bit 0 is clear, `+0x2b1` bit 3 is clear and the
-      type-9 file flag `[obj338+0xe70]` == 1.
-   2. Return in passes 1 (zonly) and 8 (depthshadow) (0x82c01b6c..): no cascade shadow, no zonly draw.
-   3. Bind name 9 = UboCtx copy 0; 0xb = the 0x5400 block; 4 = obj338+0x1b0 (`mesh_bind_name4`); 5 = obj338+0xea0
-      (`mesh_bind_name5`); 7 = obj338+0xf70 (the list).
-   4. `DrawMeshTasksIndirect` on record 0 of the list at `x22+0xf90` (stride 0x90, args `[rec+0x80]` + aligned
-      offset; 0x82c01cac..0x82c01d14).
-
-   The programs: prepass `8150e8e2866d4df9` (task `d91e4f46becaba90`, mesh `9d026703ad5da78c`, FS `c5f8c2c8c0969b9f`)
-   and colour (the gated material pass) `30dcbaf546843b46` (mesh `b86297c24c8d8c7a`, FS `aee23868f3be9186`); bfsha
-   `Foliage__forest`, programs 0..3 share task sha1 48fcc0eeca8536ad.
-
-### Bindings (C, blockdump)
-
-| Stage | Blocks | Storage | Textures |
-|---|---|---|---|
-| Task `d91e4f46becaba90` | u3 `gsys_context`, u4 UboCtx | s0 the forest header, s1 the list, s2 ProbeReference | |
-| Colour mesh `b86297c24c8d8c7a` | u3 context, u4 `gsys_environment`, u5 UboCtx, u6 the 0x5400 block | s0 the ambient record (exposure object +0xc0), s1 ProbeReference, s2 the forest header, s3 FoliageSsboGather (unread) | |
-| Colour FS `aee23868f3be9186` | u4 / u5 the forest file's `gsys_shape` / `gsys_material`, u6 env, u7 a 0xf0 block, u8 the 0x5400 block | s0 0x124e70000 (0x980000 bytes), s1 0x126588040 (not identified) | `Foliage_Forest_*`, then the scene's shadow / AO textures |
-
-bfsha options (program 0, `gsys_assign_material`): albedo texture 0, normal map texture 1, roughness texture 2, alpha
-from albedo .a with alpha test (func 6), SSS and transmission on, backface normal modify, fog on,
-`o_enable_probe_fetch_vertex 1`.
-
-### Instance decode (C, mesh IR %100..%555)
-
-- Position = cell corner + record bytes × 0.125, with cell corner = (key − 127) × 32 (bytes 0 / 8 / 16 of the cell
-  word × 32 − 4064). Record word 0 bytes 0..2 are the offsets.
-- Record word 0 byte 3 = b, a direction index on a spherical Fibonacci set: u = 1 − (2b + 1) / 256 (%301), angle
-  b × 3.883221 rad (%310, %391, %400), the polar term a polynomial in u (%358).
-- (record word 1 >> 8) & 63 = the forest type: indexes the 0x5400 block's 80-byte records (c6 [type × 80] and
-  [type × 80 + 8]).
-- A hash of the position gives a per-instance random byte (%374), scaled by record +8 .y.
-- UboCtx +0x40..+0x48 (the eye) gives the view vector.
-
-### Lighting (C, mesh IR %4435..%5695)
-
-Per vertex: the sky SH from the ambient record (+0x30 / +0x40 / +0x50 / +0x60) × env +0x224 × 0.2820948, plus env
-+0x220 × env +0x50..+0x58, times the probe SH of 8 probes fetched through ProbeReference, blended by normalised
-weights (%4700 = 1 / Σw). This is Moss's probe ambient. Without the probe term the forest is lit by the unoccluded sky
-(I). The fragment adds the sun and shadows as a Foliage material.
-
-### Not read
-
-The colour fragment's IR; the task stage's LOD and cull rules beyond the frustum planes (UboCtx +0x4c0..); the 0x5400
-block's forest records; how many vertices an instance emits.
+- The colour fragment's IR (`aee23868f3be9186`).
+- The task stage's LOD and cull rules beyond the frustum planes (UboCtx +0x4c0..).
+- How many vertices an instance emits.
+- Whether ResFoliageScene `IsEnableForest` (P+0x8a) gates the forest (U).
 
 ## STOPGAP(foliage-ctx): UboCtx words not derived
 

@@ -1,20 +1,12 @@
 # Water: stopgap sources, the surface simulation recipe and open questions
 
-The zoo reproduces the water-volume path:
+The zoo reproduces the water-volume routing, `pass_closest_surface` and the slot-9 binder: see
+`zoo/render/model.cpp` and `zoo/render/renderer.cpp`. This page keeps the sources behind the water STOPGAP tags, the
+surface simulation the zoo does not run, and open questions.
 
-- the model routing: shapes with `o_water_volume` / `o_water_volume_surface` leave the model passes
-  (`model_instance_setup` 0x805134c0, `model_shape_pass_bits_build` 0x8051f560; `zoo/render/model.{h,cpp}`);
-- the water-volume object at scene +0xc60 (`texdata_water_volume_dummy` 0x80c5f1e0 is its constructor) and its gate,
-  `[obj+0x290]` bit 0, which `water_volume_enable_set` 0x80ea2840 sets unconditionally (C);
-- the water-volume pass `pass_closest_surface` 0x80299510 (frame-passes.md M21): the four sub-passes at 480×270 with
-  the `water_volume` program, the 0x70-byte per-volume blocks and the 0x600-byte storage (`zoo/render/renderer.cpp`);
-- the binder: system slot 9 (`gsys_gbuffer_albedo`) is the merge target when the pass ran, else
-  `WaterVolumeDataDummy` (texture-fallback.md);
-- the water surface's other system slots: the fog's volumes (L6-L8), the sky LUT (L17) and the linear depth (L20).
-
-On the HF capture's 40449 covered texels the zoo's merge matches the game's within 1.6e-4 (D). The code cites the game
-functions. This page keeps the sources behind the water STOPGAP tags, the surface simulation the zoo does not run, and
-open questions.
+Not yet cited in the code (C): the water-volume object at scene +0xc60 is made by `texdata_water_volume_dummy`
+0x80c5f1e0, and the pass's gate `[obj+0x290]` bit 0 is set unconditionally by `water_volume_enable_set` 0x80ea2840
+(0x80ea2928).
 
 Marks: C = read in the game's code; D = seen in a capture's drawlog, blockdump or texdump; I = inferred; U = unknown.
 Captures: `work/oot/runs/sample_hyrulefield_child`.
