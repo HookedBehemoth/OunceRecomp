@@ -110,6 +110,18 @@ HR_HOST_EXPORT void hr_host_instance(uint64_t model, uint64_t record, const floa
 }
 HR_HOST_EXPORT void hr_host_instances_commit(uint64_t model) { g_mirror.instances_commit(model); }
 
+HR_HOST_EXPORT void hr_host_camera_view(uint64_t camera, uint64_t view_object, const float rows[12], const float eye[3],
+                                        const float at[3], const float up[3]) {
+    g_mirror.camera_view(camera, view_object, rows, eye, at, up);
+}
+HR_HOST_EXPORT void hr_host_camera_projection(uint64_t camera, uint64_t projection_object, float near_, float far_, float fovy,
+                                              float aspect, const float offset[2]) {
+    g_mirror.camera_projection(camera, projection_object, near_, far_, fovy, aspect, offset);
+}
+HR_HOST_EXPORT void hr_host_check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]) {
+    g_mirror.check_camera(view_object, rows, projection_object, params);
+}
+
 HR_HOST_EXPORT void hr_host_frame_begin(int64_t frame) { g_mirror.frame_begin(frame); }
 HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
     hr::MirrorGroupState g;

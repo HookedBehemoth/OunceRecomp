@@ -46,6 +46,15 @@ void hr_host_model_call(uint64_t model, uint32_t slot, uint32_t a, uint32_t b, u
    scale and flags, bit 0 drawn), then commit: the set replaces the model's last one */
 void hr_host_instance(uint64_t model, uint64_t record, const float rows[12], const float scale[3], uint32_t flags);
 void hr_host_instances_commit(uint64_t model);
+/* The camera as game logic hands it over: its view (rows, from eye, at, up) and its projection's parameters. camera: the
+   game's camera object; view_object, projection_object: its two framework objects, which the engine's views take */
+void hr_host_camera_view(uint64_t camera, uint64_t view_object, const float rows[12], const float eye[3], const float at[3],
+                         const float up[3]);
+void hr_host_camera_projection(uint64_t camera, uint64_t projection_object, float near_, float far_, float fovy, float aspect,
+                               const float offset[2]);
+/* Cross-check: the engine's main view took view_object's matrix and projection_object's parameters (near, far, fovy,
+   aspect, offset x, y) */
+void hr_host_check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]);
 /* The cross-check at the fence: the engine's fields, which must equal the calls' state. Begin, then any of these */
 void hr_host_check_begin(void);
 void hr_host_check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]);

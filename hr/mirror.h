@@ -111,6 +111,17 @@ struct MirrorCallState {
     uint64_t instance_sets = 0;                              // (sets handed over)
 };
 
+/// A camera as game logic hands it over (docs/graphics/injection.md "The camera handover"): the view it computed from
+/// its eye, target and up, and its projection's parameters. hr builds its own projection matrix from these
+struct MirrorCamera {
+    uint64_t view_object = 0, projection_object = 0;   // (the host's handles of the camera's two framework objects)
+    bool has_view = false, has_projection = false;
+    float view[12] = {};                       // (world to view, 3x4 rows)
+    float eye[3] = {}, at[3] = {}, up[3] = {};
+    float near_ = 0, far_ = 0, fovy = 0, aspect = 0, offset[2] = {};
+    uint64_t view_updates = 0, projection_updates = 0;
+};
+
 class Mirror {
 public:
     // ---- calls (any thread; game logic calls the setters concurrently from its executors)
@@ -119,6 +130,12 @@ public:
     /// set replaces the last one; between handovers it stays as it was
     void instance(uint64_t model, uint64_t record, const float rows[12], const float scale[3], uint16_t flags);
     void instances_commit(uint64_t model);
+    /// The camera (camera: the host's handle of the game's camera; view_object its view's framework object)
+    void camera_view(uint64_t camera, uint64_t view_object, const float rows[12], const float eye[3], const float at[3], const float up[3]);
+    void camera_projection(uint64_t camera, uint64_t projection_object, float near_, float far_, float fovy, float aspect,
+                           const float offset[2]);
+    /// The camera whose view object the engine's main view took last (check_camera); false: none yet
+    bool main_camera(MirrorCamera& out) const;
 
     // ---- the cross-check at the frame fence: the engine's fields against the calls' state (mirror-from-calls must
     // equal them). Each returns nothing; the counts and the first differences go to the dump.
@@ -126,6 +143,9 @@ public:
     void check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]);
     void check_visibility(uint64_t model, const uint32_t* bone_bits, uint32_t nbone_words, const uint32_t* shape_bits,
                           uint32_t nshape_words);
+    /// The engine's main view taking a camera: its view object's matrix and its projection object's parameters
+    /// (near, far, fovy, aspect, offset x, y), which must equal the last handover. Any time, any thread
+    void check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]);
 
     // ---- lifetime (any thread)
     void model_created(uint64_t model);                        // (a model was initialised from a resource)
@@ -183,6 +203,12 @@ private:
     void check_note(std::string s);
 
     mutable std::mutex lock_;
+    std::map<uint64_t, MirrorCamera> cameras_;
+    uint64_t main_view_object_ = 0;
+    struct CameraCheck {   // (cumulative: the engine takes the camera every frame)
+        uint64_t same = 0, differ = 0, unknown = 0;
+        std::string first;
+    } camera_check_;
     std::map<uint64_t, Model> models_;
     std::map<uint64_t, Group> groups_;
     Counts counts_;

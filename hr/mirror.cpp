@@ -108,6 +108,52 @@ void Mirror::instances_commit(uint64_t model) {
     m.instance_sets++;
 }
 
+void Mirror::camera_view(uint64_t camera, uint64_t view_object, const float rows[12], const float eye[3], const float at[3],
+                         const float up[3]) {
+    std::lock_guard<std::mutex> l(lock_);
+    MirrorCamera& c = cameras_[camera];
+    c.view_object = view_object, c.has_view = true, c.view_updates++;
+    std::copy(rows, rows + 12, c.view);
+    std::copy(eye, eye + 3, c.eye), std::copy(at, at + 3, c.at), std::copy(up, up + 3, c.up);
+}
+
+void Mirror::camera_projection(uint64_t camera, uint64_t projection_object, float near_, float far_, float fovy, float aspect,
+                               const float offset[2]) {
+    std::lock_guard<std::mutex> l(lock_);
+    MirrorCamera& c = cameras_[camera];
+    c.projection_object = projection_object, c.has_projection = true, c.projection_updates++;
+    c.near_ = near_, c.far_ = far_, c.fovy = fovy, c.aspect = aspect, c.offset[0] = offset[0], c.offset[1] = offset[1];
+}
+
+bool Mirror::main_camera(MirrorCamera& out) const {
+    std::lock_guard<std::mutex> l(lock_);
+    for (const auto& [id, c] : cameras_)
+        if (main_view_object_ && c.view_object == main_view_object_) return out = c, true;
+    return false;
+}
+
+void Mirror::check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]) {
+    std::lock_guard<std::mutex> l(lock_);
+    main_view_object_ = view_object;
+    const MirrorCamera* c = nullptr;
+    for (const auto& [id, k] : cameras_)
+        if (k.view_object == view_object) c = &k;
+    if (!c || !c->has_view || !c->has_projection || c->projection_object != projection_object) {
+        camera_check_.unknown++;
+        return;
+    }
+    const float mine[6] = {c->near_, c->far_, c->fovy, c->aspect, c->offset[0], c->offset[1]};
+    const bool ok = same(c->view, rows, 12) && same(mine, params, 6);
+    (ok ? camera_check_.same : camera_check_.differ)++;
+    if (!ok && camera_check_.first.empty()) {
+        char s[320];
+        std::snprintf(s, sizeof s, "camera: handed t %g %g %g near %g far %g fovy %g aspect %g; engine took t %g %g %g near %g far %g fovy %g aspect %g",
+                      c->view[3], c->view[7], c->view[11], c->near_, c->far_, c->fovy, c->aspect, rows[3], rows[7], rows[11], params[0],
+                      params[1], params[2], params[3]);
+        camera_check_.first = s;
+    }
+}
+
 void Mirror::check_note(std::string s) {
     if (check_.first.size() < 40) check_.first.push_back(std::move(s));
 }
@@ -401,6 +447,20 @@ void Mirror::dump(void (*line)(const char*)) const {
                   (unsigned long long)check_.inst_live, (unsigned long long)check_.inst_live_found, (unsigned long long)check_.bones_same, (unsigned long long)check_.bones_differ,
                   (unsigned long long)check_.bones_no_call, (unsigned long long)check_.bones_reset, (unsigned long long)check_.vis_same,
                   (unsigned long long)check_.vis_differ);
+    line(s);
+    for (const auto& [id, c] : cameras_) {
+        std::snprintf(s, sizeof s,
+                      "mirror: camera %#llx%s: view object %#llx (%llu updates) eye %g %g %g at %g %g %g up %g %g %g view t %g %g %g; projection "
+                      "object %#llx (%llu updates) near %g far %g fovy %g aspect %g offset %g %g",
+                      (unsigned long long)id, c.view_object && c.view_object == main_view_object_ ? " (the main view's)" : "",
+                      (unsigned long long)c.view_object, (unsigned long long)c.view_updates, c.eye[0], c.eye[1], c.eye[2], c.at[0], c.at[1],
+                      c.at[2], c.up[0], c.up[1], c.up[2], c.view[3], c.view[7], c.view[11], (unsigned long long)c.projection_object,
+                      (unsigned long long)c.projection_updates, c.near_, c.far_, c.fovy, c.aspect, c.offset[0], c.offset[1]);
+        line(s);
+    }
+    std::snprintf(s, sizeof s, "mirror: camera cross-check (each time the engine's main view took its camera): %llu same, %llu differ, %llu unknown%s%s",
+                  (unsigned long long)camera_check_.same, (unsigned long long)camera_check_.differ, (unsigned long long)camera_check_.unknown,
+                  camera_check_.first.empty() ? "" : "; first: ", camera_check_.first.c_str());
     line(s);
     for (const std::string& d : check_.first) {
         std::snprintf(s, sizeof s, "mirror:   differs: %s", d.c_str());

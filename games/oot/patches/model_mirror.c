@@ -75,6 +75,9 @@ static struct {
     void (*check_visibility)(uint64_t, const uint32_t *, uint32_t, const uint32_t *, uint32_t);
     void (*instance)(uint64_t, uint64_t, const float *, const float *, uint32_t);
     void (*instances_commit)(uint64_t);
+    void (*camera_view)(uint64_t, uint64_t, const float *, const float *, const float *, const float *);
+    void (*camera_projection)(uint64_t, uint64_t, float, float, float, float, const float *);
+    void (*check_camera)(uint64_t, const float *, uint64_t, const float *);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -86,11 +89,13 @@ static void bind(void *arg) {
     void **want[] = {(void **)&hr.log_to, (void **)&hr.created, (void **)&hr.destroyed, (void **)&hr.grouped, (void **)&hr.shown,
                      (void **)&hr.group_destroyed, (void **)&hr.shown_groups, (void **)&hr.frame_begin, (void **)&hr.group_state,
                      (void **)&hr.frame_end, (void **)&hr.call, (void **)&hr.check_begin, (void **)&hr.check_bone,
-                     (void **)&hr.check_visibility, (void **)&hr.instance, (void **)&hr.instances_commit};
+                     (void **)&hr.check_visibility, (void **)&hr.instance, (void **)&hr.instances_commit,
+                     (void **)&hr.camera_view, (void **)&hr.camera_projection, (void **)&hr.check_camera};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
-                           "hr_host_check_bone", "hr_host_check_visibility", "hr_host_instance", "hr_host_instances_commit"};
+                           "hr_host_check_bone", "hr_host_check_visibility", "hr_host_instance", "hr_host_instances_commit",
+                           "hr_host_camera_view", "hr_host_camera_projection", "hr_host_check_camera"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -399,6 +404,40 @@ PATCH_AT(0x83b0bcd8, word(0xb4000174), before, none, mirror_preactor_instance, x
 }
 PATCH_AT(0x83b0c138, word(0x974b4086), before, none, mirror_preactor_instances_done, x1) {
     if (level() && hr.instances_commit) hr.instances_commit(x1);
+}
+
+/* ---- the camera game logic hands over (camera_view_loop 0x804e48c0, the game's camera C = x19, docs/graphics/injection.md
+   "The camera handover"). The view: it writes its eye, target and up into the framework camera V = [[C+0x18]+8] (x20:
+   doubles +0x60..+0x88, floats +0x38, +0x44, +0x50, 0x804e4e58..0x804e4ed0) and computes V's view matrix (+8, 3x4
+   rows) inline or through V's vfunc +0x20; both join at 0x804e5068, and 0x804e506c is the next instruction. The
+   projection: under the camera mutex it copies C's near +0x134, far +0x138, fovy +0x13c, aspect +0x140 and offset
+   +0x144 into the framework projection P = [[C+0x18]+0x10] (x20: +0x98, +0x9c, +0xa0 with sin, cos, tan +0xa4..+0xac,
+   +0xb0, +0xb4), 0x804e52e4..0x804e5348; 0x804e534c unlocks. */
+PATCH_AT(0x804e506c, word(0xb4005868), before, none, mirror_camera_view, x19, x20) {
+    if (!level() || !hr.camera_view) return;
+    uint8_t V[0x5c];
+    if (!sread(x20, V, sizeof V)) return;
+    float rows[12], eye[3], at[3], up[3];
+    memcpy(rows, V + 8, sizeof rows);
+    memcpy(eye, V + 0x38, sizeof eye);
+    memcpy(at, V + 0x44, sizeof at);
+    memcpy(up, V + 0x50, sizeof up);
+    hr.camera_view(x19, x20, rows, eye, at, up);
+}
+PATCH_AT(0x804e534c, word(0x94ddf449), before, none, mirror_camera_projection, x19, x20) {
+    if (!level() || !hr.camera_projection) return;
+    float p[9];
+    if (!sread(x20 + 0x98, p, sizeof p)) return;
+    hr.camera_projection(x19, x20, p[0], p[1], p[2], p[6], p + 7);
+}
+/* (the cross-check: the engine's main view takes them in f_8035a240 (job_calc_runner): view 0 from the layer L =
+   [pipeline+0x5f0], x2 = [L+0x78]+8 the view matrix, x3 = [L+0x80] the projection) */
+PATCH_AT(0x8035a2d4, word(0x9400004f), before, none, mirror_camera_taken, x2, x3) {
+    if (!level() || !hr.check_camera || !x3) return;
+    float rows[12], p[9], q[6];
+    if (!sread(x2, rows, sizeof rows) || !sread(x3 + 0x98, p, sizeof p)) return;
+    q[0] = p[0], q[1] = p[1], q[2] = p[2], q[3] = p[6], q[4] = p[7], q[5] = p[8];
+    hr.check_camera(x2 - 8, rows, x3, q);
 }
 
 /* ---- the snapshot */
