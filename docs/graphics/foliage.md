@@ -275,9 +275,49 @@ T+4 = 0.0625, T+8 = 16/3, T+0xc = 0.25, T+0x10 = 0.125, T+0x14 = 0.0625 and b T+
 | `Land_LakeHrl_Tree_B_02` | 3 | 30.7595 | 1 | 0.0336028 | 0.25 | 0.125 | 0 | 16 |
 | `Land_Kokiri_OuterTree_A_01` | 9 | 29.0497 | 1 | 0.035651 | 0.25 | 0.125 | 0.0625 | 16 |
 
-(6 significant digits: the walk prints `%g`.) The run-time writer of T+0 / T+4 / T+8 is not known. **n** is the
-shapes' LOD mesh count (3 for the trees, 9 for `Land_Kokiri_OuterTree_A_01`, C from the bfres; every shape of each
-model has the same count).
+(6 significant digits: the walk prints `%g`.) **n** is the shapes' LOD mesh count (3 for the trees, 9 for
+`Land_Kokiri_OuterTree_A_01`, C from the bfres; every shape of each model has the same count).
+
+**The writer of T+0 / T+4 / T+8** is `f_80516d50`(M, U) (C). It runs at the end of `model_instance_setup` (0x8051505c)
+and in `model_probe_point_update` for each unit after that function writes Q+0x40 / +0x44 (0x8050e008, 0x8050e4e8).
+M is the model manager `[[g_84c9e740]+0x1e0]`, built by `f_80eed9f0` in `gfx_system_init` (0x831de5e8; vtable
+0x84bab4b8, 0x2c0 bytes). Q = `[[U+0x78]+0x18]`.
+
+1. Run only when (Q+0x88 & 0x20000001) == 1. Otherwise T keeps `f_80516f10`'s values.
+2. Read the inputs:
+   - r = Q+0x24, half the diagonal of the ActorInfo row's `ModelAabbMax` − `ModelAabbMin`;
+   - R = Q+0x20, the row's `DisplayRadius`, or −1 when the actor record has no row.
+   `model_unit_actor_info_flags` 0x80511c10..0x80511c58 writes both from the row at `[[U+0x78]+8]+0xc8`. The row
+   parser `f_805cb760` stores `DisplayRadius` at +0xa8, `ModelAabbMax` at +0xbc and `ModelAabbMin` at +0xc8. Q+0x24 is
+   left unwritten when the diagonal is 0.
+3. When Q+0x88 bit 5 is clear (0x80516d8c..0x80516e1c), set k = b`[U+0x17]` − (Q+0x88 bit 22), then:
+
+   | k | a | b |
+   |---|---|---|
+   | < 3 | 1 | M+0x17c |
+   | 3 | M+0x180 | M+0x17c |
+   | > 3 | M+0x180 · 0.3 | M+0x17c · 0.5. When M+0x184 == 1: · 0.2 if Q+0x94 == 1, · 0.35 if Q+0x94 == 2 |
+
+   D = max(a · (r² · M+0x174 + M+0x16c · min(R, M+0x168)), r + b).
+4. When Q+0x88 bit 5 is set (0x80516ecc..0x80516ef8): s = r + M+0x168, t = min(R, M+0x178), and
+   D = s + M+0x170 · (t − s), or t · M+0x170 when t − s < 0.
+5. Write Q+0x34 = D. In every view, write T+0 = D, T+4 = 1 and T+8 = 1 / (D − 1), or 1 when D == 1
+   (0x80516e20..0x80516e94). Vfunc +0x2c8 of the model (`f_8366c900`) recomputes T+8 = 1 / (T+0 − T+4) per view.
+
+The constructor's M values are M+0x168 = 500, +0x16c = 0.1, +0x170 = 0.1, +0x174 = 0.02, +0x178 = 2000,
++0x17c = 20, +0x180 = 0.6 and b+0x184 = 0 (`f_80eed9f0` 0x80eedb50..0x80eedb88; C). The only other writer found is
+`f_832dafd0`, which sets b+0x184 from a bool. No float store to M+0x168..+0x180 was found elsewhere, so these values
+hold (I). The batch19 values confirm them: with the ActorInfo rows (`ActorInfo.Product.111`), the rule reproduces
+all three models' T+0 and T+8 to the printed digits.
+
+| Model | r | R | k | Term a·(…) | r + b | D |
+|---|---|---|---|---|---|---|
+| `Land_HrlField_Tree_A_01` | 11.4285 | 400 | 3 | 25.57 | **31.4285** | 31.4285 |
+| `Land_LakeHrl_Tree_B_02` | 7.95537 | 600 | 3 | **30.7595** | 27.955 | 30.7595 |
+| `Land_Kokiri_OuterTree_A_01` | 19.0497 | 800 | 9 | 10.31 | **29.0497** | 29.0497 |
+
+So T comes from files alone: the ActorInfo row of the model's actor, the bfres LOD count, and the unit flags. It does
+not depend on the camera or on Q+0x40 / +0x44.
 
 **The walked words.** For all three models, the owner `[model+0x88]` is one object with vtable `0x84babc00`, and the
 job node's h+0xe is 0. The owner read as S: w+0xe20 = 0x458806 (bit 22 set), w+0xe30 = 0, b+0xe36 = 0,
@@ -292,9 +332,14 @@ LOD 1 up to x = 0.7 (d = 52.7 m), LOD 2 beyond. The capture's 20 + 14 trees at 2
 `disable_deviation` broadleaf trees at 115 and 179 m. The Kokiri outer tree (kind 0, Q+0x48 ≥ 0, S+0xe20 bit 22)
 takes the screen-size rule instead.
 
-Open: the run-time writer of T; whether vtable `0x84babc00`'s entries 0 and 1 are `0x831f48b0` / `0x831f4d80` (the
-inline rule's test; the walk logs them as host pointers); the mesh for LOD n (step 4.3); the S+0xe36 / +0xe30
-bits' writers; the minimum LOD P+0x28 and P+0x24.
+**The owner's vtable.** In the image, `0x84babc00` holds `0x831f48b0` at +0 and `0x831f4d80` at +8. The GOT slots
+`g_84caa3e0` / `g_84caa3e8`, which the test compares against at 0x836b83f4..0x836b8418, hold the same two addresses
+(C, from the image). So the owner takes the inline rule (step 4), provided the build relocates the vtable and the GOT
+alike (I).
+
+Open: the mesh for LOD n (step 4.3); the S+0xe36 / +0xe30 bits' writers; the minimum LOD P+0x28 and P+0x24; the
+writer and meaning of Q+0x88 bits 5 and 29 and Q+0x94 (none are set for the three models: bit 0 set, bits 5 and 29
+clear).
 
 **Ownership.** Ours (LOD choice, `docs/graphics/responsibility.md`). The owner object's words, when the owner path is
 the one taken, are scene state to capture.
