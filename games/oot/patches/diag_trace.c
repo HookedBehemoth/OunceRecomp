@@ -203,6 +203,63 @@ static void walk_name(uint64_t p, char *out, size_t n) {
     }
     snprintf(out, n, "?");
 }
+/* (the original guest address of a host pointer into the relocated static image) */
+static uint64_t guest_of(uint64_t v) {
+    const uint64_t lo = hos_img_addr(hos_image_base), hi = hos_img_addr(hos_image_end);
+    return v != ~0ull && v >= lo && v < hi ? v - lo + hos_image_base : v;   /* (else as is: a guest or heap address) */
+}
+/* (the model's shape items and their cull bounds (shadows.md "Recipe: the per-cascade CPU cull"), once per model:
+   item = [[model+0x158] + 8 x h[[model+0x30] + 2k]] for k < h[model+0x24] (0x800a033c..0x800a0360); per item h+0x18, h+0x1a, [item]'s vfuncs +0x30 / +0x38 / +0x40, byte [[item+0x68]+8]+0x5b; the entry
+   [model+0x100] + h18 x 0x70: S = [entry], rec [entry+0x38] (+0, +4, +8, +0x10), the part boxes [entry+0x40], n =
+   h[[S+0x18]+0x34], S's local sphere S+0x40, h[S+0x54]; the model's matrix buffer [[model+0xf8]+0x20] and its first
+   two matrices' translations (+0x30)) */
+static void walk_items(uint64_t m, const char *name) {
+    static uint64_t seen[4096];
+    static int nseen, lines;
+    for (int i = 0; i < nseen; i++)
+        if (seen[i] == m) return;
+    if (nseen < 4096) seen[nseen++] = m;
+    if (lines > 40000) return;
+    const uint64_t f8 = rd(m + 0xf8, 8), mb = f8 == ~0ull ? ~0ull : rd(f8 + 0x20, 8);
+    const uint64_t ni = rd(m + 0x24, 2) & 0xffff, base = rd(m + 0x158, 8), h12 = rd(m + 0x12, 2) & 0xffff;
+    hos_log("modelwalk: items model %#llx %s: h12 %#llx [m+0x60]%s count %llu base %#llx; mb %#llx t0 %g %g %g t1 %g %g %g",
+            (unsigned long long)m, name, (unsigned long long)h12, rd(m + 0x60, 8) == m + 0x68 ? " = m+0x68" : " own",
+            (unsigned long long)ni, (unsigned long long)base, (unsigned long long)mb, mb == ~0ull ? 0.f : rf(mb + 0x30),
+            mb == ~0ull ? 0.f : rf(mb + 0x34), mb == ~0ull ? 0.f : rf(mb + 0x38), mb == ~0ull ? 0.f : rf(mb + 0x70),
+            mb == ~0ull ? 0.f : rf(mb + 0x74), mb == ~0ull ? 0.f : rf(mb + 0x78));
+    lines++;
+    const uint64_t shapes = rd(m + 0x100, 8);
+    for (uint64_t k = 0; k < ni && k < 64 && base != ~0ull; k++, lines++) {
+        const uint64_t ia = rd(m + 0x30, 8), idx = ia == ~0ull ? ~0ull : rd(ia + 2 * k, 2) & 0xffff;
+        const uint64_t item = idx == ~0ull ? ~0ull : rd(base + 8 * idx, 8);
+        if (item == ~0ull || !item) continue;
+        const uint64_t vt = rd(item, 8), h18 = rd(item + 0x18, 2) & 0xffff, h1a = rd(item + 0x1a, 2) & 0xffff;
+        const uint64_t i68 = rd(item + 0x68, 8), i68_8 = i68 == ~0ull ? ~0ull : rd(i68 + 8, 8);
+        uint8_t b5b = 0xff;
+        if (i68_8 != ~0ull) sread(i68_8 + 0x5b, &b5b, 1);
+        const uint64_t entry = shapes == ~0ull ? ~0ull : shapes + h18 * 0x70;
+        const uint64_t S = entry == ~0ull ? ~0ull : rd(entry, 8), rec = entry == ~0ull ? ~0ull : rd(entry + 0x38, 8),
+                       e40 = entry == ~0ull ? ~0ull : rd(entry + 0x40, 8);
+        const uint64_t s18 = S == ~0ull ? ~0ull : rd(S + 0x18, 8), n = s18 == ~0ull ? ~0ull : rd(s18 + 0x34, 2) & 0xffff;
+        hos_log("modelwalk:   item model %#llx k %llu idx %llu %#llx +8 %s h18 %llu h1a %llu vt %#llx v30 %#llx v38 %#llx v40 %#llx 5b %u | rec %g %g %g r %g | "
+                "S %#llx local %g %g %g r %g h54 %llu | parts %llu e40 %#llx | v30 %s v38 %s", (unsigned long long)m, (unsigned long long)k,
+                (unsigned long long)idx, (unsigned long long)item, rd(item + 8, 8) == m ? "= model" : "!= model", (unsigned long long)h18, (unsigned long long)h1a,
+                (unsigned long long)guest_of(vt), (unsigned long long)guest_of(vt == ~0ull ? ~0ull : rd(vt + 0x30, 8)),
+                (unsigned long long)guest_of(vt == ~0ull ? ~0ull : rd(vt + 0x38, 8)), (unsigned long long)guest_of(vt == ~0ull ? ~0ull : rd(vt + 0x40, 8)),
+                b5b, rec == ~0ull ? 0.f : rf(rec), rec == ~0ull ? 0.f : rf(rec + 4), rec == ~0ull ? 0.f : rf(rec + 8),
+                rec == ~0ull ? 0.f : rf(rec + 0x10), (unsigned long long)S, S == ~0ull ? 0.f : rf(S + 0x40), S == ~0ull ? 0.f : rf(S + 0x44),
+                S == ~0ull ? 0.f : rf(S + 0x48), S == ~0ull ? 0.f : rf(S + 0x4c), (unsigned long long)(S == ~0ull ? ~0ull : rd(S + 0x54, 2) & 0xffff),
+                (unsigned long long)n, (unsigned long long)e40,
+                vt != ~0ull && rd(vt + 0x30, 8) == IMG64(0x84cb5d60) ? "= [g_84cb5d60]" : "other",
+                vt != ~0ull && rd(vt + 0x38, 8) == IMG64(0x84c29760 + 0x38) ? "= vtable 0x84c29760's" : "other");
+        for (int b = 0; b < 2 && e40 != ~0ull && e40; b++) {
+            float f[8];
+            if (!sread(e40 + 0x20 * (uint64_t)b, f, sizeof f)) break;
+            hos_log("modelwalk:     box model %#llx k %llu %d: %g %g %g %g | %g %g %g %g", (unsigned long long)m, (unsigned long long)k, b, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
+            lines++;
+        }
+    }
+}
 static void walk_model(uint64_t m, int list, int head, int depth) {
     const uint64_t a = rd(m + 0x78, 8), b = a == ~0ull ? ~0ull : rd(a + 8, 8);
     char name[96];
@@ -221,6 +278,7 @@ static void walk_model(uint64_t m, int list, int head, int depth) {
     hos_log("modelwalk: list %d head %d node %d model %#llx %s: +0x2d0 %g %g %g +0x2fc %#llx [[+0x48]+0x70] %#llx [[+0x18]+8] %#llx",
             list, head, depth, (unsigned long long)m, name, t[0], t[1], t[2], (unsigned long long)rd(m + 0x2fc, 4),
             (unsigned long long)byte70, (unsigned long long)seed);
+    walk_items(m, name);
     if (u != ~0ull && u) {   /* (an instanced model: X = [model+0x48], its instances [[X+0x10] + 8i] (h[X+0x22] of them), X+0x8c the
                                 AABB of their spheres; per instance I: I+0x86, the translation I+0x3c / +0x4c / +0x5c, [I+0x28]'s sphere) */
         const uint64_t ni = rd(u + 0x22, 2) & 0xffff, arr = rd(u + 0x10, 8);
@@ -295,6 +353,7 @@ PATCH_AT(0x80435bc0, word(0xd503237f), before, none, diag_trace_80435bc0, x0, x1
                    w = t == ~0ull ? ~0ull : rd(t + 8, 8);
     hos_log("modelwalk: deformable model %#llx %s: [model+0x38] %#llx materials %llu", (unsigned long long)m, name,
             (unsigned long long)t, (unsigned long long)nm);
+    walk_items(m, name);
     for (uint64_t i = 0; i < nm && i < 64; i++) {
         uint8_t eb[0xc] = {0}, wb[0x14] = {0};
         const int eok = e != ~0ull && sread(e + 0xc * i, eb, sizeof eb), wok = w != ~0ull && sread(w + 0x14 * i, wb, sizeof wb);
@@ -429,8 +488,9 @@ PATCH_AT(0x800a0468, word(0x121c06b5), after, none, diag_cullplanes, x25) {
         uint8_t b159c = 0xff;
         sread(F + 0x159c, &b159c, 1);
         const uint64_t n = rd(F + 0x250, 4), nrec = rd(F + 0x388, 4), rb = rd(F + 0x390, 8);
-        hos_log("cullplanes:  shadow %llu F %#llx F+0x159c %u cascades %llu F+0x388 %llu records %#llx", (unsigned long long)c,
-                (unsigned long long)F, b159c, (unsigned long long)n, (unsigned long long)nrec, (unsigned long long)rb);
+        hos_log("cullplanes:  shadow %llu F %#llx F+0x159c %u cascades %llu F+0x388 %llu records %#llx F+0x2b0 %#llx", (unsigned long long)c,
+                (unsigned long long)F, b159c, (unsigned long long)n, (unsigned long long)nrec, (unsigned long long)rb,
+                (unsigned long long)rd(F + 0x2b0, 4));
         for (uint64_t k = 0; k < n && k < 8 && rb != ~0ull; k++) {
             const uint64_t R = rb + (k < nrec ? k : 0) * 0x628, np = rd(R + 0x490, 4);
             hos_log("cullplanes:   cascade %llu R %#llx slice %g %g L-row %g %g %g skip %g planes %llu", (unsigned long long)k,
