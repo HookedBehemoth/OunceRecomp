@@ -90,7 +90,6 @@ static int load(void) {
 
 /* (hooks.c game_frame, at each present) */
 void hr_host_frame(void) {
-    model_mirror_frame();   /* (model_mirror.c: hr.mirror's snapshot) */
     static int on = -1, loaded;
     if (on < 0) on = setting_bool(SET_HR_HOST);
     if (!on) return;

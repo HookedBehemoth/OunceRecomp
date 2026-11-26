@@ -19,16 +19,31 @@
    - f_80809a60, entry: x0 scene, x1 group: the group leaves it.
    - f_80809780, entry: x0 group: the group's destructor (vfunc +0x20; the deleting one calls it).
 
-   The snapshot, per shown group G (f_80809cb0 and f_802d0a70 read the same fields): the nodes [G+0x18] + 0x38 i for
-   i < min(w[G+0x10], h[G+0x248]), each {+0 ModelUnit, h +0x18 parent node, h +0x1a parent bone, b +0x1e flags}; a root
-   node with flag bit 4 gets G's 3x4 +0x1f8 times the scale G+0x228 x G+0x234 (f_802d0a70, when [G+0x48] is 0: else
-   the group places its nodes itself). An instanced ModelUnit ([mu+0x48] = X, set) draws at its live instances
-   (h[I+0x86] bit 6) I = [[X+0x10] + 8 i], i < h[X+0x22], each I+0x30's rows times the scale I+0x60 (shadows.md
-   "Recipe: instanced models"). The ModelUnit's name is the string at [[mu+0x78]+8]+0x14.
+   The calls (docs/graphics/injection.md "1b: the calls, through the vtables"): per-frame state reaches the mirror
+   through the setters game logic calls on the ModelUnit (hr.model_call), not through the engine's fields. At
+   registration each ModelUnit of the three gsys vtables (0x84c28cc8, the game's 0x84b41960, the engine:: module's
+   0x84c772e0) gets a copy of its vtable whose setter slots (kSlots) hold thunks: a thunk hands the call's arguments
+   to the mirror, then runs the slot's own function on the same context. The game's devirtualised copies compare the
+   object's slot with the default-pointer table 0x84ca3078 and run inline only when they are equal, so with a thunk in
+   the slot every caller takes the virtual call. The read slots (+0x78 the bone world matrix, +0x98, ...) keep their
+   default, so their inline copies still run. Calls before registration are not seen.
 
-   STOPGAP(mirror-snapshot-point): the snapshot is taken at the present, on the present's thread, while game threads
-   may be writing the next frame's state; injection.md names the start of calc stage C as the point. The lifetime
-   hooks hold the same lock as the snapshot, so no group or ModelUnit is freed while it is read. */
+   The stage marks: in a running frame module_calc runs three job graphs on the main thread (0x80706d3c the graph
+   built from [M+0x4c8], 0x80707314 from [M+0x4d0], the tail call 0x807074b4 from [M+0x4d8]; its other runs are at
+   boot). They set the stage each call is counted under: A, after A, B, after B, C, and after C from the fence on.
+
+   The fence: the entry of frame_wait_present_acquire 0x81207a50 (main thread), the frame's next step after the calc.
+   The late BaseProc step runs inside stage C, and
+   the next frame's game logic starts at frame end, so here no setter runs (the census counts calls during the
+   fence's work to check that). At debug.dump's frame the fence snapshots the engine's fields as a cross-check only:
+   per shown group G (f_80809cb0 and f_802d0a70 read the same fields) the nodes [G+0x18] + 0x38 i for
+   i < min(w[G+0x10], h[G+0x248]), each {+0 ModelUnit, h +0x18 parent node, h +0x1a parent bone, b +0x1e flags}; a root
+   node with flag bit 4 gets G's 3x4 +0x1f8 times the scale G+0x228 x G+0x234 (f_802d0a70, when [G+0x48] is 0); an
+   instanced ModelUnit ([mu+0x48] = X) its live instances (h[I+0x86] bit 6) I = [[X+0x10] + 8 i], i < h[X+0x22]; per
+   ModelUnit the bone local records [[mu+0xf8]+0x18] + 0x60 b (scale +0x10, columns +0x20 + 0x10 j) for
+   b < h[[[mu+0xf8]]+0x38], the bone visibility words [mu+0xe0] and the shape visibility words [mu+0xe8]. The mirror
+   compares them with the calls' state (Mirror::check_*). The lifetime hooks hold the same lock as the snapshot, so no
+   group or ModelUnit is freed while it is read. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +69,10 @@ static struct {
     void (*frame_begin)(int64_t);
     void (*group_state)(const hr_host_group *);
     void (*frame_end)(int);
+    void (*call)(uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, const float *, uint32_t);
+    void (*check_begin)(void);
+    void (*check_bone)(uint64_t, uint32_t, const float *, const float *);
+    void (*check_visibility)(uint64_t, const uint32_t *, uint32_t, const uint32_t *, uint32_t);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -64,10 +83,12 @@ static void bind(void *arg) {
     if (!m) return;
     void **want[] = {(void **)&hr.log_to, (void **)&hr.created, (void **)&hr.destroyed, (void **)&hr.grouped, (void **)&hr.shown,
                      (void **)&hr.group_destroyed, (void **)&hr.shown_groups, (void **)&hr.frame_begin, (void **)&hr.group_state,
-                     (void **)&hr.frame_end};
+                     (void **)&hr.frame_end, (void **)&hr.call, (void **)&hr.check_begin, (void **)&hr.check_bone,
+                     (void **)&hr.check_visibility};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
-                           "hr_host_group_state", "hr_host_frame_end"};
+                           "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
+                           "hr_host_check_bone", "hr_host_check_visibility"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -138,6 +159,140 @@ static void event_log(const char *what, uint64_t a, uint64_t b, uint64_t fp, uin
             th ? hos_thread_name(th) : "?", (long long)hos_present_count);
 }
 
+
+/* ---- the calls: thunks in a copy of the ModelUnit's vtable */
+
+/* (the setter slots wrapped; the read slots are left alone) */
+static const uint32_t kSlots[] = {0x50, 0x58, 0x60, 0x70, 0x80, 0x90, 0xb8, 0xf8, 0x108, 0x118, 0x128, 0x138, 0x148,
+                                  0x158, 0x168, 0x178, 0x188, 0x198, 0x1a0, 0x1a8, 0x1c8, 0x298};
+enum { kNSlots = sizeof kSlots / sizeof *kSlots, kVtBytes = 0x340 /* (-0x10 .. +0x330: 102 slots) */ };
+static const uint64_t kVtables[] = {0x84c28cc8, 0x84b41960, 0x84c772e0};
+enum { kNVt = sizeof kVtables / sizeof *kVtables };
+static struct {
+    uint64_t orig;      /* (the original address point: a host pointer into the relocated image) */
+    uint64_t *copy;     /* (the copy's address point) */
+} s_vt[kNVt];
+
+/* (the census: calls per slot, per thread, per stage) */
+enum { kStages = 7, kThreads = 48 };
+static const char *const kStageNames[kStages] = {"before A", "A", "after A", "B", "after B", "C", "after C"};
+static volatile int s_stage;   /* (index into kStageNames; set on the main thread) */
+static volatile int s_fencing;  /* (the fence's work is running) */
+static uint32_t s_census[kNSlots][kThreads][kStages];
+static uint32_t s_census_fencing;
+static char s_tnames[kThreads][40];
+static int s_ntnames;
+static os_mutex s_tlock;
+static __thread int t_thread = -1;
+static int thread_index(void) {
+    if (t_thread >= 0) return t_thread;
+    HosThread *th = hos_self();
+    const char *name = th ? hos_thread_name(th) : "?";
+    os_mutex_lock(&s_tlock);
+    int i = 0;
+    for (; i < s_ntnames && strcmp(s_tnames[i], name); i++) {}
+    if (i == s_ntnames && s_ntnames < kThreads - 1) snprintf(s_tnames[s_ntnames++], sizeof s_tnames[0], "%s", name);
+    if (i >= s_ntnames) i = kThreads - 1, snprintf(s_tnames[i], sizeof s_tnames[0], "(other)");
+    os_mutex_unlock(&s_tlock);
+    return t_thread = i;
+}
+
+static float s0_of(const Ctx *c) {
+    float f;
+    memcpy(&f, &c->vreg[0][0], 4);
+    return f;
+}
+/* (the call's arguments as the mirror takes them; the pointers are the call's own, which the slot's function reads) */
+static void record(Ctx *c, int k) {
+    const uint32_t slot = kSlots[k];
+    const uint64_t mu = c->x[0];
+    uint32_t a = (uint32_t)c->x[1], b = 0, n = 0;
+    uint64_t other = 0;
+    float v[15];
+    switch (slot) {
+    case 0x50: memcpy(v, GP(c->x[1]), 48), memcpy(v + 12, GP(c->x[2]), 12), n = 15, a = (uint32_t)c->x[3]; break;
+    case 0x58: case 0x70: memcpy(v, GP(c->x[1]), 48), n = 12, a = (uint32_t)c->x[2]; break;
+    case 0x60: memcpy(v, GP(c->x[1]), 12), n = 3, a = (uint32_t)c->x[2]; break;
+    case 0x80: case 0xb8: case 0x1a0: break;
+    case 0x90: case 0x1c8: b = (uint32_t)c->x[2]; break;
+    case 0xf8: b = (uint32_t)c->x[2], v[0] = (float)(c->x[3] & 1), n = 1; break;
+    case 0x108: case 0x118: b = (uint32_t)c->x[2], memcpy(v, &c->x[3], 4), n = 1; break;
+    case 0x128: case 0x198: b = (uint32_t)c->x[2], v[0] = s0_of(c), n = 1; break;
+    case 0x138: b = (uint32_t)c->x[2], memcpy(v, GP(c->x[3]), 8), n = 2; break;
+    case 0x148: case 0x178: b = (uint32_t)c->x[2], memcpy(v, GP(c->x[3]), 12), n = 3; break;
+    case 0x158: case 0x168: b = (uint32_t)c->x[2], memcpy(v, GP(c->x[3]), 16), n = 4; break;
+    case 0x188: b = (uint32_t)c->x[2], v[0] = s0_of(c), memcpy(v + 1, GP(c->x[3]), 8), memcpy(v + 3, GP(c->x[4]), 8), n = 5; break;
+    case 0x1a8: other = c->x[2], b = (uint32_t)c->x[3]; break;
+    case 0x298: memcpy(v, GP(c->x[1]), 48), memcpy(v + 12, GP(c->x[2]), 12), n = 15, a = 0; break;
+    }
+    hr.call(mu, slot, a, b, other, v, n);
+    __atomic_add_fetch(&s_census[k][thread_index()][s_stage], 1, __ATOMIC_RELAXED);
+    if (s_fencing) __atomic_add_fetch(&s_census_fencing, 1, __ATOMIC_RELAXED);
+}
+/* (the slot's own function: the original vtable's, found by the copy the object holds) */
+static void call_orig(Ctx *c, int k) {
+    const uint64_t vt = G64(c->x[0]);
+    for (int i = 0; i < kNVt; i++)
+        if (s_vt[i].copy && (uint64_t)(uintptr_t)s_vt[i].copy == vt) {
+            ((A64Fn)(uintptr_t)((const uint64_t *)(uintptr_t)s_vt[i].orig)[kSlots[k] / 8])(c);
+            return;
+        }
+    hos_fatal(NULL, "model mirror: a thunk for slot %#x reached with vtable %#llx", kSlots[k], (unsigned long long)vt);
+}
+#define THUNK(k) \
+    static void thunk_##k(Ctx *A64_NOESC c) { record(c, k); call_orig(c, k); }
+THUNK(0) THUNK(1) THUNK(2) THUNK(3) THUNK(4) THUNK(5) THUNK(6) THUNK(7) THUNK(8) THUNK(9) THUNK(10) THUNK(11) THUNK(12)
+THUNK(13) THUNK(14) THUNK(15) THUNK(16) THUNK(17) THUNK(18) THUNK(19) THUNK(20) THUNK(21)
+static const A64Fn kThunks[kNSlots] = {thunk_0, thunk_1, thunk_2, thunk_3, thunk_4, thunk_5, thunk_6, thunk_7, thunk_8,
+                                       thunk_9, thunk_10, thunk_11, thunk_12, thunk_13, thunk_14, thunk_15, thunk_16,
+                                       thunk_17, thunk_18, thunk_19, thunk_20, thunk_21};
+
+/* (under m_lock: the ModelUnit's vtable swapped for its copy with the thunks; 1 when it holds one now) */
+static uint64_t s_wrapped, s_unwrapped;
+static int wrap(uint64_t mu) {
+    const uint64_t vt = rq(mu);
+    if (!vt) return 0;
+    const uint64_t g = guest_of(vt);
+    for (int i = 0; i < kNVt; i++) {
+        if (s_vt[i].copy && vt == (uint64_t)(uintptr_t)s_vt[i].copy) return 1;
+        if (g != kVtables[i]) continue;
+        if (!s_vt[i].copy) {
+            uint64_t *mem = malloc(kVtBytes);
+            memcpy(mem, (const uint8_t *)(uintptr_t)vt - 0x10, kVtBytes);
+            uint64_t *ap = mem + 2;
+            for (int k = 0; k < kNSlots; k++) ap[kSlots[k] / 8] = (uint64_t)(uintptr_t)kThunks[k];
+            s_vt[i].orig = vt, s_vt[i].copy = ap;
+        }
+        __atomic_store_n((uint64_t *)GP(mu), (uint64_t)(uintptr_t)s_vt[i].copy, __ATOMIC_RELEASE);
+        s_wrapped++;
+        return 1;
+    }
+    s_unwrapped++;
+    return 0;
+}
+
+/* (the class of a ModelUnit: its vtable's guest address, the original's for a copy) */
+static uint64_t impl_of(uint64_t vt) {
+    for (int i = 0; i < kNVt; i++)
+        if (s_vt[i].copy && vt == (uint64_t)(uintptr_t)s_vt[i].copy) return kVtables[i];
+    return guest_of(vt);
+}
+
+static void census_log(void) {
+    hos_log("model mirror: calls by slot, thread and stage (the stage marks are module_calc's job graph runs; %u calls "
+            "arrived during the fence's work); %llu ModelUnits wrapped, %llu of other classes not",
+            s_census_fencing, (unsigned long long)s_wrapped, (unsigned long long)s_unwrapped);
+    for (int k = 0; k < kNSlots; k++)
+        for (int t = 0; t < kThreads; t++) {
+            char line[256];
+            int n = 0, any = 0;
+            n += snprintf(line + n, sizeof line - n, "model mirror:   slot +%#x on %s:", kSlots[k], s_tnames[t]);
+            for (int st = 0; st < kStages; st++)
+                if (s_census[k][t][st]) any = 1, n += snprintf(line + n, sizeof line - n, " %s %u", kStageNames[st], s_census[k][t][st]);
+            if (any) hos_log("%s", line);
+        }
+}
+
 /* ---- the lifetime hooks */
 
 PATCH_AT(0x8051c740, word(0xd503237f), before, none, mirror_unit_init, x0, x29, x30) {
@@ -160,11 +315,12 @@ static void grouped(int on, uint64_t g, uint64_t mu, int owned, uint64_t fp, uin
     char name[128];
     unit_name(mu, name, sizeof name);
     os_mutex_lock(&m_lock);
-    hr.grouped(g, mu, owned, name, guest_of(rq(mu)));
+    hr.grouped(g, mu, owned, name, impl_of(rq(mu)));
+    wrap(mu);
     os_mutex_unlock(&m_lock);
     if (on > 1) {
         char what[192];
-        snprintf(what, sizeof what, "%s joins group (vtable %#llx, %s)", *name ? name : "?", (unsigned long long)guest_of(rq(mu)),
+        snprintf(what, sizeof what, "%s joins group (vtable %#llx, %s)", *name ? name : "?", (unsigned long long)impl_of(rq(mu)),
                  owned ? "owned" : "not owned");
         event_log(what, mu, g, fp, lr);
     }
@@ -224,6 +380,41 @@ static uint16_t fh(const uint8_t *b, size_t o) { uint16_t v; memcpy(&v, b + o, 2
 /* (each object is read in one block, so a snapshot of a few thousand placements stays a few thousand reads) */
 static uint8_t s_nodes[kMaxNodes * 0x38];
 static uint64_t s_iptr[kMaxInstances];
+
+/* (each ModelUnit once per snapshot: the pre-actor manager's two groups hold the same ones) */
+enum { kSeen = 1 << 14 };
+static uint64_t s_seen[kSeen];
+static int first_visit(uint64_t mu) {
+    for (uint32_t h = (uint32_t)(mu >> 4) * 2654435761u >> 18, i = 0; i < kSeen; i++, h = (h + 1) & (kSeen - 1)) {
+        if (s_seen[h] == mu) return 0;
+        if (!s_seen[h]) return s_seen[h] = mu, 1;
+    }
+    return 0;
+}
+/* (the engine's bone local records and visibility words of one ModelUnit, handed to the mirror's cross-check) */
+enum { kMaxBones = 1024 };
+static uint8_t s_rec[kMaxBones * 0x60];
+static void check_model(uint64_t mu, uint64_t bone_words, uint64_t shape_words) {
+    const uint64_t SK = rq(mu + 0xf8), res = SK ? rq(SK) : 0, recs = SK ? rq(SK + 0x18) : 0;
+    uint16_t nb = 0;
+    if (res) sread(res + 0x38, &nb, 2);
+    if (nb > kMaxBones) nb = kMaxBones;
+    if (recs && nb && sread(recs, s_rec, 0x60ull * nb))
+        for (uint32_t b = 0; b < nb; b++) {
+            const uint8_t *r = s_rec + 0x60ull * b;
+            float rows[12], sc[3], col[4][4];
+            memcpy(sc, r + 0x10, sizeof sc);
+            memcpy(col, r + 0x20, sizeof col);
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 4; j++) rows[i * 4 + j] = col[j][i];
+            hr.check_bone(mu, b, rows, sc);
+        }
+    uint32_t bw[kMaxBones / 32], sw[8];
+    const uint32_t nbw = bone_words && sread(bone_words, bw, 4ull * ((nb + 31) / 32)) ? (nb + 31) / 32 : 0;
+    uint32_t nsw = 8;
+    while (nsw && !(shape_words && sread(shape_words, sw, 4ull * nsw))) nsw /= 2;
+    hr.check_visibility(mu, bw, nbw, sw, nsw);
+}
 static void snapshot_group(uint64_t g, uint32_t *ninst) {
     uint8_t G[0x250];
     if (!sread(g, G, sizeof G)) return;
@@ -250,7 +441,7 @@ static void snapshot_group(uint64_t g, uint32_t *ninst) {
         if (!mu || !sread(mu, M, sizeof M)) continue;
         hr_host_model *m = &s_models[k];
         memset(m, 0, sizeof *m);
-        m->model = mu, m->node = i, m->impl = guest_of(fq(M, 0));
+        m->model = mu, m->node = i, m->impl = impl_of(fq(M, 0));
         m->parent = fh(node, 0x18), m->parent_bone = fh(node, 0x1a), m->node_flags = node[0x1e];
         m->scene_id = (int32_t)fw(M, 0xb0);
         unit_name(mu, s_names[k], sizeof s_names[k]);
@@ -258,6 +449,10 @@ static void snapshot_group(uint64_t g, uint32_t *ninst) {
         const uint64_t shapes = fq(M, 0xe8), bones = fq(M, 0xe0);
         if (!shapes || !sread(shapes, m->shape_bits, sizeof m->shape_bits)) memset(m->shape_bits, 0xff, sizeof m->shape_bits);
         if (!bones || !sread(bones, &m->bone_bits, 4)) m->bone_bits = ~0u;
+        if (first_visit(mu)) {
+            wrap(mu);
+            check_model(mu, fq(M, 0xe0), fq(M, 0xe8));
+        }
         const int root = m->parent == 0xffff || m->parent_bone == 0xffff;
         m->placed_by_group = root && (m->node_flags & 0x10) && !st.custom_placement;
         if (m->placed_by_group) scaled(st.world, st.scale, m->world.world);
@@ -298,15 +493,42 @@ static long long dump_present(void) {
     return at;
 }
 
-/* (hr_host.c's hr_host_frame, at each present: at debug.dump's present for now. A snapshot each frame comes with hr's
-   drawing of the mirror, at the snapshot point injection.md names) */
-void model_mirror_frame(void) {
-    if (!level() || hos_present_count != dump_present()) return;
+/* ---- the stage marks and the fence (module_calc, main thread) */
+
+static void stage(int k) {
+    if (!level()) return;
+    s_stage = k;
+    static int told[kStages];
+    if (!told[k]) {   // (the first time only: that the steady-state marks are reached)
+        told[k] = 1;
+        HosThread *th = hos_self();
+        hos_log("model mirror: stage mark '%s' on %s at present %lld", kStageNames[k], th ? hos_thread_name(th) : "?",
+                (long long)hos_present_count);
+    }
+}
+PATCH_AT(0x80706d3c, word(0x97e5a779), before, none, mirror_stage_a, k(1)) { stage((int)k_1); }
+PATCH_AT(0x80706d3c, word(0x97e5a779), after, none, mirror_stage_a_end, k(2)) { stage((int)k_2); }
+PATCH_AT(0x80707314, word(0x97e5a603), before, none, mirror_stage_b, k(3)) { stage((int)k_3); }
+PATCH_AT(0x80707314, word(0x97e5a603), after, none, mirror_stage_b_end, k(4)) { stage((int)k_4); }
+PATCH_AT(0x807074b4, word(0x17e5a59b), before, none, mirror_stage_c, k(5)) { stage((int)k_5); }
+/* (the fence: the main thread's next step after the calc, frame_wait_present_acquire; stage C has joined, the late
+   BaseProc step with it. At debug.dump's frame, the cross-check) */
+PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
+    stage((int)k_6);
+    static int done;
+    const long long at = dump_present();
+    if (!level() || done || at < 0 || hos_present_count < at) return;
+    done = 1;
+    s_fencing = 1;
     os_mutex_lock(&m_lock);
+    memset(s_seen, 0, sizeof s_seen);
     uint32_t n = hr.shown_groups(s_groups, kMaxGroups), ninst = 0;
     if (n > kMaxGroups) n = kMaxGroups;
+    hr.check_begin();
     hr.frame_begin(hos_present_count);
     for (uint32_t i = 0; i < n; i++) snapshot_group(s_groups[i], &ninst);
     hr.frame_end(1);
     os_mutex_unlock(&m_lock);
+    s_fencing = 0;
+    census_log();
 }

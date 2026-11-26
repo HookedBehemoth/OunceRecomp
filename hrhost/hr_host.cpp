@@ -88,6 +88,23 @@ HR_HOST_EXPORT uint32_t hr_host_shown_groups(uint64_t* out, uint32_t cap) {
     for (size_t i = 0; i < v.size() && i < cap; i++) out[i] = v[i];
     return (uint32_t)v.size();
 }
+HR_HOST_EXPORT void hr_host_model_call(uint64_t model, uint32_t slot, uint32_t a, uint32_t b, uint64_t other, const float* values,
+                        uint32_t nvalues) {
+    hr::MirrorCall c;
+    c.slot = slot, c.a = a, c.b = b, c.other = other;
+    c.nvalues = std::min<uint32_t>(nvalues, 15);
+    if (values) std::copy(values, values + c.nvalues, c.values);
+    g_mirror.model_call(model, c);
+}
+HR_HOST_EXPORT void hr_host_check_begin(void) { g_mirror.check_begin(); }
+HR_HOST_EXPORT void hr_host_check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]) {
+    g_mirror.check_bone(model, bone, rows, scale);
+}
+HR_HOST_EXPORT void hr_host_check_visibility(uint64_t model, const uint32_t* bone_bits, uint32_t nbone_words, const uint32_t* shape_bits,
+                              uint32_t nshape_words) {
+    g_mirror.check_visibility(model, bone_bits, nbone_words, shape_bits, nshape_words);
+}
+
 HR_HOST_EXPORT void hr_host_frame_begin(int64_t frame) { g_mirror.frame_begin(frame); }
 HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
     hr::MirrorGroupState g;

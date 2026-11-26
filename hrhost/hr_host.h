@@ -37,6 +37,17 @@ void hr_host_group_destroyed(uint64_t group);
 /* the groups now shown, for the snapshot: up to cap of them into out; returns how many there are */
 uint32_t hr_host_shown_groups(uint64_t *out, uint32_t cap);
 
+/* A call game logic made on a model (hr/mirror.h MirrorSlot: the slot is the setter's vtable offset): a, b its index
+   arguments (bone, material or shape; parameter index or on flag), other a model it names, values its floats or
+   words (3x4 rows then scale, or a parameter's value). From any thread, concurrently */
+void hr_host_model_call(uint64_t model, uint32_t slot, uint32_t a, uint32_t b, uint64_t other, const float *values,
+                        uint32_t nvalues);
+/* The cross-check at the fence: the engine's fields, which must equal the calls' state. Begin, then any of these */
+void hr_host_check_begin(void);
+void hr_host_check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]);
+void hr_host_check_visibility(uint64_t model, const uint32_t *bone_bits, uint32_t nbone_words, const uint32_t *shape_bits,
+                              uint32_t nshape_words);
+
 /* One placement: a world 3x4, rows (translation at [3], [7], [11]), scale included */
 typedef struct {
     float world[12];
@@ -65,7 +76,8 @@ typedef struct {
     uint32_t nmodels;
     const hr_host_model *models;
 } hr_host_group;
-/* The frame's snapshot: begin, one call per shown group, end. dump: the mirror's models logged after the end */
+/* The fence's snapshot of the engine's fields, a cross-check only: begin, one call per shown group (a placed model's
+   world is compared with its kWorld call), end. dump: the mirror's models and the cross-check logged after the end */
 void hr_host_frame_begin(int64_t frame);
 void hr_host_group_state(const hr_host_group *g);
 void hr_host_frame_end(int dump);

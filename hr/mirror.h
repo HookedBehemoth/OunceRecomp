@@ -1,11 +1,17 @@
 // The model mirror (docs/graphics/injection.md "B1 stage 1: the model mirror"): hr's own record of the models game logic
-// has created, which of them are shown, and the state game logic handed them for the current frame. A host feeds it
-// from the seam where game logic meets the graphics engine (the game's model groups and ModelUnits); hr then decides
-// everything below that (culling, LOD, lists, blocks, passes) itself. The mirror holds plain values only: the ids are
-// the host's opaque handles (in the game, the objects' guest addresses), and nothing here reads the host's memory.
+// has created, which of them are shown, and the state game logic handed them. A host feeds it from the seam where
+// game logic meets the graphics engine (the game's model groups and ModelUnits); hr then decides everything below
+// that (culling, LOD, lists, blocks, passes) itself. The mirror holds plain values only: the ids are the host's
+// opaque handles (in the game, the objects' guest addresses), and nothing here reads the host's memory.
+//
+// Lifetime comes from creation and registration (model_created .. group_destroyed). Per-frame state comes from the
+// calls game logic makes on the model object (model_call: the ModelUnit interface's setters), so the same calls can
+// later fill hr's own implementation of that interface. The group snapshot (frame_begin .. frame_end) and the
+// check_* calls are a cross-check only: at the host's frame fence, the engine's fields must equal the calls' state.
 //
 // Thread safety: every member may be called from any thread. Lifetime events arrive on the game's loader and actor
-// threads; a frame's state arrives between frame_begin and frame_end on the thread that takes the snapshot.
+// threads and the main thread; calls arrive on the actor executors concurrently (each model's state behind one of
+// kShards locks); a frame's snapshot arrives between frame_begin and frame_end on the thread at the fence.
 #pragma once
 
 #include <cstdint>
@@ -50,8 +56,62 @@ struct MirrorGroupState {
     std::vector<MirrorModel> models;
 };
 
+/// The ModelUnit interface's setters, by their vtable offset (docs/graphics/injection.md "1b: the calls"). The offset
+/// is the interface's own name for the call: hr's implementation of the interface answers the same slots.
+enum MirrorSlot : uint32_t {
+    kBoneLocal = 0x50,          // (bone, 3x4 rows, scale)
+    kBoneLocalMatrix = 0x58,    // (bone, 3x4 rows)
+    kBoneLocalScale = 0x60,     // (bone, scale)
+    kBoneWorld = 0x70,          // (bone, 3x4 rows): the bone's world matrix, written directly
+    kBoneWorldWrite = 0x80,     // (bone): the caller is handed the bone's world matrix to write
+    kBoneVisible = 0x90,        // (bone, on)
+    kBoneReset = 0xb8,          // (bone): back to the bind pose
+    kMaterialVisible = 0xf8,    // (material, index, on)
+    kParamU32 = 0x108, kParamInt = 0x118, kParamFloat = 0x128, kParamVec2 = 0x138, kParamVec3 = 0x148,
+    kParamVec4 = 0x158, kParamVec4b = 0x168, kParamVec3b = 0x178, kParamSrt = 0x188, kParamFloatAt = 0x198,
+    kMaterialReset = 0x1a0,     // (material): parameters back to the resource's
+    kMaterialCopy = 0x1a8,      // (material, from model, from material)
+    kShapeVisible = 0x1c8,      // (shape, on)
+    kWorld = 0x298,             // (3x4 rows, scale)
+};
+
+/// One call of a setter: the slot, its index arguments, and its values (matrix rows, then scale; or a parameter's words)
+struct MirrorCall {
+    uint32_t slot = 0;
+    uint32_t a = 0, b = 0;      // (bone, material or shape; the parameter index or the on flag)
+    uint64_t other = 0;         // (kMaterialCopy: the source model)
+    uint32_t nvalues = 0;
+    float values[15] = {};
+};
+
+/// A model's state as the calls left it: only what a call set (nothing else is known from calls)
+struct MirrorCallState {
+    bool has_world = false;
+    float world[12] = {}, world_scale[3] = {};
+    struct Bone {
+        bool has_matrix = false, has_scale = false, has_world = false;
+        float matrix[12] = {}, scale[3] = {}, world[12] = {};
+        uint32_t world_writes = 0, resets = 0;
+    };
+    std::map<uint32_t, Bone> bones;
+    std::map<uint32_t, bool> bone_visible, shape_visible;
+    std::map<uint64_t, bool> material_visible;               // (material << 32 | index)
+    std::map<uint64_t, std::vector<float>> params;           // (slot << 48 | material << 24 | index)
+    std::map<uint32_t, uint64_t> calls;                      // (per slot)
+};
+
 class Mirror {
 public:
+    // ---- calls (any thread; game logic calls the setters concurrently from its executors)
+    void model_call(uint64_t model, const MirrorCall& c);
+
+    // ---- the cross-check at the frame fence: the engine's fields against the calls' state (mirror-from-calls must
+    // equal them). Each returns nothing; the counts and the first differences go to the dump.
+    void check_begin();
+    void check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]);
+    void check_visibility(uint64_t model, const uint32_t* bone_bits, uint32_t nbone_words, const uint32_t* shape_bits,
+                          uint32_t nshape_words);
+
     // ---- lifetime (any thread)
     void model_created(uint64_t model);                        // (a model was initialised from a resource)
     void model_destroyed(uint64_t model);
@@ -86,6 +146,26 @@ private:
         uint64_t scene = 0;
         std::vector<uint64_t> models;   // (in the order they were grouped)
     };
+    // (the calls' state, sharded by model so concurrent executors seldom share a lock)
+    static constexpr unsigned kShards = 64;
+    struct Shard {
+        mutable std::mutex lock;
+        std::map<uint64_t, MirrorCallState> models;
+    };
+    Shard shards_[kShards];
+    Shard& shard(uint64_t model) { return shards_[(model >> 4 ^ model >> 12) % kShards]; }
+    const Shard& shard(uint64_t model) const { return shards_[(model >> 4 ^ model >> 12) % kShards]; }
+    void drop_calls(uint64_t model);
+
+    // (the cross-check's tallies, under lock_)
+    struct Check {
+        uint64_t bones_same = 0, bones_differ = 0, bones_no_call = 0, bones_reset = 0;
+        uint64_t world_same = 0, world_differ = 0, world_no_call = 0;
+        uint64_t vis_same = 0, vis_differ = 0;
+        std::vector<std::string> first;   // (the first differences, for the log)
+    } check_;
+    void check_note(std::string s);
+
     mutable std::mutex lock_;
     std::map<uint64_t, Model> models_;
     std::map<uint64_t, Group> groups_;
