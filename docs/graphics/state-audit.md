@@ -261,6 +261,28 @@ For each image in the table below: which pass writes it in the frame, and which 
 draw dump of `hyrulefield_child` shows the neutral on all 104 `gsys_user0` and 27 `gsys_user5` records; check whether
 the records come from a pass that runs before the sky (the bindings are taken at `draw_one`).
 
+**Answered (in part).** The view's slot table T holds slot s's texture object at T+0x20+8s and a dirty byte at
+T+0x188+0x10s (bit 0 cleared on write). Every writer below skips the write when T+0xa bit 1 is set. Slot numbers are
+the name table 0x84c274d0's order (C for the table and every row):
+
+| Slot | Writer (store) | Object | Gate |
+|---|---|---|---|
+| 4 `gsys_static_depth_shadow` | `pass_scene_pipeline` 0x806627ac; `pass_opaque_xlu` 0x80a47838 | `[R+0xba8]`+0x8e8 (the static depth shadow); xlu: R'+0x1568 | `[R+0xba8]`+0xc0d bit 7, else the default `[[[g_84ca2d50]]+0x40]` (0x80663034); xlu: three float compares R'+0x1914.. against +0x1920.. |
+| 12 `gsys_gbuffer_material_id` | `view_system_slots_env_write` 0x80350470; `f_8360d180` | `[[[scene+0xbd0]+0x10]]`+0xf8 | none beyond T+0xa |
+| 13 `gsys_gbuffer_shadow` | `view_system_slots_env_write` 0x803504ac; `pass_water_depth_copy` 0x80277744; `f_8360d180` | the water surface sim record ([water.md](water.md)) | sim timer > 0 |
+| 19 `gsys_depth_buffer` | `pass_opaque` 0x8066873c (saves the old object at T+0x2b0); `f_8067fe20` 0x8067ff20 | the view entry (stride 0x53d8) +0x5128; `f_8067fe20`: its list entry +0x2e0 | restored from T+0x2b0 by `f_8028c510` 0x8028c63c and `pass_opaque_xlu` 0x80a480fc, so it is bound only between those points |
+| 23 `gsys_normal_modify` | `pass_scene_pipeline` 0x806630b0 (saves the old at T+0x2f0) | `[[scene+0xb60]+0x10]` + 0x318·view + 0x208, the inner-mask object's record (+0 and +0xf8 are `cInnerMaskLinear` / `Nearest`, [light-probes.md](light-probes.md)) | T+0x2f0 = 0; `pass_vrs_bilateral` 0x8027469c restores the old object |
+| 24 `gsys_user0` | `pass_vegetation_compute` 0x80291700; `view_system_slots_env_write` 0x80350418 | `[[scene+0xc98]+0x528]`+8, the sky LUT | `[[scene+0xc98]+0xbc0]` bit 2; the env write also needs bit 5 or 6 |
+| 26 `gsys_user2` | `view_system_slots_env_write` 0x8035054c | the height map ([blocks-environment.md](blocks-environment.md#recipe-slot-26-gsys_user2-is-the-scene-height-map-c)) | — |
+| 29 `gsys_user5` | `pass_scene_pipeline` 0x80662d2c | `[[R+0xb80]+0x10]` + 0xb90·view + 0x120, the fog prepass object's per-view record (the object `pass_fog_prepass_depth` takes) | `[R+0xb80]`+0x18 = 1 and +0x38 bit 0 clear |
+
+R is `pass_scene_pipeline`'s x21, the scene. The draws read the slots through a handle table:
+`system_texture_table_write` 0x80667d20 (35 callers) takes a snapshot of every slot's handle into buffer w1 when it is
+called. So a record gets the object a slot held at the last snapshot before its job, not at `draw_one`. I: the 27
+`gsys_user0` and 6 `gsys_user5` records with the neutral come from snapshots taken before 0x80291700 / 0x80662d2c in
+the frame, or in a frame where the gate was off. **Run request:** at each `system_texture_table_write` call, log w1,
+the caller, and the slot 24 and slot 29 objects. Then match the records' table index.
+
 ## Bindings that hr leaves neutral
 
 These are bindings, not state, but the audit found them:

@@ -280,10 +280,11 @@ mapping (0x80798860..0x80798864), which is I: the BNTX's channel sources. `gfx_t
 `desc_register_texture` then bake that mapping into the descriptor. The +0xe8 bytes are not involved. hr already does
 this (`TexStore`; state-audit row "Swizzle, file textures").
 
-**Open (U).** `gsys_user2` (slot 26) shows the view swizzle (R, R, R, 1) in the capture. No code writes 0x01020202, and
-no swizzle writer above makes it. It is probably a file texture's channel sources (BC4 / single-channel BNTX textures
-carry (R, R, R, 1)), but its writer into slot 26 (table +0xf0) is not traced. **Run request:** log the texture object
-in slot 26 and its origin (DTA target or file).
+**`gsys_user2`'s (R, R, R, 1).** Slot 26 is the scene height map, a file texture (`HyruleField_Child.bntx`, R16_UNORM):
+`view_system_slots_env_write` 0x8035054c binds `[scene+0xbe0]`+0x10, which `texture_object_assign` fills from the
+BNTX ([blocks-environment.md](blocks-environment.md#recipe-slot-26-gsys_user2-is-the-scene-height-map-c)) (C). So the
+swizzle is the file texture's channel sources through `texdata_init_nvn_texture` (I: a one-channel BNTX carries
+(R, R, R, 1)), not a +0xe8 swizzle. hr's file-texture path already applies it.
 
 ## Recipe: the depth bias (polygon offset)
 
