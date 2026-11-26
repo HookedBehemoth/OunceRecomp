@@ -314,6 +314,13 @@ Caveats:
 - A probed value written in a block that does not run leaves its channel unwritten there.
 - Later passes still blend on the target, and the probed colour feeds every pass that reads it, the exposure
   readbacks among them. Values that depend on those readbacks differ in a probed game run's later frames.
+- The probed colour also reaches later frames through the previous frame's scene colour, in both renderers. So a value
+  that depends on earlier frames changes with the spec: the rock FS `f39934ecaff85634`'s `%9236` read 0.018 and 0.025
+  at one zoo pixel, and 0.069 and 0.042 on the game's left rock, in two runs that probed it with different
+  companions. Constants (cbuf words), texture samples at the mesh's own coordinates and storage loads do not depend
+  on earlier frames, and they probe the same in every run. Compare a frame-dependent value only between the zoo and
+  the game runs of one spec. A `Phi` cannot be probed; an operand of a `Phi` holds that operand's register on paths
+  that do not define it, so read it only at pixels whose block defines it.
 - The probed program is neither read from nor written to the program cache, in both renderers. Changing the
   translator's files changes the game's shader stamp, so the game's program cache translates again once.
 
