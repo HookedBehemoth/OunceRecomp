@@ -543,6 +543,8 @@ void draw(const Job& job) {
             scene.have_model_lod = true;
             hr::ModelLod& L = scene.lod;
             L.e20 = o.e20, L.e30 = o.e30, L.e36 = o.e36, L.d84 = o.d84, L.d88 = o.d88, L.d8c = o.d8c, L.d90 = o.d90;
+            L.have_screen = true, L.s1510 = o.s1510, L.s1514 = o.s1514;
+            std::copy(o.s1518, o.s1518 + 4, L.s1518);
             for (const hr::MirrorDrawItem& d : set) {
                 if (!d.lod.have) continue;
                 const auto it = g->models.find(d.file);
@@ -561,9 +563,10 @@ void draw(const Job& job) {
         if (present - lod_logged >= 300 || lod_logged < 0) {
             lod_logged = present;
             logf("hr mirror draw at present %lld: LOD owner %s %#llx (vtable %#llx, %u owners, %llu writes): e20 %#x e30 %#x e36 %#x "
-                 "d84 %g d88 %g d8c %g d90 %g; %u model rows from %u units, %u units differ from their model's row",
+                 "d84 %g d88 %g d8c %g d90 %g s1510 %g s1514 %g s1518 %g %g %g %g; %u model rows from %u units, %u units differ from their model's row",
                  (long long)present, o.have ? "taken" : "none", (unsigned long long)o.owner, (unsigned long long)o.vtable, o.owners_seen,
-                 (unsigned long long)o.units, o.e20, o.e30, o.e36, o.d84, o.d88, o.d8c, o.d90, rows, units, differ);
+                 (unsigned long long)o.units, o.e20, o.e30, o.e36, o.d84, o.d88, o.d8c, o.d90, o.s1510, o.s1514,
+                 o.s1518[0], o.s1518[1], o.s1518[2], o.s1518[3], rows, units, differ);
             for (const hr::MirrorDrawItem& d : set)
                 if (d.lod.have && (d.name.find("Tree") != std::string::npos || d.name.find("LonLon") != std::string::npos))
                     logf("hr mirror draw: LOD words of %s %#llx: Q+0x34 %g +0x38 %d +0x3c %d +0x40 %g +0x44 %g +0x48 %g b+0x84 %d kind %u "

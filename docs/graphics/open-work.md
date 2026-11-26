@@ -65,7 +65,8 @@ the counts are index counts:
   1. p = item+0x5c = −(view+0x1e0 · r) / z. Here z = view row (+0xc8..+0xd4) · the sphere centre; p = FLT_MAX when
      z >= 0 (0x8009dec4..0x8009df14).
   2. p > 1 keeps the start LOD.
-  3. Otherwise s = H · p / (`[mgr+0x1514]` · `[mgr+0x1518]`), with H = `[mgr+0x1510]`, or 1080 when P+0x8a bit 7.
+  3. Otherwise s = H · p / (`[mgr+0x1514]` · `[mgr+0x1518 + 4·kind]` (kind below 4, else +0x1518)), with H = `[mgr+0x1510]`,
+     or 1080 when P+0x8a bit 7. hr implements the instance copy of this rule (foliage.md, step 4.5).
   4. For k from the start up to count − 2, with T[k] = P+0x48 + 4k: stop at k when T[k] < 0, or when
      T[k] >= 1e-7 and 2r / T[k] < s. Past the last k the LOD is count − 1 (0x8009e244..0x8009e2a8, 0x8009f140).
 - **The distance path** (0x8009efe8..0x8009f124) runs when P+0x87 == 3, or bit 22 is clear, or P+0x48 < 0; it

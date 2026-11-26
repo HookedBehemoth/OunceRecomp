@@ -168,6 +168,7 @@ HR_HOST_EXPORT void hr_host_unit_lod(uint64_t model, const uint8_t* q, uint64_t 
     if (owner) {
         o.owner = owner, o.vtable = vtable, o.e20 = s[0], o.e30 = s[1], o.e36 = s[2];
         std::memcpy(&o.d84, s + 3, 4), std::memcpy(&o.d88, s + 4, 4), std::memcpy(&o.d8c, s + 5, 4), std::memcpy(&o.d90, s + 6, 4);
+        std::memcpy(&o.s1510, s + 7, 4), std::memcpy(&o.s1514, s + 8, 4), std::memcpy(o.s1518, s + 9, 16);
     }
     g_mirror.unit_lod(model, u, o);
 }

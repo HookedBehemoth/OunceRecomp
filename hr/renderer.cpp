@@ -2201,11 +2201,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // instance set's box) and step 7 (the occluder) are not done: an instance either would cull is drawn)
     std::vector<uint8_t> view_culled(instances.size(), 0);   // (1: step 2, the draw and view bits; 2: the near or a side plane)
     std::vector<float> view_z(instances.size(), std::numeric_limits<float>::quiet_NaN());   // (rec+0x10; NaN: no record)
+    // (rec+0xc, the screen size the LOD rule's step 4.5 reads, and the record sphere's radius r: rec+0xc = -(C+0x1e0 · r) /
+    // v.z, FLT_MAX when v.z >= 0 or unordered (0x8363c67c..0x8363c6a4; the model-level record the same, 0x8009deec..0x8009df14).
+    // C+0x1e0 = 1 / math_tanf(fovy · 0.5) (frustum_from_projection 0x80360e40..0x80360e70; std::tan for math_tanf, I))
+    std::vector<float> view_p(instances.size(), std::numeric_limits<float>::max()), view_r(instances.size(), 0.0f);
+    auto screen_size = [](float c1e0, float r, float vz) { return vz < 0 ? -(c1e0 * r) / vz : std::numeric_limits<float>::max(); };
     if (SceneInputs::ViewRecord vr; scene.main_view(vr)) {
         float planes[4][4];
         view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, planes);
         const uint32_t view_bit = 0;
         const float* R = vr.view;
+        const float c1e0 = 1.0f / std::tan(vr.fovy * 0.5f);
         for (uint32_t i = 0; i < instances.size(); i++) {
             const Instance& in = instances[i];
             if (!in.view_cull) continue;
@@ -2219,6 +2225,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (v.z, 0x8363c65c..0x8363c678; the near test: culled when near > r - v.z)
             const float vz = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
             view_z[i] = vz;
+            view_p[i] = screen_size(c1e0, sp[3], vz), view_r[i] = sp[3];
             if (vr.near > sp[3] - vz) {
                 view_culled[i] = 2, st.view_near++;
                 continue;
@@ -2242,6 +2249,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             float sp[4];
             if (!in.model->placed_sphere(in.world, sp)) continue;
             view_z[i] = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
+            view_p[i] = screen_size(c1e0, sp[3], view_z[i]), view_r[i] = sp[3];
         }
     }
     // (the instance LOD, step 9 of the per-view instance cull: f_836b82e0(rec, P) for each instance with a record, the
@@ -2249,12 +2257,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // the spruce trees' crowns": the owner [model+0x88] taken as the scene, so the inline rule (0x836b841c..0x836b8c24);
     // the unit's Q words from files where their writer is known (Q+0x40 / +0x44 the placement's, Instance; Q+0x48, Q+0x88
     // bits 22 and 24 and the kind 3 the bfres user data's, GpuModel::LodWords); its other inputs from
-    // SceneInputs::model_lod (STOPGAP(lod-table)), a model without a row draws LOD 0. A model with an o_water_volume
+    // SceneInputs::model_lod (STOPGAP(lod-table)), a model without a row takes the words Q's constructor leaves (below). A model with an o_water_volume
     // material (Q+0x88 bit 18) keeps Q+0x40 / +0x44 from a writer not found: no rule, LOD 0.
     // Also STOPGAP(lod-table): the minimum LOD P+0x28 and P+0x24 taken as 0, the unit's resources ready, and an instance
     // the main view culls taken as keeping mask bit 5 (its cascade 0 bit: (R+0x2c & 0xf) << 5 is not read). n = P+0x2c =
     // the model's LOD count (cull flag bit 5 is set for the pre-actor models' 0xbe). The screen-size rule (kind != 3 with
-    // S+0xe20 bit 22 and Q+0x48 >= 0) is not ported: such a model draws LOD 0. LOD n (S+0xe36) draws the last mesh)
+    // S+0xe20 bit 22 and Q+0x48 >= 0) takes S+0x1510..+0x1524 from SceneInputs::model_lod (STOPGAP(lod-table)); without
+    // them such a model draws LOD 0. LOD n (S+0xe36) draws the last mesh)
     // (the LOD table T, model_lod_table_write 0x80516d50 (from model_instance_setup 0x8051505c; per view the same words): with
     // the unit's Q+0x88 = its files' bits and the sample's bit 5, when (Q+0x88 & 0x20000001) == 1, D from the
     // ActorInfo row's half diagonal r (Q+0x24) and DisplayRadius R (Q+0x20) and the model manager's constructor values
@@ -2292,9 +2301,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         for (uint32_t i = 0; i < instances.size(); i++) {
             const Instance& in = instances[i];
             if (!in.model || !in.model->lod_count || std::isnan(view_z[i])) continue;
+            // (a model without a row: the words Q's constructor f_8051a590 leaves (0x8051a61c..0x8051a664: b+0x3c 0, b+0x84
+            // -1, the kind b+0x87 0, Q+0x88..+0x8e 0; Q+0x38 unwritten, read only when b+0x3c is 1), ModelLod::Row's
+            // defaults; no other store to +0x3c / +0x84 was found in the model code. The kind's other writers in
+            // model_instance_setup besides disable_deviation (the skin loop 0x80515104, lod_force_skinning_low_scale) are not
+            // ported: STOPGAP(lod-table))
+            static const ModelLod::Row kCtorRow{};
             const auto row = L->rows.find(in.model->name);
-            if (row == L->rows.end()) continue;
-            const ModelLod::Row& Q = row->second;
+            const ModelLod::Row& Q = row == L->rows.end() ? kCtorRow : row->second;
             const GpuModel::LodWords& U = in.model->lod_words;
             if (U.water_volume) continue;
             const int kind = U.disable_deviation ? 3 : Q.kind;
@@ -2313,8 +2327,26 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (step 4.4: Q+0x3c == 1 and m <= Q+0x38 raise m; Q+0x84 != -1: min(Q+0x84, n - 1))
                 if (Q.q3c == 1 && m <= Q.q38) m = Q.q38;
                 if (Q.q84 != -1) return lod = std::min(Q.q84, n - 1), true;
-                // (step 4.5: the screen-size rule, not ported)
-                if (kind != 3 && (L->e20 >> 22 & 1) && U.max_deviation >= 0) return false;
+                // (step 4.5: the screen-size rule, 0x836b8580..0x836b867c (cull_cpu_shapes's copy 0x8009e1d8..0x8009e2a8): p = rec+0xc;
+                // p > 1 keeps m; m >= n - 1 gives n - 1; s = H · p / (S+0x1518[kind] · S+0x1514), H = S+0x1510, or 1080 with
+                // Q+0x8a bit 7; then for k from m below n - 1, T = Q+0x48[k < 15 ? k : 0]: stop at k when T < 0, or when
+                // T >= 1e-7 (g_83e61094) and 2r / T < s; past the last k, n - 1. r: the record's sphere ([[P+0x10]+0xc]))
+                if (kind != 3 && (L->e20 >> 22 & 1) && U.max_deviation[0] >= 0) {
+                    if (!L->have_screen) return false;
+                    const float p = view_p[i];
+                    if (p > 1.0f) return lod = m, true;
+                    if (m >= n - 1) return lod = n - 1, true;
+                    const float H = U.ignore_low_res_handheld ? 1080.0f : L->s1510;
+                    const float K = (unsigned)kind < 4 ? L->s1518[kind] : L->s1518[0];
+                    const float s = (H * p) / (K * L->s1514);
+                    const float d = view_r[i] + view_r[i];
+                    for (int k = m; k < n - 1; k++) {
+                        const float T = U.max_deviation[k < 15 ? k : 0];
+                        if (T < 0) return lod = k, true;
+                        if (T >= 1e-7f && d / T < s) return lod = k, true;
+                    }
+                    return lod = n - 1, true;
+                }
                 // (step 4.6: the distance rule, 0x836b8734..0x836b8890, with the code's fused multiply-adds; D = T+0, E = T+8)
                 float D = 0, E = 0;
                 if (!lod_table(in, Q, n, D, E)) return false;
@@ -5448,8 +5480,11 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
     if (!ok) return error = "the present's submission failed", false;
     if (arena.full || !dispatched) return error = arena.full ? "the present's arena overflowed" : "an SMAA dispatch's bindings outside its layout", false;
     // (s9 as the edge pass left it: {edge_count, groups_x, groups_y, groups_z}. The weight pass is dispatched with these
-    // groups (the game: indirect from s9 + 4) only when they are in bounds: the count within the edge list, the groups
-    // what the count needs at most, y and z 1. Otherwise s9 is reset to {0, 0, 1, 1} and the frame fails)
+    // groups (the game: indirect from s9 + 4) only when they are in bounds: the groups what the list holds at most, y and
+    // z 1. Otherwise s9 is reset to {0, 0, 1, 1} and the frame fails. The count may pass the list's capacity: the edge
+    // program (26fe0c70) adds a wave's n edges to s9[0] unclamped, writes them from min(old count, capacity - n) (the
+    // list's tail rewritten) and raises s9[1] to (that index + n + 95) / 96; the weight program (685adb41) skips an index
+    // >= s9[0], and its groups bound the index below 96 x s9[1] <= the capacity)
     uint32_t args[4] = {};
     if (smaa) {
         vmaInvalidateAllocation(dev.vma, smaa_args_.alloc, 0, 16);
@@ -5458,7 +5493,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
         const uint64_t lanes = (uint64_t)std::max(1u, wp.local[0]) * std::max(1u, wp.local[1]) * std::max(1u, wp.local[2]);
         const uint64_t max_groups = (smaa_list_cap_ + lanes - 1) / lanes;
         smaa_count_ = args[0], smaa_groups_ = args[1];
-        if (args[0] > smaa_list_cap_ || args[1] > max_groups || args[2] != 1 || args[3] != 1) {
+        if (args[1] > max_groups || args[2] != 1 || args[3] != 1) {
             const uint32_t init[4] = {0, 0, 1, 1};
             std::memcpy(smaa_args_.map, init, sizeof init);
             vmaFlushAllocation(dev.vma, smaa_args_.alloc, 0, 16);

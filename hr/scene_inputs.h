@@ -78,6 +78,11 @@ struct ModelLod {
     /// LOD), S+0xe36 (bits 4..7 by kind: LOD n), S+0xd84, +0xd88, +0xd8c, +0xd90; and ModelLodParam MaxLevelDistScale (its +0x50)
     uint32_t e20 = 0, e30 = 0, e36 = 0;
     float d84 = 0, d88 = 0, d8c = 0, d90 = 1, max_level_dist_scale = 1;
+    /// The screen-size rule's owner words (docs/graphics/open-work.md "The screen-size path"): S+0x1510 (the height H
+    /// unless Q+0x8a bit 7), S+0x1514, and S+0x1518 + 4·kind (kind < 4; else S+0x1518). have_screen false: not handed
+    /// over, and a model the rule would take draws LOD 0
+    bool have_screen = false;
+    float s1510 = 0, s1514 = 0, s1518[4] = {};
     /// Per model (by its file's model name), the unit's Q words whose writers are not found: Q+0x38, +0x3c, the signed
     /// byte Q+0x84, the kind Q+0x87 (used when the files do not set it: GpuModel::LodWords) and Q+0x88 bit 5. The other
     /// Q words are ours, from files: Q+0x40 / +0x44 from the placement (Instance), Q+0x48, Q+0x88 bits 22 and 24 and the

@@ -500,7 +500,8 @@ PATCH_AT(0x80513540, word(0x97fff994), after, none, mirror_actor_info, x19, x28)
 /* (the unit's LOD words: model_lod_table_write 0x80516d50 (M = x0, mu = x1), at the end of model_instance_setup and after
    model_probe_point_update writes Q+0x40 / +0x44; Q = [[mu+0x78]+0x18] as it stands on entry, and the owner [mu+0x88] the
    instance LOD choice f_836b82e0 reads (docs/graphics/foliage.md "Recipe: the spruce trees' crowns"): its vtable and
-   w+0xe20, w+0xe30, b+0xe36, f+0xd84..+0xd90. STOPGAP(lod-table): those words' writers are not found) */
+   w+0xe20, w+0xe30, b+0xe36, f+0xd84..+0xd90, and the screen-size rule's f+0x1510, +0x1514, +0x1518..+0x1524
+   (f_836b82e0 0x836b85bc..0x836b862c). STOPGAP(lod-table): those words' writers are not found) */
 PATCH_AT(0x80516d50, word(0xd503237f), before, none, mirror_unit_lod, x1) {
     if (!level() || !hr.unit_lod) return;
     uint8_t q[0x98];
@@ -508,12 +509,13 @@ PATCH_AT(0x80516d50, word(0xd503237f), before, none, mirror_unit_lod, x1) {
     if (!Q || !sread(Q, q, sizeof q)) return;
     const uint64_t S = rq(x1 + 0x88);
     uint64_t vt = 0;
-    uint32_t s[7] = {0};
+    uint32_t s[13] = {0};
     if (S) {
         uint8_t e36 = 0;
         vt = rq(S);
         sread(S + 0xe20, &s[0], 4), sread(S + 0xe30, &s[1], 4), sread(S + 0xe36, &e36, 1), s[2] = e36;
         sread(S + 0xd84, &s[3], 16);
+        sread(S + 0x1510, &s[7], 24);
     }
     hr.unit_lod(x1, q, S, vt, s);
 }
@@ -977,18 +979,36 @@ PATCH_AT(0x80c61e40, word(0x3940c008), before, none, mirror_foliage_scene, x0, x
     hr.foliage_scene(a, b, c, bits);
     hos_log("model mirror: foliage scene \"%s\" \"%s\" \"%s\" bits %#x at present %lld", a, b, c, bits, (long long)hos_present_count);
 }
-/* (a frame's foliage inputs, cull_frame_begin 0x805879e0 (C, keys, count): what it reads: F+0x140 (0x32 bytes, F =
-   [g_84c9f2c8]), the step rate [0x84eb4b20+0x10], and the wind vegetation_ctx_update reads, [[g_84c9e898]+0x578]+0x12bc) */
+/* (a frame's foliage inputs, read at the entry of cull_frame_begin 0x805879e0 (C, keys, count) as it and
+   vegetation_ctx_update 0x80587c80 read them. Each g_ name is a literal-pool slot holding the variable's address, so
+   each takes one more load than its name suggests:
+   - the flags: F = [[g_84c9f2c8]] (0x80587a10..0x80587a18), the 0x32 bytes at F+0x140 (memcpy to C+0x2a98);
+   - the step rate: [[g_84eb4b20]+0x10] (0x80587a4c..0x80587a5c, to C+0x2a3c);
+   - the wind: W = [[[g_84c9e898]]+0x578] (0x80588a18..0x80588a28); when W's vfunc +0x148 is the default ([g_84cad020],
+     0x80588a30..0x80588a44), the 8 words at W+0x12bc..+0x12d8 (0x80588a48..0x80588a64); otherwise the game takes them
+     from that vfunc (x1 = 0, then 1, 0x8058b358 / 0x8058c1f8), which the hook does not call: the wind is left 0 then
+     and the log says so) */
 PATCH_AT(0x805879e0, word(0xd503237f), before, none, mirror_foliage_frame, x0) {
     if (!level() || !hr.foliage_frame) return;
     uint8_t flags[0x32] = {0};
     float wind[8] = {0}, step = 0;
-    const uint64_t F = rq(hos_img_addr(0x84c9f2c8));
+    const uint64_t Fv = rq(hos_img_addr(0x84c9f2c8));
+    const uint64_t F = Fv ? rq(Fv) : 0;
     if (F) sread(F + 0x140, flags, sizeof flags);
-    sread(hos_img_addr(0x84eb4b20) + 0x10, &step, 4);
-    const uint64_t E = rq(hos_img_addr(0x84c9e898));
+    const uint64_t P = rq(hos_img_addr(0x84eb4b20));
+    if (P) sread(P + 0x10, &step, 4);
+    const uint64_t Ev = rq(hos_img_addr(0x84c9e898));
+    const uint64_t E = Ev ? rq(Ev) : 0;
     const uint64_t W = E ? rq(E + 0x578) : 0;
-    if (W) sread(W + 0x12bc, wind, sizeof wind);
+    if (W) {
+        const uint64_t vt = rq(W);
+        const uint64_t fn = vt ? rq(vt + 0x148) : 0;
+        if (fn == rq(hos_img_addr(0x84cad020))) sread(W + 0x12bc, wind, sizeof wind);
+        else {
+            static int said;
+            if (!said) said = 1, hos_log("model mirror: foliage frame: the wind object's vfunc +0x148 is %#llx, not the default: wind left 0", (unsigned long long)fn);
+        }
+    }
     hr.foliage_frame(wind, step, flags);
 }
 

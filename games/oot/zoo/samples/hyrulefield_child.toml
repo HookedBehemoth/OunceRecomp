@@ -71,6 +71,7 @@ wm_9e0 = [0.6488207578659058, -0.78951495885849, -0.613731324672699, 0.110208332
 
 [model_lod]   # the instance LOD choice (foliage.md, the spruce crowns): the walk's verify_hf_batch19 (6 digits)
 scene = [4556806.0, 0.0, 0.0, 0.0, 0.0, -0.0, 1.0, 1.0]   # the owner S: e20, e30, e36, d84, d88, d8c, d90; ModelLodParam MaxLevelDistScale (not walked: 1)
+screen = [1080.0, 1.0, 5.0, 1.5, 1.0, -1.0]   # the owner S: +0x1510, +0x1514, +0x1518..+0x1524 (the screen-size rule; mirror_draw_46 at present 1500)
 Land_HrlField_Tree_A_01 = [0.0, 0.0, -1.0, 3.0, 0.0]   # Q+0x38, +0x3c, b+0x84, +0x87, +0x88 bit 5
 Land_Kokiri_OuterTree_A_01 = [0.0, 0.0, -1.0, 0.0, 0.0]   # Q+0x38, +0x3c, b+0x84, +0x87, +0x88 bit 5
 Land_LakeHrl_Tree_B_02 = [0.0, 0.0, -1.0, 3.0, 0.0]   # Q+0x38, +0x3c, b+0x84, +0x87, +0x88 bit 5

@@ -200,6 +200,7 @@ struct MirrorLodOwner {
     uint64_t owner = 0, vtable = 0, units = 0;
     uint32_t e20 = 0, e30 = 0, e36 = 0;
     float d84 = 0, d88 = 0, d8c = 0, d90 = 1;
+    float s1510 = 0, s1514 = 0, s1518[4] = {};   // (the screen-size rule's words, ModelLod)
     uint32_t owners_seen = 0;   // (distinct owners handed over)
 };
 

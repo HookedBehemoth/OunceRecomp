@@ -954,7 +954,11 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         const uint32_t w0 = u.words.empty() ? 0 : u.words[0];
         if (u.name == "has_only_cube_map_lod") lod_words.only_cube_map = true;
         else if (u.name == "disable_deviation") lod_words.disable_deviation = w0 != 0;
-        else if (u.name == "lod_max_deviation") std::memcpy(&lod_words.max_deviation, &w0, 4);
+        else if (u.name == "lod_max_deviation") {
+            const size_t k = u.count < 1 ? 0 : std::min<size_t>({(size_t)u.count, u.words.size(), 15});
+            if (k) std::memcpy(lod_words.max_deviation, u.words.data(), 4 * k);
+        }
+        else if (u.name == "lod_ignore_low_resolutions_for_handheld") lod_words.ignore_low_res_handheld = w0 != 0;
         else if (u.name == "lod_ignore_fovy_scale_timeline") lod_words.ignore_fovy_timeline = w0 != 0;
     }
     for (const Material& mt : m.materials) {

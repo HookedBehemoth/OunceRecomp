@@ -1823,7 +1823,9 @@ camera or its own settings). The facts on the UboCtx words are in [foliage.md](f
 the cut path is in "The grass cut contract" above.
 
 Names: the foliage manager F = `[g_84c9f2c8]`; the culling context C = `[F+0xf0]` (the `arg0` of
-`vegetation_ctx_update`); C's objects a = `[C+0x330]` and b = `[C+0x338]`.
+`vegetation_ctx_update`); C's objects a = `[C+0x330]` and b = `[C+0x338]`. Each `g_` here is a literal-pool slot that
+holds the variable's address, so the code loads once more: F = `[[g_84c9f2c8]]`, the step object `[[g_84eb4b20]]`, the
+world manager `[[g_84c9e898]]` (C, `cull_frame_begin` and `vegetation_ctx_update`'s loads).
 
 ### The per-frame entry
 
@@ -1842,7 +1844,7 @@ Hook: after `cull_frame_begin` returns. By then the game has written every **tak
 
 | Input | Where the game writes it (C unless marked) | Whose |
 |---|---|---|
-| Wind (UboCtx +0x70..+0x8c) | 8 words at `[[g_84c9e898]+0x578]`+0x12bc; the WorldMgr's env object ("Time of day, weather and the palette blend") | Take |
+| Wind (UboCtx +0x70..+0x8c) | W = `[[[g_84c9e898]]+0x578]`: when W's vfunc +0x148 is the default `[g_84cad020]`, the 8 words at W+0x12bc..+0x12d8 (0x80588a48..0x80588a64), else that vfunc (x1 = 0, then 1); the WorldMgr's env object ("Time of day, weather and the palette blend") | Take (the mirror takes the default case only) |
 | Step rate, frame count (+0x64, +0x68) | `[g_84eb4b20+0x10]`; the counter is the foliage's own | Take the rate; the count is ours |
 | Flags (arg2, +0x60 bits) | `[F+0x140]` (0x32 bytes); the writer of F+0x140 is U | Take (I) |
 | Contact points (+0x2b0..+0x4bf) | `f_8058f340`(C, record): see "The contact lists" | Take |

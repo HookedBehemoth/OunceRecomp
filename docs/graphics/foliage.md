@@ -247,8 +247,15 @@ else 1). C for these.
    3. Q+0x87 (the kind) with S+0xe36: kind 0 and bit 5, kind 1 and bit 6, kind 2 and bit 7, kind 3 and bit 4: the
       LOD is n (0x836b8a5c).
    4. Q+0x3c == 1 and m ≤ Q+0x38: m = Q+0x38. Q+0x84 != −1: min(Q+0x84, n − 1).
-   5. **Screen size** when kind != 3, S+0xe20 bit 22 and Q+0x48 ≥ 0: see `docs/graphics/open-work.md` (the same rule
-      as `cull_cpu_shapes`, 0x836b85b0..0x836b867c).
+   5. **Screen size** when kind != 3, S+0xe20 bit 22 and Q+0x48 ≥ 0 (0x836b8580..0x836b867c; `cull_cpu_shapes` has
+      the same rule at 0x8009e1d8..0x8009e2a8). p = rec+0xc = −(C+0x1e0 · r) / v.z, FLT_MAX when v.z ≥ 0
+      (`cull_instances_view` 0x8363c67c..0x8363c6a4), r the record's sphere radius (`[[P+0x10]+0xc]`):
+      - p > 1: m. m ≥ n − 1: n − 1.
+      - s = H · p / (K · S+0x1514), H = S+0x1510, or 1080 when Q+0x8a bit 7 (`lod_ignore_low_resolutions_for_handheld`);
+        K = S+0x1518 + 4·kind when the kind is below 4 (unsigned), else S+0x1518.
+      - For k from m while k < n − 1, T = Q+0x48 + 4·(k < 15 ? k : 0): the LOD is k when T < 0, or when T ≥ 1e-7
+        (`g_83e61094`) and 2r / T < s. Past the last k, n − 1.
+      - HF child at present 1500 (`mirror_draw_46`): S+0x1510 1080, +0x1514 1, +0x1518..+0x1524 5, 1.5, 1, −1.
    6. **Distance** otherwise (S+0xe36 bit 4: n). With D = T+0, E = T+8 (0x836b8734..0x836b8890):
       - g = 0.02·D − 1; c = 1 when g < 0, else 1 − min(g, 1);
       - v = z + D·((S+0xd90 · Q+0x40 − 1)·c + 1);
