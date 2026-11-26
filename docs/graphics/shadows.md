@@ -119,6 +119,11 @@ the struct at env+0xfa8 is filled by copy.
   true, the opposite of the captures.
 - The words when set: 0x3e0, 0x3e8 = max(BakeShadowStartDist, 0) (10); 0x3e4, 0x3ec = max(StaticDepthShadowEndDist,
   1e-7) (20). When clear: 0 and 1e-7 (`g_83e61094`).
+- The only runtime writer is `scene_env_procedural_update` 0x804984bc..0x80498524 (the clear branch at 0x80498b44
+  joins it at 0x8049850c). It runs per view item, and the gate does not depend on the view, so every view's
+  struct gets the same four words. The struct's initialiser `f_80dd8840` (0x80dd8974) leaves (0, 0.001, 0, 0.001).
+  `ubo_env_block_write` copies the struct into the block at the block's first bind of the frame; nothing writes
+  the four words into the block itself (C: image scan for stores at the env, struct and item offsets).
 - The actor-side switch is settings `[[g_84c9e740]+0x1e8]+0xe30` bits 0 / 1, which clear the dynamic caster bits
   (0x80514944..0x80514b04). Its writer is U (I: the static depth shadow's).
 - To close it: find the copy that fills env+0xfa8 and the path from the GameBancParam flag to it.

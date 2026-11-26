@@ -22,8 +22,21 @@ Captures: `work/oot/runs/sample_hyrulefield_child`.
   item is appended. Its block: rows 0-2 and 3-5 the model's world matrix (`[item+0xb8]` vtable +0x78, or
   `f_8034d670([item+0xc0])`).
 
-The zoo draws every instance with water-volume shapes: 14 in the HF view, where the game draws 2. So 6534 more merge
-texels (rows 128-176) hold far volumes.
+The zoo draws every instance with water-volume shapes: 14 in the HF view, where the game draws 2. All divergence of
+the `water_surface_depth`, `water_front_depth` and `water_merge` targets in `verify_hf_batch15` is the 12 extra
+volumes (rows 128-175); where both draw, the texels are equal (D).
+
+The shape item's test, in order (C, 0x8034cf20..0x8034d05c):
+
+1. The model `[item+0xb8]` has the view's bit in both `+8` and `+0xc` (its per-view visibility words). The game's
+   two volumes are the two instances whose water surfaces it also draws in the colour pass; it draws nothing of
+   the other 12 instances in any pass (D). So gate a volume by the same per-view visibility as its instance's
+   other draws (I for the meaning of the two words).
+2. The sphere (x, y, z, r) at `[model+0x60]`: c = view × centre; keep when near − r ≤ −c.z and −c.z − r ≤ far, and
+   max over the four planes of (n · c − d) < r (planes at viewctx+8, 16 bytes each: n, d).
+
+The passes' state (D): each of the surface, front and merge passes clears depth to 1 (the addition pass does not)
+and the colour to 50000 (surface), 0 / 0 (front info, front depth), 0 (addition), (50000, 50000, 0, 0) (merge).
 
 ## STOPGAP(water-volume-index): the volume's index
 
@@ -43,7 +56,11 @@ The items (C):
   sets WaterFogType 1-4. The zoo writes the defaults, which the HF capture's two entries hold (D: entries 94 / 95 =
   (0, 1, 0, 145.5) / (0, 1, 0, 147.6); entry 62 = (1, 1, 0, 132.8) is an item not drawn this frame).
 
-To close it, find the writer of item+8.
+The index is the item's pool slot (C): `f_80c61a10` (0x80c61a80) numbers each pool's items 0..n−1 and pushes them
+on the free list in that order; `water_volume_register_model` (0x808a516c..0x808a5178) pops the last entry. So the
+first registered model volume is 0x40 + 31, the next 0x40 + 30 (HF: 95 and 94), and a freed slot is reused first.
+`water_front_info` holds this index, so it differs from the zoo's 0x40 + k on every covered texel (HF: 95 against
+68) while the depth and merge texels agree. The registration order is game state.
 
 ## STOPGAP(water-sim): view slot 13
 

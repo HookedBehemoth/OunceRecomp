@@ -1830,3 +1830,4 @@
 8065e9a0 screen_space_shadow_dispatch     # docs/graphics/shadows.md "Recipe: the screen-space shadow": binds depth + R8 image, the 0x30 size block, dispatches ((w+15)>>4, (h+7)>>3, 1)
 80839f60 scene_shadow_setting_ss_enable   # docs/graphics/shadows.md: returns &SceneShadowSetting.IsEnableScreenSpaceShadow (+0x6f; own when +0x77 bit 0, else the parent's)
 831cdf50 scene_shadow_setting_parse       # docs/graphics/shadows.md: GameBancParam SceneShadowSetting member registration (names and offsets)
+80c61a10 water_volume_pool_init           # docs/graphics/water.md STOPGAP(water-volume-index): inits a pool (water_volume_items_init), numbers item+8 = 0..n-1 and fills the free list; called for both pools from texdata_water_volume_dummy
