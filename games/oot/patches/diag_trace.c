@@ -624,6 +624,20 @@ PATCH_AT(0x80ddc350, word(0xd503237f), before, none, diag_cull_group_node_add, x
             (unsigned long long)x1, name, (unsigned long long)x2, (unsigned long long)x3, chain, (long long)hos_present_count);
 }
 
+/* (FarWheat's instance buffer records [I+0x10], from diag_instance_test at debug.dump's present: diag_ubo_bind_uniform's filter) */
+static uint64_t farwheat_recs[512];
+static int n_farwheat_recs;
+static void farwheat_record_add(uint64_t r) {
+    for (int i = 0; i < n_farwheat_recs; i++)
+        if (farwheat_recs[i] == r) return;
+    if (n_farwheat_recs < 512) farwheat_recs[n_farwheat_recs++] = r;
+}
+static int farwheat_record(uint64_t r) {
+    for (int i = 0; i < n_farwheat_recs; i++)
+        if (farwheat_recs[i] == r) return 1;
+    return 0;
+}
+
 /* (draw_bind_object_ubo's per-instance test, at 0x80071718 (ldr x8, [x25, #0x28]), reached when h[[X+8]+0x10] bit 3 is
    set: x25 I, x22 the draw context D, x10 VR+0x60, x23 X, w27 the mask. At debug.dump's present, for the models named
    *FarWheat*, *ShadowBoard*, *Fence_A_02*: per hit I, h[I+0x86], [I+0x70], [I+0x80], w27, h[[X+8]+0x10], [I+0x28]'s
@@ -641,6 +655,7 @@ PATCH_AT(0x80071718, word(0xf9401728), before, none, diag_instance_test, x25, x2
     const uint64_t model = rd(x23 + 8, 8);
     char name[96];
     model_name(model, name, sizeof name);
+    if (strstr(name, "FarWheat")) farwheat_record_add(rd(x25 + 0x10, 8));
     static int any;
     if (!strstr(name, "FarWheat") && !strstr(name, "ShadowBoard") && !strstr(name, "Fence_A_02") && any++ >= 200) return;
     const uint64_t VR = x10 - 0x60;
@@ -832,8 +847,17 @@ static int proj_logged(uint64_t item, int bump) {
     return n++, 0;
 }
 PATCH_AT(0x8052847c, word(0x940000f9), before, none, diag_proj_animate, x19, x20, x28) {
-    if (!modelwalk_on() || diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
+    if (!modelwalk_on()) return;
+    static int proj_rooted;
+    if (!proj_rooted) {   /* (the first item animated: item 0 ($proj0, debug.watch +0x420 BiasTrans)) */
+        proj_rooted = 1, texwatch_root_set("proj0", x20);
+        hos_log("projanim: $proj0 = %#llx at present %lld", (unsigned long long)x20, (long long)hos_present_count);
+    }
+    if (diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
     if (proj_logged(x20, 1) >= 3) return;
+    if (proj_logged(x20, 0) == 1)
+        hos_log("projanim: item %#llx +0x2e8 %g +0x2ec %g +0x2f4 %g +0x2f8 %g +0x420 %g +0x424 %g", (unsigned long long)x20, rf(x20 + 0x2e8),
+                rf(x20 + 0x2ec), rf(x20 + 0x2f4), rf(x20 + 0x2f8), rf(x20 + 0x420), rf(x20 + 0x424));
     uint8_t b5d1 = 0xff;
     sread(x28 + 0x5d1, &b5d1, 1);
     const float a = rf(x28 + 0x5cc), c = rf(x19 + 0x230);
@@ -1004,4 +1028,125 @@ PATCH_AT(0x82dfa8a0, word(0xd503237f), before, none, diag_component_calc, x0) {
         at = hos_present_count, count = 0;
     }
     count++;
+}
+
+/* ---- run items: the cascade binder, the real-actor presence judge, the wind speed, the projection item ---- */
+static int at_dump(void) { return diag_dump_present() >= 0 && hos_present_count == diag_dump_present(); }
+/* (per-lr call counts at debug.dump's present: one table per site, logged at the next present) */
+typedef struct {
+    const char *what;
+    uint64_t lr[64];
+    long long n[64];
+    int k, done;
+} LrCount;
+static void lr_count(LrCount *c, uint64_t lr) {
+    if (c->done) return;
+    if (hos_present_count > diag_dump_present()) {
+        for (int i = 0; i < c->k; i++) hos_log("%s: lr %#llx: %lld calls at present %lld", c->what, (unsigned long long)c->lr[i], c->n[i], diag_dump_present());
+        c->done = 1;
+        return;
+    }
+    if (!at_dump()) return;
+    for (int i = 0; i < c->k; i++)
+        if (c->lr[i] == lr) return (void)c->n[i]++;
+    if (c->k < 64) c->lr[c->k] = lr, c->n[c->k++] = 1;
+}
+
+/* (ubo_object_bind_uniform 0x8029f590 (pacibsp): x0 the UBO object, w1. At debug.dump's present: every caller lr
+   counted; for FarWheat's instance records (farwheat_record), the lr chain, w1, h[x0+0x48], b[x0+0x4a]) */
+PATCH_AT(0x8029f590, word(0xd503237f), before, none, diag_ubo_bind_uniform, x0, x1, x29, x30) {
+    if (!modelwalk_on()) return;
+    static LrCount c = {"ubobinduniform"};
+    lr_count(&c, x30);
+    if (!at_dump() || !farwheat_record(x0)) return;
+    static int lines;
+    if (lines++ > 400) return;
+    char chain[256];
+    lr_chain(chain, sizeof chain, x29, x30, 4);
+    uint8_t b4a = 0xff;
+    sread(x0 + 0x4a, &b4a, 1);
+    hos_log("ubobinduniform: FarWheat record %#llx w1 %#x h48 %#llx b4a %u; %s", (unsigned long long)x0, (unsigned)x1,
+            (unsigned long long)(rd(x0 + 0x48, 2) & 0xffff), b4a, chain);
+}
+
+/* (actor_slot_create_update 0x800b6c20 (pacibsp): x1 the slot; [x1+0x58]+0x10 the type, w[x1+0x98], q[x1+0x88] the
+   banc Hash. At debug.dump's present, the first 600 calls; every present's calls counted per lr at the dump) */
+PATCH_AT(0x800b6c20, word(0xd503237f), before, none, diag_slot_create, x0, x1, x29, x30) {
+    if (!modelwalk_on()) return;
+    static LrCount c = {"slotcreate"};
+    lr_count(&c, x30);
+    static int lines;
+    if (!at_dump() || lines++ > 600) return;
+    const uint64_t info = rd(x1 + 0x58, 8);
+    char chain[256], name[96] = "";
+    lr_chain(chain, sizeof chain, x29, x30, 3);
+    if (info != ~0ull && info) walk_name(rd(info + 0x10, 8), name, sizeof name);
+    hos_log("slotcreate: x0 %#llx slot %#llx type %#llx %s w98 %#llx hash %#llx; %s", (unsigned long long)x0, (unsigned long long)x1,
+            (unsigned long long)(info == ~0ull || !info ? ~0ull : rd(info + 0x10, 8)), name, (unsigned long long)rd(x1 + 0x98, 4),
+            (unsigned long long)rd(x1 + 0x88, 8), chain);
+}
+/* (its return 0x800b6c7c (retab): w0) */
+PATCH_AT(0x800b6c7c, word(0xd65f0fff), before, none, diag_slot_create_ret, x0) {
+    static int lines;
+    if (!modelwalk_on() || !at_dump() || lines++ > 600) return;
+    hos_log("slotcreate: returns w0 %#x", (unsigned)x0);
+}
+
+/* (actor_presence_distance 0x800bcd80: at 0x800bceec (fmov s0, w0) x0 packs R' (low) and the next float (high); at the
+   joined return, at 0x800bda44 (ldp d11, d10): w0 and x22 the slot. At debug.dump's present, the first 600 of each) */
+PATCH_AT(0x800bceec, word(0x1e270000), before, none, diag_presence_r, x0, x22) {
+    static int lines;
+    if (!modelwalk_on() || !at_dump() || lines++ > 600) return;
+    float lo, hi;
+    const uint32_t l = (uint32_t)x0, h = (uint32_t)(x0 >> 32);
+    memcpy(&lo, &l, 4), memcpy(&hi, &h, 4);
+    hos_log("presence: R' %g (x0 high %g) x22 %#llx hash %#llx", lo, hi, (unsigned long long)x22, (unsigned long long)rd(x22 + 0x88, 8));
+}
+PATCH_AT(0x800bda44, word(0x6d412beb), before, none, diag_presence_ret, x0, x22) {
+    static int lines;
+    if (!modelwalk_on() || !at_dump() || lines++ > 600) return;
+    hos_log("presence: returns w0 %u slot %#llx hash %#llx w98 %#llx", (unsigned)x0 & 1, (unsigned long long)x22,
+            (unsigned long long)rd(x22 + 0x88, 8), (unsigned long long)rd(x22 + 0x98, 4));
+}
+
+/* (f_800b7330 (ldr w8, [x0, #0x98]): x0 and the lr; at debug.dump's present, the first 300; calls counted per lr) */
+PATCH_AT(0x800b7330, word(0xb9409808), before, none, diag_800b7330, x0, x30) {
+    if (!modelwalk_on()) return;
+    static LrCount c = {"f800b7330"};
+    lr_count(&c, x30);
+    static int lines;
+    if (!at_dump() || lines++ > 300) return;
+    hos_log("f800b7330: x0 %#llx w98 %#llx hash %#llx lr %#llx", (unsigned long long)x0, (unsigned long long)rd(x0 + 0x98, 4),
+            (unsigned long long)rd(x0 + 0x88, 8), (unsigned long long)x30);
+}
+
+/* (f_803e9130's wind speed vcall 0x803e95c4 (blr x8): x21 = W, p = s[x29-0x30..-0x28]. The first hit roots $wind = W
+   (debug.watch); at debug.dump's present, the first 4: p, b[W+0xe80], f[W+0xe88..+0xec4]; the after site 0x803e95c8
+   logs s0) */
+PATCH_AT(0x803e95c4, word(0xd63f0100), before, none, diag_wind_speed, x21, x29) {
+    if (!modelwalk_on()) return;
+    static int rooted, lines;
+    if (!rooted) {
+        rooted = 1, texwatch_root_set("wind", x21);
+        hos_log("windspeed: $wind = %#llx at present %lld", (unsigned long long)x21, (long long)hos_present_count);
+    }
+    if (!at_dump() || lines++ >= 4) return;
+    uint8_t b = 0xff;
+    sread(x21 + 0xe80, &b, 1);
+    hos_log("windspeed: W %#llx p %g %g %g b[W+0xe80] %u", (unsigned long long)x21, rf(x29 - 0x30), rf(x29 - 0x2c), rf(x29 - 0x28), b);
+    log_floats("windspeed W+0xe88", x21 + 0xe88, 16);
+}
+PATCH_AT(0x803e95c8, word(0x9001d3c8), before, none, diag_wind_speed_after, s0) {
+    static int lines;
+    if (!modelwalk_on() || !at_dump() || lines++ >= 4) return;
+    hos_log("windspeed: after: s0 %g", s0);
+}
+
+/* (f_832c4c40 0x832c53d4, after 0x832c53d0 (ldr s0, [x8, #0x188c], a branch target): x8 = P = [[O+0x270]+0x358], the player word env 0x2ac takes (G+0x2ac).
+   At debug.dump's present, the first 4: P, P's vtable, f[P+0x188c]) */
+PATCH_AT(0x832c53d4, word(0xb000cec8), before, none, diag_player_g2ac, x8) {
+    static int lines;
+    if (!modelwalk_on() || !at_dump() || lines++ >= 4) return;
+    hos_log("playerg2ac: P %#llx vt %#llx f[P+0x188c] %g (%#llx)", (unsigned long long)x8, (unsigned long long)guest_of(rd(x8, 8)), rf(x8 + 0x188c),
+            (unsigned long long)rd(x8 + 0x188c, 4));
 }
