@@ -210,7 +210,7 @@
 8026a9e0 pass_bloom_detect                # work/assets/native/engine-frame.md: bloom "detect0/1"
 8027e6c0 pass_bloom_stage                 # games/oot/patches/graphics.c: the bloom stage of a view (owner +0x60, its enable byte +0x808): pass_bloom_detect, else f_8354c2d0
 80263b60 pass_clear_helper                # work/assets/native/engine-frame.md: clear helper
-80299510 pass_closest_surface             # work/assets/native/engine-frame.md, work/assets/native/rt-alloc.md: quarter-res merge / closest-surface ; docs/graphics/water.md: really the water-volume pass (scene +0xc60, AglShader water_volume), runs when the frame pass-bit union & 0xc0000 (0x802996c4); [obj+0x290] bit 4 = ran this frame
+80299510 pass_closest_surface             # work/assets/native/engine-frame.md, work/assets/native/rt-alloc.md: quarter-res merge / closest-surface ; zoo/render/renderer.cpp: really the water-volume pass (scene +0xc60, AglShader water_volume), runs when the frame pass-bit union & 0xc0000 (0x802996c4); [obj+0x290] bit 4 = ran this frame
 8067ffb0 pass_compute_12x1                # work/assets/native/engine-frame.md: dispatch 12x1x1 (pass 7)
 80664d00 pass_compute_242                 # work/assets/native/engine-frame.md: async compute #242
 802abe30 pass_copy_aa                     # work/assets/native/engine-frame.md: under SMAA
@@ -242,7 +242,7 @@
 8067d7a0 pass_linear_depth_grid           # work/assets/native/engine-frame.md: linear depth, HalfNld, grid dispatches
 80255be0 pass_local_shadow                # work/assets/native/engine-frame.md, docs/direct/render-targets.md: "LocalDepthShadow::drawDepth": each light of its list with +0x5f8 bit 2 draws its map, then bit 3 is set
 802640a0 pass_local_shadow_depth          # work/assets/native/engine-frame.md, games/oot/patches/rt_slots.c, docs/direct/render-targets.md: "local_shadow_depth" (target sized by the light); takes the map's descriptor id twice (obj +0x288, +0x450), dropping the last frame's; docs/direct/transient-pool.md: ENTRY_HOOK notes the shadow object (x0) for the size class of the alloc it makes
-800672e0 pass_mip_chain_compute           # work/assets/native/engine-frame.md, nx2/lift2/probes.py (WHOLE_SITES): the async-compute interaction wave sim (water ripples; called in the Deku Tree web room too), (int)step x substeps (+76) dispatches a frame, its mip chain by compute, 2 barriers per level; docs/graphics/water.md 6c: the water surface sim's chain: reset (bit 0) once, then n = [res+0x4c] x per-core scale substeps (TYPE 2 first, then TYPE 1; bit 2: 4 / 3), each 32x32 with Velocity/Height = current and OutImage1/2 = other, the selects flipped; then TYPE 5 writes the RGBA16F +0x428 (id872)
+800672e0 pass_mip_chain_compute           # work/assets/native/engine-frame.md, nx2/lift2/probes.py (WHOLE_SITES): the async-compute interaction wave sim (water ripples; called in the Deku Tree web room too), (int)step x substeps (+76) dispatches a frame, its mip chain by compute, 2 barriers per level; docs/graphics/water.md "The gate": the water surface sim's chain: reset (bit 0) once, then n = [res+0x4c] x per-core scale substeps (TYPE 2 first, then TYPE 1; bit 2: 4 / 3), each 32x32 with Velocity/Height = current and OutImage1/2 = other, the selects flipped; then TYPE 5 writes the RGBA16F +0x428 (id872)
 802ad740 pass_occlusion_depth             # work/assets/native/engine-frame.md, work/assets/native/readback.md: agl::utl::DepthBufferEx::OcclusionDepthBuffer, 11 reports
 8067d890 pass_occlusion_grid_gather        # the deleted claims-era patches/depth_grid.c: agl::utl::DepthBufferEx's grid pass (render): binds slot [+0x13] (depth_grid_pass_bind), dispatches the grid programs, then a 1x1x1 dispatch; the camera copies are recorded after 0x8067d944, when its command buffer is chosen (the scene's, or its own frame_compute_list_begin list)
 806685b0 pass_opaque                      # work/assets/native/engine-frame.md: opaque G-buffer / forward opaque
@@ -1480,7 +1480,7 @@
 82d03520 probe_stream_wanted_levels       # zoo/render/probes.cpp: the streaming object's vtable slot 2: the eye's cell, per cell its Chebyshev distance d; wanted level = the first k in 1..L-1 with d <= k, minus 1, else L-1 # ? the other branch (object +0x39)
 80518380 model_shape_flags_from_material  # zoo/render/model.cpp: per material, render-state bits (+0x160 etc.) into the instance's 0x14 entries; the dynamic-depth-shadow bits into the 0xc variant entries
 80518e00 model_variant_flag_set           # zoo/render/model.cpp (f_80518380's helper; not cited there): set or clear bit `which` of a material's 0xc variant entries (variant -1: all), marks the instance dirty
-8051f560 model_shape_pass_bits_build      # zoo/render/model.cpp: per variant byte +5 (0x20 | cascade mask: dynamic shadow; 0x10: static), X+0x24/+0x2a/+0x2c summaries ; docs/graphics/water.md: entry +4 bits 6-10 become pass bits 0x20000 / 0x40000 / 0x80000 / 0x100000 / 0x200000
+8051f560 model_shape_pass_bits_build      # zoo/render/model.cpp: per variant byte +5 (0x20 | cascade mask: dynamic shadow; 0x10: static), X+0x24/+0x2a/+0x2c summaries ; zoo/render/model.cpp: entry +4 bits 6-10 become pass bits 0x20000 / 0x40000 / 0x80000 / 0x100000 / 0x200000
 805100d0 model_cascade_mask_build         # docs/graphics/shadows.md "Per-cascade size thresholds": per-material cascade mask from the instance extent vs the cascade settings' thresholds; IsFarActor gate
 80511b90 model_unit_actor_info_flags      # zoo/scene.cpp: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
 805ca930 actor_info_row_parse             # zoo/scene.cpp: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)
@@ -1541,14 +1541,14 @@
 8098bff0 bake_light_cube_draw             # docs/graphics/lights.md 4: env cube face phase 2 ([scene+0xb10], gate byte +0x11 bit 1): the bklight resource's lists drawn with bake_light_resource (UBO 0x40 points, 0x50 spots with cos of the angles, 0x40 area); each point culled by the face's near/far (+0x1c8/+0x1cc) and planes, its radius clamped to [f_831b08a0, f_831b0900], optional distance fades by bits 2..4 of +0x11
 80279e10 scene_listener_draw              # docs/graphics/lights.md 4: the scene listener's per-phase draw: phase 0 lists [scene+0xa00]/[+0xa10] (f_802b9490), phase 1 the cube sky (sky_draw [scene+0xca0]) and vfx, phase 2 bake_light_cube_draw ([scene+0xb10]); the flag at [x1+0x10] == 1 draws [scene+0xaa8]
 80295f30 view_frustum_cluster_dispatch    # docs/graphics/lights.md 2: agl_common view_frustum_cluster: variation 0 (1x1x1, clears the temp counter), barrier, then variation 1/2 ((sizeX*sizeY*sizeZ + 95) / 96 groups) with the UBO (+0x430), bounding data (+0x420), index SSBO (+0x428), cluster data (+0x4b8), temp (+0x548), occlusion depth (+0x5e8 when set); callers pass_compute_242, pass_snapshot, pass_env_cube_capture_face
-805134c0 model_instance_setup             # docs/graphics/water.md: material option overrides; o_inner_material / o_water_volume / o_water_volume_surface / o_indirect_after_opa branch to B463 (0x8051445c)
-80512b40 material_option_bool             # docs/graphics/water.md: reads a material option by name as a bool
-80b68b30 shader_program_find_by_name      # docs/graphics/water.md: finds an AglShader program by name ("water_volume")
-831eebe0 sinit_opt_name_inner_material    # docs/graphics/water.md: static init of the option name o_inner_material
-831eec40 sinit_opt_name_inner_probe       # docs/graphics/water.md: static init of the option name o_inner_material_probe
-831eeca0 sinit_opt_name_water_volume      # docs/graphics/water.md: static init of the option name o_water_volume (g_84caa018)
-831eed00 sinit_opt_name_water_surface     # docs/graphics/water.md: static init of the option name o_water_volume_surface (g_84caa028)
-831eed60 sinit_opt_name_indirect_after_opa # docs/graphics/water.md: static init of the option name o_indirect_after_opa
+805134c0 model_instance_setup             # zoo/render/model.cpp: material option overrides; o_inner_material / o_water_volume / o_water_volume_surface / o_indirect_after_opa branch to B463 (0x8051445c)
+80512b40 material_option_bool             # zoo/render/model.cpp: reads a material option by name as a bool
+80b68b30 shader_program_find_by_name      # docs/graphics/water.md "The object": finds an AglShader program by name ("water_volume")
+831eebe0 sinit_opt_name_inner_material    # zoo/render/model.cpp: static init of the option name o_inner_material
+831eec40 sinit_opt_name_inner_probe       # zoo/render/model.cpp: static init of the option name o_inner_material_probe
+831eeca0 sinit_opt_name_water_volume      # zoo/render/model.cpp: static init of the option name o_water_volume (g_84caa018)
+831eed00 sinit_opt_name_water_surface     # zoo/render/model.cpp: static init of the option name o_water_volume_surface (g_84caa028)
+831eed60 sinit_opt_name_indirect_after_opa # zoo/render/model.cpp: static init of the option name o_indirect_after_opa
 80ec6bc0 fluid_ctor                       # docs/graphics/fluid.md 1: the 0x28a8-byte fluid object (vtable g_84baa238), made by texdata_model_procedural and kept at scene+0xb68; +0x2888 = 0x200 (N), +0x288c = 1 (projection loops)
 809e72e0 fluid_init                       # docs/graphics/fluid.md 2: per view record (0x1600 bytes at [+0x80]): the velocity / pressure / density pairs (RGBA16F / RG16F N²), the views at +0xe70.., the cUBO ubo at +0x1538
 8048b8a0 fluid_update                     # docs/graphics/fluid.md 4: from scene_env_procedural_update: picks the active area (max Priority among enabled records), the grid size, and writes the 0x2c0-byte cUBO word by word (copy at 0x8048caa4)
@@ -1560,25 +1560,25 @@
 811417c0 fluid_area_calc                  # docs/graphics/fluid.md 3: the area actor's calc: registers once (fluid_area_register, fluid +0x88 += 1, actor +0x3e9 = 1); with EnableInterpolation lerps the fluid's record k SigmaE / ScaleTexture0 / IntensityTexture2 by the camera's projection on the interpolation axis
 81141960 fluid_area_register              # docs/graphics/fluid.md 3: resolves the 3 Texture%d names into fluid+0xb40 + k*0x600, copies 0x219 bytes of the actor's record into fluid+0xa0 + k*0x220 (k = Priority, record +0x1f8), sets fluid +8 bit 25
 80ebd5d0 fluid_area_param_init            # docs/graphics/fluid.md 3: reads the area's parameters by name (SigmaE, FluidHeight, Priority, EnableVolumeRender, Texture%d ...) through the actor's vtable +0x18 into the record at actor+0x1c8
-8034cea0 water_volume_view_list_build     # docs/graphics/water.md 4b: per view, per volume a 0x70 ubo (world, world, idx) and a 0x600 storage entry, every frame
-808a5120 water_volume_register_model      # docs/graphics/water.md 4b: registers a model's water-volume item
-808a5260 water_volume_register_actor      # docs/graphics/water.md 4b: registers an actor's water-volume item
-808a53e0 water_volume_item_params         # docs/graphics/water.md 4b: WaterFogType (0), CausticsRatio (1.0), IsMainVolume / IsFollowMainVolumeHeight bits 6/7
-80c61ad0 water_volume_items_init          # docs/graphics/water.md 4b
-8029ffa0 water_volume_draw_shape          # docs/graphics/water.md 4: one volume's box / surface draw in the water-volume sub-passes
-80ea2840 water_volume_enable_set          # docs/graphics/water.md 4a: sets obj+0x290 bit 0 unconditionally (0x80ea2928)
-80067160 water_surface_sim_gate           # docs/graphics/water.md 6b: +0xc==1 and +8 bit 3 (cleared); bits 0x1c0 -> timer +0x1e4 = 3.0; else timer < 0 -> set bit 0 and return; else timer -= dt; both running paths tail-call pass_mip_chain_compute (0x8006718c)
-80278650 water_surface_vfx_draw           # docs/graphics/water.md 6b: vfx group 0x10000 ("countup") into the sim's 256x256 target
-80ecc740 water_surface_sim_ctor           # docs/graphics/water.md 6b: "water_surface_simulation" object [scene+0xc58]; per-view records 0x8b8, sim texture +0x718
-803503c0 view_system_slots_env_write      # docs/graphics/water.md 6a: view slot overrides: 24 user0 = sky LUT (0x80350418), 13 = water sim texture (0x803504ac), and 25/12/16/22/14/26
+8034cea0 water_volume_view_list_build     # zoo/render/renderer.cpp; docs/graphics/water.md STOPGAP(water-view-test): per view, per volume a 0x70 ubo (world, world, idx) and a 0x600 storage entry, every frame
+808a5120 water_volume_register_model      # zoo/render/renderer.cpp; docs/graphics/water.md STOPGAP(water-volume-index): registers a model's water-volume item
+808a5260 water_volume_register_actor      # docs/graphics/water.md STOPGAP(water-volume-index): registers an actor's water-volume item
+808a53e0 water_volume_item_params         # zoo/render/renderer.cpp; docs/graphics/water.md STOPGAP(water-volume-index): WaterFogType (0), CausticsRatio (1.0), IsMainVolume / IsFollowMainVolumeHeight bits 6/7
+80c61ad0 water_volume_items_init          # docs/graphics/water.md STOPGAP(water-volume-index)
+8029ffa0 water_volume_draw_shape          # zoo/render/renderer.cpp: one volume's box / surface draw in the water-volume sub-passes
+80ea2840 water_volume_enable_set          # docs/graphics/water.md: sets obj+0x290 bit 0 unconditionally (0x80ea2928)
+80067160 water_surface_sim_gate           # docs/graphics/water.md "The gate": +0xc==1 and +8 bit 3 (cleared); bits 0x1c0 -> timer +0x1e4 = 3.0; else timer < 0 -> set bit 0 and return; else timer -= dt; both running paths tail-call pass_mip_chain_compute (0x8006718c)
+80278650 water_surface_vfx_draw           # docs/graphics/water.md "The gate": vfx group 0x10000 ("countup") into the sim's 256x256 target
+80ecc740 water_surface_sim_ctor           # docs/graphics/water.md "The object": "water_surface_simulation" object [scene+0xc58]; per-view records 0x8b8, sim texture +0x718
+803503c0 view_system_slots_env_write      # zoo/render/scene_inputs.cpp; docs/graphics/water.md STOPGAP(water-sim): view slot overrides: 24 user0 = sky LUT (0x80350418), 13 = water sim texture (0x803504ac), and 25/12/16/22/14/26
 802b22a0 volume_fog_chain_record          # zoo/main.cpp: the froxel fog chain (879..889); views +0x7b0/+0x8a8/+0x9a0 copy the non-current ping-pong set; +0x8a8's base is fog +0x1b0 (x28 0x802b35dc -> sp+0x10 0x802b3c74 -> x26 0x802b50d8)
 831d4040 volume_fog_common_param_visit    # zoo/render/palette.cpp: VolumeFogCommonParam field visitor
 831d2870 volume_fog_area_param_visit      # zoo/render/palette.cpp: area param visitor (+0x38 Fog1Params, +0x40 Fog2Params, +0x48 NoiseParams)
 82849ab0 volume_fog_area_param_load       # zoo/render/palette.cpp: FogParams name -> resource at a0+0x20
 80297a60 volume_fog_882_bind              # zoo/render/renderer.cpp: 882's bindings; HeightMap = view slot 26, SceneContext at 0x80297cdc; the noise (tex slot 12) = noise generator 2 [[[scene+0xbd0]+0x10]+0x3c0] view +0x160 (0x80297c14..0x80297c74); tex slot 13 = [scene+0xc60] view +0x200
 80710850 probe_stream_table_refill        # docs/graphics/light-probes.md "Open questions": [mgr+0x80][a1] = 16 B of the next pool's valid entry (mutex +0x88); pushes {2, pool, entry+0x10} into the ring +0x398
-809e58d0 water_surface_sim_init           # docs/graphics/water.md 6c: finds the "water_surface_simulation" program; per view 0x8b8: RG16F pair +0x8/+0xc8 (select +0x208), R16F pair +0x218/+0x2d8 (+0x418), RGBA16F +0x428 (view +0x718), views +0x528/+0x620, cUBO +0x810 (0x80 B); ubo objects +0x38/+0x100 and their 128 x 0x3c lists; sets +8 bits 0 and 5
-80b69ea0 water_surface_sim_program_names  # docs/graphics/water.md 6c: name slots: ubo cUBO, cConstantVelocityUBO, cRippleUBO; tex cVelocity, cHeight, cHeightMap; img Velocity, Height, OutImage1, OutImage2
+809e58d0 water_surface_sim_init           # docs/graphics/water.md "The object": finds the "water_surface_simulation" program; per view 0x8b8: RG16F pair +0x8/+0xc8 (select +0x208), R16F pair +0x218/+0x2d8 (+0x418), RGBA16F +0x428 (view +0x718), views +0x528/+0x620, cUBO +0x810 (0x80 B); ubo objects +0x38/+0x100 and their 128 x 0x3c lists; sets +8 bits 0 and 5
+80b69ea0 water_surface_sim_program_names  # docs/graphics/water.md "The object": name slots: ubo cUBO, cConstantVelocityUBO, cRippleUBO; tex cVelocity, cHeight, cHeightMap; img Velocity, Height, OutImage1, OutImage2
 80491580 volume_fog_update                # zoo/main.cpp: per frame: flips fog +0x28, frame counter +0xc8c, clock +0xc88 += dt, wind +0x1198.., sorts the area fogs; fills the 0x39e0-byte SceneContext copy [fog+0x1250] and memcpys it into the ubo +0x11c8 (0x80492228)
 803b1910 volume_fog_record_pack           # zoo/render/palette.cpp: one 0x1a0-byte fog record: +0 = P+0x70 | P+0x71<<1 | P+0x72<<2 (cGlobalFogParams for the global one), matrices, shape, noise (bits 0/1), Fog1 / Fog2 through f_803b1a20
 803e7840 env_palette_flag_get             # zoo/main.cpp: a bool of the palette by index (vtable +0x30 slot): 0x10 VolumeFogIsEnabled (+0x24c), 0x11 VolumeFogDisableScatterFog (+0x249), 0x18 VolumeFogEnableFog1 (+0x24a, 0x803e7dc0)

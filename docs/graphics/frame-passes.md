@@ -95,7 +95,7 @@ Size: S, M or L, the implementation effort.
 | M3 | Stage 0: depth probes | `pass_depth_probes` 0x802867f0 (`[x21+0xb60]`) → `pass_key_draw` | | Kokiri: 4 × 480×270 key draws `365b92d2` | C | missing | |
 | M5 | Stage 0: "countup" pass | `f_80278650` (`[x21+0xc58]`) | | | U (purpose) | missing | |
 | M6 | Stage 0: `pass_sky_a` 0x802b8eb0 via `f_802b8d70` | | | not the sky (no sky object, program or texture in it) | C-code | missing (purpose U) | |
-| M7b | Water surface sim ([water.md 6b, 6c](water.md)) | `pass_mip_chain_compute`, tail call from `water_surface_sim_gate` 0x8006718c (`pass_scene_pipeline` +0xccc and +0x3040) | after a disturbance (bits 0x1c0) and while the 3 s timer is ≥ 0 | 32×32; reset entry (bit 0), `27e4d197` (TYPE 2), `48590e0b` (TYPE 1) ×(n−1), `2872d992` (TYPE 5 → id 872); n = 6 in HF | C | missing | M |
+| M7b | Water surface sim ([water.md](water.md) "Recipe: the water surface simulation") | `pass_mip_chain_compute`, tail call from `water_surface_sim_gate` 0x8006718c (`pass_scene_pipeline` +0xccc and +0x3040) | after a disturbance (bits 0x1c0) and while the 3 s timer is ≥ 0 | 32×32; reset entry (bit 0), `27e4d197` (TYPE 2), `48590e0b` (TYPE 1) ×(n−1), `2872d992` (TYPE 5 → id 872); n = 6 in HF | C | missing | M |
 | M7d | GPU cull (main view) and probe interpolation | `cull_gpu_dispatch` 0x80364080 (`[x21+0xc80]`, the light_probe_interpolator manager) | | `4b03b304` 8×1×1 ([light-probes.md](light-probes.md) "Recipe: light_probe_interpolator") | C | missing (CPU bake instead) | M |
 | M7e | Fluid simulation | `pass_fluid_sim` 0x802adf20 | the fluid object `[x21+0xb68]`: +0x30 == 1 and +8 bit 3 (cleared) | 7 dispatches; recipe in [fluid.md](fluid.md) | C | missing | M |
 | M9 | Reflection path | `pass_reflection` 0x8360b600, keys 5, 7-0xc, 0x10-0x12, `f_8360a1b0`, `f_836c3670` | `[x21+0x30f8] != 0` (branch at B28) | reflection colour, depth, blur; GBuffer | C-code (off in every capture) | missing | L |
@@ -104,7 +104,7 @@ Size: S, M or L, the implementation effort.
 | M14 | Soft-edge depth and ZPrePass/Blend | `pass_soft_edge_depth` 0x80666d20, key 6 (`pass_opaque`+0x140) | `[x0+8]+0x620` | SoftEdgeDepth; key 6 draws | C | missing | S |
 | M15 | Occlusion grid dispatch | `job_occlusion_grid_dispatch` | unless +0x1a8 bit 0 | (W3) | C | missing | M |
 | M19g | Occlusion grid gather | `pass_occlusion_grid_gather` | `[[x0+8]+0x10e8] == 1` (0x8067d82c) | read by the CPU cull `f_80365f00` only | C | missing | S |
-| M21 | Water-volume pass, remaining parts ([water.md section 4](water.md)) | `pass_closest_surface` 0x80299510 | | Kokiri's primitive cubes (drawn from a storage buffer: `3953931c`, `d7203064`, `ca79a158`, `ae130d43`, `405c39c8`, `ce21e1ec`, `b4bd5e51`, `3c40ed9a`); no view test | C | partial | S |
+| M21 | Water-volume pass, remaining parts ([water.md](water.md)) | `pass_closest_surface` 0x80299510 | | Kokiri's primitive cubes (drawn from a storage buffer: `3953931c`, `d7203064`, `ca79a158`, `ae130d43`, `405c39c8`, `ce21e1ec`, `b4bd5e51`, `3c40ed9a`); no view test | C | partial | S |
 | M23 | Volume mask | `pass_volume_mask` 0x83618e70 ("volume mask", "%d : depth/mask/raw") | unless the `[x21+0x2ed8]` entry +1 bit 0 | | C-code (off in s30) | missing | S |
 | M25 | AO bilateral | `pass_ao_bilateral` 0x80947090 ("ao_buffer", "bilateral(tmp)") | the M23 entry flag set | | C-code (off in s30) | missing | S |
 | M26 | `f_80656e30`; `f_836189c0` | | `[x21+0x168]+0x640` | | U | missing | |
