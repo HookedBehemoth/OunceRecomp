@@ -234,8 +234,43 @@ G = (1, 1)): the recipe gives slots 0..8 = G_15_16, G_16_16, G_15_15, G_16_15, G
 G_17_17, then G1_1_2, G1_2_2, G1_1_1, G1_2_1, G1_1_3, G1_2_3, G1_3_2. The run's table has exactly slots 0..10 and 12
 so; slots 11 and 13..15 had no record referenced.
 
-Open: which file an entry binds to when both a fine file and a level-1 file hold its Guid (in the run, records
-resolve in both kinds; the lookup order in `bake_entry_resolve`'s resource is not read).
+**Which file an entry binds to (C).** An entry binds to the loaded file with the lowest LevelOfDetail that holds
+its Guid, so a fine file (LevelOfDetail 0) wins over a level-1 file (LevelOfDetail 1). The slot number plays no
+part. The code:
+
+- **The level.** The bkdat's `LevelOfDetail` is stored as a signed byte at resource +0x30 (`f_8069c900`
+  0x8069cbe4, for Version 9 and up). The slot object's vfunc +0x30 (0x83b12430) returns it.
+- **The list.** The bake streaming object S (`[g_84ca75f0]`+0x110) keeps the registered slot objects in an array
+  (S+0x48, capacity S+0x40 = the slot count, live count S+0x14). `bake_resource_list_add` 0x806ade50 puts a new
+  one in the first empty entry and then heap-sorts the whole array by vfunc +0x30, ascending, with the empty
+  entries last. `f_83b0f780` clears an entry on removal.
+- **A new entry** (`bake_entry_bind` 0x80431560, the pre-actor path): walks S+0x48 in order and binds to the first
+  slot object whose data element 0 or 1 holds the Guid and passes `bake_entry_material_check`
+  (0x80431658..0x804317c4). `bake_entry_resolve` then calls `bake_entry_resource_take` 0x804313a0, which takes the
+  resource only when the entry has none.
+- **A file arrives** (`bake_resource_added_rebind` 0x806aca40): for every registered entry, it tries the new file
+  when the entry is unbound, and also when the entry is bound to a file with a higher level than the new one
+  (0x806acad8..0x806acb14). So a fine file that loads after the level-1 file takes the entry over. It then
+  notifies the listeners (the model units, through `bake_unit_words_update`).
+- **A file leaves** (`bake_resource_removed_rebind` 0x806adb10): an entry bound to it is released and then tries
+  the remaining files of a higher level, in list order (0x806adbd8..0x806adc68).
+- **Each frame, per pre-actor instance** (`bake_entry_bind_check` 0x80430d00, from `f_83b0ea10` +0x304): it walks
+  the list up to the bound file. When an earlier file with a lower level holds the Guid and passes the material
+  check, the entry is released and bound again.
+- **A miss.** When no loaded file holds the Guid, the entry stays unbound (`bake_entry_resolve` returns 0 and
+  clears entry +0). The model path's words then stay at the reset value 0x02000000. The pre-actor path writes
+  nothing, so the instance record keeps what it held (I: zeros for a fresh record; not traced).
+
+Two files of the same level never compete in Hyrule Field: every Guid of the Child bake files is in exactly one
+fine file and exactly one level-1 file (3092 Guids per data element). So the order inside one level, which the
+heap sort does not keep stable, does not matter there (I for other scenes).
+
+This matches the `verify_hf_batch15` decode: 178 words whose Guid is in a loaded fine file and a loaded level-1
+file all bind to the fine file, and 162 bind to a level-1 file with no loaded fine file holding the Guid. The 5
+words that decode to no slot are not produced by this path: a bake word here is 0x80000000 | index with index <
+1 + R·S·K, or the reset value 0x02000000. Shape user param 0 is a general slot (`shape_user_param_write`), so a
+material that does not use the bake can hold other data there (I: their writer is not traced; the five values
+and their materials would settle it).
 
 **The material check** (`bake_entry_material_check`, C as read, its option table U):
 

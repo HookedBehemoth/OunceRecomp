@@ -377,11 +377,46 @@ walk holds 949 instances and every one of them is kept by the gate. The other 12
 displayed placement of their type: such a type's model has no instance list in the walk, so their absence there is
 walk coverage, not absence from the game.
 
+**Real actors are not gated by their own Hash (C).** The gate above is the pre-actor display test only. A
+placement whose real actor exists is drawn by that actor, whatever the lists say about its Hash. The actor code
+reads the manager in a different way (`f_800c34e0`, and the same code in `f_800cdbe0` and `f_82c42960`):
+
+- Every tenth frame per actor (frame counter mod 10 == actor+0x18 mod 10, 0x800c40d4..0x800c40f8) the actor
+  looks its position up in a table of oriented boxes (0x70-byte records at +0x4e0 of a scene object, index list
+  +0x500 / +0x4f8): within the record's radius (+0x60, squared) and within ±0.5 on each local axis
+  (0x800c4304..0x800c4898). actor+0x6c0 becomes the u64 at +0x50 of the first box that holds it, else 0
+  (0x800c4380). (I: the boxes are area placements such as IndoorAreaBox and the u64 is the box's Hash; the table's
+  builder is not traced.)
+- When actor+0x6c0 is not 0, `pcc_hash_hidden` 0x800db740(M, actor+0x6c0) runs the same test as the gate (the same
+  conditions on M, found in every active list). A true result sets bit 11 of the word at +0x6c of the actor's
+  draw component (`[actor+0x270]`), and a false one clears bits 9 and 11 (0x800c43c0..0x800c49c4). (I: bit 11
+  hides the actor's model; its reader is not traced.)
+- An actor with a culling index below 200 at actor+0x6e4 (copied from +0x1178 of its area object) is tested
+  against the 64-bit mask M+0x58 instead, which the lists' Hashes below 0x40 fill (0x800c43b4..0x800c4980).
+
+So a real actor is hidden only through the area that contains it. In Hyrule Field (Child) the six active lists at
+the batch-15 camera hold 2587 common Hashes: 2582 are pre-actor placements and none is an IndoorAreaBox. No real
+actor is hidden there.
+
+The ActorInfo field UsePreComputedCullingOnActorOnly has no reader: its name string has no code reference and
+no row sets it.
+
+**The two batch-15 cases.**
+- `Land_HrlField_Torch_A_01`, Hash `0xd5dabcfbe6d9f638`: CalcRadius 600 with CalcRadiusDistanceType EuclideanXYZ,
+  and the player is 273 away, so the presence judge creates its real actor (R = CalcRadius + CreateRadiusOffset =
+  605). The actor draws it. What sets this row apart is the large CalcRadius: most Land types have 20.
+- `Land_LakeHrl_HouseOutside_A_01`, Hash `0x719631a8f17955f3`: CalcRadius 20 and the player is 425 away, so no
+  rule read so far creates its actor, and the gate hides its pre-actor entry like the 30 other
+  IsSinglePreActorRender placements that the gate hides in that frame. Four placements share its exact position
+  and ModelProjectName (`Land_LakeHrl_HouseOutside_A`): _A_01, _A_02, _A_04 and _A_05. _A_04 (DisplayRadius 700) is
+  in only some of the six lists, so the game displays it. (I: the draw seen in the game is _A_04's. Check the
+  FmdbName of the game's draw before treating this as a rule gap.) The placement is in no SimultaneousGroups or
+  FarDeleteGroups entry and no AiGroups reference.
+
 Open: the capacities of the entry pool (M+0x194) and of the active list (M+0x1c8), which bound how many boxes
 can be active (six fit in Hyrule Field); the two tests before the second base position; the conditions that set
-M+0x48 and the other bits of M+0x4c (for example "OneShotPreComputedCullingDisableUntilEventEnd"); the
-other readers of M in actor code (`f_800c34e0`, `f_800cdbe0`, `f_82c42960`) and the ActorInfo flag
-UsePreComputedCullingOnActorOnly, which decide whether the same lists also hide real actors.
+M+0x48 and the other bits of M+0x4c (for example "OneShotPreComputedCullingDisableUntilEventEnd"); the builder of
+the actor-side box table and the reader of the draw component's bit 11.
 
 ## Recipe: the actor presence judge (real actors)
 
