@@ -1,7 +1,7 @@
 # A zoo sample: the game's view of HyruleField_Child, for the zoo to render and compare.
-# Made by tools/dump/sample_from_run.py from work/oot/runs/verify_hf_seed (game-derived files stay there).
+# Made by tools/dump/sample_from_run.py from work/oot/runs/verify_hf_batch15 (game-derived files stay there).
 # Capture: make_chisel_overlay.py work/overlay/sample_hyrulefield_child --route newgame --banc HyruleField_Child --start HyruleField_FrontOfMarket --hour 12:00
-#          ounce run oot --headless --exclusive --seconds 40 --name verify_hf_seed --set fs.overlay=$PWD/work/overlay/sample_hyrulefield_child
+#          ounce run oot --headless --exclusive --seconds 40 --name verify_hf_batch15 --set fs.overlay=$PWD/work/overlay/sample_hyrulefield_child
 #          --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500 --set input.fixed_step=60 --set debug.seed=0x5eed --set debug.texdumpprog=27e4d19777b634e0
 base = "HyruleField_Child"
 start = "HyruleField_FrontOfMarket"
@@ -9,7 +9,7 @@ keep = ["*"]
 hour = 12   # the clock set as the map loaded (12:00); the game's clock runs on to the present
 
 [capture]
-run = "verify_hf_seed"
+run = "verify_hf_batch15"
 present = 1500   # the dumped present: blockdump, drawlog, texdump at it
 frame = "frame.png"   # the presented frame at that present, 1280x720 (the game renders 1920x1080)
 render_size = [1920, 1080]
@@ -50,22 +50,22 @@ clock = 43200   # the overlay's set time 12:00 in seconds: [env+0xd48]+0x28, the
 [player_wind]   # env 0x23c..0x2ac, scene_env_procedural_update 0x80494700 (scene = [G+0x1e8])
 player_param = 1.1699999570846558   # 0x23c: G+0x2a8, a PlayerGameParam word (STOPGAP(player-param-word))
 b68 = [-0.53125, 0.75, 0.03125, 150.60882568359375, 100.0, 0.0, 0.0, 0.0]   # 0x240..0x25c: [scene+0xb68]+0x2860 (STOPGAP(env-b68-words))
-wind_speed = 4.413188934326172   # 0x260: scene+0xdf8, eased per update (history)
+wind_speed = 3.383074998855591   # 0x260: scene+0xdf8, eased per update (history)
 wind_direction = [-0.78951495885849, 0.0, -0.613731324672699]   # 0x264: scene+0xdec (STOPGAP(wind-direction))
 eb4 = 12.0   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))
-wind_clock = 38.009761810302734   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
+wind_clock = 31.51390266418457   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
 g2ac = 0.0   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))
 
 [volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
-clock = 17.849899291992188   # +0x188: fog+0xc88, the sum of the frame times
-frame = 1071   # +0x1c4: fog+0xc8c, the fog's frame counter
-wind = [-58.42637634277344, 0.0, -45.417999267578125]   # +0x1f0: fog+0x1198, the sum of dt x wind speed x wind direction
+clock = 17.49990463256836   # +0x188: fog+0xc88, the sum of the frame times
+frame = 1050   # +0x1c4: fog+0xc8c, the fog's frame counter
+wind = [-48.501869201660156, 0.0, -37.70309066772461]   # +0x1f0: fog+0x1198, the sum of dt x wind speed x wind direction
 z_power = 1.0   # +0x18c: fog+0x11a8, the dynamic slice power (or the WorldParam ConstantZPow)
 z_power_last = 1.0   # +0x1ac: fog+0x11ac, the previous frame's
 height_map_layer = 0   # +0x1ec / 4: the multi-layer height map's entry (the player's height picks it)
 
 [vfx]   # the Vfx3 system's run-time state a still cannot derive
-wind = [-3.484278678894043, 0.0, -2.708512306213379]   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw
+wind = [-2.6709883213043213, 0.0, -2.0762991905212402]   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw
 
 [world_offset]   # the split of the draws' c4 world translation (blocks-camera.md): cell, full or zero
 # (sample_from_run.py world_offset_modes: draws matched to the banc actor at their world translation; per

@@ -152,18 +152,19 @@ A seed capture of each scene would place these groups.
 
 Capture the game at the sample's present, then run the zoo on the same scene. Make the sample from the same run
 (`tools/dump/sample_from_run.py <run>`), so the history words (wind, clocks) match. The HF sample is made from
-`verify_hf_seed`. Its present 1500 does not re-render the env cube, so it has no cube face passes (128×128) to compare:
+`verify_hf_batch15`, which also holds the instance cull dumps (`cullwalk/`, `instances.tsv`) the occlusion classes
+read. Its present 1500 does not re-render the env cube, so it has no cube face passes (128×128) to compare:
 
 ```sh
-ounce/target/release/ounce run oot --headless --exclusive --seconds 40 --name verify_hf_seed \
+ounce/target/release/ounce run oot --headless --exclusive --seconds 40 --name verify_hf_batch15 \
   --set fs.overlay=$PWD/work/overlay/sample_hyrulefield_child --set input.fixed_step=60 --set debug.seed=0x5eed \
   --set shot_every=300 --set debug.logpatch=1 --set debug.texdumpprog=27e4d19777b634e0 \
   --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500 \
   --set debug.dump=1500 --set debug.dumpw=4096 --set debug.dumpraw=1 --set debug.modelwalk=1 \
-  --set 'debug.guestlog=[[84c9e740]]+2e8:2,[[84c9e740]]+1e8:8,[[[84c9e740]]+1e8]+d84:16'
+  --set 'debug.guestlog=[[84c9e740]]+2e8:2,[[84c9e740]]+1e8:8,[[[84c9e740]]+1e8]+d84:16' --set 'debug.watch=$bakew+28:4'
 build/zoo/zoo/zoo --validate --scene hyrulefield_child --goldens work/zoo/goldens --out <out> --dump-bloom --trace
-work/venv/bin/python -I tools/verify/verify.py targets verify_hf_seed <out> [--all]
-work/venv/bin/python -I tools/verify/verify.py inputs verify_hf_seed <out> [--draws] [--pass N] [--words]
+work/venv/bin/python -I tools/verify/verify.py targets verify_hf_batch15 <out> [--all]
+work/venv/bin/python -I tools/verify/verify.py inputs verify_hf_batch15 <out> [--draws] [--pass N] [--words]
 ```
 
 Use the overlay and settings the zoo's sample was captured with. For Kokiri and Deku, use the seeded samples: capture
