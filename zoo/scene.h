@@ -62,6 +62,8 @@ struct SampleDesc {
     // (the sun shadow's focus, the quality entry +0: the depth grid's measured depth as view_focus_smooth eased it
     // over frames (shadows.md "Recipe: the focus distance"): history state, a captured state input like EV'; NaN: none)
     float shadow_focus = std::numeric_limits<float>::quiet_NaN();
+    bool have_clocks = false;        // ([camera] clocks: c3 m3, the four clock phases, history state)
+    float clocks[4] = {};
     bool have_sun = false;
     float sun_travel[3] = {};        // (env m5 captured)
     // (the world clock in seconds, the clock object [env+0xd48] word +0x28 (palette-chain.md "Recipe: the time-of-day

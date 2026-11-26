@@ -336,9 +336,11 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     const float w = (float)f.width, h = (float)f.height;
     putf(out, ctx::target_size__render_size, {w, h, 1 / w, 1 / h});
     putf(out, ctx::target_size__output_size, {w, h, 1 / w, 1 / h});
-    // (STOPGAP(dynres-ratios): (1, 1, 1, 1). The game's job_scheduler writes [r+0x3bdc] / [r+0x3bd8] .. here, which are
-    // not size ratios (captured (0.527, 0.421, 0.007, 0.635) Sage Room); no Model stage reads them as ratios)
-    putf(out, ctx::dynres_ratios, {1, 1, 1, 1});
+    // m3 (the layout's "dynres_ratios"): four clock phases, job_scheduler 0x80082c60..0x80082cd8 writes t_i / P_i
+    // (r+0x3bdc + 8i / r+0x3bd8 + 8i). dynres_a 0x8034de6c advances each t_i by the frame step, less P_i while t_i >= P_i;
+    // P = (600, 3600, 216000, 120) (job_list_build_b 0x80c7dbc0, f_80dd9190). The sample's captured phases (history
+    // state), else the start's (t = 0)
+    putf(out, ctx::dynres_ratios, {clocks[0], clocks[1], clocks[2], clocks[3]});
     // m5: the projection texture rows (0,0,0,.5), (0,0,0,.5), (0,0,0,1) twice; m6 = 0 turns both projections off.
     // STOPGAP(proj-a-off): ubo_projection_tex_write 0x80426710 writes projection 0 from the ShadowClouds projector (captured
     // m6 = (0, 1, 0, 0)); the zoo has no cloud projector, so projection A stays off (B is set below when the scene has it)

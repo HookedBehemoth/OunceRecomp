@@ -202,6 +202,9 @@ public:
     float sample_look_at[3] = {};
     /// A sample's captured shadow focus (SampleDesc::shadow_focus); NaN: none (the look-at rule)
     float sample_shadow_focus = std::numeric_limits<float>::quiet_NaN();
+    /// c3 m3, the four clock phases t_i / P_i (blocks-camera.md "The m3 clocks"): a sample's captured ones (history
+    /// state), else the clocks at their start (t = 0)
+    float clocks[4] = {0, 0, 0, 0};
     /// A sample's player and wind words (env 0x230..0x2ac); without them, the procedural struct's defaults (0)
     PlayerWind player_wind;
     /// An A/B test (--captured-env): the Sage Room capture's environment words 0..0x83f (all reference_sage_room

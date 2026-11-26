@@ -1887,6 +1887,7 @@ int main(int argc, char** argv) {
             scene.sample_have_look_at = S.have_look_at;
             std::copy(S.look_at, S.look_at + 3, scene.sample_look_at);
             scene.sample_shadow_focus = S.shadow_focus;
+            if (S.have_clocks) std::copy(S.clocks, S.clocks + 4, scene.clocks);
             scene.player_wind = S.player_wind;
             if (S.have_look_at) std::copy(S.look_at, S.look_at + 3, scene.player_wind.player_position);
             // (checks against the capture: the computed sun and EV are what the zoo renders with)

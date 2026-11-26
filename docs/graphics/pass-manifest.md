@@ -152,7 +152,7 @@ A seed capture of each scene would place these groups.
 
 Capture the game at the sample's present, then run the zoo on the same scene. Make the sample from the same run
 (`tools/dump/sample_from_run.py <run>`), so the history words (wind, clocks) match. The HF sample is made from
-`verify_hf_seed`:
+`verify_hf_seed`. Its present 1500 does not re-render the env cube, so it has no cube face passes (128×128) to compare:
 
 ```sh
 ounce/target/release/ounce run oot --headless --exclusive --seconds 40 --name verify_hf_seed \
