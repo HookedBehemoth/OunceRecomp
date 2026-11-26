@@ -360,6 +360,30 @@ animation state is item+0x2e8.. (zeroed by the constructor `f_80cf8f30`):
 
    The function computes two more angles as sincos(0); they only add zero terms. Repeat (+0x480) is not read here.
 
+**Item 0's BiasTrans and AnimTransVel are overwritten every frame (C).** `scene_env_wm_apply` 0x803dc858..0x803dc87c
+stores, into item 0 (`[ModelScene+0x19c0]`), AnimTransVel (+0x3a0, +0x3a4) = (0, 0) and BiasTrans (+0x420, +0x424) =
+the two floats at wm+0x314 and wm+0x318. So the cloud shadow does not scroll by `f_80528860`'s step 1; its scroll is
+BiasTrans itself. Those two floats are the scroll state T of the sub-object S = wm+0x2f0 (S+0x24, S+0x28), advanced
+by `f_803d2500`(S, I) from `scene_env_wm_update` (0x803cef14) each update:
+
+1. The input I (0x1c bytes, built at 0x803ceee4..0x803cef08) is:
+   - step = the float at +0x34 of the frame argument of `scene_env_wm_input_build` 0x803eb170 (0x803eb3c4);
+   - d = the two floats at M+0xe6c and M+0xe70, and v = the float at M+0xe60, where M is the object whose +0x10 is
+     wm (0x803eb64c, 0x803eb628). (I: the wind direction's two horizontal components and the wind speed.)
+   - an override flag and position, normally 0.
+2. k = sat(0.1 · v). S+0x1c = 0.0003 · k and S+0x20 = 0.3 · k (the constants at 0x83e60fb4, 0x83e609e4, 0x83e6103c).
+3. T ← frac(T + d · (step · 0.000525 · k)) per component (0x83e613ec; frac(x) = x − floor(x), 0x803d25b4..0x803d25d4).
+4. With the override flag (wm+0xcf8 bit 9, which is then cleared and takes wm+0xd10 / +0xd14; or the update
+   input's byte +0 bit 1, which takes its +0x18 / +0x1c), T ← frac(that position) instead.
+
+T is history state: it starts from the object's initial value and accumulates the wind since. A sample carries T
+as a captured input (BiasTrans of item 0); to advance it, apply step 3 with the frame's step, d and v. The same call
+advances three more phases (S+0x88, S+0xe8, S+0x148) by step · (0.3 · k) · a per-layer rate, wrapped at the float
+at 0x83e600e4; their readers are not traced.
+
+Open: the names of M+0xe60 / +0xe6c / +0xe70 and the step's unit. A `debug.guestlog` of those three floats and of
+wm+0x314 / +0x318 over two frames gives the check: ΔT = d · step · 0.000525 · sat(0.1 · v).
+
 **The projector's M (C).** The ProjectorParam env object (`Projector`, 0x2e8 bytes; factory `f_80cfe540`,
 constructor `f_80cfe580`, vtable 0x84c21480) holds its parameters as value nodes. Their order follows the visitor
 `f_834fc3d0` (ProjType, ViewPos, ViewAt, ViewUp, Near, Far, Aspect, Fovy, Height):
