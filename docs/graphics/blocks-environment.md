@@ -96,11 +96,25 @@ range (`g_84caa4c0`) fills +0x58, +0x60, …. C for the index map; the callers a
   `dir_chara_item_sub`'s. The range's start and count are not read from the code.
 - **So the rule does not depend on the scene.** The main light's direction is never in 0x550. The Sage Room's 0x550
   was `dir_chara_field_obj`'s direction there; HF's 0x540 = 0.5 ×4 is its colour × intensity after the palette (the
-  file has 0.215: the palette override is U).
+  file has 0.215; the palette's FieldObjCharaLightIntensity 0.5 replaces it, see the next item).
 - **The stored value** (C for the four scenes' words): DiffuseColor rgba × Intensity, with no DiffuseColor (1, 1, 1, 1).
-  `dir_chara_sub`'s alpha is 0, so Deku's 0x560 is (0.05, 0.05, 0.05, 0). Where the palette has
-  FieldObjCharaLightIntensity, SubCharaLightIntensity or AddSpecLightIntensity, it replaces the Intensity of
-  `dir_chara_field_obj`, `dir_chara_sub` or `dir_add_spec` (I: by the words; the writer is U, STOPGAP(light-palette-intensity)).
+  `dir_chara_sub`'s alpha is 0, so Deku's 0x560 is (0.05, 0.05, 0.05, 0). The palette replaces the
+  object's Intensity +0x178 (C; it is a store, not a product with the file's Intensity):
+  - `env_chara_light_apply` 0x803dfa90 (called by `scene_env_wm_apply` on wm env +0x718, +0x780 and +0x7e8; k =
+    its +0x38) writes object `[scene+0x9b0 + 8k]` for k < 3 (`dir_chara`, `dir_chara_sub`, `dir_chara_field_obj`):
+    +0x178 = palette value 7 + k (CharaLightIntensity, SubCharaLightIntensity, FieldObjCharaLightIntensity) ×
+    curve(r) (0x803dfb78). The curve is SceneShadingAnalyzerParam's CharaLightAutoExposureCurve (`f_803e5770`,
+    evaluated by `f_8064a130`). Its input r comes from the shading analyzer A = `[scene+0xc00]`: when A+0x300 or
+    A+0x304 is negative, r = |(A+0x2f8 − A+0x2fc) / (A+0x304 + A+0x300)|; otherwise r = 0 when both are 0, else 1.
+    I: the captured words imply curve(r) = 1 in all four scenes. The colour +0x128..+0x134 and +0x198..+0x1a0 are
+    copied only when the updater's byte +0x3c is set.
+  - With an override palette set (wm env +0x448 / +0x450 / +0x578 / +0x580), `env_chara_light_apply_override`
+    0x803e5420 runs instead and takes the override's fields (index table 0x83f38344).
+  - `dir_add_spec` (`[scene+0x9e8]`): `scene_env_wm_apply` 0x803dacf8 stores +0x178 = palette value 0xa
+    (AddSpecLightIntensity), or the override's value 0x36 when its flag 0x35 is set. The colour +0x128 = (1, 1, 1, 1),
+    or the override's colour 0x3a when flag 0x39 is set. With flag 0x37 the override's direction 0x38 goes to
+    `[scene+0x1548..]` and b`[scene+0x1554]` = 1 (the 0x480 exception below).
+  So STOPGAP(light-palette-intensity) is closed except for the curve factor.
   The direction: the file's, normalised, in view space when ViewCoordinate is set, else the world direction through the
   view's 3×3.
 - **env 0x470 / 0x480** (`scene_env_procedural_lights` 0x80493714..0x8049384c, C). 0x470 = `dir_add_spec`'s
@@ -391,7 +405,7 @@ marked:
 | 0x360, 0x364 | 2, — | C: 0x80496038..0x804960e0 moves 0x360 toward O+0x68 (flag +0x9b) and 0x364 toward O+0x38 (flag +0x9c) by w; 0x368 and 0x36c move to 0. I: 0x360 = that entry's FarDensity (2) |
 | 0x3c0, 0x3c4 | 0x3c4: 0.05 (HF, Deku), 0.1 (Kokiri) | C: `[scene+0x1508]` and `[scene+0x150c]` (0x80498358..60). `scene_env_wm_apply` stores them at 0x803dcc8c / 0x803dcc90 from the WorldParam: StaticDepthShadowClampMin (+0x10c) and StaticDepthShadowClampMax (+0x108, flag +0x19e), with `$parent` fallback. KokiriForest_Child sets ClampMax 0.1; HyruleField_Child and Dungeon do not set it, so 0.05 is the class default (I: the captures) |
 | 0x3e0..0x3ec | — | C: with the static shadow on (b`[[sp+0x98]+0x22d]` == 1 and b`[scene+0xe35]` & 0x60 == 0): e = max(StaticDepthShadowEndDist, 1e-7) and b = max(BakeShadowStartDist, 0), both from ModelSceneEnvParam. Otherwise e = 1e-7 (g_83e61094) and b = 0. Then 0x3e0 = max(b, 0), 0x3e4 = e, 0x3e8 = b, 0x3ec = e |
-| 0x3f0..0x404 | HF and Deku (1/8192, 1/8192, —, 0.5, 1e-7, 5) | C: written on both paths, so also with no static shadow. With sb = `[scene+0xba8]`: `[sb+0xc20]` = e (0x8049852c); 0x3f0 = 0x3f4 = `[sb+0xb88]` × 8.138021e-5 (g_83e60944); 0x3f8 = `[sb+0xba4]`; 0x3fc = `[sb+0xba8]`; 0x400 = e; 0x404 = `[sb+0xc24]` + e. The writers of sb's +0xb88, +0xba4, +0xba8 and +0xc24 are U; the captures give 1.5, —, 0.5 and 5 |
+| 0x3f0..0x404 | HF and Deku (1/8192, 1/8192, —, 0.5, 1e-7, 5) | C: written on both paths, so also with no static shadow. With sb = `[scene+0xba8]`: `[sb+0xc20]` = e (0x8049852c); 0x3f0 = 0x3f4 = `[sb+0xb88]` × 8.138021e-5 (g_83e60944); 0x3f8 = `[sb+0xba4]`; 0x3fc = `[sb+0xba8]`; 0x400 = e; 0x404 = `[sb+0xc24]` + e. sb is the LocalDepthShadow object. `local_depth_shadow_ctor` 0x80d05a10 sets +0xb88 = 1.5 (0x80d05ba0), +0xba4 = 0 (0x80d05c0c), +0xba8 = 0.5 (0x80d05c20) and +0xc24 = 5 (0x80d05c70), and no other store to them is found (C for the constants). So 0x3f0 = 0x3f4 = 1.5 × 8.138021e-5 = 1/8192, 0x3f8 = 0, 0x3fc = 0.5 and 0x404 = 5 + e, matching the captures |
 | 0x450 | Kokiri 1, Deku 1 | C: `[scene+0x1534]` (0x804985f8). Its writer is not found by an immediate-offset store scan (U) |
 | 0x454 | Kokiri 0.2, Deku 0.5 | C: 0x8049861c: 0.2 (g_83e60998) when the rendering mode b`[[g_84c9e740]+0x2e5]` is 0, else 0.5. Kokiri and HF are mode 0 and Deku is mode 1 (see [shadows.md](shadows.md) "The rendering mode") |
 | 0x4f4 | Kokiri 0.15 | C: `[scene+0xeb0]` (0x804982f4), stored by `scene_env_wm_apply` 0x803dd104 from palette value 0x3a. I: SSRIntensityScale, by the palette visitor's field order (the field after CausticsShadowAffectedRatio, 0x39) |
