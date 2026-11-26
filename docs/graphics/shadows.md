@@ -182,6 +182,33 @@ samplers (C, the drawlogs):
 
 The view's texture objects carry the sampler (+0xf2 sampler id, +0xc0..+0xe6 its parameters); not decoded.
 
+## STOPGAP(shadow-mask-swizzle): the shadow mask's view swizzle
+
+The draws read the shadow mask (system slot `gsys_shadow_prepass`) through a texture view with the swizzle
+(G, A, B, R): a sample's x is the mask's G, y its A, z its B and w its R (C: all 785 bindings of the mask at p1500 of
+`verify_hf_probe_P1`, drawlog "swizzle 2345 view swizzle 3542", NVN's 2..5 = R..A). The texture object applies it in
+`sysbind_system` 0x801043ac and `f_80106f40` 0x801075a0: when +0xf0 bit 1 is set, `nvnTextureViewSetSwizzle` takes
+the object's bytes +0xe8..+0xeb, then `desc_reregister` writes the descriptor. The bytes' writer is untraced. hr
+binds `mask_id_` with that swizzle.
+
+**How it was found (C, the shader value probe on the curb FS `bb11f9d6749332bf`).** At the stone pixel (1704, 846)
+the game's scene colour was 0.046 and the zoo's 0.388. Probing the sun factor's operands in both:
+
+| Value | IR | Game | Zoo |
+|---|---|---|---|
+| −d | %3711 | 5.125 | 5.145 |
+| f_a | %3841 | 1.000 | 0.9995 |
+| the f_b arm, 1 − sat(X × (1 − f_a) − f_b × S), X = 1 − sample.y | %3872 | 1.000 | 0.9995 |
+| 1 − max(0, 1 − sample.x) | %4172 | 0.000 | 0.897 |
+| min of the two arms, 1 | %4242 | 0.000 | 0.897 |
+| the cloud term 1 − %4099 | %4111 | 0.984 | 0.994 |
+| the shadow factor %4311 | %4311 | 0.000 | 0.893 |
+
+The mask's texels agree (game dump 067 and the zoo's `shadow_mask.bin`: R 0.898, G 0 at the stone). The game's
+sample.x is 0 (the mask's G); the zoo's is 0.898 (its R). Over the 0..10 m pixels with G < 0.5, the arm's mean is 0.19
+in the game and 0.97 in the zoo. With the swizzle, the stone reads 0.032 (game 0.046) and its neighbour (1668, 846)
+0.497 (game 0.500); the whole frame's mean |zoo − game| drops from 0.0336 to 0.0311.
+
 ## The Kokiri tunnel: a near Bakeable wall without a shadow
 
 In sample_kokiri_day the tunnel's left wall (LostWoodGate_A_01, Bakeable) is too bright. Measured left-wall mean
@@ -224,6 +251,11 @@ zoo's).
 
 So mask.R and mask.G shadow the sun; mask.A and mask.B only scale the indirect (probe) terms; the static term S acts
 only through f_b, which is 0 below env 0x3e8 (10 m).
+
+Correction: in this table, "mask.R, G, B, A" name the sample's x, y, z and w. The mask is bound with the view swizzle
+(G, A, B, R) ("STOPGAP(shadow-mask-swizzle)" above), so they are the mask's G, A, B and R: the sun is shadowed by
+mask.G and mask.A, and mask.B and mask.R scale the indirect terms. The wall's texel means below are the stored
+channels.
 
 **The game's mask on the wall (C, img3666, x 0..495, y 0..720 at 1920×1080).** Mean R 205, G 250, B 255, A 13; by
 row band R falls from 234 at the top to 142 at the bottom, and A rises from 0 to 30. The wall's depth (img3662) is

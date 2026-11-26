@@ -742,7 +742,12 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         nld_half_id_ = pool_.add_image(nld_half_.image, VK_FORMAT_R32_SFLOAT, 1, 1, {}, false);
         nld_quarter_id_ = pool_.add_image(nld_quarter_.image, VK_FORMAT_R32_SFLOAT, 1, 1, {}, false);
         depth_half_id_ = pool_.add_image(depth_half_.image, VK_FORMAT_D32_SFLOAT, 1, 1, {}, false);
-        mask_id_ = pool_.add_image(mask_.image, VK_FORMAT_R8G8B8A8_UNORM, 1, 1, {}, false);
+        // (the shadow mask as the draws read it through system slot gsys_shadow_prepass: the game's texture object binds it
+        // with the view swizzle (G, A, B, R) (sysbind_system 0x801043ac: nvnTextureViewSetSwizzle with the object's bytes
+        // +0xe8..+0xeb; all 785 bindings of the mask at p1500 of verify_hf_probe_P1), so a sample's x is the mask's G.
+        // STOPGAP(shadow-mask-swizzle): the swizzle as the run's descriptors show it; the writer of +0xe8..+0xeb is untraced)
+        mask_id_ = pool_.add_image(mask_.image, VK_FORMAT_R8G8B8A8_UNORM, 1, 1,
+                                   {VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_A, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_R}, false);
         for (int i = 0; i < 3; i++)
             ssao_tex_[i] = pool_.add_image(ssao_[i].image, VK_FORMAT_R8_UNORM, 1, 1, {}, false), ssao_img_[i] = pool_.add_storage_image(ssao_[i].image, VK_FORMAT_R8_UNORM);
         ss_tex_ = pool_.add_image(ss_.image, VK_FORMAT_R8_UNORM, 1, 1, {}, false), ss_img_ = pool_.add_storage_image(ss_.image, VK_FORMAT_R8_UNORM);

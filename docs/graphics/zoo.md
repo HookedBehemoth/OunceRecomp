@@ -258,6 +258,7 @@ stopgaps.
 | `ZOO_PATCH=block:0xA-0xB,...` | Copy those byte ranges of `gsys_context`, `gsys_environment` or `gsys_scene_material` from the `--captured-storage` entry `cap_<block>` |
 | `ZOO_DUMP_STAGES=DIR` | Write each translated stage as `DIR/<code key>.bin` |
 | `HR_DUMP_SPIRV=DIR` | Write each translated stage's SPIR-V as `DIR/<code key>.spv` |
+| `HR_FSPROBE=<fs key>:<N>=<opcode>[,...]`, `HR_FSPROBE_IR=FILE` | The shader value probe (below); `HR_FSPROBE_IR` writes the probed stage's IR before the probe |
 | `ZOO_SHORT_BLOCKS=1` | Report a bank the program reads past its bytes |
 | `ZOO_SKY_BLOCKS=1` | Print the sky's blocks |
 | `ZOO_FOG_SCX_DUMP=FILE` | Write the volume fog's SceneContext as bound |
@@ -269,3 +270,34 @@ stopgaps.
 | `ZOO_VFX_REFL=1`, `ZOO_VFX_MESH=1`, `ZOO_VFX_C13=1` | Print each vfx draw's reflected slots, its mesh streams, or its c13 |
 | `ZOO_VFX_CB_DUMP=PREFIX` | Write each vfx pass's Context and Env blocks as bound |
 | `ZOO_SWEEP_CRASH=MODEL` | Raise SIGSEGV in that model, to test the sweep's restart |
+
+## The shader value probe
+
+The probe writes up to three IR values of one fragment stage to its colour target 0, in every draw of that stage, in
+place of the stage's own colour. Compare the same values in the zoo and the game to find the first operand that
+differs. It is `HR_FSPROBE` in the zoo and `debug.fsprobe` in the game, with the same spec:
+`<fs code key hex>:<N>=<opcode>[,<N>=<opcode>[,<N>=<opcode>]]`. One value is written as (v, v, v, 1); two or three
+as (v0, v1, v2 or 0, 1). The code is `third_party/eden/shader_recompiler/ir_opt/value_probe.h`.
+
+1. Dump the stage's IR from a zoo run with any spec for that key (for example `<key>:1=None`) and
+   `HR_FSPROBE_IR=FILE`. In the game, set `debug.spvdump=DIR` as well; the IR goes to `DIR/<key>.ir`.
+2. Pick the values in the dump. N is the `%N` that `IR::DumpProgram` prints, and the opcode is the name after `=`,
+   for example `%537 = FPAdd32`. The probe refuses a number whose opcode differs, so a spec cannot silently probe
+   another value when the two translations differ. Only F32 and U32 values qualify (a U32 is written as its bits).
+   Follow `Identity` to its source and probe the source.
+3. Run the zoo with the spec, `--validate` and `--dump-bloom`, and check the values against what the CPU expects.
+   The log line `HR_FSPROBE: ... probed: ...` names what was written.
+4. Run the game with `debug.fsprobe` and the standard settings of the sample's capture. Read the target the stage
+   writes in the pass dump right after the stage's pass (`work/zoo/probe_game.py <run> <zoo out>` does this for the
+   curb FS).
+
+Caveats:
+
+- The game's scene colour target is R11G11B10F: unsigned, with 6 or 5 mantissa bits. A negative value reads as 0,
+  so probe its negation (for example `FPNeg32` of a view depth). The zoo's targets are float16.
+- A probed value written in a block that does not run leaves its channel unwritten there.
+- Later passes still blend on the target, and the probed colour feeds every pass that reads it, the exposure
+  readbacks among them. Values that depend on those readbacks differ in a probed game run's later frames.
+- The probed program is neither read from nor written to the program cache, in both renderers. Changing the
+  translator's files changes the game's shader stamp, so the game's program cache translates again once.
+
