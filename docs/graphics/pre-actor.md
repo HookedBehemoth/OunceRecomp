@@ -56,11 +56,20 @@ Bit 13 (0x2000) is set iff both of these hold (0x83b04504..0x83b04578):
 Otherwise bit 13 is cleared. Bit 21 copies info+0xbe bit 4, and bit 11 (0x800) is set when bit 13 is set
 (0x83b0457c..0x83b045b0).
 
-### Step 2: the per-frame display test, slot+0x98 bit 12
+### Step 2: the display test, slot+0x98 bit 12
 
-`f_80b1a950` runs once per frame and calls `actor_preactor_display_update` 0x83b036a0 (at +0x420 and +0x5c0).
+The display set is not updated every frame. It is updated when a reference point moves (see "When the display set
+updates" below).
 - **Gather.** `actor_grid_slots_gather` 0x8036cb20 gathers the slots from the placement grid cells listed at
-  update+0xa8. The judge J = `[0x84eb1888]` is passed in.
+  update+0xa8. The judge J = `[[0x84eb1888]]` is passed in. For a slot whose info+0xbc bit 15 is set, the gather first
+  tests point 0 only (0x8036d354..0x8036d438):
+  - R0 = row+0xb4 + row+0xdc when row+0xdc ≥ 0 and row+0xb4 ≥ 0, else −1;
+  - R = `actor_display_radius_scale`(R0, slot) (the scale rule of item 3 below), plus slot+0x10 when it is not NaN;
+  - `actor_point_distance_test`(R, P₀, slot+0x18, row+0xb8) must pass, or the slot is not gathered.
+- **The near test.** For each gathered slot, J's vfunc +0x90, `actor_display_judge_any` 0x82c4ee80, runs first
+  (0x83b037d8). It returns false when J+0xe8 bit 0 is set or R0 = row+0xa8 < 0. Otherwise it tests the points in order
+  0..6 with the scaled radius and returns true on the first pass. When it returns true, slot+0x98 bit 7 is cleared, and
+  `f_80711ce0`(slot) runs when the old (+0x98 & 0x800783) was 0x80.
 - **Test.** For each slot with bit 13 set, bit 12 (0x1000) = J's vfunc +0x48 applied to the slot (0x83b03908..0x83b0394c).
   The vfunc is called on the slot's "Reference"-linked parent instead when that parent exists and either g_84eb1940+0x268
   bit 0 is set or info+0xbc bit 23 is set.
@@ -96,7 +105,7 @@ default that `actor_grid_slots_gather` compares against.)
 
    Then R += slot+0x10 when slot+0x10 is not NaN.
 4. **The points.** There are seven reference points P_k, double-buffered at J+0x10 + 0xc·(2k + (J+0xb8 bit k)), for
-   k = 0..6. A point whose x has the bit pattern 0x7fc00000 is skipped.
+   k = 0..6. A point whose x has the bit pattern 0x7fc00000 is skipped. See "The reference points" below.
 5. **The distance type.** The type is row+0xac (I: DisplayRadiusDistanceType, the parser's field after DisplayRadius),
    mapped through the table 0x83f10410 = {0, 1, 2, 3}; values above 2 become 0. With d = P_k − the slot position
    (slot+0x18 / +0x1c / +0x20):
@@ -104,12 +113,66 @@ default that `actor_grid_slots_gather` compares against.)
    - any other type: d.x² + d.y² + d.z² ≤ R².
 
    The code also has Manhattan and Chebyshev forms (cases 10, 11, 0x14 and 0x15), which this table cannot select.
-   Points 0..5 use this test. Point 6 goes through `f_8036d850` instead.
+   Points 0..5 use this test inline. Point 6 goes through `actor_point_distance_test` 0x8036d850(R, P, Q, type), which
+   is the same test as a function: it maps the type through the same table and returns d ≤ R (squared forms against
+   R²).
 6. **The result.** The slot is displayed iff any point passes.
+
+### The reference points
+
+The points live in P = J+8, an object with vtable 0x84bb9818 (J's vfunc +0x98, `f_8036bfd0`, returns J+8). Its
+vfuncs are:
+- +0x20, `actor_judge_point_set` 0x83218680(P, pos, k), for k ≤ 6:
+  - It writes pos into the copy that readers do not use: 2k + 1 − (bit k of P+0xb0, which is J+0xb8).
+  - When pos.x is NaN it writes (0, 0, 0) instead.
+  - It then flips bit k (`ldclr` / `ldset`), so readers see the new value.
+- +0x38, `actor_judge_point_get` 0x8036c550(P, out, k): copy 2k + bit k; false when its x is NaN.
+- +0x40: the count, 7.
+- +0x48, 0x83218780: calls +0x20 with k + 2.
+
+The writer of point 0 is `f_832c4c40` (the player function that also writes the env player words; see
+`blocks-environment.md`). At 0x832c6524 it calls P's vfunc +0x20 with (P, the player position at sp+0x130, 0). P comes
+from `[[0x84eb1888]]` vfunc +0x98 (0x832c59f4..0x832c5a04). The call is on the path through 0x832c6504, taken when
+the float at [x25+0xe0] is below 15.0. The other paths of that function (0x832c652c on) are U.
+
+In the HF runs only point 0 was set, to the player position, and points 1..6 stayed NaN (C, captured).
+
+### When the display set updates
+
+`actor_preactor_traverse_update` 0x8036c5c0 runs from `actor_baseproc_stage_node` (+0x354) on the placement grid
+object G (I: the same object that `actor_preactor_job` receives as x0; they share the words +0xfc and +0x100). Unless
+G+0xfc bit 19 is set or G+0xa8 is 0, for each point k with a value it:
+- computes the point's grid cell from the last level of G's grid ([G]+0x18 + (n − 1)·0x18: origin +0 / +4, cell size
+  +0x10, dimensions +8 / +0xc, base index +0x14; x and z, clamped). A cell different from G+0xa8[k] stores the new
+  cell and marks a change.
+- when G+0xc8 ≥ 0 and the snapshot G+0xc0[k] is not NaN, marks a change when
+  `actor_point_distance_test`(G+0xc8, P_k, snapshot, G+0xcc) fails, that is, when the point moved more than G+0xc8
+  from the snapshot.
+
+A point without a value gets the cell −1. Then:
+1. While the cool-down G+0xd8 > 0, it is decremented and the change is ignored.
+2. The timer G+0xd0 is decremented.
+3. When the timer is below 0, or a change was marked:
+   - each point is copied into the snapshot G+0xc0 (NaN as zeros);
+   - G+0xd8 = 6.0 and G+0xd0 = G+0xd4;
+   - G+0xfc bit 11 is set.
+4. When G+0xfc has none of 0x3000 and none of 0xf, bit 11 is moved to bit 12 and the message 'trav' (0x74726176) is
+   sent through G+0x28's vfunc +0x10.
+
+`actor_preactor_job` 0x80b1a950 handles the messages 'init', 'frch', 'trav' and 'uprd' (0x75707264).
+- On 'trav' it runs the display update at 0x80b1ad70 once, the first time (state +0x100 goes from 1 to 2).
+- After that, it runs it at 0x80b1af10, after `f_8036e000`, unless `actor_preactor_types_pending` 0x83b06da0
+  returns true. That function returns true while any type record (G2+0xb8, 0x40 bytes each, count G2+0xb0) has bit 12
+  or bit 14 of +0x3c set.
+- On 'uprd' it runs `actor_preactor_render_update` (0x80b1ae80), retrying with a sleep while that returns false.
+  `actor_preactor_traverse_update` sends 'uprd' when G+0xfc bit 5 is set and neither bit of 0xc0 is.
+
+So with the player standing still and the timer not expired, the display bits keep their last values. This is why
+the judge did not run at p1500 in the HF run.
 
 ### Step 3: collection, groups and instance records (`actor_preactor_render_update` 0x83b0a9e0)
 
-`f_80b1a950` calls this function at +0x530 and +0x6d8, which gives the lrs 0x80b1ae84 and 0x80b1b02c.
+`actor_preactor_job` calls this function at +0x530 and +0x6d8, which gives the lrs 0x80b1ae84 and 0x80b1b02c.
 
 1. **Collect.** The slots with (slot+0x98 & 0x803681) == 0x3000 go into the list +0x5d0 (0x83b0acc4). That is, bits 12
    and 13 are set and bits 0, 7, 9, 10 and 23 are clear.
@@ -145,7 +208,9 @@ vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
 
 ### Open
 
-- **(a)** What the seven points J+0x10.. are, and who writes them (I: the player and the camera).
-- **(b)** `f_8036d850`, the test for point 6.
+- Who writes points 1..6, and the other paths of `f_832c4c40` that write point 0. They stayed NaN in the HF runs.
+- The writers of G+0xc8 (the move threshold), G+0xcc (its distance type) and G+0xd4 (the timer period).
+- The names of the ActorInfo fields at row+0xb4, +0xb8 and +0xdc (the gather radius and its distance type).
+- `f_80711ce0`, which the near test calls.
 - What IsSinglePreActorRender (info+0xbc bit 16) changes on this path. The data match is: instanced iff
   UsePreActorRenderer is set and IsSinglePreActorRender is clear (U in the code).
