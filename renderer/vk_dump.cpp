@@ -14,6 +14,7 @@
 #include "vk_image.h"
 #include "vk_check.h"
 #include "vk_pool.h"
+#include "vk_internal.h"
 
 namespace hsd {
 namespace {
@@ -343,11 +344,11 @@ int64_t tex_target() {
 }
 
 // (an image's texels copied into a new buffer, kept for texdump_present; tex_mu held)
-void copy_image(VkCommandBuffer cb, uint32_t id) {
+void copy_image(VkCommandBuffer cb, uint32_t id, bool asset_too = false) {
     const DebugObjects debug_aid;
     constexpr uint64_t kTotal = 2048ull << 20;
     const Image* im = pool_image(id);
-    if (!im || im->placeholder || im->asset || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) return;
+    if (!im || im->placeholder || (im->asset && !asset_too) || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) return;
     if (!tex_images.insert(im->id).second) return;
     const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
     if (depth && !(im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) return;
@@ -407,7 +408,41 @@ void texdump_job(const TexdumpUse& u) {
     tex_jobs.push_back(u);
 }
 
+/// debug.texdumpid (diagnosis): at the texdump's present, at the first rendering that ends, each listed pool texture (a hex
+/// id, or a u32 handle read at a GPU address + offset, e.g. a handle a storage buffer holds) logged with pool_describe and
+/// copied as debug.texdump's images are, asset textures included
+void texdump_ids(VkCommandBuffer cb) {
+    static bool done = false;
+    if (done || tex_target() < 0 || (int64_t)present_count() != tex_target()) return;
+    done = true;
+    const char* v = dbg_value(SET_DBG_TEXDUMPID);
+    for (const char* p = v; p && *p;) {
+        char* e = nullptr;
+        const uint64_t a = std::strtoull(p, &e, 16);
+        if (e == p) break;
+        uint32_t h = (uint32_t)a;
+        char src[80];
+        std::snprintf(src, sizeof src, "id %#llx", (unsigned long long)a);
+        if (*e == '+') {
+            const uint64_t off = std::strtoull(e + 1, &e, 16);
+            h = 0;
+            const bool ok = host->nvn_read(a + off, &h, 4);
+            std::snprintf(src, sizeof src, "the u32 at %#llx+%#llx%s", (unsigned long long)a, (unsigned long long)off, ok ? "" : " (not readable)");
+        }
+        char d[400];
+        pool_describe(h & 0xFFFFF, d, sizeof d);
+        logf("direct: texdumpid: %s: handle %#x (id %u, sampler %u): %s", src, h, h & 0xFFFFF, h >> 20, d);
+        if (h & 0xFFFFF) {
+            std::lock_guard lk(tex_mu);
+            copy_image(cb, h & 0xFFFFF, true);
+        }
+        p = *e == ',' ? e + 1 : e;
+        if (*e && *e != ',') break;
+    }
+}
+
 void texdump_pass(List* l, VkCommandBuffer cb) {
+    if (l->pass.n) texdump_ids(cb);
     std::vector<TexdumpUse> uses;
     uses.swap(l->texdump);
     if (tex_target() >= 0 && l->pass.n) {

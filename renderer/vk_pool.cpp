@@ -118,6 +118,7 @@ struct SlotTex {
     uint32_t depth = 0, levels = 0;   // (logs: the texture's depth or layers and levels, and its view's)
     nvn_view view{};
     bool has_view = false;
+    uint8_t swz[4] = {};   // (logs: the texture's swizzle)
 };
 std::unique_ptr<SlotTex[]> slot_tex;   // (logs: what was registered there)
 std::unique_ptr<std::atomic<uint8_t>[]> answers;   // (texture id -> answer byte)
@@ -626,6 +627,8 @@ void pool_texture_registered(int id, const nvn_tex* t, const nvn_view* v) {
     }
     std::lock_guard lk(pool_mu);
     slot_tex[id] = {t->gpu, t->d.width, t->d.height, t->d.format, t->d.target, t->d.depth, t->d.levels, v ? *v : nvn_view{}, v != nullptr};
+    slot_tex[id].swz[0] = (uint8_t)t->d.swizzle_r, slot_tex[id].swz[1] = (uint8_t)t->d.swizzle_g, slot_tex[id].swz[2] = (uint8_t)t->d.swizzle_b,
+        slot_tex[id].swz[3] = (uint8_t)t->d.swizzle_a;
     Slot& s = slots[id];
     if (!std::memcmp(&s, &want, sizeof s)) return void(st_same.fetch_add(1, std::memory_order_relaxed));   // (what it holds)
     // (Update after bind: the set is bound in command buffers being recorded and running while these entries change. Vulkan
@@ -723,6 +726,9 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
         k += std::snprintf(out + k, cap - k, " view%s%u+%u%s%u+%u%s%#x%s%d", st.view.set_levels ? " levels " : " -", st.view.base_level, st.view.nlevels,
                            st.view.set_layers ? " layers " : " -", st.view.min_layer, st.view.nlayers, st.view.set_format ? " format " : " -",
                            st.view.format, st.view.set_target ? " target " : " -", st.view.target);
+    k += std::snprintf(out + k, cap - k, " swizzle %u%u%u%u", st.swz[0], st.swz[1], st.swz[2], st.swz[3]);
+    if (st.has_view && st.view.set_swizzle)
+        k += std::snprintf(out + k, cap - k, " view swizzle %u%u%u%u", st.view.swz[0], st.view.swz[1], st.view.swz[2], st.view.swz[3]);
     k += std::snprintf(out + k, cap - k, ", ");
     const unsigned w = im ? im->written.load(std::memory_order_relaxed) : 0;   // (M3b: what has written it: W_* bits)
     k += std::snprintf(out + k, cap - k, "image #%u %ux%u x%u L%u vk %d%s, written %s%s%s%s%s%s%s%s, entries", im ? im->id : 0, im ? im->width : 0,
