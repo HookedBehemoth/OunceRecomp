@@ -263,7 +263,7 @@ bool load_foliage_compute(Device& dev, Pool& pool, Assets& assets, const char* p
     return true;
 }
 const char* const kTypeName[Foliage::kTypes] = {"banc LowTree", "banc Ornament", "LowTree", "Ornament", "Undergrowth4", "Undergrowth8",
-                                                "Moss", "Turf", "Stone"};
+                                                "Moss", "Turf", "Stone", "Forest"};
 
 // ---- The game's tables (C, sample_kokiri_day's drawlog and blockdump) ----
 
@@ -489,6 +489,14 @@ const std::vector<DrawSpec>& draw_specs() {
         {"Moss", 6, "Moss", true, nullptr, 0, {kNo, kNo, kNo},
          {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::MossParam}},
          {{0, "gsys_user4", Src::Header, 6}, {0, "gsys_user6", Src::List, 6}}},
+        // (Forest, foliage_forest_draw 0x82c01af0: task + mesh on the Forest list (DrawMeshTasksIndirect on record 0,
+        // 0x82c01cac..0x82c01d14); gate [[g_84e42540]+0x31] bit 3 set, +0x142 bit 0 clear, +0x2b1 bit 3 clear, the type-9
+        // file flag [obj338+0xe70] == 1; it returns in the zonly (1) and depthshadow (8) passes (0x82c01b6c..): no cascade.
+        // Binds name 9 = UboCtx copy 0, 0xb = the 0x5400 block (mgr+0x4f8), 4 = obj338+0x1b0, 5 = obj338+0xea0 (the
+        // header), 7 = obj338+0xf70 (the list). HyruleField_Child blockdump: prepass 8150e8e2866d4df9, colour 30dcbaf546843b46)
+        {"Forest", 9, "Forest", true, nullptr, 0, {kNo, kNo, kNo},
+         {{0, "gsys_user0", Src::Ctx}, {0, "gsys_user2", Src::ForestParam}},
+         {{0, "gsys_user4", Src::Header, 9}, {0, "gsys_user6", Src::List, 9}}},
         // (turf4 / turf1: their instance buffer as storage gsys_user6 (C: the Kokiri drawlog's s7.0); no cascade draw
         // (DisableTurfShdw))
         {"Turf4", 7, "Turf", false, "SsboMeshPlacement4", 0, {kNo, kNo, kNo},
@@ -633,6 +641,7 @@ const std::vector<uint8_t>* Foliage::block(Src s) const {
     case Src::TurfParam: return &turf_params;
     case Src::MossParam: return &moss_params;
     case Src::StoneParam: return &stone_params;
+    case Src::ForestParam: return &forest_params;
     case Src::ShootLeaf: return &shoot_leaf;
     case Src::ShootBranch: return &shoot_branch;
     case Src::LeafA280: return &leaf_a280;
@@ -655,9 +664,11 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     if (draw_list.ubo < 4 || draw_list.ssbo < 4 || draw_list.local[0] != 128)
         return error = "foliage_draw_list_unified 0: not the captured layout (4 ubo, 4 ssbo, 128 threads)", false;
 
-    // (1. the placement kinds: the grid files of the banc's own scene (foliage_placement_file_load's path), types 4..8
-    // (UboBindless gUnitGridPlacements order); which are wanted)
-    const bool want[kTypes] = {false, false, o.units, o.units, o.undergrowth4, false, o.moss, o.turf, o.stone};
+    // (1. the placement kinds: the grid files of the banc's own scene (foliage_placement_file_load's path), types 4..9
+    // (UboBindless gUnitGridPlacements order); which are wanted. The game counts every placement file the scene has
+    // (C: the HyruleField_Child capture's cSubgroupsPerType counts Undergrowth8 (612 cells, 20 subgroups), which nothing
+    // draws), so Undergrowth8 is loaded and culled into its list without a draw)
+    const bool want[kTypes] = {false, false, o.units, o.units, o.undergrowth4, true, o.moss, o.turf, o.stone, o.forest};
     auto read_grid = [&](int t, std::vector<uint8_t>& file) {
         const std::string rel = "Foliage/Placement/Scene/" + folder + "/" + banc + "." + banc + "." + kTypeName[t] + ".flnt.zs";
         std::string why;
@@ -743,6 +754,13 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
                 notes.push_back("Turf: not drawn: " + why);
                 continue;
             }
+        } else if (t == 9) {   // (Forest: the 0x5400 block STOPGAP(forest-params), captured; not drawn without it)
+            if (o.forest_params.empty()) {
+                notes.push_back("Forest: not drawn: its 0x5400 block (vegetation_tex_param_block_pack 0x80cb3c40) is not derived and no capture gives it");
+                continue;
+            }
+            forest_params = o.forest_params;
+            forest_params.resize(0x5400, 0);
         } else if (t == 4) {   // (Undergrowth4: the height map; STOPGAP(foliage-blocks): the captured UboShootLeafParam, node pool, draw blocks)
             if (!height_map("Undergrowth4")) continue;
             if (o.shoot_leaf.empty() || o.node_pool.empty() || o.leaf_a280.empty() || o.leaf_4000.empty() || o.flower_6000.empty()) {
@@ -979,8 +997,8 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     }
     for (int t = 2; t < kTypes; t++)   // (a header: the file's (the unit block's) address)
         if (on[t]) std::memcpy(fixed.map + header_at[t], &files[t].guest, 8);
-    // (UboBindless (0x180 bytes, u1 of the draw list): gUnitBancPlacements[0..3] headers, ForWrite[0..3], gUnitGridPlacements[0..5] (types 4..8, then
-    // a sixth: 0), gDrawLists[0..8])
+    // (UboBindless (0x180 bytes, u1 of the draw list): gUnitBancPlacements[0..3] headers, ForWrite[0..3], gUnitGridPlacements[0..5] (types 4..9;
+    // [5] +0xd0 the Forest header), gDrawLists[0..9] ([9] +0x170 the Forest list) (C, the HyruleField_Child capture))
     bindless.assign(0x180, 0);
     for (int t = 0; t < 4; t++) put64(bindless, 0x00 + 16 * t, fixed_guest + header_at[t]);
     for (int t = 2; t < 4; t++)
@@ -988,7 +1006,8 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     for (int t = 4; t < kTypes; t++) put64(bindless, 0x80 + 16 * (t - 4), fixed_guest + header_at[t]);
     for (int t = 0; t < kTypes; t++) put64(bindless, 0xe0 + 16 * t, fixed_guest + list_at[t]);
     // (cSubgroupsPerType: cumulative ends, ceil(cells / 32) a type, ceil(instances / 32) a unit type (C: the Kokiri
-    // capture's 0, 0, 141, 286, 360, 360, 614, 652, 675, 675 are its files' cells / instances / 32))
+    // capture's 0, 0, 141, 286, 360, 360, 614, 652, 675, 675 are its files' cells / instances / 32; HyruleField_Child's
+    // 0, 0, 0x86, 0x124, 0x1e5, 0x1f9, 0x30e, 0x3b0, 0x432, 0x48f count Undergrowth8 (20) and Forest (93)))
     uint32_t sub[kTypes] = {};
     for (int t = 2; t < kTypes; t++)
         if (on[t]) sub[t] = (files[t].cells + 31) / 32;
@@ -1116,7 +1135,7 @@ void Foliage::uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::ve
         }
         for (int k = 0; k < 4; k++) putf(0x650 + 4 * k, 1);
     }
-    for (int t = 0; t <= kTypes; t++) std::memcpy(out.data() + 0x660 + 16 * t, &subgroups_end[t], 4);
+    for (int t = 0; t < kTypes; t++) std::memcpy(out.data() + 0x660 + 16 * t, &subgroups_end[t], 4);   // (+0x660..+0x6f0: ten ends)
     if (const char* path = std::getenv("ZOO_UBOCTX_DUMP"))   // (a check aid: the frame's copy 0 as built, 0x700 bytes)
         if (FILE* f = std::fopen(path, "wb")) std::fwrite(out.data(), 1, out.size(), f), std::fclose(f);
 }

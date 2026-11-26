@@ -226,7 +226,8 @@ bool load_captured_draws(const std::string& path, std::map<std::pair<uint32_t, s
 }
 
 bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& ctx, std::vector<uint8_t>& u2, std::vector<uint8_t>& u3,
-                           std::vector<uint8_t>& moss_params, std::vector<std::string>& notes, std::string& error) {
+                           std::vector<uint8_t>& moss_params, std::vector<uint8_t>& forest_params, std::vector<std::string>& notes,
+                           std::string& error) {
     std::ifstream tsv(run_dir + "/blockdump.tsv");
     std::ifstream bin(run_dir + "/blockdump.bin", std::ios::binary);
     if (!tsv || !bin) return error = run_dir + ": no blockdump.tsv / .bin", false;
@@ -268,6 +269,11 @@ bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& ctx
     for (const auto& r : rows)
         if (r[4].find("task+mesh") != std::string::npos && r[6] == "7" && r[7] == "u" && r[8] == "6" && r[10] == "0x4800") {
             bytes(r, moss_params);
+            break;
+        }
+    for (const auto& r : rows)
+        if (r[4].find("task+mesh") != std::string::npos && r[6] == "7" && r[7] == "u" && r[8] == "6" && r[10] == "0x5400") {
+            bytes(r, forest_params);
             break;
         }
     return true;

@@ -127,6 +127,7 @@ fog's run-time state) are tagged like any other stopgap.
 | ID | Zoo location | Now | Game producer | To replace |
 |---|---|---|---|---|
 | `vfx-cb3` | `zoo/render/vfx_stopgap.h` kVfxU7Stopgap | `NnVfx3CustomShaderConstantBuffer3` (u7, `0x200` bytes) of the HF sample's `DrawPass` 3 draws, captured; every scene's vfx draws get it | Untraced (the name is bound by `f_801a2530` from `vfx_particle_renderer_res_init` `0x8128e0c0`) (source: [vfx.md](vfx.md) `STOPGAP(vfx-cb3)`) | RE: the buffer's writer |
+| `vfx-time` | `zoo/main.cpp` `vfx_time` (`--vfx-time`, to `vfx_single_particle_blocks`) | Every scene's emitter time is the HF capture's 1144.35 | The calc job's accumulated step since the eset's creation (`e+0xe8`); the creation frame per scene is untraced (source: [vfx.md](vfx.md) "The emitter time") | RE: the eset's creation frame per scene; then accumulate the step |
 | `vfx-wind` | `zoo/main.cpp`, `zoo/render/vfx.cpp` (c14 `+0x1c0`) | The HF capture's (-4.82764, 0, -2.53643, 0) | `[sys+0xea0]`, set by `f_832c4c40` at `0x832c7234` from the world manager's wind object (direction x speed) (source: [vfx.md](vfx.md) `STOPGAP(vfx-wind)`) | More zoo code: model the wind state |
 | `vfx-camera-area` | `zoo/main.cpp` (the Camera user's esets) | The area values (環境エフェクトの種類 / 雲環境の種類) per map, weather clear, rate -1, 天候 Bluesky: I from the captures' draws | Untraced (source: [vfx.md](vfx.md) `STOPGAP(vfx-camera-area)`) | RE: the area values' writers |
 | `vfx-tie` | `zoo/main.cpp` kTie | Equal draw keys keep the HF capture's rt 44 eset order | The order the esets entered the system's group lists (a0`+0x20`, ranges a0`+0x38`) (source: [vfx.md](vfx.md) `STOPGAP(vfx-tie)`) | More zoo code: model the eset creation order |
@@ -136,9 +137,9 @@ fog's run-time state) are tagged like any other stopgap.
 
 | ID | Zoo location | Now | Game producer | To replace |
 |---|---|---|---|---|
-| `water-view-test` | `zoo/render/renderer.cpp` (water-volume pass) | Every instance with water-volume shapes is drawn (14 in the HF view; the game draws 2) | `f_8034cea0`'s per-view list: the instance's view bits and its sphere against the frustum | More zoo code: the view test (changes the goldens) |
-| `water-volume-index` | `zoo/render/renderer.cpp` (water-volume block row 6) | idx = `0x40` + the zoo's volume order (I) | item+8 + `0x40` for a model item; item+8's writer is untraced | RE: item+8's writer |
-| `water-sim` | `zoo/render/scene_inputs.cpp` `system_texture` (`gsys_gbuffer_shadow`) | The `BlackOpaque` dummy | `f_803503c0` at `0x803504ac`: the water surface sim `[scene+0xc58]` record view·`0x8b8` + `0x718` while `+0x1e4` > 0, else `[g_84ea1ba8+0x18]` | More zoo code: the water surface sim and its compute chain |
+| `water-view-test` | `zoo/render/renderer.cpp` (water-volume pass) | Every instance with water-volume shapes is drawn (14 in the HF view; the game draws 2) | `f_8034cea0`'s per-view list: the instance's view bits and its sphere against the frustum (source: [water.md](water.md) `STOPGAP(water-view-test)`) | More zoo code: the view test (changes the goldens) |
+| `water-volume-index` | `zoo/render/renderer.cpp` (water-volume block row 6) | idx = `0x40` + the zoo's volume order (I) | item+8 + `0x40` for a model item; item+8's writer is untraced (source: [water.md](water.md) `STOPGAP(water-volume-index)`) | RE: item+8's writer |
+| `water-sim` | `zoo/render/scene_inputs.cpp` `system_texture` (`gsys_gbuffer_shadow`) | The `BlackOpaque` dummy | `f_803503c0` at `0x803504ac`: the water surface sim `[scene+0xc58]` record view·`0x8b8` + `0x718` while `+0x1e4` > 0, else `[g_84ea1ba8+0x18]` (source: [water.md](water.md) `STOPGAP(water-sim)`) | More zoo code: the water surface sim and its compute chain |
 
 ## Post chain
 
@@ -155,4 +156,4 @@ fog's run-time state) are tagged like any other stopgap.
 | `euler-order` | `zoo/scene.cpp` (an actor's rotation) | R = Rz Ry Rx; checked only for rotations about y | Untraced (the actor's matrix build) | RE: the actor matrix builder |
 | `save-flags` | `zoo/scene.cpp` (Presence flags) | The description's flags, Sequence_IsChildhood from a _Child map; the rest unset (a new save's) | The save's flags | More zoo code: a save state per sample |
 | `missing-texture` | `zoo/render/model.cpp` (a texture the zoo has not got) | The engine's Gray2D (I) | `g3d_res_bind_textures` `f_80380230` -> `texres_request_retry_dummy` `f_831ded30`: `DummyTextureForEvent` when `[bindarg+0x1d]` is set, else none; the setter of `+0x1d` is untraced | RE: the setter of `[bindarg+0x1d]` |
-| `lightmap-slots` | `zoo/render/scene_inputs.cpp` `system_texture` | Black for a sampler name the table lacks (slots 30, 31: the lightmaps) | Untraced | RE: the lightmap slots' binder |
+| `lightmap-slots` | `zoo/render/scene_inputs.cpp` `system_texture` | Black for a sampler name the table lacks (slots 30, 31: the lightmaps) | Untraced (source: [water.md](water.md) `STOPGAP(lightmap-slots)`) | RE: the lightmap slots' binder |

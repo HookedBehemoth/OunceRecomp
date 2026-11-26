@@ -921,7 +921,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             std::vector<std::string> notes;
             if (desc.sample && !desc.s.run.empty()) {
                 std::string why;
-                if (!zoo::load_captured_foliage("work/oot/runs/" + desc.s.run, fo.ctx, fo.shoot_leaf, fo.shoot_branch, fo.moss_params, notes, why))
+                if (!zoo::load_captured_foliage("work/oot/runs/" + desc.s.run, fo.ctx, fo.shoot_leaf, fo.shoot_branch, fo.moss_params, fo.forest_params, notes, why))
                     notes.push_back("no captured blocks: " + why);
                 zoo::load_captured_foliage_leaf("work/oot/runs/" + desc.s.run, fo.node_pool, fo.leaf_a280, fo.leaf_4000, fo.flower_6000, notes);
             } else notes.push_back("no capture for the blocks not derived (not a sample): zeros");
@@ -1171,6 +1171,8 @@ int main(int argc, char** argv) {
     // vfx_single_particle_blocks) of the esets the cull keeps, as hex, then exit before the GPU; --vfx-time T their emitter
     // time (default 1144.35: the HF capture's, for the block check work/handover/tools/vfx_blocks_cmp.py))
     std::string vfx_blocks;
+    // (STOPGAP(vfx-time): every scene's emitter time is the HF capture's; the game's is the calc job's accumulated step
+    // since the eset's creation (vfx.md "Recipe: CPU emission"), the creation frame per scene not traced)
     float vfx_time = 1144.35f;
     // (the default scene: Kokiri Forest at noon, a sun from the side (KokiriForest_Child's WorldParam, the captured
     // one). The Sage Room's own inputs (a sun straight down, no ambient) leave vertical faces black; the

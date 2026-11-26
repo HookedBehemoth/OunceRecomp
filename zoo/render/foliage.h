@@ -33,6 +33,7 @@ struct FoliageOptions {
     bool turf = true;           // (Turf: foliage_mesh_turf STEP 0 / STEP 1, then the turf4 / turf1 draws)
     bool undergrowth4 = true;   // (Undergrowth4: foliage_mesh_leaf STEP 0 / STEP 1 FOLIAGE_TYPE 0, then leaf / leaf_near / stalk / flower)
     bool stone = true;          // (Stone: task + mesh on the Stone draw list, like Moss; it casts (three cascades))
+    bool forest = true;         // (Forest (type 9): task + mesh on the Forest draw list; no cascade, no zonly draw)
     bool units = true;          // (LowTree / Ornament (types 2 / 3): their unit blocks (cull_task_block_fill) into the draw list, the
                                 //  impostor dispatches (cull_dispatch_lists 0x80583e70), the leaf groups of types 2 / 3, the three
                                 //  impostor draws)
@@ -42,12 +43,14 @@ struct FoliageOptions {
     /// the leaf draws' 0xa280 / 0x4000 blocks and the flower draws' 0x6000 block. Empty: zeros (a kind that needs one is
     /// left out), UboCtx from the camera alone
     std::vector<uint8_t> ctx, shoot_leaf, shoot_branch, moss_params, node_pool, leaf_a280, leaf_4000, flower_6000;
+    /// STOPGAP(forest-params): the forest draws' 0x5400 block (mgr+0x4f8, the forest drawer's name 0xb), captured
+    std::vector<uint8_t> forest_params;
 };
 
 /// The per-frame inputs foliage_draw_list_unified and the draws read, and what the renderer binds
 struct Foliage {
-    static constexpr int kTypes = 9;           // (cSubgroupsPerType's kinds: 0/1 banc LowTree / Ornament, 2/3 their .flnt
-                                               // files, 4 Undergrowth4, 5 Undergrowth8, 6 Moss, 7 Turf, 8 Stone)
+    static constexpr int kTypes = 10;          // (cSubgroupsPerType's kinds: 0/1 banc LowTree / Ornament, 2/3 their .flnt
+                                               // files, 4 Undergrowth4, 5 Undergrowth8, 6 Moss, 7 Turf, 8 Stone, 9 Forest)
     static constexpr uint32_t kListBytes = 0xa040;   // (a draw list: the 0x40-byte indirect head, then entries)
     static constexpr uint32_t kHeaderBytes = 0x40;
     static constexpr uint32_t kMaxTasks = 2048;   // (a task step's most workgroups: a list's most entries)
@@ -57,7 +60,7 @@ struct Foliage {
     enum class Src : uint8_t {
         None,
         // (uniform blocks)
-        Ctx, Env, TurfParam, MossParam, StoneParam, ShootLeaf, ShootBranch, LeafA280, Leaf4000, Flower6000,
+        Ctx, Env, TurfParam, MossParam, StoneParam, ForestParam, ShootLeaf, ShootBranch, LeafA280, Leaf4000, Flower6000,
         // (storage: a placement type's header / draw list (Bind::type), a named buffer in `fixed` (Bind::buf), zeros, the probe table,
         // a unit type's behaviour buffer (the draw list's s1 / s2: type 3 Ornament, 2 LowTree), the draw list's gather (s3))
         Header, List, Buf, User3, User5, Behaviour, Gather,
@@ -118,7 +121,7 @@ struct Foliage {
     };
     std::vector<std::unique_ptr<Kind>> kinds;
 
-    /// A placement kind's file (types 4..8): uploaded as is; a unit kind's (types 2, 3) block built from its file
+    /// A placement kind's file (types 4..9): uploaded as is; a unit kind's (types 2, 3) block built from its file
     struct File {
         Buffer buf;   // (padded to 64 KB granules with zeros)
         uint64_t guest = 0;
@@ -132,7 +135,7 @@ struct Foliage {
     uint64_t fixed_guest = 0;
     uint32_t header_at[kTypes] = {}, list_at[kTypes] = {};
     uint32_t behaviour_ornament = 0, behaviour_lowtree = 0, gather = 0, grass_cut = 0;   // (foliage_draw_list's ssbo 0..3)
-    uint32_t user3 = 0, user5 = 0;   // (STOPGAP(moss-user3): zeros for the moss mesh stage's gsys_user3 (0x1840) and gsys_user5 (0x40, a pointer table))
+    uint32_t user3 = 0, user5 = 0;   // (STOPGAP(moss-user3): zeros for the moss and forest mesh stages' gsys_user3 (0x1840) and gsys_user5 (0x40, a pointer table))
     static constexpr uint32_t kBehaviourOrnament = 0x480, kBehaviourLowTree = 0x200, kGather = 0x1d840, kGrassCut = 0x1040;
     static constexpr uint32_t kUser3 = 0x1840, kUser5 = 0x40;
 
@@ -178,7 +181,7 @@ struct Foliage {
     Buffer sort_scratch;               // (device-local: the moved records, the permutation, its inverse)
     uint32_t scratch_perm = 0, scratch_inv = 0;   // (offsets in sort_scratch; the records from 0)
 
-    uint32_t subgroups_end[kTypes + 1] = {};   // (cSubgroupsPerType: per type the cumulative end, then the total)
+    uint32_t subgroups_end[kTypes + 1] = {};   // (cSubgroupsPerType: per type the cumulative end (the last is the total), then the total again)
     uint32_t groups = 0;               // (the dispatch's workgroups: 4 subgroups of 32 a group)
     ComputeProgram draw_list;          // (foliage_draw_list_unified variation 0)
 
@@ -186,6 +189,7 @@ struct Foliage {
     std::vector<uint8_t> turf_params;   // (cTurfParam[64], 0x50 bytes a ResTurfList entry: u2 of turf STEP 1, gsys_user2 of the turf draws)
     std::vector<uint8_t> stone_params;   // (cStoneParam (0x1000, gsys_user2 of the stone draws): from ResStoneList (stone_params_build))
     std::vector<uint8_t> moss_params, shoot_leaf, shoot_branch, leaf_a280, leaf_4000, flower_6000;   // (STOPGAP(foliage-blocks), captured)
+    std::vector<uint8_t> forest_params;   // (STOPGAP(forest-params), captured: the forest draws' 0x5400 block)
     const std::vector<uint8_t>* block(Src s) const;
 
     Image height_image;                 // (cHeightMap: the store texture GameBancParam HeightMapParam.FtxbName names)
