@@ -733,6 +733,11 @@ bool translate_compute(Device& dev, const Pool& pool, const StageBinary& csb, Co
     out = ComputeProgram{};
     uint32_t end = 0;
     if (csb.control_size < kControlSize || !control_end(csb.control, &end)) return error = "not an NVN2 control section", false;
+    if (const char* dir = std::getenv("ZOO_DUMP_STAGES")) {   // (as translate_program's: the stage for stagetool)
+        char path[512];
+        std::snprintf(path, sizeof path, "%s/%016llx.bin", dir, (unsigned long long)stage_key(csb));
+        if (FILE* f = std::fopen(path, "wb")) std::fwrite(csb.control, 1, kControlSize, f), std::fwrite(csb.code, 1, csb.code_size, f), std::fclose(f);
+    }
     if (end > csb.code_size) return error = "a code area past its binary", false;
     const uint8_t* ctl = csb.control;
     uint32_t len, c1o;
