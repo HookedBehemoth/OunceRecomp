@@ -43,13 +43,39 @@ inline bool ParseValueProbe(std::string_view spec, u64& key, std::vector<ProbeVa
     } catch (...) {
         return false;
     }
-    return !values.empty() && values.size() <= 3;
+    size_t probed = 0;
+    for (const auto& v : values) probed += v.second != "Keep";
+    return !values.empty() && probed <= 3;
 }
 
 /// Applies the probe; returns what it did (a line for the log), or why it did not ("not probed: ...")
 inline std::string ApplyValueProbe(IR::Program& program, const std::vector<ProbeValue>& values) {
     if (program.stage != Stage::Fragment) return "not probed: not a fragment stage";
-    if (values.empty() || values.size() > 3) return "not probed: not one to three values";
+    // ("0=Keep" in the spec: the stage's discards (DemoteToHelperInvocation) go, so every fragment the
+    // rasteriser makes writes; with no other value, the stage's own writes stay)
+    std::vector<ProbeValue> probe;
+    bool keep = false;
+    for (const auto& v : values) (v.second == "Keep" ? (void)(keep = true) : probe.push_back(v));
+    std::string kept;
+    if (keep) {
+        size_t n = 0;
+        for (IR::Block* block : program.blocks) {
+            auto& list = block->Instructions();
+            for (auto it = list.begin(); it != list.end();) {
+                if (it->GetOpcode() == IR::Opcode::DemoteToHelperInvocation) {
+                    it->Invalidate();
+                    it = list.erase(it);
+                    ++n;
+                } else {
+                    ++it;
+                }
+            }
+        }
+        kept = std::to_string(n) + " discards removed";
+        if (probe.empty()) return "probed: " + kept;
+        kept = ", " + kept;
+    }
+    if (probe.empty() || probe.size() > 3) return "not probed: not one to three values";
     // (the numbering IR::DumpProgram / DumpBlock use: the blocks first, then each instruction at its first mention,
     // its own result (non-void) and then its arguments')
     size_t index = program.blocks.size();
@@ -71,7 +97,7 @@ inline std::string ApplyValueProbe(IR::Program& program, const std::vector<Probe
     }
     std::vector<std::pair<IR::Block*, IR::Inst*>> found;
     std::string what;
-    for (const auto& [value, opcode] : values) {
+    for (const auto& [value, opcode] : probe) {
         const auto it = by_number.find(value);
         if (it == by_number.end()) return "not probed: no value %" + std::to_string(value);
         const IR::Opcode op = it->second.second->GetOpcode();
@@ -119,7 +145,7 @@ inline std::string ApplyValueProbe(IR::Program& program, const std::vector<Probe
         ir.SetFragColor(0, 3, ir.Imm32(1.0f));
     }
     program.info.stores_frag_color[0] = true;
-    return "probed: " + what + " to colour target 0, " + std::to_string(removed) + " own writes removed";
+    return "probed: " + what + " to colour target 0, " + std::to_string(removed) + " own writes removed" + kept;
 }
 
 }  // namespace Shader::Optimization
