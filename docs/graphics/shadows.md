@@ -212,15 +212,103 @@ take it up from the first pass that diverges, not from this final-image differen
 
 Not decoded further: the recorder, the block's contents and the light list.
 
-### Projection shadow A (clouds) and the swing
+### Recipe: the projection shadows (gsys_projection0/1, c3 +0x230..0x29c)
 
-- `ubo_shadow_cascade_write` 0x80425950 walks the items at `[pipe+0xee0]` (count `[pipe+0xed8]`, 0x5d8 bytes each):
-  enabled byte +0x5d0; weight clamp(+0x500, 0, 1) × clamp(+0x5c4, 0, 1); world → clip rows +0x578 / +0x588 / +0x5a8
-  times the view's inverse. Then it calls `ubo_projection_tex_write` 0x80426710 (C).
+The camera block's m5 (+0x230: matrix 0, +0x260: matrix 1, each 3×4) and m6 (+0x290: (w0, w1, 0, 0)) project two
+textures onto the scene. Both are filled per frame from two env objects. C unless marked.
+
+**The objects.**
+
+- The ModelScene's shadow module (`mod`, at ModelScene +0xae0) holds the projection-shadow items at `[mod+0xee0]`
+  (count `[mod+0xed8]`, 0x5d8 bytes each). Seen from the ModelScene, the same items are at +0x19c0 / +0x19b8.
+- Each item is an agl `aglprojsdw` env object (constructor `f_80cf8f30`). Its parameters come from the env set's
+  ModelSceneShadowParam `ProjectionShadow[i]`:
+
+  | Item offset | Parameter |
+  |---|---|
+  | +0x380 | BiasScale (default (1, 1)) |
+  | +0x3a0 | AnimTransVel |
+  | +0x3c0 / +0x3e0 | AnimSwingCycX / AnimSwingCycY |
+  | +0x400 | AnimSwingAmp |
+  | +0x420 | BiasTrans |
+  | +0x440 | AnimRotSpeed |
+  | +0x460 | BiasRotate |
+  | +0x480 | Repeat |
+  | +0x4b8 | ProjName (a string) |
+  | +0x500 | Density (I: the HF capture's w0 = 0.85 = MainField's Density) |
+
+- `f_83622b50` finds the env object named ProjName among `[mod+0x210]`'s objects and stores it at item+0x498. That
+  object is an agl ProjectorParam env object, from the EnvObjMgrParam lists. It has ViewPos, ViewAt, ViewUp, Fovy,
+  Aspect, Near, Far, Height and ProjType. For example, `cloud_proj` ("shadowTex_Projector") has ViewPos
+  (0, 8000, 0), ViewAt (0, 0, 0.1), Fovy 5, Near 1 and Far 10000.
+
+**Per frame, `f_805283d0` (called from `f_8007e200`), for item i:**
+
+1. The item is enabled (+0x5d0 = 1) when item+0x498 != 0 and `[[mod+0x238]+0x538+8i]` != 0. Otherwise +0x5d0 = 0.
+2. M is the projector's 4×4 at projector+0x2a8: four rows of four floats, at +0x2a8, +0x2b8, +0x2c8 and +0x2d8.
+   With v at item+0x2b8, the item's row +0x578 = Σ_j v[j] · M.row_j. Row +0x588 is the same with v at item+0x2c8,
+   and row +0x598 the same with v at item+0x2d8. Row +0x5a8 = M.row3, unchanged.
+3. item+0x1c0 takes the texture view `[mod+0x238]+0x3b8+0xc0·i`. `f_803594d0` binds item 0's at 0x80359744 and
+   item 1's at 0x803597cc as `gsys_projection0` / `gsys_projection1` (view slots 7 / 8).
+
+**`ubo_shadow_cascade_write` 0x80425950:**
+
+1. The weights start at (1, 1).
+2. For an enabled item: w_i = sat(+0x500) · sat(+0x5c4). Its rows are (+0x578, +0x588, +0x5a8), times the view's
+   inverse when `[[mod+8]+0x1f58]` == 1 and as they are otherwise.
+3. A disabled item gets the identity rows (1,0,0,0), (0,1,0,0), (0,0,1,0) (0x83e40760, 0x83e414a0, 0x83e40ba0) and
+   keeps weight 1.
+4. `ubo_projection_tex_write` 0x80426710 writes the two matrices to m5 and (w0, w1, 0, 0) to m6.
+
+**Item 0's +0x5c4 (the cloud weight).** `scene_env_wm_apply` (0x803dc858..0x803de18c) writes item 0's +0x5c4 and
++0x5c8, only when the value changes (cached at wm+0xcbc), and only when `[scene+0xe20]` bit 1 is set:
+
+- The value is wm+0xb70 · (1 − wm+0xaec), or wm+0xb70 when wm+0xaec <= 0.
+- `scene_env_wm_update` 0x803cefa8 sets wm+0xb70 = palette value 0x48 × (the last WorldParam node's +0x16c byte ?
+  1 : 0). It sets wm+0xb70 = 0 when wm+0xcf8 bit 1 or `a2[2]` bit 6 is set.
+- Palette value 0x48 is probably CloudShadowRate (I: it is near that name in the visitor's order, but the index is
+  not proven).
+- This factor is the captured w0: 0 in Kokiri and Deku, 0.85 · 1 in HF.
+
+The Model FS also fades the clouds with env 0x3d0 / 0x3d4 (CloudShadowFadeInStart, 1 / CloudShadowFadeInRange; see
+[blocks-environment.md](blocks-environment.md)).
+
+**The textures per env set** (EnvSetParam, through the `$parent` chain):
+
+| Env set | ProjShadowA | ProjShadowB |
+|---|---|---|
+| MainField and every child of it | ShadowClouds | — |
+| HyruleField_Child | ShadowClouds | ShadowHyrule_Child |
+| HyruleField_Adult | ShadowClouds | ShadowHyrule_Adult |
+| KokiriForest | ShadowClouds | KokiriForest_shadow_leaves |
+| KakarikoVillage | ShadowClouds | ShadowKakariko |
+| DeathMountainTrail_Adult | ShadowClouds | ShadowCastle |
+| SacredForestMeadow, ZoraRiver | ShadowClouds | `*_shadow_leaves` |
+| Dungeon (the Deku Tree) | ShadowClouds | — |
+
+For Dungeon, ProjectionShadow[1].ProjName is "". Item 1 is therefore disabled: identity rows and weight 1, as
+captured.
+
+**Captured (present 1500).**
+
+| Scene | m6 | Matrix 0, row 2 | Matrix 1 |
+|---|---|---|---|
+| Kokiri | (0, 1) | (0, −1, 0, 7877.457) | the leaves projector |
+| Deku | (0, 1) | (0, −1, 0, 7897.695) | identity |
+| HF | (0.85, 1) | (0, −1, 0, 7848.003) | rows (1.207, −0.5, 0, 1303.3), (0, −0.5, 1.207, 1027.7), (0, −1, 0, 2848.0) |
+
+Row 2 is the down-looking projector's w row in world space. That suggests `[[mod+8]+0x1f58]` == 0 in these captures
+(I).
+
+**Open.**
+
+- `f_80528860`, which builds the bias rows item+0x2b8 / +0x2c8 / +0x2d8 from BiasScale, BiasTrans, BiasRotate, the
+  scroll, the swing and Repeat. It runs when item+0x5d1 == 1.
+- The projector's M: how ViewPos, ViewAt, ViewUp, Fovy, Near, Far, Height and ProjType make it, and what moves it.
+  The w row's constant is 7850..7900 against ViewPos.y 8000, and it differs per scene (U).
+- The writer of `[[mod+8]+0x1f58]`.
+- The proof of palette index 0x48 and the meaning of WorldParam +0x16c.
 - The zoo draws projection B without the AnimSwing* animation (m5 rows 3-5 match to 0.1 in translation).
-- Kokiri's m6.x (clouds) is 0; its source is U (I: weather or time). The Model FS fades the clouds with env 0x3d0 /
-  0x3d4 = 10 and 1/20: GameBancParam CloudShadowFadeInStart and 1 / CloudShadowFadeInRange (C, see
-  [blocks-environment.md](blocks-environment.md), "the wet, cloud-fade and caustics words").
 
 ### Per-cascade size thresholds
 

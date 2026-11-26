@@ -110,9 +110,22 @@ the counts are index counts:
     StaticOffset 0, FovyScaleForNoraml 450, ForTimeline 300, MaxLevelDistScale 1, CoefForHandheld 0.8,
     CoefForConsole 1. `Default.game__gfx__ModelLodParam.bgyml` sets FovyScaleForNoraml 0 and ForTimeline 100.
 - To close it:
-  1. Find the writer of `[[g_84c9e740]+0x2e9]` (U). With 0, d84 = 10000 and L = −10000, so the path keeps the start
-     LOD. With 1, L = 0 and every tree beyond about 0.4 m reaches LOD 2. The same byte is open in
-     [terrain.md](terrain.md).
+  1. The scene words, read with guestlog at present 1500. They are the same in sample_kokiri_day, sample_dekutree and
+     sample_hyrulefield_child (C):
+     - The flag object is `[[g_84c9e740]]`, two loads: `dynres_fixed_flag` 0x831f41e8..0x831f41f0. The guestlog
+       expression is `[[84c9e740]]+2e8:2`, and it reads ff 01, so +0x2e9 = 1. The scene is `[[[84c9e740]]+1e8]`
+       (`scene_env_wm_apply` 0x803da824..0x803da82c).
+     - Scene +0xd84..+0xd90 read 0, 0, −0, 1.0:
+       - d84 = DynamicOffsetForNormal = 0, the +0x2e9 = 1 branch.
+       - d88 = FovyScaleForNoraml = 0, from `Default.game__gfx__ModelLodParam.bgyml`. So the fovy form of L (P+0x8b
+         bit 0 and d88 != 0) is skipped.
+       - d8c = −(StaticOffset + d84) − d88·s9 = −0.
+       - d90 = LodStartDistCoefForConsole = 1.
+     - So L = d8c = −0, and v = z + D (d90 · P+0x40 = 1).
+     - For the spruce, n = 3, W = P+0x44 = 0.7, E = 16/3 and D = 0.25. It reaches LOD n − 1 = 2 when
+       −(z + 0.25) · 16/3 > 0.7, that is, z < −0.381.
+     - Every tree beyond about 0.4 m draws at LOD 2, as the capture's 20 spruces do. The writer of +0x2e9 is still
+       open in [terrain.md](terrain.md); only its value is known.
   2. Find the start LOD (`[x23+0x2c]`, 0x8009e2b0) and the writers of `[mgr+0xe20]` bit 22 and `[mgr+0x1514/0x1518]`.
   3. Check the rule against the 20 spruces at LOD 2.
 
