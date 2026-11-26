@@ -27,6 +27,7 @@
 #include "vk_compute.h"
 #include "vk_draw.h"
 #include "vk_dump.h"
+#include "vk_fence.h"
 #include "vk_image.h"
 #include "vk_pass.h"
 #include "vk_passtime.h"
@@ -793,6 +794,7 @@ void pass_call(List* l, const List* callee) {
         draw_invalidate(l);   // (the caller's dynamic state, shaders, buffers and push data are undefined after it)
         l->executed.push_back(callee);
         jcount(J_EXECUTED);
+        fence_executed(l, callee);   // (hr.compare: the job's draws and samples are this rendering's)
         if (draw_log_frame())   // (the verify capture: a job's draws (drawlog ls) belong to this pass of the caller)
             logf("direct: verify exec ls %u rt %llu job ls %u key %#llx", l->serial, (unsigned long long)l->pass.set_rt_at, callee->serial,
                  (unsigned long long)callee->info.pass_key);

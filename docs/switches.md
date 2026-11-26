@@ -83,6 +83,7 @@ branch while off. These are the ones you reach for first:
 | `debug.strict=<present>` | Any validation warning or error from that present on ends the run |
 | `debug.logall=1`, `debug.log<part>=1` | Brings back the detailed per-block log lines (`logmesh`, `logpass`, `logdraw`, `loglists`, `logcompute`, `logpatch`, `lognvn`, `logvi`) |
 | `debug.dump=<present>[+<frames>]` | Saves every pass's targets of the frame after that present as PNGs |
+| `hr.compare=<present>`, `hr.compare_every=<N>` | The frame comparison: the selected pass targets of the frame after that present (and every N presents after it), copied in their own format, hashed (XXH64) and handed to hr with their passes' draws (`renderer/vk_fence.h`) |
 | `debug.frames=1`, `debug.gputime=1` | `frames.csv`: a row per present, with the GPU's busy and idle time |
 | `debug.marks=1` | GPU breadcrumbs for a lost device: the unfinished draws are logged |
 | `debug.crit=<first>[:<presents>]` | A trace of every guest thread over a window of presents, for `tools/crit_path.py` |

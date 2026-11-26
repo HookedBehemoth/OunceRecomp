@@ -242,7 +242,9 @@ extern "C" {
     S(HR_HOST_LIB, "hr.host_lib", DEV, "", "hr's module (empty: build/zoo/hrhost/hookshot_hrhost.so of the checkout the game folder is in)") \
     B(HR_HOST_VALIDATE, "hr.host_validate", DEV, 0, "hr's Vulkan device with the validation layer") \
     I(HR_MIRROR, "hr.mirror", DEV, 0, 0, 2, "OoT: hr's model mirror (docs/graphics/injection.md B1 stage 1) fed from the game's model groups and ModelUnits, its models logged at debug.dump's present; 2: every lifetime event logged too") \
-    B(HR_MIRROR_DRAW, "hr.mirror_draw", DEV, 0, "OoT, with hr.host and hr.mirror: hr loads each model the mirror names and, at debug.dump's present, draws the shown models into its own targets (hr_<present>/ beside the dump)")
+    B(HR_MIRROR_DRAW, "hr.mirror_draw", DEV, 0, "OoT, with hr.host and hr.mirror: hr loads each model the mirror names and, at debug.dump's present, draws the shown models into its own targets (hr_<present>/ beside the dump)") \
+    S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
+    I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)")
 
 /* the controls (runtime/nn_hid.c): the gamepad input that presses each Switch button (HOS_PAD_* position, -1 none, -2 the
    default) and its two keys (<code>,<code>; "" the default), the keys of the sticks after them */

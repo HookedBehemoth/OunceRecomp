@@ -23,6 +23,7 @@
 #include "vk_pstats.h"
 #include "vk_draw.h"
 #include "vk_dump.h"
+#include "vk_fence.h"
 #include "vk_pool.h"
 #include "vk_image.h"
 #include "vk_shader.h"
@@ -1014,6 +1015,47 @@ bool texdump_on() {
     }();
     return at >= 0 && (int64_t)present_count() == at;
 }
+/// hr.compare (vk_fence.h): a draw drawlog just numbered, while fence_recording: its record (its code keys and counts,
+/// each uniform block's bytes as blockdump_draw takes them, each storage buffer's range) and the slot rows' textures it
+/// samples, kept in the list for its rendering's end
+void fence_record(List* l, const DrawProg* p, uint32_t count, uint32_t instances) {
+    if (!p || !l->dctx || !fence_recording()) return;
+    ListDraw& x = *l->dctx;
+    const DState& s = x.s;
+    FenceDraw& r = l->fence_draws.emplace_back();
+    r.ls = l->serial, r.dn = l->logged - 1, r.keys[0] = p->codes[0], r.keys[1] = p->codes[1], r.count = count, r.instances = instances;
+    for (const auto& u : p->ubos) {
+        if (u.index < 3 || u.index >= 3 + 16 || u.stage >= kBankStages) continue;
+        const BufBind& b = s.ubo[u.stage][u.index - 3];
+        FenceBinding& fb = r.bindings.emplace_back();
+        fb.stage = u.stage, fb.kind = 0, fb.slot = u.index, fb.size = (uint32_t)b.size, fb.address = b.addr;
+        if (!b.addr || !b.size) continue;
+        const uint64_t n = std::min<uint64_t>(std::max<uint64_t>(b.size, 16), std::max<uint64_t>(16, ((uint64_t)(u.bytes ? u.bytes : b.size) + 15) & ~15ull));
+        if (n > (64u << 10)) continue;
+        bool updated = false;
+        for (const ListDraw::Update& up : x.updates) updated |= up.dst < b.addr + b.size && up.dst + up.size > b.addr;
+        fb.bytes.resize(n);
+        if (updated) std::memcpy(fb.bytes.data(), shadow_of(x, b.addr, std::max<uint64_t>(b.size, 16), n), n);
+        else if (!host->nvn_read(b.addr, fb.bytes.data(), n)) fb.bytes.clear();
+    }
+    for (int st = 0; st < kStages; st++)
+        for (uint32_t m = p->ssbo_slots[st]; m; m &= m - 1) {
+            const int i = std::countr_zero(m);
+            FenceBinding& fb = r.bindings.emplace_back();
+            fb.stage = (uint8_t)st, fb.kind = 1, fb.slot = (uint16_t)i, fb.size = (uint32_t)s.ssbo[st][i].size, fb.address = s.ssbo[st][i].addr;
+        }
+    for (const auto& t : p->tex_words) {
+        if (t.computed) continue;
+        const int g = fence_slot_group(p->key, t.stage, t.bank, t.offset);
+        if (g < 0) continue;
+        uint32_t h = (t.bank == 0 || t.bank == 2 ? bank_word(s, t.bank, t.stage, t.offset) : 0) << t.shift;
+        if (t.secondary && (t.sbank == 0 || t.sbank == 2)) h |= bank_word(s, t.sbank, t.stage, t.soffset) << t.sshift;
+        if (!(h & 0xFFFFF)) continue;
+        bool seen = false;
+        for (const FenceUse& u : l->fence_uses) seen |= u.rule == g && u.texture == (h & 0xFFFFF);
+        if (!seen) l->fence_uses.push_back({g, h & 0xFFFFF});
+    }
+}
 void texdump_draw(List* l, const DrawProg* p, const Dyn* d) {
     if (!p || !d || !l->dctx || !texdump_on()) return;
     const PassRec& ps = l->pass;
@@ -1708,6 +1750,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         drawlog(l, gated ? (prog->task ? mesh_ind ? "drawn gated task+mesh indirect" : "drawn gated task+mesh" : mesh_ind ? "drawn gated mesh indirect" : "drawn gated mesh")
                          : (prog->task ? mesh_ind ? "drawn task+mesh indirect" : "drawn task+mesh" : mesh_ind ? "drawn mesh indirect" : "drawn mesh"), prog, &x.dyn,
                 mesh_ind ? nargs : (uint32_t)dc.y);
+        fence_record(l, prog, mesh_ind ? nargs : (uint32_t)dc.y, 1);
         const uint32_t mk = marks_on() ? mark_before(cb, prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw", prog->key,
                                                      l->info.kind, l->info.lr, mesh_ind ? nargs : (uint32_t)dc.y, 0) : 0;   // (M6c: debug.marks)
         if (marks_on() && prog->task) mark_header(mk, task_last_header);
@@ -1746,6 +1789,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     drawlog(l, gated ? (ind ? "drawn gated indirect" : indexed ? "drawn gated indexed" : "drawn gated") : (ind ? "drawn indirect" : indexed ? "drawn indexed" : "drawn"),
             prog, &x.dyn,
             ind ? nargs : (uint32_t)dc.count);
+    fence_record(l, prog, ind ? nargs : (uint32_t)dc.count, ind ? 0u : (uint32_t)std::max(1, dc.instances));
     if (ind && drawlog_on()) {
         uint32_t w[5]{};
         host->nvn_read(dc.indirect, w, sizeof w);

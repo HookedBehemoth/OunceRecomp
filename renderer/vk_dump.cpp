@@ -12,6 +12,7 @@
 #include <unordered_set>
 
 #include "vk_dump.h"
+#include "vk_fence.h"
 #include "os.h"
 #include "vk_image.h"
 #include "vk_check.h"
@@ -651,15 +652,20 @@ void note(DumpItem* it, const List* l, int att) {
     it->level = t.level, it->layer = t.layer;
 }
 
-bool dump_recording() {
+namespace {
+bool dump_window() {
     const int64_t t = target();
     if (t < 0 || written) return false;
     const int64_t p = (int64_t)present_count();
     return p >= t - 2 && p < t + frames();
 }
+}  // namespace
+
+bool dump_recording() { return dump_window() || fence_recording(); }
 
 void dump_pass(List* l, VkCommandBuffer cb) {
-    if (!dump_recording()) return;
+    fence_pass(l, cb);
+    if (!dump_window()) return;
     char what[96];
     for (int i = 0; i < l->pass.n; i++)
         if (l->pass.color[i].view) {
@@ -676,21 +682,24 @@ void dump_pass(List* l, VkCommandBuffer cb) {
 }
 
 bool dump_claim(const std::vector<DumpItem*>& items, uint64_t frame) {
+    const bool fenced = fence_claim(items, frame);   // (hr.compare's items, vk_fence.cpp)
     const int64_t t = target();
-    if (t < 0 || written || (int64_t)frame < t || (int64_t)frame >= t + frames()) return false;
+    if (t < 0 || written || (int64_t)frame < t || (int64_t)frame >= t + frames()) return fenced;
     std::lock_guard lk(mu);
     st_claims++;
     for (DumpItem* it : items)
-        if (!it->claimed) it->claimed = true, claimed.push_back(it);
+        if (!it->claimed && !it->fence) it->claimed = true, claimed.push_back(it);
     return true;
 }
 
 void dump_sent(uint64_t value) {
+    fence_sent(value);
     std::lock_guard lk(mu);
     claimed_value = std::max(claimed_value, value);
 }
 
 void dump_present(uint64_t present) {
+    fence_present(present);
     texdump_present(present);
     ubopeek_present(present);
     const int64_t t = target();

@@ -7,10 +7,9 @@
 // Lists are recorded before their frame's submit, so passes are copied from two presents before it on; only the copies
 // of the submissions of that frame are numbered (in submission order) and written.
 #pragma once
+#include <memory>
 #include <string>
 #include <vector>
-
-#include <string>
 
 #include "vk_lists.h"
 
@@ -38,6 +37,13 @@ struct DumpItem {
     int att = 0;
     uint32_t level = 0, layer = 0;   // (the attachment's mip level and layer (a 3D image's slice))
     bool claimed = false;   // (numbered for its frame: the writer frees it, not its list)
+    // (hr.compare, vk_fence.cpp: 1 a pass's attachment: its place among the frame's steps, its texels in their own format
+    // only when a program row can select it; 2 an image a consumer draw sampled at a rule's slot, all its layers. 0: the dump's)
+    int fence = 0;
+    int rule = -1;   // (2: the slot rule)
+    uint32_t layers = 1, texel = 0;   // (the layers copied; bytes per texel as copied)
+    uint64_t bytes = 0;               // (the copy's size: 0 none)
+    std::shared_ptr<const std::vector<FenceDraw>> draws;   // (1: its pass's draws)
 };
 
 /// Passes are being copied now (the frame to dump is near)

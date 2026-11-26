@@ -165,6 +165,48 @@ void hr_host_frame_begin(int64_t frame);
 void hr_host_group_state(const hr_host_group *g);
 void hr_host_frame_end(int dump);
 
+/* ---- the in-process comparator (work/handover/compare.md): at a fence frame the engine hands over each selected
+   target of its own frame, and hr compares its passes with them in pass order once its frame for that present is drawn.
+   Every pointer is valid during the call only: hr copies what it keeps. */
+typedef struct {
+    uint8_t stage;               /* the NVN stage: 0 VS, 1 FS (as the drawlog / blockdump number them), 5 compute */
+    uint8_t kind;                /* 0 a uniform block (constant bank), 1 a storage buffer */
+    uint16_t slot;               /* the bank (c0..c17) or the storage binding */
+    uint32_t size;               /* bytes */
+    uint64_t address;            /* the guest GPU address (a key only) */
+    const uint8_t *bytes;
+} hr_cmp_binding;
+typedef struct {
+    uint32_t ls, dn;             /* the drawlog / blockdump key */
+    uint64_t keys[2];            /* the VS (or mesh) and FS code keys, as the drawlog writes them (0: none) */
+    uint32_t count, instances;   /* the index (or vertex) count and the instance count */
+    uint32_t nbindings;
+    const hr_cmp_binding *bindings;
+} hr_cmp_draw;
+typedef struct {
+    uint32_t size;               /* sizeof(hr_cmp_target) */
+    int64_t present;             /* the fence frame (the present the engine's frame is shown at, as debug.dump counts) */
+    const char *name;            /* the targets.json name: "sky_lut", "nld", "fog_pre_before", "scene", ... */
+    uint32_t step;               /* the pass's frame step (index.tsv step) */
+    uint64_t program;            /* the pass's last program key (List::pass last_prog) */
+    char att[4];                 /* "c0".."c7" or "d0" */
+    uint32_t format;             /* the attachment's VkFormat */
+    uint32_t width, height, level, layer;   /* the extent of that level */
+    const void *texels;          /* the level / layer's texels in that format, rows tightly packed (depth: the depth aspect,
+                                    D32 as float, D24 in the low 24 bits of a uint32, D16 as uint16) */
+    uint64_t texel_bytes;
+    uint64_t hash;               /* XXH64 (seed 0) over texels[0..texel_bytes) */
+    uint32_t ndraws;
+    const hr_cmp_draw *draws;    /* the draws that wrote the target in its pass, in draw order */
+} hr_cmp_target;
+/* The switch: compare at present `present` (-1: off), or every `every` presents from it (0: once); out_dir gets the
+   two diverging targets and the report when a comparison fires (nothing otherwise). Off until called */
+void hr_host_cmp_config(int64_t present, int64_t every, const char *out_dir);
+/* One selected engine target of a fence frame, from any thread */
+void hr_host_cmp_game_target(const hr_cmp_target *t);
+/* The engine's frame `present` has handed over all its targets */
+void hr_host_cmp_game_done(int64_t present);
+
 #ifdef __cplusplus
 }
 #endif

@@ -122,6 +122,7 @@ void rx_load(void) {
     }
 }
 const gpu_fns *rx_direct(void) { return &renderer_fns; }
+void *rx_direct_sym(const char *name) { return renderer_module ? os_lib_sym(renderer_module, name) : NULL; }
 const GpuCmdApi *rx_cmd(void) {
     if (!renderer_cmd_api) hos_fatal(NULL, "rx: gpu_cmd_api used before rx_load");
     return renderer_cmd_api;
