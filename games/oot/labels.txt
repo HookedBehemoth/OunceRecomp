@@ -1779,3 +1779,7 @@
 800bcd80 actor_presence_distance          # docs/graphics/pre-actor.md "actor_presence_distance": create radius, per-Hash offsets, points 0 and 2..6
 800b72a0 actor_slot_state                 # docs/graphics/pre-actor.md "The create pass": state 0..10 from slot+0x98 / +0x60
 80711ce0 slot_presence_notify             # docs/graphics/pre-actor.md "Open": marks the slot Hash present for listeners and groups (f_80542ac0 ..., 1)
+80156ae0 actor_pose_from_matrix           # player_movement / f_83af3580: actor+0x31c.. = the 3x4 translation, +0x328.. rows; +0x3a0.. velocity = delta * 60 / s0
+803e9970 wind_direction_get               # docs/graphics/blocks-environment.md "The wind words": W vfunc +0x140, W+0xe94 or W+0xea0 by W+0xe80 bit 0
+803e9ad0 wind_speed_get                   # docs/graphics/blocks-environment.md "The wind words": W vfunc +0x138, W+0xe90 or the lerp of two wind_gust_speed
+803e9b40 wind_gust_speed                  # docs/graphics/blocks-environment.md "The wind words": the procedural gust speed at a position

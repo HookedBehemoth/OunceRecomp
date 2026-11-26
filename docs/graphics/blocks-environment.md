@@ -112,6 +112,25 @@ unless marked:
   - The speed W+0x1320 follows W's vfunc +0x138, limited per update to the range [old − 0.05, old + 0.02].
   - The direction W+0x1324..+0x132c is written by W's vfunc +0x140.
   - Both are copied to scene+0xdf8 and +0xdec..+0xdf4.
+  - W's vtable (0x84c12040 and three copies) holds `wind_direction_get` 0x803e9970 at +0x140 and `wind_speed_get`
+    0x803e9ad0 at +0x138.
+  - **Direction.** It is W+0xe94..+0xe9c when W+0xe80 bit 0 is set, else W+0xea0..+0xea8.
+  - **Speed** at a position p (the local at x29−0x30 in `f_803e9130`, I: a camera position):
+    - when W+0xe90 ≥ 0, it is W+0xe90;
+    - otherwise g₁ + W+0xec4 · (g₂ − g₁), with gᵢ = `wind_gust_speed`(S = W+0xe78, p, dᵢ), d₁ = W+0xeac and
+      d₂ = W+0xeb8.
+  - **`wind_gust_speed` 0x803e9b40**(S, p, d) (C), with v = S+0x14 and t = S+0x10:
+    1. a = clamp(v / 15, 0, 1) and φ = −0.022295 · (d.x·p.x + d.z·p.z) + 7t.
+    2. A = S+0x240[i] and B = S+0x340[i], with i = trunc(63a) (0 when i > 63). Δ = 1.6129 · (B − A).
+    3. f = 1. When Δ > 0.01:
+       - g = 1.4285714 · clamp(a − 0.3, 0, 1);
+       - h = clamp(2 · min(a, 1 − a), 0, 1);
+       - q = clamp(0.48387 · (0.23333·h·(1 − h·cos 4πφ·cos 6πφ·cos 10πφ) + g·(1 + 0.6·g·sin 14πφ·sin 6πφ·sin 10πφ)),
+         0, 1);
+       - f = (q − 1.6129·A) / Δ.
+    4. The result is v · (0.7 + 0.3·(f + (1 − f) · clamp(v − 15, 0, 1))).
+
+    The writers of S+0x10 / +0x14, the two 64-entry tables and W+0xe80..+0xec4 are U.
 - **The wind clock.** Each update, 0x80498304..0x80498338 computes eb8 += speed · (1 / 120) · step, with step =
   `[[arg1]+0x3b40]` (I: the frame step that also drives the caustics clock). Above 10000 it subtracts 10000.
 - **The G words.** The watch run `work/oot/runs/watch_hf` found the writers. C unless marked:
@@ -123,13 +142,15 @@ unless marked:
     0x832c6e1c..0x832c6e30: +0x29c..+0x2a4 = the object O's +0x31c..+0x324 (copied to the stack at 0x832c4e90 /
     0x832c4ea4), +0x2ac and +0x2b0 from two locals (sp+0x220, sp+0x1f8) with several writers each. O is
     `f_8022e220(f_8039cca0(…), 0, &flag, 1)` (0x832c4dd8). That O is the player actor, and the eased +0x2a0 is O's
-    y, is I.
+    y, is I. O+0x31c..+0x324 is the actor position that `actor_pose_from_matrix` 0x80156ae0 writes from its 3×4
+    argument's translation (+0xc, +0x1c, +0x2c), with the rows at +0x328..+0x344 and the velocity (Δ · 60 / s0) at
+    +0x3a0..+0x3a8. Its callers are `player_movement` (+0x15c) and `f_83af3580` (+0x160).
   - The watch also saw `f_80d465e0` (under the job workers) write the position; it has no direct store to G, so the
     store is in a callee (U).
 - **Open (U):**
   - the key name of PlayerGameParam +0x3d0, and the identity of O;
   - the producer of `[scene+0xb68]+0x2860`;
-  - the targets of W's vfuncs +0x138 and +0x140.
+  - the writers of W+0xe78..+0xec4 (the wind state the vfuncs read) and the position p.
 
 ## Recipe: the wet, cloud-fade and caustics words
 
