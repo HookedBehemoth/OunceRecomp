@@ -318,12 +318,30 @@ The table is filled per frame by `view_bias_table_update` 0x807ce270 (from `job_
 term is not read). P is a tree of 0x20-byte parameter nodes (vtable, name hash, link, value at +0x18) whose names are
 hashed inline, so its node names are not recovered (U).
 
-**All four cascade modes read the same two values (C).** The capture's cascade 0 (6, 0, 7) and cascades 1 and 2
-(enabled, 0, 0, 0) do not follow from this code alone (U): 6 / 7 are not P's defaults, so P is written at run time
-(no direct store to P+0x1c38 / +0x1c58 other than the ctor was found; the nodes are probably set through their
-vtables), and zeros fit a view entry that `view_bias_table_update` skipped (+0x54dc bit 0 clear). **Run request:** at
-0x80086184 log X, ctx+0x39, ctx+0x64 and the two loaded floats for the cascade job lists 263631..263648, and P+0x1c38 /
-+0x1c58 once per frame.
+**Cascade 0's (6, 7) is a code constant (C).** `scene_env_procedural_update` (mode 2, x24 = scene, x25 = the view)
+stores the 64-bit word 0x40e0000040c00000 at view+0x4e8 (0x80495a2c..0x80495a50): units 6.0 at +0x4e8 and factor 7.0
+at +0x4ec, which is m = 4 only, so cascade 0 only. It does this when b`[scene+0x190c]` & 3 is non-zero
+(0x804953c8..0x804953d0). In the same branch it sets view w+0x5d0 = (w & ~0x10) | 0x180 and calls `f_8007b3c0`(view,
+0, 0, 0, 0, `g_84c9dee0`, `g_84ca9d50`) (not read, U). No file parameter is involved.
+
+The flag (C unless marked):
+
+- bit 0 of b`[scene+0x190c]` is set by `env_static_shadow_update` 0x8049a790 (an env update with 0 direct callers, 0x8049acc4..0x8049acd0)
+  on the path where b`[env+0x11a6]` = 1 (0x8049a94c..0x8049a954). The same function writes b`[[scene+0xd08]+0x308]`
+  (0x8049a924; I: M+0x308, `is_useStaticDepthShadow`) and, when the flag is already set, skips its static depth shadow request
+  (0x8049abc4..0x8049abd0).
+- b`[env+0x11a6]` = 1 is written by `seq_update_static_depth_shadow` 0x8330c570, a virtual of the sequence command
+  whose name function returns "SeqOneShotUpdateStaticDepthShadow" (vtable around 0x84be29a0, slot at 0x84be2ad8). It
+  also sets env b+0xe42 = 1. env = `[[g_84c9e740]]+0x1e8`.
+- `cull_view_setup` (0x807cda78) and `f_80553cd0` (0x80553dcc) test the same two bits when `[[scene+0xae8]+0x520]` = 1.
+- Bit 1's writer was not found; `f_8087c1d0` and `f_82e90950` store 0 to +0x190c of their objects (that these are
+  the scene is U).
+
+So while the static depth shadow is updating, cascade 0 draws with (factor 7, units 6, clamp 0) and the other three
+read P+0x1c38 / +0x1c58, which the run read as 0 / 0. When the flag is clear, all four read P. I: the run's frame had
+the flag set, and `scene_env_procedural_update` runs after `view_bias_table_update` in that frame (the order of the two
+was not read). **Run request:** log b`[scene+0x190c]` and b`[env+0x11a6]` per frame with the view's +0x4e8 / +0x4ec,
+and check whether the 6 / 7 stays after the static map is done.
 
 The same names exist as file parameters: `gsys::ModelSceneConfigParam` (`config_render_visit_params` 0x835867c0)
 has OpaPolygonOffset / Scale (+0x510 / +0x514), XluPolygonOffset / Scale (+0x570 / +0x574), RevPolygonOffset (+0x524)

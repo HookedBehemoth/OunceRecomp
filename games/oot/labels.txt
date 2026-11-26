@@ -1897,3 +1897,5 @@
 835b4e60 model_unit_calculator_calc       # docs/graphics/injection.md "Where a pose crosses the seam": the ModelUnit's secondary vtable (primary 0x84c28cc8 + 0x340) +0x10, called by the skeleton world pass variants 3..5 at bone h[SK+0x4a]: edits the bone's record flags and calls the mu+0x170 delegate
 80ddc310 probe_cube_copy_ctor             # docs/graphics/ambient-probe.md "Recipe: the probe cube's schedule and blend": the 0x50-byte [R+0xbf0] object: +0x18 W 1.0, +0x1c 0.2, +0x3a 2 faces a frame, +0x40 1
 808a9970 env_cube_entry_release           # docs/graphics/ambient-probe.md "Recipe: the probe cube's schedule and blend": (entry, keep) clears a finished capture request (+0x160, +0x1a0, +0x19c; +0x168 = 3)
+8330c570 seq_update_static_depth_shadow   # docs/graphics/shadows.md "Recipe: the depth bias": SeqOneShotUpdateStaticDepthShadow's virtual: env b+0x11a6 = 1, b+0xe42 = 1
+8049a790 env_static_shadow_update         # docs/graphics/shadows.md "Recipe: the depth bias": sets scene b+0x190c bit 0 when env b+0x11a6 = 1 (cascade 0's 6 / 7 bias)
