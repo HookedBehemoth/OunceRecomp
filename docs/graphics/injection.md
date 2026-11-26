@@ -96,7 +96,7 @@ The image has no RTTI names, so a class is named only where a string or a known 
 | Base vtable | Slots | Game subclasses | What it is | Ours? |
 |---|---|---|---|---|
 | 0x84c28cc8 | 102 | 2 | gsys ModelUnit (strings "ModelUnitNum", "ModelUnitQueueCallback:%s") | rendering: ours |
-| 0x84c29358 | 97 | 5 (among the foliage objects, first 0x84b44a90) | a second model-like class | rendering: ours (I) |
+| 0x84c29358 | 97 | 5 (first 0x84b44a90, 98 slots, in the foliage module) | a second implementation of the ModelUnit interface whose slots are stubs in the foliage module's code (0x82c22b00..0x82c22e30, 16 bytes apart): the foliage's models are ModelUnits without a skeleton | rendering: ours |
 | 0x84c27760 | 18 | 1 ("Layer2D") | the agl layer base (holds `pass_pause_texture`) | rendering: ours; the 2D layer attaches here |
 | 0x84c2bb18 | 3 | 3 | the layer draw-method delegate (`layer_3d_delegate_invoke`) | rendering: ours |
 | 0x84c20b58, 0x84c2a290 | 29, 33 | 1 each, in the game's gfx module | the agl and gsys root objects (strings "agl", "gsys") | rendering: ours |
@@ -107,7 +107,8 @@ The image has no RTTI names, so a class is named only where a string or a known 
 | 0x84c1a998 | 20 | 32 game tables | pp::TableBase | framework: stays |
 | 0x84c289b0 | 5 | 10 (one is `phys_cloth_step_job`) | a job base | framework: stays |
 | 0x84c2e3d0, 0x84c1fc68, 0x84c36af8, 0x84c29008, 0x84c2bb68, 0x84c28ae8 | 8, 3, 3, 3, 3, 3 | 33, 23, 5, 2, 1, 1 | small callback classes | U |
-| 0x84c23778, 0x84c23970, 0x84c206f8, 0x84c3d7d8, 0x84c288a0, 0x84c1b080, 0x84c20990, 0x84c2e420 | 11, 37, 6, 9, 6, 11, 9, 16 | 3, 3, 2, 2, 2, 1, 1, 1 | not identified | U |
+| 0x84c288a0 | 6 | 2 | the model group (`model_group_create`) | rendering: ours |
+| 0x84c23778, 0x84c23970, 0x84c206f8, 0x84c3d7d8, 0x84c1b080, 0x84c20990, 0x84c2e420 | 11, 37, 6, 9, 11, 9, 16 | 3, 3, 2, 2, 1, 1, 1 | not identified | U |
 
 Three more bases in the same address range have 219, 389 and 1,432 game subclasses each. They are generic framework
 bases (I, by their size), not graphics, and are left out of the 28.
@@ -119,20 +120,37 @@ bases (I, by their size), not graphics, and are left out of the 28.
 | Object | Where | Role |
 |---|---|---|
 | The actor | game | holds its model holder at +0x270 |
-| The model holder H | `[actor+0x270]` | H+8 is a component; its vfunc +0xf8 (default: `[c+0x18]`) gives the model set (0x83b87f00) |
-| The model set U | the result above | the unit's world 3×4 at U+0x1f8..+0x227, scale factors at U+0x228 and U+0x234 (three floats each, multiplied), a dirty bit at U+0x240 bit 0, the ModelUnits at `[U+0x28]`, the links at `[U+0x38]` (count w U+0x30) |
-| A link | `[[U+0x38]` + 8·i] | +0 the ModelUnit, h +0x18 the parent's index in `[U+0x28]`, h +0x1a the parent's bone, h +0x1c its own index, b +0x1e bit 0 "normalise the parent's axes" |
+| The model holder H | `[actor+0x270]` | H+8 is a component; its vfunc +0xf8 (default: `[c+0x18]`) gives the model group (0x83b87f00) |
+| The model group U | the result above; an engine class (vtable 0x84c288a0, 0x258 bytes), made by `model_group_create` 0x809dcd00 | the group's world 3×4 at U+0x1f8..+0x227 (identity at creation), scale factors at U+0x228 and U+0x234 (three floats each, multiplied), flag bytes at U+0x240..+0x242 (bit 0 of +0x240: the matrix changed), its nodes: 0x38 bytes each at `[U+0x18]` (count w U+0x10), pointer arrays at `[U+0x28]` (by index) and `[U+0x38]` (count w U+0x30) |
+| A node | `[[U+0x38]` + 8·i] | +0 the ModelUnit, h +0x18 the parent's index, h +0x1a the parent's bone, h +0x1c its own index, b +0x1e flags (bit 0: normalise the parent's axes, I; bit 4: placed by the group) |
 | The ModelUnit | gsys | the model: shapes, materials, skeleton, flags |
 | The model component | game, vtable 0x84b6cd00 | builds the models and instances of an actor (`model_component_models_build` 0x82e78ec0) and updates per-actor material parameters (`model_component_calc` 0x82dfa8a0) |
 
-Whether the model set is game or engine code is not settled (its functions are in the hot region): U.
+The model group is also the unit of the engine's population lists: the scene's groups at `[L+0x3258]` are these objects
+(`diag_trace.c` `diag_walk_frame` reads g+0x240, g+0x241 and the chains at `[g+0x28]`), and `cull_group_node_add` adds a
+ModelUnit to one.
+
+### Model lifetime
+
+| Step | Entry point | Callers | Mark |
+|---|---|---|---|
+| Load the model file | `model_resource_setup` 0x804558a0 | 5: `f_80457d50`, `f_80c54950`, `f_80ea5e00`, `f_8359ee30`, `f_83bb56e0` | C |
+| Create a model group | `model_group_create` 0x809dcd00 (x1 a config: w +0 the node count, bytes +9, +10, +0xb, +0x19 into the flags; x2 a heap) | 14: `model_component_models_build`, `actor_preactor_model_build`, `f_82e0b9d0`, `f_83b36330` (the bake models), `f_83b49e00`, `f_83b581a0`, `f_80ed6f00` (the pre-actor manager), `cull_gpu_objects_create`, `job_list_build_b`, `f_836c03e0`, `f_80c56600`, `f_809dc6a0`, `f_809dcc60`, `f_809dd2f0` | C |
+| Create a ModelUnit from a resource | `model_instance_setup` 0x805134c0 | 4: `model_component_models_build`, `f_805134a0`, `f_80516bf0`, `f_831ef730` | C |
+| Add a ModelUnit to a group | `cull_group_node_add` 0x80ddc350 | 10 | C |
+| Show, hide, destroy | the group's flag bytes +0x240..+0x242 and its six virtuals; the ModelUnit's slots +0 and +8 | not read | U |
+
+The actor's model component starts from its ModelInfo data: `f_8002f7a0` (7,008 instructions; strings
+"ModelComponent", "Model/%s.%s.bfres") reads it and requests the files. The steps between that function and
+`model_component_models_build` are not read. For B1's first stage, the three creation functions above are the hook
+points: every model group and ModelUnit in the game passes through them (C for the callers listed).
 
 ### What game logic hands over each frame
 
 | Input | Entry point | Mark |
 |---|---|---|
 | The unit's world matrix | `f_83b87e90` (engine:: module) copies the actor body's 3×4 (body +0x1d0..+0x1ff) into U+0x1f8, sets the dirty bit and calls `f_802d0a70` (0x83b87fd8..0x83b88004). Other callers of `f_802d0a70`: `f_8018dba0` (the player's large calc), `f_809f7220`, `f_8268f960`, `f_82ee0270` | C |
-| The world matrix of each ModelUnit | `f_802d0a70`: for a root link, ModelUnit vfunc +0x298 (`model_world_matrix_set`) with U+0x1f8 and the scale; for an attached link, the parent's bone matrix (parent vfunc +0x78) first | C |
+| The world matrix of each ModelUnit | `f_802d0a70`: for a root node, ModelUnit vfunc +0x298 (`model_world_matrix_set`) with U+0x1f8 and the scale; for an attached node, the parent's bone matrix (parent vfunc +0x78) first | C |
 | A bone's local matrix | ModelUnit vfunc +0x50 (`f_835b6280`) and +0x58 (`f_835b6300`): the 3×4 into the bone's local record +0x20; sets h`[mu+0x12]` bit 8 | C |
 | A bone's local scale | vfunc +0x60 (`f_835b6360`): three floats into the record +0x10 | C |
 | A bone's world matrix, written directly | vfunc +0x70 (`f_835b63a0`): sets bits 0x280 of h`[mu+0x12]`; vfunc +0x80 (`f_835b6470`) returns the bone's world matrix for writing and sets h`[mu+0x2fc]` bit 2 | C |
@@ -161,7 +179,7 @@ world-matrix pass over the skeleton and the palette.
 | A bone's index by name, a bone's name, its parent | vfunc +0xd0 (`f_835b5880`), +0xd8 (`f_835b5970`), +0xa0 (`f_809229f0`): read from the bfres skeleton | C |
 | Bone and material visibility | vfunc +0x98 (`f_835b5860`), +0xf0 (`f_835b5a00`) | C |
 | Shape items | vfunc +0x1e8 (count, h`[mu+0xf4]`), +0x1f0 (`[[mu+0x158]` + 8·k]) | C |
-| Bounds, on-screen and occluded state | not read: U. The readback table below lists the occlusion query path game code uses | U |
+| Bounds, on-screen and occluded state | not read: U. "What game logic needs from the renderer" lists the occlusion query node game logic uses | U |
 
 ### The ModelUnit layout the inlined copies freeze
 
@@ -200,11 +218,62 @@ engine-side holders are in the reference at the end.
 | Fog areas, water, fluid areas | area actors register records (`fluid` areas: [fluid](fluid.md) "Area registration"; fog areas: [fog](fog.md)) | per-area records in the scene | C for fluid, I for fog |
 | Effects | the ELink system (`elink_component_init` 0x83bed740, `elink_instance_build` 0x83bf29b0) creates, moves and kills Vfx3 emitter sets ([vfx-sim](vfx-sim.md) "The ELink") | Vfx3's own API (about 52 entry points called from game code, I: the count uses the propagated classes) | C for the ELink functions |
 | Terrain | the tera manager `[g_84c9f1e8]`; game code reads heights through `tera_ground_node_test` | a game-side drawer class | C for the read |
-| Foliage and grass | the foliage manager `[[g_84e42540]+0x120]` and the culling objects; cutting and gathering feed actors (readback rows 4 and 5) | game-side drawer classes; results back through the GPU lists | C |
+| Foliage and grass | the foliage manager `[[g_84e42540]+0x120]` and the culling objects; cutting and gathering feed actors (the grass cut contract) | game-side drawer classes; results back through the GPU lists | C |
 | Decals, projection shadows | the projection items of the scene, updated by `proj_shadow_items_update` ([shadows](shadows.md)) | the producer on the game side is U | U |
 | Pre-actor placements | the placement manager `[g_84eb1940]+8` ([pre-actor](pre-actor.md)) | builds ModelUnits and instance records itself | C |
 | Screen effects, fades | not read | | U |
 | UI | game ui code builds layouts; NintendoWare ui draws them through `ui_layer_draw` 0x81557ca0 on the 2D layer (the game's "Layer2D" subclass of the agl layer base) | a separate, later seam at the layer base: about 25 ui entry points are called from game code (I) | C for the layer |
+
+## The foliage and terrain modules
+
+Foliage and terrain are game modules, not engine classes: their code is in the game's address range, and their
+drawers record draws themselves. There is no engine interface to stand behind, so they are replaced as whole
+modules. C for the classes (their vtables and strings); the per-system detail is in [foliage](foliage.md) and
+[terrain](terrain.md).
+
+### Foliage
+
+| Class | Vtable | Role |
+|---|---|---|
+| FoliageModule | 0x84b44800 (35 slots; "Foliage Model Heap", "Foliage Scene Heap") | the module: owns everything below |
+| 16 drawers | 0x84b41da8..0x84b424b0, 13 slots each, the draw method at slot +0x58 | Blade, Flower, Forest, Frost, Leaf, LeafNear, LowTree(Impostor), LowTree(ImpostorShootLeaf), Moss, Ornament(Impostor), Stalk, Stone, SystemWait, SystemWait2, Turf, Turf1. Their draw methods are the labelled `foliage_*_draw` and `mesh_drawer_*` functions |
+| 16 model loaders | 0x84b426c8..0x84b43038, 15 slots each | "ResModel<Kind>": load `Model/Foliage.Foliage<Kind>.bfres` |
+| The foliage ModelUnit | 0x84b44a90 (98 slots) on the stub base 0x84c29358 | carries the drawers' materials and programs through the engine's model path |
+| Parameter classes | 0x84b430c8..0x84b446b8 | `game__foliage__Res*` (scene, turf, moss, stone, forest, shoot-leaf lists) |
+| The manager and culling objects | `[[g_84e42540]+0x120]`, objects a and b | placement blocks, GPU lists, the grass-cut ring, the gather lists |
+
+- **Where its recording begins.** The compute side is `pass_vegetation_compute` 0x802910a0, a listener of the
+  pipeline's hook +0x50. The draw side is each drawer's slot +0x58, called from the engine's render jobs as a
+  drawable. The frame step is `cull_frame_begin` 0x805879e0 (`vegetation_ctx_update`, `cull_object_b_frame`).
+- **The game-logic state it owns:** which placement units are loaded (the map's streaming), the cut requests queued
+  by game code (queue b+0x20), the cut and gather results it hands back to actors (the grass cut contract), and the
+  per-frame context: wind, player position, interaction records.
+- **What hr still needs from the live game.** hr has the placements, parameters and programs from files. It needs
+  the loaded unit set, the cut request queue, the wind object's words, the player position, and the interaction
+  records of actors near the player (their source is U, [foliage](foliage.md) `foliage-ctx`). It must deliver the cut
+  events as the grass cut contract says; the engine's block layout and latency are not part of that.
+- **The smallest replacement point:** the module's three entries (the hook +0x50 listener, the drawers' slot +0x58,
+  `cull_frame_begin`), with `cull_object_b_frame`'s reader side kept or fed.
+
+### Terrain
+
+| Class | Vtable | Role |
+|---|---|---|
+| TerrainModule | 0x84bfba18 (35 slots; "GameTerrainModule::TerrainModule", "GameTerrain-Library") | the module |
+| The deformable drawable | 0x84bfbd20 (9 slots; draw at slot +0x30, `draw_deformable_model` 0x80435bc0) | draws Terrain.TeraTerrain through a ModelUnit |
+| The stage set | 0x84bfbd90 (20 slots; "Ground", "OpaqueFar", "OpaqueMiddle", the Deformable variants) | the terrain's draw stages |
+| The tera library | `[g_84c9f1e8]`: `tera_scene_*`, `tera_view_*`, `tera_ground_select` | tiles, LOD selection, resources |
+| An event data class | 0x84b411e8 ("game__event__TerrainCalcCenterInfo": CalcCenter, ElapsedFrame) | events can move the terrain's LOD centre (I, from the names) |
+
+- **The game-logic state it owns:** the height data that game code reads on the CPU (`tera_ground_node_test`, a
+  direct call from game code), the LOD centre (the camera, or an event's), and the map's scene category.
+- **What hr still needs from the live game:** the LOD centre and view, the map and its category
+  (`terrain-bake-category`), and any event override of the centre. The tiles, heights and materials come from files.
+- **The smallest replacement point:** the drawable's slot +0x30 and the per-frame view update
+  (`tera_scene_view_update` 0x80a3ba20). Keep the tera library's CPU height data loaded: game code queries it.
+
+Both modules derive from the same 35-slot module base as the game's other modules (GameToolModule 0x84bfbec0 has
+34). The module base is framework and stays; a replacement module keeps its slots.
 
 ## The uniform inputs as game-logic values
 
@@ -213,7 +282,7 @@ the seam. The STOPGAP ids are those of [zoo-inputs](zoo-inputs.md).
 
 | Block | Input | Game-logic source | Mark |
 |---|---|---|---|
-| Shape (`gsys_shape`) | world matrix | the model set's 3×4 and scale, or the parent bone (above) | C |
+| Shape (`gsys_shape`) | world matrix | the model group's 3×4 and scale, or the parent bone (above) | C |
 | | world offset (c4 +0x40) | derived by us from the matrix; the "full offset" flag comes from the actor's GameActorInfo row and the materials' render infos ([blocks-camera](blocks-camera.md)); one byte's writer is U (`world-offset-full`) | C, U |
 | | shape seed (c4 +0x34) | murmur3 of the placement's banc Hash: placement data | C |
 | | bake words (c4 +0x84, +0x88) | the bake data element of the actor's model, by Guid ([light-probes](light-probes.md)) | C |
@@ -257,198 +326,60 @@ depends on loaded bntx, bfsha or ptcl layouts in the same way is U beyond the ro
 | Terrain tiles, glyphs | `terrain_tile_load` 0x80c17040, `terrain_write_texels` 0x83a6d8f0, `font_glyph_cell_write_b` 0x81539300 | Take the bytes at the existing hooks (`assets.c`) | `tera_ground_node_test` reads heights from a cached pool (0x807fba2c; I: file data) |
 | Display buffers, descriptor pools | `display_buffers_pool_init` 0x8114e4f0, `desc_pools_create` 0x80966440 | Keep for the UI and the present | |
 
-## GPU results the CPU reads
+## What game logic needs from the renderer
 
-These are the hard constraints on any seam. The list comes from a static scan of every reference to
-`nvnMemoryPoolInvalidateMappedRange` (66 sites in 27 functions), `nvnBufferInvalidateMappedRange`,
-`nvnTextureReadTexels`, `nvnCommandBufferCopyTextureToBuffer` and `nvnQueueFinish`, plus the report slots, which live
-in uncached pools and need no invalidate ([pool-claims](../direct/pool-claims.md)).
+The readbacks are ours. hr does not reproduce the engine's GPU result blocks, their formats or their latencies:
+exposure, the depth analysis and shadow focus, the cull counts, light visibility, the env cube's SH, the gather
+lists and the occlusion grid are renderer internals that hr computes its own way. The engine's blocks and their CPU
+readers are described in the reference at the end, for comparison only.
 
-| # | Result | GPU writer | CPU reader | Consumer | Mark |
-|---|---|---|---|---|---|
-| 1 | Occlusion depth grid (two 0x3970 slots) | `pass_occlusion_grid_gather` 0x8067d890 | `report_reader_a` 0x80365f00, in `job_calc_runner` (0x80099d5c) | CPU occlusion cull (`cull_cpu_objects`). No valid slot turns the cull off (C-run, `work/assets/native/readback.md`) | C |
-| 2 | Depth analysis result (0x5b40) | the depth analysis compute ([post-chain](post-chain.md)) | `depth_grid_result_read` 0x80652a80 | the shadow focus distance ([shadows](shadows.md)); a delegate at DBX+0x3480 (target U) | C |
-| 3 | GPU cull lists: six header counts, the list counts | the cull and placement compute (step 2) | `report_reader_b` 0x80362ff0 ← `cull_gpu_lists_reset` 0x80361c80 ← `cull_frame_begin` | the foliage drawers in the render jobs | C |
-| 4 | Foliage gather lists (GatherLeaf, GatherUndergrowth, GatherTurf) | the gather compute | `actor_records_read_a` 0x82c1d750 ← `cull_object_b_frame` 0x80586fd0 | a sampled list of up to about 128 records per list for a listener object: see "Rows 4 and 5" below | C for the read |
-| 5 | Grass-cut count and records | `cull_grass_cut_dispatch` 0x80582be0 | `cull_object_b_frame` | **game logic**: a registered actor gets a cut event or is deleted; see "Rows 4 and 5" below | C |
-| 6 | Exposure sums A, B, C | `exposure_pass_sum_a` / `_b` / `_c` | `exposure_light_readback` 0x80357060 | the adapted exposure EV′, then the env block | C |
-| 7 | Light visibility counters | `light_visibility_pass` 0x80658660 | `render_light_visibility_readback` 0x80354060 | a light's factor at +0x7ec | C |
-| 8 | Timing: the dynres block, timestamp reports | `f_80291fc0`'s dispatch; reports | `dynres_gpu_timing_read` 0x8034f440; `f_8007a8f0` (`nvnDeviceGetTimestampInNanoseconds` at 0x8007a9b4) | dynamic resolution, GPU frame time | C |
-| 9 | Occlusion report slots | `pass_occlusion_depth` 0x802ad740, the query draws, gated draws | `cull_cpu_occlusion_reader` 0x812342c0 | per-shape visibility | C-run, not re-read |
-| 10 | Depth picks: 0x20-byte records per registered item | U | `gpu_result_block_b_read` 0x807068e0 ← `f_80706610` ← `f_80706470` | the item's vfuncs; see "Row 10" below. Who registers items is U | C for the read |
-| 11 | Occlusion queries asked by game code | U (I: `cull_gpu_dispatch` 0x80364080) | `f_80825460` ← `f_808251a0`, a job (vtable entry 0x84aaae18) | **game logic**: a logic node's bool output; see "Row 11" below | C |
-| 12 | `[scene+0x32f0]`'s per-view record and float grid | U | `f_806dc370` (from `layer_step_kind1`), `f_83572370` ← `f_807ce630` | the debug visualizer object (I): see "Row 12" below | C for the read |
-| 13 | The env cube's 27 SH floats (seven 16-byte records) | U | `f_8353f4c0` ← `f_8353f470` ← `f_8353fd00` ← `env_cube_frame_setup` 0x8035e0dc | the cube object's SH block: render state. See "Rows 13 to 15" below | C for the read |
-| 14 | Vfx3 GPU particle records | the Vfx3 compute | `f_812bd450` (0x812bd464) ← `f_812bccf0` ← four Vfx3 functions | none: the callers only write. See "Rows 13 to 15" below | C |
-| 15 | The sun occlusion word | `pass_scene_dispatch` 0x8065fa70 | none found | another program's storage binding (I): see "Rows 13 to 15" below | I |
-| 16 | The save picture and captures | a texture | `texdata_copy_to_buffer` 0x80bd22b0 (copy, `nvnQueueFinish`, invalidate) ← the JPG, PNG and TGA serializers ← `ui_serialize_capture` 0x80bd1820 | the save file's picture: **game data** | C |
-| 17 | Texel reads | a texture | `texdata_cpu_copy_region` 0x8353d560; `terrain_read_texels` 0x83a6d540 ← `terrain_polish_readback` ← `terrain_tera_polish` 0x80d7e090 | U when they run | C for the sites |
+What remains is what game-side objects are told. One result is firm, two more are interface points, and one is
+game data:
 
-### Rows 4 and 5: the foliage gather lists and the grass cut (C unless marked)
-
-Object b = `[mgr+0x338]`; `cull_object_b_frame` 0x80586fd0 runs once a frame from `cull_frame_begin`.
-
-**The grass cut (row 5).** The ring at b+0x78 has b+0x64 copies (0x90-byte block objects); b+0x68 is the current
-one. One block carries both directions: the CPU writes the cut request into it and the GPU writes the result into it.
-
-| Step, each frame | Code |
-|---|---|
-| Flip b+0x68 (when b+0x64 > 1) | 0x80587180 |
-| Read the count n (the block member at offset `[layout+0x34]`). When n != 0, write 0 back and flush | 0x805871d4..0x80587224 |
-| For i < min(n, 0x80): the 0x20-byte record at member `[layout+0x64]` + 0x20·i | 0x805872c4..0x805873ac |
-| Pop one request from the queue b+0x20 (0x3c-byte nodes) and write it into the same block: a corner, a float, a unit direction, a length, a word and a kind | 0x805873f0..0x80587844 |
-
-So the GPU answers a request in the block it was written to, and the CPU reads that block again when it is current
-again: **two frames later** with the two copies (I for "the dispatch binds the current copy"; the ring count is
-b+0x64).
-
-Each record: +0 a position (3 floats), +0xc a word, +0x10 flags, to +0x1f.
-- **Flags bit 0 set: a registered item.** `grass_cut_task_match` 0x82c248a0 looks the record up in the task list
-  b+0x3f8 when flags bit 1 is set, else b+0x490: an item matches when its position (+0x10..+0x18) equals the record's
-  exactly and its halfword +0x40 equals the record's +0xc. Each match gets `grass_cut_task_notify` 0x82c23d00:
-  item+0xc |= 1, and when item+0x60 is set, `f_82e39e40`: with A = `[[item+0x60]+0x18]` (an actor), the component
-  `[[A+0x270]+0x1c0]` gets `f_803c8bb0`(component, 10, 0, 0), or, without that component, the actor is deleted
-  (`f_800c6490`(A, 0)). The record is passed on (next bullet) only when a matched item's +0xc bit 0 was clear before.
-- **Every record that passes** is copied into a free node of the listener `[b+0x18]` (0x20-byte nodes at +0xa8, free
-  list +0xb0) and pushed on its queue +0x80 (`f_82c21c30`). The listener's class and what pops the queue are U
-  (I: the cut effects, from the parameter names GrassCutEffectEmitRate and GrassCutBoost next to EnableGrassCut).
-
-**Absent or zero.** With n = 0 nothing happens: no registered item is ever cut, so the actors behind them never get
-the event (game logic changes). The request side keeps running. A feeder must write n and the records into the
-copy that will be current two frames after the request, and must leave n = 0 otherwise: the CPU clears n only when
-it read a non-zero value.
-
-**The gather lists (row 4).** `actor_records_read_a` 0x82c1d750 runs for the three lists b+0x80, b+0x1a8 and b+0x2d0.
-Each list has the same two-copy flip (list+0x14 copies, list+0x18 current), so the latency is two frames as well.
-1. It reads eleven count words into list+0x30..+0x64 and writes 0 back to the block.
-2. Only when the list's byte +0 is 1: n = the count at member `[layout+0x10]`, capped at 0x400. Each 0x40-byte
-   record (member `[layout+0xa0]`) is kept with probability 128 / n (always when n ≤ 128), drawn from the global
-   random generator `[g_84c9df08]` (xorshift, 0x82c1db84..0x82c1dba8). A kept record becomes a 0x44-byte entry of the
-   double-buffered array list+0xc8 (count at list+0xbc..): a kind (0, 1 or 2), two flag bits, a position, two sizes
-   scaled by the Res list tables `[[g_84c9f2c8]+0x120]`+0xbe8 / +0xbf8, and the rest of the record.
-3. `cull_object_b_frame` then sets byte +0x1b8 of the listener `[b+0x18]` when the first list's array is not empty
-   (0x80587548..0x80587564).
-
-**Absent or zero.** No entries and the listener's flag stays clear. Note that the count changes how many numbers the
-global random generator hands out, so a wrong count shifts every later random draw of the game.
-
-What reads the entries and the flag is U (the listener's class). Run request: at 0x8058738c (x0 = listener + 0x80)
-and 0x80587564 (x8 = the listener), log the listener and its first qword, once; then `debug.watch` on listener+0x1b8
-and on the first list's count word, for the reader's guest lr chain.
-
-### Row 10: the depth picks (C unless marked)
-
-`gpu_result_block_b_read_all` 0x80706610(x0, view) walks three pick objects (`[x0+8]`, +0x10, +0x18). Each has a
-per-view record (0x158 bytes) with a list of registered items (+0x120, count +0x130) and a two-copy result block
-(+0x80; the copy byte is +0x155). Per frame it reads the copy that is not current and then makes it current
-(0x80706664, 0x80706680), so an item's result is **one or two frames old** (I: the GPU side writes the current copy).
-
-For each item with byte +0x37 == 0, `gpu_result_block_b_read` 0x807068e0 takes the 0x20-byte record at slot
-b`[item+0x35+copy]` and calls, by the item's flag byte +8:
-
-| Flag bit | Call | Argument |
-|---|---|---|
-| 1 | vfunc +0x18 | the record's qword +0x10 |
-| 0 | vfunc +0x48 | the record |
-| 2 | vfunc +0x28, then vfunc +0x38 | the linear depth z = n / (1 − (1 − n / f)·d), d = the record's float +0x18; then the world position of the screen point (item+0xc, item+0x10, both 0..1) at that depth, through the view's inverse (record +0..+0x3c of the per-view record) |
-
-An item without flag bit 0 at +0x2c is unlinked after one read; state +0x28 goes from 1 to 2.
-
-**Absent or zero.** d = 0 gives z = n: the item is told the point lies on the near plane. An item is never told
-"no result": every pending item gets its calls each frame. Who registers items (the commands of `f_80701fa0`'s
-queue, +0x150) and what the vfuncs do is U. Run request: a site at 0x807068e0 logging x1, `[x1]` (the item's vtable),
-b`[x1+8]`, f`[x1+0xc]`, f`[x1+0x10]` and the guest lr chain, once per distinct vtable.
-
-### Row 11: the game's occlusion queries (C unless marked)
-
-`occl_query_job` 0x808251a0 is the per-frame function (vtable 0x84aaace0, slot +0x138) of a 0x50-byte logic node
-(factory `occl_query_node_create` 0x80f26840, registered under the name hash 0x3396e549 by `f_81074250`; the name is
-U). Its inputs are a position (`[node+0x30]`, 3 floats) and two words (`[node+0x38]`, `[node+0x40]`); its output is
-the bool at `[node+0x48]`. Q = `[node+0x28]` is its query object.
-
-Each frame:
-1. It writes the inputs into the query's draw component (+0x80..+0x90) and appends the query to the view's list
-   (`[[[g_84c9e880]]+0x58]` + 0x60·b`[Q+0x21]`, the array at +0x58 of its +8 object). It marks the next ring slot
-   (of b`[R+0xe]`, R = `[Q+8]`) as state 1.
-2. `occl_query_result_read` 0x80825460 advances the three slot states (Q+0x22..+0x24): 1 → 2 → 3, or 1 → 3 when
-   Q+0x20 bit 2 is set (the list's byte +0x71 == 1). A slot at 3 is read: one u64 sample count at
-   `[R+0x30]` + slot·h`[R+0xc]`·0x20 of the pool `[R+0x40]`. Then Q+0x20 bit 0 = 1 (a result arrived) and bit 1 =
-   (count != 0).
-3. When a result arrived, the node's bool is bit 1; otherwise it keeps its last value (node+0x20, 0 after
-   construction).
-
-So the result of the query posted at frame N is read at frame N + 2 (N + 1 in the short mode), and the node's
-output is **visible = (sample count != 0)**.
-
-**Absent or zero.** A count of 0 means "not visible". If the GPU side never writes, the pool keeps what it held:
-feed a non-zero count for a visible point, and 0 only for a hidden one. Which logic uses the node is U. Run
-request: a site at 0x808251a0 logging x0, the position at `[[x0+0x30] & ~3]`, the two words, b`[[x0+0x28]+0x21]`
-and the guest lr chain, once per distinct x0.
-
-### Row 12: `[L+0x32f0]`'s per-view record
-
-`f_806dc370` reads a 0x180-byte block only when the record's byte +0 bit 1 (a pending request, raised from bit 0)
-or the object's byte +0x12 bit 1 is set (0x806dc3a4). It reads the other copy of a two-copy block:
-- with the request bit: a qword +0x110, a word +0x118 and a word +0x11c into record +0xb8, +0xc0 and +0xb4; +0xb0 =
-  (the word +0x11c != −1), and a valid result is also kept at +0xc4..+0xd4;
-- with the object's bit: eight words +0x120..+0x13c into record +0xd8..+0xf4.
-
-`[L+0x32f0]` is also the object of the debug passes `pass_visualize_debug` and `pass_visualize_opa_debug`. So this
-is probably a debug pick (I). Without a request neither branch runs and nothing needs feeding. Who sets the
-request bit is U; the run request of "Unknowns" (0x806dc370) settles whether it is ever set.
-
-**The float grid** belongs to the same object: `f_807ce630`'s x0 is `[L+0x32f0]` (0x807ce48c), and it calls
-`f_83572370`(`[x0+0xd8]`) only when that pointer is set (0x807ce778). `f_83572370` runs only when its object's byte
-+0x48 bit 0 is set. For each of its items (0x328 bytes, count +0x38) it copies W × H floats (+0x188, +0x1a8) from
-the item's block into the CPU array `[item+0x320]`; in mode 3 (+0x54) a negative value v becomes (v + K) / K, K the
-float at 0x83e600e4. It then advances the blocks' copies and writes (100, +0x14c, +0x150) into its request block.
-What reads the CPU arrays is U. With `[L+0x32f0]` or its +0xd8 null, or the bit clear, nothing is read.
-
-### Rows 13 to 15 (C unless marked)
-
-**Row 13: the env cube's SH.** `env_cube_frame_setup` 0x8035d6a0 calls `f_8353fd00` (0x8035e0dc), which counts
-cube+0x19c down and, when it reaches 0, calls `f_8353f470`(`[[cube+0x160]+0x10]`). That reads seven 16-byte records
-(27 floats used: 9 SH coefficients × RGB) unless the object's word +0x710 is −1, and `f_8353f760` scales them into
-the 0x70-byte block at object+0x69c (three 4-float rows, three 4×4-shaped groups and a last row with w = 1). So the
-value is read a fixed number of frames after the cube pass that started the countdown (the count's writer is U).
-- **Consumer:** the block at +0x69c. Its readers are not traced (I: the ambient SH of the env lighting). It is
-  render state; no game logic was found on this path.
-- **Absent or zero:** all-zero records give an all-zero SH block (and w = 1): no SH ambient from the cube.
-
-**Row 14: Vfx3.** `f_812bd450` is the "begin write" half of a buffer wrapper: it invalidates the mapped range when
-the buffer's byte +1 bit 1 is set. Its callers through `f_812bccf0` (`f_81299720`, `f_812a3dc0`, `f_812a87c0`,
-`f_81298aa0` at 0x81298f28) only store into the buffer and then call `f_812bcce0` / `f_812bcd00` (the flush half).
-None reads a value back. So no CPU code on these paths depends on GPU-written particle state, and nothing needs
-feeding. The two direct callers `f_81236160` (+0x10ec) and `f_814e7dc0` (+0xfc) are not read (I: the same pattern).
-
-**Row 15: the sun occlusion word.** No CPU reader was found: no invalidate site and no caller of
-`ubo_object_invalidate` touches the item's Occlusion block. The storage name "Occlusion" is registered a second
-time, with "cOcclusion", in `heap_graphics_rest` (0x80b7b3f4, 0x80b7b368), next to `sun_occlusion_program_bindings`
-(0x80b69460). So another program binds the word on the GPU (I: the sun flare). Treat it as a GPU-to-GPU value: the
-program that reads it must see min(1000 × alpha) around the sun, or 1000 after `pass_sun_occlusion_clear`.
-
-### The known rows: latency, absent value, and what still consumes them
-
-Occlusion and depth culling are the renderer's own job, so for rows 1 to 3 the question is what else reads the
-result.
-
-| Row | Read at frame N | Zero or absent | Consumers besides the engine's cull |
+| What | Game-side receiver | hr's duty | Mark |
 |---|---|---|---|
-| 1 Occlusion grid | the slot stamped N − 1, else N − 2 (`report_reader_a` 0x80365ff0, 0x8036639c) | no valid slot: the occluder is off and every test answers "visible" (`cull_cpu_objects` 0x80823d38) | the vfx emitter-set occlusion test ([vfx](vfx.md), when eset+0xb0 == 1). No game logic found |
-| 2 Depth analysis | the block's stamp +0x58e4 is compared with N − 2 (DBX+0x10 bit 2 = fresh, 0x80652b0c), but the values are copied whatever the stamp. Runs only when DBX byte +8 bit 7 is set | every value is n + (f − n)·d with n, f from the block itself (+0x58f0, +0x58f4): an all-zero block gives 0 everywhere. The focus words DBX+0x2f3c.. are written only for count +0x58e0 > 0 | the delegate DBX+0x3480 (`f_831e3140`): the shadow focus distance and the 10-sample ring of the centre depth ([shadows](shadows.md), "Recipe: the focus distance"). A focus of 0 is not the NaN fallback, so the smoothed focus then falls to 0 (I) |
-| 3 GPU cull counts | not re-read | not re-read | the foliage drawers' counts in the render jobs; none once those draws are ours (I) |
-| 6 Exposure sums | the buffers' current copies; the CPU zeroes the headers after each read, so feed every frame | A = 1 − exposure[+0x310]; b = 0, so avgB tends to 1; C = 0: EV′ drifts to EV + value(1)·(1 − k) + value(2) ([palette-chain](palette-chain.md)) | EV′ and the env block: render state |
-| 7 Light visibility | the current copy of each light's block (lights with +0x5f8 bit 14); the CPU writes 0 back after the read (0x803541e4) | factor = clamp(count / (12 · light+0x7f0), 0, 1) = 0 | the light's factor +0x7ec: render state (I for what it scales) |
+| The grass cut | registered task items, through `grass_cut_task_notify` 0x82c23d00 | decide which registered items a cut request hits, and deliver each hit | C |
+| Depth picks | a registered item's vfuncs +0x18, +0x48, +0x28 and +0x38 | answer each registered item with the scene depth, and the world position, at its screen point | C for the interface; who registers is U |
+| Occlusion query nodes | the logic node's bool at `[node+0x48]` | answer "is this point visible" per node | C for the interface; which logic uses it is U |
+| The save picture and captures | the save file; UI capture panes | hand the serializers a picture (`texdata_copy_to_buffer` 0x80bd22b0's result) | C |
 
-The other invalidate sites read data the CPU wrote itself into cached pools, not GPU results (I, except the first):
-`f_82c201c0` (a debug print of the cull lists, gated by `[[g_84e42540]+0x2b8]`, C), `cull_gpu_dispatch` (0x80364730),
-`model_prev_transform_write`, `cull_cpu_shapes` (12 sites), `f_8007a8f0`'s own, `dta_alloc`, `dta_alloc_b`,
-`dta_resize_a`, `f_80064c30`, `desc_reregister`, `desc_register_view`, `texview_mip_chain_register`,
-`shape_list_build_scratch`, `_material`, `_vertex_scratch`, `frame_head_begin`, `tera_ground_node_test`,
-`agl_span_invalidate` 0x80c4df00 (its callers: `f_809f43c0`, `f_80c4dda0`, `f_8353c2d0`, `terrain_write_texels`).
+### The grass cut contract (C unless marked)
 
-Results that stay on the GPU are no constraint: the sky and probe analysis, the light probe interpolator, the light
-clusters, the water and fluid grids, the fog history.
+b is the foliage culling object b (`[mgr+0x338]`); `cull_object_b_frame` 0x80586fd0 is its frame step. The detail
+of the engine's own path is in the reference ("Rows 4 and 5").
+
+- **A cut request** is a 0x3c-byte node on the queue b+0x20: a corner position, a float, a unit direction, a length,
+  a word and a kind (0x805873f0..0x80587844). The engine pops one request a frame. Who pushes requests (the weapon
+  or actor code) is not read: U.
+- **A registered item** is an entry of one of two task lists, b+0x3f8 and b+0x490: its position at +0x10..+0x18, a
+  halfword id at +0x40, a state word at +0xc, and an owner at +0x60 whose `[+0x18]` is an actor.
+- **What hr must decide:** for each request, which registered items the cut shape hits. The engine does this on
+  the GPU against the placed grass and reports up to 0x80 records a frame (position, id word, flags). hr is free to
+  test the registered items directly.
+- **The delivery:** call `grass_cut_task_notify` 0x82c23d00 for each hit item. It sets item+0xc bit 0 and, when
+  item+0x60 is set, sends event 10 to the actor's component `[[A+0x270]+0x1c0]` (`f_803c8bb0`), or deletes the actor
+  when it has no such component (`f_82e39e40`). Deliver an item once: the engine passes a record on only when the
+  item's bit 0 was clear.
+- **The second delivery:** every record that passes is also queued on the listener `[b+0x18]` (0x20-byte nodes,
+  queue +0x80, `f_82c21c30`). `f_82f142c0` reads that queue through `f_82c21b10`; it names "DropParam", so it is
+  the item drop of cut grass (I). hr must queue the same record: position +0, the id word +0xc, flags +0x10.
+- **The gather entries** (grass, leaves and undergrowth near a point) are read by game code too: `f_8324af20`
+  reads them through `f_82c1f210` and `f_82c1f310`. What it does with them is U; until it is known, treat the gather
+  entries as a third interface point of this kind.
+
+### The two interface points
+
+- **Depth picks.** Items register with a screen point (item+0xc, item+0x10, both 0..1) and flag bits at item+8.
+  Each frame every pending item gets its calls: vfunc +0x18 with a qword, vfunc +0x48 with the raw record, or, with
+  flag bit 2, vfunc +0x28 with the linear depth and vfunc +0x38 with the world position of the point at that depth.
+  hr answers at those vfuncs from its own depth, without the engine's block. Reference: "Row 10".
+- **Occlusion query nodes.** A 0x50-byte logic node (`occl_query_job` 0x808251a0) has a position input
+  (`[node+0x30]`) and a bool output (`[node+0x48]`): visible means a non-zero sample count. hr writes the bool from
+  its own occlusion test of the point. Reference: "Row 11".
+
+Run requests for the unknowns here: `debug.trace` at 0x82f142c0 and 0x8324af20 (six frames each) for the consumers
+of the cut and gather queues; a `debug.watch` on the queue head b+0x20 for the pusher of cut requests; the sites
+already listed for rows 10 and 11.
 
 ## Designs at this seam
 
@@ -471,8 +402,8 @@ clusters, the water and fluid grids, the fog history.
 2. **Present hr's picture.** Copy hr's final image into the display buffer in place of the 3D layer's output; the
    UI stays on the old path over it.
 3. **Retire the engine's frame.** Stop the scheduler's graphics node work (the reference section lists it), keep
-   the ModelUnit objects as plain state holders that maintain the frozen fields, and feed the readbacks game logic
-   needs (rows 4, 5, 10, 11 and 16 of the readback table).
+   the ModelUnit objects as plain state holders that maintain the frozen fields, and answer what game logic
+   needs from the renderer (the grass cut, the two interface points, the save picture).
 4. **Retire the resources.** Replace the model, texture and shader factories' GPU side; the bfres stays loaded,
    because ModelUnit queries read it (bone names, shape tables).
 5. **The other interfaces,** one at a time in the same way: effects (Vfx3's API), the foliage and terrain drawers,
@@ -497,9 +428,9 @@ clusters, the water and fluid grids, the fog history.
 | Whether the 111 hot functions with inlined copies are game or engine code | the same run classes them by their callers at run time; statically, `re callers` chains up to a cold function |
 | The callers of the pose setters (who animates) | `debug.trace` at 0x835b6280, 0x835b6300 and 0x835b63a0 with six frames |
 | Who binds and drives the material animation object `[mu+0x168]` | `debug.watch` on `[mu+0x168]` of one animated model; static: the writers of +0x168 in the model set-up |
-| The model set's class and its other entry points | static: `f_802d0a70`'s vtable neighbours; the callers `f_809f7220`, `f_8268f960`, `f_82ee0270` |
+| The model group's six virtuals, its flag bytes, and how a ModelUnit is hidden or destroyed | static: the vtable 0x84c288a0 and its two game subclasses; ModelUnit slots +0 and +8 |
 | The 14 unidentified subclassed bases | static: read one subclass each; or log the vtable of each object passed to the engine at run time |
-| The second model-like class (0x84c29358) and the foliage objects' use of it | static: its five subclasses at 0x84b44a90.. |
+| What the foliage ModelUnit (0x84b44a90) overrides, and the source of the foliage interaction records | static: its four non-stub slots; `vegetation_ctx_update`'s record writers |
 | What game code reads of bounds, on-screen and occluded state | static: the remaining ModelUnit slots (+0x100..+0x1e0, +0x2f8) and their callers |
 | Per-light writers, screen effects, decals | static, not started |
 
@@ -948,6 +879,202 @@ beyond ["State the pass functions advance"](#state-the-pass-functions-advance).
 | 9 | Raises hook +0x70 with stages 0, 1 and 2 | 0x80270338, 0x8027045c, 0x802704e0 | C; listeners U |
 | 9 | `system_texture_table_write`(V, 0x1a), then the key 0x20 job call | 0x80270660, 0x80270670 | C |
 | 9 | Ends the view's list and the depth grid object's frame | `f_80270700` (render entry +0x1c0), `f_802731c0` | C for the calls, U for their stores |
+
+### The engine's GPU results and their CPU readers
+
+This is the engine's own readback path, kept for comparison. hr does not reproduce it (see "What game logic needs
+from the renderer").
+
+The list comes from a static scan of every reference to
+`nvnMemoryPoolInvalidateMappedRange` (66 sites in 27 functions), `nvnBufferInvalidateMappedRange`,
+`nvnTextureReadTexels`, `nvnCommandBufferCopyTextureToBuffer` and `nvnQueueFinish`, plus the report slots, which live
+in uncached pools and need no invalidate ([pool-claims](../direct/pool-claims.md)).
+
+| # | Result | GPU writer | CPU reader | Consumer | Mark |
+|---|---|---|---|---|---|
+| 1 | Occlusion depth grid (two 0x3970 slots) | `pass_occlusion_grid_gather` 0x8067d890 | `report_reader_a` 0x80365f00, in `job_calc_runner` (0x80099d5c) | CPU occlusion cull (`cull_cpu_objects`). No valid slot turns the cull off (C-run, `work/assets/native/readback.md`) | C |
+| 2 | Depth analysis result (0x5b40) | the depth analysis compute ([post-chain](post-chain.md)) | `depth_grid_result_read` 0x80652a80 | the shadow focus distance ([shadows](shadows.md)); a delegate at DBX+0x3480 (target U) | C |
+| 3 | GPU cull lists: six header counts, the list counts | the cull and placement compute (step 2) | `report_reader_b` 0x80362ff0 ← `cull_gpu_lists_reset` 0x80361c80 ← `cull_frame_begin` | the foliage drawers in the render jobs | C |
+| 4 | Foliage gather lists (GatherLeaf, GatherUndergrowth, GatherTurf) | the gather compute | `actor_records_read_a` 0x82c1d750 ← `cull_object_b_frame` 0x80586fd0 | a sampled list of up to about 128 records per list for a listener object: see "Rows 4 and 5" below | C for the read |
+| 5 | Grass-cut count and records | `cull_grass_cut_dispatch` 0x80582be0 | `cull_object_b_frame` | **game logic**: a registered actor gets a cut event or is deleted; see "Rows 4 and 5" below | C |
+| 6 | Exposure sums A, B, C | `exposure_pass_sum_a` / `_b` / `_c` | `exposure_light_readback` 0x80357060 | the adapted exposure EV′, then the env block | C |
+| 7 | Light visibility counters | `light_visibility_pass` 0x80658660 | `render_light_visibility_readback` 0x80354060 | a light's factor at +0x7ec | C |
+| 8 | Timing: the dynres block, timestamp reports | `f_80291fc0`'s dispatch; reports | `dynres_gpu_timing_read` 0x8034f440; `f_8007a8f0` (`nvnDeviceGetTimestampInNanoseconds` at 0x8007a9b4) | dynamic resolution, GPU frame time | C |
+| 9 | Occlusion report slots | `pass_occlusion_depth` 0x802ad740, the query draws, gated draws | `cull_cpu_occlusion_reader` 0x812342c0 | per-shape visibility | C-run, not re-read |
+| 10 | Depth picks: 0x20-byte records per registered item | U | `gpu_result_block_b_read` 0x807068e0 ← `f_80706610` ← `f_80706470` | the item's vfuncs; see "Row 10" below. Who registers items is U | C for the read |
+| 11 | Occlusion queries asked by game code | U (I: `cull_gpu_dispatch` 0x80364080) | `f_80825460` ← `f_808251a0`, a job (vtable entry 0x84aaae18) | **game logic**: a logic node's bool output; see "Row 11" below | C |
+| 12 | `[scene+0x32f0]`'s per-view record and float grid | U | `f_806dc370` (from `layer_step_kind1`), `f_83572370` ← `f_807ce630` | the debug visualizer object (I): see "Row 12" below | C for the read |
+| 13 | The env cube's 27 SH floats (seven 16-byte records) | U | `f_8353f4c0` ← `f_8353f470` ← `f_8353fd00` ← `env_cube_frame_setup` 0x8035e0dc | the cube object's SH block: render state. See "Rows 13 to 15" below | C for the read |
+| 14 | Vfx3 GPU particle records | the Vfx3 compute | `f_812bd450` (0x812bd464) ← `f_812bccf0` ← four Vfx3 functions | none: the callers only write. See "Rows 13 to 15" below | C |
+| 15 | The sun occlusion word | `pass_scene_dispatch` 0x8065fa70 | none found | another program's storage binding (I): see "Rows 13 to 15" below | I |
+| 16 | The save picture and captures | a texture | `texdata_copy_to_buffer` 0x80bd22b0 (copy, `nvnQueueFinish`, invalidate) ← the JPG, PNG and TGA serializers ← `ui_serialize_capture` 0x80bd1820 | the save file's picture: **game data** | C |
+| 17 | Texel reads | a texture | `texdata_cpu_copy_region` 0x8353d560; `terrain_read_texels` 0x83a6d540 ← `terrain_polish_readback` ← `terrain_tera_polish` 0x80d7e090 | U when they run | C for the sites |
+
+#### Rows 4 and 5: the foliage gather lists and the grass cut (C unless marked)
+
+Object b = `[mgr+0x338]`; `cull_object_b_frame` 0x80586fd0 runs once a frame from `cull_frame_begin`.
+
+**The grass cut (row 5).** The ring at b+0x78 has b+0x64 copies (0x90-byte block objects); b+0x68 is the current
+one. One block carries both directions: the CPU writes the cut request into it and the GPU writes the result into it.
+
+| Step, each frame | Code |
+|---|---|
+| Flip b+0x68 (when b+0x64 > 1) | 0x80587180 |
+| Read the count n (the block member at offset `[layout+0x34]`). When n != 0, write 0 back and flush | 0x805871d4..0x80587224 |
+| For i < min(n, 0x80): the 0x20-byte record at member `[layout+0x64]` + 0x20·i | 0x805872c4..0x805873ac |
+| Pop one request from the queue b+0x20 (0x3c-byte nodes) and write it into the same block: a corner, a float, a unit direction, a length, a word and a kind | 0x805873f0..0x80587844 |
+
+So the GPU answers a request in the block it was written to, and the CPU reads that block again when it is current
+again: **two frames later** with the two copies (I for "the dispatch binds the current copy"; the ring count is
+b+0x64).
+
+Each record: +0 a position (3 floats), +0xc a word, +0x10 flags, to +0x1f.
+- **Flags bit 0 set: a registered item.** `grass_cut_task_match` 0x82c248a0 looks the record up in the task list
+  b+0x3f8 when flags bit 1 is set, else b+0x490: an item matches when its position (+0x10..+0x18) equals the record's
+  exactly and its halfword +0x40 equals the record's +0xc. Each match gets `grass_cut_task_notify` 0x82c23d00:
+  item+0xc |= 1, and when item+0x60 is set, `f_82e39e40`: with A = `[[item+0x60]+0x18]` (an actor), the component
+  `[[A+0x270]+0x1c0]` gets `f_803c8bb0`(component, 10, 0, 0), or, without that component, the actor is deleted
+  (`f_800c6490`(A, 0)). The record is passed on (next bullet) only when a matched item's +0xc bit 0 was clear before.
+- **Every record that passes** is copied into a free node of the listener `[b+0x18]` (0x20-byte nodes at +0xa8, free
+  list +0xb0) and pushed on its queue +0x80 (`f_82c21c30`). The listener's class and what pops the queue are U
+  (I: the cut effects, from the parameter names GrassCutEffectEmitRate and GrassCutBoost next to EnableGrassCut).
+
+**Absent or zero.** With n = 0 nothing happens: no registered item is ever cut, so the actors behind them never get
+the event (game logic changes). The request side keeps running. A feeder must write n and the records into the
+copy that will be current two frames after the request, and must leave n = 0 otherwise: the CPU clears n only when
+it read a non-zero value.
+
+**The gather lists (row 4).** `actor_records_read_a` 0x82c1d750 runs for the three lists b+0x80, b+0x1a8 and b+0x2d0.
+Each list has the same two-copy flip (list+0x14 copies, list+0x18 current), so the latency is two frames as well.
+1. It reads eleven count words into list+0x30..+0x64 and writes 0 back to the block.
+2. Only when the list's byte +0 is 1: n = the count at member `[layout+0x10]`, capped at 0x400. Each 0x40-byte
+   record (member `[layout+0xa0]`) is kept with probability 128 / n (always when n ≤ 128), drawn from the global
+   random generator `[g_84c9df08]` (xorshift, 0x82c1db84..0x82c1dba8). A kept record becomes a 0x44-byte entry of the
+   double-buffered array list+0xc8 (count at list+0xbc..): a kind (0, 1 or 2), two flag bits, a position, two sizes
+   scaled by the Res list tables `[[g_84c9f2c8]+0x120]`+0xbe8 / +0xbf8, and the rest of the record.
+3. `cull_object_b_frame` then sets byte +0x1b8 of the listener `[b+0x18]` when the first list's array is not empty
+   (0x80587548..0x80587564).
+
+**Absent or zero.** No entries and the listener's flag stays clear. Note that the count changes how many numbers the
+global random generator hands out, so a wrong count shifts every later random draw of the game.
+
+What reads the entries and the flag is U (the listener's class). Run request: at 0x8058738c (x0 = listener + 0x80)
+and 0x80587564 (x8 = the listener), log the listener and its first qword, once; then `debug.watch` on listener+0x1b8
+and on the first list's count word, for the reader's guest lr chain.
+
+#### Row 10: the depth picks (C unless marked)
+
+`gpu_result_block_b_read_all` 0x80706610(x0, view) walks three pick objects (`[x0+8]`, +0x10, +0x18). Each has a
+per-view record (0x158 bytes) with a list of registered items (+0x120, count +0x130) and a two-copy result block
+(+0x80; the copy byte is +0x155). Per frame it reads the copy that is not current and then makes it current
+(0x80706664, 0x80706680), so an item's result is **one or two frames old** (I: the GPU side writes the current copy).
+
+For each item with byte +0x37 == 0, `gpu_result_block_b_read` 0x807068e0 takes the 0x20-byte record at slot
+b`[item+0x35+copy]` and calls, by the item's flag byte +8:
+
+| Flag bit | Call | Argument |
+|---|---|---|
+| 1 | vfunc +0x18 | the record's qword +0x10 |
+| 0 | vfunc +0x48 | the record |
+| 2 | vfunc +0x28, then vfunc +0x38 | the linear depth z = n / (1 − (1 − n / f)·d), d = the record's float +0x18; then the world position of the screen point (item+0xc, item+0x10, both 0..1) at that depth, through the view's inverse (record +0..+0x3c of the per-view record) |
+
+An item without flag bit 0 at +0x2c is unlinked after one read; state +0x28 goes from 1 to 2.
+
+**Absent or zero.** d = 0 gives z = n: the item is told the point lies on the near plane. An item is never told
+"no result": every pending item gets its calls each frame. Who registers items (the commands of `f_80701fa0`'s
+queue, +0x150) and what the vfuncs do is U. Run request: a site at 0x807068e0 logging x1, `[x1]` (the item's vtable),
+b`[x1+8]`, f`[x1+0xc]`, f`[x1+0x10]` and the guest lr chain, once per distinct vtable.
+
+#### Row 11: the game's occlusion queries (C unless marked)
+
+`occl_query_job` 0x808251a0 is the per-frame function (vtable 0x84aaace0, slot +0x138) of a 0x50-byte logic node
+(factory `occl_query_node_create` 0x80f26840, registered under the name hash 0x3396e549 by `f_81074250`; the name is
+U). Its inputs are a position (`[node+0x30]`, 3 floats) and two words (`[node+0x38]`, `[node+0x40]`); its output is
+the bool at `[node+0x48]`. Q = `[node+0x28]` is its query object.
+
+Each frame:
+1. It writes the inputs into the query's draw component (+0x80..+0x90) and appends the query to the view's list
+   (`[[[g_84c9e880]]+0x58]` + 0x60·b`[Q+0x21]`, the array at +0x58 of its +8 object). It marks the next ring slot
+   (of b`[R+0xe]`, R = `[Q+8]`) as state 1.
+2. `occl_query_result_read` 0x80825460 advances the three slot states (Q+0x22..+0x24): 1 → 2 → 3, or 1 → 3 when
+   Q+0x20 bit 2 is set (the list's byte +0x71 == 1). A slot at 3 is read: one u64 sample count at
+   `[R+0x30]` + slot·h`[R+0xc]`·0x20 of the pool `[R+0x40]`. Then Q+0x20 bit 0 = 1 (a result arrived) and bit 1 =
+   (count != 0).
+3. When a result arrived, the node's bool is bit 1; otherwise it keeps its last value (node+0x20, 0 after
+   construction).
+
+So the result of the query posted at frame N is read at frame N + 2 (N + 1 in the short mode), and the node's
+output is **visible = (sample count != 0)**.
+
+**Absent or zero.** A count of 0 means "not visible". If the GPU side never writes, the pool keeps what it held:
+feed a non-zero count for a visible point, and 0 only for a hidden one. Which logic uses the node is U. Run
+request: a site at 0x808251a0 logging x0, the position at `[[x0+0x30] & ~3]`, the two words, b`[[x0+0x28]+0x21]`
+and the guest lr chain, once per distinct x0.
+
+#### Row 12: `[L+0x32f0]`'s per-view record
+
+`f_806dc370` reads a 0x180-byte block only when the record's byte +0 bit 1 (a pending request, raised from bit 0)
+or the object's byte +0x12 bit 1 is set (0x806dc3a4). It reads the other copy of a two-copy block:
+- with the request bit: a qword +0x110, a word +0x118 and a word +0x11c into record +0xb8, +0xc0 and +0xb4; +0xb0 =
+  (the word +0x11c != −1), and a valid result is also kept at +0xc4..+0xd4;
+- with the object's bit: eight words +0x120..+0x13c into record +0xd8..+0xf4.
+
+`[L+0x32f0]` is also the object of the debug passes `pass_visualize_debug` and `pass_visualize_opa_debug`. So this
+is probably a debug pick (I). Without a request neither branch runs and nothing needs feeding. Who sets the
+request bit is U; the run request of "Unknowns" (0x806dc370) settles whether it is ever set.
+
+**The float grid** belongs to the same object: `f_807ce630`'s x0 is `[L+0x32f0]` (0x807ce48c), and it calls
+`f_83572370`(`[x0+0xd8]`) only when that pointer is set (0x807ce778). `f_83572370` runs only when its object's byte
++0x48 bit 0 is set. For each of its items (0x328 bytes, count +0x38) it copies W × H floats (+0x188, +0x1a8) from
+the item's block into the CPU array `[item+0x320]`; in mode 3 (+0x54) a negative value v becomes (v + K) / K, K the
+float at 0x83e600e4. It then advances the blocks' copies and writes (100, +0x14c, +0x150) into its request block.
+What reads the CPU arrays is U. With `[L+0x32f0]` or its +0xd8 null, or the bit clear, nothing is read.
+
+#### Rows 13 to 15 (C unless marked)
+
+**Row 13: the env cube's SH.** `env_cube_frame_setup` 0x8035d6a0 calls `f_8353fd00` (0x8035e0dc), which counts
+cube+0x19c down and, when it reaches 0, calls `f_8353f470`(`[[cube+0x160]+0x10]`). That reads seven 16-byte records
+(27 floats used: 9 SH coefficients × RGB) unless the object's word +0x710 is −1, and `f_8353f760` scales them into
+the 0x70-byte block at object+0x69c (three 4-float rows, three 4×4-shaped groups and a last row with w = 1). So the
+value is read a fixed number of frames after the cube pass that started the countdown (the count's writer is U).
+- **Consumer:** the block at +0x69c. Its readers are not traced (I: the ambient SH of the env lighting). It is
+  render state; no game logic was found on this path.
+- **Absent or zero:** all-zero records give an all-zero SH block (and w = 1): no SH ambient from the cube.
+
+**Row 14: Vfx3.** `f_812bd450` is the "begin write" half of a buffer wrapper: it invalidates the mapped range when
+the buffer's byte +1 bit 1 is set. Its callers through `f_812bccf0` (`f_81299720`, `f_812a3dc0`, `f_812a87c0`,
+`f_81298aa0` at 0x81298f28) only store into the buffer and then call `f_812bcce0` / `f_812bcd00` (the flush half).
+None reads a value back. So no CPU code on these paths depends on GPU-written particle state, and nothing needs
+feeding. The two direct callers `f_81236160` (+0x10ec) and `f_814e7dc0` (+0xfc) are not read (I: the same pattern).
+
+**Row 15: the sun occlusion word.** No CPU reader was found: no invalidate site and no caller of
+`ubo_object_invalidate` touches the item's Occlusion block. The storage name "Occlusion" is registered a second
+time, with "cOcclusion", in `heap_graphics_rest` (0x80b7b3f4, 0x80b7b368), next to `sun_occlusion_program_bindings`
+(0x80b69460). So another program binds the word on the GPU (I: the sun flare). Treat it as a GPU-to-GPU value: the
+program that reads it must see min(1000 × alpha) around the sun, or 1000 after `pass_sun_occlusion_clear`.
+
+#### The known rows: latency, absent value, and what still consumes them
+
+Occlusion and depth culling are the renderer's own job, so for rows 1 to 3 the question is what else reads the
+result.
+
+| Row | Read at frame N | Zero or absent | Consumers besides the engine's cull |
+|---|---|---|---|
+| 1 Occlusion grid | the slot stamped N − 1, else N − 2 (`report_reader_a` 0x80365ff0, 0x8036639c) | no valid slot: the occluder is off and every test answers "visible" (`cull_cpu_objects` 0x80823d38) | the vfx emitter-set occlusion test ([vfx](vfx.md), when eset+0xb0 == 1). No game logic found |
+| 2 Depth analysis | the block's stamp +0x58e4 is compared with N − 2 (DBX+0x10 bit 2 = fresh, 0x80652b0c), but the values are copied whatever the stamp. Runs only when DBX byte +8 bit 7 is set | every value is n + (f − n)·d with n, f from the block itself (+0x58f0, +0x58f4): an all-zero block gives 0 everywhere. The focus words DBX+0x2f3c.. are written only for count +0x58e0 > 0 | the delegate DBX+0x3480 (`f_831e3140`): the shadow focus distance and the 10-sample ring of the centre depth ([shadows](shadows.md), "Recipe: the focus distance"). A focus of 0 is not the NaN fallback, so the smoothed focus then falls to 0 (I) |
+| 3 GPU cull counts | not re-read | not re-read | the foliage drawers' counts in the render jobs; none once those draws are ours (I) |
+| 6 Exposure sums | the buffers' current copies; the CPU zeroes the headers after each read, so feed every frame | A = 1 − exposure[+0x310]; b = 0, so avgB tends to 1; C = 0: EV′ drifts to EV + value(1)·(1 − k) + value(2) ([palette-chain](palette-chain.md)) | EV′ and the env block: render state |
+| 7 Light visibility | the current copy of each light's block (lights with +0x5f8 bit 14); the CPU writes 0 back after the read (0x803541e4) | factor = clamp(count / (12 · light+0x7f0), 0, 1) = 0 | the light's factor +0x7ec: render state (I for what it scales) |
+
+The other invalidate sites read data the CPU wrote itself into cached pools, not GPU results (I, except the first):
+`f_82c201c0` (a debug print of the cull lists, gated by `[[g_84e42540]+0x2b8]`, C), `cull_gpu_dispatch` (0x80364730),
+`model_prev_transform_write`, `cull_cpu_shapes` (12 sites), `f_8007a8f0`'s own, `dta_alloc`, `dta_alloc_b`,
+`dta_resize_a`, `f_80064c30`, `desc_reregister`, `desc_register_view`, `texview_mip_chain_register`,
+`shape_list_build_scratch`, `_material`, `_vertex_scratch`, `frame_head_begin`, `tera_ground_node_test`,
+`agl_span_invalidate` 0x80c4df00 (its callers: `f_809f43c0`, `f_80c4dda0`, `f_8353c2d0`, `terrain_write_texels`).
+
+Results that stay on the GPU are no constraint: the sky and probe analysis, the light probe interpolator, the light
+clusters, the water and fluid grids, the fog history.
 
 ### Runs and static work for the reference
 
