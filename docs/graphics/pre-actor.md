@@ -69,7 +69,7 @@ updates" below).
 - **The near test.** For each gathered slot, J's vfunc +0x90, `actor_display_judge_any` 0x82c4ee80, runs first
   (0x83b037d8). It returns false when J+0xe8 bit 0 is set or R0 = row+0xa8 < 0. Otherwise it tests the points in order
   0..6 with the scaled radius and returns true on the first pass. When it returns true, slot+0x98 bit 7 is cleared, and
-  `f_80711ce0`(slot) runs when the old (+0x98 & 0x800783) was 0x80.
+  `slot_presence_notify`(slot) runs when the old (+0x98 & 0x800783) was 0x80.
 - **Test.** For each slot with bit 13 set, bit 12 (0x1000) = J's vfunc +0x48 applied to the slot (0x83b03908..0x83b0394c).
   The vfunc is called on the slot's "Reference"-linked parent instead when that parent exists and either g_84eb1940+0x268
   bit 0 is set or info+0xbc bit 23 is set.
@@ -209,9 +209,19 @@ vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
 ### Open
 
 - Who writes points 1..6, and the other paths of `f_832c4c40` that write point 0. They stayed NaN in the HF runs.
-- The writers of G+0xc8 (the move threshold), G+0xcc (its distance type) and G+0xd4 (the timer period).
+- The writers of G+0xc8 (the move threshold) and G+0xcc (its distance type). G = `[0x84eb1930]`. G+0xd4 (the timer
+  period) is written by `f_83301e50`, a vfunc (pointer at 0x84bdb770) that stores the float at `[[x0+0x20]` & ~3]`. Its
+  class is U (I: a script action).
 - The names of the ActorInfo fields at row+0xb4, +0xb8 and +0xdc (the gather radius and its distance type).
-- `f_80711ce0`, which the near test calls.
+- `slot_presence_notify` 0x80711ce0, which the near test calls, does the following (C as read; what the listeners
+  do is U). It runs when slot+0x60 is 0 or tagged (bit 0), or none of (slot+0x98 & 0x848681) is set:
+  - for each listener in `[g_84ea7ff0]+0xc0`, it marks the Hash slot+0x88 in the listener's sorted list
+    (`f_80714120`(…, Hash, 1)) and calls `f_8024f7c0` when the listener's id equals slot+0xa8;
+  - when (slot+0x98 & 0x800783) == 0 and bit 31 is clear, `f_80542ac0`(`g_84eaedb0`, &Hash, 1) sets the presence
+    byte of every group that lists that Hash;
+  - it then calls vfunc +0x38(1) of slot+0x80 when that is set.
+
+  `f_80713fd0` is called where the opposite transition happens (I: the same notification with 0).
 - The presence judge's callers other than `actor_preactor_job`, the list it walks, what `f_800b7330` does, and
   `[info+0]` (whose +0x64 is H).
 - What IsSinglePreActorRender (info+0xbc bit 16) changes on this path. The data match is: instanced iff
@@ -264,7 +274,7 @@ Returns true when the actor should exist:
    - slot+0x14 bit 3: the Hash slot+0x88 found with flag byte 1 in the save table `[[g_84c9e180]+0xc60]` (a binary
      search over 16-byte entries) sets slot+0x98 bit 0 and returns false.
 
-   These tests also set or clear slot+0x98 bits 0 and 1, calling `f_80713fd0` (I: remove) or `f_80711ce0` (I: restore).
+   These tests also set or clear slot+0x98 bits 0 and 1, calling `f_80713fd0` (I: remove) or `slot_presence_notify` (I: restore).
 2. **J+0xe8 == 1.** It returns false when info+0xbc bit 17 is set or (info+0xbc & 0x108000) == 0x100000, and true
    otherwise.
 3. Otherwise, when slot+0x98 bits 23 and 2 are clear, the result is `actor_presence_distance` 0x800bcd80(0, J, slot,

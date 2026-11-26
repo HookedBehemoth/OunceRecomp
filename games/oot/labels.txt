@@ -1778,3 +1778,4 @@
 800bca80 actor_presence_judge             # docs/graphics/pre-actor.md "actor_presence_judge": J vfunc +0x68, gates then actor_presence_distance
 800bcd80 actor_presence_distance          # docs/graphics/pre-actor.md "actor_presence_distance": create radius, per-Hash offsets, points 0 and 2..6
 800b72a0 actor_slot_state                 # docs/graphics/pre-actor.md "The create pass": state 0..10 from slot+0x98 / +0x60
+80711ce0 slot_presence_notify             # docs/graphics/pre-actor.md "Open": marks the slot Hash present for listeners and groups (f_80542ac0 ..., 1)
