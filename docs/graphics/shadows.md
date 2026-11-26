@@ -191,6 +191,14 @@ Open (U): why the zoo's wall is brighter (27.3 against 8.9) with a matching mask
 2. The wall draw's AO input (`fs_tex2_58`, `fs_tex0_00` or the vertex attribute, per material) and env 0x444.
 3. The indirect light that k scales: the probe or the bake records (c4) for the wall's draw.
 
+**Stopped here (the near-camera floor and wall).** The last lead read is the wet term in the same FS (see
+[blocks-environment.md](blocks-environment.md), "Recipe: the wet, cloud-fade and caustics words"). It computes
+wet = sat(max(max(0, s · c5[0x328]), max(m, env 0x374)) + env 0x37c), and when c5[0x324] != 0 it moves the albedo
+toward a darkened copy by sat((wet − 0.45) / 0.55). The wall's c5 has 0x324 = 0.775 and 0x328 = 1 (C). That term is
+the probable cause of the bright tunnel wall and floor (I). It does not explain the Deku floor, where
+HumidityWetRatio (env 0x374's source) is 0 (C). None of this is checked per pass: the step-by-step verifier should
+take it up from the first pass that diverges, not from this final-image difference.
+
 ## Passes the zoo does not draw
 
 ### Local light shadow

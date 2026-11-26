@@ -58,7 +58,7 @@ the counts are index counts:
     graphs, and the FadeNoise texture.
 
 **The LOD rule (`cull_cpu_shapes` 0x8009bb80, per cull item), C unless marked.**
-- P = `[[[item+8]]+0x78]+0x18`, the model's LOD parameter object. U: which resource builds it.
+- P is the model unit's LOD parameter object (see "The sources" below).
 - P+0x84 (s8) != −1: the LOD is min(P+0x84, count − 1) (0x8009e1c8, 0x8009f71c).
 - P+0x87 > 0, or P+0x87 == 0 with `[mgr+0xe36]` bit 5: the quality-setting paths (0x8009efd4, 0x8009f4f4; not read).
 - **The screen-size path** runs when `[mgr+0xe20]` bit 22 is set and P+0x48 >= 0 (0x8009e1d8..0x8009e1f8):
@@ -68,11 +68,52 @@ the counts are index counts:
   3. Otherwise s = H · p / (`[mgr+0x1514]` · `[mgr+0x1518]`), with H = `[mgr+0x1510]`, or 1080 when P+0x8a bit 7.
   4. For k from the start up to count − 2, with T[k] = P+0x48 + 4k: stop at k when T[k] < 0, or when
      T[k] >= 1e-7 and 2r / T[k] < s. Past the last k the LOD is count − 1 (0x8009e244..0x8009e2a8, 0x8009f140).
-- **The distance path** (0x8009efe8..0x8009f124) is otherwise. It uses `[mgr+0xd8c]` / `+0xd90`, P+0x40 / +0x44,
-  item+0x60 (z) and P+0x8b bit 0. It is not read to the end.
+- **The distance path** (0x8009efe8..0x8009f124) runs when P+0x87 == 3, or bit 22 is clear, or P+0x48 < 0; it
+  goes to the quality path instead when `[mgr+0xe36]` bit 4 is set. Here rec = item, D = rec+0, E = rec+8,
+  z = rec+0x60, and n = min(count, 5) − (P+0x88 bit 22).
+  1. f = 1 if 0.02·D − 1 < 0, else 1 − min(0.02·D − 1, 1).
+  2. v = z + D·((`[mgr+0xd90]`·P+0x40 − 1)·f + 1).
+  3. The limit L is `[mgr+0xd8c]`. When P+0x8b bit 0 is set and `[mgr+0xd88]` != 0:
+     L = FovyScaleForNoraml · (d84 + d8c + StaticOffset) / d88 − (StaticOffset + d84) (0x8009f1c4..0x8009f24c).
+  4. If v > L, the start LOD stays.
+  5. Otherwise x = (L − v)·E, W = P+0x44 · MaxLevelDistScale · (n > 3 ? 3 : 1), and the LOD is n − 1 when W < x,
+     else int(x·(n − 2)/W + 1). The result is max'd with the start LOD and remapped at 0x8009f7fc when count >= 6.
+- **The sources (C unless marked).**
+  - P = `[[unit+0x78]+0x18]` (`model_instance_setup` 0x80513534). The cull reaches it through `[[item+8]]` only
+    on one branch (0x8009e188..0x8009e19c).
+  - rec = `[unit+0x40]` + view·0x100. `f_80516f10` sets rec+0 = 0.25 and rec+8 = 16/3 (0x40aaaaab). No other code
+    builds 0x40aaaaab, so no other writer is known (I).
+  - P+0x40 = the placement's `GameModelController_LodStartDistCoef`. P+0x44 = its
+    `GameModelController_LodMaxLevelDistScale`. Both default to 1.0, and `f_800a9540` 0x800a97e8 writes them
+    unless P+0x8a bit 2 is set. All 22 HF child spruces (`HyruleField_Child_Dynamic`) have MaxLevelDistScale 0.7.
+  - The bfres user data, in `model_instance_setup`:
+
+    | User data | Effect |
+    |---|---|
+    | `has_only_cube_map_lod` | P+0x88 bit 22 |
+    | `disable_deviation` (or P+0x87 == 2 and unit+0x17 < 4) | P+0x87 = 3 |
+    | `lod_max_deviation` | P+0x48.. (up to 15 floats; else −1) |
+    | `lod_cube_map_level` | P+0x85 (else unit+0x17 − 1) |
+    | `lod_force_skinning_low_scale` | P+0x87 = 1 when it was 0 |
+    | `lod_ignore_low_resolutions_for_handheld` | P+0x88 bit 23 |
+    | `lod_force_level_ride` | P+0x86 |
+    | `lod_ignore_fovy_scale_timeline` | P+0x88 bit 24 (= P+0x8b bit 0) |
+
+    `Land_HrlField_Tree_A_01` has `disable_deviation` 1 and `lod_ignore_fovy_scale_timeline` 1, so it takes the
+    distance path.
+  - The scene words. d84 is ModelLodParam DynamicOffsetForStaticDemo when `[[g_84c9e740]+0x2e9]` == 0, else
+    DynamicOffsetForNormal (`dynres_fixed_flag`). d88 is FovyScaleForNoraml (+0x40), or FovyScaleForTimeline (+0x44,
+    `f_831c2fc0`). d90 is LodStartDistCoefForConsole (+0x48, `f_831c3200`) in console mode and
+    LodStartDistCoefForHandheld (+0x4c) in handheld mode (`scene_resolution_update`). d8c is
+    −(StaticOffset + d84) − d88·s9 (0x804953c4), where s9 = max(s10/x − 1, 0) comes from the camera.
+  - ModelLodParam's defaults (the visitor's `g_83f2804c..68`): DynamicOffsetForNormal 0, ForStaticDemo 10000,
+    StaticOffset 0, FovyScaleForNoraml 450, ForTimeline 300, MaxLevelDistScale 1, CoefForHandheld 0.8,
+    CoefForConsole 1. `Default.game__gfx__ModelLodParam.bgyml` sets FovyScaleForNoraml 0 and ForTimeline 100.
 - To close it:
-  1. Read the distance path.
-  2. Find P's resource, and the writers of `[mgr+0xe20]` bit 22 and `[mgr+0x1510..0x1518]`.
+  1. Find the writer of `[[g_84c9e740]+0x2e9]` (U). With 0, d84 = 10000 and L = −10000, so the path keeps the start
+     LOD. With 1, L = 0 and every tree beyond about 0.4 m reaches LOD 2. The same byte is open in
+     [terrain.md](terrain.md).
+  2. Find the start LOD (`[x23+0x2c]`, 0x8009e2b0) and the writers of `[mgr+0xe20]` bit 22 and `[mgr+0x1514/0x1518]`.
   3. Check the rule against the 20 spruces at LOD 2.
 
 ## RE questions without a topic doc
