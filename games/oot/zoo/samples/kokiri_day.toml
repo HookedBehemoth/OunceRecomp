@@ -61,6 +61,14 @@ eb4 = 12.0   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))
 wind_clock = 7.270897388458252   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
 g2ac = 0.0   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))
 
+[env_words]   # env words the game hands over: run-time state, or writers not traced
+caustics_clock = 1524.4705810546875   # scene+0xd80: the sum of the frame steps (history); 0x4b4 x 180 in float
+caustics_intensity = [150000.0, 1.0]   # 0x4c0.x / 0x4e0.x: [scene+0xe78] / [scene+0xe7c] (STOPGAP(caustics-intensity))
+table_2d0 = [0.19889801740646362, 0.10000000149011612, 0.13009940087795258, 0.0, 6.0, 0.0, 0.0, 0.0, 0.0865185558795929, 0.022019851952791214, 0.009120109491050243, 0.0, 15.0, 15.0, 0.0, 0.0, 2.0000000233721948e-07, 2.0000000233721948e-07, 2.0000000233721948e-07, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # 0x2d0..0x34f: the stride-32 table (STOPGAP(env-2d0-table))
+wm_a08 = [0.0, 0.0, 0.0, 0.0, 0.06725303828716278, 0.027784721925854683, 12.079873085021973, 0.7690285444259644, -0.03381603583693504, -0.015106894075870514, -0.03381603583693504, -0.015106894075870514, -0.037029530853033066, -0.0007457869942300022, -0.037029530853033066, -0.0007457869942300022, -0.020763138309121132, -0.004646040964871645, -0.020763138309121132, -0.004646040964871645]   # 0x720..0x76f: W+0xa08, 0x50 bytes (STOPGAP(wm-env-words))
+wm_b7c = [0.07142859697341919, 0.9285714030265808, 0.0, 0.0]   # 0x780..0x78c: W+0xb7c.. (STOPGAP(wm-env-words))
+wm_9e0 = [0.28912660479545593, -0.975867509841919, -0.2183639258146286, 0.11720829457044601, 1.0, -0.975867509841919, -0.2183639258146286, 0.0]   # 0x790..0x7ac: W+0x9e0, +0x9f0, +0x9f4, +0x9e4; W+0x9e8, +0x9f8, +0x9fc, +0x9ec (STOPGAP(wm-env-words))
+
 [volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
 clock = 18.61988067626953   # +0x188: fog+0xc88, the sum of the frame times
 frame = 1106   # +0x1c4: fog+0xc8c, the fog's frame counter

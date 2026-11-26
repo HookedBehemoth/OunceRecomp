@@ -510,18 +510,15 @@ void palette_fog_set(const Palette& p, int i, VolumeFogSet& q, std::vector<std::
 }
 }  // namespace
 
-VolumeFogScene volume_fog_scene(const Palette& p, const Palette& w) {
-    VolumeFogScene s;
+namespace {
+// (the WorldParam's part (scene_env_wm_apply's fog words and the global record's noise) into s)
+void volume_fog_world(const Palette& w, VolumeFogScene& s) {
     std::vector<std::string>* miss = &s.missing;
     auto num = [&](const Palette& from, const std::string& k, double dflt) { return (float)from.number(k, dflt, miss); };
-    s.enabled = p.flag("VolumeFogIsEnabled", false, miss);
     // (scene_env_wm_apply: fog +0x1258 start, +0x125c end, +0x1268 / +0x126c the constant z power; the WorldParam defaults
     // not read from its ctor (STOPGAP(worldparam-defaults)): no sample's chain lacks End but the Deku Tree's (200 there, C by its capture))
     s.start = num(w, "VolumeFogStartDistance", 1), s.end = num(w, "VolumeFogEndDistance", 200);
     s.constant_zpow = w.flag("VolumeFogEnableConstantZPow", false, miss), s.zpow = num(w, "VolumeFogConstantZPow", 1);
-    s.main_light_scale = num(p, "VolumeFogMainLightScale", 1);
-    s.light_params[0] = num(p, "VolumeFogProbeBakeLightScale", 1), s.light_params[1] = num(p, "VolumeFogProbeSkyLightScale", 0);
-    s.light_params[2] = num(p, "VolumeFogProbeBounceLightScale", 0), s.light_params[3] = num(p, "VolumeFogDynamicLightScale", 1);
     static const char* const kXyz[3] = {"X", "Y", "Z"};
     // (at most 1: the volumes are made at full size, and the programs bound their writes by the scaled size)
     for (int k = 0; k < 3; k++) s.res_scale[k] = std::clamp(num(w, std::string("VolumeFogResScaleConsole.") + kXyz[k], 1), 0.0f, 1.0f);
@@ -539,18 +536,44 @@ VolumeFogScene volume_fog_scene(const Palette& p, const Palette& w) {
     g.noise[6] = num(w, N + "Noise1Strength", 1), g.noise[7] = num(w, N + "Noise1Cutoff", 0.5);
     g.noise[14] = num(w, N + "Noise2Strength", 0), g.noise[15] = num(w, N + "Noise2Cutoff", 0.5);
     g.wind_scale = num(w, N + "WindScale", 0);
+}
+}  // namespace
+
+VolumeFogScene volume_fog_scene(const Palette& p, const Palette& w) {
+    VolumeFogScene s;
+    std::vector<std::string>* miss = &s.missing;
+    auto num = [&](const Palette& from, const std::string& k, double dflt) { return (float)from.number(k, dflt, miss); };
+    s.enabled = p.flag("VolumeFogIsEnabled", false, miss);
+    volume_fog_world(w, s);
+    s.main_light_scale = num(p, "VolumeFogMainLightScale", 1);
+    s.light_params[0] = num(p, "VolumeFogProbeBakeLightScale", 1), s.light_params[1] = num(p, "VolumeFogProbeSkyLightScale", 0);
+    s.light_params[2] = num(p, "VolumeFogProbeBounceLightScale", 0), s.light_params[3] = num(p, "VolumeFogDynamicLightScale", 1);
     // (the two sets: the stack defaults with Q0 = palette flag 0x18 / 0x19 (VolumeFogEnableFog1 / 2), f_803da300 filling
     // the rest only when set. The getter takes the nearest palette of the chain that has the VolumeFogParams dictionary,
     // whole; the zoo merges per key: the same for every sample palette (no parent has the dictionaries). The override
     // tables (wm_apply a4+0x448 / +0x578) are taken as inactive (I))
     for (int i = 0; i < 2; i++) {
-        VolumeFogSet& q = g.set[i];
+        VolumeFogSet& q = s.global.set[i];
         q.flag[0] = p.flag("VolumeFogEnableFog" + std::to_string(i + 1), false, miss);
         if (q.flag[0]) palette_fog_set(p, i, q, miss);
     }
     // (VolumeFogDisableScatterFog: flag getter f_803e7840 index 0x11 (+0x249); with VolumeFogIsEnabled it sets the volume fog
     // object's byte +0x1275, which clears env 0x668 (scene_env_wm_apply 0x803db1d0, scene_env_procedural_update 0x804987b4))
     s.scatter_fog = !p.flag("VolumeFogDisableScatterFog", false, miss);
+    return s;
+}
+
+VolumeFogScene volume_fog_scene(const VolumeFogPalette& p, const Palette& w) {
+    VolumeFogScene s;
+    s.enabled = p.enabled;
+    volume_fog_world(w, s);
+    s.main_light_scale = p.main_light_scale;
+    std::copy(p.light_params, p.light_params + 4, s.light_params);
+    for (int i = 0; i < 2; i++) {
+        s.global.set[i] = p.set[i];
+        s.global.set[i].flag[0] = p.fog_on[i];
+    }
+    s.scatter_fog = !p.disable_scatter;
     return s;
 }
 
@@ -685,6 +708,11 @@ PaletteScene palette_scene(const Palette& p) {
     float hemi = (float)p.number("HemiLightIntensity", 0, miss);
     if (p.flag("HemiLightIsEnableExposureLink", false, miss)) hemi *= std::exp2(-s.ev_adapted);   // (I: by the field's name)
     for (int k = 0; k < 3; k++) s.sky_ambient[k] = top[k] * hemi, s.ground_ambient[k] = bottom[k] * hemi;
+    {   // (the colours' alpha x the same scale: env 0x49c / 0x4ac, palette colour 0x72 / 0x73 rgba x s)
+        float t4[4] = {}, b4[4] = {};
+        p.color4("HemiLightColorTop", t4, nullptr), p.color4("HemiLightColorBottom", b4, nullptr);
+        s.hemi_alpha[0] = t4[3] * hemi, s.hemi_alpha[1] = b4[3] * hemi;
+    }
     s.bloom_threshold = (float)p.number("BloomThreshold", 0, miss);
     s.bloom_intensity = (float)p.number("BloomIntensity", 0, miss);
     s.bloom_clamp = (float)p.number("BloomClampedLuminance", 10, miss);
@@ -700,6 +728,11 @@ PaletteScene palette_scene(const Palette& p) {
     // (STOPGAP(palette-defaults): 0 where the chain lacks them, the HF capture's words)
     s.rain_exposure = (float)p.number("RainExposureRate", 0, miss);
     s.humidity_wet = (float)p.number("HumidityWetRatio", 0, miss);
+    // (absent: the light object's own Intensity, not a default; so not listed as missing)
+    s.chara_light = (float)p.number("CharaLightIntensity", NAN);
+    s.sub_chara_light = (float)p.number("SubCharaLightIntensity", NAN);
+    s.field_obj_light = (float)p.number("FieldObjCharaLightIntensity", NAN);
+    s.add_spec_light = (float)p.number("AddSpecLightIntensity", NAN);
     return s;
 }
 

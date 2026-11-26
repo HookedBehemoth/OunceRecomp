@@ -391,6 +391,36 @@ void read_proj_shadow(const Romfs& romfs, const std::string& base, int item, Map
 }
 }  // namespace
 
+bool read_light_set(const Romfs& romfs, const std::string& env_set, LightSet& out, std::string& why) {
+    std::deque<BymlNode> keep;
+    const BymlNode* objs = chain_get(romfs, "gsys/EnvSetParam/" + env_set + ".gsys__EnvSetParam.bgyml", "EnvObj", keep);
+    if (!objs || objs->items.empty()) return why = "EnvSetParam " + env_set + ": no EnvObj list", false;
+    out.list = work_to_romfs(objs->items[0].str);
+    const BymlNode* files = chain_get(romfs, out.list, "EnvObj", keep);
+    if (!files) return why = out.list + ": no EnvObj", false;
+    static constexpr int kEntry[9] = {0, 1, 2, 3, 6, 4, 5, 7, 8};   // (object i -> entry +8 k: 4 -> +0x30, 5 -> +0x20, 6 -> +0x28)
+    int i = 0;
+    for (size_t k = 0; k < files->items.size() && i < 9; k++) {
+        const std::string& p = files->items[k].str;
+        if (p.find("/DirectionalLightParam/") == std::string::npos && p.find("/ProjectorParam/") == std::string::npos) continue;
+        EnvLight& e = out.entry[kEntry[i++]];
+        e.path = work_to_romfs(p);
+        std::vector<uint8_t> b;
+        BymlNode n;
+        if (!romfs.read(e.path, b, nullptr) || !byml_read(b, n)) return why = "cannot read " + e.path, false;
+        auto num = [](const BymlNode* v, float d) { return v ? (float)v->num : d; };
+        if (const BymlNode* v = n.get("Name")) e.name = v->str;
+        if (const BymlNode* v = n.get("DiffuseColor"))
+            e.color[0] = num(v->get("R"), 1), e.color[1] = num(v->get("G"), 1), e.color[2] = num(v->get("B"), 1), e.color[3] = num(v->get("A"), 1);
+        e.intensity = num(n.get("Intensity"), 0);
+        if (const BymlNode* v = n.get("Direction"))
+            e.direction[0] = num(v->get("X"), 0), e.direction[1] = num(v->get("Y"), -1), e.direction[2] = num(v->get("Z"), 0);
+        if (const BymlNode* v = n.get("ViewCoordinate")) e.view_coordinate = v->num != 0;
+        e.have = true;
+    }
+    return true;
+}
+
 bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& error) {
     out.base = q.base;
     if (q.pcc_player_have) out.bake_ref_have = true, std::copy(q.pcc_player, q.pcc_player + 3, out.bake_ref);

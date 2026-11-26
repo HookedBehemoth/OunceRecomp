@@ -183,6 +183,16 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             if (k == "wind") S.have_vfx_wind = copy(num, S.vfx_wind, 3);
             continue;
         }
+        if (table == "env_words") {
+            S.have_env_words = true;
+            if (k == "caustics_clock" && !num.empty()) S.caustics_clock = num[0];
+            else if (k == "caustics_intensity") copy(num, S.caustics_intensity, 2);
+            else if (k == "table_2d0") copy(num, S.table_2d0, 32);
+            else if (k == "wm_a08") copy(num, S.wm_a08, 20);
+            else if (k == "wm_b7c" && num.size() >= 3) std::copy(num.begin(), num.begin() + 3, S.wm_b7c);
+            else if (k == "wm_9e0") copy(num, S.wm_9e0, 8);
+            continue;
+        }
         if (table == "volume_fog") {
             S.have_fog_state = true;
             if (k == "clock" && !num.empty()) S.fog_clock = num[0];

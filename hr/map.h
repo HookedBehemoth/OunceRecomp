@@ -190,4 +190,25 @@ inline bool world_offset_zero(bool any_bake_cast_ao, bool any_priority_vr, uint3
     return (any_bake_cast_ao && (unit_flags & 0x80000)) || (unit_flags & 0x102000) || any_priority_vr;
 }
 
+/// An agl DirectionalLightParam (or ProjectorParam) file as the light set stores it: DiffuseColor rgba (absent: (1, 1, 1,
+/// 1), I: dir_chara_item has none and the captured env 0x580 is 10 x4), Intensity, Direction (normalised per view: in view
+/// space when ViewCoordinate, else the world direction through the view's 3x3)
+struct EnvLight {
+    bool have = false;
+    std::string name, path;
+    float color[4] = {1, 1, 1, 1}, intensity = 0, direction[3] = {0, -1, 0};
+    bool view_coordinate = false;
+};
+
+/// The light set at scene+0x9a8 (blocks-environment.md "Recipe: the procedural struct's light set"): env_light_set_fill
+/// 0x8049c200 stores object i of the directional type range of the env set's first EnvObj list (agl EnvObjMgrParam Main) at
+/// entry +0x00, +0x08, +0x10, +0x18 (i = 0..3), +0x30 (4), +0x20 (5), +0x28 (6), +0x38 (7), +0x40 (8) (C). The range: the
+/// list's DirectionalLightParam and ProjectorParam files in order, the HemisphereLightParam left out (I: by the captured
+/// words, Deku's env 0x480 is dir_add_spec's direction exactly and 0x470 its intensity). entry[k] is entry +8 k
+struct LightSet {
+    EnvLight entry[9];
+    std::string list;   // (the EnvObjMgrParam file read)
+};
+bool read_light_set(const Romfs& romfs, const std::string& env_set, LightSet& out, std::string& why);
+
 }  // namespace hr

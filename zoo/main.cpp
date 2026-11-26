@@ -1887,6 +1887,7 @@ int main(int argc, char** argv) {
         // world_palette))
         const int64_t clock = desc.sample && desc.s.clock >= 0 ? desc.s.clock : desc.hour < 0 ? 43200 : desc.hour * 3600 + desc.minute * 60;
         hr::main_light_travel(world, clock, scene.sun_travel);
+        scene.day_clock = (float)clock;   // (env 0x770: W+0x864, the clock in seconds)
         // (the volume fog: the palette's VolumeFog fields and the WorldParam's (scene mode only: the item sheets stay unfogged))
         scene.fog = hr::volume_fog_scene(pal, world);
         scene.volume_fog_on = g_volume_fog && !scene_name.empty() && scene.fog.enabled;
@@ -2064,6 +2065,44 @@ int main(int argc, char** argv) {
             scene.cloud_fade[0] = desc.cloud_fade_start, scene.cloud_fade[1] = 1.0f / desc.cloud_fade_range;
             // (env 0x408 / 0x40c: [scene+0xe20] bits 41 / 40, STOPGAP(scene-e20-bits): a sample's captured words)
             if (desc.sample && desc.s.have_e20_bits) scene.e20_bit41 = desc.s.e20_bits[1], scene.e20_bit40 = desc.s.e20_bits[0];
+        }
+        {
+            // (the light set: its files (hr::read_light_set) and the palette's intensities (BlankScene::apply_lights))
+            hr::LightSet ls;
+            std::string why;
+            const std::string& es = desc.proj_shadow_b.env_set;
+            if (es.empty() || !hr::read_light_set(*assets.romfs, es, ls, why)) {
+                std::printf("zoo: light set: %s\n", es.empty() ? "no EnvSetName for the map" : why.c_str());
+            } else {
+                const std::string list = scene.apply_lights(ls, scene_ps);
+                std::printf("zoo: light set %s (%s): %s\n", es.c_str(), ls.list.c_str(), list.c_str());
+            }
+            // (the caustics words: ModelSceneEnvParam's fields; the clock and intensities a sample's [env_words])
+            hr::BlankScene::Caustics& c = scene.caustics;
+            const auto vec = [&](const char* name, float* v, int n) {
+                const hr::BymlNode* node = root.get(name);
+                static const char* const xyzw[4] = {"X", "Y", "Z", "W"}, *rgba[4] = {"R", "G", "B", "A"};
+                if (!node) return false;
+                for (int k = 0; k < n; k++) {
+                    const hr::BymlNode* m = node->get(n == 4 ? rgba[k] : xyzw[k]);
+                    if (m) v[k] = (float)m->num;
+                }
+                return true;
+            };
+            c.have = vec("CausticsDir", c.dir, 3) && msep("CausticsFrameCycle", c.cycle) && msep("CausticsUVScale", c.uv_scale) &&
+                     vec("CausticsColor", c.color, 4) && vec("CausticsReflectionDir", c.refl_dir, 3) &&
+                     msep("CausticsReflectionFrameCycle", c.refl_cycle) && msep("CausticsReflectionUVScale", c.refl_uv_scale) &&
+                     desc.sample && desc.s.have_env_words;
+            if (desc.sample && desc.s.have_env_words) {
+                const zoo::SampleDesc& S = desc.s;
+                c.clock = S.caustics_clock, c.intensity = S.caustics_intensity[0], c.refl_intensity = S.caustics_intensity[1];
+                scene.have_env_words = true;
+                std::copy(S.table_2d0, S.table_2d0 + 32, scene.table_2d0);
+                std::copy(S.wm_a08, S.wm_a08 + 20, scene.wm_a08);
+                std::copy(S.wm_b7c, S.wm_b7c + 3, scene.wm_b7c);
+                std::copy(S.wm_9e0, S.wm_9e0 + 8, scene.wm_9e0);
+            }
+            std::printf("zoo: caustics: %s\n", c.have ? "on (the sample's clock and intensities)" : "not written (no sample [env_words] or a missing field)");
         }
         if (desc.static_depth_shadow) {
             const hr::BymlNode* start = root.get("BakeShadowStartDist");

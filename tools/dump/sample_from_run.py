@@ -241,6 +241,25 @@ def fmt(v):
     return repr(float(v)) if not isinstance(v, (list, tuple)) else '[' + ', '.join(fmt(x) for x in v) + ']'
 
 
+def f32(x):
+    return struct.unpack('<f', struct.pack('<f', x))[0]
+
+
+def env_words(env):
+    """[env_words]: the environment block's run-time words without a traced writer (blocks-environment.md "Recipe: env
+    0x2d0..0x7a8, field by field"). The caustics clock is recovered from env 0x4b4 = CausticsDir.y x t / CausticsFrameCycle
+    with ModelSceneEnvParam Default's Dir.y 1 and FrameCycle 180"""
+    return ['', '[env_words]   # env words the game hands over: run-time state, or writers not traced',
+            'caustics_clock = %s   # scene+0xd80: the sum of the frame steps (history); 0x4b4 x 180 in float' % fmt(f32(f32(fl(env, 0x4b4, 1)[0]) * f32(180))),
+            'caustics_intensity = %s   # 0x4c0.x / 0x4e0.x: [scene+0xe78] / [scene+0xe7c] (STOPGAP(caustics-intensity))'
+            % fmt(fl(env, 0x4c0, 1) + fl(env, 0x4e0, 1)),
+            'table_2d0 = %s   # 0x2d0..0x34f: the stride-32 table (STOPGAP(env-2d0-table))' % fmt(fl(env, 0x2d0, 32)),
+            'wm_a08 = %s   # 0x720..0x76f: W+0xa08, 0x50 bytes (STOPGAP(wm-env-words))' % fmt(fl(env, 0x720, 20)),
+            'wm_b7c = %s   # 0x780..0x78c: W+0xb7c.. (STOPGAP(wm-env-words))' % fmt(fl(env, 0x780, 4)),
+            'wm_9e0 = %s   # 0x790..0x7ac: W+0x9e0, +0x9f0, +0x9f4, +0x9e4; W+0x9e8, +0x9f8, +0x9fc, +0x9ec (STOPGAP(wm-env-words))'
+            % fmt(fl(env, 0x790, 8))]
+
+
 def tstr(s):
     return '"%s"' % str(s).replace('\\', '\\\\').replace('"', '\\"')
 
@@ -498,6 +517,8 @@ def main():
               'eb4 = %s   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))' % fmt(fl(env, 0x2a0, 1)[0]),
               'wind_clock = %s   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)' % fmt(fl(env, 0x2a8, 1)[0]),
               'g2ac = %s   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))' % fmt(fl(env, 0x2ac, 1)[0])]
+    if env is not None:
+        L += env_words(env)
     lod_run = a.lod_run if not a.lod_run or os.path.isdir(a.lod_run) else os.path.join(ROOT, 'work', 'oot', 'runs', a.lod_run)
     lod = model_lod(os.path.abspath(lod_run) if lod_run else run)
     if lod:   # (hr::ModelLod, STOPGAP(lod-table): the instance LOD choice's inputs that are not ours, as the walk logged them)

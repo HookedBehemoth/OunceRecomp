@@ -50,6 +50,7 @@ struct PaletteScene {
     float ev = 0, ev_adapted = 0;      // (ExposureValue; STOPGAP(ev-adapted): EV' = EV, the zoo has no adaptation pass)
     float sun_color[3] = {};           // (Planckian white at BgDifTemperature (Y = 1) when BgDifUseTemperature, else BgDifColor)
     float sun_intensity = 0;           // (BgDifIntensity; the CPU multiplies it by 2^-EV')
+    float hemi_alpha[2] = {};   // (HemiLightColorTop / Bottom alpha x the same scale: env 0x49c / 0x4ac)
     float sky_ambient[3] = {}, ground_ambient[3] = {};   // (HemiLightColorTop / Bottom x HemiLightIntensity (x 2^-EV' with
                                                           // HemiLightIsEnableExposureLink: I))
     bool adaptation = false;           // (the palette adapts its exposure (ExposureBakeLightCorrect or ShadowCorrect != 0):
@@ -128,6 +129,16 @@ struct VolumeFogScene {
     std::vector<std::string> missing;
 };
 VolumeFogScene volume_fog_scene(const Palette& palette, const Palette& world);
+/// The palette's part of the volume fog, by the game's getters (the in-game mirror, docs/graphics/injection.md "The
+/// environment contract"): flags 0x10 VolumeFogIsEnabled, 0x11 VolumeFogDisableScatterFog, 0x18 / 0x19
+/// VolumeFogEnableFog1 / 2; values 0x12 VolumeFogMainLightScale, 0x13..0x16 the probe and dynamic light scales; the two
+/// sets as env_volume_fog_set_fill 0x803da300 fills them over the apply's stack defaults
+struct VolumeFogPalette {
+    bool enabled = false, disable_scatter = false, fog_on[2] = {};
+    float main_light_scale = 1, light_params[4] = {1, 0, 0, 1};
+    VolumeFogSet set[2];
+};
+VolumeFogScene volume_fog_scene(const VolumeFogPalette& palette, const Palette& world);
 
 /// A VolumeFogArea actor's record (the component f_80df8100, its sets by f_80df8aa0): the box = the actor's rotation x
 /// scale with its translation, the inverse by f_8035d5a0, the volume sx sy sz; the VolumeFogAreaParam

@@ -16,6 +16,8 @@
 
 namespace hr {
 
+struct LightSet;
+
 /// A camera: right-handed, looking from eye to target, +y up (the game's view space looks down -z: the shaders take
 /// the view depth as -z)
 struct Camera {
@@ -217,6 +219,7 @@ public:
     // colours. Set from a palette by apply
     float sun_travel[3] = {}, sun_color[3] = {}, sun_intensity = 1;
     float sky_ambient[3] = {}, ground_ambient[3] = {};
+    float hemi_alpha[2] = {};   // (env 0x49c / 0x4ac: the hemisphere colours' alpha x their scale)
     /// The tonemap's scale before the tone curve and its bloom exponent (HdrComposeParam.cBaseParam .z k, .y p). STOPGAP(tonemap-kp):
     /// SageRoom's captured k = p = 1 (the Model shaders apply the exposure, not the tonemap)
     float exposure_k = 1, bloom_p = 1;
@@ -240,6 +243,30 @@ public:
     float cube_ambient[4] = {1, 1, 1, 1};
     float rain_exposure = 0, humidity_wet = 0;   // (the palette's RainExposureRate, HumidityWetRatio: env 0x370 / 0x374)
     float cube_lod = 7;
+    /// The light set's entries scene_env_procedural_lights stores (blocks-environment.md "Recipe: the procedural struct's
+    /// light set"): colour x intensity and the per-view direction. A light: rgba x intensity (the palette's intensity
+    /// where it has one), its direction (view space when view, else world), have
+    struct SetLight {
+        bool have = false, view = false;
+        float color[4] = {}, direction[3] = {};
+    };
+    /// [+0x10] dir_chara_sub (0x560 / 0x570), [+0x18] dir_chara_field_obj (0x540 / 0x550), [+0x20] dir_chara_item (0x580 /
+    /// 0x590), [+0x28] dir_chara_item_sub (0x5a0 / 0x5b0), [+0x40] dir_add_spec (0x470 / 0x480, blended with the main light)
+    SetLight light_sub, light_field_obj, light_item, light_item_sub, light_add_spec;
+    /// The caustics words (env 0x4b0..0x4ec, scene_env_procedural_update): ModelSceneEnvParam's CausticsDir,
+    /// CausticsFrameCycle, CausticsUVScale, CausticsColor, CausticsReflectionDir / FrameCycle / UVScale; the clock
+    /// scene+0xd80 (history: a sample's) and the intensities [scene+0xe78] / [scene+0xe7c] (STOPGAP(caustics-intensity))
+    struct Caustics {
+        bool have = false;
+        float dir[3] = {}, cycle = 1, uv_scale = 0, color[4] = {}, refl_dir[3] = {}, refl_cycle = 1, refl_uv_scale = 0;
+        float clock = 0, intensity = 0, refl_intensity = 0;
+    } caustics;
+    /// The world clock in seconds (W+0x864): env 0x770 = clock x (1 / 86400), the day fraction (scene_env_wm_apply 0x803dcf00)
+    float day_clock = 43200;
+    /// The words the game hands over (a sample's [env_words]): the 0x2d0 table (STOPGAP(env-2d0-table)) and W's words at
+    /// 0x720..0x76c, 0x780..0x788, 0x790..0x7ac (STOPGAP(wm-env-words))
+    bool have_env_words = false;
+    float table_2d0[32] = {}, wm_a08[20] = {}, wm_b7c[3] = {}, wm_9e0[8] = {};
     /// The Sage Room capture's camera (reference_sage_room: m0 = m4 view, view-projection, projection, inverse view; m1
     /// depth scalars; m22) in place of `camera`'s matrices: the zoo's --scene, compared with that capture
     bool captured_camera = false;
@@ -270,6 +297,10 @@ public:
     ModelLod lod;
     /// The palette's values (palette_scene) in place of the defaults
     void apply(const PaletteScene& p);
+    /// The light set's entries from its files (read_light_set) and the palette's intensities: each light's colour rgba x
+    /// intensity, the palette's intensity in place of the object's where it has one (STOPGAP(light-palette-intensity)).
+    /// Returns a one-line summary
+    std::string apply_lights(const LightSet& ls, const PaletteScene& p);
     /// Substitution tests against a capture (the zoo's --captured-systex / --captured-shape / --captured-material): the
     /// system textures by sampler name (handles of images the host loaded), and per draw (instance, label) the game's
     /// c4 bytes and c5 bytes of the matched draw. captured_shape puts the c4 words in but for the storage-lookup words

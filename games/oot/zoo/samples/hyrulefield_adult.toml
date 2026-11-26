@@ -59,6 +59,14 @@ eb4 = 12.0   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))
 wind_clock = 21.216699600219727   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
 g2ac = 0.0   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))
 
+[env_words]   # env words the game hands over: run-time state, or writers not traced
+caustics_clock = 1516.7882080078125   # scene+0xd80: the sum of the frame steps (history); 0x4b4 x 180 in float
+caustics_intensity = [1000000.0, 150000.0]   # 0x4c0.x / 0x4e0.x: [scene+0xe78] / [scene+0xe7c] (STOPGAP(caustics-intensity))
+table_2d0 = [0.338529109954834, 0.06505748629570007, 0.009120109491050243, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0865185558795929, 0.022019851952791214, 0.009120109491050243, 0.0, 15.0, 15.0, 0.0, 0.0, 0.16620948910713196, 0.006037779152393341, 0.0017377999611198902, 0.0, 8.0, 5.0, 0.0, 0.0, 0.23850493133068085, 0.01920931786298752, 0.006309576332569122, 0.0, 1.0, 1.0, 0.0, 0.0]   # 0x2d0..0x34f: the stride-32 table (STOPGAP(env-2d0-table))
+wm_a08 = [0.0, 0.0, 0.0, 0.0, 0.27485132217407227, 0.13824856281280518, 21.360042572021484, 1.359822392463684, -0.03445540368556976, 0.013585557229816914, -0.03445540368556976, 0.013585557229816914, -0.026445062831044197, 0.02593069151043892, -0.026445062831044197, 0.02593069151043892, -0.017848467454314232, 0.01158126536756754, -0.017848467454314232, 0.01158126536756754]   # 0x720..0x76f: W+0xa08, 0x50 bytes (STOPGAP(wm-env-words))
+wm_b7c = [0.07142859697341919, 0.9285714030265808, 0.0, 0.0]   # 0x780..0x78c: W+0xb7c.. (STOPGAP(wm-env-words))
+wm_9e0 = [0.5173015594482422, -0.8388779759407043, 0.5443195104598999, 0.11256828904151917, 1.0, -0.8388779759407043, 0.5443195104598999, 0.0]   # 0x790..0x7ac: W+0x9e0, +0x9f0, +0x9f4, +0x9e4; W+0x9e8, +0x9f8, +0x9fc, +0x9ec (STOPGAP(wm-env-words))
+
 [volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
 clock = 17.877490997314453   # +0x188: fog+0xc88, the sum of the frame times
 frame = 1065   # +0x1c4: fog+0xc8c, the fog's frame counter

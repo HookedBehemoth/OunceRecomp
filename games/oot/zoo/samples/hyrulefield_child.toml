@@ -62,6 +62,14 @@ eb4 = 12.0   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))
 wind_clock = 31.51390266418457   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
 g2ac = 0.0   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))
 
+[env_words]   # env words the game hands over: run-time state, or writers not traced
+caustics_clock = 1488.0   # scene+0xd80: the sum of the frame steps (history); 0x4b4 x 180 in float
+caustics_intensity = [1000000.0, 150000.0]   # 0x4c0.x / 0x4e0.x: [scene+0xe78] / [scene+0xe7c] (STOPGAP(caustics-intensity))
+table_2d0 = [0.338529109954834, 0.06505748629570007, 0.009120109491050243, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0865185558795929, 0.022019851952791214, 0.009120109491050243, 0.0, 15.0, 15.0, 0.0, 0.0, 0.16620948910713196, 0.006037779152393341, 0.0017377999611198902, 0.0, 8.0, 5.0, 0.0, 0.0, 0.23850493133068085, 0.01920931786298752, 0.006309576332569122, 0.0, 1.0, 1.0, 0.0, 0.0]   # 0x2d0..0x34f: the stride-32 table (STOPGAP(env-2d0-table))
+wm_a08 = [0.0, 0.0, 0.0, 0.0, 0.371913343667984, 0.24582324922084808, 26.622587203979492, 1.6948463916778564, -0.02414250560104847, -0.028087038546800613, -0.02414250560104847, -0.028087038546800613, -0.03317432850599289, -0.016468340530991554, -0.03317432850599289, -0.016468340530991554, -0.016798190772533417, -0.013058112934231758, -0.016798190772533417, -0.013058112934231758]   # 0x720..0x76f: W+0xa08, 0x50 bytes (STOPGAP(wm-env-words))
+wm_b7c = [0.07142859697341919, 0.9285714030265808, 0.0, 0.0]   # 0x780..0x78c: W+0xb7c.. (STOPGAP(wm-env-words))
+wm_9e0 = [0.6488207578659058, -0.78951495885849, -0.613731324672699, 0.11020833253860474, 1.0, -0.78951495885849, -0.613731324672699, 0.0]   # 0x790..0x7ac: W+0x9e0, +0x9f0, +0x9f4, +0x9e4; W+0x9e8, +0x9f8, +0x9fc, +0x9ec (STOPGAP(wm-env-words))
+
 [model_lod]   # the instance LOD choice (foliage.md, the spruce crowns): the walk's verify_hf_batch19 (6 digits)
 scene = [4556806.0, 0.0, 0.0, 0.0, 0.0, -0.0, 1.0, 1.0]   # the owner S: e20, e30, e36, d84, d88, d8c, d90; ModelLodParam MaxLevelDistScale (not walked: 1)
 Land_HrlField_Tree_A_01 = [0.0, 0.0, -1.0, 3.0, 0.0]   # Q+0x38, +0x3c, b+0x84, +0x87, +0x88 bit 5

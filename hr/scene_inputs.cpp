@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "layouts.h"
+#include "map.h"
 #include "romfs.h"
 #include "sky.h"
 
@@ -187,6 +188,7 @@ void BlankScene::apply(const PaletteScene& p) {
     sun_intensity = p.sun_intensity;
     std::copy(p.sky_ambient, p.sky_ambient + 3, sky_ambient);
     std::copy(p.ground_ambient, p.ground_ambient + 3, ground_ambient);
+    hemi_alpha[0] = p.hemi_alpha[0], hemi_alpha[1] = p.hemi_alpha[1];
     bounce[0] = p.bounce_directional, bounce[1] = p.bounce_sky;
     std::copy(p.cube_ambient, p.cube_ambient + 4, cube_ambient);
     rain_exposure = p.rain_exposure, humidity_wet = p.humidity_wet;
@@ -195,6 +197,26 @@ void BlankScene::apply(const PaletteScene& p) {
     // 0x80295060))
     std::fill(cube_mean, cube_mean + 4, 0.0f);
     bloom_threshold = p.bloom_threshold, bloom_intensity = p.bloom_intensity, bloom_clamp = p.bloom_clamp;
+}
+
+std::string BlankScene::apply_lights(const LightSet& ls, const PaletteScene& p) {
+    std::string list;
+    const auto set = [&](SetLight& L, const EnvLight& e, float palette) {
+        if (!e.have) return;
+        const float I = std::isnan(palette) ? e.intensity : palette;
+        L.have = true, L.view = e.view_coordinate;
+        for (int k = 0; k < 4; k++) L.color[k] = e.color[k] * I;
+        std::copy(e.direction, e.direction + 3, L.direction);
+        char b[96];
+        std::snprintf(b, sizeof b, "%s%s x %g%s", list.empty() ? "" : ", ", e.name.c_str(), I, std::isnan(palette) ? "" : " (palette)");
+        list += b;
+    };
+    set(light_sub, ls.entry[2], p.sub_chara_light);
+    set(light_field_obj, ls.entry[3], p.field_obj_light);
+    set(light_item, ls.entry[4], NAN);
+    set(light_item_sub, ls.entry[5], NAN);
+    set(light_add_spec, ls.entry[8], p.add_spec_light);
+    return list;
 }
 
 size_t BlankScene::block_size(const UniformBlock& blk) {
@@ -553,14 +575,60 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::directional_lights__color_x_intensity, {c[0], c[1], c[2], I});
     putf(out, env::directional_lights__color_x_intensity_b, {c[0], c[1], c[2], I});
     putf(out, env::ambient_light__color_x_intensity, {0, 0, 0, 1});
-    // (the procedural struct's light-set entry [+0x18] (scene_env_procedural_lights): S +0x330 =
-    // env 0x540 colour x intensity, S +0x340 = env 0x550 the light's per-view direction, w 0. In the Sage Room capture
-    // 0x540 = (1, 1, 1, 1) (I: a light object left at colour 1, intensity 1; its writer is not found) and 0x550 equals
-    // the main light's view-space direction (env 0x40) to the last bit (C, texdump2_sage / kEnvWords). The scene shaders
-    // light with it: the Sage Room's grey rock band)
-    constexpr uint32_t kLightSet18Color = 0x540, kLightSet18Direction = 0x550;
-    putf(out, kLightSet18Color, {1, 1, 1, 1});
-    putf(out, kLightSet18Direction, {tv[0], tv[1], tv[2], 0});
+    // (the light set's entries, scene_env_procedural_lights 0x80493480: colour x intensity, then the per-view direction
+    // with w 0. The direction normalised as volume_fog_update does (I: the per-view array's writer is not read); a world
+    // direction through the view's 3x3 after it)
+    const auto unit = [](const float v[3], float o[3]) {
+        const float l = std::sqrt(std::fma(v[2], v[2], std::fma(v[1], v[1], v[0] * v[0])));
+        const float r = l > 9.09494702e-14f ? 1.0f / l : 0.0f;
+        o[0] = r * v[0], o[1] = r * v[1], o[2] = r * v[2];
+    };
+    const auto view_dir = [&](const SetLight& L, float o[3]) {
+        float d[3];
+        unit(L.direction, d);
+        if (L.view) return void(std::copy(d, d + 3, o));
+        for (int r = 0; r < 3; r++) o[r] = vm.view[4 * r] * d[0] + vm.view[4 * r + 1] * d[1] + vm.view[4 * r + 2] * d[2];
+    };
+    const auto light = [&](const SetLight& L, uint32_t color, uint32_t direction) {
+        if (!L.have) return;
+        float d[3];
+        view_dir(L, d);
+        putf(out, color, {L.color[0], L.color[1], L.color[2], L.color[3]});
+        putf(out, direction, {d[0], d[1], d[2], 0});
+    };
+    light(light_field_obj, 0x540, 0x550);   // ([+0x18] dir_chara_field_obj: S +0x330 / +0x340)
+    light(light_sub, 0x560, 0x570);         // ([+0x10] dir_chara_sub: S +0x350 / +0x360)
+    light(light_item, 0x580, 0x590);        // ([+0x20] dir_chara_item: S +0x370 / +0x380)
+    light(light_item_sub, 0x5a0, 0x5b0);    // ([+0x28] dir_chara_item_sub: S +0x390 / +0x3a0)
+    if (light_add_spec.have) {
+        // ([+0x40] dir_add_spec: 0x470 its colour x intensity; 0x480 = normalise(lerp(d_main, d_add, [scene+0x1530])), w 0
+        // (0x80493714..0x8049384c). STOPGAP(add-spec-blend): the weight 0, the field captures' (0x480 = the main light's
+        // view direction); Deku's capture has d_add (the weight 1 or the byte [g_84e5e258]+0x2e5 exception; neither writer
+        // is read))
+        const SetLight& L = light_add_spec;
+        putf(out, 0x470, {L.color[0], L.color[1], L.color[2], L.color[3]});
+        float d[3];
+        unit(tv, d);
+        putf(out, 0x480, {d[0], d[1], d[2], 0});
+    }
+    if (caustics.have) {
+        // (scene_env_procedural_update: 0x4b0 Dir x t / FrameCycle, 0x4bc UVScale; 0x4c0..0x4c8 Color x [scene+0xe78] (0x4cc
+        // is the shadow strength, below); 0x4d0 ReflectionDir x t / ReflectionFrameCycle, 0x4dc ReflectionUVScale; 0x4e0
+        // Color x [scene+0xe7c])
+        const Caustics& c = caustics;
+        const float t = c.clock;
+        putf(out, 0x4b0, {c.dir[0] * t / c.cycle, c.dir[1] * t / c.cycle, c.dir[2] * t / c.cycle, c.uv_scale});
+        putf(out, 0x4c0, {c.color[0] * c.intensity, c.color[1] * c.intensity, c.color[2] * c.intensity});
+        putf(out, 0x4d0, {c.refl_dir[0] * t / c.refl_cycle, c.refl_dir[1] * t / c.refl_cycle, c.refl_dir[2] * t / c.refl_cycle, c.refl_uv_scale});
+        putf(out, 0x4e0, {c.color[0] * c.refl_intensity, c.color[1] * c.refl_intensity, c.color[2] * c.refl_intensity, c.color[3] * c.refl_intensity});
+    }
+    putf(out, 0x770, {day_clock * (1.0f / 86400.0f)});   // (the day fraction, scene_env_wm_apply 0x803dcf00)
+    if (have_env_words) {   // (the words the game hands over: STOPGAP(env-2d0-table), STOPGAP(wm-env-words))
+        put(out, 0x2d0, table_2d0, sizeof table_2d0);
+        put(out, 0x720, wm_a08, sizeof wm_a08);
+        put(out, 0x780, wm_b7c, sizeof wm_b7c);
+        put(out, 0x790, wm_9e0, sizeof wm_9e0);
+    }
     // (no probe SH, no ambient blend, no fog, no volume, no local lights)
     // (the exposure words, exposure_env_set f_803e16a0 from f_803da7d0 (C): 0x380 = 2^-EV (scene+0xe20 bit 0x1000 clear, as in
     // both captures), 0x384 = 2^-EV', 0x388 = 0x380 / 0x384, 0x38c = EV')
@@ -627,8 +695,8 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
         put(out, kItem, sky_fog_item, sizeof sky_fog_item);
     }
     // (the hemisphere ambient: albedo x lerp(ground, sky, 0.5 + 0.5 N.y))
-    putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2]});
-    putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2]});
+    putf(out, env::procedural__hemi_sky_color, {sky_ambient[0], sky_ambient[1], sky_ambient[2], hemi_alpha[0]});
+    putf(out, env::procedural__hemi_ground_color, {ground_ambient[0], ground_ambient[1], ground_ambient[2], hemi_alpha[1]});
 }
 
 bool BlankScene::volume_fog(const FrameContext& f, std::vector<uint8_t>& out) {
