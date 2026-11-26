@@ -61,10 +61,47 @@ the Model FS uses it only in the caustics term, `caustics × (1 + (lit − 1) ×
 
 ## STOPGAP(shadow-focus): the cascade focus distance
 
-`sun_shadow_split_update` reads the focus from the per-view entry +0 of the shadow quality object (default 10). In both
-captures the point eye + focus × forward lies exactly above the player position (env 0x230): Sage Room focus 3.5
-(look-at 1.21 above the player), Kokiri 3.8 (1.36 above). The writer of the entry is U; the zoo takes the camera's
-look-at distance, or 3.5 for the Sage Room capture camera.
+`sun_shadow_split_update` reads the focus from the per-view entry +0 of the shadow quality object `[scene+0xb30]`
+(default 10). The zoo takes the camera's look-at distance, or 3.5 for the Sage Room capture camera. The game's focus is
+a depth measured on the GPU, then smoothed. In verify_hyrulefield_child the game's focus is 3.84035, and the look-at
+distance is 3.8301.
+
+### Recipe: the focus distance
+
+C unless marked. Each step names the code it comes from.
+
+1. **The GPU measurement.** `agl::utl::DepthBufferEx` (the occlusion depth grid, `pass_occlusion_grid_gather`) writes
+   a 0x5b40-byte result buffer B. `depth_grid_slots_create` 0x80c5ab08 creates B at DBX+0x2b20.
+   - `f_80652a80` (vtable 0x84c2ad18) maps B when DBX byte +8 has bit 7 set. With n = B+0x58f0 and f = B+0x58f4, it
+     stores these values, each n + (f − n) · d:
+     - the grid points into [DBX+0x2f28] (0xc each);
+     - the centre triple into DBX+0x2f30..+0x2f38, from B+0x58d0..+0x58d8;
+     - B+0x58e0 words into DBX+0x2f3c.., from B+0x5b30.. (0x80652c0c).
+   - The program that writes B+0x5b30 is not read (U). B's d values look like normalised depths, and (n, f) like the
+     camera range (I).
+2. **The per-view record.** `f_831e3140`, a callback through 0x84ca9cb8, runs with a1 = {DBX, view, camera}. It writes
+   R = `[[scene+0xb28]+0x18] + view · 0x7408`:
+   - R+0x73f8 = DBX+0x2f3c (0x831e3278);
+   - the 10-sample ring R+0x7394.. of the centre value DBX+0x2f30 (0x831e3188).
+
+   Then `f_80706470` copies the 0x6c bytes R+0x7394.. to R+0x7228.., so R+0x728c = R+0x73f8 (0x807064dc).
+3. **The target.** `scene_resolution_update` 0x831f3864..0x831f388c takes t = R+0x728c, or s8 when t is NaN (I: s8 = 1,
+   0x831f3600). It stores t into entry +8 of D = `[scene+0xb78]` (0x28 bytes per view at `[D+0x10]`, count D+8).
+4. **The smoothing.** `f_8035d270(step, D, view, camera)` 0x8035d2ac..0x8035d2f0 is called with step = `[[g_84c9e890]]`
+   +0x10:
+   - e+0xc += (1 − (1 − D+0x18)^step) · (e+8 − e+0xc).
+   - Then e+0 = e+0xc when byte D+0x20 == 1, or e+0 = e+4 when it is 0. Any other value leaves e+0 unchanged.
+   - It also stores eye − e+0 · z and eye − e+4 · z into e+0x10 / e+0x1c, with z the camera's inverse-view z column.
+5. **The copy.** `scene_env_procedural_update` 0x804987ec..0x80498818 copies e+0 into the quality entry +0, then
+   calls `sun_shadow_split_update`.
+
+Open (U):
+- the program that writes B+0x5b30 and how it chooses its sample (I: the screen centre);
+- D+0x18 (the rate), D+0x20 (the mode) and e+4, and their writers;
+- the frame step `[[g_84c9e890]]+0x10`.
+
+With the mode set to 1 and a steady camera, e+0 converges to the measured depth. A guestlog read of
+`[[[84c9e740]]+1e8]+b78` (then +0x10, +0x18, +0x20) would give the mode and the rate in one run.
 
 ## STOPGAP(static-shadow-gate): whether the static depth shadow runs
 
