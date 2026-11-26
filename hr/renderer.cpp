@@ -27,6 +27,7 @@ constexpr VkDeviceSize kArena = 64u << 20;
 // (kept free at the arena's end: a bank read with a register offset (no bound in the translation) of up to 64 KB, or a
 // shader reading somewhat past the bytes given, stays inside the buffer even for the last allocation)
 constexpr VkDeviceSize kArenaTail = 1u << 20;
+constexpr VkFormat kHalfFormat = VK_FORMAT_B10G11R11_UFLOAT_PACK32;   // (gsys_color_buffer's: Renderer::create)
 // (ZOO-ONLY: the slot of one subgroup's float adds (translate.h translate_compute ordered_adds); the analyses
 // add below gsys_user1 +0x90, checked where the slots are summed)
 constexpr uint32_t kSlotBytes = 0x100;
@@ -565,9 +566,11 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         });
         neutral_id_[i] = pool_.add_image(neutral_[i].image, f, 6, 1, {}, true, neutral3d_[i].image, VK_FORMAT_R32G32B32A32_SFLOAT);
     }
-    {   // (gsys_color_buffer: renderer.h)
+    {   // (gsys_color_buffer: renderer.h. Its format is the game's R11G11B10F (the HF capture's #4229, NVN format 0x3f, swizzle
+        // R, G, B, ONE): the blit from the scene colour clamps negatives to 0, rounds to its 6 / 6 / 5-bit mantissas, and a
+        // sample's alpha reads 1)
         const uint32_t hw = std::max(1u, t.width / 2), hh = std::max(1u, t.height / 2);
-        if (!image(t.color, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, half_, 1, hw, hh))
+        if (!image(kHalfFormat, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, half_, 1, hw, hh))
             return error = "the half-size target", false;
         dev.run([&](VkCommandBuffer cb) {
             for (VkImage im : {half_.image})
@@ -580,7 +583,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
                 barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
                         VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         });
-        half_id_ = pool_.add_image(half_.image, t.color, 1, 1, {}, false);
+        half_id_ = pool_.add_image(half_.image, kHalfFormat, 1, 1, {}, false);
     }
     {   // (the bloom targets: renderer.h)
         uint32_t w = std::max(1u, t.width / 4), h = std::max(1u, t.height / 4);
