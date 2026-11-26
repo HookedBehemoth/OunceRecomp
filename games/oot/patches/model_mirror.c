@@ -96,6 +96,9 @@ static struct {
     void (*check_walk_end)(void);
     void (*terrain_scene)(uint64_t, const char *);
     void (*terrain_view)(uint64_t, uint32_t, float);
+    void (*terrain_centre_set)(uint64_t, uint64_t, const float *);
+    void (*terrain_centre_take)(uint64_t, uint64_t);
+    void (*terrain_scene_unload)(uint64_t);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -113,7 +116,8 @@ static void bind(void *arg) {
                      (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released,
                      (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.check_bone_world,
                      (void **)&hr.model_view_bit0, (void **)&hr.walk_add, (void **)&hr.walk_frame, (void **)&hr.check_walk,
-                     (void **)&hr.check_walk_end, (void **)&hr.terrain_scene, (void **)&hr.terrain_view};
+                     (void **)&hr.check_walk_end, (void **)&hr.terrain_scene, (void **)&hr.terrain_view,
+                     (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -123,7 +127,8 @@ static void bind(void *arg) {
                            "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released",
                            "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_check_bone_world",
                            "hr_host_model_view_bit0", "hr_host_walk_add", "hr_host_walk_frame", "hr_host_check_walk",
-                           "hr_host_check_walk_end", "hr_host_terrain_scene", "hr_host_terrain_view"};
+                           "hr_host_check_walk_end", "hr_host_terrain_scene", "hr_host_terrain_view",
+                           "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -589,6 +594,61 @@ static void pose_blend_exit(void) {
         pose_hand(sk, i);
     }
 }
+/* The auto-play set at [mu+0x168] (docs/graphics/injection.md "Peahat's other record writer"): its skeletal objects
+   apply through f_814f5000 (this = the animation object A, x1 = mu+0xd8, SK = [x1+0x20] = [mu+0xf8]), from vfunc +0x2a0
+   f_835b6d70 in cull_cpu_shapes (stage C, after the handover). It writes the same bones as anim_skeletal_apply_records
+   (i < h[A+0x64], b = w[[A+0x58] + 4i], skipped when b < 0 or (b & 0x7fff) == 0x7fff; 0x814f509c..0x814f50fc), so hr
+   takes them at its exit (0x814f5108: 0x814f5104 is a branch target). This is engine-internal animation that hr must
+   run itself later (from the resource and the scene step); stage 1 takes the records. For $peahat's SK the request's
+   fields are logged: the list sizes at [mu+0x168]+0x10 / +0x18, b mu+0x2fd, mu+0x2d0..+0x2d8, the delegate
+   [mu+0x170] / [mu+0x178] and the bones written */
+static uint64_t s_peahat_sk;   /* ($peahat's SK, set by walk_add's roots) */
+static __thread uint64_t t_auto_a, t_auto_sk;
+PATCH_AT(0x814f5000, word(0xd503237f), before, none, mirror_pose_auto, x0, x1) {
+    if (!level()) return;
+    t_auto_a = x0, t_auto_sk = rq(x1 + 0x20);
+    static uint32_t any;   /* (the first 8 calls on any unit: whether the auto-play runs at all) */
+    if (__atomic_add_fetch(&any, 1, __ATOMIC_RELAXED) <= 8) {
+        char name[128] = "";
+        unit_name(x1 - 0xd8, name, sizeof name);
+        hos_log("model mirror: auto-play f_814f5000 on %s unit %#llx (SK %#llx) at present %lld", *name ? name : "?",
+                (unsigned long long)(x1 - 0xd8), (unsigned long long)t_auto_sk, (long long)hos_present_count);
+    }
+    if (!s_peahat_sk || t_auto_sk != s_peahat_sk) return;
+    static uint32_t lines;
+    const long long at = dump_present();
+    if (!(lines < 8 || (at >= 0 && hos_present_count >= at - 2 && hos_present_count <= at && lines < 40))) return;
+    lines++;
+    const uint64_t mu = x1 - 0xd8, set = rq(mu + 0x168);
+    uint8_t b2fd = 0;
+    float t2d0[3] = {0, 0, 0};
+    uint16_t n = 0;
+    sread(mu + 0x2fd, &b2fd, 1);
+    sread(mu + 0x2d0, t2d0, sizeof t2d0);
+    sread(x0 + 0x64, &n, 2);
+    char bones[256] = "";
+    const uint64_t tab = rq(x0 + 0x58);
+    for (uint32_t i = 0, o = 0; i < n && tab && o + 8 < sizeof bones; i++) {
+        int32_t b = 0;
+        if (!sread(tab + 4ull * i, &b, 4) || b < 0 || (b & 0x7fff) == 0x7fff) continue;
+        o += (uint32_t)snprintf(bones + o, sizeof bones - o, " %d", b & 0x7fff);
+    }
+    hos_log("model mirror: auto-play f_814f5000 on $peahat: A %#llx mu %#llx thread %d stage %d at present %lld; [mu+0x168] %#llx "
+            "+0x10 %#llx +0x18 %#llx; b mu+0x2fd %#x, mu+0x2d0 (%g, %g, %g); delegate [mu+0x170] %#llx [mu+0x178] %#llx; %u slots, bones%s",
+            (unsigned long long)x0, (unsigned long long)mu, thread_index(), s_stage, (long long)hos_present_count,
+            (unsigned long long)set, (unsigned long long)(set ? rq(set + 0x10) : 0), (unsigned long long)(set ? rq(set + 0x18) : 0),
+            b2fd, t2d0[0], t2d0[1], t2d0[2], (unsigned long long)rq(mu + 0x170), (unsigned long long)rq(mu + 0x178), n, bones);
+}
+PATCH_AT(0x814f5108, word(0xa94357f6), before, none, mirror_pose_auto_exit) {
+    if (!level()) return;
+    const uint64_t a = t_auto_a, sk = t_auto_sk;
+    t_auto_a = t_auto_sk = 0;
+    if (!a || !sk) return;
+    const uint64_t sa = t_pose_a, ss = t_pose_sk;   /* (an outer writer's pending exit stays as it was) */
+    t_pose_a = a, t_pose_sk = sk;
+    pose_skeletal_exit();
+    t_pose_a = sa, t_pose_sk = ss;
+}
 PATCH_AT(0x802c6c6c, word(0x9400062d), after, none, mirror_pose_exit_a) { if (level()) pose_skeletal_exit(); }
 PATCH_AT(0x802c6e28, word(0x940005be), after, none, mirror_pose_exit_b) { if (level()) pose_skeletal_exit(); }
 PATCH_AT(0x802c7820, word(0x94000340), after, none, mirror_pose_exit_c) { if (level()) pose_skeletal_exit(); }
@@ -828,6 +888,7 @@ static void walk_add(uint64_t g) {
             const uint64_t sk = mu ? rq(mu + 0xf8) : 0;
             if (roots_done >> i & 1 || strcmp(name, kRoot[i][0]) || !sk) continue;
             roots_done |= 1 << i, texwatch_root_set(kRoot[i][1], sk);
+            if (i == 2) s_peahat_sk = sk;
             uint16_t b4a = 0;
             sread(sk + 0x4a, &b4a, 2);
             hos_log("model mirror: $%s = SK %#llx of %s unit %#llx: [SK+0x50] %#llx h[SK+0x4a] %u; delegate [mu+0x170] %#llx [mu+0x178] %#llx",
@@ -886,12 +947,50 @@ PATCH_AT(0x80a34fa0, word(0xd503237f), before, none, mirror_terrain_scene, x0, x
     path[sizeof path - 1] = 0;
     hos_log("model mirror: terrain scene %#llx loads \"%s\" at present %lld", (unsigned long long)x0, path, (long long)hos_present_count);
     hr.terrain_scene(x0, path);
+    static int rooted;
+    if (!rooted) rooted = 1, texwatch_root_set("tscene", x0);   /* (the debug.watch root $tscene: the first tera scene) */
 }
 /* tera_scene_view_update 0x80a3ba20 (s0 the LOD scale, x0 the scene, w1 the view index, w2 the mask), called per frame
    and view from f_8079d830 */
 PATCH_AT(0x80a3ba20, word(0xb9400008), before, none, mirror_terrain_view, s0, x0, w1) {
     if (!level()) return;
     hr.terrain_view(x0, (uint32_t)w1, s0);
+}
+/* The LOD centre. f_80b0df00 (scene, view, &centre, priority, flag) stores the centre into the view entry when its
+   priority is not below the entry's (0x80b0e004..0x80b0e018: x21 the scene, x23 the entry, x19 the centre's address);
+   its callers are the module's scene load f_80b0ce10 (+0x4a4) and f_80b0de10 (a command's slot, pointer 0x84bcb088).
+   tera_scene_view_update takes the pending centre into the current one at 0x80a3bb38 (hooked at 0x80a3bb3c, the next instruction: 0x80a3bb38 is a branch target; x19 the scene, x21 the entry) */
+PATCH_AT(0x80b0e00c, word(0xf9400268), before, none, mirror_terrain_centre_set, x19, x21, x23) {
+    if (!level()) return;
+    float c[3] = {0, 0, 0};
+    sread(x19, c, sizeof c);
+    static int lines;
+    if (lines < 8 || (hos_present_count >= dump_present() - 2 && hos_present_count <= dump_present() && lines < 40)) {
+        lines++;
+        hos_log("model mirror: terrain centre set: scene %#llx entry %#llx (%g, %g, %g) at present %lld", (unsigned long long)x21,
+                (unsigned long long)x23, c[0], c[1], c[2], (long long)hos_present_count);
+    }
+    hr.terrain_centre_set(x21, x23, c);
+}
+/* f_802320b0 (an actor's terrain component, from actor_model_calc +0x3184) sets the centre too, with priority 1, inlined
+   (0x80232580..0x80232598: when the entry's priority w[entry+0x14] < 2; s8, s9, s10 the centre, x21 the entry). In the
+   steady state it is the only writer (mirror_draw_19's watch on the entry's +0x1c). Its centre is
+   [[g_84c9ea58]+0x2b8]+0x38 when the module's scene is this one, else the other branches of f_802320b0 */
+PATCH_AT(0x80232590, word(0x2d03a6a8), before, none, mirror_terrain_centre_set_actor, s8, s9, s10, x21) {
+    if (!level()) return;
+    const float c[3] = {s8, s9, s10};
+    hr.terrain_centre_set(0, x21, c);
+}
+PATCH_AT(0x80a3bb3c, word(0xaa1503e2), before, none, mirror_terrain_centre_take, x19, x21) {
+    if (!level()) return;
+    hr.terrain_centre_take(x19, x21);
+}
+/* f_80a2ee50 (scene): the scene's destruction, from the module's unload f_80a2ea40 (which first drops it from the module's
+   list [M+0x2d0]) and from f_8093ad10 */
+PATCH_AT(0x80a2ee50, word(0xd503237f), before, none, mirror_terrain_unload, x0) {
+    if (!level()) return;
+    hos_log("model mirror: terrain scene %#llx unloaded at present %lld", (unsigned long long)x0, (long long)hos_present_count);
+    hr.terrain_scene_unload(x0);
 }
 /* duplicated_model_setup 0x82e0b9d0 (the DuplicatedModel component) clears view bit 0 of its main group's units
    (0x82e0c518..0x82e0c588; x19 the component, [x19+0x18] the actor): counted from boot, the first 32 logged */
@@ -911,6 +1010,46 @@ PATCH_AT(0x800d6c00, word(0xb900094b), before, none, mirror_view_main_clear, x10
 PATCH_AT(0x800d8dc0, word(0xb900094b), before, none, mirror_view_main_set, x10, x11, x28) { if (level()) view_bit0(x10, (uint32_t)x11, x28); }
 PATCH_AT(0x800d6fc0, word(0xb90009cf), before, none, mirror_view_list_clear, x14, x15, x28) { if (level()) view_bit0(x14, (uint32_t)x15, x28); }
 PATCH_AT(0x800d6fe8, word(0xb90009cf), before, none, mirror_view_list_set, x14, x15, x28) { if (level()) view_bit0(x14, (uint32_t)x15, x28); }
+/* The other writers of bit 0 of w[mu+8] (docs/graphics/injection.md "Other writers of bit 0"). actor_link_unit_view_bit0
+   0x800d4120 (x1 = A) stores it at 0x800d42f8 and 0x800d431c (x0 mu, w8 the word; both branch targets of the
+   instanced path's set, so hooked at the branch after each store): those two go to hr. f_83379c40 (0x83379c94: x9 mu, w10), f_82965d20 (0x82965d6c: x8, w9) and f_831e1cc0 (0x831e1da8: x8, w10)
+   are logged only, until a run shows which of them hits the Carriage / HidingHoleCover / DrawBridge second units. Each
+   site logs its first 16 hits and every hit on a unit of those three names (64 lines in all); actor_link_unit_view_bit0's
+   lines carry its caller (x30 at entry) and the caller's x19 (the actor in actor_model_calc) */
+static __thread uint64_t t_link_lr, t_link_x19, t_link_a;
+PATCH_AT(0x800d4120, word(0xd503237f), before, none, mirror_view_link_entry, x1, x19, x30) {
+    if (level()) t_link_lr = x30, t_link_x19 = x19, t_link_a = x1;
+}
+static void view_other(int site, uint64_t mu, uint32_t w) {
+    static const char *const kSite[5] = {"actor_link_unit_view_bit0 0x800d42f8", "actor_link_unit_view_bit0 0x800d431c",
+                                         "f_83379c40 0x83379c94", "f_82965d20 0x82965d6c", "f_831e1cc0 0x831e1da8"};
+    static uint32_t hits[5], lines;
+    const uint32_t n = __atomic_add_fetch(&hits[site], 1, __ATOMIC_RELAXED);
+    char name[128] = "";
+    unit_name(mu, name, sizeof name);
+    const int named = strstr(name, "Carriage") || strstr(name, "HidingHoleCover") || strstr(name, "DrawBridge");
+    if (!(n <= 16 || named) || __atomic_add_fetch(&lines, 1, __ATOMIC_RELAXED) > 64) return;
+    if (site < 2)
+        hos_log("model mirror: %s: %s unit %#llx word %#x (hit %u) at present %lld; A %#llx, caller %#llx, its x19 %#llx", kSite[site],
+                *name ? name : "?", (unsigned long long)mu, w, n, (long long)hos_present_count, (unsigned long long)t_link_a,
+                (unsigned long long)t_link_lr, (unsigned long long)t_link_x19);
+    else
+        hos_log("model mirror: %s: %s unit %#llx word %#x (hit %u) at present %lld", kSite[site], *name ? name : "?",
+                (unsigned long long)mu, w, n, (long long)hos_present_count);
+}
+PATCH_AT(0x800d42fc, word(0x17ffffae), before, none, mirror_view_link_a, x0, x8) {
+    if (!level()) return;
+    hr.model_view_bit0(x0, (int)(x8 & 1));
+    view_other(0, x0, (uint32_t)x8);
+}
+PATCH_AT(0x800d4320, word(0x17ffffb9), before, none, mirror_view_link_b, x0, x8) {
+    if (!level()) return;
+    hr.model_view_bit0(x0, (int)(x8 & 1));
+    view_other(1, x0, (uint32_t)x8);
+}
+PATCH_AT(0x83379c94, word(0xb900092a), before, none, mirror_view_83379c40, x9, x10) { if (level()) view_other(2, x9, (uint32_t)x10); }
+PATCH_AT(0x82965d6c, word(0xb9000909), before, none, mirror_view_82965d20, x8, x9) { if (level()) view_other(3, x8, (uint32_t)x9); }
+PATCH_AT(0x831e1da8, word(0xb900090a), before, none, mirror_view_831e1cc0, x8, x10) { if (level()) view_other(4, x8, (uint32_t)x10); }
 
 /* ---- run requests (census only). (1) actor_model_calc 0x800cdbe0 (x0 = the actor) in the dump's window: the groups of
    its holder list [[actor+0x270]+0x1d0] (count w +0x20, entries [+0x28] of 0x28: +0 the group, b +8 the add's gate).

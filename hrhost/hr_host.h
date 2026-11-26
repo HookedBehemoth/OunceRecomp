@@ -79,6 +79,11 @@ void hr_host_check_walk_end(void);
    a view's per-frame update with its LOD scale (tera_scene_view_update) */
 void hr_host_terrain_scene(uint64_t scene, const char* path);
 void hr_host_terrain_view(uint64_t scene, uint32_t view, float lod_scale);
+/* The LOD centre: the setter f_80b0df00 storing a view entry's pending centre, and the view update taking it; the scene's
+   unload f_80a2ee50 */
+void hr_host_terrain_centre_set(uint64_t scene, uint64_t entry, const float* centre);
+void hr_host_terrain_centre_take(uint64_t scene, uint64_t entry);
+void hr_host_terrain_scene_unload(uint64_t scene);
 /* Poses: a model's skeleton object (SK), a bone record a pose writer wrote (keyed by SK), and the engine's bone world
    matrices at the fence for the cross-check of hr's skeleton pass */
 void hr_host_model_skeleton(uint64_t model, uint64_t skeleton);

@@ -149,6 +149,9 @@ HR_HOST_EXPORT void hr_host_check_walk(uint64_t group, uint8_t list) { g_mirror.
 HR_HOST_EXPORT void hr_host_check_walk_end(void) { g_mirror.check_walk_end(); }
 HR_HOST_EXPORT void hr_host_terrain_scene(uint64_t scene, const char* path) { g_mirror.terrain_scene(scene, path ? path : ""); }
 HR_HOST_EXPORT void hr_host_terrain_view(uint64_t scene, uint32_t view, float lod_scale) { g_mirror.terrain_view(scene, view, lod_scale); }
+HR_HOST_EXPORT void hr_host_terrain_centre_set(uint64_t scene, uint64_t entry, const float* centre) { g_mirror.terrain_centre_set(scene, entry, centre); }
+HR_HOST_EXPORT void hr_host_terrain_centre_take(uint64_t scene, uint64_t entry) { g_mirror.terrain_centre_take(scene, entry); }
+HR_HOST_EXPORT void hr_host_terrain_scene_unload(uint64_t scene) { g_mirror.terrain_scene_unload(scene); }
 
 HR_HOST_EXPORT void hr_host_model_skeleton(uint64_t model, uint64_t skeleton) { g_mirror.model_skeleton(model, skeleton); }
 HR_HOST_EXPORT void hr_host_pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const float rows[12], const float scale[3]) {

@@ -1202,6 +1202,10 @@ load of +8, a bit 0 clear or insert and a store back to +8 finds these, beside t
   w`[[obj+0x68]+8]` = the argument (0x83379c90, 0x82965d68). The object is U.
 - `f_831e1cc0` (from `f_804a0c80`): bit 0 of w`[x8+8]` from a per-entry value (0x831e1da8). The object is U.
 
+The mirror passes the two stores of `actor_link_unit_view_bit0` to `Mirror::model_view_bit0`. Both are branch targets
+of the instanced path's set (0x800d4328, 0x800d4330), so the hooks sit on the branch after each store (0x800d42fc,
+0x800d4320), where x0 is still mu and w8 the stored word. The other three stores are logged only.
+
 **Run request:** break on 0x800d42f8, 0x800d431c, 0x83379c94, 0x82965d6c and 0x831e1da8 from boot to p1500. For each
 hit, log x0 (mu) and, for the first, the actor at `actor_model_calc`'s x19. Then match the mu against the Carriage,
 HidingHoleCover and DrawBridge second units.
@@ -1254,6 +1258,14 @@ is not among the installer's known callers. So who set Peahat's `[SK+0x50]` is U
 **Run request:** for Peahat's mu, log the list sizes at `[mu+0x168]`+0x10 / +0x18 and break on 0x814f50f4 with x8
 inside its record set. Log b mu+0x2fd, mu+0x2d0..+0x2d8 and `[mu+0x170]` / `[mu+0x178]`.
 
+**The auto-play records in the mirror (stage 1).** `f_814f5000` writes the bones listed at `[A+0x58]` (count h A+0x64,
+the same skip rules as `anim_skeletal_apply_records`; 0x814f509c..0x814f50fc). The mirror takes A and SK = `[x1+0x20]`
+at its entry and the records it wrote at 0x814f5108 (0x814f5104 is a branch target), as for the other two writers.
+For `$peahat`'s SK it logs the fields of the run request above and the bones written. This animation is the engine's
+own: the auto-play set runs it in stage C from a random start frame. hr must run it itself later, from the model
+resource's animation and the scene step, rather than take the records. The calculator's delegate call at `[mu+0x170]`
+is the seam for calculator bones (bone 1's world, with mu+0x2d0 added when b mu+0x2fd bit 0 is set).
+
 **The terrain in the mirror.** Two module entries hand the terrain over (`games/oot/patches/model_mirror.c`):
 
 - `tera_scene_load_tscb` 0x80a34fa0, at entry: x0 is the tera scene and x4 points to its name. The name is the load's
@@ -1289,6 +1301,31 @@ any centre is taken), and draws the result as one more instance. Results from `m
   +0x8a0 onwards, which hr leaves at 0.
 - **nld.** 15.00% of pixels are beyond rounding, down from 21.63% without the terrain. Of the 310954 that still
   differ, 170953 differ by less than 1e-6 and 260638 by less than 1e-3.
+
+**The visibility test.** The terrain module has no frustum test in its node walk. `f_8043d720` builds a 2-bit mask
+per record, and a leaf tile is drawn when its class bit is in the pass's mask, its even bit is set and its odd bit is
+clear. A record is tested only when its parent passed (0x8043db84..0x8043db98). The record's box is its centre ± size / 2
+in x and z, and its height range +0x14 / +0x18 in y, widened by the scene's deformer list (scene+0x2d58). For the main
+view (kinds other than the cascades' 5..8) the planes come from `f_8043e080` and the frustum class F:
+
+1. The pre-test: culled unless the box overlaps F's world AABB (F+0x250..+0x264); touching counts as overlap
+   (0x8043dc4c..0x8043dc7c).
+2. The plane test: for each of the six world planes (normals at F+0x1f0, +0x200, ..., +0x240), the box corner with the
+   least n·v; culled when n·v > d (0x8043dc1c..0x8043dc48). In the perspective branch (F+0x268 bit 0) the side planes'
+   d is n·E, the near plane's n·(E − near·Z) and the far plane's n·(E − far·Z), with E the eye and Z the view's third
+   axis.
+3. The occluder O = `[entry0]+0xd0` (kind 0), with the box form of the occluder-sphere test. hr does not apply it
+   (`STOPGAP(terrain-occluder)`). hr also takes the deformer offsets as 0 (`STOPGAP(terrain-deformer-y)`).
+
+`hr/terrain.cpp` runs steps 1 and 2 when `TerrainOptions::frustum_test` is set, with the frustum `terrain_frustum`
+builds from a camera. The mirror draw passes the handed-over camera's frustum; the zoo does not set it yet. Results
+from `mirror_draw_21`:
+
+- **Tiles.** hr draws 70 tiles in the prepass and 64 in the colour pass, down from 232 and 220; 156 are outside the
+  frustum. Every game tile (36 and 32) is still in hr's set. Of the 34 extra in the prepass, 30 are tiles of 125 m to
+  1000 m (10 of 500 m, 10 of 250 m, 8 of 125 m, 2 of 1000 m) and 4 are of 15.6 m. The occluder is the open candidate
+  for them (I).
+- **nld.** 14.57% (302128 px), against 14.55% in `mirror_draw_20`: the culled tiles were off-screen.
 
 **Poses in the mirror.** The mirror takes the bone records at the exits of the two pose writers, keyed by the skeleton
 object SK = `[mu+0xf8]`, which the mirror registers when the unit joins a group:

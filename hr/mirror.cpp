@@ -141,11 +141,37 @@ void Mirror::terrain_scene(uint64_t scene, const std::string& path) {
     t.id = scene, t.path = path;
 }
 
+namespace {
+// (the view update in progress on this thread: its scene and view index, for the centre it takes)
+thread_local uint64_t t_terrain_scene = 0;
+thread_local uint32_t t_terrain_view = 0;
+}  // namespace
+
 void Mirror::terrain_view(uint64_t scene, uint32_t view, float lod_scale) {
+    t_terrain_scene = scene, t_terrain_view = view;
     std::lock_guard<std::mutex> l(lock_);
     const auto it = terrain_.find(scene);
     if (it == terrain_.end()) return;
     it->second.lod_scale[view] = lod_scale, it->second.view_updates++;
+}
+
+void Mirror::terrain_centre_set(uint64_t scene, uint64_t entry, const float centre[3]) {
+    (void)scene;
+    std::lock_guard<std::mutex> l(lock_);
+    terrain_pending_[entry] = {centre[0], centre[1], centre[2]};
+}
+
+void Mirror::terrain_centre_take(uint64_t scene, uint64_t entry) {
+    std::lock_guard<std::mutex> l(lock_);
+    const auto it = terrain_.find(scene);
+    const auto p = terrain_pending_.find(entry);
+    if (it == terrain_.end() || p == terrain_pending_.end() || t_terrain_scene != scene) return;
+    it->second.centre[t_terrain_view] = p->second;
+}
+
+void Mirror::terrain_scene_unload(uint64_t scene) {
+    std::lock_guard<std::mutex> l(lock_);
+    terrain_.erase(scene);
 }
 
 std::vector<MirrorTerrainScene> Mirror::terrain_scenes() const {

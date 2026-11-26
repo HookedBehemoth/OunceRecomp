@@ -131,12 +131,12 @@ struct MirrorCamera {
 };
 
 /// A terrain scene the game loaded (tera_scene_load_tscb 0x80a34fa0) and its views' last LOD scale
-/// (tera_scene_view_update 0x80a3ba20). STOPGAP(terrain-unload-host): a scene's unload is not hooked yet; a scene stays
-/// once loaded
+/// (tera_scene_view_update 0x80a3ba20) and LOD centre (the centre setter f_80b0df00, taken by the view update)
 struct MirrorTerrainScene {
     uint64_t id = 0;            // (the tera scene object)
     std::string path;           // (the load's name argument as the game passed it)
     std::map<uint32_t, float> lod_scale;   // (view index -> the scale argument of its last update)
+    std::map<uint32_t, std::array<float, 3>> centre;   // (view index -> the centre its last update took)
     uint64_t view_updates = 0;
 };
 
@@ -233,6 +233,12 @@ public:
     // update with the LOD scale
     void terrain_scene(uint64_t scene, const std::string& path);
     void terrain_view(uint64_t scene, uint32_t view, float lod_scale);
+    /// The centre setter f_80b0df00 storing a view entry's pending centre (entry: the scene's 0xf8-byte view entry)
+    void terrain_centre_set(uint64_t scene, uint64_t entry, const float centre[3]);
+    /// tera_scene_view_update taking the entry's pending centre (0x80a3bb38..0x80a3bb58), inside the view update of this thread
+    void terrain_centre_take(uint64_t scene, uint64_t entry);
+    /// The scene's unload (f_80a2ee50, from the module's unload f_80a2ea40)
+    void terrain_scene_unload(uint64_t scene);
     std::vector<MirrorTerrainScene> terrain_scenes() const;
 
     // ---- the cross-check at the frame fence: the engine's fields against the calls' state (mirror-from-calls must
@@ -319,6 +325,7 @@ private:
     mutable std::mutex lock_;
     std::map<uint64_t, MirrorCamera> cameras_;
     std::map<uint64_t, MirrorTerrainScene> terrain_;
+    std::map<uint64_t, std::array<float, 3>> terrain_pending_;   // (view entry -> the centre set and not yet taken)
     uint64_t main_view_object_ = 0;
     struct CameraCheck {   // (cumulative: the engine takes the camera every frame)
         uint64_t same = 0, differ = 0, unknown = 0;

@@ -314,13 +314,16 @@ void draw(const Job& job) {
     logf("hr mirror draw at present %lld: %llu posed models drawn with their handed-over pose", (long long)present,
          (unsigned long long)posed_drawn);
     // (the terrain: the tera scenes the game loaded (tera_scene_load_tscb's name: TerrainArc/<scene>), their tiles chosen
-    // for the main camera's eye. STOPGAP(terrain-centre-host): the LOD centre is the camera's eye, as in the zoo; the
-    // game's centre in the tera view is not read. STOPGAP(terrain-offset-host): the placing actor's translate is not
+    // for the LOD centre the scene's view 0 took in its last update (the centre setter f_80b0df00); without one, the
+    // main camera's eye. STOPGAP(terrain-offset-host): the placing actor's translate is not
     // handed over (0: the GameBancParam scenes; an actor-placed scene, as in the Deku Tree, would be off). The bake
     // variants are hr's default (STOPGAP(terrain-bake-category): the child maps' order)
     if (!job.terrain.empty()) {
         std::vector<hr::TerrainScene> ts;
         std::string names, scales;
+        float centre[3];
+        std::memcpy(centre, cam.eye, sizeof centre);
+        const char* centre_from = "the camera's eye (no centre taken)";
         for (const hr::MirrorTerrainScene& m : job.terrain) {
             std::string s = m.path;
             if (const size_t k = s.rfind('/'); k != std::string::npos) s = s.substr(k + 1);
@@ -331,19 +334,26 @@ void draw(const Job& job) {
             ts.push_back(t);
             names += " " + s;
             for (const auto& [v, f] : m.lod_scale) scales += " " + s + "/" + std::to_string(v) + "=" + std::to_string(f);
+            if (const auto c = m.centre.find(0); c != m.centre.end() && ts.size() == 1)
+                std::memcpy(centre, c->second.data(), sizeof centre), centre_from = "the centre view 0 took";
         }
         hr::TerrainOptions to;
-        std::memcpy(to.eye, cam.eye, sizeof to.eye);
+        std::memcpy(to.eye, centre, sizeof to.eye);
+        logf("hr mirror draw at present %lld: terrain LOD centre %.6g %.6g %.6g from %s (camera eye %.6g %.6g %.6g)", (long long)present,
+             centre[0], centre[1], centre[2], centre_from, cam.eye[0], cam.eye[1], cam.eye[2]);
         to.depth_passes = true;
+        // (the main view's visibility test with the handed-over camera's frustum)
+        to.frustum_test = true;
+        to.frustum = hr::terrain_frustum(cam.view, cam.fovy, cam.aspect, cam.near_, cam.far_, cam.offset);
         hr::TerrainStats st;
         std::string terr_error;
         if (!hr::load_terrain(*g->dev, g->renderer.pool(), g->renderer.programs(), *g->assets, ts, to, g->terrain, st, terr_error))
             logf("hr mirror draw at present %lld: terrain:%s not loaded: %s", (long long)present, names.c_str(), terr_error.c_str());
         else {
             for (const std::string& n : st.notes) logf("hr mirror draw: terrain: %s", n.c_str());
-            logf("hr mirror draw at present %lld: terrain:%s: %u scenes, %u tiles (%u LOD 0, %u on the 16 grid), %u tile textures; "
+            logf("hr mirror draw at present %lld: terrain:%s: %u scenes, %u tiles (%u LOD 0, %u on the 16 grid; %u outside the frustum), %u tile textures; "
                  "LOD scales:%s",
-                 (long long)present, names.c_str(), st.scenes, st.tiles, st.lod0, st.grid16, st.textures, scales.empty() ? " none" : scales.c_str());
+                 (long long)present, names.c_str(), st.scenes, st.tiles, st.lod0, st.grid16, st.culled, st.textures, scales.empty() ? " none" : scales.c_str());
             hr::Instance in;
             in.model = &g->terrain;
             in.static_cascade_skip = true;   // (as the zoo without --bakeable-cascades: the terrain is not in the game's cascades)
