@@ -41,6 +41,15 @@ struct Draw {
     uint64_t index_off = 0;
     uint32_t index_count = 0, first_vertex = 0;
     VkIndexType index_type = VK_INDEX_TYPE_UINT16;
+    /// The shape's LOD meshes (the bfres FSHP's, LOD 0 first), the instance LOD choice picks one per instance and view
+    /// (renderer.cpp, "the instance LOD"); empty: the draw has its own mesh only (a meshlet shape, the env cube's, a mesh
+    /// that is not u16 / u32 triangles inside the file)
+    struct Lod {
+        uint64_t index_off = 0;
+        uint32_t index_count = 0, first_vertex = 0;
+        VkIndexType index_type = VK_INDEX_TYPE_UINT16;
+    };
+    std::vector<Lod> lods;
     std::vector<uint8_t> material;          // (the material block's bytes, gsys_material)
     std::vector<int32_t> sampler_image;     // (per sampler of the shading model: the image id, -1 unused)
     std::vector<int32_t> sampler_id;        // (and its sampler's id in the pools, from the material's record)
@@ -177,6 +186,10 @@ public:
     /// builds it from the shapes' (see model_sphere in model.cpp). The instances' world spheres come from it
     /// (instance_world_sphere)
     float sphere[4] = {0, 0, 0, -1};
+    /// The model's LOD count, b[model+0x17] (n of the instance LOD choice): the drawn shapes' LOD mesh count (C for the
+    /// three tree models and Land_Kokiri_OuterTree_A_01: the LOD walk's 3 and 9 are their shapes' counts). 0: the
+    /// shapes' counts differ or a shape has no LOD meshes (Draw::lods), and the model draws LOD 0
+    uint32_t lod_count = 0;
     /// A shape's record [[model+0x100] + shape x 0x70 + 0x38] (x, y, z, r), which the per-cascade CPU cull tests
     /// (shadows.md "Recipe: the per-cascade CPU cull" step 2): shape_sphere_world_update 0x800a8400's sphere through the model's
     /// matrix buffer. place null: the buffer is the template's (an instanced model, or no placement), so the record is in

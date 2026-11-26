@@ -65,6 +65,27 @@ struct DrawContext {
 /// 0.502, 1) Gray2D; WaterVolume the RGBA32F WaterVolumeDataDummy (50000, 50000, 0, 0); the primitive textures gfx_system_init 0x831ddcc0 makes)
 enum class Neutral : uint8_t { White, Black, FlatNormal, Depth1, BlackOpaque, Gray, WaterVolume, Count };
 
+/// The instance LOD choice's inputs that are not ours (docs/graphics/foliage.md "Recipe: the spruce trees' crowns",
+/// f_836b82e0 with the owner the scene: its distance rule). STOPGAP(lod-table): a sample's captured words; the run-time
+/// writer of the per-view LOD table T, the owner object's identity and the unit's LOD parameter object Q are not read
+/// (docs/graphics/zoo-inputs.md)
+struct ModelLod {
+    /// The owner's words S (handed over by the game): S+0xe20 (bit 22: the screen-size rule), S+0xe30 (bit 3: the start
+    /// LOD), S+0xe36 (bits 4..7 by kind: LOD n), S+0xd84, +0xd88, +0xd8c, +0xd90; and ModelLodParam MaxLevelDistScale (its +0x50)
+    uint32_t e20 = 0, e30 = 0, e36 = 0;
+    float d84 = 0, d88 = 0, d8c = 0, d90 = 1, max_level_dist_scale = 1;
+    /// Per model (by its file's model name): T+0, T+8 of view 0's table, and Q+0x38, +0x3c, +0x40, +0x44, +0x48, the
+    /// signed byte Q+0x84, the kind Q+0x87, Q+0x88 bit 22 and Q+0x8b bit 0
+    struct Row {
+        float t0 = 0, t8 = 0;
+        int32_t q38 = 0, q3c = 0;
+        float q40 = 1, q44 = 1, q48 = -1;
+        int32_t q84 = -1, kind = 0;
+        bool q88_bit22 = false, q8b_bit0 = false;
+    };
+    std::map<std::string, Row> rows;
+};
+
 class SceneInputs {
 public:
     virtual ~SceneInputs() = default;
@@ -94,6 +115,8 @@ public:
     };
     /// false: none (the renderer then culls no instance per view)
     virtual bool main_view(ViewRecord& out) const { return false; }
+    /// The instance LOD choice's captured inputs (ModelLod); null: none, every instance draws LOD 0
+    virtual const ModelLod* model_lod() const { return nullptr; }
     /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
     /// the mask (gsys_shadow_prepass); null: no shadow passes, the mask the neutral white
     virtual const SunShadow* sun_shadow() { return nullptr; }
@@ -225,6 +248,9 @@ public:
     /// The main view's camera record (SceneInputs::main_view): a sample's, as the game's camera held it; unset: none
     bool have_view_record = false;
     ViewRecord view_record;
+    /// A sample's instance LOD inputs (SceneInputs::model_lod); unset: none
+    bool have_model_lod = false;
+    ModelLod lod;
     /// The palette's values (palette_scene) in place of the defaults
     void apply(const PaletteScene& p);
     /// Substitution tests against a capture (the zoo's --captured-systex / --captured-shape / --captured-material): the
@@ -325,6 +351,7 @@ public:
         if (have_view_record) out = view_record;
         return have_view_record;
     }
+    const ModelLod* model_lod() const override { return have_model_lod ? &lod : nullptr; }
     const SunShadow* sun_shadow() override { return shadows ? &shadow : nullptr; }
     const StaticShadow* static_shadow() override { return shadows && static_on ? &statics : nullptr; }
 

@@ -149,6 +149,22 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             else if (k == "g2ac" && !num.empty()) w.g2ac = num[0];
             continue;
         }
+        if (table == "model_lod") {
+            hr::ModelLod& L = S.model_lod;
+            S.have_model_lod = true;
+            if (k == "scene" && num.size() == 8) {
+                L.e20 = (uint32_t)num[0], L.e30 = (uint32_t)num[1], L.e36 = (uint32_t)num[2];
+                L.d84 = num[3], L.d88 = num[4], L.d8c = num[5], L.d90 = num[6], L.max_level_dist_scale = num[7];
+            } else if (k != "scene" && num.size() == 11) {
+                hr::ModelLod::Row& r = L.rows[k];
+                r.t0 = num[0], r.t8 = num[1], r.q38 = (int32_t)num[2], r.q3c = (int32_t)num[3];
+                r.q40 = num[4], r.q44 = num[5], r.q48 = num[6], r.q84 = (int32_t)num[7], r.kind = (int32_t)num[8];
+                r.q88_bit22 = num[9] != 0, r.q8b_bit0 = num[10] != 0;
+            } else {
+                return error = path + ": [model_lod] " + k + ": wrong number of values", false;
+            }
+            continue;
+        }
         if (table == "projection") {
             if (k == "item0_bias_w" && num.size() == 2) S.have_proj_a = true, std::copy(num.begin(), num.end(), S.proj_a_bias_w);
             else if (k == "weight0" && !num.empty()) S.proj_a_weight = num[0];

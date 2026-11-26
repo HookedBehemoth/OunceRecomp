@@ -595,15 +595,8 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             continue;
         }
         const Mesh& mesh0 = sh.encoded ? decoded[si].mesh : sh.meshes[0];
-        const Mesh* use_mesh = &mesh0;   // (the LOD build draws: LOD 0, the env cube's its own (below))
+        const Mesh* use_mesh = &mesh0;   // (the mesh a build draws: LOD 0 (the others in Draw::lods), the env cube's its own (below))
         if (mesh0.primitive != 3 || mesh0.index_format > 2 || mesh0.index_format == 0) { skip("not u16/u32 triangles"); continue; }
-        // (ZOO_LAST_LOD=<model>,... (diagnosis, a locating test): those models' shapes draw their last LOD mesh)
-        if (const char* v = std::getenv("ZOO_LAST_LOD"); v && !sh.encoded && sh.meshes.size() > 1) {
-            const std::string list = std::string(",") + v + ",";
-            const Mesh& last = sh.meshes.back();
-            if (list.find("," + name + ",") != std::string::npos && last.primitive == 3 && last.index_format >= 1 && last.index_format <= 2)
-                use_mesh = &last;
-        }
         t0 = clk::now();
         const Bfsha* arc = assets.archive(mat.assign->archive, error);
         st.archive_ms += ms_since(t0);
@@ -666,37 +659,35 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             if (!bad_format.empty()) return fail(bad_format);
             // (the geometry inside the file: the device has no robust buffer access, so an index or a vertex fetch past the
             // model buffer is an unchecked read that can fault the GPU; the box and _u0 loops below read vertex_count vertices)
-            {
+            // (a mesh's geometry: empty when inside the file, else why not)
+            const auto out_of_range = [&](const Mesh& mesh) -> std::string {
                 const std::vector<uint8_t>& file = bytes_;
                 const uint32_t isz = mesh.index_format == 1 ? 2 : 4;
-                std::string bad;
-                if (mesh.index_off > file.size() || (uint64_t)mesh.index_count * isz > file.size() - mesh.index_off) {
-                    bad = "indices past the file";
-                } else {
-                    uint32_t top = 0;
-                    const uint8_t* ix = file.data() + mesh.index_off;
-                    if (isz == 2)
-                        for (uint32_t k = 0; k < mesh.index_count; k++) {
-                            uint16_t i;
-                            std::memcpy(&i, ix + 2 * (uint64_t)k, 2);
-                            top = std::max<uint32_t>(top, i);
-                        }
-                    else
-                        for (uint32_t k = 0; k < mesh.index_count; k++) {
-                            uint32_t i;
-                            std::memcpy(&i, ix + 4 * (uint64_t)k, 4);
-                            top = std::max(top, i);
-                        }
-                    const uint64_t verts = std::max<uint64_t>(mesh.index_count ? (uint64_t)top + mesh.first_vertex + 1 : 0, vb.vertex_count);
-                    for (const VertexFetch& f : d.fetch) {
-                        if (!f.present || !verts) continue;
-                        const uint32_t width = f.code >> 4 & 3, n = (f.code >> 6) + 1;
-                        const uint64_t end = f.data_off + (verts - 1) * f.stride + f.offset + (width == 3 ? 4 : (1u << width) * n);
-                        if (end > file.size()) bad = "vertices past the file";
+                if (mesh.index_off > file.size() || (uint64_t)mesh.index_count * isz > file.size() - mesh.index_off) return "indices past the file";
+                uint32_t top = 0;
+                const uint8_t* ix = file.data() + mesh.index_off;
+                if (isz == 2)
+                    for (uint32_t k = 0; k < mesh.index_count; k++) {
+                        uint16_t i;
+                        std::memcpy(&i, ix + 2 * (uint64_t)k, 2);
+                        top = std::max<uint32_t>(top, i);
                     }
+                else
+                    for (uint32_t k = 0; k < mesh.index_count; k++) {
+                        uint32_t i;
+                        std::memcpy(&i, ix + 4 * (uint64_t)k, 4);
+                        top = std::max(top, i);
+                    }
+                const uint64_t verts = std::max<uint64_t>(mesh.index_count ? (uint64_t)top + mesh.first_vertex + 1 : 0, vb.vertex_count);
+                for (const VertexFetch& f : d.fetch) {
+                    if (!f.present || !verts) continue;
+                    const uint32_t width = f.code >> 4 & 3, n = (f.code >> 6) + 1;
+                    const uint64_t end = f.data_off + (verts - 1) * f.stride + f.offset + (width == 3 ? 4 : (1u << width) * n);
+                    if (end > file.size()) return "vertices past the file";
                 }
-                if (!bad.empty()) return fail("geometry out of range: " + bad);
-            }
+                return {};
+            };
+            if (const std::string bad = out_of_range(mesh); !bad.empty()) return fail("geometry out of range: " + bad);
             // (a shape with no skin weights is placed by its bone's world matrix (I); a skinned one by the
             // palette, which the vertex stage reads)
             const M34 shape_world = !sh.skin_count && sh.bone < bone_world.size() ? bone_world[sh.bone] : kIdentity;
@@ -727,6 +718,17 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 }
             d.index_off = mesh.index_off, d.index_count = mesh.index_count, d.first_vertex = mesh.first_vertex;
             d.index_type = mesh.index_format == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
+            // (the shape's LOD meshes for the instance LOD choice: all of them, or none when one is not u16 / u32 triangles
+            // inside the file)
+            if (!sh.encoded && use_mesh == &mesh0) {
+                for (const Mesh& lm : sh.meshes) {
+                    if (lm.primitive != 3 || lm.index_format < 1 || lm.index_format > 2 || !out_of_range(lm).empty()) {
+                        d.lods.clear();
+                        break;
+                    }
+                    d.lods.push_back({lm.index_off, lm.index_count, lm.first_vertex, lm.index_format == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32});
+                }
+            }
 
             // (the material block, by the shading model's reflection)
             if (const int bi = d.model->block_index("gsys_material"); bi >= 0) d.material = material_block(d.model->blocks[bi], mat);
@@ -943,6 +945,10 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         draws.push_back(std::move(d));
         st.draws++;
     }
+    // (the LOD count: the drawn shapes' common LOD mesh count; 0 when they differ or one has no Draw::lods)
+    lod_count = draws.empty() ? 0 : (uint32_t)draws[0].lods.size();
+    for (const Draw& d : draws)
+        if (d.lods.size() != lod_count) lod_count = 0;
     return true;
 }
 

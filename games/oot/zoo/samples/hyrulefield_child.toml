@@ -1,5 +1,6 @@
 # A zoo sample: the game's view of HyruleField_Child, for the zoo to render and compare.
-# Made by tools/dump/sample_from_run.py from work/oot/runs/verify_hf_batch15 (game-derived files stay there).
+# Made by tools/dump/sample_from_run.py from work/oot/runs/verify_hf_batch15 (game-derived files stay there), with
+# --lod-run verify_hf_batch19 for [model_lod].
 # Capture: make_chisel_overlay.py work/overlay/sample_hyrulefield_child --route newgame --banc HyruleField_Child --start HyruleField_FrontOfMarket --hour 12:00
 #          ounce run oot --headless --exclusive --seconds 40 --name verify_hf_batch15 --set fs.overlay=$PWD/work/overlay/sample_hyrulefield_child
 #          --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500 --set input.fixed_step=60 --set debug.seed=0x5eed --set debug.texdumpprog=27e4d19777b634e0
@@ -60,6 +61,12 @@ wind_direction = [-0.78951495885849, 0.0, -0.613731324672699]   # 0x264: scene+0
 eb4 = 12.0   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))
 wind_clock = 31.51390266418457   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
 g2ac = 0.0   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))
+
+[model_lod]   # the instance LOD choice (foliage.md, the spruce crowns): the walk's verify_hf_batch19 (6 digits)
+scene = [4556806.0, 0.0, 0.0, 0.0, 0.0, -0.0, 1.0, 1.0]   # the owner S: e20, e30, e36, d84, d88, d8c, d90; ModelLodParam MaxLevelDistScale (not walked: 1)
+Land_HrlField_Tree_A_01 = [31.4285, 0.0328639, 0.0, 0.0, 1.0, 0.7, -1.0, -1.0, 3.0, 0.0, 1.0]   # T+0, T+8; Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0
+Land_Kokiri_OuterTree_A_01 = [29.0497, 0.035651, 0.0, 0.0, 1.0, 1.0, 0.302264, -1.0, 0.0, 0.0, 0.0]   # T+0, T+8; Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0
+Land_LakeHrl_Tree_B_02 = [30.7595, 0.0336028, 0.0, 0.0, 1.0, 1.0, -1.0, -1.0, 3.0, 0.0, 1.0]   # T+0, T+8; Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0
 
 [volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
 clock = 17.49990463256836   # +0x188: fog+0xc88, the sum of the frame times

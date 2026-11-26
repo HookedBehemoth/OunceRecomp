@@ -1993,6 +1993,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         float dist;
         uint32_t inst;   // (kNoInstance: a foliage draw (fol its kind's index): the carrier's own world and palette)
         int fol = -1;
+        int lod = -1;   // (the instance LOD of the main view and its cascades: an index into Draw::lods; -1: the draw's own mesh)
     };
     constexpr uint32_t kNoInstance = ~0u;
     std::vector<Item> items, water, xlu;
@@ -2070,6 +2071,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // near at 0x8363c6f0..0x8363c704, the planes at 0x8363c708..0x8363c768. No far test (the code has none here). Step 1 (the
     // instance set's box) and step 7 (the occluder) are not done: an instance either would cull is drawn)
     std::vector<uint8_t> view_culled(instances.size(), 0);
+    std::vector<float> view_z(instances.size(), std::numeric_limits<float>::quiet_NaN());   // (rec+0x10; NaN: no record)
     if (SceneInputs::ViewRecord vr; scene.main_view(vr)) {
         float planes[4][4];
         view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, planes);
@@ -2087,6 +2089,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const float* sp = in.sphere;
             // (v.z, 0x8363c65c..0x8363c678; the near test: culled when near > r - v.z)
             const float vz = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
+            view_z[i] = vz;
             if (vr.near > sp[3] - vz) {
                 view_culled[i] = 1, st.view_near++;
                 continue;
@@ -2100,12 +2103,74 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (!(m < sp[3])) view_culled[i] = 1, st.view_side++;
         }
     }
+    // (the instance LOD, step 9 of the per-view instance cull: f_836b82e0(rec, P) for each instance with a record, the
+    // main view's, which its cascades draw too (I: one rec+0x14 per instance and view). docs/graphics/foliage.md "Recipe:
+    // the spruce trees' crowns": the owner [model+0x88] taken as the scene, so the inline rule (0x836b841c..0x836b8c24);
+    // its inputs that are not ours from SceneInputs::model_lod (STOPGAP(lod-table)), a model without a row draws LOD 0.
+    // Also STOPGAP(lod-table): the minimum LOD P+0x28 and P+0x24 taken as 0, the unit's resources ready, and an instance
+    // the main view culls taken as keeping mask bit 5 (its cascade 0 bit: (R+0x2c & 0xf) << 5 is not read). n = P+0x2c =
+    // the model's LOD count (cull flag bit 5 is set for the pre-actor models' 0xbe). The screen-size rule (kind != 3 with
+    // S+0xe20 bit 22 and Q+0x48 >= 0) is not ported: such a model draws LOD 0. LOD n (S+0xe36) draws the last mesh)
+    std::vector<int> inst_lod(instances.size(), -1);
+    if (const ModelLod* L = scene.model_lod())
+        for (uint32_t i = 0; i < instances.size(); i++) {
+            const Instance& in = instances[i];
+            if (!in.model || !in.model->lod_count || std::isnan(view_z[i])) continue;
+            const auto row = L->rows.find(in.model->name);
+            if (row == L->rows.end()) continue;
+            const ModelLod::Row& Q = row->second;
+            const int n = (int)in.model->lod_count;
+            const int minimum = 0;
+            const float z = view_z[i];
+            int m = minimum;   // (the start LOD, P+0x28)
+            int lod = m;
+            const bool ruled = [&] {
+                if (n == 1 || (L->e30 >> 3 & 1)) return false;   // (step 4.1: m)
+                // (step 4.2: (rec+8 & 0x21) == 0 gives n - 1; a drawn instance has bit 0, a culled one bit 5 (STOPGAP above))
+                // (step 4.3: the kind's S+0xe36 bit, 0x836b8a5c: LOD n)
+                static const int kKindBit[4] = {5, 6, 7, 4};
+                if (Q.kind >= 0 && Q.kind < 4 && (L->e36 >> kKindBit[Q.kind] & 1)) return lod = n, true;
+                // (step 4.4: Q+0x3c == 1 and m <= Q+0x38 raise m; Q+0x84 != -1: min(Q+0x84, n - 1))
+                if (Q.q3c == 1 && m <= Q.q38) m = Q.q38;
+                if (Q.q84 != -1) return lod = std::min(Q.q84, n - 1), true;
+                // (step 4.5: the screen-size rule, not ported)
+                if (Q.kind != 3 && (L->e20 >> 22 & 1) && Q.q48 >= 0) return false;
+                // (step 4.6: the distance rule, 0x836b8734..0x836b8890, with the code's fused multiply-adds)
+                const float D = Q.t0, E = Q.t8;
+                const float g = std::fma(D, 0.02f, -1.0f);   // (0.02f: g_83e610ec)
+                const float s2 = std::fma(Q.q40, L->d90, -1.0f);
+                const float c = g < 0 ? 1.0f : 1.0f - (g > 1.0f ? 1.0f : g);
+                const float v = std::fma(std::fma(c, s2, 1.0f), D, z);
+                float Lm = L->d8c;
+                if (Q.q8b_bit0 && L->d88 != 0) return false;   // (the FovyScale branch 0x836b890c: ModelLodParam's F and O not read)
+                if (v > Lm) return lod = m, true;
+                const int np = std::min(n, 5) - (Q.q88_bit22 ? 1 : 0);
+                const float W0 = Q.q44 * L->max_level_dist_scale;
+                const float W = np > 3 ? W0 * 3.0f : W0;
+                const float x = E * (Lm - v);
+                const float xs = x * (float)(np - 2);
+                const int t = (int)std::trunc((double)xs / (double)W + 1.0);
+                int r = W < x ? np - 1 : t;
+                r = std::max(r, m);
+                if (n >= 6) {   // (0x836b8b70: LOD 1..4 to n'' - 5, n'' - 3, n'' - 2, n'' - 1)
+                    const int nn = n - (Q.q88_bit22 ? 1 : 0);
+                    r = r == 1 ? nn - 5 : r == 2 ? nn - 3 : r == 3 ? nn - 2 : r == 4 ? nn - 1 : r;
+                }
+                return lod = r, true;
+            }();
+            if (!ruled) continue;
+            inst_lod[i] = std::min(std::max(lod, minimum), n - 1);   // (step 5: raised to the minimum; LOD n: the last mesh)
+            st.lod_ruled++;
+            if (inst_lod[i] > 0) st.lod_above0++;
+        }
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
     st.water = (uint32_t)water.size();
     const size_t first_late = items.size();   // (the copy goes before this item: the first water or translucent draw)
     items.insert(items.end(), water.begin(), water.end());
     items.insert(items.end(), xlu.begin(), xlu.end());
+    for (Item& it : items)
+        if (it.inst != kNoInstance && it.inst < inst_lod.size()) it.lod = inst_lod[it.inst];
     // (the sun's shadow passes before the colour pass: when the scene gives a shadow and the mask program
     // is loaded)
     const SunShadow* sun = scene.sun_shadow();
@@ -2464,7 +2529,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &d.blend);
             dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &d.blend_eq);
             pool_.push(cb, push, kPushBytes);
-            vkCmdBindIndexBuffer(cb, m->data.buffer, d.index_off, d.index_type);
+            // (the instance LOD's mesh (Item::lod), else the draw's own)
+            const Draw::Lod own{d.index_off, d.index_count, d.first_vertex, d.index_type};
+            const Draw::Lod& mesh = it.lod >= 0 && it.lod < (int)d.lods.size() ? d.lods[it.lod] : own;
+            vkCmdBindIndexBuffer(cb, m->data.buffer, mesh.index_off, mesh.index_type);
             if (d.strip) {   // (Draw::strip: the terrain's u16 strips joined by 0xffff restarts)
                 vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
                 vkCmdSetPrimitiveRestartEnable(cb, VK_TRUE);
@@ -2476,7 +2544,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdSetScissorWithCount(cb, 1, &px);
                 vkCmdBeginQuery(cb, g_probe.pool, g_probe.used, 0);
             }
-            vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, d.base_instance);
+            vkCmdDrawIndexed(cb, mesh.index_count, 1, 0, (int32_t)mesh.first_vertex, d.base_instance);
             if (probe) {
                 vkCmdEndQuery(cb, g_probe.pool, g_probe.used);
                 const VkRect2D full{{0, 0}, {g_probe.pass_w, g_probe.pass_h}};

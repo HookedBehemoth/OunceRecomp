@@ -1251,6 +1251,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     if (fs.view_tested)
         std::printf("scene %s: the main view's per-instance cull: %u instances tested, %u culled by the draw or view bit, %u by near, %u by the side planes\n",
                     name.c_str(), fs.view_tested, fs.view_flag, fs.view_near, fs.view_side);
+    if (fs.lod_ruled)
+        std::printf("scene %s: the instance LOD: %u instances given a LOD, %u of them above LOD 0\n", name.c_str(), fs.lod_ruled, fs.lod_above0);
     return verdict == "ok" || verdict == "RECORDED" ? 0 : 1;
 }
 
@@ -1941,6 +1943,7 @@ int main(int argc, char** argv) {
             scene.sample_shadow_focus = S.shadow_focus;
             if (S.have_clocks) std::copy(S.clocks, S.clocks + 4, scene.clocks);
             scene.player_wind = S.player_wind;
+            scene.have_model_lod = S.have_model_lod, scene.lod = S.model_lod;
             if (S.have_look_at) std::copy(S.look_at, S.look_at + 3, scene.player_wind.player_position);
             // (checks against the capture: the computed sun and EV are what the zoo renders with)
             if (S.have_sun) {

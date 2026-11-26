@@ -38,6 +38,7 @@ struct FrameStats {
     // (the main view's per-instance cull: the instances tested (Instance::view_cull), and those left out by step 2 (the draw
     // bit, the view bit), by the near test and by the side planes)
     uint32_t view_tested = 0, view_flag = 0, view_near = 0, view_side = 0;
+    uint32_t lod_ruled = 0, lod_above0 = 0;   // (instances the LOD choice gave a LOD; of them above LOD 0)
 };
 
 /// The tonemap's parameters: the colour matrix rows, the bloom exponent, the

@@ -281,11 +281,54 @@ def timed_inputs(log, present):
     return seed, rows
 
 
+def model_lod(run):
+    """The lodwalk lines (games/oot/patches/diag_trace.c walk_lod) of a run's log: the owner's words and, per model,
+    T+0, T+8 and its Q words, as the zoo's [model_lod] takes them; None without them"""
+    log = f'{run}/log.txt'
+    if not os.path.exists(log):
+        return None
+    rows, scene, name, exact_scene = {}, None, None, None
+    num = lambda t: float(t)
+    for line in open(log, errors='replace'):
+        if 'lodwalk' not in line:
+            continue
+        if m := re.search(r'lodwalk: model \S+ (\S+) node', line):
+            name = m.group(1)
+        elif (m := re.search(r'lodwalk T = \[m\+0x40\] at \S+: (\S+) (\S+) (\S+)', line)) and name:
+            rows.setdefault(name, {})['t'] = [num(m.group(1)), num(m.group(3))]
+        elif (m := re.search(r'lodwalk:   bits T\+0 (\w+) T\+8 (\w+) S\+0xd84 (\w+) (\w+) (\w+) (\w+) Q\+0x40 (\w+) (\w+) (\w+)', line)) and name:
+            f = [struct.unpack('<f', struct.pack('<I', int(x, 16)))[0] for x in m.groups()]
+            rows.setdefault(name, {})['bits'] = f   # (exact: replace the 6-digit values below)
+            exact_scene = f[2:6]
+        elif m := re.search(r'owner as S: w\+0xe20 (\S+) w\+0xe30 (\S+) b\+0xe36 (\S+) f\+0xd84 (\S+) \+0xd88 (\S+) \+0xd8c (\S+) \+0xd90 (\S+)', line):
+            g = m.groups()
+            scene = [int(g[0], 0), int(g[1], 0), int(g[2], 0)] + [num(x) for x in g[3:]] + [1.0]
+        elif (m := re.search(r'\+0x38 (\S+) \+0x3c (\S+) \+0x40 (\S+) \+0x44 (\S+) \+0x48 (\S+); \+0x84 (\S+) \+0x88 (\S+) '
+                             r'\+0x87 (\S+) \+0x8b (\S+)', line)) and name:
+            g = m.groups()
+            b84 = int(g[5], 0) & 0xff
+            rows.setdefault(name, {})['q'] = [int(g[0], 0), int(g[1], 0), num(g[2]), num(g[3]), num(g[4]),
+                                              b84 - 256 if b84 >= 128 else b84, int(g[7], 0), int(g[6], 0) >> 22 & 1,
+                                              int(g[8], 0) & 1]
+    for v in rows.values():
+        if 'bits' in v and 't' in v and 'q' in v:
+            f = v['bits']
+            v['t'] = [f[0], f[1]]
+            v['q'][2:5] = f[6:9]
+    if scene and exact_scene:
+        scene[3:7] = exact_scene
+    raw = rows
+    rows = {k: v['t'] + v['q'] for k, v in rows.items() if 't' in v and 'q' in v}
+    exact = all('bits' in v for v in raw.values() if 't' in v and 'q' in v)
+    return {'run': run, 'scene': scene, 'rows': rows, 'exact': exact} if rows and scene else None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('run')
     ap.add_argument('--out', help='the description (default: print it)')
     ap.add_argument('--romfs', help="the romfs folder (default: the config's oot dump + /romfs)")
+    ap.add_argument('--lod-run', help='the run whose debug.modelwalk lodwalk lines give [model_lod] (default: the run)')
     a = ap.parse_args()
     run = a.run if os.path.isdir(a.run) else os.path.join(ROOT, 'work', 'oot', 'runs', a.run)
     run = os.path.abspath(run)
@@ -456,6 +499,14 @@ def main():
               'eb4 = %s   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))' % fmt(fl(env, 0x2a0, 1)[0]),
               'wind_clock = %s   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)' % fmt(fl(env, 0x2a8, 1)[0]),
               'g2ac = %s   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))' % fmt(fl(env, 0x2ac, 1)[0])]
+    lod_run = a.lod_run if not a.lod_run or os.path.isdir(a.lod_run) else os.path.join(ROOT, 'work', 'oot', 'runs', a.lod_run)
+    lod = model_lod(os.path.abspath(lod_run) if lod_run else run)
+    if lod:   # (hr::ModelLod, STOPGAP(lod-table): the instance LOD choice's inputs that are not ours, as the walk logged them)
+        L += ['', '[model_lod]   # the instance LOD choice (foliage.md, the spruce crowns): the walk\'s %s (%s)' % (os.path.basename(lod['run']), 'exact bits' if lod['exact'] else '6 digits'),
+              'scene = %s   # the owner S: e20, e30, e36, d84, d88, d8c, d90; ModelLodParam MaxLevelDistScale (not walked: 1)'
+              % fmt(lod['scene'])]
+        L += ['%s = %s   # T+0, T+8; Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0' % (k, fmt(v))
+              for k, v in sorted(lod['rows'].items())]
     scx = scene_context(run)
     if scx is not None:   # (the volume fog's run-time state, STOPGAP(fog-state): volume_fog_update 0x80491580 writes these words)
         u = lambda o: struct.unpack_from('<I', scx, o)[0]

@@ -216,8 +216,9 @@ and trunk shapes' LOD 2 meshes are stubs:
 - **The game** draws every one of these trees at LOD 2 in `verify_hf_batch15` (C: the index counts in the drawlog are
   3, 6, 12, 87 and 108; the cull walk's rec+0x14 is 2 for all 20 `Land_HrlField_Tree_A_01` instances at view depth
   265..324, and the 9 `Obj_Tree_A_01` at 92..236 draw 12 / 12 / 12 / 108).
-- **The zoo** draws LOD 0 of every shape (`hr/model.cpp`: `use_mesh = &mesh0`). So it draws the full leaf, branch
-  and trunk meshes and the billboard's stub. The leaf material then fades the leaves out by distance (its prepass
+- **The zoo** runs the distance rule below for models with captured words (`STOPGAP(lod-table)`,
+  [zoo-inputs.md](zoo-inputs.md)), and draws LOD 0 of every other model. At LOD 0 it draws the full leaf, branch and
+  trunk meshes and the billboard's stub; the leaf material then fades the leaves out by distance (its prepass
   discards beyond the material's fade distances 55 / 32 and 65 / 34), which leaves trunks without crowns.
 
 **The rule to implement** is the instance LOD choice, `f_836b82e0`(rec, P), called from step 9 of the per-view
@@ -258,23 +259,42 @@ else 1). C for these.
 5. The result is raised to the minimum LOD and stored in rec+0x14. When it is ≥ b`[T+0x4c]`, the mask bits 5..8 (the
    cascades) are cleared (0x836b8378). The cascades use this same LOD (I: one rec+0x14 per instance and view).
 
+**The distance rule's operations** (C, 0x836b876c..0x836b8874): g = fma(D, 0.02f, −1) (0.02f is `g_83e610ec`);
+c = 1 when g < 0, else 1 − (1 when g > 1, else g); v = fma(fma(c, fma(Q+0x40, S+0xd90, −1), 1), D, z); L − v and
+E·(L − v) in single precision; x·(n' − 2) in single, converted to double, divided by double(W), plus 1.0, truncated
+(`fcvtzs`); LOD = n' − 1 only when W < x (an unordered compare takes the truncated value). The step 4.6 remap for
+n ≥ 6 is at 0x836b8b70..0x836b8c24. Step 5 is 0x836b8368: max(LOD, P+0x28) into rec+0x14 as a byte.
+
 **The table T** (0x100 bytes per view at `[model+0x40]`): `f_80516f10` (from `model_unit_init`) writes T+0 = 0.25,
 T+4 = 0.0625, T+8 = 16/3, T+0xc = 0.25, T+0x10 = 0.125, T+0x14 = 0.0625 and b T+0x4c = 16 (0x80516fcc..0x80517078).
-No other writer is known (I). **n** is the shapes' LOD mesh count (3 for the trees, 9 for
-`Land_Kokiri_OuterTree_A_01`, C from the bfres).
+**T is rewritten at run time** (`verify_hf_batch19`, `debug.modelwalk` `lodwalk` lines, view 0 at present 1500):
+
+| Model | n | T+0 | T+4 | T+8 | T+0xc | T+0x10 | T+0x14 | b T+0x4c |
+|---|---|---|---|---|---|---|---|---|
+| `Land_HrlField_Tree_A_01` | 3 | 31.4285 | 1 | 0.0328639 | 0.25 | 0.125 | 0 | 16 |
+| `Land_LakeHrl_Tree_B_02` | 3 | 30.7595 | 1 | 0.0336028 | 0.25 | 0.125 | 0 | 16 |
+| `Land_Kokiri_OuterTree_A_01` | 9 | 29.0497 | 1 | 0.035651 | 0.25 | 0.125 | 0.0625 | 16 |
+
+(6 significant digits: the walk prints `%g`.) The run-time writer of T+0 / T+4 / T+8 is not known. **n** is the
+shapes' LOD mesh count (3 for the trees, 9 for `Land_Kokiri_OuterTree_A_01`, C from the bfres; every shape of each
+model has the same count).
+
+**The walked words.** For all three models, the owner `[model+0x88]` is one object with vtable `0x84babc00`, and the
+job node's h+0xe is 0. The owner read as S: w+0xe20 = 0x458806 (bit 22 set), w+0xe30 = 0, b+0xe36 = 0,
+f+0xd84..+0xd90 = 0, 0, −0, 1. Q: +0x38 = +0x3c = 0, +0x40 = 1, b+0x84 = 0xff (−1) for all three; +0x44 = 0.7 /
+1 / 1; +0x48 = −1 / −1 / 0.302264; +0x87 (the kind) = 3 / 3 / 0; +0x88 = 0x1200801 / 0x1300801 / 0x380801 (bit 22
+clear); +0x8b bit 0 = 1 / 1 / 0. `Obj_Tree_A_01` is in no render job list or population chain at that present.
 
 **The trees.** All three tree models carry bfres user data `disable_deviation` 1 (Q+0x87 = 3) and
-`lod_ignore_fovy_scale_timeline` 1 (C), so they take the distance rule. With the HF scene words (S+0xd84..+0xd90 =
-0, 0, −0, 1; `docs/graphics/open-work.md`), F = 0 (so L = −0), MaxLevelDistScale 1 and Q+0x44 = the placement's
-`GameModelController_LodMaxLevelDistScale` (0.7 for the HF spruces): x = 16/3·(d − 0.25·Q+0x40) at view depth d,
-LOD 2 when x > 0.7 (d > 0.38 m with Q+0x40 = 1), LOD 1 just inside, LOD 0 only when v > L. The capture's 20 + 14
-trees at 265..382 m are LOD 2 (C), as are the `disable_deviation` broadleaf trees at 115 and 179 m.
+`lod_ignore_fovy_scale_timeline` 1 (C), so they take the distance rule. With S+0xd88 = 0, L = S+0xd8c = −0. For the
+HF spruce (D = 31.4285, so c = 1 and v = z + D): LOD 0 when the view depth d < 31.43 m; otherwise x = E·(d − D),
+LOD 1 up to x = 0.7 (d = 52.7 m), LOD 2 beyond. The capture's 20 + 14 trees at 265..382 m are LOD 2 (C), as are the
+`disable_deviation` broadleaf trees at 115 and 179 m. The Kokiri outer tree (kind 0, Q+0x48 ≥ 0, S+0xe20 bit 22)
+takes the screen-size rule instead.
 
-Open: the mesh for LOD n (step 4.3) and the S+0xe36 / +0xe30 bits' writers; whether T is rewritten at run time.
-
-**Run to request** (one capture in Hyrule Field, for the three tree models and `Land_Kokiri_OuterTree_A_01`): per
-model, `[model+0x88]` and its vtable pointer, 0x50 bytes at `[model+0x40]` (view 0), and Q+0x38..+0x48, +0x84..+0x8b;
-the scene's w +0xe20, +0xe30, b +0xe36; per non-instanced model, the LOD nibble the job entry carries (+0xe bits 6..9).
+Open: the run-time writer of T; whether vtable `0x84babc00`'s entries 0 and 1 are `0x831f48b0` / `0x831f4d80` (the
+inline rule's test; the walk logs them as host pointers); the mesh for LOD n (step 4.3); the S+0xe36 / +0xe30
+bits' writers; the minimum LOD P+0x28 and P+0x24.
 
 **Ownership.** Ours (LOD choice, `docs/graphics/responsibility.md`). The owner object's words, when the owner path is
 the one taken, are scene state to capture.

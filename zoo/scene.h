@@ -45,6 +45,10 @@ struct SampleDesc {
     float fovy = 0;   // (radians, the camera record's float: fovy_deg is that float in degrees, converted back in double)
     float view[12] = {}, inv_view[12] = {}, proj[16] = {}, view_proj[16] = {};   // (row-major, m0 as the game wrote it)
     hr::PlayerWind player_wind;      // ([player_wind]: env 0x23c..0x2ac; its position is look_at, env 0x230)
+    // ([model_lod]: the instance LOD choice's captured inputs, hr::ModelLod. scene = [e20, e30, e36, d84, d88, d8c, d90,
+    // max_level_dist_scale]; <model> = [t0, t8, q38, q3c, q40, q44, q48, q84, kind, q88_bit22, q8b_bit0])
+    bool have_model_lod = false;
+    hr::ModelLod model_lod;
     bool have_look_at = false;
     float look_at[3] = {};           // (env 0x230: the camera's look-at point, above the player)
     // (the sun shadow's focus, the quality entry +0: the depth grid's measured depth as view_focus_smooth eased it
