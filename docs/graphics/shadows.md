@@ -488,6 +488,14 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
 
    The model's own sphere (model+0x68, through model+0x118) is the union of these records (0x8009c200..0x8009c320).
    A radius ≤ 0 sets no cascade bit (0x800a05d0).
+
+   **Checked against `verify_hf_batch15`.** The port of `shape_sphere_world_update` (`GpuModel::shape_rec`) gives
+   all 665 records of the walk's named models to the log's 6 digits: the template's for the 87 instanced models and
+   the placed ones for the 128 models without an instance set. Testing the instanced models' template records
+   against the cascades contradicts the run, though. It drops shapes that the game draws in its cascades
+   (ShadowBoard_A_01, RockGround_A_01 and Fence_A_01 among them; 131 matched cascade draws lost) and keeps
+   MiddleMountain_A_03_UnBake's instances, which the game leaves out. Open: how an instanced model's instances get
+   their cascade bits.
 3. **Skipped cascades.** Cascade k is skipped when its bit is already in the item's mask, or when the float
    `[V+0xd88 + 8k]` ≥ 1.0 (0x800a0570..0x800a05b0). The meaning of that float is U.
 4. **The gate and the multi-part branch** (0x800a03a0..0x800a0548):

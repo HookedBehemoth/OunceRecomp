@@ -34,6 +34,11 @@ struct Placed {
     // (drawn by the pre-actor renderer (pre-actor.md): its slot's bit 13 (eligible) and bit 12 (displayed) set; the model is
     // then the ActorInfo row's Model/<ModelProjectName>.<FmdbName>, one instance set per type)
     bool preactor = false;
+    // (its row's IsSinglePreActorRender (info+0xbc bit 16): the type's model has no instance set and its matrix buffer
+    // carries the placement. STOPGAP(preactor-single-instanced): that the bit decides this is a data match (the walk's
+    // 215 named models in verify_hf_batch15: the 128 with the bit have placed matrices and no instance set, the 87 without
+    // it have instance sets and the template's matrices); the code path is U (pre-actor.md))
+    bool preactor_single = false;
     // (c4 +0x34, the per-model random: (float)u x 2^-32 with u = slot+8 = murmur3_32 of the banc Hash's decimal string
     // (f_805cf0e0 at banc load; shape_block_lod_seed_write 0x800a9540 writes it, blocks-camera.md); 0: no Hash)
     float shape_seed = 0;

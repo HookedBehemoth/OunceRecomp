@@ -96,6 +96,9 @@ struct Instance {
     /// pre-actor.md step 4); view_mask: [I+0x70] (instance_array_alloc 0x80ed7770 sets 0xffffffff, no other writer found)
     bool view_cull = false;
     float sphere[4] = {0, 0, 0, -1};
+    /// The game's model is instanced ([model+0x48] set: a pre-actor type's instance set): its matrix buffer is the
+    /// template's, so its shapes' records, which the per-cascade CPU cull tests, are in model space (GpuModel::shape_rec)
+    bool template_matrices = false;
     bool draw_bit = true;
     uint32_t view_mask = 0xffffffff;
 };

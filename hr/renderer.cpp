@@ -2740,22 +2740,22 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (with the static depth shadow, the cascades leave out the Bakeable actors (I: the
                 // Kokiri capture's cascades hold only the others: plants, billboard trees, signs, Link))
                 if (!static_layer && layer >= 0 && stat && instances[it.inst].static_cascade_skip) continue;
-                // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a06a0): the shape's sphere against
-                // the cascade's planes (shadows.md "Recipe: the per-cascade CPU cull"). STOPGAP(cascade-cull-sphere): the
-                // game's sphere is [[[model+0x100] + shape x 0x70 + 0x38]] (centre +0, radius +0x10), whose writer is not
-                // read; the zoo takes the FSHP's first bounding sphere through the instance and shape matrices, the radius
-                // times the largest axis scale. STOPGAP(cascade-cull-skip): the skip when [V+0xd88 + 8k] >= 1.0 (its
-                // meaning U) is not taken)
+                // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a06a0): the shape's record
+                // [[model+0x100] + shape x 0x70 + 0x38] against the cascade's planes (shadows.md "Recipe: the per-cascade CPU
+                // cull" step 2): shape_sphere_world_update's sphere through the model's matrix buffer, which carries the
+                // placement (GpuModel::shape_rec). STOPGAP(cascade-cull-instanced): an instanced model's buffer is the
+                // template's, so its record is in model space (Instance::template_matrices); testing that record drops
+                // shapes the game draws in verify_hf_batch15's cascades (ShadowBoard_A_01 and others), so how the game
+                // decides an instanced model's cascades is open, and its shapes are tested with the placed record. Not
+                // ported: the multi-part branch (step 4, the part boxes [entry+0x40], whose filler is open) and the class
+                // function [F+0x1d0]. STOPGAP(cascade-cull-skip): the skip when [V+0xd88 + 8k] >= 1.0 (its meaning U) is
+                // not taken. A radius <= 0 sets no bit (0x800a05d0))
                 if (!static_layer && layer >= 0 && sun && it.inst != kNoInstance && it.d->sphere[3] >= 0) {
-                    float m[12];
-                    if (identity34(instances[it.inst].world)) std::memcpy(m, it.d->world, sizeof m);
-                    else mul34(instances[it.inst].world, it.d->world, m);
-                    float c[3], sc = 0;
-                    for (int r = 0; r < 3; r++) {
-                        c[r] = m[4 * r] * it.d->sphere[0] + m[4 * r + 1] * it.d->sphere[1] + m[4 * r + 2] * it.d->sphere[2] + m[4 * r + 3];
-                        sc = std::max(sc, m[r] * m[r] + m[4 + r] * m[4 + r] + m[8 + r] * m[8 + r]);
-                    }
-                    if (!cascade_sphere_in(*sun, layer, c, it.d->sphere[3] * std::sqrt(sc))) continue;
+                    const Instance& in = instances[it.inst];
+                    float rec[4];
+                    if (it.m->shape_rec(it.d->shape, in.world, rec) &&
+                        (!(rec[3] > 0) || !cascade_sphere_in(*sun, layer, rec, rec[3])))
+                        continue;
                 }
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
                 if (layer < 0 && it.d->prepass2 >= 0 && !draw_one(it, it.m->depth_draws[it.d->prepass2], layer, false)) break;

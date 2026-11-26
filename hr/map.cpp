@@ -105,6 +105,7 @@ uint32_t murmur3_32(const std::string& s, uint32_t h = 0) {
 /// constructor's defaults for absent keys (f_81206b70 0x81206c3c..0x81206c60)
 struct PreActorRow {
     bool use = false;                // (+0xe6 UsePreActorRenderer -> info+0xbc bit 15)
+    bool single = false;             // (+0xe4 IsSinglePreActorRender -> info+0xbc bit 16)
     std::string project, fmdb;       // (ModelProjectName, FmdbName -> info+0xa0 / +0xa8)
     int apply_scale = 1;             // (+0x80 ApplyScaleType: 1 ScaleMaxLimit10)
     float display = 1000;            // (+0xa8 DisplayRadius)
@@ -487,6 +488,7 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 r.use = true;
                 if (const BymlNode* v = row.get("ModelProjectName")) r.project = v->str;
                 if (const BymlNode* v = row.get("FmdbName")) r.fmdb = v->str;
+                if (const BymlNode* v = row.get("IsSinglePreActorRender")) r.single = v->num != 0;
                 if (const BymlNode* v = row.get("DisplayRadius")) r.display = (float)v->num;
                 if (const BymlNode* v = row.get("LoadRadius")) r.load = (float)v->num;
                 if (const BymlNode* v = row.get("UnloadRadiusOffset")) r.unload_offset = (float)v->num;
@@ -638,6 +640,7 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                     }
                     out.preactor_shown++;
                     p.preactor = true;
+                    p.preactor_single = row.single;
                     // (the type's model: the compose job's Model/<ModelProjectName>.<FmdbName>.bfres (f_809727c0))
                     const std::string f = "Model/" + row.project + "." + row.fmdb + ".bfres.zs";
                     if (std::filesystem::exists(romfs.root() + "/" + f)) {

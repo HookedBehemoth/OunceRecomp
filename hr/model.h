@@ -5,6 +5,7 @@
 // the material's render infos. Loaded and unloaded whole.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -169,6 +170,11 @@ public:
     /// builds it from the shapes' (see model_sphere in model.cpp). The instances' world spheres come from it
     /// (instance_world_sphere)
     float sphere[4] = {0, 0, 0, -1};
+    /// A shape's record [[model+0x100] + shape x 0x70 + 0x38] (x, y, z, r), which the per-cascade CPU cull tests
+    /// (shadows.md "Recipe: the per-cascade CPU cull" step 2): shape_sphere_world_update 0x800a8400's sphere through the model's
+    /// matrix buffer. place null: the buffer is the template's (an instanced model, or no placement), so the record is in
+    /// model space; else the buffer carries the placement (the 3x4 rows place times each bone's). False: no sphere
+    bool shape_rec(uint32_t shape, const float* place, float out[4]) const;
     /// The skeleton palette in bind pose (12 floats, a 3x4 row-major matrix, an entry: smooth entries the model's world
     /// matrix, rigid ones the model's world matrix times the bone's bind matrix)
     std::vector<float> palette;
@@ -180,6 +186,7 @@ private:
     Device* dev_ = nullptr;
     Pool* pool_ = nullptr;
     Bfres res_;
+    std::vector<std::array<float, 12>> bone_world_;   // (the bones' model-space matrices in bind pose: the template's matrix buffer)
     std::vector<uint8_t> bytes_;   // (the file's bytes, then the decoded meshlet shapes' vertices and indices; = data)
     struct Tex {
         std::string name;

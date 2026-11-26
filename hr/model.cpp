@@ -250,17 +250,26 @@ void sphere_union(Sphere5& a, const Sphere5& b) {
 /// and each further skin bone's entry unioned in, 0x800a84d4..), with the bones' model-space matrices), the first copied, the
 /// others unioned in (f_800a8000). Not ported: model+0x2fc bit 8's offset +0x2d0 (0x8009c26c; clear on the pre-actor
 /// models in that walk) and the shapes linked from [[shape+0x48]+0x640] (0x8009d528)
+/// One shape's record [entry+0x38] (shape_sphere_world_update 0x800a8400): entry 0 through the bone +0x54's matrix (a
+/// skinned shape: through its first skin bone, and each further skin bone's entry unioned in, 0x800a84d4..), the matrices
+/// the model's matrix buffer's (bone_world, times place when the buffer carries the placement). False: no sphere
+bool shape_rec(const Shape& sh, const std::vector<M34>& bone_world, const M34* place, Sphere5& s) {
+    if (sh.spheres.size() < 4) return false;
+    auto bone = [&](size_t i) -> M34 {
+        const size_t b = sh.skin_count ? (i < sh.skin_bones.size() ? sh.skin_bones[i] : ~size_t(0)) : sh.bone;
+        const M34& m = b < bone_world.size() ? bone_world[b] : kIdentity;
+        return place ? mul(*place, m) : m;
+    };
+    s = sphere_through(bone(0), sh.spheres.data());
+    for (size_t i = 1; sh.skin_count && 4 * (i + 1) <= sh.spheres.size(); i++) sphere_union(s, sphere_through(bone(i), sh.spheres.data() + 4 * i));
+    return true;
+}
 bool model_sphere(const std::vector<Shape>& shapes, const std::vector<M34>& bone_world, float out[4]) {
     Sphere5 acc{};
     bool have = false;
     for (const Shape& sh : shapes) {
-        if (sh.spheres.size() < 4) continue;
-        auto bone = [&](size_t i) -> const M34& {
-            const size_t b = sh.skin_count ? (i < sh.skin_bones.size() ? sh.skin_bones[i] : ~size_t(0)) : sh.bone;
-            return b < bone_world.size() ? bone_world[b] : kIdentity;
-        };
-        Sphere5 s = sphere_through(bone(0), sh.spheres.data());
-        for (size_t i = 1; sh.skin_count && 4 * (i + 1) <= sh.spheres.size(); i++) sphere_union(s, sphere_through(bone(i), sh.spheres.data() + 4 * i));
+        Sphere5 s;
+        if (!shape_rec(sh, bone_world, nullptr, s)) continue;
         if (!have) acc = s, have = true;
         else sphere_union(acc, s);
     }
@@ -468,6 +477,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
     }
     sphere[3] = -1;
     model_sphere(m.shapes, bone_world, sphere);
+    bone_world_.assign(bone_world.begin(), bone_world.end());
     palette.clear();
     for (size_t i = 0; i < sk.matrix_to_bone.size(); i++) {
         const int b = sk.matrix_to_bone[i];
@@ -948,6 +958,17 @@ void GpuModel::unload() {
 }  // namespace hr
 
 namespace hr {
+
+bool GpuModel::shape_rec(uint32_t shape, const float* place, float out[4]) const {
+    if (res_.models.empty() || shape >= res_.models[0].shapes.size()) return false;
+    M34 p;
+    if (place) std::copy(place, place + 12, p.begin());
+    Sphere5 s;
+    if (!hr::shape_rec(res_.models[0].shapes[shape], bone_world_, place ? &p : nullptr, s)) return false;
+    for (int k = 0; k < 3; k++) out[k] = s.c[k];
+    out[3] = s.r;
+    return true;
+}
 
 bool instance_world_sphere(const float model_sphere[4], const float rows[12], const float scale[3], float out[4]) {
     if (!(model_sphere[3] >= 0)) return false;

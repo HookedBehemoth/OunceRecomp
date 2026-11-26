@@ -932,6 +932,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         // set. A plain placement (an actor's own model) is not culled per instance)
         if (p.preactor) {
             in.view_cull = hr::instance_world_sphere(m->sphere, p.world, p.scale, in.sphere);
+            // (an instanced type's model: the template's matrix buffer (STOPGAP(preactor-single-instanced)))
+            in.template_matrices = !p.preactor_single;
             const uint32_t slot98 = 0x2000 | 0x800 | 0x1000;   // (bits 13, 11 and 12: eligible and displayed)
             in.draw_bit = (slot98 & 0x800f83) == 0x800;
         }
