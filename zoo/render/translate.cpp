@@ -31,6 +31,7 @@
 #include "shader_recompiler/program_header.h"
 #include "shader_recompiler/runtime_info.h"
 #include "translate_stamp.h"
+#include "../../renderer/vk_spv_late.h"
 
 namespace Shader::Optimization {   // (collect_shader_info_pass.cpp: NVN2 compute's storage buffer table, this thread's program)
 extern thread_local u32 g_nvn2_compute_ssbo_base;
@@ -572,6 +573,10 @@ bool translate_mesh_program(Device& dev, const Pool& pool, const StageBinary* ts
         mrt.task_buffer = tsb != nullptr;
         Shader::Backend::Bindings mb{};
         ms_spirv = Shader::Backend::SPIRV::EmitSPIRV(make_profile(dev, VK_SHADER_STAGE_MESH_BIT_EXT), mrt, ms->program, mb);
+        // (the back end's register-pressure pass on every mesh stage, as renderer/vk_shader.cpp schedule_late runs it
+        // (docs/direct/spv-late.md): the translator's order can hold enough values to spill, and a spilling mesh stage
+        // loses the device on this GPU (docs/direct/task-mesh.md))
+        hsd::spv_schedule_late(ms_spirv);
         out.ms.nvn_stage = 7, out.ms.vk_stage = VK_SHADER_STAGE_MESH_BIT_EXT, out.ms.key = mc.key, out.ms.c1 = mc.c1;
         interface_of(ms->program.info, out.ms, out.skip);
 

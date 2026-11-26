@@ -23,12 +23,12 @@ zoo_stamp = custom_target('translate_stamp.h',
   output: 'translate_stamp.h',
   depfile: 'translate_stamp.h.d',
   command: [python, '-I', files('gen_stamp.py'), '@OUTPUT@', '@DEPFILE@', root / 'third_party/eden', root / 'third_party/sirit',
-            files('translate.cpp', 'translate.h'), '--', zoo_cpp.get_id(), zoo_cpp.version()] + renderer_cpp_args)
+            files('translate.cpp', 'translate.h', root / 'renderer/vk_spv_late.cpp', root / 'renderer/vk_spv_late.h'), '--', zoo_cpp.get_id(), zoo_cpp.version()] + renderer_cpp_args)
 
 zoo_render_lib = static_library('hookshot_render', zoo_layouts, zoo_spv, zoo_stamp, files(
     'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'meshlet.cpp', 'sharcb.cpp', 'texstore.cpp',
     'gpu.cpp', 'pool.cpp', 'translate.cpp', 'palette.cpp', 'scene_inputs.cpp', 'model.cpp', 'renderer.cpp', 'byml.cpp', 'vfx.cpp', 'bake.cpp', 'probes.cpp', 'shadows.cpp', 'terrain.cpp', 'foliage.cpp', 'sky.cpp',
-    'ambient.cpp'),
+    'ambient.cpp', root / 'renderer/vk_spv_late.cpp'),
   cpp_args: zoo_cpp_args + zoo_sys,
   include_directories: include_directories('.'),
   implicit_include_directories: false,
