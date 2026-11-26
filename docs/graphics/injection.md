@@ -138,7 +138,11 @@ ModelUnit to one.
 | Create a model group | `model_group_create` 0x809dcd00 (x1 a config: w +0 the node count, bytes +9, +10, +0xb, +0x19 into the flags; x2 a heap) | 14: `model_component_models_build`, `actor_preactor_model_build`, `f_82e0b9d0`, `f_83b36330` (the bake models), `f_83b49e00`, `f_83b581a0`, `f_80ed6f00` (the pre-actor manager), `cull_gpu_objects_create`, `job_list_build_b`, `f_836c03e0`, `f_80c56600`, `f_809dc6a0`, `f_809dcc60`, `f_809dd2f0` | C |
 | Create a ModelUnit from a resource | `model_instance_setup` 0x805134c0 | 4: `model_component_models_build`, `f_805134a0`, `f_80516bf0`, `f_831ef730` | C |
 | Add a ModelUnit to a group | `cull_group_node_add` 0x80ddc350 | 10 | C |
-| Show, hide, destroy | the group's flag bytes +0x240..+0x242 and its six virtuals; the ModelUnit's slots +0 and +8 | not read | U |
+| Put a group into a scene (show) | `f_80809e00`(scene, group) through `f_80809cb0`(group) when `[group+0x60]` (the scene) is set: each ModelUnit's vfunc +0x268(mu, scene); group +0x244 = w`[scene+0x3bfc]` | `f_80809cb0`: 18 callers, among them `model_component_models_build`, `actor_preactor_render_update`, `f_82e0b9d0`, `f_83b36330` | C |
+| Take a group out of its scene (hide) | `f_80809a60`(scene, group): removes it from `[scene+0x3218]` (count +0x3210) under the mutexes scene+0x3b98 and +0x3220, tells the listeners `[scene+0x178]` (vfunc +0x20) and the hook dispatcher; then `[group+0x60]` = 0 and `f_80809cb0` calls each ModelUnit's vfunc +0x270(mu, 0), which sets w`[mu+0xb0]` = −1 (`f_8366c1b0`) | `f_80809a60`: 17 callers | C |
+| Destroy a group | its vfunc +0x20 / +0x28 (`f_80809780`, `f_80809750`): unregisters from R (`f_80809b70`), leaves the scene, then per node the ModelUnit's vfunc +0x290 and, when the node's flag bit 1 is set (the group owns it: `cull_group_node_add`'s w2 bit 0), its deleting destructor (vfunc +0x18) | virtual | C |
+| Destroy a ModelUnit | vfunc +0x10 / +0x18 (`f_80517880`, `f_80517850`; 0x308 bytes): unlinks from its resource's list under the resource's mutex (+0x3f8) | virtual | C |
+| Finer visibility | bone bits (vfunc +0x90), shape bits `[mu+0xe8]` (vfunc +0x1c8 `f_835b61f0`, +0x1d0), material bits (vfunc +0xf8), a per-item flag (vfunc +0x240 `f_835b6bf0`, +0x248) | virtual | C |
 
 The actor's model component starts from its ModelInfo data: `f_8002f7a0` (7,008 instructions; strings
 "ModelComponent", "Model/%s.%s.bfres") reads it and requests the files. The steps between that function and
@@ -157,6 +161,7 @@ points: every model group and ModelUnit in the game passes through them (C for t
 | Reset a bone to the bind pose | vfunc +0xb8 (`f_835b6490`) | C |
 | Bone visibility | vfunc +0x90 (`f_835b5810`): a bit array at `[mu+0xe0]`, a callback at mu+0x140 on change | C |
 | Material (shape) visibility | vfunc +0xf8 (`f_835b5a50`): by material and render-info index; marks the material dirty | C |
+| Per-material parameters by index | ModelUnit vfuncs +0x100..+0x180: eight get / set pairs (material, parameter index, value), one pair per value type (`f_835b5af0`..`f_835b6140`); a set marks the block copies dirty in h`[mu+0x14]`. Vfuncs +0x188 / +0x190 take three more arguments (not read) | C |
 | Per-material parameters | `f_809856a0`(value, material, parameter id), called per actor by `model_component_calc` for the wind ratio and intensity (0x82dfc08c..0x82dfc2c8) | C for these two; the general setter set is U |
 | Material, texture-pattern and visibility animation | the ModelUnit advances an animation object held at `[mu+0x168]` by the scene's step in vfunc +0x2a0 (`f_835b6d70`); who binds it and sets its frame is U | C for the advance |
 | Instances of an instanced model | `model_component_models_build` writes the instance records ([shadows](shadows.md) "Instanced models"); `actor_preactor_render_update` 0x83b0a9e0 does it for pre-actor placements ([pre-actor](pre-actor.md)) | C |
@@ -179,7 +184,8 @@ world-matrix pass over the skeleton and the palette.
 | A bone's index by name, a bone's name, its parent | vfunc +0xd0 (`f_835b5880`), +0xd8 (`f_835b5970`), +0xa0 (`f_809229f0`): read from the bfres skeleton | C |
 | Bone and material visibility | vfunc +0x98 (`f_835b5860`), +0xf0 (`f_835b5a00`) | C |
 | Shape items | vfunc +0x1e8 (count, h`[mu+0xf4]`), +0x1f0 (`[[mu+0x158]` + 8·k]) | C |
-| Bounds, on-screen and occluded state | not read: U. "What game logic needs from the renderer" lists the occlusion query node game logic uses | U |
+| Bounds | vfunc +0x2f0 (`f_80ba37a0`, 3,444 instructions): fills a min / max box for the model; its callers are not read | C for the slot |
+| On-screen and occluded state | no ModelUnit slot found for it among the slots read: U. "What game logic needs from the renderer" lists the occlusion query node game logic uses | U |
 
 ### The ModelUnit layout the inlined copies freeze
 
@@ -214,14 +220,14 @@ engine-side holders are in the reference at the end.
 | Time, weather, palette | the world manager `[[g_84c9e898]]` (`scene_env_wm_update`, `scene_env_wm_apply`; [palette-chain](palette-chain.md)) | palette values through `scene_env_value_get`; the game's gfx module turns them into the environment words | C |
 | Wind | the wind object `[[[g_84c9e898]]+0x578]` ([blocks-environment](blocks-environment.md)) | read by `f_803e9130` into the scene | C |
 | Player | `f_832c4c40`, the player's calc: position, a parameter word, the judge point | writes G+0x29c..+0x2ac, G = `[[g_84c9e740]]` | C |
-| Lights | the light objects named in `agl/EnvObjMgrParam/Main` and the bake light files; who sets a light's colour per frame is U ([lights](lights.md)) | the env object set | U for the writers |
+| Lights | I, from strings: the light rig classes "PointLightRig", "SpotLightRig", "MaskedSpotLightRig" and "Projector" (functions 0x80fba140..0x80fba7f0), with a "::LightObj" each; the game's `game__gfx__LightTimeTable` (0x80d83d30) gives a light's colour by the time of day; the counts PointLightNum, MaskedSpotLightNum and ProjectorNum are game gfx parameters (0x831b3140). The bake light files: [lights](lights.md) | the rigs' interfaces are not read | I |
 | Fog areas, water, fluid areas | area actors register records (`fluid` areas: [fluid](fluid.md) "Area registration"; fog areas: [fog](fog.md)) | per-area records in the scene | C for fluid, I for fog |
 | Effects | the ELink system (`elink_component_init` 0x83bed740, `elink_instance_build` 0x83bf29b0) creates, moves and kills Vfx3 emitter sets ([vfx-sim](vfx-sim.md) "The ELink") | Vfx3's own API (about 52 entry points called from game code, I: the count uses the propagated classes) | C for the ELink functions |
 | Terrain | the tera manager `[g_84c9f1e8]`; game code reads heights through `tera_ground_node_test` | a game-side drawer class | C for the read |
 | Foliage and grass | the foliage manager `[[g_84e42540]+0x120]` and the culling objects; cutting and gathering feed actors (the grass cut contract) | game-side drawer classes; results back through the GPU lists | C |
-| Decals, projection shadows | the projection items of the scene, updated by `proj_shadow_items_update` ([shadows](shadows.md)) | the producer on the game side is U | U |
+| Decals, projection shadows | I, from strings: gsys owns the decal system ("CreateDecal", "DecalDrawer", "DecalAo*", "DecalTrailMax" at 0x835867c0 and 0x8361c090); projection shadows are parameter sets (`gsys__ProjectionShadowParam` 0x80d20c30, `agl__ProjectorParam` 0x834fc2b0) updated by `proj_shadow_items_update` ([shadows](shadows.md)) | who asks for a decal or sets a projector is not read | I |
 | Pre-actor placements | the placement manager `[g_84eb1940]+8` ([pre-actor](pre-actor.md)) | builds ModelUnits and instance records itself | C |
-| Screen effects, fades | not read | | U |
+| Screen effects, fades | I, from strings: a fade is a layer of its own ("rndr_FaderLayer", 0x809ec490); colour correction is an agl parameter step (`agl__ColorCorrectionStepBaseParam` 0x80da6e50, "MultiFilterColorCorrection"); radial blur is a custom renderer module resource (0x80881980) | the game-side triggers are not read | I |
 | UI | game ui code builds layouts; NintendoWare ui draws them through `ui_layer_draw` 0x81557ca0 on the 2D layer (the game's "Layer2D" subclass of the agl layer base) | a separate, later seam at the layer base: about 25 ui entry points are called from game code (I) | C for the layer |
 
 ## The foliage and terrain modules
@@ -419,6 +425,147 @@ already listed for rows 10 and 11.
   the contract; the module itself is replaced.
 
 **Fallback.** For an interface that cannot be kept, patch its callers (B2) for that interface only.
+
+## B1 stage 1: the model mirror
+
+Stage 1 changes nothing the game or the engine does. It builds, beside the engine, a mirror of every live model
+group and ModelUnit, and checks that mirror against the zoo's file-derived scene. It has two steps: the list (1a)
+and the calls (1b).
+
+### 1a: the list, from lifetime hooks and field reads
+
+Hook these entries with `PATCH_AT ... before` or `after` rows (no behaviour change):
+
+| Event | Hook | What to record |
+|---|---|---|
+| A group is made | `model_group_create` 0x809dcd00, after: x0 is the group | the group, its node capacity w`[g+0x10]` |
+| A ModelUnit joins a group | `cull_group_node_add` 0x80ddc350, before: x0 group, x1 ModelUnit, w2 bit 0 "owned" | the ModelUnit, its group, its name (below), its vtable (which implementer) |
+| A group enters or leaves a scene | `f_80809cb0`, after: x0 group, `[g+0x60]` the scene or 0; `f_80809a60`, before: x0 scene, x1 group | shown or hidden, and in which scene |
+| A group dies | `f_80809780`, before: x0 group | drop the group and the nodes it owns |
+| A ModelUnit dies | `f_80517880`, before: x0 ModelUnit | drop it |
+| A model file is set up | `model_resource_setup` 0x804558a0 | the resource; its arguments are not read, so take the name from the ModelUnit instead |
+
+Per ModelUnit, read at the snapshot point (all CPU memory, C for the offsets):
+
+| Value | Where |
+|---|---|
+| The model's name | the string at `[[mu+0x78]+8]`+0x14, or the char* there (`diag_trace.c` `walk_model`, C-run) |
+| The implementer | `[mu+0]`: 0x84c28cc8 (gsys), 0x84b41960 and 0x84c772e0 (the two subclasses), 0x84b44a90 (the foliage module's; stub base 0x84c29358). A vtable not in this list is a finding: log it |
+| The group's world 3×4 and scale | g+0x1f8..+0x227; g+0x228 and g+0x234 |
+| The node's attachment | h node+0x18 (parent index), h node+0x1a (parent bone); 0xffff = a root |
+| Bone local records and world matrices | SK = `[mu+0xf8]`: `[SK+0x18]` + 0x60·bone, `[SK+0x20]` + 0x40·bone; the bone count is h`[[SK+0]+0x38]` (vfunc +0x30) |
+| The cell offset | mu+0x2d0..+0x2d8 when h`[mu+0x2fc]` bit 8 is set: add it to a world translation |
+| Visibility | bone bits `[mu+0xe0]`, shape bits `[mu+0xe8]`, the scene id w`[mu+0xb0]` (−1: in no scene) |
+| Instances | X = `[mu+0x48]` ([shadows](shadows.md) "Instanced models") |
+| The material animation binding | `[mu+0x168]` (non-null: an animation object is bound) |
+
+**The snapshot point.** Take it on the main thread at the start of calc stage C, before the graphics node's calc
+phase (the entry of `job_graph_run_and_join` for that stage): stage A (actors, animation) has joined, and the
+engine has not yet rebuilt its instance matrices. The hooks themselves arrive on other threads:
+
+| Call | Thread | Mark |
+|---|---|---|
+| Group and ModelUnit creation, `cull_group_node_add` | the loader and actor-creation threads (OptimizeChangeBanc, PreActorModelCompose, BaseProcCreateActor) and the main thread | C-run for the list builders (`work/assets/native/engine-materials.md`); I for these entries |
+| Scene enter and leave | the same, and the placement thread (`actor_preactor_render_update`) | I |
+| Pose and matrix setters | BaseProc executors in stage A; the player's calc | I |
+
+So the mirror's lists need a lock of their own, and the field reads must happen only at the snapshot point.
+
+### 1b: the calls, through the vtables
+
+To record what game logic hands over (not what the engine made of it), wrap the ModelUnit vtables: replace the
+slot pointers of the setters in all four vtables with thunks that record and then jump to the original.
+
+- **Why the vtable and not the function entry:** 30 slots have inlined copies guarded by "slot == default". A
+  thunk in the slot makes that compare fail, so every caller takes the virtual call and reaches the thunk. A hook
+  at the function's entry would miss the inlined copies.
+- **Slots to wrap first:** +0x50, +0x58, +0x60 (bone local), +0x70, +0x80 (bone world), +0xb8 (reset), +0x90 (bone
+  visibility), +0xf8 (material visibility), +0x1c8 (shape visibility), +0x100..+0x180 (material parameters), +0x298
+  (world matrix), +0x268 and +0x270 (scene enter and leave).
+- **What a thunk records:** (mu, slot, the arguments' values). For +0x80, which hands out a pointer for writing,
+  record the bone and read the matrix at the snapshot.
+- **Needs:** the runtime must be able to rewrite words in the image's read-only data at boot (the four vtables). If
+  it cannot, 1b falls back to entry hooks plus patches at the inlined sites in game-side functions (at least 25).
+- **Cost to watch:** the inlined copies exist for speed. `f_803a1360` (+0x78, the bone read) is inlined in 17 hot
+  functions; do not wrap read slots in stage 1.
+
+### The first in-game check
+
+Compare the mirror with the zoo's scene for the same map, with nothing of the engine replaced:
+
+1. Load a sample's map with the verify settings ([pass-manifest](pass-manifest.md)) and dump the mirror at the
+   dump's present: one line per ModelUnit that is in a scene, with its name, implementer, group, node attachment and
+   the world 3×4 of bone 0 (plus the cell offset).
+2. Write the zoo's instance list for the same sample (`zoo --scene <sample>`: each placed model's name and world
+   3×4).
+3. Compare by name, then by nearest translation within 1 cm (the rule `verify.py inputs` uses for draws):
+   - **names only in the game:** actors the map file does not place (the player, effects' models, pre-actor types,
+     bake models), each a line to explain once;
+   - **names only in the zoo:** placements the game has not created (the presence judge, streaming) or has hidden;
+   - **matched pairs:** the matrix difference, which must be zero for static placements (the `euler-order` stopgap of
+     [zoo-inputs](zoo-inputs.md) shows here first);
+   - **counts per name,** which check instancing and the pre-actor rule.
+4. `debug.modelwalk` already logs the engine's own view of the same objects (the chains at L+0x3290 and the
+   population groups). Use it as the third column: the mirror must contain every model it lists.
+
+The check passes when every difference is explained by a named rule. It needs no rendering.
+
+## Draws recorded by game code itself
+
+Some code outside agl and gsys records draws through the engine's immediate helpers instead of through models. The
+upper seam must answer each of these. The list is every caller of `draw_state_blend` 0x802a2fc0,
+`draw_viewport_scissor` 0x802a46e0, `draw_texture_handle` 0x80104de0, `shader_program_bind` 0x802a1760, `dta_alloc`
+0x8005ed00 and `vbuf_dynamic_map` 0x80105e80 that lies in a cold range other than agl and gsys (C for the call
+sites; the hot region's unlabelled callers cannot be classed and are not listed). Marks: C read, I inferred,
+U unknown.
+
+**The game's gfx module (0x83180000..0x83200000).** These are full-screen passes that engine pass functions call.
+Each binds one program, its blocks and textures, and draws the shared quad (`f_809f0900`).
+
+| Function | Called from | Object | Program | What it draws | Gate |
+|---|---|---|---|---|---|
+| `f_831e4fe0` | `pass_copy_color_buffer` 0x80697c28 | `[scene+0xb88]` (init `f_80dda8d0`) | `game_over_filter` | the game-over filter over the scene colour, around the screen point of the world position `[[g_84c9e740]]`+0x29c | object byte +0x11 bit 0 |
+| `f_831fb660` | `pass_copy_color_buffer` 0x80697c00 | `[scene+0xc68]` (init `f_80c55bd0`) | `white_balance` | a white-balance pass from the view's texture +0x3b78 | object byte +0xbc bit 0 and `[scene+0xb98]`+0x6c bit 0 |
+| `f_831f7f00` | `pass_copy_color_buffer` 0x80697b54 | `[scene+0xc10]` | a variation of its set (`shadow_pre_pass_merge`, `shadow_pre_pass_write_back`) | writes the shadow pre-pass back, then frees its transient target | object byte +0x22 |
+| `f_831e5990` | `pass_local_shadow` | the light object of `render_light_visibility_readback` (+0xa48 its program set) | a variation chosen by +0xb84 and +0xc0d (name U) | a full-screen pass with three textures and the env block | object word +0xc08 == 0 |
+| `f_831fa8f0` | `pass_scene_pipeline` | U (it holds two fog packs at +0xd48 and +0xdbc) | a variation per mode 0..2 (name U; I: the water volume fog) | a full-screen fog pass | object byte +0x18 |
+| `f_831f9820` | `pass_snapshot` | — | none | viewport, scissor and clear for the snapshot target | — |
+| `f_831afe70` ← `f_831b02a0` (a vfunc) | U | an object with a drawer at +0x180 | none here | sets a blend state, then `f_831e7970` and `f_831e7a40` | byte +8, +0x180 set, +0x190 bit 2 |
+| `f_831e7b10` ← `f_831eb8c0` (a vfunc) | U | an object with a position (vfunc +0x38) | the line drawer `f_83552fc0` | three axis lines of length 3 or 10 from a point: an edit gizmo (I: debug) | +0xf0 set, +0x132 bit 0, per-view bits +0x131 and +0x148 |
+
+**Other game code (0x82200000..0x83480000).**
+
+| Function | Reached through | What it does | Mark |
+|---|---|---|---|
+| `vegetation_draw_list_dispatch` 0x82c222a0, `vegetation_grid_draw_list_dispatch` 0x82c22820 | `cull_pass_calls_a` | bind the vegetation compute programs: the foliage draw lists ([foliage](foliage.md)) | C |
+| `f_82bcb880`, `f_82bcb930` | vtable entries (0x84b36050) | set a blend state, then draw the object's +0x60 member (`f_82bdde00`, `f_82bdde90`); skipped when `[g_84ea2de0]`+0xa38 bit 1 is set or the object's word +0x34 bit 6 is clear. What the member draws is U | C for the calls |
+| `f_8325a8f0` | a vtable entry (0x84bbcf40) | sets the viewport and scissor from a layer's fields: no draw of its own | C |
+| `f_833ab7b0` ← `f_8342b6d0` (a vtable entry, 0x84c11020) | a UI-side class next to the map code | renders into its own target (the view it registers is named "countup"): target, viewport, one program, draws. What the picture is, is U (I: a map or counter texture for the UI) | C for the calls |
+| `f_833330b0`, `f_83336250`, `f_83337850` ← `f_83379730`, `f_83379e70` (vfuncs) | U | set a blend state for debug text (sound information: "(Sound: %s)", "Abs.Hi: %.3f") | I: debug only |
+
+**The engine:: module (0x83ac0000..0x83c66200).**
+
+| Function | What it does | Mark |
+|---|---|---|
+| `movie_player_update` 0x83b7c710, `movie_renderer_copy_frame` 0x83b82250, `movie_renderer_draw_ndve` 0x83b83360 | the movie player: its own targets (`dta_alloc`) and blits ([movie-player](../direct/movie-player.md)) | C |
+| `f_83aca6a0`, `f_83aca900` ← `f_806836e0` | "tera::update_grid" and "tera::update_frame": allocate transient targets for the terrain updates | C for the calls |
+| `f_83acbdf0` (a vtable entry, 0x84cd90b8) | binds one of two programs and draws a quad (`f_809f0900` with the +0x1f0 geometry). What it is, is U | C for the calls |
+| `f_83be7070` (a vtable entry, 0x84c93d60) | viewport, scissor and render-target set-up for a layer | C |
+
+**Vfx3 and the ui library** call `draw_texture_handle` (`f_81256bc0`, `f_81256eb0`, `f_81256f60`, `f_81269c40`;
+`ui_material_setup`, `ui_text_draw`, `f_8155f830`) and Vfx3 maps the dynamic vertex buffers (`f_8124dcc0`,
+`f_8124dd90`). They are the effect and UI drawers, which stay on their own path.
+
+**What the seam needs.**
+- The gfx-module rows are part of the 3D frame: the pass functions that call them are among those the cut removes,
+  so the renderer must draw the game-over filter, the white balance, the shadow pre-pass write-back, the light
+  object's full-screen pass and the fog pass itself, from the same objects' gates.
+- The two debug drawers and the gizmo need no answer unless a run shows their gates set.
+- Open: the object and program names of `f_831e5990` and `f_831fa8f0`; the classes behind the vtable entries
+  0x84b36050, 0x84c11020 and 0x84cd90b8; and the hot unlabelled callers of the six helpers (for example
+  `f_8043f950`, `f_835b1bf0`, `f_8360f9a0`, `f_80947380`, `f_80a25570`), which this list does not class. Run
+  request: one site at each helper's entry logging the guest lr chain once per distinct caller, in a Hyrule Field
+  frame and on the map screen, gives the live set.
 
 ## Unknowns and the runs that settle them
 
