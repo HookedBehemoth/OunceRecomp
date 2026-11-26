@@ -154,6 +154,12 @@ cull front. Their depth passes carry depth bias (0.2, 0, 7) (one draw at 1024²:
 
 ### RE-3: depth bias
 
+**Answered (in part)** in [shadows.md, "Recipe: the depth bias"](shadows.md#recipe-the-depth-bias-polygon-offset):
+the local maps' (0.2, 0, 7) and (100000, 0, 5) are `local_depth_shadow_ctor` constants chosen per shape flag (C); the
+cascades read a per-view table whose four cascade slots hold one value pair, so the captured cascade 0 / 1 / 2
+difference is open (run request there).
+
+
 | Pass | Draws | Bias (constant, clamp, slope) |
 |---|---|---|
 | Cascade 0 (rt 19, job lists 263631..263636) | all 51 | (6, 0, 7) |

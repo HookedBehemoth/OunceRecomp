@@ -655,6 +655,34 @@ are bone-modifier and IK corrections after the apply: `f_8018dba0` and `f_83b87c
    is stage C, and the mirror does not wrap +0x2a0. So these animations are engine-internal: their state is the
    resource plus the scene step, not a game-logic handover.
 
+**The skeleton calculator (variants 3..5 of the world pass).** The world pass `f_815001c0` picks entries 3..5 of the
+table 0x8489aad0 when h`[SK+0x4a]` != 0xffff and `[SK+0x50]` != 0. Those variants (`f_81500a80` and the next two) call
+`[SK+0x50]` vfunc +0x10 at bone h`[SK+0x4a]` (0x81500b80, 0x81500cdc) with the bone's record and world.
+
+- **The object (C).** `[SK+0x50]` is the ModelUnit's secondary base, mu+0xc0. `model_unit_construct` stores the vtable
+  0x84c28cc8 + 0x340 there (0x811ca0a0). Its +0x10 is `model_unit_calculator_calc` 0x835b4e60. With this = mu+0xc0,
+  it clears bits 26-27 and 30-31 of the record's flags, builds the bone's matrix, and adds the offset mu+0x2d0.. when
+  b mu+0x2fd bit 0 is set. It then calls the delegate at mu+0x170 (the game object at mu+0x178), unless that is the
+  default `g_84cd81c8`.
+- **The setter (C).** `model_unit_calculator_set` 0x835b4dc0 (mu, bone). When bone = −1, or the delegate's vfunc +0x10
+  returns false, it stores `[SK+0x50]` = 0 and clears h mu+0x2fc bit 3. Otherwise it stores `[SK+0x50]` = mu+0xc0, sets
+  h mu+0x2fc bit 3 and h`[mu+0x12]` bit 0x100. It then writes h`[SK+0x4a]` = bone if bone < h`[SK+0x48]`, else 0xffff.
+- **The installer (C).** `model_unit_calculator_bind` 0x807b47b0 runs over a group's units. For each unit it stores
+  mu+0x170 = {0x84c58a80, the game object} and mu+0x180 = {`g_84cd81d8`, 0}, then runs the setter inline with the
+  object's bone s16 `[[obj+0x20]+0x10]+0x2a`. The delegate vtable 0x84c58a80 has +0 `f_80ba2270` (a member-pointer
+  call on the object, I), +8 a clone and +0x10 `f_807b4c60` (returns 1).
+- **The callers (C).** `f_806d9c30`, `f_807b1ec0`, `f_807b3660` and `f_807b4c70` call the installer. Their callers are
+  the Player character controller (`f_827f2fb0`, "Player_cct"), the chemistry objects (`f_82bbd840`, "ChmObj"), the
+  flamethrower (`f_82e00990`), `f_82e98700`, `f_807b1bd0` and `f_807b3250`.
+- `model_unit_init` (0x8051ccd8) and `f_814ff970` (from `f_8051e0a0`) clear both fields.
+
+So this is a third record writer: game logic fixes one bone (I: the attach or controller bone) during the engine's
+world pass, after the two hooked writers ran. Whether Npc_Navi, Peahat and ReDead install it is U: none of their names
+appear in the installer's callers. The other candidates for their 5 of 22 bones are the bone modifiers and IK above.
+**Run request:** for those three actors' ModelUnits, log `[SK+0x50]` and h`[SK+0x4a]`, and watch the differing bones'
+records after the two writers. A hit inside `model_unit_calculator_calc` or `f_80ba2270` settles it; otherwise log the
+writer's PC.
+
 **Recommendation.**
 
 - **Hook the two writers' entries: `f_802c8520`(A, SK) and `f_814f9460`(B, `[SK+0x18]`).** Together they carry every
@@ -753,6 +781,26 @@ not run its post-physics model calc, adds nothing. `job_list_reset` either empti
 branch with (a1 & [L+0x3b14]) bit 0 clear, 0x80671bc0) or keeps them and only prunes them (`scene_group_lists_prune`).
 Which branch runs in play is U.
 
+**What b g+0x24a picks (C unless marked).** The list index follows the group's node count and g+0x240 bit 6:
+
+- Resetting a group writes (b g+0x240 >> 5) & 2, so 2 when bit 6 is set and 0 otherwise. The sites are
+  `actor_preactor_render_update` 0x83b0c068, `f_804295a0`, `f_831e1e80` and `f_835ae810`.
+- Adding a node writes 2 when g+0x240 bit 6 is set, 1 when the node count w`[g+0x20]` is now ≥ 2, and leaves the
+  byte as it was otherwise. The sites are `cull_group_node_add` (0x80ddc43c), `f_8051b820` (0x8051bb04) and
+  `f_835ae9b0` (0x835aeafc).
+- `job_list_build_b` 0x80c7dbb0 ORs 0x40 into the scene's own group `[L+0x3300]`+0x240 and sets its +0x24a to 2.
+  That group holds the node L+0x3b88, made just before it; the node's name is the vfx3 placement array (I: the
+  effects group).
+
+So list 0 holds the one-node groups, list 1 the groups with two or more nodes, and list 2 the bit-6 groups. The lists
+are not layers or views. `job_calc_runner` walks list 1 (count L+0x3250, array +0x3258; 0x8009a7b8, 0x8009a7f0) and
+list 0 (L+0x3240 / +0x3248; 0x8009abe0, 0x8009ac04) with the same node tests. Only list 1 goes through the chain array
+and `scene_population_sort` (I: a group with one node has no chain to order). At 0x8009917c..0x80099188 it copies the
+headers of lists 0 and 1 into the per-frame slot L+0x3400 + stride·b`[L+0x14]`, but not list 2. No reader of list 2
+(L+0x3260 / +0x3268) was found in the model or job code (U). `f_832c3ee0` and `f_8161f8a0` read +0x3260 of other
+objects: a physics pool's linked-list node and text layout. **Run request:** watch the count L+0x3260 for one frame
+and log its readers.
+
 The g+0x241 values in the run follow from the add, not the reverse. `cull_population_worker` iterates the groups it
 was handed (`[job+0x70]`, count `[job+0x68]`), and calls `model_group_frame_update` 0x800ad910 for each one. That
 function returns the G2 test. On a pass it clears bits 0, 1 and 6 (& 0xbc, 0x800ad95c), then sets 0x28 and 0x40
@@ -793,6 +841,19 @@ So the 0xfffffffe on Land_LonLon_Carriage_A_01, DrawBridge_A_02 and HidingHoleCo
 them in the main view, or hiding a linked parent (I: which of the writers above did it is not traced). It is a request
 from the game, not a cull. **Run request:** watch the store to D+0xe5 for those three actors, and log the caller and
 the link D+0x260.
+
+**The DuplicatedModel writer (C for the store).** A run found that neither `actor_model_state_update`'s stores nor
+the D+0xe5 stores ran before p1500. The other writer is `duplicated_model_setup` 0x82e0b9d0, a method of the
+DuplicatedModel component (vtable slot 0x84b68b30). The component is at comp, with comp+0x18 the actor and comp+0x10
+the parameter holder. The method builds the "%s_Child%d" child models and reads "DuplicatedModel_OverwriteModelNum".
+At 0x82e0c518..0x82e0c588 it clears bit 0 of w`[mu+8]` for every unit of the actor's main group
+`[[[actor+0x270]+8]+0x18]` (stride 0x38, count min(w g+0x10, h g+0x248)). The model must first pass the
+`[model]+0xf8` vfunc check against `g_84cd9d58`. It skips the clear only when the resolved parameter's byte +0x60 is 1
+and the child count w`[comp+0x20]` (set at 0x82e0bf0c) is ≥ 1.
+
+So a DuplicatedModel actor hides its parent model in the main view and draws the children. That this is the writer for
+the 10 units the run saw (the bird swarms, Carriage, HidingHoleCover, DrawBridge) is I. **Run request:** count the hits
+at 0x82e0c584 from boot to p1500, and log the actor name and mu for each.
 
 **Stage C, the model** (`cull_cpu_shapes` 0x8009bb80, per node that passed; 0x8009ac48, 0x80099700):
 

@@ -285,6 +285,70 @@ no swizzle writer above makes it. It is probably a file texture's channel source
 carry (R, R, R, 1)), but its writer into slot 26 (table +0xf0) is not traced. **Run request:** log the texture object
 in slot 26 and its origin (DTA target or file).
 
+## Recipe: the depth bias (polygon offset)
+
+NVN's `SetPolygonOffsetClamp(factor, units, clamp)` takes the slope factor first. In state-audit's tuple
+(constant, clamp, slope), constant = units and slope = factor. Every model draw takes its bias from a 0x10-byte
+polygon block at draw context +0x148 (factor), +0x14c (units), +0x150 (clamp, always 0) and +0x15d bit 0 (enable:
+`SetPolygonOffsetEnables` 7, else 0). `f_834a57d0` and the recorder's copies apply it (C).
+
+### Per-view table (main passes and sun cascades)
+
+`render_job_record` 0x80084de0 starts each job with the block zeroed and enable 0 (0x80085728..0x80085730) and the
+mode cache ctx+0x58 at 0 (C). Per draw (0x80086130..0x80086194, C):
+
+1. Mode m:
+   - pass kind ctx+0x39 = 8 (depth shadow): m = 4 + ctx+0x64 (the cascade, from job +0x38);
+   - else m = 1 when (draw flags & 6) = 0, else 2; draw flags bit 3 makes m = 3.
+2. When m differs from the cache: units = `[X + 0x4c8 + 8m]`, factor = `[X + 0x4cc + 8m]`, clamp 0, with
+   X = ctx+0x18 (the view's 0x5548-byte entry).
+3. Enable = bit 2 of (ctx+0x59 | ctx+0x3a): the draw's flags or the job's (0x80085f80..0x80085fa8, 0x80086ba4).
+
+The table is filled per frame by `view_bias_table_update` 0x807ce270 (from `job_calc_runner`) into each view entry
+(`[scene+0x138]`, stride 0x5548) whose halfword +0x54dc bit 0 is set, from P = `[scene+0x168]` (C):
+
+| m | Pass | units | factor | P ctor default (`gfx_param_nodes_ctor` 0x80723ef0) |
+|---|---|---|---|---|
+| 1 | opaque | P+0x1008 | P+0x1028 | −1, −1 |
+| 2 | translucent | P+0x1048 | P+0x1068 | — |
+| 3 | flags bit 3 | P+0x1088 | P+0x10a8 | — |
+| 4..7 | depth shadow, cascades 0..3 | P+0x1c38 | P+0x1c58 | 0.2, 2.7 |
+
+`scene_env_procedural_update` 0x80495300 rewrites modes 1..3 of one view with a per-frame term subtracted (C; the
+term is not read). P is a tree of 0x20-byte parameter nodes (vtable, name hash, link, value at +0x18) whose names are
+hashed inline, so its node names are not recovered (U).
+
+**All four cascade modes read the same two values (C).** The capture's cascade 0 (6, 0, 7) and cascades 1 and 2
+(enabled, 0, 0, 0) do not follow from this code alone (U): 6 / 7 are not P's defaults, so P is written at run time
+(no direct store to P+0x1c38 / +0x1c58 other than the ctor was found; the nodes are probably set through their
+vtables), and zeros fit a view entry that `view_bias_table_update` skipped (+0x54dc bit 0 clear). **Run request:** at
+0x80086184 log X, ctx+0x39, ctx+0x64 and the two loaded floats for the cascade job lists 263631..263648, and P+0x1c38 /
++0x1c58 once per frame.
+
+The same names exist as file parameters: `gsys::ModelSceneConfigParam` (`config_render_visit_params` 0x835867c0)
+has OpaPolygonOffset / Scale (+0x510 / +0x514), XluPolygonOffset / Scale (+0x570 / +0x574), RevPolygonOffset (+0x524)
+and DepthShadowPolygonOffset / Scale (+0x3d8 / +0x3dc); GameBancParam SceneShadowSetting has IsOverwritePolygonOffset
+(+0x73), PolygonOffsetOffset / Scale (+0x58 / +0x5c) and the Terrain variants (+0x74, +0x64, +0x68)
+(`scene_shadow_setting_parse` 0x831cdf50). Offset maps to units and Scale to factor (I). How they reach P is not
+traced (U).
+
+### Local depth shadows (the mask's 2432² and 1024² maps)
+
+`pass_local_shadow` 0x80255be0 sets the view table's m = 1 slot per light before `pass_local_shadow_depth`
+(0x80256500..0x80256548, C): the pair at `LDS+0xb4c` (factor, units), or the light's +0x7b0 pair when light +0x5f8
+bit 8 is set. It hands its draws the delegate `draw_bias_per_shape` 0x831e5d50 (this = LDS), which `draw_state_polygon`
+0x8008b3e0 inlines (C):
+
+- the draw's shape entry `[[[item+8]+0x78]+0x18]` + 12·h[item+0x1a] has halfword +8 bit 7 set: factor `LDS+0xb54`,
+  units `LDS+0xb58`;
+- else: factor / units from the view table's m = 1 slot (+0x4d4 / +0x4d0), that is the pair above.
+
+`local_depth_shadow_ctor` 0x80d05a10 writes the constants (C): +0xb4c = 7, +0xb50 = 0.2, +0xb54 = 5, +0xb58 = 100000.
+No other store to these offsets was found. So 19 draws get (0.2, 0, 7) and the flagged one (100000, 0, 5), as
+captured. The light's +0x7b0 override is `LocalDepthShadowParam` (`game::component`, ctor 0x80dcd3d0): its
+`IsOverwritePolygonOffset` and its `PolygonOffset` member (pointer at +0x38, a `game::gfx::PolygonOffset`, ctor
+0x80d37700: Offset +0x38 = 3, Scale +0x3c = 0.2) (C for the reflection; the copy into +0x7b0 is not traced, U).
+
 ## The Kokiri tunnel: a near Bakeable wall without a shadow
 
 In sample_kokiri_day the tunnel's left wall (LostWoodGate_A_01, Bakeable) is too bright. Measured left-wall mean
