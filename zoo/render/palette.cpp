@@ -236,6 +236,9 @@ bool byml_string_map(const std::vector<uint8_t>& data, std::map<std::string, std
 }
 
 void main_light_travel(const Palette& w, float out[3], std::vector<std::string>* missing) {
+    // (the fixed light (scene_env_wm_input_build 0x803eb4d4..0x803eb538). STOPGAP(sun-solar-motion): with IsSolarMotion
+    // (MainField, so HyruleField) the game takes the time-of-day sun instead (scene_env_wm_update 0x803cf718 ->
+    // scene_env_sun_dir_time 0x803cd750, not decoded); the fixed rule stays near it (HF: 3.3e-6 off))
     const float k = 0.01745329424738884f;   // (float32 pi / 180, as the code has it)
     const float A = (float)w.number("MainLightAzimuth", 0, missing) * k, E = (float)w.number("MainLightElevation", 90, missing) * k;
     const float Emin = (float)w.number("MainLightMinElevation", -90, nullptr) * k;   // (default -pi/2: neither capture sets it)

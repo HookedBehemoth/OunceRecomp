@@ -341,7 +341,15 @@ void sky_fog_words(const SkyFrame* f, float b74, bool clear_alpha, bool clear_sc
 }
 
 void sky_frame_cube(const SkyFrame& m, float exp2_ev_record, SkyFrame& f) {
-    f = m;   // (the file's fields: [ca0] reads the same SkyParam; the captures' atmosphere words +0x00 and view words +0xc0.yzw agree)
+    // (the SkyParam binding writes [c98] only (sky.md "The cube sky does not get the SkyParam file"): [ca0] keeps
+    // sky_lut_set_construct's values for the file's fields, and B6-B10 copy only the derived ones below plus the arbitrary
+    // colours, +0xab0 / +0xad0 / +0xaf0 and +0x860, which m holds as [c98] has them. STOPGAP(cube-sky-file-fields): the
+    // other file fields are still [c98]'s: the HF capture's cube atmosphere +0x0c is the file's static_mie 0.0018, not
+    // the constructor's 0.004 (0x80cfc2c8), and its ground +0x60 is 0 as [c98]'s (STOPGAP(sky-ground)), not the
+    // constructor's 0.2; their writer is untraced. The sun (+0x9e8 100, +0xa08 1, +0xa28 1) and radii (6360, 6420)
+    // defaults equal MainField's file; the rayleigh default (f_80cf68c0's result, 0x80cfc23c) is not computed)
+    f = m;
+    f.modify_sun_color = false;   // (+0x740 = 0, sky_lut_set_construct 0x80cfc478; atmosphere +0x78)
     const float l = std::sqrt(m.travel[0] * m.travel[0] + m.travel[1] * m.travel[1] + m.travel[2] * m.travel[2]);
     if (l > 0 && !std::isinf(l))   // (B6-B8: normalised unless its length is below g_83e604ac or infinite (B229 / B254 not followed: kept))
         for (int k = 0; k < 3; k++) f.travel[k] = m.travel[k] * (1 / l);
