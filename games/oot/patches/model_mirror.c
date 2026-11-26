@@ -21,12 +21,12 @@
 
    The calls (docs/graphics/injection.md "1b: the calls, through the vtables"): per-frame state reaches the mirror
    through the setters game logic calls on the ModelUnit (hr.model_call), not through the engine's fields. At
-   registration each ModelUnit of the three gsys vtables (0x84c28cc8, the game's 0x84b41960, the engine:: module's
+   model_unit_init (and again at registration, for one whose vtable changed since) each ModelUnit of the three gsys vtables (0x84c28cc8, the game's 0x84b41960, the engine:: module's
    0x84c772e0) gets a copy of its vtable whose setter slots (kSlots) hold thunks: a thunk hands the call's arguments
    to the mirror, then runs the slot's own function on the same context. The game's devirtualised copies compare the
    object's slot with the default-pointer table 0x84ca3078 and run inline only when they are equal, so with a thunk in
    the slot every caller takes the virtual call. The read slots (+0x78 the bone world matrix, +0x98, ...) keep their
-   default, so their inline copies still run. Calls before registration are not seen.
+   default, so their inline copies still run. model_unit_init's own +0x298 (the identity) is the first call seen.
 
    The stage marks: in a running frame module_calc runs three job graphs on the main thread (0x80706d3c the graph
    built from [M+0x4c8], 0x80707314 from [M+0x4d0], the tail call 0x807074b4 from [M+0x4d8]; its other runs are at
@@ -73,6 +73,8 @@ static struct {
     void (*check_begin)(void);
     void (*check_bone)(uint64_t, uint32_t, const float *, const float *);
     void (*check_visibility)(uint64_t, const uint32_t *, uint32_t, const uint32_t *, uint32_t);
+    void (*instance)(uint64_t, uint64_t, const float *, const float *, uint32_t);
+    void (*instances_commit)(uint64_t);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -84,11 +86,11 @@ static void bind(void *arg) {
     void **want[] = {(void **)&hr.log_to, (void **)&hr.created, (void **)&hr.destroyed, (void **)&hr.grouped, (void **)&hr.shown,
                      (void **)&hr.group_destroyed, (void **)&hr.shown_groups, (void **)&hr.frame_begin, (void **)&hr.group_state,
                      (void **)&hr.frame_end, (void **)&hr.call, (void **)&hr.check_begin, (void **)&hr.check_bone,
-                     (void **)&hr.check_visibility};
+                     (void **)&hr.check_visibility, (void **)&hr.instance, (void **)&hr.instances_commit};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
-                           "hr_host_check_bone", "hr_host_check_visibility"};
+                           "hr_host_check_bone", "hr_host_check_visibility", "hr_host_instance", "hr_host_instances_commit"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -202,6 +204,20 @@ static float s0_of(const Ctx *c) {
     memcpy(&f, &c->vreg[0][0], 4);
     return f;
 }
+/* (the kWorld calls by return address: which game-logic code places models) */
+enum { kCallers = 128 };
+static uint64_t s_wc_lr[kCallers];
+static uint32_t s_wc_n[kCallers];
+static void world_caller(uint64_t lr) {
+    for (uint32_t h = (uint32_t)(lr >> 2) * 2654435761u >> 25, i = 0; i < kCallers; i++, h = (h + 1) & (kCallers - 1)) {
+        uint64_t cur = __atomic_load_n(&s_wc_lr[h], __ATOMIC_RELAXED);
+        if (!cur && __atomic_compare_exchange_n(&s_wc_lr[h], &cur, lr, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) cur = lr;
+        if (cur == lr) {
+            __atomic_add_fetch(&s_wc_n[h], 1, __ATOMIC_RELAXED);
+            return;
+        }
+    }
+}
 /* (the call's arguments as the mirror takes them; the pointers are the call's own, which the slot's function reads) */
 static void record(Ctx *c, int k) {
     const uint32_t slot = kSlots[k];
@@ -226,6 +242,7 @@ static void record(Ctx *c, int k) {
     case 0x298: memcpy(v, GP(c->x[1]), 48), memcpy(v + 12, GP(c->x[2]), 12), n = 15, a = 0; break;
     }
     hr.call(mu, slot, a, b, other, v, n);
+    if (slot == 0x298) world_caller(guest_of(c->x[30]));
     __atomic_add_fetch(&s_census[k][thread_index()][s_stage], 1, __ATOMIC_RELAXED);
     if (s_fencing) __atomic_add_fetch(&s_census_fencing, 1, __ATOMIC_RELAXED);
 }
@@ -279,6 +296,8 @@ static uint64_t impl_of(uint64_t vt) {
 }
 
 static void census_log(void) {
+    for (int i = 0; i < kCallers; i++)
+        if (s_wc_lr[i]) hos_log("model mirror:   world calls (+0x298) returning to %#llx: %u", (unsigned long long)s_wc_lr[i], s_wc_n[i]);
     hos_log("model mirror: calls by slot, thread and stage (the stage marks are module_calc's job graph runs; %u calls "
             "arrived during the fence's work); %llu ModelUnits wrapped, %llu of other classes not",
             s_census_fencing, (unsigned long long)s_wrapped, (unsigned long long)s_unwrapped);
@@ -300,6 +319,7 @@ PATCH_AT(0x8051c740, word(0xd503237f), before, none, mirror_unit_init, x0, x29, 
     if (!on) return;
     os_mutex_lock(&m_lock);
     hr.created(x0);
+    wrap(x0);   /* (at initialisation: the calls from the first on, before it joins a group) */
     os_mutex_unlock(&m_lock);
     if (on > 1) event_log("ModelUnit init", x0, 0, x29, x30);
 }
@@ -358,6 +378,29 @@ PATCH_AT(0x80809780, word(0xd503237f), before, none, mirror_group_destroy, x0, x
     if (on > 1) event_log("group destroyed", x0, 0, x29, x30);
 }
 
+/* (little-endian fields of a block read in one go) */
+static uint64_t fq(const uint8_t *b, size_t o) { uint64_t v; memcpy(&v, b + o, 8); return v; }
+static uint32_t fw(const uint8_t *b, size_t o) { uint32_t v; memcpy(&v, b + o, 4); return v; }
+static uint16_t fh(const uint8_t *b, size_t o) { uint16_t v; memcpy(&v, b + o, 2); return v; }
+
+/* ---- the instances game logic hands over: the pre-actor manager (actor_preactor_render_update 0x83b0a9e0, the
+   placement thread). Per collected slot it fills the type model's instance record (the 3x4 rows at +0x30, the scale at
+   +0x60, the flags h+0x86 with bit 0 drawn, written before) at 0x83b0bc9c..0x83b0bcd4 (the block both paths, with and
+   without a parent, run); at 0x83b0bcd8, the next instruction, x21 is the type's ModelUnit and x25 the record. Then, per type, it registers
+   the model with cull_group_node_add at 0x83b0c138 (x1 the ModelUnit): the set is complete. */
+PATCH_AT(0x83b0bcd8, word(0xb4000174), before, none, mirror_preactor_instance, x21, x25) {
+    if (!level() || !hr.instance) return;
+    uint8_t I[0x88];
+    if (!sread(x25, I, sizeof I)) return;
+    float rows[12], sc[3];
+    memcpy(rows, I + 0x30, sizeof rows);
+    memcpy(sc, I + 0x60, sizeof sc);
+    hr.instance(x21, x25, rows, sc, fh(I, 0x86));
+}
+PATCH_AT(0x83b0c138, word(0x974b4086), before, none, mirror_preactor_instances_done, x1) {
+    if (level() && hr.instances_commit) hr.instances_commit(x1);
+}
+
 /* ---- the snapshot */
 
 enum { kMaxGroups = 8192, kMaxNodes = 4096, kMaxInstances = 1 << 16 };
@@ -372,10 +415,6 @@ static void scaled(const float r[12], const float s[3], float out[12]) {
         for (int j = 0; j < 4; j++) out[i * 4 + j] = r[i * 4 + j] * (j < 3 ? s[j] : 1.0f);
 }
 
-/* (little-endian fields of a block read in one go) */
-static uint64_t fq(const uint8_t *b, size_t o) { uint64_t v; memcpy(&v, b + o, 8); return v; }
-static uint32_t fw(const uint8_t *b, size_t o) { uint32_t v; memcpy(&v, b + o, 4); return v; }
-static uint16_t fh(const uint8_t *b, size_t o) { uint16_t v; memcpy(&v, b + o, 2); return v; }
 
 /* (each object is read in one block, so a snapshot of a few thousand placements stays a few thousand reads) */
 static uint8_t s_nodes[kMaxNodes * 0x38];
@@ -449,6 +488,7 @@ static void snapshot_group(uint64_t g, uint32_t *ninst) {
         const uint64_t shapes = fq(M, 0xe8), bones = fq(M, 0xe0);
         if (!shapes || !sread(shapes, m->shape_bits, sizeof m->shape_bits)) memset(m->shape_bits, 0xff, sizeof m->shape_bits);
         if (!bones || !sread(bones, &m->bone_bits, 4)) m->bone_bits = ~0u;
+        m->unit_flags = fh(M, 0x12);
         if (first_visit(mu)) {
             wrap(mu);
             check_model(mu, fq(M, 0xe0), fq(M, 0xe8));

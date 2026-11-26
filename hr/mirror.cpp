@@ -48,6 +48,7 @@ void Mirror::model_call(uint64_t model, const MirrorCall& c) {
     switch (c.slot) {
     case kWorld:
         if (c.nvalues < 15) break;
+        if (!m.grouped) m.world_before_group++;
         m.has_world = true;
         std::copy(v, v + 12, m.world);
         std::copy(v + 12, v + 15, m.world_scale);
@@ -86,6 +87,25 @@ void Mirror::model_call(uint64_t model, const MirrorCall& c) {
             m.params[(uint64_t)c.slot << 48 | (uint64_t)(c.a & 0xffffff) << 24 | (c.b & 0xffffff)].assign(v, v + c.nvalues);
         break;
     }
+}
+
+void Mirror::instance(uint64_t model, uint64_t record, const float rows[12], const float scale[3], uint16_t flags) {
+    Shard& s = shard(model);
+    std::lock_guard<std::mutex> l(s.lock);
+    MirrorCallState::Instance i;
+    i.record = record, i.flags = flags;
+    std::copy(rows, rows + 12, i.world);
+    std::copy(scale, scale + 3, i.scale);
+    s.models[model].pending.push_back(i);
+}
+
+void Mirror::instances_commit(uint64_t model) {
+    Shard& s = shard(model);
+    std::lock_guard<std::mutex> l(s.lock);
+    MirrorCallState& m = s.models[model];
+    m.instances.swap(m.pending);
+    m.pending.clear();
+    m.instance_sets++;
 }
 
 void Mirror::check_note(std::string s) {
@@ -157,6 +177,9 @@ void Mirror::model_grouped(uint64_t group, uint64_t model, bool owned, const cha
     auto& v = groups_[group].models;
     if (std::find(v.begin(), v.end(), model) == v.end()) v.push_back(model);
     counts_.grouped++;
+    Shard& s = shard(model);
+    std::lock_guard<std::mutex> sl(s.lock);
+    s.models[model].grouped = true;
 }
 
 void Mirror::group_shown(uint64_t group, uint64_t scene) {
@@ -194,7 +217,43 @@ void Mirror::group_state(MirrorGroupState&& g) {
     // (the cross-check of the world matrix: a model the group places got it through kWorld, as the group's matrix
     // times its scale; an instanced one draws at its instances and is not compared)
     for (const MirrorModel& m : g.models) {
-        if (!m.placed_by_group || m.instanced) continue;
+        if (m.instanced) {
+            // (the instances: each live one the engine holds must be one handed over, as its rows x scale)
+            std::vector<MirrorCallState::Instance> handed;
+            bool any = false;
+            {
+                const Shard& s = shard(m.id);
+                std::lock_guard<std::mutex> sl(s.lock);
+                if (auto it = s.models.find(m.id); it != s.models.end() && it->second.instance_sets) handed = it->second.instances, any = true;
+            }
+            if (!any) {
+                check_.inst_models_no_handover++;
+                continue;
+            }
+            size_t found = 0;
+            for (const MirrorPlacement& p : m.instances) {
+                for (const MirrorCallState::Instance& h : handed) {
+                    float w[12];
+                    for (int i = 0; i < 3; i++)
+                        for (int j = 0; j < 4; j++) w[i * 4 + j] = h.world[i * 4 + j] * (j < 3 ? h.scale[j] : 1.0f);
+                    if (same(w, p.world, 12)) {
+                        found++;
+                        break;
+                    }
+                }
+            }
+            check_.inst_live += m.instances.size(), check_.inst_live_found += found;
+            const bool ok = found == m.instances.size();
+            (ok ? check_.inst_models_same : check_.inst_models_differ)++;
+            if (!ok) {
+                char s[256];
+                std::snprintf(s, sizeof s, "instances of %#llx %s: %zu live, %zu of them handed over (%zu handed)", (unsigned long long)m.id,
+                              m.name.c_str(), m.instances.size(), found, handed.size());
+                check_note(s);
+            }
+            continue;
+        }
+        if (!m.placed_by_group) continue;
         MirrorCallState c;
         bool known = false;
         {
@@ -204,8 +263,10 @@ void Mirror::group_state(MirrorGroupState&& g) {
         }
         if (!known) {
             check_.world_no_call++;
+            if (m.unit_flags & 0x100) check_.world_no_call_pending++;
             continue;
         }
+        if (c.calls[kWorld] == c.world_before_group) check_.world_only_before_group++;
         float w[12];
         for (int i = 0; i < 3; i++)
             for (int j = 0; j < 4; j++) w[i * 4 + j] = c.world[i * 4 + j] * (j < 3 ? c.world_scale[j] : 1.0f);
@@ -290,17 +351,40 @@ void Mirror::dump(void (*line)(const char*)) const {
                                        m.world.world[11]);
             }
             line(s);
-            for (size_t i = 0; i < m.instances.size(); i++, instances++) {
-                const float* w = m.instances[i].world;
-                std::snprintf(s, sizeof s, "mirror:     instance %#llx %s %zu world %g %g %g %g | %g %g %g %g | %g %g %g %g",
-                              (unsigned long long)m.id, m.name.empty() ? "?" : m.name.c_str(), i, w[0], w[1], w[2], w[3], w[4], w[5], w[6],
-                              w[7], w[8], w[9], w[10], w[11]);
-                line(s);
+            {
+                // (the instances game logic handed over, drawn ones; the engine's live ones only when none was handed over)
+                std::vector<MirrorCallState::Instance> handed;
+                bool any = false;
+                {
+                    const Shard& sh = shard(m.id);
+                    std::lock_guard<std::mutex> sl(sh.lock);
+                    if (auto it = sh.models.find(m.id); it != sh.models.end() && it->second.instance_sets) handed = it->second.instances, any = true;
+                }
+                size_t i = 0;
+                for (const MirrorCallState::Instance& h : handed) {
+                    if (!(h.flags & 1)) continue;
+                    float w[12];
+                    for (int r = 0; r < 3; r++)
+                        for (int j = 0; j < 4; j++) w[r * 4 + j] = h.world[r * 4 + j] * (j < 3 ? h.scale[j] : 1.0f);
+                    std::snprintf(s, sizeof s, "mirror:     instance %#llx %s %zu world %g %g %g %g | %g %g %g %g | %g %g %g %g",
+                                  (unsigned long long)m.id, m.name.empty() ? "?" : m.name.c_str(), i++, w[0], w[1], w[2], w[3], w[4], w[5],
+                                  w[6], w[7], w[8], w[9], w[10], w[11]);
+                    line(s);
+                    instances++;
+                }
+                if (!any)
+                    for (size_t k = 0; k < m.instances.size(); k++) {
+                        const float* w = m.instances[k].world;
+                        std::snprintf(s, sizeof s, "mirror:     field instance %#llx %s %zu world %g %g %g %g | %g %g %g %g | %g %g %g %g",
+                                      (unsigned long long)m.id, m.name.empty() ? "?" : m.name.c_str(), k, w[0], w[1], w[2], w[3], w[4], w[5],
+                                      w[6], w[7], w[8], w[9], w[10], w[11]);
+                        line(s);
+                    }
             }
         }
     }
     std::snprintf(s, sizeof s,
-                  "mirror: frame %lld: %zu shown groups, %zu models (%zu names, %zu unnamed; %zu held by a second group), %zu live instances; lifetime: %llu created, "
+                  "mirror: frame %lld: %zu shown groups, %zu models (%zu names, %zu unnamed; %zu held by a second group), %zu drawn instances handed over; lifetime: %llu created, "
                   "%llu destroyed, %llu grouped, %llu shown, %llu hidden, %llu groups destroyed; live %zu models, %zu groups",
                   (long long)last_frame_, last_.size(), models, names.size(), unnamed, repeats, instances, (unsigned long long)counts_.created,
                   (unsigned long long)counts_.destroyed, (unsigned long long)counts_.grouped, (unsigned long long)counts_.shown,
@@ -308,9 +392,13 @@ void Mirror::dump(void (*line)(const char*)) const {
     line(s);
     std::snprintf(s, sizeof s,
                   "mirror: cross-check at frame %lld (the calls' state against the engine's fields): world against the group matrix x scale rule of f_802d0a70 %llu same, %llu differ, "
-                  "%llu placed without a call; bone local %llu same, %llu differ, %llu without a call, %llu reset; visibility %llu same, %llu differ",
+                  "%llu placed without a call (%llu of them with the model's placement pending, h[mu+0x12] bit 8), %llu whose world calls all came before it joined a group; "
+                  "instanced models %llu same, %llu differ, %llu without a handover (live instances %llu, %llu of them handed over); bone local %llu same, %llu differ, %llu without a call, %llu reset; visibility %llu same, %llu differ",
                   (long long)last_frame_, (unsigned long long)check_.world_same, (unsigned long long)check_.world_differ,
-                  (unsigned long long)check_.world_no_call, (unsigned long long)check_.bones_same, (unsigned long long)check_.bones_differ,
+                  (unsigned long long)check_.world_no_call, (unsigned long long)check_.world_no_call_pending,
+                  (unsigned long long)check_.world_only_before_group, (unsigned long long)check_.inst_models_same,
+                  (unsigned long long)check_.inst_models_differ, (unsigned long long)check_.inst_models_no_handover,
+                  (unsigned long long)check_.inst_live, (unsigned long long)check_.inst_live_found, (unsigned long long)check_.bones_same, (unsigned long long)check_.bones_differ,
                   (unsigned long long)check_.bones_no_call, (unsigned long long)check_.bones_reset, (unsigned long long)check_.vis_same,
                   (unsigned long long)check_.vis_differ);
     line(s);

@@ -40,6 +40,7 @@ struct MirrorModel {
     int32_t scene_id = -1;      // (the scene the model says it is in; -1: none)
     uint32_t shape_bits[4] = {~0u, ~0u, ~0u, ~0u};   // (shape visibility, shapes 0..127, as game logic set it)
     uint32_t bone_bits = ~0u;                         // (bone visibility, bones 0..31)
+    uint16_t unit_flags = 0;    // (the engine's own flags of the model, as the host reads them: a cross-check input)
     bool placed_by_group = false;   // (the group hands it its matrix: world below is the group's matrix x scale)
     bool instanced = false;     // (it draws at instances, not at world)
     MirrorPlacement world;      // (when placed_by_group and not instanced)
@@ -98,12 +99,26 @@ struct MirrorCallState {
     std::map<uint64_t, bool> material_visible;               // (material << 32 | index)
     std::map<uint64_t, std::vector<float>> params;           // (slot << 48 | material << 24 | index)
     std::map<uint32_t, uint64_t> calls;                      // (per slot)
+    bool grouped = false;                                    // (it has joined a group)
+    uint64_t world_before_group = 0;                         // (kWorld calls before it joined a group)
+    /// An instance game logic handed over (an instanced model draws at these, not at world)
+    struct Instance {
+        uint64_t record = 0;   // (the host's handle of the instance's record)
+        float world[12] = {}, scale[3] = {};
+        uint16_t flags = 0;    // (bit 0: drawn)
+    };
+    std::vector<Instance> instances, pending;               // (the last complete set; the set being handed over)
+    uint64_t instance_sets = 0;                              // (sets handed over)
 };
 
 class Mirror {
 public:
     // ---- calls (any thread; game logic calls the setters concurrently from its executors)
     void model_call(uint64_t model, const MirrorCall& c);
+    /// An instanced model's instances: each handed over (instance), then the set complete (instances_commit). The
+    /// set replaces the last one; between handovers it stays as it was
+    void instance(uint64_t model, uint64_t record, const float rows[12], const float scale[3], uint16_t flags);
+    void instances_commit(uint64_t model);
 
     // ---- the cross-check at the frame fence: the engine's fields against the calls' state (mirror-from-calls must
     // equal them). Each returns nothing; the counts and the first differences go to the dump.
@@ -160,7 +175,8 @@ private:
     // (the cross-check's tallies, under lock_)
     struct Check {
         uint64_t bones_same = 0, bones_differ = 0, bones_no_call = 0, bones_reset = 0;
-        uint64_t world_same = 0, world_differ = 0, world_no_call = 0;
+        uint64_t world_same = 0, world_differ = 0, world_no_call = 0, world_no_call_pending = 0, world_only_before_group = 0;
+        uint64_t inst_models_same = 0, inst_models_differ = 0, inst_models_no_handover = 0, inst_live = 0, inst_live_found = 0;
         uint64_t vis_same = 0, vis_differ = 0;
         std::vector<std::string> first;   // (the first differences, for the log)
     } check_;

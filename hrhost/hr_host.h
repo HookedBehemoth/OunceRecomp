@@ -42,6 +42,10 @@ uint32_t hr_host_shown_groups(uint64_t *out, uint32_t cap);
    words (3x4 rows then scale, or a parameter's value). From any thread, concurrently */
 void hr_host_model_call(uint64_t model, uint32_t slot, uint32_t a, uint32_t b, uint64_t other, const float *values,
                         uint32_t nvalues);
+/* An instanced model's instances as game logic hands them over: each instance (its record's handle, its 3x4 rows,
+   scale and flags, bit 0 drawn), then commit: the set replaces the model's last one */
+void hr_host_instance(uint64_t model, uint64_t record, const float rows[12], const float scale[3], uint32_t flags);
+void hr_host_instances_commit(uint64_t model);
 /* The cross-check at the fence: the engine's fields, which must equal the calls' state. Begin, then any of these */
 void hr_host_check_begin(void);
 void hr_host_check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]);
@@ -68,6 +72,7 @@ typedef struct {
     hr_host_placement world;
     uint32_t ninstances, instance_slots;
     const hr_host_placement *instances;
+    uint16_t unit_flags;         /* (h[mu+0x12]: bit 8, the model's placement is pending) */
 } hr_host_model;
 typedef struct {
     uint64_t group, scene;

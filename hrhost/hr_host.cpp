@@ -105,6 +105,11 @@ HR_HOST_EXPORT void hr_host_check_visibility(uint64_t model, const uint32_t* bon
     g_mirror.check_visibility(model, bone_bits, nbone_words, shape_bits, nshape_words);
 }
 
+HR_HOST_EXPORT void hr_host_instance(uint64_t model, uint64_t record, const float rows[12], const float scale[3], uint32_t flags) {
+    g_mirror.instance(model, record, rows, scale, (uint16_t)flags);
+}
+HR_HOST_EXPORT void hr_host_instances_commit(uint64_t model) { g_mirror.instances_commit(model); }
+
 HR_HOST_EXPORT void hr_host_frame_begin(int64_t frame) { g_mirror.frame_begin(frame); }
 HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
     hr::MirrorGroupState g;
@@ -118,7 +123,7 @@ HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
         m.id = s.model, m.group = in->group, m.name = s.name ? s.name : "", m.impl = s.impl, m.node = s.node;
         m.parent = s.parent, m.parent_bone = s.parent_bone, m.node_flags = s.node_flags, m.scene_id = s.scene_id;
         std::copy(s.shape_bits, s.shape_bits + 4, m.shape_bits);
-        m.bone_bits = s.bone_bits;
+        m.bone_bits = s.bone_bits, m.unit_flags = s.unit_flags;
         m.placed_by_group = s.placed_by_group != 0, m.instanced = s.instanced != 0, m.instance_slots = s.instance_slots;
         std::copy(s.world.world, s.world.world + 12, m.world.world);
         m.instances.resize(s.ninstances);
