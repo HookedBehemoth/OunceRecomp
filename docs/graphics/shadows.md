@@ -356,7 +356,9 @@ image of the scene target's size (1920×1080). It is written as a storage image,
 | bank 4, 0x30 bytes | the size block below |
 
 **The context block** (`f_8034eff0`, called per view from `f_80074b60` 0x800755c4). L is the vec3 at
-`[scene+0x9a8]+0x198`: the direction towards the main light (minus cDirection). V is the camera's view 3×4, P its
+`[scene+0x9a8]+0x198`: the main light's travel direction, the WorldParam's (env m5; the zoo's
+`main_light_travel`). C: with it, every word of the zoo's context and size blocks matches the capture's printed
+digits; with its negation, +0x00..+0x08 and the size block's +0x1c change sign. V is the camera's view 3×4, P its
 projection (P11 is negative), near and far the camera's.
 
 | Offset | Value | Capture |
@@ -396,6 +398,13 @@ X = −c.x, Y = c.y, Z = −c.z, W = −c.w.
 | +0x20 | `[o+0x31c]` × h / (float)`[o+0x320]` | 1.35 (`[o+0x31c]` = 0.02) |
 
 The six parameters `[o+0x31c]..[o+0x330]` (0.02, 16, 0.03, 1e-6, 100, 3000) are the capture's; their writer is U.
+
+**The merge.** With the bit set, the mask merge is `shadow_pre_pass_merge` variation 120 (SS_SHADOW_TYPE 1, SSAO 2,
+DYNAMIC_DEPTH_SHADOW 2; VS `b25d5396e4398b0b`, FS `1548f5f99204d503`, the drawlog's program `7501e066`). Its
+textures: c2 +0x20 the linear depth, +0x28 the half one, +0x30 the cascades, +0x38 this target (sampler 258: linear,
+clamped to the edge), +0x40 SSAO. Its c5 block (0x100 bytes): (w, h, 1 / w, 1 / h), then +0x10..+0x24 (0.05, 5, 1, 1,
+1, 1) (cSsShadowFadeParam from +0x10); the writer of these six words is U. The depth's sampler in the dispatch is the
+game's 418: nearest, clamped to a border of 1.
 
 **The program.** It writes 1 where the depth is outside (+0x34, +0x38), that is nearer than z0 or beyond z1.
 Elsewhere it marches the depth image from the pixel towards the light's screen position in steps of the +0x20

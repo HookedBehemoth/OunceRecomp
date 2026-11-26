@@ -268,6 +268,23 @@ private:
     ComputeProgram ssao_detect_, ssao_blur_[2];
     bool ssao_ready_ = false, ssao_frame_ = false;
     bool load_ssao(Assets& assets, std::string& error);
+    // (the screen-space shadow, pass_scene_pipeline's f_8065e9a0: AglShader screen_space_shadow over the scene depth into
+    // ss_ (the scene target's size, R8, storage); the mask then takes shadow_pre_pass_merge variation 120
+    // (SS_SHADOW_TYPE 1), which reads ss_ at c2 +0x38)
+    Image ss_;
+    int ss_tex_ = -1, ss_img_ = -1, ss_depth_sampler_ = -1;
+    ComputeProgram ss_prog_;
+    Program shadow_merge_ss_;
+    bool ss_ready_ = false, ss_frame_ = false;
+    std::vector<uint8_t> ss_words_;   // (the last dispatch's context block (0x80) then its size block (0x30))
+    bool load_ss_shadow(Assets& assets, std::string& error);
+
+public:
+    /// The last screen-space shadow dispatch's blocks: the context block (0x80 bytes) then the size block (0x30); empty
+    /// when none ran
+    const std::vector<uint8_t>& ss_shadow_words() const { return ss_words_; }
+
+private:
     VkShaderEXT task_prep_ = VK_NULL_HANDLE;   // (shaders/task_prep.comp: a foliage draw's task header from its draw list's record)
     VkShaderEXT list_sort_ = VK_NULL_HANDLE;   // (ZOO-ONLY: shaders/list_sort.comp, the foliage lists sorted before the draws)
     VkShaderEXT slot_sum_ = VK_NULL_HANDLE;   // (ZOO-ONLY: shaders/slot_sum.comp, the analyses' float adds summed in order)

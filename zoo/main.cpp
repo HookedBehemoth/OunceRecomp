@@ -885,6 +885,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     }
     // (SSAO: the ModelSceneShadowParam's SSAO struct; the renderer runs the game's chain when it is on)
     scene.ssao = desc.ssao;
+    scene.ss.on = desc.ss_shadow;
     if (desc.ssao.on)
         std::printf("scene %s: SSAO: radius %g, max %g, bias %g, detect %g, density %g, %u pairs, far %g, blur %u\n", name.c_str(), desc.ssao.radius,
                     desc.ssao.max_radius, desc.ssao.bias, desc.ssao.detect_intensity, desc.ssao.density, desc.ssao.sample_pairs, desc.ssao.ao_far,
@@ -1253,6 +1254,16 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                     name.c_str(), fs.view_tested, fs.view_flag, fs.view_near, fs.view_side);
     if (fs.lod_ruled)
         std::printf("scene %s: the instance LOD: %u instances given a LOD, %u of them above LOD 0\n", name.c_str(), fs.lod_ruled, fs.lod_above0);
+    if (const std::vector<uint8_t>& w = renderer.ss_shadow_words(); w.size() == 0xb0) {
+        float f[44];
+        uint32_t u[44];
+        std::memcpy(f, w.data(), sizeof f), std::memcpy(u, w.data(), sizeof u);
+        std::printf("scene %s: the screen-space shadow: context", name.c_str());
+        for (int i = 0; i < 17; i++) i == 12 ? std::printf(" u%u", u[i]) : std::printf(" %.9g", f[i]);
+        std::printf("; size u%u u%u", u[32], u[33]);
+        for (int i = 34; i < 41; i++) std::printf(" %.9g", f[i]);
+        std::printf("\n");
+    }
     return verdict == "ok" || verdict == "RECORDED" ? 0 : 1;
 }
 

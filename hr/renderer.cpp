@@ -716,6 +716,8 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         ci.format = VK_FORMAT_R8_UNORM, ci.extent = {hw, hh, 1};
         ci.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         for (Image& im : ssao_) ok = ok && dev.make_image(ci, im);
+        // (the screen-space shadow's target: the scene target's size, R8 (pass_screen_space_shadow 0x80664830), written as storage)
+        ci.extent = {t.width, t.height, 1}, ok = ok && dev.make_image(ci, ss_);
         ci.extent = {t.width, t.height, 1};
         ci.format = VK_FORMAT_R8G8B8A8_UNORM;
         ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
@@ -743,8 +745,9 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         mask_id_ = pool_.add_image(mask_.image, VK_FORMAT_R8G8B8A8_UNORM, 1, 1, {}, false);
         for (int i = 0; i < 3; i++)
             ssao_tex_[i] = pool_.add_image(ssao_[i].image, VK_FORMAT_R8_UNORM, 1, 1, {}, false), ssao_img_[i] = pool_.add_storage_image(ssao_[i].image, VK_FORMAT_R8_UNORM);
+        ss_tex_ = pool_.add_image(ss_.image, VK_FORMAT_R8_UNORM, 1, 1, {}, false), ss_img_ = pool_.add_storage_image(ss_.image, VK_FORMAT_R8_UNORM);
         if (cascade_id_ < 0 || nld_id_ < 0 || nld_half_id_ < 0 || nld_quarter_id_ < 0 || depth_half_id_ < 0 || mask_id_ < 0 ||
-            *std::min_element(ssao_tex_, ssao_tex_ + 3) < 0 || *std::min_element(ssao_img_, ssao_img_ + 3) < 0)
+            *std::min_element(ssao_tex_, ssao_tex_ + 3) < 0 || *std::min_element(ssao_img_, ssao_img_ + 3) < 0 || ss_tex_ < 0 || ss_img_ < 0)
             return error = "the shadow targets' ids", false;
         dev.run([&](VkCommandBuffer cb) {
             barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
@@ -760,7 +763,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             }
             const VkClearColorValue white{{1, 1, 1, 1}};
             const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            for (VkImage im : {nld_.image, nld_half_.image, nld_quarter_.image, mask_.image, ssao_[0].image, ssao_[1].image, ssao_[2].image}) {
+            for (VkImage im : {nld_.image, nld_half_.image, nld_quarter_.image, mask_.image, ssao_[0].image, ssao_[1].image, ssao_[2].image, ss_.image}) {
                 barrier(cb, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
                         VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
                 vkCmdClearColorImage(cb, im, VK_IMAGE_LAYOUT_GENERAL, &white, 1, &r);
@@ -1076,6 +1079,9 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
         // (the sun's shadow mask: the Sage Room's variation 48 (SSAO 2, DYNAMIC_DEPTH_SHADOW 2))
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 48, 48, 0xb25d5396e4398b0bull,
          0xe520b2b15e5a17faull, &shadow_merge_},
+        // (with the screen-space shadow: Hyrule Field's variation 120 (SS_SHADOW_TYPE 1, SSAO 2, DYNAMIC_DEPTH_SHADOW 2), the same VS)
+        {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 120, 120, 0xb25d5396e4398b0bull,
+         0x1548f5f99204d503ull, &shadow_merge_ss_},
         // (with the static depth shadow: Kokiri's variation 51 (STATIC_DEPTH_SHADOW_TYPE 1), the same VS)
         {"Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", "shadow_pre_pass_merge", 51, 51, 0xb25d5396e4398b0bull,
          0xce62c81dd5a4d9b0ull, &shadow_merge_static_},
@@ -1121,6 +1127,7 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
     }
     if (!load_smaa(assets, error)) return false;
     if (!load_ssao(assets, error)) return false;
+    if (!load_ss_shadow(assets, error)) return false;
     if (!load_sun_occlusion(assets, error)) return false;
     std::string why;
     if (fog_ready_ && !load_fog(assets, why)) fog_ready_ = false, fog_why_ = why;
@@ -1538,6 +1545,40 @@ bool Renderer::load_ssao(Assets& assets, std::string& error) {
     return true;
 }
 
+bool Renderer::load_ss_shadow(Assets& assets, std::string& error) {
+    // (f_8065e9a0's program: AglShader's screen_space_shadow (one variation); code key and local size checked, then the
+    // slots it binds: u0 the context block (0x80), u1 the size block, t0 (c0+0x30) the scene depth, i0 (c0+0x38) the target)
+    const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", error);
+    if (!a) return false;
+    const Sharcb::ProgramEntry* pe = a->program("screen_space_shadow");
+    StageBinary sb;
+    if (!pe || !a->stage(*pe, 0, 3, sb)) return error = "AglShader.sharcb: no screen_space_shadow 0", false;
+    sb.nvn_stage = 5;
+    if (stage_key(sb) != 0xba798e13d3ea7dfaull) {
+        char b[120];
+        std::snprintf(b, sizeof b, "screen_space_shadow: code key %016llx, not ba798e13d3ea7dfa", (unsigned long long)stage_key(sb));
+        return error = b, false;
+    }
+    if (!translate_compute(*dev_, pool_, sb, ss_prog_, error)) return error = std::string("screen_space_shadow: ") + error, false;
+    const ComputeProgram& p = ss_prog_;
+    if (p.local[0] != 16 || p.local[1] != 8 || p.local[2] != 1 || p.ubo != 2 || p.ssbo != 0 || p.tex != 1 || p.img != 1 || p.push != 0) {
+        char b[200];
+        std::snprintf(b, sizeof b, "screen_space_shadow: local %ux%ux%u, ubo %u ssbo %u tex %u img %u push %u: not the captured layout", p.local[0],
+                      p.local[1], p.local[2], p.ubo, p.ssbo, p.tex, p.img, p.push);
+        return error = b, false;
+    }
+    // (the depth's sampler, the game's 418 (verify_hf_batch15): nearest, no mips, clamped to a border of 1 on every axis)
+    VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    si.magFilter = si.minFilter = VK_FILTER_NEAREST, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+    si.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
+    si.maxLod = 15;
+    ss_depth_sampler_ = pool_.add_sampler(si);
+    if (ss_depth_sampler_ < 0) return error = "screen_space_shadow: no sampler", false;
+    ss_ready_ = true;
+    return true;
+}
+
 bool Renderer::load_smaa(Assets& assets, std::string& error) {
     // (agl_ndsr_vr.pck, an NDSR (tools/shadercensus/seed.py ndsr_programs): u32 +0x0c the item count, from +0x14 each item
     // {u32 offset, u32 bytes << 4 | type}; type 6 a compute control section, the item after it (7) its code; type 11 the
@@ -1648,6 +1689,7 @@ void Renderer::destroy() {
     for (Program& p : post_dof_) destroy_program(*dev_, p);
     destroy_program(*dev_, shadow_merge_);
     destroy_program(*dev_, shadow_merge_static_);
+    destroy_program(*dev_, shadow_merge_ss_);
     for (int id : {static_fine_id_, static_coarse_id_})
         if (id >= 0) pool_.remove_image(id);
     for (VkImageView v : {static_fine_view_, static_coarse_view_})
@@ -1692,7 +1734,7 @@ void Renderer::destroy() {
     if (fog_water_depth_id_ >= 0) pool_.remove_image(fog_water_depth_id_);
     dev_->free_image(fog_water_depth_);
     for (int id : {cascade_id_, nld_id_, nld_half_id_, nld_quarter_id_, depth_half_id_, mask_id_, ssao_tex_[0], ssao_tex_[1], ssao_tex_[2], ssao_img_[0],
-                   ssao_img_[1], ssao_img_[2]})
+                   ssao_img_[1], ssao_img_[2], ss_tex_, ss_img_})
         if (id >= 0) pool_.remove_image(id);
     for (VkImageView v : {nld_view_, nld_half_view_, nld_quarter_view_, depth_half_view_, depth_quarter_view_})
         if (v) vkDestroyImageView(dev_->device, v, nullptr);
@@ -1704,11 +1746,12 @@ void Renderer::destroy() {
     }
     for (Program& p : water_prog_) destroy_program(*dev_, p);
     destroy_compute(*dev_, ssao_detect_);
+    destroy_compute(*dev_, ss_prog_);
     for (ComputeProgram& p : ssao_blur_) destroy_compute(*dev_, p);
     for (VkImageView v : cascade_view_)
         if (v) vkDestroyImageView(dev_->device, v, nullptr);
     if (mask_view_) vkDestroyImageView(dev_->device, mask_view_, nullptr);
-    for (Image* im : {&cascade_, &nld_, &nld_half_, &nld_quarter_, &depth_half_, &depth_quarter_, &mask_, &ssao_[0], &ssao_[1], &ssao_[2]}) dev_->free_image(*im);
+    for (Image* im : {&cascade_, &nld_, &nld_half_, &nld_quarter_, &depth_half_, &depth_quarter_, &mask_, &ssao_[0], &ssao_[1], &ssao_[2], &ss_}) dev_->free_image(*im);
     if (task_prep_) dev_->vkDestroyShaderEXT(dev_->device, task_prep_, nullptr), task_prep_ = VK_NULL_HANDLE;
     if (list_sort_) dev_->vkDestroyShaderEXT(dev_->device, list_sort_, nullptr), list_sort_ = VK_NULL_HANDLE;
     if (slot_sum_) dev_->vkDestroyShaderEXT(dev_->device, slot_sum_, nullptr), slot_sum_ = VK_NULL_HANDLE;
@@ -1961,6 +2004,8 @@ void view_side_planes(float n, float f, float a, float fovy, float planes[4][4])
 //  7. The linear depth chain. Game: `pass_linear_depth_grid` 0x8067d7a0, after the prepass.
 //  8. SSAO. Game: stage 9's `pass_ssao_chain` 0x802a0590 when [ssao+0x1e8] == 1 and [[x21+0x1b60]+0x580] == 1
 //     (0x806612a8..0x806612c4).
+//     Then the screen-space shadow when bit 0 of [[scene+0xc08]+0x318] is set: `f_8065e9a0` (0x8066151c / 0x80661534),
+//     before the mask merge, which then takes variation 120.
 //  9. The sun cascades, then the shadow mask. Game: `pass_sun_shadow` 0x80668fc0 pass keys 1-4 in mode 2
 //     ([[x21+0x168]+0x1eb8] == 2 and +0x1e98 bit 0 clear; STOPGAP(shadow-mode): the zoo takes mode 2 whenever the scene
 //     gives a shadow, as every sample's capture does), then the mask (`shadow_pre_pass_merge`) at `pass_deferred_lighting` +0x7a4. The game
@@ -3176,6 +3221,106 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
             ssao_frame_ = ok && src == 2 && !arena.full;
         };
+        // (the screen-space shadow, pass_scene_pipeline's f_8065e9a0 (recorded at 0x8066151c / 0x80661534, before the mask
+        // merge), when bit 0 of [[scene+0xc08]+0x318] is set (SceneInputs::ss_shadow). The context block is
+        // screen_space_shadow_view_update f_8034eff0's, from the main camera (V its view 3x4, P its projection, near, far: the
+        // frame's gsys_context words) and L the main light's +0x198, its travel direction; the size block is f_8065e9a0's
+        // (0x8065eea4..0x8065eef4) with the light's screen position the same function computes. One dispatch,
+        // ((w + 15) >> 4, (h + 7) >> 3, 1), the scene depth at t0 and ss_ at i0)
+        auto ss_chain = [&]() {
+            ss_frame_ = false;
+            const SceneInputs::SsShadow* sp = scene.ss_shadow();
+            if (!ss_ready_ || !sp || !shadow_merge_ss_.vs.object || arena.full) return;
+            const SceneInputs::SsShadow& S = *sp;
+            UniformBlock cb3;
+            cb3.name = "gsys_context";
+            std::vector<uint8_t> c3(scene.block_size(cb3), 0);
+            scene.block(cb3, fc, DrawContext{}, c3);
+            namespace ctx = layout::context;
+            float V[12], P[16], nf[2];
+            std::memcpy(V, c3.data() + ctx::matrices__view, sizeof V);
+            std::memcpy(P, c3.data() + ctx::matrices__proj, sizeof P);
+            std::memcpy(nf, c3.data() + ctx::depth_params__near, 4), std::memcpy(nf + 1, c3.data() + ctx::depth_params__far, 4);
+            const float near = nf[0], far = nf[1];
+            const float* L = S.light;
+            // (f_8034eff0 0x8034f030..0x8034f150: each row's dot product in the order the code adds; z0 / z1 the start and end
+            // depths clamped to [near, far], each mapped through P's z row to the depth image's 0..1)
+            const float r0 = std::fma(V[1], L[1], std::fma(V[2], L[2], V[0] * L[0]));
+            const float r1 = std::fma(V[5], L[1], std::fma(V[6], L[2], V[4] * L[0]));
+            const float r2 = -std::fma(V[9], L[1], std::fma(V[10], L[2], V[8] * L[0]));
+            auto depth_of = [&](float z) {
+                const float zc = z > far ? far : (z < near ? near : z);
+                return std::fma(-zc, P[10], P[11]) * 0.5f / zc + 0.5f;
+            };
+            const float inv_range = 1.0f / (far - near);
+            std::vector<uint8_t> cc(0x80, 0), sz(0x30, 0);
+            {
+                const float w0[4] = {-(r0 * 0.5f) * P[0], -(r1 * 0.5f) * P[5], r2, near};
+                std::memcpy(cc.data(), w0, sizeof w0);
+                // (+0x10: the 8 bytes at camera +0x1e8. STOPGAP(ss-shadow-params): 0, 0 as captured; their writer is not read)
+                const float w1[6] = {inv_range * near, 1.0f - near / far, far - near, inv_range, P[10], P[11]};
+                std::memcpy(cc.data() + 0x18, w1, sizeof w1);
+                std::memcpy(cc.data() + 0x30, &S.samples, 4);
+                const float w2[4] = {depth_of(S.start), depth_of(S.end), S.bias, S.thickness};
+                std::memcpy(cc.data() + 0x34, w2, sizeof w2);
+            }
+            {
+                // (the light's screen position, 0x8034f278..0x8034f3d0: c = (P x V) applied to L with w = 0, each row's terms
+                // in the code's order; s = 0.5 / W, held at -+250000 when |W| < 2e-6)
+                float pv[4][4];
+                for (int r = 0; r < 4; r++)
+                    for (int c = 0; c < 4; c++) {
+                        float a = c == 3 ? P[4 * r + 3] : 0.0f;
+                        for (int k = 0; k < 3; k++) a = std::fma(V[4 * k + c], P[4 * r + k], a);
+                        pv[r][c] = a;
+                    }
+                auto dot3 = [&](const float* row) { return std::fma(L[1], row[1], L[0] * row[0]); };
+                const float W = std::fma(0.0f, pv[3][3], -std::fma(L[2], pv[3][2], dot3(pv[3])));
+                const float Z = std::fma(0.0f, pv[2][3], -std::fma(L[2], pv[2][2], dot3(pv[2])));
+                const float X = std::fma(0.0f, pv[0][3], -std::fma(L[2], pv[0][2], dot3(pv[0])));
+                const float Y = std::fma(-0.0f, pv[1][3], std::fma(L[2], pv[1][2], dot3(pv[1])));
+                float s = 0.5f / W;
+                if (W > -2e-6f && W < 0) s = -250000.0f;
+                if (W < 2e-6f && W >= 0) s = 250000.0f;
+                const float sx = std::fma(s, X, 0.5f), sy = std::fma(s, Y, 0.5f), sw = W > 0 ? 1.0f : -1.0f;
+                const float sz_ = W == 0 ? 0.5f : Z * 0.5f / W + 0.5f;
+                const uint32_t wh[2] = {t_.width, t_.height};
+                const float fw = (float)t_.width, fh = (float)t_.height;
+                std::memcpy(sz.data(), wh, 8);
+                const float w3[7] = {1.0f / fw, 1.0f / fh, sx * fw, sy * fh, sz_, sw, S.ray * fh / (float)S.samples};
+                std::memcpy(sz.data() + 8, w3, sizeof w3);
+            }
+            constexpr uint32_t kUbo = 0x10000;
+            auto place = [&](const std::vector<uint8_t>& bytes) {
+                Arena::A a = arena.alloc(kUbo);
+                if (!arena.full) std::memcpy(a.map, bytes.data(), bytes.size());
+                return a;
+            };
+            const Arena::A ac = place(cc), as = place(sz);
+            if (arena.full) return;
+            ComputeBinding b;
+            b.ubo = {ComputeBinding::Ubo{0, ac.guest, (uint32_t)cc.size(), ac.addr, kUbo}, ComputeBinding::Ubo{1, as.guest, (uint32_t)sz.size(), as.addr, kUbo}};
+            b.tex = {{0, Pool::handle(depth_id_, (uint32_t)ss_depth_sampler_)}};
+            b.img = {{0, (uint32_t)ss_img_}};
+            const ComputeProgram& p = ss_prog_;
+            const uint32_t grid[3] = {(t_.width + 15) >> 4, (t_.height + 7) >> 3, 1};
+            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                    VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            barrier(cb, ss_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            uint8_t push[kPushBytes] = {};
+            if (!bind_compute(arena, zero.addr, pool_.window_table(), p, b, grid, push)) return;
+            pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+            const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
+            dev.vkCmdBindShadersEXT(cb, 1, &stage, &p.cs.object);
+            pool_.push(cb, push, kPushBytes);
+            vkCmdDispatch(cb, grid[0], grid[1], grid[2]);
+            barrier(cb, ss_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            ss_frame_ = !arena.full;
+            ss_words_.assign(cc.begin(), cc.end()), ss_words_.insert(ss_words_.end(), sz.begin(), sz.end());
+        };
         if (static_pass) {   // (the static maps only: fine then coarse, the depthshadow programs (slot 8))
             for (VkImage im : {static_fine_.image, static_coarse_.image})
                 barrier(cb, im, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -3708,6 +3853,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (pass_sun_shadow) as in the game's order)
         nld_chain();
         ssao_chain();
+        ss_chain();
         if (shadow) {
             // (3: the cascades, one layer each, with the materials' depthshadow programs; no raster bias)
             barrier(cb, cascade_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -3741,7 +3887,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN,
                                                  VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_MIN};
                 const bool with_static = stat && static_drawn_ == stat_key;
-                const Program& merge = with_static ? shadow_merge_static_ : shadow_merge_;
+                const bool with_ss = !with_static && ss_frame_;
+                const Program& merge = with_static ? shadow_merge_static_ : with_ss ? shadow_merge_ss_ : shadow_merge_;
                 const VkColorComponentFlags rg = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | (with_static ? VK_COLOR_COMPONENT_A_BIT : 0);
                 dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &on);
                 dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &eq);
@@ -3771,6 +3918,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const float F = (float)StaticShadow::kFine;
                     const float w5[10] = {(float)t_.width, (float)t_.height, 1.0f / t_.width, 1.0f / t_.height, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN(), F, F, 1 / F, 1 / F};
                     std::memcpy(c5.data(), w5, sizeof w5);
+                    mb[1].blocks.emplace_back(5, std::move(c5));
+                } else if (with_ss) {
+                    // (variation 120: + 0x38 the screen-space shadow (the game's sampler 258: linear, clamped to the edge), + 0x40
+                    // SSAO; c5 Dynamic (0x100 bytes as captured): (w, h, 1/w, 1/h), then the six words from +0x10
+                    // (cSsShadowFadeParam; STOPGAP(ss-shadow-params): HF's captured words, their writer is not read))
+                    mb[1].textures[3] = {3, Pool::handle(ss_tex_, (uint32_t)clamp_sampler_)};
+                    mb[1].textures.push_back({4, ssao_h});
+                    const SceneInputs::SsShadow* sp = scene.ss_shadow();
+                    std::vector<uint8_t> c5(0x100, 0);
+                    const float w5[4] = {(float)t_.width, (float)t_.height, 1.0f / t_.width, 1.0f / t_.height};
+                    std::memcpy(c5.data(), w5, sizeof w5);
+                    if (sp) std::memcpy(c5.data() + 0x10, sp->fade, sizeof sp->fade);
                     mb[1].blocks.emplace_back(5, std::move(c5));
                 }
                 VertexFetch none[16];

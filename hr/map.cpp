@@ -429,7 +429,7 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 }
         // (the static depth shadow's gate: the first file of the $parent chain that sets it; the terrain scene the same)
         std::string file = out.base;
-        bool have_shadow = false, have_terrain = false, have_category = false, have_auto = false, have_bake_lod = false, have_cloud[2] = {};
+        bool have_shadow = false, have_ss = false, have_terrain = false, have_category = false, have_auto = false, have_bake_lod = false, have_cloud[2] = {};
         int have_aabb = 0;
         for (int depth = 0; depth < 8 && !file.empty() && !(have_shadow && have_terrain && have_category && have_auto && out.static_aabb_have == 3 && have_aabb == 3 && have_bake_lod); depth++) {
             std::vector<uint8_t> pb;
@@ -437,6 +437,7 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
             if (!romfs.read("Banc/GameBancParam/" + file + ".game__banc__GameBancParam.bgyml", pb, nullptr) || !byml_read(pb, pg)) break;
             if (const BymlNode* ss = pg.get("SceneShadowSetting")) {
                 if (const BymlNode* v = ss->get("IsEnableStaticDepthShadow"); v && !have_shadow) out.static_depth_shadow = v->num != 0, have_shadow = true;
+                if (const BymlNode* v = ss->get("IsEnableScreenSpaceShadow"); v && !have_ss) out.ss_shadow = v->num != 0, have_ss = true;
                 if (const BymlNode* v = ss->get("IsEnableAutoCalcSDShadowAABB"); v && !have_auto) out.static_aabb_auto = v->num != 0, have_auto = true;
                 if (const BymlNode* v = ss->get("CloudShadowFadeInStart"); v && !have_cloud[0]) out.cloud_fade_start = (float)v->num, have_cloud[0] = true;
                 if (const BymlNode* v = ss->get("CloudShadowFadeInRange"); v && !have_cloud[1]) out.cloud_fade_range = (float)v->num, have_cloud[1] = true;

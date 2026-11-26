@@ -91,6 +91,8 @@ struct MapDesc {
     // (GameBancParam SceneShadowSetting.IsEnableStaticDepthShadow, $parent followed: the gate of env 0x3e0..0x3ec, the
     // fade from the sun's mask to the bake (scene_env_procedural_update f_80494700: env 0x3e0..0x3ec))
     bool static_depth_shadow = false;
+    // (GameBancParam SceneShadowSetting.IsEnableScreenSpaceShadow, the first file of the $parent chain that sets it)
+    bool ss_shadow = false;
     // (the static depth shadow's box (C): SceneShadowSetting.ManualStaticDepthShadowAABBMin / Max, each the
     // first of the $parent chain that sets it; IsEnableAutoCalcSDShadowAABB: the game fits the box itself (how is not read))
     bool static_aabb_auto = false;

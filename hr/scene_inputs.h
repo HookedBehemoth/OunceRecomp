@@ -133,6 +133,21 @@ public:
         float power_exponent = 1;   // (ScalablePowerExponent: absent from the samples' files; 1 in both captures: agl's default, I)
     };
     virtual const Ssao* ssao_params() const { return nullptr; }
+    /// The screen-space shadow (docs/graphics/shadows.md "Recipe: the screen-space shadow"): on when the map's
+    /// GameBancParam SceneShadowSetting.IsEnableScreenSpaceShadow is set ($parent chain). The pass object's six
+    /// parameters o+0x31c..+0x330 and the merge's Dynamic block words +0x10..+0x24 (cSsShadowFadeParam):
+    /// STOPGAP(ss-shadow-params), HF's captured values; their writers are not read
+    struct SsShadow {
+        bool on = false;
+        float ray = 0.02f;           // (o+0x31c)
+        uint32_t samples = 16;       // (o+0x320)
+        float thickness = 0.03f;     // (o+0x324)
+        float bias = 1e-6f;          // (o+0x328)
+        float start = 100, end = 3000;   // (o+0x32c, o+0x330: the effective depths)
+        float fade[6] = {0.05f, 5, 1, 1, 1, 1};   // (the merge's Dynamic block +0x10..+0x24)
+        float light[3] = {};   // (the main light's +0x198 ([scene+0x9a8]): the light's travel direction (C: the HF capture's block words)
+    };
+    virtual const SsShadow* ss_shadow() const { return nullptr; }
     /// The volume fog (the froxel chain f_802b22a0, the composite f_802a7380) when the scene has one: its SceneContext block's bytes (out
     /// comes zeroed, block_layouts.json volume_fog_scene_context's bound size); false: no froxel chain, no composite
     virtual bool volume_fog(const FrameContext& f, std::vector<uint8_t>& scene_context) { return false; }
@@ -304,6 +319,15 @@ public:
     /// SSAO's parameters (SceneInputs::Ssao), set by the zoo's --scene
     Ssao ssao;
     const Ssao* ssao_params() const override { return &ssao; }
+    /// The screen-space shadow (SceneInputs::SsShadow), set by the zoo's --scene from the map
+    SsShadow ss;
+    mutable SsShadow ss_out;
+    const SsShadow* ss_shadow() const override {
+        if (!ss.on) return nullptr;
+        ss_out = ss;
+        for (int k = 0; k < 3; k++) ss_out.light[k] = sun_travel[k];
+        return &ss_out;
+    }
     /// The sky's inputs (SceneInputs::Sky), set by the zoo's --scene from the SkyParam, the skybin, the palette and the
     /// camera; off: no sky passes, the sky SH stays sky_sh
     bool sky_on = false;
