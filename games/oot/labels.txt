@@ -1566,7 +1566,7 @@
 808a53e0 water_volume_item_params         # zoo/render/renderer.cpp; docs/graphics/water.md STOPGAP(water-volume-index): WaterFogType (0), CausticsRatio (1.0), IsMainVolume / IsFollowMainVolumeHeight bits 6/7
 80c61ad0 water_volume_items_init          # docs/graphics/water.md STOPGAP(water-volume-index)
 8029ffa0 water_volume_draw_shape          # zoo/render/renderer.cpp: one volume's box / surface draw in the water-volume sub-passes
-80ea2840 water_volume_enable_set          # zoo/render/renderer.cpp: sets obj+0x290 bit 0 unconditionally (0x80ea2928)
+80ea2840 scene_rendering_mode_apply       # docs/graphics/sky.md "the rendering-mode apply"; zoo/render/renderer.cpp: per rendering mode [G+0x2e5]: shadow quality, both skies ground_color = (0,0,0, m in {1,6}), sets [scene+0xc60]+0x290 bit 0 unconditionally (0x80ea2928)
 80067160 water_surface_sim_gate           # docs/graphics/water.md "The gate": +0xc==1 and +8 bit 3 (cleared); bits 0x1c0 -> timer +0x1e4 = 3.0; else timer < 0 -> set bit 0 and return; else timer -= dt; both running paths tail-call pass_mip_chain_compute (0x8006718c)
 80278650 water_surface_vfx_draw           # docs/graphics/water.md "The gate": vfx group 0x10000 ("countup") into the sim's 256x256 target
 8048d9a0 water_surface_sim_update         # docs/graphics/water.md "The cUBO": from scene_env_procedural_update; per view the grid centre (Main eye + 8 d), the 0x80-byte cUBO memcpy into record +0x828; +8 bits 6, 2, then 3 (or 4 when paused)
@@ -1704,7 +1704,7 @@
 80b6c8a0 tera_common_programs_init        # docs/graphics/terrain.md STOPGAP(terrain-normal-k): loads tera_common's 0x38 programs (table 0x84c78418) into mgr +0x718 and names their uniform blocks
 80127020 elink_param_value_resolve        # docs/graphics/vfx-sim.md "Curve params (reference type 2)": a param value word (type byte 0 direct, 2 curve): property lookup, then the piecewise-linear curve; INFINITY when absent
 805ea910 vfx_eset_color_get               # docs/graphics/vfx-sim.md "Curve params (reference type 2)": copies eset +0x320..+0x32c (RGBA) out; vfx_particle_stream_write puts it in c14 +0x170
-80839fc0 scene_banc_shadow_setting_apply  # docs/graphics/blocks-environment.md "the wet, cloud-fade and caustics words": tail-called from water_volume_enable_set; copies GameBancParam SceneShadowSetting CloudShadowFadeInStart (+0x3c) / Range (+0x38) into scene+0x1528 / +0x152c (then env 0x3d0 / 0x3d4)
+80839fc0 scene_banc_shadow_setting_apply  # docs/graphics/blocks-environment.md "the wet, cloud-fade and caustics words": tail-called from scene_rendering_mode_apply; copies GameBancParam SceneShadowSetting CloudShadowFadeInStart (+0x3c) / Range (+0x38) into scene+0x1528 / +0x152c (then env 0x3d0 / 0x3d4)
 805283d0 proj_shadow_items_update         # docs/graphics/shadows.md "Recipe: the projection shadows": per item, the enabled byte +0x5d0, the rows +0x578..+0x5b0 = the item's bias rows x the projector's 4x4 (+0x2a8), the texture view into +0x1c0
 80cf8f30 proj_shadow_item_init            # docs/graphics/shadows.md "Recipe: the projection shadows": the aglprojsdw env object (0x5d8 bytes): BiasScale, AnimTransVel, AnimSwing*, BiasTrans, AnimRotSpeed, BiasRotate, Repeat
 83622b50 proj_shadow_items_bind           # docs/graphics/shadows.md "Recipe: the projection shadows": finds each item's projector (ProjName at +0x4b8) among [mod+0x210]'s env objects into +0x498
@@ -1721,3 +1721,7 @@
 809eded0 texture_object_assign            # docs/graphics/blocks-environment.md slot 26: copies a texture descriptor into a view texture object (+0x10..), registers its view id (+0x78), sets +0xa bit 0
 80828170 model_world_matrix_set_full      # docs/graphics/blocks-camera.md c4 +0x40: the second world-matrix writer; with model +0x2fc bit 7 it zeroes the translation and puts it whole into shape block member 5, else member 5 = 0
 804556a0 render_priority_hint_parse       # docs/graphics/blocks-camera.md c4 +0x40: gsys_priority_hint -> none 0, field_ground 1, field_wall 2, vr 3, player 4, 5..7 (render state +0x8b = material +0x15b)
+83470d00 sky_static_param_from_wm         # docs/graphics/sky.md "WmGlobalParam writes the static fields": env 0x3f..0x42 (WmGlobalParam Rayleigh_baseHeigh, Mie_baseHeight, Mie_scatteringCoeff, Mie_symmetricalPropert) into [scene+0xc98] and [scene+0xca0] +0x5d0/+0x618/+0x638/+0x658; the cube also gets the main sky's +0x5f0..+0x5f8
+831a81c0 wm_global_param_visit            # docs/graphics/sky.md: game__wm__WmGlobalParam's field visitor (key names, each after its getter)
+80a634d0 player_param_env_words_set       # docs/graphics/blocks-environment.md player words: G+0x2a8 = the PlayerGameParam sub-struct +0x3d0 word 0 (f_80621d80), G+0x2ed = arg+0xf6; also [g_84c9e2a8]+0x5c4
+80621d80 player_game_param_3d0_get        # docs/graphics/blocks-environment.md: game__player__PlayerGameParam +0x3d0 (a sub-struct of floats), override bit +0x58d, else the parent's

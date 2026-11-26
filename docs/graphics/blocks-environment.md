@@ -98,8 +98,8 @@ unless marked:
 
 | env | Value |
 |---|---|
-| 0x230..0x238 | G+0x29c..+0x2a4 (I: the player position; captured (0.09, 100.15, 0)) |
-| 0x23c | G+0x2a8 (captured 1.17) |
+| 0x230..0x238 | G+0x29c..+0x2a4, a position (below; captured (0.09, 100.15, 0)) |
+| 0x23c | G+0x2a8, a PlayerGameParam value (below; captured 1.17) |
 | 0x240..0x25c | `[scene+0xb68]` +0x2860..+0x287c, 32 bytes |
 | 0x260 | the wind speed `scene+0xdf8` |
 | 0x264..0x26c | the wind direction `scene+0xdec..+0xdf4` |
@@ -114,8 +114,20 @@ unless marked:
   - Both are copied to scene+0xdf8 and +0xdec..+0xdf4.
 - **The wind clock.** Each update, 0x80498304..0x80498338 computes eb8 += speed · (1 / 120) · step, with step =
   `[[arg1]+0x3b40]` (I: the frame step that also drives the caustics clock). Above 10000 it subtracts 10000.
+- **The G words.** The watch run `work/oot/runs/watch_hf` found the writers. C unless marked:
+  - **G+0x2a8.** `player_param_env_words_set` 0x80a634d0 (from `f_832c4c40` +0x1884) looks up the
+    `game__player__PlayerGameParam` component of its actor argument (`f_80a63560`, hash 0x6b7e094a) and stores word 0
+    of its sub-struct at +0x3d0 (`f_80621d80`: the file's own when its override bit +0x58d is set, else the parent's).
+    It also sets G+0x2ed from the argument's +0xf6. The field's key name is U.
+  - **G+0x29c..+0x2b0.** `f_832c4c40` (a vtable function, pointer at 0x84bc1db8) stores them at
+    0x832c6e1c..0x832c6e30: +0x29c..+0x2a4 = the object O's +0x31c..+0x324 (copied to the stack at 0x832c4e90 /
+    0x832c4ea4), +0x2ac and +0x2b0 from two locals (sp+0x220, sp+0x1f8) with several writers each. O is
+    `f_8022e220(f_8039cca0(…), 0, &flag, 1)` (0x832c4dd8). That O is the player actor, and the eased +0x2a0 is O's
+    y, is I.
+  - The watch also saw `f_80d465e0` (under the job workers) write the position; it has no direct store to G, so the
+    store is in a callee (U).
 - **Open (U):**
-  - the writer of G+0x29c..+0x2ac (no direct store through `g_84c9e740` was found);
+  - the key name of PlayerGameParam +0x3d0, and the identity of O;
   - the producer of `[scene+0xb68]+0x2860`;
   - the targets of W's vfuncs +0x138 and +0x140.
 
@@ -158,7 +170,7 @@ The sources, C unless marked:
   (I). `[scene+0xe58]` is the BaseResolution-clamped frame size (`display_base_resolution`); `[scene+0xe5c]` is not
   read.
 - **CloudShadowFadeIn.** The field visitor `f_831cdf50` names +0x3c Start and +0x38 Range. `f_80839fc0` (tail-called
-  from `water_volume_enable_set`) copies them to `scene+0x1528` / `+0x152c`. KokiriForest_Child sets 10 / 20 and
+  from `scene_rendering_mode_apply`) copies them to `scene+0x1528` / `+0x152c`. KokiriForest_Child sets 10 / 20 and
   HyruleField_Child 0 / 50. InsideTheDekuTree sets neither, so the class default applies (0 / 0, I).
 - **The caustics clock t = `[scene+0xd80]`.** `f_8049a790` adds the frame step `[arg1+0x3b40]` each frame
   (0x8049a814..0x8049a824). It subtracts L when t ≥ L, where:

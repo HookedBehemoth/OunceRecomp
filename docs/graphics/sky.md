@@ -19,12 +19,22 @@ The atmosphere block's +0x60 is `ground_color` rgb and 1 − sat(`ground_color`.
 | Captured block +0x60 (every sample) | (0, 0, 0, 1), so the stored colour is (0, 0, 0, 0) or alpha ≥ 1 |
 
 - `sky_param_list_apply` 0x80f04250 copies the file's 48 fields by crc32 (`ground_color` = 0xfcbdae14) (C).
-- No later writer was found: `scene_env_wm_apply` and `scene_env_procedural_update` do not write +0xa48; the hash
-  0xfcbdae14 occurs only in the apply; the string only in the constructor; `GroundColor` in the romfs only in the
-  hemisphere and sky files (C).
 - Only the sky draw's fragment shader reads it (cGroundColor, c4 +0x60); the bake does not.
-- To close it: find the store that zeroes +0xa48 after the apply (a watchpoint on sky +0xa48 in a run, or the apply's
-  mode 1 / 2 callers).
+
+### Recipe: the rendering-mode apply overwrites `ground_color` (C)
+
+The watch run `work/oot/runs/watch_hf` sees two 8-byte stores clear +0xa48 at p244/245. They are in
+`scene_rendering_mode_apply` 0x80ea2840 (called from `gfx_system_update` +0xf4 and `job_scheduler`). The function
+returns at once unless scene+0xe20 bit 1 is set. The mode m is the byte `[[g_84c9e740]]+0x2e5` (the rendering mode;
+see [ambient-probe.md](ambient-probe.md)). For both skies, `[scene+0xc98]` (0x80ea29c4..0x80ea29cc) and
+`[scene+0xca0]` (0x80ea29d4..0x80ea29dc), it stores:
+
+- +0xa48 (8 bytes) = 0 and +0xa50 = 0, so `ground_color` rgb = 0;
+- +0xa54 (`ground_color`.a) = 1.0 when m is 1 or 6, else 0.
+
+So the block's +0x60 is (0, 0, 0, 1) for m = 0 (Hyrule Field, Kokiri, Sage), which matches the captures, and
+(0, 0, 0, 0) for m = 1 (the Deku Tree, I by the RenderingMode index). The file's `GroundColor` never reaches the draw
+after this apply.
 
 ## STOPGAP(palette-defaults): values a palette chain lacks
 
@@ -69,8 +79,41 @@ here is `[[a2+0x1c8 table]+0x670]+0x6c8`, from `f_80ddc210`. C unless marked:
   on each resource binding after linking it (0x80a6fa14). Its target is that binding's +0x18.
   - The 0x630-byte records that `f_80a6cc20` builds hold a binding with vtable 0x84c1f760 at +0x388. The writer of
     their +0x18 is not found.
-- The open lead is the writer of +0x18 in those bindings. A watchpoint on `[ca0]`+0x638 in a run would settle it.
-  This writer may also be the source of STOPGAP(sky-ground).
+
+### Recipe: `WmGlobalParam` writes the static fields of both skies (C)
+
+The watch run sees `[ca0]`+0x638 go from 0.004 to 0.0018 once, at p424-431 on BaseProcExecutor. The store is in
+`sky_static_param_from_wm` 0x83470d00 (from `f_803ed930` +0x54, from `f_803ec480` +0xb00). E is its argument (the
+env object; E+0x60 is the palette set that `scene_env_value_get` reads). It holds the mutex at E+8 and:
+
+1. Sets E+0xc98..+0xccc (14 words) to NaN (0x7fc00000).
+2. Does the rest only when E+0x28 bit 1 is set, and only when the scene `[[g_84c9e740]+0x1e8]` has +0xe20 bit 1 and a
+   main sky S = `[scene+0xc98]`.
+3. Reads four values through `scene_env_value_get(E+0x60, i, 0)`. These indices do not read the palette:
+   `env_palette_value_get` resolves them in the `game__wm__WmGlobalParam` file (by hash 0x1a17bbc8, following the
+   parent chain while the field's override bit is clear):
+
+   | Index | WmGlobalParam field | Offset (override bit) | Sky field | Stored |
+   |---|---|---|---|---|
+   | 0x3f | `Rayleigh_baseHeigh` | +0x8b0 (+0x8d5) | +0x5d0 `static_rayleigh_base_height` | as is |
+   | 0x40 | `Mie_baseHeight` | +0x890 (+0x8d6) | +0x618 `static_mie_base_height` | as is |
+   | 0x41 | `Mie_scatteringCoeff` | +0x894 (+0x8d7) | +0x638 `static_mie_scattering_coeff` | max(0, v) |
+   | 0x42 | `Mie_symmetricalPropert` | +0x898 (+0x8d8) | +0x658 `static_mie_symmetrical_prop` | clamp(v, 0, 1) |
+
+   The field names come from the WmGlobalParam visitor `f_831a81c0` (each getter, `f_831a8920` / `f_831a8980` /
+   `f_831a8a70` / `f_831a8b60`, runs right before its key).
+4. Stores the four into S (0x83470f94..0x83470fc0). S keeps its own +0x5f0..+0x5f8
+   (`static_rayleigh_scattering_coeff`).
+5. If `[scene+0xca0]` exists, stores the same four into it, and copies S's +0x5f0 (8 bytes) and +0x5f8 into it
+   (0x83470fd0..0x83470fe8).
+
+So both skies take their static base heights, mie coefficient and mie symmetry from WmGlobalParam, not from the
+SkyParam file. The cube sky's `static_rayleigh_scattering_coeff` is the main sky's. `Default.game__wm__WmGlobalParam`
+sets only `Rayleigh_baseHeigh` (5.0). The other three come from the parent chain or the struct's defaults. The
+struct's constructor is not found (U), so the 0.0018 default is read only from the watch run.
+
+The function then binds a texture through `[[[g_84c9e880]+0x58]]+0x1af0` and writes the mode byte table at
+`[g_84c9e870]+0xedc8` from E+0x860 (not traced further).
 
 ## Open questions
 

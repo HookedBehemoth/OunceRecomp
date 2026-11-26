@@ -104,6 +104,12 @@ marked):
    IsBakeCaster, and so get bit 7: DrawBridge_A_01, HidingHoleCover_A_01, LonLon_FieldProp_A_30,
    Obj_Kokiri_Signboard_A_01, Obj_Tree_A_01, Land_HrlField_Tree_A_01, FarWheat and ShadowBoard_A_01.
    Land_HrlField_FarMountain_A_01 has IsBakeCaster and IsFarActor, so it does not get bit 7.
+
+   The row is keyed by the **actor** name, not the model (FmdbName) name. For example, the model
+   Land_HrlField_StoneSignBoard_A_01 belongs to the actor Obj_HrlField_StoneSignBoard_A_01 (ActorInfo FmdbName). That
+   actor's GameActorInfo row has IsBakeCaster, so the model gets offset 0. When the 0xd8-byte record at
+   `[[model+0x78]+8]` has no row pointer at +0, `model_unit_actor_info_flags` sets only bits 0 and 0x800 (0x80511c70 →
+   0x80511ce0), so there is no IsBakeCaster.
 2. `model_world_matrix_set` 0x802ce300 takes the model's 3×4 (`x1`) and scale (`x2`). With bit 7 set and
    c = +0x2dc:
    - i = fcvtzs(T · c) per axis (truncation toward zero), with T the matrix translation.
