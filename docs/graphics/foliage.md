@@ -228,23 +228,53 @@ else 1). C for these.
 
 1. When rec+0x16 bit 0 is set, the LOD stays rec+0x14.
 2. When `[rec+0]` does not point at rec+0x14, the LOD is min(b`[[rec+0]]`, n − 1) (a forced LOD).
-3. When the owner is null and b`[g_84ea2cd0]` != 1: with s = rec+0xc (the projected size of step 4 of the cull), the
-   LOD is the largest k in 1..n with s < f`[T + 8 + 4k]`, else the minimum LOD (0x836b8680..0x836b86b4).
-4. When the owner is non-null and its first two virtual functions are `g_84caa3e0` / `g_84caa3e8`, an inlined rule
-   reads the owner (+0xd84..+0xd90, +0xe20, +0xe30, +0xe36, +0x1510..+0x1518) and a per-model object (+0x38, +0x3c,
-   +0x40, +0x44, +0x48.. per-LOD floats, +0x84 a forced LOD, +0x87 a kind). Not traced beyond the decompile
-   (0x836b83e4..0x836b8c24). Any other owner supplies the LOD through its vtable.
+3. **Owner null.** `gfx_system_init` sets b`[g_84ea2cd0]` = 1 unconditionally (0x831de518; every other reference is
+   a load), so the size-table branch (largest k in 1..n with rec+0xc < f`[T+8+4k]`, 0x836b8680) is dead. With
+   z = rec+0x10 (view z, negative in front) and V = P+0x30 = the cull view's +8 (−vd+0x54d4, `cull_view_setup`
+   0x807cda2c; vd+0x54d4 = −1000 from `f_80eceee0` 0x80ecf298, no other writer found): when z + T+0 < V and n ≥ 2,
+   f = (V − z − T+0)·T+8, and the LOD is n − 1 when f > 1, else trunc((n − 2)·f + 1) (0x836b8348..0x836b8714).
+   Otherwise the minimum.
+4. **Owner = the scene** (`[model+0x88]`; `cull_cpu_shapes` reads the same field at 0x8009e000). When its vfuncs 0 / 1
+   are 0x831f48b0 / 0x831f4d80 (`g_84caa3e0` / `g_84caa3e8`), the rule below runs inline (0x836b841c..0x836b8c24);
+   any other owner's vfunc 1 returns the LOD (0x836b8ae4). S is the scene, Q = `[[U+0x78]+0x18]` the model unit U's
+   LOD parameter object (U from the instance: `[[[[I+0x18]+0x68]+8]]`, 0x836b8474..0x836b8540, after a
+   resources-ready test; a failed test keeps the minimum). The start LOD m = P+0x28.
+   1. n = 1, or S+0xe30 bit 3: m.
+   2. (rec+8 & 0x21) == 0, or (P+0x24 & 6) != 0 with rec+8 bit 5 clear: n − 1.
+   3. Q+0x87 (the kind) with S+0xe36: kind 0 and bit 5, kind 1 and bit 6, kind 2 and bit 7, kind 3 and bit 4: the
+      LOD is n (0x836b8a5c).
+   4. Q+0x3c == 1 and m ≤ Q+0x38: m = Q+0x38. Q+0x84 != −1: min(Q+0x84, n − 1).
+   5. **Screen size** when kind != 3, S+0xe20 bit 22 and Q+0x48 ≥ 0: see `docs/graphics/open-work.md` (the same rule
+      as `cull_cpu_shapes`, 0x836b85b0..0x836b867c).
+   6. **Distance** otherwise (S+0xe36 bit 4: n). With D = T+0, E = T+8 (0x836b8734..0x836b8890):
+      - g = 0.02·D − 1; c = 1 when g < 0, else 1 − min(g, 1);
+      - v = z + D·((S+0xd90 · Q+0x40 − 1)·c + 1);
+      - L = S+0xd8c; when Q+0x8b bit 0 and S+0xd88 != 0, L = F·(S+0xd84 + S+0xd8c + O)/S+0xd88 − (O + S+0xd84),
+        F = ModelLodParam FovyScaleForNoraml (`f_831c2f60`), O = StaticOffset (`f_831c2e70`);
+      - v > L: m;
+      - n' = min(n, 5) − (Q+0x88 bit 22); W = Q+0x44 · ModelLodParam MaxLevelDistScale (+0x50) · (3 when n' > 3);
+        x = E·(L − v); LOD = n' − 1 when W < x, else trunc(double(x·(n' − 2))/W + 1); then max(LOD, m);
+      - when n ≥ 6, LOD 1..4 become n'' − 5, n'' − 3, n'' − 2, n'' − 1 with n'' = n − (Q+0x88 bit 22).
 5. The result is raised to the minimum LOD and stored in rec+0x14. When it is ≥ b`[T+0x4c]`, the mask bits 5..8 (the
-   cascades) are cleared (0x836b8378).
+   cascades) are cleared (0x836b8378). The cascades use this same LOD (I: one rec+0x14 per instance and view).
 
-Which of 3 or 4 the tree models take, the table T's values and their writer are U: the capture holds neither
-`[model+0x88]` nor T. The cull walk shows LODs up to 8 for other models (`Land_Kokiri_OuterTree_A_01` switches from
-5 to 6 between sizes 0.1115 and 0.1107), so n exceeds the shapes' 3 meshes for some models; the mesh drawn for a LOD
-above a shape's last is taken as the last (I, from `hr/model.cpp`'s note on the cube pass).
+**The table T** (0x100 bytes per view at `[model+0x40]`): `f_80516f10` (from `model_unit_init`) writes T+0 = 0.25,
+T+4 = 0.0625, T+8 = 16/3, T+0xc = 0.25, T+0x10 = 0.125, T+0x14 = 0.0625 and b T+0x4c = 16 (0x80516fcc..0x80517078).
+No other writer is known (I). **n** is the shapes' LOD mesh count (3 for the trees, 9 for
+`Land_Kokiri_OuterTree_A_01`, C from the bfres).
+
+**The trees.** All three tree models carry bfres user data `disable_deviation` 1 (Q+0x87 = 3) and
+`lod_ignore_fovy_scale_timeline` 1 (C), so they take the distance rule. With the HF scene words (S+0xd84..+0xd90 =
+0, 0, −0, 1; `docs/graphics/open-work.md`), F = 0 (so L = −0), MaxLevelDistScale 1 and Q+0x44 = the placement's
+`GameModelController_LodMaxLevelDistScale` (0.7 for the HF spruces): x = 16/3·(d − 0.25·Q+0x40) at view depth d,
+LOD 2 when x > 0.7 (d > 0.38 m with Q+0x40 = 1), LOD 1 just inside, LOD 0 only when v > L. The capture's 20 + 14
+trees at 265..382 m are LOD 2 (C), as are the `disable_deviation` broadleaf trees at 115 and 179 m.
+
+Open: the mesh for LOD n (step 4.3) and the S+0xe36 / +0xe30 bits' writers; whether T is rewritten at run time.
 
 **Run to request** (one capture in Hyrule Field, for the three tree models and `Land_Kokiri_OuterTree_A_01`): per
-model, b`[model+0x17]`, `[model+0x88]` and its vtable pointer, and 0x50 bytes at `[model+0x40]` (view 0); per
-non-instanced model, the LOD nibble the job entry carries (+0xe bits 6..9).
+model, `[model+0x88]` and its vtable pointer, 0x50 bytes at `[model+0x40]` (view 0), and Q+0x38..+0x48, +0x84..+0x8b;
+the scene's w +0xe20, +0xe30, b +0xe36; per non-instanced model, the LOD nibble the job entry carries (+0xe bits 6..9).
 
 **Ownership.** Ours (LOD choice, `docs/graphics/responsibility.md`). The owner object's words, when the owner path is
 the one taken, are scene state to capture.
