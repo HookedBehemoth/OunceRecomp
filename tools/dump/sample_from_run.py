@@ -124,7 +124,15 @@ def map_info(romfs, banc):
     main = g['Banc']['Main']
     out['banc_folder'], out['banc_file'] = main.split('/')[-2], main.split('/')[-1].split('.')[0]
     out['env_set'] = g.get('EnvSetName', '')
-    w = f'{romfs}/WorldMgr/WorldParam/{banc}.game__wm__WorldParam.bgyml'
+    # (the world: WorldMgrName, $parent followed (hr/map.h MapDesc::world_param); none set: the banc's name)
+    wm, q = None, g
+    for _ in range(8):
+        if q.get('WorldMgrName'): wm = q['WorldMgrName'].split('/')[-1].split('.')[0]; break
+        par = q.get('$parent')
+        pp = f"{romfs}/Banc/GameBancParam/{par.split('/')[-1].split('.')[0]}.game__banc__GameBancParam.bgyml" if par else None
+        if not pp or not os.path.exists(pp): break
+        q = B.load(open(pp, 'rb').read())
+    w = f'{romfs}/WorldMgr/WorldParam/{wm or banc}.game__wm__WorldParam.bgyml'
     chain, merged = [], {}
     while w and os.path.exists(w):
         d = B.load(open(w, 'rb').read())

@@ -461,7 +461,8 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
         std::string file = out.base;
         bool have_shadow = false, have_ss = false, have_terrain = false, have_category = false, have_auto = false, have_bake_lod = false, have_cloud[2] = {};
         int have_aabb = 0;
-        for (int depth = 0; depth < 8 && !file.empty() && !(have_shadow && have_terrain && have_category && have_auto && out.static_aabb_have == 3 && have_aabb == 3 && have_bake_lod); depth++) {
+        for (int depth = 0; depth < 8 && !file.empty() && !(have_shadow && have_terrain && have_category && have_auto && out.static_aabb_have == 3 && have_aabb == 3 && have_bake_lod &&
+                                                       !out.world_param.empty()); depth++) {
             std::vector<uint8_t> pb;
             BymlNode pg;
             if (!romfs.read("Banc/GameBancParam/" + file + ".game__banc__GameBancParam.bgyml", pb, nullptr) || !byml_read(pb, pg)) break;
@@ -504,6 +505,10 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 static const uint32_t kModes[7] = {0x6622bd46, 0x0741f1b1, 0x373335c7, 0x90aa4ae1, 0xb9cf1b40, 0x1412c3bb, 0x4e46d704};
                 for (int k = 0; k < 7; k++)
                     if ((uint32_t)v->num == kModes[k]) out.rendering_mode = k;
+            }
+            if (const BymlNode* v = pg.get("WorldMgrName"); v && !v->str.empty() && out.world_param.empty()) {
+                const size_t a = v->str.rfind('/') + 1, b = v->str.find('.', a);
+                out.world_param = v->str.substr(a, b == std::string::npos ? std::string::npos : b - a);
             }
             const BymlNode* parent = pg.get("$parent");   // ("Work/Banc/GameBancParam/<file>.game__banc__GameBancParam.gyml")
             file.clear();

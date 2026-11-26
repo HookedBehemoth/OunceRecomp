@@ -96,6 +96,12 @@ struct MapDesc {
     std::vector<FogArea> fog_areas;
     std::vector<std::string> notes;
     std::string banc_main;           // (Banc/<folder>/<file>: from the map's GameBancParam (Banc.Main), else <base>/<base>)
+    // (the world's WorldParam name: GameBancParam WorldMgrName "Work/WorldMgr/WorldParam/<name>.game__wm__WorldParam.gyml",
+    // $parent followed (its getter f_8083f640: the field at param +0x290, the parent's when the own is unset; f_8083b100
+    // passes it to wm_world_param_select 0x803edb40). It is not always the map's name: CrumblingGanonCastle's is
+    // GrumblingGanonCastle, DeathMountainCrater_Adult's DeathMountainCrater_Child. Empty: no file of the chain sets it
+    // (the game then selects the name g_84c9e618 holds, not read))
+    std::string world_param;
     // (GameBancParam SceneShadowSetting.IsEnableStaticDepthShadow, $parent followed: the gate of env 0x3e0..0x3ec, the
     // fade from the sun's mask to the bake (scene_env_procedural_update f_80494700: env 0x3e0..0x3ec))
     bool static_depth_shadow = false;

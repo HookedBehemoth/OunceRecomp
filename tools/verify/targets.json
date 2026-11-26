@@ -218,6 +218,20 @@
     "w": 1920,
     "until_prog": "3d60e929"
    },
+   "game_runs": {
+    "verify_jabujabu": {
+     "prog": "968d9ab2",
+     "att": "c0",
+     "w": 1920,
+     "until_prog": "3d60e929"
+    },
+    "verify_shadowtemple": {
+     "prog": "968d9ab2",
+     "att": "c0",
+     "w": 1920,
+     "until_prog": "3d60e929"
+    }
+   },
    "zoo": "bloom/scene.bin"
   },
   {

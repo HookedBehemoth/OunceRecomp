@@ -1467,10 +1467,11 @@ int main(int argc, char** argv) {
                         desc.proj_shadow_b.env_set.c_str(), spp.file.empty() ? "(none: the constructor's)" : spp.file.c_str(), spp.use_static_depth_shadow,
                         spp.use_decal_ao, spp.use_depth2_normal, spp.use_pre_comb_ssao, spp.full() ? "RGBA8 (G, A, B, R)" : "RG8 (G, 1, 1, R)");
         }
-        // (the map's own world (WorldParam <base>) and the palette it shows at the description's clock: SageRoom's for
-        // zoo_static, as captured)
+        // (the map's world (its GameBancParam WorldMgrName) and the palette it shows at the description's clock: SageRoom's
+        // for zoo_static, as captured. STOPGAP(world-param-default): a chain without WorldMgrName (the boss stages) takes
+        // WorldParam <base>; the game's default name g_84c9e618 is not read)
         if (!palette_given && !desc.base.empty()) {
-            world_name = desc.base;
+            world_name = desc.world_param.empty() ? desc.base : desc.world_param;
             hr::Palette world;
             std::string how;
             if (!world.load_world_param(*assets.romfs, world_name, error) || !hr::world_palette(*assets.romfs, world, desc.hour, desc.minute, palette_name, how, error))

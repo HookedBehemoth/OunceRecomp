@@ -19,6 +19,9 @@ seed = "0x5eed"   # debug.seed: the boot tick, the fluid's phase generator, the 
 timed_inputs = "crumblingganoncastle.timed.tsv"   # the run's creations, fluid update counts and frame-start images (determinism.c)
 banc_files = "GanonCastle/CrumblingGanonCastle"   # romfs Banc/<folder>/<file>_Static / _Dynamic
 env_set = "Master_Field"
+world_param = ["GrumblingGanonCastle", "FixedField"]   # the WorldParam chain, own first
+basepalette_bluesky = "GrumblingGanonCastle"
+basepalette_cloudy = "GrumblingGanonCastle"
 
 [camera]   # the main view's camera block (gsys_context, c3)
 eye = [-2.7891316413879395, 231.56053161621094, 0.30802738666534424]
@@ -45,6 +48,7 @@ exposure_value = 11.800000181207876   # -log2(env 0x380): the palette's Exposure
 exposure_value_adapted = 11.422451972961426   # env 0x38c: EV' after the scene's adaptation
 scene_e20_bits = [1.0, 1.0]   # env 0x40c / 0x408: [scene+0xe20] bits 40 / 41 (STOPGAP(scene-e20-bits): setters untraced)
 clock = 43200   # the overlay's set time 12:00 in seconds: [env+0xd48]+0x28, the world clock (not guestlogged)
+sun_fixed = true   # the WorldParam's fixed light (palette.h main_light_travel): the captured m5 is it
 
 [projection]   # the projection shadow A (gsys_projection0, c3 m5 / m6): run-time state
 item0_bias_w = [0.9745678902439255, 0.7807515238864208]   # item 0 +0x2c4 / +0x2d4: BiasTrans (the wind scroll T, history) + 0.5 + scroll + swing
