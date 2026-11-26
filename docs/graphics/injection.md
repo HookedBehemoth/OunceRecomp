@@ -1925,6 +1925,193 @@ Run requests for the effect seam:
   the method column.
 - Watch E+0x320 for its writer, which closes the colour path.
 
+## Presenting hr's picture
+
+This is stage 2 of B1: hr's final image replaces the 3D layer's output, and the UI stays on the engine's path over
+it. Marks: C (read in code), I (inferred), U (unknown).
+
+### The layers
+
+agl's layer renderer R = `[g_84ea1cf0]` holds the layers by id at `[R+0x28]` (count R+0x20). `layer_register`
+0x80f8f5b0 stores a layer there and gives it three job entries: kind 0 (R+0x38), kind 1 "Layer(SubDraw)" (R+0x48)
+and kind 3 "Layer(GPUCalc)" (R+0x58). It stores the id at layer+0x94 and the display index at layer+0x8f (C).
+
+| Layer | Id | Made by | Mark |
+|---|---|---|---|
+| Main_3D_0 (the Main scene) | 0 | `model_scenes_boot_create` → `layer_3d_create_named`(0, 0) → `layer_3d_create` 0x81194640 (0x8f0 bytes, `layer_3d_ctor`) | C |
+| UI_2D | 5 | `f_83b71980` → `layer_2d_create` 0x831e0b40 ("UI 2D") | C for the name; I that it takes id 5 (the id comes from a config byte, +0xb64) |
+| UI_3D_0 (the UI scene, CreateNdsr false) | 6 | `model_scenes_boot_create` → `layer_3d_create_named`(2, 1) | C |
+| UI_2D_Overlay | 7 | `gfx_system_init` → `layer_2d_create` (fixed id 7, 0x831de788) | C |
+| Tool 2D, Tool 2D Super | 0x10..0x1f | `f_83b71980` (+0xa3c, +0xb28) | C for the range; debug tools (I) |
+
+The ids come from the table 0x83f31470 = {0, 5, 6, 7}; the names come from the string table `[g_84ca9b90]` (C). A
+2D layer is the base class: 0x888 bytes, vtable 0x84ba9c48 (`layer_base_create` 0x80f8f010). A 3D layer adds the
+scene L at +0x888.
+
+### The composition order
+
+All layers draw into one image: the frame buffer. It is #649 in the captures, at the frame size F (2048 × 1152 at
+the defaults, [render-targets](../direct/render-targets.md)).
+
+1. **Stage C, the layer phase.** Each layer records its lists, step by step (C, "The three roots of 3D recording").
+2. **The draw phase, on the main thread.** `frame_proc_draw` 0x802eb020 runs in this order (C):
+   1. `frame_gate_primary` (+0xb4).
+   2. The draw method tree (+0xfc). It runs `frame_draw_tv` → `pass_draw_main_screen` → `layer_lists_caller` →
+      `layer_lists_call_caller` 0x807ccda0, which sorts the display's lists by their key and calls them in one
+      `CallCommands` (0x807cd418). The key is id × 0x102 + 0xffff + step (0x8008181c), so every step of
+      Main_3D_0 runs before UI_2D, UI_3D_0 and UI_2D_Overlay.
+   3. `pass_final_blit` 0x80285b00. `frame_proc_draw` calls it as vfunc +0x30 of `[x19+0x1a0]` at 0x802eb14c, with
+      the window target `[x19+0x180]`.
+3. **The window copy.** `pass_final_blit` copies the frame buffer to the window texture (O, 2560 × 1440 at the
+   defaults). Its program depends on the window format a2+0x68: 0x25, 0x3d or 0x29 (C for the branches; which
+   NVN format each code is, is U). The host then presents the window texture.
+
+The blitter is display+0x528, vtable 0x84c1ff40 (+0x30 = `pass_final_blit`). `pass_draw_main_screen` stores it in
+the window holder's +0x1a0 (0x802ab8cc..0x802ab904) when b`[[[R']+0xc0]]+0x7d1` bit 2 is set, with R' =
+`[g_84ca6bc0]` (C). The blitter's source is `[a0+0x20]`. It has a size at +0x48 and +0x4a and a texture id at
++0x70. That this source is #649 is C-run ([pass-manifest](pass-manifest.md) row 66), not traced in code.
+
+### Where the 3D layer writes the frame buffer
+
+The 3D layer's last step is `layer_step_kind9` 0x802702e0. With V as the view, it runs (C):
+
+1. `pass_aa` (+0x128) runs SMAA. When the render size equals the output size, SMAA writes the frame buffer itself
+   (`games/oot/patches/ndsr.c`).
+2. `layer3d_frame_output` 0x8027aa60 (+0x19c, its only caller) takes the view's output entry
+   E = `[L+0x1b70]`+0x10 + 0x53d8·view and writes E+0x40 (a render buffer) at the viewport E+0x18. It takes one of
+   three paths:
+   - the NDSR upscaler: `ndsr_layer_draw` → `ndsr_stage_pass` → `pass_smaa_output`, which runs the network or the
+     host's upscaler from the render size S to the output;
+   - `f_80a252c0` when b`[L+0x1b60]+0x9a0` is set and `[L+0x1b58+0xea0]` > 0;
+   - `f_836c4530`, a plain copy.
+   It then composites an optional overlay (`f_83559a40`, `f_83559ab0` with E+0x2e0 and E+0x3b78) and calls
+   `f_80273520` and `f_80278ef0`.
+3. Raises hook +0x70 with stage 2 (+0x1d0), then ends the view's list (`f_80270700`) and the depth grid object's
+   frame (`f_802731c0`).
+
+**Dynamic resolution.** The 3D scale moves only S (`dynres_update` 0x8007c120, bit 0xc of the scheduler). The
+upscale in item 2 maps S to the frame size, and the frame buffer's size does not change in play
+([render-targets](../direct/render-targets.md)).
+
+**Colour.** The frame buffer holds the tonemapped (`pass_copy_aa`, hdr_compose) and anti-aliased picture. The UI
+blends over it, and `pass_final_blit` reads it. Its NVN format and whether its alpha is read are U (run request
+below).
+
+### What the UI reads of the 3D picture
+
+- **It draws over it.** The UI's Layout2Shader MergeShader draws into #649 (C-run, [post-chain](post-chain.md)).
+  So hr's picture must be in the frame buffer before UI_2D's lists run.
+- **`pass_pause_texture` 0x8006ec60.** This is the base layer's vfunc +0x48, not a 3D-only pass. Both vtables hold it:
+  0x84ba9c90 for the 2D layer and 0x84c2ba38 for the 3D layer. `layer_list_record_post` calls it directly when a
+  layer has not overridden the slot (0x8006d3bc..0x8006d3d0, C). It allocates "pause texture" from the DTA and
+  renders into it. Which layer's pause texture samples the 3D picture, and in which frames, is U.
+- **Capture panes and the save picture.** `ui_capture_draw` 0x8154ee50 and `texdata_copy_to_buffer` 0x80bd22b0
+  (readback row 16) read a texture. Which texture it is (the frame buffer or the pause texture) is U.
+
+UI_3D_0 is a second 3D layer: the UI scene's models. A stage 2 hook keyed on the Main scene's L leaves it on the
+engine (C: it is a separate layer with its own L).
+
+### The replacement point
+
+**Recommended: after `layer3d_frame_output` returns in `layer_step_kind9` (0x80270470).** Only for L = the Main
+scene and the main view. Record onto that list (`[a1+0x58]`) a draw that copies hr's final image into E+0x40's
+colour target at the viewport E+0x18. Why there:
+
+- It is after every engine write to the frame buffer: SMAA in `pass_aa`, and the upscale or copy (C).
+- It is before every UI list. The 3D layer's step 9 sorts before every UI layer's step 0 (C, key above).
+- Steps 2 and 3 of `layer_step_kind9` still run, so the list end, the depth grid frame and hook +0x70 stay intact.
+- The engine still renders in stage 2, so the replaced picture can be compared with the engine's in the same frame.
+
+**What hr must provide:** an image at E+0x18's size (the frame size), already tonemapped and anti-aliased, in the
+frame buffer's format and colour space, as the engine leaves it after step 9. The copy can also be a draw that hr
+records with its own back end, if the host orders it on the same queue before the layer lists' `CallCommands`
+(I: the host translation must keep that order).
+
+**Alternatives, not recommended:**
+
+- Replacing `pass_final_blit`'s source would drop the UI, which is drawn into #649.
+- Replacing `layer3d_frame_output` leaves SMAA writing the frame buffer at a ratio of 1.0. It also drops the
+  overlay composite.
+
+### Run requests
+
+| Unknown | Run |
+|---|---|
+| The frame buffer's format, size and texture | `debug.trace` at 0x80270470: `[[L+0x1b70]+0x10]+0x40` and +0x18 (16 words); drawlog of the last 3D draw and of `pass_final_blit`'s source |
+| That the blitter's source `[a0+0x20]` is E+0x40's colour | `debug.trace` at 0x80285b00: x0, `[x0+0x20]`, `[[x0+0x20]+0x48]:4`, `[[x0+0x20]+0x70]:4` |
+| Which `layer3d_frame_output` path runs | `debug.trace` at 0x8027abf8, 0x8027ac98 and 0x8027aed0 (hit counts, six frames) |
+| UI_2D's id | `debug.trace` after 0x83b722ec: `[x0+0x94]:4` |
+| Which picture the pause background and captures use | `debug.trace` at 0x8006ec60 (x0, `[x0+0x94]:4`) when you open the pause menu; at 0x80bd22b0 (x1) when you save |
+
+## Retiring the engine's frame
+
+Stage 3 of B1 stops the graphics node's work. The table below lists what that work produces, and whether game logic
+reads any of it. R is the scene list of "Frame order and threads"; the bits are the graphics node's type word.
+
+### The node's work and what depends on it
+
+| Bit | Work | Side effects game logic reads | Mark |
+|---|---|---|---|
+| 0 | GPU timing: `f_8007a490`, `f_8007d0d0`, `f_8007a8f0` (timestamps); `f_8007a490` also adds the system model to a walk list | none found: the timings feed dynamic resolution (readback row 8) | C for the calls; I for "none" |
+| 1, 2 | `f_80672260`, `f_80072960`; `f_80764040`, `f_80763da0` | not read | U |
+| 3 | `job_calc_runner` 0x800998a0: see the next table | **bone world matrices** | C |
+| 5 | `f_800738e0` → `f_80074b60` (+0xe60), which calls the readers of readback rows 6, 7 and 8 | exposure, light visibility, timing: render state only | C for the calls |
+| 6 | `f_8007e200`: the projection shadow items, block flushes | none found | I |
+| 8 | `job_phase_per_list` 0x800766e0 per L | not read beyond `dynres_ratio_listener` (+0x134) | U |
+| 9, 10 | sorts the job entries; records the render jobs (`render_job_record`) | none: command memory | C |
+| 0xb | `f_8007b2d0` per view | not read | U |
+| 0xc | `dynres_update` per L: the 3D scale | none found | I |
+| 0xd, 0xe | `job_scheduler_sibling`, `f_80272be0` | not read | U |
+| 0xf | the layer phase: every layer's lists, the UI layers' too | the step functions' state ("State the pass functions advance"); the camera block's previous-frame copy | C |
+
+`job_calc_runner`'s work (C for the calls, from `re callees`):
+
+| Work | Function | Game logic depends on it |
+|---|---|---|
+| The pose apply and the skeleton world pass | `group_calc_job` 0x835afcb0 (two sites) → `group_anim_apply_job` 0x802c6a30 → the world pass `f_815001c0` | **yes.** Game code reads bone world matrices through ModelUnit vfunc +0x78 and 17 inlined copies ("What game logic reads back from a ModelUnit"), and `model_unit_calculator_calc` calls game delegates during this pass |
+| The material, texture-pattern and visibility animation | ModelUnit +0x2a0, inlined in `cull_cpu_shapes` (0x8009bc34) | no: engine-internal (above) |
+| The CPU cull, shape lists, block writes | `cull_cpu_shapes`, `cull_population_worker`, `cull_view_setup`, `scene_population_sort` | none found: the walk lists are game-to-engine requests |
+| The depth grid read (readback row 1) | `report_reader_a` (+0x4e0), `depth_grid_frame_begin` | the vfx occlusion test only (row 1) |
+| Dynamic resolution state | `dynres_a` (+0x80) | none found (I) |
+
+**Results game logic reads that come from elsewhere.** These do not run under the node's bits, but they read GPU
+results that the engine's frame produces. They must be answered by hr ("What game logic needs from the renderer"):
+
+- the grass cut and the gather lists (rows 4 and 5): read in `cull_frame_begin` (caller U);
+- the occlusion query nodes (row 11): `occl_query_job` is a job of the logic graph (vtable entry 0x84aaae18);
+- the depth picks (row 10): `f_80706470` has no direct caller;
+- the save picture (row 16).
+
+Each one needs a producer once the frame stops. If its GPU writer stops, its reader gets stale or zero data.
+
+### How to stop the work
+
+| Switch | What it stops | Assessment |
+|---|---|---|
+| Clear the 3D layers' enable bits h`[layer+0x88]` bits 0 and 1 | `dynres_update` tests both (0x8007c580); the game's own suspend uses bit 0 (below) | Narrow, but the calc bits still run. Which layer-phase code skips a disabled layer is U |
+| The game's suspend: `SeqExecuteSuspend3DLayer` (exec `f_832e5250`) → `layer_suspend_mask_collect` 0x83b70320 | collects the enabled layers with hash 0x62a726db into a mask at +0x110 and requests +0x118 bit 0. It has six other callers, among them `wm_env_scene_apply` | A path the game already uses. Its consumer is U (`f_83b6f570` only copies the words) |
+| Mask the node's type word | the scheduler branches on w23 (from w28 at 0x80080028) and w21 = `[[x27+0xd0]+8]` (0x80080978): clearing bits 5 to 0xf skips each phase | One patch at the load. Bit 3 must keep its world pass (below) |
+| Replace the eight step functions and `render_job_record` | all 3D recording ("The smallest replacement set") | Already designed. It leaves the calc bits and the UI intact |
+
+**Recommended.**
+
+1. Stop the 3D recording with the replacement set. Gate it on the Main scene's L, so that UI_3D_0 stays on the
+   engine.
+2. Then clear bits 5, 6, 8, 9, 0xb and 0xc for the Main scene's L. Each bit's phase loops over the scene list R,
+   so a per-scene mask is a patch in each phase loop, not in the type word (I).
+3. Keep bit 3, or run `group_calc_job` for every group yourself: it is the only work in the node that game logic
+   reads back.
+4. Keep bit 0xf for the UI layers.
+
+### Run requests
+
+| Unknown | Run |
+|---|---|
+| Bits 1, 2, 8, 0xb, 0xd, 0xe: what they write | static: `re dec` each function and audit stores outside command memory; or `debug.watch` on their first store targets |
+| Whether a layer with h`[+0x88]` bit 0 clear records nothing | static: the layer phase at 0x800812f8 and the job build from R+0x38/0x48/0x58 |
+| The consumer of the suspend request (+0x118 bit 0) | static: a scan for loads of +0x118 near `[g_84eb50a8+0x38]`'s class; run: `debug.watch` on that word while a cutscene suspends the 3D layer |
+| Whether stage C setters run before or after the world pass | `debug.trace` at `group_calc_job` and at ModelUnit +0x70 / +0x80 with the thread id, six frames |
+
 ## Unknowns and the runs that settle them
 
 | Unknown | Run or static work |

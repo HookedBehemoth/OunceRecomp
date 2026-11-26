@@ -135,6 +135,13 @@
 8348c680 frame_body                       # docs/direct/frame-loop.md: the frame body, tail-called each frame from f_83b6ea90; its frame-end GetSystemTick call (bl at 0x8348c76c) replaced by an At row that also notes x19, the graphics module (runtime/hos_thread.c hos_oot_frame_end_tick)
 805902c0 frame_present_submit             # work/assets/native/engine-frame.md: Presentation thread: QueueWaitSync, submit, FenceSync; its event poll SleepThread (bl at 0x8059051c) replaced by an At row (runtime/hos_thread.c hos_oot_present_sleep, HOS_PRESENT_POLL)
 80547f20 frame_queue_present              # work/assets/native/engine-frame.md: QueuePresentTexture
+80f8f5b0 layer_register                   # docs/graphics/injection.md "Presenting hr's picture": stores a layer in [g_84ea1cf0]+0x28 by id (+0x94), its kind 0 / 1 "Layer(SubDraw)" / 3 "Layer(GPUCalc)" job entries
+80f8f010 layer_base_create                # docs/graphics/injection.md "Presenting hr's picture": a 0x888-byte base (2D) layer, vtable 0x84ba9c48, then layer_register
+831e0b40 layer_2d_create                  # docs/graphics/injection.md "Presenting hr's picture": picks a free id in a range (or the fixed id a1+0x20), layer_base_create, sets +0x88 bits 0, 1
+81194640 layer_3d_create                  # docs/graphics/injection.md "Presenting hr's picture": allocates 0x8f0, layer_3d_ctor, layer_register; id = a1+0x20 or the first free of 0..14
+81194420 layer_3d_create_named            # docs/graphics/injection.md "Presenting hr's picture": (name index, scene index): Main_3D_0 id 0, UI_3D_0 id 6 (table 0x83f31470)
+8027aa60 layer3d_frame_output             # docs/graphics/injection.md "Presenting hr's picture": layer_step_kind9's write of the view's output entry [L+0x1b70] +0x40: NDSR upscale, f_80a252c0 or a plain copy
+83b70320 layer_suspend_mask_collect       # docs/graphics/injection.md "Retiring the engine's frame": enabled layers with hash 0x62a726db into +0x110, request +0x118 bit 0 (SeqExecuteSuspend3DLayer and 6 more)
 83b6e300 frame_seconds_from_ratio         # runtime/nn_vi.c, nx2/step_readers.py: seconds = ratio / 60; fills the frame-time object (**0x84c9e890): +16 ratio, +24, +28 an integer cut of the step (INFERRED: a whole-frame count)
 83b6e7b0 frame_step_getter_a              # nx2/step_readers.py: returns a step of the frame-time object in s0
 83b6e9c0 frame_step_getter_b              # nx2/step_readers.py: returns a step of the frame-time object in s0 (compares it)
