@@ -321,4 +321,6 @@ both use handle 0x19500816. That handle is texture id 2070, `HyruleField_Child`:
 - The light classes' names (`g_84caa4b8`, `g_84caa4c0`, `g_84caa4c8`, `g_84cb5788`), and which asset fields feed
   +0x128, +0x150, +0x178 and the per-view arrays.
 - Member 7 (0x190, float4[6]): no writer found.
-- The roles of the system texture slots the common opaque program does not use (0, 2, 3, 6, 10, 11, 13-17, 21, 24, 25, 27-29). Slot 26 is the height map (see above).
+- The roles of the system texture slots the common opaque program does not use (0, 2, 3, 6, 10, 11, 13-17, 21, 24, 27-29). Slot 26 is the height map (see above). Slot 25
+  (`gsys_user1`) is noise generator 1's 3D texture, sampled by the tree leaf and billboard prepass programs
+  (`foliage.md`, "Recipe: the spruce trees' crowns").

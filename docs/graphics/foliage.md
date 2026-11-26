@@ -112,13 +112,17 @@ bkprcb data), which the zoo builds from the files.
 
 ## Other missing parts
 
-- **Blade (Undergrowth8)**: `foliage_blade_draw` 0x801a3d00 (vtable slot 0x84b41e00). Record and UboCtx copy as the
+- **Blade**: `foliage_blade_draw` 0x801a3d00 (vtable slot 0x84b41e00). Record and UboCtx copy as the
   leaf drawers (copy 0 outside the cascades; copy 1 / 2 for cascades 0 / 1; it returns in cascade 2, 0x801a3d88). It
   needs one of types 0..3 with a non-zero count, or the type 4 / 5 flags (0x801a3dec..0x801a3e58). Binds 0xa =
   mgr+0x250, 0xb = +0x1b8, 0xc = +0xa8, 7 = culling object a +0x110 (the blade list, `cull_list_blade_create`
   0x80c56f50), and draws `DrawMeshTasksIndirect` at 0x801a3f74 (record `[a+0x130] + idx × 0x90`, idx = `[a+0x120]`
-  when < `[a+0x128]`). The `[g+0x2b0]` bits 14..16 branches (0x801a3ebc..) are not read; nor is the Undergrowth8 mesh
-  compute.
+  when < `[a+0x128]`). The `[g+0x2b0]` bits 14..16 branches (0x801a3ebc..) are not read. The blade list is not an
+  Undergrowth8 list: only the leaf STEP 1 variations of FOLIAGE_TYPE 2 and 3 bind `SsboMeshPlacement_Blade` (C, the
+  sharcb reflection). In `verify_hf_batch15` the draw is issued in the depth prepass (`9ff985a4` / `f8deb922`), the
+  colour pass (`55e5c685` / `e3b7271c`) and cascades 0 and 1 (`aecefbb3` / `87cd1f63`), and its list holds no record,
+  so it draws nothing there (C).
+- **Undergrowth8 (type 5)**: see "Recipe: the Undergrowth8 groups" below.
 - **The banc units** (`gUnitBancPlacements[0..1]`: the Land_ actors' leaves, "BancLeafMesh(LowTree|Ornament)"): built
   from the placed actors at load; layout and source not read. The zoo binds empty headers; types 0 / 1 have 0
   subgroups in all three captures.
@@ -126,6 +130,143 @@ bkprcb data), which the zoo builds from the files.
   picks the first entry whose Z is below a height argument (`[obj+0x2a0]`, U), takes its X / Y as min.Y / max.Y, then
   adjusts min.Y by a player state (`f_8048e9a0`: 7 → entry 2's X, 4 → entry layer+1's X). The Deku capture has layer 1,
   Y 75..117. The zoo leaves turf out on such maps.
+
+## Recipe: the Undergrowth8 groups
+
+`vegetation_mesh_placement` 0x808833e0 runs the grid-leaf pair of dispatches twice: for Undergrowth4 (loop index
+u = 0, grid type 4) and for Undergrowth8 (u = 1, grid type 5). The zoo runs only u = 0. Everything below is C from the
+decompile and the sharcb reflection unless marked.
+
+**Gates.** With g = `[g_84c9f2c8]`'s object and i the grid type's index (0 for Undergrowth4, 1 for Undergrowth8):
+
+- the function runs when b`[g+0x141]` bit 0 is clear, `[g+0x2b0]` bit 2 is clear and `[[a0+0x338]+8]` bit 1 is set;
+- group u runs when `[g+0x2b0]` bit 6 + u is clear (bit 7 for Undergrowth8), bit 12 is clear, and
+  `[obj338 + i·0x130 + 0x880] == 1` (the type's flag word, see "Open questions").
+
+**The two dispatches.** Program `foliage_mesh_leaf` (FoliageShader.sharcb), FOLIAGE_TYPE 1 for both u.
+
+| | STEP 0 | STEP 1 |
+|---|---|---|
+| Game variation | 12 (ENABLE_VFOC 1), key `93be496778e568b5` | 40, key `6977fe01e8c8b426` |
+| Without occlusion | 8 (ENABLE_VFOC 0), key `8cdd2e05de450b67` | the same |
+| Uniform blocks | UboCtx (0) | UboCtx (0), Env (2) |
+| Storage 0 | the type's draw list, `obj338 + i·0x130 + 0x980` | SsboNodeTree, the pool `mgr+0x18` |
+| Storage 1 | SsboUnitPlacement, the type's header `obj338 + i·0x130 + 0x8b0` | the same header |
+| Storage 2 | AglOcclusionDepthData (variation 12 only) | SsboMeshPlacement_Leaf, `l19+0x38` |
+| Storage 3 | SsboMeshTemp, the list object `l19 + 0x70 + u·0x28` | SsboMeshPlacement_Stalk, `l19+0x148` |
+| Storage 4 | SsboVegeBehaviour | SsboMeshPlacement_Flower, `l19+8` |
+| Storage 5 | | SsboMeshPlacement_Gather, `obj338+0x1b0` |
+| Storage 6 | | SsboMeshTemp, the same list object |
+| Other | | UboShootLeafParam `mgr+0x130`; the textures of the type 0 STEP 1 group |
+| Dispatch | indirect, on the draw list's record | indirect, on the SsboMeshTemp list |
+
+Group u = 1 differs from the Undergrowth4 group the zoo runs only in the header, the draw list, and the SsboMeshTemp
+list (a second temp list: the game's is 0xa0040 bytes). Both groups append to the same Leaf, Stalk, Flower and Gather
+lists. In the chain, the two STEP 0 dispatches of u = 0 and u = 1 come after the type 0 STEP 0 leaf dispatch, and the
+two STEP 1 dispatches after the type 0 STEP 1 leaf dispatch (the game's order in `verify_hf_batch15`, list 261432:
+dn 5 = `93be4967`, dn 9 = `6977fe01`).
+
+**Ownership.** Ours: the grid file (the placement header 0x147851940 points at the Undergrowth8 file), the draw
+list, the temp list and both dispatches. Game: nothing new; wind, cut state and the player boxes reach these stages
+through the blocks the Undergrowth4 group already binds.
+
+**Size of the effect in Hyrule Field.** The Undergrowth8 draw list holds 47 subgroups in both the game and the zoo.
+The game's temp list holds 3 records, and the game's Leaf list holds 3 more records than the zoo's (13144 against
+13141; I: these are the Undergrowth8 leaves).
+
+## Hyrule Field: what the zoo's foliage lacks
+
+Compared: `work/oot/runs/verify_hf_batch15` against the zoo trace `work/zoo/pcc/trace8`. Game counts are the records
+present in the dumped buffers (the list heads are reset before the dump), so they are upper bounds where a stale
+tail exists. Zoo counts are the list heads.
+
+- Foliage draws per pass (game / zoo): depth prepass 13 / 12, colour 13 / 12, cascade 0 8 / 7, cascade 1 8 / 7,
+  cascade 2 5 / 5. The missing draw is the blade draw each time; it draws nothing in the game (above).
+- Compute dispatches after the grass cut: 13 / 11. Missing: the two Undergrowth8 dispatches.
+- Draw-list subgroups and mesh-list instances agree to within a few records (cull timing), except the impostor
+  shadow lists: `ShootBranch_LowTree` 589 / 649, `ShootLeaf_LowTree` 1114 / 1076, Ornament 40 / 343 (cascade 2:
+  25 / 328). The Ornament shadow draw list holds 42 subgroups in the game and 389 in the zoo. The rule that removes
+  Ornament subgroups from the game's shadow record is not read (U); it is the next thing to trace in
+  `cull_dispatch_lists`' shadow variation (`f0fed2bb`).
+
+The crowns that are visibly missing on the spruce trees are not foliage-system draws: see the next section.
+
+## Recipe: the spruce trees' crowns (model LOD)
+
+The spruce trees (`Land_HrlField_Tree_A_01`, `Obj_Tree_A_01`, `Land_LakeHrl_Tree_B_02`) are ordinary model draws.
+Each shape has 3 LOD meshes. The far crown is a billboard shape whose LOD 0 mesh is a degenerate stub, and the leaf
+and trunk shapes' LOD 2 meshes are stubs:
+
+| Shape (`Obj_Tree_A_01`) | LOD 0 | LOD 1 | LOD 2 |
+|---|---|---|---|
+| `Leaf_00` | 2364 | 2364 | 12 |
+| `Trunk` | 5904 | 12 | 12 |
+| `trunk_lod` | 12 | 2886 | 12 |
+| `billboard_display` | 12 | 108 | 108 |
+
+| Shape (`Land_HrlField_Tree_A_01`) | LOD 0 | LOD 1 | LOD 2 |
+|---|---|---|---|
+| `LeafEdit1` (two materials) | 1242, 858 | 1242, 858 | 3 |
+| `BranchA_Lv1_024` | 5196 | 6 | 6 |
+| `Trunk` | 6 | 5196 | 3 |
+| `billboard22` | 6 | 87 | 87 |
+
+(Index counts, C from the bfres.)
+
+- **The game** draws every one of these trees at LOD 2 in `verify_hf_batch15` (C: the index counts in the drawlog are
+  3, 6, 12, 87 and 108; the cull walk's rec+0x14 is 2 for all 20 `Land_HrlField_Tree_A_01` instances at view depth
+  265..324, and the 9 `Obj_Tree_A_01` at 92..236 draw 12 / 12 / 12 / 108).
+- **The zoo** draws LOD 0 of every shape (`hr/model.cpp`: `use_mesh = &mesh0`). So it draws the full leaf, branch
+  and trunk meshes and the billboard's stub. The leaf material then fades the leaves out by distance (its prepass
+  discards beyond the material's fade distances 55 / 32 and 65 / 34), which leaves trunks without crowns.
+
+**The rule to implement** is the instance LOD choice, `f_836b82e0`(rec, P), called from step 9 of the per-view
+instance cull (`docs/graphics/shadows.md`, "Recipe: the per-view instance cull"). P is built by
+`cull_instances_view`: P+0 = T, the model's per-view LOD table `[model+0x40] + 0x100·view`; P+0x18 = `[model+0x88]`,
+an owner object; P+0x28 = the minimum LOD; P+0x2c = n, the LOD count (b`[model+0x17]` when cull flag bit 5 is set,
+else 1). C for these.
+
+1. When rec+0x16 bit 0 is set, the LOD stays rec+0x14.
+2. When `[rec+0]` does not point at rec+0x14, the LOD is min(b`[[rec+0]]`, n − 1) (a forced LOD).
+3. When the owner is null and b`[g_84ea2cd0]` != 1: with s = rec+0xc (the projected size of step 4 of the cull), the
+   LOD is the largest k in 1..n with s < f`[T + 8 + 4k]`, else the minimum LOD (0x836b8680..0x836b86b4).
+4. When the owner is non-null and its first two virtual functions are `g_84caa3e0` / `g_84caa3e8`, an inlined rule
+   reads the owner (+0xd84..+0xd90, +0xe20, +0xe30, +0xe36, +0x1510..+0x1518) and a per-model object (+0x38, +0x3c,
+   +0x40, +0x44, +0x48.. per-LOD floats, +0x84 a forced LOD, +0x87 a kind). Not traced beyond the decompile
+   (0x836b83e4..0x836b8c24). Any other owner supplies the LOD through its vtable.
+5. The result is raised to the minimum LOD and stored in rec+0x14. When it is ≥ b`[T+0x4c]`, the mask bits 5..8 (the
+   cascades) are cleared (0x836b8378).
+
+Which of 3 or 4 the tree models take, the table T's values and their writer are U: the capture holds neither
+`[model+0x88]` nor T. The cull walk shows LODs up to 8 for other models (`Land_Kokiri_OuterTree_A_01` switches from
+5 to 6 between sizes 0.1115 and 0.1107), so n exceeds the shapes' 3 meshes for some models; the mesh drawn for a LOD
+above a shape's last is taken as the last (I, from `hr/model.cpp`'s note on the cube pass).
+
+**Run to request** (one capture in Hyrule Field, for the three tree models and `Land_Kokiri_OuterTree_A_01`): per
+model, b`[model+0x17]`, `[model+0x88]` and its vtable pointer, and 0x50 bytes at `[model+0x40]` (view 0); per
+non-instanced model, the LOD nibble the job entry carries (+0xe bits 6..9).
+
+**Ownership.** Ours (LOD choice, `docs/graphics/responsibility.md`). The owner object's words, when the owner path is
+the one taken, are scene state to capture.
+
+**The second input these draws lack: `gsys_user1`.** The leaf and billboard prepass programs sample system texture
+slot 25 (`gsys_user1`, a 3D texture) in their discard test; 177 draws in the capture sample it. The zoo binds its
+black neutral. The game binds noise generator 1's texture (64×64×64; C: `view_system_slots_env_write` 0x803503c0
+writes slot 25 from holder entry 1 when ctx+0xa bit 1 is clear; `texdata_noise_generators` 0x809eb4a0 makes entry 1
+the cellular generator, `texdata_noise_cellular_ctor` 0x80cff070). To generate it:
+
+- the texture: `noise_tex3d_create`(gen, agl format 1 = R8_UNORM, 64, 64, 64), as generator 2's (vtable +0x60 =
+  0x809e6050);
+- the render: vtable +0x70 = 0x80653810: the agl technique entry after `noise_gradient`'s (`[..+0x6f8]`; the archive
+  program `noise_cellular`, variation 0 = IS_RENDER_CUBEMAP 0, VS `4bb0450e0636233b` / FS `25364b9625b6b3b7`; I for
+  the name, from the entry order and the block name), one 16-byte block `CellularNoiseParam` whose word 0 is
+  f`[gen+0x288]` = 1.0 (the constructor's value), then `noise_render_common` 0x80653a60, the per-slice loop the zoo
+  already runs for generator 2;
+- the coord scale (gen+0x238..+0x240) is (3, 3, 3) (`texdata_noise_generators`).
+
+The game samples a BC4 copy of it (image 581 in the capture: 64×64×64, sampler wrap repeat on all axes), so values
+differ from the R8 render by the compression error. Slot 12 is generator 0's texture (the caustics generator) by
+the same function.
 
 ## Open questions
 
