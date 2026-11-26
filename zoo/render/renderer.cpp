@@ -2430,7 +2430,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             namespace ctx = layout::context;
             // (AglDepthBufferExView, 0x3c0 bytes (the s30 capture's 0x124c30000): +0 m22 (byte-identical),
             // +0x240 the view 3x4 (m22 +0x40), +0x270 the projection (m22 +0xa0), +0x2e0 / +0x2f0 the full and half sizes,
-            // +0x300 mOcclusionDivideNum (u32 32, 18, then 1/32, 1/18: as captured; its writer is U), which the quarter
+            // +0x300 mOcclusionDivideNum (STOPGAP(occlusion-divide): u32 32, 18, then 1/32, 1/18 as captured; its writer is U), which the quarter
             // reads. The rest (the reprojection +0x2b0, the smaller levels) no program here reads: zeros)
             std::vector<uint8_t> view(0x3c0, 0);
             if (ctx::frustum_depth + 0x240 <= c3.size()) {

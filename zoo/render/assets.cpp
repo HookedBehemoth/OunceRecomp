@@ -22,12 +22,16 @@ bool Assets::open(const std::string& root, const std::string& store_dir, std::st
     if (!romfs->read("Shader/ExternalBinaryString.bfres.zs", b, &error) || !strings.parse(std::move(b), nullptr, error) ||
         !strings.external_strings(ext))
         return error = "external strings: " + error, false;
-    // (the texture unification table: the newest System/Gfx/UnifyTex.*.byml.zs)
+    // (the texture unification table: gfx_module_unifytex_load 0x831dca20 formats "System/Gfx/UnifyTex.%s.byml" with
+    // "Product" (0x831dcbb8..0x831dcbd8). The romfs holds it under the file system's versioned name
+    // (UnifyTex.Product.<version>.byml.zs); the version lookup is not traced, so the one such file is taken)
     std::string unify;
     std::error_code ec;
     for (const auto& e : std::filesystem::directory_iterator(root + "/System/Gfx", ec)) {
         const std::string n = e.path().filename().string();
-        if (n.rfind("UnifyTex.", 0) == 0 && n.find(".byml") != std::string::npos && n > unify) unify = n;
+        if (n.rfind("UnifyTex.Product.", 0) != 0 || n.size() < 8 || n.compare(n.size() - 8, 8, ".byml.zs") != 0) continue;
+        if (!unify.empty()) return error = "System/Gfx: more than one UnifyTex.Product file (" + unify + ", " + n + ")", false;
+        unify = n;
     }
     if (!unify.empty() && romfs->read("System/Gfx/" + unify, b, &error) && !byml_string_map(b, unify_tex))
         return error = "System/Gfx/" + unify + ": not a BYML dictionary of strings", false;

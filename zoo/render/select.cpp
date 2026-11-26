@@ -1,4 +1,8 @@
-// Program selection (select.h), after tools/dump/program_select.py.
+// Program selection (select.h), after tools/dump/program_select.py. The game's chain (docs/graphics/program-selection.md
+// "The call chain"): model_material_static_key_build 0x80451460 builds the static key and
+// g3d_shading_model_find_program_range 0x80451140 its program range; per shape shape_material_list_driver 0x80443000
+// walks the pass slots (the slot fallback at 0x80443810) and g3d_shading_model_find_program_in_range 0x814f25e0 picks
+// the program by its dynamic key.
 #include "select.h"
 
 #include <algorithm>
@@ -12,7 +16,7 @@ const char* const kSlots[SLOT_COUNT] = {"material", "zonly", "zprepass", "gbuffe
                                         "cubemap", "depthshadow", "xlu_zprepass", "visualize", "user0", "user1", "user2",
                                         "user3", "dynamic0", "dynamic1", "dynamic2", "dynamic3", "dynamic4", "dynamic5",
                                         "dynamic6", "dynamic7"};
-const int kFallback[SLOT_COUNT] = {23, 0, 1, 1, 1, 0, 7, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};   // (table 0x83f4ac78)
+const int kFallback[SLOT_COUNT] = {23, 0, 1, 1, 1, 0, 7, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};   // (table 0x83f4ac78; slot names 0x84c2f220)
 
 int lookup(const char* const* names, const int* values, int n, const std::string& v, int fallback) {
     for (int i = 0; i < n; i++)
@@ -24,7 +28,9 @@ void put(std::vector<uint32_t>& key, uint32_t word, const ShaderOption& o, uint3
     key[word] = (key[word] & ~o.mask) | ((c << o.shift) & o.mask);
 }
 
-/// The five static options gsys writes after the material's own (model_material_static_key_build 0x80451460)
+/// The five static options gsys writes after the material's own (model_material_static_key_build 0x80451460, through
+/// model_static_option_set_by_name 0x804519e0): the render-state mode map 0x83f78260, the alpha-test function names
+/// 0x83e7a420, the display-face map 0x83e7a900
 std::vector<std::pair<const char*, int>> gsys_static(const Material& m) {
     static const char* const mode_n[] = {"opaque", "mask", "translucent", "custom"};
     static const int mode_v[] = {0, 1, 2, 3};
@@ -41,7 +47,8 @@ std::vector<std::pair<const char*, int>> gsys_static(const Material& m) {
             {"gsys_display_face_type", lookup(face_n, face_v, 4, m.info_string("gsys_render_state_display_face"), 1)}};
 }
 
-/// [lo, hi) of the programs whose static words equal skey (the key table is sorted)
+/// [lo, hi) of the programs whose static words equal skey (the key table is sorted; g3d_shading_model_find_program_range
+/// 0x80451140)
 std::pair<uint32_t, uint32_t> range(const ShadingModel& sm, const std::vector<uint32_t>& skey) {
     const uint32_t L = sm.static_len;
     auto cmp = [&](uint32_t i) {   // (program i's static words against skey: <0, 0, >0)
@@ -99,7 +106,8 @@ bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_cou
     if (const ShadingModel* m = archive.model(base)) sets.push_back(m);
     if (sets.empty()) return false;
 
-    // (the slot's assign type and first set, through the fallback chain; none: type 0 in set 0)
+    // (the slot's assign type and first set, through the fallback chain (shape_material_list_driver 0x80443000, the set
+    // fallback at 0x80443810); none: type 0 in set 0)
     int t = slot, first = -1;
     while (true) {
         for (size_t i = 0; i < sets.size() && first < 0; i++)
@@ -113,7 +121,8 @@ bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_cou
     for (size_t si = (size_t)first; si < sets.size(); si++) {
         const ShadingModel& sm = *sets[si];
         const auto [lo, hi] = range(sm, static_key(sm, mat));
-        // (the dynamic options a program must equal: gsys_weight and gsys_assign_type as wanted (a value that is no
+        // (g3d_shading_model_find_program_in_range 0x814f25e0: the dynamic options a program must equal: gsys_weight and
+        // gsys_assign_type as wanted (a value that is no
         // choice: the default), the others their default; gsys_meshlet_* free)
         std::vector<std::pair<const ShaderOption*, uint32_t>> fixed;
         for (const ShaderOption& o : sm.dynamic_options) {

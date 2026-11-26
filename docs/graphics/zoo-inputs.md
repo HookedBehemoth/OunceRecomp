@@ -47,6 +47,7 @@ fog's run-time state) are tagged like any other stopgap.
 | `dynres-ratios` | `zoo/render/scene_inputs.cpp` context() m3 | (1, 1, 1, 1) | `job_scheduler` from `[r+0x3bdc]` / `[r+0x3bd8]`; captured (0.527, 0.421, 0.007, 0.635), not size ratios (source: [blocks-camera.md](blocks-camera.md) `STOPGAP(dynres-ratios)`) | RE: the `job_scheduler` stores |
 | `proj-a-off` | `zoo/render/scene_inputs.cpp` context() m5 / m6 | Projection A (the cloud shadow) off: m6.x = 0 | `ubo_projection_tex_write` `0x80426710` from the `ShadowClouds` projector; captured m6 = (0, 1, 0, 0) (source: [blocks-camera.md](blocks-camera.md) `STOPGAP(proj-a-off)`) | More zoo code: the cloud projector (`cloud_proj`) |
 | `m19-default` | `zoo/render/scene_inputs.cpp` context() m19 | The Sage Room's captured m19 words 0..15 (zeros and a 3x4 identity) | I: `f_80364ee0`'s default, overwritten by `f_8007b3c0` for some views (source: [palette-chain.md](palette-chain.md) `STOPGAP(m19-default)`) | RE: confirm `f_80364ee0`'s words; then write them from code |
+| `occlusion-divide` | `zoo/render/renderer.cpp` (AglDepthBufferExView `+0x300`) | `mOcclusionDivideNum` (32, 18), then 1/32, 1/18, as captured (s30) | Untraced | RE: the AglDepthBufferExView writer's `+0x300` store |
 | `m20-zero` | `zoo/render/scene_inputs.cpp` context() m20 | 0 | No writer found; captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088 (source: [blocks-camera.md](blocks-camera.md) `STOPGAP(m20-zero)`) | RE: m20's writer |
 
 ## Sky and palette
