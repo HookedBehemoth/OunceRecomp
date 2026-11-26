@@ -260,6 +260,38 @@ static void walk_items(uint64_t m, const char *name) {
         }
     }
 }
+/* (a model modelwalk cannot name: [model+0x78] and [[model+0x78]+8] (its first bytes, the strings near), and per shape
+   entry ([model+0x100] + s x 0x70) S = [entry]: its first 4 bytes, the string [S+8]+2 (a bfres FSHP's name), and the
+   string at the vertex buffer [[S+0x10]+8]+2; once per model) */
+static void walk_unnamed(uint64_t m) {
+    static uint64_t seen[4096];
+    static int nseen;
+    for (int i = 0; i < nseen; i++)
+        if (seen[i] == m) return;
+    if (nseen < 4096) seen[nseen++] = m;
+    const uint64_t a = rd(m + 0x78, 8), b = a == ~0ull ? ~0ull : rd(a + 8, 8);
+    char nb[96], nb14[96], na[96];
+    walk_name(b, nb, sizeof nb), walk_name(b == ~0ull ? 0 : b + 0x14, nb14, sizeof nb14), walk_name(a, na, sizeof na);
+    hos_log("modelwalk: unnamed model %#llx: [m+0x78] %#llx (%s) [[m+0x78]+8] %#llx q %#llx %#llx %#llx %#llx (%s | +0x14 %s); +0x38 %#llx +0x18 %#llx",
+            (unsigned long long)m, (unsigned long long)a, na, (unsigned long long)b, (unsigned long long)(b == ~0ull ? 0 : rd(b, 8)),
+            (unsigned long long)(b == ~0ull ? 0 : rd(b + 8, 8)), (unsigned long long)(b == ~0ull ? 0 : rd(b + 0x10, 8)),
+            (unsigned long long)(b == ~0ull ? 0 : rd(b + 0x18, 8)), nb, nb14, (unsigned long long)rd(m + 0x38, 8), (unsigned long long)rd(m + 0x18, 8));
+    const uint64_t shapes = rd(m + 0x100, 8);
+    for (int s = 0; s < 64 && shapes != ~0ull && shapes; s++) {
+        const uint64_t S = rd(shapes + (uint64_t)s * 0x70, 8);
+        if (S == ~0ull || !S) break;
+        char magic[5] = {0}, sn[96], vn[96];
+        sread(S, magic, 4);
+        for (int i = 0; i < 4; i++) if (magic[i] < 0x20 || magic[i] > 0x7e) magic[i] = '.';
+        const uint64_t s8 = rd(S + 8, 8), s10 = rd(S + 0x10, 8);
+        walk_name(s8 == ~0ull ? 0 : s8 + 2, sn, sizeof sn);
+        const uint64_t v8 = s10 == ~0ull ? ~0ull : rd(s10 + 8, 8);
+        walk_name(v8 == ~0ull ? 0 : v8 + 2, vn, sizeof vn);
+        hos_log("modelwalk:   unnamed model %#llx shape %d S %#llx magic %s name %s | [S+0x10] %#llx (%s) q18 %#llx h54 %llu local %g %g %g r %g",
+                (unsigned long long)m, s, (unsigned long long)S, magic, sn, (unsigned long long)s10, vn, (unsigned long long)rd(S + 0x18, 8),
+                (unsigned long long)(rd(S + 0x54, 2) & 0xffff), rf(S + 0x40), rf(S + 0x44), rf(S + 0x48), rf(S + 0x4c));
+    }
+}
 static void walk_model(uint64_t m, int list, int head, int depth) {
     const uint64_t a = rd(m + 0x78, 8), b = a == ~0ull ? ~0ull : rd(a + 8, 8);
     char name[96];
@@ -278,6 +310,7 @@ static void walk_model(uint64_t m, int list, int head, int depth) {
     hos_log("modelwalk: list %d head %d node %d model %#llx %s: +0x2d0 %g %g %g +0x2fc %#llx [[+0x48]+0x70] %#llx [[+0x18]+8] %#llx",
             list, head, depth, (unsigned long long)m, name, t[0], t[1], t[2], (unsigned long long)rd(m + 0x2fc, 4),
             (unsigned long long)byte70, (unsigned long long)seed);
+    if (!strcmp(name, "?") || !strcmp(name, "shape")) walk_unnamed(m);
     walk_items(m, name);
     if (u != ~0ull && u) {   /* (an instanced model: X = [model+0x48], its instances [[X+0x10] + 8i] (h[X+0x22] of them), X+0x8c the
                                 AABB of their spheres; per instance I: I+0x86, the translation I+0x3c / +0x4c / +0x5c, [I+0x28]'s sphere) */
@@ -315,6 +348,7 @@ static void walk_model(uint64_t m, int list, int head, int depth) {
    with debug.modelwalk, each model ([item+8]) once: its name, the 0xc-byte entries at [[model+0x38]+0x10] (bytes +4, +5;
    h[[model+0x38]+0x1c] of them) and the 0x14-byte entries at [[model+0x38]+8] (u32 +4 and +0x10), and the item's
    h[item+0x18] shape record [[model+0x100] + h x 0x70 + 0x38]) */
+static void terrain_entries_add(uint64_t m, uint64_t shapes);
 static long long diag_dump_present(void) {
     static long long at = -2;
     if (at == -2) {
@@ -326,6 +360,10 @@ static long long diag_dump_present(void) {
     return at;
 }
 PATCH_AT(0x80435bc0, word(0xd503237f), before, none, diag_trace_80435bc0, x0, x1, x2, x3, x29, x30) {
+    if (setting_bool(SET_DBG_MODELWALK)) {   /* (the deformable models' shape entries, for diag_terrain_sphere: in HF only the terrain) */
+        const uint64_t it0 = rd(x2 + 8, 8), m0 = it0 == ~0ull ? ~0ull : rd(it0 + 8, 8), sh0 = m0 == ~0ull || !m0 ? ~0ull : rd(m0 + 0x100, 8);
+        if (sh0 != ~0ull && sh0) terrain_entries_add(m0, sh0);
+    }
     if (diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
     if (*setting_str(SET_DBG_TRACE)) {
         const uint64_t x[4] = {x0, x1, x2, x3};
@@ -502,4 +540,273 @@ PATCH_AT(0x800a0468, word(0x121c06b5), after, none, diag_cullplanes, x25) {
             }
         }
     }
+}
+
+/* ---- debug.modelwalk's load and draw sites (shadows.md "Recipe: instanced models", "The per-instance draw test") ---- */
+
+/* (the return addresses: x30, then the frames through x29, n deep) */
+static int lr_chain(char *out, size_t size, uint64_t fp, uint64_t lr, int n) {
+    int k = snprintf(out, size, "lr %#llx", (unsigned long long)guest_of(lr));
+    for (int i = 0; i < n - 1 && fp && !(fp & 7) && k < (int)size - 32; i++) {
+        uint64_t fr[2];
+        if (!sread(fp, fr, sizeof fr)) break;
+        k += snprintf(out + k, size - k, " < %#llx", (unsigned long long)guest_of(fr[1]));
+        if (fr[0] <= fp) break;
+        fp = fr[0];
+    }
+    return k;
+}
+/* (a model's name as modelwalk reads it: [[model+0x78]+8]+0x14) */
+static void model_name(uint64_t m, char *out, size_t n) {
+    const uint64_t a = m == ~0ull ? ~0ull : rd(m + 0x78, 8), b = a == ~0ull ? ~0ull : rd(a + 8, 8);
+    if (b == ~0ull) snprintf(out, n, "?");
+    else walk_name(b + 0x14, out, n);
+}
+/* (an object's strings, for naming an actor whose name field is not known: the first 3 words in its first 0x400 bytes
+   that point at (or through one more pointer at) 6+ printable characters, as "+off:string") */
+static void object_strings(uint64_t o, char *out, size_t n) {
+    int k = 0, found = 0;
+    out[0] = 0;
+    for (uint64_t off = 0; off < 0x400 && found < 3 && k < (int)n - 80; off += 8) {
+        const uint64_t p = rd(o + off, 8);
+        if (p == ~0ull || p < 0x10000 || !hos_guest_range(p, 8)) continue;
+        char s[64];
+        walk_name(p, s, sizeof s);
+        if (strlen(s) < 6) continue;
+        k += snprintf(out + k, n - k, " +%#llx:%s", (unsigned long long)off, s);
+        found++;
+    }
+}
+static int modelwalk_on(void) {
+    static int on = -1;
+    if (on < 0) on = setting_bool(SET_DBG_MODELWALK);
+    return on;
+}
+
+/* (model_component_models_build 0x82e78ec0, at entry (ldr x8, [x0, #0x18]): x0 the component, the actor [x0+0x18]
+   (else [x1], which the function stores there). Per call: the lr chain, the actor, its vtable, its strings, and its
+   placement records R = [[actor+0x270]+0x120]: the count w[R+0x30] and the ids w[R+0x38 + i x 0x30], 8 a line) */
+PATCH_AT(0x82e78ec0, word(0xf9400c08), before, none, diag_models_build, x0, x1, x29, x30) {
+    if (!modelwalk_on()) return;
+    static int lines;
+    if (lines > 30000) return;
+    uint64_t actor = rd(x0 + 0x18, 8);
+    if (!actor || actor == ~0ull) actor = rd(x1, 8);
+    char chain[256], names[400];
+    lr_chain(chain, sizeof chain, x29, x30, 4);
+    object_strings(actor, names, sizeof names);
+    const uint64_t a270 = rd(actor + 0x270, 8), R = a270 == ~0ull ? ~0ull : rd(a270 + 0x120, 8);
+    const uint64_t nrec = R == ~0ull ? 0 : rd(R + 0x30, 4) & 0xffffffff;
+    hos_log("modelsbuild: component %#llx actor %#llx vt %#llx%s; [actor+0x270] %#llx R %#llx records %llu; %s at present %lld",
+            (unsigned long long)x0, (unsigned long long)actor, (unsigned long long)guest_of(rd(actor, 8)), names,
+            (unsigned long long)a270, (unsigned long long)R, (unsigned long long)nrec, chain, (long long)hos_present_count);
+    lines++;
+    for (uint64_t i = 0; i < nrec && i < 4096 && R != ~0ull; i += 8, lines++) {
+        char line[512];
+        int k = snprintf(line, sizeof line, "modelsbuild:   actor %#llx ids %llu:", (unsigned long long)actor, (unsigned long long)i);
+        for (uint64_t j = i; j < i + 8 && j < nrec; j++) {
+            const uint64_t r = rd(R + 0x38, 8);
+            k += snprintf(line + k, sizeof line - k, " %#llx", (unsigned long long)(r == ~0ull ? ~0ull : rd(r + j * 0x30, 4)));
+        }
+        hos_log("%s", line);
+    }
+}
+
+/* (cull_group_node_add 0x80ddc350 (pacibsp): x0 the group, x1 the model; the lr chain and the model's name) */
+PATCH_AT(0x80ddc350, word(0xd503237f), before, none, diag_cull_group_node_add, x0, x1, x2, x3, x29, x30) {
+    if (!modelwalk_on()) return;
+    static int lines;
+    if (lines++ > 20000) return;
+    char chain[256], name[96];
+    lr_chain(chain, sizeof chain, x29, x30, 4);
+    model_name(x1, name, sizeof name);
+    hos_log("cullgroupadd: group %#llx model %#llx %s x2 %#llx x3 %#llx; %s at present %lld", (unsigned long long)x0,
+            (unsigned long long)x1, name, (unsigned long long)x2, (unsigned long long)x3, chain, (long long)hos_present_count);
+}
+
+/* (draw_bind_object_ubo's per-instance test, at 0x80071718 (ldr x8, [x25, #0x28]), reached when h[[X+8]+0x10] bit 3 is
+   set: x25 I, x22 the draw context D, x10 VR+0x60, x23 X, w27 the mask. At debug.dump's present, for the models named
+   *FarWheat*, *ShadowBoard*, *Fence_A_02*: per hit I, h[I+0x86], [I+0x70], [I+0x80], w27, h[[X+8]+0x10], [I+0x28]'s
+   sphere, b[D+0x38], b[D+0x63]; per VR once its words +0x68..+0xa4, +0x168..+0x1a4, +0x228, +0x22c) */
+PATCH_AT(0x80071718, word(0xf9401728), before, none, diag_instance_test, x25, x22, x10, x23, x27) {
+    if (!modelwalk_on()) return;
+    static int lines, early;
+    if (lines > 60000) return;
+    if (early < 50) {   /* (the first 50 hits at any present) */
+        early++;
+        hos_log("instancetest: early hit at present %lld: I %#llx D %#llx X %#llx", (long long)hos_present_count, (unsigned long long)x25,
+                (unsigned long long)x22, (unsigned long long)x23);
+    }
+    if (diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
+    const uint64_t model = rd(x23 + 8, 8);
+    char name[96];
+    model_name(model, name, sizeof name);
+    static int any;
+    if (!strstr(name, "FarWheat") && !strstr(name, "ShadowBoard") && !strstr(name, "Fence_A_02") && any++ >= 200) return;
+    const uint64_t VR = x10 - 0x60;
+    static uint64_t vrs[256];
+    static int nvr;
+    int known = 0;
+    for (int i = 0; i < nvr; i++) known |= vrs[i] == VR;
+    if (!known && nvr < 256) {
+        vrs[nvr++] = VR;
+        log_floats("instancetest VR+0x68", VR + 0x68, 16);
+        log_floats("instancetest VR+0x168", VR + 0x168, 16);
+        hos_log("instancetest: VR %#llx +0x228 %g +0x22c %g", (unsigned long long)VR, rf(VR + 0x228), rf(VR + 0x22c));
+        lines += 3;
+    }
+    const uint64_t sp = rd(x25 + 0x28, 8);
+    uint8_t d38 = 0xff, d63 = 0xff;
+    sread(x22 + 0x38, &d38, 1), sread(x22 + 0x63, &d63, 1);
+    hos_log("instancetest: D %#llx b38 %u b63 %u VR %#llx X %#llx %s I %#llx h86 %#llx w70 %#llx w80 %#llx mask %#llx x10h %#llx sphere %g %g %g %g",
+            (unsigned long long)x22, d38, d63, (unsigned long long)VR, (unsigned long long)x23, name, (unsigned long long)x25,
+            (unsigned long long)(rd(x25 + 0x86, 2) & 0xffff), (unsigned long long)rd(x25 + 0x70, 4), (unsigned long long)rd(x25 + 0x80, 4),
+            (unsigned long long)(uint32_t)x27, (unsigned long long)(model == ~0ull ? ~0ull : rd(model + 0x10, 2) & 0xffff),
+            sp == ~0ull ? 0.f : rf(sp), sp == ~0ull ? 0.f : rf(sp + 4), sp == ~0ull ? 0.f : rf(sp + 8), sp == ~0ull ? 0.f : rf(sp + 12));
+    lines++;
+}
+
+/* (shape_sphere_world_update 0x800a8400 (ldr x9, [x0, #0x38]): x0 the shape entry, x1 the matrix holder ([x1+0x20] the
+   matrices, 0x40 each). For the deformable models' entries (registered at their first draw, diag_trace_80435bc0:
+   [model+0x100] .. + 64 x 0x70; in HF only the terrain's), at each later call: the entry, S, h[S+0x54], S+0x40, the rec before, and the matrix's 16 floats) */
+static uint64_t terrain_lo[16], terrain_hi[16];
+static int nterrain;
+static void terrain_entries_add(uint64_t m, uint64_t shapes) {
+    for (int i = 0; i < nterrain; i++)
+        if (terrain_lo[i] == shapes) return;
+    if (nterrain >= 16) return;
+    terrain_lo[nterrain] = shapes, terrain_hi[nterrain++] = shapes + 64 * 0x70;
+    hos_log("terrainsphere: terrain model %#llx entries %#llx registered at present %lld", (unsigned long long)m, (unsigned long long)shapes,
+            (long long)hos_present_count);
+}
+PATCH_AT(0x800a8400, word(0xf9401c09), before, none, diag_terrain_sphere, x0, x1, x29, x30) {
+    if (!nterrain) return;
+    int hit = 0;
+    for (int i = 0; i < nterrain; i++) hit |= x0 >= terrain_lo[i] && x0 < terrain_hi[i];
+    if (!hit) return;
+    static int lines;
+    if (lines > 3000) return;
+    const uint64_t rec = rd(x0 + 0x38, 8), S = rd(x0, 8), h = S == ~0ull ? 0 : rd(S + 0x54, 2) & 0xffff;
+    const uint64_t mb = rd(x1 + 0x20, 8);
+    char chain[256];
+    lr_chain(chain, sizeof chain, x29, x30, 3);
+    hos_log("terrainsphere: entry %#llx x1 %#llx S %#llx h54 %llu local %g %g %g r %g rec %#llx before %g %g %g r %g; %s at present %lld",
+            (unsigned long long)x0, (unsigned long long)x1, (unsigned long long)S, (unsigned long long)h, rf(S + 0x40), rf(S + 0x44),
+            rf(S + 0x48), rf(S + 0x4c), (unsigned long long)rec, rec == ~0ull ? 0.f : rf(rec), rec == ~0ull ? 0.f : rf(rec + 4),
+            rec == ~0ull ? 0.f : rf(rec + 8), rec == ~0ull ? 0.f : rf(rec + 0x10), chain, (long long)hos_present_count);
+    if (mb != ~0ull && mb) log_floats("terrainsphere matrix", mb + h * 0x40, 16);
+    lines += 2;
+}
+
+/* (shape_block_lod_seed_write 0x800a9540, at entry (ldrsw x8, [x0]): the units [x0+8] + 32i, i < w[x0]; per unit the
+   item model m = [unit+8], x19 = [m+0x18], the seed word [x19+8]. At debug.dump's present, once per model: its name,
+   x19 (and whether in the image), [x19+8], [x19], [x19+0x58], x19's strings. The first Land_HrlField_CastleGate_A_01
+   seen (any present) sets the debug.watch root $seed = its x19) */
+PATCH_AT(0x800a9540, word(0xb9800008), before, none, diag_seed_unit, x0, x29, x30) {
+    if (!modelwalk_on()) return;
+    const int dump = diag_dump_present() >= 0 && hos_present_count == diag_dump_present();
+    static int rooted, early;
+    const uint64_t n = rd(x0, 4), units = rd(x0 + 8, 8);
+    if (early < 50) {
+        early++;
+        char nm[96];
+        model_name(units == ~0ull ? ~0ull : rd(units + 8, 8), nm, sizeof nm);
+        hos_log("seedunit: early call at present %lld: units %llu at %#llx, the first's model %s", (long long)hos_present_count,
+                (unsigned long long)(n & 0xffffffff), (unsigned long long)units, nm);
+    }
+    if (n == ~0ull || units == ~0ull) return;
+    for (uint64_t i = 0; i < (n & 0xffffffff) && i < 4096; i++) {
+        const uint64_t unit = units + 32 * i, m = rd(unit + 8, 8), x19 = m == ~0ull ? ~0ull : rd(m + 0x18, 8);
+        if (m == ~0ull || !m || x19 == ~0ull) continue;
+        if (rooted && !dump) continue;
+        char name[96];
+        model_name(m, name, sizeof name);
+        if (!rooted && (float)(uint32_t)rd(x19 + 8, 4) * 0x1p-32f == 0.4390580654144287f) {   /* (CastleGate_A_01's c4 +0x34 in verify_hf_seed) */
+            rooted = 1;
+            char chain[256], names[400];
+            lr_chain(chain, sizeof chain, x29, x30, 4);
+            object_strings(x19, names, sizeof names);
+            hos_log("seedunit: u 0x70661c00 at unit %llu %#llx m %#llx x19 %#llx [x19] %#llx%s; m's strings follow; %s", (unsigned long long)i,
+                    (unsigned long long)unit, (unsigned long long)m, (unsigned long long)x19, (unsigned long long)guest_of(rd(x19, 8)), names, chain);
+            object_strings(m, names, sizeof names);
+            hos_log("seedunit: m %#llx [m] %#llx%s", (unsigned long long)m, (unsigned long long)guest_of(rd(m, 8)), names);
+            texwatch_root_set("seed", x19);
+            hos_log("seedunit: $seed = %#llx (%s model %#llx) at present %lld, [x19+8] %#llx", (unsigned long long)x19, name,
+                    (unsigned long long)m, (long long)hos_present_count, (unsigned long long)rd(x19 + 8, 4));
+        }
+        if (!dump) continue;
+        static uint64_t seen[4096];
+        static int nseen;
+        int known = 0;
+        for (int k = 0; k < nseen; k++) known |= seen[k] == m;
+        if (known || nseen >= 4096) continue;
+        seen[nseen++] = m;
+        char chain[256], names[400];
+        lr_chain(chain, sizeof chain, x29, x30, 3);
+        object_strings(x19, names, sizeof names);
+        hos_log("seedunit: model %#llx %s unit %#llx x19 %#llx (guest %#llx) [x19+8] %#llx [x19] %#llx [x19+0x58] %#llx%s; %s",
+                (unsigned long long)m, name, (unsigned long long)unit, (unsigned long long)x19, (unsigned long long)guest_of(x19),
+                (unsigned long long)rd(x19 + 8, 4), (unsigned long long)guest_of(rd(x19, 8)), (unsigned long long)rd(x19 + 0x58, 8), names, chain);
+    }
+}
+
+/* (model_component_calc at 0x82dfc17c (ldr s9, [x20, #0x64]), after the node chain: x27 the component a0, x20 the last
+   node n, x21 the model holder. At debug.dump's present, per component: the actor's strings, n's vtable and f[n+0x64],
+   D = [A+0x460] (A = [[a0+0x18]+0x270]) w[D+0xa8] f[D+0x11c4], w[[A+0x1b0]+0x154], f[a0+0x15c], f[a0+0x160], and the list
+   elements from a0+0x48 (sentinel a0+0x40, next +8; node offset w[a0+0x54]): the node, node - offset, E = [node+0x10],
+   E's vtable, b[E+0x261] and the floats E+0x70 + b x 0xf8 + 0x28..+0x30) */
+PATCH_AT(0x82dfc17c, word(0xbd406689), before, none, diag_wind_ratio, x27, x20, x21) {
+    if (!modelwalk_on()) return;
+    static int lines, early;
+    if (lines > 20000) return;
+    char an[96];
+    {
+        const uint64_t ac = rd(x27 + 0x18, 8), np = ac == ~0ull ? ~0ull : rd(ac + 0x20, 8);
+        walk_name(np == ~0ull ? 0 : np, an, sizeof an);
+    }
+    const int wanted = strstr(an, "FlagEmblem") || strstr(an, "Grass") || strstr(an, "Plant") || strstr(an, "Weed") || strstr(an, "Flower");
+    if (!(diag_dump_present() >= 0 && hos_present_count == diag_dump_present()) && !wanted && early++ >= 100) return;
+    hos_log("windratio: at present %lld", (long long)hos_present_count);
+    const uint64_t actor = rd(x27 + 0x18, 8), A = actor == ~0ull ? ~0ull : rd(actor + 0x270, 8);
+    const uint64_t D = A == ~0ull ? ~0ull : rd(A + 0x460, 8), b0 = A == ~0ull ? ~0ull : rd(A + 0x1b0, 8);
+    char names[400], mname[96];
+    object_strings(actor, names, sizeof names);
+    const uint64_t m0 = rd(x21 + 0x28, 8), mat0 = m0 == ~0ull ? ~0ull : rd(m0, 8);
+    model_name(rd(x21 + 8, 8), mname, sizeof mname);
+    hos_log("windratio: a0 %#llx actor %#llx%s; holder %#llx (+8 model %s) materials %llu [[+0x28]] %#llx; n %#llx vt %#llx n+0x64 %g; A %#llx D %#llx "
+            "w[D+0xa8] %#llx f[D+0x11c4] %g; [A+0x1b0] %#llx w+0x154 %#llx; a0+0x15c %g a0+0x160 %g",
+            (unsigned long long)x27, (unsigned long long)actor, names, (unsigned long long)x21, mname,
+            (unsigned long long)(rd(x21 + 0x20, 4) & 0xffffffff), (unsigned long long)mat0, (unsigned long long)x20,
+            (unsigned long long)guest_of(rd(x20, 8)), rf(x20 + 0x64), (unsigned long long)A, (unsigned long long)D,
+            (unsigned long long)(D == ~0ull || !D ? ~0ull : rd(D + 0xa8, 4)), D == ~0ull || !D ? 0.f : rf(D + 0x11c4),
+            (unsigned long long)b0, (unsigned long long)(b0 == ~0ull || !b0 ? ~0ull : rd(b0 + 0x154, 4)), rf(x27 + 0x15c), rf(x27 + 0x160));
+    lines++;
+    const uint64_t off = rd(x27 + 0x54, 4) & 0xffffffff;
+    uint64_t node = rd(x27 + 0x48, 8);
+    for (int i = 0; i < 16 && node && node != ~0ull && node != x27 + 0x40; i++, lines++) {
+        const uint64_t E = rd(node + 0x10, 8);
+        uint8_t b = 0xff;
+        if (E != ~0ull && E) sread(E + 0x261, &b, 1);
+        const uint64_t f = E == ~0ull || !E || b == 0xff ? ~0ull : E + 0x70 + (uint64_t)b * 0xf8 + 0x28;
+        hos_log("windratio:   a0 %#llx element %d node %#llx node-off %#llx E %#llx vt %#llx b261 %u floats %g %g %g",
+                (unsigned long long)x27, i, (unsigned long long)node, (unsigned long long)(node - off), (unsigned long long)E,
+                (unsigned long long)guest_of(E == ~0ull || !E ? ~0ull : rd(E, 8)), b, f == ~0ull ? 0.f : rf(f),
+                f == ~0ull ? 0.f : rf(f + 4), f == ~0ull ? 0.f : rf(f + 8));
+        node = rd(node + 8, 8);
+    }
+}
+
+/* (model_component_calc 0x82dfa8a0's entries (pacibsp): the count per present, logged for the first 3 presents and the dump's) */
+PATCH_AT(0x82dfa8a0, word(0xd503237f), before, none, diag_component_calc, x0) {
+    if (!modelwalk_on()) return;
+    static long long at = -1, count;
+    static int logged;
+    if (hos_present_count != at) {
+        if (at >= 0 && (logged < 3 || at == diag_dump_present())) {
+            hos_log("componentcalc: present %lld: %lld calls", at, count);
+            logged++;
+        }
+        at = hos_present_count, count = 0;
+    }
+    count++;
 }
