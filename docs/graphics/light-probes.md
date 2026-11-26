@@ -152,6 +152,30 @@ So **w84 = 0x80000000 | (ME+0x20 + 1 + R·slot)** and **w88 = 0x80000000 | (ME+0
 words of one entry differ by R·S = 0x16000 with Kokiri's R and S, and the HF sample at 0x83b0dcd0 has that difference
 (0x800016e1 / 0x800176e1). `bake_data_record_ref` (DE+0x14) is not on this path.
 
+W+0x28 has one writer, `storage_block_create` (0x80c4e4d4, 0x80c4e50c), so the base is fixed per slot and is not a
+running allocation. `bake_records_first_index` 0x80c4e570 is R·slot + R·S·i + 1, with R = config +0x14 and S =
+config +0x10 of `storage_block_create`'s argument.
+
+**Which file, which ME+0x20, which slot.** ME+0x20 is the prefix sum of the earlier ModelElements'
+OriginalMaterialCount in the DataElement of the resource that sits in the slot (`bake_data_element_parse`
+0x805cdfa8, 0x805ce1d0). In Hyrule Field that resource is the level-1 file `<scene>_G1_<x>_<y>.bkres`, not the
+fine `_G_<x>_<y>` file (C for the data; the streaming code that picks the level is not read):
+
+| Fine file of the model | Captured word − 1 − (ME+0x20 in the fine file) | G1 file | ME+0x20 offset of that fine file's models in the G1 file | Slot |
+|---|---|---|---|---|
+| G_13_18 | 0xc907 | G1_1_2 | 0x307 | 9 |
+| G_16_18 | 0xdfb9 | G1_2_2 | 0x3b9 | 10 |
+| G_16_19 | 0xe186 | G1_2_2 | 0x586 | 10 |
+
+(0xc907 = 9 · 0x1600 + 0x307, and so on. The fourth captured base, 0xc93f for a model taken to be in G_14_19, does
+not fit G_14_19's offset 0x4de in G1_1_2; G_14_18's is 0x327. Look the model's Guid up in G1_1_2 directly.)
+
+So the recipe is: find the model's ModelElement by Guid in the G1 file that is loaded for its cell, take that
+element's prefix sum, and add 1 + 0x1600 · slot. The slot is the first free one when the file registers
+(`bake_records_register` 0x80c4e67c..0x80c4e6a4: the first slot with +0x68 == 0), so it depends on the registration
+order. In the capture the two slots equal x + 4·y of the G1 cell, which is what registering the 16 G1 files in index
+order gives (I). The order, and when a fine file replaces a G1 file, are in the streaming code (U).
+
 **The material check** (`bake_entry_material_check`, C as read, its option table U):
 
 - The unit's material count (unit +0xf6) must equal ME+0x24, unless ME+0x24 < 0.
