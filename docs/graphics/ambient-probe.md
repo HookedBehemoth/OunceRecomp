@@ -55,14 +55,69 @@ U; that the object is `scene+0xfa8`'s is I. Both are 1 in all six captures.
 - **The terrain in the cube faces:** its own job's cull is not read; the game draws 55 terrain tiles in a Kokiri face
   and 88 in a Deku face.
 
+## Recipe: the probe cube's schedule and blend
+
+C unless marked.
+
+**The capture (the raw cube).**
+
+- A cube entry (mgr+0xef0, stride 0x1c0) is a one-shot request.
+- Each frame, `env_cube_frame_setup` 0x8035d6a0 sets the face range's end to
+  +0x1b9 = min(+0x1b8 + min(b mgr+0xb, w mgr+0x268 − the faces already given to earlier entries), 7)
+  (0x8035d72c..0x8035d75c).
+- `pass_env_cube_capture` 0x80288d10 draws faces +0x1b8 .. min(+0x1b9, 6) and then sets +0x1b8 = +0x1b9 (0x80288e24).
+  `f_80354390` (from `dynres_a`, `dynres_update`, `dynres_ratio_listener`, `f_80074b60`) also copies +0x1b9 into
+  +0x1b8 (0x80354580).
+- With end 7, it runs `pass_cubemap_filter_caller` 0x8086e790 (the raw cube's mips) instead. That sets +0x1a0 = 1.
+- On the next pass with +0x1a0 = 1 and +0x19c ≤ 0, `f_808a9970`(entry, 0) releases the entry: +0x160 = 0,
+  +0x1a0 = 0, +0x168 = 3 (0x808a99f0..0x808a9a14). A new capture needs a new request (its maker is U).
+- So one capture takes ⌈6 / b mgr+0xb⌉ frames of faces plus one filter frame. hr's still frame captures all six at
+  once.
+
+**The copy into the probe cube.** The object is `[R+0xbf0]` (R the renderer object; `[[scene]+0xbf0]` in
+`env_cube_unit_position`). It is 0x50 bytes, built by `f_80ddc310` in `texdata_model_procedural` (0x80ddaf08):
+
+| Field | Init | Meaning |
+|---|---|---|
+| +0x18 | 1.0 | W, the blend weight |
+| +0x1c | 0.2 | the floor of W |
+| +0x39 | 0 | the next face |
+| +0x3a | 2 | faces a frame while blending |
+| +0x3b | 0 | the source's index in the raw cube list |
+| +0x40 | 1 | bit 0 enables the pass; bit 7 disables it |
+| +0x8 | `f_80dddb80` | the cube unit, from the unit pool at `[scene+0x30f0]`+0x848 |
+| +0x10 | `f_80dddb80` | the probe cube texture (`gsys_cube_map`, #469) |
+
+`pass_vegetation_compute` calls `pass_env_cubemap` 0x8025fee0 (0x802911d8) when view h+0x54dc bit 2 is set and
+`[V+0x3b40]` > 0. It does the following:
+
+1. It returns without a change while the unit's raw cube list has fewer than 2 entries (w`[unit+0x238]` < 2,
+   0x8025ff20). The source is entry +0x3b of the list at unit+0x228, walked from the nearer end (0x8025ff2c..0x8025ff70).
+   I: a ring of raw cubes where entry 0 is the older capture. The unit's list writer is not read (U).
+2. If W ≥ 1, it copies all six faces with blending off, then sets W = max(W − 1, +0x1c), which is 0.2 on the first
+   frame (0x80260068..0x8026008c).
+3. Otherwise it blends faces +0x39 .. +0x39 + 1 (mod 6) with constant alpha W = 0.2 over the old texels
+   (0x8025ff88..0x8025ffc8: blend state constant (1, 1, 1, W)). After the loop it sets +0x39 = (+0x39 + faces) mod 6
+   (0x80261110..0x80261130). So each face is refreshed every third frame as new = 0.2 × raw + 0.8 × old.
+4. Each face is copied for every mip below the probe cube's level count b`[tex+0x49]`, from the same mip of the
+   source (`texture_cube_map`, 1edafd48). The mips are not filtered here: they are the raw cube's mips from
+   `pass_cubemap_filter` (cubemap_mipmap).
+
+**For the cube colour (I).** On a static scene this exponential average converges to the raw cube within about 20
+blended frames per face. So a steady difference in mip 0 means the raw faces differ: their draws, the face view's
+exposure, or an older source entry (step 1). Steps 2 and 3 add no gain or exposure (C: the program is the plain
+copy, and the only blend factor is W). **Run request:** texdump the source entry (unit list +0x228, entry +0x3b) and
+#469 in the same frame, and log W, +0x39 and w`[unit+0x238]`. If the source equals #469, compare the raw faces' draws
+and their camera block (the exposure words) with hr's.
+
 ## Open questions
 
 - **The +0x80 gap.** The mean of the texdumped probe cube is 1.04 to 1.31 times the record's +0x80 (about 1.25
   outdoors and in the Sage Room, more in blue; 1.04 in the Deku Tree). I: the dispatch at the frame's start reads an
   older cube. To settle it, texdump the image a compute dispatch samples (ab7699ee's c0+0x40), or read the record back
   after the frame's GPU work.
-- **The face range a frame:** the writer of entry +0x1b8 / +0x1b9.
-- **`pass_env_cubemap`'s weights:** the initial `[+0x18]` / `[+0x1c]`.
+- **The face range a frame:** answered in "Recipe: the probe cube's schedule and blend". Open: the writers of b mgr+0xb
+  and w mgr+0x268, and who makes a new capture request.
 - **`[entry+0x1b0]` is the `cubemap_mipmap` filter object** (I: the copy into the entry was not read).
 - **`pass_env_cube_camera`'s face-0 branch** (`f_8353fd20`, `f_8353c990(…, 6 layers)`, `f_8353ed30`; runs when +0x18c
   is 0, I: the cycle start).
