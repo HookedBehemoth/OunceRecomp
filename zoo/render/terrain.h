@@ -1,6 +1,6 @@
 // The terrain: TerrainArc scenes (.tscb) and their TARB tiles drawn with the game's
-// TerrainGround programs. A scene's tiles are chosen for one eye with a CDLOD model (STOPGAP(terrain-lod): it reproduces
-// four captures; the game's CPU selection code is not read); each becomes a
+// TerrainGround programs. A scene's tiles are chosen for one eye with the game's LOD ranges and leaf test and
+// a CDLOD child walk (STOPGAP(terrain-lod): the game's walk is read only in part); each becomes a
 // draw of the 32- or 16-cell grid (u16 triangle strips with primitive restart, base instance log2 N) with its own
 // gsys_user1 block and the scene's gsys_user0 block; the tile textures (height, material, bake_ao, bake_gi, custom)
 // come from the tile files (block-linear GPU parts deswizzled) and the normal map is made on the CPU from the height

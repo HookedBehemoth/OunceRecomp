@@ -17,7 +17,13 @@ namespace hr {
 namespace {
 
 constexpr uint32_t kTile = 260;       // (the tile textures' size: 256 + a border of 2 each side)
-constexpr float kLeaf = 15.625f;      // (the leaves' side: STOPGAP(terrain-lod))
+// (r[4], the leaf size: tera_view_set_size 0x80a3a2d0 is called with 16 (0x80a39d3c) and tera_scene_view_setup 0x80a39c40
+// sets the Ground stage's again (0x80a39d98); tera_ground_node_test 0x807fb000 makes a node of a smaller size a leaf
+// (0x807fbc0c..0x807fbc18))
+constexpr float kLeafBelow = 16.0f;
+// (view +0x10, the cull distance: 40000 from tera_view_init 0x80a39ff0, copied by the setup; a node farther is culled
+// (0x807fbcf0..0x807fbd04))
+constexpr float kCullFar = 40000.0f;
 constexpr uint32_t kUser0 = 5024, kUser1 = 320;
 
 // (the kinds in gsys_user1's row order 0x60 + 16 k)
@@ -372,12 +378,35 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         if (!parse_tscb(file, sc.offset, t, why)) return fail("terrain " + sc.scene + ".tscb: " + why);
         st.scenes++;
         const float W = t.root_size * t.world_scale;
-        const int max_level = (int)std::lround(std::log2(W / kLeaf));
-        if (max_level < 0 || max_level > 15) return fail("terrain " + sc.scene + ": a root of " + std::to_string(W) + " m");
-        // (STOPGAP(terrain-lod): end_L = 2.25 W / 2^L (L >= 1), end_0 = 4 end_1; start_L = 14/17 end_L, start_0 = end_1)
+        // (the deepest level: the first whose node size W / 2^k is below the leaf size)
+        int max_level = 0;
+        while (max_level < 16 && W / std::ldexp(1.0f, max_level) >= kLeafBelow) max_level++;
+        if (max_level > 15) return fail("terrain " + sc.scene + ": a root of " + std::to_string(W) + " m");
+        // (the LOD ranges, as the game computes them (float, its fused multiply-adds):
+        // - tera_lod_ratios 0x80a3c0d0 (m, 0.5): end_k = 0.5^k by repeated products; start_15 = 0, start_k = fma(end_k -
+        //   start_{k+1}, m, start_{k+1}); m = view +0x3c = 0.7 (tera_view_init 0x80a39ff0).
+        // - The stage's r[0] = 2W, W = scene +0x20 x scene +0x24 (tera_view_set_size 0x80a3a2d0: W + W); tera_scene_view_setup
+        //   0x80a39c40 multiplies the Ground stage's by f10 x 0.75 (0x80a39cf0); tera_view_ranges_update 0x80a3a1f0 ->
+        //   tera_lod_ranges_scale 0x80a3bfc0: range = (f x r[0]) x ratio, f = view +0x55c.
+        // STOPGAP(terrain-lod): f10 is 1.5 / 2.5 (W <= / > 8000) when [g_84e5e258]+0x2e9 == 0, else 0.75 (the byte's writer
+        // is not found), and f is the view entry's +0x18 (1 by default; f_8079d830's clamp otherwise, values not known).
+        // The captures need f x f10 x 0.75 = 0.5625: the zoo takes f10 = 0.75 and f = 1 (f10 = 1.5 with f = 0.5 gives the
+        // same floats: the factors of 2 are exact))
+        const float m = 0.7f;
+        float ratio_end[16], ratio_start[16];
+        ratio_end[0] = 1;
+        for (int k = 1; k < 16; k++) ratio_end[k] = 0.5f * ratio_end[k - 1];
+        ratio_start[15] = 0;
+        for (int k = 14; k >= 0; k--) ratio_start[k] = std::fma(ratio_end[k] - ratio_start[k + 1], m, ratio_start[k + 1]);
+        const float f10 = 0.75f, f = 1.0f;
+        const float r0 = (f10 * 0.75f) * (W + W), fr0 = f * r0;
+        float tstart[16], tend[16];
+        for (int k = 0; k < 16; k++) tstart[k] = fr0 * ratio_start[k], tend[k] = fr0 * ratio_end[k];
+        // (the zoo's level-L range is the game's tera level L - 1 (the user0 rows, tera_ground_select 0x807faa24..0x807faaa8:
+        // row 0 = {e, 4e} with e = tera end_0, row L >= 1 = tera level L - 1's {start, end}); index 16 = tera level 15)
         float end[17], start[17];
-        for (int L = 0; L <= 16; L++) end[L] = 2.25f * W / std::ldexp(1.0f, L), start[L] = end[L] * 14 / 17;
-        end[0] = 4 * end[1], start[0] = end[1];
+        start[0] = tend[0], end[0] = 4.0f * tend[0];
+        for (int L = 1; L <= 16; L++) start[L] = tstart[L - 1], end[L] = tend[L - 1];
         // (the root: the area whose size is W, centred on the offset)
         const float rx = sc.offset[0] - W / 2, rz = sc.offset[2] - W / 2;
         const float* eye = opt.eye;
@@ -412,7 +441,11 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                         dz = std::max({z0 - eye[2], 0.0f, eye[2] - (z0 + s)});
             const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
             if (d > end[L]) return false;
-            if (L == max_level || d > end[L + 1]) {
+            if (d > kCullFar) return true;   // (culled)
+            // (a leaf (tera_ground_node_test 0x807fbc0c..0x807fbc48): the size below 16; or the level at least the context's
+            // minimum and d > tera end_L; or the level above the context's maximum (STOPGAP(terrain-lod): the context's
+            // minimum and maximum levels are not read: 0 and none))
+            if (s < kLeafBelow || d > end[L + 1]) {
                 tiles.push_back({x0, z0, s, lo, hi, L, 32});
                 return true;
             }
@@ -439,7 +472,8 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         // (0x50..0x9f: not decoded and not read by these programs; left zero)
         for (size_t i = 0; i < t.materials.size() && 0xa0 + 16 * i + 16 <= 0x10a0; i++)
             put(u0, (uint32_t)(0xa0 + 16 * i), {t.materials[i].u, t.materials[i].v, (float)t.materials[i].index, 4097.0f});
-        for (int L = 0; L <= max_level && L < 16; L++)
+        // (the 16 rows: {start, end, 1 / (end - start), start / (end - start)}, both divides (0x807faa6c / 0x807faa70))
+        for (int L = 0; L < 16; L++)
             put(u0, 0x10a0 + 16 * L, {start[L], end[L], 1 / (end[L] - start[L]), start[L] / (end[L] - start[L])});
         for (int k = 0; 0x11a0 + 16 * k + 16 <= (int)kUser0; k++)
             put(u0, 0x11a0 + 16 * k, {std::ldexp(1.0f, k), std::ldexp(1.0f, k - 1), std::ldexp(1.0f, -k), std::ldexp(1.0f, 1 - k)});
