@@ -303,7 +303,13 @@ std::vector<MirrorDrawItem> Mirror::draw_set(std::vector<MirrorHeld>* held) cons
             if (c.instance_sets) {
                 d.instanced = true;
                 for (const MirrorCallState::Instance& in : c.instances)
-                    if (in.flags & 1) d.worlds.push_back(place(in.world, in.scale));
+                    if (in.flags & 1) {
+                        d.worlds.push_back(place(in.world, in.scale));
+                        std::array<float, 12> r;
+                        std::copy(in.world, in.world + 12, r.begin());
+                        d.rows.push_back(r);
+                        d.scales.push_back({in.scale[0], in.scale[1], in.scale[2]});
+                    }
                 if (d.worlds.empty()) hold("M3");
             } else if (c.has_world) {
                 d.worlds.push_back(place(c.world, c.world_scale));

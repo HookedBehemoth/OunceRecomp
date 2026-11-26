@@ -990,6 +990,27 @@ The pose writers' census (the same run, to the fence at p1500):
 - 74 shown units have `[mu+0x168]`. For example, the water planes have one list with one entry at +0x20 / +0x28 and
   none at +0x10 or +0x30.
 
+**hr's own culling and LOD in the mirror draw.** An instance of a pre-actor type gets the main view's per-instance
+cull as in the zoo. Its world sphere is computed from the handed-over record rows and scale
+(`hr::instance_world_sphere`); the draw bit is the handed-over flag bit 0. In `mirror_draw_9`, this removes the
+"side plane" and "near" classes of the main view: hr's draws fall from 6587 to 4875, and the 1554 matched draws stay
+matched.
+
+The LOD rule does not run yet, because the mirror draw's scene has no `hr::ModelLod`. The mirror takes these LOD inputs
+from calls: Q+0x88, Q+0x20 and Q+0x24 (`model_unit_actor_info_flags`). These inputs have no game-logic call:
+
+- Q+0x40 and Q+0x44 (the placement's `GameModelController_LodStartDistCoef` and `_LodMaxLevelDistScale`). The engine's
+  `shape_block_lod_seed_write` writes them (`stp` at 0x800a97e8: x26 the unit, x20 Q), from the placement's
+  parameters.
+- The owner's words S+0xe20, +0xe30, +0xe36 and +0xd84..+0xd90, and ModelLodParam MaxLevelDistScale.
+- The per-unit Q+0x38, +0x3c, +0x84, +0x87 and Q+0x88 bit 5. Their writers are not found (`hr::ModelLod`).
+- The shape seed (c4 +0x34): murmur3 of the placement's banc Hash. `f_805cf0e0` writes it at banc load, which a hook
+  could take.
+
+The pass alignment of the comparison is correct. Of hr's 78 passes, 64 are 64×64 passes with no game pass of that
+size in the frame. One 1920×1080 pass has a single draw. The other 13 align. The game's unaligned passes are its post
+and lighting passes, which the mirror draw does not run.
+
 ### The first in-game check
 
 Compare the mirror with the zoo's scene for the same map, with nothing of the engine replaced:

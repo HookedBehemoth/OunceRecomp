@@ -122,11 +122,16 @@ void draw(const Job& job) {
             missing += d.worlds.size(), missing_names[d.name.empty() ? "?" : d.name] += (uint32_t)d.worlds.size();
             continue;
         }
-        for (const auto& w : d.worlds) {
+        for (size_t k = 0; k < d.worlds.size(); k++) {
+            const auto& w = d.worlds[k];
             hr::Instance in;
             in.model = it->second.get();
             std::memcpy(in.world, w.data(), sizeof in.world);
             in.template_matrices = d.instanced;
+            // (an instance of a pre-actor type: the main view's per-instance cull on its world sphere, as the zoo does it
+            // (cull_instances_view); the draw bit is the handed-over flag bit 0, which draw_set has applied)
+            if (d.instanced && k < d.rows.size())
+                in.view_cull = hr::instance_world_sphere(in.model->sphere, d.rows[k].data(), d.scales[k].data(), in.sphere);
             // (the actor-info words as model_unit_actor_info_flags 0x80511b90 wrote them: Q+0x88, +0x20, +0x24)
             if (d.has_info) {
                 in.unit_flags = d.info_flags | 0x801u;

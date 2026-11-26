@@ -134,6 +134,9 @@ struct MirrorDrawItem {
     uint32_t info_flags = 0;
     float display_radius = -1, half_diagonal = 0;
     std::vector<std::array<float, 12>> worlds;   // (its world, or each drawn instance's)
+    // (an instanced model: each drawn instance's record rows (+0x30) and scale (+0x60), as handed over, for the per-instance cull)
+    std::vector<std::array<float, 12>> rows;
+    std::vector<std::array<float, 3>> scales;
 };
 
 /// A model of a shown group that draw_set leaves out, and the first of the engine's draw tests ("What makes a model
