@@ -172,8 +172,12 @@ C unless marked:
     U = `[[x0+8] + 32i + 8]`, and u is the 32-bit word at `[U+0x18]+8` (loaded at 0x800a95d8).
   - U has the layout of an instance in `draw_bind_object_ubo` (see `shadows.md`): +0x10 the buffer record, h +0x84 and
     h +0x88 the ring slot. U is not the cull item.
-  - u is not the placement's banc Hash (either half) or SRTHash: the HF child sample's values match none of them.
-  - Open: the writer of `[U+0x18]+8` and its source (I: a random draw at creation).
+  - `[U+0x18]` is the placement slot (see `pre-actor.md`), and u = slot+8 = **murmur3_32(the decimal string of the
+    placement's banc Hash, seed 0)**. `f_805cf0e0` 0x805cf0e0 writes it (0x805cf110..0x805cf15c): `f_805d26b0`
+    formats the u64 slot+0x88 in decimal, with no suffix, and `murmur3_32` hashes that string. It runs at banc load:
+    the delegate at +0x50 of the object built in `display_settings_build` (vtable 0x84bb9960, function `[g_84ca4538]`)
+    is called by `f_80652490` for each slot. It matches the HF adult sample's per-Hash values (for example
+    h20b0454baefc00e5: u = 0xc50c8429, 0.76972223).
   - The same function reads the model's byml parameter `GameModelController_LodStartDistCoef` (default 1.0).
 - **c5 +0x35c, `p_world_wind_affect_ratio`, and a second wind word (I: `p_local_wind_intensity`).** Both are
   `gsys_material` shader parameters (+0x35c is member 344, from the archive reflection), initialised from the bfres material or the archive
