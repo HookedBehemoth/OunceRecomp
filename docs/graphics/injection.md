@@ -222,15 +222,37 @@ engine-side holders are in the reference at the end.
 | Time, weather, palette | the world manager `[[g_84c9e898]]` (`scene_env_wm_update`, `scene_env_wm_apply`; [palette-chain](palette-chain.md)) | palette values through `scene_env_value_get`; the game's gfx module turns them into the environment words | C |
 | Wind | the wind object `[[[g_84c9e898]]+0x578]` ([blocks-environment](blocks-environment.md)) | read by `f_803e9130` into the scene | C |
 | Player | `f_832c4c40`, the player's calc: position, a parameter word, the judge point | writes G+0x29c..+0x2ac, G = `[[g_84c9e740]]` | C |
-| Lights | The light classes are registered by name with a constructor and a size (`f_80fba530`: "PointLightRig" 0x570 bytes with its "::LightObj" 0x360 bytes at 0x80fba7f0; "SpotLightRig" 0x80fba180, "MaskedSpotLightRig" 0x80fba780, "Projector" 0x80fba140), so lights are made from data by name, not by game calls (C for the registration, I for the conclusion). The game's `game__gfx__LightTimeTable` (0x80d83d30) gives a colour by the time of day (I, from the name). The bake light files: [lights](lights.md) | what game logic sets on a light per frame is not read | I |
+| Lights | see "Lights, projectors, decals and screen filters" below | | |
 | Fog areas, water, fluid areas | area actors register records (`fluid` areas: [fluid](fluid.md) "Area registration"; fog areas: [fog](fog.md)) | per-area records in the scene | C for fluid, I for fog |
 | Effects | the ELink system (`elink_component_init` 0x83bed740, `elink_instance_build` 0x83bf29b0) creates, moves and kills Vfx3 emitter sets ([vfx-sim](vfx-sim.md) "The ELink") | Vfx3's own API (about 52 entry points called from game code, I: the count uses the propagated classes) | C for the ELink functions |
 | Terrain | the tera manager `[g_84c9f1e8]`; game code reads heights through `tera_ground_node_test` | a game-side drawer class | C for the read |
 | Foliage and grass | the foliage manager `[[g_84e42540]+0x120]` and the culling objects; cutting and gathering feed actors (the grass cut contract) | game-side drawer classes; results back through the GPU lists | C |
-| Decals, projection shadows | I, from strings: gsys owns the decal system ("CreateDecal", "DecalDrawer", "DecalAo*", "DecalTrailMax" at 0x835867c0 and 0x8361c090); projection shadows are parameter sets (`gsys__ProjectionShadowParam` 0x80d20c30, `agl__ProjectorParam` 0x834fc2b0) updated by `proj_shadow_items_update` ([shadows](shadows.md)) | who asks for a decal or sets a projector is not read | I |
+| Decals, projection shadows | see below | | |
 | Pre-actor placements | the placement manager `[g_84eb1940]+8` ([pre-actor](pre-actor.md)) | builds ModelUnits and instance records itself | C |
-| Screen effects, fades | The fader is an engine object with a target of its own: `f_809ec490` (size, format; names its texture "rndr_FaderLayer"), called from `texdata_model_procedural` and `f_80dd91f0` at scene set-up (C). Colour correction is an agl parameter step (`agl__ColorCorrectionStepBaseParam` 0x80da6e50) and radial blur a custom renderer module resource (0x80881980) (I, from strings) | the game-side triggers (who starts a fade) are not read | C, I |
+| Screen effects, fades | see below | | |
 | UI | game ui code builds layouts; NintendoWare ui draws them through `ui_layer_draw` 0x81557ca0 on the 2D layer (the game's "Layer2D" subclass of the agl layer base) | a separate, later seam at the layer base: about 25 ui entry points are called from game code (I) | C for the layer |
+
+### Lights, projectors, decals and screen filters
+
+Read from code where marked C; the rest are leads from strings (I).
+
+| Producer | What sets it | Entry point | What hr needs | Mark |
+|---|---|---|---|---|
+| Light classes | Data. The classes are registered by name with a constructor and a size through `f_80fba530`: PointLightRig (0x570 bytes) and its LightObj (0x360), SpotLightRig, MaskedSpotLightRig, PlaneLightRig, LocationalLightRig, Projector (0x80fba140..0x80fba7f0) | the env object sets: `gsys__EnvObjSetParam` (0x80db2610), files of type "aglenv" / "aglenvset" (0x80cf6440, 0x80cf7eb0), named per scene by "EnvSetName" / "UIEnvSetName" (0x8083b770); the object names come from `agl/EnvObjMgrParam/Main` ([blocks-environment](blocks-environment.md)) | the scene's env set file and the object set: hr can load both itself. Which file a scene names is not read | C for the registration, I for the files |
+| A light that follows an actor | the actor's data: ActorInfo "HasLightRigBone" (0x805ca930), `game__gfx__LocationalLightRigSetting` (0x8068b470) with "LocationalLightRigName" (0x80c6d210) | a game component holds the actor's light objects in a list at component+0x40 | per light: its object, the bone it follows | I |
+| A light switched by game logic | the AI action "ExecuteChemicalSetLightSourceOn" (input "Active") | `f_82dfa2c0`(component, on, index or −1): for each light object of the list, byte +0x2f0 bit 0 = on and word +0x48 \|= 2 (dirty). Two callers: the action (`f_82685250`) and `f_82750f10` | the on / off bit per light object | C |
+| A light's colour over the day | `game__gfx__LightTimeTable` (0x80d83d30, 0x80b373d0) | not read | the table (a parameter file) and the clock | I |
+| The cloud shadow projector | the world manager, by time and weather (palette "CloudShadowOnOff"); timeline actions "ExecuteWmSetCloudShadowPos" and "ExecuteWmSetCloudShadowOffForTimeline" | the world manager's request block: wm = `[g_84e9eab0]`, block wm+0xde8 + 0x11a0·w`[wm+0x3128]` under the mutex wm+0x490. `f_834723b0`(x, y, wm) sets flag bit 1 and the position at +0x18 / +0x1c; `f_83474560` sets flag bit 22 (off), `f_834745c0` is its counterpart | the request block's cloud shadow flags and position; the projection maths is in [shadows](shadows.md) | C |
+| Projection shadow items | `gsys__ProjectionShadowParam` (0x80d20c30), `agl__ProjectorParam` (0x834fc2b0); updated by `proj_shadow_items_update` | who creates an item at run time is not read | | I |
+| Decals | gsys owns a decal system ("CreateDecal", "DecalDrawer", "DecalAo*", "DecalTrailMax": 0x835867c0, 0x8361c090); a game-side "Footprint" string is at 0x805e3e50 | not read | | I |
+| The game-over filter | the action "ExecuteSetGameOverFilter" (inputs "StartRadius", "EndRadius", "Alpha") | the filter object F = `[scene+0xb88]`, scene = `[[[g_84c9e740]]+0x1e8]`: enter sets byte F+0x11 bit 0 (`f_80ea2c00`(F, 1), 0x8286aaec); each update writes F+0x18 = StartRadius, F+0x14 = EndRadius, F+0x1c = Alpha (0x8286ab08..0x8286ab34); the bit is cleared when Alpha is 0 (0x8286ab80) | F's enable bit and three floats | C |
+| White balance | the palette's "WhiteBalanceTemperature" and "WhiteBalanceTint" (0x83452160), an override flag "IsOverwriteWhiteBalance" (0x83466620) | not read | the palette values | I |
+| Fades | the fader has a target of its own, made by `f_809ec490` at scene set-up ("rndr_FaderLayer"); the framework has a fader task ("NullFader", 0x80f48d60) | who starts a fade is not read | | C for the target, U for the trigger |
+
+The world manager's request block is the general pattern for time and weather: game logic and timeline actions
+write flags and values into the current block under the manager's mutex (`world_set_time` 0x834722d0 is in the same
+family), and the manager applies them on its next update. For hr, that block and the palette it produces are the
+contract; the engine-side environment words are derived from them.
 
 ## The foliage and terrain modules
 
@@ -597,7 +619,8 @@ Each binds one program, its blocks and textures, and draws the shared quad (`f_8
 | The 14 unidentified subclassed bases | static: read one subclass each; or log the vtable of each object passed to the engine at run time |
 | What the foliage ModelUnit (0x84b44a90) overrides, and the source of the foliage interaction records | static: its four non-stub slots; `vegetation_ctx_update`'s record writers |
 | What game code reads of bounds, on-screen and occluded state | static: the remaining ModelUnit slots (+0x100..+0x1e0, +0x2f8) and their callers |
-| What game logic sets per light; who starts a fade or asks for a decal | static: one light rig class (constructor 0x836c2170) and its vtable; the callers of the fader object's setters; the decal request queue of gsys ("DecalAoRequestQueueNum") |
+| A light rig's fields beyond the on bit; the scene's env set file; who starts a fade or asks for a decal | static: one light rig class (constructor 0x836c2170) and its vtable; `f_82750f10`; the readers of "EnvSetName"; the callers of the fader object's setters; "Footprint" 0x805e3e50 |
+| The model name at creation, and the creating threads | `debug.trace` at `model_unit_init` 0x8051c740 (x0, `[x1]q`, six frames) during a map load |
 | Callers of the bounds slot (+0x2f0) and any on-screen or occluded state read by game logic | not answerable statically for a virtual slot: log the callers at run time with `debug.trace` at 0x80ba37a0 (six frames). Then read the model group, the model component and the cull node for a visible flag |
 
 ## Reference: the engine's frame internals (not the seam)
