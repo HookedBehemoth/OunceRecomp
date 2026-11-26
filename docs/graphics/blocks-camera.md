@@ -62,7 +62,7 @@ The camera block's layout function is `ubo_context_layout_init` 0x80c57410, call
 | Member | Zoo value | Game source | To reproduce |
 |---|---|---|---|
 | m1 +0x28 | −1 (STOPGAP(cam-range-sign)) | −1 when `g_84e9f6c0` == 0, else 1 / (f − n) | read `g_84e9f6c0`'s writer |
-| m3 (0x140) | (1, 1, 1, 1) (STOPGAP(dynres-ratios)) | `job_scheduler` from `[r+0x3bdc] / [r+0x3bd8]` …; captured (0.527, 0.421, 0.007, 0.635) Sage Room, (0.513, 0.419, 0.007, 0.563) Kokiri, not size ratios. No Model stage reads it as a ratio (U) | trace the `job_scheduler` stores |
+| m3 (0x140) | (1, 1, 1, 1) (STOPGAP(dynres-ratios)) | four clock phases: `job_scheduler` 0x80082c60..0x80082cd8 writes t_i / P_i from `r+0x3bd8 + 8i` (P) and +0x3bdc + 8i (t). Captured (0.527, 0.421, 0.007, 0.635) Sage Room, (0.513, 0.419, 0.007, 0.563) Kokiri | below, "The m3 clocks" |
 | m5, m6 (0x230, 0x290) | m6 = 0: projections off (STOPGAP(proj-a-off)) | `ubo_projection_tex_write`: two view → texture 3×4 matrices for `gsys_projection0/1`; captured m6 = (0, 1, 0, 0), rows 0-2 the ShadowClouds projection | [shadows.md](shadows.md), "Recipe: the projection shadows" |
 | m10, m11 (0x3b8, 0x3c0) | 0 | m10 = `[+0xe24], [+0xe28]` (captured (0, 0) Sage, (80, 0) Kokiri); m11 = 64 bytes from `[+0xda0]` | not read by Model stages |
 | m14 (0x420) | (0, 0) | `{[pipe+8], view index}`: main (0, 0), others (0, 1/5/6/7/248) | per view |
@@ -101,6 +101,32 @@ marked):
 
 The captured offsets fit this: the Kokiri LampPlant at (−30, 120, −60), the Obj_Tree billboard at (−20, 110, −40) and
 the Deku web at (0, 90, 0).
+
+### The m3 clocks (c3 +0x140..+0x14c)
+
+C unless marked:
+
+- `dynres_a` 0x8034de6c..0x8034dee4 advances four clocks each frame:
+  - step = s0 · `[r+0x3b3c]`, stored at r+0x3b40 (the frame step);
+  - each t_i += step, and while P_i > 0 and t_i ≥ P_i, t_i −= P_i (0x8034ebfc..0x8034ec44).
+- `job_list_build_b` 0x80c7dbc0 starts all four at P = 120 and t = 0. `f_80dd9190` 0x80dd91a8 then sets
+  P = (600, 3600, 216000) for the first three; P3 stays 120. That function is on the procedural env path, and no
+  direct caller of it was found.
+- So m3 = (T mod 600 / 600, T mod 3600 / 3600, T mod 216000 / 216000, T mod 120 / 120), with T the accumulated step
+  since start.
+- Both captures fit one T:
+  - Kokiri: T ≈ 1508 s.
+  - Sage Room: T ≈ 1515.6 s.
+- So c3 +0x144 = (T mod 3600) / 3600.
+
+### Other shape and material words read by the plant and web programs
+
+- **c4 +0x34 (`f34`), a per-model random in [0, 1).** `f_800a9540` 0x800a97c8..0x800a9864 writes
+  (float)u · 2⁻³², with u the 32-bit word at `[item_model+0x18]+8` (C for the formula, U for what the word is: a seed
+  or a hash).
+  - The same function reads the model's byml parameter `GameModelController_LodStartDistCoef` (default 1.0).
+- **c5 +0x35c, `p_world_wind_affect_ratio`.** It is a `gsys_material` shader parameter (member 344, from the archive
+  reflection). Its value comes from the bfres material's shader parameter, or else the archive default.
 
 ### The light cluster grid (m21) for local lights
 

@@ -1713,3 +1713,4 @@
 8035d270 view_focus_smooth                # docs/graphics/shadows.md "Recipe: the focus distance": per-view entry of [scene+0xb78] (0x28): +0xc eases to +8 by 1-(1-D+0x18)^step, +0 = +0xc (D+0x20 == 1) or +4 (0), eye points +0x10/+0x1c
 831e3140 depth_grid_view_record_update    # docs/graphics/shadows.md "Recipe: the focus distance": DepthBufferEx results into the per-view 0x7408 record of [scene+0xb28]: +0x73f8 = DBX+0x2f3c, the 10-sample ring +0x7394 of DBX+0x2f30, the grid points +0x6f48
 80652a80 depth_grid_result_read           # docs/graphics/shadows.md "Recipe: the focus distance": maps the 0x5b40-byte result buffer (+0x2b20) and stores n + (f - n) * d: grid points [+0x2f28], centre +0x2f30, list +0x2f3c from +0x5b30
+800a9540 shape_block_lod_seed_write       # docs/graphics/blocks-camera.md "Other shape and material words": per item model, c4 member 2 (+0x34) = (float)[[m+0x18]+8] * 2^-32; reads the byml GameModelController_LodStartDistCoef (default 1)
