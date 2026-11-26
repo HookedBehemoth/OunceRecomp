@@ -80,8 +80,8 @@
 8079aa20 texheap_mark_evictable           # docs/direct/texture-streaming.md: (&td->slot = td+0x18, 1) to the LRU cache / (.., 0) taken back (hooked)
 83538b70 texheap_owner_tag                # docs/direct/texture-streaming.md: a block's owner tag
 8051d560 texres_acquire                   # docs/direct/texture-streaming.md: (mgr, BRTI, key, listener): lookup, refcount, unlinks from the LRU
-8083b770 texres_bake_lod_a                # docs/direct/texture-streaming.md: IsEnableBakeTextureLOD (INFERRED from names)
-81227610 texres_bake_lod_b                # docs/direct/texture-streaming.md: IsEnableBakeTextureLOD (INFERRED from names)
+8083b770 game_banc_param_visit            # docs/graphics/shadows.md "The rendering mode": the GameBancParam field visitor (vtable 0x84c14f48 +0x98): WorldAabbMin.., EnvSetName, WorldMgrName, RenderingMode (0x8083bb50), IsEnableBakeTextureLOD, UIRenderingMode ...; each field's getter has a $parent fallback (RenderingMode: f_8083b710, +0x170)
+81227610 game_banc_param_visit_b          # docs/graphics/shadows.md "The rendering mode": a second GameBancParam field visitor with the same field list (vtable 0x84c14f48 +0x90)
 80f6c940 texres_dict_init                 # docs/direct/texture-streaming.md: free dictionary nodes
 83ad22d0 texres_fallback_alias            # docs/direct/texture-streaming.md: aliases to the default key when a texture cannot be had; docs/graphics/texture-fallback.md STOPGAP(missing-texture): develop only, the default names (mgr+0x1e0/+0x210) are "" in retail (gfx_system_init)
 8080b4c0 texres_handle_release            # docs/direct/texture-streaming.md: the resource handle released after registration
@@ -1570,7 +1570,8 @@
 80911e10 cubemap_unit_pool_init           # docs/graphics/ambient-probe.md STOPGAP(cube-near-far): the cubemap_unit pool at mgr+0x848 (stride 0x2db0) from agl CubeMapMgrParam; unit defaults near 0.1 / far 1000
 8034d860 env_cube_unit_position           # hr/scene_inputs.cpp: the unit's eye +0x278 = [[scene]+0xbf0]+0x20 (0x8034d910); that object's writer is not found
 8035a410 view_camera_set                  # ? (callers other than env_cube_frame_setup not read) zoo/main.cpp: a cull camera's view, projection (sead_persp_proj_inline_b: near / far stored at +0x1c8 / +0x1cc via 0x8035ab9c / 0x8035aba0) and its four side planes (+0x8, 0x8035b064..0x8035b1f4)
-80f5d470 gamebancparam_rendering_mode_parse # zoo/scene.cpp: GameBancParam RenderingMode, the name hash searched in g_83f38bb0 (seven hashes), the index stored at param +0x2e4
+80f5d470 gamebancparam_rendering_mode_parse # zoo/scene.cpp: GameBancParam RenderingMode, the name hash searched in g_83f38bb0 (seven hashes), the index stored at param +0x2e4; docs/graphics/shadows.md "The rendering mode": index 0 MainField, 1 Dungeon, 2 Viewer
+80f5b5a0 wm_world_type_parse              # docs/graphics/shadows.md "The rendering mode": WorldParam WorldType name hash -> index (g_83e7a8e0: 0 None, 1 MainField, 2 Dungeon, 3 unnamed); not the rendering mode
 82d03180 bake_light_resource_request      # docs/graphics/lights.md 1: "Game.Bake.LightResourceMgr": under the manager's mutex (+8), requests the "Bake/Light/%s.bklight" resource (f_80845540+0x724) unless one is pending (+0x28); state +0x28 = 1 loading, 2 ready (read by bake_light_cube_draw)
 80b176e0 bake_light_resource_ctor         # docs/graphics/lights.md 1: the bklight resource object (0x50 bytes, vtable 0x84c799d8): +0x20/+0x28 point list (28-byte records), +0x30/+0x38 spot list, +0x40/+0x48 area list # ? the +0x30..+0x48 roles are from the file layout, the parser not read
 8098bff0 bake_light_cube_draw             # docs/graphics/lights.md 4: env cube face phase 2 ([scene+0xb10], gate byte +0x11 bit 1): the bklight resource's lists drawn with bake_light_resource (UBO 0x40 points, 0x50 spots with cos of the angles, 0x40 area); each point culled by the face's near/far (+0x1c8/+0x1cc) and planes, its radius clamped to [f_831b08a0, f_831b0900], optional distance fades by bits 2..4 of +0x11

@@ -186,7 +186,7 @@ files when the manager's mode +0x2a0 is 2, the grid mode (`f_80845540` sets it w
 - The scene's bounds, integers (minX, minZ) and (maxX, maxZ), and the byte b, all from the map's GameBancParam
   (`[a0+0x130]`+0x150; each the first of the $parent chain that sets it):
   - min = `WorldAabbMin` (param +0x7c, `f_8083fa70`) and max = `WorldAabbMax` (+0x70, `f_8083fad0`). The field names
-    are from the visitor `texres_bake_lod_a` (0x8083b7a4, 0x8083b7e4).
+    are from the visitor `game_banc_param_visit` (0x8083b7a4, 0x8083b7e4).
   - b = `IsEnableBakeTextureLOD` (+0x350, 0x8083c6c0).
   - The constructor `f_80fcebc0` gives min (−100, −100, −100), max (100, 100, 100) and b = 0 (0x80fcec14,
     0x80fcee2c).

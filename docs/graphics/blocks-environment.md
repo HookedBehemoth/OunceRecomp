@@ -249,7 +249,7 @@ ModelSceneEnvParam (`[[scene+0xd28]+0x150]`, with the `$parent` fallback; the fi
 | 0x4b0..0x4b8 | P CausticsDir (+0xbc) × t / P CausticsFrameCycle (+0xc8) | (1.694, 8.469, 1.694) |
 | 0x4bc | P CausticsUVScale (+0xe0) | 0.3 |
 | 0x4c0..0x4c8 | P CausticsColor (+0xa4) × `[scene+0xe78]` (CausticsIntensity) | 150000 / 130 / 1e6 |
-| 0x4cc | min(`[scene+0xdc4]`, `[scene+0xdc8]`), see [shadows.md](shadows.md) STOPGAP(shadow-strength) | 1 / 0 / 1 |
+| 0x4cc | min(`[scene+0xdc4]`, `[scene+0xdc8]`); `[scene+0xdc8]` = 0 in rendering mode 1 (GameBancParam RenderingMode `Dungeon`), else 1, see [shadows.md](shadows.md) "The rendering mode" | 1 / 0 / 1 |
 | 0x4d0..0x4d8 | P CausticsReflectionDir (+0xcc) × t / P CausticsReflectionFrameCycle (+0xd8) | (−0.381, −1.906, 0.381) |
 | 0x4dc | P CausticsReflectionUVScale (+0xdc) | 0.2 |
 | 0x4e0..0x4ec | P CausticsColor × `[scene+0xe7c]` (CausticsReflectionIntensity) | 1 / 300 / 150000 |
@@ -355,7 +355,7 @@ writer below loops over all items (count from vfunc +0x228 of `[[x28]+0x58]` in 
 | 0x2b0 / 0x2c0 | `scene_env_procedural_lights` | light set [+0x30], the table above |
 | 0x2d0..0x34f | not found | the stride-32 table (below) |
 | 0x350..0x37c, 0x3c0..0x40c, 0x410..0x44c | `scene_env_procedural_update` | the recipes above |
-| 0x470 / 0x480 | `scene_env_procedural_lights` | `dir_static_shadow` and the blend, above |
+| 0x470 / 0x480 | `scene_env_procedural_lights` | `dir_add_spec` and the blend, above |
 | 0x490..0x4ac | `scene_env_procedural_update` | the hemisphere colours, above |
 | 0x4b0..0x4ec | `scene_env_procedural_update` | the caustics words ("The wet, cloud-fade and caustics words"); HF 0x4d0 = (−0.372, −1.86, 0.372, 0.2) and 0x4e0 = 150000 ×4 are CausticsReflectionDir × t / cycle and CausticsColor × CausticsReflectionIntensity |
 | 0x4f0, 0x4f4 | `scene_env_procedural_update` (0x804980f8, 0x804982f4) | 0x4f0 as above; 0x4f4 not traced |

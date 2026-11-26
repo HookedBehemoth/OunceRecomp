@@ -33,20 +33,63 @@ The mode is when, not whether: every mode calls `pass_sun_shadow`, which applies
 fit the cascades only when all of these hold (C), with `mod` the ModelScene's shadow module (ModelScene +0xae0):
 
 - `[mod+8]` +0xa40 == 1, +0x4e0 == 1, and +0x19f8 bit 0 clear. `[mod+8]` holds 0x20-byte parameter nodes
-  (`gfx_param_nodes_ctor` 0x80723ef0 clears all three). Their names and writers are not traced (U).
+  (`gfx_param_nodes_ctor` 0x80723ef0 clears all three). The writers of +0xa40 and +0x19f8 are not traced (U).
+  +0x4e0 is written by `scene_rendering_mode_apply` 0x80ea2840 at 0x80ea2918, through `[L+0x168]` (L = the Main
+  ModelScene). That `[mod+8]` is `[L+0x168]` is I (the offsets fit; the store of L+0xae8 is not found). See "The
+  rendering mode" below.
 - The view's bit in `[mod+0x360]` is set (cleared by the constructor `f_80cf9810`; its writer is U).
 
 Without the cascades the mask merge is `shadow_pre_pass_merge` variation 36 (SSAO 2, DYNAMIC_DEPTH_SHADOW 0; VS
 `bdf04fe642c233dc`, FS `a6ca4fba6181d394`, the drawlog's program `dba8de00`). It reads only c3 and, at c2 + 0x20 + 8L,
 the linear depth (L 0), the half one (1) and SSAO (2), so G stays 1 (C: verify_seed_dekutree, mask G 1 everywhere).
 
-No file decides this: ModelSceneConfigParam, ModelSceneShadowParam, the DirectionalLightParam files and
-SceneShadowSetting are the same for the Deku Tree and the scenes with cascades. Only the Deku Tree's capture lacks them.
+ModelSceneConfigParam, ModelSceneShadowParam, the DirectionalLightParam files and SceneShadowSetting are the same for
+the Deku Tree and the scenes with cascades. Only the Deku Tree's capture lacks them. The file that differs is the stage's
+GameBancParam field RenderingMode (see "The rendering mode").
+
+### The rendering mode
+
+`scene_rendering_mode_apply` 0x80ea2840 (C) runs when bit 1 of b`[scene+0xe20]` is set. It reads the mode
+m = b`[[g_84c9e740]+0x2e5]` (the graphics system `[g_84e5e258]`) and sets:
+
+| m | `sun_shadow_quality_reset`(`[scene+0xb30]`, class, 1) | b`[[L+0x168]+0x4e0]` | `[scene+0xdc8]` |
+|---|---|---|---|
+| 1 | 1 | 0 | 0.0 |
+| 6 | 1 | 0 | 1.0 |
+| 5 | 2 | 1 | 1.0 |
+| 4 | 2 | 0 | 1.0 |
+| other | 0 | 1 | 1.0 |
+
+It also sets b`[scene+0x1555]` = (m == 1), then calls `scene_banc_shadow_setting_apply`(scene).
+
+Where m comes from:
+
+- C: `gfx_system_update` 0x831dff00 copies the request byte +0x2e4 into +0x2e5 when it is not 0xff.
+- C: `wm_env_scene_apply` 0x803edad8 stores the request byte (under the mutex gfx+0x2c0) from the WorldMgr env's
+  virtual +0x180, on the first apply after a WorldParam is selected. The same block applies the env set (virtual +0x178).
+- C: the stage's GameBancParam enum field RenderingMode (`game_banc_param_visit` 0x8083b770, at 0x8083bb50, next to
+  EnvSetName) is parsed by `gamebancparam_rendering_mode_parse` 0x80f5d470: the murmur3 hash of the name is searched in
+  the seven hashes at 0x83f38bb0, and the stored value is its index. Index 0 = `MainField` (1713552710), 1 = `Dungeon`
+  (121762225), 2 = `Viewer` (926102983); 3..6 are hashes with no name found (2427079393, 3117357888, 336774075,
+  1313265412).
+- Files: InsideTheDekuTree and DodongoCavern hold `Dungeon` (mode 1: no cascades, 0x4cc = 0); HyruleField_Child,
+  KokiriForest_Child, KakarikoVillage_Child and SageRoom hold `MainField` (mode 0: cascades, 0x4cc = 1).
+  HyruleField_Adult inherits through `$parent`. hr already reads the field (hr/map).
+- I: that the WorldMgr env's virtual +0x180 returns this index. The Deku Tree capture matches mode 1 (no cascades,
+  0x4cc = 0, the sky's ground alpha 1). The wm env object's class and vtable are not found (U), so the body of
+  +0x180 is not read.
+- The WorldParam's own WorldType (the same names; `f_80f5b5a0`: 0 None, 1 MainField, 2 Dungeon) is a different
+  enum. It is not the mode: it would give the Deku Tree 2, a mode with cascades.
+- The other stores at +0x2e4 write other objects (I: none of these functions loads `g_84e5e258`). `f_80310080`
+  0x80310280 is a camera parameter object (it clamps an angle at +0x2d4 to 360). `f_80677670` 0x80677bd8 copies
+  a job's frame state. `f_80e2fda0`, `f_80b4a840`, `f_82eac5c0`, `f_82eac610`, `f_82fbd9e0` and `f_82fbf540` are
+  not read (U), but they are not on the graphics system.
 
 - The zoo: a sample's `[shadow] dynamic_depth_shadow` (`SunShadow::cascades`), which `sample_from_run.py` reads from
   the reference run's merge (its FS code key among the program's variations, an option kept only when all variations
   sharing the key agree). Without a sample the cascades are drawn.
-- To close it: find the writers of the three bytes (a game run that logs them per scene, then their stores).
+- To close it: in the game, take b`[gfx+0x2e5]` at the seam; in the zoo, the mode from the stage's GameBancParam
+  RenderingMode index (`Dungeon` = 1). Still open: the writers of +0xa40, +0x19f8 and `[mod+0x360]`.
 
 ## STOPGAP(shadow-env-words): env 0x410..0x42c and 0x700..0x70c
 
@@ -79,10 +122,11 @@ the Model FS uses it only in the caustics term, `caustics × (1 + (lit − 1) ×
 - `[env+0xdc4]` is palette value 0x39, stored by `scene_env_wm_apply` at 0x803dd0f8 next to 0x37 CausticsIntensity
   (env+0xe78) and 0x38 CausticsReflectionIntensity (env+0xe7c). By the visitor's field order it is
   CausticsShadowAffectedRatio (I). No sample's palette sets it, so it takes the class default (1 by the captures).
-- `[env+0xdc8]`: writer not found (U). Only `f_803b3530` and `wm_mgr_update` 0x803ecde0 read it, as the middle word of
+- `[env+0xdc8]` is written by `scene_rendering_mode_apply` 0x80ea2840 at 0x80ea291c (C): 0 in rendering mode 1,
+  else 1 (see "The rendering mode" above). `f_803b3530` and `wm_mgr_update` 0x803ecde0 read it, as the middle word of
   a 12-byte triple at +0xdc4 that they copy into the world manager's input.
-- Captured 1 everywhere except the Deku Tree (0, with CausticsIntensity 130). The Deku Tree is also the only capture
-  without the cascades (STOPGAP(depth-shadow-gate)); that the two share a cause is I.
+- Captured 1 everywhere except the Deku Tree (0, with CausticsIntensity 130). The same mode (1: the Deku Tree's
+  RenderingMode `Dungeon`) also turns the cascades off through +0x4e0 (C, except the wm env's virtual +0x180: I).
 - The zoo: a sample's `[env_words] shadow_strength` (the captured 0x4cc), else 1.
 
 ## STOPGAP(shadow-focus): the cascade focus distance
