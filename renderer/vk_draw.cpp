@@ -1263,6 +1263,25 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
                            d->n ? (int)d->eq[0].dstColorBlendFactor : 0, d->n ? (int)d->eq[0].colorBlendOp : 0, d->cull, d->dt, d->dw, (unsigned)d->dop, d->st, count, (unsigned)d->samples,
                            l->dctx ? l->dctx->s.blend_color[0] : 0.f, l->dctx ? l->dctx->s.blend_color[1] : 0.f,
                            l->dctx ? l->dctx->s.blend_color[2] : 0.f, l->dctx ? l->dctx->s.blend_color[3] : 0.f);
+    if (d) {   // (the rest of the draw's state, as set_dynamic made it: depth bias, clamp, alpha to coverage, topology, restart,
+               // stencil, and every colour target's enable, equation and write mask)
+        k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1,
+                           " bias %g,%g,%g en %u clamp %u a2c %u topo %d restart %u sops %d/%d/%d/%d ref %u cmpm %x wrm %x", d->bias[0], d->bias[1], d->bias[2],
+                           d->bias_en, d->clamp, d->a2c, (int)d->topo, d->restart, (int)d->sops[0][0], (int)d->sops[0][1], (int)d->sops[0][2],
+                           (int)d->scmpop[0], d->sref[0], d->scmp[0], d->swm[0]);
+        for (uint32_t i = 0; i < d->n && i < 8; i++)
+            k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " t%u %x %u %d/%d/%d/%d/%d/%d", i, d->wm[i],
+                               d->en[i], (int)d->eq[i].srcColorBlendFactor, (int)d->eq[i].dstColorBlendFactor, (int)d->eq[i].colorBlendOp,
+                               (int)d->eq[i].srcAlphaBlendFactor, (int)d->eq[i].dstAlphaBlendFactor, (int)d->eq[i].alphaBlendOp);
+    }
+    if (p && l->dctx)   // (the vertex streams' divisors of the attributes the program reads)
+        for (int i = 0; i < 16; i++)
+            if (p->vs_loads >> i & 1) {
+                const nvn_va_st a = *reinterpret_cast<const nvn_va_st*>(&l->dctx->s.vattr[i]);
+                if (a.stream < 16 && l->dctx->s.vstream[a.stream].divisor)
+                    k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " div a%d %u", i,
+                                       l->dctx->s.vstream[a.stream].divisor);
+            }
     log_long(b, "direct: drawlog");
 }
 
