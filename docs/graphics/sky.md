@@ -56,13 +56,21 @@ here is `[[a2+0x1c8 table]+0x670]+0x6c8`, from `f_80ddc210`. C unless marked:
   the per-frame copy in `scene_env_procedural_update` (0x80494818..), which copies +0x6c0.., +0x6f0.., the colour
   pairs +0x760..+0x858, +0x860..+0x9cc, +0xab0 / +0xad0 / +0xaf0 and +0x678 / +0x698 / +0x6b8, but neither +0x638 nor
   +0xa48 (C).
-- Leads, not yet read:
-  - A second SkyParam binding class: its vtable is 0x84c1f760 (GOT 0x84cb5600), with `sky_param_list_apply` at slot
-    +0x90. `f_80a6cc20` stores it, for each 0x630-byte record, at record +0x388. The base vtable 0x84c1f6c0 is
-    stored by the destructor `f_836c5170`. What that binding's +0x18 points at is not read.
-  - `sky_lut_set_construct` registers the list by name: `f_80723d70(this, +0x540, "sky")` at 0x80cfc154 stores
-    crc32("sky") at list +0x1c, and `f_8355e9e0(g_84ea1b88, …)` at +0x28. A name-based apply would reach both skies.
-  - This writer may also be the source of STOPGAP(sky-ground).
+- Also ruled out (C):
+  - **No code stores `[ca0]` into a binding's +0x18.** A scan for `ldr xN, [.., #0xca0]` followed by
+    `str xN, [.., #0x18]` finds none.
+  - **`sky_lut_copy`** (from `sky_lut_scene_load`, for both skies) copies only the three LUT textures.
+  - **The direct stores to +0x638 / +0xa48** in the sky code are only the constructor's defaults:
+    0x3b83126f = 0.004 at 0x80cfc2c8, and 0x3e4ccccd = 0.2 at 0x80cfc970.
+  - **No name registry.** `f_80723d70(this, +0x540, "sky")` stores crc32("sky") at list +0x1c. Its
+    `f_8355e9e0(g_84ea1b88, …)` interns the name string; it is not a list registry.
+- How the apply is reached (C): `sky_param_list_apply` is slot +0x80 of two binding vtables, 0x84c1f6c0 and
+  0x84c1f760 (vptr = vtable + 0x10). Slot +0x48, `f_80f04220`, calls it with mode 0. `f_80a6f920` calls slot +0x48
+  on each resource binding after linking it (0x80a6fa14). Its target is that binding's +0x18.
+  - The 0x630-byte records that `f_80a6cc20` builds hold a binding with vtable 0x84c1f760 at +0x388. The writer of
+    their +0x18 is not found.
+- The open lead is the writer of +0x18 in those bindings. A watchpoint on `[ca0]`+0x638 in a run would settle it.
+  This writer may also be the source of STOPGAP(sky-ground).
 
 ## Open questions
 
