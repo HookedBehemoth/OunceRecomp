@@ -720,7 +720,8 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
      false and leaves the box at (+FLT_MAX, −FLT_MAX). That box fails every plane, so the shape gets no cascade bit.
    - Otherwise (n ≤ 1, or F+0x2b0 == 2) the sphere test of step 5 applies.
 
-   Open: who fills `[entry+0x40]`, and in which space (world or local).
+   `[entry+0x40]` holds world-space boxes, written by `submesh_boxes_world_update` 0x800acd20; see "Recipe:
+   per-submesh selection" below. The cascade passes also draw by submesh runs (same recipe).
 5. **The test.** It runs when the shadow's class function `[F+0x1d0]` (adjusted by F+0x1d8) is the default
    `g_84cb5928`; otherwise that function decides (0x800a05c8, 0x800a3618). For each cascade k left, the planes are in
    the cascade record R = `[F+0x390]` + k'·0x628 (k' = k when k < F+0x388, else 0): count R+0x490, planes (nx, ny, nz, d) at R+0x494, 16 bytes each, at most 24. The shape
@@ -974,6 +975,109 @@ That "min" and "max" are the pyramid's two floats is I, from the comparisons.
 
 So an instance is occluded when every covered cell's depth is ≤ the sphere's nearest depth and no covered cell has a
 flag bit.
+
+### Recipe: per-submesh selection (C unless marked)
+
+A shape item SI whose LOD mesh has several submeshes is not always drawn as one draw. The recorder
+(`render_job_record` 0x80084de0) tests each submesh's world box against the job's cull volume and draws each run of
+adjacent visible submeshes as one indexed draw. This applies to every job pass, the cascades included, unless the
+job's mask turns it off (step 2). Example: the curb shape of Land_HrlField_CastleGate_A_01 has a draw of submesh 0
+alone (51 indices) where the whole LOD mesh has 1584.
+
+Notation: entry = `[model+0x100]` + 0x70·h`[SI+0x18]`, S = `[entry+0]` (the bfres FSHP), mesh(L) = `[S+0x18]` +
+0x38·L, n(L) = h`[mesh(L)+0x34]` (the submesh count), base(L) = n(0) + … + n(L − 1).
+
+**Step 1: the flags on the shape item.** `model_unit_init` 0x8051cd68..0x8051ce74, per shape:
+- SI+0x54 bit 0 is set when the shape has LOD meshes (b S+0x5b != 0) and SI's vfunc +0x30(SI, 0) > 1 (the default
+  returns n(0); `cull_cpu_shapes` 0x800a082c reads it the same way). It also sets model+0x2fc bit 10.
+- Bit 1 is set as well when the unit's parameter byte +0x1a is nonzero.
+- Bit 6 is set by `f_83861bb0` (caller `f_83861b30`; context not read, U). No writer of bit 7 was found (U).
+
+**Step 2: the job's mask** (0x80085bac..0x80085cd8). K is the job's pass key, rec its view record (rec+0..0x70 = K),
+P the render context:
+- h`[P+0xc]` bit 5 set: m = 0, so every shape of the job is drawn whole.
+- else m = 0xc1, or 0x80 when w`[K+0x18]` bit 29 is set; m |= 2 when b`[rec+8]` == s8 b`[P+0xb]`.
+- m |= 8 when w`[K+0x18]` bit 30 is set.
+
+f = w`[SI+0x54]` & m (0x800875ac). Which passes set K+0x18 bits 29 and 30 or P+0xc bit 5 is U (run request below).
+
+**Step 3: the path** (0x800875b0..0x80087728), after `draw_material_bind` and before the draw:
+- **f & 0x51 == 0: the whole LOD mesh**, one draw (the prebuilt list `[SR+0x638]` + 0x270·L, or `f_8029fef0`(mesh,
+  …, 0, n(L)) at 0x80088478). With m = 0x80 (K+0x18 bit 29) this is always the case.
+- f bit 4 goes to `occl_gating_c` (0x800885f0). The mask never has bit 4, so this is unreachable from here (I).
+- **f bit 1, `[SI+0x78]` != 0 and s8 b`[[SI+0x78]` + 0x18·b`[P+8]` + 0x10] == L: the precomputed list.**
+  `[[SI+0x78]` + 0x18·b`[P+8]`] is a list of 6-byte entries {h start, h count, h LOD}; each entry is one draw
+  (0x80087728..0x80087808). The list is built by `cull_cpu_shapes` (0x800a0880..0x800a0920, 0x800a2bb0..0x800a2c14)
+  with the same run builder (step 5) against the cull view's volume, and it stores L at +0x10 (0x800a1a90). Byte
+  +0x10 is set to 0xff when the shape is culled for that view (0x800a06ec).
+- **f bit 7 and an occluder** (h`[P+0xc]` bit 4 set, O = `[[P+0x18]` + 0x480·b`[rec+8]` + 0x2d0] != 0,
+  0x80087e14..0x800881b0): each submesh i < n(L) on its own. It is drawn when `cull_frustum_aabb` 0x80029240 (the
+  same volume as step 5) passes and, when its index count ≥ w`[camera record+0x2e8]`, the box is not occluded in
+  O (the cell test of `cull_occluder_sphere_test` above, applied to the box's projected rectangle; the box-to-rect
+  maths at 0x80087eb0..0x80088090 is not transcribed). Whether this path merges adjacent submeshes is not read (U).
+- **Otherwise (f & 0x41 != 0): the run loop** (0x80088374..0x8008844c). V = `[P+0x18]` + 0x480·b`[rec+8]` + 0x2f0
+  (the camera record of the job's view or cascade index; the index is not clamped here). Cursor c = {next 0, start,
+  count}. While `cull_submesh_next_visible`(entry, &c, V, L) returns 1, draw one run:
+  - T = `[mesh(L)+0]`, the submesh table, 8 bytes each: w offset (bytes into the index buffer), w index count;
+  - first = c.start, last = c.start + c.count − 1;
+  - indices = T[last].count + ((T[last].offset − T[first].offset) >> shift), shift = w`[mesh(L)+0x28]` & 0x3f (the
+    index format's log2 size);
+  - `draw_elements_instanced`(cmd, prim `[mesh(L)+0x24]`, format `[mesh(L)+0x28]`, address of buffer
+    `[mesh(L)+0x10]` + T[first].offset, indices, base vertex `[mesh(L)+0x30]`, 1, 1).
+
+  So a run is one contiguous index range, and runs come in ascending submesh order.
+
+**Step 4: the world boxes** (`submesh_boxes_world_update` 0x800acd20 (entry, matrix buffer, L)). Box i of LOD L is at
+`[entry+0x40]` + (base(L) + i)·0x20: min vec4 at +0, max vec4 at +0x10.
+- It runs only when `[entry+0x40]` != 0 and b S+0x5a == 0 (a rigid shape; for a skinned shape the boxes are not
+  written here, and what they hold is U).
+- The local box comes from the FSHP's bounding array `[S+0x38]`, 0x18 bytes each (centre vec3, half extent vec3),
+  index base(L) + L + i: each LOD has n(L) + 1 boundings, the last one being the whole mesh's.
+- M = `[[mb+0x20]` + 0x40·h`[S+0x54]`] (the shape's bone matrix, the same as the sphere's): centre' = M·(c, 1);
+  half' = |M|·e (the absolute values of M's 3×3 part, per row); min = centre' − half', max = centre' + half', all
+  four components (w is 1 ± 0 for an affine M).
+- Callers: `cull_cpu_shapes` 0x8009cad0 and 0x8009d5b8 (all LODs L < S+0x5b), `model_shape_spheres_update`
+  0x835b97a0, `f_831e65d0`, `f_800ac970`. They run it next to `shape_sphere_world_update`, under the same conditions
+  (model+0x12 bit 9 set), and only when SI+0x54 & 0x41 != 0. When model+0x2fc bit 8 is set they then add the cell
+  offset model+0x2d0..+0x2d8 to min and max.
+
+**Step 5: `cull_submesh_next_visible` 0x800a8120 (entry, c, V, L).** Returns 0 when L ≥ b S+0x5b.
+1. c.start = c.next. From there, skip culled submeshes (c.start increases). When none is visible, c.next = n(L) + 1
+   and return 0.
+2. At the first visible submesh j: c.next = j + 1. Extend while c.next < n(L) and submesh c.next is visible
+   (c.next++). Stop at the first culled one (c.next stays on it). c.count = c.next − c.start; return 1.
+
+A box is culled when:
+- w`[V+0xe4]` != 0 and the box is outside V's AABB (V+0 min, V+0x10 max, vec4): any box max < V min or V max < box
+  min, per component, x, y, z, w; or
+- for any plane k < w`[V+0xe0]` (planes at V+0x20 + 0x20·k: vec4 p at +0, float d at +0x10): p·q + d > 0, where q
+  takes the box min in each component where p ≥ 0, else the box max (the point of the box most inside the plane).
+  So "outside" is the positive side.
+
+Who fills V (the camera record's +0x2f0) is not read (U); that it is the job camera's frustum, and for a cascade job
+the cascade's light volume, is I.
+
+**Can per-submesh selection change which fragment wins a pixel?** For a rigid shape, the box is a bound of the
+submesh's vertices transformed by the shape's matrix (step 4), and the test is conservative (a box is dropped only
+when it is entirely on the outside of one plane or outside the AABB). So a skipped submesh has no triangle inside V,
+and when V is the rasterized frustum, drawing the whole mesh adds only triangles that are clipped: no pixel changes (I,
+from the code above). The run order keeps the mesh's index order, so ties under equal depth and blending order
+within the mesh are unchanged. The exceptions (all I):
+- V is not exactly the rasterized frustum (a tighter or older volume, or a different far plane); the precomputed list
+  uses the cull view's volume, not the job's.
+- The job clamps depth instead of clipping at near/far (a shadow map with depth clamp): a skipped submesh behind the
+  near plane would have written clamped depth.
+- The boxes are stale or unset: a skinned shape (S+0x5a != 0), or a model moved without model+0x12 bit 9.
+- The occluder path skips occluded submeshes, which lose the depth test anyway unless O is stale.
+
+For the curb (a rigid static shape, main view) this means the split draw alone does not change pixels; a pixel
+difference there comes from elsewhere unless the run below shows one of the exceptions.
+
+**Run request** (not done). On a frame with the CastleGate curb in view (`verify_hf_batch19` place):
+1. For the curb's SI: w`[SI+0x54]`, `[SI+0x78]` and its entry for b`[P+8]`, and the boxes `[entry+0x40]` for LOD 0.
+2. For each job call that draws it: K, w`[K+0x18]`, h`[P+0xc]`, b`[P+0xb]`, b`[P+8]`, b`[rec+8]`, the mask
+   (w`[sp+0xa4]`), and the volume V (V+0..+0xe8).
+3. Compare V's planes with the job camera's view-projection, and the skipped submeshes' triangles against V.
 
 ### Recipe: the occluder build (C unless marked)
 

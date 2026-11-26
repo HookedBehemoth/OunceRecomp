@@ -1835,3 +1835,4 @@
 80516d50 model_lod_table_write            # docs/graphics/foliage.md "The writer of T+0 / T+4 / T+8": (mgr, unit) per view T+0 = D, +4 = 1, +8 = 1/(D-1); D from the ActorInfo AABB half-diagonal and DisplayRadius
 80eed9f0 model_mgr_ctor                   # docs/graphics/foliage.md: the model manager [[g_84c9e740]+0x1e0] (vtable 0x84bab4b8, 0x2c0 bytes); LOD distance constants +0x168..+0x184
 805cb760 actor_info_row_fields_parse      # docs/graphics/foliage.md: ActorInfo row fields; DisplayRadius +0xa8, ModelAabbMax +0xbc, ModelAabbMin +0xc8
+800acd20 submesh_boxes_world_update       # docs/graphics/shadows.md "Recipe: per-submesh selection": (entry, matrix buffer, LOD) world AABBs of the LOD's submeshes into [entry+0x40] from the FSHP boundings [S+0x38]; rigid shapes only
