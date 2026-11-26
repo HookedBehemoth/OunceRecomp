@@ -1939,3 +1939,13 @@
 80c62200 foliage_ctx_scene_setup          # docs/graphics/injection.md "The foliage at the seam": stores the stage object at C+0x2a90, sets up object a, tail-calls cull_scene_blocks_init
 82c20a40 foliage_mgr_update               # docs/graphics/injection.md "The foliage at the seam": F's vtable slot 0x84b44810; loads the Res lists and packs the parameter blocks, calls the cut debug step f_82c21f00
 8049c200 env_light_set_fill               # docs/graphics/blocks-environment.md "The slot rule": (mgr, scene+0x9a8) light set entries from the EnvObj list by type range; index 0..3 -> +0..+0x18, 4 -> +0x30, 5 -> +0x20, 6 -> +0x28, 7 -> +0x38, 8 -> +0x40; hemisphere range -> +0x58..
+812ac220 vfx_system_eset_create_id        # docs/graphics/injection.md "The effect system at the seam": (out handle, sys, resource slot, eset id, group, x5): resource [sys+0x670]+[sys+0x688][res]*0x1a8, eset alloc sys+0x648, vfx_eset_create, group list sys+0x38+group*0xc
+8012f400 ptcl_eset_create_id              # docs/graphics/injection.md "The effect system at the seam": "createEmitterSetID": tail-calls vfx_system_eset_create_id with x4 = 0
+8012dae0 elink_ptcl_asset_start           # docs/graphics/injection.md "The effect system at the seam": an ELink asset's eset start: ptcl_eset_create_id under the mutex +0x2290, the handle at asset+0xb8
+8012f6e0 vfx_eset_fade                    # docs/graphics/injection.md "The effect system at the seam": (E, immediate): E+0xb1 = 1 and each emitter faded (f_812616b0), or E+0xb2 = 1 deferred while E is being calculated
+8012f5a0 elink_ptcl_asset_stop            # docs/graphics/injection.md "The effect system at the seam": ELink callbacks, then vfx_eset_fade(E, 0) when E+0x18 == 1 and +0x1a bit 0 clear; asset+0x30 = 4 # ? role
+8012b940 vfx_handle_is_alive              # docs/graphics/injection.md "The effect system at the seam": the eset handle (0x14 bytes) check
+8002a590 vfx_handle_eset                  # docs/graphics/injection.md "The effect system at the seam": the eset handle to E; 76 call sites
+80125f60 elink_ptcl_asset_color_set       # docs/graphics/injection.md "The effect system at the seam": (asset, rgba, mask): bit 0 rgb -> +0xf0, bit 1 alpha -> +0xfc, flags +0x141 bits 1 / 2
+812abfa0 vfx_system_eset_recreate         # docs/graphics/injection.md "The effect system at the seam": rebuilds an eset in place (same matrix and slot) # ? caller f_83ad34a0
+80128d70 elink_ptcl_asset_calc            # docs/graphics/injection.md "The effect system at the seam": vtable slot 0x84c3e1b8; calls vfx_eset_set_matrix and elink_ptcl_asset_start # ? stage

@@ -1790,6 +1790,141 @@ Run requests for the foliage seam:
 - Watch F+0x140 for its writer.
 - Break on 0x80c61e40 at a stage change and log the three names and F+0x30.
 
+## The effect system at the seam
+
+The design: emitter state comes from the game; simulation and drawing are hr's. The game decides which emitter sets
+(esets) exist, where they are and when they fade. hr takes that state at the seam, runs the emitters
+([vfx.md](vfx.md) "Recipe: CPU emission", [vfx-sim.md](vfx-sim.md)) and draws them per pass. Names: the vfx manager
+V = `[g_84ca2bc8]`; the Vfx3 system Y = `[V+0x1030]`; an eset E. C unless marked.
+
+### Who creates esets
+
+Almost every eset comes from an ELink2 asset event ([vfx-sim.md](vfx-sim.md) "The ELink"). Game logic emits a key
+(`searchAndEmit`, `f_804609e0`) on an actor's ELink user, or the user's `Always` call plays. The ELink containers
+resolve to asset events, and the asset event starts its eset:
+
+- **Start.** `elink_ptcl_asset_start` 0x8012dae0(asset) takes the mutex Y'+0x2290 (Y' = the ptcl system wrapper)
+  and calls `ptcl_eset_create_id` 0x8012f400(&handle, Y', resource id, eset id, group). I: Y' is Y (both hold the
+  resources at +0x670 and the eset pool). That function tail-calls
+  `vfx_system_eset_create_id` 0x812ac220(…, 0). The ids are the asset's packed halfwords (`[sp+0x12c]`); the group
+  is the asset's byte. On failure it logs "[key:%s] ptclSys->createEmitterSetID(AssetName=%s) failed".
+- **What the create does.** `vfx_system_eset_create_id` picks the resource Y'+0x670 + `[Y'+0x688][resource]`·0x1a8,
+  then the eset resource by id (`f_81274f70`). It takes a free eset (`f_812bae00`(Y'+0x648)) and calls
+  `vfx_eset_create`. Then it sets the ids (`f_812711f0`) and enters the eset in the group's list (Y'+0x38 + group·0xc;
+  slots `[Y'+0x20]` + group·0x18).
+- **The handle.** The asset keeps it at asset+0xb8 (0x14 bytes). `vfx_handle_is_alive` 0x8012b940(handle) and
+  `vfx_handle_eset` 0x8002a590(handle) → E are its accessors. 76 call sites use `vfx_handle_eset`: most of them are
+  the ELink asset code (0x80120000..0x80140000); the others are listed below.
+- **Recreate (I).** `vfx_system_eset_recreate` 0x812abfa0(…, Y', E, resource, eset id) rebuilds an existing eset in
+  place: same matrix (E+0x70..+0xa8), same slot E+0x5c. It is reached from `f_812abd60` ← `f_83ad34a0`; that caller
+  is not read.
+- **Other direct users** of E (U): `f_800d3f10`, `f_80849f70`, `f_8297bb40`, `f_82be6450`, `f_83755ab0`..`f_83758ab0`,
+  `f_83b54cb0`, `f_83b56230`, `f_83bee890`, `f_809d0f60`, `f_80bf0530` (also a `vfx_eset_set_matrix` caller),
+  `f_80040cd0`, `f_82be8800`.
+
+### What the game updates per frame
+
+- **The matrix.** `elink_asset_matrix_update` 0x8013b4f0 → `vfx_eset_set_matrix` 0x8012ba70(E, 3x4) every frame
+  while the eset lives (the rule is in vfx-sim.md "The eset's matrix"). The setter fills E+0x70..+0xa0 (axes and
+  translation), E+0x2b0 (the column lengths) and E+0x270..+0x290 (the normalised axes).
+- **Colour and alpha.** `elink_ptcl_asset_color_set` 0x80125f60(asset, rgba, mask): mask bit 0 stores rgb at
+  asset+0xf0..+0xf8 and sets asset+0x141 bit 1; bit 1 stores alpha at +0xfc and sets bit 2. The asset's update copies
+  these onto E (I: E+0x320..+0x32c, which `vfx_eset_color_get` 0x805ea910 reads for c14 +0x170). The game-side caller
+  is `f_80ccc230` (vtable 0x84c3e368).
+- **A driver's fade (I).** `f_8012f420` and `f_801367c0` set asset+0x138 = (1 − d+0x1c) × d+0x18 from a driver
+  object d = `[[asset+0x18]+0xd0]` and asset+0x141 bit 3, and copy asset+0x13c to `[E+0x380]`+0x40. They apply only
+  when the eset resource's byte +0xa is negative.
+- **Curve params.** The asset params with reference type 2 (Alpha, RotationY, ShaderParam0..7, EmissionRate) follow
+  ELink properties (vfx-sim.md "Curve params").
+- **The ELink properties** that pick the trees (weather, area, water rate) are game state (vfx-sim.md "The runtime
+  rules").
+
+### Kill and fade
+
+- `vfx_eset_fade` 0x8012f6e0(E, immediate). If E+0xb1 is already set, nothing happens. When immediate is 0 and E's
+  bit (index E+0x5c) is set in the bitset `[E+0x48]` (I: the eset is being calculated), it sets E+0xb2 = 1 (a
+  deferred fade). Otherwise it sets E+0xb1 = 1 and fades each emitter (`f_812616b0` over E+0xc0, count E+0xc8, when
+  E+0xd0 == 1). `vfx_calc_job` calls it twice (I: the deferred fades).
+- The asset's stop, `elink_ptcl_asset_stop` 0x8012f5a0 (vtable 0x84c3e1d0, I for the role): it calls the ELink
+  system's callbacks (`[[g_84ea40e0]+0x1248]` vfunc +0x48 and the user's +0x118 one). When the handle is alive, E+0x18
+  == 1 and E+0x1a bit 0 is clear, it calls `vfx_eset_fade`(E, 0) and sets asset+0x30 = 4. When asset+0xb0 == 2 it
+  takes `f_80137190` instead.
+- The other callers of `vfx_eset_fade`: `f_807642a0`, `f_812abbf0` (tail) and `vfx_system_eset_recreate`.
+- An eset is drawable while E+0x18 == 1 and E+0x1a bit 0 is clear (the draw-list gates, vfx.md STOPGAP(vfx-tie)).
+  Where E+0x18 is cleared when the emitters finish is not read (U).
+
+### The per-frame update and its thread
+
+- `vfx_calc_job` 0x8007f340 runs each system's calc (vtable +0xd8) with the step in s0. Its callers are the job
+  scheduler (`job_scheduler` 0x8007fe60 +0x5fc, `job_queue_drain` 0x8007f6c0 +0x2c8: worker threads),
+  `f_8007f100` (from `module_stage_a_last_job_b` and `f_83b52550`), `f_812abc60` (tail-called by `f_835391b0`),
+  `f_80adac20` and `f_83b55050` (vtables 0x84c825e0, 0x84cd9e48). The step per group is V+0x1420 + group·4, written
+  by `vfx_step_write` 0x82bee380 (vfx-sim.md "Inputs a code-only run needs").
+- The ELink asset update `elink_ptcl_asset_calc` 0x80128d70 (I: vtable slot 0x84c3e1b8) is where the asset reads
+  its params and calls `vfx_eset_set_matrix` and `elink_ptcl_asset_start`. Its stage and thread are U.
+
+### What the effect system reads from the scene
+
+| Input | Where (C unless marked) | Whose |
+|---|---|---|
+| Camera | c13 `NnVfx3ViewParam`, built per draw from the pass's view by `vfx_view_param_build` and `vfx_view_param_finish` in `draw_method_dispatch` | Ours (the pass's camera) |
+| Wind | `vfx_system_wind_set` 0x812ac520 from `f_832c4c40` (0x832c7234): the WorldMgr wind object's direction × speed → Y+0xea0 → c14 +0x1c0 | Take (the wind object, see "The environment at the seam") |
+| Depth and colour | `vfx_core_texture_set` in `vfx_draw_by_method`: the view record's texture at +0xd60 (slot 0x1e), or at +0x3be0 for method 0x16 (slot 0x1d) | Ours (hr's depth) |
+| Lights | no read found. The u7 block (`NnVfx3CustomShaderConstantBuffer3`) holds gsys values, writer U (vfx.md STOPGAP(vfx-cb3)) | U |
+| Collision | the EmissionSettings rays against Phive (vfx-sim.md "The collision filter") | Take (the game's physics) or ours offline |
+| Random seeds | the system TinyMT draws at `vfx_eset_create` and `vfx_random_property_init` (vfx-sim.md) | Ours (seeded the same way) |
+| ELink properties | the global and local property arrays | Take |
+
+### The draw entry per pass
+
+`draw_method_dispatch` 0x8027c9e0(mgr, command context, group bytes, group count, method mask, view, flag) is the
+one draw entry. It builds c13 from the view, builds the draw list for each group (`vfx_draw_list_build`), adds the
+second core's group when flag bit 0 is set, sorts, calls `vfx_draw_method` 0x8027c880 → `vfx_draw` 0x81270d60, and
+resets the list. Its twelve callers are the passes that draw particles:
+
+| Caller | Pass | Method (DrawPass) |
+|---|---|---|
+| `vfx_draw_by_method` 0x8027bfe0 ← `pass_fog_water` | the fog pre-pass pair | 5, then 3 (fog.md) |
+| `vfx_draw_by_method` ← `pass_reduce_prepass` | ReducePrePass | 0x16 |
+| `scene_listener_draw` 0x80279e10 (phase 1) ← `pass_env_cube_capture_face` 0x80288e50 | the env cube faces | the `_1` variation of DrawPass 5 (vfx.md "The DrawPass values") |
+| `pass_local_shadow` 0x80255be0 | local shadow maps | U |
+| `water_surface_vfx_draw` 0x80278650 | the water sim's velocity target | group 0x10000 ("countup", water.md) |
+| `f_80277e30` ← `pass_water_depth_copy` | before water | U |
+| `f_8027b740` ← `pass_water`, `f_80279c60`, `f_802795c0`, `f_80279730` | the water passes | U |
+| `f_8027c330` ← `pass_water_depth_copy`, `pass_water_caller`, `pass_vrs_bilateral`, `f_802795c0` | the scene particle passes (I) | U |
+| `f_8027b1b0` ← `pass_sky_a`, `pass_sky_b` | U | U |
+| `f_8027b4f0` ← `f_83be7070` | U | U |
+| `pass_snapshot` 0x8065afe0 | the snapshot targets | `[view+0xf8]` |
+| `pass_wet_mask` 0x80669b80 | wet_mask | U |
+| `f_8047c660` (no static caller) | U | U |
+
+The DrawPass → pass map for the scene passes (1, 7, 12, 13, 21, 26, 28) is in vfx.md "The DrawPass values and the
+`_1` variation". Which wrapper carries which value is U for the rows marked so.
+
+### Recommended hooks
+
+1. **Creation:** after `ptcl_eset_create_id` 0x8012f400 returns in `elink_ptcl_asset_start` (0x8012e230). Take:
+   the handle (asset+0xb8), E, the resource and eset ids, the group, and the key `[[asset+0x28]]`; the asset name is
+   the `getAssetName` value the failure message prints. Cover the
+   direct users above separately; until they are read, take every eset by walking Y's group lists instead.
+2. **Per-frame state:** after the ELink update and before `vfx_calc_job`. For each live E (E+0x18 == 1), read the
+   matrix E+0x70..+0xa0, the colour E+0x320..+0x32c, the fade bytes E+0xb1 / E+0xb2 and the asset params hr's
+   simulation needs.
+3. **Fade:** the entry of `vfx_eset_fade` 0x8012f6e0 (x0 = E, w1 = immediate). hr starts its own fade there.
+4. **Simulation:** stop Y's calc (`vfx_calc_job`'s vtable +0xd8 call) once hr runs the emitters. Until then the
+   game's calc can keep running for the state that is not yet ported.
+5. **Drawing:** replace `draw_method_dispatch` 0x8027c9e0. Every vfx draw goes through it, with the pass's view
+   and method. hr records its own particle draws for that pass there.
+
+Run requests for the effect seam:
+
+- Break on 0x812ac220 for a scene load and a sword swing; log the caller's LR, the ids and the group. The swing
+  shows whether actor effects go through the ELink path.
+- Trace the callers of 0x8012f6e0 and the writer of E+0x18 for a one-time eset until it ends.
+- For each `draw_method_dispatch` caller, log w4 (the method mask) and the view's +0xbc in one HF frame. That fills
+  the method column.
+- Watch E+0x320 for its writer, which closes the colour path.
+
 ## Unknowns and the runs that settle them
 
 | Unknown | Run or static work |
