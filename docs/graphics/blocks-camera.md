@@ -76,15 +76,34 @@ The camera block's layout function is `ubo_context_layout_init` 0x80c57410, call
 The world offset is a per-model split of the root translation into a 10-unit cell origin plus a remainder (C unless
 marked):
 
-1. `model_instance_setup` sets model +0x2dc = 0.1 (0x80514f6c). It sets model +0x2fc bit 7 (0x80514f4c) when any
-   shape gets shape flag 0x200 (`[[model+0x78]+0x18]+0x18`, 12 bytes per shape, +8). A shape gets the flag when any of
-   these holds:
-   - its material's render info `r_nbake_cast_ao` is "true" and the unit has IsBakeCaster (+0x88 bit 19);
-   - the shape's word in `[model+0x38]+8` (0x14 bytes per shape) has bit 1 (I: a variant flag);
-   - the unit has IsForceEnableStaticDepthShadow (bit 13) or IsFarActor (bit 20);
-   - the material's +0x15b byte is 3 (U: its meaning).
+1. `model_instance_setup` sets model +0x2dc = 0.1 (0x80514f6c). It sets model +0x2fc bit 7 when **no** material
+   entry gets flag 0x200, and clears it when one does (0x80514f18..0x80514f4c: bit 7 = 0x80 when `[sp+0x20]` bit 0 is
+   clear; `[sp+0x20]` = 1 at 0x80514ba0 / 0x8051528c, next to the two 0x200 stores). The flag goes in
+   `[[model+0x78]+0x18]+0x18`, 12 bytes per material, halfword +8. M = `[[material entry]+0x88]` (0x805140d8) is the
+   material object; `model_material_shader_setup` 0x8044f420 builds its render state at M+0xd0. An entry gets 0x200
+   when any of these holds:
+   - `r_nbake_cast_ao` is "true" (`g_84ca9fc8`, the string's only other user is `f_831eeac0`) and the unit has
+     IsBakeCaster (+0x88 bit 19) (0x80514940..0x8051494c);
+   - the entry's word in `[model+0x38]+8` (0x14 bytes each) has bit 1. Only this branch sets that bit (0x80515af0,
+     from M+0x160 bit 1), so it is 0 on a model's first setup;
+   - the unit has IsForceEnableStaticDepthShadow (bit 13) or IsFarActor (bit 20): `[sp+0x38]` = +0x88 & 0x102000
+     (0x80514070..0x8051408c);
+   - IsFarActor again, or M+0x15b == 3 (0x80514970..0x8051497c).
 
-   The unit flags come from `model_unit_actor_info_flags`.
+   M+0x15b is render state +0x8b = `f_804556a0(gsys_priority_hint)` (0x80451fdc): none 0, field_ground 1,
+   field_wall 2, **vr 3**, player 4, and 5..7 for three more names. M+0x160 is render state +0x90: bit i is set when
+   render info i of the table at `g_84c26eb0` is "1" (`model_render_state_from_render_info` 0x80451d60..0x80451ec0).
+   The bits are gsys_dynamic_depth_shadow (0), _dynamic_depth_shadow_only (1), _static_depth_shadow (2),
+   _static_depth_shadow_only (3), _cube_map (4), _cube_map_only (5), _bake (6), _dynamic_projection (7),
+   _dynamic_reflection (8) and _override_shader (9).
+
+   The unit flags come from `model_unit_actor_info_flags`, which reads the row that `actor_info_row_parse` 0x805ca930
+   fills. That parser reads keys that only `RSDB/GameActorInfo` has (HorseType, MaxLife, MainRigidBodyLayer, and
+   IsBakeCaster at +0x6e), so the row is the GameActorInfo row (C by the keys). `ActorInfo.Product` has no
+   IsBakeCaster; GameActorInfo has it on 5069 of its 8363 rows. Of the HF models, these have no GameActorInfo
+   IsBakeCaster, and so get bit 7: DrawBridge_A_01, HidingHoleCover_A_01, LonLon_FieldProp_A_30,
+   Obj_Kokiri_Signboard_A_01, Obj_Tree_A_01, Land_HrlField_Tree_A_01, FarWheat and ShadowBoard_A_01.
+   Land_HrlField_FarMountain_A_01 has IsBakeCaster and IsFarActor, so it does not get bit 7.
 2. `model_world_matrix_set` 0x802ce300 takes the model's 3×4 (`x1`) and scale (`x2`). With bit 7 set and
    c = +0x2dc:
    - i = fcvtzs(T · c) per axis (truncation toward zero), with T the matrix translation.
@@ -96,6 +115,18 @@ marked):
    With bit 7 clear, the offset is 0 and bits 0x80 and 0x100 are cleared. Bit 0x200 is set if the offset was nonzero.
 3. `cull_cpu_shapes` 0x800a2e38..0x800a2e50: when bit 0x200 is set, it copies +0x2d0..+0x2d8 into each shape's block
    member 5 (`world_offset`). The world 3×4 built from the bones carries only the remainder.
+   **The second writer: `f_80828170`.** It writes the world 3×4 of an object that has its source 3×4 at +0x30, scale at
+   +0x60 and flags at +0x86. It takes bit 7 as its 4th argument:
+   - **Bit 7 set:** it zeroes the world translation (0x808286e0..0x808286e8) and sets +0x86 bit 0x100. Member 5 then
+     gets the full translation (+0x3c, +0x4c, +0x5c), via `stp s0, s1` / `str s2` at 0x80828760.
+   - **Bit 7 clear:** member 5 is 0 (0x808284f8 / 0x808284fc).
+
+   `cull_cpu_shapes` calls it at 0x8009cb24 with `w3 = w15 >> 3`, where w15 bit 3 is model +0x2fc bit 7
+   (0x8009c6e8..0x8009c6f4). It takes this path instead of the cell split when w15 bit 0 is set, that is, when
+   `[[model+0x48]+0x70]` bit 0 is set (0x8009c334, 0x8009c6cc, branch 0x8009c7c4). That byte's writer is U.
+   `f_804295a0` (0x8042a0f4) and `f_83b0a9e0` (0x83b0bcf4) also call it with bit 7; `f_80827830` and `f_831e1e80` call
+   it with 0. So the HF "all in +0x40" models (Land_HrlField_Tree_A_01, FarWheat, ShadowBoard_A_01) take this path
+   (I: the selecting byte is not traced).
 4. Other readers add the offset back: `cull_cpu_shapes` 0x8009c274 (bit 0x100, the bounds) and `f_800ad910` 0x800ada58
    (bit 0x100, the attached models' position).
 

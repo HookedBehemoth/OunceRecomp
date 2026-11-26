@@ -1719,3 +1719,5 @@
 80733be0 sun_shadow_lispsm_fit            # zoo (the cascade fit port): the LiSPSM fit; n = d/(zb1-zb0)*(zb0+sqrt(max(zb0, near+|a0|)*min(zb1, far-|a1|))) at 0x80734a0c..0x80734a1c
 80843bd0 scene_height_map_load            # docs/graphics/blocks-environment.md slot 26: loads HeightMapParam FtxbName into [scene+0xbe0] (f_80843f20 by name, f_80793250, texture_object_assign)
 809eded0 texture_object_assign            # docs/graphics/blocks-environment.md slot 26: copies a texture descriptor into a view texture object (+0x10..), registers its view id (+0x78), sets +0xa bit 0
+80828170 model_world_matrix_set_full      # docs/graphics/blocks-camera.md c4 +0x40: the second world-matrix writer; with model +0x2fc bit 7 it zeroes the translation and puts it whole into shape block member 5, else member 5 = 0
+804556a0 render_priority_hint_parse       # docs/graphics/blocks-camera.md c4 +0x40: gsys_priority_hint -> none 0, field_ground 1, field_wall 2, vr 3, player 4, 5..7 (render state +0x8b = material +0x15b)
