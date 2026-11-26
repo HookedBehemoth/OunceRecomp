@@ -24,10 +24,56 @@ the game, and the questions only a new capture can answer.
 - The Kokiri signpost's backside was dark in the zoo. The sign reads `gsys_user6`, and since the interpolator landed
   it is lit: in sample_kokiri_day its visible face matches the game. No golden shows the backside, so this needs a
   check from a view of the back.
+- **The HF spruces by Lon Lon Ranch draw as bare branches.** They are placed `Land_HrlField_Tree_A_01` actors, not a
+  foliage list. See "The model LOD" below.
 - The Deku Tree's spider web draws black.
 - The Deku Tree's enemies stand in T-pose: the zoo has no skeletal posing (animation, frame, skinning matrices, the
   files).
 - The Deku Tree's butterflies and dust sparkles are missing (esets or ELink users).
+
+## The model LOD
+
+**The trees in sample_hyrulefield_child (C).** The spruces right of Lon Lon Ranch and at the far right are
+`Land_HrlField_Tree_A_01` (`Model/Land_HrlField_Tree_A.Land_HrlField_Tree_A_01.bfres`). Its shapes have three LODs;
+the counts are index counts:
+
+| Shape | Material | LOD 0 | LOD 1 | LOD 2 |
+|---|---|---|---|---|
+| `BranchA_Lv1_024` | `Mt_Tree_HrlField_SpruceTrunk_A_01` | 5196 | 6 | 6 |
+| `LeafEdit1` | `Mt_Tree_HrlField_SpruceLeaf_A_01` | 1242 | 1242 | 3 |
+| `LeafEdit1` (NoShadow) | `Mt_Tree_HrlField_SpruceLeaf_A_01_NoShadow` | 858 | 858 | 3 |
+| `OnlyShadowBillboard` | `Mt_Billboard_A_01_OnlyShadow` | 135 | 135 | 135 |
+| `Trunk` | `Mt_Tree_HrlField_SpruceTrunk_A_02` | 6 | 5196 | 3 |
+| `billboard22` | `Mt_Billboard_A_01` | 6 | 87 | 87 |
+
+- The game draws these trees at **LOD 2**: only `billboard22`, with 87 indices and the `Land_HrlField_Tree_A_03`
+  textures plus `CmnTex_Map_UtilityTexture_Billboard_FadeNoise_A_Fx`.
+  - Colour: prog `9c5ad2a4f5a3f926` (codes `500b27d6180ac176` / `0fad8899ff08ecf0`), 19 draws of 87.
+  - Prepass: prog `c1f407f92803753c` (codes `c15d67b20dbf938e` / `110c623cffb97b8e`), 20 draws.
+  - No draw in the capture binds a `Tree_HrlField_Spruce*` texture.
+- The zoo draws LOD 0 of every shape in the main view (`zoo/render/model.cpp`, "the LOD build draws: LOD 0"). That
+  is the 5196-index branch mesh and the leaf shapes.
+- The zoo frame shows the branches without the needles. So the zoo also loses the LOD-0 leaf shapes (U, zoo side).
+  - The leaf material is `ns_alpha_select` 207, alpha test GEQUAL 0.5. It has the overwrite-vertex and expression
+    graphs, and the FadeNoise texture.
+
+**The LOD rule (`cull_cpu_shapes` 0x8009bb80, per cull item), C unless marked.**
+- P = `[[[item+8]]+0x78]+0x18`, the model's LOD parameter object. U: which resource builds it.
+- P+0x84 (s8) != −1: the LOD is min(P+0x84, count − 1) (0x8009e1c8, 0x8009f71c).
+- P+0x87 > 0, or P+0x87 == 0 with `[mgr+0xe36]` bit 5: the quality-setting paths (0x8009efd4, 0x8009f4f4; not read).
+- **The screen-size path** runs when `[mgr+0xe20]` bit 22 is set and P+0x48 >= 0 (0x8009e1d8..0x8009e1f8):
+  1. p = item+0x5c = −(view+0x1e0 · r) / z. Here z = view row (+0xc8..+0xd4) · the sphere centre; p = FLT_MAX when
+     z >= 0 (0x8009dec4..0x8009df14).
+  2. p > 1 keeps the start LOD.
+  3. Otherwise s = H · p / (`[mgr+0x1514]` · `[mgr+0x1518]`), with H = `[mgr+0x1510]`, or 1080 when P+0x8a bit 7.
+  4. For k from the start up to count − 2, with T[k] = P+0x48 + 4k: stop at k when T[k] < 0, or when
+     T[k] >= 1e-7 and 2r / T[k] < s. Past the last k the LOD is count − 1 (0x8009e244..0x8009e2a8, 0x8009f140).
+- **The distance path** (0x8009efe8..0x8009f124) is otherwise. It uses `[mgr+0xd8c]` / `+0xd90`, P+0x40 / +0x44,
+  item+0x60 (z) and P+0x8b bit 0. It is not read to the end.
+- To close it:
+  1. Read the distance path.
+  2. Find P's resource, and the writers of `[mgr+0xe20]` bit 22 and `[mgr+0x1510..0x1518]`.
+  3. Check the rule against the 20 spruces at LOD 2.
 
 ## RE questions without a topic doc
 
