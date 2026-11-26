@@ -396,8 +396,13 @@ reads the manager in a different way (`f_800c34e0`, and the same code in `f_800c
   builder is not traced.)
 - When actor+0x6c0 is not 0, `pcc_hash_hidden` 0x800db740(M, actor+0x6c0) runs the same test as the gate (the same
   conditions on M, found in every active list). A true result sets bit 11 of the word at +0x6c of the actor's
-  draw component (`[actor+0x270]`), and a false one clears bits 9 and 11 (0x800c43c0..0x800c49c4). (I: bit 11
-  hides the actor's model; its reader is not traced.)
+  draw component (`[actor+0x270]`), and a false one clears bits 9 and 11 (0x800c43c0..0x800c49c4). The reader
+  of bit 11 is `actor_draw_cull_flag_apply` 0x82f82e20 (also inlined in `model_prev_transform_write` at
+  0x800227c8, 0x80024280): with bit 11 set it sets bit 12 of the same word, unless bits 8 and 9 are clear and the
+  component's byte +0xbc bit 5 is set; otherwise it clears bit 12. Its return value does not depend on either bit
+  (it is true when bit 3 is set or the actor's state `[[comp+0x10]+0x2c]` is 4). So bit 12 carries the result.
+  (I: bit 12 hides the actor's models. Its reader is not found: no code tests bit 12 of a word at +0x6c with a
+  single-bit branch, so it is read through a mask or a copy.)
 - An actor with a culling index below 200 at actor+0x6e4 (copied from +0x1178 of its area object) is tested
   against the 64-bit mask M+0x58 instead, which the lists' Hashes below 0x40 fill (0x800c43b4..0x800c4980).
 
@@ -423,7 +428,7 @@ no row sets it.
 Open: the capacities of the entry pool (M+0x194) and of the active list (M+0x1c8), which bound how many boxes
 can be active (six fit in Hyrule Field); the two tests before the second base position; the conditions that set
 M+0x48 and the other bits of M+0x4c (for example "OneShotPreComputedCullingDisableUntilEventEnd"); the builder of
-the actor-side box table and the reader of the draw component's bit 11.
+the actor-side box table.
 
 ## Recipe: the actor presence judge (real actors)
 
@@ -441,6 +446,58 @@ pre-actor recipe above.
 | +0xa8, +0xac | DisplayRadius, DisplayRadiusDistanceType | 0x805cbd40 |
 | +0xb4, +0xb8 | LoadRadius, LoadRadiusDistanceType | 0x805cbdbc |
 | +0xdc | UnloadRadiusOffset | 0x805cbf24 |
+
+### The deletion rule (`actor_calc_one` 0x800b3ce0, 0x800b46f8..0x800b47f4; C unless marked)
+
+An existing actor asks for its own deletion in its calc, with the same radius that created it. There is no
+hysteresis from DeleteRadiusOffset: every call of `actor_presence_distance` passes 0 as its float argument (the
+term a0 of D = max(0, R' + E + slot+0x10 + a0)), and no reader of row+0xa4 was found (I: a scan for a float load at
++0xa4 from a row pointer; the parser `f_805cb760` is its only user).
+
+With slot = `[actor+0x3d8]`, the actor requests deletion (0x800b4c44: the request code goes into actor+0x4b0, and
+into +0x28 of the group `[slot+0xe8]` when the slot has one) when all of these hold:
+
+1. J = `[[g_84c9f3e0]]` exists and J+0xe8 bit 0 is clear.
+2. The slot has no simultaneous group (`[slot+0xe0]` == 0). With a group, the test goes on only when actor+0x6a4
+   bit 24 is set and the group's byte +0x2c bit 1 is clear.
+3. info+0xbc bit 15 is set (UsePreActorRenderer). **Only pre-actor types are deleted by distance here**: the
+   actor goes back to its pre-actor entry. Other types stay until something else removes them.
+4. slot+0x9c bit 6 is clear, slot+0x98 bit 6 is set and bit 22 is clear.
+5. The actor is where it was placed: |actor+0x31c − actor+0x2ec|² ≤ 0.01, and the dot product of (actor+0x328,
+   +0x334, +0x340) with (actor+0x2f8, +0x304, +0x310) is ≥ 0.9848 (cos 10°). With actor+0x519 bit 1 the reference
+   comes from `[[[[actor+0x270]+0x50]+0x20]+0x180]`+0x10 instead of actor+0x2ec (0x800b4adc). An actor that has
+   moved or turned is kept.
+6. Byte +0x6e bit 0 of `[[actor+0x270]+0xb0]` is clear.
+7. `actor_presence_distance`(0, J, slot, slot+0x18, 1) is false. The last argument 1 adds one test in front
+   (0x800bcdb4..0x800bcde8): when slot+0x98 bit 22 and info+0xbc bit 3 are clear and `g_84e8c938` exists,
+   `f_8036dc10`(`g_84e8c938`, position, Hash) true makes the result false. That function matches hard-coded Hashes
+   under state bits of its object (+0x50 bits 21, 22 and others): game-logic state.
+
+The same block is in the other calc variants (`f_800b9420`, `f_800c0920`, `f_800b7d80`, `f_800bdb20`,
+`f_800bf5f0`, `f_800c34e0`, `f_800cdbe0`). Also before it: actor+0x4a8 bit 26 with none of bits 6..9 of the word
+tested at 0x800b46f0 requests deletion at once (its writer is U).
+
+So for a pre-actor type at rest, presence is a pure function of the current reference points: the actor exists
+iff the presence judge passes now. History matters only for actors that have moved or turned, for grouped
+placements and for non-pre-actor types.
+
+**The groups** (the banc Static file's tables; each entry is a list of placement Hashes).
+- `SimultaneousGroups`: `banc_simultaneous_groups_parse` 0x80688120 makes a 0x30-byte group per entry and stores it
+  at slot+0xe0 of every member (`f_83b15820`). The group's byte +0x2c gets bit 1 when a member's slot+0x98 bit 13
+  is clear (a member that is not a pre-actor entry, 0x80688364..0x8068836c). The create pass handles all members
+  together (see "The create pass", step 4).
+- `FarDeleteGroups`: `banc_far_delete_groups_parse` 0x806876c0 makes a 0x38-byte group per entry and stores it at
+  slot+0xe8 (`f_83b15830`). A member's deletion request is copied into the group's +0x28. (I: the group is then
+  deleted as a whole; its reader is not traced.)
+
+In Hyrule Field (Child) both tables hold the same 149 groups of 2 to 18 placements.
+
+**slot+0x9c bit 6** is live state: `f_800e1d20` sets it while byte +0x3ce8 of an actor's component is non-zero and
+clears it otherwise (0x800e1dbc..0x800e1fac). While set, the presence radius is DisplayRadius, the display judge
+returns false and the deletion test above is skipped.
+
+Open: the reader of the group's +0x28, the writers of actor+0x6a4 bit 24, actor+0x4a8 bit 26 and actor+0x519
+bit 1, and what the request code at actor+0x4b0 does next.
 
 ### What exists in Hyrule Field at a settled frame
 
