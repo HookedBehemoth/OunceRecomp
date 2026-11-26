@@ -178,16 +178,32 @@ run-to-run variation deterministic. Both are ZOO-ONLY: the game has no such pass
 - **The ordered adds** (`shaders/slot_sum.comp`). The analyses (`sky_analyze`, `cube_map_probe_analyze`) add with float
   atomics. The zoo sums them in subgroup order instead.
 
+### Acceptance
+
+The game's own output is the target. The goldens are snapshots of the zoo's own output, not a target.
+
+- **The scoreboard.** `work/venv/bin/python -I tools/verify/verify.py score` runs the zoo for each scene with an
+  unprobed reference capture (`tools/verify/scoreboard.json`: `hyrulefield_child` on `verify_hf_batch15`,
+  `seed_kokiri_day` on `verify_seed_kokiri_day`, `seed_dekutree` on `verify_seed_dekutree`, `hyrulefield_adult` on
+  `verify_hyrulefield_adult`). It compares every target in pass order, plus the Hyrule Field scene regions. It prints
+  the delta against the last recorded entry, and `--write` records the entry in
+  [scoreboard.md](scoreboard.md). `--zoo DIR` scores existing zoo outputs (`DIR/<scene>`, from
+  `--dump-bloom --trace`).
+- **A change is accepted on its scoreboard delta:** per target that moved, before → after. No target may get worse,
+  unless the report explains the worsening (for example, a wrong value that hid a later error).
+- **The goldens** are a side-effect check only. After an accepted change, `tools/verify/gold.sh <name> --accept`
+  replaces the scene goldens that moved and keeps each replaced one in `work/zoo/goldens_prev`. Report them only when
+  a scene moved that the change should not have touched, or to show that a refactor is neutral (0 pixels). Scenes
+  without a capture (`zoo_static`, `kokiri_day`, `dekutree`) are side-effect checks only.
+
 ### When you change the frame
 
-1. Before each GPU run, record the kernel's page-fault count: `journalctl -k | grep -ci "page fault"`. After the run,
-   check that it has not grown.
+1. Before and after each GPU run, check the kernel log:
+   `journalctl -k --since "-5min" | grep -ci "page fault\|gpu reset\|ring .* timeout\|VRAM is lost"` must print 0.
 2. Run with `--validate` and check that validation reports no errors.
-3. Run the four scenes and the model items. Every check must report 0 pixels.
-4. Regenerate goldens only for a change meant to change the image:
-   1. Move the current set to `work/zoo/goldens_<name>`.
-   2. Run the zoo; it records the missing goldens.
-   3. Run it again; every check must pass.
+3. Run `verify.py score` and report the delta (see "Acceptance").
+4. Run `tools/verify/gold.sh <name>`: every scene the change should not touch must report 0 pixels. After the
+   scoreboard is accepted, run it with `--accept`.
 5. Leave no `.new.png` or `_frame0.png` files in `work/zoo/goldens`.
 
 ### Comparing with the game

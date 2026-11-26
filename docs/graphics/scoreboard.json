@@ -1,0 +1,680 @@
+{
+ "entries": [
+  {
+   "commit": "aa7a680d",
+   "dirty": false,
+   "date": "2026-11-26",
+   "scenes": {
+    "hyrulefield_child": {
+     "run": "verify_hf_batch15",
+     "first": "nld",
+     "targets": [
+      {
+       "target": "sky_lut",
+       "row": 9,
+       "pct": 0.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "nld",
+       "row": 27,
+       "pct": 7.05,
+       "mean": 8.028e-05,
+       "max": 0.09442
+      },
+      {
+       "target": "water_surface_depth",
+       "row": 32,
+       "pct": 0.046,
+       "mean": 22.66,
+       "max": 49800.0
+      },
+      {
+       "target": "water_front_info",
+       "row": 32,
+       "pct": 36.169,
+       "mean": 11.95,
+       "max": 76.0
+      },
+      {
+       "target": "water_front_depth",
+       "row": 32,
+       "pct": 4.959,
+       "mean": 18.02,
+       "max": 534.2
+      },
+      {
+       "target": "water_addition",
+       "row": 32,
+       "pct": 0.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "water_merge",
+       "row": 32,
+       "pct": 4.959,
+       "mean": 1112.0,
+       "max": 49800.0
+      },
+      {
+       "target": "cascade0",
+       "row": 33,
+       "pct": 3.601,
+       "mean": 0.000165,
+       "max": 0.4164
+      },
+      {
+       "target": "cascade1",
+       "row": 33,
+       "pct": 4.149,
+       "mean": 0.003641,
+       "max": 0.7207
+      },
+      {
+       "target": "cascade2",
+       "row": 33,
+       "pct": 3.983,
+       "mean": 0.005476,
+       "max": 0.8586
+      },
+      {
+       "target": "shadow_mask",
+       "row": 40,
+       "pct": 9.555,
+       "mean": 0.008125,
+       "max": 1.0
+      },
+      {
+       "target": "fog_pre_before",
+       "row": 46,
+       "pct": 32.118,
+       "mean": 0.01309,
+       "max": 0.8533
+      },
+      {
+       "target": "fog_pre_after",
+       "row": 46,
+       "pct": 0.13,
+       "mean": 3.476e-06,
+       "max": 0.1489
+      },
+      {
+       "target": "scene",
+       "row": 61,
+       "pct": 65.29,
+       "mean": 0.02864,
+       "max": 7.5
+      },
+      {
+       "target": "bloom_mask",
+       "row": 62,
+       "pct": 58.382,
+       "mean": 0.002433,
+       "max": 0.166
+      },
+      {
+       "target": "bloom_level4",
+       "row": 62,
+       "pct": 71.458,
+       "mean": 0.001454,
+       "max": 0.01172
+      },
+      {
+       "target": "bloom_level3",
+       "row": 62,
+       "pct": 72.121,
+       "mean": 0.003136,
+       "max": 0.0332
+      },
+      {
+       "target": "bloom_level2",
+       "row": 62,
+       "pct": 71.505,
+       "mean": 0.004975,
+       "max": 0.07568
+      },
+      {
+       "target": "bloom_level1",
+       "row": 62,
+       "pct": 72.191,
+       "mean": 0.007027,
+       "max": 0.1309
+      }
+     ],
+     "crops": {
+      "water_right": {
+       "mean": 0.0391,
+       "game": [
+        0.131,
+        0.16,
+        0.195
+       ],
+       "zoo": [
+        0.093,
+        0.132,
+        0.169
+       ]
+      },
+      "water_left": {
+       "mean": 0.0468,
+       "game": [
+        0.135,
+        0.14,
+        0.143
+       ],
+       "zoo": [
+        0.099,
+        0.134,
+        0.182
+       ]
+      },
+      "link_and_shadow": {
+       "mean": 0.1859,
+       "game": [
+        0.266,
+        0.218,
+        0.184
+       ],
+       "zoo": [
+        0.475,
+        0.388,
+        0.333
+       ]
+      },
+      "planks_left": {
+       "mean": 0.0155,
+       "game": [
+        0.415,
+        0.304,
+        0.225
+       ],
+       "zoo": [
+        0.395,
+        0.294,
+        0.222
+       ]
+      },
+      "planks_right": {
+       "mean": 0.0135,
+       "game": [
+        0.375,
+        0.279,
+        0.213
+       ],
+       "zoo": [
+        0.356,
+        0.269,
+        0.208
+       ]
+      },
+      "stone_left": {
+       "mean": 0.0137,
+       "game": [
+        0.322,
+        0.29,
+        0.273
+       ],
+       "zoo": [
+        0.306,
+        0.277,
+        0.261
+       ]
+      },
+      "stone_right": {
+       "mean": 0.0066,
+       "game": [
+        0.299,
+        0.264,
+        0.244
+       ],
+       "zoo": [
+        0.289,
+        0.259,
+        0.243
+       ]
+      },
+      "past_bridge": {
+       "mean": 0.0918,
+       "game": [
+        0.454,
+        0.392,
+        0.325
+       ],
+       "zoo": [
+        0.389,
+        0.346,
+        0.293
+       ]
+      },
+      "haze_ground": {
+       "mean": 0.0643,
+       "game": [
+        0.227,
+        0.268,
+        0.31
+       ],
+       "zoo": [
+        0.152,
+        0.221,
+        0.284
+       ]
+      },
+      "haze_mountains": {
+       "mean": 0.0352,
+       "game": [
+        0.277,
+        0.583,
+        1.011
+       ],
+       "zoo": [
+        0.239,
+        0.561,
+        1.012
+       ]
+      },
+      "horizon_right": {
+       "mean": 0.0578,
+       "game": [
+        0.186,
+        0.263,
+        0.351
+       ],
+       "zoo": [
+        0.154,
+        0.262,
+        0.387
+       ]
+      },
+      "tree_left": {
+       "mean": 0.0374,
+       "game": [
+        0.103,
+        0.13,
+        0.151
+       ],
+       "zoo": [
+        0.057,
+        0.099,
+        0.132
+       ]
+      }
+     }
+    },
+    "seed_kokiri_day": {
+     "run": "verify_seed_kokiri_day",
+     "first": "nld",
+     "targets": [
+      {
+       "target": "sky_lut",
+       "row": 9,
+       "pct": 0.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "nld",
+       "row": 27,
+       "pct": 48.156,
+       "mean": 0.0004145,
+       "max": 0.9937
+      },
+      {
+       "target": "water_surface_depth",
+       "row": 32,
+       "pct": 0.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "water_front_info",
+       "row": 32,
+       "pct": 21.89,
+       "mean": 9.747,
+       "max": 47.0
+      },
+      {
+       "target": "water_front_depth",
+       "row": 32,
+       "pct": 20.611,
+       "mean": 9.325,
+       "max": 96.37
+      },
+      {
+       "target": "water_addition",
+       "row": 32,
+       "pct": 0.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "water_merge",
+       "row": 32,
+       "pct": 20.611,
+       "mean": 4636.0,
+       "max": 49970.0
+      },
+      {
+       "target": "cascade0",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade1",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade2",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "shadow_mask",
+       "row": 40,
+       "why": "no game pass"
+      },
+      {
+       "target": "fog_pre_before",
+       "row": 46,
+       "why": "no game pass"
+      },
+      {
+       "target": "fog_pre_after",
+       "row": 46,
+       "why": "no game pass"
+      },
+      {
+       "target": "scene",
+       "row": 61,
+       "pct": 97.965,
+       "mean": 0.02592,
+       "max": 4.461
+      },
+      {
+       "target": "bloom_mask",
+       "row": 62,
+       "pct": 65.423,
+       "mean": 0.00309,
+       "max": 0.1719
+      },
+      {
+       "target": "bloom_level4",
+       "row": 62,
+       "pct": 61.042,
+       "mean": 0.002156,
+       "max": 0.01562
+      },
+      {
+       "target": "bloom_level3",
+       "row": 62,
+       "pct": 76.515,
+       "mean": 0.004416,
+       "max": 0.04102
+      },
+      {
+       "target": "bloom_level2",
+       "row": 62,
+       "pct": 86.48,
+       "mean": 0.006801,
+       "max": 0.07617
+      },
+      {
+       "target": "bloom_level1",
+       "row": 62,
+       "pct": 89.818,
+       "mean": 0.009362,
+       "max": 0.1167
+      }
+     ],
+     "crops": {}
+    },
+    "seed_dekutree": {
+     "run": "verify_seed_dekutree",
+     "first": "nld",
+     "targets": [
+      {
+       "target": "sky_lut",
+       "row": 9,
+       "pct": 0.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "nld",
+       "row": 27,
+       "pct": 44.659,
+       "mean": 2.517e-05,
+       "max": 0.00112
+      },
+      {
+       "target": "water_surface_depth",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_front_info",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_front_depth",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_addition",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_merge",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade0",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade1",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade2",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "shadow_mask",
+       "row": 40,
+       "why": "no game pass"
+      },
+      {
+       "target": "fog_pre_before",
+       "row": 46,
+       "why": "no game pass"
+      },
+      {
+       "target": "fog_pre_after",
+       "row": 46,
+       "why": "no game pass"
+      },
+      {
+       "target": "scene",
+       "row": 61,
+       "pct": 99.882,
+       "mean": 0.008361,
+       "max": 12.98
+      },
+      {
+       "target": "bloom_mask",
+       "row": 62,
+       "pct": 16.06,
+       "mean": 8.652e-05,
+       "max": 0.08624
+      },
+      {
+       "target": "bloom_level4",
+       "row": 62,
+       "pct": 18.958,
+       "mean": 6.537e-05,
+       "max": 0.000721
+      },
+      {
+       "target": "bloom_level3",
+       "row": 62,
+       "pct": 23.636,
+       "mean": 0.0001327,
+       "max": 0.002914
+      },
+      {
+       "target": "bloom_level2",
+       "row": 62,
+       "pct": 29.291,
+       "mean": 0.0002028,
+       "max": 0.01077
+      },
+      {
+       "target": "bloom_level1",
+       "row": 62,
+       "pct": 34.861,
+       "mean": 0.0002755,
+       "max": 0.04117
+      }
+     ],
+     "crops": {}
+    },
+    "hyrulefield_adult": {
+     "run": "verify_hyrulefield_adult",
+     "first": "nld",
+     "targets": [
+      {
+       "target": "sky_lut",
+       "row": 9,
+       "pct": 0.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "nld",
+       "row": 27,
+       "pct": 20.021,
+       "mean": 0.00402,
+       "max": 0.9991
+      },
+      {
+       "target": "water_surface_depth",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_front_info",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_front_depth",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_addition",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_merge",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade0",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade1",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade2",
+       "row": 33,
+       "pct": 20.941,
+       "mean": 0.001166,
+       "max": 0.9952
+      },
+      {
+       "target": "shadow_mask",
+       "row": 40,
+       "pct": 24.069,
+       "mean": 0.02133,
+       "max": 1.0
+      },
+      {
+       "target": "fog_pre_before",
+       "row": 46,
+       "pct": 30.688,
+       "mean": 0.07898,
+       "max": 1.413
+      },
+      {
+       "target": "fog_pre_after",
+       "row": 46,
+       "pct": 2.935,
+       "mean": 0.0001534,
+       "max": 0.3208
+      },
+      {
+       "target": "scene",
+       "row": 61,
+       "pct": 92.212,
+       "mean": 0.05704,
+       "max": 15.94
+      },
+      {
+       "target": "bloom_mask",
+       "row": 62,
+       "pct": 90.475,
+       "mean": 0.004036,
+       "max": 0.2343
+      },
+      {
+       "target": "bloom_level4",
+       "row": 62,
+       "pct": 90.625,
+       "mean": 0.002337,
+       "max": 0.01709
+      },
+      {
+       "target": "bloom_level3",
+       "row": 62,
+       "pct": 92.222,
+       "mean": 0.005011,
+       "max": 0.04053
+      },
+      {
+       "target": "bloom_level2",
+       "row": 62,
+       "pct": 92.127,
+       "mean": 0.007995,
+       "max": 0.07666
+      },
+      {
+       "target": "bloom_level1",
+       "row": 62,
+       "pct": 92.145,
+       "mean": 0.01128,
+       "max": 0.1172
+      }
+     ],
+     "crops": {}
+    }
+   }
+  }
+ ]
+}
