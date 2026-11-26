@@ -16,7 +16,12 @@ void depth_grid_log(double frames);
 void gpu_readers_log(double frames);
 void vfx_particles_log(double frames);
 
+void diag_trace_frame(void);
+void diag_walk_frame(void);
+
 void patches_frame(void) {
+    diag_trace_frame();   /* (diag_trace.c: debug.trace's sites checked; debug.modelwalk at the dump's present) */
+    diag_walk_frame();
     static long long presents;
     if (++presents % 600) return;
     /* (the A/B switches since the shared memory model, each when on: debug.cullgpureset, debug.depthgridgpu,

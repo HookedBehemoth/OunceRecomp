@@ -201,6 +201,14 @@ them, from the present the root exists, as `watch: <expr> = <address>: <old> -> 
 the guest lr and the two frames name the callers. A change logged "by a writer not seen" was made by another thread
 while the page was open (runtime/texwatch.c has the details).
 
+`debug.trace=<pc>[:<item>;...],...` logs each entry of a traced guest function: its items (`x0`..`x3`, `w0`..`w3`,
+`[xN+hex]` for a u32, `[xN+hex]q` for a u64), x30 and six frames up the x29 chain. Only the pcs that
+games/oot/patches/diag_trace.c hooks can be traced; any other pc stops the run. Adding one takes a PATCH_AT line and a
+game rebuild.
+
+`debug.modelwalk=1` logs, at the dump's present, each model on the render job lists, with each shape's runtime cull
+sphere (diag_trace.c gives the layout).
+
 ## Open questions
 
 - Short bindings: the draw log prints each uniform buffer's address but not its bound size, so "bound smaller than
