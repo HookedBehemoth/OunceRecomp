@@ -62,9 +62,18 @@ resource and its field visitor.
 
 The sources are known. Each needs zoo code, not RE.
 
-## Passes the zoo does not draw
+## Passes the zoo does not draw, or draws in part
 
 ### The pre-pass pair: vfx DrawPass 5 and 3
+
+The zoo clears the pair, draws the single-particle DrawPass 5 and DrawPass 3 emitters into it and composites it
+(`zoo/render/renderer.cpp`). It leaves out:
+
+- the continuous emitters (the Zora River waterfall, 107 of HF rt 42's draws; the morning fog; `HyruleField_KokiriFog_00`)
+  and the RandomType 0 emitters (`HrlField_Desert_00`): [vfx-sim.md](vfx-sim.md) "Recipe: the continuous fog emitters";
+- the esets the DrawPass 5 view draws although the main camera's cull rejects them (DeathMountain and ZoraArea main),
+  the clouds and the sun: [vfx.md](vfx.md) "What the zoo does not draw";
+- the fluid fog between the two methods (below).
 
 `pass_fog_water` 0x8028b110 allocates "FogPrePass AfterWater" and "FogPrePass BeforeWataer" (`dta_alloc` 0x8028b254 /
 0x8028b290; BeforeWater at fog view +0) and copies both into the RT object's colour slots at fog view +0x580 and

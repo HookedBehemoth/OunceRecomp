@@ -159,7 +159,7 @@ The writer is not found. The zoo can skip this pass for the Sage Room.
     `cWaterFogOffset` +0x22c, `cSkySunDir` +0x5e0, `cVolumeFogParams` +0x5f0, `cResolutionScale` +0x600, `cNsEnvExt`
     +0x610, `cSkyScatterFogDistance` +0x640, `cSkyNormalFogDistance` +0x650, `cSkyScatterFogCoeff` +0x660,
     `cSkyNormalFogParam` +0x670, `cSkyNormalFogColor` +0x680. See [blocks-environment.md](blocks-environment.md).
-- **What it does with the volumes (C, IR of `2407c9a1…`; formula in [zoo.md](zoo.md) "fog composite"):**
+- **What it does with the volumes (C, IR of `2407c9a1…`; the zoo's port is the fog composite in `zoo/render/renderer.cpp`):**
   `X = X · 2^-(f · Mul(uv, w)) + f · Add(uv, w)`, with `f = sat(viewZ / c4[0x5f0])` and
   `w = (ln(clamp(viewZ, c4[0x5f0], c4[0x5f4]) / c4[0x5f0]) / ln(c4[0x5f4] / c4[0x5f0]))^(1 / c4[0x5f8]) · c4[0x608]`;
   then the half-res fog pre-pass (`cFogPrePass`, `cFogPrePassBeforeWater`) is applied on top. Env `0x5f0` =
@@ -431,7 +431,7 @@ What the code shows **C**:
 ```
 VS: z = clamp(cNearFarParam.z, cDepthParam.x, cDepthParam.y)   // -0.99964 (-w..w): window depth 0.000178, just past the
                                                               // near plane (view 0.100018), so the LEQUAL test passes
-                                                              // every pixel drawn and the clear (zoo.md slice 13)
+                                                              // every pixel drawn and the clear
 FS: viewZ = 1 / (cNearFarParam.x - depth * cNearFarParam.y)  // (10, 9.99996) = (1/n, 1/n - 1/f): view distance
     t     = sat(viewZ * cMulParam.x + cAddParam.x)
     lod   = log2(t * (cParam0.y - 1) + 1) - 1                // then a bicubic (B-spline) fetch of cTexMipMap at that level

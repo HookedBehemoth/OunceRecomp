@@ -152,8 +152,9 @@ Size: S, M or L, the implementation effort.
 | A2 | AfterToneMapping | key 0x20 (`layer_step_kind9`) | | | C-code | missing | S |
 | A3 | `f_8027aa60` ("copy"), `f_80270700` list end | | | | U | | |
 
-Out of scope: vfx compute (`gsys_vfx_compute` 0x80664210, M7a / M7f / M38), the snapshot (M4), vfx draw methods 7
-and 9 (P3, P6), the debug passes (M35, P7) and the UI.
+The zoo draws vfx methods 5 and 3 into the fog pre-pass pair (single-particle emitters only; [vfx.md](vfx.md)). Not
+in the zoo: the vfx compute (`gsys_vfx_compute` 0x80664210, M7a / M7f / M38), vfx draw methods 7 and 9 (P3, P6) and
+the other particle passes, the snapshot (M4), the debug passes (M35, P7) and the UI.
 
 ### CPU work feeding the GPU
 

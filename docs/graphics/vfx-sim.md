@@ -1,50 +1,41 @@
-# VFX simulation: continuous emitters, DrawPass 5, ELink esets
+# VFX simulation: the continuous emitters and the ELink
 
-This page covers three things:
+This page holds two recipes the zoo does not implement:
 
-- the continuous scene fog emitters: a recipe the zoo does not implement yet (sections 2 to 5);
-- the DrawPass 5 draw identification (section 1) and the draw-list key's eset terms (section 6);
-- the esets the ELink creates and their transforms (section 7).
+- the continuous scene fog emitters (`Env_Fog_00..02`, the morning fog, the Zora River waterfall), which emit on a
+  schedule and need the collision ray;
+- the ELink runtime, which decides which esets exist and where. The zoo hard-codes its result for the sampled scenes
+  (`zoo/main.cpp`; [vfx.md](vfx.md) STOPGAP(vfx-camera-area)).
 
 The emission code itself (EmissionTimeBased, the particle-init order, the TinyMT draw order, death, the live list) is
-in [vfx.md section 3a](vfx.md). Captures: `work/oot/runs/sample_hyrulefield_child` (present 1500, drawlog and
-blockdump).
+in [vfx.md](vfx.md) "Recipe: CPU emission". Captures: `work/oot/runs/sample_hyrulefield_child` (present 1500, drawlog
+and blockdump).
 
 Marks: C = read in the listing or the file at the cited place; I = inferred; U = unknown.
 
-## 1. DrawPass 5 (HF rt 42): all 164 draws identified (C by code keys)
+## The DrawPass 5 draws (HF rt 42; C by code keys)
 
-Every one of rt 42's 164 draws has a vs/fs code pair that occurs in exactly one effect file's DrawPass 5 renderer
-(`ptcl.py --keys` over romfs/Effect, matched against the drawlog lines `kind 3 rt 42`). Per eset:
+Every one of rt 42's 164 draws has a VS / FS code pair that occurs in exactly one effect file's DrawPass 5 renderer
+(`ptcl.py --keys` over `romfs/Effect`, matched against the drawlog lines `kind 3 rt 42`):
 
-| Draws | Effect file / eset | Emitters drawn | Kind |
+| Draws | Effect file / eset | Kind | Zoo |
 |---|---|---|---|
-| 107 | `Land_HrlField_ZoraRiverFar_A_01` / `Env_Hyrule_Fog_ZoraRiver_00` | TopSplash_fall_Onetime ×30, BottomSplash_fall_Onetime ×30, TopSplash_fall_Loop ×21, BottomSplash_fall_Loop ×21, Middle_Smoke ×5 | continuous (below) |
-| 7 / 6 / 5 / 6 / 4 / 1 | `EftLoc_Hyrule_Fog_HyruleLakeArea_00` / `Env_Hyrule_Fog_HyrleLake_00` / `_01` / `_02` / `_SubPrt_00` / `_01` / `_02` | Single_Smoke{L,C}_* | single-particle (vfx.md 8) |
-| 6 | `EftLoc_Hyrule_Fog_DeathMountain_00` / `Env_Hyrule_Fog_DeathMountain_00` | Single_SmokeR_Front{L,R}_09..15 | single-particle |
-| 6 | `EftLoc_Hyrule_Fog_Kokiri_00` / `Env_Hyrule_Fog_Kokiri_00` | Single_SmokeR_{Left_00, Center_00/01, Right_00/01/02} | single-particle |
-| 5 | `EftLoc_Hyrule_Fog_ZoraArea_00` / `Env_Hyrule_Fog_ZoraArea_00` | Single_SmokeR_Front{L,R}_09..11 | single-particle |
-| 6 | static / `Env_Basic_Cloud_Final_00` | Tex00..02, Near_Tex00..02 | clouds (not read) |
-| 1 | static / `Env_CloudSetSky_00` | FarCloud | cloud (not read) |
-| 2 | `EftLoc_DeathMountain_Cloud_Far_00` or `EftLoc_DeathMountain_CloudRed_Far_00` / `Env_Cloud_DeathMountain_AdultFar_02` | Smoke_Thick_Long, Smoke_Thick_Top (same keys in both files: c14 decides) | not read |
-| 1 | `EftLoc_DeathMountain_Cloud_Far_00` / `Env_DeathMountain_Cloud_MidRange_00` | CloudFar_00_04 | not read |
-| 1 | `Obj_Sun_A_01` / `Obj_Sun` | Sun | not read |
+| 107 | `Land_HrlField_ZoraRiverFar_A_01` / `Env_Hyrule_Fog_ZoraRiver_00`: TopSplash_fall_Onetime ×30, BottomSplash_fall_Onetime ×30, TopSplash_fall_Loop ×21, BottomSplash_fall_Loop ×21, Middle_Smoke ×5 | continuous | not drawn |
+| 29 | `EftLoc_Hyrule_Fog_HyruleLakeArea_00`, six esets: Single_Smoke{L,C}_* | single-particle | drawn |
+| 6 / 6 / 5 | `EftLoc_Hyrule_Fog_DeathMountain_00`, `_Kokiri_00`, `_ZoraArea_00` main esets | single-particle | DeathMountain and ZoraArea culled ([vfx.md](vfx.md) "What the zoo does not draw") |
+| 7 | static `Env_Basic_Cloud_Final_00` (Tex00..02, Near_Tex00..02), `Env_CloudSetSky_00/FarCloud` | clouds, not read | not drawn |
+| 2 + 1 | `EftLoc_DeathMountain_Cloud_Far_00` / `_CloudRed_Far_00` `Env_Cloud_DeathMountain_AdultFar_02`; `Env_DeathMountain_Cloud_MidRange_00/CloudFar_00_04` | not read | not drawn |
+| 1 | `Obj_Sun_A_01` / `Obj_Sun` | not read | not drawn |
 
-- The 113 "not identified" of vfx.md 8 are the Zora River waterfall (107), the sun (1) and keys shared by several
-  emitters of HyruleLakeArea (counted under their eset above).
-- **The waterfall and the sun are not banc EftLoc effects**: they are ELink users named after a model / object.
-  `Land_HrlField_ZoraRiverFar_A_01` (ELink "Always" -> `Env_Hyrule_Fog_ZoraRiver_00`), `Obj_Sun_A_01` ("Sun" ->
-  `Obj_Sun`) (C, `tools/dump/elink.py`). So the zoo's "every EftLoc_* of the banc" misses esets that models and objects
-  create through their own ELink user. 30 instances of the waterfall eset are drawn (I: one per placed model; the
-  per-instance c14 would say where).
-- The ZoraRiver emitters (C, channels): `*_fall_Onetime` one-time (duration 100, interval 50, rate 15, lifespan 800 −30%,
-  CubeVolume; Top RandomType 2 seed 1, Bottom RandomType 0); `*_fall_Loop` continuous (interval 15, rate 1, lifespan
-  800 −30%, RandomType 0); `Middle_Smoke` continuous (interval 60, duration 250, LineEvenlyDivided 4, lifespan 300,
-  RandomType 0). Why 21 of 30 Loop and 5 of 30 Middle_Smoke are drawn is not read (I: emitters with no live particle
-  are not drawn, or culled).
+The ZoraRiver emitters (C, channels): `*_fall_Onetime` one-time (duration 100, interval 50, rate 15, lifespan 800
+−30%, CubeVolume; Top RandomType 2 seed 1, Bottom RandomType 0); `*_fall_Loop` continuous (interval 15, rate 1,
+lifespan 800 −30%, RandomType 0); `Middle_Smoke` continuous (interval 60, duration 250, LineEvenlyDivided 4, lifespan
+300, RandomType 0). Why 21 of 30 Loop and 5 of 30 Middle_Smoke are drawn is not read (I: emitters with no live
+particle are not drawn, or culled).
 
+## Recipe: the continuous fog emitters
 
-## 2. Continuous fog emitters: the channel values (C, from the files)
+### The channel values (C, from the files)
 
 `Env_Fog_00..02` are in `Effect/static`, DrawPass 22. `Env_HyruleLake_Fog_00` (emitters FarSmoke and NearSmoke) is in
 `EftLoc_Hyrule_MorningFog_CameraEnvEffect_00`, DrawPass 3.
@@ -72,9 +63,9 @@ Every one of rt 42's 164 draws has a vs/fs code pair that occurs in exactly one 
   CustomParticleChannels, EmitterShapeCircleEvenlyDivided, EmitterTransform, ParticleLifetime, EmissionTimeBased,
   InitialVelocitySetting, Vfx2Physics, InheritEmitterVelocity, RandomMomentum, GlobalWind, EmissionSettings,
   UserDefinedChannel.
-- The ELink2 user `Camera` creates `Env_Fog_00..02` through the `FieldEnvEffect` tree, calls 343..345 (section 7b).
+- The ELink2 user `Camera` creates `Env_Fog_00..02` through the `FieldEnvEffect` tree, calls 343..345 ("The Camera user" below).
 
-## 2a. EmissionSettings: the particle-init hook (C unless marked)
+### EmissionSettings: the particle-init hook (C unless marked)
 
 EmissionSettings is a gsys module. Its vtable starts at 0x84b3ae30 (set by `f_80875dc0` at 0x80875e3c / 0x80875ed8).
 
@@ -127,7 +118,7 @@ It runs these branches in order. Each gate is `ldr x8, [x19, #off]; ldrb; cmp #1
 A rejected particle keeps its slot as a dead record. This is why captured live lists have dead entries and batches
 have fewer particles than the shape emits.
 
-### The collision filter (C)
+#### The collision filter (C)
 
 The query's filter info (vtable `[g_84cd7580]+0x10`, at query+0x128): +8 query layer, +0x10 target-layer mask, +0x18 /
 +0x28 sublayer masks, +0x20 layer-hit mask. `phys_filter_body_test` 0x80253750 (filter vtable 0x84c74480) accepts a
@@ -148,7 +139,7 @@ Layers (names at 0x83f10210): 0 Object, 1 SmallObject, 2 GroundObject, 3 Player,
 | 0x344 | 2, 6, 8, 9 |
 | 0x360 | 5, 6, 8, 9 |
 
-### The collision data
+#### The collision data
 
 `phys_phive_static_compound` 0x80715ae0 loads
 `Phive/StaticCompoundBody/<map>/<prefix>_X<i>_Z<j>.Nin_Ounce_NVN2.bphsc` (0x807169cc / 0x8071757c) for a 4 × 4 block
@@ -167,7 +158,7 @@ of tiles around the nearest tile corner (0x80715c58..0x80715d84). Read them with
 - Check (C): the youngest captured `Env_Fog_00` particle (7.31569, 147.95535, 22.64822) lies exactly on child X8_Z8's
   word-8 terrain mesh.
 
-## 2b. The circle shape with divisions (C unless marked)
+### The circle shape with divisions (C unless marked)
 
 The shape module with vtable 0x848953b8 (I: EmitterShapeCircleEvenlyDivided) caches its channels in +0x310
 `f_8128d940` and +0x318 `f_8128da00`:
@@ -180,7 +171,7 @@ The shape module with vtable 0x848953b8 (I: EmitterShapeCircleEvenlyDivided) cac
 | 0x48 | IsEmitterShapeStartArcRandomEnabled | 0x70 | EmitterShapeScale |
 | 0x50 | EmitterRandomArc | 0x78 | EmissionPositionRandom |
 
-**Per batch** (+0x3b8 `f_8128df00`, before the particles; vfx.md 3a step 2):
+**Per batch** (+0x3b8 `f_8128df00`, before the particles; [vfx.md](vfx.md) "A new batch" step 2):
 
 1. If type 0 and DivideNumRandom > 0: draw rand01 r; n = DivideNum − trunc(DivideNumRandom / 100 · (r − 1e-6) ·
    DivideNum), at least 1 (0x8128df48..0x8128df88). Else n = DivideNum. Store n at +0x84.
@@ -196,19 +187,19 @@ particles at random divisions; type 0 emits n · rate, one per division in order
 1. Division i: type 1 draws rand01 r, i = floor((r − 1e-6) · n) (0x8128dca0..0x8128dccc); type 0 takes i = +0x80.
 2. Draw rand11 q. angle (degrees) = RandomArc · q + start + step · i − Arc / 2. start = +0x8c when
    IsEmitterShapeStartArcRandomEnabled, else EmitterShapeStartArc (`csel` at 0x8128dcf4). Convert with ·0.017453292,
-   wrap to [−π, π] and take sin / cos with the game's polynomials (`game_sincos`, vfx.md section 9).
+   wrap to [−π, π] and take sin / cos with the game's polynomials (`game_sincos` in `zoo/render/vfx.cpp`).
 3. Position (`f_81464360`): draw rand11 u, then rand01 v. With s = sqrt(1 − u²) and φ = 2π·v:
    x = R.x · S.x · sin(angle) + P · s · cos φ; y = P · u; z = R.z · S.z · cos(angle) + P · s · sin φ.
    R = EmitterRadius, S = `f_81270fd0(emitter)` · EmitterShapeScale, P = EmissionPositionRandom.
 4. Direction (`f_81464530`) = normalize(sin, 0, cos). No draws.
 5. Type 0: +0x80 += 1, back to 0 at DivideNum.
 
-The random object is the emitter's TinyMT (`[a1+0x18]` in +0x3b8, `[a3+0x28]` in +0x3c0; I: emitter +0x68 of vfx.md 3a).
+The random object is the emitter's TinyMT (`[a1+0x18]` in +0x3b8, `[a3+0x28]` in +0x3c0; I: emitter +0x68, [vfx.md](vfx.md) "Recipe: randomness").
 
 GlobalWind (vtable 0x8488fc68, res_init `f_81288400`) has the default +0x358 (0x8124e1b0, returns 1): no particle-init
 hook and no draw.
 
-## 2c. Recipe: one calc frame of an `Env_Fog_0N` emitter (C unless marked)
+### One calc frame of an `Env_Fog_0N` emitter (C unless marked)
 
 1. EmissionTimeBased, every frame past its start gate: draw one rand01 when EmissionRateRandom != 0 (`blr x8` at
    0x8128b8c4), whether or not this frame emits. `Env_Fog_00` (RateRandom 30) draws every calc frame; `_01` / `_02` do
@@ -223,11 +214,11 @@ hook and no draw.
       3. ParticleLifetime: rand01; life = int(int((100 − r·30)·0.01·L)·scale).
       4. EmissionSettings (no draw; may kill the particle).
    4. Draw the next-interval rand01: +0x5c = (Interval + round(r·RandomEmissionInterval))·scale.
-3. EmitterTransform's six rand11 per batch (vfx.md 3a step 3) are skipped: IsRandomWidthUpdateEnabled is false.
+3. EmitterTransform's six rand11 per batch ([vfx.md](vfx.md) "A new batch" step 3) are skipped: IsRandomWidthUpdateEnabled is false.
 
 A rejected particle has already drawn its randoms. The stream does not depend on the collision; only the survivors do.
 
-## 3. The captured particle sets (HF, present 1500; C from blockdump)
+### The captured particle sets (HF, present 1500; C from blockdump)
 
 The three DrawPass 22 draws (rt 41) all have c14 world translation (−0.04, 152.00, 28.33), c14 +0x16c = 1091.354 and
 `BasicChannels/Time` (+0x7c) = 1092.354.
@@ -244,17 +235,17 @@ The three DrawPass 22 draws (rt 41) all have c14 world translation (−0.04, 152
 
 - The batch gaps match the schedule, except `Env_Fog_00` 613.267 → 976.354: one batch left no record (I: all its
   particles rejected).
-- The counts below DivideNum and the gaps in the rings follow from 2a and 2b.
-- The fractional births come from a run without the fixed step (section 4).
-- These esets were created 52.0 time units after the HyruleCastle fog esets (t = 1144.35, vfx.md section 8). I: the
-  delay is the first write of the camera's water rate (section 7b).
+- The counts below DivideNum and the gaps in the rings follow from EmissionSettings and the circle shape above.
+- The fractional births come from a run without the fixed step (below).
+- These esets were created 52.0 time units after the HyruleCastle fog esets (t = 1144.35). I: the
+  delay is the first write of the camera's water rate ("The Camera user").
 - ParticleFollowType 1: positions are emitter-relative; the emitter's world translation is c14 +0x30..+0x38.
 
-## 4. Inputs a code-only run needs, and the patch points (C unless marked)
+### Inputs a code-only run needs, and the patch points (C unless marked)
 
 1. **The seed.** RandomType 0: `vfx_random_property_init` 0x8127e430 draws the seed from the system TinyMT (`blr x8` at
    0x8127e494; stored at module +0x38 at 0x8127e4fc, then `vfx_random_seed` on +0x40). The system TinyMT is seeded
-   0x12345678 once (vfx.md section 3), so the seed depends on every Randomness module created since boot.
+   0x12345678 once ([vfx.md](vfx.md) "Recipe: randomness"), so the seed depends on every Randomness module created since boot.
    - Patch: `PATCH_AT(0x8127e494, word(0xd63f0100), instead, x0, …)` returning a known seed in capture mode (for
      example a hash of the eset and emitter names). x19 = the Randomness module, x20 = the creation context (+0x18 =
      the parent, used by RandomType 1 at 0x8127e4f0). The zoo seeds the emitter TinyMT the same way.
@@ -267,47 +258,27 @@ The three DrawPass 22 draws (rt 41) all have c14 world translation (−0.04, 152
      and 2 = `frame_seconds_from_ratio` record +0 plus `[[g_84ca2cc0]+0x1c0]` (read and zeroed); group 3 = 0 (1e-4
      with `[x19+0x2fe]` bit 3).
    - With `input.fixed_step` = 60 the step is exactly 1.0 (time-scale slots at 1). No step patch is needed.
-3. **The survivors.** Cast the 2a rays offline against the Phive tiles (`phive.py ray --mask 0x364`). STOPGAP until
+3. **The survivors.** Cast the EmissionSettings rays offline against the Phive tiles (`phive.py ray --mask 0x364`). Until
    convex compound children are cast: take the survivors from the captured s9 records.
 4. **The wind.** GlobalWind WindImpact 0.005; the captured velocities are ~0, so positions are birth positions
    (I: drift < 0.05 over the lifespans).
 
-## 5. Open questions
-
-- The game's reader of the .bphsc section-4 layer byte and of the stand-alone records' word +0x24 (the Phive body
-  builder).
-- Convex and other compound children (shape types 0, 2, 3, 5, 9) in `phive.py ray`; many GroundObject props are convex.
-- DestroyOnGroundContact's ray (0x805ec33c..), only if a captured emitter uses it.
-- ELink leftovers (section 7): the 2DVolumeFog and Obj_Sun key emitters, the area and 雲環境の種類 value writers, the
-  curve (ref 2) params, HF adult's missing `Env_Grass_00`.
-- The ZoraRiver waterfall's 30 instances: HF child has no `Land_HrlField_ZoraRiverFar_A_01` placement (only `_A_02_UnBake`
-  and `_A_03`).
-
-## 6. The draw-list key's eset terms (for vfx.md 10, slice 54; C unless marked)
-
-- **eset+0xa0** is the fourth 16-byte column of the 64 bytes `vfx_eset_set_matrix` 0x8012ba70 copies from its
-  argument: `stp x11, x8, [x0, #0xa0]` at 0x8012baa4 (from [x1+0x30] / [x1+0x38]). The setter takes +0x70 / +0x80 /
-  +0x90 as the three axis columns (their lengths go to +0x2b0, 0x8012bab0..), so **+0xa0 = the eset's translation
-  column (x, y, z, w)**, the same value as +0x2a0. The key uses lanes x, y, z (lane w times 0.0, 0x8027cf0c).
-- **The view term**: the key multiplies it with c13 +0x60 / +0x64 / +0x68 and adds c13 +0x6c. With c13's V at +0x40
-  stored column-major (vfx.md 10), +0x60..+0x6c is **V's column 2** (V[0][2], V[1][2], V[2][2], V[3][2]), not row 2,
-  so the key is not the view depth of the translation unless V is stored transposed there (I: check this before
-  rejecting the translation; a zoo using row 2 would get the order wrong while the game's term is still the
-  translation). U which one the HF capture's order agrees with.
-- **eset+0x28**: a float, set to 0.0 by `vfx_eset_create` (`str wzr, [x20, #0x28]` at 0x8126f4ac); no other writer
-  read (U: a gsys-side sort bias; 0 in every sample unless something writes it). `[eset+0x50]` is the SortingOffset
-  channel pointer (vfx.md 10).
-- The same create also sets +0x30 = −1 and +0x38 = 0 (`stp x10, xzr, [x20, #0x30]` at 0x8126f560, x10 = −1), the
-  masks the list builder tests (`eset+0x30 & a3`, `eset+0x38 & a2`); +0x38 is set later (not read).
-
-## 7. Which esets the ELink creates and keeps alive, with their transforms (Deep RE 11; C unless marked)
+## The ELink: which esets are created, with their transforms (C unless marked)
 
 Source data: romfs `ELink2/elink2.Product.110.belnk.zs` (XLNK). Users are looked up by the CRC32 of the user name
 (`tools/dump/elink.py`). In a user, the call tables (0x30 bytes each) are followed directly by the container records:
 a container's param position is an offset from the end of its user's call tables. A call's eset name is the
 asset param **RuntimeAssetName**, the param set's 2nd string; `elink.py`'s `param_strings[-1]` is wrong for this.
 
-### 7a. The runtime rules
+The file layout (C from the file, I where a field's meaning is read from its values only):
+
+- Header: +0x48 u32 user count (1267), +0x50 u64 the condition table, +0x58 u64 the name table; +0x60 the users'
+  CRC32 name hashes (sorted), then (8-aligned) their u64 offsets.
+- User: +0x08 the call-table count, +0x0c the asset count. Call table entries (0x30): u64 key name, u16 asset id
+  (0xffff: a container), u16 flag, s32, s32 parent, u32 guid, u32 key hash, u64 param position, u64 condition (−1
+  none). An asset's parameter set is at pos + 0x4640 (I); values whose high byte is 1 are name refs.
+
+### The runtime rules
 
 - **Call types** (`elink_container_create` 0x80460e50): the type is `[call+0x20]` byte when call +0xa bit 0 is set,
   else 7 (an asset, i.e. one eset). The types are 0 Switch, 1 Random, 2 Random2, 3 Blend, 4 Sequence, 5 Grid,
@@ -338,7 +309,7 @@ asset param **RuntimeAssetName**, the param set's 2nd string; `elink.py`'s `para
   named `Always` (`elink_find_call_by_name` 0x8114c760; also `elink_component_init` 0x83bed740) and plays it. So an
   `Always` call's esets live as long as the actor (I for "until the actor dies": the kill path is not traced).
 
-### 7b. The Camera user (CRC32 0x3cb0eb33; 374 calls at 0xabd74, container records from 0xb0394)
+### The Camera user (CRC32 0x3cb0eb33; 374 calls at 0xabd74, container records from 0xb0394)
 
 **Who emits.** `camera_env_elink_update` 0x82678f80 emits two keys through `f_804609e0` ("searchAndEmit(%s)") /
 `f_8045db00` / `f_80460630`:
@@ -352,7 +323,7 @@ The same function also sets the camera's local properties (name loop): 2dVolume�
 0x3218e48e (0x82bef37c..0x82bef388, in the function at 0x82bee380). `camera_water_surface_rate` 0x803baa30
 returns **−1.0 when there is no water** on screen. So on dry land every "rate < 0" child is chosen.
 - I: before its first write, the value is the registered 0.0, so FieldEnvEffect creates nothing until then. This is
-  a candidate for the 52-unit creation delay noted in section 3.
+  a candidate for the 52-unit creation delay noted in "The captured particle sets".
 
 **FieldEnvEffect** = a Switch on 環境エフェクトの種類 (global, the area name). The branches for the sampled scenes:
 
@@ -372,13 +343,9 @@ returns **−1.0 when there is no water** on screen. So on dry land every "rate 
 | `FixedSunHigh` (119) | the same three |
 | `Heights` (113), `Gerudo` (117), `GanonCastle` (116) | DeathMountain / Gerudo / Gannon sets (in the file) |
 
-**Which value each scene has** (I, from the captures' draws, since the writers `f_80e3a970` / `f_80e90180` /
-`f_81002c60` / `f_80e8dee0` are not traced):
-- HF: 環境エフェクトの種類 = "HyruleField", 雲環境の種類 = "HyruleField". The HF child capture draws Env_Fog_00/01/02,
-  Env_Grass_00, the dust, Env_Basic_Cloud_Final_00 and Env_CloudSetSky_00.
-- Kokiri: "KokiriForest" / "Kokiri". The capture draws Env_Fog_Kokiri_00 and the dust.
-- Kakariko: "KakarikoVillage" / FixedSunMid or FixedSunHigh. The capture draws Env_Basic_Cloud_Mid_00.
-- Unexplained (U): the HF adult capture has no Env_Grass_00, though the tree has no age condition.
+**Which value each scene has:** the writers are not traced; the zoo's values are in [vfx.md](vfx.md)
+STOPGAP(vfx-camera-area). Unexplained (U): the HF adult capture has no Env_Grass_00, though the tree has no age
+condition.
 
 **Other Camera roots**:
 - `Dm_Title_0000_Fog_01` (call 13), a Blend of Env_Fog_02 / _00 / _01, is the title demo's and not on the HF path.
@@ -386,7 +353,7 @@ returns **−1.0 when there is no water** on screen. So on dry land every "rate 
   Env_2DVolume_Hyrule_00). Its emitter is unknown (U): the key is in no exe string and in no romfs file outside
   ELink2.
 
-### 7c. The eset's matrix (`elink_asset_matrix_update` 0x8013b4f0, 0x8013b6a0..0x8013b8f4)
+### The eset's matrix (`elink_asset_matrix_update` 0x8013b4f0, 0x8013b6a0..0x8013b8f4)
 
 **Asset params.** The param definitions are 76 × 0x18 bytes at file 0x3be0: {u64 name in the pool at 0x4300, u64
 type (0 int, 1 float, 2 bool, 3 enum, 4 string), u64 default}. A param set is at param pos + 0x4640:
@@ -420,26 +387,16 @@ The Matrix param ("getMtxSetType", `elink_asset_get_mtx_set_type` 0x8011f8d0) pi
   0x80000000..0x85800000), C. U: the writer (a struct copy or a pointer computed elsewhere). Take 0.
 - The result goes to `vfx_eset_set_matrix` (0x8013b8f4) every frame while the eset is alive.
 
-**The values used**:
-
-| Eset | Matrix | Offsets | Result |
-|---|---|---|---|
-| Env_Fog_00, Env_Fog_01, Env_Grass_00 | 0 | none | the camera matrix |
-| Env_Fog_02 | 0 | none (Alpha a curve) | the camera matrix |
-| Env_Dust_Outside_Hyrle_00 (HF) | 0 | none, EmissionRate 0.5 | the camera matrix |
-| Env_Dust_Outside_01 | 0 | none, Alpha 0.425, EmissionRate a curve | the camera matrix |
-| Env_Fog_Kokiri_00 | 0 | PositionZ −5.0, Alpha 0.26 | the camera matrix, offset 5 along its −z |
-| Env_Dust_Outside_Hyrle_00 (Kokiri) | 0 | PositionZ −3.5 | the camera matrix |
-| **Env_CloudSetSky_00** | **4** | PositionY **−500**; RotationY, Alpha and ShaderParam0..7 curves | camera position − (0, 500, 0), no rotation |
-| **Env_Basic_Cloud_Final_00** | **4** | PositionY **−50**, the same curves | camera position − (0, 50, 0) |
-
+The zoo implements Matrix 0 and 4 for the esets it creates (`zoo/main.cpp`), with the offsets from the file: the
+fog, grass and dust esets at the camera matrix (`Env_Fog_Kokiri_00` PositionZ −5.0, Kokiri's `Env_Dust_Outside_Hyrle_00`
+−3.5), `Env_CloudSetSky_00` (Matrix 4, PositionY −500) and `Env_Basic_Cloud_Final_00` (Matrix 4, PositionY −50).
 The curve-driven params (ref type 2) are not decoded (U); the cloud esets' rotation and alpha need them.
 
-### 7d. Actor users
+### Actor users
 
 - **Land_HrlField_ZoraRiverFar_A_01** (user 0x1857a0, 1 call): `Always` → **Env_Hyrule_Fog_ZoraRiver_00**, Matrix 0,
   Position (90, 67, −10), RotationY −1.3962634 (−80°). So: model world matrix · Ry(−80°) at local (90, 67, −10), one
-  eset per placed instance (I: the capture's 30 instances are the banc's placements; section 5).
+  eset per placed instance (the zoo creates these; where the capture's 30 come from is open).
 - **EftLoc_HyruleField_KokiriFog_00** (user 0x957b8): `Always` = Blend → **Env_KokiriForest_Fog_Hyrl_00** +
   **EftLoc_HyruleField_KokiriInsect_00**, both Matrix 0 with no offsets (the actor's matrix).
 - **EftLoc_KokiriForest_Fog_01, EftLoc_DekunoKiSama_HoleFx_00**: their users exist (0x7c788, 0x1a6e0c) but hold
@@ -457,3 +414,19 @@ The curve-driven params (ref type 2) are not decoded (U); the cloud esets' rotat
   | `Dm_LakeHrl_0030_Sun` | Dm_LakeHrl_0030_SunFlash_00 | demo |
 
   None of these keys is an exe string, so the code that emits them is open (U: a hash, or a data-driven key).
+
+## Open questions
+
+- The game's reader of the .bphsc section-4 layer byte and of the stand-alone records' word +0x24 (the Phive body
+  builder).
+- Convex and other compound children (shape types 0, 2, 3, 5, 9) in `phive.py ray`; many GroundObject props are convex.
+- DestroyOnGroundContact's ray (0x805ec33c..), only if a captured emitter uses it.
+- ELink leftovers ("The ELink"): the 2DVolumeFog and Obj_Sun key emitters, the area and 雲環境の種類 value writers, the
+  curve (ref 2) params, HF adult's missing `Env_Grass_00`.
+- The ZoraRiver waterfall's 30 instances: HF child has no `Land_HrlField_ZoraRiverFar_A_01` placement (only `_A_02_UnBake`
+  and `_A_03`).
+- The eset base matrix B: the user's matrix callback (`[l20+0x68]` vfunc +8 in `elink_asset_matrix_update`) and its
+  cache at +0xe0, for Camera and actor users.
+- The writer of G (ELink2 System +0x12ec..+0x12f4).
+- The emitter of the Obj_Sun keys (Sun, WaterCorona, HideCloud, Sunrise_Loop): try the callers of `f_804609e0` /
+  `f_8045db00` / `f_80460630`.
