@@ -1,7 +1,8 @@
 /* Game patch: the renderer rewrite (hr/) in the game's process (docs/graphics/hr-in-process.md). With hr.host=1, at the
    first present hookshot_hrhost.so (hrhost/) is loaded and hr is set up on a thread of its own: its own Vulkan device,
    the game's RomFS, the game folder's prepared texture store, and hr's cache in the game folder's hr_cache. Every 600
-   presents its state is logged. It reads no game data and hooks no game function; with hr.host=0 (the default) nothing
+   presents its state is logged. With hr.mirror=1 (model_mirror.c) the module is loaded at the first model event
+   instead, from that event's thread, and hr's device is set up only with hr.host. With both off (the default) nothing
    is loaded. */
 #include <stdio.h>
 #include <string.h>
@@ -16,6 +17,8 @@ extern volatile int64_t hos_present_count;   /* (display.c) */
 
 static int (*m_init)(const hr_host_args *);
 static void (*m_status)(int64_t);
+static os_lib *m_lib;
+static char m_dir[OS_PATH_MAX];   /* (the game folder, with a trailing '/') */
 static char m_romfs[OS_PATH_MAX], m_store[OS_PATH_MAX], m_cache[OS_PATH_MAX];
 static hr_host_args m_args;
 
@@ -35,18 +38,42 @@ static int game_dir(char *out, size_t cap) {
     slash[1] = 0;
     return 1;
 }
-static int load(void) {
+/* (once: the module opened and its entries found; m_lib stays NULL when that failed) */
+static void module_open(void *arg) {
+    (void)arg;
     char dir[OS_PATH_MAX], lib[OS_PATH_MAX];
-    if (!game_dir(dir, sizeof dir)) return hos_log("hr host: no game folder"), 0;
+    if (!game_dir(dir, sizeof dir)) {
+        hos_log("hr host: no game folder");
+        return;
+    }
     /* (the default: the checkout's zoo build; a development game folder is <checkout>/work/<game>/game) */
     const char *set = setting_str(SET_HR_HOST_LIB);
     if (set && *set) snprintf(lib, sizeof lib, "%s", set);
     else snprintf(lib, sizeof lib, "%s../../../build/zoo/hrhost/hookshot_hrhost.so", dir);
     os_lib *m = os_lib_open(lib);
-    if (!m) return hos_log("hr host: %s did not load (meson compile -C build/zoo hookshot_hrhost)", lib), 0;
+    if (!m) {
+        hos_log("hr host: %s did not load (meson compile -C build/zoo hookshot_hrhost)", lib);
+        return;
+    }
     *(void **)&m_init = os_lib_sym(m, "hr_host_init");
     *(void **)&m_status = os_lib_sym(m, "hr_host_status");
-    if (!m_init || !m_status) return hos_log("hr host: %s lacks hr_host_init or hr_host_status", lib), 0;
+    if (!m_init || !m_status) {
+        hos_log("hr host: %s lacks hr_host_init or hr_host_status", lib);
+        return;
+    }
+    snprintf(m_dir, sizeof m_dir, "%s", dir);
+    hos_log("hr host: loaded %s", lib);
+    m_lib = m;
+}
+/* (hr_host.c's own declaration in patches.h: the module, loaded once from any thread; NULL when it did not load) */
+os_lib *hr_host_module(void) {
+    static os_once once;
+    os_once_run(&once, module_open, NULL);
+    return m_lib;
+}
+static int load(void) {
+    if (!hr_host_module()) return 0;
+    const char *dir = m_dir;
     snprintf(m_romfs, sizeof m_romfs, "%s", hos_romfs_dir ? hos_romfs_dir : "");
     snprintf(m_store, sizeof m_store, "%sprepared/tex", dir);
     snprintf(m_cache, sizeof m_cache, "%shr_cache", dir);
@@ -55,7 +82,7 @@ static int load(void) {
     m_args.romfs = m_romfs, m_args.store = m_store, m_args.cache = m_cache;
     m_args.validate = setting_bool(SET_HR_HOST_VALIDATE);
     m_args.log = log_line;
-    hos_log("hr host: loaded %s; hr starts on its own thread (RomFS %s, store %s, cache %s, validation %s)", lib, m_romfs, m_store, m_cache,
+    hos_log("hr host: hr starts on its own thread (RomFS %s, store %s, cache %s, validation %s)", m_romfs, m_store, m_cache,
             m_args.validate ? "on" : "off");
     if (!os_thread_start(init_thread, NULL, 1 << 20, "hr host init")) return hos_log("hr host: no thread for hr's init"), 0;
     return 1;
@@ -63,6 +90,7 @@ static int load(void) {
 
 /* (hooks.c game_frame, at each present) */
 void hr_host_frame(void) {
+    model_mirror_frame();   /* (model_mirror.c: hr.mirror's snapshot) */
     static int on = -1, loaded;
     if (on < 0) on = setting_bool(SET_HR_HOST);
     if (!on) return;

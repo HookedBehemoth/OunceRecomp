@@ -30,3 +30,7 @@ float oot_local_shadow_scale(void);
 void determinism_present(long long present);
 /* hr_host.c (hr.host, docs/graphics/hr-in-process.md): at each present */
 void hr_host_frame(void);
+/* hr_host.c: hookshot_hrhost.so, loaded once from any thread (NULL: it did not load) */
+struct os_lib *hr_host_module(void);
+/* model_mirror.c (hr.mirror, injection.md "B1 stage 1"): the shown groups' state handed to hr's mirror, at each present */
+void model_mirror_frame(void);
