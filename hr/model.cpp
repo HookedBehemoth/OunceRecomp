@@ -1,6 +1,7 @@
 // A model on the GPU (model.h).
 #include "model.h"
 
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -596,6 +597,13 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         const Mesh& mesh0 = sh.encoded ? decoded[si].mesh : sh.meshes[0];
         const Mesh* use_mesh = &mesh0;   // (the LOD build draws: LOD 0, the env cube's its own (below))
         if (mesh0.primitive != 3 || mesh0.index_format > 2 || mesh0.index_format == 0) { skip("not u16/u32 triangles"); continue; }
+        // (ZOO_LAST_LOD=<model>,... (diagnosis, a locating test): those models' shapes draw their last LOD mesh)
+        if (const char* v = std::getenv("ZOO_LAST_LOD"); v && !sh.encoded && sh.meshes.size() > 1) {
+            const std::string list = std::string(",") + v + ",";
+            const Mesh& last = sh.meshes.back();
+            if (list.find("," + name + ",") != std::string::npos && last.primitive == 3 && last.index_format >= 1 && last.index_format <= 2)
+                use_mesh = &last;
+        }
         t0 = clk::now();
         const Bfsha* arc = assets.archive(mat.assign->archive, error);
         st.archive_ms += ms_since(t0);
