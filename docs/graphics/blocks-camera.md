@@ -221,6 +221,42 @@ word = tile * [+0x0c] + [+0x08]
 `+0x2c` and `+0x30` scale the depth slice. The count read from the tile is clamped by env 0x710. The cluster's
 producer (`[view+0x2d8]`) is not traced.
 
+env 0x710 is 1000 (C). It is word +0x500 of the 0x630-byte procedural struct, and the struct's initialiser
+`f_80dd8840` stores it (0x80dd89d4..0x80dd89f0). `scene_env_procedural_update` does not write it.
+
+### Recipe: shape user param 1, the model scale (c4 +0x90..+0x9c) (C)
+
+`f_80511d50` 0x80511d50 writes shape user param 1 (`shape_user_param_write` index 1) for every shape of a model
+group. `model_probe_point_update` calls it at 0x8050e220 and 0x8050e318 with s = the group's scale at group +0x228
+(three floats):
+
+- c4 +0x90, +0x94, +0x98 = s.x, s.y, s.z.
+- c4 +0x9c = max(s.x, s.y, s.z). The compare order is: w = s.x > s.z ? s.x : s.z; v = s.y > s.z ? s.y : s.z; when
+  s.x <= s.y, w = v.
+
+The group's scale is the one `model_world_matrix_set` receives (I: the placement's Scale; the captured 12.999999
+for a scale of 13 says it is not copied bit for bit).
+
+### Recipe: a texsrt material param as a matrix (C)
+
+`f_814ec580` 0x814ec580 converts a texsrt param (u32 mode, then scale.x, scale.y, rotate, translate.x,
+translate.y) to six floats. It takes sin and cos from a 256-entry sample table, not from libm:
+
+1. u = (s64)(rotate × 683565248.0f) (`fcvtzs`; the constant is 0x4e22f983). i = (u >> 24) & 0xff.
+   f = (u & 0xffffff) / 16777216 (`ucvtf` with 24 fraction bits).
+2. The entry E = table + 16·i holds four floats: cos, sin, cos delta, sin delta.
+   c = E[0] + f × E[2] and s = E[1] + f × E[3], each one `fmadd`.
+3. With p = s × 0.5 − 0.5 (`fmadd`) and q = c × −0.5:
+   - out[0] = scale.x × c, out[1] = −(scale.y × s), out[2] = s × scale.x, out[3] = c × scale.y;
+   - out[4] = scale.x × ((q − p) − translate.x);
+   - out[5] = (q + p + translate.y) × scale.y + 1.
+
+The table is static data of the executable: `[g_84cb4dc8]` = 0x85b711b4, 256 entries of 16 bytes. Its samples are
+not exact: cos and sin are scaled by about 1.0000377 (1 / sqrt(cos(π / 256))), except the four axis entries, which
+are exact. That formula reproduces 228 of the 256 entries bit for bit, so copy the table from the executable. With
+it, rotate = 262° and scale 14.8 give the captured `c003d25e 416a7d39 c16a7d39 c003d25e` (Tree_A_01's billboard,
+c5 +0x20..+0x2c), and scale 8 gives Tree_B_02's.
+
 ## Open questions
 
 - m3's meaning; m13, m17 (zeroed), m24 and most of m25.

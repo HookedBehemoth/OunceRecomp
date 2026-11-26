@@ -101,6 +101,22 @@ Captured words the zoo does not produce: env 0x2a0-0x2ac, 0x4b0-0x4bc and 0x730-
 
 So with the exposure link set, these words follow EV', not EV: they are exact only when the zoo's EV' is.
 
+**Words only a few programs read (C).** The Land_HrlField_FarWheat programs read these, and the zoo leaves them 0.
+All are `scene_env_procedural_update` stores; env = the listing's `x28` offset + 0x1f0:
+
+| env | Value | Hyrule Field captured |
+|---|---|---|
+| 0x210..0x218, 0x21c | the translation column of the 3×4 at `[[x25+0x18]]` (+0x3c, +0x4c, +0x5c): the view camera's world position; then 1 (0x8049864c..0x80498668) | (−0.045, 152.0, 28.33), 1 |
+| 0x280 | a = `[[scene+0xb90]+0x18]` × `[[scene+0xb90]+0x28]` (0x80494c80) | not flagged |
+| 0x284 | 1 / a, or 1e6 (`g_83e60c64`) when a ≤ 1e-5 (0x80494ca0..0x80494cbc) | 1e6 |
+| 0x390..0x3ac | `scene_env_height_map_params` (cHeightMapParam0 / 1, as `hr/foliage.cpp` computes them) | (−500, −40, 100, …), (1/900, 1/690, 100, …) |
+| 0x408 | 1 when `[scene+0xe20]` bit 41 is set, else 0 (0x804983a8..0x804983bc) | 1 |
+| 0x40c | 1 when `[scene+0xe20]` bit 40 is set, else 0 (0x804983c0..0x804983cc) | 1 |
+| 0x430..0x43c, 0x700..0x70c | the ModelSceneEnvParam words of [shadows.md](shadows.md) STOPGAP(shadow-env-words) | 0.001, 0.0005, 2, 0; …, 1 |
+
+The setters of `[scene+0xe20]` bits 40 and 41 are not traced (U). The same draws' c3 +0x3170..+0x31a8 words hold
+pointers and stale bytes in the capture: they are not inputs.
+
 ## Recipe: the player and wind words (env 0x230..0x2ac)
 
 The plant and web vertex stages read these words for bending. `scene_env_procedural_update` stores them at
