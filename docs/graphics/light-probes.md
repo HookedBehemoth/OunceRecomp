@@ -170,11 +170,72 @@ fine `_G_<x>_<y>` file (C for the data; the streaming code that picks the level 
 (0xc907 = 9 · 0x1600 + 0x307, and so on. The fourth captured base, 0xc93f for a model taken to be in G_14_19, does
 not fit G_14_19's offset 0x4de in G1_1_2; G_14_18's is 0x327. Look the model's Guid up in G1_1_2 directly.)
 
-So the recipe is: find the model's ModelElement by Guid in the G1 file that is loaded for its cell, take that
-element's prefix sum, and add 1 + 0x1600 · slot. The slot is the first free one when the file registers
-(`bake_records_register` 0x80c4e67c..0x80c4e6a4: the first slot with +0x68 == 0), so it depends on the registration
-order. In the capture the two slots equal x + 4·y of the G1 cell, which is what registering the 16 G1 files in index
-order gives (I). The order, and when a fine file replaces a G1 file, are in the streaming code (U).
+So the word is 0x80000000 | (the ModelElement's prefix sum in the file that holds it + 1 + 0x1600 · slot), and the
+slot is the first free one when the file registers (`bake_records_register` 0x80c4e67c..0x80c4e6a4: the first slot
+with +0x68 == 0).
+
+### Recipe: which bake files load, and their slots (C unless marked)
+
+`bake_scene_stream_update` 0x8083fba0 (the bake manager's per-frame function, vtable entry 0x84bc09f0) picks the
+files when the manager's mode +0x2a0 is 2, the grid mode (`f_80845540` sets it with the name format
+`Bake/Scene/<scene>_%s_%u_%u.bkres`). Mode 1 is one `Bake/Scene/<scene>.bkres`.
+
+**Inputs.**
+- The index `Game/BakeSceneLayerConfig/<scene>.game__bake__SceneLayerConfig.bgyml`: `Grid`, a list of
+  {X, Z, LoadDistance}. It lists the fine cells that have a file.
+- The scene's bounds, integers (minX, minZ) and (maxX, maxZ) from the scene component (`f_8083fa70`, `f_8083fad0`),
+  and its byte +0x350 (b). half = (max − min) / 2 per axis. In Hyrule Field the files fit min = −2000, max = 2000
+  and b = 1 (I, from the slot table).
+- The reference position p = (x, z): `[[g_84c9f3e0]]` vfunc +0x98, then that object's vfunc +0x30(0)
+  (0x8083fc78..0x8083fc98; the update is skipped when x is NaN). Which point it is, is U (I: the player; the HF run
+  fits the player position).
+- n = 3 when b != 0, else 4: the window width in cells.
+
+**Step 1: snap and window** (0x8083ff28..0x808400e8).
+- p5 = floor(p · 0.2 + 0.5) · 5 per axis (the position snapped to 5 units).
+- The fine window starts at F = trunc((trunc(p5 + 62 − (125·n >> 1)) − min) / 125) per axis and is n cells wide. A
+  fine cell is 125 units.
+- The level-1 window starts at G = trunc((trunc(p5 + 500 − 500·n) − min) / 1000) and is n cells wide. A level-1
+  cell is 1000 units.
+- After the first frame (byte +0x2b4) a window start moves down only when the offset position is at least 7 units
+  below the old start's edge (min + old · size − 7); it moves up as soon as the new start is higher. The starts are
+  kept at +0x2a4, +0x2a8 (fine) and +0x2ac, +0x2b0 (level 1).
+
+**Step 2: the candidates,** at most 32, in this order of creation.
+1. Each `Grid` entry in file order, when its centre (X·125 − half + 62.5, Z·125 − half + 62.5) is inside the
+   bounds and either:
+   - LoadDistance ≤ 0 and (X, Z) is in the fine window: key = (1 / d, 1);
+   - LoadDistance > 0 and the centre is within LoadDistance of p5: key = (1 / d + 2, 1).
+
+   d = max(the distance from p5 to the centre, 1). These are fine files, `<scene>_G_<X>_<Z>`.
+2. Only when b != 0: each level-1 cell (X, Z) of the level-1 window, Z outer and X inner, whose centre
+   (X·1000 − half + 500, …) is inside the bounds: key = (1 / d, 0). These are `<scene>_G1_<X>_<Z>`
+   (0x80840bd0..0x80840cdc).
+3. A second list of the config with a name per entry (key (1 / d + 2, 1); 0x80840d64..0x8084157c). No shipped
+   config has one.
+4. When the manager's byte +0x2b5 is set, one more entry with key (100, 100) (0x80840fd0).
+
+**Step 3: sort and cut.** `bake_stream_candidates_sort` 0x80842640 sorts by the second key, descending, then by
+the first, descending: fine files before level-1 files, each nearest first. Below 24 entries it is an insertion
+sort, so equal keys keep their creation order. The first 16 are wanted (0x80841088).
+
+**Step 4: load and release.** Wanted entries that the manager's 16-entry table (+0x270..+0x298) already holds
+stay; the others are requested, and entries no longer wanted are released (0x80841130 on; not read in detail). A
+file takes its bake slot when its load completes.
+
+**The slots.** From a fresh scene the files register in the sorted order: slot i holds the i-th wanted entry. That
+is what two runs show (C-run), and it needs the loads to complete in request order (I: one loader, in order). After
+that the slots are history: a file that leaves frees its slot and the next new file takes the lowest free one. So
+for a capture where the player has crossed a cell edge since the scene loaded, the slot table is state and must
+come from the capture.
+
+**Checked against Hyrule Field** (`verify_hf_batch15`, player (−0.045, 32.16), so p5 = (0, 30), F = (15, 15),
+G = (1, 1)): the recipe gives slots 0..8 = G_15_16, G_16_16, G_15_15, G_16_15, G_15_17, G_16_17, G_17_16, G_17_15,
+G_17_17, then G1_1_2, G1_2_2, G1_1_1, G1_2_1, G1_1_3, G1_2_3, G1_3_2. The run's table has exactly slots 0..10 and 12
+so; slots 11 and 13..15 had no record referenced.
+
+Open: which file an entry binds to when both a fine file and a level-1 file hold its Guid (in the run, records
+resolve in both kinds; the lookup order in `bake_entry_resolve`'s resource is not read).
 
 **The material check** (`bake_entry_material_check`, C as read, its option table U):
 

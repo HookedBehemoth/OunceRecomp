@@ -1762,6 +1762,7 @@
 80e80ea0 projector_param_bind             # docs/graphics/shadows.md "The projector's M": copies the ProjectorParam file's fields into the value nodes by name hash
 82e78ec0 model_component_models_build     # docs/graphics/shadows.md "Recipe: instanced models": the model component (vtable 0x84b6cd00): models and instances from the actor's placement records
 80ddc350 cull_group_node_add              # docs/graphics/shadows.md "Recipe: instanced models": appends a model's node to a cull group (+0x18 nodes, +0x28 heads)
+809dcd00 model_group_create               # docs/graphics/injection.md "Model lifetime": allocates and constructs a model group (0x258 bytes, vtables 0x84c288a0 / 0x84c288e0): nodes of 0x38 at +0x18 (count from [x1+0]), identity 3x4 at +0x1f8, scale 1 at +0x228 / +0x234, flag bytes +0x240..+0x242 from the config x1 (+9, +10, +0xb, +0x19); 14 callers
 800a8400 shape_sphere_world_update        # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": rec = M[S+0x54] * the shape's local sphere S+0x40
 83607630 shape_item_sphere_get            # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": the shape items' vfunc +0x40: rec = [[model+0x100] + h18*0x70 + 0x38]
 83607670 shape_item_part_box_get          # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": shape items' vfunc +0x38: part p's box from [entry+0x40]; false when null
@@ -1805,3 +1806,5 @@
 82c248a0 grass_cut_task_match             # docs/graphics/injection.md "Rows 4 and 5": matches a GPU grass-cut record (position, word +0xc) against a task list's items; notifies each match; true when a match was not cut before
 82c23d00 grass_cut_task_notify            # docs/graphics/injection.md "Rows 4 and 5": item+0xc |= 1; with item+0x60, f_82e39e40: the actor's component [[A+0x270]+0x1c0] gets event 10, else the actor is deleted
 80f26840 occl_query_node_create           # docs/graphics/injection.md "Row 11": factory of the 0x50-byte logic node (vtable 0x84aaace0) whose per-frame function is occl_query_job; registered by f_81074250 under hash 0x3396e549
+8083fba0 bake_scene_stream_update         # docs/graphics/light-probes.md "Recipe: which bake files load, and their slots": the bake manager's per-frame function: grid mode picks up to 16 bkres files (fine G_x_z window, level-1 G1_x_z window) sorted nearest first; also calls probe_stream_level_update
+80842640 bake_stream_candidates_sort      # docs/graphics/light-probes.md "Recipe: which bake files load, and their slots": std::sort of 12-byte {key0, key1, index} by key1 then key0, descending; insertion sort below 24 entries
