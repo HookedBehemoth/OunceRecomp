@@ -309,16 +309,15 @@ def model_lod(run):
             b84 = int(g[5], 0) & 0xff
             rows.setdefault(name, {})['q'] = [int(g[0], 0), int(g[1], 0), num(g[2]), num(g[3]), num(g[4]),
                                               b84 - 256 if b84 >= 128 else b84, int(g[7], 0), int(g[6], 0) >> 22 & 1,
-                                              int(g[8], 0) & 1]
+                                              int(g[8], 0) & 1, int(g[6], 0) >> 5 & 1]
     for v in rows.values():
         if 'bits' in v and 't' in v and 'q' in v:
             f = v['bits']
-            v['t'] = [f[0], f[1]]
             v['q'][2:5] = f[6:9]
     if scene and exact_scene:
         scene[3:7] = exact_scene
     raw = rows
-    rows = {k: v['t'] + v['q'] for k, v in rows.items() if 't' in v and 'q' in v}
+    rows = {k: v['q'] for k, v in rows.items() if 't' in v and 'q' in v}   # (T itself is ours: hr computes it from files)
     exact = all('bits' in v for v in raw.values() if 't' in v and 'q' in v)
     return {'run': run, 'scene': scene, 'rows': rows, 'exact': exact} if rows and scene else None
 
@@ -505,7 +504,7 @@ def main():
         L += ['', '[model_lod]   # the instance LOD choice (foliage.md, the spruce crowns): the walk\'s %s (%s)' % (os.path.basename(lod['run']), 'exact bits' if lod['exact'] else '6 digits'),
               'scene = %s   # the owner S: e20, e30, e36, d84, d88, d8c, d90; ModelLodParam MaxLevelDistScale (not walked: 1)'
               % fmt(lod['scene'])]
-        L += ['%s = %s   # T+0, T+8; Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0' % (k, fmt(v))
+        L += ['%s = %s   # Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0, +0x88 bit 5' % (k, fmt(v))
               for k, v in sorted(lod['rows'].items())]
     scx = scene_context(run)
     if scx is not None:   # (the volume fog's run-time state, STOPGAP(fog-state): volume_fog_update 0x80491580 writes these words)

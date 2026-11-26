@@ -948,6 +948,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             offset_modes[mode]++;
         }
         in.shape_seed = p.shape_seed;
+        in.unit_flags = p.unit_flags | 0x801u;
+        in.lod_display = p.lod_display, in.lod_half_diag = p.lod_half_diag, in.lod_half_diag_set = p.lod_half_diag_set;
         // (the main view's per-instance cull, for a pre-actor placement: an instance record of its type's instanced model
         // (pre-actor.md step 4). Its world sphere from the model's sphere through the placement's 3x4 and scale (the
         // record's +0x30 rows and +0x60 scale; STOPGAP(preactor-info-scale): the ActorInfo scale info+0xb0..+0xb8 taken as 1,
@@ -1254,6 +1256,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                     name.c_str(), fs.view_tested, fs.view_flag, fs.view_near, fs.view_side);
     if (fs.lod_ruled)
         std::printf("scene %s: the instance LOD: %u instances given a LOD, %u of them above LOD 0\n", name.c_str(), fs.lod_ruled, fs.lod_above0);
+    for (const auto& [model, t] : renderer.lod_tables())
+        std::printf("scene %s: the LOD table of %s: T+0 %.9g, T+8 %.9g\n", name.c_str(), model.c_str(), t.first, t.second);
     if (const std::vector<uint8_t>& w = renderer.ss_shadow_words(); w.size() == 0xb0) {
         float f[44];
         uint32_t u[44];

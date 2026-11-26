@@ -64,9 +64,9 @@ g2ac = 0.0   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))
 
 [model_lod]   # the instance LOD choice (foliage.md, the spruce crowns): the walk's verify_hf_batch19 (6 digits)
 scene = [4556806.0, 0.0, 0.0, 0.0, 0.0, -0.0, 1.0, 1.0]   # the owner S: e20, e30, e36, d84, d88, d8c, d90; ModelLodParam MaxLevelDistScale (not walked: 1)
-Land_HrlField_Tree_A_01 = [31.4285, 0.0328639, 0.0, 0.0, 1.0, 0.7, -1.0, -1.0, 3.0, 0.0, 1.0]   # T+0, T+8; Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0
-Land_Kokiri_OuterTree_A_01 = [29.0497, 0.035651, 0.0, 0.0, 1.0, 1.0, 0.302264, -1.0, 0.0, 0.0, 0.0]   # T+0, T+8; Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0
-Land_LakeHrl_Tree_B_02 = [30.7595, 0.0336028, 0.0, 0.0, 1.0, 1.0, -1.0, -1.0, 3.0, 0.0, 1.0]   # T+0, T+8; Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0
+Land_HrlField_Tree_A_01 = [0.0, 0.0, 1.0, 0.7, -1.0, -1.0, 3.0, 0.0, 1.0, 0.0]   # Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0, +0x88 bit 5
+Land_Kokiri_OuterTree_A_01 = [0.0, 0.0, 1.0, 1.0, 0.302264, -1.0, 0.0, 0.0, 0.0, 0.0]   # Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0, +0x88 bit 5
+Land_LakeHrl_Tree_B_02 = [0.0, 0.0, 1.0, 1.0, -1.0, -1.0, 3.0, 0.0, 1.0, 0.0]   # Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0, +0x88 bit 5
 
 [volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
 clock = 17.49990463256836   # +0x188: fog+0xc88, the sum of the frame times

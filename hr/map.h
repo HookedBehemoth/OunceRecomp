@@ -29,6 +29,11 @@ struct Placed {
     // (its GameActorInfo row, as model_unit_actor_info_flags puts it in the unit's +0x88: IsBakeCaster 0x80000, IsFarActor
     // 0x100000, IsForceEnableStaticDepthShadow 0x2000; an actor without a row: none of them (only bits 0 and 0x800))
     uint32_t unit_flags = 0;
+    // (the unit's LOD inputs from its ActorInfo row (model_unit_actor_info_flags 0x80511c04..0x80511c5c): Q+0x20 the row's
+    // DisplayRadius, -1 when the actor has no ActorInfo row; Q+0x24 half the diagonal of ModelAabbMax - ModelAabbMin, written
+    // only when its square is > 0 (lod_half_diag_set))
+    float lod_display = -1, lod_half_diag = 0;
+    bool lod_half_diag_set = false;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (srt_matrix))
     float scale[3] = {1, 1, 1};   // (the banc's Scale, which world holds too)
     // (drawn by the pre-actor renderer (pre-actor.md): its slot's bit 13 (eligible) and bit 12 (displayed) set; the model is

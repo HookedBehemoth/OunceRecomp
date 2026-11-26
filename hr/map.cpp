@@ -511,17 +511,27 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 const BymlNode* fs = row.get("IsForceEnableStaticDepthShadow");
                 if (id && ((far && far->num != 0) || (fs && fs->num != 0))) static_shadow_actors.insert(id->str);
                 // (model_unit_actor_info_flags: IsBakeCaster (+0x6e) 0x80000, IsFarActor (+0x73) 0x100000,
-                // IsForceEnableStaticDepthShadow (+0x74) 0x2000)
+                // IsForceEnableStaticDepthShadow (+0x74) 0x2000, IsInvalidShapeLod (+0x78, the parser's key at 0x83dfb8dd) 0x20000000)
                 const BymlNode* bake = row.get("IsBakeCaster");
+                const BymlNode* nolod = row.get("IsInvalidShapeLod");
                 if (id)
                     unit_flags[id->str] = (bake && bake->num != 0 ? 0x80000u : 0) | (far && far->num != 0 ? 0x100000u : 0) |
-                                          (fs && fs->num != 0 ? 0x2000u : 0);
+                                          (fs && fs->num != 0 ? 0x2000u : 0) | (nolod && nolod->num != 0 ? 0x20000000u : 0);
             }
             break;
         }
     // (the ActorInfo rows' pre-actor fields (RSDB ActorInfo.Product.*.rstbl.byml.zs, the rows actor_info_fill
     // 0x805d3de0 keeps at info+0xc8))
     std::map<std::string, PreActorRow> preactor_rows;
+    // (every row's LOD inputs (Placed::lod_display, lod_half_diag): DisplayRadius at row +0xa8 (the row constructor's default
+    // 1000 when absent), ModelAabbMax / Min at +0xbc / +0xc8 (the parser f_805cb760); the half diagonal as
+    // model_unit_actor_info_flags computes it (0x80511c1c..0x80511c58): each half extent, then x² + y² + z² with fused
+    // adds, its root when > 0)
+    struct LodRow {
+        float display = 1000, half_diag = 0;
+        bool half_diag_set = false;
+    };
+    std::map<std::string, LodRow> lod_rows;
     if (!out.base.empty() && std::filesystem::is_directory(romfs.root() + "/RSDB"))
         for (const auto& e : std::filesystem::directory_iterator(romfs.root() + "/RSDB")) {
             const std::string f = e.path().filename().string();
@@ -531,6 +541,19 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
             if (!romfs.read("RSDB/" + f, b, nullptr) || !byml_read(b, rows)) return error = "RSDB/" + f + ": not read", false;
             for (const BymlNode& row : rows.items) {
                 const BymlNode* id = row.get("__RowId");
+                if (id) {
+                    LodRow& lr = lod_rows[id->str];
+                    if (const BymlNode* v = row.get("DisplayRadius")) lr.display = (float)v->num;
+                    const BymlNode* mx = row.get("ModelAabbMax");
+                    const BymlNode* mn = row.get("ModelAabbMin");
+                    auto at = [](const BymlNode* n, const char* k) {
+                        const BymlNode* v = n ? n->get(k) : nullptr;
+                        return v ? (float)v->num : 0.0f;
+                    };
+                    const float hx = (at(mx, "X") - at(mn, "X")) * 0.5f, hy = (at(mx, "Y") - at(mn, "Y")) * 0.5f, hz = (at(mx, "Z") - at(mn, "Z")) * 0.5f;
+                    const float sq = std::fma(hz, hz, std::fma(hy, hy, hx * hx));
+                    if (sq > 0) lr.half_diag = std::sqrt(sq), lr.half_diag_set = true;
+                }
                 const BymlNode* use = row.get("UsePreActorRenderer");
                 if (!id || !use || use->num == 0) continue;
                 PreActorRow& r = preactor_rows[id->str];
@@ -658,6 +681,8 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 if (const BymlNode* b = a.get("Bakeable")) p.bakeable = b->num != 0;
                 p.static_shadow_actor = static_shadow_actors.count(name) != 0;
                 if (const auto u = unit_flags.find(name); u != unit_flags.end()) p.unit_flags = u->second;
+                if (const auto l = lod_rows.find(name); l != lod_rows.end())
+                    p.lod_display = l->second.display, p.lod_half_diag = l->second.half_diag, p.lod_half_diag_set = l->second.half_diag_set;
                 srt_matrix(s, r, t, p.world);
                 std::copy(s, s + 3, p.scale);
                 // (a pre-actor placement (pre-actor.md "Recipe: the pre-actor placements"): eligible (slot+0x98 bit 13) with

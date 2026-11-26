@@ -46,7 +46,7 @@ struct SampleDesc {
     float view[12] = {}, inv_view[12] = {}, proj[16] = {}, view_proj[16] = {};   // (row-major, m0 as the game wrote it)
     hr::PlayerWind player_wind;      // ([player_wind]: env 0x23c..0x2ac; its position is look_at, env 0x230)
     // ([model_lod]: the instance LOD choice's captured inputs, hr::ModelLod. scene = [e20, e30, e36, d84, d88, d8c, d90,
-    // max_level_dist_scale]; <model> = [t0, t8, q38, q3c, q40, q44, q48, q84, kind, q88_bit22, q8b_bit0])
+    // max_level_dist_scale]; <model> = [q38, q3c, q40, q44, q48, q84, kind, q88_bit22, q8b_bit0, q88_bit5])
     bool have_model_lod = false;
     hr::ModelLod model_lod;
     bool have_look_at = false;

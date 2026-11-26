@@ -216,8 +216,9 @@ and trunk shapes' LOD 2 meshes are stubs:
 - **The game** draws every one of these trees at LOD 2 in `verify_hf_batch15` (C: the index counts in the drawlog are
   3, 6, 12, 87 and 108; the cull walk's rec+0x14 is 2 for all 20 `Land_HrlField_Tree_A_01` instances at view depth
   265..324, and the 9 `Obj_Tree_A_01` at 92..236 draw 12 / 12 / 12 / 108).
-- **The zoo** runs the distance rule below for models with captured words (`STOPGAP(lod-table)`,
-  [zoo-inputs.md](zoo-inputs.md)), and draws LOD 0 of every other model. At LOD 0 it draws the full leaf, branch and
+- **The zoo** runs the distance rule below for models with captured Q and owner words (`STOPGAP(lod-table)`,
+  [zoo-inputs.md](zoo-inputs.md)), with T computed from files as "The writer of T+0 / T+4 / T+8" says, and draws
+  LOD 0 of every other model. At LOD 0 it draws the full leaf, branch and
   trunk meshes and the billboard's stub; the leaf material then fades the leaves out by distance (its prepass
   discards beyond the material's fade distances 55 / 32 and 65 / 34), which leaves trunks without crowns.
 

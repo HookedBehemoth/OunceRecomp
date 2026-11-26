@@ -81,8 +81,10 @@ the counts are index counts:
 - **The sources (C unless marked).**
   - P = `[[unit+0x78]+0x18]` (`model_instance_setup` 0x80513534). The cull reaches it through `[[item+8]]` only
     on one branch (0x8009e188..0x8009e19c).
-  - rec = `[unit+0x40]` + view·0x100. `f_80516f10` sets rec+0 = 0.25 and rec+8 = 16/3 (0x40aaaaab). No other code
-    builds 0x40aaaaab, so no other writer is known (I).
+  - rec = `[unit+0x40]` + view·0x100. `f_80516f10` sets rec+0 = 0.25 and rec+8 = 16/3 (0x40aaaaab).
+    `model_lod_table_write` 0x80516d50 then overwrites rec+0 = D, rec+4 = 1 and rec+8 = 1 / (D − 1) in every view when
+    (P+0x88 & 0x20000001) == 1. D comes from the ActorInfo row's DisplayRadius and AABB, the LOD count and P+0x88
+    (see [foliage.md](foliage.md), "The writer of T+0 / T+4 / T+8"). hr computes it.
   - P+0x40 = the placement's `GameModelController_LodStartDistCoef`. P+0x44 = its
     `GameModelController_LodMaxLevelDistScale`. Both default to 1.0, and `f_800a9540` 0x800a97e8 writes them
     unless P+0x8a bit 2 is set. All 22 HF child spruces (`HyruleField_Child_Dynamic`) have MaxLevelDistScale 0.7.
@@ -122,9 +124,9 @@ the counts are index counts:
        - d8c = −(StaticOffset + d84) − d88·s9 = −0.
        - d90 = LodStartDistCoefForConsole = 1.
      - So L = d8c = −0, and v = z + D (d90 · P+0x40 = 1).
-     - For the spruce, n = 3, W = P+0x44 = 0.7, E = 16/3 and D = 0.25. It reaches LOD n − 1 = 2 when
-       −(z + 0.25) · 16/3 > 0.7, that is, z < −0.381.
-     - Every tree beyond about 0.4 m draws at LOD 2, as the capture's 20 spruces do. The writer of +0x2e9 is still
+     - For the HF spruce, n = 3, W = P+0x44 = 0.7, D = 31.4285 and E = 1 / (D − 1) = 0.0328639. It reaches LOD 1
+       beyond a view depth of 31.43 m and LOD n − 1 = 2 when E · (d − D) > 0.7, beyond 52.7 m.
+     - The capture's spruces at 265..382 m draw at LOD 2, which matches. The writer of +0x2e9 is still
        open in [terrain.md](terrain.md); only its value is known.
   2. Find the start LOD (`[x23+0x2c]`, 0x8009e2b0) and the writers of `[mgr+0xe20]` bit 22 and `[mgr+0x1514/0x1518]`.
   3. Check the rule against the 20 spruces at LOD 2.

@@ -102,6 +102,12 @@ struct Instance {
     bool template_matrices = false;
     bool draw_bit = true;
     uint32_t view_mask = 0xffffffff;
+    /// The model unit's LOD inputs from files (hr::Placed): Q+0x88's bits from the GameActorInfo row (bit 0 and 0x800 always,
+    /// model_unit_actor_info_flags 0x80511c64 / 0x80511ce0), Q+0x20 the ActorInfo DisplayRadius (-1: no row), Q+0x24 its
+    /// AABB half diagonal (lod_half_diag_set: written)
+    uint32_t unit_flags = 0x801;
+    float lod_display = -1, lod_half_diag = 0;
+    bool lod_half_diag_set = false;
 };
 
 /// What a frame's draws bound, per draw (the zoo's --dump-draws): for a numeric comparison with a capture's block dump
@@ -276,6 +282,7 @@ private:
     ComputeProgram ss_prog_;
     Program shadow_merge_ss_;
     bool ss_ready_ = false, ss_frame_ = false;
+    std::map<std::string, std::pair<float, float>> lod_tables_;
     std::vector<uint8_t> ss_words_;   // (the last dispatch's context block (0x80) then its size block (0x30))
     bool load_ss_shadow(Assets& assets, std::string& error);
 
@@ -283,6 +290,8 @@ public:
     /// The last screen-space shadow dispatch's blocks: the context block (0x80 bytes) then the size block (0x30); empty
     /// when none ran
     const std::vector<uint8_t>& ss_shadow_words() const { return ss_words_; }
+    /// The last frame's LOD tables by model (T+0, T+8 of the last instance the distance rule reached)
+    const std::map<std::string, std::pair<float, float>>& lod_tables() const { return lod_tables_; }
 
 private:
     VkShaderEXT task_prep_ = VK_NULL_HANDLE;   // (shaders/task_prep.comp: a foliage draw's task header from its draw list's record)
