@@ -52,3 +52,38 @@ wind = [-12.063526153564453, 0.0, -9.377610206604004]   # +0x1f0: fog+0x1198, th
 z_power = 1.0   # +0x18c: fog+0x11a8, the dynamic slice power (or the WorldParam ConstantZPow)
 z_power_last = 1.0   # +0x1ac: fog+0x11ac, the previous frame's
 height_map_layer = 1   # +0x1ec / 4: the multi-layer height map's entry (the player's height picks it)
+
+[vfx]   # the Vfx3 system's run-time state a still cannot derive
+wind = [-0.6757138967514038, 0.0, -0.5252677798271179]   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw
+
+[world_offset]   # the split of the draws' c4 world translation (blocks-camera.md): cell, full or zero
+# (sample_from_run.py world_offset_modes: draws matched to the banc actor at their world translation; per
+# actor when its instances agree, else per instance h<banc Hash>)
+Land_Deku_BranchFloor_A_01 = "zero"   # 1 instances
+Land_Deku_CaveProp_B_09 = "zero"   # 7 instances
+Land_Deku_CaveProp_C_02 = "zero"   # 3 instances
+Land_Deku_CaveProp_C_03 = "zero"   # 6 instances
+Land_Deku_CliffEdge_B_01 = "zero"   # 4 instances
+Land_Deku_Fence_A_01 = "zero"   # 15 instances
+Land_Deku_Fence_A_02 = "zero"   # 1 instances
+Land_Deku_Fence_A_04 = "zero"   # 5 instances
+Land_Deku_Fence_A_05 = "zero"   # 7 instances
+Land_Deku_Ground_A_02 = "zero"   # 3 instances
+Land_Deku_Ground_A_03 = "zero"   # 8 instances
+Land_Deku_Ground_A_05 = "zero"   # 1 instances
+Land_Deku_RoomProp_A_01 = "zero"   # 3 instances
+Land_Deku_RoomProp_B_01 = "zero"   # 6 instances
+Land_Deku_RoomProp_B_02 = "zero"   # 1 instances
+Land_Deku_RoomProp_B_03 = "zero"   # 1 instances
+Land_Deku_Room_Parts_B_04 = "zero"   # 1 instances
+Land_Deku_Shaft_A_02 = "zero"   # 1 instances
+Land_Deku_Vine_A_01 = "zero"   # 1 instances
+Land_Deku_Vine_A_02 = "zero"   # 2 instances
+Land_IvyClimbable_A_01 = "zero"   # 1 instances
+Land_IvyClimbable_A_03 = "zero"   # 1 instances
+Land_Kokiri_FieldProp_A_34 = "zero"   # 2 instances
+Land_Kokiri_Mushroom_A_06 = "zero"   # 4 instances
+Land_Kokiri_Mushroom_A_07 = "zero"   # 4 instances
+Land_Kokiri_Mushroom_A_08 = "zero"   # 8 instances
+Obj_InsideTheDekuTree_InteractiveSpiderWebParts_A_01 = "zero"   # 1 instances
+Obj_InsideTheDekuTree_SpiderWeb_A_01 = "cell"   # 1 instances

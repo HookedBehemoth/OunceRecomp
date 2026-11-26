@@ -263,6 +263,7 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
     }
     if (blk.name == "gsys_shape") {   // (the world matrix, and zeros: record index and flags 0 skip the storage lookups)
         put(out, shp::world__world, d.world, sizeof d.world);
+        put(out, shp::world_offset__world_offset, d.world_offset, sizeof d.world_offset);
         // (+0x90 and +0xf0: (1, 1, 1, 1) in every colour-pass draw of the Sage Room capture (C: texdump2_sage, 234 draws of
         // 9 materials). +0xf0 scales the lit colour: left 0, the props' and floors' colour was black but for their
         // emission (found by bisecting with --captured-shape); its name is not in the layout)

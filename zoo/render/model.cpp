@@ -380,6 +380,13 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
     const ModelRes& m = res_.models[0];
     name = m.name;
     st.parse_ms += ms_since(t0);
+    // (the material entries' world-offset conditions, model_instance_setup 0x80514940..0x8051497c (blocks-camera.md, the
+    // shape block's world offset))
+    any_bake_cast_ao = any_priority_vr = false;
+    for (const Material& mat : m.materials) {
+        any_bake_cast_ao |= mat.info_string("r_nbake_cast_ao") == "true";
+        any_priority_vr |= mat.info_string("gsys_priority_hint") == "vr";
+    }
     // (the bones' world matrices in bind pose, the model's world matrix the identity; then the palette)
     const Skeleton& sk = m.skeleton;
     std::vector<M34> bone_world(sk.bones.size(), kIdentity);

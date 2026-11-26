@@ -24,7 +24,7 @@ import argparse, collections, csv, math, os, re, shutil, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-import ainb, evfl, zs, byml_write as B
+import ainb, evfl, zs, byml, byml_write as B
 
 CAMERA_SIZE, ENV_SIZE = 0x3500, 0x4240
 
@@ -125,6 +125,53 @@ def blocks(run, size):
     with open(f'{run}/blockdump.bin', 'rb') as f:
         f.seek(int(r['bin_off']))
         return f.read(int(r['bin_len'])), n, len(count)
+
+
+def world_offset_modes(run, romfs, folder, file):
+    """per banc actor, how the game split its shapes' world translation (blocks-camera.md, the shape block's world
+    offset): 'cell' (c4 +0x40 = 10 trunc(T / 10), the rows the remainder), 'full' (+0x40 = T, the rows' translation 0:
+    f_80828170's path), 'zero' (+0x40 = 0). A draw is the actor's when its c4 world translation (rows + offset) is the
+    actor's Translate (within 0.01); shapes on a moved bone match no actor and are not counted. {(name, banc Hash):
+    Counter}"""
+    actors = []
+    for kind in ('_Static', '_Dynamic'):
+        p = f'{romfs}/Banc/{folder}/{file}{kind}.bcett.byml.zs'
+        if os.path.exists(p):
+            for a in byml.load(zs.decompress(open(p, 'rb').read())).get('Actors', []):
+                if 'Gyaml' in a:
+                    actors.append(((a['Gyaml'], a.get('Hash', 0)), [float(x) for x in a.get('Translate', [0, 0, 0])]))
+    cells = collections.defaultdict(list)
+    for key, t in actors:
+        cells[tuple(round(x) for x in t)].append((key, t))
+    out = collections.defaultdict(collections.Counter)
+    seen = set()
+    rows = csv.DictReader(open(f'{run}/blockdump.tsv'), delimiter='\t')
+    with open(f'{run}/blockdump.bin', 'rb') as f:
+        for r in rows:
+            if r['type'] != 'u' or r['stage'] != '0' or r['slot'] != '4' or int(r['size'], 16) != 0x100 or r['addr'] in seen:
+                continue
+            seen.add(r['addr'])
+            f.seek(int(r['bin_off']))
+            b = f.read(int(r['bin_len']))
+            m = struct.unpack_from('<12f', b, 0)
+            rt, o = (m[3], m[7], m[11]), struct.unpack_from('<3f', b, 0x40)
+            w = [x + y for x, y in zip(rt, o)]
+            hit = [(n, t) for c in [tuple(round(x) + d for x, d in zip(w, (dx, dy, dz))) for dx in (-1, 0, 1)
+                                    for dy in (-1, 0, 1) for dz in (-1, 0, 1)]
+                   for n, t in cells.get(c, []) if max(abs(x - y) for x, y in zip(t, w)) < 0.01]
+            if len({n for n, _ in hit}) != 1:
+                continue
+            name, t = hit[0]
+            if all(x == 0 for x in o):
+                mode = 'zero'
+            elif all(abs(x - 10 * math.trunc(y / 10)) < 1e-3 for x, y in zip(o, t)):
+                mode = 'cell'   # (also a full one whose T is on the 10-unit grid: the two are the same words)
+            elif all(x == 0 for x in rt):
+                mode = 'full'
+            else:
+                mode = 'other'
+            out[name][mode] += 1
+    return out
 
 
 SCENE_CONTEXT_PROG = '27ee9883e2a20323'   # (the froxel chain's 882, whose u2 is the volume fog's SceneContext)
@@ -360,6 +407,26 @@ def main():
         L += ['', '[vfx]   # the Vfx3 system\'s run-time state a still cannot derive',
               'wind = %s   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw'
               % fmt(fl(wind, 0x1c0, 3))]
+    if 'banc_folder' in info:   # (STOPGAP(world-offset-full), STOPGAP(no-actor-info-row): the zoo takes these per actor)
+        inst = world_offset_modes(run, romfs, info['banc_folder'], info['banc_file'])
+        if inst:
+            L += ['', '[world_offset]   # the split of the draws\' c4 world translation (blocks-camera.md): cell, full or zero',
+                  '# (sample_from_run.py world_offset_modes: draws matched to the banc actor at their world translation; per',
+                  '# actor when its instances agree, else per instance h<banc Hash>)']
+            names = collections.defaultdict(dict)
+            for (n, h), c in inst.items():
+                names[n][h] = c
+            for n in sorted(names):
+                per = {h: next(iter(c)) for h, c in names[n].items() if len(c) == 1}
+                if len(set(per.values())) == 1 and len(per) == len(names[n]):
+                    L.append('%s = %s   # %d instances' % (n, tstr(next(iter(per.values()))), len(per)))
+                    continue
+                for h in sorted(names[n]):
+                    c = names[n][h]
+                    if len(c) == 1:
+                        L.append('h%016x = %s   # %s' % (h, tstr(next(iter(c))), n))
+                    else:
+                        L.append('# h%016x (%s): mixed, %s' % (h, n, ', '.join('%s %d' % kv for kv in sorted(c.items()))))
     text = '\n'.join(L) + '\n'
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

@@ -82,6 +82,10 @@ struct Instance {
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows)
     // (left out of the sun cascades when the frame has the static depth shadow: the banc's Bakeable actors (I))
     bool static_cascade_skip = false;
+    /// The shape block's world offset (c4 +0x40, blocks-camera.md): the draws' root 3x4 takes the translation less it,
+    /// and the shape block carries it in member 5 (model_world_matrix_set 0x802ce300's cell split, or f_80828170's
+    /// full path: the offset the whole translation)
+    float world_offset[3] = {0, 0, 0};
 };
 
 /// What a frame's draws bound, per draw (the zoo's --dump-draws): for a numeric comparison with a capture's block dump

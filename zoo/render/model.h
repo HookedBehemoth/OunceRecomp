@@ -162,6 +162,9 @@ public:
     /// The skeleton palette in bind pose (12 floats, a 3x4 row-major matrix, an entry: smooth entries the model's world
     /// matrix, rigid ones the model's world matrix times the bone's bind matrix)
     std::vector<float> palette;
+    /// The material entries' render infos model_instance_setup tests for shape flag 0x200 (0x80514940..0x8051497c): any
+    /// r_nbake_cast_ao "true" (counts with the unit's IsBakeCaster), any gsys_priority_hint "vr" (M+0x15b == 3)
+    bool any_bake_cast_ao = false, any_priority_vr = false;
 
 private:
     Device* dev_ = nullptr;

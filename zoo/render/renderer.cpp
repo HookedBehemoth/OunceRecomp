@@ -1770,6 +1770,15 @@ bool identity34(const float m[12]) {
     static const float id[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
     return std::memcmp(m, id, sizeof id) == 0;
 }
+/// A placed instance's draw: the root 3x4 with its translation less the world offset (model_world_matrix_set 0x802ce300
+/// stores T - offset in the root; f_80828170's full path zeroes it), times the shape's; the offset goes to the block
+void instance_world(const Instance& in, const float shape[12], DrawContext& ctx) {
+    float root[12];
+    std::memcpy(root, in.world, sizeof root);
+    for (int r = 0; r < 3; r++) root[4 * r + 3] -= in.world_offset[r];
+    mul34(root, shape, ctx.world);
+    std::memcpy(ctx.world_offset, in.world_offset, sizeof ctx.world_offset);
+}
 }  // namespace
 
 // The frame, as `pass_scene_pipeline` records the game's frame. Each step names the game function it reproduces. The
@@ -1836,15 +1845,19 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     };
     float eye[3] = {};
     const bool have_eye = scene.eye(eye);
-    // (each placed instance's palette: the instance's matrix times the model's bind-pose entries)
+    // (each placed instance's palette: the instance's matrix (its translation less the world offset, as the root
+    // model_world_matrix_set stores) times the model's bind-pose entries)
     std::vector<std::vector<float>> palettes(instances.size());
     for (uint32_t i = 0; i < instances.size(); i++) {
         const Instance& in = instances[i];
         if (!in.model) continue;
         if (!identity34(in.world)) {
+            float root[12];
+            std::memcpy(root, in.world, sizeof root);
+            for (int r = 0; r < 3; r++) root[4 * r + 3] -= in.world_offset[r];
             const std::vector<float>& p = in.model->palette;
             palettes[i].resize(p.size());
-            for (size_t e = 0; e + 12 <= p.size(); e += 12) mul34(in.world, p.data() + e, palettes[i].data() + e);
+            for (size_t e = 0; e + 12 <= p.size(); e += 12) mul34(root, p.data() + e, palettes[i].data() + e);
         }
         for (const Draw& d : in.model->draws) {
             float c[3];
@@ -1973,7 +1986,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             ctx.instance = placed ? it.inst : 0, ctx.label = &d.label, ctx.material = d.material_index;
             ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = !placed || palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
             if (!placed || identity34(instances[it.inst].world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
-            else mul34(instances[it.inst].world, d.world, ctx.world);
+            else instance_world(instances[it.inst], d.world, ctx);
             DrawRecord* rec = nullptr;
             if (g_trace.tsv) g_trace_what = m->name.substr(m->name.rfind('.') + 1) + ":" + d.label;
             if (dump && record) {
@@ -3494,7 +3507,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                 DrawContext ctx;
                                 ctx.instance = v.inst, ctx.label = &d.label, ctx.material = d.material_index, ctx.model = &in.model->name, ctx.shape = d.shape;
                                 if (identity34(in.world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
-                                else mul34(in.world, d.world, ctx.world);
+                                else instance_world(in, d.world, ctx);
                                 std::vector<uint8_t> c4(scene.block_size(bs), 0);
                                 scene.block(bs, fc, ctx, c4);
                                 // (the vertex stage: u0.3 the context ([ctx+0x18]+0x3e0), u0.4 the shape's block (f_8029ffa0),

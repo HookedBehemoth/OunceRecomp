@@ -52,6 +52,7 @@ struct DrawContext {
     const std::string* model = nullptr;
     uint32_t shape = 0;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (object -> world, 3x4 rows)
+    float world_offset[3] = {0, 0, 0};                         // (the shape block's member 5: world = world rows + it)
     const std::vector<float>* palette = nullptr;               // (the skeleton palette: 3x4 rows an entry)
     uint32_t material = 0;                                     // (the shape's material index in its model)
     uint32_t instance = 0;                                     // (the placed instance's index, and the draw's shape__material

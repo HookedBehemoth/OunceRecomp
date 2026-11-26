@@ -874,8 +874,10 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     {
         uint32_t far = 0, bak = 0;
         for (const zoo::Placed& p : desc.placed) far += p.static_shadow_actor, bak += p.bakeable;
-        std::printf("scene %s: %u placed with ActorInfo IsFarActor / IsForceEnableStaticDepthShadow, %u Bakeable\n", name.c_str(), far, bak);
+        std::printf("scene %s: %u placed with GameActorInfo IsFarActor / IsForceEnableStaticDepthShadow, %u Bakeable\n", name.c_str(), far, bak);
     }
+    std::set<std::string> offset_mismatch;
+    std::map<std::string, uint32_t> offset_modes;
     for (const zoo::Placed& p : desc.placed) {
         auto& m = models[p.model];
         if (!m) {
@@ -900,10 +902,50 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         // IsForceEnableStaticDepthShadow actors (C by the code: f_805134c0 0x80514960), and the banc's Bakeable actors
         // (I: by the Kokiri capture's cascades; the code that reads Bakeable for this is not traced))
         in.static_cascade_skip = p.static_shadow_actor || (p.bakeable && g_bakeable_cascade_skip);
+        // (the shape block's world offset (blocks-camera.md): model_instance_setup gives a material entry flag 0x200 when
+        // its r_nbake_cast_ao is "true" and the unit has IsBakeCaster (0x80514940..0x8051494c), when the unit has
+        // IsForceEnableStaticDepthShadow or IsFarActor (+0x88 & 0x102000, 0x80514070..0x8051408c), or when its
+        // gsys_priority_hint is "vr" (M+0x15b == 3, 0x80514970..0x8051497c); the entry word's bit 1 branch is 0 on a first
+        // setup. Model +0x2fc bit 7 is set when no entry got it (0x80514f18..0x80514f4c). With bit 7,
+        // model_world_matrix_set 0x802ce300 splits the root translation T into 10 trunc(T / 10) (fcvtzs(T x 0.1f), times
+        // 1 / 0.1f) and the remainder; f_80828170 instead puts all of T in the offset when [[model+0x48]+0x70] bit 0 is
+        // set: STOPGAP(world-offset-full), that byte's writer not traced, the capture's per-actor mode
+        // (sample [world_offset]). An actor without a GameActorInfo row: STOPGAP(no-actor-info-row), the capture's mode)
+        {
+            // (the capture's mode: the instance's (h<banc Hash>), else its actor's when all its captured instances agree)
+            char hkey[24];
+            std::snprintf(hkey, sizeof hkey, "h%016llx", (unsigned long long)p.hash);
+            auto cap = p.hash ? desc.s.world_offset.find(hkey) : desc.s.world_offset.end();
+            if (cap == desc.s.world_offset.end()) cap = desc.s.world_offset.find(p.actor);
+            const std::string* captured = cap == desc.s.world_offset.end() ? nullptr : &cap->second;
+            std::string mode;
+            if (!p.actor_info_row) {
+                // (a sample's capture must give it; a description without a capture has none: offset 0, listed)
+                if (!captured && desc.sample)
+                    return std::fprintf(stderr, "zoo: %s: no GameActorInfo row and no captured world offset mode (STOPGAP(no-actor-info-row))\n",
+                                        p.actor.c_str()), 1;
+                if (!captured) offset_mismatch.insert(p.actor + ": no GameActorInfo row and no capture: offset 0 (STOPGAP(no-actor-info-row))");
+                mode = captured ? *captured : "zero";
+            } else {
+                const bool flag = (m->any_bake_cast_ao && (p.unit_flags & 0x80000)) || (p.unit_flags & 0x102000) || m->any_priority_vr;
+                mode = flag ? "zero" : captured && *captured == "full" ? "full" : "cell";
+                if (!flag && !captured && desc.sample) offset_modes["cell (no captured mode: the full path not known)"]++;
+                if (captured && *captured != mode) offset_mismatch.insert(p.actor + ": the capture's " + *captured + ", the code's " + mode);
+            }
+            const float T[3] = {p.world[3], p.world[7], p.world[11]};
+            for (int r = 0; r < 3; r++) {
+                if (mode == "full") in.world_offset[r] = T[r];
+                else if (mode == "cell") in.world_offset[r] = (1.0f / 0.1f) * (float)(int32_t)(T[r] * 0.1f);
+                else if (mode != "zero") return std::fprintf(stderr, "zoo: %s: world offset mode %s unknown\n", p.actor.c_str(), mode.c_str()), 1;
+            }
+            offset_modes[mode]++;
+        }
         inst.push_back(in);
         counts[p.actor]++;
     }
     for (const auto& [a, n] : counts) std::printf("scene %s: %u x %s\n", name.c_str(), n, a.c_str());
+    for (const auto& [k, n] : offset_modes) std::printf("scene %s: world offset: %u %s\n", name.c_str(), n, k.c_str());
+    for (const std::string& x : offset_mismatch) std::printf("scene %s: world offset: %s\n", name.c_str(), x.c_str());
     // (the terrain: the map's TerrainArc scenes, tiles chosen for the scene's eye; one more instance at the identity)
     hr::GpuModel terrain;
     if (g_terrain && !desc.terrain.empty()) {
