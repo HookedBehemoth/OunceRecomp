@@ -385,14 +385,15 @@ def cmd_inputs(a):
         gp = align.get(zp)
         by_codes = collections.defaultdict(list)
         for k in gpass.get(gp, []): by_codes[(gd[k]['vs'], gd[k]['fs'])].append(k)
+        miss = unmatched if a.zpass is None or a.zpass == zp[0] else collections.Counter()   # (--pass: its draws only)
         for z in zs:
             label = z['what'] or 'prog %s/%s' % (z['codes'][0][:8], z['codes'][1][:8])
             if gp is None:
-                unmatched[(label, 'no game pass of size %s shares a draw' % zp[1])] += 1
+                miss[(label, 'no game pass of size %s shares a draw' % zp[1])] += 1
                 continue
             cands = [k for k in by_codes.get(z['codes'], []) if k not in used]
             if not cands:
-                unmatched[(label, 'no game draw of its programs in the pass')] += 1
+                miss[(label, 'no game draw of its programs in the pass')] += 1
                 continue
             if z['world'] is not None:
                 near = []
@@ -400,14 +401,14 @@ def cmd_inputs(a):
                     p = gworld(gb.get(k, {}))
                     if p is not None and float(np.abs(p - z['world']).max()) <= 0.01: near.append(k)
                 if not near:
-                    unmatched[(label, 'no game draw within 1 cm')] += 1
+                    miss[(label, 'no game draw within 1 cm')] += 1
                     continue
                 # (a model's shapes share its world: the one binding the most same-named textures, then whose blocks
                 # agree most (equal 16-byte rows), so two shapes of one program pair with their own)
                 score = lambda k: sum(gd[k]['tex'].get(l) == t for l, t in z['tex'].items() if not t.startswith('zoo:'))
                 k = max(near, key=lambda k: (score(k), same_rows(gb.get(k, {}), z['blocks'])))
                 if any(not t.startswith('zoo:') for t in z['tex'].values()) and not score(k):
-                    unmatched[(label, 'no game draw at its world binds its textures (another shape)')] += 1
+                    miss[(label, 'no game draw at its world binds its textures (another shape)')] += 1
                     continue
             else:
                 k = cands[0]   # (no world: the next in the game's order)
