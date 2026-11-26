@@ -186,6 +186,7 @@ extern "C" {
     S(DBG_BLOCKDUMP, "debug.blockdump", DEV, "", "<present>: the bytes of every uniform and storage buffer bound per draw and dispatch") \
     S(DBG_TEXDUMP, "debug.texdump", DEV, "", "<present>: the texels of every texture without an asset name a scene-colour draw samples") \
     S(DBG_TEXDUMPID, "debug.texdumpid", DEV, "", "<hex id> or <hex gpu va>+<hex off> (a u32 handle read there),...: with debug.texdump, those pool textures described and copied (asset textures too) at its present") \
+    S(DBG_DRAWCUT, "debug.drawcut", DEV, "", "<fs hex>@<x>:<y>:<z>[#a-b],...: at debug.dump's present and the two after, the draws of that fragment program whose c4 world translation is within 0.01 of the point (the a-th to b-th of them in the present, from 0) are not drawn (logged)") \
     S(DBG_TEXDUMPPROG, "debug.texdumpprog", DEV, "", "<hex key>[@<present>],...: with debug.texdump, the textures and images of each program's first dispatch at or after that present, copied before it") \
     S(DBG_MESHLOG, "debug.meshlog", DEV, "", "mesh draws logged (a value: their filter)")                                     \
     B(DBG_LATEVERTEX, "debug.latevertex", DEV, 0, "late vertex fetch for every program")                                      \

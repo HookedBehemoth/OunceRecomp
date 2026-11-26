@@ -5,6 +5,7 @@
 #include <string>
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -1057,6 +1058,60 @@ void texdump_draw(List* l, const DrawProg* p, const Dyn* d) {
         else l->texdump.push_back(u);
     }
 }
+/// debug.drawcut (diagnosis): true when this draw is one the setting names (its fragment code key and its c4 world
+/// translation, rows 0..2 column 3 + c4 +0x40, within 0.01; with #a-b only the a-th to b-th such draw of the present, counted
+/// from 0 in replay order) at debug.dump's present or the two after; it is logged and not drawn
+bool drawcut(const List* l, const DrawProg* p) {
+    struct Cut { uint64_t fs; float x, y, z; int a = 0, b = 1 << 30; int64_t at = -1; int seen = 0; };
+    static std::vector<Cut> cuts = [] {
+        std::vector<Cut> out;
+        for (const char* v = dbg_value(SET_DBG_DRAWCUT); v && *v;) {
+            Cut c{};
+            int n = 0;
+            if (std::sscanf(v, "%llx@%f:%f:%f%n", (unsigned long long*)&c.fs, &c.x, &c.y, &c.z, &n) < 4) break;
+            v += n;
+            if (*v == '#') {
+                if (std::sscanf(v, "#%d-%d%n", &c.a, &c.b, &n) < 2) break;
+                v += n;
+            }
+            out.push_back(c);
+            if (*v != ',') break;
+            v++;
+        }
+        return out;
+    }();
+    static const int64_t at = [] {
+        const char* v = dbg_value(SET_DBG_DUMP);
+        return v ? atoll(v) : -1;
+    }();
+    if (cuts.empty() || !p || !l->dctx || at < 0) return false;
+    const int64_t now = (int64_t)present_count();
+    if (now < at || now > at + 2) return false;
+    static std::mutex mu;
+    std::lock_guard<std::mutex> lock(mu);
+    const DState& s = l->dctx->s;
+    for (Cut& c : cuts) {
+        if (c.fs != p->codes[1]) continue;
+        for (int st = 0; st < kBankStages; st++) {
+            if (!s.ubo[st][1].addr) continue;
+            float w[19] = {};
+            if (!host->nvn_read(s.ubo[st][1].addr, w, sizeof w)) continue;
+            const float t[3] = {w[3] + w[16], w[7] + w[17], w[11] + w[18]};
+            if (std::fabs(t[0] - c.x) > 0.01f || std::fabs(t[1] - c.y) > 0.01f || std::fabs(t[2] - c.z) > 0.01f) break;
+            if (c.at != now) c.at = now, c.seen = 0;
+            const int ord = c.seen++;
+            if (ord < c.a || ord > c.b) {
+                logf("direct: drawcut: present %lld ls %u dn %u match #%d: drawn", (long long)now, l->serial, l->logged ? l->logged - 1 : 0, ord);
+                break;
+            }
+            logf("direct: drawcut: present %lld match #%d ls %u dn %u rt %llu prog %016llx fs %016llx world (%.4f, %.4f, %.4f): not drawn", (long long)now, ord,
+                 l->serial, l->logged ? l->logged - 1 : 0, (unsigned long long)l->pass.set_rt_at, (unsigned long long)p->key,
+                 (unsigned long long)p->codes[1], t[0], t[1], t[2]);
+            return true;
+        }
+    }
+    return false;
+}
 void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_t count) {
     phlog(l, p);
     const uint32_t dn = l->logged++;
@@ -1646,6 +1701,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
             }
         }
     }
+    if (drawcut(l, prog)) return;
     const uint32_t mk = marks_on() ? mark_before(cb, ind ? "draw indirect" : indexed ? "draw indexed" : "draw", prog->key, l->info.kind, l->info.lr,
                                                  ind ? nargs : (uint32_t)dc.count,
                                                  ind ? 0 : (uint32_t)std::max(1, dc.instances)) : 0;   // 
