@@ -145,9 +145,9 @@ fog's run-time state) are tagged like any other stopgap.
 
 | ID | Zoo location | Now | Game producer | To replace |
 |---|---|---|---|---|
-| `dof-params` | `zoo/render/renderer.cpp` present (`dof_final` RegisterUBO) | cParam0 (0.75, 2^0.75, 5600, 0), cMulParam / cAddParam the far ramp (550.75..3006.75), the triangle z -0.9996448: the Sage Room capture | `pass_dof_stage` `0x8027f550`'s register writer, untraced | RE: the DOF parameter writer |
-| `bloom-near-far` | `zoo/render/renderer.cpp` present (bloom mask cNearFarTexSize) | n 0.1, f 25000 as captured, whatever the camera | `pass_bloom_stage` `0x8027e6c0`'s register writer, untraced | RE: the writer; more zoo code: use the camera's planes |
-| `post-sampler` | `zoo/render/renderer.cpp` (the post passes' sampler) | Linear, clamped | Untraced (the game's sampler is not decoded) | RE: decode the post passes' sampler descriptors |
+| `dof-params` | `zoo/render/renderer.cpp` present (`dof_final` RegisterUBO) | cParam0 (0.75, 2^0.75, 5600, 0), cMulParam / cAddParam the far ramp (550.75..3006.75), the triangle z -0.9996448: the Sage Room capture | `pass_dof_stage` `0x8027f550`'s register writer, untraced (source: [post-chain.md](post-chain.md) `STOPGAP(dof-params)`) | RE: the DOF parameter writer |
+| `bloom-near-far` | `zoo/render/renderer.cpp` present (bloom mask cNearFarTexSize) | n 0.1, f 25000 as captured, whatever the camera | `pass_bloom_stage` `0x8027e6c0`'s register writer, untraced (source: [post-chain.md](post-chain.md) `STOPGAP(bloom-near-far)`) | RE: the writer; more zoo code: use the camera's planes |
+| `post-sampler` | `zoo/render/renderer.cpp` (the post passes' sampler) | Linear, clamped | Untraced (the game's sampler is not decoded) (source: [post-chain.md](post-chain.md) `STOPGAP(post-sampler)`) | RE: decode the post passes' sampler descriptors |
 
 ## Scene loading and textures
 

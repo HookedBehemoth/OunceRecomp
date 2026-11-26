@@ -1141,7 +1141,7 @@
   "env cube: sky_postfx_sky 92d275bc43ace7ba, 9664d94c983793cd, bake_light_resource 1db60f10018f042b, texture_cube_map refilter 1edafd4859845f24 128->1 (11 + 16 draws)"
  ],
  "volume_fog_chain": {
-  "doc": "docs/graphics/post-chain.md section 3a",
+  "doc": "docs/graphics/fog.md; zoo/render/renderer.cpp (the froxel chain)",
   "archive": "AglShader.sharcb",
   "program": "volume_fog",
   "options": [

@@ -1342,7 +1342,7 @@
    "declared_size": 14816,
    "bound_size": 14848,
    "layout_source": "f_80b64d80 (ubo_object_add_member 0x14, 1, 0x39e0, 0x10 at fog+0x11c8); members from the sharcb reflection",
-   "doc": "docs/graphics/post-chain.md 3a",
+   "doc": "docs/graphics/fog.md; zoo/render/renderer.cpp (the froxel chain)",
    "members": [
     {
      "index": 0,

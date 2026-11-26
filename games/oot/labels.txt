@@ -63,7 +63,7 @@
 83537870 texdata_slot_delayed_free        # docs/direct/texture-streaming.md: a referenced slot to the delayed-free list
 83538470 texdata_slot_delayed_free_run    # docs/direct/texture-streaming.md: delayed slot frees
 8079c360 texdata_unregister               # docs/direct/texture-streaming.md: releases the descriptor, finalizes the texture
-80c5f1e0 texdata_water_volume_dummy       # work/assets/native/block-linear.md: WaterVolumeDataDummy; docs/graphics/texture-fallback.md: 4x4 RGBA32F, every texel (50000, 50000, 0, 0): the system-texture dummy E ; docs/graphics/water.md "Water": the water_volume object ctor (program "water_volume" at +0xc8, per-view 0x3600 UBO pools), makes the dummy
+80c5f1e0 texdata_water_volume_dummy       # work/assets/native/block-linear.md: WaterVolumeDataDummy; docs/graphics/texture-fallback.md: 4x4 RGBA32F, every texel (50000, 50000, 0, 0): the system-texture dummy E ; zoo/render/renderer.cpp: the water_volume object ctor (program "water_volume" at +0xc8, per-view 0x3600 UBO pools), makes the dummy
 809e9d60 texdata_write_texels             # docs/direct/terrain-texels.md: agl::TextureData WriteTexels + FlushTexels
 83537760 texheap_alloc_failed_evict       # docs/direct/texture-streaming.md
 80799bd0 texheap_alloc_inner              # docs/direct/texture-streaming.md
@@ -1459,13 +1459,13 @@
 80499b50 gfx_msep_bake_shadow_start_dist  # docs/graphics/shadows.md STOPGAP(shadow-env-words): ModelSceneEnvParam BakeShadowStartDist (+0xa0) getter -> env 0x3e0/0x3e8
 80499af0 gfx_msep_static_shadow_end_dist  # docs/graphics/shadows.md STOPGAP(shadow-env-words): ModelSceneEnvParam StaticDepthShadowEndDist (+0x19c) getter -> env 0x3e4/0x3ec/0x400
 80499910 gfx_msep_shadow_offset_viewz_scale # docs/graphics/shadows.md STOPGAP(shadow-env-words): ModelSceneEnvParam ShadowOffsetViewZScale (+0x174) getter -> env 0x428 (times [env+0xe68])
-80b64d80 gfx_volume_fog_init             # docs/graphics/post-chain.md 3a: the volume fog object's set-up (model-procedural +0xc50, 0x12a0 B): the froxel images via gfx_volume_fog_tex3d_create (4x 128x72x96 fmt 0x1a, 2x fmt 9, 2x 64x36x96, 2x 64x36x48) and the SceneContext UBO at +0x11c8 (one 0x39e0 B member)
-80b653d0 gfx_volume_fog_tex3d_create     # docs/graphics/post-chain.md 3a: (texture object, heap, w | h << 32, depth, agl format): a 3D texture for the volume fog
-80b6a7f0 gfx_volume_fog_bind_names       # docs/graphics/post-chain.md 3a: looks up the volume_fog program's sampler, image and block locations by name (SamplerCascadeDepthShadow.., AdditionPerGrid.., SceneContext, ProbeReference, AdditionAccumulated..)
+80b64d80 gfx_volume_fog_init             # docs/graphics/fog.md "Fog": the volume fog object's set-up (model-procedural +0xc50, 0x12a0 B): the froxel images via gfx_volume_fog_tex3d_create (4x 128x72x96 fmt 0x1a, 2x fmt 9, 2x 64x36x96, 2x 64x36x48) and the SceneContext UBO at +0x11c8 (one 0x39e0 B member)
+80b653d0 gfx_volume_fog_tex3d_create     # docs/graphics/post-chain.md "Post chain": (texture object, heap, w | h << 32, depth, agl format): a 3D texture for the volume fog
+80b6a7f0 gfx_volume_fog_bind_names       # docs/graphics/post-chain.md "Post chain": looks up the volume_fog program's sampler, image and block locations by name (SamplerCascadeDepthShadow.., AdditionPerGrid.., SceneContext, ProbeReference, AdditionAccumulated..)
 80b021e0 gfx_volume_flags_read            # docs/graphics/ambient-probe.md STOPGAP(volume-flags): a virtual (vtable slot 0x84bf0ba0); reads bools Volume0..Volume7 (murmur3 keys 0x77668456..) from the hash map [[x0+0x30]+0xb0] (count +0xbc) into x0+0x1f8..+0x1ff; scene_env_procedural_update turns the scene+0xfa8 copy's Volume1/3 into env 0x440 and Volume0/2 into 0x444 # ? which object, and what fills the map
-80cfee50 texdata_noise_caustics_ctor     # docs/graphics/post-chain.md 3a: the caustics noise generator (0x330 B, vtable g_84c1f870, type +0x288 picks "コースティクスノイズ[...]"); texdata_noise_generators renders it 512x512x64
-80cff070 texdata_noise_cellular_ctor     # docs/graphics/post-chain.md 3a: the cellular noise generator (0x290 B, vtable g_84c1f918, random_scale); rendered 64x64x64
-80cfe290 texdata_noise_gradient_ctor     # docs/graphics/post-chain.md 3a: the gradient noise generator (0x2d0 B, vtable g_84c1f9a8, type +0x288 picks "グラディエントノイズ[...]", 2 = flow fBm); rendered 64x64x64
+80cfee50 texdata_noise_caustics_ctor     # docs/graphics/post-chain.md "Open questions": the caustics noise generator (0x330 B, vtable g_84c1f870, type +0x288 picks "コースティクスノイズ[...]"); texdata_noise_generators renders it 512x512x64
+80cff070 texdata_noise_cellular_ctor     # docs/graphics/post-chain.md "Open questions": the cellular noise generator (0x290 B, vtable g_84c1f918, random_scale); rendered 64x64x64
+80cfe290 texdata_noise_gradient_ctor     # docs/graphics/post-chain.md "Open questions": the gradient noise generator (0x2d0 B, vtable g_84c1f9a8, type +0x288 picks "グラディエントノイズ[...]", 2 = flow fBm); rendered 64x64x64
 80291c60 noise_gen_holder_render         # zoo/render/renderer.cpp: from pass_vegetation_compute: renders each of the three noise generators whose dirty word +0x218 != 0 (vtable +0x70), clears it, copies the texture into the slot (f_80939bd0)
 80653910 noise_gradient_render           # zoo/render/renderer.cpp: gradient generator vtable +0x70: agl technique entry 220 noise_gradient, variation type*w22 (4), c4 GradientNoiseParam (value_scale, feature_intensity), then noise_render_common
 80653a60 noise_render_common             # zoo/render/renderer.cpp: per slice z: c3 ProceduralNoiseCommon (coord scale, (z+0.5)/depth, offset), colour target = layer z, agl fullscreen triangle
@@ -1566,7 +1566,7 @@
 808a53e0 water_volume_item_params         # zoo/render/renderer.cpp; docs/graphics/water.md STOPGAP(water-volume-index): WaterFogType (0), CausticsRatio (1.0), IsMainVolume / IsFollowMainVolumeHeight bits 6/7
 80c61ad0 water_volume_items_init          # docs/graphics/water.md STOPGAP(water-volume-index)
 8029ffa0 water_volume_draw_shape          # zoo/render/renderer.cpp: one volume's box / surface draw in the water-volume sub-passes
-80ea2840 water_volume_enable_set          # docs/graphics/water.md "Water": sets obj+0x290 bit 0 unconditionally (0x80ea2928)
+80ea2840 water_volume_enable_set          # zoo/render/renderer.cpp: sets obj+0x290 bit 0 unconditionally (0x80ea2928)
 80067160 water_surface_sim_gate           # docs/graphics/water.md "The gate": +0xc==1 and +8 bit 3 (cleared); bits 0x1c0 -> timer +0x1e4 = 3.0; else timer < 0 -> set bit 0 and return; else timer -= dt; both running paths tail-call pass_mip_chain_compute (0x8006718c)
 80278650 water_surface_vfx_draw           # docs/graphics/water.md "The gate": vfx group 0x10000 ("countup") into the sim's 256x256 target
 80ecc740 water_surface_sim_ctor           # docs/graphics/water.md "The object": "water_surface_simulation" object [scene+0xc58]; per-view records 0x8b8, sim texture +0x718

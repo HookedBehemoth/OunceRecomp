@@ -4,10 +4,6 @@ The zoo reproduces the water-volume routing, `pass_closest_surface` and the slot
 `zoo/render/model.cpp` and `zoo/render/renderer.cpp`. This page keeps the sources behind the water STOPGAP tags, the
 surface simulation the zoo does not run, and open questions.
 
-Not yet cited in the code (C): the water-volume object at scene +0xc60 is made by `texdata_water_volume_dummy`
-0x80c5f1e0, and the pass's gate `[obj+0x290]` bit 0 is set unconditionally by `water_volume_enable_set` 0x80ea2840
-(0x80ea2928).
-
 Marks: C = read in the game's code; D = seen in a capture's drawlog, blockdump or texdump; I = inferred; U = unknown.
 Captures: `work/oot/runs/sample_hyrulefield_child`.
 
