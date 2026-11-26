@@ -136,7 +136,8 @@ ModelUnit to one.
 |---|---|---|---|
 | Load the model file | `model_resource_setup` 0x804558a0 | 5: `f_80457d50`, `f_80c54950`, `f_80ea5e00`, `f_8359ee30`, `f_83bb56e0` | C |
 | Create a model group | `model_group_create` 0x809dcd00 (x1 a config: w +0 the node count, bytes +9, +10, +0xb, +0x19 into the flags; x2 a heap) | 14: `model_component_models_build`, `actor_preactor_model_build`, `f_82e0b9d0`, `f_83b36330` (the bake models), `f_83b49e00`, `f_83b581a0`, `f_80ed6f00` (the pre-actor manager), `cull_gpu_objects_create`, `job_list_build_b`, `f_836c03e0`, `f_80c56600`, `f_809dc6a0`, `f_809dcc60`, `f_809dd2f0` | C |
-| Create a ModelUnit from a resource | `model_instance_setup` 0x805134c0 | 4: `model_component_models_build`, `f_805134a0`, `f_80516bf0`, `f_831ef730` | C |
+| Create a ModelUnit | the caller allocates 0x308 bytes and constructs it inline, then calls `model_unit_init` 0x8051c740 (x0 the ModelUnit; x1 an init record: `[x1+0]` the bfres model of the relocated file, w +8, w +0xc a copy count, b +0x1b a flag; x2 a heap record) | 8: `model_component_models_build` (0x82e7a004), `actor_preactor_model_build`, `scene_stages_init`, `job_list_build_b`, `f_8051b820`, `f_809dc6a0`, `f_80df0000`, `f_831df1f0` | C |
+| Finish a ModelUnit | `model_instance_setup` 0x805134c0 (x1 the ModelUnit; x0 unused by the head): the actor-info flags, material options and variant flags. It runs after `cull_group_node_add` in the model component (0x82e7a1f8, 0x82e7a26c) | 4: `model_component_models_build`, `f_805134a0`, `f_80516bf0`, `f_831ef730` | C |
 | Add a ModelUnit to a group | `cull_group_node_add` 0x80ddc350 | 10 | C |
 | Put a group into a scene (show) | `f_80809e00`(scene, group) through `f_80809cb0`(group) when `[group+0x60]` (the scene) is set: each ModelUnit's vfunc +0x268(mu, scene); group +0x244 = w`[scene+0x3bfc]` | `f_80809cb0`: 18 callers, among them `model_component_models_build`, `actor_preactor_render_update`, `f_82e0b9d0`, `f_83b36330` | C |
 | Take a group out of its scene (hide) | `f_80809a60`(scene, group): removes it from `[scene+0x3218]` (count +0x3210) under the mutexes scene+0x3b98 and +0x3220, tells the listeners `[scene+0x178]` (vfunc +0x20) and the hook dispatcher; then `[group+0x60]` = 0 and `f_80809cb0` calls each ModelUnit's vfunc +0x270(mu, 0), which sets w`[mu+0xb0]` = −1 (`f_8366c1b0`) | `f_80809a60`: 17 callers | C |
@@ -146,8 +147,9 @@ ModelUnit to one.
 
 The actor's model component starts from its ModelInfo data: `f_8002f7a0` (7,008 instructions; strings
 "ModelComponent", "Model/%s.%s.bfres") reads it and requests the files. The steps between that function and
-`model_component_models_build` are not read. For B1's first stage, the three creation functions above are the hook
-points: every model group and ModelUnit in the game passes through them (C for the callers listed).
+`model_component_models_build` are not read. For B1's first stage, `model_group_create`, `model_unit_init` and
+`cull_group_node_add` are the hook points:
+every model group and ModelUnit in the game passes through them (C for the callers listed).
 
 ### What game logic hands over each frame
 
@@ -220,14 +222,14 @@ engine-side holders are in the reference at the end.
 | Time, weather, palette | the world manager `[[g_84c9e898]]` (`scene_env_wm_update`, `scene_env_wm_apply`; [palette-chain](palette-chain.md)) | palette values through `scene_env_value_get`; the game's gfx module turns them into the environment words | C |
 | Wind | the wind object `[[[g_84c9e898]]+0x578]` ([blocks-environment](blocks-environment.md)) | read by `f_803e9130` into the scene | C |
 | Player | `f_832c4c40`, the player's calc: position, a parameter word, the judge point | writes G+0x29c..+0x2ac, G = `[[g_84c9e740]]` | C |
-| Lights | I, from strings: the light rig classes "PointLightRig", "SpotLightRig", "MaskedSpotLightRig" and "Projector" (functions 0x80fba140..0x80fba7f0), with a "::LightObj" each; the game's `game__gfx__LightTimeTable` (0x80d83d30) gives a light's colour by the time of day; the counts PointLightNum, MaskedSpotLightNum and ProjectorNum are game gfx parameters (0x831b3140). The bake light files: [lights](lights.md) | the rigs' interfaces are not read | I |
+| Lights | The light classes are registered by name with a constructor and a size (`f_80fba530`: "PointLightRig" 0x570 bytes with its "::LightObj" 0x360 bytes at 0x80fba7f0; "SpotLightRig" 0x80fba180, "MaskedSpotLightRig" 0x80fba780, "Projector" 0x80fba140), so lights are made from data by name, not by game calls (C for the registration, I for the conclusion). The game's `game__gfx__LightTimeTable` (0x80d83d30) gives a colour by the time of day (I, from the name). The bake light files: [lights](lights.md) | what game logic sets on a light per frame is not read | I |
 | Fog areas, water, fluid areas | area actors register records (`fluid` areas: [fluid](fluid.md) "Area registration"; fog areas: [fog](fog.md)) | per-area records in the scene | C for fluid, I for fog |
 | Effects | the ELink system (`elink_component_init` 0x83bed740, `elink_instance_build` 0x83bf29b0) creates, moves and kills Vfx3 emitter sets ([vfx-sim](vfx-sim.md) "The ELink") | Vfx3's own API (about 52 entry points called from game code, I: the count uses the propagated classes) | C for the ELink functions |
 | Terrain | the tera manager `[g_84c9f1e8]`; game code reads heights through `tera_ground_node_test` | a game-side drawer class | C for the read |
 | Foliage and grass | the foliage manager `[[g_84e42540]+0x120]` and the culling objects; cutting and gathering feed actors (the grass cut contract) | game-side drawer classes; results back through the GPU lists | C |
 | Decals, projection shadows | I, from strings: gsys owns the decal system ("CreateDecal", "DecalDrawer", "DecalAo*", "DecalTrailMax" at 0x835867c0 and 0x8361c090); projection shadows are parameter sets (`gsys__ProjectionShadowParam` 0x80d20c30, `agl__ProjectorParam` 0x834fc2b0) updated by `proj_shadow_items_update` ([shadows](shadows.md)) | who asks for a decal or sets a projector is not read | I |
 | Pre-actor placements | the placement manager `[g_84eb1940]+8` ([pre-actor](pre-actor.md)) | builds ModelUnits and instance records itself | C |
-| Screen effects, fades | I, from strings: a fade is a layer of its own ("rndr_FaderLayer", 0x809ec490); colour correction is an agl parameter step (`agl__ColorCorrectionStepBaseParam` 0x80da6e50, "MultiFilterColorCorrection"); radial blur is a custom renderer module resource (0x80881980) | the game-side triggers are not read | I |
+| Screen effects, fades | The fader is an engine object with a target of its own: `f_809ec490` (size, format; names its texture "rndr_FaderLayer"), called from `texdata_model_procedural` and `f_80dd91f0` at scene set-up (C). Colour correction is an agl parameter step (`agl__ColorCorrectionStepBaseParam` 0x80da6e50) and radial blur a custom renderer module resource (0x80881980) (I, from strings) | the game-side triggers (who starts a fade) are not read | C, I |
 | UI | game ui code builds layouts; NintendoWare ui draws them through `ui_layer_draw` 0x81557ca0 on the 2D layer (the game's "Layer2D" subclass of the agl layer base) | a separate, later seam at the layer base: about 25 ui entry points are called from game code (I) | C for the layer |
 
 ## The foliage and terrain modules
@@ -443,7 +445,7 @@ Hook these entries with `PATCH_AT ... before` or `after` rows (no behaviour chan
 | A group enters or leaves a scene | `f_80809cb0`, after: x0 group, `[g+0x60]` the scene or 0; `f_80809a60`, before: x0 scene, x1 group | shown or hidden, and in which scene |
 | A group dies | `f_80809780`, before: x0 group | drop the group and the nodes it owns |
 | A ModelUnit dies | `f_80517880`, before: x0 ModelUnit | drop it |
-| A model file is set up | `model_resource_setup` 0x804558a0 | the resource; its arguments are not read, so take the name from the ModelUnit instead |
+| A ModelUnit is initialised | `model_unit_init` 0x8051c740, before: x0 ModelUnit, `[x1]` the bfres model | the ModelUnit and its resource: the model's name is the string of the bfres model (I: at `[[x1]+8]`+2, as a shape's name is at `[S+8]`+2); check it against the name rule below |
 
 Per ModelUnit, read at the snapshot point (all CPU memory, C for the offsets):
 
@@ -470,6 +472,22 @@ engine has not yet rebuilt its instance matrices. The hooks themselves arrive on
 | Pose and matrix setters | BaseProc executors in stage A; the player's calc | I |
 
 So the mirror's lists need a lock of their own, and the field reads must happen only at the snapshot point.
+
+### 1a for the foliage and terrain modules
+
+These two systems have no ModelUnit state worth mirroring; their game-logic state is elsewhere. Their own hook
+points, all `before` or `after` rows:
+
+| System | Hook | What to record |
+|---|---|---|
+| Foliage | the foliage ModelUnits reach `cull_group_node_add` like any other (through `cull_gpu_objects_create` and `job_list_build_b`, C): the mirror sees them with the implementer vtable 0x84b44a90 | which of the 16 kinds exist in the scene |
+| Foliage | `foliage_placement_file_load` 0x80388c00 and `foliage_unit_placement_file_load` 0x80c63b80 | the placement files requested: the loaded unit set |
+| Foliage | `cull_frame_begin` 0x805879e0, after | the per-frame context `vegetation_ctx_update` built (wind, player, interaction records) and the cut queue's state |
+| Foliage | `grass_cut_task_notify` 0x82c23d00, before | each cut delivered: the reference for hr's own cut test |
+| Terrain | `tera_scene_load_tscb` 0x80a34fa0 | which terrain scene is loaded |
+| Terrain | `terrain_tile_load` 0x80c17040 | the tiles loaded |
+| Terrain | `tera_scene_view_update` 0x80a3ba20, before: the LOD scale argument | the per-view LOD scale and, from the view, the LOD centre |
+| Terrain | `draw_deformable_model` 0x80435bc0, before | that the terrain drew in this pass (already a `diag_trace.c` site) |
 
 ### 1b: the calls, through the vtables
 
@@ -579,7 +597,8 @@ Each binds one program, its blocks and textures, and draws the shared quad (`f_8
 | The 14 unidentified subclassed bases | static: read one subclass each; or log the vtable of each object passed to the engine at run time |
 | What the foliage ModelUnit (0x84b44a90) overrides, and the source of the foliage interaction records | static: its four non-stub slots; `vegetation_ctx_update`'s record writers |
 | What game code reads of bounds, on-screen and occluded state | static: the remaining ModelUnit slots (+0x100..+0x1e0, +0x2f8) and their callers |
-| Per-light writers, screen effects, decals | static, not started |
+| What game logic sets per light; who starts a fade or asks for a decal | static: one light rig class (constructor 0x836c2170) and its vtable; the callers of the fader object's setters; the decal request queue of gsys ("DecalAoRequestQueueNum") |
+| Callers of the bounds slot (+0x2f0) and any on-screen or occluded state read by game logic | not answerable statically for a virtual slot: log the callers at run time with `debug.trace` at 0x80ba37a0 (six frames). Then read the model group, the model component and the cull node for a visible flag |
 
 ## Reference: the engine's frame internals (not the seam)
 

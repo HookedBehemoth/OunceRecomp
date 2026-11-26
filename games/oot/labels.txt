@@ -1763,6 +1763,7 @@
 82e78ec0 model_component_models_build     # docs/graphics/shadows.md "Recipe: instanced models": the model component (vtable 0x84b6cd00): models and instances from the actor's placement records
 80ddc350 cull_group_node_add              # docs/graphics/shadows.md "Recipe: instanced models": appends a model's node to a cull group (+0x18 nodes, +0x28 heads)
 809dcd00 model_group_create               # docs/graphics/injection.md "Model lifetime": allocates and constructs a model group (0x258 bytes, vtables 0x84c288a0 / 0x84c288e0): nodes of 0x38 at +0x18 (count from [x1+0]), identity 3x4 at +0x1f8, scale 1 at +0x228 / +0x234, flag bytes +0x240..+0x242 from the config x1 (+9, +10, +0xb, +0x19); 14 callers
+8051c740 model_unit_init                  # docs/graphics/injection.md "Model lifetime": initialises a constructed ModelUnit (x0, 0x308 bytes) from an init record x1 ([x1+0] the bfres model, w +0xc the copy count into h[mu+0x14] bits 2-3, b +0x1b -> h[mu+0x2fc] bit 13); 8 callers
 800a8400 shape_sphere_world_update        # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": rec = M[S+0x54] * the shape's local sphere S+0x40
 83607630 shape_item_sphere_get            # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": the shape items' vfunc +0x40: rec = [[model+0x100] + h18*0x70 + 0x38]
 83607670 shape_item_part_box_get          # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": shape items' vfunc +0x38: part p's box from [entry+0x40]; false when null
