@@ -1802,3 +1802,6 @@
 80360a60 frustum_from_projection          # docs/graphics/shadows.md "The frustum class F": (near, far, fovy, aspect, F, projection, offset): the projection, its inverse, tan(fovy/2), the corners, the world planes and AABB
 80361370 frustum_corners_set              # docs/graphics/shadows.md "The frustum class F": the 4 near and 4 far corners (+0x48.., +0x78..) and the 4 side planes (+8..) of a perspective frustum
 804e61f0 depth_grid_current_frustum_set   # docs/graphics/shadows.md "Recipe: the occluder build": copies the view's current frustum to DBX+0x2f50 (the occluder's camera B) # ? f_804e63e0, called first, is not read
+82c248a0 grass_cut_task_match             # docs/graphics/injection.md "Rows 4 and 5": matches a GPU grass-cut record (position, word +0xc) against a task list's items; notifies each match; true when a match was not cut before
+82c23d00 grass_cut_task_notify            # docs/graphics/injection.md "Rows 4 and 5": item+0xc |= 1; with item+0x60, f_82e39e40: the actor's component [[A+0x270]+0x1c0] gets event 10, else the actor is deleted
+80f26840 occl_query_node_create           # docs/graphics/injection.md "Row 11": factory of the 0x50-byte logic node (vtable 0x84aaace0) whose per-frame function is occl_query_job; registered by f_81074250 under hash 0x3396e549
