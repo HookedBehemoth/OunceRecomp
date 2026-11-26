@@ -505,6 +505,16 @@ def passes(run, zoo):
             if sc[i][j] and best[i][j] == best[i + 1][j + 1] + sc[i][j]: align[zs_[i]] = gs_[j]; i += 1; j += 1
             elif best[i][j] == best[i + 1][j]: i += 1
             else: j += 1
+        # (a game pass no zoo pass took joins the aligned game pass of the zoo pass sharing the most of its draws: the
+        # zoo draws two of the game's passes of one target in one, e.g. HF's water surfaces and the pass after them)
+        took = set(align.values())
+        for j, gp in enumerate(gs_):
+            if gp in took: continue
+            best_i = max(range(len(zs_)), key=lambda i: sc[i][j], default=None)
+            if best_i is None or not sc[best_i][j] or zs_[best_i] not in align: continue
+            into = align[zs_[best_i]]
+            gpass[into] = sorted(gpass[into] + gpass.pop(gp))
+            for k in gpass[into]: gd[k]['pass'] = into
     return gd, gb, zd, gpass, zpass, align
 
 
