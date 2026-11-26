@@ -49,6 +49,11 @@ void texdump_pass(List* l, VkCommandBuffer cb);
 /// A job's noted texture (a rendering secondary cannot copy): copied as the next primary rendering whose first colour
 /// target has the same format and size ends (the job's caller, I: a texture is copied there, after the draw sampled it)
 void texdump_job(const TexdumpUse& u);
+/// debug.texdumpprog=<hex key>[@<present>],...: whether this dispatch is its program's first at or after that present
+/// (default debug.texdump's, else 0): its textures and images are then copied before it (texdump_dispatch)
+bool texdump_prog_first(const uint64_t* keys, int n);
+/// A dispatch's sampled texture handles copied now, before it (its key's first use, texdump_prog_first)
+void texdump_dispatch(VkCommandBuffer cb, uint64_t key, const uint32_t* handles, int n);
 /// A present: the copies written once the GPU is done with them, as texdump/img<image id>.bin (the Presentation Thread)
 void texdump_present(uint64_t present);
 /// An RGBA8 picture as a PNG (its alpha left out)

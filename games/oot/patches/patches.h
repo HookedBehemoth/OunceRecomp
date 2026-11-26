@@ -26,3 +26,5 @@ int passes_recorder(uint64_t key);
 void patches_frame(void);
 /* graphics.c : the local lights' shadow resolution scale (local_shadow_resolution: 0.5, 1, 2 or 4), for rt_slots.c's sizes */
 float oot_local_shadow_scale(void);
+/* determinism.c : debug.seed: at debug.blockdump's present, the fluids' update counts logged */
+void determinism_present(long long present);

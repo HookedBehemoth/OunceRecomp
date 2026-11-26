@@ -326,6 +326,64 @@ int64_t tex_target() {
     return t;
 }
 
+// (an image's texels copied into a new buffer, kept for texdump_present; tex_mu held)
+void copy_image(VkCommandBuffer cb, uint32_t id) {
+    const DebugObjects debug_aid;
+    constexpr uint64_t kTotal = 2048ull << 20;
+    const Image* im = pool_image(id);
+    if (!im || im->placeholder || im->asset || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) return;
+    if (!tex_images.insert(im->id).second) return;
+    const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
+    if (depth && !(im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) return;
+    const uint32_t bpb = depth ? (im->format == VK_FORMAT_D16_UNORM ? 2u : 4u) : (uint32_t)im->bpb;
+    const uint32_t bw = depth ? 1u : (uint32_t)std::max(1, im->bw), bh = depth ? 1u : (uint32_t)std::max(1, im->bh);
+    if (!bpb) return;
+    const bool d3 = im->type == VK_IMAGE_TYPE_3D;
+    const uint64_t head = 80 + 16ull * im->levels;
+    std::vector<uint64_t> off(im->levels), size(im->levels);
+    uint64_t at = (head + 255) & ~255ull, data = 0;
+    for (uint32_t lv = 0; lv < im->levels; lv++) {
+        const uint32_t w = std::max(1u, im->width >> lv), h = std::max(1u, im->height >> lv), d = d3 ? std::max(1u, im->depth >> lv) : 1u;
+        size[lv] = (uint64_t)((w + bw - 1) / bw) * ((h + bh - 1) / bh) * d * (d3 ? 1 : im->layers) * bpb;
+        off[lv] = at;
+        at = (at + size[lv] + 255) & ~255ull;
+    }
+    data = at;
+    if (tex_bytes + data > kTotal) {
+        logf("direct: texdump: image #%u (%llu bytes) not copied: over %llu MB", im->id, (unsigned long long)data,
+             (unsigned long long)(kTotal >> 20));
+        return;
+    }
+    TexItem it;
+    it.image = im->id, it.data = data;
+    if (!mem_buffer(data, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, it.buffer, it.mem, &it.map)) {
+        logf("direct: texdump: image #%u: no buffer of %llu bytes", im->id, (unsigned long long)data);
+        return;
+    }
+    tex_bytes += data;
+    std::vector<VkBufferImageCopy> regions;
+    for (uint32_t lv = 0; lv < im->levels; lv++) {
+        VkBufferImageCopy c{};
+        c.bufferOffset = off[lv];
+        c.imageSubresource = {depth ? (VkImageAspectFlags)VK_IMAGE_ASPECT_DEPTH_BIT : (VkImageAspectFlags)VK_IMAGE_ASPECT_COLOR_BIT, lv, 0,
+                              d3 ? 1u : im->layers};
+        c.imageExtent = {std::max(1u, im->width >> lv), std::max(1u, im->height >> lv), d3 ? std::max(1u, im->depth >> lv) : 1u};
+        regions.push_back(c);
+    }
+    full_barrier(cb);
+    vkCmdCopyImageToBuffer(cb, im->image, VK_IMAGE_LAYOUT_GENERAL, it.buffer, (uint32_t)regions.size(), regions.data());
+    full_barrier(cb);
+    it.header.assign(head, 0);
+    uint8_t* hp = it.header.data();
+    std::memcpy(hp, "HSTEX1\0\0", 8);
+    const uint32_t words[14] = {(uint32_t)im->format, (uint32_t)im->nvn_format, (uint32_t)im->type, im->width, im->height, im->depth,
+                                im->levels, im->layers, bw, bh, bpb, depth ? 2u : 1u, im->id, id};
+    std::memcpy(hp + 8, words, sizeof words);
+    std::memcpy(hp + 64, &im->gpu, 8);
+    for (uint32_t lv = 0; lv < im->levels; lv++) std::memcpy(hp + 80 + 16 * lv, &off[lv], 8), std::memcpy(hp + 88 + 16 * lv, &size[lv], 8);
+    tex_items.push_back(std::move(it));
+}
+
 }  // namespace
 
 void texdump_job(const TexdumpUse& u) {
@@ -345,72 +403,70 @@ void texdump_pass(List* l, VkCommandBuffer cb) {
                 i++;
     }
     if (uses.empty()) return;
-    const DebugObjects debug_aid;
-    constexpr uint64_t kTotal = 2048ull << 20;
     for (const TexdumpUse& u : uses) {
-        const uint32_t id = u.handle & 0xFFFFF;
-        const Image* im = pool_image(id);
-        if (!im || im->placeholder || im->asset || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) continue;
         std::lock_guard lk(tex_mu);
-        if (!tex_images.insert(im->id).second) continue;
-        const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
-        if (depth && !(im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) continue;
-        const uint32_t bpb = depth ? (im->format == VK_FORMAT_D16_UNORM ? 2u : 4u) : (uint32_t)im->bpb;
-        const uint32_t bw = depth ? 1u : (uint32_t)std::max(1, im->bw), bh = depth ? 1u : (uint32_t)std::max(1, im->bh);
-        if (!bpb) continue;
-        const bool d3 = im->type == VK_IMAGE_TYPE_3D;
-        const uint64_t head = 80 + 16ull * im->levels;
-        std::vector<uint64_t> off(im->levels), size(im->levels);
-        uint64_t at = (head + 255) & ~255ull, data = 0;
-        for (uint32_t lv = 0; lv < im->levels; lv++) {
-            const uint32_t w = std::max(1u, im->width >> lv), h = std::max(1u, im->height >> lv), d = d3 ? std::max(1u, im->depth >> lv) : 1u;
-            size[lv] = (uint64_t)((w + bw - 1) / bw) * ((h + bh - 1) / bh) * d * (d3 ? 1 : im->layers) * bpb;
-            off[lv] = at;
-            at = (at + size[lv] + 255) & ~255ull;
+        copy_image(cb, u.handle & 0xFFFFF);
+    }
+}
+
+namespace {
+struct ProgWant { uint64_t key; int64_t from; bool done; };
+std::vector<ProgWant>& prog_wants() {
+    static std::vector<ProgWant> w = [] {
+        std::vector<ProgWant> out;
+        const char* v = dbg_value(SET_DBG_TEXDUMPPROG);
+        const int64_t t = tex_target();
+        for (const char* p = v; p && *p;) {
+            char* e = nullptr;
+            ProgWant x{std::strtoull(p, &e, 16), t >= 0 ? t : 0, false};
+            if (e == p) break;
+            if (*e == '@') x.from = std::strtoll(e + 1, &e, 10);
+            out.push_back(x);
+            p = *e == ',' ? e + 1 : e;
+            if (*e && *e != ',') break;
         }
-        data = at;
-        if (tex_bytes + data > kTotal) {
-            logf("direct: texdump: image #%u (%llu bytes) not copied: over %llu MB", im->id, (unsigned long long)data,
-                 (unsigned long long)(kTotal >> 20));
-            continue;
-        }
-        TexItem it;
-        it.image = im->id, it.data = data;
-        if (!mem_buffer(data, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, it.buffer, it.mem, &it.map)) {
-            logf("direct: texdump: image #%u: no buffer of %llu bytes", im->id, (unsigned long long)data);
-            continue;
-        }
-        tex_bytes += data;
-        std::vector<VkBufferImageCopy> regions;
-        for (uint32_t lv = 0; lv < im->levels; lv++) {
-            VkBufferImageCopy c{};
-            c.bufferOffset = off[lv];
-            c.imageSubresource = {depth ? (VkImageAspectFlags)VK_IMAGE_ASPECT_DEPTH_BIT : (VkImageAspectFlags)VK_IMAGE_ASPECT_COLOR_BIT, lv, 0,
-                                  d3 ? 1u : im->layers};
-            c.imageExtent = {std::max(1u, im->width >> lv), std::max(1u, im->height >> lv), d3 ? std::max(1u, im->depth >> lv) : 1u};
-            regions.push_back(c);
-        }
-        full_barrier(cb);
-        vkCmdCopyImageToBuffer(cb, im->image, VK_IMAGE_LAYOUT_GENERAL, it.buffer, (uint32_t)regions.size(), regions.data());
-        full_barrier(cb);
-        it.header.assign(head, 0);
-        uint8_t* hp = it.header.data();
-        std::memcpy(hp, "HSTEX1\0\0", 8);
-        const uint32_t words[14] = {(uint32_t)im->format, (uint32_t)im->nvn_format, (uint32_t)im->type, im->width, im->height, im->depth,
-                                    im->levels, im->layers, bw, bh, bpb, depth ? 2u : 1u, im->id, id};
-        std::memcpy(hp + 8, words, sizeof words);
-        std::memcpy(hp + 64, &im->gpu, 8);
-        for (uint32_t lv = 0; lv < im->levels; lv++) std::memcpy(hp + 80 + 16 * lv, &off[lv], 8), std::memcpy(hp + 88 + 16 * lv, &size[lv], 8);
-        tex_items.push_back(std::move(it));
+        return out;
+    }();
+    return w;
+}
+}  // namespace
+
+bool texdump_prog_first(const uint64_t* keys, int n) {
+    std::vector<ProgWant>& w = prog_wants();
+    if (w.empty()) return false;
+    const int64_t now = (int64_t)present_count();
+    std::lock_guard lk(tex_mu);
+    for (ProgWant& x : w)
+        for (int i = 0; i < n; i++)
+            if (!x.done && keys[i] && keys[i] == x.key && now >= x.from) {
+                x.done = true;
+                logf("direct: texdump: program %016llx's first use at or after present %lld: present %lld", (unsigned long long)x.key,
+                     (long long)x.from, (long long)now);
+                return true;
+            }
+    return false;
+}
+
+void texdump_dispatch(VkCommandBuffer cb, uint64_t key, const uint32_t* handles, int n) {
+    std::lock_guard lk(tex_mu);
+    for (int i = 0; i < n; i++) {
+        const uint32_t id = handles[i] & 0xFFFFF;
+        if (!id) continue;
+        char e[320];
+        pool_describe(id, e, sizeof e);
+        logf("direct: texdump: dispatch %016llx at present %llu samples %#x (%s)", (unsigned long long)key, (unsigned long long)present_count(),
+             handles[i], e);
+        copy_image(cb, id);
     }
 }
 
 void texdump_present(uint64_t present) {
-    const int64_t t = tex_target();
-    if (t < 0 || tex_written || (int64_t)present < t + 3) return;
+    const int64_t t = std::max<int64_t>(tex_target(), prog_wants().empty() ? -1 : 0);
+    if (t < 0 || (int64_t)present < t + 3) return;
     std::vector<TexItem> items;
     {
         std::lock_guard lk(tex_mu);
+        if (tex_items.empty() || (tex_written && (int64_t)present % 60)) return;   // (after the first: pending copies once a second)
         items.swap(tex_items);
         tex_written = true;
     }

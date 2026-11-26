@@ -11,6 +11,7 @@ extern volatile int64_t nvn_texture_inits_dta;   /* (rt_slots.c) */
 void game_frame(void) {
     rt_slots_frame();
     patches_frame();   /* (the patches' lines) */
+    determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
 }
 
 /* (agl's DynamicTextureAllocator::alloc, f_8005ed00 .. its end: the transient render targets' textures) */

@@ -49,6 +49,7 @@
 #include "vk_state.h"
 #include "vk_work.h"
 #include "vk_cache_file.h"
+#include "vk_dump.h"
 
 namespace Shader::Optimization {   // (collect_shader_info_pass.cpp: NVN2 compute's storage buffer table, this thread's program)
 extern thread_local u32 g_nvn2_compute_ssbo_base;
@@ -1148,6 +1149,15 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         w.what = indirect ? "dispatch indirect" : "dispatch", w.key = v->key, w.codes[0] = v->key, w.kind = l->info.kind, w.lr = l->info.lr;
         w.count = grid[0], w.instances = grid[1], w.extra = grid[2];
         ps = pstat_before(cb, w);
+    }
+    if (texdump_prog_first(&v->key, 1)) {   // (debug.texdumpprog: the textures it samples, as they are before it)
+        uint32_t hs[32];
+        int nh = 0;
+        for (const auto& t : v->info.texture_descriptors)
+            if (t.cbuf_index == 0 && nh < 32) hs[nh++] = word_of(map, v->bank_bytes, t.cbuf_offset);
+        for (const auto& t : v->info.image_descriptors)   // (the images too: their ids are the texture pool's)
+            if (t.cbuf_index == 0 && nh < 32) hs[nh++] = word_of(map, v->bank_bytes, t.cbuf_offset);
+        texdump_dispatch(cb, v->key, hs, nh);
     }
     if (indirect) pDispatchIndirect(cb, abuf, aoff);
     else pDispatch(cb, grid[0], grid[1], grid[2]);

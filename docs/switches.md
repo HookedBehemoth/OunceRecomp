@@ -92,6 +92,8 @@ branch while off. These are the ones you reach for first:
 | `debug.depthgridgpu=1` | OoT: the occlusion grid's camera copied in on the grid pass, the grid read by the host (as before the shared memory model) |
 | `debug.gpureaders=1` | OoT: the exposure and light-visibility sums cleared on the GPU before their passes, read by the host (as before the shared memory model) |
 | `debug.vfxgpu=1` | OoT: the CPU's writes of GPU particle records as clears on the Vfx3 compute pass (as before the shared memory model) |
+| `debug.texdumpprog=<hex key>[@<present>],...` | With `debug.texdump`: the textures and images of each program's first dispatch at or after that present (default the texdump's), copied before the dispatch (for example a simulation's state at the frame's start) |
+| `debug.seed=<u32>` | OoT: a deterministic run for zoo captures: the boot tick, the fluid's phase draws and the Vfx3 seeds from the value, each eset, emitter and fluid creation logged with its present (`games/oot/patches/determinism.c`) |
 | `debug.poolnoreuse=1`, `debug.poolpoison=1` | A finalized host-cached or mapped pool's memory never reused, or poisoned and checked at reuse (`POISON` lines) |
 
 The `log.*` settings each turn on one subsystem's log lines (`log.fps`, `log.fs`, `log.sleep` and the others).
