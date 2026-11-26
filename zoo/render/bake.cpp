@@ -80,27 +80,41 @@ bool Bake::load(Device& dev, Pool& pool, Assets& assets, const std::string& base
                 // (the model's records: base + OriginalMaterialIndex, OriginalMaterialCount of them)
                 const uint32_t first = (uint32_t)(records.size() / 32), n = (uint32_t)count->num;
                 if (n == 0 || n > 4096) continue;
-                // (bake_records_fill 0x83ad7f40: for each slot 0 .. OriginalMaterialCount - 1 the MaterialElement whose
-                // OriginalMaterialIndex is the slot. STOPGAP(bake-default): a slot no MaterialElement names stays zeros; the
-                // game writes {1, 1, 0, 0} and zero handles there)
+                // (bake_records_fill 0x83ad7f40 (0x83ad7f70..0x83ad8020): the slots 0 .. OriginalMaterialCount - 1 in order,
+                // walking the MaterialElements in their file order: a slot the current element's OriginalMaterialIndex
+                // names gets that element's record and the walk moves on (0x83ad7f88..0x83ad7fd4); any other slot gets
+                // TexcoordScale (1, 1), TexcoordOffset (0, 0) and handles 0 (0x83ad8008..0x83ad800c). A record:
+                // +0 scale, +8 offset, +16 the TextureIndex handle, +24 the TextureIndex1 handle, each handle 0 for an
+                // index past TextureNames (unsigned compare: -1 is none; 0x83ad7fa8, 0x83ad7fbc). A model whose walk does
+                // not use up its elements fails the fill (0x83ad8018..0x83ad8048, return 0; its caller's handling is not
+                // traced): noted, its records kept as written)
                 records.resize(records.size() + 32ull * n, 0);
-                for (const BymlNode& m : mats->items) {
-                    const BymlNode *idx = m.get("OriginalMaterialIndex"), *sc = m.get("TexcoordScale"), *of = m.get("TexcoordOffset");
-                    if (!idx || !sc || !of || idx->num < 0 || idx->num >= n) continue;
-                    uint8_t* r = records.data() + 32ull * (first + (uint32_t)idx->num);
-                    auto f = [](const BymlNode* v, const char* k) {
-                        const BymlNode* x = v->get(k);
+                const float unit[4] = {1, 1, 0, 0};
+                size_t k = 0;
+                for (uint32_t slot = 0; slot < n; slot++) {
+                    uint8_t* r = records.data() + 32ull * (first + slot);
+                    const BymlNode* m = k < mats->items.size() ? &mats->items[k] : nullptr;
+                    const BymlNode *idx = m ? m->get("OriginalMaterialIndex") : nullptr, *sc = m ? m->get("TexcoordScale") : nullptr,
+                                   *of = m ? m->get("TexcoordOffset") : nullptr;
+                    if (!idx || !sc || !of || idx->num != (double)slot) {
+                        std::memcpy(r, unit, 16);
+                        continue;
+                    }
+                    k++;
+                    auto f = [](const BymlNode* v, const char* key) {
+                        const BymlNode* x = v->get(key);
                         return x ? (float)x->num : 0.0f;
                     };
                     const float st[4] = {f(sc, "X"), f(sc, "Y"), f(of, "X"), f(of, "Y")};
                     std::memcpy(r, st, 16);
-                    // (TextureIndex at +16, TextureIndex1 at +24 (C for DataType 5: uf3 at +16, un3 at +24; DataType 3
-                    // sets no TextureIndex1 in the Sage Room); -1: none, handle 0)
                     for (auto [key, at] : {std::pair<const char*, uint32_t>{"TextureIndex", 16}, {"TextureIndex1", 24}}) {
-                        const BymlNode* ti = m.get(key);
+                        const BymlNode* ti = m->get(key);
                         if (ti && ti->num >= 0 && ti->num < handles.size()) std::memcpy(r + at, &handles[(size_t)ti->num], 4);
                     }
                 }
+                if (k != mats->items.size())
+                    notes.push_back(rel + ": " + g + ": bake_records_fill's walk used " + std::to_string(k) + " of " + std::to_string(mats->items.size()) +
+                                    " MaterialElements (the game's fill fails)");
                 auto& w = words_.try_emplace(hash, 0u, 0u).first->second;
                 uint32_t& word = dt == 3 ? w.first : w.second;
                 if (word) notes.push_back(rel + ": " + g + " DataType " + std::to_string(dt) + " again, the first kept");
