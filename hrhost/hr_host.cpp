@@ -14,6 +14,7 @@
 #include "hr/gpu.h"
 #include "hr/mirror.h"
 #include "hr/translate.h"
+#include "mirror_draw.h"
 
 #define HR_HOST_EXPORT extern "C" __attribute__((visibility("default")))
 
@@ -42,6 +43,10 @@ int fail(const std::string& what, const std::string& why) {
 
 }  // namespace
 
+namespace {
+hr::Mirror g_mirror;
+}  // namespace
+
 HR_HOST_EXPORT int hr_host_init(const hr_host_args* args) {
     if (!args || args->size != sizeof(hr_host_args)) return 1;
     int expected = 0;
@@ -62,13 +67,16 @@ HR_HOST_EXPORT int hr_host_init(const hr_host_args* args) {
          g_dev->props.deviceName, VK_API_VERSION_MAJOR(g_dev->props.apiVersion), VK_API_VERSION_MINOR(g_dev->props.apiVersion),
          g_args.validate ? "on" : "off", g_args.romfs, g_args.store, g_assets->store.count(), model->models.size(),
          g_assets->cache_dir.c_str());
+    if (g_args.mirror_draw) {   // (hr draws what the mirror holds: mirror_draw.h)
+        if (!hrhost::mirror_draw_start(*g_dev, *g_assets, g_mirror, g_args.log, error)) return fail("mirror draw", error);
+        g_mirror.on_model_named([](uint64_t, const std::string& name) { hrhost::mirror_draw_model(name); });
+    }
     g_state = 2;
     return 0;
 }
 
 // ---- the model mirror (hr/mirror.h): hrhost only forwards; the mirror is hr's
 namespace {
-hr::Mirror g_mirror;
 void (*g_mirror_log)(const char*) = nullptr;
 void mirror_line(const char* s) {
     if (g_mirror_log) g_mirror_log(s);
@@ -146,6 +154,9 @@ HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
 HR_HOST_EXPORT void hr_host_frame_end(int dump) {
     g_mirror.frame_end();
     if (dump) g_mirror.dump(mirror_line);
+}
+HR_HOST_EXPORT void hr_host_mirror_draw(const char* out_dir, int64_t present) {
+    if (g_state.load() == 2 && g_args.mirror_draw) hrhost::mirror_draw_frame(out_dir ? out_dir : ".", present);
 }
 
 HR_HOST_EXPORT void hr_host_status(int64_t present) {

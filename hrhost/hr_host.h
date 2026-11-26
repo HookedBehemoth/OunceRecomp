@@ -17,6 +17,7 @@ typedef struct {
     const char *cache;      /* hr's cache folder: decompressed shader archives, and the translated SPIR-V under spirv/ */
     int validate;           /* the device with the validation layer */
     void (*log)(const char *line);   /* one line to the run's log, from any thread */
+    int mirror_draw;        /* hr draws what the model mirror holds (hrhost/mirror_draw.h) */
 } hr_host_args;
 
 /* 0: hr is up (its device, the assets over the RomFS and the store, the translation cache); else the reason is logged.
@@ -55,6 +56,8 @@ void hr_host_camera_projection(uint64_t camera, uint64_t projection_object, floa
 /* Cross-check: the engine's main view took view_object's matrix and projection_object's parameters (near, far, fovy,
    aspect, offset x, y) */
 void hr_host_check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]);
+/* hr draws the mirror's shown models now, on its own worker, into out_dir (needs hr_host_init with mirror_draw) */
+void hr_host_mirror_draw(const char *out_dir, int64_t present);
 /* The cross-check at the fence: the engine's fields, which must equal the calls' state. Begin, then any of these */
 void hr_host_check_begin(void);
 void hr_host_check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]);

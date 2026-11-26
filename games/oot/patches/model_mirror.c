@@ -610,4 +610,13 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
     os_mutex_unlock(&m_lock);
     s_fencing = 0;
     census_log();
+    /* (hr.mirror_draw: hr draws what the calls placed, on its own worker, into hr_<present>/ beside the dump) */
+    void (*draw)(const char *, int64_t) = NULL;
+    if (hr_host_module()) *(void **)&draw = os_lib_sym(hr_host_module(), "hr_host_mirror_draw");
+    if (draw) {
+        const char *d = setting_str(SET_DBG_DUMPDIR);
+        char out[512];
+        snprintf(out, sizeof out, "%s/hr_%lld", d && *d ? d : ".", (long long)hos_present_count);
+        draw(out, hos_present_count);
+    }
 }

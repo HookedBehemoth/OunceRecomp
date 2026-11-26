@@ -81,6 +81,7 @@ static int load(void) {
     m_args.size = sizeof m_args;
     m_args.romfs = m_romfs, m_args.store = m_store, m_args.cache = m_cache;
     m_args.validate = setting_bool(SET_HR_HOST_VALIDATE);
+    m_args.mirror_draw = setting_bool(SET_HR_MIRROR_DRAW) && setting_int(SET_HR_MIRROR) > 0;
     m_args.log = log_line;
     hos_log("hr host: hr starts on its own thread (RomFS %s, store %s, cache %s, validation %s)", m_romfs, m_store, m_cache,
             m_args.validate ? "on" : "off");
