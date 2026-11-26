@@ -462,12 +462,14 @@ Hook these entries with `PATCH_AT ... before` or `after` rows (no behaviour chan
 
 | Event | Hook | What to record |
 |---|---|---|
-| A group is made | `model_group_create` 0x809dcd00, after: x0 is the group | the group, its node capacity w`[g+0x10]` |
+| A group is made | `model_group_create` 0x809dcd00, after: x0 is the group | the group, its node capacity w`[g+0x10]` (not hooked: a group is first seen when a model joins it) |
 | A ModelUnit joins a group | `cull_group_node_add` 0x80ddc350, before: x0 group, x1 ModelUnit, w2 bit 0 "owned" | the ModelUnit, its group, its name (below), its vtable (which implementer) |
-| A group enters or leaves a scene | `f_80809cb0`, after: x0 group, `[g+0x60]` the scene or 0; `f_80809a60`, before: x0 scene, x1 group | shown or hidden, and in which scene |
+| A ModelUnit is made and joins a group in one call | `f_8051b820`, at 0x8051ba80 after `model_unit_init`: x20 group, x21 ModelUnit; the node is appended inline with flags 0x32 (owned), without `cull_group_node_add` | as the row above, owned. C: the actors' models (the player, NPCs, items) take this path, the bake models (`f_83b36330`) too |
+| A group enters a scene | `f_80809e00`, before: x0 scene, x1 group. Its one caller `f_80809cb0` runs it when `[g+0x60]` is set | shown, and in which scene |
+| A group leaves a scene | `f_80809a60`, before: x0 scene, x1 group | hidden |
 | A group dies | `f_80809780`, before: x0 group | drop the group and the nodes it owns |
-| A ModelUnit dies | `f_80517880`, before: x0 ModelUnit | drop it |
-| A ModelUnit is initialised | `model_unit_init` 0x8051c740, before: x0 ModelUnit, `[x1]` the bfres model | the ModelUnit and its resource: the model's name is the string of the bfres model (I: at `[[x1]+8]`+2, as a shape's name is at `[S+8]`+2); check it against the name rule below |
+| A ModelUnit dies | `f_80517880`, before: x0 ModelUnit (the destructor all three vtables share) | drop it |
+| A ModelUnit is initialised | `model_unit_init` 0x8051c740, before: x0 ModelUnit | the ModelUnit |
 
 Per ModelUnit, read at the snapshot point (all CPU memory, C for the offsets):
 
@@ -494,6 +496,38 @@ engine has not yet rebuilt its instance matrices. The hooks themselves arrive on
 | Pose and matrix setters | BaseProc executors in stage A; the player's calc | I |
 
 So the mirror's lists need a lock of their own, and the field reads must happen only at the snapshot point.
+
+### 1a as implemented
+
+`games/oot/patches/model_mirror.c` hooks the rows above (except `model_group_create`) and feeds `hr::Mirror`
+(`hr/mirror.h`) through `hookshot_hrhost.so`. Turn it on with `--set hr.mirror=1`; `hr.mirror=2` also logs every
+lifetime event with its caller chain and thread. The snapshot reads, per shown group, the group's world 3×4 and
+scales, and per node the ModelUnit, its attachment, flags, scene id, shape and bone visibility words, name, and its
+live instances (`h[I+0x86]` bit 6). A root node with flag bit 4 in a group without a placement delegate (`[g+0x48]`)
+gets the group's world times its scale, as `f_802d0a70` hands it through vfunc +0x298.
+
+Facts the Hyrule Field runs settled (`mirror_hf_2`, `mirror_hf_3`; C):
+
+- `cull_group_node_add` is not the only way into a group. `f_8051b820` makes a ModelUnit and appends its node
+  inline. Without that hook the player and every actor model are missing.
+- The pre-actor manager (`actor_preactor_render_update`) keeps two groups and refills one of them each time it runs:
+  it clears the nodes (`h[g+0x248]`, `w[g+0x20]`, `w[g+0x30]` set to 0), adds each live pre-actor through
+  `cull_group_node_add`, and enters the scene again. So the two groups hold the same ModelUnits; the mirror lists a
+  model once. 1734 and 1589 adds by p1500 come from that refill.
+- `model_component_models_build` did not run in Hyrule Field.
+- At p1500: 365 shown groups, 687 distinct ModelUnits (348 names, 76 unnamed), 949 live instances. Every one of the
+  234 models `debug.modelwalk` lists is in the mirror. The other 453 are the actors' models (vtable 0x84c28cc8; the
+  player, items, NPCs, birds, chests) and 48 of vtable 0x84bab5c0; `modelwalk` does not see them.
+- The shape and bone visibility words read all ones for every model at p1500. `f_835b61f0` and `f_835b5810` write
+  bits in `[a0+0xe8]` and `[a0+0xe0]`, but their `a0` may be an object other than the ModelUnit: unsettled.
+
+`STOPGAP(mirror-snapshot-point)`: the snapshot is taken at the present, on the presentation thread, at
+`debug.dump`'s present only, not at the start of calc stage C. Game logic may be writing the fields while they are
+read.
+
+Stage 1 does not cover: poses (the bone local records at `[[mu+0xf8]+0x18]`, not read yet), the world matrices of
+attached nodes (they take the parent's bone matrix), groups with a placement delegate, the foliage and terrain
+modules (B2), effects, and the unnamed models.
 
 ### 1a for the foliage and terrain modules
 

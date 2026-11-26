@@ -37,6 +37,7 @@ hr host at present 600: up; validation: 0 errors, 0 warnings
 | `hr.host` | 0 | Loads hr's module at the first present and sets hr up. |
 | `hr.host_lib` | empty | The module's path. When empty, it is `build/zoo/hrhost/hookshot_hrhost.so` of the checkout that holds the game folder (`<checkout>/work/<game>/game`). |
 | `hr.host_validate` | 0 | Creates hr's device with the validation layer. |
+| `hr.mirror` | 0 | Feeds hr's model mirror ([injection](injection.md) "1a as implemented") and logs it at `debug.dump`'s present. Loads the module at the first model, without `hr.host`. 2 also logs every lifetime event. |
 
 ## Build: a module of its own
 
@@ -51,6 +52,8 @@ hr goes into the process as a third binary, **`hookshot_hrhost.so`**, built unde
 | `hrhost/hr_host.h` | The C interface between the executable and the module. Plain C, with no runtime and no `renderer/` types. |
 | `hrhost/hr_host.cpp` | The module. It links `hr_dep` and implements `hr_host_init` and `hr_host_status`. |
 | `hrhost/meson.build` | The module's target. The top-level `meson.build` adds it next to `hr/` and `zoo/`. |
+| `hr/mirror.h`, `hr/mirror.cpp` | The model mirror: hr's record of the game's models, groups and their frame state. |
+| `games/oot/patches/model_mirror.c` | The executable's side of the mirror: the lifetime hooks and the snapshot. |
 | `games/oot/patches/hr_host.c` | The executable's side. It runs from `game_frame` (`hooks.c`), loads the module with `os_lib_open` and starts hr's init. |
 
 Why the module is separate:
