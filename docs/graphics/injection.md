@@ -519,7 +519,7 @@ must answer them synchronously.
 `--set hr.mirror=1`; `hr.mirror=2` also logs every lifetime event with its caller chain and thread.
 
 - **Lifetime:** the rows of the 1a table (except `model_group_create`).
-- **Calls:** at registration, each ModelUnit of the three gsys vtables gets a copy of its vtable whose setter slots
+- **Calls:** at `model_unit_init`, each ModelUnit of the three gsys vtables gets a copy of its vtable whose setter slots
   hold thunks (1b). A thunk hands the slot and its arguments to the mirror, then runs the slot's own function on the
   same context.
 - **The fence and the cross-check:** at `debug.dump`'s frame, at the fence, the patch reads each shown group's
@@ -538,12 +538,29 @@ Facts the Hyrule Field runs settled (`mirror_hf_2`, `mirror_hf_3`, `mirror_calls
 - At p1500: 365 shown groups, 687 distinct ModelUnits (348 names, 76 unnamed), 949 live instances. Every one of the
   234 models `debug.modelwalk` lists is in the mirror. The other 453 are the actors' models (the player, items, NPCs,
   birds, chests); `modelwalk` does not see them.
-- 725 ModelUnits were wrapped; 112 of other classes were not (the foliage class 0x84b44a90 and the other
-  implementers outside the three gsys vtables).
-- **The world matrix comes from the calls.** 256 pre-actor models are placed one by one through +0x298, while their
-  group's own matrix is the identity. A rule read from the group's fields (the group matrix times its scale) gives
-  them the origin; the calls give their placement. 120 models match that rule exactly, and 351 placed models have no
-  +0x298 call since they were wrapped.
+- Every ModelUnit of the three gsys vtables is wrapped at `model_unit_init` (831 by p1500). The 112 others are a
+  second implementation family (the foliage class 0x84b44a90, 0x84bab5c0 and five more): their +0x298 is `ret`
+  (0x82c23090), so their own systems place them (B2).
+- **Every world the engine holds came through +0x298.** `model_unit_init` itself calls +0x298 with the identity and a
+  unit scale (0x8051d0e4). Later worlds come from game logic: directly (the pre-actor singles, the actors), or through
+  a group flush that hands each root node the group's matrix times its scale. The flush is `f_802d0a70` and its
+  inlined copies in `f_802cf7f0`, `f_802ca820`, `f_8018dba0` and `f_804295a0`. It runs only for a group whose dirty
+  bit `[g+0x240]` bit 0 is set, or for a model whose `h[mu+0x12]` bit 8 is set. `model_world_matrix_set` clears that
+  bit and stores into the transform node `[[mu+0xd8]+0x20]`. Its only other writers are the inlined copies in
+  `f_802ca820` and `f_802cf7f0`, which a wrapped object's vtable bypasses. So the calls determine the world (C).
+- At p1500 (`mirror_place_1`), 295 group-placed models have had only the initial identity call: their group was
+  never flushed after they joined. They are dormant actor models at the origin: the challenge menu tapestry, cutscene
+  locators, inventory items, chest contents and fairies, plus a bird swarm whose group fields hold y = −100. What
+  keeps them from being drawn is open. The world calls by return address: `f_802cf7f0` 14,947, `f_802d0a70` 6,304,
+  `f_8018dba0` 3,201, `model_unit_init` 831, `f_804295a0` 159, `f_802ca820` 69.
+- **Instances come from a handover.** The pre-actor manager hands over each instance when it fills the type model's
+  record (`actor_preactor_render_update` 0x83b0bc9c..0x83b0bcd4: rows +0x30, scale +0x60, flags h+0x86 with bit 0
+  drawn). The set is complete when the manager registers the model (0x83b0c138). The mirror takes both:
+  `hr_host_instance` at 0x83b0bcd8 (x21 the model, x25 the record) and `hr_host_instances_commit` at 0x83b0c138. At
+  p1500 all 174 instanced models' live instances (1898, counted once per holding group) equal instances handed over.
+  The model component (`model_component_models_build`, not run in Hyrule Field) fills its records and hands them to
+  `instance_array_init` (0x82e79360, 0x82e7a158); `f_831e1e80` refreshes them through `model_world_matrix_set_full`
+  (0x831e20e0). Those are its handover points (C, not yet hooked).
 - **The zoo comparison** (`work/handover/tools/integration/mirror_vs_zoo.py` against `build/zoo/hrhost/zoo_placed
   hyrulefield_child`): of 1467 file-derived placements, 1138 match a mirrored model by name and translation within
   1 cm. Of the other 329, 255 have no mirrored model of either name: they are not created or not shown (fish,
@@ -558,8 +575,7 @@ Facts the Hyrule Field runs settled (`mirror_hf_2`, `mirror_hf_3`, `mirror_calls
   at p1500 are the resource defaults, not a misread.
 
 Stage 1 does not cover: poses (above), the world matrices of attached nodes (they take the parent's bone matrix),
-groups with a placement delegate, instance records (written by the pre-actor manager and the model component, not
-through a ModelUnit setter), the foliage and terrain modules (B2), effects, and the unnamed models.
+groups with a placement delegate, the model component's instance handover (above), the foliage and terrain modules (B2), effects, and the unnamed models.
 
 ### 1a for the foliage and terrain modules
 
@@ -605,7 +621,7 @@ The other setters (+0x58, +0x80, +0x90, +0xb8, +0xf8, the material setters +0x10
 +0x1c8) have no default-table entry and no direct callers: every call is virtual.
 
 **How each is intercepted: one mechanism for all.** An object whose slot holds anything but the default fails every
-guard, so every caller takes the virtual call. The mirror therefore gives each ModelUnit, at registration, a copy of
+guard, so every caller takes the virtual call. The mirror therefore gives each ModelUnit, at `model_unit_init`, a copy of
 its vtable with thunks in the setter slots. This covers all 227 sites with no patch at any of them, and needs no write
 to the image's read-only data. Code pointers in this runtime are host function pointers, so a slot can hold a host
 thunk directly. The read slots keep their defaults in stage 1, so their inlined copies still run at full speed. The
@@ -975,7 +991,7 @@ other vfunc is a drawer of its own (foliage, terrain, vfx: see "Other drawables"
 | +0x1e | h: bits 4 to 7 the LOD count |
 | +0x2c + pass byte | b: the pass slot p, 0 to 22 (0xff: none). This is hr's `PassSlot` (`gsys_assign_type`; `shape_material_list_driver` 0x80443000) |
 | +0x3b + p | s8: the program entry index (−1: the shape is not drawn in this slot) |
-| +0x54 | w flags: bits 0, 4 and 6 (mask 0x51) select the occlusion-gated and submesh paths; bit 5 a gating call |
+| +0x54 | w flags: the per-submesh path flags, bits 0, 1, 6 and 7, masked by the job ([shadows.md](shadows.md), "Recipe: per-submesh selection"); mask 0x51 is only the whole-mesh test; bit 5 a gating call |
 | +0x58 | b: the state key. Bits 0-1 cull (1: back, or front with bit 3; 2: the reverse; 3: none; 0: both), bit 2 a polygon flag, bits 4-5 the polygon mode (0x8008fca8..0x8008fd20; the names of the NVN values are I) |
 | +0x5a | s8: the environment block's index |
 | +0x5c | h: the instance count; above 1 the draw is instanced |
