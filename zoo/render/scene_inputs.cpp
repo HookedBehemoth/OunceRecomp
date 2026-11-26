@@ -189,6 +189,7 @@ void BlankScene::apply(const PaletteScene& p) {
     std::copy(p.ground_ambient, p.ground_ambient + 3, ground_ambient);
     bounce[0] = p.bounce_directional, bounce[1] = p.bounce_sky;
     std::copy(p.cube_ambient, p.cube_ambient + 4, cube_ambient);
+    rain_exposure = p.rain_exposure, humidity_wet = p.humidity_wet;
     // (the cube mean, +0x80..+0x8c: zeros, the words exposure_light_readback zeroes; cube_map_probe_analyze adds into them
     // on the GPU when the renderer runs the env cube (env_cube_exposure_pass 0x802952b0, from pass_env_cube_compute
     // 0x80295060))
@@ -574,6 +575,12 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (STOPGAP(volume-flags): 0x440 = Volume3 ? 0 : Volume1 ? 1 : (scene+0x1178 bit 5) ? 1 : 0; 0x444 = Volume0 && !Volume2
     // (scene_env_procedural_update 0x8049815c / 0x80498180; f_80b021e0 reads the flags, what fills its map is untraced))
     putf(out, env::procedural__ambient_blend, {1, 1});
+    // (the wet words, scene_env_procedural_update 0x80494cc0..0x80494d3c: 0x370 [scene+0xdcc] RainExposureRate (STOPGAP(rain-exposure-weather):
+    // the palette's; a weather influence adds to it, untraced), 0x374 [scene+0xdd0] HumidityWetRatio, 0x378 ModelSceneEnvParam
+    // RainFallIntensity x clamp([scene+0xe58] x [scene+0xe5c] / 1080, 0.5, 1) (STOPGAP(rain-fall-intensity): 0.2 x 1, the
+    // captures'; the class default and [scene+0xe5c] are not read), 0x37c 0)
+    constexpr uint32_t kWet = 0x370;
+    putf(out, kWet, {rain_exposure, humidity_wet, 0.2f, 0});
     putf(out, kShColor, {cube_ambient[0], cube_ambient[1], cube_ambient[2], cube_ambient[3]});
     putf(out, env::procedural__cube_lod_scale, {cube_lod});
     if (shadows) {   // (the mask pass's words: margins, far fade, normal offset; the Model programs' shadow weight

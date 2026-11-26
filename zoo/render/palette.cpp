@@ -686,6 +686,9 @@ PaletteScene palette_scene(const Palette& p) {
     s.af_grd = (float)p.number("AfParam_attenuationForGrd", 1, miss);
     s.af_sky = (float)p.number("AfParam_attenuationForSky", 1, miss);
     p.color4("FogColor", s.fog_color, miss);
+    // (STOPGAP(palette-defaults): 0 where the chain lacks them, the HF capture's words)
+    s.rain_exposure = (float)p.number("RainExposureRate", 0, miss);
+    s.humidity_wet = (float)p.number("HumidityWetRatio", 0, miss);
     return s;
 }
 

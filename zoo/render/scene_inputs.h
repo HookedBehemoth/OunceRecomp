@@ -189,6 +189,7 @@ public:
     float cube_mean[4] = {};
     float bounce[2] = {1, 1};
     float cube_ambient[4] = {1, 1, 1, 1};
+    float rain_exposure = 0, humidity_wet = 0;   // (the palette's RainExposureRate, HumidityWetRatio: env 0x370 / 0x374)
     float cube_lod = 7;
     /// The Sage Room capture's camera (reference_sage_room: m0 = m4 view, view-projection, projection, inverse view; m1
     /// depth scalars; m22) in place of `camera`'s matrices: the zoo's --scene, compared with that capture

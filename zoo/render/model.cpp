@@ -88,6 +88,7 @@ void srt_matrix(float sx, float sy, float rot, float tx, float ty, float out[8])
 }
 
 /// The material block: the archive's default data with the material's params over it, by member name
+/// (STOPGAP(world-wind-affect-ratio): p_world_wind_affect_ratio stays the bfres value; the engine overwrites it per actor)
 std::vector<uint8_t> material_block(const UniformBlock& blk, const Material& mat) {
     std::vector<uint8_t> out(blk.size, 0);
     if (blk.defaults) std::memcpy(out.data(), blk.defaults, blk.size);

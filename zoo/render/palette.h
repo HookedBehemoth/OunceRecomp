@@ -62,6 +62,9 @@ struct PaletteScene {
     float cube_ambient[4] = {1, 1, 1, 1};
     float sky_adhoc = 1, af_grd = 1, af_sky = 1;
     float fog_color[4] = {};
+    // (the wet words (blocks-environment.md "Recipe: the wet, cloud-fade and caustics words"): value 0x5e RainExposureRate
+    // (ResEnvPalette +0x160) and 0x7e HumidityWetRatio (+0x150), which scene_env_wm_apply stores at scene+0xdcc / +0xdd0)
+    float rain_exposure = 0, humidity_wet = 0;
     std::vector<std::string> missing;  // (fields neither the palette nor its parents have: defaults used)
 };
 PaletteScene palette_scene(const Palette& p);
