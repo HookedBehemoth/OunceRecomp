@@ -970,6 +970,8 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
     if (fog_ready_ && !load_fog(assets, why)) fog_ready_ = false, fog_why_ = why;
     if (!load_sky(assets, why)) sky_ready_ = false, sky_why_ = why;
     if (cube_ready_ && !load_cube(assets, why)) cube_ready_ = false, cube_why_ = why;
+    probe_ready_ = load_probe_interp(assets, why);
+    if (!probe_ready_) probe_why_ = why;
     return true;
 }
 
@@ -1089,6 +1091,30 @@ bool Renderer::load_sky(Assets& assets, std::string& error) {
     }
     sky_ready_ = sky_lut_id_ >= 0 && sky_vol_id_ >= 0 && tri_.buffer;
     if (!sky_ready_) return error = "the sky's targets", false;
+    return true;
+}
+
+bool Renderer::load_probe_interp(Assets& assets, std::string& error) {
+    // (depth_grid_buffers_create 0x80366600 stores the program at mgr +0x210: AglShader's light_probe_interpolator, found
+    // here by the captured dispatch's code key)
+    const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "AglShader.sharcb", error);
+    if (!a) return false;
+    const Sharcb::ProgramEntry* pe = a->program("light_probe_interpolator");
+    StageBinary sb;
+    uint32_t v = 0;
+    for (; pe && v < 64; v++)
+        if (a->stage(*pe, v, 3, sb) && (sb.nvn_stage = 5, stage_key(sb) == 0x4b03b3040d7cf076ull)) break;
+    if (!pe || v == 64) return error = "AglShader.sharcb: no light_probe_interpolator variation with code key 4b03b3040d7cf076", false;
+    if (!translate_compute(*dev_, pool_, sb, probe_interp_, error)) return error = "light_probe_interpolator: " + error, false;
+    const ComputeProgram& c = probe_interp_;
+    std::printf("    note: light_probe_interpolator: variation %u, local %ux%ux%u, ubo %u ssbo %u tex %u\n", v, c.local[0], c.local[1], c.local[2],
+                c.ubo, c.ssbo, c.tex);
+    if (c.local[0] != 128 || c.local[1] != 1 || c.local[2] != 1 || c.ubo < 3 || c.ssbo < 5 || c.tex < 2) {
+        char b[200];
+        std::snprintf(b, sizeof b, "light_probe_interpolator: local %ux%ux%u, ubo %u ssbo %u tex %u: not the captured layout", c.local[0], c.local[1],
+                      c.local[2], c.ubo, c.ssbo, c.tex);
+        return error = b, false;
+    }
     return true;
 }
 
@@ -1448,7 +1474,7 @@ void Renderer::destroy() {
     for (int i = 0; i < kFogVolumes; i++) pool_.remove_image(fog_vol_id_[i]), dev_->free_image(fog_vol_[i]);
     pool_.remove_image(fog_src_id_), dev_->free_image(fog_src_);
     destroy_compute(*dev_, sun_clear_);
-    destroy_program(*dev_, sky_bake_), destroy_program(*dev_, sky_draw_), destroy_compute(*dev_, sky_analyze_);
+    destroy_program(*dev_, sky_bake_), destroy_program(*dev_, sky_draw_), destroy_compute(*dev_, sky_analyze_), destroy_compute(*dev_, probe_interp_);
     destroy_program(*dev_, cube_mipmap_), destroy_program(*dev_, cube_copy_), destroy_compute(*dev_, cube_analyze_);
     for (int id : {sky_lut_id_, sky_vol_id_, cube_raw_id_, cube_probe_id_, sky_lut_cube_id_})
         if (id >= 0) pool_.remove_image(id);
@@ -1738,6 +1764,38 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             (d.translucent ? xlu : reads_colour(d) ? water : items).push_back({in.model, &d, have_eye ? dist : 0, i});
         }
     }
+    // (the per-model probe light's slots and points (the manager, renderer.h). The game's owners: an actor model
+    // component's update model_probe_point_update 0x8050d9f0 allocates a slot once (vfunc +0x10 0x82d032e0, from the free
+    // list 1 .. N - 1; cached at component +0xf0, 0x8050e03c..0x8050e05c), writes shape param 6 = {slot, 0, 0, 0}
+    // (f_800a8ae0(unit, 6, ..): c4 +0xe0, an integer: 0x43 in the Deku capture's draws) into the model's units, and each
+    // frame stamps its point (vfunc +0x18 0x82d03360 at 0x8050e1d4): the model's box centre c = (min +0x3b8 + max +0x3c4) / 2
+    // through its world matrix (translation +0x31c, rows +0x328 / +0x334 / +0x340; 0x8050e144..0x8050e1a8).
+    // STOPGAP(probe-slot-owner): the zoo has no actor components: every instance whose draws read storage gsys_user6
+    // gets a slot, 1, 2, .. in instance order, and its point is the model's drawn box (GpuModel::box_lo / box_hi, not the
+    // game's +0x3b8 box, whose writer is not traced) through the instance's world matrix)
+    std::vector<uint32_t> probe_slot(instances.size(), 0);
+    std::vector<uint32_t> probe_points;   // ({x, y, z, slot} a point, as the PointsBuffer holds it)
+    if (probe_ready_)
+        for (uint32_t i = 0; i < instances.size() && probe_points.size() / 4 + 1 < kProbePoints; i++) {
+            const Instance& in = instances[i];
+            if (!in.model || in.model->mesh_programs) continue;
+            bool reads = false;
+            for (const Draw& d : in.model->draws)
+                for (size_t j = 0; j < d.info.storage.size() && !reads; j++)
+                    reads = j < d.model->storage_buffers.size() && d.model->storage_buffers[j] == "gsys_user6" &&
+                            std::any_of(d.info.storage[j].begin(), d.info.storage[j].end(), [](int32_t L) { return L >= 0; });
+            if (!reads) continue;
+            probe_slot[i] = (uint32_t)(probe_points.size() / 4 + 1);
+            const GpuModel& gm = *in.model;
+            const float c[3] = {(gm.box_lo[0] + gm.box_hi[0]) / 2, (gm.box_lo[1] + gm.box_hi[1]) / 2, (gm.box_lo[2] + gm.box_hi[2]) / 2};
+            for (int r = 0; r < 3; r++) {
+                const float p = in.world[4 * r + 3] + c[0] * in.world[4 * r] + c[1] * in.world[4 * r + 1] + c[2] * in.world[4 * r + 2];
+                uint32_t u;
+                std::memcpy(&u, &p, 4);
+                probe_points.push_back(u);
+            }
+            probe_points.push_back(probe_slot[i]);
+        }
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
     st.water = (uint32_t)water.size();
@@ -1926,6 +1984,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     else if (blk.size) {
                         bytes.assign(scene.block_size(blk), 0);
                         scene.block(blk, fc, ctx, bytes);
+                        // (shape param 6 = {slot, 0, 0, 0}: the instance's probe-light slot, above)
+                        if (blk.name == "gsys_shape" && it.inst != kNoInstance && probe_slot[it.inst] && bytes.size() >= layout::shape::extra + 0x70) {
+                            const uint32_t p6[4] = {probe_slot[it.inst], 0, 0, 0};
+                            std::memcpy(bytes.data() + layout::shape::extra + 0x60, p6, sizeof p6);
+                        }
                         if (layer >= 0 && blk.name == "gsys_context") {
                             if (layer < SunShadow::kCascades) cascade_context(*sun, layer, bytes);
                             else static_context(*stat, bytes);
@@ -3013,6 +3076,85 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         cube_frame_ = !arena.full;
                         cube_rec_map = user1.map + 0x80;
                     }
+                }
+            }
+        }
+        // (the per-model probe light: cull_gpu_dispatch 0x80364080, which pass_scene_pipeline calls at 0x80661048 after
+        // pass_env_cube_compute (0x80661004). It returns unless mgr +0x328 == 1 and [[g_84e5e258+0x1e8]+0xe20] bit 1 is set
+        // (both hold in the Deku capture, which has the dispatch). It uploads the points stamped this frame into +0xf0
+        // (all of the zoo's: every point is stamped every frame, so no stale ones), then binds and dispatches 8x1x1
+        // (0x803645f0): each of 8 x 128 threads interpolates (count >> 10) + 1 points (C, IR))
+        probe_frame_ = false, probe_points_ = 0;
+        if (probe_ready_ && !probe_points.empty() && place_user1()) {
+            const uint32_t count = (uint32_t)(probe_points.size() / 4);
+            constexpr uint32_t kUbo = 0x10000;
+            UniformBlock bc, be;
+            bc.name = "gsys_context", be.name = "gsys_environment";
+            std::vector<uint8_t> ctxb(scene.block_size(bc), 0), env(scene.block_size(be), 0);
+            scene.block(bc, fc, DrawContext{}, ctxb);
+            scene.block(be, fc, DrawContext{}, env);
+            // (uniform 0, cPointsInfoUBO: 8 bytes from the 16 MB ring, {count, (count >> 10) + 1}; uniform 2, Env: the
+            // environment block (ubo_env_block_write); uniform 1, cViewUBO: mgr +0x2a0, the camera's view 3x4 then its
+            // projection 4x4 (the Deku capture's equal the frame's gsys_context +0x0 and +0x70), then (-1, 0.5): the
+            // shader maps the point's NDC depth to (z + 1) * 0.5 with them. STOPGAP(lpi-view): the writer of +0x2a0 is not
+            // found; the zoo builds it from gsys_context and the captured (-1, 0.5))
+            const uint32_t info[4] = {count, (count >> 10) + 1, 0, 0};
+            std::vector<uint8_t> view(0x80, 0);
+            std::memcpy(view.data(), ctxb.data() + layout::context::matrices__view, 0x30);
+            std::memcpy(view.data() + 0x30, ctxb.data() + layout::context::matrices__proj, 0x40);
+            const float depth_map[2] = {-1.0f, 0.5f};
+            std::memcpy(view.data() + 0x70, depth_map, sizeof depth_map);
+            auto place = [&](const void* p, size_t size) {
+                Arena::A a = arena.alloc(kUbo);
+                if (!arena.full) std::memset(a.map, 0, kUbo), std::memcpy(a.map, p, std::min<size_t>(size, kUbo));
+                return a;
+            };
+            const Arena::A u_env = place(env.data(), env.size()), u_info = place(info, sizeof info), u_view = place(view.data(), view.size());
+            // (storage, by the shader's reflection: s0 SceneShadingAnalyzeInfo = the frame's gsys_user1 (f_80296b40's
+            // record); s1 PointsBuffer (+0xf0: (N + 2000) x 16 bytes); s2 ProbeReference (STOPGAP(probe-reference): the
+            // gsys_user5 table, as the fog's); s3 ResultBuffer (+0x8: N x 0x90, zeroed at creation); s4 IndoorRateBuffer
+            // (+0x180: N x 16 bytes of {1e6, 1e6, 1e6, 0}, depth_grid_buffers_create 0x80366830). The zoo's are made
+            // fresh each frame: a point's rate starts far away (distance^2 > 1), so the shader takes its target at once,
+            // the value a still camera's history converges to)
+            const size_t points_bytes = size_t(kProbePoints + 2000) * 16, result_bytes = size_t(kProbePoints) * 0x90, rate_bytes = size_t(kProbePoints) * 16;
+            const Arena::A s_points = arena.alloc(points_bytes), s_ref = arena.alloc(256), s_result = arena.alloc(result_bytes),
+                           s_rate = arena.alloc(rate_bytes);
+            if (!arena.full) {
+                std::memset(s_points.map, 0, points_bytes);
+                std::memcpy(s_points.map, probe_points.data(), probe_points.size() * 4);
+                std::vector<uint8_t> t(scene.storage_size("gsys_user5"), 0);
+                scene.storage("gsys_user5", t);
+                std::memset(s_ref.map, 0, 256), std::memcpy(s_ref.map, t.data(), std::min<size_t>(t.size(), 0x40));
+                std::memset(s_result.map, 0, result_bytes);
+                const float far[4] = {1e6f, 1e6f, 1e6f, 0};
+                for (uint32_t k = 0; k < kProbePoints; k++) std::memcpy(s_rate.map + 16 * k, far, 16);
+                ComputeBinding b;
+                b.ubo = {{0, u_env.guest, (uint32_t)env.size(), u_env.addr, kUbo}, {1, u_info.guest, 0x10, u_info.addr, kUbo},
+                         {2, u_view.guest, 0x80, u_view.addr, kUbo}};
+                b.ssbo = {{0, user1.guest, (uint32_t)scene.storage_size("gsys_user1")},
+                          {1, s_points.guest, (uint32_t)points_bytes},
+                          {2, s_ref.guest, 0x40},
+                          {3, s_result.guest, (uint32_t)result_bytes},
+                          {4, s_rate.guest, (uint32_t)rate_bytes}};
+                // (textures: cInnerMaskLinear, cInnerMaskNearest, f_802a67c0's [[scene+0xb60]+0x10] + idx x 0x318 and
+                // +0xf8. STOPGAP(lpi-inner-mask): what draws them is not traced; Black2D, as the fog's inner mask: no
+                // point is inside an inner region)
+                const uint32_t black = Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], (uint32_t)clamp_sampler_);
+                b.tex = {{0, black}, {1, Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], (uint32_t)nearest_sampler_)}};
+                const uint32_t grid[3] = {8, 1, 1};
+                uint8_t cpush[kPushBytes] = {};
+                if (bind_compute(arena, zero.addr, pool_.window_table(), probe_interp_, b, grid, cpush)) {
+                    pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                    const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
+                    dev.vkCmdBindShadersEXT(cb, 1, &stage, &probe_interp_.cs.object);
+                    pool_.push(cb, cpush, kPushBytes);
+                    vkCmdDispatch(cb, grid[0], grid[1], grid[2]);
+                    mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                                VK_ACCESS_2_SHADER_READ_BIT);
+                    // (the draws' storage gsys_user6: the ResultBuffer, 0x90 bytes a slot)
+                    StageBinding::Storage& st6 = storage["gsys_user6"];
+                    st6.bytes.assign(result_bytes, 0), st6.guest = s_result.guest, st6.placed = true;
+                    probe_frame_ = !arena.full, probe_points_ = count;
                 }
             }
         }

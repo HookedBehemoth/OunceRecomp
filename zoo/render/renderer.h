@@ -353,6 +353,15 @@ private:
     std::string cube_why_;
     float cube_record_[4] = {};   // (gsys_user1 +0x80..+0x8c after the last frame's analyze)
     bool load_cube(Assets& assets, std::string& error);
+    // (the per-model probe light: the manager [[g_84c9e740]+0x1e8]+0xc80 (depth_grid_buffers_create 0x80366600, N = 5000)
+    // and its light_probe_interpolator (AglShader 4b03b3040d7cf076, local 128x1x1), run by cull_gpu_dispatch 0x80364080;
+    // its ResultBuffer (+0x8, N x 0x90) is the draws' storage gsys_user6)
+    static constexpr uint32_t kProbePoints = 5000;
+    ComputeProgram probe_interp_;
+    bool probe_ready_ = false, probe_frame_ = false;
+    std::string probe_why_;
+    uint32_t probe_points_ = 0;   // (the points the last frame's dispatch interpolated)
+    bool load_probe_interp(Assets& assets, std::string& error);
     bool upload_sky_volume(const std::vector<uint16_t>& texels, std::string& error);
 
 public:
@@ -361,6 +370,9 @@ public:
     bool sky_ready(std::string& why) const { return why = sky_why_, sky_ready_; }
     bool sky_ran() const { return sky_frame_; }
     const float* sky_record() const { return sky_record_; }
+    /// The per-model probe light: loaded (else why not); the points the last frame's light_probe_interpolator ran over (0: not run)
+    bool probe_ready(std::string& why) const { return why = probe_why_, probe_ready_; }
+    uint32_t probe_points() const { return probe_frame_ ? probe_points_ : 0; }
     /// The env cube: loaded (else why not); whether the last frame ran it, its record words +0x80..+0x8c, each face's draws
     bool cube_ready(std::string& why) const { return why = cube_why_, cube_ready_; }
     bool cube_ran() const { return cube_frame_; }

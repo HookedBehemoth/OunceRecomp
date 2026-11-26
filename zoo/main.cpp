@@ -1018,6 +1018,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         std::string why;
         std::printf("zoo: sky: not run (%s)\n", !renderer.sky_ready(why) ? why.c_str() : "the scene has no sky");
     }
+    if (std::string why; !renderer.probe_ready(why)) std::printf("zoo: probe light: not loaded (%s)\n", why.c_str());
+    else std::printf("zoo: probe light: light_probe_interpolator over %u points\n", renderer.probe_points());
     if (renderer.cube_ran()) {
         const float* r = renderer.cube_record();
         const uint32_t* n = renderer.cube_face_draws();
