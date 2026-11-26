@@ -85,6 +85,15 @@ public:
     virtual void material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {}
     /// The camera's position (world), which orders translucent draws; false: none
     virtual bool eye(float out[3]) { return false; }
+    /// The main view's camera record, what the per-view instance cull reads of it (shadows.md "Recipe: the per-view
+    /// instance cull"; frustum_from_projection 0x80360a60 fills it): the view rows (C+0xa8, +0xb8, +0xc8: x, y, z, t), near
+    /// +0x1c8, far +0x1cc, fovy +0x1d0 (radians), aspect +0x1d4
+    struct ViewRecord {
+        float view[12] = {};
+        float near = 0, far = 0, fovy = 0, aspect = 0;
+    };
+    /// false: none (the renderer then culls no instance per view)
+    virtual bool main_view(ViewRecord& out) const { return false; }
     /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
     /// the mask (gsys_shadow_prepass); null: no shadow passes, the mask the neutral white
     virtual const SunShadow* sun_shadow() { return nullptr; }
@@ -213,6 +222,9 @@ public:
     /// holds) and its c7 words in place of the computed ones; the frame then shows what the remaining inputs (textures)
     /// account for
     bool captured_env = false;
+    /// The main view's camera record (SceneInputs::main_view): a sample's, as the game's camera held it; unset: none
+    bool have_view_record = false;
+    ViewRecord view_record;
     /// The palette's values (palette_scene) in place of the defaults
     void apply(const PaletteScene& p);
     /// Substitution tests against a capture (the zoo's --captured-systex / --captured-shape / --captured-material): the
@@ -297,6 +309,10 @@ public:
     bool system_handle(const std::string& sampler, uint32_t& handle) override;
     void material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) override;
     bool eye(float out[3]) override;
+    bool main_view(ViewRecord& out) const override {
+        if (have_view_record) out = view_record;
+        return have_view_record;
+    }
     const SunShadow* sun_shadow() override { return shadows ? &shadow : nullptr; }
     const StaticShadow* static_shadow() override { return shadows && static_on ? &statics : nullptr; }
 

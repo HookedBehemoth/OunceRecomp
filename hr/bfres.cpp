@@ -151,17 +151,26 @@ void Bfres::shape(Reader r, Shape& sh) {
     sh.name = r.str();
     r.ptr();
     const uint64_t meshes = r.ptr();
-    r.skip(8 * 4);
-    // (+0x40: the bounding spheres, (centre, radius) per entry; the first kept)
-    if (const uint64_t sph = r.ptr()) {
-        Reader b = file_.at(sph);
-        for (float& v : sh.sphere) v = b.f32();
-    }
+    const uint64_t skin_bones = r.ptr();   // (+0x20: the skin bones' indices, u16 each)
+    r.skip(8 * 3);
+    const uint64_t sph = r.ptr();   // (+0x40: the bounding spheres, (centre, radius) per entry)
     r.skip(8);
     r.u16();
     sh.material = r.u16(), sh.bone = r.u16(), sh.vertex_buffer = r.u16();
-    r.u16();
+    const uint16_t nskin = r.u16();   // (+0x58: the skin-bone count)
     sh.skin_count = r.u8();
+    // (the spheres shape_sphere_world_update 0x800a8400 reads: entry 0, and with a skin entry i for skin bone i < +0x58)
+    if (sph) {
+        Reader b = file_.at(sph);
+        for (float& v : sh.sphere) v = b.f32();
+        sh.spheres.assign(sh.sphere, sh.sphere + 4);
+        for (uint16_t i = 1; sh.skin_count && i < nskin; i++)
+            for (int k = 0; k < 4; k++) sh.spheres.push_back(b.f32());
+    }
+    if (skin_bones) {
+        Reader b = file_.at(skin_bones);
+        for (uint16_t i = 0; i < nskin; i++) sh.skin_bones.push_back(b.u16());
+    }
     const uint8_t nmesh = r.u8();
     sh.encoded = sh.flags & 0x10;
     if (sh.encoded) {

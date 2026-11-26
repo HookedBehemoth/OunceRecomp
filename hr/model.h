@@ -99,6 +99,11 @@ struct LoadStats {
 /// than its data); why says why
 int upload_store_texture(Device& dev, Pool& pool, Assets& assets, const std::string& stored, Image& image, std::string& desc, std::string& why);
 
+/// An instance's world sphere [I+0x28] (x, y, z, r) from its model's sphere (GpuModel::sphere): model_world_matrix_set_full
+/// 0x80828170 (0x80828258..0x808282dc), with rows the instance's 3x4 (I+0x30, each column times the scale I+0x60) and
+/// scale I+0x60..+0x68: centre = rows · c + t, radius = r · max(scale). false: the model has no sphere
+bool instance_world_sphere(const float model_sphere[4], const float rows[12], const float scale[3], float out[4]);
+
 /// A BFRES vertex attribute format (type, variant) as the vertex stage fetches it: its UINT format and conversion code
 bool fetch_of(uint8_t type, uint8_t variant, VkFormat& f, uint8_t& code);
 
@@ -160,6 +165,10 @@ public:
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets; then decoded meshlet shapes)
     float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
     std::vector<float> points;   // (a sample of the drawn shapes' positions, world space, bind pose: about 1024 a shape; xyz)
+    /// The model's sphere [model+0x60] (x, y, z, r, model space; r < 0: none), as `cull_cpu_shapes` 0x8009c210..0x8009c330
+    /// builds it from the shapes' (see model_sphere in model.cpp). The instances' world spheres come from it
+    /// (instance_world_sphere)
+    float sphere[4] = {0, 0, 0, -1};
     /// The skeleton palette in bind pose (12 floats, a 3x4 row-major matrix, an entry: smooth entries the model's world
     /// matrix, rigid ones the model's world matrix times the bone's bind matrix)
     std::vector<float> palette;

@@ -116,7 +116,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             if (k == "eye") have[0] = copy(num, S.eye, 3);
             else if (k == "forward") have[1] = copy(num, S.forward, 3);
             else if (k == "up") have[2] = copy(num, S.up, 3);
-            else if (k == "fovy_deg" && !num.empty()) S.fovy_deg = num[0];
+            else if (k == "fovy_deg" && !num.empty()) S.fovy_deg = num[0], S.fovy = (float)(std::strtod(v.c_str(), nullptr) * M_PI / 180.0);
             else if (k == "near" && !num.empty()) S.near = num[0];
             else if (k == "far" && !num.empty()) S.far = num[0];
             else if (k == "aspect" && !num.empty()) S.aspect = num[0];

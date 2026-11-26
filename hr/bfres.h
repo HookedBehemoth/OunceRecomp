@@ -42,6 +42,10 @@ struct Shape {
     uint8_t skin_count = 0;
     bool encoded = false;   // (flag 0x10: meshlet geometry, meshlet.h decodes it)
     float sphere[4] = {0, 0, 0, -1};   // (FSHP +0x40's first bounding sphere: centre, radius; -1: none)
+    // (FSHP +0x40's spheres shape_sphere_world_update reads, 4 floats each: the first, and a skinned shape's one per skin
+    // bone; empty: none) and +0x20's skin bone indices (+0x58 of them)
+    std::vector<float> spheres;
+    std::vector<uint16_t> skin_bones;
     std::vector<Mesh> meshes;   // (LODs)
     /// (an encoded shape's meshlet blob, from its meshlet mesh record: in the file, and its size)
     uint64_t meshlet_off = 0;

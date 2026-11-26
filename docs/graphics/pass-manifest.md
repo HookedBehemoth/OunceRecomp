@@ -220,6 +220,11 @@ loads, for one key.
   (their v.z does not fit this camera, and their visible lists disagree with them; which cull wrote them is open). For those, the class rests on the
   computed test alone.
 
+  With hr's per-instance cull of the main view (`hr/renderer.cpp`, the pre-actor instances), the zoo's frame on
+  `verify_hf_batch15` has no `near` or `side plane` draws left in the main view (before: 258 and 726). Its `occluder`
+  draws (110, 52 placements) stay accepted. Two FlagEmblem_A_01 placements stay as `draw bit`
+  (`STOPGAP(preactor-slot-state)`), and the 1773 matched draws are unchanged.
+
 Limits:
 
 - The zoo's dispatches are traced without their uniform bytes, so their words are not compared.

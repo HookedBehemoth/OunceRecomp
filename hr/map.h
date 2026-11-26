@@ -30,6 +30,7 @@ struct Placed {
     // 0x100000, IsForceEnableStaticDepthShadow 0x2000; an actor without a row: none of them (only bits 0 and 0x800))
     uint32_t unit_flags = 0;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (srt_matrix))
+    float scale[3] = {1, 1, 1};   // (the banc's Scale, which world holds too)
     // (drawn by the pre-actor renderer (pre-actor.md): its slot's bit 13 (eligible) and bit 12 (displayed) set; the model is
     // then the ActorInfo row's Model/<ModelProjectName>.<FmdbName>, one instance set per type)
     bool preactor = false;

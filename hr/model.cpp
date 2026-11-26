@@ -200,6 +200,76 @@ void apply(const float* m, const float p[3], float out[3]) {
 }
 /// A bone's local matrix: translation x rotation x scale; the rotation Euler XYZ (Rz Ry Rx: X applied first) or a
 /// quaternion (x, y, z, w)
+/// One shape sphere (x, y, z, w, r) through a bone's model-space matrix, as shape_sphere_world_update 0x800a8400 does it
+/// (0x800a8444..0x800a84d0): the matrix as the code's column-major 4x4 (columns 0..2 the 3x4's, w 0; column 3 the
+/// translation, w 1); centre = fma(col2, z, fma(col1, y, col0 · x)) + col3; radius = r · the longest column of 0..2,
+/// |col|² summed as (z² + x²) + (w² + y²)
+struct Sphere5 {
+    float c[4], r;
+};
+Sphere5 sphere_through(const M34& m, const float* s) {
+    Sphere5 o;
+    for (int k = 0; k < 4; k++) {
+        const float c0 = k < 3 ? m[4 * k] : 0, c1 = k < 3 ? m[4 * k + 1] : 0, c2 = k < 3 ? m[4 * k + 2] : 0, c3 = k < 3 ? m[4 * k + 3] : 1;
+        o.c[k] = std::fma(c2, s[2], std::fma(c1, s[1], c0 * s[0])) + c3;
+    }
+    float len[3];
+    for (int c = 0; c < 3; c++) {
+        const float x = m[c] * m[c], y = m[4 + c] * m[4 + c], z = m[8 + c] * m[8 + c], w = 0.0f * 0.0f;
+        len[c] = std::sqrt((z + x) + (w + y));
+    }
+    float l = len[0];
+    if (l < len[1]) l = len[1];
+    if (l < len[2]) l = len[2];
+    o.r = s[3] * l;
+    return o;
+}
+/// Two spheres' union into a, f_800a8000 (and its copy inlined in shape_sphere_world_update 0x800a850c..0x800a8650):
+/// d = b.c - a.c (4 lanes), |d|² = (d2² + d0²) + (d3² + d1²); with e = max((b.r - a.r)², 1e-4): when |d|² < e the larger
+/// sphere (a when a.r > b.r, else b); else R = (|d|² · (1 / sqrt|d|²) + (a.r + b.r)) · 0.5 and
+/// c = a.c + d · ((R - a.r) / (|d|² · (1 / sqrt|d|²)))
+void sphere_union(Sphere5& a, const Sphere5& b) {
+    float d[4], q[4];
+    for (int k = 0; k < 4; k++) d[k] = b.c[k] - a.c[k], q[k] = d[k] * d[k];
+    const float dd = (q[2] + q[0]) + (q[3] + q[1]);
+    float e = (b.r - a.r) * (b.r - a.r);
+    if (e < 1e-4f) e = 1e-4f;
+    if (!(dd >= e)) {
+        if (!(a.r > b.r)) a = b;
+        return;
+    }
+    const float len = dd * (1.0f / std::sqrt(dd));
+    const float R = (len + (a.r + b.r)) * 0.5f;
+    const float t = (R - a.r) / len;
+    for (int k = 0; k < 4; k++) a.c[k] = a.c[k] + d[k] * t;
+    a.r = R;
+}
+/// The model's sphere [model+0x60] (cull_cpu_shapes 0x8009c210..0x8009c330): the shapes in index order (the model's
+/// shape list +0x30, entry k shape k: so in every model of `verify_hf_batch15`'s walk), each shape's sphere
+/// (shape_sphere_world_update 0x800a8400: entry 0 through the bone +0x54 (a skinned shape: through its first skin bone,
+/// and each further skin bone's entry unioned in, 0x800a84d4..), with the bones' model-space matrices), the first copied, the
+/// others unioned in (f_800a8000). Not ported: model+0x2fc bit 8's offset +0x2d0 (0x8009c26c; clear on the pre-actor
+/// models in that walk) and the shapes linked from [[shape+0x48]+0x640] (0x8009d528)
+bool model_sphere(const std::vector<Shape>& shapes, const std::vector<M34>& bone_world, float out[4]) {
+    Sphere5 acc{};
+    bool have = false;
+    for (const Shape& sh : shapes) {
+        if (sh.spheres.size() < 4) continue;
+        auto bone = [&](size_t i) -> const M34& {
+            const size_t b = sh.skin_count ? (i < sh.skin_bones.size() ? sh.skin_bones[i] : ~size_t(0)) : sh.bone;
+            return b < bone_world.size() ? bone_world[b] : kIdentity;
+        };
+        Sphere5 s = sphere_through(bone(0), sh.spheres.data());
+        for (size_t i = 1; sh.skin_count && 4 * (i + 1) <= sh.spheres.size(); i++) sphere_union(s, sphere_through(bone(i), sh.spheres.data() + 4 * i));
+        if (!have) acc = s, have = true;
+        else sphere_union(acc, s);
+    }
+    if (!have) return false;
+    for (int k = 0; k < 3; k++) out[k] = acc.c[k];
+    out[3] = acc.r;
+    return true;
+}
+
 M34 bone_local(const Bone& b) {
     float r[9];
     if (b.euler()) {
@@ -396,6 +466,8 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         const int p = sk.bones[i].parent;
         bone_world[i] = p >= 0 && (size_t)p < i ? mul(bone_world[p], local) : local;
     }
+    sphere[3] = -1;
+    model_sphere(m.shapes, bone_world, sphere);
     palette.clear();
     for (size_t i = 0; i < sk.matrix_to_bone.size(); i++) {
         const int b = sk.matrix_to_bone[i];
@@ -871,6 +943,22 @@ void GpuModel::unload() {
     res_ = Bfres();
     bytes_ = std::vector<uint8_t>();
     dev_ = nullptr;
+}
+
+}  // namespace hr
+
+namespace hr {
+
+bool instance_world_sphere(const float model_sphere[4], const float rows[12], const float scale[3], float out[4]) {
+    if (!(model_sphere[3] >= 0)) return false;
+    // (0x80828270..0x808282b8: t + fmadd(r2, cz, fmadd(r0, cx, r1 · cy)))
+    for (int r = 0; r < 3; r++)
+        out[r] = rows[4 * r + 3] + std::fma(rows[4 * r + 2], model_sphere[2], std::fma(rows[4 * r], model_sphere[0], rows[4 * r + 1] * model_sphere[1]));
+    // (0x808282bc..0x808282dc: the largest of sx, sy, sz by the code's selects)
+    const float sx = scale[0], sy = scale[1], sz = scale[2];
+    const float m = sx <= sy ? (sy <= sz ? sz : sy) : (sx <= sz ? sz : sx);
+    out[3] = model_sphere[3] * m;
+    return true;
 }
 
 }  // namespace hr

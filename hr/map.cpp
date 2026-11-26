@@ -496,6 +496,7 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 p.static_shadow_actor = static_shadow_actors.count(name) != 0;
                 if (const auto u = unit_flags.find(name); u != unit_flags.end()) p.unit_flags = u->second;
                 srt_matrix(s, r, t, p.world);
+                std::copy(s, s + 3, p.scale);
                 // (a pre-actor placement (pre-actor.md "Recipe: the pre-actor placements"): eligible (slot+0x98 bit 13) with
                 // UsePreActorRenderer and a ModelProjectName; STOPGAP(preactor-slot-state): its PreActorRenderInfo taken as
                 // loaded, info+0xbc bits 0 and 18 clear, slot+0x10 NaN, no early-out flags or Reference parent. A row

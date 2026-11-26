@@ -923,6 +923,18 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             offset_modes[mode]++;
         }
         in.shape_seed = p.shape_seed;
+        // (the main view's per-instance cull, for a pre-actor placement: an instance record of its type's instanced model
+        // (pre-actor.md step 4). Its world sphere from the model's sphere through the placement's 3x4 and scale (the
+        // record's +0x30 rows and +0x60 scale; STOPGAP(preactor-info-scale): the ActorInfo scale info+0xb0..+0xb8 taken as 1,
+        // and the rows are srt_matrix's, the slot 3x4's rounding not reproduced). Its draw bit: set iff (slot+0x98 & 0x800f83) == 0x800
+        // (actor_preactor_render_update 0x83b0b914..0x83b0b958, 0x83b0bb88): bit 11 is set with bit 13 (the placement is
+        // eligible), and STOPGAP(preactor-slot-state) has bits 0, 1, 7, 8, 9, 10 and 23 clear and no Reference link, so it is
+        // set. A plain placement (an actor's own model) is not culled per instance)
+        if (p.preactor) {
+            in.view_cull = hr::instance_world_sphere(m->sphere, p.world, p.scale, in.sphere);
+            const uint32_t slot98 = 0x2000 | 0x800 | 0x1000;   // (bits 13, 11 and 12: eligible and displayed)
+            in.draw_bit = (slot98 & 0x800f83) == 0x800;
+        }
         inst.push_back(in);
         counts[p.actor]++;
     }
@@ -1196,6 +1208,9 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                 name.c_str(), (unsigned long long)fnv(frame), verdict.c_str(), inst.size(), counts.size(), load_ms, render_ms, fs.draws, fs.translucent, fs.water,
                 (unsigned long long)fs.vs_invocations, (unsigned long long)fs.fs_invocations,
                 100.0 * shot[1].covered_pixels / ((double)target.width * target.height), fs.arena_bytes / 1048576.0, fs.arena_shared / 1048576.0);
+    if (fs.view_tested)
+        std::printf("scene %s: the main view's per-instance cull: %u instances tested, %u culled by the draw or view bit, %u by near, %u by the side planes\n",
+                    name.c_str(), fs.view_tested, fs.view_flag, fs.view_near, fs.view_side);
     return verdict == "ok" || verdict == "RECORDED" ? 0 : 1;
 }
 
@@ -1870,6 +1885,10 @@ int main(int argc, char** argv) {
             for (int k = 0; k < 3; k++)
                 scene.camera.eye[k] = S.eye[k], scene.camera.target[k] = S.eye[k] + S.forward[k], scene.camera.up[k] = S.up[k];
             scene.camera.fovy = S.fovy_deg * (float)M_PI / 180, scene.camera.near = S.near, scene.camera.far = S.far;
+            // (the main view's camera record for the per-instance cull: the sample's view rows, near, far, fovy, aspect)
+            scene.have_view_record = true;
+            std::copy(S.view, S.view + 12, scene.view_record.view);
+            scene.view_record.near = S.near, scene.view_record.far = S.far, scene.view_record.fovy = S.fovy, scene.view_record.aspect = S.aspect;
             scene.sample_have_look_at = S.have_look_at;
             std::copy(S.look_at, S.look_at + 3, scene.sample_look_at);
             scene.sample_shadow_focus = S.shadow_focus;

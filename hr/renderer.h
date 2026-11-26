@@ -35,6 +35,9 @@ struct FrameStats {
     uint64_t arena_bytes = 0;   // (the frame's arena use, of Renderer::arena_capacity())
     uint64_t arena_shared = 0;  // (the bytes the frame's identical uniform blocks and storage buffers did not take again)
     uint32_t foliage_draws = 0, foliage_tasks = 0;   // (the foliage's mesh draws and task steps recorded (foliage.h))
+    // (the main view's per-instance cull: the instances tested (Instance::view_cull), and those left out by step 2 (the draw
+    // bit, the view bit), by the near test and by the side planes)
+    uint32_t view_tested = 0, view_flag = 0, view_near = 0, view_side = 0;
 };
 
 /// The tonemap's parameters: the colour matrix rows, the bloom exponent, the
@@ -87,6 +90,14 @@ struct Instance {
     /// full path: the offset the whole translation)
     float world_offset[3] = {0, 0, 0};
     float shape_seed = 0;   // (c4 +0x34, the per-model random (blocks-camera.md))
+    /// The main view's per-instance cull (shadows.md "Recipe: the per-view instance cull", cull_instances_view 0x8363c470),
+    /// for an instance of an instanced model (a pre-actor type's: actor_preactor_model_build 0x83b08450). Off: always drawn.
+    /// sphere: its world sphere [I+0x28] (instance_world_sphere); draw_bit: I+0x86 bit 0 (actor_preactor_render_update,
+    /// pre-actor.md step 4); view_mask: [I+0x70] (instance_array_alloc 0x80ed7770 sets 0xffffffff, no other writer found)
+    bool view_cull = false;
+    float sphere[4] = {0, 0, 0, -1};
+    bool draw_bit = true;
+    uint32_t view_mask = 0xffffffff;
 };
 
 /// What a frame's draws bound, per draw (the zoo's --dump-draws): for a numeric comparison with a capture's block dump

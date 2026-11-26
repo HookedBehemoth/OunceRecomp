@@ -1817,6 +1817,68 @@ void instance_world(const Instance& in, const float shape[12], DrawContext& ctx)
     std::memcpy(ctx.world_offset, in.world_offset, sizeof ctx.world_offset);
     ctx.shape_seed = in.shape_seed;
 }
+/// A plane's normal from its edge cross product (x, y, z), as frustum_corners_set normalises it: zero when the length
+/// sqrt(fma(z, z, fma(x, x, y · y))) is at most 9.094947e-13 (g_83e604ac); an infinite length (the code's rescale by
+/// g_83e60ccc) is not ported: abort
+void corner_normal(float x, float y, float z, float n[3]) {
+    const float l = std::sqrt(std::fma(z, z, std::fma(x, x, y * y)));
+    if (!(l > 9.094947e-13f)) return void(n[0] = n[1] = n[2] = 0);
+    if (std::isinf(l)) {
+        std::fprintf(stderr, "frustum_corners_set: an infinite edge (the code's rescale is not ported)\n");
+        std::abort();
+    }
+    const float r = 1.0f / l;
+    n[0] = x * r, n[1] = y * r, n[2] = z * r;
+}
+/// The view-space side planes of a camera record (nx, ny, nz, d each; C+0x08..+0x44), frustum_corners_set 0x80361370
+/// as frustum_from_projection 0x80360a60 calls it (0x80360e38..0x80360e60): near n, far f, aspect a, t = tanf(fovy · 0.5)
+/// (+0x1dc), the offset +0x1e8 taken as (0, 0). Each plane's normal is the cross product of two corner edges, with the
+/// code's fused multiply-adds: its rounding (the far corners are large) is the plane's, so it is ported operation by
+/// operation. Planes 0..3: left, right, bottom, top (by the stored order); d = n · a corner
+void view_side_planes(float n, float f, float a, float fovy, float planes[4][4]) {
+    const float t = std::tan(fovy * 0.5f);
+    const float ox = 0, oy = 0;   // (+0x1e8, +0x1ec)
+    // (0x80361390..0x803613dc: the near and far corners' x and y)
+    const float px = std::fma(ox, 2.0f, 1.0f), py = std::fma(oy, 2.0f, 1.0f), mx = std::fma(ox, -2.0f, 1.0f), my = std::fma(oy, -2.0f, 1.0f);
+    const float top = t * py, left = -(t * a) * mx, right = (a * t) * px, bottom = -(t * my);
+    const float n_top = n * top, n_bot = n * bottom, f_bot = f * bottom, neg_n = -n, f_top = f * top, n_left = n * left, f_left = f * left,
+                n_right = n * right, D = f - n, f_right = f * right;
+    // (plane 0, 0x803613e4..0x80361498)
+    const float s1 = n_top - f_bot, s18 = n_left - f_left, s16 = n_bot - f_bot;
+    const float s20 = -(D * s18);
+    const float s19 = std::fma(s16, D, -(s1 * D));
+    const float s24 = std::fma(D, s18, s20);
+    const float s25 = std::fma(s18, s1, -(s18 * s16));
+    float nv[3];
+    corner_normal(s19, s24, s25, nv);
+    planes[0][0] = nv[0], planes[0][1] = nv[1], planes[0][2] = nv[2];
+    planes[0][3] = std::fma(neg_n, nv[2], std::fma(n_left, nv[0], n_bot * nv[1]));
+    // (plane 1, 0x80361484..0x80361524)
+    const float e24 = n_top - f_top, e26 = n_bot - f_top, e19 = n_right - f_right;
+    const float s21 = e19 * -D;
+    const float p25 = std::fma(e24, D, -(e26 * D));
+    const float p26 = std::fma(e19, e26, -(e19 * e24));
+    const float p23 = std::fma(D, e19, s21);
+    corner_normal(p25, p23, p26, nv);
+    planes[1][0] = nv[0], planes[1][1] = nv[1], planes[1][2] = nv[2];
+    planes[1][3] = std::fma(neg_n, nv[2], std::fma(n_right, nv[0], n_top * nv[1]));
+    // (plane 2, 0x80361500..0x80361588)
+    const float e17 = n_right - f_left;
+    const float q20 = std::fma(D, e17, s20);
+    const float q18 = std::fma(s18, e24, -(e17 * e24));
+    const float q22 = std::fma(e24, D, -(e24 * D));
+    corner_normal(q22, q20, q18, nv);
+    planes[2][0] = nv[0], planes[2][1] = nv[1], planes[2][2] = nv[2];
+    planes[2][3] = std::fma(neg_n, nv[2], std::fma(n_left, nv[0], n_top * nv[1]));
+    // (plane 3, 0x8036158c..0x803615f4)
+    const float e5 = n_left - f_right;
+    const float r6 = std::fma(s16, D, -(s16 * D));
+    const float r0 = std::fma(D, e5, s21);
+    const float r5 = std::fma(e19, s16, -(e5 * s16));
+    corner_normal(r6, r0, r5, nv);
+    planes[3][0] = nv[0], planes[3][1] = nv[1], planes[3][2] = nv[2];
+    planes[3][3] = std::fma(neg_n, nv[2], std::fma(n_right, nv[0], n_bot * nv[1]));
+}
 }  // namespace
 
 // The frame, as `pass_scene_pipeline` records the game's frame. Each step names the game function it reproduces. The
@@ -1938,6 +2000,45 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             probe_points.push_back(probe_slot[i]);
         }
+    // (the main view's per-instance cull, shadows.md "Recipe: the per-view instance cull": cull_instances_view 0x8363c470 for
+    // the main view (its bit index h[view+0] 0, camera record k 0), whose visible list the main view's passes draw. Culled
+    // instances are left out of the prepass and the colour pass (opaque, water, translucent); the cascades, the static maps
+    // and the cube faces have their own tests. The record's sphere is Instance::sphere. Only the exact part: step 2 (the draw
+    // bit and the view bit), the near test and the 4 side planes, as the code does them when the view has an occluder O and the
+    // model's cull flags have bit 4 (the pre-actor models' 0xbe): v from the record's rows with these fused multiply-adds,
+    // near at 0x8363c6f0..0x8363c704, the planes at 0x8363c708..0x8363c768. No far test (the code has none here). Step 1 (the
+    // instance set's box) and step 7 (the occluder) are not done: an instance either would cull is drawn)
+    std::vector<uint8_t> view_culled(instances.size(), 0);
+    if (SceneInputs::ViewRecord vr; scene.main_view(vr)) {
+        float planes[4][4];
+        view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, planes);
+        const uint32_t view_bit = 0;
+        const float* R = vr.view;
+        for (uint32_t i = 0; i < instances.size(); i++) {
+            const Instance& in = instances[i];
+            if (!in.view_cull) continue;
+            st.view_tested++;
+            // (step 2, 0x8363c5d8..0x8363c600: I+0x86 bit 0 and [I+0x70] bit h[view+0])
+            if (!in.draw_bit || !(in.view_mask >> view_bit & 1)) {
+                view_culled[i] = 1, st.view_flag++;
+                continue;
+            }
+            const float* sp = in.sphere;
+            // (v.z, 0x8363c65c..0x8363c678; the near test: culled when near > r - v.z)
+            const float vz = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
+            if (vr.near > sp[3] - vz) {
+                view_culled[i] = 1, st.view_near++;
+                continue;
+            }
+            // (v.x, v.y, 0x8363c708..0x8363c744; the planes, 0x8363c748..0x8363c768: max over the 4 of
+            // fma(nz, v.z, fma(ny, v.y, nx · v.x)) - d; culled when it is >= r)
+            const float vx = std::fma(R[2], sp[2], std::fma(R[0], sp[0], R[1] * sp[1])) + R[3];
+            const float vy = R[7] + std::fma(R[6], sp[2], std::fma(R[4], sp[0], R[5] * sp[1]));
+            float m = -std::numeric_limits<float>::infinity();
+            for (const float* p : planes) m = std::max(m, std::fma(p[2], vz, std::fma(p[1], vy, p[0] * vx)) - p[3]);
+            if (!(m < sp[3])) view_culled[i] = 1, st.view_side++;
+        }
+    }
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
     st.water = (uint32_t)water.size();
@@ -2632,6 +2733,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
+                if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) continue;   // (the main view's per-instance cull)
                 // (the casters' filters are the shadow passes' (layer >= 0); the main view's prepass draws every opaque draw
                 // that has a prepass draw, as its colour draw tests EQUAL against it (model.cpp))
                 if (layer >= 0 && (static_layer ? !it.d->static_caster : !it.d->cascade_caster)) continue;
@@ -3995,6 +4097,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (arena.full) break;
             if (k >= first_late && !copied) copy_half(true);
             if (it.d->shadow_only) continue;   // (Draw::shadow_only: the cascades only)
+            if (it.inst != kNoInstance && view_culled[it.inst]) continue;   // (the main view's per-instance cull)
             if (!draw_one(it, *it.d, -1, true)) break;
         }
         if (!copied) copy_half(false);

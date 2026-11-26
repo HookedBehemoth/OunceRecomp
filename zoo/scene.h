@@ -42,6 +42,7 @@ struct SampleDesc {
     bool have_camera = false;
     float eye[3] = {}, forward[3] = {}, up[3] = {};
     float fovy_deg = 0, near = 0, far = 0, aspect = 0;
+    float fovy = 0;   // (radians, the camera record's float: fovy_deg is that float in degrees, converted back in double)
     float view[12] = {}, inv_view[12] = {}, proj[16] = {}, view_proj[16] = {};   // (row-major, m0 as the game wrote it)
     hr::PlayerWind player_wind;      // ([player_wind]: env 0x23c..0x2ac; its position is look_at, env 0x230)
     bool have_look_at = false;
