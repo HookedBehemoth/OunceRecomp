@@ -67,20 +67,40 @@ m4 = (0, 1, 0); m2[1] and m6 intensity 0; m3 entries all zero but +0x1c = +0x24 
 Each entry is a directional light object, stored as colour × intensity (+0x128 × +0x178) and the per-view direction
 `[+0x1d0][view]` (C):
 
-| Light set entry | S offset | env offset | Zoo |
-|---|---|---|---|
-| [+0x10] | +0x350 / +0x360 | 0x560 / 0x570 (read by 2,367 programs) | not written |
-| [+0x18] | +0x330 / +0x340 | 0x540 / 0x550 | written: (1, 1, 1, 1) and the main light's view direction |
-| [+0x20] | +0x370 / +0x380 | 0x580 / 0x590 | not written |
-| [+0x28] | +0x390 / +0x3a0 | 0x5a0 / 0x5b0 | not written |
-| [+0x30] | +0xa0 / +0xb0 | 0x2b0 / 0x2c0 | not written |
-| [+0x40] (normalised and blended) | +0x260 / +0x270 | 0x470 / 0x480 | not written |
+| Light set entry | Object (list index) | S offset | env offset | Zoo |
+|---|---|---|---|---|
+| [+0x00] | `dir_main` (0) | — (only the blend of [+0x40]) | — | — |
+| [+0x08] | `dir_chara` (1) | — | — | — |
+| [+0x10] | `dir_chara_sub` (2) | +0x350 / +0x360 | 0x560 / 0x570 (read by 2,367 programs) | not written |
+| [+0x18] | `dir_chara_field_obj` (3) | +0x330 / +0x340 | 0x540 / 0x550 | written, wrongly: (1, 1, 1, 1) and the main light's view direction |
+| [+0x20] | `dir_chara_item` (5) | +0x370 / +0x380 | 0x580 / 0x590 | not written |
+| [+0x28] | `dir_chara_item_sub` (6) | +0x390 / +0x3a0 | 0x5a0 / 0x5b0 | not written |
+| [+0x30] | `cloud_proj` (4) | +0xa0 / +0xb0 | 0x2b0 / 0x2c0 | not written |
+| [+0x38] | `dungeon_hemi` (7) | not read | — | — |
+| [+0x40] (normalised and blended) | `dir_static_shadow` (8) | +0x260 / +0x270 | 0x470 / 0x480 | not written |
 
-- The Sage Room's 0x540 = (1, 1, 1, 1) is U: the light object's colour and intensity writer is not found.
-- `agl/EnvObjMgrParam/Main` names the light objects: `dir_main`, `dir_chara`, `dir_chara_sub`,
-  `dir_chara_field_obj`, `cloud_proj` (projector), `dir_chara_item`, `dir_chara_item_sub`, `dungeon_hemi`,
-  `dir_static_shadow`, `dir_add_spec`. Their static values (for example `dir_main` Intensity 41.27) are overridden by
-  the palette each frame. Which object sits in which light set entry is U.
+**The slot rule.** `env_light_set_fill` 0x8049c200(mgr, scene+0x9a8) fills the entries from the agl EnvObj list
+`[[mgr+0x3af8]]` (the first list; null when `[mgr+0x3af0]` is 0). It takes the type range for `g_84caa4b8` (+0x20:
+{u16 start, u16 count} per type, objects at +0x30), and stores object i of that range, after a checked cast (vfunc
++0x58 for i < 3, +0x2c0 from i = 3, class `0x84babf18`; null when the cast fails or i ≥ count), at these entries: i =
+0, 1, 2, 3 → +0x00, +0x08, +0x10, +0x18; 4 → +0x30; 5 → +0x20; 6 → +0x28; 7 → +0x38; 8 → +0x40. Then the hemisphere
+range (`g_84caa4c0`) fills +0x58, +0x60, …. C for the index map; the callers are `texdata_model_procedural`
+(0x80ddba54) and `env_static_shadow_update` (0x8049a7e0).
+
+- **Which object is index i** (I): the order of `agl/EnvObjMgrParam/Main`'s EnvObj list, projector and hemisphere
+  included: `dir_main`, `dir_chara`, `dir_chara_sub`, `dir_chara_field_obj`, `cloud_proj`, `dir_chara_item`,
+  `dir_chara_item_sub`, `dungeon_hemi`, `dir_static_shadow`, `dir_add_spec`. The scene files (`HyruleField_Adult`,
+  `KokiriForest`, …) add one projector each. The captured words agree: HF 0x550 = (0, −1, 0) is
+  `dir_chara_field_obj`'s file direction, 0x580 = 10 ×4 is `dir_chara_item`'s Intensity, 0x5a0 = 1.5 ×4 is
+  `dir_chara_item_sub`'s. The range's start and count are not read from the code.
+- **So the rule does not depend on the scene.** The main light's direction is never in 0x550. The Sage Room's 0x550
+  was `dir_chara_field_obj`'s direction there; HF's 0x540 = 0.5 ×4 is its colour × intensity after the palette (the
+  file has 0.215: the palette override is U).
+- **env 0x470 / 0x480** (`scene_env_procedural_lights` 0x80493714..0x8049384c, C). 0x470 = `dir_static_shadow`'s
+  colour × intensity (HF 0.4 ×4). 0x480 = normalise(lerp(d_main, d_ss, `[scene+0x1530]`)), d = the light's
+  `[+0x1d0][view]` direction, w term 0. Exceptions: when byte `[scene+0x1554]` == 1, 0x480 = `[scene+0x1548..]`
+  through `f_831f5b80`; when byte `[g_84e5e258]+0x2e5` is 1 or 6, 0x480 = d_ss unblended. With no
+  `dir_static_shadow` object neither word is written. The writer of `[scene+0x1530]` is U.
 
 `scene_env_procedural_update` 0x80494700 stores directly, as env offsets: 0x22c, 0x240-0x25c, 0x270, 0x280-0x284,
 0x290, 0x350-0x37c, 0x3e0-0x40c, 0x440-0x44c, 0x490-0x4a8, 0x4b0-0x4fc, 0x5c0-0x5d4, 0x5f0-0x60c, 0x7f0-0x83c. The
@@ -315,6 +335,45 @@ both use handle 0x19500816. That handle is texture id 2070, `HyruleField_Child`:
      0x41cb1c00 (I, from the capture).
 
    The layer and the mapping come from env 0x390 / 0x3a0 (cHeightMapParam0 / 1, `scene_env_height_map_params`).
+
+## Recipe: env 0x2d0..0x7a8, field by field
+
+env = S + 0x210, and item = S − 0x20 (the 0x8d0-byte items at `[scene+0x990]`), so env = item offset + 0x1f0. Every
+writer below loops over all items (count from vfunc +0x228 of `[[x28]+0x58]` in `scene_env_wm_apply`). W is
+`scene_env_wm_apply`'s x19 (the WorldMgr env object + 0x10). C unless marked:
+
+| env | Writer | Value |
+|---|---|---|
+| 0x2b0 / 0x2c0 | `scene_env_procedural_lights` | light set [+0x30], the table above |
+| 0x2d0..0x34f | not found | the stride-32 table (below) |
+| 0x350..0x37c, 0x3c0..0x40c, 0x410..0x44c | `scene_env_procedural_update` | the recipes above |
+| 0x470 / 0x480 | `scene_env_procedural_lights` | `dir_static_shadow` and the blend, above |
+| 0x490..0x4ac | `scene_env_procedural_update` | the hemisphere colours, above |
+| 0x4b0..0x4ec | `scene_env_procedural_update` | the caustics words ("The wet, cloud-fade and caustics words"); HF 0x4d0 = (−0.372, −1.86, 0.372, 0.2) and 0x4e0 = 150000 ×4 are CausticsReflectionDir × t / cycle and CausticsColor × CausticsReflectionIntensity |
+| 0x4f0, 0x4f4 | `scene_env_procedural_update` (0x804980f8, 0x804982f4) | 0x4f0 as above; 0x4f4 not traced |
+| 0x518, 0x520, 0x538, 0x53c | not found in `scene_env_procedural_update` | HF 0.5, 1.05, 0.001, 20: U |
+| 0x540..0x5b0 | `scene_env_procedural_lights` | light set [+0x18], [+0x10], [+0x20], [+0x28], above |
+| 0x5c0..0x5d4, 0x5e0..0x5ec, 0x5f0..0x60c | `scene_env_procedural_update` (0x80494bdc.., 0x80498640.., 0x8049810c..) | not traced field by field |
+| 0x610..0x70c | `scene_env_procedural_update` (0x804986d0..0x80498798) | 0x620..0x638 = 0; 0x640..0x680 eight qwords; 0x700..0x70c the ModelSceneEnvParam words |
+| 0x720..0x76f | `scene_env_wm_apply` (memcpy at 0x803dcf9c) | 0x50 bytes from W+0xa08 |
+| 0x770 | `scene_env_wm_apply` (0x803dcf00) | float(W+0x864, the clock in seconds) × 1/86400 (`g_83e60a10`): the day fraction. Skipped when byte W+0x850 == 1 |
+| 0x780..0x788 | `scene_env_wm_apply` (0x803dcd08..0x803dcd18) | W+0xb7c, +0xb80, +0xb84. Only when `[G+0x1e8]` exists and its byte +0xe20 bit 1 is set |
+| 0x790..0x79c | `scene_env_wm_apply` (0x803dcf68..) | W+0x9e0, +0x9f0, +0x9f4, +0x9e4 |
+| 0x7a0..0x7ac | `scene_env_wm_apply` (0x803dcf8c..) | W+0x9e8, +0x9f8, +0x9fc, +0x9ec |
+
+The writers of W+0x9e0..+0x9fc, W+0xa08..+0xa57 and W+0xb7c..+0xb84 are not traced (U). By position next to the sun
+vector W+0xb2c, W+0xb7c may be a second sky direction (I).
+
+**The stride-32 table at env 0x2d0 (U).** `scene_env_procedural_init` 0x80dd9970 zeroes S+0xc0..+0x15f, which is env
+0x2d0..0x36f. `scene_env_procedural_update` writes from env 0x350, so the table is 0x2d0..0x34f: four 32-byte entries
+(I). HF has 0x2d0 = (0.3385, 0.0651, 0.0091) and 0x300 = (15, 15). No store to item+0xe0..+0x15f was found in
+`scene_env_procedural_update`, `scene_env_wm_apply`, `scene_env_procedural_lights` or the other item writers
+(`exposure_env_set`, `scene_env_state`, `f_80dd86d0`, `texdata_model_procedural`). The indexing texel's texture
+and slot are not traced.
+
+Run request: in Hyrule Field, write-watch item 0 of `[scene+0x990]` at +0xe0..+0x15f, +0x328..+0x34c and +0x5f0..
++0x5f8 for two frames and log each writer's PC and LR. Read W+0x9e0..+0xa57 and +0xb7c at the same time. In FS
+`6d777b494c130e88`, log which texture's texel forms the table index.
 
 ## Open questions
 

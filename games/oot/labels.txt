@@ -1938,3 +1938,4 @@
 80c61e40 foliage_scene_setup              # docs/graphics/injection.md "The foliage at the seam": (F, args: three names +0x20/+0x130/+0x240, stage object +0x18); enable bits into F+0x30, then foliage_ctx_scene_setup
 80c62200 foliage_ctx_scene_setup          # docs/graphics/injection.md "The foliage at the seam": stores the stage object at C+0x2a90, sets up object a, tail-calls cull_scene_blocks_init
 82c20a40 foliage_mgr_update               # docs/graphics/injection.md "The foliage at the seam": F's vtable slot 0x84b44810; loads the Res lists and packs the parameter blocks, calls the cut debug step f_82c21f00
+8049c200 env_light_set_fill               # docs/graphics/blocks-environment.md "The slot rule": (mgr, scene+0x9a8) light set entries from the EnvObj list by type range; index 0..3 -> +0..+0x18, 4 -> +0x30, 5 -> +0x20, 6 -> +0x28, 7 -> +0x38, 8 -> +0x40; hemisphere range -> +0x58..
