@@ -26,7 +26,16 @@ struct SunShadow {
     // [env+0xdc8]): [env+0xdc4] is palette value 0x39 CausticsShadowAffectedRatio (I), stored at 0x803dd0f8; [env+0xdc8]'s
     // writer (a caustics weight) is untraced)
     float strength = 0;
+    // (each cascade's cull planes (shadows.md "Recipe: the per-cascade CPU cull"): the cascade record's R+0x490 count and
+    // R+0x494 planes (n, d), n outward: a sphere (c, r) is outside when n.c - d > r for any plane)
+    static constexpr int kMaxPlanes = 24;
+    int plane_count[kCascades] = {};
+    float planes[kCascades][kMaxPlanes][4] = {};
 };
+
+/// cull_cpu_shapes 0x8009bb80's cascade test (0x800a063c..0x800a0670): true when the world sphere (c, r) is inside
+/// cascade k's planes
+bool cascade_sphere_in(const SunShadow& s, int k, const float c[3], float r);
 
 /// The static depth shadow ("Model(StaticDepthShadow/ZOnly)", set up by f_80555e40; pass_static_shadow_depth
 /// 0x809ec950): one orthographic map of the scene's box, drawn once at load, read only by the

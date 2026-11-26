@@ -2600,6 +2600,23 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (with the static depth shadow, the cascades leave out the Bakeable actors (I: the
                 // Kokiri capture's cascades hold only the others: plants, billboard trees, signs, Link))
                 if (!static_layer && layer >= 0 && stat && instances[it.inst].static_cascade_skip) continue;
+                // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a06a0): the shape's sphere against
+                // the cascade's planes (shadows.md "Recipe: the per-cascade CPU cull"). STOPGAP(cascade-cull-sphere): the
+                // game's sphere is [[[model+0x100] + shape x 0x70 + 0x38]] (centre +0, radius +0x10), whose writer is not
+                // read; the zoo takes the FSHP's first bounding sphere through the instance and shape matrices, the radius
+                // times the largest axis scale. STOPGAP(cascade-cull-skip): the skip when [V+0xd88 + 8k] >= 1.0 (its
+                // meaning U) is not taken)
+                if (!static_layer && layer >= 0 && sun && it.inst != kNoInstance && it.d->sphere[3] >= 0) {
+                    float m[12];
+                    if (identity34(instances[it.inst].world)) std::memcpy(m, it.d->world, sizeof m);
+                    else mul34(instances[it.inst].world, it.d->world, m);
+                    float c[3], sc = 0;
+                    for (int r = 0; r < 3; r++) {
+                        c[r] = m[4 * r] * it.d->sphere[0] + m[4 * r + 1] * it.d->sphere[1] + m[4 * r + 2] * it.d->sphere[2] + m[4 * r + 3];
+                        sc = std::max(sc, m[r] * m[r] + m[4 + r] * m[4 + r] + m[8 + r] * m[8 + r]);
+                    }
+                    if (!cascade_sphere_in(*sun, layer, c, it.d->sphere[3] * std::sqrt(sc))) continue;
+                }
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
                 if (layer < 0 && it.d->prepass2 >= 0 && !draw_one(it, it.m->depth_draws[it.d->prepass2], layer, false)) break;
             }

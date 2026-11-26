@@ -734,6 +734,7 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
             }
             if (have_box)
                 for (int k = 0; k < 3; k++) d.center[k] = (shape_lo[k] + shape_hi[k]) / 2;
+            std::copy(sh.sphere, sh.sphere + 4, d.sphere);
             if (d.translucent) {
                 char tl[256];
                 std::snprintf(tl, sizeof tl, "shape %s: translucent, blend %s (%s %s %s / %s %s %s), depth test %d write %d func %s", sh.name.c_str(),

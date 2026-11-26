@@ -52,6 +52,7 @@ struct Draw {
     VkBool32 blend = VK_FALSE;
     VkColorBlendEquationEXT blend_eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD};
     float center[3] = {};   // (its positions' box centre, world: the translucent order)
+    float sphere[4] = {0, 0, 0, -1};   // (the shape's FSHP bounding sphere, in its vertices' space; -1: none)
     bool depth_test = true, depth_write = true;
     VkCompareOp depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
     int depth[2] = {-1, -1};   // (an opaque draw's draws for the depth passes, GpuModel::depth_slots: in depth_draws; -1 none)

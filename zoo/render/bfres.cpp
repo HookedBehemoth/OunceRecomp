@@ -151,7 +151,13 @@ void Bfres::shape(Reader r, Shape& sh) {
     sh.name = r.str();
     r.ptr();
     const uint64_t meshes = r.ptr();
-    r.skip(8 * 6);
+    r.skip(8 * 4);
+    // (+0x40: the bounding spheres, (centre, radius) per entry; the first kept)
+    if (const uint64_t sph = r.ptr()) {
+        Reader b = file_.at(sph);
+        for (float& v : sh.sphere) v = b.f32();
+    }
+    r.skip(8);
     r.u16();
     sh.material = r.u16(), sh.bone = r.u16(), sh.vertex_buffer = r.u16();
     r.u16();

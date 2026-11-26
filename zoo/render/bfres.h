@@ -41,6 +41,7 @@ struct Shape {
     uint16_t material = 0, vertex_buffer = 0, bone = 0;
     uint8_t skin_count = 0;
     bool encoded = false;   // (flag 0x10: meshlet geometry, meshlet.h decodes it)
+    float sphere[4] = {0, 0, 0, -1};   // (FSHP +0x40's first bounding sphere: centre, radius; -1: none)
     std::vector<Mesh> meshes;   // (LODs)
     /// (an encoded shape's meshlet blob, from its meshlet mesh record: in the file, and its size)
     uint64_t meshlet_off = 0;
