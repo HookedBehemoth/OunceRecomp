@@ -221,6 +221,7 @@ void cmp_try(int64_t present) {
     std::filesystem::create_directories(dir, ec);
     if (FILE* f = std::fopen((dir + "/report.txt").c_str(), "w")) {
         for (const std::string& line : r.lines) std::fprintf(f, "%s\n", line.c_str());
+        for (const std::string& line : r.full) std::fprintf(f, "%s\n", line.c_str());
         std::fprintf(f, "first divergence: %s (%s)\n", r.target.c_str(), r.klass.c_str());
         std::fclose(f);
     }
@@ -937,6 +938,7 @@ void draw(const Job& job) {
     const bool cmp = cmp_selected(present);
     if (!cmp) std::filesystem::create_directories(out_dir + "/bloom", ec);
     // (the verifier's trace of every draw and dispatch: verify.py inputs aligns hr's passes and draws with the game's)
+    g->renderer.set_keep_prepass_depth(cmp);   // (the comparator's depth target: the prepass's depth, a copy)
     const bool traced = cmp ? g->renderer.trace_begin_memory() : g->renderer.trace_begin(out_dir);
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
     if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)
@@ -960,6 +962,7 @@ void draw(const Job& job) {
         // before the post chain, as the file mode reads it)
         hr::PostImage im;
         if (g->renderer.sky_ran() && g->renderer.read_post(9, im, why)) put("sky_lut", im);
+        if (g->renderer.read_prepass_depth(im, why)) put("depth", im);
         if (g->renderer.read_shadow(1, im, why)) put("nld", im);
         static const char* const kWater[5] = {"water_surface_depth", "water_front_info", "water_front_depth", "water_addition", "water_merge"};
         if (g->renderer.water_ran())
@@ -1151,6 +1154,7 @@ void mirror_draw_cmp_game_target(const hr_cmp_target* t) {
         hr::cmp::Draw o;
         o.keys[0] = d.keys[0], o.keys[1] = d.keys[1];
         o.label = std::to_string(d.ls) + "/" + std::to_string(d.dn);
+        o.count = d.count, o.instances = d.instances;
         for (uint32_t k = 0; k < d.nbindings; k++) {
             const hr_cmp_binding& b = d.bindings[k];
             if (b.kind != 0 || !b.bytes) continue;   // (the uniform banks: what the block words compare)

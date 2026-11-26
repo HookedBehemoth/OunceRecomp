@@ -516,6 +516,10 @@ public:
     /// After a frame with the sun's shadow: the mask (which 0, RGBA8) or the linear depth (1, R32F), or with the static
     /// depth shadow its coarse map (2, D32F), or a cascade layer (3 + i, D16, two bytes a texel), read back
     bool read_shadow(int which, PostImage& out, std::string& error);
+    /// The comparator's scene depth as the main view's prepass leaves it (before the colour pass): with the switch on, the
+    /// frame copies it into a readback buffer after the prepass (no pass or target of the frame changes)
+    void set_keep_prepass_depth(bool on) { keep_prepass_ = on; }
+    bool read_prepass_depth(PostImage& out, std::string& error);
     /// The foliage tie mark, a diagnostic of the zoo's scene mode only (--tie-mark: no
     /// longer part of the checks, which are exact since the foliage lists are sorted). When on, a frame
     /// that drew foliage replays its foliage colour draws (the same programs, banks and indirect headers) once more after
@@ -531,6 +535,8 @@ public:
     /// give different colours, so that the order of the draws decides the pixel; else 0
     const std::vector<uint8_t>& tie_colour() const { return tie_colour_; }
 private:
+    bool keep_prepass_ = false, prepass_kept_ = false;
+    Buffer prepass_buf_;
     bool tie_mark_ = false, tie_mark_frame_ = false;
     Image mark_ds_, mark_lo_, mark_hi_;
     VkImageView mark_view_ = VK_NULL_HANDLE, mark_lo_view_ = VK_NULL_HANDLE, mark_hi_view_ = VK_NULL_HANDLE;

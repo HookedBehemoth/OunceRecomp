@@ -4327,6 +4327,22 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
         depth_pass(depth_view_, t_.width, t_.height, clear_depth, 0, -1);
+        prepass_kept_ = false;
+        if (keep_prepass_ && (prepass_buf_.buffer || dev.make_buffer((VkDeviceSize)t_.width * t_.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, prepass_buf_, true))) {
+            // (the comparator's scene depth as the prepass leaves it (set_keep_prepass_depth): a copy only)
+            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                    VK_ACCESS_2_TRANSFER_READ_BIT);
+            VkBufferImageCopy c{};
+            c.imageSubresource = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1};
+            c.imageExtent = {t_.width, t_.height, 1};
+            vkCmdCopyImageToBuffer(cb, depth_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, prepass_buf_.buffer, 1, &c);
+            mem_barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
+            barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COPY_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                    VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+            prepass_kept_ = true;
+        }
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                 VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -5648,6 +5664,14 @@ bool Renderer::read_shadow(int which, PostImage& out, std::string& error) {
     }
     dev.free_buffer(buf);
     return ok || (error = "read_shadow: the submission failed", false);
+}
+
+bool Renderer::read_prepass_depth(PostImage& out, std::string& error) {
+    if (!prepass_kept_ || !prepass_buf_.map) return error = "read_prepass_depth: not kept (set_keep_prepass_depth before the frame)", false;
+    vmaInvalidateAllocation(dev_->vma, prepass_buf_.alloc, 0, VK_WHOLE_SIZE);
+    out.format = VK_FORMAT_D32_SFLOAT, out.width = t_.width, out.height = t_.height;
+    out.bytes.assign(prepass_buf_.map, prepass_buf_.map + (size_t)t_.width * t_.height * 4);
+    return true;
 }
 
 /// pass_closest_surface's colour targets (renderer.h kWaterSurfaceDepth .. kWaterMerge) as the last frame left them

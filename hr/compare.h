@@ -27,6 +27,7 @@ struct Draw {
     std::string label;           // (hr: model:shape; the game: ls/dn)
     uint32_t pass = 0;           // (hr: the trace's rendering number)
     std::string extent;          // (hr: the rendering's "WxH")
+    uint32_t count = 0, instances = 0;   // (the game: the index (or vertex) count, the instances)
     std::vector<Block> blocks;
 };
 struct Target {
@@ -47,9 +48,9 @@ bool load_reads(const std::string& path, const std::vector<uint64_t>& keys, Read
 /// hr's frame: its draws from the trace (Renderer::trace_begin_memory / trace_take), in trace order
 bool parse_trace(const std::string& tsv, const std::string& bin, std::vector<Draw>& out, std::string& error);
 
-/// A target as a file (HRCMP1, little-endian): "HRCMP1\0\0"; u32 name length, name; u32 format, width, height; u64 byte
-/// count, the texels; u32 have_draws, draw count; per draw: u64 keys[2], u32 label length, label, u32 pass, u32 block
-/// count; per block: i32 stage, u32 bank, u32 length, the bytes. The diverging pair's files and the offline check's input
+/// A target as a file (HRCMP2, little-endian): "HRCMP2\0\0"; u32 name length, name; u32 format, width, height; u64 byte
+/// count, the texels; u32 have_draws, draw count; per draw: u64 keys[2], u32 label length, label, u32 pass, u32 count,
+/// u32 instances, u32 block count (HRCMP1: without count and instances); per block: i32 stage, u32 bank, u32 length, the bytes. The diverging pair's files and the offline check's input
 bool write_target(const std::string& path, const Target& t, std::string& error);
 bool read_target(const std::string& path, Target& t, std::string& error);
 /// An HSTEX1 file's level 0, layer 0 (renderer/vk_dump.cpp's layout, as hrhost/mirror_draw.cpp writes them)
@@ -75,11 +76,15 @@ struct Report {
     std::vector<std::string> lines;
     bool diverged = false;
     std::string target;          // (the first diverging target)
-    std::string klass;           // ("draw set", "draw order", "block word", "output")
+    std::string klass;           // ("draw set", "draw set (world)", "draw order", "block word", "output")
     uint32_t pass = 0;           // (hr's rendering aligned with the diverging target's game pass; 0: none)
+    std::vector<std::string> full;   // (the diverging target's full lists and the rest of the ranking: report.txt only)
 };
 /// Compares the game's targets with hr's, in `order` (targets.json order); a name either side lacks is listed and
-/// skipped. reads: for the block words (null: not compared)
+/// skipped (a game target with draws is still checked for its draws). A target with draws is analysed in full: the
+/// matching (keys and world within 1 cm, then keys), the game-only and hr-only draws, the order, the words read, the
+/// image, then a ranked list of the differences by the differing pixels attributed to them. reads: for the block words
+/// (null: not compared)
 Report compare_frame(const std::vector<std::string>& order, const std::map<std::string, Target>& game,
                      const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws, const Reads* reads);
 

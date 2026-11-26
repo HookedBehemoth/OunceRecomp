@@ -66,6 +66,7 @@ int main(int argc, char** argv) {
     std::printf("hr: %zu traced draws; game: %zu targets\n", draws.size(), game.size());
     const hr::cmp::Report r = hr::cmp::compare_frame(order, game, ours, draws, have_reads ? &reads : nullptr);
     for (const std::string& l : r.lines) std::printf("%s\n", l.c_str());
+    for (const std::string& l : r.full) std::printf("%s\n", l.c_str());
     std::printf("first divergence: %s\n", r.diverged ? (r.target + " (" + r.klass + ")").c_str() : "none");
     return 0;
 }

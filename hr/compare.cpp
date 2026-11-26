@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <set>
+#include <tuple>
 #include <sstream>
 
 #define XXH_INLINE_ALL
@@ -211,11 +212,11 @@ bool slurp(const std::string& path, std::string& out) {
 
 bool write_target(const std::string& path, const Target& t, std::string& error) {
     Out o;
-    o.s.append("HRCMP1\0\0", 8);
+    o.s.append("HRCMP2\0\0", 8);
     o.str(t.name), o.u32(t.image.format), o.u32(t.image.width), o.u32(t.image.height), o.u64(t.image.bytes.size()), o.bytes(t.image.bytes);
     o.u32(t.have_draws), o.u32((uint32_t)t.draws.size());
     for (const Draw& d : t.draws) {
-        o.u64(d.keys[0]), o.u64(d.keys[1]), o.str(d.label), o.u32(d.pass), o.u32((uint32_t)d.blocks.size());
+        o.u64(d.keys[0]), o.u64(d.keys[1]), o.str(d.label), o.u32(d.pass), o.u32(d.count), o.u32(d.instances), o.u32((uint32_t)d.blocks.size());
         for (const Block& b : d.blocks) o.u32((uint32_t)b.stage), o.u32(b.bank), o.u32((uint32_t)b.bytes.size()), o.bytes(b.bytes);
     }
     FILE* f = std::fopen(path.c_str(), "wb");
@@ -227,7 +228,8 @@ bool write_target(const std::string& path, const Target& t, std::string& error) 
 bool read_target(const std::string& path, Target& t, std::string& error) {
     std::string s;
     if (!slurp(path, s)) return error = path + ": not readable", false;
-    if (s.size() < 8 || s.compare(0, 8, std::string("HRCMP1\0\0", 8)) != 0) return error = path + ": not HRCMP1", false;
+    const bool v2 = s.size() >= 8 && s.compare(0, 8, std::string("HRCMP2\0\0", 8)) == 0;
+    if (!v2 && (s.size() < 8 || s.compare(0, 8, std::string("HRCMP1\0\0", 8)) != 0)) return error = path + ": not HRCMP1 / 2", false;
     In in{s, 8};
     t = Target{};
     t.name = in.str(), t.image.format = in.u32(), t.image.width = in.u32(), t.image.height = in.u32();
@@ -237,6 +239,7 @@ bool read_target(const std::string& path, Target& t, std::string& error) {
     for (uint32_t i = 0; i < n && in.ok; i++) {
         Draw d;
         d.keys[0] = in.u64(), d.keys[1] = in.u64(), d.label = in.str(), d.pass = in.u32();
+        if (v2) d.count = in.u32(), d.instances = in.u32();
         const uint32_t nb = in.u32();
         for (uint32_t j = 0; j < nb && in.ok; j++) {
             Block b;
@@ -357,165 +360,390 @@ ImageResult compare_images(const Image& g, const Image& z) {
     return r;
 }
 
+namespace {
+
+/// A draw's projected origin: the world translation through the context block's view_proj (c3 +0x30, gsys_context:
+/// row-major, clip = M p; NDC y up, row 0 the top)
+struct Proj {
+    bool have = false;
+    float m[16];
+};
+Proj proj_of(const std::vector<const Draw*>& ds) {
+    Proj p;
+    for (const Draw* d : ds)
+        if (const Block* b = block_of(*d, 0, 3); b && b->bytes.size() >= 0x70) {
+            std::memcpy(p.m, b->bytes.data() + 0x30, 64), p.have = true;
+            break;
+        }
+    return p;
+}
+bool project(const Proj& p, const float w[3], uint32_t W, uint32_t H, float& x, float& y) {
+    if (!p.have) return false;
+    float c[4];
+    for (int r = 0; r < 4; r++) c[r] = p.m[4 * r] * w[0] + p.m[4 * r + 1] * w[1] + p.m[4 * r + 2] * w[2] + p.m[4 * r + 3];
+    if (!(c[3] > 0)) return false;
+    const float nx = c[0] / c[3], ny = c[1] / c[3];
+    if (std::fabs(nx) > 1.2f || std::fabs(ny) > 1.2f) return false;
+    x = (nx * 0.5f + 0.5f) * W, y = (0.5f - ny * 0.5f) * H;
+    return true;
+}
+std::string world_text(const Draw& d) {
+    float w[3];
+    if (!world_of(d, w)) return "-";
+    char s[96];
+    std::snprintf(s, sizeof s, "%.2f %.2f %.2f", w[0], w[1], w[2]);
+    return s;
+}
+std::string game_text(const Draw& d) {
+    return d.label + " keys " + keys_text(d) + " count " + std::to_string(d.count) + " x" + std::to_string(d.instances) + " world " + world_text(d);
+}
+std::string hr_text(const Draw& d) { return d.label + " keys " + keys_text(d) + " world " + world_text(d); }
+
+/// One target with draws, in full: the matching, the lists, the words, the image and the ranked differences
+struct Analysis {
+    bool diverged = false;
+    std::string klass, summary;
+    std::vector<std::string> detail, full;   // (detail: the log's; full: report.txt's in addition)
+};
+Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_draws, const Reads* reads, uint32_t& pass_out) {
+    Analysis a;
+    char buf[1024];
+    const std::string extent = std::to_string(G.image.width) + "x" + std::to_string(G.image.height);
+    // (hr's rendering: the one of the target's extent sharing the most key pairs with the game's pass)
+    std::map<uint32_t, uint32_t> score;
+    std::multiset<std::pair<uint64_t, uint64_t>> want;
+    for (const Draw& d : G.draws) want.insert({d.keys[0], d.keys[1]});
+    for (const Draw& d : our_draws)
+        if (d.pass && d.extent == extent && want.count({d.keys[0], d.keys[1]})) score[d.pass]++;
+    uint32_t pass = 0, best = 0;
+    for (const auto& [p, n] : score)
+        if (n > best) pass = p, best = n;
+    pass_out = pass;
+    std::vector<const Draw*> zd;
+    for (const Draw& d : our_draws)
+        if (pass && d.pass == pass) zd.push_back(&d);
+    const size_t ng = G.draws.size(), nz = zd.size();
+    // (the matching, in two rounds: keys and world within 1 cm; keys where either side has no world. Among several
+    // candidates, the one with the fewest differing read words. Draws of the same keys at other worlds stay unmatched:
+    // other objects)
+    std::vector<int> match(ng, -1), back(nz, -1);
+    std::vector<float> gw(3 * ng), zw(3 * nz);
+    std::vector<char> ghw(ng), zhw(nz);
+    for (size_t i = 0; i < ng; i++) ghw[i] = world_of(G.draws[i], &gw[3 * i]);
+    for (size_t j = 0; j < nz; j++) zhw[j] = world_of(*zd[j], &zw[3 * j]);
+    std::map<std::pair<uint64_t, uint64_t>, std::vector<size_t>> by_keys;
+    for (size_t j = 0; j < nz; j++) by_keys[{zd[j]->keys[0], zd[j]->keys[1]}].push_back(j);
+    auto dist = [&](size_t i, size_t j) {
+        const float dx = gw[3 * i] - zw[3 * j], dy = gw[3 * i + 1] - zw[3 * j + 1], dz = gw[3 * i + 2] - zw[3 * j + 2];
+        return std::sqrt(dx * dx + dy * dy + dz * dz);
+    };
+    // (the words a pair differs in: among several candidates, the one with the fewest is taken)
+    auto differing = [&](const Draw& g, const Draw& z) {
+        if (!reads) return (size_t)0;
+        size_t n = 0;
+        for (const Block& gb : g.blocks) {
+            const auto rk = reads->read.find(gb.stage == 1 ? g.keys[1] : g.keys[0]);
+            if (rk == reads->read.end()) continue;
+            const auto rb = rk->second.find(gb.bank);
+            const Block* zb = block_of(z, gb.stage, gb.bank);
+            if (rb == rk->second.end() || !zb) continue;
+            for (const auto& [off, len] : rb->second)
+                for (uint32_t o = off; o + 4 <= off + len; o += 4)
+                    if (o + 4 <= gb.bytes.size() && o + 4 <= zb->bytes.size() && std::memcmp(gb.bytes.data() + o, zb->bytes.data() + o, 4)) n++;
+        }
+        return n;
+    };
+    for (int round = 0; round < 2; round++)
+        for (size_t i = 0; i < ng; i++) {
+            if (match[i] >= 0) continue;
+            const auto c = by_keys.find({G.draws[i].keys[0], G.draws[i].keys[1]});
+            if (c == by_keys.end()) continue;
+            int pick = -1;
+            float pd = 1e30f;
+            size_t pw = SIZE_MAX;
+            for (size_t j : c->second) {
+                if (back[j] >= 0) continue;
+                const bool ok = round == 0 ? ghw[i] && zhw[j] && dist(i, j) <= 0.01f : round == 1 ? !ghw[i] || !zhw[j] : ghw[i] && zhw[j];
+                if (!ok) continue;
+                if (round == 2) {
+                    if (dist(i, j) < pd) pick = (int)j, pd = dist(i, j);
+                    continue;
+                }
+                const size_t w = differing(G.draws[i], *zd[j]);
+                if (w < pw) pick = (int)j, pw = w;
+                if (!w) break;
+            }
+            if (pick >= 0) match[i] = pick, back[pick] = (int)i;
+        }
+    std::vector<size_t> g_only, z_only, moved;
+    for (size_t i = 0; i < ng; i++)
+        if (match[i] < 0) g_only.push_back(i);
+        else if (ghw[i] && zhw[match[i]] && dist(i, match[i]) > 0.01f) moved.push_back(i);
+    for (size_t j = 0; j < nz; j++)
+        if (back[j] < 0) z_only.push_back(j);
+    // (the order: matched game draws whose hr draw comes before an earlier game draw's)
+    size_t inversions = 0;
+    int first_inv = -1, hi = -1;
+    for (size_t i = 0; i < ng; i++) {
+        if (match[i] < 0) continue;
+        if (match[i] < hi) {
+            inversions++;
+            if (first_inv < 0) first_inv = (int)i;
+        }
+        hi = std::max(hi, match[i]);
+    }
+    // (the words each stage reads, per matched draw: the first differing word and the count; grouped by stage, bank, offset)
+    struct Word { size_t draw; int stage; uint32_t bank, off, ga, za; };
+    std::vector<Word> first_word;   // (per draw with a difference)
+    std::map<std::tuple<int, uint32_t, uint32_t>, std::vector<size_t>> word_groups;   // (by stage and bank)
+    std::map<std::pair<int, uint32_t>, std::set<uint32_t>> group_offs;
+    std::map<std::tuple<int, uint32_t, size_t>, uint32_t> group_first;   // (per block and draw: its first differing word)
+    uint64_t words = 0, word_diffs = 0;
+    if (reads)
+        for (size_t i = 0; i < ng; i++) {
+            if (match[i] < 0) continue;
+            const Draw& g = G.draws[i];
+            const Draw& z = *zd[match[i]];
+            bool have_first = false;
+            for (const Block& gb : g.blocks) {
+                const uint64_t key = gb.stage == 1 ? g.keys[1] : g.keys[0];
+                const auto rk = reads->read.find(key);
+                if (rk == reads->read.end()) continue;
+                const auto rb = rk->second.find(gb.bank);
+                const Block* zb = block_of(z, gb.stage, gb.bank);
+                if (rb == rk->second.end() || !zb) continue;
+                std::set<uint32_t> seen;
+                for (const auto& [off, len] : rb->second)
+                    for (uint32_t o = off; o + 4 <= off + len; o += 4) {
+                        if (!seen.insert(o).second || o + 4 > gb.bytes.size() || o + 4 > zb->bytes.size()) continue;
+                        words++;
+                        uint32_t wa, wb;
+                        std::memcpy(&wa, gb.bytes.data() + o, 4), std::memcpy(&wb, zb->bytes.data() + o, 4);
+                        if (wa == wb) continue;
+                        float fa, fb;
+                        std::memcpy(&fa, &wa, 4), std::memcpy(&fb, &wb, 4);
+                        if (std::isfinite(fa) && std::isfinite(fb) && std::fabs(fa - fb) <= std::ldexp(std::max(std::fabs(fa), std::fabs(fb)), -16)) continue;
+                        word_diffs++;
+                        auto& grp = word_groups[{gb.stage, gb.bank, 0}];
+                        if (grp.empty() || grp.back() != i) grp.push_back(i);
+                        group_offs[{gb.stage, gb.bank}].insert(o);
+                        group_first.emplace(std::make_tuple(gb.stage, gb.bank, i), o);
+                        if (!have_first) first_word.push_back({i, gb.stage, gb.bank, o, wa, wb}), have_first = true;
+                    }
+            }
+        }
+    // (the image: the pixels beyond rounding; then each attributed to the nearest projected origin among the draws that
+    // can explain it: where the game's depth is nearer (smaller), a game-only draw or a matched draw with a difference;
+    // where hr's is nearer, an hr-only draw or such a matched draw. Within 256 px; a draw without a world is not placed)
+    ImageResult ir;
+    const bool have_image = Z && !Z->image.bytes.empty();
+    if (have_image) ir = compare_images(G.image, Z->image);
+    std::map<std::string, uint64_t> pixels;   // (per ranked item's key)
+    uint64_t unattributed = 0;
+    std::set<size_t> diff_draws;   // (matched game draws with a difference: moved or words)
+    for (size_t i : moved) diff_draws.insert(i);
+    for (const Word& w : first_word) diff_draws.insert(w.draw);
+    const Proj gp = proj_of([&] { std::vector<const Draw*> v; for (const Draw& d : G.draws) v.push_back(&d); return v; }()),
+               zp = proj_of(zd);
+    if (have_image && ir.comparable && ir.beyond && G.image.format == 126 && Z->image.format == 126) {
+        struct Cand { float x, y; std::string key; };
+        std::vector<Cand> nearer_game, nearer_hr;
+        float x, y;
+        for (size_t i : g_only)
+            if (ghw[i] && project(gp, &gw[3 * i], G.image.width, G.image.height, x, y)) nearer_game.push_back({x, y, "g" + std::to_string(i)});
+        for (size_t j : z_only)
+            if (zhw[j] && project(zp, &zw[3 * j], G.image.width, G.image.height, x, y)) nearer_hr.push_back({x, y, "z" + std::to_string(j)});
+        for (size_t i : diff_draws) {
+            if (ghw[i] && project(gp, &gw[3 * i], G.image.width, G.image.height, x, y)) nearer_game.push_back({x, y, "m" + std::to_string(i)});
+            const size_t j = match[i];
+            if (zhw[j] && project(zp, &zw[3 * j], G.image.width, G.image.height, x, y)) nearer_hr.push_back({x, y, "m" + std::to_string(i)});
+        }
+        const uint32_t W = G.image.width, H = G.image.height;
+        const float* gd = (const float*)G.image.bytes.data();
+        const float* zdp = (const float*)Z->image.bytes.data();
+        for (uint32_t py = 0; py < H; py++)
+            for (uint32_t px = 0; px < W; px++) {
+                const size_t k = (size_t)py * W + px;
+                const double a0 = gd[k], b0 = zdp[k];
+                const double tol = 2 * (1.0 / 1048576) * std::max(std::fabs(a0), std::fabs(b0));
+                if (std::fabs(a0 - b0) <= tol) continue;
+                const auto& cs = a0 < b0 ? nearer_game : nearer_hr;
+                const Cand* bestc = nullptr;
+                float bd = 256.0f * 256.0f;
+                for (const Cand& c : cs) {
+                    const float dx = c.x - px, dy = c.y - py, d2 = dx * dx + dy * dy;
+                    if (d2 < bd) bd = d2, bestc = &c;
+                }
+                if (bestc) pixels[bestc->key]++;
+                else unattributed++;
+            }
+    }
+    // (the verdict: the first failing check's class)
+    if (!pass && ng) a.diverged = true, a.klass = "draw set";
+    else if (!g_only.empty() || !z_only.empty()) a.diverged = true, a.klass = "draw set";
+    else if (!moved.empty()) a.diverged = true, a.klass = "draw set (world)";
+    else if (inversions) a.diverged = true, a.klass = "draw order";
+    else if (!first_word.empty()) a.diverged = true, a.klass = "block word";
+    else if (have_image && (!ir.comparable || ir.beyond)) a.diverged = true, a.klass = "output";
+    std::snprintf(buf, sizeof buf, "hr rendering %u (%zu draws), game %zu draws: %zu matched (%zu with another world), %zu game-only, %zu hr-only; "
+                  "%zu order inversions; %llu read words, %llu differ in %zu draws",
+                  pass, nz, ng, ng - g_only.size(), moved.size(), g_only.size(), z_only.size(), inversions, (unsigned long long)words,
+                  (unsigned long long)word_diffs, first_word.size());
+    a.summary = buf;
+    if (have_image) {
+        if (!ir.comparable) a.summary += "; image not comparable: " + ir.why;
+        else if (ir.hash_equal) a.summary += "; image equal (hash)";
+        else {
+            std::snprintf(buf, sizeof buf, "; image %llu of %llu px beyond rounding (%.2f%%), max |d| %.4g", (unsigned long long)ir.beyond,
+                          (unsigned long long)ir.total, 100.0 * ir.beyond / ir.total, ir.max);
+            a.summary += buf;
+        }
+    } else
+        a.summary += "; no hr image";
+    if (!a.diverged) return a;
+    // (the ranked list, the work queue: each difference by its attributed pixels, then by draws)
+    struct Item { uint64_t px; size_t draws; std::string text; };
+    std::vector<Item> items;
+    // (the full lists: report.txt)
+    a.full.push_back("game-only draws (" + std::to_string(g_only.size()) + "):");
+    auto nearest_text = [&](size_t i) {   // (the nearest hr-only draw of its keys: another placement of the same object?)
+        if (!ghw[i]) return std::string();
+        int best = -1;
+        float bd = 1e30f;
+        for (size_t j : z_only)
+            if (zhw[j] && zd[j]->keys[0] == G.draws[i].keys[0] && zd[j]->keys[1] == G.draws[i].keys[1] && dist(i, j) < bd) best = (int)j, bd = dist(i, j);
+        if (best < 0) return std::string();
+        std::snprintf(buf, sizeof buf, "; nearest hr-only of its keys %.2f away: ", bd);
+        return buf + zd[best]->label;
+    };
+    for (size_t i : g_only)
+        a.full.push_back("  " + std::to_string(pixels["g" + std::to_string(i)]) + " px  #" + std::to_string(i) + " " + game_text(G.draws[i]) + nearest_text(i));
+    a.full.push_back("hr-only draws (" + std::to_string(z_only.size()) + "):");
+    for (size_t j : z_only) a.full.push_back("  " + std::to_string(pixels["z" + std::to_string(j)]) + " px  " + hr_text(*zd[j]));
+    a.full.push_back("matched draws with another world (" + std::to_string(moved.size()) + "):");
+    for (size_t i : moved) {
+        std::snprintf(buf, sizeof buf, " (%.2f apart)", dist(i, match[i]));
+        a.full.push_back("  " + std::to_string(pixels["m" + std::to_string(i)]) + " px  game #" + std::to_string(i) + " " + game_text(G.draws[i]) +
+                         " / hr " + zd[match[i]]->label + " world " + world_text(*zd[match[i]]) + buf);
+    }
+    a.full.push_back("matched draws with differing words (" + std::to_string(first_word.size()) + "), the first word each:");
+    for (const Word& w : first_word) {
+        float fa, fb;
+        std::memcpy(&fa, &w.ga, 4), std::memcpy(&fb, &w.za, 4);
+        std::snprintf(buf, sizeof buf, "  %llu px  game #%zu %s / hr %s: stage %d c%u +%#x game %08x (%g) hr %08x (%g)",
+                      (unsigned long long)pixels["m" + std::to_string(w.draw)], w.draw, G.draws[w.draw].label.c_str(), zd[match[w.draw]]->label.c_str(),
+                      w.stage, w.bank, w.off, w.ga, fa, w.za, fb);
+        a.full.push_back(buf);
+    }
+    // (the work queue's draw-set items: the game-only draws by keys, the hr-only by model, the moved by model)
+    {
+        std::map<std::string, std::pair<uint64_t, std::vector<size_t>>> gk, zm, mm;
+        for (size_t i : g_only) {
+            auto& e = gk[keys_text(G.draws[i])];
+            e.first += pixels["g" + std::to_string(i)], e.second.push_back(i);
+        }
+        for (size_t j : z_only) {
+            auto& e = zm[zd[j]->label.substr(0, zd[j]->label.find(':'))];
+            e.first += pixels["z" + std::to_string(j)], e.second.push_back(j);
+        }
+        for (size_t i : moved) {
+            auto& e = mm[zd[match[i]]->label.substr(0, zd[match[i]]->label.find(':'))];
+            e.first += pixels["m" + std::to_string(i)], e.second.push_back(i);
+        }
+        for (const auto& [k, e] : gk)
+            items.push_back({e.first, e.second.size(), "game-only: " + std::to_string(e.second.size()) + " draws of keys " + k + "; first #" +
+                                                          std::to_string(e.second[0]) + " " + game_text(G.draws[e.second[0]])});
+        for (const auto& [k, e] : zm)
+            items.push_back({e.first, e.second.size(), "hr-only: " + std::to_string(e.second.size()) + " draws of " + k + "; first " + hr_text(*zd[e.second[0]])});
+        for (const auto& [k, e] : mm) {
+            const size_t i = e.second[0];
+            std::snprintf(buf, sizeof buf, " (%.2f apart)", dist(i, match[i]));
+            items.push_back({e.first, e.second.size(), "world differs: " + std::to_string(e.second.size()) + " draws of " + k + "; first game #" +
+                                                          std::to_string(i) + " " + game_text(G.draws[i]) + " / hr world " + world_text(*zd[match[i]]) + buf});
+        }
+    }
+    for (const auto& [k, ds] : word_groups) {
+        uint64_t px = 0;
+        for (size_t i : ds) px += pixels["m" + std::to_string(i)];
+        const Draw& g = G.draws[ds[0]];
+        const auto& offs = group_offs[{std::get<0>(k), std::get<1>(k)}];
+        const uint32_t o = group_first.at({std::get<0>(k), std::get<1>(k), ds[0]});   // (the first draw's first differing word in this block)
+        uint32_t ga = 0, za = 0;
+        if (const Block* b = block_of(g, std::get<0>(k), std::get<1>(k)); b && o + 4 <= b->bytes.size()) std::memcpy(&ga, b->bytes.data() + o, 4);
+        if (const Block* b = block_of(*zd[match[ds[0]]], std::get<0>(k), std::get<1>(k)); b && o + 4 <= b->bytes.size()) std::memcpy(&za, b->bytes.data() + o, 4);
+        float fa, fb;
+        std::memcpy(&fa, &ga, 4), std::memcpy(&fb, &za, 4);
+        std::string list;
+        for (uint32_t x : offs) {
+            if (list.size() > 80) { list += " ..."; break; }
+            char t[16];
+            std::snprintf(t, sizeof t, " +%#x", x);
+            list += t;
+        }
+        std::snprintf(buf, sizeof buf, "words of stage %d c%u differ in %zu draws (%zu offsets:%s); first game #%zu %s (hr %s) +%#x: game %08x (%g) hr %08x (%g)",
+                      std::get<0>(k), std::get<1>(k), ds.size(), offs.size(), list.c_str(), ds[0], g.label.c_str(), zd[match[ds[0]]]->label.c_str(), o,
+                      ga, fa, za, fb);
+        items.push_back({px, ds.size(), buf});
+    }
+    std::stable_sort(items.begin(), items.end(), [](const Item& x, const Item& y) { return x.px != y.px ? x.px > y.px : x.draws > y.draws; });
+    if (first_inv >= 0)
+        a.detail.push_back("order: game draw #" + std::to_string(first_inv) + " " + G.draws[first_inv].label + " is drawn by hr (" +
+                           zd[match[first_inv]]->label + ") before an earlier game draw's hr draw");
+    std::snprintf(buf, sizeof buf, "ranked (pixels attributed by the nearest projected origin within 256 px; %llu differing px unattributed):",
+                  (unsigned long long)unattributed);
+    a.detail.push_back(have_image && ir.comparable && ir.beyond ? buf : "ranked (no pixel attribution: by draws):");
+    for (size_t k = 0; k < items.size(); k++) {
+        std::snprintf(buf, sizeof buf, "  %2zu. %7llu px %4zu draws  ", k + 1, (unsigned long long)items[k].px, items[k].draws);
+        (k < 40 ? a.detail : a.full).push_back(buf + items[k].text);
+    }
+    if (items.size() > 40) a.detail.push_back("  ... " + std::to_string(items.size() - 40) + " more in report.txt");
+    return a;
+}
+
+}  // namespace
+
 Report compare_frame(const std::vector<std::string>& order, const std::map<std::string, Target>& game,
                      const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws, const Reads* reads) {
     Report rep;
     char buf[1024];
-    auto fire = [&](const std::string& name, const std::string& klass, const std::string& detail) {
-        rep.diverged = true, rep.target = name, rep.klass = klass;
-        rep.lines.push_back(name + ": DIVERGES (" + klass + "): " + detail);
-    };
     for (const std::string& name : order) {
         const auto gi = game.find(name), zi = ours.find(name);
-        if (gi == game.end() || zi == ours.end()) {
-            rep.lines.push_back(name + ": not compared (" + (gi == game.end() ? "no game target" : "no hr target") + ")");
+        if (gi == game.end()) {
+            rep.lines.push_back(name + ": not compared (no game target)");
             continue;
         }
         const Target& G = gi->second;
-        std::string head;
-        if (G.have_draws) {
-            // (hr's pass for the target: the rendering whose draws share most of the game pass's key pairs)
-            std::map<uint32_t, uint32_t> score;
-            std::multiset<std::pair<uint64_t, uint64_t>> want;
-            for (const Draw& d : G.draws) want.insert({d.keys[0], d.keys[1]});
-            const std::string extent = std::to_string(G.image.width) + "x" + std::to_string(G.image.height);
-            for (const Draw& d : our_draws)
-                if (d.pass && d.extent == extent && want.count({d.keys[0], d.keys[1]})) score[d.pass]++;
-            uint32_t pass = 0, best = 0;
-            for (const auto& [p, s] : score)
-                if (s > best) pass = p, best = s;
-            rep.pass = pass;
-            std::vector<const Draw*> zd;
-            for (const Draw& d : our_draws)
-                if (d.pass == pass && pass) zd.push_back(&d);
-            if (!pass && !G.draws.empty()) {
-                fire(name, "draw set", "no hr rendering of " + extent + " has any of the game pass.s " + std::to_string(G.draws.size()) + " draws. keys (its first: " + G.draws[0].label + " keys " + keys_text(G.draws[0]) + ")");
-                break;
-            }
-            // (each game draw in order: an unused hr draw of its keys within 1 cm of its world, else the first unused of its keys)
-            std::vector<int> match(G.draws.size(), -1);
-            std::vector<bool> used(zd.size(), false);
-            int missing = -1;
-            for (size_t i = 0; i < G.draws.size(); i++) {
-                const Draw& g = G.draws[i];
-                float gw[3];
-                const bool hw = world_of(g, gw);
-                int first = -1, near = -1;
-                for (size_t j = 0; j < zd.size(); j++) {
-                    if (used[j] || zd[j]->keys[0] != g.keys[0] || zd[j]->keys[1] != g.keys[1]) continue;
-                    if (first < 0) first = (int)j;
-                    float zw[3];
-                    if (hw && world_of(*zd[j], zw) && std::fabs(zw[0] - gw[0]) <= 0.01f && std::fabs(zw[1] - gw[1]) <= 0.01f &&
-                        std::fabs(zw[2] - gw[2]) <= 0.01f) {
-                        near = (int)j;
-                        break;
-                    }
-                }
-                const int j = near >= 0 ? near : first;
-                if (j < 0) {
-                    if (missing < 0) missing = (int)i;
-                    continue;
-                }
-                used[j] = true, match[i] = j;
-            }
-            int extra = -1;
-            for (size_t j = 0; j < zd.size(); j++)
-                if (!used[j]) {
-                    extra = (int)j;
-                    break;
-                }
-            if (missing >= 0 || extra >= 0) {
-                size_t nm = 0, ne = 0;
-                for (int m : match) nm += m < 0;
-                for (bool u : used) ne += !u;
-                std::string d = "hr rendering " + std::to_string(pass) + " (" + (zd.empty() ? "" : zd[0]->extent) + "): " +
-                                std::to_string(G.draws.size()) + " game draws, " + std::to_string(zd.size()) + " hr draws; " +
-                                std::to_string(nm) + " game draws without an hr draw, " + std::to_string(ne) + " hr draws without a game draw";
-                if (missing >= 0) {
-                    const Draw& g = G.draws[missing];
-                    float w[3] = {0, 0, 0};
-                    const bool hw = world_of(g, w);
-                    std::snprintf(buf, sizeof buf, "; first game draw without one: #%d %s keys %s world %s", missing, g.label.c_str(),
-                                  keys_text(g).c_str(), hw ? (std::to_string(w[0]) + " " + std::to_string(w[1]) + " " + std::to_string(w[2])).c_str() : "-");
-                    d += buf;
-                }
-                if (extra >= 0) d += "; first hr draw without one: " + zd[extra]->label + " keys " + keys_text(*zd[extra]);
-                fire(name, "draw set", d);
-                break;
-            }
-            int out_of_order = -1;
-            for (size_t i = 1; i < match.size(); i++)
-                if (match[i] < match[i - 1]) {
-                    out_of_order = (int)i;
-                    break;
-                }
-            if (out_of_order >= 0) {
-                const Draw& g = G.draws[out_of_order];
-                fire(name, "draw order", "game draw #" + std::to_string(out_of_order) + " " + g.label + " (" + zd[match[out_of_order]]->label +
-                                             ") comes before hr's draw of game draw #" + std::to_string(out_of_order - 1));
-                break;
-            }
-            // (the words each stage reads, per matched draw; a float within 2^-16 relative is noise)
-            uint64_t words = 0, noise = 0;
-            std::string bad;
-            if (reads)
-                for (size_t i = 0; i < G.draws.size() && bad.empty(); i++) {
-                    const Draw& g = G.draws[i];
-                    const Draw& z = *zd[match[i]];
-                    for (const Block& gb : g.blocks) {
-                        const uint64_t key = gb.stage == 1 ? g.keys[1] : g.keys[0];
-                        const auto rk = reads->read.find(key);
-                        if (rk == reads->read.end()) continue;
-                        const auto rb = rk->second.find(gb.bank);
-                        const Block* zb = block_of(z, gb.stage, gb.bank);
-                        if (rb == rk->second.end() || !zb) continue;
-                        for (const auto& [off, len] : rb->second)
-                            for (uint32_t o = off; o + 4 <= off + len; o += 4) {
-                                if (o + 4 > gb.bytes.size() || o + 4 > zb->bytes.size()) continue;
-                                words++;
-                                if (!std::memcmp(gb.bytes.data() + o, zb->bytes.data() + o, 4)) continue;
-                                float a, b;
-                                uint32_t wa, wb;
-                                std::memcpy(&a, gb.bytes.data() + o, 4), std::memcpy(&b, zb->bytes.data() + o, 4);
-                                std::memcpy(&wa, &a, 4), std::memcpy(&wb, &b, 4);
-                                if (std::isfinite(a) && std::isfinite(b) && std::fabs(a - b) <= std::ldexp(std::max(std::fabs(a), std::fabs(b)), -16)) {
-                                    noise++;
-                                    continue;
-                                }
-                                std::snprintf(buf, sizeof buf, "game draw #%zu %s (hr %s), stage %d c%u +%#x: game %08x (%g), hr %08x (%g)", i,
-                                              g.label.c_str(), z.label.c_str(), gb.stage, gb.bank, o, wa, a, wb, b);
-                                bad = buf;
-                                break;
-                            }
-                        if (!bad.empty()) break;
-                    }
-                }
-            if (!bad.empty()) {
-                fire(name, "block word", bad);
-                break;
-            }
-            head = std::to_string(G.draws.size()) + " draws matched in order (hr rendering " + std::to_string(pass) + "), " +
-                   std::to_string(words) + " read words equal (" + std::to_string(noise) + " within float noise); ";
+        if (zi == ours.end() && !G.have_draws) {
+            rep.lines.push_back(name + ": not compared (no hr target)");
+            continue;
         }
-        if (!G.have_draws) rep.pass = 0;
-        const ImageResult r = compare_images(G.image, zi->second.image);
-        if (!r.comparable) {
-            fire(name, "output", "not comparable: " + r.why);
+        if (G.have_draws) {
+            uint32_t pass = 0;
+            const Analysis a = analyse(G, zi == ours.end() ? nullptr : &zi->second, our_draws, reads, pass);
+            if (!a.diverged) {
+                rep.lines.push_back(name + ": " + a.summary + (zi == ours.end() ? " (no hr image: draws only)" : ""));
+                continue;
+            }
+            rep.diverged = true, rep.target = name, rep.klass = a.klass, rep.pass = pass;
+            rep.lines.push_back(name + ": DIVERGES (" + a.klass + "): " + a.summary);
+            for (const std::string& l : a.detail) rep.lines.push_back(l);
+            rep.full = a.full;
             break;
         }
-        if (r.hash_equal) {
-            rep.lines.push_back(name + ": " + head + "output equal (hash)");
+        const ImageResult r = compare_images(G.image, zi->second.image);
+        if (r.comparable && (r.hash_equal || !r.beyond)) {
+            std::snprintf(buf, sizeof buf, "output %s (max |d| %.4g)", r.hash_equal ? "equal (hash)" : "within rounding", r.max);
+            rep.lines.push_back(name + ": " + buf);
             continue;
         }
-        if (!r.beyond) {
-            std::snprintf(buf, sizeof buf, "output within rounding (max |d| %.4g)", r.max);
-            rep.lines.push_back(name + ": " + head + buf);
-            continue;
+        rep.diverged = true, rep.target = name, rep.klass = "output";
+        if (!r.comparable) rep.lines.push_back(name + ": DIVERGES (output): not comparable: " + r.why);
+        else {
+            std::snprintf(buf, sizeof buf, "%llu of %llu px beyond rounding (%.2f%%), max |d| %.4g, mean %.4g; first at x %d y %d: game [%g %g %g %g] hr [%g %g %g %g]",
+                          (unsigned long long)r.beyond, (unsigned long long)r.total, 100.0 * r.beyond / r.total, r.max, r.mean, r.x, r.y,
+                          r.game[0], r.game[1], r.game[2], r.game[3], r.ours[0], r.ours[1], r.ours[2], r.ours[3]);
+            rep.lines.push_back(name + ": DIVERGES (output): " + buf);
         }
-        std::snprintf(buf, sizeof buf, "%s%llu of %llu px beyond rounding (%.2f%%), max |d| %.4g, mean %.4g; first at x %d y %d: game [%g %g %g %g] hr [%g %g %g %g]",
-                      head.c_str(), (unsigned long long)r.beyond, (unsigned long long)r.total, 100.0 * r.beyond / r.total, r.max, r.mean,
-                      r.x, r.y, r.game[0], r.game[1], r.game[2], r.game[3], r.ours[0], r.ours[1], r.ours[2], r.ours[3]);
-        fire(name, "output", buf);
         break;
     }
     return rep;
