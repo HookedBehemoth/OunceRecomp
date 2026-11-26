@@ -330,7 +330,7 @@ the seam. The STOPGAP ids are those of [zoo-inputs](zoo-inputs.md).
 | | the hour (0x2a0) | the world clock (`env-eb4`) | C |
 | | fluid grid words (0x240..) | the fluid object's grid origin: ours once the fluid sim is ours (`env-b68-words`) | C |
 | | adapted exposure | ours: from our exposure sums (`ev-adapted`) | C |
-| | rain, wet, caustics words | weather influence parameters of the world manager (`rain-exposure-weather`, `shadow-strength`) | I |
+| | rain, wet, caustics words | weather influence parameters of the world manager (`rain-exposure-weather`, `rendering-mode-links`) | I |
 | | static shadow gate and fades | GameBancParam flags of the map (`static-shadow-gate`) | I |
 | Per-view (`gsys_scene_material`) | ambient intensities and others | U ([blocks-camera](blocks-camera.md) "Open questions") | U |
 | Foliage context | wind, player boxes, interaction records | the wind object, the player, actors near the player ([foliage](foliage.md)) | C for wind, U for the records |

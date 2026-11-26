@@ -2117,13 +2117,17 @@ int main(int argc, char** argv) {
         }
         if (g_shadows) {   // (the sun's shadow, computed as the game does (shadows.h); checked against the capture's matrices)
             scene.prepare_shadow((float)target.width / (float)target.height);
-            // (STOPGAP(depth-shadow-gate) and STOPGAP(shadow-strength): the sample's captured gate and env 0x4cc)
-            if (desc.sample && desc.s.have_shadow_gate) scene.shadow.cascades = desc.s.dynamic_depth_shadow;
-            if (desc.sample && desc.s.have_shadow_strength) scene.shadow.strength = desc.s.shadow_strength;
-            std::printf("zoo: sun shadow: cascades %s, env 0x4cc %g\n",
-                        scene.shadow.cascades ? (desc.sample && desc.s.have_shadow_gate ? "drawn (the sample's gate)" : "drawn")
-                                              : "not drawn (the sample's gate: the merge takes variation 36)",
-                        scene.shadow.strength);
+            // (the rendering mode m (GameBancParam RenderingMode, shadows.md "The rendering mode"): scene_rendering_mode_apply
+            // 0x80ea2840 sets the gate byte +0x4e0 to 0 for m 1, 4 and 6, else 1, and [scene+0xdc8] = (m == 1) ? 0 : 1, so env
+            // 0x4cc = min(palette 0x39 (1, the class default), [scene+0xdc8]). STOPGAP(rendering-mode-links): the two
+            // inferred links, the env object's vfunc +0x180 returning this index and [mod+8] being [L+0x168]. No file of the
+            // chain setting it: the class defaults, cascades drawn and 1)
+            if (const int m = desc.rendering_mode; m >= 0) {
+                scene.shadow.cascades = m != 1 && m != 4 && m != 6;
+                scene.shadow.strength = std::min(scene.shadow.strength, m == 1 ? 0.0f : 1.0f);
+            }
+            std::printf("zoo: sun shadow: RenderingMode %d: cascades %s, env 0x4cc %g\n", desc.rendering_mode,
+                        scene.shadow.cascades ? "drawn" : "not drawn (the merge takes variation 36)", scene.shadow.strength);
             // (env 0x700..0x70c and 0x430..0x43c: the file's ShadowOffset* and LocalShadowOffset* words)
             const char* const off[4] = {"ShadowOffsetLightV", "ShadowOffsetLight", "ShadowOffsetPowNL", "ShadowOffsetDepthNrmWeight"};
             const char* const loc[4] = {"LocalShadowOffsetLightV", "LocalShadowOffsetLight", "LocalShadowOffsetPowNL", "LocalShadowOffsetDepthNrmWeight"};

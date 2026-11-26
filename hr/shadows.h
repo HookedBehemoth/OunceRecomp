@@ -20,8 +20,8 @@ struct SunShadow {
     // (whether the cascades are drawn: pass_sun_shadow 0x80668fc0 (0x8066900c..0x80669044) and sun_shadow_view_update
     // 0x80731040 run them only when [mod+8] (the ModelScene's config) +0xa40 == 1, +0x4e0 == 1, +0x19f8 bit 0 clear and the
     // view's bit in [mod+0x360] is set; without them the mask takes the DYNAMIC_DEPTH_SHADOW_TYPE 0 merge (variation 36).
-    // STOPGAP(depth-shadow-gate): the writers of those bytes are not traced; a sample's [shadow] dynamic_depth_shadow
-    // (the reference run's merge variation) decides, true without one)
+    // The caller sets it from the rendering mode: scene_rendering_mode_apply 0x80ea2840 clears +0x4e0 for modes 1, 4 and 6
+    // (STOPGAP(rendering-mode-links)); true for the other modes)
     bool cascades = true;
     // (the environment's shadow words (scene_env_procedural_update f_80494700): c6 0x410 the cascade blend margins, 0x420 the far fade {1/len,
     // start/len}, 0x428 the normal offset's distance scale, 0x700 {OffsetLightV, OffsetLight, PowNL, DepthNrmWeight}; STOPGAP(shadow-env-words):
@@ -31,9 +31,9 @@ struct SunShadow {
     // 0x70c (offset_light[3]): ShadowOffsetDepthNrmWeight)
     float local_offset[4] = {};
     // (c6 0x4cc: the shadow weight of the caustics term; the Model programs read it only there (C: the rock FS
-    // d6c27ce7433e3f36). STOPGAP(shadow-strength): 1, or a sample's captured word. The game writes min([env+0xdc4],
-    // [env+0xdc8]): [env+0xdc4] is palette value 0x39 CausticsShadowAffectedRatio (I), stored at 0x803dd0f8; [env+0xdc8]'s
-    // writer (a caustics weight) is untraced)
+    // d6c27ce7433e3f36). The game writes min([env+0xdc4], [env+0xdc8]): [env+0xdc4] is palette value 0x39
+    // CausticsShadowAffectedRatio (I), stored at 0x803dd0f8, 1 as no palette sets it; [env+0xdc8] is (rendering mode == 1) ?
+    // 0 : 1 (scene_rendering_mode_apply 0x80ea2840), which the caller applies)
     float strength = 0;
     // (each cascade's cull planes (shadows.md "Recipe: the per-cascade CPU cull"): the cascade record's R+0x490 count and
     // R+0x494 planes (n, d), n outward: a sphere (c, r) is outside when n.c - d > r for any plane)

@@ -9,7 +9,7 @@ Per target: the pixels beyond both formats' rounding (the first diverging target
 those the pixels whose largest channel |d| is also above 1e-3 and 1e-2 of the scale. The scale is the game target's range
 (max - min), except for depth-like targets (`*depth*`, `cascade*`), where it is 1 in the target's units.
 
-Latest entry: commit `206a271a` (with uncommitted changes), 2026-11-26.
+Latest entry: commit `d3daa49d`, 2026-11-26.
 
 Scenes without a reference capture (side-effect checks only): `kokiri_day`, `dekutree`, `zoo_static`.
 
@@ -98,7 +98,7 @@ Reference run `verify_seed_dekutree`. First diverging target: nld.
 | 33 | cascade0 | no game pass | | | | | |
 | 33 | cascade1 | no game pass | | | | | |
 | 33 | cascade2 | no game pass | | | | | |
-| 40 | shadow_mask | 84.608% | 84.608% | 83.982% | 1 | 0.1245 | 1 |
+| 40 | shadow_mask | 68.358% | 68.358% | 66.860% | 1 | 0.02709 | 1 |
 | 46 | fog_pre_before | 0.000% | 0.000% | 0.000% | 1 | 0 | 0 |
 | 46 | fog_pre_after | 21.366% | 21.366% | 21.058% | 1 | 0.01707 | 0.9897 |
 | 61 | scene | 99.882% | 28.492% | 0.454% | 13 | 0.00836 | 12.98 |
@@ -150,3 +150,7 @@ Reference run `verify_hyrulefield_adult`. First diverging target: nld.
 | `206a271a`+ | 2026-11-26 | seed_kokiri_day | nld | 16 |
 | `206a271a`+ | 2026-11-26 | seed_dekutree | nld | 9 |
 | `206a271a`+ | 2026-11-26 | hyrulefield_adult | nld | 13 |
+| `d3daa49d` | 2026-11-26 | hyrulefield_child | nld | 17 |
+| `d3daa49d` | 2026-11-26 | seed_kokiri_day | nld | 16 |
+| `d3daa49d` | 2026-11-26 | seed_dekutree | nld | 9 |
+| `d3daa49d` | 2026-11-26 | hyrulefield_adult | nld | 13 |

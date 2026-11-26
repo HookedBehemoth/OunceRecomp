@@ -123,7 +123,7 @@ below. Where the producer is not traced, the class is I.
 | `preactor-single-instanced` | Files | An ActorInfo row bit |
 | `shadow-mode`, `shadow-sampler`, `static-bias`, `static-off-words (resolved: every scene writes these words)` | Ours | Pass set-up |
 | `shadow-env-words` | Files | `ModelSceneEnvParam` and the quality constants |
-| `shadow-strength`, `depth-shadow-gate` | Game | Captured per sample: env 0x4cc's second operand and the cascade gate have untraced writers |
+| `rendering-mode-links` | Files | GameBancParam RenderingMode decides the cascade gate and env 0x4cc's second operand. I: two links |
 | `shadow-focus` | Ours | The depth analysis readback and its smoothing |
 | `static-shadow-gate` | Files | GameBancParam flags. I |
 | `static-fade-words` | Ours | The two writers are U |

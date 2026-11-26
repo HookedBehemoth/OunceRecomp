@@ -69,10 +69,6 @@ table_2d0 = [0.19889801740646362, 0.10000000149011612, 0.13009940087795258, 0.0,
 wm_a08 = [0.0, 0.0, 0.0, 0.0, 0.11375916749238968, 0.054498378187417984, 14.859753608703613, 0.9460012912750244, -0.02414250560104847, -0.028087038546800613, -0.02414250560104847, -0.028087038546800613, -0.03317432850599289, -0.016468340530991554, -0.03317432850599289, -0.016468340530991554, -0.016798190772533417, -0.013058112934231758, -0.016798190772533417, -0.013058112934231758]   # 0x720..0x76f: W+0xa08, 0x50 bytes (STOPGAP(wm-env-words))
 wm_b7c = [0.07142859697341919, 0.9285714030265808, 0.0, 0.0]   # 0x780..0x78c: W+0xb7c.. (STOPGAP(wm-env-words))
 wm_9e0 = [0.35550352931022644, -0.78951495885849, -0.613731324672699, 0.11406250298023224, 1.0, -0.78951495885849, -0.613731324672699, 0.0]   # 0x790..0x7ac: W+0x9e0, +0x9f0, +0x9f4, +0x9e4; W+0x9e8, +0x9f8, +0x9fc, +0x9ec (STOPGAP(wm-env-words))
-shadow_strength = 1.0   # 0x4cc: min([scene+0xdc4], [scene+0xdc8]) (STOPGAP(shadow-strength))
-
-[shadow]   # the sun shadow's run-time gate
-dynamic_depth_shadow = true   # the mask merge's DYNAMIC_DEPTH_SHADOW_TYPE 2: the cascades drawn (STOPGAP(depth-shadow-gate))
 
 [volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
 clock = 18.116561889648438   # +0x188: fog+0xc88, the sum of the frame times

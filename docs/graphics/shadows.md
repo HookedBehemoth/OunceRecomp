@@ -23,11 +23,11 @@ Marks: C = read in the code or the bytes; I = inferred; G = guess; U = unknown.
 | 1 | bit 0 set, or +0x1eb8 == 1 | 0x80a47af8 and 0x80a489d4 |
 | 2 | bit 0 clear and +0x1eb8 == 2 | 0x80a47cec, after the prepass |
 
-The mode is when, not whether: every mode calls `pass_sun_shadow`, which applies its own gate (STOPGAP(depth-shadow-gate)).
+The mode is when, not whether: every mode calls `pass_sun_shadow`, which applies its own gate ("Whether the cascades are drawn").
 +0x1eb8 == 2 agrees with ModelSceneConfigParam Main's `DepthShadowDrawTiming` 2 (I). The zoo takes mode 2. The writers of
 +0x1e98 bit 0 and +0x1eb8 are not read.
 
-## STOPGAP(depth-shadow-gate): whether the cascades are drawn
+## Whether the cascades are drawn
 
 `pass_sun_shadow` (0x8066900c..0x80669044) and `sun_shadow_view_update` 0x80731040 (0x80731068..0x8073108c) draw and
 fit the cascades only when all of these hold (C), with `mod` the ModelScene's shadow module (ModelScene +0xae0):
@@ -85,11 +85,18 @@ Where m comes from:
   a job's frame state. `f_80e2fda0`, `f_80b4a840`, `f_82eac5c0`, `f_82eac610`, `f_82fbd9e0` and `f_82fbf540` are
   not read (U), but they are not on the graphics system.
 
-- The zoo: a sample's `[shadow] dynamic_depth_shadow` (`SunShadow::cascades`), which `sample_from_run.py` reads from
-  the reference run's merge (its FS code key among the program's variations, an option kept only when all variations
-  sharing the key agree). Without a sample the cascades are drawn.
-- To close it: in the game, take b`[gfx+0x2e5]` at the seam; in the zoo, the mode from the stage's GameBancParam
-  RenderingMode index (`Dungeon` = 1). Still open: the writers of +0xa40, +0x19f8 and `[mod+0x360]`.
+- The zoo takes the mode from the stage's GameBancParam RenderingMode index (STOPGAP(rendering-mode-links) below). In
+  the game, take b`[gfx+0x2e5]` at the seam. Still open: the writers of +0xa40, +0x19f8 and `[mod+0x360]`.
+
+### STOPGAP(rendering-mode-links): the zoo's gate and 0x4cc
+
+The zoo takes m from the stage's GameBancParam RenderingMode (`hr/map.cpp`; index 0 MainField, 1 Dungeon, 2 Viewer):
+the cascades are drawn unless m is 1, 4 or 6, and env 0x4cc = min(1, (m == 1) ? 0 : 1). Two links are I:
+
+- The env object's vfunc +0x180 returns this index into the mode byte b`[[g_84c9e740]+0x2e5]`.
+- `[mod+8]` is `[L+0x168]`.
+
+The other gate bytes (+0xa40, +0x19f8 bit 0, the view bit in `[mod+0x360]`) are taken as set. All four captures agree.
 
 ## STOPGAP(shadow-env-words): env 0x410..0x42c and 0x700..0x70c
 
@@ -114,7 +121,7 @@ DynamicDepthShadowFadeOutDist and ShadowOffsetSkinScale are not in Default.bgyml
 ModelSceneEnvParam constructor is not read; 80 and 0 are I from the captures. To replace the stopgap: read the file's
 fields through the visitor, and the constructor for the defaults.
 
-## STOPGAP(shadow-strength): env 0x4cc
+## Env 0x4cc
 
 env 0x4cc = min(`[env+0xdc4]`, `[env+0xdc8]`), written by `scene_env_procedural_update` (C). It is not a shadow weight:
 the Model FS uses it only in the caustics term, `caustics × (1 + (lit − 1) × env[0x4cc])`.
@@ -127,7 +134,7 @@ the Model FS uses it only in the caustics term, `caustics × (1 + (lit − 1) ×
   a 12-byte triple at +0xdc4 that they copy into the world manager's input.
 - Captured 1 everywhere except the Deku Tree (0, with CausticsIntensity 130). The same mode (1: the Deku Tree's
   RenderingMode `Dungeon`) also turns the cascades off through +0x4e0 (C, except the wm env's virtual +0x180: I).
-- The zoo: a sample's `[env_words] shadow_strength` (the captured 0x4cc), else 1.
+- The zoo: min(1, (mode == 1) ? 0 : 1) from the stage's RenderingMode (`zoo/main.cpp`), STOPGAP(rendering-mode-links).
 
 ## STOPGAP(shadow-focus): the cascade focus distance
 

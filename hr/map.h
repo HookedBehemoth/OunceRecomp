@@ -116,7 +116,7 @@ struct MapDesc {
     uint32_t terrain_bake_category = 0;
     // (the bake streaming's inputs, bake_scene_stream_update 0x8083fba0 (light-probes.md "Recipe: which bake files
     // load"): GameBancParam WorldAabbMin / WorldAabbMax, integers at param +0x7c / +0x70 (getters f_8083fa70 /
-    // f_8083fad0, the names by the visitor texres_bake_lod_a 0x8083b7a4 / 0x8083b7e4), and IsEnableBakeTextureLOD at
+    // f_8083fad0, the names by the visitor game_banc_param_visit 0x8083b7a4 / 0x8083b7e4), and IsEnableBakeTextureLOD at
     // param +0x350 (0x8083c6c0), each the first of the $parent chain that sets it; else the constructor's
     // (f_80fcebc0 0x80fcec14 and 0x80fcee2c: min (-100, -100, -100), max (100, 100, 100), false)
     int world_aabb_min[3] = {-100, -100, -100}, world_aabb_max[3] = {100, 100, 100};
@@ -128,7 +128,7 @@ struct MapDesc {
     // the field at param +0x2e4, getter f_8083f6a0), -1 when no file of the chain sets it. Taken as the graphics mode byte
     // [g_84e5e258]+0x2e5 (I: that byte comes from the env object's vfunc +0x180, f_803ed930 0x803edac4, whose read of
     // this field is not found; the four captures agree: Kokiri / Sage / Hyrule Field 0, the Deku Tree 1). The env cube's
-    // cull far reads it (f_80ea2d60: 45 when 0, else 100)
+    // cull far reads it (f_80ea2d60: 45 when 0, else 100), and so do the sun cascades' gate and env 0x4cc (zoo/main.cpp)
     int rendering_mode = -1;
     // (the projection shadows A and B (gsys_projection0 / 1; ubo_shadow_cascade_write f_80425950 -> ubo_projection_tex_write
     // 0x80426710; shadows.md "Recipe: the projection shadows"): GameBancParam EnvSetName -> gsys/EnvSetParam/<name>

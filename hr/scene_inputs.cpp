@@ -666,7 +666,7 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, kShColor, {cube_ambient[0], cube_ambient[1], cube_ambient[2], cube_ambient[3]});
     putf(out, env::procedural__cube_lod_scale, {cube_lod});
     if (shadows) {   // (the mask pass's words: margins, far fade, normal offset; the Model programs' shadow weight
-                     // 0x4cc; STOPGAP(shadow-env-words), STOPGAP(shadow-strength))
+                     // 0x4cc; STOPGAP(shadow-env-words))
         constexpr uint32_t kMargin = 0x410, kFade = 0x420, kOffsetScale = 0x428, kOffsetLight = 0x700;
         put(out, kMargin, shadow.margin, sizeof shadow.margin);
         put(out, kFade, shadow.fade, sizeof shadow.fade);
