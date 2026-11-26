@@ -331,6 +331,13 @@ static const char *gl_expr(const char *s, uint64_t *out, int *ok) {
                 v = __atomic_load_n(&gl_roots[i].value, __ATOMIC_RELAXED), found = 1;
         if (!found || !v) *ok = 0;
         s += 1 + n;
+    } else if (*s == '@') {   /* (@<hex>: the guest address an NVN GPU address maps to; unmapped: not resolved yet) */
+        char *e;
+        const uint64_t gpu = strtoull(s + 1, &e, 16);
+        if (e == s + 1) *ok = 0;
+        v = nvn_gpu_guest(gpu);
+        if (!v) *ok = 0;
+        s = e;
     } else if (*s == '[') {
         s = gl_expr(s + 1, &v, ok);
         if (*s == ']') s++;

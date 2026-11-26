@@ -698,6 +698,200 @@ PATCH_AT(0x800a8400, word(0xf9401c09), before, none, diag_terrain_sphere, x0, x1
     lines += 2;
 }
 
+/* (actor_display_judge 0x8036e940, at entry (ldrh w8, [x1, #0x9c]): the judge J = x0, the actor x1. The first J seen
+   sets the debug.watch root $judge. At debug.dump's present, once per J: its 14 slots J+0x10 + 12k (x, y, z floats;
+   0x7fc00000 an unused slot), the word J+0xb8 (the slot bits), [J] and the caller's lr chain) */
+PATCH_AT(0x8036e940, word(0x79413828), before, none, diag_judge, x0, x1, x29, x30) {
+    if (!modelwalk_on()) return;
+    static uint64_t rooted, seen[8];
+    static int nseen;
+    static long long calls, last_present = -1;
+    static int presents;
+    calls++;
+    if (hos_present_count != last_present) {
+        if (presents < 12) hos_log("judge: called at present %lld (%lld calls before)", (long long)hos_present_count, calls - 1);
+        presents++, last_present = hos_present_count;
+    }
+    if (!rooted) {
+        rooted = x0, texwatch_root_set("judge", x0);
+        char chain[256];
+        lr_chain(chain, sizeof chain, x29, x30, 5);
+        hos_log("judge: $judge = %#llx (guest %#llx) at present %lld; %s", (unsigned long long)x0, (unsigned long long)guest_of(x0),
+                (long long)hos_present_count, chain);
+    }
+    if (diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
+    for (int k = 0; k < nseen; k++)
+        if (seen[k] == x0) return;
+    if (nseen >= 8) return;
+    seen[nseen++] = x0;
+    char line[1600], chain[256];
+    int k = snprintf(line, sizeof line, "judge: J %#llx [J] %#llx w[J+0xb8] %#llx slots", (unsigned long long)x0,
+                     (unsigned long long)guest_of(rd(x0, 8)), (unsigned long long)rd(x0 + 0xb8, 4));
+    for (int i = 0; i < 14; i++) {
+        float v[3];
+        if (!sread(x0 + 0x10 + 12 * i, v, sizeof v)) break;
+        k += snprintf(line + k, sizeof line - k, " %d:(%g %g %g)", i, v[0], v[1], v[2]);
+    }
+    lr_chain(chain, sizeof chain, x29, x30, 5);
+    hos_log("%s; actor %#llx at present %lld; %s", line, (unsigned long long)x1, (long long)hos_present_count, chain);
+}
+/* (f_8036d850 0x8036d850, at entry (ldr s1, [x0]): the judge's point-6 call (lr 0x8036ed98) only; the point [x0],
+   the actor's position [x1], the mode w2, and the lr chain; 20 calls, then 20 more at debug.dump's present) */
+PATCH_AT(0x8036d850, word(0xbd400001), before, none, diag_point6, x0, x1, x2, x29, x30) {
+    if (!modelwalk_on() || guest_of(x30) != 0x8036ed98) return;
+    static int early, late;
+    const int dump = diag_dump_present() >= 0 && hos_present_count == diag_dump_present();
+    if (dump ? late++ >= 20 : early++ >= 20) return;
+    float p[3] = {0}, a[3] = {0};
+    sread(x0, p, sizeof p), sread(x1, a, sizeof a);
+    char chain[256];
+    lr_chain(chain, sizeof chain, x29, x30, 6);
+    hos_log("point6: point (%g %g %g) actor at (%g %g %g) mode %u at present %lld; %s", p[0], p[1], p[2], a[0], a[1], a[2],
+            (unsigned)(x2 & 0xffffffff), (long long)hos_present_count, chain);
+}
+
+/* (f_80652490's tail jump 0x806524d4 (br x4): x0 = [x20+8], x1, x2 = [x20+0x10], w3 = [x20+0x28], x4 = [[x0]]. Each
+   distinct (x0, x1, x2) kept (16384) with [x0], x4, the present and 3 return addresses (x29 / x30 as the epilogue
+   restored them: f_80652490's caller's); the 20 first calls logged. When
+   diag_seed_unit roots $seed (x19), seed_calls_log logs the kept calls whose x0, x1 or x2 is within 0x100 of x19) */
+typedef struct {
+    uint64_t x0, x1, x2, vt, x4;
+    uint32_t w3;
+    long long present;
+    uint64_t lr[3];
+} SeedCall;
+static SeedCall seed_calls[16384];
+static int n_seed_calls;
+static long long seed_calls_total;
+static void seed_calls_log(uint64_t x19) {
+    int n = 0;
+    hos_log("seedcall: %lld calls of f_80652490's tail jump, %d distinct kept", seed_calls_total, n_seed_calls);
+    for (int i = 0; i < n_seed_calls && n < 40; i++) {
+        const SeedCall *c = &seed_calls[i];
+        const int near0 = c->x0 + 0x100 > x19 && c->x0 < x19 + 0x100, near1 = c->x1 + 0x100 > x19 && c->x1 < x19 + 0x100,
+                  near2 = c->x2 + 0x100 > x19 && c->x2 < x19 + 0x100;
+        if (!near0 && !near1 && !near2) continue;
+        n++;
+        hos_log("seedcall: x0 %#llx [x0] %#llx x1 %#llx x2 %#llx w3 %#x target %#llx at present %lld (x19 %+lld/%+lld/%+lld); lr %#llx < %#llx < %#llx",
+                (unsigned long long)c->x0, (unsigned long long)c->vt, (unsigned long long)c->x1, (unsigned long long)c->x2, c->w3,
+                (unsigned long long)c->x4, c->present, (long long)(c->x0 - x19), (long long)(c->x1 - x19), (long long)(c->x2 - x19),
+                (unsigned long long)c->lr[0], (unsigned long long)c->lr[1], (unsigned long long)c->lr[2]);
+    }
+    if (!n) hos_log("seedcall: no kept call names x19 %#llx", (unsigned long long)x19);
+}
+PATCH_AT(0x806524d4, word(0xd61f0080), before, none, diag_seed_call, x0, x1, x2, x3, x4, x29, x30) {
+    if (!modelwalk_on()) return;
+    seed_calls_total++;
+    for (int i = 0; i < n_seed_calls; i++)
+        if (seed_calls[i].x0 == x0 && seed_calls[i].x1 == x1 && seed_calls[i].x2 == x2) return;
+    if (n_seed_calls >= 16384) return;
+    SeedCall *c = &seed_calls[n_seed_calls++];
+    c->x0 = x0, c->x1 = x1, c->x2 = x2, c->w3 = (uint32_t)x3, c->vt = guest_of(rd(x0, 8)), c->x4 = guest_of(x4), c->present = hos_present_count;
+    c->lr[0] = guest_of(x30), c->lr[1] = c->lr[2] = 0;
+    uint64_t fr[2], fp = x29;
+    for (int i = 1; i < 3 && fp && !(fp & 7) && sread(fp, fr, sizeof fr); i++) c->lr[i] = guest_of(fr[1]), fp = fr[0];
+    if (n_seed_calls <= 20)
+        hos_log("seedcall: call %d at present %lld: x0 %#llx [x0] %#llx x1 %#llx x2 %#llx w3 %#x target %#llx", n_seed_calls,
+                (long long)hos_present_count, (unsigned long long)x0, (unsigned long long)c->vt, (unsigned long long)x1, (unsigned long long)x2,
+                (unsigned)x3, (unsigned long long)c->x4);
+}
+
+/* (ubo_object_bind 0x80296c30, after its pacibsp (sub sp, sp, #0x70; the entry is a tail-call target): at debug.dump's
+   present, once per distinct return address, x0, and, by draw_bind_object_ubo's register convention at 0x80071718
+   (x22 the draw context D, x23 X with its model at [X+8]) b[x22+0x38] and the model's name: the caller may not keep
+   that convention, so both are read only if readable) */
+PATCH_AT(0x80296c34, word(0xd101c3ff), before, none, diag_ubo_bind, x0, x22, x23, x29, x30) {
+    if (!modelwalk_on() || diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
+    static uint64_t lrs[4096];
+    static int nlr;
+    const uint64_t lr = guest_of(x30);
+    for (int i = 0; i < nlr; i++)
+        if (lrs[i] == lr) return;
+    if (nlr >= 4096) return;
+    lrs[nlr++] = lr;
+    uint8_t d38 = 0xff;
+    const int d_ok = sread(x22 + 0x38, &d38, 1);
+    char name[96], chain[256];
+    model_name(rd(x23 + 8, 8), name, sizeof name);
+    lr_chain(chain, sizeof chain, x29, x30, 5);
+    hos_log("uboobject: x0 %#llx x22 %#llx b[x22+0x38] %s%u x23 %#llx model %s; %s", (unsigned long long)x0, (unsigned long long)x22,
+            d_ok ? "" : "(not readable) ", d_ok ? d38 : 0, (unsigned long long)x23, name, chain);
+}
+
+/* (the proj_shadow_bias_animate call 0x8052847c (bl), reached when b[x28+0x5d1] == 1: x20 the item, its dt s0 =
+   s[x28+0x5cc] * s[x19+0x230]. At debug.dump's present, the first 3 calls per item: x20, the dt's factors, f[x20+0x3a0],
+   +0x3a4, +0x440, w[x20+0x3c0], +0x3e0, w[x28+0x2c4] and +0x2d4 before; diag_proj_after (0x80528480, the return) logs
+   the same two words after) */
+static int proj_logged(uint64_t item, int bump) {
+    static uint64_t items[64];
+    static int counts[64], n;
+    for (int i = 0; i < n; i++)
+        if (items[i] == item) return bump ? counts[i]++ : counts[i];
+    if (n >= 64) return 99;
+    items[n] = item, counts[n] = bump;
+    return n++, 0;
+}
+PATCH_AT(0x8052847c, word(0x940000f9), before, none, diag_proj_animate, x19, x20, x28) {
+    if (!modelwalk_on() || diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
+    if (proj_logged(x20, 1) >= 3) return;
+    uint8_t b5d1 = 0xff;
+    sread(x28 + 0x5d1, &b5d1, 1);
+    const float a = rf(x28 + 0x5cc), c = rf(x19 + 0x230);
+    hos_log("projanim: item %#llx b[x28+0x5d1] %u dt %g (s[x28+0x5cc] %g * s[x19+0x230] %g) f3a0 %g f3a4 %g f440 %g w3c0 %#llx w3e0 %#llx "
+            "before: w[x28+0x2c4] %#llx (%g) w[x28+0x2d4] %#llx (%g) x28 %#llx at present %lld",
+            (unsigned long long)x20, b5d1, a * c, a, c, rf(x20 + 0x3a0), rf(x20 + 0x3a4), rf(x20 + 0x440), (unsigned long long)rd(x20 + 0x3c0, 4),
+            (unsigned long long)rd(x20 + 0x3e0, 4), (unsigned long long)rd(x28 + 0x2c4, 4), rf(x28 + 0x2c4), (unsigned long long)rd(x28 + 0x2d4, 4),
+            rf(x28 + 0x2d4), (unsigned long long)x28, (long long)hos_present_count);
+}
+PATCH_AT(0x80528480, word(0xf9424e88), before, none, diag_proj_after, x20, x28) {
+    if (!modelwalk_on() || diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
+    if (proj_logged(x20, 0) > 3) return;
+    hos_log("projanim: item %#llx after: w[x28+0x2c4] %#llx (%g) w[x28+0x2d4] %#llx (%g)", (unsigned long long)x20,
+            (unsigned long long)rd(x28 + 0x2c4, 4), rf(x28 + 0x2c4), (unsigned long long)rd(x28 + 0x2d4, 4), rf(x28 + 0x2d4));
+}
+
+/* ---- bake_entry_resolve 0x80431960's lookups (debug.modelwalk; the first 300 hits of each, any present) ---- */
+static int bake_cap(int *n) { return (*n)++ < 300; }
+/* (0x80431964, after the entry's pacibsp (stp x29, x30): x0 the entry, q[x0+8], w[x0+0x10], the lr chain) */
+PATCH_AT(0x80431964, word(0xa9ba7bfd), before, none, diag_bake_resolve, x0, x29, x30) {
+    static int n;
+    if (!modelwalk_on() || !bake_cap(&n)) return;
+    char chain[256];
+    lr_chain(chain, sizeof chain, x29, x30, 4);
+    hos_log("bakeresolve: entry x0 %#llx q[x0+8] %#llx w[x0+0x10] %#llx at present %lld; %s", (unsigned long long)x0,
+            (unsigned long long)rd(x0 + 8, 8), (unsigned long long)rd(x0 + 0x10, 4), (long long)hos_present_count, chain);
+}
+/* (0x80431a28, blr x8 = [[DE]+0x48]: x0 DE, x1 (= x20), x2) */
+PATCH_AT(0x80431a28, word(0xd63f0100), before, none, diag_bake_de, x0, x1, x2) {
+    static int n;
+    if (!modelwalk_on() || !bake_cap(&n)) return;
+    hos_log("bakeresolve: DE %#llx [DE] %#llx w[DE+0x14] %#llx q[DE+0x58] %#llx q[DE+0x18] %#llx x1 %#llx x2 %#llx at present %lld",
+            (unsigned long long)x0, (unsigned long long)guest_of(rd(x0, 8)), (unsigned long long)rd(x0 + 0x14, 4), (unsigned long long)rd(x0 + 0x58, 8),
+            (unsigned long long)rd(x0 + 0x18, 8), (unsigned long long)x1, (unsigned long long)x2, (long long)hos_present_count);
+}
+/* (0x80431a44, cbz x0 after [[DE]+0x50]: x0 ME or 0) */
+PATCH_AT(0x80431a44, word(0xb4000280), before, none, diag_bake_me, x0) {
+    static int n;
+    if (!modelwalk_on() || !bake_cap(&n)) return;
+    hos_log("bakeresolve: ME %#llx w[ME+0x20] %#llx at present %lld", (unsigned long long)x0, x0 ? (unsigned long long)rd(x0 + 0x20, 4) : 0ull,
+            (long long)hos_present_count);
+}
+/* (0x80431a60, tbz w0 after [[DE]+0x68](DE, x21, ME): w0, x21, w[x21+8]) */
+PATCH_AT(0x80431a60, word(0x360001a0), before, none, diag_bake_match, x0, x21) {
+    static int n;
+    if (!modelwalk_on() || !bake_cap(&n)) return;
+    hos_log("bakeresolve: match w0 %#x x21 %#llx w[x21+8] %#llx at present %lld", (unsigned)x0, (unsigned long long)x21,
+            (unsigned long long)rd(x21 + 8, 4), (long long)hos_present_count);
+}
+/* (f_83b0dcd0's store 0x83b0dda8 (stp s0, s1, [x9, #4]; s0, s1 = [x1] at the entry), at the next instruction: x0 (w0 =
+   0x100 here, set at 0x83b0dd90), x8, x9, x17, x18 and the 16 bytes at x9 after the store) */
+PATCH_AT(0x83b0ddac, word(0xb9000d3f), before, none, diag_bake_ubo, x0, x8, x9, x17, x18) {
+    static int n;
+    if (!modelwalk_on() || !bake_cap(&n)) return;
+    hos_log("bakeubo: x0 %#llx x8 %#llx x9 %#llx w17 %#x w18 %#x [x9] %#llx %g %g at present %lld", (unsigned long long)x0, (unsigned long long)x8,
+            (unsigned long long)x9, (unsigned)x17, (unsigned)x18, (unsigned long long)rd(x9, 4), rf(x9 + 4), rf(x9 + 8), (long long)hos_present_count);
+}
+
 /* (shape_block_lod_seed_write 0x800a9540, at entry (ldrsw x8, [x0]): the units [x0+8] + 32i, i < w[x0]; per unit the
    item model m = [unit+8], x19 = [m+0x18], the seed word [x19+8]. At debug.dump's present, once per model: its name,
    x19 (and whether in the image), [x19+8], [x19], [x19+0x58], x19's strings. The first Land_HrlField_CastleGate_A_01
@@ -731,6 +925,7 @@ PATCH_AT(0x800a9540, word(0xb9800008), before, none, diag_seed_unit, x0, x29, x3
             object_strings(m, names, sizeof names);
             hos_log("seedunit: m %#llx [m] %#llx%s", (unsigned long long)m, (unsigned long long)guest_of(rd(m, 8)), names);
             texwatch_root_set("seed", x19);
+            seed_calls_log(x19);
             hos_log("seedunit: $seed = %#llx (%s model %#llx) at present %lld, [x19+8] %#llx", (unsigned long long)x19, name,
                     (unsigned long long)m, (long long)hos_present_count, (unsigned long long)rd(x19 + 8, 4));
         }
