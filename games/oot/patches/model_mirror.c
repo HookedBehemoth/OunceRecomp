@@ -811,16 +811,26 @@ static uint64_t s_walk_win[1024];
 static uint32_t s_walk_win_n;
 static os_mutex s_walk_lock;
 static void walk_add(uint64_t g) {
-    /* (the debug.watch root $navi: the skeleton object of the first Npc_Navi unit requested for drawing (its name is
-       known by then), for its bone records' writers) */
-    static int navi_rooted;
-    if (!navi_rooted) {
+    /* (debug.watch roots, each once: $wscene the first requested group's scene (its walk lists); $navi / $redead /
+       $peahat the skeleton object of the first unit of that name requested for drawing (its name is known by then),
+       for its bone records' writers; with the calculator fields [SK+0x50], h[SK+0x4a] and the delegate [mu+0x170],
+       [mu+0x178] logged) */
+    static int roots_done, wscene;
+    if (!wscene && rq(g + 0x60)) wscene = 1, texwatch_root_set("wscene", rq(g + 0x60));
+    if (roots_done != 7) {
+        static const char *const kRoot[3][2] = {{"Npc_Navi", "navi"}, {"Enemy_ReDead", "redead"}, {"Enemy_Peahat", "peahat"}};
         const uint64_t nodes = rq(g + 0x18), mu = nodes ? rq(nodes) : 0;
         char name[128] = "";
         if (mu) unit_name(mu, name, sizeof name);
-        if (mu && !strcmp(name, "Npc_Navi") && rq(mu + 0xf8)) {
-            navi_rooted = 1, texwatch_root_set("navi", rq(mu + 0xf8));
-            hos_log("model mirror: $navi = SK %#llx of Npc_Navi unit %#llx", (unsigned long long)rq(mu + 0xf8), (unsigned long long)mu);
+        for (int i = 0; i < 3; i++) {
+            const uint64_t sk = mu ? rq(mu + 0xf8) : 0;
+            if (roots_done >> i & 1 || strcmp(name, kRoot[i][0]) || !sk) continue;
+            roots_done |= 1 << i, texwatch_root_set(kRoot[i][1], sk);
+            uint16_t b4a = 0;
+            sread(sk + 0x4a, &b4a, 2);
+            hos_log("model mirror: $%s = SK %#llx of %s unit %#llx: [SK+0x50] %#llx h[SK+0x4a] %u; delegate [mu+0x170] %#llx [mu+0x178] %#llx",
+                    kRoot[i][1], (unsigned long long)sk, name, (unsigned long long)mu, (unsigned long long)rq(sk + 0x50), b4a,
+                    (unsigned long long)rq(mu + 0x170), (unsigned long long)rq(mu + 0x178));
         }
     }
     uint8_t k = 0;
@@ -862,6 +872,20 @@ static uint64_t view_d_of(uint64_t mu) {
     for (uint32_t i = 0; i < 16; i++, h = (h + 1) % kViewD)
         if (s_view_d[h].mu == mu) return s_view_d[h].D;
     return 0;
+}
+/* duplicated_model_setup 0x82e0b9d0 (the DuplicatedModel component) clears view bit 0 of its main group's units
+   (0x82e0c518..0x82e0c588; x19 the component, [x19+0x18] the actor): counted from boot, the first 32 logged */
+static uint32_t s_dup_clear;
+PATCH_AT(0x82e0c584, word(0xb900094b), before, none, mirror_view_dup_clear, x10, x11, x19) {
+    if (!level()) return;
+    view_bit0(x10, (uint32_t)x11, 0);
+    const uint32_t n = __atomic_add_fetch(&s_dup_clear, 1, __ATOMIC_RELAXED);
+    if (n <= 32) {
+        char name[128];
+        unit_name(x10, name, sizeof name);
+        hos_log("model mirror: duplicated_model_setup clears view bit 0 of %s unit %#llx (actor %#llx) at present %lld (hit %u)",
+                *name ? name : "?", (unsigned long long)x10, (unsigned long long)rq(x19 + 0x18), (long long)hos_present_count, n);
+    }
 }
 PATCH_AT(0x800d6c00, word(0xb900094b), before, none, mirror_view_main_clear, x10, x11, x28) { if (level()) view_bit0(x10, (uint32_t)x11, x28); }
 PATCH_AT(0x800d8dc0, word(0xb900094b), before, none, mirror_view_main_set, x10, x11, x28) { if (level()) view_bit0(x10, (uint32_t)x11, x28); }
@@ -914,6 +938,53 @@ static void dstate(uint64_t D, uint32_t v, uint64_t lr, int site) {
 PATCH_AT(0x82e3d280, word(0x39439409), before, none, mirror_dstate_visible_set, x0, x1, x30) { if (level()) dstate(x0, (uint32_t)x1, x30, 0); }
 PATCH_AT(0x8088e530, word(0x39039408), before, none, mirror_dstate_reset, x0, x30) { if (level()) dstate(x0, 1, x30, 1); }
 PATCH_AT(0x800d5630, word(0x39039788), before, none, mirror_dstate_link, x28, x8, x30) { if (level()) dstate(x28, (uint32_t)x8, x30, 2); }
+/* ---- run request (shadows.md "Recipe: the depth bias"): render_job_record's load of the per-view bias table
+   (0x80086184: x8 = X + 8m, x9 = X = ctx+0x18; ctx at sp+0x108, so ctx+0x39 = b[sp+0x141], ctx+0x64 = w[sp+0x16c]),
+   in debug.dump's frame: the distinct (X, m, kind, cascade, units, factor) */
+enum { kBias = 64 };
+static struct { uint64_t X; uint32_t m, kind, casc, n; float units, factor; } s_bias[kBias];
+static uint32_t s_bias_n;
+PATCH_AT(0x80086184, word(0xbd44cd00), before, none, mirror_bias_load, x8, x9, sp) {
+    if (!level()) return;
+    const long long at = dump_present();
+    if (at < 0 || hos_present_count != at) return;
+    uint8_t kind = 0;
+    uint32_t casc = 0;
+    float units = 0, factor = 0;
+    sread(sp + 0x141, &kind, 1), sread(sp + 0x16c, &casc, 4), sread(x8 + 0x4c8, &units, 4), sread(x8 + 0x4cc, &factor, 4);
+    const uint32_t m = (uint32_t)((x8 - x9) >> 3);
+    os_mutex_lock(&s_walk_lock);
+    uint32_t i = 0;
+    for (; i < s_bias_n && !(s_bias[i].X == x9 && s_bias[i].m == m && s_bias[i].kind == kind && s_bias[i].casc == casc &&
+                             s_bias[i].units == units && s_bias[i].factor == factor); i++) {}
+    if (i == s_bias_n && s_bias_n < kBias) {
+        s_bias_n++;
+        s_bias[i].X = x9, s_bias[i].m = m, s_bias[i].kind = kind, s_bias[i].casc = casc, s_bias[i].units = units, s_bias[i].factor = factor;
+    }
+    if (i < kBias) s_bias[i].n++;
+    os_mutex_unlock(&s_walk_lock);
+}
+static void bias_log(const uint64_t *scenes, uint32_t ns) {
+    for (uint32_t i = 0; i < s_bias_n; i++)
+        hos_log("model mirror: bias load in the dump's frame: X %#llx m %u ctx+0x39 %u ctx+0x64 %u: units %g factor %g (%u loads)",
+                (unsigned long long)s_bias[i].X, s_bias[i].m, s_bias[i].kind, s_bias[i].casc, s_bias[i].units, s_bias[i].factor, s_bias[i].n);
+    for (uint32_t i = 0; i < ns; i++) {
+        const uint64_t V = rq(scenes[i] + 0x3270), P = V ? rq(V + 0x168) : 0, views = V ? rq(V + 0x138) : 0;
+        float u = 0, f = 0;
+        if (P) sread(P + 0x1c38, &u, 4), sread(P + 0x1c58, &f, 4);
+        hos_log("model mirror: bias params: scene %#llx V %#llx P %#llx: P+0x1c38 %g P+0x1c58 %g; views [V+0x138] %#llx",
+                (unsigned long long)scenes[i], (unsigned long long)V, (unsigned long long)P, u, f, (unsigned long long)views);
+        for (uint32_t v = 0; views && v < 8; v++) {
+            const uint64_t X = views + 0x5548ull * v;
+            uint16_t on = 0;
+            float t[16];
+            sread(X + 0x54dc, &on, 2);
+            if (!sread(X + 0x4c8, t, sizeof t)) continue;
+            hos_log("model mirror: bias table of view %u (X %#llx, h+0x54dc %#x): m0..7 units/factor %g/%g %g/%g %g/%g %g/%g %g/%g %g/%g %g/%g %g/%g",
+                    v, (unsigned long long)X, on, t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], t[10], t[11], t[12], t[13], t[14], t[15]);
+        }
+    }
+}
 static void walk_census(FILE *f, uint64_t g, uint64_t mu) {
     int req = 0;
     for (uint32_t i = 0; i < s_walk_win_n && !req; i++) req = s_walk_win[i] == g;
@@ -952,6 +1023,7 @@ static void walk_check(const uint64_t *groups, uint32_t ng) {
         }
     hr.check_walk_end();
     hos_log("model mirror: walk lists read at the fence in %u scenes", ns);
+    bias_log(scenes, ns);
 }
 
 static void drawtests_census(const uint64_t *groups, uint32_t ng) {

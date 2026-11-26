@@ -1172,6 +1172,29 @@ stores in `model_draw_state_visible_set`, `model_draw_state_reset` (0x8088e530) 
 HidingHoleCover_A_01 and DrawBridge_A_02. All of them are left out by G1 in this frame, so the draw does not depend on
 it. N3 now tests bit 0 against the main view's mask, `STOPGAP(main-view-mask)`.
 
+Results from `mirror_draw_16`:
+
+- **`duplicated_model_setup`.** Its clear at 0x82e0c584 (x10 the unit, x11 the word, `[x19+0x18]` the actor) ran four
+  times from boot, at p390..p400. Each time it cleared the bit on a bird swarm unit (Few, two Tree, Ground). It is now
+  hooked into `Mirror::model_view_bit0`.
+- **Carriage, HidingHoleCover and DrawBridge.** Each has a second unit whose word is 0xfffffffe and which is requested
+  into a walk list, so the mirror draws it while the game does not. Neither this clear nor the four stores of
+  `actor_model_state_update` ran on these units, so their writer is still not found (U).
+- **List 2 (+0x3260).** A `debug.watch` on its count shows code in `dynres_a` set it to 1 each frame (lr 0x8034ef80,
+  0x8034eca8, 0x8034dce8, 0x80353480, inside `job_calc_runner` at 0x80099924, on the ModuleSystemWorkers).
+  `job_list_reset` (0x80671414, main thread) clears it again in the same frame. So list 2 is empty at the fence and
+  the cross-check cannot see it. Its adds do not go through the store at 0x8034ed18 either, because the mirror's window
+  had no list-2 request. The watch reports writers only, not readers.
+- **Depth bias.** The main view's table, view 0 of the scene (h+0x54dc = 0xeb7), holds these units/factor pairs at
+  m 1..7: −1/−0.2, −5/−0.5, 1/0, 6/7, 0/0, 0/0, 0/0. So cascade 0's (6, 7) and cascades 1..3's zeros are the table's
+  own values. The view was not skipped. That scene's P+0x1c38 / +0x1c58 read 0 / 0, so the 6 / 7 does not come from
+  those two nodes. The hook at 0x80086184 saw only m = 2 loads (ctx+0x39 = 0) in the dump's frame, so the cascade jobs
+  load through another path (0x80087250).
+- **Skeleton calculator.** For Enemy_Peahat, `[SK+0x50]` = mu+0xc0 (the unit's secondary base) and h`[SK+0x4a]` = 1.
+  The record of bone 1 did not change after p834, so the calculator does not write that bone's record. Its handover
+  difference (up to 4.4) has another cause (U). No Enemy_ReDead unit was the first unit of a requested group, so it was
+  not rooted.
+
 **Poses in the mirror.** The mirror takes the bone records at the exits of the two pose writers, keyed by the skeleton
 object SK = `[mu+0xf8]`, which the mirror registers when the unit joins a group:
 
