@@ -111,11 +111,11 @@ The game's scene colour (#4605) is R11G11B10F (drawlog format 122) and its half-
 
 ## Fixes made
 
-| Fix | Files | Golden delta | Against the game (HF, pixels that changed) |
+| Fix | Files | Golden delta | Against the game (HF, the unprobed run `verify_hf_batch15`) |
 |---|---|---|---|
-| `gsys_color_buffer` R11G11B10F | `hr/renderer.cpp` | `scene_zoo_static` 230049 px, `scene_hyrulefield_child` 42395 px, others 0 | `scene` 9270 px: mean \|d\| 0.4217 → 0.4172; `bloom_mask` 661 px: 0.0434 → 0.0427 |
-| Projection samplers mipmap nearest (`STOPGAP(proj-sampler-filter)`) | `zoo/main.cpp`, `zoo-inputs.md` | `scene_hyrulefield_child` 46816 px with the first fix, `scene_hyrulefield_adult` 9779, `scene_kokiri_day` 7792, `scene_seed_kokiri_day` 10832 | `scene` 41080 px: 0.37425 → 0.37424; `bloom_mask` unchanged |
-| Scene colour R11G11B10F, loaded instead of cleared | `hr/renderer.h`, `hr/renderer.cpp` | Every golden: scenes 1.10M..1.96M px (mostly by one level), the 11 model items about 230000 px each (their background is 0 now) | `scene`: pixels beyond the format's rounding 91.35% → 82.12%; mean \|d\| over all pixels 0.44115 → 0.44135, `bloom_level1` 0.2167 → 0.2181 |
+| `gsys_color_buffer` R11G11B10F | `hr/renderer.cpp` | `scene_zoo_static` 230049 px, `scene_hyrulefield_child` 42395 px, others 0 | On the pixels that changed: `scene` 9270 px, mean \|d\| 0.4235 → 0.4189; `bloom_mask` 661 px, 0.0435 → 0.0428; `bloom_level1` 3109 px, 0.00672 → 0.00662 |
+| Projection samplers mipmap nearest (`STOPGAP(proj-sampler-filter)`) | `zoo/main.cpp`, `zoo-inputs.md` | `scene_hyrulefield_child` 46816 px with the first fix, `scene_hyrulefield_adult` 9779, `scene_kokiri_day` 7792, `scene_seed_kokiri_day` 10832 | On the pixels that changed: `scene` 41080 px, 0.04713 → 0.04713; `bloom_level1` 104 px, 0.00945 → 0.00941 |
+| Scene colour R11G11B10F, loaded instead of cleared | `hr/renderer.h`, `hr/renderer.cpp` | Every golden: scenes 1.10M..1.96M px (mostly by one level), the 11 model items about 230000 px each (their background is 0 now) | `scene`: pixels beyond the formats' rounding 81.47% → 71.49%, mean \|d\| 0.03108 → 0.03110. `bloom_mask` 54.01% → 66.03%, `bloom_level1` 65.82% → 81.76% (mean 0.00684 → 0.00763). The scene is darker by about half a unit in the last place in every channel (median −0.98%, −0.73%, −1.49% for R, G, B): consistent with this GPU rounding toward zero on the store to R11G11B10F (inferred from the shift, not measured), which applies to the game's target on this GPU too. The zoo was already darker than the game in R and G before the change, and the shift adds to that |
 
 ## Requests to RE
 
