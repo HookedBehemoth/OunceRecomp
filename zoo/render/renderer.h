@@ -165,6 +165,9 @@ public:
     /// The verify trace of what follows (until trace_end): DIR/trace.tsv, trace.bin, trace_names.tsv (renderer.cpp Trace)
     bool trace_begin(const std::string& dir);
     void trace_end();
+    /// Isolation mode (tools/verify/verify.py inputs --isolate): the game's words for the traced frame's draws, by trace
+    /// number, written over the zoo's in bind_stages; false: unreadable (error says why)
+    bool isolate_load(const std::string& path, std::string& error);
     /// After a present with SMAA: the edge pass's count and the blend-weight pass's grid (s9 as the edge pass left it)
     uint32_t smaa_edges() const { return smaa_count_; }
     uint32_t smaa_groups() const { return smaa_groups_; }

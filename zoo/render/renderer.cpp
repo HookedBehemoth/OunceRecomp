@@ -6,6 +6,8 @@
 #include <limits>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <memory>
 #include <map>
 #include <unordered_map>
@@ -136,6 +138,20 @@ struct Trace {
     std::vector<std::string> held;   // (a draw's rows bound outside a rendering: written by the next begin_rendering)
 };
 Trace g_trace;
+/// Isolation mode: per trace number the game's words (zoo stage, bank, offset, 4 bytes) and the draw's label
+/// (verify.py inputs --isolate), written over the zoo's block bytes by bind_stages; a label that differs from the
+/// traced draw's, or a word left unwritten, stops the zoo (the trace numbers are not the run's the file was made from)
+struct IsolateWord {
+    int stage;
+    uint32_t bank, offset;
+    uint8_t bytes[4];
+};
+struct Isolate {
+    std::map<uint32_t, std::vector<IsolateWord>> words;
+    std::map<uint32_t, std::string> label;
+    size_t total = 0, applied = 0;
+};
+Isolate g_isolate;
 thread_local std::string g_trace_what;
 uint32_t g_trace_pass = 0;   // (the rendering the draws are in: its number, from 1; 0 outside one)
 std::string g_trace_target;   // (its render area, WxH)
@@ -209,6 +225,27 @@ void bind_stages(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, con
     // tables too, which keeps a scene of thousands of instances (a whole map) within the arena)
     std::vector<uint8_t> c0(kBank), c2(kBank), table;
     const uint32_t tseq = g_trace.tsv ? g_trace.seq++ : 0;
+    std::vector<StageBinding> isolated;
+    if (g_trace.tsv && !g_isolate.words.empty())
+        if (const auto it = g_isolate.words.find(tseq); it != g_isolate.words.end()) {
+            const std::string& want = g_isolate.label[tseq];
+            if (want != (g_trace_what.empty() ? "-" : g_trace_what)) {
+                std::fprintf(stderr, "zoo: --isolate: draw %u is '%s', the file has '%s': not the trace the file was made from\n", tseq,
+                             g_trace_what.c_str(), want.c_str());
+                std::abort();
+            }
+            isolated.assign(sb, sb + n);
+            for (const IsolateWord& w : it->second) {
+                bool written = false;
+                for (int s = 0; s < n; s++) {
+                    if (refs[s].ts->nvn_stage != w.stage) continue;
+                    for (auto& [bank, bytes] : isolated[s].blocks)
+                        if (bank == w.bank && w.offset + 4 <= bytes.size()) std::memcpy(bytes.data() + w.offset, w.bytes, 4), written = true;
+                }
+                g_isolate.applied += written;
+            }
+            sb = isolated.data();
+        }
     for (int s = 0; s < n; s++) {
         const TranslatedStage& ts = *refs[s].ts;
         if (g_trace.tsv) {
@@ -4936,7 +4973,34 @@ bool Renderer::trace_begin(const std::string& dir) {
     return true;
 }
 
+bool Renderer::isolate_load(const std::string& path, std::string& error) {
+    std::ifstream f(path);
+    if (!f) return error = path + ": not readable (tools/verify/verify.py inputs --isolate writes it)", false;
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> c;
+        std::stringstream ss(line);
+        for (std::string x; std::getline(ss, x, '\t');) c.push_back(x);
+        if (c.size() < 6 || c[4].size() != 8) return error = path + ": not a line of seq, stage, bank, offset, word, label: " + line, false;
+        IsolateWord w;
+        const uint32_t seq = (uint32_t)std::stoul(c[0]);
+        w.stage = std::stoi(c[1]), w.bank = (uint32_t)std::stoul(c[2]), w.offset = (uint32_t)std::stoul(c[3], nullptr, 16);
+        for (int i = 0; i < 4; i++) w.bytes[i] = (uint8_t)std::stoul(c[4].substr(2 * i, 2), nullptr, 16);
+        g_isolate.words[seq].push_back(w), g_isolate.label[seq] = c[5], g_isolate.total++;
+    }
+    return true;
+}
+
 void Renderer::trace_end() {
+    if (g_trace.tsv && g_isolate.total) {
+        std::printf("zoo: --isolate: %zu of %zu game words written over the zoo's, in %zu draws\n", g_isolate.applied, g_isolate.total,
+                    g_isolate.words.size());
+        if (g_isolate.applied != g_isolate.total) {
+            std::fprintf(stderr, "zoo: --isolate: %zu words not written (no such draw stage or block)\n", g_isolate.total - g_isolate.applied);
+            std::abort();
+        }
+    }
     if (g_trace.tsv) {
         std::map<int, std::string> own{   // (the renderer's own images: their members' names)
         {cascade_id_, "cascade_id"},

@@ -262,7 +262,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--trace] [--no-bake] [--no-probes] [--dump-depth] [--tie-mark]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--isolate FILE] [--dump-bloom] [--trace] [--no-bake] [--no-probes] [--dump-depth] [--tie-mark]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -1238,6 +1238,7 @@ int main(int argc, char** argv) {
     size_t scene_limit = SIZE_MAX;
     bool dump_draws = false, palette_given = false, captured_env = false;
     std::string captured_systex, captured_shape, captured_material, captured_storage;
+    std::string isolate;   // (--isolate FILE: verify.py inputs --isolate's words, over the traced frame's (needs --trace))
     std::vector<std::string> vfx_dumps;   // (--vfx-dump <Effect file name>: the Vfx3 loader's view of it, no GPU)
     // (--vfx-blocks FILE, scene mode: the DrawPass 3 single-particle emitters' per-draw blocks (vfx.h
     // vfx_single_particle_blocks) of the esets the cull keeps, as hex, then exit before the GPU; --vfx-time T their emitter
@@ -1324,6 +1325,7 @@ int main(int argc, char** argv) {
         else if (a == "--captured-shape") captured_shape = val();
         else if (a == "--captured-material") captured_material = val();
         else if (a == "--captured-storage") captured_storage = val();
+        else if (a == "--isolate") isolate = val();
         else if (a.rfind("--", 0) == 0) return usage();
         else items.push_back(a);
     }
@@ -2102,6 +2104,10 @@ int main(int argc, char** argv) {
                 std::printf("zoo: captured storage %s, %zu bytes\n", n.c_str(), b.size());
             }
             if (scene.captured_storage.empty()) return std::fprintf(stderr, "zoo: --captured-storage: nothing read\n"), 1;
+        }
+        if (!isolate.empty()) {
+            if (!g_trace) return std::fprintf(stderr, "zoo: --isolate needs --trace (its draws are keyed by trace number)\n"), 1;
+            if (!renderer.isolate_load(isolate, error)) return std::fprintf(stderr, "zoo: --isolate: %s\n", error.c_str()), 1;
         }
         const int rc = run_scene(dev, renderer, assets, scene, target, slot, desc, scene_limit, dump_draws, flat_normals, no_xlu, skip_shapes,
                                  outdir, goldens);

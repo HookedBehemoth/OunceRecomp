@@ -1,7 +1,7 @@
 """The pass verifier: the zoo's frame checked against a game capture step by step, not by the final image.
 
     work/venv/bin/python -I tools/verify/verify.py targets <run> <zoo out> [--map M] [--all]
-    work/venv/bin/python -I tools/verify/verify.py inputs <run> <zoo out> [--top N] [--draws] [--pass N] [--words]
+    work/venv/bin/python -I tools/verify/verify.py inputs <run> <zoo out> [--top N] [--draws] [--pass N] [--words] [--isolate FILE]
 
 <run> is a folder of work/oot/runs (or its name) captured at the sample's present P with
     --set debug.dump=P --set debug.dumpw=4096 --set debug.dumpraw=1 --set debug.drawlog=P --set debug.blockdump=P
@@ -22,6 +22,13 @@ compares the uniform words each stage reads (tools/shaders/cbufreads over the ga
 bound. The output is the ranked runs of words the zoo gets wrong (stage, bank, offsets, draws, game vs zoo, the
 STOPGAP id from tools/verify/stopgaps.json) and the textures bound differently. --pass N: one zoo pass only.
 (The zoo's dispatches are traced without their uniform bytes: their words are not compared.)
+
+--isolate FILE (isolation mode): writes the game's value of every word listed as wrong (with --pass N, that pass's
+only), keyed by the zoo draw's trace number. The zoo's `--isolate FILE` (with --trace) then writes them over its own
+words in those draws, so the pass runs on the game's inputs and its targets show what the pass itself gets wrong. Not
+written: c4 +0x84 / +0x88, the gsys_user2 record indices (they index the game's records, not the zoo's). Textures are
+not substituted. Re-running `inputs` on the isolated output lists no wrong word in the isolated draws but those two.
+Only the traced (second) frame is isolated, so the zoo's two-frame check reports the frames differ: expected there.
 """
 import argparse, collections, csv, json, os, re, struct, subprocess, sys
 import numpy as np
@@ -450,6 +457,8 @@ def cmd_inputs(a):
         if not (np.isfinite(gf) and np.isfinite(zf)) or (abs(gf) < 1.2e-38) != (abs(zf) < 1.2e-38): return False
         if abs(gf) < 1.2e-38: return False   # (denormal bit patterns: integers, compared exactly)
         return abs(gf - zf) <= max(abs(gf), abs(zf)) * 2 ** -16
+    isolate = collections.defaultdict(list)   # (zoo seq -> [(stage, bank, offset, the game's 4 bytes)], label)
+    labels = {}
     for z, k, label in pairs:
         g = gd[k]
         blocks = gb.get(k, {})
@@ -475,6 +484,9 @@ def cmd_inputs(a):
                         if zv is not None and close(gv, zv):
                             noise += 1
                             continue
+                        if zv is not None and not (bank == 4 and o in (0x84, 0x88)):
+                            isolate[z['seq']].append((st, bank, o, gv))
+                            labels[z['seq']] = z['what']
                         w = words[(st, bank, o, z['codes'][1] if st == 1 else z['codes'][0])]
                         w['draws'] += 1
                         w['models'][label] += 1
@@ -489,6 +501,13 @@ def cmd_inputs(a):
                 t = texd[(loc, gt, zt)]
                 t['draws'] += 1
                 t['models'][label] += 1
+    if a.isolate:
+        with open(a.isolate, 'w') as f:
+            f.write('# verify.py inputs --isolate: seq, stage, bank, offset, the game\'s word (hex bytes), the draw\'s label\n')
+            for seq in sorted(isolate):
+                for st, bank, o, gv in sorted(set(isolate[seq])):
+                    f.write('%d\t%d\t%d\t%#x\t%s\t%s\n' % (seq, st, bank, o, gv.hex(), labels[seq] or '-'))
+        print('isolate: %d words in %d draws written to %s' % (sum(len(set(v)) for v in isolate.values()), len(isolate), a.isolate))
     for m, n in missing.most_common(6): print('   (%s: %d)' % (m, n))
     print('   (%d word reads differ within float noise, 2^-16 relative: not listed)' % noise)
 
@@ -536,6 +555,7 @@ def main():
     i.add_argument('--draws', action='store_true', help='the pass alignment and every unmatched model, not the first 8')
     i.add_argument('--words', action='store_true', help='each word on its own line, not runs')
     i.add_argument('--pass', dest='zpass', type=int, help='only the draws of this zoo pass (its number in --draws)')
+    i.add_argument('--isolate', help="write the game's value of each wrong word for the zoo's --isolate (isolation mode)")
     a = ap.parse_args()
     cmd_targets(a) if a.cmd == 'targets' else cmd_inputs(a)
 
