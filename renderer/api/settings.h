@@ -220,6 +220,7 @@ extern "C" {
     S(DBG_MEMWATCH, "debug.memwatch", DEV, "", "guest addresses whose writes are reported")                                   \
     S(DBG_MEMFIND, "debug.memfind", DEV, "", "<values>[@<present>]: where in guest memory those values are")                  \
     S(DBG_GUESTLOG, "debug.guestlog", DEV, "", "<expr>[:<bytes>],...: guest memory logged at debug.dump's present ([a] reads a pointer)") \
+    S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \
     B(DBG_ENVLOG, "debug.envlog", DEV, 0, "OoT: the environment's parameters")                                                \
     S(DBG_NODATA, "debug.nodata", DEV, "", "OoT: loads with no data (a value: that name)")                                    \
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \

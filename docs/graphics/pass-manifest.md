@@ -195,6 +195,12 @@ Limits:
 `[<expr>]` (the qword at it), followed by `+hex` / `-hex` terms. A static-image address is given in `labels.txt`'s
 layout. For example, `[84c9e740]+2e0:16` logs 16 bytes at 0x2e0 into the object `g_84c9e740` points to.
 
+`debug.watch=<expr>[:<bytes>],...` takes the same expressions (default 4 bytes) and logs every write that changes
+them, from the present the root exists, as `watch: <expr> = <address>: <old> -> <new> by exe+<host pc> (guest lr <lr>
+< <f1> < <f2>) on <thread> at present <n>`. `tools/re/samap.py --game oot <offset>` names the host pc's function;
+the guest lr and the two frames name the callers. A change logged "by a writer not seen" was made by another thread
+while the page was open (runtime/texwatch.c has the details).
+
 ## Open questions
 
 - Short bindings: the draw log prints each uniform buffer's address but not its bound size, so "bound smaller than

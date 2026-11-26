@@ -585,6 +585,10 @@ static LONG CALLBACK on_vectored(EXCEPTION_POINTERS *x) {
         if (h->fn[i](&f) == OS_FAULT_RESUME) return EXCEPTION_CONTINUE_EXECUTION;
     return EXCEPTION_CONTINUE_SEARCH;
 }
+bool os_fault_step(void (*done)(void *arg), void *arg) {   /* (not here: debug.watch's writers by page faults only) */
+    (void)done, (void)arg;
+    return false;
+}
 static LPTOP_LEVEL_EXCEPTION_FILTER previous_filter;
 static LONG WINAPI on_unhandled(EXCEPTION_POINTERS *x) {
     os_fault f;

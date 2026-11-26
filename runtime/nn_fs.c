@@ -322,6 +322,8 @@ static uint64_t read_at(Ctx *c, uint64_t id, int64_t off, uint64_t buf, uint64_t
     const int64_t got = os_file_read_at(fh->f, GP(buf), (size_t)size, (uint64_t)off);
     if (got > 0) done = (uint64_t)got;
     nvn_pool_file_read(buf, size, 1);
+    void texwatch_kernel_write_done(void);
+    texwatch_kernel_write_done();
     if (away) hos_block_end();
     {   /* fs.watch=<lo hex>:<hi hex> (debugging): reads into that guest range, with the file */
         static int on = -1;

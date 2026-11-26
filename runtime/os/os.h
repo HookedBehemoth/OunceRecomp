@@ -149,6 +149,10 @@ enum { OS_FAULT_PASS = 0, OS_FAULT_RESUME = 1 };   /* a handler's answer: not mi
 typedef int (*os_fault_fn)(const os_fault *f);
 void os_fault_add(os_fault_fn fn, bool first);   /* asked in order, first ones first */
 void os_fault_set_last(os_fault_fn fn);          /* asked when no handler resumed (a crash report) */
+/* From a handler that resumes an access fault: the faulting instruction runs once more as a single step, then done(arg)
+   is called on that thread (in the signal / exception context: async-signal-safe work only). false: no single step
+   here (only Linux on x86-64) */
+bool os_fault_step(void (*done)(void *arg), void *arg);
 #if defined(__linux__)
 /* (os_guest_linux.c's mprotect dirty-page watch only) fault: asked before every os_fault_add handler; kernel_write:
    called with a caller's buffer before the kernel writes into it (os_file_read_at; again after an EFAULT), since a

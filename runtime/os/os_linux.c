@@ -566,7 +566,39 @@ static os_fault_fn volatile watch_handler;   /* (os_fault_set_watch: before the 
 static void (*volatile kernel_write_hook)(void *p, size_t n);
 static struct sigaction previous[32];
 static os_mutex handlers_lock = OS_MUTEX_INIT;
+/* (os_fault_step: the thread's request from a handler, then the step in flight; SIGTRAP is taken once a step is asked) */
+static __thread void (*step_done)(void *);
+static __thread void *step_arg;
+static __thread int step_want, step_on;
+static void on_signal(int sig, siginfo_t *si, void *uctx);
+bool os_fault_step(void (*done)(void *arg), void *arg) {
+#if defined(__x86_64__)
+    static volatile int trap_installed;
+    if (!__atomic_exchange_n(&trap_installed, 1, __ATOMIC_ACQ_REL)) {   /* (sigaction: async-signal-safe) */
+        struct sigaction sa;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_sigaction = on_signal;
+        sa.sa_flags = SA_SIGINFO | SA_NODEFER | SA_ONSTACK;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGTRAP, &sa, &previous[SIGTRAP]);
+    }
+    step_done = done, step_arg = arg, step_want = 1;
+    return true;
+#else
+    (void)done, (void)arg;
+    return false;
+#endif
+}
 static void on_signal_body(int sig, siginfo_t *si, void *uctx) {
+#if defined(__x86_64__)
+    if (sig == SIGTRAP && step_on) {   /* (the step done: the trap flag off, the handler told) */
+        step_on = 0;
+        ((ucontext_t *)uctx)->uc_mcontext.gregs[REG_EFL] &= ~0x100LL;
+        step_done(step_arg);
+        return;
+    }
+    if (step_want) step_want = 0;   /* (a request no resume followed) */
+#endif
     os_fault f;
     memset(&f, 0, sizeof f);
     f.kind = sig == SIGSEGV || sig == SIGBUS ? OS_FAULT_ACCESS : sig == SIGILL ? OS_FAULT_ILLEGAL
@@ -584,7 +616,12 @@ static void on_signal_body(int sig, siginfo_t *si, void *uctx) {
     if (watch && watch(&f) == OS_FAULT_RESUME) return;
     const handler_list *h = __atomic_load_n(&handlers, __ATOMIC_ACQUIRE);
     for (int i = 0; h && i < h->n; i++)
-        if (h->fn[i](&f) == OS_FAULT_RESUME) return;
+        if (h->fn[i](&f) == OS_FAULT_RESUME) {
+#if defined(__x86_64__)
+            if (step_want) step_want = 0, step_on = 1, ((ucontext_t *)uctx)->uc_mcontext.gregs[REG_EFL] |= 0x100;
+#endif
+            return;
+        }
     const os_fault_fn last = __atomic_load_n(&last_handler, __ATOMIC_ACQUIRE);
     if (last && last(&f) == OS_FAULT_RESUME) return;
     /* not ours: whoever had the signal before, else the default (the fault comes again and ends the process) */
