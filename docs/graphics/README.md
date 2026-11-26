@@ -20,6 +20,7 @@ This directory describes how OoT runs directly on platform-agnostic Vulkan (AMD,
 - [hr in the game process](hr-in-process.md)
 - [Zoo inputs: every hard-coded value and its game source](zoo-inputs.md)
 - [Open RE work by topic](open-work.md)
+- [Open run requests, grouped into game runs](run-requests.md)
 - [AoT and patch capabilities](aot.md)
 - [Migration and validation](migration.md)
 - [Implementation progress](progress.md)

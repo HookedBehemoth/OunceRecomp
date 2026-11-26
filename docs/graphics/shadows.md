@@ -665,7 +665,7 @@ Run request (`verify_hf_batch15` place). For each entry of `[M+0xab0]`, log:
 - M+0xc08, M+0xc34 and M+0xc0d;
 - for each turf drawer: drawer+0xc and the UboCtx copy 1 contents during step 55.
 
-This confirms which entry is the foliage light, b5 against b3, and the bit-2 gate.
+This confirms which entry is the foliage light, b5 against b3, and the bit-2 gate. Tracked as A20, D3 in [run-requests](run-requests.md).
 
 ### Recipe: the screen-space shadow (C unless marked)
 
@@ -1110,7 +1110,7 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
    test) and 0x80861464 (`draw_visible_list_loop`), log b`[D+0x38]`, b`[D+0x39]`, b`[D+0x63]`, b`[D+0x64]`,
    w`[D+0x5c]`, `[D+0x18]` and the model name of `[X+8]` (D is x1 at entry; x22 in `draw_instance_loop`), and dump
    the 0x480 bytes of VR once per distinct (b`[D+0x39]`, b`[D+0x64]`). The hits with b`[D+0x39]` == 8 are the
-   cascade passes: they show which drawer runs there and give the record the instances are tested against.
+   cascade passes: they show which drawer runs there and give the record the instances are tested against. Tracked as A19 in [run-requests](run-requests.md).
 
 ### Recipe: instanced models, the instance set `[model+0x48]` (C unless marked)
 
@@ -1412,7 +1412,7 @@ difference there comes from elsewhere unless the run below shows one of the exce
 1. For the curb's SI: w`[SI+0x54]`, `[SI+0x78]` and its entry for b`[P+8]`, and the boxes `[entry+0x40]` for LOD 0.
 2. For each job call that draws it: K, w`[K+0x18]`, h`[P+0xc]`, b`[P+0xb]`, b`[P+8]`, b`[rec+8]`, the mask
    (w`[sp+0xa4]`), and the volume V (V+0..+0xe8).
-3. Compare V's planes with the job camera's view-projection, and the skipped submeshes' triangles against V.
+3. Compare V's planes with the job camera's view-projection, and the skipped submeshes' triangles against V. Tracked as A21 in [run-requests](run-requests.md).
 
 ### Recipe: the occluder build (C unless marked)
 

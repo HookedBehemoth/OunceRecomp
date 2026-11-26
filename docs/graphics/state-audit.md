@@ -204,7 +204,7 @@ What is known about that record (C). `model` is `[SI+8]`, the ModelUnit, and `[m
 
 No store to +0x10..+0x13 of a record was found: the scans covered scaled-index stores (×0x14, x + 4x) and nibble
 inserts at +0x10. The writer is probably a bulk copy or a computed address (I). **Run request:** watch byte +0x10 of
-`[[mu+0x38]+8]` for one of the four materials from model load to the first draw, and log the PC.
+`[[mu+0x38]+8]` for one of the four materials from model load to the first draw, and log the PC. Tracked as B4 in [run-requests](run-requests.md).
 
 **Run request:** for the four materials, log the class byte above, the mode b`[M'+0x159]`, and the context's F at
 `draw_state_polygon` / `render_job_record` for their lists.
@@ -290,7 +290,7 @@ R is `pass_scene_pipeline`'s x21, the scene. The draws read the slots through a 
 called. So a record gets the object a slot held at the last snapshot before its job, not at `draw_one`. I: the 27
 `gsys_user0` and 6 `gsys_user5` records with the neutral come from snapshots taken before 0x80291700 / 0x80662d2c in
 the frame, or in a frame where the gate was off. **Run request:** at each `system_texture_table_write` call, log w1,
-the caller, and the slot 24 and slot 29 objects. Then match the records' table index.
+the caller, and the slot 24 and slot 29 objects. Then match the records' table index. Tracked as A22 in [run-requests](run-requests.md).
 
 ## Bindings that hr leaves neutral
 

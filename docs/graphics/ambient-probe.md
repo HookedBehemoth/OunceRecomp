@@ -108,7 +108,7 @@ blended frames per face. So a steady difference in mip 0 means the raw faces dif
 exposure, or an older source entry (step 1). Steps 2 and 3 add no gain or exposure (C: the program is the plain
 copy, and the only blend factor is W). **Run request:** texdump the source entry (unit list +0x228, entry +0x3b) and
 #469 in the same frame, and log W, +0x39 and w`[unit+0x238]`. If the source equals #469, compare the raw faces' draws
-and their camera block (the exposure words) with hr's.
+and their camera block (the exposure words) with hr's. Tracked as A24 in [run-requests](run-requests.md).
 
 ## Open questions
 
