@@ -48,11 +48,109 @@ Still open:
    and the frustum test are not read. The zoo's CDLOD model predicts every non-seam tile the game drew in four
    captures, plus 19-30 tiles a frame the game does not draw (I: occlusion, the frame-start 256×144 pass with 58
    query draws, or a test not modelled). The zoo has no frustum test.
-5. **The LOD program (I).** LOD 0 (`c03eaa16b910a708`) goes to max-level tiles whose centre is within the leaf
-   level's morph start horizontally (about 28.95 m); observed LOD 0 at ≤ 27.5 m and LOD 1 at ≥ 29.5 m in all four
-   captures. The game's rule is not read.
+5. **The LOD program.** Read in the code; see "Recipe: the shader LOD class, the pass's tera view and the seam
+   programs" below.
 6. **The meshes.** `terrain_streams_create` sets up a stream of format 0x16 (RG32F) at stride 8 and one of format
    0x12 at stride 4; where the CPU writes the meshes is not found.
+
+## Recipe: the shader LOD class, the pass's tera view and the seam programs
+
+### How a pass reaches the terrain drawer (C)
+
+1. `draw_shape` 0x8008f8e0 binds the shape's material with `draw_material_bind` (0x8008f92c). The program entry is
+   slot ctx+0x62, or `binding+0x2c[ctx+0x39]` when ctx+0x62 is −1 (0x8008f938..0x8008f948). ctx+0x39 is the pass
+   byte.
+2. It takes the tera view index c = byte `[[[g_84eb0cf8]+0x68]+0x158 + 2·ctx+0x38]`, where ctx+0x38 is the render
+   view. When c is −1, nothing is drawn (0x8008f9c0..0x8008f9e4).
+3. It calls the deformable drawable's vfunc +0x30, `draw_deformable_model` 0x80435bc0, with a1 = c, but only when
+   tera view entry c (`[scene+0x1e30]` + 0xf8·c) has +0xc6 == 1 (0x8008fa18).
+
+`draw_deformable_model` binds no program of its own: it has no material-bind callee and does not write ctx+0x62. So
+every tile or seam it draws uses the program that `draw_shape` bound for the pass slot.
+
+### The shader LOD: the record's class (C)
+
+Each terrain shape's material name (`[[[shape+0x68]+8]+8]`, read from name+2) sets which records the shape draws:
+
+| Material name | Class mask | Address |
+|---|---|---|
+| `…NormalNear` | 1 | 0x80435e78 |
+| `…NormalMiddle` | 2 | 0x80436994 |
+| `…NormalFar` | 4 | 0x8043736c |
+| `…ZOnly` | 1; only when the pass byte is 2 | 0x804369d8 |
+| `…DegeneracyX`, `…DegeneracyY` | the seam lists (below) | 0x80437a20 |
+
+A leaf record is drawn when `(mask >> (rec+5 & 3)) & 1` (0x804380fc). So the record's class bits are the shader
+LOD: class 0 draws with the NormalNear material, class 1 with NormalMiddle, class 2 with NormalFar. That these
+materials carry `o_terrain_shader_lod` 0, 1, 2 is I (material data). The program index also depends on the pass:
+each material has one entry per pass slot, for example 48 (colour pass) and 51 (env cube) for lod 0 (I: from the
+captures).
+
+`tera_ground_node_test` 0x807fb000 writes the class when it records a node (0x807fbdc8..0x807fbffc). V is
+view+0xc, so V+0xc is view+0x18:
+
+1. When the node is not a leaf, or the selection flag is not 1, the class is 2 (0x807fbdf4). The flag (context
+   +0x40 → +0x18) is bit 9 of word +0 of `tera_ground_select`'s argument 1 (0x807f79d8..0x807f79f8).
+2. Otherwise, with d the node's near eye distance (the same d as the leaf and cull tests):
+   c = 0 when d ≤ view+0x18, c = 1 when d ≤ view+0x20, else c = 2 (0x807fbddc..0x807fbdec).
+3. c = max(c, view+0x39) (0x807fbfc4).
+4. When c ≠ 2 and the far distance is greater than view+0x1c (c = 0) or view+0x24 (c = 1), c = c + 1, once
+   (0x807fbfd0..0x807fbff8). The far distance is the farthest of the four corners at their own heights in the 3D
+   branch (0x807fbc50..0x807fbcec), or the far corner in x and z in the 2D branch (0x807fb414..0x807fb430).
+
+The thresholds are written by `tera_scene_view_setup` 0x80a39c40 for every view entry, and the LOD scale
+view+0x55c does not scale them. W = scene+0x20 × scene+0x24 (root size × world scale); g_83e6115c is 499.0
+(0x80a39cec..0x80a39d18, 0x80a39ddc, 0x80a39e14):
+
+| Field | W > 499 | W ≤ 499 |
+|---|---|---|
+| view+0x18 (near end, class 0) | 32 | 60 |
+| view+0x1c (far start, class 1) | 40 | 70 |
+| view+0x20 (near end, class 1) | 300 | 300 |
+| view+0x24 (far start, class 2) | 350 | 350 |
+
+The minimum class view+0x39 = clamp(data+7 − view+0x37, 0, 2), where view+0x37 is the view's maximum level
+(`tera_view_select` 0x80a3c460..0x80a3c488). view+0x37 = w24 − view+0x560 + 1 from the eye-height loop at
+0x80a3c444..0x80a3c45c; `tera_scene_view_setup` sets view+0x560 = 2 and view+0x564 / +0x568 = 2.5 / 25. The loop's
+terms are I (not fully read). The select context's levels are min = min(data+7, view+0x36) and max = min(data+7,
+view+0x37) + w14 (0x807f796c..0x807f79b8); the writer of view+0x36 is U.
+
+### The env cube's view and test
+
+- **Selection (C).** A pass draws the selection (records and classes) of the tera view its render view maps to
+  (step 2 above). `terrain_views_update` 0x8079d830 uses the same map, `[obj+0x158]`, per 0x830-byte render-view
+  record (0x8079dc44..0x8079dc6c). For that tera view it passes the LOD scale 1.0, or clamp(G+0x50 / F+0x1dc,
+  G+0x54, G+0x58) when F+0x268 bit 0 is set (F = record+0x18, F+0x1dc = tan(fovy / 2), G = `*g_84c9f1e8`;
+  0x8079dc78..0x8079dc9c). `tera_scene_view_update` stores it at entry+0x18 only when (entry+0x10 & the frame bit)
+  ≠ 0 (0x80a3ba94). The eye is entry+0x1c / +0x24, copied to +0x28 / +0x30 and passed to `tera_view_update`
+  (0x80a3bb3c..0x80a3bb5c). The range factor (f10 × 0.75, for the stage named "Ground", 0x80a39d90) and the level
+  limits are that view entry's.
+- **Which tera view the cube's render view maps to (U).** The map's writer is not found. If it is the main camera's
+  tera view, the cube draws the main selection re-culled per face; the five lod-0 tiles in face 1 fit that, since
+  the cube eye is near the player (I). Probe: at 0x8008f9e4 log ctx+0x38, ctx+0x39, ctx+0x63 and the byte c for the
+  cube face passes and the main pass; at 0x80436d10 log w3, x4 and x6.
+- **The test runs per pass (C).** `draw_deformable_model` keeps one record mask per key
+  `a1<<16 | ctx+0x38<<8 | ctx+0x63` plus the stamp F+0x46c (0x80436038, 0x80436120). On a miss it calls
+  `tera_view_mask_build` 0x8043d720 (0x80436d10) with these arguments:
+  - F, the camera record `[[ctx+0x18]+0x18] + 0x480·ctx+0x63 + 0x60`: its planes and box;
+  - the cascade flag, set when the pass byte is 8;
+  - O, entry[a1]+0xd0 when the pass byte is 0 or 3 (0x80435fe0), else 0;
+  - s0, `[G+0xf00]` when the pass byte is 7, else −1.0.
+
+  So each cube face is tested against its own camera record's planes. That every face has its own ctx+0x63 is I.
+
+### The seam programs (C)
+
+- The seam materials are `…DegeneracyX` (list stage+0xc0) and `…DegeneracyY` (list stage+0xb0), with no LOD in the
+  name (0x80437424..0x80437a20, 0x80436af0..0x80436b04).
+- Each seam shape draws every gated seam of its list with the one program `draw_shape` bound for the pass slot.
+  There is no per-seam program choice, so the program depends on the pass, not on the seam type or the neighbour's
+  class. The pairs in "The seams the zoo does not draw" (prepass / colour) are those per-pass entries; the env cube's
+  pass uses programs 4 (`hiatus_y`) and 5 (`hiatus_x`) (I: from the captures).
+- A seam is drawn when both bordering records (seam+8 and seam+0x10) are leaves (+5 bit 3) and visible (the even
+  mask bit) (0x8043ad2c..0x8043ad70). The drawer compares no level or class.
+- The class changes only data: the row stage+0x330 + 0x10·class of the bordering tile goes to `gsys_user1`
+  +0x40 / +0x48, and stage+0x364 then replaces +0x40 (0x8043b4d0..0x8043b4f0).
 
 ## STOPGAP(terrain-material): the material block c5
 
@@ -152,4 +250,5 @@ Open: the placement (seams were drawn between equal levels as well as unequal on
   by the Deku actors).
 - The link from `TerrainSceneName` to the load: `f_80a06fa0` formats `"%s/%s.tscb"` with `"TerrainArc"` (I).
 - tscb header +0x08 (1) and area +0x40 (1), +0x64 (4; I: the child count).
-- The terrain job's cull in the env cube faces (the game draws 55 tiles in a Kokiri face, 88 in a Deku face).
+- Which tera view the env cube's render view maps to (see "The env cube's view and test" above; the game draws 55
+  tiles in a Kokiri face, 88 in a Deku face).

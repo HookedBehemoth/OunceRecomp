@@ -1712,7 +1712,11 @@
 80a3c0d0 tera_lod_ratios                  # hr/terrain.cpp: 16 (start, end) pairs: end_k = 0.5^k, start_15 = 0, start_k = start_k+1 + m (end_k - start_k+1)
 80a3bfc0 tera_lod_ranges_scale            # hr/terrain.cpp: (f, r, ratios): r +8 + 8k = f r[0] x the ratio pairs
 80a3ba20 tera_scene_view_update           # docs/graphics/terrain.md STOPGAP(terrain-lod): per frame and view: entry +0x18 = the LOD scale arg, then tera_view_update
-80a3bbd0 tera_view_update                 # docs/graphics/terrain.md STOPGAP(terrain-lod): view +0x55c = the LOD scale (dirty bit 0x10), the stages' per-frame vfuncs +0x48 / +0x50, the selection update
+80a3c1e0 tera_view_select                 # hr/terrain.cpp: per tera view: max level view +0x37 from the eye height (0x80a3c46c), min shader class view +0x39 = clamp(data+7 - view+0x37, 0, 2) (0x80a3c488), the stages' vfunc +0x40 with {view+0xc, eye}
+8043d720 tera_view_mask_build             # hr/terrain.cpp: the per-(tera view, ctx+0x38, ctx+0x63) record mask: parent gate, AABB, the camera record's planes, cascades (pass 8), occluder O (pass 0 / 3)
+8079d830 terrain_views_update             # hr/terrain.cpp: per render view: tera view = map[+0x158][view], LOD scale clamp(G+0x50 / F+0x1dc, G+0x54, G+0x58), tera_scene_view_update, the main / cascade pre-cull
+83398530 tera_drawable_precull            # hr/terrain.cpp: the deformable drawable's vfunc +0x38: tera_view_mask_build for one (tera view, view, camera record); O only for record 0
+80a3bbd0 tera_view_update                 #docs/graphics/terrain.md STOPGAP(terrain-lod): view +0x55c = the LOD scale (dirty bit 0x10), the stages' per-frame vfuncs +0x48 / +0x50, the selection update
 807f75e0 tera_ground_select               # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): the Ground stage's vfunc +0x40: the breadth-first node walk and the gsys_user0 LOD rows at stage +0x230 (0x807faa24)
 807fb000 tera_ground_node_test            # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): one node: the eye distance (3D box with heights, else 2D), leaf when size < 16 / d > end_k / k > max, cull when d > view +0x10
 809f1e80 tera_normalmap_draw              # docs/graphics/terrain.md STOPGAP(terrain-normal-k): draws gen_normalmap; cTextureInfo (block 4) = {0, N, 1/(s N), 0}, N = input +0x40 width, s = the float arg
@@ -1902,3 +1906,24 @@
 800d4120 actor_link_unit_view_bit0        # docs/graphics/injection.md "Other writers of bit 0 of w[mu+8]": (_, A) bit 0 of the linked units' w[mu+8] = (A+0x98 & 0x800f83) == 0x800
 8050fdb0 material_set_ctor                # docs/graphics/state-audit.md RE-1: the 0x38-byte [mu+0x38] material set; +8 = 0x14-byte records per material (h+0x10 = 0xff00, b+0x12 = 0xff)
 80516f10 material_set_build               # docs/graphics/state-audit.md RE-1: allocates [mu+0x38] (material_set_ctor), then the per-material flag words (model_shape_flags_from_material)
+80c7b590 env_set_apply                    # docs/graphics/injection.md "The environment at the seam": (E = scene+0x1c8, set, reset, data set d): row [D+0x538]+0x278*set of D = [E+0x670]+0x6e0*d; 64 env objects [D+0x300+8k] take [R+0x60+8k] (virtuals +0x70/+0x80/+0x90/+0x78); D+0x588 = set
+80c7b0c0 env_set_find_by_name             # docs/graphics/injection.md "The environment at the seam": (E, &name, d): the env set row index by name, or -1
+80c7aa20 model_scene_create               # docs/graphics/injection.md "The environment at the seam": (scene mgr, args): makes the scene, loads Env/<args+0x78>.Nin_Ounce_NVN2.genvb into its env sets, applies the set named args+0xa8
+80e55a50 model_scenes_boot_create         # docs/graphics/injection.md "The environment at the seam": creates the Main scene (env file GameScene, set Master_Field) and the UI scene
+8338f5a0 model_scene_create_args_init     # docs/graphics/injection.md "The environment at the seam": (args, name -> +0x48, env file -> +0x78, ?, first env set -> +0xa8, index -> +0xc, ?)
+832db150 seq_apply_env_set_exec           # docs/graphics/injection.md "The environment at the seam": SeqExecuteApplyEnvSet: env_set_apply by EnvSetName (+0x30) on the ModelSceneType (+0x28) scene, reset 0
+83bcbdb0 seq_apply_env_set_ui_exec        # docs/graphics/injection.md "The environment at the seam": SeqExecuteApplyEnvSet's second class: env_set_apply on the UI scene by EnvSetName (+0x28)
+803ec480 wm_mgr_update                    # docs/graphics/injection.md "The environment at the seam": the WorldMgr's update: wm_world_param_select, the frame input, scene_env_wm_input_build, wm_env_scene_apply
+803ec2a0 wm_mgr_update_job                # docs/graphics/injection.md "The environment at the seam": the job (installed by f_80b24350) that calls wm_mgr_update([g_84c9e898], frame)
+803edb40 wm_world_param_select            # docs/graphics/injection.md "The environment at the seam": (wm, name): loads Work/WorldMgr/WorldParam/<name>.game__wm__WorldParam.gyml when the name changes; the wm env object [wm+0x578]
+803ed930 wm_env_scene_apply               # docs/graphics/injection.md "The environment at the seam": (wm env, frame input): on its first frame applies the env set the wm env names (virtual +0x178) to the Main scene; scene_env_wm_apply each frame
+8035cc70 env_file_reload_poll             # docs/graphics/injection.md "The environment at the seam": on a timer reloads a scene's env file and re-applies the active set (development reload, inferred)
+83b166e0 camera_layer_bind                # docs/graphics/injection.md "The main view's camera binding": (cam mgr, slot, binding, prio): layer [[g_84ea1cf0]+0x28][[B+8]] +0x78/+0x80 = the slot holder's camera / projection
+83b16b00 camera_layer_bind_request        # docs/graphics/injection.md "The main view's camera binding": (cam mgr, slot, &layer name, prio): queues (slot, prio) at mgr+0x1b0+8*binding
+83b16660 camera_layer_bind_flush_a        # docs/graphics/injection.md "The main view's camera binding": runs the pending camera_layer_bind requests when [[g_84eb1920]+0x1d3] bit 0 is clear
+83b16a80 camera_layer_bind_flush_b        # docs/graphics/injection.md "The main view's camera binding": the same when [[g_84eb1920]+0x1d3] bit 0 is set
+83b16e10 camera_layer_bound_slot          # docs/graphics/injection.md "The main view's camera binding": (cam mgr, &layer name): the camera slot bound to that layer's binding, or -1
+83b171e0 camera_slot_holder               # docs/graphics/injection.md "The main view's camera binding": (cam mgr, slot): the slot's holder [mgr+0x230+0x20*slot+0x18] (+8 camera, +0x10 projection)
+83b17390 layer_camera_get                 # docs/graphics/injection.md "The main view's camera binding": (cam mgr, layer index): the layer's camera by the engine's rule (+0x1f0+8, +0x78, or the default 0x84ea1c80)
+8019c540 camera_component_layer_update    # docs/graphics/injection.md "The main view's camera binding": a game camera component's update: requests its slot (+0x39c) for its layer name (+0x3a0)
+8357e250 gsys_env_set_param_fields_visit  # docs/graphics/injection.md "The environment at the seam": gsys::EnvSetParam's field visitor: Name, EnvSet, AreaEnv, Bloom, ..., ShadowPrePass, Light, Sky, Cloud, ...
