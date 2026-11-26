@@ -142,6 +142,12 @@
 81194420 layer_3d_create_named            # docs/graphics/injection.md "Presenting hr's picture": (name index, scene index): Main_3D_0 id 0, UI_3D_0 id 6 (table 0x83f31470)
 8027aa60 layer3d_frame_output             # docs/graphics/injection.md "Presenting hr's picture": layer_step_kind9's write of the view's output entry [L+0x1b70] +0x40: NDSR upscale, f_80a252c0 or a plain copy
 83b70320 layer_suspend_mask_collect       # docs/graphics/injection.md "Retiring the engine's frame": enabled layers with hash 0x62a726db into +0x110, request +0x118 bit 0 (SeqExecuteSuspend3DLayer and 6 more)
+80528d80 layer_suspend_apply              # docs/graphics/injection.md "Retiring the engine's frame": +0x118 bit 0 disables, bit 1 enables the layers of mask +0x110 (layer_enable_set); bit 2 -> layer+0x8e9 bit 3
+80e9f810 layer_suspend_by_id              # docs/graphics/injection.md "Retiring the engine's frame": disables the enabled layers of owners holding an id, sets mask +0x110 and request +0x118 bit 0
+811945c0 layer_enable_set                 # docs/graphics/injection.md "Retiring the engine's frame": h[layer+0x88] bit 0 under the renderer mutex +0x4c0
+806731c0 layer_display_update             # docs/graphics/injection.md "Retiring the engine's frame": rebuilds each display's layer array (+0x7e0) from layers with (h+0x88 & 3) == 3; calls their vfunc +0x38
+80072960 layer_jobs_build                 # docs/graphics/injection.md "Retiring the engine's frame": the layer phase's job arrays (graph +0x500, +0x4f0) from the renderer's +0x498
+80072f80 layer_jobs_collect               # docs/graphics/injection.md "Retiring the engine's frame": a display's kind 0 / 1 jobs from its layer array, keyed by the layer's +0x98
 83b6e300 frame_seconds_from_ratio         # runtime/nn_vi.c, nx2/step_readers.py: seconds = ratio / 60; fills the frame-time object (**0x84c9e890): +16 ratio, +24, +28 an integer cut of the step (INFERRED: a whole-frame count)
 83b6e7b0 frame_step_getter_a              # nx2/step_readers.py: returns a step of the frame-time object in s0
 83b6e9c0 frame_step_getter_b              # nx2/step_readers.py: returns a step of the frame-time object in s0 (compares it)
