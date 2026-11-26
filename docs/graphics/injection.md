@@ -2231,6 +2231,193 @@ Each one needs a producer once the frame stops. If its GPU writer stops, its rea
 | What +0x8e9 bit 3 (the suspend's bit 2 path) does | static: the readers of b`[layer+0x8e9]` |
 | Whether stage C setters run before or after the world pass | `debug.trace` at `group_calc_job` and at ModelUnit +0x70 / +0x80 with the thread id, six frames |
 
+## What hr must answer
+
+This section lists what game logic reads from the renderer once the engine's frame is off (stage 3 of B1). The
+readbacks are ours: hr does not reproduce the engine's blocks, formats or latencies, only the value game logic
+consumes. T marks a traced fact (C), I an inference, U an unknown. The engine-side detail of each row is in "The
+engine's GPU results and their CPU readers".
+
+### Priority for stage 3
+
+The rows are ordered by what breaks gameplay first when its answer is missing.
+
+| # | What | Breaks when missing | hr's cost under the recommended plan |
+|---|---|---|---|
+| 1 | Bone world matrices, bounds, shape items, visibility | held items, attachments, effects and physics targets at the origin or stale, from the first frame | none while bit 3 (`job_calc_runner`) keeps running on the engine's ModelUnits ("How to stop the work"). Owed only if hr replaces the ModelUnit |
+| 2 | The grass cut | cutting grass does nothing: the items and actors registered under it never get their event (T), and no drop follows (I) | a CPU test of each cut request against the registered items, then two calls |
+| 3 | The AI occlusion query | AI that asks "is the target visible" gets a stale answer forever (T for the stale read) | a visibility test of a cylinder against hr's depth, written into one byte |
+| 4 | The depth picks | each registered item gets a stale record every frame (T); who registers is U | hr's depth at a screen point, per item |
+| 5 | The foliage gather lists | no gameplay reader found; the count shifts the global random sequence (T) | none until a reader is found: leave the counts at 0 |
+| 6 | The save picture and captures | the save file's picture is stale or black (I) | none if the capture copies the frame buffer after hr's copy (U) |
+
+No reader found stalls when no answer arrives. The serializer's `nvnQueueFinish` waits for the queue, which keeps
+running for the UI (I). The risk is stale data: three readers re-read a GPU-written slot that nothing rewrites
+(rows 3, 4 and, for its count, 2).
+
+### 1. Model-side queries
+
+**Who asks.** These are direct and inlined callers of the ModelUnit slots. The inlined copies are found by the
+default-pointer table entry (`re xref`), T.
+
+| Query | Slot, default | Game-side readers (T for the sites, I for the system from callers and strings) |
+|---|---|---|
+| Bone world matrix | +0x78 `f_803a1360` (table 0x84ca30b0, 26 sites) | `actor_update_a` → `f_80187c20` and `f_801881a0` (rigid-body targets: "target_mtx"); `actor_update_b` and `player_movement` → `f_80162aa0`; `player_movement` → `f_807ae470` (7 sites), `f_807ad650`, `f_807ad930`; `f_8011cad0` (AS property values); `f_802e4f40` (face animation: "Face_Eye_Blink"); `elink_ptcl_asset_calc` (effects); `foliage_actor_contacts_update`; `f_8018cdf0`, `f_800fb340`, `f_80930dd0`, `f_839f9590`, `f_8003d320`, `f_80120a70`. Engine-internal: `job_calc_runner`, `model_group_frame_update` |
+| Bounds | +0x2f0 `f_80ba37a0` (no table entry) | virtual only: U |
+| Shape items | +0x1e8 `f_80517330` (h`[mu+0xf4]`), +0x1f0 `f_80517340` (`[[mu+0x158]` + 8·k]) | ModelComponent set-up (`f_83b36330` → `f_83b0fb50` → `f_83b12650`); `actor_model_state_update` → `f_831e65d0`; `model_instance_setup`; `f_8088a160`, `f_80889e50`, `f_831f96e0`, `f_80984a00`, `f_80c55150`. The rest are engine draw and cull code |
+| Bone visibility | +0x98 `f_835b5860`: bit k of `[mu+0xe0]` | `f_8071bae0` (one site, an AS node) and virtual callers |
+| Material visibility | +0xf0 `f_835b5a00`: a material's render-info word ≠ 0 | virtual only: U |
+
+**When.** The world pass runs in calc stage C (bit 3: `group_calc_job` from `job_calc_runner` and from
+`model_group_frame_update` ← `cull_population_worker`, T). The readers above run in actor and player updates in
+stage A. So stage A of frame N + 1 reads the matrices that stage C computed in frame N: **one frame old** (I from the
+frame order). `model_unit_calculator_calc` also calls game delegates inside the pass ("What game logic reads back
+from a ModelUnit"), and those need the matrices in the same pass.
+
+**What form** (T):
+- **World matrix:** 0x40 bytes a bone at `[[mu+0xf8]+0x20]`, columns, in world space less the cell offset
+  mu+0x2d0..+0x2d8. The slot adds the offset back when h`[mu+0x2fc]` bit 8 is set.
+- **Bounds:** a min / max box, float3 each. Initialised to ±FLT_MAX, then the union over the shape items of each
+  shape's resource bounds, transformed by its bone's world matrix (`[SK+0x20]` + 0x40·bone, 0x80ba38c8). With argument
+  bit 0 set, it skips shapes whose resource word +4 has bit 4 clear.
+- **Shape items:** resource data, fixed after set-up.
+- **Visibility:** bits that game code set itself (+0x90 for bones; the material word).
+
+**What the engine computes it from.** All of it is CPU: the animation drivers, the world pass and the resource. No
+row depends on a GPU result (T for the four getters and the bounds loop).
+
+**hr's cheapest correct answer.** Keep the engine's ModelUnits and bit 3; then there is nothing to answer. If hr
+replaces the ModelUnit, it owes all five, from its own skeleton evaluation:
+- The world matrices must be ready before stage A reads them.
+- The layout fields of "The ModelUnit layout the inlined copies freeze" must stay, or hr installs its own vtable so
+  that every inlined guard falls back to the slot.
+
+### 2. The grass cut (T unless marked)
+
+**Who asks.** Pushers of the 0x3c-byte request ring b+0x20 (capacity +0x20, cells +0x28, read position +0x30;
+b = `[mgr+0x338]`). Their code is U; the names point to the actors that swing at grass (I):
+- "PlayerCutGrass" (`f_804caa80`);
+- the AI behaviour "ExecuteBehaviorCutGrass" (vtable 0x849a1680);
+- the movement-action parameter "IsCutGrass" (`f_807a1be0`, `f_80fc6470`, `f_828c2cd0`).
+
+**When.** `cull_object_b_frame` runs from `cull_frame_begin`, on the graphics side. It pops one request a frame. The
+answer to a request comes back in the same ring copy when it is current again: **two frames later** with b+0x64 = 2
+(a ring with a fixed delay). The receivers are event-driven: nothing waits for a reply, so a same-frame answer is
+acceptable (I).
+
+**What form.** A hit is a registered item of list b+0x3f8 or b+0x490:
+- position +0x10..+0x18, exactly equal;
+- halfword id +0x40;
+- state +0xc;
+- owner +0x60, whose `[+0x18]` is an actor.
+
+**What the engine computes it from.** A GPU test of the cut shape (corner, direction, length, kind) against the
+placed grass. It returns up to 0x80 records a frame.
+
+**hr's cheapest correct answer.** Pop the request yourself, at the same site, and test the cut shape on the CPU
+against the two registered lists. For each item hit whose +0xc bit 0 is clear:
+1. Call `grass_cut_task_notify` 0x82c23d00. This sets the bit and sends event 10, or deletes the actor.
+2. Queue the record (position +0, id word +0xc, flags +0x10) on the listener `[b+0x18]` with `f_82c21c30`. Its
+   readers are `f_82f142c0` ("DropParam": the drop, I) and `f_80c64d60` (from `foliage_ctx_scene_setup`).
+
+The grass hit by a cut but not registered is hr's own: its visual cut is render state.
+
+**If missing.** The CPU reads the count n only when it is non-zero and writes 0 back. With the GPU stopped, n stays
+0, so nothing fires and nothing repeats. No item is ever cut.
+
+### 3. The AI occlusion query (T unless marked)
+
+**Who asks.** The AI query "QueryGenericIsVisibleByOcclusionQuery" (`f_82a27400`; vtable 0x84aaace0). Its ports
+(`f_80e75580`):
+
+| Port | Offset | Direction |
+|---|---|---|
+| Center (float3) | +0x30 | in |
+| Radius | +0x38 | in |
+| Height | +0x40 | in |
+| IsVisible (bool) | +0x48 | out |
+
+Which actors' AI use it is data (the AI files), U.
+
+**When.** `occl_query_job` runs per evaluation in the AI's job, stage A (I). It reads the result posted two frames
+earlier (one in the short mode): a three-slot ring with a fixed delay. AI logic of this kind tolerates the lag (I).
+
+**What form.** IsVisible = (the query's sample count ≠ 0). Without a result the node keeps its last value, false
+after construction.
+
+**What the engine computes it from.** An occlusion-query draw of a shape built from Center, Radius and Height
+(written into the component +0x80..+0x90) against the scene's depth.
+
+**hr's cheapest correct answer.** Test the cylinder (Center, Radius, Height) against hr's depth of the current or
+the previous frame: one sample count or a CPU test against hr's occlusion data. Write the answer where
+`occl_query_result_read` 0x80825460 reads it, as Q+0x20 bit 0 (arrived) and bit 1 (visible), or replace that read.
+
+**If missing.** The read keeps advancing its slots and reads the pool's last contents, so the answer freezes.
+
+A related node, "InScreen" (ports CheckRadius, Position; `f_80c72b30`, `f_80f5aa10`), is a camera test (I: no GPU
+path seen). It needs nothing from hr unless it reads the engine's view, which is not traced.
+
+### 4. The depth picks (T unless marked)
+
+**Who asks.** Items registered through the command ring at +0x150 of the pick object (`f_80701fa0` drains it,
+from `f_80701dc0` ← `f_836eadb0`). The pushers and the items' classes are U.
+
+**When.** `gpu_result_block_b_read_all` 0x80706610 runs from `f_80706470`, which has no direct caller (U when).
+It reads the copy that is not current: **one or two frames old**, a two-copy ring.
+
+**What form.** By the item's flag byte +8:
+- bit 1: vfunc +0x18(qword);
+- bit 0: vfunc +0x48(record);
+- bit 2: vfunc +0x28 with the linear depth, then vfunc +0x38 with the world position at the screen point (item+0xc,
+  item+0x10, 0..1).
+
+An item without +0x2c bit 0 is unlinked after one read.
+
+**hr's cheapest correct answer.** Call the same vfuncs with hr's linear depth and world position at the point. The
+previous frame's depth is enough (I).
+
+**If missing.** Stale records are delivered every frame: an old depth, or the near plane for zeroed memory. A
+one-shot item still gets its single, wrong answer.
+
+### 5. The foliage gather lists (T unless marked)
+
+**Who asks.** The listener `[b+0x18]` (flag +0x1b8, reader U) and `f_8324af20` (← `f_8324a1b0`, which uses the
+string "Main"). The latter reads entry names and distances, so it is a debug listing (I).
+
+**When.** It uses the same two-copy ring as the grass cut: **two frames**.
+
+**Form and source.** Up to 128 records a list, sampled from the GPU gather of nearby grass, leaves and undergrowth.
+The sampling draws from the global random generator.
+
+**hr's cheapest correct answer.** Nothing: with no records there are no entries and no random draws. Matching the
+game's random sequence matters only for comparing runs with the game, not for gameplay (I). Re-check once the
+listener's reader is known.
+
+### 6. The save picture and captures
+
+**Who asks.** `ui_serialize_capture` 0x80bd1820 (vtable slot 0x84bfdce0) when the game saves, through
+`texdata_serialize_jpg` → `texdata_copy_to_buffer` (T). It is one-shot and synchronous (copy, `nvnQueueFinish`,
+invalidate).
+
+**What form.** The pane texture's texels, encoded as JPG (T).
+
+**Source.** The texture that fills the capture pane is U (I: a copy of the frame buffer).
+
+**hr's cheapest correct answer.** None, if that copy reads the frame buffer after hr's copy at step 9. Otherwise
+hand the pane hr's picture.
+
+### Run requests
+
+| Unknown | Run |
+|---|---|
+| The grass-cut pushers | `debug.watch` on the cells `[b+0x28]` of b = `[[mgr]+0x338]`, with the guest lr chain, while Link swings at grass |
+| Which AI uses the occlusion query, and how often | `debug.trace` at 0x808251a0: x0, `[[x0+0x30]&~3]`:12, the guest lr chain, once per distinct x0; a grep of the AI data for "QueryGenericIsVisibleByOcclusionQuery" |
+| The depth pick items and when the read runs | the "Row 10" site at 0x807068e0, plus the thread id and the frame phase |
+| The gather listener's reader | the "Rows 4 and 5" run (`debug.watch` on listener+0x1b8) |
+| The capture pane's texture source | `debug.trace` at 0x80bd22b0 (x1 and its texture's address) when saving; then a watch on that texture's first writer |
+| Callers of the bounds slot and the material visibility slot | `debug.trace` at 0x80ba37a0 and 0x835b5a00, six frames, with the guest lr chain |
+| That the bone readers run in stage A of the next frame | `debug.trace` at 0x803a1360 and at `group_calc_job` with the thread id and frame counter |
+
 ## Unknowns and the runs that settle them
 
 | Unknown | Run or static work |
