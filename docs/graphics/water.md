@@ -133,13 +133,90 @@ and the HeightMap array 2096 (1800×1380×8) and writes 870 / 0x12f0b0000. The t
 the final reads the height 0x12f050000 and writes id872 (0x12f0d0000). Formats: velocity NVN 0x11 (RG16F), height 0x5
 (R16F), 872 0x29 (RGBA16F).
 
+### The cUBO: `water_surface_sim_update` 0x8048d9a0 (C)
+
+`scene_env_procedural_update` calls it at +0xd8 with the sim `[scene+0xc58]`. It runs only when the sim's `+0xc` is 1
+and the "Main" camera exists. Per frame, for the view's record (`[+0x28]` + view·0x8b8):
+
+1. **+8 bit 6:** set when bit 5 is clear; otherwise set when bit 9 of (`[g_84c9e878]+0x120` | `[g_84c9e870]+0x2fc`) is
+   set or `[g_84c9e740]+0x2b0` ≤ 16, else cleared (0x8048d9e8..0x8048da34).
+2. **Water y** (word 0x74): `[g_84c9e870]+0x468`, or `+0x3ac` when that word is NaN 0x7fc00000; record `+0x8b4` = 1 in
+   the first case.
+3. **Grid centre:** d = normalise(look − eye) of the Main camera (`[cam+8]` +0x38 eye, +0x44 look), 0 when |d| ≤
+   `g_83e604ac`; centre = (eye.x + 8 d.x, eye.z + 8 d.z) (0x8048da94..0x8048db04), stored at record `+0x8a8` / `+0x8b0`.
+   The origin is floor(centre) − 8 per axis: the old one stays at `+0x8a0` / `+0x8a4` for the delta, the new one is
+   stored there and at `+0x898` (floor) (0x8048dbd0 / 0x8048dbd4).
+4. **Step:** f = SimulationSpeed / SubStep when |`[a1]+0x1b30`| > `g_83e61234`, else 0 (paused).
+5. Fill the block below on the stack (sp+8) and memcpy its 0x80 bytes into the record's cUBO buffer at `+0x828` +
+   the member offset (0x8048e13c..0x8048e154).
+6. sim `+0x1e0` += f; `+0x1c0` / `+0x1c4` = origin / 16; `+0x1c8` = (1/16, 1/16) (0x8048e1b4..0x8048e1e4).
+7. **+8 bit 3** when f ≠ 0, else bit 4 (0x8048e1dc / 0x8048e258). So the gate runs the sim every unpaused frame, and
+   `water_surface_vfx_draw` skips while paused.
+8. **+8 bit 2** = (`f_8048e9a0(env)` word == 0xf), env `+0x2c4` with its parent walk (0x8048e0d4..0x8048e0f0): this
+   picks variation 3 over 2 in the substeps.
+
+P is `[[sim+0x1e8]+0x150]`, a `game::gfx::WaterSurfaceSimulationParam`. Each field falls back to the `$parent` when
+its flag byte is clear. The names are from `water_sim_param_fields_visit` 0x831da060 and the defaults from
+`water_sim_param_ctor` 0x80fffd10. The only file of the type is
+`System/GameGraphics/WaterSurfaceSimulationParam/Default.game__gfx__WaterSurfaceSimulationParam.bgyml`; it sets only
+NormalHeight 100 and the Weapon fields.
+
+| P | Name | Default | Default.bgyml |
+|---|---|---|---|
+| +0x38 | HeightDamping | 0.992 | |
+| +0x3c | HeightDiff | 0.02 | |
+| +0x40 | NormalHeight (via `f_8048e940`) | 40 | 100 |
+| +0x44 | NormalOffset (int) | 1 | |
+| +0x48 | SimulationSpeed | 9 | |
+| +0x4c | SubStep (int) | 6 | |
+| +0x50 | VelocityDamping | 0.999 | |
+| +0x54 | VelocityDiff | 0.04 | |
+| +0x58 | WaterDepth | 0.045 | |
+| +0x5c / +0x60 / +0x64 / +0x68 | WeaponFrame (int) / WeaponIntensity / WeaponRadius / WeaponRadiusMin | 1 / 0.1 / 1 / 0.5 | 1 / 0.2 / 1 / 0.5 |
+
+The cUBO (0x80 bytes):
+
+| Offset | Value | HF capture |
+|---|---|---|
+| 0x00 / 0x04 | (new − old origin) × 16, x / z | 0 / 0 |
+| 0x08 / 0x0c | origin × 16, x / z | −144 / 448 |
+| 0x10 | f × (VelocityDamping − 1) + 1 | 0.9985 |
+| 0x14 | f × (HeightDamping − 1) + 1 | 0.988 |
+| 0x18 | f | 1.5 |
+| 0x1c | NormalOffset (int) | 1 |
+| 0x20 | sim `+0x1e0` (the sum of f) | 1626 |
+| 0x24 | VelocityDiff | 0.04 |
+| 0x28 | HeightDiff | 0.02 |
+| 0x2c | 1.0 | 1 |
+| 0x30 | NormalHeight × 8 | 800 |
+| 0x34 | 0 | 0 |
+| 0x38 | WaterDepth | 0.045 |
+| 0x3c | s, the scene scale below | 10 |
+| 0x40..0x4c | 0 | 0 |
+| 0x50..0x6c | `scene_env_height_map_params(water y, …)`: cHeightMapParam0 / 1, as in foliage | −500, −40, 100, 0.5 / 1/900, 1/690, 100, 0 |
+| 0x70 / 0x74 / 0x78 | centre.x / water y / centre.z | −0.045 / 150.61 / 36.33 |
+| 0x7c | not written (stack) | 0 |
+
+s (0x8048dc00..0x8048ddd0):
+- 4.0 when the env has no resource; otherwise by the env name `f_8048d940`: HyruleField_Adult or HyruleField_Child →
+  1, KakarikoVillage or Dungeon → 2, else (float) `f_8048f450(res+0x40)` (4.0 when `f_8048f3f0`'s string is empty);
+- then 10 when `[g_84c9e090]` is set and its `+0x68` is nonzero.
+
+All 32 words equal the HF blockdump (u0 0x12c181e00 at the `27e4` dispatch); the HF capture takes the 10.
+
+**Substeps (C):** n = SubStep × (int) frame-time record +0 = 6 × 1 at the 60 Hz fixed step (record +0 = 1, as in
+[fluid.md](fluid.md) "Time and step rate").
+
+**Ripple UBOs (D):** in HF, u1 / u2 (cConstantVelocityUBO / cRippleUBO, 0x1040 bytes each) are all zero at the `27e4`
+dispatch, so a scene with no disturbers binds zeros. Their writer is still U.
+
 ### Steps for the zoo
 
 1. Make the per-view textures and the cUBO / ripple UBOs as above.
 2. Run the gate each frame; the disturbance is the vfx "countup" group's draw into the current velocity texture.
 3. Run the reset, the n substeps and the final pass; bind the output as `gsys_gbuffer_shadow` while the timer runs.
 
-It still needs the cUBO and ripple UBO contents and n (see "Open questions").
+With no disturbers the ripple UBOs are zero; their writer is open (see "Open questions").
 
 ## Slots the surface reads that the zoo does not bind
 
@@ -158,7 +235,7 @@ them projectively (u/w, v/w). See [shadows.md](shadows.md). The zoo binds White.
 - The model path's parameter tables (keys 0x97ec0313, 0x3f97d6c6, …).
 - The agl depth format 0x5c of the pass's depth target (the zoo uses D32F, I).
 - Kokiri's primitive volumes (a cube from `g_84ca9c38` / `g_84ca9c30`): not built.
-- The sim: the writers of the cUBO (`+0x810`) and the ripple UBOs (none in `pass_mip_chain_compute`; the writer of the
-  ripple lists `+0xe8` / `+0x1b0` is not found); `[res+0x4c]` and the per-core scale (I: 6 × 1 in HF); the setter of
-  the gate's `+8` bit 3 and of bits 6 / 7.
+- The sim: the writer of the ripple lists `+0xe8` / `+0x1b0` (zero in HF); the setter of the gate's `+8` bit 7 (no
+  `orr #0x80` store on the sim's `+8` found); the meaning of `[a1]+0x1b30` (written by `dynres_a` 0x8034def0), `[g_84c9e090]+0x68`
+  and `f_8048f450`.
 - Fog view `+0x8a8`'s base (I: `+0x1b0`, by the allocation order; the zoo binds set A's MulA).

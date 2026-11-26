@@ -58,8 +58,5 @@ These need a new capture; none blocks RE.
   - SceneContext +0x18c in a scene with cascades, and +0x1c8 after a camera cut.
   - F1-F3 in [fog.md](fog.md).
 - **The water simulation.**
-  - A blockdump of u0 (0x80 B) and u1 / u2 (0x1040 B each) at the `27e4` / `4859` / `2872` dispatches in
-    sample_hyrulefield_child (log line 423: u0 0x12c181e00, u1 0x12f151100, u2 0x12f161100): the cUBO and ripple
-    values.
-  - `[g_84c9e890]+0x20`, to tell n = 6 × 1 from 3 × 2.
+  - A capture with an actor in the water: the ripple UBOs (u1 / u2) nonzero, for their writer.
   - id872 over two frames.
