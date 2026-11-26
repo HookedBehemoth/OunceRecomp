@@ -74,7 +74,7 @@ changes that order: it starts the 3D layer during the job phase. Remove it befor
 
    | Step | Function | Records |
    |---|---|---|
-   | 0 | `layer_step_kind0` 0x8006fe10 | |
+   | 0 | `layer_step_kind0` 0x8006fe10 | the view's target set-up (`f_8006ff50`) |
    | 1 | `layer_step_kind1` 0x806dc280 | nothing itself: `ubo_view_camera_write`, a readback (`f_806dc370`); its listeners (`[L+0x178]` vfunc +0x48) and hook +0x88 are not read |
    | 2 | `layer_decals_static_shadow` 0x8006f9c0 | the worker list: GPU cull, foliage compute, sky LUT, env cube |
    | 4 | `pass_opaque_xlu` 0x80a47660 | the main 3D list (`pass_scene_pipeline` 0x80660320) |
@@ -549,6 +549,29 @@ copy per P. The camera block's previous-frame member (m4) is the other copy's m0
 To avoid the slow BAR read of the camera block, read the writer's CPU-side source instead when you only need the
 matrices: the view record's fields at `[P+0x18]` + 0x480·view + 0x00.. ([blocks-camera](blocks-camera.md) "Where
 the camera block lives").
+
+## Store audit of the step functions (partial)
+
+The CPU state each step function writes outside command memory. The observer must leave all of it to the game; the
+cut must reproduce it. Audited from the code: steps 0, 1 and 9, one level deep. Steps 2, 4, 5 and 7 are not audited
+beyond ["State the pass functions advance"](#state-the-pass-functions-advance).
+
+| Step | Store | Site | Mark |
+|---|---|---|---|
+| 0 | Runs only when h`[V+0x54dc]` bit 1 is set | 0x8006fe3c | C |
+| 0 | Sets up the view's target and viewport and frees a transient target: it records | `f_8006ff50` (0x8006fff8, 0x80070028, `dta_free` 0x80070090) | C |
+| 0 | `[V+0x520]`, `[V+0x528]` = the per-view render entry +0x3a00, +0x3e78, unless b`[[L+0x1b88]` + 0x278·view + 0x270] is 1 | 0x8006fecc, 0x8006fef0 | C |
+| 0 | Copies the view's camera fields (V+0x68.., 0x1c0 bytes and more) into `[L+0x32f0]`'s per-view record, writes and flushes its block (+0x290) | `f_800700a0` 0x800700e4..0x80070334 | C |
+| 0 | Raises hook +0x48 with stage 4; the listeners' stores are not read | 0x8006ff14 | U |
+| 1 | Runs only when h`[V+0x54dc]` bit 0 is set | 0x806dc2b4 | C |
+| 1 | The listeners `[L+0x178]` (count L+0x170), vfunc +0x48 | 0x806dc2d8 | U |
+| 1 | `[L+0x32f0]`'s per-view record (0xf8 bytes at `[+0x90]`): flips its block's copy, reads the GPU result, stores +0xb0..+0xf4, restores the copy, updates flag byte +0 | `f_806dc370` 0x806dc3c4..0x806dc504 | C |
+| 1 | The camera block's current copy; the view's previous-frame members | `ubo_view_camera_write` 0x806dc310 | C |
+| 1 | Raises hook +0x88 | 0x806dc328 | U |
+| 9 | Runs only when h`[V+0x54dc]` bit 0 is set; clears bit 3 after its three optional calls | 0x8027031c, 0x80270578 | C |
+| 9 | Raises hook +0x70 with stages 0, 1 and 2 | 0x80270338, 0x8027045c, 0x802704e0 | C; listeners U |
+| 9 | `system_texture_table_write`(V, 0x1a), then the key 0x20 job call | 0x80270660, 0x80270670 | C |
+| 9 | Ends the view's list and the depth grid object's frame | `f_80270700` (render entry +0x1c0), `f_802731c0` | C for the calls, U for their stores |
 
 ## Unknowns and the runs that settle them
 
