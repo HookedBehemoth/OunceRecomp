@@ -1834,10 +1834,10 @@ int main(int argc, char** argv) {
         if (es.empty()) std::printf("zoo: sky: no EnvSetName for the map\n");
         else if (!hr::load_sky_param(*assets.romfs, es, sp, why)) std::printf("zoo: sky: %s\n", why.c_str());
         else {
-            std::printf("zoo: sky: %s -> %s: version %d flg %d, static rayleigh (%g, %g, %g) mie %g, ground (%g, %g, %g, %g), radii %g/%g, "
+            std::printf("zoo: sky: %s -> %s: version %d flg %d, static rayleigh (%g, %g, %g) mie %g (WmGlobalParam %g), ground (%g, %g, %g, %g), radii %g/%g, "
                         "dynamic_modify_sun_color %d\n",
                         sp.envset.c_str(), sp.file.c_str(), sp.version, sp.flg, sp.static_rayleigh_scattering_coeff[0], sp.static_rayleigh_scattering_coeff[1],
-                        sp.static_rayleigh_scattering_coeff[2], sp.static_mie_scattering_coeff, sp.ground_color[0], sp.ground_color[1], sp.ground_color[2],
+                        sp.static_rayleigh_scattering_coeff[2], sp.static_mie_scattering_coeff, sp.wm_mie_scattering_coeff, sp.ground_color[0], sp.ground_color[1], sp.ground_color[2],
                         sp.ground_color[3], sp.radius_ground, sp.radius_atmosphere, (int)sp.dynamic_modify_sun_color);
             if (!hr::load_skybin(*assets.romfs, sp.name, luts, why)) std::printf("zoo: sky: skybin: %s\n", why.c_str());
             else {
@@ -1969,7 +1969,7 @@ int main(int argc, char** argv) {
             }
             hr::SkyFrame f;
             std::vector<std::string> miss;
-            hr::sky_frame(sky_param, scene_pal, std::exp2(-scene.ev_adapted), scene.sun_travel, f, miss);
+            hr::sky_frame(sky_param, scene_pal, std::exp2(-scene.ev_adapted), scene.sun_travel, desc.rendering_mode, f, miss);
             hr::sky_dims_block(f, scene.sky_in.dims);
             hr::sky_atmosphere_block(f, eye[1], nf[0], nf[1], scene.sky_in.atmosphere);
             hr::sky_view_block(f, proj, view, nf[0], nf[1], 1.0f, 0, scene.sky_in.view);
@@ -2005,7 +2005,7 @@ int main(int argc, char** argv) {
                 if (desc.sample) std::copy(desc.s.eye, desc.s.eye + 3, eye);
                 else hr::sage_capture_camera(view, proj, eye, nf);
                 std::vector<std::string> miss;
-                hr::sky_frame(sky_param, scene_pal, std::exp2(-scene.ev_adapted), scene.sun_travel, f, miss);
+                hr::sky_frame(sky_param, scene_pal, std::exp2(-scene.ev_adapted), scene.sun_travel, desc.rendering_mode, f, miss);
                 b74 = hr::sky_set_b74(f, eye[1]);
             }
             const bool clear_alpha = scene.fog.enabled, clear_scatter = scene.fog.enabled && !scene.fog.scatter_fog;
@@ -2049,7 +2049,7 @@ int main(int argc, char** argv) {
                 }
                 hr::SkyFrame f, fc;
                 std::vector<std::string> miss;
-                hr::sky_frame(sky_param, scene_pal, std::exp2(-scene.ev_adapted), scene.sun_travel, f, miss);
+                hr::sky_frame(sky_param, scene_pal, std::exp2(-scene.ev_adapted), scene.sun_travel, desc.rendering_mode, f, miss);
                 const float rec = std::exp2(-scene.ev);   // (scene+0xdb0: 2^-EV, scene+0xe20 bit 0x1000 clear as in the captures)
                 hr::sky_frame_cube(f, rec, fc);
                 hr::sky_atmosphere_block(fc, eye[1], nf[0], nf[1], C.sky_atmosphere);

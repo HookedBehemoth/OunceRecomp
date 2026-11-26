@@ -7,7 +7,7 @@ does not: the sources behind the sky's STOPGAP tags, the passes not done, and op
 
 Marks: C = read in the code or the bytes; I = inferred; U = unknown.
 
-## STOPGAP(sky-ground): `ground_color`
+## `ground_color` (implemented: `sky_frame`)
 
 The atmosphere block's +0x60 is `ground_color` rgb and 1 − sat(`ground_color`.a), read raw from sky +0xa48..+0xa54 by
 `sky_atmosphere_block_write` 0x8049a0c0 (C).

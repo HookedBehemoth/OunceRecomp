@@ -111,6 +111,19 @@ bool load_sky_param(const Romfs& romfs, const std::string& envset, SkyParam& out
     num("MieAmplifierRendering", out.mie_amplifier_rendering);
     vec("SunColor", kRgba, 4, out.sun_color);
     if (!missing.empty()) return why = path + ": no " + missing, false;
+    // (WmGlobalParam's Mie_scatteringCoeff (env_palette_value_get resolves index 0x41 in the game__wm__WmGlobalParam file,
+    // following the parent chain while the field's override bit +0x8d7 is clear))
+    out.wm_mie_scattering_coeff = 0.0018f;   // (STOPGAP(wm-global-defaults): the struct's default, untraced)
+    for (std::string rel = "GameParameter/WmGlobalParam/Default.game__wm__WmGlobalParam.bgyml"; !rel.empty();) {
+        BymlNode w;
+        if (!bgyml(romfs, rel, w, why)) return false;
+        if (const BymlNode* v = w.get("Mie_scatteringCoeff"); v && v->type >= 0xD0) {
+            out.wm_mie_scattering_coeff = (float)v->num;
+            break;
+        }
+        const BymlNode* parent = w.get("$parent");
+        rel = parent && parent->type == 0xA0 ? work_path(parent->str) : std::string();
+    }
     return true;
 }
 
@@ -245,14 +258,16 @@ bool load_skybin(const Romfs& romfs, const std::string& scene, SkyLuts& out, std
     return true;
 }
 
-void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const float travel[3], SkyFrame& f, std::vector<std::string>& missing) {
+void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const float travel[3], int rendering_mode, SkyFrame& f,
+               std::vector<std::string>& missing) {
     f = SkyFrame{};
     const auto num = [&](const char* k) { return (float)pal.number(k, 0, &missing); };
     const auto col = [&](const char* k, float out[4]) {
         if (!pal.color4(k, out, &missing)) out[0] = out[1] = out[2] = out[3] = 0;
     };
     std::copy(sp.static_rayleigh_scattering_coeff, sp.static_rayleigh_scattering_coeff + 3, f.rayleigh);
-    f.mie = sp.static_mie_scattering_coeff;
+    // (+0x638: sky_static_param_from_wm 0x83470d00 stores max(0, WmGlobalParam Mie_scatteringCoeff) over the file's value)
+    f.mie = std::max(0.0f, sp.wm_mie_scattering_coeff);
     // (scene_env_wm_apply: +0x678 = max(0, v3c), +0x698 = clamp(v3d, 0, 1), +0x6b8 = max(0, v3e); the debug overrides at
     // [x20+0x10d8] / [x20+0x10dc] are NaN outside the debug menu)
     f.p678 = std::max(0.0f, num("SkyRParam_rayleigh_amplifier"));
@@ -284,7 +299,9 @@ void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const 
     f.p960 = std::max(0.0f, num("AfParam_attenuationForGrd")), f.p980 = std::max(0.5f, num("AfParam_attenuationForSky")), f.p9a0 = 0.3f;
     col("FogColor", f.fog);
     f.sun_intensity = sp.render_sun_intensity, f.sun_size = sp.render_sun_size, f.sun_lerp = sp.render_sun_lerp;
-    std::copy(sp.ground_color, sp.ground_color + 4, f.ground);
+    // (+0xa48..+0xa54: scene_rendering_mode_apply 0x80ea2840 overwrites the file's ground_color with (0, 0, 0, 1.0 when the
+    // rendering mode is 1 or 6, else 0) (0x80ea29c4..0x80ea29cc); the file's value never reaches the draw)
+    f.ground[0] = f.ground[1] = f.ground[2] = 0, f.ground[3] = rendering_mode == 1 || rendering_mode == 6 ? 1.0f : 0.0f;
     f.rg = sp.radius_ground, f.rt = sp.radius_atmosphere;
     f.altitude = sp.altitude_offset, f.pad0 = sp.postfx_view_dir_y_offset, f.pad1 = sp.postfx_zenith_angle_scale;
     f.modify_sun_color = sp.dynamic_modify_sun_color;
@@ -343,12 +360,13 @@ void sky_fog_words(const SkyFrame* f, float b74, bool clear_alpha, bool clear_sc
 void sky_frame_cube(const SkyFrame& m, float exp2_ev_record, SkyFrame& f) {
     // (the SkyParam binding writes [c98] only (sky.md "The cube sky does not get the SkyParam file"): [ca0] keeps
     // sky_lut_set_construct's values for the file's fields, and B6-B10 copy only the derived ones below plus the arbitrary
-    // colours, +0xab0 / +0xad0 / +0xaf0 and +0x860, which m holds as [c98] has them. STOPGAP(cube-sky-file-fields): the
-    // other file fields are still [c98]'s: the HF capture's cube atmosphere +0x0c is the file's static_mie 0.0018, not
-    // the constructor's 0.004 (0x80cfc2c8), and its ground +0x60 is 0 as [c98]'s (STOPGAP(sky-ground)), not the
-    // constructor's 0.2; their writer is untraced. The sun (+0x9e8 100, +0xa08 1, +0xa28 1) and radii (6360, 6420)
-    // defaults equal MainField's file; the rayleigh default (f_80cf68c0's result, 0x80cfc23c) is not computed)
+    // colours, +0xab0 / +0xad0 / +0xaf0 and +0x860, which m holds as [c98] has them. sky_static_param_from_wm 0x83470d00
+    // gives [ca0] the same +0x638 as [c98] and copies [c98]'s +0x5f0..+0x5f8 (0x83470fd0..0x83470fe8);
+    // scene_rendering_mode_apply 0x80ea2840 gives it the same +0xa48..+0xa54 (0x80ea29d4..0x80ea29dc). The rest of the
+    // file's fields keep the constructor's: the sun +0x9e8 100, +0xa08 1, +0xa28 1 and the radii +0xa70 6360, +0xa90 6420
+    // (sky_lut_set_construct 0x80cfc8a8, 0x80cfc8e8, 0x80cfc924, 0x80cfc9b4, 0x80cfc9f0))
     f = m;
+    f.sun_intensity = 100, f.sun_size = 1, f.sun_lerp = 1, f.rg = 6360, f.rt = 6420;
     f.modify_sun_color = false;   // (+0x740 = 0, sky_lut_set_construct 0x80cfc478; atmosphere +0x78)
     const float l = std::sqrt(m.travel[0] * m.travel[0] + m.travel[1] * m.travel[1] + m.travel[2] * m.travel[2]);
     if (l > 0 && !std::isinf(l))   // (B6-B8: normalised unless its length is below g_83e604ac or infinite (B229 / B254 not followed: kept))
