@@ -73,6 +73,9 @@ struct SampleDesc {
     // "cell", "full" or "zero" (sample_from_run.py world_offset_modes). STOPGAP(world-offset-full): the full path's selecting byte
     // [[model+0x48]+0x70] bit 0 has no traced writer)
     std::map<std::string, std::string> world_offset;
+    // ([shape_seed]: per banc instance (h<Hash>) or actor, the capture's c4 +0x34, the per-model random. STOPGAP(shape-seed):
+    // f_800a9540 writes (float)u / 2^32 with u the word at [item_model+0x18]+8, whose item root is not traced)
+    std::map<std::string, float> shape_seed;
     float exposure_value = -1;       // (-log2 env 0x380 captured)
     // (env 0x38c: EV' as the game's adaptation left it at the present: history state, a captured state input like the
     // fluid's update count (docs/graphics/zoo-inputs.md); NaN: none)

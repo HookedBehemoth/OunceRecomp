@@ -1778,6 +1778,7 @@ void instance_world(const Instance& in, const float shape[12], DrawContext& ctx)
     for (int r = 0; r < 3; r++) root[4 * r + 3] -= in.world_offset[r];
     mul34(root, shape, ctx.world);
     std::memcpy(ctx.world_offset, in.world_offset, sizeof ctx.world_offset);
+    ctx.shape_seed = in.shape_seed;
 }
 }  // namespace
 

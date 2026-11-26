@@ -86,6 +86,7 @@ struct Instance {
     /// and the shape block carries it in member 5 (model_world_matrix_set 0x802ce300's cell split, or f_80828170's
     /// full path: the offset the whole translation)
     float world_offset[3] = {0, 0, 0};
+    float shape_seed = 0;   // (c4 +0x34, the per-model random (blocks-camera.md); STOPGAP(shape-seed): the capture's)
 };
 
 /// What a frame's draws bound, per draw (the zoo's --dump-draws): for a numeric comparison with a capture's block dump

@@ -931,6 +931,13 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             }
             offset_modes[mode]++;
         }
+        {   // (STOPGAP(shape-seed): c4 +0x34 the capture's, per instance (h<banc Hash>) or actor; else 0)
+            char hkey[24];
+            std::snprintf(hkey, sizeof hkey, "h%016llx", (unsigned long long)p.hash);
+            auto s = p.hash ? desc.s.shape_seed.find(hkey) : desc.s.shape_seed.end();
+            if (s == desc.s.shape_seed.end()) s = desc.s.shape_seed.find(p.actor);
+            if (s != desc.s.shape_seed.end()) in.shape_seed = s->second;
+        }
         inst.push_back(in);
         counts[p.actor]++;
     }

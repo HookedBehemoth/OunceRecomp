@@ -132,7 +132,7 @@ def world_offset_modes(run, romfs, folder, file):
     offset): 'cell' (c4 +0x40 = 10 trunc(T / 10), the rows the remainder), 'full' (+0x40 = T, the rows' translation 0:
     f_80828170's path), 'zero' (+0x40 = 0). A draw is the actor's when its c4 world translation (rows + offset) is the
     actor's Translate (within 0.01); shapes on a moved bone match no actor and are not counted. {(name, banc Hash):
-    Counter}"""
+    Counter}; and per banc actor a Counter of the draws' c4 +0x34 words (the per-model random, blocks-camera.md)"""
     actors = []
     for kind in ('_Static', '_Dynamic'):
         p = f'{romfs}/Banc/{folder}/{file}{kind}.bcett.byml.zs'
@@ -144,6 +144,7 @@ def world_offset_modes(run, romfs, folder, file):
     for key, t in actors:
         cells[tuple(round(x) for x in t)].append((key, t))
     out = collections.defaultdict(collections.Counter)
+    f34 = collections.defaultdict(collections.Counter)
     seen = set()
     rows = csv.DictReader(open(f'{run}/blockdump.tsv'), delimiter='\t')
     with open(f'{run}/blockdump.bin', 'rb') as f:
@@ -162,6 +163,7 @@ def world_offset_modes(run, romfs, folder, file):
             if len({n for n, _ in hit}) != 1:
                 continue
             name, t = hit[0]
+            f34[name][struct.unpack_from('<f', b, 0x34)[0]] += 1
             if all(x == 0 for x in o):
                 mode = 'zero'
             elif all(abs(x - 10 * math.trunc(y / 10)) < 1e-3 for x, y in zip(o, t)):
@@ -171,7 +173,7 @@ def world_offset_modes(run, romfs, folder, file):
             else:
                 mode = 'other'
             out[name][mode] += 1
-    return out
+    return out, f34
 
 
 SCENE_CONTEXT_PROG = '27ee9883e2a20323'   # (the froxel chain's 882, whose u2 is the volume fog's SceneContext)
@@ -419,7 +421,23 @@ def main():
               'wind = %s   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw'
               % fmt(fl(wind, 0x1c0, 3))]
     if 'banc_folder' in info:   # (STOPGAP(world-offset-full), STOPGAP(no-actor-info-row): the zoo takes these per actor)
-        inst = world_offset_modes(run, romfs, info['banc_folder'], info['banc_file'])
+        inst, f34 = world_offset_modes(run, romfs, info['banc_folder'], info['banc_file'])
+        seeds = collections.defaultdict(dict)
+        for (n, h), c in f34.items():
+            seeds[n][h] = c
+        if seeds:   # (STOPGAP(shape-seed): the word's source item is not traced)
+            L += ['', '[shape_seed]   # c4 +0x34 (f34), the per-model random (float)u / 2^32 (f_800a9540): the draws matched to',
+                  '# the banc actor at their world translation; per actor when its instances agree, else per instance h<banc Hash>',
+                  '# (STOPGAP(shape-seed))']
+            for n in sorted(seeds):
+                per = {h: next(iter(c)) for h, c in seeds[n].items() if len(c) == 1}
+                if len(set(per.values())) == 1 and len(per) == len(seeds[n]):
+                    L.append('%s = %s   # %d instances' % (n, fmt(next(iter(per.values()))), len(per)))
+                    continue
+                for h in sorted(seeds[n]):
+                    c = seeds[n][h]
+                    if len(c) == 1: L.append('h%016x = %s   # %s' % (h, fmt(next(iter(c))), n))
+                    else: L.append('# h%016x (%s): mixed, %s' % (h, n, ', '.join('%s %d' % (fmt(v), k) for v, k in sorted(c.items()))))
         if inst:
             L += ['', '[world_offset]   # the split of the draws\' c4 world translation (blocks-camera.md): cell, full or zero',
                   '# (sample_from_run.py world_offset_modes: draws matched to the banc actor at their world translation; per',
