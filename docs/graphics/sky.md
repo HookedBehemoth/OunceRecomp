@@ -49,13 +49,20 @@ here is `[[a2+0x1c8 table]+0x670]+0x6c8`, from `f_80ddc210`. C unless marked:
 - `texdata_model_procedural` creates both skies with `sky_lut_set_construct`: `[scene+0xc98]` at 0x80ddad4c and
   `[scene+0xca0]` at 0x80ddade0. It sets the binding's target to the main sky only: `binding+0x18 = [scene+0xc98]`
   (0x80ddae48). It also sets `[ca0]+0xbc0` bit 2 and clears bit 7.
-- So the cube sky keeps the constructor's values for the file's fields. For example, +0x740 (`DynamicModifySunColor`,
-  atmosphere block +0x78) stays 0 (`sky_lut_set_construct` 0x80cfc478), which matches the captured 0.
-- The cube sky's per-frame fields that `scene_env_procedural_update` derives from `[c98]` are a separate path: travel,
-  colour, the clamps, and fog +0x9cc.
-- Other file fields that the cube draw reads may also keep their constructor defaults. Check them one at a time
-  against the captures (I: the atmosphere words +0x00 and view words +0xc0.yzw agree, so either their constructor
-  defaults equal the file, or a per-frame copy exists).
+- That binding does not write the cube's +0x740 (`DynamicModifySunColor`, atmosphere block +0x78). It stays 0
+  (`sky_lut_set_construct` 0x80cfc478), which matches the captured 0.
+- Other file fields of the cube are written: the HF cube atmosphere +0x0c is 0.0018, the file's `static_mie`, not the
+  constructor's 0.004. The cube's ground +0x60 is 0. So some writer sets `[ca0]`+0x638 and +0xa48 (U). It is not
+  the per-frame copy in `scene_env_procedural_update` (0x80494818..), which copies +0x6c0.., +0x6f0.., the colour
+  pairs +0x760..+0x858, +0x860..+0x9cc, +0xab0 / +0xad0 / +0xaf0 and +0x678 / +0x698 / +0x6b8, but neither +0x638 nor
+  +0xa48 (C).
+- Leads, not yet read:
+  - A second SkyParam binding class: its vtable is 0x84c1f760 (GOT 0x84cb5600), with `sky_param_list_apply` at slot
+    +0x90. `f_80a6cc20` stores it, for each 0x630-byte record, at record +0x388. The base vtable 0x84c1f6c0 is
+    stored by the destructor `f_836c5170`. What that binding's +0x18 points at is not read.
+  - `sky_lut_set_construct` registers the list by name: `f_80723d70(this, +0x540, "sky")` at 0x80cfc154 stores
+    crc32("sky") at list +0x1c, and `f_8355e9e0(g_84ea1b88, …)` at +0x28. A name-based apply would reach both skies.
+  - This writer may also be the source of STOPGAP(sky-ground).
 
 ## Open questions
 
