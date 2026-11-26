@@ -12,8 +12,8 @@ the game, and the questions only a new capture can answer.
 | Volume fog, the pre-pass pair, the ReducePrePass | [fog.md](fog.md) |
 | Fluid fog | [fluid.md](fluid.md) |
 | Vfx, continuous emitters, ELink, collision | [vfx.md](vfx.md), [vfx-sim.md](vfx-sim.md) |
-| Light probes, ProbeReference, the bake default, the Kokiri tunnel | [light-probes.md](light-probes.md) |
-| Shadows, Bakeable | [shadows.md](shadows.md) |
+| Light probes, ProbeReference, the bake records | [light-probes.md](light-probes.md) |
+| Shadows, Bakeable, the Kokiri tunnel | [shadows.md](shadows.md) |
 | Water, the surface simulation | [water.md](water.md) |
 | Terrain LOD, material, normal map | [terrain.md](terrain.md) |
 | Post chain, the depth analysis | [post-chain.md](post-chain.md) |
@@ -43,8 +43,7 @@ These need a new capture; none blocks RE.
   - The light_probe_interpolator ResultBuffer (0x146630000 + 0xafc80) and its inputs in sample_dekutree: the
     mushrooms' check.
   - In sample_dekutree, whether the interpolator's s1 PointsBuffer equals ProbeReference's C buffer records.
-- **The bake records** (the Kokiri tunnel).
-  - The tunnel pixels' c4 +0x84 / +0x88 and the s1.3 record (the irpy inputs).
+- **The bake records.**
   - A blockdump of the whole 0x580020-byte records block (the dump stops at 1 MB), to see element 1's records
     (0x16001 on) and confirm slot 0's d1.
   - A texdump of handle 0x102007b1 in sample_kokiri_day.

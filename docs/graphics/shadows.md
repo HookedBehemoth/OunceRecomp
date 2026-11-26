@@ -128,6 +128,33 @@ samplers (C, the drawlogs):
 
 The view's texture objects carry the sampler (+0xf2 sampler id, +0xc0..+0xe6 its parameters); not decoded.
 
+## The Kokiri tunnel: a near Bakeable wall without a shadow
+
+In sample_kokiri_day the tunnel's left wall (LostWoodGate_A_01, Bakeable) is too bright. Measured left-wall mean
+(1280×720, x 0..330, y 0..480):
+
+| Run | Mean |
+|---|---|
+| The game | 8.9 |
+| The zoo | 27.3 |
+| `--no-bake` | 26.1 |
+| `--captured-shape` (the game's whole c4, 425 draws) | 27.3 |
+| `--captured-material` | 27.3 |
+| `--no-static-shadow` | 11.2 (looks like the game) |
+| `--bakeable-cascades` | 3.3 |
+| `--no-shadows` | 40.7 |
+
+The bake is ruled out: the game's d0 records 0x105 / 0x412 equal the zoo's BYML records (handle 0x102007b1), and the
+captured c4 words (0x80000412 / 0x80016412: slot 0, R 0x1600, S 16) change nothing (C).
+
+The sun shadow is the cause. The wall lies within 10 m of the eye, where the env words 0x3e0..0x3ec (10 / 20, see
+STOPGAP(static-shadow-gate)) fade the static shadow out and the cascade mask in. The zoo's Bakeable rule keeps the
+wall out of the cascades, so nothing shadows it there (C for the measurements, I for the rule).
+
+Open (U): which game code shadows a near Bakeable model: a Bakeable cascade rule that admits near or large models, or
+how mask A and the static shadow are used near the camera. Leads: the Bakeable question below; the static-shadow bit
+clear at 0x80514944..0x80514b04; the mask FS's use of 0x3e0..0x3ec.
+
 ## Passes the zoo does not draw
 
 ### Local light shadow
@@ -161,17 +188,14 @@ values are not traced. CPU culling (`cull_cpu_shapes` 0x8009bb80) tests each cas
 
 ## Open questions
 
-- **Bakeable.** The zoo keeps Bakeable actors and the terrain out of the cascades, as the Kokiri capture shows (I). The
-  code that applies it is not found: `f_805d7660` parses it into a local nothing reads; `f_83b12ea0` sets placement
+- **Bakeable.** The zoo keeps Bakeable actors and the terrain out of the cascades, as the Kokiri capture shows (I).
+  The Kokiri tunnel shows the rule is incomplete near the camera (see "The Kokiri tunnel" above). The code that
+  applies it is not found: `f_805d7660` parses it into a local nothing reads; `f_83b12ea0` sets placement
   info +0x70 bit 0, which goes to actor creation (`f_80c1ba50` → `f_83b072b0` / `f_83b01540`). No reader in
   `f_805134c0`, `f_80511b90`, `f_805100d0`, `f_8051f560` or the cull. Next lead: the model unit's +0x88 flags
   (IsBakeCaster 0x80000) and the static-shadow bit clear at 0x80514944..0x80514b04.
 - **Mask A over Link.** The game's A is 0 over Link's pixels; Link is not in either static map. Not read.
 - **The static box fit** when `IsEnableAutoCalcSDShadowAABB` is set (SageRoom, ZoraDomain_Child).
-- **The Kokiri tunnel.** The game's sun is about 0 where mask A = 0, and its ambient there is about 10× the zoo's. By
-  the IR nothing gates the sun by A. The first candidate is the bake record: the game reads LostWoodGate's own
-  `gsys_user2` record through c4 +0x84 / +0x88 (I: not run per pixel). Next steps in
-  [light-probes.md](light-probes.md) "The Kokiri tunnel".
 - **Cascade raster state.** The depth compare op, polygon offset and depth clamp of the cascade draws are I. The
   drawlog does not log them.
 - **Degenerate fits.** `f_80733be0` has branches for sinG near 0 (the light along the view); not read.

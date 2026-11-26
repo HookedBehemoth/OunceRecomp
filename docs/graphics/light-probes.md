@@ -3,7 +3,7 @@
 The zoo loads the baked light probes (`Bake/Probe/Scene/<map>/` meta.bkprmb, resident.bkprcb and the bkprb cells),
 picks each cell's level as the game's streaming does for the eye, and builds the five GPU buffers and their pointer
 table (`zoo/render/probes.{h,cpp}`). It packs the bake records `gsys_user2` and the c4 +0x84 / +0x88 words
-(`zoo/render/bake.{h,cpp}`). The code cites the game functions.
+(`zoo/render/bake.{h,cpp}`, which fills unnamed material slots as `bake_records_fill` 0x83ad7f40 does). The code cites the game functions.
 
 This page keeps the sources behind the probe STOPGAP tags and open questions.
 
@@ -50,12 +50,7 @@ Two 0x40-byte tables in `gpu_calc_block_create` 0x80c5c5a0 share A, B, D and E (
 The two C copies are double-buffered and identical in the captured frame. The zoo binds one table for both. Which
 frame's copy each table gets, and when the two differ, is U.
 
-## STOPGAP(bake-default): unnamed material slots
-
-`bake_records_fill` 0x83ad7f40 (asm 0x83ad7f40..0x83ad8048) writes, for a material slot no MaterialElement names,
-`{TexcoordScale (1, 1), TexcoordOffset (0, 0), handle 0, handle 0}` (C). The zoo leaves such a slot all zeros.
-
-### What an unbaked prop gets: no ambient in the Model FS
+## What an unbaked prop gets: no ambient in the Model FS
 
 Checked on the Sage Room rocks (C, FS `d6c27ce7433e3f36` run on the capture's blocks and storage with
 `work/handover/tools/irpy.py`). The rocks' c4 +0x84 / +0x88 = 0x02000000: bits 31-30 are not 10b, so the FS takes
@@ -71,20 +66,6 @@ Checked on the Sage Room rocks (C, FS `d6c27ce7433e3f36` run on the capture's bl
 So a prop with no bake gets no ambient in this FS at all. The Sage Room's blue-grey haze on the rocks is the volume
 fog's in-scatter, not an FS term.
 
-### The Kokiri tunnel (too bright)
-
-FS `96f6b8e9adb4ffe1`'s s1.3 is the bake records, indexed by c4 +0x84 / +0x88. On LostWoodGate_A_01 in
-KokiriForest_Child_G_3_3 (ME offset 0x411) the captured words are 0x80000412 / 0x80016412: slot 0, R 0x1600, S 16,
-R·S 0x16000 (C). They have the game's shape, so the brightness is not an index error. Next:
-
-1. Find which TextureNames entry is behind handle 0x102007b1 (record 0x412) and compare it with the zoo's upload;
-   check `gsys_material_id`.
-2. Run irpy (`work/handover/tools/irpy.py`) on one tunnel pixel with the capture's c4 +0x84 / +0x88 and s1.3, to
-   confirm the A = 0 area's darkening before any zoo change.
-
-The c4 word writer is not found. Next: the readers of slot +0x30 / +0x60 with ME +0x20, or the callers of DataElement
-vfuncs +0x20 / +0x40 (`bake_data_model_index` / `_find`).
-
 ## Open questions
 
 - **ProbeReference against `gsys_user5`**: see STOPGAP(probe-reference).
@@ -94,7 +75,8 @@ vfuncs +0x20 / +0x40 (`bake_data_model_index` / `_find`).
 - **The c4 +0x84 / +0x88 writer** (= 0x80000000 | (1 + R·slot (+ R·S for element 1) + ModelElement +0x20)): not found.
   Ruled out: `ubo_shape_block_write`, `ubo_param_dirty_write`, `model_instance_setup`, `ubo_model_scene_view_write`,
   f_8150f8c0, f_8152f8c0, f_81531a60, f_80ac4b40. A file's slot is its registration order, which follows the streaming
-  of `Bake/Scene/%s_%%s_%%u_%%u.bkres` (`f_80845540`, from `f_8083fba0`).
+  of `Bake/Scene/%s_%%s_%%u_%%u.bkres` (`f_80845540`, from `f_8083fba0`). Next: the readers of slot +0x30 / +0x60
+  with ME +0x20, or the callers of DataElement vfuncs +0x20 / +0x40 (`bake_data_model_index` / `_find`).
 - **The streaming's +0x39 branch** (copied from the manager's +0x3f8): a fixed reach of 12 or 1 for cells 84..94 (mask
   0x603). And what sets `probe_meta_parse`'s object first byte.
 - **The streaming position**: I, the camera (`[[x20]]` vfunc 0x98 then 0x30).
