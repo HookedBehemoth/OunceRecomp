@@ -169,8 +169,8 @@ values are not traced. CPU culling (`cull_cpu_shapes` 0x8009bb80) tests each cas
 - **The static box fit** when `IsEnableAutoCalcSDShadowAABB` is set (SageRoom, ZoraDomain_Child).
 - **The Kokiri tunnel.** The game's sun is about 0 where mask A = 0, and its ambient there is about 10× the zoo's. By
   the IR nothing gates the sun by A. The first candidate is the bake record: the game reads LostWoodGate's own
-  `gsys_user2` record through c4 +0x84 / +0x88 (I: not run per pixel). Recipe in `work/handover/re-deep.md`,
-  "tunnel".
+  `gsys_user2` record through c4 +0x84 / +0x88 (I: not run per pixel). Next steps in `work/handover/re-deep.md`,
+  "The Kokiri tunnel".
 - **Cascade raster state.** The depth compare op, polygon offset and depth clamp of the cascade draws are I. The
   drawlog does not log them.
 - **Degenerate fits.** `f_80733be0` has branches for sinG near 0 (the light along the view); not read.

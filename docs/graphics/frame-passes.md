@@ -5,7 +5,6 @@ names the game function, address and condition it reproduces. This page lists on
 
 - the game's frame structure, which you need to place a new pass;
 - the passes the zoo is missing or reproduces in part, in the game's order, with their recorder and condition;
-- reproduced passes whose condition is not in the code yet;
 - open questions.
 
 Captures: `work/oot/runs/sample_kokiri_day`, `s28_dekutree`, `s30_kokiri_keys` and `s30_dekutree_keys` (drawlog with
@@ -83,7 +82,7 @@ Size: S, M or L, the implementation effort.
 | W2 | GPU cull and foliage task lists | hook +0x50 → `f_802910a0` (async list #241) | foliage present | indirect args; k5 `b6122162`, `44511d69`, `4247f1b4` | C | partial: some blocks are captured ([foliage.md](foliage.md)) | M |
 | W3 | Occlusion depth 256×144 and queries | `job_occlusion_grid_dispatch` (from `pass_opaque`, unless +0x1a8 bit 0) | | occlusion grid read back by `f_80365f00`; `d31709d4`, `950563ab` ×11, dispatch `6ccba775` | I (list placement) | missing | M |
 | W4 | 80×45 pair | `f_80292ef0` / `f_8043f6a0` via `f_80291fc0` | U | `02887b95`, `0777e778` ×78 (Deku only) | C recorder, U condition | missing | |
-| W6 | Env cube capture, remaining parts | `pass_env_cube_capture_face` 0x80288e50 | see [Conditions not in the code](#reproduced-passes-whose-condition-is-not-in-the-code) | the terrain's own cube cull; the bake lights (phase 2, `bake_light_cube_draw` 0x8098bff0, [lights.md section 4](lights.md)); the vfx | C | partial | M |
+| W6 | Env cube capture, remaining parts | `pass_env_cube_capture_face` 0x80288e50 | the face range a frame (entry +0x1b8 / +0x1b9) has no traced writer ([ambient-probe.md](ambient-probe.md)) | the terrain's own cube cull; the bake lights (phase 2, `bake_light_cube_draw` 0x8098bff0, [lights.md section 4](lights.md)); the vfx | C | partial | M |
 | W7 | Probe cube copy, blended path | `pass_env_cubemap` 0x8025fee0 | object +0x40 bit 0 and `[+0x18] < 1`: `[+0x3a]` faces blended 0.2 | `1edafd48` | C | missing (the zoo does the first-fill, unblended copy) | S |
 
 ### Main 3D list (step kind 4, `pass_opaque_xlu`)
