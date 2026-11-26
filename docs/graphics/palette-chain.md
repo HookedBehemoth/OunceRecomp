@@ -31,11 +31,11 @@ EV' = 6.084756 against EV = 8.
 4. `exposure_light_readback` 0x80357060 keeps the averages each frame from the buffers' current copies, then zeroes the
    headers:
    - A = 1 + exposure[+0x310] · (A.header[0] − 256) / 256 (or +0x380 when +0x3a0 bit 3); avgA (+0x32c) = mean of the
-     last P+0x98 values. The writer of +0x310 is U.
+     last P+0x98 values. For +0x310, see "Exposure +0x310" below.
    - b = saturate((B.header[0xc] / 256 − Min) / (Max − Min)) when Max > Min, else 0 (or +0x388 when bit 5); avgB
      (+0x34c) = mean of the last P+0x7c values of 1 − b. Skipped while +0x3a4 bit 0 or 1 is set.
    - C = C.header[0] / 256 (or +0x384, bit 4); avgC (+0x36c) over P+0x5c frames. Its reader is U.
-   - P = `[[exposure+0x390]+0x150]`, the exposure param struct (U: its file and field names).
+   - P = `[[exposure+0x390]+0x150]`, the `game__gfx__SceneShadingAnalyzerParam` struct (see below).
 5. Palette values 1..4 are I by name: ExposureShadowCorrect, ExposureBakeLightCorrect,
    ExposureBakeLightMinLuminance, ExposureBakeLightMaxLuminance (their roles fit, and the field visitor lists them in
    this order). Kokiri: avgB implied = (EV' − EV) / BakeLightCorrect = 1.915244 / 2.5 = 0.766.
@@ -58,7 +58,44 @@ program).
   `$parent` fallback through `f_831cde80`).
 - B's samples carry env 0x388 = 2^−EV / 2^−EV', so the game settles over several frames.
 
-**To replace the stopgap**, trace: P (window, depth range, lengths), exposure +0x310, the palette names of values 1..4,
+**P, the analyzer parameters (C).** The exposure object is `[scene+0xc00]` (0x3c0 bytes; constructor `f_80ecd320`,
+from `texdata_model_procedural` 0x80ddaf48). P is `game__gfx__SceneShadingAnalyzerParam`, from
+`System/GameGraphics/SceneShadingAnalyzerParam/Default.game__gfx__SceneShadingAnalyzerParam.bgyml`. Each getter takes
+the file's value when its override byte is set, else the `$parent`'s (`f_831cde80`). The field names come from the
+visitor `f_831cd130` (each getter is called right before its key):
+
+| Field | Offset (override byte) | Default file | Used by |
+|---|---|---|---|
+| ShadowSamplingRangeScale | +0xa4 (+0xb0) | not set | sum A window scale |
+| ShadowSamplingRangeOffset | +0x9c (+0xb1) | not set | sum A window offset |
+| ShadowSamplingViewDepthOffset | +0xac (+0xb2) | not set | sum A near |
+| ShadowDepthLimit | +0x94 (+0xb3) | 10 | sum A far |
+| ShadowRatioSmoothingFrameNum | +0x98 (+0xb4) | 15 | avgA length |
+| ProbeSamplingRangeScale | +0x88 (+0xb5) | not set | sum B window scale |
+| ProbeSamplingRangeOffset | +0x80 (+0xb6) | not set | sum B window offset |
+| ProbeSamplingViewDepthOffset | +0x90 (+0xb7) | not set | sum B near |
+| ProbeDepthLimit | +0x78 (+0xb8) | 10 | sum B far |
+| ProbeRatioSmoothingFrameNum | +0x7c (+0xb9) | 15 | avgB length |
+| InnerMaskSamplingRangeScale | +0x68 (+0xba) | (0.8, 0.8) | sum C window scale |
+| InnerMaskSamplingRangeOffset | +0x60 (+0xbb) | (0, −0.15) | sum C window offset |
+| InnerMaskSamplingViewDepthOffst | +0x70 (+0xbc) | not set | sum C near |
+| InnerMaskDepthLimit | +0x58 (+0xbd) | 12 | sum C far |
+| InnerMaskRatioSmoothingFrameNum | +0x5c (+0xbe) | 15 | avgC length |
+| LuminanceRatioSmoothingFrameNum | +0x74 (+0xbf) | 1 | U |
+| CharaLightAutoExposureCurve | +0x38 (+0xc0) | Linear, MaxX 0.5, (1, 1) | U |
+
+The B packing above (+0x88, +0x8c, +0x80, +0x84, +0x78, +0x90) matches the Probe rows. The fields that Default does
+not set take the struct's defaults. Its constructor is not found (U). The `sample_kokiri_day` windows give them for
+Shadow and Probe: scale (0.5, 0.8), offset (0, −0.15), near 1.
+
+**Exposure +0x310 (C).** The constructor stores 1.0 (`f_80ecd320`, the 8-byte store of (1, 1) at +0x30c).
+`scene_env_procedural_update` overwrites it every update (0x804988ec..0x80498908):
++0x310 = min(L+0x178, 1), with L = `[scene+0x9a8]`, the main light. A NaN passes through (`fcmp` / `fcsel gt`).
+`scene_env_wm_apply` sets L+0x178 = wm+0x704 (0x803da950), plus a lightning flicker while wm+0xaf4 > 0:
+wm+0x704 + wm+0xaf4·(wm+0xaf4·r·max(0, 6 − wm+0x704) + 12), where r is a random number in [0, 1). That wm+0x704 is the
+palette's BgDifIntensity is I (the zoo's sun intensity; its writer is not traced).
+
+**To replace the stopgap**, trace: the palette names of values 1..4,
 `f_803e57d0` index 0x23, and A's cascade inputs. Then run the sums and the averages over several frames per sample.
 
 ## STOPGAP(exposure-tint): exposure object +0x3a8

@@ -175,8 +175,8 @@ the other particle passes, the snapshot (M4), the debug passes (M35, P7) and the
 - The SSAO Detect block's packing function (`ssao_compute_detect` u0; the values are `gsys/ModelSceneShadowParam`
   `SSAO` fields, [shadows.md](shadows.md) "Open questions").
 - The condition of the closest-surface pass (M21: Kokiri and HF only).
-- The exposure param struct `[[exposure+0x390]+0x150]` (sample window, depth range, average lengths +0x98 / +0x7c /
-  +0x5c), the writer of exposure +0x310, the palette names of colour 0x52 and of `f_803e57d0` index 0x23.
+- The palette names of colour 0x52 and of `f_803e57d0` index 0x23. (The exposure param struct and exposure +0x310
+  are in [palette-chain.md](palette-chain.md).)
 - The CPU reader of the sun occlusion word; the writer of its cParameters (+0x90 UBO).
 - The program the water materials take for the FogPrePass::OpaWaterDepth / XluWaterDepth keys; `pass_skin_shading`'s
   inputs.
