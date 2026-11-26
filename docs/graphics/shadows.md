@@ -456,7 +456,7 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
    Two kinds of model keep a local rec, because their matrix buffer does not place them:
    - **An instanced model** (`[model+0x48]` != 0): its matrix buffer is the template's (t0 = 0), and the
      placements are in the instances (below). Its rec, and so this test, sees the file sphere. The instances are
-     culled per pass at draw time instead ("The per-instance draw test" below).
+     culled per view instead ("Recipe: the per-view instance cull" below).
    - **The terrain** (Terrain.TeraTerrain, a deformable model): its matrices are the template's bones (matrix 1's
      translation is (0, 5, 0)), so every rec is (0, 5, 0) r 7.07, or (0, 5, 10) for the ZOnly shape. That sphere is
      outside every HF cascade, so the terrain gets no cascade bit and casts no dynamic shadow. Its h12 is 0x400 at
@@ -560,11 +560,36 @@ of the model's:
 The per-cascade shape test above does not read X: it tests rec, which for an instanced model is the local file
 sphere. How the model's word and the items' cascade bits combine into a cascade pass's draw list is I.
 
-**The per-instance draw test** (`draw_bind_object_ubo` 0x800715e0, at draw time, for every pass). The drawer walks
-the instances I = `[X+0x10]` + 8i, i < h`[X+0x22]`, with the pass's draw context D (x1) and the mask w4. It draws I
-only when (0x800716e8..0x8007177c):
+**Which loop draws the instances.** `draw_occlusion_gated_b` 0x800955a0 picks one of 512 drawers from the table
+0x84c304a0 (16-byte entries). The index is built from the pass's draw context D and the shape item
+(0x800955c4..0x80095668):
+
+| Index bit | Source |
+|---|---|
+| 0, 1, 4 | (item+0x54 & w3) bits 4, 3 and 9 |
+| 2 | D+0x5c bit 8 |
+| 3 | b`[[item+0x68]+0x638]`+0x58 bit 0 (when D+0x5c bit 6 is set) |
+| 5 | b`[[D+0x18]+0xa]` bit 0 |
+| 6, 7, 8 | D+0x5c bits 17, 16 and 18 |
+
+- **Index bit 2 set: the visible-list drawers** (for example entry 12, `draw_visible_list_loop` 0x80861440). They
+  walk the view's visible list L = `[X+0x38]` + 0x10 · b`[D+0x38]` (count at L+0, 0x28-byte entries at `[L+8]`) and
+  draw entry e when `[e+0x1c]` has bit b`[D+0x63]` and (`[e+0x20]` & w4 & 0xffff) == 0 (0x80861464..0x808614cc). The
+  list is the output of the per-view instance cull below.
+- **Index bit 2 clear: the walk-all drawers** (entry 8, `draw_bind_object_ubo` 0x800715e0; entry 24,
+  `draw_instance_loop` 0x83670280). They walk every instance of X with the draw-time test below.
+
+Which passes set D+0x5c bit 8 is U in the code. In the HF run `verify_hf_batch10` (p1500) every hit of the draw-time
+test had b`[D+0x38]` = 0 and one view record with a 90° frustum, near 0.1 and far 45: a cube-face view, not the main
+camera. So the main view draws instances from the visible lists, and the walk-all drawers serve the cube faces (I,
+from that capture).
+
+**The draw-time test** (`draw_bind_object_ubo` 0x800716e8..0x8007177c; the walk-all drawers). The drawer walks the
+instances I = `[X+0x10]` + 8i, i < h`[X+0x22]`, with the pass's draw context D (x1) and the mask w4. It draws I only
+when:
 - I+0x86 bit 0 is set;
-- `[I+0x70]` has the bit b`[D+0x38]` (the pass's view index; the writer of I+0x70 is U);
+- `[I+0x70]` has the bit b`[D+0x38]` (the pass's view index). `instance_array_alloc` 0x80ed7770 initializes it to
+  0xffffffff; no other writer was found;
 - `[I+0x80]` & w4 & 0xffff is 0;
 - when h`[[X+8]+0x10]` bit 3 is set, I's world sphere s = `[I+0x28]` (x, y, z, r) passes the view record
   VR = `[[D+0x18]+0x18]` + b`[D+0x63]`·0x480:
@@ -574,21 +599,121 @@ only when (0x800716e8..0x8007177c):
 
   Without bit 3, every live instance in the mask is drawn.
 
-  The writer of the model's bit 3 is U. A code scan for `strh` to +0x10 after an `orr` that sets bit 3 found five
-  sites. Each does `h[+0x10] |= 0x38` right after storing a vtable-like pointer at +0x2d8, so they look like
-  constructors of a 0x300-byte class (C for the stores, I for "constructor"): 0x8051ba48 (`f_8051b820`), 0x809dc9a8
-  (`f_809dc6a0`), 0x80c7e144 (`job_list_build_b`), 0x80df01ac (`f_80df0000`) and 0x811ca100 (`f_811c9fe0`). Whether
-  any of these builds the pre-actor type models is U. So is a writer that copies the halfword from a resource (the scan
-  does not see those). Whether the main view runs a per-instance occlusion test besides this sphere test is also U.
+The same gate and sphere test are in the other walk-all entries (C for `draw_instance_loop`; the predecessor's scan
+found the same reads in the template copies from 0x8366d820 to 0x836a83b0).
 
-The same gate and sphere test, instruction for instruction, are in about 260 other instance loops: `draw_instance_loop`
-0x83670280 and its template copies from 0x8366d820 to 0x836a83b0 (C: each reads I+0x86, I+0x70, I+0x80 and I+0x28 and
-loads VR+0x1c8 for the near test). Which loop a pass uses is not read. In the HF run (p1500), FarWheat, ShadowBoard
-and Fence reached the test in `draw_bind_object_ubo` only for main-view passes. So the cascades probably draw them
-through one of the template loops (I).
+**The model flags h`[model+0x10]`.** `cull_cpu_shapes` ANDs them with its caller's flags h`[ctx+0x2a0]` (a1) into the
+cull flags F (0x8009bbfc). The model constructor sets them: the halfword starts at 0x86 and gets `|= 0x38`
+(0x83b08e00, 0x83b08eec in `actor_preactor_model_build` 0x83b08450, which builds every pre-actor type model; the same
+inlined constructor is at 0x8051ba48, 0x809dc9a8, 0x80c7e144, 0x80df01ac and 0x811ca100). So every such model has
+0xbe, as captured (0xbe and 0xfe in `verify_hf_batch10`).
 
-So in a cascade pass the instances are culled one by one against that cascade's view record, by `[I+0x28]` (I for
-the loop that runs).
+| Bit | Meaning | Read at |
+|---|---|---|
+| 0, 1, 2 | select the model-level cull variant (table 0x84c2f838 entries 128..191) | 0x8009bd44..0x8009bda0 |
+| 3 | the draw-time sphere test above; also selects the cull variant | 0x80071714, 0x8009bd3c |
+| 4 | the occluder test in the view cull (model and instance level) | 0x8009df44, 0x8363c4c8 |
+| 5 | the LOD count b`[model+0x17]` is used (else 1) | 0x8363c530 |
+| 6 | with bit 3 and no instance set: another model-level variant | 0x8009bd50 |
+
+### Recipe: the per-view instance cull (C unless marked)
+
+For an instanced model, `cull_cpu_shapes` runs this once per view, in the view loop at 0x8009daf0..0x8009dea8 (two
+more inlined copies of the loop are at 0x800a3d38.. and 0x800a6004..). It fills the view's visible list. The main view
+draws from that list, so this is the test that removes in-view instances.
+
+**Inputs.**
+- view = a2 + 0x830·v, the cull's view array. h view+0 is the view's bit index, view+0x818 is the view's occluder O
+  (may be null).
+- R = `[model+0x38]`; k = b R+0x22.
+- C = `[view+0x18 + 8k]`, the view's camera record:
+  - C+0x08..+0x44: 4 planes (nx, ny, nz, d), in view space;
+  - C+0xa8, +0xb8, +0xc8: the view matrix rows (x, y, z, t);
+  - C+0x1c8: near; C+0x1e0: the projected-size scale.
+
+  (I: C is VR+0x60 of the draw-time test, whose planes and near are at the same offsets from x10.)
+- The initial mask m0 (0x8009dbbc..0x8009dbf8): 3 when k == 0, else 1 << k. It also gets:
+  - bit 3 when R+0x24 bit 1 and view byte +1 bit 1 are set;
+  - (`[R+0x2c]` & 0xf) << 5 when (`[view+0x10]` & `[R+0x2c]`) bit 5 is set (the cascade bits);
+  - 0x200 when bit 4 of the same AND is set.
+
+  The main bits are bit k (bits 0 and 1 when k == 0).
+
+**Step 1: the instance set's box** (0x8009dcd0..0x8009de54). When h`[X+0x24]` != 0, X's AABB (X+0x74..+0x88) is
+tested against the view's box (C'+0x250..+0x264) and its 6 planes (C'+0x1f0..+0x24c, the p-vertex), C' being the same
+`[view+0x18+8k]`. A failure clears the main bits of the working mask. With mask bit 3 set, `f_8356d490`(`[view+0x180]`,
+min, max) tests the box against an occluder and clears bit 3 on failure (not read). When the working mask is 0 and
+R+0x24 bit 2 is clear, the model is skipped for this view: its visible list stays empty.
+
+**Step 2: each instance** (`cull_instances_view` 0x8363c470; table 0x84c2f838 entries 76..79 and 108..111 are the
+same function specialized by "first view" and "last view"; entry 79 is `cull_cpu_occlusion_reader` 0x812342c0, with
+the callees inlined). For each instance I with I+0x86 bit 6:
+
+1. rec = `[I+8]` + 0x40·h`[view+0]`; rec+8 = 0.
+2. Skip I unless I+0x86 bit 0 is set and `[I+0x70]` has bit h`[view+0]` (0x8363c5d8).
+3. The mask m = m0 (the result of step 1 is not carried over). s = `[I+0x28]` (x, y, z, r).
+4. v.z = C.row2 · s.xyz + t; rec+0x10 = v.z. rec+0xc = −(C+0x1e0 · r) / v.z, or FLT_MAX when v.z ≥ 0.
+5. **Near:** culled when r − v.z < C+0x1c8.
+6. **Planes:** v.x and v.y from C's rows 0 and 1. Culled when r ≤ max over the 4 planes of (n·v − d).
+7. **The occluder,** only when F bit 4 is set and O != null (0x8363c4c8, 0x8363c6ec). With d0 = −v.z − r, the
+   sphere's nearest depth:
+   - when d0 < O+0x6a0, the instance is visible without a test;
+   - else b = `cull_occluder_sphere_test`(r, d0, O, v) (below). When b bit 0 is set and (b & 6) == 0, the instance
+     is culled. When b bit 0 is set and (b & 6) != 0, it is visible and rec+0x15 |= b & 6.
+8. Culled means m &= ~(the main bits) (0x8363c878). Other bits of m stay, so an instance outside the main frustum
+   keeps its cascade bits.
+9. When m != 0: rec+8 = m; the LOD is chosen (`f_836b82e0`, writes rec+0x14; not read) and stored in the nibble of
+   `[I+0x6c]` (`f_835b2190`); `cull_visible_list_add` 0x8366d170 appends {I+0x10, …, +0x1c m, +0x20 `[I+0x80]`,
+   +0x26 the LOD} to the view's visible list.
+
+A non-instanced model gets the same near, plane and occluder tests on its sphere `[model+0x60]` at model level
+(0x8009dec4..0x8009df44; the occluder branch when F bit 4 is set and view+0x818 != 0).
+
+**`cull_occluder_sphere_test` 0x834bca90 (r, d0, O, v).** O holds a depth buffer of W × H cells in view depth
+(positive, in front of the camera) and a min / max pyramid over it.
+
+| O field | Meaning |
+|---|---|
+| +0 w | flags; bit 1 set makes every test return "visible" |
+| +0x5c0, +0x5c4 w | W, H |
+| +0x5c8, +0x5cc f | near, far |
+| +0x5d0, +0x5d2 h | W − 1, H − 1 |
+| +0x5d4, +0x5d8 f | sx = P00 · W / 2, sy = P11 · H / 2 |
+| +0x5dc, +0x5e0 f | ox = (1 − P02) · W / 2, oy = (1 − P12) · H / 2 |
+| +0x668 | the cells, 8 bytes each: f +0 depth, b +7 flags; row y at +8·W·y |
+| +0x6a0 f | the nearest depth in the buffer (far when the buffer is off) |
+| +0x6b0 w, +0x6b8 | the pyramid cells' count and array, 0xc bytes each: f +0 min, f +4 max, b +8 flags |
+| +0x6c0 w, +0x6c8 | the level count and table, 6 bytes each: h +0 the level's width, h +2 its height, h +4 its first cell |
+| +0x6da sb | the top level to start from (negative: no pyramid) |
+| +0x6de b | the projection kind: 0 perspective (below), 1 `f_834bc250`, 2 `f_834bc460` (not read) |
+
+P is the 4×4 projection at O+0x3c8 (`cull_occluder_proj_setup` 0x80823e00 writes the +0x5c0..+0x5e0 fields from it).
+That "min" and "max" are the pyramid's two floats is I, from the comparisons.
+
+1. **The rectangle** (kind 0). With n = max(O+0x5c8, d0) and f = r − v.z, take a = FRECPE(f) and b = FRECPE(n). FRECPE
+   is the AArch64 `frecpe` reciprocal estimate (0x834bcab8), not a division: reproduce its table to match bit for bit.
+   - xmax = max(a·(v.x + r), b·(v.x + r)); xmin = min(a·(v.x − r), b·(v.x − r));
+   - ymax and ymin the same with v.y.
+   - x0 = max(trunc(ox + xmin·sx), 0); x1 = min(trunc(ox + xmax·sx), W − 1);
+   - y0 = max((H − 1) − trunc(oy + ymax·sy), 0); y1 = min((H − 1) − trunc(oy + ymin·sy), H − 1).
+2. b0 = 1 when O+0 bit 1 is clear, else 0.
+3. **The pyramid,** when O+0x6da ≥ 0. For level L from O+0x6da down to 0, with shift L + 1:
+   - when (y0 >> shift) > (y1 >> shift) or (x0 >> shift) > (x1 >> shift), return b0;
+   - for each cell c = first(L) + Y · width(L) + X in the shifted rectangle (cell 0 when c ≥ O+0x6b0; level 0's table
+     entry when L ≥ O+0x6c0), row by row:
+     - d0 < c.min: return 0 (visible);
+     - (c.flags & 3) != 0 or d0 ≤ c.max: go to level L − 1, or to step 4 when L == 0;
+   - when every cell passes, return b0 (occluded).
+4. **The cells.** When y0 > y1 or x0 > x1, return b0. For each cell in rows y0..y1 and columns x0..x1: d0 < depth
+   returns 0 (visible); otherwise its flags are ORed into a. Return b0 | (a & 3) << 1.
+
+So an instance is occluded when every covered cell's depth is ≤ the sphere's nearest depth and no covered cell has a
+flag bit.
+
+**The occluder O is history state.** `cull_grid_occluder` 0x80822260 builds it each frame from the GPU's 32 × 18 depth
+grid of two frames earlier (`report_reader_a` 0x80365f00, agl::utl::DepthBufferEx) and that frame's camera;
+`cull_cpu_objects` 0x808226e0 reprojects the grid's cells into the current view and fills the cells, the flags and the
+pyramid. That build is not traced (see "Open questions"). Until it is, a sample can carry O as a captured state input.
 
 ## Open questions
 
@@ -602,6 +727,11 @@ the loop that runs).
   info +0x70 bit 0, which goes to actor creation (`f_80c1ba50` → `f_83b072b0` / `f_83b01540`). No reader in
   `f_805134c0`, `f_80511b90`, `f_805100d0`, `f_8051f560` or the cull. Next lead: the model unit's +0x88 flags
   (IsBakeCaster 0x80000) and the static-shadow bit clear at 0x80514944..0x80514b04.
+- **The occluder build.** `cull_cpu_objects` 0x808226e0 (1466 instructions) from the grid at `[DBX+0x2cd8]` (8 bytes
+  per cell, the depth at +4, its sign a flag) and the camera that `f_80360a60` rebuilds; the cell flags' meaning; the
+  GPU passes that write the grid (`pass_occlusion_depth` 0x802ad740, `job_occlusion_grid_dispatch` 0x8067c310,
+  `pass_occlusion_grid_gather`); which views get view+0x818; the writer of D+0x5c bit 8; the caller's flags
+  h`[ctx+0x2a0]`; the LOD choice `f_836b82e0`.
 - **Mask A over Link.** The game's A is 0 over Link's pixels; Link is not in either static map. Not read.
 - **The static box fit** when `IsEnableAutoCalcSDShadowAABB` is set (SageRoom, ZoraDomain_Child).
 - **Cascade raster state.** The depth compare op, polygon offset and depth clamp of the cascade draws are I. The

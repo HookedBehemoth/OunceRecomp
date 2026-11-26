@@ -15,7 +15,9 @@ Claims are marked C (read from the code), I (inferred) or U (unknown). C unless 
   - The "PreActorModelCompose" jobs run `actor_preactor_compose_job` 0x8068d9b0 on those queues. The jobs do not combine
     placements. For each actor type they:
     - load its PreActorRenderInfo model (`Model/<ModelProjectName>.<FmdbName>.bfres`, `f_809727c0`);
-    - build its model (`f_83b08350` → `f_83b08450`, a 0x308-byte model from `f_809dcd00`).
+    - build its model (`f_83b08350` → `actor_preactor_model_build` 0x83b08450). The model is 0x308 bytes, built
+      inline with the flags h`[model+0x10]` = 0xbe (see `shadows.md`, "The model flags"); `f_809dcd00` makes its
+      600-byte cull group.
 - **The actor info** is a 0xd8-byte cache entry per actor name. `actor_info_lookup` 0x802dbd90 finds it with a murmur3
   hash and `actor_info_fill` 0x805d3de0 fills it from the ActorInfo row, kept at info+0xc8. The fill packs these row
   bytes into the word info+0xbc:
@@ -197,11 +199,28 @@ the judge did not run at p1500 in the HF run.
    - +0x60..+0x68: the slot scale × info+0xb0..+0xb8;
    - +0x86 bit 1 is set.
 
+   The record's draw bit, +0x86 bit 0, is written at 0x83b0b914..0x83b0b958 and 0x83b0bb88. It is set iff
+   (slot+0x98 & 0x800f83) == 0x800: bit 11 set and bits 0, 1, 7, 8, 9, 10 and 23 clear. For a type with info+0xbc
+   bit 17 (row byte +0xe1) it is cleared again, and slot+0x98 bit 14 is set, when the slot has a "Reference" link
+   (the links from slot+0xf4 in `[[g_84eb1940+0x260]+0x28]`, 0x20 bytes each) whose target slot T is one of these:
+   - (T+0x98 & 0x800f83) != 0x800;
+   - T's PreActorRenderInfo (T+0x68) has +0x3c bit 16 and T is in this frame's collected list.
+
+   Otherwise slot+0x98 bit 14 is cleared. A record without the draw bit is not culled per view and not drawn
+   (`shadows.md`, "Recipe: the per-view instance cull", step 2, item 2). In the HF run `verify_hf_seed`, 9 of 1897 instances
+   had the bit clear.
+
    Then these run:
    - `model_world_matrix_set_full`(record, X+0x40) when X exists;
    - `f_83b0d8c0`;
    - `f_83b0ea10` (the bake words).
 5. **Register.** The model is registered with `cull_group_node_add` at 0x83b0c138.
+
+The displayed records are then culled per view like any instanced model: near, the 4 side planes and the occluder
+(`shadows.md`, "Recipe: the per-view instance cull"). There is no far test and no other per-instance distance test on
+that path. Of the Hyrule Field placements that the game displays but does not draw, 283 have their centre inside
+the frustum, and only 9 instances in the run lack the draw bit (C, the instance walk of `verify_hf_seed`). So the
+occluder test is what removes them (I; the run request in `work/handover/re-deep.md` confirms it per instance).
 
 The first loop of the same function (0x83b0aac4..0x83b0acc0) is separate. It ranks the PreActorRenderInfo loads by J's
 vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.

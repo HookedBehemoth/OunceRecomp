@@ -392,8 +392,8 @@
 # --- culling, readbacks and reports, dynamic resolution, exposure
 808226e0 cull_cpu_objects                 # docs/direct/frame-loop.md: the grid occluder's math (under f_80822260): one call a frame, ~0.5 ms on one thread
 80029240 cull_frustum_aabb                # docs/direct/frame-loop.md: frustum vs AABB: the frustum's bounds box, then the p-vertex against each plane (count +0xe0); called by f_8009bb80
-812342c0 cull_cpu_occlusion_reader        # work/assets/native/engine-layers.md, work/assets/native/nvn-callpaths.md: the CPU culler: per-shape visibility from the occlusion report slots; wraps ring slots as NVNbuffers
-8009bb80 cull_cpu_shapes                  # the CPU culler (calls f_812342c0)
+812342c0 cull_cpu_occlusion_reader        # docs/graphics/shadows.md "Recipe: the per-view instance cull": table 0x84c2f838 entry 79, cull_instances_view for a single view with its callees inlined (near, 4 planes, the occluder test, LOD, the visible list); also reads the shapes' occlusion report slots
+8009bb80 cull_cpu_shapes                  # docs/graphics/shadows.md: the CPU culler, per model: a1 & h[model+0x10] are the cull flags; per view the model or instance-set test, then the instance cull (table 0x84c2f838), then the per-cascade shape test
 80364080 cull_gpu_dispatch                 # the deleted claims-era patches/depth_grid.c: the query object's culling dispatch: up to 2000 pending 16-byte query records into the +0xf0 block's next copy, flushed, binds +0xf0 (only read: Upload), +0x8 and +0x180, dispatches 8x1x1; its invalidate of the records (0x80364738) is a word patch NOP; Deep RE 11: this object is the light_probe_interpolator manager (hr/renderer.cpp)
 80361a00 cull_gpu_list_reset_one          # games/oot/patches/cull_lists.c: one list's reset (flip, read the member count and the first record's w0, zero both, flush); only cull_gpu_lists_reset calls it, and that is replaced
 80361c80 cull_gpu_lists_reset             # games/oot/patches/cull_lists.c (its records given Vulkan's layout after it): once a frame from cull_frame_begin, x0 culling object a: flips, reads and resets each of its lists (0x0, 0x180, 0x1b8, 0x30, 0x68/0x90/0xe0, 0x108, 0x140), the six header lists (report_reader_b), 0x608
@@ -1783,3 +1783,11 @@
 803e9970 wind_direction_get               # docs/graphics/blocks-environment.md "The wind words": W vfunc +0x140, W+0xe94 or W+0xea0 by W+0xe80 bit 0
 803e9ad0 wind_speed_get                   # docs/graphics/blocks-environment.md "The wind words": W vfunc +0x138, W+0xe90 or the lerp of two wind_gust_speed
 803e9b40 wind_gust_speed                  # docs/graphics/blocks-environment.md "The wind words": the procedural gust speed at a position
+834bca90 cull_occluder_sphere_test        # docs/graphics/shadows.md "Recipe: the per-view instance cull": (r, nearest depth, O, view-space centre): the sphere's screen rectangle against the occluder's min/max pyramid and depth cells; bit 0 set = not proven visible
+8363c470 cull_instances_view              # docs/graphics/shadows.md "Recipe: the per-view instance cull": per instance and view: near, 4 planes, the occluder, LOD, then the visible list (table 0x84c2f838 entries 76..79, 108..111)
+8366d170 cull_visible_list_add            # docs/graphics/shadows.md: appends a 0x28-byte entry (mask +0x1c, [I+0x80] +0x20, LOD +0x26) to the view's visible list [X+0x38] + 0x10 * view
+80861440 draw_visible_list_loop           # docs/graphics/shadows.md "Which loop draws the instances": drawer table 0x84c304a0 entry 12, walks the view's visible list (entry mask bit b[D+0x63])
+83b08450 actor_preactor_model_build       # docs/graphics/pre-actor.md: builds a type's pre-actor model (0x308 bytes, inline constructor, h+0x10 = 0x86 | 0x38) and its cull group
+80823e00 cull_occluder_proj_setup         # docs/graphics/shadows.md: the occluder's W, H, near, far and pixel scale / offset (+0x20..+0x40 of O+0x5a0) from its projection # ? the two loops before them (per-column and per-row planes) are not read
+80ed7770 instance_array_alloc             # docs/graphics/shadows.md: allocates n 0x98-byte instances: +0x70 = 0xffffffff, +0x86 = 0x43, +0x88 = 8
+80827830 instance_array_init              # the instances' UBO object, per-view records ([I+8], 0x40 each) and sphere buffers ([I+0x28], [I+0x90])

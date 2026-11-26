@@ -138,8 +138,8 @@ marked):
    0x8009caf0..0x8009cb1c). It calls it when the instance's +0x86 bit 1 is set, or when bit 0 of the flag word is
    set: `[[model+0x48]+0x70]` bit 0, or model+0x12 & 0x180 (0x8009c334, 0x8009c6a8..0x8009cbf8, branch 0x8009c7c4).
    Otherwise the bit-4 path runs.
-   `f_804295a0` (0x8042a0f4) and `f_83b0a9e0` (0x83b0bcf4) also call it with bit 7; `f_80827830` and `f_831e1e80` call
-   it with 0. The HF "all in +0x40" models (Land_HrlField_Tree_A_01, FarWheat, ShadowBoard_A_01) take this path
+   `f_804295a0` (0x8042a0f4) and `f_83b0a9e0` (0x83b0bcf4) also call it with bit 7; `instance_array_init` 0x80827830
+   and `f_831e1e80` call it with 0. The HF "all in +0x40" models (Land_HrlField_Tree_A_01, FarWheat, ShadowBoard_A_01) take this path
    (I: that they are instanced models with bit 7 is not checked in a capture).
 4. Other readers add the offset back: `cull_cpu_shapes` 0x8009c274 (bit 0x100, the bounds) and `f_800ad910` 0x800ada58
    (bit 0x100, the attached models' position).
