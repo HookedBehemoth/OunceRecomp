@@ -9,7 +9,11 @@ each piece of state it gives:
 - **Verdict:** `same`, `differs`, `ignores` (hr leaves the game's value out), or `n/a` (the game never sets it).
 
 The evidence is the HF run `verify_hf_probe_P1` at present 1500 (2555 draws, 8074 drawlog lines), its texture
-dump, and the zoo's `--dump-draws` record of `hyrulefield_child`. The scripts are in `work/zoo/`: `state_stats.py`
+dump, and the zoo's `--dump-draws` record of `hyrulefield_child`. The rows marked "(`verify_hf_state`)" come from a
+second run with the same settings (`debug.drawlog=1500`, the HF sample overlay, seed 0x5eed, 2645 draws), in which the
+drawlog also writes each draw's depth bias, depth clamp, alpha to coverage, topology, restart, stencil ops, every colour
+target's enable, equation and write mask, and the divisors of the streams the program reads (`renderer/vk_draw.cpp`
+`drawlog`). The scripts are in `work/zoo/`: `state_stats.py`
 (value counts per field), `state_pass.py` (state per pass), `state_who.py` (which draw carries a value),
 `state_cmp.py` (the main pass per fragment program, game against hr), `sys_slots.py` (the system slots) and
 `swz_sweep.py` / `swz_files.py` (the swizzles).
@@ -42,24 +46,24 @@ dump, and the zoo's `--dump-draws` record of `hyrulefield_child`. The scripts ar
 |---|---|---|---|---|
 | Blend enable, colour equation | `set_dynamic`, per target | `fixed_state` off; on for `translucent` materials with a blend mode | 84 of 92 main-pass fragment programs match. Water programs 4618c6bb, 58df647b, 8303d631, eb9f0660 differ only in the equation with blend off | same for those |
 | Blend on opaque materials | as the game sets it | opaque, EQUAL, no write | d938c0e6, e0079929 (eye inners of `Enemy_Guay`, `Npc_Hylia`; `ReductionCliff` `SoftEdge_RN1`, mode opaque, option `gsys_gbuffer_after_fx` 1): SRC_ALPHA / 1−SRC_ALPHA, depth write, LEQUAL. c14f6097: blend on | differs, rule to RE |
-| Alpha equation, targets 1..7 | `set_dynamic` | as target 0 | Not in the records: the extended drawlog adds it | open |
+| Alpha equation, targets 1..7 | `set_dynamic` | as target 0 | (`verify_hf_state`) The alpha equation differs from the colour one on 300 draws, for example SRC_ALPHA / 1−SRC_ALPHA with alpha ONE / ZERO or ZERO / 1−SRC_ALPHA. Target 1 blends on 165 draws (mostly with write mask 0). hr's scene colour has no alpha, so the alpha equation of target 0 has no effect there | same for target 0; other targets per pass |
 | Blend constants | `set_blend_color` | per pass | Bloom upsample ONE / CONSTANT_COLOR (1, 1, 1, 1) matches. Env cube filter CONSTANT_ALPHA 0.2 (history) against hr's first-frame weight | same; cube by design |
 | Write mask | `set_dynamic`, ANDed with the components the program writes | all components | Same per pass | same |
 | Logic op | ignored | off | not set | n/a |
 | Alpha test (`SetAlphaRef`, alpha func) | ignored | none | not set (programs discard) | n/a |
-| Alpha to coverage | `set_dynamic` | off | Not in the records: the extended drawlog adds it | open |
+| Alpha to coverage | `set_dynamic` | off | (`verify_hf_state`) 0 on every draw | same |
 
 ## Depth and stencil
 
 | State | Legacy | hr | HF | Verdict |
 |---|---|---|---|---|
 | Depth test, write, func | `set_dynamic` | per pass; model draws from render infos | Main pass: prepass LESS with write, colour EQUAL without write, as in the game. c06a1c7c (eye outers): the game writes depth, hr does not | same; c06a1c7c differs, rule to RE |
-| Depth bias, its clamp | `set_polygon_offset_clamp`, `offset_en` | none | Not in the records: the extended drawlog adds it | open |
-| Depth clamp | `set_depth_clamp` | off | Not in the records: the extended drawlog adds it | open |
+| Depth bias, its clamp | `set_polygon_offset_clamp`, `offset_en` | none, except the static coarse map (`STOPGAP(static-bias)`) | (`verify_hf_state`, as constant / clamp / slope) Enabled on 404 draws. Cascades (1600², D16): 325 draws with (0, 0, 0), 51 with (6, 0, 7). Foliage local shadow (2432²): (0.2, 0, 7). The 1024² depth pass: (0.2, 0, 7) on 17 draws, (100000, 0, 5) on 1. Main pass: (−5, 0, −0.5) on 5 draws (fs 540bec5d `Water_Kokiri_WaterFall_A`, 9c0cc728 `Player_Child_Eyeshadow_01`, c4511b55 `Tree_GenericBroadleaf_Branch_B`); depth-only fs 3654588c at 1920x1080 and 960x540 likewise | differs, rule to RE (below) |
+| Depth clamp | `set_depth_clamp` | on for the cascades (`layer >= 0`, the static layers too) | (`verify_hf_state`) On for 512 draws: the cascades (1600²), the env cube faces (128², c0 122), the 256x144 depth pass and a 480x270 c0 122 pass. Off at 2432² and 1024² | same for the cascades; check hr's cube and static layers |
 | Depth bounds | ignored, logged once | none | not logged in the run | n/a |
 | Depth mode | `depth_minus_w`: clip z −w..w converted in the last stage | the same conversion (`hr/translate.cpp`) | near = −w | same |
 | Window origin | upper left | upper left, viewport flipped | upper left | same |
-| Stencil | `set_dynamic`, `set_stencil` | off; tie mark only | stencil test 0 on every draw | same |
+| Stencil | `set_dynamic`, `set_stencil` | off; tie mark only | Stencil test 0 on every draw. (`verify_hf_state`) Ops set to compare 7 on 283 draws, reference 0, masks 0xff: no effect with the test off | same |
 
 ## Rasterizer and input assembly
 
@@ -70,9 +74,9 @@ dump, and the zoo's `--dump-draws` record of `hyrulefield_child`. The scripts ar
 | Polygon mode | `set_dynamic` | fill | fill on every draw | same |
 | Line width | fixed 1, logged if not 1 | 1 | not logged | same |
 | Rasterizer discard | `set_rasterizer_discard` | off | 0 on every draw | same |
-| Topology, restart | `set_dynamic`, `set_primitive_restart` | triangle list, no restart | Not in the records: the extended drawlog adds them | open |
+| Topology, restart | `set_dynamic`, `set_primitive_restart` | triangle list, no restart | (`verify_hf_state`) Strips (Vulkan 4) on 277 draws, 116 of them with restart: the main pass's fs 00b53cb1, abcfa60e, e44eaa18 (`MaterialAlb`), 76525ac5, ccd39db9, 59847407 (with restart), the vfx's quads (fs 59ba30fc, 63556c08, …, `Smoke_Fog_00_Fia` at 960x540), and 11 env cube draws. Point list (0) on 2 draws | same where hr draws its own lists of the same triangles; the vfx and the restart draws to check against hr's index buffers |
 | Vertex strides, formats | the stream state | the BFRES buffers | Same mechanism (UINT fetch, conversion in the program) | same |
-| Divisors | a divisor makes a stream instance rate | always per vertex | Not in the records: the extended drawlog adds them | open |
+| Divisors | a divisor makes a stream instance rate | always per vertex | (`verify_hf_state`) No stream that a program reads has a divisor | same |
 | Sample count | `set_dynamic` | 1 | 1 on every draw | same |
 | Sample mask | all ones (`SetSampleMask` ignored) | all ones | not logged | same |
 | Conservative raster | ignored | off | not set | n/a |
@@ -92,18 +96,18 @@ dump, and the zoo's `--dump-draws` record of `hyrulefield_child`. The scripts ar
 | Depth clears | the pass's load op with the clear value | load op clear, 1.0 | Every depth clear is 1.0 | same |
 | Shadow mask clear | as above | (1, 1, 1, 1) | #4213 (1, 1, 1, 1) | same |
 | Water targets | as above | the captured values (`a.clear`) | 5e4 on the front depth, 0 elsewhere | same |
-| Scene colour | the game's load op | cleared to `TargetDesc::clear` (0.02, 0.02, 0.03, 1) | Not cleared: #4605 has no clear at p1500 (the sky covers every pixel) | differs, no effect where the sky draws |
+| Scene colour | the game's load op | Loaded (cleared to 0 once at creation). ZOO-ONLY: a frame without the sky (the model items) clears to 0 | Not cleared: #4605 has no clear at p1500 (the sky covers every pixel) | same (fixed) |
 
 ## The scene colour format
 
 The game's scene colour (#4605) is R11G11B10F (drawlog format 122) and its half-size copy `gsys_color_buffer`
-(#4229, 960x540) is R11G11B10F with swizzle (R, G, B, 1). hr makes both, and `fog_src_`, as `TargetDesc::color`
-(RGBA16F). Verdict: differs.
+(#4229, 960x540) is R11G11B10F with swizzle (R, G, B, 1). Verdict: same after two fixes.
 
-- **Fixed:** `gsys_color_buffer` (`half_`) is now R11G11B10F (`kHalfFormat`). The blit clamps negatives, quantizes to
-  the format's mantissas and reads alpha 1.
-- **Left:** the scene colour itself and `fog_src_`. The tie mark reads the colour target as RGBA16F words
-  (`Renderer::make_tie_mark` checks it), so changing `TargetDesc::color` needs that reader changed first.
+- `gsys_color_buffer` (`half_`) is R11G11B10F (`kHalfFormat`). The blit clamps negatives, quantizes to the format's
+  mantissas and reads alpha 1.
+- `TargetDesc::color` is R11G11B10F, so the scene colour and its copy `fog_src_` are too. Every draw into it stores
+  without negatives and with the format's precision, and a blend's DST_ALPHA reads 1. The tie mark keeps its own
+  images in RGBA16F. `read_post` reads the scene colour as 4-byte texels.
 
 ## Fixes made
 
@@ -111,6 +115,60 @@ The game's scene colour (#4605) is R11G11B10F (drawlog format 122) and its half-
 |---|---|---|---|
 | `gsys_color_buffer` R11G11B10F | `hr/renderer.cpp` | `scene_zoo_static` 230049 px, `scene_hyrulefield_child` 42395 px, others 0 | `scene` 9270 px: mean \|d\| 0.4217 → 0.4172; `bloom_mask` 661 px: 0.0434 → 0.0427 |
 | Projection samplers mipmap nearest (`STOPGAP(proj-sampler-filter)`) | `zoo/main.cpp`, `zoo-inputs.md` | `scene_hyrulefield_child` 46816 px with the first fix, `scene_hyrulefield_adult` 9779, `scene_kokiri_day` 7792, `scene_seed_kokiri_day` 10832 | `scene` 41080 px: 0.37425 → 0.37424; `bloom_mask` unchanged |
+| Scene colour R11G11B10F, loaded instead of cleared | `hr/renderer.h`, `hr/renderer.cpp` | Every golden: scenes 1.10M..1.96M px (mostly by one level), the 11 model items about 230000 px each (their background is 0 now) | `scene`: pixels beyond the format's rounding 91.35% → 82.12%; mean \|d\| over all pixels 0.44115 → 0.44135, `bloom_level1` 0.2167 → 0.2181 |
+
+## Requests to RE
+
+Each request names the draws, the state the game sets, and where the decision probably sits. The draw keys are
+`codes <vs>/<fs>` and `ls <list> dn <draw>` in the drawlog of `verify_hf_probe_P1` (or `verify_hf_state`).
+
+### RE-1: opaque materials the game draws blended, with depth write
+
+| fs | Game draw | hr's draws | Material | Game state | hr state |
+|---|---|---|---|---|---|
+| d938c0e6665734cb | ls 260998 dn 1 (1 draw) | `Npc_Hylia_MU_Ingo_Child`, `Npc_Zora_ZN_001`, `Npc_Hylia_MU_004`, … `Eye_Inner*` / `Mt_Eye_Inner` | eye inner, xlu 0 | blend SRC_ALPHA / 1−SRC_ALPHA, depth test, write, LEQUAL, cull back | opaque, EQUAL, no write |
+| e0079929c149f5ea | ls 260997 dn 172 | `Land_HrlField_ReductionCliff_A_01` `Mt_Land_LakeHrl_CliffEdge_A_02_SoftEdge_RN1` | mode opaque, blend_mode none, option `gsys_gbuffer_after_fx` 1 | as above | as above |
+| c14f609780b8eec2 | ls 261006 dn 0 | `Land_HrlField_CastleGate_A_01` `Mt_Land_Hrlcastle_BlackFade`, `Land_HrlField_HidingHoleJoint_A_04` `Mt_FadeBlack1` | xlu 0 | blend SRC_ALPHA / 1−SRC_ALPHA, write, LEQUAL | no blend, write, LEQUAL |
+| c06a1c7c902a60fe | ls 261004 dn 0 | `Enemy_Tektite_Blue` `Eye_Outer` / `Mt_Lens` | xlu 1 | blend ONE / ONE, depth write, LEQUAL | blend ONE / ONE, no write |
+
+All four game draws sit in job lists recorded at lr 0x8008533c (kind 2). ls 260998, 261004 and 261006 are their own
+lists (call chain 80089640 or 800790c8 → 80085ea4 → 8008154c), apart from the main opaque list 260997
+(8008d978 → 80086694 → 8008154c). Ask:
+
+1. Which function picks the blend and depth state of a material's draw (the one that writes NVN's
+   `ColorState` / `BlendState` / `DepthStencilState` for a model draw), and from which inputs: the render infos
+   (`gsys_render_state_mode`, `gsys_render_state_blend_mode`, `gsys_depth_test_write`, …), the option
+   `gsys_gbuffer_after_fx`, or a pass-level override?
+2. Why these draws are in separate lists (260998, 261004, 261006): which layer or pass puts a material there?
+
+### RE-2: the mask target's local depth shadows
+
+The mask pass (1920x1080, #4213) has two draws hr does not make: fs da501c0f (the foliage shadow, from the 2432²
+D32F map #4279/#4314) and fs c04435cb (from the 1024² map #4215). Both: write mask G | B, blend MIN, depth GEQUAL,
+cull front. Their depth passes carry depth bias (0.2, 0, 7) (one draw at 1024²: (100000, 0, 5)). Ask:
+
+1. Which object owns the 2432² and the 1024² maps, and what places their views (the light matrix the mask draw
+   reads)?
+2. Which casters go into each map (the 2432² map draws `Foliage_Turf_Alb` with fs 91d8621e and d7fb6538)?
+
+### RE-3: depth bias
+
+| Pass | Draws | Bias (constant, clamp, slope) |
+|---|---|---|
+| Cascades (1600², #4199) | 51 of 376: foliage (fs 48f66087, 66756ee5, 66c2d017, 87cd1f63, 8802fae5, ae9f9b92, d1dab91d), fs acfb185a (41), 5e20a8ed (2), 2063bc93 (1) | (6, 0, 7) |
+| Cascades | the other 325 | enabled, (0, 0, 0) |
+| Main colour pass | fs 540bec5d (`Water_Kokiri_WaterFall_A`), 9c0cc728 (`Player_Child_Eyeshadow_01`), c4511b55 (`Tree_GenericBroadleaf_Branch_B`) | (−5, 0, −0.5) |
+| Depth-only 1920x1080 and 960x540 | fs 3654588c | (−5, 0, −0.5) |
+
+Ask: which function sets the polygon offset per draw, and from what (a render info such as a depth-offset value, the
+shadow caster's kind, or the foliage system)? hr sets no bias on these draws.
+
+### RE-4: the system slots hr binds as neutrals
+
+For each image in the table below: which pass writes it in the frame, and which object owns it. `gsys_user0` and
+`gsys_user5` are hr's own images (the sky LUT, the fog pre-pass's AfterWater) when the sky or the pre-pass ran. The
+draw dump of `hyrulefield_child` shows the neutral on all 104 `gsys_user0` and 27 `gsys_user5` records; check whether
+the records come from a pass that runs before the sky (the bindings are taken at `draw_one`).
 
 ## Bindings that hr leaves neutral
 
