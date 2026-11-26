@@ -132,6 +132,11 @@ void barrier(VkCommandBuffer cb, VkImage im, VkImageAspectFlags aspect, VkImageL
 struct Trace {
     FILE* tsv = nullptr;
     FILE* bin = nullptr;
+    // (the memory mode, Renderer::trace_begin_memory: the streams' buffers, open_memstream's)
+    bool memory = false;
+    char* mem_tsv = nullptr;
+    char* mem_bin = nullptr;
+    size_t mem_tsv_size = 0, mem_bin_size = 0;
     uint64_t written = 0;
     uint32_t seq = 0, passes = 0;
     std::unordered_map<uint64_t, std::pair<uint64_t, uint64_t>> seen;   // (bytes hash: off, len)
@@ -5796,6 +5801,22 @@ bool Renderer::trace_begin(const std::string& dir) {
     return true;
 }
 
+bool Renderer::trace_begin_memory() {
+    trace_end();
+    g_trace.memory = true;
+    g_trace.tsv = open_memstream(&g_trace.mem_tsv, &g_trace.mem_tsv_size);
+    g_trace.bin = open_memstream(&g_trace.mem_bin, &g_trace.mem_bin_size);
+    if (!g_trace.tsv || !g_trace.bin) return trace_end(), false;
+    std::fprintf(g_trace.tsv, "seq\tpass\ttarget\twhat\tstage\tkey\ttype\tslot\toff\tlen\tvalue\n");
+    trace_dir_.clear();
+    return true;
+}
+
+void Renderer::trace_take(std::string& tsv, std::string& bin) {
+    tsv.swap(mem_tsv_), bin.swap(mem_bin_);
+    mem_tsv_.clear(), mem_bin_.clear();
+}
+
 bool Renderer::isolate_load(const std::string& path, std::string& error) {
     std::ifstream f(path);
     if (!f) return error = path + ": not readable (tools/verify/verify.py inputs --isolate writes it)", false;
@@ -5843,7 +5864,7 @@ void Renderer::trace_end() {
     if (g_trace.tsv && g_drawset.total) {
         size_t left = 0;
         size_t any = 0;
-        FILE* lf = std::fopen((trace_dir_ + "/drawset_left.tsv").c_str(), "w");   // (the entries no draw took)
+        FILE* lf = trace_dir_.empty() ? nullptr : std::fopen((trace_dir_ + "/drawset_left.tsv").c_str(), "w");   // (the entries no draw took)
         for (const auto& [pass, es] : g_drawset.passes)
             for (const DrawSetEntry& e : es) {
                 left += !e.used && !e.any, any += e.any;
@@ -5903,7 +5924,7 @@ void Renderer::trace_end() {
         for (size_t i = 0; i < std::size(ssao_img_); i++) own.emplace(ssao_img_[i], "ssao_img" + std::to_string(i));
         for (size_t i = 0; i < std::size(ssao_tex_); i++) own.emplace(ssao_tex_[i], "ssao_tex" + std::to_string(i));
         for (size_t i = 0; i < std::size(water_id_); i++) own.emplace(water_id_[i], "water_id" + std::to_string(i));
-        if (FILE* f = std::fopen((trace_dir_ + "/trace_names.tsv").c_str(), "w")) {
+        if (FILE* f = trace_dir_.empty() ? nullptr : std::fopen((trace_dir_ + "/trace_names.tsv").c_str(), "w")) {
             for (const auto& [id, n] : g_trace.ids) {
                 const auto o = own.find(id);
                 std::fprintf(f, "%d\t%s\n", id, o != own.end() ? ("zoo:" + o->second).c_str() : pool_.name(id).c_str());
@@ -5914,6 +5935,11 @@ void Renderer::trace_end() {
         std::fclose(g_trace.tsv);
     }
     if (g_trace.bin) std::fclose(g_trace.bin);
+    if (g_trace.memory) {   // (the streams are closed: their buffers hold what was written)
+        mem_tsv_.assign(g_trace.mem_tsv ? g_trace.mem_tsv : "", g_trace.mem_tsv_size);
+        mem_bin_.assign(g_trace.mem_bin ? g_trace.mem_bin : "", g_trace.mem_bin_size);
+        std::free(g_trace.mem_tsv), std::free(g_trace.mem_bin);
+    }
     g_trace = Trace{};
     g_trace_what.clear();
 }

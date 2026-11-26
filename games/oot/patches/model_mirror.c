@@ -1683,6 +1683,7 @@ static long long dump_present(void) {
     if (at == -2) {
         const char *p = setting_str(SET_DBG_DUMP);
         if (!p || !*p) p = setting_str(SET_DBG_DRAWLOG);
+        if (!p || !*p) p = setting_str(SET_HR_COMPARE);   /* (the comparator's present: hr draws its frame there) */
         at = p && *p ? atoll(p) : -1;
     }
     return at;

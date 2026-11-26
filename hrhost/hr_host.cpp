@@ -235,6 +235,17 @@ HR_HOST_EXPORT void hr_host_mirror_draw(const char* out_dir, int64_t present) {
     if (g_state.load() == 2 && g_args.mirror_draw) hrhost::mirror_draw_frame(out_dir ? out_dir : ".", present);
 }
 
+HR_HOST_EXPORT void hr_host_cmp_config(int64_t present, int64_t every, const char* out_dir) {
+    if (g_state.load() == 2 && g_args.mirror_draw) hrhost::mirror_draw_cmp_config(present, every, out_dir ? out_dir : "");
+    else if (present >= 0) logf("hr host: the comparator needs hr.mirror_draw (and the host up): off");
+}
+HR_HOST_EXPORT void hr_host_cmp_game_target(const hr_cmp_target* t) {
+    if (g_state.load() == 2 && g_args.mirror_draw) hrhost::mirror_draw_cmp_game_target(t);
+}
+HR_HOST_EXPORT void hr_host_cmp_game_done(int64_t present) {
+    if (g_state.load() == 2 && g_args.mirror_draw) hrhost::mirror_draw_cmp_game_done(present);
+}
+
 HR_HOST_EXPORT void hr_host_status(int64_t present) {
     const int st = g_state.load();
     const bool up = st == 2;   // (the device's counters are written only by the validation callback once it is up)

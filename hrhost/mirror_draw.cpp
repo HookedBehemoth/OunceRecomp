@@ -2,6 +2,7 @@
 // the mirror names as the name arrives, and draws a frame when asked. The game's threads only queue work.
 #include "mirror_draw.h"
 
+#include <algorithm>
 #include <cmath>
 #include <condition_variable>
 #include <cstdarg>
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <set>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -34,12 +36,13 @@
 #include "hr/skeleton.h"
 #include "hr/terrain.h"
 #include "hr/bfres.h"
+#include "hr/compare.h"
 
 namespace hrhost {
 namespace {
 
 struct Job {
-    int kind = 0;   // (0 load a model's file, 1 draw a frame)
+    int kind = 0;   // (0 load a model's file, 1 draw a frame, 2 compare a present)
     std::string name;
     int64_t present = 0;
     // (a frame: the mirror's draw set and main camera as they were when it was asked for, at the fence)
@@ -99,6 +102,30 @@ struct State {
 };
 State* g = nullptr;
 
+// (the comparator's state: the game's targets per present as they arrive, hr's frames per present as the worker
+// finishes them; compared on the worker once both are complete)
+struct CmpFrame {
+    std::string out_dir;
+    std::map<std::string, hr::cmp::Target> targets;
+    std::vector<hr::cmp::Draw> draws;
+};
+struct Cmp {
+    std::mutex lock;
+    int64_t present = -1, every = 0;
+    std::string out_dir;
+    std::map<int64_t, std::vector<std::pair<uint32_t, hr::cmp::Target>>> game;   // (by step)
+    std::set<int64_t> game_done, compared;
+    std::map<int64_t, CmpFrame> ours;
+    uint64_t hash_mismatch = 0;
+};
+Cmp g_cmp;
+
+bool cmp_selected(int64_t present) {
+    std::lock_guard<std::mutex> l(g_cmp.lock);
+    if (g_cmp.present < 0 || present < g_cmp.present) return false;
+    return present == g_cmp.present || (g_cmp.every > 0 && (present - g_cmp.present) % g_cmp.every == 0);
+}
+
 void logf(const char* fmt, ...) {
     char line[4096];
     std::va_list a;
@@ -146,6 +173,67 @@ bool write_image(const hr::PostImage& im, const std::string& path) {
     if (!f) return false;
     const bool ok = std::fwrite(h.data(), 1, h.size(), f) == h.size() && std::fwrite(im.bytes.data(), 1, im.bytes.size(), f) == im.bytes.size();
     return std::fclose(f) == 0 && ok;
+}
+
+/// The comparison of `present` once the game's targets and hr's frame are both complete (on the worker)
+void cmp_try(int64_t present) {
+    std::vector<std::pair<uint32_t, hr::cmp::Target>> gl;
+    CmpFrame ours;
+    std::string out_dir;
+    {
+        std::lock_guard<std::mutex> l(g_cmp.lock);
+        if (!g_cmp.game_done.count(present) || !g_cmp.ours.count(present) || g_cmp.compared.count(present)) return;
+        g_cmp.compared.insert(present);
+        gl = std::move(g_cmp.game[present]), ours = std::move(g_cmp.ours[present]);
+        g_cmp.game.erase(present), g_cmp.ours.erase(present);
+        out_dir = g_cmp.out_dir.empty() ? ours.out_dir : g_cmp.out_dir;
+    }
+    std::stable_sort(gl.begin(), gl.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<std::string> order;
+    std::map<std::string, hr::cmp::Target> game;
+    std::set<uint64_t> keys;
+    for (auto& [step, t] : gl) {
+        if (game.count(t.name)) continue;   // (a name twice: its first)
+        order.push_back(t.name);
+        for (const hr::cmp::Draw& d : t.draws) keys.insert(d.keys[0]), keys.insert(d.keys[1]);
+        game[t.name] = std::move(t);
+    }
+    // (the words each stage reads: work/verify/reads.txt of the repository the run is in)
+    std::error_code aec;
+    const std::string abs_out = std::filesystem::absolute(out_dir, aec).string();   // (a run's folder is the game's working directory)
+    const size_t wr = abs_out.find("/work/oot/runs/");
+    const std::string reads_path = (wr == std::string::npos ? std::string(".") : abs_out.substr(0, wr)) + "/work/verify/reads.txt";
+    hr::cmp::Reads reads;
+    std::string error;
+    const bool have_reads = hr::cmp::load_reads(reads_path, std::vector<uint64_t>(keys.begin(), keys.end()), reads, error);
+    if (!have_reads) logf("hr compare at present %lld: block words not compared: %s", (long long)present, error.c_str());
+    const hr::cmp::Report r = hr::cmp::compare_frame(order, game, ours.targets, ours.draws, have_reads ? &reads : nullptr);
+    logf("hr compare at present %lld: %zu game targets, %zu hr targets, %zu hr draws", (long long)present, game.size(),
+         ours.targets.size(), ours.draws.size());
+    for (const std::string& line : r.lines) logf("hr compare at present %lld: %s", (long long)present, line.c_str());
+    if (!r.diverged) {
+        logf("hr compare at present %lld: no divergence", (long long)present);
+        return;
+    }
+    // (it fired: the report and the diverging pair, hr's side with the draws of its aligned rendering)
+    const std::string dir = out_dir + "/compare_" + std::to_string(present);
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    if (FILE* f = std::fopen((dir + "/report.txt").c_str(), "w")) {
+        for (const std::string& line : r.lines) std::fprintf(f, "%s\n", line.c_str());
+        std::fprintf(f, "first divergence: %s (%s)\n", r.target.c_str(), r.klass.c_str());
+        std::fclose(f);
+    }
+    bool ok = hr::cmp::write_target(dir + "/game_" + r.target + ".cmp", game[r.target], error);
+    if (ours.targets.count(r.target)) {
+        hr::cmp::Target z = std::move(ours.targets[r.target]);
+        z.have_draws = r.pass != 0;
+        for (hr::cmp::Draw& d : ours.draws)
+            if (r.pass && d.pass == r.pass) z.draws.push_back(std::move(d));
+        ok = hr::cmp::write_target(dir + "/hr_" + r.target + ".cmp", z, error) && ok;
+    }
+    logf("hr compare at present %lld: first divergence %s (%s); %s %s", (long long)present, r.target.c_str(), r.klass.c_str(),
+         ok ? "written to" : ("not all written (" + error + "):").c_str(), dir.c_str());
 }
 
 /// An RGBA8 PNG with stored (uncompressed) deflate blocks: no zlib in the game's process (about 4 bytes a pixel)
@@ -845,17 +933,68 @@ void draw(const Job& job) {
     std::vector<hr::DrawRecord> recs;
     std::string error;
     std::error_code ec;
-    std::filesystem::create_directories(out_dir + "/bloom", ec);
+    // (the comparator's present: the trace and the targets stay in memory, no files unless it fires)
+    const bool cmp = cmp_selected(present);
+    if (!cmp) std::filesystem::create_directories(out_dir + "/bloom", ec);
     // (the verifier's trace of every draw and dispatch: verify.py inputs aligns hr's passes and draws with the game's)
-    const bool traced = g->renderer.trace_begin(out_dir);
+    const bool traced = cmp ? g->renderer.trace_begin_memory() : g->renderer.trace_begin(out_dir);
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
-    if (traced) g->renderer.trace_end();
+    if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)
     if (!rendered) {
         logf("hr mirror draw at present %lld: render failed: %s", (long long)present, error.c_str());
         return;
     }
     logf("hr mirror draw at present %lld: instance LOD: %u instances ruled, %u above LOD 0; foliage %u draws, %u task steps",
          (long long)present, fs.lod_ruled, fs.lod_above0, fs.foliage_draws, fs.foliage_tasks);
+    if (cmp) {
+        CmpFrame f;
+        f.out_dir = out_dir;
+        std::string tsv, bin, why;
+        auto put = [&](const char* name, hr::PostImage& im) {
+            hr::cmp::Target t;
+            t.name = name, t.image.format = (uint32_t)im.format, t.image.width = im.width, t.image.height = im.height;
+            t.image.bytes = std::move(im.bytes);
+            f.targets[name] = std::move(t);
+        };
+        // (the targets in pass order, by targets.json's names; one hr lacks is listed as not compared. The scene's
+        // before the post chain, as the file mode reads it)
+        hr::PostImage im;
+        if (g->renderer.sky_ran() && g->renderer.read_post(9, im, why)) put("sky_lut", im);
+        if (g->renderer.read_shadow(1, im, why)) put("nld", im);
+        static const char* const kWater[5] = {"water_surface_depth", "water_front_info", "water_front_depth", "water_addition", "water_merge"};
+        if (g->renderer.water_ran())
+            for (int k = 0; k < 5; k++)
+                if (g->renderer.read_water(k, im, why)) put(kWater[k], im);
+        for (int k = 0; k < hr::SunShadow::kCascades; k++)
+            if (g->renderer.read_shadow(3 + k, im, why)) put(("cascade" + std::to_string(k)).c_str(), im);
+        if (g->renderer.read_shadow(0, im, why)) put("shadow_mask", im);
+        if (g->renderer.fog_ran() && g->renderer.read_post(10, im, why)) put("fog_pre_before", im);
+        if (g->renderer.fog_ran() && g->renderer.read_post(11, im, why)) put("fog_pre_after", im);
+        if (g->renderer.read_post(0, im, why)) put("scene", im);
+        {   // (the post chain (the bloom's targets), traced too)
+            hr::Tonemap tm;
+            std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+            tm.bloom_threshold = scene.bloom_threshold, tm.bloom_intensity = scene.bloom_intensity, tm.bloom_clamp = scene.bloom_clamp;
+            tm.dof_near = cam.near_, tm.dof_far = cam.far_;
+            hr::Presented shot;
+            if (!g->renderer.present(tm, shot, why)) logf("hr compare at present %lld: no post chain (%s)", (long long)present, why.c_str());
+        }
+        if (traced) g->renderer.trace_end();
+        static const char* const kBloom[5] = {"bloom_mask", "bloom_level1", "bloom_level2", "bloom_level3", "bloom_level4"};
+        for (int k = 0; k < 5; k++)
+            if (g->renderer.read_post(1 + k, im, why)) put(kBloom[k], im);
+        g->renderer.trace_take(tsv, bin);
+        if (!traced || !hr::cmp::parse_trace(tsv, bin, f.draws, why))
+            logf("hr compare at present %lld: no hr draws (%s)", (long long)present, traced ? why.c_str() : "the trace did not start");
+        logf("hr compare at present %lld: hr frame kept: %zu targets, %zu draws, trace %zu + %zu bytes", (long long)present,
+             f.targets.size(), f.draws.size(), tsv.size(), bin.size());
+        {
+            std::lock_guard<std::mutex> l(g_cmp.lock);
+            g_cmp.ours[present] = std::move(f);
+        }
+        cmp_try(present);
+        return;
+    }
     hr::PostImage nld;
     const bool wrote = g->renderer.read_shadow(1, nld, error) && write_image(nld, out_dir + "/bloom/nld.bin");
     // (viewable images: the scene target (bloom/scene.bin; mirror_view.py makes its PNG) and hr's presented frame with the
@@ -940,6 +1079,7 @@ void worker() {
             g->jobs.pop_front();
         }
         if (j.kind == 0) load(j.name);
+        else if (j.kind == 2) cmp_try(j.present);
         else draw(j);
     }
 }
@@ -986,6 +1126,61 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
         hr::MirrorCallState c;
         if (g->mirror->call_state(id, c)) j.calls[id] = std::move(c);
     }
+    push(std::move(j));
+}
+
+void mirror_draw_cmp_config(int64_t present, int64_t every, const std::string& out_dir) {
+    {
+        std::lock_guard<std::mutex> l(g_cmp.lock);
+        g_cmp.present = present, g_cmp.every = every, g_cmp.out_dir = out_dir;
+    }
+    if (present >= 0) logf("hr compare: on at present %lld, every %lld; diverging pairs to %s", (long long)present, (long long)every,
+                           out_dir.empty() ? "the hr frame's directory" : out_dir.c_str());
+}
+
+void mirror_draw_cmp_game_target(const hr_cmp_target* t) {
+    if (!t || t->size < sizeof(hr_cmp_target) || !cmp_selected(t->present)) return;
+    hr::cmp::Target c;
+    c.name = t->name ? t->name : "";
+    c.image.format = t->format, c.image.width = t->width, c.image.height = t->height;
+    if (t->texels) c.image.bytes.assign((const uint8_t*)t->texels, (const uint8_t*)t->texels + t->texel_bytes);
+    const bool hash_ok = hr::cmp::hash(c.image.bytes) == t->hash;
+    c.have_draws = t->ndraws > 0;
+    for (uint32_t i = 0; i < t->ndraws; i++) {
+        const hr_cmp_draw& d = t->draws[i];
+        hr::cmp::Draw o;
+        o.keys[0] = d.keys[0], o.keys[1] = d.keys[1];
+        o.label = std::to_string(d.ls) + "/" + std::to_string(d.dn);
+        for (uint32_t k = 0; k < d.nbindings; k++) {
+            const hr_cmp_binding& b = d.bindings[k];
+            if (b.kind != 0 || !b.bytes) continue;   // (the uniform banks: what the block words compare)
+            o.blocks.push_back({b.stage, b.slot, std::vector<uint8_t>(b.bytes, b.bytes + b.size)});
+        }
+        c.draws.push_back(std::move(o));
+    }
+    std::lock_guard<std::mutex> l(g_cmp.lock);
+    if (!hash_ok && !g_cmp.hash_mismatch++)
+        logf("hr compare at present %lld: %s: the engine's hash %016llx is not XXH64 of its texels (%016llx)", (long long)t->present,
+             c.name.c_str(), (unsigned long long)t->hash, (unsigned long long)hr::cmp::hash(c.image.bytes));
+    g_cmp.game[t->present].push_back({t->step, std::move(c)});
+    // (presents hr draws no frame for would pile up: the latest four kept)
+    while (g_cmp.game.size() > 4) {
+        logf("hr compare: the game's targets of present %lld dropped (no hr frame for them)", (long long)g_cmp.game.begin()->first);
+        g_cmp.game_done.erase(g_cmp.game.begin()->first);
+        g_cmp.game.erase(g_cmp.game.begin());
+    }
+}
+
+void mirror_draw_cmp_game_done(int64_t present) {
+    size_t n = 0;
+    {
+        std::lock_guard<std::mutex> l(g_cmp.lock);
+        n = g_cmp.game.count(present) ? g_cmp.game[present].size() : 0;
+        g_cmp.game_done.insert(present);
+    }
+    logf("hr compare at present %lld: the game's %zu targets complete", (long long)present, n);
+    Job j;
+    j.kind = 2, j.present = present;
     push(std::move(j));
 }
 

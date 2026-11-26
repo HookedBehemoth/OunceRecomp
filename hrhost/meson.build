@@ -22,3 +22,11 @@ executable('zoo_placed', files('zoo_placed.cpp', '../zoo/scene.cpp'),
   dependencies: [hr_dep],
   link_args: target_args + ['-fuse-ld=lld'],
   build_by_default: false)
+# cmp_check (hrhost/cmp_check.cpp): the comparator's core on files (the game's HRCMP1 targets against an hr frame's output).
+#   meson compile -C build/zoo cmp_check
+executable('cmp_check', files('cmp_check.cpp'),
+  cpp_args: hrhost_cpp_args,
+  implicit_include_directories: false,
+  dependencies: [hr_dep],
+  link_args: target_args + ['-fuse-ld=lld'],
+  build_by_default: false)

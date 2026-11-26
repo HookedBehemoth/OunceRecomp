@@ -5,11 +5,13 @@
    instead, from that event's thread, and hr's device is set up only with hr.host. With both off (the default) nothing
    is loaded. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "hos.h"
 #include "hos_paths.h"
 #include "os.h"
 #include "patches.h"
+#include "renderer.h"
 #include "../../../hrhost/hr_host.h"
 
 extern const char *hos_romfs_dir;   /* (nn_fs.c) */
@@ -23,11 +25,33 @@ static char m_romfs[OS_PATH_MAX], m_store[OS_PATH_MAX], m_cache[OS_PATH_MAX];
 static hr_host_args m_args;
 
 static void log_line(const char *line) { hos_log("%s", line); }
+/* (hr.compare: hr's comparator configured with the setting pair the renderer reads too, and the renderer's sink
+   (renderer/vk_fence.cpp gpu_compare_sink) given hr's two entries: the game's targets of that frame, then done) */
+static void compare_wire(void) {
+    const char *p = setting_str(SET_HR_COMPARE);
+    if (!p || !*p) return;
+    void (*config)(int64_t, int64_t, const char *) = NULL;
+    void (*target)(const hr_cmp_target *) = NULL;
+    void (*done)(int64_t) = NULL;
+    void (*sink)(void (*)(const hr_cmp_target *), void (*)(int64_t)) = NULL;
+    *(void **)&config = os_lib_sym(m_lib, "hr_host_cmp_config");
+    *(void **)&target = os_lib_sym(m_lib, "hr_host_cmp_game_target");
+    *(void **)&done = os_lib_sym(m_lib, "hr_host_cmp_game_done");
+    *(void **)&sink = rx_direct_sym("gpu_compare_sink");
+    if (!config || !target || !done || !sink) {
+        hos_log("hr host: compare: %s", !sink ? "the renderer has no gpu_compare_sink" : "the module lacks the hr_host_cmp_ entries");
+        return;
+    }
+    config(atoll(p), setting_int(SET_HR_COMPARE_EVERY), "");
+    sink(target, done);
+    hos_log("hr host: compare: at present %s, every %d; the renderer's sink wired", p, (int)setting_int(SET_HR_COMPARE_EVERY));
+}
 static void init_thread(void *arg) {
     (void)arg;
     const int64_t t0 = os_now_ns();
     const int r = m_init(&m_args);
     hos_log("hr host: init %s after %.0f ms", r ? "failed" : "done", (double)(os_now_ns() - t0) / 1e6);
+    if (!r) compare_wire();
 }
 /* the game folder (the executable's, hos_paths.h), with a trailing '/' */
 static int game_dir(char *out, size_t cap) {

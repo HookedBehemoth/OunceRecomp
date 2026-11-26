@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <string>
 
+#include "hr_host.h"
+
 namespace hr {
 class Assets;
 class Device;
@@ -22,5 +24,17 @@ void mirror_draw_model(const std::string& name);
 /// Draws the mirror's draw set now (on the worker; returns at once): out_dir receives nld.bin (bloom/), draws.tsv and
 /// a summary line in the log
 void mirror_draw_frame(const std::string& out_dir, int64_t present);
+
+// ---- the comparator (work/handover/compare.md; hr/compare.h): at a selected present, hr's frame is kept in memory (its
+// targets and its trace) and compared with the game's targets in pass order once both are complete; the log gets one line
+// per target up to the first divergence; only then are files written: <out>/compare_<present>/ report.txt and the
+// diverging pair (game_<name>.cmp, hr_<name>.cmp; hrhost/cmp_check reads them)
+/// present -1: off; every > 0: also each every-th present after it; out_dir: where the diverging pair goes (empty: the
+/// hr frame's out_dir)
+void mirror_draw_cmp_config(int64_t present, int64_t every, const std::string& out_dir);
+/// One game target (any thread; copied)
+void mirror_draw_cmp_game_target(const hr_cmp_target* t);
+/// The game's targets of `present` are complete
+void mirror_draw_cmp_game_done(int64_t present);
 
 }  // namespace hrhost

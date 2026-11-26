@@ -210,7 +210,10 @@ public:
     bool present(const Tonemap& tm, Presented& out, std::string& error);
     /// The verify trace of what follows (until trace_end): DIR/trace.tsv, trace.bin, trace_names.tsv (renderer.cpp Trace)
     bool trace_begin(const std::string& dir);
+    /// The same trace into memory (no files): trace_take after trace_end hands over the tsv's text and the bin's bytes
+    bool trace_begin_memory();
     void trace_end();
+    void trace_take(std::string& tsv, std::string& bin);
     /// Isolation mode (tools/verify/verify.py inputs --isolate): the game's words for the traced frame's draws, by trace
     /// number, written over the zoo's in bind_stages; false: unreadable (error says why)
     bool isolate_load(const std::string& path, std::string& error);
@@ -393,6 +396,7 @@ private:
     int cell_noise_id_ = -1, wrap_sampler_ = 0;
     bool cell_noise_ready_ = false, cell_noise_drawn_ = false;
     std::string trace_dir_;   // (trace_begin's)
+    std::string mem_tsv_, mem_bin_;   // (trace_begin_memory's, after trace_end)
     // (the vfx draws (set_vfx): per draw its program, its textures' pool ids and samplers, its mesh's place
     // in vfx_mesh_ (positions, uvs, indices))
     struct VfxGpu {
