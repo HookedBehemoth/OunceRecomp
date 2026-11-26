@@ -50,6 +50,22 @@ struct SkyParam {
 /// agl__SkyParam.gyml" is the romfs file agl/SkyParam/X.agl__SkyParam.bgyml); false: missing (why says what)
 bool load_sky_param(const Romfs& romfs, const std::string& envset, SkyParam& out, std::string& why);
 
+/// The four aglshpp parameters that choose the shadow mask's format and view swizzle (shadows.md "Recipe: the texture
+/// object's view swizzle"): pass_shadow_prepass 0x8065e180 ORs is_useStaticDepthShadow, is_useDecalAo,
+/// is_useDepth2Normal and is_usePreCombSsao (M+0x308, +0x348, +0x448, +0x568, bit 0); agl_shpp_params_ctor 0x80cfaed0
+/// sets all four to 0. The values are the ShadowPrePassParam file's that the EnvSetParam
+/// gsys/EnvSetParam/<envset>.gsys__EnvSetParam.bgyml names in "ShadowPrePass" (its $parent chain), each key through the
+/// file's own $parent chain; a key no file sets keeps the constructor's 0
+struct ShadowPrePassParam {
+    std::string file;   // (the ShadowPrePassParam file; empty: the env set names none, the constructor's values)
+    bool use_static_depth_shadow = false, use_decal_ao = false, use_depth2_normal = false, use_pre_comb_ssao = false;
+    /// The mask's format and swizzle: RGBA8 (G, A, B, R) when any is set, else RG8 (G, 1, 1, R)
+    bool full() const { return use_static_depth_shadow || use_decal_ao || use_depth2_normal || use_pre_comb_ssao; }
+};
+
+/// The env set's ShadowPrePassParam; false: a file of the chain is unreadable (why says what)
+bool load_shadow_prepass_param(const Romfs& romfs, const std::string& envset, ShadowPrePassParam& out, std::string& why);
+
 /// The skybin's three LUTs as RGBA16F texels made linear (row-major, the 3D one slice-major): the sky object's +0x238
 /// (256x64, 2D), +0x330 (256x32x16, 3D: the bake's slot 4) and +0x428 (64x64, 2D)
 struct SkyLuts {

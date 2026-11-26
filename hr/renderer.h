@@ -26,6 +26,9 @@ struct TargetDesc {
     // negatives); the tonemap's target RGBA16F; the presented image the window's sRGB RGBA8 (NVN format 43, sRGB, I))
     VkFormat color = VK_FORMAT_B10G11R11_UFLOAT_PACK32, depth = VK_FORMAT_D32_SFLOAT, tonemapped = VK_FORMAT_R16G16B16A16_SFLOAT;
     VkFormat present = VK_FORMAT_R8G8B8A8_SRGB;
+    // (the shadow mask's format and swizzle, ShadowPrePassParam::full: 1 RGBA8 (G, A, B, R), 0 RG8 (G, 1, 1, R); -1 not
+    // handed over (the game's host): STOPGAP(shadow-prepass-host), taken as 1, what every env set's file gives)
+    int shadow_prepass_full = -1;
 };
 
 struct FrameStats {
@@ -190,6 +193,11 @@ public:
     /// Isolation mode (tools/verify/verify.py inputs --isolate): the game's words for the traced frame's draws, by trace
     /// number, written over the zoo's in bind_stages; false: unreadable (error says why)
     bool isolate_load(const std::string& path, std::string& error);
+    /// Captured draw set (tools/verify/verify.py drawset; sample input, never the default): per trace pass the game's
+    /// draws (code keys, world position). In a listed pass of the traced frame a model draw is drawn only when it matches
+    /// an unused entry, and the prepass's, colour pass's and cascades' culls are not applied (renderer.cpp DrawSet);
+    /// false: unreadable (error says why)
+    bool drawset_load(const std::string& path, std::string& error);
     /// After a present with SMAA: the edge pass's count and the blend-weight pass's grid (s9 as the edge pass left it)
     uint32_t smaa_edges() const { return smaa_count_; }
     uint32_t smaa_groups() const { return smaa_groups_; }

@@ -23,7 +23,7 @@ target's enable, equation and write mask, and the divisors of the streams the pr
 | State | Legacy | hr | HF | Verdict |
 |---|---|---|---|---|
 | Swizzle, file textures | `vk_pool.cpp` texture view: the view's swizzle over the texture's, through the store's channel map | `TexStore`: the prepared store's channel sources | 671 named textures, every game swizzle equal to the store's sources | same |
-| Swizzle, system targets | as above | per slot in `Renderer` | The mask's (G, A, B, R) is in hr (`STOPGAP(shadow-mask-swizzle)`). `gsys_user2` (#1741, R16 array) binds view swizzle (R, R, R, 1): check that the captured texture's view carries it | same, one to check |
+| Swizzle, system targets | as above | per slot in `Renderer` | The mask's format and swizzle come from the env set's four `aglshpp` parameters (RGBA8 (G, A, B, R) in every env set; the in-game host: `STOPGAP(shadow-prepass-host)`). `gsys_user2` (#1741, R16 array) binds view swizzle (R, R, R, 1): check that the captured texture's view carries it | same, one to check |
 | Alpha of X formats | forced to ONE | per format | `gsys_color_buffer` R11G11B10F: alpha reads 1 | same after the fix below |
 | Format | the texture's, or the view's | the store's, or the target's | Never reinterpreted (7562 bindings with a full view, 6674 without one) | same, except the scene colour (below) |
 | Levels, layers | the view's range | whole image | Never a subset | same |

@@ -153,6 +153,36 @@ struct Isolate {
     size_t total = 0, applied = 0;
 };
 Isolate g_isolate;
+/// Captured draw set (Renderer::drawset_load, the zoo's --drawset; sample input): per trace pass the game's draws, each
+/// its vertex (or mesh) and fragment code keys and its world position (verify.py gworld: the shape block c4's matrix
+/// translation plus its world offset at +0x40). In a listed pass of the traced frame:
+/// - draw_one draws a model draw only when an entry matches it: a 'world' entry with its code keys and a world within
+///   1 cm (the verifier's match), once; a 'once' entry (no world) with its keys, once; a 'keys' entry with its keys,
+///   every time (an instanced draw or the terrain: the game's c4 world is its cell's or shared, so which of hr's draws it
+///   stands for is not in the capture). A draw whose keys no entry of the pass has is kept when an entry of other keys
+///   is at its world (hr draws that placement with another program than the game: a separate mismatch). Foliage mesh
+///   draws are not filtered (their positions are on the GPU), nor the terrain's (Draw::fixed_rec): the game's terrain
+///   draws carry no c4 world, and its 28 HF draws are not hr's tiles one for one.
+/// - depth_pass (the prepass, the cascades, the static maps) and the colour pass hand a draw that fails a view test (the
+///   main view's near and side-plane tests, view_culled 2, and the cascades' sphere test) to draw_one with
+///   g_drawset_culled; there only a 'world' or 'once' entry draws it (the capture says the game drew that draw), not a
+///   'keys' entry. The terrain keeps its tests. Still applied: the draw and view bits
+///   (view_culled 1: the game's display state, not a view test), the caster filters, the static cascade skip,
+///   Draw::shadow_only, the instances without a model (the mirror's held-back models) and the cube faces' tests. A game
+///   draw that hr has no item for is not drawn (trace_end counts the entries left, DIR/drawset_left.tsv)
+struct DrawSetEntry {
+    uint64_t vs = 0, fs = 0;
+    bool has_world = false;
+    float world[3] = {};
+    bool any = false;   // ('keys': every draw of its keys)
+    bool used = false;
+};
+struct DrawSet {
+    std::map<uint32_t, std::vector<DrawSetEntry>> passes;
+    size_t total = 0, kept = 0, dropped = 0, other = 0;   // (other: kept, the game drew other keys at its world)
+};
+DrawSet g_drawset;
+bool g_drawset_culled = false;   // (the draw being recorded failed a view test: only a 'world' or 'once' entry draws it)
 thread_local std::string g_trace_what;
 uint32_t g_trace_pass = 0;   // (the rendering the draws are in: its number, from 1; 0 outside one)
 std::string g_trace_target;   // (its render area, WxH)
@@ -188,6 +218,8 @@ void end_rendering(VkCommandBuffer cb) {
     g_trace_pass = 0, g_trace_target.clear();
     vkCmdEndRendering(cb);
 }
+/// In a pass of the captured draw set (DrawSet): the traced frame's rendering is listed
+bool drawset_pass() { return g_trace.tsv && g_trace_pass && g_drawset.passes.count(g_trace_pass); }
 void trace_row(uint32_t seq, int stage, uint64_t key, char type, uint32_t slot, uint64_t off, uint64_t len, uint64_t value) {
     char rest[256];
     std::snprintf(rest, sizeof rest, "%d\t%016llx\t%c\t%u\t%llu\t%llu\t%#llx\n", stage, (unsigned long long)key, type, slot, (unsigned long long)off,
@@ -735,7 +767,11 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         // (the screen-space shadow's target: the scene target's size, R8 (pass_screen_space_shadow 0x80664830), written as storage)
         ci.extent = {t.width, t.height, 1}, ok = ok && dev.make_image(ci, ss_);
         ci.extent = {t.width, t.height, 1};
-        ci.format = VK_FORMAT_R8G8B8A8_UNORM;
+        // (the mask "shadow_prepass_light_buffer" (pass_shadow_prepass 0x8065e180): agl format 0x1e (NVN 0x25, RGBA8) when
+        // any of the four aglshpp parameters is set, else 10 (NVN 0x0d, RG8); TargetDesc::shadow_prepass_full)
+        const bool mask_full = t.shadow_prepass_full != 0;
+        const VkFormat mask_format = mask_full ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R8G8_UNORM;
+        ci.format = mask_format;
         ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         ok = ok && dev.make_image(ci, mask_);
         if (!ok) return error = "the shadow targets", false;
@@ -745,7 +781,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             dv.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, i, 1};
             if (vkCreateImageView(dev.device, &dv, nullptr, &cascade_view_[i]) != VK_SUCCESS) return error = "the cascade views", false;
         }
-        dv.image = mask_.image, dv.format = VK_FORMAT_R8G8B8A8_UNORM, dv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        dv.image = mask_.image, dv.format = mask_format, dv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         if (vkCreateImageView(dev.device, &dv, nullptr, &mask_view_) != VK_SUCCESS) return error = "the mask view", false;
         dv.format = VK_FORMAT_R32_SFLOAT;
         for (auto [im, v] : {std::pair{&nld_, &nld_view_}, {&nld_half_, &nld_half_view_}, {&nld_quarter_, &nld_quarter_view_}})
@@ -758,12 +794,15 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         nld_half_id_ = pool_.add_image(nld_half_.image, VK_FORMAT_R32_SFLOAT, 1, 1, {}, false);
         nld_quarter_id_ = pool_.add_image(nld_quarter_.image, VK_FORMAT_R32_SFLOAT, 1, 1, {}, false);
         depth_half_id_ = pool_.add_image(depth_half_.image, VK_FORMAT_D32_SFLOAT, 1, 1, {}, false);
-        // (the shadow mask as the draws read it through system slot gsys_shadow_prepass: the game's texture object binds it
-        // with the view swizzle (G, A, B, R) (sysbind_system 0x801043ac: nvnTextureViewSetSwizzle with the object's bytes
-        // +0xe8..+0xeb; all 785 bindings of the mask at p1500 of verify_hf_probe_P1), so a sample's x is the mask's G.
-        // STOPGAP(shadow-mask-swizzle): the swizzle as the run's descriptors show it; the writer of +0xe8..+0xeb is untraced)
-        mask_id_ = pool_.add_image(mask_.image, VK_FORMAT_R8G8B8A8_UNORM, 1, 1,
-                                   {VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_A, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_R}, false);
+        // (the shadow mask as the draws read it through system slot gsys_shadow_prepass: pass_shadow_prepass's second copy
+        // of the target's texture object (V+0xe50, 0x8065e794..0x8065e7cc), whose swizzle bytes +0xe8..+0xeb are (3, 5, 4,
+        // 2) = (G, A, B, R) with the RGBA8 mask and (3, 1, 1, 2) = (G, 1, 1, R) with the RG8 one; the binders apply them with
+        // nvnTextureViewSetSwizzle (shadows.md "Recipe: the texture object's view swizzle"). The mask's draws render into
+        // the identity copy (mask_view_))
+        mask_id_ = pool_.add_image(mask_.image, mask_format, 1, 1,
+                                   mask_full ? VkComponentMapping{VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_A, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_R}
+                                             : VkComponentMapping{VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_ONE, VK_COMPONENT_SWIZZLE_R},
+                                   false);
         for (int i = 0; i < 3; i++)
             ssao_tex_[i] = pool_.add_image(ssao_[i].image, VK_FORMAT_R8_UNORM, 1, 1, {}, false), ssao_img_[i] = pool_.add_storage_image(ssao_[i].image, VK_FORMAT_R8_UNORM);
         ss_tex_ = pool_.add_image(ss_.image, VK_FORMAT_R8_UNORM, 1, 1, {}, false), ss_img_ = pool_.add_storage_image(ss_.image, VK_FORMAT_R8_UNORM);
@@ -2136,7 +2175,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // model's cull flags have bit 4 (the pre-actor models' 0xbe): v from the record's rows with these fused multiply-adds,
     // near at 0x8363c6f0..0x8363c704, the planes at 0x8363c708..0x8363c768. No far test (the code has none here). Step 1 (the
     // instance set's box) and step 7 (the occluder) are not done: an instance either would cull is drawn)
-    std::vector<uint8_t> view_culled(instances.size(), 0);
+    std::vector<uint8_t> view_culled(instances.size(), 0);   // (1: step 2, the draw and view bits; 2: the near or a side plane)
     std::vector<float> view_z(instances.size(), std::numeric_limits<float>::quiet_NaN());   // (rec+0x10; NaN: no record)
     if (SceneInputs::ViewRecord vr; scene.main_view(vr)) {
         float planes[4][4];
@@ -2157,7 +2196,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const float vz = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
             view_z[i] = vz;
             if (vr.near > sp[3] - vz) {
-                view_culled[i] = 1, st.view_near++;
+                view_culled[i] = 2, st.view_near++;
                 continue;
             }
             // (v.x, v.y, 0x8363c708..0x8363c744; the planes, 0x8363c748..0x8363c768: max over the 4 of
@@ -2166,7 +2205,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const float vy = R[7] + std::fma(R[6], sp[2], std::fma(R[4], sp[0], R[5] * sp[1]));
             float m = -std::numeric_limits<float>::infinity();
             for (const float* p : planes) m = std::max(m, std::fma(p[2], vz, std::fma(p[1], vy, p[0] * vx)) - p[3]);
-            if (!(m < sp[3])) view_culled[i] = 1, st.view_side++;
+            if (!(m < sp[3])) view_culled[i] = 2, st.view_side++;
         }
     }
     // (the instance LOD, step 9 of the per-view instance cull: f_836b82e0(rec, P) for each instance with a record, the
@@ -2625,6 +2664,48 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 st.draws++, st.foliage_draws++;
                 return true;
             }
+            if (drawset_pass() && !it.d->fixed_rec && !d.fixed_rec) {   // (DrawSet: drawn only when the game drew it in this pass; not the terrain)
+                const float* w = nullptr;
+                float wb[3];
+                for (int s : {1, 0}) {   // (verify.py gworld: the fragment stage's c4, else the vertex stage's)
+                    if (w || s >= ns) continue;
+                    for (const auto& [bank, bytes] : sb[s].blocks)
+                        if (bank == 4 && bytes.size() >= 0x4c) {
+                            float m[12], o[3];
+                            std::memcpy(m, bytes.data(), sizeof m), std::memcpy(o, bytes.data() + 0x40, sizeof o);
+                            for (int r = 0; r < 3; r++) wb[r] = m[4 * r + 3] + o[r];
+                            w = wb;
+                            break;
+                        }
+                }
+                std::vector<DrawSetEntry>& es = g_drawset.passes[g_trace_pass];
+                DrawSetEntry* hit = nullptr;
+                for (DrawSetEntry& e : es) {   // (a 'world' or 'once' entry first, then a 'keys' one)
+                    if (e.used || e.vs != p.vs.key || e.fs != p.fs.key) continue;
+                    if (e.any) {
+                        if (!hit) hit = &e;
+                        continue;
+                    }
+                    if (w && e.has_world && std::max({std::fabs(e.world[0] - w[0]), std::fabs(e.world[1] - w[1]), std::fabs(e.world[2] - w[2])}) > 0.01f)
+                        continue;
+                    hit = &e;
+                    break;
+                }
+                // (no entry of its keys, but the game drew a draw of other keys at its world: hr's program differs from the
+                // game's there (verify.py inputs lists it); kept, as the capture says the game drew the placement)
+                bool other = false;
+                if (!hit && w && std::none_of(es.begin(), es.end(), [&](const DrawSetEntry& e) { return e.vs == p.vs.key && e.fs == p.fs.key; }))
+                    other = std::any_of(es.begin(), es.end(), [&](const DrawSetEntry& e) {
+                        return e.has_world && std::max({std::fabs(e.world[0] - w[0]), std::fabs(e.world[1] - w[1]), std::fabs(e.world[2] - w[2])}) <= 0.01f;
+                    });
+                if (g_drawset_culled && (other || (hit && hit->any))) hit = nullptr, other = false;   // (hr's view tests stand)
+                if (other) g_drawset.other++;
+                else if (!hit) {
+                    g_drawset.dropped++, g_trace_what.clear();
+                    return true;
+                }
+                if (hit) hit->used = !hit->any, g_drawset.kept++;
+            }
             bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
             g_trace_what.clear();
             if (arena.full) return false;   // (this draw's data did not fit: it and the rest are not drawn, the frame fails)
@@ -3072,7 +3153,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
-                if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) continue;   // (the main view's per-instance cull)
+                // (DrawSet: a draw the view tests leave out is drawn when a 'world' or 'once' entry takes it, g_drawset_culled)
+                const bool ds = drawset_pass() && !it.d->fixed_rec;
+                bool culled = false;
+                if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
+                if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) culled = true;   // (the main view's near and side planes)
                 // (the casters' filters are the shadow passes' (layer >= 0); the main view's prepass draws every opaque draw
                 // that has a prepass draw, as its colour draw tests EQUAL against it (model.cpp))
                 if (layer >= 0 && (static_layer ? !it.d->static_caster : !it.d->cascade_caster)) continue;
@@ -3094,10 +3179,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const Instance& in = instances[it.inst];
                     float rec[4];
                     const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
-                    if (have && (!(rec[3] > 0) || !cascade_sphere_in(*sun, layer, rec, rec[3]))) continue;
+                    if (have && (!(rec[3] > 0) || !cascade_sphere_in(*sun, layer, rec, rec[3]))) culled = true;
                 }
-                if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
-                if (layer < 0 && it.d->prepass2 >= 0 && !draw_one(it, it.m->depth_draws[it.d->prepass2], layer, false)) break;
+                if (culled && !ds) continue;
+                g_drawset_culled = culled;
+                const bool drawn = draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false) &&
+                                   !(layer < 0 && it.d->prepass2 >= 0 && !draw_one(it, it.m->depth_draws[it.d->prepass2], layer, false));
+                g_drawset_culled = false;
+                if (!drawn) break;
             }
             if (!static_layer && !arena.full) draw_foliage(k == 0 ? 2 : 1, layer);
             end_rendering(cb);
@@ -4870,8 +4959,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (arena.full) break;
             if (k >= first_late && !copied) copy_half(true);
             if (it.d->shadow_only) continue;   // (Draw::shadow_only: the cascades only)
-            if (it.inst != kNoInstance && view_culled[it.inst]) continue;   // (the main view's per-instance cull)
-            if (!draw_one(it, *it.d, -1, true)) break;
+            if (it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
+            // (the main view's near and side planes; DrawSet: drawn when a 'world' or 'once' entry takes it)
+            const bool culled = it.inst != kNoInstance && view_culled[it.inst];
+            if (culled && !(drawset_pass() && !it.d->fixed_rec)) continue;
+            g_drawset_culled = culled;
+            const bool drawn = draw_one(it, *it.d, -1, true);
+            g_drawset_culled = false;
+            if (!drawn) break;
         }
         if (!copied) copy_half(false);
         else end_rendering(cb);
@@ -5332,7 +5427,7 @@ bool Renderer::read_shadow(int which, PostImage& out, std::string& error) {
     const int layer = which >= 3 ? which - 3 : 0;
     const Image& im = which == 0 ? mask_ : which == 1 ? nld_ : which == 2 ? static_coarse_ : cascade_;
     const VkImageAspectFlags aspect = which >= 2 ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
-    const uint32_t texel = which >= 3 ? 2 : 4;   // (the cascades: D16)
+    const uint32_t texel = which >= 3 ? 2 : which == 0 && im.format == VK_FORMAT_R8G8_UNORM ? 2 : 4;   // (the cascades: D16; an RG8 mask)
     Device& dev = *dev_;
     Buffer buf;
     if (!dev.make_buffer((VkDeviceSize)im.width * im.height * texel, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))
@@ -5528,7 +5623,47 @@ bool Renderer::isolate_load(const std::string& path, std::string& error) {
     return true;
 }
 
+bool Renderer::drawset_load(const std::string& path, std::string& error) {
+    std::ifstream f(path);
+    if (!f) return error = path + ": not readable (tools/verify/verify.py drawset writes it)", false;
+    g_drawset = {};
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.empty() || line[0] == '#') continue;
+        std::vector<std::string> c;
+        std::stringstream ss(line);
+        for (std::string x; std::getline(ss, x, '\t');) c.push_back(x);
+        if (c.size() < 8 || c[2].size() != 16 || c[3].size() != 16 || (c[7] != "world" && c[7] != "keys" && c[7] != "once"))
+            return error = path + ": not a line of pass, target, vs, fs, x, y, z, match: " + line, false;
+        DrawSetEntry e;
+        e.any = c[7] == "keys";
+        e.vs = std::stoull(c[2], nullptr, 16), e.fs = std::stoull(c[3], nullptr, 16);
+        e.has_world = c[4] != "-";
+        if (e.has_world)
+            for (int i = 0; i < 3; i++) e.world[i] = std::stof(c[4 + i]);
+        g_drawset.passes[(uint32_t)std::stoul(c[0])].push_back(e), g_drawset.total++;
+    }
+    if (!g_drawset.total) return error = path + ": no draws", false;
+    return true;
+}
+
 void Renderer::trace_end() {
+    if (g_trace.tsv && g_drawset.total) {
+        size_t left = 0;
+        size_t any = 0;
+        FILE* lf = std::fopen((trace_dir_ + "/drawset_left.tsv").c_str(), "w");   // (the entries no draw took)
+        for (const auto& [pass, es] : g_drawset.passes)
+            for (const DrawSetEntry& e : es) {
+                left += !e.used && !e.any, any += e.any;
+                if (lf && !e.used && !e.any)
+                    std::fprintf(lf, "%u\t%016llx\t%016llx\t%s\n", pass, (unsigned long long)e.vs, (unsigned long long)e.fs,
+                                 e.has_world ? (std::to_string(e.world[0]) + " " + std::to_string(e.world[1]) + " " + std::to_string(e.world[2])).c_str() : "-");
+            }
+        if (lf) std::fclose(lf);
+        std::printf("zoo: --drawset: %zu passes; %zu model draws kept, %zu kept with other keys than the game's at their world, %zu dropped (not in the game's set); %zu of %zu game draws "
+                    "('world' or 'once') not drawn (hr has no such draw, or a foliage draw); %zu 'keys' entries\n",
+                    g_drawset.passes.size(), g_drawset.kept, g_drawset.other, g_drawset.dropped, left, g_drawset.total - any, any);
+    }
     if (g_trace.tsv && g_isolate.total) {
         std::printf("zoo: --isolate: %zu of %zu game words written over the zoo's, in %zu draws\n", g_isolate.applied, g_isolate.total,
                     g_isolate.words.size());

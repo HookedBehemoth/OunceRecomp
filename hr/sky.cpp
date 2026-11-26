@@ -206,6 +206,29 @@ bool deswizzle(const uint8_t* src, size_t n, uint32_t w, uint32_t h, uint32_t d,
 
 }  // namespace
 
+bool load_shadow_prepass_param(const Romfs& romfs, const std::string& envset, ShadowPrePassParam& out, std::string& why) {
+    out = ShadowPrePassParam{};
+    const std::string es_rel = "gsys/EnvSetParam/" + envset + ".gsys__EnvSetParam.bgyml";
+    std::string nwhy;
+    const std::string spp = chain_str(romfs, es_rel, "ShadowPrePass", nwhy);
+    if (spp.empty()) return true;   // (no ShadowPrePass in the chain: the constructor's values)
+    const std::string path = work_path(spp);
+    if (path.empty()) return why = es_rel + ": ShadowPrePass " + spp + " is not a Work/...gyml path", false;
+    out.file = path;
+    const auto flag = [&](const char* key, bool& v) {
+        for (std::string rel = path; !rel.empty();) {
+            BymlNode n;
+            if (!bgyml(romfs, rel, n, why)) return false;
+            if (const BymlNode* f = n.get(key); f && f->type == 0xD0) return v = f->num != 0, true;
+            const BymlNode* parent = n.get("$parent");
+            rel = parent && parent->type == 0xA0 ? work_path(parent->str) : std::string();
+        }
+        return true;   // (no file sets it: the constructor's 0)
+    };
+    return flag("IsUseStaticDepthShadow", out.use_static_depth_shadow) && flag("IsUseDecalAo", out.use_decal_ao) &&
+           flag("IsUseDepth2Normal", out.use_depth2_normal) && flag("IsUsePreCombSsao", out.use_pre_comb_ssao);
+}
+
 bool load_skybin(const Romfs& romfs, const std::string& scene, SkyLuts& out, std::string& why) {
     const std::string rel = "Env/GameScene.Nin_Ounce_NVN2.genvb.zs";
     std::vector<uint8_t> sarc;

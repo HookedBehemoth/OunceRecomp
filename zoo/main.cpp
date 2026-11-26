@@ -262,7 +262,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--isolate FILE] [--dump-bloom] [--trace] [--no-bake] [--no-probes] [--dump-depth] [--tie-mark]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--isolate FILE] [--drawset FILE] [--dump-bloom] [--trace] [--no-bake] [--no-probes] [--dump-depth] [--tie-mark]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -1296,6 +1296,7 @@ int main(int argc, char** argv) {
     bool dump_draws = false, palette_given = false, captured_env = false;
     std::string captured_systex, captured_shape, captured_material, captured_storage;
     std::string isolate;   // (--isolate FILE: verify.py inputs --isolate's words, over the traced frame's (needs --trace))
+    std::string drawset;   // (--drawset FILE: verify.py drawset's game draws per trace pass, the traced frame's draw set (needs --trace))
     std::vector<std::string> vfx_dumps;   // (--vfx-dump <Effect file name>: the Vfx3 loader's view of it, no GPU)
     // (--vfx-blocks FILE, scene mode: the DrawPass 3 single-particle emitters' per-draw blocks (vfx.h
     // vfx_single_particle_blocks) of the esets the cull keeps, as hex, then exit before the GPU; --vfx-time T their emitter
@@ -1383,6 +1384,7 @@ int main(int argc, char** argv) {
         else if (a == "--captured-material") captured_material = val();
         else if (a == "--captured-storage") captured_storage = val();
         else if (a == "--isolate") isolate = val();
+        else if (a == "--drawset") drawset = val();
         else if (a.rfind("--", 0) == 0) return usage();
         else items.push_back(a);
     }
@@ -1426,6 +1428,18 @@ int main(int argc, char** argv) {
         if (!zoo::load_scene(*assets.romfs, path, desc, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
         target.width = 1920, target.height = 1080;   // (the capture's render size, camera m2)
         if (desc.sample && desc.s.render_size[0]) target.width = desc.s.render_size[0], target.height = desc.s.render_size[1];
+        // (the shadow mask's format and swizzle from the env set's ShadowPrePassParam (hr::ShadowPrePassParam); a map
+        // without an env set keeps the aglshpp constructor's 0s: RG8, (G, 1, 1, R))
+        {
+            hr::ShadowPrePassParam spp;
+            std::string why;
+            if (!desc.proj_shadow_b.env_set.empty() && !hr::load_shadow_prepass_param(*assets.romfs, desc.proj_shadow_b.env_set, spp, why))
+                return std::fprintf(stderr, "zoo: shadow pre-pass: %s\n", why.c_str()), 1;
+            target.shadow_prepass_full = spp.full() ? 1 : 0;
+            std::printf("zoo: shadow pre-pass: env set '%s' -> %s: static depth shadow %d, decal AO %d, depth2normal %d, pre-comb SSAO %d: mask %s\n",
+                        desc.proj_shadow_b.env_set.c_str(), spp.file.empty() ? "(none: the constructor's)" : spp.file.c_str(), spp.use_static_depth_shadow,
+                        spp.use_decal_ao, spp.use_depth2_normal, spp.use_pre_comb_ssao, spp.full() ? "RGBA8 (G, A, B, R)" : "RG8 (G, 1, 1, R)");
+        }
         // (the map's own world (WorldParam <base>) and the palette it shows at the description's clock: SageRoom's for
         // zoo_static, as captured)
         if (!palette_given && !desc.base.empty()) {
@@ -2194,6 +2208,10 @@ int main(int argc, char** argv) {
         if (!isolate.empty()) {
             if (!g_trace) return std::fprintf(stderr, "zoo: --isolate needs --trace (its draws are keyed by trace number)\n"), 1;
             if (!renderer.isolate_load(isolate, error)) return std::fprintf(stderr, "zoo: --isolate: %s\n", error.c_str()), 1;
+        }
+        if (!drawset.empty()) {   // (sample input: the traced frame draws the game's draw set, Renderer::drawset_load)
+            if (!g_trace) return std::fprintf(stderr, "zoo: --drawset needs --trace (its passes are the trace's)\n"), 1;
+            if (!renderer.drawset_load(drawset, error)) return std::fprintf(stderr, "zoo: --drawset: %s\n", error.c_str()), 1;
         }
         const int rc = run_scene(dev, renderer, assets, scene, target, slot, desc, scene_limit, dump_draws, flat_normals, no_xlu, skip_shapes,
                                  outdir, goldens);
