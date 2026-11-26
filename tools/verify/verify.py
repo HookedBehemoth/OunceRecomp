@@ -290,7 +290,7 @@ def zoo_trace(out):
     for d in draws.values():
         k = d['keys']
         d['codes'] = (k.get(0) or k.get(7) or k.get(5) or '', k.get(1, ''))
-        d['world'] = gworld(d['blocks'])
+        d['world'] = gworld(d['blocks']) if d['what'] else None   # (a model's draw: its shape block; else matched by order)
         d.setdefault('pass', 0), d.setdefault('target', '')
     return [draws[k] for k in sorted(draws)]
 
@@ -356,7 +356,9 @@ def cmd_inputs(a):
         zs_ = sorted(zp for zp in zpass if zp[1] == size)
         gs_ = sorted(gp for gp in gpass if gp[1] == size)
         zc = [collections.Counter(sig(z['codes'], z['world']) for z in zpass[zp]) for zp in zs_]
-        sc = [[sum((c & gsig[gp]).values()) for gp in gs_] for c in zc]
+        gcodes = {gp: collections.Counter(c for c, _ in gsig[gp].elements()) for gp in gs_}
+        sc = [[sum((c & gsig[gp]).values()) + sum((collections.Counter(k for k, w in c.elements() if w is None) & gcodes[gp]).values())
+               for gp in gs_] for c in zc]
         best = [[0] * (len(gs_) + 1) for _ in range(len(zs_) + 1)]
         for i in range(len(zs_) - 1, -1, -1):
             for j in range(len(gs_) - 1, -1, -1):
@@ -369,7 +371,7 @@ def cmd_inputs(a):
     reads = stage_reads({c for z in zd for c in z['keys'].values()})
     unmatched = collections.Counter()
     used = set()
-    pairs = []
+    pairs, matched = [], []
     for zp, zs in sorted(zpass.items()):
         gp = align.get(zp)
         by_codes = collections.defaultdict(list)
@@ -396,10 +398,11 @@ def cmd_inputs(a):
             else:
                 k = cands[0]   # (no world: the next in the game's order)
             used.add(k)
+            matched.append(k)
             if a.zpass is None or a.zpass == zp[0]: pairs.append((z, k, label))
     print('passes: zoo %d, game %d, aligned %d' % (len(zpass), len(gpass), len(align)))
-    got = collections.Counter(gd[k]['pass'] for _, k, _ in pairs)
-    print('game draws matched: %d of %d (the rest: the zoo has no draw of them in the aligned pass)' % (len(pairs), len(gd)))
+    got = collections.Counter(gd[k]['pass'] for k in matched)
+    print('game draws matched: %d of %d (the rest: the zoo has no draw of them in the aligned pass)' % (len(matched), len(gd)))
     if a.draws:
         for zp in sorted(zpass):
             gp = align.get(zp)

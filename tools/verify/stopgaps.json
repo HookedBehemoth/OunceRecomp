@@ -1,4 +1,6 @@
 {
-  "description": "The STOPGAP ids of the zoo's uniform words, for verify.py inputs: block (the zoo's block name, as --dump-draws names it), the byte range [from, to) and the id (docs/graphics/zoo-inputs.md). Add a row when a STOPGAP fills block words; remove it with the STOPGAP.",
-  "words": []
+  "description": "The STOPGAP ids of the zoo's uniform words, for verify.py inputs: bank (c<bank>), the byte range [from, to), what (a substring of the draw's label: model:shape, or 'prog <vs>/<fs>' for a pass) and the id (docs/graphics/zoo-inputs.md). Add a row when a STOPGAP fills block words; remove it with the STOPGAP.",
+  "words": [
+    {"bank": 4, "from": "0x2c", "to": "0x3c", "what": "prog c3db4c36/5638f0cf", "id": "ev-adapted"}
+  ]
 }
