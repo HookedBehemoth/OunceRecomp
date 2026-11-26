@@ -41,6 +41,22 @@ value. The ResEnvPalette constructor that sets those defaults is not found (U).
 To close it: find the ResEnvPalette constructor (the struct the palette getters `env_palette_color_get` 0x803e3ca0
 and `env_palette_value_get` 0x80478a60 read) and read its stores.
 
+## The cube sky does not get the SkyParam file
+
+`sky_param_list_apply` 0x80f04250 writes the file's fields into the sky at `[binding+0x18]` (0x80f04274). The binding
+here is `[[a2+0x1c8 table]+0x670]+0x6c8`, from `f_80ddc210`. C unless marked:
+
+- `texdata_model_procedural` creates both skies with `sky_lut_set_construct`: `[scene+0xc98]` at 0x80ddad4c and
+  `[scene+0xca0]` at 0x80ddade0. It sets the binding's target to the main sky only: `binding+0x18 = [scene+0xc98]`
+  (0x80ddae48). It also sets `[ca0]+0xbc0` bit 2 and clears bit 7.
+- So the cube sky keeps the constructor's values for the file's fields. For example, +0x740 (`DynamicModifySunColor`,
+  atmosphere block +0x78) stays 0 (`sky_lut_set_construct` 0x80cfc478), which matches the captured 0.
+- The cube sky's per-frame fields that `scene_env_procedural_update` derives from `[c98]` are a separate path: travel,
+  colour, the clamps, and fog +0x9cc.
+- Other file fields that the cube draw reads may also keep their constructor defaults. Check them one at a time
+  against the captures (I: the atmosphere words +0x00 and view words +0xc0.yzw agree, so either their constructor
+  defaults equal the file, or a per-frame copy exists).
+
 ## Open questions
 
 - **`[sky+0xbc0]` bits 0-2.** Their writer is not found. The constructor stores 0x1130060;
