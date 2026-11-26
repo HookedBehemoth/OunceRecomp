@@ -577,6 +577,113 @@ Facts the Hyrule Field runs settled (`mirror_hf_2`, `mirror_hf_3`, `mirror_calls
 Stage 1 does not cover: poses (above), the world matrices of attached nodes (they take the parent's bone matrix),
 groups with a placement delegate, the model component's instance handover (above), the foliage and terrain modules (B2), effects, and the unnamed models.
 
+### Where a pose crosses the seam
+
+C unless marked. Poses do not pass through a ModelUnit slot. They reach the bone local records through the model
+group: a group holds an animation set at `[g+0x40]`, and two drivers apply that set to the group's ModelUnits by
+writing the records directly. Bone modifiers then adjust single bones through the setters.
+
+**The animation set** (0x108 bytes, vtable 0x84c28930). It is made by `f_8050a370` / `f_8050a540`, called from the
+ModelComponent setup `f_83b36330` and from `f_83b198e0`, `f_83b2f800` and `f_80946850`. Its fields:
+
+| Field | Meaning |
+|---|---|
+| `[S+0x40]`, w`[S+0x38]` | the skeletal slots, 0xb0 bytes each. A slot's skeletal animation object is at slot+0x18 (vtable 0x8489a9a0, set at 0x8050b48c) |
+| `[S+0x10]`, w`[S+8]` | one 0x18-byte entry per model of the group. h entry+0x10 is the mode: 1 = one slot (index h`[entry+8]`), otherwise a blend |
+| S+0x18 | the blend buffer (`f_8050a4b0`) |
+| `[S+0x98]`, w`[S+0x90]` | per-slot 0x28-byte records; byte +0x20 bit 2 means "evaluate this slot" |
+| `[S+0xd0]` | a callback object, called between evaluation and apply unless its first slot is the default `g_84cd94e0` |
+| `[S+0xe8]`, h`[S+0xf4]` | the ModelUnit and the model index being applied (written by the drivers) |
+
+**The two drivers.** Both walk the group's nodes. For each node they take the ModelUnit (`[[g+0x28]` + 8·k]`, cast
+through `g_84ca3050`) and set h`[mu+0x12]` bit 0x100 with a direct store (0x802c6b60, 0x802c74e4), not through a slot.
+Then:
+
+1. If the mode is 1, they evaluate the slot's animation with `f_802c73c0`(slot+0x18), call the callback `[S+0xd0]`
+   when it is not the default, and apply with `f_802c8520`(slot+0x18, SK). SK is `[mu+0xf8]`.
+2. Otherwise they blend into S+0x18 (`f_802c7350`, `f_802c83c0`, `f_814f8f60`, `f_802c8480`) and apply with
+   `f_802c8380`(S+0x18, SK), which tail-calls `f_814f9460`(blend buffer, `[SK+0x18]`).
+
+The drivers are:
+
+- **`f_802c6a30`(g, g) → `f_802c6ac0`** (skeleton only), then `f_80b36280` and `f_80a6ba10` (not read). It is called
+  from `f_835afcb0`(g) at 0x835afcd4 when g+0x243 bit 0 is set. `job_calc_runner` calls `f_835afcb0` at 0x8009b318
+  and 0x8009b508 for each group whose g+0x241 bit 2 is set (0x8009acb0, 0x8009a84c), and clears the bit afterwards
+  (0x8009b324). The groups are claimed with an atomic add (0x8009ac68), so this runs in stage C on the main thread
+  and ModuleSystemWorker1-5, in parallel across groups. Who sets g+0x241 bit 2 is U.
+- **`f_802c7420`(g, g, mask)**: skeleton (mask bit 0) plus the material and visibility loops (the slots' vfunc +0x38
+  or `f_814fe6c0` with mu+0xd8, which mark h`[mu+0x14]`). It is called directly from game logic:
+  - `actor_player_calc` (0x82c3fd40, mask 7);
+  - `f_802ca820` (0x802cac0c, mask 7; a vtable slot at 0x84b463f0);
+  - `f_82c3d740`, `f_802bcf40`, `f_80608a20`, `f_809bc040`, `f_809f7220`, `f_826c4b00` and `f_828458a0`.
+
+  (I) These callers run on the BaseProcExecutors in stages A and C, like the setter calls in the census.
+
+**The writers.**
+
+- **`f_802c8520`(A, R)**: R = SK. For each animated bone i < h`[A+0x64]`, b = w`[[A+0x58]` + 4i]`, skipped when
+  b < 0 or (b & 0x7fff) == 0x7fff. The result r = `[A+0x48]` + 0x30·i is written into the record
+  `[SK+0x18]` + 0x60·(b & 0x7fff):
+  - +0x10..+0x18 the scale (r+4..+0xc);
+  - +0x50..+0x58 the translation (r+0x10..+0x18);
+  - flags bits 23-27 from r+0 bits 23-27;
+  - the rotation into +0x20..+0x4f by the function at `g_84cb4e60` / `g_84cb4e68` / `g_84cb4e70`, chosen by
+    `[A+0x7c]` bits 2-3 (0x802c85d0..0x802c8614).
+- **`f_814f9460`(B, records)**: the same per-bone write from the blend buffer (`[B]`, 0x50 per bone, count h`[B+0xa]`),
+  skipping bones whose weight |w| < 1e-5 (0x814f9720).
+
+Nothing else of the record set was found: every other site with the setters' flag mask (0xf0ffffff, 33 sites) is an
+inlined +0x50 / +0x58 / +0x60 copy behind the default-pointer guard. (I) The 931 records the mirror saw set by calls
+are bone-modifier and IK corrections after the apply: `f_8018dba0` and `f_83b87c70` switch "BoneModifier" /
+"BoneModifierPostIK".
+
+**The material, texture-pattern and visibility animation at `[mu+0x168]`.** This is a separate, auto-play set
+(0x48 bytes, vtable `[g_84cb5d18]`).
+
+1. It is built by `f_809bd550` from the model resource's animation table. The callers are `model_unit_init` (0x8051d4c4)
+   and `actor_preactor_model_build` (0x83b08f90, stored at 0x83b08fd0, then `f_809bde10`).
+2. It holds three lists:
+   - +0x10 / +0x18: skeletal objects, 0x90 bytes, class 0x8489a9a0, bound with vfunc +0x140(obj, mu+0xd8);
+   - +0x20 / +0x28: material objects, 0xa0 bytes, vtable 0x8489aa90;
+   - +0x30 / +0x38: a third kind (U).
+3. Each object's frame controller is at `[obj+8]`: frame +0, start +4, end +8, step +0xc, and the play function
+   +0x10. A resource flag of 1 starts it at a random frame below min(end, 3600) (0x809bdb30).
+4. Nothing sets the frame afterwards. Vfunc +0x2a0 (`f_835b6d70`) advances it by the step × `[S+0x40]` (initially
+   1.0) and applies each object with its vfunc +0x38(obj, mu+0xd8). For the skeletal list that is `f_814f5000`, the
+   same record write as `f_802c8520`; its call sets h`[mu+0x12]` bit 0x100. The material list marks h`[mu+0x14]`.
+5. The only caller of +0x2a0 is `cull_cpu_shapes` (0x8009bc34, an inlined copy behind the guard `g_84ca3148`). That
+   is stage C, and the mirror does not wrap +0x2a0. So these animations are engine-internal: their state is the
+   resource plus the scene step, not a game-logic handover.
+
+**Recommendation.**
+
+- **Hook the two writers' entries: `f_802c8520`(A, SK) and `f_814f9460`(B, `[SK+0x18]`).** Together they carry every
+  group pose, and they are reached only from `f_802c6ac0` and `f_802c7420`.
+  - At the entry, the evaluated pose is the handover: the per-bone results (scale, translation, rotation) plus the
+    bone binding table. Identify the model through SK, since the mirror knows each ModelUnit's `[mu+0xf8]`, or
+    through `[S+0xe8]`.
+  - The rotation encoding the three functions read is not decoded (U). Until it is, the pose can be taken at the
+    writers' exits as the records they wrote: the same bytes, without reading other engine state.
+  - A coarser alternative is to hook the drivers `f_802c6a30` and `f_802c7420` (the group and the mask) and read the
+    group's records after them. That is one call per group, but it is a field read, not a handover.
+- **Keep the setters.** Bone modifiers and IK arrive after the apply through +0x50 / +0x58 / +0x60 / +0x70.
+  - (I) Order matters: a setter call before the frame's apply is overwritten by it.
+  - The drivers in stage C (`job_calc_runner`) run after the stage A setters. Whether stage C setters come before or
+    after the stage C apply is U.
+- **The `[mu+0x168]` set** does not need a call seam: hr can run it itself from the resource, the random start and the
+  scene step. Alternatively, the mirror can wrap +0x2a0 to observe it.
+
+**Run requests** (Hyrule Field, as `mirror_calls_5`):
+
+1. `debug.watch` on one animated actor's record, for example the player's ModelUnit `[[mu+0xf8]+0x18]` + 0x60·b +
+   0x50 (12 bytes), for a few frames. Expect writers `f_802c8520` / `f_814f9460`, the thread (BaseProcExecutor or
+   ModuleSystemWorker), and the setter writes after them. The integration patch would need a `texwatch_root_set` for
+   the player's ModelUnit.
+2. A census of the two writers by thread and stage (patch sites at their entries). This counts the records they
+   cover, which should be the 6,605.
+3. Whether any shown ModelUnit has `[mu+0x168]` non-null, and the sizes of its three lists.
+4. A watch on g+0x241 for one animated group, to find who requests the stage C apply.
+
 ### 1a for the foliage and terrain modules
 
 These two systems have no ModelUnit state worth mirroring; their game-logic state is elsewhere. Their own hook
@@ -638,6 +745,29 @@ The slots the thunks wrap: +0x50, +0x58, +0x60, +0x70, +0x80, +0x90, +0xb8, +0xf
 parameter setters), +0x1a0 (reset a material's parameters), +0x1a8 (copy them from another model), +0x1c8, +0x298.
 For +0x80, which hands out the bone's world matrix for writing, the thunk records the bone only. The calls' argument
 layouts are in `games/oot/patches/model_mirror.c` `record`.
+
+### The camera handover
+
+The game's camera objects hand their view and projection to the framework objects the engine reads. The mirror takes
+them where game logic finishes writing them, in `camera_view_loop` 0x804e48c0 (C; `mirror_cam_3`, Hyrule Field):
+
+| What | Where game logic writes it | Hook | Values |
+|---|---|---|---|
+| The view | the game camera C (x19) writes eye, target and up into the framework camera V = `[[C+0x18]+8]` (doubles +0x60..+0x88, floats +0x38, +0x44, +0x50; 0x804e4e58..0x804e4ed0). V's view matrix (+8, 3×4 rows) is then computed inline or through V's vfunc +0x20 (`f_807339c0`); both paths join at 0x804e5068 | `hr_host_camera_view` at 0x804e506c | rows, eye, at, up |
+| The projection | under the camera mutex, C's near +0x134, far +0x138, fovy +0x13c, aspect +0x140 and offset +0x144 go into the framework projection P = `[[C+0x18]+0x10]` (+0x98, +0x9c, +0xa0, +0xb0, +0xb4; sin, cos and tan of fovy/2 at +0xa4..+0xac), 0x804e52e4..0x804e5348 | `hr_host_camera_projection` at 0x804e534c | near, far, fovy, aspect, offset |
+
+hr builds its own projection matrix from these parameters. The engine's camera block is not read.
+
+The engine takes the camera in `f_8035a240` (from `job_calc_runner`, calc stage C). View 0 takes the layer
+L = `[pipeline+0x5f0]`: the matrix of `[L+0x78]`+8 and the projection `[L+0x80]` (`[L+0x1f0]` instead when
+h`[L+0x8a]` has bit 1 and one of bits 0 and 5). The mirror's cross-check hook sits at that call (0x8035a2d4).
+
+At p1500, four game cameras hand over each frame (1006 updates each). The main view's camera is the one at eye
+(−0.045, 151.997, 28.334), with near 0.1, far 25000, fovy 0.8727 (50°) and aspect 16/9. In 997 of 997 takes, the
+engine's main view took exactly the matrix and parameters last handed over.
+
+`STOPGAP(camera-main-binding)`: which game camera feeds the main view is taken from the engine's take (the layer's
+`[L+0x78]`). The game-logic call that binds a camera to the layer is not found yet.
 
 ### The first in-game check
 

@@ -1838,3 +1838,9 @@
 800acd20 submesh_boxes_world_update       # docs/graphics/shadows.md "Recipe: per-submesh selection": (entry, matrix buffer, LOD) world AABBs of the LOD's submeshes into [entry+0x40] from the FSHP boundings [S+0x38]; rigid shapes only
 8049dd00 light_local_shadow_update # docs/graphics/shadows.md "Recipe: what a light hands over": the box, direction, map size L+0x5e8
 831eb120 light_shadow_params_write # docs/graphics/shadows.md "Recipe: what a light hands over": L+0x844..+0x860 (inlined copy at 0x8034bb40)
+802c8520 anim_skeletal_apply_records     # docs/graphics/injection.md "Where a pose crosses the seam": (anim, SK) evaluated per-bone results into [SK+0x18] records
+814f9460 anim_blend_apply_records        # docs/graphics/injection.md "Where a pose crosses the seam": (blend buffer, records) the blended pose into the records
+802c7420 group_anim_apply                # docs/graphics/injection.md "Where a pose crosses the seam": (g, g, mask) the group's animation set onto its ModelUnits, called by game logic
+802c6a30 group_anim_apply_job            # docs/graphics/injection.md "Where a pose crosses the seam": (g, g) from f_835afcb0 in job_calc_runner (stage C)
+835afcb0 group_calc_job                  # docs/graphics/injection.md "Where a pose crosses the seam": per group with g+0x241 bit 2: anim apply (g+0x243 bit 0), f_802d0ca0 (bit 1), per node (bit 2)
+809bd550 model_autoplay_anim_bind        # docs/graphics/injection.md "Where a pose crosses the seam": builds the [mu+0x168] auto-play animation lists
