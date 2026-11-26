@@ -100,6 +100,7 @@ Conventions:
 |---|---|---|---|
 | G1 | Hook 0x803da7d0. Per frame: t (W+0x864), w (P+0x28c), the names of `[P+0x10]`, `[P+0x18]`, `[P+0x20]`, and values 0, 0x3b and 0x4c through the getters. HF across a dawn and across a rain change | The weather field and the palette names; `mirror_draw_33` covered the steady frame only | injection.md "Time of day, weather and the palette blend" |
 | G2 | Break 0x82dfa31c: the caller, O and its vtable. Break on writes to O+0x2f0 bit 0 from any other site. Watch O's first 0x360 bytes across two frames of a moving torch-carrying actor | A light rig's on bit writers, position and bone-follow hook | injection.md "Lights from game logic" |
+| G3 | In Kokiri and the Deku Tree, write-watch `[scene+0x1530]`:8, `[[scene+0xba8]+0xb88]`:4, `+0xba4`:4, `+0xba8`:4 and `+0xc24`:4, and env 0x500, 0x508 and 0x710 (procedural struct S+0x210 + env), for two frames; log each writer's PC and LR. Break 0x80495f24: x23 and which WaterFogParam entry it is | The writers of env 0x450, 0x480's weight, 0x3f0..0x404, 0x500, 0x508 and 0x710, and why the `Fishing` water fog entry feeds 0x350 | blocks-environment.md "Words that differed from the captures" |
 
 ## Run H: separate runs
 

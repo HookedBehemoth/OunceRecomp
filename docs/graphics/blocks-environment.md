@@ -379,21 +379,29 @@ vector W+0xb2c, W+0xb7c may be a second sky direction (I).
 (`exposure_env_set`, `scene_env_state`, `f_80dd86d0`, `texdata_model_procedural`). The indexing texel's texture
 and slot are not traced.
 
-**Words still open (U).** With the light set, caustics, day fraction and the handed-over words written, these words
-of the range still differ from the four captures (HF child, Kokiri, Deku, HF adult; `verify.py inputs`, bank c6):
+**Words that differed from the captures.** With the light set, caustics, day fraction and the handed-over words
+written, these words of the range differed from the four captures (HF child, Kokiri, Deku, HF adult; `verify.py
+inputs`, bank c6). Their writers, from `scene_env_procedural_update` 0x80494700 (code offset = env − 0x1f0) unless
+marked:
 
-| env | Captured | Note |
+| env | Captured | Writer and source |
 |---|---|---|
-| 0x350..0x35c, 0x360 | (0.235273, 0.0586068, 0.0618838), 2 in all four | a `scene_env_procedural_update` store; no ModelSceneEnvParam field has these values. Copying them from the capture leaves HF adult's frame unchanged |
-| 0x3c4 | 0.05 (HF, Deku), 0.1 (Kokiri) | between the SSAO fade words 0x3c0 / 0x3c8 |
-| 0x3f0..0x404 | HF and Deku (1/8192, 1/8192, —, 0.5, 1e-7, 5) | the static depth shadow's words: the game writes them with no static shadow, the zoo only with one |
-| 0x450 / 0x454 | Kokiri (1, 0.2), Deku (1, 0.5) | after the ambient blend words 0x440..0x44c |
-| 0x4f4, 0x500, 0x508 | Kokiri 0.15, 1, −0.5 | 0x4f4 is the store at 0x804982f4 |
-| 0x710 | u32 1000 | after the ModelSceneEnvParam words 0x700..0x70c |
+| 0x350..0x358 | (0.235273, 0.0586068, 0.0618838) in all four | C: at 0x80495fd8..0x80495ff8, each word moves toward its target by the weight w = `[scene+0xdd4]` (x += w × (target − x)). Target = C.rgb × 10^(8·C.a − 7) + (1 − M.rgb) × 10^(8·M.a − 7), with C at +0x3c and M at +0x70 of the water fog object O. O is `[data+0x38]` (flag +0x1d6) of the ModelSceneEnvParam data `[[scene+0xd28]+0x150]`; its fields use the `$parent` fallback. I: the values are exactly those of `Default.game__gfx__ModelSceneEnvParam`'s WaterFogParam entry with WaterFogType `Fishing` (1447827492): Color (0.84706, 0.91765, 0.95294, A 0.62), MulColor (0.094118, 0.8, 0.788235, A 0.8). They are not the file's FishingWatermTurbidityParam values, which the visitor pairs with flag +0x1d6. Why that entry is used is U |
+| 0x35c | 0 | C: moves to 0 by the same weight (0x80496004) |
+| 0x360, 0x364 | 2, — | C: 0x80496038..0x804960e0 moves 0x360 toward O+0x68 (flag +0x9b) and 0x364 toward O+0x38 (flag +0x9c) by w; 0x368 and 0x36c move to 0. I: 0x360 = that entry's FarDensity (2) |
+| 0x3c0, 0x3c4 | 0x3c4: 0.05 (HF, Deku), 0.1 (Kokiri) | C: `[scene+0x1508]` and `[scene+0x150c]` (0x80498358..60). `scene_env_wm_apply` stores them at 0x803dcc8c / 0x803dcc90 from the WorldParam: StaticDepthShadowClampMin (+0x10c) and StaticDepthShadowClampMax (+0x108, flag +0x19e), with `$parent` fallback. KokiriForest_Child sets ClampMax 0.1; HyruleField_Child and Dungeon do not set it, so 0.05 is the class default (I: the captures) |
+| 0x3e0..0x3ec | — | C: with the static shadow on (b`[[sp+0x98]+0x22d]` == 1 and b`[scene+0xe35]` & 0x60 == 0): e = max(StaticDepthShadowEndDist, 1e-7) and b = max(BakeShadowStartDist, 0), both from ModelSceneEnvParam. Otherwise e = 1e-7 (g_83e61094) and b = 0. Then 0x3e0 = max(b, 0), 0x3e4 = e, 0x3e8 = b, 0x3ec = e |
+| 0x3f0..0x404 | HF and Deku (1/8192, 1/8192, —, 0.5, 1e-7, 5) | C: written on both paths, so also with no static shadow. With sb = `[scene+0xba8]`: `[sb+0xc20]` = e (0x8049852c); 0x3f0 = 0x3f4 = `[sb+0xb88]` × 8.138021e-5 (g_83e60944); 0x3f8 = `[sb+0xba4]`; 0x3fc = `[sb+0xba8]`; 0x400 = e; 0x404 = `[sb+0xc24]` + e. The writers of sb's +0xb88, +0xba4, +0xba8 and +0xc24 are U; the captures give 1.5, —, 0.5 and 5 |
+| 0x450 | Kokiri 1, Deku 1 | C: `[scene+0x1534]` (0x804985f8). Its writer is not found by an immediate-offset store scan (U) |
+| 0x454 | Kokiri 0.2, Deku 0.5 | C: 0x8049861c: 0.2 (g_83e60998) when the rendering mode b`[[g_84c9e740]+0x2e5]` is 0, else 0.5. Kokiri and HF are mode 0 and Deku is mode 1 (see [shadows.md](shadows.md) "The rendering mode") |
+| 0x4f4 | Kokiri 0.15 | C: `[scene+0xeb0]` (0x804982f4), stored by `scene_env_wm_apply` 0x803dd104 from palette value 0x3a. I: SSRIntensityScale, by the palette visitor's field order (the field after CausticsShadowAffectedRatio, 0x39) |
+| 0x500, 0x508 | Kokiri 1, −0.5 | U: no store at code offsets +0x310 / +0x318 in `scene_env_procedural_update` |
+| 0x710 | u32 1000 | U: not stored by `scene_env_procedural_update`, which writes 0x708 and 0x70c at 0x80498784 / 0x80498798 |
 
 Run request: in Hyrule Field, write-watch item 0 of `[scene+0x990]` at +0xe0..+0x15f, +0x328..+0x34c and +0x5f0..
 +0x5f8 for two frames and log each writer's PC and LR. Read W+0x9e0..+0xa57 and +0xb7c at the same time. In FS
 `6d777b494c130e88`, log which texture's texel forms the table index. Tracked as A23 in [run-requests](run-requests.md).
+The words still U in the table above are tracked as G3.
 
 ## Open questions
 
