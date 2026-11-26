@@ -1844,3 +1844,25 @@
 802c6a30 group_anim_apply_job            # docs/graphics/injection.md "Where a pose crosses the seam": (g, g) from f_835afcb0 in job_calc_runner (stage C)
 835afcb0 group_calc_job                  # docs/graphics/injection.md "Where a pose crosses the seam": per group with g+0x241 bit 2: anim apply (g+0x243 bit 0), f_802d0ca0 (bit 1), per node (bit 2)
 809bd550 model_autoplay_anim_bind        # docs/graphics/injection.md "Where a pose crosses the seam": builds the [mu+0x168] auto-play animation lists
+80809f50 model_group_scene_set           # docs/graphics/injection.md "What makes a model draw": (g, scene) leaves the old scene (f_80809a60), sets [g+0x60], then f_80809cb0
+80671eb0 scene_group_lists_prune         # docs/graphics/injection.md "What makes a model draw": (L+0x31f8, ...) removes groups with g+0x240 bit 3 / g+0x241 bit 0 from the lists +0x3240 / +0x3250 / +0x3260
+80099350 scene_population_sort           # docs/graphics/injection.md "What makes a model draw": (L+0x31f8) heap-sorts [L+0x3258] by w[g+0x20] when +8 bit 3
+800995a0 cull_population_worker          # docs/graphics/injection.md "What makes a model draw": a copy of job_calc_runner's node test (node+0x1e bits 3/5, [mu+8] & V+0x3b2c, [[mu+0x38]+0x31] & V+0x3b39), then cull_cpu_shapes
+8035c940 scene_view_frame_reset          # docs/graphics/injection.md "What makes a model draw": per frame from job_calc_runner; zeroes the view mask V+0x3b2c (0x8035cac0)
+811c9fe0 model_unit_construct            # docs/graphics/injection.md "What makes a model draw": a ModelUnit constructor (vtable 0x84c28cc8): w[mu+8] = ~0, h[mu+0x10] = 0xbe, w[mu+0xb0] = -1
+82e7a9d0 model_component_visibility_apply # docs/graphics/injection.md "What makes a model draw": (comp, shown) when comp+0xa0 bit 3: instance entries' +0x86 bit 0, ModelUnit entries' w[mu+8] = -shown
+82e7b110 model_component_entry_visible_set # docs/graphics/injection.md "What makes a model draw": (comp, entry, shown) one entry's +0x86 bit 0 / w[mu+8]; returns the old bit
+82e7aae0 model_component_show            # docs/graphics/injection.md "What makes a model draw": model component vfunc +0x68: clears comp+0xa4 bits 0, 1
+82e7aa80 model_component_hide_a          # docs/graphics/injection.md "What makes a model draw": model component vfunc +0x78: comp+0xa4 |= 2
+82e7aaa0 model_component_hide_b          # docs/graphics/injection.md "What makes a model draw": model component vfunc +0x80: comp+0xa4 |= 4
+82e7aac0 model_component_unhide_b        # docs/graphics/injection.md "What makes a model draw": model component vfunc +0x88: comp+0xa4 &= ~4
+82e7af30 model_component_entries_place   # docs/graphics/injection.md "What makes a model draw": per placement: instance record 3x4 / scale, ModelUnit entries through vfunc +0x298
+835b61f0 model_unit_shape_visible_set    # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0x1c8: bit of [mu+0xe8], on change [mu+0x148](mu+0xd8)
+835b5810 model_unit_bone_visible_set     # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0x90: bit of [mu+0xe0], on change [mu+0x140](mu+0xd8)
+80513400 model_unit_material_param_set   # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0x128: (value, mu, material, param) into the material copy, dirty bit
+835b5a50 model_unit_material_bool_set    # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0xf8: as +0x128 with value & 1
+8051a450 model_unit_material_pass_slot_set # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0x1e0: (mu, material, pass, value) b[SI+0x2c+pass] of that material's items
+835ba170 model_unit_items_instance_count_set # docs/graphics/injection.md "What makes a model draw": ModelUnit slot +0x260: h[SI+0x5c] on every shape item
+8051dd50 model_unit_shape_item_set       # docs/graphics/injection.md "What makes a model draw": (mu, item, index, record) stores the item, copies its pass slots, rebuilds the visible list h[mu+0x24] / [mu+0x30]
+80517350 model_visible_shapes_rebuild_a  # docs/graphics/injection.md "What makes a model draw": rebuilds [mu+0x30] / h[mu+0x24] from item vfunc +0x20, sets h[mu+0x12] bit 9
+80517620 model_visible_shapes_rebuild_b  # docs/graphics/injection.md "What makes a model draw": the same as model_visible_shapes_rebuild_a

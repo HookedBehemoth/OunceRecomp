@@ -684,6 +684,112 @@ are bone-modifier and IK corrections after the apply: `f_8018dba0` and `f_83b87c
 3. Whether any shown ModelUnit has `[mu+0x168]` non-null, and the sizes of its three lists.
 4. A watch on g+0x241 for one animated group, to find who requests the stage C apply.
 
+### What makes a model draw
+
+These are the tests on the engine's path from a scene's group lists to a recorded draw, in the order the engine runs
+them. Each one can drop a model, or all of its shapes, before a draw is recorded. C means traced in the code, I means
+inferred, and U means unknown. L is a scene: an entry of `[R+0x38]`, R = `[g_84ea2780]`. It is the same object as
+`f_80809e00`'s scene (mutex +0x3220, listeners +0x178). V = `[L+0x3270]` is the scene that holds the view masks, g is a
+model group, and mu is a ModelUnit.
+
+**Stage C, the groups** (`job_calc_runner` 0x800998a0). There are two walks with the same tests:
+
+- the population walk over `[L+0x3258]` (count L+0x3250, 0x8009a7b8..0x8009a99c). It appends the passing chains to
+  `[L+0x3290]`, the model chains the passes read;
+- the walk over `[L+0x3248]` (count L+0x3240, 0x8009abe0..0x8009af48). It calls `cull_cpu_shapes` per passing node
+  without an append.
+
+`cull_population_worker` 0x800995a0 is a third copy of the node test (0x80099650..0x80099734), called at 0x8009b094.
+
+| # | Test (drops when) | Code | Field | Who sets the field | Mark |
+|---|---|---|---|---|---|
+| G1 | the group is not in the list being walked | 0x8009a7f0, 0x8009ac04 | membership of `[L+0x3258]` / `[L+0x3248]` | The scene list `[L+0x3218]` (count +0x3210) gets the group from `f_80809e00`, reached through `model_group_scene_set` 0x80809f50 (g, scene) and `f_80809cb0` when `[g+0x60]` is set; `f_80809a60` removes it. `job_list_reset` empties +0x3240 / +0x3250 / +0x3260 on one branch (0x80671bc0). `scene_group_lists_prune` 0x80671eb0 removes the groups that fail G2. `scene_population_sort` 0x80099350 sorts +0x3258 by w`[g+0x20]`. Who copies the groups from +0x3218 into +0x3248 / +0x3258 is U | C, U for the copy |
+| G2 | g+0x240 bit 3 or g+0x241 bit 0 is set | 0x8009a828..0x8009a83c, 0x8009ac8c..0x8009aca0 | b g+0x240, b g+0x241 | `model_group_create` builds g+0x240 = 1 \| cfg+9 << 1 \| cfg+0xa << 2 \| cfg+0xb << 4 \| cfg+0x19 << 7 (0x809dce54..0x809dce84). Bit 3 is set only if cfg+0xa is above 1, and no other writer of bit 3 was found (I). g+0x241 bit 0 is set by `f_835ae6e0` (its caller `f_82c220f0`): a group release (I) | C for the test |
+| G3 | the scene's chain array is full: L+0x3288 + w`[g+0x20]` ≥ L+0x328c skips the group; a chain whose slot index reaches L+0x328c is dropped | 0x8009a884..0x8009a89c, 0x8009a960..0x8009a96c | w L+0x3288, L+0x328c | `job_list_reset` copies +0x3288 to +0x3298 and zeroes +0x3288 (0x806718e8..0x80671900) | C |
+| N1 | the chain head's node+0x1e bit 3 is set: the whole chain is skipped | 0x8009a8cc, 0x8009acfc, 0x80099664 | b node+0x1e | `cull_group_node_add` 0x80ddc350 writes 0x30 or 0x32 (0x80ddc400, 0x80ddc580). No writer of bit 3 was found in the model group code (I) | C for the test |
+| N2 | node+0x1e bit 5 is clear | 0x8009a8e0, 0x8009ad14, 0x80099678 | b node+0x1e | the same two writes set it | C |
+| N3 | w`[mu+8]` & w V+0x3b2c is 0 | 0x8009a8e4..0x8009a8f0, 0x8009ad18..0x8009ad28, 0x8009967c | w mu+8: the views the model is in | V+0x3b2c: reset to 0 in `scene_view_frame_reset` 0x8035c940 (0x8035cac0), then OR-ed with 1 << b`[view+8]` for each view (V+0x138, stride 0x5548) whose h view+0x54dc bit 0 is set (0x8009a52c..0x8009a54c). mu+8: 0xffffffff at construction (`model_unit_construct` 0x811c9fe0, 0x811ca064); `model_component_visibility_apply` 0x82e7a9d0 writes −(shown) for each ModelUnit entry (0x82e7a9ec); `model_component_entry_visible_set` 0x82e7b110 does the same for one entry (0x82e7b1a0) | C |
+| N4 | b`[[mu+0x38]+0x31]` & b V+0x3b39 is 0 | 0x8009a8f4..0x8009a900, 0x8009ad2c..0x8009ad3c, 0x80099718 | the material set's byte +0x31 | U for both writers. `debug.modelwalk` already logs both | C for the test |
+
+A node that passes gets node+0x1e bit 6 and b`[mu+0x16]` bit 0 (0x8009a904..0x8009a914). The group's hook `[g+0x48]`
+vfunc +0x20 is called with (hook, g, mu, node index). The first passing node of a chain gets bit 2, and the chain is
+stored at `[L+0x3290]` + 8·(L+0x3288)++ (0x8009a950..0x8009a974). A failing node has bit 6 cleared. So after the walk,
+node+0x1e bit 6 tells which of N1 to N4 passed in this frame. The values 0x32 and 0x72 are the same node before and
+after it passes (C).
+
+The steps on the way that do not drop anything (C): g+0x241 bit 2 runs `group_calc_job` (0x8009a84c); h g+0x24c /
+g+0x24e attach the group to a parent bone (0x8009a850..0x8009a864); and g+0x240 bit 5 makes the group take the scene's
+epoch, marking each ModelUnit with h`[mu+0x12]` |= 0x40 (0x8009b330..0x8009b388). `f_80809cb0` sets bit 5 when a
+ModelUnit's +0x278 returns bit 0 (b`[mu+0x300]` bit 0 by default).
+
+**Stage C, the model** (`cull_cpu_shapes` 0x8009bb80, per node that passed; 0x8009ac48, 0x80099700):
+
+| # | Test (drops when) | Code | Field | Who sets the field | Mark |
+|---|---|---|---|---|---|
+| M1 | no shape is visible: h`[mu+0x24]` = 0 | the shape loops run over h`[mu+0x24]` entries of `[mu+0x30]` (for example 0x8009c200..0x8009c2d0) | h mu+0x24, `[mu+0x30]` (shape item indices) | Rebuilt by `model_unit_shape_item_set` 0x8051dd50 and by `model_visible_shapes_rebuild_a` 0x80517350 / `_b` 0x80517620. They keep the items whose vfunc +0x20 returns bit 0, then set h`[mu+0x12]` bit 9. Slot +0x1c8 (`model_unit_shape_visible_set` 0x835b61f0) writes bit i of `[mu+0xe8]` and, on a change, calls `[mu+0x148]`(mu+0xd8). Slot +0x90 (`model_unit_bone_visible_set` 0x835b5810) does the same for `[mu+0xe0]` and `[mu+0x140]`. The defaults come from the resource (+0x1b8 / +0x1c0) | C for the writers. That the two rebuilds are the `[mu+0x140]` / `[mu+0x148]` callbacks is I (no pointer to them was found). What item vfunc +0x20 reads is U |
+| M2 | the cull flags F = a1 & h`[mu+0x10]` turn on the sphere test (bit 3) and the occluder (bit 4) | 0x8009bbfc | h mu+0x10 | the constructor: 0xbe ([shadows](shadows.md) "The model flags") | C |
+| M3 | instanced (X = `[mu+0x48]` != 0): no instance has I+0x86 bit 0 and the view's bit in `[I+0x70]`; or h`[X+0x22]` = 0 | `cull_instances_view` 0x8363c5d8; the draw-time test 0x800716e8.. | h I+0x86 bit 0, w I+0x70 | `instance_array_alloc` 0x80ed7770: +0x86 = 0x43 (bit 0 set), +0x70 = ~0. `model_component_models_build` clears bit 0 on the component's instance records (0x82e794d0) and sets comp+0xa4 bit 0 and comp+0xa0 bit 3 (0x82e79560, 0x82e79564). The component's vtable 0x84b6cd00: +0x68 `model_component_show` 0x82e7aae0 clears comp+0xa4 bits 0 and 1; +0x78 / +0x80 set bits 1 / 2 (`model_component_hide_a` 0x82e7aa80, `_b` 0x82e7aaa0); +0x88 clears bit 2 (`model_component_unhide_b` 0x82e7aac0). Each then calls `model_component_visibility_apply`(comp, comp+0xa4 == 0). That function writes bit 0 of every instance entry (0x82e7aa3c, 0x82e7aa54), and w`[mu+8]` (N3) of every ModelUnit entry, but only when comp+0xa0 bit 3 is set. Pre-actor instances: [pre-actor](pre-actor.md) "the record's draw bit" | C |
+| M4 | the view tests: near, the 4 planes and the occluder, on the model sphere `[mu+0x60]` (not instanced) or on X's bounds and each instance's sphere | 0x8009dec4..0x8009df44; `cull_instances_view` | the world matrix through the spheres | the world setters (+0x298 `model_world_matrix_set`, the pose writers); [shadows](shadows.md) "Recipe: the per-view instance cull" | C |
+| M5 | a distance or DisplayRadius cut | — | — | The LOD table T ([shadows](shadows.md), `work/handover/re-model-lod.md`) only picks a LOD. No test that drops a model by distance was found. The instance LOD pick `f_836b82e0` is not read | U |
+
+**The pass** (`render_job_record` 0x80084de0, "Recipe: read the game's draw lists" steps 3 and 4 below):
+
+| # | Test (drops when) | Field | Who sets the field | Mark |
+|---|---|---|---|---|
+| R1 | item mask & the pass record's mask is 0 | w T+8 | U (the queue appender is U) | C for the test |
+| R2 | the pass slot p = b`[SI+0x2c+pass byte]` is 0xff | SI+0x2c.. | `model_unit_shape_item_set` copies the record's bytes (0x8051ddf8..0x8051de6c). Slot +0x1e0, `model_unit_material_pass_slot_set` 0x8051a450 (mu, material, pass, value), rewrites it for each item of that material (0x8051a488) | C |
+| R3 | the program index s8 `[SI+0x3b+p]` is −1, or the program entry's `[e+0]` is 0 | SI+0x3b.., `[SI+0x60]` | the program selection ([program-selection](program-selection.md)) | C for the test |
+| R4 | the LOD index ≥ (h`[SI+0x1e]` >> 4) & 0xf (inline drawing only) | SI+0x1e | load | C |
+| R5 | the instance count h`[SI+0x5c]` is 0 | SI+0x5c | slot +0x260 (`model_unit_items_instance_count_set` 0x835ba170) writes it on every item (0x835ba1b0) | U for the effect of 0 |
+
+**The calls the dormant models still get are not visibility.** Slot +0x128, `model_unit_material_param_set`
+0x80513400 (value, mu, material m, param), writes a 32-bit value into the material copy `[mu+0x108]` + 0x80·m (or
+`[[mu+0x110]+8m]`) at `[copy+0x48]` + h`[param+0x10]`. It sets the parameter's dirty bit in `[copy+0x10]` and copy+0x2c
+bit 0, and resets the copy bits of h`[mu+0x14]` (C). Slot +0xf8, `model_unit_material_bool_set` 0x835b5a50, is the same
+for a boolean (value & 1) (C). Slot +0x198 (`f_80520880`) clamps an index against the material's parameter record
+(`f_805203a0`). The part read writes no visibility field (I). Slot +0x240 sets SI+0x58 bit 3, a bit of the state key
+(the cull face), not a visibility bit (C). The model component's per-frame calc makes these calls whether the model is
+drawn or not (I).
+
+**Which test holds back each dormant class (I).** All of them get no +0x298 call. In the model component,
+`model_component_entries_place` 0x82e7af30 makes that call for each ModelUnit entry (0x82e7b0c4, from `f_82ddf990`). A
+ModelUnit it never reached was not placed by its component.
+
+- Inventory items (Item_Bomb and the others), chest contents and fairies are actors that exist without being shown.
+  The most plausible test is G1: their group was never given a scene (`[g+0x60]` = 0, no `f_80809e00`). The other
+  candidate is N3 / M3: their component is hidden (comp+0xa4 != 0), which sets w`[mu+8]` = 0 or clears the instances'
+  bit 0 when comp+0xa0 bit 3 is set.
+- Dm_Locator and Tapestry_ChallengeMenu are cutscene and menu models that the game never shows in the field. The
+  candidates are G1 and N3, as above.
+- The bird swarm: M3 (instances without bit 0) or M4 (instances or a sphere far from the camera).
+- At the origin with the identity matrix, M4 drops any model whose local bounds are out of view. So for the classes
+  above, a model that passes G1 to M3 is still not drawn in Hyrule Field.
+
+The raw-word diff could not see these fields. The scene lists, the component's +0xa0 / +0xa4, the instance records'
++0x86 and the frame-exact node bit 6 are outside the ModelUnit and group bytes that were compared. Two exceptions:
+w`[mu+8]` would have separated the sets if it differed, and node bit 6 needs a read after the walk.
+
+**For the mirror.** The mirror can take each field at its setter rather than read the engine's lists:
+
+- `model_group_scene_set`, `f_80809e00` and `f_80809a60`, for G1;
+- `model_component_visibility_apply` and `model_component_entry_visible_set`, for N3 and M3;
+- slots +0x90, +0x1c8 and +0x1e0, for M1 and R2;
+- +0x298, for M4.
+
+**Run request** (Hyrule Field, two models: one dormant, such as Item_Bomb, and one drawn actor model; a few frames):
+
+1. The group: `[g+0x60]`, b g+0x240, b g+0x241, w g+0x20, and whether g is in `[L+0x3218]` (count +0x3210),
+   `[L+0x3248]` (+0x3240) and `[L+0x3258]` (+0x3250) for each L in `[R+0x38]`.
+2. Each node, at 0x8009a8c0 (before the test) and at 0x8009a94c (after): node+0x1e, w`[mu+8]`, b`[[mu+0x38]+0x31]`,
+   w V+0x3b2c and b V+0x3b39.
+3. At the entry of `cull_cpu_shapes` (0x8009bb80, x0 = mu): whether it is called for mu; h`[mu+0x24]`, h`[mu+0x10]`,
+   the sphere `[mu+0x60]`, and `[mu+0x48]`. If that is non-zero: h`[X+0x22]` and each I's h+0x86 and w+0x70.
+4. The owning component (`[[actor+0x270]+8]`, the model component): comp+0xa0 and w comp+0xa4.
+5. At `render_job_record`'s item read (0x800894f4): whether any item has `[SI+8]` = mu.
+
+The first failing step is the test. If the dormant model fails nowhere before 5, the test is R1 to R5 or the queue
+appender (U).
+
 ### 1a for the foliage and terrain modules
 
 These two systems have no ModelUnit state worth mirroring; their game-logic state is elsewhere. Their own hook
