@@ -145,7 +145,8 @@ struct DrawRecord {
     std::string state;   // (cull, depth, blend)
 };
 
-/// One DrawPass 3 vfx emitter draw into the fog pre-pass pair (vfx_draw_by_method 0x8027bfe0)
+/// One vfx emitter draw: DrawPass 3 / 5 into the fog pre-pass pair (vfx_draw_by_method 0x8027bfe0), or DrawPass 5 into the
+/// env cube's faces (cube)
 struct VfxDraw {
     std::string name;                                    // (file/eset/emitter, for reports)
     std::vector<uint8_t> vs_control, vs_code, fs_control, fs_code;   // (the variation's stages, copied out of the PtclBin)
@@ -164,7 +165,11 @@ struct VfxDraw {
     std::vector<uint32_t> indices;
     std::map<std::string, std::vector<float>> streams;
     uint32_t vertices = 0;
-    int blend_type = 0, surface = 0, ztest = 1, zfunc = 5, zwrite = 0;
+    int blend_type = 0, surface = 0, ztest = 1, zfunc = 5, zwrite = 0, blend_enabled = 1;
+    // (an env cube face's draw (scene_listener_draw 0x80279e10: draw_method_dispatch with the DrawPass 5 mask 0x20 and
+    // variation 1): the renderer's variation "_1", drawn into each face after the sky with the file's state; false: the
+    // fog pre-pass pair's)
+    bool cube = false;
 };
 
 class Renderer {
@@ -446,6 +451,7 @@ private:
     bool cube_face_ = false;   // (while recording a cube face's draws: the cube context's system textures, renderer.cpp)
     bool cube_static_ = false;   // (while recording: the static depth shadow's maps are drawn for this frame's key)
     uint32_t cube_face_draws_[6] = {}, cube_face_kept_[6] = {}, cube_face_culled_[6] = {};   // (instances kept / culled by the cube cull)
+    uint32_t cube_face_vfx_[6] = {};   // (each face's vfx draws)
     std::string cube_why_;
     float cube_record_[4] = {};   // (gsys_user1 +0x80..+0x8c after the last frame's analyze)
     bool load_cube(Assets& assets, std::string& error);
@@ -476,6 +482,7 @@ public:
     const uint32_t* cube_face_draws() const { return cube_face_draws_; }
     const uint32_t* cube_face_kept() const { return cube_face_kept_; }
     const uint32_t* cube_face_culled() const { return cube_face_culled_; }
+    const uint32_t* cube_face_vfx() const { return cube_face_vfx_; }
     /// The probe cube (which 0) or the raw cube (1), every layer and mip: layer-major, each layer's mips in order
     bool read_cube(int which, PostImage& out, std::string& error);
     bool cell_noise_ran() const { return cell_noise_drawn_; }   // (noise generator 1 drawn: read_fog(kFogVolumes) reads it)

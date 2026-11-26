@@ -1005,6 +1005,16 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             const float no_offset[2] = {0, 0};
             to.frustum_test = true, to.frustum = hr::terrain_frustum(vr.view, vr.fovy, vr.aspect, vr.near, vr.far, no_offset);
         }
+        if (g_env_cube) {   // (the env cube faces' terrain tests: near 0.1, far [G+0xf00] = 1000 (mirror_draw_30), no box pre-test)
+            float ce[3], fv[12], fp[16];
+            scene.cube_eye(ce);
+            const float no_offset[2] = {0, 0};
+            for (int f = 0; f < 6; f++) {
+                hr::camera_matrices(hr::cube_face_camera(f, ce, 0.1f, 1000.0f), 1.0f, fv, fp);
+                to.cube[f] = hr::terrain_frustum(fv, 1.5707964f, 1.0f, 0.1f, 1000.0f, no_offset), to.cube[f].box_test = false;
+            }
+            to.cube_test = true;
+        }
         hr::TerrainStats ts_st;
         if (!hr::load_terrain(dev, renderer.pool(), renderer.programs(), assets, ts, to, terrain, ts_st, error))
             return std::fprintf(stderr, "zoo: terrain: %s\n", error.c_str()), 1;
@@ -1148,6 +1158,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         const uint32_t *k = renderer.cube_face_kept(), *c = renderer.cube_face_culled();
         std::printf("zoo: env cube: cull, instances kept / culled per face: %u/%u %u/%u %u/%u %u/%u %u/%u %u/%u\n", k[0], c[0], k[1], c[1], k[2], c[2],
                     k[3], c[3], k[4], c[4], k[5], c[5]);
+        const uint32_t* v = renderer.cube_face_vfx();
+        std::printf("zoo: env cube: vfx draws per face: %u %u %u %u %u %u\n", v[0], v[1], v[2], v[3], v[4], v[5]);
     } else {
         std::string why;
         std::printf("zoo: env cube: not run (%s)\n", !renderer.cube_ready(why) ? why.c_str() : "the scene gives none");
@@ -1429,7 +1441,7 @@ int main(int argc, char** argv) {
     if (sheets) target.width = 1280, target.height = 720;   // (the sheets' cells, shown 1:1)
     zoo::SceneDesc desc;
     struct SortedVfx {
-        int pass;   // (0 DrawPass 5, 1 DrawPass 3: drawn in that order)
+        int pass;   // (0 DrawPass 5, 1 DrawPass 3: drawn in that order; 2 the env cube's DrawPass 5 twins)
         float key;
         int tie, made, order;
         hr::VfxDraw d;
@@ -1770,6 +1782,7 @@ int main(int argc, char** argv) {
                                 }
                             }
                             d.blend_type = rd3->blend_type, d.surface = rd3->surface, d.ztest = rd3->ztest, d.zfunc = rd3->zfunc, d.zwrite = rd3->zwrite;
+                            d.blend_enabled = rd3->blend_enabled;
                             // (STOPGAP(vfx-tie): equal keys keep the game's list order, which is the order the esets entered
                             // the system's group lists (a0+0x20, ranges a0+0x38; their creation is not modelled): the HF
                             // capture's rt 44 order of the esets)
@@ -1778,6 +1791,30 @@ int main(int argc, char** argv) {
                             int tie = 100;
                             for (int k = 0; k < 5; k++)
                                 if (es.name == kTie[k]) tie = k;
+                            // (a DrawPass 5 draw's env cube twin: the renderer's variation "_1" (scene_listener_draw's
+                            // draw_method_dispatch passes variation 1; the HF capture's face 1 draws are each a DrawPass 5
+                            // emitter's "_1" stages, and an emitter without one (Env_Hyrule_Fog_HyruleCastle_00's) draws
+                            // none). Same blocks, textures and mesh)
+                            if (want == 5) {
+                                int ci = -1;
+                                for (const auto& [vn, vv] : rd3->variations)
+                                    if (vn == "_1") ci = f.draw_variation(vv);
+                                std::string cw;
+                                const std::vector<hr::StageBinary> cst = ci >= 0 ? f.draw_stages((uint32_t)ci, cw) : std::vector<hr::StageBinary>{};
+                                hr::VfxDraw dc = d;
+                                dc.vs_code.clear(), dc.fs_code.clear();
+                                for (const hr::StageBinary& x : cst) {
+                                    if (x.nvn_stage == 0) dc.vs_control.assign(x.control, x.control + x.control_size), dc.vs_code.assign(x.code, x.code + x.code_size);
+                                    if (x.nvn_stage == 1) dc.fs_control.assign(x.control, x.control + x.control_size), dc.fs_code.assign(x.code, x.code + x.code_size);
+                                }
+                                if (!dc.vs_code.empty() && !dc.fs_code.empty()) {
+                                    dc.vs_in = f.draw_reflection((uint32_t)ci, 0, 0), dc.vs_smp = f.draw_reflection((uint32_t)ci, 0, 2);
+                                    dc.vs_cb = f.draw_reflection((uint32_t)ci, 0, 3), dc.vs_ss = f.draw_reflection((uint32_t)ci, 0, 4);
+                                    dc.fs_smp = f.draw_reflection((uint32_t)ci, 4, 2), dc.fs_cb = f.draw_reflection((uint32_t)ci, 4, 3);
+                                    dc.cube = true, dc.name += " (cube)";
+                                    vfx_draws.push_back({2, key, tie, (int)vfx_draws.size(), order++, std::move(dc)});
+                                }
+                            }
                             vfx_draws.push_back({want == 5 ? 0 : 1, key, tie, (int)vfx_draws.size(), order++, std::move(d)});
                         }
                         if (!bf) continue;

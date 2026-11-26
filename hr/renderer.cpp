@@ -3638,6 +3638,223 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
             }
         }
+        // (c13 NnVfx3ViewParam of a view from its camera block c3 and its viewport w x h: draw_method_dispatch's header (+0x20
+        // 0.1, 1000; +0x30 pi/2, pi/2, 0, 0.001, the 0x1c8 tail cleared), f_8027d040 (0x8027cc1c) from the view rows, the
+        // projection, the viewport max(int(w), 1) x max(int(h), 1) and near / far, then f_8027cde0 (0x8027cc30): +0x30 =
+        // [[sys+0x1030]+0x22d0], +0x34 = the fovy; +0x200 = f_812bb500(out, 0x200) (a hash; not written here: 0))
+        auto vfx_c13 = [&](const std::vector<uint8_t>& c3, uint32_t w, uint32_t h) {
+            namespace ctx = layout::context;
+            std::vector<uint8_t> c13(0x210, 0);
+            {
+                float V[16] = {}, P[16];
+                std::memcpy(V, c3.data() + ctx::matrices__view, 48);
+                V[15] = 1;
+                std::memcpy(P, c3.data() + ctx::matrices__proj, 64);
+                float nf[2], fovy;
+                std::memcpy(nf, c3.data() + ctx::depth_params__near, 4), std::memcpy(nf + 1, c3.data() + ctx::depth_params__far, 4);
+                std::memcpy(&fovy, c3.data() + ctx::depth_params__fovy, 4);
+                auto mul = [](const float* a, const float* b, float* o) {
+                    for (int r = 0; r < 4; r++)
+                        for (int c = 0; c < 4; c++) {
+                            float x = 0;
+                            for (int k = 0; k < 4; k++) x += a[4 * r + k] * b[4 * k + c];
+                            o[4 * r + c] = x;
+                        }
+                };
+                auto inv = [](const float* m, float* o) {   // (a general 4x4 inverse, double: I, the game's is SIMD frecpe / frecps)
+                    double a[4][8];
+                    for (int r = 0; r < 4; r++)
+                        for (int c = 0; c < 8; c++) a[r][c] = c < 4 ? m[4 * r + c] : (c - 4 == r);
+                    for (int c = 0; c < 4; c++) {
+                        int pv = c;
+                        for (int r = c + 1; r < 4; r++)
+                            if (std::fabs(a[r][c]) > std::fabs(a[pv][c])) pv = r;
+                        for (int k = 0; k < 8; k++) std::swap(a[c][k], a[pv][k]);
+                        const double d = a[c][c] != 0 ? a[c][c] : 1e-30;
+                        for (int k = 0; k < 8; k++) a[c][k] /= d;
+                        for (int r = 0; r < 4; r++)
+                            if (r != c) {
+                                const double f = a[r][c];
+                                for (int k = 0; k < 8; k++) a[r][k] -= f * a[c][k];
+                            }
+                    }
+                    for (int r = 0; r < 4; r++)
+                        for (int c = 0; c < 4; c++) o[4 * r + c] = (float)a[r][c + 4];
+                };
+                auto put_cm = [&](uint32_t off, const float* m) {   // (column-major: column j at off + 16 j)
+                    for (int c = 0; c < 4; c++)
+                        for (int r = 0; r < 4; r++) std::memcpy(c13.data() + off + 16 * c + 4 * r, &m[4 * r + c], 4);
+                };
+                auto putf = [&](uint32_t off, std::initializer_list<float> v) {
+                    uint32_t o = off;
+                    for (float x : v) std::memcpy(c13.data() + o, &x, 4), o += 4;
+                };
+                float PV[16], IV[16], IP[16], IPV[16], R[16];
+                mul(P, V, PV), inv(V, IV), inv(P, IP), inv(PV, IPV);
+                // (+0x1c0: the inverse view's rotation, its translation 0 (the HF capture's +0x1c0 equals +0x100's 3x3))
+                std::memcpy(R, IV, sizeof R);
+                R[3] = R[7] = R[11] = 0;
+                putf(0x00, {IV[3], IV[7], IV[11], 0});
+                {
+                    const float x = -V[8], y = -V[9], z = -V[10], l2 = (x * x + z * z) + y * y;
+                    const float k = l2 > 0 ? 1 / std::sqrt(l2) : 0;   // (I: the game's frsqrte + two frsqrts steps)
+                    putf(0x10, {x * k, y * k, z * k, 0});
+                }
+                putf(0x20, {nf[0], nf[1]});
+                const uint32_t vp[2] = {w, h};
+                std::memcpy(c13.data() + 0x28, vp, 8);
+                // (+0x30: [[sys+0x1030]+0x22d0], writer not traced: STOPGAP(vfx-c13-30), the HF capture's 0x3fc8f5c3 (1.57))
+                uint32_t w30 = 0x3fc8f5c3u;
+                std::memcpy(c13.data() + 0x30, &w30, 4);
+                putf(0x34, {fovy, (float)w / (float)h, 0.001f});
+                put_cm(0x40, V), put_cm(0x80, P), put_cm(0xc0, PV), put_cm(0x100, IV), put_cm(0x140, IP), put_cm(0x180, IPV), put_cm(0x1c0, R);
+            }
+            return c13;
+        };
+        // (one vfx emitter draw (set_vfx) into the bound target: the pair of the fog pre-pass (cube false: two colour
+        // attachments, gsys's blend) or an env cube face (cube true: one attachment, the file's blend). c3 / c4 / c13 the
+        // view's camera, environment and NnVfx3ViewParam blocks. false: the arena is full)
+        auto vfx_draw = [&](const VfxGpu& g, const std::vector<uint8_t>& hc3, const std::vector<uint8_t>& c4, const std::vector<uint8_t>& c13,
+                            bool cube) -> bool {
+            const VfxDraw& d = g.d;
+            const uint32_t lin_s = (uint32_t)clamp_sampler_;
+            const uint32_t black = Pool::handle(neutral_id_[(int)Neutral::Black], lin_s);
+            // (render state: the file's (vfx_particle_renderer_res_init) enable, depth and cull: DisplaySurfaceType 0
+            // none, 1 back, 2 front culled; IsZBufferTestEnabled, ZBufferTestPassType 5 = LEQUAL, IsZBufferWriteEnabled.
+            // The blend equation is gsys's, not the file's: vfx_renderer_draw_setup 0x805e5a30 runs the system
+            // callbacks' slot +0x140 last, vfx_gsys_blend_override 0x80038110, which for the pair's draws (DrawPass 3,
+            // and DrawPass 5 with a fog target) binds state k of vfx_gsys_blend_states_init 0x80880160 on both targets:
+            // k 0 colour SRC_ALPHA / 1 - SRC_ALPHA, alpha ZERO / 1 - SRC_ALPHA (the alpha becomes the transmittance
+            // the composite f_802a7380 weights the scene colour with); k 1 colour SRC_ALPHA / ONE, alpha ZERO / ONE;
+            // k 4 (instance flag 6) ONE / ONE MAX, alpha ONE / ONE MIN. STOPGAP(vfx-blend-flag): k = 1 when the
+            // file's BlendType is 1 (flag 5 taken to follow it), else 0; flag 6 never set)
+            // In an env cube face (scene_listener_draw 0x80279e10 -> draw_method_dispatch, DrawPass mask 0x20, variation 1)
+            // there is no fog target and the file's state stands (vfx.md "Render state": BlendType 0 normal, 1 additive,
+            // 2 subtractive, 3 multiply, 4 screen, 5 premultiplied; the HF capture's face 1: 54 draws, every one
+            // SRC_ALPHA / 1 - SRC_ALPHA ADD, LEQUAL without write, the file's cull. The table gives no alpha factors for 3
+            // and 4: the face target (R11G11B10) has no alpha, so they keep the target's)
+            if (cube) {
+                using F = VkBlendFactor;
+                const int bt = d.blend_type;
+                const VkColorBlendEquationEXT fe =
+                    bt == 1   ? VkColorBlendEquationEXT{F::VK_BLEND_FACTOR_SRC_ALPHA, F::VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, F::VK_BLEND_FACTOR_ONE, F::VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD}
+                    : bt == 2 ? VkColorBlendEquationEXT{F::VK_BLEND_FACTOR_SRC_ALPHA, F::VK_BLEND_FACTOR_ONE, VK_BLEND_OP_REVERSE_SUBTRACT, F::VK_BLEND_FACTOR_ONE, F::VK_BLEND_FACTOR_ONE,
+                                                        VK_BLEND_OP_REVERSE_SUBTRACT}
+                    : bt == 3 ? VkColorBlendEquationEXT{F::VK_BLEND_FACTOR_ZERO, F::VK_BLEND_FACTOR_SRC_COLOR, VK_BLEND_OP_ADD, F::VK_BLEND_FACTOR_ZERO, F::VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD}
+                    : bt == 4 ? VkColorBlendEquationEXT{F::VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR, F::VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, F::VK_BLEND_FACTOR_ZERO, F::VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD}
+                    : bt == 5 ? VkColorBlendEquationEXT{F::VK_BLEND_FACTOR_ONE, F::VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, F::VK_BLEND_FACTOR_ONE, F::VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                                                        VK_BLEND_OP_ADD}
+                              : VkColorBlendEquationEXT{F::VK_BLEND_FACTOR_SRC_ALPHA, F::VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, F::VK_BLEND_FACTOR_ONE,
+                                                        F::VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD};
+                const VkBool32 fen = d.blend_enabled != 0;
+                const VkColorComponentFlags fwm = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &fen);
+                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &fe);
+                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 1, &fwm);
+            }
+            VkBool32 en[2] = {VK_TRUE, VK_TRUE};
+            const VkColorBlendEquationEXT eq = d.blend_type == 1
+                ? VkColorBlendEquationEXT{VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD}
+                : VkColorBlendEquationEXT{VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ZERO,
+                                          VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD};
+            const VkColorBlendEquationEXT eqs[2] = {eq, eq};
+            const VkColorComponentFlags all_c = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+            const VkColorComponentFlags wm[2] = {all_c, all_c};
+            if (!cube) {
+                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 2, en);
+                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 2, eqs);
+                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 2, wm);
+            }
+            static const char* const dbg = std::getenv("ZOO_VFX_DBG");   // (debug A/B: c no cull, d no depth test)
+            const bool nocull = dbg && std::strchr(dbg, 'c'), nodepth = dbg && std::strchr(dbg, 'd');
+            vkCmdSetCullMode(cb, nocull ? VK_CULL_MODE_NONE : d.surface == 1 ? VK_CULL_MODE_BACK_BIT : d.surface == 2 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE);
+            vkCmdSetDepthTestEnable(cb, d.ztest == 1 && !nodepth), vkCmdSetDepthWriteEnable(cb, cube && d.zwrite == 1);
+            // (the cube's: the file's ZBufferTestPassType through the byte table 0x0604030105020700 (Vulkan numbering); the
+            // pair keeps LEQUAL)
+            vkCmdSetDepthCompareOp(cb, cube && d.zfunc >= 0 && d.zfunc < 8 ? (VkCompareOp)(0x0604030105020700ull >> (8 * d.zfunc) & 0xff) : VK_COMPARE_OP_LESS_OR_EQUAL);
+            StageBinding sb[2];
+            StageBinding::Storage st_inst, st_rec, st_live;
+            st_inst.bytes = d.instance, st_rec.bytes = d.records, st_live.bytes = d.live;
+            auto blocks = [&](const std::vector<std::pair<std::string, int>>& cbs, StageBinding& b) {
+                for (const auto& [n, L] : cbs) {
+                    const std::vector<uint8_t>* v = n == "Env" ? &c4 : n == "Context" ? &hc3 : n == "NnVfx3ViewParam" ? &c13
+                                                  : n == "NnVfx3EmitterInstanceNativeChannel" ? &d.c14
+                                                  : n == "NnVfx3CustomShaderConstantBuffer3" ? &d.u7
+                                                  : n == "NnVfx3CustomShaderConstantBuffer2" ? &d.u16 : nullptr;
+                    if (v && !v->empty() && L >= 0) b.blocks.emplace_back((uint32_t)L + 3, *v);
+                }
+            };
+            blocks(d.vs_cb, sb[0]), blocks(d.fs_cb, sb[1]);
+            for (const auto& [n, L] : d.vs_ss) {
+                StageBinding::Storage* p = n == "NnVfx3EmitterInstanceChannel" ? &st_inst : n == "NnVfx3ParticleChannel" ? &st_rec
+                                         : n == "NnVfx3ParticleContext" ? &st_live : nullptr;
+                if (p && !p->bytes.empty() && L >= 0) sb[0].storage.emplace_back((uint32_t)L, p);
+            }
+            // (the system textures by sampler name: the 3D samplers 0 / 1 / 2 = set A's AddA / MulA / ShadowA (the
+            // HF capture's ids 874 / 876 / 878, the composite's), the sky's in-scatter LUT (id 726), the depth
+            // buffer = the half depth (id 4709; vfx_core_texture_set from view record +0xd60, 0x8027c0fc),
+            // CustomShaderTexture11 = " Depth For FogPrePass " (id 5217), the env cube; the rest black)
+            auto sys_tex = [&](const std::string& n) -> uint32_t {
+                if (const char* bl = std::getenv("ZOO_VFX_BLACK"); bl && std::strchr(bl, 'y')) return black;   // (debug A/B)
+                if (n == "sysCustomShaderTexture3DSampler0") return Pool::handle(fog_vol_id_[kVolAddA], lin_s);
+                if (n == "sysCustomShaderTexture3DSampler1") return Pool::handle(fog_vol_id_[kVolMulA], lin_s);
+                if (n == "sysCustomShaderTexture3DSampler2") return Pool::handle(fog_vol_id_[kVolShadowA], lin_s);
+                // (the cloud variations name it cSkyInscatter; the HF capture binds id 726 at both)
+                if (n == "cSkyInScatter" || n == "cSkyInscatter") return sky_frame_ ? Pool::handle(sky_lut_id_, lin_s) : Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin_s);
+                // (in a cube face the game binds the main view's 1920x1080 depth (the HF capture's face 1: id 10069, the
+                // per-core slot vfx_core_texture_set last stored); STOPGAP(cube-vfx-depth): the zoo binds depth 1, nothing
+                // in front)
+                if (n == "NnVfx3SamplerDepthBufferTexture")
+                    return cube ? Pool::handle(neutral_id_[(int)Neutral::Depth1], (uint32_t)nearest_sampler_) : Pool::handle(depth_half_id_, (uint32_t)nearest_sampler_);
+                if (n == "NnVfx3SamplerCustomShaderTexture11") return Pool::handle(fog_water_depth_id_, (uint32_t)nearest_sampler_);
+                if (n == "cGSysCubeEnvMap" && cube_frame_ && cube_probe_id_ >= 0) return Pool::handle(cube_probe_id_, (uint32_t)cube_sampler_);
+                return black;
+            };
+            // (a sampler the reflection lists without a location (-1) binds nothing)
+            for (const auto& [n, L] : d.vs_smp)
+                if (L >= 0) sb[0].textures.emplace_back((uint32_t)L, sys_tex(n));
+            for (const auto& [n, L] : d.fs_smp) {
+                if (L < 0) continue;
+                uint32_t h = 0;
+                bool own = false;
+                for (const auto& [l2, hh2] : g.fs_tex)
+                    if (l2 == L) h = hh2, own = true;
+                if (const char* bl = std::getenv("ZOO_VFX_BLACK"); own && bl && std::strchr(bl, 't')) h = black;   // (debug A/B)
+                sb[1].textures.emplace_back((uint32_t)L, own ? h : sys_tex(n));
+            }
+            uint8_t push[kPushBytes] = {};
+            bind_banks(arena, zero.addr, pool_.window_table(), g.prog, sb, push);
+            if (arena.full) return false;
+            VertexFetch vf[16];
+            const bool indexed = !d.indices.empty();
+            for (const auto& [n, L] : d.vs_in) {
+                if (L < 0 || L >= 16 || !indexed) continue;
+                // (each input the variation reflects, from the mesh's stream of that name: float components)
+                const auto it = g.d.streams.find(n);
+                if (it == g.d.streams.end() || !g.d.vertices) continue;
+                const uint32_t comps = (uint32_t)(it->second.size() / g.d.vertices);
+                if (comps < 1 || comps > 4) continue;
+                static const VkFormat fmt[4] = {VK_FORMAT_R32_UINT, VK_FORMAT_R32G32_UINT, VK_FORMAT_R32G32B32_UINT, VK_FORMAT_R32G32B32A32_UINT};
+                VertexFetch& f = vf[L];
+                f.present = true, f.binding = (uint32_t)L, f.offset = 0, f.stride = 4 * comps;
+                f.data_off = g.stream_off.at(n);
+                f.format = fmt[comps - 1];
+                f.code = (uint8_t)(sp::VERTEX_CONVERT_RAW | 2 << 4 | (comps - 1) << 6);
+            }
+            vertex_input_and_program(cb, dev, g.prog, vf, vfx_mesh_.buffer ? vfx_mesh_.buffer : arena_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+            pool_.push(cb, push, kPushBytes);
+            if (indexed) {
+                vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+                vkCmdBindIndexBuffer(cb, vfx_mesh_.buffer, g.idx_off, VK_INDEX_TYPE_UINT32);
+                vkCmdDrawIndexed(cb, (uint32_t)d.indices.size(), 1, 0, 0, 0);
+            } else {
+                // (the 4-vertex draws without attributes: a triangle strip, I (the drawlog does not print the
+                // primitive; a quad list would have been counted apart (vk_draw.cpp R_QUADS)))
+                vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
+                vkCmdDraw(cb, 4, 1, 0, 0);
+            }
+            return true;
+        };
         // (the env cube, when the scene gives one (SceneInputs::env_cube). The zoo's still frame is the
         // game's first frames: pass_env_cube_capture_face captures one face a frame (pass_env_cube_capture_face 0x80288e50, face [entry+0x18c]), and
         // after the sixth the raw cube's mips are made (pass_env_cube_face_end 0x802b7f70 -> pass_cubemap_filter
@@ -3647,6 +3864,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // it changes no input of this frame)
         cube_frame_ = false;
         std::fill(cube_face_draws_, cube_face_draws_ + 6, 0u);
+        std::fill(cube_face_vfx_, cube_face_vfx_ + 6, 0u);
         const SceneInputs::EnvCube* ec = cube_ready_ && !arena.full ? scene.env_cube() : nullptr;
         if (ec && place_user1()) {
             const VkColorComponentFlags all_c = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
@@ -3765,7 +3983,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         (out ? culled : kept)++;
                         if (out) continue;
                         for (const Draw& d : instances[i].model->cube_draws)
-                            if (!draw_one(Item{instances[i].model, &d, 0, i}, d, -1, false)) break;
+                            if (((d.cube_faces >> face) & 1) && !draw_one(Item{instances[i].model, &d, 0, i}, d, -1, false)) break;
                     }
                 cube_face_ = false;
                 cube_face_draws_[face] = st.draws - before;
@@ -3793,6 +4011,27 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         pool_.push(cb, push, kPushBytes);
                         vkCmdDraw(cb, 3, 1, 0, 0);
                     }
+                }
+                // (the vfx after the sky (scene_listener_draw 0x80279e10: sky_draw, then draw_method_dispatch(sys, cb, ..,
+                // 1, 0x20, the face's view, 1) at 0x8027a1c8): the DrawPass 5 emitters' variation 1 (set_vfx's cube draws),
+                // with the face's camera, environment and NnVfx3ViewParam. STOPGAP(cube-vfx-set): every DrawPass 5 draw the
+                // zoo builds, in the main view's order)
+                if (!arena.full && std::any_of(vfx_.begin(), vfx_.end(), [](const VfxGpu& g) { return g.d.cube; })) {
+                    UniformBlock b3, b4;
+                    b3.name = "gsys_context", b4.name = "gsys_environment";
+                    std::vector<uint8_t> fc3(scene.block_size(b3), 0), fc4(scene.block_size(b4), 0);
+                    scene.block(b3, fc, DrawContext{}, fc3);
+                    scene.block(b4, fc, DrawContext{}, fc4);
+                    const std::vector<uint8_t> fc13 = vfx_c13(fc3, kCubeSize, kCubeSize);
+                    fixed_state(cb, dev, kCubeSize, kCubeSize);
+                    uint32_t n = 0;
+                    for (const VfxGpu& g : vfx_)
+                        if (g.d.cube) {
+                            if (!vfx_draw(g, fc3, fc4, fc13, true)) break;
+                            n++;
+                        }
+                    vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
+                    cube_face_vfx_[face] = n;
                 }
                 end_rendering(cb);
             }
@@ -4657,71 +4896,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     // 0x1c8 tail cleared), f_8027d040 (0x8027cc1c) from the view rows, the projection, the viewport
                     // max(int(w), 1) x max(int(h), 1) and near / far, then f_8027cde0 (0x8027cc30): +0x30 = [[sys+0x1030]+0x22d0],
                     // +0x34 = the fovy; +0x200 = f_812bb500(out, 0x200) (a hash; not written here: 0))
-                    std::vector<uint8_t> c13(0x210, 0);
-                    {
-                        float V[16] = {}, P[16];
-                        std::memcpy(V, c3.data() + ctx::matrices__view, 48);
-                        V[15] = 1;
-                        std::memcpy(P, c3.data() + ctx::matrices__proj, 64);
-                        float nf[2], fovy;
-                        std::memcpy(nf, c3.data() + ctx::depth_params__near, 4), std::memcpy(nf + 1, c3.data() + ctx::depth_params__far, 4);
-                        std::memcpy(&fovy, c3.data() + ctx::depth_params__fovy, 4);
-                        auto mul = [](const float* a, const float* b, float* o) {
-                            for (int r = 0; r < 4; r++)
-                                for (int c = 0; c < 4; c++) {
-                                    float x = 0;
-                                    for (int k = 0; k < 4; k++) x += a[4 * r + k] * b[4 * k + c];
-                                    o[4 * r + c] = x;
-                                }
-                        };
-                        auto inv = [](const float* m, float* o) {   // (a general 4x4 inverse, double: I, the game's is SIMD frecpe / frecps)
-                            double a[4][8];
-                            for (int r = 0; r < 4; r++)
-                                for (int c = 0; c < 8; c++) a[r][c] = c < 4 ? m[4 * r + c] : (c - 4 == r);
-                            for (int c = 0; c < 4; c++) {
-                                int pv = c;
-                                for (int r = c + 1; r < 4; r++)
-                                    if (std::fabs(a[r][c]) > std::fabs(a[pv][c])) pv = r;
-                                for (int k = 0; k < 8; k++) std::swap(a[c][k], a[pv][k]);
-                                const double d = a[c][c] != 0 ? a[c][c] : 1e-30;
-                                for (int k = 0; k < 8; k++) a[c][k] /= d;
-                                for (int r = 0; r < 4; r++)
-                                    if (r != c) {
-                                        const double f = a[r][c];
-                                        for (int k = 0; k < 8; k++) a[r][k] -= f * a[c][k];
-                                    }
-                            }
-                            for (int r = 0; r < 4; r++)
-                                for (int c = 0; c < 4; c++) o[4 * r + c] = (float)a[r][c + 4];
-                        };
-                        auto put_cm = [&](uint32_t off, const float* m) {   // (column-major: column j at off + 16 j)
-                            for (int c = 0; c < 4; c++)
-                                for (int r = 0; r < 4; r++) std::memcpy(c13.data() + off + 16 * c + 4 * r, &m[4 * r + c], 4);
-                        };
-                        auto putf = [&](uint32_t off, std::initializer_list<float> v) {
-                            uint32_t o = off;
-                            for (float x : v) std::memcpy(c13.data() + o, &x, 4), o += 4;
-                        };
-                        float PV[16], IV[16], IP[16], IPV[16], R[16];
-                        mul(P, V, PV), inv(V, IV), inv(P, IP), inv(PV, IPV);
-                        // (+0x1c0: the inverse view's rotation, its translation 0 (the HF capture's +0x1c0 equals +0x100's 3x3))
-                        std::memcpy(R, IV, sizeof R);
-                        R[3] = R[7] = R[11] = 0;
-                        putf(0x00, {IV[3], IV[7], IV[11], 0});
-                        {
-                            const float x = -V[8], y = -V[9], z = -V[10], l2 = (x * x + z * z) + y * y;
-                            const float k = l2 > 0 ? 1 / std::sqrt(l2) : 0;   // (I: the game's frsqrte + two frsqrts steps)
-                            putf(0x10, {x * k, y * k, z * k, 0});
-                        }
-                        putf(0x20, {nf[0], nf[1]});
-                        const uint32_t vp[2] = {hw, hh};
-                        std::memcpy(c13.data() + 0x28, vp, 8);
-                        // (+0x30: [[sys+0x1030]+0x22d0], writer not traced: STOPGAP(vfx-c13-30), the HF capture's 0x3fc8f5c3 (1.57))
-                        uint32_t w30 = 0x3fc8f5c3u;
-                        std::memcpy(c13.data() + 0x30, &w30, 4);
-                        putf(0x34, {fovy, (float)hw / (float)hh, 0.001f});
-                        put_cm(0x40, V), put_cm(0x80, P), put_cm(0xc0, PV), put_cm(0x100, IV), put_cm(0x140, IP), put_cm(0x180, IPV), put_cm(0x1c0, R);
-                    }
+                    const std::vector<uint8_t> c13 = vfx_c13(c3, hw, hh);
                     if (std::getenv("ZOO_VFX_C13")) {
                         std::printf("zoo: vfx c13");
                         for (size_t o = 0; o < 0x200; o += 4) {
@@ -4776,110 +4951,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const uint32_t black = Pool::handle(neutral_id_[(int)Neutral::Black], lin_s);
                     for (VfxGpu& g : vfx_) {
                         if (arena.full) break;
-                        const VfxDraw& d = g.d;
-                        if (const char* only = std::getenv("ZOO_VFX_ONLY"); only && d.name.find(only) == std::string::npos) continue;   // (debug A/B: only the draws whose name contains it)
-                        // (render state: the file's (vfx_particle_renderer_res_init) enable, depth and cull: DisplaySurfaceType 0
-                        // none, 1 back, 2 front culled; IsZBufferTestEnabled, ZBufferTestPassType 5 = LEQUAL, IsZBufferWriteEnabled.
-                        // The blend equation is gsys's, not the file's: vfx_renderer_draw_setup 0x805e5a30 runs the system
-                        // callbacks' slot +0x140 last, vfx_gsys_blend_override 0x80038110, which for the pair's draws (DrawPass 3,
-                        // and DrawPass 5 with a fog target) binds state k of vfx_gsys_blend_states_init 0x80880160 on both targets:
-                        // k 0 colour SRC_ALPHA / 1 - SRC_ALPHA, alpha ZERO / 1 - SRC_ALPHA (the alpha becomes the transmittance
-                        // the composite f_802a7380 weights the scene colour with); k 1 colour SRC_ALPHA / ONE, alpha ZERO / ONE;
-                        // k 4 (instance flag 6) ONE / ONE MAX, alpha ONE / ONE MIN. STOPGAP(vfx-blend-flag): k = 1 when the
-                        // file's BlendType is 1 (flag 5 taken to follow it), else 0; flag 6 never set)
-                        VkBool32 en[2] = {VK_TRUE, VK_TRUE};
-                        const VkColorBlendEquationEXT eq = d.blend_type == 1
-                            ? VkColorBlendEquationEXT{VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD}
-                            : VkColorBlendEquationEXT{VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ZERO,
-                                                      VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD};
-                        const VkColorBlendEquationEXT eqs[2] = {eq, eq};
-                        const VkColorComponentFlags all_c = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-                        const VkColorComponentFlags wm[2] = {all_c, all_c};
-                        dev.vkCmdSetColorBlendEnableEXT(cb, 0, 2, en);
-                        dev.vkCmdSetColorBlendEquationEXT(cb, 0, 2, eqs);
-                        dev.vkCmdSetColorWriteMaskEXT(cb, 0, 2, wm);
-                        static const char* const dbg = std::getenv("ZOO_VFX_DBG");   // (debug A/B: c no cull, d no depth test)
-                        const bool nocull = dbg && std::strchr(dbg, 'c'), nodepth = dbg && std::strchr(dbg, 'd');
-                        vkCmdSetCullMode(cb, nocull ? VK_CULL_MODE_NONE : d.surface == 1 ? VK_CULL_MODE_BACK_BIT : d.surface == 2 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE);
-                        vkCmdSetDepthTestEnable(cb, d.ztest == 1 && !nodepth), vkCmdSetDepthWriteEnable(cb, VK_FALSE);
-                        vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_LESS_OR_EQUAL);
-                        StageBinding sb[2];
-                        StageBinding::Storage st_inst, st_rec, st_live;
-                        st_inst.bytes = d.instance, st_rec.bytes = d.records, st_live.bytes = d.live;
-                        auto blocks = [&](const std::vector<std::pair<std::string, int>>& cbs, StageBinding& b) {
-                            for (const auto& [n, L] : cbs) {
-                                const std::vector<uint8_t>* v = n == "Env" ? &c4 : n == "Context" ? &hc3 : n == "NnVfx3ViewParam" ? &c13
-                                                              : n == "NnVfx3EmitterInstanceNativeChannel" ? &d.c14
-                                                              : n == "NnVfx3CustomShaderConstantBuffer3" ? &d.u7
-                                                              : n == "NnVfx3CustomShaderConstantBuffer2" ? &d.u16 : nullptr;
-                                if (v && !v->empty() && L >= 0) b.blocks.emplace_back((uint32_t)L + 3, *v);
-                            }
-                        };
-                        blocks(d.vs_cb, sb[0]), blocks(d.fs_cb, sb[1]);
-                        for (const auto& [n, L] : d.vs_ss) {
-                            StageBinding::Storage* p = n == "NnVfx3EmitterInstanceChannel" ? &st_inst : n == "NnVfx3ParticleChannel" ? &st_rec
-                                                     : n == "NnVfx3ParticleContext" ? &st_live : nullptr;
-                            if (p && !p->bytes.empty() && L >= 0) sb[0].storage.emplace_back((uint32_t)L, p);
-                        }
-                        // (the system textures by sampler name: the 3D samplers 0 / 1 / 2 = set A's AddA / MulA / ShadowA (the
-                        // HF capture's ids 874 / 876 / 878, the composite's), the sky's in-scatter LUT (id 726), the depth
-                        // buffer = the half depth (id 4709; vfx_core_texture_set from view record +0xd60, 0x8027c0fc),
-                        // CustomShaderTexture11 = " Depth For FogPrePass " (id 5217), the env cube; the rest black)
-                        auto sys_tex = [&](const std::string& n) -> uint32_t {
-                            if (const char* bl = std::getenv("ZOO_VFX_BLACK"); bl && std::strchr(bl, 'y')) return black;   // (debug A/B)
-                            if (n == "sysCustomShaderTexture3DSampler0") return Pool::handle(fog_vol_id_[kVolAddA], lin_s);
-                            if (n == "sysCustomShaderTexture3DSampler1") return Pool::handle(fog_vol_id_[kVolMulA], lin_s);
-                            if (n == "sysCustomShaderTexture3DSampler2") return Pool::handle(fog_vol_id_[kVolShadowA], lin_s);
-                            // (the cloud variations name it cSkyInscatter; the HF capture binds id 726 at both)
-                            if (n == "cSkyInScatter" || n == "cSkyInscatter") return sky_frame_ ? Pool::handle(sky_lut_id_, lin_s) : Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin_s);
-                            if (n == "NnVfx3SamplerDepthBufferTexture") return Pool::handle(depth_half_id_, (uint32_t)nearest_sampler_);
-                            if (n == "NnVfx3SamplerCustomShaderTexture11") return Pool::handle(fog_water_depth_id_, (uint32_t)nearest_sampler_);
-                            if (n == "cGSysCubeEnvMap" && cube_frame_ && cube_probe_id_ >= 0) return Pool::handle(cube_probe_id_, (uint32_t)cube_sampler_);
-                            return black;
-                        };
-                        // (a sampler the reflection lists without a location (-1) binds nothing)
-                        for (const auto& [n, L] : d.vs_smp)
-                            if (L >= 0) sb[0].textures.emplace_back((uint32_t)L, sys_tex(n));
-                        for (const auto& [n, L] : d.fs_smp) {
-                            if (L < 0) continue;
-                            uint32_t h = 0;
-                            bool own = false;
-                            for (const auto& [l2, hh2] : g.fs_tex)
-                                if (l2 == L) h = hh2, own = true;
-                            if (const char* bl = std::getenv("ZOO_VFX_BLACK"); own && bl && std::strchr(bl, 't')) h = black;   // (debug A/B)
-                            sb[1].textures.emplace_back((uint32_t)L, own ? h : sys_tex(n));
-                        }
-                        uint8_t push[kPushBytes] = {};
-                        bind_banks(arena, zero.addr, pool_.window_table(), g.prog, sb, push);
-                        if (arena.full) break;
-                        VertexFetch vf[16];
-                        const bool indexed = !d.indices.empty();
-                        for (const auto& [n, L] : d.vs_in) {
-                            if (L < 0 || L >= 16 || !indexed) continue;
-                            // (each input the variation reflects, from the mesh's stream of that name: float components)
-                            const auto it = g.d.streams.find(n);
-                            if (it == g.d.streams.end() || !g.d.vertices) continue;
-                            const uint32_t comps = (uint32_t)(it->second.size() / g.d.vertices);
-                            if (comps < 1 || comps > 4) continue;
-                            static const VkFormat fmt[4] = {VK_FORMAT_R32_UINT, VK_FORMAT_R32G32_UINT, VK_FORMAT_R32G32B32_UINT, VK_FORMAT_R32G32B32A32_UINT};
-                            VertexFetch& f = vf[L];
-                            f.present = true, f.binding = (uint32_t)L, f.offset = 0, f.stride = 4 * comps;
-                            f.data_off = g.stream_off.at(n);
-                            f.format = fmt[comps - 1];
-                            f.code = (uint8_t)(sp::VERTEX_CONVERT_RAW | 2 << 4 | (comps - 1) << 6);
-                        }
-                        vertex_input_and_program(cb, dev, g.prog, vf, vfx_mesh_.buffer ? vfx_mesh_.buffer : arena_.buffer, arena_.buffer, zero.addr - arena_.address, push);
-                        pool_.push(cb, push, kPushBytes);
-                        if (indexed) {
-                            vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-                            vkCmdBindIndexBuffer(cb, vfx_mesh_.buffer, g.idx_off, VK_INDEX_TYPE_UINT32);
-                            vkCmdDrawIndexed(cb, (uint32_t)d.indices.size(), 1, 0, 0, 0);
-                        } else {
-                            // (the 4-vertex draws without attributes: a triangle strip, I (the drawlog does not print the
-                            // primitive; a quad list would have been counted apart (vk_draw.cpp R_QUADS)))
-                            vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP);
-                            vkCmdDraw(cb, 4, 1, 0, 0);
-                        }
+                        if (g.d.cube) continue;
+                        if (const char* only = std::getenv("ZOO_VFX_ONLY"); only && g.d.name.find(only) == std::string::npos) continue;   // (debug A/B: only the draws whose name contains it)
+                        if (!vfx_draw(g, hc3, c4, c13, false)) break;
                         vfx_drawn_++;
                     }
                     vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
