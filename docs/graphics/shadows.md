@@ -151,8 +151,17 @@ Related words: env 0x3f0..0x3fc are `[sobj+0xb88]` / 12288, `[sobj+0xba4]` and `
 | env 0x404 − 0x400 | 5 | `[sobj+0xc24]` | U |
 | env 0x3cc (X) | 25 | `[[scene+0xcf8]+0x528]` (I: the SSAO detect's max view Z, AoFar) | U |
 
-env 0x3c8 = X − SsaoDistDampWidth follows from X (C). To close it, find the stores to `sobj+0xc24` and
-`[scene+0xcf8]+0x528`.
+`scene_env_procedural_update` writes both words at 0x80498364..0x804983a4 (C):
+
+- The only condition is that the SSAO object `[x22+0xcf8]` exists. The static depth shadow does not gate the
+  write, so the words hold in Hyrule Field too (captured 22.5 and 25).
+- env 0x3c8 = max(X − SsaoDistDampWidth, 0). SsaoDistDampWidth is the float that `f_804998b0` returns
+  (ModelSceneEnvParam +0x180, with the `$parent` fallback): 2.5 in `Default.bgyml`.
+- env 0x3cc = max(X, 0.01) (`g_83e60aac`).
+
+X is the `ao_far` parameter of the `aglssao` env object. Its constructor `f_80cfd9c0` sets the default 200
+(0x80cfdb84, stored at 0x80cfdbf4). No pack member holds the name or its CRC32 (`0x74d17f50`), so the store of 25 is
+code or a file outside the packs (U). To close the entry, find the stores to `sobj+0xc24` and that store.
 
 ## STOPGAP(shadow-sampler): the system shadow samplers
 

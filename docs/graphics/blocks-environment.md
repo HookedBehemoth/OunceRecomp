@@ -87,8 +87,19 @@ Each entry is a directional light object, stored as colour × intensity (+0x128 
 sources it reads: the scene's environment object (for example `scene+0xd58` / `+0xd68` → env 0x490 / 0x4a0),
 `[scene+0xc98]` (the sky, fields 0x880-0x9cc), `scene+0xba8`, and `scene+0xebc..+0xec8` (→ env 0x270).
 
-Captured words the zoo does not produce: env 0x2a0-0x2ac, 0x490-0x4bc and 0x730-0x7a0 change every frame
-(time-of-day colours and wind, I).
+Captured words the zoo does not produce: env 0x2a0-0x2ac, 0x4b0-0x4bc and 0x730-0x7a0 change every frame
+(wind and the caustics clock, I).
+
+**The hemisphere colours, env 0x490..0x4ac (C).** `scene_env_wm_apply` 0x803dab88..0x803dac74 stores them at
+`scene+0xd58..+0xd74`, and `scene_env_procedural_update` copies them (0x804985a0..0x804985c0):
+
+- env 0x490..0x49c = palette colour 0x72 (rgba) × s, and env 0x4a0..0x4ac = palette colour 0x73 (rgba) × s.
+- s = palette value 0x74. When bit 0 of the palette's flag 0x75 (the palette's vfunc +0x30) is set,
+  s = value 0x74 × `[wm+0x6bc]`, which is 2^−EV' ([palette-chain.md](palette-chain.md)).
+- By the values, 0x72 / 0x73 / 0x74 / 0x75 are HemiLightColorTop, HemiLightColorBottom, HemiLightIntensity and
+  HemiLightIsEnableExposureLink (I for the names).
+
+So with the exposure link set, these words follow EV', not EV: they are exact only when the zoo's EV' is.
 
 ## Recipe: the player and wind words (env 0x230..0x2ac)
 

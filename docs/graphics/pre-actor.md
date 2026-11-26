@@ -512,7 +512,8 @@ bit 1, and what the request code at actor+0x4b0 does next.
   below, behind three gates that are game-logic state and must come from the live game: the mode word
   (`[info+0]`+0x58 against the world manager's mode), the time-of-day condition (slot+0x14 bits 0..2) and the save
   flag table (slot+0x14 bit 3). Spawners, AI groups and scripted creation are not placements and are not covered
-  by this judge at all. Deletion (DeleteRadiusOffset) is not traced, so a real actor's presence also depends on
+  by this judge at all. Deletion by distance applies only to pre-actor types at rest ("The deletion rule" above),
+  so a real actor of another type, once created, stays until game logic removes it: its presence depends on
   where the player has been.
 - **The game walk says nothing about real actors.** `modelwalk` walks one cull list, the one that holds the
   pre-actor type models (234 models, one per type name, in `verify_hf_batch15`). Real actors' models register with
