@@ -121,6 +121,10 @@ The frame start has a separate 256×144 occlusion-test depth (`d31709d4…`, the
 
 The rest is the view frustum record: matrices at +0x40 / +0x70 / +0xa0 / +0xe0, planes at +0x120 / +0x1a0.
 
++0x300 `mOcclusionDivideNum` = u32 (32, 18), followed by (1/32, 1/18), as captured. The zoo writes those words
+(`zoo/render/renderer.cpp`, the AglDepthBufferExView it builds). I: ceil(1920/60), ceil(1080/60). The writer is U: find it through the
+program block's member index and the ubo member store.
+
 ### Others
 
 - **Particles** into the half colour and the scene colour (vfx draw methods other than 3 / 5): [vfx.md](vfx.md).

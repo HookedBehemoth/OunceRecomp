@@ -428,5 +428,8 @@ The curve-driven params (ref type 2) are not decoded (U); the cloud esets' rotat
 - The eset base matrix B: the user's matrix callback (`[l20+0x68]` vfunc +8 in `elink_asset_matrix_update`) and its
   cache at +0xe0, for Camera and actor users.
 - The writer of G (ELink2 System +0x12ec..+0x12f4).
+- The ELink container-type enum, and how a type-3 container reads its children's condition records (the reader of
+  the call table +0x28 / container +0x00).
+- EmissionSettings' per-frame hook `f_805eaf90`: not read.
 - The emitter of the Obj_Sun keys (Sun, WaterCorona, HideCloud, Sunrise_Loop): try the callers of `f_804609e0` /
   `f_8045db00` / `f_80460630`.

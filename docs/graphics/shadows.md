@@ -164,13 +164,14 @@ values are not traced. CPU culling (`cull_cpu_shapes` 0x8009bb80) tests each cas
 - **Bakeable.** The zoo keeps Bakeable actors and the terrain out of the cascades, as the Kokiri capture shows (I). The
   code that applies it is not found: `f_805d7660` parses it into a local nothing reads; `f_83b12ea0` sets placement
   info +0x70 bit 0, which goes to actor creation (`f_80c1ba50` → `f_83b072b0` / `f_83b01540`). No reader in
-  `f_805134c0`, `f_80511b90`, `f_805100d0`, `f_8051f560` or the cull.
+  `f_805134c0`, `f_80511b90`, `f_805100d0`, `f_8051f560` or the cull. Next lead: the model unit's +0x88 flags
+  (IsBakeCaster 0x80000) and the static-shadow bit clear at 0x80514944..0x80514b04.
 - **Mask A over Link.** The game's A is 0 over Link's pixels; Link is not in either static map. Not read.
 - **The static box fit** when `IsEnableAutoCalcSDShadowAABB` is set (SageRoom, ZoraDomain_Child).
 - **The Kokiri tunnel.** The game's sun is about 0 where mask A = 0, and its ambient there is about 10× the zoo's. By
   the IR nothing gates the sun by A. The first candidate is the bake record: the game reads LostWoodGate's own
-  `gsys_user2` record through c4 +0x84 / +0x88 (I: not run per pixel). Next steps in `work/handover/re-deep.md`,
-  "The Kokiri tunnel".
+  `gsys_user2` record through c4 +0x84 / +0x88 (I: not run per pixel). Next steps in
+  [light-probes.md](light-probes.md) "The Kokiri tunnel".
 - **Cascade raster state.** The depth compare op, polygon offset and depth clamp of the cascade draws are I. The
   drawlog does not log them.
 - **Degenerate fits.** `f_80733be0` has branches for sinG near 0 (the light along the view); not read.

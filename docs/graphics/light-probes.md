@@ -119,6 +119,20 @@ Checked on the Sage Room rocks (C, FS `d6c27ce7433e3f36` run on the capture's bl
 So a prop with no bake gets no ambient in this FS at all. The Sage Room's blue-grey haze on the rocks is the volume
 fog's in-scatter, not an FS term.
 
+### The Kokiri tunnel (too bright)
+
+FS `96f6b8e9adb4ffe1`'s s1.3 is the bake records, indexed by c4 +0x84 / +0x88. On LostWoodGate_A_01 in
+KokiriForest_Child_G_3_3 (ME offset 0x411) the captured words are 0x80000412 / 0x80016412: slot 0, R 0x1600, S 16,
+R·S 0x16000 (C). They have the game's shape, so the brightness is not an index error. Next:
+
+1. Find which TextureNames entry is behind handle 0x102007b1 (record 0x412) and compare it with the zoo's upload;
+   check `gsys_material_id`.
+2. Run irpy (`work/handover/tools/irpy.py`) on one tunnel pixel with the capture's c4 +0x84 / +0x88 and s1.3, to
+   confirm the A = 0 area's darkening before any zoo change.
+
+The c4 word writer is not found. Next: the readers of slot +0x30 / +0x60 with ME +0x20, or the callers of DataElement
+vfuncs +0x20 / +0x40 (`bake_data_model_index` / `_find`).
+
 ## Open questions
 
 - **ProbeReference against `gsys_user5`**: see STOPGAP(probe-reference).

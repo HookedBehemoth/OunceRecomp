@@ -23,6 +23,8 @@ it, read the packer and the list's source, then build the block from the files.
 - The colour fragment's IR (`aee23868f3be9186`).
 - The task stage's LOD and cull rules beyond the frustum planes (UboCtx +0x4c0..).
 - How many vertices an instance emits.
+- The forest file's shape / material blocks (captured 0x1477e0100 / 0x1477e0600): which file they are built from
+  (I: the `Model/Foliage` carrier, as for the other kinds).
 - Whether ResFoliageScene `IsEnableForest` (P+0x8a) gates the forest (U).
 
 ## STOPGAP(foliage-ctx): UboCtx words not derived

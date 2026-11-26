@@ -180,4 +180,6 @@ the other particle passes, the snapshot (M4), the debug passes (M35, P7) and the
 - The CPU reader of the sun occlusion word; the writer of its cParameters (+0x90 UBO).
 - The program the water materials take for the FogPrePass::OpaWaterDepth / XluWaterDepth keys; `pass_skin_shading`'s
   inputs.
-- The writer of AglDepthBufferExView +0x300 (32, 18).
+- The writer of AglDepthBufferExView +0x300 (32, 18) ([post-chain.md](post-chain.md) "Depth analysis").
+- The colour pass's depth clear: the zoo re-clears depth for the colour pass, while the game draws EQUAL with no depth
+  write after the prepass. Read `pass_scene_pipeline`'s M31 target begin for its clear flags.
