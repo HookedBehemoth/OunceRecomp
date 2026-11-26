@@ -31,6 +31,15 @@ Test inputs are not stopgaps: a sample's camera, clock and captured comparison v
 `--captured-shape`, `--captured-material`). Values a sample supplies in place of game code (for example the volume
 fog's run-time state) are tagged like any other stopgap.
 
+Capture-timed inputs are test inputs too. A sample captured with `debug.seed`
+(`games/oot/patches/determinism.c`) carries a `timed_inputs` sidecar (`<sample>.timed.tsv`, written by
+`tools/dump/sample_from_run.py`): the seed, each eset and emitter's creation present and seed, each fluid's first
+update and its update count at the dumped present, and the frame-start images of the water simulation. The zoo
+replays that one run from them; they are not stopgaps. Two runs with the same seed differ in these presents, because
+the world streams in on wall-clock time, so each sample is matched to its own run. Any input that depends on streamed
+state at a creation (for example an emitter's ground rays against the collision tiles loaded then) can still differ
+from the zoo's; note such an input in its row.
+
 ## Frame order
 
 | ID | Zoo location | Now | Game producer | To replace |

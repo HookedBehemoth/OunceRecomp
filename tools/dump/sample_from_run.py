@@ -13,6 +13,10 @@ The blocks give the camera: the main view's camera block is the 0x3500-byte bloc
 (docs/graphics/blocks-camera.md), the environment the 0x4240-byte one (blocks-environment.md). The frame is
 shots/vk_<P>.png (the presented frame at 1280x720); it is copied to <run>/frame.png.
 
+A run with debug.seed (games/oot/patches/determinism.c) also gives its capture-timed inputs: the seed, each eset and
+emitter creation (present, seed), each fluid's first update and its update count at P, and the images the frame-start
+dump (debug.texdumpprog) copied. With --out they go to <out stem>.timed.tsv, which [capture] timed_inputs names.
+
 The description is TOML: top-level `base`, `start`, `keep`, `hour` as in an actor zoo (games/oot/zoo/*.toml), then
 [capture], [camera] and [environment] tables. Matrices are row-major, a row per 4 floats (blocks-camera.md m0).
 """
@@ -135,6 +139,42 @@ def tstr(s):
     return '"%s"' % str(s).replace('\\', '\\\\').replace('"', '\\"')
 
 
+def timed_inputs(log, present):
+    """the debug.seed run's lines: (seed, rows of (kind, name, present, value)); seed None when the run had none"""
+    seed, rows, fluids = None, [], {}
+    pat_seed = re.compile(r'determinism: debug\.seed (0x[0-9a-f]+):')
+    pat_eset = re.compile(r'determinism: eset (\S+) created at present (\d+) \(eset 0x[0-9a-f]+, seed (0x[0-9a-f]+)\)')
+    pat_emit = re.compile(r'determinism: emitter (\S+) created at present (\d+) \(seed (0x[0-9a-f]+)\)')
+    pat_first = re.compile(r'determinism: fluid (0x[0-9a-f]+) first updated at present (\d+)')
+    pat_count = re.compile(r'determinism: fluid (0x[0-9a-f]+): (\d+) updates at present (\d+)')
+    pat_disp = re.compile(r'direct: texdump: dispatch ([0-9a-f]{16}) at present (\d+) samples (0x[0-9a-f]+) \(id (\d+): .*?image #(\d+)')
+    with open(log, errors='replace') as f:
+        for line in f:
+            if 'determinism:' not in line and 'texdump: dispatch' not in line:
+                continue
+            m = pat_seed.search(line)
+            if m:
+                seed = m.group(1)
+                continue
+            m = pat_eset.search(line) or pat_emit.search(line)
+            if m:
+                rows.append(('eset' if 'determinism: eset' in line else 'emitter', m.group(1), int(m.group(2)), m.group(3)))
+                continue
+            m = pat_first.search(line)
+            if m:
+                fluids.setdefault(m.group(1), 'fluid%d' % len(fluids))
+                rows.append(('fluid_first_update', fluids[m.group(1)], int(m.group(2)), ''))
+                continue
+            m = pat_count.search(line)
+            if m and int(m.group(3)) == present:
+                rows.append(('fluid_updates', fluids.get(m.group(1), m.group(1)), present, m.group(2)))
+                continue
+            m = pat_disp.search(line)
+            if m:
+                rows.append(('frame_start_image', m.group(1), int(m.group(2)), 'img%s.bin (texture id %s)' % (m.group(5), m.group(4))))
+    return seed, rows
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('run')
@@ -188,13 +228,16 @@ def main():
     drawlog = log_setting(log, 'debug.drawlog')
 
     name = os.path.basename(run)
+    seed, timed = timed_inputs(log, present)
+    flags = ''.join(' --set %s=%s' % (k, v) for k in ('input.fixed_step', 'debug.seed', 'debug.texdumpprog')
+                    for v in [log_setting(log, k)] if v)
     L = ['# A zoo sample: the game\'s view of %s, for the zoo to render and compare.' % banc,
          '# Made by tools/dump/sample_from_run.py from work/oot/runs/%s (game-derived files stay there).' % name,
          '# Capture: make_chisel_overlay.py work/overlay/%s --route newgame --banc %s%s%s' % (
-             name, banc, ' --start ' + start if start else '', ' --hour ' + hour if hour else ''),
+             os.path.basename(overlay.rstrip('/')), banc, ' --start ' + start if start else '', ' --hour ' + hour if hour else ''),
          '#          ounce run oot --headless --exclusive --seconds 40 --name %s --set fs.overlay=$PWD/work/overlay/%s'
-         % (name, name),
-         '#          --set debug.blockdump=%d --set debug.drawlog=%d --set debug.texdump=%d' % (present, present, present),
+         % (name, os.path.basename(overlay.rstrip('/'))),
+         '#          --set debug.blockdump=%d --set debug.drawlog=%d --set debug.texdump=%d%s' % (present, present, present, flags),
          'base = %s' % tstr(banc),
          'start = %s' % tstr(start),
          'keep = ["*"]']
@@ -208,6 +251,13 @@ def main():
           'render_size = [%d, %d]' % (size[0], size[1]),
           'frame_counter = %d   # camera block m15' % frame_counter,
           'camera_bindings = %d   # draws that bound the main camera block (of %d distinct 0x3500 blocks)' % (ncam, naddr)]
+    timed_path = None
+    if seed and a.out:
+        timed_path = os.path.splitext(os.path.abspath(a.out))[0] + '.timed.tsv'
+        L.append('seed = %s   # debug.seed: the boot tick, the fluid\'s phase generator, the Vfx3 seeds (MurmurHash3_x86_32 of the names)'
+                 % tstr(seed))
+        L.append('timed_inputs = %s   # the run\'s creations, fluid update counts and frame-start images (determinism.c)'
+                 % tstr(os.path.basename(timed_path)))
     if 'banc_folder' in info:
         L.append('banc_files = %s   # romfs Banc/<folder>/<file>_Static / _Dynamic' % tstr(
             '%s/%s' % (info['banc_folder'], info['banc_file'])))
@@ -271,6 +321,13 @@ def main():
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         open(a.out, 'w').write(text)
         print(a.out)
+        if timed_path:
+            with open(timed_path, 'w') as f:
+                f.write('# capture-timed inputs of run %s (debug.seed %s): kind, name, present, value\n' % (name, seed))
+                f.write('kind\tname\tpresent\tvalue\n')
+                for r in timed:
+                    f.write('%s\t%s\t%d\t%s\n' % r)
+            print(timed_path)
     else:
         sys.stdout.write(text)
 
