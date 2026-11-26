@@ -87,6 +87,70 @@
    "run": "verify_hyrulefield_adult",
    "note": "captured with the sample overlay and settings plus debug.dump; the sample itself is from sample_hyrulefield_adult (no fixed step: its run-time state may differ from this capture)"
   },
+  "dodongocavern": {
+   "run": "verify_dodongocavern",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "hyrulecastle": {
+   "run": "verify_hyrulecastle",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "deathmountaintrail_child": {
+   "run": "verify_deathmountaintrail_child",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "gerudofortress_adult": {
+   "run": "verify_gerudofortress_adult",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "jabujabu": {
+   "run": "verify_jabujabu",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "foresttemple": {
+   "run": "verify_foresttemple",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "watertemple": {
+   "run": "verify_watertemple",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "shadowtemple": {
+   "run": "verify_shadowtemple",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "spirittemple": {
+   "run": "verify_spirittemple",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "bottomofthewell": {
+   "run": "verify_bottomofthewell",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "icecavern": {
+   "run": "verify_icecavern",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500); the sample is from the same run"
+  },
+  "gerudotraininground": {
+   "run": "verify_gerudotraininground",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500; the run ends after the dump); the sample is from the same run"
+  },
+  "insideganoncastle": {
+   "run": "verify_insideganoncastle",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500; the run ends after the dump); the sample is from the same run"
+  },
+  "ganoncastle": {
+   "run": "verify_ganoncastle",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500; the run ends after the dump); the sample is from the same run"
+  },
+  "deathmountaintrail_adult": {
+   "run": "verify_deathmountaintrail_adult",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500; the run ends after the dump); the sample is from the same run"
+  },
+  "crumblingganoncastle": {
+   "run": "verify_crumblingganoncastle",
+   "note": "captured 2026-11-26 with the verify_seed_dekutree recipe (newgame overlay, banc default start, 12:00, fixed step 60, seed 0x5eed, present 1500; the run ends after the dump); the sample is from the same run"
+  },
   "kokiri_day": {
    "run": null,
    "note": "side-effect check only (seed_kokiri_day is the scored Kokiri scene)"

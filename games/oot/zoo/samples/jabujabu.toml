@@ -1,0 +1,86 @@
+# A zoo sample: the game's view of InsideJabuJabuBelly, for the zoo to render and compare.
+# Made by tools/dump/sample_from_run.py from work/oot/runs/verify_jabujabu (game-derived files stay there).
+# Capture: make_chisel_overlay.py work/overlay/sample_jabujabu --route newgame --banc InsideJabuJabuBelly --hour 12:00
+#          ounce run oot --headless --exclusive --seconds 70 --name verify_jabujabu --set fs.overlay=$PWD/work/overlay/sample_jabujabu
+#          --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500 --set input.fixed_step=60 --set debug.seed=0x5eed --set debug.texdumpprog=27e4d19777b634e0
+base = "InsideJabuJabuBelly"
+start = ""
+keep = ["*"]
+hour = 12   # the clock set as the map loaded (12:00); the game's clock runs on to the present
+
+[capture]
+run = "verify_jabujabu"
+present = 1500   # the dumped present: blockdump, drawlog, texdump at it
+frame = "frame.png"   # the presented frame at that present, 1280x720 (the game renders 1920x1080)
+render_size = [1920, 1080]
+frame_counter = 1499   # camera block m15
+camera_bindings = 296   # draws that bound the main camera block (of 4 distinct 0x3500 blocks)
+seed = "0x5eed"   # debug.seed: the boot tick, the fluid's phase generator, the Vfx3 seeds (MurmurHash3_x86_32 of the names)
+timed_inputs = "jabujabu.timed.tsv"   # the run's creations, fluid update counts and frame-start images (determinism.c)
+banc_files = "InsideJabuJabuBelly/InsideJabuJabuBelly"   # romfs Banc/<folder>/<file>_Static / _Dynamic
+env_set = "Dungeon"
+world_param = ["InsideJabuJabuBelly", "Dungeon"]   # the WorldParam chain, own first
+
+[camera]   # the main view's camera block (gsys_context, c3)
+eye = [-0.15720409154891968, 92.94329833984375, 2.784703254699707]
+forward = [3.907065888597572e-07, -0.0, -1.0]
+up = [-0.0, 1.0, -0.0]
+right = [1.0, -0.0, 3.907065888597572e-07]
+yaw_deg = 179.99997761416142   # atan2(forward.x, forward.z)
+pitch_deg = -0.0
+fovy_deg = 50.00000366810648
+near = 0.10000000149011612
+far = 25000.0
+aspect = 1.7777777910232544
+view = [1.0, 0.0, 3.907065888597572e-07, 0.15720300376415253, 0.0, 1.0, -0.0, -92.94329833984375, -3.907065888597572e-07, 0.0, 1.0, -2.784703254699707]   # 3x4, world to view (m0 +0x00)
+inv_view = [1.0, -0.0, -3.907065888597572e-07, -0.15720409154891968, -0.0, 1.0, 0.0, 92.94329833984375, 3.907065888597572e-07, -0.0, 1.0, 2.784703254699707]   # 3x4, view to world (m0 +0xb0)
+proj = [1.206284999847412, 0.0, 0.0, 0.0, 0.0, 2.1445066928863525, 0.0, 0.0, 0.0, 0.0, -1.0000079870224, -0.2000007927417755, 0.0, 0.0, -1.0, 0.0]   # 4x4 (m0 +0x70)
+view_proj = [1.206284999847412, 0.0, 4.713035082204442e-07, 0.1896316260099411, 0.0, 2.1445066928863525, 0.0, -199.31752014160156, 3.907097152477945e-07, 0.0, -1.0000079870224, 2.5847246646881104, 3.907065888597572e-07, 0.0, -1.0, 2.784703254699707]   # 4x4 (m0 +0x30)
+clocks = [0.47999998927116394, 0.41333332657814026, 0.006888888776302338, 0.4000000059604645]   # c3 m3 (0x140): the four clock phases t_i / P_i (P 600, 3600, 216000, 120), accumulated frame steps (history)
+look_at = [-0.15720266103744507, 91.6117935180664, -0.7813889980316162]   # env m9 (0x230): the camera's look-at point
+
+[environment]   # the environment block (gsys_environment, c6)
+sun_travel = [0.0, -1.0, 1.6292068494294654e-07]   # env m5 (0x170): the main light's direction of travel
+exposure_value = 3.500000024690674   # -log2(env 0x380): the palette's ExposureValue (scene_env_value_get 0x803da5b0, value 0)
+exposure_value_adapted = 3.5   # env 0x38c: EV' after the scene's adaptation
+scene_e20_bits = [1.0, 1.0]   # env 0x40c / 0x408: [scene+0xe20] bits 40 / 41 (STOPGAP(scene-e20-bits): setters untraced)
+clock = 43200   # the overlay's set time 12:00 in seconds: [env+0xd48]+0x28, the world clock (not guestlogged)
+sun_fixed = true   # the WorldParam's fixed light (palette.h main_light_travel): the captured m5 is it
+
+[projection]   # the projection shadow A (gsys_projection0, c3 m5 / m6): run-time state
+item0_bias_w = [0.6806131601865347, 1.4226194595986967]   # item 0 +0x2c4 / +0x2d4: BiasTrans (the wind scroll T, history) + 0.5 + scroll + swing
+weight0 = 0.0   # c3 m6.x: sat(Density) x sat(item 0 +0x5c4) (STOPGAP(proj-a-weight))
+
+[player_wind]   # env 0x23c..0x2ac, scene_env_procedural_update 0x80494700 (scene = [G+0x1e8])
+player_param = 1.1699999570846558   # 0x23c: G+0x2a8, a PlayerGameParam word (STOPGAP(player-param-word))
+b68 = [-0.53125, -0.8125, 0.03125, 91.6117935180664, 1.0, 0.0, 0.0, 0.0]   # 0x240..0x25c: [scene+0xb68]+0x2860 (STOPGAP(env-b68-words))
+wind_speed = 0.7342991828918457   # 0x260: scene+0xdf8, eased per update (history)
+wind_direction = [-0.78951495885849, 0.0, -0.613731324672699]   # 0x264: scene+0xdec (STOPGAP(wind-direction))
+eb4 = 12.0   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))
+wind_clock = 6.762925624847412   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
+g2ac = 0.0   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))
+
+[env_words]   # env words the game hands over: run-time state, or writers not traced
+caustics_clock = 1490.0   # scene+0xd80: the sum of the frame steps (history); 0x4b4 x 180 in float
+table_2d0 = [0.34821319580078125, 0.08095692843198776, 0.0001584893325343728, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0865185558795929, 0.022019851952791214, 0.009120109491050243, 0.0, 15.0, 15.0, 0.0, 0.0, 2.0000000233721948e-07, 2.0000000233721948e-07, 2.0000000233721948e-07, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # 0x2d0..0x34f: the stride-32 table (STOPGAP(env-2d0-table))
+wm_a08 = [0.0, 0.0, 0.0, 0.0, 0.06332026422023773, 0.028115494176745415, 11.767602920532227, 0.7491487860679626, -0.02414250560104847, -0.028087038546800613, -0.02414250560104847, -0.028087038546800613, -0.03317432850599289, -0.016468340530991554, -0.03317432850599289, -0.016468340530991554, -0.016798190772533417, -0.013058112934231758, -0.016798190772533417, -0.013058112934231758]   # 0x720..0x76f: W+0xa08, 0x50 bytes (STOPGAP(wm-env-words))
+wm_b7c = [0.07142859697341919, 0.9285714030265808, 0.0, 0.0]   # 0x780..0x78c: W+0xb7c.. (STOPGAP(wm-env-words))
+wm_9e0 = [0.27656736969947815, -0.78951495885849, -0.613731324672699, 0.1184375062584877, 1.0, -0.78951495885849, -0.613731324672699, 0.0]   # 0x790..0x7ac: W+0x9e0, +0x9f0, +0x9f4, +0x9e4; W+0x9e8, +0x9f8, +0x9fc, +0x9ec (STOPGAP(wm-env-words))
+
+[volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
+clock = 18.816551208496094   # +0x188: fog+0xc88, the sum of the frame times
+frame = 1129   # +0x1c4: fog+0xc8c, the fog's frame counter
+wind = [-10.412891387939453, 0.0, -8.09454345703125]   # +0x1f0: fog+0x1198, the sum of dt x wind speed x wind direction
+z_power = 1.0   # +0x18c: fog+0x11a8, the dynamic slice power (or the WorldParam ConstantZPow)
+z_power_last = 1.0   # +0x1ac: fog+0x11ac, the previous frame's
+height_map_layer = 0   # +0x1ec / 4: the multi-layer height map's entry (the player's height picks it)
+
+[vfx]   # the Vfx3 system's run-time state a still cannot derive
+wind = [-0.5797401666641235, 0.0, -0.45066240429878235]   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw
+
+[world_offset]   # the split of the draws' c4 world translation (blocks-camera.md): cell, full or zero
+# (sample_from_run.py world_offset_modes: draws matched to the banc actor at their world translation; per
+# actor when its instances agree, else per instance h<banc Hash>)
+Land_InsideJabu_Jabu_Gate_A_05 = "zero"   # 1 instances
+Land_InsideJabu_Jabu_SceneConnectProp_A_01 = "zero"   # 1 instances
+Obj_WaterPlane_A_01 = "full"   # 1 instances
