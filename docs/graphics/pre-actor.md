@@ -65,7 +65,7 @@ updates" below).
 - **Gather.** `actor_grid_slots_gather` 0x8036cb20 gathers the slots from the placement grid cells listed at
   update+0xa8. The judge J = `[[0x84eb1888]]` is passed in. For a slot whose info+0xbc bit 15 is set, the gather first
   tests point 0 only (0x8036d354..0x8036d438):
-  - R0 = row+0xb4 + row+0xdc when row+0xdc ≥ 0 and row+0xb4 ≥ 0, else −1;
+  - R0 = LoadRadius (row+0xb4) + UnloadRadiusOffset (row+0xdc) when both are ≥ 0, else −1;
   - R = `actor_display_radius_scale`(R0, slot) (the scale rule of item 3 below), plus slot+0x10 when it is not NaN;
   - `actor_point_distance_test`(R, P₀, slot+0x18, row+0xb8) must pass, or the slot is not gathered.
 - **The near test.** For each gathered slot, J's vfunc +0x90, `actor_display_judge_any` 0x82c4ee80, runs first
@@ -80,6 +80,9 @@ J+0x48 is `actor_display_judge` 0x8036e940. (I: J's vtable is 0x84b46a68, the on
 default that `actor_grid_slots_gather` compares against.)
 
 1. **Early outs.** Several flag tests return before any distance is computed:
+   - the precomputed culling gate ("Recipe: precomputed culling" below): false;
+   - the word `[info+0]`+0x58 has bit m set, m the mode of `[[g_84c9e898]+0x578]` vfunc +0x38 (0 or 1; 2 counts as
+     0): false (0x8036e968..0x8036e9cc);
    - slot+0x9c bit 6 set: false;
    - slot+0x14 bit 2 and slot+0x98 bit 1 both set: false;
    - slot+0x98 bit 15 set: the branch at 0x8036eb2c. It returns true for a slot whose
@@ -218,9 +221,8 @@ the judge did not run at p1500 in the HF run.
 
 The displayed records are then culled per view like any instanced model: near, the 4 side planes and the occluder
 (`shadows.md`, "Recipe: the per-view instance cull"). There is no far test and no other per-instance distance test on
-that path. Of the Hyrule Field placements that the game displays but does not draw, 283 have their centre inside
-the frustum, and only 9 instances in the run lack the draw bit (C, the instance walk of `verify_hf_seed`). So the
-occluder test is what removes them (I; the run request in `work/handover/re-deep.md` confirms it per instance).
+that path. Which placements reach this point is decided by the display test above, including its precomputed
+culling gate (next recipe): that gate, not the occluder, removes most placements that a radius-only rule keeps.
 
 The first loop of the same function (0x83b0aac4..0x83b0acc0) is separate. It ranks the PreActorRenderInfo loads by J's
 vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
@@ -231,7 +233,6 @@ vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
 - The writers of G+0xc8 (the move threshold) and G+0xcc (its distance type). G = `[0x84eb1930]`. G+0xd4 (the timer
   period) is written by `f_83301e50`, a vfunc (pointer at 0x84bdb770) that stores the float at `[[x0+0x20]` & ~3]`. Its
   class is U (I: a script action).
-- The names of the ActorInfo fields at row+0xb4, +0xb8 and +0xdc (the gather radius and its distance type).
 - `slot_presence_notify` 0x80711ce0, which the near test calls, does the following (C as read; what the listeners
   do is U). It runs when slot+0x60 is 0 or tagged (bit 0), or none of (slot+0x98 & 0x848681) is set:
   - for each listener in `[g_84ea7ff0]+0xc0`, it marks the Hash slot+0x88 in the listener's sorted list
@@ -246,10 +247,93 @@ vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
 - What IsSinglePreActorRender (info+0xbc bit 16) changes on this path. The data match is: instanced iff
   UsePreActorRenderer is set and IsSinglePreActorRender is clear (U in the code).
 
+## Recipe: precomputed culling (C unless marked)
+
+Each scene ships a precomputed visibility set. `actor_display_judge` 0x8036e9d8..0x8036eab8 (and 0x8036fcec..) hides a
+placement when its Hash is in the culled list of every active box.
+
+**The files.**
+- `PreComputedCulling/<scene>/Boxes.bbox`: u32 version (2), u32 count, then 44-byte records: u64 id, a centre
+  (3 floats), three zero floats and half-extents (3 floats). In Hyrule Field the boxes are 8 units apart with
+  half-extents of 11 in x and z, so a point is in up to four boxes per layer.
+- `PreComputedCulling/RuntimeId/<id as 16 hex digits>.bcul`: u32 version (2), u64 id, u32 0, u32 count, then count
+  u64 placement Hashes: the placements that are hidden from that box.
+
+**The manager** M = `[g_84ca0980]`; `cull_precomputed` 0x82bde830 is its per-frame update.
+1. **Base positions** (at most 10, 0x82bded84..0x82bdf4bc): first the camera's eye, taken from the view matrix of
+   `[[g_84c9e888]+0x268]` (M+0xa0..+0xa8); then the positions registered since the last update (M+0xf8, count
+   M+0x108). `pcc_base_pos_add` 0x82be02d0 registers the judge's reference points 2..6 when they have a value
+   (`f_8036c3f0`), and scripted positions use the same list ("OneShotAddPreComputedCullingBasePos"). In the Hyrule
+   Field runs those points are empty, so the camera is the only base position.
+2. **Active boxes** (M+0x1c0, count M+0x1d0): every box that contains a base position p: min.x ≤ p.x < max.x,
+   min.y ≤ p.y < max.y and min.z ≤ p.z ≤ max.z (0x82bdf54c..0x82bdf590). (I: min and max are the file's centre ∓
+   half-extent; the loader `f_82be2220` is not read.) Boxes within 22 units (10 vertically) are loaded ahead, by a
+   priority of 200000 or 100000 minus 10 × the distance to the box centre.
+3. When the active set changes and every active box's list is loaded, each active entry gets its byte +0xc = 1 and
+   the placement grid's word G+0xfc gets bit 11, which re-runs the display update (0x82bdfdd0..0x82bdff2c). Until
+   the lists are loaded the gate is off.
+
+**The lists.** `pcc_bcul_parse` 0x82be0e10 puts a file's Hashes into an open-addressing set (index = Hash mod size,
+size = 2 × max(count, 1)). It skips 35 or more hard-coded Hashes, which are therefore never hidden (the constants
+at 0x82be1234 on; for example 0x95d1a47768d727fb and 0x4259f12ec4080833 in Hyrule Field).
+
+**The gate.** It applies when (M+0x48 & 0x1003) == 0x1003, M+0x4c has bit 6 and not bits 7 or 8, M+0x50 == 5 and
+M+0x1d0 != 0. Then the slot is not displayed when its Hash (slot+0x88) is found in the set of every entry of
+M+0x198 whose byte +0xc is 1. One active entry without the Hash, or one whose set is not loaded, lets the slot
+through to the radius test.
+
+**Checked against Hyrule Field** (`verify_hf_batch15`, camera eye (−0.045, 152.0, 28.33), six active boxes). Of the
+1469 placements that the eligibility, gather and DisplayRadius rules keep, the gate hides 392. The game's instance
+walk holds 949 instances and every one of them is kept by the gate. The other 128 kept placements are all the only
+displayed placement of their type: such a type's model has no instance list in the walk, so their absence there is
+walk coverage, not absence from the game.
+
+Open: the conditions that set M+0x48 and M+0x4c (for example "OneShotPreComputedCullingDisableUntilEventEnd"); the
+other readers of M in actor code (`f_800c34e0`, `f_800cdbe0`, `f_82c42960`) and the ActorInfo flag
+UsePreComputedCullingOnActorOnly, which decide whether the same lists also hide real actors.
+
 ## Recipe: the actor presence judge (real actors)
 
 This decides when a placement's real actor is created. It shares the slots, the judge J and the points with the
 pre-actor recipe above.
+
+### The ActorInfo row fields (C, the parser `f_805cb760`)
+
+| Row offset | Field | Stored at |
+|---|---|---|
+| +0x80 | ApplyScaleType | |
+| +0x88, +0x8c | CalcRadius, CalcRadiusDistanceType | 0x805cbc0c |
+| +0x94 | CreateRadiusOffset | 0x805cbc98 |
+| +0xa4 | DeleteRadiusOffset | 0x805cbd20 |
+| +0xa8, +0xac | DisplayRadius, DisplayRadiusDistanceType | 0x805cbd40 |
+| +0xb4, +0xb8 | LoadRadius, LoadRadiusDistanceType | 0x805cbdbc |
+| +0xdc | UnloadRadiusOffset | 0x805cbf24 |
+
+### What exists in Hyrule Field at a settled frame
+
+- **Pre-actor placements:** computable from files and the camera and player positions: eligibility, the gather
+  (LoadRadius + UnloadRadiusOffset), the precomputed culling gate and DisplayRadius. This matches the game's
+  instance walk exactly (see "Recipe: precomputed culling").
+- **Real actors of pre-actor types:** the presence judge passes only within CalcRadius + CreateRadiusOffset of
+  the player (25 for the RockGround types; the nearest RockGround_B_01 is 36 away in the HF runs). A created
+  placement leaves the pre-actor set through its slot bits (I: the collect mask 0x803681). Whether any pre-actor
+  placement is that near in a given capture is a per-type check against the files.
+- **Real actors of other types** (terrain pieces, animals, enemies, non-pre-actor Land types): the distance rule
+  below, behind three gates that are game-logic state and must come from the live game: the mode word
+  (`[info+0]`+0x58 against the world manager's mode), the time-of-day condition (slot+0x14 bits 0..2) and the save
+  flag table (slot+0x14 bit 3). Spawners, AI groups and scripted creation are not placements and are not covered
+  by this judge at all. Deletion (DeleteRadiusOffset) is not traced, so a real actor's presence also depends on
+  where the player has been.
+- **The game walk says nothing about real actors.** `modelwalk` walks one cull list, the one that holds the
+  pre-actor type models (234 models, one per type name, in `verify_hf_batch15`). Real actors' models register with
+  their own component's cull group (`model_component_models_build`), which that walk does not visit. So "no
+  instance in the walk" for terrain, animals, enemies and non-instanced Land types is walk coverage, not absence.
+  The same holds for a pre-actor type with a single displayed placement: its model is in the walk without
+  instance lines.
+
+Run request for the real-actor set: at the dump present, enumerate the placement slots and log, per slot, the Hash
+(slot+0x88), slot+0x98, slot+0x9c, slot+0x14 and slot+0x60 (the actor, non-null when it exists). The gathered list
+`[G+0x30 + 0x20·(G+0xb0 & 1)]` (count +0, array +8; G = `[0x84eb1930]`) is the slot set the create pass walks.
 
 ### Which slots are judged
 
@@ -305,12 +389,14 @@ With row = info+0xc8, and with no row giving R = −1:
 
 1. **The radius.**
    - When slot+0x9c bit 6 is set: R = row+0xa8 (DisplayRadius), with type row+0xac.
-   - Otherwise, with L = row+0x88, O = row+0x94 and C = O + L when O ≥ 0 and L ≥ 0, else −1
-     (0x800bce0c..0x800bce64):
-     - info+0xbc bit 15 set (pre-actor types): R = C, with type row+0x8c;
-     - otherwise: R = row+0xa8 + max(C − L, 0), with type row+0xac.
+   - Otherwise, with L = CalcRadius (row+0x88), O = CreateRadiusOffset (row+0x94) and C = O + L when O ≥ 0 and
+     L ≥ 0, else −1 (0x800bce0c..0x800bce64):
+     - info+0xbc bit 15 set (pre-actor types): R = CalcRadius + CreateRadiusOffset, with CalcRadiusDistanceType
+       (row+0x8c);
+     - otherwise: R = DisplayRadius + max(C − L, 0), that is DisplayRadius + CreateRadiusOffset, with
+       DisplayRadiusDistanceType (row+0xac).
 
-   (I: L is the create radius and O its offset; the parser's names are U.) When R < 0, the result is true.
+   When R < 0, the result is true.
 2. **Scale.** R' and the type come from `actor_display_radius_scale`(R, slot) (see Step 2).
 3. **Per-placement offsets.** E is added to R':
    - When slot+0x9c bit 4 and J+0xe9 bit 0 are both set: E = −250.

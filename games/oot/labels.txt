@@ -412,7 +412,7 @@
 80822260 cull_grid_occluder               # docs/direct/frame-loop.md: the grid's CPU occluder: one view's grid from the GPU depth grid (f_80365f00) and its camera
 8035d5a0 mtx34_inverse                     # slice 57 (implementer), checked: 3x4 matrix inverse by cofactors, false when the determinant is 0 (was cull_grid_view_rebuild)
 800a8120 cull_submesh_next_visible        # docs/direct/frame-loop.md: next sub-mesh bounds (0x20-byte AABBs) of a shape's LOD that passes the frustum test of f_80029240
-82bde830 cull_precomputed                 # work/assets/native/engine-layers.md: precomputed culling
+82bde830 cull_precomputed                 # docs/graphics/pre-actor.md "Recipe: precomputed culling": the manager [g_84ca0980]'s per-frame update: base positions (camera eye first), the boxes that contain them, loads PreComputedCulling/RuntimeId/<id>.bcul, marks the active entries and sets G+0xfc bit 11 on a change
 8034dac0 dynres_a                         # work/assets/native/cpu-to-gpu.md: dynamic resolution
 831f41d0 dynres_fixed_flag                # games/oot/patches/oot_probes.c
 80825aa0 dynres_config_update             # games/oot/patches/oot_probes.c: reads the config flag +0x94 (bit 0: the dynamic path), the fixed path's scale (dynamic resolution patch)
@@ -1810,3 +1810,5 @@
 8083fba0 bake_scene_stream_update         # docs/graphics/light-probes.md "Recipe: which bake files load, and their slots": the bake manager's per-frame function: grid mode picks up to 16 bkres files (fine G_x_z window, level-1 G1_x_z window) sorted nearest first; also calls probe_stream_level_update
 80842640 bake_stream_candidates_sort      # docs/graphics/light-probes.md "Recipe: which bake files load, and their slots": std::sort of 12-byte {key0, key1, index} by key1 then key0, descending; insertion sort below 24 entries
 803d2500 env_cloud_scroll_update          # docs/graphics/shadows.md "Item 0's BiasTrans": S = wm+0x2f0: T (+0x24, +0x28) = frac(T + dir * step * 0.000525 * sat(0.1 * speed)), and three layer phases; from scene_env_wm_update
+82be0e10 pcc_bcul_parse                   # docs/graphics/pre-actor.md "Recipe: precomputed culling": parses a .bcul (version, id, count, Hashes) into an open-addressing set at +0x40 (size +0x54), skipping hard-coded Hashes
+82be02d0 pcc_base_pos_add                 # docs/graphics/pre-actor.md "Recipe: precomputed culling": registers a base position in the manager's list +0xf8 unless one within 0.5 exists; from f_8036c3f0 with the judge's points 2..6
