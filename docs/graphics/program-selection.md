@@ -10,39 +10,24 @@ Everything is decided at model load, once per shape; no scene, environment, time
 
 ## The call chain (C)
 
-```
-model_resource_setup 0x804558a0
- └ shape_list_draw_driver 0x804566e0 └ shape_list_scratch_driver 0x8044cb30 └ f_8044db80
-    ├ model_material_shader_setup 0x8044f420            per material (gsys, 0x268 bytes)
-    │  ├ model_render_state_from_render_info 0x80451d60  render infos -> render state at material+0xd0
-    │  ├ model_material_shading_models_find 0x80450d50   which shading models (sets)
-    │  ├ model_shader_set_init 0x8044ed60                per set: assign-type mask, ShadingModelObj, ShaderSelector
-    │  │   ├ g3d_shading_model_obj_init 0x8044eb10       (g3d_shading_model_write_default_static_key 0x814f21e0)
-    │  │   └ g3d_shader_selector_init 0x8044f300         (..._write_default_dynamic_key 0x814f23c0)
-    │  ├ model_material_static_key_build 0x80451460      per set: static key + range
-    │  │   ├ g3d_shading_model_obj_reset_static_key 0x804513a0
-    │  │   ├ g3d_shading_model_obj_write_static_key 0x80451930 -> g3d_option_write_static_key 0x814f2060
-    │  │   ├ model_static_option_set_by_name 0x804519e0  (the gsys_* overrides)
-    │  │   └ g3d_shading_model_find_program_range 0x80451140
-    │  └ (pass-slot table at material+0x218, block 0x80450144..0x804503ec)
-    └ shape_material_list_driver 0x80443000             per shape: 23 pass slots
-       ├ g3d_shader_selector_reset_dynamic_key 0x80444ae0
-       ├ g3d_shader_selector_write_dynamic_key 0x80444a50 -> g3d_option_write_dynamic_key 0x814f20b0
-       └ g3d_shader_selector_update_variation 0x80442f00
-           ├ g3d_shading_model_find_program_in_range 0x814f25e0
-           └ g3d_shader_program_update 0x814f1f50 -> [archive+0x28] = g3d_shader_program_setup_cb 0x814f26c0
-                                                       (gfx_shader_initialize x3 variation slots, f_814f15c0 locations)
-```
+`zoo/render/select.{h,cpp}` cites the selection chain (the static key, the range, the slot and set fallbacks, the gsys
+maps). The rest of the game's chain, for the open questions below:
 
-Table addresses: the gsys render-state mode map 0x83f78260, the alpha-test function names 0x83e7a420, the display-face
-map 0x83e7a900, the meshlet-override bits 0x83f4acd8 `{4, 8, 16}`, the slot names `gsys_assign_<name>` 0x84c2f220, the
-slot fallback 0x83f4ac78.
-
-- Key helpers outside the chain: `g3d_option_read_static_key` 0x814f2090 (`(key[+0x24] & mask) >> shift`) and
-  `g3d_shading_model_write_invalid_dynamic_key` 0x814f25c0 (fills a dynamic key with 0xff, forcing the next update).
-- `g3d_shader_program_setup_cb` runs only when the program's flags `+0x34` bit 0 is set (the archive setup sets it on
-  every program), so an `nvnProgram` exists only for programs some (shape, slot) selected (C).
-- `g3d_material_shader_setup` 0x81279cd0 is called only by `vfx_resource_load`; it is not the Model path.
+- `model_resource_setup` 0x804558a0 → `shape_list_draw_driver` 0x804566e0 → `shape_list_scratch_driver` 0x8044cb30 →
+  `f_8044db80`, which runs `model_material_shader_setup` 0x8044f420 per material and `shape_material_list_driver` per
+  shape.
+- Per material: `model_render_state_from_render_info` 0x80451d60 (render infos → state at material+0xd0),
+  `model_material_shading_models_find` 0x80450d50 (the sets), `model_shader_set_init` 0x8044ed60 (per set:
+  `g3d_shading_model_obj_init` 0x8044eb10, `g3d_shader_selector_init` 0x8044f300).
+- Key helpers: `g3d_shading_model_obj_reset_static_key` 0x804513a0, `g3d_shading_model_obj_write_static_key`
+  0x80451930 → `g3d_option_write_static_key` 0x814f2060, `g3d_option_read_static_key` 0x814f2090; the default keys
+  `g3d_shading_model_write_default_static_key` 0x814f21e0 / `_dynamic_key` 0x814f23c0;
+  `g3d_shading_model_write_invalid_dynamic_key` 0x814f25c0 (0xff: forces the next update).
+- Per shape and slot: `g3d_shader_selector_reset_dynamic_key` 0x80444ae0, `g3d_shader_selector_write_dynamic_key`
+  0x80444a50 → `g3d_option_write_dynamic_key` 0x814f20b0, `g3d_shader_selector_update_variation` 0x80442f00 →
+  `g3d_shader_program_update` 0x814f1f50 → `[archive+0x28]` = `g3d_shader_program_setup_cb` 0x814f26c0. The callback
+  runs only when the program's flags `+0x34` bit 0 is set, so an `nvnProgram` exists only for selected programs.
+- The meshlet-override bits: table 0x83f4acd8 `{4, 8, 16}`, indexed by render state `+0x8e` − 1.
 
 ## Parts the zoo does not model
 

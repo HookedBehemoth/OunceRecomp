@@ -355,7 +355,7 @@
 8044cb30 shape_list_scratch_driver        # runtime/eng_lists.c: drives f_80293190
 80457e60 shape_list_vertex_driver         # runtime/eng_lists.c: drives f_804581b0
 8044e020 shape_list_vertex_scratch_driver # runtime/eng_lists.c: drives f_8044e8e0
-80443000 shape_material_list_driver       # work/assets/native/engine-materials.md, docs/graphics/program-selection.md: per shape and pass slot (23): the dynamic key (gsys_weight = shape skin count, gsys_assign_type = the slot's, meshlet options for override sets), g3d_shader_selector_update_variation, the program into the pass descriptor; drives f_80445020
+80443000 shape_material_list_driver       # work/assets/native/engine-materials.md, zoo/render/select.cpp: per shape and pass slot (23): the dynamic key (gsys_weight = shape skin count, gsys_assign_type = the slot's, meshlet options for override sets), g3d_shader_selector_update_variation, the program into the pass descriptor; drives f_80445020
 80602520 shape_model_texture_bind         # work/assets/native/engine-materials.md: model-texture side of the material binding; docs/graphics/texture-fallback.md STOPGAP(missing-texture): binds nothing when the texture is null or its id is -1
 831dca20 gfx_module_unifytex_load         # docs/graphics/texture-fallback.md "How the game resolves UnifyTex": GameGfxModule load: ModuleInitializeParam, then System/Gfx/UnifyTex.%s.byml ("Product", "All" in one case) into the module's handle +0x198
 831ded30 texres_request_retry_dummy       # zoo/render/model.cpp; docs/graphics/texture-fallback.md STOPGAP(missing-texture): the texres delegate gfx_system_init installs: texres_request(.., 0) up to 5 tries; then, when req+0x28 is set, the name becomes an alias of DummyTextureForEvent (Gray2D's texels)
@@ -447,7 +447,7 @@
 831fa050 math_color_temperature_to_rgb         # docs/graphics/palette-chain.md: a colour temperature (Krystek Planckian locus, a x0.05 tint term) to RGB; the sun's BgDifTemperature colour is this at Y = 1 # ? the sun's call site not read
 
 # --- shaders and programs
-81279cd0 g3d_material_shader_setup        # work/assets/native/shader-stream.md, work/assets/native/engine-materials.md: g3d's per-material shader setup ("nvn2") # ? its only caller is vfx_resource_load; Model programs are made by g3d_shader_program_update (docs/graphics/program-selection.md)
+81279cd0 g3d_material_shader_setup        # work/assets/native/shader-stream.md, work/assets/native/engine-materials.md: g3d's per-material shader setup ("nvn2") # ? its only caller is vfx_resource_load; Model programs are made by g3d_shader_program_update (zoo/render/select.h)
 812bc820 g3d_shader_init_caller           # work/assets/native/shader-stream.md: calls nn::gfx Shader::Initialize (6 sites)
 812c4f00 gfx_shader_finalize              # work/assets/native/shader-stream.md: nvnProgramFinalize
 812c42c0 gfx_shader_initialize            # work/assets/native/shader-stream.md, work/assets/native/engine-materials.md: nn::gfx Shader::Initialize (NVN2)
@@ -494,30 +494,30 @@
 806569a0 shader_program_create            # work/assets/native/shader-stream.md: agl sharcb programs: nvnProgramSetShaders
 80b65f00 shader_sharcb_load               # work/assets/native/shader-stream.md: agl's sharcb loader
 80796e40 g3d_shader_archive_setup         # work/assets/formats.md (FSHA): G3d2 ("NintendoWare_G3d2-22_2_8") shader archive set-up: stores g3d_shader_program_setup_cb at +0x28; per shading model (0x100 each) the BNSH's code pool (gfx_shader_binary_pool_init) and bit 0 of every program's (0x40 each, +0x88, count +0xe8) flags +0x34; also from ui2d_textures_init_b
-814f26c0 g3d_shader_program_setup_cb      # work/assets/formats.md (FSHA), docs/graphics/program-selection.md: the program set-up callback g3d_shader_archive_setup stores (its only reference): gfx_shader_initialize for three variation slots, then f_814f15c0; called through [archive+0x28] by g3d_shader_program_update
-814f1f50 g3d_shader_program_update        # docs/graphics/program-selection.md: lazy program set-up: when the program's flags +0x34 bit 0 is set, under the shading model's mutex (+0xb0) calls [archive (+0x98)]+0x28 (device, shading model, program index)
-80451140 g3d_shading_model_find_program_range # docs/graphics/program-selection.md: equal_range over the sorted key table (+0x90, stride static+dynamic words) by the static key; writes [first, last) dynamic-key pointers, returns non-empty
-814f25e0 g3d_shading_model_find_program_in_range # docs/graphics/program-selection.md: binary search of a dynamic key inside a static range; returns the program index or -1
-814f21e0 g3d_shading_model_write_default_static_key # docs/graphics/program-selection.md: the default program's (+0xe0) static key words, or, with none (-1), every static option's default choice (+0x1a)
-814f23c0 g3d_shading_model_write_default_dynamic_key # docs/graphics/program-selection.md: the same for the dynamic key (word = +0x24 - key offset +0x1f)
+814f26c0 g3d_shader_program_setup_cb      # work/assets/formats.md (FSHA), docs/graphics/program-selection.md "The call chain": the program set-up callback g3d_shader_archive_setup stores (its only reference): gfx_shader_initialize for three variation slots, then f_814f15c0; called through [archive+0x28] by g3d_shader_program_update
+814f1f50 g3d_shader_program_update        # zoo/render/select.h: lazy program set-up: when the program's flags +0x34 bit 0 is set, under the shading model's mutex (+0xb0) calls [archive (+0x98)]+0x28 (device, shading model, program index)
+80451140 g3d_shading_model_find_program_range # zoo/render/select.cpp: equal_range over the sorted key table (+0x90, stride static+dynamic words) by the static key; writes [first, last) dynamic-key pointers, returns non-empty
+814f25e0 g3d_shading_model_find_program_in_range # zoo/render/select.cpp: binary search of a dynamic key inside a static range; returns the program index or -1
+814f21e0 g3d_shading_model_write_default_static_key # docs/graphics/program-selection.md "The call chain": the default program's (+0xe0) static key words, or, with none (-1), every static option's default choice (+0x1a)
+814f23c0 g3d_shading_model_write_default_dynamic_key # docs/graphics/program-selection.md "The call chain": the same for the dynamic key (word = +0x24 - key offset +0x1f)
 814f25c0 g3d_shading_model_write_invalid_dynamic_key # docs/graphics/program-selection.md "The call chain": fills a dynamic key with 0xff (forces the next update)
-814f2060 g3d_option_write_static_key      # docs/graphics/program-selection.md: key[+0x24] = (key & ~mask +0x20) | choice << shift +0x25
-814f20b0 g3d_option_write_dynamic_key     # docs/graphics/program-selection.md: the same at word +0x24 - +0x1f of a dynamic key
+814f2060 g3d_option_write_static_key      # docs/graphics/program-selection.md "The call chain": key[+0x24] = (key & ~mask +0x20) | choice << shift +0x25
+814f20b0 g3d_option_write_dynamic_key     # docs/graphics/program-selection.md "The call chain": the same at word +0x24 - +0x1f of a dynamic key
 814f2090 g3d_option_read_static_key       # docs/graphics/program-selection.md "The call chain": (key[+0x24] & mask) >> shift
-8044eb10 g3d_shading_model_obj_init       # docs/graphics/program-selection.md: a shading-model object (+0 model, +0x10 static key, +0x20/+0x28 program range = whole table): default static key
-8044f300 g3d_shader_selector_init         # docs/graphics/program-selection.md: a selector (+0 the model object, +8 dynamic key, +0x10 default copy, +0x18 last key, +0x20 program): default dynamic key, last = invalid
-80442f00 g3d_shader_selector_update_variation # docs/graphics/program-selection.md: when the dynamic key changed, finds it in the model object's static range; stores the program (+0x20) and runs g3d_shader_program_update, else clears it
-804513a0 g3d_shading_model_obj_reset_static_key # docs/graphics/program-selection.md: every static option's default choice into the static key
-80451930 g3d_shading_model_obj_write_static_key # docs/graphics/program-selection.md: (option index, choice): g3d_option_write_static_key, or for a uniform option (+0x1e bit 0) the option-UBO key and its dirty bit
-80444ae0 g3d_shader_selector_reset_dynamic_key # docs/graphics/program-selection.md: every dynamic option's default choice into the selector's key
-80444a50 g3d_shader_selector_write_dynamic_key # docs/graphics/program-selection.md: (option index, choice) into the selector's dynamic key
-804519e0 model_static_option_set_by_name  # docs/graphics/program-selection.md: looks a static option and a choice string up in the shading model's dictionaries and writes it (g3d_shading_model_obj_write_static_key)
-80451460 model_material_static_key_build  # docs/graphics/program-selection.md: a material's static key: defaults, every option of the bfres ShaderInfo by name, then gsys_renderstate / alpha_test_func / alpha_test_enable / pass / display_face_type from the render state; then the program range
-80451d60 model_render_state_from_render_info # docs/graphics/program-selection.md: gsys render state (+0xd0 of the material) from the material's render infos (gsys_render_state_mode, _display_face, depth, blend, alpha test, gsys_pass, gsys_meshlet_override)
-8044ed60 model_shader_set_init            # docs/graphics/program-selection.md: one shading model's set (0x238 bytes): the mask +0xc0 of the 23 gsys_assign_* names its gsys_assign_type has, shading-model object +8, selector +0x90
-8044f420 model_material_shader_setup      # docs/graphics/program-selection.md: per material (0x268 bytes): render state, the shading-model sets, the static keys, the 23 pass slots' (assign type, set) table at +0x218
-80450d50 model_material_shading_models_find # docs/graphics/program-selection.md: the shading models a material uses: its own, and "%s_override" / "%s_meshlet_mesh_override" / "%s_meshlet_taskmesh_override" by flag
-80521a70 draw_binding_entries_init        # docs/graphics/program-selection.md: a draw binding: copies the shape resource's 23 slot -> entry bytes (+0x5d0) to +0x3b, the entries' program and locations from the pass descriptors, pass -> slot identity map at +0x2c
+8044eb10 g3d_shading_model_obj_init       # docs/graphics/program-selection.md "The call chain": a shading-model object (+0 model, +0x10 static key, +0x20/+0x28 program range = whole table): default static key
+8044f300 g3d_shader_selector_init         # docs/graphics/program-selection.md "The call chain": a selector (+0 the model object, +8 dynamic key, +0x10 default copy, +0x18 last key, +0x20 program): default dynamic key, last = invalid
+80442f00 g3d_shader_selector_update_variation # docs/graphics/program-selection.md "The call chain": when the dynamic key changed, finds it in the model object's static range; stores the program (+0x20) and runs g3d_shader_program_update, else clears it
+804513a0 g3d_shading_model_obj_reset_static_key # docs/graphics/program-selection.md "The call chain": every static option's default choice into the static key
+80451930 g3d_shading_model_obj_write_static_key # docs/graphics/program-selection.md "The call chain": (option index, choice): g3d_option_write_static_key, or for a uniform option (+0x1e bit 0) the option-UBO key and its dirty bit
+80444ae0 g3d_shader_selector_reset_dynamic_key # docs/graphics/program-selection.md "The call chain": every dynamic option's default choice into the selector's key
+80444a50 g3d_shader_selector_write_dynamic_key # docs/graphics/program-selection.md "The call chain": (option index, choice) into the selector's dynamic key
+804519e0 model_static_option_set_by_name  # zoo/render/select.cpp: looks a static option and a choice string up in the shading model's dictionaries and writes it (g3d_shading_model_obj_write_static_key)
+80451460 model_material_static_key_build  # zoo/render/select.cpp: a material's static key: defaults, every option of the bfres ShaderInfo by name, then gsys_renderstate / alpha_test_func / alpha_test_enable / pass / display_face_type from the render state; then the program range
+80451d60 model_render_state_from_render_info # docs/graphics/program-selection.md "The call chain": gsys render state (+0xd0 of the material) from the material's render infos (gsys_render_state_mode, _display_face, depth, blend, alpha test, gsys_pass, gsys_meshlet_override)
+8044ed60 model_shader_set_init            # docs/graphics/program-selection.md "The call chain": one shading model's set (0x238 bytes): the mask +0xc0 of the 23 gsys_assign_* names its gsys_assign_type has, shading-model object +8, selector +0x90
+8044f420 model_material_shader_setup      # docs/graphics/program-selection.md "The call chain": per material (0x268 bytes): render state, the shading-model sets, the static keys, the 23 pass slots' (assign type, set) table at +0x218
+80450d50 model_material_shading_models_find # docs/graphics/program-selection.md "The call chain": the shading models a material uses: its own, and "%s_override" / "%s_meshlet_mesh_override" / "%s_meshlet_taskmesh_override" by flag
+80521a70 draw_binding_entries_init        # docs/graphics/program-selection.md "Parts the zoo does not model": a draw binding: copies the shape resource's 23 slot -> entry bytes (+0x5d0) to +0x3b, the entries' program and locations from the pass descriptors, pass -> slot identity map at +0x2c
 
 # --- engine: agl, sead, gfx system, heaps, threads, config
 80c4cad0 agl_driver_mgr_dl                # work/assets/native/engine-layers.md: agl::driver::GraphicsDriverMgr TemporaryDL / CopyDL / Condition

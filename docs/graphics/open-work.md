@@ -27,6 +27,12 @@ the game, and the questions only a new capture can answer.
   files).
 - The Deku Tree's butterflies and dust sparkles are missing (esets or ELink users).
 
+## RE questions without a topic doc
+
+- How the game's file system resolves a versioned romfs name: `gfx_module_unifytex_load` `f_831dca20` asks for
+  `System/Gfx/UnifyTex.%s.byml` with "Product", and the romfs ships `UnifyTex.Product.100.byml.zs` (the `.100`
+  version and the `.zs` compression are added somewhere in the resource layer; not read).
+
 ## Capture questions (verification only)
 
 These need a new capture; none blocks RE.
