@@ -21,7 +21,9 @@ the game, and the questions only a new capture can answer.
 
 ## Visible differences without a doc
 
-- The Kokiri signpost's backside is dark in the zoo.
+- The Kokiri signpost's backside was dark in the zoo. The sign reads `gsys_user6`, and since the interpolator landed
+  it is lit: in sample_kokiri_day its visible face matches the game. No golden shows the backside, so this needs a
+  check from a view of the back.
 - The Deku Tree's spider web draws black.
 - The Deku Tree's enemies stand in T-pose: the zoo has no skeletal posing (animation, frame, skinning matrices, the
   files).

@@ -1,91 +1,43 @@
-# Light probes: the interpolator recipe, stopgap sources and open questions
+# Light probes: stopgap sources and open questions
 
 The zoo loads the baked light probes (`Bake/Probe/Scene/<map>/` meta.bkprmb, resident.bkprcb and the bkprb cells),
 picks each cell's level as the game's streaming does for the eye, and builds the five GPU buffers and their pointer
 table (`zoo/render/probes.{h,cpp}`). It packs the bake records `gsys_user2` and the c4 +0x84 / +0x88 words
 (`zoo/render/bake.{h,cpp}`). The code cites the game functions.
 
-This page keeps the `light_probe_interpolator` recipe the zoo does not run, the sources behind STOPGAP(bake-default)
-and STOPGAP(probe-reference), and open questions.
+This page keeps the sources behind the probe STOPGAP tags and open questions.
 
 Marks: C = read in the code or the bytes; I = inferred; U = unknown.
 
-## Recipe: `light_probe_interpolator` (per-actor probe light, `gsys_user6`)
+## The interpolator: stopgap sources
 
-Actor models with a light-probe FS (Obj_Plant_Grass, Land_Deku_RoomProp, candles, Enemy_Dekubaba / Skulltula /
-ScrubDeku, chests, switches, the mushrooms) read their probe light from FS storage `gsys_user6` (L3). The zoo binds
-zeros there, so these models are black in probe-lit rooms.
+The zoo runs `light_probe_interpolator` and binds its ResultBuffer as `gsys_user6` (`zoo/render/renderer.cpp`
+`load_probe_interp` and the render slot code cite the game). The manager's program has local size 128×1×1;
+`cull_gpu_dispatch` 0x80364080 dispatches an 8×1×1 grid (C).
 
-### The manager (C unless marked)
+### STOPGAP(probe-slot-owner): who owns a slot
 
-The manager lives at `[[g_84c9e740]+0x1e8]+0xc80`, made by `texdata_model_procedural`; its constructor
-`depth_grid_buffers_ctor` sets the vtable 0x84b59068. `depth_grid_buffers_create` 0x80366600, with N = arg +4 (5000),
-builds:
+The actor model component's update `model_probe_point_update` 0x8050d9f0 allocates the slot (cached at component
++0xf0) and stamps the point each frame: the centre of the model's box (min +0x3b8, max +0x3c4) through its world
+matrix +0x31c..+0x340 (C). It writes the slot into every shape unit with `shape_user_param_write` 0x800a8ae0
+(`unit, 6, {slot, 0, 0, 0}`); the slot goes back with the manager's free `probe_points_free` 0x82d033e0. When a global flag is set or `[owner+0x270]+0x3b0` != 0, the point comes from
+`[model+0x70]` or `f_807e5bb0` instead (I: the actor or bone position). Two other owners exist (C):
 
-| Field | Contents |
-|---|---|
-| +0x210 | the program `light_probe_interpolator` (AglShader compute `4b03b3040d7cf076`, local 8×1×1) |
-| +0x8 | N × 0x90 records, zeroed (the ResultBuffer) |
-| +0xf0 | (arg +0 + 2000) × 16 bytes, double-buffered: the PointsBuffer upload |
-| +0x180 | N × 16 bytes, set to 1e6 |
-| +0x2a0 | 0x80 bytes of uniforms |
-| +0xb8 | the free list: indices 1 .. N − 1 (cap +0xc0, head +0xc4, count +0xc8, mutex +0x98); slot 0 is never handed out |
-| +0xd8 | the slot table: N entries of 0x38 bytes (count +0xd0): {mutex, …, +0x20 x, y, +0x28 z, +0x2c slot or −1, +0x30 frame stamp}; the frame counter is +0xe0 |
+- `f_80984c60` (registered by `gfx_system_init` +0x1278) allocates, writes param 6 and calls set.
+- The message handler `f_831f6210` (hash 0xd4b48608, registered by `f_80eed7a0`) allocates and keeps a model → slot
+  map at +0x218; `f_831f6370` (hash 0x31af0dfb) frees.
 
-The vtable:
+Open (U): the writer of the model box +0x3b8 / +0x3c4; which actor components own slots, and so the slot order.
 
-| vfunc | Function | What it does |
-|---|---|---|
-| +0x10 | alloc 0x82d032e0 | pops a slot from the free list (0 when empty) |
-| +0x18 | set 0x82d03360 | `(mgr, slot, float3 *pos)`: entry[slot] +0x20 / +0x28 = pos, +0x2c = slot, +0x30 = this frame |
-| +0x20 | free 0x82d033e0 | pushes the slot back and sets entry +0x2c = −1 |
+### STOPGAP(lpi-view): the view uniforms
 
-Bindings (`f_80b69a40` names them): c0 cPointsInfoUBO, c1 cViewUBO, c2 Env; s0 PointsBuffer, s1 ProbePtrBuffer, s2
-ResultBuffer, s3 SceneShadingAnalyzeInfo (the ambient record), s4 IndoorRateBuffer; t0 cInnerMaskLinear, t1
-cInnerMaskNearest (C, code). The shader's reflection orders the storage differently: s1 PointsBuffer, s2
-ProbeReference, s3 ResultBuffer, s4 IndoorRateBuffer, with SceneShadingAnalyzeInfo as user1 (C, capture). Bind by
-name. Options: DISABLE_STATIC_LIGHT, SKY_LIGHT, BOUNCED_SKY_LIGHT,
-BOUNCED_DIRECTIONAL_LIGHT.
+The manager's 0x80 bytes of uniforms at +0x2a0 are bound by `cull_gpu_dispatch` as c1 `cViewUBO` (C). Their writer is
+not found (U).
 
-### Who owns a slot (C unless marked)
+### STOPGAP(lpi-inner-mask): the inner mask
 
-Three paths allocate a slot and write `f_800a8ae0(unit, 6, {slot, 0, 0, 0})` into every shape unit of the model:
-
-1. `f_8050d9f0`, an actor model component's per-frame update (vtable pointer at 0x84b6a600):
-   - It allocates once; the slot is cached at component +0xf0 (−1 = none; 0x8050e03c..0x8050e05c).
-   - It writes param 6 for the model's units and for the sub-model list at holder +0x1d0.
-   - Every frame it calls `set(slot, pos)` (0x8050e1d4). pos is the model's AABB centre in world space: c = (min
-     +0x3b8 + max +0x3c4) / 2, pos = T(+0x31c..+0x324) + R(rows +0x328 / +0x334 / +0x340) · c, on the model of
-     `[owner+0x270]+8`. When a global flag is set or `[owner+0x270]+0x3b0` != 0, pos comes from `[model+0x70]` or
-     `f_807e5bb0` instead (I: the actor or bone position).
-2. `f_80984c60` (registered by `gfx_system_init` +0x1278) allocates, writes param 6 and calls set (0x80984c64).
-3. The message handler `f_831f6210` (hash 0xd4b48608, registered by `f_80eed7a0`) allocates, keeps a model → slot map
-   at +0x218 and writes param 6. `f_831f6370` (hash 0x31af0dfb) frees.
-
-`f_800a8ae0(unit, k, float4)` writes 16 bytes into the shape block: member 0xe + k for k ≥ 8, else member 0xe at
-offset k × 16; the member's base offset is from the runtime table `[[g_84cb5a08]+0xa0]`. I: member 0xe is the
-user-param array at c4 +0x80, so param 6 is c4 +0xe0 (the point index the FS reads). The captured mushrooms read
-0x9b..0x9d (I: consistent).
-
-### Upload and dispatch (C)
-
-`cull_gpu_dispatch` 0x80364080, each frame:
-
-1. Copy the 16-byte records {x, y, z, slot} of every slot stamped this frame into +0xf0.
-2. Also copy up to 2000 stale ones (entry +0x2c > 0), round-robin from +0xec.
-3. Bind the program and dispatch 8×1×1 (0x80364608).
-
-For each point the program interpolates 8 corners × 8 float4 trilinearly and writes 0x80 bytes plus a luminance at
-+0x80 (weights 0.16547681, 0.08431814, 0.032271646): 144 bytes per point into ResultBuffer[slot].
-
-### Steps for the zoo
-
-1. Give each model with a light-probe FS a slot (1, 2, …).
-2. Write c4 +0xe0 = slot.
-3. Each frame, put {AABB centre in world space, slot} into PointsBuffer.
-4. Run `light_probe_interpolator` over the points and bind its ResultBuffer as `gsys_user6`.
-
-The order slots are handed out in, and the stale round-robin, matter only to match captured indices (I).
+`f_802a67c0` binds t0 `cInnerMaskLinear` = `[[scene+0xb60]+0x10]` + idx × 0x318 and t1 `cInnerMaskNearest` = that +
+0xf8 (C). The pass that draws them is not traced (U).
 
 ## STOPGAP(probe-reference): the table 879 reads
 

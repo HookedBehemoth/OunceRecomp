@@ -394,7 +394,7 @@
 80029240 cull_frustum_aabb                # docs/direct/frame-loop.md: frustum vs AABB: the frustum's bounds box, then the p-vertex against each plane (count +0xe0); called by f_8009bb80
 812342c0 cull_cpu_occlusion_reader        # work/assets/native/engine-layers.md, work/assets/native/nvn-callpaths.md: the CPU culler: per-shape visibility from the occlusion report slots; wraps ring slots as NVNbuffers
 8009bb80 cull_cpu_shapes                  # the CPU culler (calls f_812342c0)
-80364080 cull_gpu_dispatch                 # the deleted claims-era patches/depth_grid.c: the query object's culling dispatch: up to 2000 pending 16-byte query records into the +0xf0 block's next copy, flushed, binds +0xf0 (only read: Upload), +0x8 and +0x180, dispatches 8x1x1; its invalidate of the records (0x80364738) is a word patch NOP; Deep RE 11: this object is the light_probe_interpolator manager (docs/graphics/light-probes.md "Recipe: light_probe_interpolator")
+80364080 cull_gpu_dispatch                 # the deleted claims-era patches/depth_grid.c: the query object's culling dispatch: up to 2000 pending 16-byte query records into the +0xf0 block's next copy, flushed, binds +0xf0 (only read: Upload), +0x8 and +0x180, dispatches 8x1x1; its invalidate of the records (0x80364738) is a word patch NOP; Deep RE 11: this object is the light_probe_interpolator manager (zoo/render/renderer.cpp)
 80361a00 cull_gpu_list_reset_one          # games/oot/patches/cull_lists.c: one list's reset (flip, read the member count and the first record's w0, zero both, flush); only cull_gpu_lists_reset calls it, and that is replaced
 80361c80 cull_gpu_lists_reset             # games/oot/patches/cull_lists.c (its records given Vulkan's layout after it): once a frame from cull_frame_begin, x0 culling object a: flips, reads and resets each of its lists (0x0, 0x180, 0x1b8, 0x30, 0x68/0x90/0xe0, 0x108, 0x140), the six header lists (report_reader_b), 0x608
 80585c40 cull_list_bind_named             # games/oot/patches/cull_lists.c: binds a culling list's current block (x3 the list + 8: cur, ring_n, ring) by resource name (strcmp) at a program's stages, as storage or uniform
@@ -1357,7 +1357,7 @@
 80c5a600 depth_grid_slots_create           # games/oot/patches/pools.c (claims era), the deleted depth_grid.c: agl::utl::DepthBufferEx's blocks: constants +0x2a98 (0x390 x2, made 0x27b0 by a word patch for the cameras' staging), the 0x5b40 block +0x2b20, slots +0x2bb0/+0x2c40 (0x3970), from scene_stages_init
 80ecdc20 gpu_result_block_a_create        # docs/direct/pool-users.md: gsys::GeometryCullingMgr's memory (job_list_build_b): per-view address arrays the CPU writes every frame, and the block the GPU writes through those addresses
 80ece560 gpu_result_block_b_create         # games/oot/patches/pools.c: small result blocks (items of 0x158, a ubo at +0x80) the GPU writes and gpu_result_block_b_read invalidates and reads; Readback # ? which system
-80366600 depth_grid_buffers_create         # docs/direct/pool-users.md: the query object's blocks (args 5000, 5000): 5000 x 0x90 records zeroed (0xb0000), 5000 x 16 bytes set to 1e6 (0x14000), 7000 x 16 double-buffered query records cull_gpu_dispatch fills and the GPU reads (0x37000, bl at 0x80366788), consts; Deep RE 11: this object is the light_probe_interpolator manager (docs/graphics/light-probes.md "Recipe: light_probe_interpolator")
+80366600 depth_grid_buffers_create         # docs/direct/pool-users.md: the query object's blocks (args 5000, 5000): 5000 x 0x90 records zeroed (0xb0000), 5000 x 16 bytes set to 1e6 (0x14000), 7000 x 16 double-buffered query records cull_gpu_dispatch fills and the GPU reads (0x37000, bl at 0x80366788), consts; Deep RE 11: this object is the light_probe_interpolator manager (zoo/render/renderer.cpp)
 80902560 terrain_streams_create           # games/oot/patches/pools.c: the terrain's vertex and index stream pools (f_809e38d0), written by the CPU
 80c4e250 storage_block_create             # docs/graphics/light-probes.md "Open questions": the bake-records manager (0x130, vtable 0x84c7d550) init: +0x120 R, +0x124 R*S, +0x128 S, +0x12c K (<3); a buffer of R*S*K+1 32-byte records (gsys_user2), zeroed; S slots of 0x78 (+0x70 i, +0x30/+0x60 = f_80c4e570(i, 0/1))
 80dd8180 texdata_storage_block            # games/oot/patches/pools.c: a 0x30e000 storage block by f_80dd8280 the CPU writes # ?
@@ -1384,7 +1384,7 @@
 8090ba80 ubo_block_span                   # docs/direct/pool-users.md: a block's {offset in its pool, pool size, pool, block} for agl_ssb_set_storage and the invalidate
 80c4d6e0 agl_ssb_set_storage              # docs/direct/pool-users.md: an agl buffer (NVN buffer at +0x50) over a block span, as DKB's agl_ssb_set_storage
 80c4df00 agl_span_invalidate              # docs/direct/pool-users.md: InvalidateMappedRange over a block span when its pool is CPU-cached
-80ecd440 depth_grid_buffers_ctor          # docs/direct/pool-users.md: the 0x330 query object's constructor; depth_grid_buffers_create makes its memory, texdata_model_procedural keeps it at +0xc80; Deep RE 11: this object is the light_probe_interpolator manager (docs/graphics/light-probes.md "Recipe: light_probe_interpolator")
+80ecd440 depth_grid_buffers_ctor          # docs/direct/pool-users.md: the 0x330 query object's constructor; depth_grid_buffers_create makes its memory, texdata_model_procedural keeps it at +0xc80; this object is the light_probe_interpolator manager
 805879e0 cull_frame_begin                 # docs/direct/pool-users.md: the frame's culling preparation on the main thread; calls cull_gpu_lists_reset # ?
 80b15710 probe_bake_load                  # docs/direct/pool-users.md: "BakeProbe": the baked probe resources ("ProbeHeap", bkprb, bkprcb) # ? what the probes hold
 80b16530 probe_storage_init               # docs/direct/pool-users.md: the probe module's storage: storage_block_create's 0x581000 block and a 0x10 ubo object (+0xe8) # ?
@@ -1659,13 +1659,13 @@
 8011f8d0 elink_asset_get_mtx_set_type     # docs/graphics/vfx-sim.md "The eset's matrix": the asset param "Matrix" ("getMtxSetType")
 8114c760 elink_find_call_by_name          # docs/graphics/vfx-sim.md "The runtime rules": binary search by strcmp over the user's sorted call keys (used for "Always")
 83bf29b0 elink_instance_build             # docs/graphics/vfx-sim.md "The runtime rules": builds the ELink instance; resolves and plays the "Always" call
-82d032e0 probe_points_alloc               # docs/graphics/light-probes.md "Recipe: light_probe_interpolator": light_probe_interpolator manager vfunc +0x10: pops a point slot (1..N-1) from the free list at +0xb8
-82d03360 probe_points_set                 # docs/graphics/light-probes.md "Recipe: light_probe_interpolator": vfunc +0x18 (mgr, slot, float3*): slot entry +0x20/+0x28 = pos, +0x2c = slot, +0x30 = frame stamp
-82d033e0 probe_points_free                # docs/graphics/light-probes.md "Recipe: light_probe_interpolator": vfunc +0x20: pushes the slot back, entry +0x2c = -1
-8050d9f0 model_probe_point_update         # docs/graphics/light-probes.md "Recipe: light_probe_interpolator": allocates the model's point slot (+0xf0), writes shape param 6 = slot, sets the AABB centre each frame
-800a8ae0 shape_user_param_write           # docs/graphics/light-probes.md "Recipe: light_probe_interpolator": (unit, k, float4): member 0xe + k*16 (k < 8) of the shape uniform block (I: c4 +0x80 + 16k)
-831f6210 probe_point_msg_attach           # docs/graphics/light-probes.md "Recipe: light_probe_interpolator": message 0xd4b48608: allocates a slot, model -> slot map at +0x218, param 6
-831f6370 probe_point_msg_detach           # docs/graphics/light-probes.md "Recipe: light_probe_interpolator": message 0x31af0dfb: frees the model's slot
+82d032e0 probe_points_alloc               # zoo/render/renderer.cpp: light_probe_interpolator manager vfunc +0x10: pops a point slot (1..N-1) from the free list at +0xb8
+82d03360 probe_points_set                 # zoo/render/renderer.cpp: vfunc +0x18 (mgr, slot, float3*): slot entry +0x20/+0x28 = pos, +0x2c = slot, +0x30 = frame stamp
+82d033e0 probe_points_free                # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): vfunc +0x20: pushes the slot back, entry +0x2c = -1
+8050d9f0 model_probe_point_update         # zoo/render/renderer.cpp; docs/graphics/light-probes.md STOPGAP(probe-slot-owner): allocates the model's point slot (+0xf0), writes shape param 6 = slot, sets the AABB centre each frame
+800a8ae0 shape_user_param_write           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): (unit, k, float4): member 0xe + k*16 (k < 8) of the shape uniform block (I: c4 +0x80 + 16k)
+831f6210 probe_point_msg_attach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0xd4b48608: allocates a slot, model -> slot map at +0x218, param 6
+831f6370 probe_point_msg_detach           # docs/graphics/light-probes.md STOPGAP(probe-slot-owner): message 0x31af0dfb: frees the model's slot
 803b1a20 volume_fog_set_pack               # slice 57 (implementer), checked: packs a fog set (flag bits 0..6, clamp ±0.99 at +0x30, pow(10, −x) of +0x34) into the GPU record
 803da300 env_volume_fog_set_fill           # slice 57 (implementer), checked: fills a fog set from the env holder (+0x70 / +0x78 vtable +0x30 queries 0x1a, 0x1d, …) under its mutex
 80df8100 volume_fog_area_component_update  # slice 57 (implementer), checked shape: per-frame update of the VolumeFogArea component (defaults 0.1, 7.0, 1.0 when its source is set)
