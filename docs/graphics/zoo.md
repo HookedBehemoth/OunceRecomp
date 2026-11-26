@@ -189,6 +189,11 @@ The game's own output is the target. The goldens are snapshots of the zoo's own 
   the delta against the last recorded entry, and `--write` records the entry in
   [scoreboard.md](scoreboard.md). `--zoo DIR` scores existing zoo outputs (`DIR/<scene>`, from
   `--dump-bloom --trace`).
+- **A capture can't be reproduced by running its recipe again.** Even with `input.fixed_step` and `debug.seed`, the
+  scene finishes loading at a different present from run to run. For example, the Water Temple's first effect sets
+  were made at present 278 in one run and at present 291 in the next. So at the dumped present, the game state that
+  depends on game time differs: the wind, the water simulation and the drawn programs. Each scene's sample
+  (`sample_from_run.py`) must come from the same run as its capture. If you recapture a scene, regenerate its sample.
 - **A change is accepted on its scoreboard delta:** per target that moved, before → after. No target may get worse,
   unless the report explains the worsening (for example, a wrong value that hid a later error).
 - **The goldens** are a side-effect check only. After an accepted change, `tools/verify/gold.sh <name> --accept`
