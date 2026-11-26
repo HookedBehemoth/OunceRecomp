@@ -15,6 +15,7 @@
 #include <thread>
 #include <vector>
 
+#include "hr/ambient.h"
 #include "hr/assets.h"
 #include "hr/gpu.h"
 #include "hr/map.h"
@@ -58,6 +59,18 @@ struct State {
     hr::TextureCache textures;
     std::map<std::string, std::unique_ptr<hr::GpuModel>> models;   // (by the resource's file; null: could not be loaded)
     hr::GpuModel terrain;   // (the terrain scenes' tiles for the last drawn frame's eye)
+    // (the sky's files for the Main scene's env set (load_sky_param, load_skybin), loaded once per set)
+    std::string sky_set;
+    // (the WorldParam the WorldMgr selected (wm_world_param_select's name), loaded once per name)
+    std::string light_set_name;   // (the env set's light set, read once per set)
+    bool light_set_have = false;
+    hr::LightSet light_set;
+    std::string world_name;
+    bool world_have = false;
+    hr::Palette world;
+    bool sky_have = false;
+    hr::SkyParam sky_param;
+    hr::SkyLuts sky_luts;
     std::mutex lock;
     std::condition_variable wake;
     std::deque<Job> jobs;
@@ -449,6 +462,16 @@ void draw(const Job& job) {
         const hr::PaletteScene ps = hr::mirror_palette_scene(job.env);
         scene.apply(ps);
         hr::mirror_sun_travel(job.env, scene.sun_travel);
+        // (the light set: the env set's files (read_light_set), once per set, and the handed intensities (apply_lights))
+        if (!job.env_set.empty() && job.env_set != g->light_set_name) {
+            g->light_set_name = job.env_set, g->light_set = hr::LightSet();
+            std::string why;
+            g->light_set_have = hr::read_light_set(*g->assets->romfs, job.env_set, g->light_set, why);
+            logf("hr mirror draw: env set %s: light set %s", job.env_set.c_str(), g->light_set_have ? g->light_set.list.c_str() : why.c_str());
+        }
+        if (g->light_set_have)
+            logf("hr mirror draw at present %lld: light set: %s (chara %g, sub %g, field obj %g, add spec %g)", (long long)present,
+                 scene.apply_lights(g->light_set, ps).c_str(), ps.chara_light, ps.sub_chara_light, ps.field_obj_light, ps.add_spec_light);
         std::string missing;
         for (const std::string& m : ps.missing) missing += " " + m;
         logf("hr mirror draw at present %lld: environment (%llu applies): EV %.4f, EV' %.4f, weight %.3f, sun travel (%.4f, %.4f, %.4f), sun colour "
@@ -457,6 +480,97 @@ void draw(const Job& job) {
              scene.sun_travel[1], scene.sun_travel[2], ps.sun_color[0], ps.sun_color[1], ps.sun_color[2], ps.sun_intensity,
              ps.sky_ambient[0], ps.sky_ambient[1], ps.sky_ambient[2], job.env.value.count(0x2e) ? job.env.value.at(0x2e) : 0.0f,
              job.env.value.count(0x2f) ? job.env.value.at(0x2f) : 0.0f, missing.empty() ? "" : "; missing:", missing.c_str());
+        // (the sky: the env set's SkyParam and skybin (files), its frame fields from the handed values (hr::sky_frame), the
+        // blocks from the main camera; the sky light block for sky_analyze; the sky fog words (B14))
+        if (!job.env_set.empty() && job.env_set != g->sky_set) {
+            g->sky_set = job.env_set, g->sky_have = false;
+            std::string why;
+            if (!hr::load_sky_param(*g->assets->romfs, job.env_set, g->sky_param, why) ||
+                !hr::load_skybin(*g->assets->romfs, g->sky_param.name, g->sky_luts, why))
+                logf("hr mirror draw: env set %s: no sky: %s", job.env_set.c_str(), why.c_str());
+            else
+                g->sky_have = true, logf("hr mirror draw: env set %s: sky %s, skybin %s", job.env_set.c_str(), g->sky_param.file.c_str(),
+                                         g->sky_luts.file.c_str());
+        }
+        float lb[16];
+        hr::sky_light_block(ps, scene.sun_travel, lb);
+        std::copy(lb, lb + 16, scene.sky_in.light);
+        hr::SkyFrame f;
+        float b74 = 0;
+        if (g->sky_have) {
+            hr::SkyValues sv;
+            std::vector<std::string> miss;
+            hr::mirror_sky_values(job.env, sv, miss);
+            hr::sky_frame(g->sky_param, sv, job.env.exposure_adapted, scene.sun_travel, job.env.rendering_mode, f);
+            float view[12], proj[16];
+            hr::camera_matrices(scene.camera, cam.aspect, view, proj);
+            hr::sky_dims_block(f, scene.sky_in.dims);
+            hr::sky_atmosphere_block(f, cam.eye[1], cam.near_, cam.far_, scene.sky_in.atmosphere);
+            hr::sky_view_block(f, proj, view, cam.near_, cam.far_, 1.0f, 0, scene.sky_in.view);
+            scene.sky_in.volume = &g->sky_luts.part[1];
+            scene.sky_on = true;
+            b74 = hr::sky_set_b74(f, cam.eye[1]);
+            // (the env cube, as the zoo builds it: the face cameras' eye (STOPGAP(cube-eye)), the cull camera's near / far
+            // by the rendering mode (mgr+0x14: 45 in mode 0, else 100), the cube sky's blocks from sky_frame_cube with
+            // 2^-EV (scene+0xdb0), its atmosphere block from the main view's eye y, near and far, one view block per face
+            // with s2 = SkyCubeMapCoef x 2^-EV / 2^-EV')
+            {
+                hr::SceneInputs::EnvCube& C = scene.cube_in;
+                scene.cube_eye(C.eye);
+                C.cull_near = 0.1f, C.cull_far = job.env.rendering_mode > 0 ? 100.0f : 45.0f;
+                hr::SkyFrame fc;
+                const float rec = std::exp2(-job.env.ev);
+                hr::sky_frame_cube(f, rec, fc);
+                hr::sky_atmosphere_block(fc, cam.eye[1], cam.near_, cam.far_, C.sky_atmosphere);
+                const float s2 = f.cube_coef * (rec / job.env.exposure_adapted);
+                for (int face = 0; face < 6; face++) {
+                    const hr::Camera fcam = hr::cube_face_camera(face, C.eye, C.cull_near, C.cull_far);
+                    float fv[12], fp[16];
+                    hr::camera_matrices(fcam, 1.0f, fv, fp);
+                    hr::sky_view_block(fc, fp, fv, C.cull_near, C.cull_far, s2, 0, C.sky_view[face]);
+                }
+                C.sky = true;
+                scene.cube_on = true;
+                logf("hr mirror draw at present %lld: env cube: eye (%.3f, %.3f, %.3f), cull %g..%g, s2 %.6f", (long long)present, C.eye[0],
+                     C.eye[1], C.eye[2], C.cull_near, C.cull_far, s2);
+            }
+            std::string m;
+            for (const std::string& x : miss) m += " " + x;
+            logf("hr mirror draw at present %lld: sky on (rendering mode %d, sun %.4f x %.4g, clock blend %.4f)%s%s", (long long)present,
+                 job.env.rendering_mode, f.color[0], f.p718, f.p860, m.empty() ? "" : "; missing:", m.c_str());
+        }
+        // (the volume fog: the palette part as the game's getters and env_volume_fog_set_fill gave it, the WorldParam's
+        // part from the file the WorldMgr selected; the run-time state a first frame's (STOPGAP(mirror-fog-state)); no
+        // VolumeFogArea records and no height map yet (STOPGAP(mirror-fog-areas)))
+        // (the select's argument is the file's path, Work/WorldMgr/WorldParam/<name>.game__wm__WorldParam.gyml: hr's loader
+        // takes the name)
+        std::string wname = job.env.world_param;
+        const std::string wpre = "Work/WorldMgr/WorldParam/", wsuf = ".game__wm__WorldParam.gyml";
+        if (wname.rfind(wpre, 0) == 0) wname = wname.substr(wpre.size());
+        if (wname.size() > wsuf.size() && wname.compare(wname.size() - wsuf.size(), wsuf.size(), wsuf) == 0) wname.resize(wname.size() - wsuf.size());
+        if (!wname.empty() && wname != g->world_name) {
+            g->world_name = wname, g->world = hr::Palette();
+            std::string why;
+            g->world_have = g->world.load_world_param(*g->assets->romfs, g->world_name, why);
+            logf("hr mirror draw: WorldParam %s: %s", g->world_name.c_str(), g->world_have ? "loaded" : why.c_str());
+        }
+        if (g->world_have) {
+            std::vector<std::string> fmiss;
+            const hr::VolumeFogPalette fp = hr::mirror_fog_palette(job.env, fmiss);
+            scene.fog = hr::volume_fog_scene(fp, g->world);
+            scene.volume_fog_on = scene.fog.enabled;
+            std::string m;
+            for (const std::string& x : fmiss) m += " " + x;
+            for (const std::string& x : scene.fog.missing) m += " " + x;
+            logf("hr mirror draw at present %lld: volume fog %s (WorldParam %s): %g..%g m, main light x %g, fog1 %s, fog2 %s, scatter fog %s%s%s",
+                 (long long)present, scene.volume_fog_on ? "on" : "off", g->world_name.c_str(), scene.fog.start, scene.fog.end,
+                 scene.fog.main_light_scale, fp.fog_on[0] ? "on" : "off", fp.fog_on[1] ? "on" : "off", scene.fog.scatter_fog ? "on" : "off",
+                 m.empty() ? "" : "; missing:", m.c_str());
+        }
+        // (the clear flags as the zoo's: env 0x660's alpha with VolumeFogIsEnabled, 0x668 also with VolumeFogDisableScatterFog)
+        const bool clear_alpha = scene.fog.enabled, clear_scatter = scene.fog.enabled && !scene.fog.scatter_fog;
+        hr::sky_fog_words(g->sky_have ? &f : nullptr, b74, clear_alpha, clear_scatter, scene.sky_fog_item, scene.sky_fog_env);
+        scene.sky_fog_on = true;
     } else {
         const float sun[3] = {0.3f, -0.9f, 0.3f};
         const float n = std::sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
@@ -486,6 +600,34 @@ void draw(const Job& job) {
         hr::PostImage sc;
         std::string why;
         if (!g->renderer.read_post(0, sc, why) || !write_image(sc, out_dir + "/bloom/scene.bin")) view_note = "no scene.bin (" + why + ")";
+        hr::PostImage lut;   // (the sky's in-scatter LUT, pass_sky_lut: the verifier's sky_lut target)
+        if (g->renderer.sky_ran() && (!g->renderer.read_post(9, lut, why) || !write_image(lut, out_dir + "/bloom/sky_lut.bin")))
+            view_note += "; no sky_lut.bin (" + why + ")";
+        if (g->renderer.cube_ran())   // (the env cube: the probe and raw cubes, HSTEX1 with 8 mips x 6 layers, as the zoo writes them)
+            for (int which = 0; which < 2; which++) {
+                hr::PostImage im;
+                const std::string path = out_dir + (which ? "/bloom/cube_raw.bin" : "/bloom/cube_probe.bin");
+                if (!g->renderer.read_cube(which, im, why)) {
+                    view_note += "; no cube (" + why + ")";
+                    break;
+                }
+                std::vector<uint8_t> h(96, 0);
+                std::memcpy(h.data(), "HSTEX1", 6);
+                const uint32_t w[14] = {(uint32_t)im.format, 0, (uint32_t)VK_IMAGE_TYPE_2D, im.width, im.height, 1, 8, 6, 0, 0, 4, 1, 0, 0};
+                std::memcpy(h.data() + 8, w, sizeof w);
+                const uint64_t lv[2] = {96, im.bytes.size()};
+                std::memcpy(h.data() + 80, lv, sizeof lv);
+                FILE* fo = std::fopen(path.c_str(), "wb");
+                if (!fo || std::fwrite(h.data(), 1, h.size(), fo) != h.size() || std::fwrite(im.bytes.data(), 1, im.bytes.size(), fo) != im.bytes.size())
+                    view_note += "; " + path + " not written";
+                if (fo) std::fclose(fo);
+            }
+        if (g->renderer.fog_ran())   // (the fog pre-pass pair, BeforeWater / AfterWater: the verifier's fog_pre targets)
+            for (int k = 0; k < 2; k++) {
+                hr::PostImage fp;
+                const std::string n = k ? "fog_pre_after" : "fog_pre_before";
+                if (!g->renderer.read_post(10 + k, fp, why) || !write_image(fp, out_dir + "/bloom/" + n + ".bin")) view_note += "; no " + n + ".bin (" + why + ")";
+            }
         hr::Tonemap tm;
         std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
         tm.bloom_threshold = scene.bloom_threshold, tm.bloom_intensity = scene.bloom_intensity, tm.bloom_clamp = scene.bloom_clamp;

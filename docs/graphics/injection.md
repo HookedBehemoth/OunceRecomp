@@ -701,7 +701,7 @@ writer's PC.
 - **The `[mu+0x168]` set** does not need a call seam: hr can run it itself from the resource, the random start and the
   scene step. Alternatively, the mirror can wrap +0x2a0 to observe it.
 
-**Run requests** (Hyrule Field, as `mirror_calls_5`):
+**Run requests** (Hyrule Field, as `mirror_calls_5`; the open ones are in [run-requests](run-requests.md)):
 
 1. `debug.watch` on one animated actor's record, for example the player's ModelUnit `[[mu+0xf8]+0x18]` + 0x60·b +
    0x50 (12 bytes), for a few frames. Expect writers `f_802c8520` / `f_814f9460`, the thread (BaseProcExecutor or
@@ -1664,8 +1664,8 @@ getters match the block words the zoo derives.
 
 ### The environment contract
 
-Implemented in `games/oot/patches/model_mirror.c` (`mirror_env_apply`) and `hr/mirror.cpp` (`Mirror::env_palette`,
-`mirror_palette_scene`, `mirror_sun_travel`). At the entry of `scene_env_wm_apply` 0x803da7d0 (x0 = W, once a frame on
+Implemented in `games/oot/patches/model_mirror.c` (`mirror_env_apply`, `mirror_world_param`) and `hr/mirror.cpp`
+(`Mirror::env_palette`, `mirror_palette_scene`, `mirror_sun_travel`, `mirror_sky_values`, `mirror_fog_palette`). At the entry of `scene_env_wm_apply` 0x803da7d0 (x0 = W, once a frame on
 the game thread), the hook calls the game's blended getters on W+0x60 through `guest_call_f` / `guest_call_f4`
 (runtime/hos.h). It also calls the flag the way the apply reads it, and copies the words of the wm update. hr's
 in-game draw takes these values in place of BlankScene's fixed sun.
@@ -1684,6 +1684,7 @@ space.
 | value | 1 | ExposureShadowCorrect | +0x108 | 0 | `adaptation` |
 | value | 2 | ExposureBakeLightCorrect | +0xfc | 0 | `adaptation` |
 | value | 6 | BgDifIntensity | +0x70 | 4 | `sun_intensity` |
+| value | 7 / 8 / 9 / 0xa | CharaLightIntensity / SubCharaLightIntensity / FieldObjCharaLightIntensity / AddSpecLightIntensity (inherit bytes +0x257..+0x25a; the visitor's getters `f_83457540`, `f_834576f0`, `f_834578a0`, `f_83457a50`) | | | the light set (`apply_lights`; HF: 0, 0, 0.5, 0.4) |
 | value | 0xc | DirectionalLightBounceScale | +0xb8 | 0 | env 0x220 |
 | value | 0xd | SkyLightBounceScale | +0x1f4 | 0 | env 0x224 |
 | value | 0xe | SkyLightAdhocScale | +0x1f0 | 0 | `sky_adhoc` |
@@ -1692,29 +1693,45 @@ space.
 | value | 0x30 | BloomClampedLuminance | +0x78 | 0 | bloom |
 | value | 0x31 | BloomThreshold | +0x84 | 0 | bloom |
 | value | 0x32 | BloomIntensity | +0x80 | 0 | bloom |
-| value | 0x3c / 0x3d / 0x3e | SkyRParam_rayleigh_amplifier / mie_symmetrical / mie_amplifier | +0x200 / +0x1fc / +0x1f8 | 4 / 0 / 0 | handed over, not used yet (the sky) |
+| value | 0xf | SkyCubeMapCoef | | 5 | the sky (`SkyValues`) |
+| value | 0x12 | VolumeFogMainLightScale | | 0 | the volume fog |
+| value | 0x13..0x16 | VolumeFogProbeBakeLightScale, ProbeSkyLightScale, ProbeBounceLightScale, DynamicLightScale | | 0 | the volume fog |
+| value | 0x3c / 0x3d / 0x3e | SkyRParam_rayleigh_amplifier / mie_symmetrical / mie_amplifier | +0x200 / +0x1fc / +0x1f8 | 4 / 0 / 0 | the sky |
+| value | 0x43..0x47 | SfParam_near / far / density / attenuation / horizontal | | 0 | the sky |
+| value | 0x4d / 0x4e | FogStart / FogEnd | | 0 | the sky |
+| value | 0x53 | CubeMapFogDensityScale | | 0 | the sky |
+| value | 0x81 | SfParam_oppositionscale | +0x178 | 0 | the sky |
 | value | 0x4f / 0x50 | AfParam_attenuationForGrd / ForSky | +0x54 / +0x58 | 0 | `af_grd`, `af_sky` |
 | value | 0x5e | RainExposureRate | +0x160 | 0 | env 0x370 |
 | value | 0x74 | HemiLightIntensity | +0x14c | 4 | the hemisphere ambient |
 | value | 0x7e | HumidityWetRatio | +0x150 | 0 | env 0x374 |
 | colour | 5 | BgDifColor, or the colour of BgDifTemperature (`math_color_temperature_to_rgb`) when BgDifUseTemperature | +0x60 / +0x74 | | `sun_color` |
-| colour | 0x3b | SkySunColor × SkySunColorIntensity (BgDifColor × BgDifIntensity with SkySunColorNoUse) | +0x204 | | handed over, not used yet |
+| colour | 0x3b | SkySunColor × SkySunColorIntensity (BgDifColor × BgDifIntensity with SkySunColorNoUse) | +0x204 | | the sky's sun |
+| colour | 0x6b..0x71 | SkyArbitraryColor* | | | the sky |
 | colour | 0x4c | FogColor | +0x114 | | `fog_color` |
 | colour | 0x52 | CubeMapAmbientColor | +0x9c | | env 0x460 (`cube_ambient`; the apply also stores it in the exposure object +0x3a8) |
 | colour | 0x72 / 0x73 | HemiLightColorTop / Bottom | +0x13c / +0x12c | | the hemisphere ambient |
 | flag | 0x75 | HemiLightIsEnableExposureLink | +0x245 | B only | the ambient × 2^−EV' (W+0x6bc), 0x803dac1c |
+| flag | 0x10 / 0x11 | VolumeFogIsEnabled / VolumeFogDisableScatterFog | +0x249 (0x11) | | the volume fog; the sky fog's clear flags |
+| flag | 0x18 / 0x19 | VolumeFogEnableFog1 / 2 | | | the volume fog's two sets |
 
-The other scalar indices, for later work, are 3 / 4 ExposureBakeLightMin / MaxLuminance, 7 CharaLightIntensity, 9
-FieldObjCharaLightIntensity, 0xb SpecularIntensity, 0xf SkyCubeMapCoef, and 0x12..0x17 the VolumeFog* light scales.
-They continue with 0x37 / 0x38 / 0x39 Caustics*, 0x3a SSRIntensityScale, 0x43..0x47 SfParam_near / far / density /
-attenuation / horizontal, 0x48 CloudShadowRate, 0x49 DepthShdowStrength, 0x4b LocalDepthShadowBlurWidth, 0x4d / 0x4e
-FogStart / FogEnd, 0x51 AmbientIntensity, 0x53 CubeMapFogDensityScale, 0x7f / 0x80 LocalDepthShadowDgnAoRatio /
-PlayerAoScale and 0x81 SfParam_oppositionscale. Indices 0x1b..0x2c read the fog layer objects (inherit bytes +0x26d /
-+0x26f). The other colour indices are 0x6b..0x71 SkyArbitraryColor* and 0x76..0x79 EffectCloudColor0..3. The other
-flag indices are 0x10 / 0x11 / 0x18 / 0x19 VolumeFog*, 0x4a LocalDepthShadowOverwrite and 0x7a IsExposureLow.
+The other scalar indices, for later work, are 3 / 4 ExposureBakeLightMin / MaxLuminance, 0xb SpecularIntensity and 0x17 (a VolumeFog* light scale).
+They continue with 0x37 / 0x38 / 0x39 Caustics*, 0x3a SSRIntensityScale, 0x48 CloudShadowRate, 0x49 DepthShdowStrength, 0x4b LocalDepthShadowBlurWidth, 0x51
+AmbientIntensity and 0x7f / 0x80 LocalDepthShadowDgnAoRatio / PlayerAoScale. Indices 0x1b..0x2c read the fog layer objects (inherit bytes +0x26d /
++0x26f). The other colour indices are 0x76..0x79 EffectCloudColor0..3. The other
+flag indices are 0x4a LocalDepthShadowOverwrite and 0x7a IsExposureLow.
 
 **The words (C).** W+0x6b0 EV', W+0x6b4 EV, W+0x6bc 2^−EV' (`scene_env_wm_update`'s), W+0xb2c..+0xb34 the light vector,
-W+0x8a4 its least elevation, and W+0x2ec the weight. hr's sun travel is −normalize(W+0xb2c, max(W+0xb30,
+W+0x8a4 its least elevation, W+0x2ec the weight and W+0xb5c the sky's clock blend (the sky's +0x860). The rendering
+mode is the engine scene's byte `[[g_84c9e740]]`+0x2e5 (`STOPGAP(mirror-rendering-mode)`).
+
+**The fog sets (C).** For each set whose flag (0x18, 0x19) is on, the hook calls `env_volume_fog_set_fill` 0x803da300
+(W, set, index) as the apply does at 0x803db7f4 / 0x803db84c. The set starts from the apply's stack defaults
+(`hr::VolumeFogSet`), in a buffer below the hook's stack pointer. The 0x74 bytes of both sets follow the words.
+
+**The WorldParam (C).** `mirror_world_param` hooks the entry of `wm_world_param_select` 0x803edb40. Its name argument
+is the file's path, `Work/WorldMgr/WorldParam/<name>.game__wm__WorldParam.gyml`, once a frame. hr loads that WorldParam
+once per name for the volume fog's distances, noise and resolution scale. hr's sun travel is −normalize(W+0xb2c, max(W+0xb30,
 sin W+0x8a4), W+0xb34), the apply's main light direction. EV' is the game's, so `STOPGAP(ev-adapted)` does not apply to
 the in-game draw.
 
@@ -1729,8 +1746,10 @@ the in-game draw.
 | HemiLightIntensity, flag 0x75 | 100, set |
 | White balance | 6200 / −0.1 |
 
-Not handed over yet: the sky (dims, atmosphere and view blocks, the sky LUT), the env cube's sky, the volume fog and
-the fog's global set, the clock, the cloud scroll and the wind. The getters and the hook run on the game thread, so
+The sky's LUT is exact against the game's (`sky_lut` 0.00 %, mirror_draw_35). The light set is the env set's files
+(`read_light_set`) with these intensities. The env cube runs as the zoo builds it (mirror_draw_38). Not handed over
+yet: the baked light probes and the probe points of the models, the model bakes (bkres), the cloud scroll (W+0x2f0), the wind, the volume fog's run-time state (`STOPGAP(mirror-fog-state)`), the
+VolumeFogArea records and the height map (`STOPGAP(mirror-fog-areas)`). The getters and the hook run on the game thread, so
 the flag call at 0x75 does not take the mutex W+0x88 that the apply takes around it. That thread is also the only one
 that changes the palettes.
 
@@ -1855,7 +1874,7 @@ packs the files itself (Ours).
 `grass_cut_task_match` 0x82c248a0, inside b's frame step. hr calls it for each hit item in its own step, before the
 game's next frame reads the item's bit 0. hr also queues the record on the listener `[b+0x18]`.
 
-Run requests for the foliage seam:
+Run requests for the foliage seam ([run-requests](run-requests.md) A24, D2):
 
 - Trace the caller of slot 0x84b44d38 (break on 0x805879d0, log LR and the thread).
 - Watch C+0x348 and C+0x3c8: the writers' PCs are the player point and the buffer swap.
@@ -1988,7 +2007,7 @@ The DrawPass → pass map for the scene passes (1, 7, 12, 13, 21, 26, 28) is in 
 5. **Drawing:** replace `draw_method_dispatch` 0x8027c9e0. Every vfx draw goes through it, with the pass's view
    and method. hr records its own particle draws for that pass there.
 
-Run requests for the effect seam:
+Run requests for the effect seam ([run-requests](run-requests.md) A18, B3, C3):
 
 - Break on 0x812ac220 for a scene load and a sword swing; log the caller's LR, the ids and the group. The swing
   shows whether actor effects go through the ELink path.
@@ -2121,6 +2140,8 @@ records with its own back end, if the host orders it on the same queue before th
 
 ### Run requests
 
+The open ones are tracked, grouped into game runs, in [run-requests](run-requests.md).
+
 | Unknown | Run |
 |---|---|
 | The frame buffer's format, size and texture | `debug.trace` at 0x80270470: `[[L+0x1b70]+0x10]+0x40` and +0x18 (16 words); drawlog of the last 3D draw and of `pass_final_blit`'s source |
@@ -2221,6 +2242,8 @@ Each one needs a producer once the frame stops. If its GPU writer stops, its rea
 4. Keep bit 0xf for the UI layers.
 
 ### Run requests
+
+The open ones are tracked, grouped into game runs, in [run-requests](run-requests.md).
 
 | Unknown | Run |
 |---|---|
@@ -2408,6 +2431,8 @@ hand the pane hr's picture.
 
 ### Run requests
 
+The open ones are tracked, grouped into game runs, in [run-requests](run-requests.md).
+
 | Unknown | Run |
 |---|---|
 | The grass-cut pushers | `debug.watch` on the cells `[b+0x28]` of b = `[[mgr]+0x338]`, with the guest lr chain, while Link swings at grass |
@@ -2419,6 +2444,8 @@ hand the pane hr's picture.
 | That the bone readers run in stage A of the next frame | `debug.trace` at 0x803a1360 and at `group_calc_job` with the thread id and frame counter |
 
 ## Unknowns and the runs that settle them
+
+The open ones are tracked, grouped into game runs, in [run-requests](run-requests.md).
 
 | Unknown | Run or static work |
 |---|---|
@@ -3078,6 +3105,8 @@ clusters, the water and fluid grids, the fog history.
 
 ### Runs and static work for the reference
 
+The open ones are tracked, grouped into game runs, in [run-requests](run-requests.md).
+
 Each row gives the sites to add to `games/oot/patches/diag_trace.c` or the switch to set. Use the verify settings of
 [pass-manifest](pass-manifest.md).
 
@@ -3097,8 +3126,22 @@ Each row gives the sites to add to `games/oot/patches/diag_trace.c` or the switc
 | The stage of the palette, wind and terrain writers | `debug.trace` at 0x803ec480 and 0x80a39c40; the log names the thread |
 
 | The reader's layout assumptions (the shape index equals the file's, the model name rule, the FSHP at `[SR+8]`) | run the observer's self-checks over the HF, Kokiri and Deku samples; they stop on the first wrong offset |
-| The per-instance data of a shape item with h`[SI+0x5c]` > 1 | `debug.trace` at 0x8029fef0: x0, w4 (the count), six frames |
-| The holders of the pass targets | `debug.trace` at 0x80265760 (`draw_set_render_targets`): x0 (the render buffer), six frames, at the dump's present |
+
+Results from `mirror_draw_36` (HF, presents 1500 to 1505):
+
+- `f_8029fef0` (the per-instance data of a shape item) ran 60 times. Each call came from `water_volume_draw_shape`,
+  which `pass_closest_surface` calls from five sites. Each call had a count (w4) of 1. No call came from
+  `render_job_record`, `draw_state_polygon` or the occlusion draws in this frame. The case h`[SI+0x5c]` > 1 needs a
+  scene that draws instanced shape items through these callers.
+- `draw_set_render_targets` ran about 222 times per frame pair, on the main thread and the module workers. Most
+  holders are stack objects: `pass_rt_setup` builds a holder on the caller's stack for each pass. These passes reuse
+  one heap holder:
+  - `pass_env_cubemap_face`: 32 calls per frame pair (the faces and their mips).
+  - `pass_bloom_detect` and `pass_bloom_blur`: 8 and 24 calls.
+  - One holder serves 22 call sites, among them `pass_rt_setup`, `pass_dof`, `pass_copy_aa` and `f_802aaa80` /
+    `f_802aae00`.
+  - `pass_sky_lut` uses two holders; `pass_local_shadow_depth`, `pass_fog_half_depth`, `pass_water_depth_copy` and
+    `scene_listener_draw` each use their own.
 
 Static work that needs no run:
 

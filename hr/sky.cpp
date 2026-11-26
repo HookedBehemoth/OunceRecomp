@@ -281,46 +281,67 @@ bool load_skybin(const Romfs& romfs, const std::string& scene, SkyLuts& out, std
     return true;
 }
 
-void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const float travel[3], int rendering_mode, SkyFrame& f,
-               std::vector<std::string>& missing) {
-    f = SkyFrame{};
+void sky_values(const Palette& pal, SkyValues& v, std::vector<std::string>& missing) {
+    v = SkyValues{};
     const auto num = [&](const char* k) { return (float)pal.number(k, 0, &missing); };
     const auto col = [&](const char* k, float out[4]) {
         if (!pal.color4(k, out, &missing)) out[0] = out[1] = out[2] = out[3] = 0;
     };
+    v.v3c = num("SkyRParam_rayleigh_amplifier"), v.v3d = num("SkyRParam_mie_symmetrical"), v.v3e = num("SkyRParam_mie_amplifier");
+    // (colour 0x3b, env_palette_color_get f_803e3ca0: SkySunColor rgb (+0x204) and s3 = SkySunColorIntensity (+0x214,
+    // 0x803e4e64); BgDifColor / BgDifIntensity with SkySunColorNoUse)
+    float c[4];
+    const bool nouse = pal.flag("SkySunColorNoUse", false, &missing);
+    col(nouse ? "BgDifColor" : "SkySunColor", c);
+    v.sun[0] = c[0], v.sun[1] = c[1], v.sun[2] = c[2], v.sun[3] = num(nouse ? "BgDifIntensity" : "SkySunColorIntensity");
+    static const char* const kArb[7] = {"SkyArbitraryColorHour0", "SkyArbitraryColorHour6", "SkyArbitraryColorHour12", "SkyArbitraryColorZenithA",
+                                        "SkyArbitraryColorZenithB", "SkyArbitraryColorZenithC", "SkyArbitraryColorZenithD"};
+    for (int k = 0; k < 7; k++) col(kArb[k], v.arbitrary[k]);
+    // (+0x860 = wm +0xb5c: scene_env_wm_update stores 0 at 0x803ce96c, then the clock's blend (0x803cfc28, f_83445180 over
+    // the palette's time window), which the zoo's fixed clock does not run: I)
+    v.p860 = 0;
+    // (SfParam_far and _density absent from a palette chain (STOPGAP(palette-defaults)): palette.cpp's defaults 15000 / 0.85 (volume_fog_scene; the
+    // struct's constructor is not read, I))
+    v.sf_near = num("SfParam_near"), v.sf_far = (float)pal.number("SfParam_far", 15000, &missing);
+    v.sf_density = (float)pal.number("SfParam_density", 0.85, &missing);
+    v.sf_attenuation = num("SfParam_attenuation"), v.sf_horizontal = num("SfParam_horizontal");
+    // ([scene+0x9f0] +0x118 / +0x138: values 0x4d / 0x4e (f_80478a60 cases 77 / 78: palette +0x128 FogStart, +0x124 FogEnd),
+    // their blend paths 0x803daf..0x803db10c not taken for a still scene: I)
+    v.fog_start = num("FogStart"), v.fog_end = num("FogEnd");
+    v.af_grd = num("AfParam_attenuationForGrd"), v.af_sky = num("AfParam_attenuationForSky");
+    col("FogColor", v.fog);
+    v.cube_coef = num("SkyCubeMapCoef");                                        // (value 0xf, palette +0x1ec)
+    v.cube_fog_density = (float)pal.number("CubeMapFogDensityScale", 0, &missing);   // (value 0x53 +0xb0)
+    // (scene+0xde8: scene_env_value_get(wm+0x60, 0x81) stored at 0x803dbf50; env_palette_value_get case 0x81 = +0x178,
+    // SfParam_oppositionscale (block_layouts.json env_palette_fields)). STOPGAP(palette-defaults): 3 when no palette of the chain has
+    // the field: the ResEnvPalette constructor's default is not traced (as SfParam_far / _density's above); 3 is what
+    // env 0x64c holds in the three captures whose palettes lack it (KokiriForest_Noon, InsideTheDekuTree, SageRoom)
+    v.opposition = (float)pal.number("SfParam_oppositionscale", 3, &missing);
+}
+
+void sky_frame(const SkyParam& sp, const SkyValues& v, float exp2_neg_ev, const float travel[3], int rendering_mode, SkyFrame& f) {
+    f = SkyFrame{};
     std::copy(sp.static_rayleigh_scattering_coeff, sp.static_rayleigh_scattering_coeff + 3, f.rayleigh);
     // (+0x638: sky_static_param_from_wm 0x83470d00 stores max(0, WmGlobalParam Mie_scatteringCoeff) over the file's value)
     f.mie = std::max(0.0f, sp.wm_mie_scattering_coeff);
     // (scene_env_wm_apply: +0x678 = max(0, v3c), +0x698 = clamp(v3d, 0, 1), +0x6b8 = max(0, v3e); the debug overrides at
     // [x20+0x10d8] / [x20+0x10dc] are NaN outside the debug menu)
-    f.p678 = std::max(0.0f, num("SkyRParam_rayleigh_amplifier"));
-    f.p698 = std::min(std::max(num("SkyRParam_mie_symmetrical"), 0.0f), 1.0f);
-    f.p6b8 = std::max(0.0f, num("SkyRParam_mie_amplifier"));
+    f.p678 = std::max(0.0f, v.v3c);
+    f.p698 = std::min(std::max(v.v3d, 0.0f), 1.0f);
+    f.p6b8 = std::max(0.0f, v.v3e);
     std::copy(travel, travel + 3, f.travel);
-    // (value 0x3b, env_palette_color_get f_803e3ca0: SkySunColor / SkySunColorIntensity, BgDifColor / BgDifIntensity with
-    // SkySunColorNoUse; +0x6fc = 1, +0x718 = the intensity x wm +0x6bc (2^-EV'))
-    float c[4];
-    const bool nouse = pal.flag("SkySunColorNoUse", false, &missing);
-    col(nouse ? "BgDifColor" : "SkySunColor", c);
-    f.color[0] = c[0], f.color[1] = c[1], f.color[2] = c[2], f.color[3] = 1;
-    f.p718 = num(nouse ? "BgDifIntensity" : "SkySunColorIntensity") * exp2_neg_ev;
-    static const char* const kArb[7] = {"SkyArbitraryColorHour0", "SkyArbitraryColorHour6", "SkyArbitraryColorHour12", "SkyArbitraryColorZenithA",
-                                        "SkyArbitraryColorZenithB", "SkyArbitraryColorZenithC", "SkyArbitraryColorZenithD"};
-    for (int k = 0; k < 7; k++) col(kArb[k], f.arbitrary[k]);
-    // (+0x860 = wm +0xb5c: scene_env_wm_update stores 0 at 0x803ce96c, then the clock's blend (0x803cfc28, f_83445180 over
-    // the palette's time window), which the zoo's fixed clock does not run: I)
-    f.p860 = 0;
+    // (+0x6fc = 1, +0x718 = the intensity x wm +0x6bc (2^-EV'))
+    f.color[0] = v.sun[0], f.color[1] = v.sun[1], f.color[2] = v.sun[2], f.color[3] = 1;
+    f.p718 = v.sun[3] * exp2_neg_ev;
+    for (int k = 0; k < 7; k++) std::copy(v.arbitrary[k], v.arbitrary[k] + 4, f.arbitrary[k]);
+    f.p860 = v.p860;
     // (values 0x43..0x47; +0x8c0 is 0 when wm +0xcf8 bit 0 is set: that flag's writer is not read, clear here)
-    // (SfParam_far and _density absent from a palette chain (STOPGAP(palette-defaults)): palette.cpp's defaults 15000 / 0.85 (volume_fog_scene; the
-    // struct's constructor is not read, I))
-    f.p880 = num("SfParam_near"), f.p8a0 = (float)pal.number("SfParam_far", 15000, &missing);
-    f.p8c0 = std::max(0.0f, (float)pal.number("SfParam_density", 0.85, &missing));
-    f.p8e0 = std::max(0.0f, num("SfParam_attenuation")), f.p900 = std::max(0.0f, num("SfParam_horizontal"));
-    // ([scene+0x9f0] +0x118 / +0x138: values 0x4d / 0x4e (f_80478a60 cases 77 / 78: palette +0x128 FogStart, +0x124 FogEnd),
-    // their blend paths 0x803daf..0x803db10c not taken for a still scene: I)
-    f.p920 = num("FogStart"), f.p940 = num("FogEnd");
-    f.p960 = std::max(0.0f, num("AfParam_attenuationForGrd")), f.p980 = std::max(0.5f, num("AfParam_attenuationForSky")), f.p9a0 = 0.3f;
-    col("FogColor", f.fog);
+    f.p880 = v.sf_near, f.p8a0 = v.sf_far;
+    f.p8c0 = std::max(0.0f, v.sf_density);
+    f.p8e0 = std::max(0.0f, v.sf_attenuation), f.p900 = std::max(0.0f, v.sf_horizontal);
+    f.p920 = v.fog_start, f.p940 = v.fog_end;
+    f.p960 = std::max(0.0f, v.af_grd), f.p980 = std::max(0.5f, v.af_sky), f.p9a0 = 0.3f;
+    std::copy(v.fog, v.fog + 4, f.fog);
     f.sun_intensity = sp.render_sun_intensity, f.sun_size = sp.render_sun_size, f.sun_lerp = sp.render_sun_lerp;
     // (+0xa48..+0xa54: scene_rendering_mode_apply 0x80ea2840 overwrites the file's ground_color with (0, 0, 0, 1.0 when the
     // rendering mode is 1 or 6, else 0) (0x80ea29c4..0x80ea29cc); the file's value never reaches the draw)
@@ -329,13 +350,16 @@ void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const 
     f.altitude = sp.altitude_offset, f.pad0 = sp.postfx_view_dir_y_offset, f.pad1 = sp.postfx_zenith_angle_scale;
     f.modify_sun_color = sp.dynamic_modify_sun_color;
     f.set478 = 1;
-    f.cube_coef = num("SkyCubeMapCoef");                                        // (value 0xf, palette +0x1ec)
-    f.cube_fog_density = std::max((float)pal.number("CubeMapFogDensityScale", 0, &missing), 0.001f);   // (value 0x53 +0xb0; scene+0xdbc)
-    // (scene+0xde8: scene_env_value_get(wm+0x60, 0x81) stored at 0x803dbf50; env_palette_value_get case 0x81 = +0x178,
-    // SfParam_oppositionscale (block_layouts.json env_palette_fields)). STOPGAP(palette-defaults): 3 when no palette of the chain has
-    // the field: the ResEnvPalette constructor's default is not traced (as SfParam_far / _density's above); 3 is what
-    // env 0x64c holds in the three captures whose palettes lack it (KokiriForest_Noon, InsideTheDekuTree, SageRoom)
-    f.opposition = (float)pal.number("SfParam_oppositionscale", 3, &missing);
+    f.cube_coef = v.cube_coef;
+    f.cube_fog_density = std::max(v.cube_fog_density, 0.001f);   // (scene+0xdbc = max(value 0x53, 0.001), 0x803db138)
+    f.opposition = v.opposition;
+}
+
+void sky_frame(const SkyParam& sp, const Palette& pal, float exp2_neg_ev, const float travel[3], int rendering_mode, SkyFrame& f,
+               std::vector<std::string>& missing) {
+    SkyValues v;
+    sky_values(pal, v, missing);
+    sky_frame(sp, v, exp2_neg_ev, travel, rendering_mode, f);
 }
 
 float sky_set_b74(const SkyFrame& f, float y) {

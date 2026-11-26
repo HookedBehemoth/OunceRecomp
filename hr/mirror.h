@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "palette.h"
+#include "sky.h"
 
 namespace hr {
 
@@ -147,6 +148,13 @@ struct MirrorEnv {
     float light[3] = {};      // (W+0xb2c..+0xb34: the main light's vector towards the light)
     float min_elevation = 0;  // (W+0x8a4: the light's least elevation, radians)
     float weight = 0;         // (W+0x2ec = P+0x28c: the palette blend's weight)
+    float sky_clock = 0;      // (W+0xb5c: the sky's +0x860, the clock's blend)
+    int rendering_mode = 0;   // (STOPGAP(mirror-rendering-mode): the engine scene's byte [[g_84c9e740]]+0x2e5)
+    /// The volume fog's palette part: flags 0x10 / 0x11 / 0x18 / 0x19 and the two sets as env_volume_fog_set_fill
+    /// 0x803da300 filled them (fog.set[i] the stack defaults when its flag is off); the values 0x12..0x16 are in value
+    VolumeFogPalette fog;
+    bool have_fog = false;
+    std::string world_param;   // (the WorldParam the WorldMgr selected, wm_world_param_select's name; "" none yet)
 };
 
 /// The palette's part of a frame's environment as hr's scene takes it (the same fields as palette_scene(const Palette&),
@@ -156,6 +164,11 @@ PaletteScene mirror_palette_scene(const MirrorEnv& e);
 /// The main light's travel direction (env m5, as scene_env_wm_apply stores it in [scene+0xc98]+0x6c0):
 /// -normalize(W+0xb2c, max(W+0xb30, sin(W+0x8a4)), W+0xb34)
 void mirror_sun_travel(const MirrorEnv& e, float out[3]);
+/// The sky's palette values (SkyValues) from the record; missing lists the indices it lacks
+void mirror_sky_values(const MirrorEnv& e, SkyValues& out, std::vector<std::string>& missing);
+/// The volume fog's palette part (VolumeFogPalette) from the record: the flags and sets, the values 0x12..0x16 (missing:
+/// the indices it lacks)
+VolumeFogPalette mirror_fog_palette(const MirrorEnv& e, std::vector<std::string>& missing);
 
 /// A terrain scene the game loaded (tera_scene_load_tscb 0x80a34fa0) and its views' last LOD scale
 /// (tera_scene_view_update 0x80a3ba20) and LOD centre (the centre setter f_80b0df00, taken by the view update)
@@ -270,6 +283,8 @@ public:
     // ---- the environment (MirrorEnv): the palette values by index, the flags and the wm words, once a frame
     void env_palette(const uint32_t* value_index, const float* values, uint32_t n_values, const uint32_t* color_index,
                      const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words);
+    /// The WorldMgr's WorldParam name (wm_world_param_select)
+    void world_param(const std::string& name);
     /// The last frame's environment (have false: none yet)
     MirrorEnv env() const;
 

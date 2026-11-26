@@ -139,6 +139,7 @@ HR_HOST_EXPORT void hr_host_env_palette(const uint32_t* value_index, const float
                                         const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words) {
     g_mirror.env_palette(value_index, values, n_values, color_index, colors, n_colors, flags, words, n_words);
 }
+HR_HOST_EXPORT void hr_host_world_param(const char* name) { g_mirror.world_param(name ? name : ""); }
 
 HR_HOST_EXPORT void hr_host_resource_model(uint64_t res_model, const char* file_name, const char* model_name) {
     g_mirror.resource_model(res_model, file_name ? file_name : "", model_name ? model_name : "");

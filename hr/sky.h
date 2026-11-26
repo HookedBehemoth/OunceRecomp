@@ -103,6 +103,24 @@ struct SkyFrame {
     float cube_fog_density = 0.001f;           // (scene+0xdbc = max(CubeMapFogDensityScale (value 0x53), 0.001), 0x803db138)
     float opposition = 0;                      // (scene+0xde8 = value 0x81 SfParam_oppositionscale (palette +0x178), 0x803dbf50)
 };
+/// The palette's part of the frame fields, before sky_frame's clamps: by field name (sky_values from a Palette) or by the
+/// game's getters (the in-game mirror, docs/graphics/injection.md "The environment contract": values 0x3c..0x3e, 0xf,
+/// 0x43..0x47, 0x4d..0x50, 0x53, 0x81; colours 0x3b (rgb, a = the intensity), 0x4c, 0x6b..0x71; W+0xb5c)
+struct SkyValues {
+    float v3c = 0, v3d = 0, v3e = 0;   // (SkyRParam_rayleigh_amplifier, _mie_symmetrical, _mie_amplifier)
+    float sun[4] = {};                 // (colour 0x3b: SkySunColor rgb and SkySunColorIntensity, or BgDifColor / BgDifIntensity
+                                       // with SkySunColorNoUse)
+    float arbitrary[7][4] = {};        // (colours 0x6b..0x71)
+    float p860 = 0;                    // (W+0xb5c)
+    float sf_near = 0, sf_far = 15000, sf_density = 0.85f, sf_attenuation = 0, sf_horizontal = 0;   // (values 0x43..0x47)
+    float fog_start = 0, fog_end = 0, af_grd = 0, af_sky = 0;   // (values 0x4d, 0x4e, 0x4f, 0x50)
+    float fog[4] = {};                 // (colour 0x4c FogColor)
+    float cube_coef = 0, cube_fog_density = 0, opposition = 3;   // (values 0xf, 0x53, 0x81)
+};
+/// The values by field name from a palette (its getters' defaults are not read: the defaults noted in sky_frame)
+void sky_values(const Palette& pal, SkyValues& out, std::vector<std::string>& missing);
+/// The frame fields from the SkyParam, the values, 2^-EV' and the main light's travel
+void sky_frame(const SkyParam& sp, const SkyValues& v, float exp2_neg_ev, const float travel[3], int rendering_mode, SkyFrame& out);
 /// The frame fields from the SkyParam, the scene's palette (2^-EV' = exp2(-EV')) and the main light's travel; the palette
 /// fields neither the palette nor its parents have go to missing (their getters' defaults are not read: 0)
 /// rendering_mode: the rendering mode byte [[g_84c9e740]]+0x2e5 (the ground colour's alpha, scene_rendering_mode_apply)

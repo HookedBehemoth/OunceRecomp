@@ -167,12 +167,44 @@ void Mirror::env_palette(const uint32_t* value_index, const float* values, uint3
     for (uint32_t i = 0; i < n_colors; i++)
         for (int k = 0; k < 4; k++) e.color[color_index[i]][k] = colors[4 * i + k];
     e.hemi_link = flags & 1;
-    // (the words, in the patch's order: W+0x6b0, +0x6b4, +0x6bc, +0xb2c, +0xb30, +0xb34, +0x8a4, +0x2ec)
-    float w[8] = {0, 0, 1, 0, 0, 0, 0, 0};
-    for (uint32_t i = 0; i < n_words && i < 8; i++) w[i] = words[i];
+    // (the words, in the patch's order: W+0x6b0, +0x6b4, +0x6bc, +0xb2c, +0xb30, +0xb34, +0x8a4, +0x2ec, +0xb5c, the
+    // rendering mode)
+    float w[10] = {0, 0, 1, 0, 0, 0, 0, 0, 0, 0};
+    for (uint32_t i = 0; i < n_words && i < 10; i++) w[i] = words[i];
     e.ev_adapted = w[0], e.ev = w[1], e.exposure_adapted = w[2];
     e.light[0] = w[3], e.light[1] = w[4], e.light[2] = w[5];
     e.min_elevation = w[6], e.weight = w[7];
+    e.sky_clock = w[8], e.rendering_mode = (int)w[9];
+    // (flags bits 1..4: 0x10 VolumeFogIsEnabled, 0x11 VolumeFogDisableScatterFog, 0x18 / 0x19 VolumeFogEnableFog1 / 2;
+    // words 10.. the two sets' 0x74 bytes each: 8 flag bytes, 27 floats)
+    VolumeFogPalette& f = e.fog;
+    f.enabled = flags >> 1 & 1, f.disable_scatter = flags >> 2 & 1, f.fog_on[0] = flags >> 3 & 1, f.fog_on[1] = flags >> 4 & 1;
+    e.have_fog = n_words >= 10 + 2 * 29;
+    if (e.have_fog)
+        for (int i = 0; i < 2; i++) {
+            const uint8_t* b = reinterpret_cast<const uint8_t*>(words + 10 + 29 * i);
+            std::memcpy(f.set[i].flag, b, 8), std::memcpy(f.set[i].v, b + 8, sizeof f.set[i].v);
+        }
+}
+
+void Mirror::world_param(const std::string& name) {
+    std::lock_guard<std::mutex> l(lock_);
+    env_.world_param = name;
+}
+
+VolumeFogPalette mirror_fog_palette(const MirrorEnv& e, std::vector<std::string>& missing) {
+    VolumeFogPalette f = e.fog;
+    if (!e.have_fog) missing.push_back("the fog sets");
+    const auto v = [&](uint32_t i, float& out) {
+        const auto it = e.value.find(i);
+        if (it != e.value.end()) return void(out = it->second);
+        char n[16];
+        std::snprintf(n, sizeof n, "value %#x", i);
+        missing.push_back(n);
+    };
+    v(0x12, f.main_light_scale);   // (VolumeFogMainLightScale)
+    for (int k = 0; k < 4; k++) v(0x13 + k, f.light_params[k]);   // (the probe bake / sky / bounce and dynamic light scales)
+    return f;
 }
 
 PaletteScene mirror_palette_scene(const MirrorEnv& e) {
@@ -215,6 +247,12 @@ PaletteScene mirror_palette_scene(const MirrorEnv& e) {
     s.af_grd = v(0x4f, 1), s.af_sky = v(0x50, 1);                 // (AfParam_attenuationForGrd / ForSky)
     c(0x4c, s.fog_color, 4);                                      // (FogColor)
     s.rain_exposure = v(0x5e, 0), s.humidity_wet = v(0x7e, 0);    // (RainExposureRate, HumidityWetRatio)
+    // (the light set's intensities: 7 CharaLightIntensity, 8 SubCharaLightIntensity, 9 FieldObjCharaLightIntensity, 0xa
+    // AddSpecLightIntensity (the getter switch's inherit bytes +0x257..+0x25a, the visitor's getters f_83457540,
+    // f_834576f0, f_834578a0, f_83457a50). The getter always yields a value (the chain's root's field when no palette
+    // sets it), so the palette's stands for every light here; whether the light objects take it is
+    // STOPGAP(light-palette-intensity))
+    s.chara_light = v(7, NAN), s.sub_chara_light = v(8, NAN), s.field_obj_light = v(9, NAN), s.add_spec_light = v(0xa, NAN);
     return s;
 }
 
@@ -222,6 +260,36 @@ void mirror_sun_travel(const MirrorEnv& e, float out[3]) {
     const float y = std::max(e.light[1], std::sin(e.min_elevation));
     const float n = std::sqrt(e.light[0] * e.light[0] + y * y + e.light[2] * e.light[2]);
     out[0] = -e.light[0] / n, out[1] = -y / n, out[2] = -e.light[2] / n;
+}
+
+void mirror_sky_values(const MirrorEnv& e, SkyValues& v, std::vector<std::string>& missing) {
+    v = SkyValues{};
+    const auto val = [&](uint32_t i, float& out) {
+        const auto it = e.value.find(i);
+        if (it != e.value.end()) out = it->second;
+        else {
+            char n[16];
+            std::snprintf(n, sizeof n, "value %#x", i);
+            missing.push_back(n);
+        }
+    };
+    const auto col = [&](uint32_t i, float out[4]) {
+        const auto it = e.color.find(i);
+        if (it != e.color.end()) std::copy(it->second.begin(), it->second.end(), out);
+        else {
+            char n[16];
+            std::snprintf(n, sizeof n, "colour %#x", i);
+            missing.push_back(n);
+        }
+    };
+    val(0x3c, v.v3c), val(0x3d, v.v3d), val(0x3e, v.v3e);
+    col(0x3b, v.sun);
+    for (uint32_t k = 0; k < 7; k++) col(0x6b + k, v.arbitrary[k]);
+    v.p860 = e.sky_clock;
+    val(0x43, v.sf_near), val(0x44, v.sf_far), val(0x45, v.sf_density), val(0x46, v.sf_attenuation), val(0x47, v.sf_horizontal);
+    val(0x4d, v.fog_start), val(0x4e, v.fog_end), val(0x4f, v.af_grd), val(0x50, v.af_sky);
+    col(0x4c, v.fog);
+    val(0xf, v.cube_coef), val(0x53, v.cube_fog_density), val(0x81, v.opposition);
 }
 
 MirrorEnv Mirror::env() const {

@@ -67,6 +67,8 @@ void hr_host_env_set(uint64_t scene, int main, const char* name, uint32_t set, u
    +0xb30, +0xb34, +0x8a4, +0x2ec) */
 void hr_host_env_palette(const uint32_t* value_index, const float* values, uint32_t n_values, const uint32_t* color_index,
                          const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words);
+/* The world's WorldParam the WorldMgr selects (wm_world_param_select 0x803edb40's name, each frame) */
+void hr_host_world_param(const char* name);
 /* A model's resource: a bfres model of a loaded file (res_model: its handle; the file's and the model's names), the bfres
    model a model is made from, and the unit's actor-info words as the game set them (flags, DisplayRadius, half diagonal) */
 void hr_host_resource_model(uint64_t res_model, const char *file_name, const char *model_name);

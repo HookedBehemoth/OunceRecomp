@@ -19,7 +19,7 @@ Conventions:
 
 | Run | Scene and moment | Requests |
 |---|---|---|
-| A | HF, steady frame at present 1500 | A1 to A24 |
+| A | HF, steady frame at present 1500 | A1 to A24 (A14 done) |
 | B | Boot to HF: the scene load | B1 to B4 |
 | C | HF, Link swings his sword at grass | C1 to C3 |
 | D | A stage change: HF into a building, and HF to Kokiri | D1 to D3 |
@@ -45,7 +45,6 @@ Conventions:
 | A11 | trace 0x83572370, 0x806dc370 and 0x8353f4c0: x0, `[x0]q` | The owners of rows 12 and 13, and whether the debug pick request bit is ever set | injection.md reference "Row 12", "Rows 13 to 15" |
 | A12 | watch `[[[[84ca9cc0]]+38]]+3c28:4`; watch `+3288:4` and `+3250:4` of the same scene. The log names the thread | Who appends the job entries and when they are final; which threads change the model chains outside stage C | injection.md reference "Runs and static work" |
 | A13 | trace 0x8007de00 (`job_gpu_sync`) and 0x8006ec60 (`pass_pause_texture`) | When they run in the frame | injection.md reference "Runs and static work" |
-| A14 | trace 0x8029fef0: x0, w4 (the count). Trace 0x80265760 (`draw_set_render_targets`): x0 | The per-instance data of a shape item with h`[SI+0x5c]` > 1; the holders of the pass targets | injection.md reference "Runs and static work" |
 | A15 | trace 0x835b6280, 0x835b6300 and 0x835b63a0 (the pose setters). Watch g+0x241 of one animated group. Watch `[mu+0x168]` of one animated model | Who animates through the setters; who requests the stage C apply; who binds the material animation object | injection.md "Where a pose crosses the seam" (Run requests 4); "Unknowns" |
 | A16 | For Npc_Navi and Enemy_ReDead: `[SK+0x50]` and h`[SK+0x4a]`. Watch the differing bones' records after `f_802c8520` / `f_814f9460`; a hit in `model_unit_calculator_calc` or `f_80ba2270` settles it, otherwise log the PC | The third record writer for 5 of 22 bones | injection.md "Where a pose crosses the seam" |
 | A17 | For Peahat's mu: the list sizes at `[mu+0x168]`+0x10 / +0x18; break 0x814f50f4 with x8 inside its record set; b mu+0x2fd, mu+0x2d0..+0x2d8, `[mu+0x170]` / `[mu+0x178]`. The mirror logs these for `$peahat`; only the write-up is missing | Peahat's auto-play set and calculator delegate | injection.md "Results from `mirror_draw_16`" (Peahat) |
