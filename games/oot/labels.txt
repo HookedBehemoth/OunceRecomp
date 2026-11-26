@@ -1745,7 +1745,7 @@
 80b16940 bake_word_format_set             # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": g_84eb1958 = a0 & 1 (bake config +0x3b8 bit 0)
 83ad79d0 bake_data_model_lookup           # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0x48: ModelElement index by {u64 Guid hash, u32}, else -1
 83ad7b60 bake_data_record_ref             # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0x68: out = {[DE+0x58]+0x40, ME+0x20 + DE+0x14, 0xf}
-83ad7c10 bake_data_records_base_set       # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0xb8: DE+0x14 = w1, DE+0x58 = x2 # ? caller
+83ad7c10 bake_data_records_base_set       # docs/graphics/light-probes.md "Recipe: the c4 +0x84 / +0x88 bake words": DataElement vfunc +0xb8: DE+0x14 = w1, DE+0x58 = x2
 80528860 proj_shadow_bias_animate         # docs/graphics/shadows.md "The bias rows": scroll / rotation / swing += dt, then proj_shadow_bias_rows
 80528a00 proj_shadow_bias_rows            # docs/graphics/shadows.md "The bias rows": item +0x2b8..+0x2e4 from BiasScale / BiasTrans / BiasRotate + the animation state
 8025c8a0 projector_matrix_update          # docs/graphics/shadows.md "The projector's M": Projector vtable +0x80: M (+0x2a8) = P (+0x268) * V (+0x238)
@@ -1762,3 +1762,5 @@
 835b97a0 model_shape_spheres_update       # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": the default model vfunc +0x2e8 (through g_84ca3158); cull_cpu_shapes inlines it at 0x8009c200
 82dfa8a0 model_component_calc               # docs/graphics/blocks-camera.md "Other shape and material words": per-actor model component update; 0x82dfc08c..0x82dfc2c8 writes p_world_wind_affect_ratio (a0+0x15c) and p_local_wind_intensity (a0+0x160) per material through f_809856a0
 82d48ab0 chemical_param_fields_visit       # docs/graphics/blocks-camera.md "Other shape and material words": game__component__ChemicalParam: +0x64 GlobalWindAffectRatio (default 1.0), +0x60 ExposionWindScae, flag byte +0x69
+83b12260 bake_slot_model_lookup           # docs/graphics/light-probes.md "B, the record base": per-slot wrapper vfunc +0x48, bake_data_model_lookup inlined on W+8
+83b12340 bake_slot_record_ref             # docs/graphics/light-probes.md "B, the record base": per-slot wrapper vfunc +0x68: +8 = ME+0x20 + W+0x28

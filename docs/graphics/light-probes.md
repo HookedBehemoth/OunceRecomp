@@ -99,8 +99,9 @@ So a shape that no bake covers holds 0x02000000 in both words, as the Sage Room 
    - `g_84eb1958` is bit 0 of the bake config byte +0x3b8 (`bake_word_format_set` 0x80b16940, from
      `probe_storage_init` +0x210). The captures' words are 10b, so it is set.
 
-So **w84 = 0x80000000 | (ME+0x20 + B₀)** and **w88 = 0x80000000 | (ME+0x20 + B₁)**, where Bᵢ = DE+0x14 of data
-element i of the resource the model's Guid resolves in. The shader adds `gsys_material_id`.
+So **w84 = 0x80000000 | (ME+0x20 + B₀)** and **w88 = 0x80000000 | (ME+0x20 + B₁)**, where Bᵢ is the base that
+vfunc +0x68 of data element i adds: DE+0x14 for a bare DataElement, W+0x28 for a per-slot wrapper (see "B, the record
+base"). The shader adds `gsys_material_id`.
 
 **The pre-actor path** (`f_83b0ea10`, called from `actor_preactor_render_update` at 0x83b0bd30 for each instance;
 see `pre-actor.md`). Its arguments are the bake list L, the buffer half, the slot, the instance record I and the type
@@ -122,7 +123,7 @@ slot+0x96 into L's arrays +0x68 / +0x78 / +0x88 / +0x98.
   the tables at 0x83f8f348..0x83f8f6b8.
 
 So on this path the c4 words come from the same `bake_entry_words_build`, without the material check, keyed by the
-slot's +0x88. B is the same DE+0x14 as above.
+slot's +0x88. B is W+0x28 (see "B, the record base").
 
 A slot without bit 28 gets no bake entry, so its words stay as they are. Independently, every slot is handled when
 `[g_84ca75f0]`+0x288 == 1:
@@ -131,10 +132,25 @@ A slot without bit 28 gets no bake entry, so its words stay as they are. Indepen
 - The handle is stored at +0x18 of the slot's per-buffer pair record (0x83b0eb78..0x83b0ecc4). (I: a light-probe
   sample point.)
 
-**B, the record base.** DE vfunc +0xb8, `bake_data_records_base_set` 0x83ad7c10, sets DE+0x14 = w1 and DE+0x58 = x2.
-Its caller is U (see "Open questions"). The records of element i are written at the slot's first index: slot +0x30
-(i = 0) and +0x60 (i = 1), which `storage_block_create` sets to `bake_records_first_index`(slot, i) = 1 + R·slot
-(+ R·S for i = 1). That Bᵢ equals that first index is I.
+**B, the record base (C).** The data elements that `bake_entry_resolve` gets from the resource are per-slot wrappers,
+not the DataElement itself. `storage_block_create` 0x80c4e250 makes one 0x78-byte object per slot (0x80c4e420..
+0x80c4e444, 0x80c4e4a4..0x80c4e510):
+- +0 is the vtable 0x84c7d680; +0x70 is the slot index.
+- +8 and +0x38 are the wrappers W₀ and W₁ (vtable 0x84c7d5d0). Their fields are:
+  - W+8: the DataElement;
+  - W+0x10: the record buffer (from vfunc +0 of `[x19+8]`; object +0x18 / +0x48);
+  - W+0x28: Bᵢ = `bake_records_first_index`(slot, i), from vfunc +0x10 of `[x19+8]` (object +0x30 / +0x60), that is
+    1 + R·slot (+ R·S for i = 1).
+
+The wrapper's vfuncs forward to the DataElement, except +0x68:
+- +0x48, `bake_slot_model_lookup` 0x83b12260: the lookup of `bake_data_model_lookup`, inlined on W+8.
+- +0x50, 0x83b12310: tail call to DE vfunc +0x50.
+- +0x68, `bake_slot_record_ref` 0x83b12340: sub-entry +0 = `[W+0x10]`+0x40, +8 = ME+0x20 + **W+0x28**. It also sets
+  byte +0xd bit 0, which passes the `g_84eb1958` test in `bake_entry_resolve`. It fails when W+8 is 0.
+
+So **w84 = 0x80000000 | (ME+0x20 + 1 + R·slot)** and **w88 = 0x80000000 | (ME+0x20 + 1 + R·slot + R·S)**. The two
+words of one entry differ by R·S = 0x16000 with Kokiri's R and S, and the HF sample at 0x83b0dcd0 has that difference
+(0x800016e1 / 0x800176e1). `bake_data_record_ref` (DE+0x14) is not on this path.
 
 **The material check** (`bake_entry_material_check`, C as read, its option table U):
 
@@ -155,9 +171,6 @@ no MaterialElement gets scale (1, 1), offset (0, 0) and handles 0, not all zeros
 - **The bake records' layout in the game:** `storage_block_create` 0x80c4e250 makes R·S·K + 1 records (R = config
   +0x13bc, S = +0x1384, K = +0x13c0), and `bake_records_first_index` 0x80c4e570 = `[x0+0x118]`·slot + `[x0+0x11c]`·k
   + 1. Kokiri's capture gives R = 0x1600, S = 16, K = 2 (C). The config writer is U. The zoo packs the records tightly.
-- **The caller of DataElement vfunc +0xb8** (`bake_data_records_base_set`), which sets the base B that the c4
-  words add (see "Recipe: the c4 +0x84 / +0x88 bake words"). No static `ldr x, [x, #0xb8]; blr` site passes it a
-  record index. A guestlog at 0x83ad7c10 with the lr chain names the caller and B per element.
 - **The streaming's +0x39 branch** (copied from the manager's +0x3f8): a fixed reach of 12 or 1 for cells 84..94 (mask
   0x603). And what sets `probe_meta_parse`'s object first byte.
 - **The streaming position**: I, the camera (`[[x20]]` vfunc 0x98 then 0x30).
