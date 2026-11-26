@@ -166,12 +166,38 @@ C unless marked:
 
 ### Other shape and material words read by the plant and web programs
 
-- **c4 +0x34 (`f34`), a per-model random in [0, 1).** `f_800a9540` 0x800a97c8..0x800a9864 writes
-  (float)u · 2⁻³², with u the 32-bit word at `[item_model+0x18]+8` (C for the formula, U for what the word is: a seed
-  or a hash).
+- **c4 +0x34 (`f34`), a per-model random in [0, 1).** `shape_block_lod_seed_write` 0x800a9540 writes
+  (float)u · 2⁻³² (the constant 0x2f800000 at 0x800a9580, the convert at 0x800a97c8, the store at 0x800a9864):
+  - Its argument x0 holds a count at +0 and an array of 32-byte entries at +8. For entry i, the drawable unit is
+    U = `[[x0+8] + 32i + 8]`, and u is the 32-bit word at `[U+0x18]+8` (loaded at 0x800a95d8).
+  - U has the layout of an instance in `draw_bind_object_ubo` (see `shadows.md`): +0x10 the buffer record, h +0x84 and
+    h +0x88 the ring slot. U is not the cull item.
+  - u is not the placement's banc Hash (either half) or SRTHash: the HF child sample's values match none of them.
+  - Open: the writer of `[U+0x18]+8` and its source (I: a random draw at creation).
   - The same function reads the model's byml parameter `GameModelController_LodStartDistCoef` (default 1.0).
-- **c5 +0x35c, `p_world_wind_affect_ratio`.** It is a `gsys_material` shader parameter (member 344, from the archive
-  reflection). Its value comes from the bfres material's shader parameter, or else the archive default.
+- **c5 +0x35c, `p_world_wind_affect_ratio`, and a second wind word (I: `p_local_wind_intensity`).** Both are
+  `gsys_material` shader parameters (+0x35c is member 344, from the archive reflection), initialised from the bfres material or the archive
+  default. `model_component_calc` 0x82dfa8a0 then overwrites them per actor, at 0x82dfc08c..0x82dfc2c8. Here a0 is
+  the model component, the actor is `[a0+0x18]` and A = `[actor+0x270]`. The block runs when A, `[A+8]`, the model list
+  ML (`[A+8]`'s vfunc +0xf8, by default `[[A+8]+0x18]`) and `[[g_84c9e740]+0x1e0]` are all nonzero.
+  1. **The ratio's node.** Start at n = `[[a0+0x28]+0x150]`. Stop at n when b`[n+0x69]` bit 0 is set, `[n+0x10]` is
+     0, the weak reference r = `[n+0x18]` is null, w`[r+0xc]` != w`[n+0x20]` (a stale generation) or `[r]` is 0.
+     Otherwise n' = `[r]`'s vfunc +0 (`[r]`, the type at `g_84ca5b28`), a cast to one class (vtable 0x84994a68);
+     continue with n' while it is nonzero. The ratio is f`[n+0x64]` of the last node n.
+  2. **The scale.** When D = `[A+0x460]` is nonzero and w`[D+0xa8]` bit 14 is set, the ratio is multiplied by
+     f`[D+0x11c4]`.
+  3. **The second word** is |v|. v averages the vectors of the elements of a0's list (head `[a0+0x48]`,
+     sentinel a0+0x40, link offset w`[a0+0x54]`, 0x82dfb5d0..0x82dfb6cc). For element E = `[link+0x10]`, the record is
+     E+0x70 + b`[E+0x261]`·0xf8 (E+0x70 when that byte is above 1) and its vector is at +0x28..+0x30. v is the
+     first vector, then v += (w − v) · 0.5 for each next one. With an empty list v is 0.
+  4. **The zero gate.** When `[A+0x1b0]` is nonzero and w`[[A+0x1b0]+0x154]` & 2, both values are 0.
+  5. **The write.** When the ratio differs from the cache f`[a0+0x15c]` by more than 2⁻²³ (or the cache is NaN),
+     `f_809856a0`(ratio, `[[ML+0x28] + 8i]`, the parameter id `[g_84caa238]`) runs for each i < w`[ML+0x20]`, and
+     the cache is updated (NaN becomes 0). The second word does the same with the id `[g_84caa228]` and the cache
+     a0+0x160.
+
+  Open: the classes of the node chain (vtable 0x84994a68) and of the list elements E, what D and `[A+0x1b0]` are,
+  and why the ratio is 1.0 in the HF capture (f`[n+0x64]`, or the scale).
 
 ### The light cluster grid (m21) for local lights
 
