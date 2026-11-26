@@ -454,15 +454,32 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
    A radius ≤ 0 sets no cascade bit (0x800a05d0).
 3. **Skipped cascades.** Cascade k is skipped when its bit is already in the item's mask, or when the float
    `[V+0xd88 + 8k]` ≥ 1.0 (0x800a0570..0x800a05b0). The meaning of that float is U.
-4. **The test.** It runs when the shadow's class function `[F+0x1d0]` (adjusted by F+0x1d8) is the default
-   `g_84cb5928`; otherwise that function decides (0x800a05c8, 0x800a3618). For each cascade k left, the planes are in the cascade record R = `[F+0x390]` + k'·0x628 (k' = k
-   when k < F+0x388, else 0): count R+0x490, planes (nx, ny, nz, d) at R+0x494, 16 bytes each, at most 24. The shape
+4. **The gate and the multi-part branch** (0x800a03a0..0x800a0548):
+   - **The material view byte.** `[[model+0x38]+8 + h[item+0x1a]·0x14 + 0x11]` & the view's byte +3 must be
+     nonzero.
+   - **The variant byte.** With e = `[[model+0x38]+0x10]` + (view + `[model+0x38]+0x20` · h`[item+0x1a]`)·0xc,
+     the cascade path needs the view's byte +0x1b bit 4 and (e+5 & (0x20 | the view's cascade bits)) >> 5 != 0.
+   - **The part count.** With the item's vfunc +0x30 the default (`g_84cb5d60`) and `[[item+0x68]+8]`+0x5b != 0,
+     n = h`[[[entry+0]+0x18]+0x34]`, with entry = `[model+0x100]` + h`[item+0x18]`·0x70. Otherwise n = vfunc
+     +0x30(item, 0).
+   - **The multi-part branch.** When n > 1 and F+0x2b0 != 2, the shape is not tested by its sphere. For each part
+     p < n, vfunc +0x38 (`shape_item_part_box_get` 0x83607670, the default in all three shape vtables) reads the part's box from
+     `[entry+0x40]` + (the part counts of the earlier LODs + p)·0x20 (min, max; each axis sorted). Then
+     `cascade_box_test` 0x836225e0 (1.0, V+0xae0, c, &box, …, mask) tests the box against each cascade's planes (the n-vertex, the same
+     R+0x490 / +0x494 planes and the same V+0xd88 skip as step 5). When `[entry+0x40]` is null, it returns
+     false and leaves the box at (+FLT_MAX, −FLT_MAX). That box fails every plane, so the shape gets no cascade bit.
+   - Otherwise (n ≤ 1, or F+0x2b0 == 2) the sphere test of step 5 applies.
+
+   Open: who fills `[entry+0x40]`, and in which space (world or local).
+5. **The test.** It runs when the shadow's class function `[F+0x1d0]` (adjusted by F+0x1d8) is the default
+   `g_84cb5928`; otherwise that function decides (0x800a05c8, 0x800a3618). For each cascade k left, the planes are in
+   the cascade record R = `[F+0x390]` + k'·0x628 (k' = k when k < F+0x388, else 0): count R+0x490, planes (nx, ny, nz, d) at R+0x494, 16 bytes each, at most 24. The shape
    is outside the cascade when n·c − d > r for any plane (0x800a063c..0x800a0670). Otherwise cascade k's bit is set.
    The result is ANDed with 0xdf (bit 5 cleared) and ORed into the item's cascade bits (0x800a0694).
 
    So a model is kept while its sphere reaches across every plane. A large shape whose centre is outside a cascade is
    kept by its radius (CastleGate_A_03, FlagEmblem_A_01).
-5. **The planes.** `sun_shadow_cascade_setup` 0x80733120 clears R+0x490 and calls `cascade_planes_build` 0x80731c40.
+6. **The planes.** `sun_shadow_cascade_setup` 0x80733120 clears R+0x490 and calls `cascade_planes_build` 0x80731c40.
    That function takes the 8 corners of an NDC box (x, y = ±1; z = z0 and z1), unprojects them through the inverse
    projection and the inverse view, and makes one plane per face from three corners (the face table at 0x83f498ac).
    It turns each plane so that the box centre (the mean of corners 0 and 7) is inside (n·centre ≤ d). It merges
@@ -513,8 +530,8 @@ heads +0x28, count +0x20).
    - with bit 7, the world offset (see `blocks-camera.md`).
 
    Otherwise the bit-4 path runs.
-2. I's sphere `[I+0x28]` is folded into an AABB at X+0x74..+0x88. Then X+0x8c..+0x98 = (the AABB centre, half its
-   diagonal), and h`[X+0x24]` = the number of instances seen.
+2. I's sphere `[I+0x28]` is folded into an AABB at X+0x74..+0x88. Then the sphere X+0x8c..+0x98 is the AABB's centre
+   ((min + max) / 2) with radius half the AABB's diagonal (0x8009c9f4..0x8009ca2c), and h`[X+0x24]` = the number of instances seen.
 
 **The render-view test.** For an instanced model, the render-view tests (the 0x830-byte views) use X's bounds instead
 of the model's:
