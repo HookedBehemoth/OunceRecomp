@@ -96,8 +96,8 @@ void Bfres::model(Reader r, ModelRes& m) {
 void Bfres::skeleton(Reader r, Skeleton& sk) {
     sk.flags = r.magic("FSKL").u32();
     r.ptr();
-    const uint64_t bones = r.ptr(), m2b = r.ptr();
-    r.ptr(), r.ptr(), r.ptr();   // (inverse model matrices, user pointer, reserved)
+    const uint64_t bones = r.ptr(), m2b = r.ptr(), inv = r.ptr();
+    r.ptr(), r.ptr();   // (user pointer, reserved)
     const uint16_t nbones = r.u16();
     sk.smooth = r.u16(), sk.rigid = r.u16();
     for (uint16_t i = 0; i < nbones; i++) {
@@ -115,6 +115,7 @@ void Bfres::skeleton(Reader r, Skeleton& sk) {
         sk.bones.push_back(std::move(bn));
     }
     if (m2b) sk.matrix_to_bone = file_.array<int16_t>(m2b, sk.smooth + sk.rigid);
+    if (inv) sk.inverse = file_.array<float>(inv, 12u * sk.smooth);
 }
 
 void Bfres::vertex_buffer(Reader r, VertexBuffer& vb) {

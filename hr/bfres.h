@@ -107,6 +107,7 @@ struct Skeleton {
     uint32_t flags = 0;   // (FSKL +4: bits 8-9 the scale mode, as the engine's world pass reads b[SK+9] & 3 (I, the census checks it))
     std::vector<Bone> bones;
     std::vector<int16_t> matrix_to_bone;
+    std::vector<float> inverse;   // (the inverse model matrices, 3x4 rows, one per smooth entry (I: rows, as hr's palette))
     uint16_t smooth = 0, rigid = 0;
 };
 /// A model's user data entry (0x40 bytes: name, data, s32 count, u8 type): words = the first min(max(count, 1), 15)

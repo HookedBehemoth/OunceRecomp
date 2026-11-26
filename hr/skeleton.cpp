@@ -24,6 +24,17 @@ void mul(const float P[12], const float L[12], float W[12]) {
 
 }  // namespace
 
+void skeleton_palette(const Skeleton& sk, const std::vector<std::array<float, 12>>& world, std::vector<float>& out) {
+    static const float kId[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    out.assign(12 * sk.matrix_to_bone.size(), 0);
+    for (size_t i = 0; i < sk.matrix_to_bone.size(); i++) {
+        const int b = sk.matrix_to_bone[i];
+        const float* W = b >= 0 && (size_t)b < world.size() ? world[b].data() : kId;
+        if (i < sk.smooth && 12 * (i + 1) <= sk.inverse.size()) mul(W, sk.inverse.data() + 12 * i, out.data() + 12 * i);
+        else std::copy(W, W + 12, out.begin() + 12 * i);
+    }
+}
+
 bool skeleton_world(const Skeleton& sk, int mode, const float root[12], const std::vector<BoneLocal>& local,
                     std::vector<std::array<float, 12>>& out) {
     if (mode < 0 || mode > 2) return false;

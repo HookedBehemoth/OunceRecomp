@@ -112,6 +112,10 @@ struct Instance {
     bool lod_half_diag_set = false;
     /// The placement's LOD coefficients (hr::Placed: Q+0x40 LodStartDistCoef, Q+0x44 LodMaxLevelDistScale; 1.0 when unset)
     float lod_start_coef = 1, lod_max_level_scale = 1;
+    /// A posed skeleton (the mirror's handover, hr/skeleton.h), in world space with the translation less world_offset (the
+    /// engine's matrix buffer). palette: the skeleton palette, 12 floats (3x4 rows) an entry; shape_world: per shape index,
+    /// 12 floats, the world of a shape without skin weights (its bone's). Empty: the bind pose through world
+    std::vector<float> palette, shape_world;
 };
 
 /// What a frame's draws bound, per draw (the zoo's --dump-draws): for a numeric comparison with a capture's block dump

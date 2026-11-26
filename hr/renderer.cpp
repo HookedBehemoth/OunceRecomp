@@ -2118,7 +2118,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     for (uint32_t i = 0; i < instances.size(); i++) {
         const Instance& in = instances[i];
         if (!in.model) continue;
-        if (!identity34(in.world)) {
+        if (!in.palette.empty()) {
+            palettes[i] = in.palette;
+        } else if (!identity34(in.world)) {
             float root[12];
             std::memcpy(root, in.world, sizeof root);
             for (int r = 0; r < 3; r++) root[4 * r + 3] -= in.world_offset[r];
@@ -2471,7 +2473,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const bool placed = it.inst != kNoInstance;
             ctx.instance = placed ? it.inst : 0, ctx.label = &d.label, ctx.material = d.material_index;
             ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = !placed || palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
-            if (!placed || identity34(instances[it.inst].world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
+            if (placed && 12 * (d.shape + 1) <= instances[it.inst].shape_world.size()) {
+                // (a posed instance: the shape's world from its handover, already less the world offset)
+                const Instance& pin = instances[it.inst];
+                std::memcpy(ctx.world, pin.shape_world.data() + 12 * d.shape, sizeof ctx.world);
+                std::memcpy(ctx.world_offset, pin.world_offset, sizeof ctx.world_offset);
+                ctx.shape_seed = pin.shape_seed;
+            } else if (!placed || identity34(instances[it.inst].world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
             else instance_world(instances[it.inst], d.world, ctx);
             DrawRecord* rec = nullptr;
             if (g_trace.tsv) g_trace_what = m->name.substr(m->name.rfind('.') + 1) + ":" + d.label;

@@ -27,4 +27,9 @@ struct BoneLocal {
 bool skeleton_world(const Skeleton& sk, int mode, const float root[12], const std::vector<BoneLocal>& local,
                     std::vector<std::array<float, 12>>& out);
 
+/// The skeleton palette from the bone worlds (12 floats an entry, 3x4 rows): smooth entry i the world of bone
+/// matrix_to_bone[i] times the inverse model matrix i, a rigid entry its bone's world (I: the engine's matrix buffer
+/// write is not traced; the multiply is the pass's)
+void skeleton_palette(const Skeleton& sk, const std::vector<std::array<float, 12>>& world, std::vector<float>& out);
+
 }  // namespace hr

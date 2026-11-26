@@ -111,7 +111,8 @@ bool write_image(const hr::PostImage& im, const std::string& path) {
 /// The skeleton cross-check, two ways. "pass": hr's world pass (hr/skeleton.h) on the engine's own records at the fence,
 /// against the engine's bone worlds (checks the port). "handover": the same pass on the locals the calls and the pose
 /// writers handed over (a bone neither touched: its resource bind pose), against the same worlds
-void check_skeletons(const Job& job) {
+using Posed = std::map<uint64_t, std::pair<const hr::ModelRes*, std::vector<std::array<float, 12>>>>;
+void check_skeletons(const Job& job, Posed& posed) {
     struct Tally {
         uint64_t models = 0, bones = 0, exact = 0, near = 0;
         float worst_d = 0;
@@ -218,6 +219,13 @@ void check_skeletons(const Job& job) {
         uint32_t hexact = 0;
         float hd = 0;
         compare(W, ew->second, hand, d.name, hexact, hd);
+        posed[d.id] = {mr, W};
+        if (d.name == "Npc_Navi" && hexact < W.size()) {   // (the handover's differing bones of a Navi: for the watch run)
+            std::string bl;
+            for (const auto& [b, e] : ew->second)
+                if (b < W.size() && std::memcmp(W[b].data(), e.data(), 48) != 0) bl += " " + std::to_string(b);
+            logf("hr mirror skeleton check: Npc_Navi %#llx: handover differs at bones%s", (unsigned long long)d.id, bl.c_str());
+        }
         if (d.name.rfind("Player", 0) == 0 || lines.size() < 900 || (pd > 1e-3f && lines.size() < 2000)) {
             char l[256];
             std::snprintf(l, sizeof l, " %s(mode %d, %zu bones, %u from calls; pass %u exact, max %g; handover %u exact, max %g)", d.name.c_str(),
@@ -242,6 +250,10 @@ void draw(const Job& job) {
         logf("hr mirror draw at present %lld: no main camera handed over yet; nothing drawn", (long long)present);
         return;
     }
+    // (the posed skeletons: hr's world pass on the handed-over locals, for the models the fence read)
+    Posed posed;
+    check_skeletons(job, posed);
+    uint64_t posed_drawn = 0;
     std::vector<hr::Instance> inst;
     uint64_t placements = 0, missing = 0;
     std::map<std::string, uint32_t> missing_names;
@@ -277,10 +289,27 @@ void draw(const Job& job) {
                 const float T[3] = {w[3], w[7], w[11]};
                 hr::world_offset_split(false, T, in.world_offset);
             }
+            // (a posed model: its palette and its shapes' worlds from the bone worlds; a shape without skin weights is
+            // placed by its bone's world; a skinned one by the palette alone, its shape block's world the identity (the
+            // game's skinned draws in mirror_draw_14 carry only the world offset: (0, 150, 30) for Player_Child))
+            if (const auto pz = posed.find(d.id); !d.instanced && pz != posed.end()) {
+                const hr::ModelRes& mr = *pz->second.first;
+                const auto& W = pz->second.second;
+                hr::skeleton_palette(mr.skeleton, W, in.palette);
+                static const float ident[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+                in.shape_world.assign(12 * mr.shapes.size(), 0);
+                for (size_t s = 0; s < mr.shapes.size(); s++) {
+                    const hr::Shape& sh = mr.shapes[s];
+                    const float* src = !sh.skin_count && sh.bone < W.size() ? W[sh.bone].data() : ident;
+                    std::copy(src, src + 12, in.shape_world.begin() + 12 * s);
+                }
+                posed_drawn++;
+            }
             inst.push_back(in);
         }
     }
-    check_skeletons(job);
+    logf("hr mirror draw at present %lld: %llu posed models drawn with their handed-over pose", (long long)present,
+         (unsigned long long)posed_drawn);
     hr::BlankScene scene;
     const hr::TargetDesc& t = g->renderer.target();
     std::memcpy(scene.camera.eye, cam.eye, sizeof cam.eye);

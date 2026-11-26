@@ -1149,7 +1149,24 @@ The multiplies are fmul, then fmla, fmla, as `std::fma` in order. Checked on 47 
   calculator skeletons Enemy_Peahat and Enemy_ReDead differ by up to 2: their records have a writer that is not
   hooked yet.
 
-The skinned draw itself still needs a bone-palette input on `hr::Instance`, in the renderer's files.
+**The skinned draw.** `hr::Instance` takes a posed skeleton: `palette` and `shape_world`, both in world space with the
+translation less the world offset. The mirror draw fills them from hr's pass on the handed-over locals:
+
+- A smooth palette entry is the bone's world times the FSKL inverse model matrix, and a rigid entry is the bone's world
+  (`hr::skeleton_palette`). The engine's matrix buffer write is not traced, so the multiply is the pass's (I).
+- A shape without skin weights is placed by its bone's world.
+- A skinned shape gets the identity: its draw carries only the world offset. The game's skinned draws show the same, at
+  (0, 150, 30) for Player_Child in `mirror_draw_14`.
+
+In `mirror_draw_15`, the game draws Player_Child's 49 main-pass draws, and hr matches all of them at their world. Matched
+game draws rise from 1560 to 1662. In the nld pixels that the pose changes (30423, with the game frame unchanged), hr's
+difference to the game falls from a median of 1.6e-5 to 1.3e-8 (90th percentile 3.1e-4 to 1.3e-7). The pixels stay
+above the strict rounding test.
+
+A watch on Npc_Navi's bone 10 record (`mirror_draw_14`, `debug.watch` with the root `$navi`) saw no write after p784.
+Navi's handover was exact in that run, so its single-bone difference in `mirror_draw_13` is a timing case, not a missing
+writer. For Enemy_ReDead and Enemy_Peahat, the pass on the engine's records is near-exact but the handover is not. Both
+have a calculator, and the calculator likely writes the record of its bone (I).
 
 The pass alignment of the comparison is correct. Of hr's 78 passes, 64 are 64×64 passes with no game pass of that
 size in the frame. One 1920×1080 pass has a single draw. The other 13 align. The game's unaligned passes are its post

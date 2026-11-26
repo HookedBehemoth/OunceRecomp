@@ -49,6 +49,7 @@
 #include <string.h>
 #include "hos.h"
 #include "os.h"
+#include "renderer.h"
 #include "patches.h"
 #include "../../../hrhost/hr_host.h"
 #ifdef __linux__
@@ -368,6 +369,7 @@ static void grouped(int on, uint64_t g, uint64_t mu, int owned, uint64_t fp, uin
     os_mutex_lock(&m_lock);
     hr.grouped(g, mu, owned, name, impl_of(rq(mu)));
     if (hr.model_skeleton) hr.model_skeleton(mu, rq(mu + 0xf8));   /* (SK: the pose writers name the skeleton, not the unit) */
+
     wrap(mu);
     os_mutex_unlock(&m_lock);
     if (on > 1) {
@@ -809,6 +811,18 @@ static uint64_t s_walk_win[1024];
 static uint32_t s_walk_win_n;
 static os_mutex s_walk_lock;
 static void walk_add(uint64_t g) {
+    /* (the debug.watch root $navi: the skeleton object of the first Npc_Navi unit requested for drawing (its name is
+       known by then), for its bone records' writers) */
+    static int navi_rooted;
+    if (!navi_rooted) {
+        const uint64_t nodes = rq(g + 0x18), mu = nodes ? rq(nodes) : 0;
+        char name[128] = "";
+        if (mu) unit_name(mu, name, sizeof name);
+        if (mu && !strcmp(name, "Npc_Navi") && rq(mu + 0xf8)) {
+            navi_rooted = 1, texwatch_root_set("navi", rq(mu + 0xf8));
+            hos_log("model mirror: $navi = SK %#llx of Npc_Navi unit %#llx", (unsigned long long)rq(mu + 0xf8), (unsigned long long)mu);
+        }
+    }
     uint8_t k = 0;
     sread(g + 0x24a, &k, 1);
     hr.walk_add(g, k);
