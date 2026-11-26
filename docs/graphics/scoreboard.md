@@ -5,7 +5,11 @@ The zoo against the game's own output, per scene with an unprobed reference capt
 delta of this board: no target worse, or a worsening explained. The zoo's goldens are snapshots of its own
 output and only a side-effect check. See [zoo.md](zoo.md) "Acceptance".
 
-Latest entry: commit `aa7a680d`, 2026-11-26.
+Per target: the pixels beyond both formats' rounding (the first diverging target is the first with any), and of
+those the pixels whose largest channel |d| is also above 1e-3 and 1e-2 of the scale. The scale is the game target's range
+(max - min), except for depth-like targets (`*depth*`, `cascade*`), where it is 1 in the target's units.
+
+Latest entry: commit `588b1b08` (with uncommitted changes), 2026-11-26.
 
 Scenes without a reference capture (side-effect checks only): `kokiri_day`, `dekutree`, `zoo_static`.
 
@@ -13,27 +17,27 @@ Scenes without a reference capture (side-effect checks only): `kokiri_day`, `dek
 
 Reference run `verify_hf_batch15`. First diverging target: nld.
 
-| Row | Target | Beyond rounding | Mean abs. diff. | Max abs. diff. |
-|---|---|---|---|---|
-| 9 | sky_lut | 0.000% | 0 | 0 |
-| 27 | nld | 7.050% | 8.028e-05 | 0.09442 |
-| 32 | water_surface_depth | 0.046% | 22.66 | 4.98e+04 |
-| 32 | water_front_info | 36.169% | 11.95 | 76 |
-| 32 | water_front_depth | 4.959% | 18.02 | 534.2 |
-| 32 | water_addition | 0.000% | 0 | 0 |
-| 32 | water_merge | 4.959% | 1112 | 4.98e+04 |
-| 33 | cascade0 | 3.601% | 0.000165 | 0.4164 |
-| 33 | cascade1 | 4.149% | 0.003641 | 0.7207 |
-| 33 | cascade2 | 3.983% | 0.005476 | 0.8586 |
-| 40 | shadow_mask | 9.555% | 0.008125 | 1 |
-| 46 | fog_pre_before | 32.118% | 0.01309 | 0.8533 |
-| 46 | fog_pre_after | 0.130% | 3.476e-06 | 0.1489 |
-| 61 | scene | 65.290% | 0.02864 | 7.5 |
-| 62 | bloom_mask | 58.382% | 0.002433 | 0.166 |
-| 62 | bloom_level4 | 71.458% | 0.001454 | 0.01172 |
-| 62 | bloom_level3 | 72.121% | 0.003136 | 0.0332 |
-| 62 | bloom_level2 | 71.505% | 0.004975 | 0.07568 |
-| 62 | bloom_level1 | 72.191% | 0.007027 | 0.1309 |
+| Row | Target | Beyond rounding | Above 1e-3 | Above 1e-2 | Scale | Mean abs. diff. | Max abs. diff. |
+|---|---|---|---|---|---|---|---|
+| 9 | sky_lut | 0.000% | 0.000% | 0.000% | 39.91 | 0 | 0 |
+| 27 | nld | 7.050% | 0.544% | 0.166% | 0.9999 | 8.028e-05 | 0.09442 |
+| 32 | water_surface_depth | 0.046% | 0.046% | 0.046% | 1 | 22.66 | 4.98e+04 |
+| 32 | water_front_info | 36.169% | 36.169% | 36.169% | 95 | 11.95 | 76 |
+| 32 | water_front_depth | 4.959% | 4.959% | 4.959% | 1 | 18.02 | 534.2 |
+| 32 | water_addition | 0.000% | 0.000% | 0.000% | 1 | 0 | 0 |
+| 32 | water_merge | 4.959% | 4.959% | 4.959% | 5e+04 | 1112 | 4.98e+04 |
+| 33 | cascade0 | 3.601% | 2.552% | 0.431% | 1 | 0.000165 | 0.4164 |
+| 33 | cascade1 | 4.149% | 2.160% | 1.019% | 1 | 0.003641 | 0.7207 |
+| 33 | cascade2 | 3.983% | 1.101% | 0.930% | 1 | 0.005476 | 0.8586 |
+| 40 | shadow_mask | 9.555% | 9.555% | 9.272% | 1 | 0.008125 | 1 |
+| 46 | fog_pre_before | 32.118% | 19.532% | 14.360% | 3.008 | 0.01309 | 0.8533 |
+| 46 | fog_pre_after | 0.130% | 0.043% | 0.010% | 1 | 3.476e-06 | 0.1489 |
+| 61 | scene | 65.290% | 42.877% | 5.107% | 14.37 | 0.02864 | 7.5 |
+| 62 | bloom_mask | 58.382% | 53.052% | 23.185% | 0.3828 | 0.002433 | 0.166 |
+| 62 | bloom_level4 | 71.458% | 71.458% | 54.167% | 0.09061 | 0.001454 | 0.01172 |
+| 62 | bloom_level3 | 72.121% | 72.121% | 52.980% | 0.1899 | 0.003136 | 0.0332 |
+| 62 | bloom_level2 | 71.505% | 70.796% | 47.711% | 0.3187 | 0.004975 | 0.07568 |
+| 62 | bloom_level1 | 72.191% | 70.065% | 45.494% | 0.4827 | 0.007027 | 0.1309 |
 
 Scene target regions (`work/zoo/crops/status/crops.py` boxes):
 
@@ -56,79 +60,79 @@ Scene target regions (`work/zoo/crops/status/crops.py` boxes):
 
 Reference run `verify_seed_kokiri_day`. First diverging target: nld.
 
-| Row | Target | Beyond rounding | Mean abs. diff. | Max abs. diff. |
-|---|---|---|---|---|
-| 9 | sky_lut | 0.000% | 0 | 0 |
-| 27 | nld | 48.156% | 0.0004145 | 0.9937 |
-| 32 | water_surface_depth | 0.000% | 0 | 0 |
-| 32 | water_front_info | 21.890% | 9.747 | 47 |
-| 32 | water_front_depth | 20.611% | 9.325 | 96.37 |
-| 32 | water_addition | 0.000% | 0 | 0 |
-| 32 | water_merge | 20.611% | 4636 | 4.997e+04 |
-| 33 | cascade0 | no game pass | | |
-| 33 | cascade1 | no game pass | | |
-| 33 | cascade2 | no game pass | | |
-| 40 | shadow_mask | no game pass | | |
-| 46 | fog_pre_before | no game pass | | |
-| 46 | fog_pre_after | no game pass | | |
-| 61 | scene | 97.965% | 0.02592 | 4.461 |
-| 62 | bloom_mask | 65.423% | 0.00309 | 0.1719 |
-| 62 | bloom_level4 | 61.042% | 0.002156 | 0.01562 |
-| 62 | bloom_level3 | 76.515% | 0.004416 | 0.04102 |
-| 62 | bloom_level2 | 86.480% | 0.006801 | 0.07617 |
-| 62 | bloom_level1 | 89.818% | 0.009362 | 0.1167 |
+| Row | Target | Beyond rounding | Above 1e-3 | Above 1e-2 | Scale | Mean abs. diff. | Max abs. diff. |
+|---|---|---|---|---|---|---|---|
+| 9 | sky_lut | 0.000% | 0.000% | 0.000% | 13.05 | 0 | 0 |
+| 27 | nld | 48.156% | 1.216% | 0.038% | 0.9999 | 0.0004145 | 0.9937 |
+| 32 | water_surface_depth | 0.000% | 0.000% | 0.000% | 1 | 0 | 0 |
+| 32 | water_front_info | 21.890% | 21.890% | 21.890% | 63 | 9.747 | 47 |
+| 32 | water_front_depth | 20.611% | 20.611% | 20.611% | 1 | 9.325 | 96.37 |
+| 32 | water_addition | 0.000% | 0.000% | 0.000% | 1 | 0 | 0 |
+| 32 | water_merge | 20.611% | 20.611% | 20.611% | 5.001e+04 | 4636 | 4.997e+04 |
+| 33 | cascade0 | 18.160% | 13.741% | 10.260% | 1 | 0.0469 | 0.865 |
+| 33 | cascade1 | 16.409% | 12.595% | 10.947% | 1 | 0.04196 | 1 |
+| 33 | cascade2 | 19.471% | 17.095% | 15.864% | 1 | 0.06416 | 0.9691 |
+| 40 | shadow_mask | 57.458% | 57.458% | 55.693% | 1 | 0.0409 | 1 |
+| 46 | fog_pre_before | 1.202% | 1.202% | 1.202% | 1 | 0.004225 | 0.8091 |
+| 46 | fog_pre_after | 25.827% | 25.786% | 25.055% | 1 | 0.01896 | 0.7964 |
+| 61 | scene | 97.965% | 50.155% | 19.848% | 4.625 | 0.02592 | 4.461 |
+| 62 | bloom_mask | 65.423% | 47.312% | 24.971% | 0.3164 | 0.00309 | 0.1719 |
+| 62 | bloom_level4 | 61.042% | 61.042% | 34.167% | 0.1405 | 0.002156 | 0.01562 |
+| 62 | bloom_level3 | 76.515% | 60.303% | 29.444% | 0.3513 | 0.004416 | 0.04102 |
+| 62 | bloom_level2 | 86.480% | 57.886% | 26.729% | 0.609 | 0.006801 | 0.07617 |
+| 62 | bloom_level1 | 89.818% | 55.077% | 25.534% | 0.8667 | 0.009362 | 0.1167 |
 
 ## seed_dekutree
 
 Reference run `verify_seed_dekutree`. First diverging target: nld.
 
-| Row | Target | Beyond rounding | Mean abs. diff. | Max abs. diff. |
-|---|---|---|---|---|
-| 9 | sky_lut | 0.000% | 0 | 0 |
-| 27 | nld | 44.659% | 2.517e-05 | 0.00112 |
-| 32 | water_surface_depth | no game pass | | |
-| 32 | water_front_info | no game pass | | |
-| 32 | water_front_depth | no game pass | | |
-| 32 | water_addition | no game pass | | |
-| 32 | water_merge | no game pass | | |
-| 33 | cascade0 | no game pass | | |
-| 33 | cascade1 | no game pass | | |
-| 33 | cascade2 | no game pass | | |
-| 40 | shadow_mask | no game pass | | |
-| 46 | fog_pre_before | no game pass | | |
-| 46 | fog_pre_after | no game pass | | |
-| 61 | scene | 99.882% | 0.008361 | 12.98 |
-| 62 | bloom_mask | 16.060% | 8.652e-05 | 0.08624 |
-| 62 | bloom_level4 | 18.958% | 6.537e-05 | 0.000721 |
-| 62 | bloom_level3 | 23.636% | 0.0001327 | 0.002914 |
-| 62 | bloom_level2 | 29.291% | 0.0002028 | 0.01077 |
-| 62 | bloom_level1 | 34.861% | 0.0002755 | 0.04117 |
+| Row | Target | Beyond rounding | Above 1e-3 | Above 1e-2 | Scale | Mean abs. diff. | Max abs. diff. |
+|---|---|---|---|---|---|---|---|
+| 9 | sky_lut | 0.000% | 0.000% | 0.000% | 1 | 0 | 0 |
+| 27 | nld | 44.659% | 30.815% | 17.473% | 0.00123 | 2.517e-05 | 0.00112 |
+| 32 | water_surface_depth | no game pass | | | | | |
+| 32 | water_front_info | no game pass | | | | | |
+| 32 | water_front_depth | no game pass | | | | | |
+| 32 | water_addition | no game pass | | | | | |
+| 32 | water_merge | no game pass | | | | | |
+| 33 | cascade0 | no game pass | | | | | |
+| 33 | cascade1 | no game pass | | | | | |
+| 33 | cascade2 | no game pass | | | | | |
+| 40 | shadow_mask | 84.608% | 84.608% | 83.982% | 1 | 0.1245 | 1 |
+| 46 | fog_pre_before | 0.000% | 0.000% | 0.000% | 1 | 0 | 0 |
+| 46 | fog_pre_after | 21.366% | 21.366% | 21.058% | 1 | 0.01707 | 0.9897 |
+| 61 | scene | 99.882% | 28.492% | 0.454% | 13 | 0.008361 | 12.98 |
+| 62 | bloom_mask | 16.060% | 16.060% | 1.038% | 0.08691 | 8.652e-05 | 0.08624 |
+| 62 | bloom_level4 | 18.958% | 18.958% | 18.958% | 0.001114 | 6.537e-05 | 0.000721 |
+| 62 | bloom_level3 | 23.636% | 23.636% | 23.636% | 0.003693 | 0.0001327 | 0.002914 |
+| 62 | bloom_level2 | 29.291% | 29.291% | 29.291% | 0.01208 | 0.0002028 | 0.01077 |
+| 62 | bloom_level1 | 34.861% | 34.861% | 17.515% | 0.04297 | 0.0002755 | 0.04117 |
 
 ## hyrulefield_adult
 
 Reference run `verify_hyrulefield_adult`. First diverging target: nld.
 
-| Row | Target | Beyond rounding | Mean abs. diff. | Max abs. diff. |
-|---|---|---|---|---|
-| 9 | sky_lut | 0.000% | 0 | 0 |
-| 27 | nld | 20.021% | 0.00402 | 0.9991 |
-| 32 | water_surface_depth | no game pass | | |
-| 32 | water_front_info | no game pass | | |
-| 32 | water_front_depth | no game pass | | |
-| 32 | water_addition | no game pass | | |
-| 32 | water_merge | no game pass | | |
-| 33 | cascade0 | no game pass | | |
-| 33 | cascade1 | no game pass | | |
-| 33 | cascade2 | 20.941% | 0.001166 | 0.9952 |
-| 40 | shadow_mask | 24.069% | 0.02133 | 1 |
-| 46 | fog_pre_before | 30.688% | 0.07898 | 1.413 |
-| 46 | fog_pre_after | 2.935% | 0.0001534 | 0.3208 |
-| 61 | scene | 92.212% | 0.05704 | 15.94 |
-| 62 | bloom_mask | 90.475% | 0.004036 | 0.2343 |
-| 62 | bloom_level4 | 90.625% | 0.002337 | 0.01709 |
-| 62 | bloom_level3 | 92.222% | 0.005011 | 0.04053 |
-| 62 | bloom_level2 | 92.127% | 0.007995 | 0.07666 |
-| 62 | bloom_level1 | 92.145% | 0.01128 | 0.1172 |
+| Row | Target | Beyond rounding | Above 1e-3 | Above 1e-2 | Scale | Mean abs. diff. | Max abs. diff. |
+|---|---|---|---|---|---|---|---|
+| 9 | sky_lut | 0.000% | 0.000% | 0.000% | 39.56 | 0 | 0 |
+| 27 | nld | 20.021% | 1.861% | 0.709% | 0.9999 | 0.00402 | 0.9991 |
+| 32 | water_surface_depth | no game pass | | | | | |
+| 32 | water_front_info | no game pass | | | | | |
+| 32 | water_front_depth | no game pass | | | | | |
+| 32 | water_addition | no game pass | | | | | |
+| 32 | water_merge | no game pass | | | | | |
+| 33 | cascade0 | 3.525% | 3.301% | 3.027% | 1 | 0.01906 | 1 |
+| 33 | cascade1 | 8.929% | 3.787% | 2.158% | 1 | 0.01018 | 1 |
+| 33 | cascade2 | 20.941% | 6.215% | 1.703% | 1 | 0.001166 | 0.9952 |
+| 40 | shadow_mask | 24.069% | 24.069% | 23.785% | 1 | 0.02133 | 1 |
+| 46 | fog_pre_before | 30.688% | 29.791% | 26.377% | 1.413 | 0.07898 | 1.413 |
+| 46 | fog_pre_after | 2.935% | 2.434% | 0.953% | 1 | 0.0001534 | 0.3208 |
+| 61 | scene | 92.212% | 79.723% | 13.536% | 16 | 0.05704 | 15.94 |
+| 62 | bloom_mask | 90.475% | 90.130% | 69.541% | 0.1602 | 0.004036 | 0.2343 |
+| 62 | bloom_level4 | 90.625% | 90.625% | 88.958% | 0.05043 | 0.002337 | 0.01709 |
+| 62 | bloom_level3 | 92.222% | 92.222% | 88.535% | 0.109 | 0.005011 | 0.04053 |
+| 62 | bloom_level2 | 92.127% | 92.127% | 87.090% | 0.1754 | 0.007995 | 0.07666 |
+| 62 | bloom_level1 | 92.145% | 92.145% | 85.488% | 0.2496 | 0.01128 | 0.1172 |
 
 ## History
 
@@ -138,3 +142,7 @@ Reference run `verify_hyrulefield_adult`. First diverging target: nld.
 | `aa7a680d` | 2026-11-26 | seed_kokiri_day | nld | 10 |
 | `aa7a680d` | 2026-11-26 | seed_dekutree | nld | 7 |
 | `aa7a680d` | 2026-11-26 | hyrulefield_adult | nld | 11 |
+| `588b1b08`+ | 2026-11-26 | hyrulefield_child | nld | 17 |
+| `588b1b08`+ | 2026-11-26 | seed_kokiri_day | nld | 16 |
+| `588b1b08`+ | 2026-11-26 | seed_dekutree | nld | 9 |
+| `588b1b08`+ | 2026-11-26 | hyrulefield_adult | nld | 13 |
