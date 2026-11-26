@@ -109,8 +109,8 @@ inits (C). The writer of the contents is not traced. They look like gsys's: the 
   camera. Not traced. The zoo's side planes are the symmetric frustum's from fovy and aspect (I: the planes' writer is
   not traced). The cull itself is below.
 - **The clouds and the sun** (`Env_Basic_Cloud_Final_00` Tex00..02 / Near_Tex00..02, `Env_CloudSetSky_00/FarCloud`,
-  the DeathMountain clouds, `Obj_Sun`): their programs and blocks are not read. The cloud esets' rotation and alpha come
-  from ELink curve params (see "Curves").
+  the DeathMountain clouds, `Obj_Sun`). The HF cloud esets' programs, curves and blocks are in
+  [vfx-sim.md](vfx-sim.md) "Curve params (reference type 2)". The DeathMountain clouds and `Obj_Sun` are not read.
 - **Render state.** The zoo fixes BlendType 0 and LEQUAL; the table below has the rest.
 
 ### The eset cull (`vfx_draw` 0x81270d60), C
@@ -198,9 +198,9 @@ The factors are in Vulkan / nn::gfx numbering (they coincide). `ptcl.py` holds t
   Float2-4 and Float4x4; key arrays (`FloatKey`, `Float4Key`, …) with 1-4 `string_view`s naming the time inputs; a value
   array (I: a random choice or a weighted table); a bare `string_view` (a native or expression function;
   `ExpressionCodeBinaryResData`, `expression::DefaultBackend`).
-- The curves that matter are the ELink asset params with reference type 2 (U, not decoded): the clouds' RotationY,
-  Alpha and ShaderParam0..7, `Env_Fog_02`'s Alpha, `Env_Dust_Outside_01`'s EmissionRate, `Obj_Sun`'s Red / Green /
-  Blue. See [vfx-sim.md](vfx-sim.md) "The eset's matrix".
+- The curves that matter are the ELink asset params with reference type 2: the clouds' RotationY, Alpha and
+  ShaderParam0..7, `Env_Fog_02`'s Alpha, `Env_Dust_Outside_01`'s EmissionRate. They are decoded in
+  [vfx-sim.md](vfx-sim.md) "Curve params (reference type 2)". `Obj_Sun`'s Red / Green / Blue are not read yet.
 
 ## Where the game reads the channels
 

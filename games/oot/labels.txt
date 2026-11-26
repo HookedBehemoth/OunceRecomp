@@ -1702,3 +1702,5 @@
 80a366c0 tera_resource_create             # docs/graphics/terrain.md STOPGAP(terrain-normal-k): makes a tera resource by type name (Basis, HierarchicalHeightBounding, Height/Normal/Material/WaterMapResource); NormalMapResource +8 = 1.0
 80a31e80 tera_scene_ctor                  # docs/graphics/terrain.md STOPGAP(terrain-normal-k): the tera scene's constructor: +0x20..+0x2c = 1.0 (+0x2c the normal map scale)
 80b6c8a0 tera_common_programs_init        # docs/graphics/terrain.md STOPGAP(terrain-normal-k): loads tera_common's 0x38 programs (table 0x84c78418) into mgr +0x718 and names their uniform blocks
+80127020 elink_param_value_resolve        # docs/graphics/vfx-sim.md "Curve params (reference type 2)": a param value word (type byte 0 direct, 2 curve): property lookup, then the piecewise-linear curve; INFINITY when absent
+805ea910 vfx_eset_color_get               # docs/graphics/vfx-sim.md "Curve params (reference type 2)": copies eset +0x320..+0x32c (RGBA) out; vfx_particle_stream_write puts it in c14 +0x170

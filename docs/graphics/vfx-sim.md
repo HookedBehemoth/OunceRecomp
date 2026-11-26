@@ -390,7 +390,98 @@ The Matrix param ("getMtxSetType", `elink_asset_get_mtx_set_type` 0x8011f8d0) pi
 The zoo implements Matrix 0 and 4 for the esets it creates (`zoo/main.cpp`), with the offsets from the file: the
 fog, grass and dust esets at the camera matrix (`Env_Fog_Kokiri_00` PositionZ −5.0, Kokiri's `Env_Dust_Outside_Hyrle_00`
 −3.5), `Env_CloudSetSky_00` (Matrix 4, PositionY −500) and `Env_Basic_Cloud_Final_00` (Matrix 4, PositionY −50).
-The curve-driven params (ref type 2) are not decoded (U); the cloud esets' rotation and alpha need them.
+The curve-driven params (ref type 2) are below.
+
+### Curve params (reference type 2), C
+
+A param value word with high byte 2 names a curve: the low 24 bits are its index. `f_80127020` evaluates it (reached
+through the per-param getters, for example `f_80f74070` for RotationY, param 0x12, and `f_80a46b60`).
+
+**The records.** In `elink2.Product.110.belnk`, the curve records are 0x18 bytes at file 0x5fda4 and the points are
+(f32 x, f32 y) pairs at 0x613f4:
+
+| Offset | Field |
+|---|---|
+| +0x00 | u16 first point |
+| +0x02 | u16 point count |
+| +0x04 | u16 mode; every curve below has 0, the only mode read here |
+| +0x06 | u16: 1 = a global property, 0 = a local one |
+| +0x08 | u64 property name, in the pool at 0x1f5840 |
+| +0x14 | u16 local property index (0xffff for a global) |
+
+**The evaluation (mode 0).** x = the property's value (a global from the ELink system's list, a local from the user's
+property values, with the per-event overrides first). Walk the points in order:
+1. x equal to a point's x: return its y. When the next point has the same x, return the next y.
+2. x below a point's x: for the first point, return its y. Otherwise interpolate linearly from the previous point.
+3. x past the last point: return the last y.
+
+The function returns INFINITY when the table is missing; the getters then use the param's default.
+
+**The HF sky and field curves.** 時間 is the global time of day in hours. 曇りの遷移率 is the cloud rate and
+雨の遷移率 the rain rate, both globals. カメラの移動速度 is the local property 174. Values at 12:00 with both rates 0:
+
+| Curve | Property | Points (x, y) | At 12:00, clear |
+|---|---|---|---|
+| 44 | 時間 | (0, −0.8727), (24, 5.4105) | 2.2689 (130°) |
+| 56 | 時間 | (0, 6.353), (24, 12.6362) | 9.4946 |
+| 45 | 時間 | (5, 5), (5.5, 0), (7, 0), (9, 5), (17.6, 5), (18.5, 0), (20.25, 0), (21, 5) | 5 |
+| 46 | 時間 | (5, 1), (5.5, 0), (7, 0), (9, 1), (18, 1), (18.5, 0), (20, 0), (20.5, 1) | 1 |
+| 47 | 時間 | (0, 1), (6, 0), (7, 0.1), (7.51, 0.3472), (8, 0.5), (10, 1), (15, 1), (24, 1) | 1 |
+| 48 | 時間 | (0, 0), (2, 0.6), (6, 1), (7, 0.75), (8, 0.75), (9, 0.75), (10, 0.75), (15, 0.75), (16, 0.75), (17, 0.25), (18, 0.25), (19, 0.2), (20.2667, 0.5), (23, 0.5), (24, 1) | 0.75 |
+| 49 | 時間 | (0, 10), (2, 10), (6, 10), (7, 20), (8, 20), (9, 20), (10, 15), (15, 15), (16, 10), (17, 10), (18, 20), (19, 20), (20, 10), (23, 10), (24, 10) | 15 |
+| 50 | 曇りの遷移率 | (0, 1), (0.45, −1) | 1 |
+| 55 | 雨の遷移率 | (0, 1), (1, 0) | 1 |
+| 59 | 時間 | (0, 1), (3.5, 1), (3.85, 0), (4.1, 0), (4.25, 1), (19, 1), (19.5, 0), (20, 0), (20.5, 1), (24, 1) | 1 |
+| 63 | 時間 | (0, 0.8), (5, 0.6), (6, 1), (7.967, 0.8), (10, 0.8), (18, 0.8), (20, 0.8) | 0.8 |
+| 73 | カメラの移動速度 | (0, 1), (1, 0) | 1 at rest |
+
+**The esets on the HF path.** Camera user calls. The direct values are indices into the value table at 0x5ee34.
+
+| Call | Eset | Params |
+|---|---|---|
+| 334, CloudSet → ハイラル平原 → 晴れor曇りor雨 → SunnySwitch_Rain → 晴れ | `Env_CloudSetSky_00` | Matrix 4, PositionY −500, RotationY c44, Alpha c55, ShaderParam0 c45, 1 c46, 3 c47, 4 c48, 5 c49, 6 c50, 7 c59 |
+| 335, the same 晴れ | `Env_Basic_Cloud_Final_00` | Matrix 4, PositionY −50, RotationY c56, Alpha c55, ShaderParam0..7 as call 334 |
+| 343 / 344, FieldEnvEffect → 環境エフェクト_ハイラル平原 → 水面以上か以下か → 天候 → セカンダリー素材 | `Env_Fog_00` / `Env_Fog_01` | Matrix 0 |
+| 345, the same | `Env_Fog_02` | Matrix 0, Alpha c63 |
+| 347, the same | `Env_Grass_00` | Matrix 0 |
+| 368, the same → Dust_Hyrule → 塵 | `Env_Dust_Outside_Hyrle_00` | Matrix 0, EmissionRate 0.5 |
+| 372, the same → 塵 → CloudyOrNot | `Env_Dust_Outside_01` | Matrix 0, Alpha 0.425, EmissionRate c73 |
+
+ShaderParam2 is not set on either cloud eset: its default is 0. Rotation is in radians.
+
+**Where the values land (C, from the HF capture).**
+- **The time.** sample_hyrulefield_child is at 12:00.
+  - The `FarCloud` c14 matrix is a pure Y rotation of 130.00°, which is c44 at 12.000. This is I: it takes the
+    emitter's own rotation as 0.
+  - The u16 values below (c48 = 0.75, c49 = 15) need 10 ≤ t ≤ 15, C.
+- **RotationY and PositionY** go into the eset matrix ("The eset's matrix" above), then through the emitter's own
+  transform into c14 +0x00.
+  - The three `Env_Basic_Cloud_Final_00` `Tex` emitters show yaws of 114°, −16° and −131°. The `Near_Tex` emitters
+    show −71°, 44° and 144°. Taking off c56's 184.0° leaves whole degrees (290, 160, 45, 105, 220, 320), so those
+    are the emitters' own rotations (I).
+- **Red / Green / Blue / Alpha** go to eset +0x320..+0x32c (`f_805ea910`), then to c14 +0x170..+0x17c, written by
+  `vfx_particle_stream_write` 0x81260600. The eset cull tests +0x32c.
+  - The capture's c14 +0x17c values: 1.0 on the clouds (c55); 0.8 on one rt 41 eset (`Env_Fog_02`, c63); 0.425 on
+    one rt 65 eset (`Env_Dust_Outside_01`).
+- **ShaderParam0..7** go to the cloud draws' FS uniform block u16 (0x40 bytes), +0x00..+0x1c. In the capture it holds
+  (5, 1, 0, 1, 0.75, 15, 1, 1), then (0, 0, 0, 1, 0, 0, 0, 0). Every `Env_CloudSetSky_00` and `Env_Basic_Cloud_Final_00`
+  draw has the same block, in rt 42 and in rt 4.
+  - I: u16 is `NnVfx3CustomShaderConstantBuffer2`.
+  - U: the CPU writer of u16, and of its +0x20..+0x3c words. The ShaderParam getters are not among the 17 dynamic
+    params (`f_8012dae0`'s table at 0x83f856d8: Delay, Scale, Position, Rotation, Red..Alpha, the emission params,
+    DirectionalVel, LifeScale).
+
+**The programs** (`static.Nin_Ounce_NVN2.vsetb`, `ptcl.py --keys`; all are DrawPass 5: `_0` in rt 42, `_1` in rt 4
+at 128×128; every key matches a capture draw):
+
+| Eset / emitter | `_0` VS / FS | `_1` VS / FS | Compute |
+|---|---|---|---|
+| `Env_CloudSetSky_00/FarCloud` | `129a3ba2` / `59dfa087` (v159) | `845ab0d5` / `ee88e219` (v160) | `755a777a` |
+| `Env_Basic_Cloud_Final_00/Tex00..02` | `3eab6019` / `6ede931b` | `1c382a41` / `c723259e` | `6ae88aac` |
+| `Env_Basic_Cloud_Final_00/Near_Tex00, Near_Tex02` | `bd2ced24` / `33b5f408` | `9d337a94` / `8c83375b` | `6ae88aac` |
+| `Env_Basic_Cloud_Final_00/Near_Tex01` | `df0e2f3b` / `33b5f408` | `505ba28a` / `8c83375b` | `6ae88aac` |
+
+The `Env_Basic_Cloud_Final_00` emitters draw blend 0 (normal), LEQUAL, no depth write, cull back.
 
 ### Actor users
 
