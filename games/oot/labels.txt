@@ -1774,3 +1774,7 @@
 83b06da0 actor_preactor_types_pending     # docs/graphics/pre-actor.md "When the display set updates": true while a type record has +0x3c bit 12 or 14
 805cf0e0 placement_slot_seed_init         # docs/graphics/blocks-camera.md "Other shape and material words": slot+8 = murmur3_32(decimal(slot+0x88 Hash)), at banc load
 805d26b0 u64_to_decimal                   # docs/graphics/blocks-camera.md "Other shape and material words": writes a u64 as decimal digits, returns the end
+800b6c20 actor_slot_create_update         # docs/graphics/pre-actor.md "The create pass": judge, slot state, create
+800bca80 actor_presence_judge             # docs/graphics/pre-actor.md "actor_presence_judge": J vfunc +0x68, gates then actor_presence_distance
+800bcd80 actor_presence_distance          # docs/graphics/pre-actor.md "actor_presence_distance": create radius, per-Hash offsets, points 0 and 2..6
+800b72a0 actor_slot_state                 # docs/graphics/pre-actor.md "The create pass": state 0..10 from slot+0x98 / +0x60

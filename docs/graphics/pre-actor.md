@@ -212,5 +212,96 @@ vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
 - The writers of G+0xc8 (the move threshold), G+0xcc (its distance type) and G+0xd4 (the timer period).
 - The names of the ActorInfo fields at row+0xb4, +0xb8 and +0xdc (the gather radius and its distance type).
 - `f_80711ce0`, which the near test calls.
+- The presence judge's callers other than `actor_preactor_job`, the list it walks, what `f_800b7330` does, and
+  `[info+0]` (whose +0x64 is H).
 - What IsSinglePreActorRender (info+0xbc bit 16) changes on this path. The data match is: instanced iff
   UsePreActorRenderer is set and IsSinglePreActorRender is clear (U in the code).
+
+## Recipe: the actor presence judge (real actors)
+
+This decides when a placement's real actor is created. It shares the slots, the judge J and the points with the
+pre-actor recipe above.
+
+### Which slots are judged
+
+At banc load, `f_806524e0` sets slot+0x98 bit 6 (0x40) unless info+0xbc bit 21 (NoUseIActorPresenceJudgeIfBanc) is
+set (0x80652704..0x8065271c). A slot without bit 6 skips the judge below.
+
+### The create pass (`actor_slot_create_update` 0x800b6c20)
+
+`actor_preactor_job`, on 'trav', calls it for each slot of the list at G+0x30 + 0x20·(G+0xb0 bit 0) (count +0, array
++8; 0x80b1af2c..0x80b1af98) with a3 = G+0xb4 | 1 << 32 and a4 = G+0xfc bit 18. (I: that list is the gathered slots.)
+It also has other callers (`f_800b5400`, `f_82c38140` and others), which are U.
+
+1. Slot+0x98 bit 17 is set for the duration. A slot with bit 21 returns 4.
+2. When bit 6 is set, J's vfunc +0x68 runs (`actor_presence_judge` 0x800bca80, inlined when it is the default). A
+   false result returns 0xc (not created).
+3. `actor_slot_state` 0x800b72a0 gives the slot's state from +0x98 and +0x60 (the actor, I):
+
+   | Condition, in order | State |
+   |---|---|
+   | none of 0xa48681 | 1 when +0x60 != 0, else 0 |
+   | bit 21 | 4 |
+   | bit 7 | 5 |
+   | bit 23 | 7 |
+   | none of 0x601, bit 20 | 9 |
+   | none of 0x601, any of 0x48000 | 1 when +0x60 != 0, else 10 |
+   | otherwise | 3 |
+
+4. State 0 (or 10 or 1 when a4 bit 0 is set) creates the actor:
+   - with slot+0xe0 == 0, `f_800b7330`(slot, a2), after G+0x1b0's vfunc 0 has adjusted a copy of a2 when its vfunc
+     +8 says so;
+   - otherwise every slot of the group at slot+0xe0 is handled in turn.
+
+### `actor_presence_judge` 0x800bca80 (J vfunc +0x68)
+
+Returns true when the actor should exist:
+1. **Gates.** It first consults the slot's own conditions; each failure returns false:
+   - the word `[info+0]`+0x58: bit m set returns false, where m is the mode from `[[g_84c9e898]+0x578]` vfunc +0x38
+     (0 or 1; 2 counts as 0; other modes skip this test);
+   - slot+0x14 bit 2: a time-of-day test (`g_84c9e860`, or `g_84c9f680` when +0x14 bit 0 is set) whose result is
+     compared with +0x14 bit 1;
+   - slot+0x14 bit 3: the Hash slot+0x88 found with flag byte 1 in the save table `[[g_84c9e180]+0xc60]` (a binary
+     search over 16-byte entries) sets slot+0x98 bit 0 and returns false.
+
+   These tests also set or clear slot+0x98 bits 0 and 1, calling `f_80713fd0` (I: remove) or `f_80711ce0` (I: restore).
+2. **J+0xe8 == 1.** It returns false when info+0xbc bit 17 is set or (info+0xbc & 0x108000) == 0x100000, and true
+   otherwise.
+3. Otherwise, when slot+0x98 bits 23 and 2 are clear, the result is `actor_presence_distance` 0x800bcd80(0, J, slot,
+   slot+0x18, 0). Otherwise it is true.
+
+### `actor_presence_distance` 0x800bcd80
+
+With row = info+0xc8, and with no row giving R = −1:
+
+1. **The radius.**
+   - When slot+0x9c bit 6 is set: R = row+0xa8 (DisplayRadius), with type row+0xac.
+   - Otherwise, with L = row+0x88, O = row+0x94 and C = O + L when O ≥ 0 and L ≥ 0, else −1
+     (0x800bce0c..0x800bce64):
+     - info+0xbc bit 15 set (pre-actor types): R = C, with type row+0x8c;
+     - otherwise: R = row+0xa8 + max(C − L, 0), with type row+0xac.
+
+   (I: L is the create radius and O its offset; the parser's names are U.) When R < 0, the result is true.
+2. **Scale.** R' and the type come from `actor_display_radius_scale`(R, slot) (see Step 2).
+3. **Per-placement offsets.** E is added to R':
+   - When slot+0x9c bit 4 and J+0xe9 bit 0 are both set: E = −250.
+   - Otherwise, by the Hash slot+0x88 (0x800bcf00..0x800bd0d4):
+
+     | Hash | E |
+     |---|---|
+     | 91d23958400ff1b9, b3b35910830a7a39 | −2000 |
+     | 084605cd93612695, 39d722343a4a5761 | 220 |
+     | 3d26c2653580ccd7 | 100 |
+     | bdc498f0b697e4fd, d96d392bfe06391f, e13465e8025641b1, eed3f3ccb08202ab, 297d1f5578fa3632, 38948616355060a4, 6df24fd8024a31a9, 6e921180739f3878 | 120 |
+     | any other | 50 when slot+0x9c bit 12 is set (70 for 37ecab662853c6c8), else 0 |
+
+   Then D = max(0, R' + E + slot+0x10 (0 when NaN)).
+4. **The vertical band.** H is the float at `[info+0]`+0x64 (when `[info+0]` exists). The band is
+   up = H and down = H. When info+0xbc bit 7 is set, up = 2H/3 and down = 4H/3; when bit 8 is set, up = 4H/3 and
+   down = 2H/3. A bound of 0 or less is not tested.
+5. **The points.** Point 0 with D, then points 2, 3, 4, 5 and 6 with D + 40. Point 1 is not tested. For each point
+   with a value:
+   - `actor_point_distance_test`(radius, P, slot+0x18, type) must pass;
+   - when tested, P.y ≤ slot.y + up and P.y ≥ slot.y − down.
+
+   The result is true at the first point that passes, and false otherwise.
