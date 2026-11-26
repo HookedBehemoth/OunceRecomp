@@ -1589,6 +1589,107 @@ take of `[L+0x78]`). The other writers of `[L+0x1f0]` and h`[L+0x8a]` are not tr
 Run request: hook 0x83b16894 and 0x8035a2d4; log L, V, P, the slot and b per bind, and per frame the main view's L
 and `[L+0x78]`. Confirm that every V the engine takes was bound to that L first, and that L is entry 0.
 
+### Time of day, weather and the palette blend
+
+The WorldMgr (`game::wm`, game code) blends the palettes, keeps the clock and the sun, and writes the results into
+the engine scene once per frame. The engine does not blend (C unless marked).
+
+**The chain, once per frame.** `wm_mgr_update` 0x803ec480(wm = `[g_84c9e898]` (`[g_84e9eab0]` in the cloud shadow row), frame), in the job
+`wm_mgr_update_job`:
+
+1. **The request block.** Game logic writes its wishes into the request block: wm+0xde8 + 0x11a0·w`[wm+0x3128]`,
+   under the mutex wm+0x490. The writers are the timeline and flowchart actions (the `HoldWmSet*`, `ExecuteWmSet*`
+   and `OneShotWmSet*` strings: EnvPalette, FixedEnvPalette, EnvPaletteAreaUnique, Weather, the transitions, the
+   cloud shadow). The cloud shadow setters are in "Lights, projectors, decals and screen filters" above: `f_834723b0`, `f_83474560`.
+   `wm_mgr_update` flips w`[wm+0x3128]` (0x803ec5d0) and reads the other block, Q = wm+0xde8 + 0x11a0·(1 − w`[wm+0x3128]`).
+2. **The input.** `scene_env_wm_input_build` 0x803eb170(`[wm+0x578]`, frame input, Q) builds the wm input on its
+   stack. It takes the clock t (seconds, input +0x14) from the clock object `[env+0xd48]` (word +0x28, or +0x58)
+   ([palette-chain.md](palette-chain.md)) and the WorldParam's sun fields. It then calls
+   `scene_env_wm_update`(W = `[wm+0x578]`+0x10, input, Q).
+3. **The blend state.** `scene_env_wm_update` 0x803ce120 builds a palette request (sp+0x178) from Q and the input.
+   It hands the request to `wm_palette_select_update` 0x803d2930(P = W+0x60, request) at 0x803ce6a0, which:
+   - loads the requested palette by name (`f_81209810`; name at request +0x18, its hash at +0x10) into P+0x18, with
+     P+0x10 the base;
+   - keeps a second requested palette (request +0x130 / +0x138) at P+0x170..;
+   - steps the weight P+0x28c towards 1 by request +0x710 × a rate from the table 0x83f382ec (index request +0x248,
+     or the constant 0x83e60fb4 when bit 0 of request +0x71c is set);
+   - resets the weight to 0 or 1 when the name is unchanged or the transition is off (request +0x714 < 0).
+
+   I: which request field is the weather and which the time table's palette. The strings name a Bluesky / Cloudy
+   time table per world (`ResEnvPaletteTimeTable`) and weather influence params (`ResWeatherInfluenceParam`).
+   `scene_env_wm_update` also writes the clock W+0x864 (from input +0x14), the sun vector W+0xb2c..+0xb34
+   ([palette-chain.md](palette-chain.md)), EV and 2^−EV (W+0x6b4, +0x6c0), the cloud scroll (`env_cloud_scroll_update`,
+   W+0x2f0) and the wind (W+0x12bc.., 8 words, read by `vegetation_ctx_update`).
+4. **The blended value.** No pass stores a blended palette. Every reader calls `scene_env_value_get` 0x803da5b0(P,
+   index, 0) or `scene_env_color_get` 0x803e2380 under the mutex P+0x28. It reads palette A = `[P+0x20]` (else
+   `[P+0x10]`) and palette B = `[P+0x18]`, each through the palette's virtual +0x38, and mixes them by w = P+0x28c.
+   The mix depends on the index (`f_803e7020`): mode 0 is A + w·(B − A), mode 2 steps at w > 0.5, and mode 4 mixes in
+   log space. Indices 0x56, 0x57, 0x65 and 0x66 read B only; 0x5b reads the base only.
+5. **The hand-over to the engine.** `wm_env_scene_apply` → `scene_env_wm_apply` 0x803da7d0(W, Q), under the mutex W+8,
+   writes the engine scene E = `[[g_84c9e740]]+0x1e8`. It writes:
+   - the exposure words (`exposure_env_set`);
+   - the white balance (`[E+0xc68]`+0xc0/+0xc4);
+   - `[E+0xca8]`+0x208 / +0x248 from palette values 0x7c / 0x7d;
+   - the main light direction `[E+0xc98]`+0x6c0 = −normalize(W+0xb2c..);
+   - the hour E+0xeb4;
+   - the global fog param set and the volume fog bytes.
+
+   `sky_static_param_from_wm` 0x83470d00(W) fills the sky's static parameters from palette values. These four
+   functions are the readers of the blend: `scene_env_wm_apply`, `scene_env_wm_update`, `env_volume_fog_set_fill`
+   and `sky_static_param_from_wm`.
+
+**What is whose.** By [responsibility.md](responsibility.md):
+
+- **The Game's:** the palette values (the getters above), the clock (W+0x864) and the sun vector (W+0xb2c).
+- **Ours:** EV' (W+0x6b0, the adapted exposure) and everything `scene_env_wm_apply` derives into E (the
+  block words). Note that EV' is computed in `scene_env_wm_update` (`scene_env_value_adjusted` index 0xd), on the
+  game side of the line.
+
+**Recommended hook (C for the site).** The entry of `scene_env_wm_apply` 0x803da7d0, x0 = W, in the WorldMgr job. At
+that point the frame's blend state is final. hr calls the game's getters itself:
+
+- `scene_env_value_get`(W+0x60, i, 0) and `scene_env_color_get`(W+0x60, i) for the palette indices hr uses
+  (ExposureValue 0, BgDifIntensity, FogColor 0x4c, SkySunColor 0x3b, the white balance 0x2e / 0x2f, the sky
+  parameters 0x3c..0x3e and 0x6b..0x71);
+- it copies W+0x864 (clock), W+0xb2c..+0xb34 (sun vector), W+0x8a4 (the sky's minimum elevation) and W+0x2f0
+  (cloud scroll) and W+0x12bc (wind).
+
+hr then derives its words itself, which replaces `STOPGAP(mirror-draw-env)`'s fixed sun and `STOPGAP(weather)`. The
+getters take the mutex P+0x28 themselves. hr must call them on that thread, or copy the values out there.
+
+Run request: hook 0x803da7d0; per frame log t (W+0x864), w (P+0x28c), the names of `[P+0x10]`, `[P+0x18]` and
+`[P+0x20]` (the palette's name field, U), and values 0, 0x3b and 0x4c through the getters. Do it in Hyrule Field
+across a dawn, and across a weather change (rain). The result names the weather field and confirms that the
+getters match the block words the zoo derives.
+
+### Lights from game logic
+
+What is traced so far (the rows in "Lights, projectors, decals and screen filters" above, C unless marked):
+
+- **On / off.** `light_component_set_on` 0x82dfa2c0(component, on, index or −1) sets bit 0 of b`[O+0x2f0]` and bit 1
+  of w`[O+0x48]` (dirty) for each light object O of the component's list (component+0x40, node +0x10 = O). It has
+  two callers: the AI action ExecuteChemicalSetLightSourceOn (`f_82685250`) and `f_82750f10` (via `f_82750ec0`).
+- **Per frame, the player.** `light_component_player_update` 0x82dfa480 (from `actor_player_calc` at +0x1184) sets
+  bit 4 of w`[O+0x268]` on every light of the player's list when the player state asks for it, and marks them
+  dirty. I: a visibility or shadow flag, from the state bits it tests (`[[actor+0x270]+0x460]`, +0x2b0).
+- **Creation (U).** The rig classes are registered by name (`f_80fba530`; LocationalLightRig at `f_80fba4f0`). An
+  actor names its rig in `game__gfx__LocationalLightRigSetting` (LocationalLightRigName +0x30, IsDrive +0x28, Color
+  +0x40; field visitor `f_80c6d210`). Its ActorInfo has HasLightRigBone (byte +0x69 of the row,
+  `actor_info_row_parse` 0x805cae4c). The call that creates the rig's objects into component+0x40 is not found.
+- **Bone follow (U).** The update that writes a light's position from the bone is not found. The world position of
+  O and its reader are U.
+
+**Recommended hooks.**
+
+- On / off: the store at 0x82dfa31c (x8 = O, w9 = the new byte). hr takes (O, on). This is C for the site.
+- Creation and position: the light object's own update. Find it from the LocationalLightRig class's constructor
+  (registered at `f_80fba4f0`) and its vtable. Until then, hr loads the rigs as data (Ours by responsibility.md
+  row 11) and treats every actor rig as on unless the store above says otherwise.
+
+Run request: break on 0x82dfa31c and log the caller, O and its vtable. Break on writes to O+0x2f0 bit 0 from any
+other site. Watch O's first 0x360 bytes across two frames of a moving torch-carrying actor: the words that change
+with the bone are the position, and the writer's PC is the bone-follow hook.
+
 ## Unknowns and the runs that settle them
 
 | Unknown | Run or static work |

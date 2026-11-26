@@ -1927,3 +1927,6 @@
 83b17390 layer_camera_get                 # docs/graphics/injection.md "The main view's camera binding": (cam mgr, layer index): the layer's camera by the engine's rule (+0x1f0+8, +0x78, or the default 0x84ea1c80)
 8019c540 camera_component_layer_update    # docs/graphics/injection.md "The main view's camera binding": a game camera component's update: requests its slot (+0x39c) for its layer name (+0x3a0)
 8357e250 gsys_env_set_param_fields_visit  # docs/graphics/injection.md "The environment at the seam": gsys::EnvSetParam's field visitor: Name, EnvSet, AreaEnv, Bloom, ..., ShadowPrePass, Light, Sky, Cloud, ...
+803d2930 wm_palette_select_update         # docs/graphics/injection.md "Time of day, weather and the palette blend": (P = wm env+0x70, request): loads the requested palette into P+0x18, steps the blend weight P+0x28c by request +0x710 x rate[request +0x248]
+82dfa2c0 light_component_set_on           # docs/graphics/injection.md "Lights from game logic": (component, on, index or -1): b[O+0x2f0] bit 0 = on, w[O+0x48] |= 2 for the light objects O of the list component+0x40
+82dfa480 light_component_player_update    # docs/graphics/injection.md "Lights from game logic": from actor_player_calc: w[O+0x268] bit 4 on the player's light objects by player state; marks them dirty
