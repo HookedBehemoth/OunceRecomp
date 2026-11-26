@@ -37,7 +37,7 @@ hr host at present 600: up; validation: 0 errors, 0 warnings
 | `hr.host` | 0 | Loads hr's module at the first present and sets hr up. |
 | `hr.host_lib` | empty | The module's path. When empty, it is `build/zoo/hrhost/hookshot_hrhost.so` of the checkout that holds the game folder (`<checkout>/work/<game>/game`). |
 | `hr.host_validate` | 0 | Creates hr's device with the validation layer. |
-| `hr.mirror` | 0 | Feeds hr's model mirror ([injection](injection.md) "1a as implemented") and logs it at `debug.dump`'s present. Loads the module at the first model, without `hr.host`. 2 also logs every lifetime event. |
+| `hr.mirror` | 0 | Feeds hr's model mirror ([injection](injection.md) "Stage 1 as implemented"): lifetime from the creation hooks, per-frame state from the setter calls. At `debug.dump`'s frame it cross-checks the calls' state against the engine's fields at the fence and logs both. Loads the module at the first model, without `hr.host`. 2 also logs every lifetime event. |
 
 ## Build: a module of its own
 

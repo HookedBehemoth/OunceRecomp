@@ -453,10 +453,13 @@ already listed for rows 10 and 11.
 ## B1 stage 1: the model mirror
 
 Stage 1 changes nothing the game or the engine does. It builds, beside the engine, a mirror of every live model
-group and ModelUnit, and checks that mirror against the zoo's file-derived scene. It has two steps: the list (1a)
-and the calls (1b).
+group and ModelUnit, and checks that mirror against the zoo's file-derived scene. Lifetime (which models and groups
+exist and are shown) comes from hooks at creation and registration (1a). Per-frame state comes from the calls game
+logic makes on the ModelUnit, its setters (1b). The end state is hr as the implementation behind the ModelUnit
+interface, filled by the same calls; so the mirror's per-frame state is never read from the engine's fields. Those
+fields serve only as a cross-check: at a fenced point, mirror-from-calls must equal them.
 
-### 1a: the list, from lifetime hooks and field reads
+### 1a: the list, from lifetime hooks
 
 Hook these entries with `PATCH_AT ... before` or `after` rows (no behaviour change):
 
@@ -471,7 +474,8 @@ Hook these entries with `PATCH_AT ... before` or `after` rows (no behaviour chan
 | A ModelUnit dies | `f_80517880`, before: x0 ModelUnit (the destructor all three vtables share) | drop it |
 | A ModelUnit is initialised | `model_unit_init` 0x8051c740, before: x0 ModelUnit | the ModelUnit |
 
-Per ModelUnit, read at the snapshot point (all CPU memory, C for the offsets):
+The engine's fields of a ModelUnit, which the cross-check reads at the fence (all CPU memory, C for the offsets). They
+are not a source of the mirror's state:
 
 | Value | Where |
 |---|---|
@@ -485,49 +489,77 @@ Per ModelUnit, read at the snapshot point (all CPU memory, C for the offsets):
 | Instances | X = `[mu+0x48]` ([shadows](shadows.md) "Instanced models") |
 | The material animation binding | `[mu+0x168]` (non-null: an animation object is bound) |
 
-**The snapshot point.** Take it on the main thread at the start of calc stage C, before the graphics node's calc
-phase (the entry of `job_graph_run_and_join` for that stage): stage A (actors, animation) has joined, and the
-engine has not yet rebuilt its instance matrices. The hooks themselves arrive on other threads:
+**Threads and the fence.** The census run (`mirror_calls_4`, Hyrule Field, calls counted from boot to p1500 by
+slot, thread and the stage module_calc was in; C-run):
 
-| Call | Thread | Mark |
+| Call | Thread | Stage |
 |---|---|---|
-| Group and ModelUnit creation, `cull_group_node_add` | the loader and actor-creation threads (OptimizeChangeBanc, PreActorModelCompose, BaseProcCreateActor) and the main thread | C-run for the list builders (`work/assets/native/engine-materials.md`); I for these entries |
-| Scene enter and leave | the same, and the placement thread (`actor_preactor_render_update`) | I |
-| Pose and matrix setters | BaseProc executors in stage A; the player's calc | I |
+| Group and ModelUnit creation, registration | the loader and actor-creation threads (BaseProcCreateAndDeleteThread, PlacementMgr, BootupBackgroundWorkThread) and the main thread | any, including after stage C |
+| The world matrix, +0x298 | BaseProcExecutor0-5 | A (about 2,500 calls each), and C (390 to 660 each) |
+| The bone local setters +0x50, +0x58, +0x60, the bone world +0x70 | BaseProcExecutor0-5 | A and C |
+| The material float setters +0x128, +0x198 | BaseProcExecutor0-5 in A; +0x198 also the main thread and ModuleSystemWorker1-5 in A and C | A, C |
+| Any setter on a model being created | BaseProcCreateAndDeleteThread | every stage, most after C |
 
-So the mirror's lists need a lock of their own, and the field reads must happen only at the snapshot point.
+So the setters run concurrently on the six executors in stage A, and again in a second BaseProc step inside stage C
+(the setter calls on BaseProcExecutor0-5 counted under C). Final poses exist only after that step, so the frame
+fence for hr is after stage C, not at its start. In a running frame `module_calc` runs three job graphs on the main
+thread: 0x80706d3c (built from `[M+0x4c8]`), 0x80707314 (`[M+0x4d0]`) and the tail call 0x807074b4 (`[M+0x4d8]`);
+the runs at 0x80706cd0, 0x80706ff0 and 0x80707008 happen at boot only. The mirror's fence is the entry of
+`frame_wait_present_acquire` 0x81207a50, the main thread's next step: no setter call arrived while the cross-check
+ran there. Creation threads still call setters on new models at any time, so each model's call state has its own
+lock (the mirror shards them).
 
-### 1a as implemented
+Game logic also reads back from the object in the same stage (the bone world matrix, vfunc +0x78, inlined in 18
+functions), so in stage 1 the engine's ModelUnit keeps serving those reads, and an implementation of the interface
+must answer them synchronously.
 
-`games/oot/patches/model_mirror.c` hooks the rows above (except `model_group_create`) and feeds `hr::Mirror`
-(`hr/mirror.h`) through `hookshot_hrhost.so`. Turn it on with `--set hr.mirror=1`; `hr.mirror=2` also logs every
-lifetime event with its caller chain and thread. The snapshot reads, per shown group, the group's world 3×4 and
-scales, and per node the ModelUnit, its attachment, flags, scene id, shape and bone visibility words, name, and its
-live instances (`h[I+0x86]` bit 6). A root node with flag bit 4 in a group without a placement delegate (`[g+0x48]`)
-gets the group's world times its scale, as `f_802d0a70` hands it through vfunc +0x298.
+### Stage 1 as implemented
 
-Facts the Hyrule Field runs settled (`mirror_hf_2`, `mirror_hf_3`; C):
+`games/oot/patches/model_mirror.c` feeds `hr::Mirror` (`hr/mirror.h`) through `hookshot_hrhost.so`. Turn it on with
+`--set hr.mirror=1`; `hr.mirror=2` also logs every lifetime event with its caller chain and thread.
+
+- **Lifetime:** the rows of the 1a table (except `model_group_create`).
+- **Calls:** at registration, each ModelUnit of the three gsys vtables gets a copy of its vtable whose setter slots
+  hold thunks (1b). A thunk hands the slot and its arguments to the mirror, then runs the slot's own function on the
+  same context.
+- **The fence and the cross-check:** at `debug.dump`'s frame, at the fence, the patch reads each shown group's
+  fields: the nodes, their bone local records, the visibility words and the live instances. The mirror then compares
+  them with the calls' state. It also logs the call census by slot, thread and stage.
+
+Facts the Hyrule Field runs settled (`mirror_hf_2`, `mirror_hf_3`, `mirror_calls_4`, `mirror_calls_5`; C-run):
 
 - `cull_group_node_add` is not the only way into a group. `f_8051b820` makes a ModelUnit and appends its node
   inline. Without that hook the player and every actor model are missing.
 - The pre-actor manager (`actor_preactor_render_update`) keeps two groups and refills one of them each time it runs:
   it clears the nodes (`h[g+0x248]`, `w[g+0x20]`, `w[g+0x30]` set to 0), adds each live pre-actor through
   `cull_group_node_add`, and enters the scene again. So the two groups hold the same ModelUnits; the mirror lists a
-  model once. 1734 and 1589 adds by p1500 come from that refill.
+  model once.
 - `model_component_models_build` did not run in Hyrule Field.
 - At p1500: 365 shown groups, 687 distinct ModelUnits (348 names, 76 unnamed), 949 live instances. Every one of the
-  234 models `debug.modelwalk` lists is in the mirror. The other 453 are the actors' models (vtable 0x84c28cc8; the
-  player, items, NPCs, birds, chests) and 48 of vtable 0x84bab5c0; `modelwalk` does not see them.
-- The shape and bone visibility words read all ones for every model at p1500. `f_835b61f0` and `f_835b5810` write
-  bits in `[a0+0xe8]` and `[a0+0xe0]`, but their `a0` may be an object other than the ModelUnit: unsettled.
+  234 models `debug.modelwalk` lists is in the mirror. The other 453 are the actors' models (the player, items, NPCs,
+  birds, chests); `modelwalk` does not see them.
+- 725 ModelUnits were wrapped; 112 of other classes were not (the foliage class 0x84b44a90 and the other
+  implementers outside the three gsys vtables).
+- **The world matrix comes from the calls.** 256 pre-actor models are placed one by one through +0x298, while their
+  group's own matrix is the identity. A rule read from the group's fields (the group matrix times its scale) gives
+  them the origin; the calls give their placement. 120 models match that rule exactly, and 351 placed models have no
+  +0x298 call since they were wrapped.
+- **The zoo comparison** (`work/handover/tools/integration/mirror_vs_zoo.py` against `build/zoo/hrhost/zoo_placed
+  hyrulefield_child`): of 1467 file-derived placements, 1138 match a mirrored model by name and translation within
+  1 cm. Of the other 329, 255 have no mirrored model of either name: they are not created or not shown (fish,
+  single birds, peahat larvae, grass, rupees, tektites, horses). 74 have a mirrored model of that name at another
+  translation: they move (bird swarms, scrubs, Kaepora, bean leaves, chests, sign boards). 59 mirrored placements are
+  left over: bird swarm members, the player, Navi, and a few objects such as torches, flags and the drawbridge.
+- **Poses do not come through the bone setters.** Of 7,536 bone local records of the shown models, 931 equal the
+  state the +0x50, +0x58 and +0x60 calls left, none differ, and 6,605 were never set by a call. The player's model
+  saw 1,842 +0x50 calls in 1,500 frames. The animation evaluation writes the local records itself; which code does
+  that is the next question, since it decides where the pose crosses the seam.
+- **Visibility.** No bone visibility call (+0x90) came, and one shape visibility call (+0x1c8). So the all-ones words
+  at p1500 are the resource defaults, not a misread.
 
-`STOPGAP(mirror-snapshot-point)`: the snapshot is taken at the present, on the presentation thread, at
-`debug.dump`'s present only, not at the start of calc stage C. Game logic may be writing the fields while they are
-read.
-
-Stage 1 does not cover: poses (the bone local records at `[[mu+0xf8]+0x18]`, not read yet), the world matrices of
-attached nodes (they take the parent's bone matrix), groups with a placement delegate, the foliage and terrain
-modules (B2), effects, and the unnamed models.
+Stage 1 does not cover: poses (above), the world matrices of attached nodes (they take the parent's bone matrix),
+groups with a placement delegate, instance records (written by the pre-actor manager and the model component, not
+through a ModelUnit setter), the foliage and terrain modules (B2), effects, and the unnamed models.
 
 ### 1a for the foliage and terrain modules
 
@@ -547,21 +579,49 @@ points, all `before` or `after` rows:
 
 ### 1b: the calls, through the vtables
 
-To record what game logic hands over (not what the engine made of it), wrap the ModelUnit vtables: replace the
-slot pointers of the setters in all four vtables with thunks that record and then jump to the original.
+To record what game logic hands over (not what the engine made of it), the setters' calls are intercepted at the
+ModelUnit interface.
 
-- **Why the vtable and not the function entry:** 30 slots have inlined copies guarded by "slot == default". A
-  thunk in the slot makes that compare fail, so every caller takes the virtual call and reaches the thunk. A hook
-  at the function's entry would miss the inlined copies.
-- **Slots to wrap first:** +0x50, +0x58, +0x60 (bone local), +0x70, +0x80 (bone world), +0xb8 (reset), +0x90 (bone
-  visibility), +0xf8 (material visibility), +0x1c8 (shape visibility), +0x100..+0x180 (material parameters), +0x298
-  (world matrix), +0x268 and +0x270 (scene enter and leave).
-- **What a thunk records:** (mu, slot, the arguments' values). For +0x80, which hands out a pointer for writing,
-  record the bone and read the matrix at the snapshot.
-- **Needs:** the runtime must be able to rewrite words in the image's read-only data at boot (the four vtables). If
-  it cannot, 1b falls back to entry hooks plus patches at the inlined sites in game-side functions (at least 25).
-- **Cost to watch:** the inlined copies exist for speed. `f_803a1360` (+0x78, the bone read) is inlined in 17 hot
-  functions; do not wrap read slots in stage 1.
+**The inlined slots.** Thirty slots have a default-pointer table at 0x84ca3078: an entry holds the slot's default
+function, and a caller that devirtualised the slot loads the entry, compares it with the object's slot, and runs its
+inlined copy only when they are equal. The code references to each entry are therefore the inlined sites
+(`work/handover/tools/integration/inlined_slots.py --sites` lists them; C). There are 227 sites in all. "Game" below
+means the game's range (0x82200000..0x83480000) or a hot function only the game's vtables or callers name; "?"
+marks a hot function classed by its callers.
+
+| Slot | Default | What | Sites, functions | Where |
+|---|---|---|---|---|
+| +0x298 | `model_world_matrix_set` | world matrix (set) | 4 in 4 | game 1, game? 2 (`f_8018dba0`, `f_802cf7f0`), engine::? 1 (`f_802d0a70`) |
+| +0x50 | `f_835b6280` | bone local matrix and scale (set) | 28 in 14 | game 8, game? 4, engine:: 2 |
+| +0x60 | `f_835b6360` | bone local scale (set) | 1 in 1 | game? 1 |
+| +0x70 | `f_835b63a0` | bone world matrix (set) | 3 in 3 | havok? 1, engine:: 2 |
+| +0x128 | `f_80513400` | material float parameter (set) | 2 in 2 | game-gfx 2 |
+| +0x158 | `f_835b5f60` | material vec4 parameter (set) | 3 in 1 | game? 1 |
+| +0x198 | `f_80520880` | material float parameter by component (set) | 1 in 1 | game? 1 |
+| +0x78 | `f_803a1360` | bone world matrix (read) | 26 in 18 | game 9, gsys 5, havok 2, engine:: 1, unclassed 1 |
+| +0x68, +0x98, +0xa0, +0x1e8, +0x1f0, +0x30, +0x40, +0x48 and 14 more | | reads and queries | 159 | mixed |
+
+The other setters (+0x58, +0x80, +0x90, +0xb8, +0xf8, the material setters +0x108..+0x188 but +0x128 and +0x158, and
++0x1c8) have no default-table entry and no direct callers: every call is virtual.
+
+**How each is intercepted: one mechanism for all.** An object whose slot holds anything but the default fails every
+guard, so every caller takes the virtual call. The mirror therefore gives each ModelUnit, at registration, a copy of
+its vtable with thunks in the setter slots. This covers all 227 sites with no patch at any of them, and needs no write
+to the image's read-only data. Code pointers in this runtime are host function pointers, so a slot can hold a host
+thunk directly. The read slots keep their defaults in stage 1, so their inlined copies still run at full speed. The
+run confirms it: +0x298 and +0x50 calls from the guarded callers reach the thunks.
+
+The same mechanism makes the interface cut viable: hr's own ModelUnit has its own vtable, so all 30 guards fail and
+every caller calls hr. Two costs remain:
+
+- The inlined read paths become virtual calls (+0x78 in 18 functions, +0x1e8 and +0x1f0 at 30 sites each).
+- Fields that game code reads directly, without a slot, must stay where they are (the layout table above). That
+  count is still open.
+
+The slots the thunks wrap: +0x50, +0x58, +0x60, +0x70, +0x80, +0x90, +0xb8, +0xf8, +0x108..+0x198 (the material
+parameter setters), +0x1a0 (reset a material's parameters), +0x1a8 (copy them from another model), +0x1c8, +0x298.
+For +0x80, which hands out the bone's world matrix for writing, the thunk records the bone only. The calls' argument
+layouts are in `games/oot/patches/model_mirror.c` `record`.
 
 ### The first in-game check
 
@@ -570,8 +630,8 @@ Compare the mirror with the zoo's scene for the same map, with nothing of the en
 1. Load a sample's map with the verify settings ([pass-manifest](pass-manifest.md)) and dump the mirror at the
    dump's present: one line per ModelUnit that is in a scene, with its name, implementer, group, node attachment and
    the world 3×4 of bone 0 (plus the cell offset).
-2. Write the zoo's instance list for the same sample (`zoo --scene <sample>`: each placed model's name and world
-   3×4).
+2. Write the zoo's instance list for the same sample (`build/zoo/hrhost/zoo_placed <sample>`: each placed model's
+   actor, model file and world 3×4; `meson compile -C build/zoo zoo_placed`).
 3. Compare by name, then by nearest translation within 1 cm (the rule `verify.py inputs` uses for draws):
    - **names only in the game:** actors the map file does not place (the player, effects' models, pre-actor types,
      bake models), each a line to explain once;
@@ -582,7 +642,10 @@ Compare the mirror with the zoo's scene for the same map, with nothing of the en
 4. `debug.modelwalk` already logs the engine's own view of the same objects (the chains at L+0x3290 and the
    population groups). Use it as the third column: the mirror must contain every model it lists.
 
-The check passes when every difference is explained by a named rule. It needs no rendering.
+The check passes when every difference is explained by a named rule. It needs no rendering. Step 3 is
+`work/handover/tools/integration/mirror_vs_zoo.py <run>/log.txt <zoo_placed output>`; step 4 is
+`work/handover/tools/integration/mirror_vs_modelwalk.py <run>/log.txt`. The first results are in "Stage 1 as
+implemented".
 
 ## Draws recorded by game code itself
 
