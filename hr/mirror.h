@@ -226,8 +226,19 @@ public:
     void camera_view(uint64_t camera, uint64_t view_object, const float rows[12], const float eye[3], const float at[3], const float up[3]);
     void camera_projection(uint64_t camera, uint64_t projection_object, float near_, float far_, float fovy, float aspect,
                            const float offset[2]);
-    /// The camera whose view object the engine's main view took last (check_camera); false: none yet
+    /// The main view's camera: the camera whose view object game logic bound to the main layer (layer index 0 of the
+    /// layer table, camera_bind); before any bind, the one whose view object the engine's main view took last
+    /// (check_camera). false: none yet
     bool main_camera(MirrorCamera& out) const;
+    /// camera_layer_bind 0x83b166e0 binding a camera to a layer (layer: the layer object L, index its index in
+    /// [[g_84ea1cf0]+0x28]; view_object V = L+0x78, projection_object P = L+0x80; slot the camera slot)
+    void camera_bind(uint64_t layer, uint32_t index, uint64_t view_object, uint64_t projection_object, uint32_t slot);
+
+    // ---- the environment set (env_set_apply 0x80c7b590 at its store of D+0x588): a model scene's active set (scene S,
+    // main: S is the Main scene, entry 0 of [[g_84eb50a8]+0x58]), its name (R+8), its index and data set
+    void env_set(uint64_t scene, bool main, const std::string& name, uint32_t set, uint32_t data_set);
+    /// The Main scene's active env set's name ("" none yet)
+    std::string main_env_set() const;
 
     // ---- the terrain module's handover: a tera scene loaded from its tscb (the load's name), and its views' per-frame
     // update with the LOD scale
@@ -327,6 +338,16 @@ private:
     std::map<uint64_t, MirrorTerrainScene> terrain_;
     std::map<uint64_t, std::array<float, 3>> terrain_pending_;   // (view entry -> the centre set and not yet taken)
     uint64_t main_view_object_ = 0;
+    struct Layer {
+        uint64_t layer = 0, view_object = 0, projection_object = 0;
+        uint32_t slot = 0, binds = 0;
+    };
+    std::map<uint32_t, Layer> layers_;   // (by layer index)
+    struct CameraBindCheck {
+        uint64_t same = 0, differ = 0;
+    } bind_check_;
+    std::string main_env_set_;
+    uint64_t env_set_applies_ = 0;
     struct CameraCheck {   // (cumulative: the engine takes the camera every frame)
         uint64_t same = 0, differ = 0, unknown = 0;
         std::string first;

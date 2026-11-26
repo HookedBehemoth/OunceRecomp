@@ -129,6 +129,12 @@ HR_HOST_EXPORT void hr_host_camera_projection(uint64_t camera, uint64_t projecti
 HR_HOST_EXPORT void hr_host_check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]) {
     g_mirror.check_camera(view_object, rows, projection_object, params);
 }
+HR_HOST_EXPORT void hr_host_camera_bind(uint64_t layer, uint32_t index, uint64_t view_object, uint64_t projection_object, uint32_t slot) {
+    g_mirror.camera_bind(layer, index, view_object, projection_object, slot);
+}
+HR_HOST_EXPORT void hr_host_env_set(uint64_t scene, int main, const char* name, uint32_t set, uint32_t data_set) {
+    g_mirror.env_set(scene, main != 0, name ? name : "", set, data_set);
+}
 
 HR_HOST_EXPORT void hr_host_resource_model(uint64_t res_model, const char* file_name, const char* model_name) {
     g_mirror.resource_model(res_model, file_name ? file_name : "", model_name ? model_name : "");

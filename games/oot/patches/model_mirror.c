@@ -99,6 +99,8 @@ static struct {
     void (*terrain_centre_set)(uint64_t, uint64_t, const float *);
     void (*terrain_centre_take)(uint64_t, uint64_t);
     void (*terrain_scene_unload)(uint64_t);
+    void (*camera_bind)(uint64_t, uint32_t, uint64_t, uint64_t, uint32_t);
+    void (*env_set)(uint64_t, int, const char *, uint32_t, uint32_t);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -117,7 +119,8 @@ static void bind(void *arg) {
                      (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.check_bone_world,
                      (void **)&hr.model_view_bit0, (void **)&hr.walk_add, (void **)&hr.walk_frame, (void **)&hr.check_walk,
                      (void **)&hr.check_walk_end, (void **)&hr.terrain_scene, (void **)&hr.terrain_view,
-                     (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload};
+                     (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload,
+                     (void **)&hr.camera_bind, (void **)&hr.env_set};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -128,7 +131,8 @@ static void bind(void *arg) {
                            "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_check_bone_world",
                            "hr_host_model_view_bit0", "hr_host_walk_add", "hr_host_walk_frame", "hr_host_check_walk",
                            "hr_host_check_walk_end", "hr_host_terrain_scene", "hr_host_terrain_view",
-                           "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload"};
+                           "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload",
+                           "hr_host_camera_bind", "hr_host_env_set"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -722,6 +726,36 @@ PATCH_AT(0x804e534c, word(0x94ddf449), before, none, mirror_camera_projection, x
     if (!sread(x20 + 0x98, p, sizeof p)) return;
     hr.camera_projection(x19, x20, p[0], p[1], p[2], p[6], p + 7);
 }
+/* ---- the camera binding (docs/graphics/injection.md "The main view's camera binding"): camera_layer_bind 0x83b166e0 at
+   0x83b16894, after it stored L+0x78 = V (x11) and L+0x80 = P (x10): x9 = L, x8 = the binding B (its layer index w[B+8],
+   0 when out of the table's range w[[g_84ea1cf0]+0x20], 0x83b1685c..0x83b16870), w1 = the slot */
+PATCH_AT(0x83b16894, word(0xb9000d01), before, none, mirror_camera_bind, x8, x9, x10, x11, w1) {
+    if (!level() || !hr.camera_bind) return;
+    uint32_t index = 0, count = 0;
+    sread(x8 + 8, &index, 4);
+    sread(rq(hos_img_addr(0x84ea1cf0)) + 0x20, &count, 4);
+    if (index >= count) index = 0;
+    hr.camera_bind(x9, index, x11, x10, w1);
+    if (level() > 1)
+        hos_log("model mirror: camera bind: layer %u (%#llx) view %#llx projection %#llx slot %u at present %lld", index, (unsigned long long)x9,
+                (unsigned long long)x11, (unsigned long long)x10, w1, (long long)hos_present_count);
+}
+
+/* ---- the env set (docs/graphics/injection.md "The env set"): env_set_apply 0x80c7b590 after its store of D+0x588 (at
+   0x80c7b628; 0x80c7b624 is a branch target): x21 = E, w20 = the set, w19 = the data set d, x26 = the set row R (its
+   name the string [R+8]). The scene S = E - 0x1c8; the Main scene is entry 0 of [[g_84eb50a8]+0x58] */
+PATCH_AT(0x80c7b628, word(0x37000b77), before, none, mirror_env_set, x21, w20, w19, x26) {
+    if (!level() || !hr.env_set) return;
+    const uint64_t S = x21 - 0x1c8, main_s = rq(rq(rq(hos_img_addr(0x84eb50a8)) + 0x58));
+    char name[64] = {0};
+    const uint64_t p = rq(x26 + 8);
+    for (size_t k = 0; p && k + 1 < sizeof name; k++)
+        if (!sread(p + k, &name[k], 1) || !name[k]) break;
+    hr.env_set(S, S == main_s, name, w20, w19);
+    hos_log("model mirror: env set: scene %#llx%s set %u \"%s\" data set %u at present %lld", (unsigned long long)S, S == main_s ? " (Main)" : "",
+            w20, name, w19, (long long)hos_present_count);
+}
+
 /* (the cross-check: the engine's main view takes them in f_8035a240 (job_calc_runner): view 0 from the layer L =
    [pipeline+0x5f0], x2 = [L+0x78]+8 the view matrix, x3 = [L+0x80] the projection) */
 PATCH_AT(0x8035a2d4, word(0x9400004f), before, none, mirror_camera_taken, x2, x3) {

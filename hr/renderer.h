@@ -27,7 +27,7 @@ struct TargetDesc {
     VkFormat color = VK_FORMAT_B10G11R11_UFLOAT_PACK32, depth = VK_FORMAT_D32_SFLOAT, tonemapped = VK_FORMAT_R16G16B16A16_SFLOAT;
     VkFormat present = VK_FORMAT_R8G8B8A8_SRGB;
     // (the shadow mask's format and swizzle, ShadowPrePassParam::full: 1 RGBA8 (G, A, B, R), 0 RG8 (G, 1, 1, R); -1 not
-    // handed over (the game's host): STOPGAP(shadow-prepass-host), taken as 1, what every env set's file gives)
+    // handed over (the in-game host makes its targets before the stage's set: STOPGAP(env-set-switch)), taken as 1)
     int shadow_prepass_full = -1;
     // (the env set's ShadowPrePassParam IsUseStaticDepthShadow: 1 cascade 0 draws with the code's bias (units 6, factor 7),
     // 0 with the parameter pair; -1 not handed over (the game's host): STOPGAP(cascade-bias), taken as 1)

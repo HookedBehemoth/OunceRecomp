@@ -130,9 +130,31 @@ void Mirror::camera_projection(uint64_t camera, uint64_t projection_object, floa
 
 bool Mirror::main_camera(MirrorCamera& out) const {
     std::lock_guard<std::mutex> l(lock_);
+    // (the V game logic bound to the main layer (index 0; I: the engine's [pipeline+0x5f0] is that entry, which
+    // check_camera's bind check confirms per frame); before any bind, the engine's take)
+    const auto m = layers_.find(0);
+    const uint64_t v = m != layers_.end() ? m->second.view_object : main_view_object_;
     for (const auto& [id, c] : cameras_)
-        if (main_view_object_ && c.view_object == main_view_object_) return out = c, true;
+        if (v && c.view_object == v) return out = c, true;
     return false;
+}
+
+void Mirror::camera_bind(uint64_t layer, uint32_t index, uint64_t view_object, uint64_t projection_object, uint32_t slot) {
+    std::lock_guard<std::mutex> l(lock_);
+    Layer& L = layers_[index];
+    L.layer = layer, L.view_object = view_object, L.projection_object = projection_object, L.slot = slot, L.binds++;
+}
+
+void Mirror::env_set(uint64_t scene, bool main, const std::string& name, uint32_t set, uint32_t data_set) {
+    (void)scene, (void)set, (void)data_set;
+    std::lock_guard<std::mutex> l(lock_);
+    env_set_applies_++;
+    if (main) main_env_set_ = name;
+}
+
+std::string Mirror::main_env_set() const {
+    std::lock_guard<std::mutex> l(lock_);
+    return main_env_set_;
 }
 
 void Mirror::terrain_scene(uint64_t scene, const std::string& path) {
@@ -184,6 +206,8 @@ std::vector<MirrorTerrainScene> Mirror::terrain_scenes() const {
 void Mirror::check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]) {
     std::lock_guard<std::mutex> l(lock_);
     main_view_object_ = view_object;
+    if (const auto m = layers_.find(0); m != layers_.end())   // (the bind check: the engine took the V bound to layer 0)
+        (m->second.view_object == view_object && m->second.projection_object == projection_object ? bind_check_.same : bind_check_.differ)++;
     const MirrorCamera* c = nullptr;
     for (const auto& [id, k] : cameras_)
         if (k.view_object == view_object) c = &k;
@@ -744,6 +768,15 @@ void Mirror::dump(void (*line)(const char*)) const {
     std::snprintf(s, sizeof s, "mirror: camera cross-check (each time the engine's main view took its camera): %llu same, %llu differ, %llu unknown%s%s",
                   (unsigned long long)camera_check_.same, (unsigned long long)camera_check_.differ, (unsigned long long)camera_check_.unknown,
                   camera_check_.first.empty() ? "" : "; first: ", camera_check_.first.c_str());
+    line(s);
+    for (const auto& [index, L] : layers_) {
+        std::snprintf(s, sizeof s, "mirror: layer %u (%#llx): camera slot %u bound, view object %#llx, projection object %#llx (%u binds)", index,
+                      (unsigned long long)L.layer, L.slot, (unsigned long long)L.view_object, (unsigned long long)L.projection_object, L.binds);
+        line(s);
+    }
+    std::snprintf(s, sizeof s, "mirror: layer bind cross-check (the engine's main view took layer 0's bound camera): %llu same, %llu differ; env set: Main %s (%llu applies)",
+                  (unsigned long long)bind_check_.same, (unsigned long long)bind_check_.differ, main_env_set_.empty() ? "(none)" : main_env_set_.c_str(),
+                  (unsigned long long)env_set_applies_);
     line(s);
     for (const std::string& d : check_.first) {
         std::snprintf(s, sizeof s, "mirror:   differs: %s", d.c_str());

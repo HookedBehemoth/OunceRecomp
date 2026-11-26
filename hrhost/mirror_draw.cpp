@@ -23,6 +23,7 @@
 #include "hr/renderer.h"
 #include "hr/scene_inputs.h"
 #include "hr/select.h"
+#include "hr/sky.h"
 #include "hr/skeleton.h"
 #include "hr/terrain.h"
 #include "hr/bfres.h"
@@ -44,6 +45,7 @@ struct Job {
     bool have_camera = false;
     hr::MirrorCamera camera;
     std::vector<hr::MirrorTerrainScene> terrain;   // (the tera scenes the game loaded, at the fence)
+    std::string env_set;                           // (the Main scene's active env set, at the fence)
 };
 
 struct State {
@@ -416,6 +418,21 @@ void draw(const Job& job) {
     }
     hr::BlankScene scene;
     const hr::TargetDesc& t = g->renderer.target();
+    // (the Main scene's env set now: its ShadowPrePassParam against the one the targets were made with)
+    if (!job.env_set.empty()) {
+        hr::ShadowPrePassParam spp;
+        std::string why;
+        if (!hr::load_shadow_prepass_param(*g->assets->romfs, job.env_set, spp, why))
+            logf("hr mirror draw at present %lld: env set %s: no ShadowPrePassParam: %s", (long long)present, job.env_set.c_str(), why.c_str());
+        else {
+            const int full = spp.full() ? 1 : 0, sds = spp.use_static_depth_shadow ? 1 : 0;
+            const int t_full = t.shadow_prepass_full != 0, t_sds = t.use_static_depth_shadow != 0;   // (-1: taken as 1)
+            logf("hr mirror draw at present %lld: env set %s: shadow pre-pass full %d, static depth shadow %d%s", (long long)present,
+                 job.env_set.c_str(), full, sds,
+                 full == t_full && sds == t_sds ? " (as the targets)"
+                                                                                    : " (the targets differ: STOPGAP(env-set-switch))");
+        }
+    }
     std::memcpy(scene.camera.eye, cam.eye, sizeof cam.eye);
     std::memcpy(scene.camera.target, cam.at, sizeof cam.at);
     std::memcpy(scene.camera.up, cam.up, sizeof cam.up);
@@ -508,6 +525,9 @@ bool mirror_draw_start(hr::Device& dev, hr::Assets& assets, hr::Mirror& mirror, 
     s->dev = &dev, s->assets = &assets, s->mirror = &mirror, s->log = log;
     hr::TargetDesc t;
     t.width = 1920, t.height = 1080;   // (the game's scene targets at its 1080p mode: the nld target of the HF captures)
+    // (the shadow mask's format and the cascade 0 bias: made once, before game logic applies the stage's env set (the
+    // boot's Master_Field has no ShadowPrePassParam: RG8; the stages' sets have one: RGBA8), so left at -1, taken as 1;
+    // the draw checks the Main scene's set against them (STOPGAP(env-set-switch)))
     if (!s->renderer.create(dev, t, error)) return delete s, false;
     // (the passes' own programs: the post chain's and those its passes load with it, as the zoo loads them)
     if (!s->renderer.load_post(assets, error)) return false;
@@ -532,6 +552,7 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     j.bone_worlds = g->mirror->checked_bone_worlds();
     j.bone_records = g->mirror->checked_bone_records();
     j.terrain = g->mirror->terrain_scenes();
+    j.env_set = g->mirror->main_env_set();
     for (const auto& [id, w] : j.bone_worlds) {
         hr::MirrorCallState c;
         if (g->mirror->call_state(id, c)) j.calls[id] = std::move(c);

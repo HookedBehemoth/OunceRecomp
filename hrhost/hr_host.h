@@ -56,6 +56,12 @@ void hr_host_camera_projection(uint64_t camera, uint64_t projection_object, floa
 /* Cross-check: the engine's main view took view_object's matrix and projection_object's parameters (near, far, fovy,
    aspect, offset x, y) */
 void hr_host_check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]);
+/* Game logic binding a camera to a layer (camera_layer_bind 0x83b166e0): the layer object, its index in the layer
+   table, the view and projection objects it now holds (L+0x78, L+0x80) and the camera slot */
+void hr_host_camera_bind(uint64_t layer, uint32_t index, uint64_t view_object, uint64_t projection_object, uint32_t slot);
+/* A model scene's env set applied (env_set_apply 0x80c7b590): the scene, whether it is the Main scene, the set's name,
+   its index and the data set */
+void hr_host_env_set(uint64_t scene, int main, const char* name, uint32_t set, uint32_t data_set);
 /* A model's resource: a bfres model of a loaded file (res_model: its handle; the file's and the model's names), the bfres
    model a model is made from, and the unit's actor-info words as the game set them (flags, DisplayRadius, half diagonal) */
 void hr_host_resource_model(uint64_t res_model, const char *file_name, const char *model_name);
