@@ -433,19 +433,36 @@ values are not traced.
 `cull_cpu_shapes` 0x8009bb80 tests each shape against each cascade at 0x800a0464..0x800a06a0. Here V is the culling
 view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n = F+0x250 is its cascade count.
 
-1. **The bounds.** The shape's sphere: centre and radius from `[[model+0x100] + shape·0x70 + 0x38]`, +0..+8 and
-   +0x10 (0x800a0520..0x800a0548; shape = item+0x18, model = item+8). It is one sphere per shape, not the instance
-   sphere item+0x60 and not an AABB. That it is in world space is I.
-2. **Skipped cascades.** Cascade k is skipped when its bit is already in the item's mask, or when the float
+1. **The item.** The items are the model's shapes: item = `[model+0x158]` + 8·h`[model+0x30 + 2k]` for k <
+   h`[model+0x24]` (0x800a033c; the model's vfunc +0x1f0 when it is not the default `g_84ca3100`). Item+8 is the
+   model, item+0x18 h the shape's entry index into model+0x100 (stride 0x70), item+0x1a h the material index.
+2. **The bounds.** When `[model+0x60]` == model+0x68, the sphere is rec = `[[model+0x100] + h[item+0x18]·0x70 +
+   0x38]`: centre at rec+0..+8, radius at rec+0x10 (0x800a04f4..0x800a0548). It is read through the item's vfunc
+   +0x40, which is the default `shape_item_sphere_get` 0x83607630 in all three shape-item vtables (0x84c29760, 0x84c2a130, 0x84c324d0).
+   Otherwise the sphere is `[model+0x60]` (x, y, z, r). This loop reads no field of the instance set `[model+0x48]`
+   (below), so it is one sphere per shape, not an AABB.
+
+   rec is in world space. `shape_sphere_world_update` 0x800a8400 (entry, `[model+0xf8]`) writes it at 0x8009c264, when model+0x12 bit 9 is set
+   and `[model+0x60]` == model+0x68:
+   - S = `[entry+0]` is the shape; its local sphere is S+0x40 (centre +0..+8, radius +0xc).
+   - The centre is M·c, with M = `[[model+0xf8]+0x20]` + h`[S+0x54]`·0x40, the model's matrix buffer: 0x40-byte
+     column matrices, translation at +0x30.
+   - The radius is scaled by M's column lengths (the squares at 0x800a86ec; that it takes the largest is I).
+   - When model+0x2fc bit 8 is set, the cell offset model+0x2d0..+0x2d8 is added back to the centre (0x8009c274).
+
+   The model's own sphere (model+0x68, through model+0x118) is the union of these records (0x8009c200..0x8009c320).
+   A radius ≤ 0 sets no cascade bit (0x800a05d0).
+3. **Skipped cascades.** Cascade k is skipped when its bit is already in the item's mask, or when the float
    `[V+0xd88 + 8k]` ≥ 1.0 (0x800a0570..0x800a05b0). The meaning of that float is U.
-3. **The test.** For each cascade k left, the planes are in the cascade record R = `[F+0x390]` + k'·0x628 (k' = k
+4. **The test.** It runs when the shadow's class function `[F+0x1d0]` (adjusted by F+0x1d8) is the default
+   `g_84cb5928`; otherwise that function decides (0x800a05c8, 0x800a3618). For each cascade k left, the planes are in the cascade record R = `[F+0x390]` + k'·0x628 (k' = k
    when k < F+0x388, else 0): count R+0x490, planes (nx, ny, nz, d) at R+0x494, 16 bytes each, at most 24. The shape
    is outside the cascade when n·c − d > r for any plane (0x800a063c..0x800a0670). Otherwise cascade k's bit is set.
    The result is ANDed with 0xdf (bit 5 cleared) and ORed into the item's cascade bits (0x800a0694).
 
    So a model is kept while its sphere reaches across every plane. A large shape whose centre is outside a cascade is
    kept by its radius (CastleGate_A_03, FlagEmblem_A_01).
-4. **The planes.** `sun_shadow_cascade_setup` 0x80733120 clears R+0x490 and calls `cascade_planes_build` 0x80731c40.
+5. **The planes.** `sun_shadow_cascade_setup` 0x80733120 clears R+0x490 and calls `cascade_planes_build` 0x80731c40.
    That function takes the 8 corners of an NDC box (x, y = ±1; z = z0 and z1), unprojects them through the inverse
    projection and the inverse view, and makes one plane per face from three corners (the face table at 0x83f498ac).
    It turns each plane so that the box centre (the mean of corners 0 and 7) is inside (n·centre ≤ d). It merges
@@ -465,8 +482,55 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
    is [split k − ov k, split k+1 + ov k], using F+0x330 (splits) and F+0x378 (overlaps). The last cascade has no
    far overlap. Cascade k writes record k (record 0 when k ≥ F+0x388).
 
+### Recipe: instanced models, the instance set `[model+0x48]` (C unless marked)
+
+One model can draw at several placements. X = `[model+0x48]` is its instance set:
+
+- X+8 is the model. The instances are I = `[X+0x10]` + 8i, for i < h`[X+0x22]`.
+- Each instance I has its source 3×4 at I+0x30 (translation at +0x3c, +0x4c, +0x5c), its scale at I+0x60..+0x68,
+  flags h at I+0x86 (bit 6 live, bit 1 rebuild, bit 4 the LOD-cycle path, bit 10 the sphere buffer select), and a
+  pointer to its world sphere (x, y, z, r) at I+0x28.
+
+**The fill: `model_component_models_build` 0x82e78ec0, the model component** (vtable 0x84b6cd00). The component holds the actor at +0x18. It
+walks the placement records of the actor's resource: rec = `[[actor+0x270]+0x120]+0x38` + i·0x30, for i <
+`[[actor+0x270]+0x120]+0x30`. Each record has an id at +0, a scale at +4..+0xc, an Euler rotation at +0x10..+0x18
+(radians, through sincosf) and a translation at +0x1c..+0x24. For each record (0x82e79b44..0x82e79b9c):
+- the instance's 3×4 at +0x30 = the actor's rotation (actor+0x328..+0x348) × R(rec);
+- its translation = actor+0x31c..+0x324 + the actor's rotation × rec.T;
+- its scale = rec.S × actor+0x34c..+0x354;
+- it sets I+0x86 bit 1.
+
+The component registers its models with `cull_group_node_add` 0x80ddc350 (`[component+0x38]`, model, 1, …). That appends the node
+{+0 model, +0x1c index, +0x1e 0x30 / 0x32} to the cull group `[component+0x38]` (node array +0x18 at stride 0x38;
+heads +0x28, count +0x20).
+
+**The per-frame update** in `cull_cpu_shapes` (0x8009c78c..0x8009ca2c), for each live instance:
+1. When I+0x86 bit 1, X+0x70 bit 0 or model+0x12 & 0x180 holds, `model_world_matrix_set_full` 0x80828170 rebuilds I.
+   It is called at 0x8009cb24 with s0 = `[model+0x60]`+0xc, x0 = I, x1 = `[model+0x60]`, x2 = X+0x40 and w3 = model+0x2fc
+   bit 7. It writes:
+   - the world 3×4 = I's rows × its scale;
+   - the world sphere centre = that 3×4 · the model sphere's centre, stored at `[I+0x90]` (+0x80 when bit 10 is set);
+   - with bit 7, the world offset (see `blocks-camera.md`).
+
+   Otherwise the bit-4 path runs.
+2. I's sphere `[I+0x28]` is folded into an AABB at X+0x74..+0x88. Then X+0x8c..+0x98 = (the AABB centre, half its
+   diagonal), and h`[X+0x24]` = the number of instances seen.
+
+**The render-view test.** For an instanced model, the render-view tests (the 0x830-byte views) use X's bounds instead
+of the model's:
+- the sphere test reads X+0x8c, not `[model+0x60]` (0x8009db04, 0x800a3d60, 0x800a6028);
+- when h`[X+0x24]` != 0, X's AABB is tested against the view's box and planes (0x8009dcd0..0x8009de04).
+
+The per-cascade shape test above does not read X: it tests rec (or `[model+0x60]`) for each shape. Whether rec of
+an instanced model is in world space (that is, what `[[model+0xf8]+0x20]` holds for such a model) is U. To settle it,
+log rec next to the instances' spheres.
+
 ## Open questions
 
+- **The terrain.** No terrain program draws into a cascade in any capture (C, the drawlogs). The codes of programs
+  54, 48, 24 and terrain_zonly 2 occur only in 1920×1080 passes in sample_kokiri_day, sample_hyrulefield_child,
+  sample_dekutree, s28_dekutree, sample_kakariko_child and verify_hf_batch. The code that leaves the terrain out of the
+  shadow pass is not read.
 - **Bakeable.** The zoo keeps Bakeable actors and the terrain out of the cascades, as the Kokiri capture shows (I).
   The Kokiri tunnel shows the rule is incomplete near the camera (see "The Kokiri tunnel" above). The code that
   applies it is not found: `f_805d7660` parses it into a local nothing reads; `f_83b12ea0` sets placement

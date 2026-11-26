@@ -1745,3 +1745,7 @@
 8025c950 projector_proj_update            # docs/graphics/shadows.md "The projector's M": P from ProjType +0x118 (0 perspective, 1 ortho), Near/Far/Aspect/Fovy/Height
 80cfe580 projector_construct              # docs/graphics/shadows.md "The projector's M": agl ProjectorParam env object (0x2e8 bytes, vtable 0x84c21480)
 80e80ea0 projector_param_bind             # docs/graphics/shadows.md "The projector's M": copies the ProjectorParam file's fields into the value nodes by name hash
+82e78ec0 model_component_models_build     # docs/graphics/shadows.md "Recipe: instanced models": the model component (vtable 0x84b6cd00): models and instances from the actor's placement records
+80ddc350 cull_group_node_add              # docs/graphics/shadows.md "Recipe: instanced models": appends a model's node to a cull group (+0x18 nodes, +0x28 heads)
+800a8400 shape_sphere_world_update        # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": rec = M[S+0x54] * the shape's local sphere S+0x40
+83607630 shape_item_sphere_get            # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": the shape items' vfunc +0x40: rec = [[model+0x100] + h18*0x70 + 0x38]

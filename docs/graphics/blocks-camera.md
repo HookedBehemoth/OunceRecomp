@@ -121,18 +121,26 @@ marked):
    With bit 7 clear, the offset is 0 and bits 0x80 and 0x100 are cleared. Bit 0x200 is set if the offset was nonzero.
 3. `cull_cpu_shapes` 0x800a2e38..0x800a2e50: when bit 0x200 is set, it copies +0x2d0..+0x2d8 into each shape's block
    member 5 (`world_offset`). The world 3×4 built from the bones carries only the remainder.
-   **The second writer: `f_80828170`.** It writes the world 3×4 of an object that has its source 3×4 at +0x30, scale at
-   +0x60 and flags at +0x86. It takes bit 7 as its 4th argument:
+   **The second writer: `f_80828170`, per instance.** It writes the world 3×4 of one instance I of the model's instance
+   set `[model+0x48]` (see `shadows.md`, "Recipe: instanced models"). I has its source 3×4 at +0x30, its scale at +0x60
+   and its flags at +0x86, filled from the actor's placement records by `model_component_models_build` 0x82e78ec0. It takes bit 7 as its 4th
+   argument:
    - **Bit 7 set:** it zeroes the world translation (0x808286e0..0x808286e8) and sets +0x86 bit 0x100. Member 5 then
      gets the full translation (+0x3c, +0x4c, +0x5c), via `stp s0, s1` / `str s2` at 0x80828760.
    - **Bit 7 clear:** member 5 is 0 (0x808284f8 / 0x808284fc).
 
-   `cull_cpu_shapes` calls it at 0x8009cb24 with `w3 = w15 >> 3`, where w15 bit 3 is model +0x2fc bit 7
-   (0x8009c6e8..0x8009c6f4). It takes this path instead of the cell split when w15 bit 0 is set, that is, when
-   `[[model+0x48]+0x70]` bit 0 is set (0x8009c334, 0x8009c6cc, branch 0x8009c7c4). That byte's writer is U.
+   So an instanced model's world offset is per instance: the instance's own translation (I+0x3c, +0x4c, +0x5c), with
+   bit 7 taken from the model. The model's +0x2d0 is not used for it, so a model with +0x2d0 = 0 can still draw with
+   nonzero offsets. Which shape blocks take which instance's member 5 is not read.
+
+   `cull_cpu_shapes` calls it for each live instance at 0x8009cb24 with x0 = I, x1 = `[model+0x60]`, x2 = X+0x40,
+   s0 = `[model+0x60]`+0xc and w3 = w15 >> 3, where w15 bit 3 is model +0x2fc bit 7 (0x8009c6e8..0x8009c6f4,
+   0x8009caf0..0x8009cb1c). It calls it when the instance's +0x86 bit 1 is set, or when bit 0 of the flag word is
+   set: `[[model+0x48]+0x70]` bit 0, or model+0x12 & 0x180 (0x8009c334, 0x8009c6a8..0x8009cbf8, branch 0x8009c7c4).
+   Otherwise the bit-4 path runs.
    `f_804295a0` (0x8042a0f4) and `f_83b0a9e0` (0x83b0bcf4) also call it with bit 7; `f_80827830` and `f_831e1e80` call
-   it with 0. So the HF "all in +0x40" models (Land_HrlField_Tree_A_01, FarWheat, ShadowBoard_A_01) take this path
-   (I: the selecting byte is not traced).
+   it with 0. The HF "all in +0x40" models (Land_HrlField_Tree_A_01, FarWheat, ShadowBoard_A_01) take this path
+   (I: that they are instanced models with bit 7 is not checked in a capture).
 4. Other readers add the offset back: `cull_cpu_shapes` 0x8009c274 (bit 0x100, the bounds) and `f_800ad910` 0x800ada58
    (bit 0x100, the attached models' position).
 
