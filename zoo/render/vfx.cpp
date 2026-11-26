@@ -347,10 +347,16 @@ bool VfxFile::load(const Romfs& romfs, const std::string& file, std::string& err
         }
     }
     for (uint64_t p : inline_arr(root_at + 0x90)) {
-        // (the record's +0x08 points at a pooled-string field: the GUID string the renderers' ParticleMesh names)
-        std::string g = r.s(p);
-        if (g.empty() && r.q(p + 8)) g = r.s(r.q(p + 8));
-        meshes.emplace_back(g, p);
+        // (the mesh table (0x38): +0x08 the keys (the GUID strings the renderers' ParticleMesh names, sorted), +0x10 u32
+        // value indices parallel to the keys (stride +0x24: 4), +0x18 the keys' u64 hashes, +0x20 u32 count, +0x28 the
+        // values (count +0x30, stride +0x34), each a mesh record named at +0x00. C: static's 154 entries; through the
+        // indices the cloud GUIDs name Cloud_Shape_EnvDome_* meshes whose index counts (1296, 1566, 1836, 2160, 150) are
+        // the HF capture's cloud draws')
+        const uint64_t keys = r.q(p + 8), idx = r.q(p + 0x10), vals = r.q(p + 0x28);
+        const uint32_t cnt = r.u(p + 0x20), istride = r.u(p + 0x24), nval = r.u(p + 0x30), vstride = r.u(p + 0x34);
+        if (cnt > 0x10000 || istride != 4) continue;
+        for (uint32_t i = 0; keys && idx && vals && i < cnt; i++)
+            if (const uint32_t j = r.u(idx + 4ull * i); j < nval) meshes.emplace_back(r.s(keys + 8ull * i), vals + (uint64_t)vstride * j);
     }
     return true;
 }
@@ -372,8 +378,7 @@ bool VfxFile::mesh(const std::string& guid, VfxMesh& out, std::string& why) cons
         const size_t n = bin.size();
         auto q = [&](uint64_t o) { return o + 8 <= n ? l64(b, o) : 0; };
         auto u = [&](uint64_t o) { return o + 4 <= n ? l32(b, o) : 0u; };
-        const uint64_t m = q(at + 0x28);
-        if (!m) return why = "mesh " + guid + ": no mesh record", false;
+        const uint64_t m = at;
         out.vertices = u(m + 0x10);
         const uint32_t ni = u(m + 0x14), ns = u(m + 0x20), sst = u(m + 0x24);
         const uint64_t st = q(m + 0x18), ix = q(m + 0x28);
@@ -402,8 +407,7 @@ bool VfxFile::mesh(const std::string& guid, VfxMesh& out, std::string& why) cons
         return true;
     }
     std::string have;
-    for (const auto& [g, at] : meshes) have += " \"" + g + "\"";
-    return why = "mesh " + guid + ": not in the file (it has" + have + ")", false;
+    return why = "mesh " + guid + ": not in the file's " + std::to_string(meshes.size()) + " meshes", false;
 }
 
 int VfxFile::draw_variation(uint64_t value) const {
@@ -411,7 +415,60 @@ int VfxFile::draw_variation(uint64_t value) const {
     return it == draw.index.end() ? -1 : (int)it->second;
 }
 
-VfxSingleParticle vfx_single_particle(const VfxEmitter& e) {
+bool vfx_elink_curve(const std::vector<uint8_t>& d, uint32_t index, float x, float& y, std::string& why) {
+    const size_t rec = 0x5fda4 + 0x18ull * index;
+    if (d.size() < 4 || std::memcmp(d.data(), "XLNK", 4) != 0) return why = "not an XLNK file", false;
+    if (rec + 0x18 > d.size()) return why = "curve " + std::to_string(index) + " past the file", false;
+    uint16_t first, n, mode;
+    std::memcpy(&first, d.data() + rec, 2), std::memcpy(&n, d.data() + rec + 2, 2), std::memcpy(&mode, d.data() + rec + 4, 2);
+    if (mode != 0) return why = "curve " + std::to_string(index) + ": mode " + std::to_string(mode) + " (only 0 is read)", false;
+    if (n == 0 || 0x613f4 + 8ull * (first + n) > d.size()) return why = "curve " + std::to_string(index) + ": no points", false;
+    auto pt = [&](int k, int c) {
+        float v;
+        std::memcpy(&v, d.data() + 0x613f4 + 8ull * (first + k) + 4 * c, 4);
+        return v;
+    };
+    for (int k = 0; k < n; k++) {
+        const float px = pt(k, 0);
+        if (x == px) return y = k + 1 < n && pt(k + 1, 0) == px ? pt(k + 1, 1) : pt(k, 1), true;
+        if (x < px) {
+            if (k == 0) return y = pt(0, 1), true;
+            const float x0 = pt(k - 1, 0), y0 = pt(k - 1, 1);
+            return y = std::fma((pt(k, 1) - y0) / (px - x0), x - x0, y0), true;
+        }
+    }
+    return y = pt(n - 1, 1), true;
+}
+
+int vfx_random_type(const VfxEmitter& e) {
+    const VfxChannel* c = e.find("Randomness/RandomType");
+    return c && c->constant ? (int)c->f[0] : -1;
+}
+
+uint32_t vfx_name_seed(const std::string& name, uint32_t h) {
+    // (MurmurHash3_x86_32, as determinism.c's murmur3_32)
+    const uint32_t c1 = 0xcc9e2d51, c2 = 0x1b873593;
+    const uint8_t* p = (const uint8_t*)name.data();
+    const size_t len = name.size();
+    size_t i = 0;
+    for (; i + 4 <= len; i += 4) {
+        uint32_t k;
+        std::memcpy(&k, p + i, 4);
+        k *= c1, k = k << 15 | k >> 17, k *= c2;
+        h ^= k, h = h << 13 | h >> 19, h = h * 5 + 0xe6546b64;
+    }
+    uint32_t k = 0;
+    switch (len & 3) {
+    case 3: k ^= (uint32_t)p[i + 2] << 16; [[fallthrough]];
+    case 2: k ^= (uint32_t)p[i + 1] << 8; [[fallthrough]];
+    case 1: k ^= p[i], k *= c1, k = k << 15 | k >> 17, k *= c2, h ^= k;
+    }
+    h ^= (uint32_t)len;
+    h ^= h >> 16, h *= 0x85ebca6b, h ^= h >> 13, h *= 0xc2b2ae35, h ^= h >> 16;
+    return h;
+}
+
+VfxSingleParticle vfx_single_particle(const VfxEmitter& e, const uint32_t* module_seed) {
     VfxSingleParticle out;
     auto num = [&](const char* p, float def) {
         const VfxChannel* c = e.find(p);
@@ -431,8 +488,10 @@ VfxSingleParticle vfx_single_particle(const VfxEmitter& e) {
     if (num("EmitterShapePoint/RandomEmissionPositionRadius", -1) != 0) return out.why = "not a point shape at radius 0", out;
     for (const std::string& m : e.modules)
         if (m.rfind("EmitterShape", 0) == 0 && m != "EmitterShapePoint") return out.why = "shape " + m, out;
-    if (num("Randomness/RandomType", -1) != 2) return out.why = "RandomType is not 2 (RandomSeed)", out;
-    out.seed = (uint32_t)num("Randomness/RandomSeed", 0);
+    const int rt = (int)num("Randomness/RandomType", -1);
+    if (rt == 2) out.seed = (uint32_t)num("Randomness/RandomSeed", 0);
+    else if ((rt == 0 || rt == 1) && module_seed) out.seed = *module_seed;
+    else return out.why = "RandomType " + std::to_string(rt) + " without a seed (a seeded capture's)", out;
     // (the TinyMT draw order (vfx_emitter_set_random 0x812620a0, vfx_randomness_emitter_values 0x8127e560,
     // vfx_randomness_particle_values 0x8127e720): 0-5 creation (EmitterTransform factors), 6-9 EmitterRandomValueX..W, 10 the
     // batch, 11-15 EmitterShapePoint, 16-19 ParticleRandomValueX..W)
@@ -611,7 +670,7 @@ size_t type_bytes(uint32_t type) { return type == 0 ? 4 : type == 1 ? 8 : type =
 }  // namespace
 
 bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp, const float eset[12], float t, const float c14_1c0[4],
-                                VfxDrawBlocks& out, std::string& why) {
+                                VfxDrawBlocks& out, std::string& why, float eset_alpha) {
     if (!sp.ok) return why = "not a single-particle emitter: " + sp.why, false;
     if (e.stride < 0x100 || e.stride > 0x200 || e.instance_size != 0x80) return why = "record stride / instance size", false;
     // (the emitter's local transform: EmitterTransformScale, Rotation (degrees), Position (game_local, term by term);
@@ -639,6 +698,10 @@ bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp
     for (size_t o = 0x140; o < 0x1a8; o += 4) std::memcpy(out.c14.data() + o, &one, 4);
     std::memcpy(out.c14.data() + 0x140, eset_len, 12);   // (eset +0x2b0, 0x81260df8)
     std::memcpy(out.c14.data() + 0x16c, &tm1, 4);
+    // (+0x170 = eset +0x320..+0x32f (f_805ea910, 0x81260e34..0x81260e44): its +0x32c the eset's alpha, the ELink asset's
+    // Alpha param (C: Env_HyruleField_Desert_Fog_00's Alpha 0.5 is the HF seeded capture's +0x17c); the other three
+    // words stay the header's ones (their writer is not read; 1 in every HF draw))
+    std::memcpy(out.c14.data() + 0x17c, &eset_alpha, 4);
     std::memset(out.c14.data() + 0x1a8, 0, 8);
     std::memcpy(out.c14.data() + 0x1c0, c14_1c0, 16);
     // (the instance channels (s9 / s11): vfx_attr_buffer_init's 0x6f fill; Randomness/EmitterRandomValueX..W (draws 6-9) and
@@ -715,7 +778,7 @@ void vfx_dump(const VfxFile& f, std::FILE* out) {
                 std::fprintf(out, "\n");
             }
             const VfxSingleParticle sp = vfx_single_particle(e);
-            if (!sp.ok) std::fprintf(out, "      single particle: no (%s)\n", sp.why.c_str());
+            if (!sp.ok) std::fprintf(out, "      single particle: no (%s; RandomType %d)\n", sp.why.c_str(), vfx_random_type(e));
             else
                 std::fprintf(out, "      single particle: seed %u; emitter random %.6f %.6f %.6f %.6f; particle random %.6f %.6f %.6f %.6f; "
                              "position %g %g %g rotation %g %g %g scale %g %g %g\n", sp.seed, sp.emitter_random[0], sp.emitter_random[1],

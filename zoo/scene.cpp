@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -259,6 +260,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
         return true;
     };
     bool have[6] = {};
+    std::string timed;
     while (std::getline(in, line)) {
         if (const size_t h = line.find('#'); h != std::string::npos && line.find('"') > h) line.resize(h);
         line = trim(line);
@@ -287,6 +289,9 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             else if (k == "frame") S.frame = str;
             else if (k == "banc_files") S.banc_files = str;
             else if (k == "render_size" && num.size() == 2) S.render_size[0] = (uint32_t)num[0], S.render_size[1] = (uint32_t)num[1];
+            else if (k == "present" && !num.empty()) S.present = (int)num[0];
+            else if (k == "seed" && !str.empty()) S.seed = (uint32_t)std::strtoul(str.c_str(), nullptr, 0), S.have_seed = true;
+            else if (k == "timed_inputs" && !str.empty()) timed = (std::filesystem::path(path).parent_path() / str).string();
             continue;
         }
         if (table == "camera") {
@@ -309,6 +314,10 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             else if (k == "exposure_value" && !num.empty()) S.exposure_value = num[0];
             continue;
         }
+        if (table == "vfx") {
+            if (k == "wind") S.have_vfx_wind = copy(num, S.vfx_wind, 3);
+            continue;
+        }
         if (table == "volume_fog") {
             S.have_fog_state = true;
             if (k == "clock" && !num.empty()) S.fog_clock = num[0];
@@ -326,6 +335,21 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
         else if (k == "rotate") a.r = num;
         else if (k == "scale") a.s = num;
         else if (k == "grid") a.count = numbers(inline_field(v, "count")), a.step = numbers(inline_field(v, "step"));
+    }
+    // (the timed inputs (sample_from_run.py's sidecar: kind, name, present, value, tab-separated): the eset creations)
+    if (!timed.empty()) {
+        std::ifstream tf(timed);
+        if (!tf) return error = path + ": no timed inputs file " + timed, false;
+        std::string tl;
+        while (std::getline(tf, tl)) {
+            if (tl.empty() || tl[0] == '#') continue;
+            std::vector<std::string> col;
+            std::stringstream ss(tl);
+            for (std::string c; std::getline(ss, c, '\t');) col.push_back(c);
+            if (col.size() >= 3 && col[0] == "eset") S.eset_created[col[1]].push_back(std::atoi(col[2].c_str()));
+            if (col.size() >= 3 && col[0] == "emitter" && col[1].find('/') != std::string::npos)
+                S.emitter_created[col[1].substr(0, col[1].find('/'))].push_back(std::atoi(col[2].c_str()));
+        }
     }
     S.have_camera = have[0] && have[1] && have[2] && have[3] && have[4] && have[5] && S.fovy_deg > 0 && S.near > 0 && S.far > S.near;
     if (out.sample && !S.have_camera) return error = path + ": a sample without a whole [camera] (eye, forward, up, fovy_deg, near, far, view, inv_view, proj)", false;

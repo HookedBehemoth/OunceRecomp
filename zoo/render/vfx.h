@@ -99,7 +99,7 @@ public:
     std::map<std::string, std::string> textures;      // (GUID string -> Tex/ texture name)
     std::vector<VfxEset> esets;
     VfxShaders draw, compute;                          // (+0x60, +0x70)
-    std::vector<std::pair<std::string, uint64_t>> meshes;   // (GUID string, offset of the 0x38-byte record)
+    std::vector<std::pair<std::string, uint64_t>> meshes;   // (GUID string, offset of its mesh record)
     /// The draw container's variation index of a renderer's variation value; -1: none
     int draw_variation(uint64_t value) const;
     /// The draw variation's reflection (bnsh_reflection: stage 0 vs / 4 fs, kind 0 inputs / 2 samplers / 3 blocks / 4 storage)
@@ -109,6 +109,13 @@ public:
     /// The static mesh of a GUID string (a renderer's ParticleMesh); false: why
     bool mesh(const std::string& guid, VfxMesh& out, std::string& why) const;
 };
+
+/// An ELink curve (an asset param word with high byte 2: its low 24 bits the index) at x, as elink_param_value_resolve
+/// 0x80127020 evaluates mode 0 (docs/graphics/vfx-sim.md "Curve params"): the 0x18-byte records at 0x5fda4 of the
+/// decompressed elink2.Product.110.belnk (u16 first point, u16 count, u16 mode), the (x, y) points at 0x613f4. x on a
+/// point: its y (the next one's when the next point has the same x); below the first: its y; between: fma((y1 - y0) /
+/// (x1 - x0), x - x0, y0) (0x8012714c..0x8012715c); past the last: its y. false: why (y untouched)
+bool vfx_elink_curve(const std::vector<uint8_t>& belnk, uint32_t index, float x, float& y, std::string& why);
 
 /// The closed form of a one-time, single-particle, endless emitter (EmissionTimeBased IsOneTimeEnabled, interval and
 /// duration 1, rate 1; ParticleLifetime IsInfiniteLifespanEnabled; EmitterShapePoint at radius 0; no
@@ -136,7 +143,17 @@ struct VfxSingleParticle {
     /// sets it (0x8126f524; no other writer in the Vfx3 code)
     float particle_scale[3] = {1, 1, 1};
 };
-VfxSingleParticle vfx_single_particle(const VfxEmitter& e);
+/// module_seed: the Randomness module's seed when its RandomType is 0 or 1 (0: drawn from the system TinyMT, 1: the
+/// eset's seed, both creation-order dependent); a seeded capture's (vfx_name_seed). Without it only RandomType 2 is
+/// closed
+VfxSingleParticle vfx_single_particle(const VfxEmitter& e, const uint32_t* module_seed = nullptr);
+/// The Randomness module's RandomType (0, 1, 2; -1 without the channel)
+int vfx_random_type(const VfxEmitter& e);
+/// A seeded capture's Vfx3 seed of a name (games/oot/patches/determinism.c): MurmurHash3_x86_32 of the name with the
+/// capture's debug.seed as its seed. The eset's seed (eset +0x3b4, vfx_eset_create's draw at 0x8126f500) hashes "<eset>";
+/// a RandomType 0 module's (vfx_random_property_init's draw at 0x8127e494) "<eset>/<emitter>"; RandomType 1 takes the
+/// eset's
+uint32_t vfx_name_seed(const std::string& name, uint32_t seed);
 
 /// The eset's bounding sphere (BoundingSphereInfo/BoundingRadius, BoundingOffset; eset +0xb4 = !IsBoundingDisabled,
 /// vfx_eset_init 0x8126fc24..0x8126fcd0)
@@ -165,9 +182,10 @@ struct VfxDrawBlocks {
     std::vector<uint8_t> c14, instance, records, live;
     float world[12] = {};   // (eset x emitter local, 3x4 row-major)
 };
-/// t: the emitter time (s11 BasicChannels/Time); c14_1c0: c14 +0x1c0..+0x1cc (the caller's, STOPGAP(vfx-wind))
+/// t: the emitter time (s11 BasicChannels/Time); c14_1c0: c14 +0x1c0..+0x1cc (the caller's, STOPGAP(vfx-wind));
+/// eset_alpha: eset +0x32c (c14 +0x17c), the ELink asset's Alpha param
 bool vfx_single_particle_blocks(const VfxEmitter& e, const VfxSingleParticle& sp, const float eset_world[12], float t,
-                                const float c14_1c0[4], VfxDrawBlocks& out, std::string& why);
+                                const float c14_1c0[4], VfxDrawBlocks& out, std::string& why, float eset_alpha = 1);
 
 /// The file's esets, emitters, render state, variation indices and single-particle closed forms, as text (zoo --vfx-dump)
 void vfx_dump(const VfxFile& f, std::FILE* out);

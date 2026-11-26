@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -115,14 +116,16 @@ struct VfxDraw {
     std::vector<std::pair<std::string, int>> vs_in, vs_cb, fs_cb, vs_ss, vs_smp, fs_smp;
     std::vector<uint8_t> c14, instance, records, live;   // (vfx_single_particle_blocks)
     std::vector<uint8_t> u7;                             // (NnVfx3CustomShaderConstantBuffer3: the caller's)
+    std::vector<uint8_t> u16;                            // (NnVfx3CustomShaderConstantBuffer2: the caller's; empty: none)
     struct Tex {
         std::string sampler, stored;   // (NnVfx3SamplerTexture0 .. -> the prepared store's name)
         int wrap[3] = {1, 1, 1}, filter = 0;   // (the file's WrapTypeU/V/W, FilterType)
     };
     std::vector<Tex> textures;
-    // (the static mesh: indices, float3 positions and float2 uvs; empty indices: a 4-vertex draw without attributes)
+    // (the static mesh: indices and the file's streams (name -> vertices x components floats); empty indices: a 4-vertex
+    // draw without attributes)
     std::vector<uint32_t> indices;
-    std::vector<float> position, uv;
+    std::map<std::string, std::vector<float>> streams;
     uint32_t vertices = 0;
     int blend_type = 0, surface = 0, ztest = 1, zfunc = 5, zwrite = 0;
 };
@@ -132,6 +135,9 @@ public:
     /// The scene's DrawPass 3 vfx draws, in the game's order (the caller's sort as vfx_draw_list_sort 0x8027ce10's): translated, their textures
     /// and meshes uploaded; drawn into the fog pre-pass pair each frame the fog runs. false: why (nothing kept)
     uint32_t vfx_drawn() const { return vfx_drawn_; }
+    /// ZOO_INDIRECT_LOG: the last frame's foliage indirect reads, one line each ({x, y, z} as read, the limits), those
+    /// over a limit marked "OVER"; empty when the log is off. Call after the frame's fence
+    std::vector<std::string> indirect_report() const;
     bool set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& why);
     bool create(Device& dev, const TargetDesc& t, std::string& error);
     /// The game's own tonemap and present programs from the agl archives: AglShader's
@@ -298,13 +304,22 @@ private:
         VfxDraw d;
         Program prog;
         std::vector<std::pair<int, uint32_t>> fs_tex;   // (location, pool handle)
-        VkDeviceSize pos_off = 0, uv_off = 0, idx_off = 0;
+        std::map<std::string, VkDeviceSize> stream_off;   // (the streams' offsets in vfx_mesh_)
+        VkDeviceSize idx_off = 0;
     };
     std::vector<VfxGpu> vfx_;
     std::vector<std::pair<int, Image>> vfx_images_;   // (pool id, image)
     Buffer vfx_mesh_{};
     VkImageView fog_pre_view_[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
     uint32_t vfx_drawn_ = 0;
+    // (ZOO_INDIRECT_LOG: the foliage indirect reads of the last frame, their 16 bytes in indirect_log_ in order)
+    static constexpr size_t kIndirectLogEntries = 1024;
+    struct IndirectRead {
+        std::string what;
+        uint32_t limit[3];
+    };
+    Buffer indirect_log_{};
+    std::vector<IndirectRead> indirect_reads_;
     bool load_fog(Assets& assets, std::string& error);
     // (the fog object's per-view targets: pass_fog_prepass_depth 0x8028a7f0's
     // " Depth For FogPrePass " (fog_water_depth_, 1920 D32F, cleared 1.0: the composite's cWaterDepth) and pass_fog_water

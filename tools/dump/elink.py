@@ -9,7 +9,7 @@
 #   asset param set: at param position + ASSET_PARAM_BASE: u32 mask words then u32 values; a value with high byte 1 is
 #     a name-table string (bits 0-23)
 #   condition table: header +0x50 (u64); name table: header +0x58 (u64)
-# Usage: python3 -I elink.py <belnk.zs> <user> ...    (zs-compressed or raw)
+# Usage: python3 -I elink.py <belnk.zs> <user> ...    (zs-compressed or raw; each asset's params decoded)
 import struct, sys, zlib, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import zs
@@ -63,6 +63,31 @@ class ELink:
         st = self.param_strings(ppos)
         return bool(st) and st[0] == self.name(key)
 
+    def params(self, pos):
+        """the asset param set at pos (docs/graphics/vfx-sim.md "The eset's matrix", Asset params): [(name, type, value)];
+        value: the direct value (float for type 1), the name-table string, or 'ref<k>:<index>' for a reference"""
+        defs = getattr(self, '_defs', None)
+        if defs is None:
+            cstr = lambda o: self.d[o:self.d.index(b'\0', o)].decode('utf8', 'replace')
+            defs = self._defs = [(cstr(0x4300 + n), t) for n, t, _ in struct.iter_unpack('<QQQ', self.d[0x3be0:0x3be0 + 76 * 0x18])]
+        o = pos + ASSET_PARAM_BASE
+        mask = struct.unpack_from('<Q', self.d, o)[0]
+        o += 8
+        out = []
+        for b in range(64):
+            if not mask >> b & 1: continue
+            w = struct.unpack_from('<I', self.d, o)[0]
+            o += 4
+            nm, ty = defs[4 + b] if 4 + b < len(defs) else ('?', -1)
+            hb, v = w >> 24, w & 0xffffff
+            if hb == 0:
+                raw4 = struct.unpack_from('<I', self.d, 0x5ee34 + 4 * v)[0]
+                val = struct.unpack('<f', struct.pack('<I', raw4))[0] if ty == 1 else raw4
+            elif hb == 1: val = self.name(v)
+            else: val = 'ref%d:%#x' % (hb, v)
+            out.append((nm, ty, val))
+        return out
+
     def param_strings(self, pos):
         o = pos + ASSET_PARAM_BASE
         out = []
@@ -82,3 +107,5 @@ if __name__ == '__main__':
         if r:
             for t in r['tables']:
                 print('  ', t)
+                if t['asset_id'] != 0xffff:
+                    print('      params:', ', '.join('%s=%s' % (n, v) for n, _, v in e.params(t['param'])))

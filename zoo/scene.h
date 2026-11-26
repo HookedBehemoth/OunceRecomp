@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,17 @@ struct SampleDesc {
     std::string run, frame;          // (work/oot/runs/<run>; its frame file)
     uint32_t render_size[2] = {0, 0};
     std::string banc_files;          // (the capture's GameBancParam Banc.Main "<folder>/<file>": a cross-check)
+    // (a seeded capture (games/oot/patches/determinism.c, debug.seed): the seed, the dumped present, and the timed inputs
+    // file's eset creations (eset name -> the presents it was created at, in log order). Capture-timed inputs
+    // (docs/graphics/zoo-inputs.md): the run's creation times, which streaming moves from run to run)
+    bool have_seed = false;
+    uint32_t seed = 0;
+    int present = 0;
+    std::map<std::string, std::vector<int>> eset_created;
+    std::map<std::string, std::vector<int>> emitter_created;   // (eset name -> its RandomType 0 emitters' creations)
+    // ([vfx]: c14 +0x1c0, the Vfx3 system's wind [sys+0xea0]. STOPGAP(vfx-wind): the capture's; the wind state is not modelled)
+    bool have_vfx_wind = false;
+    float vfx_wind[3] = {};
     bool have_camera = false;
     float eye[3] = {}, forward[3] = {}, up[3] = {};
     float fovy_deg = 0, near = 0, far = 0, aspect = 0;

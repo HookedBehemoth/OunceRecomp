@@ -165,7 +165,7 @@ void bind_stages(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, con
             std::memcpy(c0.data() + refs[s].ssbo_table + 16 * L + 8, &size, 4);
         }
         for (const auto& [L, handle] : sb[s].textures)
-            if (0x20 + 8 * L + 4 <= kBank) std::memcpy(c2.data() + 0x20 + 8 * L, &handle, 4);
+            if (L < (kBank - 0x24) / 8) std::memcpy(c2.data() + 0x20 + 8 * (size_t)L, &handle, 4);
         bank_addr[0] = arena.alloc_shared(c0, kBank).addr, bank_addr[2] = arena.alloc_shared(c2, kBank).addr;
         bank_addr[1] = arena.alloc_shared(ts.c1, std::max<size_t>(ts.c1.size(), 16)).addr;
         for (const auto& [bank, bytes] : sb[s].blocks) {
@@ -1142,6 +1142,23 @@ bool Renderer::upload_sky_volume(const std::vector<uint16_t>& texels, std::strin
     return true;
 }
 
+std::vector<std::string> Renderer::indirect_report() const {
+    std::vector<std::string> out;
+    if (!indirect_log_.buffer || !dev_) return out;
+    vmaInvalidateAllocation(dev_->vma, indirect_log_.alloc, 0, VK_WHOLE_SIZE);
+    for (size_t i = 0; i < indirect_reads_.size(); i++) {
+        uint32_t w[4];
+        std::memcpy(w, (const uint8_t*)indirect_log_.map + 16 * i, 16);
+        const IndirectRead& r = indirect_reads_[i];
+        const bool over = w[0] > r.limit[0] || w[1] > r.limit[1] || w[2] > r.limit[2];
+        char b[320];
+        std::snprintf(b, sizeof b, "%s: {%u, %u, %u} (word 3 %u), limits {%u, %u, %u}%s", r.what.c_str(), w[0], w[1], w[2], w[3], r.limit[0], r.limit[1],
+                      r.limit[2], over ? " OVER" : "");
+        out.push_back(b);
+    }
+    return out;
+}
+
 bool Renderer::set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& why) {
     if (!dev_) return why = "no device", false;
     Device& dev = *dev_;
@@ -1203,8 +1220,7 @@ bool Renderer::set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& 
             }
             g.fs_tex.emplace_back(loc, Pool::handle(id, (uint32_t)smp));
         }
-        g.pos_off = mesh_bytes, mesh_bytes += d.position.size() * 4;
-        g.uv_off = mesh_bytes, mesh_bytes += d.uv.size() * 4;
+        for (const auto& [n, v] : d.streams) g.stream_off[n] = mesh_bytes, mesh_bytes += v.size() * 4;
         g.idx_off = mesh_bytes, mesh_bytes += d.indices.size() * 4;
         mesh_bytes = (mesh_bytes + 15) & ~VkDeviceSize(15);
         g.d = std::move(d);
@@ -1215,8 +1231,8 @@ bool Renderer::set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& 
             return why = "the vfx mesh buffer", false;
         for (const VfxGpu& g : out) {
             uint8_t* m = (uint8_t*)vfx_mesh_.map;
-            if (!g.d.position.empty()) std::memcpy(m + g.pos_off, g.d.position.data(), g.d.position.size() * 4);
-            if (!g.d.uv.empty()) std::memcpy(m + g.uv_off, g.d.uv.data(), g.d.uv.size() * 4);
+            for (const auto& [n, v] : g.d.streams)
+                if (!v.empty()) std::memcpy(m + g.stream_off.at(n), v.data(), v.size() * 4);
             if (!g.d.indices.empty()) std::memcpy(m + g.idx_off, g.d.indices.data(), g.d.indices.size() * 4);
         }
         vmaFlushAllocation(dev.vma, vfx_mesh_.alloc, 0, VK_WHOLE_SIZE);
@@ -1492,6 +1508,7 @@ void Renderer::destroy() {
     for (auto& [id, im] : vfx_images_) pool_.remove_image(id), dev_->free_image(im);
     vfx_images_.clear();
     dev_->free_buffer(vfx_mesh_);
+    if (indirect_log_.buffer) dev_->free_buffer(indirect_log_);
     for (int i = 0; i < 2; i++)
         if (fog_pre_view_[i]) vkDestroyImageView(dev_->device, fog_pre_view_[i], nullptr), fog_pre_view_[i] = VK_NULL_HANDLE;
     for (int i = 0; i < 2; i++)
@@ -1854,6 +1871,27 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (the foliage's storage buffers by name: the draws' own, in Foliage::fixed (not the scene's))
         std::vector<std::map<std::string, StageBinding::Storage>> fol_storage, fol_storage_cascade;   // (per kind; the cascades' when the kind has its own list)
         bool fol_ran = false;   // (this frame's foliage compute and task steps recorded: its draws may be drawn)
+        // (ZOO_INDIRECT_LOG, a hang check: each foliage indirect read's 16 bytes copied out just before the read, with the
+        // limits the read must keep (the device's group counts), for indirect_report after the frame. Off: nothing recorded)
+        static const bool ind_log = std::getenv("ZOO_INDIRECT_LOG") != nullptr;
+        if (ind_log && !indirect_log_.buffer)
+            dev.make_buffer(16ull * kIndirectLogEntries, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, indirect_log_, true);
+        indirect_reads_.clear();
+        auto log_indirect = [&](VkBuffer src, VkDeviceSize off, const std::string& what, uint32_t lx, uint32_t ly, uint32_t lz) {
+            if (!ind_log || !indirect_log_.buffer || indirect_reads_.size() >= kIndirectLogEntries) return;
+            VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(cb, &di);
+            const VkBufferCopy c{off, 16ull * indirect_reads_.size(), 16};
+            vkCmdCopyBuffer(cb, src, indirect_log_.buffer, 1, &c);
+            mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.srcAccessMask = 0;   // (the copy's read before any later write)
+            mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, mb.dstAccessMask = 0;
+            vkCmdPipelineBarrier2(cb, &di);
+            indirect_reads_.push_back({what, {lx, ly, lz}});
+        };
         auto draw_one = [&](const Item& it, const Draw& d, int layer, bool record) {
             const GpuModel* m = it.m;
             DrawContext ctx;
@@ -2036,6 +2074,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 pool_.push(cb, push, kPushBytes);
                 // (the header's words 0-2: the mesh workgroups the task step placed, at most its map's entries)
                 // (a mesh-only kind: the mesh compute's instance head {x, 1, 1, n}, as the game's indirect mesh draw reads it)
+                log_indirect(foliage_->fixed.buffer, hoff, k.name + " mesh draw (layer " + std::to_string(layer) + ")", dev.caps.mesh_max_groups, 1, 1);
                 dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, hoff, 1, 16);
                 if (tie_taping) {
                     TieDraw& t = tie_tape.emplace_back();
@@ -2320,6 +2359,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!bind_compute(arena, zero.addr, pool_.window_table(), D.prog, cbd, one, pd)) return;
                 dev.vkCmdBindShadersEXT(cb, 1, &cs, &D.prog.cs.object);
                 pool_.push(cb, pd, kPushBytes);
+                log_indirect(F.fixed.buffer, ioff + D.indirect.off, D.what, dev.caps.max_compute_groups_x, dev.caps.max_compute_groups_x, dev.caps.max_compute_groups_x);
                 vkCmdDispatchIndirect(cb, F.fixed.buffer, ioff + D.indirect.off);
                 // (each group reads what the ones before wrote; after the last, the draws read the instance buffers)
                 const bool last = &dp == &F.dispatches.back();
@@ -2407,6 +2447,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 std::memcpy(tp + 64, &ha, 8), std::memcpy(tp + 72, &ha, 8), std::memcpy(tp + 80, &z, 8);
                 dev.vkCmdBindShadersEXT(cb, 1, &cs, &p.ts.object);
                 pool_.push(cb, tp, kPushBytes);
+                log_indirect(F.fixed.buffer, k.task_header[tpass] + 40, k.name + " task step (pass " + std::to_string(tpass) + ")",
+                             std::min(Foliage::kMaxTasks, dev.caps.max_compute_groups_x), 1, 1);
                 vkCmdDispatchIndirect(cb, F.fixed.buffer, k.task_header[tpass] + 40);   // (words 10-12: {tasks, 1, 1})
                 st.foliage_tasks++;
             }
@@ -3745,6 +3787,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vkCmdSetCullMode(cb, t.cull);
                     vkCmdSetDepthTestEnable(cb, t.test);
                     pool_.push(cb, t.push, kPushBytes);
+                    log_indirect(foliage_->fixed.buffer, t.hoff, "tie mark replay", dev.caps.mesh_max_groups, 1, 1);
                     dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, t.hoff, 1, 16);
                 }
                 vkCmdEndRendering(cb);
@@ -4026,7 +4069,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         for (const auto& [n, L] : cbs) {
                             const std::vector<uint8_t>* v = n == "Env" ? &c4 : n == "Context" ? &hc3 : n == "NnVfx3ViewParam" ? &c13
                                                           : n == "NnVfx3EmitterInstanceNativeChannel" ? &d.c14
-                                                          : n == "NnVfx3CustomShaderConstantBuffer3" ? &d.u7 : nullptr;
+                                                          : n == "NnVfx3CustomShaderConstantBuffer3" ? &d.u7
+                                                          : n == "NnVfx3CustomShaderConstantBuffer2" ? &d.u16 : nullptr;
                             if (v && !v->empty() && L >= 0) b.blocks.emplace_back((uint32_t)L + 3, *v);
                         }
                     };
@@ -4045,14 +4089,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         if (n == "sysCustomShaderTexture3DSampler0") return Pool::handle(fog_vol_id_[kVolAddA], lin_s);
                         if (n == "sysCustomShaderTexture3DSampler1") return Pool::handle(fog_vol_id_[kVolMulA], lin_s);
                         if (n == "sysCustomShaderTexture3DSampler2") return Pool::handle(fog_vol_id_[kVolShadowA], lin_s);
-                        if (n == "cSkyInScatter") return sky_frame_ ? Pool::handle(sky_lut_id_, lin_s) : Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin_s);
+                        // (the cloud variations name it cSkyInscatter; the HF capture binds id 726 at both)
+                        if (n == "cSkyInScatter" || n == "cSkyInscatter") return sky_frame_ ? Pool::handle(sky_lut_id_, lin_s) : Pool::handle(neutral_id_[(int)Neutral::BlackOpaque], lin_s);
                         if (n == "NnVfx3SamplerDepthBufferTexture") return Pool::handle(depth_half_id_, (uint32_t)nearest_sampler_);
                         if (n == "NnVfx3SamplerCustomShaderTexture11") return Pool::handle(fog_water_depth_id_, (uint32_t)nearest_sampler_);
                         if (n == "cGSysCubeEnvMap" && cube_frame_ && cube_probe_id_ >= 0) return Pool::handle(cube_probe_id_, (uint32_t)cube_sampler_);
                         return black;
                     };
-                    for (const auto& [n, L] : d.vs_smp) sb[0].textures.emplace_back((uint32_t)L, sys_tex(n));
+                    // (a sampler the reflection lists without a location (-1) binds nothing)
+                    for (const auto& [n, L] : d.vs_smp)
+                        if (L >= 0) sb[0].textures.emplace_back((uint32_t)L, sys_tex(n));
                     for (const auto& [n, L] : d.fs_smp) {
+                        if (L < 0) continue;
                         uint32_t h = 0;
                         bool own = false;
                         for (const auto& [l2, hh2] : g.fs_tex)
@@ -4067,13 +4115,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const bool indexed = !d.indices.empty();
                     for (const auto& [n, L] : d.vs_in) {
                         if (L < 0 || L >= 16 || !indexed) continue;
-                        const bool pos = n == "NnVfx3VertexAttrPosition0", uv = n == "NnVfx3VertexAttrUv0";
-                        if (!pos && !uv) continue;   // (normal / tangent / binormal: the shader reads only these two (vs loads 0x14))
+                        // (each input the variation reflects, from the mesh's stream of that name: float components)
+                        const auto it = g.d.streams.find(n);
+                        if (it == g.d.streams.end() || !g.d.vertices) continue;
+                        const uint32_t comps = (uint32_t)(it->second.size() / g.d.vertices);
+                        if (comps < 1 || comps > 4) continue;
+                        static const VkFormat fmt[4] = {VK_FORMAT_R32_UINT, VK_FORMAT_R32G32_UINT, VK_FORMAT_R32G32B32_UINT, VK_FORMAT_R32G32B32A32_UINT};
                         VertexFetch& f = vf[L];
-                        f.present = true, f.binding = (uint32_t)L, f.offset = 0, f.stride = pos ? 12 : 8;
-                        f.data_off = pos ? g.pos_off : g.uv_off;
-                        f.format = pos ? VK_FORMAT_R32G32B32_UINT : VK_FORMAT_R32G32_UINT;
-                        f.code = (uint8_t)(sp::VERTEX_CONVERT_RAW | 2 << 4 | (pos ? 2 : 1) << 6);
+                        f.present = true, f.binding = (uint32_t)L, f.offset = 0, f.stride = 4 * comps;
+                        f.data_off = g.stream_off.at(n);
+                        f.format = fmt[comps - 1];
+                        f.code = (uint8_t)(sp::VERTEX_CONVERT_RAW | 2 << 4 | (comps - 1) << 6);
                     }
                     vertex_input_and_program(cb, dev, g.prog, vf, vfx_mesh_.buffer ? vfx_mesh_.buffer : arena_.buffer, arena_.buffer, zero.addr - arena_.address, push);
                     pool_.push(cb, push, kPushBytes);

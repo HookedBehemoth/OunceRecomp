@@ -974,6 +974,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     }
     renderer.set_tie_mark(false);
     const double render_ms = ms_since(t1);
+    for (const std::string& l : renderer.indirect_report()) std::printf("scene %s: indirect %s\n", name.c_str(), l.c_str());
     if (!foliage.empty()) {   // (the heads as the last frame's draw list left them)
         std::vector<std::pair<std::string, std::vector<uint32_t>>> heads;
         foliage.heads(heads);
@@ -1325,10 +1326,11 @@ int main(int argc, char** argv) {
         if (!vfx_blocks.empty() && !bf) return std::fprintf(stderr, "zoo: cannot write %s\n", vfx_blocks.c_str()), 1;
         // (STOPGAP(vfx-wind): c14 +0x1c0 = [sys+0xea0] (vfx_particle_stream_write reads it through f_812ac530), set only by
         // f_832c4c40 at 0x832c7234 from the world manager's wind object ([[[g_84c9e898]]+0x578] vfunc +0x100 direction
-        // x vfunc +0xf8 speed; the wind state is not modelled): the HF capture's (bits c09a7c11, 0, c02254cd, 0), the same
-        // in every HF emitter draw)
+        // x vfunc +0xf8 speed; the wind state is not modelled): the sample's [vfx] wind, else the unseeded HF capture's
+        // (bits c09a7c11, 0, c02254cd, 0), the same in every HF emitter draw)
         float c14_1c0[4] = {};
-        {
+        if (desc.s.have_vfx_wind) std::memcpy(c14_1c0, desc.s.vfx_wind, 12);
+        else {
             const uint32_t w[4] = {0xc09a7c11u, 0, 0xc02254cdu, 0};
             std::memcpy(c14_1c0, w, sizeof w);
         }
@@ -1337,13 +1339,32 @@ int main(int argc, char** argv) {
         // (Land_HrlField_ZoraRiverFar_A_01's Always). Each source names its esets (empty: all) and the eset matrix
         // M = B L (elink_asset_matrix_update 0x8013b4f0, L = Rz Ry Rx S, translation B3x3 pos + B_t; Matrix 4: identity
         // rotation, B's translation, scale 1)
+        // (the asset params a call sets: Alpha (eset +0x32c, c14 +0x17c) and ShaderParam0..7 (the cloud draws' FS block
+        // NnVfx3CustomShaderConstantBuffer2 +0x00..+0x1c; have_sp: set))
         struct VfxSource {
             zoo::Placed p;
             std::vector<std::string> only;
+            float alpha = 1;
+            bool have_sp = false;
+            float sp[8] = {};
         };
         std::vector<VfxSource> vsrc;
-        for (const zoo::Placed& p : desc.effects) vsrc.push_back({p, {}});
-        auto add_eset = [&](const char* file, const char* eset, const float B[12], int mtx, const float pos[3], float rot_y) {
+        // (the ELink2 file's curves (vfx_elink_curve) at the clock: the global properties 時間 = the description's clock in
+        // hours (noon when none), 曇りの遷移率 (the cloud rate) and 雨の遷移率 (the rain rate) 0, clear weather as
+        // STOPGAP(vfx-camera-area) takes it)
+        std::vector<uint8_t> belnk;
+        const float tod = desc.hour < 0 ? 12.0f : (float)desc.hour + (float)desc.minute / 60.0f;
+        auto curve = [&](uint32_t index, float x) {
+            if (belnk.empty() && !assets.romfs->read("ELink2/elink2.Product.110.belnk.zs", belnk, &error))
+                return std::fprintf(stderr, "zoo: %s\n", error.c_str()), std::exit(1), 0.0f;
+            float y = 0;
+            std::string cw;
+            if (!hr::vfx_elink_curve(belnk, index, x, y, cw)) return std::fprintf(stderr, "zoo: ELink curve: %s\n", cw.c_str()), std::exit(1), 0.0f;
+            return y;
+        };
+        // (the bancs' EftLoc_* actors: their users' Alpha (tools/dump/elink.py: a direct value; the others set none))
+        for (const zoo::Placed& p : desc.effects) vsrc.push_back({p, {}, p.actor == "EftLoc_HrlField_Desert_00" ? 0.5f : 1.0f});
+        auto add_eset = [&](const char* file, const char* eset, const float B[12], int mtx, const float pos[3], float rot_y) -> VfxSource& {
             VfxSource v;
             v.p.actor = file, v.only = {eset};
             float base[12];
@@ -1358,6 +1379,7 @@ int main(int argc, char** argv) {
                 v.p.world[4 * r + 3] = base[4 * r] * pos[0] + base[4 * r + 1] * pos[1] + base[4 * r + 2] * pos[2] + base[4 * r + 3];
             }
             vsrc.push_back(v);
+            return vsrc.back();
         };
         {
             // (the Camera user, B = the camera's world matrix. The area values (環境エフェクトの種類 / 雲環境の種類) are
@@ -1367,10 +1389,23 @@ int main(int argc, char** argv) {
             const float* B = desc.s.inv_view;
             const float z0[3] = {0, 0, 0};
             if (desc.s.have_camera && bm.rfind("HyruleField/", 0) == 0) {
-                for (const char* e : {"Env_Fog_00", "Env_Fog_01", "Env_Fog_02", "Env_Grass_00", "Env_Dust_Outside_Hyrle_00", "Env_Dust_Outside_01"})
-                    add_eset("static", e, B, 0, z0, 0);
+                // (calls 343..372 (vfx-sim.md "Curve params", the HF path's table): Env_Fog_02 Alpha c63 (時間),
+                // Env_Dust_Outside_01 Alpha 0.425 (a direct value); EmissionRate is no single-particle emitter's)
+                for (const char* e : {"Env_Fog_00", "Env_Fog_01", "Env_Fog_02", "Env_Grass_00", "Env_Dust_Outside_Hyrle_00", "Env_Dust_Outside_01"}) {
+                    VfxSource& v = add_eset("static", e, B, 0, z0, 0);
+                    if (!std::strcmp(e, "Env_Fog_02")) v.alpha = curve(63, tod);
+                    if (!std::strcmp(e, "Env_Dust_Outside_01")) v.alpha = 0.425f;
+                }
+                // (calls 334 / 335, the clouds: RotationY c44 / c56 (時間, radians; sincosf, math_sincosf 0x857513e0 in
+                // elink_asset_matrix_update, the C library's: C by the seeded HF capture's eset matrices at 12:00), Alpha
+                // c55 (雨の遷移率), ShaderParam0..7 = c45, c46, 0 (unset: the default), c47, c48, c49, c50 (曇りの遷移率), c59)
                 const float c0[3] = {0, -500, 0}, c1[3] = {0, -50, 0};
-                add_eset("static", "Env_CloudSetSky_00", B, 4, c0, 0), add_eset("static", "Env_Basic_Cloud_Final_00", B, 4, c1, 0);
+                const float sp[8] = {curve(45, tod), curve(46, tod), 0, curve(47, tod), curve(48, tod), curve(49, tod), curve(50, 0), curve(59, tod)};
+                for (int k = 0; k < 2; k++) {
+                    VfxSource& v = k == 0 ? add_eset("static", "Env_CloudSetSky_00", B, 4, c0, curve(44, tod)) : add_eset("static", "Env_Basic_Cloud_Final_00", B, 4, c1, curve(56, tod));
+                    v.alpha = curve(55, 0), v.have_sp = true;
+                    std::memcpy(v.sp, sp, sizeof sp);
+                }
             } else if (desc.s.have_camera && bm.rfind("KokiriForest/", 0) == 0) {
                 const float d[3] = {0, 0, -3.5f}, fz[3] = {0, 0, -5};
                 add_eset("static", "Env_Dust_Outside_Hyrle_00", B, 0, d, 0), add_eset("static", "Env_Dust_Outside_01", B, 0, z0, 0);
@@ -1385,6 +1420,33 @@ int main(int argc, char** argv) {
             for (const zoo::Placed& p : desc.placed)
                 if (p.actor == "Land_HrlField_ZoraRiverFar_A_01") add_eset("Land_HrlField_ZoraRiverFar_A_01", "Env_Hyrule_Fog_ZoraRiver_00", p.world, 0, zr, -1.3962634f);
         }
+        // (a seeded capture's Vfx3 seeds (determinism.c): a RandomType 1 module takes the eset's seed, MurmurHash3 of
+        // "<eset>"; RandomType 0 its own, of "<eset>/<emitter>")
+        auto vfx_module_seed = [&](const hr::VfxEset& es, const hr::VfxEmitter& e) {
+            return hr::vfx_random_type(e) == 1 ? hr::vfx_name_seed(es.name, desc.s.seed) : hr::vfx_name_seed(es.name + "/" + e.name, desc.s.seed);
+        };
+        // (the emitter time (s11 BasicChannels/Time; c14 +0x16c = t - 1): in a seeded capture under input.fixed_step 60
+        // (the calc step 1.0, vfx-sim.md "Inputs a code-only run needs"), present - c + 1, c the present of the eset's
+        // last creation at or before the dumped present, or of its last emitter creation after that when the creation
+        // spans two presents (C by the HF seeded capture, present 1500: +0x16c = 1071 for the esets created at 429, 1124
+        // for 376, 1080 for 420; I for the spanning case, its one instance: 1149 for Env_HyruleField_Desert_Fog_00,
+        // created at 350 with its last emitter at 351, all its emitters alike; the code that starts the eset's clock is
+        // not read); else STOPGAP(vfx-time)'s)
+        auto vfx_eset_time = [&](const std::string& eset) {
+            const auto it = desc.s.eset_created.find(eset);
+            if (!desc.s.have_seed || !desc.s.present || it == desc.s.eset_created.end()) return vfx_time;
+            int c = -1;
+            for (int v : it->second)
+                if (v <= desc.s.present) c = std::max(c, v);
+            if (c < 0) return vfx_time;
+            int next = desc.s.present + 1;   // (the next creation of the eset bounds its emitters')
+            for (int v : it->second)
+                if (v > c) next = std::min(next, v);
+            if (const auto em = desc.s.emitter_created.find(eset); em != desc.s.emitter_created.end())
+                for (int v : em->second)
+                    if (v >= c && v < next) c = std::max(c, v);
+            return (float)(desc.s.present - c + 1);
+        };
         for (const VfxSource& src : vsrc) {
             const zoo::Placed& p = src.p;
             hr::VfxFile f;
@@ -1400,7 +1462,8 @@ int main(int argc, char** argv) {
                     for (const hr::VfxRenderer& r : e.renderers)
                         if (r.draw_pass == 3 || r.draw_pass == 5 || r.draw_pass == 22) {
                             dp[r.draw_pass == 3 ? 0 : r.draw_pass == 5 ? 1 : 2]++;
-                            closed += hr::vfx_single_particle(e).ok;
+                            const uint32_t ms = vfx_module_seed(es, e);
+                            closed += hr::vfx_single_particle(e, desc.s.have_seed ? &ms : nullptr).ok;
                         }
                 }
             std::printf("zoo: vfx %s at (%g, %g, %g): %zu esets, %d emitters; DrawPass 3: %d, 5: %d, 22: %d (%d single-particle)\n", p.actor.c_str(),
@@ -1427,20 +1490,22 @@ int main(int argc, char** argv) {
                 int order = 0;
                 for (const hr::VfxEmitter& e : es.emitters) {
                     // (DrawPass 5 then DrawPass 3 into the pair (pass_fog_water 0x8028b110 draws vfx method 5 (the HF
-                    // capture's rt 42) before method 3 (rt 44)); the --vfx-blocks dump stays DrawPass 3's)
+                    // capture's rt 42) before method 3 (rt 44)); the --vfx-blocks dump has both)
                     for (const int want : {5, 3}) {
                         bool is3 = false;
                         const hr::VfxRenderer* rd3 = nullptr;
                         for (const hr::VfxRenderer& r : e.renderers)
                             if (r.draw_pass == want) is3 = true, rd3 = &r;
-                        if (!is3 || (bf && want != 3)) continue;
+                        if (!is3) continue;
                         hr::VfxDrawBlocks b;
                         std::string bw;
-                        if (!hr::vfx_single_particle_blocks(e, hr::vfx_single_particle(e), p.world, vfx_time, c14_1c0, b, bw)) {
+                        const uint32_t ms = vfx_module_seed(es, e);
+                        if (!hr::vfx_single_particle_blocks(e, hr::vfx_single_particle(e, desc.s.have_seed ? &ms : nullptr), p.world, vfx_eset_time(es.name),
+                                                            c14_1c0, b, bw, src.alpha)) {
                             if (bf) std::fprintf(bf, "skip %s/%s/%s %s\n", p.actor.c_str(), es.name.c_str(), e.name.c_str(), bw.c_str());
                             continue;
                         }
-                        if (!bf && rd3) {
+                        if (rd3) {   // (also with --vfx-blocks: the draws are built and checked, then dropped; nothing is submitted)
                             hr::VfxDraw d;
                             d.name = p.actor + "/" + es.name + "/" + e.name;
                             int vi = -1;
@@ -1452,6 +1517,15 @@ int main(int argc, char** argv) {
                                 if (x.nvn_stage == 0) d.vs_control.assign(x.control, x.control + x.control_size), d.vs_code.assign(x.code, x.code + x.code_size);
                                 if (x.nvn_stage == 1) d.fs_control.assign(x.control, x.control + x.control_size), d.fs_code.assign(x.code, x.code + x.code_size);
                             }
+                            if (const char* dir = std::getenv("ZOO_DUMP_STAGES"); dir && bf)   // (the dry run's stages, for stagetool)
+                                for (int k = 0; k < 2; k++) {
+                                    const std::vector<uint8_t>& c = k ? d.fs_control : d.vs_control;
+                                    const std::vector<uint8_t>& x = k ? d.fs_code : d.vs_code;
+                                    std::string fn = d.name;
+                                    for (char& ch : fn) if (ch == '/') ch = '.';
+                                    if (std::FILE* o = std::fopen((std::string(dir) + "/" + fn + (k ? ".fs" : ".vs") + ".bin").c_str(), "wb"))
+                                        std::fwrite(c.data(), 1, std::min<size_t>(c.size(), 0xd8), o), std::fwrite(x.data(), 1, x.size(), o), std::fclose(o);
+                                }
                             if (d.vs_code.empty() || d.fs_code.empty()) {
                                 std::printf("zoo: vfx %s: no draw stages (%s)\n", d.name.c_str(), sw.c_str());
                                 continue;
@@ -1469,6 +1543,13 @@ int main(int argc, char** argv) {
                             }
                             d.c14 = b.c14, d.instance = b.instance, d.records = b.records, d.live = b.live;
                             d.u7.assign((const uint8_t*)hr::kVfxU7Stopgap, (const uint8_t*)hr::kVfxU7Stopgap + sizeof hr::kVfxU7Stopgap);
+                            // (NnVfx3CustomShaderConstantBuffer2 (u16, 0x40): ShaderParam0..7 at +0x00..+0x1c; STOPGAP(vfx-u16):
+                            // +0x20..+0x3c the capture's (0, 0, 0, 1, 0, 0, 0, 0) in every cloud draw, their writer not read)
+                            if (src.have_sp) {
+                                const float rest[8] = {0, 0, 0, 1, 0, 0, 0, 0};
+                                d.u16.resize(0x40);
+                                std::memcpy(d.u16.data(), src.sp, 0x20), std::memcpy(d.u16.data() + 0x20, rest, 0x20);
+                            }
                             for (size_t ti = 0; ti < rd3->textures.size(); ti++) {
                                 hr::VfxDraw::Tex t;
                                 t.sampler = rd3->textures[ti].first;
@@ -1488,16 +1569,35 @@ int main(int argc, char** argv) {
                                     continue;
                                 }
                                 d.indices = m.indices, d.vertices = m.vertices;
+                                // (the ranges the draw reads: every index below the vertex count, every stream whole
+                                // vertices of 1..4 finite floats; ZOO_VFX_MESH: the ranges logged (with --vfx-blocks a check
+                                // that submits nothing))
+                                uint32_t mx = 0;
+                                for (uint32_t ix : m.indices) mx = std::max(mx, ix);
                                 if (std::getenv("ZOO_VFX_MESH")) {
-                                    uint32_t mx = 0;
-                                    for (uint32_t ix : m.indices) mx = std::max(mx, ix);
                                     std::printf("zoo: vfx mesh %s: %zu indices (max %u), %u vertices, streams", d.name.c_str(), m.indices.size(), mx, (unsigned)m.vertices);
-                                    for (const auto& [sn, sv] : m.streams) std::printf(" %s:%zu", sn.c_str(), sv.size());
+                                    for (const auto& [sn, sv] : m.streams) {
+                                        float lo = 0, hi = 0;
+                                        size_t bad = 0;
+                                        for (size_t q = 0; q < sv.size(); q++) {
+                                            if (!std::isfinite(sv[q])) bad++;
+                                            else lo = q ? std::min(lo, sv[q]) : sv[q], hi = q ? std::max(hi, sv[q]) : sv[q];
+                                        }
+                                        std::printf(" %s:%zu (%g..%g, %zu not finite)", sn.c_str(), sv.size(), lo, hi, bad);
+                                    }
+                                    std::printf(" | the VS reads");
+                                    for (const auto& [n, L] : d.vs_in) std::printf(" %s=%d%s", n.c_str(), L, m.streams.count(n) ? "" : " (no stream: the zero binding)");
                                     std::printf("\n");
                                 }
-                                d.position = m.streams["NnVfx3VertexAttrPosition0"], d.uv = m.streams["NnVfx3VertexAttrUv0"];
-                                if (d.position.size() != 3ull * m.vertices || d.uv.size() != 2ull * m.vertices) {
-                                    std::printf("zoo: vfx %s: mesh streams not float3 / float2\n", d.name.c_str());
+                                if (!m.indices.empty() && mx >= m.vertices) {
+                                    std::printf("zoo: vfx %s: index %u outside the mesh's %u vertices\n", d.name.c_str(), mx, (unsigned)m.vertices);
+                                    continue;
+                                }
+                                d.streams = m.streams;
+                                bool ok = d.streams["NnVfx3VertexAttrPosition0"].size() == 3ull * m.vertices;
+                                for (const auto& [sn, sv] : d.streams) ok = ok && m.vertices && sv.size() % m.vertices == 0;
+                                if (!ok) {
+                                    std::printf("zoo: vfx %s: mesh streams not whole vertices (or no float3 position)\n", d.name.c_str());
                                     continue;
                                 }
                             }

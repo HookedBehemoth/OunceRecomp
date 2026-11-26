@@ -108,9 +108,9 @@ inits (C). The writer of the contents is not traced. They look like gsys's: the 
   side plane), yet the game draws them in rt 42. I: the DrawPass 5 view is one of the exempt view types, or another
   camera. Not traced. The zoo's side planes are the symmetric frustum's from fovy and aspect (I: the planes' writer is
   not traced). The cull itself is below.
-- **The clouds and the sun** (`Env_Basic_Cloud_Final_00` Tex00..02 / Near_Tex00..02, `Env_CloudSetSky_00/FarCloud`,
-  the DeathMountain clouds, `Obj_Sun`). The HF cloud esets' programs, curves and blocks are in
-  [vfx-sim.md](vfx-sim.md) "Curve params (reference type 2)". The DeathMountain clouds and `Obj_Sun` are not read.
+- **The DeathMountain clouds and the sun** (`Env_Cloud_DeathMountain_*`, `Obj_Sun`): not read. The HF cloud esets
+  (`Env_Basic_Cloud_Final_00` Tex00..02 / Near_Tex00..02, `Env_CloudSetSky_00/FarCloud`) are drawn from the curves in
+  [vfx-sim.md](vfx-sim.md) "Curve params (reference type 2)".
 - **Render state.** The zoo fixes BlendType 0 and LEQUAL; the table below has the rest.
 
 ### The eset cull (`vfx_draw` 0x81270d60), C

@@ -127,6 +127,17 @@ def scene_context(run):
     return None
 
 
+def vfx_wind(run):
+    """the first emitter draw's c14 (NnVfx3EmitterInstanceNativeChannel: VS u slot 14, 0x1d0 bytes), else None"""
+    rows = list(csv.DictReader(open(f'{run}/blockdump.tsv'), delimiter='\t'))
+    for r in rows:
+        if r['stage'] == '0' and r['type'] == 'u' and r.get('slot') == '14' and int(r['size'], 16) == 0x1d0:
+            with open(f'{run}/blockdump.bin', 'rb') as f:
+                f.seek(int(r['bin_off']))
+                return f.read(int(r['bin_len']))
+    return None
+
+
 def fl(b, off, n):
     return list(struct.unpack_from('<%df' % n, b, off))
 
@@ -316,6 +327,11 @@ def main():
               'z_power_last = %s   # +0x1ac: fog+0x11ac, the previous frame\'s' % fmt(fl(scx, 0x1ac, 1)[0]),
               'height_map_layer = %d   # +0x1ec / 4: the multi-layer height map\'s entry (the player\'s height picks it)'
               % int(fl(scx, 0x1ec, 1)[0] / 4)]
+    wind = vfx_wind(run)
+    if wind is not None:   # (STOPGAP(vfx-wind): c14 +0x1c0 = [sys+0xea0], from the world manager's wind; not modelled)
+        L += ['', '[vfx]   # the Vfx3 system\'s run-time state a still cannot derive',
+              'wind = %s   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw'
+              % fmt(fl(wind, 0x1c0, 3))]
     text = '\n'.join(L) + '\n'
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
