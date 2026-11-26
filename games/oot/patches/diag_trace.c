@@ -502,7 +502,50 @@ static void cw_views_dump(uint64_t l, uint64_t L) {
     }
 }
 
-static void walk_model(uint64_t m, int list, int head, int depth) {
+/* (foliage.md "Recipe: the spruce trees' crowns (model LOD)", its run request: for the three tree models and
+   Land_Kokiri_OuterTree_A_01, once per model and node: b[m+0x17] (the LOD count), [m+0x88] (the owner) and its vtable
+   with vfuncs 0 / 1, the 0x50 bytes at [m+0x40] (view 0's LOD table T), and when the owner is read as the scene S its
+   w +0xe20, w +0xe30, b +0xe36 and f +0xd84..+0xd90; Q read as [[m+0x78]+0x18] (I: the model taken as the unit U)
+   +0x38..+0x48 and +0x84..+0x8b; the job node's h +0xe and its bits 6..9 (node 0: not from a job list)) */
+static void walk_lod(uint64_t m, const char *name, uint64_t node) {
+    static const char *const want[] = {"Land_HrlField_Tree_A_01", "Obj_Tree_A_01", "Land_LakeHrl_Tree_B_02", "Land_Kokiri_OuterTree_A_01"};
+    int hit = 0;
+    for (size_t i = 0; i < sizeof want / sizeof *want; i++) hit |= !strcmp(name, want[i]);
+    if (!hit) return;
+    static uint64_t seen[512][2];
+    static int nseen;
+    for (int i = 0; i < nseen; i++)
+        if (seen[i][0] == m && seen[i][1] == node) return;
+    if (nseen < 512) seen[nseen][0] = m, seen[nseen][1] = node, nseen++;
+    uint8_t n17 = 0xff;
+    sread(m + 0x17, &n17, 1);
+    const uint64_t own = rd(m + 0x88, 8), vt = own == ~0ull || !own ? ~0ull : rd(own, 8);
+    const uint64_t v0 = vt == ~0ull ? ~0ull : guest_of(rd(vt, 8)), v1 = vt == ~0ull ? ~0ull : guest_of(rd(vt + 8, 8));
+    const uint64_t nh = node ? rd(node + 0xe, 2) & 0xffff : ~0ull;
+    hos_log("lodwalk: model %#llx %s node %#llx: b[m+0x17] %u [m+0x88] %#llx vtable %#llx (%s) vfunc0 %#llx vfunc1 %#llx; node h+0xe %#llx bits 6..9 %llu",
+            (unsigned long long)m, name, (unsigned long long)node, n17, (unsigned long long)own, (unsigned long long)guest_of(vt),
+            vt != ~0ull && (guest_of(vt) == 0x84caa3e0) ? "g_84caa3e0" : "other", (unsigned long long)v0, (unsigned long long)v1,
+            (unsigned long long)nh, nh == ~0ull ? ~0ull : (unsigned long long)(nh >> 6 & 0xf));
+    const uint64_t T = rd(m + 0x40, 8);
+    if (T != ~0ull && T) log_floats("lodwalk T = [m+0x40]", T, 0x50 / 4);
+    if (own != ~0ull && own) {
+        uint8_t e36 = 0xff;
+        sread(own + 0xe36, &e36, 1);
+        hos_log("lodwalk:   owner as S: w+0xe20 %#llx w+0xe30 %#llx b+0xe36 %#x f+0xd84 %g +0xd88 %g +0xd8c %g +0xd90 %g",
+                (unsigned long long)(rd(own + 0xe20, 4) & 0xffffffff), (unsigned long long)(rd(own + 0xe30, 4) & 0xffffffff), e36,
+                rf(own + 0xd84), rf(own + 0xd88), rf(own + 0xd8c), rf(own + 0xd90));
+    }
+    const uint64_t a78 = rd(m + 0x78, 8), Q = a78 == ~0ull ? ~0ull : rd(a78 + 0x18, 8);
+    if (Q != ~0ull && Q) {
+        uint8_t q[0x10] = {0};
+        sread(Q + 0x84, q, 8);
+        hos_log("lodwalk:   Q [[m+0x78]+0x18] %#llx: +0x38 %#llx +0x3c %#llx +0x40 %g +0x44 %g +0x48 %g; +0x84 %d +0x88 %#x +0x87 %u +0x8b %u",
+                (unsigned long long)Q, (unsigned long long)(rd(Q + 0x38, 4) & 0xffffffff), (unsigned long long)(rd(Q + 0x3c, 4) & 0xffffffff),
+                rf(Q + 0x40), rf(Q + 0x44), rf(Q + 0x48), (int)(int32_t)(q[0] | q[1] << 8 | q[2] << 16 | (uint32_t)q[3] << 24),
+                (unsigned)(q[4] | q[5] << 8 | q[6] << 16 | (uint32_t)q[7] << 24), q[3], q[7]);
+    }
+}
+static void walk_model(uint64_t m, int list, int head, int depth, uint64_t node) {
     const uint64_t a = rd(m + 0x78, 8), b = a == ~0ull ? ~0ull : rd(a + 8, 8);
     char name[96];
     if (b == ~0ull) snprintf(name, sizeof name, "?");
@@ -521,6 +564,7 @@ static void walk_model(uint64_t m, int list, int head, int depth) {
             list, head, depth, (unsigned long long)m, name, t[0], t[1], t[2], (unsigned long long)rd(m + 0x2fc, 4),
             (unsigned long long)byte70, (unsigned long long)seed);
     if (!strcmp(name, "?") || !strcmp(name, "shape")) walk_unnamed(m);
+    walk_lod(m, name, node);
     walk_items(m, name);
     if (u != ~0ull && u) cw_instances(m, name, u);
     if (u != ~0ull && u) {   /* (an instanced model: X = [model+0x48], its instances [[X+0x10] + 8i] (h[X+0x22] of them), X+0x8c the
@@ -636,7 +680,7 @@ void diag_walk_frame(void) {
             uint64_t node = rd(harr + 8 * h, 8);
             for (int d = 0; node && node != ~0ull && d < 100000 && models < 20000; d++, models++) {
                 const uint64_t m = rd(node, 8);
-                if (m != ~0ull && m) walk_model(m, (int)l, (int)h, d);
+                if (m != ~0ull && m) walk_model(m, (int)l, (int)h, d, node);
                 node = rd(node + 0x10, 8);
             }
         }
@@ -674,7 +718,7 @@ void diag_walk_frame(void) {
                     hos_log("modelwalk: population group %llu chain %llu node %d at %#llx +0x1e %#llx model %#llx [model+8] %#llx [[model+0x38]+0x31] %u",
                             (unsigned long long)j, (unsigned long long)i, d, (unsigned long long)node, (unsigned long long)(rd(node + 0x1e, 2) & 0xffff),
                             (unsigned long long)m, (unsigned long long)(m == ~0ull ? ~0ull : rd(m + 8, 8)), b31);
-                    if (m != ~0ull && m) walk_model(m, (int)l, (int)(1000 + j), d);
+                    if (m != ~0ull && m) walk_model(m, (int)l, (int)(1000 + j), d, 0);
                     node = rd(node + 8, 8);
                 }
             }
