@@ -1973,3 +1973,12 @@
 80125f60 elink_ptcl_asset_color_set       # docs/graphics/injection.md "The effect system at the seam": (asset, rgba, mask): bit 0 rgb -> +0xf0, bit 1 alpha -> +0xfc, flags +0x141 bits 1 / 2
 812abfa0 vfx_system_eset_recreate         # docs/graphics/injection.md "The effect system at the seam": rebuilds an eset in place (same matrix and slot) # ? caller f_83ad34a0
 80128d70 elink_ptcl_asset_calc            # docs/graphics/injection.md "The effect system at the seam": vtable slot 0x84c3e1b8; calls vfx_eset_set_matrix and elink_ptcl_asset_start # ? stage
+82e16c80 player_equip_load_slot           # docs/graphics/run-requests.md "Start states": (equip owner, slot): reads PlayerStatus.Equip<slot> (8 = EquipArmor) and equips it; slots 8-10 skipped on [owner+0x13a0] bit 11 # ? the bit is child
+80a9a860 gamedata_struct_get_string       # docs/graphics/run-requests.md "Start states": (mgr, &out char*, &struct handle, member hash): the String64 entry's buffer
+80464840 gamedata_struct_set_string       # docs/graphics/run-requests.md "Start states": (mgr, &char*, &struct handle, member hash): queues the write at mgr+0x638
+80a9acd0 player_status_equip_by_name      # docs/graphics/run-requests.md "Start states": (*g_84c9e0d0, &name, 3, 0): writes PlayerStatus.Equip<type> for the item's equipment type
+80623ba0 actor_condition_can_start              # docs/graphics/run-requests.md "Start states": (cond, type): 0 when disabled, active, or resisted ([cond+0x4a8]+8 bit 1 for type 5)
+8084de70 actor_condition_param_scorching_enabled # docs/graphics/run-requests.md "Start states": ConditionParam +0x15b IsEnableScorchingEnvironment ($parent chain); entry 5 of the enable table
+8121f060 actor_condition_enable_table_init      # docs/graphics/run-requests.md "Start states": the per-type enable callables at 0x84e4e280 + type * 0x20
+82de4c50 actor_armor_effect_mask_init           # docs/graphics/run-requests.md "Start states": armour +0x660 |= 1 << each ArmorParam ArmorEffect
+82d3c900 actor_armor_effect_type_parse          # docs/graphics/run-requests.md "Start states": ArmorEffect name hash -> index (table 0x83e7a560): Goron tunic 1, Zora tunic 2, both 3

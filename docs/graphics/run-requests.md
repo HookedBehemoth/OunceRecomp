@@ -102,6 +102,96 @@ Conventions:
 | G2 | Break 0x82dfa31c: the caller, O and its vtable. Break on writes to O+0x2f0 bit 0 from any other site. Watch O's first 0x360 bytes across two frames of a moving torch-carrying actor | A light rig's on bit writers, position and bone-follow hook | injection.md "Lights from game logic" |
 | G3 | In Kokiri and the Deku Tree, write-watch `[scene+0x1530]`:8 and env 0x500, 0x508 and 0x710 (procedural struct S+0x210 + env), for two frames; log each writer's PC and LR. Break 0x80495f24: x23 and which WaterFogParam entry it is. Break 0x803dfb78: s8 (the CharaLightAutoExposureCurve factor) and the updater's +0x38 | The writers of env 0x450, 0x480's weight, 0x500, 0x508 and 0x710, why the `Fishing` water fog entry feeds 0x350, and the chara light curve factor | blocks-environment.md "Words that differed from the captures" |
 
+## Start states
+
+A headless run starts from an empty save (`make_chisel_overlay --route newgame --banc X`). The reference captures
+in the hot stages (FireTemple, DeathMountainCrater_Child, DeathMountainCrater_Adult) need Link to take no heat
+damage from the first frame. This section gives the code path and two patch recipes. The recipes are not built or
+run yet. Marks: C traced in the code or data, I inferred, U unknown.
+
+### Where the heat damage comes from
+
+1. The room is hot. `Scene/Component/DungeonParam/<stage>.game__scene__DungeonParam` names
+   `ScorchingRoom.game__scene__DungeonRoomEnvParam` as a room's `EnvParamFile`: room 0 (`Field`) in both crater
+   stages, and FireTemple rooms 1, 2, 6, 8, 13, 16, 22 and 33. That file sets `IsEnvScorching` (DungeonRoomEnvParam
+   +0x4b; parser `f_83285260`) (C, data). The reader of +0x4b is U.
+2. Player's `Component/ConditionParam/Player` (in `Player_Base`, `Player_Adult` and `Player_Child`) sets
+   `IsEnableScorchingEnvironment` true, `ScorchingEnvStartDelayFrame` 240 and `ScorchingEnvDamageInterval` 60.
+   `Life/DamageParameters/Player` sets `ScorchingEnvDamageParameters.Damage` 1. The child is the same as the adult.
+   There is no heat timer: after 240 frames, Link loses 1 life every 60 frames (C, data; the timing is I).
+3. The condition component starts a condition through `actor_condition_can_start` (`f_80623ba0`, `(cond, type)`). Type 5
+   is the scorching environment: entry 5 of the enable table that `actor_condition_enable_table_init` (`f_8121f060`)
+   fills is `actor_condition_param_scorching_enabled` (`f_8084de70`), which returns ConditionParam +0x15b
+   (`IsEnableScorchingEnvironment`; parser `f_82d4c5f0` at 0x82d4cc48) (C). For type 5,
+   `actor_condition_can_start` returns 0 when bit 1 of the byte at `[cond+0x4a8]+8` is set (0x80623c9c..0x80623cb0) (C).
+4. The armour sets that bit. `actor_armor_effect_mask_init` (`f_82de4c50`) ORs `1 << effect` into the armour's +0x660 for
+   each entry of its ArmorParam `ArmorEffect` list; `actor_armor_effect_type_parse` (`f_82d3c900`, table 0x83e7a560)
+   gives the enum index (C). `Armor_Goron.game__component__ArmorParam` lists effects 1 (hash 0x5e480e7b) and 3
+   (0xfa9242a5); `Armor_Zora` lists 2 and 3; `Armor_Normal` lists none (C, data). That `[cond+0x4a8]` is the
+   armour's +0x658, so that +8 is +0x660, is I. Bit 2 is the same check for type 0xc, bit 0 for type 0 (C); that
+   type 0xc is underwater damage (the Zora tunic) is I.
+5. The equipped body armour is the GameData String64 `PlayerStatus.EquipArmor` (struct `PlayerStatus` 0x060890b0,
+   member `EquipArmor` 0xb5f9aac7, full name 0x008d7f0c, default `""`). The value is the armour actor's name:
+   `Armor_Adult_Goron` for the Goron tunic (C). `player_equip_load_slot` (`f_82e16c80`, `(equip owner, slot)`) reads
+   it for slot 8 with `gamedata_struct_get_string` (`f_80a9a860`, `(mgr, &out, &handle, member hash)`) at
+   0x82e17390. An empty string unequips; a name goes on to the equip path (C). Equip owners are created with the
+   player and this runs at each spawn (I).
+6. The game's own writer is `player_status_equip_by_name` (`f_80a9acd0`, `(*g_84c9e0d0, &name, 3, 0)` as
+   `f_80e56d80` calls it). It looks the name up, takes its equipment type (4 is body armour), and queues the write
+   with `gamedata_struct_set_string` (`f_80464840`, `(mgr, &name, *g_84c9e0d0 + 0x3bc0, member hash)`). The write
+   goes into a queue at mgr+0x638 (0x58-byte records, count at +0x640), not into the String64 entry (C). When the
+   queue is applied is U. Which menu action calls it is I (it has 20 call sites).
+
+### The child
+
+Child Link cannot wear a tunic. There is no child tunic actor (no `Armor_Child_Goron` pack; C, data), and
+`player_equip_load_slot` skips slots 8, 9 and 10 (body armour, boots, gauntlets) when bit 11 of
+`[owner+0x13a0]` is set (`tbnz` at 0x82e171a8, C); that this bit is "child" is I. So DeathMountainCrater_Child needs
+recipe B.
+
+### Recipe A: the Goron tunic (adult stages)
+
+A host `after` row on the string read in `player_equip_load_slot`. It hands the game's own equip path the Goron
+tunic's name when the saved value is empty. The game data value stays `""`.
+
+```c
+/* f_82e16c80 (player_equip_load_slot): x1 the EquipArmor string just read (w20 the slot) */
+PATCH_AT(0x82e17394, word(0xf85a83a1), after, x1, start_goron_tunic, as(w20, slot), as(x1, name)) {   /* ldur x1, [x29, #-0x58] */
+    if (!start_tunic_on() || slot != 8 || !hos_guest_range(name, 1) || *GUEST(char, name)) return name;
+    return hos_img_addr(0x83cd2497ULL);   /* "Armor_Adult_Goron" in the image */
+}
+```
+
+- C: the site, the slot register, that the read result is in x1, that `w0` bit 0 (found) is tested next at
+  0x82e17398, and that an empty string unequips.
+- I: that this read runs at each spawn before the first frame. Check in the first run that Link wears the red
+  tunic on frame 1.
+- `start_tunic_on()` is the implementer's switch. Keep the patch off by default: it changes game state.
+- A variant that also changes the game data value: call `player_status_equip_by_name` once through `guest_call`
+  after the new game's data reset, with a guest `char *` that points at 0x83cd2497. It is not traced which point
+  in the new-game sequence follows the data reset, or when the queued write is applied (U).
+
+### Recipe B: no scorching condition (both ages)
+
+A host `after` row on the first call in `actor_condition_can_start`. When the result is 1, the function returns 0, the
+game's own "cannot start" path (0x80623bc0 → 0x80623be0).
+
+```c
+/* f_80623ba0 (actor_condition_can_start): w20 the condition type; w0 the result of f_80e0f1b0 */
+PATCH_AT(0x80623bbc, word(0x941fad7d), after, w0, start_no_scorching, as(w20, type), as(w0, r)) {   /* bl f_80e0f1b0 */
+    return start_no_heat_on() && type == 5 ? 1 : r;
+}
+```
+
+- C: the site, `w20` = the type (`mov x20, x1` at 0x80623bb4), and the return-0 path.
+- I: that every start of the scorching condition goes through `actor_condition_can_start` (it has 9 callers) and that
+  only the player enables type 5. With recipe B, the `Condition_ScorchingDamage` ELink (`f_80609d00`, 0x8060c22c)
+  should also stay off.
+- Recipe B leaves the tunic as it is. Use it for DeathMountainCrater_Child, and for the adult stages if the
+  captures do not need the red tunic.
+- The parked heart protection in [parked-patches.md](../parked-patches.md) is not a substitute. Life stays the
+  same, but the condition still runs with its effect and damage reaction (I).
+
 ## Run H: separate runs
 
 | Id | What | Settles | Updates |
