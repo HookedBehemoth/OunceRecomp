@@ -68,6 +68,10 @@ table_2d0 = [0.338529109954834, 0.06505748629570007, 0.009120109491050243, 0.0, 
 wm_a08 = [0.0, 0.0, 0.0, 0.0, 0.371913343667984, 0.24582324922084808, 26.622587203979492, 1.6948463916778564, -0.02414250560104847, -0.028087038546800613, -0.02414250560104847, -0.028087038546800613, -0.03317432850599289, -0.016468340530991554, -0.03317432850599289, -0.016468340530991554, -0.016798190772533417, -0.013058112934231758, -0.016798190772533417, -0.013058112934231758]   # 0x720..0x76f: W+0xa08, 0x50 bytes (STOPGAP(wm-env-words))
 wm_b7c = [0.07142859697341919, 0.9285714030265808, 0.0, 0.0]   # 0x780..0x78c: W+0xb7c.. (STOPGAP(wm-env-words))
 wm_9e0 = [0.6488207578659058, -0.78951495885849, -0.613731324672699, 0.11020833253860474, 1.0, -0.78951495885849, -0.613731324672699, 0.0]   # 0x790..0x7ac: W+0x9e0, +0x9f0, +0x9f4, +0x9e4; W+0x9e8, +0x9f8, +0x9fc, +0x9ec (STOPGAP(wm-env-words))
+shadow_strength = 1.0   # 0x4cc: min([scene+0xdc4], [scene+0xdc8]) (STOPGAP(shadow-strength))
+
+[shadow]   # the sun shadow's run-time gate
+dynamic_depth_shadow = true   # the mask merge's DYNAMIC_DEPTH_SHADOW_TYPE 2: the cascades drawn (STOPGAP(depth-shadow-gate))
 
 [model_lod]   # the instance LOD choice (foliage.md, the spruce crowns): the walk's verify_hf_batch19 (6 digits)
 scene = [4556806.0, 0.0, 0.0, 0.0, 0.0, -0.0, 1.0, 1.0]   # the owner S: e20, e30, e36, d84, d88, d8c, d90; ModelLodParam MaxLevelDistScale (not walked: 1)

@@ -31,7 +31,7 @@ struct SunShadow {
     // 0x70c (offset_light[3]): ShadowOffsetDepthNrmWeight)
     float local_offset[4] = {};
     // (c6 0x4cc: the shadow weight of the caustics term; the Model programs read it only there (C: the rock FS
-    // d6c27ce7433e3f36). STOPGAP(shadow-strength): captured 1.0. The game writes min([env+0xdc4],
+    // d6c27ce7433e3f36). STOPGAP(shadow-strength): 1, or a sample's captured word. The game writes min([env+0xdc4],
     // [env+0xdc8]): [env+0xdc4] is palette value 0x39 CausticsShadowAffectedRatio (I), stored at 0x803dd0f8; [env+0xdc8]'s
     // writer (a caustics weight) is untraced)
     float strength = 0;

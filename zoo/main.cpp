@@ -2117,6 +2117,13 @@ int main(int argc, char** argv) {
         }
         if (g_shadows) {   // (the sun's shadow, computed as the game does (shadows.h); checked against the capture's matrices)
             scene.prepare_shadow((float)target.width / (float)target.height);
+            // (STOPGAP(depth-shadow-gate) and STOPGAP(shadow-strength): the sample's captured gate and env 0x4cc)
+            if (desc.sample && desc.s.have_shadow_gate) scene.shadow.cascades = desc.s.dynamic_depth_shadow;
+            if (desc.sample && desc.s.have_shadow_strength) scene.shadow.strength = desc.s.shadow_strength;
+            std::printf("zoo: sun shadow: cascades %s, env 0x4cc %g\n",
+                        scene.shadow.cascades ? (desc.sample && desc.s.have_shadow_gate ? "drawn (the sample's gate)" : "drawn")
+                                              : "not drawn (the sample's gate: the merge takes variation 36)",
+                        scene.shadow.strength);
             // (env 0x700..0x70c and 0x430..0x43c: the file's ShadowOffset* and LocalShadowOffset* words)
             const char* const off[4] = {"ShadowOffsetLightV", "ShadowOffsetLight", "ShadowOffsetPowNL", "ShadowOffsetDepthNrmWeight"};
             const char* const loc[4] = {"LocalShadowOffsetLightV", "LocalShadowOffsetLight", "LocalShadowOffsetPowNL", "LocalShadowOffsetDepthNrmWeight"};

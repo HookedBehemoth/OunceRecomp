@@ -98,6 +98,11 @@ struct SampleDesc {
     bool have_env_words = false;
     float caustics_clock = 0;
     float table_2d0[32] = {}, wm_a08[20] = {}, wm_b7c[3] = {}, wm_9e0[8] = {};
+    // (env 0x4cc: min([scene+0xdc4], [scene+0xdc8]), STOPGAP(shadow-strength): [scene+0xdc8]'s writer is not traced)
+    bool have_shadow_strength = false;
+    float shadow_strength = 1;
+    // ([shadow]: whether the game drew the sun's cascades, STOPGAP(depth-shadow-gate) (hr::SunShadow::cascades))
+    bool have_shadow_gate = false, dynamic_depth_shadow = true;
 };
 
 /// A scene: the description's own fields, and the map as the library loaded it (hr/map.h)

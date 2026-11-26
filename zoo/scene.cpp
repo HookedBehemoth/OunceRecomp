@@ -190,6 +190,11 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             else if (k == "wm_a08") copy(num, S.wm_a08, 20);
             else if (k == "wm_b7c" && num.size() >= 3) std::copy(num.begin(), num.begin() + 3, S.wm_b7c);
             else if (k == "wm_9e0") copy(num, S.wm_9e0, 8);
+            else if (k == "shadow_strength" && !num.empty()) S.have_shadow_strength = true, S.shadow_strength = num[0];
+            continue;
+        }
+        if (table == "shadow") {
+            if (k == "dynamic_depth_shadow" && (v == "true" || v == "false")) S.have_shadow_gate = true, S.dynamic_depth_shadow = v == "true";
             continue;
         }
         if (table == "volume_fog") {

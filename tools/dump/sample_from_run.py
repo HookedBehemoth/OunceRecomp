@@ -255,7 +255,45 @@ def env_words(env):
             'wm_a08 = %s   # 0x720..0x76f: W+0xa08, 0x50 bytes (STOPGAP(wm-env-words))' % fmt(fl(env, 0x720, 20)),
             'wm_b7c = %s   # 0x780..0x78c: W+0xb7c.. (STOPGAP(wm-env-words))' % fmt(fl(env, 0x780, 4)),
             'wm_9e0 = %s   # 0x790..0x7ac: W+0x9e0, +0x9f0, +0x9f4, +0x9e4; W+0x9e8, +0x9f8, +0x9fc, +0x9ec (STOPGAP(wm-env-words))'
-            % fmt(fl(env, 0x790, 8))]
+            % fmt(fl(env, 0x790, 8)),
+            'shadow_strength = %s   # 0x4cc: min([scene+0xdc4], [scene+0xdc8]) (STOPGAP(shadow-strength))' % fmt(fl(env, 0x4cc, 1)[0])]
+
+
+def shadow_table(run, romfs, present):
+    """[shadow]: whether the game drew the sun's dynamic depth shadow (the cascades) at the present, read from its mask
+    merge's variation (STOPGAP(depth-shadow-gate)); [] when the run has no merge draw or the option is ambiguous"""
+    o = mask_merge_options(run, romfs, present)
+    if not o or o.get('DYNAMIC_DEPTH_SHADOW_TYPE') is None:
+        return []
+    on = o['DYNAMIC_DEPTH_SHADOW_TYPE'] != '0'
+    return ['', '[shadow]   # the sun shadow\'s run-time gate',
+            'dynamic_depth_shadow = %s   # the mask merge\'s DYNAMIC_DEPTH_SHADOW_TYPE %s: the cascades %s (STOPGAP(depth-shadow-gate))'
+            % ('true' if on else 'false', o['DYNAMIC_DEPTH_SHADOW_TYPE'], 'drawn' if on else 'not drawn')]
+
+
+def mask_merge_options(run, romfs, present):
+    """the option values of the shadow mask's merge program as the run drew it at the present: the drawlog's FS code key
+    looked up among AglShader shadow_pre_pass_merge's variations (shadows.md STOPGAP(depth-shadow-gate)); an option
+    whose value differs between the variations that share the key (identical code) is None. None when the present has
+    no such draw"""
+    import sarc, sharcb
+    pack = sarc.unpack(open(f'{romfs}/Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs', 'rb').read())
+    s = sharcb.Sharcb(pack['AglShader.sharcb'])
+    prog = next(p for p in s.programs if p['name'] == 'shadow_pre_pass_merge')
+    keys = {}
+    for i in range(prog['first'], prog['last']):
+        st = s.stages[i]
+        if st['kind'] == 'fragment':
+            o = s.variation_options(prog, (i - prog['first']) // prog['width'])
+            if st['key'] in keys:
+                o = {k: v if keys[st['key']].get(k) == v else None for k, v in o.items()}
+            keys[st['key']] = o
+    pat = re.compile(r' p%d .*direct: drawlog lr .* codes [0-9a-f]{16}/([0-9a-f]{16})' % present)
+    for line in open(f'{run}/log.txt', errors='replace'):
+        m = pat.search(line)
+        if m and m.group(1) in keys:
+            return keys[m.group(1)]
+    return None
 
 
 def tstr(s):
@@ -517,6 +555,7 @@ def main():
               'g2ac = %s   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))' % fmt(fl(env, 0x2ac, 1)[0])]
     if env is not None:
         L += env_words(env)
+    L += shadow_table(run, romfs, present)
     lod_run = a.lod_run if not a.lod_run or os.path.isdir(a.lod_run) else os.path.join(ROOT, 'work', 'oot', 'runs', a.lod_run)
     lod = model_lod(os.path.abspath(lod_run) if lod_run else run)
     if lod:   # (hr::ModelLod, STOPGAP(lod-table): the instance LOD choice's inputs that are not ours, as the walk logged them)

@@ -12,18 +12,41 @@ questions.
 
 Marks: C = read in the code or the bytes; I = inferred; G = guess; U = unknown.
 
-## STOPGAP(shadow-mode): the sun shadow mode
+## STOPGAP(shadow-mode): when the sun shadow is drawn
 
-`pass_sun_shadow` 0x80668fc0 (stage 9) picks the mode from `[[x21+0x168]+0x1e98]` bit 0 and `+0x1eb8` (C):
+`pass_opaque_xlu` 0x80a47660 calls `pass_sun_shadow` 0x80668fc0 at one of three points, picked by
+`[[x21+0x168]+0x1e98]` bit 0 and `+0x1eb8` (C):
 
-| Mode | Condition | What it draws |
+| Mode | Condition | Call site |
 |---|---|---|
-| 0 | bit 0 clear and +0x1eb8 == 0 | no sun shadow |
-| 1 | bit 0 set, or +0x1eb8 == 1 | U: not read |
-| 2 | bit 0 clear and +0x1eb8 == 2 | the cascades, pass keys 1-4 |
+| 0 | bit 0 clear and +0x1eb8 == 0 | 0x80a47864, early |
+| 1 | bit 0 set, or +0x1eb8 == 1 | 0x80a47af8 and 0x80a489d4 |
+| 2 | bit 0 clear and +0x1eb8 == 2 | 0x80a47cec, after the prepass |
 
-The zoo takes mode 2 whenever the scene gives a shadow, as every capture does. The writers of +0x1e98 bit 0 and
-+0x1eb8 are not read; mode 1's passes are not read.
+The mode is when, not whether: every mode calls `pass_sun_shadow`, which applies its own gate (STOPGAP(depth-shadow-gate)).
++0x1eb8 == 2 agrees with ModelSceneConfigParam Main's `DepthShadowDrawTiming` 2 (I). The zoo takes mode 2. The writers of
++0x1e98 bit 0 and +0x1eb8 are not read.
+
+## STOPGAP(depth-shadow-gate): whether the cascades are drawn
+
+`pass_sun_shadow` (0x8066900c..0x80669044) and `sun_shadow_view_update` 0x80731040 (0x80731068..0x8073108c) draw and
+fit the cascades only when all of these hold (C), with `mod` the ModelScene's shadow module (ModelScene +0xae0):
+
+- `[mod+8]` +0xa40 == 1, +0x4e0 == 1, and +0x19f8 bit 0 clear. `[mod+8]` holds 0x20-byte parameter nodes
+  (`gfx_param_nodes_ctor` 0x80723ef0 clears all three). Their names and writers are not traced (U).
+- The view's bit in `[mod+0x360]` is set (cleared by the constructor `f_80cf9810`; its writer is U).
+
+Without the cascades the mask merge is `shadow_pre_pass_merge` variation 36 (SSAO 2, DYNAMIC_DEPTH_SHADOW 0; VS
+`bdf04fe642c233dc`, FS `a6ca4fba6181d394`, the drawlog's program `dba8de00`). It reads only c3 and, at c2 + 0x20 + 8L,
+the linear depth (L 0), the half one (1) and SSAO (2), so G stays 1 (C: verify_seed_dekutree, mask G 1 everywhere).
+
+No file decides this: ModelSceneConfigParam, ModelSceneShadowParam, the DirectionalLightParam files and
+SceneShadowSetting are the same for the Deku Tree and the scenes with cascades. Only the Deku Tree's capture lacks them.
+
+- The zoo: a sample's `[shadow] dynamic_depth_shadow` (`SunShadow::cascades`), which `sample_from_run.py` reads from
+  the reference run's merge (its FS code key among the program's variations, an option kept only when all variations
+  sharing the key agree). Without a sample the cascades are drawn.
+- To close it: find the writers of the three bytes (a game run that logs them per scene, then their stores).
 
 ## STOPGAP(shadow-env-words): env 0x410..0x42c and 0x700..0x70c
 
@@ -56,8 +79,11 @@ the Model FS uses it only in the caustics term, `caustics × (1 + (lit − 1) ×
 - `[env+0xdc4]` is palette value 0x39, stored by `scene_env_wm_apply` at 0x803dd0f8 next to 0x37 CausticsIntensity
   (env+0xe78) and 0x38 CausticsReflectionIntensity (env+0xe7c). By the visitor's field order it is
   CausticsShadowAffectedRatio (I). No sample's palette sets it, so it takes the class default (1 by the captures).
-- `[env+0xdc8]`: writer not found (U).
-- Captured 1 everywhere except the Deku Tree (0, with CausticsIntensity 130; not explained).
+- `[env+0xdc8]`: writer not found (U). Only `f_803b3530` and `wm_mgr_update` 0x803ecde0 read it, as the middle word of
+  a 12-byte triple at +0xdc4 that they copy into the world manager's input.
+- Captured 1 everywhere except the Deku Tree (0, with CausticsIntensity 130). The Deku Tree is also the only capture
+  without the cascades (STOPGAP(depth-shadow-gate)); that the two share a cause is I.
+- The zoo: a sample's `[env_words] shadow_strength` (the captured 0x4cc), else 1.
 
 ## STOPGAP(shadow-focus): the cascade focus distance
 
