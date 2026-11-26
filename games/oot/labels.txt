@@ -1823,3 +1823,7 @@
 80688120 banc_simultaneous_groups_parse   # docs/graphics/pre-actor.md "The deletion rule": banc "SimultaneousGroups": a 0x30-byte group per entry, stored at slot+0xe0 of each member; byte +0x2c bit 1 when a member's slot+0x98 bit 13 is clear
 806876c0 banc_far_delete_groups_parse     # docs/graphics/pre-actor.md "The deletion rule": banc "FarDeleteGroups": a 0x38-byte group per entry, stored at slot+0xe8 of each member
 82f82e20 actor_draw_cull_flag_apply       # docs/graphics/pre-actor.md "Recipe: precomputed culling": draw component +0x6c: bit 11 sets bit 12 (unless bits 8, 9 clear and +0xbc bit 5), else clears it; returns true when bit 3 is set or state [[+0x10]+0x2c] == 4 # ? bit 12's reader
+8034eff0 screen_space_shadow_view_update  # docs/graphics/shadows.md "Recipe: the screen-space shadow": per view, writes the context block (o+0x280) and the light's screen position o+0x308..0x314; gated by o+0x318 bit 0
+8065e9a0 screen_space_shadow_dispatch     # docs/graphics/shadows.md "Recipe: the screen-space shadow": binds depth + R8 image, the 0x30 size block, dispatches ((w+15)>>4, (h+7)>>3, 1)
+80839f60 scene_shadow_setting_ss_enable   # docs/graphics/shadows.md: returns &SceneShadowSetting.IsEnableScreenSpaceShadow (+0x6f; own when +0x77 bit 0, else the parent's)
+831cdf50 scene_shadow_setting_parse       # docs/graphics/shadows.md: GameBancParam SceneShadowSetting member registration (names and offsets)

@@ -259,7 +259,142 @@ take it up from the first pass that diverges, not from this final-image differen
    on, no depth write, write mask G|B, blend MIN. It reads the map and the linear depth; its uniforms are the
    `LocalDepthShadow` block. So G = min(sun, local), B = local AO / shadow.
 
-Not decoded further: the recorder, the block's contents and the light list.
+Not decoded further: the recorder (`pass_local_shadow` 0x80255be0) and the light list. They are game state: the
+recipe below says what each light must hand over.
+
+### Recipe: the local depth shadows on the mask (C: the capture `verify_hf_batch15` and the two FS's IR)
+
+Hyrule Field has two local depth shadows. Each is a depth pass, then one box draw onto the mask (#4188) before the
+merge:
+
+| | Depth pass | Casters | Resolve FS |
+|---|---|---|---|
+| Foliage | step 55, 2432×2432 D32F (#4279) | the 2 foliage mesh draws (programs `b0b3b402`, `02ee95fb`; `Foliage_Turf_Alb`) | `da501c0f5e68142e` (step 56) |
+| The player | step 58, 1024×1024 D32F (#4191) | the player's 18 draws, depth-only programs | `c04435cb0d32a44a` (step 59) |
+
+Neither is the static depth shadow, so they do not contradict STOPGAP(static-shadow-gate).
+
+**The depth pass.** The casters draw with an orthographic camera block: c3 view 3×4 and projection 4×4 are the
+light's (the player's: projection diagonal (1.40372, 0.96204, −0.2), z translation −0.79266, w row (0, 0, 0, 1)).
+The view's row 2 is minus cDirection, and cDirection is the sun's travel direction.
+
+**The resolve draw.** VS `a4786d5409c1b63e`, a unit cube (36 indices, positions only): cull front, depth test on
+(function 6), no depth write, colour write mask G|B, blend MIN. Textures: c2+0x20 the depth map with a compare
+sampler (linear, clamp to border, border 1), c2+0x28 the normalised linear depth (#4277). Blocks: bank 3 the camera
+block, bank 4 the environment block, bank 5 the `LocalDepthShadow` block (0x200 bytes).
+
+**The block** (names from the archive's string pool, matched by value: I for the names):
+
+| Offset | Member | Value |
+|---|---|---|
+| +0x00 | cInvView, 3×4 | the main camera's world matrix |
+| +0x30 | cGSysCtxNearFarParam2 | (near, far − near, tan x, −tan y): (0.1, 24999.9, 0.829, −0.466) |
+| +0x50 | cCubeWorldViewProj, 4×4 | the box to clip (the VS) |
+| +0x90 | cCubeInvWorldView, rows +0x90 / +0xa0 / +0xb0 | view space to the box's unit cube (−0.5..0.5) |
+| +0xd0 | cShadowMatrix, 4×4 | world to the map: (0.5, −0.5, 0.5) scale and +0.5 bias times the light's projection × view |
+| +0x110 | cSphereAoDampParam | xyz a world point, w a radius: the player's position and 0.3; (0, 0, 0, 0.3) for foliage |
+| +0x120 | cShadowPcfOffset (xy), cAoPcfOffset (zw) | player (0.002478, 0.002478, 0.018587, 0.018587); foliage 0.0025 ×4 |
+| +0x130 | cHeightDampParam | (start, end, cShadowAlpha at +0x138): player (0, 0.3, 1); foliage (0, 0.2, 0.97) |
+| +0x140 | cAabbHeight and cAoShadowUpperDampParam | (y1, y0, a, b): player (150.47, 151.897, 0.4, 0.6); foliage (138.008, 165.986, 0.999, 1) |
+| +0x150 | cPixelDistFadeOutParam (xy), cAoScale (+0x158) | player (100000, 200000, 1); foliage (31, 40, 0.388) |
+| +0x160 | cDirection | (−0.0445, −0.6727, 0.7385) |
+| +0x170 | | (1 / 1920, 1 / 1080) |
+
+**The fragment stage.**
+
+1. d = linear depth × c5[0x34] + c5[0x30]. The view position is v = (−d × ray.x, −d × ray.y, −d), with the ray from
+   the VS (varying 0).
+2. q = cCubeInvWorldView × v. The fragment is discarded when any |q component| > 0.5.
+3. A view normal n comes from the linear depth: one gather at the uv + 0.25 texel, the three neighbour positions
+   rebuilt with the camera block's words (c3 +0x78, +0x88, +0xe0, +0x100, +0x110, +0x114, +0x128, +0x12c), three
+   normalised cross products averaged and renormalised.
+4. The receiver offset: t = sat(−n · env[0x40..0x48]) (I: the main light's view direction);
+   o = env 0x430 + t^(env 0x438) × (env 0x434 − env 0x430), the LocalShadowOffset words. p = v + n × o.
+5. W = cInvView × p (world). s = cShadowMatrix × W, uv = s.xy / s.w, ref = s.z / s.w.
+6. The taps (each a compare sample, 1 = lit):
+   - the player's FS: shadow = the mean of 4 taps at uv ± 0.5 × cShadowPcfOffset; ao = the mean of 9 taps at
+     uv + {−1, 0, 1} × cAoPcfOffset;
+   - the foliage FS: one mean of 9 taps at uv + {−1, 0, 1} × cShadowPcfOffset, used for both.
+7. The fades:
+   - h = sat(((q.z + 0.5) − c5[0x130]) / (c5[0x134] − c5[0x130])), q.z from row +0xb0;
+   - the foliage FS multiplies h by 1 − sat((|v| − c5[0x150]) / (c5[0x154] − c5[0x150]));
+   - u = 1 − sat(((1 − sat((W.y − c5[0x144]) / (c5[0x140] − c5[0x144]))) − c5[0x148]) / (c5[0x14c] − c5[0x148]));
+   - the player's FS also has r = 1 − sat(|W − c5[0x110..0x118]| / c5[0x11c]).
+8. The outputs:
+   - G = 1 − h × c5[0x138] × (1 − shadow);
+   - B = 1 − (1 − ao) × u × h × c5[0x158], times r inside the product for the player's FS.
+
+**What a light hands over:** the map size, its caster draws, the light's view and projection, the box, and the
+block's words from +0x110 on. The rules that produce them are in the recorder, which is not traced.
+
+### Recipe: the screen-space shadow (C unless marked)
+
+**Gate.** The pass runs when bit 0 of `[[scene+0xc08]+0x318]` is set. `scene_banc_shadow_setting_apply`
+(0x8083a03c..0x8083a054) copies it from GameBancParam `SceneShadowSetting.IsEnableScreenSpaceShadow` (follow
+`$parent`; default false; the parser `f_831cdf50` stores the value at +0x6f, `f_80839f60` reads it). Hyrule Field
+sets it; Kokiri Forest and the Deku Tree do not. The same bit hands the texture to the merge
+(`pass_scene_pipeline` 0x80662a8c), which is why the merge is the SS_SHADOW_TYPE 1 variation there (I for the
+option select).
+
+**Order.** `pass_scene_pipeline` allocates the target (`pass_screen_space_shadow` 0x80664830) and records the
+dispatch (`f_8065e9a0`) at 0x8066151c / 0x80661534, before the mask merge of the same frame. The target is an R8
+image of the scene target's size (1920×1080). It is written as a storage image, not as a render target.
+
+**The dispatch.** AglShader `screen_space_shadow` (compute, one variation, stage `ba798e13d3ea7dfa`), groups
+((w + 15) >> 4, (h + 7) >> 3, 1), so 120×135×1 with a 16×8 local size.
+
+| Binding | Content |
+|---|---|
+| texture c0+0x30 | the scene depth (D32F, #4370) |
+| image c0+0x38 | the R8 target |
+| bank 3, 0x80 bytes | the context block below |
+| bank 4, 0x30 bytes | the size block below |
+
+**The context block** (`f_8034eff0`, called per view from `f_80074b60` 0x800755c4). L is the vec3 at
+`[scene+0x9a8]+0x198`: the direction towards the main light (minus cDirection). V is the camera's view 3×4, P its
+projection (P11 is negative), near and far the camera's.
+
+| Offset | Value | Capture |
+|---|---|---|
+| +0x00 | −(V row 0 · L) × 0.5 × P00 | 0.02686 |
+| +0x04 | −(V row 1 · L) × 0.5 × P11 | 0.72134 |
+| +0x08 | −(V row 2 · L) | −0.73855 |
+| +0x0c | near | 0.1 |
+| +0x10 | the 8 bytes at camera +0x1e8 | 0, 0 |
+| +0x18 | near × (1 / (far − near)) | 4.000016e-06 |
+| +0x1c | 1 − near / far | 0.999996 |
+| +0x20 | far − near | 24999.9 |
+| +0x24 | 1 / (far − near) | 4.000016e-05 |
+| +0x28, +0x2c | P22, P23 | −1.000008, −0.2000008 |
+| +0x30 | u32 `[o+0x320]` | 16 |
+| +0x34 | ((P23 − P22 × z0) × 0.5) / z0 + 0.5, z0 = clamp(`[o+0x32c]`, near, far) | 0.999004 (z0 = 100) |
+| +0x38 | the same with z1 = clamp(`[o+0x330]`, near, far) | 0.9999707 (z1 = 3000) |
+| +0x3c | `[o+0x328]` | 1e-06 |
+| +0x40 | `[o+0x324]` | 0.03 |
+
+The same function computes the light's screen position. With c = P × V applied to L as a direction (w = 0):
+X = −c.x, Y = c.y, Z = −c.z, W = −c.w.
+
+- s = 0.5 / W; when −2e-6 < W < 0, s = −250000; when 0 ≤ W < 2e-6, s = 250000.
+- `[o+0x308]` = X × s + 0.5; `[o+0x30c]` = Y × s + 0.5 (both fmadd).
+- `[o+0x314]` = 1 when W > 0, else −1.
+- `[o+0x310]` = 0.5 when W = 0, else Z × 0.5 / W + 0.5.
+
+**The size block** (`f_8065e9a0` 0x8065eea4..0x8065eef4):
+
+| Offset | Value | Capture |
+|---|---|---|
+| +0x00 | u32 w, h | 1920, 1080 |
+| +0x08 | 1 / w, 1 / h | |
+| +0x10 | `[o+0x308]` × w, `[o+0x30c]` × h | 1029.83, −514.84 |
+| +0x18 | `[o+0x310]`, `[o+0x314]` | 1.000004, 1 |
+| +0x20 | `[o+0x31c]` × h / (float)`[o+0x320]` | 1.35 (`[o+0x31c]` = 0.02) |
+
+The six parameters `[o+0x31c]..[o+0x330]` (0.02, 16, 0.03, 1e-6, 100, 3000) are the capture's; their writer is U.
+
+**The program.** It writes 1 where the depth is outside (+0x34, +0x38), that is nearer than z0 or beyond z1.
+Elsewhere it marches the depth image from the pixel towards the light's screen position in steps of the +0x20
+length. Run the stage as is; its loop is not transcribed here.
 
 ### Recipe: the projection shadows (gsys_projection0/1, c3 +0x230..0x29c)
 
