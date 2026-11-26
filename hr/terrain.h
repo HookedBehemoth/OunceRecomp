@@ -37,15 +37,36 @@ inline std::vector<std::string> terrain_bake_variants(uint32_t category) {
     return {"child", "", "adult"};
 }
 
+/// The main view's frustum for the terrain's visibility test (f_8043d720 0x8043d720 with the planes of f_8043e080
+/// 0x8043e080): 6 world planes (n, d) with n pointing out of the frustum (a point p is outside a plane when n.p > d),
+/// and the world AABB of the frustum's 8 corners (F+0x250..+0x264)
+struct TerrainFrustum {
+    float planes[6][4] = {};
+    float min[3] = {}, max[3] = {};
+};
+
+/// The frustum of a camera as the frustum class F holds it (docs/graphics/shadows.md "The frustum class F"): view (world
+/// to view, 3x4 rows), fovy (radians), aspect, near, far and the projection offset.
+/// With t = tan(fovy / 2): T = t (1 + 2 oy), B = -t (1 - 2 oy), L = -t aspect (1 - 2 ox), R = t aspect (1 + 2 ox); the
+/// four side planes pass through the eye, the near plane through eye - near Z and the far plane through eye - far Z
+/// (Z the view's third axis in world space; f_8043e080 0x8043e0b0..0x8043e300)
+TerrainFrustum terrain_frustum(const float view[12], float fovy, float aspect, float near_, float far_,
+                               const float offset[2]);
+
 struct TerrainOptions {
     float eye[3] = {0, 0, 0};
     // (the bake files' variant: tried in this order (".child." -> "<area>.child.bake_ao.extm"; "" the plain file))
     std::vector<std::string> bake_variants{"child", "", "adult"};
     bool depth_passes = true;   // (also the prepass / cascade draws: Draw::depth[0] and [1])
+    // (the main view's visibility test: when set, a tile is drawn only when its box and every ancestor node's box pass
+    // f_8043d720's pre-test and plane test. STOPGAP(terrain-occluder): the occluder grid O, the test after the planes,
+    // is not applied; STOPGAP(terrain-deformer-y): the scene's deformer y offsets (scene+0x2d58) are taken as 0)
+    bool frustum_test = false;
+    TerrainFrustum frustum;
 };
 
 struct TerrainStats {
-    uint32_t scenes = 0, tiles = 0, lod0 = 0, grid16 = 0, textures = 0;
+    uint32_t scenes = 0, tiles = 0, lod0 = 0, grid16 = 0, textures = 0, culled = 0;
     std::vector<std::string> notes;
 };
 

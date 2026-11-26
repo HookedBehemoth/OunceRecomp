@@ -225,6 +225,35 @@ void put(std::vector<uint8_t>& b, uint32_t off, std::initializer_list<float> v) 
 
 }  // namespace
 
+TerrainFrustum terrain_frustum(const float view[12], float fovy, float aspect, float near_, float far_,
+                               const float offset[2]) {
+    TerrainFrustum F;
+    const float t = std::tan(fovy / 2);
+    const float T = t * (1 + 2 * offset[1]), B = -t * (1 - 2 * offset[1]);
+    const float L = -t * aspect * (1 - 2 * offset[0]), R = t * aspect * (1 + 2 * offset[0]);
+    // (view space, looking down -z, depth w = -z: left x >= L w, right x <= R w, bottom y >= B w, top y <= T w,
+    // near w >= near, far w <= far; each as an outward normal n_v and d_v)
+    const float nv[6][4] = {{-1, 0, -L, 0}, {1, 0, R, 0}, {0, -1, -B, 0}, {0, 1, T, 0}, {0, 0, 1, -near_}, {0, 0, -1, far_}};
+    for (int i = 0; i < 6; i++) {
+        // (to world: n_w = R^T n_v; with p_v = R p_w + tv, n_v.p_v <= d_v is n_w.p_w <= d_v - n_v.tv)
+        float n[3], ntv = 0;
+        for (int k = 0; k < 3; k++) n[k] = view[0 + k] * nv[i][0] + view[4 + k] * nv[i][1] + view[8 + k] * nv[i][2];
+        for (int r = 0; r < 3; r++) ntv += nv[i][r] * view[4 * r + 3];
+        F.planes[i][0] = n[0], F.planes[i][1] = n[1], F.planes[i][2] = n[2], F.planes[i][3] = nv[i][3] - ntv;
+    }
+    // (the AABB of the 8 corners: (x w, y w, -w) at w = near and far, x in {L, R}, y in {B, T}, to world p_w = R^T (p_v - tv))
+    for (int k = 0; k < 3; k++) F.min[k] = 1e30f, F.max[k] = -1e30f;
+    for (int c = 0; c < 8; c++) {
+        const float w = c & 4 ? far_ : near_;
+        const float pv[3] = {(c & 1 ? R : L) * w - view[3], (c & 2 ? T : B) * w - view[7], -w - view[11]};
+        for (int k = 0; k < 3; k++) {
+            const float p = view[0 + k] * pv[0] + view[4 + k] * pv[1] + view[8 + k] * pv[2];
+            F.min[k] = std::min(F.min[k], p), F.max[k] = std::max(F.max[k], p);
+        }
+    }
+    return F;
+}
+
 std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mips) {
     // (STOPGAP(terrain-normal-k): k = 1/1040, fitted against five captured normal maps. The game's is gen_normalmap's c3
     // word cTextureInfo.z x 2; that word's writer is untraced)
@@ -456,9 +485,26 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             int level, n;
         };
         std::vector<Tile> tiles;
-        // (STOPGAP(terrain-lod): the select, without the frustum test: tiles behind the eye are drawn too (they also cast into the
-        // cascades); the distance from the eye to the node's box, its height range from the deepest height area)
-        auto select = [&](auto&& self, float x0, float z0, int L) -> bool {
+        // (the visibility test of f_8043d720 0x8043d720 for a node's box [x0, x0 + s] x [lo, hi] x [z0, z0 + s], the box
+        // of the record (centre +- size / 2, y +0x14 / +0x18). The pre-test (0x8043dc4c..0x8043dc7c): culled unless the
+        // box overlaps the frustum's world AABB, touching counts as overlap. The plane test (0x8043dc1c..0x8043dc48): per
+        // plane the box corner with the least n.v (the min coordinate where n > 0, else the max); culled when n.v > d.
+        // A record is tested only when its parent passed (0x8043db84..0x8043db98))
+        auto visible = [&](float x0, float z0, float s, float lo, float hi) {
+            if (!opt.frustum_test) return true;
+            const TerrainFrustum& F = opt.frustum;
+            const float b0[3] = {x0, lo, z0}, b1[3] = {x0 + s, hi, z0 + s};
+            for (int k = 0; k < 3; k++)
+                if (b1[k] < F.min[k] || b0[k] > F.max[k]) return false;
+            for (const auto& p : F.planes) {
+                float v = 0;
+                for (int k = 0; k < 3; k++) v += p[k] * (p[k] > 0 ? b0[k] : b1[k]);
+                if (v > p[3]) return false;
+            }
+            return true;
+        };
+        // (STOPGAP(terrain-lod): the distance from the eye to the node's box, its height range from the deepest height area)
+        auto select = [&](auto&& self, float x0, float z0, int L, bool parent_visible) -> bool {
             const float s = W / std::ldexp(1.0f, L);
             const int ha = area_of(kKindId[kHeight], x0, z0, s);
             if (ha < 0) return true;
@@ -469,24 +515,28 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
             if (d > end[L]) return false;
             if (d > kCullFar) return true;   // (culled)
+            const bool vis = parent_visible && visible(x0, z0, s, lo, hi);
             // (a leaf (tera_ground_node_test 0x807fbc0c..0x807fbc48): the size below 16; or the level at least the context's
             // minimum and d > tera end_L; or the level above the context's maximum (STOPGAP(terrain-lod): the context's
             // minimum and maximum levels are not read: 0 and none))
             if (s < kLeafBelow || d > end[L + 1]) {
-                tiles.push_back({x0, z0, s, lo, hi, L, 32});
+                if (vis) tiles.push_back({x0, z0, s, lo, hi, L, 32});
+                else st.culled++;
                 return true;
             }
             for (int c = 0; c < 4; c++) {
                 const float cx = x0 + (c & 1) * s / 2, cz = z0 + (c >> 1) * s / 2;
-                if (!self(self, cx, cz, L + 1)) {
+                if (!self(self, cx, cz, L + 1, vis)) {
                     const int ca = area_of(kKindId[kHeight], cx, cz, s / 2);
                     const AreaFile& cf = *t.areas[ca >= 0 ? ca : ha].file(kKindId[kHeight]);
-                    tiles.push_back({cx, cz, s / 2, cf.lo * t.max_height + sc.offset[1], cf.hi * t.max_height + sc.offset[1], L, 16});
+                    const float clo = cf.lo * t.max_height + sc.offset[1], chi = cf.hi * t.max_height + sc.offset[1];
+                    if (vis && visible(cx, cz, s / 2, clo, chi)) tiles.push_back({cx, cz, s / 2, clo, chi, L, 16});
+                    else st.culled++;
                 }
             }
             return true;
         };
-        select(select, rx, rz, 0);
+        select(select, rx, rz, 0, true);
 
         // (gsys_user0, the scene's block (5024 bytes; C, Kokiri): sizes, the eye, the materials, the LOD ranges, the snap table)
         std::vector<uint8_t> u0(kUser0, 0);
