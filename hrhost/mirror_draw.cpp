@@ -111,6 +111,60 @@ bool write_image(const hr::PostImage& im, const std::string& path) {
     return std::fclose(f) == 0 && ok;
 }
 
+/// An RGBA8 PNG with stored (uncompressed) deflate blocks: no zlib in the game's process (about 4 bytes a pixel)
+bool write_png(const std::string& path, uint32_t w, uint32_t h, const std::vector<uint8_t>& rgba) {
+    if (rgba.size() < (size_t)w * h * 4) return false;
+    static uint32_t crc_table[256];
+    if (!crc_table[1])
+        for (uint32_t n = 0; n < 256; n++) {
+            uint32_t c = n;
+            for (int k = 0; k < 8; k++) c = c & 1 ? 0xedb88320u ^ (c >> 1) : c >> 1;
+            crc_table[n] = c;
+        }
+    std::vector<uint8_t> out = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+    auto be32 = [](std::vector<uint8_t>& o, uint32_t v) {
+        for (int i = 3; i >= 0; i--) o.push_back((uint8_t)(v >> (8 * i)));
+    };
+    auto chunk = [&](const char* type, const std::vector<uint8_t>& data) {
+        be32(out, (uint32_t)data.size());
+        const size_t at = out.size();
+        out.insert(out.end(), type, type + 4);
+        out.insert(out.end(), data.begin(), data.end());
+        uint32_t c = 0xffffffffu;
+        for (size_t i = at; i < out.size(); i++) c = crc_table[(c ^ out[i]) & 0xff] ^ (c >> 8);
+        be32(out, c ^ 0xffffffffu);
+    };
+    std::vector<uint8_t> ihdr;
+    be32(ihdr, w), be32(ihdr, h);
+    ihdr.insert(ihdr.end(), {8, 6, 0, 0, 0});
+    chunk("IHDR", ihdr);
+    // (the rows with filter byte 0, in stored blocks of at most 65535 bytes, zlib header 0x78 0x01, Adler-32 at the end)
+    std::vector<uint8_t> raw;
+    raw.reserve((size_t)h * (w * 4 + 1));
+    for (uint32_t y = 0; y < h; y++) {
+        raw.push_back(0);
+        raw.insert(raw.end(), rgba.begin() + (size_t)y * w * 4, rgba.begin() + (size_t)(y + 1) * w * 4);
+    }
+    std::vector<uint8_t> z = {0x78, 0x01};
+    for (size_t at = 0; at < raw.size() || at == 0;) {
+        const size_t n = std::min<size_t>(65535, raw.size() - at);
+        z.push_back(at + n == raw.size() ? 1 : 0);
+        z.push_back((uint8_t)n), z.push_back((uint8_t)(n >> 8)), z.push_back((uint8_t)~n), z.push_back((uint8_t)(~n >> 8));
+        z.insert(z.end(), raw.begin() + at, raw.begin() + at + n);
+        at += n;
+        if (n == 0) break;
+    }
+    uint32_t a = 1, b = 0;
+    for (uint8_t v : raw) a = (a + v) % 65521, b = (b + a) % 65521;
+    be32(z, b << 16 | a);
+    chunk("IDAT", z);
+    chunk("IEND", {});
+    FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return false;
+    const bool ok = std::fwrite(out.data(), 1, out.size(), f) == out.size();
+    return std::fclose(f) == 0 && ok;
+}
+
 /// The skeleton cross-check, two ways. "pass": hr's world pass (hr/skeleton.h) on the engine's own records at the fence,
 /// against the engine's bone worlds (checks the port). "handover": the same pass on the locals the calls and the pose
 /// writers handed over (a bone neither touched: its resource bind pose), against the same worlds
@@ -391,6 +445,19 @@ void draw(const Job& job) {
     }
     hr::PostImage nld;
     const bool wrote = g->renderer.read_shadow(1, nld, error) && write_image(nld, out_dir + "/bloom/nld.bin");
+    // (viewable images: the scene target (bloom/scene.bin; mirror_view.py makes its PNG) and hr's presented frame with the
+    // default tonemap (STOPGAP(mirror-draw-env): no palette), final.png)
+    std::string view_note = "final.png";
+    {
+        hr::PostImage sc;
+        std::string why;
+        if (!g->renderer.read_post(0, sc, why) || !write_image(sc, out_dir + "/bloom/scene.bin")) view_note = "no scene.bin (" + why + ")";
+        hr::Tonemap tm;
+        tm.dof_near = cam.near_, tm.dof_far = cam.far_;
+        hr::Presented shot;
+        if (!g->renderer.present(tm, shot, why) || !write_png(out_dir + "/final.png", t.width, t.height, shot.rgba))
+            view_note += "; no final.png (" + why + ")";
+    }
     if (FILE* f = std::fopen((out_dir + "/draws.tsv").c_str(), "w")) {
         std::fprintf(f, "model\tlabel\tinstance\ttranslucent\ttx\tty\ttz\n");
         for (const hr::DrawRecord& r : recs)
@@ -414,10 +481,10 @@ void draw(const Job& job) {
     for (const auto& [name, k] : missing_names)
         if (miss.size() < 600) miss += " " + name + "x" + std::to_string(k);
     logf("hr mirror draw at present %lld: %zu models, %llu placements (%llu without a loaded model:%s); %u draws (%u translucent); "
-         "models loaded %llu, failed %llu; camera eye %g %g %g; nld %s; out %s",
+         "models loaded %llu, failed %llu; camera eye %g %g %g; nld %s; images %s; out %s",
          (long long)present, set.size(), (unsigned long long)placements, (unsigned long long)missing, miss.c_str(), fs.draws,
          fs.translucent, (unsigned long long)g->loaded, (unsigned long long)g->failed, cam.eye[0],
-         cam.eye[1], cam.eye[2], wrote ? "written" : error.c_str(), out_dir.c_str());
+         cam.eye[1], cam.eye[2], wrote ? "written" : error.c_str(), view_note.c_str(), out_dir.c_str());
 }
 
 void worker() {

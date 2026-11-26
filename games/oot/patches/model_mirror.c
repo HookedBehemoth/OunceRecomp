@@ -1058,6 +1058,66 @@ PATCH_AT(0x800d4320, word(0x17ffffb9), before, none, mirror_view_link_b, x0, x8)
     hr.model_view_bit0(x0, (int)(x8 & 1));
     view_other(1, x0, (uint32_t)x8);
 }
+/* ---- run request (census only, the dump's present): which tera view each pass draws and whether the occluder is
+   valid (docs/graphics/terrain.md "Recipe: the shader LOD class, the pass's tera view and the seam programs").
+   draw_shape 0x8008f9e4: x19 the draw context, w1 = c1 the tera view byte [[[g_84eb0cf8]+0x68]+0x158 + 2 ctx+0x38].
+   draw_deformable_model's call of tera_view_mask_build at 0x80436d10: w2 the tera view, w3 the camera index (ctx+0x63),
+   x4 the frustum record F, x5 the occluder O (0 unless pass byte 0 / 3), w28 the pass byte (ctx+0x39). Each distinct
+   tuple is logged once */
+enum { kTvSeen = 64 };
+static uint64_t s_tv_seen[kTvSeen];
+static uint32_t s_tv_n;
+static int tv_first(uint64_t key) {
+    os_mutex_lock(&s_walk_lock);
+    uint32_t i = 0;
+    for (; i < s_tv_n && s_tv_seen[i] != key; i++) {}
+    const int fresh = i == s_tv_n && s_tv_n < kTvSeen;
+    if (fresh) s_tv_seen[s_tv_n++] = key;
+    os_mutex_unlock(&s_walk_lock);
+    return fresh;
+}
+PATCH_AT(0x8008f9e4, word(0x3100043f), before, none, mirror_probe_tera_view, x19, w1) {
+    if (!level() || hos_present_count != dump_present()) return;
+    uint8_t b[3] = {0, 0, 0};
+    sread(x19 + 0x38, &b[0], 1), sread(x19 + 0x39, &b[1], 1), sread(x19 + 0x63, &b[2], 1);
+    const uint64_t key = 1ull << 40 | (uint64_t)b[0] << 24 | (uint64_t)b[1] << 16 | (uint64_t)b[2] << 8 | (uint8_t)w1;
+    if (tv_first(key))
+        hos_log("model mirror: probe draw_shape: ctx+0x38 %u ctx+0x39 %u ctx+0x63 %u -> tera view %d at present %lld", b[0], b[1], b[2],
+                (int)(int8_t)w1, (long long)hos_present_count);
+}
+PATCH_AT(0x80436d10, word(0x94001a84), before, none, mirror_probe_tera_mask, w2, w3, x4, x5, w28) {
+    if (!level() || hos_present_count != dump_present()) return;
+    const uint64_t key = 2ull << 40 | (uint64_t)(w2 & 0xff) << 24 | (uint64_t)(w3 & 0xff) << 16 | (uint64_t)(w28 & 0xff) << 8 | (x5 != 0);
+    if (!tv_first(key)) return;
+    float f[2] = {0, 0}, e[3] = {0, 0, 0}, o6a0 = 0;
+    uint32_t o0 = 0;
+    uint8_t o6df = 0;
+    sread(x4 + 0x1c8, f, sizeof f);   /* (near, far) */
+    sread(x4 + 0xe4, &e[0], 4), sread(x4 + 0xf4, &e[1], 4), sread(x4 + 0x104, &e[2], 4);   /* (the eye: the inverse view's translation) */
+    float fovy = 0;
+    sread(x4 + 0x1d0, &fovy, 4);
+    if (x5) sread(x5, &o0, 4), sread(x5 + 0x6a0, &o6a0, 4), sread(x5 + 0x6df, &o6df, 1);
+    hos_log("model mirror: probe tera_view_mask_build: tera view %u camera %u pass byte %u; F %#llx near %g far %g fovy %g eye (%g, %g, %g); "
+            "O %#llx w[O] %#x f[O+0x6a0] %g b[O+0x6df] %u at present %lld", (unsigned)(w2 & 0xff), (unsigned)(w3 & 0xff), (unsigned)(w28 & 0xff),
+            (unsigned long long)x4, f[0], f[1], fovy, e[0], e[1], e[2], (unsigned long long)x5, o0, o6a0, o6df, (long long)hos_present_count);
+}
+/* tera_view_mask_build 0x8043d720 at entry (all three callers: draw_deformable_model, tera_drawable_precull, f_83a741c0):
+   w2 the tera view, w3 the camera index, x4 F, x5 O, x30 the caller. Each distinct (view, camera, O set, caller) once */
+PATCH_AT(0x8043d720, word(0xd503237f), before, none, mirror_probe_tera_mask_entry, w2, w3, x4, x5, x30) {
+    if (!level() || hos_present_count != dump_present()) return;
+    const uint64_t lr = guest_of(x30);
+    const uint64_t key = 3ull << 40 | (uint64_t)(w2 & 0xff) << 32 | (uint64_t)(w3 & 0xff) << 24 | (uint64_t)(x5 != 0) << 23 | (lr & 0x7fffff);
+    if (!tv_first(key)) return;
+    float nf[3] = {0, 0, 0}, o6a0 = 0, o6a4 = 0;
+    uint32_t o0 = 0;
+    uint8_t o6df = 0;
+    sread(x4 + 0x1c8, nf, sizeof nf);
+    if (x5) sread(x5, &o0, 4), sread(x5 + 0x6a0, &o6a0, 4), sread(x5 + 0x6a4, &o6a4, 4), sread(x5 + 0x6df, &o6df, 1);
+    hos_log("model mirror: probe tera_view_mask_build entry from %#llx: tera view %u camera %u; F %#llx near %g far %g fovy %g; O %#llx "
+            "w[O] %#x f[O+0x6a0] %g f[O+0x6a4] %g b[O+0x6df] %u at present %lld", (unsigned long long)lr, (unsigned)(w2 & 0xff),
+            (unsigned)(w3 & 0xff), (unsigned long long)x4, nf[0], nf[1], nf[2], (unsigned long long)x5, o0, o6a0, o6a4, o6df,
+            (long long)hos_present_count);
+}
 /* f_804295a0 (a placement unit set: units [[set+0x140] + 8i], i < w[set+0x100]) copies bit 0 of the unit's instance
    record h[rec+0x86] into w[mu+8] at 0x80429b58 and 0x80429cf0 (x24 mu, w9 the word). mirror_draw_24's debug.watch on
    Land_LonLon_Carriage_A_01's w[mu+8] found the first (p356, 0xffffffff -> 0xfffffffe) */
