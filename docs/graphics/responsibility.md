@@ -199,6 +199,11 @@ These parts are not settled by the decisions above. "Where" uses the address ran
 "How engine and game code are told apart"; a function in the hot region below 0x81240000 cannot be classed by its
 address. Items marked **decide** need the user's call; the others follow from a decision already made.
 
+The four **decide** items are settled (2026-11-26): the recommendation in each row stands. Pre-actor placements and
+their display judge are Game, precomputed culling is Game, vfx emitter state is Game with the simulation Ours in the
+end (the CPU particle arrays handed over as a first stage), and the blended palette values are Game with the derived
+environment words and the adapted exposure Ours.
+
 | # | Part | Where the code lives, who calls it | Recommendation | What decides it |
 |---|---|---|---|---|
 | 1 | Pre-actor placements and their display judge | `actor_slot_preactor_bind` 0x83b044d0, `actor_preactor_model_build` 0x83b08450 and `actor_preactor_render_update` 0x83b0a9e0 are in the engine:: module framework (the actor base); the manager is `[g_84eb1940]+8`. It builds ModelUnits and instance records itself, through the same entry points as actors (C) | **Game.** It is the actor framework's placement list and reaches us as model groups and instance records. The per-view cull of its instances is ours. **decide** | Whether hr should set its own display distances: then the display test (slot+0x98 bit 12) becomes ours and must be patched out of the framework |
