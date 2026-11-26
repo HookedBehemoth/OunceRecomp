@@ -1180,11 +1180,50 @@ Results from `mirror_draw_16`:
 - **Carriage, HidingHoleCover and DrawBridge.** Each has a second unit whose word is 0xfffffffe and which is requested
   into a walk list, so the mirror draws it while the game does not. Neither this clear nor the four stores of
   `actor_model_state_update` ran on these units, so their writer is still not found (U).
+
+**Other writers of bit 0 of w`[mu+8]` (C for the stores; that one of them hit these units is I).** A scan for a
+load of +8, a bit 0 clear or insert and a store back to +8 finds these, beside the two known writers:
+
+- `actor_link_unit_view_bit0` 0x800d4120 (x0 unused here, x1 = A). It is called from `actor_model_calc`
+  (0x800ce478, 0x800ce9f4) with A = `[actor+0x3d8]`, and from 16 other sites. In `actor_model_calc` the call runs
+  when actor w+0x4a8 bit 0 is set, A+0x98 bit 13 is set, actor w+0x2c is not in 7..11 and actor w+0x30 bit 16 is
+  clear. Just before the call, it clears A+0x98 bit 11 atomically (`ldclr` 0x800ce45c, 0x800ce9d8).
+  - v = (w`[A+0x98]` & 0x800f83) == 0x800 (0x800d4134..0x800d4164).
+  - For each of the two links `[A+0x70]` and `[A+0x78]`, the link L must satisfy `[L]` == A. mu is
+    `f_80359200`(`[A+0x68]`). The function writes h`[[L+8]+0x86]` bit 0 = v (an instance record).
+  - When mu+0x48 is 0 (not instanced), bit 0 of w`[mu+8]` becomes v, and is stored only when it changes
+    (0x800d42dc..0x800d42f8, 0x800d4300..0x800d431c). When instanced, bit 0 is set only when v = 1
+    (0x800d4324, 0x800d432c).
+  - From `actor_model_calc`, bit 11 has just been cleared, so v = 0 and the call gives 0xfffffffe on a
+    unit that was 0xffffffff. So an actor whose `[actor+0x3d8]` object has bit 13 hides the units linked to that
+    object in the main view. What A is (I: a body or link object with a model handle at +0x68) and who sets
+    its bit 11 are U. Its two links fit "a second unit" on each of the three actors (I).
+- `f_83379c40` (from `f_80dff110`, `f_83379ba0`) and `f_82965d20` (from `f_82965cb0`, `f_829660d0`): bit 0 of
+  w`[[obj+0x68]+8]` = the argument (0x83379c90, 0x82965d68). The object is U.
+- `f_831e1cc0` (from `f_804a0c80`): bit 0 of w`[x8+8]` from a per-entry value (0x831e1da8). The object is U.
+
+**Run request:** break on 0x800d42f8, 0x800d431c, 0x83379c94, 0x82965d6c and 0x831e1da8 from boot to p1500. For each
+hit, log x0 (mu) and, for the first, the actor at `actor_model_calc`'s x19. Then match the mu against the Carriage,
+HidingHoleCover and DrawBridge second units.
 - **List 2 (+0x3260).** A `debug.watch` on its count shows code in `dynres_a` set it to 1 each frame (lr 0x8034ef80,
   0x8034eca8, 0x8034dce8, 0x80353480, inside `job_calc_runner` at 0x80099924, on the ModuleSystemWorkers).
   `job_list_reset` (0x80671414, main thread) clears it again in the same frame. So list 2 is empty at the fence and
   the cross-check cannot see it. Its adds do not go through the store at 0x8034ed18 either, because the mirror's window
   had no list-2 request. The watch reports writers only, not readers.
+
+**What goes into list 2 (C unless marked).** `dynres_a` (x19 = the scene L) adds the scene's own group
+`[L+0x3300]` every frame with an inlined `model_group_walk_list_add` (0x8034ecc4..0x8034ed24): the same tests (b g+0x241
+& 3 = 0, w g+0x20 ≥ 1, scene b+0x3200 bit 0), list k = b g+0x24a, an atomic add on the count and the store at
+0x8034ed18. `job_list_build_b` sets that group's +0x24a to 2 and gives it the one node L+0x3b88, the vfx3 placement
+array (I: the effects group). So the one add a frame is that group. The `ldadd` at 0x8034ed04 runs with lr = 0x8034eca8,
+the return of the `blr` at 0x8034eca4, which explains the watch's lr. The add is skipped when bit 13 of
+w`[[[L+0x38]+8]]` differs from w21 bit 0 (0x8034ecac..0x8034ecc0; w21 is not traced).
+
+No reader was found. Apart from `job_list_reset`'s clear (0x80671bcc), no code loads L+0x3260, +0x3264 or +0x3268. The
+offsets come only as k-indexed adds (+0x3240 + 0x10·k), and `job_calc_runner` walks k = 0 and 1 only. Other loads of
+`[L+0x3300]` are in `job_list_build_b`, `dynres_a`, `texdata_model_procedural` and five unnamed functions, none read.
+I: list 2 is a request that nothing walks, and the effects node is drawn by the vfx system, not by the model walk.
+So the mirror should not draw list 2.
 - **Depth bias.** The main view's table, view 0 of the scene (h+0x54dc = 0xeb7), holds these units/factor pairs at
   m 1..7: −1/−0.2, −5/−0.5, 1/0, 6/7, 0/0, 0/0, 0/0. So cascade 0's (6, 7) and cascades 1..3's zeros are the table's
   own values. The view was not skipped. That scene's P+0x1c38 / +0x1c58 read 0 / 0, so the 6 / 7 does not come from
@@ -1195,6 +1234,26 @@ Results from `mirror_draw_16`:
   difference (up to 4.4) has another cause (U). No Enemy_ReDead unit was the first unit of a requested group, so it was
   not rooted.
 
+**Peahat's other record writer (C for the code; that it is Peahat's is I).** Two things reach the pose after the
+hooked writers:
+
+1. **The auto-play set at `[mu+0x168]`.** Its skeletal objects apply through `f_814f5000` (vtable pointer 0x8489a9d8):
+   this = the animation object, x1 = mu+0xd8, so the records are `[[mu+0xf8]+0x18]` = `[SK+0x18]`. For each animated
+   bone it does the same write as `f_802c8520`: scale +0x10, translation +0x50, flags bits 23-27, and the rotation
+   through `g_84cb4e60` / `e68` / `e70` (0x814f5070..0x814f50fc). It runs from vfunc +0x2a0 (`f_835b6d70`), whose only
+   caller is `cull_cpu_shapes` (0x8009bc34). That is stage C, after the handover, and the mirror does not wrap it.
+   Each object loops from a random start frame (0x809bdb30). If Peahat's resource has a skeletal auto-play animation
+   (I: the rotor), its bones are rewritten every frame. These would be the bones other than 1 that differ.
+2. **The calculator on bone 1.** `model_unit_calculator_calc` does not write the record. It clears flag bits and builds
+   bone 1's world matrix, adds mu+0x2d0.. when b mu+0x2fd bit 0 is set, and calls the delegate at mu+0x170. So bone 1's
+   record staying unchanged after p834 fits. Its world, and the worlds of its children, still differ from a pose built
+   from the records alone.
+
+`model_unit_calculator_set` has one caller, `model_unit_calculator_bind` (inline copies were not searched), and Peahat
+is not among the installer's known callers. So who set Peahat's `[SK+0x50]` is U.
+**Run request:** for Peahat's mu, log the list sizes at `[mu+0x168]`+0x10 / +0x18 and break on 0x814f50f4 with x8
+inside its record set. Log b mu+0x2fd, mu+0x2d0..+0x2d8 and `[mu+0x170]` / `[mu+0x178]`.
+
 **The terrain in the mirror.** Two module entries hand the terrain over (`games/oot/patches/model_mirror.c`):
 
 - `tera_scene_load_tscb` 0x80a34fa0, at entry: x0 is the tera scene and x4 points to its name. The name is the load's
@@ -1202,9 +1261,21 @@ Results from `mirror_draw_16`:
   which is called only from `f_80b0c4e0` +0x694 (the module's scene load).
 - `tera_scene_view_update` 0x80a3ba20, at entry: s0 is the LOD scale, x0 the scene, and w1 the view index.
   `f_8079d830` calls it per frame and view. In `mirror_draw_17` the scale was 1.
+- **The LOD centre.** A view entry (the scene's 0xf8-byte entries at `[scene+0x1e30]`) holds a pending centre at
+  +0x1c..+0x24 with a priority at +0x14. Two setters store it when their priority is not below the entry's:
+  `f_80b0df00` (scene, view, &centre, priority, flag) at 0x80b0e004..0x80b0e018, called by the scene load `f_80b0ce10`
+  and by `f_80b0de10`; and `f_802320b0`, an actor's terrain component called from `actor_model_calc`, inlined at
+  0x80232580..0x80232598 with priority 1. Its centre is `[[g_84c9ea58]+0x2b8]+0x38` when the module's scene is this
+  one. `tera_scene_view_update` takes the pending centre into +0x28..+0x30 at 0x80a3bb38, resets the priority, and
+  passes it to `tera_view_update`. A `debug.watch` on +0x1c in `mirror_draw_19` showed `f_802320b0` as the only
+  writer after p865. The mirror hooks both stores and the take (0x80a3bb3c; 0x80a3bb38 is a branch target), keeping
+  the centre each view took. In `mirror_draw_20` the centre view 0 took equals the game's gsys_user0 eye bit for bit:
+  (−0.0449839, 151.997, 28.3439), where the camera's eye is 0.01 nearer in z.
+- **The unload.** `f_80a2ee50` (scene) destroys a scene. Its callers are the module's unload `f_80a2ea40`, which first
+  removes the scene from the module's list `[M+0x2d0]`, and `f_8093ad10`. The mirror drops the scene there.
 
-The mirror draw calls `hr::load_terrain` with the handed-over scenes and the main camera's eye, and draws the result
-as one more instance. Results from `mirror_draw_17`:
+The mirror draw calls `hr::load_terrain` with the handed-over scenes and the centre view 0 took (the camera's eye before
+any centre is taken), and draws the result as one more instance. Results from `mirror_draw_17`:
 
 - **Tiles.** Every terrain tile the game drew in the main prepass (36) and the colour pass (32) is in hr's set, keyed
   by gsys_user1 (position, size, level). hr draws 220 tiles in the colour pass and 232 in the prepass. The 184 extra
@@ -1213,7 +1284,8 @@ as one more instance. Results from `mirror_draw_17`:
 - **The half-grid tiles.** The game also draws 24 tiles with two programs hr does not use in these passes:
   `1aea2d8205bb6a0e` / `d8fb2215aaaa28fe` (11, the half-grid programs) and `a222906e2fa81fd3` / `081a10bcb23895e7`
   (13). Six game tiles are in neither of hr's passes.
-- **gsys_user0.** The eye differs by 0.01 in z (`terrain-centre-host`). 446 words differ, including +0x54..+0x84 and
+- **gsys_user0.** The eye differed by 0.01 in z (the camera's eye; the handed-over centre since `mirror_draw_20`). 446
+  words differ, including +0x54..+0x84 and
   +0x8a0 onwards, which hr leaves at 0.
 - **nld.** 15.00% of pixels are beyond rounding, down from 21.63% without the terrain. Of the 310954 that still
   differ, 170953 differ by less than 1e-6 and 260638 by less than 1e-3.

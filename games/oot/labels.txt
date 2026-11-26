@@ -1899,3 +1899,6 @@
 808a9970 env_cube_entry_release           # docs/graphics/ambient-probe.md "Recipe: the probe cube's schedule and blend": (entry, keep) clears a finished capture request (+0x160, +0x1a0, +0x19c; +0x168 = 3)
 8330c570 seq_update_static_depth_shadow   # docs/graphics/shadows.md "Recipe: the depth bias": SeqOneShotUpdateStaticDepthShadow's virtual: env b+0x11a6 = 1, b+0xe42 = 1
 8049a790 env_static_shadow_update         # docs/graphics/shadows.md "Recipe: the depth bias": sets scene b+0x190c bit 0 when env b+0x11a6 = 1 (cascade 0's 6 / 7 bias)
+800d4120 actor_link_unit_view_bit0        # docs/graphics/injection.md "Other writers of bit 0 of w[mu+8]": (_, A) bit 0 of the linked units' w[mu+8] = (A+0x98 & 0x800f83) == 0x800
+8050fdb0 material_set_ctor                # docs/graphics/state-audit.md RE-1: the 0x38-byte [mu+0x38] material set; +8 = 0x14-byte records per material (h+0x10 = 0xff00, b+0x12 = 0xff)
+80516f10 material_set_build               # docs/graphics/state-audit.md RE-1: allocates [mu+0x38] (material_set_ctor), then the per-material flag words (model_shape_flags_from_material)

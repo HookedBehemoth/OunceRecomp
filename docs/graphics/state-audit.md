@@ -192,6 +192,20 @@ the LOD index << 6, | (h`[SI+0x1e]` bit 2) << 4, | b`[[[model+0x38]+8]` + 0x14·
 0x14-byte record per material of the model's material set. Its writer and its link to the mode are not found. Also U:
 who sets the job flags F, and so which jobs have bit 2.
 
+What is known about that record (C). `model` is `[SI+8]`, the ModelUnit, and `[mu+0x38]` is the material set:
+
+- It is 0x38 bytes, built by `f_8050fdb0` in `f_80516f10` (0x80517170) from `model_unit_init` (0x8051cebc).
+- Its +8 array holds one 0x14-byte record per material. The constructor sets +0 and +8 to 0, h+0x10 to 0xff00 and b+0x12
+  to 0xff (0x80510028..0x80510038). So the class byte starts at 0.
+- `model_shape_flags_from_material` 0x80518380 writes only the word at +0. It sets 26 flag bits, each from a bit of the
+  material's render state (`[[[mu+0x108]+0x80·i]+0x88]` +0x15d, +0x160, +0x161, +0x208, +0x209; for example +0x15d = 2
+  sets bit 7). It then marks +4 bit 1 and M+0x21 bit 0 dirty (0x8051856c..0x80518590).
+- `f_80520520` and `model_variant_flag_set` write +4 and the 0xc-byte variant entries, not +0x10.
+
+No store to +0x10..+0x13 of a record was found: the scans covered scaled-index stores (×0x14, x + 4x) and nibble
+inserts at +0x10. The writer is probably a bulk copy or a computed address (I). **Run request:** watch byte +0x10 of
+`[[mu+0x38]+8]` for one of the four materials from model load to the first draw, and log the PC.
+
 **Run request:** for the four materials, log the class byte above, the mode b`[M'+0x159]`, and the context's F at
 `draw_state_polygon` / `render_job_record` for their lists.
 
@@ -217,8 +231,8 @@ cull front. Their depth passes carry depth bias (0.2, 0, 7) (one draw at 1024²:
 
 **Answered (in part)** in [shadows.md, "Recipe: the depth bias"](shadows.md#recipe-the-depth-bias-polygon-offset):
 the local maps' (0.2, 0, 7) and (100000, 0, 5) are `local_depth_shadow_ctor` constants chosen per shape flag (C); the
-cascades read a per-view table whose four cascade slots hold one value pair, so the captured cascade 0 / 1 / 2
-difference is open (run request there).
+cascades read a per-view table. Cascade 0's (6, 0, 7) is a code constant that `scene_env_procedural_update` writes
+into that table's slot while the static depth shadow updates (C); cascades 1 and 2 read P's pair, 0 / 0 in the run.
 
 
 | Pass | Draws | Bias (constant, clamp, slope) |
