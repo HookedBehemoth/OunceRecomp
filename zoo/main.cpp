@@ -1178,6 +1178,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             for (int k = 0; k < 5; k++)
                 if (!write_post(renderer, 300 + k, outdir + "/bloom/" + kWater[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         }
+        if (!write_post(renderer, 12, outdir + "/bloom/half_colour.bin", error))   // (gsys_color_buffer, the half-size colour copy)
+            return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         if (renderer.fog_ran()) {   // (the fog pre-pass pair (DrawPass 3's vfx target), BeforeWater / AfterWater)
             std::printf("zoo: vfx drawn %u\n", renderer.vfx_drawn());
             for (int k = 0; k < 2; k++)

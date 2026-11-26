@@ -235,6 +235,36 @@ dispatch, so a scene with no disturbers binds zeros. Their writer is still U.
 
 With no disturbers the ripple UBOs are zero; their writer is open (see "Open questions").
 
+## The surface colour: the output's terms, measured (HF, `Land_HrlField_ZoraRiver_A_03`, FS `4618c6bbcae37d84`)
+
+The FS's output (C, its IR) is `out.rgb = X.rgb × U.w + U.rgb`. U is `gsys_user5` (c2+0x70, the fog pre-pass's
+AfterWater, #4205), which is (0, 0, 0, 1) on both rivers in both renderers (D). X is C blended with the volume fog
+(the froxel samples c2+0x48 / +0x50, about 1 % here). C = A + (B − A) × t, where:
+
+- A = R × c5 +0x1a8 + S.
+- R = h × (`gsys_color_buffer` × c5 +0x80..+0x88) + c5 +0xc0 × k. `gsys_color_buffer` is c2+0xb0, the half-size
+  colour #4214 (R11G11B10F), sampled at the refracted uv.
+- S is the specular term: the probe cube (c2+0x98, #469) × the env factors c3 +0x400 / +0x404 × c7 +0x24.
+
+Probe values: `%9529 / %9534 / %9539` give C; `%9504 / %9519 / %9484` give A.g, (B − A).g and S.g. The game's
+values are from `debug.fsprobe` runs `water_probe_C` and `water_probe_Ag`; the reference is `verify_hf_batch15`.
+
+| Mean over the region | Game | Zoo before | Zoo now |
+|---|---|---|---|
+| Output, water_right (1590, 740)–(1720, 790) | 0.131 0.160 0.195 | 0.232 0.505 0.467 | 0.056 0.073 0.114 |
+| Output, water_left (190, 740)–(280, 790) | 0.135 0.140 0.144 | 0.214 0.458 0.405 | 0.071 0.083 0.120 |
+| `gsys_color_buffer` under water_right | 0.052 0.040 0.030 | 0.572 1.346 1.090 | 0.036 0.027 0.018 |
+| A.g / (B − A).g / S.g, water_right | 0.156 / 0.233 / 0.131 | 0.84 / 0.001 / 0.06 | 0.080 / 0.313 / 0.064 |
+| A.g / (B − A).g / S.g, water_left | 0.133 / 0.246 / 0.101 | 0.83 / 0.002 / 0.05 | 0.086 / 0.276 / 0.065 |
+
+The first operand that differed was `gsys_color_buffer`. The zoo drew the water planes' depth programs (fs
+`8c76bc51`) in its main prepass. The game draws them only in `pass_fog_prepass_depth`, into its own depth target
+#4196 (D: rt 32). So the zoo's river bed failed the depth test, and the half copy held the cyan clear colour. The
+zoo now leaves the water draws out of the prepass (`renderer.cpp`, `Item::water`).
+
+The next operand that differs is S. In the game it is about 2× the zoo's, on both rivers. Probe its factors next:
+the cube sample `%8350..%8353`, `%8532` and `%8555`.
+
 ## The surface colour draw: inputs that differ (D: `verify_hf_batch15` list 261408 draw 1 against the zoo's pass 79)
 
 The draw is `Land_HrlField_ZoraRiver_A_04`, VS `e7d552678e8e86c2`, FS `8303d6314a008f98`. All 67 VS words and 206

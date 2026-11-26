@@ -615,7 +615,7 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         // R, G, B, ONE): the blit from the scene colour clamps negatives to 0, rounds to its 6 / 6 / 5-bit mantissas, and a
         // sample's alpha reads 1)
         const uint32_t hw = std::max(1u, t.width / 2), hh = std::max(1u, t.height / 2);
-        if (!image(kHalfFormat, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, half_, 1, hw, hh))
+        if (!image(kHalfFormat, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, half_, 1, hw, hh))
             return error = "the half-size target", false;
         dev.run([&](VkCommandBuffer cb) {
             for (VkImage im : {half_.image})
@@ -2099,6 +2099,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         uint32_t inst;   // (kNoInstance: a foliage draw (fol its kind's index): the carrier's own world and palette)
         int fol = -1;
         int lod = -1;   // (the instance LOD of the main view and its cascades: an index into Draw::lods; -1: the draw's own mesh)
+        bool water = false;   // (a water-plane draw (reads_colour below): not in the main view's prepass)
     };
     constexpr uint32_t kNoInstance = ~0u;
     std::vector<Item> items, water, xlu;
@@ -2314,6 +2315,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
     st.water = (uint32_t)water.size();
+    for (Item& it : water) it.water = true;
     const size_t first_late = items.size();   // (the copy goes before this item: the first water or translucent draw)
     items.insert(items.end(), water.begin(), water.end());
     items.insert(items.end(), xlu.begin(), xlu.end());
@@ -3166,6 +3168,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 bool culled = false;
                 if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
                 if (layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) culled = true;   // (the main view's near and side planes)
+                // (the water planes' depth programs are drawn by pass_fog_prepass_depth 0x8028a7f0 ("Depth For FogPrePass",
+                // key FogPrePass::OpaWaterDepth, Model program 82d6442d) into its own cleared depth, not by the prepass (pass
+                // key 5): verify_hf_batch15 draws fs 8c76bc51 only in rt 32's #4196 (D). In the prepass their depth hid the
+                // river bed from the colour pass, so the half-size colour the water refracts held the clear colour)
+                if (layer < 0 && it.water) continue;
                 // (the casters' filters are the shadow passes' (layer >= 0); the main view's prepass draws every opaque draw
                 // that has a prepass draw, as its colour draw tests EQUAL against it (model.cpp))
                 if (layer >= 0 && (static_layer ? !it.d->static_caster : !it.d->cascade_caster)) continue;
@@ -5572,9 +5579,11 @@ bool Renderer::read_cube(int which, PostImage& out, std::string& error) {
 }
 
 bool Renderer::read_post(int which, PostImage& out, std::string& error) {
-    if (which < 0 || which > 11 || (which >= 10 && !fog_pre_[which - 10].image)) return error = "read_post: no such target", false;
-    const Image& im = which == 0 ? color_ : which <= 5 ? bloom_[which - 1] : which == 6 ? smaa_edges_ : which == 7 ? smaa_weights_ : which == 8 ? smaa_out_ : which == 9 ? sky_lut_ : fog_pre_[which - 10];
-    const uint32_t texel = which == 0 ? (im.format == VK_FORMAT_B10G11R11_UFLOAT_PACK32 ? 4 : 8) : which >= 9 ? 8 : 4;   // (10 / 11: the fog pre-pass pair, RGBA16F)   // (RGBA16F; B10G11R11, RG16_UINT, R32_UINT; 9 the sky's LUT, RGBA16F)
+    if (which < 0 || which > 12 || ((which == 10 || which == 11) && !fog_pre_[which - 10].image) || (which == 12 && !half_.image))
+        return error = "read_post: no such target", false;
+    // (12: gsys_color_buffer, the half-size colour the water samples, R11G11B10F)
+    const Image& im = which == 0 ? color_ : which <= 5 ? bloom_[which - 1] : which == 6 ? smaa_edges_ : which == 7 ? smaa_weights_ : which == 8 ? smaa_out_ : which == 9 ? sky_lut_ : which == 12 ? half_ : fog_pre_[which - 10];
+    const uint32_t texel = which == 0 || which == 12 ? (im.format == VK_FORMAT_B10G11R11_UFLOAT_PACK32 ? 4 : 8) : which >= 9 ? 8 : 4;   // (10 / 11: the fog pre-pass pair, RGBA16F)   // (RGBA16F; B10G11R11, RG16_UINT, R32_UINT; 9 the sky's LUT, RGBA16F)
     Device& dev = *dev_;
     Buffer buf;
     if (!dev.make_buffer((VkDeviceSize)im.width * im.height * texel, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))
