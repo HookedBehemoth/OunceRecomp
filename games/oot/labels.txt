@@ -1982,3 +1982,11 @@
 8121f060 actor_condition_enable_table_init      # docs/graphics/run-requests.md "Start states": the per-type enable callables at 0x84e4e280 + type * 0x20
 82de4c50 actor_armor_effect_mask_init           # docs/graphics/run-requests.md "Start states": armour +0x660 |= 1 << each ArmorParam ArmorEffect
 82d3c900 actor_armor_effect_type_parse          # docs/graphics/run-requests.md "Start states": ArmorEffect name hash -> index (table 0x83e7a560): Goron tunic 1, Zora tunic 2, both 3
+836b82e0 cull_instance_lod_choose         # hr/port/instance_lod.cpp: f(rec, P) the instance LOD for a view into rec+0x14 (docs/graphics/foliage.md "Recipe: the spruce trees' crowns"); 190 callers, the per-view cull's template instances
+835b2190 cull_instance_lod_nibble_store   # hr/port/cull_visible.cpp: (I, lod, view) the view's LOD into the nibble of [I+0x6c] at (parity<<4)+4·view, sets I+0x86 bit 5 on a change
+831c3360 model_param_node_parent          # hr/port/param_node.cpp: (node+0x10) the parent through the weak link (+0x10/+0x18/+0x20) and the object's vfunc 0 type cast
+831c2e70 model_param_inherited_f54        # hr/port/param_node.cpp: &+0x54 of the first node up the parent chain with b+0x5a bit 0 (ModelLodParam StaticOffset for the instance LOD, I)
+831c2f60 model_param_inherited_f40        # hr/port/param_node.cpp: &+0x40 of the first node up the parent chain with b+0x5b bit 0 (ModelLodParam FovyScaleForNoraml for the instance LOD, I)
+81236090 cull_arena_commit                # hr/port/cull_instances_view.h: (list, slot) advances [[g_84cb5a10]+0x18·slot+0x10] by count·0x28, 64-aligned; a per-core low-water mark
+834bc250 cull_occluder_rect_mode1         # hr/port/cull_occluder.h: cull_occluder_sphere_test's sphere rectangle when b[O+0x6de] is 1 (role)
+834bc460 cull_occluder_rect_mode2         # hr/port/cull_occluder.h: cull_occluder_sphere_test's sphere rectangle when b[O+0x6de] is 2 (role)
