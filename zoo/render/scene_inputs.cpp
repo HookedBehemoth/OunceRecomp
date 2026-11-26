@@ -444,8 +444,8 @@ void BlankScene::prepare_shadow(float aspect) {
         std::memcpy(sc.proj, cap::kCamera_m0 + 28, sizeof sc.proj);
         std::memcpy(&sc.near, cap::kCamera_m1, 4), std::memcpy(&sc.far, cap::kCamera_m1 + 1, 4);
         // (the focus: the eye -> look-at distance, the look-at above the player (env m9 0x230) along the forward
-        // (STOPGAP(shadow-focus): 3.5, as shadow_cascade_fit.py recovers it from the captures; the per-view entry's
-        // writer is untraced)
+        // (STOPGAP(shadow-focus): 3.5, as shadow_cascade_fit.py recovers it from the captures; the game's is the depth
+        // grid's measured depth, smoothed over frames (shadows.md "Recipe: the focus distance"))
         float p[3], iv[12];
         std::memcpy(p, cap::kEnvWords + 0x230 / 4, sizeof p);
         std::memcpy(iv, cap::kCamera_m0 + 44, sizeof iv);
@@ -458,7 +458,9 @@ void BlankScene::prepare_shadow(float aspect) {
         sc.near = camera.near, sc.far = camera.far;
         const V3 d = sub(V3{camera.target[0], camera.target[1], camera.target[2]}, V3{camera.eye[0], camera.eye[1], camera.eye[2]});
         sc.focus = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-        if (sample_camera && sample_have_look_at) {   // (as for the Sage Room capture: the look-at's distance along the forward)
+        if (sample_camera && !std::isnan(sample_shadow_focus))   // (the sample's captured focus: history state)
+            sc.focus = sample_shadow_focus;
+        else if (sample_camera && sample_have_look_at) {   // (STOPGAP(shadow-focus): the look-at's distance along the forward)
             const float* iv = sample_m0 + 44;
             const float fx = -sc.view[8], fzz = -sc.view[10];
             sc.focus = (fx * (sample_look_at[0] - iv[3]) + fzz * (sample_look_at[2] - iv[11])) / (fx * fx + fzz * fzz);

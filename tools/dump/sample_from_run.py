@@ -297,6 +297,10 @@ def main():
           'inv_view = %s   # 3x4, view to world (m0 +0xb0)' % fmt(inv_view),
           'proj = %s   # 4x4 (m0 +0x70)' % fmt(proj),
           'view_proj = %s   # 4x4 (m0 +0x30)' % fmt(view_proj)]
+    s1 = fl(cam, 0x3a0, 1)[0]
+    if s1 > 0:   # (the quality entry +0 as sun_shadow_split_update read it: s1 = focus + 6 at m0 +0x3a0, so focus = s1 - 6,
+        # exact in float; history state (shadows.md "Recipe: the focus distance"), a captured state input; 0: no sun shadow)
+        L.append('shadow_focus = %s   # c3 +0x3a0 - 6: the sun shadow\'s smoothed focus distance' % fmt(s1 - 6))
     if env is not None:   # (the point the camera follows, above the player: the sun shadow's focus, STOPGAP(shadow-focus))
         L.append('look_at = %s   # env m9 (0x230): the camera\'s look-at point' % fmt(fl(env, 0x230, 3)))
     if sun:

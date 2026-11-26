@@ -66,6 +66,9 @@ the Model FS uses it only in the caustics term, `caustics × (1 + (lit − 1) ×
 a depth measured on the GPU, then smoothed. In verify_hyrulefield_child the game's focus is 3.84035, and the look-at
 distance is 3.8301.
 
+Implemented for samples: the smoothed focus is history state, so a sample carries it as a captured state input
+(`[camera] shadow_focus`, c3 +0x3a0 − 6). The look-at rule remains for the scenes without a capture.
+
 ### Recipe: the focus distance
 
 C unless marked. Each step names the code it comes from.

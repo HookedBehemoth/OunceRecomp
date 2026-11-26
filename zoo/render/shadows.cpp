@@ -4,9 +4,12 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "layouts.h"
+#include "sky.h"
 
 namespace hr {
 
@@ -57,6 +60,50 @@ void mul44d(const double a[16], const double b[16], double out[16]) {
         }
     std::memcpy(out, r, sizeof r);
 }
+/// f_807352f0 0x80735318..0x80735cc8: the frustum slice [d_near, d_far] as 8 world corners, in float32 with the code's
+/// fused multiply-adds: NDC z = (P23 - d P22) / (P33 - d P32) (fmsub, fdiv), the NDC corners (-1, -1), (1, -1), (1, 1),
+/// (-1, 1) through math_mtx44_inverse(proj) with the divide by w per element, then through the view's 3x4 cofactor
+/// inverse. False: a zero determinant (the code then leaves the body unset)
+bool slice_corners(const float view[12], const float proj[16], float d_near, float d_far, float out[8][3]) {
+    float ip[16];
+    if (!mtx44_inverse(proj, ip)) return false;
+    const float* m = view;
+    // (the 3x4 inverse, 0x807353a8..0x8073549c)
+    const float c00 = std::fma(m[5], m[10], -(m[6] * m[9]));
+    const float c01 = std::fma(m[6], m[8], -(m[10] * m[4]));
+    const float c02 = std::fma(m[4], m[9], -(m[5] * m[8]));
+    const float det = std::fma(m[2], c02, std::fma(m[0], c00, m[1] * c01));
+    if (det == 0) return false;
+    const float r = 1.0f / det;
+    float iv[12];
+    iv[0] = c00 * r;
+    iv[1] = -(std::fma(m[1], m[10], -(m[2] * m[9])) * r);
+    iv[2] = std::fma(m[1], m[6], -(m[2] * m[5])) * r;
+    iv[4] = -(std::fma(m[4], m[10], m[8] * -m[6]) * r);
+    iv[5] = std::fma(m[0], m[10], -(m[2] * m[8])) * r;
+    iv[6] = -(std::fma(m[0], m[6], -(m[2] * m[4])) * r);
+    iv[8] = c02 * r;
+    iv[9] = -(std::fma(m[0], m[9], -(m[1] * m[8])) * r);
+    iv[10] = std::fma(m[0], m[5], -(m[1] * m[4])) * r;
+    for (int i = 0; i < 3; i++)   // (fnmul, fmsub, fmsub)
+        iv[4 * i + 3] = std::fma(-iv[4 * i + 2], m[11], std::fma(-iv[4 * i], m[3], -(m[7] * iv[4 * i + 1])));
+    // (0x80735364..0x8073537c: the NDC depths)
+    const float zn = std::fma(-proj[10], d_near, proj[11]) / std::fma(-proj[14], d_near, proj[15]);
+    const float zf = std::fma(-proj[10], d_far, proj[11]) / std::fma(-proj[14], d_far, proj[15]);
+    static const float xy[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+    for (int i = 0; i < 8; i++) {
+        const float x = xy[i & 3][0], y = xy[i & 3][1], z = i < 4 ? zn : zf;
+        // (0x807354dc..0x80735550: w, then each element over w, x and z by fmadd)
+        const float w = ip[15] + std::fma(ip[14], z, std::fma(ip[12], x, ip[13] * y));
+        float v[3];
+        for (int k = 0; k < 3; k++)
+            v[k] = ip[4 * k + 3] / w + std::fma(ip[4 * k + 2] / w, z, std::fma(ip[4 * k] / w, x, y * (ip[4 * k + 1] / w)));
+        // (0x80735b18..: world = t + fmadd(r2, vz, fmadd(r0, vx, r1 vy)))
+        for (int k = 0; k < 3; k++)
+            out[i][k] = iv[4 * k + 3] + std::fma(iv[4 * k + 2], v[2], std::fma(iv[4 * k], v[0], iv[4 * k + 1] * v[1]));
+    }
+    return true;
+}
 }  // namespace
 
 void sun_light_basis(const float main_view[12], const float travel[3], float out[12]) {
@@ -96,25 +143,19 @@ void sun_shadow_setup(const ShadowCamera& cam, const float travel[3], SunShadow&
     sun_light_basis(cam.view, travel, s.light_view);
     float iv[16];
     inverse_rigid(cam.view, iv);
-    const double tx = 1.0 / cam.proj[0], ty = 1.0 / cam.proj[5];
-    const double eye_w[3] = {iv[3], iv[7], iv[11]};
-    double eye_ls[3];
-    apply3(s.light_view, eye_w, eye_ls);
-    const double fz = -cam.view[8] * s.light_view[8] - cam.view[9] * s.light_view[9] - cam.view[10] * s.light_view[10];
-    const double sin_g = std::sqrt(std::max(0.0, 1 - fz * fz));
     for (int k = 0; k < SunShadow::kCascades; k++) {
-        // (the body: the slice's 8 corners (the plain symmetric frustum) in light space)
+        // (the body: f_807352f0's slice corners (float32), in light space)
         const double zn = s.range[k][0], zf = s.range[k][1];
+        float wc[8][3];
+        if (!slice_corners(cam.view, cam.proj, s.range[k][0], s.range[k][1], wc)) {
+            std::fprintf(stderr, "sun_shadow_setup: the main camera's view or projection is singular\n");
+            std::abort();
+        }
         double P[8][3];
-        int n = 0;
-        for (double d : {zn, zf})
-            for (int sx : {-1, 1})
-                for (int sy : {-1, 1}) {
-                    const double v[3] = {sx * tx * d, sy * ty * d, -d};
-                    double w[3];
-                    for (int r = 0; r < 3; r++) w[r] = iv[4 * r] * v[0] + iv[4 * r + 1] * v[1] + iv[4 * r + 2] * v[2] + iv[4 * r + 3];
-                    apply3(s.light_view, w, P[n++]);
-                }
+        for (int i = 0; i < 8; i++) {
+            const double w[3] = {wc[i][0], wc[i][1], wc[i][2]};
+            apply3(s.light_view, w, P[i]);
+        }
         double M[16];
         if (k == 0) {   // (type 1: orthographic, z towards the light: near the light = -1)
             const int sign[3] = {1, 1, -1};
@@ -125,8 +166,34 @@ void sun_shadow_setup(const ShadowCamera& cam, const float travel[3], SunShadow&
                 if (P[i][1] < lo_y) lo_y = P[i][1], z_at = P[i][2];
                 hi_y = std::max(hi_y, P[i][1]);
             }
-            const double nn = (zn + std::sqrt(zn * zf)) / sin_g, fd = nn + (hi_y - lo_y);
-            const double C[3] = {eye_ls[0], lo_y - nn, z_at};
+            // (f_80733be0 0x80734104..0x80734a1c, the n of the generalized LiSPSM (Ogre's calculateNOpt form). c: the
+            // body's vertices nearest the camera, averaged (f_80734f60: the 4 near corners), in light space. z0, z1:
+            // the light-space points (c.x, lo_y, z) and (c.x, hi_y, z), z putting z0 on the view plane through c; their
+            // view depths zb0 <= zb1 give n = d / (zb1 - zb0) x (zb0 + sqrt(max(zb0, near + |opt_near|) x
+            // min(zb1, far - |opt_far|))), each factor at least 0, d = hi_y - lo_y; optimize_offset_near/far are 0
+            // (config 0x1e58 / 0x1e78))
+            double c[3] = {0, 0, 0};
+            for (int i = 0; i < 4; i++)
+                for (int a = 0; a < 3; a++) c[a] += P[i][a] / 4;
+            double g[3];   // (the forward (-row 2 of the main view) in light space)
+            for (int a = 0; a < 3; a++)
+                g[a] = -(s.light_view[4 * a] * cam.view[8] + s.light_view[4 * a + 1] * cam.view[9] + s.light_view[4 * a + 2] * cam.view[10]);
+            const double zp = c[2] + (g[1] * (c[1] - lo_y)) / g[2];
+            auto depth = [&](double y) {
+                const double q[3] = {c[0], y, zp};
+                double w = cam.view[11];
+                for (int a = 0; a < 3; a++)
+                    w += cam.view[8 + a] * (s.light_view[a] * q[0] + s.light_view[4 + a] * q[1] + s.light_view[8 + a] * q[2]);
+                return -w;
+            };
+            const double za = depth(lo_y), zb = depth(hi_y), zb0 = std::min(za, zb), zb1 = std::max(za, zb);
+            if (!(zb0 != zb1 && zb0 * zb1 > 0)) {   // (0x807349a8: the code's other path is not ported)
+                std::fprintf(stderr, "sun_shadow_setup: cascade %d: the LiSPSM depths %g, %g (the code's fallback is not ported)\n", k, zb0, zb1);
+                std::abort();
+            }
+            const double nn = (hi_y - lo_y) / (zb1 - zb0) * (zb0 + std::sqrt(std::max(std::max(zb0, zn), 0.0) * std::max(std::min(zb1, zf), 0.0)));
+            const double fd = nn + (hi_y - lo_y);
+            const double C[3] = {c[0], lo_y - nn, z_at};
             const double W0[16] = {1, 0, 0, 0, 0, (fd + nn) / (fd - nn), 0, -2 * fd * nn / (fd - nn), 0, 0, 1, 0, 0, 1, 0, 0};
             const double T[16] = {1, 0, 0, -C[0], 0, 1, 0, -C[1], 0, 0, 1, -C[2], 0, 0, 0, 1};
             double W[16];

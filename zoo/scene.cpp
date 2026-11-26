@@ -307,6 +307,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             else if (k == "proj") have[5] = copy(num, S.proj, 16);
             else if (k == "view_proj") copy(num, S.view_proj, 16);
             else if (k == "look_at") S.have_look_at = copy(num, S.look_at, 3);
+            else if (k == "shadow_focus" && !num.empty()) S.shadow_focus = num[0];
             continue;
         }
         if (table == "environment") {

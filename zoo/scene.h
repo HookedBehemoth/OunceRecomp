@@ -55,6 +55,9 @@ struct SampleDesc {
     float view[12] = {}, inv_view[12] = {}, proj[16] = {}, view_proj[16] = {};   // (row-major, m0 as the game wrote it)
     bool have_look_at = false;
     float look_at[3] = {};           // (env 0x230: the camera's look-at point, above the player)
+    // (the sun shadow's focus, the quality entry +0: the depth grid's measured depth as view_focus_smooth eased it
+    // over frames (shadows.md "Recipe: the focus distance"): history state, a captured state input like EV'; NaN: none)
+    float shadow_focus = std::numeric_limits<float>::quiet_NaN();
     bool have_sun = false;
     float sun_travel[3] = {};        // (env m5 captured)
     float exposure_value = -1;       // (-log2 env 0x380 captured)

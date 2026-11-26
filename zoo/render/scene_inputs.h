@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -168,11 +169,13 @@ public:
     /// A sample's camera (the zoo's --scene with games/oot/zoo/samples/*.toml): m0 (and m4) as the game wrote it (view,
     /// view-projection, projection, inverse view: 56 floats), m22's matrices from it; `camera` must hold
     /// the same eye, fovy, near and far for the rest of c3 (m1, m22's scalars). look_at (env 0x230, when given) sets the
-    /// sun shadow's focus as with the Sage Room capture
+    /// sun shadow's focus as with the Sage Room capture when the sample has no captured focus
     bool sample_camera = false;
     float sample_m0[56] = {};
     bool sample_have_look_at = false;
     float sample_look_at[3] = {};
+    /// A sample's captured shadow focus (SampleDesc::shadow_focus); NaN: none (the look-at rule)
+    float sample_shadow_focus = std::numeric_limits<float>::quiet_NaN();
     /// An A/B test (--captured-env): the Sage Room capture's environment words 0..0x83f (all reference_sage_room
     /// holds) and its c7 words in place of the computed ones; the frame then shows what the remaining inputs (textures)
     /// account for

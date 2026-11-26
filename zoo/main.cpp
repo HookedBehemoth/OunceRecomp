@@ -1826,6 +1826,7 @@ int main(int argc, char** argv) {
             scene.camera.fovy = S.fovy_deg * (float)M_PI / 180, scene.camera.near = S.near, scene.camera.far = S.far;
             scene.sample_have_look_at = S.have_look_at;
             std::copy(S.look_at, S.look_at + 3, scene.sample_look_at);
+            scene.sample_shadow_focus = S.shadow_focus;
             // (checks against the capture: the computed sun and EV are what the zoo renders with)
             if (S.have_sun) {
                 double d = 0;
