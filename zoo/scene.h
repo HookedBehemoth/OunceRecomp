@@ -50,6 +50,10 @@ struct SampleDesc {
     // (the sun shadow's focus, the quality entry +0: the depth grid's measured depth as view_focus_smooth eased it
     // over frames (shadows.md "Recipe: the focus distance"): history state, a captured state input like EV'; NaN: none)
     float shadow_focus = std::numeric_limits<float>::quiet_NaN();
+    // ([projection]: the projection shadow A's run-time state from c3 m5 / m6: item 0's bias translations +0x2c4 / +0x2d4
+    // (BiasTrans, the wind scroll T, history; + 0.5 + scroll + swing) and its weight m6.x (STOPGAP(proj-a-weight)))
+    bool have_proj_a = false;
+    float proj_a_bias_w[2] = {}, proj_a_weight = 0;
     bool have_clocks = false;        // ([camera] clocks: c3 m3, the four clock phases, history state)
     float clocks[4] = {};
     bool have_sun = false;

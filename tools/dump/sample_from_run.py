@@ -426,6 +426,25 @@ def main():
             same = max(abs(x - y) for x, y in zip(fixed, sun)) < 1e-5
             L.append('sun_fixed = %s   # the WorldParam\'s fixed light (palette.h main_light_travel): %s' % (
                 'true' if same else 'false', 'the captured m5 is it' if same else 'not it: the time-of-day sun'))
+    # (the projection shadow A's run-time state (shadows.md "Recipe: the projection shadows"): item 0's bias
+    # translations +0x2c4 / +0x2d4 = BiasTrans + 0.5 + scroll + swing, BiasTrans being the wind scroll T (history), and
+    # its weight m6.x = sat(Density) x sat(+0x5c4) (STOPGAP(proj-a-weight)). The translations come from c3 m5 matrix 0
+    # with the view undone: world row r = tau_r x (-d) + terms along r and d x r, so tau_r = -(world row r) . d with d =
+    # normalize(ViewPos - ViewAt) of item 0's projector, shadowTex_Projector (agl/ProjectorParam/cloud_proj) in every
+    # env set)
+    cp = byml.load(open(f'{romfs}/agl/ProjectorParam/cloud_proj.agl__ProjectorParam.bgyml', 'rb').read())
+    d = [cp['ViewPos'][k] - cp['ViewAt'][k] for k in 'XYZ']
+    dl = math.sqrt(sum(x * x for x in d))
+    d = [x / dl for x in d]
+    m5 = fl(cam, 0x230, 12)
+    tau = []
+    for r in range(2):
+        row = m5[4 * r:4 * r + 3]
+        world = [sum(row[k] * view[4 * k + j] for k in range(3)) for j in range(3)]
+        tau.append(-sum(world[j] * d[j] for j in range(3)))
+    L += ['', '[projection]   # the projection shadow A (gsys_projection0, c3 m5 / m6): run-time state',
+          'item0_bias_w = %s   # item 0 +0x2c4 / +0x2d4: BiasTrans (the wind scroll T, history) + 0.5 + scroll + swing' % fmt(tau),
+          'weight0 = %s   # c3 m6.x: sat(Density) x sat(item 0 +0x5c4) (STOPGAP(proj-a-weight))' % fmt(fl(cam, 0x290, 1)[0])]
     if env is not None:   # (env 0x23c..0x2ac: blocks-environment.md "Recipe: the player and wind words"; the position is look_at)
         L += ['', '[player_wind]   # env 0x23c..0x2ac, scene_env_procedural_update 0x80494700 (scene = [G+0x1e8])',
               'player_param = %s   # 0x23c: G+0x2a8, a PlayerGameParam word (STOPGAP(player-param-word))' % fmt(fl(env, 0x23c, 1)[0]),

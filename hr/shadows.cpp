@@ -385,39 +385,40 @@ bool static_shadow_setup(const float travel[3], const float lo[3], const float h
 }
 
 bool projector_tex_rows(const float pos[3], const float at[3], const float up[3], float fovy_deg, float aspect, float rotate,
-                        const float scale[2], const float trans[2], float out[12]) {
-    // (the look-at basis: z = normalize(pos - at), x = normalize(up x z), y = z x x; view = (x, y, z) . (p - pos))
-    double z[3] = {(double)pos[0] - at[0], (double)pos[1] - at[1], (double)pos[2] - at[2]};
-    const double zl = std::sqrt(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]);
-    if (!(zl > 1e-6) || !(fovy_deg > 0 && fovy_deg < 180) || !(aspect > 0)) return false;
-    for (double& v : z) v /= zl;
-    double x[3] = {up[1] * z[2] - up[2] * z[1], up[2] * z[0] - up[0] * z[2], up[0] * z[1] - up[1] * z[0]};
-    const double xl = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
-    if (!(xl > 1e-6)) return false;
-    for (double& v : x) v /= xl;
-    const double y[3] = {z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]};
+                        const float scale[2], const float tau[2], float out[12]) {
+    // (V, f_8025cb00: d = normalize(ViewPos - ViewAt), (0, 1, 0) when that length is <= 9.1e-14; u = normalize(ViewUp);
+    // r = normalize(u x d); the rows r, d x r, d, each with w = -row . ViewPos)
+    double d[3] = {(double)pos[0] - at[0], (double)pos[1] - at[1], (double)pos[2] - at[2]};
+    const double dl = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (dl <= 9.1e-14) d[0] = 0, d[1] = 1, d[2] = 0;
+    else
+        for (double& v : d) v /= dl;
+    double u[3] = {up[0], up[1], up[2]};
+    const double ul = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+    if (!(ul > 0) || !(fovy_deg > 0 && fovy_deg < 180) || !(aspect > 0)) return false;
+    for (double& v : u) v /= ul;
+    if (std::fabs(u[0] * d[0] + u[1] * d[1] + u[2] * d[2]) > 0.99999988) return false;
+    double r[3] = {u[1] * d[2] - u[2] * d[1], u[2] * d[0] - u[0] * d[2], u[0] * d[1] - u[1] * d[0]};
+    const double rl = std::sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+    for (double& v : r) v /= rl;
+    const double y[3] = {d[1] * r[2] - d[2] * r[1], d[2] * r[0] - d[0] * r[2], d[0] * r[1] - d[1] * r[0]};
     double V[3][4];
-    const double* rows[3] = {x, y, z};
-    for (int r = 0; r < 3; r++) {
-        for (int c = 0; c < 3; c++) V[r][c] = rows[r][c];
-        V[r][3] = -(rows[r][0] * pos[0] + rows[r][1] * pos[1] + rows[r][2] * pos[2]);
+    const double* rows[3] = {r, y, d};
+    for (int k = 0; k < 3; k++) {
+        for (int c = 0; c < 3; c++) V[k][c] = rows[k][c];
+        V[k][3] = -(rows[k][0] * pos[0] + rows[k][1] * pos[1] + rows[k][2] * pos[2]);
     }
-    // (perspective: w = -view z; x_ndc = f / aspect x / w, y_ndc = f y / w; texture u0 = 0.5 + 0.5 x_ndc, v0 = 0.5 - 0.5 y_ndc,
-    // as rows over w: u0 w = 0.5 f / aspect x + 0.5 w, v0 w = -0.5 f y + 0.5 w)
-    const double f = 1 / std::tan(fovy_deg * M_PI / 360);
-    double U[4], Vv[4], W[4];
-    for (int c = 0; c < 4; c++) {
-        W[c] = -V[2][c];
-        U[c] = 0.5 * f / aspect * V[0][c] + 0.5 * W[c];
-        Vv[c] = -0.5 * f * V[1][c] + 0.5 * W[c];
-    }
-    // (the bias about the centre: (u, v) = R(rotate) S (u0 - 0.5, v0 - 0.5) + 0.5 + trans, each term times w)
+    // (M = P · V, f_8025c950's perspective (ProjType 0): rows 0, 1 and 3 are (1 / (aspect t)) V0, (1 / t) V1 and -V2,
+    // t = tan(fovy / 2); m5 reads only those)
+    const double t = std::tan(fovy_deg * M_PI / 360);
+    double M0[4], M1[4], M3[4];
+    for (int c = 0; c < 4; c++) M0[c] = V[0][c] / (aspect * t), M1[c] = V[1][c] / t, M3[c] = -V[2][c];
     const double cr = std::cos(rotate), sr = std::sin(rotate);
+    const double v0[2] = {0.5 * cr / scale[0], 0.5 * sr / scale[1]}, v1[2] = {0.5 * sr / scale[0], -0.5 * cr / scale[1]};
     for (int c = 0; c < 4; c++) {
-        const double a = scale[0] * (U[c] - 0.5 * W[c]), b = scale[1] * (Vv[c] - 0.5 * W[c]);
-        out[c] = (float)(cr * a - sr * b + (0.5 + trans[0]) * W[c]);
-        out[4 + c] = (float)(sr * a + cr * b + (0.5 + trans[1]) * W[c]);
-        out[8 + c] = (float)W[c];
+        out[c] = (float)(v0[0] * M0[c] + v0[1] * M1[c] + tau[0] * M3[c]);
+        out[4 + c] = (float)(v1[0] * M0[c] + v1[1] * M1[c] + tau[1] * M3[c]);
+        out[8 + c] = (float)M3[c];
     }
     return true;
 }

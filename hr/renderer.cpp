@@ -3884,8 +3884,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 run(kFog881, b, 64, 36, 48);
             }
             {   // (882, STEP 2: the per-froxel in-scatter, extinction and shadow into set B. Textures: the cascades, the static
-                // shadow (White2D, STOPGAP(fog-static-shadow)), the cloud shadow (White2D, STOPGAP(proj-a-off): the ShadowClouds
-                // asset is not loaded; env +0x3d0 and c3 +0x290 leave it off), projection 1 (White2D, STOPGAP(fog-projection)),
+                // shadow (White2D, STOPGAP(fog-static-shadow)), the cloud shadow and projection 1 (White2D, STOPGAP(fog-projection): the
+                // chain does not bind the projection textures the scene binds as gsys_projection0 / 1),
                 // the height map (Black2DArray, STOPGAP(fog-height-map-tex)), the noise (noise generator 2's volume),
                 // the water volume dummy, the history (set A, cleared: unused with cIntParams.z = 0), the light probe, HalfInfo)
                 ComputeBinding b;

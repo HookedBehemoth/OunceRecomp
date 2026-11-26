@@ -117,20 +117,23 @@ struct MapDesc {
     // this field is not found; the four captures agree: Kokiri / Sage / Hyrule Field 0, the Deku Tree 1). The env cube's
     // cull far reads it (f_80ea2d60: 45 when 0, else 100)
     int rendering_mode = -1;
-    // (the projection shadow B (gsys_projection1; ubo_shadow_cascade_write f_80425950 -> ubo_projection_tex_write
-    // 0x80426710; C by the Kokiri capture): GameBancParam EnvSetName ->
-    // gsys/EnvSetParam/<name> ProjShadowB (the texture) and Shadow (ModelSceneShadowParam ProjectionShadow[1]: the projector's
-    // name, density, bias) -> EnvObj's agl EnvObjMgrParam lists -> the agl ProjectorParam of that name (the projector's view)
+    // (the projection shadows A and B (gsys_projection0 / 1; ubo_shadow_cascade_write f_80425950 -> ubo_projection_tex_write
+    // 0x80426710; shadows.md "Recipe: the projection shadows"): GameBancParam EnvSetName -> gsys/EnvSetParam/<name>
+    // ProjShadowA / ProjShadowB (the texture) and Shadow (ModelSceneShadowParam ProjectionShadow[0] / [1]: the projector's
+    // name, density, bias) -> EnvObj's agl EnvObjMgrParam lists -> the agl ProjectorParam of that name (the projector's
+    // view). The projector's defaults are its constructor's, f_80cfe580: ViewPos (0, 1000, 0), ViewAt (0, 0, 0.1), ViewUp
+    // (0, 0, 1), Near 1, Far 10000 (0x80cfe7b4), Aspect 1 (0x80cfe804), Fovy 45 (0x80cfe840); the item's, f_80cf8f30:
+    // BiasScale (1, 1), the rest 0 (Density's default: I, 1)
     struct ProjShadow {
         bool on = false;
         std::string env_set, texture, projector;
-        float pos[3] = {}, at[3] = {}, up[3] = {0, 1, 0};
-        float fovy_deg = 0, aspect = 1, near = 1, far = 10000;
+        float pos[3] = {0, 1000, 0}, at[3] = {0, 0, 0.1f}, up[3] = {0, 0, 1};
+        float fovy_deg = 45, aspect = 1, near = 1, far = 10000;
         int type = 0;            // (ProjectorParam ProjType: 0 perspective (C); others not read)
         bool repeat = false;
         float density = 1, bias_rotate = 0, bias_scale[2] = {1, 1}, bias_trans[2] = {0, 0};
         std::string why;         // (off: why)
-    } proj_shadow_b;
+    } proj_shadow_a, proj_shadow_b;
     // (SSAO, pass_ssao_chain 0x802a0590's parameters: GameBancParam EnvSetName -> gsys/EnvSetParam/<name> Shadow -> ModelSceneShadowParam SSAO (the
     // $parent chain followed); why: off, or the file missing)
     SceneInputs::Ssao ssao;

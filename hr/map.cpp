@@ -338,15 +338,16 @@ void read_ssao(const Romfs& romfs, const std::string& base, SceneInputs::Ssao& o
     if (o.sample_pairs == 0 || o.radius <= 0) return void(why = "SSAO with no samples or radius");
     o.on = true;
 }
-/// The projection shadow B (MapDesc::ProjShadow) of the map `base`
-void read_proj_shadow(const Romfs& romfs, const std::string& base, MapDesc::ProjShadow& ps) {
+/// The projection shadow item i (0: A, 1: B; MapDesc::ProjShadow) of the map `base`
+void read_proj_shadow(const Romfs& romfs, const std::string& base, int item, MapDesc::ProjShadow& ps) {
+    const std::string tex_key = item ? "ProjShadowB" : "ProjShadowA";
     std::deque<BymlNode> keep;   // (the files read: the nodes returned point into them; a deque keeps them in place)
     const BymlNode* es = chain_get(romfs, "Banc/GameBancParam/" + base + ".game__banc__GameBancParam.bgyml", "EnvSetName", keep);
     if (!es || es->str.empty()) return void(ps.why = "no GameBancParam EnvSetName");
     ps.env_set = es->str;
     const std::string set = "gsys/EnvSetParam/" + ps.env_set + ".gsys__EnvSetParam.bgyml";
-    const BymlNode* tex = chain_get(romfs, set, "ProjShadowB", keep);
-    if (!tex || tex->str.empty()) return void(ps.why = "EnvSetParam " + ps.env_set + ": no ProjShadowB");
+    const BymlNode* tex = chain_get(romfs, set, tex_key, keep);
+    if (!tex || tex->str.empty()) return void(ps.why = "EnvSetParam " + ps.env_set + ": no " + tex_key);
     {   // ("Work/Env/ShadowLeaves/output/textures/KokiriForest_shadow_leaves.ftxb": the store's name is the file's)
         std::string t = tex->str.substr(tex->str.rfind('/') + 1);
         ps.texture = t.substr(0, t.find('.'));
@@ -354,11 +355,11 @@ void read_proj_shadow(const Romfs& romfs, const std::string& base, MapDesc::Proj
     const BymlNode* shadow = chain_get(romfs, set, "Shadow", keep);
     if (!shadow) return void(ps.why = "EnvSetParam " + ps.env_set + ": no Shadow");
     const BymlNode* list = chain_get(romfs, work_to_romfs(shadow->str), "ProjectionShadow", keep);
-    if (!list || list->items.size() < 2) return void(ps.why = "ModelSceneShadowParam: no ProjectionShadow[1]");
-    const BymlNode& e = list->items[1];
+    if (!list || list->items.size() <= (size_t)item) return void(ps.why = "ModelSceneShadowParam: no ProjectionShadow[" + std::to_string(item) + "]");
+    const BymlNode& e = list->items[item];
     auto num = [](const BymlNode* n, float d) { return n ? (float)n->num : d; };
     if (const BymlNode* v = e.get("ProjName")) ps.projector = v->str;
-    if (ps.projector.empty()) return void(ps.why = "ProjectionShadow[1] has no projector");
+    if (ps.projector.empty()) return void(ps.why = "ProjectionShadow[" + std::to_string(item) + "] has no projector");
     ps.density = num(e.get("Density"), 1), ps.bias_rotate = num(e.get("BiasRotate"), 0);
     if (const BymlNode* v = e.get("Repeat")) ps.repeat = v->num != 0;
     if (const BymlNode* v = e.get("BiasScale")) ps.bias_scale[0] = num(v->get("X"), 1), ps.bias_scale[1] = num(v->get("Y"), 1);
@@ -382,7 +383,7 @@ void read_proj_shadow(const Romfs& romfs, const std::string& base, MapDesc::Proj
         if (const BymlNode* v = proj->get(key)) out[0] = num(v->get("X"), out[0]), out[1] = num(v->get("Y"), out[1]), out[2] = num(v->get("Z"), out[2]);
     };
     vec("ViewPos", ps.pos), vec("ViewAt", ps.at), vec("ViewUp", ps.up);
-    ps.fovy_deg = num(proj->get("Fovy"), 0), ps.aspect = num(proj->get("Aspect"), 1);
+    ps.fovy_deg = num(proj->get("Fovy"), 45), ps.aspect = num(proj->get("Aspect"), 1);
     ps.near = num(proj->get("Near"), 1), ps.far = num(proj->get("Far"), 10000);
     ps.type = (int)num(proj->get("ProjType"), 0);
     if (ps.type != 0) return void(ps.why = "ProjectorParam " + ps.projector + ": ProjType " + std::to_string(ps.type) + " (only 0, perspective, is read)");
@@ -479,7 +480,8 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 file = ps.substr(a, b == std::string::npos ? std::string::npos : b - a);
             }
         }
-        read_proj_shadow(romfs, out.base, out.proj_shadow_b);
+        read_proj_shadow(romfs, out.base, 0, out.proj_shadow_a);
+        read_proj_shadow(romfs, out.base, 1, out.proj_shadow_b);
         read_ssao(romfs, out.base, out.ssao, out.ssao_why);
     }
     // (the kept actors, Static then Dynamic (Rotate in radians); a map without a Dynamic banc is no error)

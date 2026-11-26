@@ -259,9 +259,11 @@ public:
     /// (--no-static-shadow leaves it off); only with `shadows`. c3 0x3170 and env 0x3c8 / 0x3cc, 0x3f0..0x404 then hold its words
     bool static_on = false;
     StaticShadow statics;
-    /// The projection shadow B (gsys_projection1, ubo_projection_tex_write 0x80426710): its world -> (u, v, w) rows (projector_tex_rows) and its
-    /// weight (c3 m6.y: the ProjectionShadow entry's Density, clamped); the host binds the texture (systex_handles)
-    bool proj_b_on = false;
+    /// The projection shadows A and B (gsys_projection0 / 1, ubo_projection_tex_write 0x80426710): per item its world ->
+    /// (u, v, w) rows (projector_tex_rows) and its weight (c3 m6.x / m6.y); the host binds the textures (systex_handles).
+    /// An item off keeps the identity rows and weight 1 (ubo_shadow_cascade_write 0x80425950 step 3)
+    bool proj_a_on = false, proj_b_on = false;
+    float proj_a_world[12] = {}, proj_a_weight = 0;
     float proj_b_world[12] = {}, proj_b_weight = 0;
     /// SSAO's parameters (SceneInputs::Ssao), set by the zoo's --scene
     Ssao ssao;

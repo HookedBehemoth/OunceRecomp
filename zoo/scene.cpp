@@ -148,6 +148,11 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             else if (k == "g2ac" && !num.empty()) w.g2ac = num[0];
             continue;
         }
+        if (table == "projection") {
+            if (k == "item0_bias_w" && num.size() == 2) S.have_proj_a = true, std::copy(num.begin(), num.end(), S.proj_a_bias_w);
+            else if (k == "weight0" && !num.empty()) S.proj_a_weight = num[0];
+            continue;
+        }
         if (table == "world_offset") {
             S.world_offset[k] = str;
             continue;

@@ -57,13 +57,14 @@ struct StaticShadow {
 /// the box's 8 corners fit to 0..1 on each axis (the low end 0); false: a degenerate travel or box
 bool static_shadow_setup(const float travel[3], const float lo[3], const float hi[3], StaticShadow& out);
 
-/// A projection shadow's world -> texture rows (ubo_projection_tex_write 0x80426710; C to 3e-4 against the Kokiri capture's c3 m5 rows 3-5): an agl
-/// projector (ProjectorParam: look-at view from pos to at with up, perspective fovy / aspect), u = 0.5 + 0.5 x/w, v = 0.5 -
-/// 0.5 y/w, then the ModelSceneShadowParam bias: rotated by `rotate` about (0.5, 0.5), scaled, translated (only rotate = pi
-/// with scale 1 and no translation is checked). out: 3x4 rows (u, v, w) of world positions; the shader samples .x at
-/// (u/w, v/w). The animated swing (AnimSwingAmp, about 1e-4 in Kokiri) is left out. False: a degenerate projector
+/// A projection shadow item's world -> texture rows (shadows.md "Recipe: the projection shadows"; C, the HF and Kokiri
+/// captures' c3 m5): the projector's M = P · V (f_8025c8a0: V the look-at of f_8025cb00, P the perspective), the item's
+/// bias rows of f_80528a00 v0 = (0.5 cos θ / Sx, 0.5 sin θ / Sy, 0, tau.x), v1 = (0.5 sin θ / Sx, -0.5 cos θ / Sy, 0,
+/// tau.y), and out = (v0 · M, v1 · M, M row 3) (f_805283d0). θ = BiasRotate + ρ; tau = BiasTrans + 0.5 + the scroll
+/// and the swing. out: 3x4 rows (u, v, w) of world positions; the shader samples .x at (u/w, v/w). False: a degenerate
+/// projector (a fovy or aspect out of range, or an up along the direction: that branch, 0x8025cd94, is not read)
 bool projector_tex_rows(const float pos[3], const float at[3], const float up[3], float fovy_deg, float aspect, float rotate,
-                        const float scale[2], const float trans[2], float out[12]);
+                        const float scale[2], const float tau[2], float out[12]);
 
 /// The main camera as the shadow setup reads it
 struct ShadowCamera {

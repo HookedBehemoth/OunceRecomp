@@ -343,12 +343,7 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     // P = (600, 3600, 216000, 120) (job_list_build_b 0x80c7dbc0, f_80dd9190). The sample's captured phases (history
     // state), else the start's (t = 0)
     putf(out, ctx::dynres_ratios, {clocks[0], clocks[1], clocks[2], clocks[3]});
-    // m5: the projection texture rows (0,0,0,.5), (0,0,0,.5), (0,0,0,1) twice; m6 = 0 turns both projections off.
-    // STOPGAP(proj-a-off): ubo_projection_tex_write 0x80426710 writes projection 0 from the ShadowClouds projector (captured
-    // m6 = (0, 1, 0, 0)); the zoo has no cloud projector, so projection A stays off (B is set below when the scene has it)
-    for (uint32_t base : {ctx::projection_tex_matrices__projection0_uvw_rows, ctx::projection_tex_matrices__projection1_uvw_rows})
-        putf(out, base, {0, 0, 0, 0.5f, 0, 0, 0, 0.5f, 0, 0, 0, 1});
-    putf(out, ctx::projection_tex_params, {0, 0, 0, 0});
+    // (m5 / m6, the projection shadows: written below, after the final inverse view)
     putf(out, ctx::shadow_cascade_splits, {1e30f, 1e30f, 1e30f, 1e30f});   // (splits far beyond the scene)
     // m9: 1 / the cascade's size (C: 1/1600 captured): the zoo's cascade is the 1x1 neutral
     putf(out, ctx::shadow_texel_scale, {1.0f, 1.0f});
@@ -426,17 +421,32 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         put(out, ctx::depth_params, cap::kCamera_m1, sizeof cap::kCamera_m1);
         put(out, ctx::frustum_depth, cap::kCamera_m22, sizeof cap::kCamera_m22);
     }
-    if (proj_b_on) {   // (m5 rows 3-5: the projection shadow B's world rows times the final inverse view; m6.y its weight)
+    // (m5: an enabled item's world rows times the final inverse view, as [[mod+8]+0x1f58] == 1 in every capture; m6 its
+    // weight. ubo_shadow_cascade_write 0x80425950: a disabled item has the identity rows (0x83e40760, 0x83e414a0,
+    // 0x83e40ba0) and weight 1)
+    putf(out, ctx::projection_tex_params, {1, 1, 0, 0});
+    const struct {
+        bool on;
+        const float* world;
+        float weight;
+        uint32_t at;
+    } items[2] = {{proj_a_on, proj_a_world, proj_a_weight, ctx::projection_tex_matrices__projection0_uvw_rows},
+                  {proj_b_on, proj_b_world, proj_b_weight, ctx::projection_tex_matrices__projection1_uvw_rows}};
+    for (int i = 0; i < 2; i++) {
+        if (!items[i].on) {
+            putf(out, items[i].at, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0});
+            continue;
+        }
         float iv[12];
         std::memcpy(iv, out.data() + ctx::matrices__inv_view, sizeof iv);
         float rows[12];
         for (int r = 0; r < 3; r++)
             for (int c = 0; c < 4; c++) {
-                const float* w = proj_b_world + 4 * r;
+                const float* w = items[i].world + 4 * r;
                 rows[4 * r + c] = w[0] * iv[c] + w[1] * iv[4 + c] + w[2] * iv[8 + c] + (c == 3 ? w[3] : 0.0f);
             }
-        put(out, ctx::projection_tex_matrices__projection1_uvw_rows, rows, sizeof rows);
-        putf(out, ctx::projection_tex_params + 4, {proj_b_weight});
+        put(out, items[i].at, rows, sizeof rows);
+        putf(out, ctx::projection_tex_params + 4 * i, {items[i].weight});
     }
 }
 

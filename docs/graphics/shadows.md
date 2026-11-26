@@ -404,7 +404,7 @@ constructor `f_80cfe580`, vtable 0x84c21480) holds its parameters as value nodes
 | +0x160 | ViewAt | (0, 0, 0.1) |
 | +0x188 | ViewUp | (0, 0, 1) |
 | +0x1b0 | Near | 1 |
-| +0x1d0, +0x1f0, +0x210, +0x230 | Far, Aspect, Fovy (degrees), Height | I: by the visitor's order |
+| +0x1d0, +0x1f0, +0x210, +0x230 | Far, Aspect, Fovy (degrees), Height (names I: by the visitor's order) | 10000, 1, 45, 1000 (0x80cfe7b4, 0x80cfe804, 0x80cfe840, 0x80cfe890) |
 
 The env binding `f_80e80ea0` copies the file's values into the nodes (by name hash). No other writer of +0x138 was
 found: the projector does not follow the camera. Vtable slot +0x80, `f_8025c8a0`, computes:
@@ -448,10 +448,49 @@ y, 122.54. The writer of +0x1f58 was not found (no byte store at that offset); t
 - **Time-dependent:** the scroll s, the rotation ρ and the swing phases. They accumulate from 0 at item construction
   with dt = item+0x5cc · `[mod+0x230]`. The captured state needs the frame count since load (U).
 
+**Checked against Hyrule Field (`verify_hf_batch15`, present 1500).** HF's `castle_shadow` sets only ViewPos
+(−100, 3000, −300), ViewAt (−100, 0, −300) and Height, so it takes the defaults Fovy 45 and Aspect 1:
+0.5 / tan(22.5°) = 1.2071, the captured matrix 1's scale. With item 0's tau from the sample (BiasTrans + 0.5 =
+(1.031482, 0.825180)), the zoo's m5 and m6 equal the game's in all 672 matched draws. The guest log's `projanim` lines
+at present 1500 show item 0's +0x2c4 / +0x2d4 one wind step later (1.0313, 0.82504): the dumped c3 was written
+before that frame's step.
+
 **Open.**
 
 - The writers of item+0x5cc, item+0x5d1, `[mod+0x230]` and `[[mod+8]+0x1f58]`.
 - The proof of palette index 0x48 and the meaning of WorldParam +0x16c.
+
+### Recipe: the light view's operations (C)
+
+The cascade passes' c3 view is the cascade record's R+0x158. Its values differ from a Gram-Schmidt basis in the last
+bits, and the fit amplifies that. All of it is float32; "n(v)" below is: len = sqrt(fma(v.z, v.z, fma(v.x, v.x,
+v.y × v.y))); when len > `g_83e604ac`, v × (1 / len) (one `fdiv`, three `fmul`); else 0.
+
+1. `sun_shadow_view_update` 0x80731330..0x80731380 takes the light direction d0 (the 12-byte entry
+   `[obj+0x1e0]` + 12·index) and stores n(d0).
+2. `f_80730cc0`(F+0x152c, n(d0)) picks an up vector and calls `f_80730ec0`, which builds the light matrix L with
+   the look-at below: pos = the vector `g_84c9ddc0`, at = pos + n(d0) (float adds), up = n(up vector).
+3. `f_80733620` 0x80733620 (from `sun_shadow_cascade_setup`, with L and the main camera's view V) builds R+0x158
+   with the look-at again:
+   - pos P = L's eye: P.x = fma(−L[2][0], t.z, fma(−L[0][0], t.x, −(t.y × L[1][0]))), and the same with columns
+     1 and 2 for P.y and P.z (t = L's translation column);
+   - at = P + n(−L row 2) (float adds);
+   - up = n(n(−V row 2)): normalised twice.
+4. **The look-at, `f_807339c0` 0x807339c0.**
+   - Inside the look-at, the length is sqrt(fma(v.z, v.z, fma(v.y, v.y, v.x × v.x))) (x first, not y) and the
+     threshold is 0x29cccccd. "n'" is n with these two changes.
+   - D = (float)((double)pos − (double)at) per component. z = n'(D).
+   - x' = (fma(up.y, z.z, −(up.z × z.y)), fma(up.z, z.x, −(up.x × z.z)), fma(up.x, z.y, −(up.y × z.x))).
+     x = n'(x').
+   - y = (fma(x.z, z.y, −(x.y × z.z)), fma(x.x, z.z, −(x.z × z.x)), fma(x.y, z.x, −(x.x × z.y))). It is not
+     normalised.
+   - The translations are computed in double from pos and the float rows, then negated as floats:
+     t.x = −(float)fma(pos.x, x.x, fma(pos.y, x.y, pos.z × x.z)), and the same for y and z.
+   - Rows: (x, t.x), (y, t.y), (z, t.z).
+
+`sun_shadow_lispsm_fit` 0x80733be0 is float32 as well (109 fused multiply-adds, one `math_sqrtf`, one
+`math_mtx44_inverse`; doubles only inside its look-at). A fit in double differs from it by about 2e-5 in the
+projection's elements. To match the words, port it operation for operation from its listing.
 
 ### Per-cascade size thresholds
 

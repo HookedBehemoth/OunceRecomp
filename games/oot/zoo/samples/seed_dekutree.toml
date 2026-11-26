@@ -46,6 +46,10 @@ exposure_value_adapted = 2.880000114440918   # env 0x38c: EV' after the scene's 
 clock = 43200   # the overlay's set time 12:00 in seconds: [env+0xd48]+0x28, the world clock (not guestlogged)
 sun_fixed = true   # the WorldParam's fixed light (palette.h main_light_travel): the captured m5 is it
 
+[projection]   # the projection shadow A (gsys_projection0, c3 m5 / m6): run-time state
+item0_bias_w = [0.6751275063088479, 1.4183146929440649]   # item 0 +0x2c4 / +0x2d4: BiasTrans (the wind scroll T, history) + 0.5 + scroll + swing
+weight0 = 0.0   # c3 m6.x: sat(Density) x sat(item 0 +0x5c4) (STOPGAP(proj-a-weight))
+
 [player_wind]   # env 0x23c..0x2ac, scene_env_procedural_update 0x80494700 (scene = [G+0x1e8])
 player_param = 1.1699999570846558   # 0x23c: G+0x2a8, a PlayerGameParam word (STOPGAP(player-param-word))
 b68 = [-0.5, -0.3125, 0.03125, 100.97323608398438, 90.0, 0.0, 0.0, 0.0]   # 0x240..0x25c: [scene+0xb68]+0x2860 (STOPGAP(env-b68-words))

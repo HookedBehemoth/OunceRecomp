@@ -809,31 +809,55 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         }), desc.placed.end());
     if (desc.placed.size() > limit) desc.placed.resize(limit);
     hr::TextureCache textures;   // (before the models: they release into it)
-    // (the projection shadow B: the EnvSetParam's ProjShadowB texture through its ModelSceneShadowParam
-    // entry's projector, bound as gsys_projection1 with c3 m5 rows 3-5 and m6.y; clamped unless the entry repeats)
-    if (const zoo::SceneDesc::ProjShadow& ps = desc.proj_shadow_b; !g_proj_shadow || !ps.on) {
-        if (!ps.why.empty() || !g_proj_shadow)
-            std::printf("scene %s: projection shadow B off: %s\n", name.c_str(), !g_proj_shadow ? "--no-projection-shadow" : ps.why.c_str());
-    } else if (!scene.systex_handles.count("gsys_projection1")) {
-        const hr::TextureCache::Entry& e = textures.acquire(dev, renderer.pool(), assets, ps.texture);   // (held for the scene, never released)
-        if (e.id < 0)
-            std::printf("scene %s: projection shadow B off: texture %s: %s\n", name.c_str(), ps.texture.c_str(), e.why.c_str());
-        else if (!hr::projector_tex_rows(ps.pos, ps.at, ps.up, ps.fovy_deg, ps.aspect, ps.bias_rotate, ps.bias_scale, ps.bias_trans, scene.proj_b_world))
-            std::printf("scene %s: projection shadow B off: projector %s is degenerate\n", name.c_str(), ps.projector.c_str());
-        else {
-            VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-            ci.magFilter = ci.minFilter = VK_FILTER_LINEAR, ci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-            ci.addressModeU = ci.addressModeV = ci.addressModeW = ps.repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            ci.minLod = 0, ci.maxLod = 16;
-            const int sid = renderer.pool().add_sampler(ci);
-            if (sid < 0) std::printf("scene %s: projection shadow B off: no sampler\n", name.c_str());
-            else {
-                scene.systex_handles["gsys_projection1"] = hr::Pool::handle(e.id, (uint32_t)sid);
-                scene.proj_b_on = true, scene.proj_b_weight = std::clamp(ps.density, 0.0f, 1.0f);
-                std::printf("scene %s: projection shadow B: %s through projector %s (EnvSet %s), %s, weight %g\n", name.c_str(), ps.texture.c_str(),
-                            ps.projector.c_str(), ps.env_set.c_str(), e.desc.c_str(), scene.proj_b_weight);
-            }
+    // (the projection shadows A and B: the EnvSetParam's ProjShadowA / ProjShadowB texture through its
+    // ModelSceneShadowParam entry's projector, bound as gsys_projection0 / 1 with c3 m5 and m6; clamped unless the entry
+    // repeats (the item's sampler wrap, f_80cf8f30: 1 with Repeat, else 7))
+    for (int item = 0; item < 2; item++) {
+        const zoo::SceneDesc::ProjShadow& ps = item ? desc.proj_shadow_b : desc.proj_shadow_a;
+        const char* const what = item ? "B" : "A";
+        const std::string slot = item ? "gsys_projection1" : "gsys_projection0";
+        if (!g_proj_shadow || !ps.on) {
+            if (!ps.why.empty() || !g_proj_shadow)
+                std::printf("scene %s: projection shadow %s off: %s\n", name.c_str(), what, !g_proj_shadow ? "--no-projection-shadow" : ps.why.c_str());
+            continue;
         }
+        if (scene.systex_handles.count(slot)) continue;
+        // (tau = BiasTrans + 0.5 + the scroll s + the swing w. Item 0's BiasTrans is the wind scroll T, which
+        // scene_env_wm_apply 0x803dc858 stores each frame, and its AnimTransVel is set to 0: the sample's captured
+        // item0_bias_w. STOPGAP(proj-anim-state): s, ρ and the swing are history from the item's construction (dt =
+        // item+0x5cc x [mod+0x230], U); without a sample they are 0 and item 0's T is the file's BiasTrans)
+        float tau[2] = {ps.bias_trans[0] + 0.5f, ps.bias_trans[1] + 0.5f};
+        float weight = std::clamp(ps.density, 0.0f, 1.0f);
+        if (item == 0) {
+            if (desc.sample && desc.s.have_proj_a) tau[0] = desc.s.proj_a_bias_w[0], tau[1] = desc.s.proj_a_bias_w[1];
+            // (STOPGAP(proj-a-weight): w0 = sat(Density) x sat(item 0 +0x5c4), +0x5c4 from scene_env_wm_apply (wm+0xb70 x
+            // (1 - wm+0xaec)), whose palette source is not proven: the sample's captured m6.x; 0 without a sample)
+            weight = desc.sample && desc.s.have_proj_a ? desc.s.proj_a_weight : 0.0f;
+        }
+        float* world = item ? scene.proj_b_world : scene.proj_a_world;
+        const hr::TextureCache::Entry& e = textures.acquire(dev, renderer.pool(), assets, ps.texture);   // (held for the scene, never released)
+        if (e.id < 0) {
+            std::printf("scene %s: projection shadow %s off: texture %s: %s\n", name.c_str(), what, ps.texture.c_str(), e.why.c_str());
+            continue;
+        }
+        if (!hr::projector_tex_rows(ps.pos, ps.at, ps.up, ps.fovy_deg, ps.aspect, ps.bias_rotate, ps.bias_scale, tau, world)) {
+            std::printf("scene %s: projection shadow %s off: projector %s is degenerate\n", name.c_str(), what, ps.projector.c_str());
+            continue;
+        }
+        VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        ci.magFilter = ci.minFilter = VK_FILTER_LINEAR, ci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        ci.addressModeU = ci.addressModeV = ci.addressModeW = ps.repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        ci.minLod = 0, ci.maxLod = 16;
+        const int sid = renderer.pool().add_sampler(ci);
+        if (sid < 0) {
+            std::printf("scene %s: projection shadow %s off: no sampler\n", name.c_str(), what);
+            continue;
+        }
+        scene.systex_handles[slot] = hr::Pool::handle(e.id, (uint32_t)sid);
+        (item ? scene.proj_b_on : scene.proj_a_on) = true;
+        (item ? scene.proj_b_weight : scene.proj_a_weight) = weight;
+        std::printf("scene %s: projection shadow %s: %s through projector %s (EnvSet %s), %s, tau (%g, %g), weight %g\n", name.c_str(), what,
+                    ps.texture.c_str(), ps.projector.c_str(), ps.env_set.c_str(), e.desc.c_str(), tau[0], tau[1], weight);
     }
     // (system slot 26, gsys_user2: the scene height map, GameBancParam HeightMapParam FtxbName (scene_height_map_load
     // 0x80843bd0; view_system_slots_env_write 0x803503c0 binds it at 0x8035054c), with sampler 405 as the HF capture
