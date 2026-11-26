@@ -356,8 +356,44 @@ Row 2 is the down-looking projector's w row in world space. That suggests `[[mod
 least `[cascade settings +0xb30]` + 0x28 / 0x3c / 0x50 / 0x64 (k = 0..3). A material's params at
 `[unit+0x18] + mat*0xc` (halfword +8) refine it: bit 0 every cascade, bit 1 only the last, bit 2 none, bit 5 a
 per-shape sphere test. An IsFarActor unit casts nothing while the settings byte +0x8a bit 0 is clear. The threshold
-values are not traced. CPU culling (`cull_cpu_shapes` 0x8009bb80) tests each cascade's planes
-(`[view+0xd60] + i*0x15d0`).
+values are not traced.
+
+### Recipe: the per-cascade CPU cull (C unless marked)
+
+`cull_cpu_shapes` 0x8009bb80 tests each shape against each cascade at 0x800a0464..0x800a06a0. Here V is the culling
+view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n = F+0x250 is its cascade count.
+
+1. **The bounds.** The shape's sphere: centre and radius from `[[model+0x100] + shape·0x70 + 0x38]`, +0..+8 and
+   +0x10 (0x800a0520..0x800a0548; shape = item+0x18, model = item+8). It is one sphere per shape, not the instance
+   sphere item+0x60 and not an AABB. That it is in world space is I.
+2. **Skipped cascades.** Cascade k is skipped when its bit is already in the item's mask, or when the float
+   `[V+0xd88 + 8k]` ≥ 1.0 (0x800a0570..0x800a05b0). The meaning of that float is U.
+3. **The test.** For each cascade k left, the planes are in the cascade record R = `[F+0x390]` + k'·0x628 (k' = k
+   when k < F+0x388, else 0): count R+0x490, planes (nx, ny, nz, d) at R+0x494, 16 bytes each, at most 24. The shape
+   is outside the cascade when n·c − d > r for any plane (0x800a063c..0x800a0670). Otherwise cascade k's bit is set.
+   The result is ANDed with 0xdf (bit 5 cleared) and ORed into the item's cascade bits (0x800a0694).
+
+   So a model is kept while its sphere reaches across every plane. A large shape whose centre is outside a cascade is
+   kept by its radius (CastleGate_A_03, FlagEmblem_A_01).
+4. **The planes.** `sun_shadow_cascade_setup` 0x80733120 clears R+0x490 and calls `cascade_planes_build` 0x80731c40.
+   That function takes the 8 corners of an NDC box (x, y = ±1; z = z0 and z1), unprojects them through the inverse
+   projection and the inverse view, and makes one plane per face from three corners (the face table at 0x83f498ac).
+   It turns each plane so that the box centre (the mean of corners 0 and 7) is inside (n·centre ≤ d). It merges
+   planes whose normals agree to 1.19e-6, keeping the larger d. Which box it takes depends on the byte F+0x159c
+   (R+0x614):
+   - **F+0x159c == 1: the camera slice, extruded toward the light.** The view and projection are the camera's (R+0x2e8,
+     R+0x318). z0 and z1 are the slice's near and far (R+0x144, R+0x154) through the projection's z and w rows. L is
+     −(R+0x178..+0x180), the light view's −z row, normalized. A face is kept only when n·L > −0.001, so the faces
+     that look toward the light are dropped and the volume is open toward the light. For each face, the function also
+     adds the plane through the face's edge that is parallel to L (n = normalize((n_face × L) × L)). It sets d to
+     the largest n·p over the face's four corners, and adds the plane only when all 8 corners satisfy
+     n·p ≤ d. These are the side planes of the extrusion.
+   - **Else: the light box.** The view and projection are the light's (R+0x158.. copied to R+0x238, R+0x188.. to
+     R+0x268), z = −1..1, and no L. That gives the 6 planes of the cascade's own box: four sides, near and far.
+
+   The slices come from `sun_shadow_cascade_ranges` 0x80732f40. Cascade 0 is [split0, split1 + ov0]. Cascade k ≥ 1
+   is [split k − ov k, split k+1 + ov k], using F+0x330 (splits) and F+0x378 (overlaps). The last cascade has no
+   far overlap. Cascade k writes record k (record 0 when k ≥ F+0x388).
 
 ## Open questions
 

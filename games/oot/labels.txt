@@ -1725,3 +1725,4 @@
 831a81c0 wm_global_param_visit            # docs/graphics/sky.md: game__wm__WmGlobalParam's field visitor (key names, each after its getter)
 80a634d0 player_param_env_words_set       # docs/graphics/blocks-environment.md player words: G+0x2a8 = the PlayerGameParam sub-struct +0x3d0 word 0 (f_80621d80), G+0x2ed = arg+0xf6; also [g_84c9e2a8]+0x5c4
 80621d80 player_game_param_3d0_get        # docs/graphics/blocks-environment.md: game__player__PlayerGameParam +0x3d0 (a sub-struct of floats), override bit +0x58d, else the parent's
+80731c40 cascade_planes_build             # docs/graphics/shadows.md "the per-cascade CPU cull": the cascade record's cull planes (+0x490 count, +0x494, <= 24): an NDC box's faces through inverse proj and view; with a light dir, only faces with n.L > -0.001 plus edge planes parallel to L
