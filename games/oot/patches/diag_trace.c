@@ -118,7 +118,7 @@ void diag_trace_frame(void) {
     if (checked) return;
     checked = 1;
     if (ntraces < 0) trace_parse();
-    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60, 0x80435bc0};
+    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60, 0x80435bc0, 0x8029fef0, 0x80265760};
     for (int i = 0; i < ntraces; i++) {
         int ok = 0;
         for (size_t s = 0; s < sizeof sites / sizeof *sites; s++) ok |= sites[s] == traces[i].pc;
@@ -175,6 +175,24 @@ PATCH_AT(0x83ad7b60, word(0xf9402c08), before, none, diag_trace_83ad7b60, x0, x1
     if (!*setting_str(SET_DBG_TRACE)) return;
     const uint64_t x[4] = {x0, x1, x2, x3};
     trace_hit(0x83ad7b60, x, x29, x30);
+}
+
+static long long diag_dump_present(void);
+/* (injection.md "Unknowns": f_8029fef0, the instanced shape item's draw (x0, w4 the count), and draw_set_render_targets
+   (x0 the render buffer): pacibsp; only from debug.dump's present on, for six presents) */
+static int trace_dump_window(void) {
+    const long long d = diag_dump_present();
+    return d >= 0 && hos_present_count >= d && hos_present_count < d + 6;
+}
+PATCH_AT(0x8029fef0, word(0xd503237f), before, none, diag_trace_8029fef0, x0, x1, x2, x3, x4, x29, x30) {
+    if (!*setting_str(SET_DBG_TRACE) || !trace_dump_window()) return;
+    const uint64_t x[4] = {x0, x4, x2, x3};   /* (x1 slot: w4, the count; trace items name it x1 / w1) */
+    trace_hit(0x8029fef0, x, x29, x30);
+}
+PATCH_AT(0x80265760, word(0xd503237f), before, none, diag_trace_80265760, x0, x1, x2, x3, x29, x30) {
+    if (!*setting_str(SET_DBG_TRACE) || !trace_dump_window()) return;
+    const uint64_t x[4] = {x0, x1, x2, x3};
+    trace_hit(0x80265760, x, x29, x30);
 }
 
 /* debug.modelwalk (diagnosis only): at the dump's present (debug.dump, else debug.blockdump, else debug.drawlog), each
