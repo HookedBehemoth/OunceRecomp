@@ -2750,12 +2750,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // ported: the multi-part branch (step 4, the part boxes [entry+0x40], whose filler is open) and the class
                 // function [F+0x1d0]. STOPGAP(cascade-cull-skip): the skip when [V+0xd88 + 8k] >= 1.0 (its meaning U) is
                 // not taken. A radius <= 0 sets no bit (0x800a05d0))
-                if (!static_layer && layer >= 0 && sun && it.inst != kNoInstance && it.d->sphere[3] >= 0) {
+                // (Draw::fixed_rec: the terrain's record, its template's bones (terrain.cpp))
+                if (!static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
                     const Instance& in = instances[it.inst];
                     float rec[4];
-                    if (it.m->shape_rec(it.d->shape, in.world, rec) &&
-                        (!(rec[3] > 0) || !cascade_sphere_in(*sun, layer, rec, rec[3])))
-                        continue;
+                    const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
+                    if (have && (!(rec[3] > 0) || !cascade_sphere_in(*sun, layer, rec, rec[3]))) continue;
                 }
                 if (!draw_one(it, it.m->depth_draws[it.d->depth[k]], layer, false)) break;
                 if (layer < 0 && it.d->prepass2 >= 0 && !draw_one(it, it.m->depth_draws[it.d->prepass2], layer, false)) break;

@@ -54,6 +54,10 @@ struct Draw {
     VkColorBlendEquationEXT blend_eq{VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO, VK_BLEND_OP_ADD};
     float center[3] = {};   // (its positions' box centre, world: the translucent order)
     float sphere[4] = {0, 0, 0, -1};   // (the shape's FSHP bounding sphere, in its vertices' space; -1: none)
+    // (a record the per-cascade cull tests in place of GpuModel::shape_rec's (fixed_rec): the terrain's, whose model's
+    // matrix buffer is its template's bones, so the record does not follow the tile (terrain.cpp))
+    bool fixed_rec = false;
+    float rec[4] = {0, 0, 0, -1};
     bool depth_test = true, depth_write = true;
     VkCompareOp depth_op = VK_COMPARE_OP_LESS_OR_EQUAL;
     int depth[2] = {-1, -1};   // (an opaque draw's draws for the depth passes, GpuModel::depth_slots: in depth_draws; -1 none)
@@ -104,6 +108,9 @@ int upload_store_texture(Device& dev, Pool& pool, Assets& assets, const std::str
 /// 0x80828170 (0x80828258..0x808282dc), with rows the instance's 3x4 (I+0x30, each column times the scale I+0x60) and
 /// scale I+0x60..+0x68: centre = rows · c + t, radius = r · max(scale). false: the model has no sphere
 bool instance_world_sphere(const float model_sphere[4], const float rows[12], const float scale[3], float out[4]);
+/// Each shape's record [entry+0x38] of a model whose matrix buffer is its skeleton in bind pose with no placement
+/// (shape_sphere_world_update 0x800a8400 through the bind-pose bone matrices; x, y, z, r; r = -1: the shape has no sphere)
+std::vector<std::array<float, 4>> bind_pose_shape_recs(const ModelRes& m);
 
 /// A BFRES vertex attribute format (type, variant) as the vertex stage fetches it: its UINT format and conversion code
 bool fetch_of(uint8_t type, uint8_t variant, VkFormat& f, uint8_t& code);

@@ -327,6 +327,23 @@ VkCompareOp compare_of(const std::string& s) {
 }
 }  // namespace
 
+std::vector<std::array<float, 4>> bind_pose_shape_recs(const ModelRes& m) {
+    const Skeleton& sk = m.skeleton;
+    std::vector<M34> bone_world(sk.bones.size(), kIdentity);
+    for (size_t i = 0; i < sk.bones.size(); i++) {
+        const M34 local = bone_local(sk.bones[i]);
+        const int p = sk.bones[i].parent;
+        bone_world[i] = p >= 0 && (size_t)p < i ? mul(bone_world[p], local) : local;
+    }
+    std::vector<std::array<float, 4>> out(m.shapes.size(), {0, 0, 0, -1});
+    for (size_t i = 0; i < m.shapes.size(); i++) {
+        Sphere5 s;
+        if (!shape_rec(m.shapes[i], bone_world, nullptr, s)) continue;
+        out[i] = {s.c[0], s.c[1], s.c[2], s.r};
+    }
+    return out;
+}
+
 int GpuModel::texture(Assets& assets, const std::string& tname, LoadStats& st) {
     for (const Tex& t : textures_)
         if (t.name == tname) return t.id;

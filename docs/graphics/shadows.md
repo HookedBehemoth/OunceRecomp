@@ -533,6 +533,9 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
      translation is (0, 5, 0)), so every rec is (0, 5, 0) r 7.07, or (0, 5, 10) for the ZOnly shape. That sphere is
      outside every HF cascade, so the terrain gets no cascade bit and casts no dynamic shadow. Its h12 is 0x400 at
      p1500 (bit 9 clear: no update pending); that the values come from 0x800a8400 rather than the file is I.
+     The file's spheres through the bind-pose bones give exactly these records: (0, 5, 0) r 7.07117 for the three
+     casting shapes (NormalNear, NormalMiddle, NormalNearDeformable; the zoo's `bind_pose_shape_recs`). With them
+     the zoo's HF cascades 1 and 2 lose their 1104 terrain draws (cascade 2: 85.12% → 3.98% of pixels differ).
 
    The model's own sphere (model+0x68, through model+0x118) is the union of these records (0x8009c200..0x8009c320).
    A radius ≤ 0 sets no cascade bit (0x800a05d0).

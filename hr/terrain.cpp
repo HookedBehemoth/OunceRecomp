@@ -9,6 +9,8 @@
 #include <functional>
 #include <map>
 
+#include "bfres.h"
+#include "model.h"
 #include "romfs.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 
@@ -275,6 +277,31 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         out.draws.clear(), out.depth_draws.clear(), out.cube_draws.clear();
         return error = why, false;
     };
+    // (the cascade cull's record (shadows.md "Recipe: the per-cascade CPU cull" step 2): the terrain is the deformable
+    // model Terrain.TeraTerrain, drawn through its ModelUnit, whose matrix buffer holds the template's bones, so each shape's
+    // record [entry+0x38] is the file's sphere through its bind-pose bone, the same for every tile. A tile's cascade draw is
+    // one of the shapes whose material casts into the cascades (gsys_dynamic_depth_shadow 1: OpaqueNear, OpaqueMiddle,
+    // OpaqueNearDeformable); which one a tile is, is not read, so the shapes must agree)
+    float rec[4] = {0, 0, 0, -1};
+    {
+        Bfres tera;
+        if (!assets.bfres("Model/Terrain.TeraTerrain.bfres.zs", tera, error)) return false;
+        if (tera.models.size() != 1) return error = "Terrain.TeraTerrain: not one model", false;
+        const ModelRes& m = tera.models[0];
+        const std::vector<std::array<float, 4>> recs = bind_pose_shape_recs(m);
+        bool have = false;
+        for (size_t i = 0; i < m.shapes.size(); i++) {
+            const uint16_t mi = m.shapes[i].material;
+            if (mi >= m.materials.size() || m.materials[mi].info_string("gsys_dynamic_depth_shadow").rfind("1", 0) != 0) continue;
+            char b[200];
+            std::snprintf(b, sizeof b, "the cascade record of %s (%s): (%g, %g, %g) r %g", m.shapes[i].name.c_str(), m.materials[mi].name.c_str(),
+                          recs[i][0], recs[i][1], recs[i][2], recs[i][3]);
+            st.notes.push_back(b);
+            if (!have) std::copy(recs[i].begin(), recs[i].end(), rec), have = true;
+            else if (std::memcmp(rec, recs[i].data(), sizeof rec) != 0)
+                return error = "Terrain.TeraTerrain: the casting shapes' records differ (which shape a tile casts with is not read)", false;
+        }
+    }
     // (the programs, checked by their code keys (TerrainGround archive))
     const Bfsha* arc = assets.archive("TerrainGround", error);
     if (!arc) return false;
@@ -671,6 +698,8 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                 build(progs[lod0 ? kCube0 : kCube1], c);
                 out.cube_draws.push_back(std::move(c));
             }
+            d.fixed_rec = true;
+            std::copy(rec, rec + 4, d.rec);
             out.draws.push_back(std::move(d));
             st.tiles++, st.lod0 += lod0, st.grid16 += tl.n == 16;
             for (int k = 0; k < 3; k++) {
