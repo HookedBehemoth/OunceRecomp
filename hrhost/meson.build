@@ -13,3 +13,12 @@ shared_module('hookshot_hrhost', files('hr_host.cpp'),
   name_prefix: '',
   link_args: target_args + ['-fuse-ld=lld', '-Wl,-Bsymbolic', '-Wl,--no-undefined', '-static-libstdc++', '-static-libgcc'],
   build_by_default: false)
+# zoo_placed (hrhost/zoo_placed.cpp): the zoo's file-derived placements of a scene, for the model mirror's comparison.
+#   meson compile -C build/zoo zoo_placed
+executable('zoo_placed', files('zoo_placed.cpp', '../zoo/scene.cpp'),
+  cpp_args: hrhost_cpp_args,
+  include_directories: include_directories('../zoo'),
+  implicit_include_directories: false,
+  dependencies: [hr_dep],
+  link_args: target_args + ['-fuse-ld=lld'],
+  build_by_default: false)
