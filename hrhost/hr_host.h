@@ -75,6 +75,10 @@ void hr_host_walk_add(uint64_t group, uint8_t list);
 void hr_host_walk_frame(void);
 void hr_host_check_walk(uint64_t group, uint8_t list);
 void hr_host_check_walk_end(void);
+/* The terrain module: a tera scene loaded from its tscb (tera_scene_load_tscb: the scene object and the load's name), and
+   a view's per-frame update with its LOD scale (tera_scene_view_update) */
+void hr_host_terrain_scene(uint64_t scene, const char* path);
+void hr_host_terrain_view(uint64_t scene, uint32_t view, float lod_scale);
 /* Poses: a model's skeleton object (SK), a bone record a pose writer wrote (keyed by SK), and the engine's bone world
    matrices at the fence for the cross-check of hr's skeleton pass */
 void hr_host_model_skeleton(uint64_t model, uint64_t skeleton);

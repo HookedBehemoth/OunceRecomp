@@ -1195,6 +1195,29 @@ Results from `mirror_draw_16`:
   difference (up to 4.4) has another cause (U). No Enemy_ReDead unit was the first unit of a requested group, so it was
   not rooted.
 
+**The terrain in the mirror.** Two module entries hand the terrain over (`games/oot/patches/model_mirror.c`):
+
+- `tera_scene_load_tscb` 0x80a34fa0, at entry: x0 is the tera scene and x4 points to its name. The name is the load's
+  file path with the extension cut, for example `TerrainArc/HyruleField_02` at p244. Its only caller is `f_80a38110`,
+  which is called only from `f_80b0c4e0` +0x694 (the module's scene load).
+- `tera_scene_view_update` 0x80a3ba20, at entry: s0 is the LOD scale, x0 the scene, and w1 the view index.
+  `f_8079d830` calls it per frame and view. In `mirror_draw_17` the scale was 1.
+
+The mirror draw calls `hr::load_terrain` with the handed-over scenes and the main camera's eye, and draws the result
+as one more instance. Results from `mirror_draw_17`:
+
+- **Tiles.** Every terrain tile the game drew in the main prepass (36) and the colour pass (32) is in hr's set, keyed
+  by gsys_user1 (position, size, level). hr draws 220 tiles in the colour pass and 232 in the prepass. The 184 extra
+  are mostly tiles of 125 m and more, which the game does not draw in any pass. hr has no frustum test
+  (`STOPGAP(terrain-lod)` item 4).
+- **The half-grid tiles.** The game also draws 24 tiles with two programs hr does not use in these passes:
+  `1aea2d8205bb6a0e` / `d8fb2215aaaa28fe` (11, the half-grid programs) and `a222906e2fa81fd3` / `081a10bcb23895e7`
+  (13). Six game tiles are in neither of hr's passes.
+- **gsys_user0.** The eye differs by 0.01 in z (`terrain-centre-host`). 446 words differ, including +0x54..+0x84 and
+  +0x8a0 onwards, which hr leaves at 0.
+- **nld.** 15.00% of pixels are beyond rounding, down from 21.63% without the terrain. Of the 310954 that still
+  differ, 170953 differ by less than 1e-6 and 260638 by less than 1e-3.
+
 **Poses in the mirror.** The mirror takes the bone records at the exits of the two pose writers, keyed by the skeleton
 object SK = `[mu+0xf8]`, which the mirror registers when the unit joins a group:
 
@@ -1591,7 +1614,7 @@ The sort key itself is not needed and not read (U). For an item T (0x800894f4..0
 | Offset | Field |
 |---|---|
 | +0x08 | w mask: the item is in the pass when mask & w`[rec+0]` != 0 |
-| +0x0e | h: bits 6 to 9 the LOD index; bit 4 a state flag |
+| +0x0e | h: bits 6 to 9 the LOD index; bit 4 a state flag (h`[SI+0x1e]` bit 2); bits 0 to 3 the state class (blend and depth: [state-audit RE-1](state-audit.md#re-1-opaque-materials-the-game-draws-blended-with-depth-write)) |
 | +0x10 | SI, the shape item (the drawable) |
 
 #### Step 4: the shape item

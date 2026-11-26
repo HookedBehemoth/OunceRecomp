@@ -130,6 +130,16 @@ struct MirrorCamera {
     uint64_t view_updates = 0, projection_updates = 0;
 };
 
+/// A terrain scene the game loaded (tera_scene_load_tscb 0x80a34fa0) and its views' last LOD scale
+/// (tera_scene_view_update 0x80a3ba20). STOPGAP(terrain-unload-host): a scene's unload is not hooked yet; a scene stays
+/// once loaded
+struct MirrorTerrainScene {
+    uint64_t id = 0;            // (the tera scene object)
+    std::string path;           // (the load's name argument as the game passed it)
+    std::map<uint32_t, float> lod_scale;   // (view index -> the scale argument of its last update)
+    uint64_t view_updates = 0;
+};
+
 /// A model to draw, from the calls alone (Mirror::draw_set): each placement's 3x4 rows with the scale applied
 struct MirrorDrawItem {
     uint64_t id = 0;
@@ -219,6 +229,12 @@ public:
     /// The camera whose view object the engine's main view took last (check_camera); false: none yet
     bool main_camera(MirrorCamera& out) const;
 
+    // ---- the terrain module's handover: a tera scene loaded from its tscb (the load's name), and its views' per-frame
+    // update with the LOD scale
+    void terrain_scene(uint64_t scene, const std::string& path);
+    void terrain_view(uint64_t scene, uint32_t view, float lod_scale);
+    std::vector<MirrorTerrainScene> terrain_scenes() const;
+
     // ---- the cross-check at the frame fence: the engine's fields against the calls' state (mirror-from-calls must
     // equal them). Each returns nothing; the counts and the first differences go to the dump.
     void check_begin();
@@ -302,6 +318,7 @@ private:
     std::map<uint64_t, std::map<uint32_t, std::array<float, 16>>> bone_records_;   // (the fence's engine bone worlds)   // (res_model -> file, model name)
     mutable std::mutex lock_;
     std::map<uint64_t, MirrorCamera> cameras_;
+    std::map<uint64_t, MirrorTerrainScene> terrain_;
     uint64_t main_view_object_ = 0;
     struct CameraCheck {   // (cumulative: the engine takes the camera every frame)
         uint64_t same = 0, differ = 0, unknown = 0;

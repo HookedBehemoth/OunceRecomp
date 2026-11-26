@@ -135,6 +135,26 @@ bool Mirror::main_camera(MirrorCamera& out) const {
     return false;
 }
 
+void Mirror::terrain_scene(uint64_t scene, const std::string& path) {
+    std::lock_guard<std::mutex> l(lock_);
+    MirrorTerrainScene& t = terrain_[scene];
+    t.id = scene, t.path = path;
+}
+
+void Mirror::terrain_view(uint64_t scene, uint32_t view, float lod_scale) {
+    std::lock_guard<std::mutex> l(lock_);
+    const auto it = terrain_.find(scene);
+    if (it == terrain_.end()) return;
+    it->second.lod_scale[view] = lod_scale, it->second.view_updates++;
+}
+
+std::vector<MirrorTerrainScene> Mirror::terrain_scenes() const {
+    std::lock_guard<std::mutex> l(lock_);
+    std::vector<MirrorTerrainScene> out;
+    for (const auto& [id, t] : terrain_) out.push_back(t);
+    return out;
+}
+
 void Mirror::check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]) {
     std::lock_guard<std::mutex> l(lock_);
     main_view_object_ = view_object;

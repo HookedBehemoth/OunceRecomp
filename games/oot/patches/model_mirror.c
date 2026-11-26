@@ -94,6 +94,8 @@ static struct {
     void (*walk_frame)(void);
     void (*check_walk)(uint64_t, uint8_t);
     void (*check_walk_end)(void);
+    void (*terrain_scene)(uint64_t, const char *);
+    void (*terrain_view)(uint64_t, uint32_t, float);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -111,7 +113,7 @@ static void bind(void *arg) {
                      (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released,
                      (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.check_bone_world,
                      (void **)&hr.model_view_bit0, (void **)&hr.walk_add, (void **)&hr.walk_frame, (void **)&hr.check_walk,
-                     (void **)&hr.check_walk_end};
+                     (void **)&hr.check_walk_end, (void **)&hr.terrain_scene, (void **)&hr.terrain_view};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -121,7 +123,7 @@ static void bind(void *arg) {
                            "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released",
                            "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_check_bone_world",
                            "hr_host_model_view_bit0", "hr_host_walk_add", "hr_host_walk_frame", "hr_host_check_walk",
-                           "hr_host_check_walk_end"};
+                           "hr_host_check_walk_end", "hr_host_terrain_scene", "hr_host_terrain_view"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -872,6 +874,24 @@ static uint64_t view_d_of(uint64_t mu) {
     for (uint32_t i = 0; i < 16; i++, h = (h + 1) % kViewD)
         if (s_view_d[h].mu == mu) return s_view_d[h].D;
     return 0;
+}
+/* ---- the terrain module's handover. tera_scene_load_tscb 0x80a34fa0 (scene, ..., data, size, name, flag): x0 the tera
+   scene, x4 the name as f_80a38110 made it ({char *, capacity}: the load's file path, extension cut); its one caller
+   f_80a38110 is called only from f_80b0c4e0 (+0x694), the module's scene load */
+PATCH_AT(0x80a34fa0, word(0xd503237f), before, none, mirror_terrain_scene, x0, x4) {
+    if (!level()) return;
+    char path[264] = "";
+    const uint64_t p = rq(x4);
+    if (p) sread(p, path, sizeof path - 1);
+    path[sizeof path - 1] = 0;
+    hos_log("model mirror: terrain scene %#llx loads \"%s\" at present %lld", (unsigned long long)x0, path, (long long)hos_present_count);
+    hr.terrain_scene(x0, path);
+}
+/* tera_scene_view_update 0x80a3ba20 (s0 the LOD scale, x0 the scene, w1 the view index, w2 the mask), called per frame
+   and view from f_8079d830 */
+PATCH_AT(0x80a3ba20, word(0xb9400008), before, none, mirror_terrain_view, s0, x0, w1) {
+    if (!level()) return;
+    hr.terrain_view(x0, (uint32_t)w1, s0);
 }
 /* duplicated_model_setup 0x82e0b9d0 (the DuplicatedModel component) clears view bit 0 of its main group's units
    (0x82e0c518..0x82e0c588; x19 the component, [x19+0x18] the actor): counted from boot, the first 32 logged */
