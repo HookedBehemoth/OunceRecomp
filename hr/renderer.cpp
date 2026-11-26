@@ -900,6 +900,29 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
             });
         fog_ready_ = ok;   // (the programs too: load_fog)
     }
+    {   // (noise generator 1's texture (renderer.h): noise_tex3d_create(gen, agl format 1 = R8_UNORM, 64, 64, 64), its slices
+        // drawn into a 64-layer 2D array and copied in; GENERAL from here on. Not fatal: system slot 25 then stays black)
+        bool ok = image(VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, cell_noise_rt_, 64, 64, 64);
+        for (uint32_t z = 0; z < 64 && ok; z++) {
+            VkImageViewCreateInfo nv{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+            nv.image = cell_noise_rt_.image, nv.viewType = VK_IMAGE_VIEW_TYPE_2D, nv.format = VK_FORMAT_R8_UNORM;
+            nv.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, z, 1};
+            ok = vkCreateImageView(dev.device, &nv, nullptr, &cell_noise_rt_view_[z]) == VK_SUCCESS;
+        }
+        if (ok) {
+            VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+            ci.imageType = VK_IMAGE_TYPE_3D, ci.format = VK_FORMAT_R8_UNORM, ci.extent = {64, 64, 64};
+            ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+            ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+            ok = dev.make_image(ci, cell_noise_) && (cell_noise_id_ = pool_.add_volume(cell_noise_.image, VK_FORMAT_R8_UNORM, false)) >= 0;
+        }
+        if (ok)
+            ok = dev.run([&](VkCommandBuffer cb) {
+                barrier(cb, cell_noise_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+            });
+        cell_noise_ready_ = ok;   // (the program too: load_cell_noise)
+    }
     {   // (the sky (renderer.h): the main view set's in-scatter LUT, 256x256 RGBA16F (sky_lut_set_setup's arg block), the
         // skybin's 3D part (256x32x16 RGBA16F, sky +0x330), both GENERAL from here on; agl's fullscreen triangle
         // (f_8090d600: three vertices of 8 halves, position xyz, a normal, uv; drawn by its index buffer (0, 2, 1),
@@ -1000,6 +1023,9 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         si.magFilter = si.minFilter = VK_FILTER_LINEAR, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         clamp_sampler_ = std::max(0, pool_.add_sampler(si));
+        // (noise generator 1's sampler: the capture's image 581 is read with wrap repeat on all axes)
+        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        wrap_sampler_ = std::max(0, pool_.add_sampler(si));
     }
     {
         VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
@@ -1098,6 +1124,17 @@ bool Renderer::load_post(Assets& assets, std::string& error) {
     if (!load_sun_occlusion(assets, error)) return false;
     std::string why;
     if (fog_ready_ && !load_fog(assets, why)) fog_ready_ = false, fog_why_ = why;
+    if (cell_noise_ready_) {
+        // (noise generator 1: its vtable +0x70 0x80653810 draws the agl technique entry after noise_gradient's,
+        // noise_cellular, variation 0 (IS_RENDER_CUBEMAP 0): VS 4bb0450e, FS 25364b96. Not fatal: slot 25 then stays black)
+        const Sharcb* proc = assets.sharcb("Lib/agl/agl_resource.Nin_Ounce_NVN2.release.sarc.zs", "agl_technique_proc.sharcb", why);
+        const Sharcb::ProgramEntry* np = proc ? proc->program("noise_cellular") : nullptr;
+        StageBinary nvs, nfs;
+        const uint8_t float_targets[8] = {};
+        cell_noise_ready_ = np && proc->stage(*np, 0, 0, nvs) && proc->stage(*np, 0, 1, nfs) && stage_key(nvs) == 0x4bb0450e0636233bull &&
+                            stage_key(nfs) == 0x25364b9625b6b3b7ull && translate_program(*dev_, pool_, nvs, nfs, float_targets, cell_noise_prog_, why);
+        if (!cell_noise_ready_) std::printf("    note: noise_cellular variation 0 not loaded (%s): system slot 25 stays black\n", why.c_str());
+    }
     if (!load_sky(assets, why)) sky_ready_ = false, sky_why_ = why;
     if (cube_ready_ && !load_cube(assets, why)) cube_ready_ = false, cube_why_ = why;
     probe_ready_ = load_probe_interp(assets, why);
@@ -1648,6 +1685,10 @@ void Renderer::destroy() {
     for (VkImageView& v : fog_noise_rt_view_)
         if (v) vkDestroyImageView(dev_->device, v, nullptr), v = VK_NULL_HANDLE;
     dev_->free_image(fog_noise_rt_), destroy_program(*dev_, fog_noise_prog_);
+    for (VkImageView& v : cell_noise_rt_view_)
+        if (v) vkDestroyImageView(dev_->device, v, nullptr), v = VK_NULL_HANDLE;
+    if (cell_noise_id_ >= 0) pool_.remove_image(cell_noise_id_), cell_noise_id_ = -1;
+    dev_->free_image(cell_noise_rt_), dev_->free_image(cell_noise_), destroy_program(*dev_, cell_noise_prog_);
     if (fog_water_depth_id_ >= 0) pool_.remove_image(fog_water_depth_id_);
     dev_->free_image(fog_water_depth_);
     for (int id : {cascade_id_, nld_id_, nld_half_id_, nld_quarter_id_, depth_half_id_, mask_id_, ssao_tex_[0], ssao_tex_[1], ssao_tex_[2], ssao_img_[0],
@@ -2119,6 +2160,73 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         clear_depth_ = clear_depth;
         Arena::A zero = arena.alloc(64 * 1024);   // (a constant buffer nothing provides reads zeros)
         FrameContext fc{t_.width, t_.height, frame_};   // (a cube face's draws: 128^2 while it is drawn)
+        // (a noise generator's texture, drawn once after load (noise_gen_holder_render on the first pass_vegetation_compute):
+        // noise_render_common 0x80653a60 per slice z = 0..63, a 64x64 viewport, blend off, agl's fullscreen triangle, into
+        // rt's layers, then copied into dst (3D, GENERAL; the game renders into the 3D texture's layers directly). FS c3
+        // ProceduralNoiseCommon (0x24 bytes): the coord scale (scale, scale, scale) (gen+0x238..+0x240), +0xc (z + 0.5) / 64,
+        // the coord offset (0, 0, 0), +0x1c / +0x20 0; c4 the generator's own parameter block. false: the arena is full)
+        auto noise_draw = [&](Program& prog, Image& rt, VkImageView* views, VkImage dst, float scale, const std::vector<uint8_t>& c4,
+                              VkPipelineStageFlags2 readers) -> bool {
+            barrier(cb, rt.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            bool drawn = true;
+            for (uint32_t z = 0; z < 64 && drawn; z++) {
+                std::vector<uint8_t> c3(0x24, 0);
+                const float w[4] = {scale, scale, scale, (z + 0.5f) / 64};
+                std::memcpy(c3.data(), w, sizeof w);
+                StageBinding sb[2];
+                sb[1].blocks = {{3, c3}, {4, c4}};
+                uint8_t push[kPushBytes] = {};
+                bind_banks(arena, zero.addr, pool_.window_table(), prog, sb, push);
+                if (arena.full) {
+                    drawn = false;
+                    break;
+                }
+                VkRenderingAttachmentInfo na{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                na.imageView = views[z], na.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                na.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, na.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                VkRenderingInfo ni{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                ni.renderArea = {{0, 0}, {64, 64}};
+                ni.layerCount = 1, ni.colorAttachmentCount = 1, ni.pColorAttachments = &na;
+                begin_rendering(cb, &ni);
+                pool_.bind(cb);
+                fixed_state(cb, dev, 64, 64);
+                VertexFetch tf[16];
+                tri_fetch(tf);
+                // (aTexCoord at location 1: the triangle's uv, halves 6-7 of each vertex)
+                tf[1].present = true, tf[1].binding = 0, tf[1].offset = 12, tf[1].stride = 16, tf[1].format = VK_FORMAT_R16G16_UINT;
+                tf[1].code = (uint8_t)(sp::VERTEX_CONVERT_HALF | 1 << 4 | 1 << 6);
+                vertex_input_and_program(cb, dev, prog, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                pool_.push(cb, push, kPushBytes);
+                vkCmdDraw(cb, 3, 1, 0, 0);
+                end_rendering(cb);
+            }
+            if (drawn) {
+                barrier(cb, rt.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                        VK_ACCESS_2_TRANSFER_READ_BIT);
+                barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                        VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                VkImageCopy nc{};
+                nc.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 64};
+                nc.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+                nc.extent = {64, 64, 64};
+                vkCmdCopyImage(cb, rt.image, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_GENERAL, 1, &nc);
+                barrier(cb, dst, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
+                        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, readers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+            }
+            return drawn;
+        };
+        // (noise generator 1 (cellular), system slot 25: c4 CellularNoiseParam, word 0 f[gen+0x288] = 1.0 (the constructor's);
+        // the coord scale 3 (texdata_noise_generators)). STOPGAP(noise-bc4): kept as R8; the game's copy is BC4 (image 581))
+        if (cell_noise_ready_ && !cell_noise_drawn_ && tri_.buffer && !arena.full) {
+            std::vector<uint8_t> c4(16, 0);
+            const float one = 1.0f;
+            std::memcpy(c4.data(), &one, 4);
+            if (noise_draw(cell_noise_prog_, cell_noise_rt_, cell_noise_rt_view_, cell_noise_.image, 3, c4, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT))
+                cell_noise_drawn_ = true;
+        }
         // (one draw: its blocks, textures and storage through the program's location tables, recorded. layer >= 0: a
         // cascade's draw, whose c3 holds that cascade's light view and projection in m0; record: into the
         // draw dump. false: the arena is full (the draw is not recorded))
@@ -2232,9 +2340,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                     : fog_chain_ && sname == "gsys_gbuffer_emission"          ? fog_vol_id_[kVolAddA]
                                     : fog_chain_ && sname == "gsys_depth_shadow_half"         ? fog_vol_id_[kVolMulA]
                                     : fog_chain_ && sname == "gsys_user3"                     ? fog_vol_id_[kVolShadowA]
+                                    // (system slot 25: noise generator 1's texture (cellular) once drawn)
+                                    : cell_noise_drawn_ && sname == "gsys_user1"              ? cell_noise_id_
                                                                                              : -1;
                     const uint32_t own_sampler = own == cascade_id_ || own == static_coarse_id_ ? (uint32_t)shadow_sampler_
                                                  : own == cube_probe_id_                          ? (uint32_t)cube_sampler_
+                                                 : own == cell_noise_id_                          ? (uint32_t)wrap_sampler_
                                                                                                   : (uint32_t)clamp_sampler_;
                     sb[s].textures.emplace_back((uint32_t)L, real ? sys : own >= 0 ? Pool::handle(own, own_sampler)
                                                                       : Pool::handle(id, d.sampler_image[j] >= 0 ? (uint32_t)d.sampler_id[j] : 0));
@@ -2252,6 +2363,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                                                                   : own == fog_vol_id_[kVolAddA] ? "fog in-scatter (set A)"
                                                                                   : own == fog_vol_id_[kVolMulA] ? "fog extinction (set A)"
                                                                                   : own == fog_vol_id_[kVolShadowA] ? "fog shadow (set A)"
+                                                                                  : own == cell_noise_id_ ? "cellular noise"
                                                                                                        : "BlackOpaque")
                                            : d.sampler_neutral[j] == 0
                                                ? std::string("system ") + kNeutralName[(int)scene.system_texture(d.model->samplers[j])]
@@ -3779,63 +3891,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // FS c3 ProceduralNoiseCommon (0x24 bytes): coord_scale (2, 2, 2), +0xc (z + 0.5) / 64, coord_offset (0, 0, 0),
             // +0x1c / +0x20 0; c4 GradientNoiseParam: value_scale 4.4 (g_83e6014c), feature_intensity 0.8 (g_83e605e8))
             if (fog_noise_ready_ && !fog_noise_drawn_ && tri_.buffer && !arena.full) {
-                const std::vector<uint8_t> c4 = [] {
-                    std::vector<uint8_t> b(16, 0);
-                    const float v[2] = {4.4f, 0.8f};
-                    std::memcpy(b.data(), v, sizeof v);
-                    return b;
-                }();
-                barrier(cb, fog_noise_rt_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
-                        VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-                bool drawn = true;
-                for (uint32_t z = 0; z < 64 && drawn; z++) {
-                    std::vector<uint8_t> c3(0x24, 0);
-                    const float w[4] = {2, 2, 2, (z + 0.5f) / 64};
-                    std::memcpy(c3.data(), w, sizeof w);
-                    StageBinding sb[2];
-                    sb[1].blocks = {{3, c3}, {4, c4}};
-                    uint8_t push[kPushBytes] = {};
-                    bind_banks(arena, zero.addr, pool_.window_table(), fog_noise_prog_, sb, push);
-                    if (arena.full) {
-                        drawn = false;
-                        break;
-                    }
-                    VkRenderingAttachmentInfo na{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-                    na.imageView = fog_noise_rt_view_[z], na.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-                    na.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, na.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-                    VkRenderingInfo ni{VK_STRUCTURE_TYPE_RENDERING_INFO};
-                    ni.renderArea = {{0, 0}, {64, 64}};
-                    ni.layerCount = 1, ni.colorAttachmentCount = 1, ni.pColorAttachments = &na;
-                    begin_rendering(cb, &ni);
-                    pool_.bind(cb);
-                    fixed_state(cb, dev, 64, 64);
-                    VertexFetch tf[16];
-                    tri_fetch(tf);
-                    // (aTexCoord at location 1: the triangle's uv, halves 6-7 of each vertex)
-                    tf[1].present = true, tf[1].binding = 0, tf[1].offset = 12, tf[1].stride = 16, tf[1].format = VK_FORMAT_R16G16_UINT;
-                    tf[1].code = (uint8_t)(sp::VERTEX_CONVERT_HALF | 1 << 4 | 1 << 6);
-                    vertex_input_and_program(cb, dev, fog_noise_prog_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
-                    pool_.push(cb, push, kPushBytes);
-                    vkCmdDraw(cb, 3, 1, 0, 0);
-                    end_rendering(cb);
-                }
-                if (drawn) {
-                    barrier(cb, fog_noise_rt_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
-                            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
-                            VK_ACCESS_2_TRANSFER_READ_BIT);
-                    barrier(cb, fog_vol_[kVolNoise].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
-                            VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
-                            VK_ACCESS_2_TRANSFER_WRITE_BIT);
-                    VkImageCopy nc{};
-                    nc.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 64};
-                    nc.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-                    nc.extent = {64, 64, 64};
-                    vkCmdCopyImage(cb, fog_noise_rt_.image, VK_IMAGE_LAYOUT_GENERAL, fog_vol_[kVolNoise].image, VK_IMAGE_LAYOUT_GENERAL, 1, &nc);
-                    barrier(cb, fog_vol_[kVolNoise].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
-                            VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                std::vector<uint8_t> c4(16, 0);
+                const float v[2] = {4.4f, 0.8f};
+                std::memcpy(c4.data(), v, sizeof v);
+                if (noise_draw(fog_noise_prog_, fog_noise_rt_, fog_noise_rt_view_, fog_vol_[kVolNoise].image, 2, c4, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT))
                     fog_noise_drawn_ = true;
-                }
             }
             // (the blocks: c3 the camera block, c4 the environment, c5 the SceneContext (c3 of 881 / 889); each placed once,
             // 64 KB with zeros after its bytes, so a read through a register offset stays inside)
@@ -5035,13 +5095,14 @@ bool Renderer::read_water(int which, PostImage& out, std::string& error) {
 }
 
 bool Renderer::read_fog(int which, PostImage& out, std::string& error) {
-    if (which < 0 || which >= kFogVolumes || !fog_vol_[which].image) return error = "read_fog: no such volume", false;
-    const Image& im = fog_vol_[which];
+    // (which = kFogVolumes: noise generator 1's texture, 64^3 R8)
+    const Image& im = which == kFogVolumes ? cell_noise_ : which >= 0 && which < kFogVolumes ? fog_vol_[which] : cell_noise_rt_;
+    if (which < 0 || which > kFogVolumes || !im.image) return error = "read_fog: no such volume", false;
     const VkFormat f = im.format;
     const uint32_t texel = f == VK_FORMAT_B10G11R11_UFLOAT_PACK32 ? 4 : f == VK_FORMAT_R8_UNORM ? 1 : 2;
     VkExtent3D ext{};
     {   // (Image keeps width and height; the depth by volume)
-        static const uint32_t kDepth[kFogVolumes] = {96, 96, 96, 96, 96, 96, 96, 96, 48, 48, 64};
+        static const uint32_t kDepth[kFogVolumes + 1] = {96, 96, 96, 96, 96, 96, 96, 96, 48, 48, 64, 64};
         ext = {im.width, im.height, kDepth[which]};
     }
     const VkDeviceSize bytes = (VkDeviceSize)ext.width * ext.height * ext.depth * texel;
@@ -5182,6 +5243,7 @@ void Renderer::trace_end() {
         {cascade_id_, "cascade_id"},
         {color_id_, "color_id"},
         {cube_probe_id_, "cube_probe_id"},
+        {cell_noise_id_, "cell_noise_id"},
         {cube_raw_id_, "cube_raw_id"},
         {depth_half_id_, "depth_half_id"},
         {depth_id_, "depth_id"},

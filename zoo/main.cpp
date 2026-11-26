@@ -1183,6 +1183,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             for (int k = 0; k < 11; k++)
                 if (!write_post(renderer, 200 + k, outdir + "/bloom/" + kFog[k] + ".bin", error)) return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         }
+        if (renderer.cell_noise_ran() && !write_post(renderer, 211, outdir + "/bloom/cell_noise.bin", error))   // (noise generator 1, 64^3 R8)
+            return std::printf("scene %s: FAIL %s\n", name.c_str(), error.c_str()), 1;
         if (scene.shadows)   // (the sun's shadow mask (RGBA8) and the linear depth (R32F))
             for (int k = 0; k < 2; k++)
                 if (!write_post(renderer, 100 + k, outdir + "/bloom/" + (k ? "nld" : "shadow_mask") + ".bin", error))

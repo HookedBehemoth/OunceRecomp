@@ -324,6 +324,15 @@ private:
     VkImageView fog_noise_rt_view_[64] = {};
     bool fog_noise_ready_ = false, fog_noise_drawn_ = false;   // (this frame's froxel chain ran before the colour pass: set A is view slots 11 / 2 / 27)
     std::string fog_why_;
+    // (noise generator 1 (texdata_noise_generators 0x809eb4a0: the cellular generator, texdata_noise_cellular_ctor
+    // 0x80cff070), system slot 25 gsys_user1 (view_system_slots_env_write 0x803503c0): agl_technique_proc's noise_cellular
+    // variation 0 drawn once, slice by slice, into a 64-layer R8 2D array, then copied into cell_noise_ (64^3 R8, sampled
+    // with wrap repeat))
+    Program cell_noise_prog_;
+    Image cell_noise_rt_, cell_noise_;
+    VkImageView cell_noise_rt_view_[64] = {};
+    int cell_noise_id_ = -1, wrap_sampler_ = 0;
+    bool cell_noise_ready_ = false, cell_noise_drawn_ = false;
     std::string trace_dir_;   // (trace_begin's)
     // (the vfx draws (set_vfx): per draw its program, its textures' pool ids and samplers, its mesh's place
     // in vfx_mesh_ (positions, uvs, indices))
@@ -424,6 +433,7 @@ public:
     const uint32_t* cube_face_culled() const { return cube_face_culled_; }
     /// The probe cube (which 0) or the raw cube (1), every layer and mip: layer-major, each layer's mips in order
     bool read_cube(int which, PostImage& out, std::string& error);
+    bool cell_noise_ran() const { return cell_noise_drawn_; }   // (noise generator 1 drawn: read_fog(kFogVolumes) reads it)
     /// The volume fog: loaded and ready (else why not); whether the last frame ran it
     bool fog_ready(std::string& why) const { return why = fog_why_, fog_ready_; }
     bool fog_ran() const { return fog_frame_; }

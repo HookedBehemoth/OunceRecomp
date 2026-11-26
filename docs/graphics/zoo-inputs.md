@@ -155,6 +155,7 @@ from the zoo's; note such an input in its row.
 | `fog-static-shadow` | ours: computed | `hr/renderer.cpp` froxel chain 879 / 882 t1 | The static shadow: White2D | The static depth shadow map (source: [fog.md](fog.md) `STOPGAP(fog-static-shadow)`) | More zoo code: bind the static map when it is on |
 | `fog-projection` | ours: computed | `hr/renderer.cpp` froxel chain 882 t2 / t3 | The cloud shadow and projection 1: White2D, though the scene binds ShadowClouds / its ProjShadowB as gsys_projection0 / 1 and c3 m5 / m6 hold their rows | `ubo_projection_tex_write` `0x80426710`'s projection B texture (source: [fog.md](fog.md) `STOPGAP(fog-projection)`) | More zoo code: bind the projection |
 | `fog-height-map-tex` | ours: from files | `hr/renderer.cpp` froxel chain 882 t4 | The height map: Black2DArray | The `GameBancParam` height map texture (source: [fog.md](fog.md) `STOPGAP(fog-height-map-tex)`) | More zoo code: load the height map texture |
+| `noise-bc4` | ours: computed | `hr/renderer.cpp` `record` (the cellular noise, system slot 25 `gsys_user1`) | The 64³ cellular noise as the R8 render of `noise_cellular` variation 0: against the game's image 581 (HF), mean \|d\| 0.0118, max 0.063 | The game holds it as BC4 (image 581, 64³); the compression step and its encoder are not read | RE: the BC4 encode after `texdata_noise_cellular_ctor` `0x80cff070` |
 
 ## Visual effects
 
