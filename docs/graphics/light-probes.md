@@ -103,6 +103,22 @@ frame's copy each table gets, and when the two differ, is U.
 `bake_records_fill` 0x83ad7f40 (asm 0x83ad7f40..0x83ad8048) writes, for a material slot no MaterialElement names,
 `{TexcoordScale (1, 1), TexcoordOffset (0, 0), handle 0, handle 0}` (C). The zoo leaves such a slot all zeros.
 
+### What an unbaked prop gets: no ambient in the Model FS
+
+Checked on the Sage Room rocks (C, FS `d6c27ce7433e3f36` run on the capture's blocks and storage with
+`work/handover/tools/irpy.py`). The rocks' c4 +0x84 / +0x88 = 0x02000000: bits 31-30 are not 10b, so the FS takes
+`gsys_user2` record 0 with every handle 0, in the game too. Then:
+
+- The probe-SH weights that multiply `gsys_user1` +0x30..+0x6c default to 0, so the SH ambient is 0.
+- The specular cube is × min(SH luminance / user1 +0x8c, 1) (env 0x440 = 1) = 0.
+- The diffuse cube is × (1 − env 0x440) = 0.
+- The caustics volume (slot `gsys_gbuffer_material_id`) runs only inside water; the water-data dummy (50000, 50000,
+  0, 0) keeps it off.
+- With albedo 0 the output is ≤ 0.002 (direct specular); every other term is albedo-weighted.
+
+So a prop with no bake gets no ambient in this FS at all. The Sage Room's blue-grey haze on the rocks is the volume
+fog's in-scatter, not an FS term.
+
 ## Open questions
 
 - **ProbeReference against `gsys_user5`**: see STOPGAP(probe-reference).
