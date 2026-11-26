@@ -66,17 +66,69 @@ Checked on the Sage Room rocks (C, FS `d6c27ce7433e3f36` run on the capture's bl
 So a prop with no bake gets no ambient in this FS at all. The Sage Room's blue-grey haze on the rocks is the volume
 fog's in-scatter, not an FS term.
 
+## Recipe: the c4 +0x84 / +0x88 bake words (C unless marked)
+
+Both words are shape user param 0 (c4 +0x80..+0x8c), written by `shape_user_param_write` 0x800a8ae0 with
+k = `[[g_84ca75f0]+0x120]` (member 0xe + k). Its writers store (0, w84, w88, 0):
+
+- `shape_bake_words_set` 0x83b0e050: (0, E.w0, E.w1, 0), from `bake_unit_words_update` 0x82e7b430 +0x124.
+- `shape_bake_words_reset` 0x83b0dc10 (from `f_82e7b730` +0x124), `f_83b0fa60` and `f_83b0fb50` (on release):
+  (0, 0x02000000, 0x02000000, 0).
+
+So a shape that no bake covers holds 0x02000000 in both words, as the Sage Room rocks do.
+
+**The per-unit entries.** `bake_unit_words_update` walks the unit's entries (`[obj+0xb0]`, 0x40 bytes each, count
+`[obj+0xa8]`). It uses an entry only when +8 (the key: a u64 Guid hash, then a u32) is set, +0x10 is non-zero and
++0 is 0. Then:
+
+1. `bake_entry_resolve` 0x80431960 binds the entry to a bake resource. For each data element i < min(count, 2)
+   (vfunc +0x20 / +0x28 of the resource):
+   - n = DE vfunc +0x48, `bake_data_model_lookup` 0x83ad79d0: the ModelElement index whose Guid hash equals the key's
+     u64 (open addressing over DE+0x20, size DE+0x34) and whose DE+0x40 word equals the key's u32; else −1.
+   - ME = DE vfunc +0x50 (DE+0x50 + n·0x38).
+   - DE vfunc +0x68, `bake_data_record_ref` 0x83ad7b60, fills sub-entry i at +0x18 + 16i: +0 = `[DE+0x58]`+0x40,
+     +8 = ME+0x20 + DE+0x14, +0xc = 0xf. It fails when `[DE+0x58]` is 0.
+   - When that succeeds, i < 4, and (`g_84eb1958` is 0 or sub-entry byte +0xd bit 0 is set), it stores
+     +0x38 + 4i = i + ((n & 0xfffff) << 3) | (old byte 3 << 24) (0x80431a78..0x80431a90).
+2. `bake_entry_words_build` 0x83b0e200(entry, out, unit, 1) builds the two words. Both start as 0x02000000. Word i
+   is set only when +0x38 + 4i has no bit of 0x800004 and `bake_entry_material_check` 0x80431090 passes for it.
+   - With `g_84eb1958` set: word i = 0x80000000 | (sub-entry i +8 & 0xfffff) (0x83b0e300..0x83b0e308,
+     0x83b0e324..0x83b0e328).
+   - With it clear: word i = 0x40000000 | ((0xf − byte +0xc) & 0x3c000000) | (+8 & 0xfffff). With +0xc = 0xf this is
+     0x40000000 | index.
+   - `g_84eb1958` is bit 0 of the bake config byte +0x3b8 (`bake_word_format_set` 0x80b16940, from
+     `probe_storage_init` +0x210). The captures' words are 10b, so it is set.
+
+So **w84 = 0x80000000 | (ME+0x20 + B₀)** and **w88 = 0x80000000 | (ME+0x20 + B₁)**, where Bᵢ = DE+0x14 of data
+element i of the resource the model's Guid resolves in. The shader adds `gsys_material_id`.
+
+**B, the record base.** DE vfunc +0xb8, `bake_data_records_base_set` 0x83ad7c10, sets DE+0x14 = w1 and DE+0x58 = x2.
+Its caller is U (see "Open questions"). The records of element i are written at the slot's first index: slot +0x30
+(i = 0) and +0x60 (i = 1), which `storage_block_create` sets to `bake_records_first_index`(slot, i) = 1 + R·slot
+(+ R·S for i = 1). That Bᵢ equals that first index is I.
+
+**The material check** (`bake_entry_material_check`, C as read, its option table U):
+
+- The unit's material count (unit +0xf6) must equal ME+0x24, unless ME+0x24 < 0.
+- The table `[g_84cd9270]` (0x68-byte rows, row = DE DataType (+0x18, 1..5) + 6·DE+0x10) must have a row with
+  +0x60 non-zero. Its +0 string is looked up by name in each material's option dictionary (`[[material]+0x38]`).
+  It loops over the unit's shapes (vfunc +0xc8 / +0xd8) whose DE vfunc +0x60 test passes. It fails at once when the
+  entry's index from `f_82dded10` is ≥ 0 and differs from that shape's material +0xa0 halfword. Otherwise it passes
+  when at least one of those materials has the option.
+- What fills that table, and so the option names, is U.
+
+**The default record.** `bake_records_fill` 0x83ad7f40 writes one record per material slot < ME+0x24. A slot with
+no MaterialElement gets scale (1, 1), offset (0, 0) and handles 0, not all zeros.
+
 ## Open questions
 
 - **ProbeReference against `gsys_user5`**: see STOPGAP(probe-reference).
 - **The bake records' layout in the game:** `storage_block_create` 0x80c4e250 makes R·S·K + 1 records (R = config
   +0x13bc, S = +0x1384, K = +0x13c0), and `bake_records_first_index` 0x80c4e570 = `[x0+0x118]`·slot + `[x0+0x11c]`·k
   + 1. Kokiri's capture gives R = 0x1600, S = 16, K = 2 (C). The config writer is U. The zoo packs the records tightly.
-- **The c4 +0x84 / +0x88 writer** (= 0x80000000 | (1 + R·slot (+ R·S for element 1) + ModelElement +0x20)): not found.
-  Ruled out: `ubo_shape_block_write`, `ubo_param_dirty_write`, `model_instance_setup`, `ubo_model_scene_view_write`,
-  f_8150f8c0, f_8152f8c0, f_81531a60, f_80ac4b40. A file's slot is its registration order, which follows the streaming
-  of `Bake/Scene/%s_%%s_%%u_%%u.bkres` (`f_80845540`, from `f_8083fba0`). Next: the readers of slot +0x30 / +0x60
-  with ME +0x20, or the callers of DataElement vfuncs +0x20 / +0x40 (`bake_data_model_index` / `_find`).
+- **The caller of DataElement vfunc +0xb8** (`bake_data_records_base_set`), which sets the base B that the c4
+  words add (see "Recipe: the c4 +0x84 / +0x88 bake words"). No static `ldr x, [x, #0xb8]; blr` site passes it a
+  record index. A guestlog at 0x83ad7c10 with the lr chain names the caller and B per element.
 - **The streaming's +0x39 branch** (copied from the manager's +0x3f8): a fixed reach of 12 or 1 for cells 84..94 (mask
   0x603). And what sets `probe_meta_parse`'s object first byte.
 - **The streaming position**: I, the camera (`[[x20]]` vfunc 0x98 then 0x30).
