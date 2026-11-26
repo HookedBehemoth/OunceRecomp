@@ -11,6 +11,7 @@ extern volatile int64_t nvn_texture_inits_dta;   /* (rt_slots.c) */
 void game_frame(void) {
     rt_slots_frame();
     patches_frame();   /* (the patches' lines) */
+    hr_host_frame();   /* (hr_host.c, hr.host: hr's module loaded at the first present, its state every 600 presents) */
     determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
 }
 

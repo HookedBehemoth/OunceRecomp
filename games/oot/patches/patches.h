@@ -28,3 +28,5 @@ void patches_frame(void);
 float oot_local_shadow_scale(void);
 /* determinism.c : debug.seed: at debug.blockdump's present, the fluids' update counts logged */
 void determinism_present(long long present);
+/* hr_host.c (hr.host, docs/graphics/hr-in-process.md): at each present */
+void hr_host_frame(void);

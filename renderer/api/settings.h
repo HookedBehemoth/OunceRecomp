@@ -230,7 +230,11 @@ extern "C" {
     B(DBG_SJ, "debug.sj", DEV, 0, "setjmp and longjmp logged")                                                                \
     B(DBG_WHOLE, "debug.whole", DEV, 0, "OoT: whole-frame counters")                                                          \
     S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for zoo captures (the boot tick, the fluid's and the Vfx3 seeds), creations logged") \
-    B(DBG_MOVIE, "debug.movie", DEV, 0, "OoT: a movie's frame counts, every 5 s")
+    B(DBG_MOVIE, "debug.movie", DEV, 0, "OoT: a movie's frame counts, every 5 s")                                             \
+    /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
+    B(HR_HOST, "hr.host", DEV, 0, "OoT: the renderer rewrite (hr/) loaded into the game's process beside the game's renderer, with its own device; it reads no game data and draws nothing yet") \
+    S(HR_HOST_LIB, "hr.host_lib", DEV, "", "hr's module (empty: build/zoo/hrhost/hookshot_hrhost.so of the checkout the game folder is in)") \
+    B(HR_HOST_VALIDATE, "hr.host_validate", DEV, 0, "hr's Vulkan device with the validation layer")
 
 /* the controls (runtime/nn_hid.c): the gamepad input that presses each Switch button (HOS_PAD_* position, -1 none, -2 the
    default) and its two keys (<code>,<code>; "" the default), the keys of the sticks after them */

@@ -75,4 +75,5 @@ subdir('renderer')
 if get_option('zoo')
   subdir('hr')
   subdir('zoo')
+  subdir('hrhost')
 endif

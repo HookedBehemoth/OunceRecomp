@@ -1,0 +1,71 @@
+/* Game patch: the renderer rewrite (hr/) in the game's process (docs/graphics/hr-in-process.md). With hr.host=1, at the
+   first present hookshot_hrhost.so (hrhost/) is loaded and hr is set up on a thread of its own: its own Vulkan device,
+   the game's RomFS, the game folder's prepared texture store, and hr's cache in the game folder's hr_cache. Every 600
+   presents its state is logged. It reads no game data and hooks no game function; with hr.host=0 (the default) nothing
+   is loaded. */
+#include <stdio.h>
+#include <string.h>
+#include "hos.h"
+#include "hos_paths.h"
+#include "os.h"
+#include "patches.h"
+#include "../../../hrhost/hr_host.h"
+
+extern const char *hos_romfs_dir;   /* (nn_fs.c) */
+extern volatile int64_t hos_present_count;   /* (display.c) */
+
+static int (*m_init)(const hr_host_args *);
+static void (*m_status)(int64_t);
+static char m_romfs[OS_PATH_MAX], m_store[OS_PATH_MAX], m_cache[OS_PATH_MAX];
+static hr_host_args m_args;
+
+static void log_line(const char *line) { hos_log("%s", line); }
+static void init_thread(void *arg) {
+    (void)arg;
+    const int64_t t0 = os_now_ns();
+    const int r = m_init(&m_args);
+    hos_log("hr host: init %s after %.0f ms", r ? "failed" : "done", (double)(os_now_ns() - t0) / 1e6);
+}
+/* the game folder (the executable's, hos_paths.h), with a trailing '/' */
+static int game_dir(char *out, size_t cap) {
+    const uint32_t n = hos_game_path_a(out, (uint32_t)cap);
+    if (!n || n >= cap) return 0;
+    char *slash = strrchr(out, '/');
+    if (!slash) return 0;
+    slash[1] = 0;
+    return 1;
+}
+static int load(void) {
+    char dir[OS_PATH_MAX], lib[OS_PATH_MAX];
+    if (!game_dir(dir, sizeof dir)) return hos_log("hr host: no game folder"), 0;
+    /* (the default: the checkout's zoo build; a development game folder is <checkout>/work/<game>/game) */
+    const char *set = setting_str(SET_HR_HOST_LIB);
+    if (set && *set) snprintf(lib, sizeof lib, "%s", set);
+    else snprintf(lib, sizeof lib, "%s../../../build/zoo/hrhost/hookshot_hrhost.so", dir);
+    os_lib *m = os_lib_open(lib);
+    if (!m) return hos_log("hr host: %s did not load (meson compile -C build/zoo hookshot_hrhost)", lib), 0;
+    *(void **)&m_init = os_lib_sym(m, "hr_host_init");
+    *(void **)&m_status = os_lib_sym(m, "hr_host_status");
+    if (!m_init || !m_status) return hos_log("hr host: %s lacks hr_host_init or hr_host_status", lib), 0;
+    snprintf(m_romfs, sizeof m_romfs, "%s", hos_romfs_dir ? hos_romfs_dir : "");
+    snprintf(m_store, sizeof m_store, "%sprepared/tex", dir);
+    snprintf(m_cache, sizeof m_cache, "%shr_cache", dir);
+    os_mkdir(m_cache);
+    m_args.size = sizeof m_args;
+    m_args.romfs = m_romfs, m_args.store = m_store, m_args.cache = m_cache;
+    m_args.validate = setting_bool(SET_HR_HOST_VALIDATE);
+    m_args.log = log_line;
+    hos_log("hr host: loaded %s; hr starts on its own thread (RomFS %s, store %s, cache %s, validation %s)", lib, m_romfs, m_store, m_cache,
+            m_args.validate ? "on" : "off");
+    if (!os_thread_start(init_thread, NULL, 1 << 20, "hr host init")) return hos_log("hr host: no thread for hr's init"), 0;
+    return 1;
+}
+
+/* (hooks.c game_frame, at each present) */
+void hr_host_frame(void) {
+    static int on = -1, loaded;
+    if (on < 0) on = setting_bool(SET_HR_HOST);
+    if (!on) return;
+    if (!loaded) loaded = load() ? 1 : -1;
+    if (loaded > 0 && hos_present_count % 600 == 0) m_status(hos_present_count);
+}
