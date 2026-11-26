@@ -1836,3 +1836,5 @@
 80eed9f0 model_mgr_ctor                   # docs/graphics/foliage.md: the model manager [[g_84c9e740]+0x1e0] (vtable 0x84bab4b8, 0x2c0 bytes); LOD distance constants +0x168..+0x184
 805cb760 actor_info_row_fields_parse      # docs/graphics/foliage.md: ActorInfo row fields; DisplayRadius +0xa8, ModelAabbMax +0xbc, ModelAabbMin +0xc8
 800acd20 submesh_boxes_world_update       # docs/graphics/shadows.md "Recipe: per-submesh selection": (entry, matrix buffer, LOD) world AABBs of the LOD's submeshes into [entry+0x40] from the FSHP boundings [S+0x38]; rigid shapes only
+8049dd00 light_local_shadow_update # docs/graphics/shadows.md "Recipe: what a light hands over": the box, direction, map size L+0x5e8
+831eb120 light_shadow_params_write # docs/graphics/shadows.md "Recipe: what a light hands over": L+0x844..+0x860 (inlined copy at 0x8034bb40)

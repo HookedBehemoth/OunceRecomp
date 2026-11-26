@@ -264,8 +264,7 @@ take it up from the first pass that diverges, not from this final-image differen
    on, no depth write, write mask G|B, blend MIN. It reads the map and the linear depth; its uniforms are the
    `LocalDepthShadow` block. So G = min(sun, local), B = local AO / shadow.
 
-Not decoded further: the recorder (`pass_local_shadow` 0x80255be0) and the light list. They are game state: the
-recipe below says what each light must hand over.
+The recorder (`pass_local_shadow` 0x80255be0) and the light list are in "Recipe: what a light hands over" below.
 
 ### Recipe: the local depth shadows on the mask (C: the capture `verify_hf_batch15` and the two FS's IR)
 
@@ -330,7 +329,133 @@ block, bank 4 the environment block, bank 5 the `LocalDepthShadow` block (0x200 
    - B = 1 − (1 − ao) × u × h × c5[0x158], times r inside the product for the player's FS.
 
 **What a light hands over:** the map size, its caster draws, the light's view and projection, the box, and the
-block's words from +0x110 on. The rules that produce them are in the recorder, which is not traced.
+block's words from +0x110 on. See the recipe below.
+
+### Recipe: what a light hands over (C unless marked)
+
+**The light list.** The manager M is `pass_local_shadow`'s a0. The list is `[M+0xab0]`, its count `w[M+0xaa8]`.
+Entry +8 is the light index and entry +0x10 the light object L. The fields named below are all on L. L+0x100 is the
+depth sub-object: the map size is `L+0x5e8` (= sub+0x4e8).
+
+**The map size** (`light_local_shadow_update` 0x8049dd00, at 0x8049f1f0):
+size = int(min(a1, 1) × clamp(f27, 0.01, cap) × L+0x6b0). Here cap is 5, 3 or 20 by the light type `L+0x7e8` and
+the mode. (I) The host quantises the size to its classes (render-targets.md): the player's 807 becomes 1024, and the
+foliage's about 2400 becomes 2432.
+
+**The rest of `light_local_shadow_update`** (called from `scene_env_procedural_update`):
+
+| L field | Value |
+|---|---|
+| +0x668..+0x67c, the box | centre ± (the AABB extent at +0x650..+0x664 + the pad at +0x6c4..+0x6cc) / 2 |
+| +0x248..+0x287, the light's world-to-map matrix | written at 0x8049eb24 (the formula is not decoded) |
+| +0x620..+0x64f, the box matrix (3 rows) | written at 0x8049ede4 (the formula is not decoded) |
+| +0x2a4..+0x2ac, the direction | default `[M+0xc50]`+0x198..+0x1a0, with per-light overrides |
+| +0x7c8 | a fade by distance |
+| +0x7dc | f27 × f26 |
+| +0x828 | L+0x7fc × L+0x7f8 (× M+0xc38 for type 0) |
+| +0x6b4, +0x6b8 | from the environment records |
+
+**The params** (`light_shadow_params_write` 0x831eb120; inlined copy `f_8034bb40`, caller `f_803521d0`). These
+conditions feed the table:
+
+- b4 = M+0xc08 == 0 && M+0xc34 < a constant && L+0x7e8 < 2.
+- b5 = M+0xc08 == 0 && M+0xc34 == 0 && L+0x7e8 == 0xb.
+- b3 = the wind path: M+0xbc8 / +0xae0 / +0xae1 / +0xae4 with L+0x5f8 bit 17.
+- b2 is false when L+0x828 ≤ 0, or when all of these hold: the mode is not 1 or 2, not b4, not b5, and
+  (M+0xc34 ≤ 0 or L+0x7e8 == 9).
+
+| L field | Value |
+|---|---|
+| +0x84c | L+0x7dc / L+0x5e8 |
+| +0x850 | 15 / L+0x5e8 when b4; else the same as +0x84c; 0 when not b2 |
+| +0x854 | L+0x7c8 × L+0x7c0 × L+0x7c4 (× M+0xac0 when M+0xbc8 and L+0x5f8 bit 17) when M+0xc08 == 0 and M+0xc3c; else 0 |
+| +0x858 | L+0x828 × f16 when b2; else 0 |
+| +0x85c | −1 when L+0x5f8 bit 6; 1 when bit 5; else 0 |
+| +0x860 | 0 when not b2; else 3 when b5 or b3, 2 when b4, 1 otherwise |
+| +0x844 | L+0x7d8 |
+| +0x848 | M+0xc28 |
+| +0x838..+0x840 | `[M+0xb00]` +0xe4 / +0xf4 / +0x104 |
+
+(I, a cross-check against the capture.) The player: size 807, L+0x7dc = 2, b4. This gives 2 / 807 = 0.002478 and
+15 / 807 = 0.018587. The foliage: L+0x7dc / size = 0.0025 for both pairs, so not b4.
+
+**The resolve program** (`pass_local_shadow` 0x80256d70..0x80256e24). The program object is `[[M+0xa50]+8]`. The
+variation is mixed radix over these options, the last fastest. The radices are the halfwords at
+obj+0x30 + 0x28·k + 0x20.
+
+| Option | Value |
+|---|---|
+| PCF_TYPE | L+0x844 |
+| GLASS_TRUTH_DISCARD | L+0x85c != 0 |
+| ENABLE_ROTATE_JITTERING | M+0xc0d bit 6 && L+0x7e8 != 0xb |
+| ENABLE_OUTPUT_SHADOW | L+0x854 > 0 |
+| OUTPUT_AO_TYPE | L+0x860 |
+| ENABLE_PIXEL_DIST_FADEOUT | L+0x5f8 bit 23 |
+
+Variation 0 is `[obj+0x10]`; variation v > 0 is `[obj+0x20]` + (v − 1) × 0x170. The resolve is skipped when
+L+0x860 == 0 and L+0x854 ≤ 0 (0x80256c78).
+
+The two captured programs (C, the AglShader.sharcb reflection):
+
+- The player's `c04435cb0d32a44a` is variation 76.
+- The foliage's `da501c0f5e68142e` is variation 143: PCF_TYPE 2, GLASS_TRUTH_DISCARD 0,
+  ENABLE_ROTATE_JITTERING 0, ENABLE_OUTPUT_SHADOW 1, OUTPUT_AO_TYPE 3, ENABLE_PIXEL_DIST_FADEOUT 1.
+  OUTPUT_AO_TYPE 3 means b5 or b3; PIXEL_DIST_FADEOUT is bit 23.
+
+The reflection also places cGSysEnvDirectionalLight[0] at env +0x40 and cAoShadowUpperDampParam at block +0x148.
+
+**The block fill** (0x80257950..0x80257a6c). a2, a4 and a5 are the recorder call's arguments: a5 is the camera
+projection, a4 the camera view.
+
+| Block | Source |
+|---|---|
+| +0x00..+0x2f | `[a2+0x18]`+0x30..+0x5f |
+| +0x30, +0x34 | near (a5+0x98), far − near (a5+0x9c) |
+| +0x38, +0x3c | tan(a5+0xa0 / 2) × a5+0xb0, and its negation |
+| +0x40, +0x44 | 0 |
+| +0x50..+0x8f | proj(`sead_persp_proj_inline_a`(a5)) × view (a4 rows +8, +0x18, +0x28) × the box matrix (L+0x620 / +0x630 / +0x640, the row (0, 0, 0, 1) from 0x83e40770) |
+| +0x90..+0xcf | the inverse of that matrix |
+| +0xd0..+0x10f | L+0x248..+0x287 |
+| +0x110..+0x118, +0x11c | L+0x6a4..+0x6ac, 0.3 |
+| +0x120, +0x124 | L+0x84c |
+| +0x128, +0x12c | L+0x850 |
+| +0x130 | L+0x7d0 (0 when L+0x5f8 bit 7) |
+| +0x134 | L+0x7cc (0.001 when L+0x5f8 bit 7) |
+| +0x138, +0x13c | L+0x854, L+0x85c |
+| +0x140, +0x144 | L+0x66c, L+0x678 (the box's y) |
+| +0x148, +0x14c | L+0x6b4, L+0x6b8 |
+| +0x150, +0x154, +0x158 | L+0x80c, L+0x810, L+0x858 |
+| +0x160..+0x168 | the view rows (a4) · L+0x2a4..+0x2ac |
+| +0x170, +0x174 | 1 / width, 1 / height of the render target |
+
+**The casters' draw context** (`pass_local_shadow` 0x80256550..0x802565ac). The recorder job at sp+0x508 has word +4
+= 8, the depthshadow pass, and word +0x38 = 0. `render_job_record` copies these into the draw context:
++4 → ctx+0x39 at 0x80085654, and +0x38 → ctx+0x64 at 0x80085b3c. A drawer therefore sees pass 8, cascade 0, like
+the first sun cascade. (I: that the job layout is the same as the job `render_job_record` reads.)
+
+**The foliage casters** (`mesh_drawer_gather_b` 0x82c03470, the Turf drawer). The drawer is called with
+a2 = the view index (clamped to 0 when ≥ `[obj+0x298]`).
+
+1. In pass 1 or 8, the cascade `ctx+0x64` 0 / 1 / 2 gives index 1 / 2 / 3. In other passes the index is 0.
+2. In pass 1 or 8 the drawer returns unless drawer+0xc bit 2 is set (0x82c03534).
+3. Name 9 (UboCtx) binds copy `[[obj+0x2a0] + a2 × 0x498 + 0x488]` + index × 0x88. The index is clamped to 0 when
+   ≥ `[… + 0x480]` (0x82c0360c).
+4. Name 7 binds the instance list `obj340+0x1c0` at its current copy `[obj340+0x1d0]` (0x82c036bc). That is the same
+   list the main pass draws: there is no per-light list in this drawer.
+5. The draw count is `[obj340+0x1e8]`, shifted left by 2 outside passes 1 and 8 (0x82c03758).
+
+So the local shadow's turf draws read UboCtx copy 1 (cascade 0's copy) and the main instance list. This holds only
+when drawer+0xc bit 2 is set, and the Kokiri drawlog has no turf cascade draws, so that bit is a per-scene state.
+(U) Whether the foliage compute culls for the light: the turf list is not per view, so a light-specific cull would
+have to rewrite the main list. None is traced.
+
+Run request (`verify_hf_batch15` place). For each entry of `[M+0xab0]`, log:
+
+- L+0x7e8, L+0x5e8, L+0x5f8, L+0x7dc, L+0x844..+0x860, L+0x248..+0x287 and L+0x620..+0x64f;
+- M+0xc08, M+0xc34 and M+0xc0d;
+- for each turf drawer: drawer+0xc and the UboCtx copy 1 contents during step 55.
+
+This confirms which entry is the foliage light, b5 against b3, and the bit-2 gate.
 
 ### Recipe: the screen-space shadow (C unless marked)
 
