@@ -1717,3 +1717,5 @@
 807352f0 sun_shadow_slice_body            # zoo (the implementer's cascade fit port): the frustum slice [near, far] as a body: the NDC corners unprojected through math_mtx44_inverse(proj) and the view's 3x4 inverse in float32, corners to body +0x4c.., then f_80735d70
 80734f60 sun_shadow_body_nearest          # zoo (the cascade fit port): averages the body's nearest view-space vertices within the tolerance body +0xb0
 80733be0 sun_shadow_lispsm_fit            # zoo (the cascade fit port): the LiSPSM fit; n = d/(zb1-zb0)*(zb0+sqrt(max(zb0, near+|a0|)*min(zb1, far-|a1|))) at 0x80734a0c..0x80734a1c
+80843bd0 scene_height_map_load            # docs/graphics/blocks-environment.md slot 26: loads HeightMapParam FtxbName into [scene+0xbe0] (f_80843f20 by name, f_80793250, texture_object_assign)
+809eded0 texture_object_assign            # docs/graphics/blocks-environment.md slot 26: copies a texture descriptor into a view texture object (+0x10..), registers its view id (+0x78), sets +0xa bit 0

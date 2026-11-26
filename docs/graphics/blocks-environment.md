@@ -198,9 +198,32 @@ texture objects carry their formats and samplers (+0x68 texture id, +0xf2 sample
 parameters); those are not decoded. The captured formats, sizes and samplers per slot are in the JSON
 (`system_textures.observed_*`).
 
+### Recipe: slot 26 `gsys_user2` is the scene height map (C)
+
+The far models (FarWheat, MiddleMountain, FarMountain, Rock_C_04, all `o_far_material`) sample `gsys_user2` as a
+texture. It is the scene's height map, not a shadow map: the same handle that the water sim reads as cHeightMap
+(`ctx+0xf0` = `ctx+0x20+8*26`, [water.md](water.md)). In the HF capture (verify_hyrulefield_child, present 1500),
+both use handle 0x19500816. That handle is texture id 2070, `HyruleField_Child`: 1800×1380, 8 layers, NVN format 0x6
+(R16_UNORM, `Tex/HyruleField_Child.bntx`). Its sampler is 405: min 5, mag 1, wrap 5/5/5, border 0.
+
+1. **Load.** `scene_height_map_load` 0x80843bd0 runs on the scene's "Main" stage:
+   1. It walks up to the stage whose +0x3c5 bit 0 is set and reads that stage's HeightMapParam (`[stage+0x168]`).
+   2. If its `FtxbName` (`f_8048f3f0`) is non-empty and `[scene+0xbe0]` exists, `f_80843f20(g_84eb3030, FtxbName, 0)`
+      requests the texture by name (0x80843e1c).
+   3. `f_80793250` builds a descriptor from the texture. `texture_object_assign` 0x809eded0 copies the descriptor
+      into `[scene+0xbe0]`+0x10.. and sets its +0xa bit 0 (0x809ee080).
+   - The scene is `[[g_84e5e258]+0x1e8]`.
+2. **Bind.** `view_system_slots_env_write` 0x803503c0 runs per view, with x0 = `[scene+0xbe0]` (`dynres_update`
+   0x8007cd00..0x8007cd14). If ctx+0xa bit 1 is clear, it writes slot 26 at 0x8035054c:
+   - `[scene+0xbe0]`+0x10 when that object's +0xa bit 0 is set;
+   - else `[g_84ea1ba8+0x20]`, if non-null. The Sage capture binds Black2DArray here: RGBA8 (0, 0, 0, 255),
+     0x41cb1c00 (I, from the capture).
+
+   The layer and the mapping come from env 0x390 / 0x3a0 (cHeightMapParam0 / 1, `scene_env_height_map_params`).
+
 ## Open questions
 
 - The light classes' names (`g_84caa4b8`, `g_84caa4c0`, `g_84caa4c8`, `g_84cb5788`), and which asset fields feed
   +0x128, +0x150, +0x178 and the per-view arrays.
 - Member 7 (0x190, float4[6]): no writer found.
-- The roles of the system texture slots the common opaque program does not use (0, 2, 3, 6, 10, 11, 13-17, 21, 24-29).
+- The roles of the system texture slots the common opaque program does not use (0, 2, 3, 6, 10, 11, 13-17, 21, 24, 25, 27-29). Slot 26 is the height map (see above).
