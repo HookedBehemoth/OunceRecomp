@@ -252,43 +252,134 @@ vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
 Each scene ships a precomputed visibility set. `actor_display_judge` 0x8036e9d8..0x8036eab8 (and 0x8036fcec..) hides a
 placement when its Hash is in the culled list of every active box.
 
-**The files.**
-- `PreComputedCulling/<scene>/Boxes.bbox`: u32 version (2), u32 count, then 44-byte records: u64 id, a centre
-  (3 floats), three zero floats and half-extents (3 floats). In Hyrule Field the boxes are 8 units apart with
-  half-extents of 11 in x and z, so a point is in up to four boxes per layer.
-- `PreComputedCulling/RuntimeId/<id as 16 hex digits>.bcul`: u32 version (2), u64 id, u32 0, u32 count, then count
-  u64 placement Hashes: the placements that are hidden from that box.
+**The files** (both zstd-compressed in romfs, little-endian).
 
-**The manager** M = `[g_84ca0980]`; `cull_precomputed` 0x82bde830 is its per-frame update.
-1. **Base positions** (at most 10, 0x82bded84..0x82bdf4bc): first the camera's eye, taken from the view matrix of
-   `[[g_84c9e888]+0x268]` (M+0xa0..+0xa8); then the positions registered since the last update (M+0xf8, count
-   M+0x108). `pcc_base_pos_add` 0x82be02d0 registers the judge's reference points 2..6 when they have a value
-   (`f_8036c3f0`), and scripted positions use the same list ("OneShotAddPreComputedCullingBasePos"). In the Hyrule
-   Field runs those points are empty, so the camera is the only base position.
-2. **Active boxes** (M+0x1c0, count M+0x1d0): every box that contains a base position p: min.x ≤ p.x < max.x,
-   min.y ≤ p.y < max.y and min.z ≤ p.z ≤ max.z (0x82bdf54c..0x82bdf590). (I: min and max are the file's centre ∓
-   half-extent; the loader `f_82be2220` is not read.) Boxes within 22 units (10 vertically) are loaded ahead, by a
-   priority of 200000 or 100000 minus 10 × the distance to the box centre.
-3. When the active set changes and every active box's list is loaded, each active entry gets its byte +0xc = 1 and
-   the placement grid's word G+0xfc gets bit 11, which re-runs the display update (0x82bdfdd0..0x82bdff2c). Until
-   the lists are loaded the gate is off.
+`PreComputedCulling/<scene>/Boxes.bbox`, read by `pcc_bbox_parse` 0x80bfedf0:
 
-**The lists.** `pcc_bcul_parse` 0x82be0e10 puts a file's Hashes into an open-addressing set (index = Hash mod size,
-size = 2 × max(count, 1)). It skips 35 or more hard-coded Hashes, which are therefore never hidden (the constants
-at 0x82be1234 on; for example 0x95d1a47768d727fb and 0x4259f12ec4080833 in Hyrule Field).
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | u32 | Version. The parser rejects anything but 2 (0x80bfee4c). |
+| 4 | u32 | Box count. It only sizes the pool (40 bytes a box); the parser rejects 0. |
+| 8 | 44 bytes × n | Records, read until the end of the file. |
+
+| Record offset | Type | Meaning |
+|---|---|---|
+| 0 | u64 | The box id. |
+| 8 | 3 floats | Centre c. |
+| 0x14 | 3 floats | Read and dropped (0x80bfefd8..0x80bff000). |
+| 0x20 | 3 floats | Half-extents h. |
+
+The box in memory is id, min = c − h, max = c + h (0x80bff0a0..0x80bff0c0). One box is patched in code: id
+`0x939c55348b5b2455` (Water Temple, centre (34.5, 108, −9.5)) gets h.x + 12 (0x80bff098). In Hyrule Field the boxes
+are 8 units apart with half-extents of 11 in x and z, so a point is in up to four boxes per layer.
+
+`PreComputedCulling/RuntimeId/<id as 16 lowercase hex digits>.bcul`, read by `pcc_bcul_parse` 0x82be0e10:
+
+| Offset | Type | Meaning |
+|---|---|---|
+| 0 | u32 | Version. The parser rejects anything but 2 (0x82be0ea8). |
+| 4 | u64 | The box id (stored, not checked). |
+| 0xc | u32 | Stored, not used (0 in the files). |
+| 0x10 | u32 | Count. It only sizes the set: 2 × max(count, 1) slots. |
+| 0x14 | u64 × n | Placement Hashes hidden from that box, read until the end of the file. |
+
+**The manager** M = `[g_84ca0980]`; `cull_precomputed` 0x82bde830 is its per-frame update. The box file loads once
+per scene (M+0x50 goes 0, 2, 5; the update does nothing else until it is 5). The lists are streamed by box.
+1. **Base positions** (at most 10, 0x82bded84..0x82bdf4bc), in this order:
+   - the camera's eye e, taken from the view matrix of `[[g_84c9e888]+0x268]` (stored at M+0xa0..+0xa8);
+   - (e.x, p.y, e.z), where p is the player position that `f_832c4c40` stores at M+0xac every frame
+     (0x832c62bc). It is added at 0x82bdf3d0..0x82bdf434 only when no event is running
+     (`[[g_84c9e090]+0x68]` is null), the scene name does not start with "CrumblingGanonCastle", neither e.x nor p.x
+     is the NaN marker 0x7fc00000, and the two tests before it pass (a game flag with name hash 0xdca9ed78 and two
+     bytes at +0x9bc / +0x9bd of a player component: I, not traced further);
+   - the positions registered since the last update (M+0xf8, count M+0x108). `pcc_base_pos_add` 0x82be02d0
+     registers the judge's reference points 2..6 when they have a value (`f_8036c3f0`), and scripted positions use
+     the same list ("OneShotAddPreComputedCullingBasePos"). In the Hyrule Field runs those points are empty.
+2. **Active boxes** (M+0x1c0, count M+0x1d0): every box that contains a base position p, with all six compares
+   inclusive: min.x ≤ p.x ≤ max.x, min.y ≤ p.y ≤ max.y and min.z ≤ p.z ≤ max.z (0x82bdf54c..0x82bdf5a4).
+3. **Streaming.** A box becomes a load candidate when its bounds, grown by a margin m in x and z and by 10 in y,
+   contain a base position; m is 10, or 22 while an event runs (0x82bdf4f4..0x82bdf5fc). The candidates are
+   ordered by a priority of 200000 (the box contains the position) or 100000, minus 10 × the distance from the
+   position to the box centre (0x82bdf610..0x82bdf660). Each candidate without an entry gets one from the pool
+   (M+0x198, count M+0x190) and its file is queued for a worker thread (0x82bdf874..0x82bdfadc). Outside events,
+   an entry is released when its box, grown by 20 in x and z and 25 in y, contains no base position
+   (0x82bdf6fc..0x82bdf790, 0x82bdfb10..0x82bdfc90).
+4. **Activation** (0x82bdfcd0..0x82bdff2c). When the active set differs from the previous update's set, the
+   update clears byte +0xc of every entry and sets M+0x4c bit 7. From then on, every update tries to finish: when
+   every active box has a loaded entry it sets byte +0xc = 1 on those entries, sets bit 11 of the placement grid's
+   word G+0xfc (which re-runs the display update) and clears bit 7. When an active box's list is not loaded yet,
+   bit 7 stays set and the next update tries again.
+
+**While a list is still loading, nothing is hidden.** The gate below requires bit 7 clear, so between a change of
+the active set and the arrival of the last list, the gate lets every placement through to the radius test. The
+re-run of the display update is requested only when the lists are complete, so a placement's state changes then
+at the latest. At a settled frame every active list is loaded.
+
+**The set.** `pcc_bcul_parse` puts a file's Hashes into an open-addressing set (index = Hash mod size, linear
+probing, 0x82be15d0..0x82be162c). A Hash below 0x40 sets a bit in a 64-bit mask instead (0x82be1594). A
+duplicate Hash makes the parse fail.
+
+**The hard-coded exceptions.** The parser drops these 35 Hashes from every list (the compare tree at
+0x82be1230..0x82be1588), so these placements are never hidden. The code holds only the constants; the placements
+are large or far-visible scenery, so the list reads as a hand-made correction of the precomputed data (I).
+
+| Hash | Placement file | Gyaml |
+|---|---|---|
+| `0x0b540899e75c7f50` | Graveyard_Adult_Dynamic | Land_RoyalFamilyTomb_Wall_B_03 |
+| `0x26bde1f70b1507c7` | HyruleField_Child_Static | Land_HrlField_DekuTreeFar_A_01 |
+| `0x38d7859c8cdfd532` | HyruleField_Adult_Static | Land_HrlField_MiddleMountain_A_01_UnBake |
+| `0x3eaa6e92d881146c` | SacredForestMeadow_Child_Dynamic | Land_SacredForest_Prop_A_06 |
+| `0x4259f12ec4080833` | HyruleField_Child_Static | Land_HrlField_Middle_Cliff_A_03 |
+| `0x42a98fa446a0626e` | GerudoValley_Adult_Dynamic | Land_GerudoValley_Cliff_M_01 |
+| `0x44fcb5f58bfc8cdd` | DodongoCavern_Dynamic | Land_DodongoCave_FieldProp_A_11 |
+| `0x451eb0c209f8416b` | ForestTemple_Dynamic | Land_ForestTemple_DoorFrame_A_05 |
+| `0x4540f9e12e2525b0` | CrumblingGanonCastle_Static | Land_CrumblingGanonCastle_CollapseTower_B_24 |
+| `0x57d63c31a8017fb8` | Graveyard_Adult_Dynamic | Land_RoyalFamilyTomb_Wall_B_01 |
+| `0x5b8ff90e8ea9ce19` | HyruleField_Adult_Static | Land_HrlField_DekuTreeFar_A_01 |
+| `0x60dbd4c3c9daf7a0` | CrumblingGanonCastle_Static | Land_CrumblingGanonCastle_CollapseTower_B_23 |
+| `0x7555bb5cd3bb3032` | HyruleField_Adult_Dynamic | Land_LakeHrl_LakeBottomRock_A_03 |
+| `0x789ec948c8db9520` | GerudoTrainingGround_Dynamic | Land_GerudoTraining_Carpet_A_01 |
+| `0x7e33df1d6ee28f26` | DodongoCavern_Dynamic | Land_DodongoCave_Prop_A_14 |
+| `0x7fdccb196f146e8a` | HyruleField_Adult_Dynamic | Land_HrlField_Middle_Cliff_A_04 |
+| `0x86308fd0347ff324` | WaterTemple_Dynamic | Land_WaterTemple_DecoPillar_A_01 |
+| `0x8afbb202ca27d066` | HyruleField_Adult_Dynamic | Land_HrlField_ZoraWaterfall_A_01 |
+| `0x8b2b77dcfebebe13` | GerudoValley_Adult_Static | Land_GerudoValley_Cliff_L_01 |
+| `0x8e7a7af8220dc5f5` | WaterTemple_Dynamic | Land_WaterTemple_DecoBrickWall_A_02 |
+| `0x95d1a47768d727fb` | HyruleField_Child_Dynamic | Land_HrlField_Middle_Cliff_A_04 |
+| `0x9872dd60f74177cf` | ForestTemple_Static | Obj_WaterPlane_A_01 |
+| `0xb291fca5625d69fe` | GerudoValley_Adult_Dynamic | Land_GerudoValley_Landscape_Cliff_I_01 |
+| `0xbff5762958c84414` | WaterTemple_Dynamic | Land_WaterTemple_DecoBrickWall_A_03 |
+| `0xcfab7bc90d9c8249` | GerudoTrainingGround_Dynamic | Land_GerudoTraining_DoorFrame_B_09 |
+| `0xd68d4d262340bf4e` | WaterTemple_Dynamic | Land_WaterTemple_DecoPillar_A_01 |
+| `0xdbdb7123ffc211f9` | WaterTemple_Dynamic | Land_WaterTemple_DecoPillar_A_01 |
+| `0xdfcf512b2caf19a6` | DodongoCavern_Dynamic | Land_Goron_Prop_A_44 |
+| `0xdff5b808cda490a0` | HyruleField_Child_Dynamic | Land_HrlField_ZoraWaterfall_A_01 |
+| `0xe7782f5fa5620bee` | DodongoCavern_Dynamic | Land_DodongoCave_02_Step_A_01 |
+| `0xe8a6e818c97bf852` | HyruleField_Adult_Static | Land_HrlField_Middle_Cliff_A_03 |
+| `0xe99e0ba2dc694700` | SacredForestMeadow_Adult_Dynamic | Land_SacredForest_Prop_A_06 |
+| `0xe9fddee5b982baea` | ForestTemple_Static | Obj_WaterPlane_A_01 |
+| `0xfc0faaf5ea14682f` | HyruleField_Adult_Static | Land_HrlField_MiddleMountain_A_01_UnBake |
+| `0xfe04dc2b58c53b37` | DodongoCavern_Dynamic | Land_DodongoCave_02_Step_A_01 |
+
+The whole feature is also off during two events: while an event runs (`[[g_84c9e090]+0x68]` is not null) and its
+name is "Dm_Kokiri_0030" or "Dm_Title_0000", the update sets M+0x4c bit 8 and returns (0x82bde9b8..0x82bdf1a8).
+It clears the bit when no event runs (0x82bde8fc).
 
 **The gate.** It applies when (M+0x48 & 0x1003) == 0x1003, M+0x4c has bit 6 and not bits 7 or 8, M+0x50 == 5 and
 M+0x1d0 != 0. Then the slot is not displayed when its Hash (slot+0x88) is found in the set of every entry of
 M+0x198 whose byte +0xc is 1. One active entry without the Hash, or one whose set is not loaded, lets the slot
 through to the radius test.
 
-**Checked against Hyrule Field** (`verify_hf_batch15`, camera eye (−0.045, 152.0, 28.33), six active boxes). Of the
+**Checked against Hyrule Field** (`verify_hf_batch15`, camera eye (−0.045, 152.0, 28.33), six active boxes; the
+second base position adds no box there for any p.y from 142 up). Of the
 1469 placements that the eligibility, gather and DisplayRadius rules keep, the gate hides 392. The game's instance
 walk holds 949 instances and every one of them is kept by the gate. The other 128 kept placements are all the only
 displayed placement of their type: such a type's model has no instance list in the walk, so their absence there is
 walk coverage, not absence from the game.
 
-Open: the conditions that set M+0x48 and M+0x4c (for example "OneShotPreComputedCullingDisableUntilEventEnd"); the
+Open: the capacities of the entry pool (M+0x194) and of the active list (M+0x1c8), which bound how many boxes
+can be active (six fit in Hyrule Field); the two tests before the second base position; the conditions that set
+M+0x48 and the other bits of M+0x4c (for example "OneShotPreComputedCullingDisableUntilEventEnd"); the
 other readers of M in actor code (`f_800c34e0`, `f_800cdbe0`, `f_82c42960`) and the ActorInfo flag
 UsePreComputedCullingOnActorOnly, which decide whether the same lists also hide real actors.
 
