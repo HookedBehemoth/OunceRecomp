@@ -44,6 +44,7 @@
 #include "shader_recompiler/frontend/ampere/translate_program.h"
 #include "shader_recompiler/frontend/ir/program.h"
 #include "shader_recompiler/host_translate_info.h"
+#include "shader_recompiler/ir_opt/value_probe.h"
 #include "shader_recompiler/ir_opt/oot_visual_workaround.h"
 #include "shader_recompiler/ir_opt/passes.h"
 #include "shader_recompiler/object_pool.h"
@@ -1051,6 +1052,43 @@ void publish(Family& s, Variant* v, uint64_t serial) {
     while (!s.variants.compare_exchange_weak(head, v, std::memory_order_release, std::memory_order_acquire));
 }
 
+/// debug.fsprobe (a diagnosis, shader_recompiler/ir_opt/value_probe.h): the fragment stage whose IR value goes to colour
+/// target 0. Its programs are neither read from nor written to the program cache
+struct FsProbe {
+    bool on = false;
+    uint64_t key = 0;
+    std::vector<Shader::Optimization::ProbeValue> values;
+};
+const FsProbe& fs_probe() {
+    static const FsProbe p = [] {
+        FsProbe f;
+        const char* s = dbg_value(SET_DBG_FSPROBE);
+        if (s && *s) {
+            f.on = Shader::Optimization::ParseValueProbe(s, f.key, f.values);
+            logf("direct: debug.fsprobe=%s: %s", s, f.on ? "on" : "not <fs key hex>:<N>=<opcode>[,<N>=<opcode>[,...]], off");
+        }
+        return f;
+    }();
+    return p;
+}
+bool fs_probed(uint64_t fs_key) {
+    return fs_probe().on && fs_key == fs_probe().key;
+}
+/// The probe on a fragment stage of the probed key (with debug.spvdump, its IR first as <folder>/<key>.ir)
+void fs_probe_apply(Shader::IR::Program& fs, uint64_t fs_key, uint64_t first_key, const uint8_t color_types[8]) {
+    if (const char* dir = dbg_value(SET_DBG_SPVDUMP); dir && *dir) {
+        char path[512];
+        std::snprintf(path, sizeof path, "%s/%016llx.ir", dir, (unsigned long long)fs_key);
+        if (FILE* f = std::fopen(path, "w")) {
+            const std::string ir = Shader::IR::DumpProgram(fs);
+            std::fwrite(ir.data(), 1, ir.size(), f), std::fclose(f);
+        }
+    }
+    const std::string what = Shader::Optimization::ApplyValueProbe(fs, fs_probe().values);
+    logf("direct: debug.fsprobe: fs %016llx (with %016llx, colour 0 type %u): %s", (unsigned long long)fs_key, (unsigned long long)first_key,
+         color_types[0], what.c_str());
+}
+
 // <stamp graphics>
 // ---- translation (vk_shader.cpp translate_into's graphics half), from the stages' code alone ----
 /// debug.spvdump (diagnosis): a translated stage's SPIR-V written as <folder>/<code key>.spv
@@ -1104,6 +1142,7 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
             uint32_t float_targets = 0;   // (the frozen back end's NaN guard of float targets, on by default)
             for (int i = 0; i < 8; i++)
                 if (frt.color_output_types[i] == Shader::AttributeType::Float) float_targets |= 1u << i;
+            if (fs_probed(fsc->key)) fs_probe_apply(fs->program, fsc->key, vsc.key, color_types);
             Shader::Optimization::GuardFragmentOutputs(fs->program, float_targets);
             VStage& fst = v.stages.emplace_back();
             fst.nvn_stage = 1, fst.vk_stage = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -1176,6 +1215,7 @@ bool translate_mesh_variant(Variant& v, const Code& mc, const Code* prim, const 
             uint32_t float_targets = 0;
             for (int i = 0; i < 8; i++)
                 if (frt.color_output_types[i] == Shader::AttributeType::Float) float_targets |= 1u << i;
+            if (fs_probed(fsc->key)) fs_probe_apply(fs->program, fsc->key, mc.key, color_types);
             Shader::Optimization::GuardFragmentOutputs(fs->program, float_targets);
             VStage& fst = v.stages.emplace_back();
             fst.nvn_stage = 1, fst.vk_stage = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -1239,6 +1279,7 @@ bool translate_task_mesh_variant(Variant& v, const Code& tc, const Code& mc, con
             uint32_t float_targets = 0;
             for (int i = 0; i < 8; i++)
                 if (frt.color_output_types[i] == Shader::AttributeType::Float) float_targets |= 1u << i;
+            if (fs_probed(fsc->key)) fs_probe_apply(fs->program, fsc->key, mc.key, color_types);
             Shader::Optimization::GuardFragmentOutputs(fs->program, float_targets);
             VStage& fst = v.stages.emplace_back();
             fst.nvn_stage = 1, fst.vk_stage = VK_SHADER_STAGE_FRAGMENT_BIT;
@@ -1348,7 +1389,7 @@ void scan_slot(Slot* s) {
         return s->state.store(1, std::memory_order_release);
     }
     disk_init();
-    for (const CacheFile::Rec& d : disk.find(pair)) {
+    for (const CacheFile::Rec& d : (s->has_fs && fs_probed(s->fs.key) ? std::vector<CacheFile::Rec>{} : disk.find(pair))) {   // (debug.fsprobe: not from the cache)
         auto v = std::make_unique<Variant>();
         const auto t0 = clk::now();
         const bool read = disk_read(d, *v);
@@ -1537,7 +1578,8 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], Shade
             v->d.codes[0] = sl.vs.key, v->d.codes[1] = sl.has_fs ? sl.fs.key : 0, v->d.codes[2] = sl.has_prim ? sl.prim.key : sl.has_gs ? sl.gs.key : 0;
             v->d.task_code = sl.task ? sl.task_key : 0;
             ok = finish(*v);
-            if (ok) disk_save(*v, slot_pair(sl)), drop_spirv(*v);
+            if (ok && !(sl.has_fs && fs_probed(sl.fs.key))) disk_save(*v, slot_pair(sl));   // (debug.fsprobe: not kept)
+            if (ok) drop_spirv(*v);
         }
         st_translate_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
         if (ok) {
@@ -1592,6 +1634,7 @@ PreResult shader_precompile(const PreStage* st, int n) {
     const uint64_t pair = task >= 0 ? pair_key(hash_bytes("task", 4, codes[task].key) ^ hash_bytes("mesh", 4, first.key), fsc ? fsc->key : 0)
                                     : pair_key_of(is_mesh, first.key ^ (gsc ? hash_bytes("geom", 4, gsc->key) : 0), fsc ? fsc->key : 0);
     const size_t want = 1u + (fsc != nullptr) + (task >= 0) + (gsc != nullptr);
+    if (fsc && fs_probed(fsc->key)) return PRE_OTHER;   // (debug.fsprobe: made at its draw, never kept)
     disk_init();
     for (const CacheFile::Rec& d : disk.find(pair)) {   // (kept, and this driver has its binaries: nothing to do)
         Variant r;

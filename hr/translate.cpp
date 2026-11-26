@@ -31,6 +31,7 @@
 #include "shader_recompiler/program_header.h"
 #include "shader_recompiler/runtime_info.h"
 #include "translate_stamp.h"
+#include "shader_recompiler/ir_opt/value_probe.h"
 #include "../renderer/vk_spv_late.h"
 
 namespace Shader::Optimization {   // (collect_shader_info_pass.cpp: NVN2 compute's storage buffer table, this thread's program)
@@ -436,9 +437,41 @@ uint64_t stage_key(const StageBinary& s) {
     return fnv(s.code, end, fnv(s.control, kControlSize));
 }
 
+/// (a diagnosis, the shader value probe (shader_recompiler/ir_opt/value_probe.h): HR_FSPROBE=<fs key>:<N>=<opcode>[,...] writes
+/// up to three IR values of that fragment stage to colour target 0 in every draw of it; HR_FSPROBE_IR=<file> also writes the stage's IR
+/// before the probe (IR::DumpProgram, the numbering N is in). The probed program is not read from or written to the cache)
+struct FsProbe {
+    bool on = false;
+    uint64_t key = 0;
+    std::vector<Shader::Optimization::ProbeValue> values;
+};
+const FsProbe& fs_probe() {
+    static const FsProbe p = [] {
+        FsProbe f;
+        if (const char* s = std::getenv("HR_FSPROBE")) {
+            f.on = Shader::Optimization::ParseValueProbe(s, f.key, f.values);
+            if (!f.on) std::fprintf(stderr, "hr: HR_FSPROBE=%s: not <fs key hex>:<N>=<opcode>[,<N>=<opcode>[,...]]\n", s);
+        }
+        return f;
+    }();
+    return p;
+}
+/// The probe on a fragment stage whose key is the probe's: HR_FSPROBE_IR first, then the probe, its result logged
+void apply_fs_probe(Shader::IR::Program& fs, uint64_t fs_key, uint64_t first_key, const uint8_t color_types[8]) {
+    if (const char* path = std::getenv("HR_FSPROBE_IR"))
+        if (FILE* f = std::fopen(path, "w")) {
+            const std::string ir = Shader::IR::DumpProgram(fs);
+            std::fwrite(ir.data(), 1, ir.size(), f), std::fclose(f);
+        }
+    const std::string what = Shader::Optimization::ApplyValueProbe(fs, fs_probe().values);
+    std::fprintf(stderr, "hr: HR_FSPROBE: fs %016llx (with %016llx, colour 0 type %u): %s\n", (unsigned long long)fs_key,
+                 (unsigned long long)first_key, color_types[0], what.c_str());
+}
+
 bool translate_program(Device& dev, const Pool& pool, const StageBinary& vsb, const StageBinary& fsb, const uint8_t color_types[8],
                        Program& out, std::string& error) {
     std::vector<uint32_t> vs_spirv, fs_spirv;
+    const bool probed = fs_probe().on && stage_key(fsb) == fs_probe().key;
     if (const char* dir = std::getenv("ZOO_DUMP_STAGES"))   // (ZOO_DUMP_STAGES=DIR: each translated stage as DIR/<code key>.bin, the 0xd8 control bytes then the code, for
         // work/handover/tools/stagetool.cpp)
         for (const StageBinary* sb : {&vsb, &fsb}) {
@@ -448,7 +481,7 @@ bool translate_program(Device& dev, const Pool& pool, const StageBinary& vsb, co
                 std::fwrite(sb->control, 1, std::min<uint32_t>(sb->control_size, kControlSize), f), std::fwrite(sb->code, 1, sb->code_size, f), std::fclose(f);
             }
         }
-    const uint64_t ck = g_cache_dir.empty() ? 0 : cache_key(dev, stage_key(vsb), stage_key(fsb), color_types);
+    const uint64_t ck = g_cache_dir.empty() || probed ? 0 : cache_key(dev, stage_key(vsb), stage_key(fsb), color_types);
     if (ck) {   // (a kept translation: its interface and SPIR-V)
         std::vector<uint8_t> b;
         if (FILE* f = std::fopen(cache_path(ck).c_str(), "rb")) {
@@ -504,6 +537,7 @@ bool translate_program(Device& dev, const Pool& pool, const StageBinary& vsb, co
             frt.color_output_types[i] = static_cast<Shader::AttributeType>(color_types[i]);
             if (frt.color_output_types[i] == Shader::AttributeType::Float) float_targets |= 1u << i;
         }
+        if (probed) apply_fs_probe(fs->program, fsc.key, vsc.key, color_types);
         Shader::Optimization::GuardFragmentOutputs(fs->program, float_targets);
         Shader::Backend::Bindings fb{};
         fs_spirv = Shader::Backend::SPIRV::EmitSPIRV(make_profile(dev, VK_SHADER_STAGE_FRAGMENT_BIT), frt, fs->program, fb);
@@ -596,6 +630,7 @@ bool translate_mesh_program(Device& dev, const Pool& pool, const StageBinary* ts
             frt.color_output_types[i] = static_cast<Shader::AttributeType>(color_types[i]);
             if (frt.color_output_types[i] == Shader::AttributeType::Float) float_targets |= 1u << i;
         }
+        if (fs_probe().on && fc.key == fs_probe().key) apply_fs_probe(fs->program, fc.key, mc.key, color_types);
         Shader::Optimization::GuardFragmentOutputs(fs->program, float_targets);
         Shader::Backend::Bindings fb{};
         fs_spirv = Shader::Backend::SPIRV::EmitSPIRV(make_profile(dev, VK_SHADER_STAGE_FRAGMENT_BIT), frt, fs->program, fb);
