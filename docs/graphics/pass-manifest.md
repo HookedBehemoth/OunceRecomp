@@ -190,6 +190,36 @@ loads, for one key.
   `tools/verify/stopgaps.json`) and the textures bound differently. Words within 2^-16 relative are counted as float
   noise and not listed.
 
+- **The cull classes** (`inputs`, when the run has `debug.modelwalk`'s `cullwalk/`). The verifier puts each zoo
+  draw that has no game draw at its world into a class, so a draw the game occlusion-culled is not counted as a
+  mismatch. hr does its own occlusion culling, and drawing more than the game there is correct. The classes come
+  from the game's instanced placements: the model walk's instance lines (I, +0x86, the translation, the sphere) and
+  `cullwalk/` (the cull view `list0_view0.bin`, its camera record `camera_<[view+0x18]>.bin`, the per-view records in
+  `instances.tsv`). They follow `shadows.md` "Recipe: the per-view instance cull" for the main view:
+  - `draw bit`: +0x86 bit 0 is clear.
+  - `near`: r − v.z < near.
+  - `side plane`: r ≤ the largest of the 4 planes' n·v − d.
+
+    `near` and `side plane` are computed in float32 in the recipe's order.
+  - `occluder`: the placement passes all of the above, but the game did not draw it.
+  - `no instance in the game walk`: no instance of the draw's model lies within 1 cm of its world. Either the model
+    is not instanced, or the game did not create that placement.
+
+  The join takes the instance of the draw's model whose translation is within 1 cm of the draw's world. Only
+  `occluder` in the main view's passes (the size of the game pass with the most draws) is accepted. Every other
+  class, and every class in the other passes, stays a mismatch: the cascades keep their bits when the occluder culls
+  the main view (step 8).
+
+  As a self-check, a record whose v.z equals the computed one was written by this cull of this camera. Such a record
+  must have the main bits only when the computed class is in view; a contradiction stops the verifier. The view bit
+  `[I+0x70]` is not dumped. A current record shows that the instance reached step 4, so for the `occluder` class
+  both bits were set.
+
+  In `verify_hf_batch15`, 865 of the 949 records are current and none contradicts the computed class. The other 84
+  include 6 instances without a record and every instance of 28 models whose records were not written by this cull
+  (their v.z does not fit this camera, and their visible lists disagree with them; which cull wrote them is open). For those, the class rests on the
+  computed test alone.
+
 Limits:
 
 - The zoo's dispatches are traced without their uniform bytes, so their words are not compared.

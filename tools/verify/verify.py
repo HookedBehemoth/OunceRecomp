@@ -21,7 +21,9 @@ vertex and fragment code keys and world position (the shape block c4, within 1 c
 compares the uniform words each stage reads (tools/shaders/cbufreads over the game's shader seed) and the textures
 bound. The output is the ranked runs of words the zoo gets wrong (stage, bank, offsets, draws, game vs zoo, the
 STOPGAP id from tools/verify/stopgaps.json) and the textures bound differently. --pass N: one zoo pass only.
-(The zoo's dispatches are traced without their uniform bytes: their words are not compared.)
+(The zoo's dispatches are traced without their uniform bytes: their words are not compared.) With the run's
+debug.modelwalk cullwalk/, the zoo draws with no game draw at their world are classed by the game's cull of the
+instanced placement there (cull_classes); a main-view draw the game's occluder removed is not a mismatch.
 
 --isolate FILE (isolation mode): writes the game's value of every word listed as wrong (with --pass N, that pass's
 only), keyed by the zoo draw's trace number. The zoo's `--isolate FILE` (with --trace) then writes them over its own
@@ -341,6 +343,119 @@ def gworld(blocks):
     return None
 
 
+F32 = np.float32
+
+
+def game_instances(run):
+    """the game's instanced placements at the dump's present and why the main view did not draw them
+    (docs/graphics/shadows.md "Recipe: the per-view instance cull"), from debug.modelwalk's instance lines (I, +0x86, the
+    translation, the sphere [I+0x28]) and its cullwalk dumps: the cull view list0_view0.bin, its camera record k = 0
+    camera_<[view+0x18]>.bin (C: planes +0x08..+0x44, the view rows +0xa8.., near +0x1c8) and instances.tsv (the
+    per-view record [I+8] + 0x40 h[view+0]: +8 the mask, +0x10 v.z). Each instance with +0x86 bit 6 gets a class:
+    - 'draw bit': +0x86 bit 0 clear (step 2; the view bit [I+0x70] is not dumped, see 'confirmed' below);
+    - 'near': r - v.z < near (step 5); 'side plane': r <= max over the 4 planes of n.v - d (step 6), in float32 in
+      the recipe's order;
+    - 'in view': it passes those. When the game drew it, its visible-list mask has the main bits; when not, only the
+      occluder test (step 7) is left, so the class is 'occluder'.
+    'confirmed' is set when the record was written in this frame's cull of this camera (its v.z equals the computed one
+    within 2^-16): the instance then reached step 4, so its draw and view bits were set. Returns {I: instance} and
+    the self-check counts; None when the run has no cullwalk."""
+    cw = os.path.join(run, 'cullwalk')
+    if not os.path.exists(os.path.join(cw, 'instances.tsv')) or not os.path.exists(os.path.join(cw, 'list0_view0.bin')): return None, None
+    view = open(os.path.join(cw, 'list0_view0.bin'), 'rb').read()
+    cam = open(os.path.join(cw, 'camera_%x.bin' % struct.unpack_from('<Q', view, 0x18)[0]), 'rb').read()
+    vbit = struct.unpack_from('<H', view, 0)[0]
+    fl = lambda o, n: np.array(struct.unpack_from('<%df' % n, cam, o), F32)
+    planes, rows, near = [fl(8 + 16 * i, 4) for i in range(4)], [fl(0xa8 + 16 * i, 4) for i in range(3)], fl(0x1c8, 1)[0]
+    rx_m = re.compile(r'modelwalk: list \d+ head \d+ node \d+ model (0x[0-9a-f]+) (\S+):')
+    rx_x = re.compile(r'modelwalk:   model (0x[0-9a-f]+) X (0x[0-9a-f]+) instances')
+    rx_i = re.compile(r'modelwalk:     instance \d+ I (0x[0-9a-f]+) \+0x86 (0x[0-9a-f]+) t (\S+) (\S+) (\S+) sphere (\S+) (\S+) (\S+) (\S+)')
+    names, cur, inst = {}, None, {}
+    with open(os.path.join(run, 'log.txt'), errors='replace') as f:
+        for line in f:
+            if 'modelwalk:' not in line: continue
+            m = rx_m.search(line)
+            if m: names[m.group(1)] = m.group(2); continue
+            m = rx_x.search(line)
+            if m: cur = names.get(m.group(1), '?'); continue
+            m = rx_i.search(line)
+            if m and cur:
+                inst[int(m.group(1), 16)] = {'name': cur, 'h86': int(m.group(2), 16), 't': np.array([float(x) for x in m.group(3, 4, 5)]),
+                                             's': np.array([float(x) for x in m.group(6, 7, 8, 9)], F32)}
+    rec = {}
+    for line in open(os.path.join(cw, 'instances.tsv')):
+        c = line.rstrip('\n').split('\t')
+        if c[0] != 'instance': continue
+        I = int(re.search(r' I (0x[0-9a-f]+)', c[4]).group(1), 16)
+        r = re.search(r'\| v%d \+8 (\S+) \+0xc \S+ \+0x10 (\S+) ' % vbit, c[4])
+        if r and r.group(1) != '0xffffffff': rec[I] = (int(r.group(1), 16), float(r.group(2)))
+
+    def dot(r, s): return F32(F32(F32(F32(r[0] * s[0]) + F32(r[1] * s[1])) + F32(r[2] * s[2])) + r[3])
+    check = collections.Counter()
+    for I, d in list(inst.items()):
+        if not d['h86'] & 0x40:   # (not displayed this frame: step 2 does not cull it and nothing draws it)
+            d['class'], d['confirmed'] = 'not displayed', False
+            continue
+        s = d['s']
+        vx, vy, vz = dot(rows[0], s), dot(rows[1], s), dot(rows[2], s)
+        side = max(F32(F32(F32(p[0] * vx) + F32(p[1] * vy)) + F32(p[2] * vz)) - p[3] for p in planes)
+        d['class'] = ('draw bit' if not d['h86'] & 1 else 'near' if F32(s[3] - vz) < near else 'side plane' if s[3] <= side else 'in view')
+        r = rec.get(I)
+        d['confirmed'] = r is not None and abs(r[1] - float(vz)) <= 2.0 ** -16 * max(1.0, abs(float(vz)))
+        if d['confirmed']:   # (the self-check: a current record with the main bits (3: k = 0) must pass near and the planes)
+            check['current records'] += 1
+            if r[0] & 3 and d['class'] != 'in view': check['current records contradicting the computed class'] += 1
+            d['visible'] = bool(r[0] & 3)
+    return inst, check
+
+
+def cull_classes(run, gpass, align, nodraw, a):
+    """the draw-set differences by the game's cull class. A zoo draw with no game draw at its world is joined to the
+    game's instanced placement whose translation is within 1 cm and whose model is the draw's. In the main view's
+    passes (the size of the game pass with the most draws), a placement the occluder removed ('occluder') is not a
+    mismatch: hr culls occlusion its own way (conservatively), so drawing more than the game there is correct. Every
+    other class, a draw with no instance at its world in the game's model walk (a non-instanced model, or a placement
+    the game did not create), and every class in the other passes (the cascades keep their
+    bits when the occluder culls the main view, recipe step 8) stay mismatches."""
+    inst, check = game_instances(run)
+    if inst is None:
+        print('cull classes: the run has no cullwalk (debug.modelwalk): not classified')
+        return
+    gcount = collections.Counter(d['class'] if d['class'] != 'in view' else 'occluder' if d.get('visible') is False else
+                                 'in view, drawn' if d.get('visible') else 'in view, record not current' for d in inst.values())
+    print('the game\'s instanced placements in the model walk: %d; main view: %s' % (
+        len(inst), ', '.join('%s %d' % kv for kv in sorted(gcount.items()))))
+    print('   (self-check: %d records current in this cull; %d contradict the computed class)' % (
+        check['current records'], check['current records contradicting the computed class']))
+    if check['current records contradicting the computed class']:
+        sys.exit('verify: the computed near / side-plane test disagrees with the game\'s visible list: the recipe or the dump is wrong')
+    main = max(gpass, key=lambda p: len(gpass[p]))[1]
+    pos = collections.defaultdict(list)
+    for I, d in inst.items(): pos[tuple(np.round(d['t'], 1))].append(d)
+    out = collections.Counter()
+    per_model = collections.defaultdict(collections.Counter)
+    places = collections.defaultdict(set)   # (the placements, each once: a placement's shapes are several draws)
+    for zp, z, label in nodraw:
+        model = label.split(':')[0]
+        hit = None
+        for d in pos.get(tuple(np.round(z['world'], 1)), []) or [d for d in inst.values() if float(np.abs(d['t'] - z['world']).max()) <= 0.01]:
+            if d['name'] == model and float(np.abs(d['t'] - z['world']).max()) <= 0.01: hit = d; break
+        if hit is None: cls = 'no instance in the game walk'
+        elif hit['class'] != 'in view': cls = hit['class']
+        else: cls = 'occluder' if (hit.get('confirmed') or not hit.get('visible')) else 'in view, record not current'
+        where = 'main' if zp[1] == main else 'other'
+        accepted = where == 'main' and cls == 'occluder'
+        out[(where, cls, accepted)] += 1
+        per_model[(where, cls)][model] += 1
+        if hit is not None: places[(where, cls)].add(id(hit))
+    print('the zoo draws with no game draw at their world, by the game\'s cull class of the placement there (main view: %s passes):' % main)
+    for (where, cls, acc), n in sorted(out.items(), key=lambda kv: (kv[0][0], -kv[1])):
+        ex = ', '.join('%s x%d' % mc for mc in per_model[(where, cls)].most_common(a.top if a.draws else 3))
+        print('   %-5s %-26s %5d draws %4s placements  %s  %s' % (where, cls, n, len(places[(where, cls)]) or '-',
+                                                              'accepted (the game occlusion-culled it)' if acc else 'mismatch', ex if a.draws else ex[:90]))
+    print('   mismatches left: %d of %d' % (sum(n for k, n in out.items() if not k[2]), sum(out.values())))
+
+
 def cmd_inputs(a):
     run = run_dir(a.run)
     gd = game_draws(run)
@@ -386,6 +501,7 @@ def cmd_inputs(a):
             else: j += 1
     reads = stage_reads({c for z in zd for c in z['keys'].values()})
     unmatched = collections.Counter()
+    nodraw = []   # (the zoo draws with a world and no game draw there: the cull classes below)
     used = set()
     pairs, matched = [], []
     for zp, zs in sorted(zpass.items()):
@@ -401,6 +517,7 @@ def cmd_inputs(a):
             cands = [k for k in by_codes.get(z['codes'], []) if k not in used]
             if not cands:
                 miss[(label, 'no game draw of its programs in the pass')] += 1
+                if z['world'] is not None: nodraw.append((zp, z, label))
                 continue
             if z['world'] is not None:
                 near = []
@@ -409,6 +526,7 @@ def cmd_inputs(a):
                     if p is not None and float(np.abs(p - z['world']).max()) <= 0.01: near.append(k)
                 if not near:
                     miss[(label, 'no game draw within 1 cm')] += 1
+                    nodraw.append((zp, z, label))
                     continue
                 # (a model's shapes share its world: the one binding the most same-named textures, then whose blocks
                 # agree most (equal 16-byte rows), so two shapes of one program pair with their own)
@@ -446,6 +564,7 @@ def cmd_inputs(a):
           '%d not matched' % (len(pairs), sum(unmatched.values())))
     for (l, why), n in unmatched.most_common(a.top if a.draws else 8):
         print('   not matched: %-50s x%-5d %s' % (l[:50], n, why))
+    cull_classes(run, gpass, align, nodraw, a)
     words = collections.defaultdict(lambda: {'draws': 0, 'ex': None, 'models': collections.Counter(), 'maxd': -1.0})
     texd = collections.defaultdict(lambda: {'draws': 0, 'models': collections.Counter()})
     missing = collections.Counter()
