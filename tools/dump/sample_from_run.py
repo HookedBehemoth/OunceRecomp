@@ -251,8 +251,6 @@ def env_words(env):
     with ModelSceneEnvParam Default's Dir.y 1 and FrameCycle 180"""
     return ['', '[env_words]   # env words the game hands over: run-time state, or writers not traced',
             'caustics_clock = %s   # scene+0xd80: the sum of the frame steps (history); 0x4b4 x 180 in float' % fmt(f32(f32(fl(env, 0x4b4, 1)[0]) * f32(180))),
-            'caustics_intensity = %s   # 0x4c0.x / 0x4e0.x: [scene+0xe78] / [scene+0xe7c] (STOPGAP(caustics-intensity))'
-            % fmt(fl(env, 0x4c0, 1) + fl(env, 0x4e0, 1)),
             'table_2d0 = %s   # 0x2d0..0x34f: the stride-32 table (STOPGAP(env-2d0-table))' % fmt(fl(env, 0x2d0, 32)),
             'wm_a08 = %s   # 0x720..0x76f: W+0xa08, 0x50 bytes (STOPGAP(wm-env-words))' % fmt(fl(env, 0x720, 20)),
             'wm_b7c = %s   # 0x780..0x78c: W+0xb7c.. (STOPGAP(wm-env-words))' % fmt(fl(env, 0x780, 4)),

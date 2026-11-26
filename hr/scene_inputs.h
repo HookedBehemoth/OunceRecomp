@@ -255,7 +255,8 @@ public:
     SetLight light_sub, light_field_obj, light_item, light_item_sub, light_add_spec;
     /// The caustics words (env 0x4b0..0x4ec, scene_env_procedural_update): ModelSceneEnvParam's CausticsDir,
     /// CausticsFrameCycle, CausticsUVScale, CausticsColor, CausticsReflectionDir / FrameCycle / UVScale; the clock
-    /// scene+0xd80 (history: a sample's) and the intensities [scene+0xe78] / [scene+0xe7c] (STOPGAP(caustics-intensity))
+    /// scene+0xd80 (history: a sample's) and the intensities [scene+0xe78] / [scene+0xe7c] (the palette's CausticsIntensity and
+    /// CausticsReflectionIntensity)
     struct Caustics {
         bool have = false;
         float dir[3] = {}, cycle = 1, uv_scale = 0, color[4] = {}, refl_dir[3] = {}, refl_cycle = 1, refl_uv_scale = 0;

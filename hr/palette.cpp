@@ -729,6 +729,8 @@ PaletteScene palette_scene(const Palette& p) {
     s.rain_exposure = (float)p.number("RainExposureRate", 0, miss);
     s.humidity_wet = (float)p.number("HumidityWetRatio", 0, miss);
     // (absent: the light object's own Intensity, not a default; so not listed as missing)
+    s.caustics_intensity = (float)p.number("CausticsIntensity", 0, miss);
+    s.caustics_refl_intensity = (float)p.number("CausticsReflectionIntensity", 0, miss);
     s.chara_light = (float)p.number("CharaLightIntensity", NAN);
     s.sub_chara_light = (float)p.number("SubCharaLightIntensity", NAN);
     s.field_obj_light = (float)p.number("FieldObjCharaLightIntensity", NAN);

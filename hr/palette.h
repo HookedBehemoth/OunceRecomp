@@ -72,6 +72,10 @@ struct PaletteScene {
     // light object's Intensity: env 0x540 = FieldObjCharaLightIntensity (dir_chara_field_obj; HF 0.5, Deku 1), 0x560 =
     // SubCharaLightIntensity (dir_chara_sub; HF 0, Deku 0.05), 0x470 = AddSpecLightIntensity (dir_add_spec; 0.4); the
     // writer is not traced). NaN: the chain lacks the field, the object's own Intensity stands)
+    // (the caustics intensities: palette values 0x37 CausticsIntensity and 0x38 CausticsReflectionIntensity, which
+    // scene_env_wm_apply stores at scene+0xe78 / +0xe7c (env 0x4c0 / 0x4e0: CausticsColor x them; HF 1e6 / 150000, Kokiri
+    // 150000 / 1, Deku 130 / 300 as captured))
+    float caustics_intensity = 0, caustics_refl_intensity = 0;
     float chara_light = NAN, sub_chara_light = NAN, field_obj_light = NAN, add_spec_light = NAN;
     std::vector<std::string> missing;  // (fields neither the palette nor its parents have: defaults used)
 };

@@ -93,11 +93,10 @@ struct SampleDesc {
     float fog_clock = 0, fog_wind[3] = {}, fog_zpow = 1, fog_zpow_last = 1;
     uint32_t fog_frame = 0;
     int fog_height_map_layer = 0;
-    // ([env_words]: the environment block's words the game hands over: the caustics clock scene+0xd80 (history), the
-    // caustics intensities [scene+0xe78] / [scene+0xe7c] (STOPGAP(caustics-intensity)), the 0x2d0 table
+    // ([env_words]: the environment block's words the game hands over: the caustics clock scene+0xd80 (history), the 0x2d0 table
     // (STOPGAP(env-2d0-table)), W's words (STOPGAP(wm-env-words)))
     bool have_env_words = false;
-    float caustics_clock = 0, caustics_intensity[2] = {};
+    float caustics_clock = 0;
     float table_2d0[32] = {}, wm_a08[20] = {}, wm_b7c[3] = {}, wm_9e0[8] = {};
 };
 

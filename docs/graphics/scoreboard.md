@@ -9,7 +9,7 @@ Per target: the pixels beyond both formats' rounding (the first diverging target
 those the pixels whose largest channel |d| is also above 1e-3 and 1e-2 of the scale. The scale is the game target's range
 (max - min), except for depth-like targets (`*depth*`, `cascade*`), where it is 1 in the target's units.
 
-Latest entry: commit `588b1b08` (with uncommitted changes), 2026-11-26.
+Latest entry: commit `206a271a` (with uncommitted changes), 2026-11-26.
 
 Scenes without a reference capture (side-effect checks only): `kokiri_day`, `dekutree`, `zoo_static`.
 
@@ -101,11 +101,11 @@ Reference run `verify_seed_dekutree`. First diverging target: nld.
 | 40 | shadow_mask | 84.608% | 84.608% | 83.982% | 1 | 0.1245 | 1 |
 | 46 | fog_pre_before | 0.000% | 0.000% | 0.000% | 1 | 0 | 0 |
 | 46 | fog_pre_after | 21.366% | 21.366% | 21.058% | 1 | 0.01707 | 0.9897 |
-| 61 | scene | 99.882% | 28.492% | 0.454% | 13 | 0.008361 | 12.98 |
-| 62 | bloom_mask | 16.060% | 16.060% | 1.038% | 0.08691 | 8.652e-05 | 0.08624 |
-| 62 | bloom_level4 | 18.958% | 18.958% | 18.958% | 0.001114 | 6.537e-05 | 0.000721 |
+| 61 | scene | 99.882% | 28.492% | 0.454% | 13 | 0.00836 | 12.98 |
+| 62 | bloom_mask | 16.059% | 16.059% | 1.038% | 0.08691 | 8.652e-05 | 0.08624 |
+| 62 | bloom_level4 | 18.958% | 18.958% | 18.958% | 0.001114 | 6.536e-05 | 0.000721 |
 | 62 | bloom_level3 | 23.636% | 23.636% | 23.636% | 0.003693 | 0.0001327 | 0.002914 |
-| 62 | bloom_level2 | 29.291% | 29.291% | 29.291% | 0.01208 | 0.0002028 | 0.01077 |
+| 62 | bloom_level2 | 29.279% | 29.279% | 29.279% | 0.01208 | 0.0002027 | 0.01077 |
 | 62 | bloom_level1 | 34.861% | 34.861% | 17.515% | 0.04297 | 0.0002755 | 0.04117 |
 
 ## hyrulefield_adult
@@ -127,12 +127,12 @@ Reference run `verify_hyrulefield_adult`. First diverging target: nld.
 | 40 | shadow_mask | 24.069% | 24.069% | 23.785% | 1 | 0.02133 | 1 |
 | 46 | fog_pre_before | 30.688% | 29.791% | 26.377% | 1.413 | 0.07898 | 1.413 |
 | 46 | fog_pre_after | 2.935% | 2.434% | 0.953% | 1 | 0.0001534 | 0.3208 |
-| 61 | scene | 92.212% | 79.723% | 13.536% | 16 | 0.05704 | 15.94 |
-| 62 | bloom_mask | 90.475% | 90.130% | 69.541% | 0.1602 | 0.004036 | 0.2343 |
-| 62 | bloom_level4 | 90.625% | 90.625% | 88.958% | 0.05043 | 0.002337 | 0.01709 |
-| 62 | bloom_level3 | 92.222% | 92.222% | 88.535% | 0.109 | 0.005011 | 0.04053 |
-| 62 | bloom_level2 | 92.127% | 92.127% | 87.090% | 0.1754 | 0.007995 | 0.07666 |
-| 62 | bloom_level1 | 92.145% | 92.145% | 85.488% | 0.2496 | 0.01128 | 0.1172 |
+| 61 | scene | 92.214% | 79.730% | 13.541% | 16 | 0.05706 | 15.94 |
+| 62 | bloom_mask | 90.475% | 90.130% | 69.556% | 0.1602 | 0.004038 | 0.2343 |
+| 62 | bloom_level4 | 90.625% | 90.625% | 88.958% | 0.05043 | 0.002339 | 0.01709 |
+| 62 | bloom_level3 | 92.222% | 92.222% | 88.535% | 0.109 | 0.005015 | 0.04053 |
+| 62 | bloom_level2 | 92.102% | 92.102% | 87.102% | 0.1754 | 0.008001 | 0.07666 |
+| 62 | bloom_level1 | 92.151% | 92.151% | 85.494% | 0.2496 | 0.01128 | 0.1172 |
 
 ## History
 
@@ -146,3 +146,7 @@ Reference run `verify_hyrulefield_adult`. First diverging target: nld.
 | `588b1b08`+ | 2026-11-26 | seed_kokiri_day | nld | 16 |
 | `588b1b08`+ | 2026-11-26 | seed_dekutree | nld | 9 |
 | `588b1b08`+ | 2026-11-26 | hyrulefield_adult | nld | 13 |
+| `206a271a`+ | 2026-11-26 | hyrulefield_child | nld | 17 |
+| `206a271a`+ | 2026-11-26 | seed_kokiri_day | nld | 16 |
+| `206a271a`+ | 2026-11-26 | seed_dekutree | nld | 9 |
+| `206a271a`+ | 2026-11-26 | hyrulefield_adult | nld | 13 |

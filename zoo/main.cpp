@@ -2077,8 +2077,9 @@ int main(int argc, char** argv) {
                 const std::string list = scene.apply_lights(ls, scene_ps);
                 std::printf("zoo: light set %s (%s): %s\n", es.c_str(), ls.list.c_str(), list.c_str());
             }
-            // (the caustics words: ModelSceneEnvParam's fields; the clock and intensities a sample's [env_words])
+            // (the caustics words: ModelSceneEnvParam's fields, the palette's intensities; the clock a sample's [env_words])
             hr::BlankScene::Caustics& c = scene.caustics;
+            c.intensity = scene_ps.caustics_intensity, c.refl_intensity = scene_ps.caustics_refl_intensity;
             const auto vec = [&](const char* name, float* v, int n) {
                 const hr::BymlNode* node = root.get(name);
                 static const char* const xyzw[4] = {"X", "Y", "Z", "W"}, *rgba[4] = {"R", "G", "B", "A"};
@@ -2095,14 +2096,14 @@ int main(int argc, char** argv) {
                      desc.sample && desc.s.have_env_words;
             if (desc.sample && desc.s.have_env_words) {
                 const zoo::SampleDesc& S = desc.s;
-                c.clock = S.caustics_clock, c.intensity = S.caustics_intensity[0], c.refl_intensity = S.caustics_intensity[1];
+                c.clock = S.caustics_clock;
                 scene.have_env_words = true;
                 std::copy(S.table_2d0, S.table_2d0 + 32, scene.table_2d0);
                 std::copy(S.wm_a08, S.wm_a08 + 20, scene.wm_a08);
                 std::copy(S.wm_b7c, S.wm_b7c + 3, scene.wm_b7c);
                 std::copy(S.wm_9e0, S.wm_9e0 + 8, scene.wm_9e0);
             }
-            std::printf("zoo: caustics: %s\n", c.have ? "on (the sample's clock and intensities)" : "not written (no sample [env_words] or a missing field)");
+            std::printf("zoo: caustics: %s\n", c.have ? "on (the sample's clock)" : "not written (no sample [env_words] or a missing field)");
         }
         if (desc.static_depth_shadow) {
             const hr::BymlNode* start = root.get("BakeShadowStartDist");

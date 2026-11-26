@@ -186,7 +186,6 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
         if (table == "env_words") {
             S.have_env_words = true;
             if (k == "caustics_clock" && !num.empty()) S.caustics_clock = num[0];
-            else if (k == "caustics_intensity") copy(num, S.caustics_intensity, 2);
             else if (k == "table_2d0") copy(num, S.table_2d0, 32);
             else if (k == "wm_a08") copy(num, S.wm_a08, 20);
             else if (k == "wm_b7c" && num.size() >= 3) std::copy(num.begin(), num.begin() + 3, S.wm_b7c);

@@ -1562,6 +1562,893 @@
      "crops": {}
     }
    }
+  },
+  {
+   "commit": "206a271a",
+   "dirty": true,
+   "date": "2026-11-26",
+   "scenes": {
+    "hyrulefield_child": {
+     "run": "verify_hf_batch15",
+     "first": "nld",
+     "targets": [
+      {
+       "target": "sky_lut",
+       "row": 9,
+       "pct": 0.0,
+       "pct3": 0.0,
+       "pct2": 0.0,
+       "scale": 39.91,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "nld",
+       "row": 27,
+       "pct": 7.05,
+       "pct3": 0.544,
+       "pct2": 0.166,
+       "scale": 0.9999,
+       "mean": 8.028e-05,
+       "max": 0.09442
+      },
+      {
+       "target": "water_surface_depth",
+       "row": 32,
+       "pct": 0.046,
+       "pct3": 0.046,
+       "pct2": 0.046,
+       "scale": 1.0,
+       "mean": 22.66,
+       "max": 49800.0
+      },
+      {
+       "target": "water_front_info",
+       "row": 32,
+       "pct": 36.169,
+       "pct3": 36.169,
+       "pct2": 36.169,
+       "scale": 95.0,
+       "mean": 11.95,
+       "max": 76.0
+      },
+      {
+       "target": "water_front_depth",
+       "row": 32,
+       "pct": 4.959,
+       "pct3": 4.959,
+       "pct2": 4.959,
+       "scale": 1.0,
+       "mean": 18.02,
+       "max": 534.2
+      },
+      {
+       "target": "water_addition",
+       "row": 32,
+       "pct": 0.0,
+       "pct3": 0.0,
+       "pct2": 0.0,
+       "scale": 1.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "water_merge",
+       "row": 32,
+       "pct": 4.959,
+       "pct3": 4.959,
+       "pct2": 4.959,
+       "scale": 50000.0,
+       "mean": 1112.0,
+       "max": 49800.0
+      },
+      {
+       "target": "cascade0",
+       "row": 33,
+       "pct": 3.601,
+       "pct3": 2.552,
+       "pct2": 0.431,
+       "scale": 1.0,
+       "mean": 0.000165,
+       "max": 0.4164
+      },
+      {
+       "target": "cascade1",
+       "row": 33,
+       "pct": 4.149,
+       "pct3": 2.16,
+       "pct2": 1.019,
+       "scale": 1.0,
+       "mean": 0.003641,
+       "max": 0.7207
+      },
+      {
+       "target": "cascade2",
+       "row": 33,
+       "pct": 3.983,
+       "pct3": 1.101,
+       "pct2": 0.93,
+       "scale": 1.0,
+       "mean": 0.005476,
+       "max": 0.8586
+      },
+      {
+       "target": "shadow_mask",
+       "row": 40,
+       "pct": 9.555,
+       "pct3": 9.555,
+       "pct2": 9.272,
+       "scale": 1.0,
+       "mean": 0.008125,
+       "max": 1.0
+      },
+      {
+       "target": "fog_pre_before",
+       "row": 46,
+       "pct": 32.118,
+       "pct3": 19.532,
+       "pct2": 14.36,
+       "scale": 3.008,
+       "mean": 0.01309,
+       "max": 0.8533
+      },
+      {
+       "target": "fog_pre_after",
+       "row": 46,
+       "pct": 0.13,
+       "pct3": 0.043,
+       "pct2": 0.01,
+       "scale": 1.0,
+       "mean": 3.476e-06,
+       "max": 0.1489
+      },
+      {
+       "target": "scene",
+       "row": 61,
+       "pct": 65.29,
+       "pct3": 42.877,
+       "pct2": 5.107,
+       "scale": 14.37,
+       "mean": 0.02864,
+       "max": 7.5
+      },
+      {
+       "target": "bloom_mask",
+       "row": 62,
+       "pct": 58.382,
+       "pct3": 53.052,
+       "pct2": 23.185,
+       "scale": 0.3828,
+       "mean": 0.002433,
+       "max": 0.166
+      },
+      {
+       "target": "bloom_level4",
+       "row": 62,
+       "pct": 71.458,
+       "pct3": 71.458,
+       "pct2": 54.167,
+       "scale": 0.09061,
+       "mean": 0.001454,
+       "max": 0.01172
+      },
+      {
+       "target": "bloom_level3",
+       "row": 62,
+       "pct": 72.121,
+       "pct3": 72.121,
+       "pct2": 52.98,
+       "scale": 0.1899,
+       "mean": 0.003136,
+       "max": 0.0332
+      },
+      {
+       "target": "bloom_level2",
+       "row": 62,
+       "pct": 71.505,
+       "pct3": 70.796,
+       "pct2": 47.711,
+       "scale": 0.3187,
+       "mean": 0.004975,
+       "max": 0.07568
+      },
+      {
+       "target": "bloom_level1",
+       "row": 62,
+       "pct": 72.191,
+       "pct3": 70.065,
+       "pct2": 45.494,
+       "scale": 0.4827,
+       "mean": 0.007027,
+       "max": 0.1309
+      }
+     ],
+     "crops": {
+      "water_right": {
+       "mean": 0.0391,
+       "game": [
+        0.131,
+        0.16,
+        0.195
+       ],
+       "zoo": [
+        0.093,
+        0.132,
+        0.169
+       ]
+      },
+      "water_left": {
+       "mean": 0.0468,
+       "game": [
+        0.135,
+        0.14,
+        0.143
+       ],
+       "zoo": [
+        0.099,
+        0.134,
+        0.182
+       ]
+      },
+      "link_and_shadow": {
+       "mean": 0.1859,
+       "game": [
+        0.266,
+        0.218,
+        0.184
+       ],
+       "zoo": [
+        0.475,
+        0.388,
+        0.333
+       ]
+      },
+      "planks_left": {
+       "mean": 0.0155,
+       "game": [
+        0.415,
+        0.304,
+        0.225
+       ],
+       "zoo": [
+        0.395,
+        0.294,
+        0.222
+       ]
+      },
+      "planks_right": {
+       "mean": 0.0135,
+       "game": [
+        0.375,
+        0.279,
+        0.213
+       ],
+       "zoo": [
+        0.356,
+        0.269,
+        0.208
+       ]
+      },
+      "stone_left": {
+       "mean": 0.0137,
+       "game": [
+        0.322,
+        0.29,
+        0.273
+       ],
+       "zoo": [
+        0.306,
+        0.277,
+        0.261
+       ]
+      },
+      "stone_right": {
+       "mean": 0.0066,
+       "game": [
+        0.299,
+        0.264,
+        0.244
+       ],
+       "zoo": [
+        0.289,
+        0.259,
+        0.243
+       ]
+      },
+      "past_bridge": {
+       "mean": 0.0918,
+       "game": [
+        0.454,
+        0.392,
+        0.325
+       ],
+       "zoo": [
+        0.389,
+        0.346,
+        0.293
+       ]
+      },
+      "haze_ground": {
+       "mean": 0.0643,
+       "game": [
+        0.227,
+        0.268,
+        0.31
+       ],
+       "zoo": [
+        0.152,
+        0.221,
+        0.284
+       ]
+      },
+      "haze_mountains": {
+       "mean": 0.0352,
+       "game": [
+        0.277,
+        0.583,
+        1.011
+       ],
+       "zoo": [
+        0.239,
+        0.561,
+        1.012
+       ]
+      },
+      "horizon_right": {
+       "mean": 0.0578,
+       "game": [
+        0.186,
+        0.263,
+        0.351
+       ],
+       "zoo": [
+        0.154,
+        0.262,
+        0.387
+       ]
+      },
+      "tree_left": {
+       "mean": 0.0374,
+       "game": [
+        0.103,
+        0.13,
+        0.151
+       ],
+       "zoo": [
+        0.057,
+        0.099,
+        0.132
+       ]
+      }
+     }
+    },
+    "seed_kokiri_day": {
+     "run": "verify_seed_kokiri_day",
+     "first": "nld",
+     "targets": [
+      {
+       "target": "sky_lut",
+       "row": 9,
+       "pct": 0.0,
+       "pct3": 0.0,
+       "pct2": 0.0,
+       "scale": 13.05,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "nld",
+       "row": 27,
+       "pct": 48.156,
+       "pct3": 1.216,
+       "pct2": 0.038,
+       "scale": 0.9999,
+       "mean": 0.0004145,
+       "max": 0.9937
+      },
+      {
+       "target": "water_surface_depth",
+       "row": 32,
+       "pct": 0.0,
+       "pct3": 0.0,
+       "pct2": 0.0,
+       "scale": 1.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "water_front_info",
+       "row": 32,
+       "pct": 21.89,
+       "pct3": 21.89,
+       "pct2": 21.89,
+       "scale": 63.0,
+       "mean": 9.747,
+       "max": 47.0
+      },
+      {
+       "target": "water_front_depth",
+       "row": 32,
+       "pct": 20.611,
+       "pct3": 20.611,
+       "pct2": 20.611,
+       "scale": 1.0,
+       "mean": 9.325,
+       "max": 96.37
+      },
+      {
+       "target": "water_addition",
+       "row": 32,
+       "pct": 0.0,
+       "pct3": 0.0,
+       "pct2": 0.0,
+       "scale": 1.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "water_merge",
+       "row": 32,
+       "pct": 20.611,
+       "pct3": 20.611,
+       "pct2": 20.611,
+       "scale": 50010.0,
+       "mean": 4636.0,
+       "max": 49970.0
+      },
+      {
+       "target": "cascade0",
+       "row": 33,
+       "pct": 18.16,
+       "pct3": 13.741,
+       "pct2": 10.26,
+       "scale": 1.0,
+       "mean": 0.0469,
+       "max": 0.865
+      },
+      {
+       "target": "cascade1",
+       "row": 33,
+       "pct": 16.409,
+       "pct3": 12.595,
+       "pct2": 10.947,
+       "scale": 1.0,
+       "mean": 0.04196,
+       "max": 1.0
+      },
+      {
+       "target": "cascade2",
+       "row": 33,
+       "pct": 19.471,
+       "pct3": 17.095,
+       "pct2": 15.864,
+       "scale": 1.0,
+       "mean": 0.06416,
+       "max": 0.9691
+      },
+      {
+       "target": "shadow_mask",
+       "row": 40,
+       "pct": 57.458,
+       "pct3": 57.458,
+       "pct2": 55.693,
+       "scale": 1.0,
+       "mean": 0.0409,
+       "max": 1.0
+      },
+      {
+       "target": "fog_pre_before",
+       "row": 46,
+       "pct": 1.202,
+       "pct3": 1.202,
+       "pct2": 1.202,
+       "scale": 1.0,
+       "mean": 0.004225,
+       "max": 0.8091
+      },
+      {
+       "target": "fog_pre_after",
+       "row": 46,
+       "pct": 25.827,
+       "pct3": 25.786,
+       "pct2": 25.055,
+       "scale": 1.0,
+       "mean": 0.01896,
+       "max": 0.7964
+      },
+      {
+       "target": "scene",
+       "row": 61,
+       "pct": 97.965,
+       "pct3": 50.155,
+       "pct2": 19.848,
+       "scale": 4.625,
+       "mean": 0.02592,
+       "max": 4.461
+      },
+      {
+       "target": "bloom_mask",
+       "row": 62,
+       "pct": 65.423,
+       "pct3": 47.312,
+       "pct2": 24.971,
+       "scale": 0.3164,
+       "mean": 0.00309,
+       "max": 0.1719
+      },
+      {
+       "target": "bloom_level4",
+       "row": 62,
+       "pct": 61.042,
+       "pct3": 61.042,
+       "pct2": 34.167,
+       "scale": 0.1405,
+       "mean": 0.002156,
+       "max": 0.01562
+      },
+      {
+       "target": "bloom_level3",
+       "row": 62,
+       "pct": 76.515,
+       "pct3": 60.303,
+       "pct2": 29.444,
+       "scale": 0.3513,
+       "mean": 0.004416,
+       "max": 0.04102
+      },
+      {
+       "target": "bloom_level2",
+       "row": 62,
+       "pct": 86.48,
+       "pct3": 57.886,
+       "pct2": 26.729,
+       "scale": 0.609,
+       "mean": 0.006801,
+       "max": 0.07617
+      },
+      {
+       "target": "bloom_level1",
+       "row": 62,
+       "pct": 89.818,
+       "pct3": 55.077,
+       "pct2": 25.534,
+       "scale": 0.8667,
+       "mean": 0.009362,
+       "max": 0.1167
+      }
+     ],
+     "crops": {}
+    },
+    "seed_dekutree": {
+     "run": "verify_seed_dekutree",
+     "first": "nld",
+     "targets": [
+      {
+       "target": "sky_lut",
+       "row": 9,
+       "pct": 0.0,
+       "pct3": 0.0,
+       "pct2": 0.0,
+       "scale": 1.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "nld",
+       "row": 27,
+       "pct": 44.659,
+       "pct3": 30.815,
+       "pct2": 17.473,
+       "scale": 0.00123,
+       "mean": 2.517e-05,
+       "max": 0.00112
+      },
+      {
+       "target": "water_surface_depth",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_front_info",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_front_depth",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_addition",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_merge",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade0",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade1",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade2",
+       "row": 33,
+       "why": "no game pass"
+      },
+      {
+       "target": "shadow_mask",
+       "row": 40,
+       "pct": 84.608,
+       "pct3": 84.608,
+       "pct2": 83.982,
+       "scale": 1.0,
+       "mean": 0.1245,
+       "max": 1.0
+      },
+      {
+       "target": "fog_pre_before",
+       "row": 46,
+       "pct": 0.0,
+       "pct3": 0.0,
+       "pct2": 0.0,
+       "scale": 1.0,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "fog_pre_after",
+       "row": 46,
+       "pct": 21.366,
+       "pct3": 21.366,
+       "pct2": 21.058,
+       "scale": 1.0,
+       "mean": 0.01707,
+       "max": 0.9897
+      },
+      {
+       "target": "scene",
+       "row": 61,
+       "pct": 99.882,
+       "pct3": 28.492,
+       "pct2": 0.454,
+       "scale": 13.0,
+       "mean": 0.00836,
+       "max": 12.98
+      },
+      {
+       "target": "bloom_mask",
+       "row": 62,
+       "pct": 16.059,
+       "pct3": 16.059,
+       "pct2": 1.038,
+       "scale": 0.08691,
+       "mean": 8.652e-05,
+       "max": 0.08624
+      },
+      {
+       "target": "bloom_level4",
+       "row": 62,
+       "pct": 18.958,
+       "pct3": 18.958,
+       "pct2": 18.958,
+       "scale": 0.001114,
+       "mean": 6.536e-05,
+       "max": 0.000721
+      },
+      {
+       "target": "bloom_level3",
+       "row": 62,
+       "pct": 23.636,
+       "pct3": 23.636,
+       "pct2": 23.636,
+       "scale": 0.003693,
+       "mean": 0.0001327,
+       "max": 0.002914
+      },
+      {
+       "target": "bloom_level2",
+       "row": 62,
+       "pct": 29.279,
+       "pct3": 29.279,
+       "pct2": 29.279,
+       "scale": 0.01208,
+       "mean": 0.0002027,
+       "max": 0.01077
+      },
+      {
+       "target": "bloom_level1",
+       "row": 62,
+       "pct": 34.861,
+       "pct3": 34.861,
+       "pct2": 17.515,
+       "scale": 0.04297,
+       "mean": 0.0002755,
+       "max": 0.04117
+      }
+     ],
+     "crops": {}
+    },
+    "hyrulefield_adult": {
+     "run": "verify_hyrulefield_adult",
+     "first": "nld",
+     "targets": [
+      {
+       "target": "sky_lut",
+       "row": 9,
+       "pct": 0.0,
+       "pct3": 0.0,
+       "pct2": 0.0,
+       "scale": 39.56,
+       "mean": 0.0,
+       "max": 0.0
+      },
+      {
+       "target": "nld",
+       "row": 27,
+       "pct": 20.021,
+       "pct3": 1.861,
+       "pct2": 0.709,
+       "scale": 0.9999,
+       "mean": 0.00402,
+       "max": 0.9991
+      },
+      {
+       "target": "water_surface_depth",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_front_info",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_front_depth",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_addition",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "water_merge",
+       "row": 32,
+       "why": "no game pass"
+      },
+      {
+       "target": "cascade0",
+       "row": 33,
+       "pct": 3.525,
+       "pct3": 3.301,
+       "pct2": 3.027,
+       "scale": 1.0,
+       "mean": 0.01906,
+       "max": 1.0
+      },
+      {
+       "target": "cascade1",
+       "row": 33,
+       "pct": 8.929,
+       "pct3": 3.787,
+       "pct2": 2.158,
+       "scale": 1.0,
+       "mean": 0.01018,
+       "max": 1.0
+      },
+      {
+       "target": "cascade2",
+       "row": 33,
+       "pct": 20.941,
+       "pct3": 6.215,
+       "pct2": 1.703,
+       "scale": 1.0,
+       "mean": 0.001166,
+       "max": 0.9952
+      },
+      {
+       "target": "shadow_mask",
+       "row": 40,
+       "pct": 24.069,
+       "pct3": 24.069,
+       "pct2": 23.785,
+       "scale": 1.0,
+       "mean": 0.02133,
+       "max": 1.0
+      },
+      {
+       "target": "fog_pre_before",
+       "row": 46,
+       "pct": 30.688,
+       "pct3": 29.791,
+       "pct2": 26.377,
+       "scale": 1.413,
+       "mean": 0.07898,
+       "max": 1.413
+      },
+      {
+       "target": "fog_pre_after",
+       "row": 46,
+       "pct": 2.935,
+       "pct3": 2.434,
+       "pct2": 0.953,
+       "scale": 1.0,
+       "mean": 0.0001534,
+       "max": 0.3208
+      },
+      {
+       "target": "scene",
+       "row": 61,
+       "pct": 92.214,
+       "pct3": 79.73,
+       "pct2": 13.541,
+       "scale": 16.0,
+       "mean": 0.05706,
+       "max": 15.94
+      },
+      {
+       "target": "bloom_mask",
+       "row": 62,
+       "pct": 90.475,
+       "pct3": 90.13,
+       "pct2": 69.556,
+       "scale": 0.1602,
+       "mean": 0.004038,
+       "max": 0.2343
+      },
+      {
+       "target": "bloom_level4",
+       "row": 62,
+       "pct": 90.625,
+       "pct3": 90.625,
+       "pct2": 88.958,
+       "scale": 0.05043,
+       "mean": 0.002339,
+       "max": 0.01709
+      },
+      {
+       "target": "bloom_level3",
+       "row": 62,
+       "pct": 92.222,
+       "pct3": 92.222,
+       "pct2": 88.535,
+       "scale": 0.109,
+       "mean": 0.005015,
+       "max": 0.04053
+      },
+      {
+       "target": "bloom_level2",
+       "row": 62,
+       "pct": 92.102,
+       "pct3": 92.102,
+       "pct2": 87.102,
+       "scale": 0.1754,
+       "mean": 0.008001,
+       "max": 0.07666
+      },
+      {
+       "target": "bloom_level1",
+       "row": 62,
+       "pct": 92.151,
+       "pct3": 92.151,
+       "pct2": 85.494,
+       "scale": 0.2496,
+       "mean": 0.01128,
+       "max": 0.1172
+      }
+     ],
+     "crops": {}
+    }
+   }
   }
  ]
 }

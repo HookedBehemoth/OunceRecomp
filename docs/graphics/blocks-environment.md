@@ -233,7 +233,7 @@ unless marked:
 
 `scene_env_procedural_update` 0x80494700 writes these words. The Model FS `96f6b8e9adb4ffe1` reads 0x374..0x37c,
 0x3d0 / 0x3d4, 0x4b0..0x4cc and 0x4f0; it does not read 0x370 or 0x4d0..0x4ec. The zoo's FS `a83142e5912ee3ab` is
-byte-identical. The zoo writes them (the caustics clock and intensities from a sample, STOPGAP(caustics-intensity)).
+byte-identical. The zoo writes them (the caustics clock from a sample).
 In the table, "scene" is the listing's `x19`; env = the listing's `x28` offset + 0x1f0. P is the
 ModelSceneEnvParam (`[[scene+0xd28]+0x150]`, with the `$parent` fallback; the file is in
 [shadows.md](shadows.md) STOPGAP(shadow-env-words)). C unless marked:
