@@ -145,11 +145,39 @@ HR_HOST_EXPORT void hr_host_shape_param(uint64_t unit, uint32_t index, const uin
 HR_HOST_EXPORT void hr_host_probe_point(uint32_t slot, const float* point) { g_mirror.probe_point(slot, point); }
 HR_HOST_EXPORT void hr_host_instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1) { g_mirror.instance_bake(record, index, w0, w1); }
 HR_HOST_EXPORT void hr_host_stream_position(uint32_t which, const float* p) { g_mirror.stream_position(which, p); }
+HR_HOST_EXPORT void hr_host_material_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size) {
+    g_mirror.material_param(unit, material, param, bytes, size);
+}
+HR_HOST_EXPORT void hr_host_foliage_scene(const char* a, const char* b, const char* c, uint32_t kind_bits) {
+    const std::string n[3] = {a ? a : "", b ? b : "", c ? c : ""};
+    g_mirror.foliage_scene(n, kind_bits);
+}
+HR_HOST_EXPORT void hr_host_foliage_frame(const float* wind, float step, const uint8_t* flags) { g_mirror.foliage_frame(wind, step, flags); }
 
 HR_HOST_EXPORT void hr_host_resource_model(uint64_t res_model, const char* file_name, const char* model_name) {
     g_mirror.resource_model(res_model, file_name ? file_name : "", model_name ? model_name : "");
 }
 HR_HOST_EXPORT void hr_host_model_resource(uint64_t model, uint64_t res_model) { g_mirror.model_resource(model, res_model); }
+HR_HOST_EXPORT void hr_host_unit_lod(uint64_t model, const uint8_t* q, uint64_t owner, uint64_t vtable, const uint32_t* s) {
+    hr::MirrorUnitLod u;
+    std::memcpy(&u.q34, q + 0x34, 4), std::memcpy(&u.q38, q + 0x38, 4), std::memcpy(&u.q3c, q + 0x3c, 4);
+    std::memcpy(&u.q40, q + 0x40, 4), std::memcpy(&u.q44, q + 0x44, 4), std::memcpy(&u.q48, q + 0x48, 4);
+    u.q84 = (int8_t)q[0x84], u.kind = q[0x87];
+    std::memcpy(&u.q88, q + 0x88, 4);
+    hr::MirrorLodOwner o;
+    if (owner) {
+        o.owner = owner, o.vtable = vtable, o.e20 = s[0], o.e30 = s[1], o.e36 = s[2];
+        std::memcpy(&o.d84, s + 3, 4), std::memcpy(&o.d88, s + 4, 4), std::memcpy(&o.d8c, s + 5, 4), std::memcpy(&o.d90, s + 6, 4);
+    }
+    g_mirror.unit_lod(model, u, o);
+}
+
+HR_HOST_EXPORT void hr_host_unit_lod_coef(uint64_t model, uint32_t q40, uint32_t q44) {
+    float a, b;
+    std::memcpy(&a, &q40, 4), std::memcpy(&b, &q44, 4);
+    g_mirror.unit_lod_coef(model, a, b);
+}
+
 HR_HOST_EXPORT void hr_host_unit_info(uint64_t model, uint32_t flags, float display_radius, float half_diagonal) {
     g_mirror.unit_info(model, flags, display_radius, half_diagonal);
 }

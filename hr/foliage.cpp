@@ -1111,6 +1111,10 @@ void Foliage::uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::ve
     //  +0x3ec..); +0x2b0..+0x4bf (the interaction records); +0x4c0..+0x63f (the view's planes +0x230.. / +0x2bc..))
     const SceneParam& P = scene_param;
     const auto putf = [&](uint32_t off, float v) { std::memcpy(out.data() + off, &v, 4); };
+    if (given.have) {   // (the game's wind and step rate (Given); before +0xa8 / +0xac, which derive from the step)
+        std::memcpy(out.data() + 0x70, given.wind, sizeof given.wind);
+        putf(0x68, given.step);
+    }
     // (cFoliageGlobalParam from P (vegetation_ctx_update 0x80587c80): +0x98 GridSize, +0x9c FrostEmissionRate, +0x134 TurfDensity, +0x150 200 /
     // TurfDensity (0x80588f8c), +0x154 (TurfMinBlades + 0x38d1b717) / TurfDensity (0x80588f40..0x80588f58), +0x16c
     // LeafShadowMargin, +0x170 TurfFarPow, +0x174 TurfRoughness, +0x1cc LeafShadowMarginEx, +0x218 / +0x21c

@@ -134,6 +134,8 @@ struct DrawRecord {
     uint32_t instance = 0, program = 0;
     uint64_t vs_key = 0, fs_key = 0;
     bool translucent = false;
+    int lod = -1;   // (the instance LOD the draw took (Item::lod); -1: the draw's own mesh)
+    uint32_t index_count = 0;   // (the mesh's index count)
     float world[12] = {};
     struct Block {
         int stage = 0;       // (0 vertex, 1 fragment)

@@ -148,6 +148,13 @@ struct Foliage {
     std::vector<uint8_t> bindless;     // (UboBindless, 0x180: guest addresses)
     std::vector<uint8_t> ctx_base;     // (UboCtx, 0x700: captured (STOPGAP(foliage-ctx), the untraced words only) or zeros; uboctx() builds the rest per frame)
     bool ctx_captured = false;
+    /// The frame's inputs game logic hands over (the in-game mirror: cull_frame_begin 0x805879e0's reads): the wind
+    /// object's 8 words (+0x70..+0x8c) and the step rate (+0x68). Unset: the ctx_base words
+    struct Given {
+        bool have = false;
+        float wind[8] = {};
+        float step = 0;
+    } given;
     /// The scene's ResFoliageScene (P = [[arg0+0x2a90]+0x150] in vegetation_ctx_update): the fields UboCtx
     /// reads, with the constructor's defaults (f_80e53c90 0x80e53ce0..0x80e53d20) where the file has none
     struct SceneParam {

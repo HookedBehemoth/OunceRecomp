@@ -3200,3 +3200,31 @@ Static work that needs no run:
 - The store audit of each step function's subtree, before stage 3 cuts it.
 - The appender of the job entries (L+0x3c18), if the watch above does not name it.
 - Which asset textures only 3D materials use.
+
+## The instance LOD at the seam
+
+The mirror draw runs hr's instance LOD choice (`f_836b82e0`, [foliage.md](foliage.md) "Recipe: the spruce trees'
+crowns") on words game logic hands over:
+
+- **The unit's Q words.** At the entry of `model_lod_table_write` 0x80516d50 (M, mu): Q = `[[mu+0x78]+0x18]`, its
+  +0x38, +0x3c, b+0x84, the kind b+0x87 and +0x88. The writer runs at the end of `model_instance_setup` and after
+  `model_probe_point_update`.
+- **Q+0x40 / +0x44.** At their store in `shape_block_lod_seed_write` (`stp` at 0x800a97e8; U = x26, the values w19 /
+  w27): the placement's `GameModelController_LodStartDistCoef` / `_LodMaxLevelDistScale`. The HF spruces get 0.7.
+- **The owner's words.** `[mu+0x88]` read at the same entry: w+0xe20, w+0xe30, b+0xe36, f+0xd84..+0xd90. In
+  `sample_hyrulefield_child` one owner serves every unit: e20 0x458806, e30 0, e36 0, d84..d90 0, 0, −0, 1, as the
+  batch19 walk.
+
+`STOPGAP(lod-table)` still covers these words: their writers are not found, so they are taken as they stand when the
+LOD writer runs. T is hr's, from files. With them the HF spruces and the lake spruces draw LOD 2 (index counts 3, 6, 87
+and 81, as the game's drawlog), 76 instances in all.
+
+**The world offset of a pre-actor instance.** `actor_preactor_render_update` calls `model_world_matrix_set_full`
+0x80828170 with w3 = h`[mu+0x2fc]` bit 7 (0x83b0bce0..0x83b0bcf4). With the bit set, the instance's whole translation
+goes into the shape block's world offset (c4 +0x40), so the mirror draw gives such instances the full offset
+(`world_offset_split(true, ...)`). This took nld from 14.27 % to 11.26 % in `mirror_draw_44`.
+
+Open: the spruce crowns are still missing in hr (and in the zoo). The billboard prepass draws (`c15d67b2` /
+`110c623c`) match the game's uniform words (except the c5 texsrt words, off by about 1e-5) and bind the same textures
+(the tree's albedo, `CmnTex_Map_UtilityTexture_Billboard_FadeNoise_A_Fx`, the cellular noise in slot 25), yet discard
+every crown pixel. The next step is a pixel probe of one billboard's prepass.

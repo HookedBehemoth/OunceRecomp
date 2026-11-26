@@ -10,6 +10,7 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -23,6 +24,8 @@
 #include "hr/mirror.h"
 #include "hr/probes.h"
 #include "hr/bake.h"
+#include "hr/foliage.h"
+#include "captured.h"
 #include "hr/model.h"
 #include "hr/renderer.h"
 #include "hr/scene_inputs.h"
@@ -52,6 +55,7 @@ struct Job {
     std::string env_set;                           // (the Main scene's active env set, at the fence)
     hr::MirrorEnv env;                             // (the frame's environment, at the fence)
     hr::MirrorLighting lighting;                   // (the models' lighting inputs, at the fence)
+    hr::MirrorFoliage foliage;                     // (the foliage's inputs, at the fence)
 };
 
 struct State {
@@ -76,6 +80,9 @@ struct State {
     bool bake_have = false;
     hr::Bake bake;
     hr::MapDesc bake_desc;
+    // (the foliage of the map's banc, loaded once per banc)
+    std::string foliage_banc;
+    hr::Foliage foliage;
     std::string light_set_name;   // (the env set's light set, read once per set)
     bool light_set_have = false;
     hr::LightSet light_set;
@@ -396,13 +403,18 @@ void draw(const Job& job) {
                 in.lod_display = d.display_radius;
                 in.lod_half_diag = d.half_diagonal, in.lod_half_diag_set = d.half_diagonal > 0;
             }
-            // (the shape block's world offset, as model_world_matrix_set 0x802ce300 makes it: an instanced unit ([mu+0x48])
-            // takes the identity, so no offset; else, with h[mu+0x2fc] bit 7 (model_instance_setup: no material entry with
-            // flag 0x200, hr/map.h world_offset_zero), i = fcvtzs(t x C) with C = [mu+0x2dc] = 0.1 (the constructor
-            // f_811c9fe0's 0x3dcccccd; no other writer) and the offset i x (1 / C); the rows keep t - offset)
-            if (!d.instanced && !hr::world_offset_zero(in.model->any_bake_cast_ao, in.model->any_priority_vr, in.unit_flags)) {
+            // (the unit's Q+0x40 / +0x44 as model_lod_table_write found them (MirrorUnitLod): the instance LOD choice's
+            // start distance coefficient and max level distance scale)
+            if (d.lod.have) in.lod_start_coef = d.lod.q40, in.lod_max_level_scale = d.lod.q44;
+            // (the shape block's world offset, with h[mu+0x2fc] bit 7 (model_instance_setup: no material entry with flag 0x200,
+            // hr/map.h world_offset_zero). A unit's: as model_world_matrix_set 0x802ce300 makes it, i = fcvtzs(t x C) with
+            // C = [mu+0x2dc] = 0.1 (the constructor f_811c9fe0's 0x3dcccccd; no other writer) and the offset i x (1 / C). An
+            // instance of a pre-actor type: actor_preactor_render_update calls model_world_matrix_set_full 0x80828170 with
+            // w3 = h[mu+0x2fc] bit 7 (0x83b0bce0..0x83b0bcf4), which puts the instance's whole translation in the offset
+            // (blocks-camera.md "Recipe: the shape block's world offset"). The rows keep t - offset)
+            if (!hr::world_offset_zero(in.model->any_bake_cast_ao, in.model->any_priority_vr, in.unit_flags)) {
                 const float T[3] = {w[3], w[7], w[11]};
-                hr::world_offset_split(false, T, in.world_offset);
+                hr::world_offset_split(d.instanced, T, in.world_offset);
             }
             // (a posed model: its palette and its shapes' worlds from the bone worlds; a shape without skin weights is
             // placed by its bone's world; a skinned one by the palette alone, its shape block's world the identity (the
@@ -432,6 +444,44 @@ void draw(const Job& job) {
          lit_units, lit_slot, lit_point, lit_unit_bake, lit_inst_bake, lit.have_position[0] ? "taken" : "none", lit.position[0][0],
          lit.position[0][1], lit.position[0][2], lit.have_position[1] ? "taken" : "none", lit.position[1][0], lit.position[1][1],
          lit.position[1][2]);
+    // (the per-material parameters game logic set (MirrorLighting::material_params): logged for the player's models)
+    logf("hr mirror draw at present %lld: material params: %zu units (%llu writes)", (long long)present, lit.material_params.size(),
+         (unsigned long long)lit.material_param_calls);
+    for (const hr::MirrorDrawItem& d : set) {
+        if (d.name.find("Player") == std::string::npos) continue;
+        const auto mp = lit.material_params.find(d.id);
+        if (mp == lit.material_params.end()) {
+            logf("hr mirror draw: material params of %s %#llx: none", d.name.c_str(), (unsigned long long)d.id);
+            continue;
+        }
+        for (const auto& [k, v] : mp->second) {
+            std::string hex;
+            float f[4] = {};
+            std::memcpy(f, v.data(), std::min<size_t>(v.size(), 16));
+            char buf[160];
+            std::snprintf(buf, sizeof buf, "(%g, %g, %g, %g)", f[0], f[1], f[2], f[3]);
+            for (uint8_t c : v) {
+                char h[4];
+                std::snprintf(h, sizeof h, "%02x", c);
+                hex += h;
+            }
+            logf("hr mirror draw: material param of %s %#llx: material %u param %u: %s %s", d.name.c_str(), (unsigned long long)d.id, k.first,
+                 k.second, hex.c_str(), buf);
+        }
+    }
+    {
+        const hr::MirrorFoliage& fo = job.foliage;
+        std::string fl;
+        for (uint8_t c : fo.flags) {
+            char h[4];
+            std::snprintf(h, sizeof h, "%02x", c);
+            fl += h;
+        }
+        logf("hr mirror draw at present %lld: foliage: scene %s (\"%s\" \"%s\" \"%s\", bits %#x); %llu frames; wind %g %g %g %g %g %g %g %g; "
+             "step %g; flags %s", (long long)present, fo.have_scene ? "taken" : "none", fo.names[0].c_str(), fo.names[1].c_str(),
+             fo.names[2].c_str(), fo.kind_bits, (unsigned long long)fo.frames, fo.wind[0], fo.wind[1], fo.wind[2], fo.wind[3], fo.wind[4],
+             fo.wind[5], fo.wind[6], fo.wind[7], fo.step, fl.c_str());
+    }
     logf("hr mirror draw at present %lld: %llu posed models drawn with their handed-over pose", (long long)present,
          (unsigned long long)posed_drawn);
     // (the terrain: the tera scenes the game loaded (tera_scene_load_tscb's name: TerrainArc/<scene>), their tiles chosen
@@ -482,6 +532,46 @@ void draw(const Job& job) {
         }
     }
     hr::BlankScene scene;
+    // (the instance LOD choice f_836b82e0's inputs (docs/graphics/foliage.md "Recipe: the spruce trees' crowns"): the
+    // owner's words and each model's Q words as model_lod_table_write found them (MirrorUnitLod, MirrorLodOwner;
+    // STOPGAP(lod-table) for the words without a found writer, and ModelLodParam MaxLevelDistScale 1). hr's rows are per
+    // model name: the units of one model with different words are counted. A model whose units gave no words draws LOD 0)
+    {
+        const hr::MirrorLodOwner o = g->mirror->lod_owner();
+        uint32_t rows = 0, differ = 0, units = 0;
+        if (o.have) {
+            scene.have_model_lod = true;
+            hr::ModelLod& L = scene.lod;
+            L.e20 = o.e20, L.e30 = o.e30, L.e36 = o.e36, L.d84 = o.d84, L.d88 = o.d88, L.d8c = o.d8c, L.d90 = o.d90;
+            for (const hr::MirrorDrawItem& d : set) {
+                if (!d.lod.have) continue;
+                const auto it = g->models.find(d.file);
+                if (it == g->models.end() || !it->second) continue;
+                units++;
+                hr::ModelLod::Row r;
+                r.q38 = d.lod.q38, r.q3c = d.lod.q3c, r.q84 = d.lod.q84, r.kind = d.lod.kind, r.q88_bit5 = d.lod.q88 >> 5 & 1;
+                const auto [row, fresh] = L.rows.emplace(it->second->name, r);
+                if (fresh) rows++;
+                else if (row->second.q38 != r.q38 || row->second.q3c != r.q3c || row->second.q84 != r.q84 || row->second.kind != r.kind ||
+                         row->second.q88_bit5 != r.q88_bit5)
+                    differ++;
+            }
+        }
+        static int64_t lod_logged = -1;
+        if (present - lod_logged >= 300 || lod_logged < 0) {
+            lod_logged = present;
+            logf("hr mirror draw at present %lld: LOD owner %s %#llx (vtable %#llx, %u owners, %llu writes): e20 %#x e30 %#x e36 %#x "
+                 "d84 %g d88 %g d8c %g d90 %g; %u model rows from %u units, %u units differ from their model's row",
+                 (long long)present, o.have ? "taken" : "none", (unsigned long long)o.owner, (unsigned long long)o.vtable, o.owners_seen,
+                 (unsigned long long)o.units, o.e20, o.e30, o.e36, o.d84, o.d88, o.d8c, o.d90, rows, units, differ);
+            for (const hr::MirrorDrawItem& d : set)
+                if (d.lod.have && (d.name.find("Tree") != std::string::npos || d.name.find("LonLon") != std::string::npos))
+                    logf("hr mirror draw: LOD words of %s %#llx: Q+0x34 %g +0x38 %d +0x3c %d +0x40 %g +0x44 %g +0x48 %g b+0x84 %d kind %u "
+                         "+0x88 %#x (%llu writes, %llu coefficient stores)", d.name.c_str(), (unsigned long long)d.id, d.lod.q34, d.lod.q38, d.lod.q3c, d.lod.q40,
+                         d.lod.q44, d.lod.q48, d.lod.q84, d.lod.kind, d.lod.q88, (unsigned long long)d.lod.writes,
+                         (unsigned long long)d.lod.coef_writes);
+        }
+    }
     const hr::TargetDesc& t = g->renderer.target();
     // (the Main scene's env set now: its ShadowPrePassParam against the one the targets were made with)
     if (!job.env_set.empty()) {
@@ -584,6 +674,53 @@ void draw(const Job& job) {
                 logf("hr mirror draw at present %lld: bake words %zu instances; the game's slots (slot:words)%s; %u words beyond hr's %zu records",
                      (long long)present, bake_words.size(), sl.c_str(), beyond, n_rec);
             }
+        }
+        // (the foliage: the map's banc's placement files (GameBancParam's Banc.Main, as the zoo; the names
+        // foliage_scene_setup takes are logged for the cross-check), hr's own culling, LOD and draw lists. The blocks not
+        // derived yet come from the capture of the sample with this map (STOPGAP(foliage-ctx), STOPGAP(foliage-blocks), as
+        // in the zoo); the wind and the step rate are the game's (cull_frame_begin))
+        constexpr bool kFoliage = false;   // (off while the model LOD lands on its own: the foliage comes next)
+        if (kFoliage && !g->bake_desc.banc_main.empty() && g->bake_desc.banc_main != g->foliage_banc && g->dev->caps.mesh) {
+            g->foliage_banc = g->bake_desc.banc_main;
+            g->renderer.set_foliage(nullptr);
+            g->foliage.unload();
+            hr::FoliageOptions fo;
+            std::vector<std::string> notes;
+            std::string run;
+            // (the repository: the output directory's part before /work/oot/runs/)
+            const size_t wr = out_dir.find("/work/oot/runs/");
+            const std::string repo = wr == std::string::npos ? std::string(".") : out_dir.substr(0, wr);
+            std::error_code ec;
+            for (const auto& e : std::filesystem::directory_iterator(repo + "/games/oot/zoo/samples", ec)) {
+                if (e.path().extension() != ".toml") continue;
+                std::ifstream in(e.path());
+                std::string line, base, r;
+                while (std::getline(in, line)) {
+                    auto val = [&](const char* key) -> std::string {
+                        if (line.rfind(key, 0) != 0) return "";
+                        const size_t a = line.find('"'), b = a == std::string::npos ? a : line.find('"', a + 1);
+                        return b == std::string::npos ? "" : line.substr(a + 1, b - a - 1);
+                    };
+                    if (auto v = val("base ="); !v.empty()) base = v;
+                    if (auto v = val("run ="); !v.empty() && r.empty()) r = v;
+                }
+                if (base == g->bake_base && !r.empty()) run = r;
+            }
+            std::string why;
+            if (run.empty()) notes.push_back("no sample with this map: the blocks not derived are zeros");
+            else if (!zoo::load_captured_foliage(repo + "/work/oot/runs/" + run, fo.ctx, fo.shoot_leaf, fo.shoot_branch, fo.moss_params, fo.forest_params, notes, why))
+                notes.push_back("no captured blocks: " + why);
+            else zoo::load_captured_foliage_leaf(repo + "/work/oot/runs/" + run, fo.node_pool, fo.leaf_a280, fo.leaf_4000, fo.flower_6000, notes);
+            const bool ok = g->foliage.load(*g->dev, g->renderer.pool(), g->renderer.programs(), *g->assets, g->foliage_banc, fo, notes, why);
+            std::string nl;
+            for (const std::string& n : notes) nl += "; " + n;
+            logf("hr mirror draw: foliage %s (blocks from %s): %s, %zu kinds%s", g->foliage_banc.c_str(), run.empty() ? "none" : run.c_str(),
+                 ok ? "loaded" : why.c_str(), g->foliage.kinds.size(), nl.c_str());
+            if (ok && !g->foliage.empty()) g->renderer.set_foliage(&g->foliage);
+        }
+        if (!g->foliage.empty() && job.foliage.frames) {
+            g->foliage.given.have = true, g->foliage.given.step = job.foliage.step;
+            std::memcpy(g->foliage.given.wind, job.foliage.wind, sizeof g->foliage.given.wind);
         }
         // (the light set: the env set's files (read_light_set), once per set, and the handed intensities (apply_lights))
         if (!job.env_set.empty() && job.env_set != g->light_set_name) {
@@ -714,6 +851,8 @@ void draw(const Job& job) {
         logf("hr mirror draw at present %lld: render failed: %s", (long long)present, error.c_str());
         return;
     }
+    logf("hr mirror draw at present %lld: instance LOD: %u instances ruled, %u above LOD 0; foliage %u draws, %u task steps",
+         (long long)present, fs.lod_ruled, fs.lod_above0, fs.foliage_draws, fs.foliage_tasks);
     hr::PostImage nld;
     const bool wrote = g->renderer.read_shadow(1, nld, error) && write_image(nld, out_dir + "/bloom/nld.bin");
     // (viewable images: the scene target (bloom/scene.bin; mirror_view.py makes its PNG) and hr's presented frame with the
@@ -760,10 +899,10 @@ void draw(const Job& job) {
             view_note += "; no final.png (" + why + ")";
     }
     if (FILE* f = std::fopen((out_dir + "/draws.tsv").c_str(), "w")) {
-        std::fprintf(f, "model\tlabel\tinstance\ttranslucent\ttx\tty\ttz\n");
+        std::fprintf(f, "model\tlabel\tinstance\ttranslucent\ttx\tty\ttz\tlod\tindices\n");
         for (const hr::DrawRecord& r : recs)
-            std::fprintf(f, "%s\t%s\t%u\t%d\t%.4f\t%.4f\t%.4f\n", r.model.c_str(), r.label.c_str(), r.instance, r.translucent ? 1 : 0,
-                         r.world[3], r.world[7], r.world[11]);
+            std::fprintf(f, "%s\t%s\t%u\t%d\t%.4f\t%.4f\t%.4f\t%d\t%u\n", r.model.c_str(), r.label.c_str(), r.instance, r.translucent ? 1 : 0,
+                         r.world[3], r.world[7], r.world[11], r.lod, r.index_count);
         std::fclose(f);
     }
     std::map<std::string, uint32_t> held_by_test;
@@ -839,6 +978,7 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     j.env_set = g->mirror->main_env_set();
     j.env = g->mirror->env();
     j.lighting = g->mirror->lighting();
+    j.foliage = g->mirror->foliage();
     for (const auto& [id, w] : j.bone_worlds) {
         hr::MirrorCallState c;
         if (g->mirror->call_state(id, c)) j.calls[id] = std::move(c);

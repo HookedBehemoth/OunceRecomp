@@ -82,6 +82,8 @@ static struct {
     void (*resource_model)(uint64_t, const char *, const char *);
     void (*model_resource)(uint64_t, uint64_t);
     void (*unit_info)(uint64_t, uint32_t, float, float);
+    void (*unit_lod)(uint64_t, const uint8_t *, uint64_t, uint64_t, const uint32_t *);
+    void (*unit_lod_coef)(uint64_t, uint32_t, uint32_t);
     void (*model_views)(uint64_t, uint32_t);
     void (*instance_shown)(uint64_t, int);
     void (*group_flags)(uint64_t, uint32_t);
@@ -109,6 +111,9 @@ static struct {
     void (*probe_point)(uint32_t, const float *);
     void (*instance_bake)(uint64_t, uint32_t, uint32_t, uint32_t);
     void (*stream_position)(uint32_t, const float *);
+    void (*material_param)(uint64_t, uint32_t, uint32_t, const uint8_t *, uint32_t);
+    void (*foliage_scene)(const char *, const char *, const char *, uint32_t);
+    void (*foliage_frame)(const float *, float, const uint8_t *);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -122,7 +127,7 @@ static void bind(void *arg) {
                      (void **)&hr.frame_end, (void **)&hr.call, (void **)&hr.check_begin, (void **)&hr.check_bone,
                      (void **)&hr.check_visibility, (void **)&hr.instance, (void **)&hr.instances_commit,
                      (void **)&hr.camera_view, (void **)&hr.camera_projection, (void **)&hr.check_camera,
-                     (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info,
+                     (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info, (void **)&hr.unit_lod, (void **)&hr.unit_lod_coef,
                      (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released,
                      (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.check_bone_world,
                      (void **)&hr.model_view_bit0, (void **)&hr.walk_add, (void **)&hr.walk_frame, (void **)&hr.check_walk,
@@ -130,13 +135,14 @@ static void bind(void *arg) {
                      (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload,
                      (void **)&hr.camera_bind, (void **)&hr.env_set, (void **)&hr.env_palette,
                      (void **)&hr.world_param, (void **)&hr.probe_folder,
-                     (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.stream_position};
+                     (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.stream_position,
+                     (void **)&hr.material_param, (void **)&hr.foliage_scene, (void **)&hr.foliage_frame};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
                            "hr_host_check_bone", "hr_host_check_visibility", "hr_host_instance", "hr_host_instances_commit",
                            "hr_host_camera_view", "hr_host_camera_projection", "hr_host_check_camera",
-                           "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info",
+                           "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info", "hr_host_unit_lod", "hr_host_unit_lod_coef",
                            "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released",
                            "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_check_bone_world",
                            "hr_host_model_view_bit0", "hr_host_walk_add", "hr_host_walk_frame", "hr_host_check_walk",
@@ -144,7 +150,8 @@ static void bind(void *arg) {
                            "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload",
                            "hr_host_camera_bind", "hr_host_env_set", "hr_host_env_palette",
                            "hr_host_world_param", "hr_host_probe_folder",
-                           "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_stream_position"};
+                           "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_stream_position",
+                           "hr_host_material_param", "hr_host_foliage_scene", "hr_host_foliage_frame"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -488,6 +495,35 @@ PATCH_AT(0x80513540, word(0x97fff994), after, none, mirror_actor_info, x19, x28)
     uint32_t flags;
     memcpy(&flags, q + 0x88, 4);
     hr.unit_info(x19, flags, display, half);
+}
+
+/* (the unit's LOD words: model_lod_table_write 0x80516d50 (M = x0, mu = x1), at the end of model_instance_setup and after
+   model_probe_point_update writes Q+0x40 / +0x44; Q = [[mu+0x78]+0x18] as it stands on entry, and the owner [mu+0x88] the
+   instance LOD choice f_836b82e0 reads (docs/graphics/foliage.md "Recipe: the spruce trees' crowns"): its vtable and
+   w+0xe20, w+0xe30, b+0xe36, f+0xd84..+0xd90. STOPGAP(lod-table): those words' writers are not found) */
+PATCH_AT(0x80516d50, word(0xd503237f), before, none, mirror_unit_lod, x1) {
+    if (!level() || !hr.unit_lod) return;
+    uint8_t q[0x98];
+    const uint64_t Q = rq(rq(x1 + 0x78) + 0x18);
+    if (!Q || !sread(Q, q, sizeof q)) return;
+    const uint64_t S = rq(x1 + 0x88);
+    uint64_t vt = 0;
+    uint32_t s[7] = {0};
+    if (S) {
+        uint8_t e36 = 0;
+        vt = rq(S);
+        sread(S + 0xe20, &s[0], 4), sread(S + 0xe30, &s[1], 4), sread(S + 0xe36, &e36, 1), s[2] = e36;
+        sread(S + 0xd84, &s[3], 16);
+    }
+    hr.unit_lod(x1, q, S, vt, s);
+}
+
+/* (the unit's Q+0x40 / +0x44: shape_block_lod_seed_write (f_800a9540) stores the placement's
+   GameModelController_LodStartDistCoef / _LodMaxLevelDistScale (w19, w27; 1.0 without them) with stp at 0x800a97e8 into
+   Q = x20 = [[U+0x78]+0x18], U = x26; after it, model_lod_table_write is not called again) */
+PATCH_AT(0x800a97ec, word(0xf9402748), before, none, mirror_unit_lod_coef, x26, x19, x27) {
+    if (!level() || !hr.unit_lod_coef) return;
+    hr.unit_lod_coef(x26, (uint32_t)x19, (uint32_t)x27);
 }
 
 /* ---- visibility, as the setters write it (docs/graphics/injection.md "What makes a model draw").
@@ -903,6 +939,58 @@ static void stream_pos(uint32_t which, uint64_t x0, uint64_t x1) {
 }
 PATCH_AT(0x8083fc9c, word(0x52aff808), before, none, mirror_bake_stream_pos, x0, x1) { stream_pos(0, x0, x1); }
 PATCH_AT(0x80840638, word(0x52aff808), before, none, mirror_probe_stream_pos, x0, x1) { stream_pos(1, x0, x1); }
+
+/* (the per-material parameters by index: ModelUnit vfuncs +0x108 / +0x118 (w3), +0x128 (s0, model_unit_material_param_set),
+   +0x138 / +0x148 / +0x158 / +0x168 / +0x178 (x3 -> 8, 12, 16, 16, 12 bytes): (unit, material, parameter index, value),
+   written into the unit's material copy [[mu+0x108] + 0x80 m]+0x48 at the parameter's offset) */
+static void mat_param(uint64_t mu, uint32_t m, uint32_t p, const void *v, uint32_t n) {
+    if (level() && hr.material_param && mu) hr.material_param(mu, m, p, (const uint8_t *)v, n);
+}
+static void mat_param_ptr(uint64_t mu, uint32_t m, uint32_t p, uint64_t x3, uint32_t n) {
+    uint8_t b[16];
+    if (level() && hr.material_param && mu && sread(x3, b, n)) hr.material_param(mu, m, p, b, n);
+}
+PATCH_AT(0x835b5b40, word(0x79402808), before, none, mirror_mat_i, x0, w1, w2, w3) { const uint32_t v = w3; mat_param(x0, w1, w2, &v, 4); }
+PATCH_AT(0x835b5c30, word(0x79402808), before, none, mirror_mat_u, x0, w1, w2, w3) { const uint32_t v = w3; mat_param(x0, w1, w2, &v, 4); }
+PATCH_AT(0x80513400, word(0x79402808), before, none, mirror_mat_f, x0, w1, w2, s0) { const float v = s0; mat_param(x0, w1, w2, &v, 4); }
+PATCH_AT(0x835b5d70, word(0x79402808), before, none, mirror_mat_v2, x0, w1, w2, x3) { mat_param_ptr(x0, w1, w2, x3, 8); }
+PATCH_AT(0x835b5e60, word(0x79402808), before, none, mirror_mat_v3, x0, w1, w2, x3) { mat_param_ptr(x0, w1, w2, x3, 12); }
+PATCH_AT(0x835b5f60, word(0x79402808), before, none, mirror_mat_v4, x0, w1, w2, x3) { mat_param_ptr(x0, w1, w2, x3, 16); }
+PATCH_AT(0x835b6050, word(0x79402808), before, none, mirror_mat_v4b, x0, w1, w2, x3) { mat_param_ptr(x0, w1, w2, x3, 16); }
+PATCH_AT(0x835b6140, word(0x79402808), before, none, mirror_mat_v3b, x0, w1, w2, x3) { mat_param_ptr(x0, w1, w2, x3, 12); }
+
+/* (the foliage's scene: foliage_scene_setup 0x80c61e40 (F, args): the three names (sead strings, the chars at [args+0x20],
+   [args+0x130], [args+0x240]) and F+0x30's kind bits before the setup) */
+static void read_cstr(uint64_t p, char *out, size_t n) {
+    out[0] = 0;
+    for (size_t k = 0; p && k + 1 < n; k++) {
+        if (!sread(p + k, &out[k], 1) || !out[k]) break;
+        out[k + 1] = 0;
+    }
+}
+PATCH_AT(0x80c61e40, word(0x3940c008), before, none, mirror_foliage_scene, x0, x1) {
+    if (!level() || !hr.foliage_scene || !x0 || !x1) return;
+    char a[256], b[256], c[256];
+    read_cstr(rq(x1 + 0x20), a, sizeof a), read_cstr(rq(x1 + 0x130), b, sizeof b), read_cstr(rq(x1 + 0x240), c, sizeof c);
+    uint32_t bits = 0;
+    sread(x0 + 0x30, &bits, 4);
+    hr.foliage_scene(a, b, c, bits);
+    hos_log("model mirror: foliage scene \"%s\" \"%s\" \"%s\" bits %#x at present %lld", a, b, c, bits, (long long)hos_present_count);
+}
+/* (a frame's foliage inputs, cull_frame_begin 0x805879e0 (C, keys, count): what it reads: F+0x140 (0x32 bytes, F =
+   [g_84c9f2c8]), the step rate [0x84eb4b20+0x10], and the wind vegetation_ctx_update reads, [[g_84c9e898]+0x578]+0x12bc) */
+PATCH_AT(0x805879e0, word(0xd503237f), before, none, mirror_foliage_frame, x0) {
+    if (!level() || !hr.foliage_frame) return;
+    uint8_t flags[0x32] = {0};
+    float wind[8] = {0}, step = 0;
+    const uint64_t F = rq(hos_img_addr(0x84c9f2c8));
+    if (F) sread(F + 0x140, flags, sizeof flags);
+    sread(hos_img_addr(0x84eb4b20) + 0x10, &step, 4);
+    const uint64_t E = rq(hos_img_addr(0x84c9e898));
+    const uint64_t W = E ? rq(E + 0x578) : 0;
+    if (W) sread(W + 0x12bc, wind, sizeof wind);
+    hr.foliage_frame(wind, step, flags);
+}
 
 /* (the cross-check: the engine's main view takes them in f_8035a240 (job_calc_runner): view 0 from the layer L =
    [pipeline+0x5f0], x2 = [L+0x78]+8 the view matrix, x3 = [L+0x80] the projection) */

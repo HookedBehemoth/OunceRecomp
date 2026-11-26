@@ -213,6 +213,26 @@ void Mirror::stream_position(uint32_t which, const float p[3]) {
     lighting_.have_position[which] = true;
     std::copy(p, p + 3, lighting_.position[which]);
 }
+void Mirror::material_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.material_param_calls++;
+    lighting_.material_params[unit][{material, param}].assign(bytes, bytes + size);
+}
+void Mirror::foliage_scene(const std::string names[3], uint32_t kind_bits) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    foliage_.have_scene = true, foliage_.kind_bits = kind_bits;
+    for (int i = 0; i < 3; i++) foliage_.names[i] = names[i];
+}
+void Mirror::foliage_frame(const float wind[8], float step, const uint8_t flags[0x32]) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    foliage_.frames++, foliage_.step = step;
+    std::copy(wind, wind + 8, foliage_.wind);
+    std::copy(flags, flags + 0x32, foliage_.flags);
+}
+MirrorFoliage Mirror::foliage() const {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    return foliage_;
+}
 MirrorLighting Mirror::lighting() const {
     std::lock_guard<std::mutex> l(lighting_lock_);
     return lighting_;
@@ -514,6 +534,29 @@ void Mirror::unit_info(uint64_t model, uint32_t flags, float display_radius, flo
     m.has_info = true, m.info_flags = flags, m.display_radius = display_radius, m.half_diagonal = half_diagonal;
 }
 
+void Mirror::unit_lod(uint64_t model, const MirrorUnitLod& q, const MirrorLodOwner& owner) {
+    std::lock_guard<std::mutex> l(lock_);
+    MirrorUnitLod& m = models_[model].lod;
+    const uint64_t w = m.writes, cw = m.coef_writes;
+    m = q, m.have = true, m.writes = w + 1, m.coef_writes = cw;   // (Q+0x40 / +0x44 as they stand now; a later store overwrites them)
+    if (owner.owner) {
+        lod_owners_.insert(owner.owner);
+        const uint64_t units = lod_owner_.units;
+        lod_owner_ = owner, lod_owner_.have = true, lod_owner_.units = units + 1, lod_owner_.owners_seen = (uint32_t)lod_owners_.size();
+    }
+}
+
+void Mirror::unit_lod_coef(uint64_t model, float q40, float q44) {
+    std::lock_guard<std::mutex> l(lock_);
+    MirrorUnitLod& m = models_[model].lod;
+    m.q40 = q40, m.q44 = q44, m.coef_writes++;
+}
+
+MirrorLodOwner Mirror::lod_owner() const {
+    std::lock_guard<std::mutex> l(lock_);
+    return lod_owner_;
+}
+
 std::vector<MirrorDrawItem> Mirror::draw_set(std::vector<MirrorHeld>* held) const {
     std::vector<MirrorDrawItem> out;
     std::lock_guard<std::mutex> l(lock_);
@@ -531,6 +574,7 @@ std::vector<MirrorDrawItem> Mirror::draw_set(std::vector<MirrorHeld>* held) cons
             d.id = id, d.name = mi->second.name.empty() ? mi->second.res_name : mi->second.name, d.file = mi->second.file;
             d.has_info = mi->second.has_info, d.info_flags = mi->second.info_flags;
             d.display_radius = mi->second.display_radius, d.half_diagonal = mi->second.half_diagonal;
+            d.lod = mi->second.lod;
             auto hold = [&](const char* t) {
                 if (held) held->push_back({id, d.name, t});
             };

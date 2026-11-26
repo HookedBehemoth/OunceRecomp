@@ -251,8 +251,47 @@ The `tera_render_hiatus_x` / `_y` programs draw seam strips (C, byte for byte fr
 - Their `gsys_user1` differs from a tile's: +0x00 / +0x04 = (length, 1) or (1, length); +0x08 / +0x0c the seam's
   start corner; +0x58 / +0x5c two small integers ((2, 5), (3, 5), (2, 1), (1, 0); not decoded).
 
-Open: the placement (seams were drawn between equal levels as well as unequal ones; Kokiri below the LOD-0 tiles at z
-= −62.5), the +0x58 / +0x5c words, and how the hiatus VS uses the second coordinate.
+### Recipe: which seams are made (C)
+
+`tera_ground_select` 0x807f75e0 builds the two seam lists after its walk (0x807fa500..0x807faa18). The records are
+the walk's (0x80 bytes apart in the list at G+0xa8, count G+0xa0); `tera_ground_node_test` writes +0x40 / +0x44 and
+clears the neighbour links +0x58 / +0x60 / +0x68 / +0x70, which the walk then sets (0x807f94xx..0x807f98xx). For each
+record R in list order:
+
+1. Stop at the first record whose level b`[R+4]` is 0. Skip R unless it is a leaf (b`[R+5]` bit 3).
+2. For each neighbour N in the order +0x58, +0x60, +0x68, +0x70, skip it when it is null or has R's tile
+   (`[N+0x28]` = `[R+0x28]`). Let A(X) = b`[[X+0x28]]` & 0xf (the tile's level), H(X) = b`[X+5]` bit 2, and
+   start(L) the walk's range start of level L (the stage's vfunc +0x28 table).
+3. Make no seam when (N.level = R.level and A(N) = A(R)), or (N.level + H(N) = R.level + H(R) and f`[N+0x40]` <
+   f`[R+0x40]`).
+4. Otherwise, when f = G'+0x14 / h`[T+2]` ≤ f`[N+0x24]` and A(N) ≤ A(R): with i = |N.level + A(R) − A(N) − R.level|,
+   make no seam when i = 0, or when i = 1 and N.level = R.level and start(R.level) > f`[R+0x44]`. In every other case
+   make the seam.
+5. The seam is 0x20 bytes: +0 the type, +4 h the index (both lists' counts so far), +8 R, +0x10 N, +0x18 0 (the block,
+   set when first drawn). Type 0 (+0x58) and type 3 (+0x70) go to the Y list (stage+0xb0), type 1 (+0x60) and type 2
+   (+0x68) to the X list (stage+0xc0).
+
+`f_807fae40` then sorts each list (not read).
+
+### Recipe: a seam's `gsys_user1` (C)
+
+`draw_deformable_model` writes it when the seam is first drawn (0x8043b36c..0x8043b8xx). With s = f`[R+0x10]`, the
+centre (cx, cz) = f`[R+8]`, f`[R+0xc]` and h = s / 2:
+
+| Type | +0x00..+0x0c | +0x30..+0x3c |
+|---|---|---|
+| 0 | (s, 1, cx − h, cz − h) | (R+0x48, R+0x4c, R+0x48, R+0x4c) |
+| 1 | (1, s, cx − h, cz − h) | (R+0x48, R+0x48, R+0x50, R+0x50) |
+| 2 | (1, s, cx + h, cz − h) | (R+0x4c, R+0x4c, R+0x54, R+0x54) |
+| 3 | (s, 1, cx − h, cz + h) | (R+0x50, R+0x54, R+0x50, R+0x54) |
+
+The rest is R's, as a tile's: +0x10 the level, +0x14 the stage's u32 +0x374, +0x18 / +0x1c the level's range row
++0x238 / +0x23c, +0x20..+0x2c the 16 bytes at the stage's +0x378 (R+5 bit 2 clear) or +0x388 (set), +0x40 / +0x48 the class row (R+5 bits
+0..1) with +0x40 then the stage's +0x364, and +0x50..+0x5c (1 / s, 1 / s, 0.5 − cx / s, 0.5 − cz / s). The two bordering
+records' texture rows follow: the first (N for types 0 and 1, else R) at +0x60 and the per-kind rows from +0x70, the
+second at +0xd0 and from +0xe0.
+
+hr's terrain walk (`STOPGAP(terrain-lod)`) has no records with these fields, so hr draws no seams yet.
 
 ## Open questions
 

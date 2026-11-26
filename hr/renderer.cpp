@@ -2512,6 +2512,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 rec = &dump->emplace_back();
                 rec->model = m->name, rec->label = d.label, rec->instance = it.inst, rec->program = d.program;
                 rec->vs_key = d.prog->mesh ? d.prog->ms.key : d.prog->vs.key, rec->fs_key = d.prog->fs.key, rec->translucent = d.translucent;
+                rec->lod = it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : -1;
+                rec->index_count = rec->lod >= 0 ? d.lods[rec->lod].index_count : d.index_count;
                 std::memcpy(rec->world, ctx.world, sizeof ctx.world);
                 char sb[160];
                 std::snprintf(sb, sizeof sb, "cull %u depth test %d write %d op %u blend %u %u/%u/%u", (unsigned)d.cull, d.depth_test, d.depth_write,

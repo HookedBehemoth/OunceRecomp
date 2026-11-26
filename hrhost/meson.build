@@ -5,9 +5,9 @@
 #   meson compile -C build/zoo hookshot_hrhost
 hrhost_cpp_args = target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG', '-Wall', '-Wextra',
                                  '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-fvisibility=hidden']
-shared_module('hookshot_hrhost', files('hr_host.cpp', 'mirror_draw.cpp'),
+shared_module('hookshot_hrhost', files('hr_host.cpp', 'mirror_draw.cpp', '../zoo/captured.cpp'),
   cpp_args: hrhost_cpp_args,
-  include_directories: include_directories('.'),
+  include_directories: include_directories('.', '../zoo'),
   implicit_include_directories: false,
   dependencies: [hr_dep],
   name_prefix: '',

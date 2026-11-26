@@ -78,11 +78,22 @@ void hr_host_shape_param(uint64_t unit, uint32_t index, const uint32_t* words);
 void hr_host_probe_point(uint32_t slot, const float* point);
 void hr_host_instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1);
 void hr_host_stream_position(uint32_t which, const float* p);
+/* A per-material parameter game logic sets on a unit (ModelUnit vfuncs +0x108..+0x178); the foliage scene's names and
+   kind bits (foliage_scene_setup); a frame's foliage inputs (cull_frame_begin: the wind's 8 words, the step rate, the
+   0x32 flag bytes) */
+void hr_host_material_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size);
+void hr_host_foliage_scene(const char* a, const char* b, const char* c, uint32_t kind_bits);
+void hr_host_foliage_frame(const float* wind, float step, const uint8_t* flags);
 /* A model's resource: a bfres model of a loaded file (res_model: its handle; the file's and the model's names), the bfres
    model a model is made from, and the unit's actor-info words as the game set them (flags, DisplayRadius, half diagonal) */
 void hr_host_resource_model(uint64_t res_model, const char *file_name, const char *model_name);
 void hr_host_model_resource(uint64_t model, uint64_t res_model);
 void hr_host_unit_info(uint64_t model, uint32_t flags, float display_radius, float half_diagonal);
+/* model_lod_table_write 0x80516d50's entry: the unit, its Q words (q: 0x98 bytes from Q = [[mu+0x78]+0x18]), its owner
+   [mu+0x88] (0: none) with the owner's vtable and words (s: w+0xe20, w+0xe30, b+0xe36 as a word, f+0xd84, +0xd88, +0xd8c, +0xd90) */
+void hr_host_unit_lod(uint64_t model, const uint8_t* q, uint64_t owner, uint64_t vtable, const uint32_t* s);
+/* shape_block_lod_seed_write's store of the unit's Q+0x40 / +0x44 (the placement's LOD coefficients, float bits) */
+void hr_host_unit_lod_coef(uint64_t model, uint32_t q40, uint32_t q44);
 /* Visibility as the setters write it: a model's views word (w[mu+8]), an instance record's drawn bit, a group's flag
    byte g+0x240 at creation and its release (g+0x241 bit 0) */
 void hr_host_model_views(uint64_t model, uint32_t views);

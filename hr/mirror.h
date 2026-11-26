@@ -181,6 +181,28 @@ struct MirrorTerrainScene {
     uint64_t view_updates = 0;
 };
 
+/// A unit's LOD parameter words Q = [[mu+0x78]+0x18] as model_lod_table_write 0x80516d50 (M, mu) finds them on entry (it
+/// runs at the end of model_instance_setup and after model_probe_point_update writes Q+0x40 / +0x44), and the unit's owner
+/// [mu+0x88] with the words the instance LOD choice f_836b82e0 reads of it (docs/graphics/foliage.md "Recipe: the spruce
+/// trees' crowns"). STOPGAP(lod-table): the writers of Q+0x38, +0x3c, b+0x84, the kind b+0x87, Q+0x88 bit 5 and the
+/// owner's words are not found; they are taken as they stand when the writer runs
+struct MirrorUnitLod {
+    bool have = false;
+    int32_t q38 = 0, q3c = 0;
+    float q34 = 0, q40 = 1, q44 = 1, q48 = -1;
+    int8_t q84 = -1;
+    uint8_t kind = 0;
+    uint32_t q88 = 0;
+    uint64_t writes = 0, coef_writes = 0;   // (the writer's runs; the coefficient stores (Mirror::unit_lod_coef))
+};
+struct MirrorLodOwner {
+    bool have = false;
+    uint64_t owner = 0, vtable = 0, units = 0;
+    uint32_t e20 = 0, e30 = 0, e36 = 0;
+    float d84 = 0, d88 = 0, d8c = 0, d90 = 1;
+    uint32_t owners_seen = 0;   // (distinct owners handed over)
+};
+
 /// A model to draw, from the calls alone (Mirror::draw_set): each placement's 3x4 rows with the scale applied
 struct MirrorDrawItem {
     uint64_t id = 0;
@@ -191,6 +213,7 @@ struct MirrorDrawItem {
     bool has_info = false;   // (the actor-info words were handed over: below)
     uint32_t info_flags = 0;
     float display_radius = -1, half_diagonal = 0;
+    MirrorUnitLod lod;   // (the unit's LOD words at its last model_lod_table_write)
     std::vector<std::array<float, 12>> worlds;   // (its world, or each drawn instance's)
     // (an instanced model: each drawn instance's record rows (+0x30) and scale (+0x60), as handed over, for the per-instance cull)
     std::vector<std::array<float, 12>> rows;
@@ -213,6 +236,23 @@ struct MirrorLighting {
     bool have_position[2] = {};
     float position[2][3] = {};
     uint64_t shape_param_calls = 0, probe_point_calls = 0, instance_bake_calls = 0;
+    /// The per-material parameters game logic sets on a unit (the ModelUnit vfuncs +0x108..+0x178: (unit, material, the
+    /// parameter's index in the material's shader parameters, the value's bytes)); by unit, then (material, parameter)
+    std::map<uint64_t, std::map<std::pair<uint32_t, uint32_t>, std::vector<uint8_t>>> material_params;
+    uint64_t material_param_calls = 0;
+};
+
+/// The foliage's inputs (docs/graphics/injection.md "The foliage at the seam"): the scene's three names and the
+/// manager's kind bits (foliage_scene_setup 0x80c61e40), and per frame the wind, the step rate and the flags
+/// (cull_frame_begin 0x805879e0's reads)
+struct MirrorFoliage {
+    bool have_scene = false;
+    std::string names[3];   // (args +0x20, +0x130, +0x240)
+    uint32_t kind_bits = 0;   // (F+0x30 before the setup)
+    uint64_t frames = 0;
+    float wind[8] = {};   // ([[g_84c9e898]+0x578]+0x12bc)
+    float step = 0;       // ([0x84eb4b20+0x10])
+    uint8_t flags[0x32] = {};   // (F+0x140)
 };
 
 /// A model of a shown group that draw_set leaves out, and the first of the engine's draw tests ("What makes a model
@@ -274,6 +314,11 @@ public:
     void resource_model(uint64_t res_model, const std::string& file_name, const std::string& model_name);
     void model_resource(uint64_t model, uint64_t res_model);
     void unit_info(uint64_t model, uint32_t flags, float display_radius, float half_diagonal);
+    /// model_lod_table_write's entry: the unit's Q words (MirrorUnitLod) and its owner's words (MirrorLodOwner, owner 0: none)
+    void unit_lod(uint64_t model, const MirrorUnitLod& q, const MirrorLodOwner& owner);
+    MirrorLodOwner lod_owner() const;
+    /// The unit's Q+0x40 / +0x44 as shape_block_lod_seed_write stores them (the placement's coefficients)
+    void unit_lod_coef(uint64_t model, float q40, float q44);
 
     // ---- calls (any thread; game logic calls the setters concurrently from its executors)
     void model_call(uint64_t model, const MirrorCall& c);
@@ -308,6 +353,10 @@ public:
     void instance_bake(uint64_t record, uint32_t index, uint32_t w0, uint32_t w1);
     void stream_position(uint32_t which, const float p[3]);
     MirrorLighting lighting() const;
+    void material_param(uint64_t unit, uint32_t material, uint32_t param, const uint8_t* bytes, uint32_t size);
+    void foliage_scene(const std::string names[3], uint32_t kind_bits);
+    void foliage_frame(const float wind[8], float step, const uint8_t flags[0x32]);
+    MirrorFoliage foliage() const;
     /// The WorldMgr's WorldParam name (wm_world_param_select)
     void world_param(const std::string& name);
     /// The light probes' folder the bake streaming requested (f_80fd2c00)
@@ -368,6 +417,7 @@ private:
         bool has_info = false;
         uint32_t info_flags = 0;
         float display_radius = -1, half_diagonal = 0;
+        MirrorUnitLod lod;
         uint32_t views = 0xffffffffu;
         uint64_t impl = 0;
         bool owned = false;
@@ -426,6 +476,9 @@ private:
     MirrorEnv env_;
     mutable std::mutex lighting_lock_;
     MirrorLighting lighting_;
+    MirrorFoliage foliage_;
+    MirrorLodOwner lod_owner_;
+    std::set<uint64_t> lod_owners_;
     struct CameraCheck {   // (cumulative: the engine takes the camera every frame)
         uint64_t same = 0, differ = 0, unknown = 0;
         std::string first;
