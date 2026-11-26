@@ -113,6 +113,9 @@ struct PreActorRow {
     float load = 1100;               // (+0xb4 LoadRadius)
     int load_type = 1;               // (+0xb8 LoadRadiusDistanceType)
     float unload_offset = 100;       // (+0xdc UnloadRadiusOffset)
+    float calc = 900;                // (+0x88 CalcRadius)
+    int calc_type = 1;               // (+0x8c CalcRadiusDistanceType)
+    float create_offset = 1;         // (+0x94 CreateRadiusOffset)
 };
 
 /// An enum field's index: the parser murmur3_32s the name and finds it in the enum's hash table (in index order);
@@ -239,6 +242,37 @@ bool point_distance_test(float r, const float p[3], const float q[3], int type) 
     return d2 <= r * r;
 }
 
+/// actor_presence_judge 0x800bca80 for a pre-actor type's slot (pre-actor.md "Recipe: the actor presence judge"): true
+/// when its real actor exists. The slot is judged (slot+0x98 bit 6: no row sets NoUseIActorPresenceJudgeIfBanc).
+/// STOPGAP(presence-gates): the mode word ([info+0]+0x58 against the world manager's mode), the time-of-day condition
+/// (slot+0x14 bit 2) and the save table (slot+0x14 bit 3) taken as passing, J+0xe8 as not 1; and, under
+/// STOPGAP(preactor-slot-state), slot+0x98 bits 2 and 23 and slot+0x9c bits 4, 6 and 12 clear, slot+0x10 NaN.
+/// STOPGAP(presence-height): the vertical band H ([info+0]+0x64, its source U) is not tested
+bool presence_judge(const PreActorRow& row, uint64_t hash, const float s[3], const float t[3], uint32_t have, const float (*point)[3]) {
+    // (actor_presence_distance 0x800bcd80: info+0xbc bit 15 (a pre-actor type): R = CalcRadius + CreateRadiusOffset
+    // when both are >= 0, else -1 (0x800bce0c..0x800bce64), with CalcRadiusDistanceType; R < 0: true)
+    const float r = row.calc >= 0 && row.create_offset >= 0 ? row.create_offset + row.calc : -1;
+    if (r < 0) return true;
+    const float rs = display_radius_scale(r, row.apply_scale, s);
+    // (the per-Hash offsets E (0x800bcf00..0x800bd0d4); bit 12 of slot+0x9c clear: 0 for any other Hash)
+    float e = 0;
+    switch (hash) {
+    case 0x91d23958400ff1b9ull: case 0xb3b35910830a7a39ull: e = -2000; break;
+    case 0x084605cd93612695ull: case 0x39d722343a4a5761ull: e = 220; break;
+    case 0x3d26c2653580ccd7ull: e = 100; break;
+    case 0xbdc498f0b697e4fdull: case 0xd96d392bfe06391full: case 0xe13465e8025641b1ull: case 0xeed3f3ccb08202abull:
+    case 0x297d1f5578fa3632ull: case 0x38948616355060a4ull: case 0x6df24fd8024a31a9ull: case 0x6e921180739f3878ull: e = 120; break;
+    default: break;
+    }
+    const float d = std::max(0.0f, rs + e);
+    // (point 0 with D, then points 2..6 with D + 40; point 1 is not tested)
+    for (int k = 0; k < 7; k++) {
+        if (k == 1 || !(have >> k & 1)) continue;
+        if (point_distance_test(k == 0 ? d : d + 40, point[k], t, row.calc_type)) return true;
+    }
+    return false;
+}
+
 /// "Work/<dir>/<file>.<type>.gyml" (optionally "?<member>") -> romfs "<dir>/<file>.<type>.bgyml"
 std::string work_to_romfs(const std::string& w) {
     std::string p = w.substr(0, w.find('?'));
@@ -358,6 +392,7 @@ void read_proj_shadow(const Romfs& romfs, const std::string& base, MapDesc::Proj
 
 bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& error) {
     out.base = q.base;
+    if (q.pcc_player_have) out.bake_ref_have = true, std::copy(q.pcc_player, q.pcc_player + 3, out.bake_ref);
     // (an actor's model: its pack's ModelInfo, else by file name (Model/<anything>.<actor>.bfres.zs, ASSUMED); cached by actor)
     std::vector<std::string> models;
     for (const auto& e : std::filesystem::directory_iterator(romfs.root() + "/Model")) models.push_back(e.path().filename().string());
@@ -393,8 +428,9 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 }
         // (the static depth shadow's gate: the first file of the $parent chain that sets it; the terrain scene the same)
         std::string file = out.base;
-        bool have_shadow = false, have_terrain = false, have_category = false, have_auto = false;
-        for (int depth = 0; depth < 8 && !file.empty() && !(have_shadow && have_terrain && have_category && have_auto && out.static_aabb_have == 3); depth++) {
+        bool have_shadow = false, have_terrain = false, have_category = false, have_auto = false, have_bake_lod = false;
+        int have_aabb = 0;
+        for (int depth = 0; depth < 8 && !file.empty() && !(have_shadow && have_terrain && have_category && have_auto && out.static_aabb_have == 3 && have_aabb == 3 && have_bake_lod); depth++) {
             std::vector<uint8_t> pb;
             BymlNode pg;
             if (!romfs.read("Banc/GameBancParam/" + file + ".game__banc__GameBancParam.bgyml", pb, nullptr) || !byml_read(pb, pg)) break;
@@ -420,6 +456,14 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
             }
             if (const BymlNode* v = pg.get("TerrainSceneCategoryForBake"); v && !have_category)
                 out.terrain_bake_category = (uint32_t)v->num, have_category = true;
+            for (int k = 0; k < 2; k++)
+                if (const BymlNode* v = pg.get(k ? "WorldAabbMax" : "WorldAabbMin"); v && !(have_aabb & (1 << k))) {
+                    have_aabb |= 1 << k;
+                    const char* const axes[3] = {"X", "Y", "Z"};
+                    for (int i = 0; i < 3; i++)
+                        if (const BymlNode* c = v->get(axes[i])) (k ? out.world_aabb_max : out.world_aabb_min)[i] = (int)c->num;
+                }
+            if (const BymlNode* v = pg.get("IsEnableBakeTextureLOD"); v && !have_bake_lod) out.bake_texture_lod = v->num != 0, have_bake_lod = true;
             if (const BymlNode* v = pg.get("RenderingMode"); v && out.rendering_mode < 0) {
                 // (the enum's name hashes in index order, g_83f38bb0 (seven words; f_80f5d470 searches them by the sorted
                 // index list at +0x1c and returns the index))
@@ -492,8 +536,10 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 if (const BymlNode* v = row.get("DisplayRadius")) r.display = (float)v->num;
                 if (const BymlNode* v = row.get("LoadRadius")) r.load = (float)v->num;
                 if (const BymlNode* v = row.get("UnloadRadiusOffset")) r.unload_offset = (float)v->num;
-                const std::pair<const char*, int*> enums[3] = {
-                    {"ApplyScaleType", &r.apply_scale}, {"DisplayRadiusDistanceType", &r.display_type}, {"LoadRadiusDistanceType", &r.load_type}};
+                if (const BymlNode* v = row.get("CalcRadius")) r.calc = (float)v->num;
+                if (const BymlNode* v = row.get("CreateRadiusOffset")) r.create_offset = (float)v->num;
+                const std::pair<const char*, int*> enums[4] = {
+                    {"ApplyScaleType", &r.apply_scale}, {"DisplayRadiusDistanceType", &r.display_type}, {"LoadRadiusDistanceType", &r.load_type}, {"CalcRadiusDistanceType", &r.calc_type}};
                 for (const auto& [key, dst] : enums)
                     if (const BymlNode* v = row.get(key)) {
                         const bool scale = dst == &r.apply_scale;
@@ -630,7 +676,15 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                         out.preactor_not_gathered++;
                         continue;
                     }
-                    if (pcc_on && pcc_hidden.count(p.hash)) {
+                    // (a gathered slot whose real actor exists is not gated by the precomputed culling (pre-actor.md "Real
+                    // actors are not gated by their own Hash"): the create pass actor_slot_create_update 0x800b6c20 walks the
+                    // gathered slots (I) and creates the actor when actor_presence_judge 0x800bca80 passes. Such a slot stays
+                    // in the pre-actor display test: in verify_hf_batch15, 42 placements inside their presence radius are
+                    // instances in the game's walk, so creation does not take a slot out of the pre-actor set there
+                    // (STOPGAP(real-actor-draw): which of the actor and the pre-actor instance draws it is open))
+                    const bool real_actor = presence_judge(row, p.hash, s, t, judge_have, judge_point);
+                    if (real_actor) out.preactor_real_actor++;
+                    if (!real_actor && pcc_on && pcc_hidden.count(p.hash)) {
                         out.preactor_pcc_hidden++;
                         continue;
                     }

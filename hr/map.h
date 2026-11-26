@@ -101,6 +101,16 @@ struct MapDesc {
     // TerrainSceneCategoryForBake (the bake files' adult / child pick: STOPGAP(terrain-bake-category)))
     std::vector<TerrainRef> terrain;
     uint32_t terrain_bake_category = 0;
+    // (the bake streaming's inputs, bake_scene_stream_update 0x8083fba0 (light-probes.md "Recipe: which bake files
+    // load"): GameBancParam WorldAabbMin / WorldAabbMax, integers at param +0x7c / +0x70 (getters f_8083fa70 /
+    // f_8083fad0, the names by the visitor texres_bake_lod_a 0x8083b7a4 / 0x8083b7e4), and IsEnableBakeTextureLOD at
+    // param +0x350 (0x8083c6c0), each the first of the $parent chain that sets it; else the constructor's
+    // (f_80fcebc0 0x80fcec14 and 0x80fcee2c: min (-100, -100, -100), max (100, 100, 100), false)
+    int world_aabb_min[3] = {-100, -100, -100}, world_aabb_max[3] = {100, 100, 100};
+    bool bake_texture_lod = false;
+    // (the reference position, [[g_84c9f3e0]] vfunc +0x98 then +0x30(0): MapQuery::pcc_player, STOPGAP(bake-ref-player))
+    bool bake_ref_have = false;
+    float bake_ref[3] = {};
     // (GameBancParam RenderingMode, $parent followed: the enum's index by its table g_83f38bb0 (the parse f_80f5d470;
     // the field at param +0x2e4, getter f_8083f6a0), -1 when no file of the chain sets it. Taken as the graphics mode byte
     // [g_84e5e258]+0x2e5 (I: that byte comes from the env object's vfunc +0x180, f_803ed930 0x803edac4, whose read of
@@ -135,6 +145,8 @@ struct MapDesc {
     // the DisplayRadius test))
     std::vector<uint64_t> pcc_boxes;
     uint32_t preactor_pcc_hidden = 0;
+    // (gathered pre-actor placements whose real actor exists (the presence judge): not gated by the precomputed culling)
+    uint32_t preactor_real_actor = 0;
 };
 
 /// Reads the base map's bancs (romfs Banc/<banc_main>_Static and _Dynamic .bcett.byml.zs) and its GameBancParam chain.

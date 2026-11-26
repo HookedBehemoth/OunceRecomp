@@ -183,9 +183,16 @@ files when the manager's mode +0x2a0 is 2, the grid mode (`f_80845540` sets it w
 **Inputs.**
 - The index `Game/BakeSceneLayerConfig/<scene>.game__bake__SceneLayerConfig.bgyml`: `Grid`, a list of
   {X, Z, LoadDistance}. It lists the fine cells that have a file.
-- The scene's bounds, integers (minX, minZ) and (maxX, maxZ) from the scene component (`f_8083fa70`, `f_8083fad0`),
-  and its byte +0x350 (b). half = (max − min) / 2 per axis. In Hyrule Field the files fit min = −2000, max = 2000
-  and b = 1 (I, from the slot table).
+- The scene's bounds, integers (minX, minZ) and (maxX, maxZ), and the byte b, all from the map's GameBancParam
+  (`[a0+0x130]`+0x150; each the first of the $parent chain that sets it):
+  - min = `WorldAabbMin` (param +0x7c, `f_8083fa70`) and max = `WorldAabbMax` (+0x70, `f_8083fad0`). The field names
+    are from the visitor `texres_bake_lod_a` (0x8083b7a4, 0x8083b7e4).
+  - b = `IsEnableBakeTextureLOD` (+0x350, 0x8083c6c0).
+  - The constructor `f_80fcebc0` gives min (−100, −100, −100), max (100, 100, 100) and b = 0 (0x80fcec14,
+    0x80fcee2c).
+
+  half = (max − min) / 2 per axis. Hyrule Field Child: ±2000 and b = 1; Kokiri Forest Child: ±500, b unset (0); the
+  Deku Tree: ±125, b unset; the Sage Room: ±125, b = 1.
 - The reference position p = (x, z): `[[g_84c9f3e0]]` vfunc +0x98, then that object's vfunc +0x30(0)
   (0x8083fc78..0x8083fc98; the update is skipped when x is NaN). Which point it is, is U (I: the player; the HF run
   fits the player position).
@@ -267,10 +274,9 @@ heap sort does not keep stable, does not matter there (I for other scenes).
 
 This matches the `verify_hf_batch15` decode: 178 words whose Guid is in a loaded fine file and a loaded level-1
 file all bind to the fine file, and 162 bind to a level-1 file with no loaded fine file holding the Guid. The 5
-words that decode to no slot are not produced by this path: a bake word here is 0x80000000 | index with index <
-1 + R·S·K, or the reset value 0x02000000. Shape user param 0 is a general slot (`shape_user_param_write`), so a
-material that does not use the bake can hold other data there (I: their writer is not traced; the five values
-and their materials would settle it).
+words that seemed to decode to no slot are not c4 words: they are bytes of vertex buffers bound at slot 4 (type V
+rows of the block dump, programs b879cc42379f7c6f and 35c8f8484e4e514b in pass 0x2a). In the c4 uniform blocks
+every word is a slot word or 0x02000000.
 
 **The material check** (`bake_entry_material_check`, C as read, its option table U):
 

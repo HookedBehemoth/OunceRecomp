@@ -27,9 +27,8 @@ instanced placement there (cull_classes); a main-view draw the game's occluder r
 
 --isolate FILE (isolation mode): writes the game's value of every word listed as wrong (with --pass N, that pass's
 only), keyed by the zoo draw's trace number. The zoo's `--isolate FILE` (with --trace) then writes them over its own
-words in those draws, so the pass runs on the game's inputs and its targets show what the pass itself gets wrong. Not
-written: c4 +0x84 / +0x88, the gsys_user2 record indices (they index the game's records, not the zoo's). Textures are
-not substituted. Re-running `inputs` on the isolated output lists no wrong word in the isolated draws but those two.
+words in those draws, so the pass runs on the game's inputs and its targets show what the pass itself gets wrong.
+Textures are not substituted. Re-running `inputs` on the isolated output lists no wrong word in the isolated draws.
 Only the traced (second) frame is isolated, so the zoo's two-frame check reports the frames differ: expected there.
 """
 import argparse, collections, csv, json, os, re, struct, subprocess, sys
@@ -611,7 +610,7 @@ def cmd_inputs(a):
                         if zv is not None and close(gv, zv):
                             noise += 1
                             continue
-                        if zv is not None and not (bank == 4 and o in (0x84, 0x88)):
+                        if zv is not None:
                             isolate[z['seq']].append((st, bank, o, gv))
                             labels[z['seq']] = z['what']
                         w = words[(st, bank, o, z['codes'][1] if st == 1 else z['codes'][0])]

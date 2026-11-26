@@ -999,15 +999,27 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     hr::Bake bake;
     scene.bake_words.clear(), scene.bake_records.clear();
     if (g_bake && !desc.base.empty()) {
-        if (!bake.load(dev, renderer.pool(), assets, desc.base, error)) return std::fprintf(stderr, "zoo: bake: %s\n", error.c_str()), 1;
+        hr::Bake::Stream st;
+        st.base = desc.base, st.texture_lod = desc.bake_texture_lod, st.have_ref = desc.bake_ref_have;
+        st.min[0] = desc.world_aabb_min[0], st.min[1] = desc.world_aabb_min[2], st.max[0] = desc.world_aabb_max[0], st.max[1] = desc.world_aabb_max[2];
+        st.ref[0] = desc.bake_ref[0], st.ref[1] = desc.bake_ref[2];
+        // (STOPGAP(bake-ref-player): a description without a sample has no player position; the camera's eye stands in)
+        if (float eye[3]; !st.have_ref && scene.eye(eye)) st.have_ref = true, st.ref[0] = eye[0], st.ref[1] = eye[2];
+        if (!bake.load(dev, renderer.pool(), assets, st, error)) return std::fprintf(stderr, "zoo: bake: %s\n", error.c_str()), 1;
         for (const std::string& n : bake.notes) std::printf("    bake: %s\n", n.c_str());
+        uint32_t bound = 0, reset = 0;
         for (size_t i = 0; i < desc.placed.size(); i++) {
             uint32_t w84 = 0, w88 = 0;
             if (desc.placed[i].hash && bake.words(desc.placed[i].hash, w84, w88)) {
-                scene.bake_words[(uint32_t)i] = {w84, w88};
+                scene.bake_words[(uint32_t)i] = {w84, w88}, bound++;
                 std::printf("scene %s: %s baked (c4 +0x84 %08x, +0x88 %08x)\n", name.c_str(), desc.placed[i].actor.c_str(), w84, w88);
+            } else if (!desc.placed[i].preactor) {
+                // (a model unit with no bound entry: shape_bake_words_reset 0x83b0dc10's (0, 0x02000000, 0x02000000, 0).
+                // A pre-actor instance's record is not written on a miss (f_83b0ea10; I: zeros for a fresh record))
+                scene.bake_words[(uint32_t)i] = {0x02000000u, 0x02000000u}, reset++;
             }
         }
+        std::printf("scene %s: bake: %u placements bound, %u with the reset words\n", name.c_str(), bound, reset);
         scene.bake_records = bake.records;
     }
     // (the map's light probes: the pointer table in gsys_user5 and 879's ProbeReference)
@@ -1385,8 +1397,9 @@ int main(int argc, char** argv) {
                     desc.by_file_name);
         if (desc.preactor_rule)
             std::printf("zoo: scene %s: pre-actor placements: %u displayed, %u not gathered (point 0 beyond LoadRadius + UnloadRadiusOffset), "
-                        "%u hidden by the precomputed culling (%zu active boxes), %u hidden (beyond DisplayRadius)\n", desc.name.c_str(), desc.preactor_shown,
-                        desc.preactor_not_gathered, desc.preactor_pcc_hidden, desc.pcc_boxes.size(), desc.preactor_hidden);
+                        "%u with a real actor (the presence judge; not gated), %u hidden by the precomputed culling (%zu active boxes), %u hidden (beyond DisplayRadius)\n",
+                        desc.name.c_str(), desc.preactor_shown, desc.preactor_not_gathered, desc.preactor_real_actor, desc.preactor_pcc_hidden,
+                        desc.pcc_boxes.size(), desc.preactor_hidden);
         // (the effect locators and their fog pre-pass emitters (DrawPass 3 / 5 / 22). The actor
         // creates every eset of its file (I: the ELink users of the HF fog actors (tools/dump/elink.py) call each eset of the
         // file under one "Always" container); the eset cull (vfx_eset_in_view, the gsys callback f_82bf1020) with the

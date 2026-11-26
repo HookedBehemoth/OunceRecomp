@@ -214,7 +214,7 @@ bool BlankScene::system_handle(const std::string& sampler, uint32_t& handle) {
 
 void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {
     // (a baked instance: gsys_material_id = the shape's material index, which selects its record (bake.h))
-    if (bake_words.count(d.instance))
+    if (const auto b = bake_words.find(d.instance); b != bake_words.end() && (b->second.first >> 30 == 2 || b->second.second >> 30 == 2))
         for (const BlockMember& m : blk.members)
             if (m.name == "gsys_material_id" && m.offset >= 0 && (size_t)m.offset + 4 <= bytes.size()) std::memcpy(bytes.data() + m.offset, &d.material, 4);
     if (!captured_material || !d.label) return;

@@ -236,8 +236,15 @@ loads, for one key.
   other draws to 0. Mismatches go from 4857 of 4967 to 4211 of 4321, and the HF draws from 8944 to 8215. Matched draws
   go from 1773 to 1768: the gate hides two placements that the game draws (Land_HrlField_Torch_A_01 `0xd5dabcfbe6d9f638`
   and Land_LakeHrl_HouseOutside_A_01 `0x719631a8f17955f3`), both in all six active lists. Neither has an instance line
-  in the walk. Whether the game draws them as real actors, which the gate may not cover, is open
-  (UsePreComputedCullingOnActorOnly).
+  in the walk.
+
+  With the real-actor bypass (pre-actor.md "Real actors are not gated by their own Hash"), 52 HF placements pass the
+  presence judge and skip the gate; matched draws go to 1770 (the torch `0xd5dabcfbe6d9f638` is back) and mismatches
+  are 4219 of 4329. The house is not a gate error: the game's 26 draws at that world carry the bake word of
+  Land_LakeHrl_HouseOutside_A_04 `0xdb26d4d3541ac4e5` (G1_1_2), the placement that shares _A_01's world.
+
+  With the streamed bake files and their slots (`hr/bake.cpp`, light-probes.md), the c4 +0x84 / +0x88 words of the
+  matched draws all equal the game's (before: 1284 wrong draw-words in 106 runs), so `--isolate` writes them too.
 
 Limits:
 
