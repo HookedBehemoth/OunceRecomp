@@ -18,9 +18,12 @@ struct SunShadow {
     float splits[4] = {};                     // (c3 m8 / m25 +0x110: view distance where cascade i ends, s1..s3; the 4th FLT_MAX)
     float range[kCascades][2] = {};           // (each cascade's [near, far] view distances, margins included)
     // (the environment's shadow words (scene_env_procedural_update f_80494700): c6 0x410 the cascade blend margins, 0x420 the far fade {1/len,
-    // start/len}, 0x428 the normal offset's distance scale, 0x700 {OffsetLightV, OffsetLight, PowNL}; STOPGAP(shadow-env-words):
+    // start/len}, 0x428 the normal offset's distance scale, 0x700 {OffsetLightV, OffsetLight, PowNL, DepthNrmWeight}; STOPGAP(shadow-env-words):
     // the values both captures hold)
-    float margin[4] = {}, fade[2] = {}, offset_scale = 0, offset_light[3] = {};
+    float margin[4] = {}, fade[2] = {}, offset_scale = 0, offset_light[4] = {};
+    // (c6 0x430..0x43c: LocalShadowOffsetLightV, LocalShadowOffsetLight, LocalShadowOffsetPowNL, LocalShadowOffsetDepthNrmWeight;
+    // 0x70c (offset_light[3]): ShadowOffsetDepthNrmWeight)
+    float local_offset[4] = {};
     // (c6 0x4cc: the shadow weight of the caustics term; the Model programs read it only there (C: the rock FS
     // d6c27ce7433e3f36). STOPGAP(shadow-strength): captured 1.0. The game writes min([env+0xdc4],
     // [env+0xdc8]): [env+0xdc4] is palette value 0x39 CausticsShadowAffectedRatio (I), stored at 0x803dd0f8; [env+0xdc8]'s

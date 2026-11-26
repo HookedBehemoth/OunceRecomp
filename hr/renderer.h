@@ -316,6 +316,7 @@ private:
     int fog_src_id_ = -1;
     bool fog_ready_ = false, fog_frame_ = false;
     bool fog_chain_ = false;
+    bool fog_pre_frame_ = false;   // (the fog pre-pass pair cleared and drawn this frame, before the colour pass)
     // (noise generator 2 (noise_gen_holder_render, on the first pass_vegetation_compute): agl_technique_proc's noise_gradient variation 4 drawn once, slice by slice,
     // into a 64-layer R8 2D array, then copied into kVolNoise (the game renders into the 3D texture's layers directly))
     Program fog_noise_prog_;

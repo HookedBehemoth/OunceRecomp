@@ -121,7 +121,7 @@ below. Where the producer is not traced, the class is I.
 |---|---|---|
 | `cascade-cull-instanced`, `cascade-cull-skip` | Ours | Culling |
 | `preactor-single-instanced` | Files | An ActorInfo row bit |
-| `shadow-mode`, `shadow-sampler`, `static-bias`, `static-off-words` | Ours | Pass set-up |
+| `shadow-mode`, `shadow-sampler`, `static-bias`, `static-off-words (resolved: every scene writes these words)` | Ours | Pass set-up |
 | `shadow-env-words` | Files | `ModelSceneEnvParam` and the quality constants |
 | `shadow-strength` | Files | A palette value; the caustics weight's writer is U |
 | `shadow-focus` | Ours | The depth analysis readback and its smoothing |

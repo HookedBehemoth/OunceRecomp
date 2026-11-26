@@ -45,6 +45,7 @@ look_at = [-0.04498513415455818, 150.60882568359375, 32.16402816772461]   # env 
 sun_travel = [0.044533926993608475, -0.672731876373291, -0.7385450005531311]   # env m5 (0x170): the main light's direction of travel
 exposure_value = 14.0   # -log2(env 0x380): the palette's ExposureValue (scene_env_value_get 0x803da5b0, value 0)
 exposure_value_adapted = 13.988189697265625   # env 0x38c: EV' after the scene's adaptation
+scene_e20_bits = [1.0, 1.0]   # env 0x40c / 0x408: [scene+0xe20] bits 40 / 41 (STOPGAP(scene-e20-bits): setters untraced)
 clock = 43200   # the overlay's set time 12:00 in seconds: [env+0xd48]+0x28, the world clock (not guestlogged)
 
 [projection]   # the projection shadow A (gsys_projection0, c3 m5 / m6): run-time state

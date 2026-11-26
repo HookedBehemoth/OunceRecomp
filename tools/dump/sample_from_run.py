@@ -408,6 +408,8 @@ def main():
             L.append('exposure_value = %s   # -log2(env 0x380): the palette\'s ExposureValue (scene_env_value_get 0x803da5b0, value 0)'
                      % fmt(-math.log2(ev[0])))
             L.append("exposure_value_adapted = %s   # env 0x38c: EV' after the scene's adaptation" % fmt(ev[3]))
+        L.append('scene_e20_bits = %s   # env 0x40c / 0x408: [scene+0xe20] bits 40 / 41 (STOPGAP(scene-e20-bits): setters untraced)'
+                 % fmt(fl(env, 0x40c, 1) + fl(env, 0x408, 1)))
         # (the world clock in seconds, [env+0xd48]+0x28 (palette-chain.md "Recipe: the time-of-day sun"): a guestlog of it
         # when the run has one (an item ending in +d48]+28), else the overlay's set time: the clock does not move between
         # the set and the present in the HF capture (its sun reproduces at t = 43200 only))

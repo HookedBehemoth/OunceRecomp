@@ -134,6 +134,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             else if (k == "exposure_value" && !num.empty()) S.exposure_value = num[0];
             else if (k == "exposure_value_adapted" && !num.empty()) S.exposure_value_adapted = num[0];
             else if (k == "clock" && !num.empty()) S.clock = (int64_t)num[0];
+            else if (k == "scene_e20_bits") S.have_e20_bits = copy(num, S.e20_bits, 2);
             continue;
         }
         if (table == "player_wind") {

@@ -254,6 +254,16 @@ public:
     // IsEnableStaticDepthShadow): ModelSceneEnvParam BakeShadowStartDist, StaticDepthShadowEndDist twice (10, 20);
     // clear: (0, 1e-7) twice, every fragment past both fades. (block_layouts.json: sun_shadow_fade_* / bake_shadow_fade_*)
     float shadow_fade[4] = {0, 1e-7f, 0, 1e-7f};
+    /// env 0x3c8 / 0x3cc (scene_env_procedural_update 0x80498364..0x804983a4, whenever the SSAO object exists): max(X -
+    /// SsaoDistDampWidth, 0), max(X, 0.01), X = [[scene+0xcf8]+0x528] (STOPGAP(static-fade-words)). Unset (no scene): 1e30, 0
+    float ssao_fade[2] = {1e30f, 0};
+    /// env 0x3d0 / 0x3d4 (0x804985c8 / 0x804985d4): GameBancParam SceneShadowSetting CloudShadowFadeInStart, 1 /
+    /// CloudShadowFadeInRange (the class defaults 0 / 0 when no file of the chain sets them). Unset (no scene): 1e30, 0
+    float cloud_fade[2] = {1e30f, 0};
+    /// env 0x408 / 0x40c (0x804983a8..0x804983cc): [scene+0xe20] bits 41 / 40 as 1 or 0 (STOPGAP(scene-e20-bits): their
+    /// setters are untraced; a sample's captured words, else 0). 0x408 gates the water surface FS's own cascade lookup, 0x40c
+    /// the clustered light loop
+    float e20_bit41 = 0, e20_bit40 = 0;
     float shadow_focus = 0;
     /// The static depth shadow (StaticShadow): set by the zoo's --scene when GameBancParam enables it and gives its box
     /// (--no-static-shadow leaves it off); only with `shadows`. c3 0x3170 and env 0x3c8 / 0x3cc, 0x3f0..0x404 then hold its words

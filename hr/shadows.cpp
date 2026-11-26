@@ -340,8 +340,10 @@ void sun_shadow_setup(const ShadowCamera& cam, const float travel[3], SunShadow&
         }
     }
     // (STOPGAP(shadow-env-words): the environment's words, the same in both captures)
-    const float mg[4] = {1, 1, 1, 1}, fade[2] = {0.0125f, 1}, light[3] = {0.01f, 0.005f, 3};
-    std::copy(mg, mg + 4, s.margin), std::copy(fade, fade + 2, s.fade), std::copy(light, light + 3, s.offset_light);
+    // (offset_light and local_offset: ModelSceneEnvParam Default.bgyml's values; the zoo's --scene reads the file over them)
+    const float mg[4] = {1, 1, 1, 1}, fade[2] = {0.0125f, 1}, light[4] = {0.01f, 0.005f, 3, 1}, local[4] = {0.001f, 0.0005f, 2, 0};
+    std::copy(mg, mg + 4, s.margin), std::copy(fade, fade + 2, s.fade), std::copy(light, light + 4, s.offset_light);
+    std::copy(local, local + 4, s.local_offset);
     s.offset_scale = 0.4f;
     s.strength = 1;
 }

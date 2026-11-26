@@ -566,11 +566,9 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     putf(out, env::procedural__exp2_neg_ev, {ea});
     putf(out, env::procedural__exposure_ratio, {e / ea});
     putf(out, env::procedural__ev, {ev_adapted});
-    // (0x3c8..0x3d4: without the static depth shadow (STOPGAP(static-off-words)) start far, scale 0; the mask's A is then white, and the
-    // A fade's words do not matter)
-    putf(out, env::procedural__static_shadow_fade_start, {1e30f, 0, 1e30f, 0});
-    if (shadows && static_on) {   // (the static depth shadow's words (scene_env_procedural_update f_80494700): the A fade 0x3c8 / 0x3cc; 0x3f0..0x404 the mask's)
-        putf(out, env::procedural__static_shadow_fade_start, {statics.a_fade[0], statics.a_fade[1]});
+    // (0x3c8 / 0x3cc the SSAO fade (ssao_fade), 0x3d0 / 0x3d4 the cloud shadow's fade-in (cloud_fade))
+    putf(out, env::procedural__static_shadow_fade_start, {ssao_fade[0], ssao_fade[1], cloud_fade[0], cloud_fade[1]});
+    if (shadows && static_on) {   // (the static depth shadow's words (scene_env_procedural_update f_80494700): 0x3f0..0x404 the mask's)
         putf(out, env::procedural__static_shadow_fine_radius, {statics.radius[0], statics.radius[1], statics.ramp[0], statics.ramp[1]});
         putf(out, env::procedural__static_shadow_coarse_start, {statics.blend[0], statics.blend[1]});
     }
@@ -600,9 +598,14 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
         put(out, kFade, shadow.fade, sizeof shadow.fade);
         put(out, kOffsetScale, &shadow.offset_scale, 4);
         put(out, kOffsetLight, shadow.offset_light, sizeof shadow.offset_light);
+        constexpr uint32_t kLocalOffset = 0x430;
+        put(out, kLocalOffset, shadow.local_offset, sizeof shadow.local_offset);
         constexpr uint32_t kStrength = 0x4cc;
         put(out, kStrength, &shadow.strength, 4);
     }
+    // (0x408 / 0x40c: [scene+0xe20] bits 41 / 40 (e20_bit41 / e20_bit40))
+    constexpr uint32_t kE20Bits = 0x408;
+    putf(out, kE20Bits, {e20_bit41, e20_bit40});
     putu(out, env::procedural__max_lights_per_tile, {0});
     if (volume_fog_on && fog.enabled) {
         // (the fog words (both captures): cSkySunDir +0x5e0 the sun's travel; cVolumeFogParams +0x5f0 (start,

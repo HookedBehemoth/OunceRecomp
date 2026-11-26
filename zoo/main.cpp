@@ -1957,26 +1957,48 @@ int main(int argc, char** argv) {
         // (the static depth shadow's gate ([env+0xfa8+0x22d] == 1 and [env+0xe35] & 0x60 == 0; writers not found, so the
         // zoo uses GameBancParam's flag: STOPGAP(static-shadow-gate)): the Model FS's sun-mask fade-out and bake fade-in distances from
         // ModelSceneEnvParam Default (Bootup pack))
-        float static_end = 20, ssao_damp = 2.5f;
+        float static_end = 20;
+        // (ModelSceneEnvParam: Default.bgyml, the only file of the type (shadows.md STOPGAP(shadow-env-words)))
+        std::vector<uint8_t> msep_bytes;
+        hr::BymlNode root;
+        const char* const member = "System/GameGraphics/ModelSceneEnvParam/Default.game__gfx__ModelSceneEnvParam.bgyml";
+        if (!assets.sarc_member("Pack/Bootup.Nin_Ounce_NVN2.pack.zs", member, msep_bytes, error) || !hr::byml_read(msep_bytes, root))
+            return std::fprintf(stderr, "zoo: %s: %s\n", member, error.empty() ? "not a BYML file" : error.c_str()), 1;
+        auto msep = [&](const char* name, float& v) -> bool {
+            const hr::BymlNode* n = root.get(name);
+            if (n) v = (float)n->num;
+            return n != nullptr;
+        };
+        {
+            // (env 0x3c8 / 0x3cc, scene_env_procedural_update 0x80498364..0x804983a4: max(X - SsaoDistDampWidth, 0),
+            // max(X, 0.01); X = [[scene+0xcf8]+0x528]: STOPGAP(static-fade-words), the captures' 25)
+            float damp = 0;
+            if (!msep("SsaoDistDampWidth", damp)) return std::fprintf(stderr, "zoo: %s: no SsaoDistDampWidth\n", member), 1;
+            const float x = 25;
+            scene.ssao_fade[0] = std::max(x - damp, 0.0f), scene.ssao_fade[1] = std::max(x, 0.01f);
+            // (env 0x3d0 / 0x3d4: GameBancParam CloudShadowFadeInStart, 1 / CloudShadowFadeInRange (0x804985c8 / 0x804985d4))
+            scene.cloud_fade[0] = desc.cloud_fade_start, scene.cloud_fade[1] = 1.0f / desc.cloud_fade_range;
+            // (env 0x408 / 0x40c: [scene+0xe20] bits 41 / 40, STOPGAP(scene-e20-bits): a sample's captured words)
+            if (desc.sample && desc.s.have_e20_bits) scene.e20_bit41 = desc.s.e20_bits[1], scene.e20_bit40 = desc.s.e20_bits[0];
+        }
         if (desc.static_depth_shadow) {
-            std::vector<uint8_t> b;
-            hr::BymlNode root;
-            const char* const pack = "Pack/Bootup.Nin_Ounce_NVN2.pack.zs";
-            const char* const member = "System/GameGraphics/ModelSceneEnvParam/Default.game__gfx__ModelSceneEnvParam.bgyml";
-            if (!assets.sarc_member(pack, member, b, error) || !hr::byml_read(b, root))
-                return std::fprintf(stderr, "zoo: %s: %s\n", member, error.empty() ? "not a BYML file" : error.c_str()), 1;
             const hr::BymlNode* start = root.get("BakeShadowStartDist");
             const hr::BymlNode* end = root.get("StaticDepthShadowEndDist");
             if (!start || !end) return std::fprintf(stderr, "zoo: %s: no BakeShadowStartDist / StaticDepthShadowEndDist\n", member), 1;
             const float s0 = std::max((float)start->num, 0.0f), e0 = std::max((float)end->num, 1e-7f);
             scene.shadow_fade[0] = scene.shadow_fade[2] = s0, scene.shadow_fade[1] = scene.shadow_fade[3] = e0;
             static_end = (float)end->num;
-            if (const hr::BymlNode* d = root.get("SsaoDistDampWidth")) ssao_damp = (float)d->num;   // (env 0x3c8's)
             std::printf("zoo: scene %s: static depth shadow on (GameBancParam): env 0x3e0..0x3ec = %g %g %g %g (the sun mask fades out, the bake in)\n",
                         desc.name.c_str(), s0, e0, s0, e0);
         }
         if (g_shadows) {   // (the sun's shadow, computed as the game does (shadows.h); checked against the capture's matrices)
             scene.prepare_shadow((float)target.width / (float)target.height);
+            // (env 0x700..0x70c and 0x430..0x43c: the file's ShadowOffset* and LocalShadowOffset* words)
+            const char* const off[4] = {"ShadowOffsetLightV", "ShadowOffsetLight", "ShadowOffsetPowNL", "ShadowOffsetDepthNrmWeight"};
+            const char* const loc[4] = {"LocalShadowOffsetLightV", "LocalShadowOffsetLight", "LocalShadowOffsetPowNL", "LocalShadowOffsetDepthNrmWeight"};
+            for (int i = 0; i < 4; i++)
+                if (!msep(off[i], scene.shadow.offset_light[i]) || !msep(loc[i], scene.shadow.local_offset[i]))
+                    return std::fprintf(stderr, "zoo: %s: no %s / %s\n", member, off[i], loc[i]), 1;
             if (!desc.sample) {
                 float ve = 0, se = 0, pe[hr::SunShadow::kCascades] = {};
                 hr::shadow_check_capture(scene.shadow, ve, se, pe);
@@ -1998,10 +2020,10 @@ int main(int argc, char** argv) {
             if (!why) {
                 scene.static_on = true;
                 hr::StaticShadow& st = scene.statics;
-                // (env 0x400 = StaticDepthShadowEndDist (C); 0x404 = 0x400 + [sobj+0xc24] and 0x3cc = X = [[scene+0xcf8]+0x528]:
-                // STOPGAP(static-fade-words): the capture's 5 and 25 (their writers are untraced); 0x3c8 = X - SsaoDistDampWidth (C))
+                // (env 0x400 = StaticDepthShadowEndDist (C); 0x404 = 0x400 + [sobj+0xc24]: STOPGAP(static-fade-words), the
+                // capture's 5 (its writer is untraced))
                 st.blend[0] = static_end, st.blend[1] = static_end + 5;
-                st.a_fade[1] = 25, st.a_fade[0] = std::max(st.a_fade[1] - ssao_damp, 0.0f);
+                st.a_fade[0] = scene.ssao_fade[0], st.a_fade[1] = scene.ssao_fade[1];
                 std::printf("zoo: scene %s: static depth shadow: box (%g %g %g)..(%g %g %g), fine %u^2, coarse %u^2; env 0x3c8 %g %g, 0x3f0 %g %g %g %g, 0x400 %g %g\n",
                             desc.name.c_str(), desc.static_aabb[0][0], desc.static_aabb[0][1], desc.static_aabb[0][2], desc.static_aabb[1][0],
                             desc.static_aabb[1][1], desc.static_aabb[1][2], hr::StaticShadow::kFine, hr::StaticShadow::kCoarse, st.a_fade[0], st.a_fade[1],

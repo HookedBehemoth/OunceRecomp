@@ -94,6 +94,9 @@ struct MapDesc {
     // (the static depth shadow's box (C): SceneShadowSetting.ManualStaticDepthShadowAABBMin / Max, each the
     // first of the $parent chain that sets it; IsEnableAutoCalcSDShadowAABB: the game fits the box itself (how is not read))
     bool static_aabb_auto = false;
+    // (SceneShadowSetting.CloudShadowFadeInStart / CloudShadowFadeInRange, each the first of the $parent chain that sets it;
+    // the class defaults 0 / 0 (I): env 0x3d0 / 0x3d4 = start, 1 / range)
+    float cloud_fade_start = 0, cloud_fade_range = 0;
     int static_aabb_have = 0;   // (bit 0 Min, bit 1 Max)
     float static_aabb[2][3] = {};
     // (the terrain: GameBancParam TerrainSceneName ($parent followed), and every banc actor whose name is a TerrainArc
