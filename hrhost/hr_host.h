@@ -25,6 +25,51 @@ int hr_host_init(const hr_host_args *args);
 /* hr's state (not started, initialising, up, failed) and its validation counts, as one log line */
 void hr_host_status(int64_t present);
 
+/* ---- the model mirror (docs/graphics/injection.md "B1 stage 1: the model mirror", hr/mirror.h): what game logic
+   did to its models, as plain values. The ids are the game objects' guest addresses, opaque to hr. These need no
+   hr_host_init: the executable may call them from the first model on, from any thread. */
+void hr_host_mirror_log(void (*log)(const char *line));   /* (the log, before hr_host_init gives it) */
+void hr_host_model_created(uint64_t model);
+void hr_host_model_destroyed(uint64_t model);
+void hr_host_model_grouped(uint64_t group, uint64_t model, int owned, const char *name, uint64_t impl);
+void hr_host_group_shown(uint64_t group, uint64_t scene);   /* (scene 0: hidden) */
+void hr_host_group_destroyed(uint64_t group);
+/* the groups now shown, for the snapshot: up to cap of them into out; returns how many there are */
+uint32_t hr_host_shown_groups(uint64_t *out, uint32_t cap);
+
+/* One placement: a world 3x4, rows (translation at [3], [7], [11]), scale included */
+typedef struct {
+    float world[12];
+} hr_host_placement;
+/* One model of a shown group, as the snapshot read it */
+typedef struct {
+    uint64_t model;
+    const char *name;            /* (NULL or "": not named) */
+    uint64_t impl;               /* (its class: the vtable's guest address) */
+    uint32_t node;
+    uint16_t parent, parent_bone;   /* (0xffff: a root) */
+    uint8_t node_flags;
+    uint8_t placed_by_group;     /* (world is the group's matrix x its scale) */
+    uint8_t instanced;           /* (instances, not world) */
+    int32_t scene_id;
+    uint32_t shape_bits[4];      /* (the shape visibility bits [mu+0xe8], shapes 0..127) */
+    uint32_t bone_bits;          /* (the bone visibility bits [mu+0xe0], bones 0..31) */
+    hr_host_placement world;
+    uint32_t ninstances, instance_slots;
+    const hr_host_placement *instances;
+} hr_host_model;
+typedef struct {
+    uint64_t group, scene;
+    float world[12], scale[3];
+    int custom_placement;
+    uint32_t nmodels;
+    const hr_host_model *models;
+} hr_host_group;
+/* The frame's snapshot: begin, one call per shown group, end. dump: the mirror's models logged after the end */
+void hr_host_frame_begin(int64_t frame);
+void hr_host_group_state(const hr_host_group *g);
+void hr_host_frame_end(int dump);
+
 #ifdef __cplusplus
 }
 #endif

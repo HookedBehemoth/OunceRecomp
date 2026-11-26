@@ -1,8 +1,9 @@
 // hr in the game's process (docs/graphics/hr-in-process.md): the renderer library (hr/) set up beside the game's own
 // renderer: its own Vulkan device, the game's RomFS through hr's assets, the prepared texture store and hr's
-// translation cache. It reads no game data and records nothing; what feeds it is decided later.
+// translation cache. The model mirror's entries (hr_host.h) forward what game logic did to its models to hr::Mirror.
 #include "hr_host.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
@@ -11,6 +12,7 @@
 #include "hr/assets.h"
 #include "hr/bfsha.h"
 #include "hr/gpu.h"
+#include "hr/mirror.h"
 #include "hr/translate.h"
 
 #define HR_HOST_EXPORT extern "C" __attribute__((visibility("default")))
@@ -62,6 +64,54 @@ HR_HOST_EXPORT int hr_host_init(const hr_host_args* args) {
          g_assets->cache_dir.c_str());
     g_state = 2;
     return 0;
+}
+
+// ---- the model mirror (hr/mirror.h): hrhost only forwards; the mirror is hr's
+namespace {
+hr::Mirror g_mirror;
+void (*g_mirror_log)(const char*) = nullptr;
+void mirror_line(const char* s) {
+    if (g_mirror_log) g_mirror_log(s);
+}
+}  // namespace
+
+HR_HOST_EXPORT void hr_host_mirror_log(void (*log)(const char*)) { g_mirror_log = log; }
+HR_HOST_EXPORT void hr_host_model_created(uint64_t model) { g_mirror.model_created(model); }
+HR_HOST_EXPORT void hr_host_model_destroyed(uint64_t model) { g_mirror.model_destroyed(model); }
+HR_HOST_EXPORT void hr_host_model_grouped(uint64_t group, uint64_t model, int owned, const char* name, uint64_t impl) {
+    g_mirror.model_grouped(group, model, owned != 0, name, impl);
+}
+HR_HOST_EXPORT void hr_host_group_shown(uint64_t group, uint64_t scene) { g_mirror.group_shown(group, scene); }
+HR_HOST_EXPORT void hr_host_group_destroyed(uint64_t group) { g_mirror.group_destroyed(group); }
+HR_HOST_EXPORT uint32_t hr_host_shown_groups(uint64_t* out, uint32_t cap) {
+    const std::vector<uint64_t> v = g_mirror.shown_groups();
+    for (size_t i = 0; i < v.size() && i < cap; i++) out[i] = v[i];
+    return (uint32_t)v.size();
+}
+HR_HOST_EXPORT void hr_host_frame_begin(int64_t frame) { g_mirror.frame_begin(frame); }
+HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
+    hr::MirrorGroupState g;
+    g.id = in->group, g.scene = in->scene, g.custom_placement = in->custom_placement != 0;
+    std::copy(in->world, in->world + 12, g.world);
+    std::copy(in->scale, in->scale + 3, g.scale);
+    g.models.resize(in->nmodels);
+    for (uint32_t i = 0; i < in->nmodels; i++) {
+        const hr_host_model& s = in->models[i];
+        hr::MirrorModel& m = g.models[i];
+        m.id = s.model, m.group = in->group, m.name = s.name ? s.name : "", m.impl = s.impl, m.node = s.node;
+        m.parent = s.parent, m.parent_bone = s.parent_bone, m.node_flags = s.node_flags, m.scene_id = s.scene_id;
+        std::copy(s.shape_bits, s.shape_bits + 4, m.shape_bits);
+        m.bone_bits = s.bone_bits;
+        m.placed_by_group = s.placed_by_group != 0, m.instanced = s.instanced != 0, m.instance_slots = s.instance_slots;
+        std::copy(s.world.world, s.world.world + 12, m.world.world);
+        m.instances.resize(s.ninstances);
+        for (uint32_t k = 0; k < s.ninstances; k++) std::copy(s.instances[k].world, s.instances[k].world + 12, m.instances[k].world);
+    }
+    g_mirror.group_state(std::move(g));
+}
+HR_HOST_EXPORT void hr_host_frame_end(int dump) {
+    g_mirror.frame_end();
+    if (dump) g_mirror.dump(mirror_line);
 }
 
 HR_HOST_EXPORT void hr_host_status(int64_t present) {
