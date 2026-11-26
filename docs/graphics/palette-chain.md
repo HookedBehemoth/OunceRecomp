@@ -94,17 +94,146 @@ The zoo picks the palette from the WorldParam's `BasePalette_Bluesky` time table
 Cloudy table and the weather state are not read, so every scene gets a blue sky. U: the code that picks the table by
 weather and blends palettes (wm +0x10 / +0x18 / +0x20 and the weight +0x28c read by `scene_env_value_get` 0x803da5b0).
 
+## Recipe: the time-of-day sun (IsSolarMotion)
+
+With IsSolarMotion set, `scene_env_wm_input_build` 0x803eb170 does not build the fixed light. The main light then
+follows the clock. This recipe reproduces env 0x170 in verify_hyrulefield_child bit for bit:
+(0.044533927, −0.672731876, −0.738545001), that is 0x3d366935, 0xbf2c3828, 0xbf3d1149. The check is a float32
+emulation of the listed instructions with glibc's sinf, cosf, tanf and atanf.
+
+Notation: fl(·) rounds to float32, fma(a, b, c) = fl(a·b + c) with one rounding, k = g_83e6038c = 0x3c8efa36
+(π/180), and all arithmetic is float32 in the order given. C unless marked.
+
+### 1. Inputs: `scene_env_wm_input_build` (solar branch, 0x803eb6f8..0x803eb980)
+
+Each field is read through the WorldParam `$parent` chain. The memcpy at `scene_env_wm_update` 0x803ce174 then copies
+input +0x1c..+0x70 to wm+0x86c.
+
+| wm | Value | HF child |
+|---|---|---|
+| +0x894 | fl(SunRiseAzimuth · k) | 90° |
+| +0x898 | fl(SunElevation · k) | 42.33° |
+| +0x89c | fl(MoonElevation · k) | 42.33° |
+| +0x8a0 | fl(MainLightMinElevation · k) | 20° |
+| +0x8a4 | fl(SkyScatterLightMinElevation · k), the sky's travel clamp only | 3° |
+| +0x8a8 | SunMotionModify | 0.75 |
+| +0x8ac | MoonMotionModify | 0.5 |
+
+The clock t, an integer in seconds, is input +0x14. It is the clock object `[env+0xd48]` word +0x28, or +0x58 when
+its +9 bit 1 is set. While the clock's +0x74 is below 1, the value is a blend from +0x6c
+(0x803eb388..0x803ebaac).
+
+### 2. The day window: `f_803d32a0` (called from `scene_env_wm_update` +0x12c)
+
+- rise = SunriseHoure·3600 + SunriseMin·60 and set = SunsetHoure·3600 + SunsetMin·60. Then rise −= (rise == set).
+- wm+0xcd0 = rise mod 86400, and wm+0xcd4 = D = (set − rise) mod 86400. The mod is always in [0, 86400).
+- The moon window uses the `WmGlobalParam` fields MoonRiseOffsetMin (+0x89c) and MoonSetOffsetMin (+0x8a0), both 0
+  in Default:
+  - wm+0xcd8 = (set + 60·MoonRiseOffsetMin) mod 86400;
+  - wm+0xcdc = ((rise + 60·MoonSetOffsetMin) − (set + 60·MoonRiseOffsetMin)) mod 86400.
+- HF child: rise 4:00 (SunriseHoure 4, SunriseMin default 0), set 19:40, so cd0 = 14400 and D = 56400.
+
+### 3. The orbit: `f_803d32a0` 0x803d35e8..0x803d39f4
+
+Two rotation steps, each with s = sinf(h) and c = cosf(h), applied to v = (vx, vy, vz):
+
+- RX(h): (vx, fma(−B, vz, fl(A·vy)), fma(vz, A, fl(vy·B))), with A = fl(1 + −fl(s·fl(s+s))) and B = fl(s·fl(c+c)).
+- RY(h): (fma(vz, B, fl(−C·vx)), vy, fma(vz, −C, fl(−B·vx))), with B = fl(s·fl(c+c)) and C = fma(fl(s+s), s, −1).
+
+The game's sequences include terms multiplied by ±0. Leaving them out as above is bit-exact, including the sign of
+zero, for random inputs. Let q = g_83e604c0 = π/4, Az = wm+0x894 and v0 = (0, 0, −1):
+
+- **Axis** wm+0x38 = RY(fma(Az, −0.5, −q)) · RX(fma(wm+0x898, 0.5, q)) · v0. For HF it is
+  (2.19e-7, 0.73928, −0.67340).
+- **Moon axis** wm+0x44 is the same, with wm+0x89c.
+- **Base** wm+0x50 = RY(fl(Az·−0.5)) · RX(0) · v0. For HF it is (1, 0, 1.34e-7).
+
+### 4. The day fraction: `f_803cd500(wm+0xcd0 pair, t)`
+
+d = (t − cd0) mod 86400.
+
+- **Day** (d < D): f = clamp(fl((float)d / (float)D), 0, 1).
+- **Night:**
+  - N = 86400 − D, as (cd0 − (cd0 + D)) mod 86400;
+  - g = clamp(fl((float)((t − cd0 − D) mod 86400) / (float)N), 0, 1);
+  - r = fl((float)N / (float)D);
+  - f = fma(r, g, 1) when g < 0.5, else fl(r·fl(g − 1)).
+
+### 5. The direction: `scene_env_sun_dir_time` 0x803cd750
+
+The function computes two outputs. Output a1 (wm+0xafc) uses x = fl(f·π). Output a2 (wm+0xb08) uses
+x = fl(clamp(f, 0, 1)·π), with the clamp done before the multiply. π is g_83e610e4 = 0x40490fdb.
+
+1. **Warp,** with m = wm+0x8a8:
+   - if x < π/2 (0x3fc90fdb): θ = atanf(fl(tanf(x)·m));
+   - if x > π/2 and |fl(x − π/2)| > 2⁻²³: θ = fl(π − atanf(fl(tanf(fl(π − x))·m)));
+   - otherwise θ = x.
+2. **Rotate** the base by θ about the axis. With h = fl(θ·−0.5), sn = sinf(h) and cs = cosf(h):
+   - x = ax·sn, y = ay·sn, z = az·sn;
+   - X2 = x+x, Y2 = y+y, W2 = cs+cs.
+
+   Each product below is rounded:
+
+   | Term | Value |
+   |---|---|
+   | xy | X2·y |
+   | xz | z·X2 |
+   | yz | Y2·z |
+   | zw | z·W2 |
+   | xw | x·W2 |
+   | yw | y·W2 |
+   | nx | −(x·X2) |
+   | nz | (z·z)·−2 |
+   | oy | fma(−Y2, y, 1) |
+
+   | Matrix entry | Value |
+   |---|---|
+   | m00 | oy + nz |
+   | m01 | xy − zw |
+   | m02 | xz + yw |
+   | m10 | zw + xy |
+   | m11 | (nx + 1) + nz |
+   | m12 | yz − xw |
+   | m20 | xz − yw |
+   | m21 | yz + xw |
+   | m22 | oy + nx |
+
+   With v the base:
+   - out.x = fma(vz, m02, fma(m00, vx, fl(vy·m01)));
+   - out.y = fma(vz, m12, fma(m11, vy, fl(m10·vx)));
+   - out.z = fma(vz, m22, fma(vy, m21, fl(m20·vx))).
+
+The function returns ((t mod 86400) − cd8) mod 86400 ≥ cdc, which is true outside the moon window.
+
+### 6. The main light: `f_803ccfd0(wm, wm+0xb38, t)`, called at `scene_env_wm_update` 0x803cf770
+
+1. **Source:** the sun's a2 output when ((t − cd8) mod 86400) ≥ cdc. Otherwise the moon (`f_803cd150`, not decoded).
+2. **Clamp:** y = sinf(wm+0x8a0) when y < sinf(wm+0x8a0).
+3. **Normalise:** l = sqrtf(fma(z, z, fma(y, y, fl(x·x)))). It returns 0 when l ≤ g_83e604ac. When l is infinite,
+   it first scales by g_83e60ccc. Then inv = fl(1 / l).
+4. **Result:** wm+0xb38 = (−fl(inv·x), −fl(inv·y), −fl(inv·z)). Env 0x170 is this vector: the bits match, so the
+   copy chain through the light object `wm+0x6dc` (from 0x803cec60) does not change it (I).
+
+The HF sample has t = 43200 (12:00:00), so f = fl(28800 / 56400) = 0x3f02b931. Only that second reproduces 0x170:
+t ± 1 already differ in the fifth digit. The sample must carry the clock, `[env+0xd48]`+0x28, or else this fixed
+value.
+
+Not covered:
+- the moon direction `f_803cd150`;
+- the B332 override in `scene_env_wm_update` (0x803d02c8), taken when `f_803cde10(wm+0x448)` holds or wm+0xcf9 & 0x38:
+  - it rebuilds b2c / b38 from atan2 angles, from DemoPalette values 1 / 3 or wm+0xd24 / +0xd28;
+  - verify_hyrulefield_child does not take it, because the bits match without it;
+- the smoothed wm+0x6c4 copy of a1.
+
 ## Open questions
 
-- **The time-of-day sun.** `scene_env_wm_input_build` 0x803eb170 sets input +0x60 = 1 (the fixed light) unless the
-  WorldParam component's byte +0x16f bit 0 is set (I: IsSolarMotion). Otherwise `scene_env_wm_update` (0x803cf718)
-  takes the sun (`scene_env_sun_dir_time` 0x803cd750, into wm +0xafc / +0xb08) or the moon (`f_803cd150`, +0xb14 /
-  +0xb20) by the time against wm+0xcdc. The sun is the base vector wm+0x50 rotated about the axis wm+0x38 by an angle
-  from `f_803cd500(time)`·π, warped by atan(tan(·)·wm+0x8a8). Not decoded. HyruleField (MainField) probably uses it.
 - **DemoPalette direct sun**: with input +0x60 == 1, palette index 0x55 (IsDirectSun*) switches the direction to
   palette values 0x57 (azimuth) and 0x56 (elevation) (0x803ce880).
-- **WorldParam field names** (MainLightAzimuth, Elevation, MinElevation at component +0xdc, +0xe0, +0x104) are I, from
-  the bgyml key order and the values.
+- **WorldParam field names.** MainLightAzimuth (+0xdc) and MainLightElevation (+0xe0) are I, from the bgyml key order
+  and the values. The registration `f_803eed30` names these offsets (C): +0xe4 MainLightMinElevation, +0xf0
+  MoonElevation, +0xf4 MoonMotionModify, +0x104 SkyScatterLightMinElevation, +0x114 SunElevation, +0x11c
+  SunMotionModify, +0x120 SunRiseAzimuth, +0x124 / +0x128 SunriseHoure / SunriseMin, +0x12c / +0x130 SunsetHoure /
+  SunsetMin, +0x16f IsSolarMotion. So +0x104 is not MainLightMinElevation.
 - **The sun intensity site.** Sun intensity = BgDifIntensity × 2^−EV' matches both captures, but the multiplying site
   is not found. `math_color_temperature_to_rgb` 0x831fa050 (Planckian colour) is called at 0x803de514 with a constant
   temperature for another light; the sun's call site is not read.
