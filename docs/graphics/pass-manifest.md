@@ -206,8 +206,15 @@ while the page was open (runtime/texwatch.c has the details).
 games/oot/patches/diag_trace.c hooks can be traced; any other pc stops the run. Adding one takes a PATCH_AT line and a
 game rebuild.
 
-`debug.modelwalk=1` logs, at the dump's present, each model on the render job lists, with each shape's runtime cull
-sphere (diag_trace.c gives the layout).
+`debug.modelwalk=1` logs the following at the dump's present (diag_trace.c gives the layouts):
+- each model on the render job lists and in the population groups, with each shape's runtime cull sphere;
+- the projection-shadow items.
+
+`debug.cullplanes=1` logs the cascades' cull planes from `cull_cpu_shapes`, at the dump's present and at the present
+before it.
+
+An expression may start with `$name`, a root a patch sets with `texwatch_root_set`. For example, `$player` is the
+player object, which diag_trace.c's 0x832c4e7c site sets, so `debug.watch=$player+31c:12` works.
 
 ## Open questions
 

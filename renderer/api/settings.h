@@ -223,6 +223,7 @@ extern "C" {
     S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \
     B(DBG_ENVLOG, "debug.envlog", DEV, 0, "OoT: the environment's parameters")                                                \
     S(DBG_TRACE, "debug.trace", DEV, "", "OoT: <pc>[:<item>;...],...: entries of guest functions with registers, memory and lr frames (games/oot/patches/diag_trace.c's sites)") \
+    B(DBG_CULLPLANES, "debug.cullplanes", DEV, 0, "OoT: the cascades' cull planes at debug.dump's present and the one before") \
     B(DBG_MODELWALK, "debug.modelwalk", DEV, 0, "OoT: the render job lists' models and their shapes' cull spheres at the dump's present") \
     S(DBG_NODATA, "debug.nodata", DEV, "", "OoT: loads with no data (a value: that name)")                                    \
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \

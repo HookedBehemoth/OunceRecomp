@@ -7,6 +7,7 @@
    Without items: x0..x3. Each site logs its first 4096 entries. To trace another function, add a site (one PATCH_AT_SITE
    line with its first word) and rebuild the game. */
 #include "hos.h"
+#include "renderer.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -117,7 +118,7 @@ void diag_trace_frame(void) {
     if (checked) return;
     checked = 1;
     if (ntraces < 0) trace_parse();
-    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80d465e0, 0x832c4e7c};
+    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60};
     for (int i = 0; i < ntraces; i++) {
         int ok = 0;
         for (size_t s = 0; s < sizeof sites / sizeof *sites; s++) ok |= sites[s] == traces[i].pc;
@@ -150,9 +151,26 @@ PATCH_AT(0x80d465e0, word(0xd503237f), before, none, diag_trace_80d465e0, x0, x1
 /* (f_832c4c40's load of the player object O's +0x31c, which it stores into G+0x29c at 0x832c6e30: ldr x8, [x19] with
    x19 = O + 0x31c; after it. Its slots: x0 = O (x21), x1 = the u64 loaded (x8), x2 = x19) */
 PATCH_AT(0x832c4e7c, word(0xf9400268), after, none, diag_trace_832c4e7c, x21, x8, x19, x29, x30) {
+    texwatch_root_set("player", x21);   /* ($player in debug.guestlog / debug.watch) */
     if (!*setting_str(SET_DBG_TRACE)) return;
     const uint64_t x[4] = {x21, x8, x19, 0};
     trace_hit(0x832c4e7c, x, x29, x30);
+}
+/* (bake_unit_words_update, f_83b0dcd0: pacibsp; bake_data_record_ref: ldr x8, [x0, #0x58]) */
+PATCH_AT(0x82e7b430, word(0xd503237f), before, none, diag_trace_82e7b430, x0, x1, x2, x3, x29, x30) {
+    if (!*setting_str(SET_DBG_TRACE)) return;
+    const uint64_t x[4] = {x0, x1, x2, x3};
+    trace_hit(0x82e7b430, x, x29, x30);
+}
+PATCH_AT(0x83b0dcd0, word(0xd503237f), before, none, diag_trace_83b0dcd0, x0, x1, x2, x3, x29, x30) {
+    if (!*setting_str(SET_DBG_TRACE)) return;
+    const uint64_t x[4] = {x0, x1, x2, x3};
+    trace_hit(0x83b0dcd0, x, x29, x30);
+}
+PATCH_AT(0x83ad7b60, word(0xf9402c08), before, none, diag_trace_83ad7b60, x0, x1, x2, x3, x29, x30) {
+    if (!*setting_str(SET_DBG_TRACE)) return;
+    const uint64_t x[4] = {x0, x1, x2, x3};
+    trace_hit(0x83ad7b60, x, x29, x30);
 }
 
 /* debug.modelwalk (diagnosis only): at the dump's present (debug.dump, else debug.blockdump, else debug.drawlog), each
@@ -161,6 +179,13 @@ PATCH_AT(0x832c4e7c, word(0xf9400268), after, none, diag_trace_832c4e7c, x21, x8
    model one line: its name (the string at [[model+0x78]+8]+0x14, or the char* there), +0x2d0 (12 bytes), +0x2fc,
    the byte [[model+0x48]+0x70], the u32 [[model+0x18]+8]; then per shape s (until one is unreadable, at most 64) the
    0x20 bytes at [[model+0x100] + s x 0x70 + 0x38], as floats */
+static float rf(uint64_t a);
+static void log_floats(const char *what, uint64_t a, int n) {
+    char line[512];
+    int k = snprintf(line, sizeof line, "modelwalk:     %s at %#llx:", what, (unsigned long long)a);
+    for (int i = 0; i < n && k < (int)sizeof line - 24; i++) k += snprintf(line + k, sizeof line - k, " %g", rf(a + 4 * (uint64_t)i));
+    hos_log("%s", line);
+}
 static void walk_name(uint64_t p, char *out, size_t n) {
     out[0] = 0;
     for (int pass = 0; pass < 2; pass++) {
@@ -196,6 +221,13 @@ static void walk_model(uint64_t m, int list, int head, int depth) {
     hos_log("modelwalk: list %d head %d node %d model %#llx %s: +0x2d0 %g %g %g +0x2fc %#llx [[+0x48]+0x70] %#llx [[+0x18]+8] %#llx",
             list, head, depth, (unsigned long long)m, name, t[0], t[1], t[2], (unsigned long long)rd(m + 0x2fc, 4),
             (unsigned long long)byte70, (unsigned long long)seed);
+    {   /* (cull_cpu_shapes takes the 16 bytes at [model+0x60] as the sphere when it is not model+0x68) */
+        const uint64_t q = rd(m + 0x60, 8);
+        float f[4] = {0, 0, 0, 0};
+        const int ok = q != ~0ull && sread(q, f, sizeof f);
+        hos_log("modelwalk:   model %#llx +0x60 %#llx%s: %g %g %g %g", (unsigned long long)m, (unsigned long long)q,
+                q == m + 0x68 ? " (= +0x68)" : "", ok ? f[0] : 0.f, ok ? f[1] : 0.f, ok ? f[2] : 0.f, ok ? f[3] : 0.f);
+    }
     const uint64_t shapes = rd(m + 0x100, 8);
     for (int s = 0; s < 64 && shapes != ~0ull; s++) {
         const uint64_t p = rd(shapes + (uint64_t)s * 0x70 + 0x38, 8);
@@ -234,5 +266,113 @@ void diag_walk_frame(void) {
             }
         }
     }
+    /* (per list L: the culling view V = [L+0x3270]; the population: groups [L+0x3258] (L+0x3250 of them, pointers), each
+       with g+0x240 / +0x241 and chains [g+0x28][i] (g+0x20 of them) through node+8, node+0 the model; the projection
+       items [L+0x19c0] + i x 0x5d8 ([L+0x19b8] of them) and the scene's f32 L+0xd10, [L+0xd18], [[L+0xae8]+0x1f58]) */
+    for (uint64_t l = 0; l < n && l < 16 && lists != ~0ull; l++) {
+        const uint64_t L = rd(lists + 8 * l, 8);
+        if (L == ~0ull) continue;
+        const uint64_t V = rd(L + 0x3270, 8);
+        uint8_t v39 = 0xff;
+        if (V != ~0ull) sread(V + 0x3b39, &v39, 1);
+        hos_log("modelwalk: list %llu V [L+0x3270] %#llx V+0x3b2c %#llx V+0x3b39 %u", (unsigned long long)l, (unsigned long long)V,
+                (unsigned long long)(V == ~0ull ? ~0ull : rd(V + 0x3b2c, 4)), v39);
+        const uint64_t ng = rd(L + 0x3250, 4), garr = rd(L + 0x3258, 8);
+        hos_log("modelwalk: population list %llu groups %llu at %#llx", (unsigned long long)l, (unsigned long long)ng, (unsigned long long)garr);
+        int pop = 0;
+        for (uint64_t j = 0; j < ng && j < 256 && garr != ~0ull; j++) {
+            const uint64_t g = rd(garr + 8 * j, 8);
+            if (g == ~0ull) continue;
+            uint8_t b0 = 0xff, b1 = 0xff;
+            sread(g + 0x240, &b0, 1), sread(g + 0x241, &b1, 1);
+            const uint64_t nc = rd(g + 0x20, 4), carr = rd(g + 0x28, 8);
+            hos_log("modelwalk: population group %llu g %#llx +0x240 %u +0x241 %u chains %llu at %#llx", (unsigned long long)j,
+                    (unsigned long long)g, b0, b1, (unsigned long long)nc, (unsigned long long)carr);
+            for (uint64_t i = 0; i < nc && i < 65536 && carr != ~0ull; i++) {
+                uint64_t node = rd(carr + 8 * i, 8);
+                for (int d = 0; node && node != ~0ull && d < 100000 && models < 40000; d++, models++, pop++) {
+                    const uint64_t m = rd(node, 8);
+                    const uint64_t m38 = m == ~0ull ? ~0ull : rd(m + 0x38, 8);
+                    uint8_t b31 = 0xff;
+                    if (m38 != ~0ull) sread(m38 + 0x31, &b31, 1);
+                    hos_log("modelwalk: population group %llu chain %llu node %d at %#llx +0x1e %#llx model %#llx [model+8] %#llx [[model+0x38]+0x31] %u",
+                            (unsigned long long)j, (unsigned long long)i, d, (unsigned long long)node, (unsigned long long)(rd(node + 0x1e, 2) & 0xffff),
+                            (unsigned long long)m, (unsigned long long)(m == ~0ull ? ~0ull : rd(m + 8, 8)), b31);
+                    if (m != ~0ull && m) walk_model(m, (int)l, (int)(1000 + j), d);
+                    node = rd(node + 8, 8);
+                }
+            }
+        }
+        hos_log("modelwalk: population list %llu: %d nodes", (unsigned long long)l, pop);
+        const uint64_t ni = rd(L + 0x19b8, 4), iarr = rd(L + 0x19c0, 8), tv = rd(L + 0xd18, 8), ae8 = rd(L + 0xae8, 8);
+        hos_log("modelwalk: projection list %llu items %llu at %#llx; L+0xd10 %g; [L+0xd18] %#llx; [[L+0xae8]+0x1f58] %#llx (%g)",
+                (unsigned long long)l, (unsigned long long)ni, (unsigned long long)iarr, rf(L + 0xd10), (unsigned long long)tv,
+                (unsigned long long)(ae8 == ~0ull ? ~0ull : rd(ae8 + 0x1f58, 4)), ae8 == ~0ull ? 0.f : rf(ae8 + 0x1f58));
+        if (tv != ~0ull) log_floats("[L+0xd18] (as floats)", tv, 8);
+        for (uint64_t i = 0; i < ni && i < 32 && iarr != ~0ull; i++) {
+            const uint64_t it = iarr + i * 0x5d8;
+            uint8_t d1 = 0xff;
+            sread(it + 0x5d1, &d1, 1);
+            hos_log("modelwalk: projection item %llu at %#llx: +0x5cc %g +0x5d1 %u +0x498 %#llx %#llx", (unsigned long long)i,
+                    (unsigned long long)it, rf(it + 0x5cc), d1, (unsigned long long)rd(it + 0x498, 8), (unsigned long long)rd(it + 0x4a0, 8));
+            log_floats("+0x2e8..0x300", it + 0x2e8, 7);
+            log_floats("M +0x2a8..0x2e4", it + 0x2a8, 16);
+            log_floats("+0x498 (as floats)", it + 0x498, 16);
+            log_floats("+0x578", it + 0x578, 4);
+            log_floats("+0x588", it + 0x588, 4);
+            log_floats("+0x5a8", it + 0x5a8, 4);
+        }
+    }
     hos_log("modelwalk: done");
+}
+
+/* debug.cullplanes (diagnosis only): in cull_cpu_shapes, at its per-cascade test (after 0x800a0468, x25 = the culling
+   view V), the first time at each of the presents debug.dump - 1 and debug.dump: per shadow c < [V+0xd58], F = [V+0xd60]
+   + c x 0x15d0: F+0x159c, the cascade count F+0x250, F+0x388, and per cascade k < F+0x250 the record R = [F+0x390] +
+   k' x 0x628: its slice R+0x144 / R+0x154, R+0x178..0x180, the skip float [V+0xd88 + 8k], and the planes (R+0x490 the
+   count, R+0x494 the planes) (shadows.md "Recipe: the per-cascade CPU cull") */
+static float rf(uint64_t a) {
+    const uint64_t v = rd(a, 4);
+    float f = 0;
+    const uint32_t w = (uint32_t)v;
+    if (v != ~0ull) memcpy(&f, &w, 4);
+    return f;
+}
+PATCH_AT(0x800a0468, word(0x121c06b5), after, none, diag_cullplanes, x25) {
+    static int on = -1;
+    static long long at;
+    if (on < 0) {
+        const char *p = setting_str(SET_DBG_DUMP);
+        at = p && *p ? atoll(p) : -1;
+        on = setting_bool(SET_DBG_CULLPLANES) && at > 0;
+    }
+    if (!on) return;
+    static long long done[2] = {-1, -1};
+    const long long pc = hos_present_count;
+    const int slot = pc == at - 1 ? 0 : pc == at ? 1 : -1;
+    if (slot < 0 || done[slot] == pc) return;
+    done[slot] = pc;
+    const uint64_t V = x25, nsh = rd(V + 0xd58, 4), fb = rd(V + 0xd60, 8);
+    uint8_t v39 = 0xff;
+    sread(V + 0x3b39, &v39, 1);
+    hos_log("cullplanes: present %lld V %#llx shadows %llu at %#llx; V+0x3b2c %#llx V+0x3b39 %u", pc, (unsigned long long)V, (unsigned long long)nsh,
+            (unsigned long long)fb, (unsigned long long)rd(V + 0x3b2c, 4), v39);
+    for (uint64_t c = 0; c < nsh && c < 4 && fb != ~0ull; c++) {
+        const uint64_t F = fb + c * 0x15d0;
+        uint8_t b159c = 0xff;
+        sread(F + 0x159c, &b159c, 1);
+        const uint64_t n = rd(F + 0x250, 4), nrec = rd(F + 0x388, 4), rb = rd(F + 0x390, 8);
+        hos_log("cullplanes:  shadow %llu F %#llx F+0x159c %u cascades %llu F+0x388 %llu records %#llx", (unsigned long long)c,
+                (unsigned long long)F, b159c, (unsigned long long)n, (unsigned long long)nrec, (unsigned long long)rb);
+        for (uint64_t k = 0; k < n && k < 8 && rb != ~0ull; k++) {
+            const uint64_t R = rb + (k < nrec ? k : 0) * 0x628, np = rd(R + 0x490, 4);
+            hos_log("cullplanes:   cascade %llu R %#llx slice %g %g L-row %g %g %g skip %g planes %llu", (unsigned long long)k,
+                    (unsigned long long)R, rf(R + 0x144), rf(R + 0x154), rf(R + 0x178), rf(R + 0x17c), rf(R + 0x180),
+                    rf(V + 0xd88 + 8 * k), (unsigned long long)np);
+            for (uint64_t i = 0; i < np && i < 24; i++) {
+                const uint64_t p = R + 0x494 + 16 * i;
+                hos_log("cullplanes:    plane %llu n %g %g %g d %g", (unsigned long long)i, rf(p), rf(p + 4), rf(p + 8), rf(p + 12));
+            }
+        }
+    }
 }

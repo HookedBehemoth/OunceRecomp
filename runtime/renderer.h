@@ -62,4 +62,6 @@ void texwatch_created(const void *nvn_texture, uint64_t init_lr);
 void texwatch_released(const void *nvn_texture);
 void texwatch_kernel_write(uint64_t guest, uint64_t n, const char *what);
 void texwatch_frame(void);
+/* (debug.guestlog / debug.watch) a named root a patch sets: "$name" in an expression is its last value (0 until set) */
+void texwatch_root_set(const char *name, uint64_t value);
 #endif

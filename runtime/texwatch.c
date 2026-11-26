@@ -308,10 +308,30 @@ static int gl_read(uint64_t a, void *b, size_t n) {
 #endif
 }
 static int gl_quiet;   /* (debug.watch's retries: an unreadable pointer is not logged) */
+/* (the named roots: "$name", set by patches with texwatch_root_set) */
+static struct { char name[24]; uint64_t value; } gl_roots[8];
+void texwatch_root_set(const char *name, uint64_t value) {
+    for (int i = 0; i < 8; i++) {
+        if (!gl_roots[i].name[0]) snprintf(gl_roots[i].name, sizeof gl_roots[i].name, "%s", name);
+        if (!strcmp(gl_roots[i].name, name)) {
+            __atomic_store_n(&gl_roots[i].value, value, __ATOMIC_RELAXED);
+            return;
+        }
+    }
+}
 static const char *gl_expr(const char *s, uint64_t *out, int *ok) {
     uint64_t v = 0;
     while (*s == ' ') s++;
-    if (*s == '[') {
+    if (*s == '$') {
+        size_t n = 0;
+        while (s[1 + n] && (s[1 + n] == '_' || (s[1 + n] >= 'a' && s[1 + n] <= 'z') || (s[1 + n] >= '0' && s[1 + n] <= '9'))) n++;
+        int found = 0;
+        for (int i = 0; i < 8 && !found; i++)
+            if (gl_roots[i].name[0] && strlen(gl_roots[i].name) == n && !strncmp(gl_roots[i].name, s + 1, n))
+                v = __atomic_load_n(&gl_roots[i].value, __ATOMIC_RELAXED), found = 1;
+        if (!found || !v) *ok = 0;
+        s += 1 + n;
+    } else if (*s == '[') {
         s = gl_expr(s + 1, &v, ok);
         if (*s == ']') s++;
         else *ok = 0;
