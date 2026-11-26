@@ -463,13 +463,12 @@ def cull_classes(run, gpass, align, nodraw, a):
     print('   mismatches left: %d of %d' % (sum(n for k, n in out.items() if not k[2]), sum(out.values())))
 
 
-def cmd_inputs(a):
-    run = run_dir(a.run)
+def passes(run, zoo):
+    """the game's draws and blocks, the zoo's trace, both sides' passes and the alignment of the zoo's passes to the
+    game's: (gd, gb, zd, gpass, zpass, align)"""
     gd = game_draws(run)
     gb = game_blocks(run)
-    zd = zoo_trace(a.zoo)
-    stopgaps = json.load(open(os.path.join(HERE, 'stopgaps.json')))['words']
-    print('game: %d draws logged, %d with blocks; zoo: %d draws and dispatches traced' % (len(gd), len(gb), len(zd)))
+    zd = zoo_trace(zoo)
     # (a game pass: its list and render-target setting (blockdump's pass); a job's draws are its caller's (verify exec))
     caller = {}
     for l in joined_log(os.path.join(run, 'log.txt')):
@@ -506,6 +505,14 @@ def cmd_inputs(a):
             if sc[i][j] and best[i][j] == best[i + 1][j + 1] + sc[i][j]: align[zs_[i]] = gs_[j]; i += 1; j += 1
             elif best[i][j] == best[i + 1][j]: i += 1
             else: j += 1
+    return gd, gb, zd, gpass, zpass, align
+
+
+def cmd_inputs(a):
+    run = run_dir(a.run)
+    gd, gb, zd, gpass, zpass, align = passes(run, a.zoo)
+    stopgaps = json.load(open(os.path.join(HERE, 'stopgaps.json')))['words']
+    print('game: %d draws logged, %d with blocks; zoo: %d draws and dispatches traced' % (len(gd), len(gb), len(zd)))
     reads = stage_reads({c for z in zd for c in z['keys'].values()})
     unmatched = collections.Counter()
     nodraw = []   # (the zoo draws with a world and no game draw there: the cull classes below)
@@ -668,6 +675,49 @@ def cmd_inputs(a):
                                                                ', '.join(m for m, _ in t['models'].most_common(2))[:60]))
 
 
+def cmd_drawset(a):
+    """the game's draw set per zoo pass, for the zoo's --drawset (sample input: hr's own selection and culls are what
+    the zoo draws by default). Each zoo pass aligned to a game pass (as inputs aligns them) gets every draw of that game
+    pass: its vertex (or mesh) and fragment code keys, its world position (gworld; '-' when its blocks hold none) and
+    how the zoo matches it:
+    - 'world': a draw of the zoo's trace in that pass has the same keys and a world within 1 cm: the zoo draws one draw
+      of those keys at that world;
+    - 'keys': no zoo draw is at its world (an instanced draw, whose c4 is its cell's, not a placement's; the terrain,
+      whose draws share one world; or a placement the traced zoo did not draw): the zoo draws every draw of those keys
+      in the pass;
+    - 'once': no world, and no zoo draw of those keys has one (a fullscreen draw): the zoo draws one draw of those keys;
+      without a world but with zoo draws that have one (the terrain, whose game draws carry no c4 world): 'keys'.
+    --keys writes every draw with a world as 'keys': the first step, a trace without hr's culls in the listed passes,
+    from which the second file is made. The zoo's pass numbers are the trace's: make the file from a trace of the same
+    scene and switches"""
+    run = run_dir(a.run)
+    gd, gb, zd, gpass, zpass, align = passes(run, a.zoo)
+    n, how = 0, collections.Counter()
+    with open(a.out, 'w') as f:
+        f.write('# verify.py drawset: zoo pass, its target, the game draw\'s vs and fs keys, its world x y z (- none), the match; '
+                'game %s, zoo %s\n' % (run, a.zoo))
+        for zp in sorted(zpass):
+            gp = align.get(zp)
+            if gp is None: continue
+            zw = collections.defaultdict(list)
+            for z in zpass[zp]:
+                if z['world'] is not None: zw[z['codes']].append(z['world'])
+            for k in gpass[gp]:
+                w = gworld(gb.get(k, {}))
+                codes = (gd[k]['vs'], gd[k]['fs'])
+                # (no world on the game's side but the zoo's draws of those keys have one (the terrain: its game draws
+                # carry no c4 world, and its 28 draws are not the zoo's chunks one for one): 'keys')
+                m = (('keys' if codes in zw else 'once') if w is None else 'keys' if a.keys else
+                     'world' if any(float(np.abs(w - x).max()) <= 0.01 for x in zw.get(codes, [])) else 'keys')
+                how[m] += 1
+                f.write('%d\t%s\t%s\t%s\t%s\t%s\n' % (zp[0], zp[1], codes[0], codes[1],
+                                                        '-\t-\t-' if w is None else '\t'.join('%.4f' % v for v in w), m))
+                n += 1
+            print('zoo pass %3d %-10s %5d zoo draws -> game list %d rt %d: %d draws' % (zp[0], zp[1], len(zpass[zp]), gp[0][0], gp[0][1], len(gpass[gp])))
+    print('drawset: %d game draws (%s) for %d of %d zoo passes written to %s' % (
+        n, ', '.join('%s %d' % kv for kv in sorted(how.items())), sum(zp in align for zp in zpass), len(zpass), a.out))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -682,8 +732,12 @@ def main():
     i.add_argument('--words', action='store_true', help='each word on its own line, not runs')
     i.add_argument('--pass', dest='zpass', type=int, help='only the draws of this zoo pass (its number in --draws)')
     i.add_argument('--isolate', help="write the game's value of each wrong word for the zoo's --isolate (isolation mode)")
+    d = sub.add_parser('drawset')
+    d.add_argument('run'), d.add_argument('zoo')
+    d.add_argument('--out', required=True, help="the file for the zoo's --drawset")
+    d.add_argument('--keys', action='store_true', help="every draw with a world matched by its keys (the first step)")
     a = ap.parse_args()
-    cmd_targets(a) if a.cmd == 'targets' else cmd_inputs(a)
+    {'targets': cmd_targets, 'inputs': cmd_inputs, 'drawset': cmd_drawset}[a.cmd](a)
 
 
 if __name__ == '__main__':
