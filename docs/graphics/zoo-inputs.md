@@ -76,7 +76,7 @@ fog's run-time state) are tagged like any other stopgap.
 | `terrain-fade` | `zoo/render/terrain.cpp` (user1 `+0x48` / `+0x4c`) | The bake-to-probe fade: sat(d/55 - 5/55) for the Deku Tree, sat(d/27 - 5/27) otherwise, captured | Untraced (source: [terrain.md](terrain.md) `STOPGAP(terrain-fade)`) | RE: the per-scene source of the fade distances |
 | `terrain-morph-y` | `zoo/render/terrain.cpp` (user1 `+0x30`) | The corner heights of the morph distance = the eye's y, as captured | Untraced (source: [terrain.md](terrain.md) `STOPGAP(terrain-morph-y)`) | RE: the tile block's writer |
 | `terrain-bake-category` | `zoo/main.cpp` (`TerrainSceneCategoryForBake`), `zoo/scene.h` | The adult / child bake file pick from the category hash seen per map | Untraced (source: [terrain.md](terrain.md) `STOPGAP(terrain-bake-category)`) | RE: the bake file selection |
-| `terrain-normal-k` | `zoo/render/terrain.cpp` `terrain_normal_map` | k = 1/1040, fitted against five captured normal maps | `gen_normalmap` c3 cTextureInfo.z x 2; the word's writer is untraced (source: [terrain.md](terrain.md) `STOPGAP(terrain-normal-k)`) | RE: the cTextureInfo writer; then compute k from it |
+| `terrain-normal-k` | `zoo/render/terrain.cpp` `terrain_normal_map` | k = 1/1040, fitted against five captured normal maps | k = 2 × cTextureInfo.z = 2 / (s × N): `tera_normalmap_draw` 0x809f1e80, s = 1 (scene +0x2c; tscb +0x40 is 0), N = the input texture's width; the fit needs N = 2080 (source: [terrain.md](terrain.md) `STOPGAP(terrain-normal-k)`) | RE: the input texture of `gen_normalmap` (its width) |
 
 ## Shadows
 
