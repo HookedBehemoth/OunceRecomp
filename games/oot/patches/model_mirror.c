@@ -376,6 +376,17 @@ static void grouped(int on, uint64_t g, uint64_t mu, int owned, uint64_t fp, uin
     os_mutex_lock(&m_lock);
     hr.grouped(g, mu, owned, name, impl_of(rq(mu)));
     if (hr.model_skeleton) hr.model_skeleton(mu, rq(mu + 0xf8));   /* (SK: the pose writers name the skeleton, not the unit) */
+    {   /* (debug.watch roots $carr1..$carr4: the first four units named *Carriage* as they join a group (right after their
+           creation), for the writer of their view word w[mu+8]) */
+        static int carr;
+        if (carr < 4 && strstr(name, "Carriage")) {
+            char root[8];
+            snprintf(root, sizeof root, "carr%d", ++carr);
+            texwatch_root_set(root, mu);
+            hos_log("model mirror: $%s = %s unit %#llx (group %#llx) word %#x at present %lld", root, name, (unsigned long long)mu,
+                    (unsigned long long)g, (unsigned)(rq(mu + 8) & 0xffffffffu), (long long)hos_present_count);
+        }
+    }
 
     wrap(mu);
     os_mutex_unlock(&m_lock);
@@ -1047,6 +1058,11 @@ PATCH_AT(0x800d4320, word(0x17ffffb9), before, none, mirror_view_link_b, x0, x8)
     hr.model_view_bit0(x0, (int)(x8 & 1));
     view_other(1, x0, (uint32_t)x8);
 }
+/* f_804295a0 (a placement unit set: units [[set+0x140] + 8i], i < w[set+0x100]) copies bit 0 of the unit's instance
+   record h[rec+0x86] into w[mu+8] at 0x80429b58 and 0x80429cf0 (x24 mu, w9 the word). mirror_draw_24's debug.watch on
+   Land_LonLon_Carriage_A_01's w[mu+8] found the first (p356, 0xffffffff -> 0xfffffffe) */
+PATCH_AT(0x80429b58, word(0xb9000b09), before, none, mirror_view_placement_a, x24, x9) { if (level()) hr.model_view_bit0(x24, (int)(x9 & 1)); }
+PATCH_AT(0x80429cf0, word(0xb9000b09), before, none, mirror_view_placement_b, x24, x9) { if (level()) hr.model_view_bit0(x24, (int)(x9 & 1)); }
 PATCH_AT(0x83379c94, word(0xb900092a), before, none, mirror_view_83379c40, x9, x10) { if (level()) view_other(2, x9, (uint32_t)x10); }
 PATCH_AT(0x82965d6c, word(0xb9000909), before, none, mirror_view_82965d20, x8, x9) { if (level()) view_other(3, x8, (uint32_t)x9); }
 PATCH_AT(0x831e1da8, word(0xb900090a), before, none, mirror_view_831e1cc0, x8, x10) { if (level()) view_other(4, x8, (uint32_t)x10); }

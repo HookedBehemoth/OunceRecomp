@@ -1178,8 +1178,8 @@ Results from `mirror_draw_16`:
   times from boot, at p390..p400. Each time it cleared the bit on a bird swarm unit (Few, two Tree, Ground). It is now
   hooked into `Mirror::model_view_bit0`.
 - **Carriage, HidingHoleCover and DrawBridge.** Each has a second unit whose word is 0xfffffffe and which is requested
-  into a walk list, so the mirror draws it while the game does not. Neither this clear nor the four stores of
-  `actor_model_state_update` ran on these units, so their writer is still not found (U).
+  into a walk list, so the mirror drew it while the game did not. Neither this clear nor the four stores of
+  `actor_model_state_update` ran on these units. The writer is `f_804295a0` (see "The writer found" below).
 
 **Other writers of bit 0 of w`[mu+8]` (C for the stores; that one of them hit these units is I).** A scan for a
 load of +8, a bit 0 clear or insert and a store back to +8 finds these, beside the two known writers:
@@ -1201,6 +1201,16 @@ load of +8, a bit 0 clear or insert and a store back to +8 finds these, beside t
 - `f_83379c40` (from `f_80dff110`, `f_83379ba0`) and `f_82965d20` (from `f_82965cb0`, `f_829660d0`): bit 0 of
   w`[[obj+0x68]+8]` = the argument (0x83379c90, 0x82965d68). The object is U.
 - `f_831e1cc0` (from `f_804a0c80`): bit 0 of w`[x8+8]` from a per-entry value (0x831e1da8). The object is U.
+
+**The writer found (C).** A `debug.watch` on Land_LonLon_Carriage_A_01's w`[mu+8]` from the moment it joined its group
+(`mirror_draw_24`, roots `$carr1`..`$carr4`) caught one change: 0xffffffff to 0xfffffffe at p356 on a
+ModuleSystemWorker, in `f_804295a0` at 0x80429b58. `f_804295a0` walks a placement unit set (units `[[set+0x140]+8·i]`,
+i < w`[set+0x100]`). For each unit it copies bit 0 of the unit's instance record h`[rec+0x86]` into bit 0 of w`[mu+8]`
+(0x80429b44..0x80429b58). A second copy does the same at 0x80429cf0. `actor_link_unit_view_bit0` writes that same
+instance-record bit. The mirror passes both stores (x24 = mu, w9 = the word) to `Mirror::model_view_bit0`. In
+`mirror_draw_25` the Carriage, HidingHoleCover and DrawBridge units are held back by N3 (the view bit) instead of M3,
+held.tsv shrinks from 472 to 403 units, and nld reads 14.55%. In mirror_draw_22, none of the five candidate stores
+below ran.
 
 The mirror passes the two stores of `actor_link_unit_view_bit0` to `Mirror::model_view_bit0`. Both are branch targets
 of the instanced path's set (0x800d4328, 0x800d4330), so the hooks sit on the branch after each store (0x800d42fc,
@@ -1472,6 +1482,112 @@ Each binds one program, its blocks and textures, and draws the shared quad (`f_8
   `f_8043f950`, `f_835b1bf0`, `f_8360f9a0`, `f_80947380`, `f_80a25570`), which this list does not class. Run
   request: one site at each helper's entry logging the guest lr chain once per distinct caller, in a Hyrule Field
   frame and on the map screen, gives the live set.
+
+## The environment at the seam
+
+Where game logic hands the environment to the graphics engine, as calls a seam can stand on. Per
+[responsibility.md](responsibility.md), the blended palette values are the Game's, and the derived environment words
+and the adapted exposure are Ours. Marks: C = read in the code, I = inferred, U = unknown.
+
+### The env set: loading and switching
+
+An env set is one row of a scene's env file: a name and one parameter object per environment type (the
+`gsys::EnvSetParam` field visitor `f_8357e250` names them: AreaEnv, Bloom, DoF, ColorCorrect, LightMap, Shadow,
+ShadowPrePass, Light, Sky, Cloud, AutoExposure, HDRCompose and others). The env sets live on the scene, not on a
+global.
+
+**Loading (C).** `model_scenes_boot_create` 0x80e55a50 makes the two model scenes at boot, each through
+`model_scene_create` 0x80c7aa20(mgr = `[g_84c9e880]`, args); `model_scene_create_args_init` 0x8338f5a0 fills args:
+
+| Scene | Index args+0xc | Name args+0x48 | Env file args+0x78 | First env set args+0xa8 |
+|---|---|---|---|---|
+| Main | 0 | `Main` | `GameScene` | `Master_Field` |
+| UI | 1 | `UI` | empty (no file) | `UI` |
+
+`model_scene_create` makes the scene S (`f_80c7bbb0`, stored at entry +0 of `[mgr+0x58]`, 0x60 bytes per index).
+With a file name it loads `Env/GameScene.Nin_Ounce_NVN2.genvb` (formats `%s.%s.genvb`, `Env/%s`; `f_80c7b180`) and
+builds the env sets into the env manager E = S+0x1c8 (`f_80c772a0`, `f_80c7b220`). It then finds the first set by
+name (`env_set_find_by_name` 0x80c7b0c0) and applies it (`env_set_apply`(E, index, 1, 0), 0x80c7aebc).
+
+**The apply call (C).** `env_set_apply` 0x80c7b590(E, set, reset, data set d):
+
+- The data set D = `[E+0x670]` + 0x6e0·d (count `[E+0x668]`, out of range takes 0); the set row R =
+  `[D+0x538]` + 0x278·set (count `[D+0x530]`, out of range takes 0). Byte R+0 marks a used row; R+8 is its name.
+- Unless the row has a transition object `[R+0x260]` with b`[R+0x270]` ≠ 1 (then that object's virtual +0 runs
+  instead; U), each of the 64 env object slots k takes the row's parameters: the object O = `[D+0x300+8k]` gets
+  P = `[R+0x60+8k]` through its virtuals +0x70, +0x80, +0x90(O, P, D+0x6b0) and +0x78, and E+0x688+8k = P.
+- With `[R+0x140]` set, the engine scene's `[[E+0x18]+0x3b68]`+0xb80 virtual +0x50 takes a value from it (U).
+- D+0x588 = set: the active set index. `[E+0x890]`'s listener is called with (`[E+0x18]`, set, d); E+0x898 counts
+  the applies. `[E+0x18]` is `[S+0x1e0]`, the engine scene.
+- With reset bit 0 set, `f_80c7b330` runs before and `f_80c7b510`(S) after.
+
+**Who switches the set (C unless marked).** `env_set_apply` has five callers:
+
+| Caller | When | Scene | Set |
+|---|---|---|---|
+| `model_scene_create` 0x80c7aebc | scene creation | the new scene | args+0xa8 by name, reset 1 |
+| `wm_env_scene_apply` 0x803eda78 | the WorldMgr's first apply after it selects a WorldParam (wm env +0xd60 == 1, +8 bits 4 and 8) | Main (`[[g_84eb50a8]+0x58]` entry 0) | by name, from the wm env's virtual +0x178 (U: which WorldParam field), reset 1 |
+| `seq_apply_env_set_exec` 0x832db328 | the event command SeqExecuteApplyEnvSet (params: ModelSceneType +0x28, EnvSetName +0x30; `f_80bda7c0`) | the scene of ModelSceneType | by name, reset 0; first it releases the scene's 64 env objects at S+0x850 and sets bit 0 of w`[[S+0x1e0]+0x3580]` and h`[[S+0x1e0]+0x33bc]` |
+| `seq_apply_env_set_ui_exec` 0x83bcbe84 | the same command's second class (EnvSetName +0x28) | UI (`[[g_84c9e880]+0x58]`) | by name, reset = the name differs from the active set's |
+| `env_file_reload_poll` 0x8035cdec | a timer: reloads the env file and re-applies the active index | that scene | D+0x588 (I: a development reload) |
+
+`wm_mgr_update` 0x803ec480 (the WorldMgr's update, run by the job `wm_mgr_update_job` 0x803ec2a0 that
+`f_80b24350` installs; thread and stage U) selects the WorldParam first: `wm_world_param_select` 0x803edb40(wm, name =
+wm+0x9a8, or the override at wm+0x3898 when w`[wm+0x38d4]` ≥ 0) loads
+`Work/WorldMgr/WorldParam/<name>.game__wm__WorldParam.gyml` when the name changes and makes the wm env object
+`[wm+0x578]`. `wm_env_scene_apply` 0x803ed930(`[wm+0x578]`, frame input) is called at 0x803ecf78 when bit 2 of
+b`[wm+0x4d1]` is set.
+
+**Recommended hook (C).** `env_set_apply` at 0x80c7b624 (the store of D+0x588): x21 = E, w20 = set, w23 = reset,
+w19 = d, x24 = D, x26 = R. hr takes the scene (S = E − 0x1c8; Main is entry 0 of `[[g_84eb50a8]+0x58]`), the set's
+name (R+8) and its row R. From R, hr reads the 64 parameter objects
+(R+0x60+8k) by type: ShadowPrePass gives the four `aglshpp` parameters (`STOPGAP(shadow-prepass-host)`), Sky the sky
+file, Light the `aglenv` light set. Simpler and equivalent for the Main scene: hr keeps the name and looks the row up
+in its own copy of `GameScene.genvb` (Ours to load per responsibility.md).
+
+Run request: hook 0x80c7b624; log S, the set name and d per call, from boot to Hyrule Field and into a building.
+Expect `Master_Field` at boot. Also log the string `wm_env_scene_apply` gets from the virtual +0x178 (x0 after
+0x803ed9b8) with the WorldParam name at wm+0x598 (U: the field).
+
+### The main view's camera binding
+
+The main view takes its camera from its layer L: `[L+0x78]` (the framework camera V) and `[L+0x80]` (the projection
+P) ("The camera handover"). Game logic binds a camera to a layer by name, through the camera manager M =
+`[g_84c9e888]` (C):
+
+1. **The request.** A game camera component's update (`camera_component_layer_update` 0x8019c540, vtable entry
+   0x84c932a8) holds a layer name (string at +0x3a0), the camera slot it wants bound (+0x39c) and the slot bound now
+   (+0x398 = `camera_layer_bound_slot`(M, name), 0x8019c9f4). When they differ, it calls
+   `camera_layer_bind_request` 0x83b16b00(M, slot +0x39c, &name, priority 0) at 0x8019cb98; a second path calls it
+   with slot +0x398 and priority 1 (0x8019cd88).
+2. **The binding index.** `camera_layer_bind_request` hashes the name (`murmur3_32`) and looks it up in the scene
+   manager's 32 layer groups (`[[g_84eb50a8]+0x38]`, mask +0x108, sorted hash arrays; the group's +0x38 is the binding
+   index b, below 16). If the priority ranks at least as high as the binding's (w`[B+0x10]`, B = M+0x30+0x18b) and
+   the pending request's (w`[M+0x1b4+8b]`), both ranked through the table `g_84ca2628`, it stores (slot, priority)
+   at M+0x1b0+8b.
+3. **The flush.** `camera_layer_bind_flush_a` 0x83b16660 or `_b` 0x83b16a80 (M's virtuals at 0x84c7dcb8 and
+   0x84c7dcc0; one returns at once, by bit 0 of b`[[g_84eb1920]+0x1d3]`) calls `camera_layer_bind` for each pending
+   binding and resets its request to (−1, 3).
+4. **The bind.** `camera_layer_bind` 0x83b166e0(M, slot, b, priority) checks the slot's camera handle
+   (M+0x230+0x20·slot: object +8, id +0x10 against the object's +0x48). The layer is
+   L = `[[g_84ea1cf0]+0x28]`[`[B+8]`] with the binding B = M+0x30+0x18b. With the slot's holder H = `[slot+0x18]`, it
+   stores L+0x78 = `[H+8]` (0x83b16888) and L+0x80 = `[H+0x10]` (0x83b16890), then B+0xc = slot (0x83b16894).
+
+H is the same pair the game camera C hands over (`[C+0x18]`+8 = V, +0x10 = P; I: that the slot's holder is the
+camera's `[C+0x18]`). `layer_camera_get` 0x83b17390(M, layer index) reads a layer's camera with the engine's rule
+(`[L+0x1f0]`+8 when h`[L+0x8a]` has bit 1 and one of bits 0 and 5, else `[L+0x78]`, else the default 0x84ea1c80);
+`camera_component_layer_update` calls it with index 0 when no slot is bound. I: the main view's layer
+`[pipeline+0x5f0]` is entry 0 of `[[g_84ea1cf0]+0x28]` (same fields, same rule).
+
+The bind is a store, not a per-frame call: it runs once per switch, then the layer keeps V and P.
+
+**Recommended hook (C for the site).** 0x83b16894 in `camera_layer_bind`: x9 = L, x11 = V, x10 = P, w1 = the slot,
+x8 = B. hr records L → (V, P). The main view's camera is the V bound to the main layer; hr then takes the view and
+projection that `camera_view_loop` hands over for that V. This replaces `STOPGAP(camera-main-binding)` (the engine's
+take of `[L+0x78]`). The other writers of `[L+0x1f0]` and h`[L+0x8a]` are not traced (U).
+
+Run request: hook 0x83b16894 and 0x8035a2d4; log L, V, P, the slot and b per bind, and per frame the main view's L
+and `[L+0x78]`. Confirm that every V the engine takes was bound to that L first, and that L is entry 0.
 
 ## Unknowns and the runs that settle them
 
