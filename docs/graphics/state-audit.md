@@ -116,6 +116,7 @@ The game's scene colour (#4605) is R11G11B10F (drawlog format 122) and its half-
 | `gsys_color_buffer` R11G11B10F | `hr/renderer.cpp` | `scene_zoo_static` 230049 px, `scene_hyrulefield_child` 42395 px, others 0 | On the pixels that changed: `scene` 9270 px, mean \|d\| 0.4235 → 0.4189; `bloom_mask` 661 px, 0.0435 → 0.0428; `bloom_level1` 3109 px, 0.00672 → 0.00662 |
 | Projection samplers mipmap nearest (`STOPGAP(proj-sampler-filter)`) | `zoo/main.cpp`, `zoo-inputs.md` | `scene_hyrulefield_child` 46816 px with the first fix, `scene_hyrulefield_adult` 9779, `scene_kokiri_day` 7792, `scene_seed_kokiri_day` 10832 | On the pixels that changed: `scene` 41080 px, 0.04713 → 0.04713; `bloom_level1` 104 px, 0.00945 → 0.00941 |
 | Scene colour R11G11B10F, loaded instead of cleared | `hr/renderer.h`, `hr/renderer.cpp` | Every golden: scenes 1.10M..1.96M px (mostly by one level), the 11 model items about 230000 px each (their background is 0 now) | `scene`: pixels beyond the formats' rounding 81.47% → 71.49%, mean \|d\| 0.03108 → 0.03110. `bloom_mask` 54.01% → 66.03%, `bloom_level1` 65.82% → 81.76% (mean 0.00684 → 0.00763). The scene is darker by about half a unit in the last place in every channel (median −0.98%, −0.73%, −1.49% for R, G, B): consistent with this GPU rounding toward zero on the store to R11G11B10F (inferred from the shift, not measured), which applies to the game's target on this GPU too. The zoo was already darker than the game in R and G before the change, and the shift adds to that |
+| Cascade 0 depth bias (6, 0, 7) (`STOPGAP(cascade-bias)`) | `hr/renderer.cpp`, `zoo-inputs.md` | `scene_hyrulefield_child` 163442 px, `scene_hyrulefield_adult` 97267, `scene_kokiri_day` 244513, `scene_seed_kokiri_day` 249497, `scene_zoo_static` 3255, others 0 | On the pixels that changed: `scene` 35477 px, mean \|d\| 0.02008 → 0.00509; `bloom_mask` 4849 px, 0.00079 → 0.00035; `bloom_level1` 8299 px, 0.00327 → 0.00305 |
 
 ## Requests to RE
 
@@ -155,13 +156,22 @@ cull front. Their depth passes carry depth bias (0.2, 0, 7) (one draw at 1024²:
 
 | Pass | Draws | Bias (constant, clamp, slope) |
 |---|---|---|
-| Cascades (1600², #4199) | 51 of 376: foliage (fs 48f66087, 66756ee5, 66c2d017, 87cd1f63, 8802fae5, ae9f9b92, d1dab91d), fs acfb185a (41), 5e20a8ed (2), 2063bc93 (1) | (6, 0, 7) |
-| Cascades | the other 325 | enabled, (0, 0, 0) |
-| Main colour pass | fs 540bec5d (`Water_Kokiri_WaterFall_A`), 9c0cc728 (`Player_Child_Eyeshadow_01`), c4511b55 (`Tree_GenericBroadleaf_Branch_B`) | (−5, 0, −0.5) |
-| Depth-only 1920x1080 and 960x540 | fs 3654588c | (−5, 0, −0.5) |
+| Cascade 0 (rt 19, job lists 263631..263636) | all 51 | (6, 0, 7) |
+| Cascades 1 and 2 (rt 20 and 21, job lists 263637..263648) | all 325 | enabled, (0, 0, 0) |
+| 2432² and 1024² (the mask's local shadows, RE-2) | 19 of 20 | (0.2, 0, 7), no depth clamp |
+| 1024² | 1 | (100000, 0, 5) |
+| Main colour pass | 1: fs 9c0cc728 (`Player_Child_Eyeshadow_01`) | (−5, 0, −0.5) |
+| Depth-only 1920x1080 and 960x540 (rt 32, rt 40) | 11: fs 8c76bc51 (8), 3654588c (3) | (−5, 0, −0.5) |
+
+The bias is per cascade, not per program. The −0.5 on the samplers of `Tree_GenericBroadleaf_Branch_B` and
+`Water_Kokiri_WaterFall_A` is their LOD bias, not a depth bias. The parameters are `game::gfx::PolygonOffset`
+values (reflected by `f_82d7c800`, `f_82d7c940`, `f_82d7dcb0`; type name at `0x83d0717e`).
+
+hr takes cascade 0's bias as `STOPGAP(cascade-bias)`. hr has no draws in the main-pass rows (Link and the depth-only
+1920x1080 and 960x540 passes are not drawn), so it sets no bias there.
 
 Ask: which function sets the polygon offset per draw, and from what (a render info such as a depth-offset value, the
-shadow caster's kind, or the foliage system)? hr sets no bias on these draws.
+shadow caster's kind, or the foliage system)? Which object owns the `PolygonOffset` parameters, and which file they load from.
 
 ### RE-4: the system slots hr binds as neutrals
 

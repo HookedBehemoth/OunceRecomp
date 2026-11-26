@@ -3054,6 +3054,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (the cascades' fit is tight on the view slice: casters towards the light are clamped)
             if (layer >= 0 && dev.caps.depth_clamp) dev.vkCmdSetDepthClampEnableEXT(cb, VK_TRUE);
             const bool static_layer = layer >= SunShadow::kCascades;
+            if (layer == 0) {
+                // (cascade 0's draws carry depth bias constant 6 r (D16: r = 2^-16), slope 7, no clamp; cascades 1 and 2 have
+                // the bias enabled at 0. STOPGAP(cascade-bias): captured, every draw of verify_hf_state's cascades (rt 19:
+                // 51 draws; rt 20 / 21: 325 draws at 0); the writer is a game::gfx::PolygonOffset parameter (f_82d7c800),
+                // not traced to its file)
+                vkCmdSetDepthBiasEnable(cb, VK_TRUE);
+                vkCmdSetDepthBias(cb, 6.0f, 0.0f, 7.0f);
+            }
             if (layer == SunShadow::kCascades + 1) {
                 // (the coarse map: the game's #3655 is its fine map plus a bias that grows with the depth slope s per
                 // 4096 texel, about 0.09 sqrt(s): 8e-5 at s < 1e-5, 5e-4 at 5e-5, 1.7e-3 at 3e-4, 4.9e-3 at 3e-3 (how the game makes it is
