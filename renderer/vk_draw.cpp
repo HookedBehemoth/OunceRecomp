@@ -1038,19 +1038,41 @@ void fence_record(List* l, const DrawProg* p, uint32_t count, uint32_t instances
         if (updated) std::memcpy(fb.bytes.data(), shadow_of(x, b.addr, std::max<uint64_t>(b.size, 16), n), n);
         else if (!host->nvn_read(b.addr, fb.bytes.data(), n)) fb.bytes.clear();
     }
+    // (c3 of stage 0 (the context block: view_proj at +0x30) and c4 of stages 0 and 1 (the world) as bound, also when the
+    // program does not read them: hr places every draw with them)
+    for (const auto& [st, bank] : {std::pair<int, int>{0, 3}, {0, 4}, {1, 4}}) {
+        bool have = false;
+        for (const FenceBinding& fb : r.bindings) have |= fb.kind == 0 && fb.stage == st && fb.slot == bank && !fb.bytes.empty();
+        const BufBind& b = s.ubo[st][bank - 3];
+        if (have || !b.addr || !b.size || b.size > (64u << 10)) continue;
+        FenceBinding& fb = r.bindings.emplace_back();
+        fb.stage = (uint8_t)st, fb.kind = 0, fb.slot = (uint16_t)bank, fb.size = (uint32_t)b.size, fb.address = b.addr;
+        bool updated = false;
+        for (const ListDraw::Update& up : x.updates) updated |= up.dst < b.addr + b.size && up.dst + up.size > b.addr;
+        fb.bytes.resize(b.size);
+        if (updated) std::memcpy(fb.bytes.data(), shadow_of(x, b.addr, b.size, b.size), b.size);
+        else if (!host->nvn_read(b.addr, fb.bytes.data(), b.size)) fb.bytes.clear();
+    }
     for (int st = 0; st < kStages; st++)
         for (uint32_t m = p->ssbo_slots[st]; m; m &= m - 1) {
             const int i = std::countr_zero(m);
             FenceBinding& fb = r.bindings.emplace_back();
             fb.stage = (uint8_t)st, fb.kind = 1, fb.slot = (uint16_t)i, fb.size = (uint32_t)s.ssbo[st][i].size, fb.address = s.ssbo[st][i].addr;
         }
+    const bool inputs = fence_inputs_wanted();
     for (const auto& t : p->tex_words) {
         if (t.computed) continue;
         const int g = fence_slot_group(p->key, t.stage, t.bank, t.offset);
-        if (g < 0) continue;
+        if (g < 0 && !inputs) continue;
         uint32_t h = (t.bank == 0 || t.bank == 2 ? bank_word(s, t.bank, t.stage, t.offset) : 0) << t.shift;
         if (t.secondary && (t.sbank == 0 || t.sbank == 2)) h |= bank_word(s, t.sbank, t.stage, t.soffset) << t.sshift;
         if (!(h & 0xFFFFF)) continue;
+        if (inputs) {
+            bool seen = false;
+            for (const FenceInput& u : l->fence_inputs) seen |= u.texture == (h & 0xFFFFF);
+            if (!seen) l->fence_inputs.push_back({t.stage, t.bank, t.offset, h & 0xFFFFF});
+        }
+        if (g < 0) continue;
         bool seen = false;
         for (const FenceUse& u : l->fence_uses) seen |= u.rule == g && u.texture == (h & 0xFFFFF);
         if (!seen) l->fence_uses.push_back({g, h & 0xFFFFF});

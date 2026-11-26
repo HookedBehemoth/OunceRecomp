@@ -11,6 +11,12 @@
 // - a slot row: the image a consumer program's fragment stage samples at a fixed driver-bank slot. It is copied as the
 //   consumer's pass ends, which leaves it as its last write before the consumer made it; that write's pass (the last step
 //   on the image before the copy) is the target's pass.
+//
+// Inputs (substitution): hr may ask, through gpu_compare_inputs, for the inputs of the passes whose last program is one
+// of a list. At the comparison frames from then on, each such pass's sampled images that are not prepared assets are
+// copied as it ends (level 0, every layer) and handed after the rows, one record per layer, named
+// "in <program> s<stage> c<bank>+<offset>[ layer <k>]", with the step and program of the pass that read them and att
+// "in". hr keeps them to draw that pass from the game's inputs.
 #pragma once
 #include <cstdint>
 #include <vector>
@@ -30,6 +36,8 @@ void fence_pass(List* l, VkCommandBuffer cb);
 /// (vk_draw.cpp fence_record, each draw's record and samples) the slot row group of a handle word a draw of program key
 /// samples at stage, bank and offset (-1: none)
 int fence_slot_group(uint64_t key, uint8_t stage, uint8_t bank, uint16_t offset);
+/// (vk_draw.cpp fence_record) whether a pass's inputs are requested (gpu_compare_inputs): every sampled texture noted
+bool fence_inputs_wanted();
 /// A job executed in l's rendering: its draws and slot uses become the rendering's
 void fence_executed(List* l, const List* callee);
 /// A submission's items as it is sent, in order (vk_dump.cpp dump_claim): kept when frame is a comparison frame (true)

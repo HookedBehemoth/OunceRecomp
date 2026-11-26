@@ -76,6 +76,11 @@ struct FenceUse {   // (an image a consumer draw sampled at one of vk_fence.cpp'
     int rule = 0;
     uint32_t texture = 0;   // (the texture id the handle names)
 };
+struct FenceInput {   // (a texture a draw sampled: where its handle was, the texture id)
+    uint8_t stage = 0, bank = 0;
+    uint16_t offset = 0;
+    uint32_t texture = 0;
+};
 struct ListDraw;   // (vk_draw.cpp: its state and draw caches)
 struct ListComp;   // (vk_compute.cpp: its compute state)
 struct ListQuery;  // (vk_query.cpp: its counter and condition)
@@ -148,6 +153,7 @@ struct List {
     std::vector<TexdumpUse> texdump;   // (debug.texdump= textures its rendering's draws sampled, copied as it ends)
     std::vector<FenceDraw> fence_draws;   // (hr.compare: its rendering's draws so far, a job's executed in it included)
     std::vector<FenceUse> fence_uses;     // (hr.compare: the consumer slots its rendering's draws sampled)
+    std::vector<FenceInput> fence_inputs; // (hr.compare with input requests: every texture its rendering's draws sampled)
     ListDraw* dctx = nullptr;   // (M2b: made at its first state op)
     // 
     bool rec = false;         // (it records Vulkan commands: layer, gate, compute, head lists, and jobs with their pass's formats)

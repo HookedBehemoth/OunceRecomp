@@ -244,7 +244,8 @@ extern "C" {
     I(HR_MIRROR, "hr.mirror", DEV, 0, 0, 2, "OoT: hr's model mirror (docs/graphics/injection.md B1 stage 1) fed from the game's model groups and ModelUnits, its models logged at debug.dump's present; 2: every lifetime event logged too") \
     B(HR_MIRROR_DRAW, "hr.mirror_draw", DEV, 0, "OoT, with hr.host and hr.mirror: hr loads each model the mirror names and, at debug.dump's present, draws the shown models into its own targets (hr_<present>/ beside the dump)") \
     S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (renderer/vk_fence.h), each hashed and handed to hr with its pass's draws") \
-    I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)")
+    I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \
+    S(HR_COMPARE_INPUTS, "hr.compare_inputs", DEV, "", "with hr.compare: <hex program>,...: also the images each pass whose last program starts with one of those (8 hex digits) sampled, handed as its inputs (what hr asks for with gpu_compare_inputs)")
 
 /* the controls (runtime/nn_hid.c): the gamepad input that presses each Switch button (HOS_PAD_* position, -1 none, -2 the
    default) and its two keys (<code>,<code>; "" the default), the keys of the sticks after them */

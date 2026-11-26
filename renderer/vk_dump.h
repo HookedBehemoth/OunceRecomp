@@ -38,7 +38,8 @@ struct DumpItem {
     uint32_t level = 0, layer = 0;   // (the attachment's mip level and layer (a 3D image's slice))
     bool claimed = false;   // (numbered for its frame: the writer frees it, not its list)
     // (hr.compare, vk_fence.cpp: 1 a pass's attachment: its place among the frame's steps, its texels in their own format
-    // only when a program row can select it; 2 an image a consumer draw sampled at a rule's slot, all its layers. 0: the dump's)
+    // only when a program row can select it; 2 an image a consumer draw sampled at a rule's slot, all its layers; 3 an
+    // image a requested pass's draws sampled (gpu_compare_inputs), its level 0 and all its layers, what: where. 0: the dump's)
     int fence = 0;
     int rule = -1;   // (2: the slot rule)
     uint32_t layers = 1, texel = 0;   // (the layers copied; bytes per texel as copied)

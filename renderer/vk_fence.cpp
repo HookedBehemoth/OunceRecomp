@@ -37,9 +37,11 @@ struct Rule {
     int nth;          // (-1: the last)
     int slot;         // (-1: a program row)
     int layer;        // (a slot row of a layered image: its layer)
+    bool all = false; // (the draws of every pass that wrote the image in the frame, in order; else its last writer's)
 };
 constexpr Rule kRules[] = {
     {"sky_lut", {0x37178ba0}, 0, 0, 0, -1, 0},
+    {"depth", {0xcd9a8335}, -1, 0, 0, 0x20, 0, true},   // (the scene depth (D32F) nld reads; hr's one rendering is the prepass and Link's pass)
     {"nld", {0xcd9a8335}, 0, 0, 0, -1, 0},
     {"water_surface_depth", {0xd7203064}, 0, 0, 0, -1, 0},
     {"water_front_info", {0xae130d43}, 0, 0, 0, -1, 0},
@@ -146,6 +148,15 @@ std::mutex mu;
 std::deque<Frame> frames;
 int64_t last_claim = -1;
 
+std::mutex want_mu;
+std::vector<uint32_t> want_progs;   // (gpu_compare_inputs: the passes' last programs, top 32 bits)
+std::atomic<bool> want_any{false};
+bool input_wanted(uint64_t key) {
+    if (!want_any.load(std::memory_order_relaxed)) return false;
+    std::lock_guard lk(want_mu);
+    return std::find(want_progs.begin(), want_progs.end(), (uint32_t)(key >> 32)) != want_progs.end();
+}
+
 std::atomic<void (*)(const hr_cmp_target*)> sink_target{nullptr};
 std::atomic<void (*)(int64_t)> sink_done{nullptr};
 
@@ -161,7 +172,7 @@ void deliver(Frame& fr) {
             if (it->texel == 4 && d24(it->format))   // (D24: the depth in the low 24 bits; the copy leaves the top 8 undefined)
                 for (uint64_t k = 0; k < it->bytes / 4; k++) ((uint32_t*)it->map)[k] &= 0xFFFFFFu;
         }
-    int handed = 0;
+    int handed = 0, absent = 0;
     for (int r = 0; r < kNRules; r++) {
         const Rule& rule = kRules[r];
         int at = -1, writer = -1;   // (the item holding the texels; the step item of the target's pass)
@@ -189,6 +200,7 @@ void deliver(Frame& fr) {
         }
         if (at < 0) {
             logf("direct: compare: p%lld %s: no such pass in the frame", (long long)fr.frame, rule.name);
+            absent++;
             continue;
         }
         const DumpItem* it = fr.items[at];
@@ -202,19 +214,40 @@ void deliver(Frame& fr) {
         std::vector<hr_cmp_binding> binds;
         std::vector<hr_cmp_draw> draws;
         uint64_t bind_bytes = 0;
-        if (ws && ws->draws) {
-            for (const FenceDraw& d : *ws->draws)
-                for (const FenceBinding& b : d.bindings)
-                    binds.push_back({b.stage, b.kind, b.slot, b.size, b.address, b.bytes.empty() ? nullptr : b.bytes.data()}), bind_bytes += b.bytes.size();
-            size_t k = 0;
-            for (const FenceDraw& d : *ws->draws) {
-                hr_cmp_draw x{};
-                x.ls = d.ls, x.dn = d.dn, x.keys[0] = d.keys[0], x.keys[1] = d.keys[1], x.count = d.count, x.instances = d.instances;
-                x.nbindings = (uint32_t)d.bindings.size(), x.bindings = binds.data() + k;
-                k += d.bindings.size();
-                draws.push_back(x);
+        std::vector<const std::vector<FenceDraw>*> sources;   // (the writers' draws, in order)
+        if (rule.all && rule.slot >= 0) {
+            for (int i = 0; i < at; i++) {
+                const DumpItem* s = fr.items[i];
+                if (s->fence == 1 && s->id == it->id && s->level == 0 && s->layer == layer && s->draws &&
+                    (sources.empty() || sources.back() != s->draws.get()))
+                    sources.push_back(s->draws.get());
             }
+        } else if (ws && ws->draws) {
+            sources.push_back(ws->draws.get());
         }
+        {
+            for (const auto* src : sources)
+                for (const FenceDraw& d : *src)
+                    for (const FenceBinding& b : d.bindings)
+                        binds.push_back({b.stage, b.kind, b.slot, b.size, b.address, b.bytes.empty() ? nullptr : b.bytes.data()}), bind_bytes += b.bytes.size();
+            size_t k = 0;
+            for (const auto* src : sources)
+                for (const FenceDraw& d : *src) {
+                    hr_cmp_draw x{};
+                    x.ls = d.ls, x.dn = d.dn, x.keys[0] = d.keys[0], x.keys[1] = d.keys[1], x.count = d.count, x.instances = d.instances;
+                    x.nbindings = (uint32_t)d.bindings.size(), x.bindings = binds.data() + k;
+                    k += d.bindings.size();
+                    draws.push_back(x);
+                }
+        }
+        uint32_t with_view = 0, with_world = 0;   // (the draws whose c3 of stage 0 holds view_proj (+0x30..+0x70), whose c4 has bytes)
+        for (const auto* src : sources)
+            for (const FenceDraw& d : *src) {
+                bool v = false, w = false;
+                for (const FenceBinding& b : d.bindings)
+                    if (b.kind == 0 && !b.bytes.empty()) v |= b.slot == 3 && b.stage == 0 && b.bytes.size() >= 0x70, w |= b.slot == 4;
+                with_view += v, with_world += w;
+            }
         hr_cmp_target t{};
         t.size = sizeof t;
         t.present = fr.frame;
@@ -229,22 +262,66 @@ void deliver(Frame& fr) {
         t.hash = XXH64(texels, plane, 0);
         t.ndraws = (uint32_t)draws.size(), t.draws = draws.data();
         logf("direct: compare: p%lld %s: step %d prog %016llx %s image #%u format %d %ux%u level %u layer %u: xxh64 %016llx; %u draws, "
-             "%zu bindings (%llu bytes)%s",
+             "%zu bindings (%llu bytes), %zu passes; c3 view %u, c4 %u%s",
              (long long)fr.frame, rule.name, ws ? step[writer] : -1, (unsigned long long)t.program, t.att, it->id, (int)it->format, t.width,
-             t.height, t.level, t.layer, (unsigned long long)t.hash, t.ndraws, binds.size(), (unsigned long long)bind_bytes,
+             t.height, t.level, t.layer, (unsigned long long)t.hash, t.ndraws, binds.size(), (unsigned long long)bind_bytes, sources.size(), with_view, with_world,
              rule.slot >= 0 && !ws ? " (no write of it in the frame)" : "");
         if (auto f = sink_target.load()) f(&t);
         handed++;
     }
+    // (the requested passes' inputs: each after its pass's steps, its step the pass's last one)
+    int inputs = 0;
+    for (size_t i = 0, last = SIZE_MAX; i < fr.items.size(); i++) {
+        const DumpItem* it = fr.items[i];
+        if (it->fence == 1) last = i;
+        if (it->fence != 3 || !it->bytes) continue;
+        const uint64_t plane = (uint64_t)it->src_w * it->src_h * it->texel;
+        for (uint32_t ly = 0; ly < it->layers; ly++) {
+            char name[96];
+            int k = std::snprintf(name, sizeof name, "in %016llx %s", (unsigned long long)it->prog, it->what.c_str());
+            if (it->layers > 1) std::snprintf(name + k, sizeof name - k, " layer %u", ly);
+            hr_cmp_target t{};
+            t.size = sizeof t;
+            t.present = fr.frame;
+            t.name = name;
+            t.step = last != SIZE_MAX ? (uint32_t)step[last] : UINT32_MAX;
+            t.program = it->prog;
+            std::memcpy(t.att, "in", 3);
+            t.format = (uint32_t)it->format;
+            t.width = it->src_w, t.height = it->src_h, t.level = 0, t.layer = ly;
+            t.texels = (const uint8_t*)it->map + plane * ly, t.texel_bytes = plane;
+            t.hash = XXH64(t.texels, plane, 0);
+            logf("direct: compare: p%lld %s: step %d image #%u format %d %ux%u: xxh64 %016llx", (long long)fr.frame, name,
+                 last != SIZE_MAX ? step[last] : -1, it->id, (int)it->format, t.width, t.height, (unsigned long long)t.hash);
+            if (auto f = sink_target.load()) f(&t);
+            inputs++;
+        }
+    }
     if (auto f = sink_done.load()) f(fr.frame);
-    logf("direct: compare: the frame after present %lld: %d of %d targets handed over, %d steps%s", (long long)fr.frame, handed, kNRules,
-         n_steps, sink_target.load() ? "" : " (no sink: logged only)");
+    logf("direct: compare: the frame after present %lld: %d of %d targets handed over (%d with no pass in the frame), %d inputs, %d steps%s",
+         (long long)fr.frame, handed, kNRules, absent, inputs, n_steps, sink_target.load() ? "" : " (no sink: logged only)");
 }
 
 }  // namespace
 
 bool fence_recording() {
     if (first_frame() < 0) return false;
+    static const bool wants = [] {   // (hr.compare_inputs: the requests a run starts with)
+        const char* v = dbg_value(SET_HR_COMPARE_INPUTS);
+        std::vector<uint32_t> progs;
+        for (const char* p = v; p && *p;) {
+            char* e = nullptr;
+            const unsigned long long k = std::strtoull(p, &e, 16);
+            if (e == p) break;
+            progs.push_back((uint32_t)k);
+            p = *e == ',' ? e + 1 : e;
+        }
+        std::lock_guard lk(want_mu);
+        want_progs = progs;
+        want_any.store(!progs.empty());
+        return true;
+    }();
+    (void)wants;
     const int64_t p = (int64_t)present_count();
     return is_frame(p) || is_frame(p + 1) || is_frame(p + 2);
 }
@@ -257,16 +334,19 @@ int fence_slot_group(uint64_t key, uint8_t stage, uint8_t bank, uint16_t offset)
 }
 
 void fence_executed(List* l, const List* callee) {
-    if (callee->fence_draws.empty() && callee->fence_uses.empty()) return;
+    if (callee->fence_draws.empty() && callee->fence_uses.empty() && callee->fence_inputs.empty()) return;
     l->fence_draws.insert(l->fence_draws.end(), callee->fence_draws.begin(), callee->fence_draws.end());
     l->fence_uses.insert(l->fence_uses.end(), callee->fence_uses.begin(), callee->fence_uses.end());
+    l->fence_inputs.insert(l->fence_inputs.end(), callee->fence_inputs.begin(), callee->fence_inputs.end());
 }
 
 void fence_pass(List* l, VkCommandBuffer cb) {
     if (!fence_recording()) {
-        l->fence_draws.clear(), l->fence_uses.clear();
+        l->fence_draws.clear(), l->fence_uses.clear(), l->fence_inputs.clear();
         return;
     }
+    std::vector<FenceInput> inputs;
+    inputs.swap(l->fence_inputs);
     auto draws = std::make_shared<std::vector<FenceDraw>>(std::move(l->fence_draws));
     l->fence_draws.clear();
     std::vector<FenceUse> uses;
@@ -308,7 +388,26 @@ void fence_pass(List* l, VkCommandBuffer cb) {
         if (!copy_native(cb, it, im, 0, 0, layers)) logf("direct: compare: %s's image #%u not copied (format %d)", kRules[u.rule].name, im->id, (int)im->format);
         l->dumps.push_back(it);
     }
+    // (a requested pass: the images its draws sampled, prepared assets left out (hr has them from the RomFS))
+    if (!inputs.empty() && input_wanted(l->pass.last_prog))
+        for (const FenceInput& u : inputs) {
+            const Image* im = pool_image(u.texture);
+            if (!im || im->placeholder || im->asset || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) continue;
+            auto* it = new DumpItem;
+            it->fence = 3, it->cb = cb, it->format = im->format, it->gpu = im->gpu, it->id = im->id;
+            it->src_w = im->width, it->src_h = im->height;
+            it->ls = l->serial, it->list_kind = l->info.kind, it->lr = l->info.lr, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog;
+            char w[48];
+            std::snprintf(w, sizeof w, "s%u c%u+%#x", u.stage, u.bank, u.offset);
+            it->what = w;
+            const uint32_t layers = im->type == VK_IMAGE_TYPE_3D ? im->depth : im->layers;
+            if (!copy_native(cb, it, im, 0, 0, layers)) logf("direct: compare: input %s of %016llx: image #%u not copied (format %d)", w,
+                                                             (unsigned long long)l->pass.last_prog, im->id, (int)im->format);
+            l->dumps.push_back(it);
+        }
 }
+
+bool fence_inputs_wanted() { return want_any.load(std::memory_order_relaxed) && fence_recording(); }
 
 bool fence_claim(const std::vector<DumpItem*>& items, uint64_t frame) {
     if (!is_frame((int64_t)frame)) return false;
@@ -356,4 +455,12 @@ void fence_present(uint64_t present) {
 /// hr's host gives its comparator's entries (hrhost/hr_host.h hr_host_cmp_game_target / hr_host_cmp_game_done); null: none
 extern "C" MKWVK_EXPORT void gpu_compare_sink(void (*target)(const hr_cmp_target*), void (*done)(int64_t)) {
     hsd::sink_target.store(target), hsd::sink_done.store(done);
+}
+
+/// hr asks for the inputs of the passes whose last program's top 32 bits are progs[0..n) (vk_fence.h "Inputs"), from the
+/// next comparison frame on; n 0: none. Any thread
+extern "C" MKWVK_EXPORT void gpu_compare_inputs(const uint32_t* progs, uint32_t n) {
+    std::lock_guard lk(hsd::want_mu);
+    hsd::want_progs.assign(progs, progs + n);
+    hsd::want_any.store(n != 0);
 }
