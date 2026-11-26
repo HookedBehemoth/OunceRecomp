@@ -235,6 +235,31 @@ dispatch, so a scene with no disturbers binds zeros. Their writer is still U.
 
 With no disturbers the ripple UBOs are zero; their writer is open (see "Open questions").
 
+## The surface colour draw: inputs that differ (D: `verify_hf_batch15` list 261408 draw 1 against the zoo's pass 79)
+
+The draw is `Land_HrlField_ZoraRiver_A_04`, VS `e7d552678e8e86c2`, FS `8303d6314a008f98`. All 67 VS words and 206
+of the 223 FS words are equal. The terms are from the FS's IR (C).
+
+| Input | Game | Zoo | Term it feeds |
+|---|---|---|---|
+| env 0x408 | 1 | 0 | Gates the FS's own cascade lookup: without it the surface takes no sun shadow. The gate is `env 0x408 != 0` and sat(z') ≤ the slot-18 texel (`gsys_static_depth_shadow`; the 4×4 white dummy in HF, so always true) |
+| env 0x40c | 1 | 0 | Gates the clustered light loop (camera block +0x940.., bank 0 +0x510): no local lights |
+| env 0x3d0, 0x3d4 | 0, 0.02 | 1e30, 0 | The cloud projection's fade-in: sat((d − 0x3d0) × 0x3d4) × c3 +0x290 × (1 − `gsys_projection0`.x) |
+| slot 5 `gsys_gbuffer_shadow`, env 0x290..0x29c | the sim's 256×256 image; (−0.5625, 1.75, 0.0625, 0.0625) | BlackOpaque; zeros | The ripple normal: uv = world xz × (0x298, 0x29c) − (0x290, 0x294); .y / .z perturb the normal (STOPGAP(water-sim)) |
+| env 0x430..0x438, 0x70c | 0.001, 0.0005, 2; 1 | 0 | The shadow lookup's receiver offset |
+| slot 11 `gsys_user5` | the fog pre-pass's second target (#4205) | BlackOpaque | out = colour × .w + .rgb. In HF the image is (0, 0, 0, 1) except 840 texels |
+| c7 +0x24 | 1.00822 | 1 | A factor on the reflection term |
+| env 0x284 | 1e6 | 0 | Not read by this FS's live code |
+| camera block +0x3170..0x31af | uninitialised | 0 | The static shadow's matrix: the uv of the slot-18 lookup; the dummy makes it irrelevant |
+
+The rules for the env words are in [blocks-environment.md](blocks-environment.md) ("Words only a few programs
+read", and the cloud fade words). The other bindings have a counterpart in the zoo: the merge target, the three fog
+volumes, the cascades, both projection textures, the probe cube, the sky LUT, the half-size colour and the linear
+depth. Their contents are not compared here.
+
+State of the game's draw: cull back (2), depth test LEQUAL-class (function 3) with depth write, no blend, colour
+write mask 0xf, 4,062 indices. The zoo's trace holds no state or samplers to compare.
+
 ## Slots the surface reads that the zoo does not bind
 
 L14 / L15 (`gsys_projection0` / `1`, view slots 7 / 8) are the env's ProjShadowA / ProjShadowB textures, written at
