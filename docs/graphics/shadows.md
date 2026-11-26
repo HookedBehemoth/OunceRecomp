@@ -538,13 +538,32 @@ foliage's about 2400 becomes 2432.
 | L field | Value |
 |---|---|
 | +0x668..+0x67c, the box | centre ± (the AABB extent at +0x650..+0x664 + the pad at +0x6c4..+0x6cc) / 2 |
-| +0x248..+0x287, the light's world-to-map matrix | written at 0x8049eb24 (the formula is not decoded) |
+| +0x248..+0x287, the light's world-to-map matrix | B × P × V, see "The light camera" below (0x8049eac0..0x8049ec08) |
 | +0x620..+0x64f, the box matrix (3 rows) | written at 0x8049ede4 (the formula is not decoded) |
 | +0x2a4..+0x2ac, the direction | default `[M+0xc50]`+0x198..+0x1a0, with per-light overrides |
 | +0x7c8 | a fade by distance |
 | +0x7dc | f27 × f26 |
 | +0x828 | L+0x7fc × L+0x7f8 (× M+0xc38 for type 0) |
 | +0x6b4, +0x6b8 | from the environment records |
+
+**The light camera (C).** `light_local_shadow_update` places an orthographic camera on the box:
+
+1. The direction D = L+0x2a4..+0x2ac. Its default is the sun's, `[M+0xc50]`+0x198..+0x1a0 (0x8049e0ac, 0x8049e12c),
+   with per-light branches for L+0x5f8 bits 7, 12 and 24 and M+0xc08 = 1.
+2. The box corners use min = L+0x668 (copied to +0x288) and max = L+0x674 (copied to +0x294). The eye E = L+0x140 is
+   the mean of the eight corners, which is the box centre. The target is E + D (L+0x14c). The up vector L+0x158 is
+   (0, 0, 1), with another branch when |D.y| ≤ 0.01 (0x8049e34c..0x8049e368).
+3. The view V (L+0x110..+0x13f, 3 rows) is a look-at: z = normalize(E − (E + D)) = −D, x = normalize(up × z),
+   y = z × x, and the translation is −(row · E) (0x8049e3b0..0x8049e520).
+4. The eight corners in view space give the bounds: x → L+0x238 / +0x23c, y → L+0x240 / +0x244, z → near L+0x230 and
+   far L+0x234 (0x8049e5d0..0x8049e914). If far − near is less than L+0x2a0 (= L+0x7b8), far is moved out to make it so.
+5. The orthographic P (L+0x1a4..) is 2 / (r − l), −(r + l) / (r − l), and the same for y. z gets −2 / (f − n) and
+   −(f + n) / (f − n) (0x8049e940..0x8049e9c8).
+6. L+0x248 = B × P × V. B is the constant at 0x83f499fc: rows (0.5, 0, 0, 0.5), (0, −0.5, 0, 0.5), (0, 0, 0.5, 0.5),
+   (0, 0, 0, 1). This is the block's cShadowMatrix. The casters draw with V and P.
+
+The AABB at L+0x650..+0x664 is written at 0x8049f8a0 from `f_80360a60`(…, 30.0, …) on one branch. Its other sources
+are not read (U).
 
 **The params** (`light_shadow_params_write` 0x831eb120; inlined copy `f_8034bb40`, caller `f_803521d0`). These
 conditions feed the table:

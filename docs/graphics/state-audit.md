@@ -227,6 +227,15 @@ cull front. Their depth passes carry depth bias (0.2, 0, 7) (one draw at 1024²:
    reads)?
 2. Which casters go into each map (the 2432² map draws `Foliage_Turf_Alb` with fs 91d8621e and d7fb6538)?
 
+**Answered (in part)** in shadows.md, "Recipe: what a light hands over" (C):
+
+1. The maps belong to the light objects L in the local shadow manager M's list `[M+0xab0]` (M is `pass_local_shadow`'s
+   a0). The map is L's depth sub-object L+0x100, sized L+0x5e8 by `light_local_shadow_update`. That function also
+   places the view: an orthographic look-at from the box centre along D (the sun's direction by default) with up
+   (0, 0, 1), and near / far / x / y fitted to the box's corners. cShadowMatrix is the bias × P × V at L+0x248.
+2. The casters draw in pass 8, cascade 0. The turf drawer draws its main instance list there when drawer+0xc bit 2 is
+   set. Which models go into the player light's job, and the AABB sources, are U (run request in shadows.md).
+
 ### RE-3: depth bias
 
 **Answered (in part)** in [shadows.md, "Recipe: the depth bias"](shadows.md#recipe-the-depth-bias-polygon-offset):
