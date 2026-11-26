@@ -125,10 +125,9 @@ view+0x37) + w14 (0x807f796c..0x807f79b8); the writer of view+0x36 is U.
   ≠ 0 (0x80a3ba94). The eye is entry+0x1c / +0x24, copied to +0x28 / +0x30 and passed to `tera_view_update`
   (0x80a3bb3c..0x80a3bb5c). The range factor (f10 × 0.75, for the stage named "Ground", 0x80a39d90) and the level
   limits are that view entry's.
-- **Which tera view the cube's render view maps to (U).** The map's writer is not found. If it is the main camera's
-  tera view, the cube draws the main selection re-culled per face; the five lod-0 tiles in face 1 fit that, since
-  the cube eye is near the player (I). Probe: at 0x8008f9e4 log ctx+0x38, ctx+0x39, ctx+0x63 and the byte c for the
-  cube face passes and the main pass; at 0x80436d10 log w3, x4 and x6.
+- **Which tera view each pass draws (C, mirror_draw_26).** Every pass maps to tera view 0: the main pass (pass byte 0),
+  the prepass (2), the env cube (7) and the cascades (8, cameras 5 / 6 / 7). So the cube draws the main view's
+  selection and classes, tested again against each face's planes. The map's writer is not found.
 - **The test runs per pass (C).** `draw_deformable_model` keeps one record mask per key
   `a1<<16 | ctx+0x38<<8 | ctx+0x63` plus the stamp F+0x46c (0x80436038, 0x80436120). On a miss it calls
   `tera_view_mask_build` 0x8043d720 (0x80436d10) with these arguments:
@@ -137,7 +136,24 @@ view+0x37) + w14 (0x807f796c..0x807f79b8); the writer of view+0x36 is U.
   - O, entry[a1]+0xd0 when the pass byte is 0 or 3 (0x80435fe0), else 0;
   - s0, `[G+0xf00]` when the pass byte is 7, else −1.0.
 
-  So each cube face is tested against its own camera record's planes. That every face has its own ctx+0x63 is I.
+- **The env cube's test (C, mirror_draw_28..30).**
+  - The game draws one cube face per frame, in the order +x, −x, +y, −y, +z, −z. Each face uses camera 0 of the
+    cube's render view, so ctx+0x63 is 0 for every face. The record holds that frame's face, and the mask is built
+    again for each face.
+  - `tera_view_mask_build` builds the planes with `f_8043e080` (bl at 0x8043d880) and s0 as its far argument
+    (0x8043e080..0x8043e184):
+    - a1+1 = (s0 < 0) turns on the box pre-test against F+0x250..+0x264;
+    - when s0 = 0, the far plane is left out (5 planes);
+    - when s0 > 0, the far plane is at s0;
+    - when s0 < 0, the far plane is F's far, F+0x1cc.
+  - For the cube, s0 = `[G+0xf00]`, which is 1000 in the HF run. So a face tests its side planes and near 0.1
+    against a far plane at 1000, with no box pre-test. F's own far (45) applies to the cube's other drawables, not to
+    the terrain.
+  - With these planes, hr's HF cube face 1 holds 5 / 34 / 30 tiles of class 0 / 1 / 2, as the game's face 1 does
+    (programs 51 / 27 / 3).
+  - The main view's mask is built by `f_83a741c0` (lr 0x83a74380) with F near 0.1, far 25000, fovy 0.873, and
+    O = `entry+0xd0`, which is set (w[O] 0x7801, f[O+0x6a0] 5.28, b[O+0x6df] 0). The cascades' masks are built
+    by the same caller, with O = 0.
 
 ### The seam programs (C)
 
