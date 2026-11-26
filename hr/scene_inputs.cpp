@@ -680,7 +680,9 @@ void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (0x408 / 0x40c: [scene+0xe20] bits 41 / 40 (e20_bit41 / e20_bit40))
     constexpr uint32_t kE20Bits = 0x408;
     putf(out, kE20Bits, {e20_bit41, e20_bit40});
-    putu(out, env::procedural__max_lights_per_tile, {0});
+    // (env 0x710, procedural +0x500: u32 1000, stored by the struct's initialiser f_80dd8840 0x80dd89d4..0x80dd89f0, not by
+    // scene_env_procedural_update; the Model FS runs min(a cluster tile's light count, it) + 1 loop iterations)
+    putu(out, env::procedural__max_lights_per_tile, {1000u});
     if (volume_fog_on && fog.enabled) {
         // (the fog words (both captures): cSkySunDir +0x5e0 the sun's travel; cVolumeFogParams +0x5f0 (start,
         // end, z power, 1); cResolutionScale +0x600 (xyz, 0))
