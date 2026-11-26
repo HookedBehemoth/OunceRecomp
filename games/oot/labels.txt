@@ -1684,13 +1684,13 @@
 80653a40 texture_is_cube                   # slice 57 (implementer), checked: (dim +0x82 & ~1) == 8
 80a38800 tera_scene_init                  # docs/graphics/terrain.md STOPGAP(terrain-lod): the tera scene (0x3450 bytes): its heap, the view entries (0xf8 bytes, count +0x1e28, base +0x1e30), their ubo objects
 80a34fa0 tera_scene_load_tscb             # docs/graphics/terrain.md STOPGAP(terrain-lod): parses the tscb (byte-swapped): scene +0x24 = hdr +0x10 (world_scale), +0x18..+0x20 = hdr +0x50..+0x58 (root_size at +0x20), the areas
-80a39ff0 tera_view_init                   # docs/graphics/terrain.md STOPGAP(terrain-lod): view defaults: +0x3c m = 0.7, +0x55c LOD scale 1, +0x10 40000 (max distance); computes the ranges
-80a39c40 tera_scene_view_setup            # docs/graphics/terrain.md STOPGAP(terrain-lod): per view: tera_view_set_size(16), the Ground stage's r[0] x= f10 x 0.75 (f10 by W > 8000 and x2), view params, tera_view_ranges_update
-80a3a2d0 tera_view_set_size               # docs/graphics/terrain.md STOPGAP(terrain-lod): view +0x44 and every stage's r[0] = 2 x root_size x world_scale, r[4] = the size arg; recomputes the ranges
-80a3a1f0 tera_view_ranges_update          # docs/graphics/terrain.md STOPGAP(terrain-lod): tera_lod_ratios(m = +0x3c, 0.5), then each stage's ranges scaled by view +0x55c
-80a3c0d0 tera_lod_ratios                  # docs/graphics/terrain.md STOPGAP(terrain-lod): 16 (start, end) pairs: end_k = 0.5^k, start_15 = 0, start_k = start_k+1 + m (end_k - start_k+1)
-80a3bfc0 tera_lod_ranges_scale            # docs/graphics/terrain.md STOPGAP(terrain-lod): (f, r, ratios): r +8 + 8k = f r[0] x the ratio pairs
+80a39ff0 tera_view_init                   # zoo/render/terrain.cpp: view defaults: +0x3c m = 0.7, +0x55c LOD scale 1, +0x10 40000 (max distance); computes the ranges
+80a39c40 tera_scene_view_setup            # zoo/render/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): per view: tera_view_set_size(16), the Ground stage's r[0] x= f10 x 0.75 (f10 by W > 8000 and x2), view params, tera_view_ranges_update
+80a3a2d0 tera_view_set_size               # zoo/render/terrain.cpp: view +0x44 and every stage's r[0] = 2 x root_size x world_scale, r[4] = the size arg; recomputes the ranges
+80a3a1f0 tera_view_ranges_update          # zoo/render/terrain.cpp: tera_lod_ratios(m = +0x3c, 0.5), then each stage's ranges scaled by view +0x55c
+80a3c0d0 tera_lod_ratios                  # zoo/render/terrain.cpp: 16 (start, end) pairs: end_k = 0.5^k, start_15 = 0, start_k = start_k+1 + m (end_k - start_k+1)
+80a3bfc0 tera_lod_ranges_scale            # zoo/render/terrain.cpp: (f, r, ratios): r +8 + 8k = f r[0] x the ratio pairs
 80a3ba20 tera_scene_view_update           # docs/graphics/terrain.md STOPGAP(terrain-lod): per frame and view: entry +0x18 = the LOD scale arg, then tera_view_update
 80a3bbd0 tera_view_update                 # docs/graphics/terrain.md STOPGAP(terrain-lod): view +0x55c = the LOD scale (dirty bit 0x10), the stages' per-frame vfuncs +0x48 / +0x50, the selection update
-807f75e0 tera_ground_select               # docs/graphics/terrain.md STOPGAP(terrain-lod): the Ground stage's vfunc +0x40: the breadth-first node walk and the gsys_user0 LOD rows at stage +0x230 (0x807faa24)
-807fb000 tera_ground_node_test            # docs/graphics/terrain.md STOPGAP(terrain-lod): one node: the eye distance (3D box with heights, else 2D), leaf when size < 16 / d > end_k / k > max, cull when d > view +0x10
+807f75e0 tera_ground_select               # zoo/render/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): the Ground stage's vfunc +0x40: the breadth-first node walk and the gsys_user0 LOD rows at stage +0x230 (0x807faa24)
+807fb000 tera_ground_node_test            # zoo/render/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): one node: the eye distance (3D box with heights, else 2D), leaf when size < 16 / d > end_k / k > max, cull when d > view +0x10
