@@ -1930,3 +1930,11 @@
 803d2930 wm_palette_select_update         # docs/graphics/injection.md "Time of day, weather and the palette blend": (P = wm env+0x70, request): loads the requested palette into P+0x18, steps the blend weight P+0x28c by request +0x710 x rate[request +0x248]
 82dfa2c0 light_component_set_on           # docs/graphics/injection.md "Lights from game logic": (component, on, index or -1): b[O+0x2f0] bit 0 = on, w[O+0x48] |= 2 for the light objects O of the list component+0x40
 82dfa480 light_component_player_update    # docs/graphics/injection.md "Lights from game logic": from actor_player_calc: w[O+0x268] bit 4 on the player's light objects by player state; marks them dirty
+8058f340 foliage_contact_point_push       # docs/graphics/injection.md "The foliage at the seam": (C, record {pos, word +0xc, half +0x10, byte +0x12}) into the back buffer of C+0x3d0 under mutex C+0x3a8, nearest to C+0x348 kept
+8058c800 foliage_contact_segment_push     # docs/graphics/injection.md "The foliage at the seam": (id, F, p0, p1, flag, flag) into the back buffer of C+0x13f8 under mutex C+0x13d0
+8058cb20 foliage_actor_contacts_update    # docs/graphics/injection.md "The foliage at the seam": pushes an actor's contact points and bone segments; called from player_movement
+803a13e0 foliage_bone_segment_push_a      # docs/graphics/injection.md "The foliage at the seam": a segment between two bones (skeleton vfunc +0x78), then foliage_contact_segment_push
+803a1860 foliage_bone_segment_push_b      # docs/graphics/injection.md "The foliage at the seam": as foliage_bone_segment_push_a, the other variant
+80c61e40 foliage_scene_setup              # docs/graphics/injection.md "The foliage at the seam": (F, args: three names +0x20/+0x130/+0x240, stage object +0x18); enable bits into F+0x30, then foliage_ctx_scene_setup
+80c62200 foliage_ctx_scene_setup          # docs/graphics/injection.md "The foliage at the seam": stores the stage object at C+0x2a90, sets up object a, tail-calls cull_scene_blocks_init
+82c20a40 foliage_mgr_update               # docs/graphics/injection.md "The foliage at the seam": F's vtable slot 0x84b44810; loads the Res lists and packs the parameter blocks, calls the cut debug step f_82c21f00

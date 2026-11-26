@@ -1619,7 +1619,7 @@ the engine scene once per frame. The engine does not blend (C unless marked).
    time table per world (`ResEnvPaletteTimeTable`) and weather influence params (`ResWeatherInfluenceParam`).
    `scene_env_wm_update` also writes the clock W+0x864 (from input +0x14), the sun vector W+0xb2c..+0xb34
    ([palette-chain.md](palette-chain.md)), EV and 2^−EV (W+0x6b4, +0x6c0), the cloud scroll (`env_cloud_scroll_update`,
-   W+0x2f0) and the wind (W+0x12bc.., 8 words, read by `vegetation_ctx_update`).
+   W+0x2f0) and the wind (W+0x12ac.., that is `[wm+0x578]`+0x12bc, 8 words, read by `vegetation_ctx_update`).
 4. **The blended value.** No pass stores a blended palette. Every reader calls `scene_env_value_get` 0x803da5b0(P,
    index, 0) or `scene_env_color_get` 0x803e2380 under the mutex P+0x28. It reads palette A = `[P+0x20]` (else
    `[P+0x10]`) and palette B = `[P+0x18]`, each through the palette's virtual +0x38, and mixes them by w = P+0x28c.
@@ -1652,7 +1652,7 @@ that point the frame's blend state is final. hr calls the game's getters itself:
   (ExposureValue 0, BgDifIntensity, FogColor 0x4c, SkySunColor 0x3b, the white balance 0x2e / 0x2f, the sky
   parameters 0x3c..0x3e and 0x6b..0x71);
 - it copies W+0x864 (clock), W+0xb2c..+0xb34 (sun vector), W+0x8a4 (the sky's minimum elevation) and W+0x2f0
-  (cloud scroll) and W+0x12bc (wind).
+  (cloud scroll) and W+0x12ac (wind).
 
 hr then derives its words itself, which replaces `STOPGAP(mirror-draw-env)`'s fixed sun and `STOPGAP(weather)`. The
 getters take the mutex P+0x28 themselves. hr must call them on that thread, or copy the values out there.
@@ -1689,6 +1689,106 @@ What is traced so far (the rows in "Lights, projectors, decals and screen filter
 Run request: break on 0x82dfa31c and log the caller, O and its vtable. Break on writes to O+0x2f0 bit 0 from any
 other site. Watch O's first 0x360 bytes across two frames of a moving torch-carrying actor: the words that change
 with the bone are the position, and the writer's PC is the bone-follow hook.
+
+## The foliage at the seam
+
+The inputs the foliage needs from the game, per input: the call, its arguments, and whose value it is. **Take**
+means game logic owns the value and hr reads it at the seam. **Ours** means hr computes it (from the files, the
+camera or its own settings). The facts on the UboCtx words are in [foliage.md](foliage.md), STOPGAP(foliage-ctx);
+the cut path is in "The grass cut contract" above.
+
+Names: the foliage manager F = `[g_84c9f2c8]`; the culling context C = `[F+0xf0]` (the `arg0` of
+`vegetation_ctx_update`); C's objects a = `[C+0x330]` and b = `[C+0x338]`.
+
+### The per-frame entry
+
+`cull_frame_begin` 0x805879e0(C, a1 view keys, a2 key count) is tail-called by `f_805879d0`, slot 0x84b44d38 of a
+vtable. Its caller is U statically; the label calls it the main thread's culling preparation (I). Per frame it:
+
+1. copies 0x32 bytes of `[F+0x140]` to C+0x2a98 (the flags passed as arg2 of `vegetation_ctx_update`);
+2. sets C+0x2a3c = `[g_84eb4b20+0x10]` (the step rate) and increments the frame counter C+0x2a40;
+3. steps b (`cull_object_b_frame`) and resets the GPU lists (`cull_gpu_lists_reset([C+0x340])`);
+4. calls `vegetation_ctx_update(C, view, C+0x2a98)` for each view of C+0x2a0 (count C+0x298, stride 0x498) whose
+   id (view+4) matches a key in a1 (stride 0x830).
+
+Hook: after `cull_frame_begin` returns. By then the game has written every **take** input below for the frame.
+
+### The inputs
+
+| Input | Where the game writes it (C unless marked) | Whose |
+|---|---|---|
+| Wind (UboCtx +0x70..+0x8c) | 8 words at `[[g_84c9e898]+0x578]`+0x12bc; the WorldMgr's env object ("Time of day, weather and the palette blend") | Take |
+| Step rate, frame count (+0x64, +0x68) | `[g_84eb4b20+0x10]`; the counter is the foliage's own | Take the rate; the count is ours |
+| Flags (arg2, +0x60 bits) | `[F+0x140]` (0x32 bytes); the writer of F+0x140 is U | Take (I) |
+| Contact points (+0x2b0..+0x4bf) | `f_8058f340`(C, record): see "The contact lists" | Take |
+| Contact segments | `f_8058c800`: see "The contact lists" | Take |
+| The player point and boxes (+0xc0..+0x12c, +0x1a0..+0x1bc) | C+0x348..+0x3a0. No writer found in the foliage code (0x80570000..0x805a0000, 0x82bf0000..0x82c45000, 0x80c40000..0x80cc0000): U | Take (I: the point is the centre the contact lists sort by) |
+| +0xa0 | `f_803a8c20` returns +0x87c of a parameter object (the inherit-chain getter pattern: own value when flag +0x8e7 bit 0 is set, else the parent's), picked by an id match at 0x80588344 | Take (I: a data parameter) |
+| +0xa4 | a byte of the `[g_84c9e180]` table: U | U |
+| The view (+0x90..+0xbc, +0x160..+0x168, +0x1e0..+0x1e8, +0x230..+0x2af, `cFrustums`) | the view entry: +0x28 direction, +0x34 / +0x38, +0x230 planes, +0x2bc cascades, +0x3dc sun, +0x3ec matrices | Ours: from the camera (see "The main view's camera binding") and the sun vector (W+0xb2c) |
+| Turf and Stone parameters (+0x138..+0x14c, +0x1d0..+0x22c) | `[b+0xc20..]`, copied from the Turf and Stone files | Ours: from the files |
+| The LOD object (+0x178..+0x1fc, +0x200..+0x214) | defaults stored at 0x80587ed4..; docked against handheld | Ours: hr's setting |
+| The parameter blocks (STOPGAP(foliage-blocks)) | packed once at load: `vegetation_res_lists_load` and `vegetation_shoot_param_pack`, both from `f_82c20a40` (slot 0x84b44810 of F's vtable) | Ours: from the files; no per-frame game input |
+
+### The contact lists
+
+Two double-buffered lists of things that bend the grass. The game writes the back buffer (1 − slot) under the
+list's mutex; `vegetation_ctx_update` reads the front buffer under the same mutex.
+
+- **Points.** `f_8058f340`(C, record). The record: position +0..+8, word +0xc, halfword +0x10, byte +0x12. The list:
+  C+0x3d0 + 0x800·buffer, slot `[C+0x3c8]`, mutex C+0x3a8, capacity `[list+0x28]`. The node stores the record and
+  its squared distance d² to the point C+0x348. When the list is full, the record replaces the farthest node if it is
+  nearer. When no node takes it, d < 15 and `[[C+0x2a90]+0x150]` is set, `f_8058cac0` runs (I: a debug path).
+- **Segments.** `f_8058c800`(id, F, p0, p1, flag a, flag b). The node: p0 +0..+8, p1 +0xc..+0x14, id +0x18, d²
+  (from p0) +0x1c, flag bytes +0x20 and +0x21. The list: C+0x13f8 + 0xb20·buffer, slot `[C+0x13f0]`, mutex C+0x13d0.
+  Callers: `f_803a13e0` and `f_803a1860`, which build p0 and p1 from two bones (the skeleton's vfunc +0x78 by bone
+  index), and two inlined copies in `f_8058cb20` (0x8058d450, 0x8058d740).
+- **The writer.** `f_8058cb20`(actor component) pushes both kinds. Its one caller is `player_movement` 0x82c415e0
+  (+0xb80); I: every actor with a foliage contact setting runs it, not only the player.
+- **The buffer swap.** No store to C+0x3c8 or C+0x13f0 was found in the foliage code: U.
+
+Hook: hr keeps the game's C and reads the front buffers under the two mutexes after `cull_frame_begin`, the way
+`vegetation_ctx_update` does (0x80589390..0x8058975c, 0x80589764..). Hooking the push calls is not needed.
+
+### The placement files
+
+The call chain (C):
+
+1. `f_832f3760` (slot 0x84bd2398 of a task vtable) matches the stage resource by the key "Main" and calls
+   `gpu_scratch_blocks_create`(resource+0x28, …). Besides the scratch blocks its label names, the function builds the
+   foliage scene arguments.
+2. `gpu_scratch_blocks_create` takes the stage's Banc path ("Work/Banc/…", "….bcett.json"), splits it, and calls
+   `f_80c61e40`(F, args). args+0x20, +0x130 and +0x240 are three name strings (I: the field and section names); args+0x18
+   is a reference-counted stage object (+0x164).
+3. `f_80c61e40` copies the names (args+0x240 to F+0x1a0) and the per-kind enable bits into F+0x30 bits 5..11 from the
+   stage object's getters (`f_80c62140`, `f_80c61b80`, `f_80c620e0`, `f_80c61be0`, `f_80c63810`, `f_80c621a0`,
+   `f_80c61d50`), then calls `f_80c62200`(C, args) when C exists.
+4. `f_80c62200` stores the stage object at C+0x2a90, calls `f_80c64d60`(a, args) and tail-calls
+   `cull_scene_blocks_init`(b, args).
+5. `cull_scene_blocks_init` requests the files: `foliage_unit_placement_file_load` twice (b+0x628, b+0x670: LowTree,
+   Ornament; arguments: slot, out, args+0x20, args+0x130) and `foliage_placement_file_load` six times (b+0x878,
+   +0x9a8, +0xad8, +0xc08, +0xd38, +0xe68; arguments: slot, out, args+0x20, args+0x130, args+0x240, the kind's
+   enable bit). Then `cull_task_block_fill` and `f_80c63e70` repack each file.
+
+**Streaming and unload.** The loads run once per stage load. No other caller exists, so there is no per-tile
+streaming of placement files (C for the call graph). The per-stage unload is U; the manager's destructor
+`f_82c22030` frees C+0x2ad8 and C+0x2b00 and drops C+0x2a90.
+
+Hook: the entry of `f_80c61e40` (x0 = F, x1 = args). hr takes the three names and the enable bits, and loads and
+packs the files itself (Ours).
+
+### The cut path
+
+"The grass cut contract" above has the contract. `grass_cut_task_notify` 0x82c23d00 has one caller,
+`grass_cut_task_match` 0x82c248a0, inside b's frame step. hr calls it for each hit item in its own step, before the
+game's next frame reads the item's bit 0. hr also queues the record on the listener `[b+0x18]`.
+
+Run requests for the foliage seam:
+
+- Trace the caller of slot 0x84b44d38 (break on 0x805879d0, log LR and the thread).
+- Watch C+0x348 and C+0x3c8: the writers' PCs are the player point and the buffer swap.
+- Watch F+0x140 for its writer.
+- Break on 0x80c61e40 at a stage change and log the three names and F+0x30.
 
 ## Unknowns and the runs that settle them
 
