@@ -343,15 +343,17 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         uint64_t vs, fs;
         const Program* p = nullptr;
     };
-    // (the env cube's: terrain_ground 51 / 27, assign cubemap, LOD 0 / 1 (the captures' cube face draws
+    // (the env cube's: terrain_ground 51 / 27 / 3, assign cubemap, class 0 / 1 / 2 (program 3 takes the class-1 material
+    // words, STOPGAP(terrain-material)) (the captures' cube face draws
     // cec7da99 / 762c6821); their stage keys are not recorded: vs = fs = 0 skips the check, the keys are printed)
-    enum { kLod0, kLod1, kZLod1, kZLod0, kCube0, kCube1, kProgs };
+    enum { kLod0, kLod1, kZLod1, kZLod0, kCube0, kCube1, kCube2, kProgs };
     Prog progs[kProgs] = {{ground, 48, 0xe96efcf1e36c274aull, 0xe44eaa187cd81e7eull},
                           {ground, 24, 0x762d05c635245e6eull, 0xabcfa60e6235ecd3ull},
                           {ground, 54, 0x4e0e6f527e808105ull, 0x76525ac5066e9677ull},
                           {zonly, 2, 0xd1d1a84311b024bbull, 0x59847407de162004ull},
                           {ground, 51, 0, 0},
-                          {ground, 27, 0, 0}};
+                          {ground, 27, 0, 0},
+                          {ground, 3, 0, 0}};
     for (Prog& p : progs) {
         bool fresh = false;
         std::string why;
@@ -484,6 +486,35 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             float x0, z0, s, lo, hi;
             int level, n;
             bool main = true;   // (passes the main view's visibility test)
+            uint8_t faces = 0;  // (bit f: passes cube face f's test, TerrainOptions::cube_test)
+            int cls = 2;        // (the shader LOD class, tile_class)
+        };
+        // (the record's class, the shader LOD: 0 NormalNear, 1 NormalMiddle, 2 NormalFar (tera_ground_node_test
+        // 0x807fbdc8..0x807fbffc; docs/graphics/terrain.md "Recipe: the shader LOD class"). d is the near eye distance to
+        // the box; c = 0 when d <= t18, 1 when d <= t20, else 2; then raised to the minimum class; then once more when
+        // c != 2 and the far distance exceeds t1c (c = 0) or t24 (c = 1). The thresholds (tera_scene_view_setup
+        // 0x80a39cec..0x80a39e14): 32 / 40 / 300 / 350 when W > 499, else 60 / 70 / 300 / 350; the LOD scale does not
+        // scale them. STOPGAP(terrain-class): the minimum class view+0x39 is taken as 0 (its eye-height loop is not read
+        // in full), the selection flag as set, and the far distance is the 2D branch's (the far corner in x and z; the 3D
+        // branch takes the four corners at their own heights (0x807fbc4c..0x807fbcec), each sampled from the height data
+        // (f_83ab6580 / f_83ab6450 at the corners, 0x807fb9b8..0x807fbaa0): hr reads the height area's texel at the corner,
+        // which lies on the texel grid (the sampler's filtering is not read))
+        const bool big = W > 499.0f;
+        const float t18 = big ? 32 : 60, t1c = big ? 40 : 70, t20 = 300, t24 = 350;
+        // (corner_y: the corner heights (x0 z0, x1 z0, x0 z1, x1 z1), world; null: none, the 2D branch)
+        auto tile_class = [&](float x0, float z0, float s, float lo, float hi, const float* corner_y) {
+            const float dx = std::max({x0 - eye[0], 0.0f, eye[0] - (x0 + s)}), dy = std::max({lo - eye[1], 0.0f, eye[1] - hi}),
+                        dz = std::max({z0 - eye[2], 0.0f, eye[2] - (z0 + s)});
+            const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+            int c = d <= t18 ? 0 : d <= t20 ? 1 : 2;
+            float far2 = 0;
+            for (int k = 0; k < 4; k++) {
+                const float cx = (k & 1 ? x0 + s : x0) - eye[0], cz = (k & 2 ? z0 + s : z0) - eye[2];
+                const float cy = corner_y ? corner_y[k] - eye[1] : 0.0f;
+                far2 = std::max(far2, cx * cx + cy * cy + cz * cz);
+            }
+            if (c != 2 && std::sqrt(far2) > (c == 0 ? t1c : t24)) c++;
+            return c;
         };
         std::vector<Tile> tiles;
         // (the visibility test of f_8043d720 0x8043d720 for a node's box [x0, x0 + s] x [lo, hi] x [z0, z0 + s], the box
@@ -491,11 +522,9 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         // box overlaps the frustum's world AABB, touching counts as overlap. The plane test (0x8043dc1c..0x8043dc48): per
         // plane the box corner with the least n.v (the min coordinate where n > 0, else the max); culled when n.v > d.
         // A record is tested only when its parent passed (0x8043db84..0x8043db98))
-        auto visible = [&](float x0, float z0, float s, float lo, float hi) {
-            if (!opt.frustum_test) return true;
-            const TerrainFrustum& F = opt.frustum;
+        auto inside = [](const TerrainFrustum& F, float x0, float z0, float s, float lo, float hi) {
             const float b0[3] = {x0, lo, z0}, b1[3] = {x0 + s, hi, z0 + s};
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < 3 && F.box_test; k++)
                 if (b1[k] < F.min[k] || b0[k] > F.max[k]) return false;
             for (const auto& p : F.planes) {
                 float v = 0;
@@ -504,8 +533,17 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             }
             return true;
         };
+        // (the views a node passes, given its parent's: bit 0 the main view, bit 1 + f cube face f; each view's mask
+        // is built from the root, a record tested only when its parent passed (tera_view_mask_build))
+        auto visible = [&](float x0, float z0, float s, float lo, float hi, uint32_t parent) {
+            uint32_t v = 0;
+            if (parent & 1) v |= !opt.frustum_test || inside(opt.frustum, x0, z0, s, lo, hi) ? 1u : 0u;
+            for (int f = 0; f < 6; f++)
+                if (parent & 2u << f) v |= !opt.cube_test || inside(opt.cube[f], x0, z0, s, lo, hi) ? 2u << f : 0u;
+            return v;
+        };
         // (STOPGAP(terrain-lod): the distance from the eye to the node's box, its height range from the deepest height area)
-        auto select = [&](auto&& self, float x0, float z0, int L, bool parent_visible) -> bool {
+        auto select = [&](auto&& self, float x0, float z0, int L, uint32_t parent_visible) -> bool {
             const float s = W / std::ldexp(1.0f, L);
             const int ha = area_of(kKindId[kHeight], x0, z0, s);
             if (ha < 0) return true;
@@ -516,12 +554,12 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
             if (d > end[L]) return false;
             if (d > kCullFar) return true;   // (culled)
-            const bool vis = parent_visible && visible(x0, z0, s, lo, hi);
+            const uint32_t vis = visible(x0, z0, s, lo, hi, parent_visible);
             // (a leaf (tera_ground_node_test 0x807fbc0c..0x807fbc48): the size below 16; or the level at least the context's
             // minimum and d > tera end_L; or the level above the context's maximum (STOPGAP(terrain-lod): the context's
             // minimum and maximum levels are not read: 0 and none))
             if (s < kLeafBelow || d > end[L + 1]) {
-                tiles.push_back({x0, z0, s, lo, hi, L, 32, vis});
+                tiles.push_back({x0, z0, s, lo, hi, L, 32, (vis & 1) != 0, (uint8_t)(vis >> 1)});
                 return true;
             }
             for (int c = 0; c < 4; c++) {
@@ -530,12 +568,13 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                     const int ca = area_of(kKindId[kHeight], cx, cz, s / 2);
                     const AreaFile& cf = *t.areas[ca >= 0 ? ca : ha].file(kKindId[kHeight]);
                     const float clo = cf.lo * t.max_height + sc.offset[1], chi = cf.hi * t.max_height + sc.offset[1];
-                    tiles.push_back({cx, cz, s / 2, clo, chi, L, 16, vis && visible(cx, cz, s / 2, clo, chi)});
+                    const uint32_t cv = visible(cx, cz, s / 2, clo, chi, vis);
+                    tiles.push_back({cx, cz, s / 2, clo, chi, L, 16, (cv & 1) != 0, (uint8_t)(cv >> 1)});
                 }
             }
             return true;
         };
-        select(select, rx, rz, 0, true);
+        select(select, rx, rz, 0, 0x7fu);
 
         // (gsys_user0, the scene's block (5024 bytes; C, Kokiri): sizes, the eye, the materials, the LOD ranges, the snap table)
         std::vector<uint8_t> u0(kUser0, 0);
@@ -629,9 +668,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         const bool deku = sc.scene.rfind("InsideTheDekuTree", 0) == 0;
         const float fade_a = deku ? 1.0f / 55 : 1.0f / 27, fade_b = deku ? -5.0f / 55 : -5.0f / 27;
 
-        for (const Tile& tl : tiles) {
-            const bool lod0 = tl.level == max_level && tl.n == 32 &&
-                              std::hypot(tl.x0 + tl.s / 2 - eye[0], tl.z0 + tl.s / 2 - eye[2]) < start[max_level];
+        for (Tile& tl : tiles) {
             // (gsys_user1, the tile's block (320 bytes; C, Kokiri))
             std::vector<uint8_t> u1(kUser1, 0);
             const float n = (float)tl.n;
@@ -651,12 +688,31 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                 put(u1, 0x60 + 16 * k, {tl.s / ar.size * 256 / kTile, ar.size, (2 + (tl.x0 - amin_x) / ar.size * 256) / kTile,
                                         (2 + (tl.z0 - amin_z) / ar.size * 256) / kTile});
             }
+            {   // (the class, with the corner heights from the tile's height area)
+                const int ha = area_of(kKindId[kHeight], tl.x0, tl.z0, tl.s);
+                auto h = ha >= 0 ? heights.find(ha) : heights.end();
+                float cy[4];
+                if (h != heights.end()) {
+                    const Area& ar = t.areas[ha];
+                    for (int k = 0; k < 4; k++) {
+                        const float x = (k & 1 ? tl.x0 + tl.s : tl.x0), z = (k & 2 ? tl.z0 + tl.s : tl.z0);
+                        const int tx = std::clamp((int)std::lround(2 + (x - (ar.x - ar.size / 2)) / ar.size * 256), 0, (int)kTile - 1);
+                        const int tz = std::clamp((int)std::lround(2 + (z - (ar.z - ar.size / 2)) / ar.size * 256), 0, (int)kTile - 1);
+                        cy[k] = h->second[(size_t)tz * kTile + tx] * t.max_height + sc.offset[1];
+                    }
+                }
+                tl.cls = tile_class(tl.x0, tl.z0, tl.s, tl.lo, tl.hi, h != heights.end() ? cy : nullptr);
+            }
+            // (the main passes draw class 0 with 48 (prepass zonly 2 and 54) and class 1 with 24 (prepass 54).
+            // STOPGAP(terrain-class): class 2's main-pass program is not read; it draws as class 1. The env cube draws
+            // 51 / 27 / 3 by class)
+            const bool lod0 = tl.cls == 0;
             if (ids[kHeight] < 0) {
                 st.notes.push_back(sc.scene + ": a tile without its height texture skipped");
                 continue;
             }
             char label[160];
-            std::snprintf(label, sizeof label, "%s L%d n%d (%.3f, %.3f) %.3f m", sc.scene.c_str(), tl.level, tl.n, tl.x0, tl.z0, tl.s);
+            std::snprintf(label, sizeof label, "%s L%d n%d c%d (%.3f, %.3f) %.3f m", sc.scene.c_str(), tl.level, tl.n, tl.cls, tl.x0, tl.z0, tl.s);
             auto build = [&](const Prog& p, Draw& d) {
                 d.shape = (uint32_t)out.draws.size(), d.label = label, d.model = p.sm, d.program = p.index, d.info = p.sm->program(p.index), d.prog = p.p;
                 for (const auto& [aname, loc] : p.sm->attributes)
@@ -742,9 +798,12 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                 }
                 d.depth_write = false, d.depth_op = VK_COMPARE_OP_EQUAL;
             }
-            {   // (the env cube's draw of the tile: program 51 / 27 by its LOD, the render job's LEQUAL with a write, no blend)
+            {   // (the env cube's draw of the tile: program 51 / 27 / 3 by its class (every pass draws tera view 0's selection:
+                // mirror_draw_26's probe at draw_shape 0x8008f9e4), drawn in the faces whose test it passes (Draw::cube_faces); the render job's LEQUAL with a write, no blend)
                 Draw c;
-                build(progs[lod0 ? kCube0 : kCube1], c);
+                build(progs[tl.cls == 0 ? kCube0 : tl.cls == 1 ? kCube1 : kCube2], c);
+                for (int f = 0; f < 6; f++) st.cube[f][tl.cls] += (tl.faces >> f) & 1;
+                if (opt.cube_test) c.cube_faces = tl.faces;
                 out.cube_draws.push_back(std::move(c));
             }
             d.fixed_rec = true;
@@ -756,8 +815,8 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                                       : std::max(out.box_hi[k], k == 1 ? tl.hi : k == 0 ? tl.x0 + tl.s : tl.z0 + tl.s);
             }
             // (a tile outside the main view (TerrainOptions::frustum_test): not in the main prepass or colour pass; it
-            // still casts into the cascades and draws in the env cube, whose own selections (the cascade planes of
-            // f_8043d720's kinds 5..8; the cube view) are not applied: STOPGAP(terrain-view-select))
+            // still casts into the cascades, whose planes (f_8043d720's kinds 5..8) are not applied:
+            // STOPGAP(terrain-view-select), and keeps its cube draw)
             if (!tl.main) {
                 d.shadow_only = true, d.prepass2 = -1;
                 out.draws.push_back(std::move(d));
@@ -770,6 +829,11 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         char line[200];
         std::snprintf(line, sizeof line, "%s: W %.0f m, max level %d, max height %.0f, offset (%.3f, %.3f, %.3f), %zu areas, %zu tiles", sc.scene.c_str(), W,
                       max_level, t.max_height, sc.offset[0], sc.offset[1], sc.offset[2], t.areas.size(), tiles.size());
+        st.notes.push_back(line);
+    }
+    if (opt.cube_test) {
+        std::string line = "env cube faces' tiles by class 0 / 1 / 2:";
+        for (int f = 0; f < 6; f++) line += " face " + std::to_string(f) + " " + std::to_string(st.cube[f][0]) + " / " + std::to_string(st.cube[f][1]) + " / " + std::to_string(st.cube[f][2]) + (f < 5 ? ";" : "");
         st.notes.push_back(line);
     }
     Buffer buf;

@@ -43,6 +43,9 @@ inline std::vector<std::string> terrain_bake_variants(uint32_t category) {
 struct TerrainFrustum {
     float planes[6][4] = {};
     float min[3] = {}, max[3] = {};
+    // (the AABB pre-test: f_8043e080 sets it only when its far argument s0 is negative (F's own far); the env cube's
+    // build passes s0 = [G+0xf00] = 1000 (mirror_draw_30), which also sets the far plane, and has none)
+    bool box_test = true;
 };
 
 /// The frustum of a camera as the frustum class F holds it (docs/graphics/shadows.md "The frustum class F"): view (world
@@ -60,14 +63,21 @@ struct TerrainOptions {
     bool depth_passes = true;   // (also the prepass / cascade draws: Draw::depth[0] and [1])
     // (the main view's visibility test: when set, a tile is drawn only when its box and every ancestor node's box pass
     // f_8043d720's pre-test and plane test; the others become cascade-only draws (shadow_only) and keep their env cube
-    // draws (STOPGAP(terrain-view-select): the cascades' and the cube's own selections). STOPGAP(terrain-occluder): the occluder grid O, the test after the planes,
+    // draws (STOPGAP(terrain-view-select): the cascades' planes). STOPGAP(terrain-occluder): the occluder grid O, the test after the planes,
     // is not applied; STOPGAP(terrain-deformer-y): the scene's deformer y offsets (scene+0x2d58) are taken as 0)
     bool frustum_test = false;
     TerrainFrustum frustum;
+    // (the env cube's faces: per face, the planes f_8043e080 builds from the face's camera record (camera 0 of the cube's
+    // render view, one face per frame, +x -x +y -y +z -z) with the far argument s0 = [G+0xf00]: near 0.1 and far s0,
+    // no box pre-test (TerrainFrustum::box_test clear); the cascade flag clear and O = 0 (pass byte 7). Sets each cube
+    // draw's Draw::cube_faces and TerrainStats::cube)
+    bool cube_test = false;
+    TerrainFrustum cube[6];
 };
 
 struct TerrainStats {
     uint32_t scenes = 0, tiles = 0, lod0 = 0, grid16 = 0, textures = 0, culled = 0;
+    uint32_t cube[6][3] = {};   // (the tiles that pass cube face f's test, by class (TerrainOptions::cube_test))
     std::vector<std::string> notes;
 };
 

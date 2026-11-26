@@ -79,6 +79,8 @@ struct Draw {
     // (a material that only casts the static depth shadow (gsys_static_depth_shadow_only = 1, e.g. Kokiri's hollow log
     // caster): also shadow_only, but drawn into the static maps (depth[1]) only, never into the cascades)
     bool static_only = false;
+    // (a cube draw: bit f set when the draw is drawn in env cube face f (the terrain's per-record face test, terrain.cpp))
+    uint8_t cube_faces = 0x3f;
     // (the material casts into the static maps (I, by the Kokiri map: 0% of its texels missing): render info gsys_dynamic_depth_shadow = 1, or static_only.
     // gsys_static_depth_shadow is 0 on every Kokiri material, yet the map holds their casters; it lacks those with
     // gsys_dynamic_depth_shadow 0 (the billboard trees) and the terrain (no render infos))
