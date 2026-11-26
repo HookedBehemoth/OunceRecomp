@@ -690,7 +690,8 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
         });
     }
     {   // (the volume fog's volumes (renderer.h): GENERAL from here on, cleared; the noise drawn once (noise generator 2). Not
-        // fatal: without 3D storage of a format the fog stays off)
+        // fatal: without 3D storage of a format the fog stays off. Game: gfx_volume_fog_init 0x80b64d80 makes each with
+        // gfx_volume_fog_tex3d_create 0x80b653d0 (texture object, heap, w | h << 32, depth, agl format))
         struct Vol {
             VkFormat f;
             uint32_t w, h, d;
@@ -1199,6 +1200,7 @@ bool Renderer::set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& 
 }
 
 bool Renderer::load_fog(Assets& assets, std::string& error) {
+    // (the game looks up the volume_fog program's locations by name: gfx_volume_fog_bind_names 0x80b6a7f0)
     // (f_802b22a0's programs: volume_fog's variations without clustered lights and occlusion culling (the zoo has neither the
     // light lists nor the occlusion depth): 0 (STEP 0), 8 (STEP 1, one binary for 8-15), 16 (STEP 2), 24 (STEP 3, one binary);
     // their code keys and local sizes checked, then the slots each binds must exist in its c0 layout)
