@@ -167,6 +167,12 @@ work/venv/bin/python -I tools/verify/verify.py targets verify_hf_batch15 <out> [
 work/venv/bin/python -I tools/verify/verify.py inputs verify_hf_batch15 <out> [--draws] [--pass N] [--words]
 ```
 
+The blockdump holds each bank as the CPU wrote it at the draw. The camera block c3 is not what the game's GPU
+read: the GPU reads the copy the game rewrites two frames later (`blocks-camera.md`, "Where the camera block lives").
+Treat a difference in c3's per-frame words (the clocks, the cloud shadow projection, the light grid) between the
+game's targets and the zoo as possible capture timing, not a zoo error. To see the bytes a draw actually read, use
+`debug.ubopeek=<fs key>@<x>:<y>:<z>`.
+
 Use the overlay and settings the zoo's sample was captured with. For Kokiri and Deku, use the seeded samples: capture
 `verify_seed_kokiri_day` / `verify_seed_dekutree` and run the zoo with `--scene seed_kokiri_day` / `seed_dekutree`.
 
