@@ -151,6 +151,25 @@ The sun shadow is the cause. The wall lies within 10 m of the eye, where the env
 STOPGAP(static-shadow-gate)) fade the static shadow out and the cascade mask in. The zoo's Bakeable rule keeps the
 wall out of the cascades, so nothing shadows it there (C for the measurements, I for the rule).
 
+**How the tunnel's Model FS uses the mask (C, the SPIR-V of FS `96f6b8e9adb4ffe1`; the drawlog binds the mask
+img3666 at c2+0xb0 and the bake shadow at c2+0x30).** With d the view distance and the env words of the capture
+(0x3c8 / 0x3cc = 22.5 / 25, 0x3e0..0x3ec = 10 / 20 / 10 / 20, equal to the zoo's):
+
+- f_sun = sat((d − env 0x3e0) / (env 0x3e4 − env 0x3e0)); f_bake the same with 0x3e8 / 0x3ec.
+- shadow = sat(f_bake × (1 − bake.x) + (1 − mask.G) × (1 − f_sun)); the sun's visibility is
+  min(1 − shadow, mask.R, 1) (%3810..%3882).
+- mask.A goes only into a factor lerp(mask.A, 1, sat((d − env 0x3c8) / (env 0x3cc − env 0x3c8))), which scales the
+  terms built from mask.B (%3750..%3917), not the sun's visibility.
+
+**The game's mask on the wall (C, img3666, x 0..495, y 0..720 at 1920×1080).** Mean R 205, G 250, B 255, A 13; by
+row band R falls from 234 at the top to 142 at the bottom, A rises from 0 to 30. The wall's depth (img3662) is
+about 3.5 m, so f_sun = f_bake = 0 there: the sun's visibility is min(mask.G, mask.R), and the bake shadow and the
+static fade do not act on it.
+
+So near the camera nothing but the mask's R and G (and A through the mask.B terms) can darken the wall in this FS. The
+zoo runs the same FS, so the difference is in an input: first compare the zoo's mask (R, G, A) on the wall with these
+values; R is the channel the sun's visibility takes its min with.
+
 Open (U): which game code shadows a near Bakeable model: a Bakeable cascade rule that admits near or large models, or
 how mask A and the static shadow are used near the camera. Leads: the Bakeable question below; the static-shadow bit
 clear at 0x80514944..0x80514b04; the mask FS's use of 0x3e0..0x3ec.
