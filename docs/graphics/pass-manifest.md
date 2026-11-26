@@ -202,8 +202,14 @@ loads, for one key.
 
     `near` and `side plane` are computed in float32 in the recipe's order.
   - `occluder`: the placement passes all of the above, but the game did not draw it.
-  - `no instance in the game walk`: no instance of the draw's model lies within 1 cm of its world. Either the model
-    is not instanced, or the game did not create that placement.
+  - No instance of the draw's model lies within 1 cm of its world. The class says what the walk covers, because the
+    walk lists only the models of the pre-actor cull lists:
+    - `no instance at its world`: the model has instance lines, none at this world. The game did not display that
+      placement.
+    - `walk model, no instance lines`: the walk lists the model without instance lines. This is a type with one
+      displayed placement.
+    - `terrain, not walked`: a terrain draw.
+    - `model not in the walk`: real actors and models that are not instanced.
 
   The join takes the instance of the draw's model whose translation is within 1 cm of the draw's world. Only
   `occluder` in the main view's passes (the size of the game pass with the most draws) is accepted. Every other
@@ -224,6 +230,14 @@ loads, for one key.
   `verify_hf_batch15` has no `near` or `side plane` draws left in the main view (before: 258 and 726). Its `occluder`
   draws (110, 52 placements) stay accepted. Two FlagEmblem_A_01 placements stay as `draw bit`
   (`STOPGAP(preactor-slot-state)`), and the 1773 matched draws are unchanged.
+
+  With the precomputed culling gate (`hr/map.cpp`, pre-actor.md "Recipe: precomputed culling"), the zoo hides 392 of
+  the 1467 displayed HF pre-actor placements (6 active boxes). `no instance at its world` goes from 238 main and 17
+  other draws to 0. Mismatches go from 4857 of 4967 to 4211 of 4321, and the HF draws from 8944 to 8215. Matched draws
+  go from 1773 to 1768: the gate hides two placements that the game draws (Land_HrlField_Torch_A_01 `0xd5dabcfbe6d9f638`
+  and Land_LakeHrl_HouseOutside_A_01 `0x719631a8f17955f3`), both in all six active lists. Neither has an instance line
+  in the walk. Whether the game draws them as real actors, which the gate may not cover, is open
+  (UsePreComputedCullingOnActorOnly).
 
 Limits:
 

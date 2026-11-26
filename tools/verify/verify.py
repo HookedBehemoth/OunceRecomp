@@ -359,9 +359,10 @@ def game_instances(run):
       occluder test (step 7) is left, so the class is 'occluder'.
     'confirmed' is set when the record was written in this frame's cull of this camera (its v.z equals the computed one
     within 2^-16): the instance then reached step 4, so its draw and view bits were set. Returns {I: instance} and
-    the self-check counts; None when the run has no cullwalk."""
+    the self-check counts and the names of every model the walk lists (with or without instance lines); None when the
+    run has no cullwalk."""
     cw = os.path.join(run, 'cullwalk')
-    if not os.path.exists(os.path.join(cw, 'instances.tsv')) or not os.path.exists(os.path.join(cw, 'list0_view0.bin')): return None, None
+    if not os.path.exists(os.path.join(cw, 'instances.tsv')) or not os.path.exists(os.path.join(cw, 'list0_view0.bin')): return None, None, None
     view = open(os.path.join(cw, 'list0_view0.bin'), 'rb').read()
     cam = open(os.path.join(cw, 'camera_%x.bin' % struct.unpack_from('<Q', view, 0x18)[0]), 'rb').read()
     vbit = struct.unpack_from('<H', view, 0)[0]
@@ -406,7 +407,7 @@ def game_instances(run):
             check['current records'] += 1
             if r[0] & 3 and d['class'] != 'in view': check['current records contradicting the computed class'] += 1
             d['visible'] = bool(r[0] & 3)
-    return inst, check
+    return inst, check, set(names.values())
 
 
 def cull_classes(run, gpass, align, nodraw, a):
@@ -414,10 +415,14 @@ def cull_classes(run, gpass, align, nodraw, a):
     game's instanced placement whose translation is within 1 cm and whose model is the draw's. In the main view's
     passes (the size of the game pass with the most draws), a placement the occluder removed ('occluder') is not a
     mismatch: hr culls occlusion its own way (conservatively), so drawing more than the game there is correct. Every
-    other class, a draw with no instance at its world in the game's model walk (a non-instanced model, or a placement
-    the game did not create), and every class in the other passes (the cascades keep their
-    bits when the occluder culls the main view, recipe step 8) stay mismatches."""
-    inst, check = game_instances(run)
+    other class and every class in the other passes (the cascades keep their bits when the occluder culls the main
+    view, recipe step 8) stay mismatches. A draw with no instance at its world is split by what the walk covers: 'no
+    instance at its world' (the model has instance lines, none there: the game did not display that placement), 'walk
+    model, no instance lines' (a model with one placement: the walk prints it without instance lines), 'terrain, not
+    walked' and 'model not in the walk' (the walk lists the pre-actor cull lists' models only: real actors and
+    non-instanced models are not in it). All four stay mismatches."""
+    inst, check, walked = game_instances(run)
+    instanced = {d['name'] for d in inst.values()} if inst else set()
     if inst is None:
         print('cull classes: the run has no cullwalk (debug.modelwalk): not classified')
         return
@@ -440,7 +445,10 @@ def cull_classes(run, gpass, align, nodraw, a):
         hit = None
         for d in pos.get(tuple(np.round(z['world'], 1)), []) or [d for d in inst.values() if float(np.abs(d['t'] - z['world']).max()) <= 0.01]:
             if d['name'] == model and float(np.abs(d['t'] - z['world']).max()) <= 0.01: hit = d; break
-        if hit is None: cls = 'no instance in the game walk'
+        # (no instance at its world: why the walk cannot say more. The walk lists the models of the pre-actor cull lists
+        # only; a model with one placement has no instance lines; terrain and real actors' models are not listed)
+        if hit is None: cls = ('no instance at its world' if model in instanced else 'walk model, no instance lines' if model in walked
+                               else 'terrain, not walked' if model == 'terrain' else 'model not in the walk')
         elif hit['class'] != 'in view': cls = hit['class']
         else: cls = 'occluder' if (hit.get('confirmed') or not hit.get('visible')) else 'in view, record not current'
         where = 'main' if zp[1] == main else 'other'
@@ -451,7 +459,7 @@ def cull_classes(run, gpass, align, nodraw, a):
     print('the zoo draws with no game draw at their world, by the game\'s cull class of the placement there (main view: %s passes):' % main)
     for (where, cls, acc), n in sorted(out.items(), key=lambda kv: (kv[0][0], -kv[1])):
         ex = ', '.join('%s x%d' % mc for mc in per_model[(where, cls)].most_common(a.top if a.draws else 3))
-        print('   %-5s %-26s %5d draws %4s placements  %s  %s' % (where, cls, n, len(places[(where, cls)]) or '-',
+        print('   %-5s %-29s %5d draws %4s placements  %s  %s' % (where, cls, n, len(places[(where, cls)]) or '-',
                                                               'accepted (the game occlusion-culled it)' if acc else 'mismatch', ex if a.draws else ex[:90]))
     print('   mismatches left: %d of %d' % (sum(n for k, n in out.items() if not k[2]), sum(out.values())))
 

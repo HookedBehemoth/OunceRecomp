@@ -56,6 +56,10 @@ struct MapQuery {
     // point k set; none set: the pre-actor rule is not run and every kept actor is a plain placement)
     uint32_t judge_have = 0;
     float judge_point[7][3] = {};
+    // (the precomputed culling's base positions (pre-actor.md "Recipe: precomputed culling"): the camera's eye (pcc_have
+    // false: no camera, the gate is off) and the player position M+0xac (pcc_player_have false: no second base position))
+    bool pcc_have = false, pcc_player_have = false;
+    float pcc_eye[3] = {}, pcc_player[3] = {};
     bool whole_map = false;          // (the notes: one line for all kept actors without a model, not one an actor)
     /// Actors the host places itself, after the bancs': the actor's model (as a banc actor's) at each world matrix
     struct Extra {
@@ -122,6 +126,10 @@ struct MapDesc {
     // LoadRadius + UnloadRadiusOffset), left out by the display test (DisplayRadius); preactor_rule: false when no judge point)
     uint32_t preactor_shown = 0, preactor_not_gathered = 0, preactor_hidden = 0;
     bool preactor_rule = false;
+    // (the precomputed culling: the active boxes (their ids), the placements its gate hid (gathered, then hidden before
+    // the DisplayRadius test))
+    std::vector<uint64_t> pcc_boxes;
+    uint32_t preactor_pcc_hidden = 0;
 };
 
 /// Reads the base map's bancs (romfs Banc/<banc_main>_Static and _Dynamic .bcett.byml.zs) and its GameBancParam chain.

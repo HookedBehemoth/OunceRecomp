@@ -65,6 +65,10 @@ struct SampleDesc {
     // 'trav' update judged with: history state, a captured state input; bit k of judge_have: point k set)
     uint32_t judge_have = 0;
     float judge_point[7][3] = {};
+    // ([placement] player: the player position the precomputed culling reads (M+0xac, stored by f_832c4c40 at
+    // 0x832c62bc), a captured state input)
+    bool have_player = false;
+    float player[3] = {};
     float exposure_value = -1;       // (-log2 env 0x380 captured)
     // (env 0x38c: EV' as the game's adaptation left it at the present: history state, a captured state input like the
     // fluid's update count (docs/graphics/zoo-inputs.md); NaN: none)

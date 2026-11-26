@@ -155,6 +155,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
         if (table == "placement") {
             if (k.size() == 6 && k.compare(0, 5, "point") == 0 && k[5] >= '0' && k[5] <= '6' && copy(num, S.judge_point[k[5] - '0'], 3))
                 S.judge_have |= 1u << (k[5] - '0');
+            else if (k == "player") S.have_player = copy(num, S.player, 3);
             continue;
         }
         if (table == "vfx") {
@@ -203,6 +204,11 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
     q.judge_have = S.judge_have;
     std::memcpy(q.judge_point, S.judge_point, sizeof q.judge_point);
     if (!q.judge_have && S.have_look_at) q.judge_have = 1, std::copy(S.look_at, S.look_at + 3, q.judge_point[0]);
+    // (the precomputed culling's base positions: the camera's eye; the player position M+0xac, the sample's
+    // [placement] player, else the look-at point, STOPGAP(judge-point-look-at) as for point 0)
+    if (S.have_camera) q.pcc_have = true, std::copy(S.eye, S.eye + 3, q.pcc_eye);
+    if (S.have_player) q.pcc_player_have = true, std::copy(S.player, S.player + 3, q.pcc_player);
+    else if (S.have_look_at) q.pcc_player_have = true, std::copy(S.look_at, S.look_at + 3, q.pcc_player);
     for (const Actor& a : actors) {
         if (a.t.size() != 3 || a.r.size() != 3 || a.s.size() != 3 || a.count.size() != 3 || a.step.size() != 3)
             return error = "actor " + a.name + ": a vector without three numbers", false;

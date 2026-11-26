@@ -2,6 +2,8 @@
 #include "map.h"
 
 #include <algorithm>
+#include <array>
+#include <cstdio>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -126,6 +128,89 @@ const uint32_t kApplyScale[9] = {0x7dba619d, 0xd8658a45, 0x652bca08, 0x883a98d0,
 // (the distance types, f_805cc520's table 0x83f90000: Euclidean, Manhattan, Chebyshev, each XYZ, XZ, XY, YZ)
 const uint32_t kDistanceType[12] = {0x6d18fa3a, 0xed2373ff, 0x73b09323, 0x00419d24, 0x0c0a6383, 0x13e8cff7,
                                     0x2038dec2, 0x089ca771, 0x2e8c230a, 0x5611614c, 0xde564c03, 0xddf09357};
+
+// (the 35 Hashes pcc_bcul_parse 0x82be0e10 drops from every list (the compare tree 0x82be1230..0x82be1588), so they
+// are never hidden)
+const uint64_t kPccSkip[] = {
+    0x0b540899e75c7f50, 0x26bde1f70b1507c7, 0x38d7859c8cdfd532, 0x3eaa6e92d881146c, 0x4259f12ec4080833, 0x42a98fa446a0626e,
+    0x44fcb5f58bfc8cdd, 0x451eb0c209f8416b, 0x4540f9e12e2525b0, 0x57d63c31a8017fb8, 0x5b8ff90e8ea9ce19, 0x60dbd4c3c9daf7a0,
+    0x7555bb5cd3bb3032, 0x789ec948c8db9520, 0x7e33df1d6ee28f26, 0x7fdccb196f146e8a, 0x86308fd0347ff324, 0x8afbb202ca27d066,
+    0x8b2b77dcfebebe13, 0x8e7a7af8220dc5f5, 0x95d1a47768d727fb, 0x9872dd60f74177cf, 0xb291fca5625d69fe, 0xbff5762958c84414,
+    0xcfab7bc90d9c8249, 0xd68d4d262340bf4e, 0xdbdb7123ffc211f9, 0xdfcf512b2caf19a6, 0xdff5b808cda490a0, 0xe7782f5fa5620bee,
+    0xe8a6e818c97bf852, 0xe99e0ba2dc694700, 0xe9fddee5b982baea, 0xfc0faaf5ea14682f, 0xfe04dc2b58c53b37};
+
+template <class T> bool read_le(const std::vector<uint8_t>& b, size_t at, T& v) {
+    if (at + sizeof(T) > b.size()) return false;
+    std::memcpy(&v, b.data() + at, sizeof(T));
+    return true;
+}
+
+/// The precomputed culling's hidden set for the base positions (pre-actor.md "Recipe: precomputed culling"): the Hashes
+/// in the list of every active box (a box is active when it contains a base position, cull_precomputed 0x82bde830;
+/// 0x82bdf54c..0x82bdf5a4), minus the dropped ones. on: false when no box is active (M+0x1d0 == 0) or an active list
+/// does not parse (I: its entry never loads, so the activation 0x82bdfcd0..0x82bdff2c never completes and M+0x4c bit 7
+/// keeps the gate off). A scene without PreComputedCulling/<scene>/Boxes.bbox has no boxes. False: a file is missing or
+/// malformed beyond the parsers' own checks (error says why)
+bool pcc_hidden_set(const Romfs& romfs, const std::string& scene, const std::vector<std::array<float, 3>>& bases, std::set<uint64_t>& hidden,
+                    std::vector<uint64_t>& active, bool& on, std::string& error) {
+    hidden.clear(), active.clear(), on = false;
+    const std::string rel = "PreComputedCulling/" + scene + "/Boxes.bbox.zs";
+    if (!std::filesystem::exists(romfs.root() + "/" + rel)) return true;
+    std::vector<uint8_t> b;
+    if (!romfs.read(rel, b, &error)) return error = rel + ": " + error, false;
+    uint32_t version = 0, count = 0;
+    // (pcc_bbox_parse 0x80bfedf0: version 2 (0x80bfee4c), a count that is not 0 (it only sizes the pool), then 44-byte
+    // records to the end of the file)
+    if (!read_le(b, 0, version) || !read_le(b, 4, count) || version != 2 || count == 0)
+        return error = rel + ": not a version 2 box file", false;
+    for (size_t o = 8; o + 44 <= b.size(); o += 44) {
+        // (a record: u64 id, the centre c, three floats read and dropped (0x80bfefd8..0x80bff000), the half-extents h)
+        uint64_t id = 0;
+        float f[9];
+        read_le(b, o, id);
+        std::memcpy(f, b.data() + o + 8, sizeof f);
+        // (one box is patched in code: h.x + 12 (0x80bff098))
+        if (id == 0x939c55348b5b2455ull) f[6] += 12;
+        // (min = c - h, max = c + h (0x80bff0a0..0x80bff0c0))
+        float mn[3], mx[3];
+        for (int k = 0; k < 3; k++) mn[k] = f[k] - f[6 + k], mx[k] = f[k] + f[6 + k];
+        // (the containment test 0x82bdf54c..0x82bdf5a4: all six compares inclusive)
+        bool in = false;
+        for (const auto& p : bases)
+            in = in || (mn[0] <= p[0] && p[0] <= mx[0] && mn[1] <= p[1] && p[1] <= mx[1] && mn[2] <= p[2] && p[2] <= mx[2]);
+        if (in) active.push_back(id);
+    }
+    for (size_t i = 0; i < active.size(); i++) {
+        char name[17];
+        std::snprintf(name, sizeof name, "%016llx", (unsigned long long)active[i]);
+        const std::string lrel = std::string("PreComputedCulling/RuntimeId/") + name + ".bcul.zs";
+        std::vector<uint8_t> l;
+        if (!romfs.read(lrel, l, &error)) return error = lrel + ": " + error, false;
+        // (pcc_bcul_parse: u32 version, rejected unless 2 (0x82be0ea8); u64 id and u32 stored, not checked; u32 count
+        // (it only sizes the set); u64 Hashes to the end of the file. A duplicate Hash fails the parse. (A Hash below
+        // 0x40 goes into a 64-bit mask instead of the set (0x82be1594): the same membership))
+        uint32_t lv = 0;
+        if (!read_le(l, 0, lv) || lv != 2 || l.size() < 20) {
+            hidden.clear();
+            return true;
+        }
+        std::set<uint64_t> set;
+        for (size_t o = 20; o + 8 <= l.size(); o += 8) {
+            uint64_t h = 0;
+            read_le(l, o, h);
+            if (std::find(std::begin(kPccSkip), std::end(kPccSkip), h) != std::end(kPccSkip)) continue;
+            if (!set.insert(h).second) {
+                hidden.clear();
+                return true;
+            }
+        }
+        if (i == 0) hidden = std::move(set);
+        else
+            for (auto it = hidden.begin(); it != hidden.end();) it = set.count(*it) ? std::next(it) : hidden.erase(it);
+    }
+    on = !active.empty();
+    return true;
+}
 
 /// actor_display_radius_scale: R0 by the placement's scale s and the row's ApplyScaleType (pre-actor.md step 2, item 3;
 /// info+0xbc bit 0 and slot+0x10 are taken as clear / NaN, STOPGAP(preactor-slot-state))
@@ -420,6 +505,31 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
     const uint32_t judge_have = q.judge_have;
     const auto& judge_point = q.judge_point;
     out.preactor_rule = judge_have != 0;
+    // (the precomputed culling gate (pre-actor.md "Recipe: precomputed culling"), actor_display_judge 0x8036e9d8..0x8036eab8:
+    // a placement whose Hash is in the list of every active box is not displayed. The base positions
+    // (0x82bded84..0x82bdf4bc), in order: the camera's eye e; (e.x, p.y, e.z) with p the player position M+0xac
+    // (0x82bdf3d0..0x82bdf434: not in a CrumblingGanonCastle scene, neither e.x nor p.x the NaN marker 0x7fc00000);
+    // the judge's points 2..6 that are set (pcc_base_pos_add 0x82be02d0).
+    // STOPGAP(pcc-gate-state): no event runs (so neither the second base position's event test nor the two event
+    // names that switch the feature off apply), the gate's state words are on (M+0x48 & 0x1003 == 0x1003, M+0x4c bit 6,
+    // M+0x50 == 5) and every active box's list is loaded (a settled frame: M+0x4c bit 7 clear).
+    // STOPGAP(pcc-player-base-tests): the two tests before the second base position (the game flag 0xdca9ed78 and the
+    // player component's bytes +0x9bc / +0x9bd) taken as passing)
+    std::set<uint64_t> pcc_hidden;
+    bool pcc_on = false;
+    if (q.pcc_have && !out.base.empty()) {
+        std::vector<std::array<float, 3>> bases{{q.pcc_eye[0], q.pcc_eye[1], q.pcc_eye[2]}};
+        auto nan_marker = [](float v) {
+            uint32_t u;
+            std::memcpy(&u, &v, 4);
+            return u == 0x7fc00000u;
+        };
+        if (q.pcc_player_have && out.base.rfind("CrumblingGanonCastle", 0) != 0 && !nan_marker(q.pcc_eye[0]) && !nan_marker(q.pcc_player[0]))
+            bases.push_back({q.pcc_eye[0], q.pcc_player[1], q.pcc_eye[2]});
+        for (int k = 2; k < 7; k++)
+            if (judge_have >> k & 1) bases.push_back({judge_point[k][0], judge_point[k][1], judge_point[k][2]});
+        if (!pcc_hidden_set(romfs, out.base, bases, pcc_hidden, out.pcc_boxes, pcc_on, error)) return false;
+    }
     std::set<std::string> preactor_noted;
     std::map<std::string, uint32_t> no_model;
     for (const char* kind : {"_Static", "_Dynamic"}) {
@@ -516,6 +626,10 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                                 point_distance_test(display_radius_scale(row.display, row.apply_scale, s), judge_point[k], t, row.display_type);
                     if (!gathered) {
                         out.preactor_not_gathered++;
+                        continue;
+                    }
+                    if (pcc_on && pcc_hidden.count(p.hash)) {
+                        out.preactor_pcc_hidden++;
                         continue;
                     }
                     if (!shown) {
