@@ -910,7 +910,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         // model_world_matrix_set 0x802ce300 splits the root translation T into 10 trunc(T / 10) (fcvtzs(T x 0.1f), times
         // 1 / 0.1f) and the remainder; f_80828170 instead puts all of T in the offset when [[model+0x48]+0x70] bit 0 is
         // set: STOPGAP(world-offset-full), that byte's writer not traced, the capture's per-actor mode
-        // (sample [world_offset]). An actor without a GameActorInfo row: STOPGAP(no-actor-info-row), the capture's mode)
+        // (sample [world_offset]). The unit flags come from the actor's (banc Gyaml's) GameActorInfo row; a unit without
+        // a row gets only bits 0 and 0x800 (model_unit_actor_info_flags 0x80511c70 -> 0x80511ce0), none of the three)
         {
             // (the capture's mode: the instance's (h<banc Hash>), else its actor's when all its captured instances agree)
             char hkey[24];
@@ -918,20 +919,10 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             auto cap = p.hash ? desc.s.world_offset.find(hkey) : desc.s.world_offset.end();
             if (cap == desc.s.world_offset.end()) cap = desc.s.world_offset.find(p.actor);
             const std::string* captured = cap == desc.s.world_offset.end() ? nullptr : &cap->second;
-            std::string mode;
-            if (!p.actor_info_row) {
-                // (a sample's capture must give it; a description without a capture has none: offset 0, listed)
-                if (!captured && desc.sample)
-                    return std::fprintf(stderr, "zoo: %s: no GameActorInfo row and no captured world offset mode (STOPGAP(no-actor-info-row))\n",
-                                        p.actor.c_str()), 1;
-                if (!captured) offset_mismatch.insert(p.actor + ": no GameActorInfo row and no capture: offset 0 (STOPGAP(no-actor-info-row))");
-                mode = captured ? *captured : "zero";
-            } else {
-                const bool flag = (m->any_bake_cast_ao && (p.unit_flags & 0x80000)) || (p.unit_flags & 0x102000) || m->any_priority_vr;
-                mode = flag ? "zero" : captured && *captured == "full" ? "full" : "cell";
-                if (!flag && !captured && desc.sample) offset_modes["cell (no captured mode: the full path not known)"]++;
-                if (captured && *captured != mode) offset_mismatch.insert(p.actor + ": the capture's " + *captured + ", the code's " + mode);
-            }
+            const bool flag = (m->any_bake_cast_ao && (p.unit_flags & 0x80000)) || (p.unit_flags & 0x102000) || m->any_priority_vr;
+            const std::string mode = flag ? "zero" : captured && *captured == "full" ? "full" : "cell";
+            if (!flag && !captured && desc.sample) offset_modes["cell (no captured mode: the full path not known)"]++;
+            if (captured && *captured != mode) offset_mismatch.insert(p.actor + ": the capture's " + *captured + ", the code's " + mode);
             const float T[3] = {p.world[3], p.world[7], p.world[11]};
             for (int r = 0; r < 3; r++) {
                 if (mode == "full") in.world_offset[r] = T[r];

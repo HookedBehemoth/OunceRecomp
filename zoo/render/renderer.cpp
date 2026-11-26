@@ -3411,7 +3411,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (the water-volume pass: pass_closest_surface 0x80299510, recorded where the game records it,
         // after the linear depth chain and before the colour pass that reads its merge target (and the volume fog).
         // The pass's object (scene +0xc60) is made by texdata_water_volume_dummy 0x80c5f1e0; its gate [obj+0x290] bit 0
-        // is set unconditionally by water_volume_enable_set 0x80ea2840 (the store at 0x80ea2928), so the zoo runs it always)
+        // is set unconditionally by scene_rendering_mode_apply 0x80ea2840 (the store at 0x80ea2928), so the zoo runs it always)
         water_frame_ = false;
         if (water_prog_[3].vs.object && !arena.full) {
             // (the volumes, f_8034cea0's per-view list: one item a model instance with water-volume shapes (the model path,

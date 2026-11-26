@@ -546,7 +546,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 if (const hr::BymlNode* h = a.get("Hash"); h && h->type == 0xD5) p.hash = h->u64;
                 if (const hr::BymlNode* b = a.get("Bakeable")) p.bakeable = b->num != 0;
                 p.static_shadow_actor = static_shadow_actors.count(name) != 0;
-                if (const auto u = unit_flags.find(name); u != unit_flags.end()) p.actor_info_row = true, p.unit_flags = u->second;
+                if (const auto u = unit_flags.find(name); u != unit_flags.end()) p.unit_flags = u->second;
                 srt(s, r, t, p.world);
                 if (p.model.empty() && name.rfind("EftLoc_", 0) == 0) {
                     // (an effect locator: the vfx emitter sets of its effect file (created through the ELink, elink_container_create 0x80460e50))

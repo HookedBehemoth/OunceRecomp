@@ -61,7 +61,6 @@ from the zoo's; note such an input in its row.
 | `occlusion-divide` | `zoo/render/renderer.cpp` (AglDepthBufferExView `+0x300`) | `mOcclusionDivideNum` (32, 18), then 1/32, 1/18, as captured (s30) | Untraced | RE: the AglDepthBufferExView writer's `+0x300` store |
 | `m20-zero` | `zoo/render/scene_inputs.cpp` context() m20 | 0 | No writer found; captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088 (source: [blocks-camera.md](blocks-camera.md) `STOPGAP(m20-zero)`) | RE: m20's writer |
 | `world-offset-full` | `zoo/main.cpp` (an instance's `world_offset`) | A model with bit 7 (no material entry flag `0x200`): the full translation when the sample's `[world_offset]` says `full`, else the 10-unit cell split; an instance the capture did not draw: the cell split | `f_80828170` puts the whole translation in c4 `+0x40` when `[[model+0x48]+0x70]` bit 0 is set; that byte's writer is untraced (source: [blocks-camera.md](blocks-camera.md) "Recipe: the shape block's world offset") | RE: the `[[model+0x48]+0x70]` writer, or a per-model dump from the model list root |
-| `no-actor-info-row` | `zoo/main.cpp` (an instance's `world_offset`) | An actor without a GameActorInfo row: the sample's `[world_offset]` mode; offset 0 for a description without a capture (listed in the log) | `model_instance_setup` reads the unit flags from the actor's info; where an actor with no GameActorInfo row gets them is untraced | RE: the unit flags' source for those actors |
 
 ## Sky and palette
 

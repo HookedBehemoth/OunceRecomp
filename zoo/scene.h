@@ -31,8 +31,7 @@ struct Placed {
     // shadow is on (f_805134c0 0x80514960, C by the code))
     bool static_shadow_actor = false;
     // (its GameActorInfo row, as model_unit_actor_info_flags puts it in the unit's +0x88: IsBakeCaster 0x80000, IsFarActor
-    // 0x100000, IsForceEnableStaticDepthShadow 0x2000; actor_info_row false: the actor has no row)
-    bool actor_info_row = false;
+    // 0x100000, IsForceEnableStaticDepthShadow 0x2000; an actor without a row: none of them (only bits 0 and 0x800))
     uint32_t unit_flags = 0;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (see scene.cpp))
 };
@@ -69,7 +68,7 @@ struct SampleDesc {
     int64_t clock = -1;
     // ([world_offset]: per banc instance (h<Hash>) or actor, how the capture's draws split the world translation:
     // "cell", "full" or "zero" (sample_from_run.py world_offset_modes). STOPGAP(world-offset-full): the full path's selecting byte
-    // [[model+0x48]+0x70] bit 0 has no traced writer; STOPGAP(no-actor-info-row): an actor without a GameActorInfo row)
+    // [[model+0x48]+0x70] bit 0 has no traced writer)
     std::map<std::string, std::string> world_offset;
     float exposure_value = -1;       // (-log2 env 0x380 captured)
     // (env 0x38c: EV' as the game's adaptation left it at the present: history state, a captured state input like the
