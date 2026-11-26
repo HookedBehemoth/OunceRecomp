@@ -769,6 +769,33 @@ engine's main view took exactly the matrix and parameters last handed over.
 `STOPGAP(camera-main-binding)`: which game camera feeds the main view is taken from the engine's take (the layer's
 `[L+0x78]`). The game-logic call that binds a camera to the layer is not found yet.
 
+### Step 3: hr draws the mirror
+
+With `--set hr.host=1 --set hr.mirror=1 --set hr.mirror_draw=1`, hr draws what the calls placed, in the game's process,
+with its own renderer (`hrhost/mirror_draw.cpp`):
+
+- When the mirror first names a model (`hr::Mirror::on_model_named`, on the thread that grouped it), the name is queued
+  to hr's worker thread, which loads the model's file (`STOPGAP(mirror-model-file)`) and its programs and textures.
+- At `debug.dump`'s present, after the fence's cross-check, `hr::Mirror::draw_set` gives the shown groups' models: a
+  model at its last world call (rows × scale), an instanced model at the drawn instances (flag bit 0) of the last set
+  handed over. A model with neither is left out. The camera is the main view's handover ("The camera handover").
+- The worker draws them at bind pose into a 1920×1080 target with hr's passes and writes `hr_<present>/` in the run
+  folder: `bloom/nld.bin`, `draws.tsv` and the verifier's trace. Check it with
+  `tools/verify/verify.py targets <run> <run>/hr_<present>` and `inputs` (the run needs `debug.dumpraw=1` and
+  `debug.blockdump=<present>`).
+
+`mirror_draw_3` (Hyrule Field, p1500): 695 models, 1635 placements, 3840 draws. The chains, posts and buildings
+land on the game's pixels. nld diverges on 21 % of the pixels. Nearly all of them are where the game is nearer, that
+is, what hr does not draw:
+
+- The terrain and the foliage. They are not ModelUnits, so they need their own handover.
+- 416 placements of models the host cannot name (second-family units), and 12 names with no file or more than one.
+- The draw rules beyond the world call ("What makes a model draw").
+
+The verifier matches 1470 of the game's 2562 main-pass draws to hr's by code keys and world position. Of hr's draws,
+2438 have no match. Rocks and cliffs lead that list: no game draw lies within 1 cm. The environment is
+`STOPGAP(mirror-draw-env)`, and the shape block world offset is `STOPGAP(mirror-world-offset)`.
+
 ### The first in-game check
 
 Compare the mirror with the zoo's scene for the same map, with nothing of the engine replaced:
