@@ -14,7 +14,9 @@
 // kShards locks); a frame's snapshot arrives between frame_begin and frame_end on the thread at the fence.
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <string>
@@ -122,8 +124,27 @@ struct MirrorCamera {
     uint64_t view_updates = 0, projection_updates = 0;
 };
 
+/// A model to draw, from the calls alone (Mirror::draw_set): each placement's 3x4 rows with the scale applied
+struct MirrorDrawItem {
+    uint64_t id = 0;
+    std::string name;
+    bool instanced = false;
+    std::vector<std::array<float, 12>> worlds;   // (its world, or each drawn instance's)
+};
+
 class Mirror {
 public:
+    /// Called (under no lock of the mirror's) when a model is first named, on the thread that grouped it: the host
+    /// looks up or loads the model's resources then
+    void on_model_named(std::function<void(uint64_t model, const std::string& name)> f) {
+        std::lock_guard<std::mutex> l(lock_);
+        on_named_ = std::move(f);
+    }
+    /// The models of the groups now shown, as the calls placed them: a model with a world call (kWorld) at it, an
+    /// instanced model at its drawn instances (flag bit 0) of the last set handed over; a model with neither is left
+    /// out. The main view's camera with it. From any thread
+    std::vector<MirrorDrawItem> draw_set() const;
+
     // ---- calls (any thread; game logic calls the setters concurrently from its executors)
     void model_call(uint64_t model, const MirrorCall& c);
     /// An instanced model's instances: each handed over (instance), then the set complete (instances_commit). The
@@ -202,6 +223,7 @@ private:
     } check_;
     void check_note(std::string s);
 
+    std::function<void(uint64_t, const std::string&)> on_named_;
     mutable std::mutex lock_;
     std::map<uint64_t, MirrorCamera> cameras_;
     uint64_t main_view_object_ = 0;

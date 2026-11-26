@@ -216,16 +216,59 @@ void Mirror::check_visibility(uint64_t model, const uint32_t* bone_bits, uint32_
 }
 
 void Mirror::model_grouped(uint64_t group, uint64_t model, bool owned, const char* name, uint64_t impl) {
-    std::lock_guard<std::mutex> l(lock_);
+    std::unique_lock<std::mutex> l(lock_);
     Model& m = models_[model];
     m.group = group, m.owned = owned, m.impl = impl;
+    const bool named = m.name.empty() && name && *name;
     m.name = name ? name : "";
     auto& v = groups_[group].models;
     if (std::find(v.begin(), v.end(), model) == v.end()) v.push_back(model);
     counts_.grouped++;
-    Shard& s = shard(model);
-    std::lock_guard<std::mutex> sl(s.lock);
-    s.models[model].grouped = true;
+    {
+        Shard& s = shard(model);
+        std::lock_guard<std::mutex> sl(s.lock);
+        s.models[model].grouped = true;
+    }
+    if (named && on_named_) {
+        const std::string n = m.name;
+        const auto f = on_named_;
+        l.unlock();
+        f(model, n);
+    }
+}
+
+std::vector<MirrorDrawItem> Mirror::draw_set() const {
+    std::vector<MirrorDrawItem> out;
+    std::lock_guard<std::mutex> l(lock_);
+    for (const auto& [gid, g] : groups_) {
+        if (!g.scene) continue;
+        for (uint64_t id : g.models) {
+            const auto mi = models_.find(id);
+            if (mi == models_.end() || mi->second.group != gid) continue;   // (it moved on to another group)
+            MirrorDrawItem d;
+            d.id = id, d.name = mi->second.name;
+            const Shard& s = shard(id);
+            std::lock_guard<std::mutex> sl(s.lock);
+            const auto it = s.models.find(id);
+            if (it == s.models.end()) continue;
+            const MirrorCallState& c = it->second;
+            auto place = [](const float r[12], const float sc[3]) {
+                std::array<float, 12> w;
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 4; j++) w[i * 4 + j] = r[i * 4 + j] * (j < 3 ? sc[j] : 1.0f);
+                return w;
+            };
+            if (c.instance_sets) {
+                d.instanced = true;
+                for (const MirrorCallState::Instance& in : c.instances)
+                    if (in.flags & 1) d.worlds.push_back(place(in.world, in.scale));
+            } else if (c.has_world) {
+                d.worlds.push_back(place(c.world, c.world_scale));
+            }
+            if (!d.worlds.empty()) out.push_back(std::move(d));
+        }
+    }
+    return out;
 }
 
 void Mirror::group_shown(uint64_t group, uint64_t scene) {
