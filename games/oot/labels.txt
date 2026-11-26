@@ -1709,3 +1709,4 @@
 80cf8f30 proj_shadow_item_init            # docs/graphics/shadows.md "Recipe: the projection shadows": the aglprojsdw env object (0x5d8 bytes): BiasScale, AnimTransVel, AnimSwing*, BiasTrans, AnimRotSpeed, BiasRotate, Repeat
 83622b50 proj_shadow_items_bind           # docs/graphics/shadows.md "Recipe: the projection shadows": finds each item's projector (ProjName at +0x4b8) among [mod+0x210]'s env objects into +0x498
 803594d0 view_slots_shadow_bind           # docs/graphics/shadows.md "Recipe: the projection shadows": the shadow module's per-view binds: the projection items' textures (+0x1c0) into view slots 7 / 8 (0x80359744 / 0x803597cc), the static-shadow view bounds
+802ce300 model_world_matrix_set          # docs/graphics/blocks-camera.md "Recipe: the shape block's world offset": the root 3x4 and scale; with +0x2fc bit 7, splits the translation into the 10-unit cell offset +0x2d0 and the remainder

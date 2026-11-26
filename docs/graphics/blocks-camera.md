@@ -71,6 +71,37 @@ The camera block's layout function is `ubo_context_layout_init` 0x80c57410, call
 | m21 (0x940) | the default 1×1×1 grid | `ubo_view_camera_write` from `[view+0x2d8]+0x390` (the light cluster) | local lights (below) |
 | m23 (0xc10) | the default header {1, 1, 1.0, 1.0} | `depth_grid_camera_write` from `[view+0x2e0]`; captured 32×18 | the occlusion depth grid |
 
+### Recipe: the shape block's world offset (c4 +0x40)
+
+The world offset is a per-model split of the root translation into a 10-unit cell origin plus a remainder (C unless
+marked):
+
+1. `model_instance_setup` sets model +0x2dc = 0.1 (0x80514f6c). It sets model +0x2fc bit 7 (0x80514f4c) when any
+   shape gets shape flag 0x200 (`[[model+0x78]+0x18]+0x18`, 12 bytes per shape, +8). A shape gets the flag when any of
+   these holds:
+   - its material's render info `r_nbake_cast_ao` is "true" and the unit has IsBakeCaster (+0x88 bit 19);
+   - the shape's word in `[model+0x38]+8` (0x14 bytes per shape) has bit 1 (I: a variant flag);
+   - the unit has IsForceEnableStaticDepthShadow (bit 13) or IsFarActor (bit 20);
+   - the material's +0x15b byte is 3 (U: its meaning).
+
+   The unit flags come from `model_unit_actor_info_flags`.
+2. `model_world_matrix_set` 0x802ce300 takes the model's 3×4 (`x1`) and scale (`x2`). With bit 7 set and
+   c = +0x2dc:
+   - i = fcvtzs(T · c) per axis (truncation toward zero), with T the matrix translation.
+   - When i differs from the cached +0x2e0..+0x2e8, it stores i there and sets offset +0x2d0..+0x2d8 = (1 / c) · i.
+     So the offset is 10 · trunc(T / 10).
+   - The root matrix gets the translation T − offset. The function sets bit 0x100, and also bit 0x200 when the offset
+     changed.
+
+   With bit 7 clear, the offset is 0 and bits 0x80 and 0x100 are cleared. Bit 0x200 is set if the offset was nonzero.
+3. `cull_cpu_shapes` 0x800a2e38..0x800a2e50: when bit 0x200 is set, it copies +0x2d0..+0x2d8 into each shape's block
+   member 5 (`world_offset`). The world 3×4 built from the bones carries only the remainder.
+4. Other readers add the offset back: `cull_cpu_shapes` 0x8009c274 (bit 0x100, the bounds) and `f_800ad910` 0x800ada58
+   (bit 0x100, the attached models' position).
+
+The captured offsets fit this: the Kokiri LampPlant at (−30, 120, −60), the Obj_Tree billboard at (−20, 110, −40) and
+the Deku web at (0, 90, 0).
+
 ### The light cluster grid (m21) for local lights
 
 The fragment stage indexes the storage buffer at its first storage location (`gsys_view_proj_data`, c0 +0x510) (C for
