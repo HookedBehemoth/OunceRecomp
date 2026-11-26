@@ -638,6 +638,25 @@ static int farwheat_record(uint64_t r) {
     return 0;
 }
 
+/* (draw_bind_object_ubo's bit 3 test, at 0x80071710 (ldrh w8, [x8, #0x10]; x8 = [X+8] just loaded at 0x8007170c),
+   reached for each live instance in the mask: x23 X, x25 I. At debug.dump's present, once per model named
+   *ShadowBoard*, *RockGround_B_01* or *MatsuCliff_E_01*: X, [X+8], h[[X+8]+0x10], [X+8]'s vtable and the first I) */
+PATCH_AT(0x80071710, word(0x79402108), before, none, diag_bit3_test, x8, x23, x25) {
+    if (!modelwalk_on() || diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
+    char name[96];
+    model_name(x8, name, sizeof name);
+    if (!strstr(name, "ShadowBoard") && !strstr(name, "RockGround_B_01") && !strstr(name, "MatsuCliff_E_01")) return;
+    static uint64_t seen[256];
+    static int nseen;
+    for (int i = 0; i < nseen; i++)
+        if (seen[i] == x8) return;
+    if (nseen >= 256) return;
+    seen[nseen++] = x8;
+    hos_log("bit3test: X %#llx [X+8] %#llx %s h[+0x10] %#llx vt %#llx I %#llx at present %lld", (unsigned long long)x23,
+            (unsigned long long)x8, name, (unsigned long long)(rd(x8 + 0x10, 2) & 0xffff), (unsigned long long)guest_of(rd(x8, 8)),
+            (unsigned long long)x25, (long long)hos_present_count);
+}
+
 /* (draw_bind_object_ubo's per-instance test, at 0x80071718 (ldr x8, [x25, #0x28]), reached when h[[X+8]+0x10] bit 3 is
    set: x25 I, x22 the draw context D, x10 VR+0x60, x23 X, w27 the mask. At debug.dump's present, for the models named
    *FarWheat*, *ShadowBoard*, *Fence_A_02*: per hit I, h[I+0x86], [I+0x70], [I+0x80], w27, h[[X+8]+0x10], [I+0x28]'s
