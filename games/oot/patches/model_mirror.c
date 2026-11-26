@@ -78,6 +78,9 @@ static struct {
     void (*camera_view)(uint64_t, uint64_t, const float *, const float *, const float *, const float *);
     void (*camera_projection)(uint64_t, uint64_t, float, float, float, float, const float *);
     void (*check_camera)(uint64_t, const float *, uint64_t, const float *);
+    void (*resource_model)(uint64_t, const char *, const char *);
+    void (*model_resource)(uint64_t, uint64_t);
+    void (*unit_info)(uint64_t, uint32_t, float, float);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -90,12 +93,14 @@ static void bind(void *arg) {
                      (void **)&hr.group_destroyed, (void **)&hr.shown_groups, (void **)&hr.frame_begin, (void **)&hr.group_state,
                      (void **)&hr.frame_end, (void **)&hr.call, (void **)&hr.check_begin, (void **)&hr.check_bone,
                      (void **)&hr.check_visibility, (void **)&hr.instance, (void **)&hr.instances_commit,
-                     (void **)&hr.camera_view, (void **)&hr.camera_projection, (void **)&hr.check_camera};
+                     (void **)&hr.camera_view, (void **)&hr.camera_projection, (void **)&hr.check_camera,
+                     (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
                            "hr_host_check_bone", "hr_host_check_visibility", "hr_host_instance", "hr_host_instances_commit",
-                           "hr_host_camera_view", "hr_host_camera_projection", "hr_host_check_camera"};
+                           "hr_host_camera_view", "hr_host_camera_projection", "hr_host_check_camera",
+                           "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -319,11 +324,12 @@ static void census_log(void) {
 
 /* ---- the lifetime hooks */
 
-PATCH_AT(0x8051c740, word(0xd503237f), before, none, mirror_unit_init, x0, x29, x30) {
+PATCH_AT(0x8051c740, word(0xd503237f), before, none, mirror_unit_init, x0, x1, x29, x30) {
     const int on = level();
     if (!on) return;
     os_mutex_lock(&m_lock);
     hr.created(x0);
+    hr.model_resource(x0, rq(x1));   /* (the init record's +0: the bfres model the unit is made from) */
     wrap(x0);   /* (at initialisation: the calls from the first on, before it joins a group) */
     os_mutex_unlock(&m_lock);
     if (on > 1) event_log("ModelUnit init", x0, 0, x29, x30);
@@ -387,6 +393,45 @@ PATCH_AT(0x80809780, word(0xd503237f), before, none, mirror_group_destroy, x0, x
 static uint64_t fq(const uint8_t *b, size_t o) { uint64_t v; memcpy(&v, b + o, 8); return v; }
 static uint32_t fw(const uint8_t *b, size_t o) { uint32_t v; memcpy(&v, b + o, 4); return v; }
 static uint16_t fh(const uint8_t *b, size_t o) { uint16_t v; memcpy(&v, b + o, 2); return v; }
+
+/* ---- the model resources: what file a model comes from. model_resource_setup 0x804558a0 makes the gsys model resource
+   for a loaded bfres ([x0+0]: the ResFile, which the resource keeps at +0x10). The ResFile's name (+0x20), its model
+   array (+0x28, 0x78 bytes a model) and its model dictionary (+0x30, the count at +4), as f_8051b820 looks a model up
+   by name; a bfres string pointer points at its u16 length, the characters follow. model_unit_init then names the
+   ResModel a unit is made from (its init record's +0). */
+static int bfres_string(uint64_t p, char *out, size_t n) {
+    uint16_t len = 0;
+    out[0] = 0;
+    if (!p || !sread(p, &len, 2) || len == 0 || len >= n || !sread(p + 2, out, len)) return 0;
+    out[len] = 0;
+    return 1;
+}
+PATCH_AT(0x804558a0, word(0xd503237f), before, none, mirror_resource_setup, x0) {
+    if (!level() || !hr.resource_model) return;
+    const uint64_t file = rq(x0);
+    char fname[128], mname[128];
+    if (!file || !bfres_string(rq(file + 0x20), fname, sizeof fname)) return;
+    const uint64_t models = rq(file + 0x28), dict = rq(file + 0x30);
+    uint32_t n = 0;
+    if (!models || !dict || !sread(dict + 4, &n, 4) || n > 4096) return;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint64_t m = models + 0x78ull * i;
+        if (bfres_string(rq(m + 8), mname, sizeof mname)) hr.resource_model(m, fname, mname);
+    }
+}
+/* (the unit's actor-info words: model_instance_setup 0x805134c0 calls model_unit_actor_info_flags 0x80511b90 with x0 = Q =
+   [[mu+0x78]+0x18] and x1 = the unit (x19). After it returns: Q+0x88 the flags, Q+0x20 the ActorInfo DisplayRadius (-1:
+   no row), Q+0x24 the AABB half diagonal (written only when positive)) */
+PATCH_AT(0x80513540, word(0x97fff994), after, none, mirror_actor_info, x19, x28) {
+    if (!level() || !hr.unit_info) return;
+    uint8_t q[0x8c];
+    if (!sread(x28, q, sizeof q)) return;
+    float display, half;
+    memcpy(&display, q + 0x20, 4), memcpy(&half, q + 0x24, 4);
+    uint32_t flags;
+    memcpy(&flags, q + 0x88, 4);
+    hr.unit_info(x19, flags, display, half);
+}
 
 /* ---- the instances game logic hands over: the pre-actor manager (actor_preactor_render_update 0x83b0a9e0, the
    placement thread). Per collected slot it fills the type model's instance record (the 3x4 rows at +0x30, the scale at

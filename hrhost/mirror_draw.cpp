@@ -17,6 +17,7 @@
 
 #include "hr/assets.h"
 #include "hr/gpu.h"
+#include "hr/map.h"
 #include "hr/mirror.h"
 #include "hr/model.h"
 #include "hr/renderer.h"
@@ -27,9 +28,13 @@ namespace hrhost {
 namespace {
 
 struct Job {
-    int kind = 0;   // (0 load a model by name, 1 draw a frame)
+    int kind = 0;   // (0 load a model's file, 1 draw a frame)
     std::string name;
     int64_t present = 0;
+    // (a frame: the mirror's draw set and main camera as they were when it was asked for, at the fence)
+    std::vector<hr::MirrorDrawItem> set;
+    bool have_camera = false;
+    hr::MirrorCamera camera;
 };
 
 struct State {
@@ -39,13 +44,11 @@ struct State {
     void (*log)(const char*) = nullptr;
     hr::Renderer renderer;
     hr::TextureCache textures;
-    // (the RomFS's model files by model name (STOPGAP(mirror-model-file)); names in more than one file map to "")
-    std::map<std::string, std::string> files;
-    std::map<std::string, std::unique_ptr<hr::GpuModel>> models;   // (by model name; null: could not be loaded)
+    std::map<std::string, std::unique_ptr<hr::GpuModel>> models;   // (by the resource's file; null: could not be loaded)
     std::mutex lock;
     std::condition_variable wake;
     std::deque<Job> jobs;
-    uint64_t loaded = 0, failed = 0, unfiled = 0;
+    uint64_t loaded = 0, failed = 0;
 };
 State* g = nullptr;
 
@@ -67,38 +70,18 @@ void push(Job j) {
     g->wake.notify_one();
 }
 
-/// STOPGAP(mirror-model-file): the model file is found by the model's name among the RomFS's Model/<file>.<model>.bfres.zs
-/// names, not from the resource the game created the model from (its file is not read yet)
-void index_files(const std::string& romfs) {
-    std::error_code ec;
-    for (const auto& e : std::filesystem::directory_iterator(romfs + "/Model", ec)) {
-        const std::string f = e.path().filename().string();
-        const size_t end = f.rfind(".bfres.zs");
-        if (end == std::string::npos || f.find(".anim.") != std::string::npos) continue;
-        const size_t dot = f.find('.');
-        if (dot == std::string::npos || dot >= end) continue;
-        const std::string model = f.substr(dot + 1, end - dot - 1);
-        auto [it, fresh] = g->files.emplace(model, "Model/" + f);
-        if (!fresh) it->second.clear();
-    }
-}
-
-void load(const std::string& name) {
-    if (g->models.count(name)) return;
-    auto& slot = g->models[name];
-    const auto f = g->files.find(name);
-    if (f == g->files.end() || f->second.empty()) {
-        g->unfiled++;
-        return;
-    }
+/// A model's resource file (Model/<file>.<model>.bfres.zs, as the game loaded it: hr::Mirror::resource_model)
+void load(const std::string& file) {
+    if (file.empty() || g->models.count(file)) return;
+    auto& slot = g->models[file];
     auto m = std::make_unique<hr::GpuModel>();
     m->textures = &g->textures;
     m->depth_slots = {hr::SLOT_ZPREPASS, hr::SLOT_DEPTHSHADOW};
     hr::LoadStats ls;
     std::string error;
-    if (!m->load(*g->dev, g->renderer.pool(), g->renderer.programs(), *g->assets, f->second, hr::SLOT_MATERIAL, ls, error)) {
+    if (!m->load(*g->dev, g->renderer.pool(), g->renderer.programs(), *g->assets, file, hr::SLOT_MATERIAL, ls, error)) {
         g->failed++;
-        logf("hr mirror draw: %s (%s): not loaded: %s", name.c_str(), f->second.c_str(), error.c_str());
+        logf("hr mirror draw: %s: not loaded: %s", file.c_str(), error.c_str());
         return;
     }
     g->loaded++;
@@ -118,10 +101,12 @@ bool write_image(const hr::PostImage& im, const std::string& path) {
     return std::fclose(f) == 0 && ok;
 }
 
-void draw(const std::string& out_dir, int64_t present) {
-    const std::vector<hr::MirrorDrawItem> set = g->mirror->draw_set();
-    hr::MirrorCamera cam;
-    if (!g->mirror->main_camera(cam) || !cam.has_view || !cam.has_projection) {
+void draw(const Job& job) {
+    const std::string& out_dir = job.name;
+    const int64_t present = job.present;
+    const std::vector<hr::MirrorDrawItem>& set = job.set;
+    const hr::MirrorCamera& cam = job.camera;
+    if (!job.have_camera || !cam.has_view || !cam.has_projection) {
         logf("hr mirror draw at present %lld: no main camera handed over yet; nothing drawn", (long long)present);
         return;
     }
@@ -130,10 +115,10 @@ void draw(const std::string& out_dir, int64_t present) {
     std::map<std::string, uint32_t> missing_names;
     for (const hr::MirrorDrawItem& d : set) {
         placements += d.worlds.size();
-        if (!g->models.count(d.name)) load(d.name);   // (named before the worker started, or by a later group)
-        const auto it = g->models.find(d.name);
-        if (it == g->models.end() || !it->second) {
-            missing += d.worlds.size(), missing_names[d.name] += (uint32_t)d.worlds.size();
+        load(d.file);   // (a model whose resource was named before the worker started)
+        const auto it = g->models.find(d.file);
+        if (d.file.empty() || it == g->models.end() || !it->second) {
+            missing += d.worlds.size(), missing_names[d.name.empty() ? "?" : d.name] += (uint32_t)d.worlds.size();
             continue;
         }
         for (const auto& w : d.worlds) {
@@ -141,9 +126,20 @@ void draw(const std::string& out_dir, int64_t present) {
             in.model = it->second.get();
             std::memcpy(in.world, w.data(), sizeof in.world);
             in.template_matrices = d.instanced;
-            // (the shape block's world offset stays zero: STOPGAP(mirror-world-offset). The cell split of model_world_matrix_set
-            // (hr/map.h world_offset_split) took the nld from 21 % to 38 % of pixels beyond rounding in mirror_draw_4; not
-            // understood yet)
+            // (the actor-info words as model_unit_actor_info_flags 0x80511b90 wrote them: Q+0x88, +0x20, +0x24)
+            if (d.has_info) {
+                in.unit_flags = d.info_flags | 0x801u;
+                in.lod_display = d.display_radius;
+                in.lod_half_diag = d.half_diagonal, in.lod_half_diag_set = d.half_diagonal > 0;
+            }
+            // (the shape block's world offset, as model_world_matrix_set 0x802ce300 makes it: an instanced unit ([mu+0x48])
+            // takes the identity, so no offset; else, with h[mu+0x2fc] bit 7 (model_instance_setup: no material entry with
+            // flag 0x200, hr/map.h world_offset_zero), i = fcvtzs(t x C) with C = [mu+0x2dc] = 0.1 (the constructor
+            // f_811c9fe0's 0x3dcccccd; no other writer) and the offset i x (1 / C); the rows keep t - offset)
+            if (!d.instanced && !hr::world_offset_zero(in.model->any_bake_cast_ao, in.model->any_priority_vr, in.unit_flags)) {
+                const float T[3] = {w[3], w[7], w[11]};
+                hr::world_offset_split(false, T, in.world_offset);
+            }
             inst.push_back(in);
         }
     }
@@ -189,9 +185,9 @@ void draw(const std::string& out_dir, int64_t present) {
     for (const auto& [name, k] : missing_names)
         if (miss.size() < 600) miss += " " + name + "x" + std::to_string(k);
     logf("hr mirror draw at present %lld: %zu models, %llu placements (%llu without a loaded model:%s); %u draws (%u translucent); "
-         "models loaded %llu, failed %llu, without a file %llu; camera eye %g %g %g; nld %s; out %s",
+         "models loaded %llu, failed %llu; camera eye %g %g %g; nld %s; out %s",
          (long long)present, set.size(), (unsigned long long)placements, (unsigned long long)missing, miss.c_str(), fs.draws,
-         fs.translucent, (unsigned long long)g->loaded, (unsigned long long)g->failed, (unsigned long long)g->unfiled, cam.eye[0],
+         fs.translucent, (unsigned long long)g->loaded, (unsigned long long)g->failed, cam.eye[0],
          cam.eye[1], cam.eye[2], wrote ? "written" : error.c_str(), out_dir.c_str());
 }
 
@@ -205,7 +201,7 @@ void worker() {
             g->jobs.pop_front();
         }
         if (j.kind == 0) load(j.name);
-        else draw(j.name, j.present);
+        else draw(j);
     }
 }
 
@@ -220,14 +216,24 @@ bool mirror_draw_start(hr::Device& dev, hr::Assets& assets, hr::Mirror& mirror, 
     // (the passes' own programs: the post chain's and those its passes load with it, as the zoo loads them)
     if (!s->renderer.load_post(assets, error)) return false;
     g = s;
-    index_files(assets.romfs->root());
-    logf("hr mirror draw: up; %zu model names in the RomFS's model files", g->files.size());
+    logf("hr mirror draw: up");
     std::thread(worker).detach();
     return true;
 }
 
-void mirror_draw_model(const std::string& name) { push({0, name, 0}); }
+void mirror_draw_model(const std::string& file) {
+    Job j;
+    j.kind = 0, j.name = file;
+    push(std::move(j));
+}
 
-void mirror_draw_frame(const std::string& out_dir, int64_t present) { push({1, out_dir, present}); }
+void mirror_draw_frame(const std::string& out_dir, int64_t present) {
+    if (!g) return;
+    Job j;
+    j.kind = 1, j.name = out_dir, j.present = present;
+    j.set = g->mirror->draw_set();   // (now, on the fence's thread: the frame's state, whatever the worker still has queued)
+    j.have_camera = g->mirror->main_camera(j.camera);
+    push(std::move(j));
+}
 
 }  // namespace hrhost

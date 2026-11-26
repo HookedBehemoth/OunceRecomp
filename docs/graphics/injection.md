@@ -880,8 +880,20 @@ engine's main view took exactly the matrix and parameters last handed over.
 With `--set hr.host=1 --set hr.mirror=1 --set hr.mirror_draw=1`, hr draws what the calls placed, in the game's process,
 with its own renderer (`hrhost/mirror_draw.cpp`):
 
-- When the mirror first names a model (`hr::Mirror::on_model_named`, on the thread that grouped it), the name is queued
-  to hr's worker thread, which loads the model's file (`STOPGAP(mirror-model-file)`) and its programs and textures.
+- The model's file comes from its resource. `model_resource_setup` 0x804558a0 receives the loaded bfres (`[x0+0]`, the
+  ResFile): its name (+0x20) is the file's, `Model/<name>.bfres.zs`, and it lists its models (+0x28, 0x78 bytes each;
+  the dictionary +0x30 holds the count at +4). `model_unit_init` 0x8051c740 receives the ResModel a unit is made from
+  (its init record's +0). This names every unit, including the second family. When a model's file is first known
+  (`hr::Mirror::on_model_named`), the file is queued to hr's worker thread, which loads it with its programs and
+  textures.
+- The actor-info words come from `model_unit_actor_info_flags` 0x80511b90, after its call in `model_instance_setup`
+  (0x80513540; x28 = Q = `[[mu+0x78]+0x18]`): the flags Q+0x88, the DisplayRadius Q+0x20 (−1: no ActorInfo row) and
+  the half diagonal Q+0x24.
+- The shape block world offset follows `model_world_matrix_set` 0x802ce300. An instanced unit (`[mu+0x48]`) takes the
+  identity matrix, so its offset is zero. Otherwise, with h`[mu+0x2fc]` bit 7 clear, the offset is zero and the rows
+  keep the translation. With bit 7 set, each translation component t gives i = (int)(t × C) and the offset i / C, and
+  the rows keep t − offset (bit 8 records that). C is `[mu+0x2dc]`, 0.1, which only the constructor writes
+  (`model_unit_construct` 0x811c9fe0). Bit 7 is `model_instance_setup`'s, `hr::world_offset_zero` in reverse.
 - At `debug.dump`'s present, after the fence's cross-check, `hr::Mirror::draw_set` gives the shown groups' models: a
   model at its last world call (rows × scale), an instanced model at the drawn instances (flag bit 0) of the last set
   handed over. A model with neither is left out. The camera is the main view's handover ("The camera handover").
@@ -890,17 +902,12 @@ with its own renderer (`hrhost/mirror_draw.cpp`):
   `tools/verify/verify.py targets <run> <run>/hr_<present>` and `inputs` (the run needs `debug.dumpraw=1` and
   `debug.blockdump=<present>`).
 
-`mirror_draw_3` (Hyrule Field, p1500): 695 models, 1635 placements, 3840 draws. The chains, posts and buildings
-land on the game's pixels. nld diverges on 21 % of the pixels. Nearly all of them are where the game is nearer, that
-is, what hr does not draw:
-
-- The terrain and the foliage. They are not ModelUnits, so they need their own handover.
-- 416 placements of models the host cannot name (second-family units), and 12 names with no file or more than one.
-- The draw rules beyond the world call ("What makes a model draw").
-
-The verifier matches 1470 of the game's 2562 main-pass draws to hr's by code keys and world position. Of hr's draws,
-2438 have no match. Rocks and cliffs lead that list: no game draw lies within 1 cm. The environment is
-`STOPGAP(mirror-draw-env)`, and the shape block world offset is `STOPGAP(mirror-world-offset)`.
+`mirror_draw_7` (Hyrule Field, p1500): 695 models, 1635 placements, all with a loaded file (557 files), and
+6587 draws. nld diverges on 22 % of the pixels. Nearly all of them are where the game is nearer, that is, what hr does
+not draw: the terrain and the foliage, which are not ModelUnits and need their own handover. The verifier matches 1554
+of the game's 2642 main-pass draws to hr's by code keys and world position. Of hr's draws, 5101 have no match: the
+dormant models that the second family's names added (the bird swarm leads), and rocks and cliffs, which "What makes a
+model draw" accounts for. The environment is `STOPGAP(mirror-draw-env)`.
 
 ### The first in-game check
 

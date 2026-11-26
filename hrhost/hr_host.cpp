@@ -69,7 +69,7 @@ HR_HOST_EXPORT int hr_host_init(const hr_host_args* args) {
          g_assets->cache_dir.c_str());
     if (g_args.mirror_draw) {   // (hr draws what the mirror holds: mirror_draw.h)
         if (!hrhost::mirror_draw_start(*g_dev, *g_assets, g_mirror, g_args.log, error)) return fail("mirror draw", error);
-        g_mirror.on_model_named([](uint64_t, const std::string& name) { hrhost::mirror_draw_model(name); });
+        g_mirror.on_model_named([](uint64_t, const std::string& file) { hrhost::mirror_draw_model(file); });
     }
     g_state = 2;
     return 0;
@@ -128,6 +128,14 @@ HR_HOST_EXPORT void hr_host_camera_projection(uint64_t camera, uint64_t projecti
 }
 HR_HOST_EXPORT void hr_host_check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]) {
     g_mirror.check_camera(view_object, rows, projection_object, params);
+}
+
+HR_HOST_EXPORT void hr_host_resource_model(uint64_t res_model, const char* file_name, const char* model_name) {
+    g_mirror.resource_model(res_model, file_name ? file_name : "", model_name ? model_name : "");
+}
+HR_HOST_EXPORT void hr_host_model_resource(uint64_t model, uint64_t res_model) { g_mirror.model_resource(model, res_model); }
+HR_HOST_EXPORT void hr_host_unit_info(uint64_t model, uint32_t flags, float display_radius, float half_diagonal) {
+    g_mirror.unit_info(model, flags, display_radius, half_diagonal);
 }
 
 HR_HOST_EXPORT void hr_host_frame_begin(int64_t frame) { g_mirror.frame_begin(frame); }

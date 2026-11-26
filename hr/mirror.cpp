@@ -219,8 +219,7 @@ void Mirror::model_grouped(uint64_t group, uint64_t model, bool owned, const cha
     std::unique_lock<std::mutex> l(lock_);
     Model& m = models_[model];
     m.group = group, m.owned = owned, m.impl = impl;
-    const bool named = m.name.empty() && name && *name;
-    m.name = name ? name : "";
+    if (name && *name) m.name = name;
     auto& v = groups_[group].models;
     if (std::find(v.begin(), v.end(), model) == v.end()) v.push_back(model);
     counts_.grouped++;
@@ -229,12 +228,34 @@ void Mirror::model_grouped(uint64_t group, uint64_t model, bool owned, const cha
         std::lock_guard<std::mutex> sl(s.lock);
         s.models[model].grouped = true;
     }
-    if (named && on_named_) {
-        const std::string n = m.name;
-        const auto f = on_named_;
+}
+
+void Mirror::resource_model(uint64_t res_model, const std::string& file_name, const std::string& model_name) {
+    std::lock_guard<std::mutex> l(lock_);
+    // (the bfres's own name is the file's: <project>.<model>, as Model/<it>.bfres.zs)
+    res_models_[res_model] = {"Model/" + file_name + ".bfres.zs", model_name};
+}
+
+void Mirror::model_resource(uint64_t model, uint64_t res_model) {
+    std::unique_lock<std::mutex> l(lock_);
+    const auto r = res_models_.find(res_model);
+    if (r == res_models_.end()) return;
+    Model& m = models_[model];
+    const bool fresh = m.file != r->second.first;
+    m.file = r->second.first, m.res_name = r->second.second;
+    if (m.name.empty()) m.name = m.res_name;
+    if (fresh && on_named_) {
+        const std::string f = m.file;
+        const auto cb = on_named_;
         l.unlock();
-        f(model, n);
+        cb(model, f);
     }
+}
+
+void Mirror::unit_info(uint64_t model, uint32_t flags, float display_radius, float half_diagonal) {
+    std::lock_guard<std::mutex> l(lock_);
+    Model& m = models_[model];
+    m.has_info = true, m.info_flags = flags, m.display_radius = display_radius, m.half_diagonal = half_diagonal;
 }
 
 std::vector<MirrorDrawItem> Mirror::draw_set() const {
@@ -246,7 +267,9 @@ std::vector<MirrorDrawItem> Mirror::draw_set() const {
             const auto mi = models_.find(id);
             if (mi == models_.end() || mi->second.group != gid) continue;   // (it moved on to another group)
             MirrorDrawItem d;
-            d.id = id, d.name = mi->second.name;
+            d.id = id, d.name = mi->second.name.empty() ? mi->second.res_name : mi->second.name, d.file = mi->second.file;
+            d.has_info = mi->second.has_info, d.info_flags = mi->second.info_flags;
+            d.display_radius = mi->second.display_radius, d.half_diagonal = mi->second.half_diagonal;
             const Shard& s = shard(id);
             std::lock_guard<std::mutex> sl(s.lock);
             const auto it = s.models.find(id);

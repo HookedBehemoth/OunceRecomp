@@ -128,14 +128,18 @@ struct MirrorCamera {
 struct MirrorDrawItem {
     uint64_t id = 0;
     std::string name;
+    std::string file;   // (the RomFS file of the model's resource, Model/<the bfres's name>.bfres.zs; "": not known)
     bool instanced = false;
+    bool has_info = false;   // (the actor-info words were handed over: below)
+    uint32_t info_flags = 0;
+    float display_radius = -1, half_diagonal = 0;
     std::vector<std::array<float, 12>> worlds;   // (its world, or each drawn instance's)
 };
 
 class Mirror {
 public:
-    /// Called (under no lock of the mirror's) when a model is first named, on the thread that grouped it: the host
-    /// looks up or loads the model's resources then
+    /// Called (under no lock of the mirror's) when a model's resource file is first known, on the thread that
+    /// initialised it (the name given is the file, Model/...bfres.zs): the host looks up or loads the model's resources then
     void on_model_named(std::function<void(uint64_t model, const std::string& name)> f) {
         std::lock_guard<std::mutex> l(lock_);
         on_named_ = std::move(f);
@@ -144,6 +148,12 @@ public:
     /// instanced model at its drawn instances (flag bit 0) of the last set handed over; a model with neither is left
     /// out. The main view's camera with it. From any thread
     std::vector<MirrorDrawItem> draw_set() const;
+
+    // ---- resources (any thread): a bfres model of a loaded file (res_model: the host's handle of it), and the bfres model a
+    // model is made from; the unit's actor-info words as the game set them (flags, DisplayRadius, half diagonal)
+    void resource_model(uint64_t res_model, const std::string& file_name, const std::string& model_name);
+    void model_resource(uint64_t model, uint64_t res_model);
+    void unit_info(uint64_t model, uint32_t flags, float display_radius, float half_diagonal);
 
     // ---- calls (any thread; game logic calls the setters concurrently from its executors)
     void model_call(uint64_t model, const MirrorCall& c);
@@ -195,6 +205,10 @@ private:
     struct Model {
         uint64_t group = 0;
         std::string name;
+        std::string file, res_name;   // (from its resource)
+        bool has_info = false;
+        uint32_t info_flags = 0;
+        float display_radius = -1, half_diagonal = 0;
         uint64_t impl = 0;
         bool owned = false;
     };
@@ -224,6 +238,7 @@ private:
     void check_note(std::string s);
 
     std::function<void(uint64_t, const std::string&)> on_named_;
+    std::map<uint64_t, std::pair<std::string, std::string>> res_models_;   // (res_model -> file, model name)
     mutable std::mutex lock_;
     std::map<uint64_t, MirrorCamera> cameras_;
     uint64_t main_view_object_ = 0;

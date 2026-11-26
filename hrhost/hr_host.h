@@ -56,6 +56,11 @@ void hr_host_camera_projection(uint64_t camera, uint64_t projection_object, floa
 /* Cross-check: the engine's main view took view_object's matrix and projection_object's parameters (near, far, fovy,
    aspect, offset x, y) */
 void hr_host_check_camera(uint64_t view_object, const float rows[12], uint64_t projection_object, const float params[6]);
+/* A model's resource: a bfres model of a loaded file (res_model: its handle; the file's and the model's names), the bfres
+   model a model is made from, and the unit's actor-info words as the game set them (flags, DisplayRadius, half diagonal) */
+void hr_host_resource_model(uint64_t res_model, const char *file_name, const char *model_name);
+void hr_host_model_resource(uint64_t model, uint64_t res_model);
+void hr_host_unit_info(uint64_t model, uint32_t flags, float display_radius, float half_diagonal);
 /* hr draws the mirror's shown models now, on its own worker, into out_dir (needs hr_host_init with mirror_draw) */
 void hr_host_mirror_draw(const char *out_dir, int64_t present);
 /* The cross-check at the fence: the engine's fields, which must equal the calls' state. Begin, then any of these */
