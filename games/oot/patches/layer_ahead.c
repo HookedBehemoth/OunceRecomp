@@ -17,8 +17,12 @@
    recorded for nothing. So on the thread running the layer ahead, both sites wait first until every render-job list entry
    with that key's bytes (entry + 0x10: the recorder's key pointer) has been through the recorder this frame (stamped in
    games/oot/patches/eng_jobs.c's hook). Keys at the sites: f_806688c0(owner, drawctx, i) x0 + 0x3830 + i * 0xd0; f_8028a2a0(owner,
-   drawctx, key) x2. The wait sleeps on a condition variable that each recorded job wakes, and
-   falls through after 50 ms (counted), as the game's own path would go on. */
+   drawctx, key) x2. The wait sleeps on a condition variable that each recorded job wakes, and is a join: the game has no
+   per-pass sync object (render_job_record publishes a job by bumping rec + 0xc8 at 0x80086924 and storing it at
+   rec + 0xd0[n] at 0x80086938; pass_job_caller 0x806688c0 reads n once), and its only guarantee is the task graph's: the
+   layer phase opens after every job loop has ended. So the wait never falls through. (A 50 ms limit here once dropped a
+   pass's late jobs from its CallCommands when recording was slow, as in a debug.drawlog frame.) A wait past 50 ms is
+   logged; one past 10 s is fatal, with the entries it waits for. */
 #include "patches.h"
 #include <string.h>
 #include <stdlib.h>
@@ -38,12 +42,21 @@ static volatile int64_t done[LISTS][ENTRIES];   /* (gen of the frame the entry w
 static os_mutex lk = OS_MUTEX_INIT;
 static os_cond cv = OS_COND_INIT;
 static volatile int32_t waiters;
-static struct { volatile int64_t waits, wait_ns, timeouts, checks; } w;
+static struct { volatile int64_t waits, wait_ns, long_waits, checks; } w;
 
+/* (the frame's render-job lists, checked against the tables here: more lists or entries than they hold is fatal, not a
+   pass that waits for nothing) */
+static void check_bounds(uint32_t lists, uint64_t l, uint32_t cnt) {
+    if (lists > LISTS) hos_fatal_lr(0x806688c0, "layer ahead: %u render-job lists, the table holds %d", lists, LISTS);
+    if (cnt > ENTRIES) hos_fatal_lr(0x806688c0, "layer ahead: render-job list %#llx has %u entries, the table holds %d", (unsigned long long)l, cnt, ENTRIES);
+}
+
+static void check_bounds(uint32_t lists, uint64_t l, uint32_t cnt);
 static uint64_t job_lists(uint32_t *nl) {
     const uint64_t r = IMG64(0x84ea2780ull);
     if (!r || !hos_guest_range(r + 0x30, 0x10)) return *nl = 0, 0;
-    *nl = G32(r + 0x30) < LISTS ? G32(r + 0x30) : LISTS;
+    check_bounds(G32(r + 0x30), 0, 0);
+    *nl = G32(r + 0x30);
     return G64(r + 0x38);
 }
 
@@ -69,8 +82,8 @@ void layer_ahead_job_done(uint64_t range, uint64_t lr) {
     }
 }
 
-/* entries with the key's bytes not yet recorded this frame */
-static int pending(uint64_t key) {
+/* entries with the key's bytes not yet recorded this frame (log: each one logged) */
+static int pending_log(uint64_t key, int log) {
     uint32_t nl;
     const uint64_t arr = job_lists(&nl);
     const void *kb = GP(key);
@@ -80,13 +93,18 @@ static int pending(uint64_t key) {
         if (!l || !hos_guest_range(l + 0x3c10, 0x20)) continue;
         const uint64_t base = G64(l + 0x3c18);
         const uint32_t cnt = G32(l + 0x3c28), cap = G32(l + 0x3c10);
-        for (uint32_t i = 0; i < cnt && i < cap && i < ENTRIES; i++) {
+        check_bounds(nl, l, cnt < cap ? cnt : cap);
+        for (uint32_t i = 0; i < cnt && i < cap; i++) {
             const uint64_t ek = G64(base + 0x28ull * i + 0x10);
-            if (ek && hos_guest_range(ek, 0x70) && !memcmp(GP(ek), kb, 0x70) && __atomic_load_n(&done[li][i], __ATOMIC_SEQ_CST) != gen) k++;
+            if (ek && hos_guest_range(ek, 0x70) && !memcmp(GP(ek), kb, 0x70) && __atomic_load_n(&done[li][i], __ATOMIC_SEQ_CST) != gen) {
+                k++;
+                if (log) hos_log("layer ahead: pending: list %u (%#llx) entry %u of %u (claimed %u)", li, (unsigned long long)l, i, cnt, G32(l + 0x3c84));
+            }
         }
     }
     return k;
 }
+static int pending(uint64_t key) { return pending_log(key, 0); }
 
 /* ---- the job list in the order the layer calls its passes ----
    The list holds the passes' jobs in an order of its own (in the market the four depth-probe passes the 3D layer calls
@@ -120,7 +138,8 @@ static void order_jobs(void) {
             if (!l || !hos_guest_range(l + 0x3c10, 0x80)) continue;
             const uint64_t base = G64(l + 0x3c18);
             const uint32_t cnt = G32(l + 0x3c28);
-            if (!cnt || cnt > G32(l + 0x3c10) || cnt > ENTRIES || !hos_guest_range(base, 0x28ull * cnt)) continue;
+            if (!cnt || cnt > G32(l + 0x3c10) || !hos_guest_range(base, 0x28ull * cnt)) continue;
+            check_bounds(nl, l, cnt);
             if (G32(l + 0x3c84) != 0) { os_atomic_inc(&o.claimed_before); continue; }
             static uint8_t tmp[ENTRIES * 0x28];
             static uint32_t rank[ENTRIES], idx[ENTRIES];
@@ -144,6 +163,11 @@ static void order_jobs(void) {
             if (!moved) continue;
             memcpy(tmp, GP(base), 0x28ull * cnt);
             for (uint32_t i = 0; i < cnt; i++) memcpy(GP(base + 0x28ull * i), tmp + 0x28ull * idx[i], 0x28);
+            /* (the order must be in place before the first claim: a job loop that claimed meanwhile took an entry the
+               reorder moved) */
+            if (G32(l + 0x3c84) != 0)
+                hos_fatal_lr(0x800809d0, "layer ahead: render-job list %#llx was claimed (%u) while its entries were reordered",
+                             (unsigned long long)l, G32(l + 0x3c84));
             os_atomic_fetch_add(&o.moved, moved);
         }
         os_atomic_inc(&o.ordered);
@@ -168,10 +192,20 @@ static void wait_for(uint64_t key) {
     os_atomic_inc(&w.waits);
     os_mutex_lock(&lk);
     os_atomic_inc(&waiters);
-    while (pending(key)) {   /* (each recorded job wakes it: no poll, only the 50 ms cap) */
-        const int64_t left = t0 + 50000000 - hos_now_ns();
-        if (left <= 0) { os_atomic_inc(&w.timeouts); break; }
-        hos_cv_sleep(&cv, &lk, left);
+    int told = 0;
+    while (pending(key)) {   /* (each recorded job wakes it; the timed sleeps only for the log and the fatal bound) */
+        const int64_t at = hos_now_ns() - t0;
+        if (at >= 10000000000ll) {
+            pending_log(key, 1);
+            hos_fatal_lr(0x806688c0, "layer ahead: the pass of key %#llx waited 10 s for %d render jobs (pending entries logged above)",
+                         (unsigned long long)key, pending(key));
+        }
+        if (!told && at >= 50000000) {
+            told = 1;
+            os_atomic_inc(&w.long_waits);
+            hos_log("direct patch layer ahead: the pass of key %#llx waits for %d render jobs after 50 ms", (unsigned long long)key, pending(key));
+        }
+        hos_cv_sleep(&cv, &lk, told ? 1000000000 : 50000000 - at);
     }
     os_atomic_dec(&waiters);
     os_mutex_unlock(&lk);
@@ -219,11 +253,11 @@ PATCH_AT(0x800809d0, word(0xb5004ee8), before, none, layer_ahead_run, guest(comp
 
 void layer_ahead_log(double frames) {
     static int64_t last[11];
-    const int64_t now[11] = {n.runs, n.not_layer, n.skip_thread, w.checks, w.waits, w.wait_ns, w.timeouts, o.ordered, o.moved, o.claimed_before,
+    const int64_t now[11] = {n.runs, n.not_layer, n.skip_thread, w.checks, w.waits, w.wait_ns, w.long_waits, o.ordered, o.moved, o.claimed_before,
                             n.other_caller};
     hos_log("direct patch layer ahead (f_8007fe60 at the job loop; f_806688c0, f_8028a2a0 wait): a frame: run ahead %.2f; queue 1's "
             "first item not a layer %.2f; the queue-1 skipping thread first %.2f; job calls checked %.2f, waited %.2f for %.3f ms; "
-            "waits given up after 50 ms %lld; job lists ordered %.2f, entries moved %.1f, claimed before the order %lld; jobs recorded from another caller %lld",
+            "waits past 50 ms %lld; job lists ordered %.2f, entries moved %.1f, claimed before the order %lld; jobs recorded from another caller %lld",
             (now[0] - last[0]) / frames, (now[1] - last[1]) / frames, (now[2] - last[2]) / frames, (now[3] - last[3]) / frames,
             (now[4] - last[4]) / frames, (now[5] - last[5]) / 1e6 / frames, (long long)(now[6] - last[6]),
             (now[7] - last[7]) / frames, (now[8] - last[8]) / frames, (long long)(now[9] - last[9]),

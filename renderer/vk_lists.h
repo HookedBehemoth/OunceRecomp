@@ -158,6 +158,8 @@ struct List {
     VkCommandBuffer task_pre = VK_NULL_HANDLE, task_cb = VK_NULL_HANDLE;
     bool task_open = false;
     mutable std::atomic<int32_t> task_runs{0};
+    std::atomic<bool> called{false};   // (a job: some list called it (lists_present's check))
+    uint64_t made_at = 0;              // (a job: the present count when it ended)
 };
 
 void list_ref(List* l);

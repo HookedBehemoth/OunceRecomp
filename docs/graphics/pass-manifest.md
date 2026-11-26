@@ -162,8 +162,12 @@ work/venv/bin/python -I tools/verify/verify.py targets verify_hyrulefield_child 
 work/venv/bin/python -I tools/verify/verify.py inputs verify_hyrulefield_child <out> [--draws] [--pass N] [--words]
 ```
 
-Use the overlay and settings the zoo's sample was captured with. The Kokiri and Deku samples were not seeded, so
-their captures differ slightly from the zoo's inputs.
+Use the overlay and settings the zoo's sample was captured with. For Kokiri and Deku, use the seeded samples: capture
+`verify_seed_kokiri_day` / `verify_seed_dekutree` and run the zoo with `--scene seed_kokiri_day` / `seed_dekutree`.
+
+Each present logs "job lists never called" for any render-job list with draws that no list called. In a capture frame
+the line must be absent, or the game's targets lack those draws. It is logged only in the first frames after a scene
+loads, for one key.
 
 - **Game side.** `debug.dumpraw` writes each dumped target's texels losslessly (`.f32`, `.u32` or `.s32`) next to its
   PNG. `dump_<present>/index.tsv` gives each item's list serial (`ls`), render-target setting, program and

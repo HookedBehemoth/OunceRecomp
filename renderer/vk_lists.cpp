@@ -1,6 +1,7 @@
 // Command lists lifecycle and stats (vk_list_api.h). Commands are recorded directly via vk_cmd_api.cpp's typed GpuCmdApi
 // entry points with zero NOP_* serialization/decoding for per-frame lists. Load-time pre-recorded lists (l->packet) keep a
 // compact typed command stream expanded into each caller at gpu_list_call.
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -69,7 +70,9 @@ std::atomic<int64_t> st_pkt_bytes{0}, st_pkt_lists{0};
 enum { PK_CALLS, PK_OPS, PK_NESTED, PK_UNENDED, PK_COUNT };
 struct PacketStats;
 ThreadCounters<PacketStats, PK_COUNT> st_pkt;   // (packets expanded at their calls)
-std::atomic<int64_t> st_ops[CMD_COUNT_], st_kinds[GPU_LIST_KINDS], st_calls{0}, st_live{0}, st_dropped{0}, st_bad_op{0};
+std::atomic<int64_t> st_ops[CMD_COUNT_], st_kinds[GPU_LIST_KINDS], st_calls{0}, st_live{0}, st_dropped{0}, st_bad_op{0}, st_uncalled{0};
+std::mutex jobs_mu;
+std::vector<List*> jobs_new, jobs_old;   // (job lists with draws, ended since the last present and the one before: lists_present)
 
 constexpr int kSites = 1024;
 struct Site {
@@ -234,9 +237,10 @@ void lists_stats(char* out, size_t cap, double frames) {
                        "%.1f called by packets (in place), %lld called before their end", (long long)st_pkt_lists.load(),
                        st_pkt_bytes.load() / 1048576.0, st_pkt.take(PK_CALLS) / frames, st_pkt.take(PK_OPS) / frames,
                        st_pkt.take(PK_NESTED) / frames, (long long)st_pkt.total(PK_UNENDED));
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, ", calls %.1f; %lld lists live, %lld dropped unended, %lld calls "
+    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, ", calls %.1f; %lld lists live, %lld dropped unended, %lld job lists with draws never called, %lld calls "
                        "outside a list, %.1f packets submitted by themselves (drawn as immediate lists); cmds a frame:",
-                       st_calls.exchange(0) / frames, (long long)st_live.load(), (long long)st_dropped.load(), (long long)st_bad_op.load(),
+                       st_calls.exchange(0) / frames, (long long)st_live.load(), (long long)st_dropped.load(), (long long)st_uncalled.load(),
+                       (long long)st_bad_op.load(),
                        st_drawn_submitted.exchange(0) / frames);
     for (int i = 0; i < CMD_COUNT_; i++) {
         const int64_t n = st_ops[i].exchange(0);
@@ -311,6 +315,7 @@ extern "C" MKWVK_EXPORT void gpu_list_call(void* list, void* const* callees, uin
             continue;
         }
         pass_call(l, c);
+        c->called.store(true, std::memory_order_release);
         list_ref(c);
         if (c->site >= 0) site_calls.add(c->site * GPU_LIST_KINDS + (int)l->info.kind);
         FrameOp o;
@@ -349,10 +354,48 @@ extern "C" MKWVK_EXPORT void gpu_list_end(void* list) {
         }
     }
     st_kinds[l->info.kind].fetch_add(1, std::memory_order_relaxed);
-    if (l->info.kind == GPU_LIST_JOB) assets_job_list();
+    if (l->info.kind == GPU_LIST_JOB) {
+        assets_job_list();
+        if (l->counts[CMD_DRAW_ARRAYS] || l->counts[CMD_DRAW_ELEMENTS]) {   // (lists_present checks that some list calls it)
+            l->made_at = present_count();
+            list_ref(l);
+            std::lock_guard<std::mutex> g(jobs_mu);
+            jobs_new.push_back(l);
+        }
+    }
     for (int i = 0; i < CMD_COUNT_; i++)
         if (l->counts[i]) st_ops[i].fetch_add(l->counts[i], std::memory_order_relaxed);
     st_calls.fetch_add(l->counts[CMD_CALL], std::memory_order_relaxed);
+}
+
+// (a job list is called in the frame that records it, but the present of that frame may come before or after the call:
+// so a job is checked at the second present after it ended, and one not called by then never will be)
+void hsd::lists_present(uint64_t n) {
+    std::vector<List*> check;
+    {
+        std::lock_guard<std::mutex> g(jobs_mu);
+        check.swap(jobs_old);
+        jobs_old.swap(jobs_new);
+    }
+    struct Key { uint64_t key; uint32_t lists, draws; uint64_t made; };
+    std::vector<Key> keys;
+    for (List* l : check) {
+        if (!l->called.load(std::memory_order_acquire)) {
+            const uint32_t d = l->counts[CMD_DRAW_ARRAYS] + l->counts[CMD_DRAW_ELEMENTS];
+            auto it = std::find_if(keys.begin(), keys.end(), [&](const Key& k) { return k.key == l->info.pass_key; });
+            if (it == keys.end()) keys.push_back({l->info.pass_key, 1, d, l->made_at});
+            else it->lists++, it->draws += d;
+            st_uncalled.fetch_add(1, std::memory_order_relaxed);
+        }
+        list_unref(l);
+    }
+    if (keys.empty()) return;
+    char b[1024];
+    int k = std::snprintf(b, sizeof b, "direct: job lists never called (present %llu, recorded by present %llu):", (unsigned long long)n,
+                          (unsigned long long)keys[0].made);
+    for (const Key& x : keys)
+        if (k < (int)sizeof b - 80) k += std::snprintf(b + k, sizeof b - k, " key %#llx %u lists %u draws;", (unsigned long long)x.key, x.lists, x.draws);
+    logf("%s", b);
 }
 
 extern "C" MKWVK_EXPORT void gpu_list_released(void* list) {

@@ -423,6 +423,18 @@ def cmd_inputs(a):
             gp = align.get(zp)
             print('   zoo pass %3d %-10s %5d draws -> %s' % (zp[0], zp[1], len(zpass[zp]), 'game list %d rt %d: %d of its %d draws matched' % (
                 gp[0][0], gp[0][1], got[gp], len(gpass[gp])) if gp else '-'))
+        # (the game's side: its passes' draws no zoo draw took, by pass and program)
+        zof = {gp: zp for zp, gp in align.items()}
+        seen = set(matched)
+        print('the game draws not matched, by game pass (its zoo pass, else none of its size shares a draw):')
+        for gp in sorted(gpass, key=lambda p: min(gpass[p])):
+            left = [k for k in gpass[gp] if k not in seen]
+            if not left: continue
+            g0 = gd[gpass[gp][0]]
+            progs = collections.Counter('%s/%s' % (gd[k]['vs'][:8], gd[k]['fs'][:8]) for k in left)
+            print('   game list %d rt %-3d %-10s %4d of %4d   zoo pass %-4s %s' % (
+                gp[0][0], gp[0][1], g0['rt'][1], len(left), len(gpass[gp]),
+                zof[gp][0] if gp in zof else '-', ', '.join('%s x%d' % pc for pc in progs.most_common(4))))
     print('matched %d zoo draws to game draws (same code keys; the world position within 1 cm, else the game\'s order); '
           '%d not matched' % (len(pairs), sum(unmatched.values())))
     for (l, why), n in unmatched.most_common(a.top if a.draws else 8):

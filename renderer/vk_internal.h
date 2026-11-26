@@ -170,6 +170,8 @@ void sync_present(const nvn_tex* t, const int crop[4]);   // (the submits' part 
 
 // ---- vk_lists.cpp ----
 void lists_stats(char* out, size_t cap, double frames);
+/// Per present: the job lists with draws that ended two presents back or earlier and that no list called, logged by pass key
+void lists_present(uint64_t n);
 void sites_stats(char* out, size_t cap, double frames);
 
 // ---- vk_main.cpp ----
