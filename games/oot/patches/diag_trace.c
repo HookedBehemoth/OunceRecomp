@@ -528,6 +528,17 @@ static void walk_lod(uint64_t m, const char *name, uint64_t node) {
             (unsigned long long)nh, nh == ~0ull ? ~0ull : (unsigned long long)(nh >> 6 & 0xf));
     const uint64_t T = rd(m + 0x40, 8);
     if (T != ~0ull && T) log_floats("lodwalk T = [m+0x40]", T, 0x50 / 4);
+    // (the exact bits of the floats the instance LOD choice reads: T+0, T+8; the owner's +0xd84..+0xd90; Q+0x40..+0x48)
+    if (T != ~0ull && T) {
+        const uint64_t a78b = rd(m + 0x78, 8), Qb = a78b == ~0ull ? ~0ull : rd(a78b + 0x18, 8);
+        const int ok_own = own != ~0ull && own, ok_q = Qb != ~0ull && Qb;
+        hos_log("lodwalk:   bits T+0 %08llx T+8 %08llx S+0xd84 %08llx %08llx %08llx %08llx Q+0x40 %08llx %08llx %08llx",
+                (unsigned long long)(rd(T, 4) & 0xffffffff), (unsigned long long)(rd(T + 8, 4) & 0xffffffff),
+                ok_own ? (unsigned long long)(rd(own + 0xd84, 4) & 0xffffffff) : ~0ull, ok_own ? (unsigned long long)(rd(own + 0xd88, 4) & 0xffffffff) : ~0ull,
+                ok_own ? (unsigned long long)(rd(own + 0xd8c, 4) & 0xffffffff) : ~0ull, ok_own ? (unsigned long long)(rd(own + 0xd90, 4) & 0xffffffff) : ~0ull,
+                ok_q ? (unsigned long long)(rd(Qb + 0x40, 4) & 0xffffffff) : ~0ull, ok_q ? (unsigned long long)(rd(Qb + 0x44, 4) & 0xffffffff) : ~0ull,
+                ok_q ? (unsigned long long)(rd(Qb + 0x48, 4) & 0xffffffff) : ~0ull);
+    }
     if (own != ~0ull && own) {
         uint8_t e36 = 0xff;
         sread(own + 0xe36, &e36, 1);
