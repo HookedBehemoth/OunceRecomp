@@ -244,8 +244,15 @@ vfunc +0x38 / +0x40 distance, for the slots with bit 13 set.
   `f_80713fd0` is called where the opposite transition happens (I: the same notification with 0).
 - The presence judge's callers other than `actor_preactor_job`, the list it walks, what `f_800b7330` does, and
   `[info+0]` (whose +0x64 is H).
-- What IsSinglePreActorRender (info+0xbc bit 16) changes on this path. The data match is: instanced iff
-  UsePreActorRenderer is set and IsSinglePreActorRender is clear (U in the code).
+- **IsSinglePreActorRender (info+0xbc bit 16) decides whether the type model has an instance set (C).**
+  `actor_preactor_model_build` passes the instancing block (sp+0x638, stored at argument +0x20) to
+  `model_unit_init` 0x8051c740 unless info+0xbe bit 0 is set and byte `[[g_84c9e238]]`+0x268 bit 2 is clear
+  (0x83b08cf0..0x83b08d0c). `model_unit_init` calls the model's vfunc +0x20 with that block only when it is
+  non-null (0x8051cd44), and the build then reads `[model+0x48]` (0x83b08f30). (I: vfunc +0x20 is what creates
+  the instance set. The writer of that global byte's bit 2 is not traced; with it set, every type is instanced.)
+  A model without an instance set carries its placement in its matrix buffer and is culled by its own sphere
+  and its shapes' records, as any non-instanced model (`shadows.md`, "Recipe: the per-view instance cull", last
+  paragraph, and "Recipe: the per-cascade CPU cull").
 
 ## Recipe: precomputed culling (C unless marked)
 

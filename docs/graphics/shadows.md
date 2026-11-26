@@ -491,13 +491,19 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
 
    **Checked against `verify_hf_batch15`.** The port of `shape_sphere_world_update` (`GpuModel::shape_rec`) gives
    all 665 records of the walk's named models to the log's 6 digits: the template's for the 87 instanced models and
-   the placed ones for the 128 models without an instance set. Testing the instanced models' template records
-   against the cascades contradicts the run, though. It drops shapes that the game draws in its cascades
-   (ShadowBoard_A_01, RockGround_A_01 and Fence_A_01 among them; 131 matched cascade draws lost) and keeps
-   MiddleMountain_A_03_UnBake's instances, which the game leaves out. Open: how an instanced model's instances get
-   their cascade bits.
-3. **Skipped cascades.** Cascade k is skipped when its bit is already in the item's mask, or when the float
-   `[V+0xd88 + 8k]` ≥ 1.0 (0x800a0570..0x800a05b0). The meaning of that float is U.
+   the placed ones for the 128 models without an instance set.
+
+   **The sphere test does not decide whether the shape is in the shadow list.** The result of step 5 is only ORed
+   into the record's mask (see "The shadow record" below). So for an instanced model the template sphere must not
+   be used to drop the shape from a cascade: that contradicts the run (it drops ShadowBoard_A_01, RockGround_A_01
+   and Fence_A_01, which the game draws in its cascades, and keeps MiddleMountain_A_03_UnBake's instances, which
+   the game leaves out).
+3. **Which cascades are tested.** Cascade k is tested only when its bit is in T = (the model's cascade bits) &
+   (the variant byte e+5) & 0xf (0x800a0464..0x800a046c, 0x800a056c, 0x800a0590, 0x800a060c). The model's cascade
+   bits are bits 5..8 of its per-view word `[x2+0x10]`, taken only when that record's byte +0x1b bit 6 is set
+   (0x800a02b4..0x800a0304; see "The model's cascade bits" below). When a tested cascade has the float
+   `[V+0xd88 + 8k]` ≥ 1.0, the whole test is left (0x800a0598..0x800a05a0, to 0x800a1c2c). The meaning of that
+   float is U.
 4. **The gate and the multi-part branch** (0x800a03a0..0x800a0548):
    - **The material view byte.** `[[model+0x38]+8 + h[item+0x1a]·0x14 + 0x11]` & the view's byte +3 must be
      nonzero.
@@ -542,6 +548,33 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
    The slices come from `sun_shadow_cascade_ranges` 0x80732f40. Cascade 0 is [split0, split1 + ov0]. Cascade k ≥ 1
    is [split k − ov k, split k+1 + ov k], using F+0x330 (splits) and F+0x378 (overlaps). The last cascade has no
    far overlap. Cascade k writes record k (record 0 when k ≥ F+0x388).
+
+   **The shadow record** (0x800a045c..0x800a0468, 0x800a0694..0x800a06a0, 0x800a1780..0x800a182c). The shape gets
+   a record in the view's shadow list whenever the model record's byte +0x1b has bit 4 and (e+5 & S) has bit 5, where S =
+   0x20 | the model's cascade bits when the model record's byte +0x1b bit 6 is set, plus bit 4 from bit 9 of the
+   model's word. The record is 0x18 bytes: +0 the sort key, +8 the mask, +0x10 the shape item. The mask is
+   (e+5 & S & 0x30) | (the cascades that passed step 5), so bit 5 is always set and the sphere test adds only the
+   low cascade bits. The record goes to the per-model list at +0x48 (count h +0x50) of the cull's output block,
+   and bit 4 of `[R+0x18]` is set.
+
+   **How the cascade passes use the record, for an instanced model (I, not traced).** The reader of the record's
+   mask is not found. What the code and the run show:
+   - The visible lists of `verify_hf_batch15` hold only main-view entries: every entry's mask (+0x1c) is 3, with no
+     cascade bit. So a cascade pass cannot pick instances from them by a cascade bit.
+   - The walk-all drawers (`draw_bind_object_ubo` 0x800715e0, `draw_instance_loop` 0x83670280) test every live
+     instance's world sphere against the camera record VR = `[[D+0x18]+0x18]` + 0x480·b`[D+0x63]` of the pass
+     that draws, when the model flag bit 3 is set, and every pre-actor type model has it (0xbe). See "The
+     draw-time test" below.
+
+   So the reading that fits is: in a cascade pass an instanced model's shape is drawn by a walk-all drawer, which
+   tests each instance's world sphere against that cascade's camera record (view transform, near, far, four side
+   planes), and the template sphere plays no part. It fits both cases of the run: ShadowBoard_A_01's instances
+   stand inside the cascades, and MiddleMountain_A_03_UnBake's nearest instance sphere is 216 units beyond its
+   own radius from the player. Run request to settle it: at 0x80071714, 0x83670354 (the walk-all drawers' flag
+   test) and 0x80861464 (`draw_visible_list_loop`), log b`[D+0x38]`, b`[D+0x39]`, b`[D+0x63]`, b`[D+0x64]`,
+   w`[D+0x5c]`, `[D+0x18]` and the model name of `[X+8]` (D is x1 at entry; x22 in `draw_instance_loop`), and dump
+   the 0x480 bytes of VR once per distinct (b`[D+0x39]`, b`[D+0x64]`). The hits with b`[D+0x39]` == 8 are the
+   cascade passes: they show which drawer runs there and give the record the instances are tested against.
 
 ### Recipe: instanced models, the instance set `[model+0x48]` (C unless marked)
 
@@ -590,7 +623,8 @@ of the model's:
   (0x800a4244..0x800a4398).
 
 The per-cascade shape test above does not read X: it tests rec, which for an instanced model is the local file
-sphere. How the model's word and the items' cascade bits combine into a cascade pass's draw list is I.
+sphere. The model's cascade bits limit which cascades that test covers and go into the shadow record's mask
+("The shadow record" above).
 
 **Which loop draws the instances.** `draw_occlusion_gated_b` 0x800955a0 picks one of 512 drawers from the table
 0x84c304a0 (16-byte entries). The index is built from the pass's draw context D and the shape item
