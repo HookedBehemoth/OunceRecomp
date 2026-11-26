@@ -131,16 +131,39 @@ unless marked:
     4. The result is v · (0.7 + 0.3·(f + (1 − f) · clamp(v − 15, 0, 1))).
 
     The writers of S+0x10 / +0x14, the two 64-entry tables and W+0xe80..+0xec4 are U.
+- **scene+0xeb4, the hour.** `scene_env_wm_apply` stores (float)wm+0x864 · (1 / 3600) to x22+0xeb4 at 0x803dd124.
+  wm+0x864 is the clock t in seconds (`scene_env_wm_update` 0x803ce194, from input +0x14; see `palette-chain.md`). So
+  env 0x2a0 = t / 3600 (hours) and 0x2a4 = t / 86400. x22 is the scene `[G+0x1e8]` (loaded at 0x803dce88). The
+  captured 12 in all seven samples is consistent with t = 43200 (noon).
+- **env 0x240..0x25c, the fluid grid words.** `[scene+0xb68]` is the fluid object (`fluid.md`). `fluid_update`
+  0x8048b8a0 writes +0x2860..+0x287c at its end (0x8048cb08..0x8048cb5c), after the cUBO copy. V is the view
+  record `fluid+0x80`; N = 32 (64 with fluid+8 bit 23). The grid values are the ones V held when `fluid_update`
+  started, before this update's stores (C):
+
+  | env | fluid | Value |
+  |---|---|---|
+  | 0x240 / 0x244 | +0x2860 / +0x2864 | old V+0x15e0 / N and old V+0x15e4 / N (the grid ints, saved at 0x8048bc6c) |
+  | 0x248 | +0x2868 | 1 / N (0x8048c744) |
+  | 0x24c | +0x286c | old V+0x15d8, the grid centre y (saved at 0x8048ba18) |
+  | 0x250 | +0x2870 | area record +0x18, the record that cUBO uses (index +0x2898 when byte +0x289c is set, else +0x8c; record 0 when the index is ≥ 4) |
+  | 0x254..0x25c | +0x2874..+0x287c | 0 |
+
+  `fluid_update` returns at once unless fluid+0x30 == 1, and then these words keep their old values.
 - **The wind clock.** Each update, 0x80498304..0x80498338 computes eb8 += speed · (1 / 120) · step, with step =
   `[[arg1]+0x3b40]` (I: the frame step that also drives the caustics clock). Above 10000 it subtracts 10000.
 - **The G words.** The watch run `work/oot/runs/watch_hf` found the writers. C unless marked:
   - **G+0x2a8.** `player_param_env_words_set` 0x80a634d0 (from `f_832c4c40` +0x1884) looks up the
     `game__player__PlayerGameParam` component of its actor argument (`f_80a63560`, hash 0x6b7e094a) and stores word 0
     of its sub-struct at +0x3d0 (`f_80621d80`: the file's own when its override bit +0x58d is set, else the parent's).
-    It also sets G+0x2ed from the argument's +0xf6. The field's key name is U.
+    It also sets G+0x2ed from the argument's +0xf6. The field is **PlayerHeight** (I): it is the only value in
+    `Player/PlayerGameParam/Player_Child.game__player__PlayerGameParam.bgyml` (Pack/Actor/Player_Child) that equals the
+    captured 1.17, and the only one in `Player.game__player__PlayerGameParam.bgyml` (Pack/Actor/Player_Adult) that
+    equals the adult 1.68. The registration that names +0x3d0 is U.
   - **G+0x29c..+0x2b0.** `f_832c4c40` (a vtable function, pointer at 0x84bc1db8) stores them at
     0x832c6e1c..0x832c6e30: +0x29c..+0x2a4 = the object O's +0x31c..+0x324 (copied to the stack at 0x832c4e90 /
-    0x832c4ea4), +0x2ac and +0x2b0 from two locals (sp+0x220, sp+0x1f8) with several writers each. O is
+    0x832c4ea4), +0x2ac and +0x2b0 from two locals (sp+0x220, sp+0x1f8). The local sp+0x220 has one writer,
+    0x832c53d0: it is the float at P+0x188c, where P = `[[O+0x270]+0x358]` (0x832c5310..0x832c5330). The same
+    P supplies +0x1b18, +0x1b20 and +0x1bbc to other locals. (I: a player component; its class is U.) O is
     `f_8022e220(f_8039cca0(…), 0, &flag, 1)` (0x832c4dd8). That O is the player actor, and the eased +0x2a0 is O's
     y, is I. O+0x31c..+0x324 is the actor position that `actor_pose_from_matrix` 0x80156ae0 writes from its 3×4
     argument's translation (+0xc, +0x1c, +0x2c), with the rows at +0x328..+0x344 and the velocity (Δ · 60 / s0) at
@@ -148,8 +171,7 @@ unless marked:
   - The watch also saw `f_80d465e0` (under the job workers) write the position; it has no direct store to G, so the
     store is in a callee (U).
 - **Open (U):**
-  - the key name of PlayerGameParam +0x3d0, and the identity of O;
-  - the producer of `[scene+0xb68]+0x2860`;
+  - the registration naming PlayerGameParam +0x3d0, and the identity of O;
   - the writers of W+0xe78..+0xec4 (the wind state the vfuncs read) and the position p.
 
 ## Recipe: the wet, cloud-fade and caustics words
