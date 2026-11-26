@@ -30,6 +30,8 @@ int drawlog_bt(char* b, int k, int cap);
 /// debug.blockdump=<present>: that frame's bound uniform and storage buffers, written to blockdump.tsv (one line per binding)
 /// and blockdump.bin (each distinct address+size once, at most 1 MB of each) in the run's folder
 bool blockdump_frame();
+/// A dispatch's number in its list (List::logged, shared with the draws): the blockdump's and the drawlog's dn
+uint32_t draw_number(const List* l);
 void blockdump_buffer(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size);
 /// Direct access to the list's draw state (allocated on first use)
 DState& draw_state_mut(List* l);

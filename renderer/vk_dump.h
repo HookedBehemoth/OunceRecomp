@@ -1,7 +1,9 @@
 // debug.dump=<present>[+<frames>]: every pass's targets of the frame after that present
 // (the submissions handed in between it and the next present), each as its rendering ends, scaled to at most 320 wide and
 // written as dump_<present>/NNN_<what>_<gpu>.png in the run's folder (debug.dumpdir=<dir>: there), with one log line
-// each.
+// each and a row of dump_<present>/index.tsv (the step, the pass: list serial (drawlog / blockdump "ls"), kind, return
+// address, SET_RT number, last program, attachment; the image, its format and size, the files). debug.dumpraw: each
+// item's texels beside its PNG, lossless at debug.dumpw:4096 (.f32 for float and depth, .u32 / .s32 for integer formats).
 // Lists are recorded before their frame's submit, so passes are copied from two presents before it on; only the copies
 // of the submissions of that frame are numbered (in submission order) and written.
 #pragma once
@@ -27,6 +29,12 @@ struct DumpItem {
     uint64_t gpu = 0;
     uint32_t id = 0;
     std::string what;
+    // (the pass it was copied at, for dump_<present>/index.tsv: the list's serial, kind and return address, the pass's
+    // SET_RT number and last program, the attachment (0..7 colour, -1 depth))
+    uint32_t ls = 0, list_kind = 0;
+    uint64_t lr = 0, rt = 0, prog = 0;
+    int att = 0;
+    uint32_t level = 0, layer = 0;   // (the attachment's mip level and layer (a 3D image's slice))
     bool claimed = false;   // (numbered for its frame: the writer frees it, not its list)
 };
 

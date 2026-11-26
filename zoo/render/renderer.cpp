@@ -119,6 +119,62 @@ void barrier(VkCommandBuffer cb, VkImage im, VkImageAspectFlags aspect, VkImageL
     vkCmdPipelineBarrier2(cb, &di);
 }
 
+/// The verify trace (Renderer::trace_begin): every draw's and dispatch's stages, uniform blocks and handles, in record
+/// order, for tools/verify/verify.py (the game's side: the drawlog and blockdump). trace.tsv: seq, pass (the rendering's
+/// number from 1, 0: a dispatch; a draw bound before its rendering begins is held until it does), target (its render
+/// area), what (the draw's model:label, else empty), NVN stage, code key, type (k the stage, u a block: slot = bank, its
+/// bytes at off / len in
+/// trace.bin (equal bytes stored once); t a texture handle at sampler location slot, value = handle; i an image handle;
+/// s a storage buffer at slot, len its bytes), slot, off, len, value
+struct Trace {
+    FILE* tsv = nullptr;
+    FILE* bin = nullptr;
+    uint64_t written = 0;
+    uint32_t seq = 0, passes = 0;
+    std::unordered_map<uint64_t, std::pair<uint64_t, uint64_t>> seen;   // (bytes hash: off, len)
+    std::map<int, int> ids;   // (image ids named by a handle)
+    std::vector<std::string> held;   // (a draw's rows bound outside a rendering: written by the next begin_rendering)
+};
+Trace g_trace;
+thread_local std::string g_trace_what;
+uint32_t g_trace_pass = 0;   // (the rendering the draws are in: its number, from 1; 0 outside one)
+std::string g_trace_target;   // (its render area, WxH)
+/// vkCmdBeginRendering, the trace told which pass its draws are in
+void begin_rendering(VkCommandBuffer cb, const VkRenderingInfo* ri) {
+    if (g_trace.tsv) {
+        g_trace_pass = ++g_trace.passes, g_trace_target = std::to_string(ri->renderArea.extent.width) + "x" + std::to_string(ri->renderArea.extent.height);
+        for (const std::string& r : g_trace.held) std::fprintf(g_trace.tsv, "%s\t%u\t%s\t%s", r.substr(0, r.find('\t')).c_str(), g_trace_pass, g_trace_target.c_str(), r.substr(r.find('\t') + 1).c_str());
+        g_trace.held.clear();
+    }
+    vkCmdBeginRendering(cb, ri);
+}
+void end_rendering(VkCommandBuffer cb) {
+    g_trace_pass = 0, g_trace_target.clear();
+    vkCmdEndRendering(cb);
+}
+void trace_row(uint32_t seq, int stage, uint64_t key, char type, uint32_t slot, uint64_t off, uint64_t len, uint64_t value) {
+    char rest[256];
+    std::snprintf(rest, sizeof rest, "%d\t%016llx\t%c\t%u\t%llu\t%llu\t%#llx\n", stage, (unsigned long long)key, type, slot, (unsigned long long)off,
+                  (unsigned long long)len, (unsigned long long)value);
+    if (stage != 5 && !g_trace_pass) {   // (a draw bound before its rendering: seq, then what and the rest)
+        g_trace.held.push_back(std::to_string(seq) + "\t" + g_trace_what + "\t" + rest);
+        return;
+    }
+    std::fprintf(g_trace.tsv, "%u\t%u\t%s\t%s\t%s", seq, g_trace_pass, g_trace_target.c_str(), g_trace_what.c_str(), rest);
+}
+std::pair<uint64_t, uint64_t> trace_bytes(const std::vector<uint8_t>& b) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (uint8_t c : b) h = (h ^ c) * 0x100000001b3ull;
+    h ^= b.size() * 0x9E3779B97F4A7C15ull;
+    auto it = g_trace.seen.find(h);
+    if (it != g_trace.seen.end()) return it->second;
+    const std::pair<uint64_t, uint64_t> at{g_trace.written, b.size()};
+    std::fwrite(b.data(), 1, b.size(), g_trace.bin);
+    g_trace.written += b.size();
+    g_trace.seen.emplace(h, at);
+    return at;
+}
+
 /// What one stage of a draw reads: uniform blocks by bank (c3 + location), texture handles by sampler location (c2 +
 /// 0x20 + 8L), storage buffers by location (c0's table)
 struct StageBinding {
@@ -152,8 +208,18 @@ void bind_stages(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, con
     // (every bank is read-only to the programs, so identical bytes share one allocation: c0, c2, c1 and the address
     // tables too, which keeps a scene of thousands of instances (a whole map) within the arena)
     std::vector<uint8_t> c0(kBank), c2(kBank), table;
+    const uint32_t tseq = g_trace.tsv ? g_trace.seq++ : 0;
     for (int s = 0; s < n; s++) {
         const TranslatedStage& ts = *refs[s].ts;
+        if (g_trace.tsv) {
+            trace_row(tseq, ts.nvn_stage, ts.key, 'k', 0, 0, 0, 0);
+            for (const auto& [bank, bytes] : sb[s].blocks) {
+                const auto [o, l] = trace_bytes(bytes);
+                trace_row(tseq, ts.nvn_stage, ts.key, 'u', bank, o, l, 0);
+            }
+            for (const auto& [L, handle] : sb[s].textures) trace_row(tseq, ts.nvn_stage, ts.key, 't', L, 0, 0, handle), g_trace.ids[(int)(handle & 0xfffff)]++;
+            for (const auto& [L, st] : sb[s].storage) trace_row(tseq, ts.nvn_stage, ts.key, 's', L, 0, st->bytes.size(), 0);
+        }
         VkDeviceAddress bank_addr[32] = {};
         std::fill(c0.begin(), c0.end(), 0), std::fill(c2.begin(), c2.end(), 0);
         for (const auto& [L, st] : sb[s].storage) {
@@ -228,6 +294,14 @@ bool bind_compute(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, co
     for (const auto& t : b.img)
         if (t.first >= p.img) return false;
     if (b.push_bytes > p.push) return false;
+    if (g_trace.tsv) {
+        const uint32_t tseq = g_trace.seq++;
+        trace_row(tseq, 5, p.cs.key, 'k', 0, 0, 0, 0);
+        for (const auto& u : b.ubo) trace_row(tseq, 5, p.cs.key, 'u', 3 + u.slot, 0, 0, u.guest);   // (the bytes: not kept here)
+        for (const auto& [slot, h] : b.tex) trace_row(tseq, 5, p.cs.key, 't', slot, 0, 0, h), g_trace.ids[(int)(h & 0xfffff)]++;
+        for (const auto& [slot, h] : b.img) trace_row(tseq, 5, p.cs.key, 'i', slot, 0, 0, h), g_trace.ids[(int)(h & 0xfffff)]++;
+        for (const auto& [slot, guest, size] : b.ssbo) trace_row(tseq, 5, p.cs.key, 's', slot, 0, size, guest);
+    }
     Arena::A c0 = arena.alloc(p.bank_bytes);
     auto put32 = [&](uint32_t off, uint32_t v) {
         if (off + 4 <= p.bank_bytes) std::memcpy(c0.map + off, &v, 4);
@@ -1901,6 +1975,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (!placed || identity34(instances[it.inst].world)) std::memcpy(ctx.world, d.world, sizeof ctx.world);
             else mul34(instances[it.inst].world, d.world, ctx.world);
             DrawRecord* rec = nullptr;
+            if (g_trace.tsv) g_trace_what = m->name.substr(m->name.rfind('.') + 1) + ":" + d.label;
             if (dump && record) {
                 rec = &dump->emplace_back();
                 rec->model = m->name, rec->label = d.label, rec->instance = it.inst, rec->program = d.program;
@@ -2049,6 +2124,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     mb[n++] = std::move(sb[s]);
                 }
                 bind_stages(arena, zero.addr, pool_.window_table(), refs, n, mb, 0, push);
+                g_trace_what.clear();
                 if (arena.full) return false;
                 const Foliage::Kind& k = *foliage_->kinds[it.fol];
                 // (a cascade's draw reads its cascade's record (foliage.cpp draw_specs); draw_foliage skips the cascades a
@@ -2085,6 +2161,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 return true;
             }
             bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
+            g_trace_what.clear();
             if (arena.full) return false;   // (this draw's data did not fit: it and the rest are not drawn, the frame fails)
             vertex_input_and_program(cb, dev, p, d.fetch, m->data.buffer, arena_.buffer, zero.addr - arena_.address, push);
             vkCmdSetCullMode(cb, d.cull);
@@ -2488,7 +2565,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             VkRenderingInfo zi{VK_STRUCTURE_TYPE_RENDERING_INFO};
             zi.renderArea = {{0, 0}, {w, h}};
             zi.layerCount = 1, zi.pDepthAttachment = &za;
-            vkCmdBeginRendering(cb, &zi);
+            begin_rendering(cb, &zi);
             pool_.bind(cb);
             fixed_state(cb, dev, w, h);
             // (the cascades' fit is tight on the view slice: casters towards the light are clamped)
@@ -2514,7 +2591,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (layer < 0 && it.d->prepass2 >= 0 && !draw_one(it, it.m->depth_draws[it.d->prepass2], layer, false)) break;
             }
             if (!static_layer && !arena.full) draw_foliage(k == 0 ? 2 : 1, layer);
-            vkCmdEndRendering(cb);
+            end_rendering(cb);
         };
         // (the linear depth chain after the prepass, as pass_linear_depth_grid 0x8067d7a0
         // records it (f_8067c9a0 → f_8067a5f0): "Nld(Full)" (pass_linear_depth, mode 2, when flags [x23+4] bit 0;
@@ -2587,7 +2664,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 ri.renderArea = {{0, 0}, {P.w, P.h}};
                 ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca;
                 if (P.depth) ri.pDepthAttachment = &da;
-                vkCmdBeginRendering(cb, &ri);
+                begin_rendering(cb, &ri);
                 pool_.bind(cb);
                 fixed_state(cb, dev, P.w, P.h);
                 if (P.depth) vkCmdSetDepthTestEnable(cb, VK_TRUE), vkCmdSetDepthWriteEnable(cb, VK_TRUE), vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_ALWAYS);
@@ -2607,7 +2684,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     pool_.push(cb, push, kPushBytes);
                     vkCmdDraw(cb, 6, 1, 0, 0);
                 }
-                vkCmdEndRendering(cb);
+                end_rendering(cb);
                 barrier(cb, P.color, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -2783,7 +2860,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             uint8_t push[kPushBytes] = {};
             bind_banks(arena, zero.addr, pool_.window_table(), sky_bake_, sb, push);
             if (!arena.full) {
-                vkCmdBeginRendering(cb, &li);
+                begin_rendering(cb, &li);
                 pool_.bind(cb);
                 fixed_state(cb, dev, 256, 256);
                 vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
@@ -2792,7 +2869,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vertex_input_and_program(cb, dev, sky_bake_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
                 pool_.push(cb, push, kPushBytes);
                 vkCmdDraw(cb, 3, 1, 0, 0);
-                vkCmdEndRendering(cb);
+                end_rendering(cb);
                 barrier(cb, sky_lut_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -2862,7 +2939,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!arena.full) {
                     barrier(cb, sky_lut_cube_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-                    vkCmdBeginRendering(cb, &li);
+                    begin_rendering(cb, &li);
                     pool_.bind(cb);
                     fixed_state(cb, dev, 256, 256);
                     vkCmdSetCullMode(cb, VK_CULL_MODE_BACK_BIT);
@@ -2871,7 +2948,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vertex_input_and_program(cb, dev, sky_bake_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
                     pool_.push(cb, push, kPushBytes);
                     vkCmdDraw(cb, 3, 1, 0, 0);
-                    vkCmdEndRendering(cb);
+                    end_rendering(cb);
                     barrier(cb, sky_lut_cube_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
                             VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -2927,7 +3004,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
                 ri.renderArea = {{0, 0}, {kCubeSize, kCubeSize}};
                 ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &za;
-                vkCmdBeginRendering(cb, &ri);
+                begin_rendering(cb, &ri);
                 pool_.bind(cb);
                 fixed_state(cb, dev, kCubeSize, kCubeSize);
                 const uint32_t before = st.draws;
@@ -2986,7 +3063,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         vkCmdDraw(cb, 3, 1, 0, 0);
                     }
                 }
-                vkCmdEndRendering(cb);
+                end_rendering(cb);
             }
             scene.face_camera = nullptr;
             fc = main_fc;
@@ -3025,7 +3102,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 uint8_t push[kPushBytes] = {};
                 bind_banks(arena, zero.addr, pool_.window_table(), cube_mipmap_, sb, push);
                 if (arena.full) break;
-                vkCmdBeginRendering(cb, &ri);
+                begin_rendering(cb, &ri);
                 pool_.bind(cb);
                 fixed_state(cb, dev, sz, sz);
                 const VkBool32 off[6] = {};
@@ -3039,7 +3116,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vertex_input_and_program(cb, dev, cube_mipmap_, qf, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
                 pool_.push(cb, push, kPushBytes);
                 vkCmdDraw(cb, 6, 1, 0, 0);
-                vkCmdEndRendering(cb);
+                end_rendering(cb);
                 mem_barrier(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -3069,7 +3146,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     uint8_t push[kPushBytes] = {};
                     bind_banks(arena, zero.addr, pool_.window_table(), cube_copy_, sb, push);
                     if (arena.full) break;
-                    vkCmdBeginRendering(cb, &ri);
+                    begin_rendering(cb, &ri);
                     pool_.bind(cb);
                     fixed_state(cb, dev, sz, sz);
                     VertexFetch qf[16];
@@ -3077,7 +3154,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vertex_input_and_program(cb, dev, cube_copy_, qf, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
                     pool_.push(cb, push, kPushBytes);
                     vkCmdDraw(cb, 6, 1, 0, 0);
-                    vkCmdEndRendering(cb);
+                    end_rendering(cb);
                 }
             barrier(cb, cube_probe_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
@@ -3263,7 +3340,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 VkRenderingInfo mi{VK_STRUCTURE_TYPE_RENDERING_INFO};
                 mi.renderArea = {{0, 0}, {t_.width, t_.height}};
                 mi.layerCount = 1, mi.colorAttachmentCount = 1, mi.pColorAttachments = &ma;
-                vkCmdBeginRendering(cb, &mi);
+                begin_rendering(cb, &mi);
                 pool_.bind(cb);
                 fixed_state(cb, dev, t_.width, t_.height);
                 const VkBool32 on = VK_TRUE;
@@ -3311,7 +3388,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vkCmdDraw(cb, 3, 1, 0, 0);
                     static_frame_ = with_static;
                 }
-                vkCmdEndRendering(cb);
+                end_rendering(cb);
             }
             barrier(cb, mask_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
@@ -3395,7 +3472,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
                     ri.renderArea = {{0, 0}, {qw, qh}};
                     ri.layerCount = 1, ri.colorAttachmentCount = n, ri.pColorAttachments = ca, ri.pDepthAttachment = depth ? &za : nullptr;
-                    vkCmdBeginRendering(cb, &ri);
+                    begin_rendering(cb, &ri);
                     pool_.bind(cb);
                     fixed_state(cb, dev, qw, qh);
                     const Program& p = water_prog_[prog];
@@ -3451,7 +3528,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             if (arena.full) break;
                         }
                     }
-                    vkCmdEndRendering(cb);
+                    end_rendering(cb);
                     mem_barrier(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                                 VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
@@ -3515,7 +3592,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VkRenderingInfo ni{VK_STRUCTURE_TYPE_RENDERING_INFO};
                     ni.renderArea = {{0, 0}, {64, 64}};
                     ni.layerCount = 1, ni.colorAttachmentCount = 1, ni.pColorAttachments = &na;
-                    vkCmdBeginRendering(cb, &ni);
+                    begin_rendering(cb, &ni);
                     pool_.bind(cb);
                     fixed_state(cb, dev, 64, 64);
                     VertexFetch tf[16];
@@ -3526,7 +3603,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vertex_input_and_program(cb, dev, fog_noise_prog_, tf, tri_.buffer, arena_.buffer, zero.addr - arena_.address, push);
                     pool_.push(cb, push, kPushBytes);
                     vkCmdDraw(cb, 3, 1, 0, 0);
-                    vkCmdEndRendering(cb);
+                    end_rendering(cb);
                 }
                 if (drawn) {
                     barrier(cb, fog_noise_rt_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL,
@@ -3693,7 +3770,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             sb[1].textures = {{0, Pool::handle(sky_lut_id_, (uint32_t)clamp_sampler_)}};
             uint8_t push[kPushBytes] = {};
             bind_banks(arena, zero.addr, pool_.window_table(), sky_draw_, sb, push);
-            vkCmdBeginRendering(cb, &ri);
+            begin_rendering(cb, &ri);
             if (!arena.full) {
                 pool_.bind(cb);
                 fixed_state(cb, dev, t_.width, t_.height);
@@ -3704,20 +3781,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 pool_.push(cb, push, kPushBytes);
                 vkCmdDraw(cb, 3, 1, 0, 0);
             }
-            vkCmdEndRendering(cb);
+            end_rendering(cb);
             ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         }
         if (fol_ran) {
             // (the foliage's colour draws first, in a rendering of their own: the pipeline statistics query (vertex
             // invocations, clipping primitives) may not be active during a mesh draw, and an opaque draw's order among
             // the opaque ones only decides equal-depth ties)
-            vkCmdBeginRendering(cb, &ri);
+            begin_rendering(cb, &ri);
             pool_.bind(cb);
             fixed_state(cb, dev, t_.width, t_.height);
             tie_taping = tie_mark_ && mark_view_, tie_tape.clear();
             draw_foliage(0, -1);
             tie_taping = false;
-            vkCmdEndRendering(cb);
+            end_rendering(cb);
             ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         }
         if (fol_ran && tie_mark_ && mark_view_ && !tie_tape.empty()) {
@@ -3765,7 +3842,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 VkRenderingInfo mi{VK_STRUCTURE_TYPE_RENDERING_INFO};
                 mi.renderArea = {{0, 0}, {t_.width, t_.height}};
                 mi.layerCount = 1, mi.colorAttachmentCount = 1, mi.pColorAttachments = &xa, mi.pDepthAttachment = &ma, mi.pStencilAttachment = &sa;
-                vkCmdBeginRendering(cb, &mi);
+                begin_rendering(cb, &mi);
                 pool_.bind(cb);
                 fixed_state(cb, dev, t_.width, t_.height);
                 vkCmdSetDepthWriteEnable(cb, VK_FALSE);
@@ -3790,7 +3867,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     log_indirect(foliage_->fixed.buffer, t.hoff, "tie mark replay", dev.caps.mesh_max_groups, 1, 1);
                     dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, t.hoff, 1, 16);
                 }
-                vkCmdEndRendering(cb);
+                end_rendering(cb);
                 if (r == 0)
                     barrier(cb, mark_ds_.image, ds, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
                             VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
@@ -3815,7 +3892,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             tie_mark_frame_ = true;
         }
         if (query_) vkCmdBeginQuery(cb, query_, 0, 0);
-        vkCmdBeginRendering(cb, &ri);
+        begin_rendering(cb, &ri);
         pool_.bind(cb);
         fixed_state(cb, dev, t_.width, t_.height);
         bool copied = false;
@@ -3823,7 +3900,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // the end. STOPGAP(half-copy): the game's point in the layer list is untraced)
         auto copy_half = [&](bool resume) {
             copied = true;
-            vkCmdEndRendering(cb);
+            end_rendering(cb);
             barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
                     VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -3841,7 +3918,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
             if (!resume) return;
             ca.loadOp = da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-            vkCmdBeginRendering(cb, &ri);
+            begin_rendering(cb, &ri);
             pool_.bind(cb);
             fixed_state(cb, dev, t_.width, t_.height);
         };
@@ -3853,7 +3930,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (!draw_one(it, *it.d, -1, true)) break;
         }
         if (!copied) copy_half(false);
-        else vkCmdEndRendering(cb);
+        else end_rendering(cb);
         if (query_) vkCmdEndQuery(cb, query_, 0);
         // (the volume fog's tail: the fog object's passes, the vfx, then the composite (f_802a7380, stage 0x10) over the
         // scene colour, before the post passes; the froxel chain ran before the colour pass)
@@ -3895,8 +3972,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
                 ri.renderArea = {{0, 0}, {t_.width, t_.height}};
                 ri.layerCount = 1, ri.pDepthAttachment = &da;
-                vkCmdBeginRendering(cb, &ri);
-                vkCmdEndRendering(cb);
+                begin_rendering(cb, &ri);
+                end_rendering(cb);
                 barrier(cb, fog_water_depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                         VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -4035,7 +4112,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
                 ri.renderArea = {{0, 0}, {hw, hh}};
                 ri.layerCount = 1, ri.colorAttachmentCount = 2, ri.pColorAttachments = ca, ri.pDepthAttachment = &da;
-                vkCmdBeginRendering(cb, &ri);
+                begin_rendering(cb, &ri);
                 pool_.bind(cb);
                 fixed_state(cb, dev, hw, hh);
                 const uint32_t lin_s = (uint32_t)clamp_sampler_;
@@ -4142,7 +4219,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vfx_drawn_++;
                 }
                 vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
-                vkCmdEndRendering(cb);
+                end_rendering(cb);
                 for (const Image& im : fog_pre_)
                     barrier(cb, im.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                             VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -4197,7 +4274,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             VkRenderingInfo fi{VK_STRUCTURE_TYPE_RENDERING_INFO};
             fi.renderArea = {{0, 0}, {t_.width, t_.height}};
             fi.layerCount = 1, fi.colorAttachmentCount = 1, fi.pColorAttachments = &fa;
-            vkCmdBeginRendering(cb, &fi);
+            begin_rendering(cb, &fi);
             pool_.bind(cb);
             fixed_state(cb, dev, t_.width, t_.height);
             uint8_t push[kPushBytes] = {};
@@ -4209,7 +4286,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 pool_.push(cb, push, kPushBytes);
                 vkCmdDraw(cb, 6, 1, 0, 0);
             }
-            vkCmdEndRendering(cb);
+            end_rendering(cb);
         };
         if (fog_frame_) record_fog();
         barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
@@ -4295,7 +4372,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
         VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
         ri.renderArea = {{0, 0}, {w, h}};
         ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca;
-        vkCmdBeginRendering(cb, &ri);
+        begin_rendering(cb, &ri);
         pool_.bind(cb);
         fixed_state(cb, dev, w, h);
         if (add) {
@@ -4311,11 +4388,11 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
         }
         uint8_t push[kPushBytes] = {};
         bind_banks(arena, zero.addr, pool_.window_table(), p, sb, push);
-        if (arena.full) { vkCmdEndRendering(cb); return; }   // (not drawn: present fails)
+        if (arena.full) { end_rendering(cb); return; }   // (not drawn: present fails)
         vertex_input_and_program(cb, dev, p, fetch, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
         pool_.push(cb, push, kPushBytes);
         vkCmdDraw(cb, 6, 1, 0, 0);
-        vkCmdEndRendering(cb);
+        end_rendering(cb);
     };
     // (a target just drawn, read by the next pass)
     auto to_read = [&](VkImage im) {
@@ -4402,7 +4479,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
             VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
             ri.renderArea = {{0, 0}, {t_.width, t_.height}};
             ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &da;
-            vkCmdBeginRendering(cb, &ri);
+            begin_rendering(cb, &ri);
             pool_.bind(cb);
             fixed_state(cb, dev, t_.width, t_.height);
             vkCmdSetDepthTestEnable(cb, VK_TRUE);
@@ -4421,7 +4498,7 @@ bool Renderer::present(const Tonemap& tm, Presented& out, std::string& error) {
                 pool_.push(cb, push, kPushBytes);
                 vkCmdDraw(cb, 6, 1, 0, 0);
             }
-            vkCmdEndRendering(cb);
+            end_rendering(cb);
             barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
@@ -4816,6 +4893,70 @@ bool Renderer::read_post(int which, PostImage& out, std::string& error) {
     }
     dev.free_buffer(buf);
     return ok || (error = "read_post: the submission failed", false);
+}
+
+bool Renderer::trace_begin(const std::string& dir) {
+    trace_end();
+    g_trace.tsv = std::fopen((dir + "/trace.tsv").c_str(), "w");
+    g_trace.bin = std::fopen((dir + "/trace.bin").c_str(), "wb");
+    if (!g_trace.tsv || !g_trace.bin) return trace_end(), false;
+    std::fprintf(g_trace.tsv, "seq\tpass\ttarget\twhat\tstage\tkey\ttype\tslot\toff\tlen\tvalue\n");
+    trace_dir_ = dir;
+    return true;
+}
+
+void Renderer::trace_end() {
+    if (g_trace.tsv) {
+        std::map<int, std::string> own{   // (the renderer's own images: their members' names)
+        {cascade_id_, "cascade_id"},
+        {color_id_, "color_id"},
+        {cube_probe_id_, "cube_probe_id"},
+        {cube_raw_id_, "cube_raw_id"},
+        {depth_half_id_, "depth_half_id"},
+        {depth_id_, "depth_id"},
+        {dof_id_, "dof_id"},
+        {fog_src_id_, "fog_src_id"},
+        {fog_water_depth_id_, "fog_water_depth_id"},
+        {half_id_, "half_id"},
+        {mask_id_, "mask_id"},
+        {nld_half_id_, "nld_half_id"},
+        {nld_id_, "nld_id"},
+        {nld_quarter_id_, "nld_quarter_id"},
+        {sky_lut_cube_id_, "sky_lut_cube_id"},
+        {sky_lut_id_, "sky_lut_id"},
+        {sky_vol_id_, "sky_vol_id"},
+        {smaa_area_tex_, "smaa_area_tex"},
+        {smaa_edges_img_, "smaa_edges_img"},
+        {smaa_edges_tex_, "smaa_edges_tex"},
+        {smaa_out_img_, "smaa_out_img"},
+        {smaa_out_tex_, "smaa_out_tex"},
+        {smaa_weights_img_, "smaa_weights_img"},
+        {smaa_weights_tex_, "smaa_weights_tex"},
+        {standin_id_, "standin_id"},
+        {static_coarse_id_, "static_coarse_id"},
+        {static_fine_id_, "static_fine_id"},
+        {tonemapped_id_, "tonemapped_id"},
+        };
+        for (size_t i = 0; i < std::size(bloom_id_); i++) own.emplace(bloom_id_[i], "bloom_id" + std::to_string(i));
+        for (size_t i = 0; i < std::size(fog_pre_id_); i++) own.emplace(fog_pre_id_[i], "fog_pre_id" + std::to_string(i));
+        for (size_t i = 0; i < std::size(fog_vol_id_); i++) own.emplace(fog_vol_id_[i], "fog_vol_id" + std::to_string(i));
+        for (size_t i = 0; i < std::size(neutral_id_); i++) own.emplace(neutral_id_[i], "neutral_id" + std::to_string(i));
+        for (size_t i = 0; i < std::size(ssao_img_); i++) own.emplace(ssao_img_[i], "ssao_img" + std::to_string(i));
+        for (size_t i = 0; i < std::size(ssao_tex_); i++) own.emplace(ssao_tex_[i], "ssao_tex" + std::to_string(i));
+        for (size_t i = 0; i < std::size(water_id_); i++) own.emplace(water_id_[i], "water_id" + std::to_string(i));
+        if (FILE* f = std::fopen((trace_dir_ + "/trace_names.tsv").c_str(), "w")) {
+            for (const auto& [id, n] : g_trace.ids) {
+                const auto o = own.find(id);
+                std::fprintf(f, "%d\t%s\n", id, o != own.end() ? o->second.c_str() : pool_.name(id).c_str());
+            }
+            std::fclose(f);
+        }
+        for (const std::string& r : g_trace.held) std::fprintf(g_trace.tsv, "%s\t0\t\t%s", r.substr(0, r.find('\t')).c_str(), r.substr(r.find('\t') + 1).c_str());
+        std::fclose(g_trace.tsv);
+    }
+    if (g_trace.bin) std::fclose(g_trace.bin);
+    g_trace = Trace{};
+    g_trace_what.clear();
 }
 
 }  // namespace hr

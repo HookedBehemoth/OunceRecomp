@@ -56,6 +56,9 @@ bool g_bloom = true;
 // (--dump-bloom, scene mode: the scene colour, the bloom mask and the four levels after the frame as texdump files
 // (<out>/bloom/*.bin, the bridge's HSTEX1 layout: work/handover/tools/bloom_ref.py reads them))
 bool g_dump_bloom = false;
+// (--trace, scene mode: the second frame's draws and dispatches as <out>/trace.tsv, trace.bin and trace_names.tsv
+// (Renderer::trace_begin), for tools/verify/verify.py inputs)
+bool g_trace = false;
 // (--no-bake, scene mode: the base map's baked AO and SH lightmaps (romfs Bake/Scene, render/bake.h) not loaded: c4
 // +0x84 / +0x88 stay 0 and gsys_user2 holds zeros)
 bool g_bake = true;
@@ -259,7 +262,7 @@ std::string item_name(const std::string& rel) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--no-bake] [--no-probes] [--dump-depth] [--tie-mark]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
+    std::fprintf(stderr, "usage: zoo [--validate] [--standin] [--romfs DIR] [--store DIR] [--goldens DIR] [--out DIR] [--slot N] [--sun I] [--sun-dir X,Y,Z] [--palette NAME] [--world NAME] [--no-xlu] [--skip-shape NAME ...] [--sweep [N|all] [--sweep-filter TEXT] [--sweep-limit N] [--seconds S] [--png]] [--sheet NAME --sheet-filter PREFIX ... [--sheet-every N]] [--sheets] [--sheet-grid CxR] [--sheet-zoom F] [--scene NAME [--scene-limit N] [--scene-only PREFIX ...] [--dump-draws] [--captured-env] [--captured-systex DIR] [--captured-shape FILE] [--captured-material FILE] [--captured-storage FILE] [--dump-bloom] [--trace] [--no-bake] [--no-probes] [--dump-depth] [--tie-mark]] [--no-bloom] [--no-dof] [--no-smaa] [--no-shadows] [--static-shadow | --no-static-shadow] [--bakeable-cascades] [--no-projection-shadow] [--no-volume-fog] [--no-terrain] [--no-foliage] [--cache DIR | --no-cache] [romfs path ...]\n");
     return 2;
 }
 
@@ -969,7 +972,9 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
     std::vector<uint8_t> ties[2], tiec[2];   // (per frame the tie mark's counts and colour ties, when it ran (--tie-mark))
     renderer.set_tie_mark(g_tie_mark);
     for (int f = 0; f < 2 && ok; f++) {
+        if (g_trace && f == 1 && !renderer.trace_begin(outdir)) return std::printf("scene %s: FAIL the trace: %s/trace.tsv not written\n", name.c_str(), outdir.c_str()), 1;
         ok = renderer.render(inst, scene, fs, error, dump && f == 1 ? &recs : nullptr) && renderer.present(tm, shot[f], error);
+        if (f == 1) renderer.trace_end();
         if (ok && renderer.tie_mark_ran()) ties[f] = renderer.tie_mark(), tiec[f] = renderer.tie_colour();
     }
     renderer.set_tie_mark(false);
@@ -1197,6 +1202,7 @@ int main(int argc, char** argv) {
         else if (a == "--standin") standin = true, g_bloom = false;
         else if (a == "--no-bloom") g_bloom = false;
         else if (a == "--dump-bloom") g_dump_bloom = true;
+        else if (a == "--trace") g_trace = true;
         else if (a == "--no-env-cube") g_env_cube = false;
         else if (a == "--no-bake") g_bake = false;
         else if (a == "--no-probes") g_probes = false;

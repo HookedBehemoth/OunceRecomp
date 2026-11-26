@@ -157,6 +157,9 @@ public:
                 std::vector<DrawRecord>* dump = nullptr);
     /// The last frame through the game's tonemap and present programs into the presented image, read back
     bool present(const Tonemap& tm, Presented& out, std::string& error);
+    /// The verify trace of what follows (until trace_end): DIR/trace.tsv, trace.bin, trace_names.tsv (renderer.cpp Trace)
+    bool trace_begin(const std::string& dir);
+    void trace_end();
     /// After a present with SMAA: the edge pass's count and the blend-weight pass's grid (s9 as the edge pass left it)
     uint32_t smaa_edges() const { return smaa_count_; }
     uint32_t smaa_groups() const { return smaa_groups_; }
@@ -298,6 +301,7 @@ private:
     VkImageView fog_noise_rt_view_[64] = {};
     bool fog_noise_ready_ = false, fog_noise_drawn_ = false;   // (this frame's froxel chain ran before the colour pass: set A is view slots 11 / 2 / 27)
     std::string fog_why_;
+    std::string trace_dir_;   // (trace_begin's)
     // (the vfx draws (set_vfx): per draw its program, its textures' pool ids and samplers, its mesh's place
     // in vfx_mesh_ (positions, uvs, indices))
     struct VfxGpu {

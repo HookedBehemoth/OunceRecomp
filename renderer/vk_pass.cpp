@@ -792,6 +792,9 @@ void pass_call(List* l, const List* callee) {
         draw_invalidate(l);   // (the caller's dynamic state, shaders, buffers and push data are undefined after it)
         l->executed.push_back(callee);
         jcount(J_EXECUTED);
+        if (draw_log_frame())   // (the verify capture: a job's draws (drawlog ls) belong to this pass of the caller)
+            logf("direct: verify exec ls %u rt %llu job ls %u key %#llx", l->serial, (unsigned long long)l->pass.set_rt_at, callee->serial,
+                 (unsigned long long)callee->info.pass_key);
         if (ks) {
             ks->executed.fetch_add(1, std::memory_order_relaxed);
             ks->drawn.fetch_add(callee->n_drawn, std::memory_order_relaxed), ks->mesh.fetch_add(callee->n_mesh, std::memory_order_relaxed);

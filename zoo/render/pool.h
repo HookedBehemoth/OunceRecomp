@@ -50,6 +50,14 @@ public:
     /// A guest range for buf (its granules pointed at it); returns the guest address its first byte has
     uint64_t map_storage(const Buffer& buf);
     void unmap_storage(uint64_t guest, VkDeviceSize size);
+    /// An image id's name, for reports (the verify trace's bindings: an asset texture's stored name, a target's role)
+    void set_name(int id, std::string name) {
+        if (id >= 0 && (size_t)id < slots_.size()) slots_[id].name = std::move(name);
+    }
+    const std::string& name(int id) const {
+        static const std::string none;
+        return id >= 0 && (size_t)id < slots_.size() ? slots_[id].name : none;
+    }
     /// Image ids and guest ranges in use (leak checks)
     uint32_t images_in_use() const;
     uint32_t storage_in_use() const { return storage_live_; }
@@ -67,6 +75,7 @@ private:
     struct Slot {
         bool used = false;
         std::vector<VkImageView> views;
+        std::string name;
     };
     std::vector<Slot> slots_;
     Buffer table_, null_;

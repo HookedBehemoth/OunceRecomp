@@ -145,6 +145,52 @@ seed capture has:
 
 A seed capture of each scene would place these groups.
 
+## The pass verifier
+
+`tools/verify/verify.py` compares the zoo with the game one step at a time, in the order of the table above.
+`targets` compares the passes' output targets; `inputs` compares what each draw reads.
+
+Capture the game at the sample's present, then run the zoo on the same scene:
+
+```sh
+ounce/target/release/ounce run oot --headless --exclusive --seconds 40 --name verify_hyrulefield_child \
+  --set fs.overlay=$PWD/work/overlay/sample_hyrulefield_child --set input.fixed_step=60 --set debug.seed=0x5eed \
+  --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500 \
+  --set debug.dump=1500 --set debug.dumpw=4096 --set debug.dumpraw=1
+build/zoo/zoo/zoo --validate --scene hyrulefield_child --goldens work/zoo/goldens --out <out> --dump-bloom --trace
+work/venv/bin/python -I tools/verify/verify.py targets verify_hyrulefield_child <out> [--all]
+work/venv/bin/python -I tools/verify/verify.py inputs verify_hyrulefield_child <out> [--draws] [--pass N] [--words]
+```
+
+Use the overlay and settings the zoo's sample was captured with. The Kokiri and Deku samples were not seeded, so
+their captures differ slightly from the zoo's inputs.
+
+- **Game side.** `debug.dumpraw` writes each dumped target's texels losslessly (`.f32`, `.u32` or `.s32`) next to its
+  PNG. `dump_<present>/index.tsv` gives each item's list serial (`ls`), render-target setting, program and
+  attachment. The draw log and `blockdump.tsv` carry `ls` and `dn` (the draw's number in its list), which join them.
+  A `verify exec` line maps each job to the list and pass that ran it.
+- **Zoo side.** `--trace` writes the second frame's draws and dispatches: `trace.tsv` (pass, code keys, blocks,
+  handles), `trace.bin` (block bytes) and `trace_names.tsv` (image ids by asset or member name).
+- **`targets`** reads `tools/verify/targets.json`: one row per zoo target, with its pass-table row and a selector for
+  the game's dump item. Per target it prints the max and mean error and the pixels beyond the format's rounding. It
+  stops at the first target that diverges, unless `--all` is given.
+- **`inputs`** aligns the zoo's passes with the game's by size and order, keeping the alignment that shares the most
+  draws. Within a pass it matches draws by code keys and world position (c4, within 1 cm). It compares only the words
+  each stage reads: `work/shaders/cbufreads` (built by `tools/shaders/build.sh`) lists them from the shader seed, cached
+  in `work/verify/reads.txt`. It prints runs of wrong words (stage, bank, offsets, draws, game vs zoo, STOPGAP id from
+  `tools/verify/stopgaps.json`) and the textures bound differently. Words within 2^-16 relative are counted as float
+  noise and not listed.
+
+Limits:
+
+- The zoo's dispatches are traced without their uniform bytes, so their words are not compared.
+- Compute outputs (SMAA, the fog volumes) are not dumped on the game side.
+- The zoo issues about ten times the game's draws (the game culls), so most zoo draws have no game partner.
+
+`debug.guestlog=<expr>[:<bytes>],...` logs guest memory at the dump's present. An expression is a hex address or
+`[<expr>]` (the qword at it), followed by `+hex` / `-hex` terms. A static-image address is given in `labels.txt`'s
+layout. For example, `[84c9e740]+2e0:16` logs 16 bytes at 0x2e0 into the object `g_84c9e740` points to.
+
 ## Open questions
 
 - Short bindings: the draw log prints each uniform buffer's address but not its bound size, so "bound smaller than

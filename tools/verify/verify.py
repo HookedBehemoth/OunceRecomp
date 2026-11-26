@@ -1,0 +1,514 @@
+"""The pass verifier: the zoo's frame checked against a game capture step by step, not by the final image.
+
+    work/venv/bin/python -I tools/verify/verify.py targets <run> <zoo out> [--map M] [--all]
+    work/venv/bin/python -I tools/verify/verify.py inputs <run> <zoo out> [--top N] [--draws] [--pass N] [--words]
+
+<run> is a folder of work/oot/runs (or its name) captured at the sample's present P with
+    --set debug.dump=P --set debug.dumpw=4096 --set debug.dumpraw=1 --set debug.drawlog=P --set debug.blockdump=P
+(plus the sample's own settings: its overlay, debug.seed, ...). The renderer then writes dump_P/index.tsv and the
+lossless texels of every pass's targets (.f32 / .u32 / .s32: u32 width, u32 height, RGBA32 rows), in submission order;
+the drawlog and blockdump name each draw and dispatch by its list's serial and its number in the list (ls, dn).
+<zoo out> is the zoo's --out of `--scene <scene> --dump-bloom --trace` (bloom/*.bin: HSTEX1 files; trace.tsv,
+trace.bin, trace_names.tsv: every draw and dispatch of the frame, renderer.cpp Trace).
+
+targets: walks tools/verify/targets.json (the zoo's targets in the game's pass order, docs/graphics/pass-manifest.md
+"The frame's passes") and compares each zoo target with the game's: per target the max and mean |difference| and the
+pixels beyond both formats' rounding. It stops at the first target that diverges (--all: every target).
+
+inputs: aligns the zoo's passes (--trace's) with the game's (list and render-target setting; a job's draws are its
+caller's) by size and order, keeping the alignment with the most shared draws; within a pass it matches draws by
+vertex and fragment code keys and world position (the shape block c4, within 1 cm; else the game's order). It then
+compares the uniform words each stage reads (tools/shaders/cbufreads over the game's shader seed) and the textures
+bound. The output is the ranked runs of words the zoo gets wrong (stage, bank, offsets, draws, game vs zoo, the
+STOPGAP id from tools/verify/stopgaps.json) and the textures bound differently. --pass N: one zoo pass only.
+(The zoo's dispatches are traced without their uniform bytes: their words are not compared.)
+"""
+import argparse, collections, csv, json, os, re, struct, subprocess, sys
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+RUNS = os.path.join(ROOT, 'work/oot/runs')
+SEED = os.path.join(ROOT, 'work/shadercensus/m0/oot.seed')
+CBUFREADS = os.path.join(ROOT, 'work/shaders/cbufreads')
+CACHE = os.path.join(ROOT, 'work/verify')
+
+# ---- formats: VkFormat -> (channels, decoder kind, rounding per channel: ('rel', ulp) or ('abs', step))
+F16, R11, R10, F32 = ('rel', 2.0 ** -10), ('rel', 2.0 ** -6), ('rel', 2.0 ** -5), ('rel', 2.0 ** -20)
+U8, U16 = ('abs', 1 / 255), ('abs', 1 / 65535)
+FORMATS = {
+    9: (1, 'u8', [U8]), 16: (2, 'u8', [U8] * 2), 37: (4, 'u8', [U8] * 4), 44: (4, 'u8', [U8] * 4),
+    70: (1, 'u16', [U16]), 76: (1, 'f16', [F16]), 77: (2, 'u16', [U16] * 2), 83: (2, 'f16', [F16] * 2),
+    91: (4, 'u16', [U16] * 4), 97: (4, 'f16', [F16] * 4), 100: (1, 'f32', [F32]), 103: (2, 'f32', [F32] * 2),
+    109: (4, 'f32', [F32] * 4), 122: (3, 'r11', [R11, R11, R10]), 124: (1, 'u16', [U16]), 126: (1, 'f32', [F32]),
+    74: (1, 'u16i', [('abs', 0)]), 81: (2, 'u16i', [('abs', 0)] * 2), 98: (1, 'u32i', [('abs', 0)]),
+    13: (1, 'u8i', [('abs', 0)]),
+}
+
+
+def run_dir(run):
+    return run if os.path.isdir(run) else os.path.join(RUNS, run)
+
+
+def r11(v, bits):
+    """an unsigned float of 5 exponent bits and `bits` mantissa bits"""
+    e = (v >> bits) & 31
+    m = (v & ((1 << bits) - 1)).astype(np.float64)
+    return np.where(e == 0, m / (1 << bits) * 2.0 ** -14, (1 + m / (1 << bits)) * 2.0 ** (e.astype(np.float64) - 15))
+
+
+def decode(raw, fmt, w, h):
+    """bytes of one image level in its format -> float64 (h, w, channels)"""
+    ch, kind, _ = FORMATS[fmt]
+    n = w * h
+    if kind == 'u8': a = np.frombuffer(raw, np.uint8, n * ch) / 255.0
+    elif kind == 'u8i': a = np.frombuffer(raw, np.uint8, n * ch).astype(np.float64)
+    elif kind == 'u16': a = np.frombuffer(raw, np.uint16, n * ch) / 65535.0
+    elif kind == 'u16i': a = np.frombuffer(raw, np.uint16, n * ch).astype(np.float64)
+    elif kind == 'u32i': a = np.frombuffer(raw, np.uint32, n * ch).astype(np.float64)
+    elif kind == 'f16': a = np.frombuffer(raw, np.float16, n * ch).astype(np.float64)
+    elif kind == 'f32': a = np.frombuffer(raw, np.float32, n * ch).astype(np.float64)
+    elif kind == 'r11':
+        v = np.frombuffer(raw, np.uint32, n).astype(np.int64)
+        a = np.stack([r11(v & 0x7ff, 6), r11((v >> 11) & 0x7ff, 6), r11((v >> 22) & 0x3ff, 5)], -1)
+    else: raise ValueError(kind)
+    return a.reshape(h, w, ch)
+
+
+# ---- the game's capture
+def game_items(run):
+    d = [x for x in os.listdir(run) if x.startswith('dump_')]
+    if not d: sys.exit('verify: %s has no dump_<present> (debug.dump)' % run)
+    dd = os.path.join(run, d[0])
+    rows = list(csv.DictReader(open(os.path.join(dd, 'index.tsv')), delimiter='\t'))
+    for r in rows:
+        r['dir'] = dd
+        for k in ('step', 'image', 'format', 'src_w', 'src_h', 'w', 'h', 'level', 'layer'): r[k] = int(r[k])
+    return rows
+
+
+def game_texels(it):
+    """the item's lossless texels: (h, w, channels of its format)"""
+    if not it['raw']: sys.exit('verify: %s has no raw texels (debug.dumpraw)' % it['png'])
+    if (it['w'], it['h']) != (it['src_w'], it['src_h']): sys.exit('verify: %s is scaled (debug.dumpw:4096)' % it['png'])
+    b = open(os.path.join(it['dir'], it['raw']), 'rb').read()
+    w, h = struct.unpack_from('<2I', b)
+    dt = np.uint32 if it['raw'].endswith('.u32') else np.int32 if it['raw'].endswith('.s32') else np.float32
+    a = np.frombuffer(b, dt, w * h * 4, 8).reshape(h, w, 4).astype(np.float64)
+    fmt = it['format']
+    ch = FORMATS[fmt][0] if fmt in FORMATS else 4
+    if it['att'].startswith('d'): ch = 1
+    return a[:, :, :ch]
+
+
+def select(items, sel):
+    """targets.json's game selector -> the item (see targets.json's description)"""
+    def ok(it):
+        return (it['prog'].startswith(sel['prog']) and it['att'] == sel.get('att', 'c0') and
+                ('w' not in sel or it['src_w'] == sel['w']) and ('level' not in sel or it['level'] == sel['level']) and
+                ('layer' not in sel or it['layer'] == sel['layer']))
+    hit = [it for it in items if ok(it)]
+    if not hit: return None
+    it = hit[-1] if sel.get('pick', 'first') == 'last' else hit[sel.get('nth', 0)] if sel.get('nth', 0) < len(hit) else None
+    if it and 'until_prog' in sel:   # (the image's state just before that program's first pass: the last write of it)
+        stop = next((x['step'] for x in items if x['prog'].startswith(sel['until_prog']) and x['step'] > it['step']), 1 << 30)
+        same = [x for x in items if x['image'] == it['image'] and x['level'] == it['level'] and x['layer'] == it['layer']
+                and x['att'] == it['att'] and x['step'] < stop]
+        it = same[-1]
+    return it
+
+
+# ---- the zoo's targets (HSTEX1, vk_dump.h texdump layout)
+def zoo_target(path, level=0, layer=0):
+    b = open(path, 'rb').read()
+    if b[:6] != b'HSTEX1': sys.exit('verify: %s is not HSTEX1' % path)
+    w = struct.unpack_from('<14I', b, 8)
+    fmt, width, height, levels, layers = w[0], w[3], w[4], w[6], w[7]
+    off0, size0 = struct.unpack_from('<2Q', b, 80)
+    ch = FORMATS[fmt][0]
+    bpp = {'u8': 1, 'u8i': 1, 'u16': 2, 'u16i': 2, 'f16': 2, 'f32': 4, 'u32i': 4, 'r11': 4}[FORMATS[fmt][1]]
+    bpp = 4 if FORMATS[fmt][1] == 'r11' else bpp * ch
+    second = struct.unpack_from('<Q', b, 96)[0] if levels > 1 and len(b) >= 104 else 0
+    if levels > 1 and not second:   # (one region of layers, each its levels: the cube's read_cube)
+        at = off0
+        for ly in range(layers):
+            for lv in range(levels):
+                lw, lh = max(1, width >> lv), max(1, height >> lv)
+                if (ly, lv) == (layer, level): return fmt, decode(b[at:at + lw * lh * bpp], fmt, lw, lh)
+                at += lw * lh * bpp
+    off, size = struct.unpack_from('<2Q', b, 80 + 16 * level)
+    lw, lh = max(1, width >> level), max(1, height >> level)
+    return fmt, decode(b[off + layer * lw * lh * bpp: off + (layer + 1) * lw * lh * bpp], fmt, lw, lh)
+
+
+def rounding(fmt, ch):
+    r = FORMATS.get(fmt, (4, '', [F32] * 4))[2]
+    return r[min(ch, len(r) - 1)]
+
+
+def compare(g, gfmt, z, zfmt):
+    """per pixel: beyond both formats' rounding in any channel; the max and mean |difference|"""
+    ch = min(g.shape[2], z.shape[2])
+    g, z = g[:, :, :ch], z[:, :, :ch]
+    d = np.abs(g - z)
+    tol = np.zeros_like(d)
+    for c in range(ch):
+        for fmt in (gfmt, zfmt):
+            kind, q = rounding(fmt, c)
+            tol[:, :, c] += q * np.maximum(np.abs(g[:, :, c]), np.abs(z[:, :, c])) if kind == 'rel' else q
+            if kind == 'rel': tol[:, :, c] += 2.0 ** -14 * (q > 2.0 ** -12)   # (the smallest normal half / packed float)
+    over = (d > tol).any(axis=2)
+    return float(d.max()), float(d.mean()), int(over.sum()), over
+
+
+def cmd_targets(a):
+    run = run_dir(a.run)
+    items = game_items(run)
+    spec = json.load(open(a.map))
+    print('game: %s, %d pass targets; zoo: %s' % (run, len(items), a.zoo))
+    first = None
+    for t in spec['targets']:
+        it = select(items, t['game'])
+        zp = os.path.join(a.zoo, t['zoo'])
+        head = '#%-3s %-20s' % (t['row'], t['name'])
+        if not it:
+            print('%s game: no pass matches %s' % (head, t['game']))
+            continue
+        if not os.path.exists(zp):
+            print('%s zoo: no %s' % (head, t['zoo']))
+            continue
+        g = game_texels(it)
+        zfmt, z = zoo_target(zp, t.get('zoo_level', 0), t.get('zoo_layer', 0))
+        if t.get('flip_y'): z = z[::-1]
+        where = 'step %d prog %s %s #%d L%d/%d %dx%d f%d' % (it['step'], it['prog'][:8], it['att'], it['image'], it['level'], it['layer'],
+                                                              it['src_w'], it['src_h'], it['format'])
+        if g.shape[:2] != z.shape[:2]:
+            print('%s DIVERGES: size game %dx%d, zoo %dx%d (%s)' % (head, g.shape[1], g.shape[0], z.shape[1], z.shape[0], where))
+            first = first or t['name']
+            if not a.all: break
+            continue
+        mx, mean, over, mask = compare(g, it['format'], z, zfmt)
+        n = mask.size
+        verdict = 'ok' if over == 0 else 'DIVERGES'
+        print('%s %-8s max %.4g mean %.4g, %d px of %d beyond rounding (%.2f%%)  [game %s; zoo f%d]' %
+              (head, verdict, mx, mean, over, n, 100.0 * over / n, where, zfmt))
+        if over:
+            ys, xs = np.nonzero(mask)
+            print('     first at x %d y %d: game %s zoo %s; mean game %s zoo %s' % (
+                xs[0], ys[0], np.round(g[ys[0], xs[0]], 5).tolist(), np.round(z[ys[0], xs[0]], 5).tolist(),
+                np.round(g.reshape(-1, g.shape[2]).mean(0), 5).tolist(), np.round(z.reshape(-1, z.shape[2]).mean(0), 5).tolist()))
+            first = first or t['name']
+            if not a.all: break
+    print('first diverging target: %s' % (first or 'none'))
+
+
+# ---- inputs: the draws
+def joined_log(path, prefixes=('direct: drawlog dispatch', 'direct: drawlog')):
+    """the drawlog's lines with their continuations (log_long: 1900-byte pieces, '<prefix>+ ' per thread)"""
+    rx = re.compile(r'^\[hos [\d.]+ p\d+ ([^\]]+)\] (direct: drawlog(?: dispatch)?)(\+ | )(.*)$')
+    cur, out = {}, []
+    with open(path, errors='replace') as f:
+        for line in f:
+            if 'direct: drawlog' not in line and 'direct: verify exec' not in line: continue
+            if 'direct: verify exec' in line:
+                out.append(line.split('] ', 1)[1].rstrip('\n'))
+                continue
+            m = rx.match(line.rstrip('\n'))
+            if not m: continue
+            th, pre, cont, rest = m.groups()
+            if cont == '+ ':
+                if th in cur: cur[th] = (cur[th][0], cur[th][1] + rest)
+            else:
+                if th in cur: out.append(cur[th][0] + ' ' + cur[th][1])
+                cur[th] = (pre, rest)
+    out += [p + ' ' + r for p, r in cur.values()]
+    return out
+
+
+TEX = re.compile(r'tex\[s(\d) type \d+\] c(\d+)\+(0x[0-9a-f]+)(?:\|c\d+\+0x[0-9a-f]+)?=(0x[0-9a-f]+)\(([^;]*);')
+
+
+def game_draws(run):
+    draws = {}
+    for l in joined_log(os.path.join(run, 'log.txt')):
+        if not l.startswith('direct: drawlog lr'): continue
+        m = re.search(r' ls (\d+) dn (\d+)', l)
+        p = re.search(r' prog ([0-9a-f]{16}) codes ([0-9a-f]{16})/([0-9a-f]{16})', l)
+        if not m or not p: continue
+        d = {'ls': int(m.group(1)), 'dn': int(m.group(2)), 'prog': p.group(1), 'vs': p.group(2), 'fs': p.group(3),
+             'what': l.split(': ', 1)[1].split(' key ')[0].split(' ls ')[0], 'rt': re.search(r' rt (\d+) (\d+x\d+)', l).groups(),
+             'tex': {}}
+        for t in TEX.finditer(l):
+            st, bank, off, h, desc = t.groups()
+            if int(bank) != 2: continue
+            name = re.search(r"entries '([^']+)'", desc)
+            img = re.search(r'image #(\d+)', desc)
+            d['tex'][(int(st), (int(off, 16) - 0x20) // 8)] = name.group(1) if name else ('#' + img.group(1) if img else desc[:40])
+        draws[(d['ls'], d['dn'])] = d
+    return draws
+
+
+def game_blocks(run):
+    """(ls, dn) -> {(stage, bank): bytes}: the blockdump's uniform buffers ('U', a list's inline updates, before 'u')"""
+    rows = csv.DictReader(open(os.path.join(run, 'blockdump.tsv')), delimiter='\t')
+    binf = open(os.path.join(run, 'blockdump.bin'), 'rb')
+    out = collections.defaultdict(dict)
+    for r in rows:
+        if 'ls' not in r or not r['ls']: continue
+        k = (int(r['ls']), int(r['dn']))
+        out[k].setdefault('pass', int(r['pass'], 16))
+        if r['type'] not in ('u', 'U'): continue
+        sk = (int(r['stage']), int(r['slot']))   # (slot: the bank, c3..)
+        if r['type'] == 'u' and sk in out[k]: continue
+        binf.seek(int(r['bin_off']))
+        out[k][sk] = binf.read(int(r['bin_len']))
+    return out
+
+
+def zoo_trace(out):
+    """the zoo's --trace: per draw or dispatch (record order) its stages' code keys, blocks, handles (named)"""
+    names = {}
+    for line in open(os.path.join(out, 'trace_names.tsv')):
+        i, _, n = line.rstrip('\n').partition('\t')
+        names[int(i)] = n.split('/')[-1]
+    binf = open(os.path.join(out, 'trace.bin'), 'rb')
+    draws = {}
+    for r in csv.DictReader(open(os.path.join(out, 'trace.tsv')), delimiter='\t'):
+        seq = int(r['seq'])
+        d = draws.get(seq)
+        if d is None:
+            d = draws[seq] = {'seq': seq, 'what': r['what'], 'keys': {}, 'blocks': {}, 'tex': {}}
+        st = int(r['stage'])
+        if r['type'] == 'k': d['keys'][st] = r['key']
+        if r['type'] == 'k' and 'pass' not in d: d['pass'], d['target'] = int(r['pass']), r['target']
+        elif r['type'] == 'u' and int(r['len']):
+            binf.seek(int(r['off']))
+            d['blocks'][(st, int(r['slot']))] = binf.read(int(r['len']))
+        elif r['type'] == 't':
+            h = int(r['value'], 16)
+            d['tex'][(st, int(r['slot']))] = names.get(h & 0xfffff, '') or 'zoo image %d' % (h & 0xfffff)
+    for d in draws.values():
+        k = d['keys']
+        d['codes'] = (k.get(0) or k.get(7) or k.get(5) or '', k.get(1, ''))
+        d['world'] = gworld(d['blocks'])
+        d.setdefault('pass', 0), d.setdefault('target', '')
+    return [draws[k] for k in sorted(draws)]
+
+
+def stage_reads(keys):
+    """code key -> {bank: [(offset, bytes)]} of the immediate reads, and the banks read at computed offsets"""
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, 'reads.txt')
+    if not os.path.exists(path):
+        if not os.path.exists(CBUFREADS): sys.exit('verify: build tools/shaders (tools/shaders/build.sh): no %s' % CBUFREADS)
+        with open(path + '.tmp', 'w') as f:
+            subprocess.run([CBUFREADS, '--seed', SEED], stdout=f, check=False)
+        os.replace(path + '.tmp', path)
+    want, out, cur = set(keys), {}, None
+    with open(path) as f:
+        for line in f:
+            w = line.split()
+            if w[0] == 'stage':
+                cur = {'read': collections.defaultdict(list), 'dyn': set()} if w[2] in want else None
+                if cur is not None: out[w[2]] = cur
+            elif cur is None: continue
+            elif w[0] == 'read': cur['read'][int(w[1])].append((int(w[2], 16), int(w[3])))
+            elif w[0] == 'dyn' and w[1] != '?': cur['dyn'].add(int(w[1]))
+    return out
+
+
+def gworld(blocks):
+    for st in (1, 0):
+        b = blocks.get((st, 4))
+        if b and len(b) >= 0x4c:
+            return np.array(struct.unpack_from('<12f', b, 0)).reshape(3, 4)[:, 3] + np.array(struct.unpack_from('<3f', b, 0x40))
+    return None
+
+
+def cmd_inputs(a):
+    run = run_dir(a.run)
+    gd = game_draws(run)
+    gb = game_blocks(run)
+    zd = zoo_trace(a.zoo)
+    stopgaps = json.load(open(os.path.join(HERE, 'stopgaps.json')))['words']
+    print('game: %d draws logged, %d with blocks; zoo: %d draws and dispatches traced' % (len(gd), len(gb), len(zd)))
+    # (a game pass: its list and render-target setting (blockdump's pass); a job's draws are its caller's (verify exec))
+    caller = {}
+    for l in joined_log(os.path.join(run, 'log.txt')):
+        m = re.match(r'direct: verify exec ls (\d+) rt (\d+) job ls (\d+)', l)
+        if m: caller.setdefault(int(m.group(3)), (int(m.group(1)), int(m.group(2))))
+    gpass = collections.defaultdict(list)
+    for k in sorted(gd):
+        d = gd[k]
+        pid = caller.get(k[0]) or (k[0], gb.get(k, {}).get('pass', -1))
+        d['pass'] = (pid, d['rt'][1])
+        gpass[d['pass']].append(k)
+    zpass = collections.defaultdict(list)
+    for z in zd:
+        if z.get('pass'): zpass[(z['pass'], z['target'])].append(z)
+    # (the passes aligned: a zoo pass to the game pass of its size sharing the most draws (code keys and world))
+    def sig(codes, w): return (codes, None if w is None else tuple(np.round(w, 1)))
+    gsig = {p: collections.Counter(sig((gd[k]['vs'], gd[k]['fs']), gworld(gb.get(k, {}))) for k in ks) for p, ks in gpass.items()}
+    # (per size, in order on both sides: the alignment keeping both orders with the most shared draws, so the three
+    # cascades, which share most draws, pair in order)
+    align = {}
+    for size in {zp[1] for zp in zpass}:
+        zs_ = sorted(zp for zp in zpass if zp[1] == size)
+        gs_ = sorted(gp for gp in gpass if gp[1] == size)
+        zc = [collections.Counter(sig(z['codes'], z['world']) for z in zpass[zp]) for zp in zs_]
+        sc = [[sum((c & gsig[gp]).values()) for gp in gs_] for c in zc]
+        best = [[0] * (len(gs_) + 1) for _ in range(len(zs_) + 1)]
+        for i in range(len(zs_) - 1, -1, -1):
+            for j in range(len(gs_) - 1, -1, -1):
+                best[i][j] = max(best[i + 1][j], best[i][j + 1], best[i + 1][j + 1] + sc[i][j] if sc[i][j] else 0)
+        i = j = 0
+        while i < len(zs_) and j < len(gs_):
+            if sc[i][j] and best[i][j] == best[i + 1][j + 1] + sc[i][j]: align[zs_[i]] = gs_[j]; i += 1; j += 1
+            elif best[i][j] == best[i + 1][j]: i += 1
+            else: j += 1
+    reads = stage_reads({c for z in zd for c in z['keys'].values()})
+    unmatched = collections.Counter()
+    used = set()
+    pairs = []
+    for zp, zs in sorted(zpass.items()):
+        gp = align.get(zp)
+        by_codes = collections.defaultdict(list)
+        for k in gpass.get(gp, []): by_codes[(gd[k]['vs'], gd[k]['fs'])].append(k)
+        for z in zs:
+            label = z['what'] or 'prog %s/%s' % (z['codes'][0][:8], z['codes'][1][:8])
+            if gp is None:
+                unmatched[(label, 'no game pass of size %s shares a draw' % zp[1])] += 1
+                continue
+            cands = [k for k in by_codes.get(z['codes'], []) if k not in used]
+            if not cands:
+                unmatched[(label, 'no game draw of its programs in the pass')] += 1
+                continue
+            if z['world'] is not None:
+                best = None
+                for k in cands:
+                    p = gworld(gb.get(k, {}))
+                    dd = float(np.abs(p - z['world']).max()) if p is not None else 1e9
+                    if best is None or dd < best[0]: best = (dd, k)
+                if best[0] > 0.01:
+                    unmatched[(label, 'no game draw within 1 cm')] += 1
+                    continue
+                k = best[1]
+            else:
+                k = cands[0]   # (no world: the next in the game's order)
+            used.add(k)
+            if a.zpass is None or a.zpass == zp[0]: pairs.append((z, k, label))
+    print('passes: zoo %d, game %d, aligned %d' % (len(zpass), len(gpass), len(align)))
+    got = collections.Counter(gd[k]['pass'] for _, k, _ in pairs)
+    print('game draws matched: %d of %d (the rest: the zoo has no draw of them in the aligned pass)' % (len(pairs), len(gd)))
+    if a.draws:
+        for zp in sorted(zpass):
+            gp = align.get(zp)
+            print('   zoo pass %3d %-10s %5d draws -> %s' % (zp[0], zp[1], len(zpass[zp]), 'game list %d rt %d: %d of its %d draws matched' % (
+                gp[0][0], gp[0][1], got[gp], len(gpass[gp])) if gp else '-'))
+    print('matched %d zoo draws to game draws (same code keys; the world position within 1 cm, else the game\'s order); '
+          '%d not matched' % (len(pairs), sum(unmatched.values())))
+    for (l, why), n in unmatched.most_common(a.top if a.draws else 8):
+        print('   not matched: %-50s x%-5d %s' % (l[:50], n, why))
+    words = collections.defaultdict(lambda: {'draws': 0, 'ex': None, 'models': collections.Counter(), 'maxd': -1.0})
+    texd = collections.defaultdict(lambda: {'draws': 0, 'models': collections.Counter()})
+    missing = collections.Counter()
+    noise = 0
+
+    def close(gv, zv):   # (float noise: two normal floats within 2^-16 relative, as the zoo's and game's maths round apart)
+        gf, zf = struct.unpack('<f', gv)[0], struct.unpack('<f', zv)[0]
+        if gf == 0 and zf == 0: return True   # (+0 and -0)
+        if not (np.isfinite(gf) and np.isfinite(zf)) or (abs(gf) < 1.2e-38) != (abs(zf) < 1.2e-38): return False
+        if abs(gf) < 1.2e-38: return False   # (denormal bit patterns: integers, compared exactly)
+        return abs(gf - zf) <= max(abs(gf), abs(zf)) * 2 ** -16
+    for z, k, label in pairs:
+        g = gd[k]
+        blocks = gb.get(k, {})
+        for st, key in z['keys'].items():
+            r = reads.get(key)
+            if not r:
+                missing['no reads for ' + key] += 1
+                continue
+            gst = 0 if st in (0, 7) else 1 if st == 1 else st
+            for bank, offs in r['read'].items():
+                if bank < 3: continue
+                gbytes = blocks.get((gst, bank))
+                zb = z['blocks'].get((st, bank))
+                if gbytes is None and zb is None: continue
+                if gbytes is None:
+                    missing['game block c%d of stage %d not dumped' % (bank, gst)] += 1
+                    continue
+                for off, wbytes in offs:
+                    for o in range(off, off + max(4, wbytes), 4):
+                        gv = gbytes[o:o + 4] if o + 4 <= len(gbytes) else None
+                        zv = zb[o:o + 4] if zb is not None and o + 4 <= len(zb) else None
+                        if gv == zv or gv is None: continue
+                        if zv is not None and close(gv, zv):
+                            noise += 1
+                            continue
+                        w = words[(st, bank, o, z['codes'][1] if st == 1 else z['codes'][0])]
+                        w['draws'] += 1
+                        w['models'][label] += 1
+                        gf = struct.unpack('<f', gv)[0]
+                        zf = struct.unpack('<f', zv)[0] if zv else None
+                        dd = abs(gf - zf) if zf is not None and np.isfinite(gf) and np.isfinite(zf) else float('inf')
+                        if dd > w['maxd']: w['maxd'], w['ex'] = dd, (gv, zv)
+        for loc in set(g['tex']) | set(z['tex']):
+            gt, zt = g['tex'].get(loc), z['tex'].get((0 if loc[0] == 0 and 7 in z['keys'] else loc[0], loc[1]))
+            if gt is None or zt is None or gt.startswith('#'): continue   # (a render target: the targets pass checks its texels)
+            if gt != zt:
+                t = texd[(loc, gt, zt)]
+                t['draws'] += 1
+                t['models'][label] += 1
+    for m, n in missing.most_common(6): print('   (%s: %d)' % (m, n))
+    print('   (%d word reads differ within float noise, 2^-16 relative: not listed)' % noise)
+
+    def fmt(v):
+        if v is None: return '(none)'
+        return '%-12.6g %08x' % (struct.unpack('<f', v)[0], struct.unpack('<I', v)[0])
+
+    def stopgap(bank, off, label):
+        for s in stopgaps:
+            if s.get('bank') == bank and int(s['from'], 16) <= off < int(s['to'], 16) and s.get('what', '') in label: return s['id']
+        return ''
+    # (runs: a stage's words in one bank, at most 0x10 apart, wrong in the same number of draws; the first word's values)
+    runs = []
+    for (st, bank, o, key), w in sorted(words.items()):
+        r = runs[-1] if runs else None
+        if a.words or not r or r['k'] != (st, bank, key) or r['draws'] != w['draws'] or o - r['last'] > 0x10:
+            runs.append({'k': (st, bank, key), 'first': o, 'last': o, 'n': 1, 'draws': w['draws'], 'w': w})
+        else: r['last'], r['n'] = o, r['n'] + 1
+    runs.sort(key=lambda r: (-r['draws'], -r['n'], r['k'], r['first']))
+    print('\nthe uniform words the zoo gets wrong (each read by its stage, per matched draw): %d words in %d runs' % (len(words), len(runs)))
+    print('  %-2s %-4s %-15s %-5s %-16s %6s  %-21s  %-21s %-14s %s' % ('st', 'bank', 'offsets', 'words', 'stage key', 'draws', 'game (first)', 'zoo',
+                                                                  'stopgap', 'e.g.'))
+    for r in runs[:a.top]:
+        (st, bank, key), w = r['k'], r['w']
+        ex = ', '.join(m for m, _ in w['models'].most_common(2))
+        span = '+0x%x' % r['first'] + ('..0x%x' % r['last'] if r['n'] > 1 else '')
+        print('  %-2d c%-3d %-15s %-5d %-16s %6d  %-21s  %-21s %-14s %s' % (st, bank, span, r['n'], key, w['draws'], fmt(w['ex'][0]), fmt(w['ex'][1]),
+                                                                        stopgap(bank, r['first'], ex), ex[:80]))
+    print('\nthe textures the zoo binds differently: %d' % len(texd))
+    for (loc, gt, zt), t in sorted(texd.items(), key=lambda kv: -kv[1]['draws'])[:a.top]:
+        print('  s%d L%-2d draws %5d game %-36s zoo %-36s %s' % (loc[0], loc[1], t['draws'], gt[:36], zt[:36],
+                                                               ', '.join(m for m, _ in t['models'].most_common(2))[:60]))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    t = sub.add_parser('targets')
+    t.add_argument('run'), t.add_argument('zoo')
+    t.add_argument('--map', default=os.path.join(HERE, 'targets.json'))
+    t.add_argument('--all', action='store_true')
+    i = sub.add_parser('inputs')
+    i.add_argument('run'), i.add_argument('zoo')
+    i.add_argument('--top', type=int, default=30)
+    i.add_argument('--draws', action='store_true', help='the pass alignment and every unmatched model, not the first 8')
+    i.add_argument('--words', action='store_true', help='each word on its own line, not runs')
+    i.add_argument('--pass', dest='zpass', type=int, help='only the draws of this zoo pass (its number in --draws)')
+    a = ap.parse_args()
+    cmd_targets(a) if a.cmd == 'targets' else cmd_inputs(a)
+
+
+if __name__ == '__main__':
+    main()

@@ -909,9 +909,9 @@ void tell_first(Variant& v, const List* l, const uint8_t* bank, uint32_t n, cons
 
 /// (debug.drawlog=<present>, the per-draw trace's dispatch lines) every dispatch of that frame: program, grid or
 /// arguments, the storage and uniform buffers, each texture and image as its handle names it (pool_describe)
-void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32_t n, const uint32_t grid[3], uint64_t args) {
+void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32_t n, const uint32_t grid[3], uint64_t args, uint32_t dn) {
     static std::atomic<int> told{0};
-    if (told++ > 1500) return;
+    if (told++ > 20000) return;
     const ListComp& c = *l->cctx;
     char b[6000];
     int k = std::snprintf(b, sizeof b, "direct: drawlog dispatch lr %#llx kind %u prog %016llx ", (unsigned long long)l->info.lr, l->info.kind,
@@ -919,6 +919,7 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
     if (args) k += std::snprintf(b + k, sizeof b - k, "indirect %#llx", (unsigned long long)args);
     else k += std::snprintf(b + k, sizeof b - k, "grid %ux%ux%u", grid[0], grid[1], grid[2]);
     if (l->info.kind == GPU_LIST_JOB) k += std::snprintf(b + k, sizeof b - k, " key %#llx", (unsigned long long)l->info.pass_key);
+    k += std::snprintf(b + k, sizeof b - k, " ls %u dn %u", l->serial, dn);
     k = drawlog_bt(b, k, (int)sizeof b);
     for (int i = 0; i < 16 && k < 4000; i++)
         if (c.ssbo[i].addr) {
@@ -1171,12 +1172,13 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     if (marks_on()) mark_after(cb, mk);
     draw_push_invalidate(l);   // (the push data is the command buffer's: the next draw pushes its own again)
     tell_first(*v, l, map, v->bank_bytes, grid, indirect);
+    const uint32_t dn = draw_number(l);
     if (blockdump_frame())   // (debug.blockdump: the dispatch's uniform and storage buffers)
         for (int i = 0; i < 16; i++) {
             blockdump_buffer(l, "dispatch", v->key, 5, 'u', i, c.ubo[i].addr, c.ubo[i].size);
             blockdump_buffer(l, "dispatch", v->key, 5, 's', i, c.ssbo[i].addr, c.ssbo[i].size);
         }
-    if (draw_log_frame()) trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0);
+    if (draw_log_frame()) trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
     else if (static const uint64_t watch = [] {   // (debug.writer=<hex>: every dispatch whose storage buffers cover it)
                  const char* w = dbg_value(SET_DBG_WRITER);
                  return w ? strtoull(w, nullptr, 16) : 0ull;
@@ -1185,7 +1187,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         for (int i = 0; i < 16 && !hit; i++)
             if (c.ssbo[i].addr <= watch && watch < c.ssbo[i].addr + std::max<uint64_t>(c.ssbo[i].size, 1)) {
                 logf("direct: writer: present %llu, s%d covers %#llx:", (unsigned long long)present_count(), i, (unsigned long long)watch);
-                trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0);
+                trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
                 hit = true;
             }
         // (M4g: and the storage images whose texture is at that address: a texture written through another one over its memory)
@@ -1198,7 +1200,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
             pool_describe(h & 0xFFFFF, e, sizeof e);
             if (std::strstr(e, want)) {
                 logf("direct: writer: present %llu, image %zu is %#llx:", (unsigned long long)present_count(), j, (unsigned long long)watch);
-                trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0);
+                trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
                 hit = true;
             }
         }

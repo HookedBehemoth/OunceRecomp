@@ -904,6 +904,7 @@ bool blockdump_on() {
     }();
     return at >= 0 && (int64_t)present_count() == at;
 }
+thread_local uint32_t blockdump_dn = 0;   // (the draw or dispatch being dumped: its number in its list, List::logged)
 void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size,
                      const uint8_t* bytes = nullptr, uint64_t nbytes = 0) {
     if (!addr || !size) return;
@@ -918,7 +919,7 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
         tsv = std::fopen("blockdump.tsv", "w");
         bin = std::fopen("blockdump.bin", "wb");
         if (!tsv || !bin) return logf("direct: blockdump: blockdump.tsv/.bin not written");
-        std::fprintf(tsv, "present\tlist_kind\tlr\tpass\twhat\tprog\tstage\ttype\tslot\taddr\tsize\tbin_off\tbin_len\n");
+        std::fprintf(tsv, "present\tlist_kind\tlr\tpass\twhat\tprog\tstage\ttype\tslot\taddr\tsize\tbin_off\tbin_len\tls\tdn\n");
         logf("direct: blockdump: present %llu", (unsigned long long)present_count());
     }
     char key[40];
@@ -938,11 +939,11 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
         }
         it = seen.emplace(key, at).first;
     }
-    std::fprintf(tsv, "%llu\t%u\t%#llx\t%#llx\t%s\t%016llx\t%d\t%c\t%d\t%#llx\t%#llx\t%llu\t%llu\n", (unsigned long long)present_count(),
+    std::fprintf(tsv, "%llu\t%u\t%#llx\t%#llx\t%s\t%016llx\t%d\t%c\t%d\t%#llx\t%#llx\t%llu\t%llu\t%u\t%u\n", (unsigned long long)present_count(),
                  l->info.kind, (unsigned long long)l->info.lr,
                  (unsigned long long)(l->info.kind == GPU_LIST_JOB ? l->info.pass_key : l->pass.set_rt_at), what, (unsigned long long)prog,
                  stage, type, slot, (unsigned long long)addr, (unsigned long long)size, (unsigned long long)(bytes ? own.first : it->second.first),
-                 (unsigned long long)(bytes ? own.second : it->second.second));
+                 (unsigned long long)(bytes ? own.second : it->second.second), l->serial, blockdump_dn);
     // (the baked light probes' pointer table, docs/graphics/light-probes.md: a storage buffer whose qwords hold five
     // ascending addresses, the second 0x40 after the first. Each buffer they name is written once as type 'P' (slot = its
     // index in the table), up to the next one's address (the last: kProbeLast bytes))
@@ -967,10 +968,10 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
                     }
                     if (!got) n = 0;
                     else n = got;
-                    std::fprintf(tsv, "%llu\t%u\t%#llx\t%#llx\tprobe_table\t%016llx\t%d\tP\t%d\t%#llx\t%#llx\t%llu\t%llu\n",
+                    std::fprintf(tsv, "%llu\t%u\t%#llx\t%#llx\tprobe_table\t%016llx\t%d\tP\t%d\t%#llx\t%#llx\t%llu\t%llu\t%u\t%u\n",
                                  (unsigned long long)present_count(), l->info.kind, (unsigned long long)l->info.lr,
                                  (unsigned long long)(addr + o), (unsigned long long)prog, stage, k, (unsigned long long)p[k],
-                                 (unsigned long long)n, (unsigned long long)at, (unsigned long long)got);
+                                 (unsigned long long)n, (unsigned long long)at, (unsigned long long)got, l->serial, blockdump_dn);
                 }
                 break;
             }
@@ -1058,10 +1059,12 @@ void texdump_draw(List* l, const DrawProg* p, const Dyn* d) {
 }
 void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_t count) {
     phlog(l, p);
+    const uint32_t dn = l->logged++;
+    blockdump_dn = dn;
     if (p && l->dctx && blockdump_on()) blockdump_draw(l, what, p);
     if (!drawlog_on()) return;
     static std::atomic<int> n{0};
-    if (n++ > 8000) return;   // (M3b: every draw of the frame, jobs too)
+    if (n++ > 40000) return;   // (M3b: every draw of the frame, jobs too)
     static thread_local char b[20000];
     int k = std::snprintf(b, sizeof b, "direct: drawlog lr %#llx kind %u rt %llu %ux%u c0 %d: %s", (unsigned long long)l->info.lr, l->info.kind,
                           (unsigned long long)l->pass.set_rt_at, l->pass.w, l->pass.h, l->pass.n ? (int)l->pass.color[0].format : -1, what);
@@ -1070,6 +1073,7 @@ void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, u
     for (int i = 0; i < 8 && i < l->pass.n; i++)
         if (l->pass.color[i].im) k += std::snprintf(b + k, sizeof b - k, " tg c%d #%u", i, l->pass.color[i].im->id);
     if (l->pass.depth.im) k += std::snprintf(b + k, sizeof b - k, " tg d #%u", l->pass.depth.im->id);
+    k += std::snprintf(b + k, sizeof b - k, " ls %u dn %u", l->serial, dn);   // (the list's serial, the draw's number in it: the blockdump's ls / dn)
     if (l->pass.load) {
         k += std::snprintf(b + k, sizeof b - k, " load %#x", l->pass.load);
         for (int i = 0; i < 8; i++)
@@ -1297,6 +1301,7 @@ int drawlog_bt(char* b, int k, int cap) {
     return std::min(k, cap - 1);
 }
 bool blockdump_frame() { return blockdump_on(); }
+uint32_t draw_number(const List* l) { return blockdump_dn = l->logged++; }
 void blockdump_buffer(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size) {
     blockdump_write(l, what, prog, stage, type, slot, addr, size);
 }

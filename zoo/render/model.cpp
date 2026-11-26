@@ -306,6 +306,7 @@ int upload_store_texture(Device& dev, Pool& pool, Assets& assets, const std::str
     });
     dev.free_buffer(staging);
     const int id = pool.add_image(image.image, d.format, d.layers, d.mips, d.swizzle, ci.flags != 0);
+    pool.set_name(id, stored);
     if (id < 0) {
         dev.free_image(image);
         return why = "the pool is full", -1;

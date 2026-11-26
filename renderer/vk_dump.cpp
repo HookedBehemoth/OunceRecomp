@@ -286,14 +286,30 @@ void write_item(DumpItem& it, int n_seq) {
     // (debug.dumpraw= a float item's values beside its PNG, <name>.f32: u32 width, u32 height, then RGBA32F rows; the
     // dark values of HDR targets that the PNG rounds to 0. With dumpw:4096, the full-resolution dump tools/direct_picture_check.py packs)
     static const bool raw = dbg(SET_DBG_DUMPRAW);
-    if (raw && it.kind == 0) {   // (M6b: depth too, as the frozen back end's RX_VK_DUMP_RAW writes it: its value in R, G and B)
-        std::snprintf(path + std::strlen(path) - 4, 5, ".f32");
-        if (FILE* f = fopen(path, "wb")) {
+    const char* png = std::strrchr(path, '/') + 1;
+    char rawname[1024] = "";
+    if (raw) {   // (M6b: depth too, as the frozen back end's RX_VK_DUMP_RAW writes it: its value in R, G and B; integer
+                 // formats as their RGBA32 rows, .u32 / .s32)
+        std::snprintf(rawname, sizeof rawname, "%s", png);
+        std::snprintf(rawname + std::strlen(rawname) - 4, 5, it.kind == 1 ? ".u32" : it.kind == 2 ? ".s32" : ".f32");
+        const std::string rp = dir + "/" + rawname;
+        if (FILE* f = fopen(rp.c_str(), "wb")) {
             const uint32_t wh[2] = {it.w, it.h};
             fwrite(wh, 4, 2, f);
             fwrite(map, 16, n, f);
             fclose(f);
         }
+    }
+    static FILE* index = nullptr;   // (one dump per run)
+    if (!index) {
+        index = fopen((dir + "/index.tsv").c_str(), "w");
+        if (index) std::fprintf(index, "step\tls\tlist_kind\tlr\trt\tprog\tatt\timage\tgpu\tformat\tsrc_w\tsrc_h\tw\th\tpng\traw\tlevel\tlayer\n");
+    }
+    if (index) {
+        std::fprintf(index, "%d\t%u\t%u\t%#llx\t%llu\t%016llx\t%s%d\t%u\t%#llx\t%d\t%u\t%u\t%u\t%u\t%s\t%s\t%u\t%u\n", n_seq, it.ls, it.list_kind,
+                     (unsigned long long)it.lr, (unsigned long long)it.rt, (unsigned long long)it.prog, it.att < 0 ? "d" : "c", it.att < 0 ? 0 : it.att,
+                     it.id, (unsigned long long)it.gpu, (int)it.format, it.src_w, it.src_h, it.w, it.h, png, rawname, it.level, it.layer);
+        fflush(index);
     }
 }
 
@@ -497,6 +513,13 @@ void texdump_present(uint64_t present) {
 namespace {
 }  // namespace
 
+/// The item's pass, for the index
+void note(DumpItem* it, const List* l, int att) {
+    it->ls = l->serial, it->list_kind = l->info.kind, it->lr = l->info.lr, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog, it->att = att;
+    const Target& t = att < 0 ? l->pass.depth : l->pass.color[att];
+    it->level = t.level, it->layer = t.layer;
+}
+
 bool dump_recording() {
     const int64_t t = target();
     if (t < 0 || written) return false;
@@ -512,12 +535,12 @@ void dump_pass(List* l, VkCommandBuffer cb) {
             std::snprintf(what, sizeof what, "pass c%d prog %016llx list %s rt %llu", i, (unsigned long long)l->pass.last_prog,
                           l->info.kind == GPU_LIST_GATE ? "gate" : l->info.kind == GPU_LIST_LAYER ? "layer" : "other",
                           (unsigned long long)l->pass.set_rt_at);
-            if (DumpItem* it = copy(cb, l->pass.color[i], what)) l->dumps.push_back(it), st_recorded++;
+            if (DumpItem* it = copy(cb, l->pass.color[i], what)) note(it, l, i), l->dumps.push_back(it), st_recorded++;
         }
     if (l->pass.depth.view) {
         std::snprintf(what, sizeof what, "pass depth prog %016llx rt %llu", (unsigned long long)l->pass.last_prog,
                       (unsigned long long)l->pass.set_rt_at);
-        if (DumpItem* it = copy(cb, l->pass.depth, what)) l->dumps.push_back(it);
+        if (DumpItem* it = copy(cb, l->pass.depth, what)) note(it, l, -1), l->dumps.push_back(it);
     }
 }
 

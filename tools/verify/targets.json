@@ -1,0 +1,24 @@
+{
+  "description": "The zoo's targets (--dump-bloom files) in the game's pass order (docs/graphics/pass-manifest.md \"The frame's passes\": row). game selects a dump item of the capture's dump_<present>/index.tsv: the items whose program starts with prog and whose attachment is att (c0..c7, d0), narrowed by w (source width), level and layer; pick first (or nth) or last; until_prog: that image's last write before the first pass of that program (the image's state when it is read). zoo_level / zoo_layer: the zoo file's level and layer.",
+  "targets": [
+    {"row": 9, "name": "sky_lut", "game": {"prog": "37178ba0", "att": "c0", "nth": 0}, "zoo": "bloom/sky_lut.bin"},
+    {"row": 27, "name": "nld", "game": {"prog": "cd9a8335", "att": "c0"}, "zoo": "bloom/nld.bin"},
+    {"row": 32, "name": "water_surface_depth", "game": {"prog": "d7203064", "att": "c0"}, "zoo": "bloom/water_surface_depth.bin"},
+    {"row": 32, "name": "water_front_info", "game": {"prog": "ae130d43", "att": "c0"}, "zoo": "bloom/water_front_info.bin"},
+    {"row": 32, "name": "water_front_depth", "game": {"prog": "ae130d43", "att": "c1"}, "zoo": "bloom/water_front_depth.bin"},
+    {"row": 32, "name": "water_addition", "game": {"prog": "ce21e1ec", "att": "c0"}, "zoo": "bloom/water_addition.bin"},
+    {"row": 32, "name": "water_merge", "game": {"prog": "3c40ed9a", "att": "c0"}, "zoo": "bloom/water_merge.bin"},
+    {"row": 33, "name": "cascade0", "game": {"prog": "c93d6772", "att": "d0", "layer": 0, "pick": "last"}, "zoo": "bloom/cascade0.bin"},
+    {"row": 33, "name": "cascade1", "game": {"prog": "c93d6772", "att": "d0", "layer": 1, "pick": "last"}, "zoo": "bloom/cascade1.bin"},
+    {"row": 33, "name": "cascade2", "game": {"prog": "a1c27c23", "att": "d0", "layer": 2, "pick": "last"}, "zoo": "bloom/cascade2.bin"},
+    {"row": 40, "name": "shadow_mask", "game": {"prog": "7501e066", "att": "c0"}, "zoo": "bloom/shadow_mask.bin"},
+    {"row": 46, "name": "fog_pre_before", "game": {"prog": "59943ab3", "att": "c0", "until_prog": "d930e2ba"}, "zoo": "bloom/fog_pre_before.bin"},
+    {"row": 46, "name": "fog_pre_after", "game": {"prog": "59943ab3", "att": "c1", "until_prog": "d930e2ba"}, "zoo": "bloom/fog_pre_after.bin"},
+    {"row": 61, "name": "scene", "game": {"prog": "92d275bc", "att": "c0", "w": 1920, "until_prog": "3d60e929"}, "zoo": "bloom/scene.bin"},
+    {"row": 62, "name": "bloom_mask", "game": {"prog": "3d60e929", "att": "c0"}, "zoo": "bloom/mask.bin"},
+    {"row": 62, "name": "bloom_level4", "game": {"prog": "3fd7fda7", "att": "c0", "w": 30}, "zoo": "bloom/level4.bin"},
+    {"row": 62, "name": "bloom_level3", "game": {"prog": "327d63b5", "att": "c0", "w": 60}, "zoo": "bloom/level3.bin"},
+    {"row": 62, "name": "bloom_level2", "game": {"prog": "327d63b5", "att": "c0", "w": 120}, "zoo": "bloom/level2.bin"},
+    {"row": 62, "name": "bloom_level1", "game": {"prog": "327d63b5", "att": "c0", "w": 240}, "zoo": "bloom/level1.bin"}
+  ]
+}

@@ -16,6 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "os.h"
+#ifdef __linux__
+#include <sys/uio.h>
+#include <unistd.h>
+#endif
 
 extern volatile int64_t hos_present_count;
 uint64_t nvn_gpu_guest(uint64_t gpu);
@@ -273,7 +277,98 @@ static void mem_find(void) {
     hos_log("memfind: done at present %lld (%d places, %.0f ms)", (long long)hos_present_count, found, (hos_now_ns() - t0) / 1e6);
 }
 
+/* debug.guestlog=<expr>[:<bytes>],... (diagnosis): at debug.dump's present (else debug.blockdump's, else debug.drawlog's)
+   each item's bytes (default 8, at most 64) logged as "guestlog: <expr> = <address>: <hex bytes>", with their u32 and float
+   words when whole: an RE question as a line of a run's settings. An expression is a hex number or [<expr>] (the 64-bit
+   value at that address), each followed by +<hex> or -<hex> terms; e.g. [[0x84c9e740]+0x2e9]:1. A number in the static
+   image is an address of labels.txt's layout (relocated as IMG_PTR does). An address that
+   cannot be read ends the item ("not readable at ..."). */
+/* n bytes at host address a copied into b; 0: not readable (a guest object may live in host memory: no guest mapping
+   names it, so Linux reads it through process_vm_readv, which fails instead of faulting) */
+static int gl_read(uint64_t a, void *b, size_t n) {
+#ifdef __linux__
+    struct iovec l = {b, n}, r = {(void *)(uintptr_t)a, n};
+    return process_vm_readv(getpid(), &l, 1, &r, 1, 0) == (ssize_t)n;
+#else
+    if (!hos_mapped_range(GP(a), n)) return 0;
+    memcpy(b, GP(a), n);
+    return 1;
+#endif
+}
+static const char *gl_expr(const char *s, uint64_t *out, int *ok) {
+    uint64_t v = 0;
+    while (*s == ' ') s++;
+    if (*s == '[') {
+        s = gl_expr(s + 1, &v, ok);
+        if (*s == ']') s++;
+        else *ok = 0;
+        uint64_t p = 0;
+        if (*ok && !gl_read(v, &p, 8)) {
+            hos_log("guestlog: not readable at %#llx", (unsigned long long)v);
+            *ok = 0;
+        }
+        v = p;
+    } else {
+        char *e;
+        v = strtoull(s, &e, 16);
+        if (e == s) *ok = 0;
+        if (v >= hos_image_base && v < hos_image_end) v = hos_img_addr(v);   /* (a static-image address, as labels.txt names it) */
+        s = e;
+    }
+    for (;;) {
+        while (*s == ' ') s++;
+        if (*s != '+' && *s != '-') break;
+        const int neg = *s == '-';
+        char *e;
+        const uint64_t t = strtoull(s + 1, &e, 16);
+        if (e == s + 1) *ok = 0;
+        v = neg ? v - t : v + t;
+        s = e;
+    }
+    *out = v;
+    return s;
+}
+static void guestlog_frame(void) {
+    static long long at = -2;
+    static char list[1024];
+    if (at == -2) {
+        snprintf(list, sizeof list, "%s", setting_str(SET_DBG_GUESTLOG));
+        const char *p = setting_str(SET_DBG_DUMP);
+        if (!p || !*p) p = setting_str(SET_DBG_BLOCKDUMP);
+        if (!p || !*p) p = setting_str(SET_DBG_DRAWLOG);
+        at = *list && p && *p ? atoll(p) : -1;
+    }
+    if (at < 0 || hos_present_count != at) return;
+    for (char *item = list; item && *item;) {
+        char *next = strchr(item, ',');
+        if (next) *next++ = 0;
+        uint64_t a = 0;
+        int ok = 1;
+        const char *e = gl_expr(item, &a, &ok);
+        int n = *e == ':' ? atoi(e + 1) : 8;
+        if (n < 1) n = 1;
+        if (n > 64) n = 64;
+        uint8_t b[64];
+        if (!ok || !gl_read(a, b, (size_t)n)) {
+            hos_log("guestlog: %s: not read (%s)", item, ok ? "not readable" : "a bad expression or pointer");
+        } else {
+            char line[1024];
+            int k = snprintf(line, sizeof line, "guestlog: %s = %#llx:", item, (unsigned long long)a);
+            for (int i = 0; i < n; i++) k += snprintf(line + k, sizeof line - k, " %02x", b[i]);
+            for (int i = 0; i + 4 <= n && n % 4 == 0; i += 4) {
+                uint32_t w;
+                float f;
+                memcpy(&w, b + i, 4), memcpy(&f, b + i, 4);
+                k += snprintf(line + k, sizeof line - k, "%s %#x (%g)", i ? "," : " |", w, f);
+            }
+            hos_log("%s", line);
+        }
+        item = next;
+    }
+}
+
 void texwatch_frame(void) {
+    guestlog_frame();
     if (!texwatch_on()) return;
     if (n_mf && hos_present_count == mf_present) mem_find();
     if (!textures_on() || hos_present_count % 600) return;

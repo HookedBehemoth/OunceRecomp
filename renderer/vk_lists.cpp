@@ -20,6 +20,12 @@
 #include "vk_query.h"
 
 namespace hsd {
+
+/// A new list's serial (List::serial)
+static uint32_t list_serial() {
+    static std::atomic<uint32_t> n{0};
+    return n.fetch_add(1, std::memory_order_relaxed) + 1;
+}
 namespace {
 
 static_assert(CMD_COUNT_ == 53, "CmdKind changed: update kCmdNames below");
@@ -147,7 +153,7 @@ List* list_for_submit(List* l) {
     gpu_list_info info = l->info;
     info.kind = GPU_LIST_IMMEDIATE;
     List* d = new List;
-    d->info = info, d->rec = true;
+    d->info = info, d->rec = true, d->serial = list_serial();
     st_live.fetch_add(1, std::memory_order_relaxed);
     void* const self = l;
     gpu_list_call(d, &self, 1);
@@ -263,6 +269,7 @@ using namespace hsd;
 extern "C" MKWVK_EXPORT void* gpu_list_begin(const gpu_list_info* info) {
     List* l = new List;
     l->info = *info;
+    l->serial = list_serial();
     if (l->info.kind >= GPU_LIST_KINDS) l->info.kind = GPU_LIST_PACKET;
     l->site = site_note(l->info);
     const uint32_t k = l->info.kind;
