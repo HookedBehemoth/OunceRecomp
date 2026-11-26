@@ -105,8 +105,8 @@ HR_HOST_EXPORT void hr_host_model_call(uint64_t model, uint32_t slot, uint32_t a
     g_mirror.model_call(model, c);
 }
 HR_HOST_EXPORT void hr_host_check_begin(void) { g_mirror.check_begin(); }
-HR_HOST_EXPORT void hr_host_check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]) {
-    g_mirror.check_bone(model, bone, rows, scale);
+HR_HOST_EXPORT void hr_host_check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3], uint32_t flags) {
+    g_mirror.check_bone(model, bone, rows, scale, flags);
 }
 HR_HOST_EXPORT void hr_host_check_visibility(uint64_t model, const uint32_t* bone_bits, uint32_t nbone_words, const uint32_t* shape_bits,
                               uint32_t nshape_words) {
@@ -142,6 +142,19 @@ HR_HOST_EXPORT void hr_host_model_views(uint64_t model, uint32_t views) { g_mirr
 HR_HOST_EXPORT void hr_host_instance_shown(uint64_t record, int shown) { g_mirror.instance_shown(record, shown != 0); }
 HR_HOST_EXPORT void hr_host_group_flags(uint64_t group, uint32_t flags) { g_mirror.group_flags(group, (uint8_t)flags); }
 HR_HOST_EXPORT void hr_host_group_released(uint64_t group) { g_mirror.group_released(group); }
+HR_HOST_EXPORT void hr_host_model_view_bit0(uint64_t model, int on) { g_mirror.model_view_bit0(model, on != 0); }
+HR_HOST_EXPORT void hr_host_walk_add(uint64_t group, uint8_t list) { g_mirror.walk_add(group, list); }
+HR_HOST_EXPORT void hr_host_walk_frame(void) { g_mirror.walk_frame(); }
+HR_HOST_EXPORT void hr_host_check_walk(uint64_t group, uint8_t list) { g_mirror.check_walk(group, list); }
+HR_HOST_EXPORT void hr_host_check_walk_end(void) { g_mirror.check_walk_end(); }
+
+HR_HOST_EXPORT void hr_host_model_skeleton(uint64_t model, uint64_t skeleton) { g_mirror.model_skeleton(model, skeleton); }
+HR_HOST_EXPORT void hr_host_pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const float rows[12], const float scale[3]) {
+    g_mirror.pose_record(skeleton, bone, flags, rows, scale);
+}
+HR_HOST_EXPORT void hr_host_check_bone_world(uint64_t model, uint32_t bone, const float rows[12]) {
+    g_mirror.check_bone_world(model, bone, rows);
+}
 
 HR_HOST_EXPORT void hr_host_frame_begin(int64_t frame) { g_mirror.frame_begin(frame); }
 HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {

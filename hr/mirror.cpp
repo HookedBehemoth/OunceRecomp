@@ -1,6 +1,7 @@
 // The model mirror (mirror.h)
 #include "mirror.h"
 
+#include <cstring>
 #include <algorithm>
 #include <cstdio>
 #include <set>
@@ -60,6 +61,8 @@ void Mirror::model_call(uint64_t model, const MirrorCall& c) {
         if (c.slot != kBoneLocalScale && c.nvalues >= 12) b.has_matrix = true, std::copy(v, v + 12, b.matrix);
         if (c.slot == kBoneLocal && c.nvalues >= 15) b.has_scale = true, std::copy(v + 12, v + 15, b.scale);
         if (c.slot == kBoneLocalScale && c.nvalues >= 3) b.has_scale = true, std::copy(v, v + 3, b.scale);
+        // (f_835b6280 (+0x50) and f_835b6360 (+0x60) clear bits 24-27 of the record's flags; +0x58 taken the same (I))
+        b.flags &= 0xf0ffffffu;
         break;
     }
     case kBoneWorld: {
@@ -161,9 +164,18 @@ void Mirror::check_note(std::string s) {
 void Mirror::check_begin() {
     std::lock_guard<std::mutex> l(lock_);
     check_ = Check{};
+    bone_worlds_.clear();
+    bone_records_.clear();
 }
 
-void Mirror::check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]) {
+void Mirror::check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3], uint32_t flags) {
+    {
+        std::lock_guard<std::mutex> l(lock_);
+        std::array<float, 16>& r = bone_records_[model][bone];
+        std::memcpy(&r[0], &flags, 4);
+        std::copy(rows, rows + 12, r.begin() + 1);
+        std::copy(scale, scale + 3, r.begin() + 13);
+    }
     MirrorCallState::Bone b;
     bool known = false;
     {
@@ -177,7 +189,10 @@ void Mirror::check_bone(uint64_t model, uint32_t bone, const float rows[12], con
         (known && b.resets ? check_.bones_reset : check_.bones_no_call)++;
         return;
     }
-    const bool ok = (!b.has_matrix || same(b.matrix, rows, 12)) && (!b.has_scale || same(b.scale, scale, 3));
+    // (the flag bits the world pass reads, 24-27, when a pose writer set them)
+    const bool ok = (!b.has_matrix || same(b.matrix, rows, 12)) && (!b.has_scale || same(b.scale, scale, 3)) &&
+                    (!b.has_flags || ((b.flags ^ flags) & 0x0f000000u) == 0);
+    if (b.poses) check_.bones_posed++;
     (ok ? check_.bones_same : check_.bones_differ)++;
     if (!ok) {
         char s[256];
@@ -262,7 +277,10 @@ std::vector<MirrorDrawItem> Mirror::draw_set(std::vector<MirrorHeld>* held) cons
     std::vector<MirrorDrawItem> out;
     std::lock_guard<std::mutex> l(lock_);
     for (const auto& [gid, g] : groups_) {
-        if (!g.scene) continue;   // (G1: the group is in no scene's list)
+        if (!g.scene) continue;
+        // (G1: the group was not requested into a walk list in the frame's window: game logic appends the groups it
+        // wants drawn each frame (model_group_walk_list_add), docs/graphics/injection.md "Who puts a group in the walk lists")
+        const auto wr = walk_requested_.find(gid);
         // (G2: job_calc_runner 0x8009a828..0x8009a83c skips a group with g+0x240 bit 3 or g+0x241 bit 0)
         const bool g2 = (g.flags & 8) || g.released;
         for (uint64_t id : g.models) {
@@ -275,14 +293,19 @@ std::vector<MirrorDrawItem> Mirror::draw_set(std::vector<MirrorHeld>* held) cons
             auto hold = [&](const char* t) {
                 if (held) held->push_back({id, d.name, t});
             };
+            if (wr == walk_requested_.end()) {
+                hold("G1");
+                continue;
+            }
+            d.walk_list = wr->second;
             if (g2) {
                 hold("G2");
                 continue;
             }
-            // (N3: w[mu+8] & the active views' mask is 0. The model component's writers store 0xffffffff or 0; the census
-            // of mirror_draw_8 shows words of 0xfffffffe too (view bit 0 cleared, the main view's mask is 1) from a writer
-            // not traced yet, so only the component's 0 is taken here)
-            if (mi->second.views == 0) {
+            // (N3: w[mu+8] & the active views' mask is 0. The writers: the model component (0xffffffff or 0) and
+            // actor_model_state_update (bit 0, the main view). hr draws the main view, whose mask V+0x3b2c is 1 << b[view+8]
+            // = 1 (I: the census of mirror_draw_8 read 1; STOPGAP main-view-mask))
+            if ((mi->second.views & 1u) == 0) {
                 hold("N3");
                 continue;
             }
@@ -320,6 +343,98 @@ std::vector<MirrorDrawItem> Mirror::draw_set(std::vector<MirrorHeld>* held) cons
         }
     }
     return out;
+}
+
+void Mirror::model_skeleton(uint64_t model, uint64_t skeleton) {
+    if (!skeleton) return;
+    std::lock_guard<std::mutex> l(lock_);
+    skeletons_[skeleton] = model;
+}
+
+void Mirror::pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const float rows[12], const float scale[3]) {
+    uint64_t model = 0;
+    {
+        std::lock_guard<std::mutex> l(lock_);
+        const auto it = skeletons_.find(skeleton);
+        if (it == skeletons_.end()) return;
+        model = it->second;
+    }
+    Shard& s = shard(model);
+    std::lock_guard<std::mutex> l(s.lock);
+    MirrorCallState::Bone& b = s.models[model].bones[bone];
+    b.has_matrix = b.has_scale = b.has_flags = true;
+    std::copy(rows, rows + 12, b.matrix);
+    std::copy(scale, scale + 3, b.scale);
+    b.flags = flags;
+    b.poses++;
+}
+
+bool Mirror::call_state(uint64_t model, MirrorCallState& out) const {
+    const Shard& s = shard(model);
+    std::lock_guard<std::mutex> l(s.lock);
+    const auto it = s.models.find(model);
+    if (it == s.models.end()) return false;
+    out = it->second;
+    return true;
+}
+
+void Mirror::check_bone_world(uint64_t model, uint32_t bone, const float rows[12]) {
+    std::lock_guard<std::mutex> l(lock_);
+    std::array<float, 12> r;
+    std::copy(rows, rows + 12, r.begin());
+    bone_worlds_[model][bone] = r;
+}
+
+std::map<uint64_t, std::map<uint32_t, std::array<float, 16>>> Mirror::checked_bone_records() const {
+    std::lock_guard<std::mutex> l(lock_);
+    return bone_records_;
+}
+
+std::map<uint64_t, std::map<uint32_t, std::array<float, 12>>> Mirror::checked_bone_worlds() const {
+    std::lock_guard<std::mutex> l(lock_);
+    return bone_worlds_;
+}
+
+void Mirror::model_view_bit0(uint64_t model, bool on) {
+    std::lock_guard<std::mutex> l(lock_);
+    uint32_t& v = models_[model].views;
+    v = (v & ~1u) | (on ? 1u : 0u);
+}
+
+void Mirror::walk_add(uint64_t group, uint8_t list) {
+    std::lock_guard<std::mutex> l(lock_);
+    walk_adding_[group] = list;
+}
+
+void Mirror::walk_frame() {
+    std::lock_guard<std::mutex> l(lock_);
+    walk_requested_.swap(walk_adding_);
+    walk_adding_.clear();
+}
+
+void Mirror::check_walk(uint64_t group, uint8_t list) {
+    std::lock_guard<std::mutex> l(lock_);
+    check_.walk_seen.insert(group);
+    const auto it = walk_requested_.find(group);
+    if (it == walk_requested_.end()) {
+        check_.walk_engine_only++;
+        char s[160];
+        std::snprintf(s, sizeof s, "walk: group %#llx in the engine's list %u, not requested in the mirror's window", (unsigned long long)group, list);
+        if (check_.walk_first.size() < 24) check_.walk_first.push_back(s);
+    } else {
+        (it->second == list ? check_.walk_same : check_.walk_list_differ)++;
+    }
+}
+
+void Mirror::check_walk_end() {
+    std::lock_guard<std::mutex> l(lock_);
+    for (const auto& [g, k] : walk_requested_)
+        if (!check_.walk_seen.count(g)) {
+            check_.walk_mirror_only++;
+            char s[160];
+            std::snprintf(s, sizeof s, "walk: group %#llx requested into list %u in the mirror's window, not in the engine's", (unsigned long long)g, k);
+            if (check_.walk_first.size() < 24) check_.walk_first.push_back(s);
+        }
 }
 
 void Mirror::model_views(uint64_t model, uint32_t views) {
@@ -467,7 +582,7 @@ Mirror::Counts Mirror::counts() const {
 
 void Mirror::dump(void (*line)(const char*)) const {
     std::lock_guard<std::mutex> l(lock_);
-    char s[768];
+    char s[1536];
     size_t models = 0, instances = 0, unnamed = 0, repeats = 0;
     std::set<std::string> names;
     std::set<uint64_t> seen;   // (a model two shown groups hold, as the pre-actor manager's two groups do: once)
@@ -560,13 +675,14 @@ void Mirror::dump(void (*line)(const char*)) const {
     std::snprintf(s, sizeof s,
                   "mirror: cross-check at frame %lld (the calls' state against the engine's fields): world against the group matrix x scale rule of f_802d0a70 %llu same, %llu differ, "
                   "%llu placed without a call (%llu of them with the model's placement pending, h[mu+0x12] bit 8), %llu whose world calls all came before it joined a group; "
-                  "instanced models %llu same, %llu differ, %llu without a handover (live instances %llu, %llu of them handed over); bone local %llu same, %llu differ, %llu without a call, %llu reset; visibility %llu same, %llu differ",
+                  "instanced models %llu same, %llu differ, %llu without a handover (live instances %llu, %llu of them handed over); bone local %llu same, %llu differ, %llu without a call, %llu reset (%llu with a pose record); visibility %llu same, %llu differ",
                   (long long)last_frame_, (unsigned long long)check_.world_same, (unsigned long long)check_.world_differ,
                   (unsigned long long)check_.world_no_call, (unsigned long long)check_.world_no_call_pending,
                   (unsigned long long)check_.world_only_before_group, (unsigned long long)check_.inst_models_same,
                   (unsigned long long)check_.inst_models_differ, (unsigned long long)check_.inst_models_no_handover,
                   (unsigned long long)check_.inst_live, (unsigned long long)check_.inst_live_found, (unsigned long long)check_.bones_same, (unsigned long long)check_.bones_differ,
-                  (unsigned long long)check_.bones_no_call, (unsigned long long)check_.bones_reset, (unsigned long long)check_.vis_same,
+                  (unsigned long long)check_.bones_no_call, (unsigned long long)check_.bones_reset, (unsigned long long)check_.bones_posed,
+                  (unsigned long long)check_.vis_same,
                   (unsigned long long)check_.vis_differ);
     line(s);
     for (const auto& [id, c] : cameras_) {
@@ -584,6 +700,16 @@ void Mirror::dump(void (*line)(const char*)) const {
                   camera_check_.first.empty() ? "" : "; first: ", camera_check_.first.c_str());
     line(s);
     for (const std::string& d : check_.first) {
+        std::snprintf(s, sizeof s, "mirror:   differs: %s", d.c_str());
+        line(s);
+    }
+    std::snprintf(s, sizeof s,
+                  "mirror: walk-list cross-check (the groups requested in the frame's window against the engine's three walk lists at the fence): "
+                  "%llu same, %llu in another list, %llu only in the engine's, %llu only requested in the mirror (%zu requested)",
+                  (unsigned long long)check_.walk_same, (unsigned long long)check_.walk_list_differ, (unsigned long long)check_.walk_engine_only,
+                  (unsigned long long)check_.walk_mirror_only, walk_requested_.size());
+    line(s);
+    for (const std::string& d : check_.walk_first) {
         std::snprintf(s, sizeof s, "mirror:   differs: %s", d.c_str());
         line(s);
     }

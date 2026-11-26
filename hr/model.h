@@ -214,6 +214,9 @@ public:
     /// r_nbake_cast_ao "true" (counts with the unit's IsBakeCaster), any gsys_priority_hint "vr" (M+0x15b == 3)
     bool any_bake_cast_ao = false, any_priority_vr = false;
 
+    /// The parsed file (the mirror's skeleton pass reads its skeleton)
+    const Bfres& res() const { return res_; }
+
 private:
     Device* dev_ = nullptr;
     Pool* pool_ = nullptr;

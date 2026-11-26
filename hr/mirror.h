@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <set>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -94,6 +95,11 @@ struct MirrorCallState {
     struct Bone {
         bool has_matrix = false, has_scale = false, has_world = false;
         float matrix[12] = {}, scale[3] = {}, world[12] = {};
+        // (the record's flag bits 23-27 as the calls left them: the pose writers set them, the local setters clear 24-27;
+        // bits 24 and 25 both set: no scale, 26 and 27 both set: an identity local (the world pass))
+        bool has_flags = false;
+        uint32_t flags = 0;
+        uint64_t poses = 0;   // (records the pose writers handed over)
         uint32_t world_writes = 0, resets = 0;
     };
     std::map<uint32_t, Bone> bones;
@@ -127,6 +133,7 @@ struct MirrorCamera {
 /// A model to draw, from the calls alone (Mirror::draw_set): each placement's 3x4 rows with the scale applied
 struct MirrorDrawItem {
     uint64_t id = 0;
+    uint8_t walk_list = 0;   // (the walk list the group was requested into, b g+0x24a: 0 +0x3248, 1 +0x3258, 2 +0x3268)
     std::string name;
     std::string file;   // (the RomFS file of the model's resource, Model/<the bfres's name>.bfres.zs; "": not known)
     bool instanced = false;
@@ -169,6 +176,29 @@ public:
     void instance_shown(uint64_t record, bool shown);
     void group_flags(uint64_t group, uint8_t flags);
     void group_released(uint64_t group);
+    /// actor_model_state_update 0x800d43d0 writing bit 0 of w[mu+8] (the main view) from the actor's draw state D+0xe5
+    void model_view_bit0(uint64_t model, bool on);
+
+    // ---- the draw request (any thread): game logic appending a group to its scene's walk list k = b g+0x24a
+    // (model_group_walk_list_add 0x803f2d60 and its inlined copies, at the store: the list had room). walk_frame closes
+    // the frame's window at the host's fence: draw_set draws the groups requested in the window it closed
+    void walk_add(uint64_t group, uint8_t list);
+    void walk_frame();
+    /// The cross-check: a group in the engine's walk list k at the fence (check_walk_end tallies the mirror's extras)
+    void check_walk(uint64_t group, uint8_t list);
+    void check_walk_end();
+
+    // ---- poses (any thread): a model's skeleton object (SK = [mu+0xf8]), and a bone record a pose writer wrote (its flag
+    // word, the local 3x4 rows and scale), keyed by SK
+    void model_skeleton(uint64_t model, uint64_t skeleton);
+    void pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const float rows[12], const float scale[3]);
+    /// A model's bones and world as the calls left them (false: no state)
+    bool call_state(uint64_t model, MirrorCallState& out) const;
+    /// The engine's bone world matrices at the fence (the cross-check of hr's skeleton pass), kept until the next check_begin
+    void check_bone_world(uint64_t model, uint32_t bone, const float rows[12]);
+    std::map<uint64_t, std::map<uint32_t, std::array<float, 12>>> checked_bone_worlds() const;
+    /// The engine's bone records at the fence (flags, 3x4 rows, scale: 16 floats, the flags' bits as the first), from check_bone
+    std::map<uint64_t, std::map<uint32_t, std::array<float, 16>>> checked_bone_records() const;
 
     // ---- resources (any thread): a bfres model of a loaded file (res_model: the host's handle of it), and the bfres model a
     // model is made from; the unit's actor-info words as the game set them (flags, DisplayRadius, half diagonal)
@@ -192,7 +222,7 @@ public:
     // ---- the cross-check at the frame fence: the engine's fields against the calls' state (mirror-from-calls must
     // equal them). Each returns nothing; the counts and the first differences go to the dump.
     void check_begin();
-    void check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]);
+    void check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3], uint32_t flags);
     void check_visibility(uint64_t model, const uint32_t* bone_bits, uint32_t nbone_words, const uint32_t* shape_bits,
                           uint32_t nshape_words);
     /// The engine's main view taking a camera: its view object's matrix and its projection object's parameters
@@ -234,6 +264,7 @@ private:
         uint64_t impl = 0;
         bool owned = false;
     };
+    std::map<uint64_t, uint8_t> walk_adding_, walk_requested_;   // (group -> list k: the open window, the last closed one)
     struct Group {
         uint64_t scene = 0;
         uint8_t flags = 1;        // (g+0x240 as created)
@@ -253,16 +284,22 @@ private:
 
     // (the cross-check's tallies, under lock_)
     struct Check {
-        uint64_t bones_same = 0, bones_differ = 0, bones_no_call = 0, bones_reset = 0;
+        uint64_t bones_same = 0, bones_differ = 0, bones_no_call = 0, bones_reset = 0, bones_posed = 0;
         uint64_t world_same = 0, world_differ = 0, world_no_call = 0, world_no_call_pending = 0, world_only_before_group = 0;
         uint64_t inst_models_same = 0, inst_models_differ = 0, inst_models_no_handover = 0, inst_live = 0, inst_live_found = 0;
         uint64_t vis_same = 0, vis_differ = 0;
+        uint64_t walk_same = 0, walk_list_differ = 0, walk_engine_only = 0, walk_mirror_only = 0;
+        std::set<uint64_t> walk_seen;
+        std::vector<std::string> walk_first;
         std::vector<std::string> first;   // (the first differences, for the log)
     } check_;
     void check_note(std::string s);
 
     std::function<void(uint64_t, const std::string&)> on_named_;
-    std::map<uint64_t, std::pair<std::string, std::string>> res_models_;   // (res_model -> file, model name)
+    std::map<uint64_t, std::pair<std::string, std::string>> res_models_;
+    std::map<uint64_t, uint64_t> skeletons_;   // (SK -> model)
+    std::map<uint64_t, std::map<uint32_t, std::array<float, 12>>> bone_worlds_;
+    std::map<uint64_t, std::map<uint32_t, std::array<float, 16>>> bone_records_;   // (the fence's engine bone worlds)   // (res_model -> file, model name)
     mutable std::mutex lock_;
     std::map<uint64_t, MirrorCamera> cameras_;
     uint64_t main_view_object_ = 0;

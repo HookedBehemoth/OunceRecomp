@@ -71,7 +71,7 @@ static struct {
     void (*frame_end)(int);
     void (*call)(uint64_t, uint32_t, uint32_t, uint32_t, uint64_t, const float *, uint32_t);
     void (*check_begin)(void);
-    void (*check_bone)(uint64_t, uint32_t, const float *, const float *);
+    void (*check_bone)(uint64_t, uint32_t, const float *, const float *, uint32_t);
     void (*check_visibility)(uint64_t, const uint32_t *, uint32_t, const uint32_t *, uint32_t);
     void (*instance)(uint64_t, uint64_t, const float *, const float *, uint32_t);
     void (*instances_commit)(uint64_t);
@@ -85,6 +85,14 @@ static struct {
     void (*instance_shown)(uint64_t, int);
     void (*group_flags)(uint64_t, uint32_t);
     void (*group_released)(uint64_t);
+    void (*model_skeleton)(uint64_t, uint64_t);
+    void (*pose_record)(uint64_t, uint32_t, uint32_t, const float *, const float *);
+    void (*check_bone_world)(uint64_t, uint32_t, const float *);
+    void (*model_view_bit0)(uint64_t, int);
+    void (*walk_add)(uint64_t, uint8_t);
+    void (*walk_frame)(void);
+    void (*check_walk)(uint64_t, uint8_t);
+    void (*check_walk_end)(void);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -99,14 +107,20 @@ static void bind(void *arg) {
                      (void **)&hr.check_visibility, (void **)&hr.instance, (void **)&hr.instances_commit,
                      (void **)&hr.camera_view, (void **)&hr.camera_projection, (void **)&hr.check_camera,
                      (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info,
-                     (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released};
+                     (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released,
+                     (void **)&hr.model_skeleton, (void **)&hr.pose_record, (void **)&hr.check_bone_world,
+                     (void **)&hr.model_view_bit0, (void **)&hr.walk_add, (void **)&hr.walk_frame, (void **)&hr.check_walk,
+                     (void **)&hr.check_walk_end};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
                            "hr_host_check_bone", "hr_host_check_visibility", "hr_host_instance", "hr_host_instances_commit",
                            "hr_host_camera_view", "hr_host_camera_projection", "hr_host_check_camera",
                            "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info",
-                           "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released"};
+                           "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released",
+                           "hr_host_model_skeleton", "hr_host_pose_record", "hr_host_check_bone_world",
+                           "hr_host_model_view_bit0", "hr_host_walk_add", "hr_host_walk_frame", "hr_host_check_walk",
+                           "hr_host_check_walk_end"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -353,6 +367,7 @@ static void grouped(int on, uint64_t g, uint64_t mu, int owned, uint64_t fp, uin
     unit_name(mu, name, sizeof name);
     os_mutex_lock(&m_lock);
     hr.grouped(g, mu, owned, name, impl_of(rq(mu)));
+    if (hr.model_skeleton) hr.model_skeleton(mu, rq(mu + 0xf8));   /* (SK: the pose writers name the skeleton, not the unit) */
     wrap(mu);
     os_mutex_unlock(&m_lock);
     if (on > 1) {
@@ -489,23 +504,93 @@ PATCH_AT(0x835ae6e0, word(0x39490408), before, none, mirror_group_release, x0) {
     if (level() && hr.group_released) hr.group_released(x0);
 }
 
-/* ---- the census of the pose writers (docs/graphics/injection.md "Where a pose crosses the seam", run request 2): calls
-   and records per thread and stage. f_802c8520 (A, SK) writes h[A+0x64] bones; f_814f9460 (B, records) h[B+0xa] */
+/* ---- the poses (docs/graphics/injection.md "Where a pose crosses the seam"). The two writers:
+   anim_skeletal_apply_records 0x802c8520 (A, SK) writes, for each animated bone i < h[A+0x64] with b = w[[A+0x58] + 4i]
+   (skipped when b < 0 or (b & 0x7fff) == 0x7fff), the record [SK+0x18] + 0x60 (b & 0x7fff); anim_blend_apply_records
+   0x814f9460 (B, [SK+0x18]), reached only through f_802c8380 (S, SK), writes record i for each i < h[B+0xa] whose blend
+   entry ([B] + 0x50 i) has |weight +0x44| >= 1e-5. hr takes the records they wrote at their exits (after each call
+   site), keyed by SK: flags +0 (bits 23-27 the writers'), scale +0x10, the 3x4 as columns +0x20..+0x5f. The census
+   counts calls and records per thread and stage, and, in the ten frames before debug.dump's present, the call sites
+   (the driver's return x30 and the driver's caller [x29+8]) */
 static uint32_t s_pose_calls[2][kThreads][kStages];
 static uint64_t s_pose_recs[2][kThreads][kStages];
-static void pose_count(int w, uint64_t at) {
+enum { kPoseSites = 64 };
+static struct { uint64_t lr, lr2; int w, t, st; uint32_t n; } s_pose_site[kPoseSites];
+static os_mutex s_pose_lock;
+static long long dump_present(void);
+static void pose_count(int w, uint64_t at, uint64_t lr, uint64_t fp) {
     uint16_t n = 0;
     sread(at, &n, 2);
     const int t = thread_index(), st = s_stage;
     __atomic_add_fetch(&s_pose_calls[w][t][st], 1, __ATOMIC_RELAXED);
     __atomic_add_fetch(&s_pose_recs[w][t][st], n, __ATOMIC_RELAXED);
+    const long long at_ = dump_present();
+    if (at_ < 0 || hos_present_count < at_ - 10 || hos_present_count >= at_) return;
+    const uint64_t lr2 = fp ? rq(fp + 8) : 0;
+    os_mutex_lock(&s_pose_lock);
+    int i = 0;
+    for (; i < kPoseSites && s_pose_site[i].n && !(s_pose_site[i].lr == lr && s_pose_site[i].lr2 == lr2 && s_pose_site[i].w == w &&
+                                                   s_pose_site[i].t == t && s_pose_site[i].st == st); i++) {}
+    if (i < kPoseSites) {
+        if (!s_pose_site[i].n) s_pose_site[i].lr = lr, s_pose_site[i].lr2 = lr2, s_pose_site[i].w = w, s_pose_site[i].t = t, s_pose_site[i].st = st;
+        s_pose_site[i].n++;
+    }
+    os_mutex_unlock(&s_pose_lock);
 }
-PATCH_AT(0x802c8520, word(0xd503237f), before, none, mirror_pose_skeletal, x0) {
-    if (level()) pose_count(0, x0 + 0x64);
+static __thread uint64_t t_pose_a, t_pose_sk;
+PATCH_AT(0x802c8520, word(0xd503237f), before, none, mirror_pose_skeletal, x0, x1, x29, x30) {
+    if (!level()) return;
+    pose_count(0, x0 + 0x64, x30, x29);
+    t_pose_a = x0, t_pose_sk = x1;
 }
-PATCH_AT(0x814f9460, word(0xd503237f), before, none, mirror_pose_blend, x0) {
-    if (level()) pose_count(1, x0 + 0xa);
+PATCH_AT(0x802c8380, word(0xf9400c21), before, none, mirror_pose_blend, x0, x1, x29, x30) {
+    if (!level()) return;
+    pose_count(1, x0 + 0xa, x30, x29);
+    t_pose_a = x0, t_pose_sk = x1;
 }
+static uint8_t s_prec[0x60];
+static void pose_hand(uint64_t sk, uint32_t b) {
+    const uint64_t recs = rq(sk + 0x18);
+    if (!recs || !sread(recs + 0x60ull * b, s_prec, sizeof s_prec)) return;
+    float rows[12], sc[3], col[4][4];
+    memcpy(sc, s_prec + 0x10, sizeof sc);
+    memcpy(col, s_prec + 0x20, sizeof col);
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 4; j++) rows[i * 4 + j] = col[j][i];
+    hr.pose_record(sk, b, fw(s_prec, 0), rows, sc);
+}
+static void pose_skeletal_exit(void) {
+    const uint64_t A = t_pose_a, sk = t_pose_sk;
+    t_pose_a = t_pose_sk = 0;
+    if (!A || !sk || !hr.pose_record) return;
+    uint16_t n = 0;
+    sread(A + 0x64, &n, 2);
+    const uint64_t tab = rq(A + 0x58);
+    for (uint32_t i = 0; i < n && tab; i++) {
+        int32_t b = 0;
+        if (!sread(tab + 4ull * i, &b, 4) || b < 0 || (b & 0x7fff) == 0x7fff) continue;
+        pose_hand(sk, (uint32_t)(b & 0x7fff));
+    }
+}
+static void pose_blend_exit(void) {
+    const uint64_t B = t_pose_a, sk = t_pose_sk;
+    t_pose_a = t_pose_sk = 0;
+    if (!B || !sk || !hr.pose_record) return;
+    uint16_t n = 0;
+    sread(B + 0xa, &n, 2);
+    const uint64_t buf = rq(B);
+    for (uint32_t i = 0; i < n && buf; i++) {
+        float w = 0;
+        if (!sread(buf + 0x50ull * i + 0x44, &w, 4) || !((w < 0 ? -w : w) >= 1e-5f)) continue;
+        pose_hand(sk, i);
+    }
+}
+PATCH_AT(0x802c6c6c, word(0x9400062d), after, none, mirror_pose_exit_a) { if (level()) pose_skeletal_exit(); }
+PATCH_AT(0x802c6e28, word(0x940005be), after, none, mirror_pose_exit_b) { if (level()) pose_skeletal_exit(); }
+PATCH_AT(0x802c7820, word(0x94000340), after, none, mirror_pose_exit_c) { if (level()) pose_skeletal_exit(); }
+PATCH_AT(0x802c816c, word(0x940000ed), after, none, mirror_pose_exit_d) { if (level()) pose_skeletal_exit(); }
+PATCH_AT(0x802c6de0, word(0x94000568), after, none, mirror_pose_exit_e) { if (level()) pose_blend_exit(); }
+PATCH_AT(0x802c7718, word(0x9400031a), after, none, mirror_pose_exit_f) { if (level()) pose_blend_exit(); }
 static void pose_census_log(void) {
     static const char *const kW[2] = {"f_802c8520 (skeletal apply)", "f_814f9460 (blend apply)"};
     for (int w = 0; w < 2; w++)
@@ -514,6 +599,10 @@ static void pose_census_log(void) {
                 if (s_pose_calls[w][t][st])
                     hos_log("model mirror: pose writer %s on %s in %s: %u calls, %llu bone records (to the fence)", kW[w],
                             s_tnames[t], kStageNames[st], s_pose_calls[w][t][st], (unsigned long long)s_pose_recs[w][t][st]);
+    for (int i = 0; i < kPoseSites && s_pose_site[i].n; i++)
+        hos_log("model mirror: pose writer %s in the 10 frames before the dump: %u calls on %s in %s, returning to %#llx, its caller %#llx",
+                kW[s_pose_site[i].w], s_pose_site[i].n, s_tnames[s_pose_site[i].t], kStageNames[s_pose_site[i].st],
+                (unsigned long long)s_pose_site[i].lr, (unsigned long long)s_pose_site[i].lr2);
 }
 
 /* ---- the instances game logic hands over: the pre-actor manager (actor_preactor_render_update 0x83b0a9e0, the
@@ -613,7 +702,17 @@ static void check_model(uint64_t mu, uint64_t bone_words, uint64_t shape_words) 
             memcpy(col, r + 0x20, sizeof col);
             for (int i = 0; i < 3; i++)
                 for (int j = 0; j < 4; j++) rows[i * 4 + j] = col[j][i];
-            hr.check_bone(mu, b, rows, sc);
+            hr.check_bone(mu, b, rows, sc, fw(r, 0));
+        }
+    /* (the bone world matrices [SK+0x20] + 0x40 b, columns, which the world pass wrote: for hr's skeleton pass) */
+    const uint64_t worlds = SK ? rq(SK + 0x20) : 0;
+    if (worlds && nb && hr.check_bone_world && sread(worlds, s_rec, 0x40ull * nb))
+        for (uint32_t b = 0; b < nb; b++) {
+            float col[4][4], rows[12];
+            memcpy(col, s_rec + 0x40ull * b, sizeof col);
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 4; j++) rows[i * 4 + j] = col[j][i];
+            hr.check_bone_world(mu, b, rows);
         }
     uint32_t bw[kMaxBones / 32], sw[8];
     const uint32_t nbw = bone_words && sread(bone_words, bw, 4ull * ((nb + 31) / 32)) ? (nb + 31) / 32 : 0;
@@ -701,11 +800,152 @@ static int in_list(uint64_t list, uint32_t n, uint64_t g) {
     return 0;
 }
 static uint8_t s_scene[0x3278];
+/* ---- the draw request (docs/graphics/injection.md "Who puts a group in the walk lists"): game logic appends the
+   groups it wants drawn to its scene's walk list k = b g+0x24a each frame, through model_group_walk_list_add
+   0x803f2d60 or a copy of it inlined in its caller. Each hook sits on the copy's store of g into the list (reached
+   only when (b g+0x241 & 3) == 0, w[g+0x20] > 0, the scene's +0x3200 bit 0 and the list has room); the copies are the
+   functions that load the capacity [S + 0x3244 + 0x10 k] (re field 0x3244: nine functions, ten stores) */
+static uint64_t s_walk_win[1024];
+static uint32_t s_walk_win_n;
+static os_mutex s_walk_lock;
+static void walk_add(uint64_t g) {
+    uint8_t k = 0;
+    sread(g + 0x24a, &k, 1);
+    hr.walk_add(g, k);
+    const long long at = dump_present();
+    if (at < 0 || hos_present_count != at) return;   /* (the census: the requests of the dump's window) */
+    os_mutex_lock(&s_walk_lock);
+    if (s_walk_win_n < 1024) s_walk_win[s_walk_win_n++] = g;
+    os_mutex_unlock(&s_walk_lock);
+}
+PATCH_AT(0x803f2db0, word(0xf829d900), before, none, mirror_walk_add, x0) { if (level()) walk_add(x0); }
+PATCH_AT(0x800d02e8, word(0xf82fd9d0), before, none, mirror_walk_calc_a, x16) { if (level()) walk_add(x16); }
+PATCH_AT(0x800d12dc, word(0xf82fd9d0), before, none, mirror_walk_calc_b, x16) { if (level()) walk_add(x16); }
+PATCH_AT(0x80224e60, word(0xf82ad928), before, none, mirror_walk_80224c80, x8) { if (level()) walk_add(x8); }
+PATCH_AT(0x8034ed18, word(0xf82ad928), before, none, mirror_walk_dynres, x8) { if (level()) walk_add(x8); }
+PATCH_AT(0x80409d90, word(0xf829d917), before, none, mirror_walk_80406b80, x23) { if (level()) walk_add(x23); }
+PATCH_AT(0x8042a6dc, word(0xf82ad928), before, none, mirror_walk_804295a0, x8) { if (level()) walk_add(x8); }
+PATCH_AT(0x8052436c, word(0xf82ad928), before, none, mirror_walk_805242e0, x8) { if (level()) walk_add(x8); }
+PATCH_AT(0x82c49150, word(0xf82ad928), before, none, mirror_walk_82c490c0, x8) { if (level()) walk_add(x8); }
+PATCH_AT(0x8325d660, word(0xf829d915), before, none, mirror_walk_8325c580, x21) { if (level()) walk_add(x21); }
+
+/* ---- view bit 0 of w[mu+8] (docs/graphics/injection.md "Who clears view bit 0"): actor_model_state_update 0x800d43d0
+   writes it from the actor's draw state D (x28) +0xe5 for the units of the holder's main group (0x800d6c00 clear,
+   0x800d8dc0 set) and of every group of its holder list (0x800d6fc0 clear, 0x800d6fe8 set). The census keeps mu -> D */
+enum { kViewD = 4096 };
+static struct { uint64_t mu, D; } s_view_d[kViewD];
+static void view_bit0(uint64_t mu, uint32_t w, uint64_t D) {
+    hr.model_view_bit0(mu, (int)(w & 1));
+    uint32_t h = (uint32_t)((mu >> 4 ^ mu >> 16) % kViewD);
+    for (uint32_t i = 0; i < 16; i++, h = (h + 1) % kViewD)
+        if (!s_view_d[h].mu || s_view_d[h].mu == mu) {
+            s_view_d[h].mu = mu, s_view_d[h].D = D;
+            break;
+        }
+}
+static uint64_t view_d_of(uint64_t mu) {
+    uint32_t h = (uint32_t)((mu >> 4 ^ mu >> 16) % kViewD);
+    for (uint32_t i = 0; i < 16; i++, h = (h + 1) % kViewD)
+        if (s_view_d[h].mu == mu) return s_view_d[h].D;
+    return 0;
+}
+PATCH_AT(0x800d6c00, word(0xb900094b), before, none, mirror_view_main_clear, x10, x11, x28) { if (level()) view_bit0(x10, (uint32_t)x11, x28); }
+PATCH_AT(0x800d8dc0, word(0xb900094b), before, none, mirror_view_main_set, x10, x11, x28) { if (level()) view_bit0(x10, (uint32_t)x11, x28); }
+PATCH_AT(0x800d6fc0, word(0xb90009cf), before, none, mirror_view_list_clear, x14, x15, x28) { if (level()) view_bit0(x14, (uint32_t)x15, x28); }
+PATCH_AT(0x800d6fe8, word(0xb90009cf), before, none, mirror_view_list_set, x14, x15, x28) { if (level()) view_bit0(x14, (uint32_t)x15, x28); }
+
+/* ---- run requests (census only). (1) actor_model_calc 0x800cdbe0 (x0 = the actor) in the dump's window: the groups of
+   its holder list [[actor+0x270]+0x1d0] (count w +0x20, entries [+0x28] of 0x28: +0 the group, b +8 the add's gate).
+   (2) the stores to D+0xe5 that change it: model_draw_state_visible_set 0x82e3d280 (x0 D, w1), model_draw_state_reset's
+   0x8088e530 (x0 D, 1), the link copy in actor_model_state_update 0x800d5630 (x28 D, w8), with the caller and the
+   link D+0x260 */
+enum { kCalc = 2048 };
+static struct { uint64_t g; uint8_t b8, k; uint32_t n; } s_calc[kCalc];
+static uint32_t s_calc_n;
+PATCH_AT(0x800cdbe0, word(0xd503237f), before, none, mirror_actor_model_calc, x0) {
+    if (!level()) return;
+    const long long at = dump_present();
+    if (at < 0 || hos_present_count != at) return;
+    const uint64_t h = rq(x0 + 0x270), hl = h ? rq(h + 0x1d0) : 0;
+    if (!hl) return;
+    uint32_t n = 0;
+    sread(hl + 0x20, &n, 4);
+    const uint64_t e = rq(hl + 0x28);
+    os_mutex_lock(&s_walk_lock);
+    for (uint32_t i = 0; i < n && i < 64 && e; i++) {
+        const uint64_t g = rq(e + 0x28ull * i);
+        uint8_t b8 = 0, k = 0;
+        sread(e + 0x28ull * i + 8, &b8, 1);
+        if (g) sread(g + 0x24a, &k, 1);
+        uint32_t j = 0;
+        for (; j < s_calc_n && s_calc[j].g != g; j++) {}
+        if (j == s_calc_n && s_calc_n < kCalc) s_calc_n++;
+        if (j < kCalc) s_calc[j].g = g, s_calc[j].b8 = b8, s_calc[j].k = k, s_calc[j].n++;
+    }
+    os_mutex_unlock(&s_walk_lock);
+}
+enum { kDraw = 1024 };
+static struct { uint64_t D, lr, link; long long at; uint8_t v, site; } s_dstate[kDraw];
+static uint32_t s_dstate_n;
+static void dstate(uint64_t D, uint32_t v, uint64_t lr, int site) {
+    uint8_t old = 0;
+    sread(D + 0xe5, &old, 1);
+    if ((old & 1) == (v & 1) && site == 0) return;
+    os_mutex_lock(&s_walk_lock);
+    const uint32_t i = s_dstate_n++ % kDraw;
+    s_dstate[i].D = D, s_dstate[i].lr = lr, s_dstate[i].link = rq(D + 0x260), s_dstate[i].at = hos_present_count;
+    s_dstate[i].v = (uint8_t)(v & 1), s_dstate[i].site = (uint8_t)site;
+    os_mutex_unlock(&s_walk_lock);
+}
+PATCH_AT(0x82e3d280, word(0x39439409), before, none, mirror_dstate_visible_set, x0, x1, x30) { if (level()) dstate(x0, (uint32_t)x1, x30, 0); }
+PATCH_AT(0x8088e530, word(0x39039408), before, none, mirror_dstate_reset, x0, x30) { if (level()) dstate(x0, 1, x30, 1); }
+PATCH_AT(0x800d5630, word(0x39039788), before, none, mirror_dstate_link, x28, x8, x30) { if (level()) dstate(x28, (uint32_t)x8, x30, 2); }
+static void walk_census(FILE *f, uint64_t g, uint64_t mu) {
+    int req = 0;
+    for (uint32_t i = 0; i < s_walk_win_n && !req; i++) req = s_walk_win[i] == g;
+    int calc = -1, b8 = -1, k = -1;
+    for (uint32_t i = 0; i < s_calc_n; i++)
+        if (s_calc[i].g == g) calc = (int)s_calc[i].n, b8 = s_calc[i].b8, k = s_calc[i].k;
+    fprintf(f, "\t%d\t%d\t%d\t%d\t%#llx", req, calc, b8, k, (unsigned long long)view_d_of(mu));
+}
+static void dstate_log(void) {
+    static const char *const kSite[3] = {"model_draw_state_visible_set", "model_draw_state_reset", "the link copy"};
+    const uint32_t n = s_dstate_n < kDraw ? s_dstate_n : kDraw;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t j = s_dstate_n <= kDraw ? i : (s_dstate_n + i) % kDraw;
+        hos_log("model mirror: draw state D %#llx +0xe5 = %u at present %lld by %s, return %#llx, link D+0x260 %#llx",
+                (unsigned long long)s_dstate[j].D, s_dstate[j].v, s_dstate[j].at, kSite[s_dstate[j].site],
+                (unsigned long long)s_dstate[j].lr, (unsigned long long)s_dstate[j].link);
+    }
+}
+/* the engine's three walk lists of each scene at the fence, for the mirror's check (Mirror::check_walk) */
+static void walk_check(const uint64_t *groups, uint32_t ng) {
+    uint64_t scenes[16];
+    uint32_t ns = 0;
+    for (uint32_t i = 0; i < ng; i++) {
+        const uint64_t L = rq(groups[i] + 0x60);
+        uint32_t j = 0;
+        for (; j < ns && scenes[j] != L; j++) {}
+        if (L && j == ns && ns < 16) scenes[ns++] = L;
+    }
+    for (uint32_t i = 0; i < ns; i++)
+        for (uint32_t k = 0; k < 3; k++) {
+            uint32_t n = 0, cap = 0;
+            sread(scenes[i] + 0x3240 + 0x10 * k, &n, 4), sread(scenes[i] + 0x3244 + 0x10 * k, &cap, 4);
+            if (n > cap) n = cap;
+            const uint64_t a = rq(scenes[i] + 0x3248 + 0x10 * k);
+            for (uint32_t e = 0; e < n && a; e++) hr.check_walk(rq(a + 8ull * e), (uint8_t)k);
+        }
+    hr.check_walk_end();
+    hos_log("model mirror: walk lists read at the fence in %u scenes", ns);
+}
+
 static void drawtests_census(const uint64_t *groups, uint32_t ng) {
     FILE *f = fopen("mirror_drawtests.tsv", "w");
     if (!f) return;
     fprintf(f, "group\tscene\tin3218\tin3248\tin3258\tg240\tg241\tg20\tnode\tnode1e\tmu\tname\tmu8\tmat31\tV3b2c\tV3b39"
-               "\tmu24\tmu10\tX\tX22\tinst_bit0\tinst_n\tanim168\tanim10\tanim18\tanim20\tanim28\tanim30\tanim38\n");
+               "\tmu24\tmu10\tX\tX22\tinst_bit0\tinst_n\tanim168\tanim10\tanim18\tanim20\tanim28\tanim30\tanim38\tsk\tsk8\tsk4a\tsk50\tnbones"
+               "\twalk_req\tcalc_n\tcalc_b8\tg24a\tD\n");
     for (uint32_t gi = 0; gi < ng; gi++) {
         const uint64_t g = groups[gi];
         uint8_t G[0x250];
@@ -750,16 +990,27 @@ static void drawtests_census(const uint64_t *groups, uint32_t ng) {
                         if (s_iptr[j] && sread(s_iptr[j] + 0x86, &h86, 2)) ninst++, bit0 += h86 & 1;
                     }
             }
+            const uint64_t SKp = fq(M, 0xf8);
+            uint32_t sk8 = 0;
+            uint16_t sk4a = 0, nbones = 0;
+            uint64_t sk50 = 0;
+            if (SKp) {
+                sread(SKp + 8, &sk8, 4), sread(SKp + 0x4a, &sk4a, 2), sk50 = rq(SKp + 0x50);
+                const uint64_t res = rq(SKp);
+                if (res) sread(res + 0x38, &nbones, 2);
+            }
             const uint64_t A = fq(M, 0x168);
             uint64_t AB[8] = {0};
             if (A) sread(A, AB, sizeof AB);
             fprintf(f, "%#llx\t%#llx\t%d\t%d\t%d\t%#x\t%#x\t%u\t%u\t%#x\t%#llx\t%s\t%#x\t%#x\t%#x\t%#x\t%u\t%#x\t%#llx\t%u\t%u\t%u"
-                       "\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\n",
+                       "\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\t%#x\t%#x\t%#llx\t%u",
                     (unsigned long long)g, (unsigned long long)L, in[0], in[1], in[2], G[0x240], G[0x241], fw(G, 0x20), i,
                     node[0x1e], (unsigned long long)mu, name, fw(M, 8), mat31, v3b2c, v3b39, fh(M, 0x24), fh(M, 0x10),
                     (unsigned long long)X, x22, bit0, ninst, (unsigned long long)A, (unsigned long long)AB[2],
                     (unsigned long long)AB[3], (unsigned long long)AB[4], (unsigned long long)AB[5], (unsigned long long)AB[6],
-                    (unsigned long long)AB[7]);
+                    (unsigned long long)AB[7], (unsigned long long)SKp, sk8, sk4a, (unsigned long long)sk50, nbones);
+            walk_census(f, g, mu);
+            fputc('\n', f);
         }
     }
     fclose(f);
@@ -798,6 +1049,7 @@ PATCH_AT(0x807074b4, word(0x17e5a59b), before, none, mirror_stage_c, k(5)) { sta
    BaseProc step with it. At debug.dump's frame, the cross-check) */
 PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
     stage((int)k_6);
+    if (level() && hr.walk_frame) hr.walk_frame();   /* (the frame's window of draw requests closes here) */
     static int done;
     const long long at = dump_present();
     if (!level() || done || at < 0 || hos_present_count < at) return;
@@ -810,9 +1062,11 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
     hr.check_begin();
     hr.frame_begin(hos_present_count);
     for (uint32_t i = 0; i < n; i++) snapshot_group(s_groups[i], &ninst);
+    walk_check(s_groups, n);
     hr.frame_end(1);
     os_mutex_unlock(&m_lock);
     drawtests_census(s_groups, n);
+    dstate_log();
     s_fencing = 0;
     census_log();
     pose_census_log();

@@ -94,7 +94,7 @@ void Bfres::model(Reader r, ModelRes& m) {
 }
 
 void Bfres::skeleton(Reader r, Skeleton& sk) {
-    r.magic("FSKL").u32();
+    sk.flags = r.magic("FSKL").u32();
     r.ptr();
     const uint64_t bones = r.ptr(), m2b = r.ptr();
     r.ptr(), r.ptr(), r.ptr();   // (inverse model matrices, user pointer, reserved)

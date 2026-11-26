@@ -104,6 +104,7 @@ struct Bone {
 /// FSKL: magic, flags, bone dict, bones, matrix -> bone (s16, smooth + rigid entries), inverse model matrices (3x4 per
 /// smooth entry), user pointer, ..., +0x38 u16 bone, smooth and rigid counts
 struct Skeleton {
+    uint32_t flags = 0;   // (FSKL +4: bits 8-9 the scale mode, as the engine's world pass reads b[SK+9] & 3 (I, the census checks it))
     std::vector<Bone> bones;
     std::vector<int16_t> matrix_to_bone;
     uint16_t smooth = 0, rigid = 0;

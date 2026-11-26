@@ -23,6 +23,8 @@
 #include "hr/renderer.h"
 #include "hr/scene_inputs.h"
 #include "hr/select.h"
+#include "hr/skeleton.h"
+#include "hr/bfres.h"
 
 namespace hrhost {
 namespace {
@@ -34,6 +36,10 @@ struct Job {
     // (a frame: the mirror's draw set and main camera as they were when it was asked for, at the fence)
     std::vector<hr::MirrorDrawItem> set;
     std::vector<hr::MirrorHeld> held;   // (the shown groups' models the draw tests leave out)
+    // (the skeleton cross-check: the engine's bone worlds at the fence and the calls' state of those models)
+    std::map<uint64_t, std::map<uint32_t, std::array<float, 12>>> bone_worlds;
+    std::map<uint64_t, hr::MirrorCallState> calls;
+    std::map<uint64_t, std::map<uint32_t, std::array<float, 16>>> bone_records;
     bool have_camera = false;
     hr::MirrorCamera camera;
 };
@@ -54,7 +60,7 @@ struct State {
 State* g = nullptr;
 
 void logf(const char* fmt, ...) {
-    char line[1024];
+    char line[4096];
     std::va_list a;
     va_start(a, fmt);
     std::vsnprintf(line, sizeof line, fmt, a);
@@ -100,6 +106,131 @@ bool write_image(const hr::PostImage& im, const std::string& path) {
     if (!f) return false;
     const bool ok = std::fwrite(h.data(), 1, h.size(), f) == h.size() && std::fwrite(im.bytes.data(), 1, im.bytes.size(), f) == im.bytes.size();
     return std::fclose(f) == 0 && ok;
+}
+
+/// The skeleton cross-check, two ways. "pass": hr's world pass (hr/skeleton.h) on the engine's own records at the fence,
+/// against the engine's bone worlds (checks the port). "handover": the same pass on the locals the calls and the pose
+/// writers handed over (a bone neither touched: its resource bind pose), against the same worlds
+void check_skeletons(const Job& job) {
+    struct Tally {
+        uint64_t models = 0, bones = 0, exact = 0, near = 0;
+        float worst_d = 0;
+        std::string worst;
+    } pass, hand;
+    uint64_t skipped = 0;
+    std::string lines;
+    auto compare = [](const std::vector<std::array<float, 12>>& W, const std::map<uint32_t, std::array<float, 12>>& E, Tally& t,
+                      const std::string& name, uint32_t& mexact, float& md) {
+        t.models++;
+        mexact = 0, md = 0;
+        for (const auto& [b, e] : E) {
+            if (b >= W.size()) continue;
+            t.bones++;
+            float dmax = 0;
+            bool same = true;
+            for (int i = 0; i < 12; i++) {
+                dmax = std::max(dmax, std::fabs(W[b][i] - e[i]));
+                same = same && std::memcmp(&W[b][i], &e[i], 4) == 0;
+            }
+            t.exact += same, mexact += same, t.near += dmax <= 1e-3f;
+            md = std::max(md, dmax);
+        }
+        if (md > t.worst_d) t.worst_d = md, t.worst = name;
+    };
+    for (const hr::MirrorDrawItem& d : job.set) {
+        const auto ew = job.bone_worlds.find(d.id);
+        const auto er = job.bone_records.find(d.id);
+        const auto cs = job.calls.find(d.id);
+        if (ew == job.bone_worlds.end() || cs == job.calls.end() || d.instanced || !cs->second.has_world) continue;
+        const auto gm = g->models.find(d.file);
+        if (gm == g->models.end() || !gm->second) continue;
+        const hr::Bfres& res = gm->second->res();
+        const hr::ModelRes* mr = nullptr;
+        for (const hr::ModelRes& m : res.models)
+            if (m.name == d.name) mr = &m;
+        if (!mr && !res.models.empty()) mr = &res.models[0];
+        if (!mr || mr->skeleton.bones.size() < 2) continue;
+        const hr::MirrorCallState& c = cs->second;
+        // (the root matrix model_world_matrix_set hands the pass: columns times the scale, the translation less the offset)
+        float root[12];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) root[4 * i + j] = c.world[4 * i + j] * c.world_scale[j];
+        float off[3] = {0, 0, 0};
+        const float T[3] = {c.world[3], c.world[7], c.world[11]};
+        if (!hr::world_offset_zero(gm->second->any_bake_cast_ao, gm->second->any_priority_vr, d.has_info ? d.info_flags : 0))
+            hr::world_offset_split(false, T, off);
+        for (int i = 0; i < 3; i++) root[4 * i + 3] = T[i] - off[i];
+        const auto& bs = mr->skeleton.bones;
+        const int mode = (int)(mr->skeleton.flags >> 8 & 3);
+        // (pass: the engine's records)
+        uint32_t pexact = 0;
+        float pd = -1;
+        if (er != job.bone_records.end() && er->second.size() >= bs.size()) {
+            std::vector<hr::BoneLocal> local(bs.size());
+            for (const auto& [b, r] : er->second) {
+                if (b >= bs.size()) continue;
+                std::memcpy(&local[b].flags, &r[0], 4);
+                std::copy(r.begin() + 1, r.begin() + 13, local[b].rows);
+                std::copy(r.begin() + 13, r.begin() + 16, local[b].scale);
+            }
+            std::vector<std::array<float, 12>> W;
+            if (hr::skeleton_world(mr->skeleton, mode, root, local, W)) compare(W, ew->second, pass, d.name, pexact, pd);
+        }
+        // (handover: a bone the calls or pose writers set, else the resource's bind pose (I: the record's initial value))
+        std::vector<hr::BoneLocal> local(bs.size());
+        uint32_t from_calls = 0;
+        for (size_t b = 0; b < bs.size(); b++) {
+            hr::BoneLocal& L = local[b];
+            const hr::Bone& bn = bs[b];
+            const auto it = c.bones.find((uint32_t)b);
+            if (it != c.bones.end() && it->second.has_matrix) {
+                std::copy(it->second.matrix, it->second.matrix + 12, L.rows);
+                if (it->second.has_scale) std::copy(it->second.scale, it->second.scale + 3, L.scale);
+                // (a setter alone keeps the record's other bits, bit 23 among them, and clears 24-27)
+                L.flags = it->second.has_flags ? it->second.flags : (bn.flags & 0xf0ffffffu);
+                from_calls++;
+                continue;
+            }
+            const float x = bn.rotation[0], y = bn.rotation[1], z = bn.rotation[2], w = bn.rotation[3];
+            float m[9];
+            if (bn.euler()) {
+                const float cx = std::cos(x), sx = std::sin(x), cy = std::cos(y), sy = std::sin(y), cz = std::cos(z), sz = std::sin(z);
+                const float e[9] = {cy * cz, sx * sy * cz - cx * sz, cx * sy * cz + sx * sz, cy * sz, sx * sy * sz + cx * cz, cx * sy * sz - sx * cz,
+                                    -sy, sx * cy, cx * cy};
+                std::copy(e, e + 9, m);
+            } else {
+                const float q[9] = {1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z),
+                                    2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)};
+                std::copy(q, q + 9, m);
+            }
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) L.rows[4 * i + j] = m[3 * i + j];
+                L.rows[4 * i + 3] = bn.translation[i];
+            }
+            std::copy(bn.scale, bn.scale + 3, L.scale);
+            L.flags = bn.flags;   // (the FSKL bone flags' bits 23-27: segment scale compensate, scale one, rotate / translate zero (I))
+        }
+        std::vector<std::array<float, 12>> W;
+        if (!hr::skeleton_world(mr->skeleton, mode, root, local, W)) {
+            skipped++;
+            continue;
+        }
+        uint32_t hexact = 0;
+        float hd = 0;
+        compare(W, ew->second, hand, d.name, hexact, hd);
+        if (d.name.rfind("Player", 0) == 0 || lines.size() < 900 || (pd > 1e-3f && lines.size() < 2000)) {
+            char l[256];
+            std::snprintf(l, sizeof l, " %s(mode %d, %zu bones, %u from calls; pass %u exact, max %g; handover %u exact, max %g)", d.name.c_str(),
+                          mode, bs.size(), from_calls, pexact, pd, hexact, hd);
+            lines += l;
+        }
+    }
+    logf("hr mirror skeleton check at present %lld: pass on the engine's records: %llu models, %llu bones: %llu bit-exact, %llu within 1e-3, worst %s %g; "
+         "on the handover: %llu models (%llu not ported), %llu bones: %llu bit-exact, %llu within 1e-3, worst %s %g;%s",
+         (long long)job.present, (unsigned long long)pass.models, (unsigned long long)pass.bones, (unsigned long long)pass.exact,
+         (unsigned long long)pass.near, pass.worst.c_str(), pass.worst_d, (unsigned long long)hand.models, (unsigned long long)skipped,
+         (unsigned long long)hand.bones, (unsigned long long)hand.exact, (unsigned long long)hand.near, hand.worst.c_str(), hand.worst_d,
+         lines.c_str());
 }
 
 void draw(const Job& job) {
@@ -149,6 +280,7 @@ void draw(const Job& job) {
             inst.push_back(in);
         }
     }
+    check_skeletons(job);
     hr::BlankScene scene;
     const hr::TargetDesc& t = g->renderer.target();
     std::memcpy(scene.camera.eye, cam.eye, sizeof cam.eye);
@@ -251,6 +383,12 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     j.kind = 1, j.name = out_dir, j.present = present;
     j.set = g->mirror->draw_set(&j.held);   // (now, on the fence's thread: the frame's state, whatever the worker still has queued)
     j.have_camera = g->mirror->main_camera(j.camera);
+    j.bone_worlds = g->mirror->checked_bone_worlds();
+    j.bone_records = g->mirror->checked_bone_records();
+    for (const auto& [id, w] : j.bone_worlds) {
+        hr::MirrorCallState c;
+        if (g->mirror->call_state(id, c)) j.calls[id] = std::move(c);
+    }
     push(std::move(j));
 }
 

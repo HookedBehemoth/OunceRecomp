@@ -67,11 +67,24 @@ void hr_host_model_views(uint64_t model, uint32_t views);
 void hr_host_instance_shown(uint64_t record, int shown);
 void hr_host_group_flags(uint64_t group, uint32_t flags);
 void hr_host_group_released(uint64_t group);
+/* actor_model_state_update writing view bit 0 of w[mu+8]; game logic requesting a group into walk list k (the store of
+   model_group_walk_list_add and its inlined copies); the host's fence closing the frame's window of requests; the
+   cross-check of the window against the engine's walk lists at the fence */
+void hr_host_model_view_bit0(uint64_t model, int on);
+void hr_host_walk_add(uint64_t group, uint8_t list);
+void hr_host_walk_frame(void);
+void hr_host_check_walk(uint64_t group, uint8_t list);
+void hr_host_check_walk_end(void);
+/* Poses: a model's skeleton object (SK), a bone record a pose writer wrote (keyed by SK), and the engine's bone world
+   matrices at the fence for the cross-check of hr's skeleton pass */
+void hr_host_model_skeleton(uint64_t model, uint64_t skeleton);
+void hr_host_pose_record(uint64_t skeleton, uint32_t bone, uint32_t flags, const float rows[12], const float scale[3]);
+void hr_host_check_bone_world(uint64_t model, uint32_t bone, const float rows[12]);
 /* hr draws the mirror's shown models now, on its own worker, into out_dir (needs hr_host_init with mirror_draw) */
 void hr_host_mirror_draw(const char *out_dir, int64_t present);
 /* The cross-check at the fence: the engine's fields, which must equal the calls' state. Begin, then any of these */
 void hr_host_check_begin(void);
-void hr_host_check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3]);
+void hr_host_check_bone(uint64_t model, uint32_t bone, const float rows[12], const float scale[3], uint32_t flags);
 void hr_host_check_visibility(uint64_t model, const uint32_t *bone_bits, uint32_t nbone_words, const uint32_t *shape_bits,
                               uint32_t nshape_words);
 

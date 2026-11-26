@@ -1080,6 +1080,77 @@ from calls: Q+0x88, Q+0x20 and Q+0x24 (`model_unit_actor_info_flags`). These inp
 - The shape seed (c4 +0x34): murmur3 of the placement's banc Hash. `f_805cf0e0` writes it at banc load, which a hook
   could take.
 
+**The draw request in the mirror.** The mirror takes the walk lists at their writers. Game logic appends each group it
+wants drawn this frame (see "Who puts a group in the walk lists"), and the mirror hooks the store of g into the list in
+`model_group_walk_list_add` and in each inlined copy. These are the ten stores of the nine functions that load the
+capacity +0x3244: 0x803f2db0, 0x800d02e8, 0x800d12dc, 0x80224e60, 0x8034ed18, 0x80409d90, 0x8042a6dc, 0x8052436c,
+0x82c49150 and 0x8325d660. The host's fence (the entry of `frame_wait_present_acquire`) closes each frame's window, and
+`Mirror::draw_set` draws only the groups that were requested in the window it closed. That is test G1. The item keeps
+the list index b g+0x24a.
+
+- In `mirror_draw_12` (p1500), the cross-check at the fence compares the window with the engine's three lists. 62
+  groups match. None is in another list, none is only in the engine's lists, and none is only in the mirror's window.
+  The hook set is complete.
+- hr's main-pass draws fall from 2239 to 941 (the game has 850, terrain and foliage included). Unmatched hr draws fall
+  from 5101 to 734, of which 64 are the 64×64 passes. 1551 of the game's 2754 main-pass draws match (1554 before).
+  Most remaining unmatched draws are Obj_Tree_A_01's Leaf, Trunk and trunk_lod (36 each, which is the LOD item) and
+  rock and stone placements.
+- Run request answer: the bird swarms' owners run `actor_model_calc` in the dump's frame, and their holder entries have
+  byte +8 = 0 and b g+0x24a = 0, so the add skips them. The owners of Dm_Locator, Tapestry_ChallengeMenu, the item
+  models, cuccos and fairies do not reach `actor_model_calc` with these groups in that frame.
+- List use: list 0 (+0x3248) had 58 requested units and list 1 (+0x3258) had 234. Nothing was requested into list 2.
+  `job_calc_runner` walks lists 1 and 0 (0x8009a7f0, 0x8009ac04). Both walks apply the same G2 and N tests and call
+  `group_calc_job` and `cull_cpu_shapes`. Only the walk of list 1 fills the chain array L+0x3288 (capacity +0x328c,
+  test G3), and `scene_population_sort` sorts list 1 by w`[g+0x20]`. `job_calc_runner` does not read list 2; its
+  readers are `f_8161f8a0` and `f_832c3ee0`. Whether the lists draw differently is U.
+
+View bit 0 of w`[mu+8]` is taken at `actor_model_state_update`'s four stores (0x800d6c00 and 0x800d6fc0 clear it,
+0x800d8dc0 and 0x800d6fe8 set it). None of them ran in `mirror_draw_12` from boot to p1500. Neither did the D+0xe5
+stores in `model_draw_state_visible_set`, `model_draw_state_reset` (0x8088e530) or the link copy (0x800d5630). The
+0xfffffffe words therefore have another writer. Ten units have such a word: the three bird swarms, Carriage_A_01,
+HidingHoleCover_A_01 and DrawBridge_A_02. All of them are left out by G1 in this frame, so the draw does not depend on
+it. N3 now tests bit 0 against the main view's mask, `STOPGAP(main-view-mask)`.
+
+**Poses in the mirror.** The mirror takes the bone records at the exits of the two pose writers, keyed by the skeleton
+object SK = `[mu+0xf8]`, which the mirror registers when the unit joins a group:
+
+- `anim_skeletal_apply_records` 0x802c8520 (A, SK) writes the records of the bones listed at `[A+0x58]` (count
+  h A+0x64). Its call sites are 0x802c6c6c, 0x802c6e28, 0x802c7820 and 0x802c816c.
+- `anim_blend_apply_records` 0x814f9460 (B, `[SK+0x18]`) is reached through `f_802c8380`. It writes record i for each
+  i < h B+0xa whose blend entry has a weight of at least 1e-5. Its call sites are 0x802c6de0 and 0x802c7718.
+
+The record's flag word goes along. The writers set bits 23 to 27, and the local setters `f_835b6280` and `f_835b6360`
+clear bits 24 to 27. In the ten frames before the dump, the writers run only on the BaseProcExecutors in stage C, from
+0x802c7820 (caller 0x82c3e4b4). The "after C" calls on BaseProcCreateAndDeleteThread are all from the load.
+
+The fence: hr's frame N uses the records as they are at the entry of `frame_wait_present_acquire`. The engine's world
+pass has run by then, because its bone worlds at the fence equal hr's pass on the records at the fence. The bone
+local check against the engine's records gives 1701 same, 98 differ (Npc_Navi and the calculator skeletons) and 1579
+with a pose record.
+
+hr's world pass (`hr/skeleton.h`) is `f_815001c0`'s table at 0x8489aad0. The index is b`[SK+9]` & 3 (the FSKL scale
+mode), plus 3 for a skeleton with a calculator. The census reads 0x11 / 0x12 in b`[SK+9]`, which matches the FSKL
+flags' bits 8 and 9.
+
+- Mode 0 is W = P × L with no scale step.
+- Mode 1 is the same, and then the axis columns are multiplied by the record's scale unless bits 24 and 25 are both set.
+- Mode 2 is the segment scale compensation (`f_81501180`). A bone with bit 23 set, under a parent whose scale counts,
+  takes P' = P with its axis columns times 1/(the parent's scale) and its translation times the parent's scale.
+- Bits 26 and 27 both set: the parent's matrix is copied.
+
+The multiplies are fmul, then fmla, fmla, as `std::fma` in order. Checked on 47 skinned models in `mirror_draw_12`:
+
+- On the engine's records at the fence, all 994 bones are within 1e-3 and 489 are bit-exact. The skeletons the log
+  lists without a calculator (Npc_Navi, Enemy_Scrub_Business, its leaf, Obj_Tree_A_01) are bit-exact. Those with a
+  calculator differ by at most 1.2e-4 (Obj_TBox_A_01): Player_Child 90 of 309 bit-exact, Enemy_ReDead 23 of 85,
+  Obj_Plant_MagicBeanLeaf 1 of 28 (`STOPGAP(skeleton-calculator)`). The log line is cut, so the other models are not
+  listed one by one.
+- On the handed-over locals, Player_Child is as exact as on the engine's records. Npc_Navi (5 of 22 bones) and the
+  calculator skeletons Enemy_Peahat and Enemy_ReDead differ by up to 2: their records have a writer that is not
+  hooked yet.
+
+The skinned draw itself still needs a bone-palette input on `hr::Instance`, in the renderer's files.
+
 The pass alignment of the comparison is correct. Of hr's 78 passes, 64 are 64×64 passes with no game pass of that
 size in the frame. One 1920×1080 pass has a single draw. The other 13 align. The game's unaligned passes are its post
 and lighting passes, which the mirror draw does not run.
