@@ -1589,9 +1589,13 @@ int main(int argc, char** argv) {
                 std::string cw;
                 const bool in = hr::vfx_eset_in_view(es, p.world, cv, &cw);
                 const hr::VfxChannel* so = es.find("EmitterSetRenderSettings/SortingOffset");
-                std::printf("zoo: vfx   eset %s: %d DrawPass 3 / %d DrawPass 5 emitters, %s (%s); SortingOffset %g%s\n", es.name.c_str(), d3, d5, in ? "drawn" : "culled", cw.c_str(),
+                // (vfx_gsys_eset_cull 0x82bf1020 returns "draw" before any test for the view methods 4, 5, 16 and 25
+                // (0x82bf1034..0x82bf1044): the pair's method 5 list takes every eset with DrawPass 5 emitters; the method 3
+                // list is tested)
+                std::printf("zoo: vfx   eset %s: %d DrawPass 3 / %d DrawPass 5 emitters, %s (%s)%s; SortingOffset %g%s\n", es.name.c_str(), d3, d5,
+                            in ? "drawn" : "culled", cw.c_str(), !in && d5 ? ", its DrawPass 5 drawn (method 5: no cull)" : "",
                             so ? so->f[0] : 0.0f, so ? (so->constant ? "" : " (not constant)") : " (absent)");
-                if (!in) continue;
+                if (!in && !d5) continue;
                 // (the draw list's key, f_8027ce80 (0x8027cf04..0x8027cf30): dot(eset +0xa0 .xyz, c13 +0x60..+0x68) + c13 +0x6c
                 // + [eset +0x50] (EmitterSetRenderSettings/SortingOffset, bound by vfx_eset_init 0x8126fe64) + eset +0x28,
                 // then min(key, 0); f_8027ce10 sorts the list ascending (std::sort, f_812afcc0) and vfx_draw_method draws it.
@@ -1604,6 +1608,7 @@ int main(int argc, char** argv) {
                     // (DrawPass 5 then DrawPass 3 into the pair (pass_fog_water 0x8028b110 draws vfx method 5 (the HF
                     // capture's rt 42) before method 3 (rt 44)); the --vfx-blocks dump has both)
                     for (const int want : {5, 3}) {
+                        if (want == 3 && !in) continue;
                         bool is3 = false;
                         const hr::VfxRenderer* rd3 = nullptr;
                         for (const hr::VfxRenderer& r : e.renderers)

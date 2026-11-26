@@ -4292,13 +4292,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     if (arena.full) break;
                     const VfxDraw& d = g.d;
                     if (const char* only = std::getenv("ZOO_VFX_ONLY"); only && d.name.find(only) == std::string::npos) continue;   // (debug A/B: only the draws whose name contains it)
-                    // (render state, the renderer's channels (vfx_particle_renderer_res_init): BlendType 0 -> colour
-                    // SRC_ALPHA / ONE_MINUS_SRC_ALPHA, alpha ONE / ONE_MINUS_SRC_ALPHA (the HF capture's eq0 6/7/0 for the
-                    // colour); DisplaySurfaceType 0 none, 1 back, 2 front culled (the capture's cull per emitter);
-                    // IsZBufferTestEnabled, ZBufferTestPassType 5 = LEQUAL, IsZBufferWriteEnabled)
+                    // (render state: the file's (vfx_particle_renderer_res_init) enable, depth and cull: DisplaySurfaceType 0
+                    // none, 1 back, 2 front culled; IsZBufferTestEnabled, ZBufferTestPassType 5 = LEQUAL, IsZBufferWriteEnabled.
+                    // The blend equation is gsys's, not the file's: vfx_renderer_draw_setup 0x805e5a30 runs the system
+                    // callbacks' slot +0x140 last, vfx_gsys_blend_override 0x80038110, which for the pair's draws (DrawPass 3,
+                    // and DrawPass 5 with a fog target) binds state k of vfx_gsys_blend_states_init 0x80880160 on both targets:
+                    // k 0 colour SRC_ALPHA / 1 - SRC_ALPHA, alpha ZERO / 1 - SRC_ALPHA (the alpha becomes the transmittance
+                    // the composite f_802a7380 weights the scene colour with); k 1 colour SRC_ALPHA / ONE, alpha ZERO / ONE;
+                    // k 4 (instance flag 6) ONE / ONE MAX, alpha ONE / ONE MIN. STOPGAP(vfx-blend-flag): k = 1 when the
+                    // file's BlendType is 1 (flag 5 taken to follow it), else 0; flag 6 never set)
                     VkBool32 en[2] = {VK_TRUE, VK_TRUE};
-                    const VkColorBlendEquationEXT eq{VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD,
-                                                     VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD};
+                    const VkColorBlendEquationEXT eq = d.blend_type == 1
+                        ? VkColorBlendEquationEXT{VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ONE, VK_BLEND_OP_ADD}
+                        : VkColorBlendEquationEXT{VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, VK_BLEND_FACTOR_ZERO,
+                                                  VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD};
                     const VkColorBlendEquationEXT eqs[2] = {eq, eq};
                     const VkColorComponentFlags all_c = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
                     const VkColorComponentFlags wm[2] = {all_c, all_c};
