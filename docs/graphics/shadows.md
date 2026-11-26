@@ -151,28 +151,45 @@ The sun shadow is the cause. The wall lies within 10 m of the eye, where the env
 STOPGAP(static-shadow-gate)) fade the static shadow out and the cascade mask in. The zoo's Bakeable rule keeps the
 wall out of the cascades, so nothing shadows it there (C for the measurements, I for the rule).
 
-**How the tunnel's Model FS uses the mask (C, the SPIR-V of FS `96f6b8e9adb4ffe1`; the drawlog binds the mask
-img3666 at c2+0xb0 and the bake shadow at c2+0x30).** With d the view distance and the env words of the capture
-(0x3c8 / 0x3cc = 22.5 / 25, 0x3e0..0x3ec = 10 / 20 / 10 / 20, equal to the zoo's):
+**How the tunnel's Model FS uses the mask (C, the SPIR-V of FS `96f6b8e9adb4ffe1`).** The drawlog binds the mask
+img3666 at c2+0xb0. In the expressions below, d = −z_view (the c3 view row 2), sat = clamp to [0, 1], and the env
+words are the capture's (0x3c8 / 0x3cc = 22.5 / 25, 0x3e0..0x3ec = 10 / 20 / 10 / 20, 0x444 = 1; they equal the
+zoo's).
 
-- f_sun = sat((d − env 0x3e0) / (env 0x3e4 − env 0x3e0)); f_bake the same with 0x3e8 / 0x3ec.
-- shadow = sat(f_bake × (1 − bake.x) + (1 − mask.G) × (1 − f_sun)); the sun's visibility is
-  min(1 − shadow, mask.R, 1) (%3810..%3882).
-- mask.A goes only into a factor lerp(mask.A, 1, sat((d − env 0x3c8) / (env 0x3cc − env 0x3c8))), which scales the
-  terms built from mask.B (%3750..%3917), not the sun's visibility.
+| Term | Expression | Values |
+|---|---|---|
+| f_a | sat((d − env 0x3e0) / (env 0x3e4 − env 0x3e0)) | %3539 |
+| f_b | sat((d − env 0x3e8) / (env 0x3ec − env 0x3e8)) | %3564 |
+| f_c | sat((d − env 0x3c8) / (env 0x3cc − env 0x3c8)) | %3588 |
+| S | a per-material select (phi): `fs_tex2_30`.x, 0, or static − 1, where static is `fs_tex2_58`.z, the vertex attribute 14.y, or `fs_tex0_00`.y | %3808 |
+| shadow | sat((1 − mask.G) × (1 − f_a) − f_b × S) | %3812 |
+| V, the sun's visibility | min(1 − shadow, 1 − max(0, 1 − mask.R), 1) | %3882 |
+| sun factor | sat(V × (1 − X) + c7[2]) × c7[1], X another lighting term | %3906, %3924 |
+| occlusion k | AO × lerp(mask.A, 1, f_c), AO = 1 + (ao.x − 1) × env 0x444 | %3765 |
+| indirect weights | mask.B × k and (0.8 mask.B + 0.2) × k, times (1 − sat(0.5 − 0.5 N·L')) | %3915, %3917 |
+
+So mask.R and mask.G shadow the sun; mask.A and mask.B only scale the indirect (probe) terms; the static term S acts
+only through f_b, which is 0 below env 0x3e8 (10 m).
 
 **The game's mask on the wall (C, img3666, x 0..495, y 0..720 at 1920×1080).** Mean R 205, G 250, B 255, A 13; by
-row band R falls from 234 at the top to 142 at the bottom, A rises from 0 to 30. The wall's depth (img3662) is
-about 3.5 m, so f_sun = f_bake = 0 there: the sun's visibility is min(mask.G, mask.R), and the bake shadow and the
-static fade do not act on it.
+row band R falls from 234 at the top to 142 at the bottom, and A rises from 0 to 30. The wall's depth (img3662) is
+about 3.5 m, so f_a = f_b = f_c = 0 there:
 
-So near the camera nothing but the mask's R and G (and A through the mask.B terms) can darken the wall in this FS. The
-zoo runs the same FS, so the difference is in an input: first compare the zoo's mask (R, G, A) on the wall with these
-values; R is the channel the sun's visibility takes its min with.
+- V = min(mask.G, mask.R); S has no effect.
+- k = AO × mask.A, about 0.05 × AO: the wall's indirect light is almost fully occluded by mask A.
 
-Open (U): which game code shadows a near Bakeable model: a Bakeable cascade rule that admits near or large models, or
-how mask A and the static shadow are used near the camera. Leads: the Bakeable question below; the static-shadow bit
-clear at 0x80514944..0x80514b04; the mask FS's use of 0x3e0..0x3ec.
+**The zoo's mask matches (D, the implementer's `--dump-bloom` `bloom/shadow_mask.bin`).** On the same wall the zoo's
+merged mask equals img3666 within about 1 level in every row band (R 205.4 / 205.5, G 250.3 / 250.4, A 13.1 / 13.1,
+zoo / game). So the merge is not the cause, and in this FS the static term cannot reach the wall at 3.5 m. Yet
+`--no-static-shadow` takes the wall from 27.3 to 11.2 (game 8.9). That flag must therefore change an input other than
+this FS's S at the wall: the mask's A it feeds (which would then no longer match), another draw, or the lighting.
+
+Open (U): why the zoo's wall is brighter (27.3 against 8.9) with a matching mask. Leads, in order:
+
+1. Which inputs `--no-static-shadow` changes on the wall's draw (if only the mask's A, the zoo's A on the wall is not
+   13 in that run, and the brightness is in k's other factors).
+2. The wall draw's AO input (`fs_tex2_58`, `fs_tex0_00` or the vertex attribute, per material) and env 0x444.
+3. The indirect light that k scales: the probe or the bake records (c4) for the wall's draw.
 
 ## Passes the zoo does not draw
 
