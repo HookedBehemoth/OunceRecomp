@@ -135,6 +135,10 @@ HR_HOST_EXPORT void hr_host_camera_bind(uint64_t layer, uint32_t index, uint64_t
 HR_HOST_EXPORT void hr_host_env_set(uint64_t scene, int main, const char* name, uint32_t set, uint32_t data_set) {
     g_mirror.env_set(scene, main != 0, name ? name : "", set, data_set);
 }
+HR_HOST_EXPORT void hr_host_env_palette(const uint32_t* value_index, const float* values, uint32_t n_values, const uint32_t* color_index,
+                                        const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words) {
+    g_mirror.env_palette(value_index, values, n_values, color_index, colors, n_colors, flags, words, n_words);
+}
 
 HR_HOST_EXPORT void hr_host_resource_model(uint64_t res_model, const char* file_name, const char* model_name) {
     g_mirror.resource_model(res_model, file_name ? file_name : "", model_name ? model_name : "");

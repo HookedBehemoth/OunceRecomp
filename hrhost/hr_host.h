@@ -62,6 +62,11 @@ void hr_host_camera_bind(uint64_t layer, uint32_t index, uint64_t view_object, u
 /* A model scene's env set applied (env_set_apply 0x80c7b590): the scene, whether it is the Main scene, the set's name,
    its index and the data set */
 void hr_host_env_set(uint64_t scene, int main, const char* name, uint32_t set, uint32_t data_set);
+/* The frame's environment (scene_env_wm_apply 0x803da7d0's entry, hr::MirrorEnv): the palette values and colours (rgba)
+   by index, the flags (bit 0: 0x75 HemiLightIsEnableExposureLink) and the wm words (W+0x6b0, +0x6b4, +0x6bc, +0xb2c,
+   +0xb30, +0xb34, +0x8a4, +0x2ec) */
+void hr_host_env_palette(const uint32_t* value_index, const float* values, uint32_t n_values, const uint32_t* color_index,
+                         const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words);
 /* A model's resource: a bfres model of a loaded file (res_model: its handle; the file's and the model's names), the bfres
    model a model is made from, and the unit's actor-info words as the game set them (flags, DisplayRadius, half diagonal) */
 void hr_host_resource_model(uint64_t res_model, const char *file_name, const char *model_name);

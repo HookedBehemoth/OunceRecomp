@@ -101,6 +101,8 @@ static struct {
     void (*terrain_scene_unload)(uint64_t);
     void (*camera_bind)(uint64_t, uint32_t, uint64_t, uint64_t, uint32_t);
     void (*env_set)(uint64_t, int, const char *, uint32_t, uint32_t);
+    void (*env_palette)(const uint32_t *, const float *, uint32_t, const uint32_t *, const float *, uint32_t, uint32_t,
+                        const float *, uint32_t);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -120,7 +122,7 @@ static void bind(void *arg) {
                      (void **)&hr.model_view_bit0, (void **)&hr.walk_add, (void **)&hr.walk_frame, (void **)&hr.check_walk,
                      (void **)&hr.check_walk_end, (void **)&hr.terrain_scene, (void **)&hr.terrain_view,
                      (void **)&hr.terrain_centre_set, (void **)&hr.terrain_centre_take, (void **)&hr.terrain_scene_unload,
-                     (void **)&hr.camera_bind, (void **)&hr.env_set};
+                     (void **)&hr.camera_bind, (void **)&hr.env_set, (void **)&hr.env_palette};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -132,7 +134,7 @@ static void bind(void *arg) {
                            "hr_host_model_view_bit0", "hr_host_walk_add", "hr_host_walk_frame", "hr_host_check_walk",
                            "hr_host_check_walk_end", "hr_host_terrain_scene", "hr_host_terrain_view",
                            "hr_host_terrain_centre_set", "hr_host_terrain_centre_take", "hr_host_terrain_scene_unload",
-                           "hr_host_camera_bind", "hr_host_env_set"};
+                           "hr_host_camera_bind", "hr_host_env_set", "hr_host_env_palette"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -754,6 +756,50 @@ PATCH_AT(0x80c7b628, word(0x37000b77), before, none, mirror_env_set, x21, w20, w
     hr.env_set(S, S == main_s, name, w20, w19);
     hos_log("model mirror: env set: scene %#llx%s set %u \"%s\" data set %u at present %lld", (unsigned long long)S, S == main_s ? " (Main)" : "",
             w20, name, w19, (long long)hos_present_count);
+}
+
+/* The frame's environment (docs/graphics/injection.md "The environment contract"): at the entry of scene_env_wm_apply
+   0x803da7d0 (x0 the WorldMgr's wm env W; wm_env_scene_apply calls it once a frame on the game thread), the palette
+   values and colours the apply reads, through the game's own getters on W+0x60 (they lock its mutex and blend the
+   palettes by the weight and each index's mix mode), the flag 0x75 as the apply reads it (0x803dabe8..0x803dac0c: the
+   vtable +0x30 of [W+0x78], else [W+0x70]: a code pointer, as the game's are, a host one), and the words the wm update left: W+0x6b0 EV', +0x6b4 EV, +0x6bc 2^-EV',
+   +0xb2c..+0xb34 the light vector, +0x8a4 its least elevation, +0x2ec the blend weight */
+static const uint32_t k_env_values[] = {0, 1, 2, 6, 0xc, 0xd, 0xe, 0x2e, 0x2f, 0x30, 0x31, 0x32, 0x3c, 0x3d, 0x3e, 0x4f, 0x50,
+                                        0x5e, 0x74, 0x7e};
+static const uint32_t k_env_colors[] = {5, 0x3b, 0x4c, 0x52, 0x72, 0x73};
+void f_803da5b0(Ctx *), f_803e2380(Ctx *), f_803e7020(Ctx *);   /* (lifted functions the host calls by name) */
+PATCH_AT(0x803da7d0, word(0xd503237f), before, none, mirror_env_apply, guest(0x803da5b0, 0x803e2380, 0x803e7020), sp, as(x0, W)) {
+    enum { n_val = sizeof k_env_values / sizeof *k_env_values, n_col = sizeof k_env_colors / sizeof *k_env_colors };
+    static int64_t applies;
+    static int modes_logged;
+    if (!level() || !hr.env_palette || !hos_guest_range(W, 0xb40)) return;
+    const uint64_t P = W + 0x60, value_get = CODE_PTR(f_803da5b0), color_get = CODE_PTR(f_803e2380);
+    float v[n_val], c[n_col][4], w[8];
+    for (int i = 0; i < n_val; i++) v[i] = guest_call_f(g, sp, value_get, P, k_env_values[i], 0, 0, 0);
+    for (int i = 0; i < n_col; i++) guest_call_f4(g, sp, color_get, P, k_env_colors[i], 0, c[i]);
+    uint32_t flags = 0;
+    const uint64_t pal = rq(W + 0x78) ? rq(W + 0x78) : rq(W + 0x70);
+    if (pal && hos_guest_range(pal, 8) && hos_guest_range(rq(pal) + 0x30, 8))
+        flags |= guest_call(g, sp, rq(rq(pal) + 0x30), pal, 0x75, 0, 0, 0) & 1;
+    const uint32_t wo[8] = {0x6b0, 0x6b4, 0x6bc, 0xb2c, 0xb30, 0xb34, 0x8a4, 0x2ec};
+    for (int i = 0; i < 8; i++) sread(W + wo[i], &w[i], 4);
+    hr.env_palette(k_env_values, v, n_val, k_env_colors, &c[0][0], n_col, flags, w, 8);
+    /* (once: each value index's mix mode, f_803e7020 (scene_env_value_get's 0 lerp, 2 step at 0.5, 4 in log2, 5 the
+       min-max power blend), from the mode table the game loads) */
+    if (!modes_logged) {
+        modes_logged = 1;
+        char line[512];
+        int o = 0;
+        for (int i = 0; i < n_val && o < (int)sizeof line - 16; i++)
+            o += snprintf(line + o, sizeof line - o, " %#x:%u", k_env_values[i],
+                          (uint32_t)guest_call(g, sp, CODE_PTR(f_803e7020), k_env_values[i], 0, 0, 0, 0));
+        hos_log("model mirror: env: the values' mix modes (index:mode):%s", line);
+    }
+    if (++applies <= 2 || applies % 300 == 0)
+        hos_log("model mirror: env apply %lld at present %lld: W %#llx weight %.3f EV %.4f EV' %.4f light (%.4f, %.4f, %.4f) min el %.4f; "
+                "0x2e %.1f 0x2f %.3f 6 %.4f 0x74 %.4f flag 0x75 %u; colour 5 (%.4f, %.4f, %.4f) 0x52 (%.4f, %.4f, %.4f, %.4f)",
+                (long long)applies, (long long)hos_present_count, (unsigned long long)W, w[7], w[1], w[0], w[3], w[4], w[5], w[6],
+                v[7], v[8], v[3], v[18], flags & 1, c[0][0], c[0][1], c[0][2], c[3][0], c[3][1], c[3][2], c[3][3]);
 }
 
 /* (the cross-check: the engine's main view takes them in f_8035a240 (job_calc_runner): view 0 from the layer L =

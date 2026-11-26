@@ -1662,6 +1662,78 @@ Run request: hook 0x803da7d0; per frame log t (W+0x864), w (P+0x28c), the names 
 across a dawn, and across a weather change (rain). The result names the weather field and confirms that the
 getters match the block words the zoo derives.
 
+### The environment contract
+
+Implemented in `games/oot/patches/model_mirror.c` (`mirror_env_apply`) and `hr/mirror.cpp` (`Mirror::env_palette`,
+`mirror_palette_scene`, `mirror_sun_travel`). At the entry of `scene_env_wm_apply` 0x803da7d0 (x0 = W, once a frame on
+the game thread), the hook calls the game's blended getters on W+0x60 through `guest_call_f` / `guest_call_f4`
+(runtime/hos.h). It also calls the flag the way the apply reads it, and copies the words of the wm update. hr's
+in-game draw takes these values in place of BlankScene's fixed sun.
+
+**Index to field (C).** The getters are the palette class's virtuals: +0x38 the scalar `env_palette_value_get`
+0x80478a60, +0x48 the colour `env_palette_color_get` 0x803e3ca0, and +0x30 the flag `env_palette_flag_get` 0x803e7840.
+Each case of their switches tests one field's inherit byte (palette+0x24d + k) before it reads the field. The field
+visitor `scene_env_palette_fields_visit` 0x834552c0 names each field's getter, and that getter tests the same byte, so
+the byte joins the index to the name. The mix mode is the value `f_803e7020`(index) returns, read from the game's own
+mode table. The hook logs it once per run (mirror_draw_33). In the mode column, 0 is A + w·(B − A) and 4 mixes in log2
+space.
+
+| Kind | Index | Field | Offset | Mode | hr's use |
+|---|---|---|---|---|---|
+| value | 0 | ExposureValue | +0x10c | 0 | `ev` (the log only; EV and EV' come from W) |
+| value | 1 | ExposureShadowCorrect | +0x108 | 0 | `adaptation` |
+| value | 2 | ExposureBakeLightCorrect | +0xfc | 0 | `adaptation` |
+| value | 6 | BgDifIntensity | +0x70 | 4 | `sun_intensity` |
+| value | 0xc | DirectionalLightBounceScale | +0xb8 | 0 | env 0x220 |
+| value | 0xd | SkyLightBounceScale | +0x1f4 | 0 | env 0x224 |
+| value | 0xe | SkyLightAdhocScale | +0x1f0 | 0 | `sky_adhoc` |
+| value | 0x2e | WhiteBalanceTemperature (clamped by the getter) | +0x23c | 0 | tonemap rows |
+| value | 0x2f | WhiteBalanceTint | +0x240 | 0 | tonemap rows |
+| value | 0x30 | BloomClampedLuminance | +0x78 | 0 | bloom |
+| value | 0x31 | BloomThreshold | +0x84 | 0 | bloom |
+| value | 0x32 | BloomIntensity | +0x80 | 0 | bloom |
+| value | 0x3c / 0x3d / 0x3e | SkyRParam_rayleigh_amplifier / mie_symmetrical / mie_amplifier | +0x200 / +0x1fc / +0x1f8 | 4 / 0 / 0 | handed over, not used yet (the sky) |
+| value | 0x4f / 0x50 | AfParam_attenuationForGrd / ForSky | +0x54 / +0x58 | 0 | `af_grd`, `af_sky` |
+| value | 0x5e | RainExposureRate | +0x160 | 0 | env 0x370 |
+| value | 0x74 | HemiLightIntensity | +0x14c | 4 | the hemisphere ambient |
+| value | 0x7e | HumidityWetRatio | +0x150 | 0 | env 0x374 |
+| colour | 5 | BgDifColor, or the colour of BgDifTemperature (`math_color_temperature_to_rgb`) when BgDifUseTemperature | +0x60 / +0x74 | | `sun_color` |
+| colour | 0x3b | SkySunColor × SkySunColorIntensity (BgDifColor × BgDifIntensity with SkySunColorNoUse) | +0x204 | | handed over, not used yet |
+| colour | 0x4c | FogColor | +0x114 | | `fog_color` |
+| colour | 0x52 | CubeMapAmbientColor | +0x9c | | env 0x460 (`cube_ambient`; the apply also stores it in the exposure object +0x3a8) |
+| colour | 0x72 / 0x73 | HemiLightColorTop / Bottom | +0x13c / +0x12c | | the hemisphere ambient |
+| flag | 0x75 | HemiLightIsEnableExposureLink | +0x245 | B only | the ambient × 2^−EV' (W+0x6bc), 0x803dac1c |
+
+The other scalar indices, for later work, are 3 / 4 ExposureBakeLightMin / MaxLuminance, 7 CharaLightIntensity, 9
+FieldObjCharaLightIntensity, 0xb SpecularIntensity, 0xf SkyCubeMapCoef, and 0x12..0x17 the VolumeFog* light scales.
+They continue with 0x37 / 0x38 / 0x39 Caustics*, 0x3a SSRIntensityScale, 0x43..0x47 SfParam_near / far / density /
+attenuation / horizontal, 0x48 CloudShadowRate, 0x49 DepthShdowStrength, 0x4b LocalDepthShadowBlurWidth, 0x4d / 0x4e
+FogStart / FogEnd, 0x51 AmbientIntensity, 0x53 CubeMapFogDensityScale, 0x7f / 0x80 LocalDepthShadowDgnAoRatio /
+PlayerAoScale and 0x81 SfParam_oppositionscale. Indices 0x1b..0x2c read the fog layer objects (inherit bytes +0x26d /
++0x26f). The other colour indices are 0x6b..0x71 SkyArbitraryColor* and 0x76..0x79 EffectCloudColor0..3. The other
+flag indices are 0x10 / 0x11 / 0x18 / 0x19 VolumeFog*, 0x4a LocalDepthShadowOverwrite and 0x7a IsExposureLow.
+
+**The words (C).** W+0x6b0 EV', W+0x6b4 EV, W+0x6bc 2^−EV' (`scene_env_wm_update`'s), W+0xb2c..+0xb34 the light vector,
+W+0x8a4 its least elevation, and W+0x2ec the weight. hr's sun travel is −normalize(W+0xb2c, max(W+0xb30,
+sin W+0x8a4), W+0xb34), the apply's main light direction. EV' is the game's, so `STOPGAP(ev-adapted)` does not apply to
+the in-game draw.
+
+**In Hyrule Field (mirror_draw_33, present 1500).**
+
+| Input | Value |
+|---|---|
+| EV / EV' | 14 / 13.988 |
+| Weight | 1 |
+| Sun travel | (0.0445, −0.6727, −0.7385) |
+| Sun colour (BgDifTemperature) × BgDifIntensity | (1.146, 0.970, 0.864) × 110000 |
+| HemiLightIntensity, flag 0x75 | 100, set |
+| White balance | 6200 / −0.1 |
+
+Not handed over yet: the sky (dims, atmosphere and view blocks, the sky LUT), the env cube's sky, the volume fog and
+the fog's global set, the clock, the cloud scroll and the wind. The getters and the hook run on the game thread, so
+the flag call at 0x75 does not take the mutex W+0x88 that the apply takes around it. That thread is also the only one
+that changes the palettes.
+
 ### Lights from game logic
 
 What is traced so far (the rows in "Lights, projectors, decals and screen filters" above, C unless marked):
@@ -2003,10 +2075,24 @@ below).
   So hr's picture must be in the frame buffer before UI_2D's lists run.
 - **`pass_pause_texture` 0x8006ec60.** This is the base layer's vfunc +0x48, not a 3D-only pass. Both vtables hold it:
   0x84ba9c90 for the 2D layer and 0x84c2ba38 for the 3D layer. `layer_list_record_post` calls it directly when a
-  layer has not overridden the slot (0x8006d3bc..0x8006d3d0, C). It allocates "pause texture" from the DTA and
-  renders into it. Which layer's pause texture samples the 3D picture, and in which frames, is U.
-- **Capture panes and the save picture.** `ui_capture_draw` 0x8154ee50 and `texdata_copy_to_buffer` 0x80bd22b0
-  (readback row 16) read a texture. Which texture it is (the frame buffer or the pause texture) is U.
+  layer has not overridden the slot (0x8006d3bc..0x8006d3d0, C). It is a per-layer frozen picture: a snapshot of
+  the layer's own render target, drawn back in later frames. Its branches (C, a0 = the layer, a1 = the step
+  context):
+  - **Capture.** When h`[layer+0x884]` has bits 2 and 9 set (0x8006ef5c), it frees any old snapshot. It then
+    allocates "pause texture" from the DTA into layer+0x878. Finally it draws the step target's colour into the
+    snapshot, with source `[[a1+0x18 or a1+0x20]+0x20]`+8 and target `[a1+0x48]` (0x8006f418..0x8006f5f0).
+  - **Show.** While layer+0x878 is set and bit 3 is clear, it draws the snapshot into the step's target
+    (0x8006f2f8..0x8006f3e4).
+  - **Release.** With bit 3 set, it frees the snapshot (0x8006f7e8).
+  - **Second drawer.** `f_835a2090`(`[layer+0x360]`, …) draws whenever layer+0x360 is set (U what).
+
+  For the Main 3D layer the step target is the frame buffer (I), so the pause background is a snapshot of the frame
+  buffer as it stands at that step. Under stage 2 that includes hr's copy only if the capture runs after step 9 (U:
+  which step context reaches +0x48, run request). Who sets +0x884 bits 2, 3 and 9 is U.
+- **Capture panes and the save picture.** `ui_serialize_capture` 0x80bd1820 walks a layout pane chain from
+  `[[g_84c9e2a8]+0x70]+0x150` and serializes that pane's texture through `texdata_serialize_jpg` →
+  `texdata_copy_to_buffer` (C). `ui_capture_draw` 0x8154ee50 only draws a pane's material (C). Which code fills
+  the capture pane's texture, and from which image, is U (I: a copy of the frame buffer).
 
 UI_3D_0 is a second 3D layer: the UI scene's models. A stage 2 hook keyed on the Main scene's L leaves it on the
 engine (C: it is a separate layer with its own L).
@@ -2041,7 +2127,7 @@ records with its own back end, if the host orders it on the same queue before th
 | That the blitter's source `[a0+0x20]` is E+0x40's colour | `debug.trace` at 0x80285b00: x0, `[x0+0x20]`, `[[x0+0x20]+0x48]:4`, `[[x0+0x20]+0x70]:4` |
 | Which `layer3d_frame_output` path runs | `debug.trace` at 0x8027abf8, 0x8027ac98 and 0x8027aed0 (hit counts, six frames) |
 | UI_2D's id | `debug.trace` after 0x83b722ec: `[x0+0x94]:4` |
-| Which picture the pause background and captures use | `debug.trace` at 0x8006ec60 (x0, `[x0+0x94]:4`) when you open the pause menu; at 0x80bd22b0 (x1) when you save |
+| Which picture the pause background and captures use | `debug.trace` at 0x8006f46c (`dta_alloc` of "pause texture"): x19 (the layer), `[x19+0x94]:4`, `[x22+0x48]`, while you open the pause menu; `debug.watch` on that layer's +0x884:2; at 0x80bd22b0 (x1) when you save |
 
 ## Retiring the engine's frame
 
@@ -2053,15 +2139,17 @@ reads any of it. R is the scene list of "Frame order and threads"; the bits are 
 | Bit | Work | Side effects game logic reads | Mark |
 |---|---|---|---|
 | 0 | GPU timing: `f_8007a490`, `f_8007d0d0`, `f_8007a8f0` (timestamps); `f_8007a490` also adds the system model to a walk list | none found: the timings feed dynamic resolution (readback row 8) | C for the calls; I for "none" |
-| 1, 2 | `f_80672260`, `f_80072960`; `f_80764040`, `f_80763da0` | not read | U |
+| 1 | `f_80672260`: the display, HDR and scale settings, then `layer_display_update` 0x806731c0 (+0x228), which rebuilds each display's layer array. Then `layer_jobs_build` 0x80072960, which takes the layer jobs from that array | none: renderer state. This is where the layer enable takes effect (below) | C |
+| 2 | `f_80764040`, `f_80763da0`: system ticks and `f_8007f690` | not audited | U |
 | 3 | `job_calc_runner` 0x800998a0: see the next table | **bone world matrices** | C |
 | 5 | `f_800738e0` → `f_80074b60` (+0xe60), which calls the readers of readback rows 6, 7 and 8 | exposure, light visibility, timing: render state only | C for the calls |
 | 6 | `f_8007e200`: the projection shadow items, block flushes | none found | I |
-| 8 | `job_phase_per_list` 0x800766e0 per L | not read beyond `dynres_ratio_listener` (+0x134) | U |
+| 8 | `job_phase_per_list` 0x800766e0 per L: `ubo_view_small_block_write`, `view_slots_shadow_bind`, `dynres_ratio_listener` and eleven more | none found: block writes | C for the callees; I for "none" (not every callee audited) |
 | 9, 10 | sorts the job entries; records the render jobs (`render_job_record`) | none: command memory | C |
-| 0xb | `f_8007b2d0` per view | not read | U |
+| 0xb | `f_8007b2d0` per view: `f_8007b3c0`, `f_83572590` (beside row 12's debug reader `f_83572370`) | none found | I |
 | 0xc | `dynres_update` per L: the 3D scale | none found | I |
-| 0xd, 0xe | `job_scheduler_sibling`, `f_80272be0` | not read | U |
+| 0xd | `job_scheduler_sibling` | not audited | U |
+| 0xe | `f_80272be0`: `dta_free`, `desc_register_view`, one indirect call | none: target and descriptor bookkeeping | C for the callees |
 | 0xf | the layer phase: every layer's lists, the UI layers' too | the step functions' state ("State the pass functions advance"); the camera block's previous-frame copy | C |
 
 `job_calc_runner`'s work (C for the calls, from `re callees`):
@@ -2088,15 +2176,44 @@ Each one needs a producer once the frame stops. If its GPU writer stops, its rea
 
 | Switch | What it stops | Assessment |
 |---|---|---|
-| Clear the 3D layers' enable bits h`[layer+0x88]` bits 0 and 1 | `dynres_update` tests both (0x8007c580); the game's own suspend uses bit 0 (below) | Narrow, but the calc bits still run. Which layer-phase code skips a disabled layer is U |
-| The game's suspend: `SeqExecuteSuspend3DLayer` (exec `f_832e5250`) → `layer_suspend_mask_collect` 0x83b70320 | collects the enabled layers with hash 0x62a726db into a mask at +0x110 and requests +0x118 bit 0. It has six other callers, among them `wm_env_scene_apply` | A path the game already uses. Its consumer is U (`f_83b6f570` only copies the words) |
+| Clear the layer's enable bit h`[layer+0x88]` bit 0 (`layer_enable_set` 0x811945c0) | all of the layer's recording, its per-frame view update and its dynres step (below) | A switch the game already uses. The world pass keeps running |
+| The game's suspend: `SeqExecuteSuspend3DLayer` (exec `f_832e5250`) → `layer_suspend_mask_collect` 0x83b70320 → `layer_suspend_apply` 0x80528d80 | the same bit, for every enabled layer with hash 0x62a726db (below) | The safest form of the switch. It is not keyed on a scene |
 | Mask the node's type word | the scheduler branches on w23 (from w28 at 0x80080028) and w21 = `[[x27+0xd0]+8]` (0x80080978): clearing bits 5 to 0xf skips each phase | One patch at the load. Bit 3 must keep its world pass (below) |
 | Replace the eight step functions and `render_job_record` | all 3D recording ("The smallest replacement set") | Already designed. It leaves the calc bits and the UI intact |
+
+**What a disabled layer stops (C unless marked).**
+
+- **Its recording.** `layer_display_update` 0x806731c0 empties each display's layer array (display+0x7d8 = 0,
+  0x8067327c). It appends a layer only when (h`[layer+0x88]` & 3) == 3, with bit 4 clear and h`[layer+0x884]`
+  bit 0 clear (0x80673740..0x806737d0). `layer_jobs_collect` 0x80072f80 makes the kind 0 and kind 1 jobs from that
+  array only, and `layer_jobs_build` 0x80072960 copies them into the scheduler's layer phase (graph +0x500). So a
+  disabled layer runs no `layer_list_record_post` and no step function. Its list is also not called, because the
+  display's call array (+0x828) is filled by `layer_list_record_post`.
+- **Its per-frame calc.** The layer's vfunc +0x38 is called only for an appended layer. For the 3D layer that is
+  `f_80674820`: the viewport, and `f_80674b40` → `view_render_size_update` for its scene view.
+- **Its dynres step.** `dynres_update` tests both bits (0x8007c580).
+- **What keeps running.** `job_calc_runner` walks the scenes in its mask `[a2+0x200]` and calls `group_calc_job`
+  for every walk-list group with g+0x241 bit 2 (0x8009a7a4..0x8009a84c, 0x8009ac74..0x8009acb0). No layer flag is
+  read on that path. So the pose apply and the world pass go on. Who writes `[a2+0x200]` is U. Whether the scene's
+  render jobs (bits 8 to 10) still run is U.
+- **The game's own use.** `layer_3d_create_named` creates the 3D layers disabled (`layer_enable_set`(layer, 0));
+  the game enables them later. `layer_suspend_apply` 0x80528d80 (vtable slot 0x84c844d8, caller U) reads the
+  request word +0x118:
+  - bit 0: `layer_enable_set`(layer, 0) for every layer in the mask +0x110;
+  - bit 1: `layer_enable_set`(layer, 1) for the same layers (set by `f_83b70400`, the resume);
+  - bit 2: copies the mask +0x114 into b`[layer+0x8e9]` bit 3 (U what that does).
+
+  Two functions fill the mask:
+  - `layer_suspend_mask_collect`: the enabled layers whose owners carry the hash 0x62a726db;
+  - `layer_suspend_by_id` 0x80e9f810: owners holding a given id, disabled at once. Its callers are `f_80e01af0`
+    and `f_80e9f7a0`.
 
 **Recommended.**
 
 1. Stop the 3D recording with the replacement set. Gate it on the Main scene's L, so that UI_3D_0 stays on the
-   engine.
+   engine. Or disable Main_3D_0 with `layer_enable_set`: that is one call, the game already does it, and the world
+   pass keeps running. Before you rely on it, check what still runs for the scene: its render jobs and its view's
+   render size (run requests).
 2. Then clear bits 5, 6, 8, 9, 0xb and 0xc for the Main scene's L. Each bit's phase loops over the scene list R,
    so a per-scene mask is a patch in each phase loop, not in the type word (I).
 3. Keep bit 3, or run `group_calc_job` for every group yourself: it is the only work in the node that game logic
@@ -2107,9 +2224,11 @@ Each one needs a producer once the frame stops. If its GPU writer stops, its rea
 
 | Unknown | Run |
 |---|---|
-| Bits 1, 2, 8, 0xb, 0xd, 0xe: what they write | static: `re dec` each function and audit stores outside command memory; or `debug.watch` on their first store targets |
-| Whether a layer with h`[+0x88]` bit 0 clear records nothing | static: the layer phase at 0x800812f8 and the job build from R+0x38/0x48/0x58 |
-| The consumer of the suspend request (+0x118 bit 0) | static: a scan for loads of +0x118 near `[g_84eb50a8+0x38]`'s class; run: `debug.watch` on that word while a cutscene suspends the 3D layer |
+| Bits 2 and 0xd: what they write | static: `re dec` `f_80764040`, `f_80763da0`, `job_scheduler_sibling` and audit their stores |
+| What the hash 0x62a726db selects, and which owners hold it | `debug.trace` at 0x83b70380 (x0, w0) when a cutscene suspends the 3D layer |
+| Whether a disabled scene's render jobs (bits 8 to 10) still run | `debug.trace` at `render_job_record` with the scene pointer while the Main layer is suspended |
+| The writer of the calc runner's scene mask `[a2+0x200]` | static: the stores to +0x200 in `job_scheduler`'s caller chain |
+| What +0x8e9 bit 3 (the suspend's bit 2 path) does | static: the readers of b`[layer+0x8e9]` |
 | Whether stage C setters run before or after the world pass | `debug.trace` at `group_calc_job` and at ModelUnit +0x70 / +0x80 with the thread id, six frames |
 
 ## Unknowns and the runs that settle them

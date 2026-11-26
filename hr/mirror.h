@@ -23,6 +23,8 @@
 #include <string>
 #include <vector>
 
+#include "palette.h"
+
 namespace hr {
 
 /// One placement of a mirrored model in the frame: its world 3x4 (rows; translation at [3], [7], [11]), scale included
@@ -129,6 +131,31 @@ struct MirrorCamera {
     float near_ = 0, far_ = 0, fovy = 0, aspect = 0, offset[2] = {};
     uint64_t view_updates = 0, projection_updates = 0;
 };
+
+/// The environment game logic left for a frame (docs/graphics/injection.md "The environment contract"): at the entry of
+/// scene_env_wm_apply 0x803da7d0 (the WorldMgr's wm env W, once a frame), the palette values the apply reads, through the
+/// game's own blended getters on W+0x60 (scene_env_value_get 0x803da5b0, scene_env_color_get 0x803e2380: the
+/// palettes +0x10 / +0x18 / +0x20 blended by the weight +0x28c, each index by its mix mode), and the words the wm update
+/// left in W
+struct MirrorEnv {
+    bool have = false;
+    uint64_t applies = 0;
+    std::map<uint32_t, float> value;                  // (scene_env_value_get by index)
+    std::map<uint32_t, std::array<float, 4>> color;   // (scene_env_color_get by index: rgba)
+    bool hemi_link = false;   // (flag 0x75 HemiLightIsEnableExposureLink: the vtable +0x30 of W+0x78, else W+0x70, as apply reads it)
+    float ev_adapted = 0, ev = 0, exposure_adapted = 1;   // (W+0x6b0 EV', +0x6b4 EV, +0x6bc 2^-EV': scene_env_wm_update's)
+    float light[3] = {};      // (W+0xb2c..+0xb34: the main light's vector towards the light)
+    float min_elevation = 0;  // (W+0x8a4: the light's least elevation, radians)
+    float weight = 0;         // (W+0x2ec = P+0x28c: the palette blend's weight)
+};
+
+/// The palette's part of a frame's environment as hr's scene takes it (the same fields as palette_scene(const Palette&),
+/// here the game's blended values by index: docs/graphics/injection.md "The environment contract"); missing lists the
+/// indices the record lacks
+PaletteScene mirror_palette_scene(const MirrorEnv& e);
+/// The main light's travel direction (env m5, as scene_env_wm_apply stores it in [scene+0xc98]+0x6c0):
+/// -normalize(W+0xb2c, max(W+0xb30, sin(W+0x8a4)), W+0xb34)
+void mirror_sun_travel(const MirrorEnv& e, float out[3]);
 
 /// A terrain scene the game loaded (tera_scene_load_tscb 0x80a34fa0) and its views' last LOD scale
 /// (tera_scene_view_update 0x80a3ba20) and LOD centre (the centre setter f_80b0df00, taken by the view update)
@@ -240,6 +267,12 @@ public:
     /// The Main scene's active env set's name ("" none yet)
     std::string main_env_set() const;
 
+    // ---- the environment (MirrorEnv): the palette values by index, the flags and the wm words, once a frame
+    void env_palette(const uint32_t* value_index, const float* values, uint32_t n_values, const uint32_t* color_index,
+                     const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words);
+    /// The last frame's environment (have false: none yet)
+    MirrorEnv env() const;
+
     // ---- the terrain module's handover: a tera scene loaded from its tscb (the load's name), and its views' per-frame
     // update with the LOD scale
     void terrain_scene(uint64_t scene, const std::string& path);
@@ -348,6 +381,7 @@ private:
     } bind_check_;
     std::string main_env_set_;
     uint64_t env_set_applies_ = 0;
+    MirrorEnv env_;
     struct CameraCheck {   // (cumulative: the engine takes the camera every frame)
         uint64_t same = 0, differ = 0, unknown = 0;
         std::string first;

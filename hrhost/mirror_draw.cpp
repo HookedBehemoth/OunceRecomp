@@ -46,6 +46,7 @@ struct Job {
     hr::MirrorCamera camera;
     std::vector<hr::MirrorTerrainScene> terrain;   // (the tera scenes the game loaded, at the fence)
     std::string env_set;                           // (the Main scene's active env set, at the fence)
+    hr::MirrorEnv env;                             // (the frame's environment, at the fence)
 };
 
 struct State {
@@ -441,11 +442,27 @@ void draw(const Job& job) {
     std::memcpy(scene.view_record.view, cam.view, sizeof cam.view);
     scene.view_record.near = cam.near_, scene.view_record.far = cam.far_, scene.view_record.fovy = cam.fovy;
     scene.view_record.aspect = cam.aspect;
-    // STOPGAP(mirror-draw-env): the environment (sun, ambient, palette) is BlankScene's with a fixed sun; the shadow passes run
-    // so that the prepass and the linear depth (nld) are drawn. The sun does not reach the depth targets
-    const float sun[3] = {0.3f, -0.9f, 0.3f};
-    const float n = std::sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
-    for (int k = 0; k < 3; k++) scene.sun_travel[k] = sun[k] / n;
+    // (the environment game logic left (MirrorEnv: the palette values by the game's own blended getters, EV / EV', the main
+    // light); STOPGAP(mirror-draw-env): before the first handover, BlankScene's with a fixed sun. The sky, the env cube's
+    // and the volume fog's inputs are not handed over yet)
+    if (job.env.have) {
+        const hr::PaletteScene ps = hr::mirror_palette_scene(job.env);
+        scene.apply(ps);
+        hr::mirror_sun_travel(job.env, scene.sun_travel);
+        std::string missing;
+        for (const std::string& m : ps.missing) missing += " " + m;
+        logf("hr mirror draw at present %lld: environment (%llu applies): EV %.4f, EV' %.4f, weight %.3f, sun travel (%.4f, %.4f, %.4f), sun colour "
+             "(%.4f, %.4f, %.4f) x %.4f, sky ambient (%.4f, %.4f, %.4f), white balance %.1f / %.2f%s%s",
+             (long long)present, (unsigned long long)job.env.applies, ps.ev, ps.ev_adapted, job.env.weight, scene.sun_travel[0],
+             scene.sun_travel[1], scene.sun_travel[2], ps.sun_color[0], ps.sun_color[1], ps.sun_color[2], ps.sun_intensity,
+             ps.sky_ambient[0], ps.sky_ambient[1], ps.sky_ambient[2], job.env.value.count(0x2e) ? job.env.value.at(0x2e) : 0.0f,
+             job.env.value.count(0x2f) ? job.env.value.at(0x2f) : 0.0f, missing.empty() ? "" : "; missing:", missing.c_str());
+    } else {
+        const float sun[3] = {0.3f, -0.9f, 0.3f};
+        const float n = std::sqrt(sun[0] * sun[0] + sun[1] * sun[1] + sun[2] * sun[2]);
+        for (int k = 0; k < 3; k++) scene.sun_travel[k] = sun[k] / n;
+        logf("hr mirror draw at present %lld: no environment handed over yet: a fixed sun (STOPGAP(mirror-draw-env))", (long long)present);
+    }
     scene.prepare_shadow((float)t.width / (float)t.height);
     hr::FrameStats fs;
     std::vector<hr::DrawRecord> recs;
@@ -463,13 +480,15 @@ void draw(const Job& job) {
     hr::PostImage nld;
     const bool wrote = g->renderer.read_shadow(1, nld, error) && write_image(nld, out_dir + "/bloom/nld.bin");
     // (viewable images: the scene target (bloom/scene.bin; mirror_view.py makes its PNG) and hr's presented frame with the
-    // default tonemap (STOPGAP(mirror-draw-env): no palette), final.png)
+    // palette's tonemap (white balance, bloom), final.png)
     std::string view_note = "final.png";
     {
         hr::PostImage sc;
         std::string why;
         if (!g->renderer.read_post(0, sc, why) || !write_image(sc, out_dir + "/bloom/scene.bin")) view_note = "no scene.bin (" + why + ")";
         hr::Tonemap tm;
+        std::copy(scene.tonemap_m, scene.tonemap_m + 12, tm.m), tm.k = scene.exposure_k, tm.p = scene.bloom_p;
+        tm.bloom_threshold = scene.bloom_threshold, tm.bloom_intensity = scene.bloom_intensity, tm.bloom_clamp = scene.bloom_clamp;
         tm.dof_near = cam.near_, tm.dof_far = cam.far_;
         hr::Presented shot;
         if (!g->renderer.present(tm, shot, why) || !write_png(out_dir + "/final.png", t.width, t.height, shot.rgba))
@@ -553,6 +572,7 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     j.bone_records = g->mirror->checked_bone_records();
     j.terrain = g->mirror->terrain_scenes();
     j.env_set = g->mirror->main_env_set();
+    j.env = g->mirror->env();
     for (const auto& [id, w] : j.bone_worlds) {
         hr::MirrorCallState c;
         if (g->mirror->call_state(id, c)) j.calls[id] = std::move(c);

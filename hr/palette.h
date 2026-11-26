@@ -3,6 +3,7 @@
 // tonemap's white-balance matrix, the exposure words, the sun's colour and intensity, the hemisphere ambient.
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -55,9 +56,10 @@ struct PaletteScene {
                                        // EV' = EV is then an approximation)
     float bloom_threshold = 0, bloom_intensity = 0, bloom_clamp = 0;   // (BloomThreshold, BloomIntensity,
                                        // BloomClampedLuminance: the bloom mask's RegisterUBO)
-    // (the ambient probe's inputs (scene_env_procedural_update f_80494700 at 0x804982c4 / 0x804982cc): env 0x220 DirectionalLightBounceScale and 0x224 SkyLightBounceScale (I:
-    // palette values 0xc / 0xd, named by value), env 0x460 CubeMapAmbientColor (I: value 0x79); sky_analyze's light block
-    // (ambient.h): SkyLightAdhocScale (I: value 0x35), AfParam_attenuationForGrd / ForSky (I: 0x4f / 0x50), FogColor rgba (C))
+    // (the ambient probe's inputs (scene_env_procedural_update f_80494700 at 0x804982c4 / 0x804982cc): env 0x220 DirectionalLightBounceScale and 0x224 SkyLightBounceScale (
+    // palette values 0xc / 0xd), env 0x460 CubeMapAmbientColor (colour 0x52); sky_analyze's
+    // light block (ambient.h): SkyLightAdhocScale (value 0xe), AfParam_attenuationForGrd / ForSky (values 0x4f / 0x50), FogColor rgba
+    // (colour 0x4c). The indices are C, from the getters' switches (docs/graphics/injection.md "The environment contract"))
     float bounce_directional = 1, bounce_sky = 1;
     float cube_ambient[4] = {1, 1, 1, 1};
     float sky_adhoc = 1, af_grd = 1, af_sky = 1;
@@ -65,6 +67,11 @@ struct PaletteScene {
     // (the wet words (blocks-environment.md "Recipe: the wet, cloud-fade and caustics words"): value 0x5e RainExposureRate
     // (ResEnvPalette +0x160) and 0x7e HumidityWetRatio (+0x150), which scene_env_wm_apply stores at scene+0xdcc / +0xdd0)
     float rain_exposure = 0, humidity_wet = 0;
+    // (the light set's palette intensities (STOPGAP(light-palette-intensity), I: by the captured words, each replaces its
+    // light object's Intensity: env 0x540 = FieldObjCharaLightIntensity (dir_chara_field_obj; HF 0.5, Deku 1), 0x560 =
+    // SubCharaLightIntensity (dir_chara_sub; HF 0, Deku 0.05), 0x470 = AddSpecLightIntensity (dir_add_spec; 0.4); the
+    // writer is not traced). NaN: the chain lacks the field, the object's own Intensity stands)
+    float chara_light = NAN, sub_chara_light = NAN, field_obj_light = NAN, add_spec_light = NAN;
     std::vector<std::string> missing;  // (fields neither the palette nor its parents have: defaults used)
 };
 PaletteScene palette_scene(const Palette& p);

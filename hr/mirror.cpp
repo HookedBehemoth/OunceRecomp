@@ -1,6 +1,7 @@
 // The model mirror (mirror.h)
 #include "mirror.h"
 
+#include <cmath>
 #include <cstring>
 #include <algorithm>
 #include <cstdio>
@@ -155,6 +156,77 @@ void Mirror::env_set(uint64_t scene, bool main, const std::string& name, uint32_
 std::string Mirror::main_env_set() const {
     std::lock_guard<std::mutex> l(lock_);
     return main_env_set_;
+}
+
+void Mirror::env_palette(const uint32_t* value_index, const float* values, uint32_t n_values, const uint32_t* color_index,
+                         const float* colors, uint32_t n_colors, uint32_t flags, const float* words, uint32_t n_words) {
+    std::lock_guard<std::mutex> l(lock_);
+    MirrorEnv& e = env_;
+    e.have = true, e.applies++;
+    for (uint32_t i = 0; i < n_values; i++) e.value[value_index[i]] = values[i];
+    for (uint32_t i = 0; i < n_colors; i++)
+        for (int k = 0; k < 4; k++) e.color[color_index[i]][k] = colors[4 * i + k];
+    e.hemi_link = flags & 1;
+    // (the words, in the patch's order: W+0x6b0, +0x6b4, +0x6bc, +0xb2c, +0xb30, +0xb34, +0x8a4, +0x2ec)
+    float w[8] = {0, 0, 1, 0, 0, 0, 0, 0};
+    for (uint32_t i = 0; i < n_words && i < 8; i++) w[i] = words[i];
+    e.ev_adapted = w[0], e.ev = w[1], e.exposure_adapted = w[2];
+    e.light[0] = w[3], e.light[1] = w[4], e.light[2] = w[5];
+    e.min_elevation = w[6], e.weight = w[7];
+}
+
+PaletteScene mirror_palette_scene(const MirrorEnv& e) {
+    PaletteScene s;
+    const auto v = [&](uint32_t i, float d) {
+        const auto it = e.value.find(i);
+        if (it != e.value.end()) return it->second;
+        char n[16];
+        std::snprintf(n, sizeof n, "value %#x", i);
+        s.missing.push_back(n);
+        return d;
+    };
+    const auto c = [&](uint32_t i, float out[4], int n) {
+        const auto it = e.color.find(i);
+        if (it == e.color.end()) {
+            char m[16];
+            std::snprintf(m, sizeof m, "colour %#x", i);
+            s.missing.push_back(m);
+            return;
+        }
+        for (int k = 0; k < n; k++) out[k] = it->second[k];
+    };
+    double m[9];
+    white_balance(v(0x2e, 6500), v(0x2f, 0), m);   // (0x2e WhiteBalanceTemperature (the getter clamps it), 0x2f WhiteBalanceTint)
+    for (int r = 0; r < 3; r++)
+        for (int k = 0; k < 3; k++) s.tonemap_m[4 * r + k] = (float)m[3 * r + k];
+    s.ev = e.ev, s.ev_adapted = e.ev_adapted;   // (W+0x6b4, +0x6b0: the wm update's EV and EV')
+    s.adaptation = v(2, 0) != 0 || v(1, 0) != 0;   // (2 ExposureBakeLightCorrect, 1 ExposureShadowCorrect)
+    c(5, s.sun_color, 3);                          // (5: BgDifColor, or BgDifTemperature's colour with BgDifUseTemperature)
+    s.sun_intensity = v(6, 0);                     // (6 BgDifIntensity)
+    float top[4] = {}, bottom[4] = {};
+    c(0x72, top, 3), c(0x73, bottom, 3);           // (HemiLightColorTop, HemiLightColorBottom)
+    float hemi = v(0x74, 0);                       // (HemiLightIntensity; x 2^-EV' (W+0x6bc) with flag 0x75, 0x803dac1c..0x803dac28)
+    if (e.hemi_link) hemi *= e.exposure_adapted;
+    for (int k = 0; k < 3; k++) s.sky_ambient[k] = top[k] * hemi, s.ground_ambient[k] = bottom[k] * hemi;
+    s.bloom_clamp = v(0x30, 10), s.bloom_threshold = v(0x31, 0), s.bloom_intensity = v(0x32, 0);
+    s.bounce_directional = v(0xc, 1), s.bounce_sky = v(0xd, 1);   // (DirectionalLightBounceScale, SkyLightBounceScale)
+    c(0x52, s.cube_ambient, 4);                                   // (CubeMapAmbientColor)
+    s.sky_adhoc = v(0xe, 1);                                      // (SkyLightAdhocScale)
+    s.af_grd = v(0x4f, 1), s.af_sky = v(0x50, 1);                 // (AfParam_attenuationForGrd / ForSky)
+    c(0x4c, s.fog_color, 4);                                      // (FogColor)
+    s.rain_exposure = v(0x5e, 0), s.humidity_wet = v(0x7e, 0);    // (RainExposureRate, HumidityWetRatio)
+    return s;
+}
+
+void mirror_sun_travel(const MirrorEnv& e, float out[3]) {
+    const float y = std::max(e.light[1], std::sin(e.min_elevation));
+    const float n = std::sqrt(e.light[0] * e.light[0] + y * y + e.light[2] * e.light[2]);
+    out[0] = -e.light[0] / n, out[1] = -y / n, out[2] = -e.light[2] / n;
+}
+
+MirrorEnv Mirror::env() const {
+    std::lock_guard<std::mutex> l(lock_);
+    return env_;
 }
 
 void Mirror::terrain_scene(uint64_t scene, const std::string& path) {
