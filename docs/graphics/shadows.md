@@ -211,7 +211,8 @@ Not decoded further: the recorder, the block's contents and the light list.
   times the view's inverse. Then it calls `ubo_projection_tex_write` 0x80426710 (C).
 - The zoo draws projection B without the AnimSwing* animation (m5 rows 3-5 match to 0.1 in translation).
 - Kokiri's m6.x (clouds) is 0; its source is U (I: weather or time). The Model FS fades the clouds with env 0x3d0 /
-  0x3d4 = 10 and 1/20 (I: GameBancParam CloudShadowFadeInStart and 1 / CloudShadowFadeInRange).
+  0x3d4 = 10 and 1/20: GameBancParam CloudShadowFadeInStart and 1 / CloudShadowFadeInRange (C, see
+  [blocks-environment.md](blocks-environment.md), "the wet, cloud-fade and caustics words").
 
 ### Per-cascade size thresholds
 

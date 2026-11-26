@@ -90,7 +90,70 @@ sources it reads: the scene's environment object (for example `scene+0xd58` / `+
 Captured words the zoo does not produce: 0x230 a position near Link's ((0.09, 100.15, 0), w 1.17; I: the player or
 focus); env 0x2a0-0x2ac, 0x490-0x4bc and 0x730-0x7a0 change every frame (time-of-day colours and wind, I).
 
-## System texture binding (C)
+## Recipe: the wet, cloud-fade and caustics words
+
+`scene_env_procedural_update` 0x80494700 writes these words. The Model FS `96f6b8e9adb4ffe1` reads 0x374..0x37c,
+0x3d0 / 0x3d4, 0x4b0..0x4cc and 0x4f0; it does not read 0x370 or 0x4d0..0x4ec. The zoo's FS `a83142e5912ee3ab` is
+byte-identical. The zoo leaves them at 0, or at 1e30 / 0 for 0x3d0 /
+0x3d4. In the table, "scene" is the listing's `x19`; env = the listing's `x28` offset + 0x1f0. P is the
+ModelSceneEnvParam (`[[scene+0xd28]+0x150]`, with the `$parent` fallback; the file is in
+[shadows.md](shadows.md) STOPGAP(shadow-env-words)). C unless marked:
+
+| env | Value | Kokiri / Deku / HF captured |
+|---|---|---|
+| 0x370 | `[scene+0xdcc]` = palette value 0x5e RainExposureRate (0x80494ce8) | 0.4 / 0 / 0 |
+| 0x374 | `[scene+0xdd0]` = palette value 0x7e HumidityWetRatio (0x80494cf0) | 0.5 / 0 / 0 |
+| 0x378 | P RainFallIntensity (+0x15c) × clamp(v, 0.5, 1), v = `[scene+0xe58]` × `[scene+0xe5c]` / 1080 (0x80494cc0..0x80494d3c) | 0.2 ×3 |
+| 0x37c | 0 | 0 |
+| 0x3d0 | `[scene+0x1528]` = GameBancParam SceneShadowSetting.CloudShadowFadeInStart (0x804985c8) | 10 / 0 / 0 |
+| 0x3d4 | 1 / `[scene+0x152c]` = 1 / CloudShadowFadeInRange (0x804985d4) | 0.05 / inf / 0.02 |
+| 0x4b0..0x4b8 | P CausticsDir (+0xbc) × t / P CausticsFrameCycle (+0xc8) | (1.694, 8.469, 1.694) |
+| 0x4bc | P CausticsUVScale (+0xe0) | 0.3 |
+| 0x4c0..0x4c8 | P CausticsColor (+0xa4) × `[scene+0xe78]` (CausticsIntensity) | 150000 / 130 / 1e6 |
+| 0x4cc | min(`[scene+0xdc4]`, `[scene+0xdc8]`), see [shadows.md](shadows.md) STOPGAP(shadow-strength) | 1 / 0 / 1 |
+| 0x4d0..0x4d8 | P CausticsReflectionDir (+0xcc) × t / P CausticsReflectionFrameCycle (+0xd8) | (−0.381, −1.906, 0.381) |
+| 0x4dc | P CausticsReflectionUVScale (+0xdc) | 0.2 |
+| 0x4e0..0x4ec | P CausticsColor × `[scene+0xe7c]` (CausticsReflectionIntensity) | 1 / 300 / 150000 |
+| 0x4f0 | `[[scene+0xc60]+0x29c]` | 0 ×3 |
+
+The sources, C unless marked:
+
+- **The palette values.** `scene_env_wm_apply` stores them through `scene_env_value_get`.
+  - 0x5e is ResEnvPalette +0x160 and 0x7e is +0x150. The getters are `f_8345dbd0` and `f_8345dd50` in
+    `scene_env_palette_fields_visit`.
+  - The store at 0x803dd058 writes `[scene+0xdd0]` every apply. The one at 0x803de1d4 writes `[scene+0xdcc]` with
+    `[scene+0xdd4]` = min(2 × value 0x65, 1).
+  - Kokiri's HumidityWetRatio 0.5 is `KokiriForest_Noon`'s. Its palettes set RainExposureRate to 0. The 0.4 matches
+    `Kokiri.game__wm__ResWeatherInfluenceParam` (I). How a weather influence enters `scene_env_value_get` is not read.
+- **RainFallIntensity.** It is not in `Default.bgyml`, so it takes the class default; 0.2 is the captures' value
+  (I). `[scene+0xe58]` is the BaseResolution-clamped frame size (`display_base_resolution`); `[scene+0xe5c]` is not
+  read.
+- **CloudShadowFadeIn.** The field visitor `f_831cdf50` names +0x3c Start and +0x38 Range. `f_80839fc0` (tail-called
+  from `water_volume_enable_set`) copies them to `scene+0x1528` / `+0x152c`. KokiriForest_Child sets 10 / 20 and
+  HyruleField_Child 0 / 50. InsideTheDekuTree sets neither, so the class default applies (0 / 0, I).
+- **The caustics clock t = `[scene+0xd80]`.** `f_8049a790` adds the frame step `[arg1+0x3b40]` each frame
+  (0x8049a814..0x8049a824). It subtracts L when t ≥ L, where:
+  - L = ReflectionFrameCycle × FrameCycle × |1 / (the product of Dir's and ReflectionDir's components, a 0 taken
+    as 1)|;
+  - with the defaults, L is 9e7, so t does not wrap in practice;
+  - t is 1524.5 in Kokiri, 1513.4 in Deku and 1531.5 in HF at present 1500 (I: about one per frame).
+- **The override.** When `[scene+0xe80]` == 1, `[scene+0xe84]` (u32 as float) replaces FrameCycle and
+  `[scene+0xe88..0xe90]` replaces Dir (0x80498f80). The writer is not read.
+
+**What the FS does with them (C for the reads, I for the meaning).**
+- **The wet term** (the SPIR-V near %2965..%3137):
+  1. wet = sat(max(max(0, s × c5[0x328]), max(m, env 0x374)) + env 0x37c). Here m is the max of a sampled pair,
+     and s is a sampled value.
+  2. When c5[0x324] != 0, the albedo moves toward a darkened copy by sat((wet − 0.45) / 0.55). The 0.45 matches
+     MinValidWetRatioAlbedo.
+  3. env 0x378 scales the same s × c5[0x328] (%3292).
+  - The tunnel wall's c5 has 0x324 = 0.775 and 0x328 = 1. So with the game's 0.5, the wall's albedo is wetted, and
+    with the zoo's 0, it is not.
+- **The caustics.** env 0x4b0..0x4cc feed the caustic sample; its form is not traced.
+- **env 0x4f0.** The FS also reads it. It is `[[scene+0xc60]+0x29c]` (0x804980f4); its source object is not read.
+  It is 0 in every capture (the word at 0x4f4 is 0.15 / 0.17 / 0.12).
+- **The vertex path.** The zoo draws the tunnel wall with VS `59a6bbb603ae0214`; the game uses task+mesh
+  `98a50f9353dce7ec`. Their N·L inputs to the shared FS are not compared (U).
 
 The zoo binds system textures by sampler name. The game binds by slot:
 

@@ -1704,3 +1704,4 @@
 80b6c8a0 tera_common_programs_init        # docs/graphics/terrain.md STOPGAP(terrain-normal-k): loads tera_common's 0x38 programs (table 0x84c78418) into mgr +0x718 and names their uniform blocks
 80127020 elink_param_value_resolve        # docs/graphics/vfx-sim.md "Curve params (reference type 2)": a param value word (type byte 0 direct, 2 curve): property lookup, then the piecewise-linear curve; INFINITY when absent
 805ea910 vfx_eset_color_get               # docs/graphics/vfx-sim.md "Curve params (reference type 2)": copies eset +0x320..+0x32c (RGBA) out; vfx_particle_stream_write puts it in c14 +0x170
+80839fc0 scene_banc_shadow_setting_apply  # docs/graphics/blocks-environment.md "the wet, cloud-fade and caustics words": tail-called from water_volume_enable_set; copies GameBancParam SceneShadowSetting CloudShadowFadeInStart (+0x3c) / Range (+0x38) into scene+0x1528 / +0x152c (then env 0x3d0 / 0x3d4)
