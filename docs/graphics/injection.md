@@ -3224,7 +3224,18 @@ and 81, as the game's drawlog), 76 instances in all.
 goes into the shape block's world offset (c4 +0x40), so the mirror draw gives such instances the full offset
 (`world_offset_split(true, ...)`). This took nld from 14.27 % to 11.26 % in `mirror_draw_44`.
 
-Open: the spruce crowns are still missing in hr (and in the zoo). The billboard prepass draws (`c15d67b2` /
-`110c623c`) match the game's uniform words (except the c5 texsrt words, off by about 1e-5) and bind the same textures
-(the tree's albedo, `CmnTex_Map_UtilityTexture_Billboard_FadeNoise_A_Fx`, the cellular noise in slot 25), yet discard
-every crown pixel. The next step is a pixel probe of one billboard's prepass.
+**A model without an instance set** (an actor's, such as `Obj_Tree_A_01`) gets the same LOD rule from its
+model-level record in `cull_cpu_shapes`: rec+0x60 = v.z of the model's sphere `[model+0x60]` (0x8009dec4..0x8009def0),
+and the rule runs inline after it (0x8009e000.., the same owner test against `g_84caa3e0` / `g_84caa3e8`). That
+sphere is the union of the model's placed shape records. Its unit's Q words come from the same writer:
+`Obj_Tree_A_01` has kind 3, Q+0x44 1.3 and Q+0x88 0x1200841. Before this, hr gave such a model no view depth, so it drew
+LOD 0. That meant the full leaf mesh, whose prepass fades the leaves out by distance (it discards when
+min(albedo.a, fade noise + cell noise + min(0, max(1.5·sat((d − 65) / (34 − 65)) − 1.5, −1.5))) < 0.5, with
+ns_param_color3 = (65, 34) and the same words as the game's blocks), and the billboard's degenerate LOD 0 stub. The result
+was trunks without crowns. Now the far `Obj_Tree_A_01` units draw LOD 2 (the 108-index billboard) and the three near
+ones LOD 0, so the crowns are drawn: nld 11.26 % → 9.54 % in `mirror_draw_45`. STOPGAP(lod-table): the record's near,
+plane and occluder tests are not done (such a model is drawn), and the shape records go through the bind pose.
+
+The `Land_HrlField_Tree_A_01` billboard (`billboard22`, VS `c15d67b2`) was not at fault: its VS turns the quad about
+the world Y axis towards the eye minus the world offset (c3 +188 / +220, c4 +64 / +72, the model's z axis c4 +8 / +40),
+and its mesh, formats (half4 / half2), LOD mesh bases and cull mode match the game's drawlog.

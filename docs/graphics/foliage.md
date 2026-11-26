@@ -261,6 +261,12 @@ else 1). C for these.
 5. The result is raised to the minimum LOD and stored in rec+0x14. When it is ≥ b`[T+0x4c]`, the mask bits 5..8 (the
    cascades) are cleared (0x836b8378). The cascades use this same LOD (I: one rec+0x14 per instance and view).
 
+**A model without an instance set** (an actor's, such as `Obj_Tree_A_01`) is not handled by `cull_instances_view`.
+`cull_cpu_shapes` gives it a model-level record instead: rec+0x60 = v.z of its sphere `[model+0x60]` (the union of its
+placed shape records) through the view's row 2, with the same fused multiply-adds (0x8009dec4..0x8009def0). The same
+owner test and rule then run inline (0x8009e000.., `g_84caa3e8` / `g_84caa3e0` at 0x8009e058..0x8009e074). hr computes
+that depth in `Renderer::render` from `GpuModel::placed_sphere`.
+
 **The distance rule's operations** (C, 0x836b876c..0x836b8874): g = fma(D, 0.02f, −1) (0.02f is `g_83e610ec`);
 c = 1 when g < 0, else 1 − (1 when g > 1, else g); v = fma(fma(c, fma(Q+0x40, S+0xd90, −1), 1), D, z); L − v and
 E·(L − v) in single precision; x·(n' − 2) in single, converted to double, divided by double(W), plus 1.0, truncated

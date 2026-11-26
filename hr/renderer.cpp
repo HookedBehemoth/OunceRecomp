@@ -2231,6 +2231,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             for (const float* p : planes) m = std::max(m, std::fma(p[2], vz, std::fma(p[1], vy, p[0] * vx)) - p[3]);
             if (!(m < sp[3])) view_culled[i] = 2, st.view_side++;
         }
+        // (a model without an instance set: cull_cpu_shapes's model-level record, 0x8009dec4..0x8009def0: rec+0x60 = v.z of
+        // its sphere [model+0x60] (the union of its placed shapes' records, GpuModel::placed_sphere) by the same view row and
+        // fused multiply-adds, which the inline LOD rule after it (0x8009e000..) reads as z. The record's near, plane and
+        // occluder tests are not done here: such a model is drawn. STOPGAP(lod-table): the shapes' records through the
+        // model's bind pose (a posed model's are through its current bones))
+        for (uint32_t i = 0; i < instances.size(); i++) {
+            const Instance& in = instances[i];
+            if (in.view_cull || in.template_matrices || !in.model || !in.model->lod_count) continue;
+            float sp[4];
+            if (!in.model->placed_sphere(in.world, sp)) continue;
+            view_z[i] = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
+        }
     }
     // (the instance LOD, step 9 of the per-view instance cull: f_836b82e0(rec, P) for each instance with a record, the
     // main view's, which its cascades draw too (I: one rec+0x14 per instance and view). docs/graphics/foliage.md "Recipe:

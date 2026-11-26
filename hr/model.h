@@ -209,6 +209,10 @@ public:
     /// matrix buffer. place null: the buffer is the template's (an instanced model, or no placement), so the record is in
     /// model space; else the buffer carries the placement (the 3x4 rows place times each bone's). False: no sphere
     bool shape_rec(uint32_t shape, const float* place, float out[4]) const;
+    /// The sphere [model+0x60] of a model without an instance set (its matrix buffer carries the placement): the shapes'
+    /// records through place (shape_rec), the first copied, the others unioned in (f_800a8000), as model_sphere does it
+    /// (cull_cpu_shapes 0x8009c210..0x8009c330). In world space. False: no shape has a sphere
+    bool placed_sphere(const float* place, float out[4]) const;
     /// The skeleton palette in bind pose (12 floats, a 3x4 row-major matrix, an entry: smooth entries the model's world
     /// matrix, rigid ones the model's world matrix times the bone's bind matrix)
     std::vector<float> palette;

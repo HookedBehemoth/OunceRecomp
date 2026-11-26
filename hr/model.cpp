@@ -1013,6 +1013,24 @@ bool GpuModel::shape_rec(uint32_t shape, const float* place, float out[4]) const
     return true;
 }
 
+bool GpuModel::placed_sphere(const float* place, float out[4]) const {
+    if (res_.models.empty()) return false;
+    M34 p;
+    std::copy(place, place + 12, p.begin());
+    Sphere5 acc{};
+    bool have = false;
+    for (const Shape& sh : res_.models[0].shapes) {
+        Sphere5 s;
+        if (!hr::shape_rec(sh, bone_world_, &p, s)) continue;
+        if (!have) acc = s, have = true;
+        else sphere_union(acc, s);
+    }
+    if (!have) return false;
+    for (int k = 0; k < 3; k++) out[k] = acc.c[k];
+    out[3] = acc.r;
+    return true;
+}
+
 bool instance_world_sphere(const float model_sphere[4], const float rows[12], const float scale[3], float out[4]) {
     if (!(model_sphere[3] >= 0)) return false;
     // (0x80828270..0x808282b8: t + fmadd(r2, cz, fmadd(r0, cx, r1 · cy)))
