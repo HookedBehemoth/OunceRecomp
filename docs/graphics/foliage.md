@@ -1,14 +1,14 @@
 # Foliage: stopgap sources and open questions
 
 The zoo runs the foliage pipeline for Moss, Turf, Stone, Undergrowth4, LowTree, Ornament and the forest: see
-`zoo/render/foliage.{h,cpp}` and `tools/dump/flnt.py`. This page keeps the sources behind the foliage STOPGAP tags,
+`hr/foliage.{h,cpp}` and `tools/dump/flnt.py`. This page keeps the sources behind the foliage STOPGAP tags,
 the other missing parts and open questions.
 
 Marks: C = read in the code, the stage IR or the bytes; I = inferred; U = unknown.
 
 ## STOPGAP(forest-params): the forest's 0x5400 block
 
-The forest draws (`foliage_forest_draw` 0x82c01af0, implemented in `zoo/render/foliage.cpp`) bind name 0xb = the
+The forest draws (`foliage_forest_draw` 0x82c01af0, implemented in `hr/foliage.cpp`) bind name 0xb = the
 0x5400 texture-param block `[[g_84e42540]+0x120]+0x4f8` (mesh u6, FS u8). The mesh stage indexes its 80-byte records
 by the forest type, (record word 1 >> 8) & 63 (c6 [type × 80] and [type × 80 + 8]; the second scales the per-instance
 random byte) (C, mesh IR).

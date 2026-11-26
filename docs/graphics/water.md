@@ -1,7 +1,7 @@
 # Water: stopgap sources, the surface simulation recipe and open questions
 
 The zoo reproduces the water-volume routing, `pass_closest_surface` and the slot-9 binder: see
-`zoo/render/model.cpp` and `zoo/render/renderer.cpp`. This page keeps the sources behind the water STOPGAP tags, the
+`hr/model.cpp` and `hr/renderer.cpp`. This page keeps the sources behind the water STOPGAP tags, the
 surface simulation the zoo does not run, and open questions.
 
 Marks: C = read in the game's code; D = seen in a capture's drawlog, blockdump or texdump; I = inferred; U = unknown.

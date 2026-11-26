@@ -51,7 +51,7 @@ the counts are index counts:
   - Colour: prog `9c5ad2a4f5a3f926` (codes `500b27d6180ac176` / `0fad8899ff08ecf0`), 19 draws of 87.
   - Prepass: prog `c1f407f92803753c` (codes `c15d67b20dbf938e` / `110c623cffb97b8e`), 20 draws.
   - No draw in the capture binds a `Tree_HrlField_Spruce*` texture.
-- The zoo draws LOD 0 of every shape in the main view (`zoo/render/model.cpp`, "the LOD build draws: LOD 0"). That
+- The zoo draws LOD 0 of every shape in the main view (`hr/model.cpp`, "the LOD build draws: LOD 0"). That
   is the 5196-index branch mesh and the leaf shapes.
 - The zoo frame shows the branches without the needles. So the zoo also loses the LOD-0 leaf shapes (U, zoo side).
   - The leaf material is `ns_alpha_select` 207, alpha test GEQUAL 0.5. It has the overwrite-vertex and expression

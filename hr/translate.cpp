@@ -31,7 +31,7 @@
 #include "shader_recompiler/program_header.h"
 #include "shader_recompiler/runtime_info.h"
 #include "translate_stamp.h"
-#include "../../renderer/vk_spv_late.h"
+#include "../renderer/vk_spv_late.h"
 
 namespace Shader::Optimization {   // (collect_shader_info_pass.cpp: NVN2 compute's storage buffer table, this thread's program)
 extern thread_local u32 g_nvn2_compute_ssbo_base;

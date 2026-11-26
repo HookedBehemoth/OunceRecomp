@@ -1,6 +1,8 @@
-// The device (gpu.h): its creation as renderer/vk_main.cpp create_device and vk_pool.cpp draw_device_extensions /
-// draw_features_resolved make the game's (every core feature but robust buffer access; shader objects, null descriptors,
-// extended dynamic state 3, maximal reconvergence when the device has it), without a window.
+// The device (gpu.h): a Vulkan 1.4 instance and device. Its creation follows renderer/vk_main.cpp create_device and
+// vk_pool.cpp draw_device_extensions / draw_features_resolved, which make the game's (every core feature but robust
+// buffer access; shader objects, null descriptors, extended dynamic state 3, maximal reconvergence when the device has
+// it), without a window. What stays an extension is no part of core 1.4: VK_EXT_shader_object, VK_KHR_robustness2,
+// VK_EXT_extended_dynamic_state3, VK_KHR_shader_maximal_reconvergence and VK_EXT_mesh_shader.
 #define VMA_IMPLEMENTATION
 #define VMA_STATIC_VULKAN_FUNCTIONS 1
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 0
@@ -42,8 +44,8 @@ bool Device::create(const Options& o, std::string& error) {
         layers.push_back("VK_LAYER_KHRONOS_validation");
     }
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    app.pApplicationName = "hookshot-zoo";
-    app.apiVersion = VK_API_VERSION_1_3;
+    app.pApplicationName = "hookshot";
+    app.apiVersion = VK_API_VERSION_1_4;
     VkDebugUtilsMessengerCreateInfoEXT mi{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
     mi.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT;
     mi.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
@@ -67,10 +69,10 @@ bool Device::create(const Options& o, std::string& error) {
     for (uint32_t i = 0; i < n; i++) {
         VkPhysicalDeviceProperties p;
         vkGetPhysicalDeviceProperties(all[i], &p);
-        const int score = p.apiVersion < VK_API_VERSION_1_3 ? -1 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : 0;
+        const int score = p.apiVersion < VK_API_VERSION_1_4 ? -1 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : 0;
         if (score > best_score) best = (int)i, best_score = score;
     }
-    if (best < 0 || best_score < 0) return error = "no Vulkan 1.3 GPU", false;
+    if (best < 0 || best_score < 0) return error = "no Vulkan 1.4 GPU", false;
     physical = all[best];
     vkGetPhysicalDeviceProperties(physical, &props);
 
@@ -78,6 +80,7 @@ bool Device::create(const Options& o, std::string& error) {
     std::vector<VkExtensionProperties> dexts(n);
     vkEnumerateDeviceExtensionProperties(physical, nullptr, &n, dexts.data());
     std::vector<const char*> want;
+    VkPhysicalDeviceVulkan14Features f14{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES};
     VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
     VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
     VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
@@ -87,8 +90,8 @@ bool Device::create(const Options& o, std::string& error) {
     VkPhysicalDeviceExtendedDynamicState3FeaturesEXT eds3{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_FEATURES_EXT};
     VkPhysicalDeviceShaderMaximalReconvergenceFeaturesKHR reconv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MAXIMAL_RECONVERGENCE_FEATURES_KHR};
     VkPhysicalDeviceMeshShaderFeaturesEXT mesh{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT};
-    f.pNext = &f11, f11.pNext = &f12, f12.pNext = &f13;
-    void** tail = &f13.pNext;
+    f.pNext = &f11, f11.pNext = &f12, f12.pNext = &f13, f13.pNext = &f14;
+    void** tail = &f14.pNext;
     auto add = [&](const char* name, void* s, void*& s_next) {
         if (!has_ext(dexts, name)) return false;
         want.push_back(name);
@@ -113,6 +116,9 @@ bool Device::create(const Options& o, std::string& error) {
         return error = "the GPU lacks dynamic rendering, synchronization2, device addresses, 64-bit integers, shader objects, null "
                        "descriptors or descriptor indexing with update after bind",
                false;
+    // (not used, so off: with local read on, the validation layer checks the attachment location mapping and warns for
+    // each fragment output that has no colour attachment, which the game's programs have by design (their writes drop))
+    f14.dynamicRenderingLocalRead = VK_FALSE;
     robust2.robustBufferAccess2 = robust2.robustImageAccess2 = VK_FALSE;   // (null descriptors only, as the game's device)
     f.features.robustBufferAccess = VK_FALSE;
     caps.maximal_reconvergence = has_reconv && reconv.shaderMaximalReconvergence;
@@ -166,7 +172,7 @@ bool Device::create(const Options& o, std::string& error) {
     VmaAllocatorCreateInfo ai{};
     ai.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
     ai.physicalDevice = physical, ai.device = device, ai.instance = instance;
-    ai.vulkanApiVersion = VK_API_VERSION_1_3;
+    ai.vulkanApiVersion = VK_API_VERSION_1_4;
     if (vmaCreateAllocator(&ai, &vma) != VK_SUCCESS) return error = "vmaCreateAllocator failed", false;
     VkCommandPoolCreateInfo pci{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pci.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;

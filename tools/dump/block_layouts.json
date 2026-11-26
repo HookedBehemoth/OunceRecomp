@@ -709,7 +709,7 @@
        "type": "float4x4",
        "name": "static_depth_shadow_proj",
        "conf": "C",
-       "note": "c3 0x3170 (mStaticDepthShadowProj): world -> (u, v, depth, 1) of the static depth shadow, an orthographic fit of GameBancParam ManualStaticDepthShadowAABBMin/Max along the sun travel, each 0..1 (zoo/render/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); C to 1e-8, sample_kokiri_day)"
+       "note": "c3 0x3170 (mStaticDepthShadowProj): world -> (u, v, depth, 1) of the static depth shadow, an orthographic fit of GameBancParam ManualStaticDepthShadowAABBMin/Max along the sun travel, each 0..1 (hr/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); C to 1e-8, sample_kokiri_day)"
       }
      ]
     }
@@ -992,14 +992,14 @@
        "type": "float",
        "name": "static_shadow_fade_start",
        "conf": "C",
-       "note": "env 0x3c8: the Model FS fades the mask A (the static depth shadow) out from here: X - SsaoDistDampWidth, X = [[scene+0xcf8]+0x528] (25 in both captures; I: the SSAO max view Z) (zoo/render/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); was fog_a_start)"
+       "note": "env 0x3c8: the Model FS fades the mask A (the static depth shadow) out from here: X - SsaoDistDampWidth, X = [[scene+0xcf8]+0x528] (25 in both captures; I: the SSAO max view Z) (hr/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); was fog_a_start)"
       },
       {
        "offset": 444,
        "type": "float",
        "name": "static_shadow_fade_end",
        "conf": "C",
-       "note": "env 0x3cc: X (25) (zoo/render/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); was fog_a_end)"
+       "note": "env 0x3cc: X (25) (hr/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias); was fog_a_end)"
       },
       {
        "offset": 448,
@@ -1048,7 +1048,7 @@
        "type": "float2",
        "name": "static_shadow_fine_radius",
        "conf": "C",
-       "note": "env 0x3f0 / 0x3f4: the fine map taps' radius in uv, [sobj+0xb88] x g_83e60944 (1/8192 each in Kokiri; sobj = [env+0xba8]) (zoo/render/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias))"
+       "note": "env 0x3f0 / 0x3f4: the fine map taps' radius in uv, [sobj+0xb88] x g_83e60944 (1/8192 each in Kokiri; sobj = [env+0xba8]) (hr/shadows.h StaticShadow; open words in shadows.md STOPGAP(static-bias))"
       },
       {
        "offset": 488,
@@ -1342,7 +1342,7 @@
    "declared_size": 14816,
    "bound_size": 14848,
    "layout_source": "f_80b64d80 (ubo_object_add_member 0x14, 1, 0x39e0, 0x10 at fog+0x11c8); members from the sharcb reflection",
-   "doc": "docs/graphics/fog.md; zoo/render/renderer.cpp (the froxel chain)",
+   "doc": "docs/graphics/fog.md; hr/renderer.cpp (the froxel chain)",
    "members": [
     {
      "index": 0,
@@ -3459,7 +3459,7 @@
   },
   "writer": "exposure_light_readback f_80357060 (+0x10/+0x20, zeroes +0x30..+0x8f each frame); the GPU adds +0x30..+0x6c (sky_analyze 499dbfd0721d2858) and +0x80..+0x8c (cube_map_probe_analyze ab7699ee7f536755)",
   "binding": "gsys_user1 storage buffer (0xc0 bound), one address in both captures",
-  "doc": "zoo/render/ambient.cpp; docs/graphics/ambient-probe.md"
+  "doc": "hr/ambient.cpp; docs/graphics/ambient-probe.md"
  },
  "reference_sage_room": {
   "source": "debug.blockdump=1500 (bridge commit 8c13f19c), zoo_static (SageRoom), work/oot/runs/blocks_sage; checked word for word against blockdump.bin; floats rounded, other words as hex",
@@ -4830,7 +4830,7 @@
   }
  },
  "sun_direction": {
-  "source": "zoo/render/palette.h main_light_travel; open questions in docs/graphics/palette-chain.md",
+  "source": "hr/palette.h main_light_travel; open questions in docs/graphics/palette-chain.md",
   "formula": "v = (sin A cos E, max(sin E, sin Emin), cos A cos E) with A = MainLightAzimuth, E = MainLightElevation, Emin = MainLightMinElevation (degrees x 0.01745329424738884f); m5 = -v/|v| (float32). C: bit-exact in both captures",
   "asset": "romfs WorldMgr/WorldParam/<world>.game__wm__WorldParam.bgyml ($parent chain); MainLightAzimuth/MainLightElevation/MainLightMinElevation",
   "min_elevation_default_deg": -90.0,
@@ -4948,7 +4948,7 @@
    "conf": "C (both scenes, all cascades; max err 2e-5 / 1e-3 / 8e-3 on ~250 translations)"
   },
   "ssao": {
-   "doc": "zoo/render/renderer.cpp (SSAO, pass_ssao_chain)",
+   "doc": "hr/renderer.cpp (SSAO, pass_ssao_chain)",
    "chain": [
     {
      "program": "ssao_compute_detect var 1",

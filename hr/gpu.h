@@ -1,4 +1,4 @@
-// The Vulkan device the renderer library draws with: a headless instance and device with what the translated programs
+// The Vulkan 1.4 device the renderer library draws with: a headless instance and device with what the translated programs
 // need (shader objects, the pools' set with update-after-bind and null descriptors, buffer device addresses, extended
 // dynamic state 3; docs/direct/shader-contract.md), VMA, one queue, and helpers for buffers, images and one-shot
 // submissions. Created by the zoo; a host that has its own device would make one from its handles instead.

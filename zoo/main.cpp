@@ -27,23 +27,23 @@
 #include "png.h"
 #include "scene.h"
 #include "sheet.h"
-#include "render/ambient.h"
-#include "render/assets.h"
-#include "render/byml.h"
-#include "render/bake.h"
-#include "render/probes.h"
-#include "render/gpu.h"
-#include "render/model.h"
-#include "render/palette.h"
-#include "render/renderer.h"
-#include "render/scene_inputs.h"
-#include "render/sky.h"
-#include "render/terrain.h"
-#include "render/foliage.h"
-#include "render/select.h"
-#include "render/translate.h"
-#include "render/vfx.h"
-#include "render/vfx_stopgap.h"
+#include "hr/ambient.h"
+#include "hr/assets.h"
+#include "hr/byml.h"
+#include "hr/bake.h"
+#include "hr/probes.h"
+#include "hr/gpu.h"
+#include "hr/model.h"
+#include "hr/palette.h"
+#include "hr/renderer.h"
+#include "hr/scene_inputs.h"
+#include "hr/sky.h"
+#include "hr/terrain.h"
+#include "hr/foliage.h"
+#include "hr/select.h"
+#include "hr/translate.h"
+#include "hr/vfx.h"
+#include "hr/vfx_stopgap.h"
 
 namespace {
 
@@ -59,10 +59,10 @@ bool g_dump_bloom = false;
 // (--trace, scene mode: the second frame's draws and dispatches as <out>/trace.tsv, trace.bin and trace_names.tsv
 // (Renderer::trace_begin), for tools/verify/verify.py inputs)
 bool g_trace = false;
-// (--no-bake, scene mode: the base map's baked AO and SH lightmaps (romfs Bake/Scene, render/bake.h) not loaded: c4
+// (--no-bake, scene mode: the base map's baked AO and SH lightmaps (romfs Bake/Scene, hr/bake.h) not loaded: c4
 // +0x84 / +0x88 stay 0 and gsys_user2 holds zeros)
 bool g_bake = true;
-// (--no-probes, scene mode: the map's baked light probes (romfs Bake/Probe/Scene, render/probes.h) not loaded: gsys_user5
+// (--no-probes, scene mode: the map's baked light probes (romfs Bake/Probe/Scene, hr/probes.h) not loaded: gsys_user5
 // and 879's ProbeReference hold five null pointers)
 bool g_probes = true;
 // (--no-dof: the depth of field (pass_dof: dof_mipmap, dof_final) not run)
@@ -90,9 +90,9 @@ bool g_bakeable_cascade_skip = true;
 bool g_proj_shadow = true;
 // (--no-volume-fog, scene mode: the volume fog's froxel chain (f_802b22a0) and composite (f_802a7380) not run)
 bool g_volume_fog = true;
-// (--no-terrain, scene mode: the map's terrain (zoo/render/terrain.h) not drawn)
+// (--no-terrain, scene mode: the map's terrain (hr/terrain.h) not drawn)
 bool g_terrain = true;
-// (--no-foliage, scene mode: the map's foliage (zoo/render/foliage.h) not run)
+// (--no-foliage, scene mode: the map's foliage (hr/foliage.h) not run)
 bool g_foliage = true;
 // (--tie-mark, scene mode: the foliage tie mark (Renderer::set_tie_mark) run and written to <out>/scene_NAME_ties.png:
 // the pixels where two passing foliage fragments differ in colour, i.e. where the foliage lists' order decides the pixel.
@@ -426,7 +426,7 @@ int sweep(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::Blank
             continue;
         if (!filter.empty() && n.find(filter) == std::string::npos) continue;
         // (the Foliage.Foliage* files are the foliage draws' material carriers (a dummy cube under a mesh shading model,
-        // their draw methods): drawn through the scene's foliage (zoo/render/foliage.h), not counted here)
+        // their draw methods): drawn through the scene's foliage (hr/foliage.h), not counted here)
         if (n.rfind("Foliage.Foliage", 0) == 0) continue;
         files.push_back("Model/" + n);
     }
@@ -902,16 +902,11 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         // IsForceEnableStaticDepthShadow actors (C by the code: f_805134c0 0x80514960), and the banc's Bakeable actors
         // (I: by the Kokiri capture's cascades; the code that reads Bakeable for this is not traced))
         in.static_cascade_skip = p.static_shadow_actor || (p.bakeable && g_bakeable_cascade_skip);
-        // (the shape block's world offset (blocks-camera.md): model_instance_setup gives a material entry flag 0x200 when
-        // its r_nbake_cast_ao is "true" and the unit has IsBakeCaster (0x80514940..0x8051494c), when the unit has
-        // IsForceEnableStaticDepthShadow or IsFarActor (+0x88 & 0x102000, 0x80514070..0x8051408c), or when its
-        // gsys_priority_hint is "vr" (M+0x15b == 3, 0x80514970..0x8051497c); the entry word's bit 1 branch is 0 on a first
-        // setup. Model +0x2fc bit 7 is set when no entry got it (0x80514f18..0x80514f4c). With bit 7,
-        // model_world_matrix_set 0x802ce300 splits the root translation T into 10 trunc(T / 10) (fcvtzs(T x 0.1f), times
-        // 1 / 0.1f) and the remainder; f_80828170 instead puts all of T in the offset when [[model+0x48]+0x70] bit 0 is
-        // set: STOPGAP(world-offset-full), that byte's writer not traced, the capture's per-actor mode
-        // (sample [world_offset]). The unit flags come from the actor's (banc Gyaml's) GameActorInfo row; a unit without
-        // a row gets only bits 0 and 0x800 (model_unit_actor_info_flags 0x80511c70 -> 0x80511ce0), none of the three)
+        // (the shape block's world offset: zero, the cell split or the full translation (hr/map.h world_offset_zero,
+        // world_offset_split). STOPGAP(world-offset-full): the full path's selecting byte [[model+0x48]+0x70] bit 0 has no
+        // traced writer, so the mode is the capture's per-actor one (sample [world_offset]). The unit flags come from the
+        // actor's (banc Gyaml's) GameActorInfo row; a unit without a row gets only bits 0 and 0x800
+        // (model_unit_actor_info_flags 0x80511c70 -> 0x80511ce0), none of the three)
         {
             // (the capture's mode: the instance's (h<banc Hash>), else its actor's when all its captured instances agree)
             char hkey[24];
@@ -919,16 +914,12 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             auto cap = p.hash ? desc.s.world_offset.find(hkey) : desc.s.world_offset.end();
             if (cap == desc.s.world_offset.end()) cap = desc.s.world_offset.find(p.actor);
             const std::string* captured = cap == desc.s.world_offset.end() ? nullptr : &cap->second;
-            const bool flag = (m->any_bake_cast_ao && (p.unit_flags & 0x80000)) || (p.unit_flags & 0x102000) || m->any_priority_vr;
+            const bool flag = hr::world_offset_zero(m->any_bake_cast_ao, m->any_priority_vr, p.unit_flags);
             const std::string mode = flag ? "zero" : captured && *captured == "full" ? "full" : "cell";
             if (!flag && !captured && desc.sample) offset_modes["cell (no captured mode: the full path not known)"]++;
             if (captured && *captured != mode) offset_mismatch.insert(p.actor + ": the capture's " + *captured + ", the code's " + mode);
             const float T[3] = {p.world[3], p.world[7], p.world[11]};
-            for (int r = 0; r < 3; r++) {
-                if (mode == "full") in.world_offset[r] = T[r];
-                else if (mode == "cell") in.world_offset[r] = (1.0f / 0.1f) * (float)(int32_t)(T[r] * 0.1f);
-                else if (mode != "zero") return std::fprintf(stderr, "zoo: %s: world offset mode %s unknown\n", p.actor.c_str(), mode.c_str()), 1;
-            }
+            if (mode != "zero") hr::world_offset_split(mode == "full", T, in.world_offset);
             offset_modes[mode]++;
         }
         in.shape_seed = p.shape_seed;
@@ -955,10 +946,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                         r.pack.empty() ? "" : (" (" + r.pack + ")").c_str(), r.offset[0], r.offset[1], r.offset[2]);
         }
         hr::TerrainOptions to;
-        // (the bake files: TerrainSceneCategoryForBake's hash, STOPGAP(terrain-bake-category): 3748694268 seen on HyruleField_Adult, 3784557986
-        // on the child maps; none (the Deku Tree, whose .child. bake files are all zero): the plain files first)
-        if (desc.terrain_bake_category == 3748694268u) to.bake_variants = {"adult", "", "child"};
-        else if (desc.terrain_bake_category == 0) to.bake_variants = {"", "child", "adult"};
+        to.bake_variants = hr::terrain_bake_variants(desc.terrain_bake_category);
         if (!scene.eye(to.eye)) std::printf("scene %s: terrain: the scene has no eye; tiles chosen for the origin\n", name.c_str());
         to.depth_passes = true;   // (the prepass with or without the sun's shadow, as for the models)
         hr::TerrainStats ts_st;
@@ -1762,8 +1750,7 @@ int main(int argc, char** argv) {
                 st.clock = desc.s.fog_clock, st.frame = desc.s.fog_frame, st.zpow = desc.s.fog_zpow, st.zpow_last = desc.s.fog_zpow_last;
                 std::copy(desc.s.fog_wind, desc.s.fog_wind + 3, st.wind);
             }
-            // (the VolumeFogArea actors of the map's bancs, their records sorted as volume_fog_update does (0x80491788):
-            // descending by the volume, then translation x, y, z; at most 32)
+            // (the VolumeFogArea actors of the map's bancs, their records sorted as volume_fog_update does)
             std::string fwhy;
             for (const zoo::SceneDesc::FogArea& fa : desc.fog_areas) {
                 hr::VolumeFogRecord r;
@@ -1773,14 +1760,7 @@ int main(int argc, char** argv) {
                 }
                 scene.fog_areas.push_back(r);
             }
-            auto key = [](const hr::VolumeFogRecord& a, const hr::VolumeFogRecord& b) {   // (> 0: b before a)
-                if (a.volume != b.volume) return b.volume - a.volume;
-                if (a.m[3] != b.m[3]) return b.m[3] - a.m[3];
-                if (a.m[7] != b.m[7]) return b.m[7] - a.m[7];
-                return b.m[11] - a.m[11];
-            };
-            std::stable_sort(scene.fog_areas.begin(), scene.fog_areas.end(), [&](const hr::VolumeFogRecord& a, const hr::VolumeFogRecord& b) { return key(a, b) < 0; });
-            if (scene.fog_areas.size() > 32) scene.fog_areas.resize(32);
+            hr::volume_fog_areas_sort(scene.fog_areas);
             if (!desc.banc_main.empty()) {
                 const std::string hb = desc.banc_main.substr(desc.banc_main.rfind('/') + 1);
                 if (!hr::volume_fog_height_map(*assets.romfs, hb, desc.s.fog_height_map_layer, scene.fog_height_map, fwhy))
@@ -2044,7 +2024,7 @@ int main(int argc, char** argv) {
             scene.cube_eye(C.eye);
             scene.cube_on = true;
             // (the cube cull camera's near / far: mgr+0x10 = 0.1, mgr+0x14 = 45 when the graphics mode is 0, else 100
-            // (f_80ea2d60); the mode from GameBancParam RenderingMode (scene.h, I: the link))
+            // (f_80ea2d60); the mode from GameBancParam RenderingMode (hr/map.h, I: the link))
             C.cull_near = 0.1f, C.cull_far = desc.rendering_mode > 0 ? 100.0f : 45.0f;
             std::printf("zoo: env cube: RenderingMode %d -> cull near %g far %g\n", desc.rendering_mode, C.cull_near, C.cull_far);
             if (sky_have) {

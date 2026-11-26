@@ -2,7 +2,7 @@
 
 The zoo draws the scenes' single-particle fog emitters into the fog pre-pass pair. It does the following:
 
-- loads the Vfx3 effect files (`zoo/render/vfx.{h,cpp}`, a port of `tools/dump/ptcl.py`): the BYML, the PtclBin's
+- loads the Vfx3 effect files (`hr/vfx.{h,cpp}`, a port of `tools/dump/ptcl.py`): the BYML, the PtclBin's
   esets, emitters, constant channels (FarmHash64 paths), renderers, shader containers and static meshes;
 - solves the one-time single-particle emitter in closed form and writes its c14, instance block, record 0 and live
   list (`vfx_single_particle`, `vfx_single_particle_blocks`);
@@ -11,7 +11,7 @@ The zoo draws the scenes' single-particle fog emitters into the fog pre-pass pai
   Kokiri and Kakariko, and `Land_HrlField_ZoraRiverFar_A_01`'s (`zoo/main.cpp`);
 - builds the draw-list key and sorts the list (`zoo/main.cpp`);
 - builds c13 `NnVfx3ViewParam`, the sampler state and the static meshes, and draws DrawPass 5, then DrawPass 3, into
-  the pair (`zoo/render/renderer.cpp`).
+  the pair (`hr/renderer.cpp`).
 
 The code cites the game functions. This page keeps the sources behind the vfx STOPGAP tags, recipes for the emitters
 and passes the zoo does not draw, and open questions. The continuous emitters and the ELink are in
@@ -93,7 +93,7 @@ overwrites it with `[[sys+0x1030]+0x22d0]` (C). The writer of that word is not t
 CustomShaderConstantBuffer0..4; it is called from `vfx_particle_renderer_res_init` 0x8128e0c0 and three sibling renderer
 inits (C). The writer of the contents is not traced. They look like gsys's: the camera direction and eye at +0x00 /
 +0x10, matrices at +0xc0 / +0x100, the wind at +0x140 (I). The zoo binds the HF capture's rt 44 block
-(`zoo/render/vfx_stopgap.h`) for every scene's draws, DrawPass 5 too.
+(`hr/vfx_stopgap.h`) for every scene's draws, DrawPass 5 too.
 
 ## What the zoo does not draw
 

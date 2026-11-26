@@ -3,8 +3,8 @@
 The camera block `gsys_context` (c3), the shape block `gsys_shape` (c4), the skeleton palette `gsys_skeleton` and the
 per-view block `gsys_scene_material` (c7) are laid out in
 [`tools/dump/block_layouts.json`](../../tools/dump/block_layouts.json), with each member's writer and the captured
-reference words. The zoo generates its offsets from that file (`zoo/render/gen_layouts.py`) and fills the blocks in
-`zoo/render/scene_inputs.cpp` and `zoo/render/model.cpp`. This page gives how to add a block to the JSON, the game's
+reference words. The zoo generates its offsets from that file (`hr/gen_layouts.py`) and fills the blocks in
+`hr/scene_inputs.cpp` and `hr/model.cpp`. This page gives how to add a block to the JSON, the game's
 writers in frame order, the members the zoo fills with neutral or captured values, and open questions.
 
 Marks: C = read in the code or the bytes; W = writer read, no shader check; I = inferred; U = unknown.

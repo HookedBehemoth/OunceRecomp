@@ -1,8 +1,8 @@
 # Ambient probe: stopgap sources and open questions
 
-The zoo reproduces the ambient record (`gsys_user1`): `sky_analyze` and its light block (`zoo/render/ambient.cpp`),
+The zoo reproduces the ambient record (`gsys_user1`): `sky_analyze` and its light block (`hr/ambient.cpp`),
 `cube_map_probe_analyze`, the env cube chain (face capture, `cubemap_mipmap`, the copy into the probe cube) and the
-ambient env words (`zoo/render/renderer.cpp`, `zoo/render/scene_inputs.cpp`). The code cites the game functions. This
+ambient env words (`hr/renderer.cpp`, `hr/scene_inputs.cpp`). The code cites the game functions. This
 page keeps the sources behind the env cube and sky light STOPGAP tags, the parts the zoo does not draw, and open
 questions. The baked light probes are in [light-probes.md](light-probes.md).
 

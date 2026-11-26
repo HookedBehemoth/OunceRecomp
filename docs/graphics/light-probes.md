@@ -2,8 +2,8 @@
 
 The zoo loads the baked light probes (`Bake/Probe/Scene/<map>/` meta.bkprmb, resident.bkprcb and the bkprb cells),
 picks each cell's level as the game's streaming does for the eye, and builds the five GPU buffers and their pointer
-table (`zoo/render/probes.{h,cpp}`). It packs the bake records `gsys_user2` and the c4 +0x84 / +0x88 words
-(`zoo/render/bake.{h,cpp}`, which fills unnamed material slots as `bake_records_fill` 0x83ad7f40 does). The code cites the game functions.
+table (`hr/probes.{h,cpp}`). It packs the bake records `gsys_user2` and the c4 +0x84 / +0x88 words
+(`hr/bake.{h,cpp}`, which fills unnamed material slots as `bake_records_fill` 0x83ad7f40 does). The code cites the game functions.
 
 This page keeps the sources behind the probe STOPGAP tags and open questions.
 
@@ -11,7 +11,7 @@ Marks: C = read in the code or the bytes; I = inferred; U = unknown.
 
 ## The interpolator: stopgap sources
 
-The zoo runs `light_probe_interpolator` and binds its ResultBuffer as `gsys_user6` (`zoo/render/renderer.cpp`
+The zoo runs `light_probe_interpolator` and binds its ResultBuffer as `gsys_user6` (`hr/renderer.cpp`
 `load_probe_interp` and the render slot code cite the game). The manager's program has local size 128×1×1;
 `cull_gpu_dispatch` 0x80364080 dispatches an 8×1×1 grid (C).
 

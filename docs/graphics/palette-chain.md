@@ -3,7 +3,7 @@
 The zoo reproduces the palette chain for a still scene: palette and WorldParam loading, the white-balance matrix
 (`scene_white_balance_update` 0x80355d20), the exposure words (`exposure_env_set` 0x803e16a0), c7
 `p_dynamic_exposure`, the sun colour and intensity, the fixed main-light direction, and the tonemap. The code in
-`zoo/render/palette.{h,cpp}` and `zoo/render/scene_inputs.{h,cpp}` cites the game functions. This page keeps the
+`hr/palette.{h,cpp}` and `hr/scene_inputs.{h,cpp}` cites the game functions. This page keeps the
 sources behind the STOPGAP tags, the exposure measurement the zoo does not run, and open questions.
 
 Marks: C = read in the code, or the formula reproduces the captured bytes; I = inferred; U = unknown.

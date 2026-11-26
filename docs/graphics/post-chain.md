@@ -1,7 +1,7 @@
 # Post chain: stopgap sources, passes not drawn and open questions
 
 The zoo runs the post chain from the sun occlusion to the present (the fog composite and the froxel chain, the half
-colour, DOF, bloom, the tonemap, SMAA): see `zoo/render/renderer.cpp`, which cites the game functions and
+colour, DOF, bloom, the tonemap, SMAA): see `hr/renderer.cpp`, which cites the game functions and
 [tools/dump/post_chain.json](../../tools/dump/post_chain.json)'s code keys. The fog's stopgaps are in
 [fog.md](fog.md). This page keeps the sources behind the post STOPGAP tags, the passes the zoo does not draw, and open
 questions.
@@ -122,7 +122,7 @@ The frame start has a separate 256×144 occlusion-test depth (`d31709d4…`, the
 The rest is the view frustum record: matrices at +0x40 / +0x70 / +0xa0 / +0xe0, planes at +0x120 / +0x1a0.
 
 +0x300 `mOcclusionDivideNum` = u32 (32, 18), followed by (1/32, 1/18), as captured. The zoo writes those words
-(`zoo/render/renderer.cpp`, the AglDepthBufferExView it builds). I: ceil(1920/60), ceil(1080/60). The writer is U: find it through the
+(`hr/renderer.cpp`, the AglDepthBufferExView it builds). I: ceil(1920/60), ceil(1080/60). The writer is U: find it through the
 program block's member index and the ubo member store.
 
 ### Others

@@ -1,7 +1,7 @@
 # Terrain: stopgap sources and open questions
 
-The zoo draws the terrain from the game's files with the game's TerrainGround programs (`zoo/render/terrain.{h,cpp}`,
-`zoo/scene.{h,cpp}`). It does the following:
+The zoo draws the terrain from the game's files with the game's TerrainGround programs (`hr/terrain.{h,cpp}`,
+`hr/map.{h,cpp}`). It does the following:
 
 - reads `TerrainSceneName` and the terrain actors;
 - parses the `.tscb` and the TARB tiles (the block-linear GPU parts, deswizzled);
@@ -19,7 +19,7 @@ Captures: `work/oot/runs/sample_kokiri_day`, `terrain_mesh_kokiri` (the same ove
 
 ## STOPGAP(terrain-lod): ranges and tile selection
 
-`zoo/render/terrain.cpp` computes the ranges, the `gsys_user0` rows and the leaf and cull tests as the game does, and
+`hr/terrain.cpp` computes the ranges, the `gsys_user0` rows and the leaf and cull tests as the game does, and
 cites the game functions (`tera_lod_ratios`, `tera_view_set_size`, `tera_lod_ranges_scale`, `tera_ground_select`,
 `tera_ground_node_test`). The scene setup is `tera_scene_init` 0x80a38800 and `tera_scene_load_tscb` 0x80a34fa0; the
 per-view setup is `tera_scene_view_setup` 0x80a39c40, `tera_view_init` 0x80a39ff0 and `tera_view_ranges_update`

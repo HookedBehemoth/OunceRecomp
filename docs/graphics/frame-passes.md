@@ -1,6 +1,6 @@
 # Frame passes the zoo does not reproduce
 
-The zoo's frame order is in the header comment of `Renderer::render` in `zoo/render/renderer.cpp`. Each step there
+The zoo's frame order is in the header comment of `Renderer::render` in `hr/renderer.cpp`. Each step there
 names the game function, address and condition it reproduces. This page lists only what is left:
 
 - the game's frame structure, which you need to place a new pass;

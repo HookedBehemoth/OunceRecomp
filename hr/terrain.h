@@ -28,6 +28,15 @@ struct TerrainScene {
     float offset[3] = {0, 0, 0};
 };
 
+/// TerrainOptions::bake_variants for a map's GameBancParam TerrainSceneCategoryForBake (its hash).
+/// STOPGAP(terrain-bake-category): 3748694268 seen on HyruleField_Adult, 3784557986 on the child maps; none (the Deku
+/// Tree, whose .child. bake files are all zero): the plain files first
+inline std::vector<std::string> terrain_bake_variants(uint32_t category) {
+    if (category == 3748694268u) return {"adult", "", "child"};
+    if (category == 0) return {"", "child", "adult"};
+    return {"child", "", "adult"};
+}
+
 struct TerrainOptions {
     float eye[3] = {0, 0, 0};
     // (the bake files' variant: tried in this order (".child." -> "<area>.child.bake_ao.extm"; "" the plain file))

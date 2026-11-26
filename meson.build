@@ -69,8 +69,10 @@ subdir('third_party/zstd')
 subdir('third_party/sirit')
 subdir('third_party/eden')
 subdir('renderer')
-# (the zoo: a standalone executable and its renderer library over the game's files, no game code; opt-in, so a game's
-# build never configures it: meson setup --native-file renderer/meson/clang.ini -Dzoo=true build/zoo)
+# (the renderer rewrite: the renderer library (hr/) and the zoo (zoo/), the standalone executable that tests it over the
+# game's files, no game code; opt-in, so a game's build never configures them:
+# meson setup --native-file renderer/meson/clang.ini -Dzoo=true build/zoo)
 if get_option('zoo')
+  subdir('hr')
   subdir('zoo')
 endif

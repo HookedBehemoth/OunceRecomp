@@ -4,7 +4,7 @@ The zoo reproduces the sun shadow: the depth prepass, the cascade splits and fit
 0x80492370, `sun_shadow_view_update` 0x80731040 and its callees), the caster flags (`model_render_state_from_render_info`
 0x80451d60 through `f_8051f560`), the shadow mask `shadow_pre_pass_merge`, SSAO (`pass_ssao_chain` 0x802a0590), the
 static depth shadow (fine and coarse maps, mask variation 51), and projection shadow B. The code in
-`zoo/render/shadows.{h,cpp}`, `renderer.cpp`, `model.cpp`, `scene.cpp` and `main.cpp` cites the game functions. The
+`hr/shadows.{h,cpp}`, `renderer.cpp`, `model.cpp`, `map.cpp` and `zoo/main.cpp` cites the game functions. The
 captured cascade matrices are in [`tools/dump/block_layouts.json`](../../tools/dump/block_layouts.json) `sun_shadow`.
 
 This page keeps the sources behind the shadow STOPGAP tags, the shadow passes the zoo does not draw, and open

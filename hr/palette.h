@@ -128,6 +128,9 @@ VolumeFogScene volume_fog_scene(const Palette& palette, const Palette& world);
 /// params f_80db8770, the noise f_80de7c30). false: the param file is unreadable (why)
 bool volume_fog_area(const Romfs& romfs, const std::string& params, const float t[3], const float r[3], const float s[3], VolumeFogRecord& out,
                      std::string& why);
+/// The area records in volume_fog_update's order (0x80491788): descending by the volume, then translation x, y, z; at
+/// most 32 kept
+void volume_fog_areas_sort(std::vector<VolumeFogRecord>& areas);
 /// `mtx34_inverse` 0x8035d5a0: the 3x4 affine inverse, instruction by instruction; false: singular
 bool mtx34_inverse(const float m[12], float out[12]);
 

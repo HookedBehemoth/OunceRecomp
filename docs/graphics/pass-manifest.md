@@ -3,7 +3,7 @@
 `tools/dump/pass_manifest.py` lists what each program reads and joins it with one captured frame. Other tools use its
 reflection index and code keys (`program_select.py`, `ptcl.py`, `sharcb.py`). The binding conventions it checked
 (uniform block at location L = c(3+L), sampler at location L = texture word c2 + 0x20 + 8L, storage buffer at
-location L = the driver bank's slot L) are in the zoo's binder (`zoo/render/renderer.cpp`, `zoo/render/translate.h`).
+location L = the driver bank's slot L) are in the zoo's binder (`hr/renderer.cpp`, `hr/translate.h`).
 
 The output is in `work/graphics/manifest/` (not in git).
 
@@ -61,7 +61,7 @@ How to read the table:
 - **Work.** Counts for K / D / H: `d` draws, `j` job draws, `x` dispatches, "—" not in that frame.
 - **Targets and reads.** These are image ids (`#id`) from K's drawlog, or from D or H when K has no such pass.
   Reads list only images that a pass renders, copies or clears (written A, C, L or S), not asset textures.
-- **Zoo.** "step N" is step N of the header comment of `Renderer::render` in `zoo/render/renderer.cpp`.
+- **Zoo.** "step N" is step N of the header comment of `Renderer::render` in `hr/renderer.cpp`.
   "present" is `Renderer::present`. "—" means the pass is not in the zoo.
 
 | # | List | Pass (owner, address) | Work K / D / H | Programs | Targets | Reads | Zoo |

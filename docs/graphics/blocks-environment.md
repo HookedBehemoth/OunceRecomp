@@ -4,7 +4,7 @@ The environment block `gsys_environment` is the Model programs' fragment c6 (c4 
 declares 1,824 bytes; the game binds 16,960. The layout, the writer of each member, the procedural struct's defaults,
 the system texture slots and the captured reference words are in
 [`tools/dump/block_layouts.json`](../../tools/dump/block_layouts.json). The zoo generates its offsets from that file
-(`zoo/render/gen_layouts.py`) and fills the block in `BlankScene::environment` (`zoo/render/scene_inputs.cpp`).
+(`hr/gen_layouts.py`) and fills the block in `BlankScene::environment` (`hr/scene_inputs.cpp`).
 
 The zoo writes only the main light, the exposure words, the shadow, ambient, fog and sky-fog words, and the hemisphere
 colours. This page gives the game's writers for the rest: the light objects, the procedural struct's light set, and

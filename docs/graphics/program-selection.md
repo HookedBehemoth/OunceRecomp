@@ -1,6 +1,6 @@
 # Program selection: the game's call chain, the parts not modelled and open questions
 
-The zoo picks a shape's program per pass slot from the files alone: see `zoo/render/select.{h,cpp}` and
+The zoo picks a shape's program per pass slot from the files alone: see `hr/select.{h,cpp}` and
 `tools/dump/program_select.py` (`select`, `check`, `drawn`). This page keeps the game's call chain, the parts of the
 selection neither models, the validation, and open questions.
 
@@ -10,7 +10,7 @@ Everything is decided at model load, once per shape; no scene, environment, time
 
 ## The call chain (C)
 
-`zoo/render/select.{h,cpp}` cites the selection chain (the static key, the range, the slot and set fallbacks, the gsys
+`hr/select.{h,cpp}` cites the selection chain (the static key, the range, the slot and set fallbacks, the gsys
 maps). The rest of the game's chain, for the open questions below:
 
 - `model_resource_setup` 0x804558a0 → `shape_list_draw_driver` 0x804566e0 → `shape_list_scratch_driver` 0x8044cb30 →

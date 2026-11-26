@@ -1,7 +1,7 @@
 # Texture fallback: stopgap sources, the default textures and open questions
 
 The zoo resolves an unshipped texture name through `UnifyTex` and binds Gray2D for a name it still cannot find: see
-`zoo/render/assets.cpp` and `zoo/render/model.cpp`. This page keeps the source behind STOPGAP(missing-texture), the
+`hr/assets.cpp` and `hr/model.cpp`. This page keeps the source behind STOPGAP(missing-texture), the
 engine's default textures that stand in for absent system textures, and open questions.
 
 Marks: C = read in the code or the data; I = inferred.

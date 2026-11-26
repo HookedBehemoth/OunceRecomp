@@ -1,11 +1,15 @@
-# The zoo
+# The renderer library and the zoo
 
-The zoo is a standalone executable and the reference implementation of the game's renderer. It loads the game's own
-files (BFRES models, BNTX textures through the prepared store, BFSHA and SHARCB shader archives with their binaries),
-runs the game's frame passes in the game's order with the game's programs, and compares each presented frame with a
-golden image. It contains no recompiled game code, no NVN bridge and no player.
+The renderer library (`hr/`, namespace `hr`, static library `hookshot_render`) is the reference implementation of the
+game's renderer on Vulkan 1.4. It loads the game's own files (BFRES models, BNTX textures through the prepared store,
+BFSHA and SHARCB shader archives with their binaries) and runs the game's frame passes in the game's order with the
+game's programs.
 
-Each zoo function names the game function it reproduces (label and address) and the order and conditions it
+The zoo (`zoo/`) is a standalone executable that tests the library: it reads the arguments, the scene descriptions and
+the samples, drives the library, and compares each presented frame with a golden image. Neither contains recompiled
+game code, the NVN bridge or a player.
+
+Each library function names the game function it reproduces (label and address) and the order and conditions it
 reproduces. Every value the zoo does not yet compute as the game does carries a `STOPGAP(<id>)` tag; the register of
 those ids is [zoo-inputs.md](zoo-inputs.md).
 
@@ -31,9 +35,10 @@ those ids is [zoo-inputs.md](zoo-inputs.md).
    build/zoo/zoo/zoo --scene kokiri_day     # a scene
    ```
 
-- `-Dzoo` is off by default, so a game's build never configures the zoo. `meson compile -C build/zoo zoo` builds only
-  the zoo and what it links (the translator, Sirit, zstd's decoder), not `ounce_renderer.so`.
-- The zoo needs `libvulkan` and `zlib` from the system.
+- `-Dzoo` is off by default, so a game's build never configures the library or the zoo. `meson compile -C build/zoo zoo`
+  builds only the zoo and what it links (the library, the translator, Sirit, zstd's decoder), not `ounce_renderer.so`.
+- The library needs `libvulkan` from the system, and a GPU and driver with Vulkan 1.4. The zoo also needs `zlib`.
+- After you move or rename library files, run `meson setup --reconfigure build/zoo`.
 - Defaults: `--romfs work/dump/romfs`, `--store work/oot/game/prepared/tex` (the prepared texture store that
   `ounce build` makes), `--goldens work/zoo/goldens`, `--out work/zoo/out`, `--slot 0` (the pass slot),
   `--cache work/zoo/cache`.
@@ -42,8 +47,8 @@ those ids is [zoo-inputs.md](zoo-inputs.md).
 
 `--scene NAME` loads `games/oot/zoo/NAME.toml`, else the sample `games/oot/zoo/samples/NAME.toml`.
 
-- A description (`zoo_static`, `zoo_anim`, `zoo_physics`, `zoo_shadows`) names a base map; the zoo places its kept
-  actors from the Static and Dynamic bancs. Without a sample it uses the Sage Room capture's camera
+- A description (`zoo_static`, `zoo_anim`, `zoo_physics`, `zoo_shadows`) names a base map; the library places its kept
+  actors from the Static and Dynamic bancs (`hr/map.cpp`). Without a sample it uses the Sage Room capture's camera
   (`STOPGAP(capture-camera)`).
 - A sample adds the view of a game frame: its `[capture]`, `[camera]`, `[environment]` and `[volume_fog]` tables.
   `tools/dump/sample_from_run.py` writes a sample from a capture run. The samples are `dekutree`, `hyrulefield_adult`,
@@ -51,49 +56,83 @@ those ids is [zoo-inputs.md](zoo-inputs.md).
 
 ## Layout
 
+### The zoo (`zoo/`): test orchestration
+
 | File | What |
 |---|---|
 | `zoo/main.cpp` | Arguments, the item loop, the sweep, the scene mode, the checks and the goldens |
 | `zoo/png.*` | The RGBA8 PNG writer and reader |
-| `zoo/scene.*` | `--scene`: a description or a sample; the bancs' kept actors as placed models; the effect locators and fog areas |
+| `zoo/scene.*` | `--scene`: the TOML of a description or a sample; it asks the library for the map (`hr/map.h`) |
 | `zoo/sheet.*` | `--sheet(s)`: contact-sheet pages, with a 5x7 bitmap font for the labels |
 | `zoo/captured.*` | The A/B substitution inputs from a capture (`--captured-*`); test inputs, not part of the library |
-| `zoo/render/reader.h` | A consuming reader over a file in memory, with NintendoWare strings and dictionaries |
-| `zoo/render/romfs.*` | romfs files; `.zs` decompressed with the dictionaries from `Pack/ZsDic.pack.zs` |
-| `zoo/render/assets.*` | The romfs, the external strings, the shader archives (parsed once, kept), the texture store |
-| `zoo/render/bfres.*`, `bfsha.*`, `sharcb.*` | Ports of `tools/dump/bfres.py`, `bfsha.py` and `sharcb.py` |
-| `zoo/render/byml.*` | BYML in both byte orders (bancs, bake files, effect files) |
-| `zoo/render/meshlet.*` | Meshlet shapes decoded to triangles at load ([meshlets.md](meshlets.md)) |
-| `zoo/render/select.*` | Program selection, a port of `tools/dump/program_select.py` |
-| `zoo/render/texstore.*` | The prepared texture store (`ounce/tex/src/store.rs`) |
-| `zoo/render/gpu.*` | The device: headless, shader objects, null descriptors, EDS3; VMA |
-| `zoo/render/pool.*` | The pools' descriptor set and the storage-buffer window table that the translated programs read |
-| `zoo/render/translate.*`, `gen_stamp.py` | Stage binaries to SPIR-V shader objects; the translation stamp |
-| `zoo/render/model.*` | A model on the GPU: buffers, textures, the program per shape, vertex fetch, material block, state |
-| `zoo/render/scene_inputs.*`, `gen_layouts.py` | The engine's blocks (camera, environment, shape, per view) and system textures; `layouts.h` from `tools/dump/block_layouts.json` |
-| `zoo/render/palette.*` | The WorldParam and EnvPalette chain: palette values, the sun, exposure, the fog sets |
-| `zoo/render/sky.*` | The sky: its parameter files, the sky LUT bake and the sky draw's blocks |
-| `zoo/render/ambient.*` | The ambient record's sky SH and light block |
-| `zoo/render/probes.*`, `bake.*` | The baked light probes (`gsys_user5`) and the baked AO and SH lightmaps (`gsys_user2`) |
-| `zoo/render/shadows.*` | The sun cascades, the static depth shadow and the projection shadows |
-| `zoo/render/terrain.*` | The terrain: tile selection, height and normal maps, its blocks |
-| `zoo/render/foliage.*` | The foliage: placement files, the compute chain's blocks, the draw lists |
-| `zoo/render/vfx.*`, `vfx_stopgap.h` | Vfx3 effect files, the TinyMT, the single-particle emitter's blocks |
-| `zoo/render/renderer.*` | The frame: targets, the frame arena, the passes in the game's order, the draw binding, present and read back |
-| `zoo/render/shaders/*.comp` | The zoo's own computes: the stand-in tonemap and the ZOO-ONLY passes (see [Exact checks](#exact-checks)) |
 
-**The library boundary.** `zoo/render` (namespace `hr`) depends only on Vulkan, VMA, the translator, Sirit and zstd. It
-does not depend on the zoo's `main`, the game, `runtime/` or `renderer/`. A host gives it a `Device` and calls:
+### The library (`hr/`)
 
+| File | What |
+|---|---|
+| `hr/reader.h` | A consuming reader over a file in memory, with NintendoWare strings and dictionaries |
+| `hr/romfs.*` | romfs files; `.zs` decompressed with the dictionaries from `Pack/ZsDic.pack.zs` |
+| `hr/assets.*` | The romfs, the external strings, the shader archives (parsed once, kept), the texture store |
+| `hr/bfres.*`, `bfsha.*`, `sharcb.*` | Ports of `tools/dump/bfres.py`, `bfsha.py` and `sharcb.py` |
+| `hr/byml.*` | BYML in both byte orders (bancs, bake files, effect files) |
+| `hr/meshlet.*` | Meshlet shapes decoded to triangles at load ([meshlets.md](meshlets.md)) |
+| `hr/select.*` | Program selection, a port of `tools/dump/program_select.py` |
+| `hr/texstore.*` | The prepared texture store (`ounce/tex/src/store.rs`) |
+| `hr/gpu.*` | The Vulkan 1.4 device: headless, shader objects, null descriptors, EDS3; VMA |
+| `hr/pool.*` | The pools' descriptor set and the storage-buffer window table that the translated programs read |
+| `hr/translate.*`, `gen_stamp.py` | Stage binaries to SPIR-V shader objects; the translation stamp |
+| `hr/model.*` | A model on the GPU: buffers, textures, the program per shape, vertex fetch, material block, state |
+| `hr/map.*` | A map from the romfs: the bancs' kept actors as placed models (Presence flags, the pre-actor rule), the effect locators and fog areas, the GameBancParam chain's settings (static depth shadow, terrain scenes, projection shadow B, SSAO); the world offset rule |
+| `hr/scene_inputs.*`, `gen_layouts.py` | The engine's blocks (camera, environment, shape, per view) and system textures; `layouts.h` from `tools/dump/block_layouts.json` |
+| `hr/palette.*` | The WorldParam and EnvPalette chain: palette values, the sun, exposure, the fog sets |
+| `hr/sky.*` | The sky: its parameter files, the sky LUT bake and the sky draw's blocks |
+| `hr/ambient.*` | The ambient record's sky SH and light block |
+| `hr/probes.*`, `bake.*` | The baked light probes (`gsys_user5`) and the baked AO and SH lightmaps (`gsys_user2`) |
+| `hr/shadows.*` | The sun cascades, the static depth shadow and the projection shadows |
+| `hr/terrain.*` | The terrain: tile selection, height and normal maps, its blocks |
+| `hr/foliage.*` | The foliage: placement files, the compute chain's blocks, the draw lists |
+| `hr/vfx.*`, `vfx_stopgap.h` | Vfx3 effect files, the TinyMT, the single-particle emitter's blocks |
+| `hr/renderer.*` | The frame: targets, the frame arena, the passes in the game's order, the draw binding, present and read back |
+| `hr/shaders/*.comp` | The library's own computes: the stand-in tonemap and the ZOO-ONLY passes (see [Exact checks](#exact-checks)) |
+
+### The library boundary
+
+`hr/` depends only on Vulkan 1.4, VMA, the translator, Sirit and zstd. It includes nothing from `zoo/`, the game,
+`runtime/` or `renderer/` (except `renderer/vk_spv_late.*`, which it compiles in). `hr/meson.build` defines `hr_dep`;
+a host links it and includes the headers as `"hr/<name>.h"`. A host gives the library a `Device` and calls:
+
+- `load_map`, with the actors to keep, the game flags and the pre-actor judge points (`MapQuery`);
 - `Renderer::create`, `render` and `present`;
 - `GpuModel::load` and `unload`;
-- `SceneInputs`, which the host implements (`BlankScene` is the zoo's).
+- `SceneInputs`, which the host implements (`BlankScene` is the library's).
+
+What belongs where:
+
+- **`hr/`:** everything a build inside the game also needs: file formats, the rules that turn the game's files into
+  draws, and the frame.
+- **`zoo/`:** arguments, descriptions and samples, captured state inputs, checks, goldens, sheets and dumps.
+
+Scene assembly is not yet moved: `zoo/main.cpp` still fills `BlankScene` from the palette, the sky files and the map
+(`main`), creates the map's models, terrain, foliage, bake and probes (`run_scene`), and builds the vfx draws from the
+ELink users. Move a piece into `hr/` when you next change it.
+
+### Vulkan 1.4
+
+- `Device::create` asks for API 1.4 and takes only a 1.4 GPU. VMA and the library's own shaders
+  (`glslangValidator --target-env vulkan1.4`) use the same version.
+- The device enables every core feature that the GPU reports, except `robustBufferAccess` and
+  `dynamicRenderingLocalRead`. The library doesn't use local read; with it on, the validation layer warns for each
+  fragment output without a colour attachment, which the game's programs have by design.
+- These stay extensions, because 1.4 doesn't include them: `VK_EXT_shader_object`, `VK_KHR_robustness2` (or the `EXT`
+  one), `VK_EXT_extended_dynamic_state3`, `VK_KHR_shader_maximal_reconvergence` (optional) and `VK_EXT_mesh_shader`
+  (optional).
+- The translated programs keep the SPIR-V version that the translation settings copied from `renderer/` give.
 
 **Copied, not shared, from `renderer/`.** The translation settings come from `renderer/vk_shader.cpp`: `Code` and
 `parse_bytes`, `Env`, `make_profile`, `host_info`, the vertex and fragment translation, and `finish`'s interface part.
 `pool.cpp` follows `vk_pool.cpp`'s `make_set`, and the vertex fetch follows `vk_draw.cpp`'s `vertex_fetch`. They are
 copied because those regions are stamped into the game's program cache (`renderer/meson/shader_stamp.py`). **When you
-change the translation settings in `vk_shader.cpp`, make the same change in `zoo/render/translate.cpp`.** The binding
+change the translation settings in `vk_shader.cpp`, make the same change in `hr/translate.cpp`.** The binding
 contract is [shader-contract.md](../direct/shader-contract.md).
 
 ## The checks and the goldens

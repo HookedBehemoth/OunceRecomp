@@ -554,6 +554,17 @@ VolumeFogScene volume_fog_scene(const Palette& p, const Palette& w) {
     return s;
 }
 
+void volume_fog_areas_sort(std::vector<VolumeFogRecord>& areas) {
+    auto key = [](const VolumeFogRecord& a, const VolumeFogRecord& b) {   // (> 0: b before a)
+        if (a.volume != b.volume) return b.volume - a.volume;
+        if (a.m[3] != b.m[3]) return b.m[3] - a.m[3];
+        if (a.m[7] != b.m[7]) return b.m[7] - a.m[7];
+        return b.m[11] - a.m[11];
+    };
+    std::stable_sort(areas.begin(), areas.end(), [&](const VolumeFogRecord& a, const VolumeFogRecord& b) { return key(a, b) < 0; });
+    if (areas.size() > 32) areas.resize(32);
+}
+
 bool volume_fog_area(const Romfs& romfs, const std::string& params, const float t[3], const float r[3], const float sc[3], VolumeFogRecord& P,
                      std::string& why) {
     P = VolumeFogRecord();
@@ -569,7 +580,7 @@ bool volume_fog_area(const Romfs& romfs, const std::string& params, const float 
     // (the box: the actor's rotation x the scale per column, its translation (f_80df8100 0x80df82d0..0x80df8350: [actor
     // matrix] x scale, read from the actor's +0x1f0 object +0x31c.. / +0x34c..). The actor matrix's maker is not read (I):
     // R = Rz (Ry Rx) of the banc's Rotate, float sines and products ((a0 b0 + a1 b1) + a2 b2) reproduces the Kokiri and Deku
-    // Tree boxes bit for bit and HF's but 7 of 171 words (1 ulp); scene.cpp's double form leaves signed zeros there)
+    // Tree boxes bit for bit and HF's but 7 of 171 words (1 ulp); srt_matrix's double form (map.cpp) leaves signed zeros there)
     {
         const float sx = std::sin(r[0]), cx = std::cos(r[0]), sy = std::sin(r[1]), cy = std::cos(r[1]), sz = std::sin(r[2]), cz = std::cos(r[2]);
         const float Rx[9] = {1, 0, 0, 0, cx, -sx, 0, sx, cx}, Ry[9] = {cy, 0, sy, 0, 1, 0, -sy, 0, cy}, Rz[9] = {cz, -sz, 0, sz, cz, 0, 0, 0, 1};

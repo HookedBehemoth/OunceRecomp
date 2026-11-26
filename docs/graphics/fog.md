@@ -1,8 +1,8 @@
 # Fog: stopgap sources, passes not drawn and open questions
 
-The zoo writes the sky-fog env words 0x640..0x68c and their item copy (`zoo/render/sky.cpp`), runs the composite
+The zoo writes the sky-fog env words 0x640..0x68c and their item copy (`hr/sky.cpp`), runs the composite
 (TYPE 2) as the game's shader, and runs the volume fog froxel chain (879, 881, 882, 889) with its SceneContext built
-word by word, the global and area records (`volume_fog_record_pack`) and noise generator 2 (`zoo/render/palette.cpp`,
+word by word, the global and area records (`volume_fog_record_pack`) and noise generator 2 (`hr/palette.cpp`,
 `scene_inputs.cpp`, `renderer.cpp`). The code cites the game functions.
 
 This page keeps the sources behind the fog STOPGAP tags, the fog passes the zoo does not draw, and open questions. The
@@ -67,7 +67,7 @@ The sources are known. Each needs zoo code, not RE.
 ### The pre-pass pair: vfx DrawPass 5 and 3
 
 The zoo clears the pair, draws the single-particle DrawPass 5 and DrawPass 3 emitters into it and composites it
-(`zoo/render/renderer.cpp`). It leaves out:
+(`hr/renderer.cpp`). It leaves out:
 
 - the continuous emitters (the Zora River waterfall, 107 of HF rt 42's draws; the morning fog; `HyruleField_KokiriFog_00`)
   and the RandomType 0 emitters (`HrlField_Desert_00`): [vfx-sim.md](vfx-sim.md) "Recipe: the continuous fog emitters";

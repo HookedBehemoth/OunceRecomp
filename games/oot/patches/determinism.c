@@ -14,7 +14,7 @@
      replaced, after the game's draw (which still advances the stream), by MurmurHash3_x86_32 of the name with the
      seed as its seed: "<eset>" for the eset, "<eset>/<emitter>" for a module. The zoo computes the same.
      The names: an eset resource's +0x48 is its binary record, whose +0 is the name (vfx_eset_create's resource x23;
-     f_812721f0 reads its emitter count at [+0x48]+0x10, the record's array count, zoo/render/vfx.cpp); an emitter
+     f_812721f0 reads its emitter count at [+0x48]+0x10, the record's array count, hr/vfx.cpp); an emitter
      instance's +0x18 is its resource (vfx_emitter_init 0x8125ba4c), whose +0x30 is the binary record (+0x84 read at
      0x8125ba68), name at +0; the creation context's +0x18 is the eset, +0x20 the emitter instance (vfx_emitter_init's
      context at sp+0x30..0x60, 0x8125bc2c..0x8125bc54).

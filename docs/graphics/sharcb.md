@@ -1,7 +1,7 @@
 # agl shader archives (`.sharcb`, BAHS v11): where they are and open questions
 
 Most programs of a frame that are not in a BFSHA (post effects, sky, lighting passes, compute) come from agl's shader
-archives. The format is read by `zoo/render/sharcb.{h,cpp}` and `tools/dump/sharcb.py` (programs, the option values of
+archives. The format is read by `hr/sharcb.{h,cpp}` and `tools/dump/sharcb.py` (programs, the option values of
 each variation, each stage's binary and its reflection names); the layout is in their comments.
 
 ## Where the archives are

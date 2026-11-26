@@ -2,7 +2,7 @@
 
 The zoo reproduces the sky: the SkyParam and skybin files, the dims, atmosphere and view blocks, the in-scatter LUT
 bake, `sky_analyze` and the sky draw, for the main sky `[scene+0xc98]` and the cube sky `[scene+0xca0]`. The code in
-`zoo/render/sky.{h,cpp}` and `renderer.cpp` cites the game functions word by word. This page keeps only what the code
+`hr/sky.{h,cpp}` and `renderer.cpp` cites the game functions word by word. This page keeps only what the code
 does not: the sources behind the sky's STOPGAP tags, the passes not done, and open questions.
 
 Marks: C = read in the code or the bytes; I = inferred; U = unknown.

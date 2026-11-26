@@ -9,10 +9,10 @@
 #include <string>
 #include <vector>
 
-#include "render/assets.h"
-#include "render/gpu.h"
-#include "render/pool.h"
-#include "render/scene_inputs.h"
+#include "hr/assets.h"
+#include "hr/gpu.h"
+#include "hr/pool.h"
+#include "hr/scene_inputs.h"
 
 namespace zoo {
 

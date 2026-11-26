@@ -187,7 +187,7 @@ particles at random divisions; type 0 emits n · rate, one per division in order
 1. Division i: type 1 draws rand01 r, i = floor((r − 1e-6) · n) (0x8128dca0..0x8128dccc); type 0 takes i = +0x80.
 2. Draw rand11 q. angle (degrees) = RandomArc · q + start + step · i − Arc / 2. start = +0x8c when
    IsEmitterShapeStartArcRandomEnabled, else EmitterShapeStartArc (`csel` at 0x8128dcf4). Convert with ·0.017453292,
-   wrap to [−π, π] and take sin / cos with the game's polynomials (`game_sincos` in `zoo/render/vfx.cpp`).
+   wrap to [−π, π] and take sin / cos with the game's polynomials (`game_sincos` in `hr/vfx.cpp`).
 3. Position (`f_81464360`): draw rand11 u, then rand01 v. With s = sqrt(1 − u²) and φ = 2π·v:
    x = R.x · S.x · sin(angle) + P · s · cos φ; y = P · u; z = R.z · S.z · cos(angle) + P · s · sin φ.
    R = EmitterRadius, S = `f_81270fd0(emitter)` · EmitterShapeScale, P = EmissionPositionRandom.
