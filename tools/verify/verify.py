@@ -21,6 +21,10 @@ vertex and fragment code keys and world position (the shape block c4, within 1 c
 compares the uniform words each stage reads (tools/shaders/cbufreads over the game's shader seed) and the textures
 bound. The output is the ranked runs of words the zoo gets wrong (stage, bank, offsets, draws, game vs zoo, the
 STOPGAP id from tools/verify/stopgaps.json) and the textures bound differently. --pass N: one zoo pass only.
+Words read at a computed offset are compared over the offsets cbufreads bounds for them (lo..hi in steps of its
+stride; an index it cannot bound, such as one taken from a texel or an attribute, covers the block from lo to its
+end, so such a word may be one the draw never reads). Their offsets print with '*' instead of '+', and a table counts
+them per stage and bank.
 (The zoo's dispatches are traced without their uniform bytes: their words are not compared.) With the run's
 debug.modelwalk cullwalk/, the zoo draws with no game draw at their world are classed by the game's cull of the
 instanced placement there (cull_classes); a main-view draw the game's occluder removed is not a mismatch.
@@ -304,10 +308,11 @@ def zoo_trace(out):
 
 
 def stage_reads(keys):
-    """code key -> {bank: [(offset, bytes)]} of the immediate reads, and the banks read at computed offsets"""
+    """code key -> {'read': {bank: [(offset, bytes)]} of the immediate reads, 'dyn': {bank: [(lo, hi, bytes, stride)]} of the
+    reads at computed offsets (cbufreads: offsets lo..hi, hi -1 for no bound, each lo + k stride, stride 0 for lo only)}"""
     os.makedirs(CACHE, exist_ok=True)
     path = os.path.join(CACHE, 'reads.txt')
-    if not os.path.exists(path):
+    if not os.path.exists(path) or os.path.getmtime(path) < os.path.getmtime(CBUFREADS):
         if not os.path.exists(CBUFREADS): sys.exit('verify: build tools/shaders (tools/shaders/build.sh): no %s' % CBUFREADS)
         with open(path + '.tmp', 'w') as f:
             subprocess.run([CBUFREADS, '--seed', SEED], stdout=f, check=False)
@@ -317,11 +322,12 @@ def stage_reads(keys):
         for line in f:
             w = line.split()
             if w[0] == 'stage':
-                cur = {'read': collections.defaultdict(list), 'dyn': set()} if w[2] in want else None
+                cur = {'read': collections.defaultdict(list), 'dyn': collections.defaultdict(list)} if w[2] in want else None
                 if cur is not None: out[w[2]] = cur
             elif cur is None: continue
             elif w[0] == 'read': cur['read'][int(w[1])].append((int(w[2], 16), int(w[3])))
-            elif w[0] == 'dyn' and w[1] != '?': cur['dyn'].add(int(w[1]))
+            elif w[0] == 'dyn' and w[1] != '?':
+                cur['dyn'][int(w[1])].append((int(w[2], 16), int(w[3]), int(w[4]), int(w[5])))
     return out
 
 
@@ -589,7 +595,8 @@ def cmd_inputs(a):
     for (l, why), n in unmatched.most_common(a.top if a.draws else 8):
         print('   not matched: %-50s x%-5d %s' % (l[:50], n, why))
     cull_classes(run, gpass, align, nodraw, a)
-    words = collections.defaultdict(lambda: {'draws': 0, 'ex': None, 'models': collections.Counter(), 'maxd': -1.0})
+    words = collections.defaultdict(lambda: {'draws': 0, 'ex': None, 'models': collections.Counter(), 'maxd': -1.0, 'dyn': False})
+    dynwords = collections.defaultdict(lambda: {'draws': 0, 'max': 0, 'differ': set()})   # ((stage, bank) -> the computed-offset words)
     texd = collections.defaultdict(lambda: {'draws': 0, 'models': collections.Counter()})
     missing = collections.Counter()
     noise = 0
@@ -611,7 +618,7 @@ def cmd_inputs(a):
                 missing['no reads for ' + key] += 1
                 continue
             gst = 0 if st in (0, 7) else 1 if st == 1 else st
-            for bank, offs in r['read'].items():
+            for bank in set(r['read']) | set(r['dyn']):
                 if bank < 3: continue
                 gbytes = blocks.get((gst, bank))
                 zb = z['blocks'].get((st, bank))
@@ -619,24 +626,36 @@ def cmd_inputs(a):
                 if gbytes is None:
                     missing['game block c%d of stage %d not dumped' % (bank, gst)] += 1
                     continue
-                for off, wbytes in offs:
-                    for o in range(off, off + max(4, wbytes), 4):
-                        gv = gbytes[o:o + 4] if o + 4 <= len(gbytes) else None
-                        zv = zb[o:o + 4] if zb is not None and o + 4 <= len(zb) else None
-                        if gv == zv or gv is None: continue
-                        if zv is not None and close(gv, zv):
-                            noise += 1
-                            continue
-                        if zv is not None:
-                            isolate[z['seq']].append((st, bank, o, gv))
-                            labels[z['seq']] = z['what']
-                        w = words[(st, bank, o, z['codes'][1] if st == 1 else z['codes'][0])]
-                        w['draws'] += 1
-                        w['models'][label] += 1
-                        gf = struct.unpack('<f', gv)[0]
-                        zf = struct.unpack('<f', zv)[0] if zv else None
-                        dd = abs(gf - zf) if zf is not None and np.isfinite(gf) and np.isfinite(zf) else float('inf')
-                        if dd > w['maxd']: w['maxd'], w['ex'] = dd, (gv, zv)
+                imm = {o for off, wbytes in r['read'].get(bank, ()) for o in range(off & ~3, off + max(4, wbytes), 4)}
+                dyn = set()   # (the words read at computed offsets, within the game's block, and not read at an immediate)
+                for lo, hi, wbytes, stride in r['dyn'].get(bank, ()):
+                    end = len(gbytes) if hi < 0 else min(hi + 1, len(gbytes))
+                    for base in (range(lo, end, stride) if stride else (lo,)):
+                        dyn.update(o for o in range(base & ~3, base + max(4, wbytes), 4) if o + 4 <= len(gbytes))
+                dyn -= imm
+                if dyn:
+                    d = dynwords[(st, bank)]
+                    d['draws'] += 1
+                    d['max'] = max(d['max'], len(dyn))
+                for o in sorted(imm) + sorted(dyn):
+                    gv = gbytes[o:o + 4] if o + 4 <= len(gbytes) else None
+                    zv = zb[o:o + 4] if zb is not None and o + 4 <= len(zb) else None
+                    if gv == zv or gv is None: continue
+                    if zv is not None and close(gv, zv):
+                        noise += 1
+                        continue
+                    if zv is not None:
+                        isolate[z['seq']].append((st, bank, o, gv))
+                        labels[z['seq']] = z['what']
+                    w = words[(st, bank, o, z['codes'][1] if st == 1 else z['codes'][0])]
+                    w['dyn'] = o in dyn
+                    if w['dyn']: dynwords[(st, bank)]['differ'].add(o)
+                    w['draws'] += 1
+                    w['models'][label] += 1
+                    gf = struct.unpack('<f', gv)[0]
+                    zf = struct.unpack('<f', zv)[0] if zv else None
+                    dd = abs(gf - zf) if zf is not None and np.isfinite(gf) and np.isfinite(zf) else float('inf')
+                    if dd > w['maxd']: w['maxd'], w['ex'] = dd, (gv, zv)
         for loc in set(g['tex']) | set(z['tex']):
             gt, zt = g['tex'].get(loc), z['tex'].get((0 if loc[0] == 0 and 7 in z['keys'] else loc[0], loc[1]))
             if gt is None or zt is None or gt.startswith('#'): continue   # (a render target: the targets pass checks its texels)
@@ -652,6 +671,11 @@ def cmd_inputs(a):
                     f.write('%d\t%d\t%d\t%#x\t%s\t%s\n' % (seq, st, bank, o, gv.hex(), labels[seq] or '-'))
         print('isolate: %d words in %d draws written to %s' % (sum(len(set(v)) for v in isolate.values()), len(isolate), a.isolate))
     for m, n in missing.most_common(6): print('   (%s: %d)' % (m, n))
+    if dynwords:
+        print('   the words read only at computed offsets (cbufreads\' ranges; an unbounded index covers the block to its end,')
+        print('   so a listed word may be one the draw never reads), per stage and bank: draws, words at most per draw, words that differ')
+        for (st, bank), d in sorted(dynwords.items()):
+            print('     s%d c%-2d %6d draws %6d words %5d differ' % (st, bank, d['draws'], d['max'], len(d['differ'])))
     print('   (%d word reads differ within float noise, 2^-16 relative: not listed)' % noise)
 
     def fmt(v):
@@ -666,8 +690,8 @@ def cmd_inputs(a):
     runs = []
     for (st, bank, o, key), w in sorted(words.items()):
         r = runs[-1] if runs else None
-        if a.words or not r or r['k'] != (st, bank, key) or r['draws'] != w['draws'] or o - r['last'] > 0x10:
-            runs.append({'k': (st, bank, key), 'first': o, 'last': o, 'n': 1, 'draws': w['draws'], 'w': w})
+        if a.words or not r or r['k'] != (st, bank, key) or r['draws'] != w['draws'] or o - r['last'] > 0x10 or r['dyn'] != w['dyn']:
+            runs.append({'k': (st, bank, key), 'first': o, 'last': o, 'n': 1, 'draws': w['draws'], 'w': w, 'dyn': w['dyn']})
         else: r['last'], r['n'] = o, r['n'] + 1
     runs.sort(key=lambda r: (-r['draws'], -r['n'], r['k'], r['first']))
     print('\nthe uniform words the zoo gets wrong (each read by its stage, per matched draw): %d words in %d runs' % (len(words), len(runs)))
@@ -676,7 +700,7 @@ def cmd_inputs(a):
     for r in runs[:a.top]:
         (st, bank, key), w = r['k'], r['w']
         ex = ', '.join(m for m, _ in w['models'].most_common(2))
-        span = '+0x%x' % r['first'] + ('..0x%x' % r['last'] if r['n'] > 1 else '')
+        span = ('*' if r['dyn'] else '+') + '0x%x' % r['first'] + ('..0x%x' % r['last'] if r['n'] > 1 else '')
         print('  %-2d c%-3d %-15s %-5d %-16s %6d  %-21s  %-21s %-14s %s' % (st, bank, span, r['n'], key, w['draws'], fmt(w['ex'][0]), fmt(w['ex'][1]),
                                                                         stopgap(bank, r['first'], ex), ex[:80]))
     print('\nthe textures the zoo binds differently: %d' % len(texd))
