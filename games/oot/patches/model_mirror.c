@@ -1058,6 +1058,10 @@ PATCH_AT(0x800d4320, word(0x17ffffb9), before, none, mirror_view_link_b, x0, x8)
     hr.model_view_bit0(x0, (int)(x8 & 1));
     view_other(1, x0, (uint32_t)x8);
 }
+/* the cube probes' window: the 240 presents up to the dump (the env cube is not drawn every frame) */
+static int cube_window(void) {
+    return level() && hos_present_count <= dump_present() && hos_present_count + 240 >= dump_present();
+}
 /* ---- run request (census only, the dump's present): which tera view each pass draws and whether the occluder is
    valid (docs/graphics/terrain.md "Recipe: the shader LOD class, the pass's tera view and the seam programs").
    draw_shape 0x8008f9e4: x19 the draw context, w1 = c1 the tera view byte [[[g_84eb0cf8]+0x68]+0x158 + 2 ctx+0x38].
@@ -1077,9 +1081,27 @@ static int tv_first(uint64_t key) {
     return fresh;
 }
 PATCH_AT(0x8008f9e4, word(0x3100043f), before, none, mirror_probe_tera_view, x19, w1) {
-    if (!level() || hos_present_count != dump_present()) return;
+    if (!cube_window()) return;
     uint8_t b[3] = {0, 0, 0};
     sread(x19 + 0x38, &b[0], 1), sread(x19 + 0x39, &b[1], 1), sread(x19 + 0x63, &b[2], 1);
+    if (b[1] == 7) {   /* (the cube passes: the camera record's stamp (record + 0x46c, draw_deformable_model 0x80436034) per draw) */
+        static int s_cube_draws;
+        if (s_cube_draws < 400) {
+            s_cube_draws++;
+            uint64_t c = 0;
+            uint32_t stamp = 0;
+            float pl[4] = {0, 0, 0, 0};
+            sread(x19 + 0x18, &c, 8), sread(c + 0x18, &c, 8), sread(c + 0x480ull * b[2] + 0x46c, &stamp, 4);
+            sread(c + 0x480ull * b[2] + 0x60 + 0x1f0, pl, sizeof pl);
+            static uint32_t s_last = ~0u;
+            static float s_last_pl = 0;
+            if (stamp != s_last || pl[0] != s_last_pl || s_cube_draws == 400)
+                hos_log("model mirror: probe cube draw %d: camera %u stamp %u plane 0 (%g %g %g %g) at present %lld", s_cube_draws, b[2], stamp, pl[0], pl[1],
+                        pl[2], pl[3], (long long)hos_present_count),
+                    s_last = stamp, s_last_pl = pl[0];
+        }
+    }
+    if (hos_present_count != dump_present()) return;
     const uint64_t key = 1ull << 40 | (uint64_t)b[0] << 24 | (uint64_t)b[1] << 16 | (uint64_t)b[2] << 8 | (uint8_t)w1;
     if (tv_first(key))
         hos_log("model mirror: probe draw_shape: ctx+0x38 %u ctx+0x39 %u ctx+0x63 %u -> tera view %d at present %lld", b[0], b[1], b[2],
@@ -1101,11 +1123,39 @@ PATCH_AT(0x80436d10, word(0x94001a84), before, none, mirror_probe_tera_mask, w2,
             "O %#llx w[O] %#x f[O+0x6a0] %g b[O+0x6df] %u at present %lld", (unsigned)(w2 & 0xff), (unsigned)(w3 & 0xff), (unsigned)(w28 & 0xff),
             (unsigned long long)x4, f[0], f[1], fovy, e[0], e[1], e[2], (unsigned long long)x5, o0, o6a0, o6df, (long long)hos_present_count);
 }
+/* tera_view_mask_build's plane build f_8043e080 (bl at 0x8043d880): s0 the far distance (< 0: F's far with the box
+   pre-test; 0: no far plane, 5 planes; > 0: the far plane at s0), x24 F. Each distinct (s0, F far) once */
+PATCH_AT(0x8043d880, word(0x94000200), before, none, mirror_probe_tera_planes, s0, x24) {
+    if (!cube_window()) return;
+    float f[3] = {0, 0, 0};
+    uint8_t flags = 0;
+    uint32_t bits;
+    __builtin_memcpy(&bits, &s0, 4);
+    sread(x24 + 0x1c8, f, sizeof f), sread(x24 + 0x268, &flags, 1);
+    if (!tv_first(4ull << 40 | bits)) return;
+    hos_log("model mirror: probe tera planes: s0 %g; F %#llx near %g far %g fovy %g F+0x268 %#x at present %lld", s0, (unsigned long long)x24, f[0],
+            f[1], f[2], flags, (long long)hos_present_count);
+}
 /* tera_view_mask_build 0x8043d720 at entry (all three callers: draw_deformable_model, tera_drawable_precull, f_83a741c0):
    w2 the tera view, w3 the camera index, x4 F, x5 O, x30 the caller. Each distinct (view, camera, O set, caller) once */
 PATCH_AT(0x8043d720, word(0xd503237f), before, none, mirror_probe_tera_mask_entry, w2, w3, x4, x5, x30) {
-    if (!level() || hos_present_count != dump_present()) return;
+    if (!cube_window()) return;
     const uint64_t lr = guest_of(x30);
+    if (lr == 0x80436d14) {   /* (the cube's builds: every call, F's stamp, world planes and box) */
+        static int s_cube_logs;
+        if (s_cube_logs < 12) {
+            s_cube_logs++;
+            float pl[24], bx[6];
+            uint32_t stamp = 0;
+            sread(x4 + 0x40c, &stamp, 4), sread(x4 + 0x1f0, pl, sizeof pl), sread(x4 + 0x250, bx, sizeof bx);
+            hos_log("model mirror: probe cube mask build %d: F %#llx stamp %u planes (%g %g %g %g) (%g %g %g %g) (%g %g %g %g) (%g %g %g %g) "
+                    "(%g %g %g %g) (%g %g %g %g) box (%g %g %g)..(%g %g %g)", s_cube_logs, (unsigned long long)x4, stamp, pl[0], pl[1], pl[2], pl[3],
+                    pl[4], pl[5], pl[6], pl[7], pl[8], pl[9], pl[10], pl[11], pl[12], pl[13], pl[14], pl[15], pl[16], pl[17], pl[18], pl[19],
+                    pl[20], pl[21], pl[22], pl[23], bx[0], bx[1], bx[2], bx[3], bx[4], bx[5]);
+            hos_log("model mirror: probe cube mask build %d at present %lld", s_cube_logs, (long long)hos_present_count);
+        }
+    }
+    if (hos_present_count != dump_present()) return;
     const uint64_t key = 3ull << 40 | (uint64_t)(w2 & 0xff) << 32 | (uint64_t)(w3 & 0xff) << 24 | (uint64_t)(x5 != 0) << 23 | (lr & 0x7fffff);
     if (!tv_first(key)) return;
     float nf[3] = {0, 0, 0}, o6a0 = 0, o6a4 = 0;
