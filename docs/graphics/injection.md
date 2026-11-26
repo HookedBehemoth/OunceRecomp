@@ -177,7 +177,7 @@ through a vtable entry is I. The last column names the page with the layout.
 | A model's shapes, items, materials | `[model+0x100]` (0x70 a shape), `[model+0x158]` items, `[model+0x38]` materials, name `[[model+0x78]+8]+0x14` | load | C | [shadows](shadows.md) "The per-cascade CPU cull" |
 | Matrices and the skeleton | the matrix buffer `[[model+0xf8]+0x20]`: 0x40-byte column matrices | `model_world_matrix_set` 0x802ce300 (actor); the pose writer is U | C for the holder | [shadows](shadows.md), [blocks-camera](blocks-camera.md) |
 | Instances | X = `[model+0x48]`: `[X+0x10]` + 8i, h`[X+0x22]`; world 3×4 at I+0x30 | `model_component_models_build` 0x82e78ec0 (actor), `actor_preactor_render_update` 0x83b0a9e0 (placement thread), rebuilt by `cull_cpu_shapes` (0x8009c78c, calc) | C | [shadows](shadows.md) "Instanced models", [pre-actor](pre-actor.md) |
-| Shape, material and skeleton blocks | the block objects the per-instance shape list binds; the item's fields that hold them are U | `cull_cpu_shapes` (calc): `ubo_material_copy_write` 0x8009b7b0, `shape_list_build_instance` | C for the writers | `work/assets/native/engine-materials.md` |
+| Shape, material and skeleton blocks | the block objects the per-instance shape list binds ([the recipe](#step-6-the-blocks-of-a-draw)) | `cull_cpu_shapes` (calc): `ubo_material_copy_write` 0x8009b7b0, `shape_list_build_instance` | C for the writers | `work/assets/native/engine-materials.md` |
 | Animated material parameters | the material object M = `[[entry]+0x88]`; its dirty table | `ubo_param_dirty_write` 0x814f2c80 (calc); `model_component_calc` 0x82dfa8a0 sets the wind ratio (actor) | C for the writers, U for the table | [blocks-camera](blocks-camera.md) |
 | Program choice | the shader selector: `g3d_shader_selector_update_variation` 0x80442f00 | caller and stage U | C | [program-selection](program-selection.md) |
 | Camera | the 0x480-byte view records at `[pipe+0x18]`: matrices, planes, near, far, fovy | U for the main view's writer; a cull camera is set by `view_camera_set` 0x8035a410 from `f_807ce270` (0x807ce5b0, calc). The main camera object is `f_8035a0f0([g_84c9e888], "Main")` ([fluid](fluid.md)) | C for the holder | [blocks-camera](blocks-camera.md) |
@@ -311,6 +311,245 @@ Stage 1 needs no game function to change behaviour, so it can start now and run 
 - In stage 4, `inputs --words` compares our computed block against the game's block in the same frame; switch a
   block only at zero wrong words.
 
+## Recipe: read the game's draw lists
+
+This is the data contract of the observer stage. All fields are CPU memory you can read at the hook unless the
+"Where the bytes are" table says otherwise. `[x]` is the qword at x; h, w and b are 2, 4 and 1 bytes. C unless
+marked.
+
+### Which hook sees which draws
+
+| Hook | Draws it gives |
+|---|---|
+| `render_job_record` (x0 queue, x3 key, x4 context P, x5 range) | one chunk of one pass: the pass's job draws |
+| a step function (x0 = L, w2 = view index) | the passes it records ([the step-to-pass map](#the-step-to-pass-map)); its job passes are the entries below; its inline passes go through `pass_key_draw` 0x8028a2a0 and `pass_draw_inline` 0x80681320 with the same queue and key layout (I: not read) |
+
+You do not need both: the job entries are complete when the render-job phase starts, so one walk at the first step
+function's entry gives every job draw of the frame.
+
+### Step 1: the job entries
+
+For each scene L (`[R+0x38]`, R = `[g_84ea2780]`), the entries are `[L+0x3c18]` + 0x28·i for i < w`[L+0x3c28]`
+(0x800813fc..0x80081528):
+
+| Offset | Field |
+|---|---|
+| +0x00 | P, the render context (`render_job_record`'s x4) |
+| +0x08 | Q, the draw queue (x0) |
+| +0x10 | K, the pass key (x3), 0x80 bytes |
+| +0x18 | w start, w count: the chunk's range in Q's items (count −1 = to the end, 0x80085d3c) |
+| +0x20 | a size hint |
+
+An entry is drawn only when w`[Q+0x2c]` > 0, w`[Q+0x14]` & w`[K+0]` != 0 and h`[P+0xc]` bit 0 is clear (0x80084e18).
+Entries of one (Q, K) are chunks of one pass; draw them in ascending start.
+
+### Step 2: the pass of an entry
+
+- K lies in a view V (L+0x138 + 0x5548·v): K = V + 0x3830 + 0xd0·i, where i is the pass index of
+  [frame-passes](frame-passes.md) "Pass keys" (`pass_job_caller` 0x806688f0..0x80668918). So i = (K − V − 0x3830) /
+  0xd0. The byte at V + 0x3828 + 0xd0·i bit 0 says the pass is on.
+- w`[K+0]` is the pass's item mask. b`[K+4]` is the pass byte: the recorder copies it to its context +0x39
+  (0x80085628).
+- The queue of pass i is `[V+0x600]` + 0x100·q: q = 1 for the indices in the mask 0x1f6c27d00, 0 for 5 and 6 (5
+  when h`[V+0x54dc]` bit 11 is set), 2 for 0x10, 3 for 0x12, 4 for 0 to 4 (0x80668920..0x80668d30).
+- Q+0x30 / `[Q+0x38]` are the count and array of 0xe0-byte view records. The record of K is the one with
+  w`[rec+0xc0]` = ~crc32(K, 0x70 bytes) and the same first 0x70 bytes (0x80668a78). It gives w`[rec+8]` (the view or
+  cascade index), the rect +0x78, the viewport +0x90 and the depth range +0xa4 (`work/assets/native/engine-jobs.md`,
+  C-run).
+
+### Step 3: the items of a chunk
+
+Q's items are the pointers `[Q+0x20]` + 8·n, n < w`[Q+0x2c]`, already sorted: the queue order is the draw order.
+The sort key itself is not needed and not read (U). For an item T (0x800894f4..0x80089584):
+
+| Offset | Field |
+|---|---|
+| +0x08 | w mask: the item is in the pass when mask & w`[rec+0]` != 0 |
+| +0x0e | h: bits 6 to 9 the LOD index; bit 4 a state flag |
+| +0x10 | SI, the shape item (the drawable) |
+
+### Step 4: the shape item
+
+SI is a model's shape item (also `[[model+0x158]` + 8·k], [shadows](shadows.md)). When SI's vfunc +0x2c0 is the
+default (`[g_84cb5dc0]`) and the LOD index is below (h`[SI+0x1e]` >> 4) & 0xf, the recorder draws it inline; any
+other vfunc is a drawer of its own (foliage, terrain, vfx: see "Other drawables").
+
+| Offset | Field |
+|---|---|
+| +0x08 | the model |
+| +0x18 | h: the shape's index in `[model+0x100]` (0x70 a shape entry) |
+| +0x1a | h: the material's index |
+| +0x1e | h: bits 4 to 7 the LOD count |
+| +0x2c + pass byte | b: the pass slot p, 0 to 22 (0xff: none). This is hr's `PassSlot` (`gsys_assign_type`; `shape_material_list_driver` 0x80443000) |
+| +0x3b + p | s8: the program entry index (−1: the shape is not drawn in this slot) |
+| +0x54 | w flags: bits 0, 4 and 6 (mask 0x51) select the occlusion-gated and submesh paths; bit 5 a gating call |
+| +0x58 | b: the state key. Bits 0-1 cull (1: back, or front with bit 3; 2: the reverse; 3: none; 0: both), bit 2 a polygon flag, bits 4-5 the polygon mode (0x8008fca8..0x8008fd20; the names of the NVN values are I) |
+| +0x5a | s8: the environment block's index |
+| +0x5c | h: the instance count; above 1 the draw is instanced |
+| +0x5f, +0x60 | b stride, pointer: the program entries; entry e = `[SI+0x60]` + stride·index. `[e+0]` = 0 means no draw |
+| +0x68 | SR, the shape resource |
+| +0x70 | M, the material object: render state at M+0xd0.. (blend per target M+0x108.., blend colour M+0xe8) |
+| +0x80 | the occlusion query object (gated draws) |
+
+The shape resource SR (0x80089594, 0x800895f8, 0x80089fa8):
+
+| Offset | Field |
+|---|---|
+| +0x08 | S, the bfres FSHP of the relocated file (magic at S+0, name string at `[S+8]`+2, `[S+0x10]` the FVTX, `[S+0x18]` the meshes of 0x38 bytes, local sphere S+0x40, I for the FSHP claim: `diag_trace.c` reads these fields) |
+| +0x18 + 0x40·p | PRG, the program of slot p (0x80443944) |
+| +0x20 + 0x40·p | the slot's location object |
+| +0x28 + 0x40·p | the slot's vertex list (+0x50 the list handle) |
+| +0x30 + 0x40·p | the slot's texture list (b +0x308 the count) |
+| +0x3d + 0x40·p | b: p again when the slot is valid |
+| +0x638 | pointer to the draw lists: 0x270 an LOD, +0x50 the handle, +0x58 bit 0 valid, w +0x268 the count |
+| +0x69e | b: the geometry mode |
+| +0x69f | b: 0 indexed, 1 mesh tasks (count w +0x6a4), 2 mesh tasks ((count + 31) / 32) |
+
+### Step 5: what hr needs for a draw
+
+| hr needs | From the game | Mark |
+|---|---|---|
+| The model | its name: the string at `[[model+0x78]+8]`+0x14, or the char* there (`diag_trace.c` `walk_model`) | C-run |
+| The shape | h`[SI+0x18]`; check with the FSHP name `[S+8]`+2 | C; that the index equals the file's shape index is I |
+| The material | h`[SI+0x1a]` | C; the same I |
+| The pass slot | p | C |
+| The program | index = (PRG − `[SM+0x88]`) / 0x40, SM = `[PRG+0x28]`, the shading model in the relocated bfsha: its name is the string at `[SM+0]` (0x80442f7c, 0x80443818). This is the program index of `hr/bfsha.cpp` | C; the name's string layout is I |
+| The LOD mesh | `[S+0x18]` + 0x38·LOD: the bfres mesh (index buffer +0x10, primitive +0x24, index format +0x28, first vertex +0x30, h submesh count +0x34) | C |
+| Vertex and index data | from hr's own copy of the file; the game's are GPU addresses baked in the lists | |
+| Meshlet data | from hr's own copy; the game gives only the task count w`[SR+0x6a4]` | |
+| Render state | hr derives it from the render infos. To compare: SI+0x58, and M+0xd0.. | U for M's layout beyond blocks-camera.md |
+| Instances | see "Instanced draws" | |
+| Order | the item's index in Q | C |
+
+hr selects a program by (material, skin count, slot). Use the game's index only to verify hr's choice: log a mismatch
+and draw with the game's index.
+
+### Step 6: the blocks of a draw
+
+k is the model's current copy: h`[model+0x14]` & 3 (0x80093c48). The binds below are what
+`shape_list_build_instance` 0x806002e0 records for slot p and copy k.
+
+| Block | Object | Bytes |
+|---|---|---|
+| Material (`gsys_material`) | ME = `[model+0x108]` + 0x80·material, or `[[model+0x110]` + 8·material] when `[model+0x110]` != 0 (0x806007a4). Buffer wrapper `[ME+0x40]` + 0x48·k, size `[ME+0x60]` (0x80600850) | wrapper |
+| Shape (`gsys_shape`, 0x100) | wrapper `[[model+0x100]` + 0x70·s + 0x20] + 0x48·k, for each node N of the list `[SR+0x640]` (next `[N+8]`), s = h`[[N]+0x50]` (0x80600da0..0x80601794). When b`[SI+0x55]` bit 1 is set, the previous frame's block is bound too: s = h`[SI+0x18]`, wrapper index k − 1, or ((h`[model+0x14]` >> 2) & 3) − 1 when k = 0 (0x8060170c..0x80601734) | wrapper |
+| Three model blocks | B = `[model+0x40]`: `[B+0x98]`, `[B+0xa0]`, `[B+0xa8]`, bound when h`[B+0xf8]` & 0xf != 0, at the locations w +0x28, +0x2c, +0x30 of `[location object+0]` (`f_80602830`) | block object, copy k |
+| Eight model blocks | `[B+0xb8 + 8·j]`, j < 8, bound when h`[B+0xf8]` & 0xff0 != 0, at the location words w`[[location object+8]` + 8 + 4·j] (0xffffffff: none) (0x80600a40..0x80600a50) | block object, copy k % copies |
+| Camera (`gsys_context`) | `[P+0x18]` + 0x480·w`[rec+8]` + 0x3e0 (0x80085990) | block object |
+| Environment | `[P+0x598]` + 0xc8·(s8)b`[SI+0x5a]`, count w`[P+0x590]` (0x80093cf8) | block object |
+| Per-view (`gsys_scene_material`) | E + 0xf2c8: `[E+0xf2c8]` + 0x88·view, count w`[E+0xf2c0]`; E is the object behind the slot `g_84c9e870` (two loads), view = w`[binder+0xb8]` (`sysbind_system` 0x80101f08..0x80101f2c) | block object |
+| Instance block | `[I+0x10]`, element ((h`[I+0x88]` >> 2) & 3)·h`[I+0x84]` + (h`[I+0x88]` & 3) (`work/assets/native/engine-materials.md`, C-run) | block object |
+
+Which model block is the skeleton is not read (U). Match it by location: a location word holds one byte per stage
+(byte 0 the vertex stage, byte 2 the fragment stage, the top byte 0xfb to 0xff the stage group, 0xff in a byte =
+unused), and that byte is the location L of hr's reflection (block at c(3 + L)). Take the block whose byte equals
+hr's location of `gsys_skeleton`.
+
+Material textures: per slot the texture list `[SR+0x30+0x40·p]` binds, for n < its count, the texture of ME through
+`shape_model_texture_bind` 0x80602520: the texture object's pool id is w +0x68 and its sampler id h +0xf2
+(`f_80298a70`'s arguments). hr uses its own textures by name; the ids serve only to compare.
+
+### Where the bytes are
+
+| Kind | CPU address of the bytes | Pool class ([memory](memory.md)) |
+|---|---|---|
+| Block object (agl::UniformBlock, 0x88 bytes) | `[blk+0x18]` is the current copy's CPU address. In general: CPU base `[[[blk+0x38]+0x10]+0x100]` + `[blk+0x20]` + align(w`[blk+0x40]`, 0x100) × (h`[blk+0x48]` × copy + element), copy = b`[blk+0x4a]` >> 4, copies = b`[blk+0x4a]` & 0xf (`games/oot/patches/gpu_readers.c`, `ubo_object_bind_uniform`) | gsys heap 0x22: mapped (BAR). Readable, but uncached: about 24 MB/s |
+| Buffer wrapper (0x48 bytes) | `[w+8]` is the NVNbuffer; the game maps it with `f_800a8df0(w)` (`nvnBufferMap`). Use the runtime's map of that buffer | the same |
+| Vertex, index, list handles | GPU addresses and opaque handles: do not read | |
+
+The mapped class makes block reads slow. A frame's shape and material blocks are about 1.3 KB a draw (0x100 +
+0x3d0), so 2,500 draws cost about 130 ms through the BAR at the measured rate. Read the per-draw blocks only on
+verify frames, or cache: a static model's blocks have one copy and do not change, and a material block changes only
+when its dirty mask (`[ME+0x18]`, `ubo_material_copy_write` 0x8009b7b0) was set.
+
+### Instanced draws
+
+- **A shape item with h`[SI+0x5c]` > 1** draws h`[SI+0x5c]` instances of the LOD mesh with `f_8029fef0`
+  (0x80089fb8). Where its per-instance data lives is U.
+- **An instanced model** (X = `[model+0x48]`) is drawn by an instance loop (`f_800715e0`, `draw_instance_loop`
+  0x83670280), a drawable of its own. Per instance I = `[[X+0x10]` + 8·i], i < h`[X+0x22]`: skip unless h`[I+0x86]`
+  bit 0, bit view of `[I+0x70]`, and no filter bit in `[I+0x80]`; then the instance block above and the LOD's draw
+  list (`work/assets/native/engine-materials.md`, C-run; [shadows](shadows.md) "Instanced models").
+
+### Other drawables
+
+A shape item whose vfunc +0x2c0 is not the default draws itself. Known vtables: the deformable model's drawable
+0x84bfbd20 (the terrain, `draw_deformable_model` 0x80435bc0), the foliage drawers 0x84b41e78 and 0x84b41fe0
+(`mesh_drawer_a`, `mesh_drawer_b`), and the culled-instance drawers (`mesh_drawer_culled_a` 0x82c02bc0). hr draws
+these systems from their own inputs; the observer only needs to know the item exists and where it sits in the order.
+Log the vtable of each unknown one.
+
+### Self-checks for the reader
+
+Stop on the first failure; each catches a wrong offset:
+
+- `[SI+8]`'s shape entry `[[model+0x100]` + 0x70·h`[SI+0x18]`] equals `[SR+8]`, and its first 4 bytes are "FSHP".
+- b`[SR + 0x3d + 0x40·p]` equals p.
+- (PRG − `[SM+0x88]`) is a multiple of 0x40 and below 0x40·h`[SM+0xe8]` (the program count, `g3d_shader_archive_setup`
+  0x80796f08).
+- The item's index of K's view record is found by the crc rule.
+
+## The step-to-pass map
+
+Rows are those of [pass-manifest](pass-manifest.md) "The frame's passes". "Via" is the call path from the step
+function, read with `re callers` (C); the order inside a step is the manifest's recording order (C-run).
+
+| Step function | Rows | Via |
+|---|---|---|
+| `layer_step_kind0`, `layer_step_kind1` | none | |
+| `layer_decals_static_shadow` (list W) | 1 to 4 | hook +0x50 → `pass_vegetation_compute` 0x802910a0 → `cull_pass_calls_a`, `cull_pass_vegetation`, `cull_pass_calls_c` |
+| | 5, 7, 8, 9, 10, 13 | `pass_vegetation_compute` → `pass_occlusion_depth`, `f_80291fc0`, `pass_sky_lut`, the sky_analyze dispatch, `pass_env_cubemap` |
+| | 6 | `f_80684a40` ← `f_80684a10` (no static caller: U) |
+| | 11 | `pass_env_cube_capture_gate` (0x8006fa98) → `pass_env_cube_capture_face` |
+| | 12 | `pass_compute_242` (0x8006fba0) → `view_frustum_cluster_dispatch` |
+| `pass_opaque_xlu` (list M) | 14 to 22, 26 to 32, 34 to 47, 49 to 51 | hook +0x58 → `pass_scene_pipeline` 0x80660320 |
+| | 23, 24, 25, 33, 48 | its own: `f_8067fe20` → `pass_compute_12x1`, `job_occlusion_grid_dispatch`, `pass_opaque`, `pass_sun_shadow`, the colour keys through `pass_job_caller` |
+| `layer_scene_layers` | 52, 56 | `pass_half_color` |
+| | 53 | hook +0x60 → `pass_water_depth_copy` 0x802771e0 |
+| | 54, 55, 57 | `pass_scene_layers_b`, `pass_job_caller` |
+| `layer_post_effects` | 58, 60 | hook +0x68 → `pass_vrs_bilateral` 0x802740c0 → `pass_fog_type3` |
+| | 59 | `f_8027f4c0` → `pass_dof_stage` → `pass_dof` |
+| | 61, 62, 63 | `f_8027c330`, `pass_bloom_stage`, `f_8027f3a0` |
+| `layer_step_kind9` | 64, 65 | `pass_aa` → `pass_smaa` 0x80270da0 (row 64's `pass_copy_aa` under it is C-run, `work/assets/native/engine-frame.md`) |
+| the gate primary (not a step) | 66 | `pass_final_blit` |
+
+The render targets:
+
+- **Job passes** take their size, viewport and depth range from the view record (step 2 above). The record holds no
+  target (C-run, `work/assets/native/engine-jobs.md`).
+- **What a pass publishes** is in the view's system texture table: the 30 texture objects at P+0x20 + 8·slot
+  (pool id w +0x68), written by `system_texture_table_write` 0x80667d20 (view, slot count) inside steps 4, 5 and 9
+  (`work/assets/native/engine-materials.md`, C-run). This is the one place where the game names its pass outputs
+  by slot.
+- **The per-view render entry** is `[[L+0x1b70]+0x10]` + 0x53d8·view (count w`[[L+0x1b70]+8]`): +0x18 and +0x40 are
+  the render buffer and target step 9 draws key 0x20 into (0x80270618..0x80270630); +0x1c0 is the depth grid
+  object. V+0x520 / +0x528 replace them when the AA path is on (0x802705f4).
+- **Every other target's holder is U.** The transient targets are allocated by name in each pass function
+  (`dta_alloc`), so the DTA name is the stable identity ([pass-manifest](pass-manifest.md) gives the image per row).
+
+The observer does not need the game's target objects to align: align by row, through the owner function of the
+table above, and let the verifier join the game's dump items as it does today.
+
+## Recipe: copy the block bytes
+
+Copy the frame's shared blocks on the main thread in `frame_proc_draw`, before `layer_lists_call`: stage C is
+joined, and every writer below has run. Do not copy them at a step function's entry: several are written during the
+steps.
+
+| Block | Holder | Current copy | Written |
+|---|---|---|---|
+| Camera `gsys_context` (c3, 0x3500) | `[P+0x18]` + 0x480·view + 0x3e0, a block object | `[blk+0x18]`; index b`[blk+0x4a]` >> 4 (two copies) | flipped by `ubo_model_scene_view_write` (calc); m0, m1 and others by `ubo_view_camera_write` in step 1; m3, m15 in bit 0xb; the cascade, projection and cube members during step 4 ([blocks-camera](blocks-camera.md) "Writers in frame order") |
+| Environment `gsys_environment` (0x4240) | `[P+0x598]` + 0xc8·index, a block object (+0xc0 the first-bind flag) | `[blk+0x18]` | by the binder on the block's first bind of the frame (`ubo_env_block_write` 0x808a3050, from 0x80093d18): a block no draw bound this frame is stale |
+| Per-view `gsys_scene_material` (c7) | `[E+0xf2c8]` + 0x88·view | `[blk+0x18]` | I: `ubo_view_small_block_write` 0x80075d40 in `job_phase_per_list` (calc); the writers are not read ([blocks-camera](blocks-camera.md) "Open questions") |
+| Lights | no block of their own: members m0 to m7 of the environment block, the cluster header in the camera block (c3 +0x940) and the cluster storage the GPU writes ([lights](lights.md)) | | the storage is GPU state: hr runs its own cluster pass |
+
+P is the render context of the job entries (step 1). The main scene and the env cube have different contexts, so
+copy per P. The camera block's previous-frame member (m4) is the other copy's m0.
+
+To avoid the slow BAR read of the camera block, read the writer's CPU-side source instead when you only need the
+matrices: the view record's fields at `[P+0x18]` + 0x480·view + 0x00.. ([blocks-camera](blocks-camera.md) "Where
+the camera block lives").
+
 ## Unknowns and the runs that settle them
 
 Each row gives the sites to add to `games/oot/patches/diag_trace.c` or the switch to set. Use the verify settings of
@@ -331,10 +570,14 @@ Each row gives the sites to add to `games/oot/patches/diag_trace.c` or the switc
 | When `job_gpu_sync` and `pass_pause_texture` run | `debug.trace` at 0x8007de00 and 0x8006ec60 with six frames |
 | The stage of the palette, wind and terrain writers | `debug.trace` at 0x803ec480 and 0x80a39c40; the log names the thread |
 
+| The reader's layout assumptions (the shape index equals the file's, the model name rule, the FSHP at `[SR+8]`) | run the observer's self-checks over the HF, Kokiri and Deku samples; they stop on the first wrong offset |
+| The per-instance data of a shape item with h`[SI+0x5c]` > 1 | `debug.trace` at 0x8029fef0: x0, w4 (the count), six frames |
+| The holders of the pass targets | `debug.trace` at 0x80265760 (`draw_set_render_targets`): x0 (the render buffer), six frames, at the dump's present |
+
 Static work that needs no run:
 
-- The fields of a shape item that hold its shape, material and skeleton block objects: read
-  `shape_list_build_instance` 0x806002e0 (`[x0+0x60]`, `[x0+0x68]`).
+- Which of the model blocks at `[model+0x40]` is the skeleton palette, and the material object's render state
+  layout (M+0xd0..).
 - The store audit of each step function's subtree, before stage 3 cuts it.
 - The appender of the job entries (L+0x3c18), if the watch above does not name it.
 - Which asset textures only 3D materials use.
