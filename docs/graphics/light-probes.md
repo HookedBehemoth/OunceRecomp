@@ -102,6 +102,35 @@ So a shape that no bake covers holds 0x02000000 in both words, as the Sage Room 
 So **w84 = 0x80000000 | (ME+0x20 + B₀)** and **w88 = 0x80000000 | (ME+0x20 + B₁)**, where Bᵢ = DE+0x14 of data
 element i of the resource the model's Guid resolves in. The shader adds `gsys_material_id`.
 
+**The pre-actor path** (`f_83b0ea10`, called from `actor_preactor_render_update` at 0x83b0bd30 for each instance;
+see `pre-actor.md`). Its arguments are the bake list L, the buffer half, the slot, the instance record I and the type
+model. It runs only when L+0x11 bit 0 and L+0x12 bit 0 are set. It gives the slot a bake entry, through the index at
+slot+0x96 into L's arrays +0x68 / +0x78 / +0x88 / +0x98.
+- **The words.** For a slot with +0x98 bit 28 set, the entry key comes from `f_805d2520`(slot+0x88, 0):
+  - the u64 slot+0x88 is formatted as decimal digits, then "_" (I: from the digit tables of `f_805d26b0`);
+  - the key's u64 is `f_805d1e70` of that string and its u32 is the string's murmur3.
+
+  (I: slot+0x88 is the placement's Hash.) `f_80431560` registers a new entry, keyed by that, with the bake streaming
+  (`[g_84ca75f0]`+0x110). Then two calls build the words:
+  - `bake_entry_words_build`(entry, out, type model, **0**). With the flag 0 the words skip
+    `bake_entry_material_check`; otherwise they are built as above.
+  - `f_83b0dcd0`(I, out).
+- **The UBO write.** `f_83b0dcd0` writes {0, word0, word1, 0} into I's object buffer, `[I+0x10]`. The record is at
+  `[buf+0x18]` + align(buf+0x40, alignment) · (I's buffer index from h`[I+0x84]` / h`[I+0x88]`) + the offset of
+  member 0xe (0xe + n when n = `[[g_84ca75f0]+0x120]` > 7; plus n·16 when n ≤ 7) from the table
+  `[[g_84cb5a08]+0xa0]`. It then flushes that range when the buffer needs it and updates I+0x78's dirty mask from
+  the tables at 0x83f8f348..0x83f8f6b8.
+
+So on this path the c4 words come from the same `bake_entry_words_build`, without the material check, keyed by the
+slot's +0x88. B is the same DE+0x14 as above.
+
+A slot without bit 28 gets no bake entry, so its words stay as they are. Independently, every slot is handled when
+`[g_84ca75f0]`+0x288 == 1:
+- On first use, a handle comes from vfunc +0x10 of `[+0x2a0]` (or `[+0x2a8]`).
+- vfunc +0x18 places it at the slot's 3×4 × the ActorInfo ModelAabb centre.
+- The handle is stored at +0x18 of the slot's per-buffer pair record (0x83b0eb78..0x83b0ecc4). (I: a light-probe
+  sample point.)
+
 **B, the record base.** DE vfunc +0xb8, `bake_data_records_base_set` 0x83ad7c10, sets DE+0x14 = w1 and DE+0x58 = x2.
 Its caller is U (see "Open questions"). The records of element i are written at the slot's first index: slot +0x30
 (i = 0) and +0x60 (i = 1), which `storage_block_create` sets to `bake_records_first_index`(slot, i) = 1 + R·slot
