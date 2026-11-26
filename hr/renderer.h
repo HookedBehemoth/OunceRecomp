@@ -108,6 +108,8 @@ struct Instance {
     uint32_t unit_flags = 0x801;
     float lod_display = -1, lod_half_diag = 0;
     bool lod_half_diag_set = false;
+    /// The placement's LOD coefficients (hr::Placed: Q+0x40 LodStartDistCoef, Q+0x44 LodMaxLevelDistScale; 1.0 when unset)
+    float lod_start_coef = 1, lod_max_level_scale = 1;
 };
 
 /// What a frame's draws bound, per draw (the zoo's --dump-draws): for a numeric comparison with a capture's block dump

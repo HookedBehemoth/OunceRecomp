@@ -2151,20 +2151,23 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // (the instance LOD, step 9 of the per-view instance cull: f_836b82e0(rec, P) for each instance with a record, the
     // main view's, which its cascades draw too (I: one rec+0x14 per instance and view). docs/graphics/foliage.md "Recipe:
     // the spruce trees' crowns": the owner [model+0x88] taken as the scene, so the inline rule (0x836b841c..0x836b8c24);
-    // its inputs that are not ours from SceneInputs::model_lod (STOPGAP(lod-table)), a model without a row draws LOD 0.
+    // the unit's Q words from files where their writer is known (Q+0x40 / +0x44 the placement's, Instance; Q+0x48, Q+0x88
+    // bits 22 and 24 and the kind 3 the bfres user data's, GpuModel::LodWords); its other inputs from
+    // SceneInputs::model_lod (STOPGAP(lod-table)), a model without a row draws LOD 0. A model with an o_water_volume
+    // material (Q+0x88 bit 18) keeps Q+0x40 / +0x44 from a writer not found: no rule, LOD 0.
     // Also STOPGAP(lod-table): the minimum LOD P+0x28 and P+0x24 taken as 0, the unit's resources ready, and an instance
     // the main view culls taken as keeping mask bit 5 (its cascade 0 bit: (R+0x2c & 0xf) << 5 is not read). n = P+0x2c =
     // the model's LOD count (cull flag bit 5 is set for the pre-actor models' 0xbe). The screen-size rule (kind != 3 with
     // S+0xe20 bit 22 and Q+0x48 >= 0) is not ported: such a model draws LOD 0. LOD n (S+0xe36) draws the last mesh)
     // (the LOD table T, model_lod_table_write 0x80516d50 (from model_instance_setup 0x8051505c; per view the same words): with
-    // the unit's Q+0x88 = its files' bits and the sample's bits 5 and 22, when (Q+0x88 & 0x20000001) == 1, D from the
+    // the unit's Q+0x88 = its files' bits and the sample's bit 5, when (Q+0x88 & 0x20000001) == 1, D from the
     // ActorInfo row's half diagonal r (Q+0x24) and DisplayRadius R (Q+0x20) and the model manager's constructor values
     // (model_mgr_ctor 0x80eedb44..0x80eedb88: +0x168 500, +0x16c 0.1, +0x170 0.1, +0x174 0.02, +0x178 2000, +0x17c 20,
     // +0x180 0.6, b+0x184 0; no other float writer found, I), each operation as the code does it; T+0 = D, T+8 = 1 / (D - 1),
     // 1 when D == 1. Otherwise T keeps f_80516f10's T+0 0.25 and T+8 16 / 3. Q+0x24 unwritten (a zero diagonal): its value
     // is not known, so no rule (LOD 0))
     auto lod_table = [](const Instance& in, const ModelLod::Row& Q, int n, float& D, float& E) {
-        const uint32_t q88 = in.unit_flags | (Q.q88_bit5 ? 0x20u : 0) | (Q.q88_bit22 ? 0x400000u : 0);
+        const uint32_t q88 = in.unit_flags | (Q.q88_bit5 ? 0x20u : 0) | (in.model->lod_words.only_cube_map ? 0x400000u : 0);
         if ((q88 & 0x20000001u) != 1) return D = 0.25f, E = 16.0f / 3.0f, true;
         if (!in.lod_half_diag_set) return false;
         constexpr float m168 = 500, m16c = 0.1f, m170 = 0.1f, m174 = 0.02f, m178 = 2000, m17c = 20, m180 = 0.6f;
@@ -2196,6 +2199,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const auto row = L->rows.find(in.model->name);
             if (row == L->rows.end()) continue;
             const ModelLod::Row& Q = row->second;
+            const GpuModel::LodWords& U = in.model->lod_words;
+            if (U.water_volume) continue;
+            const int kind = U.disable_deviation ? 3 : Q.kind;
+            const float q40 = in.lod_start_coef, q44 = in.lod_max_level_scale;
             const int n = (int)in.model->lod_count;
             const int minimum = 0;
             const float z = view_z[i];
@@ -2206,25 +2213,25 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (step 4.2: (rec+8 & 0x21) == 0 gives n - 1; a drawn instance has bit 0, a culled one bit 5 (STOPGAP above))
                 // (step 4.3: the kind's S+0xe36 bit, 0x836b8a5c: LOD n)
                 static const int kKindBit[4] = {5, 6, 7, 4};
-                if (Q.kind >= 0 && Q.kind < 4 && (L->e36 >> kKindBit[Q.kind] & 1)) return lod = n, true;
+                if (kind >= 0 && kind < 4 && (L->e36 >> kKindBit[kind] & 1)) return lod = n, true;
                 // (step 4.4: Q+0x3c == 1 and m <= Q+0x38 raise m; Q+0x84 != -1: min(Q+0x84, n - 1))
                 if (Q.q3c == 1 && m <= Q.q38) m = Q.q38;
                 if (Q.q84 != -1) return lod = std::min(Q.q84, n - 1), true;
                 // (step 4.5: the screen-size rule, not ported)
-                if (Q.kind != 3 && (L->e20 >> 22 & 1) && Q.q48 >= 0) return false;
+                if (kind != 3 && (L->e20 >> 22 & 1) && U.max_deviation >= 0) return false;
                 // (step 4.6: the distance rule, 0x836b8734..0x836b8890, with the code's fused multiply-adds; D = T+0, E = T+8)
                 float D = 0, E = 0;
                 if (!lod_table(in, Q, n, D, E)) return false;
                 lod_tables_[in.model->name] = {D, E};
                 const float g = std::fma(D, 0.02f, -1.0f);   // (0.02f: g_83e610ec)
-                const float s2 = std::fma(Q.q40, L->d90, -1.0f);
+                const float s2 = std::fma(q40, L->d90, -1.0f);
                 const float c = g < 0 ? 1.0f : 1.0f - (g > 1.0f ? 1.0f : g);
                 const float v = std::fma(std::fma(c, s2, 1.0f), D, z);
                 float Lm = L->d8c;
-                if (Q.q8b_bit0 && L->d88 != 0) return false;   // (the FovyScale branch 0x836b890c: ModelLodParam's F and O not read)
+                if (U.ignore_fovy_timeline && L->d88 != 0) return false;   // (the FovyScale branch 0x836b890c: ModelLodParam's F and O not read)
                 if (v > Lm) return lod = m, true;
-                const int np = std::min(n, 5) - (Q.q88_bit22 ? 1 : 0);
-                const float W0 = Q.q44 * L->max_level_dist_scale;
+                const int np = std::min(n, 5) - (U.only_cube_map ? 1 : 0);
+                const float W0 = q44 * L->max_level_dist_scale;
                 const float W = np > 3 ? W0 * 3.0f : W0;
                 const float x = E * (Lm - v);
                 const float xs = x * (float)(np - 2);
@@ -2232,7 +2239,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 int r = W < x ? np - 1 : t;
                 r = std::max(r, m);
                 if (n >= 6) {   // (0x836b8b70: LOD 1..4 to n'' - 5, n'' - 3, n'' - 2, n'' - 1)
-                    const int nn = n - (Q.q88_bit22 ? 1 : 0);
+                    const int nn = n - (U.only_cube_map ? 1 : 0);
                     r = r == 1 ? nn - 5 : r == 2 ? nn - 3 : r == 3 ? nn - 2 : r == 4 ? nn - 1 : r;
                 }
                 return lod = r, true;

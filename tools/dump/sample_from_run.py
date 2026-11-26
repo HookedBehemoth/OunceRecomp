@@ -504,7 +504,8 @@ def main():
         L += ['', '[model_lod]   # the instance LOD choice (foliage.md, the spruce crowns): the walk\'s %s (%s)' % (os.path.basename(lod['run']), 'exact bits' if lod['exact'] else '6 digits'),
               'scene = %s   # the owner S: e20, e30, e36, d84, d88, d8c, d90; ModelLodParam MaxLevelDistScale (not walked: 1)'
               % fmt(lod['scene'])]
-        L += ['%s = %s   # Q+0x38, +0x3c, +0x40, +0x44, +0x48, b+0x84, +0x87, +0x88 bit 22, +0x8b bit 0, +0x88 bit 5' % (k, fmt(v))
+        # (the Q words without a found writer; +0x40 / +0x44 / +0x48, bits 22 and 24 and the kind 3 are ours, from files)
+        L += ['%s = %s   # Q+0x38, +0x3c, b+0x84, +0x87, +0x88 bit 5' % (k, fmt([v[0], v[1], v[5], v[6], v[9]]))
               for k, v in sorted(lod['rows'].items())]
     scx = scene_context(run)
     if scx is not None:   # (the volume fog's run-time state, STOPGAP(fog-state): volume_fog_update 0x80491580 writes these words)

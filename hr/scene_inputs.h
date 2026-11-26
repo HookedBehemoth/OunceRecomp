@@ -74,13 +74,14 @@ struct ModelLod {
     /// LOD), S+0xe36 (bits 4..7 by kind: LOD n), S+0xd84, +0xd88, +0xd8c, +0xd90; and ModelLodParam MaxLevelDistScale (its +0x50)
     uint32_t e20 = 0, e30 = 0, e36 = 0;
     float d84 = 0, d88 = 0, d8c = 0, d90 = 1, max_level_dist_scale = 1;
-    /// Per model (by its file's model name): Q+0x38, +0x3c, +0x40, +0x44, +0x48, the signed byte Q+0x84, the kind Q+0x87,
-    /// Q+0x88 bits 22 and 5 and Q+0x8b bit 0
+    /// Per model (by its file's model name), the unit's Q words whose writers are not found: Q+0x38, +0x3c, the signed
+    /// byte Q+0x84, the kind Q+0x87 (used when the files do not set it: GpuModel::LodWords) and Q+0x88 bit 5. The other
+    /// Q words are ours, from files: Q+0x40 / +0x44 from the placement (Instance), Q+0x48, Q+0x88 bits 22 and 24 and the
+    /// kind 3 from the bfres user data (GpuModel::LodWords)
     struct Row {
         int32_t q38 = 0, q3c = 0;
-        float q40 = 1, q44 = 1, q48 = -1;
         int32_t q84 = -1, kind = 0;
-        bool q88_bit22 = false, q8b_bit0 = false, q88_bit5 = false;
+        bool q88_bit5 = false;
     };
     std::map<std::string, Row> rows;
 };

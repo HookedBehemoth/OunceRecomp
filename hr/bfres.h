@@ -108,8 +108,17 @@ struct Skeleton {
     std::vector<int16_t> matrix_to_bone;
     uint16_t smooth = 0, rigid = 0;
 };
+/// A model's user data entry (0x40 bytes: name, data, s32 count, u8 type): words = the first min(max(count, 1), 15)
+/// 32-bit words at its data, whatever the type (what model_instance_setup 0x805134c0 reads of it)
+struct UserData {
+    std::string name;
+    int32_t count = 0;
+    uint8_t type = 0;
+    std::vector<uint32_t> words;
+};
 struct ModelRes {
     std::string name;
+    std::vector<UserData> user_data;
     Skeleton skeleton;
     std::vector<VertexBuffer> vertex_buffers;
     std::vector<Shape> shapes;

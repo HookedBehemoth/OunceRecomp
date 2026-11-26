@@ -949,6 +949,18 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
     lod_count = draws.empty() ? 0 : (uint32_t)draws[0].lods.size();
     for (const Draw& d : draws)
         if (d.lods.size() != lod_count) lod_count = 0;
+    // (the LOD words from the user data and the materials; see GpuModel::LodWords)
+    for (const UserData& u : m.user_data) {
+        const uint32_t w0 = u.words.empty() ? 0 : u.words[0];
+        if (u.name == "has_only_cube_map_lod") lod_words.only_cube_map = true;
+        else if (u.name == "disable_deviation") lod_words.disable_deviation = w0 != 0;
+        else if (u.name == "lod_max_deviation") std::memcpy(&lod_words.max_deviation, &w0, 4);
+        else if (u.name == "lod_ignore_fovy_scale_timeline") lod_words.ignore_fovy_timeline = w0 != 0;
+    }
+    for (const Material& mt : m.materials) {
+        auto it = mt.options.find("o_water_volume");
+        if (it != mt.options.end() && it->second == "1") lod_words.water_volume = true;
+    }
     return true;
 }
 

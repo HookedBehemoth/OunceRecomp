@@ -103,6 +103,8 @@ the counts are index counts:
 
     `Land_HrlField_Tree_A_01` has `disable_deviation` 1 and `lod_ignore_fovy_scale_timeline` 1, so it takes the
     distance path.
+    hr reads P+0x40 / +0x44 and the user data the rule uses (bit 22, P+0x87 = 3, P+0x48, bit 24) from files; they
+    match the walk for the three walked models. P+0x38, +0x3c, b+0x84 and bit 5 have no writer found yet.
   - The scene words. d84 is ModelLodParam DynamicOffsetForStaticDemo when `[[g_84c9e740]+0x2e9]` == 0, else
     DynamicOffsetForNormal (`dynres_fixed_flag`). d88 is FovyScaleForNoraml (+0x40), or FovyScaleForTimeline (+0x44,
     `f_831c2fc0`). d90 is LodStartDistCoefForConsole (+0x48, `f_831c3200`) in console mode and

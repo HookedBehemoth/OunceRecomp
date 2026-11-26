@@ -950,6 +950,7 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         in.shape_seed = p.shape_seed;
         in.unit_flags = p.unit_flags | 0x801u;
         in.lod_display = p.lod_display, in.lod_half_diag = p.lod_half_diag, in.lod_half_diag_set = p.lod_half_diag_set;
+        in.lod_start_coef = p.lod_start_coef, in.lod_max_level_scale = p.lod_max_level_scale;
         // (the main view's per-instance cull, for a pre-actor placement: an instance record of its type's instanced model
         // (pre-actor.md step 4). Its world sphere from the model's sphere through the placement's 3x4 and scale (the
         // record's +0x30 rows and +0x60 scale; STOPGAP(preactor-info-scale): the ActorInfo scale info+0xb0..+0xb8 taken as 1,

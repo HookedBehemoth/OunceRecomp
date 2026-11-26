@@ -34,6 +34,9 @@ struct Placed {
     // only when its square is > 0 (lod_half_diag_set))
     float lod_display = -1, lod_half_diag = 0;
     bool lod_half_diag_set = false;
+    // (the placement's Dynamic GameModelController_LodStartDistCoef / _LodMaxLevelDistScale, float members only, else 1.0,
+    // as f_800a9540 0x800a97a0..0x800a97e8 reads them (0x800aaab8.., the 0xd2 type test 0x800aaf64) for Q+0x40 / +0x44)
+    float lod_start_coef = 1, lod_max_level_scale = 1;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (srt_matrix))
     float scale[3] = {1, 1, 1};   // (the banc's Scale, which world holds too)
     // (drawn by the pre-actor renderer (pre-actor.md): its slot's bit 13 (eligible) and bit 12 (displayed) set; the model is

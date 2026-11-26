@@ -683,6 +683,10 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 if (const auto u = unit_flags.find(name); u != unit_flags.end()) p.unit_flags = u->second;
                 if (const auto l = lod_rows.find(name); l != lod_rows.end())
                     p.lod_display = l->second.display, p.lod_half_diag = l->second.half_diag, p.lod_half_diag_set = l->second.half_diag_set;
+                if (const BymlNode* dyn = a.get("Dynamic")) {
+                    if (const BymlNode* c = dyn->get("GameModelController_LodStartDistCoef"); c && c->type == 0xD2) p.lod_start_coef = (float)c->num;
+                    if (const BymlNode* c = dyn->get("GameModelController_LodMaxLevelDistScale"); c && c->type == 0xD2) p.lod_max_level_scale = (float)c->num;
+                }
                 srt_matrix(s, r, t, p.world);
                 std::copy(s, s + 3, p.scale);
                 // (a pre-actor placement (pre-actor.md "Recipe: the pre-actor placements"): eligible (slot+0x98 bit 13) with

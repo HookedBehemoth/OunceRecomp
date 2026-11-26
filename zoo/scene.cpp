@@ -155,11 +155,10 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             if (k == "scene" && num.size() == 8) {
                 L.e20 = (uint32_t)num[0], L.e30 = (uint32_t)num[1], L.e36 = (uint32_t)num[2];
                 L.d84 = num[3], L.d88 = num[4], L.d8c = num[5], L.d90 = num[6], L.max_level_dist_scale = num[7];
-            } else if (k != "scene" && num.size() == 10) {
+            } else if (k != "scene" && num.size() == 5) {
                 hr::ModelLod::Row& r = L.rows[k];
-                r.q38 = (int32_t)num[0], r.q3c = (int32_t)num[1];
-                r.q40 = num[2], r.q44 = num[3], r.q48 = num[4], r.q84 = (int32_t)num[5], r.kind = (int32_t)num[6];
-                r.q88_bit22 = num[7] != 0, r.q8b_bit0 = num[8] != 0, r.q88_bit5 = num[9] != 0;
+                r.q38 = (int32_t)num[0], r.q3c = (int32_t)num[1], r.q84 = (int32_t)num[2], r.kind = (int32_t)num[3];
+                r.q88_bit5 = num[4] != 0;
             } else {
                 return error = path + ": [model_lod] " + k + ": wrong number of values", false;
             }

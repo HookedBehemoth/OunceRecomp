@@ -1,5 +1,6 @@
 // The BFRES reader (bfres.h), after tools/dump/bfres.py. Each structure is read top to bottom in its layout order.
 #include "bfres.h"
+#include <algorithm>
 
 namespace hr {
 
@@ -66,8 +67,21 @@ void Bfres::model(Reader r, ModelRes& m) {
     const uint64_t mat = r.ptr();
     r.ptr();
     const uint64_t sa = r.ptr();
-    r.skip(8 * 3);
-    const uint16_t nvb = r.u16(), nshp = r.u16(), nmat = r.u16(), nsa = r.u16();
+    const uint64_t ud = r.ptr();
+    r.skip(8 * 2);
+    const uint16_t nvb = r.u16(), nshp = r.u16(), nmat = r.u16(), nsa = r.u16(), nud = r.u16();
+    for (uint16_t i = 0; ud && i < nud; i++) {
+        Reader e = file_.at(ud, 0x40, i);
+        UserData u;
+        u.name = e.str();
+        const uint64_t data = e.ptr();
+        u.count = e.i32(), u.type = e.u8();
+        if (data) {
+            Reader w = file_.at(data);
+            for (int32_t k = 0; k < std::min(std::max(u.count, 1), 15); k++) u.words.push_back(w.u32());
+        }
+        m.user_data.push_back(std::move(u));
+    }
     if (skel) skeleton(file_.at(skel), m.skeleton);
     std::map<uint64_t, const ShaderAssign*> seen;
     for (uint16_t i = 0; i < nsa; i++) assign(sa + 0x58ull * i, m, seen);

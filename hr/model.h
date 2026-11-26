@@ -190,6 +190,18 @@ public:
     /// three tree models and Land_Kokiri_OuterTree_A_01: the LOD walk's 3 and 9 are their shapes' counts). 0: the
     /// shapes' counts differ or a shape has no LOD meshes (Draw::lods), and the model draws LOD 0
     uint32_t lod_count = 0;
+    /// The model's LOD words from its files (owner: ours, from files), as model_instance_setup 0x805134c0 writes them into
+    /// the unit's Q from the bfres model's user data, each looked up by name: has_only_cube_map_lod present: Q+0x88 bit 22
+    /// (0x80513bb4..0x805157e8); disable_deviation present with word 0 != 0: the kind Q+0x87 = 3 (0x80513c38..0x805156d0;
+    /// its other branch, kind 2 with b[unit+0x17] < 4, needs the kind before it); lod_max_deviation present: Q+0x48.. = its
+    /// first min(count, 15) words, else -1 (0x805139fc, 0x80513ce4..0x80513d38); lod_ignore_fovy_scale_timeline present
+    /// with word 0 != 0: Q+0x88 bit 24 (= Q+0x8b bit 0, 0x80514030..0x805157c8). water_volume: a material has the option
+    /// o_water_volume, which sets Q+0x88 bit 18 (0x80514250, 0x80514cd8), the gate (P+0x8a bit 2) that keeps the
+    /// placement's LOD coefficients out of Q+0x40 / +0x44 (f_800a9540 0x800a97e0)
+    struct LodWords {
+        bool only_cube_map = false, disable_deviation = false, ignore_fovy_timeline = false, water_volume = false;
+        float max_deviation = -1;   // (Q+0x48, the first word)
+    } lod_words;
     /// A shape's record [[model+0x100] + shape x 0x70 + 0x38] (x, y, z, r), which the per-cascade CPU cull tests
     /// (shadows.md "Recipe: the per-cascade CPU cull" step 2): shape_sphere_world_update 0x800a8400's sphere through the model's
     /// matrix buffer. place null: the buffer is the template's (an instanced model, or no placement), so the record is in
