@@ -22,11 +22,10 @@ namespace hr {
 
 struct TargetDesc {
     uint32_t width = 640, height = 360;
-    // (the scene target: the game's HDR colour, RGBA16F; the tonemap's target RGBA16F; the presented image the window's
-    // sRGB RGBA8 (NVN format 43, sRGB, I))
-    VkFormat color = VK_FORMAT_R16G16B16A16_SFLOAT, depth = VK_FORMAT_D32_SFLOAT, tonemapped = VK_FORMAT_R16G16B16A16_SFLOAT;
+    // (the scene target: the game's HDR colour, R11G11B10F (the HF capture's #4605, drawlog format 122: no alpha, no
+    // negatives); the tonemap's target RGBA16F; the presented image the window's sRGB RGBA8 (NVN format 43, sRGB, I))
+    VkFormat color = VK_FORMAT_B10G11R11_UFLOAT_PACK32, depth = VK_FORMAT_D32_SFLOAT, tonemapped = VK_FORMAT_R16G16B16A16_SFLOAT;
     VkFormat present = VK_FORMAT_R8G8B8A8_SRGB;
-    float clear[4] = {0.02f, 0.02f, 0.03f, 1.0f};
 };
 
 struct FrameStats {

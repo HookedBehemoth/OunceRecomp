@@ -515,6 +515,19 @@ bool Renderer::create(Device& dev, const TargetDesc& t, std::string& error) {
     vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
     vi.image = color_.image, vi.format = t.color, vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     if (vkCreateImageView(dev.device, &vi, nullptr, &color_view_) != VK_SUCCESS) return error = "the colour view", false;
+    // (the scene colour starts at 0 and is kept in GENERAL between frames: the colour pass loads it, as the game's pass
+    // does (no clear of #4605 in the HF capture). ours: the content before the first frame, which the game's is not
+    // known for)
+    if (!dev.run([&](VkCommandBuffer cb) {
+            const VkClearColorValue zero{};
+            const VkImageSubresourceRange r{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_NONE, 0,
+                    VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            vkCmdClearColorImage(cb, color_.image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &r);
+            barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        }))
+        return error = "the colour target's first clear", false;
     vi.image = tonemapped_.image, vi.format = t.tonemapped;
     if (vkCreateImageView(dev.device, &vi, nullptr, &tonemapped_view_) != VK_SUCCESS) return error = "the tonemap view", false;
     vi.image = present_.image, vi.format = t.present;
@@ -1820,15 +1833,15 @@ bool Renderer::make_tie_mark(std::string& error) {
     vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.image = mark_ds_.image, vi.format = ci.format;
     vi.subresourceRange = {VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, 0, 1, 0, 1};
     if (vkCreateImageView(dev.device, &vi, nullptr, &mark_view_) != VK_SUCCESS) return mark_view_ = VK_NULL_HANDLE, error = "the tie mark's view", false;
-    ci.format = t_.color, ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-    vi.format = t_.color, vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    // (RGBA16F whatever the scene colour's format: the replays' MIN / MAX of the whole output, read back as 8-byte texels)
+    ci.format = VK_FORMAT_R16G16B16A16_SFLOAT, ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    vi.format = ci.format, vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     for (auto [im, v] : {std::pair{&mark_lo_, &mark_lo_view_}, std::pair{&mark_hi_, &mark_hi_view_}}) {
         if (!dev.make_image(ci, *im)) return error = "the tie mark's colour image", false;
         vi.image = im->image;
         if (vkCreateImageView(dev.device, &vi, nullptr, v) != VK_SUCCESS) return *v = VK_NULL_HANDLE, error = "the tie mark's colour view", false;
     }
-    if (t_.color != VK_FORMAT_R16G16B16A16_SFLOAT || (size_t)t_.width * t_.height % 8)
-        return error = "the tie mark reads the colour target as RGBA16F, at 8-byte aligned offsets", false;
+    if ((size_t)t_.width * t_.height % 8) return error = "the tie mark reads its colour at 8-byte aligned offsets", false;
     if (!dev.make_buffer((VkDeviceSize)t_.width * t_.height * 21, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, mark_buf_, true))
         return error = "the tie mark's buffer", false;
     return true;
@@ -4291,16 +4304,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         fog_frame_ = fog_frame_ && record_fog_chain(scx);
         fog_chain_ = fog_frame_;
         // (the colour pass, on the prepass's depth (kept))
-        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        barrier(cb, color_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
                 VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
         VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         ca.imageView = color_view_, ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        std::memcpy(ca.clearValue.color.float32, t_.clear, sizeof t_.clear);
+        // (loaded, not cleared, as the game's pass (Renderer::create): the sky covers every pixel. ZOO-ONLY: a frame without
+        // the sky (the model items) clears to 0 instead, so one item's pixels do not show through the next)
+        ca.loadOp = sky_frame_ ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         da.imageView = depth_view_, da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
         da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, da.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -5448,7 +5463,7 @@ bool Renderer::read_cube(int which, PostImage& out, std::string& error) {
 bool Renderer::read_post(int which, PostImage& out, std::string& error) {
     if (which < 0 || which > 11 || (which >= 10 && !fog_pre_[which - 10].image)) return error = "read_post: no such target", false;
     const Image& im = which == 0 ? color_ : which <= 5 ? bloom_[which - 1] : which == 6 ? smaa_edges_ : which == 7 ? smaa_weights_ : which == 8 ? smaa_out_ : which == 9 ? sky_lut_ : fog_pre_[which - 10];
-    const uint32_t texel = which == 0 || which >= 9 ? 8 : 4;   // (10 / 11: the fog pre-pass pair, RGBA16F)   // (RGBA16F; B10G11R11, RG16_UINT, R32_UINT; 9 the sky's LUT, RGBA16F)
+    const uint32_t texel = which == 0 ? (im.format == VK_FORMAT_B10G11R11_UFLOAT_PACK32 ? 4 : 8) : which >= 9 ? 8 : 4;   // (10 / 11: the fog pre-pass pair, RGBA16F)   // (RGBA16F; B10G11R11, RG16_UINT, R32_UINT; 9 the sky's LUT, RGBA16F)
     Device& dev = *dev_;
     Buffer buf;
     if (!dev.make_buffer((VkDeviceSize)im.width * im.height * texel, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, true))
