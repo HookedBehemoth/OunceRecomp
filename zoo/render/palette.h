@@ -128,11 +128,12 @@ bool volume_fog_area(const Romfs& romfs, const std::string& params, const float 
 /// `mtx34_inverse` 0x8035d5a0: the 3x4 affine inverse, instruction by instruction; false: singular
 bool mtx34_inverse(const float m[12], float out[12]);
 
-/// The main light's travel direction, env m5 (scene_env_wm_input_build f_803eb170 0x803eb4d4..0x803eb53c, then
-/// scene_env_wm_update f_803ce120 at 0x803ce880 when input +0x60 == 1; C for both captures): from the world's
-/// WorldParam, A = MainLightAzimuth, E = MainLightElevation, Emin = MainLightMinElevation (default -90), degrees:
-/// -normalize(sin A cos E, max(sin E, sin Emin), cos A cos E), in float32. `missing` as for palette_scene
-void main_light_travel(const Palette& world_param, float out[3], std::vector<std::string>* missing = nullptr);
+/// The main light's travel direction, env m5 (scene_env_wm_update's wm+0xb38), from the world's WorldParam. Without
+/// IsSolarMotion, the fixed light (scene_env_wm_input_build 0x803eb4d4..0x803eb53c, scene_env_wm_update 0x803ce888..):
+/// -(sin A cos E, sin E, cos A cos E), A = MainLightAzimuth, E = MainLightElevation; with it, the time-of-day sun at the
+/// clock `clock` (seconds; palette-chain.md "Recipe: the time-of-day sun (IsSolarMotion)"; fatal in the moon window, not
+/// decoded). Float32 with glibc's sinf / cosf / tanf / atanf as the game. `missing` as for palette_scene
+void main_light_travel(const Palette& world_param, int64_t clock, float out[3], std::vector<std::string>* missing = nullptr);
 
 /// The palette a world shows at a clock (hour:minute; hour < 0: noon): with a BasePalette_Bluesky time table
 /// (ResEnvPaletteTimeTable in Pack/EnvPalette.pack) the entry in force, the last whose Hour:Min is not after the clock

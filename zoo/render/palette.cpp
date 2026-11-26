@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 
@@ -235,16 +236,115 @@ bool byml_string_map(const std::vector<uint8_t>& data, std::map<std::string, std
     return true;
 }
 
-void main_light_travel(const Palette& w, float out[3], std::vector<std::string>* missing) {
-    // (the fixed light (scene_env_wm_input_build 0x803eb4d4..0x803eb538). STOPGAP(sun-solar-motion): with IsSolarMotion
-    // (MainField, so HyruleField) the game takes the time-of-day sun instead (scene_env_wm_update 0x803cf718 ->
-    // scene_env_sun_dir_time 0x803cd750, not decoded); the fixed rule stays near it (HF: 3.3e-6 off))
-    const float k = 0.01745329424738884f;   // (float32 pi / 180, as the code has it)
+namespace {
+/// x mod 86400 in [0, 86400) (the day-window helpers' mod)
+int64_t day_mod(int64_t x) { return ((x % 86400) + 86400) % 86400; }
+
+/// palette-chain.md "Recipe: the time-of-day sun", step 3: the rotations of f_803d32a0 0x803d35e8..0x803d39f4 (the
+/// game's +-0 terms left out: bit-exact)
+void orbit_rx(float h, float v[3]) {
+    const float s = sinf(h), c = cosf(h);
+    const float A = 1.0f + -(s * (s + s)), B = s * (c + c);
+    const float y = std::fma(-B, v[2], A * v[1]), z = std::fma(v[2], A, v[1] * B);
+    v[1] = y, v[2] = z;
+}
+void orbit_ry(float h, float v[3]) {
+    const float s = sinf(h), c = cosf(h);
+    const float B = s * (c + c), C = std::fma(s + s, s, -1.0f);
+    const float x = std::fma(v[2], B, -C * v[0]), z = std::fma(v[2], -C, -B * v[0]);
+    v[0] = x, v[2] = z;
+}
+
+/// A WorldParam number the solar sun needs: fatal when the chain lacks it (the WorldParam constructor's defaults are
+/// not read)
+float solar_field(const Palette& w, const char* k) {
+    const auto it = w.fields.find(k);
+    if (it == w.fields.end() || it->second.kind != Palette::Value::Number) {
+        std::fprintf(stderr, "zoo: %s: IsSolarMotion without %s (the WorldParam default is not read)\n", w.name.c_str(), k);
+        std::exit(1);
+    }
+    return (float)it->second.num;
+}
+
+/// The time-of-day sun's travel (palette-chain.md "Recipe: the time-of-day sun (IsSolarMotion)": scene_env_wm_input_build
+/// 0x803eb6f8..0x803eb980, f_803d32a0, f_803cd500, scene_env_sun_dir_time 0x803cd750, f_803ccfd0), t the clock in seconds
+void solar_travel(const Palette& w, int64_t t, float out[3]) {
+    const float k = 0.01745329424738884f;   // (g_83e6038c = 0x3c8efa36)
+    const float pi = 3.14159274101257324f, half_pi = 1.57079637050628662f, q = 0.785398185253143311f;   // (0x40490fdb, 0x3fc90fdb, g_83e604c0)
+    // (1. the inputs, wm +0x894.. +0x8a8)
+    const float az = solar_field(w, "SunRiseAzimuth") * k, el = solar_field(w, "SunElevation") * k;
+    const float emin = solar_field(w, "MainLightMinElevation") * k, m = solar_field(w, "SunMotionModify");
+    // (2. the day window, f_803d32a0: SunriseMin's default 0 (palette-chain.md); the WmGlobalParam Default's
+    // MoonRiseOffsetMin and MoonSetOffsetMin, both 0)
+    const auto it = w.fields.find("SunriseMin");
+    const int64_t rise_min = it != w.fields.end() && it->second.kind == Palette::Value::Number ? (int64_t)it->second.num : 0;
+    int64_t rise = (int64_t)solar_field(w, "SunriseHoure") * 3600 + rise_min * 60;
+    const int64_t set = (int64_t)solar_field(w, "SunsetHoure") * 3600 + (int64_t)solar_field(w, "SunsetMin") * 60;
+    rise -= rise == set;
+    const int64_t cd0 = day_mod(rise), D = day_mod(set - rise), cd8 = day_mod(set), cdc = day_mod(rise - set);
+    // (6.1: the moon (f_803cd150) inside the moon window: not decoded)
+    if (day_mod(t - cd8) < cdc) {
+        std::fprintf(stderr, "zoo: %s: the clock %lld is in the moon window (f_803cd150, not decoded)\n", w.name.c_str(), (long long)t);
+        std::exit(1);
+    }
+    // (3. the orbit: the axis wm+0x38 and the base wm+0x50)
+    float axis[3] = {0, 0, -1}, base[3] = {0, 0, -1};
+    orbit_rx(std::fma(el, 0.5f, q), axis), orbit_ry(std::fma(az, -0.5f, -q), axis);
+    orbit_rx(0.0f, base), orbit_ry(az * -0.5f, base);
+    // (4. the day fraction, f_803cd500)
+    float f;
+    const int64_t d = day_mod(t - cd0);
+    if (d < D) {
+        f = std::min(std::max((float)d / (float)D, 0.0f), 1.0f);
+    } else {
+        const int64_t N = day_mod(cd0 - (cd0 + D));
+        const float g = std::min(std::max((float)day_mod(t - cd0 - D) / (float)N, 0.0f), 1.0f);
+        const float r = (float)N / (float)D;
+        f = g < 0.5f ? std::fma(r, g, 1.0f) : r * (g - 1.0f);
+    }
+    // (5. the direction, output a2 (wm+0xb08): x from the clamped fraction; the warp, then the base rotated by theta
+    // about the axis)
+    const float x = std::min(std::max(f, 0.0f), 1.0f) * pi;
+    float th = x;
+    if (x < half_pi) th = atanf(tanf(x) * m);
+    else if (x > half_pi && std::fabs(x - half_pi) > 0x1p-23f) th = pi - atanf(tanf(pi - x) * m);
+    const float h = th * -0.5f, sn = sinf(h), cs = cosf(h);
+    const float qx = axis[0] * sn, qy = axis[1] * sn, qz = axis[2] * sn;
+    const float X2 = qx + qx, Y2 = qy + qy, W2 = cs + cs;
+    const float xy = X2 * qy, xz = qz * X2, yz = Y2 * qz, zw = qz * W2, xw = qx * W2, yw = qy * W2;
+    const float nx = -(qx * X2), nz = (qz * qz) * -2.0f, oy = std::fma(-Y2, qy, 1.0f);
+    const float m00 = oy + nz, m01 = xy - zw, m02 = xz + yw;
+    const float m10 = zw + xy, m11 = (nx + 1.0f) + nz, m12 = yz - xw;
+    const float m20 = xz - yw, m21 = yz + xw, m22 = oy + nx;
+    float v[3] = {std::fma(base[2], m02, std::fma(m00, base[0], base[1] * m01)),
+                  std::fma(base[2], m12, std::fma(m11, base[1], m10 * base[0])),
+                  std::fma(base[2], m22, std::fma(base[1], m21, m20 * base[0]))};
+    // (6. the main light, f_803ccfd0: the clamp to MainLightMinElevation, then -normalize)
+    const float ymin = sinf(emin);
+    if (v[1] < ymin) v[1] = ymin;
+    const float l = sqrtf(std::fma(v[2], v[2], std::fma(v[1], v[1], v[0] * v[0])));
+    if (std::isinf(l)) {
+        std::fprintf(stderr, "zoo: %s: an infinite sun vector (g_83e60ccc's rescale is not read)\n", w.name.c_str());
+        std::exit(1);
+    }
+    if (l <= 9.09494702e-13f) {   // (g_83e604ac)
+        out[0] = out[1] = out[2] = 0;
+        return;
+    }
+    const float inv = 1.0f / l;
+    for (int i = 0; i < 3; i++) out[i] = -(inv * v[i]);
+}
+}  // namespace
+
+void main_light_travel(const Palette& w, int64_t clock, float out[3], std::vector<std::string>* missing) {
+    if (w.flag("IsSolarMotion", false, nullptr)) return solar_travel(w, clock, out);
+    // (the fixed light: scene_env_wm_input_build 0x803eb4d4..0x803eb53c builds (sin A cos E, sin E, cos A cos E), A and
+    // E the fields x g_83e6038c; scene_env_wm_update 0x803ce888..0x803ce980 stores its negation at wm+0xb38 as it is:
+    // no MainLightMinElevation clamp (that is the solar path's, f_803ccfd0) and no normalisation)
+    const float k = 0.01745329424738884f;   // (g_83e6038c = 0x3c8efa36)
     const float A = (float)w.number("MainLightAzimuth", 0, missing) * k, E = (float)w.number("MainLightElevation", 90, missing) * k;
-    const float Emin = (float)w.number("MainLightMinElevation", -90, nullptr) * k;   // (default -pi/2: neither capture sets it)
-    const float v[3] = {std::sin(A) * std::cos(E), std::max(std::sin(E), std::sin(Emin)), std::cos(A) * std::cos(E)};
-    const float l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-    for (int i = 0; i < 3; i++) out[i] = -v[i] / l;
+    const float cE = cosf(E), sE = sinf(E), sA = sinf(A), cA = cosf(A);
+    out[0] = -(sA * cE), out[1] = -sE, out[2] = -(cA * cE);
 }
 
 double Palette::number(const std::string& f, double dflt, std::vector<std::string>* missing) const {

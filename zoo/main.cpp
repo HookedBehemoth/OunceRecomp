@@ -1684,7 +1684,10 @@ int main(int argc, char** argv) {
         if (desc.sample && !std::isnan(desc.s.exposure_value_adapted)) scene.ev_adapted = desc.s.exposure_value_adapted;
         hr::Palette world;   // (the main light's direction: the world's WorldParam)
         if (!world.load_world_param(*assets.romfs, world_name, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
-        hr::main_light_travel(world, scene.sun_travel);
+        // (the clock: a sample's captured one, else the one the map loaded at (the zoo's fixed clock; no hour: noon, as
+        // world_palette))
+        const int64_t clock = desc.sample && desc.s.clock >= 0 ? desc.s.clock : desc.hour < 0 ? 43200 : desc.hour * 3600 + desc.minute * 60;
+        hr::main_light_travel(world, clock, scene.sun_travel);
         // (the volume fog: the palette's VolumeFog fields and the WorldParam's (scene mode only: the item sheets stay unfogged))
         scene.fog = hr::volume_fog_scene(pal, world);
         scene.volume_fog_on = g_volume_fog && !scene_name.empty() && scene.fog.enabled;
@@ -1831,8 +1834,10 @@ int main(int argc, char** argv) {
             if (S.have_sun) {
                 double d = 0;
                 for (int k = 0; k < 3; k++) d = std::max(d, std::fabs((double)scene.sun_travel[k] - S.sun_travel[k]));
-                std::printf("zoo: sample %s: the sun's travel (%.4f, %.4f, %.4f) vs the capture's (%.4f, %.4f, %.4f): max |difference| %.2g\n", desc.name.c_str(),
-                            scene.sun_travel[0], scene.sun_travel[1], scene.sun_travel[2], S.sun_travel[0], S.sun_travel[1], S.sun_travel[2], d);
+                const bool bits = std::memcmp(scene.sun_travel, S.sun_travel, 12) == 0;
+                std::printf("zoo: sample %s: the sun's travel (%.9g, %.9g, %.9g) vs the capture's (%.9g, %.9g, %.9g): %s (max |difference| %.2g)\n",
+                            desc.name.c_str(), scene.sun_travel[0], scene.sun_travel[1], scene.sun_travel[2], S.sun_travel[0], S.sun_travel[1],
+                            S.sun_travel[2], bits ? "equal bits" : "differs", d);
             }
             if (S.exposure_value >= 0)
                 std::printf("zoo: sample %s: EV %g vs the capture's %g\n", desc.name.c_str(), scene.ev, S.exposure_value);

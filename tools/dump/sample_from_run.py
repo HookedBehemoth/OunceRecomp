@@ -29,6 +29,20 @@ import ainb, evfl, zs, byml_write as B
 CAMERA_SIZE, ENV_SIZE = 0x3500, 0x4240
 
 
+def guestlog_u32(log, suffix):
+    """the first u32 of a debug.guestlog item whose expression ends with suffix (`guestlog: <expr> = <address>: <hex
+    bytes> | ...`, runtime/texwatch.c), else None"""
+    pat = re.compile(r'guestlog: (\S+) = 0x[0-9a-f]+:((?: [0-9a-f]{2}){4})')
+    with open(log, errors='replace') as f:
+        for line in f:
+            if 'guestlog: ' not in line:
+                continue
+            m = pat.search(line)
+            if m and m.group(1).lower().endswith(suffix):
+                return struct.unpack('<I', bytes.fromhex(m.group(2).replace(' ', '')))[0]
+    return None
+
+
 def log_setting(log, key):
     """a `settings: <key> = <value>` line of the run's log (read line by line: logs with a drawlog are large)"""
     pat = re.compile(r'settings: %s = (.*) \(' % re.escape(key))
@@ -311,6 +325,16 @@ def main():
             L.append('exposure_value = %s   # -log2(env 0x380): the palette\'s ExposureValue (scene_env_value_get 0x803da5b0, value 0)'
                      % fmt(-math.log2(ev[0])))
             L.append("exposure_value_adapted = %s   # env 0x38c: EV' after the scene's adaptation" % fmt(ev[3]))
+        # (the world clock in seconds, [env+0xd48]+0x28 (palette-chain.md "Recipe: the time-of-day sun"): a guestlog of it
+        # when the run has one (an item ending in +d48]+28), else the overlay's set time: the clock does not move between
+        # the set and the present in the HF capture (its sun reproduces at t = 43200 only))
+        clock = guestlog_u32(log, '+d48]+28')
+        if clock is not None:
+            L.append('clock = %d   # [env+0xd48]+0x28 (guestlog): the world clock, seconds' % clock)
+        elif hour:
+            hh, mm = (int(x) for x in hour.split(':'))
+            L.append('clock = %d   # the overlay\'s set time %s in seconds: [env+0xd48]+0x28, the world clock (not guestlogged)'
+                     % (hh * 3600 + mm * 60, hour))
         if 'MainLightAzimuth' in info:
             A, E = math.radians(info['MainLightAzimuth']), math.radians(info['MainLightElevation'])
             v = [math.sin(A) * math.cos(E), math.sin(E), math.cos(A) * math.cos(E)]

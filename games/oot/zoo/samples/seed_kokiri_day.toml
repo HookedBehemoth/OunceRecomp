@@ -45,6 +45,7 @@ look_at = [-32.27069854736328, 121.15443420410156, -65.7760238647461]   # env m9
 sun_travel = [0.2836335003376007, -0.7745031118392944, -0.5654175877571106]   # env m5 (0x170): the main light's direction of travel
 exposure_value = 10.0   # -log2(env 0x380): the palette's ExposureValue (scene_env_value_get 0x803da5b0, value 0)
 exposure_value_adapted = 10.0   # env 0x38c: EV' after the scene's adaptation
+clock = 43200   # the overlay's set time 12:00 in seconds: [env+0xd48]+0x28, the world clock (not guestlogged)
 sun_fixed = true   # the WorldParam's fixed light (palette.h main_light_travel): the captured m5 is it
 
 [volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive

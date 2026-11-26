@@ -314,6 +314,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             if (k == "sun_travel") S.have_sun = copy(num, S.sun_travel, 3);
             else if (k == "exposure_value" && !num.empty()) S.exposure_value = num[0];
             else if (k == "exposure_value_adapted" && !num.empty()) S.exposure_value_adapted = num[0];
+            else if (k == "clock" && !num.empty()) S.clock = (int64_t)num[0];
             continue;
         }
         if (table == "vfx") {

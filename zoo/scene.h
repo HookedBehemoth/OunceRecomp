@@ -60,6 +60,9 @@ struct SampleDesc {
     float shadow_focus = std::numeric_limits<float>::quiet_NaN();
     bool have_sun = false;
     float sun_travel[3] = {};        // (env m5 captured)
+    // (the world clock in seconds, the clock object [env+0xd48] word +0x28 (palette-chain.md "Recipe: the time-of-day
+    // sun"): a captured state input, the time-of-day sun's input; -1: none)
+    int64_t clock = -1;
     float exposure_value = -1;       // (-log2 env 0x380 captured)
     // (env 0x38c: EV' as the game's adaptation left it at the present: history state, a captured state input like the
     // fluid's update count (docs/graphics/zoo-inputs.md); NaN: none)

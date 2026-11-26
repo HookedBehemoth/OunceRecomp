@@ -713,7 +713,7 @@ bool palette_selftest(const Romfs& romfs, std::string& report) {
     sc.apply(ps);
     Palette world;
     if (!world.load_world_param(romfs, "SageRoom", report)) return false;
-    main_light_travel(world, sc.sun_travel);
+    main_light_travel(world, 43200, sc.sun_travel);   // (SageRoom: no IsSolarMotion, the clock unused)
     namespace cap = layout::sage_room_capture;
     const auto word = [](uint32_t w) {
         float f;
