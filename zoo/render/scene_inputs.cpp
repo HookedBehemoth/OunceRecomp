@@ -510,6 +510,15 @@ bool BlankScene::eye(float out[3]) {
 void BlankScene::environment(std::vector<uint8_t>& out) const {
     // (the procedural struct's defaults first (layout::kProceduralDefaults), then the words the CPU writes every frame)
     for (const layout::Word& wd : layout::kProceduralDefaults) putf(out, wd.offset, {wd.value});
+    if (player_wind.have) {   // (scene_env_procedural_update's stores at 0x80494bbc..0x80494c6c and 0x804982c0..0x80498350)
+        const PlayerWind& w = player_wind;
+        const float* p = w.player_position;
+        putf(out, env::procedural__player_or_focus_pos, {p[0], p[1], p[2], w.player_param});
+        putf(out, env::procedural__player_or_focus_pos + 0x10, {w.b68[0], w.b68[1], w.b68[2], w.b68[3]});
+        putf(out, env::procedural__player_or_focus_pos + 0x20, {w.b68[4], w.b68[5], w.b68[6], w.b68[7]});
+        putf(out, env::procedural__player_or_focus_pos + 0x30, {w.wind_speed, w.wind_direction[0], w.wind_direction[1], w.wind_direction[2]});
+        putf(out, env::procedural__player_or_focus_pos + 0x70, {w.eb4, w.eb4 / 24, w.wind_clock, w.g2ac});
+    }
     const V3 travel = norm(V3{sun_travel[0], sun_travel[1], sun_travel[2]});
     // (the sun's intensity as the CPU writes it: BgDifIntensity x 2^-EV' (f_803da7d0; captured: 0x04c = 18 x
     // 0.125 = 2.25, and the colour fields' .w the same intensity))

@@ -56,6 +56,7 @@ struct SampleDesc {
     float eye[3] = {}, forward[3] = {}, up[3] = {};
     float fovy_deg = 0, near = 0, far = 0, aspect = 0;
     float view[12] = {}, inv_view[12] = {}, proj[16] = {}, view_proj[16] = {};   // (row-major, m0 as the game wrote it)
+    hr::PlayerWind player_wind;      // ([player_wind]: env 0x23c..0x2ac; its position is look_at, env 0x230)
     bool have_look_at = false;
     float look_at[3] = {};           // (env 0x230: the camera's look-at point, above the player)
     // (the sun shadow's focus, the quality entry +0: the depth grid's measured depth as view_focus_smooth eased it

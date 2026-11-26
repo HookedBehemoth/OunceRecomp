@@ -45,6 +45,15 @@ exposure_value_adapted = 2.880000114440918   # env 0x38c: EV' after the scene's 
 clock = 43200   # the overlay's set time 12:00 in seconds: [env+0xd48]+0x28, the world clock (not guestlogged)
 sun_fixed = true   # the WorldParam's fixed light (palette.h main_light_travel): the captured m5 is it
 
+[player_wind]   # env 0x23c..0x2ac, scene_env_procedural_update 0x80494700 (scene = [G+0x1e8])
+player_param = 1.1699999570846558   # 0x23c: G+0x2a8, a PlayerGameParam word (STOPGAP(player-param-word))
+b68 = [-0.5, -0.3125, 0.03125, 100.97323608398438, 90.0, 0.0, 0.0, 0.0]   # 0x240..0x25c: [scene+0xb68]+0x2860 (STOPGAP(env-b68-words))
+wind_speed = 0.8558595180511475   # 0x260: scene+0xdf8, eased per update (history)
+wind_direction = [-0.78951495885849, 0.0, -0.613731324672699]   # 0x264: scene+0xdec (STOPGAP(wind-direction))
+eb4 = 12.0   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))
+wind_clock = 7.83320426940918   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
+g2ac = 0.0   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))
+
 [volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
 clock = 18.74988555908203   # +0x188: fog+0xc88, the sum of the frame times
 frame = 1125   # +0x1c4: fog+0xc8c, the fog's frame counter

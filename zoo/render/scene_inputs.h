@@ -133,6 +133,31 @@ public:
     const Camera* face_camera = nullptr;
 };
 
+/// The environment block's player and wind words, env 0x230..0x2ac (blocks-environment.md "Recipe: the player and wind
+/// words"; scene_env_procedural_update 0x80494700), as a sample captured them. `scene` is [G+0x1e8], G = [[g_84c9e740]]
+struct PlayerWind {
+    bool have = false;
+    /// 0x230..0x238: G+0x29c..+0x2a4, the player object's +0x31c..+0x324 (f_832c4c40): actor state, a captured state input
+    float player_position[3] = {};
+    /// 0x23c: G+0x2a8, a PlayerGameParam word (player_param_env_words_set 0x80a634d0). STOPGAP(player-param-word): the
+    /// capture's; the field's key name is not read
+    float player_param = 0;
+    /// 0x240..0x25c: [scene+0xb68] +0x2860..+0x287c. STOPGAP(env-b68-words): the capture's; their producer is not read
+    float b68[8] = {};
+    /// 0x260: the wind speed scene+0xdf8, eased per update toward W's vfunc +0x138 (f_803e9130): history state, a captured
+    /// state input
+    float wind_speed = 0;
+    /// 0x264..0x26c: the wind direction scene+0xdec.. (W's vfunc +0x140). STOPGAP(wind-direction): the capture's; the
+    /// vfunc's target is not read
+    float wind_direction[3] = {};
+    /// 0x2a0 / 0x2a4: scene+0xeb4 and it / 24. STOPGAP(env-eb4): the capture's; its writer is not read
+    float eb4 = 0;
+    /// 0x2a8: the wind clock scene+0xeb8, the sum of speed x step / 120 (mod 10000): history state, a captured state input
+    float wind_clock = 0;
+    /// 0x2ac: G+0x2ac (f_832c4c40's local sp+0x220). STOPGAP(player-g2ac): the capture's; its writers are not read
+    float g2ac = 0;
+};
+
 class BlankScene final : public SceneInputs {
 public:
     BlankScene();
@@ -177,6 +202,8 @@ public:
     float sample_look_at[3] = {};
     /// A sample's captured shadow focus (SampleDesc::shadow_focus); NaN: none (the look-at rule)
     float sample_shadow_focus = std::numeric_limits<float>::quiet_NaN();
+    /// A sample's player and wind words (env 0x230..0x2ac); without them, the procedural struct's defaults (0)
+    PlayerWind player_wind;
     /// An A/B test (--captured-env): the Sage Room capture's environment words 0..0x83f (all reference_sage_room
     /// holds) and its c7 words in place of the computed ones; the frame then shows what the remaining inputs (textures)
     /// account for

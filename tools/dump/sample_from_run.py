@@ -390,6 +390,15 @@ def main():
             same = max(abs(x - y) for x, y in zip(fixed, sun)) < 1e-5
             L.append('sun_fixed = %s   # the WorldParam\'s fixed light (palette.h main_light_travel): %s' % (
                 'true' if same else 'false', 'the captured m5 is it' if same else 'not it: the time-of-day sun'))
+    if env is not None:   # (env 0x23c..0x2ac: blocks-environment.md "Recipe: the player and wind words"; the position is look_at)
+        L += ['', '[player_wind]   # env 0x23c..0x2ac, scene_env_procedural_update 0x80494700 (scene = [G+0x1e8])',
+              'player_param = %s   # 0x23c: G+0x2a8, a PlayerGameParam word (STOPGAP(player-param-word))' % fmt(fl(env, 0x23c, 1)[0]),
+              'b68 = %s   # 0x240..0x25c: [scene+0xb68]+0x2860 (STOPGAP(env-b68-words))' % fmt(fl(env, 0x240, 8)),
+              'wind_speed = %s   # 0x260: scene+0xdf8, eased per update (history)' % fmt(fl(env, 0x260, 1)[0]),
+              'wind_direction = %s   # 0x264: scene+0xdec (STOPGAP(wind-direction))' % fmt(fl(env, 0x264, 3)),
+              'eb4 = %s   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))' % fmt(fl(env, 0x2a0, 1)[0]),
+              'wind_clock = %s   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)' % fmt(fl(env, 0x2a8, 1)[0]),
+              'g2ac = %s   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))' % fmt(fl(env, 0x2ac, 1)[0])]
     scx = scene_context(run)
     if scx is not None:   # (the volume fog's run-time state, STOPGAP(fog-state): volume_fog_update 0x80491580 writes these words)
         u = lambda o: struct.unpack_from('<I', scx, o)[0]

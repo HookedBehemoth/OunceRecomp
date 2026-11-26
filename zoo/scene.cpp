@@ -317,6 +317,18 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             else if (k == "clock" && !num.empty()) S.clock = (int64_t)num[0];
             continue;
         }
+        if (table == "player_wind") {
+            hr::PlayerWind& w = S.player_wind;
+            w.have = true;
+            if (k == "player_param" && !num.empty()) w.player_param = num[0];
+            else if (k == "b68") copy(num, w.b68, 8);
+            else if (k == "wind_speed" && !num.empty()) w.wind_speed = num[0];
+            else if (k == "wind_direction") copy(num, w.wind_direction, 3);
+            else if (k == "eb4" && !num.empty()) w.eb4 = num[0];
+            else if (k == "wind_clock" && !num.empty()) w.wind_clock = num[0];
+            else if (k == "g2ac" && !num.empty()) w.g2ac = num[0];
+            continue;
+        }
         if (table == "world_offset") {
             S.world_offset[k] = str;
             continue;
