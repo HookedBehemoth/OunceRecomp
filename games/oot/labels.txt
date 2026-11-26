@@ -1798,3 +1798,7 @@
 80823e00 cull_occluder_proj_setup         # docs/graphics/shadows.md: the occluder's W, H, near, far and pixel scale / offset (+0x20..+0x40 of O+0x5a0) from its projection # ? the two loops before them (per-column and per-row planes) are not read
 80ed7770 instance_array_alloc             # docs/graphics/shadows.md: allocates n 0x98-byte instances: +0x70 = 0xffffffff, +0x86 = 0x43, +0x88 = 8
 80827830 instance_array_init              # the instances' UBO object, per-view records ([I+8], 0x40 each) and sphere buffers ([I+0x28], [I+0x90])
+807cd670 cull_view_setup                  # docs/graphics/shadows.md "Recipe: the occluder build": fills a 0x830-byte cull view from the view data: +0 the view index, +0x18.. the camera records' frustums, +0x818 the occluder [VR+0x2d0]
+80360a60 frustum_from_projection          # docs/graphics/shadows.md "The frustum class F": (near, far, fovy, aspect, F, projection, offset): the projection, its inverse, tan(fovy/2), the corners, the world planes and AABB
+80361370 frustum_corners_set              # docs/graphics/shadows.md "The frustum class F": the 4 near and 4 far corners (+0x48.., +0x78..) and the 4 side planes (+8..) of a perspective frustum
+804e61f0 depth_grid_current_frustum_set   # docs/graphics/shadows.md "Recipe: the occluder build": copies the view's current frustum to DBX+0x2f50 (the occluder's camera B) # ? f_804e63e0, called first, is not read

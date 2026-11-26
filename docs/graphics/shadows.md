@@ -626,12 +626,11 @@ draws from that list, so this is the test that removes in-view instances.
 - view = a2 + 0x830·v, the cull's view array. h view+0 is the view's bit index, view+0x818 is the view's occluder O
   (may be null).
 - R = `[model+0x38]`; k = b R+0x22.
-- C = `[view+0x18 + 8k]`, the view's camera record:
+- C = `[view+0x18 + 8k]`, the frustum of the view's camera record k (VR + 0x480·k + 0x60; the class is in "Recipe:
+  the occluder build" below):
   - C+0x08..+0x44: 4 planes (nx, ny, nz, d), in view space;
   - C+0xa8, +0xb8, +0xc8: the view matrix rows (x, y, z, t);
-  - C+0x1c8: near; C+0x1e0: the projected-size scale.
-
-  (I: C is VR+0x60 of the draw-time test, whose planes and near are at the same offsets from x10.)
+  - C+0x1c8: near; C+0x1e0: 1 / tan(fovy / 2).
 - The initial mask m0 (0x8009dbbc..0x8009dbf8): 3 when k == 0, else 1 << k. It also gets:
   - bit 3 when R+0x24 bit 1 and view byte +1 bit 1 are set;
   - (`[R+0x2c]` & 0xf) << 5 when (`[view+0x10]` & `[R+0x2c]`) bit 5 is set (the cascade bits);
@@ -710,10 +709,117 @@ That "min" and "max" are the pyramid's two floats is I, from the comparisons.
 So an instance is occluded when every covered cell's depth is ≤ the sphere's nearest depth and no covered cell has a
 flag bit.
 
-**The occluder O is history state.** `cull_grid_occluder` 0x80822260 builds it each frame from the GPU's 32 × 18 depth
-grid of two frames earlier (`report_reader_a` 0x80365f00, agl::utl::DepthBufferEx) and that frame's camera;
-`cull_cpu_objects` 0x808226e0 reprojects the grid's cells into the current view and fills the cells, the flags and the
-pyramid. That build is not traced (see "Open questions"). Until it is, a sample can carry O as a captured state input.
+### Recipe: the occluder build (C unless marked)
+
+Each view has its own occluder O. It is rebuilt every frame from a GPU depth grid of an earlier frame, reprojected
+into the current camera.
+
+**Where O lives.** `job_calc_runner` 0x800998a0 handles each view's data block vd = `[L+0x138]` + 0x5548·v (L is the
+model scene's list object, the one `modelwalk` logs):
+- O = vd+0x608. VR = `[vd+0x18]` are the view's camera records (0x480 bytes each, vd+0x10 of them); the frustum of
+  record k is F = VR + 0x480·k + 0x60.
+- When L+0x3b14 bit 16 is set, the runner stores O into VR+0x2d0 of records 0..2; otherwise it stores null
+  (0x80099c0c..0x80099cf0). The writer of that bit is U.
+- `cull_view_setup` 0x807cd670 fills the cull's view: h view+0 = b vd+8, `[view+0x18+8k]` = F of record k, and
+  view+0x818 = `[VR+0x2d0]` (0x807cda50). So every view gets its occluder while that bit is set.
+- DBX = `[[L+0x1b70]+0x10]` + 0x53d8·v + 0x1c0 is the view's agl::utl::DepthBufferEx.
+
+**The frustum class F** (0x270 bytes, vtable `g_84ca49f8`+0x10; `frustum_from_projection` 0x80360a60 and
+`frustum_corners_set` 0x80361370 fill it). The camera record of the instance cull (C above) is one of these.
+
+| F offset | Contents |
+|---|---|
+| +0x08..+0x44 | 4 side planes (n, d) in view space |
+| +0x48, +0x54, +0x60, +0x6c | the near corners in view space: (L, B), (L, T), (R, T), (R, B), each (x·n, y·n, −n) |
+| +0x78, +0x84, +0x90, +0x9c | the far corners, the same order, at −f |
+| +0xa8..+0xd4 | the view matrix, 3 rows of (x, y, z, t) |
+| +0xd8..+0x104 | its inverse, 3 rows |
+| +0x148..+0x184 | the projection, 4 rows |
+| +0x188..+0x1c4 | its inverse |
+| +0x1c8, +0x1cc, +0x1d0, +0x1d4 | near n, far f, fovy, aspect |
+| +0x1dc, +0x1e0, +0x1e4 | tan(fovy / 2), its reciprocal, 1 / (f − n) |
+| +0x1e8, +0x1ec | the projection offset (ox, oy) |
+| +0x1f0..+0x24c, +0x250..+0x264 | 6 world planes; the world AABB of the corners |
+
+With t = tan(fovy / 2): T = t·(1 + 2·oy), B = −t·(1 − 2·oy), L = −t·aspect·(1 − 2·ox), R = t·aspect·(1 + 2·ox)
+(0x80361370..0x803613dc; that the fourth float argument is t is I).
+
+**Step 1: the grid** (`report_reader_a` 0x80365f00). DBX has two GPU result slots of 0x3970 bytes; a slot's stamp is
+the word at +0x1540 and the frame counter is DBX+0x18. The reader takes slot b`[DBX+0x13]` when its stamp is
+counter − 1; otherwise the other slot when its stamp is counter − 2; otherwise the grid is invalid (DBX+0x10 bit 1
+clear). So the grid is one or two frames old. It copies:
+- slot+0x00..+0x3f to DBX+0x2ce0: the producer's near (+0), far (+4), aspect (+8) and, at DBX+0x2d18, fovy; the
+  offset pair at DBX+0x2cf0;
+- slot+0x40..+0x6f to DBX+0x2d20: the producer's view matrix (3 rows); slot+0xa0.. to DBX+0x2d80: its projection;
+- the cells, 8 bytes each from slot+0x240, to `[DBX+0x2cd8]`. The grid is GW × GH = w`[DBX+0x37bc]` × w`[DBX+0x37c0]`
+  (32 × 18 by the pool layout). A cell's float at +4 is g: |g| is the cell's depth as a fraction of the producer's
+  near..far range, and g < 0 is a flag.
+
+`f_804e61f0` then copies the view's current frustum (VR+0x60) to DBX+0x2f50.
+
+**Step 2: the two cameras** (`cull_grid_occluder` 0x80822260). With an invalid grid it clears O+0 bit 0 and goes
+to step 3. Otherwise it sets bit 0 and builds the producer frustum A at O+0x10 from the grid's header
+(`frustum_from_projection`(near, far, fovy, aspect, A, projection, offset)), with the header's view matrix and its
+inverse (`mtx34_inverse`). It stores |g| in the float array `[O+0x650]` and (g < 0) in the byte array `[O+0x658]`, and
+(GW, GH) at O+0x510.
+
+**Step 3: `cull_cpu_objects` 0x808226e0 (O, DBX+0x2f50).**
+
+1. When (O+0 & 0x21) != 1 (no valid grid, or bit 5): O+0x6a0 = O+0x6a4 = the current far, O+0x6a8 = 0, and nothing
+   else changes. Every sphere test then answers "visible" (d0 < O+0x6a0).
+2. The current frustum is copied to B = O+0x280.
+3. Once, when O+0 bit 7 is set (then cleared): the pyramid's level table (0x808238e8..0x808239c0). pw and ph start
+   as the powers of two ≥ W and ≥ H. When pw > 3 or ph > 3, repeat: (cw, ch) = (pw, ph); pw = cw / 2; ph = ch / 2;
+   append the level {width pw, height ph, first cell = the sum of the earlier levels' pw·ph}; stop when cw ≤ 7 and
+   ch ≤ 7. O+0x6d8 is the level count.
+4. All W × H cells are zeroed (depth 0, mask 0, flags 0). Level 0's pyramid cells are set to (−1, −1, flags 0).
+5. `cull_occluder_proj_setup` 0x80823e00 runs for A (the grid's GW × GH, into O+0x4f0) and for B (O's W × H, into
+   O+0x5a0). For a frustum and a size (NX, NY) it makes:
+   - per column i: xn0 = the near plane's x at i / NX, xn1 at (i + 1) / NX (from L to R), and xf0, xf1 the same on
+     the far plane;
+   - per row j (row 0 is the top): yn0 = the near plane's y at 1 − j / NY, yn1 at 1 − (j + 1) / NY (from B to T), and
+     yf0, yf1 on the far plane;
+   - the pixel fields of O+0x5c0..+0x5e0 (the table above).
+6. The constants (0x8082296c..0x808229d8), with nB and fB the current near and far, nA and fA the producer's:
+   - zgate = O+0x678 when ≥ 0, else nB;
+   - zflag = O+0x674 when ≥ 0, else nB;
+   - zfloor = O+0x670 when ≥ 0 and O+0 bit 14 is set, else nB;
+   - thick = O+0x680 / (fA − nA) when O+0x680 ≥ 0 (the division is skipped when fA ≤ nA), else 1;
+   - sub = b O+0x6dd, the subsamples per cell side; Ws = W·sub, Hs = H·sub; m = O+0x67c.
+7. The transform. T = (B's view matrix) × (A's inverse view), as 3×4. X, Y and Q are rows 0, 1 and 3 of B's
+   projection applied to T (rows of 4), and Z is T's row 2.
+8. **Each grid cell** (column i, row j, g = `[O+0x650]`[i + GW·j]):
+   - Take two fractions, u ∈ {g, g + thick}. For each, the depth is D = nA + u·(fA − nA), and the four corners are
+     p = (x, y, −D) with x ∈ {xn0 + u·(xf0 − xn0), xn1 + u·(xf1 − xn1)} and y the same from the row. That gives 8
+     points in the producer's view space.
+   - For each point: q = Q·p, sx = X·p / q, sy = Y·p / q, z = −Z·p. Keep the min and max of sx, sy and z over the
+     8 points.
+   - When g ≥ 1 (0x80822bd4), sx and sy are computed the same way, but zmin = zmax = fB.
+   - Skip the cell when zmin < zgate.
+   - fl = ((O+0 >> 12) & 2 when zmin ≤ zflag, else 0) | ((O+0 >> 12) & 3 when the cell's g was negative).
+   - dw = max(zfloor, zmax).
+   - The subsample rectangle, with c(v, hi) = 0 when v < 0, else min(v, hi), truncated:
+     - x0 = c(m + Ws·(sxmin + 1)/2, Ws − 1); x1 = c(−m + Ws·(sxmax + 1)/2, Ws − 1);
+     - y0 = Hs − 1 − c(Hs·(symax + 1)/2 − m, Hs − 1); y1 = Hs − 1 − c(m + Hs·(symin + 1)/2, Hs − 1).
+   - For every subsample (x, y) in x0..x1 × y0..y1: the O cell (x / sub, y / sub) gets mask bit
+     (x mod sub) + sub·(y mod sub) (the halfword at cell+4), flags |= fl, and depth = max(depth, dw).
+     (With sub > 1 and O+0 bit 11 the code fills whole cells first; the result is the same, I.)
+9. **Each O cell** (0x80823548..0x80823668). full = all sub² mask bits set.
+   - full: when depth ≥ 0.999·fB (the float at 0x83e60ac4), flags |= 1;
+   - not full: flags |= 2 and depth = fB.
+
+   Then O+0x6a0 and O+0x6a4 take the min and max depth over all cells, O+0x6a8 the OR of the flags, and the level 0
+   pyramid cell (x >> 1, y >> 1) takes the min, the max and the OR. An entry at −1 is replaced by the first value.
+10. Each higher level takes the min, max and OR of its four children in the level below; a child with a negative
+    min or max is ignored (0x808236f0..0x80823838).
+11. O+0x6da = min(O+0x6d8, b O+0x6d9) − 1.
+
+So a cell's depth is the far side of the nearest-surface slab that covers it completely, a cell that the grid does
+not cover completely never occludes, and flag bits 0 and 1 (far, uncovered) make the sphere test answer "visible".
+
+**What a sample needs.** O's configuration (O+0 flags, W, H, +0x670..+0x680, +0x6d9, +0x6dd) has no writer read yet;
+take it from the capture's O dump. The grid's cells and header are GPU output of an earlier frame: history state,
+a captured input until the zoo runs the grid passes itself.
 
 ## Open questions
 
@@ -727,11 +833,11 @@ pyramid. That build is not traced (see "Open questions"). Until it is, a sample 
   info +0x70 bit 0, which goes to actor creation (`f_80c1ba50` → `f_83b072b0` / `f_83b01540`). No reader in
   `f_805134c0`, `f_80511b90`, `f_805100d0`, `f_8051f560` or the cull. Next lead: the model unit's +0x88 flags
   (IsBakeCaster 0x80000) and the static-shadow bit clear at 0x80514944..0x80514b04.
-- **The occluder build.** `cull_cpu_objects` 0x808226e0 (1466 instructions) from the grid at `[DBX+0x2cd8]` (8 bytes
-  per cell, the depth at +4, its sign a flag) and the camera that `f_80360a60` rebuilds; the cell flags' meaning; the
-  GPU passes that write the grid (`pass_occlusion_depth` 0x802ad740, `job_occlusion_grid_dispatch` 0x8067c310,
-  `pass_occlusion_grid_gather`); which views get view+0x818; the writer of D+0x5c bit 8; the caller's flags
-  h`[ctx+0x2a0]`; the LOD choice `f_836b82e0`.
+- **The occluder's inputs.** The GPU passes that write the depth grid and what a cell's depth is (the max or the
+  min over the cell): `pass_occlusion_depth` 0x802ad740, `job_occlusion_grid_dispatch` 0x8067c310,
+  `pass_occlusion_grid_gather`. The writers of O's configuration and of L+0x3b14 bit 16. The writer of D+0x5c bit 8
+  (which passes draw from the visible lists). The cull caller's flags h`[ctx+0x2a0]`. The LOD choice `f_836b82e0`.
+  The orthographic branches (`f_8035bf10`, the sphere test's kinds 1 and 2).
 - **Mask A over Link.** The game's A is 0 over Link's pixels; Link is not in either static map. Not read.
 - **The static box fit** when `IsEnableAutoCalcSDShadowAABB` is set (SageRoom, ZoraDomain_Child).
 - **Cascade raster state.** The depth compare op, polygon offset and depth clamp of the cascade draws are I. The
