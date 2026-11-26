@@ -844,8 +844,10 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             std::printf("scene %s: projection shadow %s off: projector %s is degenerate\n", name.c_str(), what, ps.projector.c_str());
             continue;
         }
+        // (the filter: min 3 (linear, mipmap nearest), mag 1 (linear), as the HF capture binds both items' samplers (all 807
+        // bindings of each at p1500 of verify_hf_probe_P1). STOPGAP(proj-sampler-filter): the writer of the filter is untraced)
         VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-        ci.magFilter = ci.minFilter = VK_FILTER_LINEAR, ci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        ci.magFilter = ci.minFilter = VK_FILTER_LINEAR, ci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
         ci.addressModeU = ci.addressModeV = ci.addressModeW = ps.repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         ci.minLod = 0, ci.maxLod = 16;
         const int sid = renderer.pool().add_sampler(ci);
