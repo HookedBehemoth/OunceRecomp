@@ -172,6 +172,31 @@ static uint64_t call_restoring(Ctx *c, uint64_t sp, uint64_t fn, const uint64_t 
     c->n = f[0], c->z = f[1], c->c = f[2], c->v = f[3];
     return r;
 }
+/* (the same for a guest function that returns floats: s0..s3, the low 32 bits of V0..V3 as the call left them, read before
+   the restore, into s (n of them)) */
+static void call_restoring_s(Ctx *c, uint64_t sp, uint64_t fn, const uint64_t *a, int n, float *s, int ns) {
+    uint64_t x[32], v[32][2];
+    uint8_t f[4] = {c->n, c->z, c->c, c->v};
+    memcpy(x, c->x, sizeof x);
+    memcpy(v, c->vreg, sizeof v);
+    memcpy(c->x, a, n * sizeof *a);
+    c->x[31] = sp, c->x[30] = 0;
+    a64_icall(c, fn);
+    for (int i = 0; i < ns; i++) memcpy(&s[i], &c->vreg[i], sizeof *s);
+    memcpy(c->x, x, sizeof x);
+    memcpy(c->vreg, v, sizeof v);
+    c->n = f[0], c->z = f[1], c->c = f[2], c->v = f[3];
+}
+float guest_call_f(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
+    const uint64_t a[5] = {a0, a1, a2, a3, a4};
+    float s = 0;
+    call_restoring_s((Ctx *)g, sp, fn, a, 5, &s, 1);
+    return s;
+}
+void guest_call_f4(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, float s[4]) {
+    const uint64_t a[3] = {a0, a1, a2};
+    call_restoring_s((Ctx *)g, sp, fn, a, 3, s, 4);
+}
 uint64_t guest_call(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
     const uint64_t a[5] = {a0, a1, a2, a3, a4};
     return call_restoring((Ctx *)g, sp, fn, a, 5);

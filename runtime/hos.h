@@ -30,6 +30,10 @@ uint64_t a64_guest_of(uint64_t v);
 typedef uint64_t hos_q __attribute__((vector_size(16)));
 typedef struct GuestCall GuestCall;
 uint64_t guest_call(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4);
+/* (the same, for a guest function that returns a float: its s0; guest_call_f4 for one that returns four (an rgba in
+   s0..s3)) */
+float guest_call_f(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4);
+void guest_call_f4(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, float s[4]);
 /* (the same with eight arguments, x0-x7) */
 uint64_t guest_call8(GuestCall *g, uint64_t sp, uint64_t fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4,
                      uint64_t a5, uint64_t a6, uint64_t a7);
