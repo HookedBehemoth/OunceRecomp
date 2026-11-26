@@ -1753,3 +1753,4 @@
 836225e0 cascade_box_test                 # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": an AABB against each cascade's planes (n-vertex), the multi-part branch
 835b97a0 model_shape_spheres_update       # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": the default model vfunc +0x2e8 (through g_84ca3158); cull_cpu_shapes inlines it at 0x8009c200
 82dfa8a0 model_component_calc               # docs/graphics/blocks-camera.md "Other shape and material words": per-actor model component update; 0x82dfc08c..0x82dfc2c8 writes p_world_wind_affect_ratio (a0+0x15c) and p_local_wind_intensity (a0+0x160) per material through f_809856a0
+82d48ab0 chemical_param_fields_visit       # docs/graphics/blocks-camera.md "Other shape and material words": game__component__ChemicalParam: +0x64 GlobalWindAffectRatio (default 1.0), +0x60 ExposionWindScae, flag byte +0x69

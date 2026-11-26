@@ -184,6 +184,12 @@ C unless marked:
      0, the weak reference r = `[n+0x18]` is null, w`[r+0xc]` != w`[n+0x20]` (a stale generation) or `[r]` is 0.
      Otherwise n' = `[r]`'s vfunc +0 (`[r]`, the type at `g_84ca5b28`), a cast to one class (vtable 0x84994a68);
      continue with n' while it is nonzero. The ratio is f`[n+0x64]` of the last node n.
+
+     n is a `game__component__ChemicalParam` (I: the offsets match its field visitor `chemical_param_fields_visit` 0x82d48ab0, which names +0x64
+     GlobalWindAffectRatio with the default 1.0 at `g_83f15318`, +0x60 ExposionWindScae, and passes +0x69 as the
+     object's flag byte). The chain is the parameter's `$parent` chain: bit 0 of +0x69 marks an object that holds
+     its own values. No ChemicalParam file in the actor packs sets GlobalWindAffectRatio (856 packs name a
+     ChemicalParam; 344 of them use NpcDefault), so the ratio before step 2 is 1.0 for every actor.
   2. **The scale.** When D = `[A+0x460]` is nonzero and w`[D+0xa8]` bit 14 is set, the ratio is multiplied by
      f`[D+0x11c4]`.
   3. **The second word** is |v|. v averages the vectors of the elements of a0's list (head `[a0+0x48]`,
@@ -196,8 +202,7 @@ C unless marked:
      the cache is updated (NaN becomes 0). The second word does the same with the id `[g_84caa228]` and the cache
      a0+0x160.
 
-  Open: the classes of the node chain (vtable 0x84994a68) and of the list elements E, what D and `[A+0x1b0]` are,
-  and why the ratio is 1.0 in the HF capture (f`[n+0x64]`, or the scale).
+  Open: the class of the list elements E, and what D and `[A+0x1b0]` are.
 
 ### The light cluster grid (m21) for local lights
 

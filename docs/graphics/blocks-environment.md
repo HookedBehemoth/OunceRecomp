@@ -166,9 +166,13 @@ The sources, C unless marked:
     `[scene+0xdd4]` = min(2 × value 0x65, 1).
   - Kokiri's HumidityWetRatio 0.5 is `KokiriForest_Noon`'s. Its palettes set RainExposureRate to 0. The 0.4 matches
     `Kokiri.game__wm__ResWeatherInfluenceParam` (I). How a weather influence enters `scene_env_value_get` is not read.
-- **RainFallIntensity.** It is not in `Default.bgyml`, so it takes the class default; 0.2 is the captures' value
-  (I). `[scene+0xe58]` is the BaseResolution-clamped frame size (`display_base_resolution`); `[scene+0xe5c]` is not
-  read.
+- **RainFallIntensity.** It is not in `Default.bgyml`, so it takes the class default: 0.2, the default value
+  `g_83f2819c` that the ModelSceneEnvParam field visitor `f_831c3660` passes with +0x15c (0x831c5044). The reader
+  (0x80494cf4..0x80494d30) takes P = `[[scene+0xd28]+0x150]` and follows the same `$parent` chain as
+  `model_component_calc`'s ChemicalParam (`blocks-camera.md`): the value is read from the first object on the chain
+  whose byte +0x1f1 bit 0 is set, or from the last one (the loop 0x80494cfc..0x80494d2c, 0x80497520..0x8049754c).
+  `[scene+0xe58]` is the BaseResolution-clamped frame size (`display_base_resolution`). Open: the writer of
+  `[scene+0xe5c]` (127 functions touch the offset; a watch will name it).
 - **CloudShadowFadeIn.** The field visitor `f_831cdf50` names +0x3c Start and +0x38 Range. `f_80839fc0` (tail-called
   from `scene_rendering_mode_apply`) copies them to `scene+0x1528` / `+0x152c`. KokiriForest_Child sets 10 / 20 and
   HyruleField_Child 0 / 50. InsideTheDekuTree sets neither, so the class default applies (0 / 0, I).
