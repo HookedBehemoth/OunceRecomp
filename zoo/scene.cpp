@@ -122,6 +122,79 @@ std::string scene_path(const std::string& name) {
 }
 
 namespace {
+uint32_t murmur3_32(const std::string& s, uint32_t h = 0) {
+    const uint32_t c1 = 0xcc9e2d51, c2 = 0x1b873593;
+    const size_t n = s.size();
+    auto mix = [&](uint32_t k) {
+        k *= c1, k = (k << 15) | (k >> 17), k *= c2;
+        return k;
+    };
+    for (size_t i = 0; i + 4 <= n; i += 4) {
+        uint32_t k;
+        std::memcpy(&k, s.data() + i, 4);
+        h ^= mix(k), h = (h << 13) | (h >> 19), h = h * 5 + 0xe6546b64;
+    }
+    uint32_t k = 0;
+    for (size_t i = n & ~size_t(3); i < n; i++) k |= (uint32_t)(uint8_t)s[i] << (8 * (i & 3));
+    if (n & 3) h ^= mix(k);
+    h ^= (uint32_t)n, h ^= h >> 16, h *= 0x85ebca6b, h ^= h >> 13, h *= 0xc2b2ae35, h ^= h >> 16;
+    return h;
+}
+
+/// An ActorInfo row's pre-actor fields, as the row parser f_805cb760 stores them (row offsets), with the row
+/// constructor's defaults for absent keys (f_81206b70 0x81206c3c..0x81206c60)
+struct PreActorRow {
+    bool use = false;                // (+0xe6 UsePreActorRenderer -> info+0xbc bit 15)
+    std::string project, fmdb;       // (ModelProjectName, FmdbName -> info+0xa0 / +0xa8)
+    int apply_scale = 1;             // (+0x80 ApplyScaleType: 1 ScaleMaxLimit10)
+    float display = 1000;            // (+0xa8 DisplayRadius)
+    int display_type = 1;            // (+0xac DisplayRadiusDistanceType: 1 EuclideanXZ)
+    float load = 1100;               // (+0xb4 LoadRadius)
+    int load_type = 1;               // (+0xb8 LoadRadiusDistanceType)
+    float unload_offset = 100;       // (+0xdc UnloadRadiusOffset)
+};
+
+/// An enum field's index: the parser murmur3_32s the name and finds it in the enum's hash table (in index order);
+/// -1: not a name of it
+int enum_index(const std::string& name, const uint32_t* table, int n) {
+    const uint32_t h = murmur3_32(name);
+    for (int i = 0; i < n; i++)
+        if (table[i] == h) return i;
+    return -1;
+}
+// (ApplyScaleType, f_805cd0f0's table 0x83f8ff80: ScaleMaxLimit100, ScaleMaxLimit10, ScaleMaxLimit2, ScaleMax,
+// ScaleLength, AddMax, AddLength, AddXY, Ignore)
+const uint32_t kApplyScale[9] = {0x7dba619d, 0xd8658a45, 0x652bca08, 0x883a98d0, 0x80c0cfc6, 0x09eb6149, 0x580c2e8e, 0xc316435e, 0xff55df4a};
+// (the distance types, f_805cc520's table 0x83f90000: Euclidean, Manhattan, Chebyshev, each XYZ, XZ, XY, YZ)
+const uint32_t kDistanceType[12] = {0x6d18fa3a, 0xed2373ff, 0x73b09323, 0x00419d24, 0x0c0a6383, 0x13e8cff7,
+                                    0x2038dec2, 0x089ca771, 0x2e8c230a, 0x5611614c, 0xde564c03, 0xddf09357};
+
+/// actor_display_radius_scale: R0 by the placement's scale s and the row's ApplyScaleType (pre-actor.md step 2, item 3;
+/// info+0xbc bit 0 and slot+0x10 are taken as clear / NaN, STOPGAP(preactor-slot-state))
+float display_radius_scale(float r0, int apply, const float s[3]) {
+    const float mx = std::max(std::max(s[0], s[1]), s[2]), len = std::sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
+    switch (apply) {
+    case 0: return r0 * std::min(mx, 100.0f);
+    case 1: return r0 * std::min(mx, 10.0f);
+    case 2: return r0 * std::min(mx, 2.0f);
+    case 4: return r0 * len;
+    case 5: return r0 + mx;
+    case 6: return r0 + len;
+    case 7: return r0 + s[0] + s[1];
+    case 8: return r0;
+    default: return r0 * mx;
+    }
+}
+
+/// actor_point_distance_test 0x8036d850: the type through the table 0x83f10410 ({0, 1, 2, 3}, above 2: 0); type 1
+/// the XZ distance, the others XYZ, squared against R^2
+bool point_distance_test(float r, const float p[3], const float q[3], int type) {
+    const int t = type < 0 || type > 2 ? 0 : type;
+    const float dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+    const float d2 = t == 1 ? dx * dx + dz * dz : dx * dx + dy * dy + dz * dz;
+    return d2 <= r * r;
+}
+
 /// "Work/<dir>/<file>.<type>.gyml" (optionally "?<member>") -> romfs "<dir>/<file>.<type>.bgyml"
 std::string work_to_romfs(const std::string& w) {
     std::string p = w.substr(0, w.find('?'));
@@ -334,6 +407,11 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             S.world_offset[k] = str;
             continue;
         }
+        if (table == "placement") {
+            if (k.size() == 6 && k.compare(0, 5, "point") == 0 && k[5] >= '0' && k[5] <= '6' && copy(num, S.judge_point[k[5] - '0'], 3))
+                S.judge_have |= 1u << (k[5] - '0');
+            continue;
+        }
         if (table == "shape_seed") {
             if (!num.empty()) S.shape_seed[k] = num[0];
             continue;
@@ -491,6 +569,46 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
             }
             break;
         }
+    // (the ActorInfo rows' pre-actor fields (RSDB ActorInfo.Product.*.rstbl.byml.zs, the rows actor_info_fill
+    // 0x805d3de0 keeps at info+0xc8))
+    std::map<std::string, PreActorRow> preactor_rows;
+    if (!out.base.empty() && std::filesystem::is_directory(romfs.root() + "/RSDB"))
+        for (const auto& e : std::filesystem::directory_iterator(romfs.root() + "/RSDB")) {
+            const std::string f = e.path().filename().string();
+            if (f.rfind("ActorInfo.Product.", 0) != 0 || f.find(".rstbl.byml.zs") == std::string::npos) continue;
+            std::vector<uint8_t> b;
+            hr::BymlNode rows;
+            if (!romfs.read("RSDB/" + f, b, nullptr) || !hr::byml_read(b, rows)) return error = "RSDB/" + f + ": not read", false;
+            for (const hr::BymlNode& row : rows.items) {
+                const hr::BymlNode* id = row.get("__RowId");
+                const hr::BymlNode* use = row.get("UsePreActorRenderer");
+                if (!id || !use || use->num == 0) continue;
+                PreActorRow& r = preactor_rows[id->str];
+                r.use = true;
+                if (const hr::BymlNode* v = row.get("ModelProjectName")) r.project = v->str;
+                if (const hr::BymlNode* v = row.get("FmdbName")) r.fmdb = v->str;
+                if (const hr::BymlNode* v = row.get("DisplayRadius")) r.display = (float)v->num;
+                if (const hr::BymlNode* v = row.get("LoadRadius")) r.load = (float)v->num;
+                if (const hr::BymlNode* v = row.get("UnloadRadiusOffset")) r.unload_offset = (float)v->num;
+                const std::pair<const char*, int*> enums[3] = {
+                    {"ApplyScaleType", &r.apply_scale}, {"DisplayRadiusDistanceType", &r.display_type}, {"LoadRadiusDistanceType", &r.load_type}};
+                for (const auto& [key, dst] : enums)
+                    if (const hr::BymlNode* v = row.get(key)) {
+                        const bool scale = dst == &r.apply_scale;
+                        *dst = scale ? enum_index(v->str, kApplyScale, 9) : enum_index(v->str, kDistanceType, 12);
+                        if (*dst < 0) return error = "RSDB/" + f + ": " + id->str + ": " + key + " " + v->str + " unknown", false;
+                    }
+            }
+            break;
+        }
+    // (the judge's reference points: the sample's [placement]; else the camera's look-at point, env 0x230,
+    // STOPGAP(judge-point-look-at): the HF capture's point 0 equals it bit for bit, the player standing still)
+    uint32_t judge_have = S.judge_have;
+    float judge_point[7][3];
+    std::memcpy(judge_point, S.judge_point, sizeof judge_point);
+    if (!judge_have && S.have_look_at) judge_have = 1, std::copy(S.look_at, S.look_at + 3, judge_point[0]);
+    out.preactor_rule = judge_have != 0;
+    std::set<std::string> preactor_noted;
     std::map<std::string, uint32_t> no_model;
     for (const char* kind : {"_Static", "_Dynamic"}) {
         if (out.base.empty()) break;
@@ -565,6 +683,41 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 p.static_shadow_actor = static_shadow_actors.count(name) != 0;
                 if (const auto u = unit_flags.find(name); u != unit_flags.end()) p.unit_flags = u->second;
                 srt(s, r, t, p.world);
+                // (a pre-actor placement (pre-actor.md "Recipe: the pre-actor placements"): eligible (slot+0x98 bit 13) with
+                // UsePreActorRenderer and a ModelProjectName; STOPGAP(preactor-slot-state): its PreActorRenderInfo taken as
+                // loaded, info+0xbc bits 0 and 18 clear, slot+0x10 NaN, no early-out flags or Reference parent. A row
+                // without ModelProjectName (the strings at row +0x58 / +0x78 decide, U) stays a plain placement)
+                if (const auto pr = preactor_rows.find(name); out.preactor_rule && pr != preactor_rows.end() && !pr->second.project.empty()) {
+                    const PreActorRow& row = pr->second;
+                    // (the gather, actor_grid_slots_gather 0x8036d354..0x8036d438: point 0 against LoadRadius +
+                    // UnloadRadiusOffset (-1 unless both >= 0), scaled; an unset point 0 gathers nothing)
+                    const float r0 = row.load >= 0 && row.unload_offset >= 0 ? row.load + row.unload_offset : -1;
+                    const bool gathered = (judge_have & 1) && r0 >= 0 &&
+                                          point_distance_test(display_radius_scale(r0, row.apply_scale, s), judge_point[0], t, row.load_type);
+                    // (the display test, actor_display_judge 0x8036e940: displayed when DisplayRadius < 0, else when any set
+                    // point is within the scaled DisplayRadius)
+                    bool shown = row.display < 0;
+                    for (int k = 0; k < 7 && !shown; k++)
+                        shown = (judge_have >> k & 1) &&
+                                point_distance_test(display_radius_scale(row.display, row.apply_scale, s), judge_point[k], t, row.display_type);
+                    if (!gathered) {
+                        out.preactor_not_gathered++;
+                        continue;
+                    }
+                    if (!shown) {
+                        out.preactor_hidden++;
+                        continue;
+                    }
+                    out.preactor_shown++;
+                    p.preactor = true;
+                    // (the type's model: the compose job's Model/<ModelProjectName>.<FmdbName>.bfres (f_809727c0))
+                    const std::string f = "Model/" + row.project + "." + row.fmdb + ".bfres.zs";
+                    if (std::filesystem::exists(romfs.root() + "/" + f)) {
+                        if (!p.model.empty() && p.model != f && preactor_noted.insert(name).second)
+                            out.notes.push_back("pre-actor " + name + ": the row's " + f + ", ModelInfo's " + p.model);
+                        p.model = f;
+                    }
+                }
                 if (p.model.empty() && name.rfind("EftLoc_", 0) == 0) {
                     // (an effect locator: the vfx emitter sets of its effect file (created through the ELink, elink_container_create 0x80460e50))
                     out.effects.push_back(p);

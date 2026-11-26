@@ -34,6 +34,9 @@ struct Placed {
     // 0x100000, IsForceEnableStaticDepthShadow 0x2000; an actor without a row: none of them (only bits 0 and 0x800))
     uint32_t unit_flags = 0;
     float world[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // (3x4 rows: translate x Ry... (see scene.cpp))
+    // (drawn by the pre-actor renderer (pre-actor.md): its slot's bit 13 (eligible) and bit 12 (displayed) set; the model is
+    // then the ActorInfo row's Model/<ModelProjectName>.<FmdbName>, one instance set per type)
+    bool preactor = false;
 };
 
 /// A sample's [capture], [camera] and [environment] tables
@@ -76,6 +79,10 @@ struct SampleDesc {
     // ([shape_seed]: per banc instance (h<Hash>) or actor, the capture's c4 +0x34, the per-model random. STOPGAP(shape-seed):
     // f_800a9540 writes (float)u / 2^32 with u the word at [item_model+0x18]+8, whose item root is not traced)
     std::map<std::string, float> shape_seed;
+    // ([placement]: the pre-actor display judge's reference points P_k (pre-actor.md "The reference points"), as the last
+    // 'trav' update judged with: history state, a captured state input; bit k of judge_have: point k set)
+    uint32_t judge_have = 0;
+    float judge_point[7][3] = {};
     float exposure_value = -1;       // (-log2 env 0x380 captured)
     // (env 0x38c: EV' as the game's adaptation left it at the present: history state, a captured state input like the
     // fluid's update count (docs/graphics/zoo-inputs.md); NaN: none)
@@ -157,6 +164,10 @@ struct SceneDesc {
     std::string ssao_why;
     uint32_t from_static = 0, from_dynamic = 0, without_model = 0;   // (placed actors by banc; kept actors with no model)
     uint32_t by_model_info = 0, by_file_name = 0;                    // (how the models were found)
+    // (the pre-actor placements (UsePreActorRenderer with a model): displayed, left out by the gather (point 0 beyond
+    // LoadRadius + UnloadRadiusOffset), left out by the display test (DisplayRadius); placed: false when no judge point)
+    uint32_t preactor_shown = 0, preactor_not_gathered = 0, preactor_hidden = 0;
+    bool preactor_rule = false;
 };
 
 /// games/oot/zoo/<name>.toml, else games/oot/zoo/samples/<name>.toml; empty: neither exists

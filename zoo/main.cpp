@@ -1384,6 +1384,9 @@ int main(int argc, char** argv) {
                     "actor kinds whose model came from the actor pack's ModelInfo %u, by file name %u\n",
                     desc.name.c_str(), desc.placed.size(), desc.from_static, desc.from_dynamic, desc.without_model, desc.absent, desc.by_model_info,
                     desc.by_file_name);
+        if (desc.preactor_rule)
+            std::printf("zoo: scene %s: pre-actor placements: %u displayed, %u not gathered (point 0 beyond LoadRadius + UnloadRadiusOffset), "
+                        "%u hidden (beyond DisplayRadius)\n", desc.name.c_str(), desc.preactor_shown, desc.preactor_not_gathered, desc.preactor_hidden);
         // (the effect locators and their fog pre-pass emitters (DrawPass 3 / 5 / 22). The actor
         // creates every eset of its file (I: the ELink users of the HF fog actors (tools/dump/elink.py) call each eset of the
         // file under one "Always" container); the eset cull (vfx_eset_in_view, the gsys callback f_82bf1020) with the

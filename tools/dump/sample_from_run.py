@@ -43,6 +43,38 @@ def guestlog_u32(log, suffix):
     return None
 
 
+def guestlog_bytes(log, expr):
+    """the bytes of the debug.guestlog item whose expression is expr, else None"""
+    pat = re.compile(r'guestlog: (\S+) = 0x[0-9a-f]+:((?: [0-9a-f]{2})+)')
+    with open(log, errors='replace') as f:
+        for line in f:
+            if 'guestlog: ' not in line:
+                continue
+            m = pat.search(line)
+            if m and m.group(1).lower() == expr:
+                return bytes.fromhex(m.group(2).replace(' ', ''))
+    return None
+
+
+def judge_points(log):
+    """the display judge's seven reference points (pre-actor.md "The reference points"), from the guestlog items
+    [[84eb1888]]+10:64, +50:64 and +90:44 (J+0x10..+0xbb): point k is the copy 2k + bit k of J+0xb8; None for an unset
+    point (x 0x7fc00000); None when the run did not log them"""
+    parts = [guestlog_bytes(log, '[[84eb1888]]+%x:%d' % (o, n)) for o, n in ((0x10, 64), (0x50, 64), (0x90, 44))]
+    if any(p is None for p in parts) or [len(p) for p in parts] != [64, 64, 44]:
+        return None
+    j = b''.join(parts)   # (J+0x10..)
+    bits = struct.unpack_from('<I', j, 0xb8 - 0x10)[0]
+    out = []
+    for k in range(7):
+        o = 0xc * (2 * k + ((bits >> k) & 1))
+        if struct.unpack_from('<I', j, o)[0] == 0x7fc00000:
+            out.append(None)
+        else:
+            out.append(list(struct.unpack_from('<3f', j, o)))
+    return out
+
+
 def log_setting(log, key):
     """a `settings: <key> = <value>` line of the run's log (read line by line: logs with a drawlog are large)"""
     pat = re.compile(r'settings: %s = (.*) \(' % re.escape(key))
@@ -420,6 +452,13 @@ def main():
         L += ['', '[vfx]   # the Vfx3 system\'s run-time state a still cannot derive',
               'wind = %s   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw'
               % fmt(fl(wind, 0x1c0, 3))]
+    points = judge_points(log)
+    if points is not None:   # (the pre-actor display judge's reference points: history state, a captured state input)
+        L += ['', '[placement]   # the display judge J = [[0x84eb1888]] (pre-actor.md "The reference points"): the points the',
+              '# last \'trav\' update judged with, P_k = J+0x10 + 0xc (2k + bit k of J+0xb8); unset ones (x NaN) left out']
+        for k, p in enumerate(points):
+            if p is not None:
+                L.append('point%d = %s' % (k, fmt(p)))
     if 'banc_folder' in info:   # (STOPGAP(world-offset-full), STOPGAP(no-actor-info-row): the zoo takes these per actor)
         inst, f34 = world_offset_modes(run, romfs, info['banc_folder'], info['banc_file'])
         seeds = collections.defaultdict(dict)
