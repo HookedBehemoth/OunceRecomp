@@ -188,8 +188,9 @@ The draws read the shadow mask (system slot `gsys_shadow_prepass`) through a tex
 (G, A, B, R): a sample's x is the mask's G, y its A, z its B and w its R (C: all 785 bindings of the mask at p1500 of
 `verify_hf_probe_P1`, drawlog "swizzle 2345 view swizzle 3542", NVN's 2..5 = R..A). The texture object applies it in
 `sysbind_system` 0x801043ac and `f_80106f40` 0x801075a0: when +0xf0 bit 1 is set, `nvnTextureViewSetSwizzle` takes
-the object's bytes +0xe8..+0xeb, then `desc_reregister` writes the descriptor. The bytes' writer is untraced. hr
-binds `mask_id_` with that swizzle.
+the object's bytes +0xe8..+0xeb, then `desc_reregister` writes the descriptor. `pass_shadow_prepass` writes the bytes
+from four `aglshpp` parameters (see "Recipe: the texture object's view swizzle"). hr binds `mask_id_` with that
+swizzle.
 
 **How it was found (C, the shader value probe on the curb FS `bb11f9d6749332bf`).** At the stone pixel (1704, 846)
 the game's scene colour was 0.046 and the zoo's 0.388. Probing the sun factor's operands in both:
@@ -208,6 +209,80 @@ The mask's texels agree (game dump 067 and the zoo's `shadow_mask.bin`: R 0.898,
 sample.x is 0 (the mask's G); the zoo's is 0.898 (its R). Over the 0..10 m pixels with G < 0.5, the arm's mean is 0.19
 in the game and 0.97 in the zoo. With the swizzle, the stone reads 0.032 (game 0.046) and its neighbour (1668, 846)
 0.497 (game 0.500); the whole frame's mean |zoo − game| drops from 0.0336 to 0.0311.
+
+## Recipe: the texture object's view swizzle (the shadow mask's format and swizzle)
+
+This recipe replaces STOPGAP(shadow-mask-swizzle): hr can compute the mask's format and swizzle from four `aglshpp`
+parameters instead of taking them from a capture.
+
+**The mechanism (C).** A texture object (the type `sysbind_system` binds) carries a swizzle in bytes +0xe8..+0xeb
+(NVN's enum: 0 ZERO, 1 ONE, 2..5 R..A), a "swizzle set" flag in +0xf0 bit 1, and a dirty flag in +0xec bit 0. Every
+binder of a texture object (`sysbind_system`, which inlines the step 27 times, and `sysbind_slot_texture` 0x80106f40)
+applies the swizzle when the dirty flag is set, then clears the dirty flag:
+
+1. If +0xf0 bit 1 is set: `nvnTextureViewSetDefaults`, then `nvnTextureViewSetSwizzle(+0xe8, +0xe9, +0xea, +0xeb)`, then
+   `desc_reregister(td, view, 0)`, and +0xf0 |= 0x20 (0x8010437c..0x801043ec).
+2. Else, if +0xf0 bit 5 is set: `desc_reregister(td, 0, 0)` drops the view, and bit 5 is cleared (0x801043d0).
+
+`sysbind_slot_texture(binder, slot, locations, stage mask)` takes the object from the view's system table:
+`[[binder+0xe0]+8 + 8·slot + 0x20]` (0x80106f64..0x80106f84). `sysbind_system` binds slot 5
+(`gsys_shadow_prepass`) with it at location 0x1b of every stage (0x80102538..0x80102548). The slot index is the
+position in the name table at 0x84c274d0 (0 `gsys_depth_shadow` ... 5 `gsys_shadow_prepass` ... 26 `gsys_user2`).
+
+**The shadow mask (C).** `pass_shadow_prepass` 0x8065e180 makes the mask's target
+"shadow_prepass_light_buffer" once per view and writes the swizzle. M is the `aglshpp` object (`agl_shpp_params_ctor`
+0x80cfaed0); V is its per-view record `[M+0x1c8] + 0x14d0·view`.
+
+1. `full` = `is_useStaticDepthShadow` (byte M+0x308) | `is_useDecalAo` (M+0x348) | `is_useDepth2Normal` (M+0x448) |
+   `is_usePreCombSsao` (M+0x568), bit 0 of each (0x8065e1ec..0x8065e218). The ctor sets all four to 0.
+2. The target's agl format is 0x1e if `full`, else 10. Through the table at 0x83f4848c, these are NVN 0x25 (RGBA8) and
+   0x0d (RG8). The size is the scaled view size (`pass_shadow_prepass_light` 0x8065dca0: [V+0xfc0] × the view's
+   width and height). There is 1 level, and the layer count is 2 when M+0x4e8 is set, else 1.
+3. The target's texture object is copied twice: to V+0x1f0, with the identity swizzle it came with, and to V+0xe50.
+   The second copy gets the swizzle (0x8065e794..0x8065e7cc):
+
+   | `full` | +0xe8 | +0xe9 | +0xea | +0xeb | Swizzle |
+   |---|---|---|---|---|---|
+   | 1 | 3 | 5 | 4 | 2 | (G, A, B, R) |
+   | 0 | 3 | 1 | 1 | 2 | (G, 1, 1, R) |
+
+   Then +0xf0 |= 2 and +0xec |= 1.
+4. `pass_scene_pipeline` stores V+0xe50 into the system table's slot 5 (+0x48) at 0x80662760, after the prepass
+   (0x8066221c..0x80662274, gated by `[x21+0xe37]` bit 3). It also passes V+0xe50 to a later call at 0x80662bb8.
+
+The mask's draws therefore render into the identity view (V+0x1f0), and every reader of `gsys_shadow_prepass` samples
+the swizzled one. The captures' RGBA8 mask with (G, A, B, R) means `full` was 1 in those scenes (I: at least one of the
+four parameters is on there). The prepass re-runs only when its key changes: [M+0x268], V+0xf50 with M+0x1d0 bit 0,
+[M+0x288] and M+0x4e8 (0x8065dce8..0x8065dd40). The four parameters are not in the key, so a change to them alone keeps
+the old target (C).
+
+`pass_shadow_prepass_temp` 0x8065ddf0 picks the same format for its "_temp" / "_half" targets from the same four
+bytes. It writes no swizzle bytes, so those targets keep the identity swizzle (C for the stores; I that its texture
+object copies, `f_809e8270`, leave the bytes at identity).
+
+**Other writers of the swizzle bytes (C, from a scan for `orr #2` stores next to the four bytes).** None of these feed a
+scene system slot that hr binds:
+
+| Writer | Object | Swizzle |
+|---|---|---|
+| `texdata_swizzle_broadcast` 0x809e62e0 (td, n) | the noise and fluid textures' object at holder +0xf8; n from holder +0x1f0 (set by `texdata_holder_set_broadcast` 0x809e62b0, called by `fluid_init`) | n 0: the flag is cleared; 1..4: (R,R,R,R), (G,G,G,G), (B,B,B,B), (A,A,A,A) |
+| the `MultiFilter*` outputs: Blur 0x809ebc70, ColorCorrection 0x809ec0e0, Reduce 0x835a0a30, Expand 0x835a0ea0, ColorDrift 0x835a1520, Trimming 0x835a17d0, HDRCompose 0x835a1ae0 | the filter's object at +0x18 | (R, G, B, [filter+0x280]) |
+| `f_8093aea0` (called by `pass_pause_texture`) | the object at +0x5f0 | (R, G, B, [+0x858]) |
+| `f_80bd0b80` | the object at +0x300 | (R, G, B, 1) when [x21+0x3c] is 0; (R, G, B, A) when it is 1; otherwise unchanged |
+
+The only other code that sets +0xf0 bit 1 is `f_809f2c40`, and it clears it: a per-core copy with the identity bytes
+0x05040302.
+
+**File textures go through a separate path (C).** `texdata_init_nvn_texture` 0x807987d0 builds an nn::gfx texture view
+info. The default (R, G, B, A) comes from `f_807988f0`; the code then stores the word at td+0x58 into its channel
+mapping (0x80798860..0x80798864), which is I: the BNTX's channel sources. `gfx_texture_view_initialize` and
+`desc_register_texture` then bake that mapping into the descriptor. The +0xe8 bytes are not involved. hr already does
+this (`TexStore`; state-audit row "Swizzle, file textures").
+
+**Open (U).** `gsys_user2` (slot 26) shows the view swizzle (R, R, R, 1) in the capture. No code writes 0x01020202, and
+no swizzle writer above makes it. It is probably a file texture's channel sources (BC4 / single-channel BNTX textures
+carry (R, R, R, 1)), but its writer into slot 26 (table +0xf0) is not traced. **Run request:** log the texture object
+in slot 26 and its origin (DTA target or file).
 
 ## The Kokiri tunnel: a near Bakeable wall without a shadow
 

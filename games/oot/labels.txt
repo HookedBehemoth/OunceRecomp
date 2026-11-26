@@ -1866,3 +1866,21 @@
 8051dd50 model_unit_shape_item_set       # docs/graphics/injection.md "What makes a model draw": (mu, item, index, record) stores the item, copies its pass slots, rebuilds the visible list h[mu+0x24] / [mu+0x30]
 80517350 model_visible_shapes_rebuild_a  # docs/graphics/injection.md "What makes a model draw": rebuilds [mu+0x30] / h[mu+0x24] from item vfunc +0x20, sets h[mu+0x12] bit 9
 80517620 model_visible_shapes_rebuild_b  # docs/graphics/injection.md "What makes a model draw": the same as model_visible_shapes_rebuild_a
+80106f40 sysbind_slot_texture             # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": (binder, slot, locations, stage mask) binds the texture object [[binder+0xe0]+8+8*slot+0x20]; applies its swizzle bytes +0xe8 when +0xec is dirty
+80cfaed0 agl_shpp_params_ctor             # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": the "aglshpp" ShadowPrePass parameter object; is_useStaticDepthShadow +0x308, is_useDecalAo +0x348, is_useDepth2Normal +0x448, is_usePreCombSsao +0x568 (all 0)
+809e62e0 texdata_swizzle_broadcast        # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": (td, n): 0 clears +0xf0 bit 1; 1..4 sets +0xe8 to RRRR/GGGG/BBBB/AAAA and the bit; marks +0xec dirty
+809e62b0 texdata_holder_set_broadcast     # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": texdata_swizzle_broadcast(holder+0xf8, n), keeps n at holder +0x1f0
+807988f0 texview_info_default             # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": nn::gfx texture view info defaults, channel mapping (R, G, B, A) at +8
+809ebc70 agl_multi_filter_blur_init       # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterBlur" output object +0x18 swizzle (R, G, B, [+0x280])
+809ec0e0 agl_multi_filter_color_correction_init # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterColorCorrection", the same swizzle
+835a0a30 agl_multi_filter_reduce_init     # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterReduce", the same swizzle
+835a0ea0 agl_multi_filter_expand_init     # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterExpand", the same swizzle
+835a1520 agl_multi_filter_color_drift_init # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterColorDrift", the same swizzle
+835a17d0 agl_multi_filter_trimming_init   # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterTrimming", the same swizzle
+835a1ae0 agl_multi_filter_hdr_compose_init # docs/graphics/shadows.md "Recipe: the texture object's view swizzle": "MultiFilterHDRCompose", the same swizzle
+803f2d60 model_group_walk_list_add        # docs/graphics/injection.md "Who puts a group in the walk lists": (g) if (g+0x241 & 3) == 0, w[g+0x20] > 0, [[g+0x60]+0x3200] bit 0: appends g to list b[g+0x24a] (count +0x3240+0x10k, cap +0x3244, array +0x3248), g+0x241 |= 2
+800cdbe0 actor_model_calc                 # docs/graphics/injection.md "Who puts a group in the walk lists": the actor's per-frame model calc (actor_baseproc_post_phys_job, actor_player_calc): inlined walk-list adds over [[actor+0x270]+0x1d0] entries with byte +8 == 1; calls actor_model_state_update
+800d43d0 actor_model_state_update         # docs/graphics/injection.md "Who clears view bit 0": the actor's draw state D; on D+0x120 bit 11 writes bit 0 of w[mu+8] = D+0xe5 for the main group's and the holder list's units
+82e3d280 model_draw_state_visible_set     # docs/graphics/injection.md "Who clears view bit 0": (D, b) D+0xe5 = b & 1, D+0x120 |= 0x800 on a change
+8088e1f0 model_draw_state_reset           # docs/graphics/injection.md "Who clears view bit 0": sets D+0xe5 = 1 with the dirty bit 0x800 (and other D fields)
+800ad910 model_group_frame_update         # docs/graphics/injection.md "Who puts a group in the walk lists": per listed group from cull_population_worker: returns the G2 test; on a pass g+0x241 &= 0xbc, group_calc_job on bit 2, parent bone, |= 0x68, units h[mu+0x12] |= 0x40 on a new scene epoch (g+0x240 bit 5)

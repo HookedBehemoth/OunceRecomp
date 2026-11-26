@@ -703,12 +703,12 @@ model group, and mu is a ModelUnit.
 
 | # | Test (drops when) | Code | Field | Who sets the field | Mark |
 |---|---|---|---|---|---|
-| G1 | the group is not in the list being walked | 0x8009a7f0, 0x8009ac04 | membership of `[L+0x3258]` / `[L+0x3248]` | The scene list `[L+0x3218]` (count +0x3210) gets the group from `f_80809e00`, reached through `model_group_scene_set` 0x80809f50 (g, scene) and `f_80809cb0` when `[g+0x60]` is set; `f_80809a60` removes it. `job_list_reset` empties +0x3240 / +0x3250 / +0x3260 on one branch (0x80671bc0). `scene_group_lists_prune` 0x80671eb0 removes the groups that fail G2. `scene_population_sort` 0x80099350 sorts +0x3258 by w`[g+0x20]`. Who copies the groups from +0x3218 into +0x3248 / +0x3258 is U | C, U for the copy |
+| G1 | the group is not in the list being walked | 0x8009a7f0, 0x8009ac04 | membership of `[L+0x3258]` / `[L+0x3248]` | The scene list `[L+0x3218]` (count +0x3210) gets the group from `f_80809e00`, reached through `model_group_scene_set` 0x80809f50 (g, scene) and `f_80809cb0` when `[g+0x60]` is set; `f_80809a60` removes it. `job_list_reset` empties +0x3240 / +0x3250 / +0x3260 on one branch (0x80671bc0). `scene_group_lists_prune` 0x80671eb0 removes the groups that fail G2. `scene_population_sort` 0x80099350 sorts +0x3258 by w`[g+0x20]`. Nothing copies +0x3218 into the walk lists: the owning actor's per-frame model calc appends the group (`model_group_walk_list_add`, see "Who puts a group in the walk lists" below) | C |
 | G2 | g+0x240 bit 3 or g+0x241 bit 0 is set | 0x8009a828..0x8009a83c, 0x8009ac8c..0x8009aca0 | b g+0x240, b g+0x241 | `model_group_create` builds g+0x240 = 1 \| cfg+9 << 1 \| cfg+0xa << 2 \| cfg+0xb << 4 \| cfg+0x19 << 7 (0x809dce54..0x809dce84). Bit 3 is set only if cfg+0xa is above 1, and no other writer of bit 3 was found (I). g+0x241 bit 0 is set by `f_835ae6e0` (its caller `f_82c220f0`): a group release (I) | C for the test |
 | G3 | the scene's chain array is full: L+0x3288 + w`[g+0x20]` ≥ L+0x328c skips the group; a chain whose slot index reaches L+0x328c is dropped | 0x8009a884..0x8009a89c, 0x8009a960..0x8009a96c | w L+0x3288, L+0x328c | `job_list_reset` copies +0x3288 to +0x3298 and zeroes +0x3288 (0x806718e8..0x80671900) | C |
 | N1 | the chain head's node+0x1e bit 3 is set: the whole chain is skipped | 0x8009a8cc, 0x8009acfc, 0x80099664 | b node+0x1e | `cull_group_node_add` 0x80ddc350 writes 0x30 or 0x32 (0x80ddc400, 0x80ddc580). No writer of bit 3 was found in the model group code (I) | C for the test |
 | N2 | node+0x1e bit 5 is clear | 0x8009a8e0, 0x8009ad14, 0x80099678 | b node+0x1e | the same two writes set it | C |
-| N3 | w`[mu+8]` & w V+0x3b2c is 0 | 0x8009a8e4..0x8009a8f0, 0x8009ad18..0x8009ad28, 0x8009967c | w mu+8: the views the model is in | V+0x3b2c: reset to 0 in `scene_view_frame_reset` 0x8035c940 (0x8035cac0), then OR-ed with 1 << b`[view+8]` for each view (V+0x138, stride 0x5548) whose h view+0x54dc bit 0 is set (0x8009a52c..0x8009a54c). mu+8: 0xffffffff at construction (`model_unit_construct` 0x811c9fe0, 0x811ca064); `model_component_visibility_apply` 0x82e7a9d0 writes −(shown) for each ModelUnit entry (0x82e7a9ec); `model_component_entry_visible_set` 0x82e7b110 does the same for one entry (0x82e7b1a0) | C |
+| N3 | w`[mu+8]` & w V+0x3b2c is 0 | 0x8009a8e4..0x8009a8f0, 0x8009ad18..0x8009ad28, 0x8009967c | w mu+8: the views the model is in | V+0x3b2c: reset to 0 in `scene_view_frame_reset` 0x8035c940 (0x8035cac0), then OR-ed with 1 << b`[view+8]` for each view (V+0x138, stride 0x5548) whose h view+0x54dc bit 0 is set (0x8009a52c..0x8009a54c). mu+8: 0xffffffff at construction (`model_unit_construct` 0x811c9fe0, 0x811ca064); `model_component_visibility_apply` 0x82e7a9d0 writes −(shown) for each ModelUnit entry (0x82e7a9ec); `model_component_entry_visible_set` 0x82e7b110 does the same for one entry (0x82e7b1a0); `actor_model_state_update` 0x800d43d0 writes bit 0 only, from the actor's draw state (see "Who clears view bit 0" below) | C |
 | N4 | b`[[mu+0x38]+0x31]` & b V+0x3b39 is 0 | 0x8009a8f4..0x8009a900, 0x8009ad2c..0x8009ad3c, 0x80099718 | the material set's byte +0x31 | U for both writers. `debug.modelwalk` already logs both | C for the test |
 
 A node that passes gets node+0x1e bit 6 and b`[mu+0x16]` bit 0 (0x8009a904..0x8009a914). The group's hook `[g+0x48]`
@@ -721,6 +721,78 @@ The steps on the way that do not drop anything (C): g+0x241 bit 2 runs `group_ca
 g+0x24e attach the group to a parent bone (0x8009a850..0x8009a864); and g+0x240 bit 5 makes the group take the scene's
 epoch, marking each ModelUnit with h`[mu+0x12]` |= 0x40 (0x8009b330..0x8009b388). `f_80809cb0` sets bit 5 when a
 ModelUnit's +0x278 returns bit 0 (b`[mu+0x300]` bit 0 by default).
+
+**Who puts a group in the walk lists (C).** No pass over `[L+0x3218]` fills the walk lists, and none culls by distance,
+radius or view on the way in. A group gets in when its owner's per-frame update calls `model_group_walk_list_add`
+0x803f2d60 (g), or one of its inlined copies, which you can find by their capacity loads `[x, #0x3244]`. The add does
+the following:
+
+1. It returns unless (b g+0x241 & 3) = 0, w`[g+0x20]` > 0 and b`[[g+0x60]+0x3200]` bit 0 is set (the group has a
+   scene, and that scene takes appends).
+2. It picks list k = b g+0x24a. The count is at S+0x3240+0x10·k, the capacity at +0x3244 and the array at +0x3248,
+   where S = `[g+0x60]`. So k = 0 is the `[L+0x3248]` walk, k = 1 is `[L+0x3258]` (the population walk), and k = 2 is
+   +0x3268.
+3. It increments the count atomically, stores g if the count was below the capacity, and sets g+0x241 bit 1 even when
+   the list is full.
+
+The callers are game logic:
+
+- `actor_model_calc` 0x800cdbe0. It is called from `actor_baseproc_post_phys_job` (+0x488), from `actor_player_calc`
+  (+0xdec) and through the pointer 0x84b45fc8. It runs the add inline over the model groups of the holder list
+  `[[actor+0x270]+0x1d0]`: count +0x20, entries `[+0x28]` of stride 0x28, entry +0 the group. Only entries whose byte
+  +8 is 1 get added (0x800d0234..0x800d02ec, 0x800d1230..0x800d12d8).
+- The other inlined copies: `f_80224c80` (from `f_82c20a40`), `f_80406b80`, `f_804295a0`, `f_805242e0`, `f_82c490c0`
+  (pointer 0x84b46028, the slot next to `actor_model_calc`'s) and `f_8325c580`. A copy at 0x8034ed08 lies in a
+  function with no callers that `dynres_a` covers.
+- `model_group_walk_list_add` itself, from `f_8007a490` (the job scheduler's system model `[obj+0x840]`), `f_803f2f60`,
+  `f_804a0c80`, `f_836c0470`, `f_836cd490`, `f_836d49d0`, `f_83af4330` and `f_83b4b5a0`.
+
+So the walk lists hold the groups whose owner ran its model calc in this frame, and whose holder entry +8 is 1. That is
+a game-logic request ("this group wants drawing"), not a culling pass: an actor that does not execute, or that does
+not run its post-physics model calc, adds nothing. `job_list_reset` either empties the three lists each frame (the
+branch with (a1 & [L+0x3b14]) bit 0 clear, 0x80671bc0) or keeps them and only prunes them (`scene_group_lists_prune`).
+Which branch runs in play is U.
+
+The g+0x241 values in the run follow from the add, not the reverse. `cull_population_worker` iterates the groups it
+was handed (`[job+0x70]`, count `[job+0x68]`), and calls `model_group_frame_update` 0x800ad910 for each one. That
+function returns the G2 test. On a pass it clears bits 0, 1 and 6 (& 0xbc, 0x800ad95c), then sets 0x28 and 0x40
+(0x800ad984, 0x800ad994). When g+0x240 bit 5 is set and the scene epoch `[[g+0x60]+0x3bfc]` differs from w g+0x244, it
+also marks the units h`[mu+0x12]` |= 0x40 and stores the epoch. On a fail it only clears bits 1, 2 and 6 (& 0xb9). A group
+that is never added therefore keeps g+0x241 = 0 (C).
+
+Who writes the holder entry's byte +8 is U. The seam reads the result: membership of `[L+0x3248]` / `[L+0x3258]` after
+the appends. **Run request:** for a never-drawn group (a bird swarm, Dm_Locator), log whether its owner's
+`actor_model_calc` runs at all, and the holder entry's byte +8 and b g+0x24a if it does.
+
+**Who clears view bit 0 of w`[mu+8]` (C).** `actor_model_state_update` 0x800d43d0 takes a0 = the actor's draw
+state D, with D+0x18 the actor. That D = `[[actor+0x270]+0x260]` is I, from `f_8306f610`'s read of +0xe5 there. It is
+called by `actor_model_calc` (+0x130, +0x218) and `f_80406b80`. When D+0x120 bit 11 (0x800) is set, it does the
+following:
+
+1. For each ModelUnit of the holder's main group (`[[actor+0x270]+8]` vfunc +0x7c0, default `[comp+0x18]`), it writes
+   bit 0 of w`[mu+8]` = b D+0xe5 bit 0. The units are `[g+0x18]` of stride 0x38, count min(w g+0x10, h g+0x248)
+   (0x800d6bdc..0x800d6c04 clear, 0x800d8db0 set).
+2. It does the same for every group of the holder list `[[actor+0x270]+0x1d0]` (0x800d6f9c..0x800d6fc4, 0x800d6fd8).
+3. It clears bit 11 and sets D+0x124 bit 9 (0x800d6c30).
+
+Only bit 0, the main view, is written. This gives 0xfffffffe on a unit that was 0xffffffff.
+
+D+0xe5 is game logic:
+
+- `model_draw_state_visible_set` 0x82e3d280 (D, b) stores b & 1 and sets D+0x120 bit 11 when the value changes. It is
+  called with 0 by actor-logic vfuncs (pointers 0x84b75208, 0x84b75220, 0x849f3420, 0x849a2ca8, and 0x849a1000, which
+  names Item_Bomb and Item_Bombchu). It is called with 1 by the vfunc at 0x849f3430, the pair of 0x849f3420. It is also
+  called by `f_8306f750` (ShootableArrow, Chemical) with 0.
+- `model_draw_state_reset` 0x8088e1f0 sets it to 1 (0x8088e52c), with 16 callers.
+- `f_82eaa470` (from `f_82ea8f70`), `f_82eaab40` (from `actor_player_calc`) and `f_8306f130` store 0 with the dirty bit.
+- `actor_model_state_update` copies a linked actor's value: `[[A'+0x270]+0x260]`+0xe5, where A' is the actor of the
+  link D+0x260 (0x800d5604..0x800d5634). It does so when that state's +0x125 bit 1 is set, or when D+0x120 bit 12 or
+  D+0x128 bit 13 is set.
+
+So the 0xfffffffe on Land_LonLon_Carriage_A_01, DrawBridge_A_02 and HidingHoleCover_A_01 is their actor logic hiding
+them in the main view, or hiding a linked parent (I: which of the writers above did it is not traced). It is a request
+from the game, not a cull. **Run request:** watch the store to D+0xe5 for those three actors, and log the caller and
+the link D+0x260.
 
 **Stage C, the model** (`cull_cpu_shapes` 0x8009bb80, per node that passed; 0x8009ac48, 0x80099700):
 
@@ -806,9 +878,12 @@ points, all `before` or `after` rows:
 | Terrain | `tera_scene_view_update` 0x80a3ba20, before: the LOD scale argument | the per-view LOD scale and, from the view, the LOD centre |
 | Terrain | `draw_deformable_model` 0x80435bc0, before | that the terrain drew in this pass (already a `diag_trace.c` site) |
 
-### Proposal: B2 for the terrain and the foliage (for a decision)
+### Plan: B2 for the terrain and the foliage
 
-This is a proposal; nothing of it is built. The terrain and the foliage are not ModelUnits, so the model mirror does
+Decided on 2026-11-26: the terrain and the foliage are taken at their module entries, the terrain first ("everything
+has to go to the renderer eventually"). The map-name-plus-files alternative below is not taken. hr follows the game's
+loads as they come (streaming), on the loader's timing; it does not load the whole map up front. The cut event is the
+one value hr will feed back to game logic. The terrain and the foliage are not ModelUnits, so the model mirror does
 not see them, and in `mirror_draw_7` they make up most of the 22 % of nld pixels that differ. The proposal applies the
 mirror's rule to these two modules: hr records the game's handover calls at the module boundary, and builds
 nothing from the modules' run-time state.
@@ -848,10 +923,8 @@ terrain modules"):**
 2. Then the foliage. Record the placement files and the frame context, and load `hr::Foliage` with them. The blocks
    still come from `STOPGAP(foliage-blocks)` until they are derived.
 
-**The decision this needs.** This takes the terrain and the foliage at their module entries, which is B2 for these
-two systems (as "Designs at this seam" foresees). The game's own terrain and foliage keep running beside hr until
-stage 3 of B1. The alternative is to keep taking their inputs from files (the zoo's `hr::load_map` on the map the game
-loaded). That needs only the map's name from the game, but it would not follow streaming or cuts.
+**The alternative not taken.** Keep the inputs from files (the zoo's `hr::load_map` on the map the game loaded). It
+needs only the map's name from the game, but it would not follow streaming or cuts.
 
 ### 1b: the calls, through the vtables
 
@@ -973,11 +1046,11 @@ groups. This file is a cross-check, not an input.
   "shown"), but not in the walk lists `[L+0x3248]` / `[L+0x3258]`. This class covers the bird swarms,
   Tapestry_ChallengeMenu, Dm_Locator, Shootable_DekuSeed, the inventory items and the cuccos. Every group that is
   never listed has g+0x241 = 0, and the listed ones have 0x68. `f_800ad910` (from `cull_population_worker`) sets bits
-  3, 5 and 6 there, and `scene_group_lists_prune` clears bit 6 when it removes a group. Who appends a group to the
-  walk lists is still U. The mirror cannot yet tell this class apart and still draws it.
+  3, 5 and 6 there, and `scene_group_lists_prune` clears bit 6 when it removes a group. The owner's model calc appends
+  the group ("Who puts a group in the walk lists"). The mirror cannot yet tell this class apart and still draws it.
 - **N3: 5 units** (Land_LonLon_Carriage_A_01, Land_HrlField_DrawBridge_A_02, Land_HrlField_HidingHoleCover_A_01 and
-  two unnamed). Their w`[mu+8]` is 0xfffffffe with the main view's mask at 1: view bit 0 is cleared by a writer that is
-  not traced yet. The component's setters never wrote 0 in this run.
+  two unnamed). Their w`[mu+8]` is 0xfffffffe with the main view's mask at 1: `actor_model_state_update` writes view bit 0
+  from the actor's draw state D+0xe5 ("Who clears view bit 0"). The component's setters never wrote 0 in this run.
 - **M3: 2 units** (Land_HrlField_Torch_A_01, Land_HrlField_FlagEmblem_A_01): no instance with bit 0. The mirror
   agrees.
 - **283 units pass G1 to M3** and are drawn by both, or are dropped later (M4, the pass tests).
