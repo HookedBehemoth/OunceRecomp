@@ -574,7 +574,14 @@ only when (0x800716e8..0x8007177c):
 
   Without bit 3, every live instance in the mask is drawn.
 
-So in a cascade pass the instances are culled one by one against that cascade's view record, by `[I+0x28]`.
+The same gate and sphere test, instruction for instruction, are in about 260 other instance loops: `draw_instance_loop`
+0x83670280 and its template copies from 0x8366d820 to 0x836a83b0 (C: each reads I+0x86, I+0x70, I+0x80 and I+0x28 and
+loads VR+0x1c8 for the near test). Which loop a pass uses is not read. In the HF run (p1500), FarWheat, ShadowBoard
+and Fence reached the test in `draw_bind_object_ubo` only for main-view passes. So the cascades probably draw them
+through one of the template loops (I).
+
+So in a cascade pass the instances are culled one by one against that cascade's view record, by `[I+0x28]` (I for
+the loop that runs).
 
 ## Open questions
 
