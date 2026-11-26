@@ -1,212 +1,254 @@
 # Renderer injection: where our renderer enters the game
 
-The rewrite replaces the game's renderer, so the cut moves up from the NVN proc table
-([architecture.md](architecture.md)) into the game's own render code. This page gives the seams the game's code
-offers, what each seam costs, the GPU results the game's logic reads back, and a recommended design with its stages.
+The rewrite replaces the game's whole render stack: the code that loads, manages, culls, draws and reads back
+graphics resources. The seam is therefore where game logic (actors, components, the scene and weather managers, UI
+logic) meets the graphics engine (agl, gsys, the game's gfx module), not a point inside the engine's frame. From "an
+actor has a model in this state" downward, everything is ours: visibility and occlusion culling, LOD choice, list
+building and sorting, every uniform block, the pass order, the draws and the readbacks.
+
+This page maps that boundary, sizes it, and gives the designs it allows. An earlier version recommended cutting at
+the engine's pass pipeline and reading its draw lists; that design is rejected. Its material is kept at the end as a
+reference for comparing against the game.
 
 Everything here is static reverse engineering of `games/oot`. Marks: **C** = read in the code at the address given;
-**C-run** = measured in an earlier run and cited, not re-read; **I** = inferred; **U** = unknown. Function names are
-labels from `games/oot/labels.txt`; `f_<addr>` has no label. The working notes are in
-`work/handover/re-injection.md`.
+**C-run** = measured in an earlier run and cited; **I** = inferred; **U** = unknown. Function names are labels from
+`games/oot/labels.txt`; `f_<addr>` has no label. `[x]` is the qword at x; h, w and b are 2, 4 and 1 bytes. The
+working notes are in `work/handover/re-injection.md`.
 
 ## Summary
 
-- **The seam.** All 3D recording enters through eight functions: the seven step functions of the 3D layer's draw
-  method, and `render_job_record`. Replacing them removes every 3D pass and draw the game records, and leaves the UI
-  layers, the gate primary and the present on the old path.
-- **The data.** At that seam the game has already culled, sorted and written its uniform blocks. Read its job lists
-  and its block bytes instead of recomputing them. This removes the two error classes the verifier shows today (wrong
-  uniform words, a wrong draw set) for model draws.
-- **The constraints.** The game's code reads 17 kinds of GPU result on the CPU. Two feed game logic for certain (the
-  foliage gather lists and the save picture). Seven more have a consumer that is not traced yet.
-- **The recommendation.** Use design A, the pass pipeline cut, entered through an observer stage (design D): hook the
-  eight functions without replacing them, render the same frame beside the game's, and let the pass verifier compare
-  the two inside one run. Cut over one stage at a time. See [Recommendation](#recommendation).
+- **Game logic reaches the engine through objects, not calls.** Reliably-game code calls about 20 to 24 known engine
+  functions directly, and on the order of 100 to 300 by extrapolation (I). The boundary is carried by virtual
+  interfaces: about 28 engine base classes have game-side subclasses, and game code holds engine objects and calls
+  their virtuals.
+- **The model object is gsys's ModelUnit:** one class with 102 virtual slots and two game subclasses that override 2
+  and 4 of them. An actor hands its models a world matrix and scale, per-bone poses, bone and material visibility,
+  and per-material parameters through that interface.
+- **Poses are game output.** The animation system writes each bone's local matrix (or world matrix) through five
+  ModelUnit virtuals. The engine only derives the world matrices and the palette. This is the hand-over we want.
+- **Part of the interface is inlined.** 30 ModelUnit virtuals have inlined copies in their callers (at least 25
+  game-side functions, 111 unclassed hot functions). Those copies freeze the offsets they touch.
+- **The designs:** B1 puts our implementation behind ModelUnit and the other subclassed interfaces, keeping the
+  object layouts the inlined copies need. B2 cuts at the actor's model component. B1 is the main candidate; B2 is the
+  fallback where an interface is too inlined. See [Designs at this seam](#designs-at-this-seam).
 
-## The frame: where the game records the 3D scene
+## How engine and game code are told apart
 
-### Frame order and threads
+The image has no type names and no symbol names for the game. Two layout facts delimit the libraries (C, from the
+strings each function references and from the vtables' contents):
 
-| Phase | Thread | Function | Mark |
-|---|---|---|---|
-| Calc stage A: actors, physics | BaseProcExecutor0-5 | `module_calc` 0x80706be0 runs the job graph once per stage (`job_graph_run_and_join` at 0x80706cd0, 0x80706ff0, 0x80707008) | C for the calls; C-run for which run is which stage ([frame-loop](../direct/frame-loop.md)) |
-| Calc stage B | | | C-run |
-| Calc stage C: the graphics node | main, ModuleSystemWorker1-5 | `job_scheduler` 0x8007fe60 | C |
-| Wait for the present, acquire | main | `frame_wait_present_acquire` 0x81207a50 | C-run |
-| Draw: the gate primary | main | `frame_proc_draw` 0x802eb020 → `frame_gate_primary` 0x802eb390 → `frame_draw_tv` 0x8066fc80 | C |
-| Frame end: starts the next frame's logic | main | `frame_end_wait_and_gate` 0x8042cd20 | C-run |
-| Submit and present | Presentation Thread | `frame_present_submit` 0x805902c0 | C-run |
+- **Cold code is in link order above 0x81240000.** Below it, about half of the code is a profile-ordered hot region
+  where game and engine functions are mixed.
 
-`job_scheduler` runs a graphics node by the bits of its type word. R is the scene list `[g_84ea2780]` (the slot
-`g_84ca9cc0` holds that variable's address): R+0x30 is the count, R+0x38 the scenes L. All C:
+  | Range | Library |
+  |---|---|
+  | 0x80020000..0x81240000 | hot code of every library, mixed |
+  | 0x81240000..0x814f8000 | Vfx3 |
+  | 0x81500000..0x81670000 | NintendoWare ui, text shaping |
+  | 0x81680000..0x82100000, 0x83800000..0x83a80000 | Havok, phive |
+  | 0x82200000..0x83480000 | game (the game's gfx module at 0x83180000..0x83200000) |
+  | 0x834bb000..0x836d0000 | agl and gsys |
+  | 0x83ac0000..0x83c66200 | the engine:: module framework (actor base, components, ModuleSystem) |
 
-| Bit | Work | Site |
+- **The vtables are in link order with no mixing:** Vfx3 from 0x84880000, ui from 0x84890000, Havok to 0x84940000,
+  game 0x84940000..0x84c10000, agl and gsys about 0x84c16000..0x84c40000, the engine:: module
+  0x84c70000..0x84ca0000 (20,201 pointer runs, classed by the cold functions each holds).
+
+A hot function is classed when only one library's vtables name it. A hot function that no vtable names cannot be
+classed, so every count below that involves hot non-virtual code is an estimate. "Engine" here is agl and gsys:
+7,575 cold functions plus 435 hot ones known through engine vtables. The game's gfx module (render-side glue such as
+`gfx_system_init`, `scene_resolution_update`, `fluid_sim_gate`) also stops running; it is counted separately because
+its address range holds parameter classes too.
+
+## The surface in numbers
+
+| Measure | Value | Mark |
 |---|---|---|
-| 0 | GPU timing: `f_8007a490`, `f_8007d0d0`, `f_8007a8f0` | 0x80082770..0x800827c4 |
-| 1, 2 | `f_80672260`, `f_80072960`; `f_80764040`, `f_80763da0` | 0x80080980, 0x80082808 |
-| 3 | `job_calc_runner` 0x800998a0: the depth grid, the CPU cull, the block writes | 0x80081254 |
-| 5 | `f_800738e0` | 0x80081060 |
-| 6 | `f_8007e200`: the projection shadow items, block flushes | 0x80081654 |
-| 8 | `job_phase_per_list` 0x800766e0 for each L | 0x80081384 |
-| 9 | sorts each L's pointer array +0x3c30 (count +0x3c28) by the entries' +0x20 | 0x80081fd8 |
-| 10 | the render-job loop: `render_job_record` 0x80084de0 | 0x80081518 |
-| 0xb | per view: `f_8007b2d0` | 0x80082c58 |
-| 0xc | `dynres_update` 0x8007c120 for each L | 0x800816a4 |
-| 0xd, 0xe | `job_scheduler_sibling`; `f_80272be0` | 0x800812c0, 0x8008287c |
-| 0xf | the layer phase: one job per layer | 0x800809d8 |
+| Direct calls, reliably-game code into reliably-engine code | 39 caller-callee pairs, 20 entry points | C for the pairs; a lower bound |
+| Labelled hot engine functions that game code calls directly | 24 of 527 | C |
+| Direct entry points, extrapolated to unlabelled hot engine code | 100 to 300 | I |
+| Upper bound: unclassed hot functions that game code calls | 3,257 (most are the game's own) | C |
+| Direct calls from the engine into game code | 167 pairs, 29 targets | C for the pairs |
+| Engine base classes with game-side subclasses | 28, with about 150 subclass vtables | C for the count; roles below |
+| ModelUnit virtual slots | 102; game subclasses override 2 (0x84b41960) and 4 (0x84c772e0) | C |
+| ModelUnit virtuals with inlined copies | 30 (default table 0x84ca3078..0x84ca3160) | C |
+| Functions holding such copies | 111 hot (unclassed), 18 game, 7 game-gfx, 3 engine | C |
+| Direct field accesses to ModelUnit objects from game code | not countable statically (no types; the offsets are shared with other classes) | U: needs the run below |
 
-The phases run in the order calc (bits 3 to 9), render jobs (bit 10), then layers (bit 0xf), each joined before the
-next (C-run, [frame-loop](../direct/frame-loop.md) "Inside stage C"). The patch `games/oot/patches/layer_ahead.c`
-changes that order: it starts the 3D layer during the job phase. Remove it before you rely on the order.
+The known direct entry points, by area:
 
-### The three roots of 3D recording
+| Area | Functions |
+|---|---|
+| Textures | `texres_request`, `texres_load_file`, `texres_init`, `texres_handle_release`, `texdata_make_alias`, `texdata_init_from_desc_b`, `texdata_init_jpg`, `texdata_cache_reject_per_frame`, `texheap_compaction_job_num`, `agl_texture_heap_create`, `gfx_res_texture_file` |
+| Models | `model_resource_setup` 0x804558a0 |
+| Drawing by game code itself | `draw_state_blend`, `draw_viewport_scissor`, `draw_texture_handle`, `shader_program_bind`, `dta_alloc`, `vbuf_dynamic_map` |
+| Blocks | `ubo_object_init`, `ubo_object_set_copy`, `ubo_object_block_alloc_b` |
+| Memory, terrain, resolution | `gfx_memory_pool_init`; `tera_ground_node_test`; `dynres_state_forward` |
 
-1. **The 3D layer's draw method.** The layer phase takes a job J per layer from the graph object: J+0x10 is the kind,
-   J+0x18 the layer, J+0x20 the display's renderer (0x800817d0..0x8008183c). Kind 0 runs `layer_list_record_post`
-   0x8006cd60, kind 1 `layer_gpu_cull_graphics` 0x8007d2e0, kind 3 `layer_list_begin_unused`, and kind 2 records the
-   display's own list. The first three call `layer_item_step` 0x8006e160 for each render step 0 to 9.
-   `layer_item_step` calls the draw methods registered for the step: a method M has a delegate at M+0x38
-   (0x8006e320..0x8006e430).
+The "drawing by game code itself" row matters: some game-side classes record draws of their own through engine
+helpers (the foliage and terrain drawers, debug and 2D drawers). Those classes are part of the render stack even
+though they sit in the game's address range.
 
-   The 3D layer's constructor `layer_3d_ctor` 0x80f8ef70 installs one draw method whose target is
-   `layer_3d_draw_method` 0x83613900 (0x80f8efb8). The layer holds the scene L at +0x888 and its view index at +0x8e8.
-   The method dispatches on the step (C):
+### The subclassed engine classes
 
-   | Step | Function | Records |
-   |---|---|---|
-   | 0 | `layer_step_kind0` 0x8006fe10 | the view's target set-up (`f_8006ff50`) |
-   | 1 | `layer_step_kind1` 0x806dc280 | nothing itself: `ubo_view_camera_write`, a readback (`f_806dc370`); its listeners (`[L+0x178]` vfunc +0x48) and hook +0x88 are not read |
-   | 2 | `layer_decals_static_shadow` 0x8006f9c0 | the worker list: GPU cull, foliage compute, sky LUT, env cube |
-   | 4 | `pass_opaque_xlu` 0x80a47660 | the main 3D list (`pass_scene_pipeline` 0x80660320) |
-   | 5 | `layer_scene_layers` 0x80070350 | water, translucent, indirect |
-   | 7 | `layer_post_effects` 0x8027e840 | DOF, bloom, the tonemap |
-   | 9 | `layer_step_kind9` 0x802702e0 | `pass_aa` 0x80270b10, key 0x20, the copy `f_8027aa60` |
+The image has no RTTI names, so a class is named only where a string or a known function identifies it.
 
-   The method's body is inlined in `layer_item_step` (0x8006e35c..) and in the delegate's invoke
-   `layer_3d_delegate_invoke` 0x8006f8b0. So each of the seven functions has exactly three callers, and no other code
-   calls them (C: `re callers`). Hook the seven, not the method.
-2. **`render_job_record` 0x80084de0.** It has two callers, `job_scheduler` +0x16e8 and `job_scheduler_virtual` +0x7ac
-   (C). It records one chunk of one pass's sorted items for one view
-   ([jobs](../direct/jobs.md), `work/assets/native/engine-jobs.md`). `games/oot/patches/eng_jobs.c` already replaces it
-   with a `PATCH_FUNC`.
-3. **The calc side** (bits 0 to 9, 0xb, 0xc). It records nothing into the 3D lists. It culls, writes the uniform
-   blocks, builds the per-instance shape lists (`shape_list_build_instance` 0x806002e0, from `cull_cpu_shapes`) and
-   runs the CPU readers.
-
-The pipeline's hook listeners (`pass_scene_pipeline_entry`, the vegetation, depth copy, VRS and colour copy listeners)
-are raised from inside the seven step functions, so they need no hook of their own. Hook +0x48 and hook +0x40 are
-raised from the calc side (`f_807ce270` 0x807ce4a4, 0x807ce4dc) and do no pass recording (I for +0x40: 7 NVN calls a
-frame, C-run).
-
-### The smallest replacement set
-
-Replace these eight functions to remove all of the game's 3D pass and draw recording: `layer_step_kind0`,
-`layer_step_kind1`, `layer_decals_static_shadow`, `pass_opaque_xlu`, `layer_scene_layers`, `layer_post_effects`,
-`layer_step_kind9` and `render_job_record`. Each takes (L, step context, view index), so a menu's 3D view or a second
-scene reaches the same hooks with another L or view (C for the arguments; which views exist in menus is U).
-
-Three things outside the eight still record for the 3D scene, all U for when they run:
-
-- `job_gpu_sync` 0x8007de00, called from the render-job loop (0x800815d8) and `layer_list_record_post` (0x8006dc18).
-- `pass_pause_texture` 0x8006ec60, the pause background, called from `layer_list_record_post` +0x670.
-- `shape_list_build_instance`, which records the precompiled per-instance lists in the calc job. Nothing calls those
-  lists once the render jobs are gone (I).
-
-### What the UI needs when it stays on the old path
-
-The UI is other layers' draw methods on the same `layer_item_step` path (`ui_layer_draw` 0x81557ca0,
-`pass_ui_layer_b` 0x802650f0). It keeps working when you replace only the eight (C for the structure). It needs:
-
-- **The NVN path alive** for its lists, the display's own list (kind 2: `pass_ui_layer_clear`), the gate primary and
-  the present.
-- **Our final image in the display's buffer.** The gate primary calls the layer lists sorted by slot+0x68
-  (`layer_lists_call_caller` 0x807ccda0); the key is `[layer+0x94]` × 0x102 + 0xffff + step (0x8008181c). The 3D
-  layer's last step writes the anti-aliased image (#649 in the captures), the UI lists draw over the same image, and
-  `pass_final_blit` 0x80285b00 copies it to the window (C-run: [pass-manifest](pass-manifest.md) rows 65 and 66,
-  [post-chain](post-chain.md)). The holder is display 0's render buffer `[[renderer+0x18]]+0x18`, renderer =
-  `[[g_84ca6bc0]]` (`pass_draw_main_screen`, 0x802ab880; I that it is the same image).
-- **Its textures**, from the game's texture manager.
-- **Scene images it samples:** the pause background (`pass_pause_texture`), capture panes (`ui_capture_draw`
-  0x8154ee50) and the save picture (`texdata_serialize_jpg` 0x80bd1d00).
-
-### State the pass functions advance
-
-The step functions are not pure recorders. They also advance CPU state that later frames read. A replacement must
-own each item:
-
-| State | Where | Mark |
-|---|---|---|
-| The camera block's bytes, the previous-frame copy | `ubo_view_camera_write` 0x806dc520, from `layer_step_kind1` (0x806dc310) | C |
-| The environment blocks' bytes | `ubo_env_block_write` 0x808a3050, on the first bind in a frame ([blocks-environment](blocks-environment.md)) | C |
-| The 30 system texture slots per view | `system_texture_table_write` 0x80667d20 | C |
-| The water sim's timer and reset bits | `water_surface_sim_gate` 0x80067160 ([water](water.md) "The gate") | C |
-| The fluid's pending bit (+8 bit 3) | `fluid_sim_gate` 0x831f44f0 | C |
-| The sky's bake request (bit 16) | `sky_bake_on_demand_gate` 0x80291850 | C |
-| The env cube's face cursor (+0x1b8 = +0x1b9) | `pass_env_cube_capture` 0x80288d10 | C |
-| The view flag +0x54dc bit 3 | `layer_step_kind9` (0x80270578) | C |
-| A map hook with HyruleField_Adult and KakarikoVillage branches | `map_frame_hook` 0x8048d2f0 ([frame-passes](frame-passes.md) M2) | C, effect U |
-| The vfx draw lists | `vfx_draw_list_build` 0x8027ce80, from `draw_method_dispatch` | C |
-| Every other store in the pass functions | | U: audit each step's subtree before you cut it |
-
-### One point to read from
-
-- **Inside stage C, where the game's own readers run.** The calc phase finishes the culling results, the instance
-  matrices and the model blocks. The render-job phase and the layer phase only read them. A reader at the entry of a
-  step function, or in place of `render_job_record`, reads at the same place in the task graph as the game's reader,
-  so it has the same guarantees (C by construction). This is the read point to use.
-- **The main thread in `frame_proc_draw`, before `layer_lists_call` 0x807cd380.** Stage C is joined and the frame-end
-  stage has not started (C-run). It is the single point where the frame's task graph is quiet. The loader and
-  placement threads still run (`actor_preactor_job` 0x80b1a950, the "PreActorModelCompose" queues, SceneLowPriority),
-  and what locks they share with stage C is U.
-
-Do not read after `frame_end_wait_and_gate`: the next frame's logic and calc jobs are then writing (the material
-parameter writer `ubo_param_dirty_write` is seen writing during the GPU's frame, C-run
-[pool-claims](../direct/pool-claims.md)).
-
-## Scene data: what the renderer reads from the live game
-
-Read the row's holder at the read point above unless the row says otherwise. "Calc" means a stage C calc job,
-"actor" a BaseProc executor in stage A, "pass" a step function. A thread given for a writer that is reached only
-through a vtable entry is I. The last column names the page with the layout.
-
-| Data | Holder | Written by, when | Mark | Layout |
+| Base vtable | Slots | Game subclasses | What it is | Ours? |
 |---|---|---|---|---|
-| Scenes and views | R = `[g_84ea2780]`: scenes `[R+0x38]`, count R+0x30. Views L+0x138, stride 0x5548, count L+0x130 | scene set-up | C (0x80081374, 0x80270300) | |
-| Per-pass draw lists | L+0x3c18: entries of 0x28 bytes {job, queue, pass key, start, count}, count L+0x3c28. Queue+0x20 the sorted items, +0x2c their count; an item's +0x10 is the drawable | the appender is U; final when the render-job phase starts (the game reads them there) | C for the reads (0x800813fc..0x80081528) | `work/assets/native/engine-jobs.md` |
-| Models | chains `[L+0x3290]`, count L+0x3298 (the previous frame's: `job_list_reset` copies +0x3288); node +0 model, +0x10 next. Population groups `[L+0x3258]` | `cull_group_node_add` 0x80ddc350 from the model components; thread U | C (`diag_trace.c` `diag_walk_frame`) | [shadows](shadows.md) |
-| A model's shapes, items, materials | `[model+0x100]` (0x70 a shape), `[model+0x158]` items, `[model+0x38]` materials, name `[[model+0x78]+8]+0x14` | load | C | [shadows](shadows.md) "The per-cascade CPU cull" |
-| Matrices and the skeleton | the matrix buffer `[[model+0xf8]+0x20]`: 0x40-byte column matrices | `model_world_matrix_set` 0x802ce300 (actor); the pose writer is U | C for the holder | [shadows](shadows.md), [blocks-camera](blocks-camera.md) |
-| Instances | X = `[model+0x48]`: `[X+0x10]` + 8i, h`[X+0x22]`; world 3×4 at I+0x30 | `model_component_models_build` 0x82e78ec0 (actor), `actor_preactor_render_update` 0x83b0a9e0 (placement thread), rebuilt by `cull_cpu_shapes` (0x8009c78c, calc) | C | [shadows](shadows.md) "Instanced models", [pre-actor](pre-actor.md) |
-| Shape, material and skeleton blocks | the block objects the per-instance shape list binds ([the recipe](#step-6-the-blocks-of-a-draw)) | `cull_cpu_shapes` (calc): `ubo_material_copy_write` 0x8009b7b0, `shape_list_build_instance` | C for the writers | `work/assets/native/engine-materials.md` |
-| Animated material parameters | the material object M = `[[entry]+0x88]`; its dirty table | `ubo_param_dirty_write` 0x814f2c80 (calc); `model_component_calc` 0x82dfa8a0 sets the wind ratio (actor) | C for the writers, U for the table | [blocks-camera](blocks-camera.md) |
-| Program choice | the shader selector: `g3d_shader_selector_update_variation` 0x80442f00 | caller and stage U | C | [program-selection](program-selection.md) |
-| Camera | the 0x480-byte view records at `[pipe+0x18]`: matrices, planes, near, far, fovy | U for the main view's writer; a cull camera is set by `view_camera_set` 0x8035a410 from `f_807ce270` (0x807ce5b0, calc). The main camera object is `f_8035a0f0([g_84c9e888], "Main")` ([fluid](fluid.md)) | C for the holder | [blocks-camera](blocks-camera.md) |
-| Environment | the procedural struct at item+0x20 of `[scene+0x990]` (0x8d0 an item); scene = `[[[g_84c9e740]]+0x1e8]` | `scene_env_procedural_update` 0x80494700 ← `scene_env_state` 0x80494360, the hook +0x48 listener (C-run) ← `f_807ce270` (0x807ce4a4) ← `job_calc_runner` (0x8009a708) (calc) | C for the calls | [blocks-environment](blocks-environment.md) |
-| Palette, time, weather | the world manager `[[g_84c9e898]]`; env `[g_84c9e870]` | `scene_env_wm_update`, `scene_env_wm_apply`; stage U | C for the holders | [palette-chain](palette-chain.md) |
-| Wind | W = `[[[g_84c9e898]]+0x578]`; scene+0xdec..+0xdf8, +0xeb8 | `f_803e9130` ← `f_803ec480`; stage U | C | [blocks-environment](blocks-environment.md) |
-| Player | G = `[[g_84c9e740]]`: +0x29c..+0x2ac | `f_832c4c40`, the player's calc (actor; a vtable entry, 0x84bc1db8) | C | [blocks-environment](blocks-environment.md) |
-| Lights | the light objects of the env block's members; the list at +0xab0 (count +0xaa8, mutex +0xa68) of `render_light_visibility_readback`'s object; bake lights `[[G+0x1e8]+0xc70]` | the CPU writers are U | C for the list | [lights](lights.md) |
-| Sun shadow | V = `[L+0x3270]`; F = `[V+0xd60]` + c·0x15d0; the cascade records | `sun_shadow_split_update` 0x80492370 (calc) | C | [shadows](shadows.md) |
-| Projection shadows | `[L+0x19c0]` + i·0x5d8, count L+0x19b8 | `proj_shadow_items_update` from `f_8007e200` (calc, bit 6) | C | [shadows](shadows.md) |
-| Particles | the vfx manager `[g_84ca2bc8]`: the Vfx3 system at +0x1030 ([fog](fog.md)); CPU emitters' arrays; GPU emitters' records in Vfx3's pool | `vfx_calc_job` 0x8007f340 per eset, from a scheduler node (0x8008044c); the draw list at draw time (pass) | C for the calls; I that the node's object is that manager. The GPU records are GPU state | [vfx](vfx.md), [vfx-sim](vfx-sim.md) |
-| Terrain | the tera manager `[g_84c9f1e8]`, config `[g_84e5e258]` | `tera_scene_view_setup` 0x80a39c40; `tera_ground_select` 0x807f75e0 at draw (a vtable entry) | C for the holders, U for the stage | [terrain](terrain.md) |
-| Foliage | the culling objects a and b; mgr `[[g_84e42540]+0x120]`; UboCtx | `vegetation_ctx_update` 0x80587c80 ← `cull_frame_begin` 0x805879e0. The placement lists are GPU state | C | [foliage](foliage.md) |
-| Water surface sim | `[scene+0xc58]` | `water_surface_sim_update` 0x8048d9a0 (calc); the images are GPU state | C | [water](water.md) |
-| Fluid | `[scene+0xb68]` | `fluid_update`; the grids are GPU state | C | [fluid](fluid.md) |
-| Volume fog | the fog object's clock, wind and frame | `volume_fog_update` 0x80491580 (calc); the history volumes are GPU state | C | [fog](fog.md) |
-| Probes and bake | the bake records manager; probe slots | `model_probe_point_update` 0x8050d9f0 (actor; a vtable entry) | C | [light-probes](light-probes.md) |
-| Exposure | the exposure object (`exposure_light_buffers_create` 0x80c54290): averages, EV′ | `exposure_light_readback` 0x80357060 (calc) from GPU sums | C | [palette-chain](palette-chain.md) |
+| 0x84c28cc8 | 102 | 2 | gsys ModelUnit (strings "ModelUnitNum", "ModelUnitQueueCallback:%s") | rendering: ours |
+| 0x84c29358 | 97 | 5 (among the foliage objects, first 0x84b44a90) | a second model-like class | rendering: ours (I) |
+| 0x84c27760 | 18 | 1 ("Layer2D") | the agl layer base (holds `pass_pause_texture`) | rendering: ours; the 2D layer attaches here |
+| 0x84c2bb18 | 3 | 3 | the layer draw-method delegate (`layer_3d_delegate_invoke`) | rendering: ours |
+| 0x84c20b58, 0x84c2a290 | 29, 33 | 1 each, in the game's gfx module | the agl and gsys root objects (strings "agl", "gsys") | rendering: ours |
+| 0x84c24f38 | 17 | 2 ("gsys__ModelSceneShadowParam") | a parameter-set base | resource: read by us |
+| 0x84c1f440, 0x84c20c90, 0x84c1b150 | 18, 18, 13 | 5, 1, 1 | parameter and xml objects ("type", "name", "value"; "agl::Debug::xml") | framework: stays |
+| 0x84c36a18 | 22 | 2 (ModuleSystem) | the task base | framework: stays |
+| 0x84c1acb8 | 30 | 3 | the sead heap | framework: stays |
+| 0x84c1a998 | 20 | 32 game tables | pp::TableBase | framework: stays |
+| 0x84c289b0 | 5 | 10 (one is `phys_cloth_step_job`) | a job base | framework: stays |
+| 0x84c2e3d0, 0x84c1fc68, 0x84c36af8, 0x84c29008, 0x84c2bb68, 0x84c28ae8 | 8, 3, 3, 3, 3, 3 | 33, 23, 5, 2, 1, 1 | small callback classes | U |
+| 0x84c23778, 0x84c23970, 0x84c206f8, 0x84c3d7d8, 0x84c288a0, 0x84c1b080, 0x84c20990, 0x84c2e420 | 11, 37, 6, 9, 6, 11, 9, 16 | 3, 3, 2, 2, 2, 1, 1, 1 | not identified | U |
 
-Two kinds of data have no CPU holder: **GPU state** (foliage placement lists, GPU particles, the water and fluid
-grids, the fog history, the env cube) and **results of passes** (the system textures). The renderer owns those; the
-game only supplies their inputs.
+Three more bases in the same address range have 219, 389 and 1,432 game subclasses each. They are generic framework
+bases (I, by their size), not graphics, and are left out of the 28.
+
+## The actor to model boundary
+
+### The objects
+
+| Object | Where | Role |
+|---|---|---|
+| The actor | game | holds its model holder at +0x270 |
+| The model holder H | `[actor+0x270]` | H+8 is a component; its vfunc +0xf8 (default: `[c+0x18]`) gives the model set (0x83b87f00) |
+| The model set U | the result above | the unit's world 3×4 at U+0x1f8..+0x227, scale factors at U+0x228 and U+0x234 (three floats each, multiplied), a dirty bit at U+0x240 bit 0, the ModelUnits at `[U+0x28]`, the links at `[U+0x38]` (count w U+0x30) |
+| A link | `[[U+0x38]` + 8·i] | +0 the ModelUnit, h +0x18 the parent's index in `[U+0x28]`, h +0x1a the parent's bone, h +0x1c its own index, b +0x1e bit 0 "normalise the parent's axes" |
+| The ModelUnit | gsys | the model: shapes, materials, skeleton, flags |
+| The model component | game, vtable 0x84b6cd00 | builds the models and instances of an actor (`model_component_models_build` 0x82e78ec0) and updates per-actor material parameters (`model_component_calc` 0x82dfa8a0) |
+
+Whether the model set is game or engine code is not settled (its functions are in the hot region): U.
+
+### What game logic hands over each frame
+
+| Input | Entry point | Mark |
+|---|---|---|
+| The unit's world matrix | `f_83b87e90` (engine:: module) copies the actor body's 3×4 (body +0x1d0..+0x1ff) into U+0x1f8, sets the dirty bit and calls `f_802d0a70` (0x83b87fd8..0x83b88004). Other callers of `f_802d0a70`: `f_8018dba0` (the player's large calc), `f_809f7220`, `f_8268f960`, `f_82ee0270` | C |
+| The world matrix of each ModelUnit | `f_802d0a70`: for a root link, ModelUnit vfunc +0x298 (`model_world_matrix_set`) with U+0x1f8 and the scale; for an attached link, the parent's bone matrix (parent vfunc +0x78) first | C |
+| A bone's local matrix | ModelUnit vfunc +0x50 (`f_835b6280`) and +0x58 (`f_835b6300`): the 3×4 into the bone's local record +0x20; sets h`[mu+0x12]` bit 8 | C |
+| A bone's local scale | vfunc +0x60 (`f_835b6360`): three floats into the record +0x10 | C |
+| A bone's world matrix, written directly | vfunc +0x70 (`f_835b63a0`): sets bits 0x280 of h`[mu+0x12]`; vfunc +0x80 (`f_835b6470`) returns the bone's world matrix for writing and sets h`[mu+0x2fc]` bit 2 | C |
+| Reset a bone to the bind pose | vfunc +0xb8 (`f_835b6490`) | C |
+| Bone visibility | vfunc +0x90 (`f_835b5810`): a bit array at `[mu+0xe0]`, a callback at mu+0x140 on change | C |
+| Material (shape) visibility | vfunc +0xf8 (`f_835b5a50`): by material and render-info index; marks the material dirty | C |
+| Per-material parameters | `f_809856a0`(value, material, parameter id), called per actor by `model_component_calc` for the wind ratio and intensity (0x82dfc08c..0x82dfc2c8) | C for these two; the general setter set is U |
+| Material, texture-pattern and visibility animation | the ModelUnit advances an animation object held at `[mu+0x168]` by the scene's step in vfunc +0x2a0 (`f_835b6d70`); who binds it and sets its frame is U | C for the advance |
+| Instances of an instanced model | `model_component_models_build` writes the instance records ([shadows](shadows.md) "Instanced models"); `actor_preactor_render_update` 0x83b0a9e0 does it for pre-actor placements ([pre-actor](pre-actor.md)) | C |
+| Registration for drawing | `cull_group_node_add` 0x80ddc350 (group, ModelUnit, ...) | C |
+| Per-unit flags from the actor's data | `model_unit_actor_info_flags` 0x80511b90: IsBakeCaster, IsFarActor, IsForceEnableStaticDepthShadow into the unit's +0x88 | C |
+| Creation | `model_resource_setup` 0x804558a0 (the resource), `model_instance_setup` 0x805134c0 (a ModelUnit from it, with the material option overrides), from the model component and `actor_preactor_model_build` 0x83b08450 | C for the functions; the call sequence is not read |
+
+**Who animates.** The pose setters are called from outside agl and gsys: the animation components' strings
+(`engine__component__ASOptimizeBone`, `ASInfoAutoPlaySkeletals`) are in the engine:: module, the bone modifiers
+(`phive__BoneModifierSet`, the IK solvers) in phive, and the player's calc `f_8018dba0` names "BoneModifier" and
+"BoneModifierPostIK" (C for the strings; that these are the callers of the setters is I). The engine's part is the
+world-matrix pass over the skeleton and the palette.
+
+### What game logic reads back from a ModelUnit
+
+| Query | Entry point | Mark |
+|---|---|---|
+| A bone's world matrix (attachments, held items, effects) | vfunc +0x78 (`f_803a1360`): `[[mu+0xf8]+0x20]` + 0x40·bone, with the cell offset added back when h`[mu+0x2fc]` bit 8 is set. Inlined in 17 hot functions | C |
+| A bone's local matrix and scale | vfunc +0x68 (`f_80923230`) | C |
+| A bone's index by name, a bone's name, its parent | vfunc +0xd0 (`f_835b5880`), +0xd8 (`f_835b5970`), +0xa0 (`f_809229f0`): read from the bfres skeleton | C |
+| Bone and material visibility | vfunc +0x98 (`f_835b5860`), +0xf0 (`f_835b5a00`) | C |
+| Shape items | vfunc +0x1e8 (count, h`[mu+0xf4]`), +0x1f0 (`[[mu+0x158]` + 8·k]) | C |
+| Bounds, on-screen and occluded state | not read: U. The readback table below lists the occlusion query path game code uses | U |
+
+### The ModelUnit layout the inlined copies freeze
+
+Thirty slots have a default-pointer table: a caller compares the object's slot with the default and, when equal,
+runs an inlined copy. An implementation behind the same interface must keep these fields where they are, or
+install non-default slot pointers so that the callers take the virtual call instead (C: every copy is guarded by
+that compare, for example 0x802d0b28).
+
+| Field | Meaning |
+|---|---|
+| `[mu+0xf8]` = SK | the skeleton object: `[SK+0]` the bfres skeleton (bones of 0x58 at `[+0x10]`), `[SK+0x18]` the local records (0x60 a bone: flags +0, scale +0x10, 3×4 +0x20), `[SK+0x20]` the world matrices (0x40 a bone, columns) |
+| h`[mu+0x12]` | dirty bits: 0x100 a local pose changed, 0x280 a world matrix or the root changed |
+| h`[mu+0x14]` | the block copy bits (low two: current) |
+| `[mu+0x48]` | the instance set of an instanced model |
+| `[mu+0xe0]`, mu+0x140 | bone visibility bits and the change callback |
+| h`[mu+0xf4]`, `[mu+0x158]` | the shape items |
+| `[mu+0x100]`, `[mu+0x108]`, `[mu+0x110]` | shapes (0x70), materials (0x80), the material remap |
+| mu+0x2d0..+0x2e8, h`[mu+0x2fc]` | the world cell offset and its flags (`model_world_matrix_set`) |
+
+Slots with inlined copies in game-side functions: +0x50 (8 game functions), +0x68 (3), +0x70 (1), +0x48 (1), +0x1e8
+(2), +0x1f0 (2 game, 2 game-gfx), +0x290 (1 game, 1 game-gfx), and in the game's gfx module +0xc8, +0xe0, +0x128 and
++0x2e8. The other 111 functions with copies are in the hot region and are not classed.
+
+## The other producers
+
+Game-side code also feeds the engine outside the actor path. This table names the producer on the game's side; the
+engine-side holders are in the reference at the end.
+
+| Area | Game-side producer | How it reaches the engine | Mark |
+|---|---|---|---|
+| Camera | the camera manager `[g_84c9e888]` ("Main": eye, look-at, fovy; [fluid](fluid.md)) | the engine reads it into its view records; the writer is U | C for the holder |
+| Time, weather, palette | the world manager `[[g_84c9e898]]` (`scene_env_wm_update`, `scene_env_wm_apply`; [palette-chain](palette-chain.md)) | palette values through `scene_env_value_get`; the game's gfx module turns them into the environment words | C |
+| Wind | the wind object `[[[g_84c9e898]]+0x578]` ([blocks-environment](blocks-environment.md)) | read by `f_803e9130` into the scene | C |
+| Player | `f_832c4c40`, the player's calc: position, a parameter word, the judge point | writes G+0x29c..+0x2ac, G = `[[g_84c9e740]]` | C |
+| Lights | the light objects named in `agl/EnvObjMgrParam/Main` and the bake light files; who sets a light's colour per frame is U ([lights](lights.md)) | the env object set | U for the writers |
+| Fog areas, water, fluid areas | area actors register records (`fluid` areas: [fluid](fluid.md) "Area registration"; fog areas: [fog](fog.md)) | per-area records in the scene | C for fluid, I for fog |
+| Effects | the ELink system (`elink_component_init` 0x83bed740, `elink_instance_build` 0x83bf29b0) creates, moves and kills Vfx3 emitter sets ([vfx-sim](vfx-sim.md) "The ELink") | Vfx3's own API (about 52 entry points called from game code, I: the count uses the propagated classes) | C for the ELink functions |
+| Terrain | the tera manager `[g_84c9f1e8]`; game code reads heights through `tera_ground_node_test` | a game-side drawer class | C for the read |
+| Foliage and grass | the foliage manager `[[g_84e42540]+0x120]` and the culling objects; cutting and gathering feed actors (readback rows 4 and 5) | game-side drawer classes; results back through the GPU lists | C |
+| Decals, projection shadows | the projection items of the scene, updated by `proj_shadow_items_update` ([shadows](shadows.md)) | the producer on the game side is U | U |
+| Pre-actor placements | the placement manager `[g_84eb1940]+8` ([pre-actor](pre-actor.md)) | builds ModelUnits and instance records itself | C |
+| Screen effects, fades | not read | | U |
+| UI | game ui code builds layouts; NintendoWare ui draws them through `ui_layer_draw` 0x81557ca0 on the 2D layer (the game's "Layer2D" subclass of the agl layer base) | a separate, later seam at the layer base: about 25 ui entry points are called from game code (I) | C for the layer |
+
+## The uniform inputs as game-logic values
+
+For each block the renderer writes, these are the inputs that files do not give. They are the data contract of
+the seam. The STOPGAP ids are those of [zoo-inputs](zoo-inputs.md).
+
+| Block | Input | Game-logic source | Mark |
+|---|---|---|---|
+| Shape (`gsys_shape`) | world matrix | the model set's 3×4 and scale, or the parent bone (above) | C |
+| | world offset (c4 +0x40) | derived by us from the matrix; the "full offset" flag comes from the actor's GameActorInfo row and the materials' render infos ([blocks-camera](blocks-camera.md)); one byte's writer is U (`world-offset-full`) | C, U |
+| | shape seed (c4 +0x34) | murmur3 of the placement's banc Hash: placement data | C |
+| | bake words (c4 +0x84, +0x88) | the bake data element of the actor's model, by Guid ([light-probes](light-probes.md)) | C |
+| | probe slot | allocated per model by `model_probe_point_update`; ours to allocate | C |
+| Skeleton | the palette | the bone poses handed over through the ModelUnit setters | C |
+| Material (`gsys_material`) | wind affect ratio, local wind intensity | per actor, `model_component_calc` (`world-wind-affect-ratio`) | C |
+| | other animated parameters | the animation object at `[mu+0x168]` and game-side setters (U) | U |
+| | stop-effect colour scale, material id | U | U |
+| Camera (`gsys_context`) | view, projection, near, far, fovy | the camera manager | C for the holder |
+| | the clocks (m3) | summed by the engine from the frame step; ours to sum ([blocks-camera](blocks-camera.md) "The m3 clocks") | C |
+| | shadow focus | measured from depth by the engine; ours (`shadow-focus`) | C |
+| Environment | sun, hemisphere, ambient, exposure value, fog, bloom | the palette of the world manager at the current time and weather (`weather`, `palette-defaults`) | C for the chain, U for the weather blend |
+| | player position, player parameter | the player's calc (`player-param-word`, `player-g2ac`) | C |
+| | wind speed, direction, clock | the wind object (`wind-direction`) | C |
+| | the hour (0x2a0) | the world clock (`env-eb4`) | C |
+| | fluid grid words (0x240..) | the fluid object's grid origin: ours once the fluid sim is ours (`env-b68-words`) | C |
+| | adapted exposure | ours: from our exposure sums (`ev-adapted`) | C |
+| | rain, wet, caustics words | weather influence parameters of the world manager (`rain-exposure-weather`, `shadow-strength`) | I |
+| | static shadow gate and fades | GameBancParam flags of the map (`static-shadow-gate`) | I |
+| Per-view (`gsys_scene_material`) | ambient intensities and others | U ([blocks-camera](blocks-camera.md) "Open questions") | U |
+| Foliage context | wind, player boxes, interaction records | the wind object, the player, actors near the player ([foliage](foliage.md)) | C for wind, U for the records |
+| Volume fog | area records, height map | VolumeFogArea placements and GameBancParam ([fog](fog.md)) | C |
+| Effects | emitter set transforms, the wind word, area values | the ELink system; the wind object (`vfx-wind`, `vfx-camera-area`) | C, U |
 
 ## Resources: who creates them and what remains when we own them
+
+Game code depends on the layout of loaded model files: the ModelUnit queries read bone names, parents and shape
+tables straight from the relocated bfres (above). So our loader runs beside the game's file loading rather than
+replacing it: the game keeps the CPU side of each file, and we own everything on the GPU side. Whether game code
+depends on loaded bntx, bfsha or ptcl layouts in the same way is U beyond the rows below.
 
 | Resource | Game functions | With our renderer | Still read by game code |
 |---|---|---|---|
 | Model files | `model_resource_setup` 0x804558a0, `res_relocate` 0x80456370, `res_inplace_pool` 0x804563b0 | Keep the load and the relocation. Give the GPU section's pool no GPU backing | Yes: shapes, bounds, skeletons, material and option tables (C: the cull reads S+0x40) |
-| Precompiled lists | `shape_list_build_draw` 0x80293890, `_scratch` 0x80293190, `_material` 0x80445020, `_vertex_scratch` 0x8044e8e0, `f_804581b0`, `shape_list_build_instance` 0x806002e0 | Stub them once nothing calls the lists. Design A reads the block addresses `shape_list_build_instance` binds first | The handles, by the binders only (I) |
+| Precompiled lists | `shape_list_build_draw` 0x80293890, `_scratch` 0x80293190, `_material` 0x80445020, `_vertex_scratch` 0x8044e8e0, `f_804581b0`, `shape_list_build_instance` 0x806002e0 | Stub them once nothing calls the lists | The handles, by the binders only (I) |
 | Asset textures | `texres_request` 0x805c5ca0, `g3d_res_bind_textures` 0x80380230, `texdata_create` 0x80798d00, `texdata_copy_texels` 0x80798690, `gfx_texture_initialize` 0x80798920, `agl_texture_heap_create` 0x80f6c580 | Keep the names, ids and streaming bookkeeping. Skip the texel copy for textures only 3D materials use (`texdata_copy_texels` is hooked today) | The UI's textures; `texdata_cpu_copy_region` 0x8353d560 reads texels. Which textures only 3D uses is U |
 | Shader archives and programs | `res_bfsha_load` 0x80455bc0, `shader_sharcb_load` 0x80b65f00, `shader_program_create` 0x806569a0, `gfx_shader_initialize` 0x812c42c0, `g3d_shader_program_setup_cb` 0x814f26c0 | Keep the archives: program selection reads their option and key tables on the CPU. Program creation becomes a no-op for 3D programs | The key tables (C: `g3d_shading_model_find_program_range` 0x80451140) |
 | Render targets | `dta_alloc` 0x8005ed00, `dta_free` 0x802737a0, `dta_pool_record_create` 0x80c49380, `desc_reregister` 0x800634b0 | The 3D targets are allocated inside the step functions, so they are not allocated after the cut (I: not every caller checked). The UI's remain | No |
@@ -235,10 +277,10 @@ in uncached pools and need no invalidate ([pool-claims](../direct/pool-claims.md
 | 9 | Occlusion report slots | `pass_occlusion_depth` 0x802ad740, the query draws, gated draws | `cull_cpu_occlusion_reader` 0x812342c0 | per-shape visibility | C-run, not re-read |
 | 10 | Depth picks: 0x20-byte records per registered item | U | `gpu_result_block_b_read` 0x807068e0 ← `f_80706610` ← `f_80706470` | the item's vfuncs; see "Row 10" below. Who registers items is U | C for the read |
 | 11 | Occlusion queries asked by game code | U (I: `cull_gpu_dispatch` 0x80364080) | `f_80825460` ← `f_808251a0`, a job (vtable entry 0x84aaae18) | **game logic**: a logic node's bool output; see "Row 11" below | C |
-| 12 | `[scene+0x32f0]`'s per-view record and float grid | U | `f_806dc370` (from `layer_step_kind1`), `f_83572370` ← `f_807ce630` | U | C for the read |
-| 13 | A block of seven 16-byte records | U | `f_8353f4c0` ← `f_8353f470` ← `f_8353fd00` | U | C for the read |
-| 14 | Vfx3 GPU particle records | the Vfx3 compute | `f_812bd450` (0x812bd464) ← `f_812bccf0` ← four Vfx3 functions | U; the current patch runs with no CPU read (`vfx_particles.c`) | C for the site |
-| 15 | The sun occlusion word | `pass_scene_dispatch` 0x8065fa70 | U | U ([frame-passes](frame-passes.md) M37c) | U |
+| 12 | `[scene+0x32f0]`'s per-view record and float grid | U | `f_806dc370` (from `layer_step_kind1`), `f_83572370` ← `f_807ce630` | the debug visualizer object (I): see "Row 12" below | C for the read |
+| 13 | The env cube's 27 SH floats (seven 16-byte records) | U | `f_8353f4c0` ← `f_8353f470` ← `f_8353fd00` ← `env_cube_frame_setup` 0x8035e0dc | the cube object's SH block: render state. See "Rows 13 to 15" below | C for the read |
+| 14 | Vfx3 GPU particle records | the Vfx3 compute | `f_812bd450` (0x812bd464) ← `f_812bccf0` ← four Vfx3 functions | none: the callers only write. See "Rows 13 to 15" below | C |
+| 15 | The sun occlusion word | `pass_scene_dispatch` 0x8065fa70 | none found | another program's storage binding (I): see "Rows 13 to 15" below | I |
 | 16 | The save picture and captures | a texture | `texdata_copy_to_buffer` 0x80bd22b0 (copy, `nvnQueueFinish`, invalidate) ← the JPG, PNG and TGA serializers ← `ui_serialize_capture` 0x80bd1820 | the save file's picture: **game data** | C |
 | 17 | Texel reads | a texture | `texdata_cpu_copy_region` 0x8353d560; `terrain_read_texels` 0x83a6d540 ← `terrain_polish_readback` ← `terrain_tera_polish` 0x80d7e090 | U when they run | C for the sites |
 
@@ -355,6 +397,49 @@ or the object's byte +0x12 bit 1 is set (0x806dc3a4). It reads the other copy of
 is probably a debug pick (I). Without a request neither branch runs and nothing needs feeding. Who sets the
 request bit is U; the run request of "Unknowns" (0x806dc370) settles whether it is ever set.
 
+**The float grid** belongs to the same object: `f_807ce630`'s x0 is `[L+0x32f0]` (0x807ce48c), and it calls
+`f_83572370`(`[x0+0xd8]`) only when that pointer is set (0x807ce778). `f_83572370` runs only when its object's byte
++0x48 bit 0 is set. For each of its items (0x328 bytes, count +0x38) it copies W × H floats (+0x188, +0x1a8) from
+the item's block into the CPU array `[item+0x320]`; in mode 3 (+0x54) a negative value v becomes (v + K) / K, K the
+float at 0x83e600e4. It then advances the blocks' copies and writes (100, +0x14c, +0x150) into its request block.
+What reads the CPU arrays is U. With `[L+0x32f0]` or its +0xd8 null, or the bit clear, nothing is read.
+
+### Rows 13 to 15 (C unless marked)
+
+**Row 13: the env cube's SH.** `env_cube_frame_setup` 0x8035d6a0 calls `f_8353fd00` (0x8035e0dc), which counts
+cube+0x19c down and, when it reaches 0, calls `f_8353f470`(`[[cube+0x160]+0x10]`). That reads seven 16-byte records
+(27 floats used: 9 SH coefficients × RGB) unless the object's word +0x710 is −1, and `f_8353f760` scales them into
+the 0x70-byte block at object+0x69c (three 4-float rows, three 4×4-shaped groups and a last row with w = 1). So the
+value is read a fixed number of frames after the cube pass that started the countdown (the count's writer is U).
+- **Consumer:** the block at +0x69c. Its readers are not traced (I: the ambient SH of the env lighting). It is
+  render state; no game logic was found on this path.
+- **Absent or zero:** all-zero records give an all-zero SH block (and w = 1): no SH ambient from the cube.
+
+**Row 14: Vfx3.** `f_812bd450` is the "begin write" half of a buffer wrapper: it invalidates the mapped range when
+the buffer's byte +1 bit 1 is set. Its callers through `f_812bccf0` (`f_81299720`, `f_812a3dc0`, `f_812a87c0`,
+`f_81298aa0` at 0x81298f28) only store into the buffer and then call `f_812bcce0` / `f_812bcd00` (the flush half).
+None reads a value back. So no CPU code on these paths depends on GPU-written particle state, and nothing needs
+feeding. The two direct callers `f_81236160` (+0x10ec) and `f_814e7dc0` (+0xfc) are not read (I: the same pattern).
+
+**Row 15: the sun occlusion word.** No CPU reader was found: no invalidate site and no caller of
+`ubo_object_invalidate` touches the item's Occlusion block. The storage name "Occlusion" is registered a second
+time, with "cOcclusion", in `heap_graphics_rest` (0x80b7b3f4, 0x80b7b368), next to `sun_occlusion_program_bindings`
+(0x80b69460). So another program binds the word on the GPU (I: the sun flare). Treat it as a GPU-to-GPU value: the
+program that reads it must see min(1000 × alpha) around the sun, or 1000 after `pass_sun_occlusion_clear`.
+
+### The known rows: latency, absent value, and what still consumes them
+
+Occlusion and depth culling are the renderer's own job, so for rows 1 to 3 the question is what else reads the
+result.
+
+| Row | Read at frame N | Zero or absent | Consumers besides the engine's cull |
+|---|---|---|---|
+| 1 Occlusion grid | the slot stamped N − 1, else N − 2 (`report_reader_a` 0x80365ff0, 0x8036639c) | no valid slot: the occluder is off and every test answers "visible" (`cull_cpu_objects` 0x80823d38) | the vfx emitter-set occlusion test ([vfx](vfx.md), when eset+0xb0 == 1). No game logic found |
+| 2 Depth analysis | the block's stamp +0x58e4 is compared with N − 2 (DBX+0x10 bit 2 = fresh, 0x80652b0c), but the values are copied whatever the stamp. Runs only when DBX byte +8 bit 7 is set | every value is n + (f − n)·d with n, f from the block itself (+0x58f0, +0x58f4): an all-zero block gives 0 everywhere. The focus words DBX+0x2f3c.. are written only for count +0x58e0 > 0 | the delegate DBX+0x3480 (`f_831e3140`): the shadow focus distance and the 10-sample ring of the centre depth ([shadows](shadows.md), "Recipe: the focus distance"). A focus of 0 is not the NaN fallback, so the smoothed focus then falls to 0 (I) |
+| 3 GPU cull counts | not re-read | not re-read | the foliage drawers' counts in the render jobs; none once those draws are ours (I) |
+| 6 Exposure sums | the buffers' current copies; the CPU zeroes the headers after each read, so feed every frame | A = 1 − exposure[+0x310]; b = 0, so avgB tends to 1; C = 0: EV′ drifts to EV + value(1)·(1 − k) + value(2) ([palette-chain](palette-chain.md)) | EV′ and the env block: render state |
+| 7 Light visibility | the current copy of each light's block (lights with +0x5f8 bit 14); the CPU writes 0 back after the read (0x803541e4) | factor = clamp(count / (12 · light+0x7f0), 0, 1) = 0 | the light's factor +0x7ec: render state (I for what it scales) |
+
 The other invalidate sites read data the CPU wrote itself into cached pools, not GPU results (I, except the first):
 `f_82c201c0` (a debug print of the cull lists, gated by `[[g_84e42540]+0x2b8]`, C), `cull_gpu_dispatch` (0x80364730),
 `model_prev_transform_write`, `cull_cpu_shapes` (12 sites), `f_8007a8f0`'s own, `dta_alloc`, `dta_alloc_b`,
@@ -365,72 +450,250 @@ The other invalidate sites read data the CPU wrote itself into cached pools, not
 Results that stay on the GPU are no constraint: the sky and probe analysis, the light probe interpolator, the light
 clusters, the water and fluid grids, the fog history.
 
-## Injection designs
+## Designs at this seam
 
-| | A: pass pipeline cut | B: scene cut | C: pass-by-pass hybrid | D: observer |
+| | B1: our classes behind the engine's interfaces | B2: cut at the actor's components |
+|---|---|---|
+| What is replaced | the implementation of ModelUnit, the model-like classes, the layers and the agl and gsys roots: the vtable contents and the non-virtual entry points | the game-side components that talk to the engine: the model component, the pre-actor renderer, the foliage and terrain drawers, the effect components |
+| What game code keeps doing | every call it makes today | everything above the components |
+| What hr receives | calls on our objects: set world matrix, set bone pose, set visibility, set a parameter, register for drawing | "actor X has model Y at matrix M with pose P": one record per actor per frame |
+| ABI we must keep | the 102 ModelUnit slots (most can be stubs at first), the fields the inlined copies touch, the fields game code reads directly (not counted yet), and the 20 to 300 direct entry points | none of the engine's; the components' own interfaces toward actors |
+| Patches in game code | none in principle; one per inlined site that proves incompatible | every component: tens of classes, each with its own logic |
+| Risk | a field game code reads directly that we do not maintain shows up as a wrong value far from its cause | wide and unbounded: each component is game logic we would re-implement |
+| Where it fails | where the engine's behaviour is inlined into game code beyond field reads | where a component mixes game logic with rendering (the foliage objects) |
+
+**Staging for B1.** The order follows what the zoo already verifies:
+
+1. **Shadow objects.** Keep the engine's ModelUnit running. Wrap its vtable: each of our slot functions records
+   the call for hr and then calls the original. hr draws from the recorded state (models by resource name, matrices,
+   poses, visibility) into its own targets. Nothing the game sees changes. The verifier compares hr's passes with
+   the engine's in the same frame.
+2. **Present hr's picture.** Copy hr's final image into the display buffer in place of the 3D layer's output; the
+   UI stays on the old path over it.
+3. **Retire the engine's frame.** Stop the scheduler's graphics node work (the reference section lists it), keep
+   the ModelUnit objects as plain state holders that maintain the frozen fields, and feed the readbacks game logic
+   needs (rows 4, 5, 10, 11 and 16 of the readback table).
+4. **Retire the resources.** Replace the model, texture and shader factories' GPU side; the bfres stays loaded,
+   because ModelUnit queries read it (bone names, shape tables).
+5. **The other interfaces,** one at a time in the same way: effects (Vfx3's API), the foliage and terrain drawers,
+   then the 2D layer.
+
+**Where the surface is too wide or too inlined.** Three places are known:
+
+- The foliage and terrain drawers are game-range classes that record draws themselves. There is no interface to
+  stand behind; they are replaced as whole classes (B2 for those two systems).
+- The 111 hot functions with inlined ModelUnit copies are unclassed. If many are game code, keep the fields exact
+  rather than patch them.
+- The game's gfx module is glue between the world manager and the engine. Its inputs (palette values, areas) are
+  the contract; the module itself is replaced.
+
+**Fallback.** For an interface that cannot be kept, patch its callers (B2) for that interface only.
+
+## Unknowns and the runs that settle them
+
+| Unknown | Run or static work |
+|---|---|
+| Direct reads and writes of ModelUnit and model-set fields from game code | a new debug switch: protect the ModelUnit and model-set allocations for N frames and log each faulting pc with its code range and the offset. This is the number that decides how much of the layout is frozen |
+| Whether the 111 hot functions with inlined copies are game or engine code | the same run classes them by their callers at run time; statically, `re callers` chains up to a cold function |
+| The callers of the pose setters (who animates) | `debug.trace` at 0x835b6280, 0x835b6300 and 0x835b63a0 with six frames |
+| Who binds and drives the material animation object `[mu+0x168]` | `debug.watch` on `[mu+0x168]` of one animated model; static: the writers of +0x168 in the model set-up |
+| The model set's class and its other entry points | static: `f_802d0a70`'s vtable neighbours; the callers `f_809f7220`, `f_8268f960`, `f_82ee0270` |
+| The 14 unidentified subclassed bases | static: read one subclass each; or log the vtable of each object passed to the engine at run time |
+| The second model-like class (0x84c29358) and the foliage objects' use of it | static: its five subclasses at 0x84b44a90.. |
+| What game code reads of bounds, on-screen and occluded state | static: the remaining ModelUnit slots (+0x100..+0x1e0, +0x2f8) and their callers |
+| Per-light writers, screen effects, decals | static, not started |
+
+## Reference: the engine's frame internals (not the seam)
+
+This part describes the engine's own frame: where it records, what its draw lists and blocks look like, and which
+pass each step records. It is not hr's data source. Use it to compare hr against the game (the verifier's game
+side), to know what stops running when the engine's frame is retired, and to find a value's engine-side holder.
+
+### The frame: where the game records the 3D scene
+
+#### Frame order and threads
+
+| Phase | Thread | Function | Mark |
+|---|---|---|---|
+| Calc stage A: actors, physics | BaseProcExecutor0-5 | `module_calc` 0x80706be0 runs the job graph once per stage (`job_graph_run_and_join` at 0x80706cd0, 0x80706ff0, 0x80707008) | C for the calls; C-run for which run is which stage ([frame-loop](../direct/frame-loop.md)) |
+| Calc stage B | | | C-run |
+| Calc stage C: the graphics node | main, ModuleSystemWorker1-5 | `job_scheduler` 0x8007fe60 | C |
+| Wait for the present, acquire | main | `frame_wait_present_acquire` 0x81207a50 | C-run |
+| Draw: the gate primary | main | `frame_proc_draw` 0x802eb020 → `frame_gate_primary` 0x802eb390 → `frame_draw_tv` 0x8066fc80 | C |
+| Frame end: starts the next frame's logic | main | `frame_end_wait_and_gate` 0x8042cd20 | C-run |
+| Submit and present | Presentation Thread | `frame_present_submit` 0x805902c0 | C-run |
+
+`job_scheduler` runs a graphics node by the bits of its type word. R is the scene list `[g_84ea2780]` (the slot
+`g_84ca9cc0` holds that variable's address): R+0x30 is the count, R+0x38 the scenes L. All C:
+
+| Bit | Work | Site |
+|---|---|---|
+| 0 | GPU timing: `f_8007a490`, `f_8007d0d0`, `f_8007a8f0` | 0x80082770..0x800827c4 |
+| 1, 2 | `f_80672260`, `f_80072960`; `f_80764040`, `f_80763da0` | 0x80080980, 0x80082808 |
+| 3 | `job_calc_runner` 0x800998a0: the depth grid, the CPU cull, the block writes | 0x80081254 |
+| 5 | `f_800738e0` | 0x80081060 |
+| 6 | `f_8007e200`: the projection shadow items, block flushes | 0x80081654 |
+| 8 | `job_phase_per_list` 0x800766e0 for each L | 0x80081384 |
+| 9 | sorts each L's pointer array +0x3c30 (count +0x3c28) by the entries' +0x20 | 0x80081fd8 |
+| 10 | the render-job loop: `render_job_record` 0x80084de0 | 0x80081518 |
+| 0xb | per view: `f_8007b2d0` | 0x80082c58 |
+| 0xc | `dynres_update` 0x8007c120 for each L | 0x800816a4 |
+| 0xd, 0xe | `job_scheduler_sibling`; `f_80272be0` | 0x800812c0, 0x8008287c |
+| 0xf | the layer phase: one job per layer | 0x800809d8 |
+
+The phases run in the order calc (bits 3 to 9), render jobs (bit 10), then layers (bit 0xf), each joined before the
+next (C-run, [frame-loop](../direct/frame-loop.md) "Inside stage C"). The patch `games/oot/patches/layer_ahead.c`
+changes that order: it starts the 3D layer during the job phase. Remove it before you rely on the order.
+
+#### The three roots of 3D recording
+
+1. **The 3D layer's draw method.** The layer phase takes a job J per layer from the graph object: J+0x10 is the kind,
+   J+0x18 the layer, J+0x20 the display's renderer (0x800817d0..0x8008183c). Kind 0 runs `layer_list_record_post`
+   0x8006cd60, kind 1 `layer_gpu_cull_graphics` 0x8007d2e0, kind 3 `layer_list_begin_unused`, and kind 2 records the
+   display's own list. The first three call `layer_item_step` 0x8006e160 for each render step 0 to 9.
+   `layer_item_step` calls the draw methods registered for the step: a method M has a delegate at M+0x38
+   (0x8006e320..0x8006e430).
+
+   The 3D layer's constructor `layer_3d_ctor` 0x80f8ef70 installs one draw method whose target is
+   `layer_3d_draw_method` 0x83613900 (0x80f8efb8). The layer holds the scene L at +0x888 and its view index at +0x8e8.
+   The method dispatches on the step (C):
+
+   | Step | Function | Records |
+   |---|---|---|
+   | 0 | `layer_step_kind0` 0x8006fe10 | the view's target set-up (`f_8006ff50`) |
+   | 1 | `layer_step_kind1` 0x806dc280 | nothing itself: `ubo_view_camera_write`, a readback (`f_806dc370`); its listeners (`[L+0x178]` vfunc +0x48) and hook +0x88 are not read |
+   | 2 | `layer_decals_static_shadow` 0x8006f9c0 | the worker list: GPU cull, foliage compute, sky LUT, env cube |
+   | 4 | `pass_opaque_xlu` 0x80a47660 | the main 3D list (`pass_scene_pipeline` 0x80660320) |
+   | 5 | `layer_scene_layers` 0x80070350 | water, translucent, indirect |
+   | 7 | `layer_post_effects` 0x8027e840 | DOF, bloom, the tonemap |
+   | 9 | `layer_step_kind9` 0x802702e0 | `pass_aa` 0x80270b10, key 0x20, the copy `f_8027aa60` |
+
+   The method's body is inlined in `layer_item_step` (0x8006e35c..) and in the delegate's invoke
+   `layer_3d_delegate_invoke` 0x8006f8b0. So each of the seven functions has exactly three callers, and no other code
+   calls them (C: `re callers`). Hook the seven, not the method.
+2. **`render_job_record` 0x80084de0.** It has two callers, `job_scheduler` +0x16e8 and `job_scheduler_virtual` +0x7ac
+   (C). It records one chunk of one pass's sorted items for one view
+   ([jobs](../direct/jobs.md), `work/assets/native/engine-jobs.md`). `games/oot/patches/eng_jobs.c` already replaces it
+   with a `PATCH_FUNC`.
+3. **The calc side** (bits 0 to 9, 0xb, 0xc). It records nothing into the 3D lists. It culls, writes the uniform
+   blocks, builds the per-instance shape lists (`shape_list_build_instance` 0x806002e0, from `cull_cpu_shapes`) and
+   runs the CPU readers.
+
+The pipeline's hook listeners (`pass_scene_pipeline_entry`, the vegetation, depth copy, VRS and colour copy listeners)
+are raised from inside the seven step functions, so they need no hook of their own. Hook +0x48 and hook +0x40 are
+raised from the calc side (`f_807ce270` 0x807ce4a4, 0x807ce4dc) and do no pass recording (I for +0x40: 7 NVN calls a
+frame, C-run).
+
+#### The smallest replacement set
+
+Replace these eight functions to remove all of the game's 3D pass and draw recording: `layer_step_kind0`,
+`layer_step_kind1`, `layer_decals_static_shadow`, `pass_opaque_xlu`, `layer_scene_layers`, `layer_post_effects`,
+`layer_step_kind9` and `render_job_record`. Each takes (L, step context, view index), so a menu's 3D view or a second
+scene reaches the same hooks with another L or view (C for the arguments; which views exist in menus is U).
+
+Three things outside the eight still record for the 3D scene, all U for when they run:
+
+- `job_gpu_sync` 0x8007de00, called from the render-job loop (0x800815d8) and `layer_list_record_post` (0x8006dc18).
+- `pass_pause_texture` 0x8006ec60, the pause background, called from `layer_list_record_post` +0x670.
+- `shape_list_build_instance`, which records the precompiled per-instance lists in the calc job. Nothing calls those
+  lists once the render jobs are gone (I).
+
+#### What the UI needs when it stays on the old path
+
+The UI is other layers' draw methods on the same `layer_item_step` path (`ui_layer_draw` 0x81557ca0,
+`pass_ui_layer_b` 0x802650f0). It keeps working when you replace only the eight (C for the structure). It needs:
+
+- **The NVN path alive** for its lists, the display's own list (kind 2: `pass_ui_layer_clear`), the gate primary and
+  the present.
+- **Our final image in the display's buffer.** The gate primary calls the layer lists sorted by slot+0x68
+  (`layer_lists_call_caller` 0x807ccda0); the key is `[layer+0x94]` × 0x102 + 0xffff + step (0x8008181c). The 3D
+  layer's last step writes the anti-aliased image (#649 in the captures), the UI lists draw over the same image, and
+  `pass_final_blit` 0x80285b00 copies it to the window (C-run: [pass-manifest](pass-manifest.md) rows 65 and 66,
+  [post-chain](post-chain.md)). The holder is display 0's render buffer `[[renderer+0x18]]+0x18`, renderer =
+  `[[g_84ca6bc0]]` (`pass_draw_main_screen`, 0x802ab880; I that it is the same image).
+- **Its textures**, from the game's texture manager.
+- **Scene images it samples:** the pause background (`pass_pause_texture`), capture panes (`ui_capture_draw`
+  0x8154ee50) and the save picture (`texdata_serialize_jpg` 0x80bd1d00).
+
+#### State the pass functions advance
+
+The step functions are not pure recorders. They also advance CPU state that later frames read. A replacement must
+own each item:
+
+| State | Where | Mark |
+|---|---|---|
+| The camera block's bytes, the previous-frame copy | `ubo_view_camera_write` 0x806dc520, from `layer_step_kind1` (0x806dc310) | C |
+| The environment blocks' bytes | `ubo_env_block_write` 0x808a3050, on the first bind in a frame ([blocks-environment](blocks-environment.md)) | C |
+| The 30 system texture slots per view | `system_texture_table_write` 0x80667d20 | C |
+| The water sim's timer and reset bits | `water_surface_sim_gate` 0x80067160 ([water](water.md) "The gate") | C |
+| The fluid's pending bit (+8 bit 3) | `fluid_sim_gate` 0x831f44f0 | C |
+| The sky's bake request (bit 16) | `sky_bake_on_demand_gate` 0x80291850 | C |
+| The env cube's face cursor (+0x1b8 = +0x1b9) | `pass_env_cube_capture` 0x80288d10 | C |
+| The view flag +0x54dc bit 3 | `layer_step_kind9` (0x80270578) | C |
+| A map hook with HyruleField_Adult and KakarikoVillage branches | `map_frame_hook` 0x8048d2f0 ([frame-passes](frame-passes.md) M2) | C, effect U |
+| The vfx draw lists | `vfx_draw_list_build` 0x8027ce80, from `draw_method_dispatch` | C |
+| Every other store in the pass functions | | U: audit each step's subtree before you cut it |
+
+#### One point to read from
+
+- **Inside stage C, where the game's own readers run.** The calc phase finishes the culling results, the instance
+  matrices and the model blocks. The render-job phase and the layer phase only read them. A reader at the entry of a
+  step function, or in place of `render_job_record`, reads at the same place in the task graph as the game's reader,
+  so it has the same guarantees (C by construction). This is the read point to use.
+- **The main thread in `frame_proc_draw`, before `layer_lists_call` 0x807cd380.** Stage C is joined and the frame-end
+  stage has not started (C-run). It is the single point where the frame's task graph is quiet. The loader and
+  placement threads still run (`actor_preactor_job` 0x80b1a950, the "PreActorModelCompose" queues, SceneLowPriority),
+  and what locks they share with stage C is U.
+
+Do not read after `frame_end_wait_and_gate`: the next frame's logic and calc jobs are then writing (the material
+parameter writer `ubo_param_dirty_write` is seen writing during the GPU's frame, C-run
+[pool-claims](../direct/pool-claims.md)).
+
+### Engine-side holders of the scene data
+
+Read the row's holder at the read point above unless the row says otherwise. "Calc" means a stage C calc job,
+"actor" a BaseProc executor in stage A, "pass" a step function. A thread given for a writer that is reached only
+through a vtable entry is I. The last column names the page with the layout.
+
+| Data | Holder | Written by, when | Mark | Layout |
 |---|---|---|---|---|
-| Functions hooked | the eight, replaced | the eight, plus the calc side: `job_calc_runner`, `f_800738e0`, `f_8007e200`, `job_phase_per_list`, `f_8007b2d0`, `dynres_update` | single pass functions inside the step functions, one at a time | the eight, entered with `before` patches; nothing replaced |
-| Game code that keeps running | stages A and B, the calc side (cull, blocks, env), the queue build and sort, the UI layers, the frame, the present | stages A and B, the UI, the frame | everything but the passes swapped | everything |
-| Data we read | the job entries and sorted items; the game's block bytes; the view and env records; inputs of the GPU-state systems | the model chains, matrix buffers, instance sets, cameras, and every source object of the env block | the game's targets and bindings for the pass | as A |
-| Readbacks we must feed | 1 to 11 and 16 (the calc side and game code still read them; row 1 may stay absent); 12 to 15 once known | 4, 5, 10, 11, 16; 2 and 6 if `scene_env_state` stays | none for swapped passes that write no result; otherwise that pass's | none |
-| What we must compute right | passes, programs, state, textures, GPU-state systems, the pass-side state | all of A, plus culling, every block word and every draw set | one pass at a time | as A, but errors are only visible, not fatal |
-| Risk | Medium. The draw list and block layouts are gsys internals (traced for the job path). The pass-side state must be owned | High. Today's verifier gap (3411 wrong words, 1773 of 2555 draws matched) becomes the game's picture | Medium, and the interop is throwaway: our passes must render into the old back end's images, with its descriptor ids, in its submission order | Low. Costs a second frame of GPU work |
-| Verifier | per pass, same frame, in one run | as today (zoo against a capture), plus live | per pass, against the frame before the swap | per pass, same frame, in one run; removes the run-to-run divergence |
+| Scenes and views | R = `[g_84ea2780]`: scenes `[R+0x38]`, count R+0x30. Views L+0x138, stride 0x5548, count L+0x130 | scene set-up | C (0x80081374, 0x80270300) | |
+| Per-pass draw lists | L+0x3c18: entries of 0x28 bytes {job, queue, pass key, start, count}, count L+0x3c28. Queue+0x20 the sorted items, +0x2c their count; an item's +0x10 is the drawable | the appender is U; final when the render-job phase starts (the game reads them there) | C for the reads (0x800813fc..0x80081528) | `work/assets/native/engine-jobs.md` |
+| Models | chains `[L+0x3290]`, count L+0x3298 (the previous frame's: `job_list_reset` copies +0x3288); node +0 model, +0x10 next. Population groups `[L+0x3258]` | `cull_group_node_add` 0x80ddc350 from the model components; thread U | C (`diag_trace.c` `diag_walk_frame`) | [shadows](shadows.md) |
+| A model's shapes, items, materials | `[model+0x100]` (0x70 a shape), `[model+0x158]` items, `[model+0x38]` materials, name `[[model+0x78]+8]+0x14` | load | C | [shadows](shadows.md) "The per-cascade CPU cull" |
+| Matrices and the skeleton | the matrix buffer `[[model+0xf8]+0x20]`: 0x40-byte column matrices | `model_world_matrix_set` 0x802ce300 (actor); the pose writer is U | C for the holder | [shadows](shadows.md), [blocks-camera](blocks-camera.md) |
+| Instances | X = `[model+0x48]`: `[X+0x10]` + 8i, h`[X+0x22]`; world 3×4 at I+0x30 | `model_component_models_build` 0x82e78ec0 (actor), `actor_preactor_render_update` 0x83b0a9e0 (placement thread), rebuilt by `cull_cpu_shapes` (0x8009c78c, calc) | C | [shadows](shadows.md) "Instanced models", [pre-actor](pre-actor.md) |
+| Shape, material and skeleton blocks | the block objects the per-instance shape list binds ([the recipe](#step-6-the-blocks-of-a-draw)) | `cull_cpu_shapes` (calc): `ubo_material_copy_write` 0x8009b7b0, `shape_list_build_instance` | C for the writers | `work/assets/native/engine-materials.md` |
+| Animated material parameters | the material object M = `[[entry]+0x88]`; its dirty table | `ubo_param_dirty_write` 0x814f2c80 (calc); `model_component_calc` 0x82dfa8a0 sets the wind ratio (actor) | C for the writers, U for the table | [blocks-camera](blocks-camera.md) |
+| Program choice | the shader selector: `g3d_shader_selector_update_variation` 0x80442f00 | caller and stage U | C | [program-selection](program-selection.md) |
+| Camera | the 0x480-byte view records at `[pipe+0x18]`: matrices, planes, near, far, fovy | U for the main view's writer; a cull camera is set by `view_camera_set` 0x8035a410 from `f_807ce270` (0x807ce5b0, calc). The main camera object is `f_8035a0f0([g_84c9e888], "Main")` ([fluid](fluid.md)) | C for the holder | [blocks-camera](blocks-camera.md) |
+| Environment | the procedural struct at item+0x20 of `[scene+0x990]` (0x8d0 an item); scene = `[[[g_84c9e740]]+0x1e8]` | `scene_env_procedural_update` 0x80494700 ← `scene_env_state` 0x80494360, the hook +0x48 listener (C-run) ← `f_807ce270` (0x807ce4a4) ← `job_calc_runner` (0x8009a708) (calc) | C for the calls | [blocks-environment](blocks-environment.md) |
+| Palette, time, weather | the world manager `[[g_84c9e898]]`; env `[g_84c9e870]` | `scene_env_wm_update`, `scene_env_wm_apply`; stage U | C for the holders | [palette-chain](palette-chain.md) |
+| Wind | W = `[[[g_84c9e898]]+0x578]`; scene+0xdec..+0xdf8, +0xeb8 | `f_803e9130` ← `f_803ec480`; stage U | C | [blocks-environment](blocks-environment.md) |
+| Player | G = `[[g_84c9e740]]`: +0x29c..+0x2ac | `f_832c4c40`, the player's calc (actor; a vtable entry, 0x84bc1db8) | C | [blocks-environment](blocks-environment.md) |
+| Lights | the light objects of the env block's members; the list at +0xab0 (count +0xaa8, mutex +0xa68) of `render_light_visibility_readback`'s object; bake lights `[[G+0x1e8]+0xc70]` | the CPU writers are U | C for the list | [lights](lights.md) |
+| Sun shadow | V = `[L+0x3270]`; F = `[V+0xd60]` + c·0x15d0; the cascade records | `sun_shadow_split_update` 0x80492370 (calc) | C | [shadows](shadows.md) |
+| Projection shadows | `[L+0x19c0]` + i·0x5d8, count L+0x19b8 | `proj_shadow_items_update` from `f_8007e200` (calc, bit 6) | C | [shadows](shadows.md) |
+| Particles | the vfx manager `[g_84ca2bc8]`: the Vfx3 system at +0x1030 ([fog](fog.md)); CPU emitters' arrays; GPU emitters' records in Vfx3's pool | `vfx_calc_job` 0x8007f340 per eset, from a scheduler node (0x8008044c); the draw list at draw time (pass) | C for the calls; I that the node's object is that manager. The GPU records are GPU state | [vfx](vfx.md), [vfx-sim](vfx-sim.md) |
+| Terrain | the tera manager `[g_84c9f1e8]`, config `[g_84e5e258]` | `tera_scene_view_setup` 0x80a39c40; `tera_ground_select` 0x807f75e0 at draw (a vtable entry) | C for the holders, U for the stage | [terrain](terrain.md) |
+| Foliage | the culling objects a and b; mgr `[[g_84e42540]+0x120]`; UboCtx | `vegetation_ctx_update` 0x80587c80 ← `cull_frame_begin` 0x805879e0. The placement lists are GPU state | C | [foliage](foliage.md) |
+| Water surface sim | `[scene+0xc58]` | `water_surface_sim_update` 0x8048d9a0 (calc); the images are GPU state | C | [water](water.md) |
+| Fluid | `[scene+0xb68]` | `fluid_update`; the grids are GPU state | C | [fluid](fluid.md) |
+| Volume fog | the fog object's clock, wind and frame | `volume_fog_update` 0x80491580 (calc); the history volumes are GPU state | C | [fog](fog.md) |
+| Probes and bake | the bake records manager; probe slots | `model_probe_point_update` 0x8050d9f0 (actor; a vtable entry) | C | [light-probes](light-probes.md) |
+| Exposure | the exposure object (`exposure_light_buffers_create` 0x80c54290): averages, EV′ | `exposure_light_readback` 0x80357060 (calc) from GPU sums | C | [palette-chain](palette-chain.md) |
 
-Notes on the designs:
+Two kinds of data have no CPU holder: **GPU state** (foliage placement lists, GPU particles, the water and fluid
+grids, the fog history, the env cube) and **results of passes** (the system textures). The renderer owns those; the
+game only supplies their inputs.
 
-- **A reads the game's bytes.** The verifier's isolation mode already does this offline: with the game's words the
-  remaining error is the draw set. In A both come from the game. The renderer maps a game model to its own by the
-  model's name and maps a drawable to a draw by the shape and material indices (the shape item's +0x18 and +0x1a;
-  how a queue item's drawable leads to its shape item is I).
-- **B is where the zoo is today**, with files replaced by live objects. Every STOPGAP row in
-  [zoo-inputs](zoo-inputs.md) is a value B must compute. B also drops the calc side's CPU cost (the model scene job
-  is 5.4 to 6.5 ms a frame, C-run `work/assets/native/engine-layers.md`).
-- **C needs an interop layer** between `renderer/` and our renderer (shared device, target import, descriptor ids)
-  that the end state deletes.
-- **D is A's hooks without the cut.** Because both renderers draw the same frame of the same run, the determinism
-  problem of capture comparisons (two runs differ in when streaming ends) does not apply.
-
-## Recommendation
-
-Use A, staged through D. Each stage ends with the verifier at zero for the passes it covers.
-
-1. **Observe.** Add `before` patches at the eight entries. At `render_job_record`, log the entry (pass key, queue,
-   range). At the step functions, read the job entries and the blocks, and render the frame with our renderer into
-   our own targets. Feed the per-pass verifier from the old path's targets and ours, in the same present.
-2. **Show.** Keep the game's recording, but copy our final image into the display's buffer after the 3D layer's
-   step 9. The game is then played on our picture, while every readback and every pass-side state still comes from
-   the game's own passes. This is the only interop the plan needs between `renderer/` and our renderer: one image,
-   once a frame.
-3. **Cut.** Replace the eight. Own the pass-side state (the table above) and feed the readbacks in this order: 4, 5
-   and 16 (game data), then 6, 2 and 9 (picture and culling), then the rest. Row 1 can stay absent. Free the 3D
-   targets and the precompiled lists. The old path's patches on the same functions go at this stage:
-   `eng_jobs.c` and `passes.c` (`render_job_record`), `layer_ahead.c`, `job_sync.c`, `mesh_system.c` and
-   `mesh_binds.c`.
-4. **Move up, word by word.** Replace a block's bytes with our own computation when the verifier shows them equal.
-   When every block and the draw set are ours, replace the calc side (design B), then the UI.
-
-Stage 1 needs no game function to change behaviour, so it can start now and run beside the zoo work.
-
-## Validate with the pass verifier
-
-- In stages 1 and 2, both sides come from one process and one present. Dump the old path's targets as today
-  (`debug.dump`, `debug.dumpraw`) and write our trace in the zoo's format (`trace.tsv`, `trace.bin`); `verify.py
-  targets` and `inputs` run unchanged ([pass-manifest](pass-manifest.md) "The pass verifier").
-- The first diverging pass stays the work queue. With the game's draw set and words, a divergence is a pass, program,
-  state or texture error.
-- In stage 3, verify each readback you feed against the value the game's own pass produced in stage 2 (the same
-  frame, both present).
-- In stage 4, `inputs --words` compares our computed block against the game's block in the same frame; switch a
-  block only at zero wrong words.
-
-## Recipe: read the game's draw lists
+### Recipe: read the game's draw lists
 
 This is the data contract of the observer stage. All fields are CPU memory you can read at the hook unless the
 "Where the bytes are" table says otherwise. `[x]` is the qword at x; h, w and b are 2, 4 and 1 bytes. C unless
 marked.
 
-### Which hook sees which draws
+#### Which hook sees which draws
 
 | Hook | Draws it gives |
 |---|---|
@@ -440,7 +703,7 @@ marked.
 You do not need both: the job entries are complete when the render-job phase starts, so one walk at the first step
 function's entry gives every job draw of the frame.
 
-### Step 1: the job entries
+#### Step 1: the job entries
 
 For each scene L (`[R+0x38]`, R = `[g_84ea2780]`), the entries are `[L+0x3c18]` + 0x28·i for i < w`[L+0x3c28]`
 (0x800813fc..0x80081528):
@@ -456,7 +719,7 @@ For each scene L (`[R+0x38]`, R = `[g_84ea2780]`), the entries are `[L+0x3c18]` 
 An entry is drawn only when w`[Q+0x2c]` > 0, w`[Q+0x14]` & w`[K+0]` != 0 and h`[P+0xc]` bit 0 is clear (0x80084e18).
 Entries of one (Q, K) are chunks of one pass; draw them in ascending start.
 
-### Step 2: the pass of an entry
+#### Step 2: the pass of an entry
 
 - K lies in a view V (L+0x138 + 0x5548·v): K = V + 0x3830 + 0xd0·i, where i is the pass index of
   [frame-passes](frame-passes.md) "Pass keys" (`pass_job_caller` 0x806688f0..0x80668918). So i = (K − V − 0x3830) /
@@ -470,7 +733,7 @@ Entries of one (Q, K) are chunks of one pass; draw them in ascending start.
   cascade index), the rect +0x78, the viewport +0x90 and the depth range +0xa4 (`work/assets/native/engine-jobs.md`,
   C-run).
 
-### Step 3: the items of a chunk
+#### Step 3: the items of a chunk
 
 Q's items are the pointers `[Q+0x20]` + 8·n, n < w`[Q+0x2c]`, already sorted: the queue order is the draw order.
 The sort key itself is not needed and not read (U). For an item T (0x800894f4..0x80089584):
@@ -481,7 +744,7 @@ The sort key itself is not needed and not read (U). For an item T (0x800894f4..0
 | +0x0e | h: bits 6 to 9 the LOD index; bit 4 a state flag |
 | +0x10 | SI, the shape item (the drawable) |
 
-### Step 4: the shape item
+#### Step 4: the shape item
 
 SI is a model's shape item (also `[[model+0x158]` + 8·k], [shadows](shadows.md)). When SI's vfunc +0x2c0 is the
 default (`[g_84cb5dc0]`) and the LOD index is below (h`[SI+0x1e]` >> 4) & 0xf, the recorder draws it inline; any
@@ -518,7 +781,7 @@ The shape resource SR (0x80089594, 0x800895f8, 0x80089fa8):
 | +0x69e | b: the geometry mode |
 | +0x69f | b: 0 indexed, 1 mesh tasks (count w +0x6a4), 2 mesh tasks ((count + 31) / 32) |
 
-### Step 5: what hr needs for a draw
+#### Step 5: what hr needs for a draw
 
 | hr needs | From the game | Mark |
 |---|---|---|
@@ -537,7 +800,7 @@ The shape resource SR (0x80089594, 0x800895f8, 0x80089fa8):
 hr selects a program by (material, skin count, slot). Use the game's index only to verify hr's choice: log a mismatch
 and draw with the game's index.
 
-### Step 6: the blocks of a draw
+#### Step 6: the blocks of a draw
 
 k is the model's current copy: h`[model+0x14]` & 3 (0x80093c48). The binds below are what
 `shape_list_build_instance` 0x806002e0 records for slot p and copy k.
@@ -562,7 +825,7 @@ Material textures: per slot the texture list `[SR+0x30+0x40·p]` binds, for n < 
 `shape_model_texture_bind` 0x80602520: the texture object's pool id is w +0x68 and its sampler id h +0xf2
 (`f_80298a70`'s arguments). hr uses its own textures by name; the ids serve only to compare.
 
-### Where the bytes are
+#### Where the bytes are
 
 | Kind | CPU address of the bytes | Pool class ([memory](memory.md)) |
 |---|---|---|
@@ -575,7 +838,7 @@ The mapped class makes block reads slow. A frame's shape and material blocks are
 verify frames, or cache: a static model's blocks have one copy and do not change, and a material block changes only
 when its dirty mask (`[ME+0x18]`, `ubo_material_copy_write` 0x8009b7b0) was set.
 
-### Instanced draws
+#### Instanced draws
 
 - **A shape item with h`[SI+0x5c]` > 1** draws h`[SI+0x5c]` instances of the LOD mesh with `f_8029fef0`
   (0x80089fb8). Where its per-instance data lives is U.
@@ -584,7 +847,7 @@ when its dirty mask (`[ME+0x18]`, `ubo_material_copy_write` 0x8009b7b0) was set.
   bit 0, bit view of `[I+0x70]`, and no filter bit in `[I+0x80]`; then the instance block above and the LOD's draw
   list (`work/assets/native/engine-materials.md`, C-run; [shadows](shadows.md) "Instanced models").
 
-### Other drawables
+#### Other drawables
 
 A shape item whose vfunc +0x2c0 is not the default draws itself. Known vtables: the deformable model's drawable
 0x84bfbd20 (the terrain, `draw_deformable_model` 0x80435bc0), the foliage drawers 0x84b41e78 and 0x84b41fe0
@@ -592,7 +855,7 @@ A shape item whose vfunc +0x2c0 is not the default draws itself. Known vtables: 
 these systems from their own inputs; the observer only needs to know the item exists and where it sits in the order.
 Log the vtable of each unknown one.
 
-### Self-checks for the reader
+#### Self-checks for the reader
 
 Stop on the first failure; each catches a wrong offset:
 
@@ -602,7 +865,7 @@ Stop on the first failure; each catches a wrong offset:
   0x80796f08).
 - The item's index of K's view record is found by the crc rule.
 
-## The step-to-pass map
+### The step-to-pass map
 
 Rows are those of [pass-manifest](pass-manifest.md) "The frame's passes". "Via" is the call path from the step
 function, read with `re callers` (C); the order inside a step is the manifest's recording order (C-run).
@@ -643,7 +906,7 @@ The render targets:
 The observer does not need the game's target objects to align: align by row, through the owner function of the
 table above, and let the verifier join the game's dump items as it does today.
 
-## Recipe: copy the block bytes
+### Recipe: copy the block bytes
 
 Copy the frame's shared blocks on the main thread in `frame_proc_draw`, before `layer_lists_call`: stage C is
 joined, and every writer below has run. Do not copy them at a step function's entry: several are written during the
@@ -663,7 +926,7 @@ To avoid the slow BAR read of the camera block, read the writer's CPU-side sourc
 matrices: the view record's fields at `[P+0x18]` + 0x480·view + 0x00.. ([blocks-camera](blocks-camera.md) "Where
 the camera block lives").
 
-## Store audit of the step functions (partial)
+### Store audit of the step functions (partial)
 
 The CPU state each step function writes outside command memory. The observer must leave all of it to the game; the
 cut must reproduce it. Audited from the code: steps 0, 1 and 9, one level deep. Steps 2, 4, 5 and 7 are not audited
@@ -686,7 +949,7 @@ beyond ["State the pass functions advance"](#state-the-pass-functions-advance).
 | 9 | `system_texture_table_write`(V, 0x1a), then the key 0x20 job call | 0x80270660, 0x80270670 | C |
 | 9 | Ends the view's list and the depth grid object's frame | `f_80270700` (render entry +0x1c0), `f_802731c0` | C for the calls, U for their stores |
 
-## Unknowns and the runs that settle them
+### Runs and static work for the reference
 
 Each row gives the sites to add to `games/oot/patches/diag_trace.c` or the switch to set. Use the verify settings of
 [pass-manifest](pass-manifest.md).
