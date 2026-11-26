@@ -142,6 +142,67 @@ lists (call chain 80089640 or 800790c8 → 80085ea4 → 8008154c), apart from th
    `gsys_gbuffer_after_fx`, or a pass-level override?
 2. Why these draws are in separate lists (260998, 261004, 261006): which layer or pass puts a material there?
 
+**Answered (in part).** C unless marked.
+
+**Who writes the state.** No load-time object holds a model draw's blend and depth state. The recorder builds it per
+draw item from four inputs. The same rule is in three places: the queue drawer `draw_state_polygon` 0x8008b3e0
+(0x8008b850..0x8008b928, vtable 0x84c298a0; the label is a misnomer), `draw_occlusion_gated` 0x8008d640, and the
+inline item path of `render_job_record` (0x80086054..0x80086124). The inputs are:
+
+- c = h`[T+0xe]` & 0xf, the item's state class.
+- F = the context's pass flags qword ctx+0: the job's flags, with bit 6 OR-ed in from b`[V+0x46a]` bit 2
+  (0x8008562c..0x80085698).
+- k = the pass byte ctx+0x39 (`PassSlot`: 4 silhouette, 5 dilate, 8 depth shadow).
+- M = the pass's channel mask ctx+0x70 and blend target mask ctx+0x61.
+
+The rule (the context fields are what `draw_state_polygon` binds at 0x8008b994..0x8008cd60):
+
+| Context field | Value |
+|---|---|
+| +0xf0 depth test | F bit 5 clear |
+| +0xf1 depth write | ((c & 6) == 0 and F bit 5 clear) or F bit 2, and always 0 when F bit 3 is set |
+| +0x154 depth func (NVN) | LEQUAL (4), or GEQUAL (7) when F bit 6 is set. LESS (2) / GREATER (5) when M = 0. k = 4: NOTEQUAL (6), no write. k = 5: LESS / LEQUAL, write on. F bit 5: ALWAYS (8) |
+| +0xf4 blend enable mask | b ctx+0x61 when c & 6 != 0 or F & 0x1f000 != 0, else 0 |
+| +0x118 + 6·t (src, src α, dst, dst α, eq, eq α) | the job's table, built at job start (0x800857bc..0x8008589c). Target 0 is SRC_ALPHA / 1−SRC_ALPHA, ADD, unless F bits 13..16 pick another |
+| +0x5c bit 0 ("material state") | c & 6 != 0 and F bit 18 clear. Bit 1: F & 0xc == 0 |
+
+When ctx+0x5c bit 0 is set, `draw_material_bind` 0x8008fc00 (0x80090498..0x800907e8) applies the material's own
+state, M' = `[SI+0x70]` (render state at M'+0xd0, written by `model_render_state_from_render_info` 0x80451d60).
+It does this only when the mode b`[M'+0x159]` & 7 is 2 or 5:
+
+- It copies the blend colour (+0xe8) and the blend-enable mask (+0xe4) when non-zero.
+- Unless F bit 16 is set, it copies the 8 targets' blend functions (+0x108.., 6 bytes each, from the
+  `gsys_color_blend_*` infos).
+- It copies the material's depth test, write and func (+0xe0, +0xe1, +0x144) only when the mode is 5 and ctx+0x5c
+  bit 1 is set. A changed state key (+0x154 against ctx+0x98) triggers the copy.
+
+The mode byte (render state +0x89 & 7) comes from `gsys_render_state_mode`: `opaque` 0, `mask` 1, `translucent` 2,
+`custom` 5. For translucent and custom, `gsys_pass` = `seal` makes it 3 and `xlu_water` makes it 4
+(0x804529a0..0x804529b0, 0x80454978..0x80454cbc).
+
+So for the four draws:
+
+- Blend on with SRC_ALPHA / 1−SRC_ALPHA is the job's default table on a class with c & 6 != 0.
+- ONE / ONE (c06a1c7c) is a material table, copied for mode 2 or 5.
+- Depth write with blend needs F bit 2 on their job, or mode 5 with `gsys_depth_test_write` true.
+- LEQUAL is the default func, not the material's.
+
+**Still open (U).** Who writes the class nibble. `cull_cpu_shapes` writes h`[T+0xe]` (0x8009fd5c..0x8009fd98) as:
+the LOD index << 6, | (h`[SI+0x1e]` bit 2) << 4, | b`[[[model+0x38]+8]` + 0x14·h`[SI+0x1a]` + 0x10] & 0xf. That is a
+0x14-byte record per material of the model's material set. Its writer and its link to the mode are not found. Also U:
+who sets the job flags F, and so which jobs have bit 2.
+
+**Run request:** for the four materials, log the class byte above, the mode b`[M'+0x159]`, and the context's F at
+`draw_state_polygon` / `render_job_record` for their lists.
+
+**Why separate lists (I).** The drawlog's list ids are the recorder's job lists (lr 0x8008533c). One job is one
+chunk of one (queue, key) entry ([injection.md, "Recipe: read the game's draw lists"](injection.md#recipe-read-the-games-draw-lists)).
+The three lists reach their draws through the inline path. That path is `draw_occlusion_helper` 0x80078fc0, at
+0x80085ea0, when the shape item's vfunc +0x58 is the default `[g_84cb5dc0]`, or `render_job_record`'s own
+CallCommands at 0x8008963c. The main list 260997 goes through the queue drawer vfunc at 0x80086690
+(`draw_occlusion_gated`). So the lists differ by the drawer the entry uses, or by being a separate chunk or pass of
+the sorted queue. Which pass key each list carries is in the drawlog (the entry's K), not in the code.
+
 ### RE-2: the mask target's local depth shadows
 
 The mask pass (1920x1080, #4213) has two draws hr does not make: fs da501c0f (the foliage shadow, from the 2432²
