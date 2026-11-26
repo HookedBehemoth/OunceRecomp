@@ -262,8 +262,23 @@ The first operand that differed was `gsys_color_buffer`. The zoo drew the water 
 #4196 (D: rt 32). So the zoo's river bed failed the depth test, and the half copy held the cyan clear colour. The
 zoo now leaves the water draws out of the prepass (`renderer.cpp`, `Item::water`).
 
-The next operand that differs is S. In the game it is about 2× the zoo's, on both rivers. Probe its factors next:
-the cube sample `%8350..%8353`, `%8532` and `%8555`.
+The next operand that differs is S, about 2× higher in the game than in the zoo on both rivers. Its factors are
+S = `%8555` × cube.rgb × exp2(log2|cube.a| × c3 +0x404) × c3 +0x400 × `%8532` × `%9437`. Probes (runs
+`water_probe_S1` / `_S2`) give the following region means:
+
+| Value | water_right, game / zoo | water_left, game / zoo |
+|---|---|---|
+| cube.g `%8351` (c2+0x98, #469, explicit LOD) | 0.308 / 0.146 | 0.224 / 0.127 |
+| cube.a `%8353` | 0.653 / 0.633 | 0.604 / 0.584 |
+| `%8532` | 0.267 / 0.257 | 0.258 / 0.248 |
+| `%8555` | 0.629 / 0.622 | 0.589 / 0.581 |
+| `%9437` (× c7 +0x24) | 0.637 / 0.619 | 0.596 / 0.575 |
+
+So the probe cube's colour is the operand that differs. The dumped faces differ too: at mip 0, layer 0 is game
+(0.044, 0.055, 0.068) against zoo (0.090, 0.075, 0.072), and layer 1 is (0.062, 0.081, 0.091) against (0.079, 0.070,
+0.074). The zoo's cube is redder and the game's bluer. The upward face, which the water reflects, is not in the
+game's dump. See [frame-passes.md](frame-passes.md) W6 / W7: the zoo fills the probe cube once from its own
+capture, while the game blends faces over frames.
 
 ## The surface colour draw: inputs that differ (D: `verify_hf_batch15` list 261408 draw 1 against the zoo's pass 79)
 
