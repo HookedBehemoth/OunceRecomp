@@ -33,6 +33,7 @@ struct Job {
     int64_t present = 0;
     // (a frame: the mirror's draw set and main camera as they were when it was asked for, at the fence)
     std::vector<hr::MirrorDrawItem> set;
+    std::vector<hr::MirrorHeld> held;   // (the shown groups' models the draw tests leave out)
     bool have_camera = false;
     hr::MirrorCamera camera;
 };
@@ -181,6 +182,18 @@ void draw(const Job& job) {
                          r.world[3], r.world[7], r.world[11]);
         std::fclose(f);
     }
+    std::map<std::string, uint32_t> held_by_test;
+    if (FILE* f = std::fopen((out_dir + "/held.tsv").c_str(), "w")) {
+        std::fprintf(f, "mu\tname\ttest\n");
+        for (const hr::MirrorHeld& h : job.held) {
+            std::fprintf(f, "%#llx\t%s\t%s\n", (unsigned long long)h.id, h.name.c_str(), h.test);
+            held_by_test[h.test]++;
+        }
+        std::fclose(f);
+    }
+    std::string held;
+    for (const auto& [t, k] : held_by_test) held += " " + t + " " + std::to_string(k);
+    logf("hr mirror draw at present %lld: left out by the draw tests:%s", (long long)present, held.empty() ? " none" : held.c_str());
     std::string miss;
     for (const auto& [name, k] : missing_names)
         if (miss.size() < 600) miss += " " + name + "x" + std::to_string(k);
@@ -231,7 +244,7 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     if (!g) return;
     Job j;
     j.kind = 1, j.name = out_dir, j.present = present;
-    j.set = g->mirror->draw_set();   // (now, on the fence's thread: the frame's state, whatever the worker still has queued)
+    j.set = g->mirror->draw_set(&j.held);   // (now, on the fence's thread: the frame's state, whatever the worker still has queued)
     j.have_camera = g->mirror->main_camera(j.camera);
     push(std::move(j));
 }

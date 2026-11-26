@@ -61,6 +61,12 @@ void hr_host_check_camera(uint64_t view_object, const float rows[12], uint64_t p
 void hr_host_resource_model(uint64_t res_model, const char *file_name, const char *model_name);
 void hr_host_model_resource(uint64_t model, uint64_t res_model);
 void hr_host_unit_info(uint64_t model, uint32_t flags, float display_radius, float half_diagonal);
+/* Visibility as the setters write it: a model's views word (w[mu+8]), an instance record's drawn bit, a group's flag
+   byte g+0x240 at creation and its release (g+0x241 bit 0) */
+void hr_host_model_views(uint64_t model, uint32_t views);
+void hr_host_instance_shown(uint64_t record, int shown);
+void hr_host_group_flags(uint64_t group, uint32_t flags);
+void hr_host_group_released(uint64_t group);
 /* hr draws the mirror's shown models now, on its own worker, into out_dir (needs hr_host_init with mirror_draw) */
 void hr_host_mirror_draw(const char *out_dir, int64_t present);
 /* The cross-check at the fence: the engine's fields, which must equal the calls' state. Begin, then any of these */

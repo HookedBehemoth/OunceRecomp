@@ -806,6 +806,53 @@ points, all `before` or `after` rows:
 | Terrain | `tera_scene_view_update` 0x80a3ba20, before: the LOD scale argument | the per-view LOD scale and, from the view, the LOD centre |
 | Terrain | `draw_deformable_model` 0x80435bc0, before | that the terrain drew in this pass (already a `diag_trace.c` site) |
 
+### Proposal: B2 for the terrain and the foliage (for a decision)
+
+This is a proposal; nothing of it is built. The terrain and the foliage are not ModelUnits, so the model mirror does
+not see them, and in `mirror_draw_7` they make up most of the 22 % of nld pixels that differ. The proposal applies the
+mirror's rule to these two modules: hr records the game's handover calls at the module boundary, and builds
+nothing from the modules' run-time state.
+
+**What hr's code needs (the zoo's inputs today):**
+
+| Module | hr entry | Inputs | Where the zoo gets them |
+|---|---|---|---|
+| Terrain | `hr::load_terrain` (hr/terrain.h) | the terrain scenes (`TerrainScene`: the tscb, the pack that holds it, the placing actor's translate), the bake category (`terrain_bake_category`), the eye that picks the tiles | the map's GameBancParam and the bancs (`hr::load_map`); the eye from the scene's camera |
+| Foliage | `hr::Foliage::load` and `uboctx` (hr/foliage.h) | the banc's placement files (`banc_main`), the ResFoliageScene, and per frame the camera block and eye; the untraced UboCtx words and blocks | the map (`banc_main`); `STOPGAP(foliage-ctx)` and `STOPGAP(foliage-blocks)` from a sample's capture |
+
+**Where the game hands them over (the hooks, all before or after a call, as listed in "1a for the foliage and
+terrain modules"):**
+
+| Module | Call | What hr would take | Replaces |
+|---|---|---|---|
+| Terrain | `tera_scene_load_tscb` 0x80a34fa0 | the scene loaded (its tscb) and, from its caller, the placing actor's translate | the map's TerrainArc list from files |
+| Terrain | `tera_scene_view_update` 0x80a3ba20 | per frame and view: the LOD scale (its argument) and the view, the LOD centre | the zoo's scene eye |
+| Terrain | `terrain_tile_load` 0x80c17040 | the tiles the game loaded: a cross-check of hr's tile choice, not an input | — |
+| Foliage | `foliage_placement_file_load` 0x80388c00, `foliage_unit_placement_file_load` 0x80c63b80 | the placement files loaded (the kind and file names) | `banc_main` and the zoo's placement list |
+| Foliage | `cull_frame_begin` 0x805879e0, after | the frame's context: wind, player position, interaction records | `STOPGAP(foliage-ctx)` for the words that come from game logic |
+| Foliage | `grass_cut_task_notify` 0x82c23d00, before | each cut the game delivered: the reference for hr's cut test | — |
+
+**What the mirror cannot take from these calls (U today):**
+
+- The caller of `tera_scene_load_tscb` and how the placing actor's translate reaches it (the terrain offset). The RE
+  agent reads it before any hook is written.
+- The bake category (`terrain-bake-category`): it is the map's GameBancParam value, which the game reads from files
+  as hr does. A call that carries it is not known.
+- The interaction records' source (`foliage-ctx`, [foliage](foliage.md)).
+
+**How it would be built.**
+
+1. The terrain first. Record the scenes at `tera_scene_load_tscb` and the view at `tera_scene_view_update`, then call
+   `hr::load_terrain` from the mirror draw with those inputs. Check it with the same verifier run: the terrain draws
+   of the game's main pass.
+2. Then the foliage. Record the placement files and the frame context, and load `hr::Foliage` with them. The blocks
+   still come from `STOPGAP(foliage-blocks)` until they are derived.
+
+**The decision this needs.** This takes the terrain and the foliage at their module entries, which is B2 for these
+two systems (as "Designs at this seam" foresees). The game's own terrain and foliage keep running beside hr until
+stage 3 of B1. The alternative is to keep taking their inputs from files (the zoo's `hr::load_map` on the map the game
+loaded). That needs only the map's name from the game, but it would not follow streaming or cuts.
+
 ### 1b: the calls, through the vtables
 
 To record what game logic hands over (not what the engine made of it), the setters' calls are intercepted at the
@@ -908,6 +955,40 @@ not draw: the terrain and the foliage, which are not ModelUnits and need their o
 of the game's 2642 main-pass draws to hr's by code keys and world position. Of hr's draws, 5101 have no match: the
 dormant models that the second family's names added (the bird swarm leads), and rocks and cliffs, which "What makes a
 model draw" accounts for. The environment is `STOPGAP(mirror-draw-env)`.
+
+**The draw tests in the mirror.** The mirror takes these fields at their setters:
+
+- The views word w`[mu+8]` (N3) and the instance records' bit 0 (M3) come from `model_component_visibility_apply`
+  0x82e7a9d0 and `model_component_entry_visible_set` 0x82e7b110.
+- The group's flag byte g+0x240 (G2) comes from `model_group_create` (0x809dce84, its last store).
+- The release (g+0x241 bit 0) comes from `f_835ae6e0`.
+
+`hr::Mirror::draw_set` leaves out what fails, and the mirror draw lists the result in `hr_<present>/held.tsv`.
+At the fence, `mirror_drawtests.tsv` in the run folder holds each test's engine fields for every node of the shown
+groups. This file is a cross-check, not an input.
+
+`mirror_draw_8` (Hyrule Field, p1500) shows which test holds back the dormant models:
+
+- **G1 at the walk lists: 342 units.** Their groups are in the scene's list `[L+0x3218]` (`f_80809e00`, the mirror's
+  "shown"), but not in the walk lists `[L+0x3248]` / `[L+0x3258]`. This class covers the bird swarms,
+  Tapestry_ChallengeMenu, Dm_Locator, Shootable_DekuSeed, the inventory items and the cuccos. Every group that is
+  never listed has g+0x241 = 0, and the listed ones have 0x68. `f_800ad910` (from `cull_population_worker`) sets bits
+  3, 5 and 6 there, and `scene_group_lists_prune` clears bit 6 when it removes a group. Who appends a group to the
+  walk lists is still U. The mirror cannot yet tell this class apart and still draws it.
+- **N3: 5 units** (Land_LonLon_Carriage_A_01, Land_HrlField_DrawBridge_A_02, Land_HrlField_HidingHoleCover_A_01 and
+  two unnamed). Their w`[mu+8]` is 0xfffffffe with the main view's mask at 1: view bit 0 is cleared by a writer that is
+  not traced yet. The component's setters never wrote 0 in this run.
+- **M3: 2 units** (Land_HrlField_Torch_A_01, Land_HrlField_FlagEmblem_A_01): no instance with bit 0. The mirror
+  agrees.
+- **283 units pass G1 to M3** and are drawn by both, or are dropped later (M4, the pass tests).
+
+The pose writers' census (the same run, to the fence at p1500):
+
+- `f_802c8520` runs mostly on BaseProcCreateAndDeleteThread, after stage C (4799 calls, 1.32 M bone records). The
+  BaseProcExecutors call it in stages A and C, and ModuleSystemWorker4 in stage C.
+- `f_814f9460` runs in stage C on the executors and ModuleSystemWorker4 (about 20 calls).
+- 74 shown units have `[mu+0x168]`. For example, the water planes have one list with one entry at +0x20 / +0x28 and
+  none at +0x10 or +0x30.
 
 ### The first in-game check
 

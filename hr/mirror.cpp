@@ -258,11 +258,13 @@ void Mirror::unit_info(uint64_t model, uint32_t flags, float display_radius, flo
     m.has_info = true, m.info_flags = flags, m.display_radius = display_radius, m.half_diagonal = half_diagonal;
 }
 
-std::vector<MirrorDrawItem> Mirror::draw_set() const {
+std::vector<MirrorDrawItem> Mirror::draw_set(std::vector<MirrorHeld>* held) const {
     std::vector<MirrorDrawItem> out;
     std::lock_guard<std::mutex> l(lock_);
     for (const auto& [gid, g] : groups_) {
-        if (!g.scene) continue;
+        if (!g.scene) continue;   // (G1: the group is in no scene's list)
+        // (G2: job_calc_runner 0x8009a828..0x8009a83c skips a group with g+0x240 bit 3 or g+0x241 bit 0)
+        const bool g2 = (g.flags & 8) || g.released;
         for (uint64_t id : g.models) {
             const auto mi = models_.find(id);
             if (mi == models_.end() || mi->second.group != gid) continue;   // (it moved on to another group)
@@ -270,10 +272,27 @@ std::vector<MirrorDrawItem> Mirror::draw_set() const {
             d.id = id, d.name = mi->second.name.empty() ? mi->second.res_name : mi->second.name, d.file = mi->second.file;
             d.has_info = mi->second.has_info, d.info_flags = mi->second.info_flags;
             d.display_radius = mi->second.display_radius, d.half_diagonal = mi->second.half_diagonal;
+            auto hold = [&](const char* t) {
+                if (held) held->push_back({id, d.name, t});
+            };
+            if (g2) {
+                hold("G2");
+                continue;
+            }
+            // (N3: w[mu+8] & the active views' mask is 0. The model component's writers store 0xffffffff or 0; the census
+            // of mirror_draw_8 shows words of 0xfffffffe too (view bit 0 cleared, the main view's mask is 1) from a writer
+            // not traced yet, so only the component's 0 is taken here)
+            if (mi->second.views == 0) {
+                hold("N3");
+                continue;
+            }
             const Shard& s = shard(id);
             std::lock_guard<std::mutex> sl(s.lock);
             const auto it = s.models.find(id);
-            if (it == s.models.end()) continue;
+            if (it == s.models.end()) {
+                hold("-");
+                continue;
+            }
             const MirrorCallState& c = it->second;
             auto place = [](const float r[12], const float sc[3]) {
                 std::array<float, 12> w;
@@ -285,13 +304,43 @@ std::vector<MirrorDrawItem> Mirror::draw_set() const {
                 d.instanced = true;
                 for (const MirrorCallState::Instance& in : c.instances)
                     if (in.flags & 1) d.worlds.push_back(place(in.world, in.scale));
+                if (d.worlds.empty()) hold("M3");
             } else if (c.has_world) {
                 d.worlds.push_back(place(c.world, c.world_scale));
+            } else {
+                hold("-");
             }
             if (!d.worlds.empty()) out.push_back(std::move(d));
         }
     }
     return out;
+}
+
+void Mirror::model_views(uint64_t model, uint32_t views) {
+    std::lock_guard<std::mutex> l(lock_);
+    models_[model].views = views;
+}
+
+void Mirror::instance_shown(uint64_t record, bool shown) {
+    for (Shard& s : shards_) {
+        std::lock_guard<std::mutex> l(s.lock);
+        for (auto& [id, m] : s.models) {
+            for (auto* v : {&m.instances, &m.pending})
+                for (MirrorCallState::Instance& in : *v)
+                    if (in.record == record) in.flags = (uint16_t)((in.flags & ~1u) | (shown ? 1u : 0u));
+        }
+    }
+}
+
+void Mirror::group_flags(uint64_t group, uint8_t flags) {
+    std::lock_guard<std::mutex> l(lock_);
+    Group& g = groups_[group];
+    g.flags = flags, g.released = false;
+}
+
+void Mirror::group_released(uint64_t group) {
+    std::lock_guard<std::mutex> l(lock_);
+    groups_[group].released = true;
 }
 
 void Mirror::group_shown(uint64_t group, uint64_t scene) {

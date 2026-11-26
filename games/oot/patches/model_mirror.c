@@ -81,6 +81,10 @@ static struct {
     void (*resource_model)(uint64_t, const char *, const char *);
     void (*model_resource)(uint64_t, uint64_t);
     void (*unit_info)(uint64_t, uint32_t, float, float);
+    void (*model_views)(uint64_t, uint32_t);
+    void (*instance_shown)(uint64_t, int);
+    void (*group_flags)(uint64_t, uint32_t);
+    void (*group_released)(uint64_t);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -94,13 +98,15 @@ static void bind(void *arg) {
                      (void **)&hr.frame_end, (void **)&hr.call, (void **)&hr.check_begin, (void **)&hr.check_bone,
                      (void **)&hr.check_visibility, (void **)&hr.instance, (void **)&hr.instances_commit,
                      (void **)&hr.camera_view, (void **)&hr.camera_projection, (void **)&hr.check_camera,
-                     (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info};
+                     (void **)&hr.resource_model, (void **)&hr.model_resource, (void **)&hr.unit_info,
+                     (void **)&hr.model_views, (void **)&hr.instance_shown, (void **)&hr.group_flags, (void **)&hr.group_released};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
                            "hr_host_check_bone", "hr_host_check_visibility", "hr_host_instance", "hr_host_instances_commit",
                            "hr_host_camera_view", "hr_host_camera_projection", "hr_host_check_camera",
-                           "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info"};
+                           "hr_host_resource_model", "hr_host_model_resource", "hr_host_unit_info",
+                           "hr_host_model_views", "hr_host_instance_shown", "hr_host_group_flags", "hr_host_group_released"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -433,6 +439,83 @@ PATCH_AT(0x80513540, word(0x97fff994), after, none, mirror_actor_info, x19, x28)
     hr.unit_info(x19, flags, display, half);
 }
 
+/* ---- visibility, as the setters write it (docs/graphics/injection.md "What makes a model draw").
+   The model component C (vtable 0x84b6cd00) holds entries [C+0x58] (count w C+0x50): a pointer with bit 0 set is a
+   ModelUnit, whose views word w[mu+8] (test N3) gets -(shown) and whose record C+0x68 + 0x98 i (i below w C+0x60, else 0)
+   gets bit 0 = shown; a pointer without it is an instance record, whose h+0x86 bit 0 gets shown (test M3).
+   model_component_visibility_apply 0x82e7a9d0 (C, shown) writes every entry when C+0xa0 bit 3 is set;
+   model_component_entry_visible_set 0x82e7b110 (C, i, shown) writes entry i when C+0xa0 bit 0 is set and i is below the
+   count. */
+static void component_entry(uint64_t C, uint32_t i, uint64_t e, uint32_t nrec, uint64_t recs, int shown) {
+    if (e & 1) {
+        if (!(e & ~1ull)) return;
+        hr.instance_shown(recs + 0x98ull * (i < nrec ? i : 0), shown);
+        hr.model_views(e & ~1ull, shown ? 0xffffffffu : 0);
+    } else if (e) {
+        hr.instance_shown(e, shown);
+    }
+    (void)C;
+}
+PATCH_AT(0x82e7a9d0, word(0x39428008), before, none, mirror_component_visibility, x0, x1) {
+    if (!level() || !hr.model_views) return;
+    uint8_t C[0x70];
+    if (!sread(x0, C, sizeof C)) return;
+    uint8_t flags = 0;
+    if (!sread(x0 + 0xa0, &flags, 1) || !(flags & 8)) return;
+    const uint32_t n = fw(C, 0x50), nrec = fw(C, 0x60);
+    const uint64_t ents = fq(C, 0x58), recs = fq(C, 0x68);
+    os_mutex_lock(&m_lock);
+    for (uint32_t i = 0; i < n && i < 4096; i++) component_entry(x0, i, rq(ents + 8ull * i), nrec, recs, (int)(x1 & 1));
+    os_mutex_unlock(&m_lock);
+}
+PATCH_AT(0x82e7b110, word(0x39428008), before, none, mirror_component_entry_visible, x0, x1, x2) {
+    if (!level() || !hr.model_views) return;
+    uint8_t C[0x70];
+    if (!sread(x0, C, sizeof C)) return;
+    uint8_t flags = 0;
+    const uint32_t i = (uint32_t)x1, n = fw(C, 0x50);
+    if (!sread(x0 + 0xa0, &flags, 1) || !(flags & 1) || i >= n) return;
+    os_mutex_lock(&m_lock);
+    component_entry(x0, i, rq(fq(C, 0x58) + 8ull * i), fw(C, 0x60), fq(C, 0x68), (int)(x2 & 1));
+    os_mutex_unlock(&m_lock);
+}
+/* (the group's flag byte: model_group_create 0x809dcd00 builds g+0x240 = 1 | cfg+9 << 1 | cfg+0xa << 2 | cfg+0xb << 4 |
+   cfg+0x19 << 7; 0x809dce84 stores the last of it (x21 the group, w8 the byte). f_835ae6e0 (g) releases a group: it
+   leaves g+0x241 with bit 0 set. Test G2 skips a group with g+0x240 bit 3 or g+0x241 bit 0) */
+PATCH_AT(0x809dce84, word(0x390902a8), after, none, mirror_group_flags, x21, x8) {
+    if (level() && hr.group_flags) hr.group_flags(x21, (uint32_t)(x8 & 0xff));
+}
+PATCH_AT(0x835ae6e0, word(0x39490408), before, none, mirror_group_release, x0) {
+    if (level() && hr.group_released) hr.group_released(x0);
+}
+
+/* ---- the census of the pose writers (docs/graphics/injection.md "Where a pose crosses the seam", run request 2): calls
+   and records per thread and stage. f_802c8520 (A, SK) writes h[A+0x64] bones; f_814f9460 (B, records) h[B+0xa] */
+static uint32_t s_pose_calls[2][kThreads][kStages];
+static uint64_t s_pose_recs[2][kThreads][kStages];
+static void pose_count(int w, uint64_t at) {
+    uint16_t n = 0;
+    sread(at, &n, 2);
+    const int t = thread_index(), st = s_stage;
+    __atomic_add_fetch(&s_pose_calls[w][t][st], 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&s_pose_recs[w][t][st], n, __ATOMIC_RELAXED);
+}
+PATCH_AT(0x802c8520, word(0xd503237f), before, none, mirror_pose_skeletal, x0) {
+    if (level()) pose_count(0, x0 + 0x64);
+}
+PATCH_AT(0x814f9460, word(0xd503237f), before, none, mirror_pose_blend, x0) {
+    if (level()) pose_count(1, x0 + 0xa);
+}
+static void pose_census_log(void) {
+    static const char *const kW[2] = {"f_802c8520 (skeletal apply)", "f_814f9460 (blend apply)"};
+    for (int w = 0; w < 2; w++)
+        for (int t = 0; t < kThreads; t++)
+            for (int st = 0; st < kStages; st++)
+                if (s_pose_calls[w][t][st])
+                    hos_log("model mirror: pose writer %s on %s in %s: %u calls, %llu bone records (to the fence)", kW[w],
+                            s_tnames[t], kStageNames[st], s_pose_calls[w][t][st], (unsigned long long)s_pose_recs[w][t][st]);
+}
+
 /* ---- the instances game logic hands over: the pre-actor manager (actor_preactor_render_update 0x83b0a9e0, the
    placement thread). Per collected slot it fills the type model's instance record (the 3x4 rows at +0x30, the scale at
    +0x60, the flags h+0x86 with bit 0 drawn, written before) at 0x83b0bc9c..0x83b0bcd4 (the block both paths, with and
@@ -606,6 +689,82 @@ static void snapshot_group(uint64_t g, uint32_t *ninst) {
     hr.group_state(&st);
 }
 
+/* (the draw tests' engine fields at the fence, for each node of each shown group: the run request of "What makes a model
+   draw", read after the frame's walk; a cross-check, not the mirror's input. mirror_drawtests.tsv in the run folder) */
+static uint64_t s_list[8192];
+static int in_list(uint64_t list, uint32_t n, uint64_t g) {
+    if (!list || !n) return 0;
+    if (n > 8192) n = 8192;
+    if (!sread(list, s_list, 8ull * n)) return -1;
+    for (uint32_t i = 0; i < n; i++)
+        if (s_list[i] == g) return 1;
+    return 0;
+}
+static uint8_t s_scene[0x3278];
+static void drawtests_census(const uint64_t *groups, uint32_t ng) {
+    FILE *f = fopen("mirror_drawtests.tsv", "w");
+    if (!f) return;
+    fprintf(f, "group\tscene\tin3218\tin3248\tin3258\tg240\tg241\tg20\tnode\tnode1e\tmu\tname\tmu8\tmat31\tV3b2c\tV3b39"
+               "\tmu24\tmu10\tX\tX22\tinst_bit0\tinst_n\tanim168\tanim10\tanim18\tanim20\tanim28\tanim30\tanim38\n");
+    for (uint32_t gi = 0; gi < ng; gi++) {
+        const uint64_t g = groups[gi];
+        uint8_t G[0x250];
+        if (!sread(g, G, sizeof G)) continue;
+        const uint64_t L = fq(G, 0x60);
+        int in[3] = {-1, -1, -1};
+        uint32_t v3b2c = 0;
+        uint8_t v3b39 = 0;
+        if (L && sread(L, s_scene, sizeof s_scene)) {
+            in[0] = in_list(fq(s_scene, 0x3218), fw(s_scene, 0x3210), g);
+            in[1] = in_list(fq(s_scene, 0x3248), fw(s_scene, 0x3240), g);
+            in[2] = in_list(fq(s_scene, 0x3258), fw(s_scene, 0x3250), g);
+            const uint64_t V = fq(s_scene, 0x3270);
+            if (V) sread(V + 0x3b2c, &v3b2c, 4), sread(V + 0x3b39, &v3b39, 1);
+        }
+        uint32_t n = fw(G, 0x10);
+        if (fh(G, 0x248) < n) n = fh(G, 0x248);
+        if (n > kMaxNodes) n = kMaxNodes;
+        const uint64_t nodes = fq(G, 0x18);
+        if (!nodes || !sread(nodes, s_nodes, 0x38ull * n)) n = 0;
+        for (uint32_t i = 0; i < n; i++) {
+            const uint8_t *node = s_nodes + 0x38ull * i;
+            const uint64_t mu = fq(node, 0);
+            uint8_t M[0x170];
+            if (!mu || !sread(mu, M, sizeof M)) continue;
+            char name[128];
+            unit_name(mu, name, sizeof name);
+            uint8_t mat31 = 0;
+            const uint64_t ms = fq(M, 0x38);
+            if (ms) sread(ms + 0x31, &mat31, 1);
+            const uint64_t X = fq(M, 0x48);
+            uint16_t x22 = 0;
+            uint32_t bit0 = 0, ninst = 0;
+            uint8_t XB[0x28];
+            if (X && sread(X, XB, sizeof XB)) {
+                x22 = fh(XB, 0x22);
+                const uint64_t arr = fq(XB, 0x10);
+                const uint32_t ns = x22 < kMaxInstances ? x22 : kMaxInstances;
+                if (arr && sread(arr, s_iptr, 8ull * ns))
+                    for (uint32_t j = 0; j < ns; j++) {
+                        uint16_t h86 = 0;
+                        if (s_iptr[j] && sread(s_iptr[j] + 0x86, &h86, 2)) ninst++, bit0 += h86 & 1;
+                    }
+            }
+            const uint64_t A = fq(M, 0x168);
+            uint64_t AB[8] = {0};
+            if (A) sread(A, AB, sizeof AB);
+            fprintf(f, "%#llx\t%#llx\t%d\t%d\t%d\t%#x\t%#x\t%u\t%u\t%#x\t%#llx\t%s\t%#x\t%#x\t%#x\t%#x\t%u\t%#x\t%#llx\t%u\t%u\t%u"
+                       "\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\t%#llx\n",
+                    (unsigned long long)g, (unsigned long long)L, in[0], in[1], in[2], G[0x240], G[0x241], fw(G, 0x20), i,
+                    node[0x1e], (unsigned long long)mu, name, fw(M, 8), mat31, v3b2c, v3b39, fh(M, 0x24), fh(M, 0x10),
+                    (unsigned long long)X, x22, bit0, ninst, (unsigned long long)A, (unsigned long long)AB[2],
+                    (unsigned long long)AB[3], (unsigned long long)AB[4], (unsigned long long)AB[5], (unsigned long long)AB[6],
+                    (unsigned long long)AB[7]);
+        }
+    }
+    fclose(f);
+}
+
 /* (debug.dump's present, as diag_trace.c reads it; -1: none) */
 static long long dump_present(void) {
     static long long at = -2;
@@ -653,8 +812,10 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
     for (uint32_t i = 0; i < n; i++) snapshot_group(s_groups[i], &ninst);
     hr.frame_end(1);
     os_mutex_unlock(&m_lock);
+    drawtests_census(s_groups, n);
     s_fencing = 0;
     census_log();
+    pose_census_log();
     /* (hr.mirror_draw: hr draws what the calls placed, on its own worker, into hr_<present>/ beside the dump) */
     void (*draw)(const char *, int64_t) = NULL;
     if (hr_host_module()) *(void **)&draw = os_lib_sym(hr_host_module(), "hr_host_mirror_draw");

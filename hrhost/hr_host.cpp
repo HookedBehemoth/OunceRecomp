@@ -138,6 +138,11 @@ HR_HOST_EXPORT void hr_host_unit_info(uint64_t model, uint32_t flags, float disp
     g_mirror.unit_info(model, flags, display_radius, half_diagonal);
 }
 
+HR_HOST_EXPORT void hr_host_model_views(uint64_t model, uint32_t views) { g_mirror.model_views(model, views); }
+HR_HOST_EXPORT void hr_host_instance_shown(uint64_t record, int shown) { g_mirror.instance_shown(record, shown != 0); }
+HR_HOST_EXPORT void hr_host_group_flags(uint64_t group, uint32_t flags) { g_mirror.group_flags(group, (uint8_t)flags); }
+HR_HOST_EXPORT void hr_host_group_released(uint64_t group) { g_mirror.group_released(group); }
+
 HR_HOST_EXPORT void hr_host_frame_begin(int64_t frame) { g_mirror.frame_begin(frame); }
 HR_HOST_EXPORT void hr_host_group_state(const hr_host_group* in) {
     hr::MirrorGroupState g;

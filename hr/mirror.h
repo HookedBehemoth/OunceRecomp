@@ -136,6 +136,16 @@ struct MirrorDrawItem {
     std::vector<std::array<float, 12>> worlds;   // (its world, or each drawn instance's)
 };
 
+/// A model of a shown group that draw_set leaves out, and the first of the engine's draw tests ("What makes a model
+/// draw" in docs/graphics/injection.md) the calls say it fails: "G2" the group is released or made hidden (g+0x241
+/// bit 0, g+0x240 bit 3), "N3" its views word is 0, "M3" no handed-over instance is drawn, "-" no world call and no
+/// instance set yet
+struct MirrorHeld {
+    uint64_t id = 0;
+    std::string name;
+    const char* test = "-";
+};
+
 class Mirror {
 public:
     /// Called (under no lock of the mirror's) when a model's resource file is first known, on the thread that
@@ -147,7 +157,15 @@ public:
     /// The models of the groups now shown, as the calls placed them: a model with a world call (kWorld) at it, an
     /// instanced model at its drawn instances (flag bit 0) of the last set handed over; a model with neither is left
     /// out. The main view's camera with it. From any thread
-    std::vector<MirrorDrawItem> draw_set() const;
+    std::vector<MirrorDrawItem> draw_set(std::vector<MirrorHeld>* held = nullptr) const;
+
+    // ---- visibility (any thread), as the setters write it: the views word w[mu+8] (0xffffffff at construction; the
+    // model component writes -(shown)), an instance record's drawn bit (h+0x86 bit 0), and the group's flag byte g+0x240
+    // at creation and its release (g+0x241 bit 0)
+    void model_views(uint64_t model, uint32_t views);
+    void instance_shown(uint64_t record, bool shown);
+    void group_flags(uint64_t group, uint8_t flags);
+    void group_released(uint64_t group);
 
     // ---- resources (any thread): a bfres model of a loaded file (res_model: the host's handle of it), and the bfres model a
     // model is made from; the unit's actor-info words as the game set them (flags, DisplayRadius, half diagonal)
@@ -209,11 +227,14 @@ private:
         bool has_info = false;
         uint32_t info_flags = 0;
         float display_radius = -1, half_diagonal = 0;
+        uint32_t views = 0xffffffffu;
         uint64_t impl = 0;
         bool owned = false;
     };
     struct Group {
         uint64_t scene = 0;
+        uint8_t flags = 1;        // (g+0x240 as created)
+        bool released = false;    // (g+0x241 bit 0)
         std::vector<uint64_t> models;   // (in the order they were grouped)
     };
     // (the calls' state, sharded by model so concurrent executors seldom share a lock)
