@@ -10,7 +10,9 @@ Marks: C = read in the code, or the formula reproduces the captured bytes; I = i
 
 ## STOPGAP(ev-adapted): EV' = EV
 
-The game adapts the exposure every frame from GPU light sums. The zoo has no adaptation pass, so it sets EV' = EV.
+The game adapts the exposure every frame from GPU light sums. The zoo has no adaptation pass. A sample supplies the
+captured EV' (`[environment] exposure_value_adapted`, env 0x38c) as a captured state input; otherwise the zoo sets
+EV' = EV.
 This is exact when ExposureShadowCorrect and ExposureBakeLightCorrect are 0 (the Sage Room). Kokiri night needs
 EV' = 6.084756 against EV = 8.
 

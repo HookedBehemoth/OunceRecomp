@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -57,6 +58,9 @@ struct SampleDesc {
     bool have_sun = false;
     float sun_travel[3] = {};        // (env m5 captured)
     float exposure_value = -1;       // (-log2 env 0x380 captured)
+    // (env 0x38c: EV' as the game's adaptation left it at the present: history state, a captured state input like the
+    // fluid's update count (docs/graphics/zoo-inputs.md); NaN: none)
+    float exposure_value_adapted = std::numeric_limits<float>::quiet_NaN();
     // ([volume_fog]: the fog's run-time state, the words volume_fog_update 0x80491580 writes from what earlier frames
     // summed: the SceneContext's +0x188 clock, +0x1c4 frame, +0x1f0 wind, +0x18c / +0x1ac z power (this
     // frame's, the previous), +0x1ec the height map's layer (the player's height picks it). STOPGAP(fog-state): the sample's

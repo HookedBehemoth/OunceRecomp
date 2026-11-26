@@ -286,7 +286,7 @@ def zoo_trace(out):
             d['blocks'][(st, int(r['slot']))] = binf.read(int(r['len']))
         elif r['type'] == 't':
             h = int(r['value'], 16)
-            d['tex'][(st, int(r['slot']))] = names.get(h & 0xfffff, '') or 'zoo image %d' % (h & 0xfffff)
+            d['tex'][(st, int(r['slot']))] = names.get(h & 0xfffff, '') or 'zoo:image %d' % (h & 0xfffff)
     for d in draws.values():
         k = d['keys']
         d['codes'] = (k.get(0) or k.get(7) or k.get(5) or '', k.get(1, ''))
@@ -315,6 +315,15 @@ def stage_reads(keys):
             elif w[0] == 'read': cur['read'][int(w[1])].append((int(w[2], 16), int(w[3])))
             elif w[0] == 'dyn' and w[1] != '?': cur['dyn'].add(int(w[1]))
     return out
+
+
+def same_rows(g, z):
+    n = 0
+    for sk, zb in z.items():
+        gbytes = g.get(sk)
+        if gbytes is None or not isinstance(gbytes, bytes): continue
+        n += sum(gbytes[o:o + 16] == zb[o:o + 16] for o in range(0, min(len(gbytes), len(zb)), 16))
+    return n
 
 
 def gworld(blocks):
@@ -386,15 +395,20 @@ def cmd_inputs(a):
                 unmatched[(label, 'no game draw of its programs in the pass')] += 1
                 continue
             if z['world'] is not None:
-                best = None
+                near = []
                 for k in cands:
                     p = gworld(gb.get(k, {}))
-                    dd = float(np.abs(p - z['world']).max()) if p is not None else 1e9
-                    if best is None or dd < best[0]: best = (dd, k)
-                if best[0] > 0.01:
+                    if p is not None and float(np.abs(p - z['world']).max()) <= 0.01: near.append(k)
+                if not near:
                     unmatched[(label, 'no game draw within 1 cm')] += 1
                     continue
-                k = best[1]
+                # (a model's shapes share its world: the one binding the most same-named textures, then whose blocks
+                # agree most (equal 16-byte rows), so two shapes of one program pair with their own)
+                score = lambda k: sum(gd[k]['tex'].get(l) == t for l, t in z['tex'].items() if not t.startswith('zoo:'))
+                k = max(near, key=lambda k: (score(k), same_rows(gb.get(k, {}), z['blocks'])))
+                if any(not t.startswith('zoo:') for t in z['tex'].values()) and not score(k):
+                    unmatched[(label, 'no game draw at its world binds its textures (another shape)')] += 1
+                    continue
             else:
                 k = cands[0]   # (no world: the next in the game's order)
             used.add(k)

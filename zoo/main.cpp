@@ -1679,6 +1679,9 @@ int main(int argc, char** argv) {
         const hr::PaletteScene ps = hr::palette_scene(pal);
         scene_ps = ps;
         scene.apply(ps);
+        // (EV': a sample's captured adapted exposure (env 0x38c), a captured state input: the adaptation's history (the
+        // GPU light sums' moving averages, palette-chain.md) is not run; else STOPGAP(ev-adapted)'s EV' = EV)
+        if (desc.sample && !std::isnan(desc.s.exposure_value_adapted)) scene.ev_adapted = desc.s.exposure_value_adapted;
         hr::Palette world;   // (the main light's direction: the world's WorldParam)
         if (!world.load_world_param(*assets.romfs, world_name, error)) return std::fprintf(stderr, "zoo: %s\n", error.c_str()), 1;
         hr::main_light_travel(world, scene.sun_travel);
@@ -1738,7 +1741,7 @@ int main(int argc, char** argv) {
         for (const std::string& c : pal.chain) chain += (chain.empty() ? "" : " <- ") + c;
         for (const std::string& m : ps.missing) missing += (missing.empty() ? "" : ", ") + m;
         std::printf("zoo: palette %s: EV %g%s, sun (%.3f, %.3f, %.3f) x %g, hemisphere sky (%.3g, %.3g, %.3g) ground (%.3g, %.3g, %.3g)%s%s\n",
-                    chain.c_str(), ps.ev, ps.adaptation ? " (adapts in the game: EV' = EV here, an approximation)" : "", ps.sun_color[0],
+                    chain.c_str(), ps.ev, ps.adaptation ? " (adapts in the game: EV' = EV here unless the sample gives it)" : "", ps.sun_color[0],
                     ps.sun_color[1], ps.sun_color[2], ps.sun_intensity, ps.sky_ambient[0], ps.sky_ambient[1], ps.sky_ambient[2],
                     ps.ground_ambient[0], ps.ground_ambient[1], ps.ground_ambient[2], missing.empty() ? "" : "; defaulted: ",
                     missing.c_str());

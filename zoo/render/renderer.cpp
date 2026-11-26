@@ -4947,7 +4947,7 @@ void Renderer::trace_end() {
         if (FILE* f = std::fopen((trace_dir_ + "/trace_names.tsv").c_str(), "w")) {
             for (const auto& [id, n] : g_trace.ids) {
                 const auto o = own.find(id);
-                std::fprintf(f, "%d\t%s\n", id, o != own.end() ? o->second.c_str() : pool_.name(id).c_str());
+                std::fprintf(f, "%d\t%s\n", id, o != own.end() ? ("zoo:" + o->second).c_str() : pool_.name(id).c_str());
             }
             std::fclose(f);
         }

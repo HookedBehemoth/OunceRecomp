@@ -36,7 +36,9 @@ Capture-timed inputs are test inputs too. A sample captured with `debug.seed`
 `tools/dump/sample_from_run.py`): the seed, each eset and emitter's creation present and seed, each fluid's first
 update and its update count at the dumped present, and the frame-start images of the water simulation. The zoo
 replays that one run from them; they are not stopgaps. Two runs with the same seed differ in these presents, because
-the world streams in on wall-clock time, so each sample is matched to its own run. Any input that depends on streamed
+the world streams in on wall-clock time, so each sample is matched to its own run. A sample's adapted exposure
+(`[environment] exposure_value_adapted`, env 0x38c) is the same kind of input: history state that the adaptation's
+moving averages leave at the present (`STOPGAP(ev-adapted)` covers the chain itself). Any input that depends on streamed
 state at a creation (for example an emitter's ground rays against the collision tiles loaded then) can still differ
 from the zoo's; note such an input in its row.
 
@@ -72,7 +74,7 @@ from the zoo's; note such an input in its row.
 
 | ID | Zoo location | Now | Game producer | To replace |
 |---|---|---|---|---|
-| `ev-adapted` | `zoo/render/palette.cpp` `palette_scene` (`ev_adapted`) | EV' = EV; exact for palettes without adaptation, an approximation with `ExposureBakeLightCorrect` / `ShadowCorrect` | `scene_env_value_adjusted` `f_803d94b0` (index `0xd`) from `exposure_light_readback` `0x80357060`'s moving averages of the GPU sums (`exposure_pass_sum_a`/b/c, `light_visibility_pass` `0x80658660`) (source: [palette-chain.md](palette-chain.md) `STOPGAP(ev-adapted)`) | More zoo code: the exposure sum passes and the CPU averages; RE: the exposure param struct |
+| `ev-adapted` | `zoo/render/palette.cpp` `palette_scene` (`ev_adapted`) | A sample's captured EV' (`[environment] exposure_value_adapted`, env 0x38c; a captured state input, as the timed inputs); else EV' = EV, exact for palettes without adaptation, an approximation with `ExposureBakeLightCorrect` / `ShadowCorrect` | `scene_env_value_adjusted` `f_803d94b0` (index `0xd`) from `exposure_light_readback` `0x80357060`'s moving averages of the GPU sums (`exposure_pass_sum_a`/b/c, `light_visibility_pass` `0x80658660`) (source: [palette-chain.md](palette-chain.md) `STOPGAP(ev-adapted)`) | More zoo code: the exposure sum passes and the CPU averages; RE: the exposure param struct |
 | `exposure-tint` | `zoo/render/scene_inputs.cpp` storage (`gsys_user1` `+0x10..``+0x2c`) | The exposure object's `+0x3a8` tint = (1, 1, 1, 1), as both captures hold | I: `scene_env_wm_apply` `0x803dab48` (`+0x3a8` = palette colour `0x52`) (source: [palette-chain.md](palette-chain.md) `STOPGAP(exposure-tint)`) | More zoo code: read palette colour `0x52` once confirmed |
 | `tonemap-kp` | `zoo/render/scene_inputs.h` `exposure_k`, `bloom_p` | `HdrComposeParam`.cBaseParam k = p = 1, the Sage Room capture's | Untraced (the post step's tonemap writer) (source: [palette-chain.md](palette-chain.md) `STOPGAP(tonemap-kp)`) | RE: the `HdrComposeParam` writer |
 
