@@ -118,7 +118,7 @@ void diag_trace_frame(void) {
     if (checked) return;
     checked = 1;
     if (ntraces < 0) trace_parse();
-    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60};
+    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60, 0x80435bc0};
     for (int i = 0; i < ntraces; i++) {
         int ok = 0;
         for (size_t s = 0; s < sizeof sites / sizeof *sites; s++) ok |= sites[s] == traces[i].pc;
@@ -221,6 +221,21 @@ static void walk_model(uint64_t m, int list, int head, int depth) {
     hos_log("modelwalk: list %d head %d node %d model %#llx %s: +0x2d0 %g %g %g +0x2fc %#llx [[+0x48]+0x70] %#llx [[+0x18]+8] %#llx",
             list, head, depth, (unsigned long long)m, name, t[0], t[1], t[2], (unsigned long long)rd(m + 0x2fc, 4),
             (unsigned long long)byte70, (unsigned long long)seed);
+    if (u != ~0ull && u) {   /* (an instanced model: X = [model+0x48], its instances [[X+0x10] + 8i] (h[X+0x22] of them), X+0x8c the
+                                AABB of their spheres; per instance I: I+0x86, the translation I+0x3c / +0x4c / +0x5c, [I+0x28]'s sphere) */
+        const uint64_t ni = rd(u + 0x22, 2) & 0xffff, arr = rd(u + 0x10, 8);
+        hos_log("modelwalk:   model %#llx X %#llx instances %llu at %#llx; X+0x8c %g %g %g %g %g %g", (unsigned long long)m,
+                (unsigned long long)u, (unsigned long long)ni, (unsigned long long)arr, rf(u + 0x8c), rf(u + 0x90), rf(u + 0x94),
+                rf(u + 0x98), rf(u + 0x9c), rf(u + 0xa0));
+        for (uint64_t i = 0; i < ni && i < 512 && arr != ~0ull; i++) {
+            const uint64_t I = rd(arr + 8 * i, 8);
+            if (I == ~0ull || !I) continue;
+            const uint64_t sp = rd(I + 0x28, 8);
+            hos_log("modelwalk:     instance %llu I %#llx +0x86 %#llx t %g %g %g sphere %g %g %g %g", (unsigned long long)i,
+                    (unsigned long long)I, (unsigned long long)(rd(I + 0x86, 2) & 0xffff), rf(I + 0x3c), rf(I + 0x4c), rf(I + 0x5c),
+                    sp == ~0ull ? 0.f : rf(sp), sp == ~0ull ? 0.f : rf(sp + 4), sp == ~0ull ? 0.f : rf(sp + 8), sp == ~0ull ? 0.f : rf(sp + 12));
+        }
+    }
     {   /* (cull_cpu_shapes takes the 16 bytes at [model+0x60] as the sphere when it is not model+0x68) */
         const uint64_t q = rd(m + 0x60, 8);
         float f[4] = {0, 0, 0, 0};
@@ -235,6 +250,58 @@ static void walk_model(uint64_t m, int list, int head, int depth) {
         if (p == ~0ull || !sread(p, f, sizeof f)) break;
         hos_log("modelwalk:   model %#llx shape %d at %#llx: %g %g %g %g | %g %g %g %g", (unsigned long long)m, s, (unsigned long long)p,
                 f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7]);
+    }
+}
+/* (draw_deformable_model 0x80435bc0, the drawable vtable 0x84bfbd20's +0x30, called by draw_shape 0x8008fa48 with x0 the
+   drawable [item+0x88]+8, x1 draw_shape's x1, x2 a frame whose +8 is the shape item. Traced at debug.dump's present only;
+   with debug.modelwalk, each model ([item+8]) once: its name, the 0xc-byte entries at [[model+0x38]+0x10] (bytes +4, +5;
+   h[[model+0x38]+0x1c] of them) and the 0x14-byte entries at [[model+0x38]+8] (u32 +4 and +0x10), and the item's
+   h[item+0x18] shape record [[model+0x100] + h x 0x70 + 0x38]) */
+static long long diag_dump_present(void) {
+    static long long at = -2;
+    if (at == -2) {
+        const char *p = setting_str(SET_DBG_DUMP);
+        if (!p || !*p) p = setting_str(SET_DBG_BLOCKDUMP);
+        if (!p || !*p) p = setting_str(SET_DBG_DRAWLOG);
+        at = p && *p ? atoll(p) : -1;
+    }
+    return at;
+}
+PATCH_AT(0x80435bc0, word(0xd503237f), before, none, diag_trace_80435bc0, x0, x1, x2, x3, x29, x30) {
+    if (diag_dump_present() < 0 || hos_present_count != diag_dump_present()) return;
+    if (*setting_str(SET_DBG_TRACE)) {
+        const uint64_t x[4] = {x0, x1, x2, x3};
+        trace_hit(0x80435bc0, x, x29, x30);
+    }
+    if (!setting_bool(SET_DBG_MODELWALK)) return;
+    static uint64_t seen[256];
+    static int nseen;
+    const uint64_t item = rd(x2 + 8, 8), m = item == ~0ull ? ~0ull : rd(item + 8, 8);
+    if (m == ~0ull || !m) return;
+    const uint64_t h = rd(item + 0x18, 2) & 0xffff, shapes = rd(m + 0x100, 8);
+    const uint64_t rec = shapes == ~0ull ? ~0ull : rd(shapes + h * 0x70 + 0x38, 8);
+    hos_log("modelwalk: deformable item %#llx model %#llx shape %llu rec %#llx: %g %g %g | %g", (unsigned long long)item,
+            (unsigned long long)m, (unsigned long long)h, (unsigned long long)rec, rec == ~0ull ? 0.f : rf(rec),
+            rec == ~0ull ? 0.f : rf(rec + 4), rec == ~0ull ? 0.f : rf(rec + 8), rec == ~0ull ? 0.f : rf(rec + 0x10));
+    for (int i = 0; i < nseen; i++)
+        if (seen[i] == m) return;
+    if (nseen < 256) seen[nseen++] = m;
+    const uint64_t a = rd(m + 0x78, 8), b = a == ~0ull ? ~0ull : rd(a + 8, 8);
+    char name[96];
+    if (b == ~0ull) snprintf(name, sizeof name, "?");
+    else walk_name(b + 0x14, name, sizeof name);
+    const uint64_t t = rd(m + 0x38, 8);
+    const uint64_t nm = t == ~0ull ? 0 : rd(t + 0x1c, 2) & 0xffff, e = t == ~0ull ? ~0ull : rd(t + 0x10, 8),
+                   w = t == ~0ull ? ~0ull : rd(t + 8, 8);
+    hos_log("modelwalk: deformable model %#llx %s: [model+0x38] %#llx materials %llu", (unsigned long long)m, name,
+            (unsigned long long)t, (unsigned long long)nm);
+    for (uint64_t i = 0; i < nm && i < 64; i++) {
+        uint8_t eb[0xc] = {0}, wb[0x14] = {0};
+        const int eok = e != ~0ull && sread(e + 0xc * i, eb, sizeof eb), wok = w != ~0ull && sread(w + 0x14 * i, wb, sizeof wb);
+        uint32_t w4 = 0, w10 = 0;
+        memcpy(&w4, wb + 4, 4), memcpy(&w10, wb + 0x10, 4);
+        hos_log("modelwalk:   material %llu: +0x10 entry%s +4 %#x +5 %#x; +8 entry%s +4 %#x +0x10 %#x", (unsigned long long)i,
+                eok ? "" : " (unread)", eb[4], eb[5], wok ? "" : " (unread)", w4, w10);
     }
 }
 void diag_walk_frame(void) {

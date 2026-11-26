@@ -1,7 +1,7 @@
 # A zoo sample: the game's view of HyruleField_Child, for the zoo to render and compare.
-# Made by tools/dump/sample_from_run.py from work/oot/runs/seed_hyrulefield_child (game-derived files stay there).
+# Made by tools/dump/sample_from_run.py from work/oot/runs/verify_hf_seed (game-derived files stay there).
 # Capture: make_chisel_overlay.py work/overlay/sample_hyrulefield_child --route newgame --banc HyruleField_Child --start HyruleField_FrontOfMarket --hour 12:00
-#          ounce run oot --headless --exclusive --seconds 40 --name seed_hyrulefield_child --set fs.overlay=$PWD/work/overlay/sample_hyrulefield_child
+#          ounce run oot --headless --exclusive --seconds 40 --name verify_hf_seed --set fs.overlay=$PWD/work/overlay/sample_hyrulefield_child
 #          --set debug.blockdump=1500 --set debug.drawlog=1500 --set debug.texdump=1500 --set input.fixed_step=60 --set debug.seed=0x5eed --set debug.texdumpprog=27e4d19777b634e0
 base = "HyruleField_Child"
 start = "HyruleField_FrontOfMarket"
@@ -9,12 +9,12 @@ keep = ["*"]
 hour = 12   # the clock set as the map loaded (12:00); the game's clock runs on to the present
 
 [capture]
-run = "seed_hyrulefield_child"
+run = "verify_hf_seed"
 present = 1500   # the dumped present: blockdump, drawlog, texdump at it
 frame = "frame.png"   # the presented frame at that present, 1280x720 (the game renders 1920x1080)
 render_size = [1920, 1080]
 frame_counter = 1499   # camera block m15
-camera_bindings = 3000   # draws that bound the main camera block (of 8 distinct 0x3500 blocks)
+camera_bindings = 2997   # draws that bound the main camera block (of 7 distinct 0x3500 blocks)
 seed = "0x5eed"   # debug.seed: the boot tick, the fluid's phase generator, the Vfx3 seeds (MurmurHash3_x86_32 of the names)
 timed_inputs = "hyrulefield_child.timed.tsv"   # the run's creations, fluid update counts and frame-start images (determinism.c)
 banc_files = "HyruleField/HyruleField_Child"   # romfs Banc/<folder>/<file>_Static / _Dynamic
@@ -49,22 +49,22 @@ clock = 43200   # the overlay's set time 12:00 in seconds: [env+0xd48]+0x28, the
 [player_wind]   # env 0x23c..0x2ac, scene_env_procedural_update 0x80494700 (scene = [G+0x1e8])
 player_param = 1.1699999570846558   # 0x23c: G+0x2a8, a PlayerGameParam word (STOPGAP(player-param-word))
 b68 = [-0.53125, 0.75, 0.03125, 150.60882568359375, 100.0, 0.0, 0.0, 0.0]   # 0x240..0x25c: [scene+0xb68]+0x2860 (STOPGAP(env-b68-words))
-wind_speed = 2.357311248779297   # 0x260: scene+0xdf8, eased per update (history)
+wind_speed = 4.413188934326172   # 0x260: scene+0xdf8, eased per update (history)
 wind_direction = [-0.78951495885849, 0.0, -0.613731324672699]   # 0x264: scene+0xdec (STOPGAP(wind-direction))
 eb4 = 12.0   # 0x2a0 (0x2a4 = it / 24): scene+0xeb4 (STOPGAP(env-eb4))
-wind_clock = 20.749422073364258   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
+wind_clock = 38.009761810302734   # 0x2a8: scene+0xeb8, the sum of speed x step / 120 (history)
 g2ac = 0.0   # 0x2ac: G+0x2ac (STOPGAP(player-g2ac))
 
 [volume_fog]   # the froxel chain's SceneContext (882 u2, 0x3a00): run-time state a still cannot derive
-clock = 17.88323211669922   # +0x188: fog+0xc88, the sum of the frame times
-frame = 1073   # +0x1c4: fog+0xc8c, the fog's frame counter
-wind = [-31.962718963623047, 0.0, -24.846355438232422]   # +0x1f0: fog+0x1198, the sum of dt x wind speed x wind direction
+clock = 17.849899291992188   # +0x188: fog+0xc88, the sum of the frame times
+frame = 1071   # +0x1c4: fog+0xc8c, the fog's frame counter
+wind = [-58.42637634277344, 0.0, -45.417999267578125]   # +0x1f0: fog+0x1198, the sum of dt x wind speed x wind direction
 z_power = 1.0   # +0x18c: fog+0x11a8, the dynamic slice power (or the WorldParam ConstantZPow)
 z_power_last = 1.0   # +0x1ac: fog+0x11ac, the previous frame's
 height_map_layer = 0   # +0x1ec / 4: the multi-layer height map's entry (the player's height picks it)
 
 [vfx]   # the Vfx3 system's run-time state a still cannot derive
-wind = [-1.8611325025558472, 0.0, -1.4467557668685913]   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw
+wind = [-3.484278678894043, 0.0, -2.708512306213379]   # c14 +0x1c0: [sys+0xea0], the wind f_832c4c40 sets (0x832c7234), the same in every emitter draw
 
 [world_offset]   # the split of the draws' c4 world translation (blocks-camera.md): cell, full or zero
 # (sample_from_run.py world_offset_modes: draws matched to the banc actor at their world translation; per
@@ -74,19 +74,19 @@ Land_HrlField_CastleGate_A_03 = "zero"   # 1 instances
 Land_HrlField_CastleGate_A_04 = "zero"   # 1 instances
 Land_HrlField_EponaObstacles_Cliff_A_02 = "zero"   # 1 instances
 Land_HrlField_EponaObstacles_Rock_A_01 = "zero"   # 1 instances
-Land_HrlField_FarMountain_A_01 = "zero"   # 6 instances
-Land_HrlField_FarMountain_A_02_UnBake = "zero"   # 10 instances
+Land_HrlField_FarMountain_A_01 = "zero"   # 5 instances
+Land_HrlField_FarMountain_A_02_UnBake = "zero"   # 9 instances
 Land_HrlField_FarWheat = "full"   # 20 instances
 Land_HrlField_FieldProp_A_01 = "zero"   # 1 instances
 Land_HrlField_FlagEmblem_A_01 = "zero"   # 2 instances
 Land_HrlField_KokiriCliff_A_01 = "zero"   # 6 instances
 Land_HrlField_MatsuCliff_M_03 = "zero"   # 1 instances
-Land_HrlField_MiddleMountain_A_01_UnBake = "zero"   # 12 instances
-Land_HrlField_MiddleMountain_A_03_UnBake = "zero"   # 10 instances
+Land_HrlField_MiddleMountain_A_01_UnBake = "zero"   # 10 instances
+Land_HrlField_MiddleMountain_A_03_UnBake = "zero"   # 8 instances
 Land_HrlField_Middle_Cliff_A_01 = "zero"   # 13 instances
 Land_HrlField_Middle_Cliff_A_02 = "zero"   # 11 instances
 Land_HrlField_Middle_Cliff_A_03 = "zero"   # 15 instances
-Land_HrlField_Middle_Cliff_A_04 = "zero"   # 12 instances
+Land_HrlField_Middle_Cliff_A_04 = "zero"   # 11 instances
 Land_HrlField_ProceduralIvy_B = "zero"   # 1 instances
 Land_HrlField_ProceduralIvy_E = "zero"   # 1 instances
 Land_HrlField_ReductionCliff_A_01 = "zero"   # 1 instances
@@ -99,13 +99,12 @@ Land_HrlField_Riverbank_A_04 = "zero"   # 3 instances
 Land_HrlField_RockGround_A_01 = "zero"   # 8 instances
 Land_HrlField_RockGround_B_01 = "zero"   # 3 instances
 Land_HrlField_RockGround_B_02 = "zero"   # 1 instances
-Land_HrlField_Rock_A_01 = "zero"   # 10 instances
+Land_HrlField_Rock_A_01 = "zero"   # 8 instances
 Land_HrlField_Rock_B_01 = "zero"   # 3 instances
 Land_HrlField_Rock_C_01 = "zero"   # 3 instances
 Land_HrlField_Rock_C_02 = "zero"   # 3 instances
-Land_HrlField_Rock_C_03 = "zero"   # 2 instances
-Land_HrlField_Rock_C_04 = "zero"   # 10 instances
-Land_HrlField_Rock_C_05 = "zero"   # 3 instances
+Land_HrlField_Rock_C_04 = "zero"   # 5 instances
+Land_HrlField_Rock_C_05 = "zero"   # 2 instances
 Land_HrlField_Rock_D_01 = "zero"   # 1 instances
 Land_HrlField_Rock_F_01 = "zero"   # 13 instances
 Land_HrlField_Rock_F_02 = "zero"   # 5 instances
