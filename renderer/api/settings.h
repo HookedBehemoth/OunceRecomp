@@ -186,11 +186,13 @@ extern "C" {
     S(DBG_BLOCKDUMP, "debug.blockdump", DEV, "", "<present>: the bytes of every uniform and storage buffer bound per draw and dispatch") \
     S(DBG_TEXDUMP, "debug.texdump", DEV, "", "<present>: the texels of every texture without an asset name a scene-colour draw samples") \
     S(DBG_TEXDUMPID, "debug.texdumpid", DEV, "", "<hex id> or <hex gpu va>+<hex off> (a u32 handle read there),...: with debug.texdump, those pool textures described and copied (asset textures too) at its present") \
+    S(DBG_SPVDUMP, "debug.spvdump", DEV, "", "<folder>: each graphics stage translated (not read from the program cache) written there as <stage code key>.spv (a diagnosis). Do not pair it with debug.nolate: without the late pass, mesh stages that spill lose the AMD device") \
     S(DBG_DRAWCUT, "debug.drawcut", DEV, "", "<fs hex>@<x>:<y>:<z>[#a-b],...: at debug.dump's present and the two after, the draws of that fragment program whose c4 world translation is within 0.01 of the point (the a-th to b-th of them in the present, from 0) are not drawn (logged)") \
     S(DBG_TEXDUMPPROG, "debug.texdumpprog", DEV, "", "<hex key>[@<present>],...: with debug.texdump, the textures and images of each program's first dispatch at or after that present, copied before it") \
     S(DBG_MESHLOG, "debug.meshlog", DEV, "", "mesh draws logged (a value: their filter)")                                     \
     B(DBG_LATEVERTEX, "debug.latevertex", DEV, 0, "late vertex fetch for every program")                                      \
-    B(DBG_NOLATE, "debug.nolate", DEV, 0, "no late SPIR-V edits")                                                             \
+    B(DBG_NOLATE, "debug.nolate", DEV, 0, "no late SPIR-V edits (refused without debug.nolate_unsafe: spilling mesh stages lose the AMD device)") \
+    B(DBG_NOLATE_UNSAFE, "debug.nolate_unsafe", DEV, 0, "debug.nolate allowed (it can reset the GPU on AMD)") \
     S(DBG_LOOPCAP, "debug.loopcap", DEV, "", "shader loops capped at that count")                                             \
     B(DBG_NOCHANMAP, "debug.nochanmap", DEV, 0, "the game's swizzle alone")                                                   \
     B(DBG_PHLOG, "debug.phlog", DEV, 0, "placeholder textures logged")                                                        \

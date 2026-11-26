@@ -275,6 +275,14 @@ private:
 // <stamp shared>
 // ---- the profile (vk_shader.cpp make_profile with RX_VK_DESC_HEAP_BDA=2 on layer 0) ----
 Shader::Profile make_profile() {
+    // (debug.nolate guard: without the late pass, task+mesh stages that spill registers lose the AMD device (a GPU reset,
+    // VRAM lost); refused unless debug.nolate_unsafe is given too. Checked before the first stage is translated)
+    if (dbg(SET_DBG_NOLATE) && !dbg(SET_DBG_NOLATE_UNSAFE)) {
+        logf("direct: FATAL: debug.nolate is refused: without the late register pass, spilling task+mesh stages reset the GPU on "
+             "AMD. Set debug.nolate_unsafe=1 as well to run it anyway");
+        if (host && host->log_flush) host->log_flush();
+        os_exit(89);
+    }
     // (debug.loopcap=<n>, a diagnosis: the trips the translator's loop safety counter allows, 8192 without it; in the
     // caches' stamps, device_stamp)
     if (const char* v = dbg_value(SET_DBG_LOOPCAP); v && std::atoi(v) > 0) {
@@ -1045,6 +1053,14 @@ void publish(Family& s, Variant* v, uint64_t serial) {
 
 // <stamp graphics>
 // ---- translation (vk_shader.cpp translate_into's graphics half), from the stages' code alone ----
+/// debug.spvdump (diagnosis): a translated stage's SPIR-V written as <folder>/<code key>.spv
+void spv_dump(uint64_t key, const std::vector<uint32_t>& spirv) {
+    static const char* dir = dbg_value(SET_DBG_SPVDUMP);
+    if (!dir || !*dir) return;
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/%016llx.spv", dir, (unsigned long long)key);
+    if (FILE* f = std::fopen(path, "wb")) std::fwrite(spirv.data(), 4, spirv.size(), f), std::fclose(f);
+}
 /// A stage's SPIR-V: its bindings numbered from 0, its own (each stage's shader object has its own mappings, finish()), so a
 /// stage's SPIR-V does not depend on the stages beside it
 std::vector<uint32_t> emit_stage(VkShaderStageFlagBits stage, const Shader::RuntimeInfo& rt, Shader::IR::Program& program) {
@@ -1067,6 +1083,7 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
         vst.nvn_stage = 0, vst.vk_stage = VK_SHADER_STAGE_VERTEX_BIT;
         vst.spirv = emit_stage(VK_SHADER_STAGE_VERTEX_BIT, vrt, vs->program);
         schedule_late(vst.spirv, late_vertex());
+        spv_dump(vsc.key, vst.spirv);
         vst.info = vs->program.info;
         vst.c1 = vsc.c1;
         std::unique_ptr<Translation> gs;
@@ -1091,6 +1108,7 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
             VStage& fst = v.stages.emplace_back();
             fst.nvn_stage = 1, fst.vk_stage = VK_SHADER_STAGE_FRAGMENT_BIT;
             fst.spirv = emit_stage(VK_SHADER_STAGE_FRAGMENT_BIT, frt, fs->program);
+            spv_dump(fsc->key, fst.spirv);
             fst.info = fs->program.info;
             fst.c1 = fsc->c1;
         }
