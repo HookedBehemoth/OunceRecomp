@@ -167,7 +167,11 @@ PATCH_AT(0x83b0dcd0, word(0xd503237f), before, none, diag_trace_83b0dcd0, x0, x1
     const uint64_t x[4] = {x0, x1, x2, x3};
     trace_hit(0x83b0dcd0, x, x29, x30);
 }
+static void bake_ref_log(const char *what, uint64_t base_obj, uint64_t base, uint64_t me, uint64_t x29, uint64_t x30);
+static int modelwalk_on(void);
+/* (bake_data_record_ref: x0 the DataElement, x2 the ModelElement; with debug.modelwalk also logs DE+0x14 (bake_ref_log)) */
 PATCH_AT(0x83ad7b60, word(0xf9402c08), before, none, diag_trace_83ad7b60, x0, x1, x2, x3, x29, x30) {
+    if (modelwalk_on()) bake_ref_log("datarecordref DE", x0, x0 + 0x14, x2, x29, x30);
     if (!*setting_str(SET_DBG_TRACE)) return;
     const uint64_t x[4] = {x0, x1, x2, x3};
     trace_hit(0x83ad7b60, x, x29, x30);
@@ -292,6 +296,194 @@ static void walk_unnamed(uint64_t m) {
                 (unsigned long long)(rd(S + 0x54, 2) & 0xffff), rf(S + 0x40), rf(S + 0x44), rf(S + 0x48), rf(S + 0x4c));
     }
 }
+/* ---- the per-view instance cull's state (debug.modelwalk, at debug.dump's present; shadows.md "Recipe: the per-view
+   instance cull"): raw dumps under the run folder's cullwalk/, each named in a "cullwalk: file" log line ---- */
+#ifdef _WIN32
+#include <direct.h>
+static void cw_mkdir(void) { _mkdir("cullwalk"); }
+#else
+#include <sys/stat.h>
+static void cw_mkdir(void) { mkdir("cullwalk", 0755); }
+#endif
+/* (n bytes at a into cullwalk/<name>; unreadable 4 KiB pieces are written as zeros and counted) */
+static void cw_dump(const char *name, uint64_t a, uint64_t n) {
+    if (n > (64ull << 20)) {
+        hos_log("cullwalk: file %s: %#llx bytes at %#llx not written (over 64 MiB)", name, (unsigned long long)n, (unsigned long long)a);
+        return;
+    }
+    cw_mkdir();
+    char path[160];
+    snprintf(path, sizeof path, "cullwalk/%s", name);
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        hos_log("cullwalk: file %s: cannot create", path);
+        return;
+    }
+    static uint8_t buf[4096];
+    uint64_t bad = 0;
+    for (uint64_t o = 0; o < n; o += sizeof buf) {
+        const size_t k = (size_t)(n - o < sizeof buf ? n - o : sizeof buf);
+        if (!sread(a + o, buf, k)) memset(buf, 0, k), bad += k;
+        fwrite(buf, 1, k, f);
+    }
+    fclose(f);
+    hos_log("cullwalk: file %s = %#llx bytes at %#llx, %llu unreadable", path, (unsigned long long)n, (unsigned long long)a, (unsigned long long)bad);
+}
+/* (the view count: w3 of cull_cpu_shapes's calls at debug.dump's present, the largest seen) */
+static uint32_t cw_views;
+/* (per instanced model X once: w[X+0x30] the view count; per view i the record [X+0x38] + 0x10 i (16 bytes, raw) and its
+   count w +0; per instance I: w I+0x6c and per view i the record [I+8] + 0x40 i: w +8, f +0xc, f +0x10, b +0x14, b +0x15.
+   Lines go to cullwalk/instances.tsv) */
+static float rf(uint64_t a);
+static void cw_instances(uint64_t m, const char *name, uint64_t X) {
+    static uint64_t seen[8192];
+    static int nseen;
+    for (int i = 0; i < nseen; i++)
+        if (seen[i] == X) return;
+    if (nseen < 8192) seen[nseen++] = X;
+    static FILE *f;
+    if (!f) {
+        cw_mkdir();
+        f = fopen("cullwalk/instances.tsv", "w");
+        if (!f) return;
+        fprintf(f, "kind\tmodel\tname\tX\tvalues\n");
+        hos_log("cullwalk: file cullwalk/instances.tsv (per instanced model: views, lists; per instance: +0x6c, the per-view records)");
+    }
+    const uint64_t nv = rd(X + 0x30, 4) & 0xffffffff, lists = rd(X + 0x38, 8);
+    fprintf(f, "model\t%#llx\t%s\t%#llx\tviews %llu lists %#llx\n", (unsigned long long)m, name, (unsigned long long)X,
+            (unsigned long long)nv, (unsigned long long)lists);
+    for (uint64_t i = 0; i < nv && i < 64 && lists != ~0ull; i++) {
+        uint8_t r[16] = {0};
+        const int ok = sread(lists + 0x10 * i, r, sizeof r);
+        uint32_t cnt;
+        uint64_t q8;
+        memcpy(&cnt, r, 4), memcpy(&q8, r + 8, 8);
+        fprintf(f, "list\t%#llx\t%s\t%#llx\tview %llu%s count %u raw", (unsigned long long)m, name, (unsigned long long)X, (unsigned long long)i,
+                ok ? "" : " (unreadable)", cnt);
+        for (int b = 0; b < 16; b++) fprintf(f, " %02x", r[b]);
+        fprintf(f, "\n");
+        /* (the entries: 0x28 bytes each at [list+8] (shadows.md "Instanced models"): w e+0x1c, w e+0x20, b e+0x26, and
+           the raw 0x28 bytes) */
+        for (uint32_t j = 0; ok && j < cnt && j < 4096 && q8 && q8 != ~0ull; j++) {
+            uint8_t e[0x28];
+            const int eok = sread(q8 + 0x28ull * j, e, sizeof e);
+            uint32_t w1c, w20;
+            memcpy(&w1c, e + 0x1c, 4), memcpy(&w20, e + 0x20, 4);
+            fprintf(f, "entry\t%#llx\t%s\t%#llx\tview %llu %u%s +0x1c %#x +0x20 %#x +0x26 %u raw", (unsigned long long)m, name,
+                    (unsigned long long)X, (unsigned long long)i, j, eok ? "" : " (unreadable)", w1c, w20, e[0x26]);
+            for (int b = 0; b < 0x28; b++) fprintf(f, " %02x", e[b]);
+            fprintf(f, "\n");
+        }
+    }
+    const uint64_t ni = rd(X + 0x22, 2) & 0xffff, arr = rd(X + 0x10, 8);
+    for (uint64_t k = 0; k < ni && k < 4096 && arr != ~0ull; k++) {
+        const uint64_t I = rd(arr + 8 * k, 8);
+        if (I == ~0ull || !I) continue;
+        const uint64_t recs = rd(I + 8, 8);
+        fprintf(f, "instance\t%#llx\t%s\t%#llx\t%llu I %#llx +0x6c %#llx [I+8] %#llx", (unsigned long long)m, name, (unsigned long long)X,
+                (unsigned long long)k, (unsigned long long)I, (unsigned long long)(rd(I + 0x6c, 4) & 0xffffffff), (unsigned long long)recs);
+        for (uint64_t i = 0; i < nv && i < 64 && recs != ~0ull && recs; i++) {
+            const uint64_t r = recs + 0x40 * i;
+            uint8_t b14 = 0xff, b15 = 0xff;
+            sread(r + 0x14, &b14, 1), sread(r + 0x15, &b15, 1);
+            fprintf(f, " | v%llu +8 %#llx +0xc %g +0x10 %g +0x14 %u +0x15 %u", (unsigned long long)i, (unsigned long long)(rd(r + 8, 4) & 0xffffffff),
+                    rf(r + 0xc), rf(r + 0x10), b14, b15);
+        }
+        fprintf(f, "\n");
+    }
+    fflush(f);
+}
+/* (a DepthBufferEx DBX (re-deep.md request 5): h DBX+0x10, b DBX+0x13 (the current slot), w DBX+0x18 (the frame counter),
+   and per result slot k < 2 (the buffer object DBX+0x2bb0 + 0x90 k, its memory [obj+0x18] + w[[[obj+0x10]]+4], as
+   report_reader_a 0x80365f00 reads it at 0x80365fb4, 0x80365fec..0x80366004) the stamp w mem+0x1540; raw DBX+0..+0x40 and DBX+0x2cd0..+0x31c0, w DBX+0x37bc
+   and +0x37c0 (GW, GH), and [DBX+0x2cd8] for 8 GW GH bytes, into cullwalk/<tag>_dbx_*.bin) */
+static void cw_dbx(const char *tag, uint64_t D) {
+    const uint64_t gw = rd(D + 0x37bc, 4) & 0xffffffff, gh = rd(D + 0x37c0, 4) & 0xffffffff;
+    uint8_t b13 = 0xff;
+    sread(D + 0x13, &b13, 1);
+    uint64_t stamp[2], mem[2];
+    for (int k = 0; k < 2; k++) {
+        const uint64_t obj = D + 0x2bb0 + 0x90 * (uint64_t)k, o10 = rd(obj + 0x10, 8), o10p = o10 == ~0ull ? ~0ull : rd(o10, 8),
+                       base = rd(obj + 0x18, 8), off = o10p == ~0ull ? ~0ull : rd(o10p + 4, 4) & 0xffffffff;
+        mem[k] = base == ~0ull || off == ~0ull ? ~0ull : base + off;
+        stamp[k] = mem[k] == ~0ull ? ~0ull : rd(mem[k] + 0x1540, 4) & 0xffffffff;
+    }
+    hos_log("cullwalk: %s DBX %#llx h+0x10 %#llx b+0x13 %u w+0x18 (counter) %lld; slot 0 mem %#llx stamp %lld; slot 1 mem %#llx stamp %lld; "
+            "w+0x37bc %llu w+0x37c0 %llu [DBX+0x2cd8] %#llx", tag, (unsigned long long)D, (unsigned long long)(rd(D + 0x10, 2) & 0xffff), b13,
+            (long long)(int32_t)rd(D + 0x18, 4), (unsigned long long)mem[0], (long long)(int32_t)stamp[0], (unsigned long long)mem[1],
+            (long long)(int32_t)stamp[1], (unsigned long long)gw, (unsigned long long)gh, (unsigned long long)rd(D + 0x2cd8, 8));
+    char name[128];
+    snprintf(name, sizeof name, "%s_dbx_0.bin", tag);
+    cw_dump(name, D, 0x40);
+    snprintf(name, sizeof name, "%s_dbx_2cd0.bin", tag);
+    cw_dump(name, D + 0x2cd0, 0x31c0 - 0x2cd0);
+    if (gw != 0xffffffffull && gh != 0xffffffffull) {
+        snprintf(name, sizeof name, "%s_dbx_grid.bin", tag);
+        cw_dump(name, rd(D + 0x2cd8, 8), 8 * gw * gh);
+    }
+}
+/* (an occluder O: O+0..+0x740, the cell array [O+0x668] (8 w[O+0x5c0] w[O+0x5c4] bytes), the pyramid array [O+0x6b8]
+   (0xc w[O+0x6b0]), the level table [O+0x6c8] (6 w[O+0x6c0]), into cullwalk/<tag>_occluder*.bin) */
+static void cw_occluder(const char *tag, uint64_t O) {
+    const uint64_t cx = rd(O + 0x5c0, 4) & 0xffffffff, cy = rd(O + 0x5c4, 4) & 0xffffffff, np = rd(O + 0x6b0, 4) & 0xffffffff,
+                   nl = rd(O + 0x6c0, 4) & 0xffffffff;
+    hos_log("cullwalk: %s occluder %#llx: w+0 %#llx w+0x5c0 %llu w+0x5c4 %llu [+0x668] %#llx w+0x6b0 %llu [+0x6b8] %#llx w+0x6c0 %llu [+0x6c8] %#llx",
+            tag, (unsigned long long)O, (unsigned long long)(rd(O, 4) & 0xffffffff), (unsigned long long)cx, (unsigned long long)cy,
+            (unsigned long long)rd(O + 0x668, 8), (unsigned long long)np, (unsigned long long)rd(O + 0x6b8, 8), (unsigned long long)nl,
+            (unsigned long long)rd(O + 0x6c8, 8));
+    char name[128];
+    snprintf(name, sizeof name, "%s_occluder.bin", tag);
+    cw_dump(name, O, 0x740);
+    if (cx != 0xffffffffull && cy != 0xffffffffull) {
+        snprintf(name, sizeof name, "%s_occluder_cells.bin", tag);
+        cw_dump(name, rd(O + 0x668, 8), 8 * cx * cy);
+    }
+    snprintf(name, sizeof name, "%s_occluder_pyramid.bin", tag);
+    cw_dump(name, rd(O + 0x6b8, 8), 0xc * np);
+    snprintf(name, sizeof name, "%s_occluder_levels.bin", tag);
+    cw_dump(name, rd(O + 0x6c8, 8), 6 * nl);
+}
+/* (per list L, from diag_walk_frame (patches_frame, at the present; not ordered with job_calc_runner): the views
+   [L+0x3280] + 0x830 v, v < cw_views: the header words, the view's 0x830 bytes, each distinct camera record ([view+0x18],
+   [view+0x20]) 0x270 bytes, the view's DBX ([[L+0x1b70]+0x10] + 0x53d8 v + 0x1c0, cw_dbx) and its occluder O =
+   [view+0x818] when non-null (cw_occluder); w L+0x3b14) */
+static void cw_views_dump(uint64_t l, uint64_t L) {
+    const uint64_t va = rd(L + 0x3280, 8);
+    hos_log("cullwalk: list %llu L %#llx [L+0x3270] %#llx [L+0x3280] %#llx views %u (cull_cpu_shapes w3); w L+0x3b14 %#llx at present %lld",
+            (unsigned long long)l, (unsigned long long)L, (unsigned long long)rd(L + 0x3270, 8), (unsigned long long)va, cw_views,
+            (unsigned long long)(rd(L + 0x3b14, 4) & 0xffffffff), (long long)hos_present_count);
+    static uint64_t cams[64];
+    static int ncam;
+    for (uint64_t v = 0; v < cw_views && v < 64 && va != ~0ull && va; v++) {
+        const uint64_t w = va + 0x830 * v;
+        uint8_t b[4] = {0xff, 0xff, 0xff, 0xff};
+        sread(w, b, 4);
+        const uint64_t c18 = rd(w + 0x18, 8), c20 = rd(w + 0x20, 8), O = rd(w + 0x818, 8);
+        hos_log("cullwalk: list %llu view %llu at %#llx: h+0 %#x b+1 %u b+2 %u b+3 %u w+0x10 %#llx q+0x18 %#llx q+0x20 %#llx q+0x180 %#llx q+0x818 %#llx",
+                (unsigned long long)l, (unsigned long long)v, (unsigned long long)w, (unsigned)(b[0] | b[1] << 8), b[1], b[2], b[3],
+                (unsigned long long)(rd(w + 0x10, 4) & 0xffffffff), (unsigned long long)c18, (unsigned long long)c20,
+                (unsigned long long)rd(w + 0x180, 8), (unsigned long long)O);
+        char name[96], tag[64];
+        snprintf(name, sizeof name, "list%llu_view%llu.bin", (unsigned long long)l, (unsigned long long)v);
+        cw_dump(name, w, 0x830);
+        snprintf(tag, sizeof tag, "walk_list%llu_view%llu", (unsigned long long)l, (unsigned long long)v);
+        const uint64_t b70 = rd(L + 0x1b70, 8), b10 = b70 == ~0ull ? ~0ull : rd(b70 + 0x10, 8);
+        if (b10 != ~0ull && b10) cw_dbx(tag, b10 + 0x53d8 * v + 0x1c0);
+        else hos_log("cullwalk: list %llu view %llu: [L+0x1b70] %#llx, no DBX", (unsigned long long)l, (unsigned long long)v, (unsigned long long)b70);
+        for (int c = 0; c < 2; c++) {
+            const uint64_t cr = c ? c20 : c18;
+            if (cr == ~0ull || !cr) continue;
+            int known = 0;
+            for (int i = 0; i < ncam; i++) known |= cams[i] == cr;
+            if (known || ncam >= 64) continue;
+            cams[ncam++] = cr;
+            snprintf(name, sizeof name, "camera_%llx.bin", (unsigned long long)cr);
+            cw_dump(name, cr, 0x270);
+        }
+        if (O != ~0ull && O) cw_occluder(tag, O);
+    }
+}
+
 static void walk_model(uint64_t m, int list, int head, int depth) {
     const uint64_t a = rd(m + 0x78, 8), b = a == ~0ull ? ~0ull : rd(a + 8, 8);
     char name[96];
@@ -312,6 +504,7 @@ static void walk_model(uint64_t m, int list, int head, int depth) {
             (unsigned long long)byte70, (unsigned long long)seed);
     if (!strcmp(name, "?") || !strcmp(name, "shape")) walk_unnamed(m);
     walk_items(m, name);
+    if (u != ~0ull && u) cw_instances(m, name, u);
     if (u != ~0ull && u) {   /* (an instanced model: X = [model+0x48], its instances [[X+0x10] + 8i] (h[X+0x22] of them), X+0x8c the
                                 AABB of their spheres; per instance I: I+0x86, the translation I+0x3c / +0x4c / +0x5c, [I+0x28]'s sphere) */
         const uint64_t ni = rd(u + 0x22, 2) & 0xffff, arr = rd(u + 0x10, 8);
@@ -436,6 +629,7 @@ void diag_walk_frame(void) {
     for (uint64_t l = 0; l < n && l < 16 && lists != ~0ull; l++) {
         const uint64_t L = rd(lists + 8 * l, 8);
         if (L == ~0ull) continue;
+        cw_views_dump(l, L);
         const uint64_t V = rd(L + 0x3270, 8);
         uint8_t v39 = 0xff;
         if (V != ~0ull) sread(V + 0x3b39, &v39, 1);
@@ -1168,4 +1362,85 @@ PATCH_AT(0x832c53d4, word(0xb000cec8), before, none, diag_player_g2ac, x8) {
     if (!modelwalk_on() || !at_dump() || lines++ >= 4) return;
     hos_log("playerg2ac: P %#llx vt %#llx f[P+0x188c] %g (%#llx)", (unsigned long long)x8, (unsigned long long)guest_of(rd(x8, 8)), rf(x8 + 0x188c),
             (unsigned long long)rd(x8 + 0x188c, 4));
+}
+
+/* (cull_cpu_shapes 0x8009bb80 (pacibsp): x0, w1 the cull flags, w2, w3 the view count. Once per distinct (w1, w3) at any
+   present, with x0, w2 and the lr chain; at debug.dump's present the largest w3 is kept for cw_views_dump) */
+PATCH_AT(0x8009bb80, word(0xd503237f), before, none, diag_cull_flags, x0, x1, x2, x3, x29, x30) {
+    if (!modelwalk_on()) return;
+    if (at_dump() && (uint32_t)x3 > cw_views) cw_views = (uint32_t)x3;
+    static uint64_t pairs[256];
+    static int npairs;
+    const uint64_t key = (uint64_t)(uint32_t)x1 << 32 | (uint32_t)x3;
+    for (int i = 0; i < npairs; i++)
+        if (pairs[i] == key) return;
+    if (npairs >= 256) return;
+    pairs[npairs++] = key;
+    char chain[256];
+    lr_chain(chain, sizeof chain, x29, x30, 4);
+    hos_log("cullflags: w1 %#x w3 %u (x0 %#llx w2 %#x) first at present %lld; %s", (unsigned)x1, (unsigned)x3, (unsigned long long)x0, (unsigned)x2,
+            (long long)hos_present_count, chain);
+}
+
+/* (the bake record base B a ModelElement's sub-entry gets: per distinct (base object, ME), at most 4000 lines, any present:
+   the object, w at the base (W+0x28 or DE+0x14), [obj+8], ME, w ME+0x20, w ME+0x24, ME+0x28 (q and its string), ME+0x30's
+   string, the lr chain. Per distinct W of bake_slot_record_ref once: the slot object (W-8 or W-0x38, by its vtable
+   0x84c7d680), its index +0x70, its resource +0x68 and that resource's strings. The first W roots $bakew (debug.watch)) */
+static void bake_ref_log(const char *what, uint64_t obj, uint64_t base, uint64_t me, uint64_t x29, uint64_t x30) {
+    static uint64_t seen[8192][2];
+    static int nseen, lines;
+    for (int i = 0; i < nseen; i++)
+        if (seen[i][0] == obj && seen[i][1] == me) return;
+    if (nseen >= 8192 || lines >= 4000) return;
+    seen[nseen][0] = obj, seen[nseen++][1] = me, lines++;
+    char chain[256], guid[96], mname[96];
+    lr_chain(chain, sizeof chain, x29, x30, 4);
+    walk_name(rd(me + 0x28, 8), guid, sizeof guid);
+    walk_name(rd(me + 0x30, 8), mname, sizeof mname);
+    hos_log("bakebase: %s %#llx base w %#llx (%llu) [obj+8] %#llx ME %#llx +0x20 %#llx +0x24 %#llx +0x28 q %#llx (%s) +0x30 (%s); %s at present %lld",
+            what, (unsigned long long)obj, (unsigned long long)(rd(base, 4) & 0xffffffff), (unsigned long long)(rd(base, 4) & 0xffffffff),
+            (unsigned long long)rd(obj + 8, 8), (unsigned long long)me, (unsigned long long)(rd(me + 0x20, 4) & 0xffffffff),
+            (unsigned long long)(rd(me + 0x24, 4) & 0xffffffff), (unsigned long long)rd(me + 0x28, 8), guid, mname, chain, (long long)hos_present_count);
+}
+/* (bake_slot_record_ref 0x83b12340 (ldr x8, [x0, #8]): x0 the wrapper W, x2 the ModelElement) */
+PATCH_AT(0x83b12340, word(0xf9400408), before, none, diag_bake_slot_ref, x0, x2, x29, x30) {
+    if (!modelwalk_on()) return;
+    static int rooted;
+    if (!rooted) {
+        rooted = 1, texwatch_root_set("bakew", x0);
+        hos_log("bakebase: $bakew = %#llx at present %lld", (unsigned long long)x0, (long long)hos_present_count);
+    }
+    static uint64_t ws[256];
+    static int nws;
+    int known = 0;
+    for (int i = 0; i < nws; i++) known |= ws[i] == x0;
+    if (!known && nws < 256) {
+        ws[nws++] = x0;
+        const int first = guest_of(rd(x0 - 8, 8)) == 0x84c7d680;
+        const uint64_t slot = first ? x0 - 8 : x0 - 0x38, res = rd(slot + 0x68, 8);
+        char names[400];
+        object_strings(res, names, sizeof names);
+        hos_log("bakebase: W %#llx is W%d of slot %#llx (vt %#llx) index %lld; W+0x10 %#llx W+0x28 %#llx; resource [slot+0x68] %#llx vt %#llx%s at present %lld",
+                (unsigned long long)x0, first ? 0 : 1, (unsigned long long)slot, (unsigned long long)guest_of(rd(slot, 8)),
+                (long long)(int32_t)rd(slot + 0x70, 4), (unsigned long long)rd(x0 + 0x10, 8), (unsigned long long)(rd(x0 + 0x28, 4) & 0xffffffff),
+                (unsigned long long)res, (unsigned long long)guest_of(rd(res, 8)), names, (long long)hos_present_count);
+    }
+    bake_ref_log("slotrecordref W", x0, x0 + 0x28, x2, x29, x30);
+}
+
+/* (cull_grid_occluder 0x80822260, at 0x80822650 (add sp, sp, #0x280), right after its call of cull_cpu_objects
+   0x808226e0 (x0 = x19 = O, x1 = x20 + 0x2f50, so x20 = DBX), inside job_calc_runner: at debug.dump's present, each
+   call: O (cw_occluder) and DBX (cw_dbx), tagged calc<n>, with the thread and the lr chain) */
+PATCH_AT(0x80822650, word(0x910a03ff), before, none, diag_occluder_built, x19, x20, x29, x30) {
+    if (!modelwalk_on() || !at_dump()) return;
+    static int n;
+    if (n >= 8) return;
+    char tag[32], chain[256];
+    snprintf(tag, sizeof tag, "calc%d", n++);
+    lr_chain(chain, sizeof chain, x29, x30, 3);
+    HosThread *th = hos_self();
+    hos_log("cullwalk: %s: after cull_cpu_objects: O %#llx DBX %#llx on %s at present %lld; %s", tag, (unsigned long long)x19, (unsigned long long)x20,
+            th ? hos_thread_name(th) : "?", (long long)hos_present_count, chain);
+    cw_occluder(tag, x19);
+    cw_dbx(tag, x20);
 }
