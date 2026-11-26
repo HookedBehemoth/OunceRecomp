@@ -11,6 +11,7 @@ This directory describes how OoT runs directly on platform-agnostic Vulkan (AMD,
 - [GPU memory and buffers](memory.md)
 - [Textures and render targets](textures.md)
 - [Scene and pre-recorded lists](scene.md)
+- [Pre-actor placements](pre-actor.md)
 - [UI renderer](ui.md)
 - [Submission, synchronization and present](frame.md)
 - [Frame passes the zoo does not reproduce](frame-passes.md)

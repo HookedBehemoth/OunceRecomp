@@ -758,10 +758,18 @@
 
 # --- game: actors, physics, camera, events, game data, world
 8004ab40 actor_baseproc_executor          # work/assets/native/cpu-to-gpu.md: BaseProc executor: actors, physics, animation
+8036e940 actor_display_judge              # docs/graphics/pre-actor.md: DisplayRadius test of a placement slot against seven reference points (J vfunc +0x48)
+8036cb20 actor_grid_slots_gather          # docs/graphics/pre-actor.md: gathers the placement slots of one grid cell
+805d3de0 actor_info_fill                  # docs/graphics/pre-actor.md: fills an actor info entry from its ActorInfo row; packs +0xe0..+0xe6 into info+0xbc
+802dbd90 actor_info_lookup                # docs/graphics/pre-actor.md: actor info cache entry by name (murmur3); creates the PreActorRenderInfo when UsePreActorRenderer
 804bd8c0 actor_life_write                 # docs/parked-patches.md: an actor's life write (the hearts cheat's sites, the CAS at 0x804bdcf8 and 0x804bded0)
 82c3fab0 actor_player_calc                # work/assets/native/cpu-to-gpu.md: actor/player calc # ? docs/direct/frame-loop.md: called for every actor (~50 a frame) from actor_calc_one
+8068d9b0 actor_preactor_compose_job       # docs/graphics/pre-actor.md: the PreActorModelCompose job: loads PreActorRenderInfo models, builds the type models
+83b036a0 actor_preactor_display_update    # docs/graphics/pre-actor.md: per frame: gather slots, slot+0x98 bit 12 = actor_display_judge
+83b0a9e0 actor_preactor_render_update     # docs/graphics/pre-actor.md: per frame: collects (+0x98 & 0x803681) == 0x3000 slots, groups by type, fills instance records
 82c1d750 actor_records_read_a             # work/assets/native/alloc-transfer.md, games/oot/patches/cull_lists.c: a gather list of object b (f_80586fd0's +0x80, +0x1a8, +0x2d0): flips, reads eleven counts (m1 and m4 only when its first byte is 1; rows after the loads) and its records, zeroed them (stores no-op'd), then builds actor records from them
 82c1d340 actor_records_read_b             # work/assets/native/alloc-transfer.md
+83b044d0 actor_slot_preactor_bind         # docs/graphics/pre-actor.md: binds a slot to its actor info and PreActorRenderInfo; slot+0x98 bit 13 eligibility
 80186a00 actor_update_a                   # work/assets/native/cpu-to-gpu.md: actor update, per actor
 80168320 actor_update_b                   # work/assets/native/cpu-to-gpu.md: actor update, per actor
 80644c80 camera_player_update             # games/oot/patches/mouse_native.c: the player camera's update (patched: mouse look)
