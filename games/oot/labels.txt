@@ -1751,3 +1751,4 @@
 83607630 shape_item_sphere_get            # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": the shape items' vfunc +0x40: rec = [[model+0x100] + h18*0x70 + 0x38]
 83607670 shape_item_part_box_get          # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": shape items' vfunc +0x38: part p's box from [entry+0x40]; false when null
 836225e0 cascade_box_test                 # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": an AABB against each cascade's planes (n-vertex), the multi-part branch
+835b97a0 model_shape_spheres_update       # docs/graphics/shadows.md "Recipe: the per-cascade CPU cull": the default model vfunc +0x2e8 (through g_84ca3158); cull_cpu_shapes inlines it at 0x8009c200

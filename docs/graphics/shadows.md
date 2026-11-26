@@ -433,8 +433,8 @@ values are not traced.
 `cull_cpu_shapes` 0x8009bb80 tests each shape against each cascade at 0x800a0464..0x800a06a0. Here V is the culling
 view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n = F+0x250 is its cascade count.
 
-1. **The item.** The items are the model's shapes: item = `[model+0x158]` + 8·h`[model+0x30 + 2k]` for k <
-   h`[model+0x24]` (0x800a033c; the model's vfunc +0x1f0 when it is not the default `g_84ca3100`). Item+8 is the
+1. **The item.** The items are the model's shapes: item = `[[model+0x158]` + 8·h`[[model+0x30]` + 2k]]` for k <
+   h`[model+0x24]` (`[model+0x30]` is a pointer to the index array, 0x800a033c..0x800a0360; the model's vfunc +0x1f0 when it is not the default `g_84ca3100`). Item+8 is the
    model, item+0x18 h the shape's entry index into model+0x100 (stride 0x70), item+0x1a h the material index.
 2. **The bounds.** When `[model+0x60]` == model+0x68, the sphere is rec = `[[model+0x100] + h[item+0x18]·0x70 +
    0x38]`: centre at rec+0..+8, radius at rec+0x10 (0x800a04f4..0x800a0548). It is read through the item's vfunc
@@ -442,13 +442,25 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
    Otherwise the sphere is `[model+0x60]` (x, y, z, r). This loop reads no field of the instance set `[model+0x48]`
    (below), so it is one sphere per shape, not an AABB.
 
-   rec is in world space. `shape_sphere_world_update` 0x800a8400 (entry, `[model+0xf8]`) writes it at 0x8009c264, when model+0x12 bit 9 is set
-   and `[model+0x60]` == model+0x68:
+   rec is in the space of the model's matrix buffer, which is world space only for a model whose matrices carry its
+   placement. `shape_sphere_world_update` 0x800a8400 (entry, `[model+0xf8]`) writes it at 0x8009c264. That happens
+   when model+0x12 bit 9 (a dirty bit, cleared at 0x8009c200) is set, `[model+0x60]` == model+0x68, and the model's
+   vfunc +0x2e8 is the default (`model_shape_spheres_update` 0x835b97a0, through `g_84ca3158`; otherwise that vfunc runs instead,
+   0x8009bc58..0x8009c1e8):
    - S = `[entry+0]` is the shape; its local sphere is S+0x40 (centre +0..+8, radius +0xc).
    - The centre is M·c, with M = `[[model+0xf8]+0x20]` + h`[S+0x54]`·0x40, the model's matrix buffer: 0x40-byte
      column matrices, translation at +0x30.
    - The radius is scaled by M's column lengths (the squares at 0x800a86ec; that it takes the largest is I).
    - When model+0x2fc bit 8 is set, the cell offset model+0x2d0..+0x2d8 is added back to the centre (0x8009c274).
+
+   Two kinds of model keep a local rec, because their matrix buffer does not place them:
+   - **An instanced model** (`[model+0x48]` != 0): its matrix buffer is the template's (t0 = 0), and the
+     placements are in the instances (below). Its rec, and so this test, sees the file sphere. The instances are
+     culled per pass at draw time instead ("The per-instance draw test" below).
+   - **The terrain** (Terrain.TeraTerrain, a deformable model): its matrices are the template's bones (matrix 1's
+     translation is (0, 5, 0)), so every rec is (0, 5, 0) r 7.07, or (0, 5, 10) for the ZOnly shape. That sphere is
+     outside every HF cascade, so the terrain gets no cascade bit and casts no dynamic shadow. Its h12 is 0x400 at
+     p1500 (bit 9 clear: no update pending); that the values come from 0x800a8400 rather than the file is I.
 
    The model's own sphere (model+0x68, through model+0x118) is the union of these records (0x8009c200..0x8009c320).
    A radius ≤ 0 sets no cascade bit (0x800a05d0).
@@ -538,9 +550,31 @@ of the model's:
 - the sphere test reads X+0x8c, not `[model+0x60]` (0x8009db04, 0x800a3d60, 0x800a6028);
 - when h`[X+0x24]` != 0, X's AABB is tested against the view's box and planes (0x8009dcd0..0x8009de04).
 
-The per-cascade shape test above does not read X: it tests rec (or `[model+0x60]`) for each shape. Whether rec of
-an instanced model is in world space (that is, what `[[model+0xf8]+0x20]` holds for such a model) is U. To settle it,
-log rec next to the instances' spheres.
+**The model's cascade bits.** In the same view loop, the model's per-view word gets its cascade bits (bits 5..,
+0x800a4f94) from a cascade test of its bounds, when the view word's byte +3 bit 6 is set:
+- instanced: X's AABB X+0x74..+0x88 against each cascade's planes (the n-vertex), when the shadow's class
+  function `[F+0x1c0]` is the default `g_84cb5920` (0x800a4e44..0x800a4fa8);
+- not instanced: the sphere `[model+0x60]` against the planes, when `[F+0x1d0]` is the default `g_84cb5928`
+  (0x800a4244..0x800a4398).
+
+The per-cascade shape test above does not read X: it tests rec, which for an instanced model is the local file
+sphere. How the model's word and the items' cascade bits combine into a cascade pass's draw list is I.
+
+**The per-instance draw test** (`draw_bind_object_ubo` 0x800715e0, at draw time, for every pass). The drawer walks
+the instances I = `[X+0x10]` + 8i, i < h`[X+0x22]`, with the pass's draw context D (x1) and the mask w4. It draws I
+only when (0x800716e8..0x8007177c):
+- I+0x86 bit 0 is set;
+- `[I+0x70]` has the bit b`[D+0x38]` (the pass's view index; the writer of I+0x70 is U);
+- `[I+0x80]` & w4 & 0xffff is 0;
+- when h`[[X+8]+0x10]` bit 3 is set, I's world sphere s = `[I+0x28]` (x, y, z, r) passes the view record
+  VR = `[[D+0x18]+0x18]` + b`[D+0x63]`·0x480:
+  1. v = M·s.xyz + t, with M's columns at VR+0x168, +0x178, +0x188 and t at VR+0x198 (the view transform).
+  2. Rejected when VR+0x228 − r > −v.z (near) or VR+0x22c < −v.z − r (far).
+  3. Rejected when the max over the 4 planes (nx, ny, nz, d) at VR+0x68, +0x78, +0x88, +0x98 of (n·v − d) is ≥ r.
+
+  Without bit 3, every live instance in the mask is drawn.
+
+So in a cascade pass the instances are culled one by one against that cascade's view record, by `[I+0x28]`.
 
 ## Open questions
 
