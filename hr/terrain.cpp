@@ -483,6 +483,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         struct Tile {
             float x0, z0, s, lo, hi;
             int level, n;
+            bool main = true;   // (passes the main view's visibility test)
         };
         std::vector<Tile> tiles;
         // (the visibility test of f_8043d720 0x8043d720 for a node's box [x0, x0 + s] x [lo, hi] x [z0, z0 + s], the box
@@ -520,8 +521,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             // minimum and d > tera end_L; or the level above the context's maximum (STOPGAP(terrain-lod): the context's
             // minimum and maximum levels are not read: 0 and none))
             if (s < kLeafBelow || d > end[L + 1]) {
-                if (vis) tiles.push_back({x0, z0, s, lo, hi, L, 32});
-                else st.culled++;
+                tiles.push_back({x0, z0, s, lo, hi, L, 32, vis});
                 return true;
             }
             for (int c = 0; c < 4; c++) {
@@ -530,8 +530,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                     const int ca = area_of(kKindId[kHeight], cx, cz, s / 2);
                     const AreaFile& cf = *t.areas[ca >= 0 ? ca : ha].file(kKindId[kHeight]);
                     const float clo = cf.lo * t.max_height + sc.offset[1], chi = cf.hi * t.max_height + sc.offset[1];
-                    if (vis && visible(cx, cz, s / 2, clo, chi)) tiles.push_back({cx, cz, s / 2, clo, chi, L, 16});
-                    else st.culled++;
+                    tiles.push_back({cx, cz, s / 2, clo, chi, L, 16, vis && visible(cx, cz, s / 2, clo, chi)});
                 }
             }
             return true;
@@ -659,7 +658,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             char label[160];
             std::snprintf(label, sizeof label, "%s L%d n%d (%.3f, %.3f) %.3f m", sc.scene.c_str(), tl.level, tl.n, tl.x0, tl.z0, tl.s);
             auto build = [&](const Prog& p, Draw& d) {
-                d.shape = (uint32_t)st.tiles, d.label = label, d.model = p.sm, d.program = p.index, d.info = p.sm->program(p.index), d.prog = p.p;
+                d.shape = (uint32_t)out.draws.size(), d.label = label, d.model = p.sm, d.program = p.index, d.info = p.sm->program(p.index), d.prog = p.p;
                 for (const auto& [aname, loc] : p.sm->attributes)
                     if (loc == 0) {   // (a0: RG32F at stride 8, the unit grid)
                         VertexFetch& f = d.fetch[0];
@@ -750,13 +749,23 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
             }
             d.fixed_rec = true;
             std::copy(rec, rec + 4, d.rec);
+            const bool first = out.draws.empty();
+            for (int k = 0; k < 3; k++) {
+                out.box_lo[k] = first ? (k == 1 ? tl.lo : k == 0 ? tl.x0 : tl.z0) : std::min(out.box_lo[k], k == 1 ? tl.lo : k == 0 ? tl.x0 : tl.z0);
+                out.box_hi[k] = first ? (k == 1 ? tl.hi : k == 0 ? tl.x0 + tl.s : tl.z0 + tl.s)
+                                      : std::max(out.box_hi[k], k == 1 ? tl.hi : k == 0 ? tl.x0 + tl.s : tl.z0 + tl.s);
+            }
+            // (a tile outside the main view (TerrainOptions::frustum_test): not in the main prepass or colour pass; it
+            // still casts into the cascades and draws in the env cube, whose own selections (the cascade planes of
+            // f_8043d720's kinds 5..8; the cube view) are not applied: STOPGAP(terrain-view-select))
+            if (!tl.main) {
+                d.shadow_only = true, d.prepass2 = -1;
+                out.draws.push_back(std::move(d));
+                st.culled++;
+                continue;
+            }
             out.draws.push_back(std::move(d));
             st.tiles++, st.lod0 += lod0, st.grid16 += tl.n == 16;
-            for (int k = 0; k < 3; k++) {
-                out.box_lo[k] = st.tiles == 1 ? (k == 1 ? tl.lo : k == 0 ? tl.x0 : tl.z0) : std::min(out.box_lo[k], k == 1 ? tl.lo : k == 0 ? tl.x0 : tl.z0);
-                out.box_hi[k] = st.tiles == 1 ? (k == 1 ? tl.hi : k == 0 ? tl.x0 + tl.s : tl.z0 + tl.s)
-                                              : std::max(out.box_hi[k], k == 1 ? tl.hi : k == 0 ? tl.x0 + tl.s : tl.z0 + tl.s);
-            }
         }
         char line[200];
         std::snprintf(line, sizeof line, "%s: W %.0f m, max level %d, max height %.0f, offset (%.3f, %.3f, %.3f), %zu areas, %zu tiles", sc.scene.c_str(), W,

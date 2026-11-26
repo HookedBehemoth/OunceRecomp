@@ -1318,11 +1318,15 @@ view (kinds other than the cascades' 5..8) the planes come from `f_8043e080` and
    (`STOPGAP(terrain-occluder)`). hr also takes the deformer offsets as 0 (`STOPGAP(terrain-deformer-y)`).
 
 `hr/terrain.cpp` runs steps 1 and 2 when `TerrainOptions::frustum_test` is set, with the frustum `terrain_frustum`
-builds from a camera. The mirror draw passes the handed-over camera's frustum; the zoo does not set it yet. Results
+builds from a camera. The mirror draw passes the handed-over camera's frustum, and the zoo passes its sample's view
+record. A tile outside the frustum is left out of the main prepass and colour pass only: it stays a cascade-only draw
+and keeps its env cube draw, because the cascades and the cube have selections of their own
+(`STOPGAP(terrain-view-select)`). With that, the four zoo scene goldens are unchanged (0 px), and Hyrule Field's nld
+against `verify_hf_batch15` stays 7.05%. Results
 from `mirror_draw_21`:
 
 - **Tiles.** hr draws 70 tiles in the prepass and 64 in the colour pass, down from 232 and 220; 156 are outside the
-  frustum. Every game tile (36 and 32) is still in hr's set. Of the 34 extra in the prepass, 30 are tiles of 125 m to
+  frustum (in this run they were dropped from every pass; since then they stay cascade and cube draws). Every game tile (36 and 32) is still in hr's set. Of the 34 extra in the prepass, 30 are tiles of 125 m to
   1000 m (10 of 500 m, 10 of 250 m, 8 of 125 m, 2 of 1000 m) and 4 are of 15.6 m. The occluder is the open candidate
   for them (I).
 - **nld.** 14.57% (302128 px), against 14.55% in `mirror_draw_20`: the culled tiles were off-screen.

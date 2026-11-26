@@ -59,7 +59,8 @@ struct TerrainOptions {
     std::vector<std::string> bake_variants{"child", "", "adult"};
     bool depth_passes = true;   // (also the prepass / cascade draws: Draw::depth[0] and [1])
     // (the main view's visibility test: when set, a tile is drawn only when its box and every ancestor node's box pass
-    // f_8043d720's pre-test and plane test. STOPGAP(terrain-occluder): the occluder grid O, the test after the planes,
+    // f_8043d720's pre-test and plane test; the others become cascade-only draws (shadow_only) and keep their env cube
+    // draws (STOPGAP(terrain-view-select): the cascades' and the cube's own selections). STOPGAP(terrain-occluder): the occluder grid O, the test after the planes,
     // is not applied; STOPGAP(terrain-deformer-y): the scene's deformer y offsets (scene+0x2d58) are taken as 0)
     bool frustum_test = false;
     TerrainFrustum frustum;

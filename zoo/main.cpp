@@ -1000,12 +1000,17 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
         to.bake_variants = hr::terrain_bake_variants(desc.terrain_bake_category);
         if (!scene.eye(to.eye)) std::printf("scene %s: terrain: the scene has no eye; tiles chosen for the origin\n", name.c_str());
         to.depth_passes = true;   // (the prepass with or without the sun's shadow, as for the models)
+        // (the main view's visibility test with the sample's view record; its projection has no offset (no skew terms))
+        if (hr::SceneInputs::ViewRecord vr; scene.main_view(vr)) {
+            const float no_offset[2] = {0, 0};
+            to.frustum_test = true, to.frustum = hr::terrain_frustum(vr.view, vr.fovy, vr.aspect, vr.near, vr.far, no_offset);
+        }
         hr::TerrainStats ts_st;
         if (!hr::load_terrain(dev, renderer.pool(), renderer.programs(), assets, ts, to, terrain, ts_st, error))
             return std::fprintf(stderr, "zoo: terrain: %s\n", error.c_str()), 1;
         for (const std::string& n : ts_st.notes) std::printf("    terrain: %s\n", n.c_str());
-        std::printf("scene %s: terrain: %u scenes, %u tiles (%u LOD 0, %u on the 16 grid), %u tile textures\n", name.c_str(), ts_st.scenes,
-                    ts_st.tiles, ts_st.lod0, ts_st.grid16, ts_st.textures);
+        std::printf("scene %s: terrain: %u scenes, %u tiles (%u LOD 0, %u on the 16 grid; %u outside the frustum), %u tile textures\n", name.c_str(), ts_st.scenes,
+                    ts_st.tiles, ts_st.lod0, ts_st.grid16, ts_st.culled, ts_st.textures);
         hr::Instance in;
         in.model = &terrain;
         in.static_cascade_skip = g_bakeable_cascade_skip;   // (the terrain is not in the game's Kokiri cascades either)
