@@ -187,6 +187,7 @@ extern "C" {
     S(DBG_TEXDUMP, "debug.texdump", DEV, "", "<present>: the texels of every texture without an asset name a scene-colour draw samples") \
     S(DBG_TEXDUMPID, "debug.texdumpid", DEV, "", "<hex id> or <hex gpu va>+<hex off> (a u32 handle read there),...: with debug.texdump, those pool textures described and copied (asset textures too) at its present") \
     S(DBG_SPVDUMP, "debug.spvdump", DEV, "", "<folder>: each graphics stage translated (not read from the program cache) written there as <stage code key>.spv (a diagnosis). Do not pair it with debug.nolate: without the late pass, mesh stages that spill lose the AMD device") \
+    S(DBG_UBOPEEK, "debug.ubopeek", DEV, "", "<fs hex>@<x>:<y>:<z>[#a-b],...: at debug.dump's present, each matching draw (as debug.drawcut matches) has its uniform buffers logged as resolved (guest range, device address, region buffer and offset) and their bound bytes copied on the GPU when its rendering ends, written to ubopeek/ next to the CPU's bytes at the draw (a diagnosis)") \
     S(DBG_DRAWCUT, "debug.drawcut", DEV, "", "<fs hex>@<x>:<y>:<z>[#a-b],...: at debug.dump's present and the two after, the draws of that fragment program whose c4 world translation is within 0.01 of the point (the a-th to b-th of them in the present, from 0) are not drawn (logged)") \
     S(DBG_TEXDUMPPROG, "debug.texdumpprog", DEV, "", "<hex key>[@<present>],...: with debug.texdump, the textures and images of each program's first dispatch at or after that present, copied before it") \
     S(DBG_MESHLOG, "debug.meshlog", DEV, "", "mesh draws logged (a value: their filter)")                                     \
@@ -213,7 +214,7 @@ extern "C" {
     B(DBG_UBORANGE, "debug.uborange", DEV, 0, "uniform ranges checked")                                                       \
     S(DBG_PEEK, "debug.peek", DEV, "", "a dispatch's buffer read back")                                                       \
     S(DBG_SKIPCS, "debug.skipcs", DEV, "", "dispatches of that program skipped")                                              \
-    S(DBG_WRITER, "debug.writer", DEV, "", "who writes that buffer")                                                          \
+    S(DBG_WRITER, "debug.writer", DEV, "", "<hex>[,<hex>...]: who writes those addresses (GPU copies and dispatches)")                                                          \
     S(DBG_SUBLOG, "debug.sublog", DEV, "", "submissions logged")                                                              \
     S(DBG_WORKERS, "debug.workers", DEV, "", "the renderer's worker threads")                                                 \
     S(DBG_ASSETCHECK, "debug.assetcheck", DEV, "", "prepared textures compared with the game's")                              \

@@ -289,6 +289,7 @@ void suspend(List* l) {
     p.jobs = p.job_draws = 0;
     dump_pass(l, l->cur);
     texdump_pass(l, l->cur);
+    ubopeek_pass(l, l->cur);
     p.last_prog = 0;
     query_flush(l, &cmd);   // (M5: its reports written, after it and before what follows)
 }

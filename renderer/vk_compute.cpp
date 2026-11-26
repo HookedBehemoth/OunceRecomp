@@ -62,6 +62,22 @@ extern thread_local u32 g_nvn2_compute_layout_end;
 #endif
 
 namespace hsd {
+/// debug.writer=<hex>[,<hex>...]: the guest addresses watched
+const std::vector<uint64_t>& writer_watch() {
+    static const std::vector<uint64_t> w = [] {
+        std::vector<uint64_t> out;
+        for (const char* v = dbg_value(SET_DBG_WRITER); v && *v;) {
+            char* e = nullptr;
+            const uint64_t a = strtoull(v, &e, 16);
+            if (e == v) break;
+            out.push_back(a);
+            if (*e != ',') break;
+            v = e + 1;
+        }
+        return out;
+    }();
+    return w;
+}
 double seconds_since_device();                                         // (vk_draw.cpp)
 
 namespace {
@@ -1179,32 +1195,30 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
             blockdump_buffer(l, "dispatch", v->key, 5, 's', i, c.ssbo[i].addr, c.ssbo[i].size);
         }
     if (draw_log_frame()) trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
-    else if (static const uint64_t watch = [] {   // (debug.writer=<hex>: every dispatch whose storage buffers cover it)
-                 const char* w = dbg_value(SET_DBG_WRITER);
-                 return w ? strtoull(w, nullptr, 16) : 0ull;
-             }(); watch) {
-        bool hit = false;
-        for (int i = 0; i < 16 && !hit; i++)
-            if (c.ssbo[i].addr <= watch && watch < c.ssbo[i].addr + std::max<uint64_t>(c.ssbo[i].size, 1)) {
-                logf("direct: writer: present %llu, s%d covers %#llx:", (unsigned long long)present_count(), i, (unsigned long long)watch);
-                trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
-                hit = true;
-            }
-        // (M4g: and the storage images whose texture is at that address: a texture written through another one over its memory)
-        char want[40];
-        std::snprintf(want, sizeof want, "texture %#llx ", (unsigned long long)watch);
-        for (size_t j = 0; j < v->info.image_descriptors.size() && !hit; j++) {
-            const auto& im = v->info.image_descriptors[j];
-            const uint32_t h = im.cbuf_index == 0 ? word_of(map, v->bank_bytes, im.cbuf_offset) : 0;
-            char e[320];
-            pool_describe(h & 0xFFFFF, e, sizeof e);
-            if (std::strstr(e, want)) {
-                logf("direct: writer: present %llu, image %zu is %#llx:", (unsigned long long)present_count(), j, (unsigned long long)watch);
-                trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
-                hit = true;
+    else   // (debug.writer=<hex>,...: every dispatch whose storage buffers cover one)
+        for (const uint64_t watch : writer_watch()) {
+            bool hit = false;
+            for (int i = 0; i < 16 && !hit; i++)
+                if (c.ssbo[i].addr <= watch && watch < c.ssbo[i].addr + std::max<uint64_t>(c.ssbo[i].size, 1)) {
+                    logf("direct: writer: present %llu, s%d covers %#llx:", (unsigned long long)present_count(), i, (unsigned long long)watch);
+                    trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
+                    hit = true;
+                }
+            // (M4g: and the storage images whose texture is at that address: a texture written through another one over its memory)
+            char want[40];
+            std::snprintf(want, sizeof want, "texture %#llx ", (unsigned long long)watch);
+            for (size_t j = 0; j < v->info.image_descriptors.size() && !hit; j++) {
+                const auto& im = v->info.image_descriptors[j];
+                const uint32_t h = im.cbuf_index == 0 ? word_of(map, v->bank_bytes, im.cbuf_offset) : 0;
+                char e[320];
+                pool_describe(h & 0xFFFFF, e, sizeof e);
+                if (std::strstr(e, want)) {
+                    logf("direct: writer: present %llu, image %zu is %#llx:", (unsigned long long)present_count(), j, (unsigned long long)watch);
+                    trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
+                    hit = true;
+                }
             }
         }
-    }
     count(l, D_DRAWN);
     if (indirect) count(l, D_INDIRECT);
 }
@@ -1217,13 +1231,11 @@ void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, Cmd
     load_functions();
     VkBuffer sb, db;
     VkDeviceSize so, dof;
-    if (const char* w = dbg_value(SET_DBG_WRITER)) {   // (debug.writer=<hex>: buffer copies over it)
-        const uint64_t at = strtoull(w, nullptr, 16);
+    for (const uint64_t at : writer_watch())   // (debug.writer=<hex>,...: buffer copies over one)
         if (dst <= at && at < dst + size)
             logf("direct: writer: present %llu, copy %#llx -> %#llx (%#llx bytes) in a list of kind %u (lr %#llx)",
                  (unsigned long long)present_count(), (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size,
                  l->info.kind, (unsigned long long)l->info.lr);
-    }
     if (!size || !memory_span(l, MU_COPY_SRC, src, size, sb, so) || !memory_span(l, MU_COPY_DST, dst, size, db, dof)) {
         if (size)
             strict_event("buffer copies skipped (not in a region)", "copy %#llx -> %#llx (%#llx bytes), list kind %u lr %#llx",

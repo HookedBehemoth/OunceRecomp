@@ -1058,59 +1058,123 @@ void texdump_draw(List* l, const DrawProg* p, const Dyn* d) {
         else l->texdump.push_back(u);
     }
 }
-/// debug.drawcut (diagnosis): true when this draw is one the setting names (its fragment code key and its c4 world
-/// translation, rows 0..2 column 3 + c4 +0x40, within 0.01; with #a-b only the a-th to b-th such draw of the present, counted
-/// from 0 in replay order) at debug.dump's present or the two after; it is logged and not drawn
-bool drawcut(const List* l, const DrawProg* p) {
-    struct Cut { uint64_t fs; float x, y, z; int a = 0, b = 1 << 30; int64_t at = -1; int seen = 0; };
-    static std::vector<Cut> cuts = [] {
-        std::vector<Cut> out;
-        for (const char* v = dbg_value(SET_DBG_DRAWCUT); v && *v;) {
-            Cut c{};
-            int n = 0;
-            if (std::sscanf(v, "%llx@%f:%f:%f%n", (unsigned long long*)&c.fs, &c.x, &c.y, &c.z, &n) < 4) break;
+/// A draw named by fragment code key and c4 world translation (debug.drawcut, debug.ubopeek): <fs hex>@<x>:<y>:<z>[#a-b],...
+struct DrawSpec { uint64_t fs; float x, y, z; int a = 0, b = 1 << 30; int64_t at = -1; int seen = 0; };
+std::vector<DrawSpec> parse_draw_specs(const char* v) {
+    std::vector<DrawSpec> out;
+    while (v && *v) {
+        DrawSpec c{};
+        int n = 0;
+        if (std::sscanf(v, "%llx@%f:%f:%f%n", (unsigned long long*)&c.fs, &c.x, &c.y, &c.z, &n) < 4) break;
+        v += n;
+        if (*v == '#') {
+            if (std::sscanf(v, "#%d-%d%n", &c.a, &c.b, &n) < 2) break;
             v += n;
-            if (*v == '#') {
-                if (std::sscanf(v, "#%d-%d%n", &c.a, &c.b, &n) < 2) break;
-                v += n;
-            }
-            out.push_back(c);
-            if (*v != ',') break;
-            v++;
         }
-        return out;
-    }();
+        out.push_back(c);
+        if (*v != ',') break;
+        v++;
+    }
+    return out;
+}
+int64_t dump_present_setting() {
     static const int64_t at = [] {
         const char* v = dbg_value(SET_DBG_DUMP);
         return v ? atoll(v) : -1;
     }();
-    if (cuts.empty() || !p || !l->dctx || at < 0) return false;
+    return at;
+}
+/// The spec this draw matches (its fragment code key, and its c4 world translation: rows 0..2 column 3 + c4 +0x40, within
+/// 0.01), its ordinal among the present's matches in t[3]'s draw order; nullptr: none. Callers hold their own lock
+DrawSpec* match_draw_spec(std::vector<DrawSpec>& specs, const List* l, const DrawProg* p, int& ord, float t[3]) {
     const int64_t now = (int64_t)present_count();
-    if (now < at || now > at + 2) return false;
-    static std::mutex mu;
-    std::lock_guard<std::mutex> lock(mu);
     const DState& s = l->dctx->s;
-    for (Cut& c : cuts) {
+    for (DrawSpec& c : specs) {
         if (c.fs != p->codes[1]) continue;
         for (int st = 0; st < kBankStages; st++) {
             if (!s.ubo[st][1].addr) continue;
             float w[19] = {};
             if (!host->nvn_read(s.ubo[st][1].addr, w, sizeof w)) continue;
-            const float t[3] = {w[3] + w[16], w[7] + w[17], w[11] + w[18]};
+            t[0] = w[3] + w[16], t[1] = w[7] + w[17], t[2] = w[11] + w[18];
             if (std::fabs(t[0] - c.x) > 0.01f || std::fabs(t[1] - c.y) > 0.01f || std::fabs(t[2] - c.z) > 0.01f) break;
             if (c.at != now) c.at = now, c.seen = 0;
-            const int ord = c.seen++;
-            if (ord < c.a || ord > c.b) {
-                logf("direct: drawcut: present %lld ls %u dn %u match #%d: drawn", (long long)now, l->serial, l->logged ? l->logged - 1 : 0, ord);
-                break;
-            }
-            logf("direct: drawcut: present %lld match #%d ls %u dn %u rt %llu prog %016llx fs %016llx world (%.4f, %.4f, %.4f): not drawn", (long long)now, ord,
-                 l->serial, l->logged ? l->logged - 1 : 0, (unsigned long long)l->pass.set_rt_at, (unsigned long long)p->key,
-                 (unsigned long long)p->codes[1], t[0], t[1], t[2]);
-            return true;
+            ord = c.seen++;
+            return &c;
         }
     }
-    return false;
+    return nullptr;
+}
+/// debug.drawcut (diagnosis): true when this draw is one the setting names (match_draw_spec; with #a-b only the a-th to b-th
+/// such draw of the present, counted from 0 in replay order) at debug.dump's present or the two after; it is logged and not
+/// drawn
+bool drawcut(const List* l, const DrawProg* p) {
+    static std::vector<DrawSpec> cuts = parse_draw_specs(dbg_value(SET_DBG_DRAWCUT));
+    const int64_t at = dump_present_setting();
+    if (cuts.empty() || !p || !l->dctx || at < 0) return false;
+    const int64_t now = (int64_t)present_count();
+    if (now < at || now > at + 2) return false;
+    static std::mutex mu;
+    std::lock_guard<std::mutex> lock(mu);
+    int ord = 0;
+    float t[3];
+    DrawSpec* c = match_draw_spec(cuts, l, p, ord, t);
+    if (!c) return false;
+    if (ord < c->a || ord > c->b) {
+        logf("direct: drawcut: present %lld ls %u dn %u match #%d: drawn", (long long)now, l->serial, l->logged ? l->logged - 1 : 0, ord);
+        return false;
+    }
+    logf("direct: drawcut: present %lld match #%d ls %u dn %u rt %llu prog %016llx fs %016llx world (%.4f, %.4f, %.4f): not drawn", (long long)now, ord,
+         l->serial, l->logged ? l->logged - 1 : 0, (unsigned long long)l->pass.set_rt_at, (unsigned long long)p->key,
+         (unsigned long long)p->codes[1], t[0], t[1], t[2]);
+    return true;
+}
+/// debug.ubopeek (diagnosis): at debug.dump's present, a matching draw's uniform buffers (banks 3..18 of each stage the
+/// program reads) logged as this draw resolves them (ubo_address: the guest range, the list's inline updates over it, the
+/// device address the program's table holds, the region buffer and offset), with the CPU's bytes now and, through
+/// ubopeek_note, the GPU's bytes copied from that buffer as the draw's rendering ends
+void ubopeek(List* l, const DrawProg* p) {
+    static std::vector<DrawSpec> specs = parse_draw_specs(dbg_value(SET_DBG_UBOPEEK));
+    const int64_t at = dump_present_setting();
+    if (specs.empty() || !p || !l->dctx || at < 0 || (int64_t)present_count() != at) return;
+    static std::mutex mu;
+    std::lock_guard<std::mutex> lock(mu);
+    int ord = 0;
+    float t[3];
+    if (!match_draw_spec(specs, l, p, ord, t)) return;
+    ListDraw& x = *l->dctx;
+    const uint32_t dn = l->logged ? l->logged - 1 : 0;
+    logf("direct: ubopeek: present %lld match #%d ls %u dn %u rt %llu prog %016llx fs %016llx world (%.4f, %.4f, %.4f) list kind %u%s",
+         (long long)present_count(), ord, l->serial, dn, (unsigned long long)l->pass.set_rt_at, (unsigned long long)p->key,
+         (unsigned long long)p->codes[1], t[0], t[1], t[2], l->info.kind, l->secondary ? " (secondary)" : "");
+    for (size_t i = 0; i < p->ubos.size(); i++) {
+        const DrawProg::Ubo& u = p->ubos[i];
+        if (u.index < 3 || u.index >= 3 + 16 || u.stage >= kBankStages) continue;
+        const BufBind& b = x.s.ubo[u.stage][u.index - 3];
+        const VkDeviceAddress dev = x.table_prog == p && i < x.table_entries.size() ? x.table_entries[i] : 0;
+        if (!b.addr) {
+            logf("direct: ubopeek:   stage %u c%u: unbound (reads %u bytes), table %#llx", u.stage, u.index, u.bytes, (unsigned long long)dev);
+            continue;
+        }
+        const uint64_t size = std::max<uint64_t>(b.size, 16), n = std::min<uint64_t>(size, 64u << 10);
+        bool updated = false;
+        for (const ListDraw::Update& up : x.updates) updated |= up.dst < b.addr + size && up.dst + up.size > b.addr;
+        std::vector<uint8_t> cpu(n);
+        if (updated) std::memcpy(cpu.data(), shadow_of(x, b.addr, size, n), n);
+        else if (!host->nvn_read(b.addr, cpu.data(), n)) cpu.clear();
+        VkBuffer buf = VK_NULL_HANDLE;
+        VkDeviceSize off = 0;
+        VkDeviceAddress direct = 0;
+        const bool spanned = memory_span(l, MU_UNIFORM, b.addr, n, buf, off) && memory_address(l, MU_UNIFORM, b.addr, n, direct);
+        logf("direct: ubopeek:   stage %u c%u: guest %#llx bound %#llx, reads %u bytes; %s; table %#llx, guest range at device %#llx "
+             "(buffer %p + %#llx)%s",
+             u.stage, u.index, (unsigned long long)b.addr, (unsigned long long)b.size, u.bytes,
+             updated ? "inline updates over it: the program reads a copy with them" : "no inline updates: the program reads the guest range",
+             (unsigned long long)dev, (unsigned long long)direct, (void*)buf, (unsigned long long)off,
+             !spanned ? ", not in a region" : !updated && dev != direct ? ", the table differs from the guest range" : "");
+        char name[96];
+        std::snprintf(name, sizeof name, "p%lld_m%d_ls%u_dn%u_s%u_c%u", (long long)present_count(), ord, l->serial, dn, u.stage, u.index);
+        ubopeek_note(l, spanned ? buf : VK_NULL_HANDLE, off, n, cpu, name);
+    }
 }
 void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_t count) {
     phlog(l, p);
@@ -1702,6 +1766,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         }
     }
     if (drawcut(l, prog)) return;
+    ubopeek(l, prog);
     const uint32_t mk = marks_on() ? mark_before(cb, ind ? "draw indirect" : indexed ? "draw indexed" : "draw", prog->key, l->info.kind, l->info.lr,
                                                  ind ? nargs : (uint32_t)dc.count,
                                                  ind ? 0 : (uint32_t)std::max(1, dc.instances)) : 0;   // 

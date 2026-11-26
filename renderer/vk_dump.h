@@ -7,6 +7,8 @@
 // Lists are recorded before their frame's submit, so passes are copied from two presents before it on; only the copies
 // of the submissions of that frame are numbered (in submission order) and written.
 #pragma once
+#include <string>
+#include <vector>
 
 #include <string>
 
@@ -64,6 +66,14 @@ bool texdump_prog_first(const uint64_t* keys, int n);
 void texdump_dispatch(VkCommandBuffer cb, uint64_t key, const uint32_t* handles, int n);
 /// A present: the copies written once the GPU is done with them, as texdump/img<image id>.bin (the Presentation Thread)
 void texdump_present(uint64_t present);
+/// debug.ubopeek (vk_draw.cpp ubopeek): a draw's uniform buffer range (its region buffer and offset; VK_NULL_HANDLE: none)
+/// noted with the CPU's bytes at the draw: copied on the GPU as the list's rendering ends (a job's: the next primary
+/// rendering with the same first colour format and size), written as ubopeek/<name>.gpu and .cpu at a later present
+void ubopeek_note(const List* l, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize size, const std::vector<uint8_t>& cpu, const char* name);
+/// The noted ranges of that list (or of jobs drawn into a rendering like it) copied: its rendering just ended, outside it
+void ubopeek_pass(const List* l, VkCommandBuffer cb);
+/// A present: the copies written once the GPU is done with them, three presents after the last noted (the Presentation Thread)
+void ubopeek_present(uint64_t present);
 /// An RGBA8 picture as a PNG (its alpha left out)
 bool dump_write_png(const char* path, const uint8_t* rgba, uint32_t w, uint32_t h);
 

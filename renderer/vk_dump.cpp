@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <string>
+#include <vector>
 #include <unordered_set>
 
 #include "vk_dump.h"
@@ -461,6 +463,100 @@ void texdump_pass(List* l, VkCommandBuffer cb) {
 }
 
 namespace {
+// ---- debug.ubopeek ----
+struct PeekItem {
+    const List* list = nullptr;
+    bool secondary = false;
+    int format = 0;
+    uint32_t w = 0, h = 0;
+    VkBuffer src = VK_NULL_HANDLE;
+    VkDeviceSize off = 0, size = 0;
+    std::vector<uint8_t> cpu;
+    std::string name;
+    VkBuffer dst = VK_NULL_HANDLE;
+    Mem* mem = nullptr;
+    void* map = nullptr;
+};
+std::mutex peek_mu;
+std::vector<PeekItem> peek_noted, peek_copied;
+uint64_t peek_last = 0;
+}  // namespace
+
+void ubopeek_note(const List* l, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize size, const std::vector<uint8_t>& cpu, const char* name) {
+    PeekItem it;
+    it.list = l, it.secondary = l->secondary, it.format = l->pass.n ? (int)l->pass.color[0].format : -1, it.w = l->pass.w, it.h = l->pass.h;
+    it.src = buffer, it.off = offset, it.size = size, it.cpu = cpu, it.name = name;
+    std::lock_guard lk(peek_mu);
+    peek_noted.push_back(std::move(it));
+    peek_last = present_count();
+}
+
+void ubopeek_pass(const List* l, VkCommandBuffer cb) {
+    std::lock_guard lk(peek_mu);
+    if (peek_noted.empty()) return;
+    const int format = l->pass.n ? (int)l->pass.color[0].format : -1;
+    for (size_t i = 0; i < peek_noted.size();) {
+        PeekItem& it = peek_noted[i];
+        const bool here = it.list == l || (it.secondary && !l->secondary && it.format == format && it.w == l->pass.w && it.h == l->pass.h);
+        if (!here) {
+            i++;
+            continue;
+        }
+        if (it.src && mem_buffer(it.size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, it.dst, it.mem, &it.map)) {
+            full_barrier(cb);
+            const VkBufferCopy r{it.off, 0, it.size};
+            static const PFN_vkCmdCopyBuffer copy = (PFN_vkCmdCopyBuffer)vkGetDeviceProcAddr(dev.device, "vkCmdCopyBuffer");
+            copy(cb, it.src, it.dst, 1, &r);
+            full_barrier(cb);
+        }
+        peek_copied.push_back(std::move(it));
+        peek_noted[i] = std::move(peek_noted.back());
+        peek_noted.pop_back();
+    }
+}
+
+void ubopeek_present(uint64_t present) {
+    std::vector<PeekItem> items, left;
+    {
+        std::lock_guard lk(peek_mu);
+        if ((peek_copied.empty() && peek_noted.empty()) || present < peek_last + 3) return;
+        items.swap(peek_copied), left.swap(peek_noted);
+    }
+    const bool done = sync_wait_value(sync_pushed(), 10'000'000'000ull);
+    os_mkdir("ubopeek");
+    for (const PeekItem& it : left) logf("direct: ubopeek: %s: not copied (no rendering like its own ended)", it.name.c_str());
+    for (PeekItem& it : items) {
+        char path[256];
+        std::snprintf(path, sizeof path, "ubopeek/%s.cpu", it.name.c_str());
+        if (FILE* f = fopen(path, "wb")) fwrite(it.cpu.data(), 1, it.cpu.size(), f), fclose(f);
+        if (!it.dst || !done) {
+            logf("direct: ubopeek: %s: %s", it.name.c_str(), !it.src ? "no region buffer (not copied)" : !it.dst ? "no readback buffer" : "the GPU did not finish in 10 s");
+            if (it.dst) mem_buffer_free(it.dst, it.mem);
+            continue;
+        }
+        mem_invalidate(it.mem);
+        const uint8_t* g = (const uint8_t*)it.map;
+        std::snprintf(path, sizeof path, "ubopeek/%s.gpu", it.name.c_str());
+        if (FILE* f = fopen(path, "wb")) fwrite(g, 1, it.size, f), fclose(f);
+        uint32_t words = 0;
+        char first[400];
+        int k = 0;
+        first[0] = 0;
+        for (VkDeviceSize o = 0; o + 4 <= it.size && o + 4 <= it.cpu.size(); o += 4)
+            if (std::memcmp(g + o, it.cpu.data() + o, 4)) {
+                if (words++ < 8 && k < 300) {
+                    float a, b;
+                    std::memcpy(&a, g + o, 4), std::memcpy(&b, it.cpu.data() + o, 4);
+                    k += std::snprintf(first + k, sizeof first - k, " +%#llx gpu %g cpu %g;", (unsigned long long)o, a, b);
+                }
+            }
+        logf("direct: ubopeek: %s: %llu bytes, %u words differ between the GPU's copy and the CPU's bytes at the draw%s%s", it.name.c_str(),
+             (unsigned long long)it.size, words, words ? ":" : "", first);
+        mem_buffer_free(it.dst, it.mem);
+    }
+}
+
+namespace {
 struct ProgWant { uint64_t key; int64_t from; bool done; };
 std::vector<ProgWant>& prog_wants() {
     static std::vector<ProgWant> w = [] {
@@ -596,6 +692,7 @@ void dump_sent(uint64_t value) {
 
 void dump_present(uint64_t present) {
     texdump_present(present);
+    ubopeek_present(present);
     const int64_t t = target();
     {
         std::lock_guard lk(mu);
