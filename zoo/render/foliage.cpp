@@ -636,6 +636,17 @@ bool volume_fog_height_map(const Romfs& romfs, const std::string& banc, int laye
     return true;
 }
 
+bool height_map_name(const Romfs& romfs, const std::string& banc, std::string& ftxb, std::string& why) {
+    ftxb.clear();
+    BymlNode root;
+    if (!read_byml(romfs, "Banc/GameBancParam/" + banc + ".game__banc__GameBancParam.bgyml", root, why)) return false;
+    const BymlNode* h = root.get("HeightMapParam");
+    const BymlNode* nm = h ? h->get("FtxbName") : nullptr;
+    if (!nm || nm->str.empty()) return why = "GameBancParam " + banc + (h ? ": no FtxbName" : ": no HeightMapParam"), true;
+    ftxb = nm->str;
+    return true;
+}
+
 const std::vector<uint8_t>* Foliage::block(Src s) const {
     switch (s) {
     case Src::TurfParam: return &turf_params;

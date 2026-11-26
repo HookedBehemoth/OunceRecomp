@@ -222,4 +222,9 @@ private:
 /// height map's layer (layer: the run's; 0 without MultiLayeredMapHeight); zeros (true, why says) without a height map
 bool volume_fog_height_map(const Romfs& romfs, const std::string& banc, int layer, float out[8], std::string& why);
 
+/// The scene height map's texture name: GameBancParam HeightMapParam FtxbName (f_8048f3f0), which
+/// scene_height_map_load 0x80843bd0 requests by name, and view_system_slots_env_write 0x803503c0 binds as system
+/// slot 26 (gsys_user2) at 0x8035054c. Empty (true, why says) without one
+bool height_map_name(const Romfs& romfs, const std::string& banc, std::string& ftxb, std::string& why);
+
 }  // namespace hr

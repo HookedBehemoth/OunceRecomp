@@ -835,6 +835,30 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
             }
         }
     }
+    // (system slot 26, gsys_user2: the scene height map, GameBancParam HeightMapParam FtxbName (scene_height_map_load
+    // 0x80843bd0; view_system_slots_env_write 0x803503c0 binds it at 0x8035054c), with sampler 405 as the HF capture
+    // binds it: min 5 (linear, mipmap linear), mag 1 (linear), wrap 5 / 5 / 5 (clamp to border), border 0. Without a
+    // name the slot keeps its dummy (system_texture))
+    if (!desc.banc_main.empty() && !scene.systex_handles.count("gsys_user2")) {
+        std::string ftxb, why;
+        if (!hr::height_map_name(*assets.romfs, desc.banc_main.substr(desc.banc_main.rfind('/') + 1), ftxb, why))
+            return std::fprintf(stderr, "scene %s: the height map: %s\n", name.c_str(), why.c_str()), 1;
+        if (ftxb.empty())
+            std::printf("scene %s: height map (gsys_user2) off: %s\n", name.c_str(), why.c_str());
+        else {
+            const hr::TextureCache::Entry& e = textures.acquire(dev, renderer.pool(), assets, ftxb);   // (held for the scene, never released)
+            if (e.id < 0) return std::fprintf(stderr, "scene %s: the height map %s: %s\n", name.c_str(), ftxb.c_str(), e.why.c_str()), 1;
+            VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+            ci.magFilter = ci.minFilter = VK_FILTER_LINEAR, ci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+            ci.addressModeU = ci.addressModeV = ci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+            ci.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+            ci.minLod = 0, ci.maxLod = 16;
+            const int sid = renderer.pool().add_sampler(ci);
+            if (sid < 0) return std::fprintf(stderr, "scene %s: the height map: no sampler\n", name.c_str()), 1;
+            scene.systex_handles["gsys_user2"] = hr::Pool::handle(e.id, (uint32_t)sid);
+            std::printf("scene %s: height map (gsys_user2): %s, %s\n", name.c_str(), ftxb.c_str(), e.desc.c_str());
+        }
+    }
     // (SSAO: the ModelSceneShadowParam's SSAO struct; the renderer runs the game's chain when it is on)
     scene.ssao = desc.ssao;
     if (desc.ssao.on)
