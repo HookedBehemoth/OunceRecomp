@@ -306,3 +306,13 @@ no MaterialElement gets scale (1, 1), offset (0, 0) and handles 0, not all zeros
   `probe_calc_stream_write` uploads it from `probe_calc_stream_gate` 0x806ad110 when `[x0+0x168] == 2`. A capture
   comparison with the C buffer settles it.
 - **The three other readers** of ResultBuffer: computes 8acfcae0, 755a777a, 27426cb3 (s1 / s4).
+- **The bake texture that a record names.** A record's +16 / +24 handle is the plain file texture, not an image made
+  at run time (C). `bake_records_textures_request` 0x80c4ee30, called per data element by `bake_records_register`
+  0x80c4e740.., requests each `TextureNames` entry with `texres_request` (0x80c4ef48) and stores
+  `nvnDeviceGetTextureHandle`(TextureData +0x90, sampler h`[x21+0xf2]`) at W+0x18 + 8i (0x80c4efac..0x80c4efe0);
+  `bake_records_fill` copies it into the records. The texture id is the TextureData's descriptor slot +0x90, so the
+  image is `Tex/<name>.bntx`. In `verify_hf_batch15` the slot-0 records hold 0x102007b1 (sampler 258, texture 1969),
+  and slots 1..5 hold 0x7b4, 0x7b7, 0x7ba, 0x7bd, 0x7c2: one id per file texture, three per file (`d0_t0`, `d1_..._uf3`,
+  `d1_..._un3`). So record 194 samples `RBake_Scene_HyruleField_Child_G_15_16_d0_t0`, whose G is 1.0 in every
+  texel of the romfs file (C). Open: the term of the gate's stone FS that gives the chain shadow, since the bake
+  cannot. The texdump of id 1969 settles whether anything writes into the image (U).

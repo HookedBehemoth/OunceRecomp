@@ -1776,6 +1776,7 @@
 82d48ab0 chemical_param_fields_visit       # docs/graphics/blocks-camera.md "Other shape and material words": game__component__ChemicalParam: +0x64 GlobalWindAffectRatio (default 1.0), +0x60 ExposionWindScae, flag byte +0x69
 83b12260 bake_slot_model_lookup           # docs/graphics/light-probes.md "B, the record base": per-slot wrapper vfunc +0x48, bake_data_model_lookup inlined on W+8
 83b12340 bake_slot_record_ref             # docs/graphics/light-probes.md "B, the record base": per-slot wrapper vfunc +0x68: +8 = ME+0x20 + W+0x28
+83b105e0 bake_texture_atlas_init          # work/handover/re-bake-shadow.md: "bake::TextureAtlas" (0x83b10868): a run-time atlas texture per data element (dims, tile, format 0x36/0x38/0x3a/0x3b from config +0x1c+i*0x18), cleared to 0xff or 0, plus a 4x4 texture at +0x398; from f_83b11660 <- probe_storage_init # ? which bakes use it
 83218680 actor_judge_point_set            # docs/graphics/pre-actor.md "The reference points": P vfunc +0x20, writes the unused copy of point k, flips J+0xb8 bit k
 8036c550 actor_judge_point_get            # docs/graphics/pre-actor.md "The reference points": P vfunc +0x38, copy 2k + bit k, false when NaN
 8036d850 actor_point_distance_test        # docs/graphics/pre-actor.md Step 2: d(P, Q) <= R by the DisplayRadius distance type
