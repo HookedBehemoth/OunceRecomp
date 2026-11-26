@@ -171,8 +171,17 @@ The sources, C unless marked:
   (0x80494cf4..0x80494d30) takes P = `[[scene+0xd28]+0x150]` and follows the same `$parent` chain as
   `model_component_calc`'s ChemicalParam (`blocks-camera.md`): the value is read from the first object on the chain
   whose byte +0x1f1 bit 0 is set, or from the last one (the loop 0x80494cfc..0x80494d2c, 0x80497520..0x8049754c).
-  `[scene+0xe58]` is the BaseResolution-clamped frame size (`display_base_resolution`). Open: the writer of
-  `[scene+0xe5c]` (127 functions touch the offset; a watch will name it).
+  `[scene+0xe58]` is the BaseResolution-clamped frame size (`display_base_resolution`).
+  `scene_resolution_update` writes `[scene+0xe5c]` at 0x831f3f48 (the run's lr 0x831f3ee4 is the call to
+  `dynres_config_update` just before it). The store is `[scene+0xe58]` · s / `[scene+0xe50]` (0x831f3f08..0x831f3f48),
+  where s is chosen in this order:
+  - when `[scene+0xe20]` & 0x18 is nonzero: s = 0.5 if bit 4 is set, else 0.75;
+  - otherwise, when `[scene+0xe2c]` bit 3 is set: s = the float in the low word of `dynres_config_update`'s return.
+    Byte 4 of that return sets the bit: 0 sets bit 3, and 1 sets bit 0 instead (0x831f3ee4..0x831f3f04).
+  - Otherwise the word is not written.
+
+  The capture's 1.0 → 0.75 (p7–13) → 1.0 fits the first case for a few frames, then the second (I). `[scene+0xe50]` is
+  not named.
 - **CloudShadowFadeIn.** The field visitor `f_831cdf50` names +0x3c Start and +0x38 Range. `f_80839fc0` (tail-called
   from `scene_rendering_mode_apply`) copies them to `scene+0x1528` / `+0x152c`. KokiriForest_Child sets 10 / 20 and
   HyruleField_Child 0 / 50. InsideTheDekuTree sets neither, so the class default applies (0 / 0, I).
