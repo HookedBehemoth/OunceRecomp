@@ -4,7 +4,7 @@ the reflection each stage record carries (uniform blocks, uniforms with offsets,
     work/venv/bin/python -I tools/dump/sharcb.py <file.sharcb> [--program NAME] [--key STAGEKEY] [--dump DIR]
 
 The archives live inside Lib/{agl,gsys,Terrain}/*_resource.*.sarc.zs and Shader/ApplicationPackage.*.sarc.zs
-(AglShader.sharcb, FoliageShader.sharcb); unpack those with tools/dump/sarc.py first. Layout (docs/graphics/sharcb.md):
+(AglShader.sharcb, FoliageShader.sharcb); unpack those with tools/dump/sarc.py first (docs/graphics/sharcb.md). Layout:
 
   header   +0x00 "BAHS", +0x04 u32 11, +0x08 u32 file size, +0x14 u32 data start D, +0x18 u32 code blob size,
            +0x1c u32 code blob start B; +0x150 the string pool (NUL-terminated names; reflection refers to them by
@@ -17,7 +17,11 @@ The archives live inside Lib/{agl,gsys,Terrain}/*_resource.*.sarc.zs and Shader/
            stage, name, u32 options bytes, u32 option count, options {u32 bytes, u32 name bytes, u32 value count,
            u32 ?, name, values (NUL-terminated strings)}, ...}
   A program's variations are its run of stages up to the next program's first stage, one stage per kind bit each.
-  Variation v selects option values in mixed radix with the last option varying fastest (see the doc).
+  Variation v selects option values in mixed radix with the last option varying fastest (checked on hdr_compose: the
+  tonemap FS is variation 1920 = BLOOM_COMPOSE 2, TONEMAPPING 1, the rest 0, which its code matches; first-fastest
+  contradicts it).
+  Reflection triples {name offset, u32, u32}: a uniform block (0, location L -> c(3+L)); a uniform (its block index,
+  its byte offset); a sampler (0, location L -> c2 + 0x20 + 8L); an attribute / varying (?, its location).
 
 Stage keys are the renderer's code keys (tools/dump/pass_manifest.py code_key: FNV-1a over the 0xd8 control bytes then
 the code area up to the control's +0x44), so a manifest program's stage codes find their archive entry directly.

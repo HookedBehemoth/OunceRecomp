@@ -6,10 +6,6 @@ colour, DOF, bloom, the tonemap, SMAA): see `zoo/render/renderer.cpp`, which cit
 [fog.md](fog.md). This page keeps the sources behind the post STOPGAP tags, the passes the zoo does not draw, and open
 questions.
 
-Not yet cited in the code (C): the froxel images are made by `gfx_volume_fog_tex3d_create` 0x80b653d0 (texture
-object, heap, w | h << 32, depth, agl format) from `gfx_volume_fog_init` 0x80b64d80, and the volume_fog programs'
-locations are looked up by name in `gfx_volume_fog_bind_names` 0x80b6a7f0.
-
 Marks: C = confirmed (archive reflection, captured bytes, the code scan, or the game's code); I = inferred.
 
 Captures: `work/oot/runs/blocks_{sage,kokiri}` and `blocks2_{sage,kokiri}` (present 1500, `debug.drawlog=1500`); GPU

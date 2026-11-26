@@ -77,7 +77,7 @@ sys.path.insert(0, HERE)
 import seed  # noqa: E402  (the zstd dictionaries, the BNSH layout)
 
 # gsys's static options, from the material's render infos: option -> (render info, its value -> choice name, the choice
-# when the info is absent or has another value). docs/graphics/program-selection.md 3.2 (model_material_static_key_build)
+# when the info is absent or has another value). zoo/render/select.cpp (model_material_static_key_build)
 COMPARE = {k: str(i) for i, k in enumerate(("never", "less", "equal", "lequal", "greater", "nequal", "gequal", "always"))}
 RULES = {
     "gsys_alpha_test_enable": ("gsys_alpha_test_enable", {"true": "1"}, "0"),

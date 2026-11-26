@@ -83,14 +83,14 @@
 8083b770 texres_bake_lod_a                # docs/direct/texture-streaming.md: IsEnableBakeTextureLOD (INFERRED from names)
 81227610 texres_bake_lod_b                # docs/direct/texture-streaming.md: IsEnableBakeTextureLOD (INFERRED from names)
 80f6c940 texres_dict_init                 # docs/direct/texture-streaming.md: free dictionary nodes
-83ad22d0 texres_fallback_alias            # docs/direct/texture-streaming.md: aliases to the default key when a texture cannot be had; docs/graphics/texture-fallback.md: develop only, the default names (mgr+0x1e0/+0x210) are "" in retail (gfx_system_init)
+83ad22d0 texres_fallback_alias            # docs/direct/texture-streaming.md: aliases to the default key when a texture cannot be had; docs/graphics/texture-fallback.md STOPGAP(missing-texture): develop only, the default names (mgr+0x1e0/+0x210) are "" in retail (gfx_system_init)
 8080b4c0 texres_handle_release            # docs/direct/texture-streaming.md: the resource handle released after registration
 809ee0f0 texres_init                      # docs/direct/texture-streaming.md: TextureResourceMgr init
 801b4260 texres_load_file                 # docs/direct/texture-streaming.md: loads Tex/<name>.bntx through the resource system
 831ee700 texres_lod_ignore_low_handheld   # docs/direct/texture-streaming.md: lod_ignore_low_resolutions_for_handheld (INFERRED)
 83ad27c0 texres_register_file             # docs/direct/texture-streaming.md: registration from a file (BRTI)
 80517d80 texres_release                   # docs/direct/texture-streaming.md: count down; at 0 to the LRU cache, not freed
-805c5ca0 texres_request                   # docs/direct/texture-streaming.md: TextureResourceMgr: name -> UnifyTex target -> load or count up; docs/graphics/texture-fallback.md: murmur3 table at mgr+0x190 (flag +0x2a9), entry +0x10 name, +0x18 target; arg2 bit 0 calls the delegate at mgr+0x198 (texres_request_retry_dummy)
+805c5ca0 texres_request                   # docs/direct/texture-streaming.md: TextureResourceMgr: name -> UnifyTex target -> load or count up; zoo/render/model.cpp; docs/graphics/texture-fallback.md "How the game resolves UnifyTex": murmur3 table at mgr+0x190 (flag +0x2a9), entry +0x10 name, +0x18 target; arg2 bit 0 calls the delegate at mgr+0x198 (texres_request_retry_dummy)
 80796e00 ui2d_textures_init               # work/assets/native/asset-loading.md: 921 ui2d textures in GPU-only pools
 807978c0 ui2d_textures_init_b             # work/assets/native/asset-path.md: (agl-called ResTextureFile path)
 
@@ -356,13 +356,13 @@
 80457e60 shape_list_vertex_driver         # runtime/eng_lists.c: drives f_804581b0
 8044e020 shape_list_vertex_scratch_driver # runtime/eng_lists.c: drives f_8044e8e0
 80443000 shape_material_list_driver       # work/assets/native/engine-materials.md, docs/graphics/program-selection.md: per shape and pass slot (23): the dynamic key (gsys_weight = shape skin count, gsys_assign_type = the slot's, meshlet options for override sets), g3d_shader_selector_update_variation, the program into the pass descriptor; drives f_80445020
-80602520 shape_model_texture_bind         # work/assets/native/engine-materials.md: model-texture side of the material binding; docs/graphics/texture-fallback.md: binds nothing when the texture is null or its id is -1
-831dca20 gfx_module_unifytex_load         # docs/graphics/texture-fallback.md: GameGfxModule load: ModuleInitializeParam, then System/Gfx/UnifyTex.%s.byml ("Product", "All" in one case) into the module's handle +0x198
-831ded30 texres_request_retry_dummy       # docs/graphics/texture-fallback.md: the texres delegate gfx_system_init installs: texres_request(.., 0) up to 5 tries; then, when req+0x28 is set, the name becomes an alias of DummyTextureForEvent (Gray2D's texels)
-80380230 g3d_res_bind_textures            # docs/graphics/texture-fallback.md: every model, material, texture name of a ResFile -> texres_request; writes the view (+0x18) and slot (+0x98) arrays; the first failure ends the bind and f_806db9c0 runs (a rollback, ?)
-8037fbc0 g3d_res_bind_textures_delegate_a # docs/graphics/texture-fallback.md: delegate (gfx system +0x370) -> g3d_res_bind_textures; req+0x48 (the dummy switch) = this when arg+0x1d
-8037fec0 g3d_res_bind_textures_delegate_b # docs/graphics/texture-fallback.md: delegate (gfx system +0x330) -> g3d_res_bind_textures; same, +0xa = 0, +8 = 0x101
-809e8e00 util_bswap32                     # docs/graphics/texture-fallback.md: rev w0 (agl_primitive_texture's 0xRRGGBBAA -> bytes R,G,B,A)
+80602520 shape_model_texture_bind         # work/assets/native/engine-materials.md: model-texture side of the material binding; docs/graphics/texture-fallback.md STOPGAP(missing-texture): binds nothing when the texture is null or its id is -1
+831dca20 gfx_module_unifytex_load         # docs/graphics/texture-fallback.md "How the game resolves UnifyTex": GameGfxModule load: ModuleInitializeParam, then System/Gfx/UnifyTex.%s.byml ("Product", "All" in one case) into the module's handle +0x198
+831ded30 texres_request_retry_dummy       # zoo/render/model.cpp; docs/graphics/texture-fallback.md STOPGAP(missing-texture): the texres delegate gfx_system_init installs: texres_request(.., 0) up to 5 tries; then, when req+0x28 is set, the name becomes an alias of DummyTextureForEvent (Gray2D's texels)
+80380230 g3d_res_bind_textures            # zoo/render/model.cpp; docs/graphics/texture-fallback.md STOPGAP(missing-texture): every model, material, texture name of a ResFile -> texres_request; writes the view (+0x18) and slot (+0x98) arrays; the first failure ends the bind and f_806db9c0 runs (a rollback, ?)
+8037fbc0 g3d_res_bind_textures_delegate_a # docs/graphics/texture-fallback.md STOPGAP(missing-texture): delegate (gfx system +0x370) -> g3d_res_bind_textures; req+0x48 (the dummy switch) = this when arg+0x1d
+8037fec0 g3d_res_bind_textures_delegate_b # docs/graphics/texture-fallback.md STOPGAP(missing-texture): delegate (gfx system +0x330) -> g3d_res_bind_textures; same, +0xa = 0, +8 = 0x101
+809e8e00 util_bswap32                     # docs/graphics/texture-fallback.md "The primitive (default) textures": rev w0 (agl_primitive_texture's 0xRRGGBBAA -> bytes R,G,B,A)
 801060f0 sysbind_slot                     # games/oot/patches/mesh_system.c, binds a system slot (slots 0-2)
 80100210 sysbind_slot3                    # games/oot/patches/mesh_system.c: system uniform slot 3 binder
 80101ec0 sysbind_system                   # docs/direct/jobs.md: the system binder (from the layer list, 0x8027caa0)
@@ -500,10 +500,10 @@
 814f25e0 g3d_shading_model_find_program_in_range # docs/graphics/program-selection.md: binary search of a dynamic key inside a static range; returns the program index or -1
 814f21e0 g3d_shading_model_write_default_static_key # docs/graphics/program-selection.md: the default program's (+0xe0) static key words, or, with none (-1), every static option's default choice (+0x1a)
 814f23c0 g3d_shading_model_write_default_dynamic_key # docs/graphics/program-selection.md: the same for the dynamic key (word = +0x24 - key offset +0x1f)
-814f25c0 g3d_shading_model_write_invalid_dynamic_key # docs/graphics/program-selection.md: fills a dynamic key with 0xff (forces the next update)
+814f25c0 g3d_shading_model_write_invalid_dynamic_key # docs/graphics/program-selection.md "The call chain": fills a dynamic key with 0xff (forces the next update)
 814f2060 g3d_option_write_static_key      # docs/graphics/program-selection.md: key[+0x24] = (key & ~mask +0x20) | choice << shift +0x25
 814f20b0 g3d_option_write_dynamic_key     # docs/graphics/program-selection.md: the same at word +0x24 - +0x1f of a dynamic key
-814f2090 g3d_option_read_static_key       # docs/graphics/program-selection.md: (key[+0x24] & mask) >> shift
+814f2090 g3d_option_read_static_key       # docs/graphics/program-selection.md "The call chain": (key[+0x24] & mask) >> shift
 8044eb10 g3d_shading_model_obj_init       # docs/graphics/program-selection.md: a shading-model object (+0 model, +0x10 static key, +0x20/+0x28 program range = whole table): default static key
 8044f300 g3d_shader_selector_init         # docs/graphics/program-selection.md: a selector (+0 the model object, +8 dynamic key, +0x10 default copy, +0x18 last key, +0x20 program): default dynamic key, last = invalid
 80442f00 g3d_shader_selector_update_variation # docs/graphics/program-selection.md: when the dynamic key changed, finds it in the model object's static range; stores the program (+0x20) and runs g3d_shader_program_update, else clears it
@@ -528,7 +528,7 @@
 80f46f80 agl_init_params                  # work/assets/native/engine-layers.md: "AglWork", "AglFrame", "DynamicTextureAllocatorMem" ..
 80f6c9d0 agl_memory_pool_create           # docs/direct/texture-streaming.md: agl's generic pool wrapper, five callers; an At row before its nvnMemoryPoolInitialize (0x80f6cb18) names the pool (games/oot/patches/assets.c direct_assets_agl_pool)
 80f6cf50 agl_memory_pool_create_b         # docs/direct/texture-streaming.md: pool wrapper used by the tera manager
-809e9300 agl_primitive_texture            # work/assets/native/block-linear.md: agl::PrimitiveTexture (WriteTexels caller); docs/graphics/texture-fallback.md: the 32 primitive textures (names at 0x84c224c8: Black1D..DepthShadowCube_0), each one fill value, into [mgr+8+8i]; mgr = [g_84ca2d50]
+809e9300 agl_primitive_texture            # work/assets/native/block-linear.md: agl::PrimitiveTexture (WriteTexels caller); docs/graphics/texture-fallback.md "The primitive (default) textures": the 32 primitive textures (names at 0x84c224c8: Black1D..DepthShadowCube_0), each one fill value, into [mgr+8+8i]; mgr = [g_84ca2d50]
 809ed030 agl_render_display               # work/assets/native/rt-alloc.md: agl::RenderDisplay(color/depth)
 80c53800 agl_render_dl_buffer             # work/assets/native/engine-layers.md: agl::lyr::RenderDLBuffer (the jobs' command memory)
 80f6c580 agl_texture_heap_create          # docs/direct/texture-streaming.md: the one caller that makes the texture heap (pool 127)
@@ -1459,9 +1459,9 @@
 80499b50 gfx_msep_bake_shadow_start_dist  # docs/graphics/shadows.md STOPGAP(shadow-env-words): ModelSceneEnvParam BakeShadowStartDist (+0xa0) getter -> env 0x3e0/0x3e8
 80499af0 gfx_msep_static_shadow_end_dist  # docs/graphics/shadows.md STOPGAP(shadow-env-words): ModelSceneEnvParam StaticDepthShadowEndDist (+0x19c) getter -> env 0x3e4/0x3ec/0x400
 80499910 gfx_msep_shadow_offset_viewz_scale # docs/graphics/shadows.md STOPGAP(shadow-env-words): ModelSceneEnvParam ShadowOffsetViewZScale (+0x174) getter -> env 0x428 (times [env+0xe68])
-80b64d80 gfx_volume_fog_init             # docs/graphics/fog.md "Fog": the volume fog object's set-up (model-procedural +0xc50, 0x12a0 B): the froxel images via gfx_volume_fog_tex3d_create (4x 128x72x96 fmt 0x1a, 2x fmt 9, 2x 64x36x96, 2x 64x36x48) and the SceneContext UBO at +0x11c8 (one 0x39e0 B member)
-80b653d0 gfx_volume_fog_tex3d_create     # docs/graphics/post-chain.md "Post chain": (texture object, heap, w | h << 32, depth, agl format): a 3D texture for the volume fog
-80b6a7f0 gfx_volume_fog_bind_names       # docs/graphics/post-chain.md "Post chain": looks up the volume_fog program's sampler, image and block locations by name (SamplerCascadeDepthShadow.., AdditionPerGrid.., SceneContext, ProbeReference, AdditionAccumulated..)
+80b64d80 gfx_volume_fog_init             # zoo/render/renderer.cpp; docs/graphics/fog.md "Fog": the volume fog object's set-up (model-procedural +0xc50, 0x12a0 B): the froxel images via gfx_volume_fog_tex3d_create (4x 128x72x96 fmt 0x1a, 2x fmt 9, 2x 64x36x96, 2x 64x36x48) and the SceneContext UBO at +0x11c8 (one 0x39e0 B member)
+80b653d0 gfx_volume_fog_tex3d_create     # zoo/render/renderer.cpp: (texture object, heap, w | h << 32, depth, agl format): a 3D texture for the volume fog
+80b6a7f0 gfx_volume_fog_bind_names       # zoo/render/renderer.cpp: looks up the volume_fog program's sampler, image and block locations by name (SamplerCascadeDepthShadow.., AdditionPerGrid.., SceneContext, ProbeReference, AdditionAccumulated..)
 80b021e0 gfx_volume_flags_read            # docs/graphics/ambient-probe.md STOPGAP(volume-flags): a virtual (vtable slot 0x84bf0ba0); reads bools Volume0..Volume7 (murmur3 keys 0x77668456..) from the hash map [[x0+0x30]+0xb0] (count +0xbc) into x0+0x1f8..+0x1ff; scene_env_procedural_update turns the scene+0xfa8 copy's Volume1/3 into env 0x440 and Volume0/2 into 0x444 # ? which object, and what fills the map
 80cfee50 texdata_noise_caustics_ctor     # docs/graphics/post-chain.md "Open questions": the caustics noise generator (0x330 B, vtable g_84c1f870, type +0x288 picks "コースティクスノイズ[...]"); texdata_noise_generators renders it 512x512x64
 80cff070 texdata_noise_cellular_ctor     # docs/graphics/post-chain.md "Open questions": the cellular noise generator (0x290 B, vtable g_84c1f918, random_scale); rendered 64x64x64
