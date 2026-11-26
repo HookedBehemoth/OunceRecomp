@@ -574,6 +574,13 @@ only when (0x800716e8..0x8007177c):
 
   Without bit 3, every live instance in the mask is drawn.
 
+  The writer of the model's bit 3 is U. A code scan for `strh` to +0x10 after an `orr` that sets bit 3 found five
+  sites. Each does `h[+0x10] |= 0x38` right after storing a vtable-like pointer at +0x2d8, so they look like
+  constructors of a 0x300-byte class (C for the stores, I for "constructor"): 0x8051ba48 (`f_8051b820`), 0x809dc9a8
+  (`f_809dc6a0`), 0x80c7e144 (`job_list_build_b`), 0x80df01ac (`f_80df0000`) and 0x811ca100 (`f_811c9fe0`). Whether
+  any of these builds the pre-actor type models is U. So is a writer that copies the halfword from a resource (the scan
+  does not see those). Whether the main view runs a per-instance occlusion test besides this sphere test is also U.
+
 The same gate and sphere test, instruction for instruction, are in about 260 other instance loops: `draw_instance_loop`
 0x83670280 and its template copies from 0x8366d820 to 0x836a83b0 (C: each reads I+0x86, I+0x70, I+0x80 and I+0x28 and
 loads VR+0x1c8 for the near test). Which loop a pass uses is not read. In the HF run (p1500), FarWheat, ShadowBoard
