@@ -460,23 +460,7 @@ def main():
             if p is not None:
                 L.append('point%d = %s' % (k, fmt(p)))
     if 'banc_folder' in info:   # (STOPGAP(world-offset-full), STOPGAP(no-actor-info-row): the zoo takes these per actor)
-        inst, f34 = world_offset_modes(run, romfs, info['banc_folder'], info['banc_file'])
-        seeds = collections.defaultdict(dict)
-        for (n, h), c in f34.items():
-            seeds[n][h] = c
-        if seeds:   # (STOPGAP(shape-seed): the word's source item is not traced)
-            L += ['', '[shape_seed]   # c4 +0x34 (f34), the per-model random (float)u / 2^32 (f_800a9540): the draws matched to',
-                  '# the banc actor at their world translation; per actor when its instances agree, else per instance h<banc Hash>',
-                  '# (STOPGAP(shape-seed))']
-            for n in sorted(seeds):
-                per = {h: next(iter(c)) for h, c in seeds[n].items() if len(c) == 1}
-                if len(set(per.values())) == 1 and len(per) == len(seeds[n]):
-                    L.append('%s = %s   # %d instances' % (n, fmt(next(iter(per.values()))), len(per)))
-                    continue
-                for h in sorted(seeds[n]):
-                    c = seeds[n][h]
-                    if len(c) == 1: L.append('h%016x = %s   # %s' % (h, fmt(next(iter(c))), n))
-                    else: L.append('# h%016x (%s): mixed, %s' % (h, n, ', '.join('%s %d' % (fmt(v), k) for v, k in sorted(c.items()))))
+        inst, _ = world_offset_modes(run, romfs, info['banc_folder'], info['banc_file'])
         if inst:
             L += ['', '[world_offset]   # the split of the draws\' c4 world translation (blocks-camera.md): cell, full or zero',
                   '# (sample_from_run.py world_offset_modes: draws matched to the banc actor at their world translation; per',

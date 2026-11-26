@@ -37,6 +37,9 @@ struct Placed {
     // (drawn by the pre-actor renderer (pre-actor.md): its slot's bit 13 (eligible) and bit 12 (displayed) set; the model is
     // then the ActorInfo row's Model/<ModelProjectName>.<FmdbName>, one instance set per type)
     bool preactor = false;
+    // (c4 +0x34, the per-model random: (float)u x 2^-32 with u = slot+8 = murmur3_32 of the banc Hash's decimal string
+    // (f_805cf0e0 at banc load; shape_block_lod_seed_write 0x800a9540 writes it, blocks-camera.md); 0: no Hash)
+    float shape_seed = 0;
 };
 
 /// A sample's [capture], [camera] and [environment] tables
@@ -76,9 +79,6 @@ struct SampleDesc {
     // "cell", "full" or "zero" (sample_from_run.py world_offset_modes). STOPGAP(world-offset-full): the full path's selecting byte
     // [[model+0x48]+0x70] bit 0 has no traced writer)
     std::map<std::string, std::string> world_offset;
-    // ([shape_seed]: per banc instance (h<Hash>) or actor, the capture's c4 +0x34, the per-model random. STOPGAP(shape-seed):
-    // f_800a9540 writes (float)u / 2^32 with u the word at [item_model+0x18]+8, whose item root is not traced)
-    std::map<std::string, float> shape_seed;
     // ([placement]: the pre-actor display judge's reference points P_k (pre-actor.md "The reference points"), as the last
     // 'trav' update judged with: history state, a captured state input; bit k of judge_have: point k set)
     uint32_t judge_have = 0;

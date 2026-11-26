@@ -412,10 +412,6 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 S.judge_have |= 1u << (k[5] - '0');
             continue;
         }
-        if (table == "shape_seed") {
-            if (!num.empty()) S.shape_seed[k] = num[0];
-            continue;
-        }
         if (table == "vfx") {
             if (k == "wind") S.have_vfx_wind = copy(num, S.vfx_wind, 3);
             continue;
@@ -679,6 +675,7 @@ bool load_scene(const hr::Romfs& romfs, const std::string& path, SceneDesc& out,
                 Placed p;
                 p.actor = name, p.model = model_of(name);
                 if (const hr::BymlNode* h = a.get("Hash"); h && h->type == 0xD5) p.hash = h->u64;
+                if (p.hash) p.shape_seed = (float)murmur3_32(std::to_string(p.hash)) * 0x1p-32f;
                 if (const hr::BymlNode* b = a.get("Bakeable")) p.bakeable = b->num != 0;
                 p.static_shadow_actor = static_shadow_actors.count(name) != 0;
                 if (const auto u = unit_flags.find(name); u != unit_flags.end()) p.unit_flags = u->second;
