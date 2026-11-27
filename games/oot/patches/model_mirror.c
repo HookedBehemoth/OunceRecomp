@@ -1817,8 +1817,11 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
         snap_obj(rq(m + 0x168), 0x48, SNAP_PARAM_CHAIN, 0);   /* (the animation controller: prepare's default +0x2a0 reads +0x8..+0x44) */
         uint64_t cls[19] = {m};
         const uint64_t vt = rq(m), sv = rq(m + 0x90);
-        for (int i = 0; i < 7; i++) cls[1 + i] = vt ? guest_of(rq(vt + kVt[i])) : 0, cls[8 + i] = guest_of(rq(hos_img_addr(kDef[i])));
-        cls[15] = sv ? guest_of(rq(sv)) : 0, cls[16] = sv ? guest_of(rq(sv + 0x10)) : 0;   /* (the event sink's +0x0 / +0x10) */
+        /* (the slots and the defaults are host code pointers: as guest code addresses through hos_code_ptr_as_guest (the
+           relocated image address) and guest_of) */
+        for (int i = 0; i < 7; i++)
+            cls[1 + i] = vt ? guest_of(hos_code_ptr_as_guest(rq(vt + kVt[i]))) : 0, cls[8 + i] = guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(kDef[i]))));
+        cls[15] = sv ? guest_of(hos_code_ptr_as_guest(rq(sv))) : 0, cls[16] = sv ? guest_of(hos_code_ptr_as_guest(rq(sv + 0x10))) : 0;   /* (the event sink's +0x0 / +0x10) */
         uint8_t guard = 0;
         sread(hos_img_addr(0x84ca3058), &guard, 1);
         cls[17] = guard, cls[18] = rq(hos_img_addr(0x84ca3050));   /* (the cast's guard byte and its static g_84ca3050) */

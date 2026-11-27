@@ -99,6 +99,7 @@ struct Tally {
     size_t calls = 0, run = 0, rebuilt = 0, units = 0, equal = 0, shapes = 0, shapes_equal = 0, logged = 0;
     size_t units_rebuilt = 0, equal_rebuilt = 0;
     std::map<std::string, int> left;
+    std::map<uint32_t, int> index;   // (the view loop's table entry per run: (index << 8) | view count, instance set bit 16)
 };
 
 /// One call's host objects (they point into each other: kept in place)
@@ -321,7 +322,12 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     U.view_param_fn = cls.slot[2], U.shape_count_fn = cls.slot[3], U.shape_get_fn = cls.slot[4];
     U.material_set = &S;
     if (U.shape_count_fn != pm::kUnitShapeCountDefault || U.shape_get_fn != pm::kUnitShapeGetDefault)
-        throw Unreached{"a unit shape count / getter vfunc not the default (+0x1e8 / +0x1f0)"};
+    {
+        static thread_local char why[160];
+        std::snprintf(why, sizeof why, "a unit shape count / getter vfunc not the default (+0x1e8 %#llx / +0x1f0 %#llx; default [g_84ca3100] %#llx)",
+                      (unsigned long long)U.shape_count_fn, (unsigned long long)U.shape_get_fn, (unsigned long long)cls.def[2]);
+        throw Unreached{why};
+    }
     const bool rebuild = R.flags & pr::ShapePassFlag::kRebuild;
     const bool any_material = [&] {
         for (const pm::MaterialSetEntry& me : o.mats)
@@ -414,7 +420,8 @@ void cull_shapes_port_prepare(const GuestObjects& go, const std::vector<SceneInp
         try {
             build(go, m, views, ctx, cl->second, *o);
             pr::g_pass.set = &o->mset, pr::g_pass.unit = &o->unit, pr::g_pass.bits = &o->bits;
-            pr::cull_cpu_shapes_prepare(o->model, flags, &o->view, count, o->ctx, arena, o->g, o->fr);
+            const uint32_t ix = pr::cull_cpu_shapes_prepare(o->model, flags, &o->view, count, o->ctx, arena, o->g, o->fr);
+            t.index[ix << 8 | (count & 0xff) | (o->model.instance_set ? 0x10000u : 0u)]++;
             rebuilt = pr::g_pass.ran;
         } catch (const Missing& e) {
             t.left["not handed over: " + e.what]++;
@@ -471,6 +478,9 @@ void cull_shapes_port_prepare(const GuestObjects& go, const std::vector<SceneInp
                  go.present, t.calls, t.run, t.rebuilt, t.units, t.equal, t.units - t.equal, t.units_rebuilt, t.equal_rebuilt,
                  t.shapes_equal, t.shapes);
     std::string w;
+    for (const auto& [k, c] : t.index) w += std::to_string(c) + " x entry " + std::to_string(k >> 8 & 0xff) + " (" + std::to_string(k & 0xff) + " views" + (k >> 16 ? ", instance set" : "") + "); ";
+    std::fprintf(stderr, "hr: cull prepare port: the view loop's entries: %s\n", w.c_str());
+    w.clear();
     for (const auto& [k, c] : t.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: cull prepare port: left out: %s\n", w.c_str());
 }

@@ -297,6 +297,9 @@ void run_cascade_step(const SceneInputs::ModelSetupInputs& s, const SceneInputs:
     }
     set.view_caches = caches.data(), set.materials = mats.data(), set.views = views.data();
     set.material_count = (uint16_t)nm, set.view_count = (uint8_t)vc, set.flags = c.set_flags;
+    // (b[set+0x30], the materials' cascade masks' OR, is not handed over: 0 here. The pass bits read it for every cast
+    // byte (cascade_any & the material's mask); a unit whose step 4 does not run (no env cascades) keeps the set's own
+    // value, so its cast bytes differ until the field is handed over)
 
     pm::ShadowQuality q;
     q.unk_20 = c.q_unk_20, q.flags = c.q_flags, q.flags_8a = c.q_flags_8a;
