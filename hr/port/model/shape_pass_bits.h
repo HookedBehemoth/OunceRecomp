@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8051f560 .. 0x805203e0 (and f_80d12740 0x80d12740 .. 0x80d12820) by line on 2026-11-27: 2
+// deviations fixed
 //
 // Translation unit: 0x8051f560..0x805203e0, model_shape_pass_bits_build 0x8051f560..0x8052039c (908 instructions)
 // and its neighbour param_type_size 0x805203a0..0x805203e0 (f_805203a0, 17 instructions). Likely original unit (I):
@@ -32,13 +33,14 @@ PassShape* call_unit_shape_get(uint64_t fn, PassUnit& unit, int32_t i);
 
 /// param_type_size 0x805203a0 (f_805203a0): a shader parameter type's value size in bytes. Types 0..15: one vector
 /// of (type & 3) + 1 words; 0x10..0x1b: the matrices, (((type - 0x10) >> 2) + 2) rows of 16 bytes; 0x1c..0x1e: the
-/// table g_83e7fcb0 (0x18, 0x30, 0x18: srt2d, srt3d, texsrt). Listed: a type above 0x1e reads past the table's three
-/// entries (other rodata); the port returns 0 there.
+/// table g_83e7fcb0 (0x18, 0x30, 0x18: srt2d, srt3d, texsrt). A type byte 0x1f..0xff reads the rodata past the table's
+/// three entries; the port returns those fixed words (from image.bin). Above 0xff (not reached: the callers pass a
+/// byte) the port returns 0.
 uint64_t param_type_size(uint32_t type);
 
 /// f_80d12740, the unit's default vfunc +0x190 (unit, material, view) as model_shape_pass_bits_build inlines it
 /// (0x8051f834..0x8051f8d8): the material's view parameter, the float of component view (component 0 when view is at or
-/// past the parameter's word count) of the shading's cached parameter ShadingParamCache::view_param; 1.0 when the
+/// past the parameter's word count, signed compare; a negative view reads before the value as f_80d12740 does) of the shading's cached parameter ShadingParamCache::view_param; 1.0 when the
 /// shading has none. What the parameter is called is unknown (U).
 float unit_view_param_default(const PassUnit& unit, int32_t material, int32_t view);
 

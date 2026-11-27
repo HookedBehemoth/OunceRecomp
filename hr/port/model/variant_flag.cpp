@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80518e00 .. 0x80518f64 by line on 2026-11-27: 0 deviations fixed
 #include "port/model/variant_flag.h"
 
 namespace hr::port::model {

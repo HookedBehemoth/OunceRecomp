@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified (the offsets the four functions load and store) against 0x805100d0 .. 0x805108c8, 0x80518e00 .. 0x80518f64, 0x8051f560 .. 0x805203e0 by line on 2026-11-27: 0 deviations fixed
 //
 // The engine objects the model's pass bits and cascade masks read and write: the shadow quality object, the model
 // unit, its material set ([unit+0x38]) with the per-material and per-(material, view) entries, the unit's info object

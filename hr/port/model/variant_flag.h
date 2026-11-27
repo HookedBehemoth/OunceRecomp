@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80518e00 .. 0x80518f64 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit: 0x80518e00..0x80518f64, model_variant_flag_set alone (89 instructions; its neighbours
 // model_shape_flags_from_material 0x80518380 and f_80518f70 are not ported). Likely original unit (I): the model
