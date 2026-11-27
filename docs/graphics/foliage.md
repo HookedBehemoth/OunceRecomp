@@ -106,9 +106,23 @@ The captured ShootLeaf, ShootBranch and 0x6000 blocks are byte-identical across 
 
 ## STOPGAP(moss-user3): the moss mesh stage's storage
 
-The moss mesh stage binds `gsys_user3` (0x1840) and `gsys_user5` (0x40, a pointer table). Its atomics into `gsys_user3`
-are statistics whose results are unused (I). The 0x1840 size matches FoliageSsboGather's in the draws' bindings (I). The zoo binds zeros for user3. user5 is the probe pointer table (bkprb /
-bkprcb data), which the zoo builds from the files.
+The moss mesh stage binds `gsys_user3` (0x1840) and `gsys_user5` (0x40, a pointer table). user5 is the probe pointer
+table (bkprb / bkprcb data), which the zoo builds from the files.
+
+The buffer bound as user3 is the gather list at `b+0x1b0`, where `b = [mgr+0x338]`. Both drawers bind it as name 4,
+and `vegetation_mesh_placement` binds the same address as FoliageSsboGather (C). That name 4 is `gsys_user3` rests on
+the 0x1840 size match alone (I).
+
+- **CPU writer**: `actor_records_read_a` 0x82c1d750, which `cull_object_b_frame` calls once a frame (C). It only flips
+  the list's current block and stores 0 to the first word of members 0, 2, 3 and 6..11, plus members 1 and 4 when the
+  list's first byte is 1. The port is `hr/port/foliage/gather_list_reset`.
+- **GPU writer**: the gather dispatches write the rest, so the game's user3 is not all zeros.
+- **What `hr` does**: it binds zeros. To match, `hr` must run or supply the gather.
+
+In the patched game, `games/oot/patches/cull_lists.c` replaces the engine's zero stores with its own resets. With
+`debug.cullgpureset` off, those rows make the engine's stores. With it on, the resets run as GPU-order buffer clears on
+`pass_vegetation_compute`'s command buffer. An in-process comparison therefore sees the shim's reset, not the engine's
+stores.
 
 ## Other missing parts
 

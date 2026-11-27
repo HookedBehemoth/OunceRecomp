@@ -134,7 +134,7 @@ below. Where the producer is not traced, the class is I.
 |---|---|---|
 | `foliage-ctx` | Ours, with Game inputs | Ours: frame count, view planes. Game: the wind, the player boxes, the interaction records (their source is U) |
 | `foliage-blocks`, `forest-params` | Ours | Packed from the Res files |
-| `moss-user3` | Ours | The writer is U |
+| `moss-user3` | Game (GPU state) | The CPU writer `actor_records_read_a` 0x82c1d750 only flips the block and zeroes counters; the GPU gather dispatches write the rest. `hr` binds zeros |
 
 ### Probes and the env cube
 
