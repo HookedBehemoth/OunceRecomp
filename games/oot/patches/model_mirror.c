@@ -1480,6 +1480,11 @@ enum {
     SNAP_EMITTER = 42,      /* an emitter 0xc00 (vfx::VfxEmitter; +0x4f0 block, +0x7c record count, +0xa80 matrix) */
     SNAP_EMITTER_OWNER = 43,/* [em+0x88] 0x100 (its +0xc8 ring buffer) and its state [+0x30] 0x90 */
     SNAP_ESET_OWNER = 44,
+    SNAP_FOL_BIND = 46,     /* a foliage named bind at the compared present (mirror_fol_bind_*): struct fol_bind; the bound
+                               range's bytes as a SNAP_EMITTER_BUFFER entry at its GPU address */
+    SNAP_GATHER_QUERY = 47, /* a gather query seen (mirror_gather_*): struct gather_rec; its ring of 0x90 blocks
+                               [q+0x30] 0x90 x w[q+0x28] as SNAP_GATHER_BLOCKS */
+    SNAP_GATHER_BLOCKS = 48,
     SNAP_PASS_JOB_CALL = 45,/* a pass_job_caller call at the compared present (mirror_pass_job_caller): {u64 V, u32 the pass
                                index, u32 h[V+0x54dc], the six queues [V+0x600] + 0x100 q as at the call (6 x 0x100)}; the
                                key records, job pointers and recorded jobs as then (SNAP_KEY_RECORDS ..: grown lists again) */   /* [eset+0x378] 0x100 (its +0xe8 ring buffer) */
@@ -2722,7 +2727,9 @@ PATCH_AT(0x80290f20, word(0xd503237f), before, none, mirror_foliage_dispatch_ent
     s_fd_at = hos_present_count;
     __atomic_store_n(&s_fd_ctx, x0, __ATOMIC_RELEASE);
 }
+static void gather_seen(uint64_t q, uint32_t where, uint32_t raw);
 PATCH_AT(0x80582c74, word(0xb5001e80), before, none, mirror_foliage_dispatch_gather, x0, x21) {
+    gather_seen(x0, 0, 0);
     if (!x21 || __atomic_load_n(&s_fd_ctx, __ATOMIC_ACQUIRE) != x21 || s_fd.gather_seen) return;
     s_fd.gather_seen = 1, s_fd.gather_item = x0 != 0;
 }
@@ -2734,6 +2741,98 @@ PATCH_AT(0x80291000, word(0x3944e288), before, none, mirror_foliage_dispatch_sen
     if (!x20 || !__atomic_compare_exchange_n(&s_fd_ctx, &x20, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
     hr.engine_block(EB_FOLIAGE_DISPATCH, s_fd_at, (const uint8_t *)&s_fd, sizeof s_fd);
 }
+/* ---- the foliage dispatches' named binds (hr/port/foliage/bind_named.h): cull_ubo_bind_named 0x80583170 (x0 the
+   command holder, x1 the program, x2 the name, w3 the hint, x4 the uniform object), cull_header_bind_named 0x805848d0
+   (x3 the block) and cull_list_bind_named 0x80585c40 (x3 the 0x28 list: the block [+0x20] + 0x90 (w[+0x10] < w[+0x18] ?
+   w[+0x10] : 0)), at their entries, at the compared present. Each bind's range as ubo_object_bind_member computes it
+   (hr/port/render/ubo_object_bind.cpp): base [obj+0x80], element h[obj+0x48], current copy b[obj+0x4a] >> 4, size
+   w[obj+0x40], the member size aligned by [[obj]+0x28] (ubo_alignment_get 0x8002a580: 0x100; ssb_alignment_get 0x80365940:
+   w[obj+0x88]; another function: not called, the range not taken), address = base + member · (element · copy). One
+   SNAP_FOL_BIND record per (name, object) and the range's bytes (nvn_gpu_read through the pool's CPU mapping, as the
+   particle buffers: what the CPU wrote there; a buffer only the GPU writes holds there what the guest memory holds) */
+struct fol_bind {
+    char name[48];
+    uint8_t kind, ok, copies, pad;   /* (kind 0 ubo, 1 header, 2 list; ok: the range taken) */
+    uint16_t elements, pad2;
+    uint32_t size, alignment, list_current, list_count;
+    uint64_t program, object, list, base, address, align_fn;
+};
+static void fol_bind(uint8_t kind, uint64_t prog, uint64_t name, uint64_t obj, uint64_t list) {
+    if (!level() || !snap_on() || !obj) return;
+    struct fol_bind r;
+    memset(&r, 0, sizeof r);
+    read_cstr(name, r.name, sizeof r.name);
+    r.kind = kind, r.program = prog, r.object = obj, r.list = list;
+    if (list) sread(list + 0x10, &r.list_current, 4), sread(list + 0x18, &r.list_count, 4);
+    static uint64_t seen[1024];   /* ((name pointer, object) pairs of this present: one record each) */
+    static long long seen_at = -1;
+    const uint64_t key = (name * 0x9e3779b97f4a7c15ull) ^ obj;
+    {
+        static os_mutex lock = OS_MUTEX_INIT;
+        os_mutex_lock(&lock);
+        if (seen_at != hos_present_count) memset(seen, 0, sizeof seen), seen_at = hos_present_count;
+        int dup = 0;
+        for (uint32_t h = (uint32_t)(key >> 40) & 1023, n = 0; n < 1024; n++, h = (h + 1) & 1023) {
+            if (seen[h] == key) { dup = 1; break; }
+            if (!seen[h]) { seen[h] = key; break; }
+        }
+        os_mutex_unlock(&lock);
+        if (dup) return;
+    }
+    uint8_t copy = 0;
+    sread(obj + 0x80, &r.base, 8), sread(obj + 0x48, &r.elements, 2), sread(obj + 0x4a, &copy, 1), sread(obj + 0x40, &r.size, 4);
+    r.copies = copy;
+    const uint64_t vt = rq(obj);
+    r.align_fn = vt ? rq(vt + 0x28) : 0;
+    if (r.align_fn == hos_img_addr(0x8002a580)) r.alignment = 0x100;
+    else if (r.align_fn == hos_img_addr(0x80365940)) sread(obj + 0x88, &r.alignment, 4);
+    if (r.alignment && !(r.alignment & (r.alignment - 1)) && r.base && r.size) {
+        const uint32_t member = (r.size + r.alignment - 1) & (0u - r.alignment);
+        const int64_t index = (int64_t)(int32_t)((uint32_t)r.elements * (uint32_t)(copy >> 4));
+        r.address = (uint64_t)member * (uint64_t)index + r.base;
+        const uint32_t n = r.size > (2u << 20) ? (2u << 20) : r.size;
+        if (nvn_gpu_contiguous(r.address, n) >= n) r.ok = 1, snap_obj(r.address, n, SNAP_EMITTER_BUFFER, 2);
+    }
+    {   /* (the log: per record, the bound range and how many of its bytes are not zero) */
+        uint32_t nz = 0;
+        const uint8_t *hp = r.ok ? nvn_gpu_host(r.address) : NULL;
+        for (uint32_t i = 0; hp && i < r.size && i < (2u << 20); i++) nz += hp[i] != 0;
+        hos_log("model mirror: foliage bind at present %lld: %s \"%s\" object %#llx address %#llx size %#x copy %u: %s, %u bytes not zero",
+                (long long)hos_present_count, kind == 0 ? "ubo" : kind == 1 ? "header" : "list", r.name, (unsigned long long)obj,
+                (unsigned long long)r.address, r.size, copy >> 4, r.ok ? "taken" : "not taken", nz);
+    }
+    snap_record(SNAP_FOL_BIND, &r, sizeof r);
+    snap_obj(obj, 0x90, SNAP_FOL_BIND, 0);
+}
+PATCH_AT(0x80583170, word(0xd503237f), before, none, mirror_fol_bind_ubo, x1, x2, x4) { fol_bind(0, x1, x2, x4, 0); }
+PATCH_AT(0x805848d0, word(0xd503237f), before, none, mirror_fol_bind_header, x1, x2, x3) { fol_bind(1, x1, x2, x3, 0); }
+PATCH_AT(0x80585c40, word(0xd503237f), before, none, mirror_fol_bind_list, x1, x2, x3) {
+    if (!x3 || !level() || !snap_on()) return;
+    uint32_t cur = 0, cnt = 0;
+    sread(x3 + 0x10, &cur, 4), sread(x3 + 0x18, &cnt, 4);
+    const uint64_t blocks = rq(x3 + 0x20);
+    if (blocks) fol_bind(2, x1, x2, blocks + 0x90ull * (cur < cnt ? cur : 0), x3);
+}
+/* ---- the gather queries (hr/port/foliage/README.md "The gather queries"): the query the dispatches pop
+   (cull_grass_cut_dispatch at 0x80582c74 (x0, cbnz), vegetation_draw_list_dispatch at 0x82c22334 (x0, str x0,
+   [sp, #0x30])) and the read-back at cull_gather_query_readback 0x82c1eff4 (x19 the query, w0 the list's word before
+   the min with 0x400, stored into +0x38 next), at the compared present: struct gather_rec, the query's 0x40 bytes (state
+   +8, the list +0x10: current +0x20, count +0x28, blocks +0x30, the read-back +0x38) and its blocks. The bound bytes are
+   the SsboGatherQuery bind's (SNAP_FOL_BIND) */
+struct gather_rec { uint64_t query; uint32_t where, raw; uint8_t bytes[0x40]; };
+static void gather_seen(uint64_t q, uint32_t where, uint32_t raw) {
+    if (!q || !level() || !snap_on()) return;
+    struct gather_rec r = {q, where, raw, {0}};
+    sread(q, r.bytes, sizeof r.bytes);
+    snap_record(SNAP_GATHER_QUERY, &r, sizeof r);
+    uint32_t n = 0;
+    memcpy(&n, r.bytes + 0x28, 4);
+    uint64_t blocks = 0;
+    memcpy(&blocks, r.bytes + 0x30, 8);
+    if (blocks && n && n <= 64) snap_obj(blocks, 0x90 * n, SNAP_GATHER_BLOCKS, 0);
+}
+PATCH_AT(0x82c22334, word(0xf9001be0), before, none, mirror_gather_pop_list, x0) { gather_seen(x0, 1, 0); }
+PATCH_AT(0x82c1eff4, word(0x7110001f), before, none, mirror_gather_readback, x19, w0) { gather_seen(x19, 2, w0); }
 static long long s_vfx_present = -1;
 static void vfx_put(uint32_t *o, const void *v, uint32_t n) {
     if (*o + n > sizeof s_vfx_buf) return;
@@ -2864,8 +2963,121 @@ PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2
     for (uint32_t i = 0; i < nc; i++) lds_read(&o, cm ? cm + 8ull * i : 0, 8);
     hr.engine_block(0x21700, hos_present_count, s_lds_buf, o);
 }
+/* ---- vegetation_ctx_update 0x80587c80's inputs (hr/port/foliage/ctx_update.h CtxState, CtxView, CtxArgs, CtxScene,
+   CtxGlobals), engine block EB_FOLIAGE_CTX_IN | j (j the view: (x1 - [C+0x2a0]) / 0x498), at the compared present:
+   taken at its entry (x0 C, x1 the view, x2 the args, sp the entry sp), the wind vfunc's results at its two calls
+   (0x8058b35c: x0 the 4 words of vfunc +0x148(W, 0); 0x8058c200 (past the adrp at 0x8058c1fc): of (W, 1)); sent at
+   cull_frame_begin 0x80587ae0 after its loop over the views (mirror_foliage_ctx). Layout (struct fol_ctx_in, then the
+   bytes): the args' 0x32 bytes; the view's 0x498 bytes, [view+0x470] 12 floats, [view+0x478] 16 floats; its copies
+   [view+0x488] 0x88 x w[view+0x480] (at most 16); C's first 0x2ab0 bytes (C+0x118.. +0x2aa0: the state words,
+   UboBindless +0x2a8, the object list +0x278 / +0x280, the light list selectors and arrays +0x3c8.. +0x13f8 + 2 x 0xb20,
+   +0x2a3c, +0x2a40, +0x2a74, +0x2a90); the C+0x2a48 object's 0x48 bytes; the stage node A = [[C+0x2a90]+0x150] and its
+   +0x40 / +0x48 children, 0x100 bytes each (zero when absent); the globals: F = [[g_84c9f2c8]] +0x2b0, +0x2b8 (8 bytes
+   each), [[[g_84ca2e00]]+0x20], the 0x24 bytes at g_84d611dc (the three band parameters, as at the image address),
+   f[[[[g_84c9e740]]+0x1e8]+0xef4]; the wind source W = [[[g_84c9e898]]+0x578], its default flag (vtable +0x148 ==
+   [g_84cad020]) and its +0x12bc..+0x12db; the stack words the wind registers start from when W is absent (U: the frame's
+   sp+0x13c..+0x14f, uninitialised, as at the entry: entry sp - 0x6c0 + 0x13c); the two vfunc results (16 bytes each,
+   seen bits). Not taken: the light lists' nodes outside C, the gamedata flag tables and the environment value (hooks of
+   the port; the check value is the UboCtx copy, 0x20f00) */
+struct fol_ctx_in {
+    uint64_t ctx, view, args, wind_source;
+    uint32_t view_index, copies, size, seen;   /* (seen bit 0: the (W, 0) result, bit 1: the (W, 1) result) */
+    uint8_t has_wind, wind_default, pad[6];
+    uint64_t flags_2b0, flags_2b8;
+    uint32_t w_2e00_20;
+    float ef4;
+    uint8_t bands[0x24];
+    uint32_t wind[8], wind_stack[5], wind_call[2][4];
+};
+enum { kFciMax = 0x400 + 0x498 + 0x70 + 16 * 0x88 + 0x2ab0 + 0x48 + 0x300 };
+static uint8_t s_fci_buf[16][kFciMax];
+static long long s_fci_present = -1;
+static _Thread_local int s_fci_j = -1;
+PATCH_AT(0x80587c80, word(0xd503237f), before, none, mirror_foliage_ctx_inputs, x0, x1, x2, sp) {
+    s_fci_j = -1;
+    if (!level() || !hr.engine_block || !x0 || !x1 || hos_present_count != dump_present()) return;
+    const uint64_t views = rq(x0 + 0x2a0);
+    if (!views || x1 < views || (x1 - views) % 0x498 || (x1 - views) / 0x498 >= 16) return;
+    const int j = (int)((x1 - views) / 0x498);
+    if (s_fci_present != hos_present_count) {
+        for (int k = 0; k < 16; k++) memset(s_fci_buf[k], 0, sizeof(struct fol_ctx_in));
+        s_fci_present = hos_present_count;
+    }
+    uint8_t *b = s_fci_buf[j];
+    struct fol_ctx_in h;
+    memset(&h, 0, sizeof h);
+    h.ctx = x0, h.view = x1, h.args = x2, h.view_index = (uint32_t)j;
+    uint32_t o = sizeof h;
+    o = (o + 7) & ~7u;
+    memset(b + o, 0, 0x38), sread(x2, b + o, 0x32), o += 0x38;
+    memset(b + o, 0, 0x498 + 0x70);
+    sread(x1, b + o, 0x498), o += 0x498;
+    sread(rq(x1 + 0x470), b + o, 0x30), o += 0x30;
+    sread(rq(x1 + 0x478), b + o, 0x40), o += 0x40;
+    int32_t nc = 0;
+    sread(x1 + 0x480, &nc, 4);
+    if (nc < 0 || nc > 16) nc = 0;
+    h.copies = (uint32_t)nc;
+    const uint64_t cps = rq(x1 + 0x488);
+    memset(b + o, 0, 0x88ull * nc);
+    if (cps) sread(cps, b + o, 0x88u * (uint32_t)nc);
+    o += 0x88u * (uint32_t)nc;
+    memset(b + o, 0, 0x2ab0 + 0x48 + 0x300);
+    sread(x0, b + o, 0x2ab0), o += 0x2ab0;
+    const uint64_t obj48 = rq(x0 + 0x2a48);
+    if (obj48) sread(obj48, b + o, 0x48);
+    o += 0x48;
+    const uint64_t st = rq(x0 + 0x2a90), A = st ? rq(st + 0x150) : 0;
+    if (A) {
+        sread(A, b + o, 0x100);
+        const uint64_t c40 = rq(A + 0x40), c48 = rq(A + 0x48);
+        if (c40) sread(c40, b + o + 0x100, 0x100);
+        if (c48) sread(c48, b + o + 0x200, 0x100);
+    }
+    o += 0x300;
+    const uint64_t Fv = rq(hos_img_addr(0x84c9f2c8)), F = Fv ? rq(Fv) : 0;
+    if (F) sread(F + 0x2b0, &h.flags_2b0, 8), sread(F + 0x2b8, &h.flags_2b8, 8);
+    const uint64_t Xv = rq(hos_img_addr(0x84ca2e00)), X = Xv ? rq(Xv) : 0;
+    if (X) sread(X + 0x20, &h.w_2e00_20, 4);
+    sread(hos_img_addr(0x84d611dc), h.bands, sizeof h.bands);
+    const uint64_t S = rq(rq(hos_img_addr(0x84c9e740))), S2 = S ? rq(S + 0x1e8) : 0;
+    if (S2) sread(S2 + 0xef4, &h.ef4, 4);
+    const uint64_t Ev = rq(hos_img_addr(0x84c9e898)), E = Ev ? rq(Ev) : 0, W = E ? rq(E + 0x578) : 0;
+    h.wind_source = W, h.has_wind = W != 0;
+    if (W) {
+        const uint64_t vt = rq(W);
+        h.wind_default = vt && rq(vt + 0x148) == rq(hos_img_addr(0x84cad020));
+        sread(W + 0x12bc, h.wind, sizeof h.wind);
+    }
+    sread(sp - 0x6c0 + 0x13c, h.wind_stack, sizeof h.wind_stack);
+    h.size = o;
+    memcpy(b, &h, sizeof h);
+    s_fci_j = j;
+}
+static void fci_wind(uint32_t k, uint64_t p) {
+    const int j = s_fci_j;
+    if (j < 0 || !p || s_fci_present != hos_present_count) return;
+    struct fol_ctx_in *h = (struct fol_ctx_in *)(void *)s_fci_buf[j];
+    if (h->seen >> k & 1) return;
+    sread(p, h->wind_call[k], 16);
+    h->seen |= 1u << k;
+}
+PATCH_AT(0x8058b35c, word(0xaa0003e8), before, none, mirror_foliage_ctx_wind0, x0) { fci_wind(0, x0); }
+PATCH_AT(0x8058c200, word(0xf940abf9), before, none, mirror_foliage_ctx_wind1, x0) { fci_wind(1, x0); }
+static void fci_send(void) {
+    if (s_fci_present != hos_present_count || !hr.engine_block) return;
+    for (int j = 0; j < 16; j++) {
+        const struct fol_ctx_in *h = (const struct fol_ctx_in *)(const void *)s_fci_buf[j];
+        if (!h->ctx || !h->size) continue;
+        hr.engine_block(EB_FOLIAGE_CTX_IN | (uint32_t)j, hos_present_count, s_fci_buf[j], h->size);
+        hos_log("model mirror: foliage ctx inputs view %d at present %lld: %u bytes, %u copies, wind source %#llx (default %u), wind calls seen %#x",
+                j, (long long)hos_present_count, h->size, h->copies, (unsigned long long)h->wind_source, h->wind_default, h->seen);
+    }
+    s_fci_present = -1;
+}
 static uint8_t s_ctx_buf[0x1000];
 PATCH_AT(0x80587ae0, word(0x8b080260), before, none, mirror_foliage_ctx, x19) {
+    if (level()) fci_send();
     if (!level() || !hr.engine_block || !x19 || hos_present_count > dump_present() || hos_present_count + 4 < dump_present()) return;
     uint32_t nobj = 0;
     sread(x19 + 0x298, &nobj, 4);

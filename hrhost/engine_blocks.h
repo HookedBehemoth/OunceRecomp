@@ -9,6 +9,7 @@
 enum {
     EB_WATER_PRIMITIVE = 0x21900,   /* | shape (0 the surface, 0xb, 0xd): water_primitive_handover */
     EB_GRID_M23 = 0x23300,          /* | view: mirror_grid_m23, the staging grid c3's m23 gets, at depth_grid_camera_write (a check value) */
+    EB_FOLIAGE_CTX_IN = 0x23400,    /* | view j: mirror_foliage_ctx_inputs, vegetation_ctx_update's inputs (struct fol_ctx_in) */
     EB_VIEW_SLOT_C3 = 0x23200,      /* | k: mirror_view_slot_c3, view k's own context copy ([P+0x18] + 0x480 k; a check value) */
     EB_VIEW_C3 = 0x21a00,           /* | b[E+8] (not 0): c3_block, the other views' c3 */
     EB_FOLIAGE_STATE = 0x21b00,     /* mirror_foliage_state */
@@ -57,6 +58,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_WATER_PRIMITIVE, 0x10, "the water primitives | shape"},
     {EB_VIEW_C3, 0x100, "the other views' c3 | b[E+8]"},
     {EB_GRID_M23, 0x100, "the m23 staging grid at depth_grid_camera_write, tied to the occluder build | view"},
+    {EB_FOLIAGE_CTX_IN, 0x10, "vegetation_ctx_update's inputs at its entry and its wind calls | view"},
     {EB_VIEW_SLOT_C3, 0x40, "the view slots' own context copies | k (the cascade cameras 5..7 among them)"},
     {EB_TERA_MASK_IN, 0x100, "tera_view_mask_build's inputs | camera << 4 | tera view"},
     {EB_TERA_SELECT_IN, 0x10, "tera_ground_select's inputs | stage slot"},

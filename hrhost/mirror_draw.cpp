@@ -1586,6 +1586,31 @@ void draw(const Job& job, CmpFrame* subst_out) {
             gl += " [view " + std::to_string(v) + (tied ? ": tied to the build]" : ": NOT TIED to the build, not taken]");
         }
         logf("hr mirror draw at present %lld: m23 grids at depth_grid_camera_write (check values):%s", (long long)present, gl.empty() ? " none" : gl.c_str());
+        // (the foliage's AglOcclusionDepthData (engine block 0x21b00: R's cpu bytes as vegetation_mesh_placement found them)
+        // at +0x1550 against view 0's m23 grid of the same present: whether the 0x23300 block is the data the dispatches bind)
+        const auto fs = lit.engine_blocks.find(0x21b00);
+        const auto mg = lit.engine_blocks.find(EB_GRID_M23);
+        if (fs != lit.engine_blocks.end() && mg != lit.engine_blocks.end()) {
+            std::string fl;
+            for (const auto& [pr, fb] : fs->second) {
+                const auto g = mg->second.find(pr);
+                if (g == mg->second.end() || fb.size() < 0x48 + 0x90 || g->second.size() != 32 + 0x2420) continue;
+                uint32_t n = 0;
+                std::memcpy(&n, fb.data() + 0x34, 4);
+                if (n < 0x1550 + 0x2420 || fb.size() < 0x48 + 0x90 + (size_t)n) {
+                    fl += " [present " + std::to_string(pr) + ": the block's bytes are " + std::to_string(n) + "]";
+                    continue;
+                }
+                const uint8_t* a = fb.data() + 0x48 + 0x90 + 0x1550;
+                const uint8_t* m = g->second.data() + 32;
+                size_t diff = 0, first = ~size_t(0);
+                for (size_t w = 0; w < 0x2420; w += 4)
+                    if (std::memcmp(a + w, m + w, 4)) diff++, first = std::min(first, w);
+                fl += " [present " + std::to_string(pr) + ": " + std::to_string(diff) + " words differ" + (diff ? " (first +" + std::to_string(first) + ")" : "") + "]";
+            }
+            logf("hr mirror draw at present %lld: AglOcclusionDepthData +0x1550 against the m23 grid (0x23300, view 0):%s", (long long)present,
+                 fl.empty() ? " no common present" : fl.c_str());
+        }
     }
     {   // (the view slots' own context copies (engine block 0x23200 | k, model_mirror.c mirror_view_slot_c3): check values,
         // the newest at or before the present)
@@ -2761,7 +2786,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
     }
     // (the cull's occluder build on the ports, hr/cull_port.h: view 0 taken as the main view's occluder [V+0x818])
     if (!scene.grid_depth_in.empty())
-        hr::cull_port_occluders(scene.grid_depth_in, scene.grid_depth_out, 0, scene.engine_c3.empty() ? nullptr : &scene.engine_c3, present);
+        hr::cull_port_occluders(scene.grid_depth_in, scene.grid_depth_out, scene.engine_grid_m23, present);
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
     if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)
     if (!rendered) {

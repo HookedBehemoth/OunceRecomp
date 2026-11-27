@@ -61,6 +61,9 @@ enum class GuestTag : uint16_t {
     kEmitterOwner = 43,    // [em+0x88] 0x100, its state 0x90
     kEsetOwner = 44,       // [eset+0x378] 0x100
     kPassJobCall = 45,     // a pass_job_caller call (synthetic address): {u64 V, u32 index, u16 h[V+0x54dc], u16 0, 6 x 0x100 the queues as at the call}
+    kFolBind = 46,         // a foliage named bind (synthetic address: model_mirror.c struct fol_bind), and the bound object's 0x90 bytes at its address
+    kGatherQuery = 47,     // a gather query seen (synthetic: struct gather_rec {u64 query, u32 where 0 grass-cut pop / 1 draw-list pop / 2 read-back, u32 raw, 0x40 bytes})
+    kGatherBlocks = 48,    // a query's ring [q+0x30] 0x90 x w[q+0x28]
 };
 
 struct GuestObjects {
