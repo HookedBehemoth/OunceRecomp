@@ -192,9 +192,23 @@ struct ScopedFrameHeap {
 
 // ---- the init record ----------------------------------------------------------------------------------------------
 
+/// [[[bfres model+0x60]+8]: the model file's settings block (only +0x2ac read here)
+struct ModelFileSettings {
+    uint8_t flags_2ac = 0;                        // +0x2ac: bit 1 -> UnitFlag::kModelFlag2ac (meaning unknown)
+    static constexpr uint8_t kFlag2acBit1 = 1u << 1;
+};
+/// [bfres model+0x60]
+struct ModelFileInfo {
+    const ModelFileSettings* settings = nullptr;  // +0x08
+};
+/// The bfres model (init record +0)
+struct ModelFile {
+    const ModelFileInfo* info = nullptr;          // +0x60
+};
+
 /// model_unit_init's x1 (the fields this setup reads)
 struct ModelInitRecord {
-    const void* bfres_model = nullptr;            // +0x00: the bfres model
+    const ModelFile* bfres_model = nullptr;       // +0x00: the bfres model
     int32_t copy_count = -1;                      // +0x0c: != -1: into h[unit+0x14] bits 2..3
     uint8_t view_lists = 0;                       // +0x1a: != 0: SI+0x54 bit 1 and the per-view run lists
     uint8_t unk_1b = 0;                           // +0x1b: == 1: unit +0x2fc bit 13 and SI+0x54 bit 9
@@ -209,7 +223,7 @@ namespace UnitFlag {
 constexpr uint16_t kCalculator = 1u << 3;         // cleared by model_unit_init, set by model_unit_calculator_set
 constexpr uint16_t kModelFlag2ac = 1u << 6;       // [[[bfres model+0x60]+8]+0x2ac] bit 1 (meaning unknown)
 constexpr uint16_t kCellOffsetOff = 1u << 7;      // model_instance_setup: no material took the 0x200 record bit
-constexpr uint16_t kSubmeshPaths = 1u << 10;      // some shape item took PathFlag kSubmeshesA
+constexpr uint16_t kSubmeshPaths = 1u << 10;      // an item took kSubmeshesA (model_unit_init) or a material record bit 9 (model_instance_setup)
 constexpr uint16_t kRecord1b = 1u << 13;          // ModelInitRecord::unk_1b == 1 (meaning unknown)
 }  // namespace UnitFlag
 
@@ -231,16 +245,19 @@ constexpr uint32_t kCopyMaskField = 0x70;
 /// The ModelUnit (0x308 bytes; vtable 0x84c28cc8 and the classes built at 0x80df01b4 / 0x809dc9b0)
 struct ModelUnitSetup {
     uint16_t query_flags = 0;                     // +0x10: see UnitQueryFlag
+    uint16_t unk_12 = 0;                          // +0x12: bit 8 set when kCellOffsetOff changes (meaning unknown)
     uint16_t ring = 0;                            // +0x14: see UnitRing
     uint16_t visible_count = 0;                   // +0x24
     uint16_t* visible_shapes = nullptr;           // +0x30
     MaterialSet* material_set = nullptr;          // +0x38
     InstanceSetObject* instance_set = nullptr;    // +0x48
+    uint16_t shape_count = 0;                     // +0xf4: the shape entries (model_shape_item_count's default)
     UnitShapeEntry* shape_entries = nullptr;      // +0x100
     UnitMaterial* materials = nullptr;            // +0x108 (used when material_pointers is null)
     UnitMaterial* const* material_pointers = nullptr;   // +0x110
     ShapeItemObject** items = nullptr;            // +0x158: one per shape (model_shape_item_get)
     UnitCopyRecord* copy_records = nullptr;       // +0x160
+    float unk_2dc = 0;                            // +0x2dc: 0.1f from model_instance_setup (meaning unknown)
     uint16_t unit_flags = 0;                      // +0x2fc: see UnitFlag
 };
 
@@ -264,6 +281,13 @@ struct ShapeItemCarry {
     uint8_t pass_slot[15] = {};                   // +0x04..+0x12: the old item's +0x2c..+0x3a (unwritten otherwise)
 };
 
+/// One per-view list of SI+0x78 (0x18 each): +0 the view's run buffer
+struct ItemViewList {
+    uint8_t* runs = nullptr;                      // +0x00
+};
+
+constexpr uint64_t kItemViewListStride = 0x18;
+
 /// SI, the shape item (0x88 bytes; the kNamed class 0x98)
 struct ShapeItemObject {
     uint64_t vtable = 0;                          // +0x00: ShapeItemVtable
@@ -285,9 +309,8 @@ struct ShapeItemObject {
     uint8_t* entries = nullptr;                   // +0x60
     const ShapeResourceObject* shape = nullptr;   // +0x68: SR
     const MaterialResource* binding_query_arg = nullptr;   // +0x70: [[material]+0x88]
-    void* view_lists = nullptr;                   // +0x78: the per-view lists, 0x18 each (f_8051d980)
-    OcclusionQuery* occlusion_query = nullptr;    // +0x80
-    uint16_t unk_86 = 0;                          // +0x86
+    ItemViewList* view_lists = nullptr;           // +0x78: one per view, 0x18 bytes each (f_8051d980 allocates)
+    OcclusionQuery* occlusion_query = nullptr;    // +0x80 (the creators clear it as stur +0x7e and strh +0x86)
     static constexpr int kLodLimitShift = 4;
     static constexpr uint32_t kLodLimitField = 0xf0;
     static constexpr uint16_t kUnk22Initial = 0x4000;
@@ -295,12 +318,6 @@ struct ShapeItemObject {
     static constexpr uint16_t kLodLimitInitial = 0x110;
 };
 
-/// One per-view list of SI+0x78 (0x18 each): +0 the view's run buffer
-struct ItemViewList {
-    uint8_t* runs = nullptr;                      // +0x00
-};
-
-constexpr uint64_t kItemViewListStride = 0x18;
 constexpr uint64_t kSubmeshRunSize = 6;
 
 }  // namespace hr::port::model
