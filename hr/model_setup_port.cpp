@@ -242,8 +242,8 @@ struct CascadeTally {
     std::map<std::string, int> left;
     void log(long long present) const {
         std::fprintf(stderr,
-                     "hr port check: model setup cascade masks and pass bits (view 0's e+4 / e+5 / e+8 per shape) at present %lld: %zu units, "
-                     "%zu equal, %zu differ; shapes %zu equal of %zu\n",
+                     "hr port check: model setup cascade masks and pass bits (the view entries' +4 / +5 / +8 at the setup's exit) at present %lld: %zu units, "
+                     "%zu equal, %zu differ; entries %zu equal of %zu\n",
                      present, units, equal, units - equal, shapes_equal, shapes);
         std::string w;
         for (const auto& [k, c] : left) w += std::to_string(c) + " " + k + "; ";
@@ -351,21 +351,25 @@ void run_cascade_step(const SceneInputs::ModelSetupInputs& s, const SceneInputs:
         t.left["a hook the adapter does not provide was called"]++;
         return;
     }
-    // (the check: per shape item, its material's view 0 entry's +4 / +5 / +8 against the cull's reads)
+    // (the check: every view entry's +4 / +5 / +8 against the setup's own exit values (CascadeSetup::setup_output,
+    // f_80513080's exit); the cull's reads come later, after its prepare's rebuild: hr/cull_shapes_port.h checks those)
+    if (!c.setup_output_given || c.setup_output.size() != views.size()) {
+        t.left["the setup's exit view entries not handed over"]++;
+        return;
+    }
+    (void)inst;
     std::vector<uint32_t> a, e;
-    size_t n = 0, same = 0;
-    for (size_t k = 0; k < ns; k++) {
-        const pm::MaterialViewEntry& v = views[(size_t)g.items[k].material_index * vc];
-        const bool e5 = inst.cascade_e5_given && k < inst.cascade_e5.size(), e48 = inst.shape_loop_given && k < inst.shape_e4.size() && k < inst.shape_e8.size();
-        if (!e5 && !e48) continue;
-        const uint32_t pa[3] = {e48 ? v.draw_flags : 0u, e5 ? v.cast_bits : 0u, e48 ? v.pass_bits : 0u};
-        const uint32_t pe[3] = {e48 ? inst.shape_e4[k] : 0u, e5 ? inst.cascade_e5[k] : 0u, e48 ? inst.shape_e8[k] : 0u};
-        n++;
+    size_t same = 0;
+    const size_t n = views.size();
+    for (size_t i = 0; i < n; i++) {
+        const pm::MaterialViewEntry& v = views[i];
+        const SceneInputs::ModelSetupInputs::CascadeSetup::View& o = c.setup_output[i];
+        const uint32_t pa[3] = {v.draw_flags, v.cast_bits, v.pass_bits}, pe[3] = {o.draw_flags, o.cast_bits, o.pass_bits};
         same += std::equal(pa, pa + 3, pe);
         a.insert(a.end(), pa, pa + 3), e.insert(e.end(), pe, pe + 3);
     }
     if (!n) {
-        t.left["no e+4 / e+5 / e+8 handed over"]++;
+        t.left["no view entries"]++;
         return;
     }
     t.units++, t.shapes += n, t.shapes_equal += same;
@@ -373,8 +377,8 @@ void run_cascade_step(const SceneInputs::ModelSetupInputs& s, const SceneInputs:
     if (same != n && t.logged < 5) {
         t.logged++;
         char item[200];
-        std::snprintf(item, sizeof item, "model setup cascade masks and pass bits (e+4, e+5, e+8 per shape), unit %s (instance %u)", inst.model->name.c_str(),
-                      s.instance);
+        std::snprintf(item, sizeof item, "model setup cascade masks and pass bits (e+4, e+5, e+8 per view entry), unit %s (instance %u)",
+                      inst.model->name.c_str(), s.instance);
         port_check(item, present, a.data(), a.size() * 4, e.data(), e.size() * 4);
     }
 }
