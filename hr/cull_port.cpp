@@ -42,7 +42,7 @@ namespace hr {
 
 namespace g = port::cull::grid;
 
-bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o_after, const std::vector<uint8_t>* c3, long long present,
+bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o_after, const std::vector<uint8_t>* m23, long long present,
                         std::string& why) {
     if (!o_after || o_after->size() < 0x6e0) return why = "no engine occluder after the build (the check value)", false;
     if (in.grid_width < 0 || in.grid_height < 0 || in.samples.size() != (size_t)in.grid_width * in.grid_height * 8)
@@ -118,20 +118,19 @@ bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o
         std::fprintf(stderr, "hr: cull occluder view %u: the block's %zu bytes after the cells are not %u pyramid cells and %u levels: not compared\n",
                      in.view, rest, o->pyramid_count, (unsigned)o->level_count);
     }
-    // (the staging grid the shaders read: c3 +0xc10)
-    if (c3) {
+    // (the staging grid the shaders read, against depth_grid_camera_write's copy from the same build)
+    if (m23) {
         auto st = std::make_unique<g::DepthGridStaging>();
         g::depth_grid_stage(*o, *st);
-        constexpr size_t kAt = 0xc10;
         const size_t n = 0x20 + sizeof(float) * std::min<size_t>((size_t)std::max(st->width, 0) * (size_t)std::max(st->height, 0), 0x900);
-        if (c3->size() >= kAt + n) {
+        if (m23->size() >= n) {
             // (+0x10..+0x1f are not written by the fill: the header's 16 bytes, then the cells)
-            std::snprintf(item, sizeof item, "cull depth grid view %u: c3 +0xc10 header", in.view);
-            all &= port_check(item, present, st.get(), 0x10, c3->data() + kAt, 0x10);
-            std::snprintf(item, sizeof item, "cull depth grid view %u: c3 +0xc30 cells", in.view);
-            all &= port_check(item, present, st->cells, n - 0x20, c3->data() + kAt + 0x20, n - 0x20);
+            std::snprintf(item, sizeof item, "cull depth grid view %u: the staging header", in.view);
+            all &= port_check(item, present, st.get(), 0x10, m23->data(), 0x10);
+            std::snprintf(item, sizeof item, "cull depth grid view %u: the staging cells", in.view);
+            all &= port_check(item, present, st->cells, n - 0x20, m23->data() + 0x20, n - 0x20);
         } else {
-            std::fprintf(stderr, "hr: cull depth grid view %u: c3 is %zu bytes, the grid needs %zu at +0xc10: not compared\n", in.view, c3->size(), kAt + n);
+            std::fprintf(stderr, "hr: cull depth grid view %u: the m23 block is %zu bytes, the grid needs %zu: not compared\n", in.view, m23->size(), n);
         }
     }
     if (!all) why = "differs";
@@ -139,17 +138,17 @@ bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o
 }
 
 void cull_port_occluders(const std::map<uint32_t, GridDepthInputs>& in, const std::map<uint32_t, GridDepthOut>& out,
-                         uint32_t main_view, const std::vector<uint8_t>* c3, long long present) {
+                         const std::map<uint32_t, std::vector<uint8_t>>& m23, long long present) {
     std::string line;
     for (const auto& [v, gi] : in) {
         std::string why;
-        // (the check value: the same call's O after the build (0x22f00 | view) with gi's O; c3 for the main view only)
+        // (the check value: the same call's O after the build (0x22f00 | view) with gi's O; the view's m23)
         const auto o = out.find(v);
         if (o == out.end() || o->second.occluder != gi.occluder) {
             line += " view " + std::to_string(v) + ": not run (no O after the build " + (o == out.end() ? "handed over" : "with this O") + ");";
             continue;
         }
-        const bool ran = cull_port_occluder(gi, &o->second.o_after, v == main_view ? c3 : nullptr, present, why);
+        const bool ran = cull_port_occluder(gi, &o->second.o_after, m23.count(v) ? &m23.at(v) : nullptr, present, why);
         line += " view " + std::to_string(v) + ": " + (ran ? (why.empty() ? "equal" : why) : "not run (" + why + ")") + ";";
     }
     std::fprintf(stderr, "hr port check: cull occluder build at present %lld:%s\n", present, line.c_str());
