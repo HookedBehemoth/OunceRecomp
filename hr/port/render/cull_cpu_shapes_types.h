@@ -473,7 +473,10 @@ constexpr uint64_t kShapeItemPassWord = 0x800a8780u;   // shape_item_pass_word's
 /// A view list record (0x18 bytes)
 struct ShapeListRecord {
     uint64_t sort_key = 0;                      // +0x00
-    uint32_t mask = 0;                          // +0x08: the camera / cascade mask
+    uint32_t mask = 0;                          // +0x08: the camera / cascade mask. In ShapeQueue::kShadow: bits 0..3
+                                                // the cascades (key 1 + k's item mask 1 << k), bit 4 the static depth
+                                                // shadow (key 0's item mask 0x10, f_80555e40), bit 5 the cascade-test
+                                                // marker (no key's mask)
     uint16_t sub_index = 0;                     // +0x0c
     uint16_t state = 0;                         // +0x0e: RecordState (class, group, LOD) and ShapeRecordFlag
     const struct ShapeListItem* item = nullptr; // +0x10
@@ -482,7 +485,7 @@ struct ShapeListRecord {
 /// ShapeListRecord::state bits above RecordState's
 namespace ShapeRecordFlag {
 constexpr uint32_t kMaterial20 = 0x400;   // the material's flag bit 20 (meaning unknown)
-constexpr uint32_t kMaterial25 = 0x800;   // the material's flag bit 25 with the variant's kSecondQueue (meaning unknown)
+constexpr uint32_t kMaterial25 = 0x800;   // the material's flag bit 25 with the variant's kOpaque (meaning unknown)
 }  // namespace ShapeRecordFlag
 
 /// A queue of the view cache (0x10 bytes)
@@ -493,12 +496,20 @@ struct ShapeListQueue {
 
 /// The queues (ShapeViewCache::queues)
 namespace ShapeQueue {
+// The view's lists (V+0x1f8 + 0x100q) by their reader, render_pass_desc_init 0x80554440 (its pass key's list:
+// 0x80554470..0x805545f8, 0x80555970; port/shadow/cascade_pass_key.h pass_queue_index), which also names the passes
 constexpr int kCount = 6;
-constexpr int kFirst = 0;          // the camera records (kSecondQueue clear: 1)
-constexpr int kThirdA = 2;         // the third records (kSecondQueue set)
-constexpr int kThirdB = 3;         // the third records (kSecondQueue clear)
-constexpr int kShadow = 4;         // the cascade records
-constexpr int kSecond = 5;         // the second camera records (no ShapeListParams::queues_used bit)
+constexpr int kOpaque = 0;             // the camera records with VariantFlag::kOpaque; keys 5 ZPrePass / 6 ZPrePass/Blend
+                                       // (unless vd+0x54dc bit 11), 0x15 Opa+AlphaMask, 0x18 OpaWater, 0x1b OpaIndirect,
+                                       // 0x13 / 0x14 DepthSilhouette, 7, 9, 0xf, 0x21, 0x22
+constexpr int kXlu = 1;                // the camera records without VariantFlag::kOpaque; the keys of mask 0x1f6c27d00:
+                                       // 0x1a Xlu, 0x16 / 0x17 / 0x19 / 0x1c..0x1f, 0xb..0xe (deferred), 0x11, 0x20, 8, 0xa
+constexpr int kReflectionOpaque = 2;   // the third records with VariantFlag::kOpaque; key 0x10 Reflection/XluZPrePass/Opa
+constexpr int kReflectionXlu = 3;      // the third records without it; key 0x12 Reflection/XluZPrePass/Xlu
+constexpr int kShadow = 4;             // the shadow records; keys 0 StaticDepthShadow (item mask 0x10) and 1..4 the
+                                       // cascades k = key - 1 (item mask 1 << k, or 0xf): see ShapeListRecord::mask
+constexpr int kZPrePassAlt = 5;        // the second camera records (pass word 2; no ShapeListParams::queues_used bit);
+                                       // keys 5 / 6 in place of kOpaque when h vd+0x54dc bit 11 (0x805545c4..0x805545d0)
 }  // namespace ShapeQueue
 
 /// The per-view cache of the model's records (0x78 bytes; R = [D+0] + 0x78·view)
@@ -532,8 +543,9 @@ namespace VariantFlag {
 constexpr uint32_t kFirstRecord = 1u << 0;   // the camera record
 constexpr uint32_t kThirdRecord = 1u << 2;   // the third record
 constexpr uint32_t kLodTests = kFirstRecord | kThirdRecord;   // either: the LOD test runs
-constexpr int kSecondQueueBit = 3;           // the records go to the second queues (and the second record may follow)
-constexpr uint32_t kSecondQueue = 1u << kSecondQueueBit;
+constexpr int kOpaqueBit = 3;                // set: the records go to the opaque lists (ShapeQueue::kOpaque /
+                                             // kReflectionOpaque; and the second record may follow), clear: the Xlu ones
+constexpr uint32_t kOpaque = 1u << kOpaqueBit;
 constexpr uint32_t kPassWord3 = 1u << 4;     // the pass word index 3 (else 0)
 }  // namespace VariantFlag
 

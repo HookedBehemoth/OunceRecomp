@@ -1229,7 +1229,7 @@ void cull_cpu_shapes_shape_lists(ShapeListModel& model, const ShapeViewRecord* v
                 if (!(V.view_bits & D.materials[mat].view_mask)) continue; // 0x800a03b8
                 const MaterialViewVariant& e = D.variants[(uint32_t)(D.variant_count * mat + view)];   // madd w8 (32-bit)
                 const uint32_t e4 = e.flags;
-                const uint32_t u50 = (e4 & VariantFlag::kSecondQueue) == 0;   // [sp+0x118]
+                const uint32_t u50 = (e4 & VariantFlag::kOpaque) == 0;   // [sp+0x118]
                 const uint32_t i46 = shape_item_pass_word(si, (e4 & VariantFlag::kPassWord3) ? 3 : 0, g);   // [sp+0xf8]
                 const uint32_t b9 = si.key_low;
                 const uint64_t h22 = si.key_high;
@@ -1352,10 +1352,10 @@ void cull_cpu_shapes_shape_lists(ShapeListModel& model, const ShapeViewRecord* v
                     const ShapeListMaterial& dm = D.materials[mat];
                     uint32_t f = shape_record_state(si, nibLod);
                     if (dm.flags & ShapeListMaterialFlag::kState20) f |= ShapeRecordFlag::kMaterial20;   // b+2 bit 4 (0x800a2c78)
-                    if ((e4 & VariantFlag::kSecondQueue) && (dm.flags & ShapeListMaterialFlag::kState25))
+                    if ((e4 & VariantFlag::kOpaque) && (dm.flags & ShapeListMaterialFlag::kState25))
                         f |= ShapeRecordFlag::kMaterial25;                 // b+3 bit 1
                     rec.state = (uint16_t)f;
-                    const uint32_t second = (e4 >> VariantFlag::kSecondQueueBit) & (b10 >> ViewRecordByte::kSecondRecordBit & 1u);
+                    const uint32_t second = (e4 >> VariantFlag::kOpaqueBit) & (b10 >> ViewRecordByte::kSecondRecordBit & 1u);
                     queue_push(R.queues[u50], &rec);                       // R+8 + 0x10·u50
                     D.queues_used |= 1u << u50;
                     if (second == 0) {
@@ -1373,19 +1373,19 @@ void cull_cpu_shapes_shape_lists(ShapeListModel& model, const ShapeViewRecord* v
                         if (w & ShapeListMaterialFlag::kState25) f2 |= ShapeRecordFlag::kMaterial25;
                         r2.state = (uint16_t)f2;
                         cnt = cnt + 2;
-                        queue_push(R.queues[ShapeQueue::kSecond], &r2);    // R+0x58 / R+0x60: no queues_used bit
+                        queue_push(R.queues[ShapeQueue::kZPrePassAlt], &r2);    // R+0x58 / R+0x60: no queues_used bit
                     }
                 } else if (!drawn) {
                     continue;                                              // tbz w21, #30, 0x800a0330
                 }
                 // 0x800a0320: the third record
                 if (((e4 & VariantFlag::kThirdRecord) | (b10 & ViewRecordByte::kThirdAlways)) == 0) continue;
-                const uint32_t w9 = (u146 & 0x30) ? (e4 >> VariantFlag::kSecondQueueBit) & 1 : 1;   // csinc
+                const uint32_t w9 = (u146 & 0x30) ? (e4 >> VariantFlag::kOpaqueBit) & 1 : 1;   // csinc
                 uint32_t m;
                 if (!(D.materials[mat].flags & ShapeListMaterialFlag::kThirdMask22)) {   // b+2 bit 6 clear (0x800a2c48)
                     m = u146 & 0xfff87fffu;
                     if (w9 == 0) m |= 0x20000;
-                    const uint32_t w8 = (m & 0x81) ? (e4 >> VariantFlag::kSecondQueueBit) & 1 : 1;
+                    const uint32_t w8 = (m & 0x81) ? (e4 >> VariantFlag::kOpaqueBit) & 1 : 1;
                     if (w8 == 0) m |= 0x40000;
                     m |= 0x80000000u;
                 } else {
@@ -1401,7 +1401,7 @@ void cull_cpu_shapes_shape_lists(ShapeListModel& model, const ShapeViewRecord* v
                 r3.sub_index = 0;
                 r3.sort_key = h22 << 48 | (uint64_t)(uint32_t)(si.key_low | i9 << 8) << 12;
                 r3.state = shape_record_state(si, nibLod);
-                queue_push(R.queues[(e4 & VariantFlag::kSecondQueue) ? ShapeQueue::kThirdA : ShapeQueue::kThirdB], &r3);   // R+8 + 0x20 / 0x30
+                queue_push(R.queues[(e4 & VariantFlag::kOpaque) ? ShapeQueue::kReflectionOpaque : ShapeQueue::kReflectionXlu], &r3);   // R+8 + 0x20 / 0x30
                 D.queues_used |= 4u << u50;
             }
             R.key = key;                                                   // 0x800a1c34
