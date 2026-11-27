@@ -40,12 +40,12 @@ private:
 bool load_captured_draws(const std::string& path, std::map<std::pair<uint32_t, std::string>, hr::BlankScene::CapturedDraw>& out,
                          std::string& error);
 
-/// STOPGAP(foliage-ctx), STOPGAP(foliage-blocks): until the foliage's blocks are derived from files, from a capture run's blockdump (work/oot/runs/<run>:
+/// STOPGAP(foliage-blocks): until the foliage's blocks are derived from files, from a capture run's blockdump (work/oot/runs/<run>:
 /// blockdump.tsv / .bin) the foliage draw list's uniform buffers (the first dispatch binding a 0x180-byte u1, UboBindless:
-/// its u0 UboCtx, u2 and u3 the ShootLeaf / ShootBranch parameters) and the moss draws' parameters (the first task+mesh
+/// its u2 and u3 the ShootLeaf / ShootBranch parameters) and the moss draws' parameters (the first task+mesh
 /// draw's mesh-stage u6 of 0x4800 bytes); STOPGAP(forest-params): the forest draws' 0x5400 block (the first task+mesh
 /// draw's mesh-stage u6 of 0x5400 bytes). A block not in the capture is left empty; false: no blockdump
-bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& ctx, std::vector<uint8_t>& u2, std::vector<uint8_t>& u3,
+bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& u2, std::vector<uint8_t>& u3,
                            std::vector<uint8_t>& moss_params, std::vector<uint8_t>& forest_params, std::vector<std::string>& notes,
                            std::string& error);
 /// STOPGAP(foliage-blocks) likewise for Undergrowth4: the mesh draws' storage and blocks by their (unique) size in the

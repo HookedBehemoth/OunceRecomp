@@ -225,7 +225,7 @@ bool load_captured_draws(const std::string& path, std::map<std::pair<uint32_t, s
     return true;
 }
 
-bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& ctx, std::vector<uint8_t>& u2, std::vector<uint8_t>& u3,
+bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& u2, std::vector<uint8_t>& u3,
                            std::vector<uint8_t>& moss_params, std::vector<uint8_t>& forest_params, std::vector<std::string>& notes,
                            std::string& error) {
     std::ifstream tsv(run_dir + "/blockdump.tsv");
@@ -262,8 +262,7 @@ bool load_captured_foliage(const std::string& run_dir, std::vector<uint8_t>& ctx
     else
         for (const auto& r : rows) {
             if (r[4] != "dispatch" || r[5] != prog || r[2] != lr || r[3] != list || r[7] != "u") continue;
-            if (r[8] == "0" && ctx.empty()) bytes(r, ctx);
-            else if (r[8] == "2" && u2.empty()) bytes(r, u2);
+            if (r[8] == "2" && u2.empty()) bytes(r, u2);
             else if (r[8] == "3" && u3.empty()) bytes(r, u3);
         }
     for (const auto& r : rows)

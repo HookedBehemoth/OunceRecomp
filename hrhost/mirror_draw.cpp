@@ -2524,7 +2524,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             if (handed) notes.push_back("the parameter blocks from the game");
             else if (run.empty()) notes.push_back("no sample with this map: the blocks not derived are zeros");
-            else if (!zoo::load_captured_foliage(repo + "/work/oot/runs/" + run, fo.ctx, fo.shoot_leaf, fo.shoot_branch, fo.moss_params, fo.forest_params, notes, why))
+            else if (!zoo::load_captured_foliage(repo + "/work/oot/runs/" + run, fo.shoot_leaf, fo.shoot_branch, fo.moss_params, fo.forest_params, notes, why))
                 notes.push_back("no captured blocks: " + why);
             else zoo::load_captured_foliage_leaf(repo + "/work/oot/runs/" + run, fo.node_pool, fo.leaf_a280, fo.leaf_4000, fo.flower_6000, notes);
             const bool ok = g->foliage.load(*g->dev, g->renderer.pool(), g->renderer.programs(), *g->assets, g->foliage_banc, fo, notes, why);

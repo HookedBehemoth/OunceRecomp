@@ -3848,8 +3848,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
                 return Pool::handle(neutral_id_[(int)Neutral::Black], clamp_sampler_);
             };
-            // (the port's plan (foliage_port.h) when the game's foliage state is handed over: the variations, the unified
-            // draw list's binds and groups, which groups run and where AglOcclusionDepthData is bound. Else hr's tables)
+            // (the port's plan (foliage_port.h) on the game's foliage state: which dispatches run, their variations, the
+            // unified draw list's and the impostors' binds and groups, which mesh placement groups run and where
+            // AglOcclusionDepthData is bound. Without it no dispatch runs: the heads stay empty and the foliage draws nothing)
             const SceneInputs::FoliageStateInputs* fstate = scene.foliage_state();
             FoliagePlan plan;
             bool planned = false;
@@ -3867,11 +3868,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             {
                 std::string said;
-                if (!planned) said = "hr's tables (" + plan_why + ")";
+                if (!planned) said = "none run (" + plan_why + ")";
                 else {
                     char line[200];
-                    std::snprintf(line, sizeof line, "the port's plan: unified %s variation %u, %u groups (hr's count %u); mode word %#x", plan.unified_run ? "runs" : "does not run",
-                                  plan.unified.variation, plan.unified.groups, F.groups, fstate->mode_word);
+                    std::snprintf(line, sizeof line, "the port's plan: unified %s variation %u, %u groups; mode word %#x", plan.unified_run ? "runs" : "does not run",
+                                  plan.unified.variation, plan.unified.groups, fstate->mode_word);
                     said = line;
                     for (int sh = 0; sh < 2; sh++)
                         for (const FoliagePlan::Dispatch& d : plan.impostors[sh]) said += "; " + d.what + (sh ? " (shadow)" : "");
@@ -3882,6 +3883,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
                 if (said != F.plan_said) std::fprintf(stderr, "hr: foliage dispatches: %s\n", said.c_str()), F.plan_said = said;
             }
+            if (!planned) return;
             const uint32_t cs_one[3] = {1, 1, 1};
             const VkShaderStageFlagBits cs = VK_SHADER_STAGE_COMPUTE_BIT;
             // (a plan bind's storage: its range in `fixed`, or the occlusion block)
@@ -3903,36 +3905,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 guest = F.fixed_guest + off;
                 return true;
             };
-            if (!planned) {
-                // (foliage_draw_list_unified: u0 UboCtx, u1 UboBindless, u2 the ShootLeaf parameters, u3 the ShootBranch ones;
-                // s0 / s1 the Ornament / LowTree behaviour, s2 Gather, s3 GrassCut (zeros))
-                ComputeBinding b;
-                b.ubo = {U(0, u0, uctx.size()), U(1, u1, F.bindless.size()), U(2, u2, F.shoot_leaf.size()), U(3, u3, F.shoot_branch.size())};
-                b.ssbo = {{0, F.fixed_guest + F.behaviour_ornament, Foliage::kBehaviourOrnament},
-                          {1, F.fixed_guest + F.behaviour_lowtree, Foliage::kBehaviourLowTree},
-                          {2, F.fixed_guest + F.gather, Foliage::kGather},
-                          {3, F.fixed_guest + F.grass_cut, Foliage::kGrassCut}};
-                const uint32_t grid[3] = {F.groups, 1, 1};
-                uint8_t push[kPushBytes] = {};
-                if (!bind_compute(arena, zero.addr, pool_.window_table(), F.draw_list, b, grid, push)) return;
-                pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
-                dev.vkCmdBindShadersEXT(cb, 1, &cs, &F.draw_list.cs.object);
-                pool_.push(cb, push, kPushBytes);
-                vkCmdDispatch(cb, grid[0], 1, 1);
-            } else if (plan.unified_run) {
-                // (cull_grass_cut_dispatch: the variation, every bind by its name's slot in that variation, the groups)
-                std::string err;
-                const FoliagePlan::Dispatch& D = plan.unified;
-                const ComputeProgram* prog = F.variation(D.program, D.variation, err);
-                if (!prog) { std::fprintf(stderr, "hr: foliage: %s\n", err.c_str()); return; }
-                ComputeBinding b;
+            // (a plan dispatch's binds: every bind by its name's slot in the variation run)
+            auto plan_binds = [&](const FoliagePlan::Dispatch& D, ComputeBinding& b) {
                 std::string missing;
                 for (const FoliagePlan::Bind& pb : D.binds) {
                     if (pb.kind == FoliagePlan::Bind::Kind::Texture) { b.tex.emplace_back(pb.index, tex_handle(pb.src)); continue; }
                     uint32_t slot = 0;
                     if (!F.block_slot(D.program, D.variation, pb.name, slot)) { missing += " " + pb.name + " (no slot)"; continue; }
                     if (pb.kind == FoliagePlan::Bind::Kind::Ubo) {
-                        const auto it = placed.find(pb.src);
+                        auto it = placed.find(pb.src);
+                        if (it == placed.end() && pb.src == Src::Env) it = placed.emplace(pb.src, place(env)).first;
+                        if (it == placed.end() && F.block(pb.src)) it = placed.emplace(pb.src, place(*F.block(pb.src))).first;
                         if (it == placed.end()) { missing += " " + pb.name + " (no source)"; continue; }
                         const size_t size = pb.src == Src::Ctx ? uctx.size() : pb.src == Src::Bindless ? F.bindless.size() : block_of(pb.src).size();
                         b.ubo.push_back(U(slot, it->second, size));
@@ -3943,8 +3926,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         b.ssbo.emplace_back(slot, guest, size);
                     }
                 }
-                if (!missing.empty() && F.plan_said.find("unified binds left out") == std::string::npos)
-                    std::fprintf(stderr, "hr: foliage: unified binds left out:%s\n", missing.c_str()), F.plan_said += "; unified binds left out";
+                if (!missing.empty() && F.plan_said.find(D.what + " binds left out") == std::string::npos)
+                    std::fprintf(stderr, "hr: foliage: %s binds left out:%s\n", D.what.c_str(), missing.c_str()), F.plan_said += "; " + D.what + " binds left out";
+            };
+            if (plan.unified_run) {
+                // (cull_grass_cut_dispatch: the variation, the binds, the groups)
+                std::string err;
+                const FoliagePlan::Dispatch& D = plan.unified;
+                const ComputeProgram* prog = F.variation(D.program, D.variation, err);
+                if (!prog) { std::fprintf(stderr, "hr: foliage: %s\n", err.c_str()); return; }
+                ComputeBinding b;
+                plan_binds(D, b);
+                if (arena.full) return;
                 const uint32_t grid[3] = {D.groups, 1, 1};
                 uint8_t push[kPushBytes] = {};
                 if (!bind_compute(arena, zero.addr, pool_.window_table(), *prog, b, grid, push)) return;
@@ -3956,72 +3949,89 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
                         VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
-            // (the mesh compute groups in the game's order (vegetation_mesh_placement 0x808833e0; foliage.cpp
-            // dispatch_specs): each binds its sources by name and runs indirect on its list's or buffer's head. With the
-            // plan: a group the port does not choose is not run, its variation is the port's, every bind takes its slot by
-            // name in that variation, and AglOcclusionDepthData is added where the port binds it)
-            for (const auto& dp : F.dispatches) {
-                const Foliage::Dispatch& D = *dp;
-                const ComputeProgram* prog = &D.prog;
-                uint32_t variation = D.variation;
-                bool occlusion = false;
-                if (planned) {
-                    bool chosen = false;
-                    if (D.program == "foliage_mesh_impostor") {
-                        for (const FoliagePlan::Dispatch& pd : plan.impostors[D.shadow & 1])
-                            if (pd.list_type == D.type) {
-                                chosen = true, variation = pd.variation;
-                                for (const FoliagePlan::Bind& pb : pd.binds) occlusion |= pb.name == "AglOcclusionDepthData";
-                            }
-                    } else
-                        for (const FoliagePlan::Mesh& m : plan.mesh)
-                            if (m.type == D.type && m.step == D.step && D.program == m.program) chosen = true, variation = m.variation, occlusion = m.occlusion;
-                    if (!chosen) continue;
-                    if (variation != D.variation) {
-                        std::string err;
-                        if (!(prog = F.variation(D.program, variation, err))) { std::fprintf(stderr, "hr: foliage: %s\n", err.c_str()); return; }
-                    }
-                }
-                // (the slot of a bind: by name in the variation run when planned, else the table's)
-                auto slot_of = [&](const Foliage::Bind& u) {
-                    uint32_t slot = u.slot;
-                    if (planned) F.block_slot(D.program, variation, u.name, slot);
-                    return slot;
-                };
-                ComputeBinding cbd;
-                for (const Foliage::Bind& u : D.ubo) {
-                    auto it = placed.find(u.src);
-                    if (it == placed.end()) it = placed.emplace(u.src, place(block_of(u.src))).first;
-                    if (arena.full) return;
-                    cbd.ubo.push_back(U(slot_of(u), it->second, block_of(u.src).size()));
-                }
-                for (const Foliage::Bind& s : D.ssbo) {
-                    uint32_t off = 0, size = 0;
-                    if (!where(s, off, size)) return;
-                    cbd.ssbo.emplace_back(slot_of(s), F.fixed_guest + off, size);
-                }
-                if (occlusion) {
-                    uint32_t slot = 0;
-                    if (occl_placed && F.block_slot(D.program, variation, "AglOcclusionDepthData", slot))
-                        cbd.ssbo.emplace_back(slot, occl.guest, (uint32_t)std::min<size_t>(fstate->occlusion_bytes.size(), kUbo));
-                }
-                for (const Foliage::Bind& t : D.tex) cbd.tex.emplace_back(t.slot, tex_handle(t.src));
-                uint32_t ioff = 0, isize = 0;
-                if (!where(D.indirect, ioff, isize)) return;
+            // (an indirect dispatch on a head in `fixed`, then the barrier for the next: each reads what the ones before
+            // wrote; after the last, the draws read the instance buffers)
+            auto run_indirect = [&](const ComputeProgram& prog, const ComputeBinding& cbd, uint32_t ioff, const std::string& what, bool last) {
                 uint8_t pd[kPushBytes] = {};
-                if (!bind_compute(arena, zero.addr, pool_.window_table(), *prog, cbd, cs_one, pd)) return;
+                if (!bind_compute(arena, zero.addr, pool_.window_table(), prog, cbd, cs_one, pd)) return false;
                 pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
-                dev.vkCmdBindShadersEXT(cb, 1, &cs, &prog->cs.object);
+                dev.vkCmdBindShadersEXT(cb, 1, &cs, &prog.cs.object);
                 pool_.push(cb, pd, kPushBytes);
-                log_indirect(F.fixed.buffer, ioff + D.indirect.off, D.what, dev.caps.max_compute_groups_x, dev.caps.max_compute_groups_x, dev.caps.max_compute_groups_x);
-                vkCmdDispatchIndirect(cb, F.fixed.buffer, ioff + D.indirect.off);
-                // (each group reads what the ones before wrote; after the last, the draws read the instance buffers)
-                const bool last = &dp == &F.dispatches.back();
+                log_indirect(F.fixed.buffer, ioff, what, dev.caps.max_compute_groups_x, dev.caps.max_compute_groups_x, dev.caps.max_compute_groups_x);
+                vkCmdDispatchIndirect(cb, F.fixed.buffer, ioff);
                 mem_barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | (last ? VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT : 0),
                             VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT);
                 st.foliage_tasks++;
-            }
+                return true;
+            };
+            // (the impostors (cull_dispatch_lists): the plan's binds, indirect on the type's draw list record)
+            auto run_impostors = [&](int sh, bool last) {
+                for (size_t i = 0; i < plan.impostors[sh].size(); i++) {
+                    const FoliagePlan::Dispatch& D = plan.impostors[sh][i];
+                    std::string err;
+                    const ComputeProgram* prog = F.variation(D.program, D.variation, err);
+                    if (!prog) return std::fprintf(stderr, "hr: foliage: %s\n", err.c_str()), false;
+                    if (D.list_type < 0 || D.list_type >= Foliage::kTypes) return std::fprintf(stderr, "hr: foliage: %s: no draw list\n", D.what.c_str()), false;
+                    ComputeBinding cbd;
+                    plan_binds(D, cbd);
+                    if (arena.full) return false;
+                    if (!run_indirect(*prog, cbd, F.list_at[D.list_type] + D.list_off, D.what, last && i + 1 == plan.impostors[sh].size())) return false;
+                }
+                return true;
+            };
+            // (the mesh placement groups (vegetation_mesh_placement 0x808833e0) in the plan's order: the port's variation
+            // and AglOcclusionDepthData; the binds and the indirect head are hr/foliage.cpp's group tables, each bind at its
+            // name's slot in the variation)
+            auto run_mesh = [&](bool last) {
+                for (size_t mi = 0; mi < plan.mesh.size(); mi++) {
+                    const FoliagePlan::Mesh& m = plan.mesh[mi];
+                    const Foliage::Dispatch* D = nullptr;
+                    for (const auto& dp : F.dispatches)
+                        if (dp->type == m.type && dp->step == m.step && dp->program == m.program) D = dp.get();
+                    if (!D) {
+                        if (F.plan_said.find(std::string(m.label ? m.label : m.program) + ": no group table") == std::string::npos)
+                            std::fprintf(stderr, "hr: foliage: %s %u type %d: no group table\n", m.program, m.variation, m.type),
+                                F.plan_said += "; " + std::string(m.label ? m.label : m.program) + ": no group table";
+                        continue;
+                    }
+                    std::string err;
+                    const ComputeProgram* prog = F.variation(D->program, m.variation, err);
+                    if (!prog) return std::fprintf(stderr, "hr: foliage: %s\n", err.c_str()), false;
+                    auto slot_of = [&](const Foliage::Bind& u) {
+                        uint32_t slot = ~0u;
+                        F.block_slot(D->program, m.variation, u.name, slot);
+                        return slot;
+                    };
+                    ComputeBinding cbd;
+                    for (const Foliage::Bind& u : D->ubo) {
+                        auto it = placed.find(u.src);
+                        if (it == placed.end()) it = placed.emplace(u.src, place(block_of(u.src))).first;
+                        if (arena.full) return false;
+                        const uint32_t slot = slot_of(u);
+                        if (slot != ~0u) cbd.ubo.push_back(U(slot, it->second, block_of(u.src).size()));
+                    }
+                    for (const Foliage::Bind& sb : D->ssbo) {
+                        uint32_t off = 0, size = 0;
+                        if (!where(sb, off, size)) return false;
+                        const uint32_t slot = slot_of(sb);
+                        if (slot != ~0u) cbd.ssbo.emplace_back(slot, F.fixed_guest + off, size);
+                    }
+                    if (m.occlusion) {
+                        uint32_t slot = 0;
+                        if (occl_placed && F.block_slot(D->program, m.variation, "AglOcclusionDepthData", slot))
+                            cbd.ssbo.emplace_back(slot, occl.guest, (uint32_t)std::min<size_t>(fstate->occlusion_bytes.size(), kUbo));
+                    }
+                    for (const Foliage::Bind& t : D->tex) cbd.tex.emplace_back(t.slot, tex_handle(t.src));
+                    uint32_t ioff = 0, isize = 0;
+                    if (!where(D->indirect, ioff, isize)) return false;
+                    if (!run_indirect(*prog, cbd, ioff + D->indirect.off, D->what, last && mi + 1 == plan.mesh.size())) return false;
+                }
+                return true;
+            };
+            // (the order of the Kokiri drawlog: the colour impostors after the draw list, the mesh groups, the cascades'
+            // impostors after leaf STEP 1)
+            if (!run_impostors(0, false) || !run_mesh(plan.impostors[1].empty()) || !run_impostors(1, true)) return;
             foliage_sort(F, false);
             // (per kind: the prep step (its record: the list's first head record (C: the Moss list's head read back after
             // the draw list, {215, 1, 1, 215} in the Kokiri frame)), then the task step of its colour program's task stage (the same
@@ -4621,7 +4631,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
             return;
         }
-        if (foliage_ && !foliage_->empty() && dev.caps.mesh && task_prep_ && foliage_->groups) foliage_compute();
+        if (foliage_ && !foliage_->empty() && dev.caps.mesh && task_prep_) foliage_compute();
         // (the sky: pass_sky_lut 0x802a1ab0 (from pass_vegetation_compute 0x802910a0 +0x61c, sky_bake_on_demand_gate 0x80291850) for the main sky's view set 0, then
         // exposure_record_pass 0x80291ab0's sky_analyze. The gates as the code leaves them for a scene with a sky: [sky+0xbc0]
         // = 0x1130060 from sky_lut_set_construct (0x80cfcadc) with bits 0-2 (their writer is not found: the four captures all

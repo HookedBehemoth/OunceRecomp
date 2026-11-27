@@ -37,12 +37,12 @@ struct FoliageOptions {
     bool units = true;          // (LowTree / Ornament (types 2 / 3): their unit blocks (cull_task_block_fill) into the draw list, the
                                 //  impostor dispatches (cull_dispatch_lists 0x80583e70), the leaf groups of types 2 / 3, the three
                                 //  impostor draws)
-    /// STOPGAP(foliage-ctx), STOPGAP(foliage-blocks): the blocks not yet derived from files, from a capture of the same map (zoo/captured.h
-    /// load_captured_foliage): UboCtx (0x700), the draw list's u2 (0x4880, UboShootLeafParam) and u3 (0x1800,
+    /// STOPGAP(foliage-blocks): the blocks not yet derived from files, from a capture of the same map (zoo/captured.h
+    /// load_captured_foliage): the draw list's u2 (0x4880, UboShootLeafParam) and u3 (0x1800,
     /// UboShootBranchParam), the moss parameters (gsys_user2, 0x4800); for Undergrowth4 the SsboNodeTree pool (0x8bfc0),
     /// the leaf draws' 0xa280 / 0x4000 blocks and the flower draws' 0x6000 block. Empty: zeros (a kind that needs one is
-    /// left out), UboCtx from the camera alone
-    std::vector<uint8_t> ctx, shoot_leaf, shoot_branch, moss_params, node_pool, leaf_a280, leaf_4000, flower_6000;
+    /// left out)
+    std::vector<uint8_t> shoot_leaf, shoot_branch, moss_params, node_pool, leaf_a280, leaf_4000, flower_6000;
     /// STOPGAP(forest-params): the forest draws' 0x5400 block (mgr+0x4f8, the forest drawer's name 0xb), captured
     std::vector<uint8_t> forest_params;
 };
@@ -96,10 +96,8 @@ struct Foliage {
     struct Dispatch {
         std::string what;   // ("foliage_mesh_turf STEP 0")
         std::string program;            // (the sharcb program; with `type` and `step` / `shadow` its place in the port's plan)
-        uint32_t step = 0, shadow = 0;  // (the options STEP / IS_DEPTH_SHADOW of hr's own variation)
+        uint32_t step = 0;              // (STEP)
         int type = -1;
-        uint32_t variation = 0;         // (hr's own variation of `prog`)
-        ComputeProgram prog;
         std::vector<Bind> ubo, ssbo, tex;
         Bind indirect;      // (Src::List of a type, or Src::Buf)
     };
@@ -153,8 +151,8 @@ struct Foliage {
     /// from the main 0x147810a00 only at this word, 1 / 2 / 3), copy 0 elsewhere
     static constexpr uint32_t kCtxCopyWord = 0x5c;
     std::vector<uint8_t> bindless;     // (UboBindless, 0x180: guest addresses)
-    /// UboCtx copy 0 (0x700): in game vegetation_ctx_update's on the port each frame (hr/foliage_ctx_port.h,
-    /// hrhost/mirror_draw.cpp); in the zoo the capture's (ZOO-ONLY, STOPGAP(foliage-ctx)); empty: zeros
+    /// UboCtx copy 0 (0x700): vegetation_ctx_update's on the port each frame (hr/foliage_ctx_port.h,
+    /// hrhost/mirror_draw.cpp); empty: zeros
     struct Given {
         std::vector<uint8_t> ctx;
     } given;
@@ -183,9 +181,6 @@ struct Foliage {
     Buffer sort_scratch;               // (device-local: the moved records, the permutation, its inverse)
     uint32_t scratch_perm = 0, scratch_inv = 0;   // (offsets in sort_scratch; the records from 0)
 
-    uint32_t subgroups_end[kTypes + 1] = {};   // (cSubgroupsPerType: per type the cumulative end (the last is the total), then the total again)
-    uint32_t groups = 0;               // (the dispatch's workgroups: 4 subgroups of 32 a group)
-    ComputeProgram draw_list;          // (foliage_draw_list_unified variation 0)
 
     /// The uniform blocks by source (load time; Ctx and Env are the frame's)
     std::vector<uint8_t> turf_params;   // (cTurfParam[64], 0x50 bytes a ResTurfList entry: u2 of turf STEP 1, gsys_user2 of the turf draws)

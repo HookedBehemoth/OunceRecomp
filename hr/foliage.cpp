@@ -273,34 +273,6 @@ void res_set_check(const Romfs& romfs, const std::vector<std::string>& set, cons
 }
 using Src = Foliage::Src;
 using Bind = Foliage::Bind;
-/// A FoliageShader.sharcb compute program by name and option values (the variation: mixed radix, the last option varying
-/// fastest, as the sharcb's variation table counts), its code key checked
-bool load_foliage_compute(Device& dev, Pool& pool, Assets& assets, const char* program, const std::vector<std::pair<std::string, std::string>>& opts,
-                          uint64_t key, ComputeProgram& out, std::string& error, uint32_t* variation_out = nullptr) {
-    const Sharcb* a = assets.sharcb("Shader/ApplicationPackage.Nin_Ounce_NVN2.release.sarc.zs", "FoliageShader.sharcb", error);
-    if (!a) return false;
-    const Sharcb::ProgramEntry* pe = a->program(program);
-    char b[200];
-    if (!pe) return error = std::string("FoliageShader.sharcb: no ") + program, false;
-    uint32_t variation = 0;
-    for (const auto& [name, values] : pe->options) {
-        const auto o = std::find_if(opts.begin(), opts.end(), [&](const auto& x) { return x.first == name; });
-        const std::string want = o != opts.end() ? o->second : values.empty() ? "" : values[0];
-        const auto v = std::find(values.begin(), values.end(), want);
-        if (v == values.end()) return error = std::string(program) + ": option " + name + " has no value " + want, false;
-        variation = variation * (uint32_t)std::max<size_t>(1, values.size()) + (uint32_t)(v - values.begin());
-    }
-    if (variation_out) *variation_out = variation;
-    StageBinary sb;
-    if (!a->stage(*pe, variation, 3, sb)) return std::snprintf(b, sizeof b, "FoliageShader.sharcb: no %s variation %u", program, variation), error = b, false;
-    sb.nvn_stage = 5;
-    if (stage_key(sb) != key) {
-        std::snprintf(b, sizeof b, "%s %u: code key %016llx, not %016llx", program, variation, (unsigned long long)stage_key(sb), (unsigned long long)key);
-        return error = b, false;
-    }
-    if (!translate_compute(dev, pool, sb, out, error)) return std::snprintf(b, sizeof b, "%s %u: ", program, variation), error = b + error, false;
-    return true;
-}
 const char* const kTypeName[Foliage::kTypes] = {"banc LowTree", "banc Ornament", "LowTree", "Ornament", "Undergrowth4", "Undergrowth8",
                                                 "Moss", "Turf", "Stone", "Forest"};
 
@@ -368,52 +340,30 @@ struct BindSpec {
     const char* buf = nullptr;
     uint32_t off = 0;   // (an indirect binding: its record's byte offset)
 };
-/// vegetation_mesh_placement's dispatch groups that the zoo runs, in the game's order (one compute list, kind 5, lr 0x80665580: turf STEP 0, leaf
-/// STEP 0 type 0, turf STEP 1, leaf STEP 1 type 0). The variations: ENABLE_VFOC 0 (no occlusion), the rest the game's.
-/// Slots: the variation's reflection (sharcb.py --program; the game's own binaries' drawlog slots agree)
+/// vegetation_mesh_placement's dispatch groups: their binds and indirect heads, by (program, hr type, STEP) as the
+/// port's plan names a group (hr/foliage_port.h FoliagePlan::Mesh; the variation is the plan's). Slots: the Kokiri
+/// variations' reflection; the renderer binds each by its name's slot in the variation run
 struct DispatchSpec {
     int type;
     const char* what;
     const char* program;
-    std::vector<std::pair<std::string, std::string>> options;
-    uint64_t key;
+    uint32_t step;
     BindSpec indirect;
     std::vector<BindSpec> ubo, ssbo, tex;
 };
 const std::vector<DispatchSpec>& dispatch_specs() {
     static const std::vector<DispatchSpec> s = {
-        // (cull_dispatch_lists 0x80583e70, IS_DEPTH_SHADOW = its argument 3 bit 0: colour from cull_pass_calls_a
-        // (0x80290ffc), the cascades' from cull_pass_calls_c (0x80583e0c). Per type LowTree (w28 0) then Ornament (w28 1),
-        // each when its file's flag / count is set ([scn+0x630] / +0x648, +0x678 / +0x690); indirect on the type's draw
-        // list, record 0 (colour) or +0x20 (0x8058460c..0x805846a8). Bindings 0x805841a8..0x80584408 (LowTree) and
-        // 0x80584444..0x805845f8 (Ornament); the Kokiri drawlog dispatches 44511d69 / 4247f1b4 after the draw list and
-        // cb2e06dd / f0fed2bb after leaf STEP 1, and binds the same buffers. Variations VFC 0: LowTree 16 (3e6fe279; the
-        // game's VFC 1 binary 44511d69 adds the occlusion depth), Ornament 0 (the game's own))
-        {2, "foliage_mesh_impostor LowTree", "foliage_mesh_impostor", {{"FOLIAGE_TYPE", "1"}, {"IS_DEPTH_SHADOW", "0"}}, 0x3e6fe279463b020eull,
-         {0, "", Src::List, 2, nullptr, 0x00},
-         {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}, {2, "UboShootBranchParam", Src::ShootBranch}},
-         {{0, "SsboNodeTree", Src::Buf, -1, "SsboNodeTree"}, {1, "SsboUnitPlacement_DrawList", Src::List, 2},
-          {2, "SsboUnitPlacement", Src::Header, 2}, {3, "SsboUnitPlacementDynamic", Src::Header, 0},
-          {4, "SsboMeshPlacement_ShootLeaf", Src::Buf, -1, "MP_ShootLeaf_LowTree"}, {5, "SsboMeshPlacement_ShootBranch", Src::Buf, -1, "MP_ShootBranch_LowTree"},
-          {6, "SsboImpostorTransState_ShootLeaf", Src::Buf, -1, "TS_ShootLeaf_LowTree"}, {7, "SsboImpostorTransState_ShootBranch", Src::Buf, -1, "TS_ShootBranch_LowTree"},
-          {8, "SsboMeshPlacement_Stalk", Src::Buf, -1, "SsboMeshPlacement_Stalk"}, {9, "SsboVegeBehaviour", Src::Behaviour, 2}},
-         {}},
-        {3, "foliage_mesh_impostor Ornament", "foliage_mesh_impostor", {{"FOLIAGE_TYPE", "0"}, {"IS_DEPTH_SHADOW", "0"}}, 0x4247f1b4c3ce6cf3ull,
-         {0, "", Src::List, 3, nullptr, 0x00},
-         {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}, {3, "Env", Src::Env}},
-         {{0, "SsboNodeTree", Src::Buf, -1, "SsboNodeTree"}, {1, "SsboUnitPlacement_DrawList", Src::List, 3},
-          {2, "SsboUnitPlacement", Src::Header, 3}, {3, "SsboUnitPlacementDynamic", Src::Header, 1},
-          {4, "SsboMeshPlacement_ShootLeaf", Src::Buf, -1, "MP_ShootLeaf_Ornament"}, {5, "SsboImpostorTransState_ShootLeaf", Src::Buf, -1, "TS_ShootLeaf_Ornament"}},
-         {{0, "cFluidSimulationVelocity", Src::FluidVelocity}, {1, "cHeightMap", Src::HeightMap}}},
         // (the first group, 0x808835d0..0x808838d0: UboCtx, SsboUnitPlacement, SsboMeshTemp, the Turf draw list)
-        {7, "foliage_mesh_turf STEP 0", "foliage_mesh_turf", {{"STEP", "0"}}, 0xbdcc9ddf7ca7cabdull, {0, "", Src::List, 7},
+        {7, "foliage_mesh_turf STEP 0", "foliage_mesh_turf", 0,
+        {0, "", Src::List, 7},
          {{0, "UboCtx", Src::Ctx}},
          {{0, "SsboUnitPlacement", Src::Header, 7}, {1, "SsboMeshTemp", Src::Buf, -1, "TurfTemp"}, {2, "SsboUnitPlacement_DrawList", Src::List, 7}},
          {}},
         // (GridLeafMesh, 0x80883c44..: UboCtx, UboShootLeafParam [mgr+0x130], SsboUnitPlacement, SsboMeshTemp, the
         // Undergrowth4 draw list; the projection-shadow textures. Var 0: STEP 0, FOLIAGE_TYPE 0 (6b176c683d045857; the
         // game's VFOC variation 4 is 521f8ef53a7fec7f))
-        {4, "foliage_mesh_leaf STEP 0 type 0", "foliage_mesh_leaf", {{"STEP", "0"}, {"FOLIAGE_TYPE", "0"}}, 0x6b176c683d045857ull, {0, "", Src::List, 4},
+        {4, "foliage_mesh_leaf STEP 0 type 0", "foliage_mesh_leaf", 0,
+        {0, "", Src::List, 4},
          {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}},
          {{0, "SsboUnitPlacement_DrawList", Src::List, 4}, {1, "SsboUnitPlacement", Src::Header, 4}, {2, "SsboMeshTemp", Src::Buf, -1, "LeafTemp"}},
          {{0, "cSamplerProjectionShadow0", Src::Projection0}, {1, "cSamplerProjectionShadow1", Src::Projection1}}},
@@ -421,8 +371,8 @@ const std::vector<DispatchSpec>& dispatch_specs() {
         // STEP. STEP 0 (B117): LowTree only, FOLIAGE_TYPE 3, indirect on the LowTree list's record 1 (+0x10; the drawlog's
         // 0x147890010), DrawList scn+0x6d0, VegeBehaviour mgr+0x610, Stalk a+0x148, its own SsboMeshTemp (s6). Var 24 =
         // VFOC 0 (the game's VFOC variation 28 is 6344c53d07706e30))
-        {2, "foliage_mesh_leaf STEP 0 type 3", "foliage_mesh_leaf", {{"STEP", "0"}, {"FOLIAGE_TYPE", "3"}}, 0x5b9ba94d1c822e80ull,
-         {0, "", Src::List, 2, nullptr, 0x10},
+        {2, "foliage_mesh_leaf STEP 0 type 3", "foliage_mesh_leaf", 0,
+        {0, "", Src::List, 2, nullptr, 0x10},
          {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}, {2, "UboShootBranchParam", Src::ShootBranch}},
          {{0, "SsboNodeTree", Src::Buf, -1, "SsboNodeTree"}, {1, "SsboUnitPlacement_DrawList", Src::List, 2},
           {2, "SsboUnitPlacement", Src::Header, 2}, {3, "SsboUnitPlacementDynamic", Src::Header, 0}, {4, "SsboVegeBehaviour", Src::Behaviour, 2},
@@ -430,7 +380,8 @@ const std::vector<DispatchSpec>& dispatch_specs() {
          {}},
         // (turf STEP 1, variation 8 = the game's 3de6d86ec7e6720e: UboCtx, Env, cTurfParam ([sp+0x48]+0x470 bound as
         // UboShootLeafParam), the turf1 / turf4 instance buffers, t0 the fluid velocity, t1 the height map)
-        {7, "foliage_mesh_turf STEP 1", "foliage_mesh_turf", {{"STEP", "1"}}, 0x3de6d86ec7e6720eull, {0, "", Src::Buf, -1, "TurfTemp"},
+        {7, "foliage_mesh_turf STEP 1", "foliage_mesh_turf", 1,
+        {0, "", Src::Buf, -1, "TurfTemp"},
          {{0, "UboCtx", Src::Ctx}, {1, "Env", Src::Env}, {2, "UboShootLeafParam", Src::TurfParam}},
          {{0, "SsboUnitPlacement", Src::Header, 7}, {1, "SsboMeshTemp", Src::Buf, -1, "TurfTemp"},
           {2, "SsboMeshPlacement1", Src::Buf, -1, "SsboMeshPlacement1"}, {3, "SsboMeshPlacement4", Src::Buf, -1, "SsboMeshPlacement4"}},
@@ -438,8 +389,8 @@ const std::vector<DispatchSpec>& dispatch_specs() {
         // (leaf STEP 1 type 0, variation 32 = the game's 102f5b0abb0f1e63 (the Kokiri drawlog: s0 node pool, s1 header,
         // s2 leaf, s3 stalk, s4 flower, s5 gather, s6 temp; u0 UboCtx, u1 UboShootLeafParam, u2 Env; textures
         // fluid, height map, ShadowClouds, <banc>_shadow_leaves))
-        {4, "foliage_mesh_leaf STEP 1 type 0", "foliage_mesh_leaf", {{"STEP", "1"}, {"FOLIAGE_TYPE", "0"}}, 0x102f5b0abb0f1e63ull,
-         {0, "", Src::Buf, -1, "LeafTemp"},
+        {4, "foliage_mesh_leaf STEP 1 type 0", "foliage_mesh_leaf", 1,
+        {0, "", Src::Buf, -1, "LeafTemp"},
          {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}, {2, "Env", Src::Env}},
          {{0, "SsboNodeTree", Src::Buf, -1, "SsboNodeTree"}, {1, "SsboUnitPlacement", Src::Header, 4},
           {2, "SsboMeshPlacement_Leaf", Src::Buf, -1, "SsboMeshPlacement_Leaf"}, {3, "SsboMeshPlacement_Stalk", Src::Buf, -1, "SsboMeshPlacement_Stalk"},
@@ -451,8 +402,8 @@ const std::vector<DispatchSpec>& dispatch_specs() {
         // (0x80884638), Flower a+0x8, Gather scn+0x88 (the draw list's s2). Type 2 = Ornament: indirect on the Ornament list's
         // record 1 (drawlog 0x1478f0010), DrawList scn+0x710, VegeBehaviour mgr+0x580; var 48 (the game's VFOC 52 is
         // abccf81b45c5eb50). Type 3 = LowTree: indirect on STEP 0's temp (drawlog 0x14b830000); var 56 (the game's own))
-        {3, "foliage_mesh_leaf STEP 1 type 2", "foliage_mesh_leaf", {{"STEP", "1"}, {"FOLIAGE_TYPE", "2"}}, 0x78ccf14779ec3efbull,
-         {0, "", Src::List, 3, nullptr, 0x10},
+        {3, "foliage_mesh_leaf STEP 1 type 2", "foliage_mesh_leaf", 1,
+        {0, "", Src::List, 3, nullptr, 0x10},
          {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}, {2, "Env", Src::Env}},
          {{0, "SsboNodeTree", Src::Buf, -1, "SsboNodeTree"}, {1, "SsboUnitPlacement_DrawList", Src::List, 3},
           {2, "SsboUnitPlacement", Src::Header, 3}, {3, "SsboUnitPlacementDynamic", Src::Header, 1}, {4, "SsboVegeBehaviour", Src::Behaviour, 3},
@@ -460,31 +411,13 @@ const std::vector<DispatchSpec>& dispatch_specs() {
           {7, "SsboMeshPlacement_Blade", Src::Buf, -1, "SsboMeshPlacement_Blade"}, {8, "SsboMeshPlacement_Stalk", Src::Buf, -1, "SsboMeshPlacement_Stalk"},
           {9, "FoliageSsboFlower", Src::Buf, -1, "FoliageSsboFlower"}, {10, "FoliageSsboGather", Src::Gather}},
          {{0, "cFluidSimulationVelocity", Src::FluidVelocity}, {1, "cHeightMap", Src::HeightMap}}},
-        {2, "foliage_mesh_leaf STEP 1 type 3", "foliage_mesh_leaf", {{"STEP", "1"}, {"FOLIAGE_TYPE", "3"}}, 0x7650519f88e59b19ull,
-         {0, "", Src::Buf, -1, "LowTreeLeafTemp"},
+        {2, "foliage_mesh_leaf STEP 1 type 3", "foliage_mesh_leaf", 1,
+        {0, "", Src::Buf, -1, "LowTreeLeafTemp"},
          {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}, {2, "Env", Src::Env}},
          {{0, "SsboNodeTree", Src::Buf, -1, "SsboNodeTree"}, {1, "SsboUnitPlacement", Src::Header, 2}, {2, "SsboUnitPlacementDynamic", Src::Header, 0},
           {3, "SsboLieState", Src::Buf, -1, "LieState_LowTree"}, {4, "SsboMeshPlacement_Leaf", Src::Buf, -1, "SsboMeshPlacement_Leaf"},
           {5, "SsboMeshPlacement_Blade", Src::Buf, -1, "SsboMeshPlacement_Blade"}, {6, "SsboMeshPlacement_Stalk", Src::Buf, -1, "SsboMeshPlacement_Stalk"},
           {7, "FoliageSsboFlower", Src::Buf, -1, "FoliageSsboFlower"}, {8, "FoliageSsboGather", Src::Gather}, {9, "SsboMeshTemp", Src::Buf, -1, "LowTreeLeafTemp"}},
-         {{0, "cFluidSimulationVelocity", Src::FluidVelocity}, {1, "cHeightMap", Src::HeightMap}}},
-        // (the impostors' cascade dispatches (cull_pass_calls_c): IS_DEPTH_SHADOW 1, the lists' record 2 (+0x20), the
-        // culling object's shadow lists (a + 0x210) and the shadow transition states; LowTree without Stalk / VegeBehaviour
-        // (bound only when not shadow). Var 20 / 4: the game's own binaries)
-        {2, "foliage_mesh_impostor LowTree shadow", "foliage_mesh_impostor", {{"FOLIAGE_TYPE", "1"}, {"IS_DEPTH_SHADOW", "1"}}, 0xcb2e06ddfb9d7d27ull,
-         {0, "", Src::List, 2, nullptr, 0x20},
-         {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}, {2, "UboShootBranchParam", Src::ShootBranch}},
-         {{0, "SsboNodeTree", Src::Buf, -1, "SsboNodeTree"}, {1, "SsboUnitPlacement_DrawList", Src::List, 2},
-          {2, "SsboUnitPlacement", Src::Header, 2}, {3, "SsboUnitPlacementDynamic", Src::Header, 0},
-          {4, "SsboMeshPlacement_ShootLeaf", Src::Buf, -1, "MP_ShootLeaf_LowTree_Shadow"}, {5, "SsboMeshPlacement_ShootBranch", Src::Buf, -1, "MP_ShootBranch_LowTree_Shadow"},
-          {6, "SsboImpostorTransState_ShootLeaf", Src::Buf, -1, "TS_ShootLeaf_LowTree_Shadow"}, {7, "SsboImpostorTransState_ShootBranch", Src::Buf, -1, "TS_ShootBranch_LowTree_Shadow"}},
-         {}},
-        {3, "foliage_mesh_impostor Ornament shadow", "foliage_mesh_impostor", {{"FOLIAGE_TYPE", "0"}, {"IS_DEPTH_SHADOW", "1"}}, 0xf0fed2bbccae7bdcull,
-         {0, "", Src::List, 3, nullptr, 0x20},
-         {{0, "UboCtx", Src::Ctx}, {1, "UboShootLeafParam", Src::ShootLeaf}, {3, "Env", Src::Env}},
-         {{0, "SsboNodeTree", Src::Buf, -1, "SsboNodeTree"}, {1, "SsboUnitPlacement_DrawList", Src::List, 3},
-          {2, "SsboUnitPlacement", Src::Header, 3}, {3, "SsboUnitPlacementDynamic", Src::Header, 1},
-          {4, "SsboMeshPlacement_ShootLeaf", Src::Buf, -1, "MP_ShootLeaf_Ornament_Shadow"}, {5, "SsboImpostorTransState_ShootLeaf", Src::Buf, -1, "TS_ShootLeaf_Ornament_Shadow"}},
          {{0, "cFluidSimulationVelocity", Src::FluidVelocity}, {1, "cHeightMap", Src::HeightMap}}},
     };
     return s;
@@ -709,12 +642,6 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     const size_t slash = banc_main.find('/');
     if (slash == std::string::npos) return error = "foliage: the banc " + banc_main + " has no folder", false;
     const std::string folder = banc_main.substr(0, slash), banc = banc_main.substr(slash + 1);
-    // (the draw list: foliage_draw_list_unified variation 0 = VFC_TYPE 0, no grass cut, no projection-shadow update, no
-    // gather query)
-    if (!load_foliage_compute(dev, pool, assets, "foliage_draw_list_unified", {}, 0x53caac5f38279735ull, draw_list, error)) return false;
-    if (draw_list.ubo < 4 || draw_list.ssbo < 4 || draw_list.local[0] != 128)
-        return error = "foliage_draw_list_unified 0: not the captured layout (4 ubo, 4 ssbo, 128 threads)", false;
-
     // (1. the placement kinds: the grid files of the banc's own scene (foliage_placement_file_load's path), types 4..9
     // (UboBindless gUnitGridPlacements order); which are wanted. The game counts every placement file the scene has
     // (C: the HyruleField_Child capture's cSubgroupsPerType counts Undergrowth8 (612 cells, 20 subgroups), which nothing
@@ -927,15 +854,19 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
         if (s.src == Src::Buf && (b.buf = use_buf(s.buf)) < 0) return error = std::string("foliage: no buffer ") + s.buf, false;
         return true;
     };
+    // (the impostor dispatches' own buffers (cull_dispatch_lists' binds, the port's plan): the transition states and the
+    // instance lists of a unit type drawn)
+    if (chain[2])
+        for (const char* n : {"TS_ShootLeaf_LowTree", "TS_ShootBranch_LowTree", "TS_ShootLeaf_LowTree_Shadow", "TS_ShootBranch_LowTree_Shadow",
+                              "MP_ShootLeaf_LowTree", "MP_ShootBranch_LowTree", "MP_ShootLeaf_LowTree_Shadow", "MP_ShootBranch_LowTree_Shadow"})
+            if (use_buf(n) < 0) return error = std::string("foliage: no buffer ") + n, false;
+    if (chain[3])
+        for (const char* n : {"TS_ShootLeaf_Ornament", "TS_ShootLeaf_Ornament_Shadow", "MP_ShootLeaf_Ornament", "MP_ShootLeaf_Ornament_Shadow"})
+            if (use_buf(n) < 0) return error = std::string("foliage: no buffer ") + n, false;
     for (const DispatchSpec* s : ds_on) {
         auto d = std::make_unique<Dispatch>();
         d->what = s->what;
-        d->program = s->program, d->type = s->type;
-        for (const auto& [name, value] : s->options) {
-            if (name == "STEP") d->step = (uint32_t)std::atoi(value.c_str());
-            if (name == "IS_DEPTH_SHADOW") d->shadow = (uint32_t)std::atoi(value.c_str());
-        }
-        if (!load_foliage_compute(dev, pool, assets, s->program, s->options, s->key, d->prog, error, &d->variation)) return false;
+        d->program = s->program, d->type = s->type, d->step = s->step;
         if (!resolve(s->indirect, d->indirect)) return false;
         for (auto [from, to] : {std::pair{&s->ubo, &d->ubo}, {&s->ssbo, &d->ssbo}, {&s->tex, &d->tex}})
             for (const BindSpec& b : *from) {
@@ -1059,25 +990,8 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
         if (on[t]) put64(bindless, 0x40 + 16 * t, files[t].guest);
     for (int t = 4; t < kTypes; t++) put64(bindless, 0x80 + 16 * (t - 4), fixed_guest + header_at[t]);
     for (int t = 0; t < kTypes; t++) put64(bindless, 0xe0 + 16 * t, fixed_guest + list_at[t]);
-    // (cSubgroupsPerType: cumulative ends, ceil(cells / 32) a type, ceil(instances / 32) a unit type (C: the Kokiri
-    // capture's 0, 0, 141, 286, 360, 360, 614, 652, 675, 675 are its files' cells / instances / 32; HyruleField_Child's
-    // 0, 0, 0x86, 0x124, 0x1e5, 0x1f9, 0x30e, 0x3b0, 0x432, 0x48f count Undergrowth8 (20) and Forest (93)))
-    uint32_t sub[kTypes] = {};
-    for (int t = 2; t < kTypes; t++)
-        if (on[t]) sub[t] = (files[t].cells + 31) / 32;
-    uint32_t sum = 0;
-    for (int t = 0; t < kTypes; t++) subgroups_end[t] = sum += sub[t];
-    subgroups_end[kTypes] = sum;
-    groups = (sum + 3) / 4;
-    given.ctx = o.ctx;   // (ZOO-ONLY, STOPGAP(foliage-ctx): the capture's copy 0; in game the port's (hr/foliage_ctx_port.h) each frame)
-    if (given.ctx.empty()) notes.push_back("UboCtx: none handed over (zeros until the port's copy)");
-    for (const auto& d : dispatches) {
-        char line[160];
-        std::snprintf(line, sizeof line, "dispatch %s: %u ubo, %u ssbo, %u tex, %u threads", d->what.c_str(), d->prog.ubo, d->prog.ssbo, d->prog.tex, d->prog.local[0]);
-        notes.push_back(line);
-    }
     char line[200];
-    std::snprintf(line, sizeof line, "draw list: %u subgroups, %u workgroups; fixed buffer %.1f MB", sum, groups, fixed.size / 1048576.0);
+    std::snprintf(line, sizeof line, "fixed buffer %.1f MB", fixed.size / 1048576.0);
     notes.push_back(line);
     return true;
 }
@@ -1147,7 +1061,6 @@ void Foliage::unload() {
         if (f.buf.buffer) pool_->unmap_storage(f.guest, f.buf.size), dev_->free_buffer(f.buf);
         f = File{};
     }
-    for (auto& d : dispatches) destroy_compute(*dev_, d->prog);
     dispatches.clear();
     bufs.clear();
     if (height_id >= 0) pool_->remove_image(height_id), height_id = -1;
@@ -1156,7 +1069,6 @@ void Foliage::unload() {
     if (fixed.buffer) pool_->unmap_storage(fixed_guest, fixed.size), dev_->free_buffer(fixed);
     if (sort_scratch.buffer) dev_->free_buffer(sort_scratch);
     sorts.clear();
-    destroy_compute(*dev_, draw_list);
     for (auto& [k, p] : variations_) destroy_compute(*dev_, *p);
     variations_.clear();
     plan_said.clear();
