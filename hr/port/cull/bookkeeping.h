@@ -1,5 +1,21 @@
-// UNVERIFIED (tested by emulation against the out-of-line bodies: hr/port/tests/cull_bookkeeping; line verification
-// pending; the inlined copies in entries 79 / 111 are not compared)
+// Verified against 0x8366d570..0x8366d818, 0x8356ae30..0x8356aed8, 0x835b21f0..0x835b2440 and 0x81236090..0x81236144 by
+// line on 2026-11-27: 0 deviations fixed. Confirmed: the udiv by a zero ring size (0, so the index is index + 1); the
+// slot range's ccmp / csel ls (unsigned) and the overflow bit; the block and flag indices csel lo then sxtw; the
+// strh / libc_memset(sxtw) split at 2 slots; the report offset ubfiz (zero-extended); query_result_read's madd (32
+// bits, then zero-extended); the LOD flush's two alignment computations (the first without the g_84cb4fa8
+// devirtualization), its umaddl and the flush range; the state bits by slot; arena_commit's ldrsw / smaddl and the
+// low-water compare b.lo (unsigned). Tested by emulation against the out-of-line bodies: hr/port/tests/cull_bookkeeping.
+// The inlined copies in entries 79 / 111 were compared against these bodies on 2026-11-27 (C: the same field offsets,
+// GOT cells and pfn cells, the same branches and widths; the caller binds the arguments). In 0x812342c0:
+// query_block_alloc 0x81234aec..0x81234d1c (blocks 0x812350e0, 0x81235620, 0x81235680, 0x81235b80..0x81235ba8; the
+// slots < 1 test comes first, as the template's guard), two query_result_read copies 0x81234660.. / 0x81234700.. with
+// invalidates 0x81234798 / 0x812347c0 (the 64-bit report returned in a register, no store), the LOD flush
+// 0x81234884..0x812349e8 and 0x81235980..0x81235b50 (alignment blocks 0x81235d90, 0x81235e98, 0x81235ef8..0x81235fe0,
+// 0x81235f24); arena_commit is called out of line at 0x81234488. In 0x83647b20: arena_commit 0x83647cbc..0x83647db4
+// (smull by 0x18 on a 32-bit arena index, the same as smaddl), query_block_alloc 0x836480a8..0x836482f0 (blocks
+// 0x83649434..0x83649468, 0x83648820, 0x83648fbc, 0x83649138), query_result_read 0x83647f24.. / 0x83647fa0.. with
+// invalidates 0x83648dc4 / 0x83648dec, the LOD flush 0x83648e38..0x83649038 and 0x8364903c..0x836491d0 (blocks
+// 0x83649280, 0x83649340, 0x83649168, 0x83649314, 0x836496e0, 0x83649838, 0x83649870, 0x83649954).
 //
 // Ports: cull_query_block_alloc 0x8366d570 (170 instructions), cull_query_result_read 0x8356ae30 (42),
 // cull_instance_lod_flush 0x835b21f0 (148), cull_arena_commit 0x81236090 (45). Each is out of line in the engine
@@ -105,7 +121,7 @@ struct LodFlushGlobals {
     uint64_t default_alignment_fn = 0; // g_84cb56e0: the vfunc whose alignment is 0x100 (devirtualized)
     uint64_t field_alignment_fn = 0;   // g_84cb4fa8: the vfunc returning LodBuffer::field_alignment (devirtualized
                                        // in the second computation only)
-    uint32_t lod_member_offset = 0;    // w[[[g_84cb5a08]+0xa0]+0x64]: render::InstanceMemberLayout member 8's offset
+    uint32_t lod_member_offset = 0;    // w[[[[g_84cb5a08]]+0xa0]]+0x64]: render::InstanceMemberLayout member 8's offset
 };
 
 /// Instance::unk_78 bits the flush sets by the buffer slot's low bits (h[I+0x88] & 3; meaning unknown)
