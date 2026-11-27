@@ -1,4 +1,5 @@
-// UNVERIFIED
+// Verified against 0x80279400..0x802795b4, 0x802795c0..0x80279898 and 0x83539270..0x83539288 by line on 2026-11-27:
+// 0 deviations fixed (one listed deviation: the null-manager return at 0x802795a0, see pass_water.cpp)
 // The water pass's effect draws: span 0x80279400..0x8027989c (pass_water, vfx_draw_methods_14_15 f_802795c0,
 // vfx_draw_methods_11_12 f_80279730) and f_83539270 0x83539270..0x8353928c (the colour-write switch, another unit:
 // six instructions, kept here with its only effect callers). Likely original unit: the game's water pass (gsys),

@@ -6,7 +6,7 @@ blend / depth / polygon state, the system and resource textures, c13 / c14 and t
 state and buffers; particle_renderer.cpp and renderer_state / renderer_bind / view_block_upload / emitter_buffers /
 gfx_bind / agl_bind / vertex_bind / gsys_blend.cpp) down to the NVN calls, which are hooks (`bind_hooks.h`, the base
 of `hooks.h`) as are the objects whose code is not ported. The gsys renderer bind f_80105170 (+0x130) stays a hook. Entries: `vfx_draw_by_method` (fog passes),
-`vfx_draw_scene_method` (scene passes), `pass_water_caller` (pass key 1: the colour pass's methods 0xc / 0xd / 0x14 / 0x15, selector 0); keys 2 / 3: `pass_water`, pass_water.cpp, UNVERIFIED), `vfx_draw_view_kind_method` (view_kind_method.cpp, UNVERIFIED: pass_water's depth draws, kind 3).
+`vfx_draw_scene_method` (scene passes), `pass_water_caller` (pass key 1: the colour pass's methods 0xc / 0xd / 0x14 / 0x15, selector 0); keys 2 / 3: `pass_water`, pass_water.cpp), `vfx_draw_view_kind_method` (view_kind_method.cpp: pass_water's depth draws, kind 3); both verified by line and by the vfx_pass_water unicorn test.
 
 Which program a renderer draws: the camera block's +0xc0 is the variation selector (ri+0xac unless the renderer's
 variation bits lack it, then 0), and selector N binds the ptcl variation named `_N` (the resource's byte table res+8,

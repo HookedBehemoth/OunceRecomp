@@ -19,6 +19,7 @@
 #include "port/vfx/draw_method.h"
 #include "port/vfx/pass_water.h"
 #include "port/vfx/view_kind_method.h"
+#include "../vfx_bind_stubs.h"
 
 using namespace hr::port::vfx;
 
@@ -76,7 +77,8 @@ State* g_state;
 
 #define UNEXPECTED override { unexpected(__func__); }
 
-struct Hooks final : VfxHooks {
+/// The bind hooks (phase 2) abort through VfxBindHooksUnexpected; so do the VfxHooks the entries do not reach
+struct Hooks final : VfxBindHooksUnexpected {
     int32_t core_number() override {
         g_state->log.entry(kTls, {});
         const uint64_t t = g_state->ret();
@@ -95,41 +97,6 @@ struct Hooks final : VfxHooks {
     }
 
     // ---- not reached from the water-pass entries ----
-    void nvn_bind_program(VfxCmd8, const void*, uint32_t) UNEXPECTED
-    void nvn_bind_uniform_buffer(VfxCmd8, uint32_t, int32_t, uint64_t, uint64_t) UNEXPECTED
-    void nvn_bind_storage_buffer(VfxCmd8, uint32_t, int32_t, uint64_t, uint64_t) UNEXPECTED
-    void nvn_bind_blend_state(VfxCmd8, const void*) UNEXPECTED
-    void nvn_bind_channel_mask_state(VfxCmd8, const void*) UNEXPECTED
-    void nvn_bind_color_state(VfxCmd8, const void*) UNEXPECTED
-    void nvn_set_blend_color(VfxCmd8, const float*) UNEXPECTED
-    void nvn_bind_depth_stencil_state(VfxCmd8, const void*) UNEXPECTED
-    void nvn_set_stencil_value_mask(VfxCmd8, int32_t, uint32_t) UNEXPECTED
-    void nvn_set_stencil_mask(VfxCmd8, int32_t, uint32_t) UNEXPECTED
-    void nvn_set_stencil_ref(VfxCmd8, int32_t, uint32_t) UNEXPECTED
-    void nvn_set_depth_bounds(VfxCmd8, bool, float, float) UNEXPECTED
-    void nvn_bind_polygon_state(VfxCmd8, const void*) UNEXPECTED
-    void nvn_set_polygon_offset_clamp(VfxCmd8, float, float, float) UNEXPECTED
-    void nvn_bind_multisample_state(VfxCmd8, const void*) UNEXPECTED
-    void nvn_set_sample_mask(VfxCmd8, uint32_t) UNEXPECTED
-    void nvn_set_depth_clamp(VfxCmd8, bool) UNEXPECTED
-    void nvn_set_rasterizer_discard(VfxCmd8, bool) UNEXPECTED
-    void nvn_set_conservative_raster_enable(VfxCmd8, bool) UNEXPECTED
-    uint64_t nvn_get_texture_handle(VfxCmd8, uint32_t, uint32_t) UNEXPECTED
-    void nvn_bind_texture(VfxCmd8, uint32_t, int32_t, uint64_t) UNEXPECTED
-    void nvn_bind_vertex_attrib_state(VfxCmd8, int32_t, const void*) UNEXPECTED
-    void nvn_bind_vertex_stream_state(VfxCmd8, int32_t, const void*) UNEXPECTED
-    void nvn_bind_vertex_buffer(VfxCmd8, int32_t, uint64_t, uint64_t) UNEXPECTED
-    void module_358(VfxModule*, VfxCmd8, VfxRenderer*, const VfxGfxShader*, VfxRenderInfo&) UNEXPECTED
-    void callback_program_bind(VfxCallbackObject*, VfxCmd8, VfxRenderer*, const VfxGfxShader*, VfxRenderInfo&)
-        UNEXPECTED
-    void callback_program_bind_args(VfxCallbackObject*, VfxCmd8, VfxRenderer*, const VfxGfxShader*,
-                                    VfxCallbackDrawArgs&)
-        UNEXPECTED
-    void texture_bind_callback(uint64_t, VfxCmd8, GfxStage, int32_t, uint64_t, uint64_t, VfxTextureBindArgs&)
-        UNEXPECTED
-    void primitive_bind_vertex_buffer(VfxPrimitive*, VfxCmd8, uint32_t, VfxMeshInfo&) UNEXPECTED
-    void resource_bind(VfxRendererResource*, VfxCmd8, VfxRenderer*, VfxRenderInfo&) UNEXPECTED
-    const VfxBlendStateObject* gsys_blend_state(uint64_t) UNEXPECTED
     uint64_t system_tick() UNEXPECTED
     void sysbind_system(VfxCameraBlock&) UNEXPECTED
     void system_bind_other(uint64_t, VfxSystem*, VfxCameraBlock&) UNEXPECTED
@@ -169,8 +136,7 @@ struct Hooks final : VfxHooks {
     void primitive_draw(VfxPrimitive*, VfxCmd8, int32_t, int32_t, VfxMeshInfo&) UNEXPECTED
     void particle_sort_runs(VfxRenderer*, VfxSortRuns&, int32_t*, VfxRenderInfo&) UNEXPECTED
     void draw_arrays_instanced(VfxCmd8, int32_t, int32_t, int32_t, int32_t, int32_t) UNEXPECTED
-    void draw_elements_instanced(VfxCmd8, int32_t, int32_t, const void*, uint32_t, int32_t, int32_t, int32_t)
-        UNEXPECTED
+    void draw_elements_instanced(VfxCmd8, int32_t, int32_t, const void*, uint32_t, int32_t, int32_t, int32_t) UNEXPECTED
 };
 
 bool float_equal(const uint8_t* a, const uint8_t* b) {

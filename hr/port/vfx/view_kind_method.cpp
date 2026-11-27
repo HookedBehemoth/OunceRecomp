@@ -1,4 +1,5 @@
-// UNVERIFIED
+// Verified against 0x8027b740..0x8027baa4 by line on 2026-11-27: 0 deviations fixed
+// Tested by unicorn differential (vfx_pass_water test: hr/port/tests/vfx_pass_water/).
 // Sections (see view_kind_method.h for the unit):
 //   vfx_draw_view_kind_method 0x8027b740..0x8027baa4
 #include "port/vfx/view_kind_method.h"

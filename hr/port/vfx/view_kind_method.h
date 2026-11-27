@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against 0x8027b740..0x8027baa4 by line on 2026-11-27: 0 deviations fixed (see view_kind_method.cpp)
 // The per-view effect draw of one (method, kind): span 0x8027b740..0x8027baa4 (vfx_draw_view_kind_method). Likely
 // original unit: the game's vfx draw adapter (gsys), the same as draw_method.cpp (I: the code around it,
 // f_8027b4f0 and f_8027bab0, also calls draw_method_dispatch / vfx_group_has_emitters; that unit spans about
@@ -28,7 +28,7 @@ struct VfxAglTexture {
     uint16_t width;                      // +0x40 (CB+0x7c, at least 1)
     uint16_t height;                     // +0x42 (CB+0x80, at least 1 unless unk_4a == 3)
     uint8_t unk_44[0x4a - 0x44];
-    uint16_t unk_4a;                     // +0x4a (== 3: the height is taken unclamped; I: a texture type)
+    uint16_t unk_4a;                     // +0x4a (== 3: height unclamped, csel eq 0x8027b9dc; I: a texture type)
     uint8_t unk_4c[0x68 - 0x4c];
     int32_t slot;                        // +0x68 (the descriptor slot, ldrsw)
 };

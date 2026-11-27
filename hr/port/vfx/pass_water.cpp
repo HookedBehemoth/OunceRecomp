@@ -1,4 +1,7 @@
-// UNVERIFIED
+// Verified against 0x80279400..0x802795b4, 0x802795c0..0x80279898 and 0x83539270..0x83539288 by line on 2026-11-27:
+// 0 deviations fixed. Listed deviation (kept): with a water mask set and no manager the engine faults at 0x802795a0
+// (ldrb [mgr+0x137a]); the port returns there.
+// Tested by unicorn differential (vfx_pass_water test: hr/port/tests/vfx_pass_water/).
 // Sections (see pass_water.h for the unit):
 //   pass_water               0x80279400..0x802795b4
 //   vfx_draw_methods_14_15   0x802795c0..0x80279724 (f_802795c0)

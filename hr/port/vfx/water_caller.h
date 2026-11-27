@@ -4,7 +4,7 @@
 //
 // What it decides (C): on the depth pass (ctx +0x9c == 1) it draws the effects of methods 0xc and 0xd (DrawPass 12 /
 // 13: e.g. the HF grass debris) through vfx_draw_scene_method with variation 0, then 0x14 and 0x15 when the gate
-// manager's flags hold bit 3 without bit 24; pass keys 2 and 3 go to pass_water (pass_water.cpp, UNVERIFIED). Every
+// manager's flags hold bit 3 without bit 24; pass keys 2 and 3 go to pass_water (pass_water.cpp). Every
 // call passes kind 0, so the target set comes from the method and the view's flag bit 3.
 #pragma once
 

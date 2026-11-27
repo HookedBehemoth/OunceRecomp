@@ -2148,6 +2148,7 @@
 81256f60 vfx_resource_textures_bind       # hr/port/vfx/renderer_bind.cpp: every entry of a variation's texture list at its two slots
 8124dcc0 vfx_view_block_upload            # hr/port/vfx/view_block_upload.cpp: copies 0x210 bytes at the aligned cursor of the core ring buffer, flushes, returns the GPU range; false when it does not fit
 80105ec0 gfx_bind_depth_state             # hr/port/vfx/agl_bind.cpp: depth / stencil state object, stencil masks and refs, SetDepthBounds(0, 0, 1) unless flag bit 3
+80105fa0 gfx_bind_colour_write_mask       # hr/port/vfx/hooks.h colour_write_mask: x0 = gfx + 8; target k (0..7) takes w1 bits 4k..4k+3 as r, g, b, a (nvnChannelMaskStateSetChannelMask 0x80105fe4..0x801060c4), then nvnCommandBufferBindChannelMaskState on [x0+0xd0]
 8002ceb0 vfx_emitter_buffer_bind_slots    # hr/port/vfx/emitter_buffers.cpp: an emitter buffer's slot pair by kind (4 storage, 3 uniform)
 8002cf90 vfx_emitter_buffer_bind_storage  # hr/port/vfx/emitter_buffers.cpp: storage bind of an emitter buffer's copy (copy > 0, else 0)
 812bcec0 vfx_emitter_buffer_bind_uniform  # hr/port/vfx/gfx_bind.cpp: uniform bind of an emitter buffer's copy (copy > 0, else 0)
