@@ -49,8 +49,10 @@ bake_light_cube_draw, scene_listener_draw, view_frustum_cluster_dispatch (games/
   pass_snapshot and pass_env_cube_capture_face.
   - First var 0 (one group), then a barrier when +0x578 is set.
   - Then var 2 with (sizeX·sizeY·sizeZ + 95) / 96 groups, var 1 when there is no occlusion object (+0x5e8 = 0).
-  - Bindings: the UBO from +0x430, the bounding data +0x420, the index SSBO +0x428, the cluster data +0x4b8, the
-    temp counter +0x548, the occlusion depth from [+0x5e8] + 0x2bb0 + 0x90 · byte +0x13.
+  - Bindings (C, by the slot names the program setup gives, heap_graphics_rest's case 0x80b76978): the UBO +0x430,
+    ClusterData [+0x420], EnvObjBoundingData [+0x428], EnvObjIndex +0x4b8, the temp counter +0x548, the occlusion
+    depth from [+0x5e8] + 0x2bb0 + 0x90 · byte +0x13. (Corrected 2026-11-27: this line had +0x420 / +0x428 / +0x4b8 as
+    bounding / index / cluster data.)
 - **Every sample runs var 0 and then var 2 with 504 groups** (drawlog `dispatch lr 0x80665580`, and the blockdump holds
   every input):
 
@@ -76,7 +78,7 @@ bake_light_cube_draw, scene_listener_draw, view_frustum_cluster_dispatch (games/
 | mSizeZ | 84 |
 | mListTypeMax | 2 |
 | 1/sizeX, 1/sizeY | as stored |
-| mCoeffNear (+0x34) | 0.1 |
+| near (+0x38; the 0.1 read at +0x34 was misplaced: +0x34 is 1 + 2t / sizeY, view_frustum_cluster_header_write 0x800759b0) | 0.1 |
 | cViewMatrix | +0x90 |
 | cEnvObjNumArray (+0xc0) | (4, 1, 0x22, 0) |
 
@@ -97,7 +99,11 @@ bake_light_cube_draw, scene_listener_draw, view_frustum_cluster_dispatch (games/
     - `System/GameGraphics/LocationalLightScenePlacement/<map>.bgyml`: Kokiri's is empty. Deku's has one volume-fog
       spot, "01_As_Sunlight_Volumefog" at (0.11, 149.9, -0.78).
     - Actor light rigs: the LocationalLightRig*Setting files.
-  - The CPU code that writes the eod records, the bounding data, the index SSBO and the UBO is **not traced** (U).
+  - The CPU writers (C, 2026-11-27): env_light_gather 0x80366e00 / env_light_gather_one 0x80366a20 (the eod and
+    bounding records, the index lists and counters, the depth range), view_frustum_cluster_frame_begin 0x80365cf0,
+    ubo_view_small_block_write 0x80075d40 with view_frustum_cluster_header_write 0x800759b0 (the UBO; ported:
+    hr/port/render/view_frustum_cluster_header.h). The light classes' record writers (their vfunc +0x60) are not
+    traced (U).
 
 ### What the material FS reads (C: the IR of model_opaque_db42548a_fs, work/handover/shadow_ir)
 

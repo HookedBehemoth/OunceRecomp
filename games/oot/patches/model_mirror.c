@@ -1604,6 +1604,8 @@ enum {
                                [M+0x40] 0x48 x w[M+0x20] with each one's NVNbuffer, pool and block (q[M+0x60] bytes, <= 0x1000,
                                dev 3), the value store [M+0x48] (the largest record value offset + 0x40); [m+0x110] 8 x n */
     SNAP_VFX_TEXDESC = 80,  /* (record) a descriptor id the effects bind (mirror_vfx_texture_handle): struct vfx_texdesc */
+    SNAP_CLUSTER = 81,      /* (record) view_frustum_cluster_dispatch's game-logic inputs at pass_compute_242's call
+                               (mirror_cluster_inputs): struct cluster_rec, then its variable parts */
     SNAP_MATERIAL_RECORDS = 79,/* (record) per parameter table X: {u64 [X+0x20], u64 h[X+0x4a]}, then the records 0x18 each
                                with +0 (the converter) as a guest code address */
     SNAP_PASS_OBSERVER = 76,/* (record) per view element E of a view pass setup, its observer at E+0x568 as guest code
@@ -4175,6 +4177,101 @@ static void vfx_program(uint64_t p) {
     }
 }
 PATCH_AT(0x8027cd50, word(0xd65f0fff), before, none, mirror_vfx_dispatch_exit) { s_vfx_in = 0; }
+/* ---- W1, the light clusters: view_frustum_cluster_dispatch 0x80295f30's inputs at pass_compute_242 0x80664d00's call
+   (0x80664fbc, x0 = the cluster object C = view + 0x3160), game-logic state only (hr ports the header writer f_800759b0
+   and the dispatch, hr/port/render/view_frustum_cluster_*.h): C's CPU state (0x600: the frustum copy, grid sizes,
+   flags, the gather's depth range), the blocks [C+0x420] (ClusterData) and [C+0x428] (EnvObjBoundingData) as objects
+   (their sizes), the per-type light counters [C+0x5e0] x w[C+0x5d8], and the light gather's records (f_80366e00 /
+   f_80366a20 write them on the CPU): the index list's current copy (CPU [C+0x4d0], the +0x4b8 block's member size), and
+   with the env manager E = [C+0x428] - 0x1c8c0 (dynres_a 0x8034eae8..0x8034eaf4 stores E+0x1c8c0 there) its count
+   w[E+0x1c828], the bounding records (CPU [E+0x1c820], 0x50 each) and the eod records (CPU [E+0x1c818]: 0x10 header,
+   0x60 each). The occlusion depth block ([C+0x5e8] + 0x2bb0 + 0x90 b[[C+0x5e8]+0x13], when [C+0x5e8]) is the previous
+   frame's (history): its current copy's bytes through its GPU address (the copy address as ubo_object_bind 0x80296c30
+   computes it). Check value (not hr's input): ClusterData's current copy at the dump present, read through its GPU
+   address at the next present's call (the GPU done with the dump present's), into cluster_engine.bin in the run folder */
+struct cluster_rec {
+    uint64_t obj;
+    uint8_t object[0x600];
+    uint8_t cluster_data[0x90], bounding[0x90];
+    uint32_t counters[16];
+    uint32_t records, index_bytes, occlusion_bytes, eod_capacity;
+};
+static uint64_t ubo_copy_address(uint64_t o, uint32_t *size) {   /* (ubo_object_bind's: base + aligned size x (count x copy)) */
+    uint8_t b[0x90];
+    if (!o || !sread(o, b, sizeof b)) return 0;
+    uint64_t vt, base;
+    uint32_t sz, align = 0x100, salign;
+    uint16_t count;
+    memcpy(&vt, b, 8), memcpy(&sz, b + 0x40, 4), memcpy(&count, b + 0x48, 2), memcpy(&base, b + 0x80, 8), memcpy(&salign, b + 0x88, 4);
+    if (rq(vt + 0x28) == 0x80365940) align = salign;   /* (ssb_alignment_get: [obj+0x88]) */
+    if (!align) return 0;
+    *size = sz;
+    return base + (uint64_t)((sz + align - 1) & ~(align - 1)) * ((uint64_t)count * (b[0x4a] >> 4));
+}
+static uint64_t s_cluster_check_gpu;
+static uint32_t s_cluster_check_size;
+static long long s_cluster_check_present = -1;
+static uint8_t s_cluster_buf[sizeof(struct cluster_rec) + 0x1000 + 0x400 * 0x50 + 0x10 + 0x400 * 0x60 + 0x10000];
+PATCH_AT(0x80664fbc, word(0x97f0c3dd), before, none, mirror_cluster_inputs, x0) {
+    if (!level() || !x0) return;
+    const uint64_t C = x0;
+    if (s_cluster_check_gpu && hos_present_count == s_cluster_check_present + 1) {   /* (the check value) */
+        uint8_t *buf = malloc(s_cluster_check_size);
+        if (buf && nvn_gpu_read(s_cluster_check_gpu, buf, s_cluster_check_size)) {
+            FILE *f = fopen("cluster_engine.bin", "wb");
+            if (f) {
+                const uint32_t h[2] = {(uint32_t)s_cluster_check_present, s_cluster_check_size};
+                fwrite(h, 1, 8, f), fwrite(buf, 1, s_cluster_check_size, f), fclose(f);
+                hos_log("model mirror: cluster check: ClusterData of present %lld (%u bytes) in cluster_engine.bin", s_cluster_check_present, s_cluster_check_size);
+            }
+        }
+        free(buf);
+        s_cluster_check_gpu = 0;
+    }
+    if (!snap_on()) return;
+    struct cluster_rec *r = (struct cluster_rec *)s_cluster_buf;
+    memset(r, 0, sizeof *r);
+    r->obj = C;
+    if (!sread(C, r->object, sizeof r->object)) return;
+    const uint64_t cd = rq(C + 0x420), bd = rq(C + 0x428);
+    if (cd) sread(cd, r->cluster_data, sizeof r->cluster_data);
+    if (bd) sread(bd, r->bounding, sizeof r->bounding);
+    int32_t types = 0;
+    memcpy(&types, r->object + 0x5d8, 4);
+    if (types > 16) types = 16;
+    if (types > 0) sread(rq(C + 0x5e0), r->counters, 4u * (uint32_t)types);
+    uint8_t *p = s_cluster_buf + sizeof *r;
+    uint32_t ib = 0;
+    memcpy(&ib, r->object + 0x4b8 + 0x40, 4);   /* (the index block's member size) */
+    if (ib > 0x1000) ib = 0x1000;
+    if (ib && snap_cpu_map_read(rq(C + 0x4d0), p, ib)) r->index_bytes = ib, p += ib;
+    if (bd) {
+        const uint64_t E = bd - 0x1c8c0;
+        uint32_t n = 0, cap = 0;
+        sread(E + 0x1c828, &n, 4);
+        const uint64_t eod = rq(E + 0x1c818), brec = rq(E + 0x1c820);
+        if (eod) snap_cpu_map_read(eod + 8, &cap, 4);
+        if (n > 0x400) n = 0x400;
+        if (cap && n > cap) n = cap;
+        r->eod_capacity = cap;
+        if (n && snap_cpu_map_read(brec, p, 0x50u * n)) {
+            p += 0x50u * n;
+            if (snap_cpu_map_read(eod, p, 0x10 + 0x60u * n)) r->records = n, p += 0x10 + 0x60u * n;
+            else p -= 0x50u * n;
+        }
+    }
+    const uint64_t occ = rq(C + 0x5e8);
+    if (occ) {
+        uint8_t cur = 0;
+        sread(occ + 0x13, &cur, 1);
+        uint32_t os = 0;
+        const uint64_t g = ubo_copy_address(occ + 0x2bb0 + 0x90ull * cur, &os);
+        if (g && os && os <= 0x10000 && nvn_gpu_read(g, p, os)) r->occlusion_bytes = os, p += os;
+    }
+    snap_record(SNAP_CLUSTER, s_cluster_buf, (uint32_t)(p - s_cluster_buf));
+    s_cluster_check_gpu = ubo_copy_address(cd, &s_cluster_check_size), s_cluster_check_present = hos_present_count;
+    if (s_cluster_check_size > (64u << 20)) s_cluster_check_gpu = 0;
+}
 PATCH_AT(0x812bda2c, word(0xd61f0060), before, none, mirror_vfx_nvn_program, x1) { if (vfx_in() && x1) vfx_program(x1); }
 PATCH_AT(0x8003822c, word(0xd63f0100), before, none, mirror_vfx_nvn_blend, x1) { if (vfx_in()) vfx_obj(x1, (uint32_t)sizeof(nvn_blend_st)); }
 PATCH_AT(0x80038250, word(0xd63f0100), before, none, mirror_vfx_nvn_chmask, x1) { if (vfx_in()) vfx_obj(x1, (uint32_t)sizeof(nvn_chmask_st)); }

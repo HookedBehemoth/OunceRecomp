@@ -183,3 +183,6 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	shadow_body_clip	1	3000	0	807/815	-
 2026-11-27	shadow_body_clip	1	3000	0	809/815	-
 2026-11-27	direct_projection_update	1	3000	0	291/291	-
+2026-11-27	view_frustum_cluster	1	20000	0	-	-
+2026-11-27	view_frustum_cluster	1	20000	0	-	-
+2026-11-27	view_frustum_cluster_header	1	100000	0	-	-

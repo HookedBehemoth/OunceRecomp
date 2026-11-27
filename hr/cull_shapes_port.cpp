@@ -1,6 +1,7 @@
 // cull_cpu_shapes on its port: cull_shapes_port.h.
 #include "cull_shapes_port.h"
 #include "view_occluder.h"
+#include "compute_bind_sink.h"
 
 #include <algorithm>
 #include <array>
@@ -388,13 +389,17 @@ int32_t instance_drawer_elsewhere(uint32_t, const InstanceDrawSet*, InstanceDraw
 uint32_t uniform_object_alignment(uint64_t, const UniformObject*) { throw hr::Unreached{"uniform_object_alignment (a virtual alignment)"}; }
 void uniform_object_bind(uint64_t, const UniformObject*, uint64_t, ShaderStage, int32_t, uint64_t, uint64_t) { hr::drawer("uniform_object_bind"); }
 // (the bind names the instance: the stand-in object's member address is element · 0x100, see set_draws_run)
-void command_bind_uniform_buffer(uint64_t, ShaderStage, int32_t, uint64_t address, uint64_t) {
+void command_bind_uniform_buffer(uint64_t, ShaderStage stage, int32_t slot, uint64_t address, uint64_t size) {
+    if (hr::g_compute_binds) return hr::g_compute_binds->bind(false, (int32_t)stage, slot, address, size);
     hr::DrawerRecorder& d = hr::drawer("command_bind_uniform_buffer");
     const auto it = d.instance_of.find({d.object, (uint32_t)(address >> 8)});
     if (it == d.instance_of.end()) throw hr::Unreached{"command_bind_uniform_buffer (an element of no instance of the set)"};
     d.current = it->second, d.have_current = true;
 }
-void command_bind_storage_buffer(uint64_t, ShaderStage, int32_t, uint64_t, uint64_t) { hr::drawer("command_bind_storage_buffer"); }
+void command_bind_storage_buffer(uint64_t, ShaderStage stage, int32_t slot, uint64_t address, uint64_t size) {
+    if (hr::g_compute_binds) return hr::g_compute_binds->bind(true, (int32_t)stage, slot, address, size);
+    hr::drawer("command_bind_storage_buffer");
+}
 // (also the render job record's: draw_occlusion_gated's conditional render, NVN state only)
 void command_set_render_enable(uint64_t, uint32_t) {
     if (!hr::g_drawer && hr::job_hooks::active()) return;

@@ -273,6 +273,17 @@ public:
     /// and 3 through vfx_draw_by_method 0x8027bfe0) in place of set_vfx's. false: no calls (why); call before render
     /// (go null: none this frame, the fog pre-pass draws set_vfx's)
     bool set_vfx_port(const GuestObjects* go, Assets& assets, std::string& why);
+    /// W1, the light clusters: view_frustum_cluster_dispatch 0x80295f30's game-logic inputs of the compared present
+    /// (GuestTag::kCluster: the cluster object's CPU state, the light counters and the gather's records; the occlusion
+    /// depth, a previous frame's). render runs the header writer and the dispatch on their ports
+    /// (hr/port/render/view_frustum_cluster_header.h, view_frustum_cluster_dispatch.h) into hr's blocks where the worker
+    /// list records it, and binds hr's ClusterData as gsys_view_proj_data and the eod records as gsys_env_obj_data. The
+    /// programs: agl_common.sharcb's view_frustum_cluster (loaded on the first call). false: no inputs or no programs
+    /// (why); go null: none this frame
+    bool set_cluster(const GuestObjects* go, Assets& assets, std::string& why);
+    /// After render: hr's ClusterData of that frame into path ({u32 bytes, the bytes}; the check against
+    /// cluster_engine.bin). false: the frame ran no cluster pass
+    bool cluster_dump(const std::string& path) const;
     bool create(Device& dev, const TargetDesc& t, std::string& error);
     /// The game's own tonemap and present programs from the agl archives: AglShader's
     /// hdr_compose variation 1920 (code keys 7429ff0f03692b43 / 73320e720a317817) and agl_common's texture copy
@@ -529,6 +540,20 @@ private:
         std::map<uint32_t, uint32_t> sampler_ids;
     } vfx_port_;
     std::map<std::string, std::pair<int, Image>> vfx_port_images_;   // (store record name -> pool id, image; kept)
+    // (set_cluster's: the frame's inputs (model_mirror.c struct cluster_rec's parts), the programs (variation 0, 1, 2) with
+    // their location words (uniform 0, storage 0..4 by the setup's slot names), hr's ClusterData buffer (kept; its guest
+    // address mapped))
+    struct ClusterInputs {
+        bool valid = false;
+        std::vector<uint8_t> object, cluster_data, bounding_obj, index, bounding, eod, occlusion;
+        uint32_t counters[16] = {};
+        uint32_t eod_capacity = 0;
+    } cluster_;
+    bool cluster_loaded_ = false, cluster_ran_ = false, cluster_fresh_ = false;
+    ComputeProgram cluster_prog_[3];
+    uint32_t cluster_ubo_word_[3] = {}, cluster_ssbo_words_[3][5 * 4] = {}, cluster_set_count_ = 0;
+    Buffer cluster_data_{};
+    uint64_t cluster_data_guest_ = 0;
     // (ZOO_INDIRECT_LOG: the foliage indirect reads of the last frame, their 16 bytes in indirect_log_ in order)
     static constexpr size_t kIndirectLogEntries = 1024;
     struct IndirectRead {

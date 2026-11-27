@@ -80,3 +80,5 @@ record_loop_helper	2000 {seed}	{cases}	hr/port/render/record_loop_helper.cpp
 record_loop_gated	2000 {seed}	{cases}	hr/port/render/record_loop_gated.cpp
 shadow_body_clip	3000 {seed}	{cases}	hr/port/shadow/shadow_body_clip.cpp
 direct_projection_update	3000 {seed}	{cases}	hr/port/shadow/direct_projection_update.cpp
+view_frustum_cluster	20000 {seed}	{cases}	hr/port/render/view_frustum_cluster_dispatch.cpp hr/port/render/ubo_object_bind.cpp
+view_frustum_cluster_header	100000 {seed}	{cases}	hr/port/render/view_frustum_cluster_header.cpp hr/port/math/logf.cpp hr/port/math/powf.cpp

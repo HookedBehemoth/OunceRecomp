@@ -1,7 +1,9 @@
 // The sharcb reader (sharcb.h), after tools/dump/sharcb.py.
 #include "sharcb.h"
 
+#include <algorithm>
 #include <cstring>
+#include <string_view>
 
 #include "reader.h"
 
@@ -105,6 +107,35 @@ bool Sharcb::stage(const ProgramEntry& p, uint32_t variation, uint32_t kind, Sta
     out.control = stages_[i].control, out.control_size = 0xd8;
     out.code = stages_[i].code, out.code_size = stages_[i].code_size;
     return true;
+}
+
+uint32_t Sharcb::compute_location(const ProgramEntry& p, uint32_t variation, bool storage, const std::string& name) const {
+    constexpr uint32_t kind = 3, kNone = 0xffffffffu;
+    if (!(p.kinds >> kind & 1)) return kNone;
+    const uint32_t width = (uint32_t)__builtin_popcount(p.kinds);
+    const uint32_t rank = (uint32_t)__builtin_popcount(p.kinds & ((1u << kind) - 1));
+    const uint64_t i = (uint64_t)p.first + (uint64_t)variation * width + rank;
+    if (i >= stages_.size() || stages_[i].kind != kind) return kNone;
+    const StageRec& s = stages_[i];
+    const uint64_t r = (uint64_t)(s.record - b_.data());
+    auto u32 = [&](uint64_t a) { uint32_t v = 0; if (a + 4 <= b_.size()) std::memcpy(&v, b_.data() + a, 4); return v; };
+    auto u64 = [&](uint64_t a) { uint64_t v = 0; if (a + 8 <= b_.size()) std::memcpy(&v, b_.data() + a, 8); return v; };
+    const uint32_t count = u32(r + (storage ? 0x30 : 0x24));
+    const uint64_t list = u64(r + (storage ? 0x34 : 0x28));
+    if (!list) return kNone;
+    const uint64_t names = u32(0xc) & 4 ? 0x150 : r + 0x10;
+    std::string key = name;                                    // (the part before '[', at most 0x3f characters)
+    if (const size_t b = key.find('['); b != std::string::npos) key.resize(std::min<size_t>(b, 0x3f));
+    for (uint32_t k = 0; k < count; k++) {
+        const uint64_t e = r + 0x10 + list + 16ull * k;
+        const uint64_t at = names + u64(e);
+        if (at >= b_.size()) continue;
+        const char* str = (const char*)b_.data() + at;
+        const size_t len = strnlen(str, b_.size() - at);
+        const std::string_view sv(str, len);
+        if (sv == name || (key.size() != name.size() && sv == key)) return 0xfdffff00u | (u32(e + 8) & 0xff);
+    }
+    return kNone;
 }
 
 bool Sharcb::block_slot(const ProgramEntry& p, uint32_t variation, uint32_t kind, const std::string& name, uint32_t& slot,

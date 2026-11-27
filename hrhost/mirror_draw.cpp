@@ -2980,6 +2980,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
         std::string vwhy;
         if (!g->renderer.set_vfx_port(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
             logf("hr mirror draw at present %lld: effects port: %s", (long long)present, vwhy.c_str());
+        if (!g->renderer.set_cluster(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
+            logf("hr mirror draw at present %lld: light clusters: %s", (long long)present, vwhy.c_str());
     }
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
     if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)
@@ -2987,6 +2989,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
         logf("hr mirror draw at present %lld: render failed: %s", (long long)present, error.c_str());
         return;
     }
+    if (g->renderer.cluster_dump("cluster_hr.bin"))   // (the check against the engine's, model_mirror.c's cluster_engine.bin)
+        logf("hr mirror draw at present %lld: light clusters: hr's ClusterData in cluster_hr.bin", (long long)present);
     logf("hr mirror draw at present %lld: instance LOD: %u instances ruled, %u above LOD 0; foliage %u draws, %u task steps",
          (long long)present, fs.lod_ruled, fs.lod_above0, fs.foliage_draws, fs.foliage_tasks);
     if (cmp) {

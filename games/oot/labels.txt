@@ -411,7 +411,7 @@
 83647b20 cull_instances_view_e111         # hr/port/cull/instances_view.h: table 0x84c2f838 entry 111 (group 27, single view: view tests + cascade mask), the template body with every callee inlined (cull_query_rotate_pair, cull_query_block_alloc and its transient NVNbuffer Init/Finalize, cull_cascade_mask_instance, cull_arena_commit, ...), all compared equal to the out-of-line bodies (hr/port/README.md row 21); was ubo_transient_buffer_wrap (wrong)
 806dc520 ubo_view_camera_write            # work/assets/native/alloc-transfer.md, work/assets/native/uniform-buffers.md: view (camera) pools: memcpys 8.4 KB a frame; the parked camera jitter's three sites (docs/parked-patches.md)
 80354ac0 ubo_view_pool_write              # work/assets/native/alloc-transfer.md, work/assets/native/uniform-buffers.md: small per-view uniform pool writer
-80075d40 ubo_view_small_block_write       # work/assets/native/uniform-buffers.md: a per-view small block
+80075d40 ubo_view_small_block_write       # work/assets/native/uniform-buffers.md: a per-view small block; (C) the light cluster UBO (cluster object +0x430): f_800759b0's header (obj+0x390, 0x90), obj+0x118 (0x30), the per-type counters (hr/port/render/view_frustum_cluster_header.h)
 80105e80 vbuf_dynamic_map                 # work/assets/native/alloc-transfer.md: maps 2 MB dynamic CPU vertex / scratch buffers
 
 # --- culling, readbacks and reports, dynamic resolution, exposure
@@ -587,7 +587,7 @@
 80792df0 gfx_res_texture_file             # work/assets/native/asset-path.md: the ResTextureFile of a ui2d file
 831dd780 gfx_system_init                  # docs/direct/texture-streaming.md, work/assets/native/engine-layers.md: gfx system init
 831dfe10 gfx_system_update                # docs/direct/texture-streaming.md: calls the texture per-frame update
-80b72340 heap_graphics_rest               # games/oot/patches/oot_probes.c: a heap of what the Graphics heap can still give
+80b72340 heap_graphics_rest               # games/oot/patches/oot_probes.c: a heap of what the Graphics heap can still give; also (C) agl's system shader programs' setup: loads the 7 archives at sys+0x868, fills the program table [sys+0x10] from the name table 0x84c23b50 ({u32 archive, char* name} x 0x10a) by strcmp (0x80b72548), then per entry its slot names (jump table 0x83f49a54: entry 249 view_frustum_cluster at 0x80b76978) (the name: a misnomer)
 83b7b340 heap_module_heaps_create         # games/oot/patches/oot_probes.c: makes the module heaps, checks budgets
 8005eb20 heap_new_in_heap                 # work/assets/native/engine-layers.md: operator new(size, heap, align), 276 callers
 83b797e0 module_system_prepare            # docs/direct/boot-to-main-loop.md: ModuleSystem's prepare: modules, threads, Pack/Bootup (boot's single-threaded window)
@@ -647,7 +647,7 @@
 # --- effects (Vfx3)
 812eed00 vfx_boot_effect_hot_a            # work/assets/native/boot-speed.md: 934 ms at boot (effect resource setup)
 812ef8c0 vfx_boot_effect_hot_b            # work/assets/native/boot-speed.md: 352 ms at boot (effect resource setup)
-8017ed80 vfx_boot_effect_setup            # work/assets/native/boot-speed.md: 0.6 s of boot (via f_83b71980 > f_8017dd60)
+8017ed80 vfx_boot_effect_setup            # work/assets/native/boot-speed.md: 0.6 s of boot (via f_83b71980 > f_8017dd60); (C) a material program's location set: the gsys block names 0x84d656a0 (13 uniform) / 0x84d65770 (12 storage: gsys_env_obj_data word +0x28, gsys_view_proj_data +0x2c) through f_801803a0 / f_801805a0 (the name: a misnomer)
 81270540 vfx_calc_a                       # work/assets/native/cpu-to-gpu.md: Vfx3 calc chain
 812707c0 vfx_calc_b                       # work/assets/native/cpu-to-gpu.md: Vfx3 calc chain
 8007f340 vfx_calc_job                     # work/assets/native/cpu-to-gpu.md, work/assets/native/engine-layers.md: Vfx3 particle calc job
@@ -1637,7 +1637,7 @@
 80b176e0 bake_light_resource_ctor         # docs/graphics/lights.md 1: the bklight resource object (0x50 bytes, vtable 0x84c799d8): +0x20/+0x28 point list (28-byte records), +0x30/+0x38 spot list, +0x40/+0x48 area list # ? the +0x30..+0x48 roles are from the file layout, the parser not read
 8098bff0 bake_light_cube_draw             # docs/graphics/lights.md 4: env cube face phase 2 ([scene+0xb10], gate byte +0x11 bit 1): the bklight resource's lists drawn with bake_light_resource (UBO 0x40 points, 0x50 spots with cos of the angles, 0x40 area); each point culled by the face's near/far (+0x1c8/+0x1cc) and planes, its radius clamped to [f_831b08a0, f_831b0900], optional distance fades by bits 2..4 of +0x11
 80279e10 scene_listener_draw              # docs/graphics/lights.md 4: the scene listener's per-phase draw: phase 0 lists [scene+0xa00]/[+0xa10] (f_802b9490), phase 1 the cube sky (sky_draw [scene+0xca0]) and vfx, phase 2 bake_light_cube_draw ([scene+0xb10]); the flag at [x1+0x10] == 1 draws [scene+0xaa8]
-80295f30 view_frustum_cluster_dispatch    # docs/graphics/lights.md 2: agl_common view_frustum_cluster: variation 0 (1x1x1, clears the temp counter), barrier, then variation 1/2 ((sizeX*sizeY*sizeZ + 95) / 96 groups) with the UBO (+0x430), bounding data (+0x420), index SSBO (+0x428), cluster data (+0x4b8), temp (+0x548), occlusion depth (+0x5e8 when set); callers pass_compute_242, pass_snapshot, pass_env_cube_capture_face
+80295f30 view_frustum_cluster_dispatch    # hr/port/render/view_frustum_cluster_dispatch.h (ported, tests/view_frustum_cluster): agl_common view_frustum_cluster variation 0 (1x1x1, the temp counter), barrier 0x21 when [+0x578] (the temp block's pool), then variation 1 / 2 ((X*Y*Z + 95) / 96 groups) with the UBO +0x430, ClusterData [+0x420] (storage slot name 0), EnvObjBoundingData [+0x428] (1), EnvObjIndex +0x4b8 (2), temp +0x548 (3), occlusion depth (4, [+0x5e8] when set); then [+0x420]'s vfunc +0x58 (f_834bc040, barrier); callers pass_compute_242, pass_snapshot, pass_env_cube_capture_face
 805134c0 model_instance_setup             # hr/model.cpp: material option overrides; o_inner_material / o_water_volume / o_water_volume_surface / o_indirect_after_opa branch to B463 (0x8051445c)
 80512b40 material_option_bool             # hr/model.cpp: reads a material option by name as a bool
 80516980 material_option_string           # hr/port/model/instance_setup_options.h: a material option's text by name, or null
@@ -2337,3 +2337,14 @@
 805ea950 vfx_emitter_is_kind2             # hr/port/vfx/compute.cpp: w[em+0x20] == 2 (the GPU emitter)
 812adce0 vfx_callbacks_compute_bind       # hr/port/vfx/compute.cpp: the system's +0xd48 list (count +0xd50), slot +0x160
 812add60 vfx_callbacks_compute_post       # hr/port/vfx/compute.cpp: the system's +0xd60 list (count +0xd68), slot +0x168
+800759b0 view_frustum_cluster_header_write # hr/port/render/view_frustum_cluster_header.h (ported, tests/view_frustum_cluster_header): (obj, any) the light cluster header at obj+0x390 (sizes, list layout, log-depth slices) and the slice count obj+0x18
+80c5ea90 view_frustum_cluster_init         # (obj, params, heap): the cluster object (view + 0x3160): grid sizes, list types +0x24, the UBO +0x430 (3 members: 0x24 words, 3 vec4, 4 vec4), EnvObjIndex +0x4b8 (types << 7 x 16 bytes), temp +0x548; from the view constructor f_80dd71a0 (0x80dd7768)
+80365cf0 view_frustum_cluster_frame_begin  # (obj, frustum record): gate (flags & 9) == 1; copies the frustum (planes, near / far +0x238 / +0x23c), zeroes the counters, depth range +0x44 / +0x48, flips EnvObjIndex (CPU address +0x4d0); from view_main_records_set, f_80499c70, env_cube_frame_setup
+80366e00 env_light_gather                  # (env, 0): flips the eod (env+0x1c830) and bounding (env+0x1c8c0) blocks, walks the env object layers with f_80366a20 (count env+0x1c828); from scene_env_procedural_update 0x80498af4
+80366a20 env_light_gather_one              # one light: its eod record (0x60) and bounding record (0x50) by its vfunc +0x60; into the cluster object's index list when inside its frustum, with the depth range
+834bc040 storage_block_barrier             # agl::ShaderStorageBlock vfunc +0x58 (vtables 0x84c1ab08, 0x84c52470): nvnCommandBufferBarrier (bits 0x21 for the arg's +4 = 1) when the block's +0x30 is set
+80c58d70 view_frustum_cluster_data_clear   # (obj, ClusterData block): memset of the first X*Y*Z*types*2 words of its current copy, flush; once at setup (job_list_build_b 0x80c7df08 from model_scene_create)
+80656420 program_storage_locations_resolve # a program's storage slot words by name from each stage's reflection (R+0x30 count, R+0x34 entries); compute 0xfdffff00 | location (hr/sharcb.h compute_location)
+80655ea0 program_uniform_locations_resolve # the uniform slot words likewise (R+0x24 / R+0x28; f_80656260 the lookup)
+80b66220 sharcb_stage_relocate             # a sharcb stage record's reflection lists: offsets from R+0x10 made pointers, names from the file + 0x150 (header +0xc bit 2) or R+0x10
+80b66980 shader_program_variations_build   # a program's variation holder H (0x38, at P+8): H+0x10 = P (variation 0), H+0x20 the variations 1.. (0x170 each, H+0x18 = product of the option value counts - 1)

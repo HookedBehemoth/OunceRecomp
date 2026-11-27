@@ -102,7 +102,7 @@ Size: S, M or L, the implementation effort.
 | M7e | Fluid simulation | `pass_fluid_sim` 0x802adf20 | the fluid object `[x21+0xb68]`: +0x30 == 1 and +8 bit 3 (cleared) | 7 dispatches; recipe in [fluid.md](fluid.md) | C | missing | M |
 | M9 | Reflection path | `pass_reflection` 0x8360b600, keys 5, 7-0xc, 0x10-0x12, `f_8360a1b0`, `f_836c3670` | `[x21+0x30f8] != 0` (branch at B28) | reflection colour, depth, blur; GBuffer | C-code (off in every capture) | missing | L |
 | M10 | Compute 12×1; stage 1 | `f_8067fe20` → `pass_compute_12x1` 0x8067ffb0 | | k3 `f78bce74` 18×1×1, `3237af3d` 20×1×1 | I | missing | |
-| M11 | Compute 242 | `pass_compute_242` 0x80664d00 → `view_frustum_cluster_dispatch` 0x80295f30 | here `[x21+0x3b38] == 2`; also from the worker list (`layer_decals_static_shadow` 0x8006fba0 when `[x0+0x3b38] == 0`, 0x8006fad8 when 1), where Kokiri runs it | the light clusters: 2 dispatches (s30 Kokiri p1500, worker list) | C | hr replays the worker list's (work/handover W1) | |
+| M11 | Compute 242 | `pass_compute_242` 0x80664d00 → `view_frustum_cluster_dispatch` 0x80295f30 | here `[x21+0x3b38] == 2`; also from the worker list (`layer_decals_static_shadow` 0x8006fba0 when `[x0+0x3b38] == 0`, 0x8006fad8 when 1), where Kokiri runs it | the light clusters: 2 dispatches (s30 Kokiri p1500, worker list) | C | ported: the header writer and the dispatch on hr's blocks (W1, worker list place); Kokiri p1100: ClusterData equal to the engine's (all cluster counts and index sets) | |
 | M14 | Soft-edge depth and ZPrePass/Blend | `pass_soft_edge_depth` 0x80666d20, key 6 (`pass_opaque`+0x140) | `[x0+8]+0x620` | SoftEdgeDepth; key 6 draws | C | missing | S |
 | M15 | Occlusion grid dispatch | `job_occlusion_grid_dispatch` | unless +0x1a8 bit 0 | (W3) | C | missing | M |
 | M19g | Occlusion grid gather | `pass_occlusion_grid_gather` | `[[x0+8]+0x10e8] == 1` (0x8067d82c) | read by the CPU cull `f_80365f00` only | C | missing | S |
@@ -163,7 +163,7 @@ the other particle passes, the snapshot (M4), the debug passes (M35, P7) and the
 | Work | Function | Mark | Zoo |
 |---|---|---|---|
 | Occlusion grid read and CPU occlusion cull | `f_80365f00` → `f_80822260` / `f_808226e0` | C | missing: draws everything |
-| Light lists | cluster lists by `view_frustum_cluster_dispatch` 0x80295f30 (agl_common `view_frustum_cluster` var 0 and 2, output gsys_view_proj_data); c3 0x940 header is 1×1×1 in every sample ([lights.md section 2](lights.md)) | C (cluster pass), U (CPU and header writers) | missing |
+| Light lists | cluster lists by `view_frustum_cluster_dispatch` 0x80295f30 (agl_common `view_frustum_cluster` var 0 and 2, output gsys_view_proj_data); c3 0x940 header is 1×1×1 in every sample ([lights.md section 2](lights.md)) | C (cluster pass, header writer, gather functions), U (the light classes' record writers) | W1 ported (inputs: the gather's records, captured) |
 | Exposure | `exposure_light_readback` 0x80357060 (moving averages), `scene_env_value_adjusted` 0x803d94b0 (EV'), `scene_env_wm_apply` 0x803dab48 | C | partial: EV' = EV, tint 2^−EV |
 | Dynamic resolution | `f_8007c120` (timestamps `f_80354060`) | C | missing (not needed: fixed 1920×1080) |
 

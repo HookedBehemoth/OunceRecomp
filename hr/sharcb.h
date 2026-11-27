@@ -32,6 +32,16 @@ public:
     bool block_slot(const ProgramEntry& p, uint32_t variation, uint32_t kind, const std::string& name, uint32_t& slot,
                     uint32_t& bytes) const;
 
+    /// The compute-stage location word of a uniform (storage false) or storage block by its name, as the program's lazy
+    /// resolve makes it: f_80655ea0 (uniform blocks: the stage table's list at R+0x24 count / R+0x28 entries) and
+    /// f_80656420 (storage: R+0x30 / R+0x34), R the stage record, the entries' name offsets made pointers by f_80b66220
+    /// (base: the file + 0x150 when the header's +0xc has bit 2 (shader_sharcb_load 0x80b66068..0x80b660a8), else
+    /// R + 0x10); an entry matches by strcmp, or a name with '[' by its part before it (at most 0x3f characters); the
+    /// location is the entry's +8 word. A found compute location makes the word 0xfdffff00 | (location & 0xff)
+    /// (0x8065605c..0x80656064, 0x80656668..0x80656674); none leaves 0xffffffff. Kind 3 only (the other stages' words
+    /// are not this form); the stage gate (g_83f47500[stage] & [prog+0x168]) is the program's, not read here
+    uint32_t compute_location(const ProgramEntry& p, uint32_t variation, bool storage, const std::string& name) const;
+
 private:
     struct StageRec {
         uint32_t kind = 0;
