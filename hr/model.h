@@ -183,6 +183,7 @@ public:
     /// their geometry with its own programs
     std::vector<Draw> water_draws;
     Buffer data;   // (the BFRES file's bytes: vertex and index streams at their file offsets; then decoded meshlet shapes)
+    const std::vector<uint8_t>& host_bytes() const { return bytes_; }   // (data's bytes on the host: the draw range checks)
     float box_lo[3] = {0, 0, 0}, box_hi[3] = {0, 0, 0};   // (the drawn shapes' positions' bounds in world space, bind pose)
     std::vector<float> points;   // (a sample of the drawn shapes' positions, world space, bind pose: about 1024 a shape; xyz)
     /// The model's sphere [model+0x60] (x, y, z, r, model space; r < 0: none), as `cull_cpu_shapes` 0x8009c210..0x8009c330

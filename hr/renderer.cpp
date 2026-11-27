@@ -10,6 +10,7 @@
 #include <sstream>
 #include <memory>
 #include <map>
+#include <mutex>
 #include <unordered_map>
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
@@ -112,6 +113,78 @@ struct Arena {
         return a;
     }
 };
+
+// ---- the draw range checks (always on) ----------------------------------------------------------------------------
+// (an indexed draw whose index range lies outside its bound index buffer, or whose vertices (base vertex + the largest
+// index of the range) outside a bound vertex stream, reads unmapped GPU memory: a page fault, a ring timeout, a GPU
+// reset. Each is checked before the draw is recorded; a failing one aborts with what it was. The draws are one
+// instance with vertex-rate streams only (no instance buffer); the uniform blocks are arena allocations of the size
+// the program reads (Arena::alloc_shared(bytes, max(size, used))) and a full arena stops the draw before it is
+// recorded, so their ranges hold by construction)
+[[noreturn]] void draw_range_fail(const char* where, const std::string& label, const char* what, uint64_t a, uint64_t b) {
+    std::fprintf(stderr, "hr: draw range check failed at %s (%s): %s (%llu > %llu)\n", where, label.c_str(), what, (unsigned long long)a,
+                 (unsigned long long)b);
+    std::fflush(stderr);
+    std::abort();
+}
+
+/// The largest index of indices [first, first + count) at byte index_off of host (0xffff / 0xffffffff restarts
+/// skipped when restart), cached by range
+uint32_t draw_range_max_index(const uint8_t* host, uint64_t index_off, VkIndexType t, uint32_t first, uint32_t count, bool restart) {
+    static std::mutex lock;
+    static std::unordered_map<uint64_t, uint32_t> cache;
+    const uint32_t size = t == VK_INDEX_TYPE_UINT32 ? 4 : t == VK_INDEX_TYPE_UINT8_EXT ? 1 : 2;
+    uint64_t key = (uint64_t)(uintptr_t)host * 0x9e3779b97f4a7c15ull;
+    key ^= (index_off + (uint64_t)first * size) * 0xff51afd7ed558ccdull;
+    key ^= ((uint64_t)count << 3 | size << 1 | (restart ? 1 : 0)) * 0xc4ceb9fe1a85ec53ull;
+    std::lock_guard<std::mutex> l(lock);
+    if (const auto it = cache.find(key); it != cache.end()) return it->second;
+    uint32_t mx = 0;
+    const uint8_t* p = host + index_off + (uint64_t)first * size;
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t v = 0;
+        std::memcpy(&v, p + (uint64_t)i * size, size);
+        if (restart && v == (size == 4 ? 0xffffffffu : size == 2 ? 0xffffu : 0xffu)) continue;
+        mx = std::max(mx, v);
+    }
+    return cache[key] = mx;
+}
+
+/// An indexed draw of a model's data buffer: indices [first, first + count) at index_off, vertices base_vertex + index
+/// through the streams fetch[i] the program loads (loads: bit i)
+void check_draw_indexed(const char* where, const std::string& label, const GpuModel& model, uint64_t index_off, VkIndexType t, uint32_t first,
+                        uint32_t count, int32_t base_vertex, const VertexFetch* fetch, uint32_t loads, bool restart) {
+    if (count == 0) return;
+    // (the indices on the host: the model's file bytes, else (the terrain's) the buffer's own mapping)
+    const Buffer& data = model.data;
+    const uint8_t* hp = model.host_bytes().empty() ? data.map : model.host_bytes().data();
+    const uint64_t hn = model.host_bytes().empty() ? (data.map ? data.size : 0) : model.host_bytes().size();
+    struct {
+        const uint8_t* p;
+        size_t n;
+        size_t size() const { return n; }
+    } host{hp, hn};
+    const uint64_t size = t == VK_INDEX_TYPE_UINT32 ? 4 : t == VK_INDEX_TYPE_UINT8_EXT ? 1 : 2;
+    const uint64_t end = index_off + ((uint64_t)first + count) * size;
+    if (end > data.size) draw_range_fail(where, label, "the index range's end beyond the buffer", end, data.size);
+    if (end > host.size()) draw_range_fail(where, label, "the index range's end beyond the host bytes", end, host.size());
+    if (base_vertex < 0) draw_range_fail(where, label, "a negative base vertex", (uint64_t)(int64_t)base_vertex, 0);
+    const uint64_t last = (uint64_t)base_vertex + draw_range_max_index(host.p, index_off, t, first, count, restart);
+    for (uint32_t i = 0; i < 16; i++) {
+        if (!(loads >> i & 1) || !fetch[i].present) continue;
+        const VertexFetch& f = fetch[i];
+        const uint64_t vend = f.data_off + last * f.stride + f.offset + 4;   // (at least the attribute's first word)
+        if (vend > data.size) draw_range_fail(where, label, "a vertex stream's last vertex beyond the buffer", vend, data.size);
+    }
+}
+
+/// A non-indexed or foreign-buffer indexed draw: the index range inside the buffer only
+void check_index_range(const char* where, const std::string& label, VkDeviceSize buffer_size, uint64_t index_off, VkIndexType t, uint32_t first,
+                       uint32_t count) {
+    const uint64_t size = t == VK_INDEX_TYPE_UINT32 ? 4 : t == VK_INDEX_TYPE_UINT8_EXT ? 1 : 2;
+    const uint64_t end = index_off + ((uint64_t)first + count) * size;
+    if (count && end > buffer_size) draw_range_fail(where, label, "the index range's end beyond the buffer", end, buffer_size);
+}
 
 void barrier(VkCommandBuffer cb, VkImage im, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src,
              VkAccessFlags2 src_a, VkPipelineStageFlags2 dst, VkAccessFlags2 dst_a) {
@@ -2925,6 +2998,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (the header's words 0-2: the mesh workgroups the task step placed, at most its map's entries)
                 // (a mesh-only kind: the mesh compute's instance head {x, 1, 1, n}, as the game's indirect mesh draw reads it)
                 log_indirect(foliage_->fixed.buffer, hoff, k.name + " mesh draw (layer " + std::to_string(layer) + ")", dev.caps.mesh_max_groups, 1, 1);
+                if (hoff + 12 > foliage_->fixed.size) draw_range_fail("foliage tasks", "foliage", "the indirect record beyond the buffer", hoff + 12, foliage_->fixed.size);
                 dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, hoff, 1, 16);
                 if (tie_taping) {
                     TieDraw& t = tie_tape.emplace_back();
@@ -3010,7 +3084,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // STOPGAP(submesh-runs-instanced))
             const bool instanced = placed && instances[it.inst].template_matrices;
             const PassCull* pcull = ctx.res_shape && !d.strip && !instanced ? scene.pass_cull(layer) : nullptr;
-            if (pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, *pcull, runs)) {
+            bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, *pcull, runs);
+            // (a run outside the bound LOD mesh's indices (hr's mesh and the shape's submesh table disagree): the whole mesh)
+            for (const auto& [first, count] : runs)
+                if (use_runs && (uint64_t)first + count > mesh.index_count) {
+                    use_runs = false;
+                    static bool said = false;
+                    if (!said) said = true, std::fprintf(stderr, "hr: %s: a submesh run %u+%u beyond the LOD mesh's %u indices, drawn whole\n", d.label.c_str(), first, count, mesh.index_count);
+                }
+            if (use_runs) {
                 static FILE* runs_log = std::getenv("HR_RUNS_LOG") ? std::fopen(std::getenv("HR_RUNS_LOG"), "w") : nullptr;   // TMPDIAG (integration)
                 if (runs_log) {
                     uint32_t sum = 0, mx = 0;
@@ -3020,11 +3102,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     std::fflush(runs_log);
                 }
                 for (const auto& [first, count] : runs) {
+                    check_draw_indexed("draw_one run", d.label, *m, mesh.index_off, mesh.index_type, first, count,
+                                       (int32_t)mesh.first_vertex, d.fetch, p.vs.loads, d.strip);
                     vkCmdDrawIndexed(cb, count, 1, first, (int32_t)mesh.first_vertex, d.base_instance);
                     if (g_trace.tsv) trace_count(count, 1);
                 }
                 if (runs.empty() && g_trace.tsv) trace_count(0, 0);   // (no run visible: nothing drawn, the comparator drops it)
             } else {
+                check_draw_indexed("draw_one", d.label, *m, mesh.index_off, mesh.index_type, 0, mesh.index_count,
+                                   (int32_t)mesh.first_vertex, d.fetch, p.vs.loads, d.strip);
                 vkCmdDrawIndexed(cb, mesh.index_count, 1, 0, (int32_t)mesh.first_vertex, d.base_instance);
                 if (g_trace.tsv) trace_count(mesh.index_count, 1);
             }
@@ -4117,6 +4203,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (indexed) {
                 vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
                 vkCmdBindIndexBuffer(cb, vfx_mesh_.buffer, g.idx_off, VK_INDEX_TYPE_UINT32);
+                check_index_range("vfx mesh", std::string("vfx"), vfx_mesh_.size, g.idx_off, VK_INDEX_TYPE_UINT32, 0, (uint32_t)d.indices.size());
                 vkCmdDrawIndexed(cb, (uint32_t)d.indices.size(), 1, 0, 0, 0);
             } else {
                 // (the 4-vertex draws without attributes: a triangle strip, I (the drawlog does not print the
@@ -4805,6 +4892,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                 vertex_input_and_program(cb, dev, p, d.fetch, in.model->data.buffer, arena_.buffer, zero.addr - arena_.address, push);
                                 pool_.push(cb, push, kPushBytes);
                                 vkCmdBindIndexBuffer(cb, in.model->data.buffer, d.index_off, d.index_type);
+                                check_draw_indexed("water volume", d.label, *in.model, d.index_off, d.index_type, 0,
+                                                   d.index_count, (int32_t)d.first_vertex, d.fetch, p.vs.loads, false);
                                 vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, 0);
                                 if (g_trace.tsv) trace_count(d.index_count, 1);
                                 st.draws++;
@@ -5099,6 +5188,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vkCmdSetDepthTestEnable(cb, t.test);
                     pool_.push(cb, t.push, kPushBytes);
                     log_indirect(foliage_->fixed.buffer, t.hoff, "tie mark replay", dev.caps.mesh_max_groups, 1, 1);
+                    if (t.hoff + 12 > foliage_->fixed.size) draw_range_fail("foliage tasks", "foliage", "the indirect record beyond the buffer", t.hoff + 12, foliage_->fixed.size);
                     dev.vkCmdDrawMeshTasksIndirectEXT(cb, foliage_->fixed.buffer, t.hoff, 1, 16);
                 }
                 end_rendering(cb);
