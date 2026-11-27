@@ -6,14 +6,14 @@ namespace hr::port::model {
 namespace {
 
 /// The material's rebuild marks (0x80518e98.., 0x80518ed4.., 0x80518f40..)
-void mark_changed(MaterialSet& set, int32_t material) {
+void mark_changed(PassMaterialSet& set, int32_t material) {
     set.flags |= kMaterialSetRebuild;
     set.materials[(int64_t)material].flags |= MaterialFlag::kRebuild;   // smaddl w1, 0x14
 }
 
 }  // namespace
 
-void model_variant_flag_set(MaterialSet& set, int32_t material, uint32_t flag, uint32_t value, int32_t view) {
+void model_variant_flag_set(PassMaterialSet& set, int32_t material, uint32_t flag, uint32_t value, int32_t view) {
     const uint32_t bit = 1u << (flag & 31);                                 // lsl w, w2
     // 0x80518e08..0x80518e38, 0x80518f28..0x80518f60: one view
     if (view != kAllViews) {

@@ -48,6 +48,6 @@ float unit_view_param_default(const PassUnit& unit, int32_t material, int32_t vi
 /// and the unit's view parameter, and the kind bits of the material's shapes with their models' view caches marked.
 /// The cast byte is (cascade_mask_any & 0xf & the material's cascade mask) | kCascades when the entry's flags have
 /// kCastMask (classes 0/1 always, classes 2..5 with MaterialState::kCasterClassBit), else kStaticCast or 0.
-void model_shape_pass_bits_build(MaterialSet& set, PassUnit& unit);
+void model_shape_pass_bits_build(PassMaterialSet& set, PassUnit& unit);
 
 }  // namespace hr::port::model

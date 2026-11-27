@@ -145,7 +145,7 @@ void model_cascade_mask_build(const ShadowQuality& q, PassUnit& unit, const floa
             // 0x80510278..0x80510340: the material's cast flag in view 0
             const int64_t option = (uint64_t)k < info.option_count ? k : 0;   // cmp x21, x8; csel lo
             bool clear = false;
-            MaterialSet* set = unit.material_set;
+            PassMaterialSet* set = unit.material_set;
             if (!(set->materials[k].state & MaterialState::kCastMask) &&
                 (set->views[k * set->view_count].flags & ViewEntryFlag::kCastMask)) {
                 const MaterialOptions* options = info.options;             // ldr x24, [x23, #0x18]
@@ -208,7 +208,7 @@ void model_cascade_mask_build(const ShadowQuality& q, PassUnit& unit, const floa
         }
     }
     // 0x80510848..0x80510890: the set's OR (+0x30); a change marks every material
-    MaterialSet& set = *unit.material_set;
+    PassMaterialSet& set = *unit.material_set;
     if (set.cascade_mask_any != (uint8_t)any) {
         const uint32_t n = set.material_count;
         set.cascade_mask_any = (uint8_t)any;

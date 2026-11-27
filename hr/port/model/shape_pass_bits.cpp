@@ -102,7 +102,7 @@ float view_param(PassUnit& unit, int32_t k, int32_t v) {
 }
 
 /// One view entry (0x8051f804..0x8051f9c4)
-void view_entry_build(MaterialSet& set, PassUnit& unit, uint64_t k, uint32_t v, const MaterialPass& mp,
+void view_entry_build(PassMaterialSet& set, PassUnit& unit, uint64_t k, uint32_t v, const MaterialPass& mp,
                       uint8_t cascade_any) {
     MaterialSetEntry& m = set.materials[k];
     MaterialViewEntry& e = set.views[(k * set.view_count + v)];           // madd x21, w9, x22; madd 0xc
@@ -204,7 +204,7 @@ void shapes_mark(PassUnit& unit, uint64_t k, uint16_t kind) {
         if (!shape || k != shape->material) continue;                      // cbz; cmp x21, x8
         shape->flags = (uint16_t)((shape->flags & kShapeKindKeep) | kind); // 0x8051fa58..0x8051fa64
         if (!shape->unit) continue;
-        MaterialSet* other = shape->unit->material_set;                    // [[shape+8]+0x38]
+        PassMaterialSet* other = shape->unit->material_set;                    // [[shape+8]+0x38]
         if (!other || other->view_count == 0) continue;
         uint64_t off = kViewCacheRebuildOffset;
         uint64_t j = 0;
@@ -228,7 +228,7 @@ uint64_t param_type_size(uint32_t type) {
 
 float unit_view_param_default(const PassUnit& unit, int32_t material, int32_t view) {
     const int64_t k = material;                                            // sxtw x14
-    const UnitMaterial& mat = unit.material_pointers ? *unit.material_pointers[k] : unit.materials[k];
+    const ViewParamMaterial& mat = unit.material_pointers ? *unit.material_pointers[k] : unit.materials[k];
     const int16_t index = mat.shading->params->view_param;                 // ldrh [[[mat]+0x88]+0xc]
     if (index == -1) return 1.0f;                                          // cmp w8, #0xffff
     const block::ParamRecord& rec = (*mat.shading->table)->records[index]; // sxth; smaddl 0x18
@@ -241,7 +241,7 @@ float unit_view_param_default(const PassUnit& unit, int32_t material, int32_t vi
     return value;
 }
 
-void model_shape_pass_bits_build(MaterialSet& set, PassUnit& unit) {
+void model_shape_pass_bits_build(PassMaterialSet& set, PassUnit& unit) {
     const uint32_t n = set.material_count;                                 // 0x8051f588 ldrh
     set.summary = 0;
     set.pass_flags_any = 0;

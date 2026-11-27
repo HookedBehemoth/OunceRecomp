@@ -21,6 +21,6 @@ constexpr int32_t kAllViews = -1;
 
 /// model_variant_flag_set 0x80518e00 (set, material, flag, value, view): only bit 0 of value is read; the flag is
 /// shifted by flag & 31
-void model_variant_flag_set(MaterialSet& set, int32_t material, uint32_t flag, uint32_t value, int32_t view);
+void model_variant_flag_set(PassMaterialSet& set, int32_t material, uint32_t flag, uint32_t value, int32_t view);
 
 }  // namespace hr::port::model

@@ -6,10 +6,10 @@
 // model/cascade_mask.h. Each struct holds only the fields those three read or write; offsets are the engine's.
 //
 // The same engine objects elsewhere, each port keeping the layout it was verified with:
-//   MaterialSet = render::ShapePassBits (render/cull_cpu_shapes_types.h), cull::ModelCullParams and
+//   PassMaterialSet = render::ShapePassBits (render/cull_cpu_shapes_types.h), cull::ModelCullParams and
 //   cull::CubeModelParams (cull/types.h), model::ModelResource (model/unit_draw.h); MaterialSetEntry =
 //   model::Material (model/unit_draw.h); PassShape = model::ModelShape (model/unit_draw.h) and the shape def /
-//   ShapeItemObject (model/shape_item_setup_types.h); UnitMaterial is block::Material (block/types.h) seen with the
+//   ShapeItemObject (model/shape_item_setup_types.h); ViewParamMaterial is block::Material (block/types.h) seen with the
 //   shading's +0x88.
 //
 // Owners: "file" (the model's resources), "port" (written by the ports here or by model_instance_setup 0x805134c0,
@@ -67,29 +67,29 @@ constexpr uint32_t kCastMask = 0x3;          // bits 0..1: the view entries get 
                                              //   mask build skips the material
 constexpr uint32_t kSkipCascades = 1u << 3;  // the cascade mask build clears its cast flags
 constexpr uint32_t kDrawClear = 0xa;         // bits 1, 3: the view entries' draw flags keep only 0x1a
-constexpr uint32_t kSummary20 = 0xc;         // bits 2..3: MaterialSet::summary kSummaryBit5 (cull::kMaterialCastsIntoCube)
-constexpr int kSummary2Bit = 4;              // MaterialSet::summary bit 1; pass bit 29
+constexpr uint32_t kSummary20 = 0xc;         // bits 2..3: PassMaterialSet::summary kSummaryBit5 (cull::kMaterialCastsIntoCube)
+constexpr int kSummary2Bit = 4;              // PassMaterialSet::summary bit 1; pass bit 29
 constexpr int kSummaryExcludedBit = 6;       // byte 0 bit 6: no summary; pass bit 30
 constexpr int kCasterClassBit = 12;          // class 2..5: the view entries get a cast byte
-constexpr int kSummary40Bit = 24;            // MaterialSet::summary bit 6
+constexpr int kSummary40Bit = 24;            // PassMaterialSet::summary bit 6
 }  // namespace MaterialState
 
 /// Bits of MaterialSetEntry::flags (+0x04)
 namespace MaterialFlag {
 constexpr uint32_t kRebuild = 1u << 1;       // rebuild this material's pass bits (cleared by the build)
-constexpr uint32_t kSummary8 = 1u << 0;      // MaterialSet::summary bit 3
+constexpr uint32_t kSummary8 = 1u << 0;      // PassMaterialSet::summary bit 3
 constexpr uint32_t kPositiveParam = 1u << 2; // a view parameter <= 0 still sets draw flag 0x4
-constexpr uint32_t kSummary10 = 1u << 3;     // MaterialSet::summary bit 4
+constexpr uint32_t kSummary10 = 1u << 3;     // PassMaterialSet::summary bit 4
 constexpr int kPassFirstBit = 6;             // bits 6..17: pass bits 17..28, summary bits 7..18
 constexpr int kPassLastBit = 17;
 }  // namespace MaterialFlag
 
-/// A material's entry, MaterialSet::materials + 0x14·k (0x14 bytes)
+/// A material's entry, PassMaterialSet::materials + 0x14·k (0x14 bytes)
 struct MaterialSetEntry {
     uint32_t state = 0;        // +0x00: see MaterialState (port)
     uint32_t flags = 0;        // +0x04: see MaterialFlag (port)
     uint32_t pass_bits = 0;    // +0x08: written by model_shape_pass_bits_build
-    uint16_t pass_flags = 0;   // +0x0e: MaterialSet::pass_flags_any is their OR (port)
+    uint16_t pass_flags = 0;   // +0x0e: PassMaterialSet::pass_flags_any is their OR (port)
     uint8_t state_class = 0;   // +0x10: bits 0..2 the class the pass bits switch on (port)
     uint8_t cascade_mask = 0;  // +0x12: bits 0..3 the cascades the material casts into (model_cascade_mask_build)
 };
@@ -116,15 +116,15 @@ constexpr uint8_t kStaticCast = 0x10;        // cull::ViewCullBit::kMaskBit9Bit 
 constexpr uint8_t kCascades = 0x20;          // cull::ViewCullBit::kCascadesBit: the cascade tests run
 }  // namespace CastBits
 
-/// A material's entry in view v, MaterialSet::views + 0xc·(k · view_count + v) (0xc bytes)
+/// A material's entry in view v, PassMaterialSet::views + 0xc·(k · view_count + v) (0xc bytes)
 struct MaterialViewEntry {
     uint32_t flags = 0;        // +0x00: see ViewEntryFlag (port)
     uint8_t draw_flags = 0;    // +0x04: written by the pass bits (bits 0..4; meaning unknown)
-    uint8_t cast_bits = 0;     // +0x05: see CastBits; MaterialSet::cull_bits is their OR
+    uint8_t cast_bits = 0;     // +0x05: see CastBits; PassMaterialSet::cull_bits is their OR
     uint32_t pass_bits = 0;    // +0x08: the material's pass bits refined for the view
 };
 
-/// MaterialSet::flags (+0x21) bit 0: the set changed (render::ShapePassFlag::kRebuild)
+/// PassMaterialSet::flags (+0x21) bit 0: the set changed (render::ShapePassFlag::kRebuild)
 constexpr uint8_t kMaterialSetRebuild = 1u << 0;
 
 /// The view caches' stride and their rebuild byte (render::kViewCacheSize / kViewCacheFlagsOffset)
@@ -132,7 +132,7 @@ constexpr uint64_t kViewCacheStride = 0x78;
 constexpr uint64_t kViewCacheRebuildOffset = 0x74;
 
 /// [unit+0x38], the model unit's material set (material_set_build 0x80516f10 allocates it). Owner: port.
-struct MaterialSet {
+struct PassMaterialSet {
     uint8_t* view_caches = nullptr;          // +0x00: view_count entries of kViewCacheStride bytes
     MaterialSetEntry* materials = nullptr;   // +0x08: material_count entries
     MaterialViewEntry* views = nullptr;      // +0x10: material_count · view_count entries
@@ -185,14 +185,14 @@ struct ShadingParamCache {
 };
 
 /// [material+0], the material's shading data (block::MaterialShading with +0x88)
-struct UnitMaterialShading {
+struct ViewParamShading {
     const block::ParamTable* const* table = nullptr;   // +0x10: a pointer to the table's pointer
     const ShadingParamCache* params = nullptr;         // +0x88
 };
 
 /// A unit material (0x80 bytes: unit+0x108 + 0x80·k, or [[unit+0x110] + 8·k]); block::Material
-struct UnitMaterial {
-    const UnitMaterialShading* shading = nullptr;   // +0x00
+struct ViewParamMaterial {
+    const ViewParamShading* shading = nullptr;   // +0x00
     const uint8_t* values = nullptr;                // +0x48: the value store
 };
 
@@ -231,16 +231,16 @@ struct PassUnit {
     uint64_t view_param_fn = kUnitViewParamDefault;     // the vtable's +0x190
     uint64_t shape_count_fn = kUnitShapeCountDefault;   // the vtable's +0x1e8
     uint64_t shape_get_fn = kUnitShapeGetDefault;       // the vtable's +0x1f0
-    MaterialSet* material_set = nullptr;                // +0x38
+    PassMaterialSet* material_set = nullptr;                // +0x38
     const float* sphere_override = nullptr;             // +0x60: null stands for the engine's pointer to +0x68 (the
                                                         //        normal case); else every shape's sphere is read
                                                         //        here, 16 bytes (meaning unknown)
     const UnitInfo* info = nullptr;                     // [[unit+0x78]+0x18]; a null [unit+0x78] faults (reads 0x8a)
     uint16_t shape_count = 0;                           // +0xf4 (model_shape_item_count)
     const ShapeRecord* shape_records = nullptr;         // +0x100 (0x70 bytes each)
-    const UnitMaterial* materials = nullptr;            // +0x108 (0x80 bytes each; used when material_pointers is
+    const ViewParamMaterial* materials = nullptr;            // +0x108 (0x80 bytes each; used when material_pointers is
                                                         //         null)
-    const UnitMaterial* const* material_pointers = nullptr;   // +0x110
+    const ViewParamMaterial* const* material_pointers = nullptr;   // +0x110
     PassShape* const* shapes = nullptr;                 // +0x158 (model_shape_item_get)
 };
 
