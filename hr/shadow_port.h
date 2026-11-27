@@ -22,14 +22,25 @@ struct ShadowPort {
     int32_t cascade_count = 0;                           // F+0x250 after the ranges
     uint8_t fit_type = 0;                                // the fit state's +0x70
     uint32_t depth_mode = 0;                             // [[g_84ca5858]]
+    uint8_t vsm = 0;                                     // F+0x3e8 (1: sun_shadow_vsm_pass after the cascades)
     uint32_t f_83566020_calls = 0;                       // the view update's f_83566020 calls (not ported)
+    // (the split update, sun_shadow_split_update 0x80492370, on its entry block 0x20700 | view, with the focus from
+    // view_focus_smooth 0x8035d270 on its block 0x20800 | view: F+0x250, the margins and the records' matrix calc types
+    // into the ranges' inputs, the splits when A+0x234 bit 1 is set, and the skip limits [K+0xd88 + 8k] for k < n)
+    bool split_run = false, focus_run = false, splits_from_split = false;
+    float focus = 0, focus_engine = 0;                   // (the port's focus; the one the env update copied, a check value)
+    uint32_t split_checks = 0, split_equal = 0;          // (F+0x250, the margins, the calc types against the view update's)
+    float skip_limit[16] = {};
+    int32_t skip_count = 0;
+    uint32_t shadow_count = 0;                           // K+0xd58
     /// The records' cull planes and F as cull_cpu_shapes reads them (port/cull/cascade_box.h)
     std::vector<port::cull::ShadowCascadePlanes> planes;
     port::cull::SunShadow cull;
 };
 
-/// Runs the ranges, the setups and the refits on the block's inputs; false (why set): a block too short or a count
-/// past the block's caps
-bool shadow_port_run(const std::vector<uint8_t>& block, ShadowPort& out, std::string& why);
+/// Runs the focus smoothing and the split update (their blocks when given, else the ranges' inputs as handed over), then
+/// the ranges, the setups and the refits; false (why set): a block too short or a count past the blocks' caps
+bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_t>* split,
+                     const std::vector<uint8_t>* focus_block, ShadowPort& out, std::string& why);
 
 }  // namespace hr

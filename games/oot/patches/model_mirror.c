@@ -2590,7 +2590,8 @@ PATCH_AT(0x800a0550, word(0xf946b328), before, none, mirror_cascade_skip, x25, x
    (hr/shadow_port.h ShadowRangesIn: F's fields, the fit state F+0x152c, the splits and margins, each record's 0x628
    bytes and its body's polygon storage), the depth mode word [[g_84ca5858]], and what decides the calls between the
    ranges and the refits (f_83566020: [[A+8]+0x1a58] bits 0..3, the entries [A+0xf00] + 0x14 k, k < w[A+0xef8], byte
-   +0x10 bit 0)) */
+   +0x10 bit 0), and h[A+0x234] at +0x24 (bit 1 clear: the view update wrote the splits from the config), b[F+0x3e8] at +0x26 (1: the
+   VSM pass runs after the cascades)) */
 enum { kRgRecs = 8, kRgItems = 32, kRgBody = 2 * (8 + kRgItems * 8), kRgRec = 0x628 + kRgBody, kRgHead = 0x190 };
 static volatile long long s_ranges_present[4] = {-1, -1, -1, -1};
 PATCH_AT(0x80731464, word(0x940006b7), before, none, mirror_shadow_ranges, x0, x1, x2, x19, x20) {
@@ -2612,7 +2613,7 @@ PATCH_AT(0x80731464, word(0x940006b7), before, none, mirror_shadow_ranges, x0, x
     const uint64_t dm = rq(hos_img_addr(0x84ca5858));
     if (!dm || !sread(dm, c + 0x14, 4)) return;
     const uint64_t cfg = rq(x20 + 8);
-    if (!sread(cfg + 0x1a58, c + 0x18, 4) || !sread(x20 + 0xef8, c + 0x1c, 4)) return;
+    if (!sread(cfg + 0x1a58, c + 0x18, 4) || !sread(x20 + 0xef8, c + 0x1c, 4) || !sread(x20 + 0x234, c + 0x24, 2) || !sread(F + 0x3e8, c + 0x26, 1)) return;
     {
         uint32_t ne = 0, on = 0;
         memcpy(&ne, c + 0x1c, 4);
@@ -2650,6 +2651,75 @@ PATCH_AT(0x80731464, word(0x940006b7), before, none, mirror_shadow_ranges, x0, x
         }
     }
     hr.engine_block(0x20600 | (uint32_t)vb, pc, c, sizeof c);
+}
+
+/* (sun_shadow_split_update 0x80492370's entry: x0 the shadow quality object Q ([scene+0xb30]), w1 the view index, x2 the
+   camera block C (camera + 0x60), x3 the shadow record's R+0x608, x4 the env cascade record, x5 [frame+0x1b28]. Engine
+   block 0x20700 | view, once per present (hr/shadow_port.cpp's layout): Q 0x108, then the view index, K+0xd58, F+0x388
+   (F = [K+0xd60] + 0x15d0 · (view < K+0xd58 ? view : 0), K = [Q+8]), K+0x19d8, w[R+0x608], f[R+0xca8], f[x4+0x7220],
+   x5 != 0, w[x5+0x220], F's index; at +0x130 Q's per-view records [Q+0x18] (4 x 0x10); at +0x170 C 0x1e4) */
+static volatile long long s_split_present[4] = {-1, -1, -1, -1};
+PATCH_AT(0x80492370, word(0xd503237f), before, none, mirror_shadow_split, x0, x1, x2, x3, x4, x5) {
+    if (!level() || !hr.engine_block) return;
+    const uint32_t view = (uint32_t)x1;
+    if (view >= 4) return;
+    const long long pc = hos_present_count;
+    long long old = s_split_present[view];
+    if (old == pc || !__atomic_compare_exchange_n(&s_split_present[view], &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    static uint8_t c[0x360];
+    memset(c, 0, sizeof c);
+    if (!sread(x0, c, 0x108)) return;
+    memcpy(c + 0x108, &view, 4);
+    const uint64_t K = rq(x0 + 8);
+    uint32_t ns = 0, vc = 0;
+    if (!K || !sread(K + 0xd58, &ns, 4)) return;
+    memcpy(c + 0x10c, &ns, 4);
+    const uint32_t fi = view < ns ? view : 0;
+    memcpy(c + 0x12c, &fi, 4);
+    const uint64_t F = rq(K + 0xd60) + 0x15d0ull * fi;
+    if (!sread(F + 0x388, c + 0x110, 4) || !sread(K + 0x19d8, c + 0x114, 4)) return;
+    if (x3) sread(x3, c + 0x118, 4), sread(x3 + 0x6a0, c + 0x11c, 4);
+    if (!sread(x4 + 0x7220, c + 0x120, 4)) return;
+    const uint32_t hb = x5 != 0;
+    memcpy(c + 0x124, &hb, 4);
+    if (x5) sread(x5 + 0x220, c + 0x128, 4);
+    sread(x0 + 0x10, &vc, 4);
+    const uint64_t V = rq(x0 + 0x18);
+    if (V) sread(V, c + 0x130, 0x10ull * (vc < 4 ? vc : 4));
+    if (!sread(x2, c + 0x170, 0x1e4)) return;
+    hr.engine_block(0x20700 | view, pc, c, sizeof c);
+}
+
+/* (scene_resolution_update's call of view_focus_smooth, 0x831f38a4 (bl): x0 the focus set D ([scene+0xb78]), w1 the view
+   index, x2 the owner O (or null), s0 the frame step. Engine block 0x20800 | view, once per present: D 0x28, the view,
+   the step, bytes O != 0, [O+0x78] != 0, [O+0x1f0] != 0, h[O+0x8a]; at +0x38 D's views [D+0x10] (4 x 0x28); at +0xd8
+   [O+0x78] + 8 (0x30), +0x108 [O+0x1f0] + 0x10 (0x30), +0x138 &g_84ea1c80 + 8 (0x30)) */
+static volatile long long s_focus_present[4] = {-1, -1, -1, -1};
+PATCH_AT(0x831f38a4, word(0x9745a673), before, none, mirror_shadow_focus, x0, x1, x2, s0) {
+    if (!level() || !hr.engine_block) return;
+    const uint32_t view = (uint32_t)x1;
+    if (view >= 4) return;
+    const long long pc = hos_present_count;
+    long long old = s_focus_present[view];
+    if (old == pc || !__atomic_compare_exchange_n(&s_focus_present[view], &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    static uint8_t c[0x168];
+    memset(c, 0, sizeof c);
+    if (!x0 || !sread(x0, c, 0x28)) return;
+    memcpy(c + 0x28, &view, 4), memcpy(c + 0x2c, &s0, 4);
+    uint32_t vc = 0;
+    memcpy(&vc, c + 8, 4);
+    const uint64_t V = rq(x0 + 0x10);
+    if (V) sread(V, c + 0x38, 0x28ull * (vc < 4 ? vc : 4));
+    if (x2) {
+        c[0x30] = 1;
+        const uint64_t t = rq(x2 + 0x78), a = rq(x2 + 0x1f0);
+        c[0x31] = t != 0, c[0x32] = a != 0;
+        sread(x2 + 0x8a, c + 0x34, 2);
+        if (t) sread(t + 8, c + 0xd8, 0x30);
+        if (a) sread(a + 0x10, c + 0x108, 0x30);
+    }
+    sread(hos_img_addr(0x84ea1c80) + 8, c + 0x138, 0x30);
+    hr.engine_block(0x20800 | view, pc, c, sizeof c);
 }
 
 /* (the cascade mask's inputs at 0x800a045c, the cascade path's gates: x24 the shape item, x2 the model's per-view record

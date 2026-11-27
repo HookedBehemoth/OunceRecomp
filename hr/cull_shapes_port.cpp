@@ -1980,6 +1980,8 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
         for (int i = 0; i < 32; i++) v.skip[i] = need<float>(go, ctx + 0xae0 + 0x2a8 + 4 * i, "the context +0xae0 (tag 17)");
         K.cascades.skip_limits = v.skip.data();
         const SceneInputs::SunShadowRecord* sr = scene.sun_shadow_record();
+        if (sr)   // (the limits of cascades k < F+0x250: the split update's, through the record; the rest as handed over)
+            for (int32_t k = 0; k < sr->cascade_count && k < 16; k++) v.skip[2 * k] = sr->skip_limit[k];
         for (const pc::CullView& w : v.views)
             if (K.cascades.set_count > w.view_index && w.view_index != 0) throw Missing{"the cascade set of a view other than 0"};
         if (sr) {

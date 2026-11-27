@@ -2823,7 +2823,18 @@ void draw(const Job& job, CmpFrame* subst_out) {
             --rit;
             auto sp = std::make_shared<hr::ShadowPort>();
             std::string why;
-            if (hr::shadow_port_run(rit->second, *sp, why)) {
+            auto block_of = [&](uint32_t id) -> const std::vector<uint8_t>* {   // (the same present's, else none)
+                const auto bb = lit.engine_blocks.find(id);
+                if (bb == lit.engine_blocks.end()) return nullptr;
+                const auto it = bb->second.find(rit->first);
+                return it != bb->second.end() ? &it->second : nullptr;
+            };
+            const std::vector<uint8_t>* split = block_of(0x20700);
+            const std::vector<uint8_t>* focus = block_of(0x20800);
+            if (!split || !focus)
+                logf("hr mirror draw at present %lld: INPUTS INCOMPLETE: the sun shadow's %s block of present %lld", (long long)present,
+                     !split ? "split update" : "focus", rit->first);
+            if (hr::shadow_port_run(rit->second, split, focus, *sp, why)) {
                 scene.shadow_port = sp;
                 uint32_t eq = 0, n = 0;
                 if (engine_record)   // (a check value: the engine's planes at the cull)
@@ -2831,11 +2842,27 @@ void draw(const Job& job, CmpFrame* subst_out) {
                         eq += sp->planes[k].plane_count == scene.sun_shadow_rec.records[k].plane_count &&
                               !std::memcmp(sp->planes[k].planes, scene.sun_shadow_rec.records[k].planes, sizeof sp->planes[k].planes);
                 logf("hr mirror draw at present %lld: sun shadow on the ports (present %lld): %d cascades, %zu records, fit type %u, "
-                     "depth mode %u, f_83566020 calls %u (not ported); planes equal to the engine's in %u of %u records",
+                     "depth mode %u, VSM %u, f_83566020 calls %u (not ported); planes equal to the engine's in %u of %u records",
                      (long long)present, rit->first, sp->cascade_count, sp->planes.size(), (unsigned)sp->fit_type,
                      sp->depth_mode, sp->f_83566020_calls, eq, n);
+                if (sp->split_run)
+                    logf("hr mirror draw at present %lld: sun shadow split update on the ports: %d cascades, focus %s%.9g (the env's copy "
+                         "%.9g), splits %s, %u of %u view update values equal; skip limits%s",
+                         (long long)present, sp->cascade_count, sp->focus_run ? "" : "(not run) ", sp->focus, sp->focus_engine,
+                         sp->splits_from_split ? "from the split update" : "from the config (the view update's, handed over)",
+                         sp->split_equal, sp->split_checks, [&] {
+                             std::string t;
+                             for (int k = 0; k < sp->skip_count; k++) t += " " + std::to_string(sp->skip_limit[k]);
+                             return t;
+                         }().c_str());
                 if (engine_record) {
                     hr::SceneInputs::SunShadowRecord& F = scene.sun_shadow_rec;
+                    if (sp->split_run) {   // (the skip limits and K+0xd58 from the split update; the engine's for k >= n)
+                        uint32_t eq = 0;
+                        for (int k = 0; k < sp->skip_count; k++) eq += !std::memcmp(&F.skip_limit[k], &sp->skip_limit[k], 4), F.skip_limit[k] = sp->skip_limit[k];
+                        F.shadow_count = sp->shadow_count;
+                        logf("hr mirror draw at present %lld: skip limits equal to the engine's at the cull: %u of %d", (long long)present, eq, sp->skip_count);
+                    }
                     const hr::port::cull::SunShadow& c = sp->cull;
                     F.box_fn = F.box_resolved = c.box_test_fn, F.box_adj = c.box_test_adj;
                     F.sphere_fn = F.sphere_resolved = c.sphere_test_fn, F.sphere_adj = c.sphere_test_adj;
