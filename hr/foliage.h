@@ -153,24 +153,11 @@ struct Foliage {
     /// from the main 0x147810a00 only at this word, 1 / 2 / 3), copy 0 elsewhere
     static constexpr uint32_t kCtxCopyWord = 0x5c;
     std::vector<uint8_t> bindless;     // (UboBindless, 0x180: guest addresses)
-    std::vector<uint8_t> ctx_base;     // (UboCtx, 0x700: captured (STOPGAP(foliage-ctx), the untraced words only) or zeros; uboctx() builds the rest per frame)
-    bool ctx_captured = false;
-    /// The frame's inputs game logic hands over (the in-game mirror: cull_frame_begin 0x805879e0's reads): the wind
-    /// object's 8 words (+0x70..+0x8c) and the step rate (+0x68). Unset: the ctx_base words
+    /// UboCtx copy 0 (0x700): in game vegetation_ctx_update's on the port each frame (hr/foliage_ctx_port.h,
+    /// hrhost/mirror_draw.cpp); in the zoo the capture's (ZOO-ONLY, STOPGAP(foliage-ctx)); empty: zeros
     struct Given {
-        bool have = false;
-        float wind[8] = {};
-        float step = 0;
-        std::vector<uint8_t> ctx;   // (UboCtx copy 0 as the game built it (STOPGAP(foliage-ctx), engine-computed); empty: hr builds it)
+        std::vector<uint8_t> ctx;
     } given;
-    /// The scene's ResFoliageScene (P = [[arg0+0x2a90]+0x150] in vegetation_ctx_update): the fields UboCtx
-    /// reads, with the constructor's defaults (f_80e53c90 0x80e53ce0..0x80e53d20) where the file has none
-    struct SceneParam {
-        float frost = 0, grid = 4, imp = 0.5f, imp_noshdw = 0.1f, margin = 0, margin_ex = 0, turf_density = 50, turf_far_pow = 1;
-        int32_t turf_min_blades = 1;
-        float turf_roughness = 0.8f;
-        std::string file;   // (the romfs file read; empty: none, the defaults)
-    } scene_param;
     /// ZOO-ONLY (the user's decision of 2026-11-25: exact checks): a list a draw reads whose
     /// order the appends' atomics decide, sorted between the appends and the draws (renderer.cpp foliage_sort, the program
     /// shaders/list_sort.comp) by a key that does not depend on the append order. The game has no such pass; the order it
@@ -212,10 +199,8 @@ struct Foliage {
     float height_map[8] = {};           // (env 0x390 / 0x3a0, cHeightMapParam0 / 1: f_8048ea60)
     bool height_map_on = false;
 
-    /// The frame's UboCtx (vegetation_ctx_update 0x80587c80) from the traced sources: the camera block (c3:
-    /// gsys_context) view_proj rows, the eye, the ResFoliageScene words, the step-rate powers, the shadow margin scale,
-    /// the ones, the subgroups; the untraced words from ctx_base; without a capture the main frustum's planes
-    void uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::vector<uint8_t>& out) const;
+    /// The frame's UboCtx copy 0: Given::ctx, zero-filled to 0x700
+    void uboctx(std::vector<uint8_t>& out) const;
 
     bool load(Device& dev, Pool& pool, ProgramCache& programs, Assets& assets, const std::string& banc_main, const FoliageOptions& o,
               std::vector<std::string>& notes, std::string& error);

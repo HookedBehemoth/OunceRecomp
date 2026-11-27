@@ -1069,42 +1069,8 @@ bool Foliage::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& asse
     for (int t = 0; t < kTypes; t++) subgroups_end[t] = sum += sub[t];
     subgroups_end[kTypes] = sum;
     groups = (sum + 3) / 4;
-    ctx_base = o.ctx;
-    ctx_captured = !o.ctx.empty();
-    ctx_base.resize(0x700, 0);
-    if (!ctx_captured) notes.push_back("UboCtx: no capture; the traced words and the main frustum only (wind, LOD, interaction zero)");
-    {
-        // (P, the scene's ResFoliageScene: the getters read P's field unless its override flag is clear and P has a parent
-        // (0x80588bb8); the samples' files have no $parent. Fields and offsets from foliage_scene_param_fields_visit
-        // 0x82c091f0; defaults from the constructor f_80e53c90: +0x50 0x3eaa7efa, +0x54 4, +0x58 0.5, +0x5c 0.1, +0x60 / +0x64 0,
-        // +0x68 50, +0x6c 1, +0x70 1 (int), +0x74 0.8)
-        SceneParam& P = scene_param;
-        float frost;
-        const uint32_t frost_bits = 0x3eaa7efa;
-        std::memcpy(&frost, &frost_bits, 4);
-        P = SceneParam{};
-        P.frost = frost;
-        BymlNode root;
-        std::string why;
-        const std::string rel = "Foliage/ResFoliageScene/" + banc + ".game__foliage__ResFoliageScene.bgyml";
-        if (read_byml(*assets.romfs, rel, root, why)) {
-            P.file = rel;
-            const auto f = [&](const char* k, float& v) {
-                if (const BymlNode* n = root.get(k)) v = (float)n->num;
-            };
-            f("FrostEmissionRate", P.frost), f("GridSize", P.grid), f("ImpostorTransRate", P.imp), f("ImpostorTransRateNoShdw", P.imp_noshdw);
-            f("LeafShadowMargin", P.margin), f("LeafShadowMarginEx", P.margin_ex), f("TurfDensity", P.turf_density), f("TurfFarPow", P.turf_far_pow);
-            f("TurfRoughness", P.turf_roughness);
-            if (const BymlNode* n = root.get("TurfMinBlades")) P.turf_min_blades = (int32_t)n->num;
-            if (root.get("$parent")) notes.push_back("ResFoliageScene " + rel + ": a $parent (not followed)");
-        } else
-            notes.push_back("ResFoliageScene: " + why + " (the constructor's defaults)");
-        char line[300];
-        std::snprintf(line, sizeof line, "ResFoliageScene %s: GridSize %g, FrostEmissionRate %g, TurfDensity %g, TurfMinBlades %d, LeafShadowMargin %g / Ex %g, "
-                      "TurfFarPow %g, TurfRoughness %g, ImpostorTransRate %g / NoShdw %g", P.file.empty() ? "(none)" : banc.c_str(), P.grid, P.frost,
-                      P.turf_density, P.turf_min_blades, P.margin, P.margin_ex, P.turf_far_pow, P.turf_roughness, P.imp, P.imp_noshdw);
-        notes.push_back(line);
-    }
+    given.ctx = o.ctx;   // (ZOO-ONLY, STOPGAP(foliage-ctx): the capture's copy 0; in game the port's (hr/foliage_ctx_port.h) each frame)
+    if (given.ctx.empty()) notes.push_back("UboCtx: none handed over (zeros until the port's copy)");
     for (const auto& d : dispatches) {
         char line[160];
         std::snprintf(line, sizeof line, "dispatch %s: %u ubo, %u ssbo, %u tex, %u threads", d->what.c_str(), d->prog.ubo, d->prog.ssbo, d->prog.tex, d->prog.local[0]);
@@ -1137,90 +1103,9 @@ bool Foliage::block_slot(const std::string& program, uint32_t v, const std::stri
     return pe && sharcb_->block_slot(*pe, v, 3, name, slot, bytes);
 }
 
-void Foliage::uboctx(const std::vector<uint8_t>& c3, const float eye[3], std::vector<uint8_t>& out) const {
-    if (given.ctx.size() >= ctx_base.size()) {   // (handed over: the game's own words)
-        out.assign(given.ctx.begin(), given.ctx.begin() + ctx_base.size());
-        return;
-    }
-    out = ctx_base;
-    namespace ctx = layout::context;
-    float vp[16] = {};
-    if (c3.size() >= ctx::matrices__view_proj + 64) std::memcpy(vp, c3.data() + ctx::matrices__view_proj, 64);
-    std::memcpy(out.data(), vp, 64);   // (+0x00: view_proj rows (C: equal to c3's in the Kokiri capture))
-    const float e[4] = {eye[0], eye[1], eye[2], 0};
-    std::memcpy(out.data() + 0x40, e, 16), std::memcpy(out.data() + 0x50, e, 16);   // (cLodViewPos)
-    if (!ctx_captured) {
-        // (the main view's planes, outward (inside: n.p + d <= 0), from the clip rows (z in -w..w): left, right, near, far,
-        // top, bottom as the capture orders them. The capture's sides are a little wider and its far plane nearer: a
-        // margin not derived (STOPGAP(foliage-ctx)))
-        const float* r = vp;
-        float pl[6][4];
-        for (int i = 0; i < 4; i++) {
-            pl[0][i] = -(r[12 + i] + r[i]), pl[1][i] = -(r[12 + i] - r[i]);
-            pl[2][i] = -(r[12 + i] + r[8 + i]), pl[3][i] = -(r[12 + i] - r[8 + i]);
-            pl[4][i] = -(r[12 + i] - r[4 + i]), pl[5][i] = -(r[12 + i] + r[4 + i]);
-        }
-        for (auto& p : pl) {
-            const float l = std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
-            if (l > 0)
-                for (float& v : p) v /= l;
-        }
-        std::memcpy(out.data() + 0x4c0, pl, sizeof pl);
-    }
-    // (STOPGAP(foliage-ctx), captured, labelled by their untraced source; everything else below is built:
-    //  +0x60 cDebugFlag ([sp+0xe8] = w26 | w24 << 18, bits not split); +0x64 / +0x68 frame count / step rate ([arg0+0x2a40] /
-    //  [arg0+0x2a3c]: runtime counters of the culling context); +0x70..+0x8c the wind object's 8 words; +0x90 ([x29-0xb8]),
-    //  +0x94 / +0xb8 / +0xbc / +0x15c / +0x1c0 / +0x1c4 (m = max([arg1+0x38], 0.2454): the view's +0x34 / +0x38 writer),
-    //  +0xa0 (f_803a8c20), +0xa4 (the [g_84c9e180] entry), +0xb0 ([arg1+0x34]); +0xc0..+0x12c and +0x1a0..+0x1bc (arg0
-    //  +0x348..+0x3a0, the near-player boxes); +0x138..+0x14c, +0x1d0, +0x1d4, +0x228, +0x22c (the Turf file's words at
-    //  [arg0+0x338]+0xc20.., not read by the zoo); +0x158 [sp+0xfc], +0x1c8 [sp+0x104], +0x1ec [sp+0x100]; +0x160..+0x168
-    //  (the view's +0x28, writer not traced); +0x178..+0x19c, +0x1d8, +0x1f0..+0x1fc (f_82c24d30 / f_82c24cc0 / f_82c1f8c0);
-    //  +0x1e0..+0x1e8 (the view's +0x3dc, writer not traced); +0x200..+0x214 (the LOD object); +0x230..+0x2af (the view's
-    //  +0x3ec..); +0x2b0..+0x4bf (the interaction records); +0x4c0..+0x63f (the view's planes +0x230.. / +0x2bc..))
-    const SceneParam& P = scene_param;
-    const auto putf = [&](uint32_t off, float v) { std::memcpy(out.data() + off, &v, 4); };
-    if (given.have) {   // (the game's wind and step rate (Given); before +0xa8 / +0xac, which derive from the step)
-        std::memcpy(out.data() + 0x70, given.wind, sizeof given.wind);
-        putf(0x68, given.step);
-    }
-    // (cFoliageGlobalParam from P (vegetation_ctx_update 0x80587c80): +0x98 GridSize, +0x9c FrostEmissionRate, +0x134 TurfDensity, +0x150 200 /
-    // TurfDensity (0x80588f8c), +0x154 (TurfMinBlades + 0x38d1b717) / TurfDensity (0x80588f40..0x80588f58), +0x16c
-    // LeafShadowMargin, +0x170 TurfFarPow, +0x174 TurfRoughness, +0x1cc LeafShadowMarginEx, +0x218 / +0x21c
-    // ImpostorTransRate / NoShdw; +0xb4 and +0x130 zero)
-    float eps4;
-    const uint32_t eps4_bits = 0x38d1b717;
-    std::memcpy(&eps4, &eps4_bits, 4);
-    putf(0x98, P.grid), putf(0x9c, P.frost), putf(0x134, P.turf_density), putf(0x150, 200.0f / P.turf_density);
-    putf(0x154, ((float)P.turf_min_blades + eps4) / P.turf_density);
-    putf(0x16c, P.margin), putf(0x170, P.turf_far_pow), putf(0x174, P.turf_roughness), putf(0x1cc, P.margin_ex);
-    putf(0x218, P.imp), putf(0x21c, P.imp_noshdw), putf(0xb4, 0), putf(0x130, 0);
-    // (+0xa8 / +0xac: 1 - powf(0x3f5db22d, step), powf(0x3f7d70a4, step), step = +0x68 ([arg0+0x2a3c]; math_powf
-    // 0x80588c74 / 0x80588c8c))
-    {
-        float step, a, b;
-        std::memcpy(&step, out.data() + 0x68, 4);
-        const uint32_t ab[2] = {0x3f5db22du, 0x3f7d70a4u};
-        std::memcpy(&a, &ab[0], 4), std::memcpy(&b, &ab[1], 4);
-        putf(0xa8, 1.0f - std::pow(a, step)), putf(0xac, std::pow(b, step));
-    }
-    // (+0x640 cViewFrustumShadowMarginScale: max(0, dot(plane.xyz, sun)) for the planes at +0x4c0, +0x4d0, +0x500, +0x510
-    // (the view's +0x230, +0x240, +0x270, +0x280) and the sun direction at +0x1e0 (the view's +0x3dc), 0x80588950;
-    // +0x650 (1, 1, 1, 1), 0x805889ec)
-    {
-        float sun[3];
-        std::memcpy(sun, out.data() + 0x1e0, 12);
-        const uint32_t planes[4] = {0x4c0, 0x4d0, 0x500, 0x510};
-        for (int k = 0; k < 4; k++) {
-            float p[3];
-            std::memcpy(p, out.data() + planes[k], 12);
-            const float d = std::fma(p[2], sun[2], std::fma(p[1], sun[1], p[0] * sun[0]));   // (fmul, fmadd, fmadd: 0x805888f0..0x805888fc)
-            putf(0x640 + 4 * k, d > 0 ? d : 0);
-        }
-        for (int k = 0; k < 4; k++) putf(0x650 + 4 * k, 1);
-    }
-    for (int t = 0; t < kTypes; t++) std::memcpy(out.data() + 0x660 + 16 * t, &subgroups_end[t], 4);   // (+0x660..+0x6f0: ten ends)
-    if (const char* path = std::getenv("ZOO_UBOCTX_DUMP"))   // (a check aid: the frame's copy 0 as built, 0x700 bytes)
-        if (FILE* f = std::fopen(path, "wb")) std::fwrite(out.data(), 1, out.size(), f), std::fclose(f);
+void Foliage::uboctx(std::vector<uint8_t>& out) const {
+    out.assign(0x700, 0);
+    std::memcpy(out.data(), given.ctx.data(), std::min(given.ctx.size(), out.size()));
 }
 
 void Foliage::heads(std::vector<std::pair<std::string, std::vector<uint32_t>>>& out) const {

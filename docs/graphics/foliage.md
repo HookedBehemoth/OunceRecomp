@@ -34,7 +34,7 @@ it, read the packer and the list's source, then build the block from the files.
 the `re fn` listing hides some reloads (for example `ldr x25, [sp, #0x150]` at 0x80587eb0). arg0 = the culling
 context, arg1 = the view, arg2 = flags.
 
-The zoo takes these words from a capture (`zoo/captured.h` `load_captured_foliage`), or zeros without one. C for the
+In game hr runs the port (`hr/port/foliage/ctx_update.cpp`) on the captured entry state (`hr/foliage_ctx_port.cpp`); the zoo alone (ZOO-ONLY) takes the whole copy 0 from a capture (`zoo/captured.h` `load_captured_foliage`), or zeros without one. C for the
 loads and stores; U for the marked sources:
 
 | UboCtx | Value | Source to trace |

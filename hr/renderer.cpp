@@ -3729,12 +3729,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         auto foliage_compute = [&]() {
             Foliage& F = *foliage_;
             using Src = Foliage::Src;
-            UniformBlock b3;
-            b3.name = "gsys_context";
-            std::vector<uint8_t> c3(scene.block_size(b3), 0);
-            scene.block(b3, fc, DrawContext{}, c3);
             std::vector<uint8_t> uctx;
-            F.uboctx(c3, eye, uctx);
+            F.uboctx(uctx);
             // (Env: the frame's gsys_environment with the height map's words (env 0x390 / 0x3a0), for the dispatches and
             // draws that bind it by name)
             std::vector<uint8_t> env;

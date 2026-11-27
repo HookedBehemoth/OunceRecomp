@@ -113,3 +113,35 @@ struct mc_rec {
     uint8_t set_30, pad2[3];   /* b[[unit+0x38]+0x30]: the material set's cascade_mask_any (mc_read) */
     struct { uint8_t e4, e5, pad[2]; uint32_t e8; } fin[kMcMat][kMcView];
 };
+
+/* The header of EB_FOLIAGE_CTX_IN | view (games/oot/patches/model_mirror.c mirror_foliage_ctx_inputs fills it; hr/foliage_ctx_port.cpp
+   reads it); the bytes follow it (the layout in model_mirror.c) */
+struct fol_ctx_in {
+    uint64_t ctx, view, args, wind_source;
+    uint32_t view_index, copies, size, seen;   /* (seen bit 0: the (W, 0) result, bit 1: the (W, 1) result) */
+    uint8_t has_wind, wind_default, pad[6];
+    uint64_t flags_2b0, flags_2b8;
+    uint32_t w_2e00_20;
+    float ef4;
+    uint8_t bands[0x24];
+    uint32_t wind[8], wind_stack[5], wind_call[2][4];
+    /* (at 0x80588b98 (past the join 0x80588b94), the first pass of the copy loop (probe_seen bit 0): [sp+0xe8] the flags word (bit 17 clear: the
+       gamedata flag 0xcea220d3 cleared it), [sp+0x108] the environment value, s12 the gamedata flag 0xebaec07f's value
+       (when args +4 is unset)) */
+    uint32_t probe_seen, flags_e8, env_108, s12;
+    /* (taken at 0x80588b98 too, after the context objects' updates: scn = [C+0x338]: +0xc20..+0xc34, +0xd50 / +0xd54, +0xe88..+0xe94; the unit records scn+0x598 + set·0x90 + kind·0x48
+       b[+8], w[+0x20]; the grid records scn+0x878 + u·0x130 b[+8], w[+0x14]) */
+    uint32_t scn_c20[6], scn_d50[2], scn_e88[4];
+    uint8_t unit_flags[4], grid_loaded[6], has_stage_node, pad2;   /* (has_stage_node: A = [[C+0x2a90]+0x150] != 0) */
+    uint32_t unit_count[4], grid_cells[6];
+    /* (the copies' block objects (k < copies) and UboBindless (index 16): the member table [[obj+0x10]] + 0xc m: +4 the offset,
+       +0xa the type (m < 16), the alignment slot [[obj]+0x28], and [[[obj+0x38]+0x10]+0x100] (the CPU base)) */
+    struct { uint32_t offset[16]; uint8_t type[16]; uint64_t align_slot, cpu_base; } blk[17];
+    /* (the light lists: point C+0x3d0 + 0x800 k, line C+0x13f8 + 0xb20 k (k < 2), their nodes from the head's +8 in list
+       order (at most 64): a point node's 0x18 bytes before its link, a line node's 0x28) */
+    /* (the stage nodes' parent links (A, A+0x40's, A+0x48's): [[node+0x18]] the object, w[[node+0x18]+0xc] the generation) */
+    uint64_t link_object[3];
+    uint32_t link_gen[3], pad3;
+    uint32_t point_count[2], line_count[2];
+    uint8_t points[2][64][0x18], lines[2][64][0x28];
+};

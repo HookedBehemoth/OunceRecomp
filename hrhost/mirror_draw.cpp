@@ -26,6 +26,7 @@
 #include "hr/ambient.h"
 #include "hr/cull_port.h"
 #include "hr/shadow_port.h"
+#include "hr/foliage_ctx_port.h"
 #include "hr/submesh_runs.h"
 #include "hr/assets.h"
 #include "hr/gpu.h"
@@ -2533,41 +2534,36 @@ void draw(const Job& job, CmpFrame* subst_out) {
                  ok ? "loaded" : why.c_str(), g->foliage.kinds.size(), nl.c_str());
             if (ok && !g->foliage.empty()) g->renderer.set_foliage(&g->foliage);
         }
-        if (!g->foliage.empty() && job.foliage.frames) {
-            g->foliage.given.have = true, g->foliage.given.step = job.foliage.step;
-            std::memcpy(g->foliage.given.wind, job.foliage.wind, sizeof g->foliage.given.wind);
-        }
-        // (UboCtx as the game's vegetation_ctx_update left it (engine block 0x20f00 | ctx object << 4 | copy,
-        // model_mirror.c mirror_foliage_ctx; STOPGAP(foliage-ctx), engine-computed): ctx object 0's copy 0, which the
-        // main view's foliage draws bind; the cascades' copies differ only at Foliage::kCtxCopyWord, which hr sets)
+        // (UboCtx on the port: vegetation_ctx_update on its entry state (engine block 0x23400 | view, model_mirror.c
+        // mirror_foliage_ctx_inputs; hr/foliage_ctx_port.cpp): view 0's copy 0, which the main view's foliage draws bind;
+        // the cascades' copies differ only at Foliage::kCtxCopyWord, which hr sets. The game's copies (engine block 0x20f00
+        // | view << 4 | copy, mirror_foliage_ctx) are a check value)
         if (!g->foliage.empty()) {
+            g->foliage.given.ctx.clear();
             long long at = 0;
-            const std::vector<uint8_t>* b = engine_block_at(0x20f00, at);
-            static const bool off = std::getenv("HR_FOLIAGE_CTX_OFF") != nullptr;   // (A/B: hr's own UboCtx build)
-            g->foliage.given.ctx = !off && b && b->size() >= 0x700 ? *b : std::vector<uint8_t>();
-            std::string differ;
-            for (uint32_t i = 1; i < 4 && b; i++) {
-                long long at2 = 0;
-                const std::vector<uint8_t>* c = engine_block_at(0x20f00 | i, at2);
-                if (!c || c->size() != b->size()) continue;
-                uint32_t nd = 0, first = ~0u;
-                for (size_t o = 0; o + 4 <= c->size(); o += 4)
-                    if (std::memcmp(c->data() + o, b->data() + o, 4)) nd++, first = std::min<uint32_t>(first, (uint32_t)o);
-                differ += " copy " + std::to_string(i) + ": " + std::to_string(nd) + " words differ (first +" + std::to_string(first) + ")";
-            }
-            for (const auto& [bank, by] : lit.engine_blocks)   // (the other ctx objects' copies against object 0's copy 0)
-                if (bank > 0x20f0f && bank < 0x21000 && b) {
-                    long long at3 = 0;
-                    const std::vector<uint8_t>* c = engine_block_at(bank, at3);
-                    if (!c || c->size() != b->size()) continue;
-                    uint32_t nd = 0, first = ~0u;
-                    for (size_t o = 0; o + 4 <= c->size(); o += 4)
-                        if (std::memcmp(c->data() + o, b->data() + o, 4)) nd++, first = std::min<uint32_t>(first, (uint32_t)o);
-                    char t[96];
-                    std::snprintf(t, sizeof t, " object %u copy %u: %u words differ (first +%#x)", (bank >> 4) & 0xf, bank & 0xf, nd, first);
-                    differ += t;
+            const std::vector<uint8_t>* in = engine_block_at(EB_FOLIAGE_CTX_IN, at);
+            hr::FoliageCtxPort fc;
+            std::string why;
+            if (!in)
+                logf("hr mirror draw at present %lld: INPUTS INCOMPLETE: foliage UboCtx: vegetation_ctx_update's inputs not handed over", (long long)present);
+            else if (!hr::foliage_ctx_port_run(*in, fc, why))
+                logf("hr mirror draw at present %lld: INPUTS INCOMPLETE: foliage UboCtx: %s", (long long)present, why.c_str());
+            else {
+                std::string inc, eq;
+                for (const std::string& m : fc.incomplete) inc += (inc.empty() ? "" : "; ") + m;
+                for (size_t k = 0; k < fc.copies.size(); k++) {   // (check value: the game's copy k)
+                    long long at2 = 0;
+                    const std::vector<uint8_t>* c = engine_block_at(0x20f00 | (uint32_t)k, at2);
+                    if (!c || fc.copies[k].empty()) continue;
+                    uint32_t ne = 0, nw = 0;
+                    for (size_t o = 0; o + 4 <= std::min(c->size(), fc.copies[k].size()); o += 4, nw++) ne += !std::memcmp(c->data() + o, fc.copies[k].data() + o, 4);
+                    eq += " copy " + std::to_string(k) + " " + std::to_string(ne) + "/" + std::to_string(nw);
                 }
-            logf("hr mirror draw at present %lld: foliage UboCtx %s (present %lld)%s", (long long)present, b ? "handed over" : "not handed over", at, differ.c_str());
+                if (!inc.empty()) logf("hr mirror draw at present %lld: INPUTS INCOMPLETE: foliage UboCtx: %s", (long long)present, inc.c_str());
+                else if (!fc.copies.empty() && fc.copies[0].size() >= 0x700) g->foliage.given.ctx = fc.copies[0];
+                logf("hr mirror draw at present %lld: foliage UboCtx on the port (present %lld): %zu copies; words equal to the game's:%s", (long long)present,
+                     at, fc.copies.size(), eq.c_str());
+            }
         }
         // (the light set: the env set's files (read_light_set), once per set, and the handed intensities (apply_lights))
         if (!job.env_set.empty() && job.env_set != g->light_set_name) {
@@ -2842,7 +2838,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                         eq += sp->planes[k].plane_count == scene.sun_shadow_rec.records[k].plane_count &&
                               !std::memcmp(sp->planes[k].planes, scene.sun_shadow_rec.records[k].planes, sizeof sp->planes[k].planes);
                 logf("hr mirror draw at present %lld: sun shadow on the ports (present %lld): %d cascades, %zu records, fit type %u, "
-                     "depth mode %u, VSM %u, f_83566020 calls %u (not ported); planes equal to the engine's in %u of %u records",
+                     "depth mode %u, f_83566020 calls %u (not ported); planes equal to the engine's in %u of %u records",
                      (long long)present, rit->first, sp->cascade_count, sp->planes.size(), (unsigned)sp->fit_type,
                      sp->depth_mode, sp->f_83566020_calls, eq, n);
                 if (sp->split_run)

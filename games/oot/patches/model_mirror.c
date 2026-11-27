@@ -3568,7 +3568,7 @@ PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2
    bytes): the args' 0x32 bytes; the view's 0x498 bytes, [view+0x470] 12 floats, [view+0x478] 16 floats; its copies
    [view+0x488] 0x88 x w[view+0x480] (at most 16); C's first 0x2ab0 bytes (C+0x118.. +0x2aa0: the state words,
    UboBindless +0x2a8, the object list +0x278 / +0x280, the light list selectors and arrays +0x3c8.. +0x13f8 + 2 x 0xb20,
-   +0x2a3c, +0x2a40, +0x2a74, +0x2a90); the C+0x2a48 object's 0x48 bytes; the stage node A = [[C+0x2a90]+0x150] and its
+   +0x2a3c, +0x2a40, +0x2a74, +0x2a90); the object inline at C+0x2a48 (0x48 bytes, again); the stage node A = [[C+0x2a90]+0x150] and its
    +0x40 / +0x48 children, 0x100 bytes each (zero when absent); the globals: F = [[g_84c9f2c8]] +0x2b0, +0x2b8 (8 bytes
    each), [[[g_84ca2e00]]+0x20], the 0x24 bytes at g_84d611dc (the three band parameters, as at the image address),
    f[[[[g_84c9e740]]+0x1e8]+0xef4]; the wind source W = [[[g_84c9e898]]+0x578], its default flag (vtable +0x148 ==
@@ -3576,17 +3576,8 @@ PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2
    sp+0x13c..+0x14f, uninitialised, as at the entry: entry sp - 0x6c0 + 0x13c); the two vfunc results (16 bytes each,
    seen bits). Not taken: the light lists' nodes outside C, the gamedata flag tables and the environment value (hooks of
    the port; the check value is the UboCtx copy, 0x20f00) */
-struct fol_ctx_in {
-    uint64_t ctx, view, args, wind_source;
-    uint32_t view_index, copies, size, seen;   /* (seen bit 0: the (W, 0) result, bit 1: the (W, 1) result) */
-    uint8_t has_wind, wind_default, pad[6];
-    uint64_t flags_2b0, flags_2b8;
-    uint32_t w_2e00_20;
-    float ef4;
-    uint8_t bands[0x24];
-    uint32_t wind[8], wind_stack[5], wind_call[2][4];
-};
-enum { kFciMax = 0x400 + 0x498 + 0x70 + 16 * 0x88 + 0x2ab0 + 0x48 + 0x300 };
+/* (struct fol_ctx_in: hrhost/engine_blocks.h) */
+enum { kFciMax = sizeof(struct fol_ctx_in) + 0x400 + 0x498 + 0x70 + 16 * 0x88 + 0x2ab0 + 0x48 + 0x300 };
 static uint8_t s_fci_buf[16][kFciMax];
 static long long s_fci_present = -1;
 static _Thread_local int s_fci_j = -1;
@@ -3601,7 +3592,7 @@ PATCH_AT(0x80587c80, word(0xd503237f), before, none, mirror_foliage_ctx_inputs, 
         s_fci_present = hos_present_count;
     }
     uint8_t *b = s_fci_buf[j];
-    struct fol_ctx_in h;
+    static _Thread_local struct fol_ctx_in h;   /* (about 11 KB: off the stack) */
     memset(&h, 0, sizeof h);
     h.ctx = x0, h.view = x1, h.args = x2, h.view_index = (uint32_t)j;
     uint32_t o = sizeof h;
@@ -3621,8 +3612,7 @@ PATCH_AT(0x80587c80, word(0xd503237f), before, none, mirror_foliage_ctx_inputs, 
     o += 0x88u * (uint32_t)nc;
     memset(b + o, 0, 0x2ab0 + 0x48 + 0x300);
     sread(x0, b + o, 0x2ab0), o += 0x2ab0;
-    const uint64_t obj48 = rq(x0 + 0x2a48);
-    if (obj48) sread(obj48, b + o, 0x48);
+    sread(x0 + 0x2a48, b + o, 0x48);   /* (the object inline at C+0x2a48: f_82c1f8c0's x0 = C + 0x2a48, 0x805891c8) */
     o += 0x48;
     const uint64_t st = rq(x0 + 0x2a90), A = st ? rq(st + 0x150) : 0;
     if (A) {
@@ -3630,6 +3620,12 @@ PATCH_AT(0x80587c80, word(0xd503237f), before, none, mirror_foliage_ctx_inputs, 
         const uint64_t c40 = rq(A + 0x40), c48 = rq(A + 0x48);
         if (c40) sread(c40, b + o + 0x100, 0x100);
         if (c48) sread(c48, b + o + 0x200, 0x100);
+        h.has_stage_node = 1;
+        const uint64_t nodes[3] = {A, c40, c48};
+        for (int k = 0; k < 3; k++) {
+            const uint64_t lk = nodes[k] ? rq(nodes[k] + 0x18) : 0;
+            if (lk) h.link_object[k] = rq(lk), sread(lk + 0xc, &h.link_gen[k], 4);
+        }
     }
     o += 0x300;
     const uint64_t Fv = rq(hos_img_addr(0x84c9f2c8)), F = Fv ? rq(Fv) : 0;
@@ -3647,6 +3643,22 @@ PATCH_AT(0x80587c80, word(0xd503237f), before, none, mirror_foliage_ctx_inputs, 
         sread(W + 0x12bc, h.wind, sizeof h.wind);
     }
     sread(sp - 0x6c0 + 0x13c, h.wind_stack, sizeof h.wind_stack);
+    for (int k = 0; k < 17; k++) {
+        if (k < 16 && k >= nc) continue;
+        const uint64_t obj = k < 16 ? cps + 0x88ull * k : x0 + 0x2a8;
+        if (k < 16 && !cps) continue;
+        const uint64_t m10p = rq(obj + 0x10), mt = m10p ? rq(m10p) : 0, vt = rq(obj), m38 = rq(obj + 0x38), m10 = m38 ? rq(m38 + 0x10) : 0;
+        for (int m = 0; m < 16 && mt; m++) sread(mt + 0xcull * m + 4, &h.blk[k].offset[m], 4), sread(mt + 0xcull * m + 0xa, &h.blk[k].type[m], 1);
+        h.blk[k].align_slot = vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x28))) : 0;
+        h.blk[k].cpu_base = m10 ? rq(m10 + 0x100) : 0;
+    }
+    for (int k = 0; k < 2; k++) {
+        const uint64_t P = x0 + 0x3d0 + 0x800ull * k, L = x0 + 0x13f8 + 0xb20ull * k;
+        uint64_t n = rq(P + 8);
+        for (uint32_t i = 0; n && n != P && i < 64; i++, n = rq(n + 8)) sread(n - 0x18, h.points[k][i], 0x18), h.point_count[k] = i + 1;
+        n = rq(L + 8);
+        for (uint32_t i = 0; n && n != L && i < 64; i++, n = rq(n + 8)) sread(n - 0x28, h.lines[k][i], 0x28), h.line_count[k] = i + 1;
+    }
     h.size = o;
     memcpy(b, &h, sizeof h);
     s_fci_j = j;
@@ -3658,6 +3670,26 @@ static void fci_wind(uint32_t k, uint64_t p) {
     if (h->seen >> k & 1) return;
     sread(p, h->wind_call[k], 16);
     h->seen |= 1u << k;
+}
+PATCH_AT(0x80588b98, word(0xf9408bf4), before, none, mirror_foliage_ctx_probes, sp, s12, x25) {
+    const int j = s_fci_j;
+    if (j < 0 || s_fci_present != hos_present_count) return;
+    struct fol_ctx_in *h = (struct fol_ctx_in *)(void *)s_fci_buf[j];
+    if (h->probe_seen & 1) return;
+    sread(sp + 0xe8, &h->flags_e8, 4), sread(sp + 0x108, &h->env_108, 4);
+    /* (scn's words after the context objects' updates (B), as the copy loop reads them) */
+    const uint64_t scn = rq(x25 + 0x338);
+    if (scn) {
+        sread(scn + 0xc20, h->scn_c20, sizeof h->scn_c20), sread(scn + 0xd50, h->scn_d50, sizeof h->scn_d50);
+        sread(scn + 0xe88, h->scn_e88, sizeof h->scn_e88);
+        for (int k = 0; k < 4; k++) {
+            const uint64_t R = scn + 0x598 + 0x90ull * (uint64_t)(k >> 1) + 0x48ull * (uint64_t)(k & 1);
+            sread(R + 8, &h->unit_flags[k], 1), sread(R + 0x20, &h->unit_count[k], 4);
+        }
+        for (int u = 0; u < 6; u++) sread(scn + 0x878 + 0x130ull * u + 8, &h->grid_loaded[u], 1), sread(scn + 0x878 + 0x130ull * u + 0x14, &h->grid_cells[u], 4);
+    }
+    memcpy(&h->s12, &s12, 4);
+    h->probe_seen |= 1;
 }
 PATCH_AT(0x8058b35c, word(0xaa0003e8), before, none, mirror_foliage_ctx_wind0, x0) { fci_wind(0, x0); }
 PATCH_AT(0x8058c200, word(0xf940abf9), before, none, mirror_foliage_ctx_wind1, x0) { fci_wind(1, x0); }
