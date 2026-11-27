@@ -1,6 +1,8 @@
 # Runs the node id builders under unicorn and writes the cases for host.cpp:
 #   kind 0: f_80a33720 whole (x0 the scene) with f_80a33a00, f_80a33960, f_80a33690, f_8034b0c0 and f_8034b240 run;
-#           f_80a34640 (returns a random word), f_8019d5e0 and f_80a33ad0 are logging stubs.
+#           f_80a34640 (returns a random word), f_8019d5e0 and f_80a33ad0 are logging stubs; now and then a stub also
+#           writes what f_80a33720 reads after it (the view array +0x78, a view's +0x10, the view count +0x1e28), and
+#           the writes are logged for the host's stubs to repeat.
 #   kind 1: f_8034b0c0 whole (x0 the list {count, capacity, entries}, x1 a slot holding f_8034b240) on random lists.
 # Inputs: random quadtrees (depth 0..7, null children, random high nibbles and stale levels / ids / paths), now and
 # then a chain 17..20 deep (the level wraps mod 16) or the scene root below the top; node counts equal, smaller,
@@ -11,7 +13,7 @@
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/terrain_node_ids/emu.py <cases.bin> [n] [seed]
 # File: u32 n; per case: u32 kind, u32 segment count, per segment u32 offset, u32 length, the bytes before, the
 # engine's bytes after; u32 log count, per entry u32 id (1 f_80a34640, 2 f_8019d5e0, 3 f_80a33ad0), u64 x0, u32 w1,
-# u32 w2, u64 the result.
+# u32 w2, u64 the result, u32 write count, per write u64 address, u32 length, the bytes.
 import random, struct, sys
 from unicorn import *
 from unicorn.arm64_const import *
@@ -55,10 +57,25 @@ for lo, hi in FNS:
     uc.hook_add(UC_HOOK_CODE, code, begin=lo, end=hi - 4)
 
 def stub(uc, addr, size, ud):
+    rng = state['rng']
     k = {REQ: 1, REFRESH: 2, VIEWFN: 3}[addr]
-    r = state['rng'].getrandbits(64) if k == 1 else 0
+    r = rng.getrandbits(64) if k == 1 else 0
+    # side effects on what f_80a33720 reads after its hooks: the view array pointer (+0x78), the views' +0x10 words
+    # and the view count (+0x1e28, read once before the refresh loop)
+    writes = []
+    if rng.random() < 0.3:
+        for _ in range(rng.randrange(1, 4)):
+            w = rng.randrange(3 if k != 3 else 1)
+            if k == 3 or w == 0:
+                writes.append((SCENE + 0x1e28, struct.pack('<I', rng.choice((0, 1, 2, 5)))))
+            elif w == 1:
+                writes.append((SCENE + 0x78, struct.pack('<Q', rng.choice((0, VIEWS)))))
+            else:
+                writes.append((VOBJ + 0x20 * rng.randrange(3) + 0x10, struct.pack('<Q', rng.choice((0, 1, 1 << 40)))))
+    for a, b in writes:
+        uc.mem_write(a, b)
     state['log'].append((k, uc.reg_read(UC_ARM64_REG_X0), uc.reg_read(UC_ARM64_REG_X1) & 0xffffffff,
-                         uc.reg_read(UC_ARM64_REG_X2) & 0xffffffff, r))
+                         uc.reg_read(UC_ARM64_REG_X2) & 0xffffffff, r, writes))
     if k == 1:
         uc.reg_write(UC_ARM64_REG_X0, r)
     uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
@@ -200,7 +217,9 @@ def main():
             out.write(after[o:o + l])
         out.write(struct.pack('<I', len(state['log'])))
         for e in state['log']:
-            out.write(struct.pack('<IQIIQ', *e))
+            out.write(struct.pack('<IQIIQI', *e[:5], len(e[5])))
+            for a, b in e[5]:
+                out.write(struct.pack('<QI', a, len(b)) + b)
     miss = sorted(RANGE - hits)
     print('coverage: %d / %d' % (len(RANGE & hits), len(RANGE)), file=sys.stderr)
     print('unreached: ' + (' '.join('%x' % a for a in miss) or 'none'), file=sys.stderr)

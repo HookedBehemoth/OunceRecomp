@@ -1,9 +1,12 @@
-// UNVERIFIED (written 2026-11-27; tested by emulation, hr/port/tests/terrain_texture_format/). See texture_format.h.
+// STATUS: verified against g_83f47b44 (95 x 21 bytes, 0x83f47b44..0x83f4830e), the accessors f_8353e280..f_8353e480 and
+// the inline row index (0x807fb4f4, 0x809f1ec0, 0x802fa7d8) by line on 2026-11-27: 0 deviations fixed (the table end in
+// the comments corrected); tests/terrain_texture_format seeds 1..3: 0 differ, coverage 100 / 100, mutations 12 / 12.
+// See texture_format.h.
 #include "port/terrain/texture_format.h"
 
 namespace hr::port::terrain {
 
-/// g_83f47b44 .. 0x83f48317: 95 rows of 21 bytes, copied from the image (the test compares them with it)
+/// g_83f47b44 .. 0x83f4830e: 95 rows of 21 bytes, copied from the image (the test compares them with it)
 const TeraTextureFormatInfo kTeraTextureFormats[kTeraTextureFormatCount] = {
     {0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},  // 0x00
     {0x08, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0x01, 0x01, 0x00, 0x01, 0x01, 0x00, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00},  // 0x01

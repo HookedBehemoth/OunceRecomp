@@ -1,4 +1,7 @@
-// UNVERIFIED (written 2026-11-27; tested by emulation, hr/port/tests/terrain_node_residency/).
+// STATUS: verified against f_808c3880 0x808c3880..0x808c3984 and f_808c3990 0x808c3990..0x808c3d38 by line on
+// 2026-11-27: 0 deviations fixed (operand order through a64_arith, fmadd only at the four fused sites, the fcsel
+// conditions, ldrsb / ldrsh / ldrh / ldrb widths); tests/terrain_node_residency seeds 1..3: 0 differ, coverage 299 /
+// 299, mutations 8 / 8 caught bitwise (the unfused fmadd by the fused cases).
 // f_808c3880 0x808c3880..0x808c3984 (65 instructions) and f_808c3990 0x808c3990..0x808c3d38 (234), see
 // node_residency.h. Exactness: the float operations through a64_arith.h in the code's operand order (fmadd where the
 // code fuses); the compares are the code's (le taken on NaN; mi, gt, ls not); the shifts mod 32 (lsr / lsl w) and

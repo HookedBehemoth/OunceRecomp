@@ -3,9 +3,12 @@
 // tera_residency_context (compared with the engine's context block +0x00..+0x44, the bytes f_808c3880 writes, when the
 // engine reached its call) and tera_residency_fill, kind 1 tera_residency_mark; the bitset after is compared bitwise.
 // Then the port is compiled again with planted mutations (the source included in a namespace of its own with one
-// identifier redefined) and the mutants that the cases catch are counted.
+// identifier redefined) and the mutants that the cases catch by a bitwise difference are counted (a case a mutant
+// does not finish is skipped, never counted as a catch).
 // Build: hr/port/tests/run.sh terrain_node_residency (tests.tsv). Run: host <cases.bin>
 #include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -109,9 +112,18 @@ void load(const Case& c) {
     for (const Seg& s : c.segs) std::memcpy(reinterpret_cast<void*>(kD + s.off), s.bytes.data(), s.len);
 }
 
-uint32_t check(const std::vector<Case>& cases, const Port& p, bool print) {
-    uint32_t bad = 0, i = 0;
-    for (const Case& c : cases) {
+// from: the first case; progress (the mutant runs): the case index is stored before each case, a case gets 1 s
+// (setitimer), and the run stops at the first difference
+uint32_t check(const std::vector<Case>& cases, const Port& p, bool print, size_t from = 0,
+               volatile uint32_t* progress = nullptr) {
+    uint32_t bad = 0, i = static_cast<uint32_t>(from);
+    for (size_t ci = from; ci < cases.size(); ci++) {
+        const Case& c = cases[ci];
+        if (progress) {
+            *progress = i;
+            const itimerval t{{0, 0}, {1, 0}};
+            setitimer(ITIMER_REAL, &t, nullptr);
+        }
         load(c);
         auto* view = reinterpret_cast<const uint8_t*>(kView);
         auto* bits = reinterpret_cast<uint64_t*>(kBits);
@@ -151,6 +163,7 @@ uint32_t check(const std::vector<Case>& cases, const Port& p, bool print) {
             }
         }
         bad += !ok;
+        if (progress && !ok) return bad;
         i++;
     }
     return bad;
@@ -189,6 +202,7 @@ int main(int argc, char** argv) {
         rd(c.after.data(), c.bits_len);
         kinds[c.kind & 1]++;
     }
+    for (int ch; (ch = std::fgetc(f)) != EOF;) std::putchar(ch);   // emu.py's trailer (special values, fused cases)
     const Port port{tera_residency_context, tera_residency_fill, tera_residency_mark};
     const uint32_t bad = check(cases, port, true);
     std::printf("%u cases (%u fill, %u mark), %u differ\n", n, kinds[0], kinds[1], bad);
@@ -211,29 +225,40 @@ int main(int argc, char** argv) {
         {m7::hr::port::terrain::tera_residency_context_mut, m7::hr::port::terrain::tera_residency_fill_mut,
          m7::hr::port::terrain::tera_residency_mark_mut},
     };
+    // Each mutant runs in child processes from case 0; the child stores the case index before each case. A mutant is
+    // caught only by a bitwise difference; a case it does not finish (a signal, or over 1 s: a recursion without end
+    // where the engine stopped) is counted as unfinished and skipped, and the next child starts after it.
+    auto* progress = static_cast<volatile uint32_t*>(
+        mmap(nullptr, 0x1000, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
     uint32_t caught = 0;
-    // each mutant in a child process with a time limit: a mutant that does not finish (a recursion without end where
-    // the engine stopped) counts as caught
-    uint32_t hung = 0;
     std::fflush(stdout);
     for (const Port& m : mutants) {
-        const pid_t pid = fork();
-        if (pid == 0) {
-            alarm(20);
-            _exit(check(cases, m, false) != 0 ? 1 : 0);
-        }
-        int st = 0;
-        waitpid(pid, &st, 0);
         const int k = static_cast<int>(&m - mutants);
-        if (WIFEXITED(st)) {
-            caught += WEXITSTATUS(st) == 1;
-            if (WEXITSTATUS(st) != 1) std::printf("mutant m%d not caught\n", k);
-        } else {
-            caught++, hung++;
-            std::printf("mutant m%d did not finish\n", k);
+        size_t from = 0;
+        uint32_t unfinished = 0;
+        bool hit = false;
+        while (from < cases.size()) {
+            const pid_t pid = fork();
+            if (pid == 0) {
+                const rlimit no_core{0, 0};
+                setrlimit(RLIMIT_CORE, &no_core);   // a crashing mutant: no core dump
+                _exit(check(cases, m, false, from, progress) != 0 ? 1 : 0);
+            }
+            int st = 0;
+            waitpid(pid, &st, 0);
+            if (WIFEXITED(st)) {
+                hit = WEXITSTATUS(st) == 1;
+                break;
+            }
+            unfinished++;
+            from = *progress + 1u;
         }
+        caught += hit;
+        if (hit)
+            std::printf("mutant m%d caught at case %u (%u cases unfinished before)\n", k, *progress, unfinished);
+        else
+            std::printf("mutant m%d not caught (%u cases unfinished)\n", k, unfinished);
     }
-    if (hung) std::printf("mutants that did not finish: %u\n", hung);
     std::printf("mutations: %u / %zu\n", caught, sizeof(mutants) / sizeof(mutants[0]));
     return bad != 0;
 }

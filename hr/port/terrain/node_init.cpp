@@ -1,4 +1,7 @@
-// UNVERIFIED (written 2026-11-27; tested by emulation, hr/port/tests/terrain_node_init/).
+// STATUS: verified against f_80a36ff0 0x80a36ff0..0x80a371c8 and f_83a6a4e0 0x83a6a4e0..0x83a6a51c by line on
+// 2026-11-27: 0 deviations fixed (hook f_80062b70: {pointer, size} reloaded after it, as the engine does);
+// tests/terrain_node_init seeds 1..3: 0 differ, coverage 133 / 133 (B19 by a stub rewriting the pointer; the real
+// f_80062b70 never does), mutations 6 / 6.
 // f_80a36ff0 0x80a36ff0..0x80a371c8 (118 instructions) and f_83a6a4e0 0x83a6a4e0..0x83a6a51c (15), see node_init.h.
 // Integer only: the shifts mod 32 (lsl w), ldrsw / sxtw indices, byte stores of the w-register results.
 #include "port/terrain/node_init.h"

@@ -1,16 +1,18 @@
 # Runs the node setup functions under unicorn and writes the cases for host.cpp:
 #   kind 0: f_80a36ff0 whole (x0 the node, x1 the arguments); f_80062b70 is a stub that logs its arguments (the
-#           format string read from the image) and writes a random byte string into the buffer (0..0x20 bytes, with or
-#           without a terminator, now and then lengths of 7..10 around the crc steps); libc_memcpy (0x83c62370) is done
-#           in Python.
+#           format string read from the image) and writes a random byte string into the buffer (0..0x1f bytes and a
+#           terminator, or 0x20 bytes without one; now and then lengths of 7..11 around the crc steps); in 8% of the
+#           calls it also rewrites the {pointer, size} block, which f_80062b70 itself never does but f_80a36ff0 reloads
+#           after the call: the pointer to the node's name (+0x40, so B19 runs) with a size 1..0x20, or the size alone;
+#           libc_memcpy (0x83c62370) is done in Python.
 #   kind 1: f_83a6a4e0 whole (x0 the parent, w1 the index -1..4 with a junk upper half, x2 the child or null).
 # Inputs: nodes with random bytes, chains of 0..20 ancestors (the path shift wraps mod 32), parents whose slot is taken
-# or free, child indices -1..7 (the sign-extended slot), random serials / levels / lz words.
+# or free, child indices -1..7 (the sign-extended slot), random serials (now and then 0..3) / levels / lz words.
 # pacibsp / retab patched.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/terrain_node_init/emu.py <cases.bin> [n] [seed]
 # File: u32 n; per case: u32 kind, u64 x0, u64 x1, u64 x2, u32 the engine's w0, u32 region length R, the region
 # before (R bytes) and after; u32 format calls (0 or 1): the format string (16 bytes), u32 w2, w3, w4, u32 the
-# bytes written count, the bytes.
+# bytes written count, the bytes, u64 the rewritten pointer (0: none), i32 the rewritten size (0: none).
 import random, struct, sys
 from unicorn import *
 from unicorn.arm64_const import *
@@ -64,12 +66,25 @@ def fmt(uc, addr, size, ud):
         n = rng.choice((7, 8, 9, 10, 11))
     else:
         n = rng.randrange(0, sz + 1)
+    if n < sz and rng.random() < 0.1:
+        n = sz                           # unterminated: the whole buffer (f_80a36ff0 clears its last byte)
     data = bytes(rng.choice(b'0123456789ABCDEF') if rng.random() < 0.9 else rng.randrange(1, 256) for _ in range(n))
-    if n < sz and rng.random() < 0.9:
+    if n < sz:
         data += b'\0'
     uc.mem_write(ptr, data)
+    # the {pointer, size} rewritten (f_80062b70 never does: f_80a36ff0 reloads both after the call): the node's name
+    # (+0x40, B19) or a size 1..0x20 over the same buffer
+    nptr = nsz = 0
+    r = rng.random()
+    if r < 0.04:
+        nptr = state['node'] + 0x40
+        nsz = rng.randrange(1, 0x21)
+    elif r < 0.08:
+        nsz = rng.randrange(1, 0x21)
+    if nptr or nsz:
+        uc.mem_write(x0, struct.pack('<Q', nptr or ptr) + struct.pack('<i', nsz or sz))
     state['fmt'].append((f, uc.reg_read(UC_ARM64_REG_X2) & 0xffffffff, uc.reg_read(UC_ARM64_REG_X3) & 0xffffffff,
-                         uc.reg_read(UC_ARM64_REG_X4) & 0xffffffff, data))
+                         uc.reg_read(UC_ARM64_REG_X4) & 0xffffffff, data, nptr, nsz))
     ret(uc)
 
 def memcpy(uc, addr, size, ud):
@@ -117,14 +132,16 @@ def main():
         mem = bytearray(RSIZE)
         depth = build(rng, mem)
         state['fmt'] = []
+        state['node'] = node(0)
         if kind == 0:
             parent = node(1) if depth and rng.random() < 0.9 else 0
             idx = rng.choice((0, 1, 2, 3, -1, 4, 7, rng.randrange(0, 4)))
             if parent and (rng.random() < 0.2 or idx == -1):
                 # (index -1 is the parent's own parent slot: linked into it, the node would be its parent's parent)
                 struct.pack_into('<Q', mem, parent - D + 0x20 + 8 * idx, node(30))
-            struct.pack_into('<QiIIB', mem, ARGS - D, parent, idx, rng.getrandbits(32), rng.getrandbits(32),
-                             rng.getrandbits(8))
+            # the serial now and then 0..3 (a slot index too: the arguments' words told apart)
+            struct.pack_into('<QiIIB', mem, ARGS - D, parent, idx, rng.getrandbits(32),
+                             rng.getrandbits(32) if rng.random() < 0.8 else rng.randrange(4), rng.getrandbits(8))
             regs = [(UC_ARM64_REG_X0, node(0)), (UC_ARM64_REG_X1, ARGS)]
             x = (node(0), ARGS, 0)
             pc = FNS[0][0]
@@ -145,8 +162,8 @@ def main():
         out.write(bytes(mem))
         out.write(after)
         out.write(struct.pack('<I', len(state['fmt'])))
-        for f, w2, w3, w4, data in state['fmt']:
-            out.write(f + struct.pack('<IIII', w2, w3, w4, len(data)) + data)
+        for f, w2, w3, w4, data, nptr, nsz in state['fmt']:
+            out.write(f + struct.pack('<IIII', w2, w3, w4, len(data)) + data + struct.pack('<Qi', nptr, nsz))
     miss = sorted(RANGE - hits)
     print('coverage: %d / %d' % (len(RANGE & hits), len(RANGE)), file=sys.stderr)
     print('unreached: ' + (' '.join('%x' % a for a in miss) or 'none'), file=sys.stderr)

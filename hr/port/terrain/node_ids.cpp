@@ -1,4 +1,7 @@
-// UNVERIFIED (written 2026-11-27; tested by emulation, hr/port/tests/terrain_node_ids/).
+// STATUS: verified against f_80a33720, f_80a33a00, f_80a33960, f_80a33690, f_8034b0c0 and f_8034b240 by line on
+// 2026-11-27: 0 deviations fixed (hooks f_80a34640 / f_8019d5e0 / f_80a33ad0: arguments, bit 0 of the first's result,
+// the re-reads after them); tests/terrain_node_ids seeds 1..3: 0 differ, coverage 367 / 369 (0x8034b234..0x8034b238
+// unreachable: i <= n / 2), mutations 7 / 7.
 // f_80a33720 0x80a33720..0x80a33958 (142 instructions), f_80a33a00 0x80a33a00..0x80a33ad0 (52), f_80a33960
 // 0x80a33960..0x80a339fc (39), f_80a33690 0x80a33690..0x80a33714 (33), f_8034b0c0 0x8034b0c0..0x8034b23c (95) and
 // f_8034b240 (8), see node_ids.h. Integer only: the w-register arithmetic wraps, the compares are the code's (signed
