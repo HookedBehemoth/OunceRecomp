@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x807f75e0 .. 0x807fad78 (ported parts), 0x807fb000 .. 0x807fc118 by line on 2026-11-27: 2 deviations fixed
+//   (see ground_select.cpp; the header gained the math_logf extern)
 // The TeraTerrain Ground stage's patch selection: span 0x807f75e0..0x807fc11c, the stage's vfunc +0x40
 // tera_ground_select (0x807f75e0), the seam list sort f_807fae40 (0x807fae40, not ported here) and
 // tera_ground_node_test (0x807fb000). Likely original unit: the Ground stage class of TeraTerrain (I).
@@ -386,6 +387,8 @@ struct TeraHeightSamplerBounded {
 
 // ---- engine functions the integration defines ----
 
+/// math_logf 0x83c61db0 (PLT, libm logf): the level bias's natural log
+float math_logf(float x);
 uint32_t nvn_memory_pool_get_flags(NvnMemoryPool* pool);
 void nvn_memory_pool_invalidate_mapped_range(NvnMemoryPool* pool, int64_t offset, int64_t size);
 /// g_83f47b44 + 21 * format: the texture format table's entry (21 bytes)
@@ -409,7 +412,10 @@ void tera_ground_link_neighbours(TeraGroundStage* stage, TeraViewContext* ctx);
 /// 0x807f9c78..0x807f9f9c: the corner height stitching from the neighbours (view mode_3d bit 0); not ported
 void tera_ground_stitch_heights(TeraGroundStage* stage);
 /// 0x807f9a54..0x807fa4c8: the neighbour grid's free (kHeapWork) and the leaf records' texture ancestor and uv
-/// (record +0x20..+0x28); not ported
+/// (record +0x20..+0x28); not ported. The out-of-line blocks in this span (and in 0x807f9b14..0x807f9c74) that
+/// belong to the ported parts are ported with them: 0x807f9ae0..0x807f9b20 (the decrement's remainder),
+/// 0x807f9b9c / 0x807f9c2c..0x807f9c64 / 0x807f9fa4..0x807f9fb8 (descriptor default, round saturation),
+/// 0x807f9fbc..0x807fa03c (the flatten's full pages)
 void tera_ground_leaf_textures(TeraGroundStage* stage);
 /// 0x807fa4cc..0x807fad70: the seam lists (stage +0xb0 / +0xc0, sorted by f_807fae40) and the LOD rows at stage
 /// +0x230..+0x3f8, the uniform buffer pointers from the frame parity; not ported

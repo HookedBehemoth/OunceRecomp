@@ -1,4 +1,6 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x807f75e0 .. 0x807fad78 (ported parts), 0x807fb000 .. 0x807fc118 by line on 2026-11-27: 2 deviations fixed
+//   tera_ground_node_test: the half bit's range is read through args->context (+0x28), as the engine does
+//   tera_ground_select: the level bias's log is the engine's math_logf (PLT 0x83c61db0, an extern), not std::log
 // The Ground stage's patch selection (tera_ground_select 0x807f75e0, tera_ground_node_test 0x807fb000); the
 // overview is in terrain/ground_select.h. Exactness: std::fma exactly at the engine's fmadd / fmsub / fmla, the A64
 // NaN rule at every branch (taken on NaN for ne, lt, le, hi, pl; not for eq, ge, gt, ls, mi), the engine's own
@@ -527,7 +529,8 @@ bool tera_ground_node_test(float size, float u0, float v0, float uv_scale, float
     }
     const float half_scale = uv_scale * 0.5f;
     uint8_t flags_new = 0;
-    if (level != 0) flags_new = sc->ranges[level - 1].end < d ? bit(RecordFlag::kHalf) : 0;   // cset mi
+    if (level != 0)   // the context itself (+0x28), not through context_ref as the leaf rule reads it
+        flags_new = args->context->ranges[level - 1].end < d ? bit(RecordFlag::kHalf) : 0;     // cset mi
     sink->counter = idx + 1;
     const float u_lo = u0 - half_scale;
     TeraRecordPool* pool = sink->pool;
@@ -644,7 +647,7 @@ uint8_t tera_ground_select(TeraGroundStage* stage, TeraScene* scene, TeraViewCon
     // ---- the level bias: round(log2(texels / resolution)) (0x807f76d4..0x807f7724, 0x807f9c40..) ----
     const uint32_t texels = stage->descriptor->texels;
     const uint32_t q = ctx->resolution == 0 ? 0u : texels / ctx->resolution;          // udiv (0 on /0)
-    const float lg = std::log((float)q) * kLog2e;                                      // math_logf (U: its ulp)
+    const float lg = math_logf((float)q) * kLog2e;                                     // bl math_logf 0x807f76e4
     const int32_t bias = round_half_away(lg);
 
     // ---- the ranges and the root gate (0x807f7728..0x807f794c) ----

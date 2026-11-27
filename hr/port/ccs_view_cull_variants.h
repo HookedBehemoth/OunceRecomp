@@ -24,7 +24,7 @@
 //   group bit 4:  the view tests (near, the 4 side planes, the occluder when flags bit 4 and V+0x818). Without it no
 //                 test: the instance's mask is R+0x24 (the occluder is never read).
 //   Entries 79 (0x812342c0..0x81236088, cull_cpu_occlusion_reader) and 111 (0x83647b20..0x83649a5c; the label
-//   ubo_transient_buffer_wrap is wrong) are the single-view entries of groups 19 and 27, placed apart with every
+//   cull_instances_view_e111, formerly ubo_transient_buffer_wrap) are the single-view entries of groups 19 and 27, placed apart with every
 //   callee inlined (cull_query_rotate_pair, cull_query_block_alloc, the occluder sphere test, the LOD choice, nibble,
 //   flush, visible list add; 111 also cull_cascade_mask_instance and cull_arena_commit): the template's operations in
 //   its order (two plane maxima, C), so they dispatch through the table like the others.
