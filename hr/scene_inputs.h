@@ -571,7 +571,8 @@ public:
             std::vector<Node> nodes;
         } select_in;
     };
-    virtual const TerrainSelection* terrain_selection(int layer) const { return nullptr; }
+    /// The layer's selections, one per terrain stage drawn in it (stage slot order)
+    virtual const std::vector<TerrainSelection>* terrain_selection(int layer) const { return nullptr; }
     /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
     /// the mask (gsys_shadow_prepass); null: no shadow passes, the mask the neutral white
     virtual const SunShadow* sun_shadow() { return nullptr; }
@@ -793,8 +794,8 @@ public:
     /// The main view's occluder (engine_occluder), the block the cull of the fence's present read
     std::vector<uint8_t> engine_o818;
     /// The terrain's Ground stage per hr layer (SceneInputs::terrain_selection), handed over
-    std::map<int, TerrainSelection> terrain_selections;
-    const TerrainSelection* terrain_selection(int layer) const override {
+    std::map<int, std::vector<TerrainSelection>> terrain_selections;
+    const std::vector<TerrainSelection>* terrain_selection(int layer) const override {
         const auto it = terrain_selections.find(layer);
         return it == terrain_selections.end() ? nullptr : &it->second;
     }

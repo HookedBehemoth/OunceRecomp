@@ -2987,8 +2987,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 break;
             }
         for (const int layer : {SceneInputs::kPassCullDepth, SceneInputs::kPassCullColour, 0, 1, 2}) {
-            const SceneInputs::TerrainSelection* sel = scene.terrain_selection(layer);
-            if (!sel) continue;
+            const std::vector<SceneInputs::TerrainSelection>* sels = scene.terrain_selection(layer);
+            if (!sels) continue;
+            // (each terrain stage drawn in the layer, in stage slot order)
+            for (const SceneInputs::TerrainSelection& stage_sel : *sels) {
+            const SceneInputs::TerrainSelection* sel = &stage_sel;
             TerrainStage stage;
             std::string terr_err;
             std::set<TileKey>& keys = terrain_sel[layer];
@@ -3059,7 +3062,16 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     Draw d;
                     std::string why;
                     const std::vector<uint8_t> u1(rb.begin() + p.block_offset, rb.begin() + p.block_offset + p.block_size);
-                    if (!tt->make(si, slot, p.mesh, c[0] - sz / 2, c[1] - sz / 2, sz, u1, d, why)) {
+                    // (the record's texture node +0x28: its level)
+                    int tex_level = -1;
+                    {
+                        uint64_t g = 0;
+                        std::memcpy(&g, r + 0x28, 8);
+                        for (const auto& n : sel->nodes)
+                            if (g && n.guest == g) tex_level = n.bits & 0x0f;
+                    }
+                    const float scene_w = stage_sel.select_in.given ? stage_sel.select_in.root_size * stage_sel.select_in.world_scale : 0.0f;
+                    if (!tt->make(si, slot, p.mesh, c[0] - sz / 2, c[1] - sz / 2, sz, tex_level, scene_w, u1, d, why)) {
                         skipped[tt->shapes[si].name + ": " + why]++;
                         continue;
                     }
@@ -3073,6 +3085,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             std::string by;
             for (const auto& [w, n] : drawn_by) by += " " + w + " " + std::to_string(n) + ";";
             std::fprintf(stderr, "hr: terrain layer %d: %zu record patches drawn (%s)%s\n", layer, pd.size(), by.c_str(), sk.c_str());
+            }
         }
         std::map<const Draw*, TileKey> tile_keys;
         // (-1: the layer has no selection, or not a terrain tile; 0: a tile the selection does not draw; 1: one it draws)

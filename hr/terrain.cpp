@@ -244,10 +244,13 @@ TerrainFrustum terrain_frustum(const float view[12], float fovy, float aspect, f
 std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mips) {
     // (gen_normalmap's blocks as tera_normalmap_draw 0x809f1e80 writes them (hr/port/terrain/normalmap_draw.h): s = the
     // NormalMapResource's +8 (1.0), the output and input widths their u16 +0x40 (the n x n heights, the n x n map).
-    // STOPGAP(terrain-normal-k): how the program uses cTextureInfo.z (block 4 word 2, 1 / (s n)) is not read from its
-    // code: k = z / 4 is what five captured normal maps fit (1/1040 at n = 260))
+    // gen_normalmap (FS 4a0bcdc7f43821ff): the four LOD 0 texels at (0,0), (1,0), (0,1), (1,1), x channel; dx = (h00 -
+    // h10) + (h01 - h11), dy = (h00 - h01) + (h10 - h11); rg = normalize(dx, dy, 2 z) 0.5 + 0.5, z = cTextureInfo.z.
+    // STOPGAP(terrain-normal-k): the runtime z is 8x smaller than the blocks' 1 / (s n) (unexplained; the engine's block
+    // bytes are to be handed over): z = block 4's z / 8, what five captured normal maps fit)
     const port::terrain::TeraNormalmapBlocks blocks = port::terrain::tera_normalmap_blocks(1.0f, (uint16_t)n, (uint16_t)n);
-    const float k = blocks.block[4][2] * 0.25f;
+    const float z = blocks.block[4][2] * 0.125f;
+    const float k = 2 * z;
     auto q = [](float v) { return (uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255); };
     std::vector<uint8_t> out((size_t)n * n * 2);
     for (uint32_t y = 0; y < n; y++)
@@ -313,12 +316,12 @@ struct TerrainTiles::Impl {
         if (said.insert(n).second) std::fprintf(stderr, "hr: terrain: %s\n", n.c_str());
     }
     /// The deepest area with a file of `kind` containing the square [x0, x0 + s] x [z0, z0 + s]; -1: none
-    int area_of(const Scene& S, uint32_t kind, float x0, float z0, float s) const {
+    int area_of(const Scene& S, uint32_t kind, float x0, float z0, float s, float min_size = 0) const {
         int best = -1;
         const float e = 1e-3f;
         for (size_t i = 0; i < S.t.areas.size(); i++) {
             const Area& a = S.t.areas[i];
-            if (!a.file(kind)) continue;
+            if (!a.file(kind) || a.size < min_size - e) continue;
             if (a.x - a.size / 2 <= x0 + e && a.z - a.size / 2 <= z0 + e && x0 + s <= a.x + a.size / 2 + e && z0 + s <= a.z + a.size / 2 + e)
                 if (best < 0 || a.size < S.t.areas[best].size) best = (int)i;
         }
@@ -397,26 +400,39 @@ TerrainTiles::~TerrainTiles() {
     for (auto& [id, im] : m->images) m->pool->remove_image(id), m->dev->free_image(im);
 }
 
-bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const std::vector<uint8_t>& user1, Draw& d,
-                        std::string& why) {
+bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, int tex_level, float scene_w,
+                        const std::vector<uint8_t>& user1, Draw& d, std::string& why) {
     Impl& I = *m;
     if (shape >= shapes.size()) return why = "no shape " + std::to_string(shape), false;
     const ShapeProg& p = shapes[shape].slot[slot];
     if (!p.p) return why = shapes[shape].name + ": no program for slot " + std::to_string((int)slot), false;
     if (mesh < 0 || mesh > 5) return why = "mesh " + std::to_string(mesh), false;
-    // (STOPGAP(terrain-record-scene): the scene the selection belongs to is not handed over. The first loaded scene
-    // whose root holds the square's centre and that has the square's height texture is taken (DeathMountainTrail_01's
-    // records inside DeathMountainTrail_02's root: _02 has no area there))
+    // (the selection's scene: the one whose world size is its T's (scene_w). STOPGAP(terrain-record-scene): the scene's
+    // name is not handed over, so the size picks it; two loaded scenes of one size holding the square: the first loaded
+    // one with the square's height texture)
     Impl::Scene* S = nullptr;
     int ids[kKinds];
     for (Impl::Scene& c : I.scenes) {
         if (!(x0 + s / 2 >= c.rx && x0 + s / 2 <= c.rx + c.W && z0 + s / 2 >= c.rz && z0 + s / 2 <= c.rz + c.W)) continue;
-        if (I.texture(c, I.area_of(c, kKindId[kHeight], x0, z0, s), kHeight) < 0) continue;
+        if (scene_w > 0 && std::fabs(c.W - scene_w) > 1e-3f * c.W) continue;
+        const float ts = tex_level >= 0 ? c.W / float(1u << tex_level) : 0.0f;
+        if (I.texture(c, I.area_of(c, kKindId[kHeight], x0, z0, s, ts), kHeight) < 0) continue;
         S = &c;
         break;
     }
-    if (!S) return why = "no scene holds the record with its height texture", false;
-    for (int k = 0; k < kKinds; k++) ids[k] = I.texture(*S, I.area_of(*S, kKindId[k == kNormal ? kHeight : k], x0, z0, s), k);
+    if (!S) {
+        char b[160];
+        std::snprintf(b, sizeof b, "no scene holds the record with its height texture (scene size %g, texture node level %d)", scene_w, tex_level);
+        return why = b, false;
+    }
+    // (the height and its normal map from the record's texture node (draw_deformable_model's rebind k=0: record +0x28);
+    // STOPGAP(terrain-extra-nodes): the other kinds come from the texture entry's extras nodes, not handed over: the
+    // finest area with the file)
+    const float ts = tex_level >= 0 ? S->W / float(1u << tex_level) : 0.0f;
+    for (int k = 0; k < kKinds; k++) {
+        const bool h = k == kNormal || k == kHeight;
+        ids[k] = I.texture(*S, I.area_of(*S, kKindId[h ? kHeight : k], x0, z0, s, h ? ts : 0.0f), k);
+    }
     char label[200];
     std::snprintf(label, sizeof label, "%s %s (%.3f, %.3f) %.3f m", S->sc.scene.c_str(), shapes[shape].name.c_str(), x0, z0, s);
     d = Draw{};

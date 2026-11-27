@@ -101,7 +101,12 @@ public:
     std::vector<Shape> shapes;   // (Terrain.TeraTerrain's, in file order)
     /// The draw of a record patch: shape `shape`'s program for `slot`, mesh 0 (the 32 grid) or 1 (the 16 grid), the
     /// record's square (corner x0 / z0, side s, world metres), its block `user1` (gsys_user1, the port's). False: why
-    bool make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const std::vector<uint8_t>& user1, Draw& out, std::string& why);
+    /// tex_level: the quadtree level of the node the record's textures come from (record +0x28, the walk's resident
+    /// ancestor; its square is the scene root's at that level around the square); -1: the finest area with the file
+    /// scene_w: the selection's scene's world size (its T: root size x world scale), which picks the scene when several
+    /// hold the square (0: not known)
+    bool make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, int tex_level, float scene_w, const std::vector<uint8_t>& user1,
+              Draw& out, std::string& why);
     TerrainTiles();
     ~TerrainTiles();
     struct Impl;

@@ -42,6 +42,8 @@
 #include "hr/terrain.h"
 #include "hr/bfres.h"
 #include "hr/compare.h"
+#include "hr/port/terrain/normalmap_draw.h"
+#include "hr/port_check.h"
 
 namespace hrhost {
 namespace {
@@ -1276,9 +1278,14 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (!pb || pb->size() < 48) continue;
             uint32_t tv = 0, pcam = 0;
             std::memcpy(&tv, pb->data(), 4), std::memcpy(&pcam, pb->data() + 4, 4);
-            const std::vector<uint8_t>* mb = engine_block_at(0x21000 | (w.camera & 0xf) << 4 | (tv & 0xf), at_mask);
-            const std::vector<uint8_t>* sb = engine_block_at(0x21200 | (tv & 0xf), at_stage);
-            if (!mb || !sb || mb->size() < 32 || sb->size() < 40 + 0x1cc) continue;
+            // (one selection per stage slot of the present: several stages share a tera view (Death Mountain: two), so the
+            // stage 0x22200 | slot, its mask 0x22400 | slot << 8 | camera << 4 | tera view and mask inputs 0x22800 | ...)
+            for (uint32_t slot = 0; slot < 4; slot++) {
+            const std::vector<uint8_t>* sb = engine_block_at(0x22200 | slot, at_stage);
+            if (!sb) continue;
+            const uint32_t ct = slot << 8 | (w.camera & 0xf) << 4 | (tv & 0xf);
+            const std::vector<uint8_t>* mb = engine_block_at(0x22400 | ct, at_mask);
+            if (!mb || at_mask != at_stage || mb->size() < 32 || sb->size() < 40 + 0x1cc) continue;
             uint32_t sh[8], mh[6];
             std::memcpy(sh, sb->data() + 8, 32), std::memcpy(mh, mb->data() + 8, 24);
             const uint32_t n = sh[0], nz = sh[1], nx = sh[2], nn = sh[3], ne = sh[4];
@@ -1335,15 +1342,15 @@ void draw(const Job& job, CmpFrame* subst_out) {
             char t[400];
             std::snprintf(t, sizeof t, " [layer %d: pass %u camera %u tera view %u (presents %lld / %lld / %lld): %u records, %zu drawn leaves, %u + %u seams, "
                           "%u nodes, %u extra; scene +0x21 %#x, cascades disabled %u, resolution %u (default vfunc %u), draws gated on %u / off %u; "
-                          "against hr's %zu tiles: %u same, %zu game-only]",
+                          "against hr's %zu tiles: %u same, %zu game-only; stage slot %u]",
                           w.layer, w.pass, w.camera, tv, at_stage, at_mask, at_pass, n, game.size(), nz, nx, nn, ne, sel.scene_flags_21,
-                          (unsigned)sel.cascades_disabled, sel.resolution, (unsigned)p8[10], gate_on, gate_zero, hrs.size(), both, game.size() - both);
+                          (unsigned)sel.cascades_disabled, sel.resolution, (unsigned)p8[10], gate_on, gate_zero, hrs.size(), both, game.size() - both, slot);
             tl += t;
             // (the ports' inputs (model_mirror.c's EB_TERA_MASK_IN / EB_TERA_SELECT_IN, layouts there): the mask call's
             // arguments 0x21c00 | camera << 4 | tera view from the same present as the mask, the select's entry
             // snapshot 0x21d00 | slot whose S is the stage block's, from the same present)
             long long at_mi = 0;
-            const std::vector<uint8_t>* mi = engine_block_at(0x21c00 | (w.camera & 0xf) << 4 | (tv & 0xf), at_mi);
+            const std::vector<uint8_t>* mi = engine_block_at(0x22800 | ct, at_mi);
             if (mi && at_mi == at_mask && mi->size() >= 48 + 0x270 + 4) {
                 auto& in = sel.mask_in;
                 const uint8_t* r = mi->data();
@@ -1408,7 +1415,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
             std::snprintf(t, sizeof t, " [layer %d port inputs: mask %s, select %s (%zu nodes)]", w.layer, sel.mask_in.given ? "given" : "absent",
                           sel.select_in.given ? "given" : "absent", sel.select_in.nodes.size());
             tl += t;
-            scene.terrain_selections[w.layer] = std::move(sel);
+            scene.terrain_selections[w.layer].push_back(std::move(sel));
+            }
         }
         if (!tl.empty()) logf("hr mirror draw at present %lld: terrain selection handed over:%s", (long long)present, tl.c_str());
     }
@@ -1683,6 +1691,30 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 sl += t + ml + "]";
             }
             if (!sl.empty()) logf("hr mirror draw at present %lld: terrain stages:%s", (long long)present, sl.c_str());
+            // (the normal map pass's block values (model_mirror.c EB_TERA_NORMALMAP 0x22300, each call: stage load) against
+            // terrain/normalmap_draw's tera_normalmap_blocks from the same call's s, output and input widths: the check
+            // names which input is off (the slot words and the buffer are logged))
+            if (const auto bb = lit.engine_blocks.find(0x22300); bb != lit.engine_blocks.end())
+                for (const auto& [at, b] : bb->second) {
+                    if (b.size() < 196) continue;
+                    float sv;
+                    uint16_t ow, iw;
+                    uint32_t outw, bc, n;
+                    int32_t slot[6];
+                    std::memcpy(&sv, b.data(), 4), std::memcpy(&ow, b.data() + 4, 2), std::memcpy(&iw, b.data() + 8, 2);
+                    std::memcpy(&outw, b.data() + 12, 4), std::memcpy(&bc, b.data() + 16, 4), std::memcpy(slot, b.data() + 20, 24);
+                    std::memcpy(&n, b.data() + 192, 4);
+                    const hr::port::terrain::TeraNormalmapBlocks pb = hr::port::terrain::tera_normalmap_blocks(sv, ow, iw);
+                    float e4[4];
+                    std::memcpy(e4, b.data() + 96 + 64, 16);
+                    logf("hr mirror draw: tera normalmap of present %lld: s %g output w %u (levels byte %u, format byte %u) input w %u out_w %u; "
+                         "%u blocks, slots %d %d %d %d %d %d; block 4 engine (%g %g %g %g) port (%g %g %g %g); buffer %u bytes",
+                         at, sv, ow, b[6], b[7], iw, outw, bc, slot[0], slot[1], slot[2], slot[3], slot[4], slot[5], e4[0], e4[1], e4[2], e4[3],
+                         pb.block[4][0], pb.block[4][1], pb.block[4][2], pb.block[4][3], n);
+                    char item[64];
+                    std::snprintf(item, sizeof item, "tera_normalmap_blocks (present %lld)", at);
+                    hr::port_check(item, present, &pb, sizeof pb, b.data() + 96, 96);
+                }
         }
         // (the water list port's inputs, view 0 (engine block 0x21e00, model_mirror.c mirror_water_list_inputs; its
         // structs water_in_head / water_in_item mirrored here): SceneInputs::WaterListInputs. An item's instance is its
