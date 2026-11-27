@@ -1,3 +1,4 @@
+// UNVERIFIED (phase 2 edits: VfxSystem +0x950 / +0x958 / +0xcd0, ModuleSlot::k358)
 // Verified against the offsets of the structs the vfx/ ports read (static_asserts; both vfx verifiers, each for its own files) by line on 2026-11-27: 2 deviations fixed
 //   (VfxCallbackList::count and VfxModuleList::count are int32_t: the walkers load them with ldrsw)
 // The NintendoWare Vfx3 draw path's objects as the phase-1 ports read them: the manager [g_84ea2ea8], the Vfx3 system
@@ -327,7 +328,10 @@ struct VfxSystem {
     uint64_t* core_texture_918;          // +0x0918 (per core; vfx_core_texture_set writes)
     uint8_t unk_0920[0x930 - 0x920];
     uint64_t draw_key_function;          // +0x0930 (guest address; 0: the computed key stays)
-    uint8_t unk_0938[0x9a0 - 0x938];
+    uint8_t unk_0938[0x950 - 0x938];
+    uint64_t texture_bind_a;             // +0x0950 (guest function or 0: f_812ae1b0; phase 2, renderer_bind.cpp)
+    uint64_t texture_bind_b;             // +0x0958 (guest function or 0: f_812ae1c0)
+    uint8_t unk_0960[0x9a0 - 0x960];
     VfxCallbackList pass_bind;           // +0x09a0 (slot +0x140)
     uint8_t unk_09b8[0xc58 - 0x9b8];
     VfxCallbackList eset_check;          // +0x0c58 (slot +0xf8)
@@ -335,7 +339,7 @@ struct VfxSystem {
     VfxCallbackList renderer_prepare;    // +0x0c88 (slot +0x108)
     VfxCallbackList renderer_check;      // +0x0ca0 (slot +0x110)
     VfxCallbackList renderer_check_cmd;  // +0x0cb8 (slot +0x118)
-    uint8_t unk_0cd0[0xce8 - 0xcd0];
+    VfxCallbackList program_bind;        // +0x0cd0 (slots +0x120, +0x128; phase 2, system_callbacks.cpp)
     VfxCallbackList renderer_bind;       // +0x0ce8 (slots +0x130, +0x138)
     VfxCallbackList renderer_post;       // +0x0d00 (slot +0x148)
     uint8_t unk_0d18[0xdd8 - 0xd18];
@@ -368,6 +372,8 @@ static_assert(offsetof(VfxSystem, draw_key_function) == 0x930);
 static_assert(offsetof(VfxSystem, pass_bind) == 0x9a0);
 static_assert(offsetof(VfxSystem, eset_check) == 0xc58);
 static_assert(offsetof(VfxSystem, renderer_bind) == 0xce8);
+static_assert(offsetof(VfxSystem, program_bind) == 0xcd0);
+static_assert(offsetof(VfxSystem, texture_bind_a) == 0x950);
 static_assert(offsetof(VfxSystem, renderer_post) == 0xd00);
 static_assert(offsetof(VfxSystem, eset_begin) == 0xdd8);
 static_assert(offsetof(VfxSystem, emitter_end) == 0xe20);
@@ -514,6 +520,7 @@ enum class ModuleSlot : uint8_t {
     k340 = 5,                            // +0x500 -> modules' +0x340 (before the checks)
     k348 = 6,                            // +0x508 -> +0x348 (draw check, AND)
     k350 = 7,                            // +0x510 -> +0x350 (draw check with cmd)
+    k358 = 8,                            // +0x518 -> +0x358 (after the program bind; phase 2)
     k360 = 9,                            // +0x520 -> +0x360 (in the draw set-up)
     k368 = 10,                           // +0x528 -> +0x368 (after the draws)
     k370 = 11,                           // +0x530 -> +0x370 (primitive override)

@@ -1,18 +1,20 @@
-// Verified by line on 2026-11-27 (see system_callbacks.h for the fixes)
+// UNVERIFIED (phase 2: f_812ad9e0 added, the gsys +0x140 slot ported); the rest verified by line on 2026-11-27
+// (see system_callbacks.h for the fixes)
 // Sections (see system_callbacks.h for the unit):
 //   f_812ac560 / f_812ac580 (the per-DrawPass draw callbacks) 0x812ac560..0x812ac604
 //   f_812ac7b0..f_812ac8d0 (presence getters, inline in the header)
 //   vfx_callback_eset_draw_check 0x812ad700..0x812ad784, vfx_callback_emitter_draw_check 0x812ad7a0..0x812ad824
 //   f_812ad840 0x812ad840..0x812ad89c, f_812ad8a0 0x812ad8a0..0x812ad924, f_812ad940 0x812ad940..0x812ad9b4
-//   f_812adae0 0x812adae0..0x812adbd4, f_812adbe0 0x812adbe0..0x812adc5c
+//   f_812ad9e0 0x812ad9e0..0x812adadc (phase 2), f_812adae0 0x812adae0..0x812adbd4, f_812adbe0 0x812adbe0..0x812adc5c
 //   f_812adf60 / f_812adfe0 / f_812ae060 / f_812ae0e0 0x812adf60..0x812ae15c, f_812ae1e0 0x812ae1e0..0x812ae2d4
 // The gsys object's slots (vtable 0x84b3ffb8): +0xf8 vfx_gsys_eset_cull (hook), +0x100 f_812bb1a0 (return 1),
 // +0x108 f_8003bf90 (hook), +0x110 f_8002e240 (gsys_callback.cpp), +0x118 f_812bb1b0 (return 1), +0x130 f_80105170
-// (hook), +0x138 f_82bf1780 (ret), +0x140 vfx_gsys_blend_override (hook), +0x148 f_812bb1c0 (ret), +0x190..+0x1a8 ret.
+// (hook), +0x138 f_82bf1780 (ret), +0x140 vfx_gsys_blend_override (gsys_blend.cpp), +0x148 f_812bb1c0 (ret), +0x190..+0x1a8 ret.
 #include "port/vfx/system_callbacks.h"
 
 #include <cstring>
 
+#include "port/vfx/gsys_blend.h"
 #include "port/vfx/gsys_callback.h"
 
 namespace hr::port::vfx {
@@ -131,7 +133,20 @@ bool vfx_callback_renderer_check_cmd(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r
     return all;
 }
 
-// ---- the binds and notifications (0x812adae0..0x812ae2d4) ----
+// ---- the binds and notifications (0x812ad9e0..0x812ae2d4) ----
+
+// f_812ad9e0: per object +0x120 (obj, cmd, r, shader, ri), then the draw args block built from ri and +0x128
+// (obj, cmd, r, shader, &args); the gsys object's two slots are bare rets (0x82bf15b0, 0x82bf1770)
+void vfx_callback_program_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, const VfxGfxShader* shader,
+                               VfxRenderInfo& ri, VfxHooks& hooks) {
+    const Walk w(sys->program_bind);
+    for (uint64_t i = 0; i < w.count; ++i) {
+        VfxCallbackObject* obj = w.items[i];
+        if (!is_gsys(obj)) hooks.callback_program_bind(obj, cmd, r, shader, ri);
+        VfxCallbackDrawArgs args = vfx_callback_draw_args(ri);             // built after +0x120, per object
+        if (!is_gsys(obj)) hooks.callback_program_bind_args(obj, cmd, r, shader, args);
+    }
+}
 
 void vfx_callback_renderer_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri, VfxHooks& hooks) {
     const Walk w(sys->renderer_bind);
@@ -174,7 +189,7 @@ void vfx_callback_pass_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRend
         const int32_t p = ri.renderer_pass;
         const int32_t rem = p % 64;                                        // and #0x3f / csneg
         const uint64_t bit = 1ull << ((uint32_t)rem & 63);
-        if (is_gsys(obj)) hooks.gsys_pass_bind(obj, cmd, r, ri.draw_pass, bit, args);
+        if (is_gsys(obj)) vfx_gsys_blend_override(r, bit, args, hooks);   // cmd and pass unused
         else hooks.callback_pass_bind(obj, cmd, r, ri.draw_pass, bit, args);
     }
 }

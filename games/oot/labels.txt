@@ -2141,3 +2141,23 @@
 812ae060 vfx_callback_emitter_begin       # hr/port/vfx/system_callbacks.cpp: system list +0xe08, slot +0x1a0 per object
 812ae0e0 vfx_callback_emitter_end         # hr/port/vfx/system_callbacks.cpp: system list +0xe20, slot +0x1a8 per object
 8002e3f0 vfx_eset_value_360               # hr/port/vfx/gsys_callback.h: [eset+0x360] (f_8002e240 refuses types 4 / 16 / 25 when set)
+802fd6a0 vfx_renderer_program_bind        # hr/port/vfx/renderer_state.cpp: gfx_bind_program(shader, 0x1ff), the renderer's +0x518 (modules' +0x358), the system's list +0xcd0 callbacks
+802fd650 vfx_render_state_bind            # hr/port/vfx/renderer_state.cpp: the resource's blend, depth / stencil and polygon state objects (+0x80 / +0xa8 / +0xc4)
+81256a40 vfx_view_block_bind              # hr/port/vfx/renderer_bind.cpp: c13: unless ri+0x70..+0x7c cache the view hash [view+0x200] and slots, uploads 0x210 bytes and binds them per slot
+81256bc0 vfx_system_textures_bind         # hr/port/vfx/renderer_bind.cpp: the three per-core textures ri+0x00 / +0x08 / +0x10 (A / B cached at ri+0x80 / +0x90; through [sys+0x950] / [+0x958] when set)
+81256f60 vfx_resource_textures_bind       # hr/port/vfx/renderer_bind.cpp: every entry of a variation's texture list at its two slots
+8124dcc0 vfx_view_block_upload            # hr/port/vfx/view_block_upload.cpp: copies 0x210 bytes at the aligned cursor of the core ring buffer, flushes, returns the GPU range; false when it does not fit
+80105ec0 gfx_bind_depth_state             # hr/port/vfx/agl_bind.cpp: depth / stencil state object, stencil masks and refs, SetDepthBounds(0, 0, 1) unless flag bit 3
+8002ceb0 vfx_emitter_buffer_bind_slots    # hr/port/vfx/emitter_buffers.cpp: an emitter buffer's slot pair by kind (4 storage, 3 uniform)
+8002cf90 vfx_emitter_buffer_bind_storage  # hr/port/vfx/emitter_buffers.cpp: storage bind of an emitter buffer's copy (copy > 0, else 0)
+812bcec0 vfx_emitter_buffer_bind_uniform  # hr/port/vfx/gfx_bind.cpp: uniform bind of an emitter buffer's copy (copy > 0, else 0)
+812bcd60 vfx_ring_buffer_bind_storage     # hr/port/vfx/gfx_bind.cpp: storage bind of a ring buffer's copy (sxtw), its +0x68 bytes
+812bcd10 vfx_ring_buffer_bind_uniform     # hr/port/vfx/gfx_bind.cpp: uniform bind of a ring buffer's copy (sxtw), its +0x68 bytes
+812bcd00 vfx_ring_buffer_flush            # hr/port/vfx/gfx_bind.cpp: gfx_buffer_flush_cached(+0x20, 0, [+0x88])
+802a0390 gfx_bind_vertex_state            # hr/port/vfx/vertex_bind.cpp: BindVertexAttribState (+0x08 / +0x18), then BindVertexStreamState (+0x04 / +0x10)
+802a0330 gfx_bind_vertex_buffer           # hr/port/vfx/vertex_bind.cpp: BindVertexBuffer(index, [range], size)
+812aaa90 vfx_mesh_bind_vertex_buffer      # hr/port/vfx/mesh.cpp: static mesh vtable 0x848989f8 slot +0x78: its vertex buffer record [+0x20] + i * 0x20 when i < [+0x28]
+81252c80 vfx_renderer_modules_358         # hr/port/vfx/renderer_module.cpp: renderer slot +0x518: modules' +0x358 by list r+0x110
+812ad9e0 vfx_callback_program_bind        # hr/port/vfx/system_callbacks.cpp: system list +0xcd0, slots +0x120 then +0x128 per object
+812c3480 nvn_shader_stage_from_g3d        # hr/port/draw/nvn_types.h: table g_83e79c9c {0,3,4,2,1,5,8,6,7}
+812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask

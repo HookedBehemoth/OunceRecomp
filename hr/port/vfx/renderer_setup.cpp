@@ -1,3 +1,4 @@
+// UNVERIFIED (phase 2: the resource's +0x358 through vfx_resource_bind)
 // Verified against vfx_renderer_draw_setup 0x805e5a30..0x805e5bc8 by line on 2026-11-27: 1 deviation fixed
 //   - f_812ac560's byte is tested by bit 0 (tbnz / tbz w0, #0), not != 0
 // Sections (see renderer_setup.h for the unit):
@@ -6,6 +7,7 @@
 #include "port/vfx/renderer_setup.h"
 
 #include "port/vfx/eset_draw.h"
+#include "port/vfx/particle_renderer.h"
 #include "port/vfx/renderer_module.h"
 #include "port/vfx/system_callbacks.h"
 
@@ -18,7 +20,7 @@ bool vfx_renderer_draw_setup(VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri, Vfx
         if (!res) return false;
         if (!hooks.resource_ready(res)) return false;
     }
-    hooks.resource_bind(vfx_renderer_resource(r), cmd, r, ri);             // slot +0x2d0 again, no null check
+    vfx_resource_bind(vfx_renderer_resource(r), cmd, r, ri, hooks);        // slot +0x2d0 again, no null check
     vfx_renderer_modules_360(r, cmd, ri, hooks);                           // slot +0x520
     if (vfx_callbacks_present(ri.system->renderer_bind)) vfx_callback_renderer_bind(ri.system, cmd, r, ri, hooks);
     // f_812ac560 returns the byte sys+0x480+[ri+0xa8] (sxtw); the caller tests its bit 0 (tbnz / tbz w0, #0)

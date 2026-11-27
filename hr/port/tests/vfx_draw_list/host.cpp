@@ -6,7 +6,9 @@
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/vfx_draw_list/host.cpp
 //        hr/port/vfx/draw_method.cpp hr/port/vfx/gsys_callback.cpp hr/port/vfx/system_callbacks.cpp
 //        hr/port/vfx/eset_draw.cpp hr/port/vfx/emitter_draw.cpp hr/port/vfx/renderer_module.cpp
-//        hr/port/vfx/particle_renderer.cpp hr/port/vfx/mesh.cpp hr/port/vfx/renderer_setup.cpp -o <scratch>/vdl_host
+//        hr/port/vfx/particle_renderer.cpp hr/port/vfx/mesh.cpp hr/port/vfx/renderer_setup.cpp
+//        hr/port/vfx/{agl_bind,emitter_buffers,gfx_bind,gsys_blend,renderer_bind,renderer_state,vertex_bind,
+//        view_block_upload}.cpp (phase 2; the bind hooks abort: vfx_bind_stubs.h) -o <scratch>/vdl_host
 // Run: <scratch>/vdl_host <cases.bin>
 #include <sys/mman.h>
 
@@ -16,6 +18,7 @@
 #include <cstring>
 #include <vector>
 
+#include "../vfx_bind_stubs.h"
 #include "port/vfx/draw_method.h"
 #include "port/vfx/gsys_callback.h"
 #include "port/vfx/system_callbacks.h"
@@ -56,7 +59,7 @@ std::vector<uint8_t> cb_block(const VfxCameraBlock& cb) {
     std::abort();
 }
 
-struct Hooks final : VfxHooks {
+struct Hooks final : VfxBindHooksUnexpected {
     Log log;
     std::vector<uint64_t> rets;
     size_t next = 0;
@@ -181,11 +184,6 @@ struct Hooks final : VfxHooks {
     }
     void gsys_renderer_bind(VfxCallbackObject* o, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri) override {
         log.entry(0x1026, {A(o), cmd, A(r), A(&ri)});
-        ret();
-    }
-    void gsys_pass_bind(VfxCallbackObject* o, VfxCmd8 cmd, VfxRenderer* r, int32_t pass, uint64_t bit,
-                        VfxCallbackDrawArgs& args) override {
-        log.entry(0x1028, {A(o), cmd, A(r), (uint32_t)pass, bit}, &args, 0x8c);
         ret();
     }
     void pass_draw_callback(uint64_t function, VfxCmd8 cmd, VfxPassDrawArgs& args) override {

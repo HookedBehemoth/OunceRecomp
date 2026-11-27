@@ -1,3 +1,4 @@
+// UNVERIFIED (phase 2: vfx_renderer_modules_358 added)
 // Verified against f_81252ac0..f_81252ea0 0x81252ac0..0x81252f00 and f_812573a0 0x812573a0..0x8125741c by line on 2026-11-27: 1 deviation fixed
 //   - ldrsw count: the loops run the sign-extended count (64-bit), not a uint32
 // Sections (see renderer_module.h for the unit):
@@ -36,6 +37,12 @@ bool vfx_renderer_modules_350(VfxRenderer* r, VfxCmd8 cmd, VfxRenderInfo& ri, Vf
     for (uint64_t i = 0, n = count(l); i < n; ++i)
         if (!hooks.module_350(module_at(r, l, i), cmd, r, ri)) return false;
     return true;
+}
+
+void vfx_renderer_modules_358(VfxRenderer* r, VfxCmd8 cmd, const VfxGfxShader* shader, VfxRenderInfo& ri,
+                              VfxHooks& hooks) {
+    const VfxModuleList& l = list(r, ModuleSlot::k358);
+    for (uint64_t i = 0, n = count(l); i < n; ++i) hooks.module_358(module_at(r, l, i), cmd, r, shader, ri);
 }
 
 void vfx_renderer_modules_360(VfxRenderer* r, VfxCmd8 cmd, VfxRenderInfo& ri, VfxHooks& hooks) {

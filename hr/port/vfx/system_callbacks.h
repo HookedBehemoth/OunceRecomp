@@ -1,3 +1,4 @@
+// UNVERIFIED (phase 2: vfx_callback_program_bind f_812ad9e0, the gsys +0x140 slot ported)
 // Verified against 0x812ac560..0x812ae2d4 by line on 2026-11-27: 2 deviations fixed
 //   the walkers read the list's items and count once (ldrsw: the count is sign-extended), were re-read per object
 //   hooks.h: the per-DrawPass callback's blr is at 0x812ac5ec (was 0x812ac5f8)
@@ -17,6 +18,7 @@
 
 #include <cstdint>
 
+#include "port/vfx/bind_types.h"
 #include "port/vfx/hooks.h"
 #include "port/vfx/types.h"
 
@@ -36,6 +38,9 @@ bool vfx_callback_renderer_check(VfxSystem* sys, VfxRenderer* r, VfxRenderInfo& 
 /// f_812ad940 (slot +0x118, ANDs all)
 bool vfx_callback_renderer_check_cmd(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri,
                                      VfxHooks& hooks);
+/// f_812ad9e0 (slots +0x120 then +0x128 per object, list +0xcd0; f_812ac800 its presence getter)
+void vfx_callback_program_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, const VfxGfxShader* shader,
+                               VfxRenderInfo& ri, VfxHooks& hooks);
 /// f_812adae0 (slots +0x130 then +0x138 per object)
 void vfx_callback_renderer_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri, VfxHooks& hooks);
 /// f_812adbe0 (slot +0x148)

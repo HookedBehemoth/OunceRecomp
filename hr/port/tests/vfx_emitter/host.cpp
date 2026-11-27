@@ -6,7 +6,9 @@
 // call order, like emu.py's stubs.
 // Build: g++ -std=c++20 -O2 -Wall -Wextra -Ihr hr/port/tests/vfx_emitter/host.cpp hr/port/vfx/eset_draw.cpp
 //        hr/port/vfx/emitter_draw.cpp hr/port/vfx/renderer_module.cpp hr/port/vfx/particle_renderer.cpp
-//        hr/port/vfx/renderer_setup.cpp hr/port/vfx/mesh.cpp -o <scratch>/vfx_host
+//        hr/port/vfx/renderer_setup.cpp
+//        hr/port/vfx/{agl_bind,emitter_buffers,gfx_bind,gsys_blend,renderer_bind,renderer_state,vertex_bind,
+//        view_block_upload}.cpp (phase 2; the bind hooks abort: vfx_bind_stubs.h) hr/port/vfx/mesh.cpp -o <scratch>/vfx_host
 // Run: <scratch>/vfx_host <cases.bin>
 #include <sys/mman.h>
 
@@ -16,6 +18,7 @@
 #include <initializer_list>
 #include <vector>
 
+#include "../vfx_bind_stubs.h"
 #include "port/vfx/eset_draw.h"
 #include "port/vfx/system_callbacks.h"
 
@@ -64,7 +67,7 @@ void ev(uint32_t id, std::initializer_list<uint64_t> args, const std::vector<uin
 }
 uint64_t w(int64_t v) { return (uint32_t)v; }
 
-struct Hooks final : VfxHooks {
+struct Hooks final : VfxBindHooksUnexpected {
     [[noreturn]] static void no() { std::fprintf(stderr, "unexpected hook\n"); std::abort(); }
     int32_t core_number() override { no(); }
     uint64_t system_tick() override { no(); }
@@ -92,9 +95,6 @@ struct Hooks final : VfxHooks {
     bool gsys_eset_cull(VfxCallbackObject*, VfxEmitterSet*, VfxEsetInfo&) override { no(); }
     void gsys_renderer_prepare(VfxCallbackObject*, VfxRenderer*, VfxRenderInfo&) override { no(); }
     void gsys_renderer_bind(VfxCallbackObject*, VfxCmd8, VfxRenderer*, VfxRenderInfo&) override { no(); }
-    void gsys_pass_bind(VfxCallbackObject*, VfxCmd8, VfxRenderer*, int32_t, uint64_t, VfxCallbackDrawArgs&) override {
-        no();
-    }
     void pass_draw_callback(uint64_t, VfxCmd8, VfxPassDrawArgs&) override { no(); }
     uint32_t resource_type(VfxRendererResource*) override { no(); }
     void water_pre_draw(uint64_t, VfxGfxContext*, const VfxViewSet*, VfxDrawView*, uint32_t, VfxPassContext*) override {
@@ -211,6 +211,9 @@ void vfx_callback_emitter_end(VfxSystem* sys, VfxCmd8 cmd, VfxEmitter* em, VfxEm
 }
 void vfx_callback_pass_bind(VfxSystem* sys, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri, VfxHooks&) {
     ev(E_PASS_BIND, {A(sys), cmd, A(r)}, ri_blob(ri));
+}
+void vfx_callback_program_bind(VfxSystem*, VfxCmd8, VfxRenderer*, const VfxGfxShader*, VfxRenderInfo&, VfxHooks&) {
+    vfx_bind_unexpected("vfx_callback_program_bind");   // phase 2: the particle resource's bind is not reached
 }
 void vfx_pass_draw_callbacks(VfxSystem* sys, VfxCmd8 cmd, VfxPassDrawArgs& args, VfxHooks&) {
     ev(E_PASS_DRAW, {A(sys), cmd}, blob(&args, 0x30));

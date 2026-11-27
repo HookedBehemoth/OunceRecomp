@@ -1,3 +1,4 @@
+// UNVERIFIED (phase 2 edits: VfxHooks derives from VfxBindHooks; gsys_pass_bind and resource_bind moved / ported)
 // Verified against the call sites and arguments of each hook (both vfx verifiers, each for its own files) by line on 2026-11-27: 1 deviation fixed
 //   (the per-DrawPass callback's blr is at 0x812ac5ec, not 0x812ac5f8)
 // The engine calls the phase-1 vfx draw path leaves to the integration: the draws themselves, the binds (phase 2),
@@ -9,11 +10,13 @@
 
 #include <cstdint>
 
+#include "port/vfx/bind_hooks.h"
 #include "port/vfx/types.h"
 
 namespace hr::port::vfx {
 
-struct VfxHooks {
+/// The phase-2 binds' calls (the NVN calls, the bind vfuncs) are the base VfxBindHooks (bind_hooks.h)
+struct VfxHooks : VfxBindHooks {
     virtual ~VfxHooks() = default;
 
     // ---- the engine ----
@@ -80,9 +83,7 @@ struct VfxHooks {
     virtual void gsys_renderer_prepare(VfxCallbackObject* obj, VfxRenderer* r, VfxRenderInfo& ri) = 0;
     /// +0x130 f_80105170 (827 insns: textures, depth clamp; phase 2)
     virtual void gsys_renderer_bind(VfxCallbackObject* obj, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri) = 0;
-    /// +0x140 vfx_gsys_blend_override 0x80038110 (phase 2)
-    virtual void gsys_pass_bind(VfxCallbackObject* obj, VfxCmd8 cmd, VfxRenderer* r, int32_t pass, uint64_t pass_bit,
-                                VfxCallbackDrawArgs& args) = 0;
+    // +0x140 vfx_gsys_blend_override 0x80038110: ported (gsys_blend.cpp)
 
     /// One per-DrawPass draw callback (sys+0x80 table) at 0x812ac5ec: fn(cmd, args)
     virtual void pass_draw_callback(uint64_t function, VfxCmd8 cmd, VfxPassDrawArgs& args) = 0;
@@ -93,9 +94,7 @@ struct VfxHooks {
     virtual bool resource_ready(VfxRendererResource* res) = 0;
     /// res->vf330() (0x8002e280 / 0x8002e2fc): the resource's type number
     virtual uint32_t resource_type(VfxRendererResource* res) = 0;
-    /// res->vf358(res, cmd, r, ri) (0x805e5ad4): the renderer's state set-up (vfx_particle_renderer_draw 0x812902e0
-    /// for the particle resource: program by variation, blend, depth, polygon; phase 2)
-    virtual void resource_bind(VfxRendererResource* res, VfxCmd8 cmd, VfxRenderer* r, VfxRenderInfo& ri) = 0;
+    // res->vf358 (0x805e5ad4): vfx_resource_bind (particle_renderer.cpp); other resources: VfxBindHooks::resource_bind
 
     /// The sub-module slots (renderer_module.cpp's fan-outs): +0x340 (m, r, ri), +0x348 (m, r, ri) -> bool,
     /// +0x350 (m, cmd, r, ri) -> bool, +0x360 / +0x368 (m, cmd, r, ri), +0x370 (m, ri) -> primitive,

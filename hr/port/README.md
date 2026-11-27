@@ -65,6 +65,7 @@ known copy. Un-inlining later is a lookup in this table. C means traced, I means
 | Vfx camera block eye (fneg, fmul, fmls twice per axis) | none (inline only) | vfx_draw_scene_method 0x8027c58c..0x8027c5c4; vfx_draw_view_kind_method 0x8027b974..0x8027b9a0, the same operations (C) | vfx/draw_method.cpp and vfx/view_kind_method.cpp, two copies |
 | Vfx view group gate (each group word of [view+0x5f8], then the last group, vfx_group_has_emitters) | none (inline only) | vfx_draw_scene_method 0x8027c3a0..; vfx_draw_view_kind_method 0x8027b7b0..0x8027b80c and again 0x8027b88c..0x8027ba9c (C) | vfx/draw_method.cpp inline; vfx/view_kind_method.cpp view_has_emitters |
 | Vfx kind-method pair (colour writes off, two vfx_draw_view_kind_method calls on [view+0x18], back on) | none | f_802795c0 0x802795c0..0x80279724 and f_80279730 0x80279730..0x80279898 (the same code but methods / kind) (C); pass_water 0x802794e8..0x80279578 is a variant (C) | vfx/pass_water.cpp draw_method_pair (the two), pass_water inline |
+| Gfx buffer map / cached flush (port copies, phase 2 UNVERIFIED) | gfx_buffer_map 0x800a8df0, gfx_buffer_flush_cached 0x800a9510 (out of line; vbuf_dynamic_map 0x80105e80 and f_812bcd00 call them) | none inlined in the engine: the port has two local copies | block/skeleton_palette_block.cpp gfx_buffer_map, block/shape_world_block.cpp (through the integration); vfx/agl_bind.cpp vbuf_dynamic_map and vfx/gfx_bind.cpp vfx_ring_buffer_flush call hook_nvn_buffer_map / hook_nvn_buffer_flush_mapped_range directly |
 
 ## Recurring math shapes
 
