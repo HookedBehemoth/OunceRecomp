@@ -1365,15 +1365,15 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // (the main view's water-volume list as water_volume_view_list_build 0x8034cea0 left it (engine block 0x20000 | view,
     // model_mirror.c mirror_water_list_exit; engine-computed): each item's model unit [item+0xb8] to its hr instance, the
     // index w[item+8] + 0x40 when [item+0x18] is set (0x8034d230), WaterFogType w[item+0x74], CausticsRatio f[item+0x78], flags
-    // h[item+0xd8]. The main view is view 0, the view index of its render jobs' draw contexts (mirror_rjr_cull))
+    // h[item+0xd8], a plain item's rows item+0x20..+0x4f and sphere +0x50..+0x5f. The main view is view 0, the view index of its render jobs' draw contexts (mirror_rjr_cull))
     {
         long long at = -1;
         if (const std::vector<uint8_t>* b = engine_block_at(0x20000, at); b && b->size() >= 4) {
             uint32_t n = 0;
             std::memcpy(&n, b->data(), 4);
             std::string names;
-            for (uint32_t k = 0; k < n && 4 + 0x20 * (k + 1) <= b->size(); k++) {
-                const uint8_t* e = b->data() + 4 + 0x20 * k;
+            for (uint32_t k = 0; k < n && 4 + 0x60 * (k + 1) <= b->size(); k++) {
+                const uint8_t* e = b->data() + 4 + 0x60 * k;
                 uint64_t unit = 0;
                 uint32_t w08 = 0;
                 hr::BlankScene::WaterItem wi;
@@ -1381,6 +1381,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 std::memcpy(&wi.flags, e + 20, 2);
                 uint64_t q18 = 0;
                 std::memcpy(&q18, e + 24, 8);
+                std::memcpy(wi.rows, e + 0x20, 0x30), std::memcpy(wi.sphere, e + 0x50, 0x10);
                 const auto u = unit ? inst_of_unit.find(unit) : inst_of_unit.end();
                 wi.instance = u != inst_of_unit.end() ? u->second : ~0u;
                 wi.index = w08 + (q18 ? 0x40u : 0u);
@@ -1392,6 +1393,39 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             scene.water_list_given = true;
             logf("hr mirror draw at present %lld: water-volume list of present %lld: %u items:%s", (long long)present, at, n, names.c_str());
+        }
+        // (the plain items' primitive (engine block 0x20200, model_mirror.c water_primitive_handover; file-like, once))
+        if (const auto pb = lit.engine_blocks.find(0x20200); pb != lit.engine_blocks.end() && !pb->second.empty()) {
+            const std::vector<uint8_t>& v = pb->second.rbegin()->second;
+            hr::SceneInputs::WaterPrimitive& wp = scene.water_prim;
+            uint32_t h[4] = {}, o = 16;
+            bool ok = v.size() >= 16 + 0xc0;
+            if (ok) std::memcpy(h, v.data(), 16), std::memcpy(wp.attribs, v.data() + o, 0x40), o += 0x40, std::memcpy(wp.streams, v.data() + o, 0x80), o += 0x80;
+            for (uint32_t k = 0; ok && k <= h[0]; k++) {
+                uint32_t sz = 0;
+                if ((ok = o + 4 <= v.size())) std::memcpy(&sz, v.data() + o, 4), o += 4;
+                if ((ok = ok && o + sz <= v.size())) {
+                    std::vector<uint8_t> by(v.begin() + o, v.begin() + o + sz);
+                    (k < h[0] ? wp.vertex.emplace_back(std::move(by)), void() : void(wp.index = std::move(by))), o += sz;
+                }
+            }
+            if (ok) wp.index_count = h[1], wp.index_type = h[2], wp.mode = h[3];
+            else wp = {};
+            logf("hr mirror draw at present %lld: water primitive %s: %zu vertex buffers (%s bytes), %u indices (type %u, mode %u)", (long long)present,
+                 ok ? "handed over" : "malformed", wp.vertex.size(), [&] { std::string t; for (const auto& x : wp.vertex) t += (t.empty() ? "" : " ") + std::to_string(x.size()); return t; }().c_str(),
+                 wp.index_count, wp.index_type, wp.mode);
+            std::string t;
+            char c[48];
+            if (!wp.vertex.empty()) for (size_t o = 0; o + 4 <= wp.vertex[0].size() && o < 0x40; o += 4) { float f; std::memcpy(&f, wp.vertex[0].data() + o, 4); std::snprintf(c, sizeof c, " %g", f); t += c; }
+            t += " | indices";
+            for (size_t o = 0; o < wp.index.size() && o < 8; o++) std::snprintf(c, sizeof c, " %u", wp.index[o]), t += c;
+            if (!scene.water_items.empty()) {
+                t += " | item 0 rows";
+                for (float f : scene.water_items[0].rows) std::snprintf(c, sizeof c, " %g", f), t += c;
+                t += " sphere";
+                for (float f : scene.water_items[0].sphere) std::snprintf(c, sizeof c, " %g", f), t += c;
+            }
+            logf("hr mirror draw at present %lld: water primitive vertex buffer 0:%s", (long long)present, t.c_str());
         }
         std::string views;
         for (const auto& [bank, by] : lit.engine_blocks)

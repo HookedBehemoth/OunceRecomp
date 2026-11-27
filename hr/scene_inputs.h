@@ -190,8 +190,24 @@ public:
         int32_t fog_type = 0;
         float caustics = 1;
         uint16_t flags = 0;
+        /// A plain item's (flags bit 3 clear, no unit) own rows item+0x20..+0x4f (3 x 4 floats, the world rows
+        /// hr/port/water/water_volume_list takes) and its view-test sphere item+0x50..+0x5f (centre, radius)
+        float rows[12] = {};
+        float sphere[4] = {};
     };
     virtual const std::vector<WaterItem>* water_list() const { return nullptr; }
+    /// The primitive pass_closest_surface draws a plain water item with (engine block 0x20200, file-like: built once at
+    /// the module's setup; work/handover/compare.md "Water Temple plain items"): the vertex object's attribute states
+    /// (16 x 4 bytes, V+0xe44) and stream states (16 x 8, V+0xe88), its vertex buffers' bytes, the index bytes, their
+    /// count, type (0 u8, 1 u16, 2 u32) and draw mode. Empty when not handed over
+    struct WaterPrimitive {
+        uint8_t attribs[0x40] = {};
+        uint8_t streams[0x80] = {};
+        std::vector<std::vector<uint8_t>> vertex;
+        std::vector<uint8_t> index;
+        uint32_t index_count = 0, index_type = 0, mode = 0;
+    };
+    virtual const WaterPrimitive* water_primitive() const { return nullptr; }
     /// The main view's sun shadow record F = [K+0xd60] + 0x15d0·view as cull_cpu_shapes' cascade test reads it
     /// (engine-computed: sun_shadow_cascade_setup 0x80733120, cascade_planes_build 0x80731c40; hr/port/cull/cascade_box.h
     /// SunShadow / ShadowContext / ShadowCascadePlanes): the sphere / box tests' pointers to member F+0x1d0 / +0x1d8 and
@@ -443,6 +459,8 @@ public:
     bool sun_shadow_given = false;
     const SunShadowRecord* sun_shadow_record() const override { return sun_shadow_given ? &sun_shadow_rec : nullptr; }
     const std::vector<WaterItem>* water_list() const override { return water_list_given ? &water_items : nullptr; }
+    WaterPrimitive water_prim;
+    const WaterPrimitive* water_primitive() const override { return water_prim.index.empty() ? nullptr : &water_prim; }
     const PassCull* pass_cull(int layer) const override {
         const auto it = pass_culls.find(layer);
         return it == pass_culls.end() ? nullptr : &it->second;
