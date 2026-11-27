@@ -1,5 +1,10 @@
 // Verified against 0x80828170 .. 0x8082881c, 0x80828e10 .. 0x80829558 (minus the spread blocks) by line on 2026-11-27:
-// UNVERIFIED: 0x8082881c..0x80828e0c, 0x80829250..0x808294ac (the dirty spread), not yet verified line by line
+// Verified against 0x8082881c .. 0x80828e0c, 0x80829250 .. 0x808294ac by line on 2026-11-27: 0 deviations fixed
+//   (ring_copies_refresh; its re-read h88 / +0x84 / +0x10 / +0x78: nothing stores them after 0x80828364 but the
+//   ring step (and #0xfffc keeps the count) and the dirty word; the identity writers store only through ctx+0x10.
+//   The refresh calls vtable +0x28 directly (2 per block address, 2 per flush, before the pool test) where the
+//   main function's devirtualizes it, and takes both slots by sxtw + madd: behind ring_block / ring_block_flush the
+//   same for a side-effect-free vfunc and slots < 2^31)
 //   0 deviations fixed, 3 listed (on the literal form, hr/port/shape_block.cpp; this file is its readability pass,
 //   object code identical: work/handover/tools/port_neutral.py)
 //   comments: the identity / zero constants read from the image ([g_84c9dee0] = 0x83f04fc4: the 3x4 identity rows,
