@@ -2992,6 +2992,20 @@ void draw(const Job& job, CmpFrame* subst_out) {
             logf("hr mirror draw at present %lld: occlusion depth (hr): %s", (long long)present, vwhy.c_str());
         if (!g->renderer.set_camera_alpha(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
             logf("hr mirror draw at present %lld: camera alpha (hr): %s", (long long)present, vwhy.c_str());
+        {   // (W6: the env cube capture on its port; its calls logged)
+            const bool ok = g->renderer.set_env_cube_port(scene.guest_objects(), vwhy);
+            if (scene.guest_objects()) {
+                const hr::EnvCubeRun& er = g->renderer.env_cube_port();
+                std::string miss;
+                for (uint64_t a : er.missing) {
+                    char b[24];
+                    std::snprintf(b, sizeof b, " %#llx", (unsigned long long)a);
+                    miss += b;
+                }
+                logf("hr mirror draw at present %lld: env cube port: %s; %zu ops, listener flags unmatched %u%s%s; calls: %s", (long long)present,
+                     ok ? "ran" : vwhy.c_str(), er.ops.size(), er.listener_mismatch, miss.empty() ? "" : "; missing:", miss.c_str(), er.log.c_str());
+            }
+        }
         {   // (W3's inputs, hr/occlusion_inputs.h: logged)
             hr::OcclusionInputs oi;
             if (!hr::parse_occlusion(scene.guest_objects(), oi, vwhy)) logf("hr mirror draw at present %lld: occlusion depth: %s", (long long)present, vwhy.c_str());
@@ -3035,6 +3049,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 for (int64_t c : counts) s += " " + std::to_string(c);
                 logf("hr mirror draw at present %lld: occlusion queries (hr):%s", (long long)present, s.c_str());
             }
+        }
+        {   // (W6: the raw cube's face the port's ops drew last: cube_face)
+            const int face = g->renderer.env_cube_port_face();
+            if (face >= 0 && g->renderer.read_cube_face(face, im, why)) put("cube_face", im);
+            logf("hr mirror draw at present %lld: env cube (hr): port faces %u (last %d), face draws %u %u %u %u %u %u", (long long)present,
+                 g->renderer.env_cube_port_faces(), face, g->renderer.cube_face_draws()[0], g->renderer.cube_face_draws()[1],
+                 g->renderer.cube_face_draws()[2], g->renderer.cube_face_draws()[3], g->renderer.cube_face_draws()[4], g->renderer.cube_face_draws()[5]);
         }
         {   // (W4: hr's camera alpha targets, and the result block's first words logged)
             if (g->renderer.read_camera_alpha(0, im, why)) put("camera_alpha", im);

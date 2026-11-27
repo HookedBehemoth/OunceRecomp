@@ -6404,8 +6404,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 for (int k = 0; k < 3; k++) spheres[4 * i + k] = (lo[k] + hi[k]) / 2, r2 += (hi[k] - lo[k]) * (hi[k] - lo[k]) / 4;
                 spheres[4 * i + 3] = std::sqrt(r2);
             }
-            for (int face = 0; face < 6 && !arena.full; face++) {
-                const Camera cam = cube_face_camera(face, ec->eye, ec->near, ec->far);
+            // (one face's rendering: the raw cube's layer `face` at mip 0 with the 128^2 depth cleared to depth_clear; the colour
+            // kept, or cleared to colour when clear_colour (pass_clear_helper's w3 bit 0))
+            bool face_open = false;
+            auto face_begin = [&](int face, const Camera& cam, bool clear_colour, const float* colour, float depth_clear) {
                 scene.face_camera = &cam;
                 fc.width = fc.height = kCubeSize;
                 barrier(cb, cube_depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -6413,21 +6415,26 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
                 VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO}, za{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
                 ca.imageView = cube_raw_rt_[face][0], ca.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-                ca.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                ca.loadOp = clear_colour ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                if (clear_colour) std::memcpy(ca.clearValue.color.float32, colour, 16);
                 za.imageView = cube_depth_view_, za.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
                 za.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, za.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-                za.clearValue.depthStencil = {1.0f, 0};
+                za.clearValue.depthStencil = {depth_clear, 0};
                 VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
                 ri.renderArea = {{0, 0}, {kCubeSize, kCubeSize}};
                 ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &ca, ri.pDepthAttachment = &za;
                 begin_rendering(cb, &ri);
                 pool_.bind(cb);
                 fixed_state(cb, dev, kCubeSize, kCubeSize);
+                face_open = true;
+            };
+            // (the cube key job's draws for a face: hr's own list (every instance's cube draws) under hr's cube cull from eye)
+            auto face_keys = [&](int face, const float* eye) {
                 const uint32_t before = st.draws;
                 // (the cull camera: the face's look-at camera with the cull near / far; view-space x, y, depth by its basis)
                 float fwd[3], right[3], upv[3];
                 {
-                    const Camera cc = cube_face_camera(face, ec->eye, ec->cull_near, ec->cull_far);
+                    const Camera cc = cube_face_camera(face, eye, ec->cull_near, ec->cull_far);
                     float n = 0;
                     for (int k = 0; k < 3; k++) fwd[k] = cc.target[k] - cc.eye[k], n += fwd[k] * fwd[k];
                     for (float& v : fwd) v /= std::sqrt(n);
@@ -6442,7 +6449,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 for (uint32_t i = 0; i < instances.size() && !arena.full; i++)
                     if (instances[i].model && !instances[i].model->cube_draws.empty()) {
                         const float* s = &spheres[4 * i];
-                        const float rel[3] = {s[0] - ec->eye[0], s[1] - ec->eye[1], s[2] - ec->eye[2]};
+                        const float rel[3] = {s[0] - eye[0], s[1] - eye[1], s[2] - eye[2]};
                         const float depth = rel[0] * fwd[0] + rel[1] * fwd[1] + rel[2] * fwd[2];
                         const float x = rel[0] * right[0] + rel[1] * right[1] + rel[2] * right[2];
                         const float y = rel[0] * upv[0] + rel[1] * upv[1] + rel[2] * upv[2];
@@ -6458,6 +6465,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 cube_face_draws_[face] = st.draws - before;
                 cube_face_kept_[face] = kept, cube_face_culled_[face] = culled;
                 st.draws = before;
+            };
+            // (the listener's phase 1, scene_listener_draw 0x80279e10: the cube sky, then the vfx)
+            auto face_sky = [&](int face) {
                 if (cube_sky && !arena.full) {
                     const std::vector<uint8_t> view(ec->sky_view[face], ec->sky_view[face] + 0xec), atm(ec->sky_atmosphere, ec->sky_atmosphere + 0xf0);
                     StageBinding sb[2];
@@ -6502,63 +6512,141 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vkCmdSetPrimitiveTopology(cb, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
                     cube_face_vfx_[face] = n;
                 }
-                end_rendering(cb);
-            }
-            scene.face_camera = nullptr;
-            fc = main_fc;
-            mem_barrier(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                        VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-                        VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            };
+            auto face_end = [&] {
+                if (face_open) end_rendering(cb);
+                face_open = false;
+            };
             // (pass_env_cube_face_end 0x802b7f70 -> pass_cubemap_filter 0x807d3000, after the sixth face: cubemap_mipmap for mip m = 1..7, all six layers of mip m as MRT (mask 0x3f),
             // ubo A the six face bases (0x130 bytes: the constants g_83e414a0.. and +0x120 = the first layer, 0 for a
             // 6-layer cube), ubo B (m - 1, 0, 0, 0) (pass_cubemap_filter); the source the raw cube itself, sampler 258)
-            std::vector<uint8_t> ubo_a(0x130, 0);
-            {
-                const float basis[6][3][3] = {{{0, 1, 0}, {0, 0, 1}, {-1, 0, 0}}, {{0, -1, 0}, {0, 0, 1}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}, {0, 0, -1}},
-                                              {{1, 0, 0}, {0, -1, 0}, {0, 0, 1}}, {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{-1, 0, 0}, {0, 0, 1}, {0, -1, 0}}};
-                for (int f = 0; f < 6; f++)
-                    for (int r = 0; r < 3; r++) std::memcpy(ubo_a.data() + 0x30 * f + 0x10 * r, basis[f][r], 12);
-            }
-            for (uint32_t m = 1; m < kCubeMips && !arena.full; m++) {
-                const uint32_t sz = std::max(1u, kCubeSize >> m);
-                std::vector<uint8_t> ubo_b(0x10, 0);
-                const float lod = (float)(m - 1);
-                std::memcpy(ubo_b.data(), &lod, 4);
-                // (the stages' reads (load_cube's note): the VS's c3 0x120 bytes = ubo A, the FS's c3 0x10 bytes = ubo B)
-                StageBinding sb[2];
-                sb[0].blocks = {{3, ubo_a}};
-                sb[1].blocks = {{3, ubo_b}};
-                sb[1].textures = {{0, Pool::handle(cube_raw_id_, (uint32_t)cube_sampler_)}};
-                VkRenderingAttachmentInfo ca[6];
-                for (int l = 0; l < 6; l++) {
-                    ca[l] = VkRenderingAttachmentInfo{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
-                    ca[l].imageView = cube_raw_rt_[l][m], ca[l].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
-                    ca[l].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ca[l].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+            auto cube_filter = [&] {
+                std::vector<uint8_t> ubo_a(0x130, 0);
+                {
+                    const float basis[6][3][3] = {{{0, 1, 0}, {0, 0, 1}, {-1, 0, 0}}, {{0, -1, 0}, {0, 0, 1}, {1, 0, 0}}, {{1, 0, 0}, {0, 1, 0}, {0, 0, -1}},
+                                                  {{1, 0, 0}, {0, -1, 0}, {0, 0, 1}}, {{1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{-1, 0, 0}, {0, 0, 1}, {0, -1, 0}}};
+                    for (int f = 0; f < 6; f++)
+                        for (int r = 0; r < 3; r++) std::memcpy(ubo_a.data() + 0x30 * f + 0x10 * r, basis[f][r], 12);
                 }
-                VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
-                ri.renderArea = {{0, 0}, {sz, sz}};
-                ri.layerCount = 1, ri.colorAttachmentCount = 6, ri.pColorAttachments = ca;
-                uint8_t push[kPushBytes] = {};
-                bind_banks(arena, zero.addr, pool_.window_table(), cube_mipmap_, sb, push);
-                if (arena.full) break;
-                begin_rendering(cb, &ri);
-                pool_.bind(cb);
-                fixed_state(cb, dev, sz, sz);
-                const VkBool32 off[6] = {};
-                const VkColorBlendEquationEXT eq[6] = {};
-                const VkColorComponentFlags wm[6] = {all_c, all_c, all_c, all_c, all_c, all_c};
-                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 6, off);
-                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 6, eq);
-                dev.vkCmdSetColorWriteMaskEXT(cb, 0, 6, wm);
-                VertexFetch qf[16];
-                quad_fetch(qf);
-                vertex_input_and_program(cb, dev, cube_mipmap_, qf, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
-                pool_.push(cb, push, kPushBytes);
-                vkCmdDraw(cb, 6, 1, 0, 0);
-                end_rendering(cb);
+                for (uint32_t m = 1; m < kCubeMips && !arena.full; m++) {
+                    const uint32_t sz = std::max(1u, kCubeSize >> m);
+                    std::vector<uint8_t> ubo_b(0x10, 0);
+                    const float lod = (float)(m - 1);
+                    std::memcpy(ubo_b.data(), &lod, 4);
+                    // (the stages' reads (load_cube's note): the VS's c3 0x120 bytes = ubo A, the FS's c3 0x10 bytes = ubo B)
+                    StageBinding sb[2];
+                    sb[0].blocks = {{3, ubo_a}};
+                    sb[1].blocks = {{3, ubo_b}};
+                    sb[1].textures = {{0, Pool::handle(cube_raw_id_, (uint32_t)cube_sampler_)}};
+                    VkRenderingAttachmentInfo ca[6];
+                    for (int l = 0; l < 6; l++) {
+                        ca[l] = VkRenderingAttachmentInfo{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+                        ca[l].imageView = cube_raw_rt_[l][m], ca[l].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+                        ca[l].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, ca[l].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                    }
+                    VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+                    ri.renderArea = {{0, 0}, {sz, sz}};
+                    ri.layerCount = 1, ri.colorAttachmentCount = 6, ri.pColorAttachments = ca;
+                    uint8_t push[kPushBytes] = {};
+                    bind_banks(arena, zero.addr, pool_.window_table(), cube_mipmap_, sb, push);
+                    if (arena.full) break;
+                    begin_rendering(cb, &ri);
+                    pool_.bind(cb);
+                    fixed_state(cb, dev, sz, sz);
+                    const VkBool32 off[6] = {};
+                    const VkColorBlendEquationEXT eq[6] = {};
+                    const VkColorComponentFlags wm[6] = {all_c, all_c, all_c, all_c, all_c, all_c};
+                    dev.vkCmdSetColorBlendEnableEXT(cb, 0, 6, off);
+                    dev.vkCmdSetColorBlendEquationEXT(cb, 0, 6, eq);
+                    dev.vkCmdSetColorWriteMaskEXT(cb, 0, 6, wm);
+                    VertexFetch qf[16];
+                    quad_fetch(qf);
+                    vertex_input_and_program(cb, dev, cube_mipmap_, qf, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+                    pool_.push(cb, push, kPushBytes);
+                    vkCmdDraw(cb, 6, 1, 0, 0);
+                    end_rendering(cb);
+                    mem_barrier(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                }
+            };
+            auto faces_done = [&] {
                 mem_barrier(VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            };
+            ec_port_faces_ = 0, ec_port_drawn_ = -1;
+            if (ec_port_.ran) {
+                // (the compared present: the env cube capture on its port (env_cube_port.h), its ops drawn in the engine's
+                // order. The faces the engine captures this frame, each: the camera's set-up (on the first face the raw
+                // cube cleared, f_8353ed30 / f_8353c990), the clear (pass_clear_helper), the listener phase 0 (not drawn:
+                // f_802b9490's lists), the key M+0x48 (hr's own cube list), phase 1 (the cube sky, the vfx), the bake lights
+                // (f_80289240: not drawn), the key M+0x148 (not drawn: hr has no second list), phase 2 (not drawn:
+                // bake_light_cube_draw), the face end; after the sixth face the filter)
+                Camera port_cam{};
+                float port_eye[3] = {};
+                int cur = -1;
+                for (const EnvCubeOp& o : ec_port_.ops) {
+                    if (arena.full) break;
+                    switch (o.kind) {
+                    case EnvCubeOp::kCubeClear: {
+                        face_end();
+                        const VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
+                        const VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0, kCubeMips, 0, 6};
+                        vkCmdClearColorImage(cb, cube_raw_.image, VK_IMAGE_LAYOUT_GENERAL, &black, 1, &all);
+                        mem_barrier(VK_PIPELINE_STAGE_2_CLEAR_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+                        break;
+                    }
+                    case EnvCubeOp::kFace:
+                        face_end();
+                        cur = o.face < 6 ? (int)o.face : -1;
+                        if (cur >= 0) port_cam = cube_face_camera(cur, o.eye, o.near_, o.far_), std::memcpy(port_eye, o.eye, sizeof port_eye);
+                        break;
+                    case EnvCubeOp::kClear:
+                        if (cur < 0) break;
+                        {
+                            float d;
+                            std::memcpy(&d, &o.depth, 4);
+                            face_begin(cur, port_cam, (o.a & 1) != 0, o.colour, d);
+                        }
+                        ec_port_faces_++, ec_port_drawn_ = cur;
+                        break;
+                    case EnvCubeOp::kKeyDraw:
+                        if (face_open && o.a == 0) face_keys(cur, port_eye);
+                        break;
+                    case EnvCubeOp::kListener:
+                        if (face_open && o.a == 1) face_sky(cur);
+                        break;
+                    case EnvCubeOp::kFaceEnd:
+                        face_end();
+                        faces_done();
+                        break;
+                    case EnvCubeOp::kFilter:
+                        face_end();
+                        faces_done();
+                        cube_filter();
+                        break;
+                    default:
+                        break;
+                    }
+                }
+                face_end();
+                scene.face_camera = nullptr;
+                fc = main_fc;
+                faces_done();
+            } else {
+                for (int face = 0; face < 6 && !arena.full; face++) {
+                    const Camera cam = cube_face_camera(face, ec->eye, ec->near, ec->far);
+                    face_begin(face, cam, false, nullptr, 1.0f);
+                    face_keys(face, ec->eye);
+                    face_sky(face);
+                    face_end();
+                }
+                scene.face_camera = nullptr;
+                fc = main_fc;
+                faces_done();
+                cube_filter();
             }
             // (pass_env_cubemap 0x8025fee0, the frame's copy: texture_cube_map into the probe cube, every mip, the six faces unblended (the
             // weight >= 1 path). Its one block, c3 at location 0 for both stages (the captures' 1edafd48 blocks): +0x20 the
@@ -8484,6 +8572,30 @@ bool Renderer::read_cube(int which, PostImage& out, std::string& error) {
     }
     dev.free_buffer(buf);
     return ok || (error = "read_cube: the submission failed", false);
+}
+
+bool Renderer::read_cube_face(int face, PostImage& out, std::string& error) {
+    if (face < 0 || face >= 6) return error = "read_cube_face: no such face", false;
+    PostImage all;
+    if (!read_cube(1, all, error)) return false;
+    size_t layer = 0;
+    for (uint32_t m = 0; m < kCubeMips; m++) layer += (size_t)std::max(1u, kCubeSize >> m) * std::max(1u, kCubeSize >> m) * 4;
+    const size_t at = layer * (size_t)face, n = (size_t)kCubeSize * kCubeSize * 4;
+    out.format = all.format, out.width = kCubeSize, out.height = kCubeSize;
+    out.bytes.assign(all.bytes.begin() + (ptrdiff_t)at, all.bytes.begin() + (ptrdiff_t)(at + n));
+    return true;
+}
+
+bool Renderer::set_env_cube_port(const GuestObjects* go, std::string& why) {
+    ec_port_ = EnvCubeRun{};
+    if (!go) return why = "no guest objects", false;
+    ec_port_ = env_cube_port_run(go);
+    if (!ec_port_.ran) {
+        why = ec_port_.why;
+        ec_port_.ops.clear();
+        return false;
+    }
+    return true;
 }
 
 bool Renderer::read_post(int which, PostImage& out, std::string& error) {

@@ -1606,6 +1606,8 @@ enum {
     SNAP_VFX_TEXDESC = 80,  /* (record) a descriptor id the effects bind (mirror_vfx_texture_handle): struct vfx_texdesc */
     SNAP_OCCLUSION = 82,    /* (record) pass_occlusion_depth's game-logic inputs and the query set (mirror_occlusion_inputs): struct occlusion_rec */
     SNAP_CAMERA_ALPHA = 83, /* (record) f_80291fc0's (the camera alpha renderer's) game-logic inputs (mirror_camera_alpha): struct camalpha_rec */
+    SNAP_ENV_CUBE = 84,     /* (record) the env cube capture's memory (mirror_env_cube_gate, kind 0) and the gate's query
+                               result (mirror_env_cube_query, kind 1): a header, then segments (see the hooks) */
     SNAP_CLUSTER = 81,      /* (record) view_frustum_cluster_dispatch's game-logic inputs at pass_compute_242's call
                                (mirror_cluster_inputs): struct cluster_rec, then its variable parts */
     SNAP_MATERIAL_RECORDS = 79,/* (record) per parameter table X: {u64 [X+0x20], u64 h[X+0x4a]}, then the records 0x18 each
@@ -4367,6 +4369,167 @@ PATCH_AT(0x80291670, word(0x94000254), before, none, mirror_camera_alpha, x0, x2
     }
     snap_record(SNAP_CAMERA_ALPHA, s_ca_buf, (uint32_t)(p - s_ca_buf));
 }
+/* W6, the env cube capture (SNAP_ENV_CUBE): the memory hr/port/render/env_cube_capture.h reads, as segments {u64 address,
+   u32 size, u32 0, the bytes padded to 8} after a header {u32 kind, u32 segments, u64 a, u64 b}. Kind 0 at
+   pass_env_cube_capture_gate's entry (0x80288be0: a = S (x0), b = V (x2)); kind 1 after its query call (0x80288c7c: a = the
+   result x0, its +0x40..+0x4f). Pointers are kept as the game holds them: a segment reached through a pointer sits at the
+   pointer's value (heap and relocated image addresses alike); what the code addresses directly (the GOT slots and the
+   image's constants) sits at its guest address. The projection class's vtable slots +0x58 / +0x60 hold guest code addresses
+   (view/projection.h compares them). */
+enum { kEcBuf = 0x40000 };
+static uint8_t s_ec_buf[kEcBuf];
+static uint32_t s_ec_used, s_ec_nseg;
+static void ec_begin(uint32_t kind, uint64_t a, uint64_t b) {
+    memset(s_ec_buf, 0, 24);
+    memcpy(s_ec_buf, &kind, 4), memcpy(s_ec_buf + 8, &a, 8), memcpy(s_ec_buf + 16, &b, 8);
+    s_ec_used = 24, s_ec_nseg = 0;
+}
+/* (n bytes read at src, kept at address at; 0 when unreadable or the buffer is full) */
+static int ec_seg_from(uint64_t at, uint64_t src, uint32_t n) {
+    if (!at || !src || !n) return 0;
+    const uint32_t need = 16 + ((n + 7) & ~7u);
+    if (s_ec_used + need > kEcBuf) return 0;
+    uint8_t *e = s_ec_buf + s_ec_used;
+    for (uint32_t k = 0, o = 24; k < s_ec_nseg; k++) {   /* (a segment taken before: kept once) */
+        uint64_t a;
+        uint32_t m;
+        memcpy(&a, s_ec_buf + o, 8), memcpy(&m, s_ec_buf + o + 8, 4);
+        if (a == at && m == n) return 1;
+        o += 16 + ((m + 7) & ~7u);
+    }
+    memset(e, 0, need);
+    if (!sread(src, e + 16, n)) return 0;
+    memcpy(e, &at, 8), memcpy(e + 8, &n, 4);
+    s_ec_used += need, s_ec_nseg++;
+    return 1;
+}
+static int ec_seg(uint64_t a, uint32_t n) { return ec_seg_from(a, a, n); }
+/* (an image address the code reads directly: kept at its guest address; returns the word there, 0 when n < 8) */
+static uint64_t ec_img(uint64_t guest, uint32_t n) {
+    ec_seg_from(guest, hos_img_addr(guest), n);
+    return n >= 8 ? rq(hos_img_addr(guest)) : 0;
+}
+/* (a code pointer slot: kept at at with its function's guest code address) */
+static void ec_code(uint64_t at, uint64_t src) {
+    if (!at || !src || s_ec_used + 24 > kEcBuf) return;
+    const uint64_t f = a64_guest_of(rq(src));
+    const uint32_t n = 8;
+    uint8_t *e = s_ec_buf + s_ec_used;
+    memset(e, 0, 24), memcpy(e, &at, 8), memcpy(e + 8, &n, 4), memcpy(e + 16, &f, 8);
+    s_ec_used += 24, s_ec_nseg++;
+}
+static void ec_end(void) {
+    memcpy(s_ec_buf + 4, &s_ec_nseg, 4);
+    snap_record(SNAP_ENV_CUBE, s_ec_buf, s_ec_used);
+}
+PATCH_AT(0x80288be0, word(0xd503237f), before, none, mirror_env_cube_gate, x0, x2) {
+    if (!level() || !x0 || !x2 || !snap_on()) return;
+    const uint64_t S = x0, V = x2;
+    ec_begin(0, S, V);
+    ec_seg(V + 0x54d8, 8), ec_seg(V + 0x5f0, 8), ec_seg(V + 8, 8);
+    ec_seg(S, 0x1f8);
+    const uint64_t s8 = rq(S + 8), O = rq(V + 0x5f0), M = rq(S + 0x1f0);
+    if (s8) ec_seg(s8 + 0x540, 8);
+    if (O) {   /* (the query object Q: [O+0x1f0] + 8, else [O+0x78], else [g_84cb5840]; Q's vtable slot 0) */
+        ec_seg(O + 0x78, 8), ec_seg(O + 0x88, 8), ec_seg(O + 0x1f0, 8);
+        const uint64_t q1 = rq(O + 0x1f0), q2 = rq(O + 0x78), qd = ec_img(0x84cb5840, 8);
+        const uint64_t qs[3] = {q1 ? q1 + 8 : 0, q2, qd};
+        for (int k = 0; k < 3; k++)
+            if (qs[k] && ec_seg(qs[k], 8)) ec_code(rq(qs[k]), rq(qs[k]));
+    }
+    ec_img(0x84c9e7e8, 8);
+    /* (the image's constants and GOT slots the port reads, and what the slots point to) */
+    ec_img(0x84ea18c0, 6 * 0x24), ec_img(0x83f47b44, 21 * 0x100), ec_img(0x84c20238, 8 * 16);
+    const uint64_t ld = ec_img(0x84ea1ba8, 8);
+    if (ld) ec_seg(ld + 0x40, 8);
+    ec_img(0x84e9f6b8, 4), ec_img(0x84d61fcc, 4), ec_img(0x84e9f6bc, 4);
+    ec_code(0x84c18df0 + 0x58, hos_img_addr(0x84c18df0 + 0x58)), ec_code(0x84c18df0 + 0x60, hos_img_addr(0x84c18df0 + 0x60));
+    const uint64_t gots4[] = {0x84cb4c38, 0x84cb4c40, 0x84cb4c48, 0x84ca5858};   /* (GOT slot -> a word) */
+    for (size_t k = 0; k < sizeof gots4 / sizeof *gots4; k++) {
+        const uint64_t p = ec_img(gots4[k], 8);
+        if (p) ec_seg(p, 4);
+    }
+    ec_img(0x84ca9cf0, 8);
+    {   /* (the GOT slot's word p: [[p] + 0x9cc] of g_84ca2d60; [p] of g_84ca9c68; [[p] + 0x1f0..] of g_84ca9c30; [p] of
+           g_84ca9c38; [[p] + 0x18] of g_84ca2d50) */
+        uint64_t p = ec_img(0x84ca2d60, 8);
+        if (p && ec_seg(p, 8) && rq(p)) ec_seg(rq(p) + 0x9cc, 4);
+        p = ec_img(0x84ca9c68, 8);
+        if (p) ec_seg(p, 8);
+        p = ec_img(0x84ca9c30, 8);
+        if (p && ec_seg(p, 8) && rq(p)) ec_seg(rq(p) + 0x1f0, 0x10);
+        p = ec_img(0x84ca9c38, 8);
+        if (p) ec_seg(p, 8);
+        p = ec_img(0x84ca2d50, 8);
+        if (p && ec_seg(p, 8) && rq(p)) ec_seg(rq(p) + 0x18, 8);
+        p = ec_img(0x84caa4a8, 8);   /* (the program set [[[[[g_84caa4a8]]+0x10]+0x3b0]+8], its +0x10 / +0x20 programs, their [P+0x70]) */
+        const uint64_t a = p && ec_seg(p, 8) ? rq(p) : 0, b = a && ec_seg(a + 0x10, 8) ? rq(a + 0x10) : 0;
+        const uint64_t c = b && ec_seg(b + 0x3b0, 8) ? rq(b + 0x3b0) : 0, set = c && ec_seg(c + 8, 8) ? rq(c + 8) : 0;
+        if (set && ec_seg(set + 0x10, 0x18))
+            for (uint32_t o = 0x10; o <= 0x20; o += 0x10) {
+                const uint64_t P = rq(set + o);
+                if (P && ec_seg(P + 0x70, 8) && rq(P + 0x70)) ec_seg(rq(P + 0x70), 4);
+            }
+    }
+    if (!M) {
+        ec_end();
+        return;
+    }
+    ec_seg(M, 0x12b8);
+    const uint64_t l = rq(M + 0x1140);
+    if (l && ec_seg(l, 8)) ec_code(rq(l), rq(l));
+    int32_t count = 0;
+    uint32_t nsetups = 0;
+    sread(M + 0xee8, &count, 4), sread(M + 0x248, &nsetups, 4);
+    if (nsetups && nsetups <= 0x40) ec_seg(rq(M + 0x250), 0xc0 * nsetups);
+    const uint64_t E0 = rq(M + 0xef0);
+    uint32_t faces = 0;
+    if (count > 0 && count <= 0x40 && E0 && ec_seg(E0, 0x1c0u * (uint32_t)count))
+        for (int32_t i = 0; i < count; i++) {
+            const uint64_t E = E0 + 0x1c0ull * (uint32_t)i, L = rq(E + 0x160);
+            if (!L) continue;
+            int8_t b8 = 0, b9 = 0;
+            sread(E + 0x1b8, &b8, 1), sread(E + 0x1b9, &b9, 1);
+            if (b8 < 6 && b9 > b8) faces += (uint32_t)((b9 < 6 ? b9 : 6) - b8);
+            const uint64_t o150 = rq(E + 0x150), P = rq(E + 0x1a8);
+            if (o150 && ec_seg(o150, 0x18) && rq(o150)) ec_code(rq(o150) + 0x28, rq(o150) + 0x28);
+            const uint64_t T = o150 ? rq(o150 + 0x10) : 0;
+            if (T) ec_seg(T, 0x7b0);
+            if (P) {
+                ec_seg(P + 0x2d8, 8), ec_seg(P + 0x460, 0x18);
+                const uint64_t l2 = rq(P + 0x460);
+                if (l2 && ec_seg(l2, 8)) ec_code(rq(l2), rq(l2));
+            }
+            if (rq(E + 0xc0)) ec_code(rq(E + 0xc0) + 0x20, rq(E + 0xc0) + 0x20);
+            ec_seg(L, 0x2d80);
+            const uint64_t tex = rq(L + 0x10);
+            if (tex) ec_seg(tex, 0xc0);
+            for (uint32_t k = 0; k < 8; k++) {   /* (the bake light slots' lights, positions and variants) */
+                const uint64_t slot = L + 0x2af0 + 0x50ull * k, light = rq(slot + 0x10), var = rq(slot + 0x20);
+                if (light && ec_seg(light, 0x10) && rq(light + 8)) ec_seg(rq(light + 8), 0xc);
+                if (var && ec_seg(var, 0x10) && rq(var + 8)) ec_seg(rq(var + 8), 0xf8);
+            }
+        }
+    if (faces && faces <= 0x40) ec_seg(rq(M + 0x270), 0x480 * faces);
+    ec_end();
+}
+PATCH_AT(0x80288c7c, word(0xaa0003e3), before, none, mirror_env_cube_query, x0) {
+    if (!level() || !snap_on()) return;
+    ec_begin(1, x0, 0);
+    if (x0) ec_seg(x0 + 0x40, 0x10);
+    ec_end();
+}
+/* (kind 2: the face's flags w[x29-0x5c] after the listener [M+0x1140] of phase a returned (b = the flags)) */
+static void ec_listener(uint32_t phase, uint64_t fp) {
+    if (!level() || !snap_on()) return;
+    uint32_t flags = 0;
+    sread(fp - 0x5c, &flags, 4);
+    ec_begin(2, phase, flags);
+    ec_end();
+}
+PATCH_AT(0x80288fb0, word(0xd63f0100), after, none, mirror_env_cube_listener0, x29) { ec_listener(0, x29); }
+PATCH_AT(0x80289058, word(0xd63f0100), after, none, mirror_env_cube_listener1, x29) { ec_listener(1, x29); }
+PATCH_AT(0x802891c4, word(0xd63f0100), after, none, mirror_env_cube_listener2, x29) { ec_listener(2, x29); }
 PATCH_AT(0x80664fbc, word(0x97f0c3dd), before, none, mirror_cluster_inputs, x0) {
     if (!level() || !x0) return;
     const uint64_t C = x0;

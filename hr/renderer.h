@@ -16,6 +16,7 @@
 #include "gpu.h"
 #include "model.h"
 #include "camera_alpha_inputs.h"
+#include "env_cube_port.h"
 #include "occlusion_inputs.h"
 #include "pool.h"
 #include "scene_inputs.h"
@@ -668,6 +669,9 @@ private:
     bool cube_static_ = false;   // (while recording: the static depth shadow's maps are drawn for this frame's key)
     uint32_t cube_face_draws_[6] = {}, cube_face_kept_[6] = {}, cube_face_culled_[6] = {};   // (instances kept / culled by the cube cull)
     uint32_t cube_face_vfx_[6] = {};   // (each face's vfx draws)
+    EnvCubeRun ec_port_;               // (set_env_cube_port's run: its ops drawn in place of the six faces when it ran)
+    uint32_t ec_port_faces_ = 0;       // (the faces the port's ops drew in the last frame)
+    int ec_port_drawn_ = -1;           // (the last of them, -1 none)
     std::string cube_why_;
     float cube_record_[4] = {};   // (gsys_user1 +0x80..+0x8c after the last frame's analyze)
     bool load_cube(Assets& assets, std::string& error);
@@ -701,6 +705,16 @@ public:
     const uint32_t* cube_face_vfx() const { return cube_face_vfx_; }
     /// The probe cube (which 0) or the raw cube (1), every layer and mip: layer-major, each layer's mips in order
     bool read_cube(int which, PostImage& out, std::string& error);
+    /// W6, the env cube capture: runs its port (hr/env_cube_port.h) on the compared present's hand-over; render then draws
+    /// the port's ops (the engine's faces of the frame, the filter) in place of hr's six faces. Null go, or a run that
+    /// did not complete, keeps hr's six faces. false: not run (why)
+    bool set_env_cube_port(const GuestObjects* go, std::string& why);
+    const EnvCubeRun& env_cube_port() const { return ec_port_; }
+    /// The faces the port's ops drew in the last frame and the last one (-1: none)
+    uint32_t env_cube_port_faces() const { return ec_port_faces_; }
+    int env_cube_port_face() const { return ec_port_drawn_; }
+    /// The raw cube's layer face at mip 0 (B10G11R11)
+    bool read_cube_face(int face, PostImage& out, std::string& error);
     bool cell_noise_ran() const { return cell_noise_drawn_; }   // (noise generator 1 drawn: read_fog(kFogVolumes) reads it)
     /// The volume fog: loaded and ready (else why not); whether the last frame ran it
     bool fog_ready(std::string& why) const { return why = fog_why_, fog_ready_; }
