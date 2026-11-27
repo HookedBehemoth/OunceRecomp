@@ -18,6 +18,8 @@ typedef struct {
     int validate;           /* the device with the validation layer */
     void (*log)(const char *line);   /* one line to the run's log, from any thread */
     int mirror_draw;        /* hr draws what the model mirror holds (hrhost/mirror_draw.h) */
+    void (*quit)(int code); /* null, or: the process ends (the log flushed) once the compared present's report is written
+                               (HR_COMPARE_EXIT=1: a compare run has no tail) */
 } hr_host_args;
 
 /* 0: hr is up (its device, the assets over the RomFS and the store, the translation cache); else the reason is logged.

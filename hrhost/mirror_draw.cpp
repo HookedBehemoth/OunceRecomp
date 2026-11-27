@@ -149,6 +149,17 @@ constexpr long long engine_block_lag(uint32_t bank) { return bank == 3 ? 2 : 0; 
 constexpr int kMainCameraSlot = 0;
 /// The first shadow cascade's camera slot (slots 5, 6, 7: tera_view_mask_build's shadow cameras)
 constexpr int kFirstCascadeSlot = 5;
+void (*g_quit)(int) = nullptr;   // (hr_host_args::quit)
+void logf(const char* fmt, ...);
+/// (after the compared present's report: the run ends when the host was given a quit and hr.compare_every is 0)
+void cmp_done_quit() {
+    int64_t every = 0;
+    {
+        std::lock_guard<std::mutex> l(g_cmp.lock);
+        every = g_cmp.every;
+    }
+    if (g_quit && every == 0) g_quit(0);
+}
 void logf(const char* fmt, ...) {
     char line[4096];
     std::va_list a;
@@ -438,8 +449,19 @@ void cmp_try(int64_t present) {
     if (!inputs.empty() && ours.job) cmp_substituted(present, order, game, where, inputs, ours, have_reads ? &reads : nullptr, sub_lines, sub_table);
     // (the table: every pass in order, unsubstituted (hr's own frame compared past the first divergence) and substituted)
     std::vector<std::string> table;
-    if (!sub_lines.empty()) {
+    {   // (also without inputs handed over: the unsubstituted column past the first divergence; substituted "not compared")
         const hr::cmp::Report all = hr::cmp::compare_frame(order, game, ours.targets, ours.draws, have_reads ? &reads : nullptr, true);
+        // (its detail too, every pass's ranking: report_all.txt, so a stage without handed-over inputs has them)
+        {
+            const std::string adir = out_dir + "/compare_" + std::to_string(present);
+            std::error_code aec;
+            std::filesystem::create_directories(adir, aec);
+            if (FILE* f = std::fopen((adir + "/report_all.txt").c_str(), "w")) {
+                for (const std::string& line : all.lines) std::fprintf(f, "%s\n", line.c_str());
+                for (const std::string& line : all.full) std::fprintf(f, "%s\n", line.c_str());
+                std::fclose(f);
+            }
+        }
         std::map<std::string, std::string> plain;
         for (const std::string& l : all.lines) plain[l.substr(0, l.find(':'))] = cmp_condense(l);
         table.push_back("| pass | unsubstituted | substituted | inputs |");
@@ -450,7 +472,7 @@ void cmp_try(int64_t present) {
                             (st != sub_table.end() ? st->second.first : "not compared") + " | " + (st != sub_table.end() ? st->second.second : "") + " |");
         }
     }
-    if (!r.diverged && sub_lines.empty()) return;
+    if (!r.diverged && sub_lines.empty() && table.empty()) return cmp_done_quit();
     // (it fired: the report and the diverging pair, hr's side with the draws of its aligned rendering)
     const std::string dir = out_dir + "/compare_" + std::to_string(present);
     std::error_code ec;
@@ -468,7 +490,7 @@ void cmp_try(int64_t present) {
             for (const std::string& line : table) std::fprintf(f, "%s\n", line.c_str());
             std::fclose(f);
         }
-    if (!r.diverged) return;
+    if (!r.diverged) return cmp_done_quit();
     bool ok = hr::cmp::write_target(dir + "/game_" + r.target + ".cmp", game[r.target], error);
     if (ours.targets.count(r.target)) {
         hr::cmp::Target z = std::move(ours.targets[r.target]);
@@ -479,6 +501,7 @@ void cmp_try(int64_t present) {
     }
     logf("hr compare at present %lld: first divergence %s (%s); %s %s", (long long)present, r.target.c_str(), r.klass.c_str(),
          ok ? "written to" : ("not all written (" + error + "):").c_str(), dir.c_str());
+    cmp_done_quit();
 }
 
 /// An RGBA8 PNG with stored (uncompressed) deflate blocks: no zlib in the game's process (about 4 bytes a pixel)
@@ -1427,6 +1450,121 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             logf("hr mirror draw at present %lld: water primitive vertex buffer 0:%s", (long long)present, t.c_str());
         }
+        // (the local depth shadow pass's inputs (engine block 0x21700, model_mirror.c mirror_local_shadow; game state))
+        {
+            long long at5 = -1;
+            if (const std::vector<uint8_t>* lb = engine_block_at(0x21700, at5); lb && !lb->empty()) {
+                hr::SceneInputs::LocalShadowInputs& ls = scene.local_shadow_in;
+                ls = {};
+                const uint8_t* d = lb->data();
+                size_t o = 0, n = lb->size();
+                bool ok = true;
+                auto take = [&](void* v, size_t k) { if (o + k > n) { ok = false; std::memset(v, 0, k); return; } std::memcpy(v, d + o, k); o += k; };
+                take(&ls.renderer_state, 1), take(&ls.renderer_variant, 4), take(&ls.call_flags, 4), take(&ls.rotation, 4);
+                take(&ls.graphics_9cc, 4), take(&ls.view_slot, 1), take(&ls.light_count, 4), take(&ls.wind_on, 1);
+                take(ls.wind_bias, 8), take(&ls.pass_list_count, 4), take(ls.default_bias, 8), take(&ls.wind_mode, 1);
+                take(&ls.mode, 4), take(&ls.flags, 4), take(&ls.lights_per_list_index, 4);
+                take(&ls.variation_count, 4), take(&ls.option_count, 4), take(ls.option_strides, 32);
+                take(ls.inv_view, 0x30), take(ls.view, 0x30), take(&ls.near_z, 4), take(&ls.far_z, 4), take(&ls.fovy, 4), take(&ls.aspect, 4);
+                take(ls.proj_slots, 32), take(ls.target_info, sizeof ls.target_info);
+                uint32_t nl = 0, np = 0, nc = 0;
+                take(&nl, 4);
+                for (uint32_t i = 0; ok && i < nl; i++) {
+                    hr::SceneInputs::LocalShadowInputs::Light L;
+                    take(&L.index, 4), take(&L.guest, 8);
+                    L.bytes.resize(0x770);
+                    take(L.bytes.data(), 0x770);
+                    ls.lights.push_back(std::move(L));
+                }
+                take(&np, 4);
+                for (uint32_t i = 0; ok && i < np; i++) {
+                    hr::SceneInputs::LocalShadowInputs::PassListEntry e;
+                    take(&e.view, 8), take(&e.view_slot, 1), take(&e.view_flags, 1), take(&e.view_element_flags, 2), take(e.view_bias, 8);
+                    take(&e.queue, 8), take(&e.required_mask, 4), take(&e.present_mask, 4), take(&e.registered_mask, 4);
+                    take(&e.record_count, 4), take(&e.key_record_limit, 4), take(&e.key_record_count, 4);
+                    ls.pass_list.push_back(e);
+                }
+                take(&nc, 4);
+                uint32_t matched = 0;
+                for (uint32_t i = 0; ok && i < nc; i++) {
+                    uint64_t m = 0;
+                    take(&m, 8);
+                    const auto u = m ? inst_of_unit.find(m) : inst_of_unit.end();
+                    ls.caster_models.push_back(m), ls.caster_instances.push_back(u != inst_of_unit.end() ? u->second : ~0u);
+                    matched += u != inst_of_unit.end();
+                }
+                if (ok) ls.present = at5;
+                else ls = {};
+                std::string t;
+                for (const auto& L : ls.lights) {
+                    uint32_t fl = 0;
+                    int32_t type = 0;
+                    std::memcpy(&fl, L.bytes.data() + 0x4f8, 4), std::memcpy(&type, L.bytes.data() + 0x6e8, 4);
+                    char c[96];
+                    std::snprintf(c, sizeof c, " [light %d type %#x flags %#x]", L.index, type, fl);
+                    if (t.size() < 1200) t += c;
+                }
+                logf("hr mirror draw at present %lld: local depth shadow inputs %s (present %lld): renderer %u, M mode %d flags %#x, %zu lights%s, %zu pass list entries, %zu caster models (%u with an hr instance), target %ux%u",
+                     (long long)present, ok ? "handed over" : "malformed", at5, ls.renderer_state, ls.mode, ls.flags, ls.lights.size(), t.c_str(), ls.pass_list.size(),
+                     ls.caster_models.size(), matched, (unsigned)(ls.target_info[0][0x40] | ls.target_info[0][0x41] << 8), (unsigned)(ls.target_info[0][0x42] | ls.target_info[0][0x43] << 8));
+            }
+        }
+        // (the effect system's per-frame state (engine block 0x21800, model_mirror.c mirror_vfx_state; game state))
+        {
+            long long at6 = -1;
+            if (const std::vector<uint8_t>* vb = engine_block_at(0x21800, at6); vb && !vb->empty()) {
+                using VS = hr::SceneInputs::VfxStateInputs;
+                VS& vs = scene.vfx_state_in;
+                vs = {};
+                const uint8_t* d = vb->data();
+                size_t o = 0, n = vb->size();
+                bool ok = true;
+                auto take = [&](void* v, size_t k) { if (o + k > n) { ok = false; std::memset(v, 0, k); return; } std::memcpy(v, d + o, k); o += k; };
+                auto bytes = [&](std::vector<uint8_t>& v, size_t k) { v.resize(k); take(v.data(), k); };
+                auto word = [](const std::vector<uint8_t>& v, size_t at) { int32_t w = 0; if (at + 4 <= v.size()) std::memcpy(&w, v.data() + at, 4); return w; };
+                take(&vs.eset_group_mask, 8), take(&vs.manager_flags, 4), take(&vs.method_enable, 4), take(&vs.selector_1404, 4), take(&vs.selector_1408, 4);
+                uint32_t ng = 0, nes = 0, nem = 0, nre = 0;
+                take(&ng, 4);
+                for (uint32_t g = 0; ok && g < ng; g++) {
+                    VS::Group G;
+                    take(&G.begin, 4), take(&G.end, 4);
+                    for (int32_t i = G.begin; ok && i < G.end; i++) {
+                        VS::Eset E;
+                        take(&E.guest, 8);
+                        if (E.guest) {
+                            nes++;
+                            bytes(E.bytes, 0x380), take(&E.sort_offset, 4), take(&E.owner_ready, 1);
+                            int32_t ne = word(E.bytes, 0x20);
+                            if (ne < 0 || ne > 64) ne = 0;
+                            for (int32_t k = 0; ok && k < ne; k++) {
+                                VS::Emitter M;
+                                take(&M.guest, 8);
+                                if (M.guest) {
+                                    nem++;
+                                    bytes(M.bytes, 0xd8), take(&M.owner_ready, 1);
+                                    int32_t nr = word(M.bytes, 0x58);
+                                    if (nr < 0 || nr > 16) nr = 0;
+                                    for (int32_t q = 0; ok && q < nr; q++) {
+                                        VS::Renderer R;
+                                        take(&R.guest, 8);
+                                        if (R.guest) nre++, bytes(R.bytes, 0x220), take(&R.mesh_ready, 4), take(&R.sort_enabled, 4);
+                                        M.renderers.push_back(std::move(R));
+                                    }
+                                }
+                                E.emitters.push_back(std::move(M));
+                            }
+                        }
+                        G.esets.push_back(std::move(E));
+                    }
+                    vs.groups.push_back(std::move(G));
+                }
+                ok = ok && o == n;
+                if (ok) vs.present = at6;
+                else vs = {};
+                logf("hr mirror draw at present %lld: effect state %s (present %lld): %u groups, %u emitter sets, %u emitters, %u renderers; group mask %#llx, flags %#x, methods %#x",
+                     (long long)present, ok ? "handed over" : "malformed", at6, ng, nes, nem, nre, (unsigned long long)vs.eset_group_mask, vs.manager_flags, vs.method_enable);
+            }
+        }
         std::string views;
         for (const auto& [bank, by] : lit.engine_blocks)
             if (bank >= 0x20000 && bank < 0x20100) views += " " + std::to_string(bank & 0xff);
@@ -1987,7 +2125,16 @@ void draw(const Job& job, CmpFrame* subst_out) {
             for (int k = 0; k < 5; k++)
                 if (g->renderer.read_water(k, im, why)) put(kWater[k], im);
         for (int k = 0; k < hr::SunShadow::kCascades; k++)
-            if (g->renderer.read_shadow(3 + k, im, why)) put(("cascade" + std::to_string(k)).c_str(), im);
+            if (g->renderer.read_shadow(3 + k, im, why)) {
+                put(("cascade" + std::to_string(k)).c_str(), im);
+                hr::PostImage ids;   // (the cascade's draw ids: the comparator's pixel attribution)
+                if (g->renderer.read_cascade_ids(k, ids, why)) {
+                    auto& v = f.targets["cascade" + std::to_string(k)].ids;
+                    v.resize(ids.bytes.size() / 4);
+                    std::memcpy(v.data(), ids.bytes.data(), v.size() * 4);
+                } else
+                    logf("hr mirror draw: cascade %d: %s", k, why.c_str());
+            }
         if (g->renderer.read_shadow(0, im, why)) put("shadow_mask", im);
         if (g->renderer.fog_ran() && g->renderer.read_post(10, im, why)) put("fog_pre_before", im);
         if (g->renderer.fog_ran() && g->renderer.read_post(11, im, why)) put("fog_pre_after", im);
@@ -2158,6 +2305,8 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     }
     push(std::move(j));
 }
+
+void mirror_draw_set_quit(void (*quit)(int)) { g_quit = quit; }
 
 void mirror_draw_cmp_config(int64_t present, int64_t every, const std::string& out_dir) {
     {

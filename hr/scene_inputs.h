@@ -208,6 +208,90 @@ public:
         uint32_t index_count = 0, index_type = 0, mode = 0;
     };
     virtual const WaterPrimitive* water_primitive() const { return nullptr; }
+    /// The local depth shadow pass's inputs as pass_local_shadow 0x80255be0 finds them (engine block 0x21700,
+    /// model_mirror.c mirror_local_shadow; game state, work/handover/compare.md "Local depth shadows: handed over").
+    /// Offsets are the engine's (hr/port/shadow/local_shadow_types.h, local_shadow_entry.h, local_shadow_pass.h)
+    struct LocalShadowInputs {
+        long long present = -1;
+        uint8_t renderer_state = 0;        // b[[a3+0xd08]+0x248] (0 also when [a3+0xd08] is null)
+        int32_t renderer_variant = 0;      // w[[a3+0xd08]+0x268]
+        uint32_t call_flags = 0;           // a6
+        int32_t rotation = 0;              // w[[g_84cb4c38]]
+        uint32_t graphics_9cc = 0;         // w[[[g_84ca2d60]]+0x9cc]
+        uint8_t view_slot = 0;             // b[a2+8]
+        int32_t light_count = 0;           // M+0xaa8
+        uint8_t wind_on = 0;               // M+0xad4
+        float wind_bias[2] = {};           // M+0xad8
+        uint32_t pass_list_count = 0;      // M+0xb10
+        float default_bias[2] = {};        // M+0xb4c
+        uint8_t wind_mode = 0;             // M+0xbc8
+        int32_t mode = 0;                  // M+0xc08
+        uint32_t flags = 0;                // M+0xc0c
+        int32_t lights_per_list_index = 0; // M+0xc60
+        uint32_t variation_count = 0, option_count = 0;   // [[M+0xa50]+8] +0x18, +0x28
+        uint16_t option_strides[16] = {};  // h[[obj+0x30] + 0x28k + 0x20]
+        float inv_view[3][4] = {};         // [a2+0x18]+0x30..+0x5f
+        float view[3][4] = {};             // a4+0x08..+0x37
+        float near_z = 0, far_z = 0, fovy = 0, aspect = 0;   // a5+0x98, +0x9c, +0xa0, +0xb0
+        uint64_t proj_slots[4] = {};       // [[a5]+0x20], +0x28, +0x30, +0x40 (guest; the inline getters when default)
+        uint8_t target_info[3][0x68] = {}; // [a2+0x48], [a2+0xc0], [a2+0xc8] +0..+0x67 (size words at +0x40, +0x42, +0x4a)
+        struct Light {
+            int32_t index = 0;             // [E+8]
+            uint64_t guest = 0;            // L = [E+0x10]
+            std::vector<uint8_t> bytes;    // L+0x100..+0x86f (byte i is L+0x100+i)
+        };
+        std::vector<Light> lights;         // [M+0xab0] in list order
+        struct PassListEntry {
+            uint64_t view = 0;             // [M+0xb18 + 16i] (guest)
+            uint8_t view_slot = 0, view_flags = 0;   // b[view+8], b[view+0xa]
+            uint16_t view_element_flags = 0;         // h[view+0xc]
+            float view_bias[2] = {};       // view+0x4d0, +0x4d4
+            uint64_t queue = 0;            // [M+0xb18 + 16i + 8] (guest)
+            uint32_t required_mask = 0, present_mask = 0, registered_mask = 0;   // queue +0x10, +0x14, +0x1c
+            int32_t record_count = 0;      // +0x2c
+            uint32_t key_record_limit = 0; // +0x30
+            int32_t key_record_count = 0;  // +0x40
+        };
+        std::vector<PassListEntry> pass_list;
+        std::vector<uint64_t> caster_models;      // [M+0xb38] (w[M+0xb30]) (guest)
+        std::vector<uint32_t> caster_instances;   // hr's instance of each caster model (~0u: none)
+    };
+    virtual const LocalShadowInputs* local_shadow() const { return nullptr; }
+    /// The effect system's per-frame state at the frame's first vfx_draw_list_build (engine block 0x21800,
+    /// model_mirror.c mirror_vfx_state; game state, work/handover/compare.md "Effects: handed over"). The objects'
+    /// bytes from +0 (hr/port/vfx/types.h VfxEmitterSet / VfxEmitter / VfxRenderer offsets); pointers are guest
+    struct VfxStateInputs {
+        long long present = -1;
+        uint64_t eset_group_mask = 0;          // [g_84ea2ea8]+0x1370
+        uint32_t manager_flags = 0;            // +0x1378
+        uint32_t method_enable = 0;            // +0x13ec
+        uint32_t selector_1404 = 0, selector_1408 = 0;
+        struct Renderer {
+            uint64_t guest = 0;
+            std::vector<uint8_t> bytes;        // +0..+0x21f
+            uint32_t mesh_ready = 0;           // w[[r+0x1f0]]
+            uint32_t sort_enabled = 0;         // w[[r+0x218]]
+        };
+        struct Emitter {
+            uint64_t guest = 0;
+            std::vector<uint8_t> bytes;        // +0..+0xd7
+            uint8_t owner_ready = 0;           // b[[[em+0x88]+0x30]+0x88]
+            std::vector<Renderer> renderers;   // [[em+0x50]][r], r < w[em+0x58]
+        };
+        struct Eset {
+            uint64_t guest = 0;
+            std::vector<uint8_t> bytes;        // +0..+0x37f
+            float sort_offset = 0;             // f[[e+0x50]] (0 when null)
+            uint8_t owner_ready = 0;           // b[[[e+0x378]+0x48]+0x60]
+            std::vector<Emitter> emitters;     // [[e+0xf0]][k], k < w[e+0x20]
+        };
+        struct Group {
+            int32_t begin = 0, end = 0;        // [sys+0x38] + 0xc g
+            std::vector<Eset> esets;           // slots begin..end, the null ones with guest 0
+        };
+        std::vector<Group> groups;             // w[sys+0x28]
+    };
+    virtual const VfxStateInputs* vfx_state() const { return nullptr; }
     /// The main view's sun shadow record F = [K+0xd60] + 0x15d0·view as cull_cpu_shapes' cascade test reads it
     /// (engine-computed: sun_shadow_cascade_setup 0x80733120, cascade_planes_build 0x80731c40; hr/port/cull/cascade_box.h
     /// SunShadow / ShadowContext / ShadowCascadePlanes): the sphere / box tests' pointers to member F+0x1d0 / +0x1d8 and
@@ -461,6 +545,10 @@ public:
     const std::vector<WaterItem>* water_list() const override { return water_list_given ? &water_items : nullptr; }
     WaterPrimitive water_prim;
     const WaterPrimitive* water_primitive() const override { return water_prim.index.empty() ? nullptr : &water_prim; }
+    LocalShadowInputs local_shadow_in;
+    const LocalShadowInputs* local_shadow() const override { return local_shadow_in.present < 0 ? nullptr : &local_shadow_in; }
+    VfxStateInputs vfx_state_in;
+    const VfxStateInputs* vfx_state() const override { return vfx_state_in.present < 0 ? nullptr : &vfx_state_in; }
     const PassCull* pass_cull(int layer) const override {
         const auto it = pass_culls.find(layer);
         return it == pass_culls.end() ? nullptr : &it->second;

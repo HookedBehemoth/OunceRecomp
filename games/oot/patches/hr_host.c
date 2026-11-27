@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "hos.h"
 #include "hos_paths.h"
 #include "os.h"
@@ -25,6 +26,12 @@ static char m_romfs[OS_PATH_MAX], m_store[OS_PATH_MAX], m_cache[OS_PATH_MAX];
 static hr_host_args m_args;
 
 static void log_line(const char *line) { hos_log("%s", line); }
+/* (HR_COMPARE_EXIT=1: hr ends the process once its compare report is written; the log flushed first) */
+static void quit_now(int code) {
+    hos_log("hr host: the compare report is written: the run ends here (HR_COMPARE_EXIT)");
+    hos_log_flush();
+    _exit(code);
+}
 /* (hr.compare: hr's comparator configured with the setting pair the renderer reads too, and the renderer's sink
    (renderer/vk_fence.cpp gpu_compare_sink) given hr's two entries: the game's targets of that frame, then done) */
 static void compare_wire(void) {
@@ -107,6 +114,10 @@ static int load(void) {
     m_args.validate = setting_bool(SET_HR_HOST_VALIDATE);
     m_args.mirror_draw = setting_bool(SET_HR_MIRROR_DRAW) && setting_int(SET_HR_MIRROR) > 0;
     m_args.log = log_line;
+    {
+        const char *q = getenv("HR_COMPARE_EXIT");
+        m_args.quit = q && q[0] == '1' ? quit_now : NULL;
+    }
     hos_log("hr host: hr starts on its own thread (RomFS %s, store %s, cache %s, validation %s)", m_romfs, m_store, m_cache,
             m_args.validate ? "on" : "off");
     if (!os_thread_start(init_thread, NULL, 1 << 20, "hr host init")) return hos_log("hr host: no thread for hr's init"), 0;

@@ -1616,6 +1616,154 @@ static void foliage_blocks_handover(void) {
    B = [obj+0x488] + 0x88 i, i < w[obj+0x480], the copy's mapped memory [B+0x18] (vegetation_ctx_update 0x80587d60),
    w[B+0x40] bytes. Engine block 0x20f00 | j << 4 | i, the bytes; for the presents near the dump. STOPGAP(foliage-ctx):
    engine-computed (the camera, the ResFoliageScene words, the step, the untraced words) until hr builds every word) */
+/* (the local depth shadow pass's inputs as pass_local_shadow 0x80255be0 (M x0, holder x1, view element a2 x2, a3 x3,
+   a4 x4, a5 x5, flags w6) finds them, past its stack setup at 0x80255c18 (before the gates: the block says whether
+   they pass). Engine block 0x21700 for the presents near the dump (work/handover/compare.md "Local depth shadows:
+   handed over" has the layout): a header of game-state words (the renderer gate b[[a3+0xd08]+0x248] and
+   w[+0x268], a6, the device rotation w[[g_84cb4c38]], w[[[g_84ca2d60]]+0x9cc], b[a2+8]; M's +0xaa8, +0xad4,
+   +0xad8[2], +0xb10, +0xb4c[2], +0xbc8, +0xc08, +0xc0c, +0xc60; the resolve programs' variation and option counts
+   and the option strides h[[obj+0x30] + 0x28k + 0x20], k < 16, obj = [[M+0xa50]+8]), the main camera
+   ([a2+0x18]+0x30..+0x5f, a4+0x08..+0x37, a5+0x98 / +0x9c / +0xa0 / +0xb0 and a5's vtable slots [[a5]+0x20],
+   +0x28, +0x30, +0x40), the target infos [a2+0x48], [a2+0xc0], [a2+0xc8] (0x68 bytes each); then the lights of
+   [M+0xab0] (w[M+0xaa8]) in list order, each {w light index [E+8], L = [E+0x10], L+0x100..+0x86f}; the pass list
+   M+0xb18 (w[M+0xb10]) {the view, b[view+8], b[view+0xa], h[view+0xc], f view+0x4d0[2], the queue, its +0x10,
+   +0x14, +0x1c, +0x2c, +0x30, +0x40 words}; the caster models [M+0xb38] (w[M+0xb30]) as guest pointers) */
+/* (the effect system's per-frame state the effect draws read (hr/port/vfx/README.md "Hand-over from the engine": the
+   state rows), at the frame's first vfx_draw_list_build 0x8027ce80 (x0 the system), for the presents near the dump.
+   Engine block 0x21800 (work/handover/compare.md "Effects: handed over" has the layout): the manager M = [g_84ea2ea8]
+   words +0x1370 (8), +0x1378, +0x13ec, +0x1404, +0x1408; the group count w[sys+0x28]; per group its range [sys+0x38]
+   + 0xc g and the esets [[sys+0x20] + 0x18 g][i], begin <= i < end: each {guest, its bytes +0..+0x37f, f[[e+0x50]]
+   (0 when null), b[[[e+0x378]+0x48]+0x60]}, then its emitters [[e+0xf0]][k], k < w[e+0x20]: {guest, bytes
+   +0..+0xd7, b[[[em+0x88]+0x30]+0x88]}, then the emitter's renderers [[em+0x50]][r], r < w[em+0x58]: {guest, bytes
+   +0..+0x21f, w[[r+0x1f0]], w[[r+0x218]]}) */
+static uint8_t s_vfx_buf[0x200000];
+static long long s_vfx_present = -1;
+static void vfx_put(uint32_t *o, const void *v, uint32_t n) {
+    if (*o + n > sizeof s_vfx_buf) return;
+    memcpy(s_vfx_buf + *o, v, n), *o += n;
+}
+static void vfx_read(uint32_t *o, uint64_t a, uint32_t n) {
+    if (*o + n > sizeof s_vfx_buf) return;
+    if (!a || !sread(a, s_vfx_buf + *o, n)) memset(s_vfx_buf + *o, 0, n);
+    *o += n;
+}
+static uint8_t vfx_byte(uint64_t a) {
+    uint8_t b = 0;
+    if (a) sread(a, &b, 1);
+    return b;
+}
+PATCH_AT(0x8027ce80, word(0xd503237f), before, none, mirror_vfx_state, x0) {
+    if (!level() || !hr.engine_block || !x0 || hos_present_count > dump_present() || hos_present_count + 4 < dump_present()) return;
+    if (__atomic_exchange_n(&s_vfx_present, hos_present_count, __ATOMIC_ACQ_REL) == hos_present_count) return;
+    const uint64_t sys = x0, M = rq(hos_img_addr(0x84ea2ea8));
+    uint32_t o = 0, ng = 0;
+    vfx_read(&o, M ? M + 0x1370 : 0, 8), vfx_read(&o, M ? M + 0x1378 : 0, 4), vfx_read(&o, M ? M + 0x13ec : 0, 4);
+    vfx_read(&o, M ? M + 0x1404 : 0, 4), vfx_read(&o, M ? M + 0x1408 : 0, 4);
+    sread(sys + 0x28, &ng, 4);
+    if (ng > 64) ng = 0;
+    vfx_put(&o, &ng, 4);
+    const uint64_t ges = rq(sys + 0x20), grs = rq(sys + 0x38);
+    for (uint32_t g = 0; g < ng; g++) {
+        int32_t r[2] = {0, 0};
+        if (grs) sread(grs + 0xcull * g, r, 8);
+        if (r[0] < 0 || r[1] < r[0] || r[1] - r[0] > 0x400) r[0] = r[1] = 0;
+        vfx_put(&o, r, 8);
+        const uint64_t arr = ges ? rq(ges + 0x18ull * g) : 0;
+        for (int32_t i = r[0]; i < r[1]; i++) {
+            const uint64_t e = arr ? rq(arr + 8ull * i) : 0;
+            vfx_put(&o, &e, 8);
+            if (!e) continue;
+            vfx_read(&o, e, 0x380);
+            const uint64_t so = rq(e + 0x50), ow = rq(e + 0x378);
+            vfx_read(&o, so, 4);
+            const uint8_t ready = ow ? vfx_byte(rq(ow + 0x48) ? rq(ow + 0x48) + 0x60 : 0) : 0;
+            vfx_put(&o, &ready, 1);
+            int32_t ne = 0;
+            sread(e + 0x20, &ne, 4);
+            if (ne < 0 || ne > 64) ne = 0;
+            const uint64_t ems = rq(e + 0xf0);
+            for (int32_t k = 0; k < ne; k++) {
+                const uint64_t em = ems ? rq(ems + 8ull * k) : 0;
+                vfx_put(&o, &em, 8);
+                if (!em) continue;
+                vfx_read(&o, em, 0xd8);
+                const uint64_t eo = rq(em + 0x88), eos = eo ? rq(eo + 0x30) : 0;
+                const uint8_t er = eos ? vfx_byte(eos + 0x88) : 0;
+                vfx_put(&o, &er, 1);
+                int32_t nr = 0;
+                sread(em + 0x58, &nr, 4);
+                if (nr < 0 || nr > 16) nr = 0;
+                const uint64_t rs = rq(em + 0x50);
+                for (int32_t q = 0; q < nr; q++) {
+                    const uint64_t rr = rs ? rq(rs + 8ull * q) : 0;
+                    vfx_put(&o, &rr, 8);
+                    if (!rr) continue;
+                    vfx_read(&o, rr, 0x220);
+                    vfx_read(&o, rq(rr + 0x1f0), 4), vfx_read(&o, rq(rr + 0x218), 4);
+                }
+            }
+        }
+    }
+    hr.engine_block(0x21800, hos_present_count, s_vfx_buf, o);
+}
+static uint8_t s_lds_buf[0x10000];
+static void lds_put(uint32_t *o, const void *v, uint32_t n) {
+    if (*o + n > sizeof s_lds_buf) return;
+    memcpy(s_lds_buf + *o, v, n), *o += n;
+}
+static void lds_read(uint32_t *o, uint64_t a, uint32_t n) {
+    if (*o + n > sizeof s_lds_buf) return;
+    if (!a || !sread(a, s_lds_buf + *o, n)) memset(s_lds_buf + *o, 0, n);
+    *o += n;
+}
+PATCH_AT(0x80255c18, word(0xf9468476), before, none, mirror_local_shadow, x0, x2, x3, x4, x5, w6) {
+    if (!level() || !hr.engine_block || !x0 || !x2 || hos_present_count > dump_present() || hos_present_count + 4 < dump_present()) return;
+    const uint64_t M = x0;
+    uint32_t o = 0;
+    const uint64_t R = rq(x3 + 0xd08);
+    uint8_t rgate = 0; uint32_t rvar = 0;
+    if (R) sread(R + 0x248, &rgate, 1), sread(R + 0x268, &rvar, 4);
+    lds_put(&o, &rgate, 1), lds_put(&o, &rvar, 4), lds_put(&o, &w6, 4);
+    lds_read(&o, rq(hos_img_addr(0x84cb4c38)), 4);
+    const uint64_t G = rq(rq(hos_img_addr(0x84ca2d60)));   /* (GOT slot, then the graphics object) */
+    lds_read(&o, G ? G + 0x9cc : 0, 4);
+    lds_read(&o, x2 + 8, 1);
+    lds_read(&o, M + 0xaa8, 4), lds_read(&o, M + 0xad4, 1), lds_read(&o, M + 0xad8, 8), lds_read(&o, M + 0xb10, 4);
+    lds_read(&o, M + 0xb4c, 8), lds_read(&o, M + 0xbc8, 1), lds_read(&o, M + 0xc08, 4), lds_read(&o, M + 0xc0c, 4);
+    lds_read(&o, M + 0xc60, 4);
+    const uint64_t a50 = rq(M + 0xa50), prog = a50 ? rq(a50 + 8) : 0, opts = prog ? rq(prog + 0x30) : 0;
+    lds_read(&o, prog ? prog + 0x18 : 0, 4), lds_read(&o, prog ? prog + 0x28 : 0, 4);
+    for (int k = 0; k < 16; k++) lds_read(&o, opts ? opts + 0x28ull * k + 0x20 : 0, 2);
+    const uint64_t cam = rq(x2 + 0x18), vt5 = rq(x5);
+    lds_read(&o, cam ? cam + 0x30 : 0, 0x30), lds_read(&o, x4 ? x4 + 8 : 0, 0x30);
+    lds_read(&o, x5 + 0x98, 4), lds_read(&o, x5 + 0x9c, 4), lds_read(&o, x5 + 0xa0, 4), lds_read(&o, x5 + 0xb0, 4);
+    lds_read(&o, vt5 ? vt5 + 0x20 : 0, 8), lds_read(&o, vt5 ? vt5 + 0x28 : 0, 8), lds_read(&o, vt5 ? vt5 + 0x30 : 0, 8), lds_read(&o, vt5 ? vt5 + 0x40 : 0, 8);
+    lds_read(&o, rq(x2 + 0x48), 0x68), lds_read(&o, rq(x2 + 0xc0), 0x68), lds_read(&o, rq(x2 + 0xc8), 0x68);
+    uint32_t nl = 0, np = 0, nc = 0;
+    sread(M + 0xaa8, &nl, 4), sread(M + 0xb10, &np, 4), sread(M + 0xb30, &nc, 4);
+    if (nl > 32) nl = 0;
+    if (np > 32) np = 0;
+    if (nc > 0x400) nc = 0;
+    lds_put(&o, &nl, 4);
+    const uint64_t lights = rq(M + 0xab0);
+    for (uint32_t i = 0; i < nl; i++) {
+        const uint64_t E = lights ? rq(lights + 8ull * i) : 0, L = E ? rq(E + 0x10) : 0;
+        lds_read(&o, E ? E + 8 : 0, 4), lds_put(&o, &L, 8), lds_read(&o, L ? L + 0x100 : 0, 0x770);
+    }
+    lds_put(&o, &np, 4);
+    const uint64_t pl = rq(M + 0xb18);
+    for (uint32_t i = 0; i < np; i++) {
+        const uint64_t V = pl ? rq(pl + 16ull * i) : 0, Q = pl ? rq(pl + 16ull * i + 8) : 0;
+        lds_put(&o, &V, 8), lds_read(&o, V ? V + 8 : 0, 1), lds_read(&o, V ? V + 0xa : 0, 1), lds_read(&o, V ? V + 0xc : 0, 2);
+        lds_read(&o, V ? V + 0x4d0 : 0, 8), lds_put(&o, &Q, 8);
+        lds_read(&o, Q ? Q + 0x10 : 0, 4), lds_read(&o, Q ? Q + 0x14 : 0, 4), lds_read(&o, Q ? Q + 0x1c : 0, 4);
+        lds_read(&o, Q ? Q + 0x2c : 0, 4), lds_read(&o, Q ? Q + 0x30 : 0, 4), lds_read(&o, Q ? Q + 0x40 : 0, 4);
+    }
+    lds_put(&o, &nc, 4);
+    const uint64_t cm = rq(M + 0xb38);
+    for (uint32_t i = 0; i < nc; i++) lds_read(&o, cm ? cm + 8ull * i : 0, 8);
+    hr.engine_block(0x21700, hos_present_count, s_lds_buf, o);
+}
 static uint8_t s_ctx_buf[0x1000];
 PATCH_AT(0x80587ae0, word(0x8b080260), before, none, mirror_foliage_ctx, x19) {
     if (!level() || !hr.engine_block || !x19 || hos_present_count > dump_present() || hos_present_count + 4 < dump_present()) return;
