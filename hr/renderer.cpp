@@ -2474,9 +2474,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // (the per-model probe light's slots and points (the manager, renderer.h). The game's owners: an actor model
     // component's update model_probe_point_update 0x8050d9f0 allocates a slot once (vfunc +0x10 0x82d032e0, from the free
     // list 1 .. N - 1; cached at component +0xf0, 0x8050e03c..0x8050e05c), writes shape param 6 = {slot, 0, 0, 0}
-    // (f_800a8ae0(unit, 6, ..): c4 +0xe0, an integer: 0x43 in the Deku capture's draws) into the model's units, and each
-    // frame stamps its point (vfunc +0x18 0x82d03360 at 0x8050e1d4): the model's box centre c = (min +0x3b8 + max +0x3c4) / 2
-    // through its world matrix (translation +0x31c, rows +0x328 / +0x334 / +0x340; 0x8050e144..0x8050e1a8).
+    // (f_800a8ae0(unit, 6, ..): c4 +0xe0, an integer: 0x43 in the Deku capture's draws) into the model's units, and on that
+    // allocating call only (0x8050e038 skips the step while +0xf0 != -1; port model/probe_point_update) sets its point
+    // (vfunc +0x18 0x82d03360 at 0x8050e1d4): the model's box centre c = (min +0x3b8 + max +0x3c4) / 2 through its world
+    // matrix (translation +0x31c, rows +0x328 / +0x334 / +0x340; 0x8050e144..0x8050e1a8). Not each frame: f_810a54c0 frees
+    // the slot and resets +0xf0 to -1, so the next update allocates and sets it again.
     // STOPGAP(probe-slot-owner): the zoo has no actor components: every instance whose draws read storage gsys_user6
     // gets a slot, 1, 2, .. in instance order, and its point is the model's drawn box (GpuModel::box_lo / box_hi, not the
     // game's +0x3b8 box, whose writer is not traced) through the instance's world matrix)
@@ -5150,7 +5152,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (the per-model probe light: cull_gpu_dispatch 0x80364080, which pass_scene_pipeline calls at 0x80661048 after
         // pass_env_cube_compute (0x80661004). It returns unless mgr +0x328 == 1 and [[g_84e5e258+0x1e8]+0xe20] bit 1 is set
         // (both hold in the Deku capture, which has the dispatch). It uploads the points stamped this frame into +0xf0
-        // (all of the zoo's: every point is stamped every frame, so no stale ones), then binds and dispatches 8x1x1
+        // (hr stamps every point every frame (the zoo has no slot owners); the game sets a point when its slot is
+        // allocated), then binds and dispatches 8x1x1
         // (0x803645f0): each of 8 x 128 threads interpolates (count >> 10) + 1 points (C, IR))
         probe_frame_ = false, probe_points_ = 0;
         if (probe_ready_ && !probe_points.empty() && place_user1()) {

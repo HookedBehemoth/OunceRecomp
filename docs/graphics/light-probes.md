@@ -18,7 +18,9 @@ The zoo runs `light_probe_interpolator` and binds its ResultBuffer as `gsys_user
 ### STOPGAP(probe-slot-owner): who owns a slot
 
 The actor model component's update `model_probe_point_update` 0x8050d9f0 allocates the slot (cached at component
-+0xf0) and stamps the point each frame: the centre of the model's box (min +0x3b8, max +0x3c4) through its world
++0xf0) and sets the point on that allocating call only, not each frame (C, port `model/probe_point_update`:
+0x8050e038 skips the step while +0xf0 != -1; `f_810a54c0` frees the slot and resets +0xf0 to -1, so the next update
+allocates and sets it again): the centre of the model's box (min +0x3b8, max +0x3c4) through its world
 matrix +0x31c..+0x340 (C). It writes the slot into every shape unit with `shape_user_param_write` 0x800a8ae0
 (`unit, 6, {slot, 0, 0, 0}`); the slot goes back with the manager's free `probe_points_free` 0x82d033e0. When a global flag is set or `[owner+0x270]+0x3b0` != 0, the point comes from
 `[model+0x70]` or `f_807e5bb0` instead (I: the actor or bone position). Two other owners exist (C):
