@@ -116,7 +116,10 @@ void phase4_update(const void* object, View* view, const void* a2, const void* a
 /// f_80499dd0 ([scene+0xc10], view index): phase 4's tail call (meaning unknown)
 void phase4_c10_update(C10Object* c10, uint32_t view_index);
 /// sun_shadow_split_update 0x80492370 ([b30], view index, camera +0x60, shadow record +0x608, the cascade record,
-/// [frame+0x1b28])
+/// [frame+0x1b28]). Ported: shadow/sun_shadow_split_update.h, hr::port::shadow::sun_shadow_split_update(Q = sun,
+/// view index, C = camera_60, R+0x608 = cascade_area, the cascade record (its +0x7220), b28) on the engine layouts
+/// (SunShadowQuality, SplitCamera, SplitDepthRange, SplitDepthSource, SplitB28); Sun / CascadeRecord / B28Object
+/// here are host models, so the hook's implementation adapts them (or holds the guest bytes) and calls it.
 void sun_shadow_split_update(Sun* sun, uint32_t view_index, const uint8_t* camera_60, uint8_t* cascade_area,
                              CascadeRecord* cascade, B28Object* b28);
 /// f_80494020 (frame d60 record + 0x398): meaning unknown

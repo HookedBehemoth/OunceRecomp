@@ -54,7 +54,9 @@ struct SunShadow {
 struct ShadowContext {
     uint32_t shadow_count = 0;          // A+0x278 (ctx+0xd58): a view at or past it uses shadow 0
     const SunShadow* shadows = nullptr; // A+0x280 (ctx+0xd60): 0x15d0 bytes each
-    float cascade_skip_limit[16] = {};  // A+0x2a8 + 8k (ctx+0xd88 + 8k): t <= it skips cascade k (meaning unknown)
+    float cascade_skip_limit[16] = {};  // A+0x2a8 + 8k (ctx+0xd88 + 8k): t <= it skips cascade k (meaning unknown);
+                                        // written per frame by sun_shadow_split_update (shadow/
+                                        // sun_shadow_split_update.h: lerp(Q+0xf4, Q+0xf8, Q+0xf0) for k < n)
 };
 
 /// The engine's default box test (the code address the pointer to member names; adr at 0x83622660)

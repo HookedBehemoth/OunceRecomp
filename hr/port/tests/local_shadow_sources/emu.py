@@ -50,6 +50,21 @@ def put(buf, off, bits): struct.pack_into('<I', buf, off, bits & 0xffffffff)
 def sreg(n, bits): uc.reg_write(UC_ARM64_REG_S0 + n, bits & 0xffffffff)
 def rb(n): return bytearray(rng_g.getrandbits(8) for _ in range(n))
 
+# Coverage of the sources section: the camera terms 0x8049dde0..0x8049de78 and the instructions statically reachable
+# from 0x8049df48 before 0x8049e174 (607: the fades, D, the intensity, the AO fade and the min depth with their
+# out-of-line blocks, the L+0x5f8 bit 7 / 13 / 24 and M+0xc08 == 1 paths included)
+SRC_RUNS = ((0x8049dde0, 0x8049de78), (0x8049df48, 0x8049e170), (0x8049f2a0, 0x8049f45c), (0x8049f50c, 0x8049f5a8),
+            (0x8049f5b8, 0x8049f660), (0x8049f710, 0x8049f82c), (0x8049f8b8, 0x8049f8d0), (0x8049f940, 0x8049f980),
+            (0x8049f9b0, 0x8049f9e8), (0x8049fa0c, 0x8049fa64), (0x8049fdf4, 0x8049fdf8), (0x8049fea8, 0x8049feb0),
+            (0x8049ff68, 0x8049ff7c), (0x804a0068, 0x804a009c), (0x804a0160, 0x804a0190), (0x804a01d4, 0x804a0330),
+            (0x804a054c, 0x804a057c))
+SRC_RANGE = set(a for lo, hi in SRC_RUNS for a in range(lo, hi + 4, 4))
+hits = set()
+def block(uc, addr, size, ud):
+    for a in range(addr, addr + size, 4):
+        if a in SRC_RANGE: hits.add(a)
+uc.hook_add(UC_HOOK_BLOCK, block, begin=0x8049dde0, end=0x804a0580)
+
 stopped = []
 def run(begin, until, count=20000):
     stopped.clear()
@@ -105,6 +120,9 @@ def sources(rng, out):
     focus = [rf(rng, sc) for _ in range(3)]
     mat = [rf(rng, 2, 0.03) for _ in range(12)]
     if rng.random() < 0.1: mat = [rf(rng, 1e3, 0.1) for _ in range(12)]
+    if rng.random() < 0.03:    # the eye at the origin and the sphere on it: the AO fade's zero vector (B391)
+        mat = [rf(rng, 2, 0.03) if k % 4 != 3 else 0 for k in range(12)]
+        for k in range(3): put(lb, 0x6a4 + 4 * k, rng.choice([0, 0x80000000, 1]))
     s1arg = rf(rng, 2)
     uc.mem_write(L, bytes(lb)); uc.mem_write(M, bytes(mb)); uc.mem_write(ENV, bytes(env))
     uc.mem_write(C18 + 0x150, struct.pack('<Q', CFG + 0x40))
@@ -197,5 +215,30 @@ def main():
     for fn, cnt in zip((sources, bounds, rect, end), n):
         for _ in range(cnt): fn(rng, out)
     out.close()
+    miss = sorted(SRC_RANGE - hits)
+    print('coverage: %d / %d' % (len(SRC_RANGE & hits), len(SRC_RANGE)), file=sys.stderr)
+    print('unreached: ' + (' '.join('%x' % a for a in miss) or 'none'), file=sys.stderr)
+    # mutations in the sources section (the bit 7 / 13 / 24 and M+0xc08 == 1 paths first): caught when the first 400
+    # sources cases' results differ from the unmutated engine's
+    import io
+    def sources_bytes():
+        global rng_g
+        r = random.Random(12345); rng_g = r; b = io.BytesIO()
+        for _ in range(400):
+            try: sources(r, b)
+            except (UcError, AssertionError): b.write(b'fault')
+        return b.getvalue()
+    ref = sources_bytes()
+    muts = [(0x8049e128, 1 << 19), (0x8049e150, 1 << 19), (0x8049e13c, 1 << 19), (0x8049e144, 1 << 10),
+            (0x8049e158, 1 << 10), (0x8049e0c0, 1 << 10), (0x8049f510, 1 << 19), (0x8049f5c4, 1 << 19),
+            (0x8049e0f4, 1 << 19), (0x8049e120, 1 << 19)]
+    caught = 0
+    for addr, mask in muts:
+        w = struct.unpack_from('<I', img, addr - B)[0]
+        uc.mem_write(addr, struct.pack('<I', w ^ mask))
+        if sources_bytes() != ref: caught += 1
+        else: print('mutation not caught: %x' % addr, file=sys.stderr)
+        uc.mem_write(addr, struct.pack('<I', w))
+    print('mutations: %d / %d' % (caught, len(muts)), file=sys.stderr)
 
 main()
