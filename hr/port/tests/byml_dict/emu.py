@@ -105,8 +105,9 @@ def main():
                        (UC_ARM64_REG_SP, SP), (UC_ARM64_REG_X30, END)):
             uc.reg_write(reg, v)
         stopped.clear()
+        uc.ctl_flush_tb()
         uc.emu_start(FN, END + 4, count=100000)
-        assert stopped == [END], (i, hex(uc.reg_read(UC_ARM64_REG_PC)))
+        assert stopped == [END] and uc.reg_read(UC_ARM64_REG_PC) == END, (i, hex(uc.reg_read(UC_ARM64_REG_PC)))
         ret = uc.reg_read(UC_ARM64_REG_X0) & 1
         o = struct.unpack('<I', uc.mem_read(OUT, 4))[0]
         out.write(f); out.write(struct.pack('<IB', node, typ)); out.write(key.ljust(64, b'\0'))

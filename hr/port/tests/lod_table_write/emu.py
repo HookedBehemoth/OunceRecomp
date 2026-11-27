@@ -75,8 +75,10 @@ def main():
         for reg, v in ((UC_ARM64_REG_X0, M), (UC_ARM64_REG_X1, U), (UC_ARM64_REG_SP, SP), (UC_ARM64_REG_X30, END)):
             uc.reg_write(reg, v)
         stopped.clear()
+        uc.ctl_flush_tb()
         uc.emu_start(0x80516d50, END + 4, count=10000)
         assert stopped == [END], (i, hex(uc.reg_read(UC_ARM64_REG_PC)))
+        assert uc.reg_read(UC_ARM64_REG_PC) == END, (i, hex(uc.reg_read(UC_ARM64_REG_PC)))
         out.write(bytes(m)); out.write(bytes(q)); out.write(struct.pack('<Bi', lod, views)); out.write(tables)
         out.write(bytes(uc.mem_read(Q, 0xa0))); out.write(bytes(uc.mem_read(T, NT * 0x100)))
     out.close()

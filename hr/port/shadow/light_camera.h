@@ -1,3 +1,4 @@
+// STATUS 2026-11-27: deviation found (NaN sign: the host's 0xffc00000 where the engine gives the default NaN 0x7fc00000), fix pending. The bitwise test found it; the verification line below did not check NaN-producing operations.
 // Verified against 0x8049def4..0x8049dfdc and 0x8049e160..0x8049ef5c (with their out-of-line blocks) by line on
 // 2026-11-27: 3 deviations fixed. Differential test: hr/port/tests/light_camera/.
 // The local depth shadow's box and light camera: the two sections of light_local_shadow_update (0x8049dd00, called

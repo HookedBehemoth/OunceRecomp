@@ -162,6 +162,7 @@ def main():
         uc.reg_write(UC_ARM64_REG_X0, CTX); uc.reg_write(UC_ARM64_REG_X1, OUT); uc.reg_write(UC_ARM64_REG_X2, INP)
         uc.reg_write(UC_ARM64_REG_X30, RET)
         uc.reg_write(UC_ARM64_REG_V0, struct.unpack('<I', struct.pack('<f', s))[0])
+        uc.ctl_flush_tb()
         uc.emu_start(FN, RET, count=200000)
         assert uc.reg_read(UC_ARM64_REG_PC) == RET, hex(uc.reg_read(UC_ARM64_REG_PC))
         seen.add((FMT_A[fmt], tuple(e[0] for e in (struct.unpack_from('<I', l) for l in st['log']))))

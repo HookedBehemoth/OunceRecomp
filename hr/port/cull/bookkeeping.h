@@ -1,4 +1,5 @@
-// UNVERIFIED (tested by emulation: hr/port/tests/instances_view_inlined; line verification pending)
+// UNVERIFIED (tested by emulation against the out-of-line bodies: hr/port/tests/cull_bookkeeping; line verification
+// pending; the inlined copies in entries 79 / 111 are not compared)
 //
 // Ports: cull_query_block_alloc 0x8366d570 (170 instructions), cull_query_result_read 0x8356ae30 (42),
 // cull_instance_lod_flush 0x835b21f0 (148), cull_arena_commit 0x81236090 (45). Each is out of line in the engine
@@ -141,7 +142,7 @@ struct BookkeepingHooks {
     virtual uint32_t memory_pool_flags(const GpuMemoryPool& p) = 0;
     /// nvnMemoryPoolFlushMappedRange (pfn [g_84cadbd0])
     virtual void memory_pool_flush(const GpuMemoryPool& p, uint64_t offset, uint64_t size) = 0;
-    /// nvnMemoryPoolInvalidateMappedRange (pfn [g_84cadbd8])
+    /// nvnMemoryPoolInvalidateMappedRange (pfn g_84d67398, read directly)
     virtual void memory_pool_invalidate(const GpuMemoryPool& p, uint64_t offset, uint64_t size) = 0;
     /// nvnBufferFinalize(B+0x50) (pfn [g_84cad828])
     virtual void buffer_finalize(QueryBlock& b) = 0;

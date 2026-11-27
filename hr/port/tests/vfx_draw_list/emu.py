@@ -110,7 +110,7 @@ XR = [UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X3, UC_ARM
 VR = [getattr(sys.modules['unicorn.arm64_const'], 'UC_ARM64_REG_Q%d' % i) for i in range(8)]
 def cb_block(a):
     b = bytearray(uc.mem_read(a, 0xf8))
-    b[0xac:0xb0] = b'\0\0\0\0'                         # CB+0xac: not written by by_method / scene_method
+    b[0xac:0xb0] = b'\0\0\0\0'                         # CB+0xac: never stored (by_method 0x8027bfe0 sp+0xbc, scene_method 0x8027c330 sp+0xcc): undefined
     return bytes(b)
 
 def on_stub(k):
@@ -122,7 +122,7 @@ def on_stub(k):
     elif k in (0x27, 0x28):
         vals = xs[:3] + [xs[3] & 0xffffffff, xs[4]]
         blk = bytearray(uc.mem_read(xs[5], 0x8c))
-        blk[0x74:0x78] = b'\0\0\0\0'                   # +0x74: not written by f_812adae0 / f_812ae1e0
+        blk[0x74:0x78] = b'\0\0\0\0'                   # +0x74: never stored (0x812adae0 / 0x812ae1e0: sp+0x6c..0x73 then +0x78): undefined
         blk = bytes(blk)
     elif k == ID_TYPE: vals = xs[:1]
     elif k == ID_KEY: vals, blk = xs[:1], bytes(uc.mem_read(xs[1], 24))

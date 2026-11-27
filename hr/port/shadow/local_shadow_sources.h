@@ -1,3 +1,4 @@
+// STATUS 2026-11-27: deviation found (NaN sign: the host's 0xffc00000 where the engine gives the default NaN 0x7fc00000), fix pending. The bitwise test found it; the verification line below did not check NaN-producing operations.
 // Verified against 0x800d9c5c..0x800d9c74, 0x831e65fc..0x831e68d4, 0x8049f830..0x8049f8b4, 0x8049fa68..0x8049fad4
 // and 0x8049dd94..0x8049de54, 0x8049dfe0..0x8049e170 with their out-of-line blocks by line on 2026-11-27: 1 deviation
 // fixed

@@ -1,3 +1,4 @@
+// STATUS 2026-11-27: bitwise test pending (suspected NaN deviation: plain x86 arithmetic and std::fma on NaN inputs); the verification line below did not check NaN-producing operations.
 // Verified against f_83a6ce60 0x83a6ce60..0x83a6cf80, 0x83ab6450..0x83ab6578, 0x83ab6580..0x83ab6758 by line on 2026-11-27: 0 deviations fixed (and by differential test, hr/port/tests/terrain_height_view/)
 // The node test's corner height samplers (mode 3D: TeraViewParams::mode_3d == 1): tera_height_sample 0x83ab6580 (118
 // instructions), tera_height_sample_bounded 0x83ab6450 (74) and their cell split f_83a6ce60 (72). Declared in

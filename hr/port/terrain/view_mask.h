@@ -1,3 +1,4 @@
+// STATUS 2026-11-27: bitwise test pending (suspected NaN deviation: plain x86 arithmetic and std::fma on NaN inputs); the verification line below did not check NaN-producing operations.
 // Verified against 0x8043d720..0x8043e080, 0x8043e080..0x8043e600, 0x834bcd60..0x834bcefc and 0x834bcf00..0x834bd0d4 by line on 2026-11-27: 3 deviations fixed
 //   tera_view_mask_build: the deformable group is compared with the whole stack word [sp+8] (ldr w at 0x8043da8c), the
 //   camera index is all of w3 (mov w25, w3; both were a byte); the cascade view index is signed (smaddl at 0x8043d9e4).

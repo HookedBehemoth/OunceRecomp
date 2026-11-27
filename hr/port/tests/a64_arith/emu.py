@@ -32,7 +32,9 @@ def main():
         uc.reg_write(UC_ARM64_REG_FPCR, 0)
         for r, w in zip((UC_ARM64_REG_S0, UC_ARM64_REG_S1, UC_ARM64_REG_S2), x): uc.reg_write(r, w)
         uc.reg_write(UC_ARM64_REG_X30, CODE + 0x800)
+        uc.ctl_flush_tb()
         uc.emu_start(CODE + 8 * op, CODE + 0x800, count=4)
+        assert uc.reg_read(UC_ARM64_REG_PC) == CODE + 0x800, hex(uc.reg_read(UC_ARM64_REG_PC))
         r = uc.reg_read(UC_ARM64_REG_S0) & 0xffffffff
         out.write(struct.pack('<5I', op, x[0], x[1], x[2], r))
 

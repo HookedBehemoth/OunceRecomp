@@ -33,7 +33,8 @@ void cascade_light_basis(const CascadeFitState& state, float light_view[12], flo
 /// address of the up vector ((0, 0, 1) in the image). Ported: shadow/cascade_light_basis.cpp (README row 28b)
 void cascade_light_basis_type2(const CascadeFitState& state, float light_view[12], float light_proj[16],
                                uint64_t g_84c9e680);
-/// sun_shadow_slice_body 0x807352f0 (x0 R+0x80, x1 view, x2 proj, s0 near, s1 far)
+/// sun_shadow_slice_body 0x807352f0 (x0 R+0x80, x1 view, x2 proj, s0 near, s1 far): the slice body. Ported:
+/// shadow/sun_shadow_slice_body.cpp (README row 28c; the singular-inverse frame residue passed as zeros, I)
 void sun_shadow_slice_body(CascadeFitRecord& record, const float camera_view[12], const float camera_proj[16],
                            float near_distance, float far_distance);
 /// sun_shadow_lispsm_fit 0x80733be0 (x0 R, x1 R+0x2e8, w2 1, x3 &g_83f4990c (an int32 1), d0 = d1 = 0): fits

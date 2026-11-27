@@ -1,7 +1,7 @@
 // Runs hr/port/terrain/height_sample.cpp's tera_cell_split, tera_height_sample_bounded, tera_height_sample and
 // hr/port/terrain/view_setup.cpp's tera_view_select and tera_scene_view_setup on the cases emu.py wrote and compares
-// them with the engine's: the result words (floats NaN-class equal: the host's NaN payloads and default NaN sign are
-// not the A64 ones; everything else bitwise), the hooks' calls in order with their arguments (the same log emu.py's
+// them with the engine's: the result words bitwise (floats too: NaN sign and payload
+// included), the hooks' calls in order with their arguments (the same log emu.py's
 // stubs wrote; the hooks return the case's scripted values), and the whole data region after the call. The data region
 // is mapped at the address emu.py used (and mirrored 4 GiB above, where the samplers' wrapped texel offsets read), so
 // the pointers in the case data are valid here.
@@ -53,8 +53,6 @@ void log(uint64_t tag, std::initializer_list<uint64_t> words) {
     g_log.insert(g_log.end(), words.begin(), words.end());
 }
 
-bool nan32(uint64_t w) { return w <= 0xffffffffu && std::isnan(fb(w)); }
-
 }  // namespace
 
 // ---- the hooks (the same as emu.py's stubs) ----
@@ -105,7 +103,7 @@ int main(int argc, char** argv) {
     uint32_t ns[5];
     if (!f || std::fread(ns, 4, 5, f) != 5) return 2;
     const char* names[5] = {"cell_split", "height_sample_bounded", "height_sample", "view_select", "scene_view_setup"};
-    int bad[5] = {}, nan_only = 0, total = 0, calls = 0;
+    int bad[5] = {}, total = 0, calls = 0;
     for (int kind = 0; kind < 5; kind++) {
         for (uint32_t i = 0; i < ns[kind]; i++) {
             uint32_t k, nchunks;
@@ -135,15 +133,13 @@ int main(int argc, char** argv) {
             if (outlen && std::fread(want.data(), 1, outlen, f) != outlen) return 3;
             g_log.clear();
             total++;
-            // the port's result: bytes compared word by word (float words NaN-class equal)
+            // the port's result: bytes compared word by word, bitwise
             std::vector<uint8_t> got;
-            std::vector<bool> is_float;
             if (kind == 0) {
                 TeraCell c;
                 tera_cell_split(&c, (p[1] & 1) != 0, fb(p[2]), fb(p[3]), fb(p[4]), fb(p[5]));
                 got.resize(16);
                 std::memcpy(got.data(), &c, 16);
-                is_float = {false, false, true, true};
             } else if (kind == 1 || kind == 2) {
                 const float r = kind == 1
                                     ? tera_height_sample_bounded(reinterpret_cast<TeraHeightSamplerBounded*>(p[0]),
@@ -152,7 +148,6 @@ int main(int argc, char** argv) {
                                                          reinterpret_cast<TeraHeightSampler*>(p[1]), fb(p[2]), fb(p[3]));
                 got.resize(4);
                 std::memcpy(got.data(), &r, 4);
-                is_float = {true};
             } else {
                 if (kind == 3) {
                     g_default_entry = p[3];
@@ -162,7 +157,6 @@ int main(int argc, char** argv) {
                     tera_scene_view_setup(reinterpret_cast<uint8_t*>(p[0]), (uint32_t)p[1]);
                 }
                 got.assign(g_data, g_data + (top - kData));
-                is_float.assign(got.size() / 4, true);
             }
             bool ok = got.size() == want.size();
             for (size_t w = 0; ok && w < got.size() / 4; w++) {
@@ -170,7 +164,6 @@ int main(int argc, char** argv) {
                 std::memcpy(&e, want.data() + 4 * w, 4);
                 std::memcpy(&g, got.data() + 4 * w, 4);
                 if (e == g) continue;
-                if (is_float[w] && std::isnan(fb(e)) && std::isnan(fb(g))) { nan_only++; continue; }
                 if (bad[kind] < 6) std::printf("%s %u: word %zu (0x%llx; p0 0x%llx) engine %08x port %08x\n", names[kind], i, w,
                                 (unsigned long long)(kind >= 3 ? kData + 4 * w : 0), (unsigned long long)p[0], e, g);
                 ok = false;
@@ -179,7 +172,6 @@ int main(int argc, char** argv) {
             bool log_ok = g_log.size() == want_log.size();
             for (size_t w = 0; log_ok && w < g_log.size(); w++) {
                 if (g_log[w] == want_log[w]) continue;
-                if (nan32(g_log[w]) && nan32(want_log[w])) { nan_only++; continue; }
                 log_ok = false;
             }
             calls += (int)g_log.size();
@@ -197,6 +189,6 @@ int main(int argc, char** argv) {
         }
     }
     for (int kind = 0; kind < 5; kind++) std::printf("%s: %u cases, %d differ\n", names[kind], ns[kind], bad[kind]);
-    std::printf("hook log words %d; NaN-class-only float matches %d; %d cases\n", calls, nan_only, total);
+    std::printf("hook log words %d; %d cases\n", calls, total);
     return bad[0] + bad[1] + bad[2] + bad[3] + bad[4] ? 1 : 0;
 }

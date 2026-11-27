@@ -157,6 +157,7 @@ void draw_method_dispatch(VfxManager& mgr, VfxGfxContext* gfx, const int32_t* gr
                           VfxCameraBlock& cb, bool last_group, VfxHooks&) {
     uint8_t b[0xf8];
     std::memcpy(b, &cb, 0xf8);
+    // CB+0xac (sp+0xdc in 0x8027b740) is never stored by the engine: stack residue, undefined, so masked
     std::memset(b + 0xac, 0, 4);
     g_state->log.entry(kDispatch, {A(&mgr), A(gfx), A(groups), (uint32_t)count, mask, (uint32_t)last_group}, b, 0xf8);
     g_state->swap(g_state->ret());

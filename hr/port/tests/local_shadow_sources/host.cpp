@@ -1,8 +1,7 @@
 // Runs hr/port/shadow/local_shadow_sources.cpp's light_local_shadow_sources / light_caster_bounds_add and
 // hr/port/shadow/local_shadow_entry.cpp's local_shadow_frame_rect / local_shadow_end_viewport on the cases emu.py
-// wrote and compares them with the engine's results: every byte of the light (floats NaN-class equal: the host's NaN
-// payloads and default NaN sign are not the A64 ones; everything else bitwise), the rect words and the scissor
-// arguments bitwise.
+// wrote and compares them with the engine's results: every byte of the light (floats too, NaN sign and payload
+// included), the rect words and the scissor arguments bitwise.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/local_shadow_sources/host.cpp
 //        hr/port/shadow/local_shadow_sources.cpp hr/port/shadow/local_shadow_entry.cpp -o <scratch>/lss_host
 // Run: <scratch>/lss_host <cases.bin>
@@ -57,22 +56,12 @@ template <class T> T at(const Buf& b, size_t off) { T v; get(b, off, v); return 
 bool read(FILE* f, Buf& b) { return std::fread(b.data(), 1, b.size(), f) == b.size(); }
 template <class T> bool read(FILE* f, T& v) { return std::fread(&v, sizeof v, 1, f) == 1; }
 
-bool word_equal(const uint8_t* a, const uint8_t* b, int& nan_only) {
-    if (std::memcmp(a, b, 4) == 0) return true;
-    float x, y;
-    std::memcpy(&x, a, 4);
-    std::memcpy(&y, b, 4);
-    if (std::isnan(x) && std::isnan(y)) {
-        nan_only++;
-        return true;
-    }
-    return false;
-}
+bool word_equal(const uint8_t* a, const uint8_t* b) { return std::memcmp(a, b, 4) == 0; }
 
-int compare(const Buf& want, const Buf& got, int& nan_only, const char* what, int index) {
+int compare(const Buf& want, const Buf& got, const char* what, int index) {
     int bad = 0;
     for (size_t off = 0; off < want.size(); off += 4) {
-        if (word_equal(want.data() + off, got.data() + off, nan_only)) continue;
+        if (word_equal(want.data() + off, got.data() + off)) continue;
         if (bad < 4)
             std::printf("%s %d: +0x%zx engine %08x port %08x\n", what, index, off, at<uint32_t>(want, off),
                         at<uint32_t>(got, off));
@@ -88,7 +77,7 @@ int main(int, char** argv) {
     if (!f) return 2;
     uint32_t n[4];
     if (std::fread(n, 4, 4, f) != 4) return 2;
-    int bad[4] = {}, nan_only = 0;
+    int bad[4] = {};
 
     for (uint32_t i = 0; i < n[0]; i++) {
         Buf lin(kL), mb(kM), env(kEnv), want(kL);
@@ -128,7 +117,7 @@ int main(int, char** argv) {
         light_local_shadow_sources(l, w, fr);
         set(got, 0x2a0, l.min_depth); set(got, 0x2a4, l.direction);
         set(got, 0x7c8, w.distance_fade); set(got, 0x7f8, w.intensity);
-        if (compare(want, got, nan_only, "sources", int(i))) bad[0]++;
+        if (compare(want, got, "sources", int(i))) bad[0]++;
     }
 
     for (uint32_t i = 0; i < n[1]; i++) {
@@ -147,7 +136,7 @@ int main(int, char** argv) {
         light_caster_bounds_add(l, m);
         Buf got = lin;
         set(got, 0x650, l.aabb_min); set(got, 0x65c, l.aabb_max);
-        if (compare(want, got, nan_only, "bounds", int(i))) bad[1]++;
+        if (compare(want, got, "bounds", int(i))) bad[1]++;
     }
 
     for (uint32_t i = 0; i < n[2]; i++) {
@@ -183,8 +172,7 @@ int main(int, char** argv) {
             bad[3]++;
         }
     }
-    std::printf("sources: %u cases, %d differ; bounds: %u, %d differ; rect: %u, %d differ; end: %u, %d differ; "
-                "NaN-bit-only words %d\n",
-                n[0], bad[0], n[1], bad[1], n[2], bad[2], n[3], bad[3], nan_only);
+    std::printf("sources: %u cases, %d differ; bounds: %u, %d differ; rect: %u, %d differ; end: %u, %d differ\n",
+                n[0], bad[0], n[1], bad[1], n[2], bad[2], n[3], bad[3]);
     return bad[0] || bad[1] || bad[2] || bad[3];
 }

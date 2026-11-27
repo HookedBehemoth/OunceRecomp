@@ -1,6 +1,6 @@
 // Runs hr/port/math/rem_pio2_large.cpp's math_rem_pio2_large on the cases emu.py wrote and compares y[0..3] (the
 // words the engine wrote over the random fill, the rest left as they were) and the return value with the engine's,
-// bitwise (no NaN arises: the inputs are finite chunks); then scalbn's cases (results bitwise, NaN-class equal).
+// bitwise (no NaN arises: the inputs are finite chunks); then scalbn's cases (results bitwise, NaN sign and payload included).
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/rem_pio2_large/host.cpp
 //        hr/port/math/rem_pio2_large.cpp -o <scratch>/rem_pio2_large
 // Run: <scratch>/rem_pio2_large <cases.bin>
@@ -48,9 +48,7 @@ int main(int argc, char** argv) {
         y = hr::port::math::math_scalbn(x, k);
         uint64_t q;
         std::memcpy(&q, &y, 8);
-        const bool nan_e = (r & 0x7ff0000000000000ull) == 0x7ff0000000000000ull && (r & 0xfffffffffffffull);
-        const bool nan_p = (q & 0x7ff0000000000000ull) == 0x7ff0000000000000ull && (q & 0xfffffffffffffull);
-        if (q != r && !(nan_e && nan_p) && sbad++ < 10)
+        if (q != r && sbad++ < 10)
             std::printf("scalbn %016llx %d: engine %016llx port %016llx\n", (unsigned long long)xb, k,
                         (unsigned long long)r, (unsigned long long)q);
     }

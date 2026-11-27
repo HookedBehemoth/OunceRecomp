@@ -54,11 +54,9 @@ int main(int argc, char** argv) {
         std::memcpy(a.box_max, &in[15], 12);
         float pt[3];
         probe_box_centre_point(a, pt);
-        // (NaN results compare by class: the host's NaN payload rule is not A64's)
-        for (int r = 0; r < 3; r++) {
+        for (int r = 0; r < 3; r++) {     // bitwise, NaN sign and payload included
             const uint32_t g = bits(pt[r]);
-            const bool gn = std::isnan(pt[r]), wn = ((pw[r] >> 23) & 0xff) == 0xff && (pw[r] & 0x7fffff);
-            if (gn ? !wn : g != pw[r]) {
+            if (g != pw[r]) {
                 if (bad++ < 10) std::printf("point %u row %d: got %08x want %08x\n", c, r, g, pw[r]);
             }
         }

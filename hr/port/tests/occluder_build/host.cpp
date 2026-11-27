@@ -1,8 +1,8 @@
 // Runs hr/port/cull/occluder_build.cpp's cull_occluder_proj_setup, cull_cpu_objects, cull_grid_occluder and
 // hr/port/cull/depth_grid.cpp's depth_grid_stage, depth_grid_camera_write and hr/port/view/view_camera_m23.cpp's
 // view_camera_m23_write on the cases emu.py wrote and compares them
-// with the engine's results: every chunk of the data region word by word (NaN-class equal: the host's NaN payloads and
-// default NaN sign are not the A64 ones; everything else bitwise) and, for depth_grid_camera_write, the hook call log.
+// with the engine's results: every chunk of the data region bitwise (NaN sign and payload included) and, for
+// depth_grid_camera_write, the hook call log.
 // The data region is mapped at the address emu.py used, so the guest structs (GridOccluder, Frustum, ProjSetup,
 // DepthGridStaging: exact layouts) are used in place; the hooks do what emu.py's stubs do.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/occluder_build/host.cpp
@@ -42,17 +42,7 @@ uint64_t pop(std::vector<uint64_t>& v) {
     return x;
 }
 
-bool word_equal(const uint8_t* a, const uint8_t* b, int& nan_only) {
-    if (std::memcmp(a, b, 4) == 0) return true;
-    float x, y;
-    std::memcpy(&x, a, 4);
-    std::memcpy(&y, b, 4);
-    if (std::isnan(x) && std::isnan(y)) {
-        nan_only++;
-        return true;
-    }
-    return false;
-}
+bool word_equal(const uint8_t* a, const uint8_t* b) { return std::memcmp(a, b, 4) == 0; }
 
 }  // namespace
 
@@ -123,7 +113,7 @@ int main(int argc, char** argv) {
     uint32_t n = 0;
     if (!rd(f, n)) return 2;
     static const char* kNames[] = {"", "proj_setup", "cpu_objects", "grid_occluder", "stage", "camera_write", "m23"};
-    int fails[7] = {}, counts[7] = {}, nan_only = 0, shown = 0;
+    int fails[7] = {}, counts[7] = {}, shown = 0;
     for (uint32_t c = 0; c < n; c++) {
         uint32_t kind = 0, nchunks = 0;
         if (!rd(f, kind) || !rd(f, nchunks) || kind < 1 || kind > 6) { std::fprintf(stderr, "bad case %u\n", c); return 2; }
@@ -221,7 +211,7 @@ int main(int argc, char** argv) {
             if (std::fread(want.data(), 1, len, f) != len) return 2;
             const auto* got = reinterpret_cast<const uint8_t*>(a);
             for (uint32_t o = 0; o + 4 <= len; o += 4) {
-                if (word_equal(got + o, want.data() + o, nan_only)) continue;
+                if (word_equal(got + o, want.data() + o)) continue;
                 if (ok && shown < 10)
                     std::printf("case %u (%s): chunk %#llx +%#x: got %08x want %08x\n", c, kNames[kind],
                                 (unsigned long long)a, o, at<uint32_t>(a + o),
@@ -246,6 +236,5 @@ int main(int argc, char** argv) {
         std::printf("%-14s %d cases, %d differ\n", kNames[k], counts[k], fails[k]);
         total += fails[k];
     }
-    std::printf("NaN-class-only word differences: %d\n", nan_only);
     return total ? 1 : 0;
 }

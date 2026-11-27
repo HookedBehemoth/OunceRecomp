@@ -62,6 +62,7 @@ std::vector<uint8_t> blob(const void* p, size_t n, std::initializer_list<std::pa
     for (auto [o, k] : zero) std::memset(b.data() + o, 0, k);
     return b;
 }
+// ri+0xc4 is never stored by the engine (vfx_emitter_draw 0x81261320 sp+0xc4: stack residue), so masked
 std::vector<uint8_t> ri_blob(const void* ri) { return blob(ri, 0xd0, {{0xc4, 4}}); }
 void ev(uint32_t id, std::initializer_list<uint64_t> args, const std::vector<uint8_t>& b = {}) {
     const uint32_t n = (uint32_t)args.size();
@@ -229,6 +230,7 @@ struct Hooks final : VfxBindHooksUnexpected {
     }
     void callback_program_bind_args(VfxCallbackObject* obj, VfxCmd8 cmd, VfxRenderer* r, const VfxGfxShader* shader,
                                     VfxCallbackDrawArgs& args) override {
+        // args+0x74 never stored (vfx_callback_program_bind 0x812ad9e0: sp+0x6c..0x73 then +0x78): masked
         ev(E_CB128, {A(obj), cmd, A(r), A(shader)}, blob(&args, 0x8c, {{0x74, 4}}));
         mutate();
     }
@@ -238,6 +240,7 @@ struct Hooks final : VfxBindHooksUnexpected {
         mutate();
     }
     void primitive_bind_vertex_buffer(VfxPrimitive* p, VfxCmd8 cmd, uint32_t buffer, VfxMeshInfo& mi) override {
+        // mi+0x14 never stored (0x812904a4 / 0x81291fd4: sp+0x8..0x13 then +0x18): masked
         ev(E_PRIM78, {A(p), cmd, buffer}, blob(&mi, 0x2c, {{0x14, 4}}));
         mutate();
     }

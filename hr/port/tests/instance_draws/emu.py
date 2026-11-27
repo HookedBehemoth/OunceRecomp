@@ -125,7 +125,9 @@ for key in range(3, 64):
         regs = [SI, JOB, CTX] + a
         for i, v in enumerate(regs): uc.reg_write(UC_ARM64_REG_X0 + i, v)
         uc.reg_write(UC_ARM64_REG_SP, STK + 0x80000); uc.reg_write(UC_ARM64_REG_X30, END)
+        uc.ctl_flush_tb()
         try: uc.emu_start(tab[key], END, count=100000)
         except UcError as e: print("ERR", key, s["id"], hex(uc.reg_read(UC_ARM64_REG_PC)), [hex(uc.reg_read(UC_ARM64_REG_X0+i)) for i in range(29)], log); raise
+        assert uc.reg_read(UC_ARM64_REG_PC) == END, (key, s['id'], hex(uc.reg_read(UC_ARM64_REG_PC)))
         log.append('END tris=%d %s' % (struct.unpack('<i', uc.mem_read(CTX + 0x50, 4))[0], state()))
         print('%d %s | %s' % (key, s['id'], ' '.join(log)))

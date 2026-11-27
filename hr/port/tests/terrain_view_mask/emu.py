@@ -86,6 +86,7 @@ def run(pc, regs, sregs=(), stack=b''):
     uc.reg_write(UC_ARM64_REG_SP, SP)
     uc.mem_write(SP, stack.ljust(0x10, b'\0'))
     uc.reg_write(UC_ARM64_REG_X30, STOP)
+    uc.ctl_flush_tb()
     uc.emu_start(pc, STOP, count=2000000)
     assert uc.reg_read(UC_ARM64_REG_PC) == STOP, hex(uc.reg_read(UC_ARM64_REG_PC))
     return uc.reg_read(UC_ARM64_REG_W0)

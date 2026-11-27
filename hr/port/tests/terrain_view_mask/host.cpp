@@ -1,8 +1,7 @@
 // Runs hr/port/terrain/view_mask.cpp's tera_view_mask_camera_planes, cull_occluder_rect_test, cull_occluder_box_test
 // and tera_view_mask_build on the cases emu.py wrote and compares them with the engine's results: the volume's words
-// (floats NaN-class equal: the host's NaN payloads and default NaN sign are not the A64 ones; everything else bitwise),
-// the occluder results and the mask bitwise. The data region is mapped at the address emu.py used, so the pointers in
-// the case data are valid here; the occluder is converted to hr::port::cull::Occluder.
+// bitwise (floats too: NaN sign and payload included), the occluder results and the mask bitwise. The data region is
+// mapped at the address emu.py used, so the pointers in the case data are valid here; the occluder is converted to hr::port::cull::Occluder.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections -fuse-ld=lld -Wl,--gc-sections -Ihr hr/port/tests/terrain_view_mask/host.cpp
 //        hr/port/terrain/view_mask.cpp hr/port/render/cull_cpu_shapes.cpp -o <scratch>/tvm_host
 // Run: <scratch>/tvm_host <cases.bin>
@@ -65,17 +64,7 @@ struct HostOccluder {
     }
 };
 
-bool word_equal(const uint8_t* a, const uint8_t* b, bool floats, int& nan_only) {
-    if (std::memcmp(a, b, 4) == 0) return true;
-    float x, y;
-    std::memcpy(&x, a, 4);
-    std::memcpy(&y, b, 4);
-    if (floats && std::isnan(x) && std::isnan(y)) {
-        nan_only++;
-        return true;
-    }
-    return false;
-}
+bool word_equal(const uint8_t* a, const uint8_t* b) { return std::memcmp(a, b, 4) == 0; }
 
 }  // namespace
 
@@ -90,7 +79,7 @@ int main(int argc, char** argv) {
     uint32_t ns[4];
     if (!f || std::fread(ns, 4, 4, f) != 4) return 2;
     const char* names[4] = {"camera_planes", "rect_test", "box_test", "mask_build"};
-    int bad[4] = {}, nan_only = 0, total = 0;
+    int bad[4] = {}, total = 0;
     uint32_t visible[4] = {}, marked = 0;
     for (int kind = 0; kind < 4; kind++) {
         for (uint32_t i = 0; i < ns[kind]; i++) {
@@ -117,8 +106,7 @@ int main(int argc, char** argv) {
                 tera_view_mask_camera_planes(q, *reinterpret_cast<const TeraMaskCamera*>(p[1]), fb(p[2]));
                 const uint8_t* g = reinterpret_cast<const uint8_t*>(&q);
                 for (uint32_t off = 0; off < 0xe0; off += 4) {
-                    const bool floats = off >= 4;
-                    if (!word_equal(want.data() + off, g + off, floats, nan_only)) {
+                    if (!word_equal(want.data() + off, g + off)) {
                         if (bad[kind] < 6)
                             std::printf("%s %u: +0x%x engine %08x port %08x\n", names[kind], i, off,
                                         *reinterpret_cast<const uint32_t*>(want.data() + off),
@@ -175,7 +163,6 @@ int main(int argc, char** argv) {
         }
     }
     for (int kind = 0; kind < 4; kind++) std::printf("%s: %u cases, %d differ\n", names[kind], ns[kind], bad[kind]);
-    std::printf("visible: rect %u box %u; mask bits set %u; NaN-class-only float matches %d; %d cases\n", visible[1],
-                visible[2], marked, nan_only, total);
+    std::printf("visible: rect %u box %u; mask bits set %u; %d cases\n", visible[1], visible[2], marked, total);
     return bad[0] + bad[1] + bad[2] + bad[3] ? 1 : 0;
 }

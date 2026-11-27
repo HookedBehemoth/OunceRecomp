@@ -185,6 +185,7 @@ def main():
         uc.reg_write(UC_ARM64_REG_X19, MODEL)
         uc.reg_write(UC_ARM64_REG_X25, CTX)
         uc.reg_write(UC_ARM64_REG_X26, count & 0xffffffff)
+        uc.ctl_flush_tb()
         try: uc.emu_start(ENTRY, STOP_AT, count=2000000)
         except UcError as e:
             print("fault", hex(uc.reg_read(UC_ARM64_REG_PC)), [hex(uc.reg_read(r)) for r in (UC_ARM64_REG_X8, UC_ARM64_REG_X9, UC_ARM64_REG_X10)], file=sys.stderr); raise

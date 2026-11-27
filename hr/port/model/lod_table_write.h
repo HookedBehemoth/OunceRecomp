@@ -1,3 +1,4 @@
+// STATUS 2026-11-27: deviation found (NaN sign: the host's 0xffc00000 where the engine gives the default NaN 0x7fc00000), fix pending. The bitwise test found it; the verification line below did not check NaN-producing operations.
 // Verified against model_lod_table_write 0x80516d50..0x80516efc by line on 2026-11-27: 0 deviations fixed
 //
 // model_lod_table_write 0x80516d50 (108 instructions, 0x80516d50..0x80516efc, whole): the model's LOD distance D

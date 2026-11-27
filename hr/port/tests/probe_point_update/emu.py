@@ -55,6 +55,7 @@ def lookup_case(rng):
     return cap, enull, slots, count, dnull, data
 
 def run(start, stop):
+    uc.ctl_flush_tb()
     uc.emu_start(start, stop, count=20000)
     assert uc.reg_read(UC_ARM64_REG_PC) == stop, hex(uc.reg_read(UC_ARM64_REG_PC))
 

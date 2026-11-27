@@ -50,6 +50,7 @@ struct Log {
 std::vector<uint8_t> cb_block(const VfxCameraBlock& cb) {
     std::vector<uint8_t> b(0xf8);
     std::memcpy(b.data(), &cb, 0xf8);
+    // CB+0xac is never stored by the engine (by_method 0x8027bfe0 sp+0xbc, scene_method 0x8027c330 sp+0xcc): masked
     std::memset(b.data() + 0xac, 0, 4);
     return b;
 }

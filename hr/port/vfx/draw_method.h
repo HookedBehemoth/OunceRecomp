@@ -1,3 +1,4 @@
+// STATUS 2026-11-27: bitwise test pending (suspected NaN deviation: the camera eye's fmls 0x8027c58c..0x8027c5c4 ported as std::fma with negated operands); the verification line below did not check NaN-producing operations.
 // Verified against 0x8027be40..0x8027d040 by line on 2026-11-27: 4 deviations fixed
 //   0x8027c1c8 / 0x8027c208 / 0x8027c218 fnmadd: fma(-n, m, -a), was -fma(n, m, a) (an exact zero eye term was -0)
 //   0x8027c0c8 / 0x8027c110 / 0x8027c2a8 smaddl: by_method's clamped view-set / fog index is sign-extended

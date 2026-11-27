@@ -1,8 +1,7 @@
 // Runs hr/port/view/frustum.cpp's frustum_set (sead_persp_proj_inline_b 0x8035a8c0, with frustum_ortho_corners
 // f_8035bf10) and hr/port/math/tanf.cpp's math_tanf on the cases emu.py wrote and compares them with the engine's:
-// F (0x270 bytes) and P (0xf0 bytes) after the call, floats NaN-class equal (host NaN payloads and the default NaN sign
-// are not A64's), the byte words (P+8, P+0x8c, F+0x268) bitwise; the hook calls in order with their arguments; the
-// tanf results NaN-class equal. The data region is mapped at emu.py's address, so P, its vtable and the object
+// F (0x270 bytes) and P (0xf0 bytes) after the call, every word bitwise (NaN sign and payload included); the hook
+// calls in order with their arguments; the tanf results bitwise. The data region is mapped at emu.py's address, so P, its vtable and the object
 // runtime_type returns have the engine's addresses. Cases whose tanf reached f_857528c0 (the large-argument
 // reduction) are counted. Then frustum_from_projection and f_8035bf10 (w2 0..3) alone.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/frustum_set/host.cpp
@@ -68,13 +67,9 @@ struct Hooks final : FrustumSetHooks {
 template <class T> bool rd(FILE* f, T& v) { return std::fread(&v, sizeof v, 1, f) == 1; }
 bool rdn(FILE* f, void* p, size_t n) { return std::fread(p, 1, n, f) == n; }
 
-bool same_word(uint32_t a, uint32_t b) {
-    const bool na = (a & 0x7f800000u) == 0x7f800000u && (a & 0x7fffffu);
-    const bool nb = (b & 0x7f800000u) == 0x7f800000u && (b & 0x7fffffu);
-    return a == b || (na && nb);
-}
+bool same_word(uint32_t a, uint32_t b) { return a == b; }
 
-/// The words of a region compared NaN-class equal, the listed byte words bitwise; prints the first difference
+/// The words of a region compared bitwise; prints the first difference
 bool compare(const char* what, const uint8_t* eng, const uint8_t* port, size_t n, std::initializer_list<size_t> raw,
              long c) {
     for (size_t o = 0; o < n; o += 4) {
@@ -196,7 +191,7 @@ int main(int argc, char** argv) {
         if (!compare("ortho F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c) && ++obad > 20) break;
     }
     std::printf("%u frustum cases, %ld differ (%ld through the large tanf reduction); %u tanf cases, %ld differ; "
-                "%u frustum_from_projection cases, %ld differ, %ld skipped; %u f_8035bf10 cases, %ld differ\n", n,
+                "%u frustum_from_projection cases, %ld differ (%ld through the large reduction); %u f_8035bf10 cases, %ld differ\n", n,
                 bad, skipped, nt, tbad, np, pbad, pskipped, no, obad);
     return bad || tbad || pbad || obad;
 }

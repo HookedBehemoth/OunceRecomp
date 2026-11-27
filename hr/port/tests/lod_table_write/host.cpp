@@ -1,8 +1,7 @@
 // The port side of the lod_table_write test: runs hr/port/model/lod_table_write.cpp on emu.py's cases and compares
-// Q+0x34 and every view table (whole, the three written floats NaN-class equal) and Q's other bytes (unchanged).
+// Q+0x34 and every view table (whole, bitwise: the three written floats NaN sign and payload included) and Q's other bytes (unchanged).
 // Build (repository root): g++ -std=c++20 -O2 -ffp-contract=off -Ihr hr/port/tests/lod_table_write/host.cpp
 //   hr/port/model/lod_table_write.cpp -o /tmp/lodt && /tmp/lodt <cases.bin>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -20,7 +19,6 @@ static constexpr int kTables = 5;
 
 static float rd(const uint8_t* p, int off) { float f; std::memcpy(&f, p + off, 4); return f; }
 static bool same(float a, float b) {
-    if (std::isnan(a) || std::isnan(b)) return std::isnan(a) && std::isnan(b);
     uint32_t x, y; std::memcpy(&x, &a, 4); std::memcpy(&y, &b, 4); return x == y;
 }
 

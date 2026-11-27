@@ -49,6 +49,42 @@ constexpr int32_t kType2 = 2;
 constexpr uint32_t kCount = 3;            // an entry at or past it reads entry 0 of the table g_84ca2d48 (0, 1, 2)
 }  // namespace MatrixCalcType
 
+/// A polygon of a ShadowBody (UNVERIFIED; read by sun_shadow_slice_body's f_80735d70, sun_shadow_body_nearest and
+/// sun_shadow_lispsm_fit): exact layout
+struct ShadowBodyPolygon {
+    uint32_t capacity = 0;                // +0x00: vertex slots (an index at or past it writes / reads slot 0)
+    uint32_t unk_04 = 0;
+    float (*vertices)[3] = nullptr;       // +0x08: 12-byte vertices
+    int32_t count = 0;                    // +0x10: vertices in use
+    uint32_t unk_14 = 0;
+};
+static_assert(sizeof(ShadowBodyPolygon) == 0x18 && offsetof(ShadowBodyPolygon, count) == 0x10);
+
+/// A list of polygons (exact layout; two per body, one current)
+struct ShadowBodyPolygonList {
+    uint32_t capacity = 0;                // +0x00: polygon slots (an index at or past it takes slot 0)
+    uint32_t unk_04 = 0;
+    ShadowBodyPolygon** items = nullptr;  // +0x08
+    int32_t count = 0;                    // +0x10: polygons in use
+    uint32_t unk_14 = 0;
+};
+static_assert(sizeof(ShadowBodyPolygonList) == 0x18);
+
+/// The cascade record's convex body (R+0x80, exact layout over the fields read): the frustum slice's 8 corners and its
+/// faces, as sun_shadow_slice_body 0x807352f0 builds them (UNVERIFIED)
+struct ShadowBody {
+    uint8_t unk_00[0x18] = {};
+    ShadowBodyPolygonList lists[2];       // +0x18, +0x30: the current one is lists[current] (current >= 2: lists[0])
+    uint32_t current = 0;                 // +0x48: f_80735d70 fills lists[current ^ 1 (bit 0)], then flips it
+    float corners[8][3] = {};             // +0x4c: (-1, -1), (1, -1), (1, 1), (-1, 1) at the near z, then the far z
+    float diameter = 0;                   // +0xac (R+0x12c): sqrt of the largest squared corner distance (0: none
+                                          // above 0)
+    float nearest_tolerance = 0;          // +0xb0: sun_shadow_body_nearest's depth tolerance (its writer: U)
+};
+static_assert(offsetof(ShadowBody, lists) == 0x18 && offsetof(ShadowBody, current) == 0x48 &&
+              offsetof(ShadowBody, corners) == 0x4c && offsetof(ShadowBody, diameter) == 0xac &&
+              offsetof(ShadowBody, nearest_tolerance) == 0xb0);
+
 /// A cascade record ([F+0x390] + 0x628·k): the field the set's init writes, and the fields sun_shadow_cascade_setup
 /// 0x80733120 writes or reads (shadow/sun_shadow_cascade_setup.cpp)
 struct CascadeFitRecord {
@@ -59,7 +95,7 @@ struct CascadeFitRecord {
                                           // it reads +0x138.. and the basis) or f_83566350
     int32_t matrix_calc_type = 0;         // +0x70 (ldr w): the cascade's matrix calc type (sun_shadow_split_update
                                           // rewrites it per frame: label); kType2 takes the light basis from f_8356a8f0
-    // +0x80: the frustum slice body (sun_shadow_slice_body's x0; its fields not modelled)
+    ShadowBody body;                      // +0x80: the frustum slice body (sun_shadow_slice_body's x0)
     float same_point_epsilon = 0;         // +0x130: F's (s2)
     int32_t corner_min[3] = {};           // +0x138 (str x / str w): the corner k (0..7) of the light-space NDC box with
                                           // the least x, y, z (the last one equal to the minimum; -1 when none)

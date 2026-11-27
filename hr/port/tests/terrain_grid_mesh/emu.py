@@ -63,6 +63,7 @@ def run(pc, regs, stack=b'', until=STOP):
     uc.reg_write(UC_ARM64_REG_SP, SP)
     uc.mem_write(SP, stack + bytes(0x40))
     uc.reg_write(UC_ARM64_REG_X30, STOP)
+    uc.ctl_flush_tb()
     uc.emu_start(pc, until, count=2000000)
     assert uc.reg_read(UC_ARM64_REG_PC) == until, hex(uc.reg_read(UC_ARM64_REG_PC))
 

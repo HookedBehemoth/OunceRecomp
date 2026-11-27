@@ -71,7 +71,9 @@ def main():
                      (UC_ARM64_REG_X4, prec), (UC_ARM64_REG_SP, STK + 0x8000), (UC_ARM64_REG_LR, RET)):
             uc.reg_write(r, v)
         y0 = bytes(uc.mem_read(YA, 32))
+        uc.ctl_flush_tb()
         uc.emu_start(0x857528c0, RET, count=1000000)
+        assert uc.reg_read(UC_ARM64_REG_PC) == RET, hex(uc.reg_read(UC_ARM64_REG_PC))
         out.write(struct.pack('<iii', e0, nx, prec)); out.write(struct.pack('<14d', *(x + [0.0] * (14 - nx))))
         out.write(y0); out.write(bytes(uc.mem_read(YA, 32)))
         out.write(struct.pack('<i', uc.reg_read(UC_ARM64_REG_W0) - (1 << 32) if uc.reg_read(UC_ARM64_REG_W0) >> 31 & 1 else uc.reg_read(UC_ARM64_REG_W0) & 0xffffffff))
@@ -89,7 +91,9 @@ def main():
                          (1 << 31) - 1]))
         uc.reg_write(UC_ARM64_REG_D0, xb); uc.reg_write(UC_ARM64_REG_X0, k & 0xffffffff)
         uc.reg_write(UC_ARM64_REG_SP, STK + 0x8000); uc.reg_write(UC_ARM64_REG_LR, RET)
+        uc.ctl_flush_tb()
         uc.emu_start(0x8575b9a0, RET, count=1000)
+        assert uc.reg_read(UC_ARM64_REG_PC) == RET, hex(uc.reg_read(UC_ARM64_REG_PC))
         out.write(struct.pack('<QiQ', xb, k, uc.reg_read(UC_ARM64_REG_D0) & 0xffffffffffffffff))
     out.close()
     miss = [hex(a) for a in range(0x857528c0, 0x85753b70, 4) if a not in cov]

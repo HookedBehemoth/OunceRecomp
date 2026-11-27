@@ -155,6 +155,7 @@ def run(pc, regs, sregs=()):
     for r, v in sregs: uc.reg_write(r, v)
     uc.reg_write(UC_ARM64_REG_SP, SP)
     uc.reg_write(UC_ARM64_REG_X30, STOP)
+    uc.ctl_flush_tb()
     uc.emu_start(pc, STOP, count=5000000)
     assert uc.reg_read(UC_ARM64_REG_PC) == STOP, hex(uc.reg_read(UC_ARM64_REG_PC))
 

@@ -1,9 +1,8 @@
 // Compares hr/port/shadow/sun_shadow_cascade_setup.cpp (with cascade_planes_build.cpp) with the engine's results from
-// emu.py: every modelled record field bit for bit (NaN by class), no other record byte changed, and the hooks' calls
+// emu.py: every modelled record field bit for bit (NaN sign and payload included), no other record byte changed, and the hooks' calls
 // in order with their arguments. Build (repository root):
 //   g++ -std=c++20 -O2 -ffp-contract=off -Ihr hr/port/tests/sun_shadow_cascade_setup/host.cpp
 //       hr/port/shadow/sun_shadow_cascade_setup.cpp hr/port/shadow/cascade_planes_build.cpp -o host
-#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -81,14 +80,7 @@ CascadeFitRecord from_bytes(const uint8_t* b) {
     for (auto& f : fields(r)) std::memcpy(const_cast<void*>(f.p), b + f.off, f.n);
     return r;
 }
-bool same_words(const uint8_t* a, const uint8_t* b, size_t n) {
-    for (size_t i = 0; i + 4 <= n; i += 4) {
-        float x, y; std::memcpy(&x, a + i, 4); std::memcpy(&y, b + i, 4);
-        if (std::isnan(x) && std::isnan(y)) continue;
-        if (std::memcmp(a + i, b + i, 4)) return false;
-    }
-    return n % 4 == 0 || std::memcmp(a + n - n % 4, b + n - n % 4, n % 4) == 0;
-}
+bool same_words(const uint8_t* a, const uint8_t* b, size_t n) { return std::memcmp(a, b, n) == 0; }
 }  // namespace
 
 int main(int argc, char** argv) {

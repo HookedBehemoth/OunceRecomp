@@ -53,6 +53,7 @@ def rb(n): return bytearray(rng_g.getrandbits(8) for _ in range(n))
 stopped = []
 def run(begin, until, count=20000):
     stopped.clear()
+    uc.ctl_flush_tb()
     uc.emu_start(begin, until, count=count)
     pc = uc.reg_read(UC_ARM64_REG_PC)
     assert pc == until, (hex(begin), hex(pc))

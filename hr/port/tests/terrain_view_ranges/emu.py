@@ -106,6 +106,7 @@ def case(rng, kind):
     log.clear()
     uc.ctl_flush_tb()
     uc.emu_start(pc, END)
+    assert uc.reg_read(UC_ARM64_REG_PC) == END, hex(uc.reg_read(UC_ARM64_REG_PC))
     g = struct.unpack('<I', uc.mem_read(GLOBAL, 4))[0]
     if g != SENTINEL:
         log.append((3, 0, g))

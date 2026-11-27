@@ -37,13 +37,17 @@ def main():
         uc.mem_write(D + 0x100, bytes(0x40) + struct.pack('<H', iw))                   # input +0x40
         uc.mem_write(STK, b'\xa5' * 0x10000)
         uc.reg_write(UC_ARM64_REG_X1, D)
+        uc.ctl_flush_tb()
         uc.emu_start(0x809f1ed8, 0x809f1ee4)
+        assert uc.reg_read(UC_ARM64_REG_PC) == 0x809f1ee4, hex(uc.reg_read(UC_ARM64_REG_PC))
         uc.reg_write(UC_ARM64_REG_X23, D + 0x100)
         uc.reg_write(UC_ARM64_REG_SP, SP)
         uc.reg_write(UC_ARM64_REG_X29, FP)
         uc.reg_write(UC_ARM64_REG_X22, D + 0x200)
         uc.reg_write(UC_ARM64_REG_V8, s)
+        uc.ctl_flush_tb()
         uc.emu_start(0x809f2138, 0x809f2190)
+        assert uc.reg_read(UC_ARM64_REG_PC) == 0x809f2190, hex(uc.reg_read(UC_ARM64_REG_PC))
         rd = lambda a: bytes(uc.mem_read(a, 16))
         blocks = [rd(SP + 0x28), rd(SP + 0x18), bytes(16), rd(FP - 0x48), rd(SP + 0x48), rd(SP + 0x38)]
         out.write(struct.pack('<IHH', s, ow, iw) + b''.join(blocks))

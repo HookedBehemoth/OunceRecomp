@@ -52,6 +52,8 @@ std::vector<uint8_t> blob(const void* p, size_t n, std::initializer_list<std::pa
     for (auto [o, k] : zero) std::memset(b.data() + o, 0, k);
     return b;
 }
+// The masked words are never stored by the engine (stack residue): ri+0xc4 (vfx_emitter_draw 0x81261320, sp+0xc4),
+// ei+0x64 / +0x7c (vfx_draw 0x81270d40, x29-0x1c / x29-0x4), emi+0x8c / +0xa4 (0x81270d40, sp+0x8c / sp+0xa4).
 std::vector<uint8_t> ri_blob(const VfxRenderInfo& ri) { return blob(&ri, 0xd0, {{0xc4, 4}}); }
 std::vector<uint8_t> ei_blob(const VfxEsetInfo& ei) { return blob(&ei, 0x80, {{0x64, 4}, {0x7c, 4}}); }
 std::vector<uint8_t> emi_blob(const VfxEmitterInfo& e) { return blob(&e, 0xb0, {{0x8c, 4}, {0xa4, 4}}); }
@@ -140,6 +142,7 @@ struct Hooks final : VfxBindHooksUnexpected {
         ev(E_R_DRAW, {A(r), cmd}, ri_blob(ri));
     }
     void primitive_draw(VfxPrimitive* p, VfxCmd8 cmd, int32_t inst, int32_t base, VfxMeshInfo& mi) override {
+        // mi+0x14 never stored (0x812904a4 / 0x81291fd4: sp+0x8..0x13 then +0x18): masked
         ev(E_PRIM_DRAW, {A(p), cmd, w(inst), w(base)}, blob(&mi, 0x2c, {{0x14, 4}}));
     }
     void particle_sort_runs(VfxRenderer* r, VfxSortRuns& runs, int32_t* count, VfxRenderInfo& ri) override {

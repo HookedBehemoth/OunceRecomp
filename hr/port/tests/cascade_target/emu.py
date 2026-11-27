@@ -33,7 +33,9 @@ def ri(rng):
     return rng.randint(-100, 8192)
 
 def run(start, end):
+    uc.ctl_flush_tb()
     uc.emu_start(start, end)
+    assert uc.reg_read(UC_ARM64_REG_PC) == end, (hex(start), hex(uc.reg_read(UC_ARM64_REG_PC)))
 
 def main():
     out = open(sys.argv[1], 'wb')

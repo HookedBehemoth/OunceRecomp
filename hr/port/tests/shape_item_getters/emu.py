@@ -20,7 +20,9 @@ W = 16
 
 def call(fn, x0, x1):
     uc.reg_write(UC_ARM64_REG_X0, x0); uc.reg_write(UC_ARM64_REG_X1, x1); uc.reg_write(UC_ARM64_REG_X30, RET)
+    uc.ctl_flush_tb()
     uc.emu_start(fn, RET, count=100)
+    assert uc.reg_read(UC_ARM64_REG_PC) == RET, hex(uc.reg_read(UC_ARM64_REG_PC))
     return uc.reg_read(UC_ARM64_REG_X0)
 
 def main():
