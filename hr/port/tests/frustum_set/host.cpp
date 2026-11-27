@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
         if (!rdn(f, p, sizeof p) || !rdn(f, vt, sizeof vt) || !rdn(f, cam, sizeof cam) || !rdn(f, fr, sizeof fr) ||
             !rd(f, g_rt) || !rd(f, nlog) || !rd(f, large) || !rdn(f, g_off, 8) || !rdn(f, g_mat, 64) ||
             !rdn(f, g_rot, 64) || !rdn(f, g_f, 16) || !rd(f, gm) || !rdn(f, pe, sizeof pe) || !rdn(f, fe, sizeof fe))
-            return std::printf("short file at case %ld\n"), 1;
+            return std::printf("short file at case %ld\n", c), 1;
         std::vector<Entry> elog(nlog);
         for (auto& e : elog) {
             if (!rd(f, e.id) || !rdn(f, e.a, 32)) return 1;
