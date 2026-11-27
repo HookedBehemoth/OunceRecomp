@@ -39,7 +39,8 @@
 //   shape_unit_seed_write       0x800a87a0  c4 +0x34 (member 2, the seed) in every shape's next copy
 //   gfx_buffer_map              0x800a8df0  nvnBufferMap of a buffer record
 //   gfx_buffer_flush_cached     0x800a9510  nvnBufferFlushMappedRange when the memory is CPU cached
-//   shape_block_lod_seed_write  0x800a9540  (its +0x34 store only) an instance's seed from its placement hash
+//   shape_block_lod_seed_write  0x800a9540  here its +0x34 store only (an instance's seed from its placement hash);
+//                                           the whole function: block/lod_seed_write.h
 //
 // Callers: cull_cpu_shapes 0x8009bb80 calls ubo_material_copy_write at 0x800a2728 (the copy from the model's +0x14
 // low bits), shape_world_write_billboard at 0x800a1c8c (x0 = unit + 0xd8, view, &view matrix, u57 & 3) and

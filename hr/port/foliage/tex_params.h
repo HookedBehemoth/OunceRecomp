@@ -22,6 +22,7 @@
 #pragma once
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "port/foliage/task_block_fill.h"
@@ -47,6 +48,8 @@ struct TexSetEntry {
 struct ResParamNode {
     std::vector<uint8_t> bytes;
     const ResParamNode* parent = nullptr;
+    /// Pointer fields read by the packers (field offset, the node it points to)
+    std::vector<std::pair<uint32_t, const ResParamNode*>> pointers;
 };
 
 /// The parameter walk of the packers: the first node from `n` up whose own byte has bit 0 set, or the last node
@@ -54,6 +57,9 @@ struct ResParamNode {
 const ResParamNode& res_param_owner(const ResParamNode& n, uint32_t own_byte);
 uint32_t res_param_u32(const ResParamNode& n, uint32_t own_byte, uint32_t field);
 uint8_t res_param_u8(const ResParamNode& n, uint32_t own_byte, uint32_t field);
+float res_param_f32(const ResParamNode& n, uint32_t own_byte, uint32_t field);
+/// The pointer field `field` of the owner (null when the input does not list it)
+const ResParamNode* res_param_ptr(const ResParamNode& n, uint32_t own_byte, uint32_t field);
 
 /// The texture-set record source (vegetation_tex_record_pack's table entry; table+0x20 handles, +0x18 count)
 struct TexRecordSource {

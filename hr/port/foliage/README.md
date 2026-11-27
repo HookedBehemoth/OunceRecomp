@@ -16,6 +16,8 @@ binding with its address, the group counts and the gates. Also the placement fil
 | unit_placement_file.cpp | foliage_unit_placement_file_load | 0x80c63b80..0x80c63e6c |
 | task_block_fill.cpp | cull_task_block_fill, f_80cb30c0 | 0x80cb2a40..0x80cb3144 |
 | ctx_update.cpp (unverified) | vegetation_ctx_update (the UboCtx copies, UboBindless), f_82c24cc0, f_82c24d30, f_82c1f8c0 | 0x80587c80..0x8058c690 (whole) |
+| tex_params.cpp (unverified) | vegetation_tex_param_block_pack, vegetation_tex_record_pack, f_80caf250 (flower) | 0x80cb3c40.., 0x80cae3f0.., 0x80caf250..0x80cb0220 (whole) |
+| shoot_params.cpp (unverified) | vegetation_shoot_param_register, vegetation_undergrowth_leaf_params | 0x80cb5d30.., 0x80cb56e0.. (whole) |
 
 ## The caller's choice (cull_pass_calls_a 0x80290f20, not ported)
 

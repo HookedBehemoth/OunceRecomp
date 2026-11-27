@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against draw_deformable_model 0x80436140..0x80436844 / 0x80438144..0x804382f8 and f_8043cbf0 0x8043cbf0..0x8043cf08 by line on 2026-11-27: 0 deviations fixed
 // The Ground stage drawer's texture and block binds (see ground_binds.h for the ranges): tera_texture_bind f_8043cbf0
 // and its inline copies, tera_shape_binds 0x80436140..0x80436844, tera_record_binds 0x80438144..0x804382f8.
 #include "port/terrain/ground_binds.h"
@@ -34,7 +34,9 @@ const TeraBindTexture* node_texture(const TeraNode* node, const TeraTextureKind*
     if (!((bits >> shift) & 1u)) return nullptr;                         // tbz w10, #0 -> x20 = 0
     const uint32_t below = bits & ~(0xffffffffu << shift);               // lsl w8, w11, w8; bic
     const TeraResource* res = node->resources[std::popcount(below)];     // the SWAR popcount; ldr x20, [x10, w8, uxtw #3]
-    // w[res+0x14] bit 13 clear or a null data pointer: f_83a6b270 builds a name (no effect), then data is re-read
+    // w[res+0x14] bit 13 clear or a null data pointer: f_83a6b270 (node, sp+0x120, kind) builds a
+    // name into a local buffer (its only stores outside: a 0 terminator at the end of the kind's two name buffers
+    // [kind+0x60] / [kind+0x80]; not ported, nothing here reads them), then data is re-read
     if (res->data == nullptr) return nullptr;                            // [res+8] + 8 = 8: faults at its +0x90
     return reinterpret_cast<const TeraBindTexture*>(reinterpret_cast<const uint8_t*>(res->data) + 8);
 }

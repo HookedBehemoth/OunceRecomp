@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against draw_deformable_model 0x80436140..0x80436844 / 0x80438144..0x804382f8 and f_8043cbf0 0x8043cbf0..0x8043cf08 by line on 2026-11-27: 0 deviations fixed
 // The Ground stage drawer's texture and block binds: draw_deformable_model 0x80435bc0's per-shape setup
 // 0x80436140..0x80436844 (434 instructions with its branches 0x80436a04..0x80436a08, 0x80436a1c..0x80436af0 (the
 // sampler map), 0x80436b98..0x80436be4, 0x80436be4..0x80436c64 / 0x80437028..0x80437208 / 0x8043751c..0x80438094

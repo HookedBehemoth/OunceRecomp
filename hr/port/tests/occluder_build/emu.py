@@ -113,6 +113,8 @@ def hooks():
                  (FLUSH_FN, on_flush)):
         uc.hook_add(UC_HOOK_CODE, f, begin=a, end=a)
 
+# Coverage counters (printed to stderr): block starts of cull_cpu_objects / cull_occluder_proj_setup, named as the
+# port reads them
 COVER = {0x80822be4: 'cell g < 1', 0x80823110: 'cell g >= 1', 0x80822e48: 'cell kept', 0x80822f40: 'fill',
          0x80822fc0: 'fill depth', 0x80823090: 'partial row', 0x8082301c: 'partial skip-row', 0x80823bb0: 'no fill',
          0x80823b8c: 'debug rect', 0x8082355c: 'full cell', 0x80823650: 'partial cell', 0x808235b4: 'pyramid 0',

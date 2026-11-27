@@ -139,6 +139,18 @@ uint8_t res_param_u8(const ResParamNode& n, uint32_t own_byte, uint32_t field) {
     return res_param_owner(n, own_byte).bytes[field];
 }
 
+float res_param_f32(const ResParamNode& n, uint32_t own_byte, uint32_t field) {
+    float v;
+    std::memcpy(&v, res_param_owner(n, own_byte).bytes.data() + field, 4);
+    return v;
+}
+
+const ResParamNode* res_param_ptr(const ResParamNode& n, uint32_t own_byte, uint32_t field) {
+    for (const auto& [off, p] : res_param_owner(n, own_byte).pointers)
+        if (off == field) return p;
+    return nullptr;
+}
+
 void vegetation_flower_param_pack(const FlowerBlockInputs& in, const std::vector<BlockMember>& members,
                                   uint8_t* data) {
     if (in.count != 0) {
