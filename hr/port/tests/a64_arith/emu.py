@@ -1,16 +1,17 @@
-# Runs the A64 single-precision fadd / fsub / fmul / fdiv / fsqrt / fmadd under unicorn (FPCR 0: DN = 0, FZ = 0, round
-# to nearest) on operands drawn from the special values (±0, ±inf, quiet / signalling NaNs of both signs with payloads,
-# denormals, ±FLT_MAX, ±1) and random words, and writes the cases for host.cpp, which compares hr/port/math/a64_arith.h.
+# Runs the A64 single-precision fadd / fsub / fmul / fdiv / fsqrt / fmadd / fminnm / fmaxnm under unicorn (FPCR 0:
+# DN = 0, FZ = 0, round to nearest) on operands drawn from the special values (±0, ±inf, quiet / signalling NaNs of
+# both signs with payloads, denormals, ±FLT_MAX, ±1) and random words, and writes the cases for host.cpp, which compares hr/port/math/a64_arith.h.
 # Usage (repository root):
 #   work/venv/bin/python -I hr/port/tests/a64_arith/emu.py <cases.bin> [n] [seed]
-# File: u32 n, then per case u32 op (0 fadd, 1 fsub, 2 fmul, 3 fdiv, 4 fsqrt, 5 fmadd), u32 n, m, a, result (fmadd: a is
-# the addend; fsqrt: n only).
+# File: u32 n, then per case u32 op (0 fadd, 1 fsub, 2 fmul, 3 fdiv, 4 fsqrt, 5 fmadd, 6 fminnm, 7 fmaxnm), u32 n, m,
+# a, result (fmadd: a is the addend; fsqrt: n only).
 import random, struct, sys
 from unicorn import *
 from unicorn.arm64_const import *
 
 CODE = 0x10000
-OPS = [0x1e212800, 0x1e213800, 0x1e210800, 0x1e211800, 0x1e21c000, 0x1f010800]   # s0 = op(s0, s1[, s2])
+OPS = [0x1e212800, 0x1e213800, 0x1e210800, 0x1e211800, 0x1e21c000, 0x1f010800,   # s0 = op(s0, s1[, s2])
+       0x1e217800, 0x1e216800]                                                    # fminnm, fmaxnm
 uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM, UC_CPU_ARM64_MAX)
 uc.mem_map(CODE, 0x1000)
 for k, w in enumerate(OPS): uc.mem_write(CODE + 8 * k, struct.pack('<II', w, 0xd65f03c0))
@@ -25,7 +26,7 @@ def main():
     out.write(struct.pack('<I', n))
     v = lambda: rng.choice(SPECIAL) if rng.random() < 0.7 else rng.getrandbits(32)
     for _ in range(n):
-        op = rng.randrange(6)
+        op = rng.randrange(len(OPS))
         x = [v(), v(), v()]
         if op == 5 and rng.random() < 0.3:       # inf x 0 products with every addend kind
             x[0], x[1] = rng.choice([(0x7f800000, 0), (0, 0xff800000), (0x80000000, 0x7f800000), (0xff800000, 0x80000000)])

@@ -12,6 +12,27 @@ the commands from the repository root unless a step says otherwise.
 The tests use the regrouped ports (hr/port/<subsystem>/); the literal top-level files they were first written
 against are retired.
 
+## Verification is coverage-driven
+
+A port's test must:
+- compare every output bitwise, including NaN sign and payload, with no masks. The only exception is a word the
+  engine never writes; its comment names the addresses that show it.
+- report the instruction coverage of the ported range: reached / total, with the unreached addresses listed.
+- catch planted mutations.
+
+The independent line verifier then reads only:
+- (a) the unreached instructions;
+- (b) every hook boundary and its arguments;
+- (c) every NaN-producing operation (x − x, 0/0, inf − inf, 0·inf, fma with a NaN operand) against
+  math/a64_arith.h / a64_fused.h, in the engine's operand order;
+- (d) the widths and signedness of loads and stores in the struct definitions.
+
+It does not read the whole function again. A port whose test reaches every instruction needs only (b)–(d).
+
+All runs go through the shared runner: one emulation at a time under `work/test.lock` with a 4 GB cap, and
+case files under `work/port-tests-tmp/<test>/`, removed on pass. Each run appends one line to `results.tsv`.
+hr/port/README.md's "Test" column is filled from that file.
+
 | Directory | What it checks | Status |
 |---|---|---|
 | a64/ | hr/port/a64.h's `frecpe_f32` and `fcvtzs_w` (float and double) against the A64 instructions, over all 2^32 float inputs plus 2·10^8 random doubles. `arm.c` runs the instructions under qemu, `host.cpp` runs the port. The two print the same hashes. | passes |

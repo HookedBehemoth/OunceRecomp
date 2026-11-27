@@ -5,7 +5,8 @@
 //     FPProcessNaNs / FPProcessNaNs3);
 //   a NaN produced from non-NaN operands: the default NaN 0x7fc00000;
 //   fmadd with a quiet NaN addend and an inf x 0 product: the default NaN (FPMulAdd).
-// Each function is the instruction named, its operands in the instruction's order.
+// Each function is the instruction named, its operands in the instruction's order. fminnm / fmaxnm (added
+// 2026-11-27, ARM ARM FPMinNum / FPMaxNum over FPMin / FPMax) are covered by tests/a64_arith too.
 // Verified against the ARM ARM pseudocode (FPProcessNaN / FPProcessNaNs / FPProcessNaNs3 operand priority: signalling
 // before quiet, each in operand order, fmadd's addend first; FPDefaultNaN 0x7fc00000 with DN = 0; FPMulAdd's inf x 0
 // with a quiet NaN addend giving the default NaN, a signalling addend taking FPProcessNaNs3) by line on 2026-11-27:
@@ -58,5 +59,22 @@ inline float fmadd(float n, float m, float a) {
     if (is_nan(m)) return m;
     return or_default(std::fma(n, m, a));
 }
+
+/// FPMinNum / FPMaxNum: a quiet NaN against an operand that is not a quiet NaN becomes +inf (min) / -inf (max), then
+/// FPMin / FPMax: FPProcessNaNs (so a signalling NaN wins, quieted), else the smaller / larger, -0 below +0
+inline float fminmax_nm(float n, float m, bool max) {
+    const float k = max ? -INFINITY : INFINITY;
+    const bool qn = is_nan(n) && !is_snan(n), qm = is_nan(m) && !is_snan(m);
+    if (qn && !qm) n = k;
+    else if (!qn && qm) m = k;
+    float o;
+    if (nans2(n, m, o)) return o;
+    if (n == 0.0f && m == 0.0f) return (std::signbit(n) != max) ? n : m;   // min: -0 if either; max: +0 if either
+    return max ? (n > m ? n : m) : (n < m ? n : m);
+}
+/// fminnm s, sn, sm
+inline float fminnm(float n, float m) { return fminmax_nm(n, m, false); }
+/// fmaxnm s, sn, sm
+inline float fmaxnm(float n, float m) { return fminmax_nm(n, m, true); }
 
 }  // namespace hr::port::a64

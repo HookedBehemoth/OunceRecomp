@@ -7,7 +7,9 @@
 //   distance fade B25 / B220: b.le taken on NaN (a NaN distance or end keeps 1.0, not 0)
 //   type 2 fade B269 / B288: the same
 //   intensity B213: b.le taken on NaN: a NaN sun intensity is stored, not 1.0
-// See local_shadow_sources.h. Compiled with -ffp-contract=off: every fused operation is an std::fma.
+// See local_shadow_sources.h. Exactness: every float operation is math/a64_arith.h's / math/a64_fused.h's A64
+// instruction in the code's operand order (a NaN result is A64's: which operand's NaN, quieted, or the default NaN
+// 0x7fc00000), checked against the listings by line on 2026-11-27.
 #include "port/shadow/local_shadow_sources.h"
 
 #include <bit>
@@ -15,9 +17,24 @@
 #include <cmath>
 #include <cstring>
 
+#include "port/math/a64_arith.h"
+#include "port/math/a64_fused.h"
+
 namespace hr::port::shadow {
 
 namespace {
+
+using a64::fadd;
+using a64::fdiv;
+using a64::fminnm;
+using a64::fmadd;
+using a64::fmsub;
+using a64::fmul;
+using a64::fneg;
+using a64::fnmadd;
+using a64::fnmul;
+using a64::fsqrt;
+using a64::fsub;
 
 // The image's words, taken by their bits
 constexpr float kNormaliseEpsilon = std::bit_cast<float>(0x29cccccdu);   // g_83e604ac / w21: a length ≤ it is zero
@@ -33,46 +50,36 @@ constexpr float kBoxHeightSlope = std::bit_cast<float>(0x409ccccdu);     // g_83
 constexpr float kDirBiasX = std::bit_cast<float>(0x3c23d70au);           // w8 0x3c23d70a / 0xbc23d70a (±0.01)
 constexpr float kTypeFourScale = std::bit_cast<float>(0x3ccccccdu);      // w8 0x3ccccccd (0.025)
 
-/// A64 FMINNM (a NaN operand yields the other; −0 is below +0)
-float fminnm(float a, float b) {
-    if (std::isnan(a)) return b;
-    if (std::isnan(b)) return a;
-    if (a == 0.0f && b == 0.0f) return std::signbit(a) ? a : b;
-    return a < b ? a : b;
-}
-
 bool light_flag(const LocalShadowLight& light, uint32_t bit) { return (light.flags & bit) != 0; }
 
-/// f_8002b0a0 (pure): v / |v| in place (x² first, then y, z); 0 when |v| ≤ the epsilon; an infinite length is
-/// rescaled by 3.13e-20 first. The returned length is not used by the callers here.
+/// |(x, y, z)| as the code computes it: fmul x·x, fmadd y·y, fmadd z·z, fsqrt
+float length3(float x, float y, float z) { return fsqrt(fmadd(z, z, fmadd(y, y, fmul(x, x)))); }
+
+/// f_8002b0a0 (pure): v / |v| in place (x² first, then y, z); 0 when |v| ≤ the epsilon (b.ls: a NaN length goes on);
+/// an infinite length is rescaled by 3.13e-20 first. The returned length is not used by the callers here.
 void normalise_8002b0a0(float v[3]) {
     float x = v[0], y = v[1], z = v[2];
-    float len = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+    float len = length3(x, y, z);
     if (len <= kNormaliseEpsilon) {               // b.ls
         v[0] = v[1] = v[2] = 0.0f;
         return;
     }
     if (len == INFINITY) {
-        x = x * kNormaliseRescale;
-        y = y * kNormaliseRescale;
-        z = z * kNormaliseRescale;
-        const float len2 = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
-        const float inv = 1.0f / len2;
-        v[0] = inv * x;
-        v[1] = inv * y;
-        v[2] = inv * z;
-        return;
+        x = fmul(x, kNormaliseRescale);
+        y = fmul(y, kNormaliseRescale);
+        z = fmul(z, kNormaliseRescale);
+        len = length3(x, y, z);
     }
-    const float inv = 1.0f / len;
-    v[0] = inv * x;
-    v[1] = inv * y;
-    v[2] = inv * z;
+    const float inv = fdiv(1.0f, len);
+    v[0] = fmul(inv, x);
+    v[1] = fmul(inv, y);
+    v[2] = fmul(inv, z);
 }
 
-/// The clamped ramp the fades use: t > 1 → 1, then 1 − that; t < 0 → 1
+/// The clamped ramp the fades use: t > 1 → 1, then 1 − that (fsub); t < 0 → 1
 float fade_ramp(float t) {
     const float c = t > 1.0f ? 1.0f : t;          // fcsel gt
-    const float r = 1.0f - c;
+    const float r = fsub(1.0f, c);
     return t < 0.0f ? 1.0f : r;                   // fcsel mi
 }
 
@@ -105,23 +112,23 @@ void light_caster_bounds_add(LocalShadowLight& light, const CasterModelBounds& m
         }
     }
     const float r = model.sphere_radius;
-    const float diameter = r + r;
+    const float diameter = fadd(r, r);
     float lo[3], hi[3];
     for (int i = 0; i < 3; ++i) {                 // B21: x, y, z the same way
         const float c = model.sphere_center[i];
-        const float s_lo = c - r;
-        const float s_hi = c + r;
-        const float extent = bmax[i] - bmin[i];
+        const float s_lo = fsub(c, r);
+        const float s_hi = fadd(c, r);
+        const float extent = fsub(bmax[i], bmin[i]);
         const bool sphere = extent > diameter;    // fcsel gt
         lo[i] = sphere ? s_lo : bmin[i];
         hi[i] = sphere ? s_hi : bmax[i];
     }
-    const float flat = std::fabs(hi[1] - lo[1]) < kFlatEpsilon ? kFlatPad : 0.0f;   // fabd, fcsel mi
+    const float flat = std::fabs(fsub(hi[1], lo[1])) < kFlatEpsilon ? kFlatPad : 0.0f;   // fabd, fcsel mi
     for (int i = 0; i < 3; ++i) {                 // B21..B26: b.le skips (taken on NaN): stored when light > it
         if (light.aabb_min[i] > lo[i]) light.aabb_min[i] = lo[i];
     }
     if (light.aabb_max[0] < hi[0]) light.aabb_max[0] = hi[0];   // B27: b.pl skips
-    const float hi_y = flat + hi[1];
+    const float hi_y = fadd(flat, hi[1]);
     if (light.aabb_max[1] < hi_y) light.aabb_max[1] = hi_y;     // B29
     if (light.aabb_max[2] < hi[2]) light.aabb_max[2] = hi[2];   // B31
 }
@@ -149,13 +156,13 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
                                 const LocalShadowSourceFrame& frame) {
     // The prologue's camera terms (0x8049dd94..0x8049de54): Rᵀ t of the camera's view matrix (−eye)
     const float (*m)[4] = frame.camera_view;
-    const float neg_eye_x = std::fma(m[2][3], m[2][0], std::fma(m[1][3], m[1][0], m[0][3] * m[0][0]));  // sp+0x1c
-    const float neg_eye_y = std::fma(m[2][1], m[2][3], std::fma(m[1][1], m[1][3], m[0][1] * m[0][3]));  // sp+0x2c
-    const float neg_eye_z = std::fma(m[2][2], m[2][3], std::fma(m[1][2], m[1][3], m[0][2] * m[0][3]));  // sp+0x18
+    const float neg_eye_x = fmadd(m[2][3], m[2][0], fmadd(m[1][3], m[1][0], fmul(m[0][3], m[0][0])));  // sp+0x1c
+    const float neg_eye_y = fmadd(m[2][1], m[2][3], fmadd(m[1][1], m[1][3], fmul(m[0][1], m[0][3])));  // sp+0x2c
+    const float neg_eye_z = fmadd(m[2][2], m[2][3], fmadd(m[1][2], m[1][3], fmul(m[0][2], m[0][3])));  // sp+0x18
 
     // The bounds' centre in x and z (B16: s13, s14; the box section's registers)
-    const float center_x = (light.aabb_max[0] + light.aabb_min[0]) * 0.5f;
-    const float center_z = (light.aabb_max[2] + light.aabb_min[2]) * 0.5f;
+    const float center_x = fmul(fadd(light.aabb_max[0], light.aabb_min[0]), 0.5f);
+    const float center_z = fmul(fadd(light.aabb_max[2], light.aabb_min[2]), 0.5f);
 
     // ---- B19..B28: the distance fade (L+0x7c8) ----
     // B18 / B257 / B258 also pick s12 (sp+0x4c = fminnm(the call's s1, 1), or 1.0 with M+0xbc8 == 1, L bit 17 and
@@ -170,15 +177,15 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
         float start = frame.npc_fade_start;                          // s10
         float end;                                                    // s0
         if (type == 4) {                                              // B250
-            const float ex = light.box_max[0] - light.box_min[0];
-            const float ey = light.box_max[1] - light.box_min[1];
-            const float ez = light.box_max[2] - light.box_min[2];
+            const float ex = fsub(light.box_max[0], light.box_min[0]);
+            const float ey = fsub(light.box_max[1], light.box_min[1]);
+            const float ez = fsub(light.box_max[2], light.box_min[2]);
             const float xz = ex > ez ? ex : ez;
             const float yz = ey > ez ? ey : ez;
             const float extent = ex > ey ? xz : yz;
-            const float scale = extent * kTypeFourScale;
-            start = std::fma(150.0f - frame.npc_fade_start, scale, frame.npc_fade_start);
-            end = std::fma(200.0f - frame.npc_fade_end, scale, frame.npc_fade_end);
+            const float scale = fmul(extent, kTypeFourScale);
+            start = fmadd(fsub(150.0f, frame.npc_fade_start), scale, frame.npc_fade_start);
+            end = fmadd(fsub(200.0f, frame.npc_fade_end), scale, frame.npc_fade_end);
         } else {
             end = frame.npc_fade_end;                                 // B22
         }
@@ -190,23 +197,23 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
             start = frame.unk_aec;
             end = frame.unk_af0;
         }
-        const float dx = px - center_x;
-        const float dz = pz - center_z;
-        const float d = std::sqrt(std::fma(dz, dz, dx * dx));
+        const float dx = fsub(px, center_x);
+        const float dz = fsub(pz, center_z);
+        const float d = fsqrt(fmadd(dz, dz, fmul(dx, dx)));
         if (!(d > end)) {                                             // B25 b.le → B220 (taken on NaN)
-            if (d > start) words.distance_fade = fade_ramp((d - start) / (end - start));   // B220 b.le, B221
+            if (d > start) words.distance_fade = fade_ramp(fdiv(fsub(d, start), fsub(end, start)));   // B220, B221
         } else {
             words.distance_fade = 0.0f;                               // B26 with s2 = 0
         }
     }
     if (frame.mode_at_start == 0 && type == 2) {                      // B28 → B269
-        const float dx = frame.focus_position[0] - center_x;
-        const float dz = frame.focus_position[2] - center_z;
-        const float d = std::sqrt(std::fma(dz, dz, dx * dx));
-        const float end2 = frame.npc_fade_end + frame.npc_fade_end;
+        const float dx = fsub(frame.focus_position[0], center_x);
+        const float dz = fsub(frame.focus_position[2], center_z);
+        const float d = fsqrt(fmadd(dz, dz, fmul(dx, dx)));
+        const float end2 = fadd(frame.npc_fade_end, frame.npc_fade_end);
         if (!(d > end2)) {                                            // B269 b.le → B288 (taken on NaN)
-            const float start2 = frame.npc_fade_start + frame.npc_fade_start;
-            if (d > start2) words.distance_fade = fade_ramp((d - start2) / (end2 - start2));   // B288 b.le, B289
+            const float start2 = fadd(frame.npc_fade_start, frame.npc_fade_start);
+            if (d > start2) words.distance_fade = fade_ramp(fdiv(fsub(d, start2), fsub(end2, start2)));   // B288, B289
         } else {
             words.distance_fade = 0.0f;                               // B270 with s1 = 0
         }
@@ -222,27 +229,27 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
             const float zx = words.actor_rotation[0][2];              // L+0x604
             const float zy = words.actor_rotation[1][2];              // L+0x610
             const float zz = words.actor_rotation[2][2];              // L+0x61c
-            vx = -std::fma(c, zx, -kDirBiasX);                        // fnmadd
-            vy = -std::fma(c, zy, 1.0f);
-            vz = -(zz * c);                                           // fnmul
+            vx = fnmadd(c, zx, fneg(kDirBiasX));                      // fnmadd s2, s1, s9, s0 (s0 = 0xbc23d70a)
+            vy = fnmadd(c, zy, 1.0f);                                 // fnmadd s0, s1, s10, s16
+            vz = fnmul(zz, c);                                        // fnmul s1, s11, s1
         } else {                                                      // B256
             vx = kDirBiasX;
             vy = -1.0f;
             vz = 0.0f;
         }
-        float len = std::sqrt(std::fma(vx, vx, std::fma(vy, vy, vz * vz)));   // B225
+        float len = length3(vz, vy, vx);                              // B225: vz² first
         dx = dy = dz = 0.0f;
         if (!(len <= kNormaliseEpsilon)) {
             if (len == INFINITY) {                                    // B365
-                vz = vz * kNormaliseRescale;
-                vx = vx * kNormaliseRescale;
-                vy = vy * kNormaliseRescale;
-                len = std::sqrt(std::fma(vx, vx, std::fma(vy, vy, vz * vz)));
+                vz = fmul(vz, kNormaliseRescale);
+                vx = fmul(vx, kNormaliseRescale);
+                vy = fmul(vy, kNormaliseRescale);
+                len = length3(vz, vy, vx);
             }
-            const float inv = 1.0f / len;                             // B227 / B365
-            dx = inv * vx;
-            dy = inv * vy;
-            dz = inv * vz;
+            const float inv = fdiv(1.0f, len);                        // B227 / B365
+            dx = fmul(inv, vx);
+            dy = fmul(inv, vy);
+            dz = fmul(inv, vz);
         }
         local_y = true;   // B229 / B230 re-test M+0xc08 == 1 and the type (the same words here): on to B231
     } else {
@@ -253,24 +260,24 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
         float x = words.actor_rotation[0][1];                         // L+0x600
         float y = words.actor_rotation[1][1];                         // L+0x60c
         float z = words.actor_rotation[2][1];                         // L+0x618
-        float len = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+        float len = length3(x, y, z);
         if (len <= kNormaliseEpsilon) {                               // B389
             x = y = z = 0.0f;
         } else {
             if (len == INFINITY) {                                    // B390
-                x = x * kNormaliseRescale;
-                y = y * kNormaliseRescale;
-                z = z * kNormaliseRescale;
-                len = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+                x = fmul(x, kNormaliseRescale);
+                y = fmul(y, kNormaliseRescale);
+                z = fmul(z, kNormaliseRescale);
+                len = length3(x, y, z);
             }
-            const float inv = 1.0f / len;
-            x = inv * x;
-            y = inv * y;
-            z = inv * z;
+            const float inv = fdiv(1.0f, len);
+            x = fmul(inv, x);
+            y = fmul(inv, y);
+            z = fmul(inv, z);
         }
-        dx = -x;
-        dy = -y;
-        dz = -z;
+        dx = fneg(x);
+        dy = fneg(y);
+        dz = fneg(z);
     }
 
     // ---- B32..B35, B210..B219, B290..B301, B364, B380..B388, B409: the intensity (L+0x7f8) ----
@@ -289,30 +296,30 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
             } else {                                                  // B387
                 const float a = frame.unk_ae4;
                 words.intensity = a;
-                const float a0 = a * 0.0f;
-                const float b = 1.0f - a;
-                saved[1] = std::fma(b, dy, a);
-                saved[0] = std::fma(b, dx, a0);
-                saved[2] = std::fma(b, dz, a0);
+                const float a0 = fmul(a, 0.0f);
+                const float b = fsub(1.0f, a);
+                saved[1] = fmadd(b, dy, a);
+                saved[0] = fmadd(b, dx, a0);
+                saved[2] = fmadd(b, dz, a0);
                 normalise_8002b0a0(saved);
             }
         } else if (c34 > 0.0f) {                                      // B292
             float v;
             if (type == 0xb) {
-                v = 1.0f - c34;                                       // B293
+                v = fsub(1.0f, c34);                                  // B293
             } else {
                 if (c34 > 0.5f) {                                     // B299
-                    const float t = std::fma(c34, 2.0f, -1.0f);
-                    saved[1] = std::fma(t, -1.0f - dy, dy);
-                    saved[0] = std::fma(-t, dx, dx);                  // fmsub: dx − t·dx
-                    saved[2] = std::fma(-t, dz, dz);
+                    const float t = fmadd(c34, 2.0f, -1.0f);
+                    saved[1] = fmadd(t, fsub(-1.0f, dy), dy);
+                    saved[0] = fmsub(t, dx, dx);                      // fmsub s3, s2, s9, s9: dx − t·dx
+                    saved[2] = fmsub(t, dz, dz);
                 }
                 if (c34 < kLowBlend) {                                // B409
                     const float si = frame.sun_intensity;
                     const float s = clamp01_gt_mi(si);
-                    v = std::fma(c34 * kLowSlope, s, s);
+                    v = fmadd(fmul(c34, kLowSlope), s, s);
                 } else {
-                    v = std::fma(c34, kHighSlope, kHighOffset);       // B301
+                    v = fmadd(c34, kHighSlope, kHighOffset);          // B301
                 }
             }
             words.intensity = v;                                      // B294
@@ -356,51 +363,51 @@ void light_local_shadow_sources(LocalShadowLight& light, LocalShadowLightWords& 
     if (light_flag(light, LocalLightSourceFlag::kAoFadeAboveCamera) && frame.mode == 1) {
         float f;
         if (light_flag(light, LocalLightSourceFlag::kDirLocalY)) {    // B273
-            float x = light.sphere_position[0] + neg_eye_x;
-            float y = light.sphere_position[1] + neg_eye_y;
-            float z = light.sphere_position[2] + neg_eye_z;
-            float len = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+            float x = fadd(light.sphere_position[0], neg_eye_x);
+            float y = fadd(light.sphere_position[1], neg_eye_y);
+            float z = fadd(light.sphere_position[2], neg_eye_z);
+            float len = length3(x, y, z);
             if (len <= kNormaliseEpsilon) {                           // B391
                 x = y = z = 0.0f;
             } else {
                 if (len == INFINITY) {                                // B392
-                    x = x * kNormaliseRescale;
-                    y = y * kNormaliseRescale;
-                    z = z * kNormaliseRescale;
-                    len = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+                    x = fmul(x, kNormaliseRescale);
+                    y = fmul(y, kNormaliseRescale);
+                    z = fmul(z, kNormaliseRescale);
+                    len = length3(x, y, z);
                 }
-                const float inv = 1.0f / len;
-                x = inv * x;
-                y = inv * y;
-                z = inv * z;
+                const float inv = fdiv(1.0f, len);
+                x = fmul(inv, x);
+                y = fmul(inv, y);
+                z = fmul(inv, z);
             }
-            const float dot = std::fma(x, dx, std::fma(y, dy, z * dz));   // B277
-            f = clamp01_gt_mi(std::fma(dot, 5.0f, 1.0f));
+            const float dot = fmadd(x, dx, fmadd(y, dy, fmul(z, dz)));   // B277
+            f = clamp01_gt_mi(fmadd(dot, 5.0f, 1.0f));
         } else if (light_flag(light, LocalLightFlag::kRangeExtend)) { // B386
             const float l = words.length;
-            const float nz = l * -0.0f;
+            const float nz = fmul(l, -0.0f);
             float p[3];
-            p[0] = nz + (neg_eye_x + light.sphere_position[0]);
-            p[1] = (neg_eye_y - l) + light.sphere_position[1];
-            p[2] = nz + (neg_eye_z + light.sphere_position[2]);
+            p[0] = fadd(nz, fadd(neg_eye_x, light.sphere_position[0]));
+            p[1] = fadd(fsub(neg_eye_y, l), light.sphere_position[1]);
+            p[2] = fadd(nz, fadd(neg_eye_z, light.sphere_position[2]));
             normalise_8002b0a0(p);
-            const float dot = std::fma(p[2], dz, std::fma(p[1], dy, p[0] * dx));
-            f = clamp01_gt_mi(std::fma(dot, 5.0f, 1.0f));
+            const float dot = fmadd(p[2], dz, fmadd(p[1], dy, fmul(p[0], dx)));
+            f = clamp01_gt_mi(fmadd(dot, 5.0f, 1.0f));
         } else {                                                      // B254
-            float t = (light.box_max[1] - light.box_min[1]) * kBoxHeightScale;
+            float t = fmul(fsub(light.box_max[1], light.box_min[1]), kBoxHeightScale);
             t = fminnm(t, 1.0f);
-            t = t * t;
-            const float den = std::fma(t, kBoxHeightSlope, kFlatPad);
-            const float q = (light.box_min[1] + neg_eye_y) / den;
+            t = fmul(t, t);
+            const float den = fmadd(t, kBoxHeightSlope, kFlatPad);
+            const float q = fdiv(fadd(light.box_min[1], neg_eye_y), den);
             f = fade_ramp(q);
         }
-        words.distance_fade = f * words.distance_fade;               // B255
+        words.distance_fade = fmul(f, words.distance_fade);          // B255
     }
 
     // ---- B42..B45, B248, B249, B271: the min depth ----
     float min_depth;
     if (light_flag(light, LocalLightFlag::kRangeExtend)) {            // B271
-        min_depth = ((words.length + kFlatPad) + light.box_max[1]) - light.box_min[1];
+        min_depth = fsub(fadd(fadd(words.length, kFlatPad), light.box_max[1]), light.box_min[1]);
     } else if (frame.mode == 1 && light_flag(light, LocalLightSourceFlag::kLengthInDungeon)) {   // B249
         min_depth = words.length_in_dungeon;
     } else {
