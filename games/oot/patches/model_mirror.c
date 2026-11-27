@@ -3878,7 +3878,7 @@ static int vp_obj(uint64_t a, uint32_t n) { return a && n && snap_obj(a, n, SNAP
 PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0, x1) {
     if (!level() || !snap_on() || !x0 || !x1) return;
     const uint64_t L = x0, E = x1;
-    uint8_t r[24 + 0xc0 + 0x100];
+    uint8_t r[24 + 0xc0 + 0x100 + 16];
     uint64_t w[3] = {L, E, 0};
     uint32_t a0 = 0;
     sread(hos_img_addr(0x84e9f6b8), &a0, 4);
@@ -3886,6 +3886,10 @@ PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0,
     memcpy(r, w, 24);
     if (!sread(sp - 0x40 - 0x150 + 8, r + 24, 0xc0)) memset(r + 24, 0, 0xc0);
     if (!sread(hos_img_addr(0x83e400e0), r + 24 + 0xc0, 0x100)) memset(r + 24 + 0xc0, 0, 0x100);
+    {   /* the job mask's two functions [g_84cb5da8], [g_84ca9d48] (guest addresses) */
+        const uint64_t f[2] = {guest_of(rq(hos_img_addr(0x84cb5da8))), guest_of(rq(hos_img_addr(0x84ca9d48)))};
+        memcpy(r + 24 + 0xc0 + 0x100, f, 16);
+    }
     snap_record(SNAP_VIEW_PASSES, r, sizeof r);
     /* L: the pass enables and settings words, the shadow module (L+0xae0), the deferred / config words, the tone
        gate word, +0x27c0..+0x2a00, +0x2ed0..+0x2f10, the probe / reflection words, +0x3b00..+0x3d00 */
@@ -3932,7 +3936,20 @@ PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0,
     }
     vp_obj(rq(L + 0x30f8), 0x340);              /* the reflection target */
     /* E: the view slot, the pass entries (0xd0 x 0x23 from +0x3828), +0x54d8..+0x54e0 */
-    vp_obj(E, 0x10), vp_obj(E + 0x3828, 0xd0 * 0x23), vp_obj(E + 0x54d8, 8);
+    vp_obj(E + 0x3828, 0xd0 * 0x23), vp_obj(E + 0x54d8, 8);
+    {   /* E as render_job_record's pass P: 0x5d0, its views [E+0x18] (0x480 x w[E+0x10]), its table [E+0x450] (0x18 x
+           w[E+0x448]) and each entry's items (8 x count) */
+        uint32_t nv = 0, nt = 0;
+        if (vp_obj(E, 0x5d0)) sread(E + 0x10, &nv, 4), sread(E + 0x448, &nt, 4);
+        if (nv && nv <= 64) vp_obj(rq(E + 0x18), 0x480u * nv);
+        if (nt && nt <= 256 && vp_obj(rq(E + 0x450), 0x18u * nt))
+            for (uint32_t i = 0; i < nt; i++) {
+                const uint64_t T = rq(E + 0x450) + 0x18ull * i;
+                uint32_t n = 0;
+                sread(T, &n, 4);
+                if (n && n <= 4096) vp_obj(rq(T + 8), 8u * n);
+            }
+    }
     {   /* the view's queue set's queues (V+0x1d8, 6 x 0x100: their registered masks as at the call) */
         int8_t set = 0;
         uint32_t lim = 0;
