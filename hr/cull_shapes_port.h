@@ -41,11 +41,20 @@ struct PortCullResult {
 /// By hr instance index; cleared at each cull_shapes_port_prepare
 const std::map<uint32_t, PortCullResult>& cull_port_results();
 
+/// An instance set's instance after the port's instance cull (cull_instances_view_call): view 0's record I+8
+struct PortInstanceResult {
+    uint32_t visibility_mask = 0;   // +0x08
+    uint8_t lod = 0;                // [+0x00] (the chosen or forced LOD)
+    float view_depth = 0;           // +0x10
+};
+/// By the instance record I (guest; Instance::inst_record)
+const std::map<uint64_t, PortInstanceResult>& cull_port_instances();
+
 /// A record of a view's shape list as region E2 (cull_cpu_shapes_shape_lists) on the port appended it
 struct PortShapeRecord {
     uint16_t view = 0;     // the view index
     uint8_t queue = 0;     // render::ShapeQueue
-    uint16_t shape = 0;    // the shape item index ([m+0x158] index; 0xffff: not the model's)
+    uint16_t shape = 0;    // the item's shape entry h[SI+0x18] (Draw::shape)
     uint32_t mask = 0;     // +0x08
     uint16_t state = 0;    // +0x0e
     uint64_t sort_key = 0; // +0x00

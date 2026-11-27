@@ -153,6 +153,7 @@ struct Instance {
     uint32_t inst_6c = 0, inst_70 = 0, inst_80 = 0;
     uint16_t inst_84 = 0, inst_86 = 0;
     bool inst_given = false;
+    uint64_t inst_record = 0;   // the record I (guest; 0: not known)
     uint32_t inst_vis0 = 0;
     uint8_t inst_lod0 = 0;
     bool inst_vis_given = false;

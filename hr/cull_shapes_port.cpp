@@ -116,6 +116,7 @@ uint64_t image_address(const GuestObjects& go, uint64_t orig) {
 
 /// (b2) An instance's host objects beside its cull::Instance (the hooks find them by the instance's address)
 struct InstanceHost {
+    uint64_t guest = 0;   // (its record I)
     port::cull::Instance inst;
     std::vector<port::cull::InstanceViewRecord> records;   // per view index
     std::vector<port::cull::QueryRecordTail> tails;        // per view index (the records' +0x20..+0x3f)
@@ -571,6 +572,7 @@ const pc::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o
 
 /// The view loop's objects of call (m, views, count, ctx) after prepare (o: its objects, as prepare left them)
 std::map<uint32_t, PortCullResult> g_port_results;
+std::map<uint64_t, PortInstanceResult> g_port_instances;
 std::map<uint32_t, std::vector<PortShapeRecord>> g_port_lists;
 struct Tally3 {
     size_t run = 0, records = 0;
@@ -584,14 +586,14 @@ struct ItemClass {
 };
 bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, pr::ShapeListGlobals& g) {
     classes.clear();
-    for (const GuestObjects::Range* r : go.records((GuestTag)53)) {
+    for (const GuestObjects::Range* r : go.records(GuestTag::kItemClass)) {
         if (r->bytes.size() < 48) continue;
         uint64_t w[6];
         std::memcpy(w, r->bytes.data(), 48);
         ItemClass& c = classes[w[0]];
         c.vt.part_count = w[1], c.vt.part_box = w[2], c.vt.sphere = w[3], c.vt.lod_test = w[4], c.vt.pass_word = w[5];
     }
-    for (const GuestObjects::Range* r : go.records((GuestTag)54)) {
+    for (const GuestObjects::Range* r : go.records(GuestTag::kShapeDefaults)) {
         if (r->bytes.size() < 48) continue;
         uint64_t w[6];
         std::memcpy(w, r->bytes.data(), 48);
@@ -875,10 +877,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const 
         for (int q = 0; q < pr::ShapeQueue::kCount; q++)
             for (int32_t j = 0; j < V.lists[q].count; j++) {
                 const pr::ShapeListRecord& x = *V.lists[q].entries[j];
-                uint16_t idx = 0xffff;
-                for (size_t k = 0; k < L->item_ptrs.size(); k++)
-                    if (L->item_ptrs[k] == x.item) idx = (uint16_t)k;
-                out.push_back({V.view_index, (uint8_t)q, idx, x.mask, x.state, x.sort_key});
+                out.push_back({V.view_index, (uint8_t)q, x.item ? x.item->entry_index : (uint16_t)0xffff, x.mask, x.state, x.sort_key});
                 t.records++;
             }
     t.run++;
@@ -960,6 +959,7 @@ void build_instances(const GuestObjects& go, uint64_t m, const std::array<uint8_
         std::array<uint8_t, 0xa0> ib{};
         if (!I || !go.read(I, ib.data(), ib.size())) throw Missing{"an instance (tag 7)"};
         InstanceHost& h = v.ihosts.emplace_back();
+        h.guest = I;
         pc::Instance& in = h.inst;
         auto i64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &ib[off], 8); return x; };
         in.unk_10 = i64(0x10);
@@ -1417,6 +1417,12 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         return;
     }
     t.run++;
+    for (const InstanceHost& h : v->ihosts) {   // (an instance set's instances: view 0's record, for hr's draw selection)
+        if (h.records.empty()) continue;
+        const pc::InstanceViewRecord& r = h.records[0];
+        PortInstanceResult& x = g_port_instances[h.guest];
+        x.visibility_mask = r.visibility_mask, x.lod = r.lod_source ? *r.lod_source : r.lod, x.view_depth = r.view_depth;
+    }
     if (const auto e2i = inst_of.find(m); e2i != inst_of.end() && one_call) {   // (b3: region E2 after the view loop)
         try {
             static const pr::ShapeListGlobals kNone{};
@@ -1489,6 +1495,7 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
 
 const std::map<uint32_t, PortCullResult>& cull_port_results() { return g_port_results; }
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists() { return g_port_lists; }
+const std::map<uint64_t, PortInstanceResult>& cull_port_instances() { return g_port_instances; }
 
 bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out) {
     if (ob.size() < 0x6e0) return false;
@@ -1518,6 +1525,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances) {
     g_port_results.clear();
     g_port_lists.clear();
+    g_port_instances.clear();
     EngineOccluder occ_store;
     const EngineOccluder* occ = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), occ_store) ? &occ_store : nullptr;
     // (the view loop's LOD globals: the scene's vfuncs as the image has them, the calling thread outside the loader's

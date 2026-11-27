@@ -986,6 +986,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             in.view_index_given = true, in.view_index_F = vi->second.F, in.view_index_pass_2c = vi->second.p2c, in.view_index_view0_flags = vi->second.v0;
         if (const auto di = drawer_in.find(unit); di != drawer_in.end()) in.drawer_inputs = di->second;
         if (instanced && record) {
+            in.inst_record = record;
             if (const auto ii = inst_in.find(record); ii != inst_in.end()) {
                 const uint8_t* r = ii->second;
                 in.inst_given = true;
