@@ -22,7 +22,7 @@
 //     +0xe40), bit 2 vd+0x54dc bit 7, bit 1 [L+0x30f8] nonzero and b [[L+0x2f08]+0x560] == 1, bit 3 b [[L+0x1b60]+0x580]
 //     == 1, h vd+0x54dc bits 4 and 11 and w V+0x700 >= 1 (the previous frame's word: read before the clears); the
 //     other bits kept;
-//   the 6 records at V+0x1e8 + 0x100i: +0 = -1 (64 bits), +8 = 0 (64 bits), +0x1c = 0, +0x30 = 0.
+//   the 6 records at V+0x1e8 + 0x100i: +0 = 0xffffffff (64 bits: mov w9, #-1), +8 = 0 (64 bits), +0x1c = 0, +0x30 = 0.
 // The other words of V are left as they were.
 //
 // Exactness: fneg flips the sign bit (NaN payloads kept); the float copy w L+0x3b44 is a word copy; the view's bit is
@@ -37,7 +37,7 @@ namespace hr::port::cull {
 
 /// One of V's six per-pass records (V+0x1e8 + 0x100i; the setup clears four words, the rest is the cull's)
 struct CullViewPassRecord {
-    uint64_t unk_00;                 // +0x00: -1 at the setup (meaning unknown)
+    uint64_t unk_00;                 // +0x00: 0x00000000ffffffff at the setup (meaning unknown)
     uint64_t unk_08;                 // +0x08: 0
     uint8_t unk_10[0x0c];
     uint32_t unk_1c;                 // +0x1c: 0

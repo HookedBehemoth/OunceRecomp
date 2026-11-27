@@ -68,7 +68,7 @@ CullViewSlot& cull_view_setup(CullViewList& list, const ViewSetupScene& l, const
     for (CullViewPassRecord& r : V.passes) {
         r.unk_1c = 0;
         r.unk_30 = 0;
-        r.unk_00 = ~0ull;
+        r.unk_00 = 0xffffffffull;                                             // mov w9, #-1 (zero-extended); stp x9
         r.unk_08 = 0;
     }
     return V;

@@ -61,7 +61,7 @@ Level level_at(const uint8_t* s, uint32_t index) {
     return r;
 }
 
-/// The bias: w[S+0x10] (level 0's base offset) when b[S] is 0, else 0 (cmp w, #0; csel eq; neg)
+/// The bias: w[S+0x10] (level 0's size) when b[S] (the layer count, never 0) is 0, else 0 (cmp w, #0; csel eq; neg)
 uint32_t neg_bias(const uint8_t* s) {
     uint32_t base;
     std::memcpy(&base, s + 0x10, 4);

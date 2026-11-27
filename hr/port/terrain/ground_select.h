@@ -65,7 +65,8 @@ struct NvnMemoryPool;    // opaque: NVNmemoryPool
 /// One level of a resource's height-bound grid (0x20 bytes at data +0x4e0 + 32k)
 struct HeightBoundsLevel {
     const uint8_t* texels;     // +0x00
-    uint32_t base_offset;      // +0x08 (read from level 0 only: the offset subtracted when +0x4d8 is 0)
+    uint32_t size;             // +0x08 (the level's bytes: dims x stride, f_802fa780 / f_802fa900; node_test reads
+                               // level 0's as the bias subtracted when +0x4d8 is 0, never in OoT)
     uint16_t format;           // +0x0c (read from level 0 only: the texture format)
     uint8_t texel_stride;      // +0x0e
     uint8_t unk_0f;
@@ -93,12 +94,14 @@ struct TeraResourceData {
     uint8_t unk_328[0x4];
     uint32_t map1_size;              // +0x32c
     uint8_t unk_330[0x4d8 - 0x330];
-    uint8_t bounds_unbiased;         // +0x4d8 (the sampler's header starts here)
+    uint8_t bounds_layer_count;      // +0x4d8 (the sampler's header starts here): the descriptor's ((+6 >> 12) & 7) + 1
+                                     // (f_802fa780 / f_802fa900 header byte +0, copied by f_802fa070), never 0: the
+                                     // node test's bias when it is 0 is not taken
     uint8_t bounds_level_count;      // +0x4d9
     uint8_t unk_4da[0x6];
     HeightBoundsLevel bounds[16];    // +0x4e0 (U: the level count's upper bound)
 };
-static_assert(__builtin_offsetof(TeraResourceData, bounds_unbiased) == 0x4d8);
+static_assert(__builtin_offsetof(TeraResourceData, bounds_layer_count) == 0x4d8);
 static_assert(__builtin_offsetof(TeraResourceData, bounds) == 0x4e0);
 
 /// One streamed resource of a node (node +0x10[k])

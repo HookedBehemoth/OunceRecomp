@@ -1,13 +1,18 @@
-// UNVERIFIED (tested by emulation: hr/port/tests/terrain_height_bounds; line verification pending)
+// Verified against 0x83a71270..0x83a712f8, 0x802fa780..0x802fa900, 0x802fa900..0x802fa9f4, 0x83a71300..0x83a7167c
+// (the format 0x14 path; the hand-over at 0x83a71490), 0x83a72dc0..0x83a72e48 and 0x83a72a40..0x83a72d90 by line on
+// 2026-11-27: 0 deviations fixed (and by differential test, hr/port/tests/terrain_height_bounds/).
 // f_83a71270, f_802fa780, f_802fa900, f_83a71300 (format 0x14), f_83a72dc0, f_83a72a40: see height_bounds.h.
 // Exactness: the integer arithmetic is the code's 32-bit (wrapping, zero-extended where the code adds a w register to
 // an x register); the compares are its fcsel / fcmp conditions (ge, mi, gt and b.gt / b.mi: false on NaN); the
-// conversions fcvtzs (saturating, NaN 0), ucvtf / scvtf; no fused operations.
+// conversions fcvtzs (saturating, NaN 0), ucvtf / scvtf; the two fdivs through port/math/a64_arith.h (0 / 0 the default
+// NaN 0x7fc00000); no fused operations. The other float results (the pyramid's x 65535, the q14 ends) only reach
+// fcvtzs, where a NaN's sign does not matter.
 #include "port/terrain/height_bounds.h"
 
 #include <cstring>
 
 #include "port/a64.h"
+#include "port/math/a64_arith.h"
 
 namespace hr::port::terrain {
 namespace {
@@ -127,8 +132,8 @@ uint32_t tera_cpu_image_header(uint8_t* header, const uint8_t* data, const uint8
     const uint32_t n = rd<uint16_t>(desc, kDTexels);
     const uint32_t b = desc[kDBorder];
     const uint32_t stride = tera_texture_format_info(format)[8];
-    // ucvtf, fdiv: n = 0 gives +inf, or with b = 0 the default NaN (0x7fc00000)
-    const float offset = (n == 0 && b == 0) ? f32_from_bits(0x7fc00000u) : (float)b / (float)n;
+    // ucvtf s0, w10; ucvtf s1, w9; fdiv: n = 0 gives +inf, or with b = 0 the default NaN (0x7fc00000)
+    const float offset = hr::port::a64::fdiv((float)b, (float)n);
     const uint32_t dim = n + (b << 1);
     // the stores of zero (0x802fa7f0..0x802fa8b4), in the code's ranges: each level's bytes +0x0..+0xe and
     // +0x10..+0x1f (its byte +0xf is kept), byte +1, half-word +2
@@ -174,7 +179,7 @@ void tera_height_bounds_header(const uint8_t* type, uint8_t* header, const uint8
         const float half = (float)((n >> 1) & 0xffff);
         mask |= 1u << ((level - 1) & 31);
         wr<uint16_t>(header, 2, (uint16_t)mask);
-        const float offset = 0.0f / half;
+        const float offset = hr::port::a64::fdiv(0.0f, half);           // movi d0; fdiv s1, s0, s1 (half >= 1: +0)
         header[0] = (uint8_t)(((flags >> 12) & 7) + 1);
         const uint32_t c = level > count ? level : count;               // cmp w13, w11; csel hi
         level++;

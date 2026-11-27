@@ -63,13 +63,13 @@ There are no precomputed bounds in the files: they are computed at load from the
 |---|---|---|---|
 | type +0x08..+0x40 (level offsets), descriptor +0x20 / +0x24 (align, size) | f_83a71270 (HeightMapResource vfunc +0x48) from f_80a33220 | 8 levels, 128^2 .. 1^2 texels x 4; size 87380 | C |
 | data +0x4c0 / +0x4c8 / +0x4d0 | f_802fa070 | the CPU texels, the pyramid, descriptor +0x1c | C |
-| data +0x4d8 (byte: ground_select's `bounds_unbiased`) | f_802fa070 <- f_802fa780 header +0 | the layer count, ((desc +6 >> 12) & 7) + 1, never 0: the bias is never taken | C |
+| data +0x4d8 (byte: ground_select's `bounds_layer_count`) | f_802fa070 <- f_802fa780 header +0 | the layer count, ((desc +6 >> 12) & 7) + 1, never 0 (every TeraResource vtable's +0x30 is f_802fa780 or f_802fa900): tera_ground_node_test's bias (ldrb; csel eq at 0x807fb25c..0x807fb278: level 0's +0x08, its byte size) is never taken | C |
 | data +0x4d9 / +0x4da | f_802fa070 <- f_802fa900 header +1 / +2 | the level count 9, the level mask 0x1ff | C |
 | data +0x4e0 (level 0) | f_802fa780 | the CPU texels: 260 x 260, format 0x14, stride 4, scale 256, offsets 2 / 256 | C |
 | data +0x500.. (levels 1..8) | f_802fa900 | the pyramid levels: format 0x15, stride 4, dims n >> k, offsets 0 | C |
-| the pyramid texels {u16 max, u16 min} | f_83a71300 (vfunc +0x50) from terrain_tile_load 0x80c17688, and from terrain_tera_polish via f_83a6fec0 for polished tiles | level 0: the 3 x 3 CPU texels at (b + 2x, b + 2y), clamped to 0..1, x 65535; above: 2 x 2 max / min | C |
+| the pyramid texels {u16 max, u16 min} | f_83a71300 (vfunc +0x50) from terrain_tile_load 0x80c17688, and for polished tiles from terrain_polish_readback 0x83a6d364 via f_83a6fec0 (the descriptor +0x38 type's vfunc +0x50, x1 = data +0x4c8, x3 = data +0x4c0) | level 0: the 3 x 3 CPU texels at (b + 2x, b + 2y), clamped to 0..1, x 65535; above: 2 x 2 max / min | C |
 | TeraResource +0x1c / +0x1e | f_83a72dc0 (vfunc +0xa0) from tera_area_file_resource 0x808fa364 | floor / ceil of the area file record's +0x20 / +0x24 x 2^14, int16 saturated | C |
-| the same, widened | f_83a72a40 (vfunc +0x78) | the pyramid top and the four children's ranges | C (caller U) |
+| the same, widened | f_83a72a40 (vfunc +0x78) | the pyramid top and the four children's ranges | C (caller U: no bl / b; a whole-image scan of vfunc +0x78 calls finds no (type, node, desc, job) site) |
 
 ## The LOD ranges (selection input: view +0x44, each stage's vfunc +0x20)
 
@@ -79,9 +79,9 @@ Ported in view_ranges.{h,cpp} (tests/terrain_view_ranges). The ranges block: r[0
 | Input | Source | OoT value | Mark |
 |---|---|---|---|
 | r[0] | tera_view_set_size 0x80a3a2d0: 2 x S+0x20 x S+0x24 (view and every stage); tera_scene_view_setup scales the Ground stage's by f11 | 2 x root size x world scale | C |
-| r[1] | tera_view_set_size's size (> 0 only); tera_scene_view_setup: the Ground stage's = 16 | 16 | C |
+| r[1] | tera_view_set_size's size (> 0 only, NaN kept: b.le); 16 from tera_scene_view_setup, 0 from tera_scene_load_tscb and f_83a793f0; tera_scene_view_setup: the Ground stage's = 16 | 16 | C |
 | m (the split) | view +0x3c, tera_view_init 0x80a39ff0 | 0.7 | C |
-| h | constant in both callers | 0.5 | C |
+| h | constant 0.5 in all four callers of tera_lod_ratios | 0.5 | C |
 | f | 1 for the view's own; view +0x55c for the stages (tera_view_init: 1; tera_view_update 0x80a3bbd0 from tera_scene_view_update 0x80a3ba20) | 1 (rewrites: the caller's s0, U) | C |
 | the ratios | tera_lod_ratios 0x80a3c0d0: end_k = h^k, start_15 = 0, start_k = fma(end_k - start_k+1, m, start_k+1) | | C |
 | the grid meshes, g_84d66840, view +0x5a0 | tera_view_set_size / tera_view_ranges_update: tera_view_meshes_select(r = {4, 8, 16, 32, 64}[b view+0xc], else 16), b view+0xc, \|= 0x20 (arg bit 0 clear: only \|= 0x10) | | C |

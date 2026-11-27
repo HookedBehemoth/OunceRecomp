@@ -241,7 +241,7 @@ bool tera_ground_node_test(float size, float u0, float v0, float uv_scale, float
         const int32_t zmax = (int32_t)L.dim_z - 1;
         int32_t izc = iz < zmax ? iz : zmax;
         izc = iz < 0 ? 0 : izc;
-        const uint32_t bias = d->bounds_unbiased == 0 ? d->bounds[0].base_offset : 0u;
+        const uint32_t bias = d->bounds_layer_count == 0 ? d->bounds[0].size : 0u;   // never 0
         const int32_t xmax = (int32_t)L.dim_x - 1;
         int32_t ixc = ix < xmax ? ix : xmax;
         ixc = ix < 0 ? 0 : ixc;
@@ -306,7 +306,7 @@ bool tera_ground_node_test(float size, float u0, float v0, float uv_scale, float
         if (r3->flags & bit(ResourceFlag::kInvalidate)) resource_invalidate(r3);
         TeraResourceData* data = r3->data;
         TeraHeightSampler sampler;
-        sampler.bounds = &data->bounds_unbiased;
+        sampler.bounds = &data->bounds_layer_count;
         sampler.unk_08 = 0;
         sampler.unk_09 = 1;
         sampler.texel_info = tera_texture_format_info(data->bounds[0].format)[0xd];

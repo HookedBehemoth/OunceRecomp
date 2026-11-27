@@ -4,11 +4,11 @@
 // instructions), tera_height_sample_bounded 0x83ab6450 (74) and their cell split f_83a6ce60 (72). Declared in
 // terrain/ground_select.h (the node test calls them, ground_select.cpp); defined in height_sample.cpp.
 //
-// Both read a resource's height bounds (TeraResourceData +0x4d8: the unbiased byte, then the levels at +0x4e0, 0x20
+// Both read a resource's height bounds (TeraResourceData +0x4d8: the layer count byte, then the levels at +0x4e0, 0x20
 // bytes each). The sample point (u, v) is moved by the level's offset and scaled by its scale into texels, split into
 // a cell and a fraction (clamped to the level, f_83a6ce60 with clamp 1), and the cell's texel address is texels +
-// (row * dim_x + column) * stride - bias (32 bits, zero-extended; the bias is level 0's base offset unless the
-// unbiased byte is set). tera_height_sample takes level 0 and filters the four texels of the cell bilinearly (floats
+// (row * dim_x + column) * stride - bias (32 bits, zero-extended; the bias is level 0's size when the layer count
+// byte is 0, which it never is: f_802fa780). tera_height_sample takes level 0 and filters the four texels of the cell bilinearly (floats
 // when the format byte's bit 0 is set, else u16 / 65535); tera_height_sample_bounded takes the given level and clamps
 // the eye's t by the texel's two u16 values (min with the first, then max with the second: a t between them
 // stays). The result is the view's height range at that t:
