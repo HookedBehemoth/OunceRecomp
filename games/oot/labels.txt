@@ -1401,7 +1401,16 @@
 80ecdc20 gpu_result_block_a_create        # docs/direct/pool-users.md: gsys::GeometryCullingMgr's memory (job_list_build_b): per-view address arrays the CPU writes every frame, and the block the GPU writes through those addresses
 80ece560 gpu_result_block_b_create         # games/oot/patches/pools.c: small result blocks (items of 0x158, a ubo at +0x80) the GPU writes and gpu_result_block_b_read invalidates and reads; Readback # ? which system
 80366600 depth_grid_buffers_create         # docs/direct/pool-users.md: the query object's blocks (args 5000, 5000): 5000 x 0x90 records zeroed (0xb0000), 5000 x 16 bytes set to 1e6 (0x14000), 7000 x 16 double-buffered query records cull_gpu_dispatch fills and the GPU reads (0x37000, bl at 0x80366788), consts; Deep RE 11: this object is the light_probe_interpolator manager (hr/renderer.cpp)
-80902560 terrain_streams_create           # games/oot/patches/pools.c: the terrain's vertex and index stream pools (f_809e38d0), written by the CPU
+80902560 terrain_streams_create           # games/oot/patches/pools.c: the terrain's vertex and index stream pools (f_809e38d0), written by the CPU; hr/port/terrain/grid_mesh.cpp: its first loop makes the 45 grid meshes (vtable 0x84c789a0, dims g_83f8ee5c) at the running stream counters
+80902060 tera_grid_index_count            # hr/port/terrain/grid_mesh.cpp: grid mesh vfunc +0x58: the strip index count (4 when the longer side is one cell)
+80902210 tera_grid_mesh_fill              # hr/port/terrain/grid_mesh.cpp: grid mesh vfunc +0x48: flag bit 31, vertices via +0x78, indices via +0x80
+809022f0 tera_grid_cells_x                # hr/port/terrain/grid_mesh.h: grid mesh vfunc +0x60: w[+0x30]
+80902300 tera_grid_cells_y                # hr/port/terrain/grid_mesh.h: grid mesh vfunc +0x68: w[+0x34]
+809023c0 tera_grid_vertices               # hr/port/terrain/grid_mesh.cpp: grid mesh vfunc +0x78: tera_grid_write_vertices with the divide functor
+809014a0 tera_grid_write_vertices         # hr/port/terrain/grid_mesh.cpp: (u, v) = (x, y) / divisors per vertex through a functor, column or row chunks
+80900500 tera_grid_indices                # hr/port/terrain/grid_mesh.cpp: grid mesh vfunc +0x80: strips over the longer axis
+80900580 tera_strip_indices               # hr/port/terrain/grid_mesh.cpp: u16 triangle strips in chunks, 0xffff pairs between strips
+80a3abe0 tera_view_meshes_select          # hr/port/terrain/grid_mesh.h: a tera view's six meshes at +0x128 from [G+0x78] / [G+0x3c0] by the view resolution
 80c4e250 storage_block_create             # docs/graphics/light-probes.md "Open questions": the bake-records manager (0x130, vtable 0x84c7d550) init: +0x120 R, +0x124 R*S, +0x128 S, +0x12c K (<3); a buffer of R*S*K+1 32-byte records (gsys_user2), zeroed; S slots of 0x78 (+0x70 i, +0x30/+0x60 = f_80c4e570(i, 0/1))
 80dd8180 texdata_storage_block            # games/oot/patches/pools.c: a 0x30e000 storage block by f_80dd8280 the CPU writes # ?
 # --- pool users (docs/direct/pool-users.md)
