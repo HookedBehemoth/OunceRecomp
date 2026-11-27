@@ -1430,6 +1430,35 @@ PATCH_AT(0x80c61e40, word(0x3940c008), before, none, mirror_foliage_scene, x0, x
      0x80588a30..0x80588a44), the 8 words at W+0x12bc..+0x12d8 (0x80588a48..0x80588a64); otherwise the game takes them
      from that vfunc (x1 = 0, then 1, 0x8058b358 / 0x8058c1f8), which the hook does not call: the wind is left 0 then
      and the log says so) */
+/* (the foliage manager's parameter blocks, engine block 0x20e00 | k, once at the dump present. The manager M =
+   [[g_84e42540]+0x120] (mesh_drawer_culled_a 0x82c02be4..0x82c02c38); its blocks are gsys buffer objects back to back
+   (0x90 for a storage block, 0x88 for a uniform block; vegetation_shoot_param_pack 0x80cb14e0 calls the vfuncs of
+   M+0x130 and M+0x1b8), the CPU address at +0x18 and the size at +0x40 (cull_lists.c Block). Each hand-over is
+   {u32 offset, u32 size, the bytes}; the 4 presents up to the dump too, so the host's foliage load finds them. These are pure functions of the Res files (the packers in foliage.md
+   "STOPGAP(foliage-blocks)"), engine-computed (pure function) until hr derives them */
+static const uint16_t kFolBlocks[] = {0x18, 0xa8, 0x130, 0x1b8, 0x250, 0x2d8, 0x360, 0x3e8, 0x470, 0x4f8};
+static uint8_t s_fol_buf[8 + 0x90000];
+static void foliage_blocks_handover(void) {
+    static long long done = -1;
+    if (!hr.engine_block || hos_present_count > dump_present() || hos_present_count + 4 < dump_present() || done == hos_present_count) return;
+    done = hos_present_count;
+    const uint64_t G = rq(hos_img_addr(0x84e42540)), M = G ? rq(G + 0x120) : 0;
+    if (!M) return;
+    for (uint32_t k = 0; k < sizeof kFolBlocks / sizeof kFolBlocks[0]; k++) {
+        const uint64_t B = M + kFolBlocks[k], cpu = rq(B + 0x18);
+        uint32_t size = 0;
+        sread(B + 0x40, &size, 4);
+        const uint32_t off = kFolBlocks[k];
+        if (hos_present_count == dump_present()) hos_log("model mirror: foliage block M+%#x: vtable %#llx cpu %#llx size %#x", off, (unsigned long long)rq(B),
+                (unsigned long long)cpu, size);
+        /* (the blocks are in device-mapped memory, which process_vm_readv (sread) cannot read: copied directly, as the
+           game's own packers write them) */
+        if (!cpu || !size || size > sizeof s_fol_buf - 8 || !hos_guest_range(cpu, size)) continue;
+        memcpy(s_fol_buf + 8, GP(cpu), size);
+        memcpy(s_fol_buf, &off, 4), memcpy(s_fol_buf + 4, &size, 4);
+        hr.engine_block(0x20e00 | k, hos_present_count, s_fol_buf, 8 + size);
+    }
+}
 PATCH_AT(0x805879e0, word(0xd503237f), before, none, mirror_foliage_frame, x0) {
     if (!level() || !hr.foliage_frame) return;
     uint8_t flags[0x32] = {0};
@@ -1452,6 +1481,7 @@ PATCH_AT(0x805879e0, word(0xd503237f), before, none, mirror_foliage_frame, x0) {
         }
     }
     hr.foliage_frame(wind, step, flags);
+    foliage_blocks_handover();
 }
 
 /* (the cross-check: the engine's main view takes them in f_8035a240 (job_calc_runner): view 0 from the layer L =

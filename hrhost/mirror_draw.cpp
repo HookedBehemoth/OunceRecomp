@@ -1404,7 +1404,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
         // foliage_scene_setup takes are logged for the cross-check), hr's own culling, LOD and draw lists. The blocks not
         // derived yet come from the capture of the sample with this map (STOPGAP(foliage-ctx), STOPGAP(foliage-blocks), as
         // in the zoo); the wind and the step rate are the game's (cull_frame_begin))
-        constexpr bool kFoliage = false;   // (off while the model LOD lands on its own: the foliage comes next)
+        constexpr bool kFoliage = true;
         if (kFoliage && !g->bake_desc.banc_main.empty() && g->bake_desc.banc_main != g->foliage_banc && g->dev->caps.mesh) {
             g->foliage_banc = g->bake_desc.banc_main;
             g->renderer.set_foliage(nullptr);
@@ -1432,7 +1432,27 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 if (base == g->bake_base && !r.empty()) run = r;
             }
             std::string why;
-            if (run.empty()) notes.push_back("no sample with this map: the blocks not derived are zeros");
+            // (the foliage manager's parameter blocks handed over by the game (engine blocks 0x20e00 | k, model_mirror.c
+            // foliage_blocks_handover: {u32 manager offset, u32 size, bytes}): engine-computed (pure function), in place of
+            // a capture's (STOPGAP(foliage-blocks)). The moss parameters are the 0x4800-byte block)
+            uint32_t handed = 0;
+            for (uint32_t k = 0; k < 16; k++) {
+                long long at = 0;
+                const std::vector<uint8_t>* b = engine_block_at(0x20e00 | k, at);
+                if (!b || b->size() < 8) continue;
+                uint32_t off = 0, size = 0;
+                std::memcpy(&off, b->data(), 4), std::memcpy(&size, b->data() + 4, 4);
+                std::vector<uint8_t> v(b->begin() + 8, b->end());
+                std::vector<uint8_t>* to = off == 0x18 ? &fo.node_pool : off == 0xa8 ? &fo.shoot_branch : off == 0x130 ? &fo.shoot_leaf
+                                         : off == 0x1b8 ? &fo.leaf_a280 : off == 0x250 ? &fo.leaf_4000 : off == 0x2d8 ? &fo.flower_6000
+                                         : off == 0x4f8 ? &fo.forest_params : size == 0x4800 ? &fo.moss_params : nullptr;
+                char nb[96];
+                std::snprintf(nb, sizeof nb, "handed M+%#x (%#x bytes, present %lld)%s", off, size, at, to ? "" : ": not used");
+                notes.push_back(nb);
+                if (to) *to = std::move(v), handed++;
+            }
+            if (handed) notes.push_back("the parameter blocks from the game");
+            else if (run.empty()) notes.push_back("no sample with this map: the blocks not derived are zeros");
             else if (!zoo::load_captured_foliage(repo + "/work/oot/runs/" + run, fo.ctx, fo.shoot_leaf, fo.shoot_branch, fo.moss_params, fo.forest_params, notes, why))
                 notes.push_back("no captured blocks: " + why);
             else zoo::load_captured_foliage_leaf(repo + "/work/oot/runs/" + run, fo.node_pool, fo.leaf_a280, fo.leaf_4000, fo.flower_6000, notes);
