@@ -7,7 +7,7 @@
 #include <cmath>
 
 #include "port/a64.h"
-#include "port/cull_occluder_rect_points.h"
+#include "port/cull/occluder_sphere.h"
 #include "port/draw/run_list.h"
 #include "port/draw/run_list_bound.h"
 #include "port/draw/submesh_range.h"
@@ -24,8 +24,20 @@
 
 namespace hr::port::render {
 
+using cull::CullBox;
+using cull::Occluder;
+using cull::OccluderDepthCell;
+using cull::OccluderLevel;
+using cull::OccluderPyramidCell;
+using cull::OccluderRect;
 using draw::Submesh;
+using draw::SubmeshCursor;
 using draw::triangles_from_indices;
+
+/// cull_occluder_rect_points 0x800a7f00 (hr/port/render/cull_cpu_shapes.cpp)
+void cull_occluder_rect_points(const cull::Occluder& o, cull::OccluderRect& rect, const float (*points)[3], int32_t n);
+/// cull_submesh_next_visible 0x800a8120 (hr/port/render/cull_cpu_shapes.cpp)
+bool cull_submesh_next_visible(const ShapeCullEntry& entry, SubmeshCursor& c, const cull::CullVolume& v, int32_t lod);
 
 // ==== render_job_record 0x80084de0 ====================================================================================
 
@@ -270,8 +282,8 @@ HR_PORT_SEPARATE int32_t draw_whole_mesh(const DrawContext& ctx, const ShapeItem
     if (!listed) {
         const MeshKind kind = shape.mesh_kind;
         if (kind == MeshKind::kIndexed) {
-            const LodMesh& mesh = shape.fshp->q18[lod];
-            draw::draw_mesh_submesh_range(mesh, cmd, 0, mesh.h34, instances, 0);   // 0x80088490
+            const LodMesh& mesh = shape.fshp->lod_meshes[lod];
+            draw::draw_mesh_submesh_range(mesh, cmd, 0, mesh.submesh_count, instances, 0);   // 0x80088490
         } else if (kind == MeshKind::kMeshTaskGroups) {
             command_draw_mesh_tasks(cmd, 0, (shape.mesh_task_count + 0x1f) >> 5);   // 0x80088a30
         } else if (kind == MeshKind::kMeshTasks) {
@@ -294,27 +306,27 @@ HR_PORT_SEPARATE int32_t draw_view_list(const DrawContext& ctx, const ViewSubmes
     int32_t triangles = 0;
     // 0x80087740..0x8008780c: the runs alone (draw_mesh_submesh_range's sequence inline)
     if (list.second_runs == nullptr) {
-        if (runs->h02 == 0) return 0;                                         // 0x8008775c -> 0x80088650
-        for (const SubmeshRun* run = runs; run->h02 != 0; ++run) {            // 0x80087804 ldrh [x24], #6
-            const LodMesh& mesh = fshp.q18[run->h04];                         // 0x80087778 umaddl w9, 0x38
+        if (runs->count == 0) return 0;                                         // 0x8008775c -> 0x80088650
+        for (const SubmeshRun* run = runs; run->count != 0; ++run) {            // 0x80087804 ldrh [x24], #6
+            const LodMesh& mesh = fshp.lod_meshes[run->lod];                         // 0x80087778 umaddl w9, 0x38
             uint32_t offset = 0;
-            const int32_t n = draw::submesh_range_index_count(mesh, run->h00, run->h02, &offset);
+            const int32_t n = draw::submesh_range_index_count(mesh, run->first, run->count, &offset);
             uint64_t address[2] = {0, 0};                                     // 0x80087798
-            hook_ccs_buffer_address(mesh.q10, address);                       // 0x800877ac f_8002a5f0
+            index_buffer_address(mesh.index_buffer, address);                       // 0x800877ac f_8002a5f0
             address[0] = address[0] + offset;
-            draw_elements_instanced(cmd, mesh.w24, mesh.w28, address, n, (int32_t)mesh.w30, 1, 1);   // 0x800877e4
+            draw_elements_instanced(cmd, mesh.primitive, mesh.index_format, address, n, (int32_t)mesh.base_vertex, 1, 1);   // 0x800877e4
             triangles = triangles_from_indices(n) + triangles;                // 0x80087800
         }
         return triangles;
     }
     // 0x80088610..0x800886c4: the intersection with the second list
-    const int32_t bound = draw::draw_run_list_bound(fshp.b5b, fshp.q18[lod].h34);
+    const int32_t bound = draw::draw_run_list_bound(fshp.lod_count, fshp.lod_meshes[lod].submesh_count);
     if (!((uint64_t)((int64_t)bound * kRunBytes) <= (uint64_t)ctx.scratch_size)) return 0;   // 0x8008863c b.ls
     SubmeshRun* out = reinterpret_cast<SubmeshRun*>(ctx.scratch);
     draw::draw_run_list_intersect(out, runs, list.second_runs);               // 0x80088674
-    if (out->h02 == 0) return 0;                                              // 0x8008867c
-    for (const SubmeshRun* run = out; run->h02 != 0; ++run)                   // 0x800886b8
-        triangles = draw::draw_mesh_submesh_range_tris(fshp.q18[run->h04], cmd, run->h00, run->h02, 1, 1) + triangles;
+    if (out->count == 0) return 0;                                              // 0x8008867c
+    for (const SubmeshRun* run = out; run->count != 0; ++run)                   // 0x800886b8
+        triangles = draw::draw_mesh_submesh_range_tris(fshp.lod_meshes[run->lod], cmd, run->first, run->count, 1, 1) + triangles;
     return triangles;
 }
 
@@ -330,8 +342,8 @@ float sel_abs(float v) { return !(v >= 0.0f) ? -v : v; }
 /// the box's nearest depth. Returns 1 when every cell covers the box (occluded), with bits 1..2 the depth cells' flags;
 /// 0 when a cell lies behind the box.
 uint32_t occluder_box_cells(const Occluder& o, const OccluderRect& rect, float nearest) {
-    const uint32_t res = 1u & ~(o.w000 >> 1);
-    int32_t level = (int8_t)o.b6da;
+    const uint32_t res = 1u & ~(o.flags >> 1);
+    int32_t level = (int8_t)o.top_level;
     // the pyramid, from the coarsest level down
     if (level >= 0) {
         const int32_t x0 = rect.x0, y0 = rect.y0, x1 = rect.x1, y1 = rect.y1;
@@ -341,25 +353,25 @@ uint32_t occluder_box_cells(const Occluder& o, const OccluderRect& rect, float n
             const int32_t cy1 = y1 >> sh;
             if (cy > cy1) return res;
             const int32_t cx = x0 >> sh, cx1 = x1 >> sh;
-            const uint32_t li = (uint32_t)level < o.w6c0 ? (uint32_t)level : 0;
+            const uint32_t li = (uint32_t)level < o.level_count ? (uint32_t)level : 0;
             if (cx > cx1) return res;
-            const OccluderLevel& L = o.q6c8[li];
-            const uint32_t stride = L.h00;
-            uint32_t start = (uint32_t)cy * stride + (uint32_t)cx + L.h04;
+            const OccluderLevel& L = o.levels[li];
+            const uint32_t stride = L.row_stride;
+            uint32_t start = (uint32_t)cy * stride + (uint32_t)cx + L.first_cell;
             const int32_t width = cx1 - cx + 1;
             bool descend = false;
             for (;;) {
                 int32_t k = width;
                 uint32_t c = start;
                 for (;;) {
-                    const uint32_t ci = c < o.w6b0 ? c : 0;
-                    const OccluderPyramidCell& cell = o.q6b8[(int32_t)ci];
-                    if (nearest < cell.f00) return 0;
-                    if (cell.b08 & 3) {
+                    const uint32_t ci = c < o.pyramid_cell_count ? c : 0;
+                    const OccluderPyramidCell& cell = o.pyramid_cells[(int32_t)ci];
+                    if (nearest < cell.far_depth) return 0;
+                    if (cell.undecided & 3) {
                         descend = true;
                         break;
                     }
-                    if (!(cell.f04 < nearest)) {                          // b.pl: >= or unordered
+                    if (!(cell.near_depth < nearest)) {                          // b.pl: >= or unordered
                         descend = true;
                         break;
                     }
@@ -382,8 +394,8 @@ uint32_t occluder_box_cells(const Occluder& o, const OccluderRect& rect, float n
     const int32_t x0 = rect.x0, y0 = rect.y0, x1 = rect.x1, y1 = rect.y1;
     if (y0 > y1) return res;
     if (x0 > x1) return res;
-    const int64_t stride = o.w5c0;
-    const OccluderDepthCell* row = o.q668 + stride * (int64_t)y0 + (int64_t)x0;
+    const int64_t stride = o.depth_row_stride;
+    const OccluderDepthCell* row = o.depth_cells + stride * (int64_t)y0 + (int64_t)x0;
     const int32_t width = x1 - x0 + 1;
     uint32_t bits = 0;
     int64_t y = y0;
@@ -391,8 +403,8 @@ uint32_t occluder_box_cells(const Occluder& o, const OccluderRect& rect, float n
         const OccluderDepthCell* c = row;
         int32_t k = width;
         do {
-            if (nearest < c->f00) return 0;
-            bits = c->b07 | bits;
+            if (nearest < c->far_depth) return 0;
+            bits = c->bits | bits;
             k = k - 1;
             c++;
         } while (k != 0);
@@ -421,17 +433,17 @@ HR_PORT_SEPARATE bool submesh_box_occluded(const BoxOccluder& o, const CullBox& 
     const float t14 = 0.5f * (b.max[0] - b.min[0]);
     const float t16 = (b.max[1] - b.min[1]) * 0.5f;
     const float t18 = (b.max[2] - b.min[2]) * 0.5f;
-    const float (*R)[4] = o.f328;                                          // O+0x328, +0x338, +0x348: the view rows
+    const float (*R)[4] = o.view_rows;                                          // O+0x328, +0x338, +0x348: the view rows
     // the view depth and the depth extent (row 2)
     const float zc = R[2][3] + std::fma(R[2][2], t13, std::fma(R[2][0], t10, R[2][1] * t11));
     const float ext = sel_abs(t18 * R[2][2]) + (sel_abs(R[2][0] * t14) + sel_abs(R[2][1] * t16));
     const float nearest = -zc - ext;
-    if (nearest < o.f6a0) return false;                                    // b.mi: visible
+    if (nearest < o.skip_depth) return false;                                    // b.mi: visible
     // the view x and y of the centre (rows 0, 1)
     const float X = R[0][3] + std::fma(R[0][2], t13, std::fma(R[0][0], t10, t11 * R[0][1]));
     const float Y = R[1][3] + std::fma(R[1][2], t13, std::fma(R[1][0], t10, t11 * R[1][1]));
     OccluderRect rect;
-    if (o.b6df == 1) {
+    if (o.corner_points == 1) {
         // the 8 corners: index bit 2 = x, bit 1 = y, bit 0 = z (0: −, 1: +)
         const float centre[3] = {X, Y, zc};
         float pts[8][3];
@@ -450,7 +462,7 @@ HR_PORT_SEPARATE bool submesh_box_occluded(const BoxOccluder& o, const CullBox& 
         // the perspective rectangle of the box's row extents
         const float hx = (sel_abs(t14 * R[0][0]) + sel_abs(t16 * R[0][1])) + sel_abs(t18 * R[0][2]);
         const float hy = (sel_abs(t14 * R[1][0]) + sel_abs(t16 * R[1][1])) + sel_abs(t18 * R[1][2]);
-        const float floor = o.f5c8 > nearest ? o.f5c8 : nearest;           // fcsel gt
+        const float floor = o.depth_floor > nearest ? o.depth_floor : nearest;           // fcsel gt
         const float far = ext - zc;
         const float xm = X - hx, ym = Y - hy, xp = X + hx, yp = Y + hy;
         const float e0 = frecpe_f32(far), e1 = frecpe_f32(floor);
@@ -458,11 +470,11 @@ HR_PORT_SEPARATE bool submesh_box_occluded(const BoxOccluder& o, const CullBox& 
         const float ymin = fmin_a64(e0 * ym, e1 * ym);
         const float xmax = fmax_a64(e0 * xp, e1 * xp);
         const float ymax = fmax_a64(e0 * yp, e1 * yp);
-        const int32_t Xmin = fcvtzs_w(std::fma(xmin, o.f5d4[0], o.f5dc[0]));
-        const int32_t Ymin = fcvtzs_w(std::fma(ymin, o.f5d4[1], o.f5dc[1]));
-        const int32_t Xmax = fcvtzs_w(std::fma(xmax, o.f5d4[0], o.f5dc[0]));
-        const int32_t Ymax = fcvtzs_w(std::fma(ymax, o.f5d4[1], o.f5dc[1]));
-        const int32_t H = o.h5d2, W = o.h5d0;
+        const int32_t Xmin = fcvtzs_w(std::fma(xmin, o.projection_scale[0], o.projection_offset[0]));
+        const int32_t Ymin = fcvtzs_w(std::fma(ymin, o.projection_scale[1], o.projection_offset[1]));
+        const int32_t Xmax = fcvtzs_w(std::fma(xmax, o.projection_scale[0], o.projection_offset[0]));
+        const int32_t Ymax = fcvtzs_w(std::fma(ymax, o.projection_scale[1], o.projection_offset[1]));
+        const int32_t H = o.grid_height, W = o.grid_width;
         rect.x0 = max0_w(Xmin);
         rect.y0 = max0_w(sub_w(H, Ymax));
         rect.x1 = Xmax < W ? Xmax : W;
@@ -480,12 +492,12 @@ HR_PORT_SEPARATE bool submesh_box_occluded(const BoxOccluder& o, const CullBox& 
 /// have no effect on the result.
 HR_PORT_SEPARATE int32_t draw_unoccluded_runs(const DrawContext& ctx, const CullVolume& volume, const ShapeEntry& entry, uint32_t lod) {
     // 0x80087e08..0x80087e44: the mesh and its boxes
-    const LodMesh* meshes = entry.q00->q18;
+    const LodMesh* meshes = entry.fshp->lod_meshes;
     const LodMesh& mesh = meshes[lod];                                        // x25 (0x80087e0c)
     const BoxOccluder& occluder = *ctx.occluder;
-    const CullBox* boxes = entry.q40;
-    for (uint32_t l = 0; l < lod; l++) boxes += meshes[l].h34;                // 0x80087e28 (lsl #5)
-    const int32_t n = mesh.h34;
+    const CullBox* boxes = entry.world_boxes;
+    for (uint32_t l = 0; l < lod; l++) boxes += meshes[l].submesh_count;                // 0x80087e28 (lsl #5)
+    const int32_t n = mesh.submesh_count;
     if (n == 0) return 0;                                                     // 0x80087e44 -> 0x800885e8
     const int32_t threshold = ctx.occluder_index_threshold;                   // [sp+0x15c] -> [sp+0x3c]
     const uint64_t cmd = ctx.job->command_buffer;
@@ -496,7 +508,7 @@ HR_PORT_SEPARATE int32_t draw_unoccluded_runs(const DrawContext& ctx, const Cull
         int32_t e = i + 1;
         bool draw = false;
         if (cull_frustum_aabb(volume, boxes[(int64_t)i])) {                       // 0x80087e88
-            if (mesh.q00[(int64_t)i].w04 < threshold) draw = true;                 // 0x80087eac b.lt
+            if (mesh.submeshes[(int64_t)i].index_count < threshold) draw = true;                 // 0x80087eac b.lt
             else draw = !submesh_box_occluded(occluder, boxes[(int64_t)i]);       // 0x800881ac w8 == 1: skip
         }
         if (draw) {
@@ -504,7 +516,7 @@ HR_PORT_SEPARATE int32_t draw_unoccluded_runs(const DrawContext& ctx, const Cull
             while (e < n) {
                 const int64_t j = e;
                 if (!cull_frustum_aabb(volume, boxes[j])) break;                  // 0x80088a64 -> 0x800890d4
-                if (!(threshold > mesh.q00[j].w04)) {                             // 0x80088a7c b.gt: no test
+                if (!(threshold > mesh.submeshes[j].index_count)) {                             // 0x80088a7c b.gt: no test
                     if (submesh_box_occluded(occluder, boxes[j])) break;          // 0x800890cc
                 }
                 e = e + 1;                                                        // 0x80088b3c (0x800893b0: e = n)
@@ -523,13 +535,13 @@ HR_PORT_SEPARATE int32_t draw_unoccluded_runs(const DrawContext& ctx, const Cull
 /// starts {0, −1, 0, 0, 0} (0x80088374..0x80088388). The engine re-reads the shape entry on each call
 /// (0x80088434..0x80088444); the port takes it once, the fields are not written between (I).
 HR_PORT_SEPARATE int32_t draw_visible_runs(const DrawContext& ctx, const CullVolume& volume, const ShapeEntry& entry, uint32_t lod) {
-    const LodMesh& mesh = entry.q00->q18[lod];                                // x25 (0x80087e0c)
+    const LodMesh& mesh = entry.fshp->lod_meshes[lod];                                // x25 (0x80087e0c)
     const uint64_t cmd = ctx.job->command_buffer;
-    CullSubmeshCursor c;                                                      // 0x80088374..0x80088388
-    c.w00 = 0, c.w04 = -1, c.w08 = 0, c.w0c = 0, c.w10 = 0;
+    SubmeshCursor c;                                                      // 0x80088374..0x80088388
+    c.next = 0, c.unk_04 = -1, c.start = 0, c.count = 0, c.unk_10 = 0;
     int32_t triangles = 0;
     while (cull_submesh_next_visible(entry, c, volume, (int32_t)lod)) {       // 0x8008838c / 0x80088448
-        triangles = draw::draw_mesh_submesh_range_tris(mesh, cmd, c.w08, c.w0c, 1, 1) + triangles;   // 0x80088408, 0x80088438
+        triangles = draw::draw_mesh_submesh_range_tris(mesh, cmd, c.start, c.count, 1, 1) + triangles;   // 0x80088408, 0x80088438
     }
     return triangles;
 }

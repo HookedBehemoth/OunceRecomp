@@ -26,12 +26,12 @@ namespace hr::port::draw {
 /// engine has no function for it: the draw paths repeat the sequence inline. Header-inline so draw_mesh_submesh_range
 /// and draw_mesh_submesh_range_tris compile it in place, as the literal form did.
 inline int32_t submesh_range_index_count_inline(const LodMesh& mesh, int32_t first, int32_t count, uint32_t* first_offset) {
-    const Submesh* table = mesh.q00;
-    const uint32_t offset = table[(int64_t)first].w00;                          // sbfiz x9, x2
+    const Submesh* table = mesh.submeshes;
+    const uint32_t offset = table[(int64_t)first].index_offset;                          // sbfiz x9, x2
     const Submesh& last = table[(int64_t)(int32_t)(first + count) - 1];         // add w10; sxtw #3; [x10 - 8]
-    const int64_t span = (int64_t)((uint64_t)last.w00 - (uint64_t)offset) >> (mesh.w28 & 63);   // sub x8; asr
+    const int64_t span = (int64_t)((uint64_t)last.index_offset - (uint64_t)offset) >> (mesh.index_format & 63);   // sub x8; asr
     *first_offset = offset;
-    return (int32_t)((uint32_t)last.w04 + (uint32_t)span);                      // add w4, w24, w25
+    return (int32_t)((uint32_t)last.index_count + (uint32_t)span);                      // add w4, w24, w25
 }
 
 /// The same, out of line (render_job_record's view-list path calls it: render/job_record.cpp)

@@ -10,14 +10,14 @@
 #include "port/vfx/gfx_bind.h"
 
 #include "port/draw/nvn_types.h"
-#include "port/material_block.h"
+#include "port/render/cull_cpu_shapes.h"
 #include "port/vfx/emitter_buffers.h"
 
 namespace hr::port::vfx {
 
 void vfx_ring_buffer_flush(const VfxRingBuffer* buf) {
     // gfx_buffer_flush_cached 0x800a9510 (&buf->buffer, 0, size): only for a CPU-cached buffer
-    if (buf->buffer.flags & 2) hook_nvn_buffer_flush_mapped_range(buf->buffer.nvn_buffer, 0, buf->flush_size);
+    if (buf->buffer.flags & 2) render::nvn_buffer_flush_mapped_range(buf->buffer.nvn_buffer, 0, buf->flush_size);
 }
 
 // f_812bcd10 / f_812bcd60: {base + stride * sxtw(copy) (madd), extra}, [buf+0x68] bytes

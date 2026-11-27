@@ -8,7 +8,7 @@
 #include "port/vfx/agl_bind.h"
 
 #include "port/draw/nvn_types.h"
-#include "port/material_block.h"
+#include "port/render/cull_cpu_shapes.h"
 
 namespace hr::port::vfx {
 
@@ -22,7 +22,7 @@ void draw_texture_handle(VfxCmd8 cmd, int32_t slot, GfxStage stage, const uint64
 }
 
 uint8_t* vbuf_dynamic_map(const VfxRingBuffer* buf, int32_t copy) {
-    uint8_t* map = hook_nvn_buffer_map(buf->buffer.nvn_buffer);            // gfx_buffer_map(buf + 0x20)
+    uint8_t* map = render::nvn_buffer_map(buf->buffer.nvn_buffer);            // gfx_buffer_map(buf + 0x20)
     if (!map) return nullptr;                                              // csel xzr, eq
     return map + buf->stride * (uint64_t)(int64_t)copy;                    // madd, sxtw
 }

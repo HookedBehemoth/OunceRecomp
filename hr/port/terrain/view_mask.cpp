@@ -13,7 +13,7 @@
 #include <cstring>
 
 #include "port/a64.h"
-#include "port/cull_occluder_rect_points.h"
+#include "port/render/cull_cpu_shapes.h"
 
 namespace hr::port::terrain {
 namespace {
@@ -48,10 +48,10 @@ const TeraCascade& cascade_at(const TeraCascadeView& v, uint32_t c) {
 /// depth row) for the perspective projection (0x8043dde8..0x8043e020). 0: proven visible.
 uint32_t inline_box_test(const TeraMaskOccluder& mo, float vx, float vy, float depth, float r, float h, float hy,
                          float near) {
-    const hr::port::Occluder& o = *mo.grid;
+    const hr::port::cull::Occluder& o = *mo.grid;
     const float (*m)[4] = mo.to_view;
     const float t = (-depth) - r;
-    const float nearest = o.f5c8 > t ? o.f5c8 : t;                                     // fcmp, b.gt
+    const float nearest = o.depth_floor > t ? o.depth_floor : t;                                     // fcmp, b.gt
     const float rx = (std::fabs(m[0][1] * hy) + std::fabs(m[0][0] * h)) + std::fabs(m[0][2] * h);
     const float ry = (std::fabs(m[1][1] * hy) + std::fabs(m[1][0] * h)) + std::fabs(m[1][2] * h);
     const float rec[2] = {hr::port::frecpe_f32(r - depth), hr::port::frecpe_f32(nearest)};
@@ -61,19 +61,19 @@ uint32_t inline_box_test(const TeraMaskOccluder& mo, float vx, float vy, float d
     const float ymin = minp(vy - ry);
     const float ymax = maxp(vy + ry);
     const float xmax = maxp(vx + rx);
-    const int32_t X0 = hr::port::fcvtzs_w(std::fma(xmin, o.f5d4[0], o.f5dc[0]));       // fmla .2s, fcvtzs .2s
-    const int32_t Y0 = hr::port::fcvtzs_w(std::fma(ymin, o.f5d4[1], o.f5dc[1]));
-    const int32_t X1 = hr::port::fcvtzs_w(std::fma(xmax, o.f5d4[0], o.f5dc[0]));
-    const int32_t Y1 = hr::port::fcvtzs_w(std::fma(ymax, o.f5d4[1], o.f5dc[1]));
-    const int32_t W = o.h5d0, H = o.h5d2;
+    const int32_t X0 = hr::port::fcvtzs_w(std::fma(xmin, o.projection_scale[0], o.projection_offset[0]));       // fmla .2s, fcvtzs .2s
+    const int32_t Y0 = hr::port::fcvtzs_w(std::fma(ymin, o.projection_scale[1], o.projection_offset[1]));
+    const int32_t X1 = hr::port::fcvtzs_w(std::fma(xmax, o.projection_scale[0], o.projection_offset[0]));
+    const int32_t Y1 = hr::port::fcvtzs_w(std::fma(ymax, o.projection_scale[1], o.projection_offset[1]));
+    const int32_t W = o.grid_width, H = o.grid_height;
     const int32_t x0 = X0 < 0 ? 0 : X0;                                                // bic asr #31
     const int32_t hy1 = (int32_t)((uint32_t)H - (uint32_t)Y1);
     const int32_t row0 = hy1 < 0 ? 0 : hy1;
     const int32_t x1 = X1 < W ? X1 : W;                                                // csel lt
     const int32_t hy0 = (int32_t)((uint32_t)H - (uint32_t)Y0);
     const int32_t row1 = hy0 < H ? hy0 : H;
-    uint32_t result = 1u & ~(o.w000 >> 1);                                             // bic w0, #1, flags lsr #1
-    int32_t L = (int8_t)o.b6da;
+    uint32_t result = 1u & ~(o.flags >> 1);                                             // bic w0, #1, flags lsr #1
+    int32_t L = (int8_t)o.top_level;
     if (L >= 0) {
         for (;;) {                                                                     // 0x8043def4
             const int32_t s = L + 1;
@@ -82,20 +82,20 @@ uint32_t inline_box_test(const TeraMaskOccluder& mo, float vx, float vy, float d
             if (r0 > r1) return result;
             const int32_t c0 = (int32_t)((uint32_t)x0 >> s);
             const int32_t c1 = x1 >> s;
-            const uint32_t li = (uint32_t)L < o.w6c0 ? (uint32_t)L : 0u;               // csel lo
+            const uint32_t li = (uint32_t)L < o.level_count ? (uint32_t)L : 0u;               // csel lo
             if (c0 > c1) return result;
-            const hr::port::OccluderLevel& lv = o.q6c8[li];
-            const int32_t stride = lv.h00;
-            int32_t start = r0 * stride + c0 + lv.h04;                                 // madd, add
+            const hr::port::cull::OccluderLevel& lv = o.levels[li];
+            const int32_t stride = lv.row_stride;
+            int32_t start = r0 * stride + c0 + lv.first_cell;                                 // madd, add
             const int32_t cols = c1 - c0 + 1;
             bool next_level = false;
             for (;;) {
                 int32_t idx = start;
                 for (int32_t k = cols; k != 0; k--, idx++) {
-                    const uint32_t ci = (uint32_t)idx < o.w6b0 ? (uint32_t)idx : 0u;
-                    const hr::port::OccluderPyramidCell& cell = o.q6b8[(int32_t)ci];
-                    if (cell.f00 > near) return 0;                                     // b.gt: visible
-                    if ((cell.b08 & 3) != 0 || !(cell.f04 < near)) {                   // b.ne, b.pl
+                    const uint32_t ci = (uint32_t)idx < o.pyramid_cell_count ? (uint32_t)idx : 0u;
+                    const hr::port::cull::OccluderPyramidCell& cell = o.pyramid_cells[(int32_t)ci];
+                    if (cell.far_depth > near) return 0;                                     // b.gt: visible
+                    if ((cell.undecided & 3) != 0 || !(cell.near_depth < near)) {                   // b.ne, b.pl
                         next_level = true;
                         break;
                     }
@@ -113,13 +113,13 @@ uint32_t inline_box_test(const TeraMaskOccluder& mo, float vx, float vy, float d
     }
     uint32_t bits = 0;                                                                 // 0x8043dfac
     if (row0 <= row1 && x0 <= x1) {
-        const int64_t stride = o.w5c0;
-        const hr::port::OccluderDepthCell* rowp = o.q668 + stride * (int64_t)(uint32_t)row0 + (uint32_t)x0;
+        const int64_t stride = o.depth_row_stride;
+        const hr::port::cull::OccluderDepthCell* rowp = o.depth_cells + stride * (int64_t)(uint32_t)row0 + (uint32_t)x0;
         for (int32_t row = row0;; ) {
-            const hr::port::OccluderDepthCell* p = rowp;
+            const hr::port::cull::OccluderDepthCell* p = rowp;
             for (int32_t k = x1 - x0 + 1; k != 0; k--, p++) {
-                if (p->f00 > near) return 0;
-                bits |= p->b07;
+                if (p->far_depth > near) return 0;
+                bits |= p->bits;
             }
             row++;
             rowp += stride;
@@ -191,31 +191,31 @@ void tera_view_mask_camera_planes(TeraMaskVolume& q, const TeraMaskCamera& c, fl
 
 // ---- cull_occluder_rect_test (f_834bcd60) ----
 
-uint32_t cull_occluder_rect_test(const hr::port::Occluder& o, const hr::port::OccluderRect& rect, float near) {
-    const uint32_t result = 1u & ~(o.w000 >> 1);
-    int32_t L = (int8_t)o.b6da;
+uint32_t cull_occluder_rect_test(const hr::port::cull::Occluder& o, const hr::port::cull::OccluderRect& rect, float near) {
+    const uint32_t result = 1u & ~(o.flags >> 1);
+    int32_t L = (int8_t)o.top_level;
     if (L >= 0) {
         for (;;) {                                                                     // 0x834bcda0
             const int32_t s = L + 1;
             int32_t r0 = rect.y0 >> s;                                                 // asr (both)
             const int32_t r1 = rect.y1 >> s;
             if (r0 > r1) return result;
-            const uint32_t li = (uint32_t)L < o.w6c0 ? (uint32_t)L : 0u;
+            const uint32_t li = (uint32_t)L < o.level_count ? (uint32_t)L : 0u;
             const int32_t c0 = rect.x0 >> s;
             const int32_t c1 = rect.x1 >> s;
             if (c0 > c1) return result;
-            const hr::port::OccluderLevel& lv = o.q6c8[li];
-            const int32_t stride = lv.h00;
-            int32_t start = r0 * stride + c0 + lv.h04;
+            const hr::port::cull::OccluderLevel& lv = o.levels[li];
+            const int32_t stride = lv.row_stride;
+            int32_t start = r0 * stride + c0 + lv.first_cell;
             const int32_t cols = c1 - c0 + 1;
             bool next_level = false;
             for (;;) {
                 int32_t idx = start;
                 for (int32_t k = cols; k != 0; k--, idx++) {
-                    const uint32_t ci = (uint32_t)idx < o.w6b0 ? (uint32_t)idx : 0u;
-                    const hr::port::OccluderPyramidCell& cell = o.q6b8[(int32_t)ci];
-                    if (near < cell.f00) return 0;                                     // b.mi: visible
-                    if ((cell.b08 & 3) != 0 || !(cell.f04 < near)) {                   // b.ne, b.pl
+                    const uint32_t ci = (uint32_t)idx < o.pyramid_cell_count ? (uint32_t)idx : 0u;
+                    const hr::port::cull::OccluderPyramidCell& cell = o.pyramid_cells[(int32_t)ci];
+                    if (near < cell.far_depth) return 0;                                     // b.mi: visible
+                    if ((cell.undecided & 3) != 0 || !(cell.near_depth < near)) {                   // b.ne, b.pl
                         next_level = true;
                         break;
                     }
@@ -232,14 +232,14 @@ uint32_t cull_occluder_rect_test(const hr::port::Occluder& o, const hr::port::Oc
         }
     }
     if (rect.y0 > rect.y1 || rect.x0 > rect.x1) return result;                         // 0x834bce4c
-    const int64_t stride = o.w5c0;
-    const hr::port::OccluderDepthCell* rowp = o.q668 + stride * (int64_t)rect.y0 + (int64_t)rect.x0;  // smull
+    const int64_t stride = o.depth_row_stride;
+    const hr::port::cull::OccluderDepthCell* rowp = o.depth_cells + stride * (int64_t)rect.y0 + (int64_t)rect.x0;  // smull
     uint32_t bits = 0;
     for (int32_t row = rect.y0;; ) {
-        const hr::port::OccluderDepthCell* p = rowp;
+        const hr::port::cull::OccluderDepthCell* p = rowp;
         for (int32_t k = rect.x1 - rect.x0 + 1; k != 0; k--, p++) {
-            if (near < p->f00) return 0;
-            bits |= p->b07;
+            if (near < p->far_depth) return 0;
+            bits |= p->bits;
         }
         row++;
         rowp += stride;
@@ -266,8 +266,8 @@ uint32_t cull_occluder_box_test(const TeraMaskOccluder& o, const float centre[3]
             corners[k][r] = u + centre[r];
         }
     }
-    hr::port::OccluderRect rect;
-    hr::port::cull_occluder_rect_points(*o.grid, rect, corners, 8);
+    hr::port::cull::OccluderRect rect;
+    hr::port::render::cull_occluder_rect_points(*o.grid, rect, corners, 8);
     return cull_occluder_rect_test(*o.grid, rect, near);
 }
 
@@ -369,7 +369,7 @@ void tera_view_mask_build(uint64_t* mask, const TeraViewMaskArgs& a) {
             const float depth = std::fma(m[2][2], z, std::fma(m[2][1], cy, std::fma(m[2][0], x, m[2][3])));
             const float rad = (std::fabs(m[2][1] * hy) + std::fabs(m[2][0] * h)) + std::fabs(m[2][2] * h);
             const float near = -(depth + rad);
-            if (!(mo.grid->f6a0 > near)) {                                             // b.gt: visible
+            if (!(mo.grid->skip_depth > near)) {                                             // b.gt: visible
                 const float vx = std::fma(m[0][2], z, std::fma(m[0][1], cy, std::fma(m[0][0], x, m[0][3])));
                 const float vy = std::fma(m[1][2], z, std::fma(m[1][1], cy, std::fma(m[1][0], x, m[1][3])));
                 uint32_t res;

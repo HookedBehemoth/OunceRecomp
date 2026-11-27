@@ -8,8 +8,8 @@
 // call), the vfuncs of objects whose code is not ported (sub-modules' +0x358, foreign callback objects' +0x120 /
 // +0x128, the system's two texture callbacks, a non-mesh primitive's +0x78, a resource other than the particle one),
 // and one config input (the gsys object's blend states). Each method names its call site(s) and exact arguments; the
-// ports call them in the engine's order. The buffer map / flush are hr::port's hook_nvn_buffer_map /
-// hook_nvn_buffer_flush_mapped_range (material_block.h), the same NVN procs.
+// ports call them in the engine's order. The buffer map / flush are hr::port::render's nvn_buffer_map /
+// nvn_buffer_flush_mapped_range (render/cull_cpu_shapes.h), the same NVN procs.
 #pragma once
 
 #include <cstdint>

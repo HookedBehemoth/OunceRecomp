@@ -23,7 +23,7 @@
 
 #include <cstdint>
 
-#include "port/cull_occluder.h"
+#include "port/cull/occluder_sphere.h"
 #include "port/terrain/ground_select.h"
 
 namespace hr::port::terrain {
@@ -146,9 +146,9 @@ struct TeraDeformable {
 static_assert(__builtin_offsetof(TeraDeformable, height_lo) == 0x68);
 static_assert(__builtin_offsetof(TeraDeformable, flags) == 0x294);
 
-/// The occluder fields the mask reads beyond the cell grid's (hr::port::Occluder, the literal form)
+/// The occluder fields the mask reads beyond the cell grid's (hr::port::cull::Occluder)
 struct TeraMaskOccluder {
-    const hr::port::Occluder* grid;     // the cell grid, pyramid and projection (f5c8, h5d0/2, f5d4, f5dc, ...)
+    const hr::port::cull::Occluder* grid;   // the cell grid, pyramid and projection
     float to_view[3][4];                // +0x328 (I: world to view; row 2 gives the depth, column 3 the offset)
     uint8_t box_corners;                // +0x6df (1: the box's 8 corners through cull_occluder_rect_points)
 };
@@ -175,8 +175,8 @@ static_assert(sizeof(TeraMaskVolume) == 0xe8);
 void tera_view_mask_camera_planes(TeraMaskVolume& q, const TeraMaskCamera& camera, float far);
 
 /// cull_occluder_rect_test f_834bcd60(O, rect, near): the pyramid then the depth grid over rect. 0: proven visible,
-/// else hr::port::OccluderResult bits (as cull_occluder_sphere_test's tail).
-uint32_t cull_occluder_rect_test(const hr::port::Occluder& o, const hr::port::OccluderRect& rect, float near);
+/// else hr::port::cull::OccluderResult bits (as cull_occluder_sphere_test's tail).
+uint32_t cull_occluder_rect_test(const hr::port::cull::Occluder& o, const hr::port::cull::OccluderRect& rect, float near);
 
 /// cull_occluder_box_test f_834bcf00(O, centre, extents, near): the view-space box (centre, extents along the
 /// occluder's rows) as 8 corners through cull_occluder_rect_points, then cull_occluder_rect_test.

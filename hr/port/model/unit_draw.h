@@ -19,9 +19,9 @@
 
 #include "port/render/job_record_types.h"
 
-namespace hr::port {
-struct Occluder;   // hr/port/cull_occluder.h
-}  // namespace hr::port
+namespace hr::port::cull {
+struct Occluder;   // hr/port/cull/occluder_sphere.h
+}  // namespace hr::port::cull
 
 namespace hr::port::model {
 
@@ -105,7 +105,7 @@ struct LocalDepthShadow {
     uint32_t light_slot_count = 0;             // +0xa88 (compared unsigned)
     LdsLightSlot* light_slots = nullptr;       // +0xa90
     const LdsCamera* camera = nullptr;         // +0xb00
-    const Occluder* occluder = nullptr;        // +0xb08: the occluder f_8051b130 tests the light's box against
+    const cull::Occluder* occluder = nullptr;  // +0xb08: the occluder f_8051b130 tests the light's box against
     uint32_t light_list_count = 0;             // +0xb10 (compared unsigned)
     LdsLightList* light_lists = nullptr;       // +0xb18
     RecordList* casters = nullptr;             // +0xb28: the casters' list

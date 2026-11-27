@@ -13,8 +13,8 @@ void shape_lod_draw(const ShapeResource& shape, const JobHolder* job, int32_t lo
     const MeshKind kind = shape.mesh_kind;                                // ldrb [x0+0x69f]
     if (kind == MeshKind::kIndexed) {
         // 0x8359f538..0x8359f55c
-        const LodMesh& mesh = shape.fshp->q18[(int64_t)lod];              // [[x0+8]+0x18] + 0x38 · lod (smaddl)
-        draw::draw_mesh_submesh_range(mesh, job->command_buffer, 0, mesh.h34, instances, 0);   // b (tail)
+        const LodMesh& mesh = shape.fshp->lod_meshes[(int64_t)lod];              // [[x0+8]+0x18] + 0x38 · lod (smaddl)
+        draw::draw_mesh_submesh_range(mesh, job->command_buffer, 0, mesh.submesh_count, instances, 0);   // b (tail)
         return;
     }
     // 0x8359f560..0x8359f59c

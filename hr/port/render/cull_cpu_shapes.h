@@ -225,8 +225,7 @@ uint32_t item_pass_word_call(const ShapeListItem& si, int32_t k);
 // cascade_sphere_bits and call_cascade_sphere_function: in cull/cascade_box.h (a light unit for hr's link)
 /// cull_geometry_slot_alloc 0x8361fde0: (the slot context, SI+0x80's object, view, LOD, 1, w5 = drawn)
 void cull_geometry_slot_alloc(const void* slot, const void* obj, uint32_t view, int32_t lod, uint32_t one, uint32_t b44);
-/// f_8002a5f0 (x0 = [g_84ca9c40], the index buffer): the buffer's GPU address into out (out[0] the address)
-void index_buffer_address(const void* buffer, uint64_t out[2]);
+// index_buffer_address: in render/submesh_types.h (the draw side calls it too)
 /// draw_elements_instanced 0x8008f840 (cmd = 8, primitive, index format, the index address, count, base vertex,
 /// instances, base instance)
 void draw_elements_instanced(uint64_t cmd, uint32_t prim, uint32_t fmt, const uint64_t address[2], uint32_t count,
@@ -239,7 +238,7 @@ uint32_t model_mgr_shadow_lists_submit_call(const model::ModelUnk80& obj, const 
 /// model_scene_b90_update 0x8051b050: (the scene's +0xb90 object, model); writes ModelShadowParams::sign_value
 void model_scene_b90_update(void* o, const model::ShadowModel& model);
 /// cull_occluder_aabb_test 0x8051b130: (the shadow's occluder, the box min x, y, z, max x, y, z) -> w0 bit 0: visible
-uint32_t cull_occluder_aabb_test(const Occluder& o, float minx, float miny, float minz, float maxx, float maxy,
+uint32_t cull_occluder_aabb_test(const cull::Occluder& o, float minx, float miny, float minz, float maxx, float maxy,
                                  float maxz);
 
 /// cull_cpu_shapes region F, the model manager's shadow lists (model_mgr_shadow_lists_submit 0x8051a9a0 inlined):
