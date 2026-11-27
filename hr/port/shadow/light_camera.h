@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8049def4..0x8049dfdc and 0x8049e160..0x8049ef5c (with their out-of-line blocks) by line on
+// 2026-11-27: 4 deviations fixed. Differential test: hr/port/tests/light_camera/.
 // The local depth shadow's box and light camera: the two sections of light_local_shadow_update (0x8049dd00, called
 // from scene_env_procedural_update) that place an orthographic camera on a light's box. Spans:
 // light_local_shadow_box 0x8049def4..0x8049dfdc, light_local_shadow_camera 0x8049e160..0x8049ef5c (the default
@@ -31,12 +32,14 @@ struct LightCameraConstants {
 
 /// [[L+0x108]+0x20](L+0x108, L+0x110): a camera class that is not the LookAt default (0x8049fad8)
 void call_light_camera_update(uint64_t function, LocalShadowLight& light);
-/// [[L+0x198]+0x58](L+0x198): a projection class that is not the ortho default (0x8049fb30: g_84cb4c80 has an
-/// inline copy at 0x8049fb40 that is not ported, U)
+/// [[L+0x198]+0x58](L+0x198, L+0x1a4): a projection class that is not the ortho default (0x8049fb30: g_84cb4c80 has
+/// an inline copy at 0x8049fb40 and g_84cb4cc0 one at 0x804a0054 (P = the 64 bytes at L+0x230); both are the
+/// hook's to model, not ported, U). The port sets +0x1a0 / +0x1a1 to 0 / 1 after it on every path.
 void call_light_projection_update(uint64_t function, LocalShadowLight& light);
 /// [[L+0x198]+0x60](L+0x198, L+0x1e4, L+0x1a4, L+0x224): a rotation that is not the default (0x8049fc04)
 void call_light_projection_rotate(uint64_t function, LocalShadowLight& light);
-/// [[L+0x198]+0x20](L+0x198) / +0x28: getNear / getFar of a projection class that is not the default
+/// [[L+0x198]+0x20](L+0x198) / +0x28: getNear / getFar of a projection class that is not the default. The code calls
+/// getFar, then getNear, then getNear a second time for the box's z offset (0x804a0580).
 float call_light_projection_near(uint64_t function, const LocalShadowLight& light);
 float call_light_projection_far(uint64_t function, const LocalShadowLight& light);
 
@@ -50,9 +53,16 @@ bool light_local_shadow_box(LocalShadowLight& light);
 
 /// light_local_shadow_camera (0x8049e160..0x8049ef5c): the light camera on the box. Reads the box (L+0x668..),
 /// D (L+0x2a4) and the min depth (L+0x2a0); writes V, P, the rotated P, the shadow matrix, the box matrix and its
-/// world bounds. `singular_rows` stands for the three rows the code keeps in v25 / v29 / v30 when V's determinant
-/// is 0: lane 0 the camera words the function's prologue spilled, the other lanes stale stack (U).
+/// world bounds. The default min-depth path's L+0x2a0 = L+0x7b8 store (0x8049e170) is the caller's: min_depth is
+/// an input.
+///
+/// `previous_box_rows`: V⁻¹ when V's determinant is ±0 (the rows stay as they were). The code keeps them loop-carried
+/// across the lights of one light_local_shadow_update call (sp+0xc0 / +0xb0 / +0xa0 → v25 / v29 / v30; written only
+/// at 0x8049ef64): they are the box matrix rows (L+0x620 / +0x630 / +0x640) of the light that last ran this camera
+/// in the same call. Before any light did, lane 0 of rows 0 / 1 / 2 is the prologue's spill of the local camera
+/// object's view words m[2][0] / m[2][1] / m[1][0] (x29−0xb0 + 8, filled by 0x8025d0a0; stores 0x8049ddb8..c4) and
+/// lanes 1..3 are uninitialized stack (indeterminate, U).
 void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstants& constants,
-                               const Vec4 singular_rows[3]);
+                               const Vec4 previous_box_rows[3]);
 
 }  // namespace hr::port::shadow

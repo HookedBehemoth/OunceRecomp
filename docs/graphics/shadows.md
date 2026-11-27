@@ -432,7 +432,8 @@ traced (U).
 
 `pass_local_shadow` 0x80255be0 sets the view table's m = 1 slot per light before `pass_local_shadow_depth`
 (0x80256500..0x80256548, C): the pair at `LDS+0xb4c` (factor, units), or the light's +0x7b0 pair when light +0x5f8
-bit 8 is set. It hands its draws the delegate `draw_bias_per_shape` 0x831e5d50 (this = LDS), which `draw_state_polygon`
+bit 8 is set. The wind test runs after either choice (0x8025a7f0): with the wind state on and light +0x5f8 bit 17,
+the pair at `LDS+0xad8` replaces both. It hands its draws the delegate `draw_bias_per_shape` 0x831e5d50 (this = LDS), which `draw_state_polygon`
 0x8008b3e0 inlines (C):
 
 - the draw's shape entry `[[[item+8]+0x78]+0x18]` + 12·h[item+0x1a] has halfword +8 bit 7 set: factor `LDS+0xb54`,
@@ -632,8 +633,14 @@ foliage's about 2400 becomes 2432.
    (0, 0, 1), with another branch when |D.y| ≤ 0.01 (0x8049e34c..0x8049e368).
 3. The view V (L+0x110..+0x13f, 3 rows) is a look-at: z = normalize(E − (E + D)) = −D, x = normalize(up × z),
    y = z × x, and the translation is −(row · E) (0x8049e3b0..0x8049e520).
-4. The eight corners in view space give the bounds: x → L+0x238 / +0x23c, y → L+0x240 / +0x244, z → near L+0x230 and
-   far L+0x234 (0x8049e5d0..0x8049e914). If far − near is less than L+0x2a0 (= L+0x7b8), far is moved out to make it so.
+4. The eight corners in view space give the bounds (0x8049e524..0x8049e914). Each view row's dot product with a
+   corner, plus the row's translation, gives one axis:
+   - x (row 0, L+0x110..+0x11c): max at L+0x244, min at L+0x240;
+   - y (row 1): max at L+0x238, min at L+0x23c;
+   - z (row 2): near = the min at L+0x230, far = the max at L+0x234.
+
+   When far − near is less than L+0x2a0 (= L+0x7b8), far += L+0x2a0 − (far − near) (`fcsel mi`; a NaN extent
+   adds +0).
 5. The orthographic P (L+0x1a4..) is 2 / (r − l), −(r + l) / (r − l), and the same for y. z gets −2 / (f − n) and
    −(f + n) / (f − n) (0x8049e940..0x8049e9c8).
 6. L+0x248 = B × P × V. B is the constant at 0x83f499fc: rows (0.5, 0, 0, 0.5), (0, −0.5, 0, 0.5), (0, 0, 0.5, 0.5),
@@ -698,10 +705,13 @@ projection, a4 the camera view.
 |---|---|
 | +0x00..+0x2f | `[a2+0x18]`+0x30..+0x5f |
 | +0x30, +0x34 | near (a5+0x98), far − near (a5+0x9c) |
-| +0x38, +0x3c | tan(a5+0xa0 / 2) × a5+0xb0, and its negation |
-| +0x40, +0x44 | 0 |
-| +0x50..+0x8f | proj(`sead_persp_proj_inline_a`(a5)) × view (a4 rows +8, +0x18, +0x28) × the box matrix (L+0x620 / +0x630 / +0x640, the row (0, 0, 0, 1) from 0x83e40770) |
-| +0x90..+0xcf | the inverse of that matrix |
+| +0x38 | tan(a5+0xa0 × 0.5) × a5+0xb0 |
+| +0x3c | −tan(a5+0xa0 × 0.5), the negated tangent (not the negated +0x38) |
+| +0x40 | (tan × aspect) × 0: +0 for a positive product |
+| +0x44 | tan × −0.0: −0 for a positive tangent |
+| +0x48..+0x4f | not written |
+| +0x50..+0x8f | P × R: P = proj(`sead_persp_proj_inline_a`(a5)), R = view (a4 rows +8, +0x18, +0x28) × the box matrix (L+0x620 / +0x630 / +0x640, the row (0, 0, 0, 1) from 0x83e40770) |
+| +0x90..+0xcf | the inverse of R (not of P × R). On a zero determinant the rows are (the partial values, 0, 0, 0) |
 | +0xd0..+0x10f | L+0x248..+0x287 |
 | +0x110..+0x118, +0x11c | L+0x6a4..+0x6ac, 0.3 |
 | +0x120, +0x124 | L+0x84c |
@@ -714,6 +724,7 @@ projection, a4 the camera view.
 | +0x150, +0x154, +0x158 | L+0x80c, L+0x810, L+0x858 |
 | +0x160..+0x168 | the view rows (a4) · L+0x2a4..+0x2ac |
 | +0x170, +0x174 | 1 / width, 1 / height of the render target |
+| +0x15c, +0x16c, +0x178.. | not written |
 
 **The casters' draw context** (`pass_local_shadow` 0x80256550..0x802565ac). The recorder job at sp+0x508 has word +4
 = 8, the depthshadow pass, and word +0x38 = 0. `render_job_record` copies these into the draw context:

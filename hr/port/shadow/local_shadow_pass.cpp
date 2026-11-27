@@ -1,8 +1,8 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against the spans in shadow/local_shadow_pass.h by line on 2026-11-27: 5 deviations fixed
 // The local depth shadows' light loop of pass_local_shadow; the overview and the spans are in
 // shadow/local_shadow_pass.h.
-// Exactness: the block's matrices keep the code's register program (the cofactor expansion of P × V × box's
-// inverse with its × 0 terms of the implicit row (0, 0, 0, 1), every fmadd / fmsub / fnmsub as std::fma); the vector
+// Exactness: the block's matrices keep the code's register program (the cofactor expansion of R's
+// inverse, R = V × box with its × 0 terms of the implicit row (0, 0, 0, 1), every fmadd / fmsub / fnmsub as std::fma); the vector
 // fmla chains lane by lane; the float gates keep their NaN sides (b.ls, fcsel gt, fcmp ne); crc32x is CRC-32 over
 // the key's 14 doublewords; the job sort is the code's cocktail sort (the same shape as pass_job_caller's).
 #include "port/shadow/local_shadow_pass.h"
@@ -81,7 +81,7 @@ void jobs_sort(RecordedJob** jobs, int32_t count) {
 }
 
 /// B311..B312, B791..B794: the observer's begin (0) / end (4) event: holder, kind, the key's pass kind; +0x10 and
-/// +0x18 zero; +0x20 / +0x28 not written (U: the engine's stack)
+/// +0x18 zero; +0x20 and +0x28 the view (x22)
 void observer_event(ViewElement& view, PassHolder& holder, int32_t kind, int32_t pass_kind,
                     const render::ObserverDefaults& defaults) {
     const render::PassObserver& obs = view.observer;
@@ -91,6 +91,8 @@ void observer_event(ViewElement& view, PassHolder& holder, int32_t kind, int32_t
     event.holder = &holder;
     event.kind = kind;
     event.pass_kind = pass_kind;
+    event.pass = &view;
+    event.pass_2 = &view;
     render::call_observer_notify(obs.notify_function, &obs, &event);
 }
 
@@ -118,10 +120,12 @@ void local_shadow_casters_call(LocalShadowManager& m, LocalShadowLight& light, i
                                const float* bias, PassHolder& holder, const LocalShadowPassConstants& constants) {
     // ---- 0x80256500..0x8025654c: the pass list entry, the view's bias words, the map target ---------------------
     const int32_t per_list = constants.lights_per_list[m.lights_per_list_index];
-    const int32_t list = light_index / per_list;                           // sdiv
+    // sdiv: a zero divisor gives 0, INT32_MIN / -1 gives INT32_MIN
+    const int32_t list = per_list == 0 ? 0
+                         : (per_list == -1 ? (int32_t)(0u - (uint32_t)light_index) : light_index / per_list);
     const uint32_t list_index = (uint32_t)list < m.pass_list_count ? (uint32_t)list : 0u;   // b.hs B688
     const LightPassListEntry& pass_entry = m.pass_list[(int32_t)list_index];   // sxtw
-    const int32_t slot = light_index - list * per_list;                    // msub
+    const int32_t slot = (int32_t)((uint32_t)light_index - (uint32_t)list * (uint32_t)per_list);   // msub
     pass_entry.view_bias[1] = bias[0];                                     // view+0x4d4
     pass_entry.view_bias[0] = bias[1];                                     // view+0x4d0
     pass_local_shadow_depth(light, holder, 1);
@@ -258,8 +262,10 @@ const void* local_shadow_resolve_program(const LocalShadowManager& m, const Loca
     v = (light.shadow_alpha > 0.0f ? stride(3) : 0u) + v;                  // csel gt
     v = (uint32_t)light.ao_type * stride(4) + v;
     const uint32_t fade = (light.flags & LocalLightFlag::kPixelDistFadeout) ? stride(5) : 0u;   // and asr #31
-    v = fade + v;                                                          // adds
-    if ((int32_t)v <= 0) return set.program_0;                             // b.le B702
+    // adds; b.le: Z or N != V, the sign of the sum without wrapping
+    const bool le = (int64_t)(int32_t)fade + (int64_t)(int32_t)v <= 0;
+    v = fade + v;
+    if (le) return set.program_0;                                          // B702
     const uint32_t index = v - 1;
     const uint32_t clamped = index < set.variation_count ? index : 0u;     // b.hs: x24 stays the base
     return set.variations + (uint64_t)clamped * kVariationBytes;           // umaddl
@@ -373,12 +379,13 @@ void local_shadow_block_fill(LocalShadowBlock& block, const LocalShadowLight& li
         s19 = std::fma(s19, s2, s20);
         s20 = s28b - s9;
         s9 = s23 * s13;
+        const float s13b = b.v[0];                                         // mov v13.16b, v5.16b: s13 = b.x from here
         s19 = std::fma(s25, s17a, -s19);                                   // fnmsub
         s9 = std::fma(s4, s28b, s9);
         float s28 = s27 * s28b;
-        s25 = std::fma(s4, s13, -s8);                                      // fnmsub
+        s25 = std::fma(s4, s13b, -s8);                                     // fnmsub
         s9 = std::fma(s7, s26b, -s9);                                      // fnmsub
-        s28 = std::fma(s23, s13, s28);
+        s28 = std::fma(s23, s13b, s28);
         const float s26n = std::fma(-s26b, s24, s28);                      // fmsub
         s28 = s11 * s3a;
         s0 = std::fma(s0, s2, s28);
@@ -393,7 +400,7 @@ void local_shadow_block_fill(LocalShadowBlock& block, const LocalShadowLight& li
         s17 = std::fma(s20, s3a, s1);
         s1 = spill_80;
         s20 = std::fma(-s2, s20, s12);                                     // fmsub
-        s24 = std::fma(-s13, s7, s14);                                     // fmsub
+        s24 = std::fma(-s13b, s7, s14);                                    // fmsub (s13 = b.x)
         s7 = std::fma(s7, s2, -s15);                                       // fnmsub
         s27 = std::fma(-s2, s4, s10);                                      // fmsub s27, s12 (= a.x), s4, s10
         s23 = std::fma(s22, s3a, s1);
@@ -486,10 +493,10 @@ void local_shadow_light(LocalShadowManager& m, const LightListEntry& entry, Pass
                             (light.flags & LocalLightFlag::kDepthSkip21) && !(light.state & kStateDepthPending);
     if (!skip_depth) {                                                     // B684..B687 → B84
         // 0x802564e0..0x802564fc, B597, B730: the casters' bias pair
-        const float* bias = m.default_bias;                                // [sp+0x48]
-        if (light.flags & LocalLightFlag::kOwnBias) {
-            bias = light.own_bias;
-        } else if (m.wind_mode == kWindModeOn && (m.wind_on & 1) && (light.flags & LocalLightFlag::kWindBias)) {
+        // the own pair (bit 8, B597) branches back to the wind test: the wind pair overrides it (B730: csel eq)
+        const float* bias = m.default_bias;                                // [sp+0x48] = M+0xb4c
+        if (light.flags & LocalLightFlag::kOwnBias) bias = light.own_bias;
+        if (m.wind_mode == kWindModeOn && (m.wind_on & 1) && (light.flags & LocalLightFlag::kWindBias)) {
             bias = m.wind_bias;
         }
         local_shadow_casters_call(m, light, entry.light_index, bias, holder, constants);

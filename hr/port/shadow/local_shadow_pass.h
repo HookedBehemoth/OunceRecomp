@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80256494..0x80256958, 0x80256c54..0x80256e34, 0x802573f0..0x80257a6c, B311/B312, B791..B794,
+// B597/B730, B684..B688 by line on 2026-11-27: 5 deviations fixed
 // The local depth shadows' light loop of pass_local_shadow (0x80255be0, backtrace 0x802582c4): per light, the
 // casters' depth draw into the light's map, then the resolve draw onto the shadow mask before the merge. Spans:
 // local_shadow_light 0x802564b0..0x80256958 with the resolve 0x8025695c..0x802583c0 and the flag set at 0x80256494;
@@ -55,6 +56,7 @@ struct ResolveTargetSize {
 
 /// The resolve's blend / depth state (sp+0x5e8, 0x74 bytes) handed to draw_state_blend. Only write_mask is named
 /// (U for the other bytes' meanings; the capture shows cull front, depth test function 6, no depth write, blend MIN).
+/// Byte +0x6f is the one byte the code does not write (the engine's stack; here whatever the caller left).
 struct ResolveBlendState {
     uint8_t bytes[0x74] = {};        // the engine's layout
     static constexpr int kWriteMask = 0x1c;   // +0x1c: 0xfffffff0 | 2 (G, with shadow_alpha > 0) | 4 (B, with ao_type)
@@ -120,9 +122,10 @@ bool local_shadow_resolve_state(const LocalShadowLight& light, ResolveBlendState
 const void* local_shadow_resolve_program(const LocalShadowManager& m, const LocalShadowLight& light);
 
 /// local_shadow_block_fill (0x8025740c..0x80257a6c): the resolve block. The main camera's world matrix, its
-/// near / far / tan, the box's clip matrix P × V × box and its inverse (the code's cofactor expansion; on a zero
-/// determinant the rows are the expansion's partial values), the light's shadow matrix, the light's damp, PCF,
-/// alpha and fade words, D in view space, and 1 / the target size.
+/// near / far − near, tan · aspect, −tan, (tan · aspect) · 0, tan · −0, the box's clip matrix P × R with
+/// R = V × [box; (0, 0, 0, 1)], R's inverse (the code's cofactor expansion; on a zero determinant the rows are
+/// (partial, 0, 0, 0)), the light's shadow matrix, the light's damp, PCF, alpha and fade words, D in view space, and
+/// 1 / the target size. +0x48..+0x4f, +0x15c, +0x16c and +0x178.. are not written.
 void local_shadow_block_fill(LocalShadowBlock& block, const LocalShadowLight& light, const LocalShadowMainCamera& cam,
                              const float (*proj)[4], float tan_half_fovy, const ResolveTargetSize& size);
 

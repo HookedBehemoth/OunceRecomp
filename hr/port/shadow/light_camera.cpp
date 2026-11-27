@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8049def4..0x8049dfdc and 0x8049e160..0x8049ef5c by line on 2026-11-27: 4 deviations fixed
 // The local depth shadow's box and light camera; the overview and the spans are in shadow/light_camera.h.
 // Exactness: every fmadd / fmla / fnmsub is std::fma with the code's operand order; the vector fmla chains are kept
 // lane by lane (the zero lanes included, so 0 × inf gives the code's NaN); the min / max scans keep the code's
@@ -193,8 +193,6 @@ void ortho_update(LightProjection& p, float left, float right, float bottom, flo
     m[3][1] = 0;
     m[3][2] = 0;
     m[3][3] = 1.0f;
-    p.dirty = 0;                                                        // strh 0x100, [+0x1a0]
-    p.unk_1a1 = 1;
 }
 
 /// 0x8049ea00..0x8049ea98 (B113..B116, B356..B361): the inline device rotation into +0x1e4
@@ -276,7 +274,7 @@ bool light_local_shadow_box(LocalShadowLight& light) {
 }
 
 void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstants& constants,
-                               const Vec4 singular_rows[3]) {
+                               const Vec4 previous_box_rows[3]) {
     LightCamera& cam = light.camera;
     LightProjection& proj = light.projection;
     // ---- 0x8049e164..0x8049e348: the box copy, the corners' mean (the eye), the target -------------------------
@@ -358,6 +356,8 @@ void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstan
     } else {
         call_light_projection_update(proj.update_function, light);
     }
+    proj.dirty = 0;                                                     // 0x8049e9e0 (every update path): strh 0x100
+    proj.unk_1a1 = 1;
     if (proj.rotate_function == constants.rotate_default) {
         rotate_default(proj);
     } else {
@@ -385,8 +385,9 @@ void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstan
         fmla(acc, pv[3], bias[r][3]);
         std::memcpy(light.shadow_matrix[r], acc.v, sizeof acc.v);
     }
-    // ---- 0x8049eb84..0x8049ec58: V⁻¹ (the 3×4 affine inverse; on a zero determinant the rows stay as they were) --
-    Vec4 i0 = singular_rows[0], i1 = singular_rows[1], i2 = singular_rows[2];
+    // ---- 0x8049eb84..0x8049ec58: V⁻¹ (the 3×4 affine inverse). On a zero determinant v25 / v29 / v30 keep the
+    // loop-carried rows (sp+0xc0 / +0xb0 / +0xa0, stored at 0x8049ef64 from the box matrix q28 / q29 / q30) ----------
+    Vec4 i0 = previous_box_rows[0], i1 = previous_box_rows[1], i2 = previous_box_rows[2];
     {
         const float m00 = v[0][0], m01 = v[0][1], m02 = v[0][2], m03 = v[0][3];
         const float m10 = v[1][0], m11 = v[1][1], m12 = v[1][2], m13 = v[1][3];
@@ -422,12 +423,15 @@ void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstan
                              ? proj.near_z
                              : call_light_projection_near(proj.near_function, light);
     float depth = far_p - near_p;
-    if (depth < 0.0f) depth = -depth;                                   // b.lt B333 / fcsel lt (NaN: kept)
-    const float near_field = proj.near_z;                               // B125 / B333: the field, reloaded
+    if (!(depth >= 0.0f)) depth = -depth;                               // b.lt / fcsel lt: taken on NaN (negated)
+    // the near for the offset: the field reloaded (default getNear), else getNear called a second time (0x804a0580)
+    const float near_field = proj.near_function == constants.near_default
+                                 ? proj.near_z
+                                 : call_light_projection_near(proj.near_function, light);
     float sx = proj.right + proj.right;
-    if (sx < 0.0f) sx = -sx;                                            // B322
+    if (!(sx >= 0.0f)) sx = -sx;                                        // b.lt (NaN: negated)
     float sy = proj.top + proj.top;
-    if (sy < 0.0f) sy = -sy;                                            // B323
+    if (!(sy >= 0.0f)) sy = -sy;                                        // b.lt (NaN: negated)
     const float zc = std::fma(std::fabs(near_field), kMinusTwo, depth) * kMinusHalf;   // fmadd s0, s0, s11, s16; fmul s9
     const Vec4 ax_x{{1.0f, 0, 0, 0}};                                   // g_83e40760
     const Vec4 ax_y{{0, 1.0f, 0, 0}};                                   // g_83e414a0
