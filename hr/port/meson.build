@@ -47,7 +47,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'view/camera_volume.cpp', 'draw/shape_draw_state.cpp',
     'terrain/ground_select.cpp', 'math/logf.cpp', 'block/skeleton_palette_block.cpp',
     'render/occlusion_gated_draw.cpp', 'terrain/ground_select_post.cpp',
-    'terrain/work_heap.cpp', 'terrain/ground_draw.cpp',
+    'terrain/work_heap.cpp', 'terrain/ground_draw.cpp', 'terrain/shape_lookup.cpp', 'terrain/view_mask.cpp',
     'render/instance_drawers.cpp', 'render/geometry_mode_set.cpp', 'render/shape_lod_draw.cpp',
     'render/draw_bind_object_ubo.cpp', 'render/draw_precompiled_c.cpp',
     'shadow/cascade_pass_key.cpp', 'shadow/sun_shadow_pass.cpp', 'shadow/sun_shadow_cascades.cpp',

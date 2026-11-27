@@ -1744,7 +1744,12 @@
 80a3bfc0 tera_lod_ranges_scale            # hr/terrain.cpp: (f, r, ratios): r +8 + 8k = f r[0] x the ratio pairs
 80a3ba20 tera_scene_view_update           # docs/graphics/terrain.md STOPGAP(terrain-lod): per frame and view: entry +0x18 = the LOD scale arg, then tera_view_update
 80a3c1e0 tera_view_select                 # hr/terrain.cpp: per tera view: max level view +0x37 from the eye height (0x80a3c46c), min shader class view +0x39 = clamp(data+7 - view+0x37, 0, 2) (0x80a3c488), the stages' vfunc +0x40 with {view+0xc, eye}
-8043d720 tera_view_mask_build             # hr/terrain.cpp: the per-(tera view, ctx+0x38, ctx+0x63) record mask: parent gate, AABB, the camera record's planes, cascades (pass 8), occluder O (pass 0 / 3)
+8043d720 tera_view_mask_build             # hr/port/terrain/view_mask.cpp: the per-(tera view, ctx+0x38, ctx+0x63) record mask: parent gate, AABB, the camera record's planes, cascades (pass 8), occluder O (pass 0 / 3)
+8043e080 tera_view_mask_camera_planes     # hr/port/terrain/view_mask.cpp: the camera record's box and 5 / 6 planes (distances through points from its matrix; orthographic b[+0x268] bit 0) into the mask volume
+834bcf00 cull_occluder_box_test           # hr/port/terrain/view_mask.cpp: a view-space box's 8 corners through cull_occluder_rect_points, then cull_occluder_rect_test
+834bcd60 cull_occluder_rect_test          # hr/port/terrain/view_mask.cpp: an occluder cell rectangle through the depth pyramid then the depth grid; 0 = proven visible
+83be2200 tera_model_option_callback       # hr/port/terrain/shape_lookup.cpp: model option callback (vtable 0x84c934a0 +0x10): TeraTerrain shapes -> tera_render_type (Degeneracy X/Y: hiatus_x/y), water / route -> route_render_type
+80942d20 tera_drawer_material_slots       # hr/port/terrain/shape_lookup.h: U+0x1264: the material dictionary indices of OpaqueNear..ZOnlyDeformable (-1 absent) # ?: the sampler indices at U+0x1284 too
 8043cf20 tera_record_texture_entry        # hr/port/terrain/ground_draw.cpp: a drawn record's texture entry: its placement, per extra descriptor the first ancestor with a ready resource
 8043d290 tera_record_block_write          # hr/port/terrain/ground_draw.cpp: once per frame: the record's texture entry (stage +0x100) and its uniform block in buffer 0 (stage +0x120)
 8079d830 terrain_views_update             # hr/terrain.cpp: per render view: tera view = map[+0x158][view], LOD scale clamp(G+0x50 / F+0x1dc, G+0x54, G+0x58), tera_scene_view_update, the main / cascade pre-cull
