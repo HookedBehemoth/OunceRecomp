@@ -1,3 +1,9 @@
+// Verified against 0x80494700 .. 0x804947dc, 0x80494a38 .. 0x80494a50, 0x804950cc .. 0x804950d4, 0x804956c4 .. 0x80495734, 0x80498b14 .. 0x80498b44 by line on 2026-11-27: 0 deviations fixed
+//   (the second f_80499730 of loop 1 runs in the game after the group selection, here before: the getter only
+//   reads, so the order has no effect. Block coverage of the whole 0x80494700..0x8049972c: every block is ported
+//   by one of the files listed below except the type statics' guard-init blocks (__cxa_guard_acquire / release
+//   around `static = g_84c9dbd8 + 0x10` etc., e.g. 0x80497624, 0x804976c4, 0x80499404..), which run once and do
+//   not change results)
 // scene_env_procedural_update 0x80494700..0x8049972c (5131 instructions, 947 blocks, the cold ones included), whole:
 // the per-view environment update that fills the item [scene+0x990] + view*0x8d0 (c6 gsys_environment is
 // item+0x1f0.., the procedural struct item+0x20..) and the scene / frame state around it.

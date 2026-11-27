@@ -1,3 +1,4 @@
+// Verified against 0x80c7dbc0 .. 0x80c7dbd4, 0x80dd9190 .. 0x80dd91e8, 0x831f3200 .. 0x831f3268, 0x8034de54 .. 0x8034def4, 0x8034ebfc .. 0x8034ec50 by line on 2026-11-27: 0 deviations fixed
 // The scene clocks (header: hr/port/view_clocks.h).
 #include "port/view_clocks.h"
 

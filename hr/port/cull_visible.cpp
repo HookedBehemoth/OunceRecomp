@@ -1,3 +1,4 @@
+// Verified against 0x8366d170 .. 0x8366d20c, 0x835b2190 .. 0x835b21e8 by line on 2026-11-27: 0 deviations fixed
 // The visible list append and the per-view LOD nibble (header: hr/port/cull_visible.h)
 #include "port/cull_visible.h"
 

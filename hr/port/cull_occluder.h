@@ -1,3 +1,5 @@
+// Verified against 0x834bca90 .. 0x834bcd60 by line on 2026-11-27: 0 deviations fixed
+//   (b.mi not taken on NaN, b.pl taken, fcsel gt picks the second operand, as ported)
 // The occluder test of a view-space sphere: cull_occluder_sphere_test(O, v, r, near), 0x834bca90..0x834bcd60
 // (180 instructions). v = (x, y, z) the sphere's view-space centre (x1), r its radius (s0), near the sphere's nearest
 // depth -z - r (s1, the caller's).

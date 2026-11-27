@@ -1,3 +1,6 @@
+// Verified against 0x80494fa0 .. 0x804950d4, 0x804950d4 .. 0x8049541c, 0x80495734 .. 0x80495768, 0x80495964 .. 0x80495a74, 0x80495ad8 .. 0x80495af8, 0x80495b54 .. 0x80495c2c, 0x80495864 .. 0x8049586c, 0x80497550 .. 0x80497580, 0x80497814 .. 0x80497860, 0x80499474 .. 0x8049948c by line on 2026-11-27: 1 deviation fixed
+//   fminnm_a64 (0x804952d8, 0x8049530c): FPMinNum's rule (a quiet NaN against a non-quiet-NaN becomes +inf; a
+//     signalling NaN propagates quieted), was "any NaN loses"
 // scene_env_procedural_update 0x80494700, the phases other than 0 (a1 w+0x10 selects; hr/port/env_procedural_update.cpp
 // dispatches):
 //   phase 1  0x804950d4..0x80495418 (+ cold 0x80495734..0x80495a08, 0x80495a2c..0x80495a70, 0x80495af4..0x80495af8,

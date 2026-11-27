@@ -1,3 +1,4 @@
+// Verified against 0x8049541c .. 0x80495484, 0x80495cd4 .. 0x80495f10, 0x80496b7c .. 0x80496bd0, 0x80496e10 .. 0x80496e64, 0x804970f0 .. 0x80497108, 0x80497580 .. 0x804975e8 by line on 2026-11-27: 0 deviations fixed
 // scene_env_procedural_update 0x80494700, phase 0, 0x8049541c..0x80495f0c: the handle section.
 //   s8 = 0 (0x80495424); H = env_param_handle_acquire (hr/port/env_param_handle.cpp); none → done
 //   loop 2 over f_804946a0(H+0x150) (env_procedural_light_slots) when H+0x150 is set (else straight to the release)

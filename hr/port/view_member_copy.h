@@ -1,13 +1,15 @@
+// Verified against 0x80355380 .. 0x80355640 by line on 2026-11-27: 0 deviations fixed
+//   (header only: the callers' list corrected to the bl addresses, all 8 named; the labels.txt note now agrees on
+//   the direction)
 // ubo_block_member_copy 0x80355380..0x80355640 (177 instructions, whole): copy the members first..last of one
 // uniform block's copy into another block's copy, at the destination's member dst_first.
 //
 // Direction (C, 0x803554dc..0x803554f8): a0 is the SOURCE, a1 the DESTINATION: memcpy(x0 = a1's address, x1 = a0's).
-// (games/oot/labels.txt's note on this label has them the other way round.)
 //
-// Callers (8 bl): ubo_view_camera_write 0x806dd6b4 (src = dst = this view, m0 -> m4, on a cut: a1 bit 0);
-// ubo_view_pool_write 0x80354b38 (m0 -> m4 from the previous copy), 0x80355274 (m0 -> m4 on a cut), and for a view
-// index != 0 0x80354f18 (m3), 0x80354f44 (m5..m13), 0x80354f70 (m15), 0x80354f9c (m19), 0x80354fc8 (m25), each from
-// view 0 into this view; three more not traced here.
+// Callers (all 8 bl): ubo_view_camera_write 0x806dd6b4 (src = dst = this view, m0 -> m4, on a cut: a1 bit 0);
+// ubo_view_pool_write 0x80354b74 (m0 -> m4 from the previous copy), 0x8035529c (m0 -> m4 on a cut), and for a view
+// index != 0 0x80354f40 (m3), 0x80354f6c (m5..m13), 0x80354f98 (m15), 0x80354fc4 (m19), 0x80354ff0 (m25), each from
+// view 0 into this view.
 //
 // Fields read (all on the two blocks, hr/port/view_block_types.h): B+0 the alignment slot, B+0x10 the member table
 // (src: entries a2 and a3; dst: entry a4), B+0x20, B+0x38 the CPU base, B+0x40, B+0x48, B+0x4a. a5 (dst_last) is

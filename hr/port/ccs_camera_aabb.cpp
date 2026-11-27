@@ -1,3 +1,4 @@
+// Verified against 0x8356d490 .. 0x8356d590 by line on 2026-11-27: 0 deviations fixed
 // The camera record's box test (header: hr/port/ccs_camera_aabb.h). Addresses as `dis.py 0x8356d490 0x8356d594`.
 #include "port/ccs_camera_aabb.h"
 

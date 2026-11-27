@@ -1,3 +1,16 @@
+// Verified against 0x8364f5d0 .. 0x8366c1d0, 0x8009bd3c .. 0x8009bdd4 by line on 2026-11-27: 1 deviation fixed
+//   Read: entries 0 (0x8364f5d0) and 31 (0x8365d720) by line; 19, 27, 51 by a register-normalized diff of their
+//   listings against 31 / 27 / 19 (every differing line read); each index bit against the entries that differ in it
+//   (1, 2, 3 / 4, 20, 52 / 8, 24, 40 / 16, 48 / 32, 36, 56, 59, 63; the calls of all 64 by listing).
+//   Fixed: ccs_model_views: the model sphere of a model with an instance set is taken through a re-read
+//     [model+0x48] (0x8365d880 / 0x8365d88c, csel eq), the null test through the copy read once (was the copy for both).
+//   The inlined copies in cull_cpu_shapes (19 from 0x8009be88, 27 from 0x8009bfb8, 51 from 0x8009be0c, to 0x800a7f00;
+//   not read line by line): their float operations equal the entry's plus its inlined callees' (f_835c1d10,
+//   f_836b82e0, f_8366cdc0 twice, for 27 f_835c21b0 / f_835c2370) by mnemonic count, the vfunc +0x1e8 / +0x1f0 call
+//   counts match; the three fcsel done there as fcmp + b.gt + fmov (the fade clamp 0x8009ed30, the occluder near
+//   clamp 0x8009edac, the LOD's 0x8009f00c) read: same operands and NaN result; 27's mask-loop limit test is
+//   fcmp limit, 1.0 / b.ge (s = 1.0 folded, same on NaN), its lo.z <= hi.z test b.le (same on NaN), its box planes
+//   select lo.x / hi.x as f_835c2370; the query pool there is [[g_84cb5640]] = [g_84ea2cc8]. Nothing listed.
 // The model's view loop of cull_cpu_shapes: one template, 64 instances, the code pointers of the table 0x84c30038
 // (16 bytes an entry, the second word 0: member function pointers), 0x8364f5d0..0x8366c1d0 (376..564 instructions each;
 // entry i at the address the table holds, e.g. 0 0x8364f5d0, 16 0x83655a10, 19 0x836571f0, 27 0x8365b460,
@@ -14,9 +27,9 @@
 //                    instead of zeroing them, at both of its exits.
 //   bit 1 (F bit 1): with bit 0 see above; alone: T+0x80..+0x8f = 0, T+0x78 = vfunc+0x1e8 · count, T+0x68 = a new
 //                    query block of that many slots (f_8366d570) or 0.
-//   bit 2 (F bit 0): the model-level record: z + r below f[V+4] sets R+0x1b bit 1 (after the LOD); with bit 4, an
-//                    instance set the instance cull passed: h[[model+0x50]+0x12] |= 1 << h[V] when [model+0x50] and
-//                    R+0x1b bit 1.
+//   bit 2 (F bit 0): the model-level record: z + r below f[V+4] sets R+0x1b bit 1 (after the LOD); with bit 4, every
+//                    kept record (either path, the finish 0x8365dc68): h[[model+0x50]+0x12] |= 1 << h[V] when
+//                    [model+0x50] and R+0x1b bit 1.
 //   bit 3 (F bit 3, [m38+0x2c] bit 5 and b[views+2] bit 0): R+0x1b bits 3 and 4 both from F bit 8 (else bit 3 only);
 //                    without bit 5, the cascade bits by f_835c2370 (the instance set's box, when lo <= hi) and
 //                    f_835c21b0 (the model's sphere, s = R+0x28).
@@ -33,8 +46,8 @@
 // 2130 instructions; work/re-scratch/p2/B/inline_check.txt): the standalone entry with f_835c1d10, the LOD choice,
 // f_8366cdc0 (both sites) and for 27 f_835c21b0 / f_835c2370 inlined (f_8366d570 and f_8356ae30 inside them too);
 // f_8356d490 and the instance cull stay calls (the same table offsets). The float operations are the same by count
-// (fmadd / fmla / fmul / fadd / fsub / fcmp / fdiv / conversions); three fcsel are compare + branch + fmov there, two
-// checked to keep the operand order (I for the third). This port is the standalone entries'.
+// (fmadd / fmla / fmul / fadd / fsub / fcmp / fdiv / conversions); three fcsel are compare + branch + fmov there, all
+// three checked to keep the operand order. This port is the standalone entries'.
 //
 // Arguments: x0 the model, x1 the views (0x830 bytes each), w2 their count, x3 the records R (0x38 bytes each; the
 // caller's 33), x4 the calc context K (the read-back set at +0x130, the cascade context at +0xae0), w5 the view mask

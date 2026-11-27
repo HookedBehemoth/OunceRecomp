@@ -1,13 +1,23 @@
+// Verified against 0x8009bb80 .. 0x8009bdd8, 0x8009c1e8 .. 0x8009c354, 0x8009c510 .. 0x8009da08 by line on 2026-11-27: 1 deviation fixed, 1 listed
+//   Fixed: instance_slot_copy: the element base [B+0x18] and size [B+0x40] are read before the two vfunc +0x28 calls
+//   (0x8009cd68..0x8009cda0, 0x8009cdd0..0x8009ce0c); the port read them after (and in unspecified order).
+//   Listed: hook_anim_param_fn: the code also has s3 = P+0x0c (= s8) live at the blr (0x8009c580 / 0x8009c624 /
+//   0x8009d86c); the hook does not pass it (U: whether the function reads s3; not changed, the signature is wired).
+//   Reachability (traced statically from 0x8009bb80, conditional and unconditional branches, calls as fall-through,
+//   stopping at 0x8009bd3c): the blocks reached are exactly 0x8009bb80..0x8009bd3c, 0x8009c1e8..0x8009c354 and
+//   0x8009c510..0x8009da08, all ported here; 0x8009c354..0x8009c510 is not reached from the entry (dispatch code).
+//
 // cull_cpu_shapes 0x8009bb80, region A: everything the function does before the dispatch (docs: work/re-scratch/p2/
 // brief_ccs.md). Address ranges (C, from work/re-scratch/p2/ccs.s):
 //   0x8009bb80..0x8009bc84  the entry: model+0x16 bit 0, the event (0x8009cb50..0x8009cba8), the pass bits
 //                           (0x8009ca58..0x8009cab0), F and w27, the +0x14 counter, vfunc +0x2a0 (the inlined default
 //                           0x8009c510..0x8009c660 and 0x8009d838..0x8009d8b8, or its call 0x8009c660..0x8009c684)
 //   0x8009c1e8..0x8009c334  the shape spheres (vfunc +0x2e8, the inlined default model_shape_spheres_update 0x835b97a0;
-//                           with 0x8009cab0..0x8009caf0, 0x8009d528..0x8009d650, 0x8009d65c..0x8009d680,
-//                           0x8009d8b8..0x8009d928)
-//   0x8009c334..0x8009ca58  the instance set X = [model+0x48] (with 0x8009caf0..0x8009cb50, 0x8009cba8..0x8009d528,
-//                           0x8009d66c..0x8009d838, 0x8009d928..0x8009da08)
+//                           with 0x8009cab0..0x8009caf0, 0x8009d528..0x8009d650, 0x8009d65c..0x8009d66c,
+//                           0x8009d674..0x8009d680, 0x8009d8b8..0x8009d928)
+//   0x8009c334..0x8009c354  the instance set X = [model+0x48] (with 0x8009c684..0x8009ca58, 0x8009caf0..0x8009cb50,
+//                           0x8009cba8..0x8009d528, 0x8009d66c..0x8009d674, 0x8009d680..0x8009d838,
+//                           0x8009d928..0x8009da08)
 //   0x8009d650..0x8009d658  h[[model+0x50]+0x12] = 0
 //   0x8009bc84..0x8009bd3c  the stack view records (11 records of 0xa8 bytes at sp+0x188)
 //   0x8009bd3c..0x8009bdd8  the dispatch flags (sp+0x180..+0x185) and the index (returned). 0x8009bdd8.. (the table
@@ -113,7 +123,7 @@ struct PassBits {
     uint32_t w2c = 0;
 };
 
-/// [model+0x158][k]
+/// [model+0x158][k]: the shape item SI (hr/port/ccs_shapes.h CcsShItem is the same object)
 struct ShapeDef {
     uint16_t h18 = 0;
     uint32_t w54 = 0;

@@ -1,3 +1,6 @@
+// Verified against 0x8356d490 .. 0x8356d590 by line on 2026-11-27: 0 deviations fixed
+//   Also: the inline copy in the model view loop (0x8365da8c..0x8365dba8 of entry 31) is the same instructions with
+//   b.le for the last test (the same NaN behaviour as this function's b.gt).
 // The camera record's box test of an axis-aligned box: f_8356d490(C, lo, hi), 0x8356d490..0x8356d594 (65 instructions).
 // cull_cpu_shapes's view loop (hr/port/ccs_model_views.cpp) inlines the same operations for the instance set's box
 // against the view's camera (0x8365abd0-style entries at +0x370..+0x494 of the template); with R+0x24 bit 3 it calls

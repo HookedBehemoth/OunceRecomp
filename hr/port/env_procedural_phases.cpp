@@ -11,10 +11,13 @@ namespace hr::port {
 namespace {
 inline uint32_t clamp_index(uint32_t count, uint32_t idx) { return count > idx ? idx : 0; }
 
-/// fminnm s: the number when one operand is a quiet NaN; min(-0, +0) = -0
+/// fminnm s (FPMinNum): a quiet NaN against a non-quiet-NaN operand becomes +inf, then fmin (a signalling NaN
+/// still propagates, quieted); min(-0, +0) = -0
+inline bool is_qnan(float v) { return std::isnan(v) && (f32_bits(v) & 0x400000u); }
 inline float fminnm_a64(float a, float b) {
-    if (std::isnan(a) && !std::isnan(b)) return b;
-    if (std::isnan(b) && !std::isnan(a)) return a;
+    const bool qa = is_qnan(a), qb = is_qnan(b);
+    if (qa && !qb) a = INFINITY;
+    else if (qb && !qa) b = INFINITY;
     return fmin_a64(a, b);
 }
 

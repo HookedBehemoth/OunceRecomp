@@ -1,3 +1,6 @@
+// Verified against 0x831c8970 .. 0x831c8ab0, 0x80839480 .. 0x80839530, 0x80839630 .. 0x80839660, 0x80494300 .. 0x80494360, 0x80499730 .. 0x80499790, 0x804946a0 .. 0x80494700 and the other 19 getters' first blocks by line on 2026-11-27: 0 deviations fixed
+//   (each getter: own byte bit 0, else the parent through f_831c8a10 / f_80839480, the own offsets in the table
+//   below checked; the groups iteration checked against the four loops' selection blocks)
 // The parameter node walk of scene_env_procedural_update and its getters.
 //
 //   f_831c8970  0x831c8970..0x831c8a0c  parent (type g_84ca99e0), called with node + 0x10

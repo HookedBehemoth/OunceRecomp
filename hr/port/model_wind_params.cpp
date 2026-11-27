@@ -86,7 +86,8 @@ void model_wind_params_update(const WindInputs& in, const WindVector& v, float& 
         // b.ls skips when |c - ratio| <= eps (an unordered compare writes)  0x82dfc1fc..0x82dfc204
         const bool skip = c != kDefaultNaN && std::fabs(bits_f(c) - ratio) <= eps;
         if (!skip) {
-            for (int32_t i = 0; i < ml->w20_count; i++)                    // 0x82dfc208..0x82dfc240
+            const int32_t count = ml->w20_count;                           // ldr w19, [x21, #0x20] (once) 0x82dfc208
+            for (int32_t i = 0; i < count; i++)                            // cmp #1; b.lt; .. cmp x19, x20 0x82dfc20c..0x82dfc240
                 model_unit_material_param_set_by_name(*ml->q28_units[i], ratio, in.name_ratio);   // bl f_809856a0
             if (f_bits(ratio) == kDefaultNaN) ratio = 0.0f;                // 0x82dfc24c, 0x82dfcb1c
             cache_15c = ratio;                                             // str s9, [x27, #0x15c] 0x82dfc258
@@ -97,7 +98,8 @@ void model_wind_params_update(const WindInputs& in, const WindVector& v, float& 
         // fccmp s0, s1, #2, ne: with c the default NaN the flags say "above" (write)   0x82dfc270
         const bool skip = c != kDefaultNaN && std::fabs(bits_f(c) - mag) <= eps;
         if (!skip) {
-            for (int32_t i = 0; i < ml->w20_count; i++)                    // 0x82dfc278..0x82dfc2b0
+            const int32_t count = ml->w20_count;                           // ldr w19, [x21, #0x20] (once) 0x82dfc278
+            for (int32_t i = 0; i < count; i++)                            // 0x82dfc27c..0x82dfc2b0
                 model_unit_material_param_set_by_name(*ml->q28_units[i], mag, in.name_local);    // bl f_809856a0
             if (f_bits(mag) == kDefaultNaN) mag = 0.0f;                    // 0x82dfc2bc, 0x82dfcb24
             cache_160 = mag;                                               // str s8, [x27, #0x160] 0x82dfc2c8

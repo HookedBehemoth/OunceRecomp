@@ -1,3 +1,6 @@
+// Verified against 0x80513400 .. 0x80513494, 0x809856a0 .. 0x80985740 by line on 2026-11-27: 0 deviations fixed
+//   (f_809856a0 re-reads the 8 name bytes at x1 before every +0xe0 call; the port passes them once by value: the
+//   same unless a vfunc writes the name.)
 // A material float parameter set on a ModelUnit (the value store the material block writer reads).
 //
 //   model_unit_material_param_set  0x80513400..0x80513494  ModelUnit vfunc +0x128 (value s0, mu x0, material w1,

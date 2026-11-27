@@ -27,7 +27,7 @@ void env_param_handle_release(EnvHandle* h, const EnvGlobals& g) {
                 if (hash != 0) {                                    // cbz x0
                     for (;;) {
                         int32_t head = q->w70;                      // 0x8049704c
-                        if (head - q->w74 >= q->w60) break;         // b.ge (signed): full
+                        if ((int32_t)((uint32_t)head - (uint32_t)q->w74) >= q->w60) break;  // sub; b.ge (signed): full
                         // CAS head → head + 1 (single-threaded: succeeds)
                         q->w70 = head + 1;
                         q->q68[(uint32_t)(q->w60 - 1) & (uint32_t)head] = hash;  // dmb; str x0, [x8, w9, uxtw #3]

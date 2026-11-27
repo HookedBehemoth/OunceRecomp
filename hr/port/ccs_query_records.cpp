@@ -1,3 +1,4 @@
+// Verified against 0x8366cb40 .. 0x8366cdb0, 0x8366cdc0 .. 0x8366d050 by line on 2026-11-27: 0 deviations fixed
 // The occlusion query bookkeeping (header: hr/port/ccs_query_records.h). Addresses are f_8366cb40's; f_8366cdc0's
 // read-back is the same operations in another block order (`dis.py 0x8366cdc0 0x8366d060`).
 #include "port/ccs_query_records.h"

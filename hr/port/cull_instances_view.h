@@ -1,3 +1,6 @@
+// Verified against 0x8363c470 .. 0x8363c96c by line on 2026-11-27: 0 deviations fixed
+//   (0x8363c95c..0x8363c96c, the P+0x24 |= t & 6 block past the named end, included; b.hi / b.pl taken on NaN,
+//   b.gt / b.mi / fcsel gt not, as ported)
 // The per-view instance cull: cull_instances_view(model, ctx, a2, a3, flags, arena), 0x8363c470..0x8363c95c
 // (319 instructions). For each instance of the model's instance set: the record, the near test, the 4 side planes,
 // the occluder, then the LOD (f_836b82e0) and the view's visible list. docs/graphics/shadows.md "Recipe: the per-view
@@ -76,8 +79,8 @@ struct CullModel {
 struct CullView {
     uint16_t h000 = 0;                 // the view index
     float f008 = 0;                    // P+0x30
-    const CameraRecord* const* q018 = nullptr;   // the camera records V+0x18 + 8k (U: their count)
-    const Occluder* q818 = nullptr;
+    const CameraRecord* const* q018 = nullptr;   // the camera records V+0x18 + 8k, k < 28 (cull_view_setup 0x807cd6bc..)
+    const Occluder* q818 = nullptr;              // read only with flags bit 4 (0x8363c4c8)
 };
 
 /// [x1+8]

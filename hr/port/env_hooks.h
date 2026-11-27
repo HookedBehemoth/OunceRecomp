@@ -1,3 +1,5 @@
+// Verified against 0x80494700 .. 0x8049972c (every call's arguments) by line on 2026-11-27: 1 deviation fixed
+//   hook_ubo_view_small_block_write: the comment now says the hook gets the block and the engine adds +0x170
 // The callees of scene_env_procedural_update 0x80494700 the port does not port: hooks, defined by the integration.
 // None of them writes the c6 words the comparator's rank 6 names (+0x234, +0x240..+0x248, +0x260, +0x2a8); the
 // update writes those itself (hr/port/env_procedural_player_wind.cpp, env_procedural_inputs.cpp), but three of them
@@ -75,7 +77,8 @@ void hook_f_80366e00(const void* ba0);
 /// HOOK mutex lock / unlock 0x83c62460 / 0x83c62470 ([c18]+0x28)
 void hook_mutex_lock(const void* c18);
 void hook_mutex_unlock(const void* c18);
-/// HOOK ubo_view_small_block_write 0x80075d40, called as (block + 0x170) for each of [c18]'s blocks
+/// HOOK ubo_view_small_block_write 0x80075d40 for each of [c18]'s blocks: the hook gets the block pointer [q20[i]];
+/// the engine call's argument is that pointer + 0x170 (C: 0x80499004), which the hook adds
 void hook_ubo_view_small_block_write(void* block);
 
 }  // namespace hr::port

@@ -110,7 +110,7 @@ void shape_world_write_billboard(ShpModel& model, uint32_t view, const ShpMat44&
     }
 }
 
-// f_800a87a0 0x800a87a0..0x800a893c
+// f_800a87a0 0x800a87a0..0x800a898c
 void shape_unit_seed_write(float s0, ShpUnit& unit, const ShpMemberTable& tab) {
     const int32_t count = unit.count_is_default ? (int32_t)unit.hf4_count : unit.count_vfunc;   // vtable +0x1e8
     if (count >= 1) {
@@ -207,8 +207,8 @@ void model_world_matrix_set_full(float s0, ShpInstance& inst, const float* cente
     inst.h88_ring = (uint16_t)((h88 & 0xfffc) | next);
     if (f & 0x80) {
         // identity: member 0 = g_84c9dee0, members 5 and 7 = g_84c9ddc0                         0x80828e30
-        static const float identity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // U: g_84c9dee0's words
-        static const float zero[3] = {0, 0, 0};                                   // U: g_84c9ddc0's words
+        static const float identity[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};   // [g_84c9dee0] = 0x83f04fc4
+        static const float zero[3] = {0, 0, 0};                                   // [g_84c9ddc0] = 0x83f04f90
         ShpRingCtx ctx{inst.q10_buf, base, &inst.q78_dirty, &inst.h88_ring};
         hook_shp_ring_member_mat(ctx, 0, identity, next);
         hook_shp_ring_member_vec3(ctx, 5, zero, inst.h88_ring & 3u);
@@ -275,7 +275,7 @@ void model_world_matrix_set_full(float s0, ShpInstance& inst, const float* cente
     inst.h86_flags = (uint16_t)(inst.h86_flags & 0xffffffefu);                                // 0x80828680
 }
 
-// shape_block_lod_seed_write 0x800a9540: the +0x34 store (0x800a95d8, 0x800a97c4..0x800a98ec)
+// shape_block_lod_seed_write 0x800a9540: the +0x34 store (0x800a95d8, 0x800a97c4..0x800a9904, 0x800ab350, 0x800abeac)
 void shape_instance_seed_store(ShpInstance& inst, const ShpMemberTable& tab) {
     const float seed = (float)inst.slot_w08_hash * 0x1p-32f;                                  // ucvtf s, fmul 0x2f800000
     const uint32_t h88 = inst.h88_ring;

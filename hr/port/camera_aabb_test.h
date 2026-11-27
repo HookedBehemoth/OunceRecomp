@@ -1,3 +1,4 @@
+// Verified against 0x8356d390 .. 0x8356d48c by line on 2026-11-27: 0 deviations fixed
 // An AABB against a camera record's world box and world planes: camera_aabb_test(c, min, max), f_8356d390,
 // 0x8356d390..0x8356d48c (64 instructions, a leaf). True (w0 = 1) when the box (min x1, max x2) overlaps the record's
 // box and is not wholly outside one of its six planes; false (w0 = 0) otherwise.

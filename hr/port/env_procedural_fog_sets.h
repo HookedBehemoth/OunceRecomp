@@ -1,3 +1,10 @@
+// Verified against 0x80495f10 .. 0x804966c0, 0x804966c0 .. 0x80496b7c, 0x80496bd0 .. 0x80496ff4, 0x804970ac .. 0x804970f0, 0x80497154 .. 0x80497520, 0x80497c54 .. 0x804980f0, 0x80498b78 .. 0x80498f54, 0x8049903c .. 0x804990c4, 0x8049786c .. 0x8049789c by line on 2026-11-27: 0 deviations fixed, 1 listed
+//   listed: env_procedural_fog_defaults: byte +0x07 of each record (sp+0xa7, +0x11b, +0x18f, +0x203, +0x277) is
+//     never written (the stores cover +0..+6 and +8..+0x73), so the game copies stack garbage to [c50]+0xe37,
+//     +0xeab, +0xf1f, +0xf93, +0x1007 (record 0's is byte 7 of scene_env_height_map_params_b's first output when
+//     the handle section ran); the port leaves 0. Not knowable statically.
+//   (the cold walks keep s0 / s1 across the casts in s9 / s10 or s10 / s11, the group index in sp+0x30 / w21 / w25,
+//   the list head x0 in sp+0x30 / x22 / x27: no register loss on the parent paths)
 // scene_env_procedural_update 0x80494700, phase 0, the fog-set steps (in call order):
 //   env_procedural_fog_light    0x80495f10..0x804960e0: F = walk(P, b1d6).q+0x38 (P = [[scene+0xd28]+0x150]);
 //                               item+0x160..+0x17c blended toward F's light colour by scene f+0xdd4

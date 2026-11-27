@@ -1,3 +1,17 @@
+// Verified against 0x80081140 .. 0x80081210, 0x80082be4 .. 0x80082d28, 0x806dc9c4 .. 0x806dcac4, 0x80354af4 .. 0x80354b20, 0x80354f08 .. 0x80354f40, 0x80355270 .. 0x803552a0 by line on 2026-11-27: 1 deviation fixed, 2 listed
+//   fixed: view_block_scheduler_pass: the claim (ldadd) and the bound n + 2 (add w9, w8, #2) wrap as 32-bit words
+//          (they were signed int overflow, UB in C++).
+//   listed: (a) a negative element count w[S+0x130] (ldrsw; the code walks x22 by 0x5548 until it equals
+//          x22 + n * 0x5548, i.e. never stops): the port does no iteration. (b) job_scheduler_virtual 0x80083960 has a
+//          twin of the loop (0x80083c60..0x80083d00, B59..B70) and of B693 (B258 0x80084b1c..0x80084be0): the same
+//          code, except that m15's word comes from [[[g_84ca6db8]]+0xc] (ldr x8, [g_84ca6db8]; ldr x8, [x8]); I that
+//          g_84ca6db8 holds &g_84e9fc78 (the pointer slot not read statically). ViewSchedGlobals::frame_84e9fc78_c
+//          stands for both.
+//   Complete set (checked with `re field` on +0x3bd8..+0x3bf4, `ldr w, [table, #0x28]` in the three ubo writers, and
+//   the 8 callers of ubo_block_member_copy): m3 is written only by job_scheduler B693, its twin in
+//   job_scheduler_virtual (both read the clocks: the only readers of the times besides dynres_a), and copied only at
+//   ubo_view_camera_write 0x806dcac4 and ubo_view_pool_write 0x80354f40 (no other member copy's range covers m3).
+//
 // The writers of c3 m3 (+0x140..+0x14c, the clock phases) and m15 (the frame word pair, hr's ctx::frame),
 // whole, and the m3 copies from view 0 into the other views.
 //
@@ -17,9 +31,11 @@
 //    b[view+0x46a] bit 0, the loop 0x806dc5a0..0x806dc5b8), view 0's current-copy m3 into this view's current copy.
 //    Only this segment of ubo_view_camera_write is ported here (the rest writes m0, m1, m4, m5..m13, m15, m18, m19,
 //    m21..m25: not m3).
-// 3. view_pool_m3_copy: ubo_view_pool_write 0x80354ac0, 0x80354f0c..0x80354f18: the same for a view index a1 != 0
-//    through ubo_block_member_copy (hr/port/view_member_copy.h) (the call only; the rest of the function is m0, m1,
-//    m4 and the other copies).
+// 3. view_pool_m3_copy: ubo_view_pool_write 0x80354ac0, 0x80354f0c..0x80354f40 (bl at 0x80354f40): the same for a
+//    view index a1 != 0 through ubo_block_member_copy (hr/port/view_member_copy.h) (the call only; the rest of the
+//    function is m0, m1, m4 and the other copies). Both ways out of the a6 bit 0 test at 0x80354f08 reach it (the
+//    m0 -> m4 copy 0x80355270..0x8035529c branches back to 0x80354f0c); the function's entry gate (a5 bit 0 or
+//    b[view+0x46a] bit 0, 0x80354b24..0x80354b2c) is the caller's.
 // ubo_model_scene_view_write 0x80364ee0 does not write m3: its member stores are m14 (+0xac), m16 (+0xc4),
 // m19 (+0xe8) and m21 (+0x100) of the table (C, its dec).
 //
@@ -107,7 +123,7 @@ struct ViewArray {
 /// ubo_view_camera_write 0x806dc9c4..0x806dcac4: view `index`'s m3 = view 0's (index != 0; the caller's gate)
 void view_camera_m3_copy(const ViewArray& v, int64_t index);
 
-/// ubo_view_pool_write 0x80354f0c..0x80354f18: ubo_block_member_copy(view 0, view index, 3, 3, 3, 3, -1, 0, -1, -1)
+/// ubo_view_pool_write 0x80354f0c..0x80354f40: ubo_block_member_copy(view 0, view index, 3, 3, 3, 3, -1, 0, -1, -1)
 /// when index != 0 (index is a1 after the 0x80354af4 clamp: a1 >= count gives view 0 for the view, a1 stays a1)
 void view_pool_m3_copy(const ViewArray& v, uint32_t a1);
 

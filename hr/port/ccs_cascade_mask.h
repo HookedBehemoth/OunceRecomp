@@ -1,3 +1,4 @@
+// Verified against 0x835c21b0 .. 0x835c236c, 0x835c2370 .. 0x835c2540, 0x835c2550 .. 0x835c2668 by line on 2026-11-27: 0 deviations fixed
 // The cascade bits of a view record: which shadow cascades the model's box or sphere is in.
 //
 //   f_835c2370  0x835c2370..0x835c2540  cull_cascade_mask_box(s, R, K, box, a4)     (117 instructions)

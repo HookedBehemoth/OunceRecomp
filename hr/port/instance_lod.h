@@ -1,3 +1,6 @@
+// Verified against 0x836b82e0 .. 0x836b8c2c by line on 2026-11-27: 0 deviations fixed
+//   (every block of the range matched; the rodata 0x83e61094 = 0x33d6bf95, 0x83e610ec = 0x3ca3d70a read back;
+//   every fcmp + b.cond / fcsel checked for NaN: b.mi / b.gt / b.le / b.eq not taken, b.pl / b.lt taken, as ported)
 // The instance LOD choice: f_836b82e0(rec, P), 0x836b82e0..0x836b8c2c (595 instructions).
 //
 // Callers: 190 bl sites, the per-view instance cull's template instances (f_83628cb0.., cull_instances_view 0x8363c470

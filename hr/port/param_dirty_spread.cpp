@@ -12,7 +12,7 @@ void param_dirty_spread(MatDirty& d) {
             if (d.w10_copies >= 1) {                              // 0x814f145c
                 const uint32_t bits = d.q00_shared[i];            // 0x814f1464
                 for (int32_t c = 0; c < d.w10_copies; c++) {      // 0x814f146c..0x814f1490
-                    const int32_t at = d.w14_words * c + (int32_t)i;   // madd w12, w12, w9, w8
+                    const int32_t at = (int32_t)((uint32_t)d.w14_words * (uint32_t)c + (uint32_t)i);   // madd w12, w12, w9, w8 (32-bit wrap)
                     d.q08_copies[at] |= bits;
                 }
             }

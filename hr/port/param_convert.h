@@ -1,3 +1,11 @@
+// Verified against 0x814ebbc0 .. 0x814ebc44, 0x814ebc50 .. 0x814ebe5c, 0x814ebe60 .. 0x814ebe70, 0x814ec580 .. 0x814ec638, 0x814ec640 .. 0x814ec6e4, 0x814ec6f0 .. 0x814ec77c, 0x814ec300 .. 0x814ec488 by line on 2026-11-27: 0 deviations fixed, 2 listed
+//   Checked from the image: the tables 0x8489a420 (modes) / 0x8489a438 (types), the polynomials 0x85b7116c /
+//   0x85b71180 ([g_84ca2be8] / [g_84ca2bf0]), the sign vectors g_83ca33e0, g_83ca3138, g_83e3ff70, g_83e412b0; the
+//   srt3d lanes and zips traced register by register; fmls / fmsub / fnmadd as fma(-n, m, a) / fma(-n, m, -a) (ARM
+//   FPMulAdd, zero signs included).
+//   Listed: (1) texsrt mode 5 (f_814ebe60 branching to itself forever) and modes >= 6 go to the hook; (2) f_814ec300
+//   (the converter install) is not ported: the record's +0 slot is an input (types > 0x1f would get the words after
+//   0x8489a450: 0 for type 0x20).
 // The material param converters: a param's stored value as the words its uniform block holds (nn::g3d's
 // ResShaderParam convert callbacks, as installed by f_814ec300).
 //

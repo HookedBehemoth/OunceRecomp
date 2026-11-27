@@ -68,11 +68,11 @@ void ubo_material_copy_write(Material& mat, uint32_t copy) {
     uint8_t* dst = hook_nvn_buffer_map(buf.q08_nvn);                  // bl f_800a8df0          0x8009b80c
     mat.s10.b1d_copy_dirty = (uint8_t)(mat.s10.b1d_copy_dirty & ~bit);   // bic; strb [x19, #0x2d]  0x8009b820, 0x8009b828
     const int32_t words = mat.s10.w14_words;                          // ldr w9, [x19, #0x24]   0x8009b814
-    uint32_t* mask = mat.s10.q08_copies + (int64_t)(int32_t)(words * c);   // mul; add x2, x8, w9, sxtw #2  0x8009b830
+    uint32_t* mask = mat.s10.q08_copies + (int64_t)(int32_t)((uint32_t)words * (uint32_t)c);   // mul; add x2, x8, w9, sxtw #2  0x8009b830
     ubo_param_dirty_write(mat, dst, mask);                            // bl                     0x8009b834
     const int32_t w = mat.s10.w14_words;                              // ldr w8, [x19, #0x24]   0x8009b838
     if (w >= 1)                                                       // cmp #1; b.lt           0x8009b83c
-        std::memset(mat.s10.q08_copies + (int64_t)(int32_t)(w * c), 0, (uint64_t)(uint32_t)w << 2);   // 0x8009b858
+        std::memset(mat.s10.q08_copies + (int64_t)(int32_t)((uint32_t)w * (uint32_t)c), 0, (uint64_t)(uint32_t)w << 2);   // 0x8009b858
     // f_800a9510(buffer, 0, mat+0x60): nvnBufferFlushMappedRange only for b+0x01 bit 1 (0x800a9510..0x800a952c)
     if (buf.b01 & 2) hook_nvn_buffer_flush_mapped_range(buf.q08_nvn, 0, mat.q60);   // bl 0x8009b870
     // b f_80021a00 (0x8009b88c): ret

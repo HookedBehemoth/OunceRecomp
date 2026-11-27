@@ -1,3 +1,6 @@
+// Verified against 0x8366cb40 .. 0x8366cdb0, 0x8366cdc0 .. 0x8366d050 by line on 2026-11-27: 0 deviations fixed
+//   Checked: both f_8356ae30 calls pass a3 = u2 (w25, also the first); the result word fp-8 / sp+8 is zeroed once
+//   before the loop and f_8356ae30 always stores it (0x8356ae94), so the port's per-call 0 is the same.
 // The occlusion query bookkeeping of a view record: the previous frame's query block read back into the model's query
 // objects' view bits, then the blocks rotated and a new one allocated.
 //

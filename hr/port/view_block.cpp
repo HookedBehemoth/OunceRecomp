@@ -1,3 +1,4 @@
+// Verified against 0x80081140 .. 0x80081210, 0x80082be4 .. 0x80082d28, 0x806dc9c4 .. 0x806dcac4, 0x80354af4 .. 0x80354b20, 0x80354f08 .. 0x80354f40 by line on 2026-11-27: 1 deviation fixed, 2 listed (see hr/port/view_block.h)
 // The c3 m3 / m15 writers and the m3 copies (header: hr/port/view_block.h). Block names (B<n>) are job_scheduler's
 // blocks as `tools/re/re --game games/oot fn job_scheduler` prints them.
 #include "port/view_block.h"
@@ -33,6 +34,17 @@ void view_block_clocks_write(const ViewSchedScene& s, const ViewElement& e, cons
     hook_view_store(a15, &frame, 8);                              // str x9, [x10, x8]
 }
 
+namespace {
+
+// ldadd w(1), w21, [counter + 4]: the old value, the word incremented with wrap-around
+int32_t claim(ViewClaimCounter& c) {
+    const int32_t old = c.w4;
+    c.w4 = (int32_t)((uint32_t)old + 1u);
+    return old;
+}
+
+}  // namespace
+
 void view_block_scheduler_pass(ViewSchedScene& s, const ViewSchedGlobals& g) {
     // B308: ldrsw x8, [x28+0x130]
     const int32_t n_elements = s.w130;
@@ -45,9 +57,9 @@ void view_block_scheduler_pass(ViewSchedScene& s, const ViewSchedGlobals& g) {
         // B311: the claim counter of index b[x22+8] (0 when b8 >= w[+0x3c40], csel hi), first claim
         const uint32_t idx = s.w3c40 > (uint32_t)e->b8 ? (uint32_t)e->b8 : 0u;
         ViewClaimCounter& ctr = s.q3c48[idx];
-        int32_t w21 = ctr.w4++;            // ldadd w8, w21, [x9]
+        int32_t w21 = claim(ctr);          // ldadd w8, w21, [x9]
         int32_t n = s.w170;                // ldr w8, [x28+0x170]
-        if (w21 >= n + 2) continue;        // b.ge B320
+        if (w21 >= (int32_t)((uint32_t)n + 2u)) continue;   // add w9, w8, #2 (wraps); cmp w21, w9; b.ge B320
         for (;;) {
             // B313
             if (w21 < n) {
@@ -61,10 +73,10 @@ void view_block_scheduler_pass(ViewSchedScene& s, const ViewSchedGlobals& g) {
                 hook_view_element_tail(s, e, w21);    // B318 -> B686
             }
             // B316: claim the next index, yield, re-read the count
-            w21 = ctr.w4++;
+            w21 = claim(ctr);                 // ldadd w8, w21, [x9] (0x800811d4)
             hook_yield_thread();
             n = s.w170;
-            if (w21 >= n + 2) break;          // b.ge B320
+            if (w21 >= (int32_t)((uint32_t)n + 2u)) break;   // b.ge B320
         }
     }
 }

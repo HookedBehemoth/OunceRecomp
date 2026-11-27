@@ -1,3 +1,4 @@
+// Verified against 0x8356d390 .. 0x8356d48c by line on 2026-11-27: 0 deviations fixed
 // camera_aabb_test (header: hr/port/camera_aabb_test.h). Blocks as `re fn 0x8356d390` prints them.
 #include "port/camera_aabb_test.h"
 

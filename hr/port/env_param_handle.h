@@ -1,3 +1,6 @@
+// Verified against 0x8049541c .. 0x80495484, 0x80495c80 .. 0x80495ccc, 0x80495eec .. 0x80495f10, 0x80496654 .. 0x804966c0, 0x80496ff4 .. 0x804970ac, 0x80497108 .. 0x80497154, 0x80497c5c .. 0x80497c8c, 0x80498e9c .. 0x80498f54 by line on 2026-11-27: 1 deviation fixed
+//   env_param_handle_release: the queue's fullness test (head - tail, 32-bit sub) computed wrapping, was a signed
+//     int overflow in C++
 // The parameter handle [[g_84c9e8a0]+0x38] (H) that scene_env_procedural_update 0x80494700 takes twice:
 //   acquire  0x8049541c..0x80495478 (+ cold 0x80495c80..0x80495cc8) and 0x80496654..0x804966b0 (+ cold 0x80497108..):
 //            H set, H+0x150 set and castable to the type g_84c9e838 (vfunc 0); then the count H+0x164 += 1 (ldadd)

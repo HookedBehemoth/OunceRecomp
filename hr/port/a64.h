@@ -1,3 +1,6 @@
+// Verified against the ARMv8 pseudocode on 2026-11-27: 0 deviations fixed. fcvtzs_w(float) and frecpe_f32 bitwise over
+// all 2^32 inputs, fcvtzs_w(double) over 2e8 samples, fmax_a64 / fmin_a64 / fmaxv4 over 1e8 samples (NaN / zero / denormal
+// mixes) against qemu-aarch64 with FPCR = 0 (work/re-scratch/p2/verify/a64/)
 // The A64 operations the ports need where C++ does not do them the same way: the saturating float to integer
 // conversions (fcvtzs), the NaN-propagating fmax / fmaxv, and the reciprocal estimate (frecpe).
 //

@@ -81,16 +81,33 @@ V4 vbic(const V4& a, bool mask) {
 V4 rot1(const V4& a) { return V4{{a.v[1], a.v[2], a.v[0], a.v[3]}}; }
 V4 rot2(const V4& a) { return V4{{a.v[2], a.v[0], a.v[1], a.v[3]}}; }
 
-/// frecps: 2 - a b, fused (inf x 0 gives 2)
+/// frecps: FPRecipStepFused, 2 - a b fused; op1 is negated before the NaN rule (FPProcessNaNs(-a, b)); inf x 0
+/// gives 2
 float frecps_f32(float a, float b) {
+    float n;
+    if (a64_nan2(-a, b, n)) return n;
     if ((std::isinf(a) && b == 0.0f) || (a == 0.0f && std::isinf(b))) return 2.0f;
     return std::fma(-a, b, 2.0f);
 }
 
-/// frsqrts: (3 - a b) / 2, fused (inf x 0 gives 1.5). The halving is exact for every result this code reaches.
+/// frsqrts: FPRSqrtStepFused, (3 - a b) / 2 rounded once; NaN rule on (-a, b); inf x 0 gives 1.5. The fused 3 - a b
+/// rounded and then halved is the same (3 - a b is never subnormal) unless 3 - a b overflows float while its half
+/// does not (|a b| >= 2^128); that case rounds (3 - a b) / 2 here from the exact double a b (this code never
+/// reaches it: a b = s r^2 is about 1)
 float frsqrts_f32(float a, float b) {
+    float n;
+    if (a64_nan2(-a, b, n)) return n;
     if ((std::isinf(a) && b == 0.0f) || (a == 0.0f && std::isinf(b))) return 1.5f;
-    return std::fma(-a, b, 3.0f) * 0.5f;
+    const float r = std::fma(-a, b, 3.0f);
+    if (!std::isinf(r) || std::isinf(a) || std::isinf(b)) return r * 0.5f;
+    // |a b| >= 2^127: q = -a b / 2 exactly (48 bits); the exact result is q + 1.5, whose distance to a rounding
+    // midpoint is either 0 (q is one: then the + 1.5 picks the upper neighbour) or at least 2^79
+    const double q = -(double)a * (double)b * 0.5;
+    const double lo = std::floor(std::ldexp(q, -(std::ilogb(q) - 23))) * std::ldexp(1.0, std::ilogb(q) - 23);
+    const double ulp = std::ldexp(1.0, std::ilogb(q) - 23);
+    const double mid = lo + ulp * 0.5;
+    const double pick = q < mid ? lo : lo + ulp;   // q == mid: the upper one
+    return (float)pick;                             // exact, or the overflow to infinity (|pick| >= 2^128)
 }
 
 /// The cofactor inverse of the 3x3 in columns c0..c2 with translation t (0x814ffecc..0x81500008 and

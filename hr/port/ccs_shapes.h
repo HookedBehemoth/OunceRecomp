@@ -48,7 +48,8 @@
 //     (0x40 each; [+8] the FSHP for b+0x5b), +0x78 the per-view submesh lists (0x18), +0x80 the slot object   port
 //   M2 (the item's model): +0x38 ([+8] the materials: +0x10 b), +0x60 the sphere pointer (== M2+0x68: none),
 //     +0x100 the shape entries (0x70; +0x38 the world sphere, +0x40 the boxes, +0 the FSHP)        port / file
-//   V (the view, 0x2xxx bytes): +0 h index, +3 b mask, +0x18 + 8c the cameras, +0xf8 + 8c the cull volumes,
+//   V (the view, 0x830 bytes, cull_view_setup 0x807cd670): +0 h index, +3 b mask, +0x18 + 8c the cameras (c < 28),
+//     +0xf8 + 8c the cull volumes (c < 28; each = the camera + 0x290, 0x807cd6bc..0x807cda10),
 //     +0x1f8 + 0x100k the lists (+0xc the counter), +0x818 the occluder                          game logic (U: writer)
 //   C (the camera): +8 the 4 side planes (vec4), +0xa8..+0xd7 the view rows, +0x1c8 near, +0x1e4 the LOD scale  I
 //   ctx: +0xd58, +0xd60, +0xd88 (hr/port/cascade_box_test.h), +0x3b70 the push list, +0x3b78 the slot context
@@ -130,8 +131,8 @@ struct CcsShModel38 {
     CcsShViewCache* q00 = nullptr;
     const CcsShMat* q08 = nullptr;
     const CcsShVariant* q10 = nullptr;
-    uint32_t w18 = 0;               // written: the queues used
-    uint8_t b20 = 0;
+    uint32_t w18 = 0;               // written: the queues used (zeroed by region A, 0x8009bbe4)
+    uint8_t b20 = 0;                // the variants per material = the view-cache count ([D+0] has b20 entries)
     uint8_t b22 = 0;                // the camera
 };
 
@@ -153,9 +154,9 @@ struct CcsShCamera {
 struct CcsShView {
     uint16_t h00 = 0;
     uint8_t b03 = 0;
-    const CcsShCamera* q18[16] = {};    // +0x18 + 8c (U: count)
-    const CullVolume* q0f8[16] = {};    // +0xf8 + 8c
-    CcsShViewList lists[6];
+    const CcsShCamera* q18[28] = {};    // +0x18 + 8c, c < 28 (cull_view_setup 0x807cd6bc..0x807cda10)
+    const CullVolume* q0f8[28] = {};    // +0xf8 + 8c (= q18[c] + 0x290 in the engine)
+    CcsShViewList lists[6];             // V+0x1f8 + 0x100k: q at +0, w counter at +0xc (stride 0x100 in the engine)
     const CcsOccluder* q818 = nullptr;
 };
 

@@ -1,3 +1,4 @@
+// Verified against 0x8366d170 .. 0x8366d20c, 0x835b2190 .. 0x835b21e8 by line on 2026-11-27: 0 deviations fixed
 // What the per-view instance cull leaves for the passes: the view's visible list and the instance's per-view LOD.
 //
 //   cull_visible_list_add  0x8366d170..0x8366d20c  appends a 0x28-byte entry to the view's visible list

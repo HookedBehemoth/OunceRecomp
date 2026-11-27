@@ -1,3 +1,4 @@
+// Verified against 0x8363c470 .. 0x8363c96c by line on 2026-11-27: 0 deviations fixed
 // The per-view instance cull (header: hr/port/cull_instances_view.h). Blocks as `re fn 0x8363c470` prints them.
 #include "port/cull_instances_view.h"
 

@@ -11,9 +11,13 @@ namespace hr::port {
 namespace {
 constexpr EnvParamType T = EnvParamType::Dbd8;
 
+/// fmaxnm s (FPMaxNum): a quiet NaN against a non-quiet-NaN operand becomes -inf, then fmax (a signalling NaN
+/// still propagates, quieted)
+inline bool is_qnan(float v) { return std::isnan(v) && (f32_bits(v) & 0x400000u); }
 inline float fmaxnm_a64(float a, float b) {
-    if (std::isnan(a) && !std::isnan(b)) return b;
-    if (std::isnan(b) && !std::isnan(a)) return a;
+    const bool qa = is_qnan(a), qb = is_qnan(b);
+    if (qa && !qb) a = -INFINITY;
+    else if (qb && !qa) b = -INFINITY;
     return fmax_a64(a, b);
 }
 

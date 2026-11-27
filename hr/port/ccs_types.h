@@ -1,3 +1,5 @@
+// Verified against 0x8365d720 .. 0x8365dfc8, 0x835c1d10 .. 0x835c21a0, 0x8356d490 .. 0x8356d590 by line on 2026-11-27: 0 deviations fixed
+//   (the offsets and widths the field comments name, as the ports' listings read them)
 // The plain-struct inputs shared by the cull_cpu_shapes view-loop ports (hr/port/ccs_model_views.cpp and its leaf
 // callees ccs_model_sphere.cpp, ccs_cascade_mask.cpp, ccs_query_records.cpp, ccs_camera_aabb.cpp). Fields are named by
 // their engine offset; pointers stand for the engine's pointers; the ports never read engine memory.
@@ -31,8 +33,8 @@ struct CcsView {
     float f004 = 0;                          // index bit 2: z + r below it sets R+0x1b bit 1
     float f008 = 0;                          // P+0x30 of the LOD choice
     uint32_t w010 = 0;                       // & [m38+0x2c]: bit 4 (R+0x24 bit 9), bit 5 (the cascade bits)
-    const CcsCamera* const* q018 = nullptr;  // the camera records V+0x18 + 8k
-    const CcsCamera* q030 = nullptr;         // the second camera (R+0x24 bit 3)
+    const CcsCamera* const* q018 = nullptr;  // the camera records V+0x18 + 8k, k < 28 (cull_view_setup 0x807cd6bc..)
+    const CcsCamera* q030 = nullptr;         // the second camera (R+0x24 bit 3): the camera slot k = 3, [V+0x30]
     const Occluder* q818 = nullptr;          // the occluder (flags bit 4)
 };
 

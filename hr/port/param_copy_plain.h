@@ -1,3 +1,5 @@
+// Verified against 0x814ebae0 .. 0x814ebbb8 by line on 2026-11-27: 0 deviations fixed
+//   (the guest takes the record in x0 and reads +0x12 itself; the port takes that byte: same.)
 // f_814ebae0 0x814ebae0..0x814ebbbc: a material param without a converter, copied into its uniform block words.
 //
 // Caller: ubo_param_dirty_write 0x814f2c80 (bl at 0x814f2d4c, as (record, dst, src)) for a record whose +0 slot is

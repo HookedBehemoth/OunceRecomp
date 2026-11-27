@@ -1,3 +1,5 @@
+// Verified against 0x800acd20 .. 0x800acf98 by line on 2026-11-27: 0 deviations fixed, 0 listed
+//
 // One LOD's submesh boxes in world space: submesh_boxes_world_update(entry, matrix buffer, lod),
 // 0x800acd20..0x800acf98 (158 instructions, a leaf).
 //

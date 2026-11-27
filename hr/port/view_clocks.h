@@ -1,3 +1,11 @@
+// Verified against 0x80c7dbc0 .. 0x80c7dbd4, 0x80dd9190 .. 0x80dd91e8, 0x831f3200 .. 0x831f3268, 0x8034db40 .. 0x8034db44, 0x8034de54 .. 0x8034def4, 0x8034ebfc .. 0x8034ec50 by line on 2026-11-27: 0 deviations fixed
+//   Complete set (`re field` on +0x3bd8..+0x3bf4, +0x3b3c, +0x3b40): the times +0x3bdc/e4/ec/f4 are stored only by
+//   dynres_a (and the 64-bit init stores of job_list_build_b); the periods only by job_list_build_b and
+//   scene_clocks_periods_set; the scale only by scene_resolution_update; the step only by dynres_a. The other
+//   functions that store at these offsets (f_80eb1e80, gfx_param_nodes_ctor, f_8221f140, f_83612300, f_80d35200,
+//   f_8112d570, f_833c4fa0, f_833c6d70) write other objects (other strides / layouts: e.g. f_80eb1e80's 0x30-byte
+//   records at +0x3ae8.., gfx_param_nodes_ctor's byte at +0x3c40, f_83612300's 0x20-stride stores).
+//   (f_80dd9190 is now labeled scene_clocks_periods_set.)
 // The four scene clocks whose phases are c3 m3 (+0x140..+0x14c): their start, their periods, their time scale and
 // their advance each frame. hr/port/view_block.cpp writes the phases t_i / P_i into each view's c3.
 //

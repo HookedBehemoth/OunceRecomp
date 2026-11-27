@@ -1,3 +1,9 @@
+// Verified against 0x82dfb5d0 .. 0x82dfb6d8, 0x82dfbca8 .. 0x82dfbcb8, 0x82dfbd20 .. 0x82dfbd2c, 0x82dfc08c .. 0x82dfc2c8, 0x82dfca8c, 0x82dfcb1c .. 0x82dfcb28, 0x82dfcd3c .. 0x82dfcd48 by line on 2026-11-27: 1 deviation fixed, 1 listed
+//   Fixed: model_wind_params_update: the model count ML+0x20 is read once before each write loop (ldr w19 at
+//   0x82dfc208 / 0x82dfc278), not on every iteration. Checked: w26 / s10 / s11 have no writer in the list loop
+//   0x82dfb6d8 .. 0x82dfbcb8 besides the vector block (callee-saved over the blr at 0x82dfbbd0).
+//   Listed: the guard at 0x82dfc12c .. 0x82dfc174 (first use stores g_84c9dbd8 + 0x10 into [g_84ca5b28]) is not
+//   ported; chemical_type_id is an input.
 // The per-actor wind words of a model's materials: p_world_wind_affect_ratio (c5 +0x35c) and the second wind word
 // (I: p_local_wind_intensity), in model_component_calc 0x82dfa8a0.
 //

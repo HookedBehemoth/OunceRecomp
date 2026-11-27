@@ -1,3 +1,4 @@
+// Verified against 0x835c1d10 .. 0x835c21a0 by line on 2026-11-27: 0 deviations fixed, 1 listed (hr/port/ccs_model_sphere.h)
 // The model-level view test of a sphere (header: hr/port/ccs_model_sphere.h). Addresses as
 // `work/re-scratch/p2/tools/dis.py 0x835c1d10 0x835c21b0`.
 #include "port/ccs_model_sphere.h"

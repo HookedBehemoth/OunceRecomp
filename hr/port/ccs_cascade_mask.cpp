@@ -1,3 +1,4 @@
+// Verified against 0x835c21b0 .. 0x835c236c, 0x835c2370 .. 0x835c2540, 0x835c2550 .. 0x835c2668 by line on 2026-11-27: 0 deviations fixed
 // The cascade bits of a view record (header: hr/port/ccs_cascade_mask.h). Addresses as
 // `work/re-scratch/p2/tools/dis.py 0x835c21b0 0x835c2540`.
 #include "port/ccs_cascade_mask.h"

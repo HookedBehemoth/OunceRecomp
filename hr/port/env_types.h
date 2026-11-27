@@ -1,3 +1,4 @@
+// Verified against 0x80494700 .. 0x8049972c (the offsets, widths and strides the files above use) by line on 2026-11-27: 0 deviations fixed
 // The inputs and outputs of scene_env_procedural_update 0x80494700 (hr/port/env_procedural_update.cpp and the
 // sub-step files env_procedural_*.cpp, env_param_*.cpp), as plain structs.
 //

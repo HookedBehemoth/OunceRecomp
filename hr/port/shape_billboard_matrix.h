@@ -1,3 +1,12 @@
+// Verified against 0x814ffe20 .. 0x815001bc, 0x81501860 .. 0x81501924, 0x81501930 .. 0x815019f8, 0x81501bb0 .. 0x81501c50 by line on 2026-11-27: 2 deviations fixed, 4 listed
+//   fixes: frecps_f32 / frsqrts_f32: the NaN rule of FPRecipStepFused / FPRSqrtStepFused (op1 negated, then
+//     FPProcessNaNs(-a, b): signalling first, operand order) instead of whatever std::fma returns; frsqrts_f32: with
+//     |a b| >= 2^128 (3 - a b overflowing while its half does not) (3 - a b) / 2 now rounds once, as the code does
+//   checked bitwise against the A64 instructions (qemu-aarch64, FPCR = 0; work/re-scratch/p2/verify/rsqrte/):
+//     frsqrte_f32 and frecpe_f32 over all 2^32 inputs, frecps_f32 / frsqrts_f32 over 2e8 pairs plus the ties
+//   listed: (1) modes 3, 5, 6, 7 are hook_billboard_mode (not ported); (2) mode 1's table entry g_8489ab28 is 0 and
+//     mode 0 would index g_8489ab20 (the caller never passes 0): the port hands both to the hook; (3) FPCR (FZ / DN)
+//     unknown, FPCR = 0 assumed; (4) fmul operand order differs in places (r * x in the cofactor scale): NaN payload only
 // The billboard bone matrix: f_814ffe20 0x814ffe20..0x815001bc (231 instructions), its mode dispatch f_81501860
 // 0x81501860..0x81501924 (49), and the two mode functions read so far: mode 2 f_81501930 0x81501930..0x815019f8 (50)
 // and mode 4 f_81501bb0 0x81501bb0..0x81501c50 (40). Modes 3, 5, 6, 7 are hooks (see below).

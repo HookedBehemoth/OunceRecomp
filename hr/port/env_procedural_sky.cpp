@@ -9,16 +9,19 @@
 namespace hr::port {
 
 namespace {
-constexpr float kLenFloor = 9.09494702e-14f;   // g_83e604ac (0x29cccccd), C: 0x80494808
-constexpr float kInfScale = 3.12982e-20f;       // g_83e60ccc (0x1f13cd3b), C: 0x80495c34
-constexpr float kFogMax = 0.99999881f;          // g_83e61200 (0x3f7fffec), C: 0x80494b70
+const float kLenFloor = f32_from_bits(0x29cccccdu);   // g_83e604ac (9.0949e-14), C: 0x80494808
+const float kInfScale = f32_from_bits(0x1f13cd3bu);   // g_83e60ccc (3.1298e-20), C: 0x80495c34
+const float kFogMax = f32_from_bits(0x3f7fffecu);     // g_83e61200 (0.9999988), C: 0x80494b70
 
 inline float clamp0_mi(float x) { return x < 0.0f ? 0.0f : x; }  // fcmp x, #0; fcsel zero, x, mi (NaN kept)
 
-/// fmaxnm s: the number when one operand is a quiet NaN; max(+0, -0) = +0
+/// fmaxnm s (FPMaxNum): a quiet NaN against a non-quiet-NaN operand becomes -inf, then fmax (a signalling NaN
+/// still propagates, quieted); max(+0, -0) = +0
+inline bool is_qnan(float v) { return std::isnan(v) && (f32_bits(v) & 0x400000u); }
 inline float fmaxnm_a64(float a, float b) {
-    if (std::isnan(a) && !std::isnan(b)) return b;
-    if (std::isnan(b) && !std::isnan(a)) return a;
+    const bool qa = is_qnan(a), qb = is_qnan(b);
+    if (qa && !qb) a = -INFINITY;
+    else if (qb && !qa) b = -INFINITY;
     return fmax_a64(a, b);
 }
 

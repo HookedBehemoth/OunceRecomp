@@ -1,3 +1,8 @@
+// Verified against 0x804947dc .. 0x80494bbc, 0x80495a74 .. 0x80495ad8, 0x80495c2c .. 0x80495c80 by line on 2026-11-27: 2 deviations fixed
+//   env_procedural_sky_copy: kInfScale was the literal 3.12982e-20f = 0x1f13cd34, the code's g_83e60ccc is
+//     0x1f13cd3b (all three constants now from their bits)
+//   fmaxnm_a64 (0x80494b2c, 0x80494b64, 0x80494b68): FPMaxNum's rule (a quiet NaN against a non-quiet-NaN becomes
+//     -inf; a signalling NaN propagates quieted), was "any NaN loses"
 // scene_env_procedural_update 0x80494700, phase 0, the sky steps:
 //   env_procedural_sky_copy  0x804947dc..0x80494a34 (+ cold 0x80495a74..0x80495a7c, 0x80495c2c..0x80495c7c): when
 //                            [c98]+0xbc0 bit 2, the sky source [scene+0xc98] copied into [scene+0xca0] with the sun

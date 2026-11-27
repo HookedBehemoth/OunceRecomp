@@ -1,3 +1,4 @@
+// Verified against 0x831c3360 .. 0x831c3410, 0x831c2e70 .. 0x831c2f5c, 0x831c2f60 .. 0x831c2fbc by line on 2026-11-27: 0 deviations fixed
 // The parameter node walk (header: hr/port/param_node.h)
 #include "port/param_node.h"
 

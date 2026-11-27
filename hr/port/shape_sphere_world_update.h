@@ -1,3 +1,6 @@
+// Verified against 0x800a8400 .. 0x800a8764, 0x800a8000 .. 0x800a8104 by line on 2026-11-27: 0 deviations fixed, 0 listed
+//   (the U on the inlined merge's stack tail words, below, stands: the port copies zeros there)
+//
 // One shape's world sphere and the sphere merge:
 //   shape_sphere_world_update(entry, matrix buffer), 0x800a8400..0x800a8760 (217 instructions), and
 //   shape_sphere_merge(out, a, b) = f_800a8000, 0x800a8000..0x800a8104 (65 instructions).

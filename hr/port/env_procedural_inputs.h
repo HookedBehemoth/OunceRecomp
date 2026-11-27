@@ -1,3 +1,6 @@
+// Verified against 0x80494bbc .. 0x80494d40, 0x80495a0c .. 0x80495a18, 0x80495b24 .. 0x80495b48, 0x80497520 .. 0x80497550 by line on 2026-11-27: 0 deviations fixed
+//   (f_80494300 read; g_83ca3510 / g_83e60c64 / g_83e61318 checked by bits; s1 = 1.0 reaches 0x80494ca4 and
+//   0x80495b2c on every path)
 // scene_env_procedural_update 0x80494700, phase 0, 0x80494bbc..0x80494d3c (+ cold 0x80495a0c..0x80495a14,
 // 0x80495b24..0x80495b44, 0x80497520..0x8049754c): the scalar inputs copied into the item.
 //

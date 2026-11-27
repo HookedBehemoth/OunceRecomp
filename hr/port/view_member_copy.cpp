@@ -1,3 +1,4 @@
+// Verified against 0x80355380 .. 0x80355640 by line on 2026-11-27: 0 deviations fixed
 // ubo_block_member_copy 0x80355380 (header: hr/port/view_member_copy.h). Block names are the function's blocks as
 // `tools/re/re --game games/oot fn ubo_block_member_copy` prints them.
 #include "port/view_member_copy.h"

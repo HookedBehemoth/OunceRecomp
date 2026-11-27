@@ -191,16 +191,21 @@ void instance_slot_copy(Instance& I, uint32_t h86, const Globals& g) {
         const uint32_t fresh = (uint32_t)lsr64(mask, s) & ~(uint32_t)lsr64(mask, s2);   // bic w10, w11, w10
         if (fresh & 0x3ffff) {
             // 0x8009cd50: the source (the previous slot) and the destination (the current one)
+            // (q18 and w40 are read before the two vfunc +0x28 calls, 0x8009cd68 / 0x8009cd70)
             InstBuf* B = v.q00;
             const uint32_t isrc = j + wrap + (uint32_t)v.q08;           // w27
-            uint32_t a = B->w40 + hook_instbuf_align(B->q00->vf28, B) - 1;
+            uint8_t* base = B->q18;                                     // [sp+0x140]
+            uint32_t a = B->w40;                                        // [sp+0x138]
+            a = a + hook_instbuf_align(B->q00->vf28, B) - 1;
             a &= (uint32_t)-(int32_t)hook_instbuf_align(B->q00->vf28, B);
-            uint8_t* src = (uint8_t*)((uintptr_t)B->q18 + (uint64_t)a * (uint64_t)(int64_t)(int32_t)isrc);
+            uint8_t* src = (uint8_t*)((uintptr_t)base + (uint64_t)a * (uint64_t)(int64_t)(int32_t)isrc);   // madd
             B = v.q00;
             const uint32_t idst = (uint32_t)v.q08 + cur;                // [sp+0xb0]
-            a = B->w40 + hook_instbuf_align(B->q00->vf28, B) - 1;
+            base = B->q18;                                              // 0x8009cdd0
+            a = B->w40;                                                 // [sp+0x128]
+            a = a + hook_instbuf_align(B->q00->vf28, B) - 1;
             a &= (uint32_t)-(int32_t)hook_instbuf_align(B->q00->vf28, B);
-            uint8_t* dst = (uint8_t*)((uintptr_t)B->q18 + (uint64_t)a * (uint64_t)(int64_t)(int32_t)idst);
+            uint8_t* dst = (uint8_t*)((uintptr_t)base + (uint64_t)a * (uint64_t)(int64_t)(int32_t)idst);
             uint64_t* mp = v.q10;
             mask = *mp;
             // members 0..9 (0x8009ce4c..0x8009cf34): copied when the bit is clear in the previous slot and set in

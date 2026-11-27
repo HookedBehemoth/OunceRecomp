@@ -1,3 +1,9 @@
+// Verified against 0x835c1d10 .. 0x835c21a0, 0x834bca90 .. 0x834bcd5c by line on 2026-11-27: 0 deviations fixed, 1 listed
+//   The inlined occluder test 0x835c1efc..0x835c2148 compared with cull_occluder_sphere_test 0x834bca90 instruction by
+//   instruction: the same operations (its in-function -z - r is this caller's s8, the nearest depth); mode 2's s0 is
+//   f[O+0x6a0] here and r there, not read by f_834bc460 / f_834bc390.
+//   Listed: an occluder mode other than 0, 1, 2 leaves the rectangle at fp-0x18 (the stack's prior contents, U);
+//     the port passes cull_occluder_sphere_test's default (zeros).
 // The model-level view test of a sphere: f_835c1d10(z, R, s, flags), 0x835c1d10..0x835c21a4 (293 instructions).
 // z (s0) the sphere's view depth (the caller's T+0x60), R (x0) the view record, s (x1) the sphere (x, y, z, r) in world
 // space, flags (w2) the cull flags (bit 4: the occluder path). w3 (the caller passes the LOD count) is not read.

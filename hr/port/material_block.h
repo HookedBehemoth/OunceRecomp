@@ -1,3 +1,8 @@
+// Verified against 0x8009b7b0 .. 0x8009b89c, 0x814f2c80 .. 0x814f2df0, 0x800a8df0 .. 0x800a8e00, 0x800a9510 .. 0x800a952c, 0x80021a00 by line on 2026-11-27: 0 deviations fixed
+//   (hygiene, no behaviour change: ubo_material_copy_write's words * copy products done in uint32 so they wrap as
+//   mul w does instead of being signed-overflow UB.) Checked: f_83c62360 / f_83c62370 are libc_memset / libc_memcpy;
+//   the converter's size (0xc0000000 + (x0 << 30)) asr 30 & ~3 equals the port's for a w0 result (upper x0 bits zero);
+//   the guest's converter scratch is 0x40 bytes (sp+0x20..0x60), the port's 0x80.
 // The material block writer (c5, the material's uniform block): one copy of a material's per-copy NVN buffer is
 // brought up to date from the material's value store.
 //

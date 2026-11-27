@@ -1,3 +1,5 @@
+// Verified against 0x814f1400 .. 0x814f14b0 by line on 2026-11-27: 0 deviations fixed
+//   (hygiene, no behaviour change: the madd index done in uint32 so it wraps as madd w does.)
 // f_814f1400 0x814f1400..0x814f14b0: a material's shared dirty mask spread into every copy's mask.
 //
 // Caller: ubo_material_copy_write 0x8009b7b0 (bl at 0x8009b7d8, with mat + 0x10).

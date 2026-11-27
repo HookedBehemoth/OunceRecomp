@@ -1,3 +1,7 @@
+// Verified against 0x8363c470 .. 0x8363c968 by line on 2026-11-27: 0 deviations fixed
+//   Read: entry 76 by line; each entry bit by a register-normalized diff against entries that differ in it: last 77,
+//   first 78 (G0 + G1), 66 (neither), 70 (G0), 74 (G1), 67 (first and last), G2 80, G3 32 / 124, no G4 0 / 16;
+//   the 128 table words dumped (79 0x812342c0, 111 0x83647b20 outside the template's address run).
 // The per-view instance cull's other template instances: the table 0x84c2f838 (128 code pointers, 16 bytes an entry),
 // called by the model view loop (ccs_model_views.cpp) for a model with an instance set, entry
 // e = 4·(index & 31) + (first tested view ? 2 : 0) + (last tested view ? 1 : 0). cull_instances_view

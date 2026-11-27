@@ -1,3 +1,4 @@
+// Verified against 0x834bca90 .. 0x834bcd60 by line on 2026-11-27: 0 deviations fixed
 // The occluder sphere test (header: hr/port/cull_occluder.h). Blocks as `re fn 0x834bca90` prints them.
 #include "port/cull_occluder.h"
 

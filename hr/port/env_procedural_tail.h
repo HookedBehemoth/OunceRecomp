@@ -1,3 +1,8 @@
+// Verified against 0x804980f0 .. 0x804982c0, 0x80498354 .. 0x80498b44, 0x80498b44 .. 0x80498b78, 0x80498f54 .. 0x80499040, 0x804990c4 .. 0x80499128 by line on 2026-11-27: 1 deviation fixed
+//   fmaxnm_a64 (0x80498500, 0x80498508, 0x8049851c, 0x804986c4): FPMaxNum's rule (a quiet NaN against a
+//     non-quiet-NaN becomes -inf; a signalling NaN propagates quieted), was "any NaN loses"
+//   (f_831fad80 / f_831fada0, math_vec4_scale and the getters read; g_83e60aac / g_83e61094 / g_83e60944 /
+//   g_83e60998 checked by bits)
 // scene_env_procedural_update 0x80494700, phase 0, the stores after the fog sets:
 //   env_procedural_tail_a  0x804980f0..0x804982bc (+ cold 0x80498f64..0x80498f94, 0x80499018..0x8049902c):
 //     item+0x300 = [c60]f+0x29c; item+0x3c = the handle flag (env_procedural_handle_section); item+0x400..+0x41c from

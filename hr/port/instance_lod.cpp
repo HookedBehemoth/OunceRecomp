@@ -1,3 +1,4 @@
+// Verified against 0x836b82e0 .. 0x836b8c2c by line on 2026-11-27: 0 deviations fixed
 // The instance LOD choice f_836b82e0 (header: hr/port/instance_lod.h). Block names (B<n>) and addresses are the
 // function's basic blocks as `tools/re/re --game games/oot fn 0x836b82e0` prints them.
 #include "port/instance_lod.h"

@@ -1,3 +1,4 @@
+// Verified against 0x8363c470 .. 0x8363c968 by line on 2026-11-27: 0 deviations fixed (hr/port/ccs_view_cull_variants.h)
 // The per-view instance cull's template (header: hr/port/ccs_view_cull_variants.h). The body is cull_instances_view's
 // (hr/port/cull_instances_view.cpp, entry 76, its block names), the parts the entry bits select are `if constexpr`;
 // addresses of entry 80 (group 20) / 32 (group 8) / 77 / 78 where a part is theirs.

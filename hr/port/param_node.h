@@ -1,3 +1,5 @@
+// Verified against 0x831c3360 .. 0x831c3410, 0x831c2e70 .. 0x831c2f5c, 0x831c2f60 .. 0x831c2fbc by line on 2026-11-27: 0 deviations fixed
+//   (0x831c33d8..0x831c3410 and 0x831c2f34..0x831c2f5c are the guard init of g_84ca99b8, behind the cast hook)
 // The parameter node walk: a parameter object that does not hold a value of its own takes its parent's.
 //
 //   f_831c3360  0x831c3360..0x831c33f8  param_node_parent: the node's parent, through its weak link and a type cast

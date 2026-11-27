@@ -1,3 +1,6 @@
+// Verified against 0x804982c0 .. 0x80498354 by line on 2026-11-27: 0 deviations fixed
+//   (constants g_83e6094c / g_83e61430 / g_83e60144 / g_83e61388 checked by bits; x22 = frame there, from
+//   ldp x25, x22, [sp, #0x88]; sp+0x48 / +0x4c / +0x78 not rewritten between 0x80494bd4 and here)
 // scene_env_procedural_update 0x80494700, phase 0, 0x804982c0..0x80498350: the wind, the wind clock and the
 // player words of the procedural struct (item = [scene+0x990] + view*0x8d0; c6 word = item offset + 0x1f0).
 //

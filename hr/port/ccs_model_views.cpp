@@ -1,3 +1,5 @@
+// Verified against 0x8364f5d0 .. 0x8366c1d0, 0x8009bd3c .. 0x8009bdd4 by line on 2026-11-27: 1 deviation fixed
+//   (the list: hr/port/ccs_model_views.h)
 // The model's view loop (header: hr/port/ccs_model_views.h). Addresses are entry 31's (0x8365d720..0x8365dfc8, index
 // bits 0..4: every call), as `work/re-scratch/p2/tools/dis.py 0x8365d720 0x8365dfd0`; entry 0's (0x8364f5d0) where
 // a bit drops a part. The parts a bit selects are `if constexpr`.
@@ -112,7 +114,7 @@ uint32_t ccs_model_views(CcsViewsModel& model, const CcsView* views, int32_t cou
         const CcsViewsModel38* m38 = model.q038;
         const uint32_t view = V.h000;
         const CcsCamera* C = V.q018[m38->b022];
-        const float* sph = X ? X->f08c : model.q060;                                 // csel eq
+        const float* sph = X ? model.q048->f08c : model.q060;                        // csel eq ([model+0x48] re-read)
         if (adjust) {                                                                // 0x8365d8ac
             std::memcpy(copy, sph, sizeof copy);
             sph = copy;

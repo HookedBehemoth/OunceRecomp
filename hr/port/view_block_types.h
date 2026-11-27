@@ -1,3 +1,6 @@
+// Verified against 0x80082c60 .. 0x80082d28, 0x806dc9c4 .. 0x806dcac4, 0x80354b18 .. 0x80354b2c, 0x80355380 .. 0x803554f8 by line on 2026-11-27: 0 deviations fixed
+//   (the layout: B+0x10 table, 12-byte entries +0 w / +4 w / +8 h; B+0x18, +0x20, +0x38 -> +0x10 -> +0x100, +0x40 w,
+//   +0x48 h, +0x4a b nibbles; view stride 0x480 (smaddl at 0x80354b20); b[view+0x46a] bit 0 at 0x80354b28)
 // The c3 view block (`gsys_context`) as the engine code addresses it: an agl::UniformBlock at view+0x3e0 of each
 // model-scene view (0x480 bytes, the array [V+0x18], count w[V+0x10] of ubo_view_camera_write's a0), with its member
 // table and its ring of copies. Offsets are on the block B (= view + 0x3e0) and, in brackets, on the view.

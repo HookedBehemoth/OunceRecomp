@@ -1,3 +1,13 @@
+// Verified against 0x814e86b0 .. 0x814e8794, 0x8009ba60 .. 0x8009bb44, 0x8009b8a0 .. 0x8009ba58, 0x800a87a0 .. 0x800a898c, 0x80828170 .. 0x8082881c, 0x80828e10 .. 0x80829558 (minus the spread blocks), 0x800a95d8, 0x800a97c4 .. 0x800a9904, 0x800ab350 .. 0x800ab368, 0x800abeac .. 0x800abec8 by line on 2026-11-27: 0 deviations fixed, 4 listed
+//   fixes: none in code; comments: f_800a87a0 ends at 0x800a898c (the per-view slot and the non-default count
+//     blocks 0x800a893c..0x800a8988 lie past 0x800a893c), model_world_matrix_set_full's identity / zero constants read
+//     from the image ([g_84c9dee0] = 0x83f04fc4: the 3x4 identity rows, [g_84c9ddc0] = 0x83f04f90: 0, 0, 0)
+//   listed: (1) model_world_matrix_set_full 0x8082881c..0x80828e0c and 0x80829250.. (the dirty spread over the ring
+//     copies) is hook_shp_instance_dirty_spread, not ported; (2) the ring block address (the vtable +0x28 alignment
+//     vfunc, g_84cb4fa8 / other vtables) and the pool flush (g_84cad820 flags bit 2, g_84cadbd0 over the 0x40-aligned
+//     range from b[buf+0x4a] >> 4, h[buf+0x48]) are hooks; (3) member 7's block address uses sxtw + madd (0x808285d0)
+//     where members 0 / 5 / the seed use umaddl: the same for every slot < 2^31 (h[+0x84] * 3 + 3 always is);
+//     (4) fmul operand order differs from the code in a few products (the sphere rows 1, 2: c.y * R; NaN payload only)
 // The c4 (gsys_shape) per-model / per-shape block writers: the world rows (+0x00..+0x2c), +0x30, the world offset
 // (+0x40..+0x48), the seed (+0x34) and, for instances, member 7 (+0x50).
 //
@@ -9,7 +19,7 @@
 //                             world [skel+0x20] + 0x40 h[res+0x54]
 //   shape_world_write_billboard f_8009b8a0 0x8009b8a0..0x8009ba58 (110): per view, every shape with b[+0xd] != 0,
 //                             matrix = the bone world, or the billboard matrix (hr/port/shape_billboard_matrix.cpp)
-//   shape_unit_seed_write     f_800a87a0 0x800a87a0..0x800a893c (123): the unit's +0x34 (member 2) in every copy
+//   shape_unit_seed_write     f_800a87a0 0x800a87a0..0x800a898c (123): the unit's +0x34 (member 2) in every copy
 //   model_world_matrix_set_full 0x80828170..0x80829550 (1274): the instance's world (member 0), offset (member 5),
 //                             member 7 and its world sphere; the dirty spread over the ring copies (0x8082881c..
 //                             0x80828e0c) is a hook (not yet ported)

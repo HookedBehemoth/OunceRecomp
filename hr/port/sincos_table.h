@@ -1,3 +1,6 @@
+// Verified against 0x814ec580 .. 0x814ec5bc (and the same heads 0x814ebbc0 .. 0x814ebbfc, 0x814ec640 .. 0x814ec680, 0x814ec6f0 .. 0x814ec72c) by line on 2026-11-27: 0 deviations fixed
+//   The 1024 words compared with work/re/oot/export/image.bin at 0x85b711b4: all equal; [g_84cb4dc8] = 0x85b711b4 in
+//   the image. Entry order (cos, sin, dcos, dsin) confirmed by srt2d's use of ldp s2, s1 / ldp s4, s3.
 // The engine's sampled sin / cos table: [g_84cb4dc8] = 0x85b711b4..0x85b721b4, 256 entries of four floats
 // (cos, sin, cos delta, sin delta), read by index (u >> 24) & 0xff with u the angle times 2^32 / 2pi.
 //
