@@ -1,4 +1,10 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8366d820..0x836a8c6c (entries 0, 1, 2, 3, 4, 6, 7, 16, 17, 24 by line; the per-instance
+//   draw's arguments in 10, 34, 36, 64, 128, 160, 256, 288, 292), 0x836a8da0..0x836a8e3c, 0x836a8e40..0x836a8ffc by line
+//   on 2026-11-27: 0 deviations fixed. The 507 entries by an independent capstone normalization (branch targets
+//   relative, calls abstracted, registers renamed): 62 bodies, one per key (8 stored-list by bits 1, 2, 4; 8 shape LOD,
+//   6 LOD list, 5 x 8 per-instance argument sets by bits 1, 2, 4), entry 511 differing only by one trailing udf; every
+//   entry's non-common bl target is kInstanceDrawFunctions[instance_draw_key(e)], none for keys 0 and 1; binds 2 with
+//   bit 4; occl_gating_a only on stored-list and shape LOD entries with bit 1 (work/re-scratch/p2/verify_inst/).
 //
 // The instance loops of the drawer table 0x84c304a0 (0x8366d820..0x836a8c6c), stored_list_begin 0x836a8da0 and
 // instance_lod_list_draw 0x836a8e40; the overview and the table map are in render/instance_drawers.h. The template's

@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x835c3140..0x835c31d4 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit: 0x835c3140..0x835c31d4, one function (37 instructions) with no ported neighbour (cull/model_sphere
 // 0x835c1d10..0x835c2668 lies 0xad8 before it, not adjacent). Likely original unit (I): the draw context of the

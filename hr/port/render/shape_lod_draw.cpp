@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8359f530..0x8359f5a0 by line on 2026-11-27: 0 deviations fixed
 //
 // shape_lod_draw 0x8359f530 (render/shape_lod_draw.h). No float operation. Exactness: the LOD is sign-extended
 // (smaddl 0x38); the draws are tail calls. The engine passes the job + 8 as draw_mesh_submesh_range's holder (its

@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8359f530..0x8359f5a0 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit: 0x8359f530..0x8359f5a0, one function (28 instructions) with no ported neighbour. Likely original
 // unit (I): the shape resource's draw helpers (the instanced shape item's; render_job_record's whole-mesh path runs the

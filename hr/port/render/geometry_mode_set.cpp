@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x835c3140..0x835c31d4 by line on 2026-11-27: 0 deviations fixed
 //
 // context_geometry_mode_set 0x835c3140 (render/geometry_mode_set.h). No float operation. Exactness: the mode byte is
 // stored before the call, the flags word is re-read after it (0x835c31a4).

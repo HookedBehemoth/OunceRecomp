@@ -1,4 +1,5 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80296540..0x80296c30 by line on 2026-11-27 (with 0x80523890 by line for the inlined draw):
+//   0 deviations fixed; the same behaviour as draw_instance_loop<0x10c>.
 //
 // Translation unit: 0x80296540..0x80296c30 (417 instructions), one function; ubo_object_bind 0x80296c30 (not ported,
 // a hook of render/instance_drawers.h) follows it directly. Likely original unit (I): the uniform object binder's
@@ -10,8 +11,9 @@
 // count passed; 0x80523890 out of line). Its calls (C, the listing's call sites): the geometry mode (inline:
 // f_835c3140), draw_material_bind, ubo_object_bind (called), [[M]+0x1e8], nvnCommandBufferResetCounter,
 // nvnCommandBufferCallCommands with the inline list copy (memcpy), nvnBufferGetAddress, nvnCommandBufferReportCounter.
-// The port is draw_instance_loop<0x10c> (I: the same behaviour; the inlined per-instance draw not compared with
-// 0x80523890 line by line, which the port reaches through instance_draw_call).
+// The port is draw_instance_loop<0x10c> (C: by line; the inlined per-instance draw is 0x80523890's sequence, which the
+// port reaches through instance_draw_call, but for the [[M]+0x1e8] call skipped for the default function, h[M+0xf4]
+// read inline: the same result).
 #pragma once
 
 #include "port/render/instance_drawers.h"

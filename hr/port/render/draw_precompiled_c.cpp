@@ -1,6 +1,7 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80296540..0x80296c30 by line on 2026-11-27 (with 0x80523890 by line for the inlined draw):
+//   0 deviations fixed; the same behaviour as draw_instance_loop<0x10c>.
 //
-// draw_precompiled_c 0x80296540 (render/draw_precompiled_c.h): the loop of drawer index 0x10c, I.
+// draw_precompiled_c 0x80296540 (render/draw_precompiled_c.h): the loop of drawer index 0x10c, C.
 #include "port/render/draw_precompiled_c.h"
 
 namespace hr::port::render {

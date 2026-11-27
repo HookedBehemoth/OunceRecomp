@@ -1,4 +1,10 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8366d820..0x836a8c6c (entries 0, 1, 2, 3, 4, 6, 7, 16, 17, 24 by line; the per-instance
+//   draw's arguments in 10, 34, 36, 64, 128, 160, 256, 288, 292), 0x836a8da0..0x836a8e3c, 0x836a8e40..0x836a8ffc by line
+//   on 2026-11-27: 0 deviations fixed. The 507 entries by an independent capstone normalization (branch targets
+//   relative, calls abstracted, registers renamed): 62 bodies, one per key (8 stored-list by bits 1, 2, 4; 8 shape LOD,
+//   6 LOD list, 5 x 8 per-instance argument sets by bits 1, 2, 4), entry 511 differing only by one trailing udf; every
+//   entry's non-common bl target is kInstanceDrawFunctions[instance_draw_key(e)], none for keys 0 and 1; binds 2 with
+//   bit 4; occl_gating_a only on stored-list and shape LOD entries with bit 1 (work/re-scratch/p2/verify_inst/).
 //
 // Translation unit: 0x8366d820..0x836a8efc, one engine region: the 507 instance loops of the drawer table 0x84c304a0
 // (0x8366d820..0x836a8c6c, one template instantiated in table order; two small functions follow at 0x836a8c6c and
@@ -20,7 +26,7 @@
 //
 // The table map (C: work/re-scratch/p2/inst_drawers/, the table dump and the normalized listings): entry e's function
 // for the 507 loops is the e-th of 0x8366d820.. in address order; entry 0x008 is draw_bind_object_ubo 0x800715e0 and
-// entry 0x10c draw_precompiled_c 0x80296540 (the same loop, entries 8 and 268, with their callees inlined, I:
+// entry 0x10c draw_precompiled_c 0x80296540 (the same loop, entries 8 and 268, with their callees inlined, C:
 // render/draw_bind_object_ubo.h, render/draw_precompiled_c.h); entries 0x00c, 0x08c, 0x14c are the three visible-list
 // loops draw_occlusion_gated_b inlines (render/occlusion_gated_draw.h). The 507 loops are 62 distinct bodies after
 // register renaming; each body is exactly one key (kStoredList, kGateA, kContextBit8, kPathBit9, and for the
