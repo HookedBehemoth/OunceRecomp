@@ -68,3 +68,7 @@ cascade_record_fit	3000 {seed}	{cases}	hr/port/shadow/cascade_record_fit.cpp hr/
 cascade_cameras_bind	3000 {seed}	{cases}	hr/port/shadow/cascade_cameras_bind.cpp
 shadow_cascade_words	3000 {seed}	{cases}	hr/port/shadow/shadow_cascade_words.cpp hr/port/shadow/cascade_record_fit.cpp
 rendering_mode	2000 {seed}	{cases}	hr/port/env/rendering_mode.cpp hr/port/math/sincosf.cpp
+pass_setup	4000 {seed}	{cases}	hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
+env_cube_unit_position	3000 {seed}	{cases}	hr/port/env/cube_unit_position.cpp
+env_cube_frame_setup	3000 {seed}	{cases}	hr/port/env/cube_frame_setup.cpp hr/port/math/mtx34_inverse.cpp
+vfx_gsys_cull	3000 {seed}	{cases}	hr/port/vfx/gsys_cull.cpp hr/port/cull/occluder_sphere.cpp

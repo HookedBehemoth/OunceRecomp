@@ -163,3 +163,10 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	pass_jobs	1	4000	0	87/87	-
 2026-11-27	shadow_cascade_words	1	3000	0	427/427	-
 2026-11-27	rendering_mode	1	2000	0	596/598	-
+2026-11-27	pass_setup	1	4000	808	1838/1838	-
+2026-11-27	env_cube_unit_position	1	3000	0	115/120	-
+2026-11-27	pass_setup	1	4000	1	1838/1838	-
+2026-11-27	pass_setup	1	4000	0	1838/1838	-
+2026-11-27	env_cube_frame_setup	1	-	fail	734/734	-
+2026-11-27	env_cube_frame_setup	1	3000	0	734/734	-
+2026-11-27	vfx_gsys_cull	1	3000	0	356/356	-

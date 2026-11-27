@@ -175,7 +175,6 @@ struct ViewElement {
                                                  // 14 (byte +0x54d9 bit 6): passes 0xf, 0x11 (render/pass_setup.h)
     uint16_t unk_54dc = 0;                       // +0x54dc: bit 11: indices 5, 6 use queue 5 (else 0)
     int8_t queue_set = 0;                        // +0x54df: render_pass_desc_init's queue set (clamped)
-    uint8_t unk_5228 = 0;                        // +0x5228: bit 0: f_8360e020's third test (render/pass_setup.h)
     static constexpr uint16_t kQueue5ForIndices5And6 = 1u << 11;
 };
 

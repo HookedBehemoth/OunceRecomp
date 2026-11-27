@@ -4,9 +4,11 @@
 //
 // queue_jobs_cut is an inlined helper with six copies, all the same instructions on (L, P, Q, K):
 //   render_pass_desc_init 0x80555118..0x80555308 (P = the view element, Q = its pass index's queue, K = &the pass
-//     entry's key; behind two more gates, L+0x3b15 bit 6 and the pipeline's pass_enable kJobs; ported inline for
-//     the cascade indices in shadow/cascade_pass_key.cpp render_pass_desc_init_cascade),
-//   f_80553cd0 0x80554158.. (P = l12 + 600, Q = l12 + 0x48 + 0x100·(i & 1), K = [l12+0x250] + 0xc0·idx),
+//     entry's key; behind two more gates, L+0x3b15 bit 6 and the pipeline's pass_enable kJobs; called from
+//     render/pass_setup.cpp render_pass_desc_init; an older inline copy for the cascade indices is
+//     shadow/cascade_pass_key.cpp render_pass_desc_init_cascade),
+//   f_80553cd0 0x80554158.. (P = l12 + 600, Q = l12 + 0x48 + 0x100·(i & 1), K = [l12+0x250] + 0xc0·idx; called from
+//     render/pass_setup.cpp view_passes_create),
 //   f_80492e10 0x80492edc, 0x80493030, 0x80493184, 0x804932d8 (P = x2, Q = [x2+0x600], K = [x0+0x80] + 0, 0xc0,
 //     0x180, 0x240).
 // The gates: L+0x3c08 != 0, L+0x3b19 bit 1, K's item mask inside Q's required mask. Then n = min(count /

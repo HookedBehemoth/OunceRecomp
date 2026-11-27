@@ -1559,6 +1559,21 @@
 80511b90 model_unit_actor_info_flags      # zoo/scene.cpp: ActorInfo row bools into the model unit's +0x88 (IsBakeCaster 0x80000, IsFarActor 0x100000, IsForceEnableStaticDepthShadow 0x2000)
 805ca930 actor_info_row_parse             # zoo/scene.cpp: RSDB ActorInfo row (IsFarActor +0x73, IsForceEnableStaticDepthShadow +0x74, IsBakeCaster +0x6e, ...)
 80554440 render_pass_desc_init            # docs/graphics/frame-passes.md "Pass keys": (pipeline, view, pass index 0-0x20): the Model(...) pass descriptor of an index (jump table 0x8055458c); the same index is pass_job_caller's job key
+80553cd0 pass_view_passes_create          # hr/port/render/pass_setup.h: (L, E) a view's passes in the engine's order (the cascades, 0, 0xf/0x11, 5/6, 7..9, ... 0x20), then the probe set's job cuts and the listener's event 3
+80555f00 pass_key_base_static             # hr/port/render/pass_setup.cpp: (key, name, w2..w7, [sp]) a key's fields over the defaults (f_80555e40's base)
+80555e40 pass_key_static_depth_shadow     # hr/port/render/pass_setup.cpp: (A, key, E) index 0's key "Model(StaticDepthShadow/ZOnly)", the size A+0xe14
+80555c30 pass_key_zprepass                # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 5's key "Model(ZPrePass)" or "Model(ZPrePass/Selectable)"
+805559f0 pass_key_target_channels         # hr/port/render/pass_setup.h: (X, C, set) a key's 10 channel bytes from the target format's slots
+80b659c0 pass_key_base                    # hr/port/render/pass_setup.cpp: (key, name, w2, w3, w4, x5, w6) a key's fields over the defaults
+8360e5f0 pass_key_gbuffer_opa             # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 7's key "Model(GBuffer/Opa+AlphaMask)"
+8360e740 pass_key_gbuffer_xlu_seal        # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 8's key "Model(GBuffer/XluSeal)"
+8360e870 pass_key_gbuffer_opa_blend       # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 9's key "Model(GBuffer/Opa+AlphaMask/Blend)"
+8360e9a0 pass_key_gbuffer_xlu_to_opa      # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E) index 0xa's key "Model(GBuffer/XluToOpa)"
+8360e4d0 pass_key_outline                 # hr/port/render/pass_setup.cpp: (L+0x1b58, key, E, zonly) index 0x21 / 0x22's key "Model(Outline/ZOnly)" / "Model(Outline/Opa+AlphaMask)"
+8360e020 pass_tone_target_gate            # hr/port/render/pass_setup.h: (L+0x1b58, E) index 0x20's last gate (vfx emitters or pass 0x20 on, then the config's bit 12)
+836c2ce0 pass_shading_set_flag            # hr/port/render/pass_setup.cpp: (X) b[X+8] bit 1 (passes 0xa..0xc)
+8360c100 pass_reflection_channels         # hr/port/render/pass_setup.cpp: (R) the reflection keys' channel bytes: table g_83e400e0[R+0x2e8], 0x5c
+834a7d10 pass_viewport_block_init         # hr/port/render/pass_setup.cpp: (out, rect) out+8 the rectangle, then w[g_84e9f6b8], 0.0, 1.0
 836ccdf0 pass_snapshot_models             # "Model(SnapShot/...)", "SnapshotColor/Depth" (photo mode)
 8360b600 pass_reflection                  # docs/graphics/frame-passes.md M9: "reflection_color/depth/blur/reduce" (pass_opaque_xlu's [x21+0x30f8] path)
 83618e70 pass_volume_mask                 # docs/graphics/frame-passes.md M23: via f_834c1e80 "volume mask - mask", "%d : depth/mask/raw"
