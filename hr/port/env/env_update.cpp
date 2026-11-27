@@ -1141,8 +1141,8 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
     }
     it.unk_218 = (scene.render_flags & SceneRenderFlag::kItem218) == 0 ? 0.0f : 1.0f;
     it.unk_21c = (scene.render_flags & SceneRenderFlag::kItem21c) == 0 ? 0.0f : 1.0f;
-    it.shadow_offset_viewz = param_walk(P, EnvParamOwn::kShadowOffsetViewzScale, kEnv)->env.shadow_offset_viewz_scale *
-                             scene.unk_e68;   // fmul s1(e68), s0
+    it.shadow_offset_viewz = scene.unk_e68 * param_walk(P, EnvParamOwn::kShadowOffsetViewzScale, kEnv)
+                                                 ->env.shadow_offset_viewz_scale;   // fmul s1(e68), s0
     it.unk_23c = param_walk(P, EnvParamOwn::kUnk170, kEnv)->env.unk_170;
     it.unk_240[0] = param_walk(P, EnvParamOwn::kUnk128, kEnv)->env.unk_128;   // f_80499970
     it.unk_240[1] = param_walk(P, EnvParamOwn::kUnk124, kEnv)->env.unk_124;   // f_804999d0
@@ -1179,7 +1179,7 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
         LocalDepthShadow* l = scene.local_shadow;                      // 0x80498530..0x80498568
         float s0 = l->unk_b88 * f32_from_bits(0x38aaaaabu);            // g_83e60944
         float s3 = l->static_shadow_end;
-        float s4 = s3 + l->unk_c24;
+        float s4 = l->unk_c24 + s3;
         float s2 = l->unk_ba8;
         float s1 = l->unk_ba4;
         it.local_shadow[3] = s2;
@@ -1294,10 +1294,11 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
     const uint32_t ri = clamp_index(frame.shadow_record_count, idx);
     ShadowRecord& R = frame.shadow_records[ri];
     const Camera* cam = view.cameras;                                  // sp+0x58 = [view+0x18]
-    sun_shadow_split_update(scene.sun, idx, cam->unk_60, R.cascade_area,
+    sun_shadow_split_update(scene.sun, idx, cam->unk_60, reinterpret_cast<uint8_t*>(&R) + offsetof(ShadowRecord, cascade_area),
                             &scene.cascades[clamp_index(scene.cascade_count, idx)], frame.b28);   // 0x804988c0
     if (!masked_byte(scene.render_flags, SceneRenderFlag::kSkipD60Update))
-        d60_record_update(frame.d60_records[clamp_index(frame.d60_count, idx)].unk_398);
+        d60_record_update(reinterpret_cast<uint8_t*>(&frame.d60_records[clamp_index(frame.d60_count, idx)]) +
+                          offsetof(D60Record, unk_398));
     {
         float s0 = scene.light_state->intensity;                       // 0x804988ec..0x80498908
         scene.c00->unk_310 = s0 > 1.0f ? 1.0f : s0;
@@ -1334,7 +1335,7 @@ HR_PORT_SEPARATE void shadow_and_view_tail(Scene& scene, Frame& frame, View& vie
             pos[0] = pos[1] = pos[2] = 0.0f;
         }
     }
-    light_local_shadow_update(scene.local_shadow, &view, idx, cam->unk_60, R.cascade_area, pos,
+    light_local_shadow_update(scene.local_shadow, &view, idx, cam->unk_60, reinterpret_cast<uint8_t*>(&R) + offsetof(ShadowRecord, cascade_area), pos,
                               frame.delta_time * 0.5f, scene.unk_ef4);   // 0x80498998
     libc_memcpy(scene.camera_copy_68, cam->unk_60 + 0x8, 0x40);
     libc_memcpy(scene.camera_copy_a8, cam->unk_60 + 0x48, 0x60);
