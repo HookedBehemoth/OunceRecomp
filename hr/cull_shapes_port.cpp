@@ -10,7 +10,12 @@
 #include <memory>
 #include <string>
 
+#include "port/cull/bookkeeping.h"
+#include "port/cull/model_sphere.h"
+#include "port/cull/model_views.h"
+#include "port/lod/instance_lod.h"
 #include "port/model/shape_pass_bits.h"
+#include "port/param/param_node.h"
 #include "port/render/cull_cpu_shapes.h"
 #include "port_check.h"
 
@@ -77,6 +82,62 @@ void nvn_memory_pool_flush_mapped_range(uint64_t, uint64_t, uint64_t, uint64_t) 
 
 }  // namespace hr::port::render
 
+// (the view loop's hooks, cull_model_views: while the adapter runs a call (g_views), the model's query objects are its
+// shape items (the default vfuncs +0x1e8 / +0x1f0, model_shape_item_count / _get), the query blocks the handed-over
+// ones by their guest address, the cascade set's member functions the handed-over resolved ones; outside it reaching
+// one is a wiring fault, as before)
+namespace hr {
+struct ViewsHooks {
+    const void* self = nullptr;                              // the ViewsModel::self the hooks are called with
+    std::vector<port::cull::QueryObject>* items = nullptr;   // the shape items as query objects
+    // (the host query pool's block ring, at the engine ring's guest address: handle = ring + 0x80 i)
+    port::cull::QueryBlock* ring = nullptr;
+    uint64_t ring_address = 0;
+    uint32_t ring_count = 0;
+    uint64_t sphere_resolved = 0, box_resolved = 0;          // the cascade set's resolved member functions
+};
+ViewsHooks* g_views = nullptr;
+}  // namespace hr
+
+namespace hr::port::cull {
+
+int32_t model_query_count(const void* m) {
+    if (!hr::g_views || m != hr::g_views->self) std::abort();
+    return (int32_t)hr::g_views->items->size();
+}
+QueryObject* model_query_object(const void* m, int32_t j) {
+    if (!hr::g_views || m != hr::g_views->self || j < 0 || (size_t)j >= hr::g_views->items->size()) std::abort();
+    return &(*hr::g_views->items)[(size_t)j];
+}
+const QueryBlock* query_block_from_handle(uint64_t h) {
+    if (!hr::g_views) std::abort();
+    if (!h) return nullptr;
+    const hr::ViewsHooks& v = *hr::g_views;
+    if (h < v.ring_address || (h - v.ring_address) % 0x80 || (h - v.ring_address) / 0x80 >= v.ring_count)
+        throw hr::Unreached{"query_block_from_handle (a handle outside the pool's block ring)"};
+    return &v.ring[(h - v.ring_address) / 0x80];
+}
+uint64_t query_block_handle(const QueryBlock& b) {
+    if (!hr::g_views) std::abort();
+    const hr::ViewsHooks& v = *hr::g_views;
+    if (&b < v.ring || &b >= v.ring + v.ring_count) throw hr::Unreached{"query_block_handle (a block outside the pool's ring)"};
+    return v.ring_address + 0x80ull * (uint64_t)(&b - v.ring);
+}
+void query_object_adjust(const void*, ModelQuery&) { throw hr::Unreached{"query_object_adjust (the model's query object)"}; }
+uint32_t call_instances_view(uint32_t, const ViewsModel&, ViewCullRecord&, int32_t, const CullCalc*, uint32_t, int32_t) {
+    throw hr::Unreached{"call_instances_view (the instance set's per-view cull)"};
+}
+uint64_t cascade_vtable_slot(const CascadeSet*, uint64_t) {
+    if (!hr::g_views) std::abort();
+    throw hr::Unreached{"cascade_vtable_slot (a virtual cascade test)"};
+}
+uint32_t call_cascade_test(uint64_t, const CascadeSet*, const float*, uint32_t, uint32_t) {
+    if (!hr::g_views) std::abort();
+    throw hr::Unreached{"call_cascade_test (a non-default cascade test)"};
+}
+
+}  // namespace hr::port::cull
+
 namespace hr {
 
 namespace pr = port::render;
@@ -98,6 +159,7 @@ struct ModelClass {
 struct Tally {
     size_t calls = 0, run = 0, rebuilt = 0, units = 0, equal = 0, shapes = 0, shapes_equal = 0, logged = 0;
     size_t units_rebuilt = 0, equal_rebuilt = 0;
+    size_t rebuild_set = 0;   // (models whose b[[m+0x38]+0x21] has kRebuild at entry, run or left out)
     std::map<std::string, int> left;
     std::map<uint32_t, int> index;   // (the view loop's table entry per run: (index << 8) | view count, instance set bit 16)
 };
@@ -380,10 +442,452 @@ void build(const GuestObjects& go, uint64_t m, uint64_t views, uint64_t ctx, con
     U.shapes = o.shape_ptrs.data();
 }
 
+
+namespace pc = port::cull;
+namespace pl = port::lod;
+
+/// (b2) The view loop's host objects of one call (they point into each other: kept in place)
+struct ViewsObjects {
+    std::deque<pc::ViewCamera> cams;
+    std::map<uint64_t, const pc::ViewCamera*> cam_of;   // (guest address -> host camera)
+    std::deque<std::array<const pc::ViewCamera*, 28>> cam_ptrs;
+    std::vector<pc::CullView> views;
+    pc::ModelCullParams params;
+    std::deque<std::array<uint8_t, 0x100>> lod_bytes;
+    std::vector<pc::ModelLodBlock> blocks;
+    std::deque<uint8_t> forced_lods;
+    pc::NearViewBits near;
+    std::array<float, 4> sphere{};
+    pc::ViewsInstanceSet X;
+    pl::LodOwnerVtable svt;
+    pl::SceneLodSettings S;
+    pl::SceneParams sp;
+    port::param::ParamNode node;
+    pl::ModelLodParams Q;
+    pl::ModelUnitParams up;
+    pl::ModelUnit unit;
+    pc::ViewsModel vm;
+    std::vector<pc::QueryObject> items;
+    std::vector<pc::ReadbackRecord> rb;
+    std::deque<pc::ReadbackQueue> rq;
+    std::deque<std::vector<pc::ReadbackEntry>> rq_entries;
+    pc::CascadeSet cset;
+    std::vector<pc::CascadePlanes> cplanes;
+    std::array<float, 32> skip{};
+    pc::CullCalc k;
+    std::vector<pc::ViewCullRecord> recs;
+    ViewsHooks hooks;
+};
+
+/// The camera at guest address C (0x378 bytes, tag 16)
+const pc::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o) {
+    if (!C) return nullptr;
+    if (const auto it = o.cam_of.find(C); it != o.cam_of.end()) return it->second;
+    std::array<uint8_t, 0x378> b{};
+    if (!go.read(C, b.data(), b.size())) throw Missing{"a view camera [V+0x18+8k] (tag 16)"};
+    pc::ViewCamera& c = o.cams.emplace_back();
+    std::memcpy(c.record.side_planes, &b[0x08], 0x40), std::memcpy(c.record.view_rows, &b[0xa8], 0x30);
+    std::memcpy(&c.record.near_distance, &b[0x1c8], 4), std::memcpy(&c.record.inv_tan_half_fovy, &b[0x1e0], 4);
+    std::memcpy(c.view_columns, &b[0x108], 0x40), std::memcpy(&c.fade_scale, &b[0x1e4], 4);
+    std::memcpy(c.world_bounds.planes, &b[0x1f0], 0x60), std::memcpy(c.world_bounds.box_min, &b[0x250], 12);
+    std::memcpy(c.world_bounds.box_max, &b[0x25c], 12);
+    o.cam_of[C] = &c;
+    return &c;
+}
+
+/// The view loop's objects of call (m, views, count, ctx) after prepare (o: its objects, as prepare left them)
+void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, uint32_t count, uint64_t ctx,
+                 uint32_t index, const CallObjects& o, const EngineOccluder* occ, ViewsObjects& v) {
+    std::array<uint8_t, 0x300> mb{};
+    if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
+    auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
+    const uint32_t F = o.fr.flags & 0xffff;
+    if (o.model.instance_set) throw Unreached{"call_instances_view (the instance set's per-view cull)"};
+    if (o.model.state & (pc::ModelQueryFlag::kMoveSphere | pc::ModelQueryFlag::kMoveBox))
+        throw Unreached{"the query object's gate and adjust ([m+0x90], h[m+0x12] bits 2 / 3)"};
+    // (the views and their cameras)
+    v.views.resize(count);
+    for (uint32_t i = 0; i < count; i++) {
+        const uint64_t V = views + 0x830ull * i;
+        std::array<uint8_t, 0x830> b{};
+        if (!go.read(V, b.data(), b.size())) throw Missing{"a view (tag 15)"};
+        pc::CullView& w = v.views[i];
+        std::memcpy(&w.view_index, &b[0], 2), w.flags = b[2], w.unk_03 = b[3];
+        std::memcpy(&w.near_flag_depth, &b[4], 4), std::memcpy(&w.view_depth_limit, &b[8], 4), std::memcpy(&w.cull_bits, &b[0x10], 4);
+        std::array<const pc::ViewCamera*, 28>& cp = v.cam_ptrs.emplace_back();
+        for (int k2 = 0; k2 < 28; k2++) {
+            uint64_t C;
+            std::memcpy(&C, &b[0x18 + 8 * k2], 8);
+            cp[k2] = nullptr;
+            if (C) {
+                try {
+                    cp[k2] = camera(go, C, v);
+                } catch (const Missing&) {   // (a slot the loop does not read: left null, the read below throws)
+                }
+            }
+        }
+        w.cameras = cp.data();
+        w.second_camera = cp[3];
+        uint64_t O;
+        std::memcpy(&O, &b[0x818], 8);
+        if (F >> pc::CullFlag::kOccluderBit & 1) {
+            if (!O) w.occluder = nullptr;
+            else if (!occ || w.view_index != 0) throw Missing{"the view's occluder [V+0x818] (SceneInputs::engine_occluder, view 0's)"};
+            else if ((uint32_t)occ->o.projection_mode >= 3) throw Unreached{"an occluder projection mode b[O+0x6de] >= 3 (the stale rectangle)"};
+            else w.occluder = &occ->o;
+        }
+    }
+    // (the model-level fields)
+    const uint64_t P = u64(0x38);
+    std::array<uint8_t, 0x40> pb{};
+    if (!go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
+    v.params.camera_index = pb[0x22], v.params.lod_bias = pb[0x23], v.params.flags = pb[0x24];
+    v.params.cull_bits = o.bits.view_flags;   // (+0x2c as prepare left it)
+    v.params.unk_31 = pb[0x31];
+    for (const pc::CullView& w : v.views)
+        if (!w.cameras[v.params.camera_index]) throw Missing{"the model's camera record [V+0x18+8k] (tag 16)"};
+    pc::ViewsModel& M = v.vm;
+    M.self = &v.vm;
+    M.flags = o.model.cull_flags, M.query_flags = o.model.state, M.lod_count = mb[0x17];
+    M.params = &v.params;
+    // (the LOD blocks [m+0x40] + 0x100 per view index)
+    uint32_t nvi = 0;
+    for (const pc::CullView& w : v.views) nvi = std::max<uint32_t>(nvi, (uint32_t)w.view_index + 1);
+    v.blocks.resize(nvi);
+    const uint64_t LB = u64(0x40);
+    for (const pc::CullView& w : v.views) {
+        const uint64_t T = LB + 0x100ull * w.view_index;
+        std::array<uint8_t, 0x100>& tb = v.lod_bytes.emplace_back();
+        if (!LB || !go.read(T, tb.data(), tb.size())) throw Missing{"a LOD block [m+0x40] (tag 4)"};
+        pc::ModelLodBlock& B = v.blocks[w.view_index];
+        B.lod_table = tb.data();
+        pc::InstanceViewRecord& r = B.record;
+        uint64_t src;
+        std::memcpy(&src, &tb[0x50], 8);
+        if (src == T + 0x64) r.lod_source = &r.lod;
+        else if (src) r.lod_source = &v.forced_lods.emplace_back(need<uint8_t>(go, src, "a LOD block's forced LOD byte [T+0x50]"));
+        std::memcpy(&r.visibility_mask, &tb[0x58], 4), std::memcpy(&r.screen_size, &tb[0x5c], 4), std::memcpy(&r.view_depth, &tb[0x60], 4);
+        r.lod = tb[0x64], r.occluder_bits = tb[0x65], r.flags = tb[0x66];
+        std::memcpy(&r.query_block, &tb[0x68], 8), std::memcpy(&r.query_slot_count, &tb[0x78], 4);
+        pc::QueryRecordTail& x = B.query_tail;
+        std::memcpy(&x.previous_block, &tb[0x70], 8), std::memcpy(&x.previous_slot_count, &tb[0x7c], 4);
+        std::memcpy(&x.result_sum, &tb[0x80], 8), std::memcpy(&x.result_ratio, &tb[0x88], 4), std::memcpy(&x.readback_frame, &tb[0x8c], 4);
+    }
+    M.lod_blocks = v.blocks.data();
+    if (u64(0x50)) M.near_view_bits = &v.near;
+    if (!o.model.sphere) throw Missing{"the model sphere"};
+    std::memcpy(v.sphere.data(), o.model.sphere, 16);   // (as prepare left it)
+    M.sphere = v.sphere.data();
+    // (the LOD owner S = [m+0x88]: its vfuncs at its vtable, the scene's parameter node and LOD words)
+    if (const uint64_t SA = u64(0x88)) {
+        bool slots = false;   // (tag 10's record {u64 S, its vtable +0x0 / +0x8 as guest code addresses})
+        for (const GuestObjects::Range* r : go.records(GuestTag::kLodOwner)) {
+            uint64_t w[3];
+            if (r->bytes.size() < sizeof w) continue;
+            std::memcpy(w, r->bytes.data(), sizeof w);
+            if (w[0] == SA) v.svt.vfunc0 = w[1], v.svt.vfunc1 = w[2], slots = true;
+        }
+        if (!slots) throw Missing{"the LOD owner's vtable slots (tag 10's record)"};
+        pl::SceneLodSettings& S = v.S;
+        S.vtable = &v.svt;
+        const uint64_t d50 = need<uint64_t>(go, SA + 0xd50, "the LOD owner's +0xd50..+0xe40");
+        const uint64_t N = d50 ? need<uint64_t>(go, d50 + 0x150, "the LOD owner's parameter objects [S+0xd50]+0x150") : 0;
+        if (N) {
+            std::array<uint8_t, 0x60> nb{};
+            if (!go.read(N, nb.data(), nb.size())) throw Missing{"the ModelLodParam node (0x60 bytes)"};
+            port::param::ParamNode& n = v.node;
+            std::memcpy(&n.has_parent, &nb[0x10], 8), std::memcpy(&n.link_generation, &nb[0x20], 4);
+            if (n.has_parent) throw Unreached{"the ModelLodParam node's parent walk"};
+            std::memcpy(&n.fovy_scale, &nb[0x40], 4), std::memcpy(&n.max_level_dist_scale, &nb[0x50], 4), std::memcpy(&n.static_offset, &nb[0x54], 4);
+            n.own_static_offset = nb[0x5a], n.own_fovy_scale = nb[0x5b], n.own_max_level_dist_scale = nb[0x5d];
+            v.sp.model_lod_param = &n;
+        }
+        if (d50) S.params = &v.sp;
+        S.distance_offset = need<float>(go, SA + 0xd84, "the LOD owner's +0xd50..+0xe40");
+        S.fovy = need<float>(go, SA + 0xd88, "the LOD owner's +0xd50..+0xe40");
+        S.distance_limit = need<float>(go, SA + 0xd8c, "the LOD owner's +0xd50..+0xe40");
+        S.start_scale = need<float>(go, SA + 0xd90, "the LOD owner's +0xd50..+0xe40");
+        S.render_flags = need<uint64_t>(go, SA + 0xe20, "the LOD owner's +0xd50..+0xe40");
+        S.lod_flags = need<uint32_t>(go, SA + 0xe30, "the LOD owner's +0xd50..+0xe40");
+        S.forced_max_kinds = need<uint8_t>(go, SA + 0xe36, "the LOD owner's +0xd50..+0xe40");
+        S.screen_height = need<float>(go, SA + 0x1510, "the LOD owner's +0x1510..+0x1528");
+        S.screen_scale = need<float>(go, SA + 0x1514, "the LOD owner's +0x1510..+0x1528");
+        for (int i = 0; i < 4; i++) S.kind_size_factor[i] = need<float>(go, SA + 0x1518 + 4 * i, "the LOD owner's +0x1510..+0x1528");
+        M.lod_owner = &S;
+    }
+    // (the unit's LOD parameters [[m+0x78]+0x18])
+    if (const uint64_t U = u64(0x78)) {
+        const uint64_t QA = need<uint64_t>(go, U + 0x18, "the unit's parameters [m+0x78] (+0x18)");
+        if (QA) {
+            std::array<uint8_t, 0x90> qb{};
+            if (!go.read(QA, qb.data(), qb.size())) throw Missing{"the unit's LOD parameters [[m+0x78]+0x18] (0x90 bytes)"};
+            pl::ModelLodParams& Q = v.Q;
+            std::memcpy(&Q.raised_start_lod, &qb[0x38], 4), Q.raise_start = qb[0x3c];
+            std::memcpy(&Q.start_coefficient, &qb[0x40], 4), std::memcpy(&Q.max_level_scale, &qb[0x44], 4);
+            std::memcpy(Q.max_deviation, &qb[0x48], 60), Q.forced_lod = qb[0x84], Q.kind = qb[0x87];
+            std::memcpy(&Q.flags, &qb[0x88], 4);
+            v.up.lod = &Q;
+        }
+        v.unit.params = &v.up;
+        M.unit = &v.unit;
+    }
+    // (the query objects: the shape items +0x24 / +0x28)
+    const size_t ns = o.shape_ptrs.size();
+    v.items.resize(ns);
+    const uint64_t items = u64(0x158);
+    for (size_t i = 0; i < ns; i++) {
+        const uint64_t SI = need<uint64_t>(go, items + 8 * i, "the shape item pointers [m+0x158] (tag 11)");
+        if (!SI) throw Unreached{"a null shape item as a query object"};
+        v.items[i].passed_views = need<uint32_t>(go, SI + 0x24, "a shape item (tag 12)");
+        v.items[i].passed_views_second = need<uint32_t>(go, SI + 0x28, "a shape item (tag 12)");
+    }
+    // (the calc context K: the read-back records, the cascade context)
+    pc::CullCalc& K = v.k;
+    K.self = &K;
+    K.readback_count = need<uint32_t>(go, ctx + 0x130, "the context +0x130 (tag 17)");
+    const uint64_t RB = need<uint64_t>(go, ctx + 0x138, "the context +0x138 (tag 17)");
+    v.rb.resize(std::max<uint32_t>(K.readback_count, 1));
+    for (const pc::CullView& w : v.views) {
+        const uint32_t ri = K.readback_count > w.view_index ? w.view_index : 0;
+        const uint64_t R = RB + 0x5548ull * ri;
+        pc::ReadbackRecord& r = v.rb[ri];
+        r.flags = need<uint16_t>(go, R + 0x54dc, "a read-back record +0x54d0 (tag 18)");
+        r.queue_index = need<uint8_t>(go, R + 0x54e1, "a read-back record +0x54d0 (tag 18)");
+        if ((pc::kReadbackRequested & ~(uint32_t)r.flags) == 0) {
+            const uint64_t qa = need<uint64_t>(go, R + 0x54e8, "a read-back record +0x54d0 (tag 18)") + 0x18ull * r.queue_index;
+            v.rq.resize(r.queue_index + 1u);
+            pc::ReadbackQueue& q = v.rq[r.queue_index];
+            q.capacity = need<uint32_t>(go, qa, "the read-back queue [rec+0x54e8] + 0x18 b[rec+0x54e1]");
+            q.counter = need<uint32_t>(go, qa + 0x10, "the read-back queue [rec+0x54e8] + 0x18 b[rec+0x54e1]");
+            q.entries = v.rq_entries.emplace_back(std::min<uint32_t>(q.capacity, 1u << 16)).data();
+            if (q.capacity > (1u << 16)) throw Unreached{"a read-back queue over 65536 entries"};
+            r.queues = &v.rq.front();
+        }
+    }
+    K.readback = v.rb.data();
+    if (index & 8) {   // (the cascade context, read by the cascade masks only: index bit 3)
+        K.cascades.set_count = need<uint32_t>(go, ctx + 0xae0 + 0x278, "the context +0xae0 (tag 17)");
+        for (int i = 0; i < 32; i++) v.skip[i] = need<float>(go, ctx + 0xae0 + 0x2a8 + 4 * i, "the context +0xae0 (tag 17)");
+        K.cascades.skip_limits = v.skip.data();
+        const SceneInputs::SunShadowRecord* sr = scene.sun_shadow_record();
+        for (const pc::CullView& w : v.views)
+            if (K.cascades.set_count > w.view_index && w.view_index != 0) throw Missing{"the cascade set of a view other than 0"};
+        if (sr) {
+            pc::CascadeSet& C = v.cset;
+            C.box_test_fn = sr->box_fn, C.box_test_adj = sr->box_adj, C.sphere_test_fn = sr->sphere_fn, C.sphere_test_adj = sr->sphere_adj;
+            if ((sr->box_adj >> 1) || (sr->sphere_adj >> 1)) throw Unreached{"a cascade test member pointer with a this adjustment"};
+            C.box_test_this = C.sphere_test_this = &C;
+            C.cascade_count = (uint32_t)sr->cascade_count;
+            v.cplanes.resize(sr->records.size());
+            for (size_t c = 0; c < sr->records.size(); c++) v.cplanes[c].plane_count = (uint32_t)sr->records[c].plane_count, v.cplanes[c].planes = sr->records[c].planes;
+            C.planes_count = (uint32_t)std::min<size_t>(sr->planes_count, v.cplanes.size());
+            C.cascade_planes = v.cplanes.data();
+            K.cascades.sets = &C;
+            v.hooks.sphere_resolved = sr->sphere_resolved, v.hooks.box_resolved = sr->box_resolved;
+        } else if ((index & 8) && !(index & 32)) {
+            throw Missing{"the cascade set (SceneInputs::sun_shadow_record)"};
+        }
+    }
+    v.hooks.self = &v.vm, v.hooks.items = &v.items;
+    v.recs.resize(count + 1u);
+}
+
+
+
+/// (b2) The adapter's own query pool for the present: STOPGAP(views-query-pool). Initialised from the engine's pool
+/// (g_84ea2cc8 = [g_84cb5640], 0x140 bytes; its block ring [P+0x130] 0x80 x w[P+0x128] and flags [P+0x70] w[P+0x68]
+/// bytes where handed over, else zero) as at the present's first call, then hr's own through the present: the rotations
+/// of every call run on it. Its outputs (the handles and slot counts T+0x68..+0x8f, the shape items' passed_views) are
+/// not checked in the game; the reports read back are zero (a host mapping of the ring's slots)
+struct HostQuery : pc::BookkeepingHooks {
+    static constexpr uint64_t kPool = 0x84ea2cc8, kFrameWord = 0x84e9fc78 + 0xc;   // ([g_84ca6db8] = &g_84e9fc78)
+    pc::QueryPool pool;
+    std::vector<pc::QueryBlock> ring;
+    std::vector<uint8_t> flags;
+    std::vector<uint8_t> reports;
+    pc::GpuMemoryPool memory;
+    uint32_t live = 0;
+    pc::QueryAllocGlobals alloc;
+    uint64_t ring_address = 0;
+    std::string missing;   // (non-empty: not built, the reason)
+
+    int32_t call_alignment(uint64_t, const pc::LodBuffer&) override { throw Unreached{"BookkeepingHooks::call_alignment"}; }
+    uint32_t memory_pool_flags(const pc::GpuMemoryPool&) override { return 0; }
+    void memory_pool_flush(const pc::GpuMemoryPool&, uint64_t, uint64_t) override {}
+    void memory_pool_invalidate(const pc::GpuMemoryPool&, uint64_t, uint64_t) override {}
+    void buffer_finalize(pc::QueryBlock&) override {}
+    void builder_set_device(uint64_t) override {}
+    void builder_set_defaults() override {}
+    void builder_set_storage(const pc::GpuMemoryPool*, uint64_t, uint32_t) override {}
+    void buffer_initialize(pc::QueryBlock&) override {}
+    uint64_t tls_value(uint32_t) override { return 0; }
+    int32_t core_number() override { return 0; }
+
+    void build(const GuestObjects& go, pc::QueryGlobals& g) {
+        std::array<uint8_t, 0x140> b{};
+        if (!go.read(kPool, b.data(), b.size())) {
+            missing = "the query pool g_84ea2cc8 (0x140 bytes, at the present's first call)";
+            return;
+        }
+        if (!go.read(kFrameWord, &alloc.frame, 4)) {
+            missing = "the frame word w[[g_84ca6db8]+0xc]";
+            return;
+        }
+        auto rd = [&](size_t o, auto& v) { std::memcpy(&v, &b[o], sizeof v); };
+        pc::QueryPool& P = pool;
+        rd(0x08, P.capacity), rd(0x0c, P.frame_cursor), rd(0x18, P.cursor), rd(0x20, P.allocated_slots);
+        rd(0x30, P.source.base_offset);
+        rd(0x68, P.flag_capacity), rd(0xd8, P.block_ring_size), rd(0xdc, P.block_mark), rd(0xe8, P.block_index);
+        rd(0xec, P.status), rd(0xf0, P.allocation_count), rd(0x128, P.block_count), rd(0x138, P.frame_slot);
+        uint64_t fa, ra;
+        rd(0x70, fa), rd(0x130, ra);
+        if (P.block_count > 4096 || P.flag_capacity > (1u << 20) || P.capacity > (1u << 20)) {
+            missing = "a query pool larger than the adapter's limits";
+            return;
+        }
+        flags.assign(P.flag_capacity, 0);
+        if (fa) go.read(fa, flags.data(), flags.size());
+        P.flags = fa ? flags.data() : nullptr;
+        reports.assign((size_t)P.capacity * 0x20 + 0x60, 0);
+        memory.cpu_map = reports.data();
+        P.source.base_offset = 0, P.source.memory = &memory;   // (the reports: offsets into the host mapping)
+        ring.assign(P.block_count, pc::QueryBlock{});
+        ring_address = ra;
+        for (uint32_t i = 0; i < P.block_count; i++) {
+            pc::QueryBlock& B = ring[i];
+            B.report_source = &P.source, B.memory = &memory;
+            std::array<uint8_t, 0x80> q{};
+            if (!ra || !go.read(ra + 0x80ull * i, q.data(), q.size())) continue;
+            std::memcpy(&B.report_bytes, &q[0x08], 4), std::memcpy(&B.slots_per_row, &q[0x0c], 2);
+            B.unk_0e = q[0x0e], B.row = q[0x0f], B.state = q[0x11];
+            std::memcpy(&B.flag_count, &q[0x18], 4), std::memcpy(&B.slot_total, &q[0x28], 4), std::memcpy(&B.issue_frame, &q[0x2c], 4);
+            std::memcpy(&B.report_offset, &q[0x30], 8), std::memcpy(&B.pool_word, &q[0x38], 4);
+            uint64_t sf;
+            std::memcpy(&sf, &q[0x20], 8);
+            B.slot_flags = fa && sf >= fa && sf < fa + flags.size() ? flags.data() + (sf - fa) : nullptr;
+            if (B.report_offset + (uint64_t)B.report_bytes > reports.size()) B.report_offset = 0;   // (an offset outside the host mapping)
+        }
+        P.blocks = ring.data();
+        alloc.live_buffers = &live;
+        g.frame = alloc.frame, g.pool = &P, g.alloc = &alloc, g.hooks = this;
+    }
+};
+
+/// (b2) The view loop's counts
+struct Tally2 {
+    size_t run = 0, one_call = 0, checked = 0, equal = 0, member_same = 0, member_differ = 0, logged = 0;
+    std::map<std::string, int> left;
+};
+
+/// (b2) The view loop of one call after its prepare, and its check
+void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, uint32_t count, uint64_t ctx,
+            uint32_t arena, uint32_t ix, CallObjects& o, const EngineOccluder* occ, const pc::ViewsGlobals& vg,
+            const std::map<uint64_t, uint32_t>& inst_of, const std::vector<Instance>& instances, bool one_call, HostQuery& hq, Tally2& t) {
+    auto v = std::make_unique<ViewsObjects>();
+    uint32_t result = 0;
+    try {
+        build_views(go, scene, m, views, count, ctx, ix, o, occ, *v);
+        if ((ix & 3) && !hq.missing.empty()) throw Missing{hq.missing};
+        v->hooks.ring = hq.ring.data(), v->hooks.ring_address = hq.ring_address, v->hooks.ring_count = (uint32_t)hq.ring.size();
+        g_views = &v->hooks;
+        result = pc::cull_model_views_call(ix, v->vm, v->views.data(), (int32_t)count, v->recs.data(), &v->k, o.fr.view_mask,
+                                           o.fr.flags, (int32_t)arena, vg);
+        g_views = nullptr;
+    } catch (const Missing& e) {
+        g_views = nullptr;
+        t.left["not handed over: " + e.what]++;
+        return;
+    } catch (const Unreached& e) {
+        g_views = nullptr;
+        t.left[std::string("not adapted: ") + e.hook]++;
+        return;
+    }
+    t.run++;
+    if (!one_call) {
+        t.left["(run) more than one call this present (the engine's record is the last call's)"]++;
+        return;
+    }
+    t.one_call++;
+    const auto io = inst_of.find(m);
+    if (io == inst_of.end()) {
+        t.left["(run) no hr instance for the unit"]++;
+        return;
+    }
+    const Instance& inst = instances[io->second];
+    const pc::ViewCullRecord* R = nullptr;
+    for (const pc::ViewCullRecord& r : v->recs) {
+        if (!r.view) break;
+        if (r.view->view_index == 0) R = &r;
+    }
+    const bool engine_has = inst.view_record_given;
+    (R != nullptr) == engine_has ? t.member_same++ : t.member_differ++;
+    if (!R || !engine_has) {
+        if ((R != nullptr) != engine_has && t.logged < 5) {
+            t.logged++;
+            std::fprintf(stderr, "hr: cull view loop port: membership differs for %s (instance %u): port %s, engine %s; result %#x\n",
+                         inst.model->name.c_str(), io->second, R ? "a view 0 record" : "none", engine_has ? "a view 0 record" : "none", result);
+        }
+        return;
+    }
+    const uint64_t r10 = (uint64_t)R->mask | (uint64_t)R->unk_14 << 32;
+    const uint32_t r18 = (uint32_t)R->unk_18 | (uint32_t)R->biased_lod << 8 | (uint32_t)R->lod << 16 | (uint32_t)R->flags << 24;
+    uint32_t a[4] = {(uint32_t)r10, (uint32_t)(r10 >> 32), r18, 0}, e[4] = {(uint32_t)inst.vr_10, (uint32_t)(inst.vr_10 >> 32), inst.vr_18, 0};
+    if (inst.cascade_mask_given) a[3] = R->mask | (uint32_t)R->flags << 24, e[3] = inst.cascade_r10 | (uint32_t)inst.cascade_r1b << 24;
+    t.checked++;
+    const bool same = std::equal(a, a + 4, e);
+    t.equal += same;
+    if (!same && t.logged < 5) {
+        t.logged++;
+        char item[200];
+        std::snprintf(item, sizeof item, "cull view loop: view 0's record (+0x10, +0x14, +0x18..+0x1b, cascade record), unit %s (instance %u)",
+                      inst.model->name.c_str(), io->second);
+        port_check(item, go.present, a, sizeof a, e, sizeof e);
+    }
+}
 }  // namespace
 
-void cull_shapes_port_prepare(const GuestObjects& go, const std::vector<SceneInputs::ModelSetupInputs>* units,
-                              const std::vector<Instance>& instances) {
+bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out) {
+    if (ob.size() < 0x6e0) return false;
+    port::cull::Occluder& eo = out.o;
+    const uint8_t* b = ob.data();
+    auto rd = [&](size_t o, auto& v) { std::memcpy(&v, b + o, sizeof v); };
+    rd(0x0, eo.flags), rd(0x5c0, eo.depth_row_stride), rd(0x5c8, eo.depth_floor), rd(0x5d0, eo.grid_nx_minus_1), rd(0x5d2, eo.grid_ny_minus_1);
+    int32_t rows = 0;   // (the cell rows: the current projection setup's ny, O+0x5c4; +0x5d2 is ny - 1)
+    rd(0x5c4, rows);
+    rd(0x5d4, eo.projection_scale), rd(0x5dc, eo.projection_offset), rd(0x6a0, eo.skip_depth), rd(0x6b0, eo.pyramid_cell_count),
+        rd(0x6c0, eo.level_count);
+    rd(0x6da, eo.top_level), rd(0x6de, eo.projection_mode);
+    eo.projection = b + 0x5a0;
+    const size_t nc = eo.depth_row_stride > 0 ? (size_t)eo.depth_row_stride * (size_t)std::max(rows, 0) : 0;
+    if (ob.size() != 0x6e0 + nc * 8 + (size_t)eo.pyramid_cell_count * 12 + (size_t)eo.level_count * 6) return false;
+    const uint8_t* w = b + 0x6e0;
+    out.cells.resize(nc), out.pyramid.resize(eo.pyramid_cell_count), out.levels.resize(eo.level_count);
+    for (size_t k = 0; k < nc; k++, w += 8) std::memcpy(&out.cells[k].far_depth, w, 4), out.cells[k].bits = w[7];
+    for (size_t k = 0; k < eo.pyramid_cell_count; k++, w += 12)
+        std::memcpy(&out.pyramid[k].far_depth, w, 4), std::memcpy(&out.pyramid[k].near_depth, w + 4, 4), out.pyramid[k].undecided = w[8];
+    for (size_t k = 0; k < eo.level_count; k++, w += 6) std::memcpy(&out.levels[k].row_stride, w, 2), std::memcpy(&out.levels[k].first_cell, w + 4, 2);
+    eo.depth_cells = out.cells.data(), eo.pyramid_cells = out.pyramid.data(), eo.levels = out.levels.data();
+    return true;
+}
+
+void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
+                              const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances) {
+    EngineOccluder occ_store;
+    const EngineOccluder* occ = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), occ_store) ? &occ_store : nullptr;
+    // (the view loop's LOD globals: the scene's vfuncs as the image has them, the calling thread outside the loader's
+    // range, as hr's own cull (renderer.cpp))
+    pc::ViewsGlobals vg;
+    vg.lod.scene_vfunc0 = 0x831f48b0u, vg.lod.scene_vfunc1 = 0x831f4d80u, vg.lod.loader_tls_low = 1, vg.lod.loader_tls_high = 0;
+    HostQuery hq;
+    hq.build(go, vg.query);
+    std::map<uint64_t, int> calls_of;   // (kCcsCall records per model this present)
+    for (const GuestObjects::Range* r : go.records(GuestTag::kCcsCall))
+        if (r->bytes.size() >= 8) {
+            uint64_t m;
+            std::memcpy(&m, &r->bytes[0], 8);
+            calls_of[m]++;
+        }
+    Tally2 t2;
     // (the hr instance of each unit)
     std::map<uint64_t, uint32_t> inst_of;
     if (units)
@@ -409,6 +913,11 @@ void cull_shapes_port_prepare(const GuestObjects& go, const std::vector<SceneInp
         if (!m || seen[m]) continue;
         seen[m] = true;
         t.calls++;
+        {
+            uint64_t P = 0;
+            uint8_t f = 0;
+            if (go.read(m + 0x38, &P, 8) && P && go.read(P + 0x21, &f, 1) && (f & pr::ShapePassFlag::kRebuild)) t.rebuild_set++;
+        }
         const auto cl = classes.find(m);
         if (cl == classes.end()) {
             t.left["no model class record (tag 49)"]++;
@@ -417,10 +926,11 @@ void cull_shapes_port_prepare(const GuestObjects& go, const std::vector<SceneInp
         auto o = std::make_unique<CallObjects>();
         pr::g_pass = {};
         bool rebuilt = false;
+        uint32_t ix = 0;
         try {
             build(go, m, views, ctx, cl->second, *o);
             pr::g_pass.set = &o->mset, pr::g_pass.unit = &o->unit, pr::g_pass.bits = &o->bits;
-            const uint32_t ix = pr::cull_cpu_shapes_prepare(o->model, flags, &o->view, count, o->ctx, arena, o->g, o->fr);
+            ix = pr::cull_cpu_shapes_prepare(o->model, flags, &o->view, count, o->ctx, arena, o->g, o->fr);
             t.index[ix << 8 | (count & 0xff) | (o->model.instance_set ? 0x10000u : 0u)]++;
             rebuilt = pr::g_pass.ran;
         } catch (const Missing& e) {
@@ -434,6 +944,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const std::vector<SceneInp
         }
         pr::g_pass = {};
         t.run++, t.rebuilt += rebuilt;
+        b2_run(go, scene, m, views, count, ctx, arena, ix, *o, occ, vg, inst_of, instances, calls_of[m] == 1, hq, t2);
         // (the check: per shape item, its material's view 0 entry against the cull's reads)
         const auto io = inst_of.find(m);
         if (io == inst_of.end()) {
@@ -473,9 +984,9 @@ void cull_shapes_port_prepare(const GuestObjects& go, const std::vector<SceneInp
         }
     }
     std::fprintf(stderr,
-                 "hr port check: cull prepare (view 0's e+4 / e+5 / e+8 per shape) at present %lld: %zu models, %zu run (%zu rebuilt); "
+                 "hr port check: cull prepare (view 0's e+4 / e+5 / e+8 per shape) at present %lld: %zu models (%zu with kRebuild at entry), %zu run (%zu rebuilt); "
                  "%zu units checked, %zu equal, %zu differ (rebuilt: %zu, %zu equal); shapes %zu equal of %zu\n",
-                 go.present, t.calls, t.run, t.rebuilt, t.units, t.equal, t.units - t.equal, t.units_rebuilt, t.equal_rebuilt,
+                 go.present, t.calls, t.rebuild_set, t.run, t.rebuilt, t.units, t.equal, t.units - t.equal, t.units_rebuilt, t.equal_rebuilt,
                  t.shapes_equal, t.shapes);
     std::string w;
     for (const auto& [k, c] : t.index) w += std::to_string(c) + " x entry " + std::to_string(k >> 8 & 0xff) + " (" + std::to_string(k & 0xff) + " views" + (k >> 16 ? ", instance set" : "") + "); ";
@@ -483,6 +994,13 @@ void cull_shapes_port_prepare(const GuestObjects& go, const std::vector<SceneInp
     w.clear();
     for (const auto& [k, c] : t.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: cull prepare port: left out: %s\n", w.c_str());
+    std::fprintf(stderr,
+                 "hr port check: cull view loop (view 0's record R+0x10..+0x1b; membership) at present %lld: %zu run, %zu with one call; "
+                 "%zu records checked, %zu equal; membership %zu same, %zu differ\n",
+                 go.present, t2.run, t2.one_call, t2.checked, t2.equal, t2.member_same, t2.member_differ);
+    w.clear();
+    for (const auto& [k, c] : t2.left) w += std::to_string(c) + " " + k + "; ";
+    if (!w.empty()) std::fprintf(stderr, "hr: cull view loop port: left out: %s\n", w.c_str());
 }
 
 }  // namespace hr

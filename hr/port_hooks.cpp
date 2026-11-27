@@ -41,14 +41,8 @@ const CubeShape* model_shape_at(const CubeModel&, uint32_t) { std::abort(); }
 int32_t shape_key_middle(const CubeShape&, uint32_t) { std::abort(); }
 QueryRecordTail& instance_record_tail(Instance&, uint32_t) { std::abort(); }
 NearViewBits* instance_depth_bits(const Instance&) { std::abort(); }
-void cull_instance_lod_flush(Instance&) { std::abort(); }
-int32_t model_query_count(const void*) { std::abort(); }
-QueryObject* model_query_object(const void*, int32_t) { std::abort(); }
-const QueryBlock* query_block_from_handle(uint64_t) { std::abort(); }
-bool cull_query_result_read(const QueryBlock*, uint64_t&, int32_t, int32_t) { std::abort(); }
-uint64_t cull_query_block_alloc(uint64_t, int32_t) { std::abort(); }
-uint64_t cascade_vtable_slot(const CascadeSet*, uint64_t) { std::abort(); }
-uint32_t call_cascade_test(uint64_t, const CascadeSet*, const float*, uint32_t, uint32_t) { std::abort(); }
+const LodBuffer& instance_lod_buffer(const Instance&) { std::abort(); }
+// (model_query_count / _object, query_block_from_handle / _handle, cascade_vtable_slot, call_cascade_test: hr/cull_shapes_port.cpp)
 
 }  // namespace cull
 

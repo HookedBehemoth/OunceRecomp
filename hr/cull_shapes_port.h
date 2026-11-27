@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "guest_objects.h"
+#include "port/cull/occluder_sphere.h"
 #include "renderer.h"
 #include "scene_inputs.h"
 
@@ -17,7 +18,25 @@ namespace hr {
 /// (+4 / +5 / +8) against the e+4 / e+5 / e+8 the cull read (Instance::shape_e4 / cascade_e5 / shape_e8). Units whose
 /// run reaches a hook the adapter does not provide, or whose inputs were not handed over, are left out and counted by
 /// reason; logs the counts
-void cull_shapes_port_prepare(const GuestObjects& go, const std::vector<SceneInputs::ModelSetupInputs>* units,
-                              const std::vector<Instance>& instances);
+///
+/// (b2) Then the view loop, cull::cull_model_views_call with the index prepare returned, on the views, cameras, LOD
+/// blocks, LOD owner and parameters, calc context and cascade set from the guest ranges (the cascade set's class
+/// functions and planes: SceneInputs::sun_shadow_record; the view's occluder: SceneInputs::engine_occluder). Check: view
+/// 0's record (R+0x10 the mask and +0x14, R+0x18..+0x1b) against the engine's (Instance::vr_10 / vr_18, and
+/// cascade_r10 / cascade_r1b), and the membership (a record for view 0 against the engine's having one), for models
+/// with one call in the present
+void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
+                              const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances);
+
+/// The engine's occluder O = [V+0x818] as SceneInputs::engine_occluder hands it over: O's words and its three arrays
+struct EngineOccluder {
+    port::cull::Occluder o;
+    std::vector<port::cull::OccluderDepthCell> cells;
+    std::vector<port::cull::OccluderPyramidCell> pyramid;
+    std::vector<port::cull::OccluderLevel> levels;
+};
+
+/// Parse the hand-over into out (its pointers into out's arrays); false when the sizes do not match
+bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out);
 
 }  // namespace hr

@@ -2429,7 +2429,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     }
     // (cull_cpu_shapes' region A on its port from the guest objects as at the calls' entries (hr/cull_shapes_port.h),
     // checked against the e+4 / e+5 / e+8 the cull read)
-    if (const GuestObjects* go = scene.guest_objects()) cull_shapes_port_prepare(*go, scene.model_setup_inputs(), instances);
+    if (const GuestObjects* go = scene.guest_objects()) cull_shapes_port_prepare(*go, scene, scene.model_setup_inputs(), instances);
     // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
     // (STOPGAP(xlu-order): the game's translucent order is untraced), the nearer of equal distances later)
     struct Item {
@@ -2609,33 +2609,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (the engine's occluder (SceneInputs::engine_occluder): O's header words and its three arrays, as cull_occluder.h
         // reads them. The instances (cull flags 0xbe: bit 4) and a model whose handed-over cull flags have bit 4 take it;
         // without it the instances' occluder has O+0x6a0 = +inf (no instance tested, STOPGAP(occluder)))
-        C::Occluder eo;
-        std::vector<C::OccluderDepthCell> eo_cells;
-        std::vector<C::OccluderPyramidCell> eo_pyr;
-        std::vector<C::OccluderLevel> eo_lev;
-        bool have_eo = false;
-        if (const std::vector<uint8_t>* ob = scene.engine_occluder(); ob && ob->size() >= 0x6e0) {
-            const uint8_t* b = ob->data();
-            auto rd = [&](size_t o, auto& v) { std::memcpy(&v, b + o, sizeof v); };
-            rd(0x0, eo.flags), rd(0x5c0, eo.depth_row_stride), rd(0x5c8, eo.depth_floor), rd(0x5d0, eo.grid_nx_minus_1), rd(0x5d2, eo.grid_ny_minus_1);
-            int32_t rows = 0;   // (the cell rows: the current projection setup's ny, O+0x5c4; +0x5d2 is ny - 1)
-            rd(0x5c4, rows);
-            rd(0x5d4, eo.projection_scale), rd(0x5dc, eo.projection_offset), rd(0x6a0, eo.skip_depth), rd(0x6b0, eo.pyramid_cell_count),
-                rd(0x6c0, eo.level_count);
-            rd(0x6da, eo.top_level), rd(0x6de, eo.projection_mode);
-            eo.projection = b + 0x5a0;
-            const size_t nc = eo.depth_row_stride > 0 ? (size_t)eo.depth_row_stride * (size_t)std::max(rows, 0) : 0;
-            if (ob->size() == 0x6e0 + nc * 8 + (size_t)eo.pyramid_cell_count * 12 + (size_t)eo.level_count * 6) {
-                const uint8_t* w = b + 0x6e0;
-                eo_cells.resize(nc), eo_pyr.resize(eo.pyramid_cell_count), eo_lev.resize(eo.level_count);
-                for (size_t k = 0; k < nc; k++, w += 8) std::memcpy(&eo_cells[k].far_depth, w, 4), eo_cells[k].bits = w[7];
-                for (size_t k = 0; k < eo.pyramid_cell_count; k++, w += 12)
-                    std::memcpy(&eo_pyr[k].far_depth, w, 4), std::memcpy(&eo_pyr[k].near_depth, w + 4, 4), eo_pyr[k].undecided = w[8];
-                for (size_t k = 0; k < eo.level_count; k++, w += 6) std::memcpy(&eo_lev[k].row_stride, w, 2), std::memcpy(&eo_lev[k].first_cell, w + 4, 2);
-                eo.depth_cells = eo_cells.data(), eo.pyramid_cells = eo_pyr.data(), eo.levels = eo_lev.data();
-                have_eo = true;
-            }
-        }
+        EngineOccluder eng_occ;
+        const bool have_eo = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), eng_occ);
+        const C::Occluder& eo = eng_occ.o;
         C::Occluder occ;
         occ.skip_depth = std::numeric_limits<float>::infinity();
         C::InstanceCullView V;

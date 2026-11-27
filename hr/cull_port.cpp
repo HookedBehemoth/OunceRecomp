@@ -152,6 +152,12 @@ void cull_port_occluders(const std::map<uint32_t, GridDepthInputs>& in, const st
         line += " view " + std::to_string(v) + ": " + (ran ? (why.empty() ? "equal" : why) : "not run (" + why + ")") + ";";
     }
     std::fprintf(stderr, "hr port check: cull occluder build at present %lld:%s\n", present, line.c_str());
+    // (the occluders' projection mode b[O+0x6de] per view: the cull template's sphere test passes an empty stale rectangle,
+    // exact for modes 0..2 only)
+    std::string modes;
+    for (const auto& [v, o] : out)
+        if (o.o_after.size() > 0x6de) modes += " view " + std::to_string(v) + ": " + std::to_string(o.o_after[0x6de]) + ";";
+    std::fprintf(stderr, "hr: occluder projection mode b[O+0x6de] at present %lld:%s\n", present, modes.c_str());
 }
 
 }  // namespace hr
