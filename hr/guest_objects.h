@@ -41,7 +41,7 @@ enum class GuestTag : uint16_t {
     kVariants = 20,        // [[model+0x38]+0x10] 0xc each
     kItemSlots = 21,       // [SI+0x68] 0x6a8 (the LOD lists +0x638, the LOD count +0x69c, geometry mode / mesh kind +0x69e, task count +0x6a4)
     kItemRuns = 22,        // [SI+0x78] 0x18 per view index
-    kLodList = 23,         // [[SI+0x68]+0x638] 0x60
+    kLodList = 23,         // [[SI+0x68]+0x638] 0x270 x the LOD count b[[SI+0x68]+0x69c]
     kUniform = 24,         // [I+0x90] 0x90
     kQueue = 25,           // a pass queue 0x100
     kQueueRecords = 26,    // [Q+0x20] 8 x w[Q+0x2c]
@@ -79,9 +79,9 @@ enum class GuestTag : uint16_t {
     kImageBase = 52,       // record, per present: {u64 hos_img_addr(hos_image_base), u64 hos_image_base}; image ranges
                            //   are recorded at their relocated (host) address
     kItemClass = 53,       // record, per distinct shape item vtable: {u64 [SI] raw, its slots +0x30, +0x38, +0x40, +0x50,
-                           //   +0x60 as guest code addresses}
+                           //   +0x60, +0x58 (the drawer) as guest code addresses}
     kShapeDefaults = 54,   // record, per present: [g_84ca3100], [g_84cb5d60], [g_84cb5d80], [g_84cb5d88], [g_84cb5d90],
-                           //   [g_84cb5928] as guest code addresses
+                           //   [g_84cb5928], [g_84cb5dc0] as guest code addresses
     kShapeIndices = 55,    // [model+0x30] 2 x h[model+0x24]
     kFshp = 56,            // an fshp 0x60, its LOD meshes [F+0x18] 0x38 x b[F+0x5b] and their submeshes [mesh+0] 8 x h[mesh+0x34];
                            //   a shape entry's world sphere [E+0x38] 0x14 and world boxes [E+0x40] 0x20 per LOD submesh
@@ -107,6 +107,9 @@ enum class GuestTag : uint16_t {
     kViewPasses = 70,      // a view's pass setup f_80553cd0 in order: {L, E, a0}, the key frame (0xc0), g_83e400e0 (0x100)
     kViewPassesObj = 71,   // its inputs: the pipeline L's ranges and objects, the view element E's
     kVfxEmitterQuery = 72, // f_83613830 (E, 0x13)'s result in pass_tone_target_gate: {E, result}
+    kItemEntries = 73,     // a shape item's program entries [SI+0x60] b[SI+0x5f] x (1 + its largest slot entry)
+    kViewBlockList = 74,   // a model's per-view block list [[m+0x40] + 0x100 v + 0x68] 0x58
+    kKeyMaskFn = 75,       // record, per pass key K of a view pass setup: {u64 K, u64 [[K+0x50]+0x10] (a guest code address)}
 };
 
 struct GuestObjects {

@@ -23,6 +23,7 @@
 #include "port/render/instance_draws.h"
 #include "port/render/job_context.h"
 #include "port/render/occlusion_gated_draw.h"
+#include "job_record_port.h"
 #include "port_check.h"
 
 namespace hr {
@@ -335,10 +336,11 @@ const InstanceConditionalBlock* instance_conditional_block_from_handle(uint64_t 
     if (it == d.conditional.end()) throw hr::Unreached{"instance_conditional_block_from_handle (a block of no instance)"};
     return &it->second;
 }
-// (job_viewport_set: not called by the drawer's context setup)
-void command_set_scissor(uint64_t, int32_t, int32_t, int32_t, int32_t) { std::abort(); }
-void command_set_viewport(uint64_t, int32_t, int32_t, int32_t, int32_t) { std::abort(); }
-void command_set_depth_range(uint64_t, float, float) { std::abort(); }
+// (job_viewport_set: not called by the drawer's context setup; a render job's (hr/job_record_port.cpp) writes commands
+// only, hr's to make)
+void command_set_scissor(uint64_t, int32_t, int32_t, int32_t, int32_t) { if (!hr::job_hooks::active()) std::abort(); }
+void command_set_viewport(uint64_t, int32_t, int32_t, int32_t, int32_t) { if (!hr::job_hooks::active()) std::abort(); }
+void command_set_depth_range(uint64_t, float, float) { if (!hr::job_hooks::active()) std::abort(); }
 uint64_t instance_set_virtual_drawer(const cull::InstanceSet*, int64_t, uint64_t) { throw hr::Unreached{"instance_set_virtual_drawer"}; }
 void instance_set_drawer_call(uint64_t function, const cull::InstanceSet* set, int64_t this_adjust, InstanceDrawContext* ctx,
                               const ShapeItem* item, uint32_t lod, uint32_t mask) {
@@ -370,17 +372,27 @@ const PassViewCamera* pass_view_camera(const RenderPass*, uint32_t view_index) {
 }
 void stored_list_draw_indirect(const void*, const JobHolder*, uint8_t, uint32_t) { hr::drawer("stored_list_draw_indirect").draw(-1); }
 void stored_list_primitive_restart(const void*, const JobHolder*, uint32_t) { hr::drawer("stored_list_primitive_restart"); }
-// (render/job_record.h's, as the drawers call them; the record loop does not run on the port yet)
-// (draw_material_bind 0x8008fc00: the material's program stays hr's own (the record loop's step); the drawers take a
+// (render/job_record.h's, as the drawers and the render jobs (hr/job_record_port.cpp, while one runs) call them)
+// (draw_material_bind 0x8008fc00: in a render job its program choice, draw_material_bind_entry; the drawers take a
 // program whose instance location binds nothing)
-uint32_t draw_material_bind(DrawContext* ctx, const ShapeItem*, uint32_t) {
+uint32_t draw_material_bind(DrawContext* ctx, const ShapeItem* item, uint32_t) {
+    if (!hr::g_drawer && hr::job_hooks::active()) return hr::job_hooks::material_bind(*ctx, *item);
     hr::DrawerRecorder& d = hr::drawer("draw_material_bind");
     static_cast<InstanceDrawContext*>(ctx)->bound_program = &d.program;
     return 1;
 }
-uint32_t model_blocks_per_view(const DrawModel* model) { hr::drawer("model_blocks_per_view"); return model->blocks_per_view; }
-uint32_t occl_gating_a(const void*, const JobHolder*, uint8_t, uint32_t) { hr::drawer("occl_gating_a"); return 1; }
+uint32_t model_blocks_per_view(const DrawModel* model) {
+    if (!hr::g_drawer && hr::job_hooks::active()) hr::job_hooks::unreached("model_blocks_per_view (a model's own block count [[M]+0x1e8])");
+    hr::drawer("model_blocks_per_view");
+    return model->blocks_per_view;
+}
+uint32_t occl_gating_a(const void*, const JobHolder*, uint8_t, uint32_t) {
+    if (!hr::g_drawer && hr::job_hooks::active()) hr::job_hooks::unreached("occl_gating_a (the occlusion gate A)");
+    hr::drawer("occl_gating_a");
+    return 1;
+}
 void command_call_list(uint64_t, const uint64_t* list) {
+    if (!hr::g_drawer && hr::job_hooks::active()) return hr::job_hooks::call_list(list);
     hr::DrawerRecorder& d = hr::drawer("command_call_list");
     const auto* p = reinterpret_cast<const uint8_t*>(list) - offsetof(LodDrawList, command_list);
     const auto* base = reinterpret_cast<const uint8_t*>(d.lists);
@@ -388,11 +400,28 @@ void command_call_list(uint64_t, const uint64_t* list) {
         throw hr::Unreached{"command_call_list (another list than the item's LOD lists)"};
     d.draw((int)((p - base) / sizeof(LodDrawList)));
 }
-void command_set_geometry_mode(uint64_t, uint8_t) { hr::drawer("command_set_geometry_mode"); }
-void command_draw_mesh_tasks(uint64_t, uint32_t, uint32_t) { hr::drawer("command_draw_mesh_tasks").draw(-1); }
-void command_reset_counter(uint64_t) { hr::drawer("command_reset_counter"); }
-void command_report_counter(uint64_t, uint64_t) { hr::drawer("command_report_counter"); }
-uint64_t block_buffer_gpu_address(const uint64_t*) { hr::drawer("block_buffer_gpu_address"); return 0; }
+// (the command writes: hr's to make; no-ops here)
+void command_set_geometry_mode(uint64_t, uint8_t) {
+    if (!hr::g_drawer && hr::job_hooks::active()) return;
+    hr::drawer("command_set_geometry_mode");
+}
+void command_draw_mesh_tasks(uint64_t, uint32_t, uint32_t) {
+    if (!hr::g_drawer && hr::job_hooks::active()) return hr::job_hooks::mesh_tasks();
+    hr::drawer("command_draw_mesh_tasks").draw(-1);
+}
+void command_reset_counter(uint64_t) {
+    if (!hr::g_drawer && hr::job_hooks::active()) return;
+    hr::drawer("command_reset_counter");
+}
+void command_report_counter(uint64_t, uint64_t) {
+    if (!hr::g_drawer && hr::job_hooks::active()) return;
+    hr::drawer("command_report_counter");
+}
+uint64_t block_buffer_gpu_address(const uint64_t*) {
+    if (!hr::g_drawer && hr::job_hooks::active()) return 0;
+    hr::drawer("block_buffer_gpu_address");
+    return 0;
+}
 }  // namespace hr::port::render
 
 namespace hr::port {
@@ -856,6 +885,14 @@ struct ListObjects {
 
 /// The models' region E2 objects of the present, kept for the draw queues' build (cull_port_record)
 std::vector<std::unique_ptr<ListObjects>> g_list_objects;
+/// (cull_port_item: E2's host items and their objects, registered when a model's E2 run completed)
+struct ItemRef {
+    uint64_t guest_item = 0, guest_model = 0;
+    uint32_t inst = 0, view_count = 0;
+    const ListObjects* lists = nullptr;
+};
+std::map<const pr::ShapeListItem*, ItemRef> g_item_refs;
+uint64_t g_main_occluder = 0;
 std::map<uint64_t, pr::ShapeListRecord*> g_kept_records;   // (a kept record's guest address -> its host copy)
 struct CacheRecords {
     pr::ShapeListRecord* host = nullptr;
@@ -1179,6 +1216,7 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     }
     t.run++;
     if (u64(0x48)) set_draws_run(go, scene, m, mb, *L, v, inst);   // (an instance set's model: its records' instanced draws)
+    for (const auto& [SI, it] : L->item_at) g_item_refs[it] = {SI, m, inst, nvi, L.get()};
     g_list_objects.push_back(std::move(L));
 }
 
@@ -1861,6 +1899,7 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
         w.second_camera = cp[3];
         uint64_t O;
         std::memcpy(&O, &b[0x818], 8);
+        if (w.view_index == 0) g_main_occluder = O;
         if (F >> pc::CullFlag::kOccluderBit & 1) {
             if (!O) w.occluder = nullptr;
             else if (!occ || w.view_index != 0) throw Missing{"the view's occluder [V+0x818] (SceneInputs::engine_occluder, view 0's)"};
@@ -2298,6 +2337,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     g_port_results.clear();
     g_port_lists.clear();
     g_list_objects.clear(), g_kept_records.clear(), g_cache_records.clear();
+    g_item_refs.clear(), g_main_occluder = 0;
     g_port_instances.clear();
     g_port_runs.clear();
     g_port_units.clear();
@@ -2457,5 +2497,17 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     for (const auto& [k, c] : g_drawer_tally.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: instanced drawer port: left out: %s\n", w.c_str());
 }
+
+
+bool cull_port_item(const pr::ShapeListItem* item, PortItemObjects& out) {
+    const auto r = g_item_refs.find(item);
+    if (r == g_item_refs.end()) return false;
+    out.guest_item = r->second.guest_item, out.guest_model = r->second.guest_model;
+    out.inst = r->second.inst, out.view_count = r->second.view_count;
+    out.entries = r->second.lists->entries.data(), out.entry_count = (uint32_t)r->second.lists->entries.size();
+    return true;
+}
+
+uint64_t cull_port_main_occluder() { return g_main_occluder; }
 
 }  // namespace hr

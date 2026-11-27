@@ -65,6 +65,8 @@ struct PassInputs {
     pr::PassKeyImage img;
     uint32_t format_table[0x40] = {};
     port::shadow::CascadePassKey residue;
+    uint64_t guest_L = 0, guest_E = 0;   // (the call's L and E)
+    uint64_t mask_functions[2] = {};     // (record tag 70's [g_84cb5da8], [g_84ca9d48])
 };
 
 struct QueuePortFrame {
@@ -529,6 +531,8 @@ size_t pass_setup_port_run(const GuestObjects& go) {
             continue;
         }
         p.img.unk_a0 = (uint32_t)w[2];
+        p.guest_L = w[0], p.guest_E = w[1];
+        if (r->bytes.size() >= 24 + 0xc0 + 0x100 + 16) std::memcpy(p.mask_functions, r->bytes.data() + 24 + 0xc0 + 0x100, 16);
         std::memcpy(p.format_table, r->bytes.data() + 24 + 0xc0, sizeof p.format_table);
         p.img.format_table = p.format_table;
         std::memcpy(&p.residue, r->bytes.data() + 24, sizeof p.residue);
@@ -542,11 +546,25 @@ size_t pass_setup_port_run(const GuestObjects& go) {
         run++;
     }
     for (const auto& f : g_frames)
-        for (pr::QueueLayer* l : f->layer_ptrs)
+        for (size_t li = 0; li < f->layer_ptrs.size(); li++) {
+            pr::QueueLayer* l = f->layer_ptrs[li];
             while (const pr::JobEntry* e = pr::job_next(l->jobs)) {
-                f->jobs.push_back({l, e});
+                QueuePortJob& j = f->jobs.emplace_back();
+                j.layer = l, j.entry = e, j.layer_index = (int)li;
+                for (uint32_t v = 0; v < l->view_limit && j.view < 0; v++)
+                    for (int q = 0; q < pr::ShapeQueue::kCount; q++)
+                        if (&l->views[v].queues[q] == e->queue) j.view = (int)v, j.queue = q;
+                for (const PassInputs& p : f->passes) {
+                    if (e->pass == &p.e) {
+                        j.guest_pass = p.guest_E;
+                        std::memcpy(j.mask_functions, p.mask_functions, 16);
+                    }
+                    for (int i = 0; i < sh::kPassEntries; i++)
+                        if (e->key == &p.e.passes[i].key) j.pass_index = i, j.guest_key = p.guest_E + 0x3828 + 0xd0ull * i + 8;
+                }
                 jobs++;
             }
+        }
     std::string sk;
     for (const auto& [w, n] : skipped) sk += "; " + std::to_string(n) + " " + w;
     std::fprintf(stderr, "hr: pass setup port at present %lld: %zu view pass setups handed over, %zu run%s; %zu listener events (none modelled); %zu jobs\n",

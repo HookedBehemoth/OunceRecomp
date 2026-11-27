@@ -128,4 +128,21 @@ struct EngineOccluder {
 /// Parse the hand-over into out (its pointers into out's arrays); false when the sizes do not match
 bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out);
 
+/// A shape item region E2 built on the port (a queue record's item, ShapeListRecord::item) and the objects beside it:
+/// its guest SI and model m, the hr instance of the unit, the model's host shape entries (ShapeCullEntry by
+/// h[SI+0x18]) and the count of view indices its run lists hold ([SI+0x78] + 0x18 w). Valid until the next
+/// cull_shapes_port_prepare; false: not an item of region E2's on the port this present
+struct PortItemObjects {
+    uint64_t guest_item = 0, guest_model = 0;
+    uint32_t inst = 0;
+    const port::render::ShapeCullEntry* entries = nullptr;
+    uint32_t entry_count = 0;
+    uint32_t view_count = 0;
+};
+bool cull_port_item(const port::render::ShapeListItem* item, PortItemObjects& out);
+
+/// The main view's occluder O = [V+0x818] (h[V] == 0) as a guest address, as the cull's views held it this present
+/// (the object SceneInputs::engine_occluder hands over); 0: none or not seen
+uint64_t cull_port_main_occluder();
+
 }  // namespace hr

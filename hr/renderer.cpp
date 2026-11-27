@@ -25,6 +25,7 @@
 #include "port/shadow/cascade_pass_key.h"
 #include "cull_shapes_port.h"
 #include "vfx_port.h"
+#include "job_record_port.h"
 #include "queue_jobs_port.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/cascade_box.h"
@@ -2434,7 +2435,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // checked against the e+4 / e+5 / e+8 the cull read)
     if (const GuestObjects* go = scene.guest_objects()) cull_shapes_port_prepare(*go, scene, scene.model_setup_inputs(), instances);
     // (the pass draw queues on their port (hr/queue_jobs_port.h) on region E2's records)
-    if (const GuestObjects* go = scene.guest_objects()) if (queue_jobs_port_build(*go)) pass_setup_port_run(*go);
+    if (const GuestObjects* go = scene.guest_objects())
+        if (queue_jobs_port_build(*go) && pass_setup_port_run(*go)) job_record_port_run(*go, scene);
     // (the effects' draw path on its port (hr/vfx_port.h) on the handed-over calls: what it draws is logged, not drawn yet)
     if (const GuestObjects* go = scene.guest_objects()) {
         VfxPortFrame vf;
@@ -2450,6 +2452,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         int fol = -1;
         int lod = -1;   // (the instance LOD of the main view and its cascades: an index into Draw::lods; -1: the draw's own mesh)
         bool water = false;   // (a water-plane draw (reads_colour below): not in the main view's prepass)
+        const JobDraw* job = nullptr;   // (render_job_record's draws of the item on the port (job_draw): its runs; null: hr's choice)
     };
     constexpr uint32_t kNoInstance = ~0u;
     std::vector<Item> items, water, xlu;
@@ -2818,7 +2821,30 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         if (lod >= 0 && instances[it.inst].model && instances[it.inst].model->lod_count) c.lod = std::min(lod, (int)instances[it.inst].model->lod_count - 1);
         return c;
     };
+    // (render_job_record per job on the port at the compared present (job_record_port.h): where every job of the hr
+    // layer ran its record loop, an item of a unit region E2 ran for is drawn when a job drew it, at the record's LOD,
+    // with the job's runs (draw_one), in place of region E2's lists (port_shape_culled) and hr's run choice. Not an
+    // instance set's (set_lod: the instanced drawer's) nor an item that drew itself. True: the jobs decide (out null:
+    // not drawn))
     uint32_t depth_queues = 0, colour_queues = 0;
+    std::array<uint32_t, 2> job_decided{}, job_drawn{}, job_as_lists{};   // (as_lists: the same as region E2's lists (port_shape_culled))
+    auto job_draw = [&](const Item& it, int layer, const JobDraw*& out) {
+        out = nullptr;
+        if (!scene.guest_objects() || it.inst == kNoInstance || it.d->fixed_rec) return false;
+        if (it.inst < set_driven.size() && set_driven[it.inst]) return false;
+        if (port_shapes.find(it.inst) == port_shapes.end()) return false;
+        const JobLayer* L = job_record_port_layer(layer);
+        if (!L || !L->covered) return false;
+        const int li = layer == SceneInputs::kPassCullDepth ? 0 : 1;
+        if (const auto a = L->drawn.find(it.inst); a != L->drawn.end())
+            if (const auto b = a->second.find((uint16_t)it.d->shape); b != a->second.end()) {
+                if (b->second.self) return false;
+                out = &b->second;
+            }
+        job_decided[li]++, job_drawn[li] += out != nullptr;
+        job_as_lists[li] += (out != nullptr) == !port_shape_culled(it, li == 0 ? depth_queues : colour_queues);
+        return true;
+    };
     if (scene.guest_objects()) {
         for (const auto& [i, r] : cull_port_results()) {
             if (i >= instances.size() || view_culled[i] == 1) continue;
@@ -3612,8 +3638,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         const int bound = it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod;
                         if ((int)(int8_t)ps->second.lod == bound) port_list = &ps->second.runs;
                     }
-            bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull,
-                                         view_occ_given ? &view_occ.o : nullptr, runs, port_list);
+            // (an item the render jobs drew on the port (Item::job): their runs, or the whole LOD; a strip or meshlet draw of
+            // hr's whole)
+            bool use_runs = false;
+            if (it.job) use_runs = !it.job->whole && !d.strip && !d.meshlet, runs = it.job->runs;
+            else
+                use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull,
+                                                 view_occ_given ? &view_occ.o : nullptr, runs, port_list);
             // (a run outside the bound LOD mesh's indices (hr's mesh and the shape's submesh table disagree): the whole mesh)
             for (const auto& [first, count] : runs)
                 if (use_runs && (uint64_t)first + count > mesh.index_count) {
@@ -4245,9 +4276,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 bool culled = false;
                 const int sl = static_layer || tsel >= 0 ? kNotSet : set_lod(it, layer);   // (an instance set's: the drawer's)
                 if (sl == kSetNotDrawn) continue;
-                if (sl == kNotSet && layer < 0 && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
-                if (sl == kNotSet && layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) culled = true;   // (the main view's near and side planes)
-                if (sl == kNotSet && layer < 0 && port_shape_culled(it, depth_queues)) culled = true;   // (region E2's lists)
+                const JobDraw* jd = nullptr;   // (the render jobs' draw of the item (job_draw), view 0's prepass)
+                const bool by_job = sl == kNotSet && layer == SceneInputs::kPassCullDepth && job_draw(it, layer, jd);
+                if (by_job && !jd) culled = true;
+                if (!by_job && sl == kNotSet && layer < 0 && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
+                if (!by_job && sl == kNotSet && layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) culled = true;   // (the main view's near and side planes)
+                if (!by_job && sl == kNotSet && layer < 0 && port_shape_culled(it, depth_queues)) culled = true;   // (region E2's lists)
                 // (the water planes' depth programs are drawn by pass_fog_prepass_depth 0x8028a7f0 ("Depth For FogPrePass",
                 // key FogPrePass::OpaWaterDepth, Model program 82d6442d) into its own cleared depth, not by the prepass (pass
                 // key 5): verify_hf_batch15 draws fs 8c76bc51 only in rt 32's #4196 (D). In the prepass their depth hid the
@@ -4328,7 +4362,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
                 if (culled && !ds) continue;
                 g_drawset_culled = culled;
-                const Item dit = sl == kNotSet ? it : set_item(it, sl);
+                Item dit = sl == kNotSet ? it : set_item(it, sl);
+                if (jd) dit = set_item(it, jd->lod), dit.job = jd;
                 const bool drawn = draw_one(dit, it.m->depth_draws[it.d->depth[k]], layer, false) &&
                                    !(layer < 0 && it.d->prepass2 >= 0 && !draw_one(dit, it.m->depth_draws[it.d->prepass2], layer, false));
                 g_drawset_culled = false;
@@ -6416,17 +6451,24 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (it.d->shadow_only && tsel < 0) continue;   // (Draw::shadow_only: the cascades only)
             const int sl = set_lod(it, SceneInputs::kPassCullColour);   // (an instance set's: the drawer's)
             if (sl == kSetNotDrawn) continue;
-            if (sl == kNotSet && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
+            const JobDraw* jd = nullptr;   // (the render jobs' draw of the item (job_draw))
+            const bool by_job = sl == kNotSet && job_draw(it, SceneInputs::kPassCullColour, jd);
+            if (!by_job && sl == kNotSet && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
             // (the main view's near and side planes; DrawSet: drawn when a 'world' or 'once' entry takes it)
-            const bool culled = sl == kNotSet && ((it.inst != kNoInstance && view_culled[it.inst]) || port_shape_culled(it, colour_queues));   // (region E2's lists)
+            const bool culled = by_job ? !jd : sl == kNotSet && ((it.inst != kNoInstance && view_culled[it.inst]) || port_shape_culled(it, colour_queues));   // (region E2's lists)
             if (culled && !(drawset_pass() && !it.d->fixed_rec)) continue;
             g_drawset_culled = culled;
-            const bool drawn = draw_one(sl == kNotSet ? it : set_item(it, sl), *it.d, SceneInputs::kPassCullColour, true);
+            Item cit = sl == kNotSet ? it : set_item(it, sl);
+            if (jd) cit = set_item(it, jd->lod), cit.job = jd;
+            const bool drawn = draw_one(cit, *it.d, SceneInputs::kPassCullColour, true);
             g_drawset_culled = false;
             if (!drawn) break;
         }
         if (!copied) copy_half(false);
         else end_rendering(cb);
+        if (scene.guest_objects())
+            std::fprintf(stderr, "hr: render jobs' draw decisions at present %lld: prepass %u items decided, %u drawn (%u as region E2's lists hold them); colour %u decided, %u drawn (%u as the lists)\n",
+                         (long long)scene.guest_objects()->present, job_decided[0], job_drawn[0], job_as_lists[0], job_decided[1], job_drawn[1], job_as_lists[1]);
         if (query_) vkCmdEndQuery(cb, query_, 0);
         // (the volume fog's tail: the fog object's passes, the vfx, then the composite (f_802a7380, stage 0x10) over the
         // scene colour, before the post passes; the froxel chain ran before the colour pass)

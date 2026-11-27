@@ -73,17 +73,8 @@ uint32_t call_cascade_sphere_function(uint64_t, const SunShadow&, const float*, 
 // nvn_command_buffer_draw_elements_instanced (defined in submesh_runs.cpp). The job loop, the state binds, the
 // occlusion gates and the shape block writes share their translation units and are not reached: a wiring fault)
 namespace render {
-void command_set_pass_state_a(uint64_t, float) { std::abort(); }
-void command_set_pass_state_b(uint64_t, float) { std::abort(); }
-uint64_t pass_key_mask_function(const PassKey*) { std::abort(); }
-void record_loop_specialised(uint32_t, const QueueRecord* const*, int32_t, DrawContext*, uint32_t, uint32_t, uint32_t) {
-    std::abort();
-}
-void bind_state_group(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
-void bind_state_class(DrawContext&, const QueueRecord&, uint32_t) { std::abort(); }
-void item_draw_self(const ShapeItem*, DrawContext*, uint32_t, uint32_t) { std::abort(); }
-void occl_gating_b(const ShapeItem*, const DrawContext*) { std::abort(); }
-void occl_gating_c(const void*, const JobHolder*, uint8_t) { std::abort(); }
+// (render_job_record's own hooks, the pass state, the mask function, the other loops, the state binds, item_draw_self
+// and the gates b / c: hr/job_record_port.cpp, which runs the record loop per job)
 // (region A's and region G's hooks, cull_cpu_shapes_prepare / _blocks, and shape_weights_write: hr/cull_shapes_port.cpp;
 // the material bind, the block count, occl_gating_a and the command writes the instanced drawers call: there too)
 ShapeListItem* model_shape_item_get_call(uint64_t, const ShapeListModel&, uint16_t) { std::abort(); }

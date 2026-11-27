@@ -1,6 +1,7 @@
 // A shape's submesh runs (submesh_runs.h).
 #include "submesh_runs.h"
 #include "cull_shapes_port.h"
+#include "job_record_port.h"
 #include "view_occluder.h"
 
 #include <algorithm>
@@ -166,12 +167,15 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
 // the index buffer's address is 0, so the draw's address is the run's first byte offset into the LOD mesh's indices
 namespace hr::port::render {
 // (the instanced drawer's LOD mesh draws (hr/cull_shapes_port.cpp set_draws_run): recorded by their index buffer)
+// (a render job's (hr/job_record_port.cpp): recorded as the item's runs by its LOD mesh's stand-in index buffer)
 void index_buffer_address(const void* buffer, uint64_t out[2]) {
     out[0] = 0, out[1] = 0;
+    if (!g_runs && !hr::cull_port_drawer_active() && hr::job_hooks::index_buffer(buffer)) return;
     if (!g_runs) hr::cull_port_drawer_index_buffer(buffer);
 }
 void nvn_command_buffer_draw_elements_instanced(uint64_t, uint32_t, uint32_t, int32_t count, uint64_t index_address, int32_t,
                                                 int32_t, int32_t) {
+    if (!g_runs && !hr::cull_port_drawer_active() && hr::job_hooks::active()) return hr::job_hooks::draw_elements(count, index_address);
     if (!g_runs && hr::cull_port_drawer_active()) return;
     if (!g_runs) std::abort();
     g_runs->emplace_back((uint32_t)(index_address >> g_index_shift), (uint32_t)count);

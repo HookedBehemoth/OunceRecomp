@@ -1499,7 +1499,7 @@ enum {
     SNAP_ITEM_SLOTS = 21,   /* [SI+0x68] 0x6a8 (render::ItemSlots, the LOD lists +0x638, the LOD count +0x69c, the geometry
                                mode and mesh kind +0x69e / +0x69f, the mesh task count +0x6a4) */
     SNAP_ITEM_RUNS = 22,    /* [SI+0x78] 0x18 per view index (render::ItemSubmeshRuns) */
-    SNAP_LOD_LIST = 23,     /* [[SI+0x68]+0x638] 0x60 (LOD 0's precompiled list) */
+    SNAP_LOD_LIST = 23,     /* [[SI+0x68]+0x638] 0x270 x b[[SI+0x68]+0x69c] (every LOD's precompiled list) */
     SNAP_UNIFORM = 24,      /* an instance's objects [I+0x90] 0x90 (render::UniformObject / InstanceConditionalBlock) */
     SNAP_QUEUE = 25,        /* a pass queue Q 0x100 (render::DrawQueue, shadow::PassQueue) */
     SNAP_QUEUE_RECORDS = 26,/* its records [Q+0x20] 8 x w[Q+0x2c], each record 0x18 (SNAP_QUEUE_RECORD) */
@@ -1539,10 +1539,10 @@ enum {
     SNAP_VIEW_ELEMENT = 37, /* a view element V 0x5500 (shadow::ViewElement: its passes +0x3828, +0x54dc) */
     SNAP_RECORDED_JOB = 38, /* a recorded job 0x70 (shadow::RecordedJob) */
     SNAP_PIPELINE = 39,     /* the pipeline L's fields render_pass_desc_init reads: +0x140 0x40, +0x3270 0x20, +0x3b00 0x80, +0x3c00 0x40 */
-    SNAP_ITEM_CLASS = 53,   /* per distinct shape item vtable (record): {u64 [SI] raw, its slots +0x30, +0x38, +0x40, +0x50, +0x60
+    SNAP_ITEM_CLASS = 53,   /* per distinct shape item vtable (record): {u64 [SI] raw, its slots +0x30, +0x38, +0x40, +0x50, +0x60, +0x58
                                as guest code addresses}; the vtable's first 8 bytes as an object (once per vtable) */
     SNAP_SHAPE_DEFAULTS = 54,/* per present (record): [g_84ca3100], [g_84cb5d60], [g_84cb5d80], [g_84cb5d88], [g_84cb5d90],
-                               [g_84cb5928] as guest code addresses (render::ShapeListGlobals) */
+                               [g_84cb5928], [g_84cb5dc0] as guest code addresses (render::ShapeListGlobals) */
     SNAP_SHAPE_INDICES = 55,/* [model+0x30] 2 x h[model+0x24] */
     SNAP_FSHP = 56,         /* an fshp F ([E+0] of a shape entry, [[SI+0x68]+8]) 0x60, its LOD meshes [F+0x18] 0x38 x b[F+0x5b],
                                each mesh's submeshes [mesh+0] 8 x h[mesh+0x34]; a shape entry's world sphere [E+0x38] 0x14 and
@@ -1576,6 +1576,12 @@ enum {
     SNAP_VIEW_PASSES = 70,  /* a view's pass setup call f_80553cd0 (record): {L, E, a0}, the key frame, the format table */
     SNAP_VIEW_PASSES_OBJ = 71,  /* its inputs (mirror_view_passes) */
     SNAP_VFX_EMITTER_QUERY = 72,/* f_83613830 (E, 0x13)'s result in pass_tone_target_gate (record): {E, result} */
+    SNAP_ITEM_ENTRIES = 73, /* a shape item's program entries [SI+0x60] b[SI+0x5f] x (1 + the largest slot entry sb[SI+0x3b+s],
+                               s < 23) (render::ProgramEntry at +0 / +8 of each; draw_material_bind_entry) */
+    SNAP_VIEW_BLOCK_LIST = 74,/* a model's per-view block list [[m+0x40] + 0x100 v + 0x68] 0x58 (render::ViewBlockList) */
+    SNAP_KEY_MASK_FN = 75,  /* (record) per pass key K of a view pass setup (E's 0x23 keys E+0x3828+0xd0i+8, the probe set's
+                               keys [X+0x250]+0xc0j): {u64 K, u64 [[K+0x50]+0x10] as a guest code address} (render_job_record
+                               0x80085c98..0x80085ca0, the job mask's function) */
 };
 enum { kSnapCap = 128u << 20, kSnapSlots = 1u << 18 };
 static uint8_t s_snap_buf[kSnapCap];
@@ -1848,10 +1854,11 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                 snap_record(SNAP_IMAGE_BASE, ib, sizeof ib);
             }
             {   /* (region E2's defaults: code pointers in image slots, as guest code addresses) */
-                static const uint64_t kE2Def[6] = {0x84ca3100, 0x84cb5d60, 0x84cb5d80, 0x84cb5d88, 0x84cb5d90, 0x84cb5928};
-                uint64_t d6[6];
-                for (int i = 0; i < 6; i++) d6[i] = guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(kE2Def[i]))));
-                snap_record(SNAP_SHAPE_DEFAULTS, d6, sizeof d6);
+                /* (and [g_84cb5dc0], the default item drawer render_job_record compares [[SI]+0x58] with) */
+                static const uint64_t kE2Def[7] = {0x84ca3100, 0x84cb5d60, 0x84cb5d80, 0x84cb5d88, 0x84cb5d90, 0x84cb5928, 0x84cb5dc0};
+                uint64_t d7[7];
+                for (int i = 0; i < 7; i++) d7[i] = guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(kE2Def[i]))));
+                snap_record(SNAP_SHAPE_DEFAULTS, d7, sizeof d7);
             }
             {   /* (region G's defaults, and the member table [[[g_84cb5a08]]+0xa0] 0xc0 (16 entries of 0xc)) */
                 static const uint64_t kGDef[4] = {0x84ca3150, 0x84ca3160, 0x84ca30f8, 0x84ca30c8};
@@ -1933,6 +1940,8 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                     for (uint32_t j = 0; j < qn; j++) snap_obj(rq(qa + 8ull * j), 0x18, SNAP_VIEW_CACHES, 0);
             }
     snap_obj(rq(m + 0x40), 0x100u * nvi, SNAP_LOD_BLOCKS, 0);
+    if (rq(m + 0x40))   /* (render_job_record's per-view block lists X = [[m+0x40] + 0x100 v + 0x68]) */
+        for (uint32_t v = 0; v < nvi; v++) snap_obj(rq(rq(m + 0x40) + 0x100ull * v + 0x68), 0x58, SNAP_VIEW_BLOCK_LIST, 0);
     {
         uint16_t ns = 0;
         if (sread(m + 0x24, &ns, 2) && ns) snap_obj(rq(m + 0x30), 2u * ns, SNAP_SHAPE_INDICES, 0);
@@ -2043,14 +2052,29 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                 uint16_t mi = 0;
                 if (sread(SI + 0x1a, &mi, 2) && mi + 1u > nmat) nmat = mi + 1u;
                 const uint64_t sl = rq(SI + 0x68);
-                if (sl && snap_obj(sl, 0x6a8, SNAP_ITEM_SLOTS, 0)) snap_obj(rq(sl + 0x638), 0x60, SNAP_LOD_LIST, 0), snap_fshp(rq(sl + 8));
+                if (sl && snap_obj(sl, 0x6a8, SNAP_ITEM_SLOTS, 0)) {   /* (every LOD's precompiled list, 0x270 each) */
+                    uint8_t nl = 0;
+                    sread(sl + 0x69c, &nl, 1);
+                    snap_obj(rq(sl + 0x638), 0x270u * (nl ? nl : 1u), SNAP_LOD_LIST, 0), snap_fshp(rq(sl + 8));
+                }
+                {   /* (the program entries draw_material_bind_entry picks from: 1 + the largest slot entry) */
+                    int8_t se[23];
+                    uint8_t stride = 0;
+                    int n_e = 0;
+                    if (sread(SI + 0x3b, se, sizeof se) && sread(SI + 0x5f, &stride, 1)) {
+                        for (int s = 0; s < 23; s++)
+                            if (se[s] + 1 > n_e) n_e = se[s] + 1;
+                        if (n_e && stride) snap_obj(rq(SI + 0x60), (uint32_t)stride * (uint32_t)n_e, SNAP_ITEM_ENTRIES, 0);
+                    }
+                }
                 snap_obj(rq(SI + 0x78), 0x18u * nvi, SNAP_ITEM_RUNS, 0);
                 const uint64_t ivt = rq(SI);   /* (its class: once per vtable) */
                 if (ivt && snap_obj(ivt, 8, SNAP_ITEM_CLASS, 0)) {
-                    static const uint32_t kIvt[5] = {0x30, 0x38, 0x40, 0x50, 0x60};
-                    uint64_t c6[6] = {ivt};
-                    for (int i = 0; i < 5; i++) c6[1 + i] = guest_of(hos_code_ptr_as_guest(rq(ivt + kIvt[i])));
-                    snap_record(SNAP_ITEM_CLASS, c6, sizeof c6);
+                    /* (+0x58: the item's drawer, render_job_record's item_draw_self 0x800876e8) */
+                    static const uint32_t kIvt[6] = {0x30, 0x38, 0x40, 0x50, 0x60, 0x58};
+                    uint64_t c7[7] = {ivt};
+                    for (int i = 0; i < 6; i++) c7[1 + i] = guest_of(hos_code_ptr_as_guest(rq(ivt + kIvt[i])));
+                    snap_record(SNAP_ITEM_CLASS, c7, sizeof c7);
                 }
             }
     }
@@ -3887,7 +3911,8 @@ PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0,
     if (!sread(sp - 0x40 - 0x150 + 8, r + 24, 0xc0)) memset(r + 24, 0, 0xc0);
     if (!sread(hos_img_addr(0x83e400e0), r + 24 + 0xc0, 0x100)) memset(r + 24 + 0xc0, 0, 0x100);
     {   /* the job mask's two functions [g_84cb5da8], [g_84ca9d48] (guest addresses) */
-        const uint64_t f[2] = {guest_of(rq(hos_img_addr(0x84cb5da8))), guest_of(rq(hos_img_addr(0x84ca9d48)))};
+        const uint64_t f[2] = {guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84cb5da8)))),
+                               guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84ca9d48))))};
         memcpy(r + 24 + 0xc0 + 0x100, f, 16);
     }
     snap_record(SNAP_VIEW_PASSES, r, sizeof r);
@@ -3937,6 +3962,20 @@ PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0,
     vp_obj(rq(L + 0x30f8), 0x340);              /* the reflection target */
     /* E: the view slot, the pass entries (0xd0 x 0x23 from +0x3828), +0x54d8..+0x54e0 */
     vp_obj(E + 0x3828, 0xd0 * 0x23), vp_obj(E + 0x54d8, 8);
+    {   /* the keys' job mask functions [[K+0x50]+0x10]: E's 0x23 keys and the probe set's */
+        uint64_t ks[0x23 + 256];
+        uint32_t nk = 0, np = 0;
+        for (uint32_t i = 0; i < 0x23; i++) ks[nk++] = E + 0x3828 + 0xd0ull * i + 8;
+        const uint64_t X = rq(L + 0x30f0);
+        if (X && sread(X + 0x248, &np, 4) && np <= 256)
+            for (uint32_t j = 0; j < np; j++) ks[nk++] = rq(X + 0x250) + 0xc0ull * j;
+        for (uint32_t i = 0; i < nk; i++) {
+            const uint64_t vt = rq(ks[i] + 0x50);
+            if (!vt) continue;
+            const uint64_t kr[2] = {ks[i], guest_of(hos_code_ptr_as_guest(rq(vt + 0x10)))};
+            snap_record(SNAP_KEY_MASK_FN, kr, sizeof kr);
+        }
+    }
     {   /* E as render_job_record's pass P: 0x5d0, its views [E+0x18] (0x480 x w[E+0x10]), its table [E+0x450] (0x18 x
            w[E+0x448]) and each entry's items (8 x count) */
         uint32_t nv = 0, nt = 0;

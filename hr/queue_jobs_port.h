@@ -20,10 +20,18 @@ std::vector<const port::render::QueueManager*> queue_port_managers();
 /// cull_shapes_port_prepare.
 bool queue_jobs_port_build(const GuestObjects& go);
 
-/// A job job_next handed out: its layer (render_job_record's job list) and entry (pass, queue, key, range)
+/// A job job_next handed out: its layer (render_job_record's job list) and entry (pass, queue, key, range), and where
+/// they sit among the hand-over's objects
 struct QueuePortJob {
     const port::render::QueueLayer* layer = nullptr;
     const port::render::JobEntry* entry = nullptr;
+    int layer_index = -1;        // (the layer's index in its manager, [M+0x38])
+    int view = -1;               // (the queue's view in the layer, QueueLayer::views; -1: a queue listed before the build)
+    int queue = -1;              // (its ShapeQueue in the view)
+    uint64_t guest_pass = 0;     // (the pass P as a guest address: the view element E; 0: not a view element of a setup)
+    int pass_index = -1;         // (the key's pass entry in E, E+0x3828 + 0xd0 i; -1: another key)
+    uint64_t guest_key = 0;      // (the key K as a guest address, E+0x3828 + 0xd0 i + 8; 0: not known)
+    uint64_t mask_functions[2] = {};   // (the setup's [g_84cb5da8], [g_84ca9d48] as guest addresses (record tag 70))
 };
 
 /// The frame's view pass setups (render/pass_setup.h view_passes_create, f_80553cd0; record tags 70..72,
