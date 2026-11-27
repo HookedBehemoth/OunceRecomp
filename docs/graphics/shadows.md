@@ -1114,8 +1114,9 @@ view (x25), F = `[V+0xd60]` + c·0x15d0 is the shadow c (c < `[V+0xd58]`), and n
    (the variant byte e+5) & 0xf (0x800a0464..0x800a046c, 0x800a056c, 0x800a0590, 0x800a060c). The model's cascade
    bits are bits 5..8 of its per-view word `[x2+0x10]`, taken only when that record's byte +0x1b bit 6 is set
    (0x800a02b4..0x800a0304; see "The model's cascade bits" below). When a tested cascade has the float
-   `[V+0xd88 + 8k]` ≥ 1.0, the whole test is left (0x800a0598..0x800a05a0, to 0x800a1c2c). The meaning of that
-   float is U.
+   `[V+0xd88 + 8k]` ≥ 1.0, that cascade's bit is added to the skip mask (w9 = ~T & 0xff; 0x800a0598..0x800a05a0,
+   0x800a1c2c `orr w9, w9, w13`, back to 0x800a05a4), and the loop goes on with the next cascade. The other cascades
+   are still tested. The meaning of that float is U.
 4. **The gate and the multi-part branch** (0x800a03a0..0x800a0548):
    - **The material view byte.** `[[model+0x38]+8 + h[item+0x1a]·0x14 + 0x11]` & the view's byte +3 must be
      nonzero.
@@ -1221,7 +1222,8 @@ heads +0x28, count +0x20).
 
    Otherwise the bit-4 path runs.
 2. I's sphere `[I+0x28]` is folded into an AABB at X+0x74..+0x88. Then the sphere X+0x8c..+0x98 is the AABB's centre
-   ((min + max) / 2) with radius half the AABB's diagonal (0x8009c9f4..0x8009ca2c), and h`[X+0x24]` = the number of instances seen.
+   ((min + max) / 2) with radius half the AABB's diagonal (0x8009c9f4..0x8009ca2c), and h`[X+0x24]` = the index + 1 of the last live instance (h`[X+0x26]`, 0x8009c8c0, 0x8009c9bc). The number of
+   live instances is h`[X+0x28]` (0x8009c8b8..0x8009c8c8).
 
 **The render-view test.** For an instanced model, the render-view tests (the 0x830-byte views) use X's bounds instead
 of the model's:
