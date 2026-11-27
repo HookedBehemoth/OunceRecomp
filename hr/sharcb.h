@@ -20,6 +20,8 @@ public:
     };
     bool parse(std::vector<uint8_t> bytes, std::string& error);
     const ProgramEntry* program(const std::string& name) const;
+    /// The programs in the file's order (the engine's program array, f_80b66400)
+    const std::vector<ProgramEntry>& programs() const { return programs_; }
     /// The stage of `kind` of a program's variation (one stage per kind bit, in kind order; variations back to back).
     /// nvn_stage is set from the kind (0 vertex, 1 fragment)
     bool stage(const ProgramEntry& p, uint32_t variation, uint32_t kind, StageBinary& out) const;
@@ -32,17 +34,39 @@ public:
     bool block_slot(const ProgramEntry& p, uint32_t variation, uint32_t kind, const std::string& name, uint32_t& slot,
                     uint32_t& bytes) const;
 
-    /// The compute-stage location word of a uniform (storage false) or storage block by its name, as the program's lazy
-    /// resolve makes it: f_80655ea0 (uniform blocks: the stage table's list at R+0x24 count / R+0x28 entries) and
-    /// f_80656420 (storage: R+0x30 / R+0x34), R the stage record, the entries' name offsets made pointers by f_80b66220
-    /// (base: the file + 0x150 when the header's +0xc has bit 2 (shader_sharcb_load 0x80b66068..0x80b660a8), else
-    /// R + 0x10); an entry matches by strcmp, or a name with '[' by its part before it (at most 0x3f characters); the
-    /// location is the entry's +8 word. A found compute location makes the word 0xfdffff00 | (location & 0xff)
-    /// (0x8065605c..0x80656064, 0x80656668..0x80656674); none leaves 0xffffffff. Kind 3 only (the other stages' words
-    /// are not this form); the stage gate (g_83f47500[stage] & [prog+0x168]) is the program's, not read here
+    /// The location word of a uniform (storage false) or storage block by its name in a program's variation, as the
+    /// engine's agl program resolves it from `word` (the word's state before; 0xffffffff for a fresh one):
+    /// program_uniform_locations_resolve 0x80655ea0 (uniform blocks) and program_storage_locations_resolve 0x80656420
+    /// (storage), run on the program object f_80b66400 builds from the archive and shader_program_create 0x806569a0
+    /// gates. Any program kind (vertex / fragment / geometry, task / mesh / fragment, compute, stage 6).
+    ///
+    /// The word: byte 3 the mode, bytes 0..2 one location byte per stage (0xff: none):
+    ///   mode 0xff  byte 0 vertex (stage 0), byte 1 geometry (stage 2), byte 2 fragment (stage 1)
+    ///   mode 0xfe  byte 0 task (stage 4),   byte 1 mesh (stage 5),     byte 2 fragment (stage 1)
+    ///   mode 0xfd  byte 0 compute (stage 3), bytes 1..2 0xff
+    ///   mode 0xfc  byte 0 stage 6,           bytes 1..2 0xff
+    ///   mode 0xfb  reset: the first stage visited makes the word 0xffffffff, then goes on as mode 0xff
+    /// A stage's found location switches the word to its mode (the other stage bytes 0xff, the fragment byte kept
+    /// between 0xff and 0xfe); a stage with none leaves a word of another mode as it is. The fragment stage writes byte
+    /// 2 in modes 0xff / 0xfe and a word of mode 0xfd or below with a found location becomes 0xffffffff first.
+    /// The location byte is the reflection entry's +8 word's low byte; 0xffffffff counts as none.
+    /// Assumes the archive's header +0xc has bit 0 set and bit 1 clear (every archive seen: 0x5; the loader then
+    /// relocates the reflection lists, shader_sharcb_load 0x80b66080..0x80b660c0) and nvnProgramSetShaders succeeded
+    /// (the gate [prog+0x168] is written only then, 0x80656cb8). A stage index past the archive's records counts as no
+    /// stage (the engine would walk past them)
+    uint32_t location(const ProgramEntry& p, uint32_t variation, bool storage, const std::string& name,
+                      uint32_t word = 0xffffffffu) const;
+    /// location() for a compute program (kind bit 3; 0xffffffff for any other): 0xfdffff00 | (location & 0xff), or
+    /// 0xffffffff when the block is not found
     uint32_t compute_location(const ProgramEntry& p, uint32_t variation, bool storage, const std::string& name) const;
 
 private:
+    /// The stage record of engine stage `s` (0 vertex, 1 fragment, 2 geometry, 3 compute, 4 task, 5 mesh, 6) of a
+    /// variation, as f_80b66400 picks it (0x80b66648..0x80b6672c), or null
+    const uint8_t* engine_stage_record(const ProgramEntry& p, uint32_t variation, uint32_t s) const;
+    /// A block's location in a stage record's uniform (f_80656260) or storage (0x80656560..0x8065659c) list, by name;
+    /// 0xffffffff: none
+    uint32_t block_location(const uint8_t* record, bool storage, const char* name) const;
     struct StageRec {
         uint32_t kind = 0;
         const uint8_t* control = nullptr;

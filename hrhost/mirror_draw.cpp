@@ -26,6 +26,7 @@
 
 #include "hr/ambient.h"
 #include "hr/cull_port.h"
+#include "hr/occlusion_inputs.h"
 #include "hr/shadow_port.h"
 #include "hr/rendering_mode_port.h"
 #include "hr/foliage_ctx_port.h"
@@ -2987,6 +2988,16 @@ void draw(const Job& job, CmpFrame* subst_out) {
             logf("hr mirror draw at present %lld: effects port: %s", (long long)present, vwhy.c_str());
         if (!g->renderer.set_cluster(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
             logf("hr mirror draw at present %lld: light clusters: %s", (long long)present, vwhy.c_str());
+        {   // (W3's inputs, hr/occlusion_inputs.h: logged)
+            hr::OcclusionInputs oi;
+            if (!hr::parse_occlusion(scene.guest_objects(), oi, vwhy)) logf("hr mirror draw at present %lld: occlusion depth: %s", (long long)present, vwhy.c_str());
+            else
+                logf("hr mirror draw at present %lld: occlusion depth: DBX grid %ux%u, b+0xd %#x, h+0x10 %#x, slot %u, mode %d; blocks view %zu work %zu slot %zu; "
+                     "queries %s: flags %#x, %zu objects, %u views, view %u, colour %u; objects block %zu, view block %zu bytes",
+                     (long long)present, oi.head.grid_x, oi.head.grid_y, oi.head.head[0xd], (unsigned)(oi.head.head[0x10] | oi.head.head[0x11] << 8), oi.head.head[0x14],
+                     oi.head.viewport_mode, oi.view.size(), oi.work.size(), oi.slot.size(), oi.head.have_queries ? "taken" : "none", oi.head.q_flags,
+                     oi.queries.size(), oi.head.q_views, oi.head.q_view, oi.head.q_colour, oi.objects.size(), oi.view_block.size());
+        }
     }
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
     if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)

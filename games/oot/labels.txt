@@ -2344,8 +2344,10 @@
 80366a20 env_light_gather_one              # one light: its eod record (0x60) and bounding record (0x50) by its vfunc +0x60; into the cluster object's index list when inside its frustum, with the depth range
 834bc040 storage_block_barrier             # agl::ShaderStorageBlock vfunc +0x58 (vtables 0x84c1ab08, 0x84c52470): nvnCommandBufferBarrier (bits 0x21 for the arg's +4 = 1) when the block's +0x30 is set
 80c58d70 view_frustum_cluster_data_clear   # (obj, ClusterData block): memset of the first X*Y*Z*types*2 words of its current copy, flush; once at setup (job_list_build_b 0x80c7df08 from model_scene_create)
-80656420 program_storage_locations_resolve # a program's storage slot words by name from each stage's reflection (R+0x30 count, R+0x34 entries); compute 0xfdffff00 | location (hr/sharcb.h compute_location)
-80655ea0 program_uniform_locations_resolve # the uniform slot words likewise (R+0x24 / R+0x28; f_80656260 the lookup)
+80656420 program_storage_locations_resolve # a program's storage slot words by name from each stage's reflection (R+0x30 count, R+0x34 entries); the word's layout per mode byte 0xff / 0xfe / 0xfd / 0xfc / 0xfb in hr/sharcb.h Sharcb::location
+80655ea0 program_uniform_locations_resolve # the uniform slot words likewise (R+0x24 / R+0x28; program_block_lookup the lookup)
+80656260 program_block_lookup             # a stage reflection list's entry by name: strcmp, or the name's part before '[' (at most 0x3f characters); null for none
+80b66400 sharcb_programs_build            # an archive's program objects (0x170 each, A+0x38, count A+0x30): per variation the kind byte [P+0x21] and the stage slots [P+0x88 / +0x98 / +0xa8] (record + 0x10) from the program's kind bits and first stage (hr/sharcb.cpp Sharcb::location)
 80b66220 sharcb_stage_relocate             # a sharcb stage record's reflection lists: offsets from R+0x10 made pointers, names from the file + 0x150 (header +0xc bit 2) or R+0x10
 80b66980 shader_program_variations_build   # a program's variation holder H (0x38, at P+8): H+0x10 = P (variation 0), H+0x20 the variations 1.. (0x170 each, H+0x18 = product of the option value counts - 1)
 80ad5850 env_blocks_view_bind              # the scene hook listener (gfx_module_init_register 0x80eeb60c): per view V, event stage 0xc (variant 0) / 0 (variant 1): V+0x538 = E+0x1c830 (the eod block: gsys_env_obj_data, 0x80ad5c84), V+0x3588 = E+0x1c8c0 (EnvObjBoundingData: cluster +0x428, 0x80ad5c94), E = [M+0xba0] / [M+0xcc8]

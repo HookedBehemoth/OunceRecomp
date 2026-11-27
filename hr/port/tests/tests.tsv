@@ -82,3 +82,7 @@ shadow_body_clip	3000 {seed}	{cases}	hr/port/shadow/shadow_body_clip.cpp
 direct_projection_update	3000 {seed}	{cases}	hr/port/shadow/direct_projection_update.cpp
 view_frustum_cluster	20000 {seed}	{cases}	hr/port/render/view_frustum_cluster_dispatch.cpp hr/port/render/ubo_object_bind.cpp
 view_frustum_cluster_header	100000 {seed}	{cases}	hr/port/render/view_frustum_cluster_header.cpp hr/port/math/logf.cpp hr/port/math/powf.cpp
+program_locations	20000 {seed}	{cases}	hr/sharcb.cpp
+occlusion_depth	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
+occlusion_queries	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
+primitive_shapes	20000 3000 {seed}	{cases}	hr/port/render/primitive_shapes.cpp hr/port/math/sincosf.cpp

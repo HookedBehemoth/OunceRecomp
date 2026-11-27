@@ -1604,6 +1604,7 @@ enum {
                                [M+0x40] 0x48 x w[M+0x20] with each one's NVNbuffer, pool and block (q[M+0x60] bytes, <= 0x1000,
                                dev 3), the value store [M+0x48] (the largest record value offset + 0x40); [m+0x110] 8 x n */
     SNAP_VFX_TEXDESC = 80,  /* (record) a descriptor id the effects bind (mirror_vfx_texture_handle): struct vfx_texdesc */
+    SNAP_OCCLUSION = 82,    /* (record) pass_occlusion_depth's game-logic inputs and the query set (mirror_occlusion_inputs): struct occlusion_rec */
     SNAP_CLUSTER = 81,      /* (record) view_frustum_cluster_dispatch's game-logic inputs at pass_compute_242's call
                                (mirror_cluster_inputs): struct cluster_rec, then its variable parts */
     SNAP_MATERIAL_RECORDS = 79,/* (record) per parameter table X: {u64 [X+0x20], u64 h[X+0x4a]}, then the records 0x18 each
@@ -4203,7 +4204,7 @@ static uint64_t ubo_copy_address(uint64_t o, uint32_t *size) {   /* (ubo_object_
     uint32_t sz, align = 0x100, salign;
     uint16_t count;
     memcpy(&vt, b, 8), memcpy(&sz, b + 0x40, 4), memcpy(&count, b + 0x48, 2), memcpy(&base, b + 0x80, 8), memcpy(&salign, b + 0x88, 4);
-    if (rq(vt + 0x28) == 0x80365940) align = salign;   /* (ssb_alignment_get: [obj+0x88]) */
+    if (a64_guest_of(rq(vt + 0x28)) == 0x80365940) align = salign;   /* (ssb_alignment_get: [obj+0x88]; the slot holds a host code pointer) */
     if (!align) return 0;
     *size = sz;
     return base + (uint64_t)((sz + align - 1) & ~(align - 1)) * ((uint64_t)count * (b[0x4a] >> 4));
@@ -4212,6 +4213,106 @@ static uint64_t s_cluster_check_gpu;
 static uint32_t s_cluster_check_size;
 static long long s_cluster_check_present = -1;
 static uint8_t s_cluster_buf[sizeof(struct cluster_rec) + 0x1000 + 0x400 * 0x50 + 0x10 + 0x400 * 0x60 + 0x10000];
+/* W3, pass_occlusion_depth 0x802ad740's game-logic inputs (hr/port/render/occlusion_depth.h), one record per call
+   (SNAP_OCCLUSION): at its entry (0x802ad764, x0 = the DepthBufferEx DBX) its fields and blocks; at f_80684a40's entry
+   (0x80684a40, called from the pass's callback: x0 = Q, x2 the view element, w3 the colour flag) the query set
+   S = [Q+0x48]; the record sent after the callback returns (0x802adbe4). The blocks' bytes are their current copies
+   through their GPU addresses (as ubo_object_bind 0x80296c30 computes them): DBX+0x2a98 (AglDepthBufferExView, written
+   on the CPU by depth_grid_camera_write), DBX+0x2b20 (AglDepthBufferExWork) and the slot DBX+0x2bb0 + 0x90 b[DBX+0x14]
+   (AglOcclusionDepthData): the GPU's, of earlier frames (history: their writer pass_occlusion_grid_gather 0x8067d890
+   runs later in the frame); the query set's S+0x18 (all members of the copy) and the view block [S+0xa8] + 0xa0 v + 0x18.
+   Each object's vtable slots +0x28 / +0x50 as guest addresses (a64_guest_of). */
+struct occlusion_uobj {
+    uint8_t bytes[0x90];
+    uint64_t align_fn, bind_fn;   /* the vtable's +0x28 / +0x50 as guest addresses */
+    uint32_t copy_bytes, pad;
+};
+struct occlusion_query_rec {
+    uint64_t test, program, draw, report;   /* vfuncs +0x28, +0x30, +0x40 (guest); address(O+0x50) */
+    uint16_t c, mask;                       /* +0xc, +0x12 */
+    uint8_t f, kind, pad[2];                /* +0xf, +0x10 */
+    uint32_t marks;                         /* +0x18 */
+};
+struct occlusion_rec {
+    uint64_t dbx;
+    uint8_t head[0x18];                     /* DBX+0x00..+0x17 */
+    uint32_t grid_x, grid_y;                /* +0x37bc, +0x37c0 */
+    int32_t viewport_mode;                  /* [[g_84cb4c38]] */
+    uint32_t have_queries;
+    struct occlusion_uobj view, work, slot; /* +0x2a98, +0x2b20, +0x2bb0 + 0x90 b[+0x14] */
+    uint32_t q_flags, q_count, q_views;     /* w[S], w[S+8], w[S+0xa0] */
+    float point_size;                       /* f[S+0xb0] */
+    uint8_t q_view, q_colour, pad[2];       /* b[view element + 8], the colour flag */
+    uint32_t pad2;
+    struct occlusion_uobj objects, view_block;   /* S+0x18, [S+0xa8] + 0xa0 v + 0x18 */
+    /* then q_count x struct occlusion_query_rec, then the copies' bytes in the order view, work, slot, objects, view_block */
+};
+static uint8_t s_occ_buf[sizeof(struct occlusion_rec) + 0x200 * sizeof(struct occlusion_query_rec) + 0x40000];
+static uint8_t s_occ_bytes[5][0x10000];
+static int s_occ_pending;
+static void occ_uobj(uint64_t o, struct occlusion_uobj *u, uint8_t *bytes, uint32_t members) {   /* (members 0: one member's size) */
+    memset(u, 0, sizeof *u);
+    if (!o || !sread(o, u->bytes, sizeof u->bytes)) return;
+    const uint64_t vt = rq(o);
+    u->align_fn = a64_guest_of(rq(vt + 0x28)), u->bind_fn = a64_guest_of(rq(vt + 0x50));
+    uint32_t size = 0;
+    const uint64_t g = ubo_copy_address(o, &size);
+    uint16_t count = 1;
+    memcpy(&count, u->bytes + 0x48, 2);
+    uint32_t align = 0x100, salign = 0;
+    memcpy(&salign, u->bytes + 0x88, 4);
+    if (u->align_fn == 0x80365940) align = salign;
+    uint64_t n = size;
+    if (members && align) n = (uint64_t)((size + align - 1) & ~(align - 1)) * (members < count ? members : count);
+    if (g && n && n <= sizeof s_occ_bytes[0] && nvn_gpu_read(g, bytes, n)) u->copy_bytes = (uint32_t)n;
+}
+PATCH_AT(0x802ad764, word(0xb977bc08), before, none, mirror_occlusion_inputs, x0) {
+    s_occ_pending = 0;
+    if (!level() || !x0 || !snap_on()) return;
+    struct occlusion_rec *r = (struct occlusion_rec *)s_occ_buf;
+    memset(r, 0, sizeof *r);
+    r->dbx = x0;
+    if (!sread(x0, r->head, sizeof r->head)) return;
+    sread(x0 + 0x37bc, &r->grid_x, 4), sread(x0 + 0x37c0, &r->grid_y, 4);
+    sread(rq(hos_img_addr(0x84cb4c38)), &r->viewport_mode, 4);
+    occ_uobj(x0 + 0x2a98, &r->view, s_occ_bytes[0], 0);
+    occ_uobj(x0 + 0x2b20, &r->work, s_occ_bytes[1], 0);
+    occ_uobj(x0 + 0x2bb0 + 0x90ull * r->head[0x14], &r->slot, s_occ_bytes[2], 0);
+    s_occ_pending = 1;
+}
+PATCH_AT(0x80684a40, word(0xf9402408), before, none, mirror_occlusion_queries, x0, x2, x3) {
+    if (!s_occ_pending) return;
+    struct occlusion_rec *r = (struct occlusion_rec *)s_occ_buf;
+    const uint64_t S = rq(x0 + 0x48);
+    if (!S) return;
+    r->have_queries = 1;
+    sread(S, &r->q_flags, 4), sread(S + 8, &r->q_count, 4), sread(S + 0xa0, &r->q_views, 4), sread(S + 0xb0, &r->point_size, 4);
+    sread(x2 + 8, &r->q_view, 1);
+    r->q_colour = (uint8_t)(x3 & 1);
+    if (r->q_count > 0x200) r->q_count = 0x200;
+    occ_uobj(S + 0x18, &r->objects, s_occ_bytes[3], r->q_count);   /* (the first q_count members: element i per object) */
+    const uint32_t v = r->q_view < r->q_views ? r->q_view : 0;
+    occ_uobj(rq(S + 0xa8) + 0xa0ull * v + 0x18, &r->view_block, s_occ_bytes[4], 0);
+    struct occlusion_query_rec *q = (struct occlusion_query_rec *)(s_occ_buf + sizeof *r);
+    const uint64_t arr = rq(S + 0x10);
+    for (uint32_t i = 0; i < r->q_count; i++) {
+        const uint64_t o = rq(arr + 8ull * i), vt = rq(o);
+        memset(&q[i], 0, sizeof q[i]);
+        q[i].test = a64_guest_of(rq(vt + 0x28)), q[i].program = a64_guest_of(rq(vt + 0x30)), q[i].draw = a64_guest_of(rq(vt + 0x40));
+        sread(o + 0xc, &q[i].c, 2), sread(o + 0x12, &q[i].mask, 2), sread(o + 0xf, &q[i].f, 1), sread(o + 0x10, &q[i].kind, 1), sread(o + 0x18, &q[i].marks, 4);
+        q[i].report = rq(o + 0x50 + 0x10);   /* (nvnBufferGetAddress(O+0x50): the NVN buffer object's +0x10, its GPU address) */
+    }
+}
+PATCH_AT(0x802adbe4, word(0xb9411a68), before, none, mirror_occlusion_send) {
+    if (!s_occ_pending) return;
+    s_occ_pending = 0;
+    struct occlusion_rec *r = (struct occlusion_rec *)s_occ_buf;
+    uint8_t *p = s_occ_buf + sizeof *r + (r->have_queries ? r->q_count * sizeof(struct occlusion_query_rec) : 0);
+    const struct occlusion_uobj *u[5] = {&r->view, &r->work, &r->slot, &r->objects, &r->view_block};
+    for (int k = 0; k < 5; k++)
+        if (u[k]->copy_bytes) memcpy(p, s_occ_bytes[k], u[k]->copy_bytes), p += u[k]->copy_bytes;
+    snap_record(SNAP_OCCLUSION, s_occ_buf, (uint32_t)(p - s_occ_buf));
+}
 PATCH_AT(0x80664fbc, word(0x97f0c3dd), before, none, mirror_cluster_inputs, x0) {
     if (!level() || !x0) return;
     const uint64_t C = x0;

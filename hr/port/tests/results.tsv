@@ -186,3 +186,16 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	view_frustum_cluster	1	20000	0	-	-
 2026-11-27	view_frustum_cluster	1	20000	0	-	-
 2026-11-27	view_frustum_cluster_header	1	100000	0	-	-
+2026-11-27	program_locations	1	20031	0	-	-
+2026-11-27	program_locations	2	20031	0	-	-
+2026-11-27	program_locations	3	20031	0	-	-
+2026-11-27	occlusion_depth	1	20000	0	394/502	-
+2026-11-27	primitive_shapes	1	23188	0	1766/2011	-
+2026-11-27	program_locations	1	20031	0	518/697	-
+2026-11-27	occlusion_queries	1	20000	0	846/1156	-
+2026-11-27	occlusion_depth	2	20000	0	394/502	-
+2026-11-27	primitive_shapes	2	23188	0	1766/2011	-
+2026-11-27	occlusion_queries	2	20000	0	846/1156	-
+2026-11-27	primitive_shapes	3	23188	0	1766/2011	-
+2026-11-27	occlusion_depth	3	20000	0	394/502	-
+2026-11-27	occlusion_queries	3	20000	0	846/1156	-

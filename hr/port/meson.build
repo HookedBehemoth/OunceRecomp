@@ -46,7 +46,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'render/instance_drawers.cpp', 'render/geometry_mode_set.cpp', 'render/shape_lod_draw.cpp',
     'render/draw_bind_object_ubo.cpp', 'render/draw_precompiled_c.cpp',
     'shadow/cascade_pass_key.cpp', 'shadow/sun_shadow_pass.cpp', 'shadow/sun_shadow_cascades.cpp', 'shadow/sun_shadow_cascade_target.cpp',
-    'render/record_loop_plain.cpp', 'render/record_loop_helper.cpp', 'render/draw_occlusion_helper.cpp', 'render/record_loop_gated.cpp', 'render/ubo_object_bind.cpp', 'render/instance_draws.cpp', 'render/view_frustum_cluster_dispatch.cpp', 'render/view_frustum_cluster_header.cpp',
+    'render/record_loop_plain.cpp', 'render/record_loop_helper.cpp', 'render/draw_occlusion_helper.cpp', 'render/record_loop_gated.cpp', 'render/ubo_object_bind.cpp', 'render/instance_draws.cpp', 'render/view_frustum_cluster_dispatch.cpp', 'render/occlusion_depth.cpp', 'render/view_frustum_cluster_header.cpp', 'render/primitive_shapes.cpp',
     'water/water_volume_list.cpp', 'water/view_slots_env_write.cpp', 'water/surface_sim_update.cpp', 'env/param_walk.cpp', 'env/env_update.cpp',
     'env/rendering_mode.cpp',
     'env/cube_unit_position.cpp',
