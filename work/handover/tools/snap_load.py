@@ -328,6 +328,23 @@ class Snapshot:
         self.stop_reason = 'brk at %#x' % pc
         uc.emu_stop()
 
+    exe_name = 'Ocarina of Time'
+    _host_syms = False
+    def host_syms(self):
+        """(bias, sorted addresses, names) from snap/host_syms.txt (written at the run's first snapshot), or None"""
+        if self._host_syms is False:
+            self._host_syms = None
+            p = os.path.join(os.path.dirname(os.path.abspath(self.dir)), 'host_syms.txt')
+            if os.path.exists(p):
+                bias, rows = 0, []
+                for line in open(p):
+                    f = line.split()
+                    if len(f) == 2 and f[0] == 'bias': bias = int(f[1], 16)
+                    elif len(f) == 3 and f[1] in 'tTwW' and not f[2].startswith('..@'): rows.append((int(f[0], 16), f[2]))
+                rows.sort()
+                self._host_syms = (bias, [r[0] for r in rows], [r[1] for r in rows])
+        return self._host_syms
+
     def host_name(self, a):
         """The host module and offset of a host address (maps.txt), for naming a host call."""
         p = os.path.join(self.dir, 'maps.txt')
@@ -342,6 +359,17 @@ class Snapshot:
             if lo <= a < hi:
                 path = ' '.join(f[5:]) if len(f) > 5 else '[anon]'
                 off = a - lo + int(f[2], 16)
+                tab = self.host_syms()
+                if tab is not None:   # (the symbols as at the snapshot: valid across rebuilds)
+                    bias, addrs, names = tab
+                    i = bisect.bisect_right(addrs, a - bias) - 1
+                    sym = ' (%s+%#x)' % (names[i], a - bias - addrs[i]) if i >= 0 and path.endswith(self.exe_name) else ''
+                    return '%s+%#x%s' % (path, off, sym)
+                try:   # (no table (a snapshot before it): the binary on disk, unless rebuilt after the snapshot)
+                    if os.path.getmtime(path) > os.path.getmtime(os.path.join(self.dir, 'done.txt')):
+                        return '%s+%#x [the binary is newer than the snapshot: no symbol]' % (path, off)
+                except OSError:
+                    pass
                 return '%s+%#x%s' % (path, off, _symbol(path, off))
         return '?'
 

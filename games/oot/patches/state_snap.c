@@ -55,7 +55,7 @@ extern const uint32_t a64_fn_count, a64_fn_addr[];
 extern const a64_fn_t a64_fn_ptr[];
 
 enum { kSsCullCpuShapes, kSsModelInstanceSetup, kSsTeraViewMaskBuild, kSsWaterVolumeViewListBuild, kSsCullGridOccluder, kSsCullInstancesE79,
-       kSsCullInstancesE111, kSsTargets };
+       kSsCullInstancesE111, kSsCullModelViews3, kSsCullModelViews19, kSsCullModelViews27, kSsCullModelViews59, kSsTargets };
 static const struct { const char *name; uint32_t pc; uint32_t count; } kSs[kSsTargets] = {
     {"cull_cpu_shapes", 0x8009bb80, 1},
     {"model_instance_setup", 0x805134c0, 5},
@@ -64,6 +64,10 @@ static const struct { const char *name; uint32_t pc; uint32_t count; } kSs[kSsTa
     {"cull_grid_occluder", 0x80822260, 1},
     {"cull_instances_e79", 0x812342c0, 1},    /* (cull_instances_view_call's engine entry 79, cull_cpu_occlusion_reader) */
     {"cull_instances_e111", 0x83647b20, 1},   /* (entry 111, cull_instances_view_e111) */
+    {"cull_model_views_3", 0x83650800, 1},    /* (cull_model_views_call's entries, table 0x84c30038) */
+    {"cull_model_views_19", 0x836571f0, 1},
+    {"cull_model_views_27", 0x8365b460, 1},
+    {"cull_model_views_59", 0x836698b0, 1},
 };
 static uint32_t s_ss_count[kSsTargets];   /* (armed: how many calls to take; 0 not armed) */
 static uint32_t s_ss_calls[kSsTargets];   /* (calls taken so far) */
@@ -341,11 +345,13 @@ static void ss_child(int write_code_ptrs) {
         snprintf(p, sizeof p, "%s/../host_syms.txt", s_ss_dir);
         const int fs = open(p, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
         if (fs >= 0) {
-            c_line(fs, "bias %llx\n", (unsigned long long)s_ss_bias), c_text_flush(fs);
+            c_line(fs, "bias %llx\n", s_ss_bias, 0, 0), c_text_flush(fs);
+            char exe[64];   /* (this process's executable, the inode it runs even when rebuilt since) */
+            snprintf(exe, sizeof exe, "/proc/%d/exe", (int)getpid());
             const pid_t k = fork();
             if (k == 0) {
                 dup2(fs, 1);
-                execlp("nm", "nm", "-n", "--defined-only", "/proc/self/exe", (char *)0);
+                execlp("nm", "nm", "-n", "--defined-only", exe, (char *)0);
                 _exit(127);
             }
             if (k > 0) waitpid(k, 0, 0);
@@ -511,3 +517,23 @@ PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_x0, x0, x1, x2, x3
 PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullInstancesE111) }
 PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullInstancesE111) }
 PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullInstancesE111) }
+
+PATCH_AT(0x83650800, word(0xd503237f), before, none, ss_cmv3_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullModelViews3) }
+PATCH_AT(0x83650800, word(0xd503237f), before, none, ss_cmv3_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullModelViews3) }
+PATCH_AT(0x83650800, word(0xd503237f), before, none, ss_cmv3_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullModelViews3) }
+PATCH_AT(0x83650800, word(0xd503237f), before, none, ss_cmv3_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullModelViews3) }
+
+PATCH_AT(0x836571f0, word(0xd503237f), before, none, ss_cmv19_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullModelViews19) }
+PATCH_AT(0x836571f0, word(0xd503237f), before, none, ss_cmv19_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullModelViews19) }
+PATCH_AT(0x836571f0, word(0xd503237f), before, none, ss_cmv19_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullModelViews19) }
+PATCH_AT(0x836571f0, word(0xd503237f), before, none, ss_cmv19_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullModelViews19) }
+
+PATCH_AT(0x8365b460, word(0xd503237f), before, none, ss_cmv27_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullModelViews27) }
+PATCH_AT(0x8365b460, word(0xd503237f), before, none, ss_cmv27_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullModelViews27) }
+PATCH_AT(0x8365b460, word(0xd503237f), before, none, ss_cmv27_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullModelViews27) }
+PATCH_AT(0x8365b460, word(0xd503237f), before, none, ss_cmv27_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullModelViews27) }
+
+PATCH_AT(0x836698b0, word(0xd503237f), before, none, ss_cmv59_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullModelViews59) }
+PATCH_AT(0x836698b0, word(0xd503237f), before, none, ss_cmv59_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullModelViews59) }
+PATCH_AT(0x836698b0, word(0xd503237f), before, none, ss_cmv59_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullModelViews59) }
+PATCH_AT(0x836698b0, word(0xd503237f), before, none, ss_cmv59_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullModelViews59) }
