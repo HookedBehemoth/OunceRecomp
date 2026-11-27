@@ -296,6 +296,11 @@ public:
                 uint8_t draw_flags = 0, cast_bits = 0;   // +4, +5
             };
             std::vector<View> views;           // (material k, view v at k view_count + v)
+            // step 3's check value: the view entries' +4 / +5 / +8 as the setup itself leaves them (f_80513080's exit when
+            // model_instance_setup calls it), same indexing as views (flags not taken: 0). The cull's prepare rebuilds the
+            // entries on the set's rebuild flag, so views (read later) is not this output.
+            bool setup_output_given = false;
+            std::vector<View> setup_output;
             std::vector<float> view_params;    // the view parameter (vfunc +0x190 or its inlined default) at k view_count + v
             std::vector<uint16_t> item_22;     // per shape item i: h[[[unit+0x158] + 8 i] + 0x22]
         } cascade;

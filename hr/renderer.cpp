@@ -22,6 +22,7 @@
 #include "port/cull/instances_view.h"
 #include "port/math/sincosf.h"
 #include "terrain_port.h"
+#include "cull_shapes_port.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/cascade_box.h"
 #include "port/lod/instance_lod.h"
@@ -2426,6 +2427,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         std::string why;
         model_setup_port_run(*ms, instances, ms->empty() ? -1 : ms->front().present, why);   // (the hand-over's present, block 0x21f00)
     }
+    // (cull_cpu_shapes' region A on its port from the guest objects as at the calls' entries (hr/cull_shapes_port.h),
+    // checked against the e+4 / e+5 / e+8 the cull read)
+    if (const GuestObjects* go = scene.guest_objects()) cull_shapes_port_prepare(*go, scene.model_setup_inputs(), instances);
     // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
     // (STOPGAP(xlu-order): the game's translucent order is untraced), the nearer of equal distances later)
     struct Item {

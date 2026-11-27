@@ -64,6 +64,15 @@ enum class GuestTag : uint16_t {
     kFolBind = 46,         // a foliage named bind (synthetic address: model_mirror.c struct fol_bind), and the bound object's 0x90 bytes at its address
     kGatherQuery = 47,     // a gather query seen (synthetic: struct gather_rec {u64 query, u32 where 0 grass-cut pop / 1 draw-list pop / 2 read-back, u32 raw, 0x40 bytes})
     kGatherBlocks = 48,    // a query's ring [q+0x30] 0x90 x w[q+0x28]
+    kModelClass = 49,      // per kCcsCall model (record): {u64 model, the vtable slots +0x0, +0x68, +0x190, +0x1e8, +0x1f0,
+                           //   +0x2a0, +0x2e8, the defaults [g_84ca3148], [g_84ca3158], [g_84ca3100], [g_84ca3010],
+                           //   [g_84cb5d20], [g_84cd98e8], [g_84cd98e0], the event sink's [[m+0x90]] +0x0 / +0x10 (guest
+                           //   code addresses), b[g_84ca3058], [g_84ca3050]}
+    kParamChain = 50,      // the view parameter's chain f_80d12740 reads per material: [m+0x110] 8 x n, M 0x80, [M] 0x90,
+                           //   [[M]+0x88] 0x10, [[M]+0x10] 8, the table 0x28, the record 0x18, the value 0x30;
+                           //   and the animation controller [m+0x168] 0x48
+    kTeraKeep = 51,        // a drawn Ground record with a null rebind node (synthetic: model_mirror.c struct tera_keep: record,
+                           //   entry; per k 0/2/3/6/7/8 {slot, sampler, node, frame node, frame texture, texture id})
 };
 
 struct GuestObjects {

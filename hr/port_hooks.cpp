@@ -102,28 +102,7 @@ void occl_gating_c(const void*, const JobHolder*, uint8_t) { std::abort(); }
 void command_call_list(uint64_t, const uint64_t*) { std::abort(); }
 void command_draw_mesh_tasks(uint64_t, uint32_t, uint32_t) { std::abort(); }
 void shape_weights_write(block::ShapeItem*, uint32_t) { std::abort(); }
-uint32_t event_sink_has_listeners(uint64_t, Model*) { std::abort(); }
-void event_sink_invoke(uint64_t, Model*, const EventRecord*) { std::abort(); }
-uint64_t member_function_virtual_target(uint64_t, uint64_t) { std::abort(); }
-void member_function_call(uint64_t, uint64_t, const EventRecord*) { std::abort(); }
-void event_listener_default(uint64_t, const EventRecord*) { std::abort(); }
-void model_shape_pass_bits_build(ShapePassBits*, Model*) { std::abort(); }
-void model_anim_step_call(uint64_t, Model*, CullContext*, uint32_t, uint32_t, const FirstView*, uint32_t) { std::abort(); }
-float anim_param_function_call(uint64_t, float, float, float, uint64_t) { std::abort(); }
-void anim_item_owner_step(uint64_t, AnimItem*) { std::abort(); }
-void anim_item_apply(uint64_t, AnimItem*, Model*) { std::abort(); }
-void model_shape_spheres_update_call(uint64_t, Model*) { std::abort(); }
-const ShapeDef* model_shape_def_get_call(uint64_t, Model*, uint32_t) { std::abort(); }
-void model_instance_set_scale_call(uint64_t, Model*, float*, float[3], uint32_t) { std::abort(); }
-const Model* model_cast_call(uint64_t, Model*, uint64_t) { std::abort(); }
-int32_t cxa_guard_acquire(uint8_t*) { std::abort(); }
-void cxa_guard_release(uint8_t*) { std::abort(); }
-void model_world_matrix_set_full(SetInstance*, const float*, float*, uint32_t, float) { std::abort(); }
-uint32_t instance_buffer_alignment(uint64_t, InstanceBuffer*) { std::abort(); }
-void instance_member0_write(InstanceBufferView*, uint32_t, uint64_t) { std::abort(); }
-void instance_member_write(InstanceBufferView*, uint32_t, uint64_t, uint32_t) { std::abort(); }
-uint32_t nvn_memory_pool_get_flags(uint64_t, uint64_t) { std::abort(); }
-void nvn_memory_pool_flush_mapped_range(uint64_t, uint64_t, uint64_t, uint64_t) { std::abort(); }
+// (region A's hooks, cull_cpu_shapes_prepare: hr/cull_shapes_port.cpp)
 void blocks_pre_update_call(uint64_t, BlocksModel&, void*) { std::abort(); }
 void blocks_update_call(uint64_t, BlocksModel&, void*, const cull::CullView*, int32_t) { std::abort(); }
 int32_t blocks_count_call(uint64_t, BlocksModel&) { std::abort(); }

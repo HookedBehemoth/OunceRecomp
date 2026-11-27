@@ -104,4 +104,8 @@ struct mc_rec {
     struct { uint32_t flags, pass_bits; uint8_t draw_flags, cast_bits, pad[2]; } view[kMcMat][kMcView];
     float view_param[kMcMat][kMcView];
     uint16_t item_22[kMcItem];
+    /* (the setup's own output: the view entries [E+0x10] + 12 (stride k + v) +4, +5, +8 per (material k, view v) at
+       f_80513080's exit when model_instance_setup called it (mirror_setup_finish_exit); fin_seen 1 when taken) */
+    uint32_t fin_seen, pad2;
+    struct { uint8_t e4, e5, pad[2]; uint32_t e8; } fin[kMcMat][kMcView];
 };

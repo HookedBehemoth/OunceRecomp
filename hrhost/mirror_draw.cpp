@@ -1783,6 +1783,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     }
                 }
                 c.item_22.assign(r.item_22, r.item_22 + std::min<uint32_t>(r.n_item, kMcItem));
+                c.setup_output_given = r.fin_seen != 0;
+                c.setup_output.assign(c.setup_output_given ? size_t(nm) * r.view_count : 0, {});
+                for (uint32_t k = 0; c.setup_output_given && k < nm; k++)
+                    for (uint32_t v = 0; v < nv; v++) {
+                        auto& w = c.setup_output[size_t(k) * r.view_count + v];
+                        w.draw_flags = r.fin[k][v].e4, w.cast_bits = r.fin[k][v].e5, w.pass_bits = r.fin[k][v].e8;
+                    }
             };
             long long at0 = -1, at1 = -1;
             const std::vector<uint8_t>* b0 = engine_block_at(0x23000, at0);
@@ -1791,7 +1798,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 std::map<uint64_t, size_t> of_unit;
                 for (size_t i = 0; i < scene.model_setup_in.size(); i++) of_unit[scene.model_setup_in[i].unit] = i;
                 const size_t n = b0->size() / sizeof(McRec);
-                uint32_t matched = 0, changed = 0, capped = 0;
+                uint32_t matched = 0, changed = 0, capped = 0, fin_given = 0, fin_differs = 0;
                 std::map<std::string, uint32_t> fields;   // (per field: in how many units / materials it changed)
                 uint32_t over[4] = {}, most[4] = {};      // (units over each cap (kMcMat, kMcView, kMcShape, kMcItem); the largest count)
                 std::string ch;
@@ -1807,6 +1814,14 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     auto& m = scene.model_setup_in[it->second];
                     fill(r0, m.cascade), fill(r1, m.cascade_now);
                     matched++;
+                    if (r1.fin_seen) {   // (the setup's output against the entries read at the send: rebuilt by the cull if they differ)
+                        fin_given++;
+                        bool d = false;
+                        for (uint32_t k = 0; k < std::min<uint32_t>(r1.n_mat, kMcMat); k++)
+                            for (uint32_t v = 0; v < std::min<uint32_t>(r1.view_count, kMcView); v++)
+                                d |= r1.fin[k][v].e4 != r1.view[k][v].draw_flags || r1.fin[k][v].e5 != r1.view[k][v].cast_bits || r1.fin[k][v].e8 != r1.view[k][v].pass_bits;
+                        fin_differs += d;
+                    }
                     if (std::memcmp(&r0, &r1, sizeof r0) != 0) {
                         changed++;
 #define MC_F(f) if (std::memcmp(&r0.f, &r1.f, sizeof r0.f)) fields[#f]++;
@@ -1831,8 +1846,9 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 logf("hr mirror draw at present %lld: cascade setup inputs (present %lld): %zu units, %u matched to setup records, %u with "
                      "inputs changed since the setup (fields:%s):%s; %u over the record's caps", (long long)present, at0, n, matched, changed, fl.c_str(), ch.c_str(), capped);
                 logf("hr mirror draw at present %lld: cascade setup caps: units over materials %d: %u (most %u), views %d: %u (most %u), shapes %d: %u "
-                     "(most %u), items %d: %u (most %u)%s", (long long)present, kMcMat, over[0], most[0], kMcView, over[1], most[1], kMcShape, over[2], most[2], kMcItem, over[3], most[3],
-                     over[0] || over[1] || over[2] || over[3] ? ": CAPS HIT, those units' arrays cut" : "");
+                     "(most %u), items %d: %u (most %u)%s; the setup's own view entries (f_80513080's exit) given for %u units, differing from the entries at the send in %u",
+                     (long long)present, kMcMat, over[0], most[0], kMcView, over[1], most[1], kMcShape, over[2], most[2], kMcItem, over[3], most[3],
+                     over[0] || over[1] || over[2] || over[3] ? ": CAPS HIT, those units' arrays cut" : "", fin_given, fin_differs);
             }
         }
         // (the guest objects the cull / shadow / effects ports read (engine block 0x22100, model_mirror.c snap_obj; hr/

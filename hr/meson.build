@@ -54,7 +54,7 @@ subdir('port')
 hr_lib = static_library('hookshot_render', hr_layouts, hr_spv, hr_stamp, files(
     'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'meshlet.cpp', 'sharcb.cpp', 'texstore.cpp',
     'gpu.cpp', 'pool.cpp', 'translate.cpp', 'palette.cpp', 'scene_inputs.cpp', 'submesh_runs.cpp', 'model.cpp', 'renderer.cpp', 'byml.cpp', 'vfx.cpp', 'bake.cpp', 'probes.cpp', 'shadows.cpp', 'terrain.cpp', 'terrain_records.cpp', 'terrain_port.cpp', 'foliage.cpp', 'foliage_port.cpp',
-  'water_port.cpp', 'model_setup_port.cpp', 'cull_port.cpp', 'sky.cpp',
+  'water_port.cpp', 'model_setup_port.cpp', 'cull_port.cpp', 'cull_shapes_port.cpp', 'sky.cpp',
     'ambient.cpp', 'map.cpp', 'mirror.cpp', 'skeleton.cpp', 'compare.cpp', 'port_hooks.cpp', root / 'renderer/vk_spv_late.cpp'),
   cpp_args: hr_cpp_args + hr_sys,
   include_directories: include_directories('.'),

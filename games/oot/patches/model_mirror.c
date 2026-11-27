@@ -541,7 +541,7 @@ static void mc_read(struct mc_rec *r, uint64_t U, uint64_t env) {
             memcpy(&r->mat[k].state, m, 4), memcpy(&r->mat[k].flags, m + 4, 4), memcpy(&r->mat[k].pass_bits, m + 8, 4);
             memcpy(&r->mat[k].pass_flags, m + 0xe, 2), r->mat[k].state_class = m[0x10], r->mat[k].cascade_mask = m[0x12];
         }
-        const uint64_t M = mp ? rq(mp + 8ull * k) : U + 0x108 + 0x80ull * k, sh = M ? rq(M) : 0, res = sh ? rq(sh + 0x88) : 0;
+        const uint64_t M = mp ? rq(mp + 8ull * k) : (rq(U + 0x108) ? rq(U + 0x108) + 0x80ull * k : 0), sh   /* ([U+0x108] a pointer: f_80d12740 0x80d12768) */ = M ? rq(M) : 0, res = sh ? rq(sh + 0x88) : 0;
         if (res) sread(res + 0x15b, &r->mat[k].res_15b, 1);
         for (uint32_t v = 0; va && v < r->view_count && v < kMcView; v++) {
             uint8_t e[12];
@@ -577,6 +577,68 @@ PATCH_AT(0x8051f8e0, word(0x79000b1f), before, none, mirror_cascade_vparam, x19,
     if (r && w21 < kMcMat && w22 < kMcView) r->view_param[w21][w22] = s0, r->vp_seen |= 1ull << w21;
     os_mutex_unlock(&s_mc_lock);
 }
+/* (step 3's check value: the view entries as f_80513080 (model_instance_setup_finish; x0, x1 the unit, E = [unit+0x38])
+   leaves them, for its call from model_instance_setup (lr 0x8051506c): the unit kept at its entry, the entries read at
+   0x805131bc (the epilogue's second restore: x19 is the caller's from 0x805131b8 on, 0x805131b8 is block B17's start)
+   into the unit's struct mc_rec fin (sent with it, 0x23000 / 0x23100). The cull's prepare rebuilds them later
+   (model_shape_pass_bits_build on the set's rebuild flag), so the cull's reads are not this output) */
+static _Thread_local uint64_t s_fin_unit;
+PATCH_AT(0x80513080, word(0xd503237f), before, none, mirror_setup_finish_entry, x1, x30) {
+    s_fin_unit = level() && hr.engine_block && guest_of(x30) == 0x8051506c ? x1 : 0;
+}
+PATCH_AT(0x805131bc, word(0xa94257f6), before, none, mirror_setup_finish_exit) {
+    const uint64_t U = s_fin_unit;
+    s_fin_unit = 0;
+    if (!U) return;
+    const uint64_t E = rq(U + 0x38), va = E ? rq(E + 0x10) : 0;
+    uint32_t nm = 0;
+    uint8_t stride = 0, vc = 0;
+    if (!va) return;
+    sread(E + 0x1c, &nm, 4), sread(E + 0x20, &stride, 1), sread(U + 0xf0, &vc, 1);
+    os_mutex_lock(&s_mc_lock);
+    struct mc_rec *r = mc_slot(U, 0);
+    if (r) {
+        memset(r->fin, 0, sizeof r->fin);
+        for (uint32_t k = 0; k < nm && k < kMcMat; k++)
+            for (uint32_t v = 0; v < vc && v < kMcView; v++) {
+                uint8_t e[12];
+                if (!sread(va + 12ull * ((uint32_t)stride * k + v), e, sizeof e)) continue;
+                r->fin[k][v].e4 = e[4], r->fin[k][v].e5 = e[5], memcpy(&r->fin[k][v].e8, e + 8, 4);
+            }
+        r->fin_seen = 1;
+    }
+    os_mutex_unlock(&s_mc_lock);
+}
+/* (terrain: draw_deformable_model's record loop after the rebinds (0x804382fc; 0x804382f8 is a branch target): per drawn
+   record where a bound slot's rebind node is null (the engine keeps the slot's last node: no rebind), the slot's
+   frame state as the record's draw sees it. x27 the record, x26 its texture entry; per k (0, 2, 3, 6, 7, 8): the slot
+   w[sp + 0xb0 / 0xb8 / 0xc0 / 0xbc / 0xe0 / 0xf8], the node [x27+0x28] / [x26 + 0x18 / 0x28 / 0x38 / 0x48 / 0x58], and
+   for a slot 0..31 the frame's sampler w[sp+0x198+4 slot], node [sp+0x218+8 slot], texture [sp+0x318+8 slot] and that
+   texture's id w[+0x90] (-1 none). Sent only when some slot is not -1 and its node is null) */
+struct tera_keep {
+    uint64_t record, entry;
+    struct { int32_t slot, sampler; uint64_t node, frame_node, frame_texture; int32_t texture_id, pad; } k[6];
+};
+PATCH_AT(0x804382fc, word(0xd10123aa), before, none, mirror_tera_keep, x26, x27, sp) {
+    if (!level() || !snap_on() || !x27) return;
+    static const uint16_t slot_at[6] = {0xb0, 0xb8, 0xc0, 0xbc, 0xe0, 0xf8};
+    struct tera_keep t;
+    memset(&t, 0, sizeof t);
+    t.record = x27, t.entry = x26;
+    int any = 0;
+    for (int i = 0; i < 6; i++) {
+        int32_t sl = -1;
+        sread(sp + slot_at[i], &sl, 4);
+        t.k[i].slot = sl, t.k[i].sampler = -1, t.k[i].texture_id = -1;
+        t.k[i].node = i == 0 ? rq(x27 + 0x28) : x26 ? rq(x26 + 0x18 + 0x10ull * (i - 1)) : 0;
+        if (sl < 0 || sl >= 32) continue;
+        sread(sp + 0x198 + 4ull * sl, &t.k[i].sampler, 4);
+        t.k[i].frame_node = rq(sp + 0x218 + 8ull * sl), t.k[i].frame_texture = rq(sp + 0x318 + 8ull * sl);
+        if (t.k[i].frame_texture) sread(t.k[i].frame_texture + 0x90, &t.k[i].texture_id, 4);
+        any |= !t.k[i].node;
+    }
+    if (any) snap_record(SNAP_TERA_KEEP, &t, sizeof t);
+}
 static void mc_forget(uint64_t unit) {
     os_mutex_lock(&s_mc_lock);
     struct mc_rec *r = mc_slot(unit, 0);
@@ -598,6 +660,7 @@ static void mc_send(void) {
         memcpy(w->box, s_mc[i].box, sizeof w->box);
         for (int k = 0; k < kMcMat; k++) w->mat[k].view_flag0 = s_mc[i].mat[k].view_flag0;
         memcpy(w->view_param, s_mc[i].view_param, sizeof w->view_param);
+        w->fin_seen = s_mc[i].fin_seen, memcpy(w->fin, s_mc[i].fin, sizeof w->fin);   /* (the setup's output: kept, not re-read) */
         n++;
     }
     os_mutex_unlock(&s_mc_lock);
@@ -1485,6 +1548,9 @@ enum {
     SNAP_GATHER_QUERY = 47, /* a gather query seen (mirror_gather_*): struct gather_rec; its ring of 0x90 blocks
                                [q+0x30] 0x90 x w[q+0x28] as SNAP_GATHER_BLOCKS */
     SNAP_GATHER_BLOCKS = 48,
+    SNAP_MODEL_CLASS = 49,  /* per ccs model: its vtable slots and the defaults (hr/guest_objects.h kModelClass) */
+    SNAP_TERA_KEEP = 51,    /* per drawn Ground record with a null rebind node: struct tera_keep (mirror_tera_keep) */
+    SNAP_PARAM_CHAIN = 50,  /* per material: the f_80d12740 view-param chain and the anim controller (kParamChain) */
     SNAP_PASS_JOB_CALL = 45,/* a pass_job_caller call at the compared present (mirror_pass_job_caller): {u64 V, u32 the pass
                                index, u32 h[V+0x54dc], the six queues [V+0x600] + 0x100 q as at the call (6 x 0x100)}; the
                                key records, job pointers and recorded jobs as then (SNAP_KEY_RECORDS ..: grown lists again) */   /* [eset+0x378] 0x100 (its +0xe8 ring buffer) */
@@ -1742,6 +1808,51 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
         if (nmat > 1024) nmat = 1024;
         snap_obj(rq(P + 8), 0x14u * nmat, SNAP_MATERIALS, 0);
         if (nvar) snap_obj(rq(P + 0x10), 0xcu * nvar * nmat, SNAP_VARIANTS, 0);
+    }
+    /* (the pass bits' rebuild inputs (model_shape_pass_bits_build 0x8051f560, called by prepare on b[P+0x21] bit 0): the
+       whole set, h[P+0x1c] materials and their view entries; per material the view parameter's chain f_80d12740 reads
+       (M = [[m+0x110] + 8k], else [m+0x108] + 0x80k; [M] +0x10 / +0x88; h[[[M]+0x88]+0xc] the record; [[[M]+0x10]]+0x20
+       the records, 0x18 each; [M+0x48] + h[rec+0x10] the value, 0x30 bytes), tag 50; and a record (tag 49) {u64 model,
+       the vtable slots +0x0, +0x68, +0x190, +0x1e8, +0x1f0, +0x2a0, +0x2e8, then the defaults prepare compares with:
+       [g_84ca3148], [g_84ca3158], [g_84ca3100], [g_84ca3010], [g_84cb5d20], [g_84cd98e8], [g_84cd98e0], the event
+       sink's [[m+0x90]] +0x0 / +0x10 (guest code addresses), b[g_84ca3058], [g_84ca3050]}) */
+    {
+        uint16_t nms = 0;
+        if (P) sread(P + 0x1c, &nms, 2);
+        if (nms > 1024) nms = 1024;
+        if (P && nms) {
+            snap_obj(rq(P + 8), 0x14u * nms, SNAP_MATERIALS, 0);
+            if (nvar) snap_obj(rq(P + 0x10), 0xcu * nvar * nms, SNAP_VARIANTS, 0);
+            const uint64_t mp = rq(m + 0x110), ma = rq(m + 0x108);
+            if (mp) snap_obj(mp, 8u * nms, SNAP_PARAM_CHAIN, 0);
+            for (uint32_t k = 0; k < nms; k++) {
+                const uint64_t M = mp ? rq(mp + 8ull * k) : ma ? ma + 0x80ull * k : 0;
+                if (!M || !snap_obj(M, 0x80, SNAP_PARAM_CHAIN, 0)) continue;
+                const uint64_t sh = rq(M);
+                if (!sh || !snap_obj(sh, 0x90, SNAP_PARAM_CHAIN, 0)) continue;
+                const uint64_t pc = rq(sh + 0x88), tp = rq(sh + 0x10);
+                int16_t vi = -1;
+                if (!pc || !snap_obj(pc, 0x10, SNAP_PARAM_CHAIN, 0) || !sread(pc + 0xc, &vi, 2) || vi == -1) continue;
+                const uint64_t T = tp && snap_obj(tp, 8, SNAP_PARAM_CHAIN, 0) ? rq(tp) : 0;
+                if (!T || !snap_obj(T, 0x28, SNAP_PARAM_CHAIN, 0)) continue;
+                const uint64_t rec = rq(T + 0x20) + 0x18ll * vi;
+                uint16_t vo = 0;
+                if (!snap_obj(rec, 0x18, SNAP_PARAM_CHAIN, 0) || !sread(rec + 0x10, &vo, 2)) continue;
+                const uint64_t vals = rq(M + 0x48);
+                if (vals) snap_obj(vals + vo, 0x30, SNAP_PARAM_CHAIN, 0);
+            }
+        }
+        static const uint32_t kVt[7] = {0x0, 0x68, 0x190, 0x1e8, 0x1f0, 0x2a0, 0x2e8};
+        static const uint64_t kDef[7] = {0x84ca3148, 0x84ca3158, 0x84ca3100, 0x84ca3010, 0x84cb5d20, 0x84cd98e8, 0x84cd98e0};
+        snap_obj(rq(m + 0x168), 0x48, SNAP_PARAM_CHAIN, 0);   /* (the animation controller: prepare's default +0x2a0 reads +0x8..+0x44) */
+        uint64_t cls[19] = {m};
+        const uint64_t vt = rq(m), sv = rq(m + 0x90);
+        for (int i = 0; i < 7; i++) cls[1 + i] = vt ? guest_of(rq(vt + kVt[i])) : 0, cls[8 + i] = guest_of(rq(hos_img_addr(kDef[i])));
+        cls[15] = sv ? guest_of(rq(sv)) : 0, cls[16] = sv ? guest_of(rq(sv + 0x10)) : 0;   /* (the event sink's +0x0 / +0x10) */
+        uint8_t guard = 0;
+        sread(hos_img_addr(0x84ca3058), &guard, 1);
+        cls[17] = guard, cls[18] = rq(hos_img_addr(0x84ca3050));   /* (the cast's guard byte and its static g_84ca3050) */
+        snap_record(SNAP_MODEL_CLASS, cls, sizeof cls);
     }
 }
 /* (the exit part of EB_WATER_LIST_IN, for the call the entry took (obj, on the same thread: view 0's job)) */
@@ -2783,9 +2894,18 @@ static void fol_bind(uint8_t kind, uint64_t prog, uint64_t name, uint64_t obj, u
     sread(obj + 0x80, &r.base, 8), sread(obj + 0x48, &r.elements, 2), sread(obj + 0x4a, &copy, 1), sread(obj + 0x40, &r.size, 4);
     r.copies = copy;
     const uint64_t vt = rq(obj);
-    r.align_fn = vt ? rq(vt + 0x28) : 0;
-    if (r.align_fn == hos_img_addr(0x8002a580)) r.alignment = 0x100;
+    r.align_fn = vt ? hos_code_ptr_as_guest(rq(vt + 0x28)) : 0;   /* (a host code pointer: as its relocated image address) */
+    /* (the binds' own test: the slot against the pointer in g_84cb56e0 gives 0x100, ssb_alignment_get gives [+0x88]) */
+    if (r.align_fn == hos_img_addr(0x8002a580) || (r.align_fn && r.align_fn == hos_code_ptr_as_guest(rq(hos_img_addr(0x84cb56e0))))) r.alignment = 0x100;
     else if (r.align_fn == hos_img_addr(0x80365940)) sread(obj + 0x88, &r.alignment, 4);
+    else if (r.align_fn) {   /* (otherwise the engine calls the slot: taken when it is a two-word leaf "ldr w0, [x0, #imm]; ret"
+                                or "mov w0, #imm; ret", the value as that leaf returns it; any other body: not taken) */
+        uint32_t w[2] = {0, 0};
+        if (sread(r.align_fn, w, 8) && w[1] == 0xd65f03c0u) {
+            if ((w[0] & 0xffc003ffu) == 0xb9400000u) sread(obj + ((w[0] >> 10) & 0xfff) * 4, &r.alignment, 4);
+            else if ((w[0] & 0xffe0001fu) == 0x52800000u) r.alignment = (w[0] >> 5) & 0xffff;
+        }
+    }
     if (r.alignment && !(r.alignment & (r.alignment - 1)) && r.base && r.size) {
         const uint32_t member = (r.size + r.alignment - 1) & (0u - r.alignment);
         const int64_t index = (int64_t)(int32_t)((uint32_t)r.elements * (uint32_t)(copy >> 4));
@@ -2797,9 +2917,9 @@ static void fol_bind(uint8_t kind, uint64_t prog, uint64_t name, uint64_t obj, u
         uint32_t nz = 0;
         const uint8_t *hp = r.ok ? nvn_gpu_host(r.address) : NULL;
         for (uint32_t i = 0; hp && i < r.size && i < (2u << 20); i++) nz += hp[i] != 0;
-        hos_log("model mirror: foliage bind at present %lld: %s \"%s\" object %#llx address %#llx size %#x copy %u: %s, %u bytes not zero",
+        hos_log("model mirror: foliage bind at present %lld: %s \"%s\" object %#llx address %#llx (base %#llx, alignment fn %#llx: %#x) size %#x copy %u: %s, %u bytes not zero",
                 (long long)hos_present_count, kind == 0 ? "ubo" : kind == 1 ? "header" : "list", r.name, (unsigned long long)obj,
-                (unsigned long long)r.address, r.size, copy >> 4, r.ok ? "taken" : "not taken", nz);
+                (unsigned long long)r.address, (unsigned long long)r.base, (unsigned long long)guest_of(r.align_fn), r.alignment, r.size, copy >> 4, r.ok ? "taken" : "not taken", nz);
     }
     snap_record(SNAP_FOL_BIND, &r, sizeof r);
     snap_obj(obj, 0x90, SNAP_FOL_BIND, 0);
