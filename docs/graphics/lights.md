@@ -132,8 +132,8 @@ bake_light_cube_draw, scene_listener_draw, view_frustum_cluster_dispatch (games/
   counter block (light +0x720, +0x5f8 bit 14).
   - Not read this slice. U whether the material FS reads their output: the FS IR's storages are vpd, eod and
     user1/user2 only.
-- Local shadows (`pass_local_shadow` etc.) are L-size and not started. frame-passes.md M27d: "none in kokiri"
-  (s28 captures). Dekutree draws 4 × 256² maps (s28): U which light they belong to.
+- Local shadows (`pass_local_shadow` etc.) are L-size and not started. Kokiri draws them (s30 p1500: 18 draws into
+  1024×1024 and 1 into 1920×1080, frame-passes.md M27d). Dekutree draws 4 × 256² maps (s28): U which light they belong to.
 
 ## 4. The bake lights in the env cube faces (C for the draw, U for the gate's writer)
 

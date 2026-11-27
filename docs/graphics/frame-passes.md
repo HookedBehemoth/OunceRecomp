@@ -27,8 +27,11 @@ The main thread runs `frame_body` `f_8348c680` → `frame_proc_draw` 0x802eb020 
 
 The presentation thread runs `frame_present_submit` 0x805902c0.
 
-A layer's steps run through `layer_item_step` 0x8006e160 by step kind. The step order is data set at init (U in code;
-the captures show kind 2, then 4, 5, 7, 9).
+A layer's steps run through `layer_item_step` 0x8006e160 by step kind. The step order is the step index (C): its
+recorders `layer_list_record_post` 0x8006cd60 (loop 0x8006d434..0x8006d598) and `layer_gpu_cull_graphics` 0x8007d2e0
+(loop to 0x8007d4b4) call it for step 0, 1, 2, ... up to the count the layer's vfunc +0x20 returns, each step into its
+own list `a2 + 1 + step` (`layer_list_record_b` 0x8006d404 / 0x8007d3fc). The captures show kinds 2, 4, 5, 7, 9
+recording work.
 
 | Step kind | Function | Hook raised (listener) |
 |---|---|---|
@@ -80,7 +83,7 @@ Size: S, M or L, the implementation effort.
 | Id | Pass | Recorder | Condition | Outputs / programs | Mark | Zoo | Size |
 |---|---|---|---|---|---|---|---|
 | W2 | GPU cull and foliage task lists | hook +0x50 → `f_802910a0` (async list #241) | foliage present | indirect args; k5 `b6122162`, `44511d69`, `4247f1b4` | C | partial: some blocks are captured ([foliage.md](foliage.md)) | M |
-| W3 | Occlusion depth 256×144 and queries | `job_occlusion_grid_dispatch` (from `pass_opaque`, unless +0x1a8 bit 0) | | occlusion grid read back by `f_80365f00`; `d31709d4`, `950563ab` ×11, dispatch `6ccba775` | I (list placement) | missing | M |
+| W3 | Occlusion depth 256×144 and queries | `pass_occlusion_depth` 0x802ad740 and `f_80684a40`'s queries, from `pass_vegetation_compute` (hook +0x50 stage 0, 0x802915d8); `job_occlusion_grid_dispatch` is `pass_opaque`'s (M15) | | Kokiri (s30 p1500): 1 draw + 58 query draws into 256×144; read back by `f_80365f00` | C | missing | M |
 | W4 | 80×45 pair | `f_80292ef0` / `f_8043f6a0` via `f_80291fc0` | U | `02887b95`, `0777e778` ×78 (Deku only) | C recorder, U condition | missing | |
 | W6 | Env cube capture, remaining parts | `pass_env_cube_capture_face` 0x80288e50 | the face range a frame (entry +0x1b8 / +0x1b9) has no traced writer ([ambient-probe.md](ambient-probe.md)) | the terrain's own cube cull; the bake lights (phase 2, `bake_light_cube_draw` 0x8098bff0, [lights.md section 4](lights.md)); the vfx | C | partial | M |
 | W7 | Probe cube copy, blended path | `pass_env_cubemap` 0x8025fee0 | object +0x40 bit 0 and `[+0x18] < 1`: `[+0x3a]` faces blended 0.2 | `1edafd48` | C | missing (the zoo does the first-fill, unblended copy) | S |
@@ -99,7 +102,7 @@ Size: S, M or L, the implementation effort.
 | M7e | Fluid simulation | `pass_fluid_sim` 0x802adf20 | the fluid object `[x21+0xb68]`: +0x30 == 1 and +8 bit 3 (cleared) | 7 dispatches; recipe in [fluid.md](fluid.md) | C | missing | M |
 | M9 | Reflection path | `pass_reflection` 0x8360b600, keys 5, 7-0xc, 0x10-0x12, `f_8360a1b0`, `f_836c3670` | `[x21+0x30f8] != 0` (branch at B28) | reflection colour, depth, blur; GBuffer | C-code (off in every capture) | missing | L |
 | M10 | Compute 12×1; stage 1 | `f_8067fe20` → `pass_compute_12x1` 0x8067ffb0 | | k3 `f78bce74` 18×1×1, `3237af3d` 20×1×1 | I | missing | |
-| M11 | Compute 242 | `pass_compute_242` 0x80664d00 | `[x21+0x3b38] == 2` | | C-code | missing | |
+| M11 | Compute 242 | `pass_compute_242` 0x80664d00 → `view_frustum_cluster_dispatch` 0x80295f30 | here `[x21+0x3b38] == 2`; also from the worker list (`layer_decals_static_shadow` 0x8006fba0 when `[x0+0x3b38] == 0`, 0x8006fad8 when 1), where Kokiri runs it | the light clusters: 2 dispatches (s30 Kokiri p1500, worker list) | C | hr replays the worker list's (work/handover W1) | |
 | M14 | Soft-edge depth and ZPrePass/Blend | `pass_soft_edge_depth` 0x80666d20, key 6 (`pass_opaque`+0x140) | `[x0+8]+0x620` | SoftEdgeDepth; key 6 draws | C | missing | S |
 | M15 | Occlusion grid dispatch | `job_occlusion_grid_dispatch` | unless +0x1a8 bit 0 | (W3) | C | missing | M |
 | M19g | Occlusion grid gather | `pass_occlusion_grid_gather` | `[[x0+8]+0x10e8] == 1` (0x8067d82c) | read by the CPU cull `f_80365f00` only | C | missing | S |
@@ -109,7 +112,7 @@ Size: S, M or L, the implementation effort.
 | M26 | `f_80656e30`; `f_836189c0` | | `[x21+0x168]+0x640` | | U | missing | |
 | M27b | Exposure sums, light visibility (#245) | `exposure_pass_sum_c` (0x80661e74), `_b` (0x80661ef4), `_a` (0x80662098), `light_visibility_pass` 0x80658660 (0x80662124) | | buffers C, B, A (0x1010 bytes: a 16-byte header of atomic sums, 256 16-byte records); the lights' counters; `aba5e6af`, `435a0138`, `59207944`, `6214a97b`, each 1×1×1 of 16×16 | C | missing: the zoo sets EV' = EV and the tint to 2^−EV ([palette-chain.md](palette-chain.md)) | M |
 | M27c | Shadow prepass light buffer | `pass_shadow_prepass_light` 0x8065dca0 | `[x21+0xe37]` bit 3 | shadow_prepass_light_buffer (_temp, _half) | C | missing | S |
-| M27d | Local light shadows: static, updatable, dynamic | `f_80663ac0` → `pass_local_shadow_static`, `pass_local_shadow_updatable` 0x80663f00, `pass_local_shadow` 0x80255be0 | `[ba8]+0xc0d` bit 7 for the last | 256² depth atlas and a 1920 mask box; s28 rt12-19 256×256 / `a3823aaf` ×4; none in Kokiri | C | missing | L |
+| M27d | Local light shadows: static, updatable, dynamic | `f_80663ac0` → `pass_local_shadow_static`, `pass_local_shadow_updatable` 0x80663f00, `pass_local_shadow` 0x80255be0 | `[ba8]+0xc0d` bit 7 for the last | 256² depth atlas and a 1920 mask box; s28 rt12-19 256×256 / `a3823aaf` ×4; Kokiri (s30 p1500): 18 draws into 1024×1024, 1 into 1920×1080 | C | missing | L |
 | M27e | Depth reprojection | `pass_depth_buffer` 0x8065c660 | | | C-code | missing | S |
 | M27f | Wet mask | `pass_wet_mask` | `[x21+0xb80]+0x18 == 1` and +0x38 bit 0 clear | | C-code | missing | S |
 | M27h | Deferred lighting | `pass_deferred_lighting` 0x8066bec0 (`[x21+0xc30]`) | `[x27+0xd08]+0x248` and 0x80662a90..0x80662b00 | rt28 `1a291c2d`, `baa8a431` (13 textures), rt29 `f049ae0c` (14 textures) | I | missing (the zoo lights in the forward colour pass) | L |
@@ -122,7 +125,7 @@ Size: S, M or L, the implementation effort.
 | M37a | Shading-rate palette | `[x21+0xc10]` | | | C-code | missing (VRS, optional) | S |
 | M37b | Stars | `pass_stars` 0x80663980 (`[x21+0xc38]`) | `[stars+0x700] == 1` | `11663c87` | C-code (off in every capture) | missing | S |
 | M37c | Sun occlusion | `pass_scene_dispatch` 0x8065fa70 (`[x21+0xb50]`, "effect_sun_occlusion_cs", `sun_occlusion_program_bindings` 0x80b693b0) | `[x21+0xb50] != 0` | atomic min of 1000 × cReducedBuffer.a over 8×8 texels at the sun's screen point (cParameters.xy) into Occlusion; `600f56f6` 1×1×1, TYPE 0. cReducedBuffer (`f_802a67c0` slot 0) = fog view +0x28 (BeforeWater) when `[obj+0x20]` is the fog object with its gates; else view +0x4958 or the default `[[g_84ea1ba8]+0x18]`. cParameters = the item's +0x90 UBO (s30: (1.26, 2.62, 1.0, 1.0)), writer U | C | missing (its only reader is the CPU, U) | S |
-| M37e | `f_802ab030` (`[x21+0xbd8]`) | | | rt46 occlusion queries `950563ab` 480×270 | U | missing | S |
+| M37e | `f_802ab030` (`[x21+0xbd8]`, stage 0x10 0x806606c0) | | | Kokiri (s30 p1500): 1 quad draw (`agl_quad_texture_draw`) and 58 query draws (`f_80684b20`) 480×270 | C | missing | S |
 | M37f | Indirect Opa/Xlu after Opa | systex 0x1d, `pass_key_draw` ×2 ("Model(IndirectOpaAfterOpa)") | `[view+0x600]` | | C-code | missing | S |
 
 ### Scene layers (step kind 5, `layer_scene_layers`; gate `[view+0x54dc]` bit 0)
