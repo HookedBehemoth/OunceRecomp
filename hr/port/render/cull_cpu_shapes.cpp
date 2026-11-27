@@ -2030,7 +2030,7 @@ void submesh_boxes_world_update(const ShapeWorldEntry& entry, const MatrixBuffer
 
 
 // =====================================================================================================================
-// Region G (UNVERIFIED): the unit blocks, 0x800a1c60..0x800a1de0 and its out-of-line blocks, the end 0x8009fa30
+// Region G (verified, see the header): the unit blocks, 0x800a1c60..0x800a1de0 and its out-of-line blocks, the end 0x8009fa30
 // =====================================================================================================================
 
 namespace {
@@ -2180,6 +2180,10 @@ void cull_cpu_shapes_blocks(BlocksModel& m, void* ctx, uint32_t frame_word, cons
                     const float(*r)[4] = v.cameras[m.camera_index]->record.view_rows;
                     Mat44 t;                                                   // the zips: columns of the 3x4 rows
                     for (int c = 0; c < 4; c++) t.c[c][0] = r[0][c], t.c[c][1] = r[1][c], t.c[c][2] = r[2][c], t.c[c][3] = 0;
+                    // t is built at sp+0x8c0, the event record's place: the record's unwritten words +0x04 and
+                    // +0x24 keep t's c[0][1] and c[2][1] (0x800a38b0..0x800a38bc; the rest the event overwrites)
+                    std::memcpy(&rec.unk_04, &t.c[0][1], 4);
+                    std::memcpy(&rec.unk_24, &t.c[2][1], 4);
                     blocks_world_write_billboard(m.shape_model, v.view_index, t, cur);
                 }
             }

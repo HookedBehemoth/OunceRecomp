@@ -65,12 +65,12 @@ void view_system_slots_env_write(const SlotSource* src, const SlotScene* scene, 
         if (c->flags & 1u) {
             p = &c->texture;                                   // B12: add x11, x12, #0x10
         } else {
-            const SlotCtxObject* o = view_ctx_shadow_object(&ctx->sub);   // B23 bl f_836211c0
+            const SlotCtxObject* o = view_ctx_object_get(&ctx->sub);   // B23 bl f_836211c0
             if (!o) {
                 flags = slots->flags;                          // B25: ldrb w9, [x3, #0xa]
                 have = false;
             } else {
-                const SlotCtxObject* o2 = view_ctx_shadow_object(&ctx->sub);   // B24, the second call
+                const SlotCtxObject* o2 = view_ctx_object_get(&ctx->sub);   // B24, the second call
                 const int pick = (o2->flags & 1u) ? 1 : 0;     // tst w8, #1; csel 0x28 / 0x30 on x19 + 8
                 flags = slots->flags;                          // ldrb w9, [x3, #0xa]
                 p = &g->slot22[pick];

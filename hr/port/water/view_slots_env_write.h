@@ -2,7 +2,7 @@
 //   0x836211d0, `tools/re/re --game games/oot fn`). Differential test: tests/view_slots_env_write.
 //
 // Translation unit: view_system_slots_env_write 0x803503c0 (146 instructions) alone; its one callee
-// view_ctx_shadow_object 0x836211c0 (5 instructions, 45 MiB on, another unit) is inlined here (a pure read).
+// view_ctx_object_get 0x836211c0 (5 instructions, 45 MiB on, another unit) is inlined here (a pure read).
 //
 // view_system_slots_env_write(src, scene, ctx, slots, sim) runs once per view per frame as a job of the per-view job
 // dispatch (C: the seven bl sites are one switch case copied into each dispatcher, as for water_volume_view_list_build;
@@ -18,11 +18,11 @@
 //                 [G+0x18] when set (G = [g_84ea1ba8], the system texture set)
 //   16            [G+0x40] when set (after slot 13; also when the timer has run out and [G+0x18] is null)
 //   22            unless src's h+0xa bit 1: [C+0x10] (C = [scene+0xbf0]) when b[C+0x40] bit 0, else [G+0x30] / [G+0x38]
-//                 by bit 0 of b[O+0x472] (O = view_ctx_shadow_object(ctx + 0x2f00), none when O is null), when set
+//                 by bit 0 of b[O+0x472] (O = view_ctx_object_get(ctx + 0x2f00), none when O is null), when set
 //   14            [[[scene+0xbd8]+0x10] + 0x20·v + 0x10] + 0x200 (v as above against w[[scene+0xbd8]+8])
 //   26            src + 0x10 when src's h+0xa bit 0, else [G+0x20], when set
 // The table's own flag b[slots+0xa] bit 1 (kLocked) suppresses every override (it is re-read after the two calls of
-// view_ctx_shadow_object, as the engine does).
+// view_ctx_object_get, as the engine does).
 //
 // Inputs (all engine state, from captures): the source object [scene+0xbe0] (h+0xa), the scene's four objects, the
 // context's +0x2f00 sub-object (+0x1f0 a pointer O', O = O' + 0x848), the water surface simulation (+0x20, +0x28,
@@ -145,14 +145,14 @@ static_assert(offsetof(SlotScene, bd8) == 0xbd8);
 static_assert(offsetof(SlotScene, bf0) == 0xbf0);
 static_assert(offsetof(SlotScene, sky) == 0xc98);
 
-/// view_ctx_shadow_object's object O ([ctx+0x2f00+0x1f0] + 0x848; U: its type)
+/// view_ctx_object_get's object O ([ctx+0x2f00+0x1f0] + 0x848; U: its type)
 struct SlotCtxObject {
     uint8_t unk_0[0x472];
     uint8_t flags;                                  // +0x472: bit 0 slot 22 = [G+0x38], else [G+0x30]
 };
 static_assert(offsetof(SlotCtxObject, flags) == 0x472);
 
-/// x2 + 0x2f00, the argument of view_ctx_shadow_object
+/// x2 + 0x2f00, the argument of view_ctx_object_get
 struct SlotCtxSub {
     uint8_t unk_0[0x1f0];
     uint64_t object;                                // +0x1f0: O' (O = O' + 0x848; 0: none)
@@ -201,8 +201,8 @@ const SystemTextureSet* system_texture_set();
 
 // ---- the functions --------------------------------------------------------------------------------------------------
 
-/// view_ctx_shadow_object 0x836211c0 (5 instructions; was f_836211c0): [x+0x1f0] + 0x848, null when the word is 0
-inline const SlotCtxObject* view_ctx_shadow_object(const SlotCtxSub* x) {
+/// view_ctx_object_get 0x836211c0 (5 instructions; was f_836211c0): [x+0x1f0] + 0x848, null when the word is 0
+inline const SlotCtxObject* view_ctx_object_get(const SlotCtxSub* x) {
     const uint64_t o = x->object;
     return o == 0 ? nullptr : reinterpret_cast<const SlotCtxObject*>(o + 0x848);
 }

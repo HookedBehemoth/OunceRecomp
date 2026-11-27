@@ -42,6 +42,7 @@ def proj(rng):
         t = math.tan(rng.uniform(0.2, 1.2)); a = rng.uniform(0.5, 2.5)
         return [1 / (t * a), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -2 * f * n / (f - n), 0, 0, -1, 0]
     w, h = rng.uniform(1, 500), rng.uniform(1, 500)
+    if r < 0.6: w, h = w * 10 ** rng.uniform(18, 30), h * 10 ** rng.uniform(18, 30)   # corner lengths past FLT_MAX
     return [2 / w, 0, 0, rng.uniform(-1, 1), 0, 2 / h, 0, rng.uniform(-1, 1), 0, 0, -2 / (f - n), -(f + n) / (f - n),
             0, 0, 0, 1]
 
@@ -58,6 +59,7 @@ def main():
         if rng.random() < 0.3: L = [0.0, -1.0, 0.0]
         if rng.random() < 0.7:
             l = math.sqrt(sum(x * x for x in L)) or 1; L = [x / l for x in L]
+        if rng.random() < 0.05: L = [x * 10 ** rng.uniform(19, 30) for x in L]   # |L x n| past FLT_MAX
         r = rng.random()
         if r < 0.03: L[rng.randrange(3)] = math.nan
         elif r < 0.05: L = [0.0, 0.0, 0.0]
@@ -83,7 +85,9 @@ def main():
             uc.reg_write(r_, val)
         uc.reg_write(UC_ARM64_REG_S0, struct.unpack('<I', struct.pack('<f', z0))[0])
         uc.reg_write(UC_ARM64_REG_S1, struct.unpack('<I', struct.pack('<f', z1))[0])
+        uc.ctl_flush_tb()
         uc.emu_start(FN, RET, count=100000)
+        assert uc.reg_read(UC_ARM64_REG_PC) == RET
         res = uc.mem_read(R + 0x490, 4 + 0x180)
         out.write(struct.pack('<12f16f3fBIffi', *v, *p, *L, has_light, ext, z0, z1, count) + struct.pack('<96f', *planes))
         out.write(res)

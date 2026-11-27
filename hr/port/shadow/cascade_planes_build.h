@@ -1,4 +1,6 @@
-// UNVERIFIED cascade_planes_build 0x80731c40 (816 instructions, 0x80731c40..0x807328fc, whole; a leaf)
+// Verified against 0x80731c40..0x807328fc (cascade_planes_build, whole) by line on 2026-11-27: 0 deviations fixed
+// cascade_planes_build 0x80731c40 (816 instructions, 0x80731c40..0x807328fc, whole; a leaf)
+// Test: hr/port/tests/cascade_planes_build/ (emu.py runs the engine under unicorn, host.cpp compares).
 //
 // A cascade's cull planes: R+0x490 the count, R+0x494 up to 24 (nx, ny, nz, d) with n·p <= d inside. The eight
 // corners of the NDC box x, y = ±1, z = z0 (corners 2, 3, 6, 7) or z1 (0, 1, 4, 5) go through proj's inverse
@@ -7,12 +9,16 @@
 // A face plane is kept when there is no light or n·L > -0.001; a kept plane whose normal is within 1.19e-6 of an
 // existing one's (|n·n' - 1|) only raises that one's d. With a light and extrude bit 0, each face also gives the edge
 // plane m = unit((unit(L x n)) x L) through the face's farthest corner along m, dropped when any box corner lies
-// beyond it, merged as above. A count at or past 24 writes plane 0 (the engine's csel).
+// beyond it, merged as above. A count at or past 24 (unsigned: a negative count too) writes plane 0 (the engine's
+// csel lo); the merge scans run only for a count >= 1 (signed, b.lt). n·L NaN drops the face plane (b.le) but not
+// its edge plane. The infinite-length rescale of n (0x80732828) is unreachable (n = u x v of unit vectors); the port
+// keeps it in plane_unit.
 //
 // Callers: sun_shadow_cascade_setup 0x80733120 (twice: 0x807332e0 with the cascade's z range, light and 1;
 // 0x80733550 with -1, 1, no light, 0) and f_807318b0 (at 0x80731980; not read).
-// Not exact for a singular proj or view: the engine then keeps the cofactor sums in its registers, which the
-// transcription reproduces (C).
+// A singular proj or view (det == 0: b.eq 0x80731d30 / 0x80731f30) skips the divide; the corners then go through the
+// cofactor sums / minors left in the registers. B0 / B2 define every register the corner loop reads, so the
+// transcription reproduces it exactly (C).
 #pragma once
 
 #include <bit>

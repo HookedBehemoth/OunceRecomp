@@ -1,4 +1,4 @@
-// UNVERIFIED sun_shadow_cascade_setup 0x80733120 (312 instructions, whole); see the header
+// Verified against 0x80733120..0x80733614 by line on 2026-11-27: 0 deviations fixed; see the header
 #include "port/shadow/sun_shadow_cascade_setup.h"
 
 #include <bit>
@@ -27,8 +27,8 @@ void cascade_record_setup(CascadeFitRecord& r, const CascadeFitState& state, con
     r.fit_type = fit_type;                                                    // strb w8, [x19, #0x614]
 
     if (fit_type == 1) {
-        r.member_fn_48[0] = kFitMemberFn48; r.member_fn_48[1] = 0;            // stp x8, xzr, [x19, #0x48]
-        r.member_fn_38[0] = kFitMemberFn38; r.member_fn_38[1] = 0;            // stp x8, xzr, [x19, #0x38]
+        r.box_fn[0] = kFitBoxFn; r.box_fn[1] = 0;                         // stp x8, xzr, [x19, #0x48]
+        r.sphere_fn[0] = kFitSphereFn; r.sphere_fn[1] = 0;                // stp x8, xzr, [x19, #0x38]
         sun_shadow_lispsm_fit(r, r.camera_view, 1, &kLispsmFitArg, 0.0f, 0.0f);
 
         // B3..B5, B21: L = -(row 2 of the basis), unit; zero at or below the epsilon (or NaN)
@@ -76,8 +76,8 @@ void cascade_record_setup(CascadeFitRecord& r, const CascadeFitState& state, con
                 if (mx[k] == v[k]) r.corner_max[k] = c;
         }
     } else {                                                                  // B23
-        r.member_fn_48[0] = kPlainMemberFn48; r.member_fn_48[1] = 0;
-        r.member_fn_38[0] = kPlainMemberFn38; r.member_fn_38[1] = 0;
+        r.box_fn[0] = kPlainBoxFn; r.box_fn[1] = 0;   // stp x8, xzr, [x19, #0x48]
+        r.sphere_fn[0] = kPlainSphereFn; r.sphere_fn[1] = 0;   // stp x8, xzr, [x19, #0x38]
         std::memcpy(r.planes_view, r.light_view, sizeof r.planes_view);      // R+0x158..+0x1c8 to +0x238..
         std::memcpy(r.planes_proj, r.light_proj, sizeof r.planes_proj);
         cascade_planes_build(r.planes, r.planes_view, r.planes_proj, nullptr, 0, -1.0f, 1.0f);

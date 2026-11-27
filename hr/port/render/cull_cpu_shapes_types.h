@@ -108,11 +108,13 @@ enum class EventKind : uint32_t {
 /// The event record the code builds at sp+0x188 (0x8009cb74.., 0x8009c684..) and passes to the event sink
 struct EventRecord {
     EventKind kind = EventKind::kModel;   // +0x00
+    uint32_t unk_04 = 0;                  // +0x04: not written (the frame's earlier contents; region G's billboard
+                                          // matrix, cull_cpu_shapes_blocks)
     const void* model = nullptr;          // +0x08: the model (kModel) or the instance set's model (kInstance)
     const void* instance = nullptr;       // +0x10: 0, or the instance
     uint64_t unk_18 = 0;                  // +0x18: 0
     int32_t unk_20 = -1;                  // +0x20: -1
-    uint32_t unk_24 = 0;                  // +0x24: not written (the frame's earlier contents)
+    uint32_t unk_24 = 0;                  // +0x24: not written (the frame's earlier contents, as unk_04)
     uint64_t unk_28 = 0, unk_30 = 0, unk_38 = 0, unk_40 = 0;   // +0x28..+0x47: 0
 };
 

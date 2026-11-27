@@ -103,7 +103,9 @@ def main():
                         (UC_ARM64_REG_X3, PROJ), (UC_ARM64_REG_SP, STK + 0x8000), (UC_ARM64_REG_X30, RET)):
             uc.reg_write(r_, val)
         for i, v in enumerate((near, far, eps)): uc.reg_write(UC_ARM64_REG_S0 + i, fbits(v))
+        uc.ctl_flush_tb()
         uc.emu_start(FN, RET, count=200000)
+        assert uc.reg_read(UC_ARM64_REG_PC) == RET
         res = uc.mem_read(R, RSIZE)
         out.write(struct.pack('<12f16fffff', *cv, *cp, near, far, eps, 0.0))
         out.write(struct.pack('<B12f16f', fit_type, *st['lv'], *st['lp']))

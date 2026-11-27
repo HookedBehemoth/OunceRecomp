@@ -1,4 +1,4 @@
-// UNVERIFIED cascade_planes_build 0x80731c40 (816 instructions, 0x80731c40..0x807328fc, whole); see the header
+// Verified against 0x80731c40..0x807328fc by line on 2026-11-27: 0 deviations fixed; see the header
 #include "port/shadow/cascade_planes_build.h"
 
 #include <bit>

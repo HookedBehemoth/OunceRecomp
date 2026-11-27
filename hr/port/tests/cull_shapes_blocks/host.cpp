@@ -1,6 +1,6 @@
 // Runs hr/port/render/cull_cpu_shapes.cpp's cull_cpu_shapes_blocks (region G) on the cases emu.py wrote and compares
-// it with the engine's region G: the hook log (ids, arguments, the billboard matrix and the event record with its
-// unwritten words +0x04 and +0x24 masked) and the data region chunks after the run (the model's words written back at
+// it with the engine's region G: the hook log (ids, arguments, the billboard matrix and the event record, its
+// unwritten words +0x04 and +0x24 included: the stack fill, or the last billboard matrix's) and the data region chunks after the run (the model's words written back at
 // their engine offsets, the shape records and the slot blocks written in place), bitwise. The data region is mapped
 // at emu.py's address, so the slot, record, material and shape pointers are the engine's.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -ffunction-sections -Ihr
@@ -85,6 +85,8 @@ uint32_t blocks_event_has_listeners(uint64_t, BlocksModel& m) { log(6, mp(m) + 0
 void blocks_event_invoke(uint64_t, BlocksModel& m, const EventRecord* r) {
     uint8_t b[64] = {};
     wrm<uint32_t>(reinterpret_cast<uint64_t>(b), (uint32_t)r->kind);
+    wrm<uint32_t>(reinterpret_cast<uint64_t>(b + 4), r->unk_04);
+    wrm<uint32_t>(reinterpret_cast<uint64_t>(b + 0x24), r->unk_24);
     wrm<uint64_t>(reinterpret_cast<uint64_t>(b + 8), r->model == &m ? MODEL : 0xbad);
     wrm<uint64_t>(reinterpret_cast<uint64_t>(b + 0x10), reinterpret_cast<uint64_t>(r->instance));
     wrm<uint64_t>(reinterpret_cast<uint64_t>(b + 0x18), r->unk_18);
@@ -196,6 +198,7 @@ int main(int argc, char** argv) {
         g.frame_half = rdm<uint32_t>(CHAIN + 0x38c);
         for (int i = 0; i < 16; i++) g.members.offset[i] = rdm<uint32_t>(TABLE + 0xc * i + 4);
         EventRecord rec;
+        rec.unk_04 = rec.unk_24 = 0xa5a5a5a5u;   // emu.py's stack fill: the frame's earlier contents
         g_m = &m;
         g_views = views;
         g_log.clear();
@@ -210,7 +213,6 @@ int main(int argc, char** argv) {
         bool ok_log = g_log.size() == want.size();
         for (size_t i = 0; ok_log && i < want.size(); i++) {
             Entry w = want[i], gt = g_log[i];
-            if (w.id == 7) std::memset(w.extra + 4, 0, 4), std::memset(w.extra + 0x24, 0, 4);
             ok_log = w.id == gt.id && !std::memcmp(w.a, gt.a, sizeof w.a) && !std::memcmp(w.extra, gt.extra, 64);
             if (!ok_log && bad_log < 5)
                 std::fprintf(stderr, "case %u log %zu: want id %u %lx %lx %lx %lx got id %u %lx %lx %lx %lx\n", ci, i, w.id,

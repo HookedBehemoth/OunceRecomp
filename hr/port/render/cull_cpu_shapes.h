@@ -112,12 +112,18 @@ void shape_instance_seed_store(ShapeInstance& inst, const MemberTable& tab);
 //   F   cull_cpu_shapes_model_lists   0x8009fa10..0x8009fff8 (+ blocks): the model manager's shadow lists
 //   E2  cull_cpu_shapes_shape_lists   0x800a0004..0x800a1c60 (+ blocks): the per-view shape queues and their copy
 //       into the views' lists, with the submesh runs (cull_cpu_shapes_submesh_runs, 0x800a0880..)
-//   G   cull_cpu_shapes_blocks        0x800a1c60..0x800a1de0 (+ blocks), 0x8009fa30: the unit blocks (UNVERIFIED)
+//   G   cull_cpu_shapes_blocks        0x800a1c60..0x800a1de0 (+ blocks), 0x8009fa30: the unit blocks
 // The dispatch 0x8009bdd8..0x8009c128 is cull::cull_model_views_call(index, model, x28 views, [sp+0x158] count,
 // sp+0x188 records, [sp+0x148] calc, w27 mask, F, [sp+0x104] arena) with the index of cull_cpu_shapes_views_index; its
 // result goes to w27 and region E1 stores it (0x8009f9fc). When the table entry is cull_model_views_19 / _27 / _51 the
-// engine runs an inlined copy instead (0x8009be88.., 0x8009bfb8.., 0x8009be0c..: the visible view list at sp+0x8c0,
-// then the shared loop 0x8009dadc..); that the copies equal the table entries is I (not compared line by line).
+// engine runs an inlined copy instead (C, by reachability): 19 from 0x8009be88 (its view loop 0x8009dadc..), 27 from
+// 0x8009bfb8 (its loop 0x800a3d54..), 51 from 0x8009be0c (via 0x8009c130); each first builds the visible view list at
+// sp+0x8c0. The three copies are disjoint (2147 / 2335 / 2136 instructions up to 0x8009f9f8) but for 0x8009c1e0..
+// 0x8009c1e4 and the tail 0x8009f9dc..0x8009f9f4, which stores the records' terminator (the table entries store their
+// own; the call path 0x8009c124 skips the tail). That the copies equal the table entries is I: not read line by line;
+// a differential emulation (dispatch 0x8009bd3c to 0x8009f9f8, inline against the table entry forced at 0x8009bddc, on
+// lazily generated memory, every non-stack write, the records and the call log compared; work/re-scratch/p2/gm/g/
+// inl.py) gave 0 differences in 181 runs, covering about 70% of the entries' instructions but 18% of the copies'.
 
 // ---- the integration: engine functions region A calls (not ported) --------------------------------------------------
 
@@ -285,7 +291,7 @@ bool cull_cpu_shapes_submesh_runs(ItemSubmeshRuns& lr, const ShapeCullEntry& ent
                                   const SubmeshOccluder* o, const cull::CullVolume& cv);
 
 
-// ---- region G (UNVERIFIED) ------------------------------------------------------------------------------------------
+// ---- region G -------------------------------------------------------------------------------------------------------
 //
 // cull_cpu_shapes region G, 0x800a1c60..0x800a1de0 with its out-of-line blocks (0x800a200c..0x800a2a84,
 // 0x800a2c1c..0x800a2c38, 0x800a2d94..0x800a2f64, 0x800a3150..0x800a3480, 0x800a36f0..0x800a370c,
@@ -295,6 +301,11 @@ bool cull_cpu_shapes_submesh_runs(ItemSubmeshRuns& lr, const ShapeCullEntry& ent
 // word +0x2f8, the unit update (vfunc +0x320, inlined when g_84ca3160: the placement members 5 / 7 / 8 into every slot
 // of the current copy, then the skeleton palette and the unit worlds), the shapes' instance lists and the refresh of
 // the current ring copy's stale c4 members from the other copies, and the materials' c5 copies. Then the model event.
+// Verified against 0x800a1c60..0x800a1de0, 0x800a200c..0x800a2a84, 0x800a2c1c..0x800a2c38, 0x800a2d94..0x800a2f64,
+// 0x800a3150..0x800a3480, 0x800a36f0..0x800a370c, 0x800a3830..0x800a38d8, 0x800a3954, 0x800a3aac..0x800a3c68 and
+// 0x8009fa30 by line on 2026-11-27: 1 deviation fixed (the billboard matrix is built at sp+0x8c0, the event record's
+// place: the record's unwritten words +0x04 / +0x24 keep its c[0][1] / c[2][1]; the port left them). Differential
+// test: tests/cull_shapes_blocks (its masking of those two words removed).
 
 /// The model's vtable slots region G reads (guest code addresses)
 struct BlocksVtable {

@@ -69,7 +69,7 @@ void sun_shadow_lispsm_fit(CascadeFitRecord& record, float* camera_view, uint32_
 namespace {
 // The modelled fields: (engine offset, host pointer, size)
 std::vector<Field> fields(const CascadeFitRecord& r) {
-    return {{0x38, r.member_fn_38, 16}, {0x48, r.member_fn_48, 16}, {0x70, &r.matrix_calc_type, 4},
+    return {{0x38, r.sphere_fn, 16}, {0x48, r.box_fn, 16}, {0x70, &r.matrix_calc_type, 4},
             {0x130, &r.same_point_epsilon, 4}, {0x138, r.corner_min, 12}, {0x144, &r.near_distance, 4},
             {0x148, r.corner_max, 12}, {0x154, &r.far_distance, 4}, {0x158, r.light_view, 48},
             {0x188, r.light_proj, 64}, {0x238, r.planes_view, 48}, {0x268, r.planes_proj, 64},
