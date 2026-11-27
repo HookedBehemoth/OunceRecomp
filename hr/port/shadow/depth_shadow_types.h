@@ -104,6 +104,9 @@ struct CascadeFitRecord {
     float far_distance = 0;               // +0x154
     float light_view[12] = {};            // +0x158: 3x4 (the light basis' x1)
     float light_proj[16] = {};            // +0x188: 4x4 (x2)
+    float warp_view[12] = {};             // +0x1c8: sun_shadow_lispsm_fit's LiSPSM path (type 0): the light-space
+                                          // LookAt toward the light's post-projection direction (3x4)
+    float warp_proj[16] = {};             // +0x1f8: that path's frustum projection times the near-plane translation
     float planes_view[12] = {};           // +0x238: light_view's copy (fit type != 1)
     float planes_proj[16] = {};           // +0x268: light_proj's copy
     float camera_view[12] = {};           // +0x2e8: the caller's a1 (3x4); sun_shadow_lispsm_fit's x1
@@ -111,6 +114,9 @@ struct CascadeFitRecord {
     float boxes[12][6] = {};              // +0x358 + 0x18·k: (FLT_MAX ×3, -FLT_MAX ×3) on exit
     cull::ShadowCascadePlanes planes;     // +0x490 / +0x494
     uint8_t fit_type = 0;                 // +0x614 (strb): the fit state's +0x70 byte
+    float fit_offset[2] = {};             // +0x618 / +0x61c: sun_shadow_lispsm_fit's box offset in units of the box
+                                          // (0 unless the type-2 snap: (min - (centre - diameter/2)) / extent)
+    float fit_scale[2] = {};              // +0x620 / +0x624: 1, or the type-2 snap's extent / extent (1 or the NaN)
 };
 
 /// sun_shadow_cascade_setup's x1 (F+0x152c): the read fields

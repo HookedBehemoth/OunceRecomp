@@ -1,4 +1,8 @@
-// STATUS 2026-11-27: deviation found (NaN sign: the host's 0xffc00000 where the engine gives the default NaN 0x7fc00000), fix pending. The bitwise test found it; the verification line below did not check NaN-producing operations.
+// Verified bitwise 2026-11-27 (NaN sign and payload included): the rewrite onto math/a64_arith.h (every float
+// operation the A64 instruction's, in the code's operand order; local fneg / fnmul / fnmsub / fnmadd and the double
+// fsub / fmul / fmadd for the look-at translations) checked against 0x8049e1b4..0x8049e51c, 0x8049e8d4..0x8049ec4c
+// and 0x8049ecb4..0x8049ecf0 by line; tests/light_camera 20000 + 20000 cases on seeds 1..3: 0 differ (before it:
+// about 150 box and 4300 camera cases differed per seed, the host's 0xffc00000).
 // Verified against 0x8049def4..0x8049dfdc and 0x8049e160..0x8049ef5c (with their out-of-line blocks) by line on
 // 2026-11-27: 3 deviations fixed. Differential test: hr/port/tests/light_camera/.
 // The local depth shadow's box and light camera: the two sections of light_local_shadow_update (0x8049dd00, called

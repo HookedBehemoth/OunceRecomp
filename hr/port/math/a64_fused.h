@@ -6,7 +6,7 @@
 //   fnmadd n, m, a: FPMulAdd(FPNeg(a), FPNeg(n), m) = -a - n * m, fused.
 // The double forms the sun shadow's LiSPSM fit uses (fadd / fsub / fmul / fdiv / fmsub d) and fcvt between the two
 // (a NaN keeps its payload, made quiet). Each function is the instruction named, its operands in the instruction's
-// order. Tested with the ports that use them (tests/sun_shadow_slice_body, tests/sun_shadow_lispsm_fit).
+// order; fcvtzs / scvtf for 32-bit integers. Tested with the ports that use them (tests/sun_shadow_slice_body, tests/sun_shadow_lispsm_fit).
 #pragma once
 
 #include <bit>
@@ -65,6 +65,15 @@ inline double dmadd(double n, double m, double a) {
 }
 /// fmsub d, dn, dm, da: da - dn * dm, fused
 inline double dmsub(double n, double m, double a) { return dmadd(dneg(n), m, a); }
+/// fcvtzs w, s (and fcvtzs s, s's 32-bit lane): toward zero, saturating, NaN 0
+inline int32_t fcvtzs_w(float s) {
+    if (is_nan(s)) return 0;
+    if (s >= 2147483648.0f) return INT32_MAX;
+    if (s <= -2147483648.0f) return INT32_MIN;
+    return static_cast<int32_t>(s);
+}
+/// scvtf s, w (and scvtf s, s on a 32-bit lane): round to nearest
+inline float scvtf_s(int32_t w) { return static_cast<float>(w); }
 /// fcvt d, s: a NaN keeps its sign and payload (shifted up), made quiet
 inline double fcvt_d(float s) {
     if (!is_nan(s)) return static_cast<double>(s);

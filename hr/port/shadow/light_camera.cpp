@@ -1,15 +1,20 @@
-// Verified against 0x8049def4..0x8049dfdc and 0x8049e160..0x8049ef5c by line on 2026-11-27: 3 deviations fixed
+// Verified against 0x8049def4..0x8049dfdc and 0x8049e160..0x8049ef5c by line on 2026-11-27: 3 deviations fixed;
+// then bitwise (the a64_arith rewrite below; tests/light_camera seeds 1..3: 0 differ)
 // The local depth shadow's box and light camera; the overview and the spans are in shadow/light_camera.h.
-// Exactness: every fmadd / fmla / fnmsub is std::fma with the code's operand order; the vector fmla chains are kept
-// lane by lane (the zero lanes included, so 0 × inf gives the code's NaN); the min / max scans keep the code's
+// Exactness: every instruction is math/a64_arith.h's (or the sign-changing forms and the double ones below, built on
+// it) with the code's operand order, so a NaN result is A64's (which operand's NaN, quieted; the default NaN
+// 0x7fc00000; fnmul / fnmsub / fnmadd negate before or after as FPNeg does); the vector fmla chains are kept lane by
+// lane (the zero lanes included, so 0 × inf gives the code's NaN); the min / max scans keep the code's
 // candidate-first compares (a NaN candidate never replaces the running value); the look-at translations are in
-// double as the code computes them.
+// double as the code computes them. The box corners are the code's 24 sums, each in its own operand order.
 #include "port/shadow/light_camera.h"
 
+#include <bit>
 #include <cmath>
 #include <cstring>
 
 #include "port/a64.h"
+#include "port/math/a64_arith.h"
 
 namespace hr::port::shadow {
 
@@ -42,6 +47,54 @@ constexpr float kUpFallback[3] = {0.0f, 1.0f, 0.0f};
 
 float bits(uint32_t u) { return f32_from_bits(u); }
 
+using a64::fadd;
+using a64::fdiv;
+using a64::fmadd;
+using a64::fmul;
+using a64::fsqrt;
+using a64::fsub;
+
+/// fneg: the sign bit only (a NaN keeps its payload and signalling bit)
+float fneg(float v) { return f32_from_bits(f32_bits(v) ^ 0x80000000u); }
+/// fnmul s, sn, sm: FPNeg(FPMul(n, m))
+float fnmul(float n, float m) { return fneg(fmul(n, m)); }
+/// fnmsub s, sn, sm, sa: FPMulAdd(FPNeg(a), n, m) = n * m - a, fused
+float fnmsub(float n, float m, float a) { return fmadd(n, m, fneg(a)); }
+/// fnmadd s, sn, sm, sa: FPMulAdd(FPNeg(a), FPNeg(n), m) = -a - n * m, fused
+float fnmadd(float n, float m, float a) { return fmadd(fneg(n), m, fneg(a)); }
+
+// The double fsub / fmul / fmadd with A64's NaN results (FPProcessNaNs / FPProcessNaNs3 as math/a64_arith.h's float
+// forms; the default NaN 0x7ff8000000000000). fcvt between float and double is the host's: x86's cvtss2sd /
+// cvtsd2ss quiet a signalling NaN and keep its sign and (shifted) payload as FPConvertNaN does.
+bool d_is_nan(double x) { return (std::bit_cast<uint64_t>(x) & 0x7fffffffffffffffull) > 0x7ff0000000000000ull; }
+bool d_is_snan(double x) { return d_is_nan(x) && !(std::bit_cast<uint64_t>(x) & 0x0008000000000000ull); }
+double d_quiet(double x) { return std::bit_cast<double>(std::bit_cast<uint64_t>(x) | 0x0008000000000000ull); }
+double d_default_nan() { return std::bit_cast<double>(0x7ff8000000000000ull); }
+double d_or_default(double r) { return d_is_nan(r) ? d_default_nan() : r; }
+bool d_nans2(double a, double b, double& out) {
+    if (d_is_snan(a)) return out = d_quiet(a), true;
+    if (d_is_snan(b)) return out = d_quiet(b), true;
+    if (d_is_nan(a)) return out = a, true;
+    if (d_is_nan(b)) return out = b, true;
+    return false;
+}
+/// fsub d, dn, dm
+double dsub(double n, double m) { double o; return d_nans2(n, m, o) ? o : d_or_default(n - m); }
+/// fmul d, dn, dm
+double dmul(double n, double m) { double o; return d_nans2(n, m, o) ? o : d_or_default(n * m); }
+/// fmadd d, dn, dm, da
+double dmadd(double n, double m, double a) {
+    const bool inf_zero = (std::isinf(n) && m == 0.0) || (n == 0.0 && std::isinf(m));
+    if (d_is_nan(a) && !d_is_snan(a) && inf_zero) return d_default_nan();
+    if (d_is_snan(a)) return d_quiet(a);
+    if (d_is_snan(n)) return d_quiet(n);
+    if (d_is_snan(m)) return d_quiet(m);
+    if (d_is_nan(a)) return a;
+    if (d_is_nan(n)) return n;
+    if (d_is_nan(m)) return m;
+    return d_or_default(std::fma(n, m, a));
+}
+
 /// fcmp a, b as NZCV (unordered: 0011)
 uint32_t fcmp_nzcv(float a, float b) {
     if (std::isnan(a) || std::isnan(b)) return 0x3u;
@@ -56,13 +109,13 @@ bool cond_gt(uint32_t nzcv) {
 
 /// fmla vd.4s, vn.4s, vm.s[i]: vd[k] = fma(vn[k], s, vd[k])
 void fmla(Vec4& d, const Vec4& n, float s) {
-    for (int k = 0; k < 4; k++) d.v[k] = std::fma(n.v[k], s, d.v[k]);
+    for (int k = 0; k < 4; k++) d.v[k] = fmadd(n.v[k], s, d.v[k]);
 }
 
 /// fmul vd.4s, vn.4s, vm.s[i]
 Vec4 fmul(const Vec4& n, float s) {
     Vec4 r;
-    for (int k = 0; k < 4; k++) r.v[k] = n.v[k] * s;
+    for (int k = 0; k < 4; k++) r.v[k] = fmul(n.v[k], s);
     return r;
 }
 
@@ -75,7 +128,7 @@ Vec4 row(const float (&m)[4]) {
 /// A normalize of (x, y, z) as the look-at inlines it (and f_8002b0a0): the length from fmul / fmadd / fsqrt; at or
 /// below the epsilon (b.ls: a NaN length goes on) zero; an infinite length rescales by 2^-65 first.
 void normalize3(float x, float y, float z, float& ox, float& oy, float& oz) {
-    const float len = std::sqrt(std::fma(z, z, std::fma(y, y, x * x)));
+    const float len = fsqrt(fmadd(z, z, fmadd(y, y, fmul(x, x))));
     if (!(len > bits(kNormalizeEpsilonBits)) && !std::isnan(len)) {   // b.ls: C == 0 || Z == 1
         ox = 0;
         oy = 0;
@@ -84,35 +137,47 @@ void normalize3(float x, float y, float z, float& ox, float& oy, float& oz) {
     }
     if (len == INFINITY) {                                              // b.eq
         const float k = bits(kInfRescaleBits);
-        const float sx = x * k, sy = y * k, sz = z * k;
-        const float l2 = std::sqrt(std::fma(sz, sz, std::fma(sy, sy, sx * sx)));
-        const float inv = 1.0f / l2;
-        ox = inv * sx;
-        oy = inv * sy;
-        oz = inv * sz;
+        const float sx = fmul(x, k), sy = fmul(y, k), sz = fmul(z, k);
+        const float l2 = fsqrt(fmadd(sz, sz, fmadd(sy, sy, fmul(sx, sx))));
+        const float inv = fdiv(1.0f, l2);
+        ox = fmul(inv, sx);
+        oy = fmul(inv, sy);
+        oz = fmul(inv, sz);
         return;
     }
-    const float inv = 1.0f / len;
-    ox = inv * x;
-    oy = inv * y;
-    oz = inv * z;
+    const float inv = fdiv(1.0f, len);
+    ox = fmul(inv, x);
+    oy = fmul(inv, y);
+    oz = fmul(inv, z);
 }
 
-/// A box corner component as the code builds it: other1 × 0 and other2 × 0 added in the code's association
-/// (x: z·0 + (y·0 + x); y: z·0 + (y + x·0); z: z + (y·0 + x·0))
-void corner(const float (&lo)[3], const float (&hi)[3], int index, float& cx, float& cy, float& cz) {
-    const float x = (index & 1) ? hi[0] : lo[0];
-    const float y = (index & 2) ? hi[1] : lo[1];
-    const float z = (index & 4) ? hi[2] : lo[2];
-    const float zero = 0.0f;                                            // movi d23
-    cx = (z * zero) + ((y * zero) + x);
-    cy = (z * zero) + (y + (x * zero));
-    cz = z + ((y * zero) + (x * zero));
+/// 0x8049e1b4..0x8049e27c: the box's eight corners (index bit 0: x max, bit 1: y max, bit 2: z max), each component
+/// the coordinate plus the other two times 0 (movi d23), in the code's shared sums and operand orders
+void corners(const float (&lo)[3], const float (&hi)[3], float (&c)[8][3]) {
+    const float zero = 0.0f;
+    const float xl = lo[0], yl = lo[1], zl = lo[2], xh = hi[0], yh = hi[1], zh = hi[2];
+    const float xh0 = fmul(xh, zero), yh0 = fmul(yh, zero), xl0 = fmul(xl, zero), yl0 = fmul(yl, zero);
+    const float zh0 = fmul(zh, zero), zl0 = fmul(zl, zero);
+    // the x / y pairs: x + y·0 (x), y + x·0 (y), x·0 + y·0 (z), per (x, y) choice
+    const float x_hh = fadd(yh0, xh), y_hh = fadd(yh, xh0), z_hh = fadd(yh0, xh0);   // s17, s5, s6
+    const float x_lh = fadd(yh0, xl), y_lh = fadd(yh, xl0), z_lh = fadd(yh0, xl0);   // s7, s16, s0
+    const float x_ll = fadd(yl0, xl), y_ll = fadd(yl, xl0), z_ll = fadd(yl0, xl0);   // s1, s22, s2
+    const float x_hl = fadd(xh, yl0), y_hl = fadd(xh0, yl), z_hl = fadd(xh0, yl0);   // s3, s18, s4
+    const float r[8][3] = {
+        {fadd(zl0, x_ll), fadd(zl0, y_ll), fadd(z_ll, zl)},                              // s11, s13, s9
+        {fadd(x_hl, zl0), fadd(y_hl, zl0), fadd(z_hl, zl)},                              // s10, s15, s2
+        {fadd(x_lh, zl0), fadd(y_lh, zl0), fadd(z_lh, zl)},                              // s7, s16, s18
+        {fadd(x_hh, zl0), fadd(y_hh, zl0), fadd(z_hh, zl)},                              // s3, s4, s5
+        {fadd(zh0, x_ll), fadd(zh0, y_ll), fadd(zh, z_ll)},                              // s14, s12, s8
+        {fadd(zh0, x_hl), fadd(zh0, y_hl), fadd(zh, z_hl)},                              // s29, s30, s31
+        {fadd(zh0, x_lh), fadd(zh0, y_lh), fadd(z_lh, zh)},                              // s26, s27, s28
+        {fadd(zh0, x_hh), fadd(zh0, y_hh), fadd(z_hh, zh)}};                             // s24, s25, s21
+    std::memcpy(c, r, sizeof r);
 }
 
-/// p = fma(r.z, cz, fma(r.y, cy, fma(r.x, cx, r.w)))
+/// p = fmadd(r.z, cz, fmadd(r.y, cy, fmadd(r.x, cx, r.w)))
 float row_point(const float (&r)[4], float cx, float cy, float cz) {
-    return std::fma(r[2], cz, std::fma(r[1], cy, std::fma(r[0], cx, r[3])));
+    return fmadd(r[2], cz, fmadd(r[1], cy, fmadd(r[0], cx, r[3])));
 }
 
 /// 0x8049e388..0x8049e520: the LookAt camera's inline matrix update
@@ -121,20 +186,20 @@ void look_at_update(LightCamera& c) {
     const double ax = c.at_d[0], ay = c.at_d[1], az = c.at_d[2];
     if (ez == az && ey == ay && ex == ax) return;                       // cset eq; fccmp; b.eq; tbnz
     // z = normalize((float)(eye − at))
-    const float dx = (float)(ex - ax), dy = (float)(ey - ay), dz = (float)(ez - az);
+    const float dx = (float)dsub(ex, ax), dy = (float)dsub(ey, ay), dz = (float)dsub(ez, az);
     float zx, zy, zz;
     normalize3(dx, dy, dz, zx, zy, zz);
     // x = normalize(up × z)
     const float ux = c.up[0], uy = c.up[1], uz = c.up[2];
-    const float cx = std::fma(uy, zz, -(uz * zy));                     // fnmsub s17, s7, s3, s17
-    const float cy = std::fma(uz, zx, -(ux * zz));                     // fnmsub s18, s16, s5, s18
-    const float cz = std::fma(ux, zy, -(uy * zx));                     // fnmsub s19, s19, s4, s7
+    const float cx = fnmsub(uy, zz, fmul(uz, zy));                     // fnmsub s17, s7, s3, s17
+    const float cy = fnmsub(uz, zx, fmul(ux, zz));                     // fnmsub s18, s16, s5, s18
+    const float cz = fnmsub(ux, zy, fmul(uy, zx));                     // fnmsub s19, s19, s4, s7
     float xx, xy, xz;
     normalize3(cx, cy, cz, xx, xy, xz);
     // y = z × x
-    const float yx = std::fma(xz, zy, -(xy * zz));
-    const float yy = std::fma(xx, zz, -(xz * zx));
-    const float yz = std::fma(xy, zx, -(xx * zy));
+    const float yx = fnmsub(xz, zy, fmul(xy, zz));
+    const float yy = fnmsub(xx, zz, fmul(xz, zx));
+    const float yz = fnmsub(xy, zx, fmul(xx, zy));
     c.view[0][0] = xx;
     c.view[0][1] = xy;
     c.view[0][2] = xz;
@@ -145,32 +210,32 @@ void look_at_update(LightCamera& c) {
     c.view[1][1] = yy;
     c.view[1][2] = yz;
     // the translations, in double
-    const double tx = std::fma(ex, (double)xx, std::fma(ey, (double)xy, ez * (double)xz));
-    const double ty = std::fma(ez, (double)yz, std::fma(ey, (double)yy, ex * (double)yx));
-    const double tz = std::fma(ex, (double)zx, std::fma(ey, (double)zy, ez * (double)zz));
-    c.view[0][3] = -(float)tx;
-    c.view[1][3] = -(float)ty;
-    c.view[2][3] = -(float)tz;
+    const double tx = dmadd(ex, (double)xx, dmadd(ey, (double)xy, dmul(ez, (double)xz)));
+    const double ty = dmadd(ez, (double)yz, dmadd(ey, (double)yy, dmul(ex, (double)yx)));
+    const double tz = dmadd(ex, (double)zx, dmadd(ey, (double)zy, dmul(ez, (double)zz)));
+    c.view[0][3] = fneg((float)tx);
+    c.view[1][3] = fneg((float)ty);
+    c.view[2][3] = fneg((float)tz);
 }
 
 /// 0x8049e928..0x8049e9e8: the ortho projection's inline update
 void ortho_update(LightProjection& p, float left, float right, float bottom, float top, float near_z, float far_z,
                   int32_t global_depth_mode) {
     float (&m)[4][4] = p.matrix;
-    const float sum_x = right + left;
-    const float sum_y = bottom + top;
+    const float sum_x = fadd(right, left);
+    const float sum_y = fadd(bottom, top);
     m[0][1] = 0;
     m[0][2] = 0;                                                        // str xzr, [+0x1a8]
     m[1][0] = 0;
     m[1][2] = 0;
-    const float width = right - left;
-    const float height = top - bottom;
-    const float half_h = height * kHalf;
-    m[1][1] = 2.0f / height;
-    const float half_w = width * kHalf;
-    m[0][0] = 2.0f / width;
-    m[0][3] = (sum_x * kMinusHalf) / half_w;
-    m[1][3] = (sum_y * kMinusHalf) / half_h;
+    const float width = fsub(right, left);
+    const float height = fsub(top, bottom);
+    const float half_h = fmul(height, kHalf);
+    m[1][1] = fdiv(2.0f, height);
+    const float half_w = fmul(width, kHalf);
+    m[0][0] = fdiv(2.0f, width);
+    m[0][3] = fdiv(fmul(sum_x, kMinusHalf), half_w);
+    m[1][3] = fdiv(fmul(sum_y, kMinusHalf), half_h);
     // (a, b): (near, far), or (far, near) with flags bit 0
     float a = near_z, b = far_z;
     if (p.flags & 1) {
@@ -181,13 +246,13 @@ void ortho_update(LightProjection& p, float left, float right, float bottom, flo
     m[2][1] = 0;                                                        // str xzr, [+0x1c4]
     int32_t mode = p.depth_mode;                                        // ldrsb
     if (mode == 2) mode = global_depth_mode;
-    const float inv = 1.0f / (b - a);
+    const float inv = fdiv(1.0f, fsub(b, a));
     if (mode == 0) {
-        m[2][2] = inv * kMinusTwo;
-        m[2][3] = (far_z + near_z) * -inv;
+        m[2][2] = fmul(inv, kMinusTwo);
+        m[2][3] = fmul(fadd(far_z, near_z), fneg(inv));
     } else if (mode == 1) {
-        m[2][2] = -inv;
-        m[2][3] = a * -inv;
+        m[2][2] = fneg(inv);
+        m[2][3] = fmul(a, fneg(inv));
     }
     m[3][0] = 0;
     m[3][1] = 0;
@@ -203,7 +268,7 @@ void rotate_default(LightProjection& p) {
     std::memcpy(r[1], m[1], sizeof r[1]);
     std::memcpy(r[3], m[3], sizeof r[3]);                               // str q2, [x22, #0x70]
     auto neg_row = [](float (&d)[4], const float (&s)[4]) {
-        for (int k = 0; k < 4; k++) d[k] = -s[k];
+        for (int k = 0; k < 4; k++) d[k] = fneg(s[k]);
     };
     switch (p.rotation) {
     case 1:                                                             // B356, B360
@@ -230,10 +295,10 @@ void rotate_default(LightProjection& p) {
     // B116: the z row by the scale and offset
     const float scale = p.rotate_scale;
     const float offset = p.rotate_offset;
-    r[2][1] = scale * m[2][1];
-    r[2][0] = scale * m[2][0];
-    r[2][2] = std::fma(offset, m[3][2], m[2][2]) * scale;              // fmla s5, s4, v2.s[2]; fmul
-    r[2][3] = std::fma(offset, m[3][3], scale * m[2][3]);
+    r[2][1] = fmul(scale, m[2][1]);
+    r[2][0] = fmul(scale, m[2][0]);
+    r[2][2] = fmul(fmadd(offset, m[3][2], m[2][2]), scale);            // fmla s5, s4, v2.s[2]; fmul
+    r[2][3] = fmadd(offset, m[3][3], fmul(scale, m[2][3]));
 }
 
 }  // namespace
@@ -254,18 +319,18 @@ bool light_local_shadow_box(LocalShadowLight& light) {
     if (light.flags & LocalLightFlag::kNoBox9) return false;
     if (!(light.flags & LocalLightFlag::kEnabled)) return false;
     light.flags |= LocalLightFlag::kBoxUpdated;                         // ldset w28 (2)
-    const float cx = (x1 + x0) * kHalf;
-    const float cy = (y1 + y0) * kHalf;
-    const float cz = (z1 + z0) * kHalf;
-    const float hx = ((x1 - x0) + light.box_pad[0]) * kHalf;
-    const float hy = ((y1 - y0) + light.box_pad[1]) * kHalf;
-    const float hz = ((z1 - z0) + light.box_pad[2]) * kHalf;
-    light.box_min[0] = cx - hx;
-    light.box_max[0] = hx + cx;
-    light.box_min[1] = cy - hy;
-    light.box_max[1] = hy + cy;
-    light.box_min[2] = cz - hz;
-    light.box_max[2] = hz + cz;
+    const float cx = fmul(fadd(x1, x0), kHalf);
+    const float cy = fmul(fadd(y1, y0), kHalf);
+    const float cz = fmul(fadd(z1, z0), kHalf);
+    const float hx = fmul(fadd(fsub(x1, x0), light.box_pad[0]), kHalf);
+    const float hy = fmul(fadd(fsub(y1, y0), light.box_pad[1]), kHalf);
+    const float hz = fmul(fadd(fsub(z1, z0), light.box_pad[2]), kHalf);
+    light.box_min[0] = fsub(cx, hx);
+    light.box_max[0] = fadd(hx, cx);
+    light.box_min[1] = fsub(cy, hy);
+    light.box_max[1] = fadd(hy, cy);
+    light.box_min[2] = fsub(cz, hz);
+    light.box_max[2] = fadd(hz, cz);
     if (light.flags & LocalLightFlag::kBox14) {                         // ldclr 0x8000; ldset 0x8000
         light.flags &= ~LocalLightFlag::kBox15;
         light.flags |= LocalLightFlag::kBox15;
@@ -281,13 +346,17 @@ void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstan
     std::memcpy(light.camera_box_max, light.box_max, sizeof light.camera_box_max);
     std::memcpy(light.camera_box_min, light.box_min, sizeof light.camera_box_min);
     float c[8][3];
-    for (int i = 0; i < 8; i++) corner(light.camera_box_min, light.camera_box_max, i, c[i][0], c[i][1], c[i][2]);
-    const float sum_x = (((c[1][0] + c[0][0]) + (c[2][0] + c[3][0])) + ((c[4][0] + c[5][0]) + c[6][0])) + c[7][0];
-    const float sum_y = (((c[1][1] + c[0][1]) + (c[2][1] + c[3][1])) + ((c[4][1] + c[5][1]) + c[6][1])) + c[7][1];
-    const float sum_z = (((c[1][2] + c[0][2]) + (c[4][2] + c[5][2])) + ((c[2][2] + c[3][2]) + c[6][2])) + c[7][2];
-    const float ey = sum_y * kEighth;
-    const float ex = sum_x * kEighth;
-    const float ez = sum_z * kEighth;
+    corners(light.camera_box_min, light.camera_box_max, c);
+    auto sum = [&](int k, int a, int b, int d, int e) {   // ((c1 + c0) + (ca + cb)) + ((cd + ce) + c6)) + c7
+        return fadd(fadd(fadd(fadd(c[1][k], c[0][k]), fadd(c[a][k], c[b][k])), fadd(fadd(c[d][k], c[e][k]), c[6][k])),
+                    c[7][k]);
+    };
+    const float sum_x = sum(0, 2, 3, 4, 5);
+    const float sum_y = sum(1, 2, 3, 4, 5);
+    const float sum_z = sum(2, 4, 5, 2, 3);
+    const float ey = fmul(sum_y, kEighth);
+    const float ex = fmul(sum_x, kEighth);
+    const float ez = fmul(sum_z, kEighth);
     cam.eye[0] = ex;
     cam.eye[1] = ey;
     cam.eye[2] = ez;
@@ -295,9 +364,9 @@ void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstan
     cam.eye_d[1] = (double)ey;
     cam.eye_d[2] = (double)ez;
     const float dx = light.direction[0], dy = light.direction[1], dz = light.direction[2];
-    const float az = dz + ez;
-    const float ax = ex + dx;
-    const float ay = ey + dy;
+    const float az = fadd(dz, ez);
+    const float ax = fadd(ex, dx);
+    const float ay = fadd(ey, dy);
     cam.at[0] = ax;
     cam.at[1] = ay;
     cam.at[2] = az;
@@ -340,9 +409,9 @@ void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstan
         min_z = pz < min_z ? pz : min_z;
     }
     // ---- 0x8049e8d0..0x8049e914: the bounds into the projection ------------------------------------------------
-    const float extent = max_z - min_z;
-    const float lacking = light.min_depth - extent;
-    const float far_z = (extent < light.min_depth ? lacking : 0.0f) + max_z;   // fcmp; movi d4; fcsel mi
+    const float extent = fsub(max_z, min_z);
+    const float lacking = fsub(light.min_depth, extent);
+    const float far_z = fadd(extent < light.min_depth ? lacking : 0.0f, max_z);   // fcmp; movi d4; fcsel mi
     proj.top = max_y;
     proj.bottom = min_y;
     proj.dirty = 1;
@@ -392,25 +461,25 @@ void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstan
         const float m00 = v[0][0], m01 = v[0][1], m02 = v[0][2], m03 = v[0][3];
         const float m10 = v[1][0], m11 = v[1][1], m12 = v[1][2], m13 = v[1][3];
         const float m20 = v[2][0], m21 = v[2][1], m22 = v[2][2], m23 = v[2][3];
-        const float c00 = std::fma(m11, m22, -(m12 * m21));            // fnmul; fmla
-        const float c01 = std::fma(m20, m12, -(m10 * m22));            // fnmsub s19, s16, s2, s19
-        const float c02 = std::fma(m10, m21, -(m20 * m11));            // fnmsub s6, s7, s0, s6
-        const float det = std::fma(c02, m02, std::fma(c01, m01, c00 * m00));
+        const float c00 = fmadd(m11, m22, fnmul(m12, m21));            // fnmul; fmla
+        const float c01 = fnmsub(m20, m12, fmul(m10, m22));            // fnmsub s19, s16, s2, s19
+        const float c02 = fnmsub(m10, m21, fmul(m20, m11));            // fnmsub s6, s7, s0, s6
+        const float det = fmadd(c02, m02, fmadd(c01, m01, fmul(c00, m00)));
         if (det != 0.0f) {                                              // b.eq B121 (NaN: goes on)
-            const float inv = 1.0f / det;
-            const float r02 = std::fma(m01, m12, -(m02 * m11));
-            const float r12 = std::fma(m02, m10, -(m12 * m00));
-            const float r01 = std::fma(m02, m21, -(m01 * m22));
-            const float r11 = std::fma(m22, m00, -(m02 * m20));
-            const float r21 = std::fma(m20, m01, -(m21 * m00));
-            const float r22 = std::fma(m11, m00, -(m10 * m01));
-            const float a00 = inv * c00, a10 = inv * c01, a20 = inv * c02;
-            const float a02 = inv * r02, a12 = inv * r12;
-            const float a01 = inv * r01, a11 = inv * r11;
-            const float a21 = inv * r21, a22 = inv * r22;
-            const float t0 = -std::fma(m23, a02, std::fma(m13, a01, m03 * a00));   // fnmadd
-            const float t1 = -std::fma(m23, a12, std::fma(m13, a11, m03 * a10));
-            const float t2 = -std::fma(m23, a22, std::fma(m13, a21, m03 * a20));
+            const float inv = fdiv(1.0f, det);
+            const float r02 = fnmsub(m01, m12, fmul(m02, m11));
+            const float r12 = fnmsub(m02, m10, fmul(m12, m00));
+            const float r01 = fnmsub(m02, m21, fmul(m01, m22));
+            const float r11 = fnmsub(m22, m00, fmul(m02, m20));
+            const float r21 = fnmsub(m20, m01, fmul(m21, m00));
+            const float r22 = fnmsub(m11, m00, fmul(m10, m01));
+            const float a00 = fmul(inv, c00), a10 = fmul(inv, c01), a20 = fmul(inv, c02);
+            const float a02 = fmul(inv, r02), a12 = fmul(inv, r12);
+            const float a01 = fmul(inv, r01), a11 = fmul(inv, r11);
+            const float a21 = fmul(inv, r21), a22 = fmul(inv, r22);
+            const float t0 = fnmadd(m23, a02, fmadd(m13, a01, fmul(m03, a00)));
+            const float t1 = fnmadd(m23, a12, fmadd(m13, a11, fmul(m03, a10)));
+            const float t2 = fnmadd(m23, a22, fmadd(m13, a21, fmul(m03, a20)));
             i0 = Vec4{{a00, a01, a02, t0}};
             i1 = Vec4{{a10, a11, a12, t1}};
             i2 = Vec4{{a20, a21, a22, t2}};
@@ -422,17 +491,17 @@ void light_local_shadow_camera(LocalShadowLight& light, const LightCameraConstan
     const float near_p = proj.near_function == constants.near_default
                              ? proj.near_z
                              : call_light_projection_near(proj.near_function, light);
-    float depth = far_p - near_p;
-    if (!(depth >= 0.0f)) depth = -depth;                               // b.lt / fcsel lt: taken on NaN (negated)
+    float depth = fsub(far_p, near_p);
+    if (!(depth >= 0.0f)) depth = fneg(depth);                               // b.lt / fcsel lt: taken on NaN (negated)
     // the near for the offset: the field reloaded (default getNear), else getNear called a second time (0x804a0580)
     const float near_field = proj.near_function == constants.near_default
                                  ? proj.near_z
                                  : call_light_projection_near(proj.near_function, light);
-    float sx = proj.right + proj.right;
-    if (!(sx >= 0.0f)) sx = -sx;                                        // b.lt (NaN: negated)
-    float sy = proj.top + proj.top;
-    if (!(sy >= 0.0f)) sy = -sy;                                        // b.lt (NaN: negated)
-    const float zc = std::fma(std::fabs(near_field), kMinusTwo, depth) * kMinusHalf;   // fmadd s0, s0, s11, s16; fmul s9
+    float sx = fadd(proj.right, proj.right);
+    if (!(sx >= 0.0f)) sx = fneg(sx);                                   // b.lt (NaN: negated)
+    float sy = fadd(proj.top, proj.top);
+    if (!(sy >= 0.0f)) sy = fneg(sy);                                   // b.lt (NaN: negated)
+    const float zc = fmul(fmadd(std::fabs(near_field), kMinusTwo, depth), kMinusHalf);   // fmadd s0, s0, s11, s16; fmul s9
     const Vec4 ax_x{{1.0f, 0, 0, 0}};                                   // g_83e40760
     const Vec4 ax_y{{0, 1.0f, 0, 0}};                                   // g_83e414a0
     const Vec4 ax_z{{0, 0, 1.0f, zc}};                                  // sp+0x30 with lane 3 = zc

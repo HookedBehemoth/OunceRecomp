@@ -2231,4 +2231,4 @@
 83a72dc0 tera_height_range_from_record    # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0xa0: resource +0x1c / +0x1e = floor / ceil(record +0x20 / +0x24 x 2^14), int16 saturated
 83a72a40 tera_height_range_merge          # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x78: a node's resource range from its pyramid top and its children's; then f_8093dc50 unless resident # ?: caller not found
 80a34dd0 tera_tscb_format_map             # hr/port/terrain/height_bounds.h: a tscb type's +0x20 format to the descriptor's +5 (0x40 -> 0x14) # ?: the other values not read
-83a6fec0 tera_height_bounds_rebuild       # hr/port/terrain/height_bounds.h: terrain_tera_polish's call of the type's vfunc +0x50 with x1 = data +0x4c8, x3 = data +0x4c0 # ?: the rest not read
+83a6fec0 tera_height_bounds_rebuild       # hr/port/terrain/height_bounds.h: (desc, out, texels): tail-calls the desc +0x38 type's vfunc +0x50 (x3 = texels, w2 = desc +0x24, w4 = desc +0x1c, x5 = desc); 0 without a type or with +0x24 = 0; terrain_polish_readback passes data +0x4c8 / +0x4c0
