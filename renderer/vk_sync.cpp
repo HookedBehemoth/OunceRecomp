@@ -646,7 +646,9 @@ bool sync_wait_value(uint64_t value, uint64_t timeout_ns) {
     wi.semaphoreCount = 1;
     wi.pSemaphores = &timeline;
     wi.pValues = &value;
-    return vkWaitSemaphores(dev.device, &wi, timeout_ns) == VK_SUCCESS;
+    const VkResult r = vkWaitSemaphores(dev.device, &wi, timeout_ns);
+    if (r == VK_ERROR_DEVICE_LOST) device_lost("a timeline wait");   // (at once: no further submits)
+    return r == VK_SUCCESS;
 }
 uint64_t sync_send(uint64_t wait_value, const VkCommandBuffer* cbs, uint32_t n) {
     std::lock_guard ok(order_mu);

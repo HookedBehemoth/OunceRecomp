@@ -6,6 +6,7 @@
 
 #include "vk_internal.h"
 #include "vk_marks.h"
+#include "vk_fault.h"
 
 namespace hsd {
 
@@ -110,6 +111,7 @@ void device_lost(const char* why) {
     // process under the report and the capture being written)
     static std::mutex one;
     one.lock();
+    fault_report(why);
     marks_report(why);
     host->log_flush();
     abort();

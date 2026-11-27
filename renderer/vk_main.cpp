@@ -11,6 +11,7 @@
 #include <string>
 
 #include "vk_compute.h"
+#include "vk_fault.h"
 #include "vk_marks.h"
 #include "vk_passtime.h"
 #include "vk_pstats.h"
@@ -134,6 +135,7 @@ bool create_instance() {
     GPU_VK_INSTANCE(GPU_VK_LOAD)
 #undef GPU_VK_LOAD
     validation_instance_made(dev.instance);
+    fault_instance_made(dev.instance);   // (HOOKSHOT_GPU_FAULT: the binding reports' messenger)
     return true;
 }
 
@@ -200,6 +202,7 @@ bool create_device() {
     draw_device_extensions(exts, want, tail);   // (M2b: shader objects, null descriptors, dynamic state 3)
     query_device_extensions(exts, want, tail);   // (M5: conditional rendering, calibrated timestamps)
     marks_device_extensions(exts, want);   // (M6c: debug.marks, breadcrumbs for a lost device)
+    fault_device_extensions(exts, want, tail);   // (HOOKSHOT_GPU_FAULT: binding reports and the driver's fault info)
     // (M3a: a job is a rendering secondary executed among its caller's inline commands in one rendering)
     VkPhysicalDeviceMaintenance7FeaturesKHR m7{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_7_FEATURES_KHR};
     const bool has_m7 = has_extension(exts, VK_KHR_MAINTENANCE_7_EXTENSION_NAME);
@@ -236,6 +239,7 @@ bool create_device() {
     GPU_VK_DEVICE(GPU_VK_LOAD)
 #undef GPU_VK_LOAD
     vkGetDeviceQueue(dev.device, dev.queue_family, 0, &dev.queue);
+    fault_device_made();
     return true;
 }
 

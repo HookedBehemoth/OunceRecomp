@@ -547,7 +547,7 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
     frame_index = (frame_index + 1) % 3;
     {
         const auto w0 = clk::now();
-        vkWaitForFences(dev.device, 1, &f.done, VK_TRUE, UINT64_MAX);
+        if (vkWaitForFences(dev.device, 1, &f.done, VK_TRUE, UINT64_MAX) == VK_ERROR_DEVICE_LOST) device_lost("a present's fence wait");
         st_fence_wait_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - w0).count(), std::memory_order_relaxed);
     }
     if (gputime_on()) gputime_read();   // 
