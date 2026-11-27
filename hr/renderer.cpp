@@ -15,9 +15,9 @@
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "layouts.h"
-#include "port/ccs_model_sphere.h"
-#include "port/cull_instances_view.h"
-#include "port/instance_lod.h"
+#include "port/cull/instances_view.h"
+#include "port/cull/model_sphere.h"
+#include "port/lod/instance_lod.h"
 #include "task_prep_spv.h"
 #include "list_sort_spv.h"
 #include "slot_sum_spv.h"
@@ -2429,100 +2429,103 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         return true;
     };
     if (SceneInputs::ViewRecord vr; scene.main_view(vr)) {
-        namespace P = hr::port;
-        const ModelLod* L = scene.model_lod();
-        P::CameraRecord C;
-        view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, C.f08);
+        namespace C = hr::port::cull;
+        namespace L = hr::port::lod;
+        const ModelLod* ML = scene.model_lod();
+        C::CameraRecord cam;
+        view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, cam.side_planes);
         for (int r = 0; r < 3; r++)
-            for (int c = 0; c < 4; c++) C.fa8[r][c] = vr.view[4 * r + c];
-        C.f1c8 = vr.near;
-        C.f1e0 = 1.0f / std::tan(vr.fovy * 0.5f);
-        const P::CameraRecord* records[1] = {&C};
+            for (int c = 0; c < 4; c++) cam.view_rows[r][c] = vr.view[4 * r + c];
+        cam.near_distance = vr.near;
+        cam.inv_tan_half_fovy = 1.0f / std::tan(vr.fovy * 0.5f);
+        const C::CameraRecord* records[1] = {&cam};
         // (the engine's occluder (SceneInputs::engine_occluder): O's header words and its three arrays, as cull_occluder.h
         // reads them. The instances (cull flags 0xbe: bit 4) and a model whose handed-over cull flags have bit 4 take it;
         // without it the instances' occluder has O+0x6a0 = +inf (no instance tested, STOPGAP(occluder)))
-        P::Occluder eo;
-        std::vector<P::OccluderDepthCell> eo_cells;
-        std::vector<P::OccluderPyramidCell> eo_pyr;
-        std::vector<P::OccluderLevel> eo_lev;
+        C::Occluder eo;
+        std::vector<C::OccluderDepthCell> eo_cells;
+        std::vector<C::OccluderPyramidCell> eo_pyr;
+        std::vector<C::OccluderLevel> eo_lev;
         bool have_eo = false;
         if (const std::vector<uint8_t>* ob = scene.engine_occluder(); ob && ob->size() >= 0x6e0) {
             const uint8_t* b = ob->data();
             auto rd = [&](size_t o, auto& v) { std::memcpy(&v, b + o, sizeof v); };
-            rd(0x0, eo.w000), rd(0x5c0, eo.w5c0), rd(0x5c8, eo.f5c8), rd(0x5d0, eo.h5d0), rd(0x5d2, eo.h5d2);
-            rd(0x5d4, eo.f5d4), rd(0x5dc, eo.f5dc), rd(0x6a0, eo.f6a0), rd(0x6b0, eo.w6b0), rd(0x6c0, eo.w6c0);
-            rd(0x6da, eo.b6da), rd(0x6de, eo.b6de);
-            eo.p5a0 = b + 0x5a0;
-            const size_t nc = eo.w5c0 > 0 ? (size_t)eo.w5c0 * eo.h5d2 : 0;
-            if (ob->size() == 0x6e0 + nc * 8 + (size_t)eo.w6b0 * 12 + (size_t)eo.w6c0 * 6) {
+            rd(0x0, eo.flags), rd(0x5c0, eo.depth_row_stride), rd(0x5c8, eo.depth_floor), rd(0x5d0, eo.grid_width), rd(0x5d2, eo.grid_height);
+            rd(0x5d4, eo.projection_scale), rd(0x5dc, eo.projection_offset), rd(0x6a0, eo.skip_depth), rd(0x6b0, eo.pyramid_cell_count),
+                rd(0x6c0, eo.level_count);
+            rd(0x6da, eo.top_level), rd(0x6de, eo.projection_mode);
+            eo.projection = b + 0x5a0;
+            const size_t nc = eo.depth_row_stride > 0 ? (size_t)eo.depth_row_stride * eo.grid_height : 0;
+            if (ob->size() == 0x6e0 + nc * 8 + (size_t)eo.pyramid_cell_count * 12 + (size_t)eo.level_count * 6) {
                 const uint8_t* w = b + 0x6e0;
-                eo_cells.resize(nc), eo_pyr.resize(eo.w6b0), eo_lev.resize(eo.w6c0);
-                for (size_t k = 0; k < nc; k++, w += 8) std::memcpy(&eo_cells[k].f00, w, 4), eo_cells[k].b07 = w[7];
-                for (size_t k = 0; k < eo.w6b0; k++, w += 12) std::memcpy(&eo_pyr[k].f00, w, 4), std::memcpy(&eo_pyr[k].f04, w + 4, 4), eo_pyr[k].b08 = w[8];
-                for (size_t k = 0; k < eo.w6c0; k++, w += 6) std::memcpy(&eo_lev[k].h00, w, 2), std::memcpy(&eo_lev[k].h04, w + 4, 2);
-                eo.q668 = eo_cells.data(), eo.q6b8 = eo_pyr.data(), eo.q6c8 = eo_lev.data();
+                eo_cells.resize(nc), eo_pyr.resize(eo.pyramid_cell_count), eo_lev.resize(eo.level_count);
+                for (size_t k = 0; k < nc; k++, w += 8) std::memcpy(&eo_cells[k].far_depth, w, 4), eo_cells[k].bits = w[7];
+                for (size_t k = 0; k < eo.pyramid_cell_count; k++, w += 12)
+                    std::memcpy(&eo_pyr[k].far_depth, w, 4), std::memcpy(&eo_pyr[k].near_depth, w + 4, 4), eo_pyr[k].undecided = w[8];
+                for (size_t k = 0; k < eo.level_count; k++, w += 6) std::memcpy(&eo_lev[k].row_stride, w, 2), std::memcpy(&eo_lev[k].first_cell, w + 4, 2);
+                eo.depth_cells = eo_cells.data(), eo.pyramid_cells = eo_pyr.data(), eo.levels = eo_lev.data();
                 have_eo = true;
             }
         }
-        P::Occluder occ;
-        occ.f6a0 = std::numeric_limits<float>::infinity();
-        P::CullView V;
-        V.h000 = 0, V.q018 = records, V.q818 = have_eo && !std::getenv("HR_INST_OCC_OFF") ? &eo : &occ;   // (HR_INST_OCC_OFF: a diagnostic A/B)
-        P::CullCtx08 c08;
-        P::CullModel38 m38;
+        C::Occluder occ;
+        occ.skip_depth = std::numeric_limits<float>::infinity();
+        C::InstanceCullView V;
+        V.view_index = 0, V.cameras = records, V.occluder = have_eo && !std::getenv("HR_INST_OCC_OFF") ? &eo : &occ;   // (HR_INST_OCC_OFF: a diagnostic A/B)
+        C::CameraIndexParams c08;
+        C::CameraIndexParams m38;
         // (the scene owner: its vtable's two slots as the image has them, so f_836b82e0 takes the inline rule)
-        P::LodOwnerVtbl vt{0x831f48b0u, 0x831f4d80u};
-        P::LodGlobals lg;
-        lg.g_84caa3e0 = vt.vf00, lg.g_84caa3e8 = vt.vf08;
-        lg.range_q98 = 1, lg.range_qa0 = 0;   // (the calling thread outside the loader's range)
-        P::ParamNode node;
-        node.b5a = node.b5b = node.b5d = 1;
-        P::LodOwnerD50 d50{&node};
-        P::LodOwner S;
-        S.q00 = &vt, S.qd50 = &d50;
-        if (L) {
-            S.fd84 = L->d84, S.fd88 = L->d88, S.fd8c = L->d8c, S.fd90 = L->d90;
-            S.qe20 = L->e20, S.we30 = L->e30, S.be36 = (uint8_t)L->e36;
-            S.f1510 = L->s1510, S.f1514 = L->s1514;
-            std::copy(L->s1518, L->s1518 + 4, S.f1518);
-            node.f50 = L->max_level_dist_scale, node.f40 = L->d88, node.f54 = 0;
+        L::LodOwnerVtable vt{0x831f48b0u, 0x831f4d80u};
+        L::LodGlobals lg;
+        lg.scene_vfunc0 = vt.vfunc0, lg.scene_vfunc1 = vt.vfunc1;
+        lg.loader_tls_low = 1, lg.loader_tls_high = 0;   // (the calling thread outside the loader's range)
+        L::ParamNode node;
+        node.own_static_offset = node.own_fovy_scale = node.own_max_level_dist_scale = 1;
+        L::SceneParams d50{&node};
+        L::SceneLodSettings S;
+        S.vtable = &vt, S.params = &d50;
+        if (ML) {
+            S.distance_offset = ML->d84, S.fovy = ML->d88, S.distance_limit = ML->d8c, S.start_scale = ML->d90;
+            S.render_flags = ML->e20, S.lod_flags = ML->e30, S.forced_max_kinds = (uint8_t)ML->e36;
+            S.screen_height = ML->s1510, S.screen_scale = ML->s1514;
+            std::copy(ML->s1518, ML->s1518 + 4, S.kind_size_factor);
+            node.max_level_dist_scale = ML->max_level_dist_scale, node.fovy_scale = ML->d88, node.static_offset = 0;
         }
         // (the unit's resources as ready: loaded, the handle's bit 1 and 3 with state 0xe, no dependencies, w[R+0x3c] bit 16)
         static const uint8_t kLoaded = 1;
-        static const P::ResA0 kA0{&kLoaded};
-        P::ResLoadState state;
-        state.bdb = 1, state.w10 = 0xe;
-        P::ModelUnit78 u78;
-        P::ModelUnit unit{&u78};
-        P::ResHandle handle;
-        handle.q00 = &unit, handle.b08 = 0x0a, handle.q10 = &state;
-        P::ResSlot slot{&kA0, &handle, 0x10000u};
-        P::Instance18 i18{&slot};
-        P::CullGlobals cg;
+        static const L::ResourceOwner kA0{&kLoaded};
+        L::ResourceLoadState state;
+        state.stage = 1, state.state = L::ResourceState::kComplete;
+        L::ModelUnitParams u78;
+        L::ModelUnit unit{&u78};
+        L::ResourceHandle handle;
+        handle.unit = &unit, handle.flags = 0x0a, handle.state = &state;
+        L::ResourceSlot slot{&kA0, &handle, 0x10000u};
+        C::InstanceResource i18{&slot};
+        C::CullGlobals cg;
         // (the read-back set x3: one record whose h+0x54dc lacks bits 9 and 10, so no instance is queued for the occlusion
         // read-back (STOPGAP(occluder)))
-        P::ReadbackRecord rb_rec;
-        P::ReadbackSet rb{1, &rb_rec};
+        C::ReadbackRecord rb_rec;
+        C::ReadbackSet rb{1, &rb_rec};
         // (Q, T and the rule's availability for one instance; false: no rule)
         static const ModelLod::Row kCtorRow{};
-        P::LodQ Q;
+        L::ModelLodParams Q;
         uint8_t T[0x100];
         auto unit_words = [&](const Instance& in) {
-            if (!L || !in.model || !in.model->lod_count) return false;
+            if (!ML || !in.model || !in.model->lod_count) return false;
             const GpuModel::LodWords& U = in.model->lod_words;
             if (U.water_volume) return false;
-            const auto row = L->rows.find(in.model->name);
-            const ModelLod::Row& R = row == L->rows.end() ? kCtorRow : row->second;
-            Q = P::LodQ{};
-            Q.w38 = R.q38, Q.b3c = (uint8_t)R.q3c, Q.f40 = in.lod_start_coef, Q.f44 = in.lod_max_level_scale;
-            std::copy(U.max_deviation, U.max_deviation + 15, Q.f48);
-            Q.b84 = (uint8_t)(int8_t)R.q84, Q.b87 = (uint8_t)(U.disable_deviation ? 3 : R.kind);
-            Q.w88 = in.unit_flags | (R.q88_bit5 ? 0x20u : 0) | (U.only_cube_map ? 0x400000u : 0) | (U.ignore_low_res_handheld ? 0x800000u : 0) |
+            const auto row = ML->rows.find(in.model->name);
+            const ModelLod::Row& R = row == ML->rows.end() ? kCtorRow : row->second;
+            Q = L::ModelLodParams{};
+            Q.raised_start_lod = R.q38, Q.raise_start = (uint8_t)R.q3c, Q.start_coefficient = in.lod_start_coef, Q.max_level_scale = in.lod_max_level_scale;
+            std::copy(U.max_deviation, U.max_deviation + 15, Q.max_deviation);
+            Q.forced_lod = (uint8_t)(int8_t)R.q84, Q.kind = (uint8_t)(U.disable_deviation ? 3 : R.kind);
+            Q.flags = in.unit_flags | (R.q88_bit5 ? 0x20u : 0) | (U.only_cube_map ? 0x400000u : 0) | (U.ignore_low_res_handheld ? 0x800000u : 0) |
                     (U.ignore_fovy_timeline ? 0x1000000u : 0);
-            u78.q18 = &Q;
-            const int kind = (int8_t)Q.b87;
-            const bool screen = kind != 3 && (L->e20 >> 22 & 1) && !(Q.f48[0] < 0 || std::isnan(Q.f48[0]));
-            if (screen && !L->have_screen) return false;
+            u78.lod = &Q;
+            const int kind = (int8_t)Q.kind;
+            const bool screen = kind != 3 && (ML->e20 >> 22 & 1) && !(Q.max_deviation[0] < 0 || std::isnan(Q.max_deviation[0]));
+            if (screen && !ML->have_screen) return false;
             // (f_80516f10's words, 0x80516fcc..0x80517078)
             std::memset(T, 0, sizeof T);
             const float t0[6] = {0.25f, 0.0625f, 16.0f / 3.0f, 0.25f, 0.125f, 0.0625f};
@@ -2542,39 +2545,39 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (!in.view_cull) continue;
             st.view_tested++;
             const bool ruled = unit_words(in);
-            P::InstanceViewRecord rec;
-            rec.q00 = &rec.b14;
-            if (!ruled) rec.b16 = 1;   // (no rule: rec+0x14 kept at 0)
-            P::Instance I;
-            I.q08 = &rec, I.q18 = &i18, I.q28 = in.sphere, I.w70 = in.view_mask;
-            I.h86 = (uint16_t)(0x40 | (in.draw_bit ? 1 : 0));
-            P::Instance* list[1] = {&I};
-            P::VisibleList vl;
-            P::InstanceSet M;
-            M.q10 = list, M.h24 = 1, M.w30 = 1, M.q38 = &vl;
-            P::VisibleEntry entry;
+            C::InstanceViewRecord rec;
+            rec.lod_source = &rec.lod;
+            if (!ruled) rec.flags = 1;   // (no rule: rec+0x14 kept at 0)
+            C::Instance I;
+            I.view_records = &rec, I.resource = &i18, I.world_sphere = in.sphere, I.view_mask = in.view_mask;
+            I.flags = (uint16_t)(0x40 | (in.draw_bit ? 1 : 0));
+            C::Instance* list[1] = {&I};
+            C::VisibleList vl;
+            C::InstanceSet M;
+            M.instances = list, M.instance_count = 1, M.view_count = 1, M.visible_lists = &vl;
+            C::VisibleEntry entry;
             cg.arena_cursor = &entry;
-            P::CullModel cm;
-            cm.b17 = (uint8_t)(in.model ? in.model->lod_count : 0), cm.q38 = &m38, cm.q40 = T, cm.q48 = &M, cm.q88 = &S;
+            C::InstanceCullModel cm;
+            cm.lod_count = (uint8_t)(in.model ? in.model->lod_count : 0), cm.params = &m38, cm.lod_tables = T, cm.instance_set = &M, cm.lod_owner = &S;
             if (!ruled) std::memset(T, 0, sizeof T), T[0x4c] = 16;
-            P::CullContext ctx;
-            ctx.q00 = &V, ctx.q08 = &c08, ctx.w24 = 0x21, ctx.b2c = 0;
-            P::cull_instances_view(cm, ctx, &rb, 0xbe, 0, lg, cg);
+            C::InstanceCullContext ctx;
+            ctx.view = &V, ctx.model_params = &c08, ctx.full_mask = 0x21, ctx.min_lod = 0;
+            C::cull_instances_view(cm, ctx, &rb, 0xbe, 0, lg, cg);
             if (!(in.draw_bit && (in.view_mask & 1))) {
                 view_culled[i] = 1, st.view_flag++;
                 if (std::getenv("HR_CULL_LOG")) std::fprintf(stderr, "hr icull: %s draw_bit %d mask %#x -> flag\n", in.model ? in.model->name.c_str() : "?", (int)in.draw_bit, in.view_mask);   // (a diagnostic)
                 continue;
             }
-            view_z[i] = rec.f10;
-            if (!(rec.w08 & 1)) view_culled[i] = 2, st.view_culled++;
+            view_z[i] = rec.view_depth;
+            if (!(rec.visibility_mask & 1)) view_culled[i] = 2, st.view_culled++;
             static FILE* icull_log = std::getenv("HR_CULL_LOG") ? std::fopen((std::string(std::getenv("HR_CULL_LOG")) + ".inst").c_str(), "w") : nullptr;   // (a diagnostic)
             if (icull_log)
                 std::fprintf(icull_log, "hr icull: %s sphere %g %g %g r %g mask %#x w08 %#x z %g -> %s\n", in.model ? in.model->name.c_str() : "?", in.sphere[0], in.sphere[1],
-                             in.sphere[2], in.sphere[3], in.view_mask, rec.w08, rec.f10, view_culled[i] ? "culled" : "kept"),
+                             in.sphere[2], in.sphere[3], in.view_mask, rec.visibility_mask, rec.view_depth, view_culled[i] ? "culled" : "kept"),
                     std::fflush(icull_log);
-            if (!ruled || !rec.w08) continue;
+            if (!ruled || !rec.visibility_mask) continue;
             const int n = (int)in.model->lod_count;
-            inst_lod[i] = std::min((int)rec.b14, n - 1);
+            inst_lod[i] = std::min((int)rec.lod, n - 1);
             st.lod_ruled++;
             if (inst_lod[i] > 0) st.lod_above0++;
         }
@@ -2590,12 +2593,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // main view's camera record against the model's sphere; culled: view_culled 2, left out of the main view's passes.
         // The occluder: the engine's read-back (engine_occluder) for a model whose engine cull flags have bit 4, else none;
         // its modes 1 / 2 are not ported (hook stubs). The second-camera test is off ([m38+0x24] bit 1 not handed over, STOPGAP(cull-cpu-shapes)))
-        P::CcsCamera cc;
-        cc.base = C;
-        const P::CcsCamera* ccs_records[1] = {&cc};
-        P::CcsView cv;
-        cv.h000 = 0, cv.q018 = ccs_records, cv.q818 = have_eo ? &eo : nullptr;
-        P::CcsViewsModel38 cm38;
+        C::ViewCamera cc;
+        cc.record = cam;
+        const C::ViewCamera* ccs_records[1] = {&cc};
+        C::CullView cv;
+        cv.view_index = 0, cv.cameras = ccs_records, cv.occluder = have_eo ? &eo : nullptr;
+        C::ModelCullParams cm38;
         for (uint32_t i = 0; i < instances.size(); i++) {
             const Instance& in = instances[i];
             if (in.view_cull || in.template_matrices || !in.model) continue;
@@ -2603,22 +2606,22 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (!in.model->placed_sphere(in.world, sp)) continue;
             const float vz = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
             view_z[i] = vz;
-            P::CcsViewRecord vrec;
-            vrec.q00 = &cv, vrec.q08 = &cm38, vrec.w10 = 1;
-            P::cull_model_sphere_view_test(vz, vrec, sp, have_eo && in.cull_flags_given ? in.cull_flags & 0x10 : 0);
-            if (!(vrec.w10 & 1)) view_culled[i] = 2, st.view_culled++;
+            C::ViewCullRecord vrec;
+            vrec.view = &cv, vrec.model_params = &cm38, vrec.mask = 1;
+            C::cull_model_sphere_view_test(vz, vrec, sp, have_eo && in.cull_flags_given ? in.cull_flags & 0x10 : 0);
+            if (!(vrec.mask & 1)) view_culled[i] = 2, st.view_culled++;
             static FILE* cull_log = std::getenv("HR_CULL_LOG") ? std::fopen(std::getenv("HR_CULL_LOG"), "w") : nullptr;   // (a diagnostic)
             if (cull_log)
                 std::fprintf(cull_log, "hr cull: %s flags %s%#x sphere %g %g %g r %g z %g -> %s\n", in.model->name.c_str(), in.cull_flags_given ? "" : "(none) ",
                              in.cull_flags, sp[0], sp[1], sp[2], sp[3], vz, view_culled[i] ? "culled" : "kept"), std::fflush(cull_log);
             if (!in.model->lod_count || !unit_words(in)) continue;
-            P::InstanceViewRecord rec;
-            rec.q00 = &rec.b14, rec.w08 = 1, rec.f10 = vz;
-            rec.f0c = vz < 0 ? -(C.f1e0 * sp[3]) / vz : std::numeric_limits<float>::max();
-            P::LodParams p;
-            p.q00 = T, p.q08 = &C, p.q10 = sp, p.q18 = &S, p.w2c = (int32_t)in.model->lod_count, p.q38 = &unit, p.w40 = 0;
-            P::instance_lod_choose(rec, p, lg);
-            inst_lod[i] = std::min((int)rec.b14, (int)in.model->lod_count - 1);
+            C::InstanceViewRecord rec;
+            rec.lod_source = &rec.lod, rec.visibility_mask = 1, rec.view_depth = vz;
+            rec.screen_size = vz < 0 ? -(cam.inv_tan_half_fovy * sp[3]) / vz : std::numeric_limits<float>::max();
+            L::LodQuery p;
+            p.lod_table = T, p.camera = &cam, p.sphere = sp, p.owner = &S, p.lod_count = (int32_t)in.model->lod_count, p.subject = &unit, p.subject_is_instance = 0;
+            L::choose_instance_lod(rec, p, lg);
+            inst_lod[i] = std::min((int)rec.lod, (int)in.model->lod_count - 1);
             st.lod_ruled++;
             if (inst_lod[i] > 0) st.lod_above0++;
         }
@@ -4786,14 +4789,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             std::vector<Vol> vols;
             StageBinding::Storage table;   // (the list's storage ubo (+0x30): 0x60 entries of 16 bytes, zeroed, then each volume's)
             table.bytes.assign(0x600, 0);
-            for (uint32_t i = 0; i < instances.size() && vols.size() < 0x60; i++) {
+            // (handed over (SceneInputs::water_list): the engine's list, its order and slots; else every instance)
+            const std::vector<SceneInputs::WaterItem>* wl = scene.water_list();
+            const size_t n_items = wl ? wl->size() : instances.size();
+            for (size_t k = 0; k < n_items && vols.size() < 0x60; k++) {
+                const uint32_t i = wl ? (*wl)[k].instance : (uint32_t)k;
+                if (i >= instances.size()) continue;
                 const Instance& in = instances[i];
                 if (!in.model || in.model->water_draws.empty()) continue;
                 // (the 0x70 bytes f_8034cea0 copies from sp+0x60: rows 0-2 and 3-5 the model's world matrix (3x4 rows; the
                 // shape item's matrix from [item+0xb8]'s vtable +0x78), row 6 (float(idx), 0, 0, 0). idx = item+8, + 0x40 for
                 // a model item (item+0x18 set): item+8 is the item's slot, whose writer is not traced; STOPGAP(water-volume-index): the zoo
                 // numbers the frame's volumes 0x40 + k (I). The block and its storage entry only need the same index)
-                const uint32_t idx = 0x40 + (uint32_t)vols.size();
+                const uint32_t idx = wl ? (*wl)[k].index : 0x40 + (uint32_t)vols.size();
+                if (idx >= 0x60) continue;   // (the storage table's 0x60 entries)
                 Vol v;
                 v.inst = i;
                 v.block.assign(0x70, 0);
@@ -4804,7 +4813,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // f_808a53e0's defaults: WaterFogType 0, CausticsRatio 1.0, IsMainVolume / IsFollowMainVolumeHeight clear;
                 // the model path's own values (its hashed parameter tables) are not read: the defaults, which the HF
                 // capture's two entries hold)
-                const float e[4] = {0.0f, 1.0f, 0.0f, in.world[7]};
+                const float e[4] = {wl ? (float)(*wl)[k].fog_type : 0.0f, wl ? (*wl)[k].caustics : 1.0f,
+                                    wl && ((*wl)[k].flags & 0xc0) ? 1.0f : 0.0f, in.world[7]};
                 std::memcpy(table.bytes.data() + 16 * idx, e, 16);
                 vols.push_back(std::move(v));
             }

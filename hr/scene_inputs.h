@@ -176,6 +176,19 @@ public:
     /// The submesh runs' inputs of the passes drawn for hr layer `layer` (-1: the main view's passes, >= 0: that shadow
     /// layer's), hr/submesh_runs.h; null: not handed over (every shape is drawn whole)
     virtual const PassCull* pass_cull(int layer) const { return nullptr; }
+    /// The water-volume pass's list of the main view as water_volume_view_list_build 0x8034cea0 left it (engine-computed:
+    /// its view test of each registered item, the items' slots): in list order, the hr instance of each model item, its
+    /// index (w[item+8], + 0x40 when [item+0x18] is set: 0x8034d230), WaterFogType w[item+0x74] (int, stored as a float),
+    /// CausticsRatio f[item+0x78] and flags h[item+0xd8] (0x40 or 0x80: the entry's third word 1.0); null: not handed
+    /// over (every instance with water-volume shapes is drawn, numbered 0x40 + k)
+    struct WaterItem {
+        uint32_t instance = 0;
+        uint32_t index = 0;
+        int32_t fog_type = 0;
+        float caustics = 1;
+        uint16_t flags = 0;
+    };
+    virtual const std::vector<WaterItem>* water_list() const { return nullptr; }
     /// The main view's occluder O = [V+0x818] as the engine read it back (engine-computed, cull_cpu_shapes 0x8009bb80):
     /// O's first 0x6e0 bytes, then the depth cells, the pyramid cells and the levels (model_mirror.c mirror_ccs_entry);
     /// null: none (no model takes the occluder path)
@@ -359,6 +372,10 @@ public:
     std::vector<uint8_t> engine_c3, engine_c6;
     /// The submesh runs' inputs per hr layer (SceneInputs::pass_cull), handed over; none: shapes are drawn whole
     std::map<int, PassCull> pass_culls;
+    /// The main view's water-volume list (SceneInputs::water_list), handed over when water_list_given
+    std::vector<WaterItem> water_items;
+    bool water_list_given = false;
+    const std::vector<WaterItem>* water_list() const override { return water_list_given ? &water_items : nullptr; }
     const PassCull* pass_cull(int layer) const override {
         const auto it = pass_culls.find(layer);
         return it == pass_culls.end() ? nullptr : &it->second;
