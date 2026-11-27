@@ -3540,8 +3540,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             uint32_t path_flags = kPathFlagsUnknown;   // (the shape item's w[SI+0x54] when the mirror handed it over)
             if (placed && instances[it.inst].shape_flags_given && d.shape < instances[it.inst].path_flags.size())
                 path_flags = instances[it.inst].path_flags[d.shape];
+            // (the main view's passes: the item's view 0 list as region E2 built it on the port, when it ran for the model)
+            const std::vector<std::array<uint16_t, 3>>* port_list = nullptr;
+            if (placed && (layer == SceneInputs::kPassCullDepth || layer == SceneInputs::kPassCullColour) && scene.guest_objects())
+                if (const auto pr = cull_port_runs().find(it.inst); pr != cull_port_runs().end())
+                    if (const auto ps = pr->second.find(d.shape); ps != pr->second.end()) {
+                        const int bound = it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod;
+                        port_list = &ps->second.runs;
+                        for (const auto& r : ps->second.runs)   // (a list of another LOD than the bound mesh: built here)
+                            if ((int)r[2] != bound) port_list = nullptr;
+                    }
             bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull,
-                                         view_occ_given ? &view_occ.o : nullptr, runs);
+                                         view_occ_given ? &view_occ.o : nullptr, runs, port_list);
             // (a run outside the bound LOD mesh's indices (hr's mesh and the shape's submesh table disagree): the whole mesh)
             for (const auto& [first, count] : runs)
                 if (use_runs && (uint64_t)first + count > mesh.index_count) {

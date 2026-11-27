@@ -2,6 +2,7 @@
 // (engine block 0x22100, hr/guest_objects.h: the objects as at the call's entry), checked with hr::port_check against
 // the engine's own results.
 #pragma once
+#include <array>
 #include <map>
 #include <vector>
 
@@ -61,6 +62,15 @@ struct PortShapeRecord {
 };
 /// By hr instance index (models region E2 ran for at the last cull_shapes_port_prepare)
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists();
+
+/// A shape's view 0 run list as region E2 built it (cull_cpu_shapes_submesh_runs): its LOD (+0x10; 0xff culled) and the
+/// runs {first, count, lod} before the {0, 0, 0} end
+struct PortRuns {
+    uint8_t lod = 0;
+    std::vector<std::array<uint16_t, 3>> runs;
+};
+/// By hr instance index, then shape entry h[SI+0x18]
+const std::map<uint32_t, std::map<uint16_t, PortRuns>>& cull_port_runs();
 
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances);

@@ -3,6 +3,7 @@
 // submeshes, and its run loop draw_visible_runs over the boxes render::submesh_boxes_world_update writes.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -42,8 +43,11 @@ struct PassCull {
 /// occluder: the main cull view's occluder O = [V+0x818] (SceneInputs::engine_occluder, ViewOccluder), the one
 /// cull_cpu_shapes builds the item's per-view run list with; nullptr: none handed over
 constexpr uint32_t kPathFlagsUnknown = ~0u;
+/// given_list: the item's view list as cull_cpu_shapes built it on the port (cull_port_runs: {first, count, lod} runs),
+/// drawn in place of the list built here from hr's boxes; nullptr: built here
 bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], uint32_t path_flags, const PassCull& pc,
-                  const port::render::SubmeshOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs);
+                  const port::render::SubmeshOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs,
+                  const std::vector<std::array<uint16_t, 3>>* given_list = nullptr);
 
 
 /// The shape's submesh boxes in world space as submesh_boxes_world_update 0x800acd20 writes [entry+0x40] (every LOD's,

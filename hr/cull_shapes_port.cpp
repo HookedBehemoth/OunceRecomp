@@ -1,5 +1,6 @@
 // cull_cpu_shapes on its port: cull_shapes_port.h.
 #include "cull_shapes_port.h"
+#include "view_occluder.h"
 
 #include <algorithm>
 #include <array>
@@ -574,6 +575,7 @@ const pc::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o
 std::map<uint32_t, PortCullResult> g_port_results;
 std::map<uint64_t, PortInstanceResult> g_port_instances;
 std::map<uint32_t, std::vector<PortShapeRecord>> g_port_lists;
+std::map<uint32_t, std::map<uint16_t, PortRuns>> g_port_runs;
 struct Tally3 {
     size_t run = 0, records = 0;
     std::map<std::string, int> left;
@@ -621,6 +623,12 @@ struct ListObjects {
     std::deque<std::array<float, 5>> entry_spheres;
     std::map<uint64_t, pr::ShapeFshp> fshps;
     std::deque<std::vector<pr::ShapeLodMesh>> meshes;
+    std::deque<std::vector<pr::MeshSubmesh>> submeshes;
+    std::deque<std::vector<pc::CullBox>> boxes;
+    std::deque<std::vector<pr::SubmeshRange>> run_lists;
+    std::map<uint16_t, std::vector<pr::ItemSubmeshRuns*>> runs_of;   // (shape entry -> the run lists built, by view)
+    std::deque<pc::CullVolume> volumes;
+    ViewOccluder occluder;
     std::deque<pr::ItemSlots> slots;
     std::deque<std::vector<pr::ItemSubmeshRuns>> runs;
     std::deque<pr::ShapeListItem> items;
@@ -649,13 +657,19 @@ const pr::ShapeFshp* e2_fshp(const GuestObjects& go, uint64_t A, ListObjects& L)
     f.lod_count = need<uint8_t>(go, A + 0x5b, "an fshp +0x5b ([[SI+0x68]+8] / [entry+0])");
     const uint64_t M = need<uint64_t>(go, A + 0x18, "an fshp +0x18");
     std::vector<pr::ShapeLodMesh>& ms = L.meshes.emplace_back(f.lod_count);
-    for (uint32_t l = 0; l < f.lod_count; l++) ms[l].submesh_count = need<uint16_t>(go, M + 0x38ull * l + 0x34, "an fshp's LOD meshes [F+0x18] 0x38 each");
+    for (uint32_t l = 0; l < f.lod_count; l++) {
+        ms[l].submesh_count = need<uint16_t>(go, M + 0x38ull * l + 0x34, "an fshp's LOD meshes [F+0x18] 0x38 each");
+        // (its submeshes [mesh+0], 8 x count: read by the run list only; null when not handed over)
+        const uint64_t SM = need<uint64_t>(go, M + 0x38ull * l, "an fshp's LOD meshes [F+0x18] 0x38 each");
+        std::vector<pr::MeshSubmesh>& sv = L.submeshes.emplace_back(ms[l].submesh_count);
+        if (SM && go.read(SM, sv.data(), 8ull * sv.size())) ms[l].submeshes = sv.data();
+    }
     f.lod_meshes = ms.data();
     return &f;
 }
 
 /// (b3) cull_cpu_shapes region E2 on the port for the model m after the view loop (its records v.recs)
-void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const CallObjects& o, ViewsObjects& v,
+void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, const CallObjects& o, ViewsObjects& v,
             const std::map<uint64_t, ItemClass>& classes, const pr::ShapeListGlobals& g, uint32_t inst, Tally3& t) {
     auto L = std::make_unique<ListObjects>();
     std::array<uint8_t, 0x300> mb{};
@@ -737,14 +751,25 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const 
             for (int k = 0; k < 10; k++) std::memcpy(&sl.pass_words[k], &sb[0x38 + 0x40 * k], 4);
         }
         it.slots = &sl;
-        // (its submesh runs [SI+0x78], 0x18 per view index: the run list is not adapted)
+        // (its submesh runs [SI+0x78], 0x18 per view index; a list [L+0] the engine has gets hr's own (the output))
+        size_t runs_cap = 4097;   // (a run per submesh at most, and the end entry)
+        if (sl.fshp) {
+            runs_cap = 1;
+            for (uint32_t l = 0; l < sl.fshp->lod_count; l++) runs_cap = std::max<size_t>(runs_cap, sl.fshp->lod_meshes[l].submesh_count + 1u);
+        }
         if (const uint64_t RU = b64(0x78)) {
             std::vector<pr::ItemSubmeshRuns>& rs = L->runs.emplace_back(nvi);
             for (uint32_t w = 0; w < nvi; w++) {
                 rs[w].lod = need<uint8_t>(go, RU + 0x18ull * w + 0x10, "a shape item's submesh runs [SI+0x78] (tag 22)");
                 rs[w].flags = need<uint8_t>(go, RU + 0x18ull * w + 0x11, "a shape item's submesh runs [SI+0x78] (tag 22)");
-                if ((rs[w].flags & 1) && (it.draw_flags & pr::ShapeItemFlag::kSubmeshRuns) == pr::ShapeItemFlag::kSubmeshRuns)
-                    throw Unreached{"a shape item's submesh run list (cull_cpu_shapes_submesh_runs' meshes, boxes and cull volume)"};
+                if ((rs[w].flags & 1) && (it.draw_flags & pr::ShapeItemFlag::kSubmeshRuns) == pr::ShapeItemFlag::kSubmeshRuns) {
+                    if (need<uint64_t>(go, RU + 0x18ull * w, "a shape item's submesh runs [SI+0x78] (tag 22)"))
+                        rs[w].runs = L->run_lists.emplace_back(runs_cap).data();
+                    else
+                        throw Unreached{"a shape item's run list with no list [L+0] (the direct draw)"};
+                    L->runs_of[it.entry_index].resize(nvi, nullptr);
+                    L->runs_of[it.entry_index][w] = &rs[w];
+                }
             }
             it.submesh_runs = rs.data();
         }
@@ -767,6 +792,17 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const 
         std::array<float, 5>& ws = L->entry_spheres.emplace_back();
         if (!WS || !go.read(WS, ws.data(), 20)) throw Missing{"a shape entry's world sphere [E+0x38] (0x14 bytes)"};
         e.world_sphere = ws.data();
+        if (L->runs_of.count(it.entry_index)) {   // (the run list's inputs: the submeshes and the world boxes [E+0x40])
+            size_t nb = 0;
+            for (uint32_t l = 0; e.fshp && l < e.fshp->lod_count; l++) {
+                if (!e.fshp->lod_meshes[l].submeshes) throw Missing{"an fshp's LOD mesh submeshes [mesh+0] 8 x count (tag 56)"};
+                nb += e.fshp->lod_meshes[l].submesh_count;
+            }
+            std::vector<pc::CullBox>& bx = L->boxes.emplace_back(nb);
+            const uint64_t WB = need<uint64_t>(go, EA + 0x40, "a shape entry [m+0x100] (tag 13)");
+            if (!e.fshp || !WB || !go.read(WB, bx.data(), 0x20ull * nb)) throw Missing{"a shape entry's world boxes [E+0x40] 0x20 per LOD submesh (tag 56)"};
+            e.world_boxes = bx.data();
+        }
     }
     L->item_model.shape_entries = L->entries.data();
     M.shapes = L->item_ptrs.data();
@@ -820,6 +856,24 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const 
         std::memcpy(c.view_rows, C->record.view_rows, sizeof c.view_rows);
         c.near_distance = C->record.near_distance, c.lod_scale = C->fade_scale;
         V.cameras[D.camera] = &c;
+        if (!L->runs_of.empty()) {   // (the run lists: the camera's cull volume +0x290 and the view's occluder [V+0x818])
+            const size_t vi = (size_t)(r.view - v.views.data());
+            const uint64_t VA = views + 0x830ull * vi;
+            const uint64_t CA = need<uint64_t>(go, VA + 0x18 + 8ull * D.camera, "a view (tag 15)");
+            std::array<uint8_t, 0xe8> cb{};
+            if (!CA || !go.read(CA + 0x290, cb.data(), cb.size())) throw Missing{"the camera's cull volume [V+0x18+8c]+0x290 (tag 16)"};
+            pc::CullVolume& cv = L->volumes.emplace_back();
+            std::memcpy(cv.min, &cb[0], 16), std::memcpy(cv.max, &cb[0x10], 16);
+            for (int p = 0; p < 6; p++) std::memcpy(cv.planes[p].normal, &cb[0x20 + 0x20 * p], 16), std::memcpy(&cv.planes[p].d, &cb[0x30 + 0x20 * p], 4);
+            std::memcpy(&cv.plane_count, &cb[0xe0], 4), std::memcpy(&cv.test_box, &cb[0xe4], 4);
+            V.cull_volumes[D.camera] = &cv;
+            const uint64_t O = need<uint64_t>(go, VA + 0x818, "a view (tag 15)");
+            if (O) {
+                if (V.view_index != 0 || !scene.engine_occluder()) throw Missing{"the view's occluder [V+0x818] (SceneInputs::engine_occluder, view 0's)"};
+                if (!L->occluder.o.levels && !L->occluder.read(*scene.engine_occluder())) throw Missing{"the view's occluder [V+0x818] (a whole block)"};
+                V.occluder = &L->occluder.o;
+            }
+        }
         for (int q = 0; q < pr::ShapeQueue::kCount; q++) V.lists[q].entries = L->list_store.emplace_back(4 * cap + 64).data();
         view_of[r.view] = &V;
     }
@@ -880,6 +934,15 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const 
                 out.push_back({V.view_index, (uint8_t)q, x.item ? x.item->entry_index : (uint16_t)0xffff, x.mask, x.state, x.sort_key});
                 t.records++;
             }
+    std::map<uint16_t, PortRuns>& ro = g_port_runs[inst];
+    ro.clear();
+    for (const auto& [e, per_view] : L->runs_of) {
+        if (per_view.empty() || !per_view[0]) continue;
+        const pr::ItemSubmeshRuns& lr = *per_view[0];
+        PortRuns& x = ro[e];
+        x.lod = lr.lod;
+        for (const pr::SubmeshRange* s = lr.runs; s && (s->first | s->count | s->lod); s++) x.runs.push_back({s->first, s->count, s->lod});
+    }
     t.run++;
 }
 
@@ -1426,12 +1489,12 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     if (const auto e2i = inst_of.find(m); e2i != inst_of.end() && one_call) {   // (b3: region E2 after the view loop)
         try {
             static const pr::ShapeListGlobals kNone{};
-            e2_run(go, scene, m, o, *v, item_classes, e2g ? *e2g : kNone, e2i->second, t3);
+            e2_run(go, scene, m, views, o, *v, item_classes, e2g ? *e2g : kNone, e2i->second, t3);
         } catch (const Missing& e) {
-            g_port_lists.erase(e2i->second);
+            g_port_lists.erase(e2i->second), g_port_runs.erase(e2i->second);
             t3.left["not handed over: " + e.what]++;
         } catch (const Unreached& e) {
-            g_port_lists.erase(e2i->second);
+            g_port_lists.erase(e2i->second), g_port_runs.erase(e2i->second);
             t3.left[std::string("not adapted: ") + e.hook]++;
         }
     } else {
@@ -1496,6 +1559,7 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
 const std::map<uint32_t, PortCullResult>& cull_port_results() { return g_port_results; }
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists() { return g_port_lists; }
 const std::map<uint64_t, PortInstanceResult>& cull_port_instances() { return g_port_instances; }
+const std::map<uint32_t, std::map<uint16_t, PortRuns>>& cull_port_runs() { return g_port_runs; }
 
 bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out) {
     if (ob.size() < 0x6e0) return false;
@@ -1526,6 +1590,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     g_port_results.clear();
     g_port_lists.clear();
     g_port_instances.clear();
+    g_port_runs.clear();
     EngineOccluder occ_store;
     const EngineOccluder* occ = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), occ_store) ? &occ_store : nullptr;
     // (the view loop's LOD globals: the scene's vfuncs as the image has them, the calling thread outside the loader's

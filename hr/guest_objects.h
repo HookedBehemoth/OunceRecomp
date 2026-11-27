@@ -78,6 +78,13 @@ enum class GuestTag : uint16_t {
                            //   entry; per k 0/2/3/6/7/8 {slot, sampler, node, frame node, frame texture, texture id})
     kImageBase = 52,       // record, per present: {u64 hos_img_addr(hos_image_base), u64 hos_image_base}; image ranges
                            //   are recorded at their relocated (host) address
+    kItemClass = 53,       // record, per distinct shape item vtable: {u64 [SI] raw, its slots +0x30, +0x38, +0x40, +0x50,
+                           //   +0x60 as guest code addresses}
+    kShapeDefaults = 54,   // record, per present: [g_84ca3100], [g_84cb5d60], [g_84cb5d80], [g_84cb5d88], [g_84cb5d90],
+                           //   [g_84cb5928] as guest code addresses
+    kShapeIndices = 55,    // [model+0x30] 2 x h[model+0x24]
+    kFshp = 56,            // an fshp 0x60, its LOD meshes [F+0x18] 0x38 x b[F+0x5b] and their submeshes [mesh+0] 8 x h[mesh+0x34];
+                           //   a shape entry's world sphere [E+0x38] 0x14 and world boxes [E+0x40] 0x20 per LOD submesh
 };
 
 struct GuestObjects {

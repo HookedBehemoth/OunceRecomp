@@ -93,7 +93,8 @@ bool ViewOccluder::read(const std::vector<uint8_t>& ob) {
 }
 
 bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], uint32_t path_flags, const PassCull& pc,
-                  const port::render::SubmeshOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs) {
+                  const port::render::SubmeshOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs,
+                  const std::vector<std::array<uint16_t, 3>>* given_list) {
     runs.clear();
     if (shape.encoded || shape.meshes.empty() || lod < 0 || lod >= (int)shape.meshes.size()) return false;
     // (render_job_record's path choice, draw_path_choose (hr/port/render/job_record.cpp), from chosen = w[SI+0x54] & the
@@ -141,7 +142,10 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
     port::render::DrawContext ctx;
     ctx.job = &job;
     g_runs = &runs, g_index_shift = shape.meshes[lod].index_format & 63;
-    if ((f & 2) && (w54 & 3) == 3 && occluder) {
+    if ((f & 2) && (w54 & 3) == 3 && given_list) {   // (the list the port's cull built: draw_view_list)
+        for (const auto& r : *given_list)
+            if (r[2] < nl) port::draw::draw_mesh_submesh_range_tris(meshes[r[2]], job.command_buffer, r[0], r[1], 1, 1);
+    } else if ((f & 2) && (w54 & 3) == 3 && occluder) {
         std::vector<port::render::SubmeshRange> list(shape.meshes[lod].submeshes.size() + 1);
         port::render::ItemSubmeshRuns lr;
         lr.runs = list.data(), lr.flags = 1u << port::render::SubmeshRunsFlag::kBuildBit;
