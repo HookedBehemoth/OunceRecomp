@@ -1,5 +1,6 @@
-// UNVERIFIED: not yet verified line by line (ported from the asm of 0x803503c0 .. 0x80350604 and 0x836211c0 ..
-//   0x836211d0, `tools/re/re --game games/oot fn`). Differential test: tests/view_slots_env_write.
+// Verified against 0x803503c0..0x80350604 and 0x836211c0..0x836211d0 by line on 2026-11-27: 1 deviation fixed (a
+//   comment: slot 25's second offset is + 0x2a8, not + 0x1e8; the code had none). Differential test:
+//   tests/view_slots_env_write.
 //
 // Translation unit: view_system_slots_env_write 0x803503c0 (146 instructions) alone; its one callee
 // view_ctx_object_get 0x836211c0 (5 instructions, 45 MiB on, another unit) is inlined here (a pure read).
@@ -91,7 +92,7 @@ inline constexpr uint16_t kOwnSlot26 = 1u << 0;
 inline constexpr uint16_t kNoSlot22 = 1u << 1;
 }  // namespace SlotSourceFlag
 
-/// [scene+0xbd0]: w+8 the count, +0x10 an array (its address, + 0xc8 or + 0x1e8, is slot 25; its first word + 0xf8
+/// [scene+0xbd0]: w+8 the count, +0x10 an array (its address, + 0xc8 or + 0x2a8, is slot 25; its first word + 0xf8
 /// slot 12)
 struct SlotObjectBd0 {
     uint8_t unk_0[8];

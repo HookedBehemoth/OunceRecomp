@@ -803,7 +803,7 @@
 8068d9b0 actor_preactor_compose_job       # docs/graphics/pre-actor.md: the PreActorModelCompose job: loads PreActorRenderInfo models, builds the type models
 83b036a0 actor_preactor_display_update    # docs/graphics/pre-actor.md: per frame: gather slots, slot+0x98 bit 12 = actor_display_judge
 83b0a9e0 actor_preactor_render_update     # docs/graphics/pre-actor.md: per frame: collects (+0x98 & 0x803681) == 0x3000 slots, groups by type, fills instance records
-82c1d750 actor_records_read_a             # work/assets/native/alloc-transfer.md, games/oot/patches/cull_lists.c: a gather list of object b (f_80586fd0's +0x80, +0x1a8, +0x2d0): flips, reads eleven counts (m1 and m4 only when its first byte is 1; rows after the loads) and its records, zeroed them (stores no-op'd), then builds actor records from them
+82c1d750 actor_records_read_a             # work/assets/native/alloc-transfer.md, games/oot/patches/cull_lists.c, hr/port/foliage/gather_list_reset.cpp (the flip and the count zeroes: the CPU writer of the moss / forest gsys_user3 = b+0x1b0): a gather list of object b (f_80586fd0's +0x80, +0x1a8, +0x2d0): flips, reads eleven counts (m1 and m4 only when its first byte is 1; rows after the loads) and its records, zeroed them (stores no-op'd), then builds actor records from them
 82c1d340 actor_records_read_b             # work/assets/native/alloc-transfer.md
 83b044d0 actor_slot_preactor_bind         # docs/graphics/pre-actor.md: binds a slot to its actor info and PreActorRenderInfo; slot+0x98 bit 13 eligibility
 80186a00 actor_update_a                   # work/assets/native/cpu-to-gpu.md: actor update, per actor

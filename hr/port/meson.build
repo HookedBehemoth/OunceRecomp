@@ -16,7 +16,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'draw/submesh_range_tris.cpp',
     'cull/frustum_aabb.cpp', 'cull/camera_aabb.cpp', 'cull/occluder_sphere.cpp', 'cull/cascade_box.cpp',
     'cull/cascade_sphere.cpp',
-    'cull/lod_nibble.cpp', 'cull/model_sphere.cpp', 'cull/visible_list.cpp', 'cull/instances_view.cpp',
+    'cull/lod_nibble.cpp', 'cull/bookkeeping.cpp', 'cull/model_sphere.cpp', 'cull/visible_list.cpp', 'cull/instances_view.cpp',
     'cull/model_views.cpp', 'cull/cube_record.cpp', 'cull/occluder_build.cpp', 'cull/depth_grid.cpp',
     'view/view_camera_m23.cpp',
     'render/cull_cpu_shapes.cpp', 'model/lds_casters_b.cpp', 'model/scene_b08_shapes.cpp',

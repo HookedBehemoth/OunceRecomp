@@ -120,6 +120,7 @@ def case(rng):
     uc.reg_write(UC_ARM64_REG_X0, srca); uc.reg_write(UC_ARM64_REG_X1, scenea); uc.reg_write(UC_ARM64_REG_X2, ctx)
     uc.reg_write(UC_ARM64_REG_X3, slots); uc.reg_write(UC_ARM64_REG_X4, sima)
     uc.reg_write(UC_ARM64_REG_SP, SP); uc.reg_write(UC_ARM64_REG_X30, STOP)
+    uc.ctl_flush_tb()
     uc.emu_start(0x803503c0, STOP, count=100000)
     assert uc.reg_read(UC_ARM64_REG_PC) == STOP
     return m, [srca, scenea, ctx, slots, sima, ga], bytes(uc.mem_read(slots, TABLE)), zlib.crc32(bytes(uc.mem_read(DATA, DSIZE)))

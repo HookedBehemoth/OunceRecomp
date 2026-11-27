@@ -22,6 +22,8 @@ binding with its address, the group counts and the gates. Also the placement fil
 | param_id_lookup.cpp | vegetation_shootbranch_id_lookup, vegetation_shootleaf_id_lookup, f_80cb2320 (the stem), murmur3_32, the id maps' insert / value steps (vegetation_res_lists_load) | 0x80cb2560.., 0x80cb20c0.., 0x80cb2320.., 0x801939e0.. |
 | task_block_create.cpp | cull_task_block_create, f_803616d0, ubo_object_init's table head | 0x80c5da90..0x80c5e620 (whole), 0x803616d0..0x803619f0 |
 | bind_named.cpp | cull_ubo_bind_named, cull_header_bind_named, cull_list_bind_named: the binds; the name lookup a hook | 0x80583170.., 0x805848d0.., 0x80585c40.. |
+| shootbranch_params.cpp (unverified) | vegetation_shootbranch_params (UboShootBranchParam mgr+0xa8, the SsboVegeBehaviour_LowTree word) | 0x80cabe50..0x80cad9c8 (whole) |
+| gather_list_reset.cpp (unverified) | actor_records_read_a's flip and count reset of a gather list: the CPU writer of the moss / forest mesh stages' gsys_user3 (b+0x1b0, the list b+0x1a8) | 0x82c1d794..0x82c1d7c0, 0x82c1dc7c..0x82c1dedc |
 
 ## The caller's choice (cull_pass_calls_a 0x80290f20, not ported)
 

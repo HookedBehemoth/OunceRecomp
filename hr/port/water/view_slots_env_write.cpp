@@ -1,4 +1,4 @@
-// UNVERIFIED (see view_slots_env_write.h)
+// Verified by line on 2026-11-27 (see view_slots_env_write.h)
 #include "port/water/view_slots_env_write.h"
 
 namespace hr::port::water {
