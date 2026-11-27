@@ -10,7 +10,8 @@
 // +0x48..+0x80, flags). The final pass merges them.
 //
 // Owners: "port" (f_8051a590's defaults, model_unit_actor_info_flags and model_instance_setup, from the ActorInfo row
-// and the bfres model's user data: file data), except unk_94 (writer U).
+// and the bfres model's user data: file data), except env_lod_mode and the controller coefficients (model_probe_point_update 0x8050d9f0, from the
+// actor's environment block and model controller parameters: game logic; model/probe_point_update.h).
 #pragma once
 
 #include <cstdint>
@@ -26,6 +27,7 @@ constexpr uint32_t kLodTableGate = 0x20000001;   // model_lod_table_write runs w
 constexpr int kLodTableRampBit = 5;              // the table's distance from the ramp form (writer U)
 constexpr int kOnlyCubeMapLodBit = 22;           // user data "has_only_cube_map_lod" present (any value)
 constexpr int kIgnoreLowResHandheldBit = 23;     // user data "lod_ignore_low_resolutions_for_handheld" != 0
+constexpr int kControllerCoefsBit = 6;          // set with +0x40 / +0x44 by model_probe_point_update (readers U)
 constexpr int kWaterFogTypeBit = 18;            // shape_block_lod_seed_write reads the BYML "WaterFogType" (writer U)
 constexpr int kIgnoreFovyTimelineBit = 24;       // user data "lod_ignore_fovy_scale_timeline" != 0 (the LOD
                                                  //   choice's fovy timeline: Q+0x8b bit 0)
@@ -66,7 +68,8 @@ struct UnitInfoLod {
                                          //   (+0x38 not written by the constructor)
     uint8_t unk_3c = 0;                  // +0x3c: 0
     float lod_start_dist_coef = 0;       // +0x40: 1.0; BYML GameModelController_LodStartDistCoef
-                                         //   (block/lod_seed_write.h)
+                                         //   (block/lod_seed_write.h; model/probe_point_update.h the same
+                                         //   key from the model controller parameters)
     float lod_max_level_dist_scale = 0;  // +0x44: 1.0; BYML GameModelController_LodMaxLevelDistScale
     float max_deviation[kMaxDeviationCount] = {};   // +0x48..+0x80: 0 at construction, -1.0 each
                                                     //   (instance_setup_extent_flag), then
@@ -79,7 +82,8 @@ struct UnitInfoLod {
     uint32_t flags = 0;                  // +0x88: see LodInfoFlag; 0 at construction
     uint8_t unk_8c[4] = {};              // +0x8c..+0x8f: 0
     int32_t unk_90 = 0;                  // +0x90: -1 at construction
-    int32_t unk_94 = 0;                  // +0x94: 1 or 2 pick model_lod_table_write's offset scale (writer U); 0 at
+    int32_t env_lod_mode = 0;            // +0x94: 1 or 2 pick model_lod_table_write's offset scale; written by
+                                         //   model_probe_point_update (its environment node +0x78); 0 at
                                          //   construction
 };
 

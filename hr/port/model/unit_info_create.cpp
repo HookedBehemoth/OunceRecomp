@@ -22,7 +22,7 @@ void unit_info_defaults(UnitInfoLod& q, uint64_t word_8) {
     q.lod_start_dist_coef = 1.0f; q.lod_max_level_dist_scale = 1.0f;                                     // x 0x3f8000003f800000
     q.unk_28 = -1; q.unk_2c = 0;                                          // stp x8, x8 [+0x28] (x8 = 0xffffffff)
     q.unk_30 = -1; q.lod_distance = 0;
-    q.unk_90 = -1; q.unk_94 = 0;                                          // str x8 [+0x90]
+    q.unk_90 = -1; q.env_lod_mode = 0;                                    // str x8 [+0x90]
     q.unk_84 = 0xff; q.cube_map_level = 0xff;                             // strh 0xffff [+0x84]
     q.force_level_ride = 0xff;                                            // strb 0xff [+0x86]
 }

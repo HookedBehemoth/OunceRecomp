@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against f_83a6ce60 0x83a6ce60..0x83a6cf80, 0x83ab6450..0x83ab6578, 0x83ab6580..0x83ab6758 by line on 2026-11-27: 0 deviations fixed (and by differential test, hr/port/tests/terrain_height_view/)
 // tera_cell_split f_83a6ce60, tera_height_sample_bounded 0x83ab6450, tera_height_sample 0x83ab6580 (see
 // height_sample.h). Exactness: every compare is the code's (ordered: a NaN takes none of mi / gt; le is taken on NaN),
 // the fused multiply-adds are std::fma, the texel offsets are 32-bit and zero-extended (madd w; add x, x, w / uxtw).

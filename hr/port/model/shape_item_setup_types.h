@@ -138,6 +138,8 @@ struct MaterialSetRecord {
 struct MaterialSet {
     MaterialSetRecord* records = nullptr;         // +0x00
     uint8_t record_count = 0;                     // +0x20
+    uint16_t flags_2a = 0;                        // +0x2a: bit 2 read by model_probe_point_update (component +0x128
+                                                  //   bit 24; meaning U)
 };
 
 // ---- the instance set ---------------------------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against f_83a741c0 0x83a741c0..0x83a7468c (tera_drawable_precull 0x83398530 inlined) by line on 2026-11-27: 0 deviations fixed
 // tera_drawable_precull 0x83398530 / f_83a741c0's inline copy 0x83a74248..0x83a743c0, and f_83a741c0 0x83a741c0
 // (see precull.h). The static type-info guard (g_84ca7bf8 / g_84ca7bf0 = g_84ca7c00 + 0x10) is the engine's one-time
 // init and has no effect on the result.

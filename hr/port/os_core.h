@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against draw_deformable_model 0x80436d8c..0x80436da4 / 0x80437e38 by line on 2026-11-27: 0 deviations fixed
 // The core index the engine computes inline wherever it picks a per-core slot (render_job_record 0x80085a88..0x80085ab4
 // and 0x80086f50 / 0x80086f58, draw_deformable_model 0x80436d8c..0x80436da4 and 0x80437e38, the sun shadow's copies in
 // shadow/sun_shadow_pass.cpp): os_get_tls_value on the slot w[[g_84ca78d0]] (w[0x84e9f7ac]), minus 1 (sub w0, w0, #1:

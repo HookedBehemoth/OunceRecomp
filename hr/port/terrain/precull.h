@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against f_83a741c0 0x83a741c0..0x83a7468c (tera_drawable_precull 0x83398530 inlined) by line on 2026-11-27: 0 deviations fixed
 // The terrain drawables' per-camera pre-cull: f_83a741c0 (307 instructions; called by terrain_views_update 0x8079d830
 // at +0x7fc) walks the scene's drawable list and calls each drawable's vfunc +0x38; the deformable drawable's
 // tera_drawable_precull 0x83398530 (178 instructions) is inlined there (0x83a74248..0x83a743c0 with the blocks

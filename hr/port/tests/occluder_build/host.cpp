@@ -6,7 +6,7 @@
 // DepthGridStaging: exact layouts) are used in place; the hooks do what emu.py's stubs do.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/occluder_build/host.cpp
 //        hr/port/cull/occluder_build.cpp hr/port/cull/depth_grid.cpp hr/port/math/logf.cpp -o <scratch>/ob_host
-// Run: <scratch>/ob_host <cases.bin>
+// Run: <scratch>/ob_host <cases.bin> [case]
 #include <sys/mman.h>
 
 #include <cmath>
@@ -95,6 +95,7 @@ void grid_pool_flush_mapped_range(uint64_t pool, uint64_t offset, uint64_t size)
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
+    const int64_t only = argc > 2 ? std::atoll(argv[2]) : -1;   // run only this case
     void* m = mmap(reinterpret_cast<void*>(kData), kDataSize, PROT_READ | PROT_WRITE,
                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
     if (m != reinterpret_cast<void*>(kData)) { std::perror("mmap"); return 2; }
@@ -121,6 +122,7 @@ int main(int argc, char** argv) {
         g_log.clear();
         g_script.clear();
         g_ticks.clear();
+        if (only >= 0 && (int64_t)c != only) kind = 0;   // read and skip
         switch (kind) {
             case 1:
                 cull_occluder_proj_setup(*reinterpret_cast<ProjSetup*>(p[0]), *reinterpret_cast<const Frustum*>(p[1]),
@@ -176,6 +178,10 @@ int main(int argc, char** argv) {
                 depth_grid_camera_write(dbx, *reinterpret_cast<const DepthGridStaging*>(p[1]));
                 break;
             }
+        }
+        if (kind == 0) {
+            for (auto& [a, len] : chunks) std::fseek(f, len, SEEK_CUR);
+            continue;
         }
         counts[kind]++;
         bool ok = g_log == want_log;

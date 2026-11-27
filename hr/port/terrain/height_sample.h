@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against f_83a6ce60 0x83a6ce60..0x83a6cf80, 0x83ab6450..0x83ab6578, 0x83ab6580..0x83ab6758 by line on 2026-11-27: 0 deviations fixed (and by differential test, hr/port/tests/terrain_height_view/)
 // The node test's corner height samplers (mode 3D: TeraViewParams::mode_3d == 1): tera_height_sample 0x83ab6580 (118
 // instructions), tera_height_sample_bounded 0x83ab6450 (74) and their cell split f_83a6ce60 (72). Declared in
 // terrain/ground_select.h (the node test calls them, ground_select.cpp); defined in height_sample.cpp.
@@ -16,8 +16,9 @@
 // Mode 3D in OoT (C, static): the byte (view +0x3a, the parameter block +0x2e) is written 0 by tera_view_init
 // 0x80a3a104 (strb wzr) and by no other tera view function (tera_scene_view_setup 0x80a39c40, tera_view_set_size,
 // tera_view_ranges_update, tera_view_update, tera_view_select write +0x34 / +0x37 / +0x38 / +0x39 only). OoT's views
-// therefore run the 2D path; the samplers are not reached (I: f_80a249e0, a copy operation of the vtable at
-// 0x84c41990, also copies a +0x3a byte; its object type is U).
+// therefore run the 2D path; the samplers are not reached. f_80a249e0, which also copies a +0x3a byte, is not a tera
+// view's: it is vfunc +0x20 of a UI part layout object (vtable 0x84c41970, written by ui_part_layout_clone 0x80791f70).
+// U: the other +0x3a byte stores outside the tera functions are not traced one by one.
 #pragma once
 
 #include <cstdint>

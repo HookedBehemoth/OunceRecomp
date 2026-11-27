@@ -409,7 +409,8 @@ float tera_height_sample(TeraViewParams* view, TeraHeightSampler* sampler, float
 float tera_height_sample_bounded(TeraHeightSamplerBounded* args, float u, float v);
 /// The stage vfunc +0x28: the LOD ranges (the engine's: tera_ground_stage_lod_ranges below; hr hands them over)
 TeraLodRanges* tera_ground_lod_ranges(TeraGroundStage* stage);
-/// UNVERIFIED. The Ground stage's vfunc +0x28 (vtable 0x84c77a20 +0x28 = f_807fae10, 3 instructions, shared with the
+/// Verified against f_807fae10 / f_807fae20 and the vtables 0x84c77a20 / 0x84c77a98 / 0x84c77bc0 by line on 2026-11-27: 0 deviations
+/// fixed. The Ground stage's vfunc +0x28 (vtable 0x84c77a20 +0x28 = f_807fae10, 3 instructions, shared with the
 /// vtables 0x84c77a98 / 0x84c77bc0): a tail call of the object's vfunc +0x20, for the Ground stage f_807fae20 (2
 /// instructions: add x0, x0, #0x18; ret). The ranges are the stage's own block at +0x18 (leaf size +0x1c, the pairs
 /// from +0x20; tera_view_set_size 0x80a3a2d0 and tera_scene_view_setup 0x80a39c40 write them). C: tera_ground_select

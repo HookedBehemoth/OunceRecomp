@@ -30,11 +30,11 @@ void model_lod_table_write(const LodManagerParams& m, ModelUnitSetup& unit, Unit
                 a = a * kLodScaleMany;                                    // fmul s0, s0, s3
                 if (m.lod_offset_mode != 1) {
                     b = half;
-                } else if (q.unk_94 == 1) {
+                } else if (q.env_lod_mode == 1) {
                     b = b * kLodOffsetType1;
                 } else {
                     const float x = b * kLodOffsetType2;                  // fmul s1, s1, s3
-                    b = q.unk_94 == 2 ? x : half;                         // fcsel eq
+                    b = q.env_lod_mode == 2 ? x : half;                   // fcsel eq
                 }
             }
         }

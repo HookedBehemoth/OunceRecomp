@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against tera_scene_view_setup 0x80a39c40..0x80a39e8c and tera_view_select 0x80a3c1e0..0x80a3c68c by line on 2026-11-27: 1 deviation fixed (and by differential test, hr/port/tests/terrain_height_view/)
 // tera_scene_view_setup 0x80a39c40 (147 instructions) and tera_view_select 0x80a3c1e0 (299), see view_setup.h.
 // Exactness: the compares are the code's (hi and pl taken on NaN, gt / ge / ls / lt not), shifts mod 32, the
 // conversions fcvtzs / scvtf / ucvtf, no fused operations in either function.
@@ -45,8 +45,12 @@ constexpr uint32_t kVProbe = 0x568;
 constexpr uint32_t kVRect = 0x56c;           // min x, min z, max x, max z
 constexpr uint32_t kVFlags = 0x5a0;          // h
 
-/// fmaxnm (s10 = fmaxnm(s0, s10)): a NaN operand loses to a number; +0 over -0
+/// fmaxnm (s10 = fmaxnm(s0, s10)): a quiet NaN operand loses to a number; a signalling NaN wins (quieted, FPCR.DN =
+/// 0, the A64 rule a64_nan2); +0 over -0
 float fmaxnm_a64(float a, float b) {
+    const auto signalling = [](float x) { return std::isnan(x) && (f32_bits(x) & 0x00400000u) == 0; };
+    float n;
+    if ((signalling(a) || signalling(b)) && a64_nan2(a, b, n)) return n;
     if (std::isnan(a)) return std::isnan(b) ? a : b;
     if (std::isnan(b)) return a;
     if (a == b) return std::signbit(a) ? b : a;

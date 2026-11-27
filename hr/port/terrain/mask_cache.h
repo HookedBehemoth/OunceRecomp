@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against draw_deformable_model 0x80435ffc..0x80436140 (+ 0x80436ca4..0x80436d18, 0x80436d7c..0x80436dd8, 0x80436e10, 0x80436ffc..0x8043701c, 0x80437e38) by line on 2026-11-27: 0 deviations fixed
 // The Ground stage drawer's record mask cache: draw_deformable_model 0x80435bc0's block 0x80435ffc..0x80436140 (91
 // instructions, after the pass gates 0x80435fd4..0x80435ff8 that terrain/ground_draw's tera_shape_gate ports) with its
 // branches 0x80436ca4..0x80436d18 (the fourth probe's tail, the rebuild and its call of tera_view_mask_build at

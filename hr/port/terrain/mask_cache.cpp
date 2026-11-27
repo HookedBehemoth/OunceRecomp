@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against draw_deformable_model 0x80435ffc..0x80436140 (+ 0x80436ca4..0x80436d18, 0x80436d7c..0x80436dd8, 0x80436e10, 0x80436ffc..0x8043701c, 0x80437e38) by line on 2026-11-27: 0 deviations fixed
 // tera_mask_cache_lookup: draw_deformable_model 0x80435bc0's record mask cache, 0x80435ffc..0x80436140 and its branches
 // (see mask_cache.h for the ranges).
 #include "port/terrain/mask_cache.h"

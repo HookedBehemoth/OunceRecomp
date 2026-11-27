@@ -171,7 +171,8 @@ int main(int argc, char** argv) {
                 std::memcpy(&g, got.data() + 4 * w, 4);
                 if (e == g) continue;
                 if (is_float[w] && std::isnan(fb(e)) && std::isnan(fb(g))) { nan_only++; continue; }
-                if (bad[kind] < 6) std::printf("%s %u: word %zu engine %08x port %08x\n", names[kind], i, w, e, g);
+                if (bad[kind] < 6) std::printf("%s %u: word %zu (0x%llx; p0 0x%llx) engine %08x port %08x\n", names[kind], i, w,
+                                (unsigned long long)(kind >= 3 ? kData + 4 * w : 0), (unsigned long long)p[0], e, g);
                 ok = false;
             }
             if (ok && got.size() % 4 && std::memcmp(got.data(), want.data(), got.size()) != 0) ok = false;

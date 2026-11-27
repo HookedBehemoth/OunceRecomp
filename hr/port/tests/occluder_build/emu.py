@@ -57,7 +57,9 @@ def noisy(rng, v, p=0.03):
 
 class Mem:
     """The data region: a bump allocator; every chunk goes to unicorn and into the case."""
+    ZERO = bytes(DSIZE)
     def __init__(self):
+        uc.mem_write(DATA, Mem.ZERO)   # cleared per case: reads past a chunk see zeros, as in host.cpp
         self.chunks, self.top = [], DATA
     def alloc(self, n, align=16):
         self.top = (self.top + align - 1) & ~(align - 1)
