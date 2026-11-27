@@ -134,6 +134,7 @@ enum {
     EB_WATER_PRIMITIVE = 0x21900,   /* | shape (0 the surface, 0xb, 0xd): water_primitive_handover */
     EB_VIEW_C3 = 0x21a00,           /* | b[E+8] (not 0): c3_block, the other views' c3 */
     EB_FOLIAGE_STATE = 0x21b00,     /* mirror_foliage_state */
+    EB_FOLIAGE_DISPATCH = 0x21b01,  /* mirror_foliage_dispatch_* */
     EB_TERA_MASK_IN = 0x21c00,      /* | camera << 4 | tera view: mirror_tera_mask_inputs */
     EB_TERA_SELECT_IN = 0x21d00,    /* | stage slot: mirror_tera_select_entry */
 };
@@ -165,6 +166,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_TERA_MASK_IN, 0x100, "tera_view_mask_build's inputs | camera << 4 | tera view"},
     {EB_TERA_SELECT_IN, 0x10, "tera_ground_select's inputs | stage slot"},
     {EB_FOLIAGE_STATE, 1, "the foliage placement's state (mode word, occlusion depth data, fluid velocity texture)"},
+    {EB_FOLIAGE_DISPATCH, 1, "the foliage dispatches' state at cull_pass_calls_a"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 static void (*eb_raw)(uint32_t, long long, const uint8_t *, uint32_t);
@@ -1770,6 +1772,69 @@ PATCH_AT(0x808833e0, word(0xd503237f), before, none, mirror_foliage_state, x0) {
     memcpy(b, &w138, 4), memcpy(b + 4, &b3, 4), memcpy(b + 8, &l6, 8), memcpy(b + 0x10, &R, 8), memcpy(b + 0x18, &F, 8);
     memcpy(b + 0x20, &gate, 4), memcpy(b + 0x24, &tex, 4), memcpy(b + 0x28, &T, 8), memcpy(b + 0x30, &samp, 4), memcpy(b + 0x34, &n, 4);
     hr.engine_block(EB_FOLIAGE_STATE, hos_present_count, b, o);
+}
+/* (the rest of what the foliage dispatches read (hr/port/foliage/README.md hand-over list; SceneInputs::
+   FoliageStateInputs, dispatch_given), engine block EB_FOLIAGE_DISPATCH, for the first cull_pass_calls_a 0x80290f20 of a
+   present near the dump (x0 = C, the culling context):
+   - at its entry: F = [[g_84c9f2c8]]: h[F+0x2b0], b[F+0x141], b[F+0x30]; scn = [C+0x338]: w[scn+8] (the game reads it
+     with ldapr), w[scn+0x10], the unit records R = scn+0x598 + set·0x90 + kind·0x48: b[R+8], w[R+0x10], w[R+0x20], the
+     grid records G = scn+0x878 + u·0x130 (u < 6): b[G+8], w[G+0x14]; b[[C+0x2a0]+0x3e9]; w[C+0x2aa0]; [C+0x2a90];
+     w[C+0x138];
+   - cull_grass_cut_dispatch's gather pop (cull_gather_queue_pop(C+0x2ad0) at 0x80582c6c, x21 = C): whether it returned
+     an item, read at 0x80582c74 (cbnz x0), the first time for C;
+   - cull_dispatch_lists' stage parameter walk (0x805840ac..0x805840cc, x22 = C): the node N it stops at (x20) and
+     b[N+0x87] (w8), read at 0x805840d0 (eor w8, w8, #1), the first time for C;
+   sent at 0x80291000, after cull_dispatch_lists returns (x20 = C).
+   Layout: struct fol_dispatch below) */
+struct fol_dispatch {
+    uint64_t ctx, system, scene, stage_node;
+    uint16_t system_flags;
+    uint8_t system_141, system_30;
+    uint32_t scene_state, grass_cut_off, special_mode, mode_word;
+    uint8_t proj_shadow, gather_seen, gather_item, walk_seen, disable_vfoc_impostor, has_stage, pad[2];
+    struct { uint8_t flags, pad[3]; uint32_t enabled, count; } units[2][2];
+    struct { uint8_t loaded, pad[3]; uint32_t cells; } grids[6];
+};
+static long long s_fd_present = -1, s_fd_at = -1;
+static uint64_t s_fd_ctx;
+static struct fol_dispatch s_fd;
+PATCH_AT(0x80290f20, word(0xd503237f), before, none, mirror_foliage_dispatch_entry, x0) {
+    if (!level() || !hr.engine_block || !x0 || hos_present_count > dump_present() || hos_present_count + 4 < dump_present()) return;
+    if (__atomic_exchange_n(&s_fd_present, hos_present_count, __ATOMIC_ACQ_REL) == hos_present_count) return;
+    struct fol_dispatch *d = &s_fd;
+    memset(d, 0, sizeof *d);
+    d->ctx = x0, d->system = rq(rq(hos_img_addr(0x84c9f2c8))), d->scene = rq(x0 + 0x338);
+    if (d->system) sread(d->system + 0x2b0, &d->system_flags, 2), sread(d->system + 0x141, &d->system_141, 1), sread(d->system + 0x30, &d->system_30, 1);
+    if (d->scene) {
+        sread(d->scene + 8, &d->scene_state, 4), sread(d->scene + 0x10, &d->grass_cut_off, 4);
+        for (int set = 0; set < 2; set++)
+            for (int kind = 0; kind < 2; kind++) {
+                const uint64_t R = d->scene + 0x598 + 0x90ull * set + 0x48ull * kind;
+                sread(R + 8, &d->units[set][kind].flags, 1), sread(R + 0x10, &d->units[set][kind].enabled, 4), sread(R + 0x20, &d->units[set][kind].count, 4);
+            }
+        for (int u = 0; u < 6; u++) {
+            const uint64_t G = d->scene + 0x878 + 0x130ull * u;
+            sread(G + 8, &d->grids[u].loaded, 1), sread(G + 0x14, &d->grids[u].cells, 4);
+        }
+    }
+    const uint64_t P = rq(x0 + 0x2a0);
+    if (P) sread(P + 0x3e9, &d->proj_shadow, 1);
+    sread(x0 + 0x2aa0, &d->special_mode, 4), sread(x0 + 0x138, &d->mode_word, 4);
+    d->has_stage = rq(x0 + 0x2a90) != 0;
+    s_fd_at = hos_present_count;
+    __atomic_store_n(&s_fd_ctx, x0, __ATOMIC_RELEASE);
+}
+PATCH_AT(0x80582c74, word(0xb5001e80), before, none, mirror_foliage_dispatch_gather, x0, x21) {
+    if (!x21 || __atomic_load_n(&s_fd_ctx, __ATOMIC_ACQUIRE) != x21 || s_fd.gather_seen) return;
+    s_fd.gather_seen = 1, s_fd.gather_item = x0 != 0;
+}
+PATCH_AT(0x805840d0, word(0x52000108), before, none, mirror_foliage_dispatch_walk, x20, x22, w8) {
+    if (!x22 || __atomic_load_n(&s_fd_ctx, __ATOMIC_ACQUIRE) != x22 || s_fd.walk_seen) return;
+    s_fd.walk_seen = 1, s_fd.stage_node = x20, s_fd.disable_vfoc_impostor = (uint8_t)w8;
+}
+PATCH_AT(0x80291000, word(0x3944e288), before, none, mirror_foliage_dispatch_send, x20) {
+    if (!x20 || !__atomic_compare_exchange_n(&s_fd_ctx, &x20, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
+    hr.engine_block(EB_FOLIAGE_DISPATCH, s_fd_at, (const uint8_t *)&s_fd, sizeof s_fd);
 }
 static long long s_vfx_present = -1;
 static void vfx_put(uint32_t *o, const void *v, uint32_t n) {

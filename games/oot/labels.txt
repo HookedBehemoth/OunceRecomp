@@ -2181,3 +2181,5 @@
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
 80c55150 model_view_param_set             # hr/port/model/view_param_set.cpp: (unit, slot, value, view) per-view word [unit+0x40]+0x100v+0xb8+8slot, its bit slot+4 at +0xf8, every shape item's +0x14 / +0x16 mask copies, then vfunc +0x2e0
 8051a590 unit_info_create                  # hr/port/model/unit_info_create.cpp: (model, allocator) Q (0x98, vtable 0x84babf30) with its defaults and per-material 0xc records {1.0, 0, 0}, stored at [model+0x78]+0x18
+805ce4c0 byml_try_get_int                 # hr/port/param/byml_dict.cpp: (iter, out, key) a BYML dictionary's int (0xd1) by binary search; false when absent
+80cc1f90 byml_iter_size                   # hr/port/param/byml_dict.h: (iter) the container's count (0xc0/0xc8, 0xc1, 0xc4, (type & 0xe0) == 0x20), 0 otherwise; reads only

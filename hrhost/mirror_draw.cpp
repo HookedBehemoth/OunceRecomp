@@ -1691,6 +1691,47 @@ void draw(const Job& job, CmpFrame* subst_out) {
                      fs.occlusion_index, (unsigned long long)fs.occlusion_record, n, fs.fluid_gate, (unsigned long long)fs.fluid_texture,
                      (int)fs.fluid_texture_id, (int)(int16_t)fs.fluid_sampler_id);
             }
+            // (the foliage dispatches' state at cull_pass_calls_a (engine block 0x21b01, model_mirror.c
+            // mirror_foliage_dispatch_*; struct fol_dispatch there, mirrored here))
+            struct FolDispatch {
+                uint64_t ctx, system, scene, stage_node;
+                uint16_t system_flags;
+                uint8_t system_141, system_30;
+                uint32_t scene_state, grass_cut_off, special_mode, mode_word;
+                uint8_t proj_shadow, gather_seen, gather_item, walk_seen, disable_vfoc_impostor, has_stage, pad[2];
+                struct { uint8_t flags, pad[3]; uint32_t enabled, count; } units[2][2];
+                struct { uint8_t loaded, pad[3]; uint32_t cells; } grids[6];
+            };
+            long long at8 = -1;
+            if (const std::vector<uint8_t>* db = engine_block_at(0x21b01, at8); db && scene.foliage_state_in.present >= 0) {
+                hr::SceneInputs::FoliageStateInputs& fs = scene.foliage_state_in;
+                FolDispatch d{};
+                const bool ok = db->size() == sizeof d;
+                if (ok) {
+                    std::memcpy(&d, db->data(), sizeof d);
+                    fs.dispatch_given = true;
+                    fs.system_flags = d.system_flags, fs.system_141 = d.system_141, fs.system_30 = d.system_30;
+                    fs.scene_state = d.scene_state, fs.grass_cut_off = d.grass_cut_off, fs.proj_shadow = d.proj_shadow;
+                    fs.gather_item = d.gather_item != 0, fs.special_mode = d.special_mode, fs.has_stage = d.has_stage != 0;
+                    fs.disable_vfoc_impostor = d.disable_vfoc_impostor;
+                    for (int s = 0; s < 2; s++)
+                        for (int k = 0; k < 2; k++)
+                            fs.units[s][k] = {d.units[s][k].flags, d.units[s][k].enabled, d.units[s][k].count};
+                    for (int u = 0; u < 6; u++) fs.grids[u] = {d.grids[u].loaded, d.grids[u].cells};
+                }
+                std::string u;
+                for (int s = 0; s < 2; s++)
+                    for (int k = 0; k < 2; k++) u += " " + std::to_string(d.units[s][k].flags) + "/" + std::to_string(d.units[s][k].enabled) + "/" + std::to_string(d.units[s][k].count);
+                std::string g;
+                for (int i = 0; i < 6; i++) g += " " + std::to_string(d.grids[i].loaded) + "/" + std::to_string(d.grids[i].cells);
+                logf("hr mirror draw at present %lld: foliage dispatch state %s (present %lld, %zu bytes): C %#llx (mode word %#x; the placement's %#x), "
+                     "F flags %#x +0x141 %u +0x30 %u, scene state %#x grass-cut off %u, proj shadow %u, gather %s, special %#x, stage %u "
+                     "(walk %s: node %#llx DisableVfocImpostor %u), units (flags/enabled/count)%s, grids (loaded/cells)%s",
+                     (long long)present, ok ? "handed over" : "malformed", at8, db->size(), (unsigned long long)d.ctx, d.mode_word, fs.mode_word,
+                     d.system_flags, d.system_141, d.system_30, d.scene_state, d.grass_cut_off, d.proj_shadow,
+                     !d.gather_seen ? "not popped" : d.gather_item ? "an item" : "empty", d.special_mode, d.has_stage,
+                     d.walk_seen ? "reached" : "not reached", (unsigned long long)d.stage_node, d.disable_vfoc_impostor, u.c_str(), g.c_str());
+            }
         }
         // (the effect system's per-frame state (engine block 0x21800, model_mirror.c mirror_vfx_state; game state))
         {
