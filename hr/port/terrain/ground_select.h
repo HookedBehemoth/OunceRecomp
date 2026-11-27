@@ -301,6 +301,13 @@ struct TeraWorkState {
     TeraWorkList lists[2];              // +0x08, +0x28
 };
 
+/// The walk's work: the persistent state's parts, or the three heap objects of the kHeapWork path (the engine keeps
+/// them in registers / the stack, C: x12 / x28 / x23 and sp+0x18 / +0x20 / x23 at 0x807f796c)
+struct TeraWorkParts {
+    TeraBucketStore* buckets;
+    TeraWorkList* lists[2];
+};
+
 /// The Ground stage (a0); only the fields the selection reads
 struct TeraGroundStage {
     void** vtable;                      // +0x000 (+0x28: the LOD ranges)
@@ -404,10 +411,10 @@ TeraLodRanges* tera_ground_lod_ranges(TeraGroundStage* stage);
 /// g_84cac5c8: the default descriptor
 TeraDescriptor* tera_default_descriptor();
 /// 0x807f8614..0x807f88c4: the kHeapWork path's allocations (the bucket store with its 40 buckets reset to page
-/// index -1, its page pool of max(2 * ceil(pool capacity / 128), 40) pages, the two lists); not ported
-TeraWorkState* tera_ground_work_create(TeraGroundStage* stage);
-/// 0x807f898c..0x807f8ac4: the kHeapWork path's frees; not ported
-void tera_ground_work_destroy(TeraGroundStage* stage, TeraWorkState* work);
+/// index -1, its page pool of max(2 * ceil(pool capacity / 128), 40) pages, the two lists); in work_heap.cpp
+TeraWorkParts tera_ground_work_create(TeraGroundStage* stage);
+/// 0x807f898c..0x807f8ac4: the kHeapWork path's frees; in work_heap.cpp
+void tera_ground_work_destroy(TeraGroundStage* stage, TeraWorkParts work);
 /// 0x807f9c78..0x807f9f9c: the corner height stitching from the neighbours (view mode_3d bit 0); in
 /// ground_select_post.cpp
 void tera_ground_stitch_heights(TeraGroundStage* stage);

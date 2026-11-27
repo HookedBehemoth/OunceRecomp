@@ -123,7 +123,9 @@ struct TeraUniformBuffer {
     uint8_t unk_44[0x4];
     uint16_t copies;                   // +0x48 (U: the copies per frame slot)
     uint8_t slot_bits;                 // +0x4a (bits 4..7: the frame slot; bits 0..3 kept)
-    uint8_t unk_4b[0x88 - 0x4b];
+    uint8_t unk_4b[0x80 - 0x4b];
+    uint64_t gpu_base;                 // +0x80 (I: the GPU address the binds add the same offset to; C: draw_deformable_model
+                                       //  0x80438150, 0x8043ad98 read it for the record / seam block binds)
 };
 static_assert(sizeof(TeraUniformBuffer) == 0x88);
 

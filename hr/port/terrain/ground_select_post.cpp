@@ -15,8 +15,8 @@
 //                                     carry the heap grid it frees
 //   tera_ground_seams_and_rows        0x807fa4cc..0x807fad70 (+ 0x807fadfc..0x807fae0c; the declared extern)
 //   tera_seam_list_sort               0x807fae40 (f_807fae40)
-// Not ported: tera_ground_work_create / _destroy (0x807f8614..0x807f88c4 with 0x807f9124..0x807f9438,
-// 0x807fa080..0x807fa094; 0x807f898c..0x807f8ac4).
+// tera_ground_work_create / _destroy (0x807f8614..0x807f88c4 with 0x807f9124..0x807f9438, 0x807fa080..0x807fa094;
+// 0x807f898c..0x807f8ac4) are in work_heap.cpp.
 //
 // What the phases decide (C unless marked):
 // - link_neighbours: every leaf record goes into a per-level grid of cells of its own size (16 levels, 40 x 40

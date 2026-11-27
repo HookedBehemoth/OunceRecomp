@@ -1582,6 +1582,7 @@
 80295f30 view_frustum_cluster_dispatch    # docs/graphics/lights.md 2: agl_common view_frustum_cluster: variation 0 (1x1x1, clears the temp counter), barrier, then variation 1/2 ((sizeX*sizeY*sizeZ + 95) / 96 groups) with the UBO (+0x430), bounding data (+0x420), index SSBO (+0x428), cluster data (+0x4b8), temp (+0x548), occlusion depth (+0x5e8 when set); callers pass_compute_242, pass_snapshot, pass_env_cube_capture_face
 805134c0 model_instance_setup             # hr/model.cpp: material option overrides; o_inner_material / o_water_volume / o_water_volume_surface / o_indirect_after_opa branch to B463 (0x8051445c)
 80512b40 material_option_bool             # hr/model.cpp: reads a material option by name as a bool
+80516980 material_option_string           # hr/port/model/instance_setup_options.h: a material option's text by name, or null
 80b68b30 shader_program_find_by_name      # docs/graphics/water.md "The object": finds an AglShader program by name ("water_volume")
 831eebe0 sinit_opt_name_inner_material    # hr/model.cpp: static init of the option name o_inner_material
 831eec40 sinit_opt_name_inner_probe       # hr/model.cpp: static init of the option name o_inner_material_probe
@@ -1738,6 +1739,8 @@
 80a3ba20 tera_scene_view_update           # docs/graphics/terrain.md STOPGAP(terrain-lod): per frame and view: entry +0x18 = the LOD scale arg, then tera_view_update
 80a3c1e0 tera_view_select                 # hr/terrain.cpp: per tera view: max level view +0x37 from the eye height (0x80a3c46c), min shader class view +0x39 = clamp(data+7 - view+0x37, 0, 2) (0x80a3c488), the stages' vfunc +0x40 with {view+0xc, eye}
 8043d720 tera_view_mask_build             # hr/terrain.cpp: the per-(tera view, ctx+0x38, ctx+0x63) record mask: parent gate, AABB, the camera record's planes, cascades (pass 8), occluder O (pass 0 / 3)
+8043cf20 tera_record_texture_entry        # hr/port/terrain/ground_draw.cpp: a drawn record's texture entry: its placement, per extra descriptor the first ancestor with a ready resource
+8043d290 tera_record_block_write          # hr/port/terrain/ground_draw.cpp: once per frame: the record's texture entry (stage +0x100) and its uniform block in buffer 0 (stage +0x120)
 8079d830 terrain_views_update             # hr/terrain.cpp: per render view: tera view = map[+0x158][view], LOD scale clamp(G+0x50 / F+0x1dc, G+0x54, G+0x58), tera_scene_view_update, the main / cascade pre-cull
 83398530 tera_drawable_precull            # hr/terrain.cpp: the deformable drawable's vfunc +0x38: tera_view_mask_build for one (tera view, view, camera record); O only for record 0
 80a3bbd0 tera_view_update                 #docs/graphics/terrain.md STOPGAP(terrain-lod): view +0x55c = the LOD scale (dirty bit 0x10), the stages' per-frame vfuncs +0x48 / +0x50, the selection update

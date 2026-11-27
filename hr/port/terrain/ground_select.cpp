@@ -682,8 +682,10 @@ uint8_t tera_ground_select(TeraGroundStage* stage, TeraScene* scene, TeraViewCon
     if (walk) {
         const int32_t bias_pos = bias & ~(bias >> 31);                                // bic w14, w21, w21, asr #31
         const bool heap = (stage->flags & bit(StageFlag::kHeapWork)) != 0;
-        TeraWorkState* work = heap ? tera_ground_work_create(stage) : stage->work;
-        TeraBucketStore* buckets = work->buckets;
+        const TeraWorkParts work = heap ? tera_ground_work_create(stage)
+                                        : TeraWorkParts{stage->work->buckets,
+                                                        {&stage->work->lists[0], &stage->work->lists[1]}};
+        TeraBucketStore* buckets = work.buckets;
 
         // ---- the walk's state (0x807f796c..0x807f7a24) ----
         TeraSelectContext sc;
@@ -697,14 +699,14 @@ uint8_t tera_ground_select(TeraGroundStage* stage, TeraScene* scene, TeraViewCon
         sc.cull_distance = view->cull_distance;
         TeraSelectContext* sc_ref = &sc;
         TeraRecordSink sink{&stage->pool, &stage->record_count, buckets, (int32_t)record_base, 0};
-        TeraWalkLists wl{{&work->lists[0], &work->lists[1]}, &work->lists[0],
+        TeraWalkLists wl{{work.lists[0], work.lists[1]}, work.lists[0],
                          (uint8_t)((scene->flags & bit(SceneFlag::kClassify)) ? 1 : 0)};
         uint8_t unk_byte = 0;
         TeraScene* scene_ref = scene;
         TeraNodeTestArgs a{&unk_byte, stage, view, ctx->eye, &sc_ref, &sc, &sink, &scene_ref, &wl};
 
         // ---- the root item (0x807f7a28..0x807f7aec) ----
-        list_recycle(&work->lists[0]);
+        list_recycle(work.lists[0]);
         {
             TeraWorkList* l = wl.current;
             if (l->count < l->capacity) {
