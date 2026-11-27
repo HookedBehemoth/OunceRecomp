@@ -294,8 +294,20 @@ PixelProbe g_probe = [] {
     if (const char* v = std::getenv("ZOO_PIXEL_PROBE")) p.on = std::sscanf(v, "%d,%d", &p.x, &p.y) == 2;
     return p;
 }();
+/// The open rendering's info and attachments, for resume_rendering
+struct OpenRendering {
+    VkRenderingInfo ri{};
+    std::vector<VkRenderingAttachmentInfo> colour;
+    VkRenderingAttachmentInfo depth{}, stencil{};
+    bool has_depth = false, has_stencil = false;
+} g_open;
 /// vkCmdBeginRendering, the trace told which pass its draws are in
 void begin_rendering(VkCommandBuffer cb, const VkRenderingInfo* ri) {
+    g_open.ri = *ri;
+    g_open.colour.assign(ri->pColorAttachments, ri->pColorAttachments + ri->colorAttachmentCount);
+    g_open.has_depth = ri->pDepthAttachment, g_open.has_stencil = ri->pStencilAttachment;
+    if (ri->pDepthAttachment) g_open.depth = *ri->pDepthAttachment;
+    if (ri->pStencilAttachment) g_open.stencil = *ri->pStencilAttachment;
     g_probe.pass_w = ri->renderArea.extent.width, g_probe.pass_h = ri->renderArea.extent.height;
     if (g_trace.tsv) {
         g_trace_pass = ++g_trace.passes, g_trace_target = std::to_string(ri->renderArea.extent.width) + "x" + std::to_string(ri->renderArea.extent.height);
@@ -307,6 +319,18 @@ void begin_rendering(VkCommandBuffer cb, const VkRenderingInfo* ri) {
 void end_rendering(VkCommandBuffer cb) {
     g_trace_pass = 0, g_trace_target.clear();
     vkCmdEndRendering(cb);
+}
+/// The open rendering ended for work outside it (a task step's compute), the trace's pass kept: suspend_rendering, then
+/// resume_rendering begins it again on what it holds (every attachment loaded, stored)
+void suspend_rendering(VkCommandBuffer cb) { vkCmdEndRendering(cb); }
+void resume_rendering(VkCommandBuffer cb) {
+    for (VkRenderingAttachmentInfo& a : g_open.colour) a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    g_open.depth.loadOp = g_open.stencil.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+    g_open.depth.storeOp = g_open.stencil.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    g_open.ri.pColorAttachments = g_open.colour.data();
+    g_open.ri.pDepthAttachment = g_open.has_depth ? &g_open.depth : nullptr;
+    g_open.ri.pStencilAttachment = g_open.has_stencil ? &g_open.stencil : nullptr;
+    vkCmdBeginRendering(cb, &g_open.ri);
 }
 /// In a pass of the captured draw set (DrawSet): the traced frame's rendering is listed
 bool drawset_pass() { return g_trace.tsv && g_trace_pass && g_drawset.passes.count(g_trace_pass); }
@@ -2947,6 +2971,19 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     const int32_t L = d.info.storage[j][s];
                     if (L < 0) continue;
                     const std::string& name = d.model->storage_buffers.at(j);
+                    // (a meshlet shape's task and mesh stages: gsys_meshlets, the shape's whole blob (the meshlet mesh
+                    // record's buffer [mrec+8], size w[[mrec+0x10]], offset 0; f_802a03f0 from draw_material_bind 0x80094100))
+                    if (name == "gsys_meshlets" && d.meshlet && ctx.res_shape) {
+                        const Shape& rs = *ctx.res_shape;
+                        auto [bit, fresh] = storage.try_emplace("gsys_meshlets " + std::to_string((uintptr_t)m) + " " + std::to_string(d.shape));
+                        const std::vector<uint8_t>& fb = m->res().bytes();
+                        if (fresh && rs.meshlet_off <= fb.size() && rs.meshlet_size <= fb.size() - rs.meshlet_off)
+                            bit->second.bytes.assign(fb.begin() + (ptrdiff_t)rs.meshlet_off, fb.begin() + (ptrdiff_t)(rs.meshlet_off + rs.meshlet_size));
+                        if (bit->second.bytes.empty()) return true;   // (no blob: not drawn)
+                        if (rec) rec->storage.emplace_back(s, name + " L" + std::to_string(L) + " (the shape's blob)");
+                        sb[s].storage.emplace_back((uint32_t)L, &bit->second);
+                        continue;
+                    }
                     if (it.fol >= 0 && it.fol < (int)fol_storage.size()) {
                         auto& fs = layer >= 0 && layer < SunShadow::kCascades && foliage_->kinds[it.fol]->cascade_buf >= 0 ? fol_storage_cascade : fol_storage;
                         const auto f = fs[it.fol].find(name);
@@ -3080,6 +3117,78 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 }
             }
             uint8_t push[kPushBytes] = {};
+            if (p.mesh && it.fol < 0 && p.task && d.meshlet) {
+                // (a meshlet shape's taskmesh draw (model_meshlet_taskmesh_override): one direct DrawMeshTasks an instance,
+                // (max over its LODs of the meshlet count + 31) >> 5 task workgroups. The task stage runs as Eden's
+                // fallback compute (translate_mesh_program) outside the rendering, which is suspended around it; its
+                // header is made here as task_prep.comp makes it on the GPU for an indirect draw)
+                const Shape& rs = *ctx.res_shape;
+                const std::vector<uint8_t>& fb = m->res().bytes();
+                uint32_t most = 0, prev = 0;
+                const uint32_t nl = std::min<uint32_t>(16, std::max<uint32_t>(1, rs.lod_count));
+                if (rs.meshlet_off + 0x14 + 4 * nl > fb.size()) return true;
+                for (uint32_t l = 0; l < nl; l++) {   // (the blob's cumulative meshlet ends per LOD, u32[16] at +0x14)
+                    uint32_t e;
+                    std::memcpy(&e, fb.data() + rs.meshlet_off + 0x14 + 4 * l, 4);
+                    most = std::max(most, e - std::min(e, prev)), prev = e;
+                }
+                const uint32_t x = std::min((most + 31) >> 5, dev.caps.max_compute_groups_x);
+                if (rec) rec->index_count = x, rec->lod = -1;
+                if (!x) return true;
+                int ct = -1, cm = -1, cf = -1;
+                for (int s = 0; s < ns; s++) (d.model->columns[s] == 6 ? ct : d.model->columns[s] == 7 ? cm : cf) = s;
+                if (ct < 0 || cm < 0 || cf < 0) return true;
+                const uint32_t map_words = x * p.task_threads, pay_words = x * p.task_payload_words;
+                Arena::A h = arena.alloc(64 + 4 * (size_t)(map_words + pay_words));
+                if (arena.full) return false;
+                uint32_t hw[16] = {0, 1, 1, 0};
+                const VkDeviceAddress map = h.addr + 64, pay = map + 4 * (VkDeviceAddress)map_words;
+                hw[4] = (uint32_t)map, hw[5] = (uint32_t)(map >> 32), hw[6] = (uint32_t)pay, hw[7] = (uint32_t)(pay >> 32);
+                hw[8] = std::min(map_words, dev.caps.mesh_max_groups), hw[9] = x, hw[10] = x, hw[11] = 1, hw[12] = 1;
+                hw[13] = p.task_payload_words, hw[14] = p.task_threads;
+                std::memcpy(h.map, hw, sizeof hw);
+                const uint64_t z = 0;
+                // (one push for the task step and the mesh draw: each stage's tables in its own slots, one traced draw)
+                StageRef refs[3] = {{&p.fs, Shader::Stage::Fragment, kSsboTable[1]}, {&p.ts, Shader::Stage::Task, kSsboTask},
+                                    {&p.ms, Shader::Stage::Mesh, kSsboMesh}};
+                StageBinding mb[3] = {std::move(sb[cf]), std::move(sb[ct]), std::move(sb[cm])};
+                bind_stages(arena, zero.addr, pool_.window_table(), refs, 3, mb, 0, push);
+                g_trace_what.clear();
+                if (arena.full) return false;
+                std::memcpy(push + 56, &z, 4);
+                std::memcpy(push + 64, &h.addr, 8), std::memcpy(push + 72, &h.addr, 8), std::memcpy(push + 80, &z, 8);
+                suspend_rendering(cb);
+                {
+                    VkMemoryBarrier2 mb2{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+                    VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+                    di.memoryBarrierCount = 1, di.pMemoryBarriers = &mb2;
+                    pool_.bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
+                    const VkShaderStageFlagBits cs = VK_SHADER_STAGE_COMPUTE_BIT;
+                    dev.vkCmdBindShadersEXT(cb, 1, &cs, &p.ts.object);
+                    pool_.push(cb, push, kPushBytes);
+                    vkCmdDispatch(cb, x, 1, 1);
+                    mb2.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb2.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+                    mb2.dstStageMask = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_MESH_SHADER_BIT_EXT;
+                    mb2.dstAccessMask = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+                    vkCmdPipelineBarrier2(cb, &di);
+                }
+                resume_rendering(cb);
+                pool_.bind(cb);
+                const VkShaderStageFlagBits stages[3] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_MESH_BIT_EXT};
+                const VkShaderEXT objs[3] = {VK_NULL_HANDLE, p.fs.object, p.ms.object};
+                dev.vkCmdBindShadersEXT(cb, 3, stages, objs);
+                vkCmdSetCullMode(cb, d.cull);
+                vkCmdSetDepthTestEnable(cb, d.depth_test);
+                vkCmdSetDepthWriteEnable(cb, d.depth_write);
+                vkCmdSetDepthCompareOp(cb, d.depth_op);
+                dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &d.blend);
+                dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &d.blend_eq);
+                pool_.push(cb, push, kPushBytes);
+                id_draw(cb, push);
+                dev.vkCmdDrawMeshTasksIndirectEXT(cb, arena_.buffer, h.addr - arena_.address, 1, 16);
+                st.draws++;
+                return true;
+            }
             if (p.mesh) {   // (a foliage draw: the fragment and mesh stages' banks (the task stage ran before, foliage_tasks))
                 if (it.fol < 0 || !fol_ran) return true;
                 StageRef refs[3];

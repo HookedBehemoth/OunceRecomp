@@ -623,12 +623,18 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
                 const uint32_t index = use_slot == SLOT_MATERIAL ? 0 : use_slot == SLOT_DEPTHSHADOW || use_slot == SLOT_ZONLY ? 1 : 2;
                 if (index >= sel.model->n_programs) return fail("no program for the slot");
                 sel.programs = {index};
-            } else if (!select_program(*arc, mat, sh.skin_count, use_slot, sel, sh.encoded)) return fail("no program for the slot");
+            } else if (!select_program(*arc, mat, sh.skin_count, use_slot, sel, sh.encoded) &&
+                       // (a meshlet shape whose static key the base set has no program for (Mt_Wood_LonLon_Fence_A:
+                       // o_enable_bake_texture_fetch_on_vertex 1): the override set's task + mesh program, as the game
+                       // draws every meshlet shape (renderer.cpp draw_one's task path))
+                       !(sh.encoded && select_program(*arc, mat, sh.skin_count, use_slot, sel, false)))
+                return fail("no program for the slot");
             d.shape = si, d.model = sel.model, d.program = sel.programs[0];
             d.label = sh.name + "__" + mat.name;
             d.material_index = sh.material;
             d.info = sel.model->program(d.program);
-            if (mesh_programs ? sel.model->columns.empty() || sel.model->columns.back() != 7 : sel.model->columns != std::vector<int>{0, 1})
+            const bool taskmesh = sh.encoded && sel.model->columns == std::vector<int>{1, 6, 7};
+            if (mesh_programs ? sel.model->columns.empty() || sel.model->columns.back() != 7 : sel.model->columns != std::vector<int>{0, 1} && !taskmesh)
                 return fail(mesh_programs ? "not a mesh shading model" : "not a vertex + fragment shading model");
 
             // (the program: translated once a run)
