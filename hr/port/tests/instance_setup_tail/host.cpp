@@ -1,6 +1,7 @@
 // Compares hr/port/model/instance_setup_tail.cpp's model_instance_setup_finish (f_80513080) and
 // instance_setup_scene_overrides with the engine's results from emu.py: the sets' +0x18, flags and view caches,
-// unit+0x80, the items' +0x22 and the model_shape_pass_bits_build calls; the items' +0x54 and h[model+0x10]. Build
+// unit+0x80, the items' +0x22 and the model_shape_pass_bits_build calls; the items' +0x54 and h[model+0x10]; step 4
+// (instance_setup_cascade_masks): its calls in order with their arguments, the set's flags, the materials' +4 / +0xe. Build
 // (repository root):
 //   g++ -std=c++20 -O2 -ffp-contract=off -ffunction-sections -Wl,--gc-sections -Ihr
 //       hr/port/tests/instance_setup_tail/host.cpp hr/port/model/instance_setup_tail.cpp -o host
@@ -9,7 +10,10 @@
 #include <cstring>
 #include <string>
 
+#include "port/model/cascade_mask.h"
+#include "port/model/instance_setup_entry.h"
 #include "port/model/instance_setup_tail.h"
+#include "port/model/material_param_by_name.h"
 #include "port/model/setup_hooks.h"
 #include "port/model/shape_item_init.h"
 #include "port/model/shape_pass_bits.h"
@@ -31,6 +35,30 @@ uint32_t material_option_bool(const MaterialResource* m, const OptionName* name)
     std::exit(3);
 }
 PassUnit* pass_unit_model_cast(PassUnit&) { return g_cast; }
+// step 4's callees: logged as (kind, a, b, c) like emu.py's
+struct Call { uint8_t kind; uint64_t q; uint32_t a, b, v; };
+static Call g_log[64];
+static uint32_t g_nlog, g_mcount_ret;
+static const PassUnit* g_unit4;
+static const ShadowQuality* g_q4;
+static const float* g_box4;
+static uint64_t g_name4;
+static bool g_args_ok;
+static void log_call(Call c) { if (g_nlog < 64) g_log[g_nlog] = c; g_nlog++; }
+static uint32_t fbits(float x) { uint32_t u; std::memcpy(&u, &x, 4); return u; }
+void model_cascade_mask_build(const ShadowQuality& q, PassUnit& unit, const float box[6]) {
+    g_args_ok &= &unit == g_unit4 && box == g_box4;
+    log_call({0, (uint64_t)(uintptr_t)&q, 0, 0, 0});
+}
+void model_material_fade_set(PassUnit& unit, int32_t m, uint32_t flag, float v) {
+    g_args_ok &= &unit == g_unit4;
+    log_call({1, 0, (uint32_t)m, flag, fbits(v)});
+}
+void model_unit_material_param_set_by_name(ModelUnit&, float v, uint64_t name) {
+    g_args_ok &= name == g_name4;
+    log_call({2, 0, 0, 0, fbits(v)});
+}
+int32_t pass_unit_material_count(PassUnit& unit) { g_args_ok &= &unit == g_unit4; return (int32_t)g_mcount_ret; }
 int32_t call_unit_shape_count(uint64_t, PassUnit&) { return g_count; }
 int32_t model_shape_item_count(ModelUnitSetup&) { return g_count; }
 }  // namespace hr::port::model
@@ -54,7 +82,7 @@ int main(int argc, char** argv) {
                                     &kShadowTempleRoom14};
     const OverrideName* shapes_t[5] = {&kGerudoShapes[0], &kGerudoShapes[1], &kShadowTempleShapes[0],
                                        &kShadowTempleShapes[1], &kShadowTempleShapes[2]};
-    uint32_t bad_a = 0, bad_b = 0, marked = 0, cleared = 0, occl = 0;
+    uint32_t bad_c = 0, calls4 = 0, marks4 = 0, bad_a = 0, bad_b = 0, marked = 0, cleared = 0, occl = 0;
     for (uint32_t c = 0; c < n; c++) {
         // ---- f_80513080
         int32_t count; uint8_t cast; uint32_t info_flags; uint64_t setup;
@@ -130,8 +158,48 @@ int main(int argc, char** argv) {
         }
         cleared += rq != qflags;
         if (!ok && bad_b++ < 10) std::printf("case %u overrides differ (hash %08x count %d)\n", c, mh, ocount);
+
+        // ---- step 4
+        {
+            uint8_t e20, sflags; uint32_t qf; int32_t mcount; uint16_t nm; uint64_t quality;
+            rd(&e20, 1); rd(&qf, 4); rd(&mcount, 4); rd(&nm, 2); rd(&sflags, 1); rd(&quality, 8);
+            constexpr int kM = 6;
+            MaterialSetEntry mats[kM];
+            for (int k = 0; k < kM; k++) { mats[k] = {}; rd(&mats[k].pass_flags, 2); rd(&mats[k].flags, 4); }
+            PassMaterialSet set4{}; set4.materials = mats; set4.material_count = nm; set4.flags = sflags;
+            UnitInfo info4; info4.flags = qf;
+            PassUnit u4{}; u4.material_set = &set4; u4.info = &info4;
+            alignas(8) uint8_t mu_storage[0x400] = {};
+            ModelUnit& mu = *reinterpret_cast<ModelUnit*>(mu_storage);
+            float box[6] = {};
+            InstanceSetupTailInputs in;
+            in.cascade_masks = (e20 >> 1) & 1;
+            in.quality = reinterpret_cast<const ShadowQuality*>((uintptr_t)quality);
+            in.box = box;
+            in.shadow_alpha_name = 0x5f776f646168735full;
+            g_unit4 = &u4; g_q4 = in.quality; g_box4 = box; g_name4 = in.shadow_alpha_name;
+            g_mcount_ret = (uint32_t)mcount; g_nlog = 0; g_args_ok = true;
+            instance_setup_cascade_masks(u4, mu, in);
+            ok = g_args_ok;
+            uint32_t nlog; rd(&nlog, 4);
+            ok &= nlog == g_nlog;
+            for (uint32_t i = 0; i < nlog; i++) {
+                uint8_t kind; uint64_t q; uint32_t a, b, v;
+                rd(&kind, 1); rd(&q, 8); rd(&a, 4); rd(&b, 4); rd(&v, 4);
+                if (i < g_nlog && i < 64) ok &= g_log[i].kind == kind && g_log[i].q == q && g_log[i].a == a && g_log[i].b == b && g_log[i].v == v;
+            }
+            uint8_t rf; rd(&rf, 1);
+            ok &= set4.flags == rf;
+            for (int k = 0; k < kM; k++) {
+                uint32_t fl; uint16_t pf; rd(&fl, 4); rd(&pf, 2);
+                ok &= mats[k].flags == fl && mats[k].pass_flags == pf;
+            }
+            calls4 += g_nlog; marks4 += set4.flags != sflags;
+            if (!ok && bad_c++ < 10) std::printf("case %u step 4 differs (e20 %02x info %08x mcount %d n %u)\n", c, e20, qf, mcount, nm);
+        }
     }
     std::printf("%u cases, %u far items, %u query flags cleared, %u occluder bits cleared; %u f_80513080 and %u override cases differ\n", n,
                 marked, cleared, occl, bad_a, bad_b);
-    return bad_a + bad_b != 0;
+    std::printf("step 4: %u calls logged, %u sets marked; %u cases differ\n", calls4, marks4, bad_c);
+    return bad_a + bad_b + bad_c != 0;
 }

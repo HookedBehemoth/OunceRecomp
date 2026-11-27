@@ -1,5 +1,5 @@
-// UNVERIFIED vegetation_tex_param_block_pack 0x80cb3c40 (403), vegetation_tex_record_pack 0x80cae3f0 (871),
-// f_80caf250 0x80caf250 (1012).
+// Verified against vegetation_tex_param_block_pack 0x80cb3c40..0x80cb4288, vegetation_tex_record_pack
+// 0x80cae3f0 (871 instructions, whole), f_80caf250 0x80caf250..0x80cb0220 by line on 2026-11-27: 0 deviations fixed.
 // Inputs and the U item: tex_params.h.
 #include "port/foliage/tex_params.h"
 
@@ -155,7 +155,7 @@ void vegetation_flower_param_pack(const FlowerBlockInputs& in, const std::vector
                                   uint8_t* data) {
     if (in.count != 0) {
         for (uint64_t k = 0;; ++k) {                               // 0x80caf2bc..0x80caf7d4
-            const FlowerEntry* e = (k < in.entries.size()) ? &in.entries[k] : nullptr;   // cmp; b.hs (unsigned)
+            const FlowerEntry* e = (k < in.entries.size()) ? &in.entries[k] : nullptr;   // ldrsw [mgr+0x900]; b.ge (signed)
             if (e && e->present) {
                 const ResParamNode& r = *e->res;
                 const uint32_t id = e->texture_id;

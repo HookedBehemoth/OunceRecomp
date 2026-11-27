@@ -1,5 +1,5 @@
-// UNVERIFIED vegetation_shoot_param_register 0x80cb5d30 (4368 instructions) and vegetation_undergrowth_leaf_params
-// 0x80cb56e0 (402 instructions)
+// Verified against vegetation_shoot_param_register 0x80cb5d30 (4368 instructions, whole) and
+// vegetation_undergrowth_leaf_params 0x80cb56e0..0x80cb5d24 by line on 2026-11-27: 0 deviations fixed
 //
 // vegetation_undergrowth_leaf_params(mgr, log) (from vegetation_shoot_param_pack 0x80cb14e0): sets [mgr+0x240] = 0,
 // [mgr+0x244] = [mgr+0x888]; for each ShootLeaf parameter id i < [mgr+0x888] with slot s = [mgr+0x240] + i <= 0x11f:

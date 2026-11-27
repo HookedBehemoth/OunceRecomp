@@ -2,7 +2,8 @@
 # from the image) under unicorn on random units and material sets, and writes the cases with the engine's results for
 # host.cpp. pacibsp / retab patched to nop / ret; the guard g_84ca3480's byte set; model_unit_actor_info_flags
 # 0x80511b90 and the unit's vfuncs (+0 the cast: null, +0xc8 the material count, +0x228 the view count, +0x238 the
-# variant value, +0x230 the default 0x835b9f70 or a stub) done in Python. Usage (repository root):
+# variant value, +0x230 the default 0x835b9f70 or a stub) done in Python. Then f_80519aa0 alone with a random n
+# (every switch case and n > 24) on the case's original materials. Usage (repository root):
 #   work/venv/bin/python -I hr/port/tests/instance_setup_entry/emu.py <cases.bin> [n] [seed]
 import random, struct, sys
 from unicorn import *
@@ -26,6 +27,7 @@ OBJ, STK, STUB = 0x100000, 0x400000, 0x500000
 uc.mem_map(OBJ, 0x10000); uc.mem_map(STK, 0x10000); uc.mem_map(STUB, 0x1000)
 uc.mem_write(STUB, struct.pack('<I', 0xd65f03c0) * 0x400)
 S_CAST, S_MC, S_VC, S_VAR, S_MF = STUB, STUB + 0x10, STUB + 0x20, STUB + 0x30, STUB + 0x40
+RET = STUB + 0x800
 U, VT, SET, MATS, VIEWS, MPTR, CACHE, SHAD = (OBJ, OBJ + 0x1000, OBJ + 0x2000, OBJ + 0x2100, OBJ + 0x2400,
                                               OBJ + 0x2800, OBJ + 0x3000, OBJ + 0x4000)
 SP = STK + 0x8000
@@ -88,6 +90,7 @@ def main():
         uc.mem_write(VIEWS, b''.join(struct.pack('<III', w, 0, 0) for w in views))
         uc.mem_write(SET, struct.pack('<QQQ', 0, MATS, VIEWS))
         uc.mem_write(SET + 0x1c, struct.pack('<HHBB', setcount, 0, vc, sflags))
+        uc.ctl_flush_tb()
         uc.reg_write(UC_ARM64_REG_SP, SP)
         uc.reg_write(UC_ARM64_REG_X0, 0x7777)
         uc.reg_write(UC_ARM64_REG_X1, U)
@@ -102,5 +105,22 @@ def main():
         for m in range(MAXM): out.write(struct.pack('<IIH', rm[m][0], rm[m][1], rm[m][4]))
         out.write(struct.pack('<%dI' % (MAXM * MAXV), *rv))
         out.write(struct.pack('<BI', rf, st['info']))
+
+        # f_80519aa0 called directly with any n (the entry only passes 2, 3, 20), on the case's original materials
+        nopt = rng.choice([rng.randrange(0, 32), rng.randrange(0, 25), 24, rng.getrandbits(32)])
+        for m in range(MAXM):
+            s_, f_, pb, pf = mats[m]
+            uc.mem_write(MATS + 0x14 * m, struct.pack('<IIIHH', s_, f_, pb, 0, pf))
+        uc.mem_write(SET + 0x21, bytes([sflags]))
+        uc.ctl_flush_tb()
+        uc.reg_write(UC_ARM64_REG_SP, SP)
+        uc.reg_write(UC_ARM64_REG_X0, U)
+        uc.reg_write(UC_ARM64_REG_X1, nopt)
+        uc.reg_write(UC_ARM64_REG_X30, RET)
+        uc.emu_start(0x80519aa0, RET, count=200000)
+        assert uc.reg_read(UC_ARM64_REG_PC) == RET, hex(uc.reg_read(UC_ARM64_REG_PC))
+        out.write(struct.pack('<I', nopt))
+        for m in range(MAXM): out.write(uc.mem_read(MATS + 0x14 * m, 8))
+        out.write(uc.mem_read(SET + 0x21, 1))
 
 main()

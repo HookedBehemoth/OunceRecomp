@@ -3,6 +3,9 @@
 # to nop / ret; the guard g_84ca3058's byte set; model_shape_pass_bits_build 0x8051f560 (counted), material_option_bool
 # 0x80512b40 (a bit per material resource) and the unit's vfuncs (+0 the cast, +0x1e8 the item count) done in Python.
 # The overrides start at 0x80514f80 with x25 = [x29-0x28] = the model and x24 = 0x400001 (as at 0x80514f5c).
+# Step 4 runs 0x80515028..0x80515050 (with 0x80515b70..0x80515c04, 0x80516050..) with x19 = [sp+0x28] = the unit,
+# x22 = Q and [sp+0x48] = the env; model_cascade_mask_build, f_805203f0 and model_unit_material_param_set_by_name
+# are patched to ret and their calls logged, the unit's vfunc +0xc8 (the material count) done in Python.
 # Usage (repository root):
 #   work/venv/bin/python -I hr/port/tests/instance_setup_tail/emu.py <cases.bin> [n] [seed]
 import random, struct, sys
@@ -14,9 +17,12 @@ B = 0x80000000
 FIN, FIN_RETAB = 0x80513080, 0x805131c8
 OVR, OVR_STOP = 0x80514f80, 0x80515028
 PBB, MOB = 0x8051f560, 0x80512b40
+CMB, FADE, SBN = 0x805100d0, 0x805203f0, 0x809856a0      # step 4's callees, done in Python
+CAS, CAS_STOP = 0x80515028, 0x80515050
 img = bytearray(open(IMG, 'rb').read())
 struct.pack_into('<I', img, FIN - B, 0xd503201f)
 struct.pack_into('<I', img, FIN_RETAB - B, 0xd65f03c0)
+for _a in (CMB, FADE, SBN): struct.pack_into('<I', img, _a - B, 0xd65f03c0)   # ret: logged by the hook
 GUARD = struct.unpack_from('<Q', img, 0x84ca3058 - B)[0]
 img[GUARD - B] = 1
 FAR_NAME = struct.unpack_from('<Q', img, 0x84caa128 - B)[0]
@@ -27,6 +33,8 @@ OBJ, STK, STUB = 0x100000, 0x400000, 0x500000
 uc.mem_map(OBJ, 0x20000); uc.mem_map(STK, 0x10000); uc.mem_map(STUB, 0x1000)
 uc.mem_write(STUB, struct.pack('<I', 0xd65f03c0) * 0x400)
 S_CAST, S_CNT, RET = STUB, STUB + 0x10, STUB + 0x800
+S_MCNT = STUB + 0x20
+SHADOW_ALPHA = struct.unpack_from('<Q', img, 0x84caa1a8 - B)[0]
 SP = STK + 0x8000
 NI, NO, NV = 8, 3, 4          # items, owner units (0 is the unit itself), view caches per set
 
@@ -44,6 +52,14 @@ def hook(uc, a, sz, ud):
     if a == S_CAST: r = st['cast']
     elif a == S_CNT: r = st['count'] & 0xffffffff
     elif a == PBB: st['pbb'] += 1; r = 0
+    elif a == S_MCNT: r = st['mcount'] & 0xffffffff
+    elif a == CMB:
+        st['log'].append(('c', uc.reg_read(UC_ARM64_REG_X0), uc.reg_read(UC_ARM64_REG_X1), uc.reg_read(UC_ARM64_REG_X2)))
+    elif a == FADE:
+        st['log'].append(('f', uc.reg_read(UC_ARM64_REG_X1), uc.reg_read(UC_ARM64_REG_X2) & 0xffffffff,
+                          uc.reg_read(UC_ARM64_REG_X3) & 0xffffffff, uc.reg_read(UC_ARM64_REG_S0)))
+    elif a == SBN:
+        st['log'].append(('n', uc.reg_read(UC_ARM64_REG_X0), uc.reg_read(UC_ARM64_REG_X1), uc.reg_read(UC_ARM64_REG_S0)))
     elif a == MOB:
         assert uc.reg_read(UC_ARM64_REG_X1) == FAR_NAME
         r = st['far'].get(uc.reg_read(UC_ARM64_REG_X0), 0)
@@ -53,6 +69,7 @@ def hook(uc, a, sz, ud):
 uc.hook_add(UC_HOOK_CODE, hook, begin=STUB, end=STUB + 0x100)
 uc.hook_add(UC_HOOK_CODE, hook, begin=PBB, end=PBB)
 uc.hook_add(UC_HOOK_CODE, hook, begin=MOB, end=MOB)
+for _a in (CMB, FADE, SBN): uc.hook_add(UC_HOOK_CODE, hook, begin=_a, end=_a)
 
 # layout
 VT = OBJ
@@ -66,6 +83,8 @@ RES = [OBJ + 0x7000 + 0x200 * i for i in range(NI)]
 # overrides
 MODEL, FILE, FINFO, ENTRIES, FSHP, SRS, STR = (OBJ + 0x9000, OBJ + 0x9400, OBJ + 0x9800, OBJ + 0xa000, OBJ + 0xb000,
                                                OBJ + 0xc000, OBJ + 0x10000)
+# step 4
+ENV, MATS, NM = OBJ + 0x12000, OBJ + 0x13000, 6
 
 def pick_name(rng, table, slot):
     """(hash, pointer, table index, source, the bytes): the image's string (source 0), a copy (1) or a copy with one
@@ -88,6 +107,7 @@ def pick_name(rng, table, slot):
     return h, p, idx, src, c
 
 def run(start, stop, regs):
+    uc.ctl_flush_tb()          # a block cached by a run that started at this run's stop address would run past it
     uc.reg_write(UC_ARM64_REG_SP, SP)
     for k, v in regs.items(): uc.reg_write(k, v)
     uc.emu_start(start, stop, count=500000)
@@ -180,5 +200,43 @@ def main():
         for sh, si, ssrc, ss, pf in shapes: out.write(struct.pack('<IIBBH', sh, pf, si, ssrc, len(ss)) + ss)
         out.write(uc.mem_read(MODEL + 0x10, 2))
         for i in range(NI): out.write(uc.mem_read(ITEMS[i] + 0x54, 4))
+
+        # ---- step 4 (0x80515028..0x8051504c, 0x80515b70..0x80515c04): x19 = [sp+0x28] = the unit, x22 = Q,
+        # [sp+0x48] = the env, the box at x29 - 0x20
+        e20 = rng.getrandbits(8)
+        qf = rng.getrandbits(32)
+        if rng.random() < 0.3: qf &= ~0xc000
+        elif rng.random() < 0.3: qf = (qf & ~0xc000) | rng.choice([0x4000, 0x8000, 0xc000])
+        mcount = rng.choice([-1, 0, 1, 3, NM])
+        nm = rng.choice([0, 1, rng.randrange(0, NM + 1), NM])
+        sflags = rng.getrandbits(8)
+        mats = [(rng.getrandbits(16), rng.getrandbits(32)) for _ in range(NM)]
+        quality = 0x7100_0000 + 0x10 * rng.getrandbits(12)
+        vt = bytearray(0x300); struct.pack_into('<Q', vt, 0xc8, S_MCNT); uc.mem_write(VT, bytes(vt))
+        uc.mem_write(U, struct.pack('<Q', VT)); uc.mem_write(U + 0x38, struct.pack('<Q', SETS[0]))
+        uc.mem_write(SETS[0] + 8, struct.pack('<Q', MATS)); uc.mem_write(SETS[0] + 0x1c, struct.pack('<H', nm))
+        uc.mem_write(SETS[0] + 0x21, bytes([sflags]))
+        for k, (pf, fl) in enumerate(mats):
+            uc.mem_write(MATS + 0x14 * k + 4, struct.pack('<I', fl)); uc.mem_write(MATS + 0x14 * k + 0xe, struct.pack('<H', pf))
+        uc.mem_write(INFO + 0x88, struct.pack('<I', qf))
+        uc.mem_write(ENV + 0xe20, bytes([e20])); uc.mem_write(ENV + 0xb30, struct.pack('<Q', quality))
+        uc.mem_write(SP + 0x48, struct.pack('<Q', ENV)); uc.mem_write(SP + 0x28, struct.pack('<Q', U))
+        st.update(mcount=mcount, log=[])
+        run(CAS, CAS_STOP, {UC_ARM64_REG_X19: U, UC_ARM64_REG_X22: INFO, UC_ARM64_REG_X29: fp})
+        out.write(struct.pack('<BIiHBQ', e20, qf, mcount, nm, sflags, quality))
+        for pf, fl in mats: out.write(struct.pack('<HI', pf, fl))
+        out.write(struct.pack('<I', len(st['log'])))
+        for e in st['log']:
+            if e[0] == 'c':
+                assert e[2] == U and e[3] == fp - 0x20
+                out.write(struct.pack('<BQIII', 0, e[1], 0, 0, 0))
+            elif e[0] == 'f':
+                assert e[1] == U
+                out.write(struct.pack('<BQIII', 1, 0, e[2], e[3], e[4] & 0xffffffff))
+            else:
+                assert e[1] == U and e[2] == SHADOW_ALPHA
+                out.write(struct.pack('<BQIII', 2, 0, 0, 0, e[3] & 0xffffffff))
+        out.write(uc.mem_read(SETS[0] + 0x21, 1))
+        for k in range(NM): out.write(uc.mem_read(MATS + 0x14 * k + 4, 4) + uc.mem_read(MATS + 0x14 * k + 0xe, 2))
 
 main()

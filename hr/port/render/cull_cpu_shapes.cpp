@@ -2029,4 +2029,223 @@ void submesh_boxes_world_update(const ShapeWorldEntry& entry, const MatrixBuffer
 }
 
 
+// =====================================================================================================================
+// Region G (UNVERIFIED): the unit blocks, 0x800a1c60..0x800a1de0 and its out-of-line blocks, the end 0x8009fa30
+// =====================================================================================================================
+
+namespace {
+
+/// A placement member's dirty bits after the current copy was written (0x800a2e9c..0x800a2f64, 0x800a29b4..,
+/// 0x800a28e4..): the member stale in the other copies 0..2 and fresh in the current one (copy 3: all three stale)
+uint64_t blocks_mark_other_copies(uint64_t d, int member, uint32_t cur) {
+    const uint64_t b0 = 1ull << member, b1 = 1ull << (member + 18), b2 = 1ull << (member + 36);
+    if (cur == 1) return (d & ~b1) | b0 | b2;
+    if (cur == 0) return (d & ~b0) | b1 | b2;
+    d |= b0 | b1;
+    if (cur == 2) return d & ~b2;
+    return d | b2;
+}
+
+/// The slot index of copy `copy`'s k-th slot (madd w: k · view_stride + copy when per_view; smaddl by 0x48)
+block::ShapeSlot* blocks_slot(const block::ShapeItem& item, uint32_t copy, uint32_t k) {
+    const uint32_t i = item.per_view ? copy + k * item.view_stride : copy;
+    return shape_slot(item, (int64_t)(int32_t)i);
+}
+
+/// One placement member into every slot of the current copy (0x800a2df0.., 0x800a2910.., 0x800a2844..)
+void blocks_placement_write(BlocksModel& m, block::ShapeItem& item, BlocksShapeRecord& rec, int member,
+                            const uint32_t* words, uint32_t n_words, const BlocksGlobals& g) {
+    const uint32_t cur = m.ring & block::RingState::kCopyMask;                 // and w, w8, #3
+    const uint64_t off = (uint64_t)g.members.offset[member];                   // ldr w (zero-extended)
+    for (uint32_t k = 0; k < item.copy_count; k++) {                           // cmp w24, w8; b.lo
+        uint8_t* blk = block::map_shape_slot(blocks_slot(item, cur, k));      // gfx_buffer_map
+        std::memcpy(blk + off, words, 4 * n_words);
+        block::flush_shape_slot(blocks_slot(item, cur, k), 0, 0x100);          // gfx_buffer_flush_cached
+        block::release_shape_slot(blocks_slot(item, cur, k));                  // f_80021a00
+    }
+    rec.dirty = blocks_mark_other_copies(rec.dirty, member, cur);
+}
+
+/// The unit update's default (vfunc +0x320 == g_84ca3160, 0x800a1d2c..0x800a1d54, 0x800a27e8..0x800a2a84)
+void blocks_unit_update(BlocksModel& m, const BlocksGlobals& g) {
+    const uint32_t ring = m.ring;                                              // w20 (0x800a1d2c)
+    if (m.placement_flags & BlocksPlacement::kAny) {
+        const int32_t n = m.vtable->shape_count == g.default_shape_count ? (int32_t)m.shape_count
+                                                                         : blocks_count_call(m.vtable->shape_count, m);
+        for (uint32_t s = 0; n >= 1 && s < (uint32_t)n; s++) {
+            block::ShapeItem& item = m.items[s];
+            BlocksShapeRecord& rec = m.records[s];
+            if (m.placement_flags >> BlocksPlacement::kOffsetBit & 1)
+                blocks_placement_write(m, item, rec, ShapeMember::kOffset, m.offset, 3, g);
+            if (m.placement_flags >> BlocksPlacement::kTranslationBit & 1)
+                blocks_placement_write(m, item, rec, ShapeMember::kTranslation, m.translation, 3, g);
+            if (m.placement_flags >> BlocksPlacement::kLodMaskBit & 1) {
+                const uint32_t w = m.lod_mask;                                 // ldr w25, [x19, #0x2f8]
+                blocks_placement_write(m, item, rec, 8, &w, 1, g);
+            }
+        }
+        m.placement_flags &= BlocksPlacement::kClear;                          // 0x800a2a54
+        const uint32_t h = m.ring;
+        const uint32_t written = ~(0xffffffffu << (h >> block::RingState::kCountShift & 3));   // mvn (lsl w by < 4)
+        m.ring = (uint16_t)((h & 0xffffff8fu) | (written << block::RingState::kWrittenShift));
+    }
+    blocks_skeleton_palette_write(m.shape_model, ring & block::RingState::kCopyMask);   // f_8002a5a0
+    blocks_world_write_units(m.shape_model, ring & block::RingState::kCopyMask);        // shape_world_write_units
+}
+
+/// A c4 member's bytes from the other copy's block (src) into the current one's (dst): 0x30 by libc_memmove for
+/// member 0, 12 for members 5 and 7, else one word; the offset ldrsw
+void blocks_member_copy(uint8_t* dst, const uint8_t* src, int b, const MemberTable& tab) {
+    const int64_t o = (int64_t)(int32_t)tab.offset[b];
+    if (b == ShapeMember::kWorld) std::memmove(dst + o, src + o, 0x30);
+    else std::memcpy(dst + o, src + o, block::kSingleMemberBytes[b]);
+}
+
+/// The refresh of one shape's current copy from the other copies, newest first (0x800a20d0..0x800a26d0,
+/// 0x800a3ad4..0x800a3c58, 0x800a3288..0x800a3480): each member stale in the current copy and fresh in the other one
+/// is copied into every slot of the current copy; the stale bits are cleared on the last slot only
+void blocks_shape_refresh(block::ShapeItem& item, BlocksShapeRecord& rec, uint32_t h, const BlocksGlobals& g) {
+    const uint32_t cur = h & block::RingState::kCopyMask;                     // x27
+    const uint32_t count = h >> block::RingState::kCountShift & 3;            // w23
+    const uint32_t sh = (cur << 1) | ((h & 3) << 4);                           // x20: 18 cur
+    const uint64_t cur_stale = lsl64(block::kCopyMemberBits, sh);              // x26
+    uint64_t d = rec.dirty;
+    if (!(cur_stale & d) || count < 2) return;                                 // ccmp w23, #2; b.hs
+    const MemberTable& tab = g.members;
+    for (uint32_t i = 1;; ) {                                                  // [sp+0x98]
+        const uint32_t other = (i > cur ? count : 0u) + (cur - i);             // csel lo; add
+        const uint32_t osh = (other + (other << 3)) << 1;                      // w9
+        const uint32_t todo = (uint32_t)lsr64(d, sh) & ~(uint32_t)lsr64(d, osh);   // bic w10, w11, w10
+        if (todo & block::kCopyMemberBits) {
+            uint64_t cb[block::kMemberBitsPerCopy], ob[block::kMemberBitsPerCopy];
+            for (int b = 0; b < block::kMemberBitsPerCopy; b++) cb[b] = lsl64(1ull << b, sh), ob[b] = lsl64(1ull << b, osh);
+            const uint32_t n = item.copy_count;                                // ldrb w10, [x0, #0xc]
+            if (n != 0) {
+                int32_t left = (int32_t)n - 1;                                 // [sp+0x178]
+                for (uint32_t k = 0;; k++) {                                   // [sp+0x168]
+                    const uint8_t* src = block::map_shape_slot(blocks_slot(item, other, k));   // 0x800a226c
+                    uint8_t* dst = block::map_shape_slot(blocks_slot(item, cur, k));           // 0x800a228c
+                    d = rec.dirty;                                             // ldr x8, [x28]
+                    for (int b = 0; b < block::kSingleMemberBits; b++) {
+                        if ((d & ob[b]) || !(d & cb[b])) continue;
+                        blocks_member_copy(dst, src, b, tab);
+                        d = rec.dirty;
+                        if (left == 0) rec.dirty = d = d & ~cb[b];
+                    }
+                    // members 10..17: the eight rows of entry 14 (offset + 0x10 j in 32 bits, sxtw)
+                    const bool skip10 = !(d & cb[10]) || (d & ob[10]);         // cset; csinc (0x800a23c8)
+                    for (int b = block::kSingleMemberBits; b < block::kMemberBitsPerCopy; b++) {
+                        const bool copy = b == block::kSingleMemberBits ? !skip10 : (d & cb[b]) && !(d & ob[b]);
+                        if (!copy) continue;
+                        const int64_t o = (int64_t)(int32_t)(tab.offset[ShapeMember::kRows] +
+                                                             ShapeMember::kRowStride * (uint32_t)(b - block::kSingleMemberBits));
+                        uint64_t q[2];
+                        std::memcpy(q, src + o, 16);                           // ldp x10, x8
+                        std::memcpy(dst + o, q, 16);                           // stp x10, x8
+                        d = rec.dirty;
+                        if (left == 0) rec.dirty = d = d & ~cb[b];
+                    }
+                    block::flush_shape_slot(blocks_slot(item, cur, k), 0, 0x100);   // 0x800a2608
+                    block::release_shape_slot(blocks_slot(item, cur, k));           // 0x800a2620
+                    left--;
+                    if (left == -1) break;                                     // cmn w8, #1
+                }
+                d = rec.dirty;                                                 // 0x800a26c0
+            }
+            if (!(d & cur_stale)) return;                                      // 0x800a26c8
+        }
+        i++;                                                                   // 0x800a3b20
+        if (i == count) return;
+    }
+}
+
+}  // namespace
+
+void cull_cpu_shapes_blocks(BlocksModel& m, void* ctx, uint32_t frame_word, const cull::CullView* views, int32_t count,
+                            const BlocksGlobals& g, EventRecord& rec) {
+    m.frame = frame_word;                                                      // 0x800a1c68
+    if (m.state >> BlocksState::kPreUpdateBit & 1) {                           // 0x800a36f0
+        blocks_pre_update_call(m.vtable->pre_update, m, ctx);
+        m.state &= (uint16_t)~(1u << BlocksState::kPreUpdateBit);
+    }
+    if (m.vtable->blocks_update != g.default_blocks_update) {
+        blocks_update_call(m.vtable->blocks_update, m, ctx, views, count);     // 0x800a277c
+    } else {
+        const uint32_t cur = m.ring & block::RingState::kCopyMask;             // w22 (0x800a1c8c)
+        if (m.instance_set == nullptr) {
+            if (m.billboard == block::kBillboardModel && count >= 1) {         // 0x800a3830..
+                for (int32_t i = 0; i < count; i++) {
+                    const cull::CullView& v = views[i];
+                    if (!(m.view_result >> (v.view_index & 31) & 1)) continue; // lsr w8, w8, w1
+                    const float(*r)[4] = v.cameras[m.camera_index]->record.view_rows;
+                    Mat44 t;                                                   // the zips: columns of the 3x4 rows
+                    for (int c = 0; c < 4; c++) t.c[c][0] = r[0][c], t.c[c][1] = r[1][c], t.c[c][2] = r[2][c], t.c[c][3] = 0;
+                    blocks_world_write_billboard(m.shape_model, v.view_index, t, cur);
+                }
+            }
+            uint32_t lod = 0;                                                  // w8 (0x800a1cb0 / 0x800a38c8)
+            for (int32_t i = 0; i < count; i++) {
+                const uint32_t idx = views[i].view_index;
+                lod |= (uint32_t)m.lod_blocks[((uint64_t)idx << 8) + 0x64] << ((idx << 2) & 31);   // lsl w by w
+            }
+            const uint32_t s = (g.frame_half & 1) << 4;                        // ubfiz w11, w9, #4, #1
+            const uint32_t mask = 0xffffu << s;
+            lod <<= s;
+            if ((mask & m.lod_mask) != lod) {                                  // 0x800a2c1c
+                m.lod_mask = (m.lod_mask & ~mask) | (lod & mask);
+                m.placement_flags |= 1u << BlocksPlacement::kLodMaskBit;
+            }
+            if (m.vtable->unit_update == g.default_unit_update) blocks_unit_update(m, g);
+            else blocks_unit_update_call(m.vtable->unit_update, m);            // 0x800a38d4
+        }
+        // 0x800a1d58: the shapes' instance lists and copy refresh
+        uint32_t h = m.ring;
+        if (h >> (4u | (h & 3)) & 1) {
+            m.ring = (uint16_t)(h & ~(0x10u << cur));
+            const int32_t n = m.vtable->shape_count == g.default_shape_count ? (int32_t)m.shape_count
+                                                                             : blocks_count_call(m.vtable->shape_count, m);
+            for (uint32_t s = 0; n >= 1 && s < (uint32_t)n; s++) {
+                void* shape = m.shapes[s];
+                BlocksShapeRecord& rec = m.records[s];
+                uint32_t pending = rec.pending;                                // ldrb w9, [x20, #8]!
+                const uint32_t bit = 1u << cur;                                // w24
+                if (shape != nullptr && (pending & bit)) {
+                    blocks_shape_list_build(shape, cur);                       // 0x800a2d9c
+                    pending = rec.pending & (bit ^ 0xffu);
+                    rec.pending = (uint8_t)pending;
+                }
+                h = m.ring;                                                    // 0x800a20a8
+                m.ring = (uint16_t)(((pending & 7u) << 4) | h);
+                blocks_shape_refresh(m.items[s], rec, h, g);
+            }
+        }
+        // 0x800a1d6c: the materials' c5 copies
+        h = m.ring;
+        if (h >> ((h & 3) + 7) & 1) {
+            m.ring = (uint16_t)(h & ~(0x80u << cur));
+            const int32_t n = m.vtable->material_count == g.default_material_count
+                                  ? (int32_t)m.material_count
+                                  : blocks_count_call(m.vtable->material_count, m);
+            for (uint32_t i = 0; n >= 1 && i < (uint32_t)n; i++) {
+                void* mat = m.material_ptrs ? m.material_ptrs[i] : m.materials + 0x80ull * i;
+                blocks_material_copy_write(mat, cur);                          // 0x800a2728
+            }
+        }
+    }
+    // 0x800a1d80: the model event (kind 5)
+    if (m.state >> BlocksState::kEventBit & 1) {
+        if (blocks_event_has_listeners(m.event_has_listeners, m) & 1) {
+            rec.kind = (EventKind)5u;
+            rec.model = &m;
+            rec.instance = nullptr;
+            rec.unk_18 = 0;
+            rec.unk_20 = -1;
+            rec.unk_28 = rec.unk_30 = rec.unk_38 = rec.unk_40 = 0;
+            blocks_event_invoke(m.event_invoke, m, &rec);
+        }
+    }
+    m.state &= BlocksState::kEndClear;                                         // 0x8009fa30
+}
+
+
 }  // namespace hr::port::render

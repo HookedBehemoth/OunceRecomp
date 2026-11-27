@@ -1,4 +1,5 @@
-// UNVERIFIED vegetation_shoot_param_register 0x80cb5d30 (4368) and vegetation_undergrowth_leaf_params 0x80cb56e0 (402).
+// Verified against vegetation_shoot_param_register 0x80cb5d30 (4368 instructions, whole) and
+// vegetation_undergrowth_leaf_params 0x80cb56e0..0x80cb5d24 by line on 2026-11-27: 0 deviations fixed.
 // Inputs and U items: shoot_params.h.
 #include "port/foliage/shoot_params.h"
 

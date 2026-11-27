@@ -1,4 +1,5 @@
-// UNVERIFIED model_instance_setup 0x80514f74..0x80515084 and f_80513080 0x80513080 (whole); see the header
+// Verified (see instance_setup_tail.h) by line on 2026-11-27: model_instance_setup 0x80514f74..0x80515084 and
+// f_80513080 0x80513080 (whole)
 #include "port/model/instance_setup_tail.h"
 
 #include "port/model/cascade_mask.h"
@@ -63,6 +64,30 @@ void instance_setup_scene_overrides(ModelUnitSetup& model) {
     }
 }
 
+void instance_setup_cascade_masks(PassUnit& unit, ModelUnit& mu, const InstanceSetupTailInputs& in) {
+    if (!in.cascade_masks) return;                                                // tbz w8, #1 -> 0x80515050
+    model_cascade_mask_build(*in.quality, unit, in.box);                          // ([env+0xb30], x19, x29 - 0x20)
+    uint32_t f = unit.info->flags;                                                // ldr w9, [x22, #0x88]
+    if (!(f & kInfoPassFlag0Bits)) return;                                        // tst #0xc000
+    PassMaterialSet& s = *unit.material_set;                                      // [x19+0x38]
+    const uint16_t n = s.material_count;
+    if (n != 0) {                                                                 // cbz -> 0x80515ba8 (w9 kept)
+        for (uint32_t k = 0; k < n; k++) {
+            const uint16_t h = s.materials[k].pass_flags;                         // ldrh +0xe
+            if (h & 1) continue;
+            s.materials[k].pass_flags = (uint16_t)(h | 1);                        // 0x80516050
+            s.flags |= kMaterialSetRebuild;                                       // ldrb +0x21; orr #1
+            s.materials[k].flags |= MaterialFlag::kRebuild;                       // [x8+8] re-read; orr #2
+        }
+        f = unit.info->flags;                                                     // re-read at 0x80515ba4
+    }
+    if (!(f & kInfoShadowAlphaBit)) return;                                       // tbz w9, #0xf
+    const int32_t count = pass_unit_material_count(unit);                         // vfunc +0xc8
+    if (count >= 1)
+        for (int32_t m = 0; m != count; m++) model_material_fade_set(unit, m, 0, 0.0f);   // x1 = [sp+0x28]
+    model_unit_material_param_set_by_name(mu, 0.0f, in.shadow_alpha_name);        // (x0 unit, s0 0, x1 [g_84caa1a8])
+}
+
 void instance_setup_tail(ModelUnitSetup& model, PassUnit& unit, ModelUnit& mu, const InstanceSetupTailInputs& in) {
     // 1., 2. (0x80515f50, 0x80515de4..0x80515ed0)
     if (in.deform_type0 & 1)
@@ -73,29 +98,8 @@ void instance_setup_tail(ModelUnitSetup& model, PassUnit& unit, ModelUnit& mu, c
     // 3. (0x80514f80..0x80515024 and the out-of-line blocks)
     instance_setup_scene_overrides(model);
 
-    // 4. (0x80515028..0x8051504c, 0x80515b70..0x80515c04)
-    if (in.cascade_masks) {
-        model_cascade_mask_build(*in.quality, unit, in.box);
-        uint32_t f = unit.info->flags;                                            // ldr w9, [x22, #0x88]
-        if (f & kInfoPassFlag0Bits) {
-            PassMaterialSet& s = *unit.material_set;                              // [x19+0x38]
-            const uint16_t n = s.material_count;
-            for (uint32_t k = 0; k < n; k++) {
-                const uint16_t h = s.materials[k].pass_flags;                     // ldrh +0xe
-                if (h & 1) continue;
-                s.materials[k].pass_flags = (uint16_t)(h | 1);
-                s.flags |= kMaterialSetRebuild;                                   // ldrb +0x21; orr #1
-                s.materials[k].flags |= MaterialFlag::kRebuild;                   // orr #2
-            }
-            f = unit.info->flags;                                                 // re-read at 0x80515ba4
-            if (f & kInfoShadowAlphaBit) {
-                const int32_t count = pass_unit_material_count(unit);             // vfunc +0xc8
-                if (count >= 1)
-                    for (int32_t m = 0; m != count; m++) model_material_fade_set(unit, m, 0, 0.0f);
-                model_unit_material_param_set_by_name(mu, 0.0f, in.shadow_alpha_name);
-            }
-        }
-    }
+    // 4.
+    instance_setup_cascade_masks(unit, mu, in);
 
     // 5. (0x80515050..0x80515068)
     model_lod_table_write(*in.setup, model, *in.lod_info);

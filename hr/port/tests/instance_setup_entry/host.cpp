@@ -1,6 +1,7 @@
 // Compares hr/port/model/instance_setup_entry.cpp's instance_setup_entry (with model_material_state_option_sync and
 // model/variant_flag.cpp) with the engine's 0x805134c0..0x80513984 results from emu.py: every material's state,
-// flags and pass_flags, every view entry's flags, the set's flags and the model_unit_actor_info_flags calls. Build
+// flags and pass_flags, every view entry's flags, the set's flags and the model_unit_actor_info_flags calls; then
+// model_material_state_option_sync alone (f_80519aa0, any n): the states, flags and the set's flags. Build
 // (repository root):
 //   g++ -std=c++20 -O2 -ffp-contract=off -Ihr hr/port/tests/instance_setup_entry/host.cpp
 //       hr/port/model/instance_setup_entry.cpp hr/port/model/variant_flag.cpp -o host
@@ -36,7 +37,7 @@ int main(int argc, char** argv) {
     uint32_t n = 0;
     if (std::fread(&n, 4, 1, f) != 1) return 2;
     constexpr int kM = 6, kV = 4;
-    uint32_t bad = 0, changed = 0;
+    uint32_t bad = 0, changed = 0, bad2 = 0, sync_changed = 0;
     auto rd = [&](void* p, size_t sz) { if (std::fread(p, sz, 1, f) != 1) std::exit(2); };
     for (uint32_t c = 0; c < n; c++) {
         uint32_t hdr[5]; uint8_t b[4];
@@ -64,6 +65,8 @@ int main(int argc, char** argv) {
         unit.material_flag_fn = b[0] ? kUnitMaterialFlagDefault : 0x500040;
         if (b[1]) { unit.material_pointers = ptrs; unit.materials = nullptr; }
         else unit.materials = vm;
+        MaterialSetEntry orig[kM];
+        std::memcpy(orig, mats, sizeof mats);
         instance_setup_entry(unit);
         bool ok = true;
         for (int m = 0; m < kM; m++) {
@@ -78,7 +81,20 @@ int main(int argc, char** argv) {
         changed += rf != b[2];
         if (!ok && bad++ < 10) std::printf("case %u differs (mc %d vc %d set %u default %u ptrs %u)\n", c, g_mc, g_vc,
                                            hdr[4], b[0], b[1]);
+
+        // f_80519aa0 alone
+        uint32_t nopt; rd(&nopt, 4);
+        std::memcpy(mats, orig, sizeof mats);
+        set.flags = b[2];
+        model_material_state_option_sync(unit, nopt);
+        bool ok2 = true;
+        for (int m = 0; m < kM; m++) { uint32_t w[2]; rd(w, 8); ok2 &= mats[m].state == w[0] && mats[m].flags == w[1]; }
+        rd(&rf, 1);
+        ok2 &= set.flags == rf;
+        sync_changed += rf != b[2];
+        if (!ok2 && bad2++ < 10) std::printf("case %u f_80519aa0 differs (n %u default %u ptrs %u)\n", c, nopt, b[0], b[1]);
     }
     std::printf("%u cases, %u with the set marked, %u differ\n", n, changed, bad);
-    return bad != 0;
+    std::printf("f_80519aa0 alone: %u with the set marked, %u differ\n", sync_changed, bad2);
+    return bad + bad2 != 0;
 }

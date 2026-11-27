@@ -1,5 +1,6 @@
-// UNVERIFIED vegetation_tex_param_block_pack 0x80cb3c40 (403 instructions), vegetation_tex_record_pack 0x80cae3f0
-// (871 instructions) and f_80caf250 (vegetation_flower_param_pack, 1012 instructions)
+// Verified against vegetation_tex_param_block_pack 0x80cb3c40..0x80cb4288, vegetation_tex_record_pack
+// 0x80cae3f0 (871 instructions, whole) and f_80caf250 (vegetation_flower_param_pack) 0x80caf250..0x80cb0220 by line on 2026-11-27:
+// 0 deviations fixed
 //
 // Translation unit (I): the vegetation manager's block packers (next to vegetation_shoot_param_pack 0x80cb14e0, the
 // caller of the block pack, which also uses the record pack for the 0x4000 block mgr+0x250).
@@ -98,7 +99,7 @@ struct FlowerEntry {
 
 struct FlowerBlockInputs {
     uint32_t count = 0;                       // [mgr+0x8e8]: entries packed (at most 0x80)
-    std::vector<FlowerEntry> entries;         // [mgr+0x908] (size [mgr+0x900])
+    std::vector<FlowerEntry> entries;         // [mgr+0x908] (size max(0, (int32_t)[mgr+0x900]): ldrsw, b.ge)
     std::vector<TexRecordSource> records;     // the table mgr+0x720: [mgr+0x740] (size [mgr+0x738])
 };
 

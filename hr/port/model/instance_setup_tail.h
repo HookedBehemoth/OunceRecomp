@@ -114,7 +114,7 @@ struct InstanceSetupTailInputs {
     UnitInfoLod* lod_info = nullptr;              // Q, for model_lod_table_write
     uint32_t deform_type0 = 0;                    // [sp+0xc] (MaterialLoopResult::deform_type0)
     uint32_t deform_type1 = 0;                    // [sp+0x10] (MaterialLoopResult::deform_type1)
-    bool cascade_masks = false;                   // [env+0xe20] bit 1 (env = [sp+0x48] = [[g_84c9e740]]+0x1e8)
+    bool cascade_masks = false;                   // [env+0xe20] bit 1 (env = [sp+0x48] = [[g_84c9e740]+0x1e8], read at 0x8051351c)
     const ShadowQuality* quality = nullptr;       // [env+0xb30]
     const float* box = nullptr;                   // [x29-0x20], 6 floats (the unit's vfunc +0x2f0)
     uint64_t shadow_alpha_name = 0;               // the 8 bytes at [g_84caa1a8] ("p_shadow_alpha", f_810a63e0)
@@ -122,6 +122,9 @@ struct InstanceSetupTailInputs {
 
 /// The scene overrides (step 3) on the ModelUnit view of the unit
 void instance_setup_scene_overrides(ModelUnitSetup& model);
+
+/// Step 4: model_instance_setup 0x80515028..0x8051504c with 0x80515b70..0x80515c04 and 0x80516050..0x80516078
+void instance_setup_cascade_masks(PassUnit& unit, ModelUnit& mu, const InstanceSetupTailInputs& in);
 
 /// model_instance_setup 0x80514f74..0x80515084. model, unit and mu are the one unit object as the three type models
 /// read it.
