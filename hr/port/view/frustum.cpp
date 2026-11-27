@@ -623,18 +623,10 @@ B21:;
 
 void frustum_set(Frustum& F, const float cam[3][4], SeadProjection& P, const FrustumSetConstants& k,
                  FrustumSetHooks& h) {
-    float s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, s5 = 0, s6 = 0, s7 = 0, s8 = 0, s9 = 0, s10 = 0, s11 = 0, s12 = 0,
-          s13 = 0, s14 = 0, s15 = 0, s16 = 0, s17 = 0, s18 = 0, s19 = 0, s20 = 0, s21 = 0, s22 = 0, s23 = 0, s24 = 0,
-          s25 = 0, s26 = 0, s27 = 0, s28 = 0, s29 = 0, s30 = 0, s31 = 0, fa = 0, fb = 0;
-    float nrm[18] = {};      // sp+0x18: the 6 world normals
-    float cor[24] = {};      // sp+0x60: the 8 world corners
+    float s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, s5 = 0, s6 = 0, s7 = 0, s8 = 0, s16 = 0, s17 = 0, s18 = 0, s19 = 0,
+          s20 = 0, s21 = 0, s22 = 0, s23 = 0, fa = 0, fb = 0;
     float fovy_slot = 0;     // sp+0x14
-    float f44_slot = 0;      // sp+8 (B29 keeps s3 there)
-    float det_slot = 0;      // sp+0 (B29 keeps the determinant there)
     float offset[2] = {};    // x29+0x18 (sp+0x118)
-    uint32_t w2 = 0;
-    uint32_t x9 = 0;
-    (void)s9, (void)s10, (void)s11, (void)s12, (void)s13, (void)s14, (void)s15;
 
     std::memcpy(F.view, cam, sizeof F.view);                               // B0: ldr q0 / stur q0, three rows
 // B0
@@ -806,36 +798,67 @@ B2:;
         }
     }
 
+    frustum_from_projection(F, s1, s8, fovy_slot, s3, P.matrix, offset);   // B22..B70: the same code inline
+}
+
+// ---- frustum_from_projection 0x80360a60 (= sead_persp_proj_inline_b's B22..B70) ----------------------------------
+//
+// Generated from sead_persp_proj_inline_b's blocks; frustum_from_projection's are the same instructions (checked by
+// symbolic evaluation: the inverse and F+0x269 test (B2, B3 = B28, B29), frustum_corners_set 0x80361370 = B31's
+// inline copy after the tangents (up to an fmul's operand order), f_8035bf10 (B29 = B83), the box and the planes
+// (B6..B32 = B47..B123)) and tested against 0x80360a60 by tests/frustum_set.
+
+void frustum_from_projection(Frustum& F, float near_z, float far_z, float fovy, float aspect, const float m[4][4],
+                             const float offset_in[2]) {
+    float s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, s5 = 0, s6 = 0, s7 = 0, s8 = 0, s9 = 0, s10 = 0, s11 = 0, s12 = 0,
+          s13 = 0, s14 = 0, s15 = 0, s16 = 0, s17 = 0, s18 = 0, s19 = 0, s20 = 0, s21 = 0, s22 = 0, s23 = 0, s24 = 0,
+          s25 = 0, s26 = 0, s27 = 0, s28 = 0, s29 = 0, s30 = 0, s31 = 0, fa = 0, fb = 0;
+    float nrm[18] = {};      // sp+0x18: the 6 world normals
+    float cor[24] = {};      // sp+0x60: the 8 world corners
+    float f44_slot = 0;      // sp+8 (B29 keeps s3 there)
+    float det_slot = 0;      // sp+0 (B29 keeps the determinant there)
+    uint32_t w2 = 0;
+    uint32_t x9 = 0;
+    (void)s9, (void)s10, (void)s11, (void)s12, (void)s13, (void)s14, (void)s15;
+
+    // m and offset_in may be F's own F+0x148 / F+0x1e8 (light_local_shadow_update): each row is loaded before it is
+    // stored (ldr q / str q), the depth terms read from m after, the offset loaded before it is stored
+    float mm[4][4];
+    std::memcpy(mm, m, sizeof mm);
+    uint64_t offset;
+    std::memcpy(&offset, offset_in, 8);
+    s1 = near_z, s8 = far_z, s3 = aspect;
+    const float fovy_slot = fovy;
     // B22..B26
     s0 = fovy_slot;
     s28 = s8 - s1;
     fa = s8, fb = s1;
-    std::memcpy(F.projection, P.matrix, sizeof F.projection);              // q4, q5, q17, q18 to F+0x148
+    std::memcpy(F.projection, mm, sizeof F.projection);                    // q4, q5, q17, q18 to F+0x148
     F.aspect = s3;
     s3 = 1.0f;
     F.near_z = s1;
     F.far_z = s8;
     F.fovy = s0;
-    std::memcpy(F.offset, offset, 8);                                      // str x9, [x19, #0x1e8]
+    std::memcpy(F.offset, &offset, 8);                                     // str x9, [x19, #0x1e8]
     if (!(fa == fb)) s3 = s3 / s28;                                        // B23
     F.inv_depth_range = s3;                                                // B24
     {
         uint32_t w9 = flags_byte(F) & 0xfffffffeu;
         s29 = -0.5f;
-        s3 = P.matrix[3][2];
+        s3 = m[3][2];
         w9 = w9 + (s3 < s29 ? 1u : 0u);                                    // cinc mi
         set_flags_byte(F, w9);
         w9 = w9 & 0xfffffffdu;
-        s6 = P.matrix[3][2];
-        s6 = s6 < s29 ? P.matrix[2][3] : P.matrix[2][2];                   // csel x10 (0x2c / 0x28) mi; ldr [x8, x10]
+        s6 = m[3][2];
+        s6 = s6 < s29 ? m[2][3] : m[2][2];                                 // csel x10 (0x2c / 0x28) mi; ldr [x8, x10]
         const uint32_t w10 = s6 > 0.0f ? 2u : 0u;                          // b.gt B126
         set_flags_byte(F, w9 | w10);                                       // B26
     }
-    s4 = P.matrix[0][0], s6 = P.matrix[0][1], s7 = P.matrix[0][2], s16 = P.matrix[0][3];
-    s5 = P.matrix[1][0], s20 = P.matrix[1][1], s19 = P.matrix[1][2], s21 = P.matrix[1][3];
-    s17 = P.matrix[2][0], s25 = P.matrix[2][1], s22 = P.matrix[2][2], s27 = P.matrix[2][3];
-    s18 = P.matrix[3][0], s23 = P.matrix[3][1], s26 = P.matrix[3][2], s24 = P.matrix[3][3];
-    s30 = P.matrix[3][2];
+    s4 = mm[0][0], s6 = mm[0][1], s7 = mm[0][2], s16 = mm[0][3];
+    s5 = mm[1][0], s20 = mm[1][1], s19 = mm[1][2], s21 = mm[1][3];
+    s17 = mm[2][0], s25 = mm[2][1], s22 = mm[2][2], s27 = mm[2][3];
+    s18 = mm[3][0], s23 = mm[3][1], s26 = mm[3][2], s24 = mm[3][3];
+    s30 = m[3][2];
     fa = s30, fb = s29;
     if (!(fa < fb)) goto B82;
     s1 = s1 * s8;                                                          // B27
@@ -845,7 +868,7 @@ B2:;
 B82:
     x9 = 0x28;
 B28:
-    s1 = x9 == 0x2c ? P.matrix[2][3] : P.matrix[2][2];                     // ldr s1, [x8, x9] (x8 = P+0xc)
+    s1 = x9 == 0x2c ? m[2][3] : m[2][2];                                   // ldr s1, [x8, x9] (x8 = P+0xc)
 // B28
     s29 = s19 * s17;
     s2 = 1.5f;

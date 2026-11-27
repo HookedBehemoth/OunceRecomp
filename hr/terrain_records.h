@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -44,6 +45,10 @@ public:
     /// The block bytes the port wrote (index · aligned size: TerrainPatch::block_offset)
     const std::vector<uint8_t>& record_blocks() const;
     const std::vector<uint8_t>& seam_blocks() const;
+    /// After draws(): the levels (node bits & 0x0f) of record `record`'s texture entry (its +0x78, ground_draw's): [0]
+    /// the main placement's node, [1 + j] extras[j]'s (draw_deformable_model's rebinds k = 0, 2, 3, 6, 7, 8); -1 for a
+    /// null node or no entry
+    std::array<int, 6> entry_levels(int record) const;
 
 private:
     struct Impl;

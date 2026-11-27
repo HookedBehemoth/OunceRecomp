@@ -109,7 +109,7 @@ below. Where the producer is not traced, the class is I.
 | ID | Class | Reason |
 |---|---|---|
 | `terrain-lod` | Ours | LOD choice. An event can move the centre (Grey 8) |
-| `terrain-material`, `terrain-morph-y`, `terrain-normal-k` | Ours | Block words and a pass constant |
+| `terrain-material`, `terrain-morph-y` | Ours | Block words |
 | `terrain-fade` | Files | Per-scene distances; the source is U |
 | `bake-ref-player` | Game | The player position |
 | `bake-load-order`, `bake-material-check`, `bake-record-layout` | Ours | Resource loading (Grey 4) |

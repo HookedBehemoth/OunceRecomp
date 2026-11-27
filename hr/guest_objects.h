@@ -172,4 +172,12 @@ struct GridDepthInputs {
     }
 };
 
+/// O after cull_grid_occluder for one view (engine block EB_GRID_DEPTH_OUT 0x22f00 | view, model_mirror.c
+/// mirror_grid_depth_out, read at the same call's return as the 0x22000 inputs): O's guest address and block 0x818's
+/// layout (O's first 0x6e0 bytes, the depth cells, the pyramid cells, the levels); hr/cull_port.h's check value
+struct GridDepthOut {
+    uint64_t occluder = 0;
+    std::vector<uint8_t> o_after;
+};
+
 }  // namespace hr

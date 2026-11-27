@@ -74,6 +74,17 @@ TerrainStage::~TerrainStage() = default;
 const std::vector<uint8_t>& TerrainStage::record_blocks() const { return m_->record_blocks; }
 const std::vector<uint8_t>& TerrainStage::seam_blocks() const { return m_->seam_blocks; }
 
+std::array<int, 6> TerrainStage::entry_levels(int record) const {
+    std::array<int, 6> out;
+    out.fill(-1);
+    if (record < 0 || (size_t)record >= m_->records.size() || !m_->records[record].unk_78) return out;
+    const TeraTextureEntry* e = reinterpret_cast<const TeraTextureEntry*>(m_->records[record].unk_78);
+    auto level = [](const TeraNode* n) { return n ? (int)(n->bits & 0x0f) : -1; };
+    out[0] = level(e->main.node);
+    for (int j = 0; j < 5; j++) out[1 + j] = level(e->extras[j].node);
+    return out;
+}
+
 bool TerrainStage::build(const SceneInputs::TerrainSelection& sel, std::string& error) {
     m_ = std::make_unique<Impl>();
     Impl& m = *m_;

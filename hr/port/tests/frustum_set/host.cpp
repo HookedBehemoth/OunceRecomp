@@ -174,7 +174,33 @@ int main(int argc, char** argv) {
         const uint32_t q = f32_bits(math::math_tanf(bits_f(v)));
         if (!same_word(r, q) && tbad++ < 10) std::printf("tanf %08x: engine %08x port %08x\n", v, r, q);
     }
-    std::printf("%u frustum cases, %ld differ, %ld skipped (large tanf reduction); %u tanf cases, %ld differ\n", n, bad,
-                skipped, nt, tbad);
-    return bad || tbad;
+    uint32_t np;
+    if (!rd(f, np)) return std::printf("short projection section\n"), 1;
+    long pbad = 0, pskipped = 0;
+    for (long c = 0; c < (long)np; ++c) {
+        uint32_t mode, sc[4], large;
+        uint8_t mb[64], ob[8], fr[0x270], fe[0x270];
+        if (!rd(f, mode) || !rdn(f, sc, 16) || !rdn(f, mb, 64) || !rdn(f, ob, 8) || !rdn(f, fr, sizeof fr) ||
+            !rd(f, large) || !rdn(f, fe, sizeof fe))
+            return std::printf("short projection case %ld\n", c), 1;
+        std::memset(m, 0, kDataSize);
+        std::memcpy(reinterpret_cast<void*>(F_AT), fr, sizeof fr);
+        auto& F = *reinterpret_cast<Frustum*>(F_AT);
+        alignas(16) float mm[4][4];
+        float oo[2];
+        std::memcpy(mm, mb, 64), std::memcpy(oo, ob, 8);
+        g_large = false;
+        frustum_from_projection(F, bits_f(sc[0]), bits_f(sc[1]), bits_f(sc[2]), bits_f(sc[3]),
+                                mode & 1 ? F.projection : mm, mode & 2 ? F.offset : oo);
+        if (large || g_large) {
+            if (!(large && g_large)) std::printf("projection case %ld: large reduction engine %u port %d\n", c, large, g_large), ++pbad;
+            ++pskipped;
+            continue;
+        }
+        if (!compare("projection F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c) && ++pbad > 20) break;
+    }
+    std::printf("%u frustum cases, %ld differ, %ld skipped (large tanf reduction); %u tanf cases, %ld differ; "
+                "%u frustum_from_projection cases, %ld differ, %ld skipped\n", n, bad, skipped, nt, tbad, np, pbad,
+                pskipped);
+    return bad || tbad || pbad;
 }

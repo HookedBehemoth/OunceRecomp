@@ -1,6 +1,8 @@
 // UNVERIFIED (tested by emulation: hr/port/tests/frustum_set; line verification pending)
 //
-// Ports: sead_persp_proj_inline_b 0x8035a8c0 (1422 instructions; 18 callers, among them view_camera_set) and
+// Ports: sead_persp_proj_inline_b 0x8035a8c0 (1422 instructions; 18 callers, among them view_camera_set),
+// frustum_from_projection 0x80360a60 (577 instructions; its B0..B32, with frustum_corners_set 0x80361370 (214) inline,
+// are sead_persp_proj_inline_b's B22..B70 and its out-of-line blocks: one port) and
 // f_8035bf10 (460 instructions; the orthographic corners and side planes, also called by frustum_from_projection
 // 0x80360a60 and f_8035e920). Callee ported elsewhere: math_tanf (math/tanf.h).
 //
@@ -122,6 +124,15 @@ protected:
 /// sead_persp_proj_inline_b 0x8035a8c0 (F, camera, P)
 void frustum_set(Frustum& f, const float camera[3][4], SeadProjection& p, const FrustumSetConstants& k,
                  FrustumSetHooks& h);
+
+/// frustum_from_projection 0x80360a60 (near, far, fovy, aspect, F, m, offset): F from a projection matrix and its
+/// scalars, the inverse view F+0xd8 taken as set: F+0x148 m, F+0x188 its inverse (left as it was when the
+/// determinant is ±0), F+0x1c8.. the scalars and the offset, F+0x268 / F+0x269, the corners and side planes
+/// (perspective: frustum_corners_set 0x80361370's code; orthographic: f_8035bf10), the world box and planes. The same
+/// code as sead_persp_proj_inline_b's B22..B70, which calls it. m and offset may be F's own F+0x148 / F+0x1e8
+/// (light_local_shadow_update does).
+void frustum_from_projection(Frustum& f, float near_z, float far_z, float fovy, float aspect, const float m[4][4],
+                             const float offset[2]);
 
 /// f_8035bf10 (F, M, w2): the 8 corners as M · (±1, ±1, z, 1) / w, z the near depth (-1, or 0 when w2 != 0) and the
 /// far depth (1, or 0 when w2 >= 2), and the 4 side planes through them. M is F's inverse projection (F+0x188); the

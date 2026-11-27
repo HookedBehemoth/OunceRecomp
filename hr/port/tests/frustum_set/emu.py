@@ -4,8 +4,11 @@
 # another object), derived_update, get_offset (8 scripted bytes), update_matrix / rotate_matrix (16 scripted floats into
 # x1), get_near / far / fovy / aspect (a scripted float). pacibsp / retab / autibsp patched; the static-init guards
 # 0x84e9f6f8 / 0x84dffa78 / 0x84dffa88 / 0x84e9f6d8 set (done). A coverage count of the blocks reached goes to stderr.
+# Then frustum_from_projection 0x80360a60 alone (with frustum_corners_set, f_8035bf10 and math_tanf from the image) on
+# random F (its inverse view included), scalars, matrices and offsets, the matrix and the offset either separate or F's
+# own F+0x148 / F+0x1e8 (light_local_shadow_update's call).
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/frustum_set/emu.py <cases.bin> [n_frustum] [n_tanf]
-# [seed]
+# [seed] [n_projection]
 import random, struct, sys
 from unicorn import *
 from unicorn.arm64_const import *
@@ -13,7 +16,7 @@ from unicorn.arm64_const import *
 IMG = 'work/re/oot/export/image.bin'
 B = 0x80000000
 img = bytearray(open(IMG, 'rb').read())
-for lo, hi in ((0x8035a000, 0x8035c700), (0x85750000, 0x85760000)):
+for lo, hi in ((0x8035a000, 0x8035c700), (0x80360a00, 0x80361700), (0x85750000, 0x85760000)):
     for a in range(lo, hi, 4):
         w = struct.unpack_from('<I', img, a - B)[0]
         if w in (0xd503237f, 0xd50323ff): struct.pack_into('<I', img, a - B, 0xd503201f)
@@ -57,7 +60,7 @@ state = {}
 log = []
 cov = {}
 def hook(uc, a, sz, ud):
-    if 0x8035a8c0 <= a < 0x8035c640:
+    if 0x8035a8c0 <= a < 0x8035c640 or 0x80360a60 <= a < 0x803616c8:
         cov[a] = cov.get(a, 0) + 1
     if a == 0x857528c0: state['large'] = 1
     if STUBS <= a < STUBS + 0x100:
@@ -78,6 +81,7 @@ def hook(uc, a, sz, ud):
 uc.hook_add(UC_HOOK_CODE, hook, begin=0x8035a8c0, end=0x8035c640)
 uc.hook_add(UC_HOOK_CODE, hook, begin=STUBS, end=STUBS + 0x100)
 uc.hook_add(UC_HOOK_CODE, hook, begin=0x857528c0, end=0x857528c0)
+uc.hook_add(UC_HOOK_CODE, hook, begin=0x80360a60, end=0x803616c8)
 
 def call(entry, regs):
     for r, v in regs: uc.reg_write(r, v)
@@ -178,10 +182,57 @@ def main():
         call(0x8575c7f0, ((UC_ARM64_REG_S0, v),))
         assert 'large' not in state
         out.write(struct.pack('<II', v, uc.reg_read(UC_ARM64_REG_S0) & 0xffffffff))
+    # frustum_from_projection alone
+    npj = int(sys.argv[5]) if len(sys.argv) > 5 else n
+    out.write(struct.pack('<I', npj))
+    MBUF, OBUF = DATA + 0x800, DATA + 0x900
+    for i in range(npj):
+        mode = rng.randrange(4)
+        f = bytearray(rng.getrandbits(8) for _ in range(0x270))
+        for j in range(12): put(f, 0xd8 + 4 * j, rf(rng, 2.0 if j % 4 != 3 else 100.0, 0.02))
+        sc = [rf(rng, 100) for _ in range(4)]
+        if rng.random() < 0.8:
+            nz, fz = rng.uniform(0.01, 10), rng.uniform(10, 5000)
+            sc = [fbits(nz), fbits(fz) if rng.random() < 0.8 else fbits(30.0), fbits(rng.uniform(0.1, 3)),
+                  fbits(rng.uniform(0.3, 3))]
+        if rng.random() < 0.05: sc[1] = sc[0]
+        if rng.random() < 0.03: sc[2] = rng.choice([fbits(1e9), fbits(-3e8), 0x7f800000, 0x7fc00000])
+        m = [rf(rng, 2.0) for _ in range(16)]
+        r = rng.random()
+        if r < 0.4:   # a perspective matrix
+            n_, f_ = struct.unpack('<2f', struct.pack('<2I', sc[0], sc[1]))
+            if not (abs(n_) < 1e30 and abs(f_) < 1e30): n_, f_ = 0.5, 100.0
+            mm = [0.0] * 16
+            mm[0], mm[5] = rng.uniform(0.2, 3), rng.uniform(0.2, 3)
+            mm[2], mm[6] = rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3)
+            d = (n_ - f_) if n_ != f_ else 1.0
+            mm[10], mm[11] = (f_ + n_) / d, 2 * f_ * n_ / d
+            mm[14] = -1.0
+            m = [fbits(x) for x in mm]
+        elif r < 0.7:  # an orthographic one
+            mm = [0.0] * 16
+            mm[0], mm[5], mm[10] = rng.uniform(0.001, 2), rng.uniform(0.001, 2), rng.uniform(-0.01, 0.01)
+            mm[3], mm[7], mm[11] = rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-2, 2)
+            mm[15] = 1.0
+            m = [fbits(x) for x in mm]
+        off = [rf(rng, 1.0) if rng.random() < 0.5 else 0 for _ in range(2)]
+        mb = struct.pack('<16I', *m); ob = struct.pack('<2I', *off)
+        if mode & 1: f[0x148:0x188] = mb
+        if mode & 2: f[0x1e8:0x1f0] = ob
+        uc.mem_write(DATA, bytes(DSIZE))
+        uc.mem_write(F, bytes(f)); uc.mem_write(MBUF, mb); uc.mem_write(OBUF, ob)
+        state.clear()
+        call(0x80360a60, ((UC_ARM64_REG_X0, F), (UC_ARM64_REG_X1, F + 0x148 if mode & 1 else MBUF),
+                          (UC_ARM64_REG_X2, F + 0x1e8 if mode & 2 else OBUF), (UC_ARM64_REG_S0, sc[0]),
+                          (UC_ARM64_REG_S1, sc[1]), (UC_ARM64_REG_S2, sc[2]), (UC_ARM64_REG_S3, sc[3])))
+        out.write(struct.pack('<5I', mode, *sc)); out.write(mb); out.write(ob); out.write(bytes(f))
+        out.write(struct.pack('<I', state.get('large', 0))); out.write(bytes(uc.mem_read(F, 0x270)))
     out.close()
     blocks = sorted(cov)
     sys.stderr.write(f'{len(blocks)} instruction addresses of 0x8035a8c0..0x8035c640 reached\n')
     miss = [a for a in range(0x8035a8c0, 0x8035c640, 4) if a not in cov]
     sys.stderr.write('not reached: ' + ' '.join(hex(a) for a in miss[:400]) + '\n')
+    miss = [a for a in range(0x80360a60, 0x803616c8, 4) if a not in cov]
+    sys.stderr.write('frustum_from_projection / frustum_corners_set not reached: ' + ' '.join(hex(a) for a in miss) + '\n')
 
 main()

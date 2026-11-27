@@ -77,16 +77,17 @@ struct VsmUniformSlot {
 
 /// A program (0x170 bytes in the engine): the fields read
 struct VsmProgram {
-    uint32_t sync = 0;                // +0x14: nonzero: the program's lazy setup runs first (load-acquire)
+    uint32_t sync = 0;                // +0x14: nonzero: the program's lazy setup runs first (load-acquire; the setup
+                                      // swaps it to 0: sync_program clears it)
     uint32_t uniform_count = 0;       // +0x38
     const VsmUniformSlot* slots = nullptr;   // +0x40
 };
 
 /// The program's variation set P = [prog+8]
 struct VsmProgramSet {
-    const VsmProgram* base = nullptr;       // +0x10: variation 0
+    VsmProgram* base = nullptr;             // +0x10: variation 0
     uint32_t count = 0;                     // +0x18: entries of +0x20
-    const VsmProgram* variations = nullptr; // +0x20: variations 1.. (0x170 each)
+    VsmProgram* variations = nullptr;       // +0x20: variations 1.. (0x170 each)
 };
 
 /// The viewport block (sp+0x38; draw_viewport_scissor's x0, f_809ebaf0's x2)
@@ -124,11 +125,11 @@ struct VsmPassHooks {
     virtual void set_viewport(const VsmViewport& vp, const VsmFramebuffer& fb) = 0;   // draw_viewport_scissor
     virtual void bind_quad_geometry() = 0;                                        // f_809f1180, f_809f0a20 ([[g_84ca9c38]]
                                                                                   // + 0x12c8, holder)
-    virtual void bind_program(const VsmProgram& p) = 0;                           // shader_program_bind
-    virtual void sync_program(const VsmProgram& p) = 0;                           // [p+0x14] != 0
-    virtual void set_uniform(const VsmProgram& p, uint32_t slot, uint32_t count, const float* v) = 0;   // f_809f0b30
-    virtual void commit_program(const VsmProgram& p) = 0;                         // f_809f1170
-    virtual void bind_texture(const VsmProgram& p, const void* source, const uint8_t view[3]) = 0;
+    virtual void bind_program(VsmProgram& p) = 0;                           // shader_program_bind
+    virtual void sync_program(VsmProgram& p) = 0;                                 // [p+0x14] != 0; clears it
+    virtual void set_uniform(VsmProgram& p, uint32_t slot, uint32_t count, const float* v) = 0;   // f_809f0b30
+    virtual void commit_program(VsmProgram& p) = 0;                         // f_809f1170
+    virtual void bind_texture(VsmProgram& p, const void* source, const uint8_t view[3]) = 0;
                                                                                   // shader_program_texture_bind (p,
                                                                                   // holder, 0, the view: +0xdc..+0xde)
     virtual void set_target(VsmTargetView& view, const VsmViewport& vp, const VsmFramebuffer& fb) = 0;
@@ -143,7 +144,7 @@ struct VsmPassHooks {
 
 /// The inputs the function reads outside T
 struct VsmPassInput {
-    const VsmProgramSet* programs = nullptr;   // [[[[[g_84caa4a8]]+0x10]+0x3e8]+8] (re-read per pass)
+    VsmProgramSet* programs = nullptr;         // [[[[[g_84caa4a8]]+0x10]+0x3e8]+8] (re-read per pass)
     uint32_t viewport_mode = 0;                // [[g_84cb4c38]]
 };
 
