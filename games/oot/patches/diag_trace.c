@@ -118,7 +118,7 @@ void diag_trace_frame(void) {
     if (checked) return;
     checked = 1;
     if (ntraces < 0) trace_parse();
-    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60, 0x80435bc0, 0x8029fef0, 0x80265760,
+    static const uint64_t sites[] = {0x83ad7c10, 0x83b0e050, 0x80623ba0, 0x806234f8, 0x80d465e0, 0x832c4e7c, 0x82e7b430, 0x83b0dcd0, 0x83ad7b60, 0x80435bc0, 0x8029fef0, 0x80265760,
                                     0x8027abf8, 0x8027ac9c, 0x8027aed4, 0x8007de00, 0x8006ec60};
     for (int i = 0; i < ntraces; i++) {
         int ok = 0;
@@ -141,6 +141,18 @@ PATCH_AT(0x83b0e050, word(0xd503237f), before, none, diag_trace_83b0e050, x0, x1
     if (!*setting_str(SET_DBG_TRACE)) return;
     const uint64_t x[4] = {x0, x1, x2, x3};
     trace_hit(0x83b0e050, x, x29, x30);
+}
+/* (f_80622b80 after its actor_condition_can_start call: x0 the result) */
+PATCH_AT(0x806234f8, word(0x36000480), before, none, diag_trace_806234f8, x0, x1, x2, x3, x29, x30) {
+    if (!*setting_str(SET_DBG_TRACE)) return;
+    const uint64_t x[4] = {x0, x1, x2, x3};
+    trace_hit(0x806234f8, x, x29, x30);
+}
+/* (actor_condition_can_start: pacibsp; x1 the condition type) */
+PATCH_AT(0x80623ba0, word(0xd503237f), before, none, diag_trace_80623ba0, x0, x1, x2, x3, x29, x30) {
+    if (!*setting_str(SET_DBG_TRACE)) return;
+    const uint64_t x[4] = {x0, x1, x2, x3};
+    trace_hit(0x80623ba0, x, x29, x30);
 }
 /* (f_80d465e0, a writer of the player's words: pacibsp) */
 PATCH_AT(0x80d465e0, word(0xd503237f), before, none, diag_trace_80d465e0, x0, x1, x2, x3, x29, x30) {

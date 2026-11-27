@@ -20,7 +20,17 @@
      context at sp+0x30..0x60, 0x8125bc2c..0x8125bc54).
    Each creation is logged with its present: "determinism: eset <name> created at present P (seed S)".
 
-   Check that it applies: the line "determinism: debug.seed ..." at the first seeding. */
+   Check that it applies: the line "determinism: debug.seed ..." at the first seeding.
+
+   Start states for the hot stages (docs/graphics/run-requests.md "Start states"; off by default:
+   they change game state):
+   - debug.start_tunic (recipe A): player_equip_load_slot 0x82e16c80 reads PlayerStatus.EquipArmor for slot 8 (body
+     armour) with gamedata_struct_get_string at 0x82e17390 and loads the string into x1 at 0x82e17394 (w20 the slot); an
+     empty string unequips. When it is empty, x1 is the image's "Armor_Adult_Goron" (0x83cd2497) instead, so the game's
+     own equip path puts the Goron tunic on. The game data value stays "". The child skips slot 8 (0x82e171a8).
+   - debug.start_noheat (recipe B): actor_condition_can_start 0x80623ba0 (x20 the condition type, 0x80623bb4) returns
+     "cannot start" (0x80623be0) when f_80e0f1b0's result (0x80623bbc) has bit 0 set; for type 5 (the scorching
+     environment) the result is 1. Each is logged the first time it applies. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -157,4 +167,22 @@ PATCH_AT(0x8127e494, word(0xd63f0100), after, x0, determinism_module, as(x0, dra
     const uint32_t s = murmur3_32(key, (size_t)n, seed_value);
     hos_log("determinism: emitter %s created at present %lld (seed %#x)", key, hos_vi_present_number(), s);
     return s;
+}
+
+/* player_equip_load_slot's EquipArmor string (x1) for the slot in w20: the Goron tunic's name when it is empty */
+PATCH_AT(0x82e17394, word(0xf85a83a1), after, x1, start_goron_tunic, as(w20, slot), as(x1, name)) {   /* ldur x1, [x29, #-0x58] */
+    static int on = -1, logged;
+    if (on < 0) on = setting_bool(SET_DBG_START_TUNIC);
+    if (!on || (uint32_t)slot != 8 || !hos_guest_range(name, 1) || *(const char *)hos_guest_range(name, 1)) return name;
+    if (!logged) logged = 1, hos_log("determinism: debug.start_tunic: the body armour slot loads Armor_Adult_Goron (present %lld)", hos_vi_present_number());
+    return hos_img_addr(0x83cd2497ULL);   /* "Armor_Adult_Goron" */
+}
+
+/* actor_condition_can_start's first call (w0 its result, w20 the condition type): set for type 5, "cannot start" */
+PATCH_AT(0x80623bbc, word(0x941fad7d), after, w0, start_no_scorching, as(w20, type), as(w0, r)) {   /* bl f_80e0f1b0 */
+    static int on = -1, logged;
+    if (on < 0) on = setting_bool(SET_DBG_START_NOHEAT);
+    if (!on || (uint32_t)type != 5) return r;
+    if (!logged) logged = 1, hos_log("determinism: debug.start_noheat: the scorching condition does not start (present %lld)", hos_vi_present_number());
+    return 1;
 }

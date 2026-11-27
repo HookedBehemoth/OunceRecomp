@@ -106,8 +106,15 @@ Conventions:
 
 A headless run starts from an empty save (`make_chisel_overlay --route newgame --banc X`). The reference captures
 in the hot stages (FireTemple, DeathMountainCrater_Child, DeathMountainCrater_Adult) need Link to take no heat
-damage from the first frame. This section gives the code path and two patch recipes. The recipes are not built or
-run yet. Marks: C traced in the code or data, I inferred, U unknown.
+damage from the first frame. This section gives the code path and two patches. Both are built in
+`games/oot/patches/determinism.c`, off by default: `debug.start_tunic=1` (recipe A) and `debug.start_noheat=1`
+(recipe B). Marks: C traced in the code or data, I inferred, U unknown.
+
+Checked runs (DeathMountainCrater from a new game, `debug.seed`):
+
+- **Recipe A (adult):** the slot load applied at present 256. Link wears the red tunic in the p2100 shot.
+- **Recipe B (child):** traced with `debug.trace=0x806234f8:w0`, the result of `f_80622b80`'s
+  `actor_condition_can_start` call. Without the patch, 5 of 9 results are 1 ("can start"). With it, all 9 are 0.
 
 ### Where the heat damage comes from
 

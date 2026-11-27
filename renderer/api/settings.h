@@ -237,6 +237,8 @@ extern "C" {
     B(DBG_WHOLE, "debug.whole", DEV, 0, "OoT: whole-frame counters")                                                          \
     S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for zoo captures (the boot tick, the fluid's and the Vfx3 seeds), creations logged") \
     B(DBG_MOVIE, "debug.movie", DEV, 0, "OoT: a movie's frame counts, every 5 s")                                             \
+    B(DBG_START_TUNIC, "debug.start_tunic", DEV, 0, "OoT: adult Link spawns in the Goron tunic when no body armour is saved (hot stages without heat damage; games/oot/patches/determinism.c)") \
+    B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
     B(HR_HOST, "hr.host", DEV, 0, "OoT: the renderer rewrite (hr/) loaded into the game's process beside the game's renderer, with its own device; it reads no game data and draws nothing yet") \
     S(HR_HOST_LIB, "hr.host_lib", DEV, "", "hr's module (empty: build/zoo/hrhost/hookshot_hrhost.so of the checkout the game folder is in)") \
