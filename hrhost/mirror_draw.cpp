@@ -1648,7 +1648,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
         if (!g->foliage.empty()) {
             long long at = 0;
             const std::vector<uint8_t>* b = engine_block_at(0x20f00, at);
-            g->foliage.given.ctx = b && b->size() >= 0x700 ? *b : std::vector<uint8_t>();
+            static const bool off = std::getenv("HR_FOLIAGE_CTX_OFF") != nullptr;   // (A/B: hr's own UboCtx build)
+            g->foliage.given.ctx = !off && b && b->size() >= 0x700 ? *b : std::vector<uint8_t>();
             std::string differ;
             for (uint32_t i = 1; i < 4 && b; i++) {
                 long long at2 = 0;
@@ -1659,6 +1660,18 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     if (std::memcmp(c->data() + o, b->data() + o, 4)) nd++, first = std::min<uint32_t>(first, (uint32_t)o);
                 differ += " copy " + std::to_string(i) + ": " + std::to_string(nd) + " words differ (first +" + std::to_string(first) + ")";
             }
+            for (const auto& [bank, by] : lit.engine_blocks)   // (the other ctx objects' copies against object 0's copy 0)
+                if (bank > 0x20f0f && bank < 0x21000 && b) {
+                    long long at3 = 0;
+                    const std::vector<uint8_t>* c = engine_block_at(bank, at3);
+                    if (!c || c->size() != b->size()) continue;
+                    uint32_t nd = 0, first = ~0u;
+                    for (size_t o = 0; o + 4 <= c->size(); o += 4)
+                        if (std::memcmp(c->data() + o, b->data() + o, 4)) nd++, first = std::min<uint32_t>(first, (uint32_t)o);
+                    char t[96];
+                    std::snprintf(t, sizeof t, " object %u copy %u: %u words differ (first +%#x)", (bank >> 4) & 0xf, bank & 0xf, nd, first);
+                    differ += t;
+                }
             logf("hr mirror draw at present %lld: foliage UboCtx %s (present %lld)%s", (long long)present, b ? "handed over" : "not handed over", at, differ.c_str());
         }
         // (the light set: the env set's files (read_light_set), once per set, and the handed intensities (apply_lights))
