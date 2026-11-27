@@ -25,6 +25,7 @@ namespace hr::port::model {
 
 struct PassUnit;
 struct PassShape;
+struct MaterialResource;   // model/instance_setup_options.h
 
 // ---- the shadow quality object -------------------------------------------------------------------------------------
 
@@ -138,6 +139,7 @@ struct PassMaterialSet {
     uint8_t* view_caches = nullptr;          // +0x00: view_count entries of kViewCacheStride bytes
     MaterialSetEntry* materials = nullptr;   // +0x08: material_count entries
     MaterialViewEntry* views = nullptr;      // +0x10: material_count · view_count entries
+    uint32_t unk_18 = 0;                     // +0x18: cleared by f_80513080 (meaning U)
     uint16_t material_count = 0;             // +0x1c
     uint8_t view_count = 0;                  // +0x20
     uint8_t flags = 0;                       // +0x21: see kMaterialSetRebuild
@@ -228,6 +230,7 @@ struct PassShape {
     uint16_t record = 0;                            // +0x18: the index into the unit's shape_records
     uint16_t material = 0;                          // +0x1a: the material index
     uint16_t flags = 0;                             // +0x22: see kShapeKindMask
+    const MaterialResource* material_resource = nullptr;   // +0x70: [[material]+0x88] (ShapeItemObject::binding_query_arg)
 };
 
 // ---- the model unit ------------------------------------------------------------------------------------------------
@@ -249,6 +252,7 @@ struct PassUnit {
                                                         //        normal case); else every shape's sphere is read
                                                         //        here, 16 bytes (meaning unknown)
     const UnitInfo* info = nullptr;                     // [[unit+0x78]+0x18]; a null [unit+0x78] faults (reads 0x8a)
+    uint64_t setup_link = 0;                            // +0x80: f_80513080: the setup's address + 8, or 0 (meaning U)
     uint16_t shape_count = 0;                           // +0xf4 (model_shape_item_count)
     const ShapeRecord* shape_records = nullptr;         // +0x100 (0x70 bytes each)
     const ViewParamMaterial* materials = nullptr;            // +0x108 (0x80 bytes each; used when material_pointers is

@@ -100,6 +100,8 @@ struct ShapeFile {
 /// SR, the shape resource ([FSHP+0x48], stored at SI+0x68)
 struct ShapeResourceObject {
     const ShapeFile* fshp = nullptr;              // +0x08: the FSHP that owns SR (its index decides who gets an item)
+    const char* name = nullptr;                   // +0x680: the shape's name ("<mesh>__<material>")
+    uint32_t name_hash = 0;                       // +0x68c: the name's hash (model_instance_setup's scene overrides)
     uint8_t lod_limit = 0;                        // +0x69c: into SI+0x1e bits 4..7 (model_unit_init)
     uint32_t unk_6a8 = 0;                         // +0x6a8: its low half into SI+0x1c (meaning unknown)
 };
@@ -234,6 +236,8 @@ struct ModelResFile {
 struct ModelFileInfo {
     const ModelFileSettings* settings = nullptr;  // +0x08
     const ModelResFile* res = nullptr;            // +0x10
+    const char* name = nullptr;                   // +0x3d0: the model's name ("Land_TempleOfTime_Inside_A_01", ...)
+    uint32_t name_hash = 0;                       // +0x3dc: the name's hash (model_instance_setup's scene overrides)
 };
 /// The bfres model (init record +0)
 struct ModelFile {

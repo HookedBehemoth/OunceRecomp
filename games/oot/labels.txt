@@ -1410,7 +1410,7 @@
 809014a0 tera_grid_write_vertices         # hr/port/terrain/grid_mesh.cpp: (u, v) = (x, y) / divisors per vertex through a functor, column or row chunks
 80900500 tera_grid_indices                # hr/port/terrain/grid_mesh.cpp: grid mesh vfunc +0x80: strips over the longer axis
 80900580 tera_strip_indices               # hr/port/terrain/grid_mesh.cpp: u16 triangle strips in chunks, 0xffff pairs between strips
-80a3abe0 tera_view_meshes_select          # hr/port/terrain/grid_mesh.h: a tera view's six meshes at +0x128 from [G+0x78] / [G+0x3c0] by the view resolution
+80a3abe0 tera_view_meshes_select          # hr/port/terrain/grid_mesh.h: a tera view's six meshes at +0x128 (x0) from the grid meshes [[g_84c9f1e8]+0x78] by the resolution r (w1: 4..64, else none)
 80c4e250 storage_block_create             # docs/graphics/light-probes.md "Open questions": the bake-records manager (0x130, vtable 0x84c7d550) init: +0x120 R, +0x124 R*S, +0x128 S, +0x12c K (<3); a buffer of R*S*K+1 32-byte records (gsys_user2), zeroed; S slots of 0x78 (+0x70 i, +0x30/+0x60 = f_80c4e570(i, 0/1))
 80dd8180 texdata_storage_block            # games/oot/patches/pools.c: a 0x30e000 storage block by f_80dd8280 the CPU writes # ?
 # --- pool users (docs/direct/pool-users.md)
@@ -1790,7 +1790,7 @@
 80a3bbd0 tera_view_update                 #docs/graphics/terrain.md STOPGAP(terrain-lod): view +0x55c = the LOD scale (dirty bit 0x10), the stages' per-frame vfuncs +0x48 / +0x50, the selection update
 807f75e0 tera_ground_select               # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): the Ground stage's vfunc +0x40: the breadth-first node walk and the gsys_user0 LOD rows at stage +0x230 (0x807faa24)
 807fb000 tera_ground_node_test            # hr/terrain.cpp; docs/graphics/terrain.md STOPGAP(terrain-lod): one node: the eye distance (3D box with heights, else 2D), leaf when size < 16 / d > end_k / k > max, cull when d > view +0x10
-809f1e80 tera_normalmap_draw              # docs/graphics/terrain.md STOPGAP(terrain-normal-k): draws gen_normalmap; cTextureInfo (block 4) = {0, N, 1/(s N), 0}, N = input +0x40 width, s = the float arg
+809f1e80 tera_normalmap_draw              # docs/graphics/terrain.md STOPGAP(terrain-normal-k): draws gen_normalmap; cTextureInfo (block 4) = {0, N, 1/(s N), 0}, N = input +0x40 width, s = the float arg; hr/port/terrain/normalmap_draw.cpp: the six blocks (1 = {r, r, (1-r)/2, (1-r)/2}, r = output +0x40 / input +0x40) and their slots
 809f1e10 tera_normalmap_resource_draw     # docs/graphics/terrain.md STOPGAP(terrain-normal-k): NormalMapResource vfunc +0x40: the first ready input of the list, tera_normalmap_draw with s = this +8
 80a366c0 tera_resource_create             # docs/graphics/terrain.md STOPGAP(terrain-normal-k): makes a tera resource by type name (Basis, HierarchicalHeightBounding, Height/Normal/Material/WaterMapResource); NormalMapResource +8 = 1.0
 80a31e80 tera_scene_ctor                  # docs/graphics/terrain.md STOPGAP(terrain-normal-k): the tera scene's constructor: +0x20..+0x2c = 1.0 (+0x2c the normal map scale)

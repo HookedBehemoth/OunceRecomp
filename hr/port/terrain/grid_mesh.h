@@ -1,4 +1,6 @@
-// UNVERIFIED
+// Verified against 0x80902060, 0x80902624..0x80902750, 0x80902210, 0x809023c0, 0x809014a0, 0x80900500, 0x80900580,
+// g_83f8ee5c, g_83f8f01c and f_80a3abe0 by line on 2026-11-27: 1 deviation fixed (this comment: m1 is [M + 0x38 + ...]
+// of [G+0x78], not of [G+0x3c0]; the code had none). Differential test: tests/terrain_grid_mesh.
 // The terrain's grid meshes (the patch meshes a tera view takes at +0x128): their layout in the shared streams and
 // their vertex and index contents.
 //
@@ -7,10 +9,12 @@
 // streams' counters, vertex stream +0x390 and index stream +0xa8, right before) makes 45 grid meshes first (vtable
 // 0x84c789a0, 0x38 bytes, stored at M + 8 + 8 i) with the vertex dimensions kTeraGridDims[i] (g_83f8ee5c), each
 // placed at the streams' running counters (tera_grid_mesh_init: the loop body 0x80902624..0x80902750). A tera view's
-// six meshes are picked from these by f_80a3abe0 (view + 0x128, r = {4, 8, 16, 32, 64}[b[view+0xc]], else 16):
-// m0 = [M + 0x40 + 8 log2(r/4)] (the (r+1)^2 grid), m2 / m3 = the (r+1) x 2 / (r/2+1) x 2 strips, m4 / m5 the 2 x (r+1)
-// / 2 x (r/2+1) strips, m1 = [[G+0x3c0] + 0x38 + 8 log2(r/4)] (U: the writer of G+0x3c0 is not found). The rest of
-// terrain_streams_create (further mesh classes and sets) is not ported.
+// six meshes are picked from these by f_80a3abe0 (dst = view + 0x128, r = {4, 8, 16, 32, 64}[b[view+0xc]] from
+// g_83f8e73c, else 16; f_809e2310 passes +0x1b0 and r = 8; another r writes nothing), all from M = [G+0x78], each
+// through the checked cast f_80a3a600: m0 = [M + 0x40 + 8 log2(r/4)] (the (r+1)^2 grid), m1 = [M + 0x38 + 8 log2(r/4)]
+// (the (r/2+1)^2 grid), m2 / m3 = the (r+1) x 2 / (r/2+1) x 2 strips, m4 / m5 the 2 x (r+1) / 2 x (r/2+1) strips
+// (r = 32: grids 10, 9, 42, 40, 41, 39). The rest of terrain_streams_create (further mesh classes and sets) is not
+// ported.
 //
 // The contents are written on the CPU by the mesh's vfunc +0x48 f_80902210 (tera_grid_mesh_fill): flag bit 31 set, the
 // vertices at vertices + 8 base_vertex (f_809023c0 -> f_809014a0 with the divide functor 0x83acb720: per vertex two

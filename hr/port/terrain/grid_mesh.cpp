@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified (see grid_mesh.h) by line on 2026-11-27.
 // The grid meshes (see grid_mesh.h): f_80902060, terrain_streams_create's first loop 0x80902624..0x80902750,
 // f_809014a0 (265 instructions, the divide functor only), f_80900580 (205), f_80900500 (32), f_80902210 (55).
 // Exactness: all arithmetic is 32-bit unsigned as the code's w registers (compares hi / lo / ls / hs unsigned), the
