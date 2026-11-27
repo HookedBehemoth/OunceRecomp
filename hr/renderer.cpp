@@ -2800,8 +2800,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // hr/port/terrain/ground_draw draws with the record shapes (ZOnly, NormalNear / Middle / Far), by corner and size;
         // a terrain tile of hr's (Draw::fixed_rec, its label's corner and size) draws in a layer with a selection only
         // when the game's selection draws its record. STOPGAP(tera-view-mask): the record mask is the engine's
-        // (tera_view_mask_build 0x8043d720 not ported); STOPGAP(tera-scene-flag): b[[scene+0x3438]+0x21] is not handed
-        // over, taken as kPlain | kCascades (the record shapes without "Deformable"); the seams are not drawn yet)
+        // (tera_view_mask_build 0x8043d720 not ported). The record shapes of both families: the scene flag's Deformable
+        // gate and the cascade gate (tera_shape_gate) choose. The seams are not drawn yet)
         using TileKey = std::tuple<long, long, long>;
         std::map<int, std::set<TileKey>> terrain_sel;
         for (const int layer : {SceneInputs::kPassCullDepth, SceneInputs::kPassCullColour, 0, 1, 2}) {
@@ -2814,7 +2814,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 std::fprintf(stderr, "hr: layer %d: %s\n", layer, terr_err.c_str());
                 continue;
             }
-            for (const char* shape : {"__ZOnly", "__NormalNear", "__NormalMiddle", "__NormalFar"})
+            for (const char* shape : {"__ZOnly", "__NormalNear", "__NormalMiddle", "__NormalFar", "__ZOnlyDeformable",
+                                      "__NormalNearDeformable", "__NormalMiddleDeformable", "__NormalFarDeformable"})
                 for (const TerrainPatch& p : stage.draws(shape).patches) {
                     const uint8_t* r = sel->records[p.record].bytes;
                     float c[2], sz;
