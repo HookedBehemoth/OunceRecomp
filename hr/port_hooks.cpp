@@ -39,10 +39,8 @@ void cull_occluder_rect_mode2(const void*, OccluderRect&, const float[3], const 
 void query_object_adjust(const void*, CubeQuery&) { std::abort(); }
 const CubeShape* model_shape_at(const CubeModel&, uint32_t) { std::abort(); }
 int32_t shape_key_middle(const CubeShape&, uint32_t) { std::abort(); }
-QueryRecordTail& instance_record_tail(Instance&, uint32_t) { std::abort(); }
-NearViewBits* instance_depth_bits(const Instance&) { std::abort(); }
-const LodBuffer& instance_lod_buffer(const Instance&) { std::abort(); }
-// (model_query_count / _object, query_block_from_handle / _handle, cascade_vtable_slot, call_cascade_test: hr/cull_shapes_port.cpp)
+// (model_query_count / _object, query_block_from_handle / _handle, cascade_vtable_slot, call_cascade_test,
+// instance_record_tail, instance_depth_bits, instance_lod_buffer: hr/cull_shapes_port.cpp)
 
 }  // namespace cull
 

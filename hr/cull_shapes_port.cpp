@@ -95,8 +95,55 @@ struct ViewsHooks {
     uint64_t ring_address = 0;
     uint32_t ring_count = 0;
     uint64_t sphere_resolved = 0, box_resolved = 0;          // the cascade set's resolved member functions
+    // (the instance set's per-view cull: the adapter's call into cull_instances_view_call)
+    uint32_t (*instances)(void* c, uint32_t entry, port::cull::ViewCullRecord& r, int32_t count, uint32_t flags16, int32_t arena) = nullptr;
+    void* instances_ctx = nullptr;
 };
 ViewsHooks* g_views = nullptr;
+
+/// The snapshot address of an image global: the patch snaps image slots at their relocated host address
+/// (hos_img_addr), so the address is moved by the image record (tag 52, requested: {u64 hos_img_addr(base), u64 base}).
+/// 0 when the record is missing.
+uint64_t image_address(const GuestObjects& go, uint64_t orig) {
+    for (const GuestObjects::Range* r : go.records((GuestTag)52)) {
+        if (r->bytes.size() < 16) continue;
+        uint64_t host, base;
+        std::memcpy(&host, r->bytes.data(), 8), std::memcpy(&base, r->bytes.data() + 8, 8);
+        if (orig >= base) return host + (orig - base);
+    }
+    return 0;
+}
+
+/// (b2) An instance's host objects beside its cull::Instance (the hooks find them by the instance's address)
+struct InstanceHost {
+    port::cull::Instance inst;
+    std::vector<port::cull::InstanceViewRecord> records;   // per view index
+    std::vector<port::cull::QueryRecordTail> tails;        // per view index (the records' +0x20..+0x3f)
+    std::deque<uint8_t> forced;                            // forced LOD bytes the records point at
+    std::array<float, 4> sphere{};
+    port::cull::NearViewBits near;
+    bool has_near = false;
+    port::cull::LodBufferVtable buffer_vt;
+    port::cull::LodBuffer buffer;
+    std::vector<uint8_t> buffer_map;   // (host mapping of the instance buffer: the flush's writes, not checked)
+    // (the LOD subject: its resource readiness and the unit's LOD parameters)
+    port::cull::InstanceResource res;
+    port::lod::ResourceSlot slot;
+    port::lod::ResourceOwner owner;
+    uint8_t loaded = 0;
+    port::lod::ResourceHandle handle;
+    std::deque<port::lod::ResourceLoadState> states;
+    std::vector<port::lod::ResourceDependency> deps;
+    port::lod::ModelUnit unit;
+    port::lod::ModelUnitParams up;
+    port::lod::ModelLodParams Q;
+};
+std::map<const port::cull::Instance*, InstanceHost*> g_instance_hosts;
+InstanceHost& instance_host(const port::cull::Instance& i) {
+    const auto it = g_instance_hosts.find(&i);
+    if (it == g_instance_hosts.end()) std::abort();
+    return *it->second;
+}
 }  // namespace hr
 
 namespace hr::port::cull {
@@ -124,9 +171,22 @@ uint64_t query_block_handle(const QueryBlock& b) {
     return v.ring_address + 0x80ull * (uint64_t)(&b - v.ring);
 }
 void query_object_adjust(const void*, ModelQuery&) { throw hr::Unreached{"query_object_adjust (the model's query object)"}; }
-uint32_t call_instances_view(uint32_t, const ViewsModel&, ViewCullRecord&, int32_t, const CullCalc*, uint32_t, int32_t) {
-    throw hr::Unreached{"call_instances_view (the instance set's per-view cull)"};
+uint32_t call_instances_view(uint32_t entry, const ViewsModel& m, ViewCullRecord& r, int32_t count, const CullCalc*, uint32_t flags16,
+                             int32_t arena) {
+    if (!hr::g_views || m.self != hr::g_views->self) std::abort();
+    if (!hr::g_views->instances) throw hr::Unreached{"call_instances_view (no instance set built)"};
+    return hr::g_views->instances(hr::g_views->instances_ctx, entry, r, count, flags16, arena);
 }
+QueryRecordTail& instance_record_tail(Instance& i, uint32_t view) {
+    hr::InstanceHost& h = hr::instance_host(i);
+    if (view >= h.tails.size()) std::abort();
+    return h.tails[view];
+}
+NearViewBits* instance_depth_bits(const Instance& i) {
+    hr::InstanceHost& h = hr::instance_host(i);
+    return h.has_near ? &h.near : nullptr;
+}
+const LodBuffer& instance_lod_buffer(const Instance& i) { return hr::instance_host(i).buffer; }
 uint64_t cascade_vtable_slot(const CascadeSet*, uint64_t) {
     if (!hr::g_views) std::abort();
     throw hr::Unreached{"cascade_vtable_slot (a virtual cascade test)"};
@@ -477,6 +537,20 @@ struct ViewsObjects {
     pc::CullCalc k;
     std::vector<pc::ViewCullRecord> recs;
     ViewsHooks hooks;
+    // (the instance set's per-view cull: cull_instances_view_call's objects)
+    std::deque<InstanceHost> ihosts;
+    std::vector<pc::Instance*> iptrs;
+    pc::InstanceSet iset;
+    std::vector<pc::VisibleList> vlists;
+    std::vector<uint8_t> itables;   // the LOD tables [m+0x40], 0x100 per view index
+    pc::CameraIndexParams cip;
+    pc::InstanceCullModel icm;
+    pc::ReadbackSet rset;
+    std::vector<pc::VisibleEntry> ventries;   // (hr's own arena of visible entries)
+    std::vector<pc::ArenaSlot> arena;        // (hr's own arena slots)
+    pc::GpuMemoryPool host_pool;             // (a buffer's pool stand-in: the flush hook returns no CPU-cached flag)
+    pc::CullGlobals cg;
+    const pc::ViewsGlobals* vg = nullptr;
 };
 
 /// The camera at guest address C (0x378 bytes, tag 16)
@@ -496,13 +570,220 @@ const pc::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o
 }
 
 /// The view loop's objects of call (m, views, count, ctx) after prepare (o: its objects, as prepare left them)
+/// The instance cull's system words for the present (from the image record and the snapshot)
+pc::CullGlobals g_instance_globals;
+bool g_instance_globals_ok = false;
+void instance_globals(const GuestObjects& go, uint32_t frame) {
+    g_instance_globals = {};
+    g_instance_globals_ok = false;
+    g_instance_globals.frame_parity = frame;
+    const uint64_t d = image_address(go, 0x84cb56e0), f = image_address(go, 0x84cb4fa8), l = image_address(go, 0x84cb5a08);
+    uint64_t l1 = 0, l2 = 0, l3 = 0;
+    pc::LodFlushGlobals& g = g_instance_globals.lod_flush;
+    if (!d || !f || !l || !go.read(d, &g.default_alignment_fn, 8) || !go.read(f, &g.field_alignment_fn, 8)) return;
+    if (!go.read(l, &l1, 8) || !go.read(l1, &l2, 8) || !go.read(l2 + 0xa0, &l3, 8) || !go.read(l3 + 0x64, &g.lod_member_offset, 4)) return;
+    g_instance_globals_ok = true;
+}
+
+/// The instance set's per-view cull, called by the view loop through call_instances_view
+uint32_t instances_call(void* c, uint32_t entry, pc::ViewCullRecord& r, int32_t count, uint32_t flags, int32_t arena) {
+    ViewsObjects& v = *static_cast<ViewsObjects*>(c);
+    if (!v.vg) std::abort();
+    pc::InstanceCullArgs a;
+    a.model = &v.icm, a.self = &v.vm, a.record = &r, a.count = count;
+    a.readback = &v.rset, a.cascades = &v.k.cascades, a.flags = flags, a.arena = arena;
+    return pc::cull_instances_view_call(entry, a, v.vg->lod, v.cg, v.vg->query);
+}
+
+/// The unit's LOD parameters (0x90 bytes at QA)
+void lod_params(const GuestObjects& go, uint64_t QA, pl::ModelLodParams& Q, const char* what) {
+    std::array<uint8_t, 0x90> qb{};
+    if (!go.read(QA, qb.data(), qb.size())) throw Missing{what};
+    std::memcpy(&Q.raised_start_lod, &qb[0x38], 4), Q.raise_start = qb[0x3c];
+    std::memcpy(&Q.start_coefficient, &qb[0x40], 4), std::memcpy(&Q.max_level_scale, &qb[0x44], 4);
+    std::memcpy(Q.max_deviation, &qb[0x48], 60), Q.forced_lod = qb[0x84], Q.kind = qb[0x87];
+    std::memcpy(&Q.flags, &qb[0x88], 4);
+}
+
+/// A resource load state (0x168 bytes)
+const pl::ResourceLoadState* load_state(const GuestObjects& go, uint64_t A, InstanceHost& h) {
+    if (!A) return nullptr;
+    std::array<uint8_t, 0x168> b{};
+    if (!go.read(A, b.data(), b.size())) throw Missing{"a resource load state (0x168 bytes; the instance's [[I+0x18]+0x68] chain)"};
+    pl::ResourceLoadState& s = h.states.emplace_back();
+    s.unk_04 = b[0x04], s.unk_0e = b[0x0e];
+    std::memcpy(&s.state, &b[0x10], 4), std::memcpy(&s.unk_30, &b[0x30], 8);
+    s.stage = b[0xdb], s.unk_163 = b[0x163];
+    return &s;
+}
+
+/// (b2) The instance set's objects for cull_instances_view_call: the set [m+0x48] and its instances as prepare left
+/// them (live end +0x24, flags +0x86, +0x78, the world spheres), the rest from the snapshot as at the call
+void build_instances(const GuestObjects& go, uint64_t m, const std::array<uint8_t, 0x300>& mb, const CallObjects& o,
+                     uint32_t nvi, ViewsObjects& v) {
+    auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
+    const uint64_t X = u64(0x48);
+    std::array<uint8_t, 0xa0> xb{};
+    if (!go.read(X, xb.data(), xb.size())) throw Missing{"the instance set [m+0x48] (tag 5)"};
+    uint64_t arr;
+    std::memcpy(&arr, &xb[0x10], 8);
+    const pr::InstanceSet& PS = o.set;   // (as prepare left it)
+    pc::InstanceSet& S = v.iset;
+    S.instance_count = PS.live_end;
+    std::memcpy(&S.view_count, &xb[0x30], 4);
+    v.vlists.assign(std::max<uint32_t>(S.view_count, 1u), pc::VisibleList{});
+    S.visible_lists = v.vlists.data();
+    v.X.instance_count = PS.live_end;
+    std::memcpy(v.X.box, PS.box_min, 12), std::memcpy(v.X.box + 3, PS.box_max, 12), std::memcpy(v.X.sphere, PS.sphere, 16);
+    v.X.cull_set = &S;
+    v.vm.instance_set = &v.X;
+
+    // (the instances k < the live end)
+    const uint32_t n = S.instance_count;
+    v.iptrs.assign(n, nullptr);
+    for (uint32_t k = 0; k < n; k++) {
+        const uint64_t I = need<uint64_t>(go, arr + 8ull * k, "the instance pointers (tag 6)");
+        std::array<uint8_t, 0xa0> ib{};
+        if (!I || !go.read(I, ib.data(), ib.size())) throw Missing{"an instance (tag 7)"};
+        InstanceHost& h = v.ihosts.emplace_back();
+        pc::Instance& in = h.inst;
+        auto i64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &ib[off], 8); return x; };
+        in.unk_10 = i64(0x10);
+        std::memcpy(&in.lod_nibbles, &ib[0x6c], 4), std::memcpy(&in.view_mask, &ib[0x70], 4);
+        in.unk_78 = i64(0x78);
+        std::memcpy(&in.unk_80, &ib[0x80], 4), std::memcpy(&in.unk_84, &ib[0x84], 2);
+        std::memcpy(&in.flags, &ib[0x86], 2), std::memcpy(&in.unk_88, &ib[0x88], 2);
+        in.unk_90 = i64(0x90);
+        if (!(PS.flags & pr::InstanceSetFlag::kDone) && k < o.insts.size()) {   // (prepare's writes)
+            const pr::SetInstance& si = o.insts[k];
+            in.flags = si.flags, in.unk_78 = si.dirty_mask;
+            h.sphere = o.inst_spheres[k];
+        } else if (!go.read(i64(0x28), h.sphere.data(), 16)) {
+            throw Missing{"an instance's world sphere [I+0x28]"};
+        }
+        in.world_sphere = h.sphere.data();
+        // (its view records [I+8] + 0x40 per view index)
+        const uint64_t VR = i64(0x08);
+        h.records.resize(nvi), h.tails.resize(nvi);
+        for (const pc::CullView& w : v.views) {
+            const uint64_t ra = VR + 0x40ull * w.view_index;
+            std::array<uint8_t, 0x40> rb{};
+            if (!VR || !go.read(ra, rb.data(), rb.size())) throw Missing{"an instance's view record [I+8] + 0x40 per view index"};
+            pc::InstanceViewRecord& r = h.records[w.view_index];
+            uint64_t src;
+            std::memcpy(&src, &rb[0], 8);
+            if (src == ra + 0x14) r.lod_source = &r.lod;
+            else if (src) r.lod_source = &h.forced.emplace_back(need<uint8_t>(go, src, "an instance record's forced LOD byte [R+0]"));
+            std::memcpy(&r.visibility_mask, &rb[0x08], 4), std::memcpy(&r.screen_size, &rb[0x0c], 4), std::memcpy(&r.view_depth, &rb[0x10], 4);
+            r.lod = rb[0x14], r.occluder_bits = rb[0x15], r.flags = rb[0x16];
+            std::memcpy(&r.query_block, &rb[0x18], 8), std::memcpy(&r.query_slot_count, &rb[0x28], 4);
+            pc::QueryRecordTail& x = h.tails[w.view_index];
+            std::memcpy(&x.previous_block, &rb[0x20], 8), std::memcpy(&x.previous_slot_count, &rb[0x2c], 4);
+            std::memcpy(&x.result_sum, &rb[0x30], 8), std::memcpy(&x.result_ratio, &rb[0x38], 4), std::memcpy(&x.readback_frame, &rb[0x3c], 4);
+        }
+        in.view_records = h.records.data();
+        // (the depth bits object [I+0x90] +0x12, read with InstanceFlag::kEntryFrom90)
+        if (in.unk_90) {
+            h.has_near = true;
+            if (in.flags >> pc::InstanceFlag::kEntryFrom90Bit & 1)
+                h.near.near_views = need<uint16_t>(go, in.unk_90 + 0x12, "an instance's depth bits [I+0x90] +0x12 (tag 24)");
+        }
+        // (its buffer [I+0x10], for the LOD flush)
+        if (in.unk_10) {
+            std::array<uint8_t, 0x90> bb{};
+            if (!go.read(in.unk_10, bb.data(), bb.size())) throw Missing{"an instance's buffer [I+0x10] (0x90 bytes)"};
+            uint64_t vt, pool;
+            std::memcpy(&vt, &bb[0], 8), std::memcpy(&pool, &bb[0x30], 8);
+            h.buffer_vt.alignment = need<uint64_t>(go, vt + 0x28, "an instance buffer's vtable slot [[I+0x10]]+0x28");
+            pc::LodBuffer& B = h.buffer;
+            B.vtable = &h.buffer_vt;
+            std::memcpy(&B.pool_offset, &bb[0x20], 8), std::memcpy(&B.element_size, &bb[0x40], 4);
+            std::memcpy(&B.unk_48, &bb[0x48], 2), B.unk_4a = bb[0x4a], std::memcpy(&B.field_alignment, &bb[0x88], 4);
+            B.pool = pool ? &v.host_pool : nullptr;
+            // (a host mapping covering the element the flush writes: slot ((h88 >> 2) & 3) · h84 + (h88 & 3))
+            const uint32_t a = B.vtable->alignment == v.cg.lod_flush.default_alignment_fn ? 0x100u
+                               : B.vtable->alignment == v.cg.lod_flush.field_alignment_fn ? std::max<uint32_t>(B.field_alignment, 1u)
+                                                                                         : 0x100u;   // (other: call_alignment throws)
+            const uint64_t stride = ((uint64_t)B.element_size + a - 1) / a * a + a;
+            const uint64_t slot = ((uint64_t)(in.unk_88 >> 2 & 3)) * in.unk_84 + (in.unk_88 & 3);
+            h.buffer_map.assign(stride * (slot + 1) + v.cg.lod_flush.lod_member_offset + 4, 0);
+            B.cpu_map = h.buffer_map.data();
+        }
+        // (the LOD subject's resource [I+0x18], as choose_instance_lod walks it)
+        const uint64_t RA = i64(0x18);
+        if (!RA) throw Unreached{"an instance without a resource [I+0x18]"};
+        in.resource = &h.res;
+        const uint64_t SA = need<uint64_t>(go, RA + 0x68, "an instance resource's slot [[I+0x18]+0x68]");
+        if (SA) {
+            std::array<uint8_t, 0x40> sb{};
+            if (!go.read(SA, sb.data(), sb.size())) throw Missing{"a resource slot (0x40 bytes)"};
+            h.res.slot = &h.slot;
+            uint64_t OA, HA;
+            std::memcpy(&OA, &sb[0], 8), std::memcpy(&HA, &sb[8], 8), std::memcpy(&h.slot.status, &sb[0x3c], 4);
+            if (OA) {
+                h.slot.owner = &h.owner;
+                h.loaded = need<uint8_t>(go, need<uint64_t>(go, OA + 0xa0, "a resource owner +0xa0"), "a resource owner's loaded byte [[O+0xa0]]");
+                h.owner.loaded = &h.loaded;
+                if (h.loaded && HA) {
+                    std::array<uint8_t, 0x40> hb{};
+                    if (!go.read(HA, hb.data(), hb.size())) throw Missing{"a resource handle (0x40 bytes)"};
+                    h.slot.handle = &h.handle;
+                    pl::ResourceHandle& H = h.handle;
+                    uint64_t UA, st, dp;
+                    std::memcpy(&UA, &hb[0], 8), H.flags = hb[8], std::memcpy(&st, &hb[0x10], 8);
+                    std::memcpy(&H.unk_18, &hb[0x18], 4), std::memcpy(&H.unk_20, &hb[0x20], 8);
+                    std::memcpy(&H.dependency_count, &hb[0x30], 4), std::memcpy(&dp, &hb[0x38], 8);
+                    H.state = load_state(go, st, h);
+                    if (H.dependency_count < 0 || H.dependency_count > 4096) throw Unreached{"a resource handle's dependency count"};
+                    h.deps.resize(H.dependency_count);
+                    for (int32_t d = 0; d < H.dependency_count; d++) {
+                        std::array<uint8_t, 0x28> db{};
+                        if (!go.read(dp + 0x28ull * d, db.data(), db.size())) throw Missing{"a resource dependency (0x28 bytes)"};
+                        pl::ResourceDependency& D = h.deps[d];
+                        uint64_t ds;
+                        D.flags = db[0], std::memcpy(&ds, &db[8], 8), std::memcpy(&D.unk_10, &db[0x10], 4), std::memcpy(&D.unk_18, &db[0x18], 8);
+                        D.state = load_state(go, ds, h);
+                    }
+                    H.dependencies = h.deps.data();
+                    if (UA) {
+                        H.unit = &h.unit;
+                        const uint64_t PA = need<uint64_t>(go, UA + 0x78, "a resource's unit +0x78");
+                        if (PA) {
+                            h.unit.params = &h.up;
+                            const uint64_t QA = need<uint64_t>(go, PA + 0x18, "a resource unit's parameters [[U+0x78]+0x18]");
+                            if (QA) {
+                                lod_params(go, QA, h.Q, "a resource unit's LOD parameters (0x90 bytes)");
+                                h.up.lod = &h.Q;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        g_instance_hosts[&in] = &h;
+        v.iptrs[k] = &in;
+    }
+    S.instances = v.iptrs.data();
+
+    // (the model fields the instance cull reads)
+    v.itables.assign(0x100ull * nvi, 0);
+    const uint64_t LB = u64(0x40);
+    for (const pc::CullView& w : v.views)
+        if (!go.read(LB + 0x100ull * w.view_index, v.itables.data() + 0x100ull * w.view_index, 0x100)) throw Missing{"a LOD block [m+0x40] (tag 4)"};
+    v.cip.camera_index = v.params.camera_index;
+    pc::InstanceCullModel& M = v.icm;
+    M.query_flags = v.vm.query_flags, M.lod_count = v.vm.lod_count, M.params = &v.cip;
+    M.lod_tables = v.itables.data(), M.instance_set = &S, M.lod_owner = v.vm.lod_owner, M.query_object = &v.vm;
+    v.rset.record_count = v.k.readback_count, v.rset.records = v.k.readback;
+    v.hooks.instances = &instances_call, v.hooks.instances_ctx = &v;
+}
+
 void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, uint32_t count, uint64_t ctx,
                  uint32_t index, const CallObjects& o, const EngineOccluder* occ, ViewsObjects& v) {
     std::array<uint8_t, 0x300> mb{};
     if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
     auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
     const uint32_t F = o.fr.flags & 0xffff;
-    if (o.model.instance_set) throw Unreached{"call_instances_view (the instance set's per-view cull)"};
     if (o.model.state & (pc::ModelQueryFlag::kMoveSphere | pc::ModelQueryFlag::kMoveBox))
         throw Unreached{"the query object's gate and adjust ([m+0x90], h[m+0x12] bits 2 / 3)"};
     // (the views and their cameras)
@@ -689,18 +970,19 @@ void build_views(const GuestObjects& go, const SceneInputs& scene, uint64_t m, u
         }
     }
     v.hooks.self = &v.vm, v.hooks.items = &v.items;
+    if (o.model.instance_set) build_instances(go, m, mb, o, nvi, v);
     v.recs.resize(count + 1u);
 }
 
 
 
 /// (b2) The adapter's own query pool for the present: STOPGAP(views-query-pool). Initialised from the engine's pool
-/// (g_84ea2cc8 = [g_84cb5640], 0x140 bytes; its block ring [P+0x130] 0x80 x w[P+0x128] and flags [P+0x70] w[P+0x68]
+/// (P = [g_84ea2cc8], g_84ea2cc8 = [g_84cb5640]; 0x140 bytes; its block ring [P+0x130] 0x80 x w[P+0x128] and flags [P+0x70] w[P+0x68]
 /// bytes where handed over, else zero) as at the present's first call, then hr's own through the present: the rotations
 /// of every call run on it. Its outputs (the handles and slot counts T+0x68..+0x8f, the shape items' passed_views) are
 /// not checked in the game; the reports read back are zero (a host mapping of the ring's slots)
 struct HostQuery : pc::BookkeepingHooks {
-    static constexpr uint64_t kPool = 0x84ea2cc8, kFrameWord = 0x84e9fc78 + 0xc;   // ([g_84ca6db8] = &g_84e9fc78)
+    static constexpr uint64_t kPoolSlot = 0x84ea2cc8, kFrameSlot = 0x84ca6db8;
     pc::QueryPool pool;
     std::vector<pc::QueryBlock> ring;
     std::vector<uint8_t> flags;
@@ -725,12 +1007,19 @@ struct HostQuery : pc::BookkeepingHooks {
 
     void build(const GuestObjects& go, pc::QueryGlobals& g) {
         std::array<uint8_t, 0x140> b{};
-        if (!go.read(kPool, b.data(), b.size())) {
-            missing = "the query pool g_84ea2cc8 (0x140 bytes, at the present's first call)";
+        uint64_t PA = 0;   // (P = [g_84ea2cc8]: cull_cpu_shapes 0x8009e658..0x8009e660 loads [[g_84cb5640]])
+        const uint64_t pool_slot = image_address(go, kPoolSlot), frame_slot = image_address(go, kFrameSlot);
+        if (!pool_slot || !frame_slot) {
+            missing = "the image record (tag 52: the image globals' host addresses)";
             return;
         }
-        if (!go.read(kFrameWord, &alloc.frame, 4)) {
-            missing = "the frame word w[[g_84ca6db8]+0xc]";
+        if (!go.read(pool_slot, &PA, 8) || !PA || !go.read(PA, b.data(), b.size())) {
+            missing = "the query pool [g_84ea2cc8] (0x140 bytes, at the present's first call)";
+            return;
+        }
+        uint64_t f1 = 0, f2 = 0;   // (w[[[g_84ca6db8]]+0xc]: CullGlobals::frame_parity's chain)
+        if (!go.read(frame_slot, &f1, 8) || !f1 || !go.read(f1, &f2, 8) || !f2 || !go.read(f2 + 0xc, &alloc.frame, 4)) {
+            missing = "the frame word w[[[g_84ca6db8]]+0xc]";
             return;
         }
         auto rd = [&](size_t o, auto& v) { std::memcpy(&v, &b[o], sizeof v); };
@@ -784,8 +1073,17 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
             uint32_t arena, uint32_t ix, CallObjects& o, const EngineOccluder* occ, const pc::ViewsGlobals& vg,
             const std::map<uint64_t, uint32_t>& inst_of, const std::vector<Instance>& instances, bool one_call, HostQuery& hq, Tally2& t) {
     auto v = std::make_unique<ViewsObjects>();
+    g_instance_hosts.clear();
+    v->vg = &vg;
+    v->cg = g_instance_globals;
+    v->ventries.resize(4096);   // (hr's arena: the instances' visible entries; the cursor checked against it below)
+    v->arena.resize(64);
+    v->cg.arena_cursor = v->ventries.data(), v->cg.arena.slots = v->arena.data(), v->cg.arena.core_tls_slot = 0;
+    v->cg.hooks = vg.query.hooks;
     uint32_t result = 0;
     try {
+        if (o.model.instance_set && !g_instance_globals_ok) throw Missing{"the instance cull's system words (the image record, tag 52; g_84cb56e0, g_84cb4fa8, [[[[g_84cb5a08]]+0xa0]]+0x64)"};
+        if (o.model.instance_set && o.set.live_end > v->ventries.size()) throw Unreached{"an instance set over 4096 instances"};
         build_views(go, scene, m, views, count, ctx, ix, o, occ, *v);
         if ((ix & 3) && !hq.missing.empty()) throw Missing{hq.missing};
         v->hooks.ring = hq.ring.data(), v->hooks.ring_address = hq.ring_address, v->hooks.ring_count = (uint32_t)hq.ring.size();
@@ -880,6 +1178,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     vg.lod.scene_vfunc0 = 0x831f48b0u, vg.lod.scene_vfunc1 = 0x831f4d80u, vg.lod.loader_tls_low = 1, vg.lod.loader_tls_high = 0;
     HostQuery hq;
     hq.build(go, vg.query);
+    instance_globals(go, vg.query.frame);
     std::map<uint64_t, int> calls_of;   // (kCcsCall records per model this present)
     for (const GuestObjects::Range* r : go.records(GuestTag::kCcsCall))
         if (r->bytes.size() >= 8) {
