@@ -298,6 +298,22 @@ public:
         std::vector<Group> groups;             // w[sys+0x28]
     };
     virtual const VfxStateInputs* vfx_state() const { return nullptr; }
+    /// The foliage placement's game state at vegetation_mesh_placement 0x808833e0 (engine block 0x21b00, model_mirror.c
+    /// mirror_foliage_state; work/handover/compare.md "Foliage state handed over")
+    struct FoliageStateInputs {
+        long long present = -1;
+        uint32_t mode_word = 0;              // w[ctx+0x138] (masked & 0x1844 / & 0x1814 by the placement)
+        uint32_t occlusion_index = 0;        // b3 = b[l6+0x1d3]
+        uint64_t occlusion_record = 0;       // R = l6 + 0x90·b3 + 0x2d70 (guest), bound as "AglOcclusionDepthData"
+        std::vector<uint8_t> occlusion_block;   // R's 0x90 bytes (cull_lists.c Block: cpu +0x18, size +0x40)
+        std::vector<uint8_t> occlusion_bytes;   // the size bytes at R's cpu (empty: not readable)
+        uint32_t fluid_gate = 0;             // b[F+0x30], F = [[[[g_84c9e740]]+0x1e8]+0xb68]: 1 = the fluid's own texture
+        uint64_t fluid_texture = 0;          // T (guest): [F+0x80] + 0xe70 when the gate is 1, else [[[g_84ca2d50]]+0x18]
+        uint32_t fluid_texture_id = ~0u;     // w[T+0x68], the texture pool id f_802a67c0 binds (-1: none)
+        uint32_t fluid_sampler_id = 0xffff;  // h[T+0xf2]
+        std::vector<uint8_t> fluid_texture_bytes;   // T's first 0x100 bytes
+    };
+    virtual const FoliageStateInputs* foliage_state() const { return nullptr; }
     /// The main view's sun shadow record F = [K+0xd60] + 0x15d0·view as cull_cpu_shapes' cascade test reads it
     /// (engine-computed: sun_shadow_cascade_setup 0x80733120, cascade_planes_build 0x80731c40; hr/port/cull/cascade_box.h
     /// SunShadow / ShadowContext / ShadowCascadePlanes): the sphere / box tests' pointers to member F+0x1d0 / +0x1d8 and
@@ -360,6 +376,105 @@ public:
         bool cascades_disabled = false;            // ([[g_84ca7c50]] + 0x1e8 bit 0)
         uint32_t resolution = 0;                   // (mesh 0 vfunc +0x60)
         int32_t mesh_index_count[6] = {};          // (the meshes table's index counts (TeraGridMesh +0x28): the vertex total)
+        /// tera_view_mask_build's inputs at its call (0x83a7437c, f_83a741c0; registers as hr/port/terrain/view_mask.h
+        /// TeraViewMaskArgs): hr runs the port on `records` with them, and `mask` becomes the check value. given false:
+        /// not handed over (the handed mask is drawn)
+        struct MaskInputs {
+            bool given = false;
+            uint32_t tera_view = 0, camera_index = 0, mask_records = 0, deformable_group = 0;   // (w2, w3, w7, [sp+8])
+            float far_override = -1;               // (s0)
+            bool cascade_pass = false;             // (b[sp])
+            uint8_t camera[0x270] = {};            // (x4's record: +0xd8 to_world .. +0x268 flags)
+            bool occluder = false;                 // (x5 non-null: x5 is the main view's occluder, SceneInputs::engine_occluder)
+            struct Deformable {
+                uint8_t group = 0;                 // (+0x28)
+                float height_lo = 0, height_hi = 0;   // (+0x68, +0x6c)
+                uint32_t flags = 0;                // (+0x294)
+            };
+            std::vector<Deformable> deformables;   // (S+0x2d58's list in walk order; S+0x2d68 its count)
+            /// [[[g_84eb0cf8]+0x68]+0x138], read on the cascade pass with camera 5..8 only
+            uint8_t cascade_enabled_4e0 = 0, cascade_enabled_a40 = 0, cascade_flags_19f8 = 0;   // (settings [G2+0xae8])
+            uint32_t cascade_view_mask = 0;        // (G2+0xe40)
+            struct CascadeView {
+                struct Cascade {
+                    int32_t plane_count = 0;       // (+0x490)
+                    float planes[24][4] = {};      // (+0x494)
+                };
+                std::vector<Cascade> cascades;     // (+0x388 count, +0x390)
+            };
+            std::vector<CascadeView> cascade_views;   // (G2+0xd58 count, +0xd60)
+        } mask_in;
+        /// tera_ground_select's inputs at its entry (0x807f75e0: x0 the stage S (the same S as the mask call's), x1 the
+        /// scene, x2 the view context, w3, w4), for hr to run the port (hr/port/terrain/ground_select.h); records, seams
+        /// and post above become its check values. Guest addresses stay as given (the check maps the port's pointers
+        /// back to them). given false: not handed over
+        struct SelectInputs {
+            bool given = false;
+            uint32_t stage_index = 0, frame_parity = 0;          // (w3, w4)
+            // (the stage S)
+            uint8_t stage_flags = 0, descriptor_id = 0;          // (+0x468, +0x420)
+            std::vector<uint8_t> extra_ids;                      // (w[S+0x404] bytes at [S+0x408])
+            int32_t record_count = 0, record_capacity = 0;       // (+0xa0 before the call, +0xa4)
+            uint64_t records_guest = 0;                          // ([S+0xa8]: the record list's guest address)
+            uint32_t pool_capacity = 0;                          // (+0xd0)
+            uint64_t pool_guest = 0;                             // ([S+0xd8]: the record pool's guest address)
+            std::vector<uint8_t> pool_flags;                     // (each pool record's +5 before the call (bits 4..7 kept))
+            int32_t seam_z_count = 0, seam_x_count = 0;          // (+0xb0, +0xc0 before the call)
+            int32_t seam_z_capacity = 0, seam_x_capacity = 0;    // (+0xb4, +0xc4)
+            uint64_t seam_z_guest = 0, seam_x_guest = 0;         // ([S+0xb8], [S+0xc8])
+            uint32_t seam_pool_capacity = 0;                     // (+0xe0)
+            uint64_t seam_pool_guest = 0;                        // ([S+0xe8])
+            uint8_t buffers[2][0x88] = {};                       // (+0x120, +0x1a8: TeraUniformBuffer; [+0x38]'s block
+            uint64_t buffer_memory_address[2] = {};              //  +0x100 (TeraGpuMemoryBlock::address) here)
+            uint32_t buffer_alignment[2] = {};                   // (each buffer's vfunc +0x28 result)
+            /// The persistent work state [S+0xf0] (StageFlag::kHeapWork clear): its bucket store's page capacity (+0)
+            /// and bucket count (+0x20), the two lists' capacities (+0x0c, +0x2c)
+            uint32_t work_page_capacity = 0, work_bucket_count = 0;
+            int32_t work_list_capacity[2] = {};
+            uint8_t lod_ranges[0x88] = {};                       // (the stage vfunc +0x28's result: TeraLodRanges)
+            // (the residency R = [S+0x418])
+            uint8_t residency_flags = 0;                         // (+0x448)
+            std::vector<uint64_t> bitset;                        // (the current bitset [R + 8 (flags >> 1 & 1)], words
+                                                                 //  0 .. (max node id >> 5) + 1)
+            std::vector<uint8_t> list_a_slots, list_b_slots;     // (each descriptor's +1 of [R+0x80] / [R+0x110])
+            // (the scene T = x1)
+            uint32_t scene_flags = 0;                            // (+0)
+            uint8_t max_level = 0;                               // (+7)
+            float root_x = 0, root_z = 0, root_size = 0, world_scale = 0, offset_x = 0, offset_z = 0;   // (+0x18 .. +0x38)
+            struct Descriptor {
+                uint8_t id = 0, slot = 0;                        // (+0, +1)
+                uint16_t texels = 0;                             // (+2)
+                uint8_t border = 0;                              // (+4)
+            };
+            std::vector<Descriptor> descriptors;                 // ([T+0x88], w[T+0x80])
+            Descriptor default_descriptor;                       // (g_84cac5c8)
+            // (the view context x2)
+            uint8_t view[0x30] = {};                             // ([ctx]: TeraViewParams)
+            float eye[3] = {};                                   // (+8)
+            uint32_t resolution = 0, record_base = 0;            // (+0x14, +0x18)
+            /// The node tree from [T+8] (every node reachable through children)
+            struct Resource {
+                uint64_t guest = 0;
+                uint32_t flags = 0, state = 0;                   // (+0x14, +0x18)
+                bool data = false;                               // ([+8] non-null)
+                int16_t height_lo = 0, height_hi = 0;            // (+0x1c, +0x1e)
+                /// The height bounds (data +0x4d8 .. +0x6e0), for the resource of the stage's descriptor slot only: byte
+                /// +0x4d8, +0x4d9, the 16 level headers (their texel pointers as given), and per level k (1 .. count - 1)
+                /// the bytes from texels - bias (bias = +0x4d8 == 0 ? level 0's +0x08 : 0), dim_x · dim_z · stride long
+                bool bounds = false;
+                uint8_t bounds_head[0x208] = {};
+                std::vector<std::vector<uint8_t>> texels;        // (level 0 empty)
+            };
+            struct Node {
+                uint64_t guest = 0, parent = 0, children[4] = {};
+                uint8_t bits = 0;                                // (+0)
+                uint16_t id = 0;                                 // (+2)
+                uint32_t resource_mask = 0;                      // (+0xc)
+                std::vector<Resource> resources;                 // (the packed [+0x10] array, popcount(mask) long)
+            };
+            uint64_t root = 0;
+            std::vector<Node> nodes;
+        } select_in;
     };
     virtual const TerrainSelection* terrain_selection(int layer) const { return nullptr; }
     /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
@@ -539,6 +654,9 @@ public:
     /// environment item after scene_env_procedural_update 0x80494700, 0x8d0 bytes, item + k = c6 +0x1f0 + k for
     /// k >= 0x20 (item +0..+0x1f is the item's header, not c6: c6 +0x1f0..+0x20f stay hr's own)
     std::vector<uint8_t> engine_c3, engine_c6;
+    /// The other views' c3 as the engine left them, by the view element's b[E+8] (the main view is 0: engine_c3), with
+    /// the main view's lag (engine block 0x21a00 | b[E+8], model_mirror.c c3_block); the cascades' among them
+    std::map<uint32_t, std::vector<uint8_t>> engine_c3_view;
     /// The submesh runs' inputs per hr layer (SceneInputs::pass_cull), handed over; none: shapes are drawn whole
     std::map<int, PassCull> pass_culls;
     /// The main view's water-volume list (SceneInputs::water_list), handed over when water_list_given
@@ -560,6 +678,8 @@ public:
     const LocalShadowInputs* local_shadow() const override { return local_shadow_in.present < 0 ? nullptr : &local_shadow_in; }
     VfxStateInputs vfx_state_in;
     const VfxStateInputs* vfx_state() const override { return vfx_state_in.present < 0 ? nullptr : &vfx_state_in; }
+    FoliageStateInputs foliage_state_in;
+    const FoliageStateInputs* foliage_state() const override { return foliage_state_in.present < 0 ? nullptr : &foliage_state_in; }
     const PassCull* pass_cull(int layer) const override {
         const auto it = pass_culls.find(layer);
         return it == pass_culls.end() ? nullptr : &it->second;

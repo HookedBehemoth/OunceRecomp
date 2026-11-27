@@ -21,6 +21,7 @@
 #include "layouts.h"
 #include "port/cull/instances_view.h"
 #include "port/math/sincosf.h"
+#include "terrain_port.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/cascade_box.h"
 #include "port/lod/instance_lod.h"
@@ -2972,6 +2973,36 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             TerrainStage stage;
             std::string terr_err;
             std::set<TileKey>& keys = terrain_sel[layer];
+            // (the record mask by the port (tera_view_mask_build 0x8043d720, hr/terrain_port.h) from the call's handed-over
+            // inputs; the engine's mask is the check value. Inputs not handed over: the engine's mask, logged)
+            // (first the selection by the port (tera_ground_select 0x807f75e0 with its post-walk parts) from the stage's
+            // handed-over inputs; the engine's records, seams and post block are its check values)
+            SceneInputs::TerrainSelection port_sel;
+            {
+                std::string check, why;
+                SceneInputs::TerrainSelection s2;
+                if (terrain_port_select(*sel, s2, check, why)) {
+                    std::fprintf(stderr, "hr: terrain layer %d: ground select port against the engine's: %s\n", layer, check.c_str());
+                    port_sel = std::move(s2);
+                    sel = &port_sel;
+                } else {
+                    std::fprintf(stderr, "hr: terrain layer %d: ground select port not run (%s): the engine's records drawn\n", layer, why.c_str());
+                }
+            }
+            {
+                std::vector<uint64_t> pm;
+                std::string why;
+                if (terrain_port_mask(*sel, scene.engine_occluder(), pm, why)) {
+                    const size_t bytes = ((size_t)sel->mask_in.mask_records * 2 + 7) / 8;
+                    std::fprintf(stderr, "hr: terrain layer %d: view mask port against the engine's: %s\n", layer,
+                                 terrain_mask_check(pm, sel->mask, bytes).c_str());
+                    if (sel != &port_sel) port_sel = *sel;
+                    port_sel.mask = std::move(pm);
+                    sel = &port_sel;
+                } else {
+                    std::fprintf(stderr, "hr: terrain layer %d: view mask port not run (%s): the engine's mask drawn\n", layer, why.c_str());
+                }
+            }
             if (!stage.build(*sel, terr_err)) {
                 std::fprintf(stderr, "hr: layer %d: %s\n", layer, terr_err.c_str());
                 continue;

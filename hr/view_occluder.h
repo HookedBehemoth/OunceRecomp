@@ -5,17 +5,17 @@
 #include <cstdint>
 #include <vector>
 
-#include "port/ccs_submesh_runs.h"
+#include "port/render/submesh_types.h"
 
 namespace hr {
 
 /// The occluder O read back from its handed-over block (O's first 0x6e0 bytes, then its depth cells, pyramid cells and
 /// levels: SceneInputs::engine_occluder), with the arrays it points at
 struct ViewOccluder {
-    port::CcsOccluder o;
-    std::vector<port::OccluderDepthCell> cells;
-    std::vector<port::OccluderPyramidCell> pyramid;
-    std::vector<port::OccluderLevel> levels;
+    port::render::SubmeshOccluder o;
+    std::vector<port::cull::OccluderDepthCell> cells;
+    std::vector<port::cull::OccluderPyramidCell> pyramid;
+    std::vector<port::cull::OccluderLevel> levels;
     /// false: the block is not a whole occluder
     bool read(const std::vector<uint8_t>& block);
 };

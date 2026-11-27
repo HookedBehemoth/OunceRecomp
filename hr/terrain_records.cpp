@@ -8,13 +8,17 @@
 #include <unordered_map>
 
 #include "port/terrain/ground_draw.h"
+#include "terrain_port.h"
 
 namespace hr::port::terrain {
 
 // (the engine functions ground_draw calls, for the stage TerrainStage builds: hr's block buffers are host memory with
 // blocks at 0x100-byte steps; the meshes are the default grid draws (their counts the hand-over's); the index buffers
 // have no GPU address on the host, the draw's index_address is not used)
-uint32_t tera_uniform_buffer_alignment(TeraUniformBuffer*) { return 0x100; }
+uint32_t tera_uniform_buffer_alignment(TeraUniformBuffer* b) {
+    const uint32_t given = hr::terrain_port_alignment(b);   // (a buffer of terrain_port_select: the call's value)
+    return given ? given : 0x100;
+}
 uint64_t nvn_buffer_get_address(const void*) { return 0; }
 bool tera_mesh_vfunc_is_default(const TeraGridMesh*, uint32_t) { return true; }
 

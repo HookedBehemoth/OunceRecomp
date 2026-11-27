@@ -1,16 +1,16 @@
 // A shape's submesh runs as render_job_record 0x80084de0 draws them (docs/graphics/shadows.md "Recipe: per-submesh
-// selection"): the path choice of hr/port/rjr_draw_path.h for a shape item whose LOD mesh has several submeshes, and the
-// run loop hr/port/rjr_run_loop.h over the boxes hr/port/submesh_boxes_world_update.h writes.
+// selection"): the path choice of hr/port/render/job_record.h (draw_path_choose) for a shape item whose LOD mesh has several
+// submeshes, and its run loop draw_visible_runs over the boxes render::submesh_boxes_world_update writes.
 #pragma once
 
 #include <cstdint>
 #include <utility>
 #include <vector>
 
-#include "port/cull_frustum_aabb.h"
+#include "port/cull/frustum_aabb.h"
 
-namespace hr::port {
-struct CcsOccluder;
+namespace hr::port::render {
+struct SubmeshOccluder;
 }
 
 namespace hr {
@@ -18,7 +18,7 @@ namespace hr {
 struct Shape;
 
 /// A pass's inputs to the path choice, handed over per hr pass (SceneInputs::pass_cull): the draw flags w21
-/// (hr/port/rjr_job_mask.h: 0, 0x80, 0xc1, 0xc3, | 8) and the cull volume V of the job's camera record
+/// (hr/port/render/job_record.h job_mask_compute: 0, 0x80, 0xc1, 0xc3, | 8) and the cull volume V of the job's camera record
 /// ([P+0x18] + 0x480·b[ctx+0x63] + 0x2f0)
 ///
 /// For a cascade layer (camera slots 5, 6, 7 = layers 0, 1, 2), also what the cascade test of cull_cpu_shapes
@@ -26,7 +26,7 @@ struct Shape;
 /// near / far (F+0x1c8 / F+0x1cc) (camera_given), and the cascade's skip word (skip_given; engine-computed)
 struct PassCull {
     uint32_t w21 = 0;
-    port::CullVolume volume;
+    port::cull::CullVolume volume;
     bool camera_given = false;
     float view_columns[16] = {};
     float near_distance = 0, far_distance = 0;
@@ -43,7 +43,7 @@ struct PassCull {
 /// cull_cpu_shapes builds the item's per-view run list with; nullptr: none handed over
 constexpr uint32_t kPathFlagsUnknown = ~0u;
 bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], uint32_t path_flags, const PassCull& pc,
-                  const port::CcsOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs);
+                  const port::render::SubmeshOccluder* occluder, std::vector<std::pair<uint32_t, uint32_t>>& runs);
 
 
 /// The shape's submesh boxes in world space as submesh_boxes_world_update 0x800acd20 writes [entry+0x40] (every LOD's,
