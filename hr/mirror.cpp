@@ -226,6 +226,12 @@ void Mirror::instance_seed(uint64_t record, float seed) {
     std::lock_guard<std::mutex> l(lighting_lock_);
     lighting_.instance_seed[record] = seed;
 }
+void Mirror::engine_block(uint32_t bank, long long present, const uint8_t* bytes, uint32_t size) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    auto& m = lighting_.engine_blocks[bank];
+    m[present].assign(bytes, bytes + size);
+    while (m.size() > 8) m.erase(m.begin());
+}
 void Mirror::player_wind(const float w[19]) {
     std::lock_guard<std::mutex> l(lighting_lock_);
     std::memcpy(lighting_.player_wind, w, sizeof lighting_.player_wind);

@@ -118,6 +118,7 @@ static struct {
     void (*instance_seed)(uint64_t, float);
     void (*scene_clocks)(const uint8_t *);
     void (*player_wind)(const float *);
+    void (*engine_block)(uint32_t, long long, const uint8_t *, uint32_t);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -141,7 +142,7 @@ static void bind(void *arg) {
                      (void **)&hr.world_param, (void **)&hr.probe_folder,
                      (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.stream_position,
                      (void **)&hr.material_param, (void **)&hr.foliage_scene, (void **)&hr.foliage_frame,
-                     (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind};
+                     (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind, (void **)&hr.engine_block};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -157,7 +158,7 @@ static void bind(void *arg) {
                            "hr_host_world_param", "hr_host_probe_folder",
                            "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_stream_position",
                            "hr_host_material_param", "hr_host_foliage_scene", "hr_host_foliage_frame",
-                           "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind"};
+                           "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind", "hr_host_engine_block"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -962,6 +963,54 @@ PATCH_AT(0x80498354, word(0xbd550a60), before, none, mirror_player_wind, x19, x9
     hr.player_wind(w);
 }
 
+/* ---- engine-computed blocks (pure functions; docs/graphics/zoo-inputs.md "engine-computed"): hr takes their results
+   until they are ported. Each goes to hr_host_engine_block(which, present, bytes, size) with the present it was
+   computed in.
+   c3 (which 3): the main view's gsys_context copy. job_scheduler's B693 (0x80082c60..0x80082d28, x22 the view element
+   E, x21 its view [E+0x18]) and job_scheduler_virtual's twin B258 write m3 / m15 into the current copy [view+0x3f8] (size w[view+0x420]); the other
+   members' writers (ubo_view_camera_write 0x806dc520, ubo_model_scene_view_write 0x80364ee0) are ordered U against
+   it, so the copy is read one B693 later, when the copy has moved on (the ring of b[view+0x42a] & 0xf copies) and
+   that frame's writers are done.
+   c6 (which 6): the main view's environment item [scene+0x990], 0x8d0 bytes (item + k is c6 +0x1f0 + k), after
+   scene_env_procedural_update 0x80494700 (phase 0: w[a1+0x10] == 0; the main view: b[[a1+8]+8] == 0) returns to
+   scene_env_state 0x8049438c. */
+static long long s_c3_present = -1;
+static uint64_t s_c3_copy;
+static uint32_t s_c3_size;
+static void c3_block(uint64_t E, uint64_t view, uint64_t copy) {
+    if (!level() || !hr.engine_block) return;
+    uint8_t e8 = 0xff;
+    sread(E + 8, &e8, 1);
+    if (e8 != 0) return;
+    if (s_c3_copy && s_c3_size && s_c3_size <= 0x4000 && hos_guest_range(s_c3_copy, s_c3_size)) {   /* (0x3500 in the HF run) */
+        static uint8_t b[0x4000];
+        /* (the copies live in a GPU-visible buffer process_vm_readv does not read: copied as the game's own stores reach it) */
+        memcpy(b, GP(s_c3_copy), s_c3_size);
+        hr.engine_block(3, s_c3_present, b, s_c3_size);
+    }
+    uint32_t size = 0;
+    sread(view + 0x420, &size, 4);
+    s_c3_copy = copy, s_c3_size = size, s_c3_present = hos_present_count;
+}
+PATCH_AT(0x80082d28, word(0x17fff929), before, none, mirror_c3_block, x22, x21, x10) { c3_block(x22, x21, x10); }
+/* (job_scheduler_virtual's twin B258 0x80084b1c..0x80084be0: E = x20, view = x22, the copy x25, before m15's store) */
+PATCH_AT(0x80084bd4, word(0xf8286b29), before, none, mirror_c3_block_v, x20, x22, x25) { c3_block(x20, x22, x25); }
+static _Thread_local uint64_t s_env_scene;
+PATCH_AT(0x8049438c, word(0x940000dd), before, none, mirror_env_enter, x0, x1) {
+    s_env_scene = 0;
+    if (!level() || !hr.engine_block) return;
+    uint32_t phase = 1;
+    uint8_t vi = 0xff;
+    if (sread(x1 + 0x10, &phase, 4) && phase == 0 && sread(rq(x1 + 8) + 8, &vi, 1) && vi == 0) s_env_scene = x0;
+}
+PATCH_AT(0x8049438c, word(0x940000dd), after, none, mirror_env_exit) {
+    if (!s_env_scene) return;
+    const uint64_t item = rq(s_env_scene + 0x990);
+    s_env_scene = 0;
+    static uint8_t b[0x8d0];
+    if (item && sread(item, b, sizeof b)) hr.engine_block(6, hos_present_count, b, sizeof b);
+}
+
 /* (dynres_a job 2 0x8034de54..: the clocks' writer, S = x19 (view_clocks_advance), past its gate at 0x8034de74; kept for
    the fence's read) */
 static volatile uint64_t s_clock_scene;
@@ -991,6 +1040,19 @@ static void mat_param_ptr(uint64_t mu, uint32_t m, uint32_t p, uint64_t x3, uint
 }
 PATCH_AT(0x835b5b40, word(0x79402808), before, none, mirror_mat_i, x0, w1, w2, w3) { const uint32_t v = w3; mat_param(x0, w1, w2, &v, 4); }
 PATCH_AT(0x835b5c30, word(0x79402808), before, none, mirror_mat_u, x0, w1, w2, w3) { const uint32_t v = w3; mat_param(x0, w1, w2, &v, 4); }
+/* (model_unit_material_param_set_by_name 0x809856a0 (model_component_calc's p_world_wind_affect_ratio and others): its
+   call of the unit's vfunc +0x128 at 0x80985720 (x0 unit, w1 material, w2 the parameter index, s0 the value, x8 the
+   target), taken at the call: the target is not always model_unit_material_param_set) */
+PATCH_AT(0x80985720, word(0xd63f0100), before, none, mirror_mat_by_name, x0, w1, w2, s0, x8) {
+    static int logged;
+    if (level() && !logged && x8 != hos_img_addr(0x80513400)) {
+        logged = 1;
+        hos_log("model mirror: material param by name: vfunc +0x128 is %#llx (image %#llx), not model_unit_material_param_set; unit %#llx param %u",
+                (unsigned long long)x8, (unsigned long long)(x8 - hos_img_addr(hos_image_base) + hos_image_base), (unsigned long long)x0, w2);
+    }
+    const float v = s0;
+    mat_param(x0, w1, w2, &v, 4);
+}
 PATCH_AT(0x80513400, word(0x79402808), before, none, mirror_mat_f, x0, w1, w2, s0) { const float v = s0; mat_param(x0, w1, w2, &v, 4); }
 PATCH_AT(0x835b5d70, word(0x79402808), before, none, mirror_mat_v2, x0, w1, w2, x3) { mat_param_ptr(x0, w1, w2, x3, 8); }
 PATCH_AT(0x835b5e60, word(0x79402808), before, none, mirror_mat_v3, x0, w1, w2, x3) { mat_param_ptr(x0, w1, w2, x3, 12); }

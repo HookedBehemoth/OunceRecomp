@@ -126,6 +126,10 @@ bool cmp_selected(int64_t present) {
     return present == g_cmp.present || (g_cmp.every > 0 && (present - g_cmp.present) % g_cmp.every == 0);
 }
 
+/// Which present's engine block the compared frame drew with, as the lag behind the fence's present (mirror_draw_58,
+/// word for word against the game's capture): c3 the copy read at the B693 two presents back (only c3 +0x940..+0x99c
+/// then differ: STOPGAP(c3-tail-words)), c6 the item of the fence's own present
+constexpr long long engine_block_lag(uint32_t bank) { return bank == 3 ? 2 : 0; }
 void logf(const char* fmt, ...) {
     char line[4096];
     std::va_list a;
@@ -539,8 +543,22 @@ void draw(const Job& job) {
          lit.position[0][1], lit.position[0][2], lit.have_position[1] ? "taken" : "none", lit.position[1][0], lit.position[1][1],
          lit.position[1][2]);
     // (the per-material parameters game logic set (MirrorLighting::material_params): logged for the player's models)
-    logf("hr mirror draw at present %lld: material params: %zu units (%llu writes)", (long long)present, lit.material_params.size(),
-         (unsigned long long)lit.material_param_calls);
+    {
+        size_t p88 = 0, flag = 0, flag88 = 0;   // (p_world_wind_affect_ratio, param 88: model_component_calc's by-name writes)
+        for (const auto& [unit, by] : lit.material_params) {
+            bool has = false;
+            for (const auto& [mp, v] : by) has |= mp.second == 88;
+            p88 += has;
+        }
+        for (const hr::MirrorDrawItem& d : set)
+            if (d.name.find("FlagEmblem") != std::string::npos) {
+                flag++;
+                if (const auto m = lit.material_params.find(d.id); m != lit.material_params.end())
+                    for (const auto& [mp, v] : m->second) flag88 += mp.second == 88;
+            }
+        logf("hr mirror draw at present %lld: material params: %zu units (%llu writes), %zu with param 88; FlagEmblem draws %zu, param-88 entries %zu",
+             (long long)present, lit.material_params.size(), (unsigned long long)lit.material_param_calls, p88, flag, flag88);
+    }
     for (const hr::MirrorDrawItem& d : set) {
         if (d.name.find("Player") == std::string::npos) continue;
         const auto mp = lit.material_params.find(d.id);
@@ -630,6 +648,30 @@ void draw(const Job& job) {
     logf("hr mirror draw at present %lld: seeds: %zu units, %zu instance records; clocks %s (%g/%g %g/%g %g/%g %g/%g)", (long long)present,
          lit.unit_seed.size(), lit.instance_seed.size(), lit.have_clocks ? "handed over" : "none", lit.clocks[1], lit.clocks[0], lit.clocks[3],
          lit.clocks[2], lit.clocks[5], lit.clocks[4], lit.clocks[7], lit.clocks[6]);
+    // (the engine-computed c3 / c6 (MirrorLighting::engine_blocks): the ones engine_block_lag presents before this
+    // one; every present held is logged with c3 m3 (+0x140) and c6 +0x2a8 (the wind clock))
+    for (const auto& [bank, by] : lit.engine_blocks) {
+        std::string sl;
+        for (const auto& [pr, b] : by) {
+            float v = 0;
+            const size_t o = bank == 3 ? 0x140 : 0x2a8 - 0x1f0;
+            if (b.size() >= o + 4) std::memcpy(&v, b.data() + o, 4);
+            char t[64];
+            std::snprintf(t, sizeof t, " %lld:%.6g", pr, v);
+            sl += t;
+        }
+        logf("hr mirror draw at present %lld: engine c%u held (present:%s):%s", (long long)present, bank, bank == 3 ? "m3.x" : "c6 +0x2a8",
+             sl.c_str());
+        const long long want = present - engine_block_lag(bank);
+        if (const auto it = by.find(want); it != by.end()) (bank == 3 ? scene.engine_c3 : scene.engine_c6) = it->second;
+        if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d) {   // (a diagnostic: every held block to <dir>/c<bank>_<present>.bin)
+            for (const auto& [pr, bb] : by) {
+                char fn[512];
+                std::snprintf(fn, sizeof fn, "%s/c%u_%lld.bin", d, bank, pr);
+                if (FILE* f = std::fopen(fn, "wb")) std::fwrite(bb.data(), 1, bb.size(), f), std::fclose(f);
+            }
+        }
+    }
     if (lit.have_player_wind) {   // (the procedural struct's player and wind words, MirrorLighting::player_wind)
         hr::PlayerWind& pw = scene.player_wind;
         const float* w = lit.player_wind;

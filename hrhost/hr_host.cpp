@@ -150,6 +150,9 @@ HR_HOST_EXPORT void hr_host_material_param(uint64_t unit, uint32_t material, uin
 }
 HR_HOST_EXPORT void hr_host_unit_seed(uint64_t unit, float seed) { g_mirror.unit_seed(unit, seed); }
 HR_HOST_EXPORT void hr_host_instance_seed(uint64_t record, float seed) { g_mirror.instance_seed(record, seed); }
+HR_HOST_EXPORT void hr_host_engine_block(uint32_t bank, long long present, const uint8_t* bytes, uint32_t size) {
+    g_mirror.engine_block(bank, present, bytes, size);
+}
 HR_HOST_EXPORT void hr_host_player_wind(const float* words) { g_mirror.player_wind(words); }
 HR_HOST_EXPORT void hr_host_scene_clocks(const uint8_t* bytes) { g_mirror.scene_clocks(bytes); }
 HR_HOST_EXPORT void hr_host_foliage_scene(const char* a, const char* b, const char* c, uint32_t kind_bits) {

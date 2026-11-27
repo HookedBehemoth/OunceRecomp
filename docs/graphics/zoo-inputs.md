@@ -44,6 +44,17 @@ moving averages leave at the present (`STOPGAP(ev-adapted)` covers the chain its
 state at a creation (for example an emitter's ground rays against the collision tiles loaded then) can still differ
 from the zoo's; note such an input in its row.
 
+## Engine-computed inputs
+
+These inputs are the engine's own results, taken from pure functions that record no draw commands. hr takes them
+until each function is ported; this list is what must be ported before the engine's frame is retired. Draw
+selection, the draw lists, the pass pipeline and every pass's rendering stay hr's.
+
+| ID | Owner | Zoo location | Now | Game producer | To replace |
+|---|---|---|---|---|---|
+| `engine-c3` | engine-computed (pure function) | `games/oot/patches/model_mirror.c` (`mirror_c3_block`, `mirror_c3_block_v`), `hr/scene_inputs.h` (`BlankScene::engine_c3`) | The main view's c3 copy `[view+0x3f8]` (`w[view+0x420]` bytes), read one B693 later; the frame at present P drew present P - 2's copy. It matches the game's drawn c3 apart from `+0x940..+0x99c` (`STOPGAP(c3-tail-words)`) | job_scheduler's B693 `0x80082c60` and job_scheduler_virtual's twin `0x80084b1c` (m3, m15), `ubo_view_camera_write` `0x806dc520` (m0, m1, m4..m25 apart from m3), `ubo_model_scene_view_write` `0x80364ee0` (m14, m16, m19, m21) | Port the three writers (`hr/port/view_block.*` covers part) |
+| `engine-c6` | engine-computed (pure function) | `games/oot/patches/model_mirror.c` (`mirror_env_enter`, `mirror_env_exit`), `hr/scene_inputs.h` (`BlankScene::engine_c6`) | The main view's environment item `[scene+0x990]` (0x8d0 bytes) after phase 0 returns; item + k is c6 +0x1f0 + k for k >= 0x20; the frame at present P drew present P's item | `scene_env_procedural_update` `0x80494700`, called by `scene_env_state` at `0x8049438c` | Port the update (`hr/port/env_procedural_*` covers part) |
+
 ## Frame order
 
 | ID | Owner | Zoo location | Now | Game producer | To replace |

@@ -253,6 +253,9 @@ struct MirrorLighting {
     /// [scene+0xb68]+0x2860.. (8), scene+0xdf8, +0xdec..+0xdf4, +0xeb4, +0xeb8 (hr::PlayerWind)
     bool have_player_wind = false;
     float player_wind[19] = {};
+    /// Engine-computed blocks (pure functions, taken until ported): by bank (3 the main view's gsys_context copy, 6 the
+    /// main view's environment item, 0x8d0 bytes: item + k is c6 +0x1f0 + k), by the present they were computed in; the last 8
+    std::map<uint32_t, std::map<long long, std::vector<uint8_t>>> engine_blocks;
 };
 
 /// The foliage's inputs (docs/graphics/injection.md "The foliage at the seam"): the scene's three names and the
@@ -371,6 +374,7 @@ public:
     void instance_seed(uint64_t record, float seed);
     void scene_clocks(const uint8_t bytes[48]);
     void player_wind(const float words[19]);
+    void engine_block(uint32_t bank, long long present, const uint8_t* bytes, uint32_t size);
     void foliage_scene(const std::string names[3], uint32_t kind_bits);
     void foliage_frame(const float wind[8], float step, const uint8_t flags[0x32]);
     MirrorFoliage foliage() const;

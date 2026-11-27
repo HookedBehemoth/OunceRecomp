@@ -344,8 +344,10 @@ public:
     std::shared_ptr<EnvHandover> env_handover;
     /// Engine-computed blocks (pure functions, taken until ported; docs/graphics/zoo-inputs.md "engine-computed"),
     /// handed over by the mirror (MirrorLighting::engine_blocks); empty: none. engine_c3: the main view's gsys_context
-    /// copy as the engine left it, c3 offset 0 = byte 0. engine_c6: the main view's environment item after
-    /// scene_env_procedural_update 0x80494700, 0x8d0 bytes, item + k = c6 +0x1f0 + k
+    /// copy as the engine left it (0x3500 bytes in HF), c3 offset 0 = byte 0; it matches the game's drawn c3 word for word
+    /// apart from +0x940..+0x99c (the game drew 1 / 0 / 10000 / 1000 there: keep hr's own). engine_c6: the main view's
+    /// environment item after scene_env_procedural_update 0x80494700, 0x8d0 bytes, item + k = c6 +0x1f0 + k for
+    /// k >= 0x20 (item +0..+0x1f is the item's header, not c6: c6 +0x1f0..+0x20f stay hr's own)
     std::vector<uint8_t> engine_c3, engine_c6;
     mutable std::vector<uint8_t> env_item;
     /// A sample's player and wind words (env 0x230..0x2ac); without them, the procedural struct's defaults (0)
