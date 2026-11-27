@@ -2810,6 +2810,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // (the main view's sun shadow on the ports (hr/shadow_port.h): the cascade ranges, the records' setup and refits
     // from the view update's state at the ranges' call (engine block 0x20600 | 0, model_mirror.c mirror_shadow_ranges))
     scene.shadow_port.reset();
+    scene.shadow_words_on = false;
     const bool engine_record = scene.sun_shadow_given;
     scene.sun_shadow_given = false;   // (F's class functions, counts and planes come from the port; the engine's block
                                       // gives the skip limits and K+0xd58 only)
@@ -2827,10 +2828,41 @@ void draw(const Job& job, CmpFrame* subst_out) {
             };
             const std::vector<uint8_t>* split = block_of(0x20700);
             const std::vector<uint8_t>* focus = block_of(0x20800);
+            {   // (the view update's, the light's, the bind's and the cascade words' blocks: their presence and the cascade
+                // camera's vtable and vfunc +0x20)
+                const std::vector<uint8_t>* vu = block_of(EB_SHADOW_VIEW_UPDATE);
+                uint64_t cam[2] = {};
+                if (vu && vu->size() >= 0x268) std::memcpy(cam, vu->data() + 0x258, 16);
+                auto near = [&](uint32_t id) {
+                    std::string t;
+                    if (const auto bb = lit.engine_blocks.find(id); bb != lit.engine_blocks.end())
+                        for (auto it = bb->second.lower_bound(rit->first - 2); it != bb->second.end() && it->first <= rit->first + 2; ++it)
+                            t += " " + std::to_string(it->first);
+                    return t.empty() ? std::string(" none") : t;
+                };
+                logf("hr mirror draw at present %lld: sun shadow blocks: view update %s, light%s, bind%s, words%s (presents near %lld); cascade camera vtable %#llx +0x20 %#llx",
+                     (long long)present, vu ? "yes" : "no", near(EB_SHADOW_LIGHT).c_str(), near(EB_SHADOW_BIND).c_str(), near(EB_SHADOW_WORDS).c_str(),
+                     rit->first, (unsigned long long)cam[0], (unsigned long long)cam[1]);
+            }
             if (!split || !focus)
                 logf("hr mirror draw at present %lld: INPUTS INCOMPLETE: the sun shadow's %s block of present %lld", (long long)present,
                      !split ? "split update" : "focus", rit->first);
-            if (hr::shadow_port_run(rit->second, split, focus, *sp, why)) {
+            hr::ShadowPortBlocks more;
+            more.view_update = block_of(EB_SHADOW_VIEW_UPDATE), more.light = block_of(EB_SHADOW_LIGHT);
+            more.bind = block_of(EB_SHADOW_BIND), more.words = block_of(EB_SHADOW_WORDS);
+            if (more.bind && more.bind->size() >= 0x38 && rit->first == present) {   // (E's views as handed over at this present)
+                uint64_t E = 0;
+                std::memcpy(&E, more.bind->data() + 0x30, 8);
+                if (const uint8_t* eb = scene.guest_objs.find(E, 0x20, hr::GuestTag::kViewPassesObj)) {
+                    uint32_t nv = 0;
+                    uint64_t va = 0;
+                    std::memcpy(&nv, eb + 0x10, 4), std::memcpy(&va, eb + 0x18, 8);
+                    if (nv && nv <= 64)
+                        if (const uint8_t* vb = scene.guest_objs.find(va, 0x480ull * nv, hr::GuestTag::kViewPassesObj))
+                            more.e_views = vb, more.e_view_count = nv;
+                }
+            }
+            if (hr::shadow_port_run(rit->second, split, focus, more, *sp, why)) {
                 scene.shadow_port = sp;
                 uint32_t eq = 0, n = 0;
                 if (engine_record)   // (a check value: the engine's planes at the cull)
@@ -2841,6 +2873,41 @@ void draw(const Job& job, CmpFrame* subst_out) {
                      "depth mode %u, f_83566020 calls %u (not ported); planes equal to the engine's in %u of %u records",
                      (long long)present, rit->first, sp->cascade_count, sp->planes.size(), (unsigned)sp->fit_type,
                      sp->depth_mode, sp->f_83566020_calls, eq, n);
+                logf("hr mirror draw at present %lld: sun shadow view update on the ports: %s (splits, fit state, F+0x1528 equal to the ranges' "
+                     "inputs: %u of %u); bind: %s (F words and views 5.. equal to the engine's: %u of %u; records: %u of %u)%s%s; words: %s",
+                     (long long)present, sp->view_update_run ? "run" : "not run", sp->vu_equal, sp->vu_checks,
+                     sp->bind_run ? "run" : "not run", sp->bind_equal, sp->bind_checks, sp->rec_equal, sp->rec_checks,
+                     sp->bind_left.empty() ? "" : ": ", sp->bind_left.c_str(), sp->words_run ? "run" : "not run");
+                if (sp->bind_run && sp->words_run) {
+                    // (the cascades on the ports: hr's sun shadow takes the views' transforms and the words; c3's words are
+                    // the port's (scene_inputs.cpp writes them over engine-c3), compared with engine-c3 here)
+                    const float* w = sp->words;   // (m25's order)
+                    uint32_t cn = 0;
+                    std::string cdiff;
+                    if (more.words && more.words->size() >= 0x80) {
+                        float g[16];
+                        std::memcpy(g, more.words->data() + 0x40, sizeof g);
+                        char t[256];
+                        std::snprintf(t, sizeof t, " g_84d65840: %g %g %g %g / %g %g %g %g / %g %g %g %g / %g %g %g %g;", g[0], g[1], g[2], g[3], g[4],
+                                      g[5], g[6], g[7], g[8], g[9], g[10], g[11], g[12], g[13], g[14], g[15]);
+                        cdiff += t;
+                    }
+                    const uint32_t ceq = scene.shadow_words_engine_equal(w, cn, &cdiff);
+                    double dmax = 0;
+                    for (int k = 0; k < hr::SunShadow::kCascades && k < sp->cascade_count; k++)
+                        for (int e = 0; e < 16; e++) dmax = std::max(dmax, (double)std::fabs(scene.shadow.view_proj[k][e] - sp->view_proj[k][e]));
+                    logf("hr mirror draw at present %lld: sun shadow cascade words on the ports equal to engine-c3 in %u of %u (m7, m8, m9, m25); "
+                         "the cascades' transforms differ from hr's own by up to %g;%s", (long long)present, ceq, cn, dmax, cdiff.c_str());
+                    for (int k = 0; k < hr::SunShadow::kCascades && k < sp->cascade_count; k++) {
+                        std::memcpy(scene.shadow.view_proj[k], sp->view_proj[k], sizeof sp->view_proj[k]);
+                        std::memcpy(scene.shadow.proj[k], sp->proj[k], sizeof sp->proj[k]);
+                        std::memcpy(scene.shadow.tex_from_view[k], w + 16 * k, 0x40);
+                    }
+                    std::memcpy(scene.shadow.splits, w + 0x110 / 4, 0x10);
+                    scene.shadow_words_on = true;
+                    static_assert(sizeof sp->words == sizeof scene.shadow_words);
+                    std::memcpy(scene.shadow_words, w, sizeof scene.shadow_words);
+                }
                 if (sp->split_run)
                     logf("hr mirror draw at present %lld: sun shadow split update on the ports: %d cascades, focus %s%.9g (the env's copy "
                          "%.9g), splits %s, %u of %u view update values equal; skip limits%s",

@@ -2642,7 +2642,7 @@ PATCH_AT(0x800a0550, word(0xf946b328), before, none, mirror_cascade_skip, x25, x
    ranges and the refits (f_83566020: [[A+8]+0x1a58] bits 0..3, the entries [A+0xf00] + 0x14 k, k < w[A+0xef8], byte
    +0x10 bit 0), and h[A+0x234] at +0x24 (bit 1 clear: the view update wrote the splits from the config), b[F+0x3e8] at +0x26 (1: the
    VSM pass runs after the cascades)) */
-enum { kRgRecs = 8, kRgItems = 32, kRgBody = 2 * (8 + kRgItems * 8), kRgRec = 0x628 + kRgBody, kRgHead = 0x190 };
+enum { kRgRecs = 8, kRgItems = 32, kRgBody = 3 * (8 + kRgItems * 8), kRgRec = 0x628 + kRgBody, kRgHead = 0x190 };
 static volatile long long s_ranges_present[4] = {-1, -1, -1, -1};
 PATCH_AT(0x80731464, word(0x940006b7), before, none, mirror_shadow_ranges, x0, x1, x2, x19, x20) {
     if (!level() || !hr.engine_block) return;
@@ -2687,8 +2687,8 @@ PATCH_AT(0x80731464, word(0x940006b7), before, none, mirror_shadow_ranges, x0, x
         /* (the body R+0x80: lists +0x18 / +0x30 {u32 capacity, u32, items, i32 count}; per item slot (< capacity, < 32)
            the polygon's {u32 capacity, i32 count}) */
         uint8_t *b = r + 0x628;
-        for (int l = 0; l < 2; l++, b += 8 + kRgItems * 8) {
-            const uint64_t L = R + 0x80 + 0x18 + 0x18ull * l;
+        for (int l = 0; l < 3; l++, b += 8 + kRgItems * 8) {   /* (lists 0, 1, then the cut segments' list R+0x80) */
+            const uint64_t L = l < 2 ? R + 0x80 + 0x18 + 0x18ull * l : R + 0x80;
             uint32_t cap = 0;
             int32_t cnt = 0;
             if (!sread(L, &cap, 4) || !sread(L + 0x10, &cnt, 4)) return;
@@ -2770,6 +2770,192 @@ PATCH_AT(0x831f38a4, word(0x9745a673), before, none, mirror_shadow_focus, x0, x1
     }
     sread(hos_img_addr(0x84ea1c80) + 8, c + 0x138, 0x30);
     hr.engine_block(0x20800 | view, pc, c, sizeof c);
+}
+
+/* (sun_shadow_view_update 0x80731040's entry: x0 the shadow module A, x1 the view element V. Engine block EB_SHADOW_VIEW_UPDATE | view,
+   once per present (hr/shadow_port.cpp's layout): A's words the update reads (h[+0x234], w[+0x278], [+0x358] != 0,
+   b[+0x370..+0x372], w[+0x360], w[+0x364], f[+0x374], [+0x378] / [+0x380] / [+0x228] != 0, w[+0xef8], +0x430 0x30,
+   +0x4d0 0x40, the clip entries [+0xf00] 8 x 0x14); at +0x130 the config's ([A+8]: b +0x4e0 +0x600 +0xa40 +0x19f8, w
+   +0x1a58, the 4 clip planes +0x1a98 + 0x28k (0x10 each), f +0x1b38, b +0x1b98 +0x1bd8, f +0x1e58 +0x1e78, f +0x1db8 +
+   0x20k, f +0x1e38); at +0x1a0 b[V+8], O = [V+0x5f0] != 0, [O+0x78] != 0, [O+0x1f0] != 0, h[O+0x8a], b[O+0x8e9],
+   [O+0x80] != 0, [[O+0x1f0]+0x160] != 0; +0x1b0 [O+0x78] + 8 (0x30), +0x1e0 [O+0x1f0] + 0x10 (0x30), +0x210
+   &g_84ea1c80 + 8 (0x30); +0x240 w[F+0x270] (F the view's); +0x248 A+0x288 / +0x28c / +0x298 / +0x29c, +0x258 the cascade
+   camera's vtable [[A+0x290]] and its +0x20 function (guest code addresses), +0x268 [g_84ca23c0]) */
+static volatile long long s_vu_present[4] = {-1, -1, -1, -1};
+PATCH_AT(0x80731040, word(0xd503237f), before, none, mirror_shadow_view_update, x0, x1) {
+    if (!level() || !hr.engine_block || !x0 || !x1) return;
+    uint8_t vb = 0;
+    if (!sread(x1 + 8, &vb, 1) || vb >= 4) return;
+    const long long pc = hos_present_count;
+    long long old = s_vu_present[vb];
+    if (old == pc || !__atomic_compare_exchange_n(&s_vu_present[vb], &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    static uint8_t c[0x270];
+    memset(c, 0, sizeof c);
+    const uint64_t A = x0;
+    sread(A + 0x234, c + 0x00, 2), sread(A + 0x278, c + 0x04, 4);
+    c[0x08] = rq(A + 0x358) != 0;
+    sread(A + 0x370, c + 0x09, 3), sread(A + 0x360, c + 0x0c, 4), sread(A + 0x364, c + 0x10, 4), sread(A + 0x374, c + 0x14, 4);
+    c[0x18] = rq(A + 0x378) != 0, c[0x19] = rq(A + 0x380) != 0, c[0x1a] = rq(A + 0x228) != 0;
+    int32_t ne = 0;
+    sread(A + 0xef8, &ne, 4), memcpy(c + 0x1c, &ne, 4);
+    sread(A + 0x430, c + 0x20, 0x30), sread(A + 0x4d0, c + 0x50, 0x40);
+    const uint64_t E = rq(A + 0xf00);
+    if (E && ne > 0) sread(E, c + 0x90, 0x14ull * (ne < 8 ? ne : 8));
+    const uint64_t cfg = rq(A + 8);
+    if (!cfg) return;
+    sread(cfg + 0x4e0, c + 0x130, 1), sread(cfg + 0x600, c + 0x131, 1), sread(cfg + 0xa40, c + 0x132, 1), sread(cfg + 0x19f8, c + 0x133, 1);
+    sread(cfg + 0x1a58, c + 0x134, 4);
+    for (int k = 0; k < 4; k++) sread(cfg + 0x1a98 + 0x28ull * k, c + 0x138 + 0x10 * k, 0x10);
+    sread(cfg + 0x1b38, c + 0x178, 4), sread(cfg + 0x1b98, c + 0x17c, 1), sread(cfg + 0x1bd8, c + 0x17d, 1);
+    sread(cfg + 0x1e58, c + 0x180, 4), sread(cfg + 0x1e78, c + 0x184, 4);
+    for (int k = 0; k < 4; k++) sread(cfg + 0x1db8 + 0x20ull * k, c + 0x188 + 4 * k, 4);
+    sread(cfg + 0x1e38, c + 0x198, 4);
+    c[0x1a0] = vb;
+    const uint64_t O = rq(x1 + 0x5f0);
+    if (O) {
+        c[0x1a1] = 1;
+        const uint64_t t = rq(O + 0x78), a = rq(O + 0x1f0);
+        c[0x1a2] = t != 0, c[0x1a3] = a != 0;
+        sread(O + 0x8a, c + 0x1a4, 2), sread(O + 0x8e9, c + 0x1a6, 1);
+        c[0x1a7] = rq(O + 0x80) != 0;
+        if (a) c[0x1a8] = rq(a + 0x160) != 0;
+        if (t) sread(t + 8, c + 0x1b0, 0x30);
+        if (a) sread(a + 0x10, c + 0x1e0, 0x30);
+    }
+    sread(hos_img_addr(0x84ea1c80) + 8, c + 0x210, 0x30);
+    {
+        uint32_t ns = 0;
+        sread(A + 0x278, &ns, 4);
+        const uint64_t F = rq(A + 0x280) + 0x15d0ull * (vb < ns ? vb : 0);
+        sread(F + 0x270, c + 0x240, 4);
+    }
+    sread(A + 0x288, c + 0x248, 8), sread(A + 0x298, c + 0x250, 8);
+    const uint64_t C0 = rq(A + 0x290);
+    if (C0) {
+        const uint64_t vt = rq(C0);
+        const uint64_t g[2] = {guest_of(vt), vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x20))) : 0};
+        memcpy(c + 0x258, g, 16);
+    }
+    sread(hos_img_addr(0x84ca23c0), c + 0x268, 8);
+    hr.engine_block(EB_SHADOW_VIEW_UPDATE | (uint32_t)vb, pc, c, sizeof c);
+}
+
+/* (sun_shadow_view_update 0x80731314, after the light's vfunc +0x88 (L = x24, x19 the view element): engine block
+   EB_SHADOW_LIGHT | view, once per present: w[L+0x1d8], then [L+0x1e0]'s directions (12 bytes each, up to 8)) */
+static volatile long long s_light_present[4] = {-1, -1, -1, -1};
+PATCH_AT(0x80731314, word(0xb941db09), before, none, mirror_shadow_light, x24, x19) {
+    if (!level() || !hr.engine_block || !x24) return;
+    uint8_t vb = 0;
+    if (!sread(x19 + 8, &vb, 1) || vb >= 4) return;
+    const long long pc = hos_present_count;
+    long long old = s_light_present[vb];
+    if (old == pc || !__atomic_compare_exchange_n(&s_light_present[vb], &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    static uint8_t c[4 + 8 * 12];
+    memset(c, 0, sizeof c);
+    uint32_t n = 0;
+    if (!sread(x24 + 0x1d8, &n, 4)) return;
+    memcpy(c, &n, 4);
+    const uint64_t d = rq(x24 + 0x1e0);
+    if (d && n) sread(d, c + 4, 12ull * (n < 8 ? n : 8));
+    hr.engine_block(EB_SHADOW_LIGHT | (uint32_t)vb, pc, c, sizeof c);
+}
+
+/* (view_slots_shadow_bind 0x803594d0's entry: x0 A, x1 the view element E (b[+8] the view, +0x10 / +0x18 its views).
+   Engine block EB_SHADOW_BIND | view, once per present (hr/shadow_port.cpp reads it):
+   +0x000 F's w[+0x250], f[+0x2d0], f[+0x2f0], w[+0x310], w[+0x388], w[+0x408], w[+0x428] (F the view's), +0x01c the
+   depth mode [[g_84ca5858]]; +0x020 A+0x288 / +0x28c, +0x028 A+0x298 / +0x29c; +0x030 E (guest); +0x038 [g_84ca23c0];
+   +0x040 the bias table [g_84ca7930] (0x40); +0x080 the 22 GOT words sead_persp_proj_inline_b compares P's virtuals
+   with (their contents as guest code addresses, frustum.h FrustumSetConstants' order); +0x130 per cascade k < 4 (k <
+   F+0x250): u32 the projection slot j (the bind's index), +0x140 + 0x160 k: that slot's 0xf8 bytes, then its vtable's
+   13 words (+0x00..+0x60) as guest code addresses; +0x6c0 + 8 k: the camera slot i's vtable +0x20 (guest);
+   +0x700: each record's (up to 8) 0x628 bytes as the bind finds them (the cull's caster boxes R+0x358.. in them)) */
+enum { kBdRecs = 8, kBdHead = 0x700 };
+static const uint32_t kBdGot[22] = {0x84cb4cc8, 0x84cb4cd0, 0x84cb4cd8, 0x84cb4c78, 0x84cb4c88, 0x84cb4cb8, 0x84cb4c90,
+                                    0x84cb4c80, 0x84cb4cc0, 0x84cb4c50, 0x84cb4c58, 0x84ca9d00, 0x84cb4c98, 0x84cb4c60,
+                                    0x84ca9d08, 0x84cb4ca0, 0x84cb4c68, 0x84ca9d18, 0x84cb4ca8, 0x84cb4c70, 0x84ca9d10,
+                                    0x84cb4cb0};
+static volatile long long s_bind_present[4] = {-1, -1, -1, -1};
+PATCH_AT(0x803594d0, word(0xd503237f), before, none, mirror_shadow_bind, x0, x1) {
+    if (!level() || !hr.engine_block || !x0 || !x1) return;
+    uint8_t vb = 0;
+    if (!sread(x1 + 8, &vb, 1) || vb >= 4) return;
+    const long long pc = hos_present_count;
+    long long old = s_bind_present[vb];
+    if (old == pc || !__atomic_compare_exchange_n(&s_bind_present[vb], &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    static uint8_t c[kBdHead + kBdRecs * 0x628];
+    memset(c, 0, sizeof c);
+    uint32_t ns = 0, nrec = 0;
+    int32_t ncas = 0;
+    sread(x0 + 0x278, &ns, 4);
+    const uint64_t F = rq(x0 + 0x280) + 0x15d0ull * (vb < ns ? vb : 0);
+    sread(F + 0x250, c + 0x00, 4), sread(F + 0x2d0, c + 0x04, 4), sread(F + 0x2f0, c + 0x08, 4), sread(F + 0x310, c + 0x0c, 4);
+    sread(F + 0x388, c + 0x10, 4), sread(F + 0x408, c + 0x14, 4), sread(F + 0x428, c + 0x18, 4);
+    const uint64_t dm = rq(hos_img_addr(0x84ca5858));
+    if (dm) sread(dm, c + 0x1c, 4);
+    sread(x0 + 0x288, c + 0x20, 8), sread(x0 + 0x298, c + 0x28, 8);
+    const uint64_t E = guest_of(x1);
+    memcpy(c + 0x30, &E, 8);
+    {
+        const uint64_t u = rq(hos_img_addr(0x84ca23c0));
+        memcpy(c + 0x38, &u, 8);
+        const uint64_t bt = rq(hos_img_addr(0x84ca7930));
+        if (bt) sread(bt, c + 0x40, 0x40);
+    }
+    for (int i = 0; i < 22; i++) {
+        const uint64_t g = guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(kBdGot[i]))));
+        memcpy(c + 0x80 + 8 * i, &g, 8);
+    }
+    memcpy(&ncas, c + 0x00, 4);
+    int32_t cstride = 0, pstride = 0;
+    uint32_t ccount = 0, pcount = 0;
+    memcpy(&cstride, c + 0x20, 4), memcpy(&ccount, c + 0x24, 4), memcpy(&pstride, c + 0x28, 4), memcpy(&pcount, c + 0x2c, 4);
+    const uint64_t cams = rq(x0 + 0x290), projs = rq(x0 + 0x2a0);
+    for (uint32_t k = 0; ncas > 0 && k < (uint32_t)ncas && k < 4; k++) {
+        /* (the bind's indices: k < count and stride > view (unsigned) ? view + (int32)(stride · k) : 0) */
+        const int64_t i = k < ccount && (uint32_t)cstride > vb ? vb + (int64_t)(int32_t)((uint32_t)cstride * k) : 0;
+        const int64_t j = k < pcount && (uint32_t)pstride > vb ? vb + (int64_t)(int32_t)((uint32_t)pstride * k) : 0;
+        const uint32_t ju = (uint32_t)j;
+        memcpy(c + 0x130 + 4 * k, &ju, 4);
+        if (projs) {
+            const uint64_t P = projs + 0xf8ull * (uint64_t)j;
+            uint8_t *s = c + 0x140 + 0x160 * k;
+            sread(P, s, 0xf8);
+            const uint64_t vt = rq(P);
+            for (int w = 0; vt && w < 13; w++) {
+                const uint64_t g = guest_of(hos_code_ptr_as_guest(rq(vt + 8ull * w)));
+                memcpy(s + 0xf8 + 8 * w, &g, 8);
+            }
+        }
+        if (cams) {
+            const uint64_t vt = rq(cams + 0x68ull * (uint64_t)i);
+            const uint64_t g = vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x20))) : 0;
+            memcpy(c + 0x6c0 + 8 * k, &g, 8);
+        }
+    }
+    memcpy(&nrec, c + 0x10, 4);
+    const uint64_t R0 = rq(F + 0x390);
+    for (uint32_t k = 0; R0 && k < nrec && k < kBdRecs; k++) sread(R0 + 0x628ull * k, c + kBdHead + 0x628 * k, 0x628);
+    hr.engine_block(EB_SHADOW_BIND | (uint32_t)vb, pc, c, sizeof c);
+}
+
+/* (ubo_shadow_cascade_write 0x80425950's entry: x0 A, x1 the view element (b[+8] the view, [+0x18] view 0). Engine block
+   EB_SHADOW_WORDS | view, once per present: view 0's inverse view [[x1+0x18]+0x30] (0x30), then [g_84caa408]'s 16 bytes, then the 4x4 at g_84d65840 (the matrices past the cascades; 0x40)) */
+static volatile long long s_words_present[4] = {-1, -1, -1, -1};
+PATCH_AT(0x80425950, word(0xd503237f), before, none, mirror_shadow_words, x0, x1) {
+    if (!level() || !hr.engine_block || !x0 || !x1) return;
+    uint8_t vb = 0;
+    if (!sread(x1 + 8, &vb, 1) || vb >= 4) return;
+    const long long pc = hos_present_count;
+    long long old = s_words_present[vb];
+    if (old == pc || !__atomic_compare_exchange_n(&s_words_present[vb], &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    static uint8_t c[0x80];
+    memset(c, 0, sizeof c);
+    sread(hos_img_addr(0x84d65840), c + 0x40, 0x40);
+    const uint64_t v0 = rq(x1 + 0x18);
+    if (!v0 || !sread(v0 + 0x30, c, 0x30)) return;
+    const uint64_t t = rq(hos_img_addr(0x84caa408));
+    if (t) sread(t, c + 0x30, 0x10);
+    hr.engine_block(EB_SHADOW_WORDS | (uint32_t)vb, pc, c, sizeof c);
 }
 
 /* (the cascade mask's inputs at 0x800a045c, the cascade path's gates: x24 the shape item, x2 the model's per-view record

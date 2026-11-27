@@ -4,7 +4,14 @@
 #include <cmath>
 #include <cstring>
 
+#include "port/math/mtx34_inverse.h"
+#include "port/shadow/cascade_cameras_bind.h"
+#include "port/shadow/cascade_record_fit.h"
 #include "port/shadow/depth_shadow_types.h"
+#include "port/shadow/direct_projection_update.h"
+#include "port/shadow/shadow_body_clip.h"
+#include "port/shadow/shadow_cascade_words.h"
+#include "port/shadow/sun_shadow_view_update.h"
 #include "port/shadow/sun_shadow_cascade_ranges.h"
 #include "port/shadow/sun_shadow_cascade_setup.h"
 #include "port/shadow/sun_shadow_lispsm_fit.h"
@@ -12,6 +19,10 @@
 #include "port/shadow/sun_shadow_split_update.h"
 #include "port/shadow/view_focus_smooth.h"
 #include "palette.h"
+#include "shadow_frustum.h"
+
+#include <array>
+#include <stdexcept>
 
 namespace hr {
 namespace {
@@ -19,10 +30,26 @@ uint32_t g_depth_mode = 0;
 const float kUp[3] = {0, 0, 1};   // [g_84c9e680]: the vector (0, 0, 1) in the image (kType2's basis)
 
 // (model_mirror.c mirror_shadow_ranges' layout)
-constexpr size_t kHead = 0x190, kRecs = 8, kItems = 32, kBody = 2 * (8 + kItems * 8), kRec = 0x628 + kBody;
+constexpr size_t kHead = 0x190, kRecs = 8, kItems = 32, kBody = 3 * (8 + kItems * 8), kRec = 0x628 + kBody;
 
 template <class T>
 void get(const uint8_t* p, size_t off, T& v) { std::memcpy(&v, p + off, sizeof v); }
+
+/// What the hooks below hand back during one shadow_port_run (its thread's)
+struct HookCtx {
+    const float* projection = nullptr;           // (sead_persp_proj_inline_a's result: the ranges block's x3)
+    port::shadow::ShadowLight light;             // (L after its vfunc +0x88: the light block's directions)
+    const float* bias = nullptr;                 // ([g_84ca7930]: the bind block's +0x40)
+    port::view::CameraView* views = nullptr;     // (view_camera_set's views, and each one's F in the engine's bytes)
+    std::vector<std::array<uint8_t, 0x270>>* frustums = nullptr;
+    ShadowFrustumConstants k;
+};
+thread_local HookCtx* g_hooks = nullptr;
+HookCtx& hooks() {
+    if (!g_hooks) throw std::runtime_error("a shadow hook called outside shadow_port_run");
+    return *g_hooks;
+}
+constexpr uint64_t kCascadeCameraUpdate = 0x8025d0a0;   // (the cascade camera's vfunc +0x20, vtable 0x84c18b30)
 }  // namespace
 }  // namespace hr
 
@@ -46,7 +73,64 @@ void split_debug_print(SplitPrint, int32_t, uint32_t, const double[8]) {}
 float focus_powf(float x, float y) { return std::pow(x, y); }
 /// mtx34_inverse 0x8035d5a0 as hr/palette.h ports it; a singular matrix leaves out as it was
 void focus_mtx34_inverse(float out[3][4], const float in[3][4]) { hr::mtx34_inverse(&in[0][0], &out[0][0]); }
+
+// ---- sun_shadow_view_update's hooks
+/// sead_persp_proj_inline_a 0x8025b910 (a function of the projection object, no draws): its result as the ranges'
+/// call took it (the ranges block's x3)
+const float* view_update_projection(const void*) { return hr::hooks().projection; }
+/// f_807319e0: the shadow target's descriptor sync. Its outputs (F+0x408 / +0x428 among them) are the bind block's
+void view_update_target_sync(void*, int32_t) {}
+/// pass_sun_shadow_alloc 0x80669460: the target's allocation (the override path); hr allocates its own
+void view_update_target_alloc(void*, const void*, int32_t, uint32_t) {}
+/// The light source's vfunc +0x58: L, its directions as the light block holds them after +0x88
+ShadowLight* view_update_light(void*) { return &hr::hooks().light; }
+/// L's vfunc +0x88: its directions are the light block's (taken after this call, 0x80731314)
+void view_update_light_view(ShadowLight*, LightViewArgs*, uint32_t) {}
+/// f_835671e0 (body, plane) on its port; the epsilon is the body's +0xb0 = the record's same_point_epsilon R+0x130
+void shadow_body_clip(ShadowBody* body, const float plane[4]) {
+    const auto* r = reinterpret_cast<const CascadeFitRecord*>(reinterpret_cast<const uint8_t*>(body) - offsetof(CascadeFitRecord, body));
+    shadow_body_clip_plane(*body, r->same_point_epsilon, plane);
+}
+
+// ---- cascade_records_fit's hooks
+/// The record's box function R+0x48 (a non-virtual pointer to member): f_83566170 / f_83566350 on their ports
+void record_box_fn(CascadeFitRecord& r, float out[6], const float box[6]) {
+    if (r.box_fn[1] & 1) throw std::runtime_error("not ported: a virtual box function");
+    if (r.box_fn[0] == kFitBoxFn) shadow_box_light_extent(r, out, box);
+    else if (r.box_fn[0] == kPlainBoxFn) shadow_box_projected_extent(r, out, box);
+    else throw std::runtime_error("not ported: the box function " + std::to_string(r.box_fn[0]));
+}
+/// [g_84ca7930]: the bind block's copy
+const float* shadow_tex_bias_default() { return hr::hooks().bias; }
+
+// ---- view_slots_shadow_bind's hook
+/// math_atan2f 0x85755bc0 (the SDK's): not ported; f_80353bc0 calls it for a perspective matrix only
+float direct_projection_atan2f(float, float) { throw std::runtime_error("not ported: math_atan2f (a perspective cascade projection)"); }
+
+/// The cascade camera's vfunc +0x20, f_8025d0a0 (the bind block names it per cascade): C+8..+0x37 = C+0x38..+0x67
+/// (three q-word pairs, ldr / str x)
+void cascade_camera_update(ShadowCascadeCamera* camera, view::Mtx34* view) { std::memcpy(view, camera->source, sizeof camera->source); }
 }  // namespace hr::port::shadow
+
+namespace hr::port::view {
+/// sead_persp_proj_inline_b 0x8035a8c0 on its port (hr/shadow_frustum.h): F in the engine's bytes kept per view
+void sead_persp_proj_inline_b(Frustum& f, const Mtx34* camera, const void* projection) {
+    hr::HookCtx& h = hr::hooks();
+    const size_t i = (size_t)(reinterpret_cast<const uint8_t*>(&f) - reinterpret_cast<const uint8_t*>(&h.views[0].frustum)) / sizeof(CameraView);
+    if (i >= h.frustums->size()) throw std::runtime_error("sead_persp_proj_inline_b: a frustum past the views");
+    uint8_t* b = (*h.frustums)[i].data();
+    hr::shadow_frustum_set(b, &camera->rows[0][0], const_cast<void*>(projection), h.k);
+    std::memcpy(&f.view, b + 0xa8, 0x30), std::memcpy(&f.inverse_view, b + 0xd8, 0x30);
+    for (int k = 0; k < 6; k++) std::memcpy(f.world_planes[k].normal, b + 0x1f0 + 0x10 * k, 12), std::memcpy(&f.world_planes[k].d, b + 0x1fc + 0x10 * k, 4);
+    std::memcpy(f.world_min, b + 0x250, 12), std::memcpy(f.world_max, b + 0x25c, 12);
+    f.flags = b[0x268];
+}
+/// f_8035a710 (view_main_records_set's tail call): not ported; hr does not run view_main_records_set (the linker
+/// needs the hook with view_camera_set's unit)
+void pipeline_frustum_tail(void*, Frustum*) { throw std::runtime_error("not ported: f_8035a710 (view_main_records_set's tail)"); }
+/// mtx34_inverse 0x8035d5a0 (view_camera_set's bl at 0x8035a6f8) on its port
+void mtx34_inverse(Mtx34& out, const Mtx34& in) { math::mtx34_inverse(&out.rows[0][0], &in.rows[0][0]); }
+}  // namespace hr::port::view
 
 namespace hr {
 
@@ -78,6 +162,22 @@ struct ShadowPort::State {
     port::shadow::FocusMatrixObject transform, attachment_obj, default_obj;
     uint8_t attachment[0x40] = {};
     port::shadow::FocusOwner owner;
+    // (the view update's: A, its config, V's holder and its matrices, the light's directions, the clip entries)
+    port::shadow::SunShadowModuleView a;
+    port::shadow::DepthShadowConfig cfg;
+    std::unique_ptr<port::shadow::FocusOwner> holder = std::make_unique<port::shadow::FocusOwner>();
+    port::shadow::FocusMatrixObject vu_transform, vu_default;
+    alignas(8) uint8_t vu_attachment[0x168] = {};
+    float light_dirs[8][3] = {};
+    std::vector<port::shadow::ShadowClipPlaneEntry> clip_entries;
+    port::shadow::LightDirReceiver receiver;
+    uint64_t dummy[4] = {};   // (an object whose address stands for one the hooks take the results of)
+    // (the bind's: the cascade cameras and projections (with their vtables' guest words), E's views and their F)
+    std::vector<port::shadow::ShadowCascadeCamera> cameras;
+    std::vector<port::shadow::ShadowCascadeProjection> projections;
+    std::vector<std::array<uint64_t, 13>> proj_vtables;
+    std::vector<port::view::CameraView> views;
+    std::vector<std::array<uint8_t, 0x270>> frustums;
 };
 
 namespace {
@@ -108,7 +208,8 @@ bool focus_stage(const std::vector<uint8_t>* block, ShadowPort::State& o, float&
 }  // namespace
 
 bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_t>* split,
-                     const std::vector<uint8_t>* focus_block, ShadowPort& out, std::string& why) {
+                     const std::vector<uint8_t>* focus_block, const ShadowPortBlocks& more, ShadowPort& out,
+                     std::string& why) {
     namespace ps = port::shadow;
     out.state = std::make_shared<ShadowPort::State>();
     ShadowPort::State& o = *out.state;
@@ -134,7 +235,6 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         const uint8_t* r = b + kHead + k * kRec;
         ps::CascadeFitRecord& R = o.records[k];
         get(r, 0x38, R.sphere_fn), get(r, 0x48, R.box_fn), get(r, 0x70, R.matrix_calc_type);
-        std::memcpy(R.body.unk_00, r + 0x80, sizeof R.body.unk_00);
         get(r, 0x80 + 0x48, R.body.current), get(r, 0x80 + 0x4c, R.body.corners), get(r, 0x80 + 0xac, R.body.diameter);
         get(r, 0x130, R.same_point_epsilon), get(r, 0x138, R.corner_min), get(r, 0x144, R.near_distance);
         get(r, 0x148, R.corner_max), get(r, 0x154, R.far_distance), get(r, 0x158, R.light_view), get(r, 0x188, R.light_proj);
@@ -144,8 +244,8 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
         get(r, 0x618, R.fit_offset), get(r, 0x620, R.fit_scale);
         // (the body's lists: the capacities and counts as read, the storage host memory)
         const uint8_t* bl = r + 0x628;
-        for (int l = 0; l < 2; l++, bl += 8 + kItems * 8) {
-            ps::ShadowBodyPolygonList& L = R.body.lists[l];
+        for (int l = 0; l < 3; l++, bl += 8 + kItems * 8) {   // (lists 0, 1, then the cut segments' list)
+            ps::ShadowBodyPolygonList& L = l < 2 ? R.body.lists[l] : R.body.segments;
             get(bl, 0, L.capacity), get(bl, 4, L.count);
             if (L.capacity > kItems) return why = "a body list's capacity is past the block's", false;
             if (!L.capacity) continue;
@@ -227,17 +327,220 @@ bool shadow_port_run(const std::vector<uint8_t>& block, const std::vector<uint8_
     f.cascade_near = o.splits.data(), f.near_far_margin = o.margins.data();
     f.record_count = nrec, f.records = o.records.data(), f.unk_1528 = u1528, f.fit_state = &o.fit_state;
     g_depth_mode = out.depth_mode;
-    ps::sun_shadow_cascade_ranges(f, view, proj);   // 0x80731464
-    for (int32_t k = 0; k < f.cascade_count; k++)   // 0x807314c8..0x807314fc
-        ps::sun_shadow_record_refit(o.records[(uint32_t)k < f.record_count ? k : 0]);
+    HookCtx hc;
+    hc.projection = proj;
+    struct Scope {
+        HookCtx* h;
+        explicit Scope(HookCtx* x) : h(x) { g_hooks = h; }
+        ~Scope() { g_hooks = nullptr; }
+    } scope(&hc);
+    ps::SunShadowModuleView& a = o.a;
+    try {
+        if (more.view_update && more.light) {
+            // (sun_shadow_view_update 0x80731040 whole on the view update's block: A, the config, V's holder, the light)
+            const std::vector<uint8_t>& vb = *more.view_update;
+            if (vb.size() < 0x270) return why = "the view update block is short", false;
+            const uint8_t* c = vb.data();
+            ps::DepthShadowConfig& cfg = o.cfg;
+            cfg.unk_4e0 = c[0x130], cfg.unk_600 = c[0x131], cfg.create_depth_shadow = c[0x132], cfg.unk_19f8 = c[0x133];
+            get(c, 0x134, cfg.clip_plane_mask);
+            for (int k = 0; k < 4; k++) get(c, 0x138 + 0x10 * k, cfg.clip_planes[k].normal), get(c, 0x144 + 0x10 * k, cfg.clip_planes[k].d);
+            get(c, 0x178, cfg.shadow_bias), cfg.unk_1b98 = c[0x17c], cfg.unk_1bd8 = c[0x17d];
+            get(c, 0x180, cfg.lispsm_near_scale), get(c, 0x184, cfg.lispsm_far_scale), get(c, 0x188, cfg.cascade_near), get(c, 0x198, cfg.cascade_far);
+            a.config = &cfg;
+            get(c, 0x00, a.flags), get(c, 0x04, a.shadow_count);
+            a.shadows = &f;   // (the main view's block: view 0 indexes F 0 whatever A+0x278 holds)
+            a.light_source = c[0x08] ? &o.dummy : nullptr;
+            a.override_on = c[0x09], a.override_shadow = (int8_t)c[0x0a], a.override_view = (int8_t)c[0x0b];
+            get(c, 0x0c, a.view_enable), get(c, 0x10, a.view_mask), get(c, 0x14, a.split_offset);
+            a.override_a = c[0x18] ? &o.dummy : nullptr, a.override_b = c[0x19] ? &o.dummy : nullptr;
+            a.light_dir_receiver = c[0x1a] ? &o.receiver : nullptr;   // (its flags P+0x248 not handed over: 0, no write)
+            get(c, 0x1c, a.clip_plane_count), get(c, 0x20, a.override_camera), get(c, 0x50, a.override_projection);
+            if (a.clip_plane_count > 8) return why = "the clip plane entries are past the block's", false;
+            o.clip_entries.assign(8, {});
+            std::memcpy(o.clip_entries.data(), c + 0x90, 0x14 * 8);
+            a.clip_planes = o.clip_entries.data();
+            get(c, 0x248, a.camera_stride), get(c, 0x24c, a.camera_count), get(c, 0x250, a.projection_stride), get(c, 0x254, a.projection_count);
+            get(c, 0x240, f.unk_270);
+            f.target = &o.dummy;
+            if (!c[0x1a1]) return why = "the view element has no holder O", false;
+            ps::FocusOwner& O = *o.holder;
+            O = {};
+            get(c, 0x1b0, o.vu_transform.matrix), get(c, 0x210, o.vu_default.matrix);
+            O.transform = c[0x1a2] ? &o.vu_transform : nullptr;
+            O.projection = c[0x1a7] ? &o.dummy : nullptr;
+            get(c, 0x1a4, O.flags), O.unk_8e9 = c[0x1a6];
+            std::memset(o.vu_attachment, 0, sizeof o.vu_attachment);
+            std::memcpy(o.vu_attachment + 0x10, c + 0x1e0, 0x30);
+            if (c[0x1a8]) { const void* d = &o.dummy; std::memcpy(o.vu_attachment + 0x160, &d, sizeof d); }
+            O.attachment = c[0x1a3] ? o.vu_attachment : nullptr;
+            ps::SunShadowViewElement V;
+            V.index = c[0x1a0], V.holder = &O;
+            if (V.index != 0) return why = "the view update block is not the main view's", false;
+            // (the light: L+0x1d8 and its directions)
+            const std::vector<uint8_t>& lb = *more.light;
+            if (lb.size() < 4 + 8 * 12) return why = "the light block is short", false;
+            get(lb.data(), 0, hc.light.direction_count);
+            std::memcpy(o.light_dirs, lb.data() + 4, sizeof o.light_dirs);
+            if (hc.light.direction_count > 8) return why = "the light's directions are past the block's", false;
+            hc.light.directions = o.light_dirs;
+            // (F's state before the update: the ranges block's, less what the update writes: the splits (unless kept),
+            // the fit state (with a light))
+            const bool keep = a.flags & ps::ViewUpdateFlag::kKeepSplits;
+            std::vector<float> splits_in(o.splits);
+            if (!keep) std::fill(o.splits.begin(), o.splits.end(), 0.0f);
+            ps::CascadeFitState fit_in = o.fit_state;
+            if (a.light_source) o.fit_state = {}, f.unk_1528 = 0;
+            f.lispsm_near_offset = f.lispsm_far_offset = 0;
+            ps::sun_shadow_view_update(a, V, &o.vu_default, &o.dummy);
+            out.view_update_run = true;
+            // (check values: the ranges block's fit state and splits at the ranges' call, F+0x1528)
+            uint32_t eq = 0, nc2 = 0;
+            const int32_t ns2 = (f.cascade_count > 1 ? f.cascade_count : 1);
+            for (int32_t k = 0; k <= ns2 && k < 17; k++, nc2++) eq += !std::memcmp(&o.splits[k], &splits_in[k], 4);
+            eq += !std::memcmp(&o.fit_state, &fit_in, sizeof fit_in), nc2++;
+            eq += f.unk_1528 == u1528, nc2++;
+            out.vu_equal = eq, out.vu_checks = nc2;
+        } else {
+            ps::sun_shadow_cascade_ranges(f, view, proj);   // 0x80731464
+            for (int32_t k = 0; k < f.cascade_count; k++)   // 0x807314c8..0x807314fc
+                ps::sun_shadow_record_refit(o.records[(uint32_t)k < f.record_count ? k : 0]);
+        }
+    } catch (const std::exception& e) {
+        return why = e.what(), false;
+    }
     out.planes.resize(nrec);
     for (uint32_t k = 0; k < nrec; k++) out.planes[k] = o.records[k].planes;
     out.cascade_count = f.cascade_count, out.fit_type = o.fit_state.fit_type;
-    port::cull::SunShadow& c = out.cull;
-    c.box_test_fn = f.box_test_fn, c.box_test_adj = f.box_test_adj;
-    c.sphere_test_fn = f.sphere_test_fn, c.sphere_test_adj = f.sphere_test_adj;
-    c.cascade_count = f.cascade_count, c.unk_2b0 = (int32_t)f.bounding_calc_type;
-    c.planes_count = nrec, c.cascade_planes = out.planes.data();
+    port::cull::SunShadow& cl = out.cull;
+    cl.box_test_fn = f.box_test_fn, cl.box_test_adj = f.box_test_adj;
+    cl.sphere_test_fn = f.sphere_test_fn, cl.sphere_test_adj = f.sphere_test_adj;
+    cl.cascade_count = f.cascade_count, cl.unk_2b0 = (int32_t)f.bounding_calc_type;
+    cl.planes_count = nrec, cl.cascade_planes = out.planes.data();
+
+    // ---- view_slots_shadow_bind's cascade part on the bind block and E's views
+    if (!out.view_update_run) return out.bind_left = "the view update did not run", true;
+    if (!more.bind) return out.bind_left = "no bind block", true;
+    if (!more.e_views || more.e_view_count < 8) return out.bind_left = "E's views not handed over (8 needed)", true;
+    constexpr size_t kBdHead = 0x700;
+    const std::vector<uint8_t>& bb = *more.bind;
+    if (bb.size() < kBdHead + 8 * 0x628) return why = "the bind block is short", false;
+    const uint8_t* bd = bb.data();
+    {
+        // (check values: F's words as the bind finds them, the records but for the cull's boxes)
+        int32_t bn = 0;
+        float o2d = 0, o2f = 0;
+        uint32_t brec = 0;
+        get(bd, 0x00, bn), get(bd, 0x04, o2d), get(bd, 0x08, o2f), get(bd, 0x10, brec);
+        uint32_t eq = (bn == f.cascade_count) + !std::memcmp(&o2d, &f.lispsm_near_offset, 4) + !std::memcmp(&o2f, &f.lispsm_far_offset, 4) + (brec == nrec);
+        out.bind_checks = 4, out.bind_equal = eq;
+        uint32_t req = 0, rn = 0;
+        for (uint32_t k = 0; k < nrec && k < 8; k++) {
+            const uint8_t* r = bd + kBdHead + 0x628 * k;
+            const ps::CascadeFitRecord& R = o.records[k];
+            auto same = [&](size_t off, const void* p, size_t n) { rn++, req += !std::memcmp(r + off, p, n); };
+            same(0x130, &R.same_point_epsilon, 4), same(0x138, R.corner_min, 12), same(0x144, &R.near_distance, 4);
+            same(0x148, R.corner_max, 12), same(0x154, &R.far_distance, 4), same(0x158, R.light_view, 0x30);
+            same(0x188, R.light_proj, 0x40), same(0x1c8, R.warp_view, 0x30), same(0x1f8, R.warp_proj, 0x40);
+            same(0x238, R.planes_view, 0x30), same(0x268, R.planes_proj, 0x40), same(0x2e8, R.camera_view, 0x30);
+            same(0x318, R.camera_proj, 0x40), same(0x490, &R.planes.plane_count, 4), same(0x494, R.planes.planes, sizeof R.planes.planes);
+            same(0x614, &R.fit_type, 1), same(0x618, R.fit_offset, 8), same(0x620, R.fit_scale, 8);
+            same(0x80 + 0x48, &R.body.current, 4), same(0x80 + 0x4c, R.body.corners, 0x60), same(0x80 + 0xac, &R.body.diameter, 4);
+        }
+        out.rec_equal = req, out.rec_checks = rn;
+    }
+    // (the cull's caster boxes and F's target words, as the bind finds them)
+    for (uint32_t k = 0; k < nrec; k++) {
+        const uint8_t* r = bd + kBdHead + 0x628 * k;
+        get(r, 0x358, o.records[k].boxes), get(r, 0x478, o.records[k].union_box);
+    }
+    get(bd, 0x0c, f.unk_310), get(bd, 0x14, f.unk_408), get(bd, 0x18, f.unk_428);
+    hc.bias = reinterpret_cast<const float*>(bd + 0x40);
+    std::memcpy(hc.k.got, bd + 0x80, sizeof hc.k.got);
+    get(bd, 0x1c, hc.k.depth_mode);
+    hc.k.direct_update = [](void* p, int32_t mode) {   // (the cascade projections are 0xf8 bytes: P+0xf0 is theirs)
+        ps::direct_projection_update(*static_cast<ps::ShadowCascadeProjection*>(p), mode);
+    };
+    uint64_t unk_470 = 0;
+    get(bd, 0x38, unk_470);
+    // (the cascade cameras and projections at the bind's indices)
+    const int32_t nb = f.cascade_count;
+    if (nb > 4) return out.bind_left = "more than 4 cascades (the block's)", true;
+    size_t ncam = 1, nproj = 1;
+    for (int32_t k = 0; k < nb; k++) {
+        const uint32_t vw = 0;   // (the main view's)
+        const int64_t ci = ((uint64_t)k < a.camera_count && (uint32_t)a.camera_stride > vw) ? vw + (int64_t)(int32_t)((uint32_t)a.camera_stride * (uint32_t)k) : 0;
+        uint32_t pj = 0;
+        get(bd, 0x130 + 4 * k, pj);
+        ncam = std::max(ncam, (size_t)ci + 1), nproj = std::max(nproj, (size_t)pj + 1);
+        uint64_t fn = 0;
+        get(bd, 0x6c0 + 8 * k, fn);
+        if (fn != kCascadeCameraUpdate) return out.bind_left = "a cascade camera's vfunc +0x20 is not f_8025d0a0", true;
+    }
+    if (ncam > 64 || nproj > 64) return why = "a cascade slot index past the host's", false;
+    o.cameras.assign(ncam, {}), o.projections.assign(nproj, {});
+    o.proj_vtables.assign(nproj, {});
+    for (int32_t k = 0; k < nb; k++) {
+        uint32_t pj = 0;
+        get(bd, 0x130 + 4 * k, pj);
+        const uint8_t* s = bd + 0x140 + 0x160 * k;
+        std::memcpy(&o.projections[pj], s, 0xf8);
+        std::memcpy(o.proj_vtables[pj].data(), s + 0xf8, 13 * 8);
+        o.projections[pj].vtable = reinterpret_cast<uint64_t>(o.proj_vtables[pj].data());
+    }
+    a.cameras = o.cameras.data(), a.projections = o.projections.data();
+    // (E's views: view_camera_set reads each one's +0x468 / +0x46a and writes the rest; F kept in the engine's bytes)
+    o.views.assign(more.e_view_count, {});
+    o.frustums.assign(more.e_view_count, {});
+    for (uint32_t i = 0; i < more.e_view_count; i++) {
+        const uint8_t* v = more.e_views + 0x480ull * i;
+        get(v, 0x468, o.views[i].plane_flags), o.views[i].flags = v[0x46a];
+        std::memcpy(o.frustums[i].data(), v + 0x60, 0x270);
+    }
+    hc.views = o.views.data(), hc.frustums = &o.frustums;
+    port::view::CameraViewArray arr;
+    arr.view_count = more.e_view_count, arr.views = o.views.data();
+    try {
+        ps::sun_shadow_cascade_cameras_bind(a, 0, arr, &unk_470);
+    } catch (const std::exception& e) {
+        return out.bind_left = e.what(), true;
+    }
+    out.bind_run = true;
+    {
+        // (check values: views 5.. as handed over, after the bind: the view, its inverse, F's planes and box, the
+        // flags and the cull volume)
+        uint32_t eq = 0, nchk = 0;
+        for (int32_t k = 0; k < nb; k++) {
+            const uint32_t i = (uint32_t)k + 5;
+            const uint8_t* v = more.e_views + 0x480ull * i;
+            const port::view::CameraView& w = o.views[i];
+            auto same = [&](size_t off, const void* p, size_t n) { nchk++, eq += !std::memcmp(v + off, p, n); };
+            same(0x00, &w.view, 0x30), same(0x30, &w.inverse_view, 0x30), same(0x46a, &w.flags, 1);
+            same(0x60, o.frustums[i].data(), 0x270);
+            same(0x2f0, w.volume.min, 12), same(0x300, w.volume.max, 12), same(0x3d0, &w.volume.plane_count, 4);
+            for (int p = 0; p < w.volume.plane_count && p < 6; p++) same(0x310 + 0x20 * p, w.volume.planes[p].normal, 16), same(0x320 + 0x20 * p, &w.volume.planes[p].d, 4);
+            // (the cascade's transform: F+0x148 times the view)
+            float pr[16];
+            std::memcpy(pr, o.frustums[i].data() + 0x148, sizeof pr);
+            std::memcpy(out.proj[k], pr, sizeof pr);
+            ps::proj_times_view(out.view_proj[k], pr, &w.view.rows[0][0]);
+        }
+        out.bind_equal += eq, out.bind_checks += nchk;
+    }
+
+    // ---- ubo_shadow_cascade_write's cascade words on the words block
+    if (!more.words) return out.bind_left = "no cascade words block", true;
+    if (more.words->size() < 0x80) return why = "the cascade words block is short", false;
+    float inv[12];
+    std::memcpy(inv, more.words->data(), sizeof inv);
+    ps::ShadowCascadeWordDefaults dw;
+    dw.identity = reinterpret_cast<const float*>(more.words->data() + 0x40);   // (g_84d65840 as the block took it)
+    dw.texel = reinterpret_cast<const float*>(more.words->data() + 0x30);
+    ps::ShadowCascadeWords cw;
+    ps::shadow_cascade_words(a, 0, inv, dw, cw);
+    static_assert(sizeof cw == sizeof out.words);
+    std::memcpy(out.words, &cw, sizeof cw);
+    out.words_run = true;
     return true;
 }
 

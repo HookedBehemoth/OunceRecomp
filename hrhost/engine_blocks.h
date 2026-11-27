@@ -30,6 +30,10 @@ enum {
     EB_TERA_CUBE_MASKS = 0x22d00,   /* | stage slot << 4 | tera view: pass 7's mask (0x21000's layout; its camera and drawer view in it) */
     EB_TERA_MASK_IN = 0x21c00,      /* | camera << 4 | tera view: mirror_tera_mask_inputs */
     EB_TERA_SELECT_IN = 0x21d00,    /* | stage slot: mirror_tera_select_entry */
+    EB_SHADOW_VIEW_UPDATE = 0x23500, /* | view: mirror_shadow_view_update, sun_shadow_view_update's inputs at its entry */
+    EB_SHADOW_LIGHT = 0x23600,      /* | view: mirror_shadow_light, the light's directions after its vfunc +0x88 */
+    EB_SHADOW_BIND = 0x23700,       /* | view: mirror_shadow_bind, view_slots_shadow_bind's F words and records at its entry */
+    EB_SHADOW_WORDS = 0x23800,      /* | view: mirror_shadow_words, ubo_shadow_cascade_write's view 0 inverse and texel default */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {  /* (sorted by nothing; eb_find) */
     {3, 1, "c3: the main view's gsys_context copy"},
@@ -81,6 +85,10 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_TERA_BINDS, 0x10, "the Ground drawer's texture slot inputs | pass"},
     {EB_TERA_CUBE_MASKS, 0x40, "pass 7's mask | stage slot << 4 | tera view"},
     {EB_TERA_MASK_INS, 0x400, "tera_view_mask_build's inputs | stage slot << 8 | camera << 4 | tera view"},
+    {EB_SHADOW_VIEW_UPDATE, 0x100, "sun_shadow_view_update's inputs at its entry | view"},
+    {EB_SHADOW_LIGHT, 0x100, "the sun light's directions in sun_shadow_view_update | view"},
+    {EB_SHADOW_BIND, 0x100, "view_slots_shadow_bind's F words and cascade records at its entry | view"},
+    {EB_SHADOW_WORDS, 0x100, "ubo_shadow_cascade_write's view 0 inverse view and texel default | view"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 /* (the entry holding id, or null) */

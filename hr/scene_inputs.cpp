@@ -592,6 +592,40 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
         std::memcpy(out.data(), engine_c3.data(), a);
         if (n > b) std::memcpy(out.data() + b, engine_c3.data() + b, n - b);
     }
+    if (shadows && shadow_words_on) {   // (the cascade words on the ports, hr/shadow_port.h: m25 whole, m7, m8, m9 from it)
+        put(out, ctx::shadow_block__cascade_matrices, shadow_words, sizeof shadow_words);
+        put(out, ctx::shadow_cascade_matrices, shadow_words, 0x100);
+        put(out, ctx::shadow_cascade_splits, shadow_words + 0x110 / 4, 0x10);
+        put(out, ctx::shadow_texel_scale, shadow_words + 0x120 / 4, 8);
+    }
+}
+
+uint32_t BlankScene::shadow_words_engine_equal(const float* w, uint32_t& n, std::string* detail) const {
+    uint32_t eq = 0;
+    n = 0;
+    auto cmp = [&](const char* name, uint32_t at, const void* p, size_t len) {
+        n++;
+        if (engine_c3.size() < at + len) return;
+        if (!std::memcmp(engine_c3.data() + at, p, len)) return void(eq++);
+        if (!detail) return;
+        int shown = 0;
+        *detail += std::string(" ") + name + ":";
+        for (size_t i = 0; i < len && shown < 4; i += 4) {
+            uint32_t a, b;
+            std::memcpy(&a, engine_c3.data() + at + i, 4), std::memcpy(&b, static_cast<const uint8_t*>(p) + i, 4);
+            if (a == b) continue;
+            float fa, fb;
+            std::memcpy(&fa, &a, 4), std::memcpy(&fb, &b, 4);
+            char t[96];
+            std::snprintf(t, sizeof t, " +%#zx engine %.9g port %.9g", i, fa, fb);
+            *detail += t, shown++;
+        }
+    };
+    cmp("m7", ctx::shadow_cascade_matrices, w, 0x100);
+    cmp("m8", ctx::shadow_cascade_splits, w + 0x110 / 4, 0x10);
+    cmp("m9", ctx::shadow_texel_scale, w + 0x120 / 4, 8);
+    cmp("m25", ctx::shadow_block__cascade_matrices, w, 0x128);
+    return eq;
 }
 
 void BlankScene::prepare_shadow(float aspect) {

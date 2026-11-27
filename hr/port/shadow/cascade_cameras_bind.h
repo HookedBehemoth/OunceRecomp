@@ -45,10 +45,18 @@ static_assert(offsetof(ShadowCascadeCamera, view) == 8 && offsetof(ShadowCascade
 struct ShadowCascadeProjection {
     uint64_t vtable = 0;                  // +0x00
     uint8_t dirty = 0;                    // +0x08: = 1
-    uint8_t unk_09[0x98 - 9] = {};
+    uint8_t unk_09 = 0;                   // +0x09
+    uint8_t depth_swap = 0;               // +0x0a (ldrb): != 0: f_80353bc0's near and far NDC depths swapped
+    int8_t depth_mode = 0;                // +0x0b (ldrsb): f_80353bc0's depth mode; 2: the global one ([[g_84ca5858]])
+    uint8_t unk_0c[0x98 - 0xc] = {};
     float matrix[16] = {};                // +0x98: the direct matrix (row-major)
-    uint8_t unk_d8[0xf0 - 0xd8] = {};
-    uint8_t dirty_f0 = 0;                 // +0xf0: = 1
+    // (f_80353bc0's, direct_projection_update.h: from the matrix's inverse at the NDC corners)
+    float near_z = 0;                     // +0xd8: -(corner 0's z)
+    float far_z = 0;                      // +0xdc: -(corner 4's z)
+    float fovy = 0;                       // +0xe0: 2 atan2f(height / 2, near) when matrix[3][2] < -0.5, else 0
+    float aspect = 0;                     // +0xe4: width / height
+    float offset[2] = {};                 // +0xe8: the centre over the width / height
+    uint8_t dirty_f0 = 0;                 // +0xf0: = 1 (f_80353bc0 runs on it, then 0)
     uint8_t unk_f1[7] = {};
 };
 static_assert(offsetof(ShadowCascadeProjection, matrix) == 0x98 && offsetof(ShadowCascadeProjection, dirty_f0) == 0xf0 &&

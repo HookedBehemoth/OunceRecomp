@@ -91,7 +91,8 @@ static_assert(sizeof(ShadowBodyPolygonList) == 0x18);
 /// The cascade record's convex body (R+0x80, exact layout over the fields read): the frustum slice's 8 corners and its
 /// faces, as sun_shadow_slice_body 0x807352f0 builds them (UNVERIFIED)
 struct ShadowBody {
-    uint8_t unk_00[0x18] = {};
+    ShadowBodyPolygonList segments;       // +0x00: the cut segments of a plane clip (2-vertex polygons; f_835671e0
+                                          // collects them, f_835676d0 chains them into the cap)
     ShadowBodyPolygonList lists[2];       // +0x18, +0x30: the current one is lists[current] (current >= 2: lists[0])
     uint32_t current = 0;                 // +0x48: f_80735d70 fills lists[current ^ 1 (bit 0)], then flips it
     float corners[8][3] = {};             // +0x4c: (-1, -1), (1, -1), (1, 1), (-1, 1) at the near z, then the far z

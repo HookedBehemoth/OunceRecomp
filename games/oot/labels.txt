@@ -275,6 +275,7 @@
 80668370 pass_scene_layers_b              # work/assets/native/engine-frame.md: more scene layers
 80660320 pass_scene_pipeline              # work/assets/native/engine-frame.md, the 3D render pipeline (stage driver: 9 SignalEvent / 10 WaitEvent)
 806602e0 pass_scene_pipeline_entry        # work/assets/native/engine-layers.md 6.1: hook +0x58 listener: calls the 3D scene pipeline
+8025d0a0 cascade_camera_update            # hr/shadow_port.cpp: the sun shadow cascade camera's vfunc +0x20 (vtable 0x84c18b30): C+8..+0x37 = C+0x38..+0x67
 8025dae0 pass_set_rt_b                    # work/assets/native/engine-frame.md: SET_RT wrapper
 83572be0 pass_shadow_copy                 # work/assets/native/rt-alloc.md: "copy" target (persistent DTA)
 8028ca00 pass_skin_shading                # work/assets/native/engine-frame.md: "Blur0", "Blur1", "Reduce", "skin_shading"
@@ -2318,6 +2319,7 @@
 83566e20 shadow_body_clip_box_affine      # hr/port/shadow/cascade_record_fit.cpp: a box's corners through a 3x4, then shadow_body_clip_faces
 83566c90 shadow_body_clip_frustum         # hr/port/shadow/cascade_record_fit.cpp: the unit cube through a 4x4's inverse, then shadow_body_clip_box_projected
 80359c80 direct_projection_set            # hr/port/shadow/cascade_cameras_bind.cpp: a direct projection's matrix (+0x98) with a rotation (1..5 swap / negate rows 0 and 1), dirty bytes +8 / +0xf0
+80353bc0 direct_projection_update         # hr/port/shadow/direct_projection_update.cpp: the direct projection's virtual +0x48 (vtable slot 0x84c18e38): with +0xf0 == 1, near / far / fovy / aspect / offset (+0xd8..+0xec) from the matrix's inverse at the NDC corners
 80ea2c20 scene_bf0_mode_set               # hr/port/env/rendering_mode.cpp: [o]+0xb = 1 and +0x40 bit 6 clear for w1 bit 0, else 7 and set
 80ea2c60 scene_bf0_level_set              # hr/port/env/rendering_mode.cpp: +0x38 = w1; w1 <= 2: +0x1c = g_83f28e88[w1]; leaving 2: +0x18 = +0x1c
 80ea2dc0 cube_far_fade_set                # hr/port/env/rendering_mode.cpp: +0x1c = max(far - *f_80ea2e30(..), 0), +0x20 = max(+0x1c + 0.01, far)

@@ -15,7 +15,8 @@
 //    [A+0x280] + 0x15d0 · (view < A+0x278 ? view : 0);
 //  - matrices[k] (m7 row k, m25 +0x40k), k = 0..3: k < F+0x250 (signed): R = [F+0x390] + 0x628 · (k < F+0x388 ? k :
 //    0); R+0x2a8 (the texture matrix), times view0's inverse view (+0x30, 3x4; the product form of
-//    shadow/cascade_record_fit.h step 1) when [A+8]+0x1bd8 == 1; else (and disabled) the identity g_84d65840;
+//    shadow/cascade_record_fit.h step 1) when [A+8]+0x1bd8 == 1; else (and disabled) the 4x4 at g_84d65840 (game data,
+//    adrp / add; Kokiri's run holds zeros but [3][3] = 1, not the identity);
 //  - splits[k] (m8, m25 +0x110): k < F+0x250: [F+0x330][k + 1] - (A+0x370 bit 0 ? A+0x374 : +0); else
 //    g_83e400f0[k] (0, FLT_MAX, FLT_MAX, FLT_MAX); disabled: (0, FLT_MAX, FLT_MAX, FLT_MAX);
 //  - texel (m25 +0x100): (w, h, 1 / w, 1 / h), w = (float) F+0x408, h = (float) F+0x428 (scvtf); disabled: the 16
@@ -24,7 +25,7 @@
 //
 // Game state read (hr takes it from captures): the config bytes above and +0x1b38 / +0x1bd8, A+0x278 / 0x280 /
 // 0x360 / 0x370 / 0x374, F+0x250 / 0x330 / 0x388 / 0x390 / 0x408 / 0x428, the records' R+0x2a8, view0's inverse view,
-// the identity g_84d65840 and [g_84caa408]'s 16 bytes.
+// the 4x4 at g_84d65840 and [g_84caa408]'s 16 bytes.
 #pragma once
 
 #include <cstdint>
@@ -43,7 +44,7 @@ struct ShadowCascadeWords {
 
 /// The inputs the engine takes from globals
 struct ShadowCascadeWordDefaults {
-    const float* identity = nullptr;      // g_84d65840 (sead's identity 4x4, built at start-up)
+    const float* identity = nullptr;      // the 4x4 at g_84d65840 (game data: zeros but [3][3] = 1 in Kokiri's run)
     const float* texel = nullptr;         // [g_84caa408] (0x83f28e30 in the image)
 };
 

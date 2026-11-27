@@ -54,7 +54,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'shadow/cascade_planes_build.cpp', 'shadow/sun_shadow_cascade_setup.cpp', 'shadow/sun_shadow_vsm_pass.cpp',
     'shadow/cascade_light_basis.cpp', 'math/look_at.cpp',
     'shadow/sun_shadow_slice_body.cpp', 'math/mtx44_inverse.cpp', 'shadow/sun_shadow_lispsm_fit.cpp',
-    'shadow/sun_shadow_record_refit.cpp', 'shadow/sun_shadow_split_update.cpp', 'shadow/view_focus_smooth.cpp', 'shadow/sun_shadow_view_update.cpp', 'shadow/shadow_target_sync.cpp', 'shadow/cascade_record_fit.cpp', 'shadow/cascade_cameras_bind.cpp', 'shadow/shadow_cascade_words.cpp',
+    'shadow/sun_shadow_record_refit.cpp', 'shadow/sun_shadow_split_update.cpp', 'shadow/view_focus_smooth.cpp', 'shadow/sun_shadow_view_update.cpp', 'shadow/shadow_target_sync.cpp', 'shadow/cascade_record_fit.cpp', 'shadow/cascade_cameras_bind.cpp', 'shadow/shadow_cascade_words.cpp', 'shadow/shadow_body_clip.cpp', 'shadow/direct_projection_update.cpp',
     'model/instance_set_create.cpp', 'model/shape_item_init.cpp', 'model/shape_item_lod.cpp',
     'model/shape_item_create.cpp', 'model/instance_setup_path_flags.cpp',
     'model/variant_flag.cpp', 'model/shape_pass_bits.cpp', 'model/cascade_mask.cpp',
