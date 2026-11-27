@@ -3822,6 +3822,23 @@ static void queue_build_take(uint64_t x0) {
             int32_t lc = 0;
             sread(L + 0x32b4, &lc, 4);
             if (lc > 0 && lc <= 0x10000) qb_obj(rq(L + 0x32b8), 8u * lc);   /* (the queue list as at the entry) */
+            /* (the queues listed before the entry (by f_80074b60 / dynres_update / dynres_ratio_listener, 0x800751c0 /
+               0x8007c738 / 0x80077348): each queue's 0x30, its records 0x18 and their items' first 0x30) */
+            int32_t ln = 0;
+            sread(L + 0x32b0, &ln, 4);
+            if (ln > lc) ln = lc;
+            for (int32_t k = 0; k < ln; k++) {
+                const uint64_t Q = rq(rq(L + 0x32b8) + 8ull * k);
+                int32_t n = 0;
+                if (!qb_obj(Q, 0x30)) continue;
+                sread(Q + 0x2c, &n, 4);
+                const uint64_t R = rq(Q + 0x20);
+                if (n <= 0 || n > 0x40000 || !qb_obj(R, 8u * n)) continue;
+                for (int32_t j = 0; j < n; j++) {
+                    const uint64_t r = rq(R + 8ull * j);
+                    if (qb_obj(r, 0x18)) qb_obj(rq(r + 0x10), 0x30);
+                }
+            }
             uint32_t nv = 0;
             sread(L + 0x3278, &nv, 4);
             const uint64_t views = rq(L + 0x3280);

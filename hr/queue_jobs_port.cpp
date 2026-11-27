@@ -50,6 +50,10 @@ struct QueuePortFrame {
     std::deque<std::vector<pr::JobEntry>> job_entries;
     std::deque<std::vector<pr::JobEntry*>> job_pointers;
     std::map<uint64_t, pr::ViewQueue*> queue_of;   // (a guest queue V+0x1d8+0x100q -> its host copy)
+    std::deque<pr::ViewQueue> pre_queues;          // (the queues listed before the entry, and their records and items)
+    std::deque<pr::ShapeListRecord> pre_records;
+    std::deque<pr::ShapeListItem> pre_items;
+    std::map<uint64_t, pr::ShapeListItem*> pre_item_of;
 };
 
 namespace {
@@ -155,30 +159,59 @@ bool build_one(const GuestObjects& go, uint64_t M, uint64_t tls) {
             }
         }
         m.layers = F->layer_ptrs.data();
-        // (the queue list's entries listed before the entry (L+0x32b0 not 0): the engine's pointers, to the views' queues)
-        std::string pre;
+        // (the queues listed before the entry (L+0x32b0 not 0): other systems' queues, listed by f_80074b60 /
+        // dynres_update / dynres_ratio_listener (0x800751c0 / 0x8007c738 / 0x80077348); the build finishes and sorts them
+        // too. Host copies: the queue words, its records and their items' +0x10 / +0x1e / +0x28 as at the entry)
+        size_t pre_queues = 0, pre_records = 0;
         for (int32_t i = 0; i < m.layer_count; i++) {
             pr::QueueLayer& l = F->layers[i];
             const uint64_t L = need<uint64_t>(go, LA + 8ull * i, "the layers [M+0x38]");
             const uint64_t LL = need<uint64_t>(go, L + 0x32b8, "a layer's ranges +0x3200");
             for (int32_t k = 0; k < std::min(l.list_count, l.list_capacity); k++) {
                 const uint64_t q = need<uint64_t>(go, LL + 8ull * k, "a layer's queue list [L+0x32b8] 8 x capacity");
-                const auto it = F->queue_of.find(q);
-                char b[96];
-                std::snprintf(b, sizeof b, " %d:%#llx%s", i, (unsigned long long)q, it == F->queue_of.end() ? "(not a view queue)" : "");
-                pre += b;
-                if (it == F->queue_of.end()) continue;
-                l.list[k] = it->second;
+                if (const auto it = F->queue_of.find(q); it != F->queue_of.end()) {
+                    l.list[k] = it->second;
+                    continue;
+                }
+                pr::ViewQueue& y = F->pre_queues.emplace_back();
+                F->queue_of[q] = &y;
+                const char* what = "a queue listed before the entry (0x30)";
+                y.flags = need<uint8_t>(go, q + 0x8, what), y.item_bit = need<uint8_t>(go, q + 0x9, what);
+                y.sort_mode = need<int32_t>(go, q + 0xc, what);
+                y.required_mask = need<uint32_t>(go, q + 0x10, what), y.present_mask = need<uint32_t>(go, q + 0x14, what);
+                y.item_bits = need<uint32_t>(go, q + 0x18, what), y.capacity = need<int32_t>(go, q + 0x28, what);
+                const int32_t n = need<int32_t>(go, q + 0x2c, what);
+                std::vector<pr::ShapeListRecord*>& rs = F->records.emplace_back();
+                if (n > 0) {
+                    const uint64_t RA = need<uint64_t>(go, q + 0x20, what);
+                    for (int32_t j = 0; j < n; j++) {
+                        const uint64_t r = need<uint64_t>(go, RA + 8ull * j, "a listed queue's record pointers (8 x count)");
+                        pr::ShapeListRecord& x = F->pre_records.emplace_back();
+                        const char* rw = "a listed queue's record (0x18)";
+                        x.sort_key = need<uint64_t>(go, r, rw), x.mask = need<uint32_t>(go, r + 8, rw);
+                        x.sub_index = need<uint16_t>(go, r + 0xc, rw), x.state = need<uint16_t>(go, r + 0xe, rw);
+                        const uint64_t I = need<uint64_t>(go, r + 0x10, rw);
+                        auto [ii, fresh] = F->pre_item_of.emplace(I, nullptr);
+                        if (fresh) {
+                            pr::ShapeListItem& it = F->pre_items.emplace_back();
+                            const char* iw = "a listed queue record's item (0x30)";
+                            it.unk_10 = need<uint32_t>(go, I + 0x10, iw), it.flags = need<uint16_t>(go, I + 0x1e, iw);
+                            it.unk_28 = need<uint32_t>(go, I + 0x28, iw);
+                            ii->second = &it;
+                        }
+                        x.item = ii->second;
+                        rs.push_back(&x);
+                        pre_records++;
+                    }
+                }
+                y.records = rs.data(), y.record_count = (int32_t)rs.size();
+                l.list[k] = &y;
+                pre_queues++;
             }
         }
-        const bool outside = pre.find("not a view") != std::string::npos;
-        if (!pre.empty()) std::fprintf(stderr, "hr: draw queues port at present %lld: manager %#llx: listed at the entry:%s\n", go.present, (unsigned long long)M, pre.c_str());
-        if (outside) {
-            std::string vq;
-            for (const auto& [g, h] : F->queue_of) vq += " " + std::to_string(g);
-            std::fprintf(stderr, "hr: draw queues port: the views' queues:%s (views at %#llx)\n", vq.c_str(), (unsigned long long)need<uint64_t>(go, need<uint64_t>(go, LA, "") + 0x3280, ""));
-            throw Missing{"a listed queue outside the layer's views"};
-        }
+        if (pre_queues)
+            std::fprintf(stderr, "hr: draw queues port at present %lld: manager %#llx: %zu queues (%zu records) listed before the build, taken as handed over\n",
+                         go.present, (unsigned long long)M, pre_queues, pre_records);
         // (the hand-over's layer words: a list that would outgrow its capacity is the engine's unmodelled case)
         std::string words;
         bool over = false;
