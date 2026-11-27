@@ -239,6 +239,27 @@ public:
         std::vector<uint8_t> table;
     };
     virtual const WaterListInputs* water_list_inputs() const { return nullptr; }
+    /// The model setup ports' game-state inputs per live unit (engine block 0x21f00, model_mirror.c model_setup_rec;
+    /// hr/port/model shape_item_create / shape_item_init / instance_setup_path_flags), kept from the unit's setup. The
+    /// bfres user data is file data (not here)
+    struct ModelSetupInputs {
+        uint32_t instance = ~0u;           // (the hr instance of the unit; ~0: none)
+        uint64_t unit = 0;                 // (guest)
+        bool init_seen = false;            // model_unit_init 0x8051c740 ran for it with the mirror on
+        uint8_t view_lists = 0;            // b[R+0x1a], R the init record
+        uint8_t unk_1b = 0;                // b[R+0x1b]
+        bool has_instancing = false;       // [R+0x20] != 0
+        int32_t inst_count = 0;            // its InstancingBlock w+0
+        uint8_t inst_flags = 0, inst_unk6 = 0;   // b+4, b+6
+        bool setup_seen = false;           // model_instance_setup reached its occluder fragment (0x80514dc0)
+        uint32_t setup_190 = 0;            // w[setup+0x190]
+        bool record_bit9_set = false;      // [sp+0x20] bit 0 after the material loop
+        std::vector<uint16_t> record_flags;   // h[[Q+0x18] + 0xc i + 8], i < w[Q+0x10] (at most 64), Q = [[model+0x78]+0x18], there
+        uint32_t scene_hash = 0;           // w[S+0x3dc], S = [[unit+0xd8]+0x60]: the overrides' key. S names the unit's owner
+        std::string scene_name;            // (the C string at [S+0x3d0]: the owner's name, e.g. "Animal_Cucco", not the stage's)
+        std::vector<uint8_t> entry_0d;     // per shape k (as shape_item_init 0x80511fd0 saw it): b[[unit+0x100] + 0x70 k + 0xd]
+    };
+    virtual const std::vector<ModelSetupInputs>* model_setup_inputs() const { return nullptr; }
     /// The primitive pass_closest_surface draws a plain water item with (engine block 0x20200, file-like: built once at
     /// the module's setup; work/handover/compare.md "Water Temple plain items"): the vertex object's attribute states
     /// (16 x 4 bytes, V+0xe44) and stream states (16 x 8, V+0xe88), its vertex buffers' bytes, the index bytes, their
@@ -408,6 +429,9 @@ public:
     /// are guest addresses, resolved against the hand-over's own tables (hr/terrain_records.h draws it). null: not
     /// handed over (hr draws its own tile walk, hr/terrain.h)
     struct TerrainSelection {
+        /// The pass's terrain draw ran at the compared present (its pass block 0x21100 | pass is that present's): false,
+        /// the game drew no terrain in this layer (the handed-over stage is an earlier present's)
+        bool pass_drawn = true;
         /// A record (TeraRecord 0x80 bytes) at guest address `guest`; its node +0x38 and main placement node +0x28
         /// are guest addresses of `nodes` (or 0), the neighbours +0x58 and +0x78 are not read
         struct Record {
@@ -730,6 +754,13 @@ public:
     bool sun_shadow_given = false;
     const SunShadowRecord* sun_shadow_record() const override { return sun_shadow_given ? &sun_shadow_rec : nullptr; }
     const std::vector<WaterItem>* water_list() const override { return water_list_given ? &water_items : nullptr; }
+    /// The water list port's inputs (SceneInputs::water_list_inputs), handed over when water_list_in_given
+    WaterListInputs water_list_in;
+    bool water_list_in_given = false;
+    const WaterListInputs* water_list_inputs() const override { return water_list_in_given ? &water_list_in : nullptr; }
+    std::vector<ModelSetupInputs> model_setup_in;
+    bool model_setup_given = false;
+    const std::vector<ModelSetupInputs>* model_setup_inputs() const override { return model_setup_given ? &model_setup_in : nullptr; }
     WaterPrimitive water_prim;
     const WaterPrimitive* water_primitive() const override { return water_prim.index.empty() ? nullptr : &water_prim; }
     std::map<uint32_t, WaterPrimitive> water_box_prims;   // (by shape, SceneInputs::water_box_primitive)

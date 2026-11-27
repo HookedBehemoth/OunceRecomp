@@ -1310,6 +1310,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             std::memcpy(sel.mask.data(), m, mh[4]);
             const uint8_t* p8 = pb->data();
             sel.pass = (uint8_t)w.pass, sel.scene_flags_21 = p8[8], sel.cascades_disabled = p8[9] & 1;
+            sel.pass_drawn = at_pass == present;
             std::memcpy(&sel.resolution, p8 + 12, 4), std::memcpy(sel.mesh_index_count, p8 + 16, 24);
             uint32_t gate_on = 0, gate_zero = 0;
             std::memcpy(&gate_on, p8 + 40, 4), std::memcpy(&gate_zero, p8 + 44, 4);
@@ -1574,6 +1575,119 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             scene.water_list_given = true;
             logf("hr mirror draw at present %lld: water-volume list of present %lld: %u items:%s", (long long)present, at, n, names.c_str());
+        }
+        // (the model setup ports' inputs per live unit (engine block 0x21f00, model_mirror.c model_setup_rec, mirrored here))
+        {
+            struct Rec {
+                uint64_t unit;
+                uint8_t init_seen, view_lists, unk_1b, has_instancing;
+                int32_t inst_count;
+                uint8_t inst_flags, inst_unk6, setup_seen, record_bit9_set;
+                uint32_t setup_190, scene_hash;
+                uint16_t n_records, n_shapes;
+                char scene_name[64];
+                uint16_t record_flags[64];
+                uint8_t entry_0d[128];
+            };
+            long long at = -1;
+            if (const std::vector<uint8_t>* b = engine_block_at(0x21f00, at); b) {
+                const bool ok = b->size() % sizeof(Rec) == 0;
+                const size_t n = ok ? b->size() / sizeof(Rec) : 0;
+                scene.model_setup_in.clear();
+                uint32_t matched = 0, inited = 0, setup = 0;
+                std::map<std::string, uint32_t> scenes;
+                for (size_t i = 0; i < n; i++) {
+                    Rec r;
+                    std::memcpy(&r, b->data() + i * sizeof r, sizeof r);
+                    hr::SceneInputs::ModelSetupInputs& m = scene.model_setup_in.emplace_back();
+                    const auto u = inst_of_unit.find(r.unit);
+                    m.instance = u != inst_of_unit.end() ? u->second : ~0u;
+                    m.unit = r.unit, m.init_seen = r.init_seen, m.view_lists = r.view_lists, m.unk_1b = r.unk_1b, m.has_instancing = r.has_instancing;
+                    m.inst_count = r.inst_count, m.inst_flags = r.inst_flags, m.inst_unk6 = r.inst_unk6;
+                    m.setup_seen = r.setup_seen, m.setup_190 = r.setup_190, m.record_bit9_set = r.record_bit9_set;
+                    m.record_flags.assign(r.record_flags, r.record_flags + std::min<uint16_t>(r.n_records, 64));
+                    m.scene_hash = r.scene_hash, m.scene_name.assign(r.scene_name, strnlen(r.scene_name, sizeof r.scene_name));
+                    m.entry_0d.assign(r.entry_0d, r.entry_0d + std::min<uint16_t>(r.n_shapes, 128));
+                    matched += m.instance != ~0u, inited += m.init_seen, setup += m.setup_seen;
+                    if (m.setup_seen) scenes[m.scene_name]++;
+                }
+                scene.model_setup_given = ok;
+                std::string sc;
+                for (const auto& [name, c] : scenes) sc += " " + (name.empty() ? std::string("(none)") : name) + " x" + std::to_string(c);
+                logf("hr mirror draw at present %lld: model setup inputs %s (present %lld): %zu units, %u with an hr instance, %u with their init record, %u "
+                     "with the setup's fragment; scenes:%s", (long long)present, ok ? "handed over" : "malformed", at, n, matched, inited, setup, sc.c_str());
+            }
+        }
+        // (the water list port's inputs, view 0 (engine block 0x21e00, model_mirror.c mirror_water_list_inputs; its
+        // structs water_in_head / water_in_item mirrored here): SceneInputs::WaterListInputs. An item's instance is its
+        // [item+0xb8]'s, as the list above maps it; a model item's world rows are its listed block's rows 0-2 (the
+        // vfunc +0x78 result the call copies in, unported); the listed blocks and the table are the check values)
+        {
+            struct Head {
+                uint8_t obj_flags, pad[3];
+                uint32_t view, view_count;
+                int32_t capacity, item_count;
+                uint32_t items_given;
+                float planes[16], columns[16], near_distance, far_distance;
+            };
+            struct ItemRec {
+                uint64_t item, unit18, model, instance;
+                uint32_t slot, shape;
+                int32_t fog_type;
+                float caustics;
+                uint16_t flags;
+                uint8_t model_has_set, pad;
+                uint32_t model_view_mask, model_view_result, pad2;
+                float world[12], sphere[4], model_sphere[4], inst_sphere[4], inst_matrix[12], inst_scale[3];
+                uint32_t inst_view_mask;
+                uint16_t inst_flags, pad3[15];
+            };
+            static_assert(sizeof(ItemRec) == 0x100);
+            long long at = -1;
+            if (const std::vector<uint8_t>* b = engine_block_at(0x21e00, at); b && b->size() >= sizeof(Head)) {
+                hr::SceneInputs::WaterListInputs& w = scene.water_list_in;
+                w = {};
+                Head h;
+                std::memcpy(&h, b->data(), sizeof h);
+                size_t o = sizeof h;
+                bool ok = o + (size_t)h.items_given * sizeof(ItemRec) + 8 <= b->size() && h.items_given <= 0x60;
+                std::map<uint64_t, size_t> of_item;
+                for (uint32_t i = 0; ok && i < h.items_given; i++, o += sizeof(ItemRec)) {
+                    ItemRec r;
+                    std::memcpy(&r, b->data() + o, sizeof r);
+                    hr::SceneInputs::WaterListInputs::Item& it = w.items.emplace_back();
+                    const auto u = r.model ? inst_of_unit.find(r.model) : inst_of_unit.end();
+                    it.instance = u != inst_of_unit.end() ? u->second : ~0u;
+                    it.unit = r.unit18, it.slot = r.slot, it.shape = r.shape, it.fog_type = r.fog_type, it.caustics = r.caustics, it.flags = r.flags;
+                    std::memcpy(it.world, r.world, sizeof it.world), std::memcpy(it.sphere, r.sphere, sizeof it.sphere);
+                    it.model_view_mask = r.model_view_mask, it.model_view_result = r.model_view_result, it.model_has_set = r.model_has_set != 0;
+                    std::memcpy(it.model_sphere, r.model_sphere, 16), std::memcpy(it.inst_sphere, r.inst_sphere, 16);
+                    std::memcpy(it.inst_matrix, r.inst_matrix, 48), std::memcpy(it.inst_scale, r.inst_scale, 12);
+                    it.inst_view_mask = r.inst_view_mask, it.inst_flags = r.inst_flags;
+                    of_item[r.item] = i;
+                }
+                uint32_t listed = 0, tn = 0, model_rows = 0;
+                if (ok) std::memcpy(&listed, b->data() + o, 4), o += 4;
+                ok = ok && listed <= 0x60 && o + (size_t)listed * 0x78 + 4 <= b->size();
+                for (uint32_t k = 0; ok && k < listed; k++, o += 0x78) {
+                    uint64_t item = 0;
+                    std::memcpy(&item, b->data() + o, 8);
+                    w.blocks.emplace_back(b->data() + o + 8, b->data() + o + 0x78);
+                    if (const auto f = of_item.find(item); f != of_item.end() && (w.items[f->second].flags & 8))
+                        std::memcpy(w.items[f->second].model_world, b->data() + o + 8, 48), model_rows++;
+                }
+                if (ok) std::memcpy(&tn, b->data() + o, 4), o += 4;
+                ok = ok && o + tn == b->size();
+                if (ok) w.table.assign(b->data() + o, b->data() + o + tn);
+                w.obj_flags = h.obj_flags, w.view = h.view, w.view_count = h.view_count, w.capacity = h.capacity;
+                std::memcpy(w.side_planes, h.planes, 64), std::memcpy(w.view_columns, h.columns, 64);
+                w.near_distance = h.near_distance, w.far_distance = h.far_distance;
+                scene.water_list_in_given = ok;
+                if (!ok) w = {};
+                logf("hr mirror draw at present %lld: water list port inputs %s (present %lld): obj flags %#x, view %u of %u, capacity %d, %d items (%u given), "
+                     "%u listed (%u model rows from their blocks), table %u bytes", (long long)present, ok ? "handed over" : "malformed", at, h.obj_flags, h.view,
+                     h.view_count, h.capacity, h.item_count, h.items_given, listed, model_rows, tn);
+            }
         }
         // (the plain items' primitives (engine block 0x21900 | shape, model_mirror.c water_primitive_handover; file-like,
         // once): shape 0 the surface quad (water_primitive), 0xb and 0xd the box passes' (water_box_primitive))

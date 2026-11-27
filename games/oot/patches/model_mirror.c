@@ -135,6 +135,8 @@ enum {
     EB_VIEW_C3 = 0x21a00,           /* | b[E+8] (not 0): c3_block, the other views' c3 */
     EB_FOLIAGE_STATE = 0x21b00,     /* mirror_foliage_state */
     EB_FOLIAGE_DISPATCH = 0x21b01,  /* mirror_foliage_dispatch_* */
+    EB_WATER_LIST_IN = 0x21e00,     /* mirror_water_list_inputs (view 0) */
+    EB_MODEL_SETUP_IN = 0x21f00,    /* ms_send: the model setup ports' inputs */
     EB_TERA_MASK_IN = 0x21c00,      /* | camera << 4 | tera view: mirror_tera_mask_inputs */
     EB_TERA_SELECT_IN = 0x21d00,    /* | stage slot: mirror_tera_select_entry */
 };
@@ -167,6 +169,8 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_TERA_SELECT_IN, 0x10, "tera_ground_select's inputs | stage slot"},
     {EB_FOLIAGE_STATE, 1, "the foliage placement's state (mode word, occlusion depth data, fluid velocity texture)"},
     {EB_FOLIAGE_DISPATCH, 1, "the foliage dispatches' state at cull_pass_calls_a"},
+    {EB_WATER_LIST_IN, 1, "water_volume_view_list_build's inputs and check values (view 0)"},
+    {EB_MODEL_SETUP_IN, 1, "the model setup ports' inputs per live unit"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 static void (*eb_raw)(uint32_t, long long, const uint8_t *, uint32_t);
@@ -450,6 +454,115 @@ static void census_log(void) {
         }
 }
 
+/* ---- the model setup ports' inputs (hr/port/model: shape_item_create / shape_item_init / instance_setup_path_flags):
+   per live unit, kept from its setup and sent as engine block EB_MODEL_SETUP_IN at the dump present's fence, one
+   struct model_setup_rec each:
+   - model_unit_init 0x8051c740 (x0 unit, x1 the init record R): b[R+0x1a], b[R+0x1b], [R+0x20] != 0 and its
+     InstancingBlock {w+0, b+4, b+6};
+   - shape_item_init 0x80511fd0 (x1 unit, w2 index k): b[[unit+0x100] + 0x70·k + 0xd] (the entry byte; stride: the
+     umaddl at 0x8051205c with w10 = 0x70);
+   - model_instance_setup at 0x80514dc0 (after the material loop, entering the occluder fragment; x19 the model, x25 its
+     ModelUnit cast, setup = [x29-0x38]): w[setup+0x190], [sp+0x20] bit 0 (record_bit9_set), the info Q = [[x19+0x78]+
+     0x18] records' flags h[[Q+0x18] + 0xc·i + 8], i < w[Q+0x10], and S = [[x25+0xd8]+0x60] (the unit's owner: its name
+     is the actor's, e.g. "Animal_Cucco"): w[S+0x3dc] (the overrides' hash) and the C string at [S+0x3d0] (their name).
+   The unit is the key (x25 for the setup; ModelUnits cast to themselves). The bfres user data is file data, not sent */
+enum { kMsSlots = 16384, kMsRecords = 64, kMsShapes = 128 };
+struct model_setup_rec {
+    uint64_t unit;
+    uint8_t init_seen, view_lists, unk_1b, has_instancing;
+    int32_t inst_count;
+    uint8_t inst_flags, inst_unk6, setup_seen, record_bit9_set;
+    uint32_t setup_190, scene_hash;
+    uint16_t n_records, n_shapes;
+    char scene_name[64];
+    uint16_t record_flags[kMsRecords];
+    uint8_t entry_0d[kMsShapes];
+};
+static struct model_setup_rec s_ms[kMsSlots];
+static os_mutex s_ms_lock;
+static uint32_t s_ms_live;
+/* (the slot of unit, made when `make`; 1 marks a freed slot (probing passes it)) */
+static struct model_setup_rec *ms_slot(uint64_t unit, int make) {
+    uint32_t h = (uint32_t)((unit >> 4) * 0x9e3779b1u) % kMsSlots;
+    struct model_setup_rec *free_at = 0;
+    for (uint32_t n = 0; n < kMsSlots; n++, h = (h + 1) % kMsSlots) {
+        struct model_setup_rec *r = &s_ms[h];
+        if (r->unit == unit) return r;
+        if (r->unit == 1 && !free_at) free_at = r;
+        if (r->unit == 0) {
+            if (!make) return 0;
+            if (!free_at) free_at = r;
+            break;
+        }
+    }
+    if (!make || !free_at) return 0;
+    memset(free_at, 0, sizeof *free_at);
+    free_at->unit = unit;
+    s_ms_live++;
+    return free_at;
+}
+static void ms_forget(uint64_t unit) {
+    os_mutex_lock(&s_ms_lock);
+    struct model_setup_rec *r = ms_slot(unit, 0);
+    if (r) r->unit = 1, s_ms_live--;
+    os_mutex_unlock(&s_ms_lock);
+}
+static void ms_send(void) {
+    if (!hr.engine_block) return;
+    os_mutex_lock(&s_ms_lock);
+    static struct model_setup_rec out[kMsSlots];
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < kMsSlots; i++)
+        if (s_ms[i].unit > 1) out[n++] = s_ms[i];
+    os_mutex_unlock(&s_ms_lock);
+    hr.engine_block(EB_MODEL_SETUP_IN, hos_present_count, (const uint8_t *)out, n * (uint32_t)sizeof *out);
+    hos_log("model mirror: model setup inputs: %u units at present %lld", n, (long long)hos_present_count);
+}
+PATCH_AT(0x80511fd0, word(0xd503237f), before, none, mirror_setup_shape_entry, x1, w2) {
+    if (!level() || !x1) return;
+    const uint32_t k = w2 & 0xffff;
+    uint8_t b = 0;
+    const uint64_t E = rq(x1 + 0x100);
+    if (!E || !sread(E + 0x70ull * k + 0xd, &b, 1)) return;
+    os_mutex_lock(&s_ms_lock);
+    struct model_setup_rec *r = ms_slot(x1, 1);
+    if (r && k < kMsShapes) {
+        r->entry_0d[k] = b;
+        if (k + 1 > r->n_shapes) r->n_shapes = (uint16_t)(k + 1);
+    }
+    os_mutex_unlock(&s_ms_lock);
+}
+PATCH_AT(0x80514dc0, word(0xaa1903e0), before, none, mirror_setup_occluder_inputs, x19, x25, x29, sp) {
+    if (!level() || !x25) return;
+    const uint64_t setup = rq(x29 - 0x38), Q = rq(rq(x19 + 0x78) + 0x18), S = rq(rq(x25 + 0xd8) + 0x60);
+    uint32_t w190 = 0, hash = 0, nrec = 0;
+    uint8_t bit9 = 0;
+    char name[64] = {0};
+    if (setup) sread(setup + 0x190, &w190, 4);
+    sread(sp + 0x20, &bit9, 1);
+    if (S) {
+        sread(S + 0x3dc, &hash, 4);
+        const uint64_t p = rq(S + 0x3d0);
+        if (p) for (int i = 0; i < 63 && sread(p + i, &name[i], 1) && name[i]; i++) {}
+        name[63] = 0;
+    }
+    uint16_t flags[kMsRecords];
+    if (Q) sread(Q + 0x10, &nrec, 4);
+    if (nrec > kMsRecords) nrec = kMsRecords;
+    const uint64_t recs = Q ? rq(Q + 0x18) : 0;
+    for (uint32_t i = 0; i < nrec; i++) {
+        flags[i] = 0;
+        if (recs) sread(recs + 0xcull * i + 8, &flags[i], 2);
+    }
+    os_mutex_lock(&s_ms_lock);
+    struct model_setup_rec *r = ms_slot(x25, 1);
+    if (r) {
+        r->setup_seen = 1, r->setup_190 = w190, r->record_bit9_set = bit9 & 1, r->scene_hash = hash, r->n_records = (uint16_t)nrec;
+        memcpy(r->scene_name, name, sizeof name), memcpy(r->record_flags, flags, 2 * nrec);
+    }
+    os_mutex_unlock(&s_ms_lock);
+}
+
 /* ---- the lifetime hooks */
 
 PATCH_AT(0x8051c740, word(0xd503237f), before, none, mirror_unit_init, x0, x1, x29, x30) {
@@ -460,6 +573,17 @@ PATCH_AT(0x8051c740, word(0xd503237f), before, none, mirror_unit_init, x0, x1, x
     hr.model_resource(x0, rq(x1));   /* (the init record's +0: the bfres model the unit is made from) */
     wrap(x0);   /* (at initialisation: the calls from the first on, before it joins a group) */
     os_mutex_unlock(&m_lock);
+    {   /* (the setup ports' init record fields, model_setup_rec) */
+        uint8_t b1a = 0, b1b = 0, iflags = 0, iunk6 = 0;
+        int32_t icount = 0;
+        sread(x1 + 0x1a, &b1a, 1), sread(x1 + 0x1b, &b1b, 1);
+        const uint64_t I = rq(x1 + 0x20);
+        if (I) sread(I, &icount, 4), sread(I + 4, &iflags, 1), sread(I + 6, &iunk6, 1);
+        os_mutex_lock(&s_ms_lock);
+        struct model_setup_rec *r = ms_slot(x0, 1);
+        if (r) r->init_seen = 1, r->view_lists = b1a, r->unk_1b = b1b, r->has_instancing = I != 0, r->inst_count = icount, r->inst_flags = iflags, r->inst_unk6 = iunk6;
+        os_mutex_unlock(&s_ms_lock);
+    }
     if (on > 1) event_log("ModelUnit init", x0, 0, x29, x30);
 }
 PATCH_AT(0x80517880, word(0xd503237f), before, none, mirror_unit_destroy, x0, x29, x30) {
@@ -468,6 +592,7 @@ PATCH_AT(0x80517880, word(0xd503237f), before, none, mirror_unit_destroy, x0, x2
     os_mutex_lock(&m_lock);
     hr.destroyed(x0);
     os_mutex_unlock(&m_lock);
+    ms_forget(x0);
     if (on > 1) event_log("ModelUnit destroyed", x0, 0, x29, x30);
 }
 static void grouped(int on, uint64_t g, uint64_t mu, int owned, uint64_t fp, uint64_t lr) {
@@ -1124,10 +1249,135 @@ static void water_primitive_handover(void) {
 static _Thread_local uint64_t s_wv_obj;
 static _Thread_local uint32_t s_wv_view;
 PATCH_AT(0x8034cea8, word(0xd503237f), before, none, mirror_water_list_enter, x0, w1) { s_wv_obj = x0, s_wv_view = w1; }
+/* (water_volume_view_list_build's inputs for the port (SceneInputs::WaterListInputs), engine block EB_WATER_LIST_IN,
+   view 0 at the compared present: read at the entry 0x8034cea0 (x0 obj, w1 view, x2 F), before the pass gate:
+   b[obj+0x290], w[obj+8], the list L = [obj+0x10] + 0xc8·(w1 < w[obj+8] ? w1 : 0) capacity w[L+4], F's side planes
+   F+0x08..+0x47, view columns F+0x108..+0x147, near / far F+0x1c8 / +0x1cc; per item [[obj+0xc0] + 8i], i < w[obj+0xb8]
+   (at most 0x60), struct water_in_item; then at the exit 0x8034d4cc the check values: per listed item [[L+8] + 8k] its
+   block B = [[L+0x18] + 8·idx] (idx = w[item+8], + 0x40 when [item+0x18] is set), 0x70 bytes at [B+0x18] (the current
+   copy, set by the call) + the layout's first member offset w[[[B+0x10]]+4]; the table's 0x600 bytes at [L+0x48] +
+   w[[[L+0x40]]+4]. Sent at the exit, or at the entry when the gate (b[obj+0x290] bit 0) skips the call.
+   Layout: struct water_in_head, item_count x struct water_in_item, u32 listed, listed x {u64 item, 0x70 bytes}, u32
+   table size (0x600 or 0), the table) */
+struct water_in_head {
+    uint8_t obj_flags, pad[3];
+    uint32_t view, view_count;
+    int32_t capacity, item_count;
+    uint32_t items_given;
+    float planes[16], columns[16], near_distance, far_distance;
+};
+struct water_in_item {
+    uint64_t item, unit18, model, instance;
+    uint32_t slot, shape;
+    int32_t fog_type;
+    float caustics;
+    uint16_t flags;
+    uint8_t model_has_set, pad;
+    uint32_t model_view_mask, model_view_result, pad2;
+    float world[12], sphere[4], model_sphere[4], inst_sphere[4], inst_matrix[12], inst_scale[3];
+    uint32_t inst_view_mask;
+    uint16_t inst_flags, pad3[15];
+};
+_Static_assert(sizeof(struct water_in_item) == 0x100, "water_in_item");
+static uint8_t s_wi_buf[sizeof(struct water_in_head) + 0x60 * sizeof(struct water_in_item) + 4 + 0x60 * 0x78 + 4 + 0x600];
+static uint32_t s_wi_size;
+static uint64_t s_wi_obj, s_wi_list;
+static long long s_wi_present = -1;
+PATCH_AT(0x8034cea0, word(0x394a4008), before, none, mirror_water_list_inputs, x0, w1, x2) {
+    if (w1 != 0 || !x0 || !level() || !hr.engine_block || hos_present_count != dump_present()) return;
+    if (__atomic_exchange_n(&s_wi_present, hos_present_count, __ATOMIC_ACQ_REL) == hos_present_count) return;
+    struct water_in_head h;
+    memset(&h, 0, sizeof h);
+    sread(x0 + 0x290, &h.obj_flags, 1), sread(x0 + 8, &h.view_count, 4), sread(x0 + 0xb8, &h.item_count, 4);
+    h.view = w1;
+    const uint64_t L = rq(x0 + 0x10) + 0xc8ull * (w1 < h.view_count ? w1 : 0);
+    sread(L + 4, &h.capacity, 4);
+    if (x2) sread(x2 + 8, h.planes, 0x40), sread(x2 + 0x108, h.columns, 0x40), sread(x2 + 0x1c8, &h.near_distance, 4), sread(x2 + 0x1cc, &h.far_distance, 4);
+    const uint32_t n = h.item_count > 0 ? (h.item_count < 0x60 ? (uint32_t)h.item_count : 0x60) : 0;
+    h.items_given = n;
+    const uint64_t arr = rq(x0 + 0xc0);
+    uint32_t o = sizeof h;
+    for (uint32_t i = 0; i < n; i++, o += sizeof(struct water_in_item)) {
+        struct water_in_item *e = (struct water_in_item *)(s_wi_buf + o);
+        memset(e, 0, sizeof *e);
+        const uint64_t it = arr ? rq(arr + 8ull * i) : 0;
+        e->item = it;
+        if (!it) continue;
+        e->unit18 = rq(it + 0x18), e->model = rq(it + 0xb8), e->instance = rq(it + 0xc0);
+        sread(it + 8, &e->slot, 4), sread(it + 0x70, &e->shape, 4), sread(it + 0x74, &e->fog_type, 4), sread(it + 0x78, &e->caustics, 4);
+        sread(it + 0xd8, &e->flags, 2), sread(it + 0x20, e->world, 0x30), sread(it + 0x50, e->sphere, 0x10);
+        if (!(e->flags & 8)) continue;   /* (kFromModel: M = [item+0xb8], I = [item+0xc0]) */
+        const uint64_t M = e->model, I = e->instance;
+        if (M) {
+            sread(M + 8, &e->model_view_mask, 4), sread(M + 0xc, &e->model_view_result, 4);
+            e->model_has_set = rq(M + 0x48) != 0;
+            const uint64_t sp = rq(M + 0x60);
+            if (sp) sread(sp, e->model_sphere, 0x10);
+        }
+        if (I) {
+            const uint64_t sp = rq(I + 0x28);
+            if (sp) sread(sp, e->inst_sphere, 0x10);
+            sread(I + 0x30, e->inst_matrix, 0x30), sread(I + 0x60, e->inst_scale, 12), sread(I + 0x70, &e->inst_view_mask, 4), sread(I + 0x86, &e->inst_flags, 2);
+        }
+    }
+    memcpy(s_wi_buf, &h, sizeof h);
+    if (!(h.obj_flags & 1)) {   /* (the gate skips the call: no check values) */
+        memset(s_wi_buf + o, 0, 8);
+        hr.engine_block(EB_WATER_LIST_IN, hos_present_count, s_wi_buf, o + 8);
+        return;
+    }
+    s_wi_size = o, s_wi_list = L;
+    __atomic_store_n(&s_wi_obj, x0, __ATOMIC_RELEASE);
+}
+/* (a block copy is in device-mapped memory, which process_vm_readv (sread) cannot read: copied directly, as
+   foliage_blocks_handover does; the address is the one the call just set and wrote through) */
+static int block_read(uint64_t a, void *b, size_t n) {
+    if (!a || !hos_guest_range(a, n)) return 0;
+    memcpy(b, GP(a), n);
+    return 1;
+}
+/* (the exit part of EB_WATER_LIST_IN, for the call the entry took (obj, on the same thread: view 0's job)) */
+static void water_list_inputs_exit(uint64_t obj) {
+    uint64_t want = obj;
+    if (!obj || !__atomic_compare_exchange_n(&s_wi_obj, &want, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return;
+    const uint64_t L = s_wi_list;
+    uint32_t o = s_wi_size, listed = 0, count = 0;
+    sread(L, &count, 4);
+    if (count > 0x60) count = 0x60;
+    const uint64_t items = rq(L + 8), blocks = rq(L + 0x18);
+    const uint32_t lo = o;
+    o += 4;
+    for (uint32_t k = 0; k < count; k++, listed++) {
+        const uint64_t it = items ? rq(items + 8ull * k) : 0;
+        uint8_t *e = s_wi_buf + o;
+        memset(e, 0, 0x78);
+        memcpy(e, &it, 8);
+        o += 0x78;
+        if (!it) continue;
+        uint32_t idx = 0;
+        sread(it + 8, &idx, 4);
+        if (rq(it + 0x18)) idx += 0x40;
+        const uint64_t B = blocks && idx < 0x60 ? rq(blocks + 8ull * idx) : 0;
+        const uint64_t cpu = B ? rq(B + 0x18) : 0, lay = B ? rq(rq(B + 0x10)) : 0;
+        uint32_t off = 0;
+        if (lay) sread(lay + 4, &off, 4);
+        if (cpu && !block_read(cpu + off, e + 8, 0x70)) memset(e, 0, 8);   /* (item 0: not readable) */
+    }
+    memcpy(s_wi_buf + lo, &listed, 4);
+    const uint64_t tcpu = rq(L + 0x48), tlay = rq(rq(L + 0x40));
+    uint32_t toff = 0, tn = 0;
+    if (tlay) sread(tlay + 4, &toff, 4);
+    if (tcpu && block_read(tcpu + toff, s_wi_buf + o + 4, 0x600)) tn = 0x600;
+    else hos_log("model mirror: water list inputs: the table is not readable (cpu %#llx, member offset %#x, layout %#llx)", (unsigned long long)tcpu, toff,
+                 (unsigned long long)tlay);
+    memcpy(s_wi_buf + o, &tn, 4), o += 4 + tn;
+    hr.engine_block(EB_WATER_LIST_IN, hos_present_count, s_wi_buf, o);
+}
 PATCH_AT(0x8034d4cc, word(0xa9544ff4), before, none, mirror_water_list_exit) {
     const uint64_t obj = s_wv_obj;
     s_wv_obj = 0;
     if (!obj || !level() || !hr.engine_block) return;
+    if (s_wv_view == 0) water_list_inputs_exit(obj);
     uint32_t nv = 0, count = 0;
     if (!sread(obj + 8, &nv, 4)) return;
     const uint32_t view = s_wv_view < nv ? s_wv_view : 0;
@@ -1182,6 +1432,12 @@ static void c3_block(uint64_t E, uint64_t view, uint64_t copy) {
     uint32_t size = 0;
     sread(view + 0x420, &size, 4);
     s_c3_copy[e8] = copy, s_c3_size[e8] = size, s_c3_present[e8] = hos_present_count;
+    {   /* (the view elements seen at the dump present: which b[E+8] reach B693 / B258) */
+        static uint8_t told[0x100];
+        if (hos_present_count == dump_present() && !__atomic_exchange_n(&told[e8], 1, __ATOMIC_ACQ_REL))
+            hos_log("model mirror: c3 writer at present %lld: view element %#llx b[E+8] %u, view %#llx, copy %#llx, %u bytes", (long long)hos_present_count,
+                    (unsigned long long)E, e8, (unsigned long long)view, (unsigned long long)copy, size);
+    }
 }
 PATCH_AT(0x80082d28, word(0x17fff929), before, none, mirror_c3_block, x22, x21, x10) { c3_block(x22, x21, x10); }
 /* (job_scheduler_virtual's twin B258 0x80084b1c..0x80084be0: E = x20, view = x22, the copy x25, before m15's store) */
@@ -3234,6 +3490,7 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
         if (S && hr.scene_clocks && sread(S + 0x3b14, c, 8) && sread(S + 0x3b3c, c + 8, 8) && sread(S + 0x3bd8, c + 16, 32))
             hr.scene_clocks(c);
     }
+    ms_send();
     s_vchk_n = 0;
     for (uint32_t i = 0; i < n; i++) snapshot_group(s_groups[i], &ninst);
     if (s_vchk_n && hr.engine_block) hr.engine_block(0x21310, hos_present_count, s_vchk, 16 * s_vchk_n);
