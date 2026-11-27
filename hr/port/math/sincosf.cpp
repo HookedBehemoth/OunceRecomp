@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against 0x857513e0 .. 0x85751760 (+ math_round 0x85754d40 via PLT 0x8581d6f0) by exhaustive differential test on 2026-11-27: 0 deviations fixed (all 2^32 inputs, both outputs bitwise, qemu FPCR = 0, port built for aarch64 and for x86-64; hr/port/tests/sincosf/)
 // math_sincosf 0x857513e0..0x85751760: the sdk module's libm (likely Arm optimized-routines' sincosf.c with
 // TOINT_INTRINSICS, I: the table layout and the branch bounds are that file's). Exactness: every fmadd / fmsub is
 // std::fma in double in the code's nesting; the fmul operand order is the code's (all products here are of finite

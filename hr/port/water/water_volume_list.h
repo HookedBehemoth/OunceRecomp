@@ -55,6 +55,7 @@
 #include <cstdint>
 
 #include "port/cull/types.h"
+#include "port/math/sincosf.h"
 #include "port/view/types.h"
 
 namespace hr::port::water {
@@ -177,8 +178,8 @@ static_assert(sizeof(VolumeBlock) == kVolumeBlockSize);
 
 // ---- the integration (externs) --------------------------------------------------------------------------------------
 
-/// math_sincosf 0x857513e0 (sdk): sin into *sin_out, cos into *cos_out
-void math_sincosf(float x, float* sin_out, float* cos_out);
+/// math_sincosf 0x857513e0 (sdk): the exact port in port/math/sincosf.h
+using math::math_sincosf;
 /// [block]+0x28 called as fn(block): the alignment (w0), when fn is neither kUboAlignmentGet nor kSsbAlignmentGet
 /// or where the code calls it without the compare
 uint32_t gpu_block_alignment(uint64_t fn, GpuBlock& block);
