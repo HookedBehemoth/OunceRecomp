@@ -69,6 +69,7 @@ HR_HOST_EXPORT int hr_host_init(const hr_host_args* args) {
          g_assets->cache_dir.c_str());
     if (g_args.mirror_draw) {   // (hr draws what the mirror holds: mirror_draw.h)
         if (!hrhost::mirror_draw_start(*g_dev, *g_assets, g_mirror, g_args.log, error)) return fail("mirror draw", error);
+        hrhost::mirror_draw_set_quit(g_args.quit);
         g_mirror.on_model_named([](uint64_t, const std::string& file) { hrhost::mirror_draw_model(file); });
     }
     g_state = 2;

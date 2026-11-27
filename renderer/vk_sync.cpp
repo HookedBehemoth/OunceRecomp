@@ -31,6 +31,7 @@
 #include "vk_cmd.h"
 #include "vk_compute.h"
 #include "vk_draw.h"
+#include "vk_fault.h"
 #include "vk_dump.h"
 #include "vk_internal.h"
 #include "vk_lists.h"
@@ -183,6 +184,8 @@ void submit_handed(Handed& h) {
             si[i].waitSemaphoreInfoCount = 1, si[i].pWaitSemaphoreInfos = &w;
         }
     }
+    if (k) fault_submit_note("a batch", h.chunks.front().value, h.chunks.back().value, (uint32_t)k, (uint32_t)h.cbs.size(),
+                             h.cbs.empty() ? 0 : (uint64_t)h.cbs[0]);   // (HOOKSHOT_GPU_FAULT)
     const auto t0 = clk::now();
     const VkResult r = vkQueueSubmit2(dev.queue, (uint32_t)k, si.data(), VK_NULL_HANDLE);
     st_send_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
@@ -636,6 +639,7 @@ bool sync_init() {
 }
 void sync_send_handed() { send_handed(); }
 uint64_t sync_pushed() { return sent.load(std::memory_order_acquire); }
+VkSemaphore timeline_semaphore() { return timeline; }
 uint64_t sync_completed() {
     uint64_t v = 0;
     vkGetSemaphoreCounterValue(dev.device, timeline, &v);

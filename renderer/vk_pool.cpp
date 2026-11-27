@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 
+#include "vk_fault.h"
 #include "vk_marks.h"
 #include "vk_pstats.h"
 #include "vk_check.h"
@@ -635,6 +636,20 @@ void pool_texture_registered(int id, const nvn_tex* t, const nvn_view* v) {
     // allows it for an entry no pending work reads (UPDATE_UNUSED_WHILE_PENDING); one that pending work does read is
     // undefined while it changes. NVN's pool has that contract too: the game registers another texture at an id once its
     // work no longer reads the id, and a registration of what an id holds writes nothing)
+    // (HOOKSHOT_GPU_FAULT: an id that held an image rewritten while work sent since its last write is not done: that work
+    // may read the entry as it changes (counted, the first 8 logged))
+    static uint64_t written_at[kPoolNullSlot];
+    if (fault_on()) {
+        const uint64_t sent = sync_pushed(), done = sync_completed();
+        if (s.im && sent > written_at[id] && done < sent) {
+            static std::atomic<int64_t> n{0};
+            if (n.fetch_add(1, std::memory_order_relaxed) < 8)
+                logf("direct: pools: id %d rewritten (image %p to %p) while work sent since its last write is pending (timeline %llu "
+                     "sent, %llu done, written at %llu) at present %llu", id, (void*)s.im, (void*)want.im, (unsigned long long)sent,
+                     (unsigned long long)done, (unsigned long long)written_at[id], (unsigned long long)present_count());
+        }
+        written_at[id] = sent;
+    }
     Writes w;
     for (uint32_t r = 0; r < kViewTypes; r++)
         for (int k = 0; k < 2; k++) {

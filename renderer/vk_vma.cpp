@@ -281,6 +281,22 @@ void heap_budgets(VkPhysicalDeviceMemoryProperties2& p, VkPhysicalDeviceMemoryBu
 }
 }  // namespace
 
+void mem_fault_snapshot() {
+    VkPhysicalDeviceMemoryProperties2 p;
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT bp;
+    heap_budgets(p, bp);
+    int64_t ours[2] = {};
+    for (int o = 0; o < MO_N; o++)
+        for (int c = 0; c < 2; c++) ours[c] += acct_bytes[o][c].load(std::memory_order_relaxed);
+    for (uint32_t h = 0; h < p.memoryProperties.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++) {
+        const bool local = p.memoryProperties.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
+        logf("direct: fault: heap %u (%s, %llu MB): the driver's usage %llu MB (%s), budget %llu MB; accounted for by this process "
+             "(all %s heaps) %lld MB", h, local ? "device-local" : "host", (unsigned long long)(p.memoryProperties.memoryHeaps[h].size >> 20),
+             (unsigned long long)(bp.heapUsage[h] >> 20), dev.memory_budget ? "VK_EXT_memory_budget" : "estimated",
+             (unsigned long long)(bp.heapBudget[h] >> 20), local ? "device-local" : "host", (long long)(ours[local ? 0 : 1] >> 20));
+    }
+}
+
 /// Free VRAM: the largest device-local heap's budget minus its usage (heap_budgets), plus the bytes of images already
 /// waiting to be destroyed; sampled once a present (present path), read by the host (gpu_vram_free) for the game's cache
 /// eviction patch

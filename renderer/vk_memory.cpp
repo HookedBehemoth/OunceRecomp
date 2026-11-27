@@ -36,6 +36,7 @@
 #include "os.h"
 #include "vk_barrier.h"
 #include "vk_check.h"
+#include "vk_fault.h"
 #include "vk_internal.h"
 #include "vk_lists.h"
 #include "vk_pool.h"
@@ -360,6 +361,16 @@ void retire_if_unused(Region* r) {   // (mu held)
 
 void region_lose(Region* from, uint64_t pages) {   // (mu held)
     if (!from || !from->pages) return;
+    // (HOOKSHOT_GPU_FAULT: pages taken from a region a list still holds: that list's work, perhaps pending, reads the
+    // address table's new entries for them. Counted, the first 8 logged)
+    if (fault_on() && from->refs.load(std::memory_order_relaxed) > 0) {
+        static std::atomic<int64_t> n{0};
+        if (n.fetch_add(1, std::memory_order_relaxed) < 8)
+            logf("direct: memory: %llu pages of region %#llx..%#llx (%s) rewritten while %lld lists hold it, at present %llu (timeline %llu "
+                 "sent, %llu done)", (unsigned long long)pages, (unsigned long long)from->lo, (unsigned long long)from->hi,
+                 role_name(from->role), (long long)from->refs.load(), (unsigned long long)present_count(), (unsigned long long)sync_pushed(),
+                 (unsigned long long)sync_completed());
+    }
     from->pages -= std::min(from->pages, pages);
     retire_if_unused(from);
 }
@@ -532,6 +543,17 @@ Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
         if (hi > p->gpu + p->size) fatal_use("a GPU use past its pool's end", p, l, use, gpu, size);
         if (p->cls == NVN_POOL_CLASS_HOST_ONLY) fatal_use("a GPU use of a host-only pool", p, l, use, gpu, size);
         r = materialize_locked(*p);
+        // (a use the region it resolved to does not hold whole: its buffer range would end past the region's buffer, into
+        // the block's next region or an alignment gap. Skipped, the first 8 logged)
+        if (r && (gpu < r->lo || hi > r->hi)) {
+            static std::atomic<int64_t> n{0};
+            if (n.fetch_add(1, std::memory_order_relaxed) < 8)
+                logf("direct: memory: %s use of %#llx+%#llx past its region %#llx..%#llx (pool %#llx+%#llx, list lr %#llx) at present %llu: "
+                     "skipped", kUseNames[use], (unsigned long long)gpu, (unsigned long long)size, (unsigned long long)r->lo,
+                     (unsigned long long)r->hi, (unsigned long long)p->gpu, (unsigned long long)p->size, l ? (unsigned long long)l->info.lr : 0ull,
+                     (unsigned long long)present_count());
+            return nullptr;
+        }
     }
     if (r->cls == NVN_POOL_CLASS_UPLOADED && ((1u << use) & kGpuWriteUses)) {
         PoolRec p{r->gpu, r->storage, r->size, r->flags, r->cls, r->role, r->by, r};

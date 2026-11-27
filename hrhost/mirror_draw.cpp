@@ -1395,8 +1395,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
             uint32_t n = 0;
             std::memcpy(&n, b->data(), 4);
             std::string names;
-            for (uint32_t k = 0; k < n && 4 + 0x60 * (k + 1) <= b->size(); k++) {
-                const uint8_t* e = b->data() + 4 + 0x60 * k;
+            for (uint32_t k = 0; k < n && 4 + 0x68 * (k + 1) <= b->size(); k++) {
+                const uint8_t* e = b->data() + 4 + 0x68 * k;
                 uint64_t unit = 0;
                 uint32_t w08 = 0;
                 hr::BlankScene::WaterItem wi;
@@ -1404,23 +1404,25 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 std::memcpy(&wi.flags, e + 20, 2);
                 uint64_t q18 = 0;
                 std::memcpy(&q18, e + 24, 8);
-                std::memcpy(wi.rows, e + 0x20, 0x30), std::memcpy(wi.sphere, e + 0x50, 0x10);
+                std::memcpy(wi.rows, e + 0x20, 0x30), std::memcpy(wi.sphere, e + 0x50, 0x10), std::memcpy(&wi.shape, e + 0x60, 4);
                 const auto u = unit ? inst_of_unit.find(unit) : inst_of_unit.end();
                 wi.instance = u != inst_of_unit.end() ? u->second : ~0u;
                 wi.index = w08 + (q18 ? 0x40u : 0u);
                 scene.water_items.push_back(wi);
                 char t[160];
-                std::snprintf(t, sizeof t, " [%s %#x fog %d caustics %g flags %#x]", wi.instance != ~0u && inst[wi.instance].model ? inst[wi.instance].model->name.c_str() : unit ? "(unit not drawn)" : "(no unit)",
-                              wi.index, wi.fog_type, wi.caustics, wi.flags);
+                std::snprintf(t, sizeof t, " [%s %#x fog %d caustics %g flags %#x shape %#x]", wi.instance != ~0u && inst[wi.instance].model ? inst[wi.instance].model->name.c_str() : unit ? "(unit not drawn)" : "(no unit)",
+                              wi.index, wi.fog_type, wi.caustics, wi.flags, wi.shape);
                 if (names.size() < 1500) names += t;
             }
             scene.water_list_given = true;
             logf("hr mirror draw at present %lld: water-volume list of present %lld: %u items:%s", (long long)present, at, n, names.c_str());
         }
-        // (the plain items' primitive (engine block 0x20200, model_mirror.c water_primitive_handover; file-like, once))
-        if (const auto pb = lit.engine_blocks.find(0x20200); pb != lit.engine_blocks.end() && !pb->second.empty()) {
+        // (the plain items' primitives (engine block 0x21900 | shape, model_mirror.c water_primitive_handover; file-like,
+        // once): shape 0 the surface quad (water_primitive), 0xb and 0xd the box passes' (water_box_primitive))
+        for (const uint32_t shape : {0u, 0xbu, 0xdu})
+        if (const auto pb = lit.engine_blocks.find(0x21900 | shape); pb != lit.engine_blocks.end() && !pb->second.empty()) {
             const std::vector<uint8_t>& v = pb->second.rbegin()->second;
-            hr::SceneInputs::WaterPrimitive& wp = scene.water_prim;
+            hr::SceneInputs::WaterPrimitive& wp = shape ? scene.water_box_prims[shape] : scene.water_prim;
             uint32_t h[4] = {}, o = 16;
             bool ok = v.size() >= 16 + 0xc0;
             if (ok) std::memcpy(h, v.data(), 16), std::memcpy(wp.attribs, v.data() + o, 0x40), o += 0x40, std::memcpy(wp.streams, v.data() + o, 0x80), o += 0x80;
@@ -1434,8 +1436,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             if (ok) wp.index_count = h[1], wp.index_type = h[2], wp.mode = h[3];
             else wp = {};
-            logf("hr mirror draw at present %lld: water primitive %s: %zu vertex buffers (%s bytes), %u indices (type %u, mode %u)", (long long)present,
-                 ok ? "handed over" : "malformed", wp.vertex.size(), [&] { std::string t; for (const auto& x : wp.vertex) t += (t.empty() ? "" : " ") + std::to_string(x.size()); return t; }().c_str(),
+            logf("hr mirror draw at present %lld: water primitive %#x %s: %zu vertex buffers (%s bytes), %u indices (type %u, mode %u)", (long long)present,
+                 shape, ok ? "handed over" : "malformed", wp.vertex.size(), [&] { std::string t; for (const auto& x : wp.vertex) t += (t.empty() ? "" : " ") + std::to_string(x.size()); return t; }().c_str(),
                  wp.index_count, wp.index_type, wp.mode);
             std::string t;
             char c[48];

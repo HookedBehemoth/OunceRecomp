@@ -641,6 +641,7 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
     if (!dev.offscreen) si.waitSemaphoreInfoCount = si.signalSemaphoreInfoCount = 1, si.pWaitSemaphoreInfos = &wait, si.pSignalSemaphoreInfos = &signal;
     std::lock_guard qk(dev.queue_mu);
     sync_send_handed();   // (the frame's work handed over before it: on the queue first)
+    fault_submit_note("a present", 0, 0, 1, 1, (uint64_t)f.cmd);   // (HOOKSHOT_GPU_FAULT; its fence, not the timeline)
     VkResult r = vkQueueSubmit2(dev.queue, 1, &si, f.done);
     if (r == VK_SUCCESS && !dev.offscreen) {
         VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};

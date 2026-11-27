@@ -29,5 +29,15 @@ void fault_note(uint32_t object_type, uint64_t handle, uint64_t base, uint64_t s
 /// (when on) What a present's command buffer reads: the blit's source image (0: none) and its size; the last 32 are kept and
 /// logged at a lost device with the ring's newest bind and unbind of that image
 void fault_present_note(uint64_t number, uint64_t image, uint32_t w, uint32_t h, uint64_t dst);
+/// HOOKSHOT_GPU_FAULT is on (the checks below cost nothing when off)
+bool fault_on();
+/// (when on) A queue submission: what sent it, its timeline values, chunks and command buffers (the first); the last 16 are
+/// logged at a lost device with the timeline value the GPU reached
+void fault_submit_note(const char* what, uint64_t first_value, uint64_t last_value, uint32_t chunks, uint32_t cbs, uint64_t cb0);
+/// (vk_vma.cpp) At a lost device: per heap, the driver's usage (VK_EXT_memory_budget) against the bytes this process
+/// accounted for, logged
+void mem_fault_snapshot();
+/// (vk_sync.cpp) The queue's timeline semaphore
+VkSemaphore timeline_semaphore();
 
 }  // namespace hsd

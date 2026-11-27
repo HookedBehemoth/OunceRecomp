@@ -40,6 +40,16 @@ struct Blit {
     uint32_t w = 0, h = 0;
 };
 constexpr uint32_t kBlits = 32;
+/// (fault_submit_note) the queue submissions, newest last
+struct Submit {
+    std::atomic<uint64_t> seq{0};
+    const char* what = "";
+    uint64_t present = 0, first = 0, last = 0, cb0 = 0, ns = 0;
+    uint32_t chunks = 0, cbs = 0;
+};
+constexpr uint32_t kSubmits = 16;
+Submit submits[kSubmits];
+std::atomic<uint64_t> submit_next{0};
 Blit blits[kBlits];
 std::atomic<uint64_t> blit_next{0};
 
@@ -199,6 +209,21 @@ void fault_report(const char* why) {
             else logf("direct: fault: %s", what);
         }
     }
+    {   // (the last submissions; the first whose last value the GPU did not reach holds the faulting work)
+        uint64_t done = 0;
+        const VkResult r = vkGetSemaphoreCounterValue(dev.device, timeline_semaphore(), &done);
+        logf("direct: fault: the timeline reached %llu (VkResult %d); the last submissions, oldest first:", (unsigned long long)done, (int)r);
+        const uint64_t n = submit_next.load(std::memory_order_acquire);
+        for (uint64_t s = n > kSubmits ? n - kSubmits : 0; s < n; s++) {
+            const Submit& b = submits[s % kSubmits];
+            if (b.seq.load(std::memory_order_acquire) != s + 1) continue;
+            logf("direct: fault: submit %llu (%s, present %llu, %.3f s): values %llu..%llu, %u chunks, %u command buffers (first %#llx)%s",
+                 (unsigned long long)s, b.what, (unsigned long long)b.present, (double)b.ns / 1e9, (unsigned long long)b.first,
+                 (unsigned long long)b.last, b.chunks, b.cbs, (unsigned long long)b.cb0,
+                 b.last && b.last > done && (b.first <= done + 1) ? ": NOT reached, the first such" : b.last > done ? ": not reached" : "");
+        }
+    }
+    mem_fault_snapshot();
     if (const char* a = std::getenv("HOOKSHOT_GPU_FAULT_AT"))   // (an address from the kernel's log, to look up as well)
         ranges_at(std::strtoull(a, nullptr, 0), "the given address");
     write_ring();
@@ -222,6 +247,18 @@ void fault_present_note(uint64_t number, uint64_t image, uint32_t w, uint32_t h,
     Blit& b = blits[s % kBlits];
     b.seq.store(0, std::memory_order_relaxed);
     b.number = number, b.present = present_count(), b.image = image, b.dst = dst, b.w = w, b.h = h;
+    b.ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
+    b.seq.store(s + 1, std::memory_order_release);
+}
+
+bool fault_on() { return on; }
+
+void fault_submit_note(const char* what, uint64_t first_value, uint64_t last_value, uint32_t chunks, uint32_t cbs, uint64_t cb0) {
+    if (!on) return;
+    const uint64_t s = submit_next.fetch_add(1, std::memory_order_relaxed);
+    Submit& b = submits[s % kSubmits];
+    b.seq.store(0, std::memory_order_relaxed);
+    b.what = what, b.present = present_count(), b.first = first_value, b.last = last_value, b.chunks = chunks, b.cbs = cbs, b.cb0 = cb0;
     b.ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
     b.seq.store(s + 1, std::memory_order_release);
 }

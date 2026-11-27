@@ -21,6 +21,8 @@ namespace hrhost {
 bool mirror_draw_start(hr::Device& dev, hr::Assets& assets, hr::Mirror& mirror, void (*log)(const char*), std::string& error);
 /// A model the mirror named: its resources are looked up or loaded on the worker (any thread; returns at once)
 void mirror_draw_model(const std::string& name);
+/// The run's end after the compare report (hr_host_args::quit; null: the run goes on)
+void mirror_draw_set_quit(void (*quit)(int));
 /// Draws the mirror's draw set now (on the worker; returns at once): out_dir receives nld.bin (bloom/), draws.tsv and
 /// a summary line in the log
 void mirror_draw_frame(const std::string& out_dir, int64_t present);
