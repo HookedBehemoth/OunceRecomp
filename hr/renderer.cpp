@@ -14,6 +14,8 @@
 
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "layouts.h"
+#include "port/cull_instances_view.h"
+#include "port/instance_lod.h"
 #include "task_prep_spv.h"
 #include "list_sort_spv.h"
 #include "slot_sum_spv.h"
@@ -2196,86 +2198,44 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             probe_points.push_back(probe_slot[i]);
         }
-    // (the main view's per-instance cull, shadows.md "Recipe: the per-view instance cull": cull_instances_view 0x8363c470 for
-    // the main view (its bit index h[view+0] 0, camera record k 0), whose visible list the main view's passes draw. Culled
-    // instances are left out of the prepass and the colour pass (opaque, water, translucent); the cascades, the static maps
-    // and the cube faces have their own tests. The record's sphere is Instance::sphere. Only the exact part: step 2 (the draw
-    // bit and the view bit), the near test and the 4 side planes, as the code does them when the view has an occluder O and the
-    // model's cull flags have bit 4 (the pre-actor models' 0xbe): v from the record's rows with these fused multiply-adds,
-    // near at 0x8363c6f0..0x8363c704, the planes at 0x8363c708..0x8363c768. No far test (the code has none here). Step 1 (the
-    // instance set's box) and step 7 (the occluder) are not done: an instance either would cull is drawn)
-    std::vector<uint8_t> view_culled(instances.size(), 0);   // (1: step 2, the draw and view bits; 2: the near or a side plane)
+    // (the main view's per-instance cull and the instance LOD, by the ports of the game's code (hr/port/):
+    // cull_instances_view 0x8363c470 for the main view (its bit index h[view+0] 0, camera record k 0), whose visible list the
+    // main view's passes draw, and in it the LOD choice f_836b82e0 (docs/graphics/shadows.md "Recipe: the per-view instance
+    // cull", docs/graphics/foliage.md "Recipe: the spruce trees' crowns"). Each instance with Instance::view_cull goes in as
+    // an instance set of its own: the port's per-instance work reads no other instance, and hr's LOD table inputs are per
+    // instance. Their inputs:
+    // - the camera record C: the main view's rows and near (SceneInputs::main_view), its 4 side planes by
+    //   frustum_from_projection's operations (view_side_planes), C+0x1e0 = 1 / math_tanf(fovy · 0.5) (std::tan for
+    //   math_tanf, I);
+    // - the cull flags 0xbe (the pre-actor models'; bit 4 the occluder path, bit 5 n = the model's LOD count).
+    //   STOPGAP(occluder): the occlusion read-back is not handed over: the occluder's O+0x6a0 is +inf, so no instance is
+    //   tested against it;
+    // - the context: the full mask w[ctx+0x24] 0x21 (the view bit and cascade 0's bit 5) and the minimum LOD b[ctx+0x2c] 0,
+    //   STOPGAP(lod-table): their writer, the cull job, is not handed over; b[[ctx+8]+0x22] 0 (bits 0 and 1 lost when culled);
+    // - the instance: I+0x86 bit 0 (draw_bit), bit 6 (has records), [I+0x70] (view_mask), the sphere [I+0x28];
+    // - the owner S (SceneInputs::model_lod, handed over), the scene's vtable (so the inline rule), and its ModelLodParam
+    //   node: MaxLevelDistScale (+0x50) as handed over, FovyScaleForNoraml (+0x40) taken as S+0xd88 (the scene word copies it
+    //   in normal mode) and StaticOffset (+0x54) 0, STOPGAP(lod-table);
+    // - the unit's Q: Q+0x40 / +0x44 the placement's (Instance), Q+0x48, the kind 3 and Q+0x88 bits 22..24 the bfres user
+    //   data's (GpuModel::LodWords), Q+0x38 / +0x3c / +0x84 / the kind / bit 5 from SceneInputs::model_lod's rows (a model
+    //   without a row: the words Q's constructor f_8051a590 leaves, ModelLod::Row's defaults); the unit's resources
+    //   ready (STOPGAP(lod-table): the loader's states are not handed over);
+    // - the table T: f_80516f10's words with T+0 / T+8 as model_lod_table_write computes them (lod_table below).
+    // No rule (the draw's own mesh): no ModelLod, a model with an o_water_volume material (Q+0x40 / +0x44 from a writer not
+    // found), a model whose rule needs the screen words when they are not handed over, or the table when Q+0x24 (the half
+    // diagonal) is not written. The LOD n the rule may store (S+0xe36) draws the last mesh. A culled instance keeps its
+    // other mask bits and its LOD: it is left out of the main view's passes only)
+    std::vector<uint8_t> view_culled(instances.size(), 0);   // (1: step 2, the draw and view bits; 2: the near, a side plane or the occluder)
     std::vector<float> view_z(instances.size(), std::numeric_limits<float>::quiet_NaN());   // (rec+0x10; NaN: no record)
-    // (rec+0xc, the screen size the LOD rule's step 4.5 reads, and the record sphere's radius r: rec+0xc = -(C+0x1e0 · r) /
-    // v.z, FLT_MAX when v.z >= 0 or unordered (0x8363c67c..0x8363c6a4; the model-level record the same, 0x8009deec..0x8009df14).
-    // C+0x1e0 = 1 / math_tanf(fovy · 0.5) (frustum_from_projection 0x80360e40..0x80360e70; std::tan for math_tanf, I))
-    std::vector<float> view_p(instances.size(), std::numeric_limits<float>::max()), view_r(instances.size(), 0.0f);
-    auto screen_size = [](float c1e0, float r, float vz) { return vz < 0 ? -(c1e0 * r) / vz : std::numeric_limits<float>::max(); };
-    if (SceneInputs::ViewRecord vr; scene.main_view(vr)) {
-        float planes[4][4];
-        view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, planes);
-        const uint32_t view_bit = 0;
-        const float* R = vr.view;
-        const float c1e0 = 1.0f / std::tan(vr.fovy * 0.5f);
-        for (uint32_t i = 0; i < instances.size(); i++) {
-            const Instance& in = instances[i];
-            if (!in.view_cull) continue;
-            st.view_tested++;
-            // (step 2, 0x8363c5d8..0x8363c600: I+0x86 bit 0 and [I+0x70] bit h[view+0])
-            if (!in.draw_bit || !(in.view_mask >> view_bit & 1)) {
-                view_culled[i] = 1, st.view_flag++;
-                continue;
-            }
-            const float* sp = in.sphere;
-            // (v.z, 0x8363c65c..0x8363c678; the near test: culled when near > r - v.z)
-            const float vz = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
-            view_z[i] = vz;
-            view_p[i] = screen_size(c1e0, sp[3], vz), view_r[i] = sp[3];
-            if (vr.near > sp[3] - vz) {
-                view_culled[i] = 2, st.view_near++;
-                continue;
-            }
-            // (v.x, v.y, 0x8363c708..0x8363c744; the planes, 0x8363c748..0x8363c768: max over the 4 of
-            // fma(nz, v.z, fma(ny, v.y, nx · v.x)) - d; culled when it is >= r)
-            const float vx = std::fma(R[2], sp[2], std::fma(R[0], sp[0], R[1] * sp[1])) + R[3];
-            const float vy = R[7] + std::fma(R[6], sp[2], std::fma(R[4], sp[0], R[5] * sp[1]));
-            float m = -std::numeric_limits<float>::infinity();
-            for (const float* p : planes) m = std::max(m, std::fma(p[2], vz, std::fma(p[1], vy, p[0] * vx)) - p[3]);
-            if (!(m < sp[3])) view_culled[i] = 2, st.view_side++;
-        }
-        // (a model without an instance set: cull_cpu_shapes's model-level record, 0x8009dec4..0x8009def0: rec+0x60 = v.z of
-        // its sphere [model+0x60] (the union of its placed shapes' records, GpuModel::placed_sphere) by the same view row and
-        // fused multiply-adds, which the inline LOD rule after it (0x8009e000..) reads as z. The record's near, plane and
-        // occluder tests are not done here: such a model is drawn. STOPGAP(lod-table): the shapes' records through the
-        // model's bind pose (a posed model's are through its current bones))
-        for (uint32_t i = 0; i < instances.size(); i++) {
-            const Instance& in = instances[i];
-            if (in.view_cull || in.template_matrices || !in.model || !in.model->lod_count) continue;
-            float sp[4];
-            if (!in.model->placed_sphere(in.world, sp)) continue;
-            view_z[i] = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
-            view_p[i] = screen_size(c1e0, sp[3], view_z[i]), view_r[i] = sp[3];
-        }
-    }
-    // (the instance LOD, step 9 of the per-view instance cull: f_836b82e0(rec, P) for each instance with a record, the
-    // main view's, which its cascades draw too (I: one rec+0x14 per instance and view). docs/graphics/foliage.md "Recipe:
-    // the spruce trees' crowns": the owner [model+0x88] taken as the scene, so the inline rule (0x836b841c..0x836b8c24);
-    // the unit's Q words from files where their writer is known (Q+0x40 / +0x44 the placement's, Instance; Q+0x48, Q+0x88
-    // bits 22 and 24 and the kind 3 the bfres user data's, GpuModel::LodWords); its other inputs from
-    // SceneInputs::model_lod (STOPGAP(lod-table)), a model without a row takes the words Q's constructor leaves (below). A model with an o_water_volume
-    // material (Q+0x88 bit 18) keeps Q+0x40 / +0x44 from a writer not found: no rule, LOD 0.
-    // Also STOPGAP(lod-table): the minimum LOD P+0x28 and P+0x24 taken as 0, the unit's resources ready, and an instance
-    // the main view culls taken as keeping mask bit 5 (its cascade 0 bit: (R+0x2c & 0xf) << 5 is not read). n = P+0x2c =
-    // the model's LOD count (cull flag bit 5 is set for the pre-actor models' 0xbe). The screen-size rule (kind != 3 with
-    // S+0xe20 bit 22 and Q+0x48 >= 0) takes S+0x1510..+0x1524 from SceneInputs::model_lod (STOPGAP(lod-table)); without
-    // them such a model draws LOD 0. LOD n (S+0xe36) draws the last mesh)
+    std::vector<int> inst_lod(instances.size(), -1);
+    lod_tables_.clear();
     // (the LOD table T, model_lod_table_write 0x80516d50 (from model_instance_setup 0x8051505c; per view the same words): with
     // the unit's Q+0x88 = its files' bits and the sample's bit 5, when (Q+0x88 & 0x20000001) == 1, D from the
     // ActorInfo row's half diagonal r (Q+0x24) and DisplayRadius R (Q+0x20) and the model manager's constructor values
     // (model_mgr_ctor 0x80eedb44..0x80eedb88: +0x168 500, +0x16c 0.1, +0x170 0.1, +0x174 0.02, +0x178 2000, +0x17c 20,
     // +0x180 0.6, b+0x184 0; no other float writer found, I), each operation as the code does it; T+0 = D, T+8 = 1 / (D - 1),
     // 1 when D == 1. Otherwise T keeps f_80516f10's T+0 0.25 and T+8 16 / 3. Q+0x24 unwritten (a zero diagonal): its value
-    // is not known, so no rule (LOD 0))
+    // is not known (false))
     auto lod_table = [](const Instance& in, const ModelLod::Row& Q, int n, float& D, float& E) {
         const uint32_t q88 = in.unit_flags | (Q.q88_bit5 ? 0x20u : 0) | (in.model->lod_words.only_cube_map ? 0x400000u : 0);
         if ((q88 & 0x20000001u) != 1) return D = 0.25f, E = 16.0f / 3.0f, true;
@@ -2300,88 +2260,151 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         E = D == 1 ? 1.0f : 1.0f / (D + -1.0f);
         return true;
     };
-    std::vector<int> inst_lod(instances.size(), -1);
-    lod_tables_.clear();
-    if (const ModelLod* L = scene.model_lod())
+    if (SceneInputs::ViewRecord vr; scene.main_view(vr)) {
+        namespace P = hr::port;
+        const ModelLod* L = scene.model_lod();
+        P::CameraRecord C;
+        view_side_planes(vr.near, vr.far, vr.aspect, vr.fovy, C.f08);
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 4; c++) C.fa8[r][c] = vr.view[4 * r + c];
+        C.f1c8 = vr.near;
+        C.f1e0 = 1.0f / std::tan(vr.fovy * 0.5f);
+        const P::CameraRecord* records[1] = {&C};
+        P::Occluder occ;
+        occ.f6a0 = std::numeric_limits<float>::infinity();
+        P::CullView V;
+        V.h000 = 0, V.q018 = records, V.q818 = &occ;
+        P::CullCtx08 c08;
+        P::CullModel38 m38;
+        // (the scene owner: its vtable's two slots as the image has them, so f_836b82e0 takes the inline rule)
+        P::LodOwnerVtbl vt{0x831f48b0u, 0x831f4d80u};
+        P::LodGlobals lg;
+        lg.g_84caa3e0 = vt.vf00, lg.g_84caa3e8 = vt.vf08;
+        lg.range_q98 = 1, lg.range_qa0 = 0;   // (the calling thread outside the loader's range)
+        P::ParamNode node;
+        node.b5a = node.b5b = node.b5d = 1;
+        P::LodOwnerD50 d50{&node};
+        P::LodOwner S;
+        S.q00 = &vt, S.qd50 = &d50;
+        if (L) {
+            S.fd84 = L->d84, S.fd88 = L->d88, S.fd8c = L->d8c, S.fd90 = L->d90;
+            S.qe20 = L->e20, S.we30 = L->e30, S.be36 = (uint8_t)L->e36;
+            S.f1510 = L->s1510, S.f1514 = L->s1514;
+            std::copy(L->s1518, L->s1518 + 4, S.f1518);
+            node.f50 = L->max_level_dist_scale, node.f40 = L->d88, node.f54 = 0;
+        }
+        // (the unit's resources as ready: loaded, the handle's bit 1 and 3 with state 0xe, no dependencies, w[R+0x3c] bit 16)
+        static const uint8_t kLoaded = 1;
+        static const P::ResA0 kA0{&kLoaded};
+        P::ResLoadState state;
+        state.bdb = 1, state.w10 = 0xe;
+        P::ModelUnit78 u78;
+        P::ModelUnit unit{&u78};
+        P::ResHandle handle;
+        handle.q00 = &unit, handle.b08 = 0x0a, handle.q10 = &state;
+        P::ResSlot slot{&kA0, &handle, 0x10000u};
+        P::Instance18 i18{&slot};
+        P::CullGlobals cg;
+        // (the read-back set x3: one record whose h+0x54dc lacks bits 9 and 10, so no instance is queued for the occlusion
+        // read-back (STOPGAP(occluder)))
+        P::ReadbackRecord rb_rec;
+        P::ReadbackSet rb{1, &rb_rec};
+        // (Q, T and the rule's availability for one instance; false: no rule)
+        static const ModelLod::Row kCtorRow{};
+        P::LodQ Q;
+        uint8_t T[0x100];
+        auto unit_words = [&](const Instance& in) {
+            if (!L || !in.model || !in.model->lod_count) return false;
+            const GpuModel::LodWords& U = in.model->lod_words;
+            if (U.water_volume) return false;
+            const auto row = L->rows.find(in.model->name);
+            const ModelLod::Row& R = row == L->rows.end() ? kCtorRow : row->second;
+            Q = P::LodQ{};
+            Q.w38 = R.q38, Q.b3c = (uint8_t)R.q3c, Q.f40 = in.lod_start_coef, Q.f44 = in.lod_max_level_scale;
+            std::copy(U.max_deviation, U.max_deviation + 15, Q.f48);
+            Q.b84 = (uint8_t)(int8_t)R.q84, Q.b87 = (uint8_t)(U.disable_deviation ? 3 : R.kind);
+            Q.w88 = in.unit_flags | (R.q88_bit5 ? 0x20u : 0) | (U.only_cube_map ? 0x400000u : 0) | (U.ignore_low_res_handheld ? 0x800000u : 0) |
+                    (U.ignore_fovy_timeline ? 0x1000000u : 0);
+            u78.q18 = &Q;
+            const int kind = (int8_t)Q.b87;
+            const bool screen = kind != 3 && (L->e20 >> 22 & 1) && !(Q.f48[0] < 0 || std::isnan(Q.f48[0]));
+            if (screen && !L->have_screen) return false;
+            // (f_80516f10's words, 0x80516fcc..0x80517078)
+            std::memset(T, 0, sizeof T);
+            const float t0[6] = {0.25f, 0.0625f, 16.0f / 3.0f, 0.25f, 0.125f, 0.0625f};
+            std::memcpy(T, t0, sizeof t0);
+            T[0x4c] = 16;
+            float D = 0, E = 0;
+            if (lod_table(in, R, (int)in.model->lod_count, D, E)) {
+                std::memcpy(T + 0, &D, 4), std::memcpy(T + 8, &E, 4);
+                lod_tables_[in.model->name] = {D, E};
+            } else if (!screen) {
+                return false;
+            }
+            return true;
+        };
         for (uint32_t i = 0; i < instances.size(); i++) {
             const Instance& in = instances[i];
-            if (!in.model || !in.model->lod_count || std::isnan(view_z[i])) continue;
-            // (a model without a row: the words Q's constructor f_8051a590 leaves (0x8051a61c..0x8051a664: b+0x3c 0, b+0x84
-            // -1, the kind b+0x87 0, Q+0x88..+0x8e 0; Q+0x38 unwritten, read only when b+0x3c is 1), ModelLod::Row's
-            // defaults; no other store to +0x3c / +0x84 was found in the model code. The kind's other writers in
-            // model_instance_setup besides disable_deviation (the skin loop 0x80515104, lod_force_skinning_low_scale) are not
-            // ported: STOPGAP(lod-table))
-            static const ModelLod::Row kCtorRow{};
-            const auto row = L->rows.find(in.model->name);
-            const ModelLod::Row& Q = row == L->rows.end() ? kCtorRow : row->second;
-            const GpuModel::LodWords& U = in.model->lod_words;
-            if (U.water_volume) continue;
-            const int kind = U.disable_deviation ? 3 : Q.kind;
-            const float q40 = in.lod_start_coef, q44 = in.lod_max_level_scale;
+            if (!in.view_cull) continue;
+            st.view_tested++;
+            const bool ruled = unit_words(in);
+            P::InstanceViewRecord rec;
+            rec.q00 = &rec.b14;
+            if (!ruled) rec.b16 = 1;   // (no rule: rec+0x14 kept at 0)
+            P::Instance I;
+            I.q08 = &rec, I.q18 = &i18, I.q28 = in.sphere, I.w70 = in.view_mask;
+            I.h86 = (uint16_t)(0x40 | (in.draw_bit ? 1 : 0));
+            P::Instance* list[1] = {&I};
+            P::VisibleList vl;
+            P::InstanceSet M;
+            M.q10 = list, M.h24 = 1, M.w30 = 1, M.q38 = &vl;
+            P::VisibleEntry entry;
+            cg.arena_cursor = &entry;
+            P::CullModel cm;
+            cm.b17 = (uint8_t)(in.model ? in.model->lod_count : 0), cm.q38 = &m38, cm.q40 = T, cm.q48 = &M, cm.q88 = &S;
+            if (!ruled) std::memset(T, 0, sizeof T), T[0x4c] = 16;
+            P::CullContext ctx;
+            ctx.q00 = &V, ctx.q08 = &c08, ctx.w24 = 0x21, ctx.b2c = 0;
+            P::cull_instances_view(cm, ctx, &rb, 0xbe, 0, lg, cg);
+            if (!(in.draw_bit && (in.view_mask & 1))) {
+                view_culled[i] = 1, st.view_flag++;
+                continue;
+            }
+            view_z[i] = rec.f10;
+            if (!(rec.w08 & 1)) view_culled[i] = 2, st.view_culled++;
+            if (!ruled || !rec.w08) continue;
             const int n = (int)in.model->lod_count;
-            const int minimum = 0;
-            const float z = view_z[i];
-            int m = minimum;   // (the start LOD, P+0x28)
-            int lod = m;
-            const bool ruled = [&] {
-                if (n == 1 || (L->e30 >> 3 & 1)) return false;   // (step 4.1: m)
-                // (step 4.2: (rec+8 & 0x21) == 0 gives n - 1; a drawn instance has bit 0, a culled one bit 5 (STOPGAP above))
-                // (step 4.3: the kind's S+0xe36 bit, 0x836b8a5c: LOD n)
-                static const int kKindBit[4] = {5, 6, 7, 4};
-                if (kind >= 0 && kind < 4 && (L->e36 >> kKindBit[kind] & 1)) return lod = n, true;
-                // (step 4.4: Q+0x3c == 1 and m <= Q+0x38 raise m; Q+0x84 != -1: min(Q+0x84, n - 1))
-                if (Q.q3c == 1 && m <= Q.q38) m = Q.q38;
-                if (Q.q84 != -1) return lod = std::min(Q.q84, n - 1), true;
-                // (step 4.5: the screen-size rule, 0x836b8580..0x836b867c (cull_cpu_shapes's copy 0x8009e1d8..0x8009e2a8): p = rec+0xc;
-                // p > 1 keeps m; m >= n - 1 gives n - 1; s = H · p / (S+0x1518[kind] · S+0x1514), H = S+0x1510, or 1080 with
-                // Q+0x8a bit 7; then for k from m below n - 1, T = Q+0x48[k < 15 ? k : 0]: stop at k when T < 0, or when
-                // T >= 1e-7 (g_83e61094) and 2r / T < s; past the last k, n - 1. r: the record's sphere ([[P+0x10]+0xc]))
-                if (kind != 3 && (L->e20 >> 22 & 1) && U.max_deviation[0] >= 0) {
-                    if (!L->have_screen) return false;
-                    const float p = view_p[i];
-                    if (p > 1.0f) return lod = m, true;
-                    if (m >= n - 1) return lod = n - 1, true;
-                    const float H = U.ignore_low_res_handheld ? 1080.0f : L->s1510;
-                    const float K = (unsigned)kind < 4 ? L->s1518[kind] : L->s1518[0];
-                    const float s = (H * p) / (K * L->s1514);
-                    const float d = view_r[i] + view_r[i];
-                    for (int k = m; k < n - 1; k++) {
-                        const float T = U.max_deviation[k < 15 ? k : 0];
-                        if (T < 0) return lod = k, true;
-                        if (T >= 1e-7f && d / T < s) return lod = k, true;
-                    }
-                    return lod = n - 1, true;
-                }
-                // (step 4.6: the distance rule, 0x836b8734..0x836b8890, with the code's fused multiply-adds; D = T+0, E = T+8)
-                float D = 0, E = 0;
-                if (!lod_table(in, Q, n, D, E)) return false;
-                lod_tables_[in.model->name] = {D, E};
-                const float g = std::fma(D, 0.02f, -1.0f);   // (0.02f: g_83e610ec)
-                const float s2 = std::fma(q40, L->d90, -1.0f);
-                const float c = g < 0 ? 1.0f : 1.0f - (g > 1.0f ? 1.0f : g);
-                const float v = std::fma(std::fma(c, s2, 1.0f), D, z);
-                float Lm = L->d8c;
-                if (U.ignore_fovy_timeline && L->d88 != 0) return false;   // (the FovyScale branch 0x836b890c: ModelLodParam's F and O not read)
-                if (v > Lm) return lod = m, true;
-                const int np = std::min(n, 5) - (U.only_cube_map ? 1 : 0);
-                const float W0 = q44 * L->max_level_dist_scale;
-                const float W = np > 3 ? W0 * 3.0f : W0;
-                const float x = E * (Lm - v);
-                const float xs = x * (float)(np - 2);
-                const int t = (int)std::trunc((double)xs / (double)W + 1.0);
-                int r = W < x ? np - 1 : t;
-                r = std::max(r, m);
-                if (n >= 6) {   // (0x836b8b70: LOD 1..4 to n'' - 5, n'' - 3, n'' - 2, n'' - 1)
-                    const int nn = n - (U.only_cube_map ? 1 : 0);
-                    r = r == 1 ? nn - 5 : r == 2 ? nn - 3 : r == 3 ? nn - 2 : r == 4 ? nn - 1 : r;
-                }
-                return lod = r, true;
-            }();
-            if (!ruled) continue;
-            inst_lod[i] = std::min(std::max(lod, minimum), n - 1);   // (step 5: raised to the minimum; LOD n: the last mesh)
+            inst_lod[i] = std::min((int)rec.b14, n - 1);
             st.lod_ruled++;
             if (inst_lod[i] > 0) st.lod_above0++;
         }
+        // (a model without an instance set: cull_cpu_shapes's model-level record, 0x8009dec4..0x8009def0: rec+0x60 = v.z of
+        // its sphere [model+0x60] (the union of its placed shapes' records, GpuModel::placed_sphere) by the same view row and
+        // fused multiply-adds, rec+0x5c its screen size as the instance record's (0x8009deec..0x8009df14), then the same
+        // owner rule inline (0x8009e000..), here by f_836b82e0's port with the unit as P+0x38 (STOPGAP(cull-cpu-shapes):
+        // the inline copy is not ported; its mask taken as the view bit). The record's near, plane and occluder tests are
+        // not done here: such a model is drawn. STOPGAP(lod-table): the shapes' records through the model's bind pose (a
+        // posed model's are through its current bones))
+        const float* R = vr.view;
+        for (uint32_t i = 0; i < instances.size(); i++) {
+            const Instance& in = instances[i];
+            if (in.view_cull || in.template_matrices || !in.model || !in.model->lod_count) continue;
+            float sp[4];
+            if (!in.model->placed_sphere(in.world, sp)) continue;
+            const float vz = std::fma(R[10], sp[2], std::fma(R[8], sp[0], R[9] * sp[1])) + R[11];
+            view_z[i] = vz;
+            if (!unit_words(in)) continue;
+            P::InstanceViewRecord rec;
+            rec.q00 = &rec.b14, rec.w08 = 1, rec.f10 = vz;
+            rec.f0c = vz < 0 ? -(C.f1e0 * sp[3]) / vz : std::numeric_limits<float>::max();
+            P::LodParams p;
+            p.q00 = T, p.q08 = &C, p.q10 = sp, p.q18 = &S, p.w2c = (int32_t)in.model->lod_count, p.q38 = &unit, p.w40 = 0;
+            P::instance_lod_choose(rec, p, lg);
+            inst_lod[i] = std::min((int)rec.b14, (int)in.model->lod_count - 1);
+            st.lod_ruled++;
+            if (inst_lod[i] > 0) st.lod_above0++;
+        }
+    }
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
     st.water = (uint32_t)water.size();

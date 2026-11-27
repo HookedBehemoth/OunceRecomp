@@ -40,15 +40,18 @@ hr_stamp = custom_target('translate_stamp.h',
   command: [python, '-I', files('gen_stamp.py'), '@OUTPUT@', '@DEPFILE@', root / 'third_party/eden', root / 'third_party/sirit',
             files('translate.cpp', 'translate.h', root / 'renderer/vk_spv_late.cpp', root / 'renderer/vk_spv_late.h'), '--', hr_cpp.get_id(), hr_cpp.version()] + renderer_cpp_args)
 
+# (the ports of the game's code: hr/port/, hr_port_lib; their hooks are port_hooks.cpp)
+subdir('port')
+
 hr_lib = static_library('hookshot_render', hr_layouts, hr_spv, hr_stamp, files(
     'romfs.cpp', 'assets.cpp', 'bfres.cpp', 'bfsha.cpp', 'select.cpp', 'meshlet.cpp', 'sharcb.cpp', 'texstore.cpp',
     'gpu.cpp', 'pool.cpp', 'translate.cpp', 'palette.cpp', 'scene_inputs.cpp', 'model.cpp', 'renderer.cpp', 'byml.cpp', 'vfx.cpp', 'bake.cpp', 'probes.cpp', 'shadows.cpp', 'terrain.cpp', 'foliage.cpp', 'sky.cpp',
-    'ambient.cpp', 'map.cpp', 'mirror.cpp', 'skeleton.cpp', 'compare.cpp', root / 'renderer/vk_spv_late.cpp'),
+    'ambient.cpp', 'map.cpp', 'mirror.cpp', 'skeleton.cpp', 'compare.cpp', 'port_hooks.cpp', root / 'renderer/vk_spv_late.cpp'),
   cpp_args: hr_cpp_args + hr_sys,
   include_directories: include_directories('.'),
   implicit_include_directories: false,
   dependencies: [hr_vulkan, hr_threads],
-  link_with: [eden_lib, sirit_lib, zstd_lib],
+  link_with: [eden_lib, sirit_lib, zstd_lib, hr_port_lib],
   pic: true,
   build_by_default: false)
 

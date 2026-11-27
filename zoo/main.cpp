@@ -1281,8 +1281,8 @@ int run_scene(hr::Device& dev, hr::Renderer& renderer, hr::Assets& assets, hr::B
                 (unsigned long long)fs.vs_invocations, (unsigned long long)fs.fs_invocations,
                 100.0 * shot[1].covered_pixels / ((double)target.width * target.height), fs.arena_bytes / 1048576.0, fs.arena_shared / 1048576.0);
     if (fs.view_tested)
-        std::printf("scene %s: the main view's per-instance cull: %u instances tested, %u culled by the draw or view bit, %u by near, %u by the side planes\n",
-                    name.c_str(), fs.view_tested, fs.view_flag, fs.view_near, fs.view_side);
+        std::printf("scene %s: the main view's per-instance cull: %u instances tested, %u culled by the draw or view bit, %u by the near, side-plane or occluder test\n",
+                    name.c_str(), fs.view_tested, fs.view_flag, fs.view_culled);
     if (fs.lod_ruled)
         std::printf("scene %s: the instance LOD: %u instances given a LOD, %u of them above LOD 0\n", name.c_str(), fs.lod_ruled, fs.lod_above0);
     for (const auto& [model, t] : renderer.lod_tables())

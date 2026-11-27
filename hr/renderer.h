@@ -41,8 +41,8 @@ struct FrameStats {
     uint64_t arena_shared = 0;  // (the bytes the frame's identical uniform blocks and storage buffers did not take again)
     uint32_t foliage_draws = 0, foliage_tasks = 0;   // (the foliage's mesh draws and task steps recorded (foliage.h))
     // (the main view's per-instance cull: the instances tested (Instance::view_cull), and those left out by step 2 (the draw
-    // bit, the view bit), by the near test and by the side planes)
-    uint32_t view_tested = 0, view_flag = 0, view_near = 0, view_side = 0;
+    // bit, the view bit) and by the near, side-plane or occluder test)
+    uint32_t view_tested = 0, view_flag = 0, view_culled = 0;
     uint32_t lod_ruled = 0, lod_above0 = 0;   // (instances the LOD choice gave a LOD; of them above LOD 0)
 };
 
