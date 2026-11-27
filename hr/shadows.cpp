@@ -200,14 +200,6 @@ void cascade_planes_build(float z0, float z1, const float view[12], const float 
 }
 }  // namespace
 
-bool cascade_sphere_in(const SunShadow& s, int k, const float c[3], float r) {
-    for (int i = 0; i < s.plane_count[k] && i < SunShadow::kMaxPlanes; i++) {
-        const float* p = s.planes[k][i];
-        if (p[0] * c[0] + p[1] * c[1] + p[2] * c[2] - p[3] > r) return false;
-    }
-    return true;
-}
-
 void sun_light_basis(const float main_view[12], const float travel[3], float out[12]) {
     float z[3] = {-travel[0], -travel[1], -travel[2]};
     const float zl = std::sqrt(z[0] * z[0] + z[1] * z[1] + z[2] * z[2]);

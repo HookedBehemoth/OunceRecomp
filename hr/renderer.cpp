@@ -3549,7 +3549,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             port::cull::ShadowCascadePlanes cplanes[SunShadow::kCascades];
             port::cull::SunShadow cF;
             port::cull::ShadowContext cA;
-            constexpr uint64_t kDefaultSphereTest = 1;   // (an address stand-in for the default [g_84cb5928])
+            constexpr uint64_t kDefaultSphereTest = 1;   // (an address stand-in for the default [g_84cb5928]: the inline test runs)
             if (sun && layer >= 0 && !static_layer) {
                 for (int c = 0; c < SunShadow::kCascades; c++) {
                     cplanes[c].plane_count = sun->plane_count[c];
@@ -3578,24 +3578,17 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (with the static depth shadow, the cascades leave out the Bakeable actors (I: the
                 // Kokiri capture's cascades hold only the others: plants, billboard trees, signs, Link))
                 if (!static_layer && layer >= 0 && stat && instances[it.inst].static_cascade_skip) continue;
-                // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a06a0): the shape's record
-                // [[model+0x100] + shape x 0x70 + 0x38] against the cascade's planes (shadows.md "Recipe: the per-cascade CPU
-                // cull" step 2): shape_sphere_world_update's sphere through the model's matrix buffer, which carries the
-                // placement (GpuModel::shape_rec). STOPGAP(cascade-cull-instanced): an instanced model's buffer is the
-                // template's, so its record is in model space (Instance::template_matrices); testing that record drops
-                // shapes the game draws in verify_hf_batch15's cascades (ShadowBoard_A_01 and others), so how the game
-                // decides an instanced model's cascades is open, and its shapes are tested with the placed record. Not
-                // ported: the multi-part branch (step 4, the part boxes [entry+0x40], whose filler is open) and the class
-                // function [F+0x1d0]. STOPGAP(cascade-cull-skip): the skip when [V+0xd88 + 8k] >= 1.0 (its meaning U) is
-                // not taken. A radius <= 0 sets no bit (0x800a05d0))
-                // (Draw::fixed_rec: the terrain's record, its template's bones (terrain.cpp))
-                // (the test is port::render::cascade_sphere_bits / port::cull::cascade_box_test (0x800a0464..0x800a069c);
-                // the record is in cascade k when its bit k is set. T, the model's cascade bits & the variant byte e+5, is
-                // taken as all three cascades, STOPGAP(cascade-mask-t): neither is handed over. The multi-part branch: LOD 0
-                // has >= 2 submeshes (the shape has LOD meshes) and F+0x2b0 != 2 (not handed over: taken as not 2): each
-                // part's box from [entry+0x40] (shape_item_part_box_get 0x83607670: LOD 0's boxes, each axis sorted),
-                // submesh_world_boxes with the draw's shape world. A skinned shape's boxes are U (submesh_boxes_world_update
-                // writes none): its sphere is tested, STOPGAP(cascade-parts-skinned))
+                // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a069c), port::cull::cascade_sphere_bits /
+                // cascade_box_test: the record is in cascade k when its bit k is set. The sphere: the shape's record
+                // [[model+0x100] + shape x 0x70 + 0x38], shape_sphere_world_update's through the model's matrix buffer
+                // (GpuModel::shape_rec), the placed record for an instanced model too (STOPGAP(cascade-cull-instanced):
+                // its template's record dropped shapes the game draws in verify_hf_batch15's cascades); Draw::fixed_rec:
+                // the terrain's record, its template's bones (terrain.cpp). T, the model's cascade bits & the variant
+                // byte e+5, is taken as all three cascades, STOPGAP(cascade-mask-t): neither is handed over. The
+                // multi-part branch: LOD 0 has >= 2 submeshes (the shape has LOD meshes) and F+0x2b0 != 2 (not handed
+                // over: taken as not 2): each part's box from [entry+0x40] (shape_item_part_box_get 0x83607670: LOD 0's
+                // boxes, each axis sorted), submesh_world_boxes with the draw's shape world. A skinned shape's boxes are U
+                // (submesh_boxes_world_update writes none): its sphere is tested, STOPGAP(cascade-parts-skinned))
                 if (!static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
                     const Instance& in = instances[it.inst];
                     const Shape* rs = nullptr;
@@ -3625,12 +3618,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     if (!tested) {
                         float rec[4];
                         const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
-                        // (hr's sphere test until port::render::cascade_sphere_bits is linkable without its translation
-                        // unit's hooks (render/cull_cpu_shapes.cpp pulls the whole cull): STOPGAP(cascade-sphere-hr))
-                        bits = 0x7;
-                        if (have)
-                            for (int c = 0; c < SunShadow::kCascades; c++)
-                                if (!(rec[3] > 0) || !cascade_sphere_in(*sun, c, rec, rec[3])) bits &= ~(1u << c);
+                        bits = have ? port::cull::cascade_sphere_bits(cA, 0, 0x7, rec, 0, kDefaultSphereTest) : 0x7;
                     }
                     if (!(bits >> layer & 1)) culled = true;
                 }
@@ -4821,6 +4809,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     vertex_input_and_program(cb, dev, merge, none, quad_.buffer, arena_.buffer, zero.addr - arena_.address, push);
                     pool_.push(cb, push, kPushBytes);
                     vkCmdDraw(cb, 3, 1, 0, 0);
+                    if (g_trace.tsv) trace_count(3, 1);   // (the merge's draw: 3 vertices, one instance, as the game's)
                     static_frame_ = with_static;
                 }
                 end_rendering(cb);

@@ -42,9 +42,6 @@ struct SunShadow {
     float planes[kCascades][kMaxPlanes][4] = {};
 };
 
-/// cull_cpu_shapes 0x8009bb80's cascade test (0x800a063c..0x800a0670): true when the world sphere (c, r) is inside
-/// cascade k's planes
-bool cascade_sphere_in(const SunShadow& s, int k, const float c[3], float r);
 
 /// The static depth shadow ("Model(StaticDepthShadow/ZOnly)", set up by f_80555e40; pass_static_shadow_depth
 /// 0x809ec950): one orthographic map of the scene's box, drawn once at load, read only by the

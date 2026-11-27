@@ -153,7 +153,9 @@ bool world_of(const Draw& d, float out[3], const Reads* reads = nullptr) {
     for (int st : {0, 1})
         if (reads_c4(st))
             for (const Block& b : d.blocks)
-                if (b.stage == st && b.bank == 4 && b.bytes.size() >= 0x4c) {
+                // (a c4 longer than gsys_shape's 0x100 bytes is another block at c4: the shadow mask merge binds
+                // gsys_environment there, whose words are no world)
+                if (b.stage == st && b.bank == 4 && b.bytes.size() >= 0x4c && b.bytes.size() <= 0x100) {
                     float m[12], o[3];
                     std::memcpy(m, b.bytes.data(), sizeof m), std::memcpy(o, b.bytes.data() + 0x40, sizeof o);
                     // (identity rows: a skinned or instanced draw, whose world is in its bones or its instance data; no world)

@@ -18,7 +18,7 @@ struct Shape;
 /// ([P+0x18] + 0x480·b[ctx+0x63] + 0x2f0)
 ///
 /// For a cascade layer (camera slots 5, 6, 7 = layers 0, 1, 2), also what the cascade test of cull_cpu_shapes
-/// 0x800a0464..0x800a06a0 reads: the camera record F = [P+0x18] + 0x480·k's view matrix by columns (F+0x108) and its
+/// 0x800a0464..0x800a06a0 reads: the main cull view V's camera F = [V+0x18 + 8k]'s view matrix by columns (F+0x108) and its
 /// near / far (F+0x1c8 / F+0x1cc) (camera_given), and the cascade's skip word (skip_given; engine-computed)
 struct PassCull {
     uint32_t w21 = 0;
