@@ -25,7 +25,8 @@ namespace hr::port::shadow {
 
 /// The delegate's vtable slot 0 ([[D]](D, arg); sun_shadow_delegate_invoke for the sun shadow)
 void call_cascade_delegate(uint64_t function, const CascadeDelegate* delegate, CascadeArg* arg);
-/// f_835688b0 (F+0x398, holder): after the cascades when F+0x3e8 == 1 (1019 instructions; meaning unknown)
+/// f_835688b0 (F+0x398, holder): after the cascades when F+0x3e8 == 1 (1019 instructions): the variance shadow map
+/// pass, ported as shadow/sun_shadow_vsm_pass.h's sun_shadow_vsm_pass (an adapter maps this hook onto it)
 void sun_shadow_cascades_finish(ShadowTarget* target, PassHolder* holder);
 /// pass_set_rt_b (T, holder): the default target pop
 void pass_set_rt_b(HolderTarget* target, PassHolder* holder);

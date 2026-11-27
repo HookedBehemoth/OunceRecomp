@@ -11,6 +11,7 @@
 // (shadow/types.h). They are kept apart so that each port keeps its own object code.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "port/cull/cascade_box.h"
@@ -76,10 +77,14 @@ struct CascadeFitRecord {
     uint8_t fit_type = 0;                 // +0x614 (strb): the fit state's +0x70 byte
 };
 
-/// sun_shadow_cascade_setup's x1 (F+0x152c): the read field
+/// sun_shadow_cascade_setup's x1 (F+0x152c): the read fields
 struct CascadeFitState {
+    float view[12] = {};                  // +0x00: 3x4, the light's view (f_80733620 reads it; UNVERIFIED, added with
+                                          // shadow/cascade_light_basis.cpp)
+    float proj[16] = {};                  // +0x30: 4x4, the light's projection (f_80733620 copies it; UNVERIFIED)
     uint8_t fit_type = 0;                 // +0x70 (F+0x159c; ldrb): 1: the LiSPSM fit and lit cull planes
 };
+static_assert(offsetof(CascadeFitState, fit_type) == 0x70);
 
 /// The cascade delegate embedded in F (+0x15a8; F+0x15a0 points at it); shadow::CascadeDelegate is its reader's view
 struct EmbeddedCascadeDelegate {

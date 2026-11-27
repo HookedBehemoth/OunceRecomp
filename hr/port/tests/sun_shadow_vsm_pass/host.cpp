@@ -7,7 +7,9 @@
 //        hr/port/shadow/sun_shadow_vsm_pass.cpp -o <scratch>/vsm
 // Run: <scratch>/vsm <cases.bin>
 #include <bit>
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -107,6 +109,7 @@ template <class T> T rd(FILE* f) { T v{}; if (std::fread(&v, sizeof v, 1, f) != 
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc < 2) return 2;
     FILE* f = std::fopen(argv[1], "rb");
     if (!f) return 2;
     const uint32_t n = rd<uint32_t>(f);

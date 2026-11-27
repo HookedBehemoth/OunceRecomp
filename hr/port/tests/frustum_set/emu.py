@@ -47,7 +47,9 @@ uc.mem_write(RET, struct.pack('<I', 0xd65f03c0))
 SPECIAL = [0x7fc00000, 0xffc00000, 0x7f800001, 0x7fa00000, 0x7f800000, 0xff800000, 0, 0x80000000, 1, 0x80000001,
            0x007fffff, 0x00800000, 0x7f7fffff, 0xff7fffff, 0x3f800000, 0xbf800000, 0x29cccccd, 0x3f000000, 0xbf000000,
            0x1f13cd3b, 0x5f800000, 0x60000000, 0x3fc00000]
-def fbits(x): return struct.unpack('<I', struct.pack('<f', x))[0]
+def fbits(x):
+    if abs(x) > 3.4028234663852886e38: return 0x7f800000 | (0x80000000 if x < 0 else 0)   # (only the matrix terms)
+    return struct.unpack('<I', struct.pack('<f', x))[0]
 def rf(rng, scale=100.0, special=0.05):
     r = rng.random()
     if r < special: return rng.choice(SPECIAL)

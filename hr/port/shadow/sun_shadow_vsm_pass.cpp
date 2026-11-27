@@ -1,6 +1,8 @@
 // UNVERIFIED f_835688b0 (1019 instructions, whole); see the header
 #include "port/shadow/sun_shadow_vsm_pass.h"
 
+#include "port/math/a64_arith.h"
+
 #include <bit>
 #include <cmath>
 
@@ -109,9 +111,9 @@ void sun_shadow_vsm_pass(ShadowTarget& t, const VsmPassInput& in, VsmPassHooks& 
     }
 
     // B7: the uniforms' constants and the variations
-    const float inv_w = 1.0f / fw;                                               // fdiv s8, s0, s9
-    const float aspect = fh / fw;                                                // fdiv s9, s10, s9
-    const float inv_h = 1.0f / fh;                                               // fdiv s10, s0, s10
+    const float inv_w = a64::fdiv(1.0f, fw);                                               // fdiv s8, s0, s9
+    const float aspect = a64::fdiv(fh, fw);                                              // fdiv s9, s10, s9
+    const float inv_h = a64::fdiv(1.0f, fh);                                               // fdiv s10, s0, s10
     const bool array = type == kTypeArray2D;                                     // cmp w19, #4
     const uint32_t blur_h = array ? 2u : 1u;                                     // cinc eq
     const uint32_t blur_v = array ? 4u : 3u;
