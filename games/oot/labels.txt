@@ -369,6 +369,8 @@
 8044e8e0 shape_list_build_vertex_scratch  # runtime/eng_lists.c: vertex scratch list
 804566e0 shape_list_draw_driver           # work/assets/native/engine-materials.md: gsys::ModelResource(DisplayList), drives f_80293890
 8044cb30 shape_list_scratch_driver        # runtime/eng_lists.c: drives f_80293190
+8044d320 shape_resource_ctor              # hr/port/model/shape_item_setup_types.h: SR (0x748 bytes, vtable 0x84c276e0; array allocated by shape_list_scratch_driver 0x8044cdd4): 23 pass slots, +0x638 0, +0x69c 0, +0x69d 2, +0x6a8 -1
+8044d6c0 shape_resource_init_from_fshp    # hr/port/model/shape_item_setup_types.h: (SR, ?, FSHP, ?, allocator) FSHP+0x48 = SR, SR+8 = FSHP, name crc; SR+0x69c = FSHP+4 bit 4 ? b[[FSHP+0x18]+0x38*b[FSHP+0x5b]+0x45] : b[FSHP+0x5b]; that many 0x270-byte LOD records at +0x638 (+0x268 triangles); bit 4: +0x6a0, +0x6a4 = max meshlet count
 80457e60 shape_list_vertex_driver         # runtime/eng_lists.c: drives f_804581b0
 8044e020 shape_list_vertex_scratch_driver # runtime/eng_lists.c: drives f_8044e8e0
 80443000 shape_material_list_driver       # work/assets/native/engine-materials.md, hr/select.cpp: per shape and pass slot (23): the dynamic key (gsys_weight = shape skin count, gsys_assign_type = the slot's, meshlet options for override sets), g3d_shader_selector_update_variation, the program into the pass descriptor; drives f_80445020
