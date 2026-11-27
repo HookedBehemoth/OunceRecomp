@@ -16,6 +16,7 @@
 
 #include "port/math/a64_arith.h"
 #include "port/render/pass_jobs.h"
+#include "port/shadow/types.h"
 
 using namespace hr::port::render;
 
@@ -29,7 +30,7 @@ template <class T> void wr(uint64_t a, T v) { std::memcpy(reinterpret_cast<void*
 
 struct Case { uint32_t kind; uint64_t L, P, Q, K; std::vector<uint8_t> before, after; };
 struct Port {
-    void (*cut)(JobList&, RenderPass*, ViewQueue*, const PassKey*);
+    void (*cut)(JobList&, const void*, ViewQueue*, const hr::port::shadow::CascadePassKey*);
     const JobEntry* (*next)(JobList&);
 };
 
@@ -42,7 +43,8 @@ uint32_t check(const std::vector<Case>& cases, const Port& p, bool print) {
         ViewQueue q;
         q.required_mask = rd<uint32_t>(c.Q + 0x10);
         q.record_count = rd<int32_t>(c.Q + 0x2c);
-        PassKey k;
+        hr::port::shadow::CascadePassKey k;
+        std::memset(&k, 0, sizeof k);
         k.item_mask = rd<uint32_t>(c.K);
         k.job_hint_mode = rd<uint32_t>(c.K + 0xbc);
         auto raw_of = [&](const void* x) -> uint64_t {
@@ -54,9 +56,9 @@ uint32_t check(const std::vector<Case>& cases, const Port& p, bool print) {
         std::vector<JobEntry> entries(kEntries);
         for (int i = 0; i < kEntries; i++) {
             const uint64_t e = ea + 0x28 * i;
-            entries[i].pass = reinterpret_cast<RenderPass*>(rd<uint64_t>(e));
+            entries[i].pass = reinterpret_cast<const void*>(rd<uint64_t>(e));
             entries[i].queue = reinterpret_cast<ViewQueue*>(rd<uint64_t>(e + 8));
-            entries[i].key = reinterpret_cast<const PassKey*>(rd<uint64_t>(e + 0x10));
+            entries[i].key = reinterpret_cast<const hr::port::shadow::CascadePassKey*>(rd<uint64_t>(e + 0x10));
             entries[i].range.start = rd<int32_t>(e + 0x18);
             entries[i].range.count = rd<int32_t>(e + 0x1c);
             entries[i].hint = rd<uint32_t>(e + 0x20);
@@ -77,7 +79,7 @@ uint32_t check(const std::vector<Case>& cases, const Port& p, bool print) {
         j.max_jobs = rd<int32_t>(L + 0x3c3c);
         j.run_counter = rd<int32_t>(L + 0x3c84);
         if (c.kind == 0) {
-            p.cut(j, reinterpret_cast<RenderPass*>(c.P), &q, &k);
+            p.cut(j, reinterpret_cast<const void*>(c.P), &q, &k);
         } else {
             const JobEntry* e = p.next(j);
             wr<uint64_t>(kD, e ? 1 : 0);

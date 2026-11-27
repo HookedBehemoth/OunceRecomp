@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "port/math/a64_arith.h"
+#include "port/shadow/types.h"
 
 namespace hr::port::render {
 
@@ -28,7 +29,7 @@ uint32_t fcvtzu_w(float v) {
 
 }  // namespace
 
-void queue_jobs_cut(JobList& jobs, RenderPass* pass, ViewQueue* queue, const PassKey* key) {
+void queue_jobs_cut(JobList& jobs, const void* pass, ViewQueue* queue, const shadow::CascadePassKey* key) {
     // B0..B3: the gates
     if (jobs.job_list == 0) return;                                            // cbz
     if (!((jobs.unk_3b19 >> JobList::kJobsOnBit3b19) & 1)) return;            // tbz #1

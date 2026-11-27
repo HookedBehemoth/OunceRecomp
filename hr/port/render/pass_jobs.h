@@ -41,7 +41,7 @@ constexpr uint32_t kTimes10 = 3;   // c · 10; any other: c
 }  // namespace JobHintMode
 
 /// The inlined job cut (see above) for pass P, queue Q, key K
-void queue_jobs_cut(JobList& jobs, RenderPass* pass, ViewQueue* queue, const PassKey* key);
+void queue_jobs_cut(JobList& jobs, const void* pass, ViewQueue* queue, const shadow::CascadePassKey* key);
 
 /// One claim of the schedulers' run loop: the entry to run, or nullptr when the claims reach the job count
 const JobEntry* job_next(JobList& jobs);

@@ -13,6 +13,10 @@
 #include "port/render/cull_cpu_shapes_types.h"
 #include "port/render/job_record_types.h"
 
+namespace hr::port::shadow {
+struct CascadePassKey;
+}
+
 namespace hr::port::render {
 
 /// A view's pass queue (0x100 bytes at V + 0x1d8 + 0x100·q; q is ShapeQueue). The same object as render_job_record's
@@ -24,6 +28,8 @@ struct ViewQueue {
     uint32_t required_mask = 0;           // +0x10: job entries only when the key's item mask has no bit outside it
     uint32_t present_mask = 0;            // +0x14: |= each record's mask
     uint32_t item_bits = 0;               // +0x18: |= each record's ShapeListItem::unk_10
+    uint32_t registered_mask = 0;         // +0x1c: |= a registered pass key's item mask (render_pass_desc_init, when
+                                          // the key's pass flags bit 0); copied into the key's +0x4c
     ShapeListRecord** records = nullptr;  // +0x20: the records (port: cull_cpu_shapes region E2); sorted here
     int32_t capacity = 0;                 // +0x28: a count above it only spins an inlined assert (no effect)
     int32_t record_count = 0;             // +0x2c
@@ -72,9 +78,10 @@ struct LayerConfig {
 
 /// A job entry (0x28 bytes, JobList::entries): one render_job_record call
 struct JobEntry {
-    RenderPass* pass = nullptr;           // +0x00: x4
+    const void* pass = nullptr;           // +0x00: x4, the pass object P (render_job_record's RenderPass): a view
+                                          // element (shadow::ViewElement) or a probe set's pass (render/pass_setup_types.h)
     ViewQueue* queue = nullptr;           // +0x08: x0
-    const PassKey* key = nullptr;         // +0x10: x3
+    const shadow::CascadePassKey* key = nullptr;   // +0x10: x3, the pass key (engine layout, 0xc0)
     QueueRange range;                     // +0x18: x5 = &range
     uint32_t hint = 0;                    // +0x20: the cost hint (JobHintMode); read only by the scheduler's sort of
                                           // the pointer list, which nothing else reads (see render/pass_jobs.h)
