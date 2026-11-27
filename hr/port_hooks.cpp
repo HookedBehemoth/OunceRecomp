@@ -93,19 +93,7 @@ void occl_gating_b(const ShapeItem*, const DrawContext*) { std::abort(); }
 void occl_gating_c(const void*, const JobHolder*, uint8_t) { std::abort(); }
 void command_call_list(uint64_t, const uint64_t*) { std::abort(); }
 void command_draw_mesh_tasks(uint64_t, uint32_t, uint32_t) { std::abort(); }
-void shape_weights_write(block::ShapeItem*, uint32_t) { std::abort(); }
-// (region A's hooks, cull_cpu_shapes_prepare: hr/cull_shapes_port.cpp)
-void blocks_pre_update_call(uint64_t, BlocksModel&, void*) { std::abort(); }
-void blocks_update_call(uint64_t, BlocksModel&, void*, const cull::CullView*, int32_t) { std::abort(); }
-int32_t blocks_count_call(uint64_t, BlocksModel&) { std::abort(); }
-void blocks_unit_update_call(uint64_t, BlocksModel&) { std::abort(); }
-void blocks_world_write_billboard(void*, uint32_t, const Mat44&, uint32_t) { std::abort(); }
-void blocks_skeleton_palette_write(void*, uint32_t) { std::abort(); }
-void blocks_world_write_units(void*, uint32_t) { std::abort(); }
-void blocks_shape_list_build(void*, uint32_t) { std::abort(); }
-void blocks_material_copy_write(void*, uint32_t) { std::abort(); }
-uint32_t blocks_event_has_listeners(uint64_t, BlocksModel&) { std::abort(); }
-void blocks_event_invoke(uint64_t, BlocksModel&, const EventRecord*) { std::abort(); }
+// (region A's and region G's hooks, cull_cpu_shapes_prepare / _blocks, and shape_weights_write: hr/cull_shapes_port.cpp)
 ShapeListItem* model_shape_item_get_call(uint64_t, const ShapeListModel&, uint16_t) { std::abort(); }
 int32_t item_part_count(const ShapeListItem&, int32_t) { std::abort(); }
 void item_part_box(const ShapeListItem&, uint32_t, int32_t, float[6]) { std::abort(); }

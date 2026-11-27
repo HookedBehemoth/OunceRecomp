@@ -2840,35 +2840,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (r.queue == cascade_queue) ps.cascade[r.shape] |= r.mask;
             }
         }
-        if (const char* lp = std::getenv("HR_PORT_SEL_LOG"); lp && *lp) {   // TMPDIAG (implementer): the E2 records per hr item
-            if (FILE* f = std::fopen(lp, "w")) {
-                std::fprintf(f, "view0 word %#x depth queues %#x colour %#x cascade q %u\n", view0_word, depth_queues, colour_queues, cascade_queue);
-                for (const std::vector<Item>* v : {&items, &water, &xlu})
-                    for (const Item& it : *v) {
-                        if (it.inst == kNoInstance) continue;
-                        const auto p = port_shapes.find(it.inst);
-                        const Instance& in = instances[it.inst];
-                        if (p == port_shapes.end()) {
-                            const auto pi = cull_port_instances().find(in.inst_record);
-                            std::fprintf(f, "none inst %u vc %d rec %d instrec %#llx vis %#x set %d world %.2f %.2f %.2f label %s:%s\n", it.inst, (int)view_culled[it.inst],
-                                         (int)cull_port_results().count(it.inst), (unsigned long long)in.inst_record,
-                                         pi != cull_port_instances().end() ? pi->second.visibility_mask : 0xdeadu,
-                                         pi != cull_port_instances().end() ? (int)pi->second.set_model : -1, in.world[3], in.world[7], in.world[11],
-                                         it.m->name.c_str(), it.d->label.c_str());
-                            continue;
-                        }
-                        const uint32_t sh = it.d->shape;
-                        std::fprintf(f, "inst %u shape %u queues %#x cascade %#x fixed %d label %s:%s\n", it.inst, sh,
-                                     sh < p->second.camera.size() ? p->second.camera[sh] : 0, sh < p->second.cascade.size() ? p->second.cascade[sh] : 0,
-                                     (int)it.d->fixed_rec, it.m->name.c_str(), it.d->label.c_str());
-                    }
-                for (const auto& [i, recs] : cull_port_lists())
-                    for (const PortShapeRecord& r : recs)
-                        std::fprintf(f, "rec inst %u view %u queue %u shape %u mask %#x state %#x key %016llx\n", i, r.view, r.queue, r.shape, r.mask, r.state,
-                                     (unsigned long long)r.sort_key);
-                std::fclose(f);
-            }
-        }
         std::fprintf(stderr, "hr port check: cull instance records (view 0's mask, LOD) at present %lld: %u instances by the port, %u checked, %u equal\n",
                      (long long)scene.guest_objects()->present, inst_selected, inst_checked, inst_equal);
         std::fprintf(stderr, "hr: draw selection at present %lld: %u instances by the port's view loop, %zu others by hr's own tests\n",
@@ -3204,6 +3175,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (and the shape in the file: BlankScene::block writes c4 through hr/port/shape_block.h with it)
             if (const auto& rm = m->res().models; !rm.empty() && d.shape < rm[0].shapes.size()) ctx.res_shape = &rm[0].shapes[d.shape];
             ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = !placed || palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
+            if (const auto ub = placed ? cull_port_unit_blocks().find(it.inst) : cull_port_unit_blocks().end(); ub != cull_port_unit_blocks().end()) {
+                // (cull_cpu_shapes region G on the port: the unit's c4 world words and its skeleton palette for the frame)
+                if (const auto us = ub->second.shapes.find((uint16_t)d.shape); us != ub->second.shapes.end())
+                    ctx.unit_block = us->second.block.data(), ctx.unit_staging = us->second.staging;
+                if (!ub->second.palette.empty()) ctx.palette = &ub->second.palette;
+            }
             if (placed && 12 * (d.shape + 1) <= instances[it.inst].shape_world.size()) {
                 // (a posed instance: the shape's world from its handover, already less the world offset)
                 const Instance& pin = instances[it.inst];
@@ -3608,22 +3585,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     if (!said) said = true, std::fprintf(stderr, "hr: %s: a submesh run %u+%u beyond the LOD mesh's %u indices, drawn whole\n", d.label.c_str(), first, count, mesh.index_count);
                 }
             if (use_runs) {
-                static FILE* runs_log = std::getenv("HR_RUNS_LOG") ? std::fopen(std::getenv("HR_RUNS_LOG"), "w") : nullptr;   // TMPDIAG (integration)
-                if (runs_log) {
-                    uint32_t sum = 0, mx = 0;
-                    for (const auto& [first, count] : runs) sum += count, mx = std::max(mx, first + count);
-                    std::fprintf(runs_log, "layer %d lod %d runs %zu sum %u max %u of %u world %g %g %g %g offset %g %g %g inst %d placed %d %s:%s\n", layer, it.lod, runs.size(), sum, mx, mesh.index_count, ctx.world[3], ctx.world[7], ctx.world[11], ctx.world[0], ctx.world_offset[0], ctx.world_offset[1], ctx.world_offset[2], (int)it.inst, (int)placed, m->name.c_str(), d.label.c_str());
-                    for (const auto& [first, count] : runs) std::fprintf(runs_log, "  run %u %u\n", first, count);
-                    if (port_list) {   // (the port's list against hr's own run build from the pass's handed-over inputs)
-                        std::vector<std::pair<uint32_t, uint32_t>> own;
-                        submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags,
-                                     *pcull, view_occ_given ? &view_occ.o : nullptr, own, nullptr);
-                        std::fprintf(runs_log, "  port list (%zu runs); hr's own build: %s\n", port_list->size(), own == runs ? "same" : "differs");
-                        if (own != runs)
-                            for (const auto& [first, count] : own) std::fprintf(runs_log, "  own %u %u\n", first, count);
-                    }
-                    std::fflush(runs_log);
-                }
                 for (const auto& [first, count] : runs) {
                     check_draw_indexed("draw_one run", d.label, *m, mesh.index_off, mesh.index_type, first, count,
                                        (int32_t)mesh.first_vertex, d.fetch, p.vs.loads, d.strip);

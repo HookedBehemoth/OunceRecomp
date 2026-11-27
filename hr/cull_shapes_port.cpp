@@ -17,6 +17,7 @@
 #include "port/lod/instance_lod.h"
 #include "port/model/shape_pass_bits.h"
 #include "port/param/param_node.h"
+#include "port/block/skeleton_palette_block.h"
 #include "port/render/cull_cpu_shapes.h"
 #include "port_check.h"
 
@@ -81,6 +82,58 @@ void instance_member_write(InstanceBufferView*, uint32_t, uint64_t, uint32_t) { 
 uint32_t nvn_memory_pool_get_flags(uint64_t, uint64_t) { throw hr::Unreached{"nvn_memory_pool_get_flags"}; }
 void nvn_memory_pool_flush_mapped_range(uint64_t, uint64_t, uint64_t, uint64_t) { throw hr::Unreached{"nvn_memory_pool_flush_mapped_range"}; }
 
+}  // namespace hr::port::render
+
+// (cull_cpu_shapes_blocks' hooks (region G): while the adapter runs it (g_blocks), the unit writers the default unit
+// update calls run their ports on the adapter's host objects (f_8002a5a0: ubo_shape_block_write of [model+0xf8], the
+// skeleton palette; shape_world_write_units; shape_world_write_billboard). The model's other vfuncs, the shapes'
+// instance list build, shape_weights_write and the model event are not provided: they throw Unreached)
+namespace hr {
+struct BlocksHost {
+    port::block::ShapeModel* shape_model = nullptr;      // (the hooks' model + 0xd8)
+    port::block::SkeletonPalette* palette = nullptr;     // (its skeleton [+0x20] as the palette writer reads it)
+    bool palette_written = false;
+    // (the host slot records' map counters (u32 at +0x10, scene_inputs.cpp's map_shape_slot), and which slots
+    // shape_world_write_units mapped)
+    std::vector<uint32_t*> counters;
+    std::vector<bool> units_mapped;
+};
+BlocksHost* g_blocks = nullptr;
+}  // namespace hr
+
+namespace hr::port::render {
+void blocks_pre_update_call(uint64_t, BlocksModel&, void*) { throw hr::Unreached{"the model's vfunc +0x2b0 (region G's pre-update)"}; }
+void blocks_update_call(uint64_t, BlocksModel&, void*, const cull::CullView*, int32_t) {
+    throw hr::Unreached{"the model's vfunc +0x2a8 other than g_84ca3150 (region G's update)"};
+}
+int32_t blocks_count_call(uint64_t, BlocksModel&) { throw hr::Unreached{"the model's count vfunc +0x1e8 / +0xc8 other than the default (region G)"}; }
+void blocks_unit_update_call(uint64_t, BlocksModel&) { throw hr::Unreached{"the model's vfunc +0x320 other than g_84ca3160 (region G's unit update)"}; }
+void blocks_world_write_billboard(void* sm, uint32_t view, const Mat44& v, uint32_t copy) {
+    if (!g_blocks || sm != g_blocks->shape_model) throw hr::Unreached{"shape_world_write_billboard outside region G's run"};
+    if (!g_blocks->shape_model->skeleton->bones || !g_blocks->shape_model->skeleton->records)
+        throw hr::Unreached{"shape_world_write_billboard without the skeleton's bones / records (tag 60)"};
+    shape_world_write_billboard(*g_blocks->shape_model, view, v, copy);
+}
+void blocks_skeleton_palette_write(void* sm, uint32_t copy) {
+    if (!g_blocks || sm != g_blocks->shape_model) throw hr::Unreached{"f_8002a5a0 outside region G's run"};
+    if (!g_blocks->palette) throw hr::Unreached{"f_8002a5a0 without the skeleton's palette inputs (tag 60)"};
+    block::skeleton_palette_block_write(*g_blocks->palette, copy);
+    g_blocks->palette_written = true;
+}
+void blocks_world_write_units(void* sm, uint32_t copy) {
+    if (!g_blocks || sm != g_blocks->shape_model) throw hr::Unreached{"shape_world_write_units outside region G's run"};
+    for (uint32_t* c : g_blocks->counters) *c = 0;
+    shape_world_write_units(*g_blocks->shape_model, copy);
+    g_blocks->units_mapped.assign(g_blocks->counters.size(), false);
+    for (size_t i = 0; i < g_blocks->counters.size(); i++) g_blocks->units_mapped[i] = *g_blocks->counters[i] != 0;
+}
+void blocks_shape_list_build(void*, uint32_t) { throw hr::Unreached{"shape_list_build_instance 0x806002e0 (a shape's instance list, region G)"}; }
+// (ubo_material_copy_write: the copy writes the material's own c5 buffers, which hr does not take from this run (its c5:
+// BlankScene::material); nothing region G reads after it depends on it)
+void blocks_material_copy_write(void*, uint32_t) {}
+uint32_t blocks_event_has_listeners(uint64_t, BlocksModel&) { throw hr::Unreached{"the model event's sink (region G, kind 5)"}; }
+void blocks_event_invoke(uint64_t, BlocksModel&, const EventRecord*) { throw hr::Unreached{"the model event's sink (region G, kind 5)"}; }
+void shape_weights_write(block::ShapeItem*, uint32_t) { throw hr::Unreached{"shape_weights_write f_814e7dc0 (a shape's weight words)"}; }
 }  // namespace hr::port::render
 
 // (the view loop's hooks, cull_model_views: while the adapter runs a call (g_views), the model's query objects are its
@@ -203,6 +256,7 @@ uint32_t call_cascade_test(uint64_t, const CascadeSet*, const float*, uint32_t, 
 namespace hr {
 
 namespace pr = port::render;
+namespace pb = port::block;
 namespace pm = port::model;
 namespace block = port::block;
 
@@ -948,6 +1002,219 @@ void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
     t.run++;
 }
 
+/// (G) cull_cpu_shapes region G's per-present inputs: the defaults (record tag 58) and the member table (tag 58's
+/// object [[[g_84cb5a08]]+0xa0], 16 entries of 0xc: the offset at +4)
+std::map<uint32_t, PortUnitBlocks> g_port_units;
+bool g_blocks_globals(const GuestObjects& go, uint32_t frame, pr::BlocksGlobals& g) {
+    g = {};
+    bool rec = false;
+    for (const GuestObjects::Range* r : go.records(GuestTag::kBlocksDefaults)) {
+        if (r->bytes.size() < 32) continue;
+        uint64_t w[4];
+        std::memcpy(w, r->bytes.data(), 32);
+        g.default_blocks_update = w[0], g.default_unit_update = w[1], g.default_shape_count = w[2], g.default_material_count = w[3];
+        rec = true;
+        break;
+    }
+    const uint64_t l = image_address(go, 0x84cb5a08);
+    uint64_t l1 = 0, l2 = 0, T = 0;
+    if (!rec || !l || !go.read(l, &l1, 8) || !go.read(l1, &l2, 8) || !go.read(l2 + 0xa0, &T, 8)) return false;
+    for (int i = 0; i < 16; i++)
+        if (!go.read(T + 0xcull * i + 4, &g.members.offset[i], 4)) return false;
+    g.frame_half = frame;   // (w[[[g_84ca6db8]]+0xc], 0x800a1ce4..0x800a1cf4: the view loop's frame word)
+    return true;
+}
+
+/// (G) Region G's host objects for one model
+struct BlocksObjects {
+    pr::BlocksVtable vt;
+    pr::BlocksModel M;
+    std::vector<uint8_t> lod_blocks;
+    std::deque<pb::ShapeRes> res;
+    std::vector<pb::ShapeItem> items;
+    std::deque<std::vector<uint8_t>> slot_recs;   // (0x48 each: +8 the block's host address, +0x10 the map counter)
+    std::deque<std::array<uint8_t, 0x100>> blocks;
+    std::deque<std::vector<uint8_t>> stagings;
+    std::vector<pr::BlocksShapeRecord> records;
+    std::vector<void*> shapes, materials;
+    pb::ShapeModel sm;
+    pb::Skeleton skel;
+    std::vector<pb::Mat44> world;
+    std::vector<pb::Bone> bones;
+    std::vector<pb::BoneRecord> brecs;
+    pb::ResSkeleton rs;
+    std::vector<int16_t> to_bone;
+    std::vector<pb::Mat34Rows> inv;
+    pb::SkeletonPalette pal;
+    std::vector<pb::GfxBuffer> pbufs;
+    std::deque<std::vector<float>> pblocks;
+    BlocksHost host;
+};
+
+/// (G) cull_cpu_shapes region G on the port for the model m, after region E2 (the view loop's result bit 0)
+void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, ViewsObjects& v, int32_t count, uint32_t inst) {
+    auto B = std::make_unique<BlocksObjects>();
+    std::array<uint8_t, 0x300> mb{};
+    if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
+    auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
+    pr::BlocksModel& M = B->M;
+    bool cls = false;
+    for (const GuestObjects::Range* r : go.records(GuestTag::kBlocksClass)) {
+        if (r->bytes.size() < 48) continue;
+        uint64_t w[6];
+        std::memcpy(w, r->bytes.data(), 48);
+        if (w[0] != m) continue;
+        B->vt.material_count = w[1], B->vt.shape_count = w[2], B->vt.blocks_update = w[3], B->vt.pre_update = w[4], B->vt.unit_update = w[5];
+        cls = true;
+        break;
+    }
+    if (!cls) throw Missing{"the model's region G vtable slots (record tag 57)"};
+    M.vtable = &B->vt;
+    std::memcpy(&M.view_result, &mb[0x0c], 4), std::memcpy(&M.state, &mb[0x12], 2), std::memcpy(&M.ring, &mb[0x14], 2);
+    M.camera_index = need<uint8_t>(go, u64(0x38) + 0x22, "the pass bits [m+0x38] (tag 3)");
+    uint32_t nvi = 0;
+    for (int32_t i = 0; i < count; i++) nvi = std::max<uint32_t>(nvi, v.views[i].view_index + 1u);
+    B->lod_blocks.resize(0x100ull * nvi);
+    if (nvi && !go.read(u64(0x40), B->lod_blocks.data(), B->lod_blocks.size())) throw Missing{"the LOD blocks [m+0x40] 0x100 per view index"};
+    M.lod_blocks = B->lod_blocks.data();
+    M.instance_set = reinterpret_cast<const void*>(u64(0x48));
+    M.billboard = mb[0xf1];
+    std::memcpy(&M.shape_count, &mb[0xf4], 2), std::memcpy(&M.material_count, &mb[0xf6], 2);
+    std::memcpy(M.offset, &mb[0x2d0], 12), std::memcpy(M.translation, &mb[0x2ec], 12);
+    std::memcpy(&M.lod_mask, &mb[0x2f8], 4), std::memcpy(&M.placement_flags, &mb[0x2fc], 2);
+    const uint32_t ns = M.shape_count;
+    const uint32_t cur = M.ring & pb::RingState::kCopyMask;
+    const uint32_t ncopy = (M.ring >> 2 & 3) ? (M.ring >> 2 & 3) : 1;
+    // (the shape entries [m+0x100] 0x70 each: fshp +0, the slot fields +0x8..+0xf, slots +0x20, staging +0x50 / +0x58)
+    const uint64_t EN = u64(0x100);
+    B->items.resize(ns);
+    for (uint32_t s = 0; s < ns; s++) {
+        std::array<uint8_t, 0x70> eb{};
+        if (!go.read(EN + 0x70ull * s, eb.data(), eb.size())) throw Missing{"a shape entry [m+0x100] (tag 13)"};
+        auto e64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &eb[off], 8); return x; };
+        pb::ShapeItem& it = B->items[s];
+        pb::ShapeRes& r = B->res.emplace_back();
+        r.bone = need<uint16_t>(go, e64(0) + 0x54, "a shape entry's fshp [E+0] (tag 56)");
+        r.block_word_30 = need<uint8_t>(go, e64(0) + 0x5a, "a shape entry's fshp [E+0] (tag 56)");
+        it.res = &r;
+        std::memcpy(&it.flags, &eb[8], 4);
+        it.copy_count = eb[0xc], it.per_view = eb[0xd], it.enabled = eb[0xe], it.view_stride = eb[0xf];
+        if (const uint64_t SL = e64(0x20)) {
+            const uint32_t n = it.per_view ? (uint32_t)(it.copy_count ? it.copy_count : 1) * (it.view_stride ? it.view_stride : 1) : ncopy;
+            std::vector<uint8_t>& sr = B->slot_recs.emplace_back(0x48ull * n);
+            for (uint32_t k = 0; k < n; k++) {
+                const uint64_t NB = need<uint64_t>(go, SL + 0x48ull * k + 8, "a shape entry's slot records [E+0x20] (tag 59)");
+                const uint64_t pool = need<uint64_t>(go, NB + 8, "a slot's NVNbuffer (tag 59)");
+                const uint64_t off = need<uint64_t>(go, NB + 0x10, "a slot's NVNbuffer (tag 59)");
+                const uint64_t cpu = need<uint64_t>(go, pool + 0x20, "a slot buffer's pool (tag 59)"), mem = need<uint64_t>(go, pool + 8, "a slot buffer's pool (tag 59)");
+                std::array<uint8_t, 0x100>& blk = B->blocks.emplace_back();
+                if (!go.read((cpu ? cpu : mem) + off, blk.data(), blk.size())) throw Missing{"a slot's block at its pool's CPU mapping (tag 59, dev 3)"};
+                uint8_t* const hp = blk.data();
+                std::memcpy(&sr[0x48ull * k + 8], &hp, 8);
+                B->host.counters.push_back(reinterpret_cast<uint32_t*>(&sr[0x48ull * k + 0x10]));
+            }
+            it.slots = reinterpret_cast<pb::ShapeSlot*>(sr.data());
+        }
+        it.staging_size = e64(0x58);
+        const int64_t sz = ((int64_t)(it.staging_size << 30) >> 30) & ~3ll;
+        if (sz > 0) {
+            if (sz > 0x100) throw Unreached{"a shape entry's staging over 0x100 bytes"};
+            std::vector<uint8_t>& st = B->stagings.emplace_back((size_t)sz);
+            if (!go.read(e64(0x50), st.data(), st.size())) throw Missing{"a shape entry's staging [E+0x50] (tag 59)"};
+            it.staging = st.data();
+        }
+    }
+    M.items = B->items.data();
+    B->records.resize(ns);
+    for (uint32_t s = 0; s < ns; s++) {
+        B->records[s].dirty = need<uint64_t>(go, u64(0x160) + 0x10ull * s, "the shape records [m+0x160] (tag 59)");
+        B->records[s].pending = need<uint8_t>(go, u64(0x160) + 0x10ull * s + 8, "the shape records [m+0x160] (tag 59)");
+    }
+    M.records = B->records.data();
+    // (the shapes' instance lists [m+0x158]: only tested for null and passed to the build)
+    B->shapes.resize(ns);
+    if (const uint64_t SH = u64(0x158))
+        for (uint32_t s = 0; s < ns; s++) B->shapes[s] = reinterpret_cast<void*>(need<uint64_t>(go, SH + 8ull * s, "the shape item pointers [m+0x158] (tag 11)"));
+    M.shapes = B->shapes.data();
+    B->materials.resize(M.material_count);
+    M.material_ptrs = B->materials.data();   // (passed to the material copy only, which this run does not take)
+    // (the skeleton [m+0xf8]: the bone world [S+0x20], bones / records for the billboard writer, the palette inputs)
+    if (const uint64_t S = u64(0xf8)) {
+        std::array<uint8_t, 0x48> sb{};
+        if (!go.read(S, sb.data(), sb.size())) throw Missing{"the skeleton [m+0xf8] (tag 60)"};
+        auto s64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &sb[off], 8); return x; };
+        const uint64_t R = s64(0);
+        std::array<uint8_t, 0x40> rb{};
+        if (!R || !go.read(R, rb.data(), rb.size())) throw Missing{"the skeleton's resource [S] (tag 60)"};
+        uint16_t nb, smooth, rigid;
+        std::memcpy(&nb, &rb[0x38], 2), std::memcpy(&smooth, &rb[0x3a], 2), std::memcpy(&rigid, &rb[0x3c], 2);
+        B->world.resize(nb);
+        if (nb && !go.read(s64(0x20), B->world.data(), 0x40ull * nb)) throw Missing{"the skeleton's bone world [S+0x20] (tag 60)"};
+        B->skel.world = B->world.data();
+        std::vector<uint8_t> bb(0x58ull * nb), cb(0x60ull * nb);
+        if (nb && go.read(s64(0x10), bb.data(), bb.size()) && go.read(s64(0x18), cb.data(), cb.size())) {
+            B->bones.resize(nb), B->brecs.resize(nb);
+            for (uint32_t b = 0; b < nb; b++) {
+                std::memcpy(&B->bones[b].parent, &bb[0x58ull * b + 0x28], 2), std::memcpy(&B->bones[b].flags, &bb[0x58ull * b + 0x2e], 2);
+                std::memcpy(B->brecs[b].direction, &cb[0x60ull * b + 0x30], 8);
+            }
+            B->skel.bones = B->bones.data(), B->skel.records = B->brecs.data();
+        }
+        uint64_t TB, IV;
+        std::memcpy(&TB, &rb[0x18], 8), std::memcpy(&IV, &rb[0x20], 8);
+        B->to_bone.resize((size_t)smooth + rigid), B->inv.resize(smooth);
+        const uint64_t bsize = s64(0x40);
+        if ((B->to_bone.empty() || go.read(TB, B->to_bone.data(), 2 * B->to_bone.size())) && (!smooth || go.read(IV, B->inv.data(), 0x30ull * smooth))) {
+            B->rs.matrix_to_bone = B->to_bone.data(), B->rs.inverse_model = B->inv.data();
+            B->rs.bone_count = nb, B->rs.smooth_count = smooth, B->rs.rigid_count = rigid;
+            // (the buffer records [S+0x38], one per ring copy: each mapped to a host block of the flush size)
+            if (bsize > 0x100000) throw Unreached{"a skeleton palette block over 1 MiB"};
+            B->pbufs.resize(ncopy);
+            bool ok = true;
+            for (uint32_t c = 0; c < ncopy; c++) {
+                ok &= go.read(s64(0x38) + 0x48ull * c + 1, &B->pbufs[c].flags, 1);
+                std::vector<float>& pbk = B->pblocks.emplace_back((bsize + 3) / 4);
+                B->pbufs[c].nvn_buffer = (uint64_t)(uintptr_t)pbk.data();   // (hr's nvn_buffer_map: the handle is the host address)
+            }
+            if (ok) {
+                B->pal.res = &B->rs, B->pal.world = B->world.data(), B->pal.buffers = B->pbufs.data(), B->pal.block_size = bsize;
+                B->host.palette = &B->pal;
+            }
+        }
+    }
+    B->sm.billboard = M.billboard, B->sm.shape_count = M.shape_count, B->sm.skeleton = &B->skel, B->sm.items = B->items.data();
+    B->sm.flags = mb[0x150];
+    M.shape_model = &B->sm;
+    B->host.shape_model = &B->sm;
+    pr::EventRecord rec;
+    g_blocks = &B->host;
+    try {
+        pr::cull_cpu_shapes_blocks(M, nullptr, need<uint32_t>(go, m + 0x3bf8, "w[m+0x3bf8] (tag 2)"), v.views.data(), count, g, rec);
+    } catch (...) {
+        g_blocks = nullptr;
+        throw;
+    }
+    g_blocks = nullptr;
+    // (the result: view 0's slot of the current copy for the shapes shape_world_write_units wrote, and the palette)
+    PortUnitBlocks& out = g_port_units[inst];
+    out = {};
+    size_t ci = 0;
+    for (uint32_t s = 0; s < ns; s++) {
+        const pb::ShapeItem& it = B->items[s];
+        if (!it.slots) continue;
+        const uint32_t n = it.per_view ? (uint32_t)(it.copy_count ? it.copy_count : 1) * (it.view_stride ? it.view_stride : 1) : ncopy;
+        const size_t base = ci;
+        ci += n;
+        if (cur >= n || B->host.units_mapped.size() <= base + cur || !B->host.units_mapped[base + cur]) continue;
+        PortUnitBlocks::Shape& x = out.shapes[(uint16_t)s];
+        uint8_t* blk;
+        std::memcpy(&blk, reinterpret_cast<const uint8_t*>(it.slots) + 0x48ull * cur + 8, 8);
+        std::memcpy(x.block.data(), blk, 0x100);
+        x.staging = (uint32_t)(((int64_t)(it.staging_size << 30) >> 30) & ~3ll);
+    }
+    if (B->host.palette_written && cur < B->pblocks.size()) out.palette = B->pblocks[cur];
+}
+
 /// The instance cull's system words for the present (from the image record and the snapshot)
 pc::CullGlobals g_instance_globals;
 bool g_instance_globals_ok = false;
@@ -1453,7 +1720,8 @@ struct Tally2 {
 void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, uint32_t count, uint64_t ctx,
             uint32_t arena, uint32_t ix, CallObjects& o, const EngineOccluder* occ, const pc::ViewsGlobals& vg,
             const std::map<uint64_t, uint32_t>& inst_of, const std::vector<Instance>& instances, bool one_call, HostQuery& hq, Tally2& t,
-            const std::map<uint64_t, ItemClass>& item_classes, const pr::ShapeListGlobals* e2g, Tally3& t3) {
+            const std::map<uint64_t, ItemClass>& item_classes, const pr::ShapeListGlobals* e2g, Tally3& t3,
+            const pr::BlocksGlobals* bg, Tally3& tg) {
     auto v = std::make_unique<ViewsObjects>();
     g_instance_hosts.clear();
     v->vg = &vg;
@@ -1504,6 +1772,20 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         }
     } else {
         t3.left[one_call ? "no hr instance for the unit" : "more than one call this present"]++;
+    }
+    // (region G after E2, reached when the view loop's result has bit 0 (cull_cpu_shapes_blocks))
+    if (const auto gi = inst_of.find(m); gi != inst_of.end() && one_call && (result & 1)) {
+        try {
+            if (!bg) throw Missing{"region G's defaults and member table (record tag 58, its object [[[g_84cb5a08]]+0xa0])"};
+            g_run(go, m, *bg, *v, (int32_t)count, gi->second);
+            tg.run++;
+        } catch (const Missing& e) {
+            g_port_units.erase(gi->second);
+            tg.left["not handed over: " + e.what]++;
+        } catch (const Unreached& e) {
+            g_port_units.erase(gi->second);
+            tg.left[std::string("not adapted: ") + e.hook]++;
+        }
     }
     if (!one_call) {
         t.left["(run) more than one call this present (the engine's record is the last call's)"]++;
@@ -1565,6 +1847,7 @@ const std::map<uint32_t, PortCullResult>& cull_port_results() { return g_port_re
 const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists() { return g_port_lists; }
 const std::map<uint64_t, PortInstanceResult>& cull_port_instances() { return g_port_instances; }
 const std::map<uint32_t, std::map<uint16_t, PortRuns>>& cull_port_runs() { return g_port_runs; }
+const std::map<uint32_t, PortUnitBlocks>& cull_port_unit_blocks() { return g_port_units; }
 bool cull_port_view0_word(uint16_t& out) {
     out = g_view0_word;
     return g_view0_word_set;
@@ -1600,6 +1883,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     g_port_lists.clear();
     g_port_instances.clear();
     g_port_runs.clear();
+    g_port_units.clear();
     g_view0_word_set = false;
     EngineOccluder occ_store;
     const EngineOccluder* occ = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), occ_store) ? &occ_store : nullptr;
@@ -1618,7 +1902,9 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
             calls_of[m]++;
         }
     Tally2 t2;
-    Tally3 t3;
+    Tally3 t3, tg;
+    pr::BlocksGlobals bg;
+    const bool bg_ok = g_blocks_globals(go, vg.query.frame, bg);
     std::map<uint64_t, ItemClass> item_classes;
     pr::ShapeListGlobals e2g;
     const bool e2g_ok = e2_classes(go, item_classes, e2g);
@@ -1678,7 +1964,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
         }
         pr::g_pass = {};
         t.run++, t.rebuilt += rebuilt;
-        b2_run(go, scene, m, views, count, ctx, arena, ix, *o, occ, vg, inst_of, instances, calls_of[m] == 1, hq, t2, item_classes, e2g_ok ? &e2g : nullptr, t3);
+        b2_run(go, scene, m, views, count, ctx, arena, ix, *o, occ, vg, inst_of, instances, calls_of[m] == 1, hq, t2, item_classes, e2g_ok ? &e2g : nullptr, t3, bg_ok ? &bg : nullptr, tg);
         // (the check: per shape item, its material's view 0 entry against the cull's reads)
         const auto io = inst_of.find(m);
         if (io == inst_of.end()) {
@@ -1739,6 +2025,11 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     w.clear();
     for (const auto& [k, c] : t3.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: cull shape lists port: left out: %s\n", w.c_str());
+    std::fprintf(stderr, "hr: cull unit blocks (region G) on the port at present %lld: %zu models run, %zu with blocks written\n", go.present, tg.run,
+                 g_port_units.size());
+    w.clear();
+    for (const auto& [k, c] : tg.left) w += std::to_string(c) + " " + k + "; ";
+    if (!w.empty()) std::fprintf(stderr, "hr: cull unit blocks port: left out: %s\n", w.c_str());
 }
 
 }  // namespace hr

@@ -358,7 +358,12 @@ void BlankScene::block(const UniformBlock& blk, const FrameContext& f, const Dra
         // from the staging (+0x40), through f_814e86b0 (hr/port/block/shape_world_block.h); the bone's world is the draw's world (the
         // instance's root times the shape's bone, less the offset). A skinned shape's words stay the ones above. I:
         // [model+0x78] bit 0 is 0 (not handed over); the per-view (billboard) shapes, b[item+0xd], are not told apart here)
-        if (d.res_shape) {
+        if (d.unit_block && out.size() >= 0x100) {
+            // (cull_cpu_shapes region G on the port wrote the unit's block for the frame (hr/cull_shapes_port.h
+            // cull_port_unit_blocks): shape_world_write_units' words from the bone world the game's skeleton pass left)
+            std::memcpy(out.data(), d.unit_block, 0x34);
+            std::memcpy(out.data() + 0x40, d.unit_block + 0x40, std::min<size_t>(d.unit_staging, 0xc0));
+        } else if (d.res_shape) {
             const Shape& rs = *d.res_shape;
             port::block::ShapeRes res;
             res.bone = rs.bone, res.block_word_30 = rs.skin_count;
@@ -1052,10 +1057,21 @@ uint32_t call_unknown_param_converter(uint64_t fn, uint8_t*, const uint8_t*, con
     std::abort();
 }
 // (the shape block writers as BlankScene::block calls shape_world_write_units: the slot record's mapping is the block
-// being filled; the instance ring and the billboard modes are not reached)
-uint8_t* map_shape_slot(ShapeSlot*) {
-    if (!g_shape_block) std::abort();
-    return g_shape_block;
+// being filled; the instance ring and the billboard modes are not reached. Else region G's run on the port
+// (hr/cull_shapes_port.cpp): its host slot records hold the block's host address at +8 and a map counter (u32) at
+// +0x10; a null record (an item without slots) maps a scratch block)
+uint8_t* map_shape_slot(ShapeSlot* rec) {
+    if (g_shape_block) return g_shape_block;
+    static uint8_t scratch[0x100];
+    if (!rec) return scratch;
+    uint8_t* const r = reinterpret_cast<uint8_t*>(rec);
+    uint8_t* blk;
+    uint32_t n;
+    std::memcpy(&blk, r + 8, 8), std::memcpy(&n, r + 0x10, 4);
+    n++;
+    std::memcpy(r + 0x10, &n, 4);
+    if (!blk) std::abort();
+    return blk;
 }
 void flush_shape_slot(ShapeSlot*, uint64_t, uint64_t) {}
 void release_shape_slot(ShapeSlot*) {}

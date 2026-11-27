@@ -1667,18 +1667,21 @@ static void snap_shape_slots(uint64_t E, uint32_t ncopy) {
     if (!sread(E + 0xc, b, 4)) return;
     const uint32_t ns = b[1] ? (uint32_t)(b[0] ? b[0] : 1) * (b[3] ? b[3] : 1) : ncopy;
     const uint64_t sl = rq(E + 0x20);
-    if (sl && ns <= 256 && snap_obj(sl, 0x48u * ns, SNAP_SHAPE_SLOTS, 0))
+    if (sl && ns <= 256 && (snap_obj(sl, 0x48u * ns, SNAP_SHAPE_SLOTS, 0), 1))
         for (uint32_t i = 0; i < ns; i++) snap_nvn_block(rq(sl + 0x48ull * i + 8), 0x100, SNAP_SHAPE_SLOTS);
     const uint64_t st = rq(E + 0x50);
-    const int64_t sz = ((int64_t)(rq(E + 0x58) << 29) >> 29) & ~3ll;   /* (sbfx 0, 34) */
+    const int64_t sz = ((int64_t)(rq(E + 0x58) << 30) >> 30) & ~3ll;   /* (sbfx 0, 34) */
     if (st && sz > 0) snap_obj(st, sz > 0x100 ? 0x100 : (uint32_t)sz, SNAP_SHAPE_SLOTS, 0);
 }
 /* (region G: the skeleton's palette inputs (SNAP_SKELETON)) */
 static void snap_skeleton(uint64_t S, uint32_t ncopy) {
-    if (!S || !snap_obj(S, 0x48, SNAP_SKELETON, 0)) return;
+    if (!S) return;   /* (snap_obj is 0 for an object already taken: a resource shared by several skeletons) */
+    snap_obj(S, 0x48, SNAP_SKELETON, 0);
     const uint64_t res = rq(S);
     uint16_t c[3] = {0, 0, 0};   /* (+0x38 bones, +0x3a smooth, +0x3c rigid) */
-    if (!res || !snap_obj(res, 0x40, SNAP_SKELETON, 0) || !sread(res + 0x38, c, 6) || c[0] > 4096) return;
+    if (!res) return;
+    snap_obj(res, 0x40, SNAP_SKELETON, 0);
+    if (!sread(res + 0x38, c, 6) || c[0] > 4096) return;
     snap_obj(rq(res + 0x18), 2u * (c[1] + c[2]), SNAP_SKELETON, 0);
     snap_obj(rq(res + 0x20), 0x30u * c[1], SNAP_SKELETON, 0);
     snap_obj(rq(S + 0x20), 0x40u * c[0], SNAP_SKELETON, 0);

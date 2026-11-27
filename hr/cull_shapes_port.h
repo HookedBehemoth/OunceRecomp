@@ -72,6 +72,20 @@ struct PortRuns {
 };
 /// By hr instance index, then shape entry h[SI+0x18]
 const std::map<uint32_t, std::map<uint16_t, PortRuns>>& cull_port_runs();
+/// A unit's blocks as region G (cull_cpu_shapes_blocks) wrote them for the frame's ring copy: per shape entry whose
+/// view 0 slot shape_world_write_units wrote, that slot's 0x100-byte c4 block (+0x00..+0x34 the world rows and +0x30,
+/// +0x40.. the staging's `staging` bytes written; the rest as captured), and the skeleton palette block (3x4 rows an
+/// entry; empty: not written)
+struct PortUnitBlocks {
+    struct Shape {
+        std::array<uint8_t, 0x100> block{};
+        uint32_t staging = 0;
+    };
+    std::map<uint16_t, Shape> shapes;
+    std::vector<float> palette;
+};
+/// By hr instance index
+const std::map<uint32_t, PortUnitBlocks>& cull_port_unit_blocks();
 /// View 0's read-back record word h[R+0x54dc] (R = [ctx+0x138] + 0x5548·view, the pass descriptor's view word:
 /// shadow::pass_queue_index), as the last cull call that read it saw it; false: none read at this present
 bool cull_port_view0_word(uint16_t& out);
