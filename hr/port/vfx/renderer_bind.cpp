@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against 0x81256a40..0x81257044 by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // Sections (see renderer_bind.h for the unit):
 //   vfx_view_block_bind (f_81256a40) 0x81256a40..0x81256b38
 //   vfx_system_textures_bind (f_81256bc0) 0x81256bc0..0x81256ea4 (f_812ae1b0 / f_812ae1c0: [sys+0x950] / [+0x958])

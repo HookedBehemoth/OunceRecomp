@@ -1,4 +1,4 @@
-// UNVERIFIED (phase 2: vfx_callback_program_bind f_812ad9e0, the gsys +0x140 slot ported)
+// Verified against vfx_callback_program_bind 0x812ad9e0 and the gsys +0x140 slot (phase 2) by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // Verified against 0x812ac560..0x812ae2d4 by line on 2026-11-27: 2 deviations fixed
 //   the walkers read the list's items and count once (ldrsw: the count is sign-extended), were re-read per object
 //   hooks.h: the per-DrawPass callback's blr is at 0x812ac5ec (was 0x812ac5f8)

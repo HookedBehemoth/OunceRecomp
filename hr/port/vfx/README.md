@@ -1,8 +1,8 @@
 # hr/port/vfx
 
 The Vfx3 (ptcl) draw path from the render layer's entries down to the draw calls, phase 1: which draws exist and how
-many. Phase 2 (UNVERIFIED, except gfx_bind / agl_bind / vertex_bind / gsys_blend.cpp: verified by line and by the
-vfx_bind unicorn test) ports the particle resource's bind, vfx_particle_renderer_draw 0x812902e0 (program,
+many. Phase 2 (verified by line on 2026-11-27, 0 deviations; by the vfx_bind and vfx_renderer_bind unicorn
+tests) ports the particle resource's bind, vfx_particle_renderer_draw 0x812902e0 (program,
 blend / depth / polygon state, the system and resource textures, c13 / c14 and the particle buffer binds, vertex
 state and buffers; particle_renderer.cpp and renderer_state / renderer_bind / view_block_upload / emitter_buffers /
 gfx_bind / agl_bind / vertex_bind / gsys_blend.cpp) down to the NVN calls, which are hooks (`bind_hooks.h`, the base
@@ -55,7 +55,7 @@ effect resources (ptcl), **pure** = an engine pure function's output (emits no d
 | Sub-module slots | +0x340 / +0x348 / +0x350 / +0x360 / +0x368 / +0x370 / +0x378 of [r+0x30][i] | file + state (no draws in any callee tree to depth 3) |
 | The particle resource (phase 2) | vtable 0x84895858 (+0x358 = vfx_particle_renderer_draw); +0x08 variation bytes (by ri+0xac, sxtw), +0x40 variation records (0x108: +0x00 shader {+1 flags, +4 NVN stage bits, +8 program}, +0x08 vertex state, +0x38 / +0x40 vertex buffer binds (0x28: +2 location, +4 buffer), +0x48, +0x68..+0x6e slot pairs, +0x70..+0x98 buffer slots {slot pair, +4 kind}, +0xa0 texture slots, +0xb8 / +0xc0 texture list (0x40: +0 sampler id, +8 texture id)), +0x58 particle buffer slots, +0x70 primitive, +0x80 blend state object, +0xa8 depth state object, +0xc4 polygon / multisample object, +0xf8 c13 alignment; NVN state objects in place (passed to the hooks by address) | file |
 | The mesh's vertex buffers (phase 2) | mesh +0x20 records (0x20: +0 GPU address, +0x10 u32 size), +0x28 count (int32) | file |
-| The c13 view block (phase 2) | the view param's +0x200 hash (util_hash64_block of its first 0x200 bytes; written by view_param_build / finish), copied 0x210 bytes into the core ring buffer sys+0x718 (ri+0xb0: +0x08 stride, +0x10 base, +0x18, +0x20 gfx buffer {+1 flags, +8 NVNbuffer}, +0x68 size, +0x88 flush size) at the cursor ri+0xb8, copy ri+0xc0; the 8 bytes past the 0x208 handed over are zero (the engine reads the dispatch's stack there: U) | pure + config |
+| The c13 view block (phase 2) | the view param's +0x200 hash (util_hash64_block of its first 0x200 bytes; written by view_param_build / finish), copied 0x210 bytes into the core ring buffer sys+0x718 (ri+0xb0: +0x08 stride, +0x10 base, +0x18, +0x20 gfx buffer {+1 flags, +8 NVNbuffer}, +0x68 size, +0x88 flush size) at the cursor ri+0xb8, copy ri+0xc0; the 8 bytes past the 0x208 handed over are zero in the port; the engine copies them from draw_method_dispatch's frame sp+0x228..+0x230, which nothing in the dispatch writes (the view param at sp+0x20 is 0x208 bytes; the draw context starts at sp+0x230): stale stack, likely the tail padding of a 0x210-byte struct (I); whether a shader reads c13 +0x208: U (listed deviation) | pure + config |
 | The render info's bind cache (phase 2) | ri +0x70..+0x9c (view hash, slots; texture A / B ids and slots) | state (the port writes it) |
 | The c14 / particle buffers (phase 2) | [eset+0x378]+0xe8, eset+0x1d8, [em+0x88]+0xc8 (ring buffers: +0x08 stride, +0x10 base, +0x18, +0x68 size), em+0x1b8 / +0x288 / +0x2e0 (+0x08 stride, +0x10 base, +0x18, +0x30 size), em+0x4f0 (+0x20 base, +0x28, +0x30 stride; 0x1d0 bytes), em+0x20 kind; copy ri+0xa0 | state |
 | The system textures (phase 2) | ri.head[0..4] = sys+0x900 / +0x918 core ids, +0x8a8, +0x8b0 / +0x8b8 sampler ids; sys +0x950 / +0x958 texture bind functions (0: draw_texture_handle) | config |

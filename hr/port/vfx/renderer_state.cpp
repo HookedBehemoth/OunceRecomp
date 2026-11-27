@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against 0x802fd360..0x802fd730 by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // Sections (see renderer_state.h for the unit):
 //   f_802fd360, f_802fd630, f_802fd640 (inline in the header)
 //   vfx_render_state_bind (f_802fd650) 0x802fd650..0x802fd69c

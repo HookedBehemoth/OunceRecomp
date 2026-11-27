@@ -1,4 +1,5 @@
-// UNVERIFIED (phase 2 edits: VfxHooks derives from VfxBindHooks; gsys_pass_bind and resource_bind moved / ported)
+// Phase 2 edits (VfxHooks derives from VfxBindHooks; gsys_pass_bind ported, resource_bind moved to bind_hooks.h):
+//   structural only, checked on 2026-11-27 (the moved hooks' sites verified in bind_hooks.h by both phase-2 verifiers)
 // Verified against the call sites and arguments of each hook (both vfx verifiers, each for its own files) by line on 2026-11-27: 1 deviation fixed
 //   (the per-DrawPass callback's blr is at 0x812ac5ec, not 0x812ac5f8)
 // The engine calls the phase-1 vfx draw path leaves to the integration: the draws themselves, the binds (phase 2),

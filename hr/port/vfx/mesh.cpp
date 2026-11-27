@@ -1,4 +1,4 @@
-// UNVERIFIED (phase 2: vfx_mesh_bind_vertex_buffer f_812aaa90 0x812aaa90..0x812aaacc, vfx_primitive_bind_vertex_buffer)
+// Verified against vfx_mesh_bind_vertex_buffer 0x812aaa90..0x812aaacc and the +0x78 dispatch (phase 2) by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // Verified against vfx_mesh_draw_instanced 0x812aaad0..0x812aab04 by line on 2026-11-27: 0 deviations fixed
 // Sections (see mesh.h for the unit):
 //   vfx_mesh_draw_instanced 0x812aaad0..0x812aab04

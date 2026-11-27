@@ -1,4 +1,4 @@
-// UNVERIFIED (phase 2: f_812ad9e0 added, the gsys +0x140 slot ported); the rest verified by line on 2026-11-27
+// Verified against f_812ad9e0 and the gsys +0x140 slot (phase 2) by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind; the rest verified by line on 2026-11-27
 // (see system_callbacks.h for the fixes)
 // Sections (see system_callbacks.h for the unit):
 //   f_812ac560 / f_812ac580 (the per-DrawPass draw callbacks) 0x812ac560..0x812ac604

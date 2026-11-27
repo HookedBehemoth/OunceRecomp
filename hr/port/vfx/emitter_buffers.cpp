@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against 0x8002ceb0..0x8002d4b0 by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // Sections (see emitter_buffers.h for the unit):
 //   f_8002ceb0 0x8002ceb0..0x8002cf80, f_8002cf90 0x8002cf90..0x8002cfe4
 //   f_8002cff0, f_8002d000, f_8002d400..f_8002d430 (inline in the header)

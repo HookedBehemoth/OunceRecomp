@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against 0x802fd360..0x802fd730 by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // The particle renderer's program and fixed-function state binds: span 0x802fd360..0x802fd730 (the emitter getters
 // f_802fd360 / f_802fd630 / f_802fd640, vfx_render_state_bind f_802fd650, vfx_renderer_program_bind f_802fd6a0).
 // Likely original unit: the game's Vfx3 renderer glue (each has 6 callers, the renderer resources' +0x358) (I).

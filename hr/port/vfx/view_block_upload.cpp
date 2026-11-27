@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against 0x8124dcc0..0x8124dd80 by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind; the listed deviation kept (see the header)
 // Sections (see view_block_upload.h for the unit):
 //   f_8124dcc0 0x8124dcc0..0x8124dd80 (f_812bcfb0 the size getter, f_812bcfc0 / f_812bcfd0 the release / flush thunks)
 #include "port/vfx/view_block_upload.h"

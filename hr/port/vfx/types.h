@@ -1,4 +1,5 @@
-// UNVERIFIED (phase 2 edits: VfxSystem +0x950 / +0x958 / +0xcd0, ModuleSlot::k358)
+// Verified against the phase-2 edits' readers (VfxSystem +0x950 / +0x958 at 0x812ae1b0 / 0x812ae1c0, +0xcd0 at
+//   0x812ad9e0, ModuleSlot::k358 = list +0x110 at 0x81252c80) by line on 2026-11-27: 0 deviations fixed
 // Verified against the offsets of the structs the vfx/ ports read (static_asserts; both vfx verifiers, each for its own files) by line on 2026-11-27: 2 deviations fixed
 //   (VfxCallbackList::count and VfxModuleList::count are int32_t: the walkers load them with ldrsw)
 // The NintendoWare Vfx3 draw path's objects as the phase-1 ports read them: the manager [g_84ea2ea8], the Vfx3 system

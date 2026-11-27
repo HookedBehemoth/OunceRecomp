@@ -1,5 +1,8 @@
-// UNVERIFIED except verifier A's part, verified by line on 2026-11-27 (0 deviations fixed): the NVN hooks of
-//   gfx_bind / gsys_blend / agl_bind / vertex_bind (procs, call sites, argument order) and gsys_blend_state
+// Verified by line on 2026-11-27 (0 deviations fixed): verifier A the NVN hooks of gfx_bind / gsys_blend / agl_bind /
+//   vertex_bind (procs, call sites, argument order) and gsys_blend_state; verifier B the rest (module_358
+//   0x81252ce4, callback_program_bind / _args 0x812ada40 / 0x812adab4, texture_bind_callback 0x81256c34 / 0x81256cc4,
+//   nvn_get_texture_handle / bind_texture 0x81256c54 / 0x81256ce4, primitive_bind_vertex_buffer 0x8129050c,
+//   resource_bind 0x805e5ad4, the c14 binds 0x8002d4b0)
 // The engine calls the phase-2 vfx binds leave to the integration (VfxHooks derives from this): the NVN calls
 // themselves (each through the game's proc slot, on the command buffer [cmd+0xd0], which the engine re-reads per
 // call), the vfuncs of objects whose code is not ported (sub-modules' +0x358, foreign callback objects' +0x120 /

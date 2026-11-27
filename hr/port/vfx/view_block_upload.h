@@ -1,4 +1,5 @@
-// UNVERIFIED
+// Verified against 0x8124dcc0..0x8124dd80 by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind; one listed deviation kept (the 8 bytes past
+//   the 0x208-byte view param: zero here, the dispatch's never-written stack sp+0x228 in the engine)
 // The c13 view block's upload into the per-core ring buffer: span 0x8124dcc0..0x8124dd80 (f_8124dcc0, one function;
 // its one caller is vfx_view_block_bind 0x81256a40). Likely original unit: the Vfx3 system's per-core temporary buffer
 // (nn::vfx3 TemporaryBuffer's Alloc + copy) (I).

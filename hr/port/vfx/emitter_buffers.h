@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against 0x8002ceb0..0x8002d4b0 by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // The emitter's uniform / storage buffer binds (c14 and the particle buffers): span 0x8002ceb0..0x8002d4b0
 // (f_8002ceb0, f_8002cf90, the getters f_8002cff0 / f_8002d000 / f_8002d400..f_8002d430, vfx_emitter_c14_write
 // 0x8002d010, vfx_emitter_ubo_write 0x8002d440). Likely original unit: the game's Vfx3 emitter buffer glue, next to

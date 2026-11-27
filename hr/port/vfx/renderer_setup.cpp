@@ -1,4 +1,4 @@
-// UNVERIFIED (phase 2: the resource's +0x358 through vfx_resource_bind)
+// Verified against the phase-2 edit (the resource's +0x358 at 0x805e5ad4 through vfx_resource_bind) by line on 2026-11-27: 0 deviations fixed
 // Verified against vfx_renderer_draw_setup 0x805e5a30..0x805e5bc8 by line on 2026-11-27: 1 deviation fixed
 //   - f_812ac560's byte is tested by bit 0 (tbnz / tbz w0, #0), not != 0
 // Sections (see renderer_setup.h for the unit):

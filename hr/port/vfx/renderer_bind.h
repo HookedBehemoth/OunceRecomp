@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Verified against 0x81256a40..0x81257044 by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // The renderer's per-draw binds that use the render info's bind caches: span 0x81256a40..0x81257044
 // (vfx_view_block_bind f_81256a40, vfx_system_textures_bind f_81256bc0, vfx_resource_textures_bind f_81256f60; the
 // post-draw step f_812573a0 after them is renderer_module.cpp's vfx_renderer_after_draw). Likely original unit:

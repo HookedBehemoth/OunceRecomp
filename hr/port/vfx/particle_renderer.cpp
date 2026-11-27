@@ -1,4 +1,4 @@
-// UNVERIFIED (phase 2: vfx_particle_renderer_draw 0x812902e0..0x8129052c, vfx_resource_bind added)
+// Verified against vfx_particle_renderer_draw 0x812902e0..0x8129052c and vfx_resource_bind (phase 2) by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // Verified against vfx_particle_renderer_inst_draw 0x81291e00..0x812920e0 by line on 2026-11-27: 0 deviations fixed
 // Sections (see particle_renderer.h for the unit):
 //   vfx_particle_renderer_inst_draw 0x81291e00..0x812920e0 (f_812616e0 / f_805ea950 / f_802fd640: kind == 3 / 2 / 1,

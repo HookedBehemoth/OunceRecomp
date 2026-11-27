@@ -1,4 +1,4 @@
-// UNVERIFIED (phase 2: vfx_renderer_modules_358 f_81252c80 0x81252c80..0x81252d04 added)
+// Verified against vfx_renderer_modules_358 0x81252c80..0x81252d04 (phase 2) by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // Verified against 0x81252430..0x81252f00 (f_81252430, the fan-outs f_81252ac0..f_81252ea0), f_812573a0, f_82bea440, f_80559f60, f_808387d0 by line on 2026-11-27: 2 deviations fixed
 //   - the fan-outs' count is ldrsw: the walk runs the sign-extended count (was a uint32 loop; VfxModuleList::count is int32_t)
 //   - f_82bea440 / f_81252430 / the draw-setup bit test index words below or past the named field (sxtw): byte-offset loads

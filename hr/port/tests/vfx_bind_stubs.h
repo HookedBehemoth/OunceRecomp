@@ -1,4 +1,4 @@
-// UNVERIFIED
+// Test support, not a port: no engine code to verify against.
 // The phase-2 bind hooks (hr/port/vfx/bind_hooks.h) for the vfx test hosts that do not reach the binds: every call
 // aborts with its name. A host derives its hooks from VfxBindHooksUnexpected instead of VfxHooks and overrides what
 // its cases reach. The buffer map / flush (material_block.h) abort the same way; a host that defines them itself

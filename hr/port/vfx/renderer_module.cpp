@@ -1,4 +1,4 @@
-// UNVERIFIED (phase 2: vfx_renderer_modules_358 added)
+// Verified against vfx_renderer_modules_358 0x81252c80..0x81252d04 (phase 2) by line on 2026-11-27: 0 deviations fixed; differential test tests/vfx_renderer_bind
 // Verified against f_81252ac0..f_81252ea0 0x81252ac0..0x81252f00 and f_812573a0 0x812573a0..0x8125741c by line on 2026-11-27: 1 deviation fixed
 //   - ldrsw count: the loops run the sign-extended count (64-bit), not a uint32
 // Sections (see renderer_module.h for the unit):
