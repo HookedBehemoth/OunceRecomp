@@ -2988,6 +2988,8 @@ void draw(const Job& job, CmpFrame* subst_out) {
             logf("hr mirror draw at present %lld: effects port: %s", (long long)present, vwhy.c_str());
         if (!g->renderer.set_cluster(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
             logf("hr mirror draw at present %lld: light clusters: %s", (long long)present, vwhy.c_str());
+        if (!g->renderer.set_occlusion(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
+            logf("hr mirror draw at present %lld: occlusion depth (hr): %s", (long long)present, vwhy.c_str());
         {   // (W3's inputs, hr/occlusion_inputs.h: logged)
             hr::OcclusionInputs oi;
             if (!hr::parse_occlusion(scene.guest_objects(), oi, vwhy)) logf("hr mirror draw at present %lld: occlusion depth: %s", (long long)present, vwhy.c_str());
@@ -3023,6 +3025,15 @@ void draw(const Job& job, CmpFrame* subst_out) {
         // before the post chain, as the file mode reads it)
         hr::PostImage im;
         if (g->renderer.sky_ran() && g->renderer.read_post(9, im, why)) put("sky_lut", im);
+        {   // (W3: hr's occlusion depth, and its query counts logged in object order)
+            std::vector<int64_t> counts;
+            if (g->renderer.read_occlusion_depth(im, counts, why)) {
+                put("occlusion_depth", im);
+                std::string s;
+                for (int64_t c : counts) s += " " + std::to_string(c);
+                logf("hr mirror draw at present %lld: occlusion queries (hr):%s", (long long)present, s.c_str());
+            }
+        }
         if (g->renderer.read_prepass_depth(im, why)) {
             put("depth", im);
             hr::PostImage ids;   // (the prepass's draw ids: the comparator's pixel attribution)

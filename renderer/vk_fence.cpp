@@ -41,6 +41,7 @@ struct Rule {
 };
 constexpr Rule kRules[] = {
     {"sky_lut", {0x37178ba0}, 0, 0, 0, -1, 0},
+    {"occlusion_depth", {0x950563ab, 0xd31709d4}, -1, 256, 0, -1, 0},   // (W3's 256x144 D32F: the occluder (d31709d4), then the queries (950563ab))
     {"depth", {0xcd9a8335}, -1, 0, 0, 0x20, 0, true},   // (the scene depth (D32F) nld reads; hr's one rendering is the prepass and Link's pass)
     {"nld", {0xcd9a8335}, 0, 0, 0, -1, 0},
     {"water_surface_depth", {0xd7203064}, 0, 0, 0, -1, 0},

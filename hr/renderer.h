@@ -15,6 +15,7 @@
 #include "foliage.h"
 #include "gpu.h"
 #include "model.h"
+#include "occlusion_inputs.h"
 #include "pool.h"
 #include "scene_inputs.h"
 #include "vfx_port.h"
@@ -288,6 +289,15 @@ public:
     /// 0x806dcf00..0x806dcf18 copies [view+0x2d8]+0x390 there in layer step 1, after f_803637c0 -> ubo_model_scene_view_write
     /// wrote the 1x1x1 default in calc bit 3 (0x803651f4), into the same copy the draws bind; not for cube faces)
     void cluster_m21(const std::string& block, std::vector<uint8_t>& bytes) const;
+    /// W3, the occlusion depth: pass_occlusion_depth 0x802ad740's and the queries' game-logic inputs of the compared
+    /// present (GuestTag::kOcclusion, hr/occlusion_inputs.h). render runs the pass and the queries on their ports
+    /// (hr/port/render/occlusion_depth.h) into hr's own 256x144 D32F target where the worker list records it. The
+    /// programs: agl_common.sharcb's depth_buffer_ex_draw_occlusion (variation 0) and agl_technique.sharcb's
+    /// occlusion_query (variation 2), the geometry hr/port/render/primitive_shapes.h's (loaded on the first call). false:
+    /// no inputs or no programs (why)
+    bool set_occlusion(const GuestObjects* go, Assets& assets, std::string& why);
+    /// The last frame's occlusion depth (D32F) and its query counts (object order; -1 not drawn). false: not drawn
+    bool read_occlusion_depth(PostImage& out, std::vector<int64_t>& counts, std::string& error);
     bool create(Device& dev, const TargetDesc& t, std::string& error);
     /// The game's own tonemap and present programs from the agl archives: AglShader's
     /// hdr_compose variation 1920 (code keys 7429ff0f03692b43 / 73320e720a317817) and agl_common's texture copy
@@ -559,6 +569,23 @@ private:
     Buffer cluster_data_{};
     uint64_t cluster_data_guest_ = 0;
     uint32_t cluster_header_[0x24] = {};   // (the frame's header (obj+0x390) for c3 m21)
+    // (set_occlusion's: the inputs, the programs and their location words (16-byte entries: the word first), the
+    // geometry (one buffer: the box's vertices and u16 indices, the cylinder's vertices and its three meshes), the target
+    // and the query pool)
+    OcclusionInputs occ_;
+    bool occ_loaded_ = false, occ_ran_ = false;
+    Program occ_prog_{}, occq_prog_{};
+    uint32_t occ_uniform_[1 * 4] = {}, occ_storage_[2 * 4] = {}, occq_uniform_[4 * 4] = {};
+    uint32_t occ_set_count_ = 0, occq_set_count_ = 0;
+    Buffer occ_geo_{};
+    VkDeviceSize occ_box_ib_ = 0, occ_cyl_vb_ = 0, occ_cyl_ib_[3] = {};
+    uint32_t occ_box_count_ = 0, occ_cyl_count_[3] = {};
+    uint32_t occ_box_attr_[3] = {}, occ_cyl_attr_[2][3] = {};   // (format, offset, stride per attribute)
+    Image occ_depth_{};
+    VkImageView occ_depth_view_ = VK_NULL_HANDLE;
+    VkQueryPool occ_queries_ = VK_NULL_HANDLE;
+    std::vector<int64_t> occ_query_of_;   // (per object: its query index, -1 none)
+    uint32_t occ_query_n_ = 0;
     // (ZOO_INDIRECT_LOG: the foliage indirect reads of the last frame, their 16 bytes in indirect_log_ in order)
     static constexpr size_t kIndirectLogEntries = 1024;
     struct IndirectRead {
