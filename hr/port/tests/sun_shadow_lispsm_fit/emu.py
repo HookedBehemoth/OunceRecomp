@@ -10,7 +10,8 @@
 # R+0x614, x3's pair (0, negative, large), s0 / s1 (incl. negative, NaN), w2 0, 1, 2, 3, 7 or -1; the camera view at
 # R+0x2e8 or elsewhere (sometimes singular, NaN, a zero / infinite row 2); [[g_84ca5858]] 0, 1 or 2, the projection
 # object's device words random; the entry's s14..s17, s25..s31 and the frame's sp+0xbc / sp+0x218.. random (the
-# singular paths read them), written to the case. Special values sprinkled into the matrices.
+# singular paths read them), written to the case. Special values sprinkled into the matrices; NaNs with distinct
+# payloads (some matrices dense, some with exactly two; the scalars) so that operand order shows.
 # uc.ctl_flush_tb() before every run; the stop pc asserted.
 # Usage (repository root): work/venv/bin/python -I hr/port/tests/sun_shadow_lispsm_fit/emu.py <cases.bin> [n] [seed]
 # File: u32 n; per case: region before (REGION bytes), u32 w2, u32 cv offset, a0, a1 (u32), u32 depth mode, the
@@ -58,6 +59,20 @@ def path(uc, addr, size, ud):
     state['mask'] |= PATHS.get(addr, 0)
 for a in PATHS: uc.hook_add(UC_HOOK_CODE, path, begin=a, end=a)
 
+# Coverage: the distinct instructions executed inside the ported ranges (whole functions, from tools/re/re fn)
+RANGE, hits = set(), set()
+def cover(ranges):
+    def block(uc, addr, size, ud):
+        for a in range(addr, addr + size, 4):
+            if a in RANGE: hits.add(a)
+    for a, n in ranges:
+        RANGE.update(a + 4 * i for i in range(n))
+        uc.hook_add(UC_HOOK_BLOCK, block, begin=a, end=a + 4 * n - 1)
+def report():
+    miss = sorted(RANGE - hits)
+    print('coverage: %d / %d' % (len(RANGE & hits), len(RANGE)), file=sys.stderr)
+    print('unreached: ' + (' '.join('%x' % a for a in miss) or 'none'), file=sys.stderr)
+
 def run(pc, regs):
     uc.ctl_flush_tb()
     for r, v in regs + [(UC_ARM64_REG_SP, SP0), (UC_ARM64_REG_X30, END)]:
@@ -81,6 +96,16 @@ def spoil(m, p):
     for i in range(len(m)):
         if rng.random() < p: m[i] = rng.choice(SPECIAL) if rng.random() < 0.7 else fb(rng.choice([3e38, -3e38, 1e-30]))
     return m
+def nan():   # a NaN with a random payload, sign and quiet bit (operand order shows in which one survives)
+    return (rng.getrandbits(1) << 31) | 0x7f800000 | (rng.getrandbits(23) or 1)
+def nanny(m, p=0.35):   # NaNs with distinct payloads, so two meet in one instruction: 6% dense, 15% exactly two
+    r = rng.random()
+    if r < 0.06:
+        for i in range(len(m)):
+            if rng.random() < p: m[i] = nan()
+    elif r < 0.21:
+        for i in rng.sample(range(len(m)), 2): m[i] = nan()
+    return m
 def rot():
     a, b, c = (rng.uniform(-math.pi, math.pi) for _ in range(3))
     ca, sa, cb, sb, cc, sc = math.cos(a), math.sin(a), math.cos(b), math.sin(b), math.cos(c), math.sin(c)
@@ -100,7 +125,7 @@ def view34(t=1000.0):
     else:
         m = [rf() for _ in range(12)]
         if rng.random() < 0.3: m[8:11] = [rng.choice([0x7f800000, 0x7f7fffff, 0, 0x20000000]) for _ in range(3)]
-    return spoil(m, 0.03 if rng.random() < 0.15 else 0.0)
+    return nanny(spoil(m, 0.03 if rng.random() < 0.15 else 0.0))
 def persp():
     t = math.tan(rng.uniform(0.2, 1.5) / 2); a = rng.uniform(0.5, 2.5); n = rng.uniform(0.05, 10); f = n + rng.uniform(1, 3000)
     return [fb(v) for v in [1 / (a * t), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -(f + n) / (f - n), -2 * f * n / (f - n), 0, 0, -1, 0]]
@@ -111,7 +136,7 @@ def ortho(w=None):
 def light_proj():
     r = rng.random()
     m = ortho() if r < 0.6 else persp() if r < 0.8 else [rf(3.0) for _ in range(16)]
-    return spoil(m, 0.03 if rng.random() < 0.1 else 0.0)
+    return nanny(spoil(m, 0.03 if rng.random() < 0.1 else 0.0))
 
 def case():
     mem = bytearray(rng.getrandbits(8) for _ in range(REGION)) if rng.random() < 0.3 else bytearray(b'\xa5' * REGION)
@@ -149,6 +174,9 @@ def case():
     struct.pack_into('<I', mem, 0x130, fb(rng.choice([0.0, 0.01, 0.5, 5.0, 50.0, rng.uniform(0, 100)])) if rng.random() < 0.95 else rng.choice(SPECIAL))
     struct.pack_into('<I', mem, 0x144, near if rng.random() < 0.8 else rf(100.0))
     struct.pack_into('<I', mem, 0x154, far if rng.random() < 0.8 else rf(3000.0))
+    if rng.random() < 0.1:   # NaN-dense scalars: the tolerance, near, far
+        for o in (0x130, 0x144, 0x154):
+            if rng.random() < 0.5: struct.pack_into('<I', mem, o, nan())
     lv = view34(300.0)
     struct.pack_into('<12I', mem, 0x158, *lv)
     struct.pack_into('<16I', mem, 0x188, *light_proj())
@@ -157,6 +185,7 @@ def case():
     struct.pack_into('<ii', mem, 0x3100, *xs)
     a0 = rng.choice([0, fb(rng.uniform(-50, 50)), fb(rng.uniform(0, 10)), rng.choice(SPECIAL)])
     a1 = rng.choice([0, fb(rng.uniform(-50, 50)), fb(rng.uniform(0, 10)), rng.choice(SPECIAL)])
+    if rng.random() < 0.05: a0, a1 = nan(), nan()
     w2 = rng.choice([0, 0, 0, 0, 1, 2, 2, 3, 7, 0xffffffff])
     depth = rng.choice([0, 1, 1, 2])
     uc.mem_write(DEPTH, struct.pack('<I', depth))
@@ -181,9 +210,12 @@ def main():
     global rng
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 2000
     rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
+    # sun_shadow_lispsm_fit, sun_shadow_body_nearest, f_807350e0, f_834a6160
+    cover([(FIT, 1245), (0x80734f60, 90), (0x807350e0, 131), (0x834a6160, 58)])
     with open(sys.argv[1], 'wb') as out:
         out.write(struct.pack('<I', n))
         for _ in range(n): out.write(case())
+    report()
 
 if __name__ == '__main__':
     main()

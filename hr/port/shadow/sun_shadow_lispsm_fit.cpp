@@ -1,4 +1,4 @@
-// UNVERIFIED. sun_shadow_lispsm_fit 0x80733be0 with sun_shadow_body_nearest, f_807350e0 and f_834a6160; see the header.
+// Verified. sun_shadow_lispsm_fit 0x80733be0 with sun_shadow_body_nearest, f_807350e0 and f_834a6160; see the header.
 #include "port/shadow/sun_shadow_lispsm_fit.h"
 
 #include <bit>

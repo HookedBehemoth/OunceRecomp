@@ -1,4 +1,4 @@
-// UNVERIFIED. math_mtx44_inverse 0x802a5b60 (whole); see the header. Registers as names, instruction by instruction.
+// Verified. math_mtx44_inverse 0x802a5b60 (whole); see the header. Registers as names, instruction by instruction.
 #include "port/math/mtx44_inverse.h"
 
 #include "port/math/a64_fused.h"

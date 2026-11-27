@@ -1,4 +1,8 @@
-// UNVERIFIED. sun_shadow_slice_body 0x807352f0 (672 instructions, 0x807352f0..0x80735d6c, whole) with
+// Verified against 0x807352f0..0x80735d6c, 0x80735d70..0x80736420 and math_mtx44_inverse 0x802a5b60..0x802a5e1c on
+// 2026-11-27 (coverage-driven: reached 1274 / 1277; unreached read by line: 0x80735d4c..0x80735d54, the math_sqrtf
+// call, unreachable; hooks, NaN ops, widths read): 1 deviation fixed (the list count's add w8, w8, #1 at
+// 0x80735de0.. was a signed int32 overflow, now wraps).
+// sun_shadow_slice_body 0x807352f0 (672 instructions, 0x807352f0..0x80735d6c, whole) with
 // shadow_body_box_faces f_80735d70 (429, 0x80735d70..0x80736420, whole); math_mtx44_inverse 0x802a5b60 native
 // (math/mtx44_inverse.cpp); math_sqrtf 0x83c61d40 unreachable (B42: fsqrt of a value > 0 that is not NaN).
 // Test: hr/port/tests/sun_shadow_slice_body/ (emu.py runs the engine under unicorn, host.cpp compares).
@@ -20,8 +24,14 @@
 //     zeroed over its capacity, then four vertices; an index at or past a capacity takes slot 0), then current
 //     flipped (bit 0 only) and the old list's count cleared.
 // A singular projection or view leaves the frame's slots as they were (math_mtx44_inverse writes nothing; B43 skips
-// the cofactors): the port takes those slots as SliceBodyFrame (I: the engine's stack residue there is whatever
-// sun_shadow_cascade_setup's earlier callees left; the setup hook passes zeros).
+// the cofactors): the port takes those slots as SliceBodyFrame; the setup hook passes zeros. I: with S the setup's
+// sp, the slots are S-0x144..S-0x115 (view) and S-0x110..S-0xd1 (proj). Last writers before the call: on the
+// light basis path f_80733620 (sp = S-0x110) the proj slots are its look-at object (sp+0 [x8] the vtable+0x10 pointer,
+// sp+8..0x37 the look-at's 3x4 result, sp+0x38 / 0x3c s15 / s8) when it reaches 0x807337ac..0x80733850, while the
+// view slots lie below its frame and its callees (libc_memcpy, sead_look_at_camera_update) use no stack: the residue
+// of the setup's caller; on the kType2 path f_8356a8f0 -> sun_shadow_light_look_at f_80730ec0 (sp = S-0x150) the view
+// slots are its sp+0xc..0x3b (look-at result words 1..11, then the low word of [sp+0x38]) and the proj slots its
+// sp+0x40..0x7f (0x80730f18..0x80730fd4's stores).
 //
 // hr/shadows.cpp's slice_corners (0x80735318..0x80735cc8) derives the same corners with host arithmetic (x86 NaN
 // results), returns false (no corners) on a singular projection or view where the engine goes on with the frame's

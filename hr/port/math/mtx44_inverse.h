@@ -1,4 +1,8 @@
-// UNVERIFIED. math_mtx44_inverse 0x802a5b60 (176 instructions, 0x802a5b60..0x802a5e1c, whole; a leaf)
+// Verified against 0x802a5b60..0x802a5e1c on 2026-11-27 (coverage-driven: reached 176 / 176; every arithmetic
+// instruction's operands compared with the listing mechanically; hooks none, NaN ops, widths read): 0 deviations.
+// The adjugate's operand order is observable only through out[14] (fnmul s2, s6, s1): every other output is
+// fmul(1/det, x) with a NaN det whenever an intermediate is NaN.
+// math_mtx44_inverse 0x802a5b60 (176 instructions, 0x802a5b60..0x802a5e1c, whole; a leaf)
 // Test: hr/port/tests/sun_shadow_slice_body/ (alone and inside sun_shadow_slice_body).
 //
 // The general 4x4 inverse (row-major) by 2x2 cofactors, float32 with the code's fused multiply-adds, A64 NaN results.

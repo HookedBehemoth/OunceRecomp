@@ -5,7 +5,7 @@
 # Kind 0 (slice body): a data region with the body at D (random unk / current words: 0, 1, 2, 3, 0xffffffff, random),
 # two polygon lists with capacities 0..8 and counts 0..10 (counts past the capacity), items that share polygons,
 # polygons with capacities 0..8 and counts at random, vertex arrays over a random fill; views (rotations with
-# translations, random, singular, NaN / inf / huge entries), projections (perspective, orthographic, random,
+# translations, random, singular, NaN / inf / huge entries; NaNs with distinct payloads: 10% dense, 25% two), projections (perspective, orthographic, random,
 # singular, NaN / inf), near / far (positive, 0, negative, NaN, inf, near == far). The frame below the call is filled
 # with random words; its two inverse slots (sp+0x4c.., sp+0x80..) are written to the case (the singular paths read
 # them).
@@ -47,6 +47,16 @@ def hook(uc, addr, size, ud):
     uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_X30))
 uc.hook_add(UC_HOOK_CODE, hook, begin=MEMSET, end=MEMSET)
 
+# Coverage: the distinct instructions executed inside the ported ranges (whole functions, from tools/re/re fn)
+RANGES = [(SLICE, 672), (FACES, 429), (INV, 176)]
+RANGE = set(a + 4 * i for a, n in RANGES for i in range(n))
+hits = set()
+def block(uc, addr, size, ud):
+    for a in range(addr, addr + size, 4):
+        if a in RANGE: hits.add(a)
+for a, n in RANGES:
+    uc.hook_add(UC_HOOK_BLOCK, block, begin=a, end=a + 4 * n - 1)
+
 def run(pc, regs):
     uc.ctl_flush_tb()
     for r, v in regs + [(UC_ARM64_REG_SP, SP0), (UC_ARM64_REG_X30, END)]:
@@ -76,6 +86,16 @@ def rot():
     ca, sa, cb, sb, cc, sc = math.cos(a), math.sin(a), math.cos(b), math.sin(b), math.cos(c), math.sin(c)
     return [[cb * cc, -cb * sc, sb], [sa * sb * cc + ca * sc, -sa * sb * sc + ca * cc, -sa * cb],
             [-ca * sb * cc + sa * sc, ca * sb * sc + sa * cc, ca * cb]]
+def nan():   # a NaN with a random payload, sign and quiet bit (operand order shows in which one survives)
+    return (rng.getrandbits(1) << 31) | 0x7f800000 | (rng.getrandbits(23) or 1)
+def nanny(m):   # NaNs with distinct payloads, so two meet in one instruction: 10% dense, 25% exactly two
+    r = rng.random()
+    if r < 0.1:
+        for i in range(len(m)):
+            if rng.random() < 0.35: m[i] = nan()
+    elif r < 0.35:
+        for i in rng.sample(range(len(m)), 2): m[i] = nan()
+    return m
 def view34():
     r = rng.random()
     if r < 0.6:
@@ -93,7 +113,7 @@ def view34():
             for i in range(3): m[4 * i + k] = 0
     else:
         m = [rf() for _ in range(12)]
-    return spoil(m, 0.03 if rng.random() < 0.2 else 0.0)
+    return nanny(spoil(m, 0.03 if rng.random() < 0.2 else 0.0))
 def proj44():
     r = rng.random()
     if r < 0.45:   # perspective (sead's: row 3 (0, 0, -1, 0))
@@ -112,7 +132,7 @@ def proj44():
         else: m[4 * k:4 * k + 4] = m[4 * ((k + 1) % 4):4 * ((k + 1) % 4) + 4]
     else:
         m = [rng.choice([0, 0x3f800000, 0xbf800000, 0x40000000]) for _ in range(16)]
-    return spoil(m, 0.03 if rng.random() < 0.2 else 0.0)
+    return nanny(spoil(m, 0.03 if rng.random() < 0.2 else 0.0))
 def nearfar():
     def one():
         r = rng.random()
@@ -130,6 +150,7 @@ def case_slice():
     for li in range(2):
         cap = rng.randint(0, 8)
         cnt = rng.randint(0, 10) if rng.random() < 0.3 else rng.randint(0, cap)
+        if rng.random() < 0.03: cnt = 0x7fffffff   # the count's wrap (add w8, w8, #1)
         items = D + 0x100 + 0x40 * li
         struct.pack_into('<IIQi', mem, 0x18 + 0x18 * li, cap, rng.getrandbits(32), items, cnt)
         for j in range(8):
@@ -173,5 +194,8 @@ def main():
     out.write(struct.pack('<II', n, n))
     for _ in range(n): out.write(case_slice())
     for _ in range(n): out.write(case_inv())
+    miss = sorted(RANGE - hits)
+    print('coverage: %d / %d' % (len(RANGE & hits), len(RANGE)), file=sys.stderr)
+    print('unreached: ' + (' '.join('%x' % a for a in miss) or 'none'), file=sys.stderr)
 
 main()

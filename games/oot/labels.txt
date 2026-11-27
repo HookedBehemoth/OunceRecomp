@@ -2235,3 +2235,29 @@
 83a72a40 tera_height_range_merge          # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x78: a node's resource range from its pyramid top and its children's; then f_8093dc50 unless resident # ?: caller not found
 80a34dd0 tera_tscb_format_map             # hr/port/terrain/height_bounds.h: a tscb type's +0x20 format to the descriptor's +5 (0x40 -> 0x14) # ?: the other values not read
 83a6fec0 tera_height_bounds_rebuild       # hr/port/terrain/height_bounds.h: (desc, out, texels): tail-calls the desc +0x38 type's vfunc +0x50 (x3 = texels, w2 = desc +0x24, w4 = desc +0x1c, x5 = desc); 0 without a type or with +0x24 = 0; terrain_polish_readback passes data +0x4c8 / +0x4c0
+808c3880 tera_residency_fill              # hr/port/terrain/node_residency.cpp: the residency functor's vfunc +0 (vtable 0x84c77b08; x1 the bitset, x2 the scene, x3 the eye; the view at functor +8): the context, then tera_residency_mark from the root
+808c3990 tera_residency_mark              # hr/port/terrain/node_residency.cpp: per node: the eye's distance to the node's box against the view's LOD range pairs; sets the ancestors' bits in words 0 / 1; recurses into the children
+80a3b500 tera_residency_update            # hr/port/terrain/README.md: flips residency +0x448 bit 1, copies or clears the bitset, fills it through the functor, requests / drops resources per changed bit (f_80a3b380 / f_80a3b210 / f_80a3a6a0)
+80a33720 tera_scene_node_ids              # hr/port/terrain/node_ids.cpp: after a tscb load: levels, paths, ids by level, scene +7 / +0x1e48, the id table +0x58 and the serial-sorted list +0x68
+80a33a00 tera_node_levels                 # hr/port/terrain/node_ids.cpp: level = the parent's + 1 (mod 16), path +8 (base 4), the max level
+80a33960 tera_node_ids_at_level           # hr/port/terrain/node_ids.cpp: numbers the nodes of one level depth-first from a counter (+2)
+80a33690 tera_node_table_fill             # hr/port/terrain/node_ids.cpp: scene +0x58[id < +0x50 ? id : 0] = node, the subtree
+8034b0c0 tera_node_heap_sort              # hr/port/terrain/node_ids.cpp: a heap sort of a {count, entries} pointer list by a comparator (blr [x1])
+8034b240 tera_node_serial_compare         # hr/port/terrain/node_ids.cpp: -1 / 0 / 1 by the nodes' +4 low 30 bits
+80a36910 tera_node_get_or_create          # hr/port/terrain/node_init.h: the tscb area tree's node at a point and size: grows the root by doubling, descends, creates 0x58-byte nodes (not ported)
+80a36ff0 tera_node_init                   # hr/port/terrain/node_init.cpp: links a new node, serial / kHasData / level, the "%X%X%08X" name and its ~crc32
+83a6a4e0 tera_node_attach                 # hr/port/terrain/node_init.cpp: (parent, index, child): links the child when the slot is free
+80062b70 util_buffer_format               # hr/port/terrain/node_init.h: ({buffer, size}, format, ...): util_vsn_printf into the buffer
+80a34640 tera_scene_request_levels        # hr/port/terrain/node_ids.h: (scene, levels, request): walks the top levels requesting (f_80a3b380) or dropping (f_80a3b210) the nodes' resources # ?: the rest not read
+8019d5e0 tera_scene_stream_refresh        # hr/port/terrain/node_ids.h: (scene, 0, 1) when tera_scene_request_levels returns bit 0: the stream manager's pending requests of the scene # ?: not read past its start
+80a33ad0 tera_scene_view_refresh          # hr/port/terrain/node_ids.h: (scene, view index, 1) for every view when a view +0x10 is set # ?: not read
+8353e280 gfx_texture_format_texel_bytes   # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x08
+8353e2b0 gfx_texture_format_byte          # hr/port/terrain/texture_format.h: g_83f47b44 row byte +w1 (sxtw)
+8353e2e0 gfx_texture_format_block_compressed # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x0a
+8353e310 gfx_texture_format_byte0b        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x0b
+8353e340 gfx_texture_format_float_texels  # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x0d
+8353e370 gfx_texture_format_byte0e        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x0e
+8353e3a0 gfx_texture_format_byte12        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x12
+8353e3f0 gfx_texture_format_byte10        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x10
+8353e420 gfx_texture_format_byte11        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x11
+8353e480 gfx_texture_format_byte13        # hr/port/terrain/texture_format.h: g_83f47b44 row byte +0x13

@@ -1,4 +1,6 @@
-// UNVERIFIED. The A64 sign-changing forms over a64_arith.h (FPCR.DN = 0, AH = 0: FPNeg flips a NaN's sign bit too):
+// Verified against the ARM ARM pseudocode (FPNeg with AH = 0, FPMulAdd's operand negation, FPConvert's NaN
+// payload) by line on 2026-11-27 with 28c / 28d: 0 deviations.
+// The A64 sign-changing forms over a64_arith.h (FPCR.DN = 0, AH = 0: FPNeg flips a NaN's sign bit too):
 //   fneg / fabs: the sign bit only;
 //   fnmul n, m:     FPNeg(FPMul(n, m));
 //   fmsub n, m, a:  FPMulAdd(a, FPNeg(n), m)        = a - n * m, fused;

@@ -1,4 +1,4 @@
-// UNVERIFIED. f_807318b0 (sun_shadow_record_refit); see the header.
+// Verified. f_807318b0 (sun_shadow_record_refit); see the header.
 #include "port/shadow/sun_shadow_record_refit.h"
 
 #include <bit>

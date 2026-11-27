@@ -1,4 +1,14 @@
-// UNVERIFIED. sun_shadow_lispsm_fit 0x80733be0 (1245 instructions, 0x80733be0..0x80734f54, whole) with
+// Verified against 0x80733be0..0x80734f50, 0x80734f60..0x807350c4, 0x807350e0..0x807352e8 and 0x834a6160..0x834a6244
+// on 2026-11-27 (coverage-driven: reached 1521 / 1524; unreached read by line: 0x80734d2c..0x80734d34, the
+// math_sqrtf call, unreachable: its fsqrt operand is lo·hi, and b.lt B47 at 0x80734a14 leaves on a NaN or negative
+// product, so the fsqrt is never NaN; hooks, NaN ops, widths read): 0 deviations. The type table
+// [g_84ca2d48] = 0x83f0f780 holds (0, 1, 2) in the image; the depth word is ldr w9, [[g_84ca5858]] (0x80733fbc),
+// cmp w9, #1 (b.eq: the row (0, 0, 0.5, 0.5)); f_834a6160 takes it when byte obj+0xb == 2 (B45 stores 2 at
+// sp+0x16b). I confirmed: on B60 (det == 0, 0x8073415c) s16 = c02 and s17 = CV[2] (0x80734124) hold, s25..s31
+// are sun_shadow_body_nearest's or the entry's, s14 / s15 and sp+0xbc / sp+0x218.. the entry's; the type-0
+// caller f_807329e0 calls this first and writes none of them, so they are its callers' residue (U past that;
+// libc_memcpy is an SDK import, so its SIMD use is not readable: the port assumes it leaves v16..v31).
+// sun_shadow_lispsm_fit 0x80733be0 (1245 instructions, 0x80733be0..0x80734f54, whole) with
 // sun_shadow_body_nearest 0x80734f60 (90, whole), shadow_body_light_box f_807350e0 (131, whole) and the frustum matrix
 // f_834a6160 (58, whole) as sead_persp_proj_inline_a 0x8025b910 dispatches it for this call's projection object;
 // math_mtx44_inverse (math/mtx44_inverse.cpp) and sead_look_at_camera_update (math/look_at.cpp) ported;

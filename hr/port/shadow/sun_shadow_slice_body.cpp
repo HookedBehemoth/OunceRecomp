@@ -1,4 +1,4 @@
-// UNVERIFIED. sun_shadow_slice_body 0x807352f0 and f_80735d70 (whole); see the header.
+// Verified. sun_shadow_slice_body 0x807352f0 and f_80735d70 (whole); see the header.
 #include "port/shadow/sun_shadow_slice_body.h"
 
 #include <cstring>
@@ -37,7 +37,7 @@ void add_face(ShadowBody& body, int c0, int c1, int c2, int c3) {
     const uint32_t bytes = (poly->capacity + (poly->capacity << 1)) << 2;   // 32-bit: cap·12
     std::memset(poly->vertices, 0, bytes);
     poly->count = 0;
-    list.count = list.count + 1;
+    list.count = static_cast<int32_t>(static_cast<uint32_t>(list.count) + 1u);   // add w8, w8, #1 (wraps)
     for (const int c : {c0, c1, c2, c3}) {
         const uint32_t vi = static_cast<uint32_t>(poly->count);
         poly->count = static_cast<int32_t>(vi + 1);

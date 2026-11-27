@@ -28,6 +28,8 @@ def prep(mem):
 E.ENTRY, E.PREP = 0x807318b0, prep
 n = int(sys.argv[2]) if len(sys.argv) > 2 else 2000
 E.rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
+E.cover([(0x807318b0, 74)])                                       # sun_shadow_record_refit
 with open(sys.argv[1], 'wb') as out:
     out.write(struct.pack('<I', n))
     for _ in range(n): out.write(E.case())
+E.report()

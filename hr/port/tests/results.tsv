@@ -17,19 +17,30 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	sun_shadow_slice_body	1	4000	0	1274/1277	-
 2026-11-27	terrain_texture_format	3	5850	0	100/100	12/12
 2026-11-27	frustum_set	3	260000	1	-	-
-2026-11-27	sun_shadow_slice_body	2	4000	0	1274/1277	-
-2026-11-27	sun_shadow_slice_body	3	4000	24	1274/1277	-
-2026-11-27	sun_shadow_slice_body	4	4000	0	1274/1277	-
-2026-11-27	sun_shadow_slice_body	5	4000	0	1274/1277	-
-2026-11-27	sun_shadow_slice_body	6	4000	203	1274/1277	-
+2026-11-27	sun_shadow_slice_body	2	4000	0	1274/1277	mutation:I[9] fnmul operands swapped (0x807353ac form), not caught before the NaN-pair inputs
+2026-11-27	sun_shadow_slice_body	3	4000	24	1274/1277	mutation:I[9] fnmul operands swapped, caught
+2026-11-27	sun_shadow_slice_body	4	4000	0	1274/1277	mutation:mtx44 fnmsub 0x802a5c90 operands swapped, unobservable (1/det NaN dominates)
+2026-11-27	sun_shadow_slice_body	5	4000	0	1274/1277	mutation:mtx44 fnmsub 0x802a5c90 operands swapped, unobservable
+2026-11-27	sun_shadow_slice_body	6	4000	203	1274/1277	mutation:mtx44 out[14] fnmul 0x802a5df8 operands swapped, caught
 2026-11-27	sun_shadow_lispsm_fit	1	3000	0	1521/1524	-
 2026-11-27	cull_grid_occluder	snap:ss_hfa5/cull_cpu_shapes_0+call	16822	0	262/282	-
 2026-11-27	cull_grid_occluder	snap:ss_hfa5/cull_cpu_shapes_0+call+mutate:near	16822	10	262/282	1/1
 2026-11-27	sun_shadow_lispsm_fit	2	3000	0	1521/1524	-
 2026-11-27	cull_grid_occluder	snap:ss_hfa5/cull_cpu_shapes_0+call	16822	0	262/282	-
 2026-11-27	frustum_set	3	260000	0	-	-
-2026-11-27	sun_shadow_lispsm_fit	3	3000	0	1521/1524	-
-2026-11-27	sun_shadow_lispsm_fit	4	3000	74	1521/1524	-
+2026-11-27	sun_shadow_lispsm_fit	3	3000	0	1521/1524	mutation:box fit vertex fmul operands swapped, unobservable (min/max skip NaN)
+2026-11-27	sun_shadow_lispsm_fit	4	3000	74	1521/1524	mutation:lin4 term order R0/R1 swapped, caught
 2026-11-27	frustum_set	1	260000	0	-	-
 2026-11-27	frustum_set	2	260000	0	-	-
-2026-11-27	sun_shadow_record_refit	1	2000	0	74/74	-
+2026-11-27	sun_shadow_record_refit	1	2000	0	74/74	mutation:B6 sum order swapped, unobservable (rounding of L only)
+2026-11-27	sun_shadow_record_refit	2	2000	190	74/74	mutation:B3 fneg of z dropped, caught
+2026-11-27	terrain_node_residency	1	-	fail	299/299	-
+2026-11-27	sun_shadow_split_update	1	3000	0	680/680	16/16
+2026-11-27	terrain_view_mask	3	80000	0	-	-
+2026-11-27	sun_shadow_slice_body	7	4000	0	1274/1277	-
+2026-11-27	terrain_height_view	1	100000	2	693/710	-
+2026-11-27	sun_shadow_record_refit	3	2000	0	74/74	-
+2026-11-27	sun_shadow_split_update	2	3000	0	680/680	15/16
+2026-11-27	sun_shadow_split_update	3	3000	0	680/680	16/16
+2026-11-27	terrain_node_residency	1	600	0	299/299	7/8
+2026-11-27	terrain_height_view	1	100000	0	693/710	-

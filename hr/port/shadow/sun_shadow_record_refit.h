@@ -1,4 +1,7 @@
-// UNVERIFIED. f_807318b0 (74 instructions, 0x807318b0..0x807319d4, whole): sun_shadow_record_refit.
+// Verified against 0x807318b0..0x807319d4 on 2026-11-27 (coverage-driven: reached 74 / 74; hooks, NaN ops, widths
+// read): 0 deviations. The x3 &kLispsmFitArg is one int32 where the engine's g_83f4990c is the pair (1, 1); type 1
+// never reads it. The B6 sums' order only moves L by rounding, which the planes' face test does not show.
+// f_807318b0 (74 instructions, 0x807318b0..0x807319d4, whole): sun_shadow_record_refit.
 // Test: hr/port/tests/sun_shadow_record_refit/ (emu.py runs the engine under unicorn, host.cpp compares).
 //
 // A cascade record's refit after the view update: only for the fit byte R+0x614 == 1 (else nothing). It runs

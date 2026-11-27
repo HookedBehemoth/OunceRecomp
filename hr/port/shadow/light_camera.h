@@ -8,8 +8,8 @@
 // The local depth shadow's box and light camera: the two sections of light_local_shadow_update (0x8049dd00, called
 // from scene_env_procedural_update) that place an orthographic camera on a light's box. Spans:
 // light_local_shadow_box 0x8049def4..0x8049dfdc, light_local_shadow_camera 0x8049e160..0x8049ef5c (the default
-// min-depth path; the paths at L+0x5f8 bits 7 / 13 / 24 and M+0xc08 == 1 that set L+0x2a0 and D are not ported:
-// L+0x2a0 and L+0x2a4 are inputs).
+// min-depth path; L+0x2a0 and L+0x2a4 are inputs: the section before it that writes them, with the paths at L+0x5f8
+// bits 7 / 13 / 24 and M+0xc08 == 1, is light_local_shadow_sources in local_shadow_sources.cpp).
 //
 // Order in the frame: the box (the bounds padded), then the camera: the eye at the box corners' mean, the target
 // eye + D, the look-at view V, the view-space bounds of the 8 corners, the orthographic P on them, the device

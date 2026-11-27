@@ -186,7 +186,8 @@ struct ShadowTarget {
     uint8_t layer_count = 0;         // +0x751 (F+0xae9): after cascade layer_count - 1, +0x1d8 = &+0x1e8
     // +0x1d8 is F+0x570 (SunShadowPass::depth_texture), +0x1e8 is F+0x580 (SunShadowPass::texture_580)
     // The fields pass_sun_shadow_cascade reads and writes (shadow/sun_shadow_cascade_target.h):
-    int32_t width = 0;               // +0x070 (F+0x408): the map width (scvtf)
+    int32_t width = 0;               // +0x070 (F+0x408): the map width (scvtf); written per frame with +0x090,
+                                     // +0x750 bit 2 and +0x752 by sun_shadow_split_update (its header)
     int32_t height = 0;              // +0x090 (F+0x428)
     uint8_t scissor_enabled = 0;     // +0x130 (F+0x4c8): == 1: the record's scissor rectangle is set
     float scissor_margin = 0;        // +0x1d0 (F+0x568): widens the scissor rectangle on each side

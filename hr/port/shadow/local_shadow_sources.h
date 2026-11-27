@@ -41,8 +41,13 @@ void frustum_from_projection_aabb(const uint8_t* camera_record, float near_z, fl
 // ---- the port -------------------------------------------------------------------------------------------------
 
 /// light_bounds_reset (actor_model_state_update 0x800d9c5c..0x800d9c74): L+0x650.. = (FLT_MAX ×3), L+0x65c.. =
-/// (−FLT_MAX ×3). The same block copies the actor's rotation into L+0x5fc.. and the sphere position (s8, s10, s9:
-/// their source is U) into L+0x6a4.. (inputs here).
+/// (−FLT_MAX ×3). The same block copies the actor's rotation into L+0x5fc.. and the position (s8, s10, s9) into
+/// L+0x6a4.. (0x800d9c4c..54; inputs here). Its writer, 0x800d8974..0x800d8a7c (gated on b[D+0x12a] bit 7, D =
+/// x28; A = [D+0x18], the actor): (A+0x31c, A+0x320, A+0x324), the actor's world translation; when [[A+0x270]+8]
+/// is a model unit and its model ([mu+0x18] for the default vfunc +0xf8 g_84cd9d58, else the vfunc's result) is
+/// not null: the model's root position, x and z = the first and third word of [model+0x70]'s 16 bytes (or of
+/// f_807e5bb0(model, sp+0x38) when [model+0x70] is null), y = fmadd(A+0x3bc − A+0x3c8, 0.5, the second word).
+/// Game state (the actor's and its model's placement): take it from captures.
 void light_bounds_reset(LocalShadowLight& light);
 
 /// light_caster_bounds_add (f_831e65d0 0x831e67d0..0x831e68cc): one caster model into L+0x650... Per axis the

@@ -37,7 +37,9 @@ struct DepthShadowConfig {
 /// ShadowContext::cascade_skip_limit[k])
 struct CascadeLimit {
     float refvalue_threshold = 0;         // +0x00: cascade k is skipped for a record whose reference value s
-                                          // (the model's screen size R+0x28, 1.0 for a shape or a box) is <= it
+                                          // (the model's screen size R+0x28, 1.0 for a shape or a box) is <= it.
+                                          // The set's init writes the config's value once; sun_shadow_split_update
+                                          // rewrites it per frame for k < n: fmadd(Q+0xf8 − Q+0xf4, Q+0xf0, Q+0xf4)
     int32_t matrix_calc_type = 0;         // +0x04: 2 / 1 / else 0 from the config's (MatrixCalcType)
 };
 

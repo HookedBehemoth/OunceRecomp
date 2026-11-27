@@ -48,3 +48,9 @@ vfx_renderer_bind	20000 {seed}	{cases}	hr/port/vfx/*.cpp
 view_slots_env_write	20000 {seed}	{cases}	hr/port/water/view_slots_env_write.cpp
 water_surface_sim_update	5000 {seed}	{cases}	hr/port/water/surface_sim_update.cpp
 terrain_texture_format	3000 {seed}	{cases}	hr/port/terrain/texture_format.cpp
+sun_shadow_record_refit	2000 {seed}	{cases}	hr/port/shadow/sun_shadow_record_refit.cpp hr/port/shadow/sun_shadow_lispsm_fit.cpp hr/port/shadow/cascade_planes_build.cpp hr/port/math/look_at.cpp hr/port/math/mtx44_inverse.cpp
+terrain_node_residency	600 {seed}	{cases}	hr/port/terrain/node_residency.cpp
+sun_shadow_split_update	3000 {seed}	{cases}	hr/port/shadow/sun_shadow_split_update.cpp
+view_focus_smooth	20000 {seed}	{cases}	hr/port/shadow/view_focus_smooth.cpp
+terrain_node_ids	900 {seed}	{cases}	hr/port/terrain/node_ids.cpp
+terrain_node_init	3000 {seed}	{cases}	hr/port/terrain/node_init.cpp
