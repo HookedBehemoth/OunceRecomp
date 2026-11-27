@@ -1,4 +1,5 @@
-// UNVERIFIED vegetation_tex_param_block_pack 0x80cb3c40 (403) and vegetation_tex_record_pack 0x80cae3f0 (871).
+// UNVERIFIED vegetation_tex_param_block_pack 0x80cb3c40 (403), vegetation_tex_record_pack 0x80cae3f0 (871),
+// f_80caf250 0x80caf250 (1012).
 // Inputs and the U item: tex_params.h.
 #include "port/foliage/tex_params.h"
 
@@ -106,18 +107,72 @@ void vegetation_tex_param_block_pack(const TexBlockInputs& in, const std::vector
         std::memcpy(data + members[0].offset + (uint64_t)k * 0x50, e, 0x50);   // madd x0, x25, x22(0x50), x8
     }
 
-    if (in.record_count != 0) {                                    // 0x80cb3fd0..0x80cb4050
-        uint8_t rec[0x80];
-        for (uint64_t k = 0;; ++k) {
-            const size_t tcount = in.records.size();
-            const size_t idx = (k < tcount) ? (size_t)k : 0;       // the record pack's own clamp (w2 < [+0x18])
-            if (tcount) vegetation_tex_record_pack(in.records[idx], rec);
-            else vegetation_tex_record_pack(TexRecordSource{}, rec);
-            std::memcpy(data + members[1].offset + k * 0x80, rec, 0x80);
-            if (k + 1 >= in.record_count) break;                   // b.hs
-            if (!(k < 0x7f)) break;                                // cmp x20, #0x7f; b.lo
+    tex_record_loop(in.records, in.record_count, members[1].offset, data);   // 0x80cb3fd0..0x80cb4050
+}
+
+void tex_record_loop(const std::vector<TexRecordSource>& records, uint32_t count, uint32_t offset, uint8_t* data) {
+    if (count == 0) return;
+    uint8_t rec[0x80];
+    for (uint64_t k = 0;; ++k) {
+        const size_t tcount = records.size();
+        const size_t idx = (k < tcount) ? (size_t)k : 0;           // the record pack's own clamp (w2 < [+0x18])
+        vegetation_tex_record_pack(tcount ? records[idx] : TexRecordSource{}, rec);
+        std::memcpy(data + offset + k * 0x80, rec, 0x80);
+        if (k + 1 >= count) break;                                 // b.hs
+        if (!(k < 0x7f)) break;                                    // cmp #0x7f; b.lo
+    }
+}
+
+const ResParamNode& res_param_owner(const ResParamNode& n, uint32_t own_byte) {
+    const ResParamNode* p = &n;
+    while (!(p->bytes[own_byte] & 1) && p->parent) p = p->parent;
+    return *p;
+}
+
+uint32_t res_param_u32(const ResParamNode& n, uint32_t own_byte, uint32_t field) {
+    uint32_t v;
+    std::memcpy(&v, res_param_owner(n, own_byte).bytes.data() + field, 4);
+    return v;
+}
+
+uint8_t res_param_u8(const ResParamNode& n, uint32_t own_byte, uint32_t field) {
+    return res_param_owner(n, own_byte).bytes[field];
+}
+
+void vegetation_flower_param_pack(const FlowerBlockInputs& in, const std::vector<BlockMember>& members,
+                                  uint8_t* data) {
+    if (in.count != 0) {
+        for (uint64_t k = 0;; ++k) {                               // 0x80caf2bc..0x80caf7d4
+            const FlowerEntry* e = (k < in.entries.size()) ? &in.entries[k] : nullptr;   // cmp; b.hs (unsigned)
+            if (e && e->present) {
+                const ResParamNode& r = *e->res;
+                const uint32_t id = e->texture_id;
+                const uint32_t w44 = res_param_u32(r, 0x57, 0x44);
+                const uint32_t w40 = res_param_u32(r, 0x58, 0x40);
+                const uint32_t w50 = res_param_u32(r, 0x56, 0x50);
+                const uint32_t w4c = res_param_u32(r, 0x59, 0x4c);
+                const uint32_t w48 = res_param_u32(r, 0x5a, 0x48);
+                const uint8_t b54 = res_param_u8(r, 0x5b, 0x54);
+                const size_t ri = (id < (uint32_t)in.records.size()) ? id : 0;   // cmp w20, w8; csel lo
+                const TexRecordSource& rec = in.records[ri];
+                uint8_t* o = data + members[0].offset + (k << 6);
+                put_u32(o, 0, id);
+                put_u32(o, 4, w44);
+                put_u32(o, 8, w40);
+                put_u32(o, 0xc, w50);
+                put_u32(o, 0x10, w4c);
+                put_u32(o, 0x14, w48);
+                put_u32(o, 0x18, b54);
+                for (int i = 0; i < 4; ++i) {                      // fmadd x, 2.0, -1.0 (0x80caf6f8..)
+                    put_f32(o, 0x20 + 8 * i, std::fma(rec.a_x[i], 2.0f, -1.0f));
+                    put_u32(o, 0x24 + 8 * i, rec.a_y[i]);
+                }
+            }
+            if (k + 1 >= in.count) break;                          // b.hs
+            if (!(k <= 0x7e)) break;                               // cmp x25, #0x7e; b.ls
         }
     }
+    tex_record_loop(in.records, (uint32_t)in.records.size(), members[1].offset, data);   // [mgr+0x738]
 }
 
 }  // namespace hr::port::foliage
