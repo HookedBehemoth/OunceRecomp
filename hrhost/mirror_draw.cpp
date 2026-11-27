@@ -144,6 +144,8 @@ bool cmp_selected(int64_t present) {
 constexpr long long engine_block_lag(uint32_t bank) { return bank == 3 ? 2 : 0; }
 /// STOPGAP(pass-cull-layers): the camera slot k (b[ctx+0x63]) of the main view's jobs, taken as 0 (not read)
 constexpr int kMainCameraSlot = 0;
+/// The first shadow cascade's camera slot (slots 5, 6, 7: tera_view_mask_build's shadow cameras)
+constexpr int kFirstCascadeSlot = 5;
 void logf(const char* fmt, ...) {
     char line[4096];
     std::va_list a;
@@ -919,6 +921,16 @@ void draw(const Job& job, CmpFrame* subst_out) {
     logf("hr mirror draw at present %lld: seeds: %zu units, %zu instance records; clocks %s (%g/%g %g/%g %g/%g %g/%g)", (long long)present,
          lit.unit_seed.size(), lit.instance_seed.size(), lit.have_clocks ? "handed over" : "none", lit.clocks[1], lit.clocks[0], lit.clocks[3],
          lit.clocks[2], lit.clocks[5], lit.clocks[4], lit.clocks[7], lit.clocks[6]);
+    // (the held block of this present, else the latest before it; null: none)
+    auto engine_block_at = [&](uint32_t bank, long long& at) -> const std::vector<uint8_t>* {
+        const auto bb = lit.engine_blocks.find(bank);
+        if (bb == lit.engine_blocks.end()) return nullptr;
+        auto it = bb->second.upper_bound(present);
+        if (it == bb->second.begin()) return nullptr;
+        --it;
+        at = it->first;
+        return &it->second;
+    };
     // (the engine-computed c3 / c6 (MirrorLighting::engine_blocks): the ones engine_block_lag presents before this
     // one; every present held is logged with c3 m3 (+0x140) and c6 +0x2a8 (the wind clock))
     // (the render jobs' draw flags and camera cull volumes (engine blocks 0x10000 | k << 8 | w21, model_mirror.c
@@ -960,6 +972,18 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
             const int slot = (int)((bank >> 8) & 0xff);
             if (!std::getenv("HR_PASS_CULL_OFF") && slot == kMainCameraSlot && (pc.w21 & 0xc1) == 0xc1 && !scene.pass_culls.count(-1)) scene.pass_culls[-1] = pc;
+            // (the shadow cameras: slots 5, 6, 7 are the cascade layers 0, 1, 2 (the cascade's camera record k = 5 + i);
+            // a full job (w21 bit 0) is taken over another of the slot)
+            if (!std::getenv("HR_PASS_CULL_OFF") && !std::getenv("HR_CASCADE_CULL_OFF") && slot >= kFirstCascadeSlot && slot < kFirstCascadeSlot + 3) {   // (HR_CASCADE_CULL_OFF: an A/B)
+                const int layer = slot - kFirstCascadeSlot;
+                long long at = -1;   // (the cull view's camera k: engine block 0x20300 | k, model_mirror.c mirror_ccs_entry)
+                if (const std::vector<uint8_t>* cb = engine_block_at(0x20300 | (uint32_t)slot, at); cb && cb->size() >= 0x48) {
+                    std::memcpy(pc.view_columns, cb->data(), 0x40), std::memcpy(&pc.near_distance, cb->data() + 0x40, 4), std::memcpy(&pc.far_distance, cb->data() + 0x44, 4);
+                    pc.camera_given = true;
+                }
+                const auto have = scene.pass_culls.find(layer);
+                if (have == scene.pass_culls.end() || ((pc.w21 & 1) && !(have->second.w21 & 1))) scene.pass_culls[layer] = pc;
+            }
         }
         std::string hp;
         for (const auto& [bank, by] : lit.engine_blocks)
@@ -969,6 +993,28 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 hp += t;
                 for (const auto& [pr, bb] : by) hp += " " + std::to_string(pr);
             }
+        // (the cascade skip words (engine block 0x20200 | view, model_mirror.c mirror_cascade_skip): cascade i's into
+        // layer i's PassCull)
+        {
+            long long at = -1;
+            if (const std::vector<uint8_t>* sb = engine_block_at(0x20200, at); sb && sb->size() >= 20) {
+                float sk[3];
+                uint64_t d = 0;
+                std::memcpy(sk, sb->data(), 12), std::memcpy(&d, sb->data() + 12, 8);
+                for (int i = 0; i < 3; i++)
+                    if (auto pcl = scene.pass_culls.find(i); pcl != scene.pass_culls.end()) pcl->second.cascade_skip = sk[i], pcl->second.skip_given = true;
+                logf("hr mirror draw at present %lld: cascade skip words of present %lld: %g %g %g (cursor at context +%#llx)", (long long)present, at, sk[0],
+                     sk[1], sk[2], (unsigned long long)d);
+            }
+            std::string cl;
+            for (const auto& [layer, p] : scene.pass_culls) {
+                char t[160];
+                std::snprintf(t, sizeof t, " [layer %d w21 %#x near %g far %g skip %s%g]", layer, p.w21, p.near_distance, p.far_distance, p.skip_given ? "" : "(none) ",
+                              p.cascade_skip);
+                cl += t;
+            }
+            logf("hr mirror draw at present %lld: pass culls:%s", (long long)present, cl.c_str());
+        }
         logf("hr mirror draw at present %lld: render jobs' culls:%s; held:%s", (long long)present, jl.empty() ? " none" : jl.c_str(), hp.c_str());
     }
     for (const auto& [bank, by] : lit.engine_blocks) {
@@ -995,16 +1041,6 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
         }
     }
-    // (the held block of this present, else the latest before it; null: none)
-    auto engine_block_at = [&](uint32_t bank, long long& at) -> const std::vector<uint8_t>* {
-        const auto bb = lit.engine_blocks.find(bank);
-        if (bb == lit.engine_blocks.end()) return nullptr;
-        auto it = bb->second.upper_bound(present);
-        if (it == bb->second.begin()) return nullptr;
-        --it;
-        at = it->first;
-        return &it->second;
-    };
     // (the main view's water-volume list as water_volume_view_list_build 0x8034cea0 left it (engine block 0x20000 | view,
     // model_mirror.c mirror_water_list_exit; engine-computed): each item's model unit [item+0xb8] to its hr instance, the
     // index w[item+8] + 0x40 when [item+0x18] is set (0x8034d230), WaterFogType w[item+0x74], CausticsRatio f[item+0x78], flags
