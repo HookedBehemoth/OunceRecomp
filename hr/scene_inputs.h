@@ -262,6 +262,40 @@ public:
         uint32_t scene_hash = 0;           // w[S+0x3dc], S = [[unit+0xd8]+0x60]: the overrides' key. S names the unit's owner
         std::string scene_name;            // (the C string at [S+0x3d0]: the owner's name, e.g. "Animal_Cucco", not the stage's)
         std::vector<uint8_t> entry_0d;     // per shape k (as shape_item_init 0x80511fd0 saw it): b[[unit+0x100] + 0x70 k + 0xd]
+        /// model_instance_setup's step 4 and f_80513080 (hr/port/model/instance_setup_tail.h: the cascade masks and the
+        /// pass bits), their inputs as at 0x80515028 (the block's start, after the material loop and the occluder flags;
+        /// layouts hr/port/model/pass_bits_types.h). given false: not handed over
+        struct CascadeSetup {
+            bool given = false;
+            uint8_t view_count = 0;            // b[unit+0xf0] (vfunc +0x228)
+            bool env_cascades = false;         // [env+0xe20] bit 1
+            // (q = [env+0xb30])
+            uint8_t q_unk_20 = 0, q_flags_8a = 0;   // b[q+0x20], b[q+0x8a]
+            uint32_t q_flags = 0;              // w[q+0x24]
+            float q_min_extent[4] = {}, q_min_ratio[4] = {};   // f[q+0x28 + 0x14 k], f[q+0x2c + 0x14 k]
+            float box[6] = {};                 // [x29-0x20]: the unit's vfunc +0x2f0 box (lo xyz, hi xyz)
+            uint32_t info_flags = 0;           // w[Q+0x88], Q = [[unit+0x78]+0x18]
+            bool sphere_override = false;      // [unit+0x60] != unit + 0x68
+            float override_sphere[4] = {};     // its 16 bytes when set
+            std::vector<float> shape_spheres;  // 4 per shape record k: [[unit+0x100] + 0x70 k + 0x38]: x, y, z, +0x10 r
+            // (the material set [unit+0x38])
+            uint8_t set_flags = 0;             // b[set+0x21]
+            struct Material {
+                uint32_t state = 0, flags = 0, pass_bits = 0;   // +0, +4, +8
+                uint16_t pass_flags = 0;       // +0xe
+                uint8_t state_class = 0, cascade_mask = 0;   // +0x10, +0x12
+                uint32_t view_flag0 = 0;       // vfunc +0x238 (unit, k, 0, 0)'s w0 (model_cascade_mask_build's call)
+                uint8_t res_15b = 0;           // b[[[material]+0x88]+0x15b] (f_80513080's far test)
+            };
+            std::vector<Material> materials;   // (w[set+0x1c])
+            struct View {
+                uint32_t flags = 0, pass_bits = 0;   // +0, +8
+                uint8_t draw_flags = 0, cast_bits = 0;   // +4, +5
+            };
+            std::vector<View> views;           // (material k, view v at k view_count + v)
+            std::vector<float> view_params;    // vfunc +0x190 (unit, k, v) at k view_count + v
+            std::vector<uint16_t> item_22;     // per shape item i: h[[[unit+0x158] + 8 i] + 0x22]
+        } cascade;
     };
     virtual const std::vector<ModelSetupInputs>* model_setup_inputs() const { return nullptr; }
     /// The guest objects the cull / shadow / effects ports read, raw by address, at the compared present (engine block
@@ -468,6 +502,10 @@ public:
         std::vector<uint64_t> mask;                // (tera_view_mask_build's record mask: bits 2i, 2i + 1 of record index i)
         uint8_t pass = 0;                          // (ctx+0x39)
         uint8_t scene_flags_21 = 0;                // (b[[scene+0x3438]+0x21])
+        /// The stage's TeraScene: tera_ground_select's x1 T (the select snapshot 0x21d00 | k, +8) and the tscb load's name
+        /// for that object (tera_scene_load_tscb 0x80a34fa0's x4, hr_host_terrain_scene); empty when T matched no load
+        uint64_t scene_guest = 0;
+        std::string scene_path;
         bool cascades_disabled = false;            // ([[g_84ca7c50]] + 0x1e8 bit 0)
         uint32_t resolution = 0;                   // (mesh 0 vfunc +0x60)
         int32_t mesh_index_count[6] = {};          // (the meshes table's index counts (TeraGridMesh +0x28): the vertex total)

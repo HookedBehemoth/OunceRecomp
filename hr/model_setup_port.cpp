@@ -4,13 +4,21 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
+#include <array>
 #include <map>
 #include <memory>
 
 #include "bfres.h"
 #include "bfsha.h"
 #include "model.h"
+#include "port/model/cascade_mask.h"
 #include "port/model/instance_set_create.h"
+#include "port/model/instance_setup_entry.h"
+#include "port/model/instance_setup_tail.h"
+#include "port/model/material_param_by_name.h"
+#include "port/model/view_param_set.h"
+#include "port/model/shape_pass_bits.h"
 #include "port/model/instance_setup_options.h"
 #include "port/model/instance_setup_path_flags.h"
 #include "port/model/setup_hooks.h"
@@ -113,6 +121,42 @@ void model_unit_instancing_create(ModelUnitSetup&, const InstancingBlock*, Alloc
 /// vfunc +0x208: not reached (no views)
 uint8_t* model_view_run_buffer(ModelUnitSetup&, Allocator*) { return unreached(); }
 
+// (step 3's hooks: the unit's virtual calls as the hand-over gives their results (SceneInputs::ModelSetupInputs::
+// CascadeSetup), for the unit model_setup_port_run is running)
+const hr::SceneInputs::ModelSetupInputs::CascadeSetup* g_cascade = nullptr;
+
+/// vfunc +0xc8: the material count (the set's)
+int32_t call_unit_material_count(PassUnit& unit) { return unit.material_set ? unit.material_set->material_count : 0; }
+int32_t pass_unit_material_count(PassUnit& unit) { return call_unit_material_count(unit); }
+/// vfunc +0x238 (unit, m, flag, view): the hand-over's w0 of model_cascade_mask_build's call (flag 0, view 0)
+uint32_t call_unit_material_view_flag(PassUnit&, int32_t material, int32_t flag, int32_t view) {
+    if (!g_cascade || flag != 0 || view != 0 || material < 0 || (size_t)material >= g_cascade->materials.size()) return unreached(), 0;
+    return g_cascade->materials[(size_t)material].view_flag0;
+}
+/// The shapes' vfunc +0x40 is the default (inlined): not reached
+void call_shape_sphere_get(uint64_t, PassShape&, float*) { unreached(); }
+/// vfunc +0x190 (unit, m, view): the hand-over's result. (The unit's fn is set to kViewParamHandedOver so the port calls
+/// this hook instead of reading the shading's parameter: the value is the vfunc's, taken from the capture)
+constexpr uint64_t kViewParamHandedOver = 1;
+float call_unit_view_param(uint64_t, PassUnit& unit, int32_t material, int32_t view) {
+    const size_t vc = unit.material_set ? unit.material_set->view_count : 0;
+    const size_t i = (size_t)material * vc + (size_t)view;
+    if (!g_cascade || material < 0 || view < 0 || i >= g_cascade->view_params.size()) return unreached(), 0.0f;
+    return g_cascade->view_params[i];
+}
+/// vfuncs +0x1e8 / +0x1f0: the ModelUnit defaults (h[unit+0xf4], [[unit+0x158] + 8 i])
+int32_t call_unit_shape_count(uint64_t, PassUnit& unit) { return unit.shape_count; }
+PassShape* call_unit_shape_get(uint64_t, PassUnit& unit, int32_t i) { return unit.shapes[i]; }
+/// [[unit]+0](unit, g_84ca3050): the unit is a ModelUnit
+PassUnit* pass_unit_model_cast(PassUnit& unit) { return &unit; }
+/// f_805203f0 / the material parameters: not reached (units with the info flags' bit 15 are left out)
+void model_material_fade_set(PassUnit&, int32_t, uint32_t, float) { unreached(); }
+int32_t unit_material_count(const ModelUnit&) { return unreached(), 0; }
+int32_t unit_material_param_index(const ModelUnit&, int32_t, uint64_t) { return unreached(), -1; }
+void call_unit_material_param_set(uint64_t, float, ModelUnit&, int32_t, int32_t) { unreached(); }
+/// vfunc +0x2e0 (instance_setup_tail's deform view parameters, not run here): not reached
+void model_view_param_changed(ModelUnitSetup&, int32_t, uint64_t, int32_t) { unreached(); }
+
 }  // namespace hr::port::model
 
 namespace hr {
@@ -192,12 +236,143 @@ bool build(const GpuModel& m, const SceneInputs::ModelSetupInputs& s, UnitGraph&
     return true;
 }
 
+/// Step 3's counts over the units
+struct CascadeTally {
+    size_t units = 0, equal = 0, shapes = 0, shapes_equal = 0, logged = 0;
+    std::map<std::string, int> left;
+    void log(long long present) const {
+        std::fprintf(stderr,
+                     "hr port check: model setup cascade masks and pass bits (view 0's e+4 / e+5 / e+8 per shape) at present %lld: %zu units, "
+                     "%zu equal, %zu differ; shapes %zu equal of %zu\n",
+                     present, units, equal, units - equal, shapes_equal, shapes);
+        std::string w;
+        for (const auto& [k, c] : left) w += std::to_string(c) + " " + k + "; ";
+        if (!w.empty()) std::fprintf(stderr, "hr: model setup port, cascade masks: units left out: %s\n", w.c_str());
+    }
+};
+
+/// Step 3, model_instance_setup's block 4 and f_80513080 (instance_setup_cascade_masks, model_instance_setup_finish) on
+/// the unit's material set as handed over at 0x80515028; checked against view 0's e+4 / e+5 / e+8 per shape item as
+/// cull_cpu_shapes read them (Instance::shape_e4 / cascade_e5 / shape_e8)
+void run_cascade_step(const SceneInputs::ModelSetupInputs& s, const Instance& inst, UnitGraph& g, long long present, CascadeTally& t) {
+    const auto& c = s.cascade;
+    const size_t nm = c.materials.size(), vc = c.view_count, ns = g.items.size();
+    if (c.views.size() != nm * vc || c.view_params.size() != nm * vc || c.item_22.size() != ns || c.shape_spheres.size() < 4 * ns) {
+        t.left["the hand-over's material, view or shape counts disagree"]++;
+        return;
+    }
+    if (c.info_flags & pm::kInfoShadowAlphaBit) {   // (the material fades and p_shadow_alpha: not adapted)
+        t.left["info flags bit 15 (p_shadow_alpha)"]++;
+        return;
+    }
+    if (vc == 0) {
+        t.left["no views"]++;
+        return;
+    }
+    pm::PassMaterialSet set;
+    std::vector<pm::MaterialSetEntry> mats(nm);
+    std::vector<pm::MaterialViewEntry> views(nm * vc);
+    std::vector<uint8_t> caches(vc * pm::kViewCacheStride, 0);
+    for (size_t k = 0; k < nm; k++) {
+        const auto& m = c.materials[k];
+        mats[k].state = m.state, mats[k].flags = m.flags, mats[k].pass_bits = m.pass_bits, mats[k].pass_flags = m.pass_flags;
+        mats[k].state_class = m.state_class, mats[k].cascade_mask = m.cascade_mask;
+    }
+    for (size_t i = 0; i < views.size(); i++) {
+        views[i].flags = c.views[i].flags, views[i].pass_bits = c.views[i].pass_bits;
+        views[i].draw_flags = c.views[i].draw_flags, views[i].cast_bits = c.views[i].cast_bits;
+    }
+    set.view_caches = caches.data(), set.materials = mats.data(), set.views = views.data();
+    set.material_count = (uint16_t)nm, set.view_count = (uint8_t)vc, set.flags = c.set_flags;
+
+    pm::ShadowQuality q;
+    q.unk_20 = c.q_unk_20, q.flags = c.q_flags, q.flags_8a = c.q_flags_8a;
+    std::memcpy(q.min_extent, c.q_min_extent, sizeof q.min_extent), std::memcpy(q.min_ratio, c.q_min_ratio, sizeof q.min_ratio);
+
+    // (the info object's per-material options: their shadow words are the info records' flags (Q+0x18 + 0xc i + 8))
+    std::vector<pm::MaterialOptions> opts(std::max<size_t>(s.record_flags.size(), 1));
+    for (size_t i = 0; i < s.record_flags.size(); i++) opts[i].shadow = s.record_flags[i];
+    pm::UnitInfo info;
+    info.option_count = (uint32_t)s.record_flags.size(), info.options = opts.data(), info.flags = c.info_flags;
+
+    // (the shape records' world spheres: x, y, z at +0, r at +0x10)
+    std::vector<std::array<float, 5>> spheres(ns);
+    std::vector<pm::ShapeRecord> records(ns);
+    for (size_t k = 0; k < ns; k++) {
+        spheres[k] = {c.shape_spheres[4 * k], c.shape_spheres[4 * k + 1], c.shape_spheres[4 * k + 2], 0.0f, c.shape_spheres[4 * k + 3]};
+        records[k].world_sphere = spheres[k].data();
+    }
+    std::vector<pm::MaterialResource> res(nm);
+    for (size_t k = 0; k < nm; k++) {
+        res[k].unk_15b = c.materials[k].res_15b;
+        // (the option source: the same file material as the step 1 objects)
+        if (k < g.material_res.size()) {
+            const auto o = g_material_options.find(&g.material_res[k]);
+            if (o != g_material_options.end()) g_material_options[&res[k]] = o->second;
+        }
+    }
+    pm::PassUnit unit;
+    std::vector<pm::PassShape> shapes(ns);
+    std::vector<pm::PassShape*> shape_ptrs(ns);
+    for (size_t k = 0; k < ns; k++) {
+        const pm::ShapeItemObject& it = g.items[k];
+        shapes[k].unit = &unit, shapes[k].record = it.shape_index, shapes[k].material = it.material_index, shapes[k].flags = c.item_22[k];
+        shapes[k].material_resource = it.material_index < nm ? &res[it.material_index] : nullptr;
+        shape_ptrs[k] = &shapes[k];
+    }
+    unit.view_param_fn = pm::kViewParamHandedOver;
+    unit.material_set = &set;
+    unit.sphere_override = c.sphere_override ? c.override_sphere : nullptr;
+    unit.info = &info;
+    unit.shape_count = (uint16_t)ns, unit.shape_records = records.data(), unit.shapes = shape_ptrs.data();
+
+    pm::InstanceSetupTailInputs tin;
+    tin.cascade_masks = c.env_cascades, tin.quality = &q, tin.box = c.box;
+    pm::ModelUnit mu;
+    pm::g_unreached = false;
+    pm::g_cascade = &c;
+    pm::instance_setup_cascade_masks(unit, mu, tin);
+    pm::model_instance_setup_finish(0, unit);
+    pm::g_cascade = nullptr;
+    if (pm::g_unreached) {
+        t.left["a hook the adapter does not provide was called"]++;
+        return;
+    }
+    // (the check: per shape item, its material's view 0 entry's +4 / +5 / +8 against the cull's reads)
+    std::vector<uint32_t> a, e;
+    size_t n = 0, same = 0;
+    for (size_t k = 0; k < ns; k++) {
+        const pm::MaterialViewEntry& v = views[(size_t)g.items[k].material_index * vc];
+        const bool e5 = inst.cascade_e5_given && k < inst.cascade_e5.size(), e48 = inst.shape_loop_given && k < inst.shape_e4.size() && k < inst.shape_e8.size();
+        if (!e5 && !e48) continue;
+        const uint32_t pa[3] = {e48 ? v.draw_flags : 0u, e5 ? v.cast_bits : 0u, e48 ? v.pass_bits : 0u};
+        const uint32_t pe[3] = {e48 ? inst.shape_e4[k] : 0u, e5 ? inst.cascade_e5[k] : 0u, e48 ? inst.shape_e8[k] : 0u};
+        n++;
+        same += std::equal(pa, pa + 3, pe);
+        a.insert(a.end(), pa, pa + 3), e.insert(e.end(), pe, pe + 3);
+    }
+    if (!n) {
+        t.left["no e+4 / e+5 / e+8 handed over"]++;
+        return;
+    }
+    t.units++, t.shapes += n, t.shapes_equal += same;
+    t.equal += same == n;
+    if (same != n && t.logged < 5) {
+        t.logged++;
+        char item[200];
+        std::snprintf(item, sizeof item, "model setup cascade masks and pass bits (e+4, e+5, e+8 per shape), unit %s (instance %u)", inst.model->name.c_str(),
+                      s.instance);
+        port_check(item, present, a.data(), a.size() * 4, e.data(), e.size() * 4);
+    }
+}
+
 }  // namespace
 
 std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs::ModelSetupInputs>& in,
                                                    const std::vector<Instance>& instances, long long present, std::string& why) {
     std::vector<ModelSetupResult> out;
     std::map<std::string, int> left;
+    CascadeTally cascade_tally;
     size_t units = 0, equal = 0, items = 0, items_equal = 0, logged = 0;
     for (const SceneInputs::ModelSetupInputs& s : in) {
         if (s.instance >= instances.size() || !instances[s.instance].model) {
@@ -236,6 +411,7 @@ std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs
         pm::instance_setup_occluder_flags(ctx, g.unit, g.unit, g.info, s.record_bit9_set ? 1u : 0u);
         ModelSetupResult res;
         res.instance = s.instance;
+        if (s.cascade.given) run_cascade_step(s, inst, g, present, cascade_tally);
         for (const pm::ShapeItemObject& it : g.items) res.path_flags.push_back(it.path_flags);
         res.unit_2fc = g.unit.unit_flags;
         g_material_options.clear();
@@ -263,6 +439,7 @@ std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs
         }
         out.push_back(std::move(res));
     }
+    cascade_tally.log(present);
     char line[300];
     std::snprintf(line, sizeof line,
                   "hr port check: model setup items and occluder flags at present %lld: %zu units, %zu equal, %zu differ; items %zu equal of %zu", present,
