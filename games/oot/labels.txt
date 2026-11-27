@@ -1647,12 +1647,12 @@
 803503c0 view_system_slots_env_write      # hr/scene_inputs.cpp; docs/graphics/water.md STOPGAP(water-sim): view slot overrides: 24 user0 = sky LUT (0x80350418), 13 = water sim texture (0x803504ac), and 25/12/16/22/14/26
 836211c0 view_ctx_object_get              # hr/port/water/view_slots_env_write.h: [x+0x1f0] + 0x848, null when the word is 0 (slot 22's object)
 8048e940 water_sim_param_normal_height    # hr/port/water/surface_sim_update.h: &NormalHeight (+0x40, own +0x73) through the $parent walk
-831db490 water_sim_param_parent           # hr/port/water/surface_sim_update.h: a WaterSurfaceSimulationParam node's parent (called with node + 0x10; kEnvParam cast)
+831db490 water_sim_param_parent           # hr/port/water/surface_sim_update.h: a WaterSurfaceSimulationParam node's parent (called with node + 0x10; kWaterSimParam cast: type static 0x84e5e1b0 via g_84ca9af0, compared by address, not the env node's 0x84e41658)
 8048e9a0 scene_stage_param_word_2c4       # hr/port/water/surface_sim_update.h: &stage node +0x2c4 (own +0x3b9) through the $parent walk; 0xf picks the sim's variation 3
 8048d940 scene_stage_param_name           # hr/port/water/surface_sim_update.h: &stage node +0x100 (own +0x371), the stage name, through the $parent walk
-80839a90 scene_stage_param_parent_b       # hr/port/water/surface_sim_update.h: a stage node's parent (called with node + 0x10; kStageParam cast), the same body as f_80839480
+80839a90 scene_stage_param_parent_b       # hr/port/water/surface_sim_update.h: a stage node's parent (called with node + 0x10; kStageParam cast, static 0x84df44c0), the same logic as f_80839480 (its guard init stores the literal &g_849a5bb0, the value f_80839480 computes)
 8048f3f0 scene_env_param_string_38        # hr/port/water/surface_sim_update.h: &env node +0x38 (own +0x88) through the $parent walk
-82bf1860 scene_env_param_parent_b         # hr/port/water/surface_sim_update.h: an env node's parent (called with node + 0x10; kEnvParam cast)
+82bf1860 scene_env_param_parent_b         # hr/port/water/surface_sim_update.h: an env node's parent (called with node + 0x10; kEnvParam cast, type static 0x84e41658 via g_84ca2d68)
 8048f450 scene_param_int_sum              # hr/port/water/surface_sim_update.h: an int param's value (+0x24, or its [vtable+0x80] getter) plus its +0x10 parent's sum
 802b22a0 volume_fog_chain_record          # zoo/main.cpp: the froxel fog chain (879..889); views +0x7b0/+0x8a8/+0x9a0 copy the non-current ping-pong set; +0x8a8's base is fog +0x1b0 (x28 0x802b35dc -> sp+0x10 0x802b3c74 -> x26 0x802b50d8)
 831d4040 volume_fog_common_param_visit    # hr/palette.cpp: VolumeFogCommonParam field visitor

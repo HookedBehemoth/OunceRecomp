@@ -89,7 +89,9 @@ void sim_height_map_params(float* out0, float* out1, const EnvNode* env, uint64_
     std::memcpy(out1, b + 4, 16);
 }
 bool sim_release_accepts(const void* filter, const StageHandle* handle) {
-    return next(T_FILTER, {u(filter), u(handle)})[2] & 1;
+    const uint64_t* w = next(T_FILTER, {u(filter), u(handle)});
+    if (w[3]) const_cast<StageHandle*>(handle)->refcount = (int32_t)w[4];   // the emulated filter changed the count
+    return w[2] & 1;
 }
 uint64_t sim_handle_hash_seed(const StageNode* node) { return next(T_SEED, {u(node)})[1]; }
 uint64_t sim_hash_murmur64a_cstr(const char* string, uint64_t seed) { return next(T_HASH, {u(string), seed})[2]; }

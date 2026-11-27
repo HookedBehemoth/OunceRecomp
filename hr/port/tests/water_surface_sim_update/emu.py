@@ -5,7 +5,7 @@
 # Stubbed (each logged with its arguments and its result; host.cpp replays the log and checks the arguments):
 #   the vfunc 0 cast (returns [object+8]), f_8035a0f0 (the camera: 0 or a random camera), the IntParam getter
 #   [vtable+0x80] (a random int), scene_env_height_map_params (writes 32 random bytes to x0 / x1), the release filter
-#   [vtable+0x20] (random), the hash seed [vtable+0x60] (random), util_hash_murmur64a_cstr (random, 0 at times), the
+#   [vtable+0x20] (random; one in five sets the handle's count to 0..3 or -1), the hash seed [vtable+0x60] (random), util_hash_murmur64a_cstr (random, 0 at times), the
 #   block alignment [vtable+0x28] (a power of two or random), libc_memcpy (logs dst and the 0x80 source bytes, writes
 #   nothing), nvnMemoryPoolGetFlags (random), nvnMemoryPoolFlushMappedRange (logs).
 # Usage (repository root):
@@ -43,7 +43,8 @@ uc.mem_write(STUB, struct.pack('<I', RET) * 0x400)
 SP = STK + 0x80000
 S_CAST, S_INT, S_FILTER, S_SEED, S_ALIGN, S_FLAGS, S_FLUSH = (STUB + 0x10 * k for k in range(7))
 # the type statics (addresses the casts take) and their guards; the pfn slots
-T_STAGE_STATIC, T_ENV_STATICS = 0x84df44c0, (0x84e5e1b0, 0x84e41658)
+T_STAGE_STATIC, T_ENV_STATIC, T_WSIM_STATIC = 0x84df44c0, 0x84e41658, 0x84e5e1b0
+T_ENV_STATICS = (T_WSIM_STATIC, T_ENV_STATIC)
 for gd in (0x84df44c8, 0x84e5e1b8, 0x84e41660): uc.mem_write(gd, b'\x01')
 uc.mem_write(T_STAGE_STATIC, struct.pack('<Q', 0x849a5bb0))
 for s in T_ENV_STATICS: uc.mem_write(s, struct.pack('<Q', 0x84994a78))
@@ -66,7 +67,7 @@ def hooks():
     def on(addr, fn): uc.hook_add(UC_HOOK_CODE, lambda uc, a, sz, ud: fn(), begin=addr, end=addr)
     def cast():
         x0, x1 = reg(UC_ARM64_REG_X0), reg(UC_ARM64_REG_X1)
-        t = 1 if x1 == T_STAGE_STATIC else 0 if x1 in T_ENV_STATICS else 9
+        t = {T_ENV_STATIC: 0, T_STAGE_STATIC: 1, T_WSIM_STATIC: 2}.get(x1, 9)   # host.cpp: SimParamType
         r = u64(x0 + 8)
         log(T_CAST, x0, t, r); uc.reg_write(UC_ARM64_REG_X0, r)
     def cam():
@@ -81,8 +82,12 @@ def hooks():
         log(T_HMAP, reg(UC_ARM64_REG_X2), reg(UC_ARM64_REG_X3), reg(UC_ARM64_REG_S0) & 0xffffffff,
             *struct.unpack('<8I', b))
     def filt():
-        r = st['rng'].choice([0, 1, 2, 3, st['rng'].getrandbits(32)])
-        log(T_FILTER, reg(UC_ARM64_REG_X0), reg(UC_ARM64_REG_X1), r); uc.reg_write(UC_ARM64_REG_X0, r)
+        rng = st['rng']; r = rng.choice([0, 1, 2, 3, rng.getrandbits(32)])
+        # at times the filter changes the handle's count (the release's final cas then fails: the engine decrements again)
+        rc = rng.choice([0, 1, 2, 3, -1]) if rng.random() < 0.2 else None
+        if rc is not None: uc.mem_write(reg(UC_ARM64_REG_X1) + 0x164, struct.pack('<i', rc))
+        log(T_FILTER, reg(UC_ARM64_REG_X0), reg(UC_ARM64_REG_X1), r, rc is not None, rc or 0)
+        uc.reg_write(UC_ARM64_REG_X0, r)
     def seed():
         r = st['rng'].getrandbits(64)
         log(T_SEED, reg(UC_ARM64_REG_X0), r); uc.reg_write(UC_ARM64_REG_X0, r)
@@ -281,6 +286,7 @@ def case(rng):
     st['log'] = []
     uc.reg_write(UC_ARM64_REG_X0, sim_a); uc.reg_write(UC_ARM64_REG_X1, frame); uc.reg_write(UC_ARM64_REG_X2, view)
     uc.reg_write(UC_ARM64_REG_SP, SP); uc.reg_write(UC_ARM64_REG_X30, STOP)
+    uc.ctl_flush_tb()
     uc.emu_start(0x8048d9a0, STOP, count=2000000)
     assert uc.reg_read(UC_ARM64_REG_PC) == STOP
     return m, [sim_a, frame, view], objs, resid, list(st['log']), zlib.crc32(bytes(uc.mem_read(DATA, DSIZE)))

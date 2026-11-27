@@ -1,4 +1,5 @@
-// UNVERIFIED actor_records_read_a 0x82c1d750 (the flip and the count reset). See gather_list_reset.h.
+// Verified against actor_records_read_a 0x82c1d750 (the flip and the count reset) by line on 2026-11-27: 0 deviations
+// fixed. See gather_list_reset.h.
 #include "port/foliage/gather_list_reset.h"
 
 #include <cstring>

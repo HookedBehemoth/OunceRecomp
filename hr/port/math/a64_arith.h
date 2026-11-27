@@ -6,6 +6,11 @@
 //   a NaN produced from non-NaN operands: the default NaN 0x7fc00000;
 //   fmadd with a quiet NaN addend and an inf x 0 product: the default NaN (FPMulAdd).
 // Each function is the instruction named, its operands in the instruction's order.
+// Verified against the ARM ARM pseudocode (FPProcessNaN / FPProcessNaNs / FPProcessNaNs3 operand priority: signalling
+// before quiet, each in operand order, fmadd's addend first; FPDefaultNaN 0x7fc00000 with DN = 0; FPMulAdd's inf x 0
+// with a quiet NaN addend giving the default NaN, a signalling addend taking FPProcessNaNs3) by line on 2026-11-27:
+// 0 deviations fixed. Host assumptions: SSE arithmetic (a NaN's bits pass through), no FTZ / DAZ, a correctly rounded
+// std::fma. Differential test: tests/a64_arith (the six instructions under unicorn, FPCR 0).
 #pragma once
 
 #include <bit>

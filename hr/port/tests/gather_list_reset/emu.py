@@ -35,6 +35,7 @@ uc.hook_add(UC_HOOK_CODE, hook)
 def run(start, end, regs):
     global stop
     stop = end
+    uc.ctl_flush_tb()   # (unicorn's translation-block cache has let runs go past their stop)
     uc.reg_write(UC_ARM64_REG_SP, STK + 0x8000)
     for r, v in regs.items(): uc.reg_write(r, v)
     try:
