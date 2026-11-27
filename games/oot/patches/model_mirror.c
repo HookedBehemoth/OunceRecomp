@@ -1585,6 +1585,14 @@ enum {
     SNAP_LOOP_DEFAULTS = 77,/* per present (record): the record loop clone 0x80's devirtualised defaults [g_84ca3468] (a model's
                                block count function, inlined as w[m+0xc8]) and [g_84cb5d50] (an item drawer, inlined) as guest
                                code addresses (render_job_record 0x80086b4c, 0x80086ab0) */
+    SNAP_MATERIAL_COPY = 78,/* region G, ubo_material_copy_write 0x8009b7b0's inputs per material M (h[m+0xf6]; [[m+0x110] + 8k],
+                               else [m+0x108] + 0x80k): M 0x80, its shading [M] 0xa8, [sh+0x10] 8, X = [[sh+0x10]] 0x50, the
+                               block offsets [sh+0x60] 4 x h[X+0x4a], the shading's mask [sh+0x80] 4 x words, the dirty
+                               masks [M+0x10] 4 x w[M+0x24] and [M+0x18] 4 x w[M+0x24] x w[M+0x20], the buffer records
+                               [M+0x40] 0x48 x w[M+0x20] with each one's NVNbuffer, pool and block (q[M+0x60] bytes, <= 0x1000,
+                               dev 3), the value store [M+0x48] (the largest record value offset + 0x40); [m+0x110] 8 x n */
+    SNAP_MATERIAL_RECORDS = 79,/* (record) per parameter table X: {u64 [X+0x20], u64 h[X+0x4a]}, then the records 0x18 each
+                               with +0 (the converter) as a guest code address */
     SNAP_PASS_OBSERVER = 76,/* (record) per view element E of a view pass setup, its observer at E+0x568 as guest code
                                addresses (record_loop_plain's state class event, 0x80089978..): {u64 E, notify [[E+0x568]],
                                enabled [[E+0x568]+0x10], the member function (virtual, w[E+0x580] bit 0: [[E+0x570 +
@@ -1719,6 +1727,52 @@ static void snap_skeleton(uint64_t S, uint32_t ncopy) {
     snap_obj(rq(S + 0x10), 0x58u * c[0], SNAP_SKELETON, 0);
     snap_obj(rq(S + 0x18), 0x60u * c[0], SNAP_SKELETON, 0);
     snap_obj(rq(S + 0x38), 0x48u * ncopy, SNAP_SKELETON, 0);
+}
+/* (region G: the materials' c5 copy inputs, SNAP_MATERIAL_COPY / SNAP_MATERIAL_RECORDS) */
+static void snap_material_copy(uint64_t m) {
+    uint16_t nm = 0;
+    sread(m + 0xf6, &nm, 2);
+    if (nm > 256) nm = 256;
+    const uint64_t mp = rq(m + 0x110), ma = rq(m + 0x108);
+    if (mp && nm) snap_obj(mp, 8u * nm, SNAP_MATERIAL_COPY, 0);
+    for (uint32_t k = 0; k < nm; k++) {
+        const uint64_t M = mp ? rq(mp + 8ull * k) : ma ? ma + 0x80ull * k : 0;
+        if (!M) continue;
+        snap_obj(M, 0x80, SNAP_MATERIAL_COPY, 0);
+        const uint64_t sh = rq(M), tp = sh ? rq(sh + 0x10) : 0, X = tp ? rq(tp) : 0;
+        if (!X) continue;
+        snap_obj(sh, 0xa8, SNAP_MATERIAL_COPY, 0), snap_obj(tp, 8, SNAP_MATERIAL_COPY, 0), snap_obj(X, 0x50, SNAP_MATERIAL_COPY, 0);
+        uint16_t np = 0;
+        sread(X + 0x4a, &np, 2);
+        if (np > 512) continue;
+        const uint64_t recs = rq(X + 0x20);
+        uint32_t vmax = 0;
+        if (recs && np) {
+            uint8_t rb[16 + 512 * 0x18];
+            const uint64_t hd[2] = {recs, np};
+            memcpy(rb, hd, 16);
+            if (!sread(recs, rb + 16, 0x18u * np)) continue;
+            for (uint32_t i = 0; i < np; i++) {
+                uint8_t *r = rb + 16 + 0x18u * i;
+                uint64_t f = 0;
+                uint16_t vo = 0;
+                memcpy(&f, r, 8), memcpy(&vo, r + 0x10, 2);
+                if (f) f = guest_of(hos_code_ptr_as_guest(f)), memcpy(r, &f, 8);
+                if (vo > vmax) vmax = vo;
+            }
+            snap_record(SNAP_MATERIAL_RECORDS, rb, 16 + 0x18u * np);
+        }
+        if (np) snap_obj(rq(sh + 0x60), 4u * np, SNAP_MATERIAL_COPY, 0), snap_obj(rq(sh + 0x80), 4u * ((np + 31u) / 32u), SNAP_MATERIAL_COPY, 0);
+        int32_t cc = 0, w = 0;
+        sread(M + 0x20, &cc, 4), sread(M + 0x24, &w, 4);
+        if (w > 0 && w < 64 && cc > 0 && cc <= 8)
+            snap_obj(rq(M + 0x10), 4u * w, SNAP_MATERIAL_COPY, 0), snap_obj(rq(M + 0x18), 4u * w * cc, SNAP_MATERIAL_COPY, 0);
+        const uint64_t bs = rq(M + 0x60), bufs = rq(M + 0x40);
+        if (bufs && bs && cc > 0 && cc <= 8 && snap_obj(bufs, 0x48u * cc, SNAP_MATERIAL_COPY, 0))
+            for (int32_t c = 0; c < cc; c++) snap_nvn_block(rq(bufs + 0x48ull * c + 8), bs > 0x1000 ? 0x1000 : (uint32_t)bs, SNAP_MATERIAL_COPY);
+        const uint64_t vals = rq(M + 0x48);
+        if (vals && np) snap_obj(vals, vmax + 0x40, SNAP_MATERIAL_COPY, 0);
+    }
 }
 /* (an fshp and its LOD meshes, SNAP_FSHP) */
 static void snap_fshp(uint64_t F) {
@@ -2099,6 +2153,7 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
         }
     if (n) snap_obj(rq(m + 0x160), 0x10u * n, SNAP_SHAPE_SLOTS, 0);
     snap_skeleton(rq(m + 0xf8), ncopy);
+    snap_material_copy(m);
     {   /* (region G's vtable slots) */
         const uint64_t vt = rq(m);
         static const uint32_t kGv[5] = {0xc8, 0x1e8, 0x2a8, 0x2b0, 0x320};

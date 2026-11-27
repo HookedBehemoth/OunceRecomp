@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "bfres.h"
+#include "cull_shapes_port.h"
 #include "layouts.h"
 #include "map.h"
 #include "port/block/param_convert.h"
@@ -250,6 +251,12 @@ bool BlankScene::system_handle(const std::string& sampler, uint32_t& handle) {
 }
 
 void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {
+    // (region G on the port wrote the material's copy of the frame (ubo_material_copy_write 0x8009b7b0 on the handed-over
+    // material, hr/cull_shapes_port.h PortUnitBlocks::materials): the block as the engine's copy holds it)
+    if (d.unit_material && !d.unit_material->empty()) {
+        std::memcpy(bytes.data(), d.unit_material->data(), std::min(bytes.size(), d.unit_material->size()));
+        return;
+    }
     // (the material's block as ubo_param_dirty_write 0x814f2c80 writes it, hr/port/block/param_dirty.h: every param with a
     // place in the block, through its converter (f_814ec300's table by type) or the plain copy, from the material's value
     // store: the file's param data with the setter calls game logic made on the instance's unit over it
@@ -1087,6 +1094,7 @@ uint32_t block_alignment(uint64_t, const ViewBlock*) { return 0x100; }
 namespace block {
 // (a converter the port does not have: type 0x1f, or a texsrt mode >= 5; no file hr loads is expected to have one)
 uint32_t call_unknown_param_converter(uint64_t fn, uint8_t*, const uint8_t*, const void*, uint64_t) {
+    if (hr::g_material_copy_active) throw hr::UnportedConverter{fn};   // (region G's material copy drops the material)
     std::fprintf(stderr, "hr: material param converter %#llx is not ported\n", (unsigned long long)fn);
     std::abort();
 }

@@ -102,8 +102,22 @@ struct BlocksHost {
     // shape_world_write_units mapped)
     std::vector<uint32_t*> counters;
     std::vector<bool> units_mapped;
+    // (the materials the adapter built from tags 78 / 79: ubo_material_copy_write runs on these only)
+    std::vector<const void*> materials;
+    uint32_t materials_written = 0;
+    std::vector<const void*> materials_failed;   // (a converter that is not ported was reached: the copy is not used)
+    std::map<uint64_t, size_t> converters_left;  // (those converters' guest addresses)
 };
 BlocksHost* g_blocks = nullptr;
+/// (set while region G's ubo_material_copy_write runs: hr/scene_inputs.cpp's call_unknown_param_converter throws
+/// UnportedConverter then instead of aborting, and the adapter drops that material's copy)
+thread_local bool g_material_copy_active = false;
+/// (region G's material copies over the present: materials built, copies the port wrote, materials not handed over)
+struct MaterialCopyStats {
+    size_t built = 0, written = 0, missing = 0;
+    std::map<std::string, size_t> why;
+};
+MaterialCopyStats g_material_stats;
 }  // namespace hr
 
 namespace hr::port::render {
@@ -133,9 +147,27 @@ void blocks_world_write_units(void* sm, uint32_t copy) {
     for (size_t i = 0; i < g_blocks->counters.size(); i++) g_blocks->units_mapped[i] = *g_blocks->counters[i] != 0;
 }
 void blocks_shape_list_build(void*, uint32_t) { throw hr::Unreached{"shape_list_build_instance 0x806002e0 (a shape's instance list, region G)"}; }
-// (ubo_material_copy_write: the copy writes the material's own c5 buffers, which hr does not take from this run (its c5:
-// BlankScene::material); nothing region G reads after it depends on it)
-void blocks_material_copy_write(void*, uint32_t) {}
+// (ubo_material_copy_write 0x8009b7b0 on its port for a material the adapter built (tags 78 / 79): the copy's buffer is
+// the handed-over block of that copy (nvn_buffer_map: the handle is the host address), written in place; a material not
+// handed over is skipped (counted at the build))
+void blocks_material_copy_write(void* mat, uint32_t copy) {
+    if (!g_blocks) throw hr::Unreached{"ubo_material_copy_write outside region G's run"};
+    if (!mat) return;
+    if (std::find(g_blocks->materials.begin(), g_blocks->materials.end(), mat) == g_blocks->materials.end())
+        throw hr::Unreached{"ubo_material_copy_write on a material the adapter did not build"};
+    const uint8_t before = static_cast<block::Material*>(mat)->dirty.copy_dirty;
+    const bool always = static_cast<block::Material*>(mat)->shading->always_write != 0;
+    g_material_copy_active = true;
+    try {
+        ubo_material_copy_write(*static_cast<block::Material*>(mat), copy);
+    } catch (const hr::UnportedConverter& e) {
+        g_material_copy_active = false;
+        g_blocks->materials_failed.push_back(mat), g_blocks->converters_left[e.fn]++;
+        return;
+    }
+    g_material_copy_active = false;
+    if ((before >> (copy & 31) & 1) || always) g_blocks->materials_written++;
+}
 uint32_t blocks_event_has_listeners(uint64_t, BlocksModel&) { throw hr::Unreached{"the model event's sink (region G, kind 5)"}; }
 void blocks_event_invoke(uint64_t, BlocksModel&, const EventRecord*) { throw hr::Unreached{"the model event's sink (region G, kind 5)"}; }
 void shape_weights_write(block::ShapeItem*, uint32_t) { throw hr::Unreached{"shape_weights_write f_814e7dc0 (a shape's weight words)"}; }
@@ -1498,7 +1530,91 @@ struct BlocksObjects {
     std::vector<pb::GfxBuffer> pbufs;
     std::deque<std::vector<float>> pblocks;
     BlocksHost host;
+    /// (a material's host objects for ubo_material_copy_write)
+    struct Mat {
+        pb::Material mat;
+        pb::MaterialShading sh;
+        pb::ParamTable tab;
+        const pb::ParamTable* tp = nullptr;
+        std::vector<pb::ParamRecord> recs;
+        std::vector<int32_t> offs;
+        std::vector<uint32_t> shared_mask, dshared, dcopies;
+        std::vector<pb::GfxBuffer> bufs;
+        std::deque<std::vector<uint8_t>> blocks;
+        std::vector<uint8_t> values;
+    };
+    std::deque<Mat> mats;
+    std::vector<int> mat_index;   // (per material k: its entry in mats, -1: not handed over)
 };
+
+/// (G) A material's ubo_material_copy_write inputs from tags 78 / 79 into x; false: why set
+bool g_material(const GuestObjects& go, uint64_t M, BlocksObjects::Mat& x, std::string& why) {
+    const GuestTag T = GuestTag::kMaterialCopy;
+    std::array<uint8_t, 0x80> mb{};
+    if (!go.read(M, mb.data(), mb.size(), T)) return why = "the material M 0x80", false;
+    auto q = [&](const uint8_t* p, size_t o) { uint64_t v; std::memcpy(&v, p + o, 8); return v; };
+    const uint64_t sh = q(mb.data(), 0);
+    std::array<uint8_t, 0xa8> sb{};
+    uint64_t X = 0;
+    std::array<uint8_t, 0x50> xb{};
+    if (!sh || !go.read(sh, sb.data(), sb.size(), T)) return why = "the shading [M] 0xa8", false;
+    if (!go.read(q(sb.data(), 0x10), &X, 8, T) || !X || !go.read(X, xb.data(), xb.size(), T)) return why = "the parameter table [[sh+0x10]]", false;
+    uint16_t np = 0;
+    std::memcpy(&np, &xb[0x4a], 2);
+    const uint64_t recs = q(xb.data(), 0x20);
+    x.recs.assign(np ? np : 1, {});
+    uint32_t vmax = 0;
+    if (np) {
+        bool found = false;
+        for (const GuestObjects::Range* r : go.records(GuestTag::kMaterialRecords)) {
+            if (r->bytes.size() < 16 + 0x18ull * np || q(r->bytes.data(), 0) != recs || q(r->bytes.data(), 8) != np) continue;
+            for (uint32_t i = 0; i < np; i++) {
+                const uint8_t* p = r->bytes.data() + 16 + 0x18ull * i;
+                x.recs[i].converter = q(p, 0);
+                std::memcpy(&x.recs[i].value_offset, p + 0x10, 2), x.recs[i].type = p[0x12];
+                vmax = std::max<uint32_t>(vmax, x.recs[i].value_offset);
+            }
+            found = true;
+            break;
+        }
+        if (!found) return why = "the parameter records (record tag 79)", false;
+    }
+    x.tab.records = x.recs.data(), x.tab.count = np, x.tp = &x.tab;
+    const uint32_t words = (np + 31u) / 32u;
+    x.offs.assign(np ? np : 1, -1), x.shared_mask.assign(words ? words : 1, 0);
+    if (np && !go.read(q(sb.data(), 0x60), x.offs.data(), 4ull * np, T)) return why = "the block offsets [sh+0x60]", false;
+    if (np && !go.read(q(sb.data(), 0x80), x.shared_mask.data(), 4ull * words, T)) return why = "the shading's mask [sh+0x80]", false;
+    x.sh.table = &x.tp, x.sh.block_offsets = x.offs.data(), x.sh.shared_mask = x.shared_mask.data();
+    std::memcpy(&x.sh.always_write, &sb[0xa4], 2);
+    pb::MaterialDirty& d = x.mat.dirty;
+    std::memcpy(&d.copy_count, &mb[0x20], 4), std::memcpy(&d.words, &mb[0x24], 4), std::memcpy(&d.unk_18, &mb[0x28], 4);
+    d.flags = mb[0x2c], d.copy_dirty = mb[0x2d];
+    if (d.copy_count < 1 || d.copy_count > 8 || d.words < 1 || d.words >= 64) return why = "the dirty state's counts", false;
+    x.dshared.assign((size_t)d.words, 0), x.dcopies.assign((size_t)d.words * d.copy_count, 0);
+    if (!go.read(q(mb.data(), 0x10), x.dshared.data(), 4ull * d.words, T) || !go.read(q(mb.data(), 0x18), x.dcopies.data(), 4ull * x.dcopies.size(), T))
+        return why = "the dirty masks [M+0x10] / [M+0x18]", false;
+    d.shared = x.dshared.data(), d.copies = x.dcopies.data();
+    x.mat.block_size = q(mb.data(), 0x60), x.mat.unk_68 = q(mb.data(), 0x68);
+    if (!x.mat.block_size || x.mat.block_size > 0x1000) return why = "a material block over 0x1000 bytes or none", false;
+    // (the per-copy buffers: each copy's block at its pool's CPU mapping, in host memory with room for the writer's 0x30)
+    const uint64_t bufs = q(mb.data(), 0x40);
+    x.bufs.assign((size_t)d.copy_count, {});
+    for (int32_t c = 0; c < d.copy_count; c++) {
+        uint64_t NB = 0, pool = 0, off = 0, cpu = 0, mem = 0;
+        if (!go.read(bufs + 0x48ull * c + 1, &x.bufs[c].flags, 1, T) || !go.read(bufs + 0x48ull * c + 8, &NB, 8, T) || !NB ||
+            !go.read(NB + 8, &pool, 8, T) || !go.read(NB + 0x10, &off, 8, T) || !pool || !go.read(pool + 0x20, &cpu, 8, T) || !go.read(pool + 8, &mem, 8, T))
+            return why = "a copy's buffer record, NVNbuffer or pool [M+0x40]", false;
+        std::vector<uint8_t>& blk = x.blocks.emplace_back(x.mat.block_size + 0x40, 0);
+        if (!go.read((cpu ? cpu : mem) + off, blk.data(), x.mat.block_size, T)) return why = "a copy's block at its pool's CPU mapping (dev 3)", false;
+        x.bufs[c].nvn_buffer = (uint64_t)(uintptr_t)blk.data();
+    }
+    x.mat.buffers = x.bufs.data();
+    x.values.assign(vmax + 0x40, 0);
+    if (np && !go.read(q(mb.data(), 0x48), x.values.data(), x.values.size(), T)) return why = "the value store [M+0x48]", false;
+    x.mat.values = x.values.data();
+    x.mat.shading = &x.sh;
+    return true;
+}
 
 /// (G) cull_cpu_shapes region G on the port for the model m, after region E2 (the view loop's result bit 0)
 void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, ViewsObjects& v, int32_t count, uint32_t inst) {
@@ -1585,8 +1701,27 @@ void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, Views
     if (const uint64_t SH = u64(0x158))
         for (uint32_t s = 0; s < ns; s++) B->shapes[s] = reinterpret_cast<void*>(need<uint64_t>(go, SH + 8ull * s, "the shape item pointers [m+0x158] (tag 11)"));
     M.shapes = B->shapes.data();
-    B->materials.resize(M.material_count);
-    M.material_ptrs = B->materials.data();   // (passed to the material copy only, which this run does not take)
+    // (the materials as region G passes them to ubo_material_copy_write: [[m+0x110] + 8k], else [m+0x108] + 0x80k, each
+    // built from tags 78 / 79; one not handed over stays null and is skipped)
+    B->materials.assign(M.material_count, nullptr);
+    B->mat_index.assign(M.material_count, -1);
+    for (uint32_t k = 0; k < M.material_count; k++) {
+        uint64_t MA = 0;
+        if (const uint64_t mp = u64(0x110)) {
+            if (!go.read(mp + 8ull * k, &MA, 8, GuestTag::kMaterialCopy)) MA = 0;
+        } else if (const uint64_t ma = u64(0x108))
+            MA = ma + 0x80ull * k;
+        std::string why;
+        BlocksObjects::Mat& x = B->mats.emplace_back();
+        if (MA && g_material(go, MA, x, why)) {
+            B->materials[k] = &x.mat, B->mat_index[k] = (int)B->mats.size() - 1;
+            B->host.materials.push_back(&x.mat);
+            g_material_stats.built++;
+        } else {
+            g_material_stats.missing++, g_material_stats.why[MA ? why : std::string("the material's address")]++;
+        }
+    }
+    M.material_ptrs = B->materials.data();
     // (the skeleton [m+0xf8]: the bone world [S+0x20], bones / records for the billboard writer, the palette inputs)
     if (const uint64_t S = u64(0xf8)) {
         std::array<uint8_t, 0x48> sb{};
@@ -1662,6 +1797,20 @@ void g_run(const GuestObjects& go, uint64_t m, const pr::BlocksGlobals& g, Views
         x.staging = (uint32_t)(((int64_t)(it.staging_size << 30) >> 30) & ~3ll);
     }
     if (B->host.palette_written && cur < B->pblocks.size()) out.palette = B->pblocks[cur];
+    // (each built material's current copy (the ring's copy cur) after ubo_material_copy_write: the c5 the draws bind)
+    for (uint32_t k = 0; k < B->mat_index.size(); k++) {
+        if (B->mat_index[k] < 0) continue;
+        const BlocksObjects::Mat& x = B->mats[(size_t)B->mat_index[k]];
+        if (std::find(B->host.materials_failed.begin(), B->host.materials_failed.end(), &x.mat) != B->host.materials_failed.end()) continue;
+        if (cur >= x.blocks.size()) continue;
+        out.materials[(uint16_t)k].assign(x.blocks[cur].begin(), x.blocks[cur].begin() + (ptrdiff_t)x.mat.block_size);
+    }
+    g_material_stats.written += B->host.materials_written;
+    for (const auto& [fn, n] : B->host.converters_left) {
+        char t[96];
+        std::snprintf(t, sizeof t, "a param converter %#llx not ported (the material's copy dropped)", (unsigned long long)fn);
+        g_material_stats.why[t] += n, g_material_stats.missing += n;
+    }
 }
 
 /// The instance cull's system words for the present (from the image record and the snapshot)
@@ -2492,8 +2641,13 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     w.clear();
     for (const auto& [k, c] : t3.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: cull shape lists port: left out: %s\n", w.c_str());
-    std::fprintf(stderr, "hr: cull unit blocks (region G) on the port at present %lld: %zu models run, %zu with blocks written\n", go.present, tg.run,
-                 g_port_units.size());
+    std::fprintf(stderr, "hr: cull unit blocks (region G) on the port at present %lld: %zu models run, %zu with blocks written; "
+                 "materials (ubo_material_copy_write): %zu built, %zu copies written, %zu not handed over\n", go.present, tg.run,
+                 g_port_units.size(), g_material_stats.built, g_material_stats.written, g_material_stats.missing);
+    w.clear();
+    for (const auto& [k, c] : g_material_stats.why) w += std::to_string(c) + " " + k + "; ";
+    if (!w.empty()) std::fprintf(stderr, "hr: cull unit blocks port: materials not handed over: %s\n", w.c_str());
+    g_material_stats = {};
     w.clear();
     for (const auto& [k, c] : tg.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: cull unit blocks port: left out: %s\n", w.c_str());

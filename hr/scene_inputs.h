@@ -76,6 +76,8 @@ struct DrawContext {
     const Shape* res_shape = nullptr;                          // (the shape in the model's file: the c4 writer's input)
     const uint8_t* unit_block = nullptr;                       // (region G's c4 block on the port for this shape, 0x100 bytes:
     uint32_t unit_staging = 0;                                 //  +0x00..+0x34 and +0x40 + unit_staging bytes written; null: none)
+    const std::vector<uint8_t>* unit_material = nullptr;       // (region G's c5 copy on the port for this shape's material: the
+                                                               //  whole block as ubo_material_copy_write left it; null: none)
 };
 
 /// The inputs of scene_env_procedural_update 0x80494700 (hr/port/env/env_update.h) as game logic and the engine

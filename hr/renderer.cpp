@@ -3248,6 +3248,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (const auto us = ub->second.shapes.find((uint16_t)d.shape); us != ub->second.shapes.end())
                     ctx.unit_block = us->second.block.data(), ctx.unit_staging = us->second.staging;
                 if (!ub->second.palette.empty()) ctx.palette = &ub->second.palette;
+                if (const auto um = ub->second.materials.find((uint16_t)d.material_index); um != ub->second.materials.end())
+                    ctx.unit_material = &um->second;
             }
             if (placed && 12 * (d.shape + 1) <= instances[it.inst].shape_world.size()) {
                 // (a posed instance: the shape's world from its handover, already less the world offset)

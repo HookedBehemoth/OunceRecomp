@@ -111,6 +111,10 @@ enum class GuestTag : uint16_t {
     kViewBlockList = 74,   // a model's per-view block list [[m+0x40] + 0x100 v + 0x68] 0x58
     kKeyMaskFn = 75,       // record, per pass key K of a view pass setup: {u64 K, u64 [[K+0x50]+0x10] (a guest code address)}
     kLoopDefaults = 77,    // record: [g_84ca3468], [g_84cb5d50] (guest code addresses): the 0x80 record loop's inlined defaults
+    kMaterialCopy = 78,    // region G, ubo_material_copy_write's inputs per material: M 0x80, its shading 0xa8, the table, block
+                           // offsets, masks, buffer records and their blocks (dev 3), the value store
+    kMaterialRecords = 79, // record per parameter table X: {u64 [X+0x20], u64 count}, then the records 0x18 each (+0 a guest
+                           // code address)
     kPassObserver = 76,    // record, per view element E: {E, its observer's notify, enabled and member functions, the
                            // defaults [g_84cb5d98] [g_84caa400] [g_84caa3f8] [g_84caa3d8]} (guest code addresses)
 };
