@@ -152,6 +152,9 @@ HR_HOST_EXPORT void hr_host_unit_seed(uint64_t unit, float seed) { g_mirror.unit
 HR_HOST_EXPORT void hr_host_instance_seed(uint64_t record, float seed) { g_mirror.instance_seed(record, seed); }
 HR_HOST_EXPORT void hr_host_model_cull_flags(uint64_t model, uint32_t flags) { g_mirror.model_cull_flags(model, flags); }
 HR_HOST_EXPORT void hr_host_model_sphere(uint64_t model, const float* sphere) { g_mirror.model_sphere(model, sphere); }
+HR_HOST_EXPORT void hr_host_model_shape_flags(uint64_t model, uint32_t unit_2fc, uint32_t count, const uint32_t* pairs) {
+    g_mirror.model_shape_flags(model, unit_2fc, count, pairs);
+}
 HR_HOST_EXPORT void hr_host_engine_block(uint32_t bank, long long present, const uint8_t* bytes, uint32_t size) {
     g_mirror.engine_block(bank, present, bytes, size);
 }

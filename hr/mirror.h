@@ -261,6 +261,13 @@ struct MirrorLighting {
     /// Per instance record, the model-space sphere model_world_matrix_set_full 0x80828258 last made its world sphere from
     /// (x, y, z, r; engine-computed (pure function))
     std::map<uint64_t, std::array<float, 4>> model_spheres;
+    /// Each model's h[model+0x2fc] and its shape items' path flags w[SI+0x54] by shape entry index h[SI+0x18], at its
+    /// last cull_cpu_shapes call (engine-computed: model_unit_init 0x8051ce68 / 0x8051ce74 / 0x8051d3ec)
+    struct ShapeFlags {
+        uint16_t unit_2fc = 0;
+        std::map<uint32_t, uint32_t> path_flags;
+    };
+    std::map<uint64_t, ShapeFlags> shape_flags;
 };
 
 /// The foliage's inputs (docs/graphics/injection.md "The foliage at the seam"): the scene's three names and the
@@ -382,6 +389,7 @@ public:
     void engine_block(uint32_t bank, long long present, const uint8_t* bytes, uint32_t size);
     void model_cull_flags(uint64_t model, uint32_t flags);
     void model_sphere(uint64_t model, const float sphere[4]);
+    void model_shape_flags(uint64_t model, uint32_t unit_2fc, uint32_t count, const uint32_t* pairs);
     void foliage_scene(const std::string names[3], uint32_t kind_bits);
     void foliage_frame(const float wind[8], float step, const uint8_t flags[0x32]);
     MirrorFoliage foliage() const;

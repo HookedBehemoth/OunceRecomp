@@ -624,6 +624,14 @@ void draw(const Job& job, CmpFrame* subst_out) {
     uint32_t lit_slot = 0, lit_point = 0, lit_unit_bake = 0, lit_inst_bake = 0, lit_units = 0;
     auto lighting_of = [&](hr::Instance& in, uint64_t unit, bool instanced, uint64_t record) {
         if (const auto cf = lit.cull_flags.find(unit); cf != lit.cull_flags.end()) in.cull_flags = cf->second, in.cull_flags_given = true;
+        if (const auto sf = lit.shape_flags.find(unit); sf != lit.shape_flags.end()) {   // (h[unit+0x2fc], w[SI+0x54] by shape index)
+            in.unit_2fc = sf->second.unit_2fc, in.shape_flags_given = true;
+            for (const auto& [idx, w] : sf->second.path_flags) {
+                if (idx >= 4096) continue;
+                if (in.path_flags.size() <= idx) in.path_flags.resize(idx + 1, ~0u);
+                in.path_flags[idx] = w;
+            }
+        }
         const auto u = lit.shape_params.find(unit);
         if (u != lit.shape_params.end()) lit_units++;
         if (u != lit.shape_params.end())

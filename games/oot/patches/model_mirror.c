@@ -121,6 +121,7 @@ static struct {
     void (*engine_block)(uint32_t, long long, const uint8_t *, uint32_t);
     void (*model_cull_flags)(uint64_t, uint32_t);
     void (*model_sphere)(uint64_t, const float *);
+    void (*model_shape_flags)(uint64_t, uint32_t, uint32_t, const uint32_t *);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -144,7 +145,7 @@ static void bind(void *arg) {
                      (void **)&hr.world_param, (void **)&hr.probe_folder,
                      (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.stream_position,
                      (void **)&hr.material_param, (void **)&hr.foliage_scene, (void **)&hr.foliage_frame,
-                     (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind, (void **)&hr.engine_block, (void **)&hr.model_cull_flags, (void **)&hr.model_sphere};
+                     (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind, (void **)&hr.engine_block, (void **)&hr.model_cull_flags, (void **)&hr.model_sphere, (void **)&hr.model_shape_flags};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -160,7 +161,7 @@ static void bind(void *arg) {
                            "hr_host_world_param", "hr_host_probe_folder",
                            "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_stream_position",
                            "hr_host_material_param", "hr_host_foliage_scene", "hr_host_foliage_frame",
-                           "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind", "hr_host_engine_block", "hr_host_model_cull_flags", "hr_host_model_sphere"};
+                           "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind", "hr_host_engine_block", "hr_host_model_cull_flags", "hr_host_model_sphere", "hr_host_model_shape_flags"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -1016,6 +1017,25 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
     if (!level() || !hr.model_cull_flags) return;
     uint16_t f = 0;
     if (sread(x0 + 0x10, &f, 2)) hr.model_cull_flags(x0, f & w1);
+    /* (the model's shape items' path flags w[SI+0x54] by shape entry index h[SI+0x18], all h[model+0xf4] items of
+       [model+0x158] (the default model_shape_item_get 0x80517340's array; a model whose [[model]+0x1f0] is another vfunc
+       is read the same way, STOPGAP(shape-item-get)), and h[model+0x2fc]: engine-computed (model_unit_init)) */
+    if (hr.model_shape_flags) {
+        uint16_t n = 0, u2fc = 0;
+        const uint64_t arr = rq(x0 + 0x158);
+        if (sread(x0 + 0xf4, &n, 2) && sread(x0 + 0x2fc, &u2fc, 2) && arr && n <= 256) {
+            uint64_t items[256];
+            uint32_t pairs[512], k = 0;
+            if (n && !sread(arr, items, 8ull * n)) n = 0;
+            for (uint32_t i = 0; i < n; i++) {
+                uint16_t idx = 0;
+                uint32_t w54 = 0;
+                if (!items[i] || !sread(items[i] + 0x18, &idx, 2) || !sread(items[i] + 0x54, &w54, 4)) continue;
+                pairs[2 * k] = idx, pairs[2 * k + 1] = w54, k++;
+            }
+            hr.model_shape_flags(x0, u2fc, k, pairs);
+        }
+    }
     const long long pc = hos_present_count;
     long long old = s_occ_present;
     if (old == pc || !hr.engine_block) return;
