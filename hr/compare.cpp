@@ -2,6 +2,7 @@
 #include "compare.h"
 
 #include <algorithm>
+#include <unordered_map>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -345,6 +346,7 @@ bool parse_trace(const std::string& tsv, const std::string& bin, std::vector<Dra
         if (c.size() < 11) return error = "trace: a short row: " + line, false;
         const uint32_t seq = (uint32_t)std::stoul(c[0]);
         Draw& d = by_seq[seq];
+        d.seq = seq;
         if (!d.pass) d.pass = (uint32_t)std::stoul(c[1]), d.extent = c[2];
         if (d.label.empty()) d.label = c[3];
         const int stage = std::stoi(c[4]);
@@ -664,6 +666,7 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
     std::map<std::string, uint64_t> pixels;   // (per ranked item's key)
     uint64_t unattributed = 0, ua_game = 0;   // (and of them where the game is nearer; their box)
     uint32_t ua_x0 = UINT32_MAX, ua_x1 = 0, ua_y0 = UINT32_MAX, ua_y1 = 0;
+    bool by_ids = false;   // (the pixels attributed by hr's draw ids, else by the nearest projected origin)
     std::set<size_t> diff_draws;   // (matched game draws with a difference: moved or words)
     for (size_t i : moved) diff_draws.insert(i);
     for (const Word& w : first_word) diff_draws.insert(w.draw);
@@ -690,12 +693,36 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
         const uint32_t W = G.image.width, H = G.image.height;
         const float* gd = (const float*)G.image.bytes.data();
         const float* zdp = (const float*)Z->image.bytes.data();
+        // (with hr's draw ids (Target::ids): each pixel to the hr draw whose fragment is there. hr nearer: that draw, by
+        // its pair's class (hr-only, matched with a difference, else "s": matched with no listed difference); the game
+        // nearer: the game drew something nearer over that hr draw ("n"), or that draw's pair with a difference)
+        by_ids = Z->ids.size() == (size_t)W * H;
+        std::unordered_map<uint32_t, size_t> zj_of;
+        if (by_ids)
+            for (size_t j = 0; j < nz; j++) zj_of[zd[j]->seq + 1] = j;
+        std::vector<char> zonly(nz, 0);
+        for (size_t j : z_only) zonly[j] = 1;
         for (uint32_t py = 0; py < H; py++)
             for (uint32_t px = 0; px < W; px++) {
                 const size_t k = (size_t)py * W + px;
                 const double a0 = gd[k], b0 = zdp[k];
                 const double tol = 2 * (1.0 / 1048576) * std::max(std::fabs(a0), std::fabs(b0));
                 if (std::fabs(a0 - b0) <= tol) continue;
+                if (by_ids) {
+                    const auto f = zj_of.find(Z->ids[k]);
+                    std::string key;
+                    if (f == zj_of.end()) key = Z->ids[k] ? "x" : "c";   // (an id of no draw of this rendering; none: hr's clear)
+                    else {
+                        const size_t j = f->second;
+                        const int i = back[j];
+                        if (zonly[j]) key = (a0 < b0 ? "n" : "z") + std::to_string(j);
+                        else if (i >= 0 && diff_draws.count((size_t)i)) key = "m" + std::to_string(i);
+                        else key = (a0 < b0 ? "n" : "s") + std::to_string(j);
+                    }
+                    pixels[key]++, ua_game += a0 < b0 && (key == "c" || key == "x");
+                    if (key == "c" || key == "x") unattributed++, ua_x0 = std::min(ua_x0, px), ua_x1 = std::max(ua_x1, px), ua_y0 = std::min(ua_y0, py), ua_y1 = std::max(ua_y1, py);
+                    continue;
+                }
                 const auto& cs = a0 < b0 ? nearer_game : nearer_hr;
                 const Cand* bestc = nullptr;
                 float bd = 256.0f * 256.0f;
@@ -816,6 +843,22 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
         for (const auto& [k, e] : gk)
             items.push_back({e.first, e.second.size(), "game-only: " + std::to_string(e.second.size()) + " draws of keys " + k + "; first #" +
                                                           std::to_string(e.second[0]) + " " + game_text(G.draws[e.second[0]])});
+        if (by_ids) {   // (by hr's draw ids: the matched draws with no listed difference, and where the game drew nearer, by model)
+            std::map<std::string, std::pair<uint64_t, std::vector<size_t>>> sm, nm;
+            for (size_t j = 0; j < nz; j++) {
+                const std::string model = zd[j]->label.substr(0, zd[j]->label.find(':'));
+                if (const auto p = pixels.find("s" + std::to_string(j)); p != pixels.end()) sm[model].first += p->second, sm[model].second.push_back(j);
+                if (const auto p = pixels.find("n" + std::to_string(j)); p != pixels.end()) nm[model].first += p->second, nm[model].second.push_back(j);
+            }
+            for (const auto& [k, e] : sm)
+                items.push_back({e.first, e.second.size(), "hr nearer on matched draws with no listed difference (geometry, LOD, sub-pixel): " +
+                                                              std::to_string(e.second.size()) + " draws of " + k + "; first " + hr_text(*zd[e.second[0]])});
+            for (const auto& [k, e] : nm)
+                items.push_back({e.first, e.second.size(), "the game nearer over hr's " + std::to_string(e.second.size()) + " draws of " + k +
+                                                              " (the game's surface there unknown); first " + hr_text(*zd[e.second[0]])});
+            if (pixels.count("c")) items.push_back({pixels["c"], 0, "hr drew nothing there (its clear depth)"});
+            if (pixels.count("x")) items.push_back({pixels["x"], 0, "an hr draw id of no draw of this rendering"});
+        }
         for (const auto& [k, e] : zm)
             items.push_back({e.first, e.second.size(), "hr-only: " + std::to_string(e.second.size()) + " draws of " + k + "; first " + hr_text(*zd[e.second[0]])});
         for (const auto& [k, e] : mm) {
@@ -852,7 +895,9 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
     if (first_inv >= 0)
         a.detail.push_back("order: game draw #" + std::to_string(first_inv) + " " + G.draws[first_inv].label + " is drawn by hr (" +
                            zd[match[first_inv]]->label + ") before an earlier game draw's hr draw");
-    if (unattributed)
+    if (by_ids)
+        std::snprintf(buf, sizeof buf, "ranked (pixels attributed by hr's draw ids: the hr draw on the final depth there):");
+    else if (unattributed)
         std::snprintf(buf, sizeof buf, "ranked (pixels attributed by the nearest projected origin within 256 px; %llu differing px unattributed, %llu "
                       "of them with the game nearer, in x %u..%u y %u..%u):", (unsigned long long)unattributed, (unsigned long long)ua_game, ua_x0, ua_x1,
                       ua_y0, ua_y1);

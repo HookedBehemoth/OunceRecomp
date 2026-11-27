@@ -25,6 +25,7 @@
 #include "task_prep_spv.h"
 #include "list_sort_spv.h"
 #include "slot_sum_spv.h"
+#include "draw_id_spv.h"
 #include "tonemap_spv.h"
 #include "view_occluder.h"
 #include "terrain_records.h"
@@ -2029,6 +2030,9 @@ void Renderer::destroy() {
         if (*v) vkDestroyImageView(dev_->device, *v, nullptr), *v = VK_NULL_HANDLE;
     for (Image* im : {&mark_ds_, &mark_lo_, &mark_hi_}) dev_->free_image(*im);
     dev_->free_buffer(mark_buf_);
+    if (id_view_) vkDestroyImageView(dev_->device, id_view_, nullptr), id_view_ = VK_NULL_HANDLE;
+    dev_->free_image(id_img_), dev_->free_buffer(id_buf_);
+    if (id_fs_) dev_->vkDestroyShaderEXT(dev_->device, id_fs_, nullptr), id_fs_ = VK_NULL_HANDLE;
     pool_.destroy();
     dev_ = nullptr;
 }
@@ -2068,6 +2072,40 @@ bool Renderer::make_tie_mark(std::string& error) {
     if ((size_t)t_.width * t_.height % 8) return error = "the tie mark reads its colour at 8-byte aligned offsets", false;
     if (!dev.make_buffer((VkDeviceSize)t_.width * t_.height * 21, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, mark_buf_, true))
         return error = "the tie mark's buffer", false;
+    return true;
+}
+
+/// The prepass's draw-id target (read_prepass_ids): R32_UINT at the frame's size, its readback buffer and
+/// shaders/draw_id.frag; made on first use. False: not made (the id pass is left out, why in error)
+bool Renderer::make_draw_ids(std::string& error) {
+    if (id_view_ && id_fs_) return true;
+    Device& dev = *dev_;
+    if (dev.caps.max_push < 256) return error = "the draw ids: push constants below 256 bytes", false;
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.imageType = VK_IMAGE_TYPE_2D, ci.format = VK_FORMAT_R32_UINT, ci.extent = {t_.width, t_.height, 1};
+    ci.mipLevels = 1, ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ci.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    if (!dev.make_image(ci, id_img_)) return error = "the draw ids' image", false;
+    VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    vi.viewType = VK_IMAGE_VIEW_TYPE_2D, vi.image = id_img_.image, vi.format = ci.format;
+    vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    if (vkCreateImageView(dev.device, &vi, nullptr, &id_view_) != VK_SUCCESS) return id_view_ = VK_NULL_HANDLE, error = "the draw ids' view", false;
+    if (!dev.make_buffer((VkDeviceSize)t_.width * t_.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, id_buf_, true))
+        return error = "the draw ids' buffer", false;
+    VkShaderCreateInfoEXT sci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
+    pool_.shader_layout(sci);
+    sci.stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    sci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT, sci.pName = "main";
+    sci.codeSize = sizeof draw_id_spv, sci.pCode = draw_id_spv;
+    if (dev.vkCreateShadersEXT(dev.device, 1, &sci, nullptr, &id_fs_) != VK_SUCCESS) return id_fs_ = VK_NULL_HANDLE, error = "the draw-id fragment stage", false;
+    return true;
+}
+
+bool Renderer::read_prepass_ids(PostImage& out, std::string& error) {
+    if (!ids_kept_ || !id_buf_.map) return error = "read_prepass_ids: not kept", false;
+    vmaInvalidateAllocation(dev_->vma, id_buf_.alloc, 0, VK_WHOLE_SIZE);
+    out.format = VK_FORMAT_R32_UINT, out.width = t_.width, out.height = t_.height;
+    out.bytes.assign(id_buf_.map, id_buf_.map + (size_t)t_.width * t_.height * 4);
     return true;
 }
 
@@ -2673,6 +2711,27 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     };
     std::vector<TieDraw> tie_tape;
     bool tie_taping = false;
+    // (the prepass's draw ids (read_prepass_ids): id_record while the prepass records (each draw's trace number, in
+    // draw order), id_pass while it is replayed onto its depth with shaders/draw_id.frag, id_next the replay's draw)
+    bool id_record = false, id_pass = false;
+    std::vector<uint32_t> id_seqs;
+    size_t id_next = 0, id_misses = 0;
+    auto id_draw = [&](VkCommandBuffer cb, const uint8_t* push) {
+        if (id_record) id_seqs.push_back(g_trace.seq - 1);
+        if (!id_pass) return;
+        vkCmdSetDepthWriteEnable(cb, VK_FALSE);
+        vkCmdSetDepthCompareOp(cb, VK_COMPARE_OP_EQUAL);
+        const VkBool32 off = VK_FALSE;
+        dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &off);
+        const VkShaderStageFlagBits fs = VK_SHADER_STAGE_FRAGMENT_BIT;
+        dev.vkCmdBindShadersEXT(cb, 1, &fs, &id_fs_);
+        uint8_t pb[256] = {};
+        std::memcpy(pb, push, kPushBytes);
+        const uint32_t id = id_next < id_seqs.size() ? id_seqs[id_next] + 1 : (id_misses++, 0u);
+        id_next++;
+        std::memcpy(pb + 252, &id, 4);
+        pool_.push(cb, pb, sizeof pb);
+    };
     tie_mark_frame_ = false;
     tie_counts_.clear(), tie_colour_.clear();
     if (tie_mark_ && foliage_ && !foliage_->empty() && !make_tie_mark(error)) return false;
@@ -3057,6 +3116,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &d.blend);
                 dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &d.blend_eq);
                 pool_.push(cb, push, kPushBytes);
+                id_draw(cb, push);
                 // (the header's words 0-2: the mesh workgroups the task step placed, at most its map's entries)
                 // (a mesh-only kind: the mesh compute's instance head {x, 1, 1, n}, as the game's indirect mesh draw reads it)
                 log_indirect(foliage_->fixed.buffer, hoff, k.name + " mesh draw (layer " + std::to_string(layer) + ")", dev.caps.mesh_max_groups, 1, 1);
@@ -3123,6 +3183,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             dev.vkCmdSetColorBlendEnableEXT(cb, 0, 1, &d.blend);
             dev.vkCmdSetColorBlendEquationEXT(cb, 0, 1, &d.blend_eq);
             pool_.push(cb, push, kPushBytes);
+            id_draw(cb, push);
             // (the instance LOD's mesh (Item::lod), else the draw's own)
             const Draw::Lod own{d.index_off, d.index_count, d.first_vertex, d.index_type};
             const Draw::Lod& mesh = it.lod >= 0 && it.lod < (int)d.lods.size() ? d.lods[it.lod] : own;
@@ -3579,6 +3640,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             VkRenderingInfo zi{VK_STRUCTURE_TYPE_RENDERING_INFO};
             zi.renderArea = {{0, 0}, {w, h}};
             zi.layerCount = 1, zi.pDepthAttachment = &za;
+            VkRenderingAttachmentInfo ia{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+            if (id_pass) {   // (the draw-id replay: the depth kept, the ids cleared to 0)
+                za.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+                ia.imageView = id_view_, ia.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+                ia.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, ia.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+                zi.colorAttachmentCount = 1, zi.pColorAttachments = &ia;
+            }
             begin_rendering(cb, &zi);
             pool_.bind(cb);
             fixed_state(cb, dev, w, h);
@@ -4759,8 +4827,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                 VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                 VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+        const bool want_ids = keep_prepass_ && g_trace.tsv && g_drawset.total == 0;
+        id_record = want_ids, id_seqs.clear();
         depth_pass(depth_view_, t_.width, t_.height, clear_depth, 0, -1);
+        id_record = false;
         prepass_kept_ = false;
+        ids_kept_ = false;
         if (keep_prepass_ && (prepass_buf_.buffer || dev.make_buffer((VkDeviceSize)t_.width * t_.height * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, prepass_buf_, true))) {
             // (the comparator's scene depth as the prepass leaves it (set_keep_prepass_depth): a copy only)
             barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -4776,6 +4848,29 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
             prepass_kept_ = true;
         }
+        // (the draw ids, a check aid (read_prepass_ids): the prepass's draws again onto its depth, EQUAL, no depth write,
+        // each writing its trace number + 1; untraced, the frame's counts kept. Left out when the arena is past half)
+        std::string id_why;
+        if (want_ids && !arena.full && arena.at < arena.b.size / 2 && make_draw_ids(id_why)) {
+            barrier(cb, id_img_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            FILE* const keep_tsv = g_trace.tsv;
+            const FrameStats keep_st = st;
+            g_trace.tsv = nullptr, id_pass = true, id_next = 0, id_misses = 0;
+            depth_pass(depth_view_, t_.width, t_.height, clear_depth, 0, -1);
+            g_trace.tsv = keep_tsv, id_pass = false, st = keep_st;
+            barrier(cb, id_img_.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                    VK_ACCESS_2_TRANSFER_READ_BIT);
+            VkBufferImageCopy c{};
+            c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            c.imageExtent = {t_.width, t_.height, 1};
+            vkCmdCopyImageToBuffer(cb, id_img_.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, id_buf_.buffer, 1, &c);
+            mem_barrier(VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_HOST_READ_BIT);
+            ids_kept_ = !arena.full && id_next == id_seqs.size() && !id_misses;
+            if (!ids_kept_) std::fprintf(stderr, "hr: the draw ids left out: the replay drew %zu draws, the prepass %zu%s\n", id_next, id_seqs.size(), arena.full ? " (the arena is full)" : "");
+        } else if (want_ids && !id_why.empty()) std::fprintf(stderr, "hr: the draw ids left out: %s\n", id_why.c_str());
         barrier(cb, depth_.image, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL,
                 VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);

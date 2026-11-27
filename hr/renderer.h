@@ -619,6 +619,10 @@ public:
     /// frame copies it into a readback buffer after the prepass (no pass or target of the frame changes)
     void set_keep_prepass_depth(bool on) { keep_prepass_ = on; }
     bool read_prepass_depth(PostImage& out, std::string& error);
+    /// With the same switch, the prepass's draw ids (a check aid: the comparator's pixel attribution): the prepass's draws
+    /// replayed onto its final depth (EQUAL, no depth write) with shaders/draw_id.frag, each writing its trace number + 1;
+    /// R32_UINT, 0 where no draw's fragment lands on the final depth. Only in a traced frame without a captured draw set
+    bool read_prepass_ids(PostImage& out, std::string& error);
     /// The foliage tie mark, a diagnostic of the zoo's scene mode only (--tie-mark: no
     /// longer part of the checks, which are exact since the foliage lists are sorted). When on, a frame
     /// that drew foliage replays its foliage colour draws (the same programs, banks and indirect headers) once more after
@@ -636,6 +640,11 @@ public:
 private:
     bool keep_prepass_ = false, prepass_kept_ = false;
     Buffer prepass_buf_;
+    bool ids_kept_ = false;
+    Image id_img_;
+    VkImageView id_view_ = VK_NULL_HANDLE;
+    Buffer id_buf_;
+    VkShaderEXT id_fs_ = VK_NULL_HANDLE;
     bool tie_mark_ = false, tie_mark_frame_ = false;
     Image mark_ds_, mark_lo_, mark_hi_;
     VkImageView mark_view_ = VK_NULL_HANDLE, mark_lo_view_ = VK_NULL_HANDLE, mark_hi_view_ = VK_NULL_HANDLE;
@@ -643,6 +652,7 @@ private:
     Buffer mark_buf_;
     std::vector<uint8_t> tie_counts_, tie_colour_;
     bool make_tie_mark(std::string& error);
+    bool make_draw_ids(std::string& error);
 };
 
 }  // namespace hr

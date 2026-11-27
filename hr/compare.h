@@ -31,6 +31,7 @@ struct Draw {
     uint32_t count = 0, instances = 0;   // (the game: the index (or vertex) count, the instances)
     uint32_t runs = 0;                   // (the draws taken as this one: a shape's submesh runs, compare_frame)
     bool counted = false;                // (hr: the trace had a count row for it)
+    uint32_t seq = 0;                    // (hr: the trace number)
     std::vector<Block> blocks;
     /// hr: the texture handles each stage read (the trace's 't' rows): stage, sampler location (c2 + 0x20 + 8 x), handle
     struct Tex {
@@ -44,6 +45,9 @@ struct Target {
     Image image;
     bool have_draws = false;
     std::vector<Draw> draws;     // (the game: the target's pass; hr: unused, Frame::draws holds them all)
+    /// hr: per pixel the draw whose fragment lands on the target's final depth, its trace number + 1 (0: none), as
+    /// Renderer::read_prepass_ids gives it; empty when not taken. The image attribution then uses it
+    std::vector<uint32_t> ids;
 };
 
 /// The words each code key's stages read (tools/shaders/cbufreads, work/verify/reads.txt): per key, per bank, the

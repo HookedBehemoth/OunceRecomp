@@ -929,8 +929,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
         const uint32_t idx = (uint32_t)inst.size();
         if (const auto mp = lit.material_params.find(unit); mp != lit.material_params.end()) material_params[idx] = mp->second;
-        // (c4 +0x34: a pre-actor instance's stored seed, else its unit's last s0)
-        if (const auto sd = lit.instance_seed.find(record); instanced && sd != lit.instance_seed.end()) in.shape_seed = sd->second;
+        // (c4 +0x34: a pre-actor instance's stored seed, else its unit's last s0. The instance's only when the model
+        // has an instance set at its cull ([model+0x48], engine-read at cull_cpu_shapes 0x8009bb80): without one
+        // shape_block_lod_seed_write writes the unit's shape copies (0x800aa028), as for Land_LonLon_FenceCloth_B_*,
+        // whose units the pre-actor manager hands instances for)
+        const auto sfl = lit.shape_flags.find(unit);
+        const bool has_set = sfl == lit.shape_flags.end() || sfl->second.has_instance_set;
+        if (const auto sd = lit.instance_seed.find(record); instanced && has_set && sd != lit.instance_seed.end()) in.shape_seed = sd->second;
         else if (const auto su = lit.unit_seed.find(unit); su != lit.unit_seed.end()) in.shape_seed = su->second;
         if (instanced) {
             if (const auto b = lit.instance_bake.find(record); b != lit.instance_bake.end())
@@ -1144,6 +1149,46 @@ void draw(const Job& job, CmpFrame* subst_out) {
     }
     hr::BlankScene scene;
     scene.material_params = material_params;   // (the c5 writer's game-logic parameters, MirrorLighting::material_params)
+    logf("hr mirror draw at present %lld: seeds: %zu units, %zu instance records; clocks %s (%g/%g %g/%g %g/%g %g/%g)", (long long)present,
+         lit.unit_seed.size(), lit.instance_seed.size(), lit.have_clocks ? "handed over" : "none", lit.clocks[1], lit.clocks[0], lit.clocks[3],
+         lit.clocks[2], lit.clocks[5], lit.clocks[4], lit.clocks[7], lit.clocks[6]);
+    // (the held block of this present, else the latest before it; null: none)
+    auto engine_block_at = [&](uint32_t bank, long long& at) -> const std::vector<uint8_t>* {
+        const auto bb = lit.engine_blocks.find(bank);
+        if (bb == lit.engine_blocks.end()) return nullptr;
+        auto it = bb->second.upper_bound(present);
+        if (it == bb->second.begin()) return nullptr;
+        --it;
+        at = it->first;
+        return &it->second;
+    };
+    // (the terrain's Ground stage per hr layer (SceneInputs::TerrainSelection, drawn by hr/terrain_records.h), from the
+    // engine blocks of model_mirror.c's terrain hand-over (layouts there): the stage 0x21200 | tera view, the record mask
+    // 0x21000 | camera << 4 | tera view (STOPGAP(tera-view-mask): tera_view_mask_build's output, engine-computed until its
+    // port), the pass inputs 0x21100 | pass byte. Layers as pass_cull: depth (camera 0, pass 2), colour (camera 0, pass
+    // 0), cascades 0..2 (cameras 5..7, pass 8). The cross-check against hr's own tiles is logged)
+    {
+        struct Want { int layer; uint32_t camera, pass; };
+        const Want wants[] = {{hr::SceneInputs::kPassCullDepth, 0, hr::SLOT_ZPREPASS}, {hr::SceneInputs::kPassCullColour, 0, hr::SLOT_MATERIAL},
+                              {0, 5, hr::SLOT_DEPTHSHADOW}, {1, 6, hr::SLOT_DEPTHSHADOW}, {2, 7, hr::SLOT_DEPTHSHADOW}};
+        std::string tl;
+        for (const Want& w : wants) {
+            long long at_pass = 0, at_mask = 0, at_stage = 0;
+            const std::vector<uint8_t>* pb = engine_block_at(0x21100 | w.pass, at_pass);
+            if (!pb || pb->size() < 48) continue;
+            uint32_t tv = 0, pcam = 0;
+            std::memcpy(&tv, pb->data(), 4), std::memcpy(&pcam, pb->data() + 4, 4);
+            const std::vector<uint8_t>* mb = engine_block_at(0x21000 | (w.camera & 0xf) << 4 | (tv & 0xf), at_mask);
+            const std::vector<uint8_t>* sb = engine_block_at(0x21200 | (tv & 0xf), at_stage);
+            if (!mb || !sb || mb->size() < 32 || sb->size() < 40 + 0x1cc) continue;
+            uint32_t sh[8], mh[6];
+            std::memcpy(sh, sb->data() + 8, 32), std::memcpy(mh, mb->data() + 8, 24);
+            const uint32_t n = sh[0], nz = sh[1], nx = sh[2], nn = sh[3], ne = sh[4];
+            const size_t need = 40 + 0x1cc + (size_t)n * 0x88 + (size_t)(nz + nx) * 0x28 + (size_t)nn * 28 + ne;
+            if (sb->size() < need || std::memcmp(sb->data(), mb->data(), 8) != 0 || mh[3] != n || mb->size() < 32 + mh[4]) {
+                tl += " [layer " + std::to_string(w.layer) + ": stage and mask disagree]";
+                continue;
+            }
             hr::SceneInputs::TerrainSelection sel;
             const uint8_t* q = sb->data() + 40;
             std::memcpy(sel.post, q, sizeof sel.post), q += 0x1cc;
@@ -1861,7 +1906,15 @@ void draw(const Job& job, CmpFrame* subst_out) {
         // before the post chain, as the file mode reads it)
         hr::PostImage im;
         if (g->renderer.sky_ran() && g->renderer.read_post(9, im, why)) put("sky_lut", im);
-        if (g->renderer.read_prepass_depth(im, why)) put("depth", im);
+        if (g->renderer.read_prepass_depth(im, why)) {
+            put("depth", im);
+            hr::PostImage ids;   // (the prepass's draw ids: the comparator's pixel attribution)
+            if (g->renderer.read_prepass_ids(ids, why)) {
+                auto& v = f.targets["depth"].ids;
+                v.resize(ids.bytes.size() / 4);
+                std::memcpy(v.data(), ids.bytes.data(), v.size() * 4);
+            }
+        }
         if (g->renderer.read_shadow(1, im, why)) put("nld", im);
         static const char* const kWater[5] = {"water_surface_depth", "water_front_info", "water_front_depth", "water_addition", "water_merge"};
         if (g->renderer.water_ran())

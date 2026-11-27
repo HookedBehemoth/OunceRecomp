@@ -31,6 +31,14 @@ foreach name : ['tonemap', 'task_prep', 'list_sort', 'slot_sum']
     command: [glslang, '--quiet', '-V', '--target-env', 'vulkan1.4', '--vn', name + '_spv',
               '--depfile', '@DEPFILE@', '-o', '@OUTPUT@', '@INPUT@'])
 endforeach
+foreach name : ['draw_id']   # (fragment stages)
+  hr_spv += custom_target(name + '_spv.h',
+    input: 'shaders' / name + '.frag',
+    output: name + '_spv.h',
+    depfile: name + '_spv.h.d',
+    command: [glslang, '--quiet', '-V', '--target-env', 'vulkan1.4', '--vn', name + '_spv',
+              '--depfile', '@DEPFILE@', '-o', '@OUTPUT@', '@INPUT@'])
+endforeach
 
 # (the translation stamp: the translator's and the library's translation code's hash, which keys the SPIR-V cache)
 hr_cpp = meson.get_compiler('cpp')
