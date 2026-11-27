@@ -66,6 +66,7 @@ static struct {
     void (*grouped)(uint64_t, uint64_t, int, const char *, uint64_t);
     void (*shown)(uint64_t, uint64_t);
     void (*group_destroyed)(uint64_t);
+    void (*group_cleared)(uint64_t);
     uint32_t (*shown_groups)(uint64_t *, uint32_t);
     void (*frame_begin)(int64_t);
     void (*group_state)(const hr_host_group *);
@@ -145,7 +146,7 @@ static void bind(void *arg) {
                      (void **)&hr.world_param, (void **)&hr.probe_folder,
                      (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.stream_position,
                      (void **)&hr.material_param, (void **)&hr.foliage_scene, (void **)&hr.foliage_frame,
-                     (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind, (void **)&hr.engine_block, (void **)&hr.model_cull_flags, (void **)&hr.model_sphere, (void **)&hr.model_shape_flags};
+                     (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind, (void **)&hr.engine_block, (void **)&hr.model_cull_flags, (void **)&hr.model_sphere, (void **)&hr.model_shape_flags, (void **)&hr.group_cleared};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -161,7 +162,7 @@ static void bind(void *arg) {
                            "hr_host_world_param", "hr_host_probe_folder",
                            "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_stream_position",
                            "hr_host_material_param", "hr_host_foliage_scene", "hr_host_foliage_frame",
-                           "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind", "hr_host_engine_block", "hr_host_model_cull_flags", "hr_host_model_sphere", "hr_host_model_shape_flags"};
+                           "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind", "hr_host_engine_block", "hr_host_model_cull_flags", "hr_host_model_sphere", "hr_host_model_shape_flags", "hr_host_group_cleared"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -461,6 +462,17 @@ PATCH_AT(0x80809780, word(0xd503237f), before, none, mirror_group_destroy, x0, x
     hr.group_destroyed(x0);
     os_mutex_unlock(&m_lock);
     if (on > 1) event_log("group destroyed", x0, 0, x29, x30);
+}
+/* actor_preactor_render_update empties its group in place before it re-adds the current models: it unlinks each
+   node (0x83b0bfcc..0x83b0c048), then h[group+0x248] = 0 (0x83b0c050) and w[group+0x20] = 0; x20 the group. The
+   re-adds come through cull_group_node_add (lr 0x83b0c13c). */
+PATCH_AT(0x83b0c050, word(0x7904929f), before, none, mirror_group_clear, x20, x29, x30) {
+    const int on = level();
+    if (!on || !hr.group_cleared) return;
+    os_mutex_lock(&m_lock);
+    hr.group_cleared(x20);
+    os_mutex_unlock(&m_lock);
+    if (on > 1) event_log("group cleared in place", x20, 0, x29, x30);
 }
 
 /* (little-endian fields of a block read in one go) */
@@ -1201,13 +1213,49 @@ PATCH_AT(0x800a0550, word(0xf946b328), before, none, mirror_cascade_skip, x25, x
 /* (the model's per-view record VR = sp+0x188 at cull_cpu_shapes 0x800a0058, before the per-view decision: x19 the model,
    x13 its view entry [[model+0x38]] + h[[VR]]·0x78 (0x800a0054). 0x800a005c: b[x13+0x74] bit 0 skips the cascade
    part (to 0x800a0200); 0x800a0060..0x800a0068: VR+0x1b bits 3 / 4 likewise; else x[VR+0x10], w[VR+0x18] against the
-   entry (0x800a006c..). Per model and present, every model that gets here: the model, the view [sp+0x128], b[VR+0x1b],
+   entry (0x800a006c..). Per model and present, every model that gets here: the model, the view h[[sp+0x120]], b[VR+0x1b],
    b[x13+0x74], x[VR+0x10], w[VR+0x18], h[model+0x10]. Handed over when the next present starts, engine block 0x20900
    (32 bytes a record)) */
 enum { kVrRec = 32, kVrMax = 8192 };
+enum { kE5Rec = 16, kE5Max = 32768 };
+static uint8_t s_e5_buf[2][kE5Max * kE5Rec];
+static volatile uint32_t s_e5_n[2];
 static uint8_t s_vr_buf[2][kVrMax * kVrRec];
 static volatile uint32_t s_vr_n[2];
 static volatile long long s_vr_present = -1;
+/* TMPDIAG(ccs-entered): the models that reach 0x800a0000 (the kept-views test w[model+0xc]); kind 3: model, w[x19+0xc],
+   h[x19+0x10] | ([sp+0x188] != 0) << 16 | view << 24; kind 4: model, w[x19+8], w[[sp+0x148]+0x3b2c] */
+PATCH_AT(0x800a0000, word(0x34ffd148), before, none, mirror_ccs_kept_views, x19, sp) {
+    if (!level() || !hr.engine_block) return;
+    const long long pc = hos_present_count;
+    uint32_t wc = 0, w8 = 0, wcalc = 0;
+    uint16_t h10 = 0;
+    uint64_t vra = 0, view = 0, calc = 0;
+    sread(x19 + 0xc, &wc, 4), sread(x19 + 8, &w8, 4), sread(x19 + 0x10, &h10, 2);
+    sread(sp + 0x188, &vra, 8), sread(sp + 0x128, &view, 8), sread(sp + 0x148, &calc, 8);
+    if (calc) sread(calc + 0x3b2c, &wcalc, 4);
+    const uint32_t k = __atomic_fetch_add(&s_ce_n[pc & 1], 2, __ATOMIC_RELAXED);
+    if (k + 1 >= kCeMax) return;
+    uint8_t* q = s_ce_buf[pc & 1] + k * kCeRec;
+    const uint64_t t3 = x19 | 1ull << 61, t4 = x19 | 1ull << 60;
+    const uint32_t b3 = (uint32_t)h10 | (uint32_t)(vra != 0) << 16 | (uint32_t)(view & 0xff) << 24;
+    memcpy(q, &t3, 8), memcpy(q + 8, &wc, 4), memcpy(q + 12, &b3, 4);
+    memcpy(q + 16, &t4, 8), memcpy(q + 24, &w8, 4), memcpy(q + 28, &wcalc, 4);
+}
+/* TMPDIAG(ccs-entered): the other kept-views test, 0x8009fa24 (h[[model+0x38]+0x2a] = 0 or no [model+0x80]); kind 5:
+   model, w[x19+0xc], view */
+PATCH_AT(0x8009fa24, word(0x35002f08), before, none, mirror_ccs_kept_views_a, x19, w8, sp) {
+    if (!level() || !hr.engine_block) return;
+    const long long pc = hos_present_count;
+    uint64_t view = 0;
+    sread(sp + 0x128, &view, 8);
+    const uint32_t k = __atomic_fetch_add(&s_ce_n[pc & 1], 1, __ATOMIC_RELAXED);
+    if (k >= kCeMax) return;
+    uint8_t* q = s_ce_buf[pc & 1] + k * kCeRec;
+    const uint64_t t = x19 | 1ull << 59;
+    const uint32_t v = (uint32_t)view;
+    memcpy(q, &t, 8), memcpy(q + 8, &w8, 4), memcpy(q + 12, &v, 4);
+}
 PATCH_AT(0x800a0058, word(0x3941d1a8), before, none, mirror_ccs_view_record, x19, x2, x13, sp) {
     if (!level() || !hr.engine_block) return;
     const long long pc = hos_present_count;
@@ -1217,17 +1265,46 @@ PATCH_AT(0x800a0058, word(0x3941d1a8), before, none, mirror_ccs_view_record, x19
         const uint32_t n = s_vr_n[ob] < kVrMax ? s_vr_n[ob] : kVrMax;
         if (n) hr.engine_block(0x20900, old, s_vr_buf[ob], n * kVrRec);
         s_vr_n[ob] = 0;
+        const uint32_t ne = s_e5_n[ob] < kE5Max ? s_e5_n[ob] : kE5Max;
+        if (ne) hr.engine_block(0x20c00, old, s_e5_buf[ob], ne * kE5Rec);
+        s_e5_n[ob] = 0;
     }
     const uint32_t j = __atomic_fetch_add(&s_vr_n[pc & 1], 1, __ATOMIC_RELAXED);
     if (j >= kVrMax) return;
     uint8_t* r = s_vr_buf[pc & 1] + j * kVrRec;
     memset(r, 0, kVrRec);
     memcpy(r, &x19, 8);
-    uint64_t view = 0;
-    sread(sp + 0x128, &view, 8);
+    /* (the view: h[[sp+0x120]], the view entry's index, which 0x800a0224 stores to [sp+0x128] later in this iteration:
+       [sp+0x128] here is the previous entry's; 0x800a0048 indexes the shape entries with it) */
+    uint16_t view = 0;
+    const uint64_t ve = rq(sp + 0x120);
+    if (ve) sread(ve, &view, 2);
     r[8] = (uint8_t)view;
     sread(x2 + 0x1b, r + 9, 1), sread(x13 + 0x74, r + 10, 1);
     sread(x2 + 0x10, r + 16, 8), sread(x2 + 0x18, r + 24, 4), sread(x19 + 0x10, r + 28, 2);
+    /* the per-shape variant bytes e+5 of every shape item, as 0x800a0448 reads them: items [[x19+0x158] + 8k],
+       k < h[x19+0xf4] (the default vfuncs +0x1e8 / +0x1f0, docs/graphics/injection.md), E = [x19+0x38],
+       e = [E+0x10] + 12·(b[E+0x20]·h[item+0x1a] + view) (0x800a03c0..0x800a03d4); 16-byte records (the model, h shape
+       h[item+0x18], b view, b e+5) in block 0x20c00 */
+    const uint64_t E = rq(x19 + 0x38), items = rq(x19 + 0x158), eb = E ? rq(E + 0x10) : 0;
+    uint16_t ni = 0;
+    uint8_t stride = 0;
+    if ((view & 0xff) != 0) return;   /* (view 0 only: the host reads view 0) */
+    if (!E || !items || !eb || !sread(x19 + 0xf4, &ni, 2) || !sread(E + 0x20, &stride, 1)) return;
+    uint64_t ip[32];
+    if (ni > 256) ni = 256;
+    for (uint32_t k = 0; k < ni; k++) {
+        if (k % 32 == 0 && !sread(items + 8ull * k, ip, 8ull * (ni - k < 32 ? ni - k : 32))) return;
+        const uint64_t item = ip[k % 32];
+        uint16_t sh[2];
+        uint8_t e5 = 0;
+        if (!item || !sread(item + 0x18, sh, 4)) continue;
+        if (!sread(eb + 12ull * ((uint32_t)stride * sh[1] + (uint32_t)(view & 0xff)) + 5, &e5, 1)) continue;
+        const uint32_t q = __atomic_fetch_add(&s_e5_n[pc & 1], 1, __ATOMIC_RELAXED);
+        if (q >= kE5Max) return;
+        uint8_t* o = s_e5_buf[pc & 1] + q * kE5Rec;
+        memcpy(o, &x19, 8), memcpy(o + 8, &sh[0], 2), o[10] = (uint8_t)view, o[11] = e5;
+    }
 }
 enum { kCmRec = 40, kCmMax = 8192 };
 static uint8_t s_cm_buf[2][kCmMax * kCmRec];
@@ -1504,6 +1581,9 @@ static void check_model(uint64_t mu, uint64_t bone_words, uint64_t shape_words) 
     while (nsw && !(shape_words && sread(shape_words, sw, 4ull * nsw))) nsw /= 2;
     hr.check_visibility(mu, bw, nbw, sw, nsw);
 }
+enum { kFiMax = 8192 };
+static uint8_t s_fi_buf[kFiMax * 24];
+static uint32_t s_fi_n;
 static void snapshot_group(uint64_t g, uint32_t *ninst) {
     uint8_t G[0x250];
     if (!sread(g, G, sizeof G)) return;
@@ -1556,9 +1636,21 @@ static void snapshot_group(uint64_t g, uint32_t *ninst) {
             uint32_t ns = m->instance_slots;
             if (ns > kMaxInstances - *ninst) ns = kMaxInstances - *ninst;
             if (!arr || !sread(arr, s_iptr, 8ull * ns)) ns = 0;
+            if (s_fi_n < kFiMax) {   /* TMPDIAG(ccs-entered): (model, 0, slots h[X+0x22], ns) */
+                uint8_t* q = s_fi_buf + s_fi_n++ * 24;
+                const uint64_t z = 0;
+                const uint32_t sl = m->instance_slots, nn = ns;
+                memcpy(q, &mu, 8), memcpy(q + 8, &z, 8), memcpy(q + 16, &sl, 4), memcpy(q + 20, &nn, 4);
+            }
             for (uint32_t j = 0; j < ns; j++) {
                 uint8_t I[0x88];
-                if (!s_iptr[j] || !sread(s_iptr[j], I, sizeof I) || !(fh(I, 0x86) & 0x40)) continue;
+                if (!s_iptr[j] || !sread(s_iptr[j], I, sizeof I)) continue;
+                if (s_fi_n < kFiMax) {   /* TMPDIAG(ccs-entered): (model, I, w[I+0x70], h[I+0x86]) at the fence */
+                    uint8_t* q = s_fi_buf + s_fi_n++ * 24;
+                    const uint32_t w70 = fw(I, 0x70), h86 = fh(I, 0x86);
+                    memcpy(q, &mu, 8), memcpy(q + 8, &s_iptr[j], 8), memcpy(q + 16, &w70, 4), memcpy(q + 20, &h86, 4);
+                }
+                if (!(fh(I, 0x86) & 0x40)) continue;
                 float r[12], sc[3];
                 memcpy(r, I + 0x30, sizeof r);
                 memcpy(sc, I + 0x60, sizeof sc);
@@ -2151,7 +2243,9 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
         if (S && hr.scene_clocks && sread(S + 0x3b14, c, 8) && sread(S + 0x3b3c, c + 8, 8) && sread(S + 0x3bd8, c + 16, 32))
             hr.scene_clocks(c);
     }
+    s_fi_n = 0;
     for (uint32_t i = 0; i < n; i++) snapshot_group(s_groups[i], &ninst);
+    if (s_fi_n && hr.engine_block) hr.engine_block(0x20d00, hos_present_count, s_fi_buf, s_fi_n * 24);
     walk_check(s_groups, n);
     hr.frame_end(1);
     os_mutex_unlock(&m_lock);

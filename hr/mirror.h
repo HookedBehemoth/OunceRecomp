@@ -431,6 +431,10 @@ public:
     void model_grouped(uint64_t group, uint64_t model, bool owned, const char* name, uint64_t impl);
     void group_shown(uint64_t group, uint64_t scene);          // (scene 0: hidden)
     void group_destroyed(uint64_t group);
+    void group_cleared(uint64_t group);                        // (the group's node list emptied in place; the group lives on)
+    /// The fence walk's groups (last_) against the lifetime hooks' membership (groups_, a model counted where its
+    /// .group is the group): "" when equal, else the counts and up to 12 names each way
+    std::string membership_diff() const;
     /// The groups now shown (in a scene), for the host's snapshot
     std::vector<uint64_t> shown_groups() const;
 
@@ -443,7 +447,7 @@ public:
     void dump(void (*line)(const char*)) const;
 
     struct Counts {
-        uint64_t created = 0, destroyed = 0, grouped = 0, shown = 0, hidden = 0, groups_destroyed = 0;
+        uint64_t created = 0, destroyed = 0, grouped = 0, shown = 0, hidden = 0, groups_destroyed = 0, groups_cleared = 0;
         uint64_t live_models = 0, live_groups = 0, shown_groups = 0;
     };
     Counts counts() const;

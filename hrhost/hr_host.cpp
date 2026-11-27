@@ -91,6 +91,7 @@ HR_HOST_EXPORT void hr_host_model_grouped(uint64_t group, uint64_t model, int ow
 }
 HR_HOST_EXPORT void hr_host_group_shown(uint64_t group, uint64_t scene) { g_mirror.group_shown(group, scene); }
 HR_HOST_EXPORT void hr_host_group_destroyed(uint64_t group) { g_mirror.group_destroyed(group); }
+HR_HOST_EXPORT void hr_host_group_cleared(uint64_t group) { g_mirror.group_cleared(group); }
 HR_HOST_EXPORT uint32_t hr_host_shown_groups(uint64_t* out, uint32_t cap) {
     const std::vector<uint64_t> v = g_mirror.shown_groups();
     for (size_t i = 0; i < v.size() && i < cap; i++) out[i] = v[i];

@@ -35,6 +35,7 @@ void hr_host_model_destroyed(uint64_t model);
 void hr_host_model_grouped(uint64_t group, uint64_t model, int owned, const char *name, uint64_t impl);
 void hr_host_group_shown(uint64_t group, uint64_t scene);   /* (scene 0: hidden) */
 void hr_host_group_destroyed(uint64_t group);
+void hr_host_group_cleared(uint64_t group);   /* (its node list emptied in place) */
 /* the groups now shown, for the snapshot: up to cap of them into out; returns how many there are */
 uint32_t hr_host_shown_groups(uint64_t *out, uint32_t cap);
 

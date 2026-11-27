@@ -44,6 +44,7 @@ struct FrameStats {
     // bit, the view bit) and by the near, side-plane or occluder test)
     uint32_t view_tested = 0, view_flag = 0, view_culled = 0;
     uint32_t lod_ruled = 0, lod_above0 = 0;   // (instances the LOD choice gave a LOD; of them above LOD 0)
+    uint32_t meshlet_lod_above0 = 0;          // (meshlet draws at an instance LOD above 0, drawn at LOD 0: STOPGAP(meshlet-lods))
 };
 
 /// The tonemap's parameters: the colour matrix rows, the bloom exponent, the
@@ -125,6 +126,10 @@ struct Instance {
     uint32_t cascade_r10 = 0;
     std::vector<uint8_t> cascade_e5, cascade_t;
     bool cascade_mask_given = false;
+    /// cascade_e5_given: cascade_e5 holds e+5 for every shape item of the model (as cull_cpu_shapes 0x800a0448 reads
+    /// it, in view 0), also when its per-shape cache was reused this present (then cascade_t stays 0); false: e+5 only
+    /// for the shapes cascade_mask_given covers
+    bool cascade_e5_given = false;
     /// The per-view record VR (R above) for every model that reaches cull_cpu_shapes 0x800a0058, also those whose
     /// shapes never reach the per-shape test: b[VR+0x1b] (bits 3 / 4 skip the cascade part, 0x800a0060..0x800a0068),
     /// x[VR+0x10], w[VR+0x18], the model's view entry byte b[e+0x74] (bit 0 skips it, 0x800a005c; e = [[model+0x38]] +

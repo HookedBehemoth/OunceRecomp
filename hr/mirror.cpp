@@ -812,6 +812,42 @@ void Mirror::group_destroyed(uint64_t group) {
     counts_.groups_destroyed++;
 }
 
+void Mirror::group_cleared(uint64_t group) {
+    std::lock_guard<std::mutex> l(lock_);
+    auto g = groups_.find(group);
+    if (g == groups_.end()) return;
+    for (uint64_t m : g->second.models)
+        if (auto it = models_.find(m); it != models_.end() && it->second.group == group) it->second.group = 0;
+    g->second.models.clear();
+    counts_.groups_cleared++;
+}
+
+std::string Mirror::membership_diff() const {
+    // (over all shown groups: a model the pre-actor manager's two groups both hold has one .group, so per group the
+    // sets differ by design; draw_set takes each model once, from the group its .group names)
+    std::lock_guard<std::mutex> l(lock_);
+    std::set<uint64_t> walk, hooks;
+    for (const MirrorGroupState& g : last_)
+        for (const MirrorModel& m : g.models) walk.insert(m.id);
+    for (const auto& [gid, g] : groups_) {
+        if (!g.scene) continue;
+        for (uint64_t id : g.models)
+            if (const auto mi = models_.find(id); mi != models_.end() && mi->second.group == gid) hooks.insert(id);
+    }
+    auto name = [&](uint64_t id) {
+        const auto mi = models_.find(id);
+        return mi == models_.end() ? std::string("?") : mi->second.name.empty() ? mi->second.res_name : mi->second.name;
+    };
+    size_t only_hooks = 0, only_walk = 0;
+    std::string a, b;
+    for (uint64_t id : hooks)
+        if (!walk.count(id) && only_hooks++ < 12) a += " " + name(id);
+    for (uint64_t id : walk)
+        if (!hooks.count(id) && only_walk++ < 12) b += " " + name(id);
+    if (!only_hooks && !only_walk) return {};
+    return std::to_string(only_hooks) + " models only in the hooks' groups:" + a + "; " + std::to_string(only_walk) + " only in the fence walk:" + b;
+}
+
 std::vector<uint64_t> Mirror::shown_groups() const {
     std::lock_guard<std::mutex> l(lock_);
     std::vector<uint64_t> out;
@@ -999,10 +1035,10 @@ void Mirror::dump(void (*line)(const char*)) const {
     }
     std::snprintf(s, sizeof s,
                   "mirror: frame %lld: %zu shown groups, %zu models (%zu names, %zu unnamed; %zu held by a second group), %zu drawn instances handed over; lifetime: %llu created, "
-                  "%llu destroyed, %llu grouped, %llu shown, %llu hidden, %llu groups destroyed; live %zu models, %zu groups",
+                  "%llu destroyed, %llu grouped, %llu shown, %llu hidden, %llu groups destroyed, %llu cleared in place; live %zu models, %zu groups",
                   (long long)last_frame_, last_.size(), models, names.size(), unnamed, repeats, instances, (unsigned long long)counts_.created,
                   (unsigned long long)counts_.destroyed, (unsigned long long)counts_.grouped, (unsigned long long)counts_.shown,
-                  (unsigned long long)counts_.hidden, (unsigned long long)counts_.groups_destroyed, models_.size(), groups_.size());
+                  (unsigned long long)counts_.hidden, (unsigned long long)counts_.groups_destroyed, (unsigned long long)counts_.groups_cleared, models_.size(), groups_.size());
     line(s);
     std::snprintf(s, sizeof s,
                   "mirror: cross-check at frame %lld (the calls' state against the engine's fields): world against the group matrix x scale rule of f_802d0a70 %llu same, %llu differ, "

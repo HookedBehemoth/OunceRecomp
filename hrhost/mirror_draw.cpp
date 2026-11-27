@@ -761,6 +761,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
         if (it != bb->second.begin()) {
             --it, vrecs_at = it->first;
             const std::vector<uint8_t>& v = it->second;
+            {
+                std::map<int, int> hist;
+                for (size_t o = 0; o + 32 <= v.size(); o += 32) hist[v[o + 8]]++;
+                std::string h;
+                for (const auto& [k, n] : hist) h += " view " + std::to_string(k) + ": " + std::to_string(n);
+                logf("hr mirror draw at present %lld: view records by the view entry's index h[[sp+0x120]]:%s", (long long)present, h.c_str());
+            }
             for (size_t o = 0; o + 32 <= v.size(); o += 32) {
                 if (v[o + 8] != 0) continue;
                 uint64_t model = 0;
@@ -771,10 +778,45 @@ void draw(const Job& job, CmpFrame* subst_out) {
             }
         }
     }
+    // (the variant bytes e+5 of every shape item of every model that reached 0x800a0058 in view 0 (engine block 0x20c00,
+    // model_mirror.c mirror_ccs_view_record), the models whose cache is reused included)
+    std::unordered_map<uint64_t, std::map<uint16_t, uint8_t>> e5s;
+    if (const auto bb = lit.engine_blocks.find(0x20c00); bb != lit.engine_blocks.end()) {
+        auto it = bb->second.upper_bound(present);
+        if (it != bb->second.begin()) {
+            const std::vector<uint8_t>& v = (--it)->second;
+            for (size_t o = 0; o + 16 <= v.size(); o += 16) {
+                if (v[o + 10] != 0) continue;
+                uint64_t model = 0;
+                uint16_t sh = 0;
+                std::memcpy(&model, v.data() + o, 8), std::memcpy(&sh, v.data() + o + 8, 2);
+                e5s[model][sh] = v[o + 11];
+            }
+        }
+    }
+    {
+        size_t n = 0, cmp = 0, bad = 0;
+        for (const auto& [m, e] : e5s) {
+            n += e.size();
+            if (const auto cm = cmask.find(m); cm != cmask.end())
+                for (const auto& [idx, et] : cm->second.e5t)
+                    if (const auto f = e.find(idx); f != e.end()) cmp++, bad += f->second != et[0];
+        }
+        logf("hr mirror draw at present %lld: e+5 handed over for %zu models, %zu shapes; against the cascade mask records: %zu compared, %zu differ",
+             (long long)present, e5s.size(), n, cmp, bad);
+    }
     auto lighting_of = [&](hr::Instance& in, uint64_t unit, bool instanced, uint64_t record) {
         if (const auto vr = vrecs.find(unit); vr != vrecs.end()) {
             in.view_record_given = true, in.vr_1b = vr->second.r1b, in.vr_entry_74 = vr->second.e74;
             in.vr_10 = vr->second.r10, in.vr_18 = vr->second.r18, in.model_h10 = vr->second.h10;
+        }
+        if (const auto e5 = e5s.find(unit); e5 != e5s.end()) {
+            in.cascade_e5_given = true;
+            for (const auto& [idx, e] : e5->second) {
+                if (idx >= 4096) continue;
+                if (in.cascade_e5.size() <= idx) in.cascade_e5.resize(idx + 1, 0), in.cascade_t.resize(idx + 1, 0);
+                in.cascade_e5[idx] = e;
+            }
         }
         if (const auto cm = cmask.find(unit); cm != cmask.end()) {
             in.cascade_mask_given = true, in.cascade_r1b = cm->second.r1b, in.cascade_r10 = cm->second.r10;
@@ -1550,6 +1592,9 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 const std::string nm = in.model ? in.model->name : "?";
                 if (!in.view_record_given) none[nm]++;
                 else with++, (in.vr_entry_74 & 1 || in.vr_1b & 0x18) ? (void)skip[nm]++ : (void)0;
+                if (in.view_record_given && std::getenv("HR_VR_LOG"))   // TMPDIAG(ccs-entered)
+                    logf("hr mirror draw at present %lld: view record of %s: 1b %#x e74 %#x 10 %#llx 18 %#x h10 %#x", (long long)present, nm.c_str(), in.vr_1b,
+                         in.vr_entry_74, (unsigned long long)in.vr_10, in.vr_18, in.model_h10);
             }
             std::string a, b;
             for (const auto& [n, c] : none) if (a.size() < 1500) a += " " + n + (c > 1 ? " x" + std::to_string(c) : "");
@@ -1567,13 +1612,32 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 std::map<uint64_t, std::set<uint32_t>> w13;
                 std::map<uint64_t, std::pair<uint32_t, uint32_t>> inst_w70;
                 std::map<uint64_t, uint32_t> slots_of;
+                std::map<uint64_t, std::vector<std::pair<uint32_t, uint32_t>>> kept3, kept4, kept5;
                 for (size_t o = 0; o + 16 <= it->second.size(); o += 16) {
                     uint64_t m = 0;
                     uint32_t w1 = 0, w3 = 0;
                     std::memcpy(&m, it->second.data() + o, 8), std::memcpy(&w1, it->second.data() + o + 8, 4), std::memcpy(&w3, it->second.data() + o + 12, 4);
                     if (m >> 63) { inst_w70[m & ~(1ull << 63)] = {w1, w3}; continue; }
                     if ((m >> 62) & 1) { slots_of[m & ~(1ull << 62)] = w1; continue; }
+                    if ((m >> 61) & 1) { kept3[m & ~(1ull << 61)].push_back({w1, w3}); continue; }
+                    if ((m >> 60) & 1) { kept4[m & ~(1ull << 60)].push_back({w1, w3}); continue; }
+                    if ((m >> 59) & 1) { kept5[m & ~(1ull << 59)].push_back({w1, w3}); continue; }
                     culled.insert(m), w13[m].insert(w1 << 8 | (w3 & 0xff));
+                }
+                if (const auto fb = lit.engine_blocks.find(0x20d00); fb != lit.engine_blocks.end() && !fb->second.empty()) {
+                    const std::vector<uint8_t>& v = fb->second.rbegin()->second;
+                    for (size_t o = 0; o + 24 <= v.size(); o += 24) {
+                        uint64_t I = 0;
+                        uint32_t w70 = 0, h86 = 0;
+                        std::memcpy(&I, v.data() + o + 8, 8), std::memcpy(&w70, v.data() + o + 16, 4), std::memcpy(&h86, v.data() + o + 20, 4);
+                        if (!I) {
+                            uint64_t mu = 0;
+                            std::memcpy(&mu, v.data() + o, 8);
+                            slots_of[mu] = w70;
+                            continue;
+                        }
+                        inst_w70[I] = {w70, h86};
+                    }
                 }
                 if (const char* fn = std::getenv("HR_INST_TABLE"); fn && *fn)   // (TMPDIAG(ccs-entered): per instance record: name, w[I+0x70], h[I+0x86])
                     if (FILE* f = std::fopen(fn, "w")) {
@@ -1599,8 +1663,23 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     if (FILE* f = std::fopen(fn, "w")) {
                         for (const hr::MirrorDrawItem& d : set) {
                             const auto w = w13.find(d.id);
-                            std::fprintf(f, "%s\t%d\t%d\t%zu\t%#x\n", d.name.c_str(), (int)d.instanced, (int)culled.count(d.id), d.worlds.size(),
-                                         w != w13.end() && !w->second.empty() ? *w->second.begin() : 0u);
+                            std::string k3;
+                            if (auto it = kept3.find(d.id); it != kept3.end())
+                                for (size_t q = 0; q < it->second.size(); q++) {
+                                    char t[96];
+                                    const auto& b4 = kept4[d.id];
+                                    std::snprintf(t, sizeof t, " c=%#x h10=%#x vr=%u v=%u w8=%#x calc=%#x", it->second[q].first, it->second[q].second & 0xffff,
+                                                  (it->second[q].second >> 16) & 1, it->second[q].second >> 24, q < b4.size() ? b4[q].first : 0, q < b4.size() ? b4[q].second : 0);
+                                    k3 += t;
+                                }
+                            if (auto it = kept5.find(d.id); it != kept5.end())
+                                for (const auto& [c, v] : it->second) {
+                                    char t[48];
+                                    std::snprintf(t, sizeof t, " A:c=%#x v=%u", c, v);
+                                    k3 += t;
+                                }
+                            std::fprintf(f, "%s\t%d\t%d\t%zu\t%#x\t%s\n", d.name.c_str(), (int)d.instanced, (int)culled.count(d.id), d.worlds.size(),
+                                         w != w13.end() && !w->second.empty() ? *w->second.begin() : 0u, k3.c_str());
                         }
                         std::fclose(f);
                     }
@@ -1880,6 +1959,10 @@ void mirror_draw_frame(const std::string& out_dir, int64_t present) {
     Job j;
     j.kind = 1, j.name = out_dir, j.present = present;
     j.set = g->mirror->draw_set(&j.held);   // (now, on the fence's thread: the frame's state, whatever the worker still has queued)
+    {
+        const std::string md = g->mirror->membership_diff();   // (the hooks' group membership against the fence walk's)
+        logf("hr mirror draw at present %lld: group membership %s", (long long)present, md.empty() ? "equals the fence walk" : md.c_str());
+    }
     j.have_camera = g->mirror->main_camera(j.camera);
     j.bone_worlds = g->mirror->checked_bone_worlds();
     j.bone_records = g->mirror->checked_bone_records();
