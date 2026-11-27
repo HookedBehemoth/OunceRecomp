@@ -361,7 +361,7 @@
 83607730 occl_gating_b                    # work/assets/native/engine-jobs.md
 83607e80 occl_gating_c                    # work/assets/native/engine-jobs.md
 8067c110 occl_grid_item_callback          # docs/direct/jobs.md: an item's draw callback; tail-calls the grid dispatch
-80293890 shape_list_build_draw            # runtime/eng_lists.c, work/assets/native/engine-cut-plan.md: precompiled list: one indexed/mesh draw
+80293890 shape_list_build_draw            # runtime/eng_lists.c, work/assets/native/engine-cut-plan.md: precompiled list: one indexed/mesh draw; per LOD record of [SR+0x638]: kind 0 the LOD mesh's submeshes, kind 2 DrawMeshTasks(0, (w[SR+0x6a4]+31)>>5), kind 1 (0, w[SR+0x6a4]): the same task draw for every LOD (the task stage picks the LOD from the c4 nibble)
 806002e0 shape_list_build_instance        # gpu/legacy/render/nvn_pkt.h, runtime/eng_lists.c: per-instance shape list (model instance x pass x variant)
 80445020 shape_list_build_material        # runtime/eng_lists.c, gpu/legacy/render/nvn_pkt.h: a material list (never called in play)
 80293190 shape_list_build_scratch         # runtime/eng_lists.c, work/assets/native/engine-materials.md: precompiled draw (scratch) list at load
@@ -1688,6 +1688,10 @@
 8027ce10 vfx_draw_list_sort               # zoo/main.cpp; docs/graphics/vfx.md STOPGAP(vfx-tie): sorts the core's draw entries with f_812afcc0 (depth limit 2 log2 n)
 8027cdc0 vfx_draw_list_reset              # docs/graphics/vfx.md STOPGAP(vfx-tie): the core's entry list end = begin
 812afcc0 std_sort_vfx_draw_entries        # zoo/main.cpp; docs/graphics/vfx.md STOPGAP(vfx-tie): the std::sort (introsort) instance over the 16-byte vfx draw entries # ? std::sort by shape only
+8027c330 vfx_draw_scene_method            # read for the vfx port scope: the scene-view twin of vfx_draw_by_method (view x0, cmd, view set x2, method w3, a7 the target kind): gates view +0x54de bits 0-1, [g_84ea2ea8]+0x13ec bit w3, vfx_group_has_emitters over the view's groups ([view+0x5f8]+0x78, count +0xf8) or the last group; sets the per-core textures (view set +0x4080, the target's +0x68), builds the camera block from [view+0x18] + k*0x480, draw_method_dispatch (mask 1 << w3, last group when view +0x54de bit 2); callers layer_post_effects (7 at 0x8027ea74, 9 at 0x8027ec8c), pass_water_depth_copy (1, 0x16, 7, 0x1f), pass_water_caller (0xc, 0xd, 0x14, 0x15), pass_vrs_bilateral (6, 0x1d)
+81291e00 vfx_particle_renderer_inst_draw  # read for the vfx port scope: Vfx2ParticleRenderer instance vtable 0x84895c20 slot +0x2b8: emitter kind [[ctx+0x48]+0x20] 1/2/3 check, live count [+0xd0] != 0, vfx_renderer_draw_setup; unsorted: one f_812bd870(cmd, 4, 4, 0, n) or the primitive's vfunc +0x80; sorted ([r+0x218] != 0): vfx_particle_sort_runs then one draw per particle (base instance idx * n)
+81291800 vfx_particle_sort_runs           # read for the vfx port scope: the per-particle draw order for vfx_particle_renderer_inst_draw: sort kind [[r+0x218]] 1 = by a particle value (f_81292180), 2 = by view depth through the emitter matrix (f_81293b80), else f_81294aa0; writes (key, index) pairs, no draws # ? kinds beyond 2
+812bd870 gfx_draw_arrays_instanced        # read for the vfx port scope: (cmd, g3d primitive, count, first, instances, base instance): nvnCommandBufferDrawArraysInstanced on [cmd+0xd0]
 812bd1d0 gfx_sampler_info_default         # hr/renderer.cpp: writes the default sampler info: 02 02 02 00 00 01 2a, lod -1000..1000, +0x10 = 0
 80460e50 elink_container_create           # zoo/main.cpp; docs/graphics/vfx-sim.md "The runtime rules": ELink2 call factory; type = [call+0x20] byte if call+0xa bit 0 else 7 (asset); 0 Switch 1 Random 2 Random2 3 Blend 4 Sequence 5 Grid 6 Jump 7 Asset
 80460be0 elink_blend_start                # docs/graphics/vfx-sim.md "The runtime rules": creates and starts every child start..end; never reads conditions
