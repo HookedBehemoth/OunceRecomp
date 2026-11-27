@@ -17,6 +17,7 @@
 
 #include <cstdint>
 
+#include "port/model/pass_bits_types.h"
 #include "port/render/job_record_types.h"
 
 namespace hr::port::cull {
@@ -43,16 +44,9 @@ struct ModelUnk40;       // CcsModel40
 struct ModelUnk78;       // CcsModel78
 struct ModelUnk80;       // CcsModel80
 
-/// A material's entry, [[model+0x38]+8] + 0x14·k (port: model_shape_flags_from_material 0x80518380 writes them)
-struct Material {
-    uint16_t pass_flags = 0;    // +0x0e: bit 1 a local light's caster, bit 2 a local depth shadow caster (the a2 = 2
-                                // of every call), bit 5 [scene+0xb08]'s list; ModelResource::pass_flags_any is their OR
-    uint8_t state_class = 0;    // +0x10: bits 0..3 into the record's state class
-};
-
 /// The model's resource ([model+0x38])
 struct ModelResource {
-    const Material* materials = nullptr;   // +0x08 (0x14 bytes each)
+    const MaterialSetEntry* materials = nullptr;   // +0x08 (0x14 bytes each; model/pass_bits_types.h)
     uint16_t pass_flags_any = 0;           // +0x2a: the OR of the materials' pass flags
 };
 
@@ -154,7 +148,7 @@ HR_PORT_CASTERS_BODY static uint32_t model_lds_casters_add(LocalDepthShadow& sb,
     // 0x80521488..0x80521550: the shapes
     for (uint32_t k = 0; k != n; k++) {
         const ModelShape* shape = model_shape_get(model, model.shape_ids[k]);   // blr [[model]+0x1f0]
-        const Material& material = model.resource->materials[shape->material_index];   // umaddl 0x14
+        const MaterialSetEntry& material = model.resource->materials[shape->material_index];   // umaddl 0x14
         if (!(material.pass_flags & mask)) continue;                       // 0x805214b4 tst; b.eq -> 0x805214cc
         const int32_t taken = sb.records_taken++;                          // 0x805214c0 ldadd
         if (!(taken < LocalDepthShadow::kMaxRecords)) continue;            // 0x805214c4 cmp; b.lt (signed)
@@ -166,7 +160,7 @@ HR_PORT_CASTERS_BODY static uint32_t model_lds_casters_add(LocalDepthShadow& sb,
         record.pass_mask = CasterRecord::kAllPasses;
         record.sub_index = 0;
         record.sort_key = 0;
-        const Material& own = shape->model->resource->materials[shape->material_index];   // 0x8052150c..0x80521528
+        const MaterialSetEntry& own = shape->model->resource->materials[shape->material_index];   // 0x8052150c..0x80521528
         record.sub_index = 0;                                              // 0x8052152c
         record.state = (uint16_t)((own.state_class & render::RecordState::kClassMask) |
                                   ((uint32_t)(shape->flags >> ModelShape::kGroupBit) & 1u) << render::RecordState::kGroupBit);   // and; bfi #4, #1

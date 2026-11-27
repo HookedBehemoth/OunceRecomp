@@ -19,7 +19,7 @@
 
 namespace hr::port::model {
 
-/// Material::pass_flags bit of the shapes that go into [scene+0xb08]'s list
+/// MaterialSetEntry::pass_flags bit of the shapes that go into [scene+0xb08]'s list
 constexpr int kMaterialSceneListBit = 5;
 
 /// [model+0x40] (port; meaning unknown beyond the LOD nibble)
@@ -40,7 +40,7 @@ struct SceneB08List {
 // the scene and globals region F (render/cull_cpu_shapes.cpp) reads.
 
 
-/// Material::pass_flags bits region F tests (kMaterialSceneListBit: model/scene_b08_shapes.h)
+/// MaterialSetEntry::pass_flags bits region F tests (kMaterialSceneListBit: model/scene_b08_shapes.h)
 namespace MaterialPass {
 constexpr int kLocalLightCasterBit = 1;    // a local light's caster (the light lists)
 constexpr int kDepthShadowCasterBit = 2;   // a local depth shadow caster (model_lds_casters_add_a / _b with bit 2)

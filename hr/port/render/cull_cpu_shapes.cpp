@@ -981,7 +981,7 @@ uint32_t light_submit(const model::ShadowModel& model, model::LocalDepthShadow& 
     bool any = false;                                                   // sp+0x160
     for (uint32_t k = 0; k != n; k++) {
         const ModelShape* shape = model_shape_get(model, model.shape_ids[k]);   // 0x800a2fc4..0x800a2fdc blr
-        const model::Material& mat = model.resource->materials[shape->material_index];   // 0x800a2fe0..0x800a2ff0
+        const model::MaterialSetEntry& mat = model.resource->materials[shape->material_index];   // 0x800a2fe0..0x800a2ff0
         if (!(mat.pass_flags >> MaterialPass::kLocalLightCasterBit & 1)) continue;   // 0x800a2ff8 tbz #1
         const int32_t idx = sb.records_taken++;                         // 0x800a3004 ldadd
         if (idx >= LocalDepthShadow::kMaxRecords) continue;             // 0x800a3008 cmp; b.ge
@@ -992,7 +992,7 @@ uint32_t light_submit(const model::ShadowModel& model, model::LocalDepthShadow& 
         rec.pass_mask = CasterRecord::kAllPasses;                       // 0x800a3038
         rec.sub_index = 0;                                              // 0x800a303c
         rec.sort_key = 0;                                               // 0x800a3040
-        const model::Material& own = shape->model->resource->materials[shape->material_index];   // 0x800a3044..0x800a306c
+        const model::MaterialSetEntry& own = shape->model->resource->materials[shape->material_index];   // 0x800a3044..0x800a306c
         any = true;                                                     // 0x800a3078
         rec.state = (uint16_t)(((uint32_t)shape->flags << (RecordState::kGroupBit - ModelShape::kGroupBit) &
                                 1u << RecordState::kGroupBit) |
@@ -1034,7 +1034,7 @@ void c18_submit(const model::ShadowModel& model, model::SceneC18List& t, const m
         rec.pass_mask = CasterRecord::kAllPasses;                       // 0x800a2d30
         rec.sub_index = 0;                                              // 0x800a2d34
         rec.sort_key = 0;                                               // 0x800a2d38
-        const model::Material& own = shape->model->resource->materials[shape->material_index];   // 0x800a2d3c..0x800a2d58
+        const model::MaterialSetEntry& own = shape->model->resource->materials[shape->material_index];   // 0x800a2d3c..0x800a2d58
         rec.sub_index = (uint16_t)w30;                                  // 0x800a2d5c
         rec.state = (uint16_t)((own.state_class & RecordState::kClassMask) |
                                ((uint32_t)(shape->flags >> ModelShape::kGroupBit) & 1u) << RecordState::kGroupBit);   // and; bfi #4, #1

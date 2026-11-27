@@ -15,7 +15,7 @@ uint32_t model_scene_b08_shapes_add(SceneB08List& o, const ShadowModel& model) {
     uint32_t any = 0;                                                      // w22
     for (uint32_t k = 0; k != n; k++) {                                    // x21 (byte offset 2k)
         const ModelShape* shape = model_shape_get(model, model.shape_ids[k]);   // 0x8051a8b4..0x8051a8c8 blr
-        const Material& mat = model.resource->materials[shape->material_index];   // 0x8051a8cc..0x8051a8d8
+        const MaterialSetEntry& mat = model.resource->materials[shape->material_index];   // 0x8051a8cc..0x8051a8d8
         if (!(mat.pass_flags >> kMaterialSceneListBit & 1)) continue;      // 0x8051a8e0 tbz #5
         const RecordPool& pool = *o.record_pool;                           // 0x8051a8e4
         any = 1;                                                           // 0x8051a8ec
@@ -26,7 +26,7 @@ uint32_t model_scene_b08_shapes_add(SceneB08List& o, const ShadowModel& model) {
         rec.pass_mask = CasterRecord::kAllPasses;                          // 0x8051a90c
         rec.sub_index = 0;                                                 // 0x8051a910
         rec.sort_key = 0;                                                  // 0x8051a914
-        const Material& own = shape->model->resource->materials[shape->material_index];   // 0x8051a918..0x8051a93c
+        const MaterialSetEntry& own = shape->model->resource->materials[shape->material_index];   // 0x8051a918..0x8051a93c
         rec.sub_index = 0;                                                 // 0x8051a940
         rec.state = (uint16_t)(((uint32_t)shape->flags << (RecordState::kGroupBit - ModelShape::kGroupBit) &
                                 1u << RecordState::kGroupBit) |

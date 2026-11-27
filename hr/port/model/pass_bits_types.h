@@ -7,8 +7,9 @@
 //
 // The same engine objects elsewhere, each port keeping the layout it was verified with:
 //   PassMaterialSet = render::ShapePassBits (render/cull_cpu_shapes_types.h), cull::ModelCullParams and
-//   cull::CubeModelParams (cull/types.h), model::ModelResource (model/unit_draw.h); MaterialSetEntry =
-//   model::Material (model/unit_draw.h); PassShape = model::ModelShape (model/unit_draw.h) and the shape def /
+//   cull::CubeModelParams (cull/types.h), model::ModelResource (model/unit_draw.h); MaterialSetEntry is the one type
+//   for the 0x14-byte material entries (model/unit_draw.h's ModelResource uses it); PassShape = model::ModelShape
+//   (model/unit_draw.h) and the shape def /
 //   ShapeItemObject (model/shape_item_setup_types.h); ViewParamMaterial is block::Material (block/types.h) seen with the
 //   shading's +0x88.
 //
@@ -89,7 +90,8 @@ struct MaterialSetEntry {
     uint32_t state = 0;        // +0x00: see MaterialState (port)
     uint32_t flags = 0;        // +0x04: see MaterialFlag (port)
     uint32_t pass_bits = 0;    // +0x08: written by model_shape_pass_bits_build
-    uint16_t pass_flags = 0;   // +0x0e: PassMaterialSet::pass_flags_any is their OR (port)
+    uint16_t pass_flags = 0;   // +0x0e: PassMaterialSet::pass_flags_any is their OR (port); bit 1 a local light's caster,
+                               // bit 2 a local depth shadow caster, bit 5 [scene+0xb08]'s list
     uint8_t state_class = 0;   // +0x10: bits 0..2 the class the pass bits switch on (port)
     uint8_t cascade_mask = 0;  // +0x12: bits 0..3 the cascades the material casts into (model_cascade_mask_build)
 };
