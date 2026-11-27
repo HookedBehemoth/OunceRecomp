@@ -1,4 +1,5 @@
-// UNVERIFIED (static RE on 2026-11-27; not checked by line, no run)
+// Verified 2026-11-27 by hr/port/tests/occluder_build (the engine emulated, 1500 cases of each kind, seeds 1..3 and 7,
+// g++ and clang++); static RE, not checked by line
 //
 // Ports:
 //   cull_grid_occluder        0x80822260 (282 instructions)

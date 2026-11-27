@@ -1,4 +1,4 @@
-// The depth grid staging fill and its upload; the overview is in cull/depth_grid.h. UNVERIFIED.
+// The depth grid staging fill and its upload; the overview is in cull/depth_grid.h. Verified (tests/occluder_build).
 #include "port/cull/depth_grid.h"
 
 #include <cstring>

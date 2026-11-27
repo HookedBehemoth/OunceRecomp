@@ -1,4 +1,4 @@
-// The CPU occluder build; the overview is in cull/occluder_build.h. UNVERIFIED.
+// The CPU occluder build; the overview is in cull/occluder_build.h. Verified (tests/occluder_build).
 #include "port/cull/occluder_build.h"
 
 #include <cfloat>

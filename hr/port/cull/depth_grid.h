@@ -1,4 +1,5 @@
-// UNVERIFIED (static RE on 2026-11-27; not checked by line, no run)
+// Verified 2026-11-27 by hr/port/tests/occluder_build (the engine emulated, 1500 cases of each kind, seeds 1..3 and 7,
+// g++ and clang++); static RE, not checked by line
 //
 // Ports:
 //   job_calc_runner 0x80099e58..0x8009a0ec with 0x8009b1cc..0x8009b1f0 (the depth grid staging fill; one segment of
