@@ -79,11 +79,12 @@ struct CascadeFitRecord {
 
 /// sun_shadow_cascade_setup's x1 (F+0x152c): the read fields
 struct CascadeFitState {
-    float view[12] = {};                  // +0x00: 3x4, the light's view (f_80733620 reads it; UNVERIFIED, added with
-                                          // shadow/cascade_light_basis.cpp)
-    float proj[16] = {};                  // +0x30: 4x4, the light's projection (f_80733620 copies it; UNVERIFIED)
+    float view[12] = {};                  // +0x00: 3x4, the light's view (f_80733620 / f_8356a8f0 read it: ldp s /
+                                          // ldr q; verified 2026-11-27)
+    float proj[16] = {};                  // +0x30: 4x4, the light's projection (copied by ldr q +0x30..+0x60)
     uint8_t fit_type = 0;                 // +0x70 (F+0x159c; ldrb): 1: the LiSPSM fit and lit cull planes
 };
+static_assert(offsetof(CascadeFitState, proj) == 0x30);
 static_assert(offsetof(CascadeFitState, fit_type) == 0x70);
 
 /// The cascade delegate embedded in F (+0x15a8; F+0x15a0 points at it); shadow::CascadeDelegate is its reader's view

@@ -1,8 +1,10 @@
-// UNVERIFIED (tested by emulation: hr/port/tests/terrain_resource_slots; line verification pending)
+// Verified against 0x80a36390..0x80a364dc, 0x80a364e0..0x80a366b0, 0x80a35250..0x80a35274 and 0x808fa260..0x808fa29c
+// by line on 2026-11-27: 0 deviations fixed (the allocator comment corrected). Tested by emulation:
+// hr/port/tests/terrain_resource_slots.
 //
 // Which tscb file type lands in which node resource slot. Ports: f_80a36390 (84 instructions: the scene's texture
 // descriptor list, get or add by kind), f_80a364e0 (117: one node's resources from its area's file records: the slot
-// mask and the packed array), and the kind rule both callers inline (tera_scene_load_tscb 0x80a35250..0x80a35298 for
+// mask and the packed array), and the kind rule both callers inline (tera_scene_load_tscb 0x80a35250..0x80a35274 for
 // the scene's file types, f_808fa230 0x808fa260..0x808fa270 for an area's file records).
 //
 // The chain (C from the code):
@@ -22,7 +24,8 @@
 //
 // U (not reached by the port's callers): a list count < 0 or past 16 (the stack array of f_80a364e0 is 16 entries;
 // slot >= 16 writes over its frame), a resource whose kind has no descriptor (index -1: a store below the stack array
-// and bit 31), an empty free list in f_80a36390 (a store through null).
+// and bit 31), an empty free list in f_80a36390 (a store through null), no allocator object in f_80a364e0 (node +0x10
+// = null, then the 0 end store goes through null).
 #pragma once
 
 #include <cstdint>
@@ -57,8 +60,10 @@ struct TeraNodeResourceSlots {
 struct TeraNodeResourceHooks {
     /// the callback object's vfunc +0 (f_808fa230 for the loader): the resource of record i, or null
     virtual const void* resource(int32_t i) = 0;
-    /// the allocation of `bytes` (8 x count(mask) + 8) at alignment 8: [g_84e9f498] == 0: heap_aligned_alloc(8, ..);
-    /// else the allocator argument's vfunc +0x30 (a null argument: the TLS slot's +0x88, else [g_84e9f498] + 8)
+    /// the allocation of `bytes` (8 x count(mask) + 8, 32-bit) at alignment 8 (0x80a365d8..0x80a366a8):
+    /// [g_84e9f498] == 0: heap_aligned_alloc(8, bytes); else obj->vfunc[+0x30](obj, bytes, 8), obj the allocator
+    /// argument, or when that is null the object at [tls + 0x88] (tls = os_get_tls_value([[g_84cb4890] + 0x48])), or at
+    /// [[g_84e9f498] + 8] when tls is 0; that object null: no call, the array is null
     virtual const void** alloc(uint32_t bytes) = 0;
     virtual ~TeraNodeResourceHooks() = default;
 };

@@ -8,7 +8,7 @@ A node's resource of slot s is `node->resources[popcount(node->resource_mask & ~
 type comes from the scene's texture descriptor list (scene +0x80; the drawer reads the same list as S+0x80 / +0x88).
 The rule is ported in resource_slots.{h,cpp} (tests/terrain_resource_slots):
 
-1. A file type word t has the kind `rotl8((t >> 8) & 0xff, 3)` (C: tera_scene_load_tscb 0x80a35250..0x80a35268 for
+1. A file type word t has the kind `rotl8((t >> 8) & 0xff, 3)` (C: tera_scene_load_tscb 0x80a35250..0x80a35274 for
    the scene's types, f_808fa230 0x808fa260..0x808fa270 for an area's file records). Kind 7 means none.
 2. tera_scene_load_tscb empties the list. Then, for each file type record in the tscb's order (header +0x30 count,
    +0x70 table), it gets or adds the descriptor of that kind (f_80a36390). A new descriptor's slot is the list count

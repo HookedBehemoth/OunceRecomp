@@ -1,4 +1,6 @@
-// UNVERIFIED f_807339c0 (look_at_camera_update; 130 instructions, 0x807339c0..0x80733bc8, whole)
+// f_807339c0 (look_at_camera_update; 130 instructions, 0x807339c0..0x80733bc8, whole)
+// Verified against 0x807339c0..0x80733bc4 by line on 2026-11-27: 0 deviations fixed (the double NaN helpers checked
+// against FPProcessNaNs / FPProcessNaNs3 and FPMulAdd's inf x 0 rule; fnmsub negates the addend before them).
 // Test: hr/port/tests/cascade_light_basis/ (with f_80733620, which calls it).
 //
 // sead's LookAtCamera matrix update (the LookAt camera's vtable slot: pointers at 0x84c18aa8, 0x84c18ae0 and

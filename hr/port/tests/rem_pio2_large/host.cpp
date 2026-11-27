@@ -1,6 +1,6 @@
 // Runs hr/port/math/rem_pio2_large.cpp's math_rem_pio2_large on the cases emu.py wrote and compares y[0..3] (the
 // words the engine wrote over the random fill, the rest left as they were) and the return value with the engine's,
-// bitwise (no NaN arises: the inputs are finite chunks).
+// bitwise (no NaN arises: the inputs are finite chunks); then scalbn's cases (results bitwise, NaN-class equal).
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/rem_pio2_large/host.cpp
 //        hr/port/math/rem_pio2_large.cpp -o <scratch>/rem_pio2_large
 // Run: <scratch>/rem_pio2_large <cases.bin>
@@ -35,7 +35,26 @@ int main(int argc, char** argv) {
                             (unsigned long long)yp[2]);
         }
     }
-    std::printf("%u cases (prec 0..3: %ld %ld %ld %ld), %ld differ\n", n, per_prec[0], per_prec[1], per_prec[2],
-                per_prec[3], bad);
-    return bad != 0;
+    uint32_t ns;
+    long sbad = 0;
+    if (std::fread(&ns, 4, 1, f) != 1) return std::printf("short scalbn section\n"), 1;
+    for (uint32_t c = 0; c < ns; ++c) {
+        uint64_t xb, r;
+        int32_t k;
+        if (std::fread(&xb, 8, 1, f) != 1 || std::fread(&k, 4, 1, f) != 1 || std::fread(&r, 8, 1, f) != 1)
+            return std::printf("short scalbn case %u\n", c), 1;
+        double x, y;
+        std::memcpy(&x, &xb, 8);
+        y = hr::port::math::math_scalbn(x, k);
+        uint64_t q;
+        std::memcpy(&q, &y, 8);
+        const bool nan_e = (r & 0x7ff0000000000000ull) == 0x7ff0000000000000ull && (r & 0xfffffffffffffull);
+        const bool nan_p = (q & 0x7ff0000000000000ull) == 0x7ff0000000000000ull && (q & 0xfffffffffffffull);
+        if (q != r && !(nan_e && nan_p) && sbad++ < 10)
+            std::printf("scalbn %016llx %d: engine %016llx port %016llx\n", (unsigned long long)xb, k,
+                        (unsigned long long)r, (unsigned long long)q);
+    }
+    std::printf("%u cases (prec 0..3: %ld %ld %ld %ld), %ld differ; %u scalbn cases, %ld differ\n", n, per_prec[0],
+                per_prec[1], per_prec[2], per_prec[3], bad, ns, sbad);
+    return bad != 0 || sbad != 0;
 }

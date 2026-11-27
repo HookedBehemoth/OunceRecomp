@@ -108,7 +108,7 @@ public:
     /// square is the scene root's at that level around the square. -1: a null node (the finest area with the file)
     /// scene: the selection's TeraScene's load name as the game passed it (e.g. "TerrainArc/HyruleField_02"), which
     /// picks the scene the record's textures come from (empty: not handed over, the first scene holding the square)
-    bool make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const int levels[6], const std::string& scene, const std::vector<uint8_t>& user1,
+    bool make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const int levels[6], const std::string& scene, const float root[3], const std::vector<uint8_t>& user1,
               Draw& out, std::string& why);
     TerrainTiles();
     ~TerrainTiles();

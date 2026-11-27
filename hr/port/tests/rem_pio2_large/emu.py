@@ -75,6 +75,22 @@ def main():
         out.write(struct.pack('<iii', e0, nx, prec)); out.write(struct.pack('<14d', *(x + [0.0] * (14 - nx))))
         out.write(y0); out.write(bytes(uc.mem_read(YA, 32)))
         out.write(struct.pack('<i', uc.reg_read(UC_ARM64_REG_W0) - (1 << 32) if uc.reg_read(UC_ARM64_REG_W0) >> 31 & 1 else uc.reg_read(UC_ARM64_REG_W0) & 0xffffffff))
+    # scalbn 0x8575b9a0 alone: random doubles (normal, subnormal, 0, inf, NaN) and n over the whole int range
+    ns = n
+    out.write(struct.pack('<I', ns))
+    for i in range(ns):
+        r = rng.random()
+        xb = rng.getrandbits(64) if r < 0.6 else rng.choice([0, 1 << 63, 0x7ff0000000000000, 0xfff0000000000000,
+                                                              0x7ff8000000000000, 1, 0x000fffffffffffff, 0x0010000000000000,
+                                                              0x7fefffffffffffff, 0x3ff0000000000000])
+        r = rng.random()
+        k = (rng.randint(-3000, 3000) if r < 0.6 else rng.randint(-(1 << 31), (1 << 31) - 1) if r < 0.8 else
+             rng.choice([1023, 1024, 2046, 2047, 3069, 3070, -1022, -1023, -1991, -1992, -2960, -2961, -(1 << 31),
+                         (1 << 31) - 1]))
+        uc.reg_write(UC_ARM64_REG_D0, xb); uc.reg_write(UC_ARM64_REG_X0, k & 0xffffffff)
+        uc.reg_write(UC_ARM64_REG_SP, STK + 0x8000); uc.reg_write(UC_ARM64_REG_LR, RET)
+        uc.emu_start(0x8575b9a0, RET, count=1000)
+        out.write(struct.pack('<QiQ', xb, k, uc.reg_read(UC_ARM64_REG_D0) & 0xffffffffffffffff))
     out.close()
     miss = [hex(a) for a in range(0x857528c0, 0x85753b70, 4) if a not in cov]
     sys.stderr.write(f'{len(miss)} instructions not reached: ' + ' '.join(miss) + '\n')

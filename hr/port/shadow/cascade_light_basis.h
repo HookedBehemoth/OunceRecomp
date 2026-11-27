@@ -1,7 +1,12 @@
-// UNVERIFIED f_80733620 (cascade_light_basis; 231 instructions, 0x80733620..0x807339bc, whole); f_8356a8f0
+// f_80733620 (cascade_light_basis; 231 instructions, 0x80733620..0x807339bc, whole); f_8356a8f0
 // (cascade_light_basis_type2; 76, 0x8356a8f0..0x8356aa1c, whole) with its callees f_8356aa20 (43, whole; inlined in
 // f_80733620 as B2..B7), f_8356aad0 (33, whole; f_80733620's B8 / B22) and f_80730ec0 (light_view_look_at; 95, whole);
 // f_807339c0 (math/look_at.cpp) native
+// Verified against 0x80733620..0x807339bc, 0x8356a8f0..0x8356aa1c, 0x8356aa20..0x8356aacc, 0x8356aad0..0x8356ab50 and
+// 0x80730ec0..0x80731038 by line on 2026-11-27: 0 deviations fixed. f_80733620's B24 (the infinite-length up) is
+// unreachable: c is a unit vector, 0, a NaN vector or the fallback, never of infinite length. The fadd order of at
+// (d + eye here, eye + d in f_80730ec0) is unobservable: at only feeds f_807339c0's compares (unordered either way)
+// and eye - at, where a NaN eye component (always quiet) wins over the at component.
 // Test: hr/port/tests/cascade_light_basis/ (emu.py runs the engine under unicorn, host.cpp compares).
 //
 // Defines sun_shadow_cascade_setup.h's hook cascade_light_basis (x0 the fit state F+0x152c, x1 R+0x158, x2 R+0x188,

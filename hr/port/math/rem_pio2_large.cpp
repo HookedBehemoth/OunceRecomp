@@ -138,7 +138,7 @@ double math_scalbn(double x, int32_t n) {
 
 int32_t math_rem_pio2_large(const double* x, double* y, int32_t e0, int32_t nx, int32_t prec) {
     int32_t jz, jx, jv, jp, jk, carry, n, iq[20], i, j, k, m, q0, ih;
-    double z, fw, f[20], fq[20], q[20];
+    double z, fw, f[20], fq[20] = {}, q[20];   // (fq zeroed for the compiler's flow check only: every read is written first)
 
     jk = kInitJk[prec];
     jp = jk;

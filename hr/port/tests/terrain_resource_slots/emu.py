@@ -60,6 +60,7 @@ def run(pc, args):
     uc.reg_write(UC_ARM64_REG_X30, END)
     uc.ctl_flush_tb()
     uc.emu_start(pc, END)
+    assert uc.reg_read(UC_ARM64_REG_PC) == END, hex(uc.reg_read(UC_ARM64_REG_PC))
     return uc.reg_read(UC_ARM64_REG_X0)
 
 def fill(rng):

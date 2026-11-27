@@ -1,4 +1,8 @@
-// UNVERIFIED f_835688b0 (sun_shadow_cascades_finish; 1019 instructions, 0x835688b0..0x8356989c, whole) as a pass port
+// f_835688b0 (sun_shadow_cascades_finish; 1019 instructions, 0x835688b0..0x8356989c, whole) as a pass port
+// Verified against 0x835688b0..0x8356989c by line on 2026-11-27: 0 deviations fixed (the hook order and arguments,
+// the three passes per layer, the variation choice and its csel lo fallback, the uniform slots and values, both target
+// descriptions, the viewport and framebuffer words, the dirty / layer / slice updates; the stage keys and the
+// RegisterUBO offsets are the archive's, not the code's).
 // Test: hr/port/tests/sun_shadow_vsm_pass/ (emu.py runs the engine under unicorn with every callee logged, host.cpp
 // replays the log through the hooks below).
 //

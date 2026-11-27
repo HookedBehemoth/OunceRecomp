@@ -446,7 +446,7 @@ TerrainTiles::~TerrainTiles() {
     for (auto& [id, im] : m->images) m->pool->remove_image(id), m->dev->free_image(im);
 }
 
-bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const int levels[6], const std::string& scene,
+bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const int levels[6], const std::string& scene, const float root[3],
                         const std::vector<uint8_t>& user1, Draw& d, std::string& why) {
     Impl& I = *m;
     if (shape >= shapes.size()) return why = "no shape " + std::to_string(shape), false;
@@ -459,8 +459,18 @@ bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, f
     if (want.size() > 5 && want.compare(want.size() - 5, 5, ".tscb") == 0) want.resize(want.size() - 5);
     Impl::Scene* S = nullptr;
     int ids[kKinds];
+    // (the square in the scene's own frame: the record's square is the world's, the stage's TeraScene root square
+    // (centre s root_x + offset_x, s root_z + offset_z, size s root_size: tera_ground_select's root item) is the scene
+    // file's square (centre rx + W / 2, rz + W / 2, size W); size 0: not handed over, the world's taken as the scene's)
+    const float wx0 = x0, wz0 = z0, ws = s;
+    auto local = [&](const Impl::Scene& c) {
+        if (!root || root[2] <= 0) return;
+        const float k = c.W / root[2];
+        x0 = (wx0 - root[0]) * k + c.rx + c.W / 2, z0 = (wz0 - root[1]) * k + c.rz + c.W / 2, s = ws * k;
+    };
     for (Impl::Scene& c : I.scenes) {
         if (!want.empty() && c.sc.scene != want) continue;
+        local(c);
         if (!(x0 + s / 2 >= c.rx && x0 + s / 2 <= c.rx + c.W && z0 + s / 2 >= c.rz && z0 + s / 2 <= c.rz + c.W)) continue;
         const float ts = levels[kHeight] >= 0 ? c.W / float(1u << levels[kHeight]) : 0.0f;
         if (I.texture(c, I.area_of(c, kKindId[kHeight], x0, z0, s, ts), kHeight) < 0) continue;
@@ -492,6 +502,7 @@ bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, f
         ids[k] = I.texture(*S, I.area_of(*S, kKindId[k == kNormal ? kHeight : k], x0, z0, s, ts), k);
     }
     char label[200];
+    x0 = wx0, z0 = wz0, s = ws;   // (the world's square again: the draw's)
     std::snprintf(label, sizeof label, "%s %s (%.3f, %.3f) %.3f m", S->sc.scene.c_str(), shapes[shape].name.c_str(), x0, z0, s);
     d = Draw{};
     d.shape = (uint32_t)shape, d.label = label, d.model = p.sm, d.program = p.index, d.info = p.sm->program(p.index), d.prog = p.p;

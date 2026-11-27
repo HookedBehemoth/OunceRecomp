@@ -1,4 +1,4 @@
-// UNVERIFIED (tested by emulation: hr/port/tests/terrain_resource_slots; line verification pending)
+// Verified against 0x80a36390..0x80a364dc and 0x80a364e0..0x80a366b0 by line on 2026-11-27: 0 deviations fixed
 #include "port/terrain/resource_slots.h"
 
 #include <cstring>

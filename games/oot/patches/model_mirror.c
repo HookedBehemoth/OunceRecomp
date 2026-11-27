@@ -1940,7 +1940,8 @@ PATCH_AT(0x806688c0, word(0xd503237f), before, none, mirror_pass_job_caller, x0,
    each, [O+0x6c8]: kept across frames unless flags bit 7) and the n = GW x GH grid samples (8 bytes each, [DBX+0x2cd8]).
    Block 0x818 (O after the build, at cull_cpu_shapes) stays the check value */
 enum { kGdSamples = 1u << 16, kGdLevels = 4096 };
-static _Thread_local struct { uint64_t O; uint32_t view; } s_gd_call;   /* (this thread's build: set at 0x80099db0, read at its return) */
+static _Thread_local struct { uint64_t O; uint32_t view; } s_gd_call;
+static _Thread_local struct { uint64_t DBX, O; uint32_t view; long long present; } s_gd_build;   /* (this thread's last build: the m23 grid's tie) */   /* (this thread's build: set at 0x80099db0, read at its return) */
 static void occluder_block(uint64_t O, uint8_t *b, uint32_t cap, uint32_t *len);
 static uint8_t s_gd_buf[64 + 0x38 + 8 + 0x40 + 0x270 + 0x738 + kGdLevels * 6 + kGdSamples * 8];
 static os_mutex s_gd_lock;
@@ -1991,6 +1992,7 @@ PATCH_AT(0x80099db0, word(0x91182101), before, none, mirror_grid_depth_inputs, x
     const uint32_t h[4] = {view, (uint32_t)n, nlev, 0};
     memcpy(b, &DBX, 8), memcpy(b + 8, &O, 8), memcpy(b + 16, h, 16);
     s_gd_call.O = O, s_gd_call.view = view;
+    s_gd_build.DBX = DBX, s_gd_build.O = O, s_gd_build.view = view, s_gd_build.present = hos_present_count;
     hr.engine_block(EB_GRID_DEPTH_IN | (view & 0xff), hos_present_count, b, (uint32_t)(p - b));
     static int told;
     if (told++ < 8)
@@ -2018,6 +2020,27 @@ PATCH_AT(0x80099db8, word(0xf85a83aa), before, none, mirror_grid_depth_out) {
     hos_log("model mirror: grid depth out view %u at present %lld: O %#llx, %u bytes", s_gd_call.view, (long long)hos_present_count,
             (unsigned long long)O, len);
     os_mutex_unlock(&lock);
+}
+/* ---- the grid the c3 member m23 (+0xc10..) gets (a check value), engine block EB_GRID_M23 | view: job_calc_runner
+   fills the staging vd + 0xd40 (hr/port/cull/depth_grid.h DepthGridStaging, 0x2420 bytes) from O after the occluder
+   build (0x80099e58..0x8009a0f0) and hands it to depth_grid_camera_write 0x80365b70 (x0 DBX = [sp+0x18] + 0x1c0, x1
+   the staging); ubo_view_camera_write's m23 copy reads the staging (VR+0x2e0). Taken at 0x8009a0f8 (add x0, x8, #0x1c0;
+   not a block start: B51 is 0x8009a0f0), x8 = [sp+0x18], x1 the staging, at the compared present, tied to this thread's
+   last build at 0x80099db0 (the 0x22000 / 0x22f00 blocks' call): {u64 DBX, u64 staging, u64 the build's O, u32 the
+   build's view, u32 1 when the build's DBX is this DBX and its present this one, else 0} then the 0x2420 bytes */
+PATCH_AT(0x8009a0f8, word(0x91070100), before, none, mirror_grid_m23, x8, x1) {
+    if (!level() || !hr.engine_block || !x1 || hos_present_count != dump_present()) return;
+    static _Thread_local uint8_t b[32 + 0x2420];
+    const uint64_t DBX = x8 + 0x1c0;
+    const uint32_t tied = s_gd_build.DBX == DBX && s_gd_build.present == hos_present_count;
+    const uint32_t h[2] = {s_gd_build.view, tied};
+    memcpy(b, &DBX, 8), memcpy(b + 8, &x1, 8), memcpy(b + 16, &s_gd_build.O, 8), memcpy(b + 24, h, 8);
+    if (!sread(x1, b + 32, 0x2420) && !block_read(x1, b + 32, 0x2420)) return;
+    hr.engine_block(EB_GRID_M23 | (s_gd_build.view & 0xff), hos_present_count, b, sizeof b);
+    static int told;
+    if (told++ < 8)
+        hos_log("model mirror: grid m23 at present %lld: DBX %#llx staging %#llx, the build's view %u O %#llx (%s)", (long long)hos_present_count,
+                (unsigned long long)DBX, (unsigned long long)x1, s_gd_build.view, (unsigned long long)s_gd_build.O, tied ? "tied" : "NOT TIED to this present's build");
 }
 /* (0x818's layout of O: O's first 0x6e0 bytes, the depth cells (w[O+0x5c0] · w[O+0x5c4], 8 bytes each, [O+0x668]), the
    pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]), the levels (w[O+0x6c0], 6 bytes, [O+0x6c8]); *len 0: unreadable or

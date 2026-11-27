@@ -254,8 +254,8 @@ struct CascadeTally {
 /// Step 3, model_instance_setup's block 4 and f_80513080 (instance_setup_cascade_masks, model_instance_setup_finish) on
 /// the unit's material set as handed over at 0x80515028; checked against view 0's e+4 / e+5 / e+8 per shape item as
 /// cull_cpu_shapes read them (Instance::shape_e4 / cascade_e5 / shape_e8)
-void run_cascade_step(const SceneInputs::ModelSetupInputs& s, const Instance& inst, UnitGraph& g, long long present, CascadeTally& t) {
-    const auto& c = s.cascade;
+void run_cascade_step(const SceneInputs::ModelSetupInputs& s, const SceneInputs::ModelSetupInputs::CascadeSetup& c, const Instance& inst,
+                      UnitGraph& g, long long present, CascadeTally& t) {
     const size_t nm = c.materials.size(), vc = c.view_count, ns = g.items.size();
     if (c.views.size() != nm * vc || c.view_params.size() != nm * vc || c.item_22.size() != ns || c.shape_spheres.size() < 4 * ns) {
         t.left["the hand-over's material, view or shape counts disagree"]++;
@@ -385,7 +385,9 @@ std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs
                                                    const std::vector<Instance>& instances, long long present, std::string& why) {
     std::vector<ModelSetupResult> out;
     std::map<std::string, int> left;
-    CascadeTally cascade_tally;
+    CascadeTally cascade_tally, cascade_now_tally;
+    const char* nd = std::getenv("HR_CASCADE_NOW");
+    const bool now_diag = nd && *nd;
     size_t units = 0, equal = 0, items = 0, items_equal = 0, logged = 0;
     for (const SceneInputs::ModelSetupInputs& s : in) {
         if (s.instance >= instances.size() || !instances[s.instance].model) {
@@ -424,7 +426,9 @@ std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs
         pm::instance_setup_occluder_flags(ctx, g.unit, g.unit, g.info, s.record_bit9_set ? 1u : 0u);
         ModelSetupResult res;
         res.instance = s.instance;
-        if (s.cascade.given) run_cascade_step(s, inst, g, present, cascade_tally);
+        if (s.cascade.given) run_cascade_step(s, s.cascade, inst, g, present, cascade_tally);
+        // (a diagnostic, HR_CASCADE_NOW: the same step on the inputs re-read at the compared present)
+        if (s.cascade_now.given && now_diag) run_cascade_step(s, s.cascade_now, inst, g, present, cascade_now_tally);
         for (const pm::ShapeItemObject& it : g.items) res.path_flags.push_back(it.path_flags);
         res.unit_2fc = g.unit.unit_flags;
         g_material_options.clear();
@@ -453,6 +457,7 @@ std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs
         out.push_back(std::move(res));
     }
     cascade_tally.log(present);
+    if (now_diag) std::fprintf(stderr, "hr: (the next line: the inputs re-read at the compared present)\n"), cascade_now_tally.log(present);
     char line[300];
     std::snprintf(line, sizeof line,
                   "hr port check: model setup items and occluder flags at present %lld: %zu units, %zu equal, %zu differ; items %zu equal of %zu", present,

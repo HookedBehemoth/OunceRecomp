@@ -1,4 +1,4 @@
-// UNVERIFIED f_835688b0 (1019 instructions, whole); see the header
+// f_835688b0 (1019 instructions, whole); verified by line on 2026-11-27 (see the header)
 #include "port/shadow/sun_shadow_vsm_pass.h"
 
 #include "port/math/a64_arith.h"
@@ -99,7 +99,8 @@ void sun_shadow_vsm_pass(ShadowTarget& t, const VsmPassInput& in, VsmPassHooks& 
         vp.rect[0] = x0;
         vp.rect[1] = ys > 0.0f ? 0.0f : ys;                                      // fcsel gt
         vp.rect[2] = x1;
-        vp.rect[3] = std::fmax(ys, 0.0f);                                        // fmaxnm
+        vp.rect[3] = std::fmax(ys, 0.0f);                                        // fmaxnm (ys is an int
+                                                                                 // converted: never NaN or -0)
     }
     h.set_viewport(vp, fb);                                                      // B3
     h.bind_quad_geometry();

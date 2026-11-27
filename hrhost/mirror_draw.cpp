@@ -1569,6 +1569,24 @@ void draw(const Job& job, CmpFrame* subst_out) {
         }
         logf("hr mirror draw at present %lld: render jobs' culls:%s; held:%s", (long long)present, jl.empty() ? " none" : jl.c_str(), hp.c_str());
     }
+    {   // (the m23 grid at depth_grid_camera_write (engine block 0x23300 | view, model_mirror.c mirror_grid_m23): a check
+        // value, at the present and tied to that present's occluder build only)
+        std::string gl;
+        for (uint32_t v = 0; v < 0x100; v++) {
+            const auto it = lit.engine_blocks.find(EB_GRID_M23 | v);
+            if (it == lit.engine_blocks.end()) continue;
+            const auto b = it->second.find(present);
+            if (b == it->second.end() || b->second.size() != 32 + 0x2420) {
+                gl += " [view " + std::to_string(v) + ": none at the present]";
+                continue;
+            }
+            uint32_t tied = 0;
+            std::memcpy(&tied, b->second.data() + 28, 4);
+            if (tied) scene.engine_grid_m23[v].assign(b->second.begin() + 32, b->second.end());
+            gl += " [view " + std::to_string(v) + (tied ? ": tied to the build]" : ": NOT TIED to the build, not taken]");
+        }
+        logf("hr mirror draw at present %lld: m23 grids at depth_grid_camera_write (check values):%s", (long long)present, gl.empty() ? " none" : gl.c_str());
+    }
     {   // (the view slots' own context copies (engine block 0x23200 | k, model_mirror.c mirror_view_slot_c3): check values,
         // the newest at or before the present)
         std::string vl;

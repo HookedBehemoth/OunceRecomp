@@ -2424,7 +2424,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // instances' engine values; their outputs are not drawn from yet)
     if (const std::vector<SceneInputs::ModelSetupInputs>* ms = scene.model_setup_inputs()) {
         std::string why;
-        model_setup_port_run(*ms, instances, -1, why);
+        model_setup_port_run(*ms, instances, ms->empty() ? -1 : ms->front().present, why);   // (the hand-over's present, block 0x21f00)
     }
     // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
     // (STOPGAP(xlu-order): the game's translucent order is untraced), the nearer of equal distances later)
@@ -2613,7 +2613,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         if (const std::vector<uint8_t>* ob = scene.engine_occluder(); ob && ob->size() >= 0x6e0) {
             const uint8_t* b = ob->data();
             auto rd = [&](size_t o, auto& v) { std::memcpy(&v, b + o, sizeof v); };
-            rd(0x0, eo.flags), rd(0x5c0, eo.depth_row_stride), rd(0x5c8, eo.depth_floor), rd(0x5d0, eo.grid_width), rd(0x5d2, eo.grid_height);
+            rd(0x0, eo.flags), rd(0x5c0, eo.depth_row_stride), rd(0x5c8, eo.depth_floor), rd(0x5d0, eo.grid_nx_minus_1), rd(0x5d2, eo.grid_ny_minus_1);
             int32_t rows = 0;   // (the cell rows: the current projection setup's ny, O+0x5c4; +0x5d2 is ny - 1)
             rd(0x5c4, rows);
             rd(0x5d4, eo.projection_scale), rd(0x5dc, eo.projection_offset), rd(0x6a0, eo.skip_depth), rd(0x6b0, eo.pyramid_cell_count),
@@ -3070,7 +3070,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     // (the levels of the record's texture entry's nodes, the main one and extras[0..4]: per kind its node)
                     const std::array<int, 6> lv = stage.entry_levels(p.record);
                     for (int j = 1; j < 6; j++) null_extras += lv[j] < 0;
-                    if (!tt->make(si, slot, p.mesh, c[0] - sz / 2, c[1] - sz / 2, sz, lv.data(), stage_sel.scene_path, u1, d, why)) {
+                    const auto& si_ = stage_sel.select_in;   // (the stage's TeraScene root square, world)
+                    const float root[3] = {si_.world_scale * si_.root_x + si_.offset_x, si_.world_scale * si_.root_z + si_.offset_z,
+                                           si_.given ? si_.world_scale * si_.root_size : 0.0f};
+                    if (!tt->make(si, slot, p.mesh, c[0] - sz / 2, c[1] - sz / 2, sz, lv.data(), stage_sel.scene_path, root, u1, d, why)) {
                         skipped[tt->shapes[si].name + ": " + why]++;
                         continue;
                     }

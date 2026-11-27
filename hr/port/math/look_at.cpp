@@ -1,4 +1,4 @@
-// UNVERIFIED f_807339c0 (130 instructions, whole); see the header
+// f_807339c0 (130 instructions, whole); verified by line on 2026-11-27 (see the header)
 #include "port/math/look_at.h"
 
 #include <bit>

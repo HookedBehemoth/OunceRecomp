@@ -1,5 +1,5 @@
-// UNVERIFIED f_80733620 (231 instructions, whole), f_8356a8f0 (76, whole) with f_8356aa20 (43), f_8356aad0 (33) and
-// f_80730ec0 (95, whole); see the header
+// f_80733620 (231 instructions, whole), f_8356a8f0 (76, whole) with f_8356aa20 (43), f_8356aad0 (33) and
+// f_80730ec0 (95, whole); verified by line on 2026-11-27 (see the header)
 #include "port/shadow/cascade_light_basis.h"
 
 #include <bit>

@@ -31,7 +31,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'terrain/view_setup.cpp',
     'terrain/grid_mesh.cpp',
     'terrain/normalmap_draw.cpp',
-    'terrain/resource_slots.cpp',
+    'terrain/resource_slots.cpp', 'terrain/height_bounds.cpp', 'terrain/view_ranges.cpp',
     'vfx/draw_method.cpp', 'vfx/water_caller.cpp', 'vfx/eset_draw.cpp', 'vfx/emitter_draw.cpp',
     'vfx/system_callbacks.cpp', 'vfx/renderer_module.cpp', 'vfx/particle_renderer.cpp', 'vfx/mesh.cpp',
     'vfx/renderer_setup.cpp', 'vfx/gsys_callback.cpp', 'vfx/view_kind_method.cpp', 'vfx/pass_water.cpp',
