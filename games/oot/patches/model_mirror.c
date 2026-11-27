@@ -132,6 +132,10 @@ static void log_line(const char *line) { hos_log("%s", line); }
    every send goes through eb_checked, which drops (and names once) an id no entry holds ---- */
 enum {
     EB_WATER_PRIMITIVE = 0x21900,   /* | shape (0 the surface, 0xb, 0xd): water_primitive_handover */
+    EB_VIEW_C3 = 0x21a00,           /* | b[E+8] (not 0): c3_block, the other views' c3 */
+    EB_FOLIAGE_STATE = 0x21b00,     /* mirror_foliage_state */
+    EB_TERA_MASK_IN = 0x21c00,      /* | camera << 4 | tera view: mirror_tera_mask_inputs */
+    EB_TERA_SELECT_IN = 0x21d00,    /* | stage slot: mirror_tera_select_entry */
 };
 static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {3, 1, "c3: the main view's gsys_context copy"},
@@ -157,6 +161,10 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {0x21700, 1, "the local depth shadow inputs"},
     {0x21800, 1, "the effect state"},
     {EB_WATER_PRIMITIVE, 0x10, "the water primitives | shape"},
+    {EB_VIEW_C3, 0x100, "the other views' c3 | b[E+8]"},
+    {EB_TERA_MASK_IN, 0x100, "tera_view_mask_build's inputs | camera << 4 | tera view"},
+    {EB_TERA_SELECT_IN, 0x10, "tera_ground_select's inputs | stage slot"},
+    {EB_FOLIAGE_STATE, 1, "the foliage placement's state (mode word, occlusion depth data, fluid velocity texture)"},
     {0x40000000u, 0x01000000u, "the render job records | pass << 16 | view << 8 | w21"},
 };
 static void (*eb_raw)(uint32_t, long long, const uint8_t *, uint32_t);
@@ -1153,27 +1161,30 @@ PATCH_AT(0x8034d4cc, word(0xa9544ff4), before, none, mirror_water_list_exit) {
    c6 (which 6): the main view's environment item [scene+0x990], 0x8d0 bytes (item + k is c6 +0x1f0 + k), after
    scene_env_procedural_update 0x80494700 (phase 0: w[a1+0x10] == 0; the main view: b[[a1+8]+8] == 0) returns to
    scene_env_state 0x8049438c. */
-static long long s_c3_present = -1;
-static uint64_t s_c3_copy;
-static uint32_t s_c3_size;
+/* (per view element b[E+8]: 0 the main view, engine block 3; any other, engine block 0x21a00 | b[E+8] (the cascades'
+   shadow cameras among them), each read one B693 of its own view later, as the main view's) */
+static long long s_c3_present[0x100];
+static uint64_t s_c3_copy[0x100];
+static uint32_t s_c3_size[0x100];
 static void c3_block(uint64_t E, uint64_t view, uint64_t copy) {
     if (!level() || !hr.engine_block) return;
     uint8_t e8 = 0xff;
-    sread(E + 8, &e8, 1);
-    if (e8 != 0) return;
-    if (s_c3_copy && s_c3_size && s_c3_size <= 0x4000 && hos_guest_range(s_c3_copy, s_c3_size)) {   /* (0x3500 in the HF run) */
-        static uint8_t b[0x4000];
+    if (!sread(E + 8, &e8, 1)) return;
+    const int near_dump = s_c3_present[e8] <= dump_present() && s_c3_present[e8] + 4 >= dump_present();   /* (the other views: near the dump only) */
+    if ((!e8 || near_dump) && s_c3_copy[e8] && s_c3_size[e8] && s_c3_size[e8] <= 0x4000 && hos_guest_range(s_c3_copy[e8], s_c3_size[e8])) {   /* (0x3500 in the HF run) */
+        static _Thread_local uint8_t b[0x4000];
         /* (the copies live in a GPU-visible buffer process_vm_readv does not read: copied as the game's own stores reach it) */
-        memcpy(b, GP(s_c3_copy), s_c3_size);
-        hr.engine_block(3, s_c3_present, b, s_c3_size);
+        memcpy(b, GP(s_c3_copy[e8]), s_c3_size[e8]);
+        hr.engine_block(e8 ? EB_VIEW_C3 | e8 : 3, s_c3_present[e8], b, s_c3_size[e8]);
     }
     uint32_t size = 0;
     sread(view + 0x420, &size, 4);
-    s_c3_copy = copy, s_c3_size = size, s_c3_present = hos_present_count;
+    s_c3_copy[e8] = copy, s_c3_size[e8] = size, s_c3_present[e8] = hos_present_count;
 }
 PATCH_AT(0x80082d28, word(0x17fff929), before, none, mirror_c3_block, x22, x21, x10) { c3_block(x22, x21, x10); }
 /* (job_scheduler_virtual's twin B258 0x80084b1c..0x80084be0: E = x20, view = x22, the copy x25, before m15's store) */
 PATCH_AT(0x80084bd4, word(0xf8286b29), before, none, mirror_c3_block_v, x20, x22, x25) { c3_block(x20, x22, x25); }
+static uint64_t s_main_occluder;   /* (the main view's O = [V+0x818] last handed over as block 0x818) */
 /* ---- cull_cpu_shapes 0x8009bb80 (x0 the model, w1 the flags, x2 the views (0x830 bytes each), w3 their count): the
    engine-read cull inputs (docs/graphics/zoo-inputs.md "Engine-computed inputs"). Per call: the model's cull flags
    F = h[model+0x10] & w1 (bit 4 the occluder path). Once per present: the main view's (h[V+0] == 0) occluder
@@ -1231,6 +1242,7 @@ PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x
             if (F && sread(F + 0x108, c, 0x40) && sread(F + 0x1c8, c + 0x40, 8)) hr.engine_block(0x20300 | k, pc, c, sizeof c);
         }
         const uint64_t O = rq(V + 0x818);
+        __atomic_store_n(&s_main_occluder, O, __ATOMIC_RELEASE);
         static uint8_t b[0x6e0 + (1u << 21)];
         if (!O || !sread(O, b, 0x6e0)) return;
         int32_t stride; uint16_t H; uint32_t npyr, nlev;
@@ -1708,6 +1720,57 @@ static void foliage_blocks_handover(void) {
    +0..+0xd7, b[[[em+0x88]+0x30]+0x88]}, then the emitter's renderers [[em+0x50]][r], r < w[em+0x58]: {guest, bytes
    +0..+0x21f, w[[r+0x1f0]], w[[r+0x218]]}) */
 static uint8_t s_vfx_buf[0x200000];
+/* (the foliage placement's game state, engine block EB_FOLIAGE_STATE, at vegetation_mesh_placement 0x808833e0 (x0 the
+   culling context), once a present near the dump (the reads the function makes at 0x80883458..0x808834ac, 0x808849fc):
+   - w[ctx+0x138]: the mode word (masked & 0x1844 at 0x80883540, & 0x1814 at 0x808839b4 / 0x80883b7c / 0x80883a9c);
+   - the occlusion depth data: l6 = [[[[[g_84c9e880]]+0x58]]+0x1b70]+0x10, b3 = b[l6+0x1d3], the block record
+     R = l6 + 0x90·b3 + 0x2d70 that cull_header_bind_named binds as "AglOcclusionDepthData" (0x808837bc, 0x80883efc,
+     0x808846a0, 0x80884320): R's 0x90 bytes (cull_lists.c Block: cpu +0x18, size +0x40) and the size bytes at its cpu;
+   - the fluid velocity texture bound at slot 0 (f_802a67c0 0x808836f8 ..): F = [[[[g_84c9e740]]+0x1e8]+0xb68]; when
+     b[F+0x30] == 1 T = [F+0x80] + 0xe70, else T = [[[g_84ca2d50]]+0x18] (0x808849fc); T's texture id w[T+0x68] and
+     sampler id h[T+0xf2] (the ids f_802a67c0 binds; -1: no bind) and T's first 0x100 bytes.
+   Layout: {u32 w138, u32 b3, u64 l6, u64 R, u64 F, u32 b[F+0x30], u32 tex id, u64 T, u32 h sampler id, u32 n}, R's 0x90
+   bytes, n bytes of R's cpu, T's 0x100 bytes) */
+static long long s_fol_state_present = -1;
+static uint8_t s_fol_state_buf[0x48 + 0x90 + 0x10000 + 0x100];
+PATCH_AT(0x808833e0, word(0xd503237f), before, none, mirror_foliage_state, x0) {
+    if (!level() || !hr.engine_block || !x0 || hos_present_count > dump_present() || hos_present_count + 4 < dump_present()) return;
+    if (__atomic_exchange_n(&s_fol_state_present, hos_present_count, __ATOMIC_ACQ_REL) == hos_present_count) return;
+    uint8_t *b = s_fol_state_buf;
+    memset(b, 0, 0x48 + 0x90);
+    uint32_t w138 = 0, b3 = 0, gate = 0, tex = 0xffffffffu, samp = 0xffff, n = 0;
+    sread(x0 + 0x138, &w138, 4);
+    const uint64_t A = rq(rq(hos_img_addr(0x84c9e880))), C = A ? rq(rq(A + 0x58)) : 0, D = C ? rq(C + 0x1b70) : 0;
+    const uint64_t l6 = D ? rq(D + 0x10) : 0;
+    if (l6) sread(l6 + 0x1d3, &b3, 1);
+    const uint64_t R = l6 ? l6 + 0x90ull * b3 + 0x2d70 : 0;
+    const uint64_t S = rq(rq(hos_img_addr(0x84c9e740))), S2 = S ? rq(S + 0x1e8) : 0, F = S2 ? rq(S2 + 0xb68) : 0;
+    if (F) sread(F + 0x30, &gate, 1);
+    uint64_t T = 0;
+    if (F && gate == 1) {
+        const uint64_t v = rq(F + 0x80);
+        T = v ? v + 0xe70 : 0;
+    } else {
+        const uint64_t G = rq(rq(hos_img_addr(0x84ca2d50)));
+        T = G ? rq(G + 0x18) : 0;
+    }
+    if (T) sread(T + 0x68, &tex, 4), sread(T + 0xf2, &samp, 2);
+    uint32_t o = 0x48;
+    if (R) sread(R, b + o, 0x90);
+    {
+        uint64_t cpu = 0;
+        uint32_t size = 0;
+        memcpy(&cpu, b + o + 0x18, 8), memcpy(&size, b + o + 0x40, 4);
+        if (cpu && size && size <= 0x10000 && hos_guest_range(cpu, size)) memcpy(b + o + 0x90, GP(cpu), size), n = size;
+    }
+    o += 0x90 + n;
+    memset(b + o, 0, 0x100);
+    if (T) sread(T, b + o, 0x100);
+    o += 0x100;
+    memcpy(b, &w138, 4), memcpy(b + 4, &b3, 4), memcpy(b + 8, &l6, 8), memcpy(b + 0x10, &R, 8), memcpy(b + 0x18, &F, 8);
+    memcpy(b + 0x20, &gate, 4), memcpy(b + 0x24, &tex, 4), memcpy(b + 0x28, &T, 8), memcpy(b + 0x30, &samp, 4), memcpy(b + 0x34, &n, 4);
+    hr.engine_block(EB_FOLIAGE_STATE, hos_present_count, b, o);
+}
 static long long s_vfx_present = -1;
 static void vfx_put(uint32_t *o, const void *v, uint32_t n) {
     if (*o + n > sizeof s_vfx_buf) return;
@@ -2472,6 +2535,271 @@ PATCH_AT(0x83a74380, word(0x900091cb), before, none, mirror_tera_selection, sp) 
     while (k < 4 && s_tg_stage_seen[k] && s_tg_stage_seen[k] != S) k++;
     if (k < 4 && !s_tg_stage_seen[k]) s_tg_stage_seen[k] = S, tg_stage(S, tv);
     os_mutex_unlock(&s_tg_lock);
+}
+/* ---- the terrain ports' inputs (hr/terrain_port.cpp; SceneInputs::TerrainSelection::mask_in / select_in). The blocks
+   above (records, seams, post, mask) stay the check values.
+   - EB_TERA_MASK_IN | camera << 4 | tera view: tera_view_mask_build's arguments at its call in f_83a741c0, read at
+     0x83a74378 (strb w8, [sp], the last store before bl 0x83a7437c; x4 = x12 the camera record (0x83a74368), w7 the
+     record count (0x83a74370), [sp+8] = 0 (0x83a74374), w8 the cascade byte [sp]; x1 the stage S, w2 the tera view, w3 the
+     camera, x5 the occluder, s0 the far override). Every present. Layout: {u32 tera view, u32 camera, u32 w7, u32 w[sp+8],
+     f32 s0, u8 w8, u8 x5 != 0, u8 x5 == the main view's O (s_main_occluder), u8 cascades read, u64 x5, u64 that O}, the
+     camera record's 0x270 bytes, u32 deformable count n, n x {u8 group +0x28, 3 x u8 0, f32 +0x68, f32 +0x6c, u32 +0x294}
+     (S+0x2d58's list from head.next to the head, object = node - w[S+0x2d6c]; the call locks S+0x2d38 itself, read here
+     unlocked); with camera 5..8 the cascade system G2 = [[[g_84eb0cf8]+0x68]+0x138]: {u8 X+0x4e0, X+0xa40, X+0x19f8, u8 0,
+     u32 G2+0xe40, u32 view count w[G2+0xd58]} (X = [G2+0xae8]), per view at [G2+0xd60] + 0x15d0 v: {u32 count w+0x388},
+     per cascade at [+0x390] + 0x628 c: {i32 +0x490, 24 x 16 bytes +0x494}. */
+enum { kTmDeform = 256, kTmViews = 8, kTmCascades = 8 };
+static uint8_t s_tm_buf[48 + 0x270 + 4 + kTmDeform * 16 + 16 + kTmViews * (4 + kTmCascades * (4 + 24 * 16))];
+static os_mutex s_tm_lock;
+PATCH_AT(0x83a74378, word(0x390003e8), before, none, mirror_tera_mask_inputs, sp, x1, w2, w3, x4, x5, w7, w8, s0) {
+    if (!level() || !hr.engine_block || !x1) return;
+    os_mutex_lock(&s_tm_lock);
+    uint8_t *b = s_tm_buf, *p = b + 48;
+    uint32_t sp8 = 0;
+    sread(sp + 8, &sp8, 4);
+    const uint64_t mo = __atomic_load_n(&s_main_occluder, __ATOMIC_ACQUIRE);
+    const uint32_t cam = w3 & 0xff, tv = w2 & 0xff;
+    if (!x4 || !sread(x4, p, 0x270)) memset(p, 0, 0x270);
+    p += 0x270;
+    /* (the deformables) */
+    uint8_t *pn = p;
+    p += 4;
+    uint32_t nd = 0, cnt = 0;
+    int32_t off = 0;
+    sread(x1 + 0x2d68, &cnt, 4), sread(x1 + 0x2d6c, &off, 4);
+    if (cnt) {
+        const uint64_t head = x1 + 0x2d58;
+        for (uint64_t n = rq(head + 8); n && n != head && nd < kTmDeform; n = rq(n + 8), nd++) {
+            const uint64_t o = n - (int64_t)off;
+            uint8_t g = 0;
+            sread(o + 0x28, &g, 1);
+            p[0] = g, p[1] = p[2] = p[3] = 0;
+            if (!sread(o + 0x68, p + 4, 8)) memset(p + 4, 0, 8);
+            if (!sread(o + 0x294, p + 12, 4)) memset(p + 12, 0, 4);
+            p += 16;
+        }
+    }
+    memcpy(pn, &nd, 4);
+    /* (the cascade system, on the cascade cameras) */
+    uint8_t casc = 0;
+    if (cam >= 5 && cam <= 8) {
+        const uint64_t g0 = rq(hos_img_addr(0x84eb0cf8)), g1 = g0 ? rq(g0) : 0, g2a = g1 ? rq(g1 + 0x68) : 0, G2 = g2a ? rq(g2a + 0x138) : 0;
+        const uint64_t X = G2 ? rq(G2 + 0xae8) : 0;
+        if (G2 && X) {
+            casc = 1;
+            uint32_t vm = 0, nv = 0;
+            sread(X + 0x4e0, p, 1), sread(X + 0xa40, p + 1, 1), sread(X + 0x19f8, p + 2, 1), p[3] = 0;
+            sread(G2 + 0xe40, &vm, 4), sread(G2 + 0xd58, &nv, 4);
+            if (nv > kTmViews) nv = kTmViews;
+            memcpy(p + 4, &vm, 4), memcpy(p + 8, &nv, 4);
+            p += 12;
+            const uint64_t views = rq(G2 + 0xd60);
+            for (uint32_t v = 0; v < nv; v++) {
+                const uint64_t V = views ? views + 0x15d0ull * v : 0;
+                uint32_t nc = 0;
+                if (V) sread(V + 0x388, &nc, 4);
+                if (nc > kTmCascades) nc = kTmCascades;
+                memcpy(p, &nc, 4), p += 4;
+                const uint64_t cs = V ? rq(V + 0x390) : 0;
+                for (uint32_t c = 0; c < nc; c++, p += 4 + 24 * 16)
+                    if (!cs || !sread(cs + 0x628ull * c + 0x490, p, 4) || !sread(cs + 0x628ull * c + 0x494, p + 4, 24 * 16)) memset(p, 0, 4 + 24 * 16);
+            }
+        }
+    }
+    const uint32_t h[4] = {tv, cam, w7, sp8};
+    memcpy(b, h, 16), memcpy(b + 16, &s0, 4);
+    b[20] = (uint8_t)w8, b[21] = x5 != 0, b[22] = x5 && x5 == mo, b[23] = casc;
+    memcpy(b + 24, &x5, 8), memcpy(b + 32, &mo, 8), memset(b + 40, 0, 8);
+    hr.engine_block(EB_TERA_MASK_IN | (cam & 0xf) << 4 | (tv & 0xf), hos_present_count, b, (uint32_t)(p - b));
+    os_mutex_unlock(&s_tm_lock);
+}
+
+/* - EB_TERA_SELECT_IN | stage slot: tera_ground_select's inputs at its entry 0x807f75e0 (x0 the stage S, x1 the scene T,
+     x2 the view context, w3, w4), at the compared present only (dump_present(): the node tree is large). The slot is S's
+     index in s_ts_stage (the host matches the block to the 0x21200 block by S). The LOD ranges are the stage vfunc
+     +0x28's result (0x807f7728): the Ground stage's (vtable 0x84c77a20) is f_807fae10, a tail call of vfunc +0x20
+     f_807fae20 = S + 0x18, read here at the entry (the select writes none of S+0x18..+0xa0 before the call); another
+     function: zeros and logged. A stream of fields, in this order (u8 / u32 / u64 / f32 as
+     named; "bytes n" a u32 n then n bytes):
+     u64 S, T, ctx; u32 w3, w4;
+     stage: u8 +0x468, u8 +0x420, bytes w[S+0x404] at [S+0x408]; i32 +0xa0, +0xa4, u64 [+0xa8]; i32 +0xb0, +0xb4, u64
+       [+0xb8]; i32 +0xc0, +0xc4, u64 [+0xc8]; u32 +0xd0, u64 [+0xd8]; u32 +0xe0, u64 [+0xe8]; bytes (each of the +0xd0
+       pool records' (0x80 bytes) +5); the buffers S+0x120, S+0x1a8: 0x88 bytes each, u64 [[[buf+0x38]+0x10]+0x100] each,
+       u32 alignment each (vfunc +0x28: ubo_alignment_get 0x8002a580 = 0x100, ssb_alignment_get 0x80365940 = w[buf+0x88],
+       another function 0 and logged); the work state W = [S+0xf0]: u32 w[[W]], w[[W]+0x20], i32 w[W+0xc], w[W+0x2c];
+     0x88 bytes the LOD ranges;
+     residency R = [S+0x418]: u8 +0x448, u32 words n, n x u64 of the current bitset [R + 8 (b[R+0x448] >> 1 & 1)]
+       (n = (the largest node id >> 5) + 2), bytes the slots +1 of the w[R+0x7c] descriptors at [R+0x80], bytes those of
+       w[R+0x10c] at [R+0x110];
+     scene: u32 +0, u8 +7, f32 +0x18, +0x1c, +0x20, +0x24, +0x30, +0x38, u32 w[T+0x80], 5 bytes each descriptor [[T+0x88]
+       + 8i], 5 bytes the default descriptor [g_84cac5c8];
+     context: 0x30 bytes [ctx], f32 x 3 +8, u32 +0x14, +0x18;
+     nodes: u64 root [T+8], u32 count; per node (breadth first through children +0x20..+0x38): u64 guest, parent +0x18,
+       4 children; u8 +0, u16 +2, u32 +0xc; per resource of the packed [+0x10] (popcount(+0xc)): u64 guest, u32 +0x14,
+       +0x18, u8 [+8] != 0, i16 +0x1c, +0x1e, u8 bounds; with bounds (the resource of the stage's descriptor's slot: the
+       scene descriptor whose id is b[S+0x420], else the default; slot = its +1) 0x208 bytes data +0x4d8.., u32 levels L
+       (b[data+0x4d9], at most 16), for k = 1 .. L - 1 bytes (dim_x +0x10 · dim_z +0x12 · stride +0x0e of level k) from
+       [level k + 0] - bias (bias = b[data+0x4d8] == 0 ? w[data+0x4e8] : 0). */
+enum { kTsStages = 16, kTsNodes = 16384, kTsBuf = 48u << 20 };
+static uint8_t s_ts_buf[kTsBuf];
+static uint64_t s_ts_stage[kTsStages];
+static uint64_t s_ts_nodes[kTsNodes];
+static uint32_t s_ts_len;
+static int s_ts_over;
+static os_mutex s_ts_lock;
+static void ts_put(const void *v, uint32_t n) {
+    if (s_ts_len + n > kTsBuf) { s_ts_over = 1; return; }
+    memcpy(s_ts_buf + s_ts_len, v, n), s_ts_len += n;
+}
+static void ts_read(uint64_t a, uint32_t n) {
+    if (s_ts_len + n > kTsBuf) { s_ts_over = 1; return; }
+    if (!a || !sread(a, s_ts_buf + s_ts_len, n)) memset(s_ts_buf + s_ts_len, 0, n);
+    s_ts_len += n;
+}
+static void ts_u8(uint8_t v) { ts_put(&v, 1); }
+static void ts_u32(uint32_t v) { ts_put(&v, 4); }
+static void ts_u64(uint64_t v) { ts_put(&v, 8); }
+static uint32_t ts_r32(uint64_t a) { uint32_t v = 0; if (a) sread(a, &v, 4); return v; }
+static uint8_t ts_r8(uint64_t a) { uint8_t v = 0; if (a) sread(a, &v, 1); return v; }
+static void ts_bytes(uint64_t a, uint32_t n) { ts_u32(a ? n : 0); if (a) ts_read(a, n); }
+static uint32_t ts_alignment(uint64_t buf) {
+    const uint64_t vt = rq(buf), fn = vt ? rq(vt + 0x28) : 0;
+    if (fn == hos_img_addr(0x8002a580)) return 0x100;
+    if (fn == hos_img_addr(0x80365940)) return ts_r32(buf + 0x88);
+    hos_log("model mirror: tera select: buffer %#llx alignment vfunc %#llx is neither ubo_ nor ssb_alignment_get: 0 handed over",
+            (unsigned long long)buf, (unsigned long long)fn);
+    return 0;
+}
+PATCH_AT(0x807f75e0, word(0x3951a00c), before, none, mirror_tera_select_entry, x0, x1, x2, w3, w4) {
+    if (!level() || !hr.engine_block || !x0 || !x1 || !x2 || hos_present_count != dump_present()) return;
+    os_mutex_lock(&s_ts_lock);
+    uint32_t k = 0;
+    while (k < kTsStages && s_ts_stage[k] && s_ts_stage[k] != x0) k++;
+    if (k == kTsStages) { os_mutex_unlock(&s_ts_lock); return; }
+    s_ts_stage[k] = x0, s_ts_len = 0, s_ts_over = 0;
+    const uint64_t S = x0, T = x1, C = x2;
+    ts_u64(S), ts_u64(T), ts_u64(C), ts_u32(w3), ts_u32(w4);
+    /* (the stage) */
+    ts_u8(ts_r8(S + 0x468)), ts_u8(ts_r8(S + 0x420));
+    ts_bytes(rq(S + 0x408), ts_r32(S + 0x404));
+    for (uint32_t o = 0xa0; o <= 0xc0; o += 0x10) ts_read(S + o, 8), ts_u64(rq(S + o + 8));
+    const uint32_t pool_n = ts_r32(S + 0xd0), seam_n = ts_r32(S + 0xe0);
+    const uint64_t pool = rq(S + 0xd8);
+    ts_u32(pool_n), ts_u64(pool), ts_u32(seam_n), ts_u64(rq(S + 0xe8));
+    ts_u32(pool ? pool_n : 0);
+    for (uint32_t i = 0; pool && i < pool_n; i++) ts_u8(ts_r8(pool + 0x80ull * i + 5));
+    for (int j = 0; j < 2; j++) ts_read(S + (j ? 0x1a8 : 0x120), 0x88);
+    for (int j = 0; j < 2; j++) {
+        const uint64_t buf = S + (j ? 0x1a8 : 0x120), a = rq(buf + 0x38), b2 = a ? rq(a + 0x10) : 0;
+        ts_u64(b2 ? rq(b2 + 0x100) : 0);
+    }
+    for (int j = 0; j < 2; j++) ts_u32(ts_alignment(S + (j ? 0x1a8 : 0x120)));
+    {
+        const uint64_t W = rq(S + 0xf0), W0 = W ? rq(W) : 0;
+        ts_u32(ts_r32(W0)), ts_u32(W0 ? ts_r32(W0 + 0x20) : 0), ts_u32(W ? ts_r32(W + 0xc) : 0), ts_u32(W ? ts_r32(W + 0x2c) : 0);
+    }
+    {
+        const uint64_t vt = rq(S), f28 = vt ? rq(vt + 0x28) : 0, f20 = vt ? rq(vt + 0x20) : 0;
+        const int ground = f28 == hos_img_addr(0x807fae10) && f20 == hos_img_addr(0x807fae20);
+        if (!ground)
+            hos_log("model mirror: tera select: stage %#llx's LOD ranges vfunc %#llx / %#llx is not the Ground stage's: zeros handed over",
+                    (unsigned long long)S, (unsigned long long)f28, (unsigned long long)f20);
+        ts_read(ground ? S + 0x18 : 0, 0x88);
+    }
+    /* (the node tree first, for the largest id; written after the residency) */
+    uint32_t nn = 0, maxid = 0;
+    const uint64_t root = rq(T + 8);
+    if (root) s_ts_nodes[nn++] = root;
+    for (uint32_t i = 0; i < nn; i++) {
+        uint16_t id = 0;
+        sread(s_ts_nodes[i] + 2, &id, 2);
+        if (id > maxid) maxid = id;
+        uint64_t ch[4] = {0, 0, 0, 0};
+        sread(s_ts_nodes[i] + 0x20, ch, sizeof ch);
+        for (int c = 0; c < 4; c++)
+            if (ch[c] && nn < kTsNodes) s_ts_nodes[nn++] = ch[c];
+    }
+    /* (the residency) */
+    {
+        const uint64_t R = rq(S + 0x418);
+        const uint8_t f = ts_r8(R ? R + 0x448 : 0);
+        const uint32_t nw = (maxid >> 5) + 2;
+        ts_u8(f), ts_u32(nw);
+        ts_read(R ? rq(R + 8ull * (f >> 1 & 1)) : 0, 8 * nw);
+        for (uint32_t o = 0x7c; o <= 0x10c; o += 0x90) {
+            const uint32_t n = R ? ts_r32(R + o) : 0;
+            const uint64_t L = R ? rq(R + o + 4) : 0;
+            ts_u32(L ? n : 0);
+            for (uint32_t i = 0; L && i < n; i++) ts_u8(ts_r8(rq(L + 8ull * i) ? rq(L + 8ull * i) + 1 : 0));
+        }
+    }
+    /* (the scene) */
+    ts_u32(ts_r32(T)), ts_u8(ts_r8(T + 7));
+    ts_read(T + 0x18, 16), ts_read(T + 0x30, 4), ts_read(T + 0x38, 4);
+    const uint32_t nd = ts_r32(T + 0x80);
+    const uint64_t D = rq(T + 0x88), def = rq(hos_img_addr(0x84cac5c8));
+    const uint8_t want_id = ts_r8(S + 0x420);
+    uint64_t sd = 0;
+    ts_u32(D ? nd : 0);
+    for (uint32_t i = 0; D && i < nd; i++) {
+        const uint64_t d = rq(D + 8ull * i);
+        ts_read(d, 5);
+        if (!sd && d && ts_r8(d) == want_id) sd = d;
+    }
+    ts_read(def, 5);
+    if (!sd) sd = def;
+    const uint8_t slot = ts_r8(sd ? sd + 1 : 0);
+    /* (the context) */
+    ts_read(rq(C), 0x30), ts_read(C + 8, 12), ts_read(C + 0x14, 4), ts_read(C + 0x18, 4);
+    /* (the nodes) */
+    ts_u64(root), ts_u32(nn);
+    for (uint32_t i = 0; i < nn && !s_ts_over; i++) {
+        uint8_t N[0x40];
+        memset(N, 0, sizeof N);
+        sread(s_ts_nodes[i], N, sizeof N);
+        uint32_t mask;
+        uint64_t res;
+        memcpy(&mask, N + 0xc, 4), memcpy(&res, N + 0x10, 8);
+        ts_u64(s_ts_nodes[i]), ts_put(N + 0x18, 8), ts_put(N + 0x20, 32);
+        ts_u8(N[0]), ts_put(N + 2, 2), ts_u32(mask);
+        const uint32_t cnt = (uint32_t)__builtin_popcount(mask);
+        const int has_slot = slot < 32 && (mask >> slot & 1);
+        const uint32_t slot_k = has_slot ? (uint32_t)__builtin_popcount(mask & ((1u << slot) - 1)) : ~0u;
+        for (uint32_t j = 0; j < cnt; j++) {
+            const uint64_t r = res ? rq(res + 8ull * j) : 0;
+            uint8_t Rb[0x20];
+            memset(Rb, 0, sizeof Rb);
+            if (r) sread(r, Rb, sizeof Rb);
+            uint64_t data;
+            memcpy(&data, Rb + 8, 8);
+            ts_u64(r), ts_put(Rb + 0x14, 4), ts_put(Rb + 0x18, 4), ts_u8(data != 0), ts_put(Rb + 0x1c, 4);
+            const int bounds = j == slot_k && data;
+            ts_u8((uint8_t)bounds);
+            if (!bounds) continue;
+            uint8_t H[0x208];
+            if (!sread(data + 0x4d8, H, sizeof H)) memset(H, 0, sizeof H);
+            ts_put(H, sizeof H);
+            uint32_t L = H[1] > 16 ? 16 : H[1], bias = 0;
+            if (H[0] == 0) memcpy(&bias, H + 0x10, 4);
+            ts_u32(L);
+            for (uint32_t lv = 1; lv < L; lv++) {
+                const uint8_t *Lh = H + 8 + 0x20 * lv;
+                uint64_t tx;
+                uint16_t dx, dz;
+                memcpy(&tx, Lh, 8), memcpy(&dx, Lh + 0x10, 2), memcpy(&dz, Lh + 0x12, 2);
+                const uint32_t n = (uint32_t)dx * dz * Lh[0x0e];
+                ts_bytes(tx ? tx - bias : 0, n);
+            }
+        }
+    }
+    if (s_ts_over) hos_log("model mirror: tera select: the snapshot of stage %#llx is over %u bytes: not handed over",
+                           (unsigned long long)S, kTsBuf);
+    else {
+        hr.engine_block(EB_TERA_SELECT_IN | k, hos_present_count, s_ts_buf, s_ts_len);
+        hos_log("model mirror: tera select inputs: stage %#llx slot %u, %u nodes, %u bytes at present %lld", (unsigned long long)S, k, nn,
+                s_ts_len, (long long)hos_present_count);
+    }
+    os_mutex_unlock(&s_ts_lock);
 }
 static struct { long long present; uint32_t on, zero; uint8_t b[48]; } s_tg_pass[16];
 PATCH_AT(0x80435cd0, word(0xf95a1f34), before, none, mirror_tera_pass, w1, x2, w23, x25, x8) {

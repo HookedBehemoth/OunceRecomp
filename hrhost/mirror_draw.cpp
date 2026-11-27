@@ -691,6 +691,81 @@ void check_skeletons(const Job& job, Posed& posed) {
          lines.c_str());
 }
 
+/// tera_ground_select's entry snapshot (model_mirror.c's EB_TERA_SELECT_IN: the field stream in the order its comment
+/// lists) into SelectInputs; false with why when the block is short
+static bool parse_tera_select_inputs(const std::vector<uint8_t>& blk, hr::SceneInputs::TerrainSelection::SelectInputs& in, std::string& why) {
+    using SI = hr::SceneInputs::TerrainSelection::SelectInputs;
+    const uint8_t* p = blk.data();
+    const uint8_t* end = p + blk.size();
+    bool ok = true;
+    auto get = [&](void* d, size_t n) {
+        if (!ok || p + n > end) return ok = false, std::memset(d, 0, n), void();
+        std::memcpy(d, p, n), p += n;
+    };
+    auto u8 = [&] { uint8_t v; get(&v, 1); return v; };
+    auto u32 = [&] { uint32_t v; get(&v, 4); return v; };
+    auto u64 = [&] { uint64_t v; get(&v, 8); return v; };
+    auto bytes = [&](std::vector<uint8_t>& v) {
+        const uint32_t n = u32();
+        if (!ok || p + n > end) return ok = false, void();
+        v.assign(p, p + n), p += n;
+    };
+    u64(), u64(), u64();   // (S, T, ctx)
+    in.stage_index = u32(), in.frame_parity = u32();
+    in.stage_flags = u8(), in.descriptor_id = u8();
+    bytes(in.extra_ids);
+    get(&in.record_count, 4), get(&in.record_capacity, 4), in.records_guest = u64();
+    get(&in.seam_z_count, 4), get(&in.seam_z_capacity, 4), in.seam_z_guest = u64();
+    get(&in.seam_x_count, 4), get(&in.seam_x_capacity, 4), in.seam_x_guest = u64();
+    in.pool_capacity = u32(), in.pool_guest = u64(), in.seam_pool_capacity = u32(), in.seam_pool_guest = u64();
+    bytes(in.pool_flags);
+    get(in.buffers[0], 0x88), get(in.buffers[1], 0x88);
+    in.buffer_memory_address[0] = u64(), in.buffer_memory_address[1] = u64();
+    in.buffer_alignment[0] = u32(), in.buffer_alignment[1] = u32();
+    in.work_page_capacity = u32(), in.work_bucket_count = u32();
+    get(&in.work_list_capacity[0], 4), get(&in.work_list_capacity[1], 4);
+    get(in.lod_ranges, 0x88);
+    in.residency_flags = u8();
+    const uint32_t nw = u32();
+    if (ok && p + (size_t)nw * 8 <= end) in.bitset.resize(nw), get(in.bitset.data(), (size_t)nw * 8);
+    else ok = false;
+    bytes(in.list_a_slots), bytes(in.list_b_slots);
+    in.scene_flags = u32(), in.max_level = u8();
+    get(&in.root_x, 4), get(&in.root_z, 4), get(&in.root_size, 4), get(&in.world_scale, 4), get(&in.offset_x, 4), get(&in.offset_z, 4);
+    auto desc = [&](SI::Descriptor& d) {
+        uint8_t b[5];
+        get(b, 5);
+        d.id = b[0], d.slot = b[1], std::memcpy(&d.texels, b + 2, 2), d.border = b[4];
+    };
+    const uint32_t nd = u32();
+    for (uint32_t i = 0; ok && i < nd; i++) desc(in.descriptors.emplace_back());
+    desc(in.default_descriptor);
+    get(in.view, 0x30), get(in.eye, 12), in.resolution = u32(), in.record_base = u32();
+    in.root = u64();
+    const uint32_t nn = u32();
+    for (uint32_t i = 0; ok && i < nn; i++) {
+        SI::Node& n = in.nodes.emplace_back();
+        n.guest = u64(), n.parent = u64();
+        for (auto& c : n.children) c = u64();
+        n.bits = u8(), get(&n.id, 2), n.resource_mask = u32();
+        for (int j = 0, c = std::popcount(n.resource_mask); ok && j < c; j++) {
+            SI::Resource& r = n.resources.emplace_back();
+            r.guest = u64(), r.flags = u32(), r.state = u32(), r.data = u8() != 0;
+            get(&r.height_lo, 2), get(&r.height_hi, 2);
+            r.bounds = u8() != 0;
+            if (!r.bounds) continue;
+            get(r.bounds_head, sizeof r.bounds_head);
+            const uint32_t levels = u32();
+            r.texels.resize(levels ? levels : 1);
+            for (uint32_t k = 1; ok && k < levels; k++) bytes(r.texels[k]);
+        }
+    }
+    if (!ok) return why = "the block ends early (" + std::to_string(blk.size()) + " bytes)", in = SI{}, false;
+    if (p != end) return why = std::to_string(end - p) + " bytes left over", in = SI{}, false;
+    in.given = true;
+    return true;
+}
+
 void draw(const Job& job, CmpFrame* subst_out) {
     const std::string& out_dir = job.name;
     const int64_t present = job.present;
@@ -1262,6 +1337,75 @@ void draw(const Job& job, CmpFrame* subst_out) {
                           "against hr's %zu tiles: %u same, %zu game-only]",
                           w.layer, w.pass, w.camera, tv, at_stage, at_mask, at_pass, n, game.size(), nz, nx, nn, ne, sel.scene_flags_21,
                           (unsigned)sel.cascades_disabled, sel.resolution, (unsigned)p8[10], gate_on, gate_zero, hrs.size(), both, game.size() - both);
+            tl += t;
+            // (the ports' inputs (model_mirror.c's EB_TERA_MASK_IN / EB_TERA_SELECT_IN, layouts there): the mask call's
+            // arguments 0x21c00 | camera << 4 | tera view from the same present as the mask, the select's entry
+            // snapshot 0x21d00 | slot whose S is the stage block's, from the same present)
+            long long at_mi = 0;
+            const std::vector<uint8_t>* mi = engine_block_at(0x21c00 | (w.camera & 0xf) << 4 | (tv & 0xf), at_mi);
+            if (mi && at_mi == at_mask && mi->size() >= 48 + 0x270 + 4) {
+                auto& in = sel.mask_in;
+                const uint8_t* r = mi->data();
+                const uint8_t* end = r + mi->size();
+                uint32_t h[4];
+                std::memcpy(h, r, 16), std::memcpy(&in.far_override, r + 16, 4);
+                in.tera_view = h[0], in.camera_index = h[1], in.mask_records = h[2], in.deformable_group = h[3];
+                in.cascade_pass = r[20] != 0, in.occluder = r[21] != 0;
+                uint64_t x5 = 0, main_o = 0;
+                std::memcpy(&x5, r + 24, 8), std::memcpy(&main_o, r + 32, 8);
+                bool ok = true;
+                if (r[21] && !r[22]) {
+                    std::snprintf(t, sizeof t, " [layer %d: the mask call's occluder %#llx is not the main view's O %#llx: mask inputs not taken]",
+                                  w.layer, (unsigned long long)x5, (unsigned long long)main_o);
+                    tl += t, ok = false;
+                }
+                const uint8_t* c = r + 48;
+                std::memcpy(in.camera, c, 0x270), c += 0x270;
+                uint32_t nd = 0;
+                std::memcpy(&nd, c, 4), c += 4;
+                if (c + (size_t)nd * 16 > end) ok = false;
+                for (uint32_t i = 0; ok && i < nd; i++, c += 16) {
+                    hr::SceneInputs::TerrainSelection::MaskInputs::Deformable d;
+                    d.group = c[0], std::memcpy(&d.height_lo, c + 4, 4), std::memcpy(&d.height_hi, c + 8, 4), std::memcpy(&d.flags, c + 12, 4);
+                    in.deformables.push_back(d);
+                }
+                if (ok && r[23]) {
+                    uint32_t nv = 0;
+                    if (c + 12 > end) ok = false;
+                    else {
+                        in.cascade_enabled_4e0 = c[0], in.cascade_enabled_a40 = c[1], in.cascade_flags_19f8 = c[2];
+                        std::memcpy(&in.cascade_view_mask, c + 4, 4), std::memcpy(&nv, c + 8, 4), c += 12;
+                    }
+                    for (uint32_t v = 0; ok && v < nv; v++) {
+                        uint32_t nc = 0;
+                        if (c + 4 > end) { ok = false; break; }
+                        std::memcpy(&nc, c, 4), c += 4;
+                        if (c + (size_t)nc * (4 + 24 * 16) > end) { ok = false; break; }
+                        auto& cv = in.cascade_views.emplace_back();
+                        cv.cascades.resize(nc);
+                        for (uint32_t k = 0; k < nc; k++, c += 4 + 24 * 16)
+                            std::memcpy(&cv.cascades[k].plane_count, c, 4), std::memcpy(cv.cascades[k].planes, c + 4, 24 * 16);
+                    }
+                }
+                in.given = ok;
+            }
+            uint64_t stage_s = 0;
+            std::memcpy(&stage_s, sb->data(), 8);
+            for (uint32_t k = 0; k < 16 && !sel.select_in.given; k++) {
+                long long at_si = 0;
+                const std::vector<uint8_t>* si = engine_block_at(0x21d00 | k, at_si);
+                if (!si || at_si != at_stage || si->size() < 8) continue;
+                uint64_t s0 = 0;
+                std::memcpy(&s0, si->data(), 8);
+                if (s0 != stage_s) continue;
+                std::string why;
+                if (!parse_tera_select_inputs(*si, sel.select_in, why)) {
+                    std::snprintf(t, sizeof t, " [layer %d: select inputs block 0x%x: %s]", w.layer, 0x21d00 | k, why.c_str());
+                    tl += t;
+                }
+            }
+            std::snprintf(t, sizeof t, " [layer %d port inputs: mask %s, select %s (%zu nodes)]", w.layer, sel.mask_in.given ? "given" : "absent",
+                          sel.select_in.given ? "given" : "absent", sel.select_in.nodes.size());
             tl += t;
             scene.terrain_selections[w.layer] = std::move(sel);
         }

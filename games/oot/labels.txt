@@ -1766,6 +1766,10 @@
 83be2200 tera_model_option_callback       # hr/port/terrain/shape_lookup.cpp: model option callback (vtable 0x84c934a0 +0x10): TeraTerrain / TeraWater / TeraWaterQuickSand shapes -> tera_render_type (Normal*: normal, DegeneracyX/Y: hiatus_x/y), TeraRoute shapes -> route_render_type
 80942d20 tera_drawer_material_slots       # hr/port/terrain/shape_lookup.h: U+0x1264: the material dictionary indices of OpaqueNear..ZOnlyDeformable (-1 absent) # ?: the sampler indices at U+0x1284 too
 8043cf20 tera_record_texture_entry        # hr/port/terrain/ground_draw.cpp: a drawn record's texture entry: its placement, per extra descriptor the first ancestor with a ready resource
+8043cbf0 tera_texture_bind                # hr/port/terrain/ground_binds.cpp: (program, holder, material, slot textures, sampler) the sampler's slot texture (else the material's +0x50 one) bound with nvnDeviceGetTextureHandle / nvnCommandBufferBindTexture at the stages of its location word
+83a6ce60 tera_cell_split                  # hr/port/terrain/height_sample.cpp: (out, clamp, u, v, size u, size v) per axis wrap or clamp into [0, size), then floor cell and fraction
+807fae10 tera_stage_lod_ranges_get        # hr/port/terrain/ground_select.h: the tera stages' vfunc +0x28 (vtables 0x84c77a20 / 0x84c77a98 / 0x84c77bc0): tail call of vfunc +0x20
+807fae20 tera_ground_lod_ranges_get       # hr/port/terrain/ground_select.h: the Ground stage's vfunc +0x20: the LOD ranges at stage + 0x18
 8043d290 tera_record_block_write          # hr/port/terrain/ground_draw.cpp: once per frame: the record's texture entry (stage +0x100) and its uniform block in buffer 0 (stage +0x120)
 8079d830 terrain_views_update             # hr/terrain.cpp: per render view: tera view = map[+0x158][view], LOD scale clamp(G+0x50 / F+0x1dc, G+0x54, G+0x58), tera_scene_view_update, the main / cascade pre-cull
 83398530 tera_drawable_precull            # hr/terrain.cpp: the deformable drawable's vfunc +0x38: tera_view_mask_build for one (tera view, view, camera record); O only for record 0
@@ -2081,8 +2085,8 @@
 8035a240 view_main_records_set           # hr/port/view/camera_volume.h: (pipe, arg) views 0..2 of the pipeline through view_camera_set from its camera [pipe+0x5f0] (+0x78 matrix holder, +0x80 projection; the other camera [+0x1f0] when h[+0x8a] & 0x21 and & 2), then f_80365cf0(pipe+0x3160, view 0's F); caller job_calc_runner
 8044de80 shape_draw_state_set            # hr/port/draw/shape_draw_state.h: (SR, material) SR+0x69e geometry mode from [[[SR+0x18]+0x28]+0xb8] bytes +6/+7, SR+0x69f mesh kind = w[[mat+0x28][0]+0x22c] (< 4), the 23 slots' state keys (+0x38)
 8051df30 shape_item_create_b             # (model unit, shape index, x2) a shape item of vtable 0x84c324d0 (drawer +0x58 draw_occlusion_gated_b), h[+0x5c] instance count 1, via model_unit_shape_item_set # ? the class's role (instanced models, I)
-83ab6580 tera_height_sample              # hr/port/terrain/ground_select.h: (view, sampler, u, v) one patch corner height from a resource's deepest height-bound level, called 4x by tera_ground_node_test in mode 3D # ? what it reads
-83ab6450 tera_height_sample_bounded      # hr/port/terrain/ground_select.h: (args {sampler, &bound level, view, &eye t}, u, v) one corner height from a coarser bound level, called 4x by tera_ground_node_test # ? what it reads
+83ab6580 tera_height_sample              # hr/port/terrain/height_sample.cpp: (view, sampler, u, v) one patch corner height: bounds level 0's four texels bilinear (float or u16 / 65535), view +0x20 + (+0x24 - +0x20) * h; called 4x by tera_ground_node_test in mode 3D
+83ab6450 tera_height_sample_bounded      # hr/port/terrain/height_sample.cpp: (args {sampler, &bound level, view, &eye t}, u, v) the eye t clamped by one texel's two u16 bounds of the given level, as a height of the view's range; called 4x by tera_ground_node_test
 83646ba0 cull_instances_view_e108         # hr/port/cull/instances_view.h: table 0x84c2f838 entry 108 (group 27 middle view: view tests + cascade mask), the template body by line; the same code as entries 96/100/104; called from cull_cpu_shapes 0x800a4104 (base 108 + first·2 + last)
 807cfa00 draw_visible_list_queried       # hr/port/render/occlusion_gated_draw.h: drawer table 0x84c304a0 entry 0x8c (inlined in draw_occlusion_gated_b): per visible instance its LOD list between ResetCounter and ReportCounter into its query block slot
 808ef6b0 draw_visible_list_gated         # hr/port/render/occlusion_gated_draw.h: drawer table 0x84c304a0 entry 0x14c (inlined in draw_occlusion_gated_b): per visible instance its LOD list under SetRenderEnableConditional on its query slot, then ReportCounter at slot + count
@@ -2174,3 +2178,5 @@
 812ad9e0 vfx_callback_program_bind        # hr/port/vfx/system_callbacks.cpp: system list +0xcd0, slots +0x120 then +0x128 per object
 812c3480 nvn_shader_stage_from_g3d        # hr/port/draw/nvn_types.h: table g_83e79c9c {0,3,4,2,1,5,8,6,7}
 812c3490 nvn_stage_bits_from_g3d          # hr/port/draw/nvn_types.h: the same permutation on a stage bit mask
+80c55150 model_view_param_set             # hr/port/model/view_param_set.cpp: (unit, slot, value, view) per-view word [unit+0x40]+0x100v+0xb8+8slot, its bit slot+4 at +0xf8, every shape item's +0x14 / +0x16 mask copies, then vfunc +0x2e0
+8051a590 unit_info_create                  # hr/port/model/unit_info_create.cpp: (model, allocator) Q (0x98, vtable 0x84babf30) with its defaults and per-material 0xc records {1.0, 0, 0}, stored at [model+0x78]+0x18
