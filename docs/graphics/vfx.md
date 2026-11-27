@@ -172,6 +172,27 @@ VfxSystemCallback (vtable 0x84b3ffb8: `f_80559ea0`, `f_80559f70`, `f_8003bf90`, 
 `ptcl.py` has the names (`DRAW_PASS_NAMES`). Value 6 (before DOF) is named from the code path; no file sample was
 checked for it.
 
+#### How the passes select `_0` and `_1` for DrawPass 12 and 13, C
+
+The variation selector N names the ptcl variation `_N`. `f_8087fec0` fills the resource's byte table at res+8: entry
+N holds the record index of the variation named `_N`, or -1 when it has none. `vfx_particle_renderer_draw`
+(0x81290300..0x8129030c) reads the selector from the render info +0xac, loads the signed byte res+8[selector], and
+draws nothing when the byte is negative.
+
+`pass_water_caller` 0x80279b30 picks the route by the pass key's +0x34 (ctx+0x9c):
+
+- **Key 1, the scene colour pass (`_0`):** `vfx_draw_scene_method` with methods 0xc and 0xd and selector 0. It also
+  draws methods 0x14 and 0x15 when `[g_84ea2ea8]+0x1378` (masked) is 8.
+- **Keys 2 and 3, the depth pass (`_1`):** a tail call to `pass_water` 0x80279400. `pass_water` turns colour writes off
+  (`f_80105fa0` with mask 0 at 0x802794f4). It then calls `vfx_draw_view_kind_method` 0x8027b740 for methods 0xc and
+  0xd with kind 3 (0x80279520, 0x8027954c). That function sets the selector (CB+0xc0) to
+  `[mgr + {0x1404, 0x1404, 0x1404, 0x1408}[kind - 1]]` (0x8027b918..0x8027b93c), so kind 3 reads `[mgr+0x1404]` and
+  kind 4 reads `[mgr+0x1408]`. The captured `_1` keys in the depth pass (for example `Env_Grass_00/Debris_Grass_M`,
+  v239) show that `[mgr+0x1404]` holds 1. The writer of the two selector words is U.
+
+`pass_water_depth_copy`, the half-res particle pass, passes selector 1 for methods 1, 0x16 and 7. That this is the
+`_1` column of DrawPass 21, 26 and 28 is I.
+
 ### Render state, C
 
 `vfx_particle_renderer_res_init` 0x8128e0c0 (HistoricalStripe1 / 2 and StripeConnection have the same code) reads these
