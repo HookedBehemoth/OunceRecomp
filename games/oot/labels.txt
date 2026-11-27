@@ -2300,3 +2300,13 @@
 83566e20 shadow_body_clip_box_affine      # hr/port/shadow/cascade_record_fit.cpp: a box's corners through a 3x4, then shadow_body_clip_faces
 83566c90 shadow_body_clip_frustum         # hr/port/shadow/cascade_record_fit.cpp: the unit cube through a 4x4's inverse, then shadow_body_clip_box_projected
 80359c80 direct_projection_set            # hr/port/shadow/cascade_cameras_bind.cpp: a direct projection's matrix (+0x98) with a rotation (1..5 swap / negate rows 0 and 1), dirty bytes +8 / +0xf0
+80ea2c20 scene_bf0_mode_set               # hr/port/env/rendering_mode.cpp: [o]+0xb = 1 and +0x40 bit 6 clear for w1 bit 0, else 7 and set
+80ea2c60 scene_bf0_level_set              # hr/port/env/rendering_mode.cpp: +0x38 = w1; w1 <= 2: +0x1c = g_83f28e88[w1]; leaving 2: +0x18 = +0x1c
+80ea2dc0 cube_far_fade_set                # hr/port/env/rendering_mode.cpp: +0x1c = max(far - *f_80ea2e30(..), 0), +0x20 = max(+0x1c + 0.01, far)
+80ea2cb0 scene_param_float_set            # hr/port/env/rendering_mode.cpp: under the mutex scene+0xcf8, [scene+0x978 / +0x980 (w2 == 1)] param *x1 = s0
+803c8690 depth_shadow_words_set           # hr/port/env/rendering_mode.cpp: p_dynamic_depth_shadow_off / _scale = 1 - s0 / 1 - s1; each view record's [[+0x5f8]+0x100] +0x40 / +0x44
+80ea2700 scene_c00_reset                  # hr/port/env/rendering_mode.cpp: [scene+0xc00]'s three counted word arrays (+0x318 / +0x338 / +0x358) cleared, +0x3a4 |= 1
+80ea2c00 scene_b88_bit0_set               # hr/port/env/rendering_mode.cpp: b[+0x11] bit 0 = w1
+836c2cc0 byte8_bit1_set                   # hr/port/env/rendering_mode.cpp: b[+8] bit 1 = w1 bit 0
+80ecc030 euler_rotation_rows              # hr/port/env/rendering_mode.cpp: 3x4 rotation rows from three angles (math_sincosf), w lanes 0
+8083ad30 shadow_box_list_add              # hr/port/env/rendering_mode.cpp: a record from the pool f_808a5090 (list + 0x88), its +0x08..+0x6f copied

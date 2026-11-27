@@ -162,3 +162,4 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	view_focus_smooth	1	20000	0	88/88	14/14
 2026-11-27	pass_jobs	1	4000	0	87/87	-
 2026-11-27	shadow_cascade_words	1	3000	0	427/427	-
+2026-11-27	rendering_mode	1	2000	0	596/598	-

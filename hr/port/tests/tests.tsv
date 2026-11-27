@@ -67,3 +67,4 @@ shape_weights	4000 {seed}	{cases}	hr/port/block/shape_weights.cpp
 cascade_record_fit	3000 {seed}	{cases}	hr/port/shadow/cascade_record_fit.cpp hr/port/math/mtx34_inverse.cpp hr/port/math/mtx44_inverse.cpp
 cascade_cameras_bind	3000 {seed}	{cases}	hr/port/shadow/cascade_cameras_bind.cpp
 shadow_cascade_words	3000 {seed}	{cases}	hr/port/shadow/shadow_cascade_words.cpp hr/port/shadow/cascade_record_fit.cpp
+rendering_mode	2000 {seed}	{cases}	hr/port/env/rendering_mode.cpp hr/port/math/sincosf.cpp
