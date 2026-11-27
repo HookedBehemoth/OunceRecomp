@@ -26,6 +26,7 @@ struct VertexFetch {
     uint64_t data_off = 0;       // (the stream's start in the model's buffer)
     VkFormat format = VK_FORMAT_UNDEFINED;
     uint8_t code = 0;            // (Eden's VERTEX_CONVERT_* | width << 4 | (components - 1) << 6)
+    uint32_t divisor = 0;        // (NVN's stream divisor: 0 per vertex, else per instance (renderer/vk_draw.cpp's rule))
 };
 
 struct Draw {

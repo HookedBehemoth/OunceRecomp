@@ -28,7 +28,7 @@ namespace pv = port::vfx;
 
 constexpr int kCores = 6;   // (model_mirror.c kVfxCores)
 enum class Tag : uint16_t { kCall = 62, kMethod = 63, kOut = 64, kObj = 65, kCode = 66, kSort = 67 };
-enum OutKind : uint32_t { kReady = 3,   // (1, 2 retired: the eset cull and the DrawPass run on their ports)
+enum OutKind : uint32_t { kIndex = 10, kReady = 3,   // (1, 2 retired: the eset cull and the DrawPass run on their ports)
                            kType = 4, kM348 = 5, kM350 = 6, kM370 = 7, kM378 = 8, kSwitchParam = 9 };
 
 #pragma pack(push, 1)
@@ -38,6 +38,7 @@ struct CallRec {
     uint8_t cb_bytes[0xf8];
     int32_t group_words[32];
     uint64_t defaults;   // (*g_84eb3030)
+    uint64_t caller;     // (the guest return address in the calling pass)
 };
 struct MethodRec {
     uint64_t cb, sys, cmd8, mask, view;
@@ -135,6 +136,21 @@ public:
         return h;
     }
     bool fixed(const void* at) const { return fixed_.count(at) != 0; }
+    const GuestObjects& objects() const { return go_; }
+    /// The per-core rings' host mappings (Builder::system): copy 0 at the ring's base GPU address
+    struct Ring {
+        uint64_t base;
+        const uint8_t* host;
+        uint64_t size;
+    };
+    std::vector<Ring> rings;
+    /// The port's bytes of [a, a + n) when a ring's mapping holds them (null: none)
+    const uint8_t* ring_bytes(uint64_t a, uint64_t n) const {
+        for (const Ring& r : rings)
+            if (a >= r.base && a + n <= r.base + r.size) return r.host + (a - r.base);
+        return nullptr;
+    }
+    std::map<uint64_t, std::pair<uint32_t, uint64_t>> index_buffers;   // ({buffer, offset} pair -> NVN type, GPU address)
     void mark(const void* at) { fixed_.insert(at); }
     std::deque<std::vector<uint8_t>>& owned() { return owned_; }
 
@@ -220,7 +236,15 @@ struct Builder {
                     unbuilt++;
                 }
             }
-            m.fix(res->particle_blocks, 8u * nv, true, "the resource's particle buffer slots");
+            {   // (the particle buffer slots, 8 bytes per variation, the named ones on their own (mirror_vfx_walk_resource);
+                // a slot not handed over stays 0)
+                const uint64_t ps = reinterpret_cast<uint64_t>(res->particle_blocks);
+                m.mark(&res->particle_blocks);
+                std::vector<uint8_t>& sb = m.owned().emplace_back(8u * nv);
+                for (int v = 0; v < nv; v++)
+                    if (const uint8_t* s = ps ? m.host(ps + 8ull * v, 8) : nullptr) std::memcpy(sb.data() + 8 * v, s, 8);
+                res->particle_blocks = reinterpret_cast<const pv::VfxBufferSlots*>(sb.data());
+            }
         }
         primitive(m.fix(res->primitive, 0x30, true, "the resource's primitive"));
         if (res->blend.blend_state_count) m.fix(res->blend.blend_states, 8u * res->blend.blend_state_count, true, "the resource's blend states");
@@ -306,6 +330,7 @@ struct Builder {
             if (need > (256u << 20)) throw Missing{"a per-core ring buffer's mapping (over 256 MB)"};
             std::vector<uint8_t>& st = m.owned().emplace_back(need ? need : 8);
             rb->buffer.nvn_buffer = reinterpret_cast<uint64_t>(st.data());
+            m.rings.push_back({rb->base, st.data(), need});
         }
         uint8_t* b760 = m.fix(s->core_block_760, 0x10u * kCores, true, "the system's per-core run buffers");
         for (int c = 0; c < kCores; c++) {
@@ -521,6 +546,13 @@ public:
         VfxPortDraw& d = draw();
         d.elements = true, d.primitive = primitive, d.count = (int32_t)count, d.first = first, d.instances = instances, d.base_instance = base;
         d.index_buffer = m_.guest(index_buffer);
+        // (the index bytes: the engine's GPU address and NVN type of this {buffer, offset} pair at draw_elements_instanced
+        // (VFX_OUT_INDEX), the bytes captured there)
+        if (const auto it = m_.index_buffers.find(d.index_buffer); it != m_.index_buffers.end() && it->second.first <= 2) {
+            d.index_type = (int32_t)it->second.first;
+            const uint64_t n = (uint64_t)count << it->second.first;
+            if (const uint8_t* s = m_.objects().find(it->second.second, n, GuestTag::kEmitterBuffer)) d.indices.assign(s, s + n);
+        }
     }
     void water_pre_draw(uint64_t, pv::VfxGfxContext*, const pv::VfxViewSet*, pv::VfxDrawView*, uint32_t, pv::VfxPassContext*) override { out_.binds++; }
     void colour_write_mask(pv::VfxCmd8, uint32_t) override { out_.binds++; }
@@ -530,21 +562,42 @@ public:
         st_.program = reinterpret_cast<uint64_t>(program), st_.stage_bits = stage_bits, out_.binds++;
     }
     void nvn_bind_uniform_buffer(pv::VfxCmd8, uint32_t stage, int32_t slot, uint64_t address, uint64_t size) override {
-        put(st_.uniforms, {stage, slot, address, size});
+        put(st_.uniforms, resolve(stage, slot, address, size));
     }
     void nvn_bind_storage_buffer(pv::VfxCmd8, uint32_t stage, int32_t slot, uint64_t address, uint64_t size) override {
-        put(st_.storages, {stage, slot, address, size});
+        put(st_.storages, resolve(stage, slot, address, size));
     }
-    void nvn_bind_blend_state(pv::VfxCmd8, const void* p) override { st_.blend = m_.guest(p), out_.binds++; }
-    void nvn_bind_channel_mask_state(pv::VfxCmd8, const void*) override { out_.binds++; }
-    void nvn_bind_color_state(pv::VfxCmd8, const void*) override { out_.binds++; }
-    void nvn_set_blend_color(pv::VfxCmd8, const float*) override { out_.binds++; }
-    void nvn_bind_depth_stencil_state(pv::VfxCmd8, const void* p) override { st_.depth = m_.guest(p), out_.binds++; }
+    void nvn_bind_blend_state(pv::VfxCmd8, const void* p) override {
+        st_.blend = m_.guest(p), out_.binds++;
+        if (!p) return;
+        uint64_t b;
+        std::memcpy(&b, p, 8);
+        st_.blend_st[b & 7] = b, st_.blend_set |= (uint8_t)(1u << (b & 7));   // (nvn_blend_st: target in bits 0..2)
+    }
+    void nvn_bind_channel_mask_state(pv::VfxCmd8, const void* p) override {
+        out_.binds++;
+        if (p) std::memcpy(&st_.chmask_st, p, 4), st_.have |= 2;
+    }
+    void nvn_bind_color_state(pv::VfxCmd8, const void* p) override {
+        out_.binds++;
+        if (p) std::memcpy(&st_.color_st, p, 4), st_.have |= 1;
+    }
+    void nvn_set_blend_color(pv::VfxCmd8, const float* c) override {
+        out_.binds++;
+        if (c) std::memcpy(st_.blend_color, c, 16), st_.have |= 16;
+    }
+    void nvn_bind_depth_stencil_state(pv::VfxCmd8, const void* p) override {
+        st_.depth = m_.guest(p), out_.binds++;
+        if (p) std::memcpy(&st_.depth_st, p, 8), st_.have |= 8;
+    }
     void nvn_set_stencil_value_mask(pv::VfxCmd8, int32_t, uint32_t) override { out_.binds++; }
     void nvn_set_stencil_mask(pv::VfxCmd8, int32_t, uint32_t) override { out_.binds++; }
     void nvn_set_stencil_ref(pv::VfxCmd8, int32_t, uint32_t) override { out_.binds++; }
     void nvn_set_depth_bounds(pv::VfxCmd8, bool, float, float) override { out_.binds++; }
-    void nvn_bind_polygon_state(pv::VfxCmd8, const void* p) override { st_.polygon = m_.guest(p), out_.binds++; }
+    void nvn_bind_polygon_state(pv::VfxCmd8, const void* p) override {
+        st_.polygon = m_.guest(p), out_.binds++;
+        if (p) std::memcpy(&st_.polygon_st, p, 4), st_.have |= 4;
+    }
     void nvn_set_polygon_offset_clamp(pv::VfxCmd8, float, float, float) override { out_.binds++; }
     void nvn_bind_multisample_state(pv::VfxCmd8, const void*) override { out_.binds++; }
     void nvn_set_sample_mask(pv::VfxCmd8, uint32_t) override { out_.binds++; }
@@ -564,10 +617,16 @@ public:
             }
         st_.textures.push_back({stage, slot, (uint32_t)handle, (uint32_t)(handle >> 32)});
     }
-    void nvn_bind_vertex_attrib_state(pv::VfxCmd8, int32_t, const void*) override { out_.binds++; }
-    void nvn_bind_vertex_stream_state(pv::VfxCmd8, int32_t, const void*) override { out_.binds++; }
+    void nvn_bind_vertex_attrib_state(pv::VfxCmd8, int32_t n, const void* p) override {
+        out_.binds++;
+        st_.attribs.assign(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + (p && n > 0 ? 4 * n : 0));
+    }
+    void nvn_bind_vertex_stream_state(pv::VfxCmd8, int32_t n, const void* p) override {
+        out_.binds++;
+        st_.streams.assign(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + (p && n > 0 ? 8 * n : 0));
+    }
     void nvn_bind_vertex_buffer(pv::VfxCmd8, int32_t index, uint64_t address, uint64_t size) override {
-        put(st_.vertex_buffers, {0, index, address, size});
+        put(st_.vertex_buffers, resolve(0, index, address, size));
     }
     void module_358(pv::VfxModule*, pv::VfxCmd8, pv::VfxRenderer* r, const pv::VfxGfxShader*, pv::VfxRenderInfo& ri) override { current(ri, r); }
     void callback_program_bind(pv::VfxCallbackObject*, pv::VfxCmd8, pv::VfxRenderer*, const pv::VfxGfxShader*, pv::VfxRenderInfo&) override { foreign(); }
@@ -614,6 +673,22 @@ private:
         }
         out_.misses++;
         return false;
+    }
+    /// A bound range's bytes: the port's own (a core ring's mapping) else the engine's captured at its bind; both: compared
+    VfxPortDraw::Buffer resolve(uint32_t stage, int32_t slot, uint64_t a, uint64_t n) {
+        VfxPortDraw::Buffer b;
+        b.stage = stage, b.slot = slot, b.address = a, b.size = n;
+        if (!a || !n || n > (16u << 20)) return b;
+        const uint8_t* port = m_.ring_bytes(a, n);
+        const uint8_t* eng = m_.objects().find(a, n, GuestTag::kEmitterBuffer);
+        if (port) {
+            b.bytes.assign(port, port + n), b.from = 1;
+            if (eng) (std::memcmp(port, eng, n) == 0 ? out_.buffers_equal : out_.buffers_differ)++;
+        } else if (eng)
+            b.bytes.assign(eng, eng + n), b.from = 2;
+        else
+            out_.buffers_missing++;
+        return b;
     }
     static void put(std::vector<VfxPortDraw::Buffer>& l, const VfxPortDraw::Buffer& b) {
         for (VfxPortDraw::Buffer& x : l)
@@ -683,7 +758,8 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
     std::sort(recs.begin(), recs.end(), [](const Rec& a, const Rec& b) { return a.seq < b.seq; });
     std::vector<CallRecords> calls;
     std::map<uint64_t, size_t> open;   // (CB -> its latest call)
-    std::map<uint32_t, size_t> unpaired;   // (SNAP_VFX_OUT records with no call of their CB before them, by kind)
+    std::map<uint32_t, size_t> unpaired;
+    std::vector<OutRec> index_records;   // (VFX_OUT_INDEX: cb 0, a the {buffer, offset} pair, b the NVN type, value the GPU address)   // (SNAP_VFX_OUT records with no call of their CB before them, by kind)
     for (const Rec& x : recs) {
         const std::vector<uint8_t>& b = x.r->bytes;
         uint64_t cb = 0;
@@ -699,7 +775,8 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
             if (x.tag == Tag::kOut && b.size() >= sizeof(OutRec)) {
                 OutRec r;
                 std::memcpy(&r, b.data(), sizeof r);
-                unpaired[r.kind]++;
+                if (r.kind == kIndex) index_records.push_back(r);
+                else unpaired[r.kind]++;
             }
             continue;
         }
@@ -724,13 +801,14 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
     }
 
     Mirror m(go);
+    for (const OutRec& r : index_records) m.index_buffers[r.a] = {(uint32_t)r.b, r.value};
     Builder bld{m};
     size_t run = 0, draws = 0;
     std::map<std::string, size_t> left_out;
     for (CallRecords& c : calls) {
         VfxPortCall& o = out.calls.emplace_back();
         const CallRec& k = *c.call;
-        o.cb = k.cb, o.mask = k.mask, o.count = k.count;
+        o.cb = k.cb, o.mask = k.mask, o.count = k.count, o.caller = k.caller;
         std::memcpy(&o.method, k.cb_bytes + 0xbc, 4), std::memcpy(&o.variation, k.cb_bytes + 0xc0, 4);
         if (c.method) o.core = c.method->core, o.pass = c.method->pass;
         try {
@@ -796,11 +874,13 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
         std::fprintf(stderr,
                      "hr: effects port at present %lld: dispatch CB %#llx method %u variation %u mask %#x groups %u core %d pass %d: %s%s%s; "
                      "list %zu (game %zu), %zu draws (%zu arrays, %zu elements), %zu other renderer draws, %zu primitive draws, "
-                     "%zu pass callbacks, %zu binds, %zu outputs missing; gsys eset cull %zu calls (%zu kept), DrawPass switch %zu calls; %zu engine outputs handed over\n",
+                     "%zu pass callbacks, %zu binds, %zu outputs missing; gsys eset cull %zu calls (%zu kept), DrawPass switch %zu calls; %zu engine outputs handed over; caller %#llx; bound ranges: %zu the port's equal "
+                     "to the engine's, %zu differ, %zu not handed over\n",
                      go.present, (unsigned long long)o.cb, o.method, o.variation, o.mask, o.count, o.core, o.pass,
                      o.run ? "run" : "not run: missing ", o.run ? "" : o.why.c_str(), o.run && !o.why.empty() ? (" (" + o.why + ")").c_str() : "",
                      o.listed, o.listed_game, o.draws.size(), arrays, elements, o.renderer_draws, o.primitive_draws, o.pass_callbacks, o.binds, o.misses,
-                     o.cull_calls, o.cull_kept, o.pass_calls, o.outs);
+                     o.cull_calls, o.cull_kept, o.pass_calls, o.outs, (unsigned long long)o.caller, o.buffers_equal, o.buffers_differ,
+                     o.buffers_missing);
     }
     std::string up, paired;
     std::map<uint32_t, size_t> pk;
@@ -811,6 +891,29 @@ bool vfx_port_run(const GuestObjects& go, VfxPortFrame& out) {
     std::fprintf(stderr, "hr: effects port at present %lld: %zu dispatch calls, %zu run, %zu draws; engine outputs by kind paired%s, unpaired%s; "
                  "%zu variation records not handed over\n",
                  go.present, out.calls.size(), run, draws, paired.c_str(), up.empty() ? " none" : up.c_str(), bld.unbuilt);
+    if (const char* e = std::getenv("HR_VFX_DRAWS"); e && *e)   // (diagnostic: the descriptors handed over)
+        for (const GuestObjects::Range* r : go.records(GuestTag::kVfxTexDesc)) {
+            if (r->bytes.size() < 8 + 40 + 0x30 + 128) continue;
+            uint32_t h[12];
+            std::memcpy(h, r->bytes.data(), 48);
+            std::fprintf(stderr, "hr: effects descriptor kind %u id %u: gpu %#x%08x %ux%u fmt %#x target %u depth %u levels %u view %#x '%.128s'\n", h[0], h[1], h[3], h[2],
+                         h[4], h[5], h[6], h[7], h[8], h[9], h[10], (const char*)r->bytes.data() + 48 + 0x30);
+        }
+    if (const char* e = std::getenv("HR_VFX_DRAWS"); e && *e)   // (diagnostic: each draw's bound state)
+        for (const VfxPortCall& c : out.calls)
+            for (const VfxPortDraw& d : c.draws) {
+                std::string s;
+                auto bufs = [&](const char* n, const std::vector<VfxPortDraw::Buffer>& l) {
+                    s += std::string(" ") + n + ":";
+                    for (const auto& b : l) s += " " + std::to_string(b.stage) + "/" + std::to_string(b.slot) + "/" + std::to_string(b.size) + "/f" + std::to_string(b.from);
+                };
+                bufs("u", d.uniforms), bufs("s", d.storages), bufs("v", d.vertex_buffers);
+                s += " t:";
+                for (const auto& t : d.textures) s += " " + std::to_string(t.stage) + "/" + std::to_string(t.slot) + "/" + std::to_string(t.texture) + "/" + std::to_string(t.sampler);
+                std::fprintf(stderr, "hr: effects draw caller %#llx method %u: prog %#llx bits %#x prim %d %s n %d inst %d idx %d/%zu attribs %zu streams %zu have %#x blend %#x%s\n",
+                             (unsigned long long)c.caller, c.method, (unsigned long long)d.program, d.stage_bits, d.primitive, d.elements ? "elements" : "arrays",
+                             d.count, d.instances, d.index_type, d.indices.size(), d.attribs.size(), d.streams.size(), d.have, d.blend_set, s.c_str());
+            }
     return true;
 }
 

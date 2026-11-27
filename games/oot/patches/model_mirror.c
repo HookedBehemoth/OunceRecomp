@@ -1603,6 +1603,7 @@ enum {
                                masks [M+0x10] 4 x w[M+0x24] and [M+0x18] 4 x w[M+0x24] x w[M+0x20], the buffer records
                                [M+0x40] 0x48 x w[M+0x20] with each one's NVNbuffer, pool and block (q[M+0x60] bytes, <= 0x1000,
                                dev 3), the value store [M+0x48] (the largest record value offset + 0x40); [m+0x110] 8 x n */
+    SNAP_VFX_TEXDESC = 80,  /* (record) a descriptor id the effects bind (mirror_vfx_texture_handle): struct vfx_texdesc */
     SNAP_MATERIAL_RECORDS = 79,/* (record) per parameter table X: {u64 [X+0x20], u64 h[X+0x4a]}, then the records 0x18 each
                                with +0 (the converter) as a guest code address */
     SNAP_PASS_OBSERVER = 76,/* (record) per view element E of a view pass setup, its observer at E+0x568 as guest code
@@ -3962,12 +3963,13 @@ struct vfx_call {
     uint8_t cb_bytes[0xf8];
     int32_t group_words[32];
     uint64_t defaults;                     /* (*g_84eb3030: +0x13c the gsys eset cull's default radius) */
+    uint64_t caller;                       /* (the return address in the calling pass: guest_of(x30)) */
 };
 struct vfx_method { uint64_t cb, sys, cmd8, mask, view; int32_t pass, core; uint32_t n, pad; uint8_t view_bytes[0x210]; };
 struct vfx_out { uint64_t cb, a, b, value; uint32_t kind, pad; };
 struct vfx_sort { uint64_t cb, renderer, emitter, buffer; int32_t count, pad; };
 enum { VFX_OUT_READY = 3,   /* (1, 2: retired, the eset cull and the DrawPass) */ VFX_OUT_TYPE = 4, VFX_OUT_M348 = 5, VFX_OUT_M350 = 6,
-       VFX_OUT_M370 = 7, VFX_OUT_M378 = 8, VFX_OUT_SWITCH_PARAM = 9 };
+       VFX_OUT_M370 = 7, VFX_OUT_M378 = 8, VFX_OUT_SWITCH_PARAM = 9, VFX_OUT_INDEX = 10 };
 enum { kVfxCores = 6 };   /* (the manager's per-core arrays: +0x19b0 / +0x19e0 / +0x19f8 hold 6) */
 static void vfx_code(uint64_t field, int code) {
     const uint64_t v = rq(field);
@@ -4023,7 +4025,10 @@ static void vfx_walk_resource(uint64_t res) {
             if (nb > 0 && nb <= 64) vfx_obj(rq(R + 0x38), 0x28u * nb);
             if (nt > 0 && nt <= 64) vfx_obj(rq(R + 0xa0), 2u * nt), vfx_obj(rq(R + 0xb8), 0x40u * nt);
         }
-    if (nv) vfx_obj(rq(res + 0x58), 8u * nv);
+    {   /* (the particle buffer slots [+0x58], 8 bytes per variation: the named ones, on their own as the records) */
+        const uint64_t ps = rq(res + 0x58);
+        for (int v = 0; v < nv && ps; v++) if (named[v]) vfx_obj(ps + 8ull * v, 8);
+    }
     vfx_walk_primitive(rq(res + 0x70));
     uint8_t nbs = 0;
     sread(res + 0xa5, &nbs, 1);
@@ -4124,6 +4129,82 @@ static void vfx_walk(uint64_t mgr) {
         for (int32_t i = r[0] < 0 ? 0 : r[0]; i < r[1]; i++) vfx_walk_eset(rq(arr + 8ull * i));
     }
 }
+/* (the effects' draws on hr (hr/vfx_draw.cpp): what the NVN calls of a draw_method_dispatch call at the compared present
+   bind, taken at the engine's call sites (bind_hooks.h names them) while s_vfx_in is set (from mirror_vfx_dispatch to
+   the dispatch's retab 0x8027cd50, per thread): the program (nvn_prog, each stage's control section 0xd8 and its code
+   area to the control's end word +0x44, read through its GPU address), the state objects (the NVN layer's packed
+   layouts, renderer/api/rx_nvn.h), the vertex states, the vertex and index buffers' bytes (GPU addresses, tagged
+   SNAP_EMITTER_BUFFER as the bound uniform / storage ranges are), the blend colour, and each texture / sampler id's
+   registration (the back end's pool: rx_direct()->pool_texture / pool_sampler) as SNAP_VFX_TEXDESC records) */
+static void vfx_out(uint64_t cb, uint32_t kind, uint64_t a, uint64_t b, uint64_t value);
+static _Thread_local int s_vfx_in;
+static int vfx_in(void) { return s_vfx_in && snap_on(); }
+struct vfx_texdesc { uint32_t kind, id; uint32_t words[10]; uint8_t sampler[0x30]; char name[128]; };   /* kind 1 texture, 2 sampler */
+static uint8_t s_vfx_desc_seen[2][0x10000 / 8];
+static long long s_vfx_desc_present = -1;
+static void vfx_desc(uint32_t kind, uint32_t id) {
+    if (id >= 0x10000 || kind < 1 || kind > 2) return;
+    if (s_vfx_desc_present != hos_present_count) memset(s_vfx_desc_seen, 0, sizeof s_vfx_desc_seen), s_vfx_desc_present = hos_present_count;
+    uint8_t *b = &s_vfx_desc_seen[kind - 1][id >> 3];
+    if (*b & (1u << (id & 7))) return;
+    *b |= (uint8_t)(1u << (id & 7));
+    const gpu_fns *g = rx_direct();
+    if (!g) return;
+    struct vfx_texdesc d;
+    memset(&d, 0, sizeof d);
+    d.kind = kind, d.id = id;
+    const int ok = kind == 1 ? g->pool_texture((int)id, d.name, sizeof d.name, d.words) : g->pool_sampler((int)id, d.sampler);
+    if (ok) snap_record(SNAP_VFX_TEXDESC, &d, sizeof d);
+}
+static void vfx_gpu(uint64_t a, uint64_t n) {
+    if (!a || !n) return;
+    if (n > (4u << 20)) n = 4u << 20;
+    if (nvn_gpu_contiguous(a, n) >= n) snap_obj(a, (uint32_t)n, SNAP_EMITTER_BUFFER, 2);
+}
+/* (the program object and per stage its control section and code; snap_obj's 0 for a range already taken (the walk can
+   take the object first) does not stop the stages) */
+static void vfx_program(uint64_t p) {
+    vfx_obj(p, (uint32_t)sizeof(nvn_prog));
+    nvn_prog pr;
+    if (!sread(p, &pr, sizeof pr) || pr.nstage > 6) return;
+    for (uint32_t i = 0; i < pr.nstage; i++) {
+        uint32_t end = 0;
+        vfx_obj(pr.sd[i].control, 0xd8);
+        if (!sread(pr.sd[i].control + 0x44, &end, 4) || !end || end > (1u << 20)) continue;
+        vfx_gpu(pr.sd[i].data, end);
+    }
+}
+PATCH_AT(0x8027cd50, word(0xd65f0fff), before, none, mirror_vfx_dispatch_exit) { s_vfx_in = 0; }
+PATCH_AT(0x812bda2c, word(0xd61f0060), before, none, mirror_vfx_nvn_program, x1) { if (vfx_in() && x1) vfx_program(x1); }
+PATCH_AT(0x8003822c, word(0xd63f0100), before, none, mirror_vfx_nvn_blend, x1) { if (vfx_in()) vfx_obj(x1, (uint32_t)sizeof(nvn_blend_st)); }
+PATCH_AT(0x80038250, word(0xd63f0100), before, none, mirror_vfx_nvn_chmask, x1) { if (vfx_in()) vfx_obj(x1, (uint32_t)sizeof(nvn_chmask_st)); }
+PATCH_AT(0x80038268, word(0xd63f0100), before, none, mirror_vfx_nvn_color, x1) { if (vfx_in()) vfx_obj(x1, (uint32_t)sizeof(nvn_color_st)); }
+PATCH_AT(0x80038294, word(0xd61f0040), before, none, mirror_vfx_nvn_blend_color, x1) { if (vfx_in()) vfx_obj(x1, 16); }
+PATCH_AT(0x80105eec, word(0xd63f0100), before, none, mirror_vfx_nvn_depth, x1) { if (vfx_in()) vfx_obj(x1, (uint32_t)sizeof(nvn_ds_st)); }
+PATCH_AT(0x812bd90c, word(0xd63f0100), before, none, mirror_vfx_nvn_polygon, x1) { if (vfx_in()) vfx_obj(x1, (uint32_t)sizeof(nvn_poly_st)); }
+PATCH_AT(0x812bd940, word(0xd63f0100), before, none, mirror_vfx_nvn_multisample, x1) { if (vfx_in()) vfx_obj(x1, (uint32_t)sizeof(nvn_ms_st)); }
+PATCH_AT(0x802a03c0, word(0xd63f0100), before, none, mirror_vfx_nvn_attribs, w1, x2) {
+    if (vfx_in() && (int32_t)w1 > 0 && (int32_t)w1 <= 32) vfx_obj(x2, (uint32_t)sizeof(nvn_va_st) * w1);
+}
+PATCH_AT(0x802a03e8, word(0xd61f0060), before, none, mirror_vfx_nvn_streams, w1, x2) {
+    if (vfx_in() && (int32_t)w1 > 0 && (int32_t)w1 <= 32) vfx_obj(x2, (uint32_t)sizeof(nvn_vs_st) * w1);
+}
+PATCH_AT(0x802a0384, word(0xd61f0080), before, none, mirror_vfx_nvn_vertex_buffer, x2, x3) { if (vfx_in()) vfx_gpu(x2, x3); }
+/* (DrawElementsInstanced (draw_elements_instanced 0x8008f8dc): w2 the NVN index type (0 u8, 1 u16, 2 u32), w3 the count, x4
+   the index buffer's GPU address) */
+/* (draw_elements_instanced after f_812c3500 (0x8008f898): x0 the index buffer's GPU address of the {buffer, offset} pair
+   at x23, w24 the NVN index type: VFX_OUT_INDEX {cb 0, a the pair's address, b the type, value the GPU address}) */
+PATCH_AT(0x8008f898, word(0xd00260c8), before, none, mirror_vfx_index_address, x0, x23, w24) {
+    if (vfx_in()) vfx_out(0, VFX_OUT_INDEX, x23, w24, x0);
+}
+PATCH_AT(0x8008f8dc, word(0xd61f0100), before, none, mirror_vfx_nvn_indices, w2, w3, x4) {
+    if (vfx_in() && w2 <= 2) vfx_gpu(x4, (uint64_t)w3 << w2);
+}
+/* (nvnDeviceGetTextureHandle (draw_texture_handle 0x80104e1c): w1 the texture id, w2 the sampler id) */
+PATCH_AT(0x80104e1c, word(0xd63f0100), before, none, mirror_vfx_texture_handle, w1, w2) {
+    if (vfx_in()) vfx_desc(1, w1), vfx_desc(2, w2);
+}
+
 /* (vfx_gsys_eset_cull 0x82bf1020's and vfx_gsys_renderer_pass_switch 0x8003bf90's objects for one camera block CB:
    E = [CB+0xa0] 0x1d0; the group set's M = [[CB+0xe0]] 0xd68 with its view records [M+0xd60] 0x15d0 x w[M+0xd58] (at
    most 32) and the record the CB picks (CB+0xb8, clamped to 0) its planes records [+0x390] 0x628 x w[+0x388] (at most
@@ -4157,13 +4238,14 @@ static void vfx_cull_inputs(uint64_t cb, uint64_t gsys, uint64_t defaults) {
     if (gsys) vfx_obj(gsys + 0x300, 0x10), vfx_obj(gsys + 0x3f0, 0x18), vfx_obj(gsys + 0xf2d0, 0x18);
     if (defaults) vfx_obj(defaults + 0x13c, 4);
 }
-PATCH_AT(0x8027c9e0, word(0xd503237f), before, none, mirror_vfx_dispatch, x0, x1, x2, w3, w4, x5, w6) {
+PATCH_AT(0x8027c9e0, word(0xd503237f), before, none, mirror_vfx_dispatch, x0, x1, x2, w3, w4, x5, w6, x30) {
     if (!level() || !snap_on() || !x0 || !x5) return;
     struct vfx_call c;
     memset(&c, 0, sizeof c);
     c.mgr = x0, c.gfx = x1, c.groups = x2, c.cb = x5, c.count = w3, c.mask = w4, c.last = w6 & 1;
     c.gsys = rq(hos_img_addr(0x84e41668));
     c.defaults = rq(hos_img_addr(0x84eb3030));
+    c.caller = guest_of(x30);
     sread(x5, c.cb_bytes, sizeof c.cb_bytes);
     if (x2 && (int32_t)w3 > 0) sread(x2, c.group_words, 4u * ((int32_t)w3 < 32 ? w3 : 32));
     snap_record(SNAP_VFX_CALL, &c, sizeof c);
@@ -4174,6 +4256,7 @@ PATCH_AT(0x8027c9e0, word(0xd503237f), before, none, mirror_vfx_dispatch, x0, x1
     vfx_obj(rq(x5 + 0xb0), 0x188);
     vfx_obj(rq(x5 + 0xe0), 0x100);   /* (the group set: gsys +0x140 reads its first word) */
     vfx_cull_inputs(x5, c.gsys, c.defaults);
+    s_vfx_in = 1;
     if (c.gsys)   /* (the gsys blend state objects +0xef18 / +0xef40 / +0xef68 and their blend states, 8 x b[+0x25]) */
         for (int k = 0; k < 3; k++) {
             const uint64_t B = c.gsys + 0xef18 + 0x28ull * k;

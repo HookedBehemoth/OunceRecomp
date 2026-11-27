@@ -1,6 +1,10 @@
 // The renderer (renderer.h).
 #include "renderer.h"
 
+#include <vulkan/utility/vk_format_utils.h>
+
+#include "../renderer/api/nvn_api.h"
+
 #include <set>
 #include <tuple>
 
@@ -647,6 +651,8 @@ void vertex_input_and_program(VkCommandBuffer cb, const Device& dev, const Progr
             VkVertexInputBindingDescription2EXT& b = vb[nb++];
             b = {VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT};
             b.binding = f.binding, b.stride = f.stride, b.inputRate = VK_VERTEX_INPUT_RATE_VERTEX, b.divisor = 1;
+            // (an NVN stream with a divisor is per instance: renderer/vk_draw.cpp's inputRate / divisor rule)
+            if (f.divisor) b.inputRate = VK_VERTEX_INPUT_RATE_INSTANCE, b.divisor = f.divisor > 1 ? f.divisor : 1;
             vkCmdBindVertexBuffers(cb, f.binding, 1, &data, &f.data_off);
         }
     }
@@ -1675,6 +1681,208 @@ std::vector<std::string> Renderer::indirect_report() const {
     return out;
 }
 
+namespace {
+
+// ---- the effects' port draws (set_vfx_port): the NVN layer's packed objects as the capture hands them over ----
+
+/// An NVN program as the emulator's NVN layer keeps it in place (renderer/api/rx_nvn.h nvn_prog): per stage the code's
+/// GPU address and the control section's guest address
+struct PortNvnProgram {
+    uint32_t magic, nstage;
+    struct { uint64_t data, control; } sd[6];
+    uint64_t serial;
+};
+static_assert(sizeof(PortNvnProgram) == 0x70);
+/// A descriptor record (model_mirror.c struct vfx_texdesc, GuestTag::kVfxTexDesc)
+struct PortDescriptor {
+    uint32_t kind, id;   // (kind 1 texture, 2 sampler)
+    uint32_t words[10];
+    uint8_t sampler[0x30];   // (nvn_samp_par, 0x2c bytes)
+    char name[128];          // (the texture store record's name; empty: not a store texture)
+};
+static_assert(sizeof(PortDescriptor) == 0xe0);
+
+/// A handed-over program translated: its vertex and fragment stages from their control sections (0xd8 bytes, the NVN
+/// stage at +0x56, the code area's end at +0x44) and their code (GuestTag::kEmitterBuffer at the code's GPU address)
+bool vfx_port_program(Device& dev, const Pool& pool, const GuestObjects& go, uint64_t at, Program& out, std::string& why) {
+    PortNvnProgram p;
+    const uint8_t* b = go.find(at, sizeof p, GuestTag::kVfxObj);
+    if (!b) return why = "the program object not handed over", false;
+    std::memcpy(&p, b, sizeof p);
+    if (p.nstage > 6) return why = "a program with " + std::to_string(p.nstage) + " stages", false;
+    StageBinary st[2];
+    for (uint32_t i = 0; i < p.nstage; i++) {
+        const uint8_t* ctl = go.find(p.sd[i].control, 0xd8, GuestTag::kVfxObj);
+        if (!ctl) return why = "a control section not handed over", false;
+        uint32_t end = 0;
+        uint16_t stage = 0;
+        std::memcpy(&end, ctl + 0x44, 4), std::memcpy(&stage, ctl + 0x56, 2);
+        const uint8_t* code = end ? go.find(p.sd[i].data, end, GuestTag::kEmitterBuffer) : nullptr;
+        if (!code) return why = "a stage's code not handed over", false;
+        if (stage <= 1) st[stage] = StageBinary{stage, ctl, 0xd8, code, end};
+    }
+    if (!st[0].code || !st[1].code) return why = "no vertex and fragment stage", false;
+    const uint8_t float_targets[8] = {};
+    return translate_program(dev, pool, st[0], st[1], float_targets, out, why);
+}
+
+/// An NVN sampler's create info: the back end's rule (renderer/vk_pool.cpp sampler_key with compare false), without the
+/// user's filtering overrides
+VkSamplerCreateInfo vfx_port_sampler(const uint8_t raw[0x30], const Device& dev) {
+    struct {
+        uint8_t minf, magf, ws, wt, wr, cmp_mode, cmp_func, reduction;
+        float lod_min, lod_max, lod_bias, aniso, border[4], lod_snap;
+    } p;
+    static_assert(sizeof p == 0x2c);
+    std::memcpy(&p, raw, sizeof p);
+    auto wrap = [](uint8_t w) {
+        switch (w) {
+        case NVN_WRAP_MODE_REPEAT: return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        case NVN_WRAP_MODE_MIRRORED_REPEAT: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+        case NVN_WRAP_MODE_CLAMP_TO_BORDER: case NVN_WRAP_MODE_MIRROR_CLAMP_TO_BORDER: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+        case NVN_WRAP_MODE_MIRROR_CLAMP: case NVN_WRAP_MODE_MIRROR_CLAMP_TO_EDGE: return VK_SAMPLER_ADDRESS_MODE_MIRROR_CLAMP_TO_EDGE;
+        default: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        }
+    };
+    VkSamplerCreateInfo ci{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    ci.magFilter = p.magf == NVN_MAG_FILTER_NEAREST ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    ci.minFilter = (p.minf == NVN_MIN_FILTER_NEAREST || p.minf == NVN_MIN_FILTER_NEAREST_MIPMAP_NEAREST || p.minf == NVN_MIN_FILTER_NEAREST_MIPMAP_LINEAR)
+                       ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+    ci.mipmapMode = (p.minf == NVN_MIN_FILTER_NEAREST_MIPMAP_LINEAR || p.minf == NVN_MIN_FILTER_LINEAR_MIPMAP_LINEAR) ? VK_SAMPLER_MIPMAP_MODE_LINEAR
+                                                                                                                    : VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    ci.addressModeU = wrap(p.ws), ci.addressModeV = wrap(p.wt), ci.addressModeW = wrap(p.wr);
+    ci.mipLodBias = std::clamp(p.lod_bias, -dev.props.limits.maxSamplerLodBias, dev.props.limits.maxSamplerLodBias);
+    ci.anisotropyEnable = p.aniso > 1.0f && dev.features.samplerAnisotropy;
+    ci.maxAnisotropy = std::clamp(p.aniso, 1.0f, dev.props.limits.maxSamplerAnisotropy);
+    ci.compareOp = VK_COMPARE_OP_ALWAYS;
+    ci.minLod = std::max(0.0f, p.lod_min);
+    ci.maxLod = (p.minf == NVN_MIN_FILTER_NEAREST || p.minf == NVN_MIN_FILTER_LINEAR) ? ci.minLod + 0.25f : std::max(ci.minLod, p.lod_max);
+    const bool black = !p.border[0] && !p.border[1] && !p.border[2], white = p.border[0] == 1.0f && p.border[1] == 1.0f && p.border[2] == 1.0f;
+    ci.borderColor = black && p.border[3] == 1.0f ? VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK
+                   : white && p.border[3] == 1.0f ? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+    return ci;
+}
+
+/// NVN's blend function and equation as Vulkan's (renderer/vk_draw.cpp blend_factor / blend_op)
+VkBlendFactor vfx_port_blend_factor(uint32_t f) {
+    switch (f) {
+    case NVN_BLEND_FUNC_ZERO: return VK_BLEND_FACTOR_ZERO;
+    case NVN_BLEND_FUNC_ONE: return VK_BLEND_FACTOR_ONE;
+    case NVN_BLEND_FUNC_SRC_COLOR: return VK_BLEND_FACTOR_SRC_COLOR;
+    case NVN_BLEND_FUNC_ONE_MINUS_SRC_COLOR: return VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR;
+    case NVN_BLEND_FUNC_SRC_ALPHA: return VK_BLEND_FACTOR_SRC_ALPHA;
+    case NVN_BLEND_FUNC_ONE_MINUS_SRC_ALPHA: return VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    case NVN_BLEND_FUNC_DST_ALPHA: return VK_BLEND_FACTOR_DST_ALPHA;
+    case NVN_BLEND_FUNC_ONE_MINUS_DST_ALPHA: return VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA;
+    case NVN_BLEND_FUNC_DST_COLOR: return VK_BLEND_FACTOR_DST_COLOR;
+    case NVN_BLEND_FUNC_ONE_MINUS_DST_COLOR: return VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR;
+    case NVN_BLEND_FUNC_SRC_ALPHA_SATURATE: return VK_BLEND_FACTOR_SRC_ALPHA_SATURATE;
+    case NVN_BLEND_FUNC_CONSTANT_COLOR: return VK_BLEND_FACTOR_CONSTANT_COLOR;
+    case NVN_BLEND_FUNC_CONSTANT_ALPHA: return VK_BLEND_FACTOR_CONSTANT_ALPHA;
+    case NVN_BLEND_FUNC_ONE_MINUS_CONSTANT_COLOR: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR;
+    case NVN_BLEND_FUNC_ONE_MINUS_CONSTANT_ALPHA: return VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA;
+    case NVN_BLEND_FUNC_SRC1_COLOR: return VK_BLEND_FACTOR_SRC1_COLOR;
+    case NVN_BLEND_FUNC_SRC1_ALPHA: return VK_BLEND_FACTOR_SRC1_ALPHA;
+    case NVN_BLEND_FUNC_ONE_MINUS_SRC1_COLOR: return VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR;
+    case NVN_BLEND_FUNC_ONE_MINUS_SRC1_ALPHA: return VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA;
+    default: return VK_BLEND_FACTOR_ONE;
+    }
+}
+VkBlendOp vfx_port_blend_op(uint32_t e) {
+    switch (e) {
+    case NVN_BLEND_EQUATION_SUB: return VK_BLEND_OP_SUBTRACT;
+    case NVN_BLEND_EQUATION_REVERSE_SUB: return VK_BLEND_OP_REVERSE_SUBTRACT;
+    case NVN_BLEND_EQUATION_MIN: return VK_BLEND_OP_MIN;
+    case NVN_BLEND_EQUATION_MAX: return VK_BLEND_OP_MAX;
+    default: return VK_BLEND_OP_ADD;
+    }
+}
+/// The port's g3d primitive as Vulkan's: nvn_primitive_from_g3d 0x812c3470's table g_83e79c60 (g3d -> NVN: 0, 1, 3, 4,
+/// 5, 10, 11, 12, 13, 14, 1, 6, 7, 5, 3), then the back end's (renderer/vk_draw.cpp topology); false: none (quads, line
+/// loops, patches)
+bool vfx_port_topology(int32_t g3d, VkPrimitiveTopology& t) {
+    static const uint8_t kNvn[15] = {0, 1, 3, 4, 5, 10, 11, 12, 13, 14, 1, 6, 7, 5, 3};
+    if (g3d < 0 || g3d >= 15) return false;
+    switch (kNvn[g3d]) {
+    case NVN_DRAW_PRIMITIVE_POINTS: t = VK_PRIMITIVE_TOPOLOGY_POINT_LIST; return true;
+    case NVN_DRAW_PRIMITIVE_LINES: t = VK_PRIMITIVE_TOPOLOGY_LINE_LIST; return true;
+    case NVN_DRAW_PRIMITIVE_LINE_STRIP: t = VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; return true;
+    case NVN_DRAW_PRIMITIVE_TRIANGLES: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; return true;
+    case NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP; return true;
+    case NVN_DRAW_PRIMITIVE_TRIANGLE_FAN: case NVN_DRAW_PRIMITIVE_POLYGON: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN; return true;
+    case NVN_DRAW_PRIMITIVE_LINES_ADJACENCY: t = VK_PRIMITIVE_TOPOLOGY_LINE_LIST_WITH_ADJACENCY; return true;
+    case NVN_DRAW_PRIMITIVE_LINE_STRIP_ADJACENCY: t = VK_PRIMITIVE_TOPOLOGY_LINE_STRIP_WITH_ADJACENCY; return true;
+    case NVN_DRAW_PRIMITIVE_TRIANGLES_ADJACENCY: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST_WITH_ADJACENCY; return true;
+    case NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP_ADJACENCY: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP_WITH_ADJACENCY; return true;
+    default: return false;
+    }
+}
+
+}  // namespace
+
+bool Renderer::set_vfx_port(const GuestObjects* gop, Assets& assets, std::string& why) {
+    Device& dev = *dev_;
+    vfx_port_.frame = VfxPortFrame{};
+    vfx_port_.valid = false;
+    vfx_port_.texture_ids.clear(), vfx_port_.sampler_ids.clear();
+    if (!gop) return why = "no guest objects this frame", false;
+    const GuestObjects& go = *gop;
+    if (!vfx_port_run(go, vfx_port_.frame)) return why = "no draw_method_dispatch calls handed over", false;
+    std::map<uint32_t, PortDescriptor> tex, smp;
+    for (const GuestObjects::Range* r : go.records(GuestTag::kVfxTexDesc)) {
+        if (r->bytes.size() < sizeof(PortDescriptor)) continue;
+        PortDescriptor d;
+        std::memcpy(&d, r->bytes.data(), sizeof d);
+        (d.kind == 1 ? tex : smp)[d.id] = d;
+    }
+    size_t programs = 0, program_fails = 0, uploaded = 0, upload_fails = 0, not_store = 0, no_desc = 0;
+    for (const VfxPortCall& c : vfx_port_.frame.calls)
+        for (const VfxPortDraw& d : c.draws) {
+            if (d.program && !vfx_port_.programs.count(d.program)) {
+                Program& p = vfx_port_.programs[d.program];
+                std::string w;
+                if (vfx_port_program(dev, pool_, go, d.program, p, w)) programs++;
+                else {
+                    program_fails++;
+                    std::fprintf(stderr, "hr: effects port: program %#llx not translated: %s\n", (unsigned long long)d.program, w.c_str());
+                }
+            }
+            for (const VfxPortDraw::Texture& t : d.textures) {
+                if (!vfx_port_.texture_ids.count(t.texture)) {
+                    int id = -1;
+                    const auto it = tex.find(t.texture);
+                    if (it == tex.end()) no_desc++;
+                    else if (!it->second.name[0]) not_store++;
+                    else {
+                        const std::string name(it->second.name, strnlen(it->second.name, sizeof it->second.name));
+                        auto im = vfx_port_images_.find(name);
+                        if (im == vfx_port_images_.end()) {
+                            Image image;
+                            std::string desc, w;
+                            const int nid = upload_store_texture(dev, pool_, assets, name, image, desc, w);
+                            if (nid >= 0) im = vfx_port_images_.emplace(name, std::make_pair(nid, image)).first, uploaded++;
+                            else {
+                                upload_fails++;
+                                std::fprintf(stderr, "hr: effects port: texture '%s' not uploaded: %s\n", name.c_str(), w.c_str());
+                            }
+                        }
+                        if (im != vfx_port_images_.end()) id = im->second.first;
+                    }
+                    vfx_port_.texture_ids[t.texture] = id;
+                }
+                if (!vfx_port_.sampler_ids.count(t.sampler)) {
+                    const auto it = smp.find(t.sampler);
+                    vfx_port_.sampler_ids[t.sampler] = it == smp.end() ? 0u : (uint32_t)std::max(0, pool_.add_sampler(vfx_port_sampler(it->second.sampler, dev)));
+                }
+            }
+        }
+    vfx_port_.valid = true;
+    std::fprintf(stderr, "hr: effects port at present %lld: %zu programs translated (%zu not), %zu store textures uploaded (%zu failed, %zu kept), "
+                 "%zu texture descriptors not a store texture, %zu not handed over; %zu samplers\n",
+                 go.present, programs, program_fails, uploaded, upload_fails, vfx_port_images_.size() - uploaded, not_store, no_desc, vfx_port_.sampler_ids.size());
+    return true;
+}
+
 bool Renderer::set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& why) {
     if (!dev_) return why = "no device", false;
     Device& dev = *dev_;
@@ -2060,6 +2268,10 @@ void Renderer::destroy() {
     vfx_.clear();
     for (auto& [id, im] : vfx_images_) pool_.remove_image(id), dev_->free_image(im);
     vfx_images_.clear();
+    for (auto& [a, p] : vfx_port_.programs) destroy_program(*dev_, p);
+    vfx_port_ = VfxPortGpu{};
+    for (auto& [n, e] : vfx_port_images_) pool_.remove_image(e.first), dev_->free_image(e.second);
+    vfx_port_images_.clear();
     dev_->free_buffer(vfx_mesh_);
     if (indirect_log_.buffer) dev_->free_buffer(indirect_log_);
     for (int i = 0; i < 2; i++)
@@ -2437,11 +2649,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // (the pass draw queues on their port (hr/queue_jobs_port.h) on region E2's records)
     if (const GuestObjects* go = scene.guest_objects())
         if (queue_jobs_port_build(*go) && pass_setup_port_run(*go)) job_record_port_run(*go, scene);
-    // (the effects' draw path on its port (hr/vfx_port.h) on the handed-over calls: what it draws is logged, not drawn yet)
-    if (const GuestObjects* go = scene.guest_objects()) {
-        VfxPortFrame vf;
-        vfx_port_run(*go, vf);
-    }
     // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
     // (STOPGAP(xlu-order): the game's translucent order is untraced), the nearer of equal distances later)
     struct Item {
@@ -4997,6 +5204,142 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             }
             return true;
         };
+        // (one draw of the effects' port (set_vfx_port) into the bound target (targets colour attachments, the depth
+        // attachment when depth): its program, the state objects, uniform / storage ranges, textures, vertex streams and
+        // indices the port bound, as the NVN layer would record them (renderer/vk_draw.cpp's rules). The pass's own blocks
+        // bound before draw_method_dispatch are hr's: hc3 at c3 and c4 at c4 (the naming of the set_vfx path,
+        // STOPGAP(vfx-port-pass-blocks)). A texture descriptor that is not a store texture (the engine's targets: the fog
+        // volumes, the depths, the env cube, the sky LUT) binds black, STOPGAP(vfx-port-system-textures). 1 drawn, 0 skipped
+        // (why counted), -1 the arena is full)
+        std::map<std::string, size_t> vfx_port_skips;
+        size_t vfx_port_black = 0;
+        auto vfx_port_draw = [&](const VfxPortDraw& d, const std::vector<uint8_t>& hc3, const std::vector<uint8_t>& c4, uint32_t targets,
+                                 bool depth) -> int {
+            auto skip = [&](const char* why) {
+                vfx_port_skips[why]++;
+                return 0;
+            };
+            const auto pit = vfx_port_.programs.find(d.program);
+            if (pit == vfx_port_.programs.end() || !pit->second.vs.object) return skip("program not translated");
+            const Program& prog = pit->second;
+            VkPrimitiveTopology topo;
+            if (!vfx_port_topology(d.primitive, topo)) return skip("primitive");
+            // (the vertex streams: attribute i from nvn_va_st {fmt:8, offset:19, stream:5}, its stream's nvn_vs_st {stride,
+            // divisor} and the bytes bound at that stream)
+            VertexFetch vf[16];
+            std::map<uint32_t, VkDeviceSize> stream_off;
+            const uint32_t nattr = (uint32_t)std::min<size_t>(16, d.attribs.size() / 4);
+            for (uint32_t i = 0; i < nattr; i++) {
+                if (!(prog.vs.loads >> i & 1)) continue;
+                uint32_t w;
+                std::memcpy(&w, d.attribs.data() + 4 * i, 4);
+                const uint32_t fmt = w & 0xff, off = w >> 8 & 0x7ffff, s = w >> 27;
+                if (8 * (size_t)(s + 1) > d.streams.size()) return skip("an attribute's stream not bound");
+                uint32_t stride, divisor;
+                std::memcpy(&stride, d.streams.data() + 8 * s, 4), std::memcpy(&divisor, d.streams.data() + 8 * s + 4, 4);
+                const VfxPortDraw::Buffer* vb = nullptr;
+                for (const VfxPortDraw::Buffer& b : d.vertex_buffers)
+                    if (b.slot == (int32_t)s && !b.bytes.empty()) vb = &b;
+                if (!vb) return skip("a vertex buffer not handed over");
+                // (the vertices the draw reads at this stream: within the bytes, else the draw is not recorded)
+                uint64_t last = 0;
+                const uint64_t inst = (uint64_t)std::max(1, d.instances) + (uint64_t)std::max(0, d.base_instance);
+                if (divisor) last = (inst + divisor - 1) / divisor;
+                else if (d.elements) {
+                    const uint32_t isz = d.index_type == 2 ? 4 : d.index_type == 1 ? 2 : 1;
+                    if (d.indices.size() < (size_t)d.count * isz) return skip("indices not handed over");
+                    uint32_t mx = 0;
+                    for (int32_t k = 0; k < d.count; k++) {
+                        uint32_t v = 0;
+                        std::memcpy(&v, d.indices.data() + (size_t)k * isz, isz);
+                        mx = std::max(mx, v);
+                    }
+                    last = (uint64_t)mx + (uint64_t)std::max(0, d.first) + 1;
+                } else
+                    last = (uint64_t)std::max(0, d.first) + (uint64_t)std::max(0, d.count);
+                VkFormat vk;
+                uint8_t code;
+                if (!nvn_plain_fetch(fmt, vk, code)) return skip("a vertex format");
+                const uint32_t bytes = (uint32_t)vkuFormatTexelBlockSize(vk);
+                if (last && (last - 1) * stride + off + bytes > vb->bytes.size()) return skip("vertices past their buffer");
+                auto so = stream_off.find(s);
+                if (so == stream_off.end()) {
+                    const Arena::A a = arena.alloc(vb->bytes.size());
+                    if (arena.full) return -1;
+                    std::memcpy(a.map, vb->bytes.data(), vb->bytes.size());
+                    so = stream_off.emplace(s, a.addr - arena_.address).first;
+                }
+                VertexFetch& f = vf[i];
+                f.present = true, f.binding = s, f.offset = off, f.stride = stride, f.data_off = so->second, f.format = vk, f.code = code;
+                f.divisor = divisor;
+            }
+            // (the banks: per stage the pass's c3 / c4, then the ranges the port bound at NVN slot L (bank L + 3))
+            StageBinding sb[2];
+            std::vector<std::unique_ptr<StageBinding::Storage>> storages;
+            for (int s = 0; s < 2; s++) {
+                std::map<uint32_t, const std::vector<uint8_t>*> banks{{3u, &hc3}, {4u, &c4}};
+                for (const VfxPortDraw::Buffer& b : d.uniforms)
+                    if (b.stage == (uint32_t)s && !b.bytes.empty()) banks[(uint32_t)b.slot + 3] = &b.bytes;
+                for (const auto& [k, v] : banks) sb[s].blocks.emplace_back(k, *v);
+                for (const VfxPortDraw::Buffer& b : d.storages)
+                    if (b.stage == (uint32_t)s && !b.bytes.empty()) {
+                        storages.push_back(std::make_unique<StageBinding::Storage>());
+                        storages.back()->bytes = b.bytes;
+                        sb[s].storage.emplace_back((uint32_t)b.slot, storages.back().get());
+                    }
+                for (const VfxPortDraw::Texture& t : d.textures) {
+                    if (t.stage != (uint32_t)s) continue;
+                    const auto ti = vfx_port_.texture_ids.find(t.texture);
+                    const auto si = vfx_port_.sampler_ids.find(t.sampler);
+                    int id = ti == vfx_port_.texture_ids.end() ? -1 : ti->second;
+                    if (id < 0) id = neutral_id_[(int)Neutral::Black], vfx_port_black++;
+                    sb[s].textures.emplace_back((uint32_t)t.slot, Pool::handle(id, si == vfx_port_.sampler_ids.end() ? 0u : si->second));
+                }
+            }
+            uint8_t push[kPushBytes] = {};
+            bind_banks(arena, zero.addr, pool_.window_table(), prog, sb, push);
+            if (arena.full) return -1;
+            // (the state objects (renderer/api/rx_nvn.h layouts; renderer/vk_draw.cpp's translation): nvn_color_st blend_en
+            // bit t, nvn_blend_st per target, nvn_chmask_st 4 bits a target, nvn_poly_st, nvn_ds_st)
+            VkBool32 en[8] = {};
+            VkColorBlendEquationEXT eq[8] = {};
+            VkColorComponentFlags wm[8] = {};
+            for (uint32_t i = 0; i < targets && i < 8; i++) {
+                en[i] = (d.have & 1) && (d.color_st >> i & 1) ? VK_TRUE : VK_FALSE;
+                const uint64_t b = d.blend_set >> i & 1 ? d.blend_st[i] : 0;
+                eq[i] = {vfx_port_blend_factor((uint32_t)(b >> 3 & 0x7f)), vfx_port_blend_factor((uint32_t)(b >> 10 & 0x7f)), vfx_port_blend_op((uint32_t)(b >> 31 & 7)),
+                         vfx_port_blend_factor((uint32_t)(b >> 17 & 0x7f)), vfx_port_blend_factor((uint32_t)(b >> 24 & 0x7f)), vfx_port_blend_op((uint32_t)(b >> 34 & 7))};
+                wm[i] = d.have & 2 ? (VkColorComponentFlags)(d.chmask_st >> (4 * i) & 0xf) : (VkColorComponentFlags)0xf;
+            }
+            dev.vkCmdSetColorBlendEnableEXT(cb, 0, targets, en);
+            dev.vkCmdSetColorBlendEquationEXT(cb, 0, targets, eq);
+            dev.vkCmdSetColorWriteMaskEXT(cb, 0, targets, wm);
+            if (d.have & 16) vkCmdSetBlendConstants(cb, d.blend_color);
+            const uint32_t cull = d.have & 4 ? (d.polygon_st & 3) : NVN_FACE_NONE;
+            vkCmdSetCullMode(cb, cull == NVN_FACE_FRONT ? VK_CULL_MODE_FRONT_BIT : cull == NVN_FACE_BACK ? VK_CULL_MODE_BACK_BIT
+                                 : cull == NVN_FACE_FRONT_AND_BACK ? VK_CULL_MODE_FRONT_AND_BACK : VK_CULL_MODE_NONE);
+            vkCmdSetFrontFace(cb, (d.polygon_st >> 2 & 1) == NVN_FRONT_FACE_CCW ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE);
+            const uint32_t df = (uint32_t)(d.depth_st >> 2 & 0xf);
+            vkCmdSetDepthTestEnable(cb, depth && (d.have & 8) && (d.depth_st & 1));
+            vkCmdSetDepthWriteEnable(cb, depth && (d.have & 8) && (d.depth_st >> 1 & 1));
+            vkCmdSetDepthCompareOp(cb, df >= 1 && df <= 8 ? (VkCompareOp)(df - 1) : VK_COMPARE_OP_ALWAYS);
+            vkCmdSetPrimitiveTopology(cb, topo);
+            vertex_input_and_program(cb, dev, prog, vf, arena_.buffer, arena_.buffer, zero.addr - arena_.address, push);
+            pool_.push(cb, push, kPushBytes);
+            const uint32_t inst = (uint32_t)std::max(1, d.instances);
+            if (d.elements) {
+                if (d.index_type < 1 || d.index_type > 2) return skip("an index type");
+                const size_t n = (size_t)d.count << d.index_type;
+                if (d.indices.size() < n) return skip("indices not handed over");
+                const Arena::A a = arena.alloc(n);
+                if (arena.full) return -1;
+                std::memcpy(a.map, d.indices.data(), n);
+                vkCmdBindIndexBuffer(cb, arena_.buffer, a.addr - arena_.address, d.index_type == 2 ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16);
+                vkCmdDrawIndexed(cb, (uint32_t)d.count, inst, 0, d.first, (uint32_t)std::max(0, d.base_instance));
+            } else
+                vkCmdDraw(cb, (uint32_t)d.count, inst, (uint32_t)std::max(0, d.first), (uint32_t)std::max(0, d.base_instance));
+            return 1;
+        };
         // (the env cube, when the scene gives one (SceneInputs::env_cube). The zoo's still frame is the
         // game's first frames: pass_env_cube_capture_face captures one face a frame (pass_env_cube_capture_face 0x80288e50, face [entry+0x18c]), and
         // after the sixth the raw cube's mips are made (pass_env_cube_face_end 0x802b7f70 -> pass_cubemap_filter
@@ -6249,7 +6592,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // attachments (the program writes two outputs), the half depth (depth_half_, the game's 960x540 D32F) the depth
                 // attachment, tested and not written)
                 vfx_drawn_ = 0;
-                if (!vfx_.empty() && fog_pre_view_[0] && fog_pre_view_[1] && nld_frame_ && !arena.full) {
+                // (the compared present: pass_fog_water's effects on their port (set_vfx_port), vfx_draw_by_method 0x8027bfe0's
+                // draw_method_dispatch calls (return 0x8027c280) with method 5, then 3, in the game's order (pass_fog_water
+                // 0x8028bc3c / 0x8028c114: both into the pair the pass's RT at fog view +0x510 binds). The fluid fog f_80295650
+                // between them is not drawn)
+                std::vector<const VfxPortCall*> port_calls;
+                if (vfx_port_.valid)
+                    for (const VfxPortCall& c : vfx_port_.frame.calls)
+                        if (c.run && c.caller == 0x8027c280 && (c.method == 5 || c.method == 3)) port_calls.push_back(&c);
+                if ((!vfx_.empty() || vfx_port_.valid) && fog_pre_view_[0] && fog_pre_view_[1] && nld_frame_ && !arena.full) {
                     namespace ctx = layout::context;
                     const uint32_t hw = std::max(1u, t_.width / 2), hh = std::max(1u, t_.height / 2);
                     // (c13 NnVfx3ViewParam: draw_method_dispatch's header (+0x20 0.1, 1000; +0x30 pi/2, pi/2, 0, 0.001, the
@@ -6309,7 +6660,21 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     fixed_state(cb, dev, hw, hh);
                     const uint32_t lin_s = (uint32_t)clamp_sampler_;
                     const uint32_t black = Pool::handle(neutral_id_[(int)Neutral::Black], lin_s);
+                    for (const VfxPortCall* c : port_calls)
+                        for (const VfxPortDraw& d : c->draws) {
+                            if (arena.full) break;
+                            const int r = vfx_port_draw(d, hc3, c4, 2, true);
+                            if (r < 0) break;
+                            vfx_drawn_ += (uint32_t)r;
+                        }
+                    if (vfx_port_.valid) {
+                        std::string sk;
+                        for (const auto& [w, n] : vfx_port_skips) sk += ", " + std::to_string(n) + " " + w;
+                        std::fprintf(stderr, "hr: effects port: fog pre-pass: %zu calls, %u draws recorded; %zu textures bound black%s\n", port_calls.size(),
+                                     vfx_drawn_, vfx_port_black, sk.c_str());
+                    }
                     for (VfxGpu& g : vfx_) {
+                        if (vfx_port_.valid) break;   // (the port's draws stand in for set_vfx's)
                         if (arena.full) break;
                         if (g.d.cube) continue;
                         if (const char* only = std::getenv("ZOO_VFX_ONLY"); only && g.d.name.find(only) == std::string::npos) continue;   // (debug A/B: only the draws whose name contains it)

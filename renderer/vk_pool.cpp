@@ -820,4 +820,43 @@ void pool_stats(char* out, size_t cap) {
                   (long long)st_failed.load(), (long long)st_remapped.load());
 }
 
+/// (hr's capture, games/oot/patches/model_mirror.c: what a descriptor id holds) A texture id's registration: its image's
+/// texture store record name (empty: an image not from the store, or none) and words[10]: GPU address low / high,
+/// width, height, NVN format, target, depth, levels, the view's set bits | format << 8, the swizzle bytes. 0: the id holds
+/// nothing registered
+int pool_texture_info(int id, char* name, int cap, uint32_t* words) {
+    if (!ready || id < 0 || (uint32_t)id >= kPoolNullSlot || cap < 1) return 0;
+    std::lock_guard lk(pool_mu);
+    const SlotTex& t = slot_tex[id];
+    if (!t.gpu && !slots[id].im) return 0;
+    name[0] = 0;
+    if (const Image* im = slots[id].im; im && im->asset) {
+        uint32_t len = 0;
+        if (const char* n = assets_name(im->asset - 1, &len); n && len) {
+            const uint32_t k = len < (uint32_t)cap - 1 ? len : (uint32_t)cap - 1;
+            std::memcpy(name, n, k), name[k] = 0;
+        }
+    }
+    uint8_t vb;
+    std::memcpy(&vb, &t.view, 1);
+    words[0] = (uint32_t)t.gpu, words[1] = (uint32_t)(t.gpu >> 32), words[2] = t.w, words[3] = t.h, words[4] = (uint32_t)t.format;
+    words[5] = (uint32_t)t.target, words[6] = t.depth, words[7] = t.levels;
+    words[8] = (t.has_view ? vb : 0u) | (uint32_t)t.view.format << 8;
+    std::memcpy(&words[9], t.swz, 4);
+    return 1;
+}
+/// (the same) A sampler id's registration (nvn_samp_par). 0: none
+int pool_sampler_info(int id, nvn_samp_par* out) {
+    if (!ready || id < 0 || (uint32_t)id >= kSamplers) return 0;
+    std::lock_guard lk(pool_mu);
+    if (!slot_samp_set[id]) return 0;
+    *out = slot_samp[id];
+    return 1;
+}
+
 }  // namespace hsd
+
+extern "C" MKWVK_EXPORT int gpu_pool_texture(int id, char* name, int cap, uint32_t* words) {
+    return hsd::pool_texture_info(id, name, cap, words);
+}
+extern "C" MKWVK_EXPORT int gpu_pool_sampler(int id, void* out) { return hsd::pool_sampler_info(id, static_cast<nvn_samp_par*>(out)); }

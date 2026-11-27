@@ -2975,6 +2975,12 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // (the cull's occluder build on the ports, hr/cull_port.h: view 0 taken as the main view's occluder [V+0x818])
     if (!scene.grid_depth_in.empty())
         hr::cull_port_occluders(scene.grid_depth_in, scene.grid_depth_out, scene.engine_grid_m23, present);
+    // (the effects of the compared present on their port: the fog pre-pass draws pass_fog_water's calls, hr/renderer.h set_vfx_port)
+    {
+        std::string vwhy;
+        if (!g->renderer.set_vfx_port(scene.guest_objects(), *g->assets, vwhy) && scene.guest_objects())
+            logf("hr mirror draw at present %lld: effects port: %s", (long long)present, vwhy.c_str());
+    }
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
     if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)
     if (!rendered) {

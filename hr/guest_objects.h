@@ -113,6 +113,9 @@ enum class GuestTag : uint16_t {
     kLoopDefaults = 77,    // record: [g_84ca3468], [g_84cb5d50] (guest code addresses): the 0x80 record loop's inlined defaults
     kMaterialCopy = 78,    // region G, ubo_material_copy_write's inputs per material: M 0x80, its shading 0xa8, the table, block
                            // offsets, masks, buffer records and their blocks (dev 3), the value store
+    kVfxTexDesc = 80,      // record per descriptor id the effects bind: {u32 kind (1 texture, 2 sampler), u32 id, u32 words[10]
+                           // (texture: GPU lo / hi, w, h, NVN format, target, depth, levels, view bits | format << 8, swizzle),
+                           // 0x30 bytes nvn_samp_par (sampler), char name[128] (the texture store record)} (mirror_vfx_texture_handle)
     kMaterialRecords = 79, // record per parameter table X: {u64 [X+0x20], u64 count}, then the records 0x18 each (+0 a guest
                            // code address)
     kPassObserver = 76,    // record, per view element E: {E, its observer's notify, enabled and member functions, the

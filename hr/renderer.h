@@ -17,6 +17,7 @@
 #include "model.h"
 #include "pool.h"
 #include "scene_inputs.h"
+#include "vfx_port.h"
 
 namespace hr {
 
@@ -266,6 +267,12 @@ public:
     /// over a limit marked "OVER"; empty when the log is off. Call after the frame's fence
     std::vector<std::string> indirect_report() const;
     bool set_vfx(std::vector<VfxDraw> draws, Assets& assets, std::string& why);
+    /// The effects' draw path of the compared present on its port (hr/vfx_port.h): run on the handed-over calls, the
+    /// programs translated from their handed-over shader binaries, the store textures uploaded by their record names, the
+    /// samplers made from their handed-over parameters. The fog pre-pass draws pass_fog_water's calls from it (methods 5
+    /// and 3 through vfx_draw_by_method 0x8027bfe0) in place of set_vfx's. false: no calls (why); call before render
+    /// (go null: none this frame, the fog pre-pass draws set_vfx's)
+    bool set_vfx_port(const GuestObjects* go, Assets& assets, std::string& why);
     bool create(Device& dev, const TargetDesc& t, std::string& error);
     /// The game's own tonemap and present programs from the agl archives: AglShader's
     /// hdr_compose variation 1920 (code keys 7429ff0f03692b43 / 73320e720a317817) and agl_common's texture copy
@@ -512,6 +519,16 @@ private:
     Buffer vfx_mesh_{};
     VkImageView fog_pre_view_[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
     uint32_t vfx_drawn_ = 0;
+    // (set_vfx_port's: the port's frame, the programs by their nvn_prog's guest address (vs.object null: not translated),
+    // the engine's texture / sampler descriptor ids as pool image ids (-1: not a store texture) and pool sampler ids)
+    struct VfxPortGpu {
+        VfxPortFrame frame;
+        bool valid = false;
+        std::map<uint64_t, Program> programs;
+        std::map<uint32_t, int> texture_ids;
+        std::map<uint32_t, uint32_t> sampler_ids;
+    } vfx_port_;
+    std::map<std::string, std::pair<int, Image>> vfx_port_images_;   // (store record name -> pool id, image; kept)
     // (ZOO_INDIRECT_LOG: the foliage indirect reads of the last frame, their 16 bytes in indirect_log_ in order)
     static constexpr size_t kIndirectLogEntries = 1024;
     struct IndirectRead {
