@@ -32,7 +32,7 @@
 // (occl_gating_a, the 0x1e8 call, Reset / Report / SetRenderEnable / SetRenderEnableConditional / CallCommands in
 // either form, the inline NVN words or the pfn call, draw_shape_lod, the stores to ctx+0xc0 / +0xc8 / +0x50, the
 // block's +0x28 store, the flag byte) equals the path set this template produces for its key (model.py: "mismatching
-// keys 0"). Read line by line: keys 3, 4, 8, 16, 18, 20, 24, 32, 36, 40, 48, 52, 56 (the operands: the indices, the
+// keys 0"). Read line by line: keys 3, 4, 5, 8, 16, 20, 24, 32, 36, 40, 48, 52, 56 (the operands: the indices, the
 // address products, the cmd sources, the LOD sign).
 //
 // What a per-instance draw decides: nothing about which submeshes: the whole LOD (shape_lod_draw: all submeshes of

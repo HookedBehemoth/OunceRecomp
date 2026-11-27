@@ -2070,3 +2070,8 @@
 806687e0 sun_shadow_delegate_invoke      # hr/port/shadow/sun_shadow_pass.h: (D, arg) the cascade delegate's member call (D+8 object, +0x10 fn, +0x18 adj); F+0x15a0's vtable slot 0
 80668820 sun_shadow_cascade_job_call     # hr/port/shadow/sun_shadow_pass.h: (A, &{k, F, holder}) if A+0x368 bit k: pass_job_caller(core slot's view, holder, k+1)
 8028f870 sun_shadow_cascade_end          # hr/port/shadow/sun_shadow_cascades.h: (F+0x398, holder, k) pops the holder's target stack, barrier if +0x5f8, after the last layer F+0x570 = F+0x580
+836a9000 draw_instance_k3_gate_list      # hr/port/render/instance_draws.h instance_draw<3>: (SI, job, ctx, index, lod) occl_gating_a, [[M]+0x1e8], lod < lod_count: the LOD's precompiled list, triangles; first of the per-instance draw template (keys 3..63 in order)
+836a91b0 draw_instance_k4_cond           # hr/port/render/instance_draws.h instance_draw<4>: (SI, job, ctx, cond block, lod) the instance conditional (ctx+0xc0/+0xc8, view bit h[+0x12]) then draw_shape_lod(1)
+836a9a90 draw_instance_k8_query_cond     # hr/port/render/instance_draws.h instance_draw<8>: (SI, job, ctx, query block, lod) conditional render on the block's report per_view*view+shape, then draw_shape_lod(1)
+836aac50 draw_instance_k16_counted       # hr/port/render/instance_draws.h instance_draw<16>: (SI, job, ctx, query block, lod) ResetCounter, draw_shape_lod(1), ReportCounter at per_view*view+shape
+80523890 draw_instance_k34               # hr/port/render/instance_draws.h instance_draw<34>: (SI, job, ctx, query block, slots, lod) the template's key 34 (list, kMaskSel80) outside the region

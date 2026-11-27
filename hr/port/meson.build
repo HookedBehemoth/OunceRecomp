@@ -49,7 +49,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'render/instance_drawers.cpp', 'render/geometry_mode_set.cpp', 'render/shape_lod_draw.cpp',
     'render/draw_bind_object_ubo.cpp', 'render/draw_precompiled_c.cpp',
     'shadow/cascade_pass_key.cpp', 'shadow/sun_shadow_pass.cpp', 'shadow/sun_shadow_cascades.cpp',
-    'render/record_loop_plain.cpp'),
+    'render/record_loop_plain.cpp', 'render/ubo_object_bind.cpp'),
   cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-ffp-contract=off',
              '-fno-fast-math'],
   include_directories: include_directories('..'),

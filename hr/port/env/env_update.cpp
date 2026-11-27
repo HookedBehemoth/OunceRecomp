@@ -654,16 +654,15 @@ HR_PORT_SEPARATE float stage_section(Scene& scene, Item& it, const Globals& glob
         scene_env_height_map_params(g->position[1], it.height_map_param0, it.height_map_param1, src, layer);
         alignas(16) uint8_t a[16], b[16];
         scene_env_height_map_params_b(g->position[1], a, b, src);   // 0x80495d58 (G's +0x2a0 reloaded)
-        bytes_copy(&scene.volume_fog_context->height_map_param0, a, 16);   // 0x80495d5c..0x80495d68
-        bytes_copy(&scene.volume_fog_context->height_map_param1, b, 16);   // 0x80495d6c..0x80495d74
+        std::memcpy((void*)&scene.volume_fog_context->height_map_param0, a, 16);   // 0x80495d5c..0x80495d68
+        std::memcpy((void*)&scene.volume_fog_context->height_map_param1, b, 16);   // 0x80495d6c..0x80495d74
 
         const uint32_t table_flag = flag_table_lookup(globals.flag_table);
         const ParamNode* m = param_walk(h->node, StageOwn::kMode, kStage);   // 0x80495e50..0x80495e64
         StageMode mode = scene.stage_mode;
         if (mode == StageMode::kFromParam) {                           // 0x80495e6c
             StageMode v = m->stage.mode;
-            uint32_t bit = table_flag | ((globals.e898->flags & (1u << E898Flag::kStageMode3Bit)) >>
-                                         E898Flag::kStageMode3Bit);
+            uint32_t bit = table_flag | (uint8_t)(globals.e898->flags >> E898Flag::kStageMode3Bit);
             mode = (bit & 1) ? StageMode::kMode3 : v;
         }
         C10Object* c10 = scene.c10;

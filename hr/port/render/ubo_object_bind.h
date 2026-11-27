@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80296c30 .. 0x80297a58 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit: 0x80296c30..0x80297a58 (906 instructions), one function. Its neighbours are draw_precompiled_c
 // 0x80296540..0x80296c30 (render/draw_precompiled_c.h) and volume_fog_882_bind 0x80297a60, inside the pass helpers

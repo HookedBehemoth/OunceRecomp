@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x80296c30 .. 0x80297a58 by line on 2026-11-27: 0 deviations fixed
 //
 // ubo_object_bind 0x80296c30 (render/ubo_object_bind.h). No float operation. Exactness: the integer widths and
 // signedness are the code's (the 32-bit madd of the element sum, sign-extended by sxtw before the 64-bit madd; the
