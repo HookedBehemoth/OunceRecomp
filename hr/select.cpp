@@ -95,7 +95,8 @@ std::vector<uint32_t> static_key(const ShadingModel& sm, const Material& mat) {
     return key;
 }
 
-bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_count, int slot, Selection& out, bool base_only) {
+bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_count, int slot, Selection& out, bool base_only,
+                    const std::vector<std::pair<std::string, std::string>>& dynamic) {
     if (!mat.assign || slot < 0 || slot >= SLOT_COUNT) return false;
     const std::string& base = mat.assign->model;
     std::vector<const ShadingModel*> sets;
@@ -128,6 +129,8 @@ bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_cou
         for (const ShaderOption& o : sm.dynamic_options) {
             if (o.name.rfind("gsys_meshlet_", 0) == 0) continue;
             int c = o.name == "gsys_weight" ? o.choice(weight) : o.name == "gsys_assign_type" ? o.choice(assign_type) : -1;
+            for (const auto& [dn, dv] : dynamic)
+                if (o.name == dn) c = o.choice(dv);
             fixed.emplace_back(&o, c >= 0 ? (uint32_t)c : (uint32_t)o.def);
         }
         Selection s;

@@ -7,6 +7,8 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "bfres.h"
@@ -26,7 +28,10 @@ struct Selection {
 
 /// The program for slot; false: none (the slot draws nothing). archive: the material's assign's archive, by name.
 /// base_only: only the "<model>" set, not the meshlet override sets (a meshlet shape the zoo decoded to triangles)
-bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_count, int slot, Selection& out, bool base_only = false);
+/// dynamic: further dynamic options by name and choice value, as a model option callback adds them (the terrain's
+/// tera_render_type, hr/port/terrain/shape_lookup.h); an option not named takes its default
+bool select_program(const Bfsha& archive, const Material& mat, uint32_t skin_count, int slot, Selection& out, bool base_only = false,
+                    const std::vector<std::pair<std::string, std::string>>& dynamic = {});
 /// The static key the material gives a shading model (tests, logs)
 std::vector<uint32_t> static_key(const ShadingModel& sm, const Material& mat);
 

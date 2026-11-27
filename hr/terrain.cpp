@@ -12,6 +12,8 @@
 #include "bfres.h"
 #include "model.h"
 #include "romfs.h"
+#include "select.h"
+#include "port/terrain/shape_lookup.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 
 namespace hr {
@@ -337,6 +339,37 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     const ShadingModel* ground = arc->model("terrain_ground");
     const ShadingModel* zonly = arc->model("terrain_zonly");
     if (!ground || !zonly) return error = "TerrainGround: no terrain_ground / terrain_zonly", false;
+    // (the program of each TeraTerrain shape per pass slot, as the material driver picks it: the shape's material, the
+    // slot's assign type and the option callback's tera_render_type by the shape's name (hr/port/terrain/shape_lookup.h))
+    {
+        Bfres tera;
+        if (!assets.bfres("Model/Terrain.TeraTerrain.bfres.zs", tera, error)) return false;
+        const ModelRes& m = tera.models[0];
+        for (const Shape& sh : m.shapes) {
+            if (sh.material >= m.materials.size()) continue;
+            const hr::Material& mat = m.materials[sh.material];
+            uint32_t bit = 0;
+            const port::terrain::TeraRenderType rt = port::terrain::tera_render_type_option("TeraTerrain", sh.name.c_str(), &bit);
+            std::vector<std::pair<std::string, std::string>> dyn;
+            if (const char* v = port::terrain::tera_render_type_value(rt)) dyn.emplace_back("tera_render_type", v);
+            std::string line = "terrain shape " + sh.name + " (" + mat.name + (dyn.empty() ? "" : ", " + dyn[0].second) + "):";
+            for (const int slot : {(int)SLOT_MATERIAL, (int)SLOT_ZPREPASS, (int)SLOT_DEPTHSHADOW, (int)SLOT_CUBEMAP}) {
+                Selection sel;
+                char b[120];
+                if (!select_program(*arc, mat, sh.skin_count, slot, sel, false, dyn) || sel.programs.empty()) {
+                    std::snprintf(b, sizeof b, " slot %d none;", slot);
+                } else {
+                    bool fresh = false;
+                    std::string why;
+                    const Program* pp = programs.get(dev, pool, *sel.model, sel.programs[0], fresh, why);
+                    std::snprintf(b, sizeof b, " slot %d %s %u (%zu) %016llx/%016llx;", slot, sel.model->name.c_str(), sel.programs[0], sel.programs.size(),
+                                  pp ? (unsigned long long)pp->vs.key : 0ull, pp ? (unsigned long long)pp->fs.key : 0ull);
+                }
+                line += b;
+            }
+            st.notes.push_back(line);
+        }
+    }
     struct Prog {
         const ShadingModel* sm;
         uint32_t index;

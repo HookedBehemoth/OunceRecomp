@@ -199,6 +199,46 @@ public:
         uint32_t shape = ~0u;
     };
     virtual const std::vector<WaterItem>* water_list() const { return nullptr; }
+    /// water_volume_view_list_build 0x8034cea0's inputs at its entry for the main view (view 0), the call whose exit
+    /// water_list() is (hr/water_port.h runs the port on them; water_list() is the check value). Requested, not yet
+    /// handed over (work/handover/compare.md "water list inputs")
+    struct WaterListInputs {
+        uint8_t obj_flags = 0;            // b[obj+0x290]
+        uint32_t view = 0;                // w1
+        uint32_t view_count = 0;          // w[obj+8]
+        int32_t capacity = 0;             // w[L+4], L = [obj+0x10] + 0xc8 · (w1 < view count ? w1 : 0)
+        float side_planes[4][4] = {};     // x2 = F: +0x08..+0x47
+        float view_columns[4][4] = {};    // F+0x108..+0x147
+        float near_distance = 0, far_distance = 0;   // F+0x1c8, +0x1cc
+        struct Item {                     // [[obj+0xc0] + 8 i], i < w[obj+0xb8], in array order
+            uint32_t instance = ~0u;      // (the hr instance of [item+0x18], as water_list's)
+            uint64_t unit = 0;            // [item+0x18]
+            uint32_t slot = 0;            // w[item+8]
+            float world[12] = {};         // item+0x20..+0x4f
+            float sphere[4] = {};         // item+0x50..+0x5f
+            uint32_t shape = ~0u;         // w[item+0x70]
+            int32_t fog_type = 0;         // w[item+0x74]
+            float caustics = 1;           // f[item+0x78]
+            uint16_t flags = 0;           // h[item+0xd8]
+            // (flags bit 3: M = [item+0xb8], I = [item+0xc0])
+            uint32_t model_view_mask = 0, model_view_result = 0;   // w[M+8], w[M+0xc]
+            bool model_has_set = false;   // [M+0x48] != 0
+            float model_sphere[4] = {};   // 16 bytes at [M+0x60]
+            float model_world[12] = {};   // M's vfunc +0x78 (M, rows, 0) result: rows 0-2 (read at the exit: sp+0x60's
+                                          // copy, i.e. the item's block rows 0-2; unported vfunc)
+            float inst_sphere[4] = {};    // 16 bytes at [I+0x28]
+            float inst_matrix[12] = {};   // I+0x30..+0x5f
+            float inst_scale[3] = {};     // I+0x60..+0x6b
+            uint32_t inst_view_mask = 0;  // w[I+0x70]
+            uint16_t inst_flags = 0;      // h[I+0x86]
+        };
+        std::vector<Item> items;
+        /// Check values at the exit: per listed item the 0x70 bytes of its block's current copy, member 0, and the
+        /// table's 0x600 bytes (its current copy)
+        std::vector<std::vector<uint8_t>> blocks;
+        std::vector<uint8_t> table;
+    };
+    virtual const WaterListInputs* water_list_inputs() const { return nullptr; }
     /// The primitive pass_closest_surface draws a plain water item with (engine block 0x20200, file-like: built once at
     /// the module's setup; work/handover/compare.md "Water Temple plain items"): the vertex object's attribute states
     /// (16 x 4 bytes, V+0xe44) and stream states (16 x 8, V+0xe88), its vertex buffers' bytes, the index bytes, their
