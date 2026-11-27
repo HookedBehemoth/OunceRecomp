@@ -48,9 +48,10 @@ def run(start, ends, regs):
     uc.reg_write(UC_ARM64_REG_SP, SP)
     uc.reg_write(UC_ARM64_REG_X30, STOP)
     for r, v in regs.items(): uc.reg_write(r, v)
+    uc.ctl_flush_tb()   # (unicorn's translation-block cache has let runs go past their stop)
     uc.emu_start(start, STOP, count=2000000)
     pc = uc.reg_read(UC_ARM64_REG_PC)
-    assert pc in ends or pc == STOP, hex(pc)
+    assert (pc in ends) if ends else pc == STOP, hex(pc)
     return pc
 
 def cstr(a):

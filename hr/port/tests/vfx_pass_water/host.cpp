@@ -1,6 +1,6 @@
 // Runs hr/port/vfx's water-pass effect entries (pass_water.cpp: pass_water, vfx_draw_methods_14_15 / _11_12,
 // vfx_colour_writes_set; view_kind_method.cpp: vfx_draw_view_kind_method) on the cases emu.py wrote and compares the
-// hook log (values and the camera block, +0xac masked; the eye CB+0x70..+0x7b NaN-class equal) and the data region
+// hook log (values and the camera block, +0xac masked; the eye CB+0x70..+0x7b bitwise too) and the data region
 // after the call with the engine's. vfx_group_has_emitters, draw_method_dispatch and vfx_draw_scene_method
 // (draw_method.cpp, verified on their own) are the same logging stubs emu.py puts at the engine's functions, so the
 // test covers exactly the two files. The data region is mapped at emu.py's address, so the case pointers are valid.
@@ -139,13 +139,8 @@ struct Hooks final : VfxBindHooksUnexpected {
     void draw_elements_instanced(VfxCmd8, int32_t, int32_t, const void*, uint32_t, int32_t, int32_t, int32_t) UNEXPECTED
 };
 
-bool float_equal(const uint8_t* a, const uint8_t* b) {
-    if (std::memcmp(a, b, 4) == 0) return true;
-    float x, y;
-    std::memcpy(&x, a, 4);
-    std::memcpy(&y, b, 4);
-    return std::isnan(x) && std::isnan(y);
-}
+// bitwise, NaN sign and payload included
+bool float_equal(const uint8_t* a, const uint8_t* b) { return std::memcmp(a, b, 4) == 0; }
 
 }  // namespace
 
@@ -176,7 +171,7 @@ void vfx_draw_scene_method(VfxDrawView& view, VfxGfxContext* gfx, const VfxViewS
 
 }  // namespace hr::port::vfx
 
-/// The log compare: entry by entry, the dispatch's camera block eye (CB+0x70..+0x7b) NaN-class equal
+/// The log compare: entry by entry, bitwise (the dispatch's camera block eye CB+0x70..+0x7b included)
 static bool logs_equal(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) {
     if (a.size() != b.size()) return false;
     size_t o = 0;

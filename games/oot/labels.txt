@@ -1783,10 +1783,10 @@
 80a34fa0 tera_scene_load_tscb             # docs/graphics/terrain.md STOPGAP(terrain-lod): parses the tscb (byte-swapped): scene +0x24 = hdr +0x10 (world_scale), +0x18..+0x20 = hdr +0x50..+0x58 (root_size at +0x20), the areas
 80a39ff0 tera_view_init                   # hr/terrain.cpp: view defaults: +0x3c m = 0.7, +0x55c LOD scale 1, +0x10 40000 (max distance); computes the ranges
 80a39c40 tera_scene_view_setup            # hr/port/terrain/view_setup.cpp (also hr/terrain.cpp); docs/graphics/terrain.md STOPGAP(terrain-lod): per view: tera_view_set_size(16), the Ground stage's r[0] x= f10 x 0.75 (f10 by W > 8000 and x2), view params, tera_view_ranges_update
-80a3a2d0 tera_view_set_size               # hr/terrain.cpp: view +0x44 and every stage's r[0] = 2 x root_size x world_scale, r[4] = the size arg; recomputes the ranges
-80a3a1f0 tera_view_ranges_update          # hr/terrain.cpp: tera_lod_ratios(m = +0x3c, 0.5), then each stage's ranges scaled by view +0x55c
-80a3c0d0 tera_lod_ratios                  # hr/terrain.cpp: 16 (start, end) pairs: end_k = 0.5^k, start_15 = 0, start_k = start_k+1 + m (end_k - start_k+1)
-80a3bfc0 tera_lod_ranges_scale            # hr/terrain.cpp: (f, r, ratios): r +8 + 8k = f r[0] x the ratio pairs
+80a3a2d0 tera_view_set_size               # hr/port/terrain/view_ranges.cpp (also hr/terrain.cpp): view +0x44 and every stage's r[0] = 2 x S+0x20 x S+0x24, r[1] (+4) = the size when > 0; recomputes the ranges, meshes, g_84d66840, +0x5a0 |= 0x20
+80a3a1f0 tera_view_ranges_update          # hr/port/terrain/view_ranges.cpp (also hr/terrain.cpp): arg bit 0: tera_lod_ratios(m = +0x3c, 0.5), the view's ranges (f 1), each stage's (f view +0x55c), meshes, g_84d66840, +0x5a0 |= 0x20; else +0x5a0 |= 0x10
+80a3c0d0 tera_lod_ratios                  # hr/port/terrain/view_ranges.cpp: 16 (start, end) pairs: end_k = h^k, start_15 = 0, start_k = fma(end_k - start_k+1, m, start_k+1)
+80a3bfc0 tera_lod_ranges_scale            # hr/port/terrain/view_ranges.cpp: (r, ratios, f): r +8 + 4i = (f x r[0]) x ratio i
 80a3ba20 tera_scene_view_update           # docs/graphics/terrain.md STOPGAP(terrain-lod): per frame and view: entry +0x18 = the LOD scale arg, then tera_view_update
 80a3c1e0 tera_view_select                 # hr/port/terrain/view_setup.cpp (also hr/terrain.cpp): per tera view: max level view +0x37 from the eye height (0x80a3c46c), min shader class view +0x39 = clamp(data+7 - view+0x37, 0, 2) (0x80a3c488), the stages' vfunc +0x40 with {view+0xc, eye}
 8043d720 tera_view_mask_build             # hr/port/terrain/view_mask.cpp: the per-(tera view, ctx+0x38, ctx+0x63) record mask: parent gate, AABB, the camera record's planes, cascades (pass 8), occluder O (pass 0 / 3)
@@ -2222,3 +2222,12 @@
 809f1bf0 texture_mip_level_draw_2d        # hr/port/terrain/normalmap_draw.h: type 1's level of texture_mip_chain_draw: agl_common "texture" variation 2, uMipLevel = s0, then agl_quad_texture_draw
 8028ffc0 agl_quad_texture_draw            # hr/port/terrain/normalmap_draw.h: (ctx, program, {view, viewport, scale, x4, level}) {w, h, 1/w, 1/h} and the quad matrix blocks, the view's texture and sampler, the shape's vertex arrays and draw
 802a6e80 sampler_desc_register            # hr/port/terrain/normalmap_draw.h: a 0x28-byte sampler description (crc32c key, sorted cache) to its sampler pool id; new ones through f_80ce3570 (nvnSamplerBuilder: mag +0x1c, min +0x1d + 2 +0x1e, wrap +0x1f..+0x21, LOD clamp +0x10 / +0x14, bias +0x18)
+83a71270 tera_height_bounds_layout        # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x48 (type, desc +0x20, desc): {align 4, the pyramid size}, the level offsets at type +8 (15 words)
+802fa780 tera_cpu_image_header            # hr/port/terrain/height_bounds.cpp: (x0, header, data, desc): the 0x1e8 header's level 0 (data +0x4c0 texels, (n + 2b)^2 x stride), byte +0 the layer count; returns the size
+802fa900 tera_height_bounds_header        # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x30: tera_cpu_image_header, then the pyramid levels (data +0x4c8 + offsets, format 0x15) with the level count / mask
+802fa070 tera_resource_data_setup         # hr/port/terrain/height_bounds.h: a resource data object's set-up: +0x4c0 / +0x4c8 / +0x4d0, the type's vfunc +0x30 header copied to +0x4d8 (h +0), +0x4da (h +2), +0x4e0..+0x6c0 # ?: the rest not read
+83a71300 tera_height_bounds_build         # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x50 (type, out, size, texels, cpu size, desc): the {u16 max, u16 min} pyramid (format 0x14 ported; other formats U)
+83a72dc0 tera_height_range_from_record    # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0xa0: resource +0x1c / +0x1e = floor / ceil(record +0x20 / +0x24 x 2^14), int16 saturated
+83a72a40 tera_height_range_merge          # hr/port/terrain/height_bounds.cpp: HeightMapResource vfunc +0x78: a node's resource range from its pyramid top and its children's; then f_8093dc50 unless resident # ?: caller not found
+80a34dd0 tera_tscb_format_map             # hr/port/terrain/height_bounds.h: a tscb type's +0x20 format to the descriptor's +5 (0x40 -> 0x14) # ?: the other values not read
+83a6fec0 tera_height_bounds_rebuild       # hr/port/terrain/height_bounds.h: terrain_tera_polish's call of the type's vfunc +0x50 with x1 = data +0x4c8, x3 = data +0x4c0 # ?: the rest not read

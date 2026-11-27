@@ -75,8 +75,10 @@ def main():
         uc.reg_write(UC_ARM64_REG_X27, L); uc.reg_write(UC_ARM64_REG_W28, 2)
         uc.reg_write(UC_ARM64_REG_S10, 0x3f000000)
         uc.reg_write(UC_ARM64_REG_SP, SP)
+        uc.ctl_flush_tb()
         uc.emu_start(0x8049def4, 0x8049dfe4, count=1000)
-        assert stopped and stopped[0] in (0x8049dfe0, 0x8049dec4), stopped
+        assert len(stopped) == 1 and stopped[0] in (0x8049dfe0, 0x8049dec4), stopped
+        assert uc.reg_read(UC_ARM64_REG_PC) == stopped[0], (i, hex(uc.reg_read(UC_ARM64_REG_PC)))
         res = 1 if stopped[0] == 0x8049dfe0 else 0
         out.write(bytes(buf)); out.write(struct.pack('<I', res)); out.write(bytes(uc.mem_read(L, LSIZE)))
     # ---- the camera ----
@@ -129,8 +131,10 @@ def main():
                        (UC_ARM64_REG_W28, 2), (UC_ARM64_REG_SP, SP)):
             uc.reg_write(reg, v)
         stopped.clear()
+        uc.ctl_flush_tb()
         uc.emu_start(0x8049e160, 0x8049ef64, count=100000)
         assert stopped == [0x8049ef60], (i, stopped, hex(uc.reg_read(UC_ARM64_REG_PC)))
+        assert uc.reg_read(UC_ARM64_REG_PC) == 0x8049ef60, (i, hex(uc.reg_read(UC_ARM64_REG_PC)))
         nf = (uc.mem_read(VTP + 0x20, 8), uc.mem_read(VTP + 0x28, 8))
         meta = struct.pack('<iQQ', gmode, struct.unpack('<Q', nf[0])[0], struct.unpack('<Q', nf[1])[0])
         out.write(bytes(buf)); out.write(meta); out.write(struct.pack('<12I', *prev))

@@ -356,6 +356,7 @@ def main():
         for r, v in zip(X[:4], p[:4]): uc.reg_write(r, v)
         uc.reg_write(UC_ARM64_REG_SP, SP)
         uc.reg_write(UC_ARM64_REG_X30, STOP)
+        uc.ctl_flush_tb()
         try: uc.emu_start(0x812902e0, STOP, count=2000000)
         except UcError: print("case", i, hex(uc.reg_read(UC_ARM64_REG_PC)), hex(uc.reg_read(UC_ARM64_REG_X30)), file=sys.stderr); raise
         assert uc.reg_read(UC_ARM64_REG_PC) == STOP, hex(uc.reg_read(UC_ARM64_REG_PC))

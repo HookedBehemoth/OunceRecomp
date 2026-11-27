@@ -1,6 +1,5 @@
 // Runs hr/port/shadow/light_camera.cpp's light_local_shadow_box / light_local_shadow_camera on the cases emu.py wrote
-// and compares them with the engine's results: every byte of the light, floats NaN-class equal (any NaN matches any
-// NaN: the host's NaN payloads and default NaN sign are not the A64 ones), everything else bitwise.
+// and compares them with the engine's results: every byte of the light bitwise (floats too, NaN sign and payload).
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/light_camera/host.cpp
 //        hr/port/shadow/light_camera.cpp -o <scratch>/lc_host; run: <scratch>/lc_host <cases.bin>
 #include <cmath>
@@ -50,33 +49,19 @@ template <bool kIn> void xfer(Buf& b, LocalShadowLight& l) {
 
 bool is_double(size_t off) { return off >= 0x168 && off < 0x198; }
 
-// returns the number of differing words; `exact` counts words that differ only in NaN bits
-int compare(const Buf& want, const Buf& got, int& nan_only, const char* what, int index) {
+// returns the number of differing words (every word bitwise, NaN sign and payload included)
+int compare(const Buf& want, const Buf& got, const char* what, int index) {
     int bad = 0;
     for (size_t off = 0; off < kSize;) {
         const size_t w = is_double(off) ? 8 : 4;
         if (std::memcmp(want.data() + off, got.data() + off, w) != 0) {
-            bool nan = false;
-            if (w == 8) {
-                double a, b;
-                get(want, off, a); get(got, off, b);
-                nan = std::isnan(a) && std::isnan(b);
-            } else {
-                float a, b;
-                get(want, off, a); get(got, off, b);
-                nan = std::isnan(a) && std::isnan(b);
+            if (bad < 4) {
+                uint64_t a = 0, b = 0;
+                std::memcpy(&a, want.data() + off, w); std::memcpy(&b, got.data() + off, w);
+                std::printf("%s %d: +0x%zx engine %0*llx port %0*llx\n", what, index, off, int(2 * w),
+                            (unsigned long long)a, int(2 * w), (unsigned long long)b);
             }
-            if (nan) {
-                nan_only++;
-            } else {
-                if (bad < 4) {
-                    uint64_t a = 0, b = 0;
-                    std::memcpy(&a, want.data() + off, w); std::memcpy(&b, got.data() + off, w);
-                    std::printf("%s %d: +0x%zx engine %0*llx port %0*llx\n", what, index, off, int(2 * w),
-                                (unsigned long long)a, int(2 * w), (unsigned long long)b);
-                }
-                bad++;
-            }
+            bad++;
         }
         off += w;
     }
@@ -90,7 +75,7 @@ int main(int, char** argv) {
     if (!f) return 2;
     uint32_t n[2];
     if (std::fread(n, 4, 2, f) != 2) return 2;
-    int bad_cases[2] = {}, nan_only = 0, returned[2] = {};
+    int bad_cases[2] = {}, returned[2] = {};
     for (uint32_t i = 0; i < n[0]; i++) {
         Buf in(kSize), want(kSize);
         uint32_t res;
@@ -103,7 +88,7 @@ int main(int, char** argv) {
         Buf got = in;
         xfer<false>(got, l);
         returned[r]++;
-        int bad = compare(want, got, nan_only, "box", int(i));
+        int bad = compare(want, got, "box", int(i));
         if (r != (res != 0)) {
             std::printf("box %d: engine returned %u, port %d\n", int(i), res, r);
             bad++;
@@ -141,9 +126,9 @@ int main(int, char** argv) {
         light_local_shadow_camera(l, k, rows);
         Buf got = in;
         xfer<false>(got, l);
-        if (compare(want, got, nan_only, "camera", int(i))) bad_cases[1]++;
+        if (compare(want, got, "camera", int(i))) bad_cases[1]++;
     }
-    std::printf("box: %u cases (%d true, %d false), %d differ; camera: %u cases, %d differ; NaN-bit-only words %d\n",
-                n[0], returned[1], returned[0], bad_cases[0], n[1], bad_cases[1], nan_only);
+    std::printf("box: %u cases (%d true, %d false), %d differ; camera: %u cases, %d differ\n",
+                n[0], returned[1], returned[0], bad_cases[0], n[1], bad_cases[1]);
     return bad_cases[0] || bad_cases[1];
 }

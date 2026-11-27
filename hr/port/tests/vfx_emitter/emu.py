@@ -287,6 +287,7 @@ def main():
         for r, v in zip(X[:6], p[:6]): uc.reg_write(r, v)
         uc.reg_write(UC_ARM64_REG_SP, SP)
         uc.reg_write(UC_ARM64_REG_X30, STOP)
+        uc.ctl_flush_tb()
         uc.emu_start(0x81270d60, STOP, count=5000000)
         assert uc.reg_read(UC_ARM64_REG_PC) == STOP, hex(uc.reg_read(UC_ARM64_REG_PC))
         ev(E_FINAL, [], blob(p[4], 0x98))

@@ -1,8 +1,8 @@
 // Runs hr/port/vfx's draw-list build / sort / gate ports (draw_method.cpp, gsys_callback.cpp, system_callbacks.cpp) on
 // the cases emu.py wrote and compares them with the engine: the result, the hook log (every hook writes the entry the
 // engine's stub at the same call wrote: the same values and the same stack blocks) and the data region after the call.
-// The data region is mapped at emu.py's address, so the guest objects in it are the port's structs as they are. The
-// list keys (kind 1) compare NaN-class equal (host NaN payloads and the default NaN sign are not the A64 ones).
+// The data region is mapped at emu.py's address, so the guest objects in it are the port's structs as they are. Every
+// byte compares bitwise, the list keys (kind 1) too: NaN sign and payload included.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/vfx_draw_list/host.cpp
 //        hr/port/vfx/draw_method.cpp hr/port/vfx/gsys_callback.cpp hr/port/vfx/system_callbacks.cpp
 //        hr/port/vfx/eset_draw.cpp hr/port/vfx/emitter_draw.cpp hr/port/vfx/renderer_module.cpp
@@ -240,13 +240,8 @@ struct Hooks final : VfxBindHooksUnexpected {
     }
 };
 
-bool float_equal(const uint8_t* a, const uint8_t* b) {
-    if (std::memcmp(a, b, 4) == 0) return true;
-    float x, y;
-    std::memcpy(&x, a, 4);
-    std::memcpy(&y, b, 4);
-    return std::isnan(x) && std::isnan(y);
-}
+// bitwise, NaN sign and payload included
+bool float_equal(const uint8_t* a, const uint8_t* b) { return std::memcmp(a, b, 4) == 0; }
 
 }  // namespace
 
@@ -345,7 +340,7 @@ int main(int argc, char** argv) {
 
             bool ok = res == want_res && !h.short_script && h.next == h.rets.size();
             if (h.log.bytes != want_log) ok = false;
-            // the data region; kind 1's list entries' keys NaN-class equal
+            // the data region; kind 1's list entries' keys bitwise (kept apart for the report)
             std::vector<uint8_t> key_word(memlen, 0);
             if (kind == 1) {
                 const VfxSystem* s = P<VfxSystem>(p[0]);
