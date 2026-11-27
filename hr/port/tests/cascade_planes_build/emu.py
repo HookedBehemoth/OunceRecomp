@@ -1,7 +1,8 @@
 # Runs the engine's cascade_planes_build 0x80731c40 (a leaf) under unicorn on random views (rotations with
 # translations, sometimes random or singular), projections (perspective, orthographic, random, singular), lights
-# (or null), extrude words, z ranges and preset plane lists (counts -2..30), and writes the cases with the engine's
-# results for host.cpp. Usage (repository root):
+# (or null; sometimes zero or NaN), extrude words, z ranges, preset plane lists (counts -2..30) and a few NaN /
+# infinite / huge matrix entries, and writes the cases with the engine's results for host.cpp. Usage (repository
+# root):
 #   work/venv/bin/python -I hr/port/tests/cascade_planes_build/emu.py <cases.bin> [n] [seed]
 import math, random, struct, sys
 from unicorn import *
@@ -57,6 +58,13 @@ def main():
         if rng.random() < 0.3: L = [0.0, -1.0, 0.0]
         if rng.random() < 0.7:
             l = math.sqrt(sum(x * x for x in L)) or 1; L = [x / l for x in L]
+        r = rng.random()
+        if r < 0.03: L[rng.randrange(3)] = math.nan
+        elif r < 0.05: L = [0.0, 0.0, 0.0]
+        r = rng.random()
+        if r < 0.02: v[rng.randrange(12)] = rng.choice([math.nan, math.inf, -math.inf])
+        elif r < 0.04: p[rng.randrange(16)] = rng.choice([math.nan, math.inf, -math.inf])
+        elif r < 0.06: v[:3] = [x * 1e38 for x in v[:3]]
         ext = rng.choice([0, 1, 1, rng.getrandbits(32)])
         z0, z1 = rng.choice([(-1.0, 1.0), (rng.uniform(-1, 1), rng.uniform(-1, 1)), (0.0, 1.0)])
         count = rng.choice([0, 0, 0, rng.randrange(0, 25), rng.randrange(20, 31), -rng.randrange(1, 3)])

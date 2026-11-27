@@ -21,7 +21,8 @@ namespace hr::port::shadow {
 // ---- hooks ----------------------------------------------------------------------------------------------------
 
 /// sun_shadow_cascade_setup 0x80733120 (s0 near, s1 far, s2 F's same-point epsilon, x0 the record, x1 F+0x152c,
-/// x2 / x3 the ranges' x1 / x2): one cascade record (planes, light basis, fit)
+/// x2 / x3 the ranges' x1 / x2): one cascade record (planes, light basis, fit). Ported on typed models as
+/// shadow/sun_shadow_cascade_setup.h cascade_record_setup (an adapter maps this hook to it)
 void sun_shadow_cascade_setup(float near_distance, float far_distance, float epsilon, CascadeFitRecord* record,
                               void* fit_state, const void* a1, const void* a2);
 
