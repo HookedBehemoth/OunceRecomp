@@ -41,6 +41,18 @@ struct PortCullResult {
 /// By hr instance index; cleared at each cull_shapes_port_prepare
 const std::map<uint32_t, PortCullResult>& cull_port_results();
 
+/// A record of a view's shape list as region E2 (cull_cpu_shapes_shape_lists) on the port appended it
+struct PortShapeRecord {
+    uint16_t view = 0;     // the view index
+    uint8_t queue = 0;     // render::ShapeQueue
+    uint16_t shape = 0;    // the shape item index ([m+0x158] index; 0xffff: not the model's)
+    uint32_t mask = 0;     // +0x08
+    uint16_t state = 0;    // +0x0e
+    uint64_t sort_key = 0; // +0x00
+};
+/// By hr instance index (models region E2 ran for at the last cull_shapes_port_prepare)
+const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists();
+
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances);
 

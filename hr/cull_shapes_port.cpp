@@ -571,6 +571,318 @@ const pc::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o
 
 /// The view loop's objects of call (m, views, count, ctx) after prepare (o: its objects, as prepare left them)
 std::map<uint32_t, PortCullResult> g_port_results;
+std::map<uint32_t, std::vector<PortShapeRecord>> g_port_lists;
+struct Tally3 {
+    size_t run = 0, records = 0;
+    std::map<std::string, int> left;
+};
+
+/// (b3) The guest code addresses region E2 compares with (record tag 53 per item vtable, tag 54 the defaults; guest
+/// addresses as the patch translates them)
+struct ItemClass {
+    pr::ShapeListItemVtable vt;
+};
+bool e2_classes(const GuestObjects& go, std::map<uint64_t, ItemClass>& classes, pr::ShapeListGlobals& g) {
+    classes.clear();
+    for (const GuestObjects::Range* r : go.records((GuestTag)53)) {
+        if (r->bytes.size() < 48) continue;
+        uint64_t w[6];
+        std::memcpy(w, r->bytes.data(), 48);
+        ItemClass& c = classes[w[0]];
+        c.vt.part_count = w[1], c.vt.part_box = w[2], c.vt.sphere = w[3], c.vt.lod_test = w[4], c.vt.pass_word = w[5];
+    }
+    for (const GuestObjects::Range* r : go.records((GuestTag)54)) {
+        if (r->bytes.size() < 48) continue;
+        uint64_t w[6];
+        std::memcpy(w, r->bytes.data(), 48);
+        g.default_shape_at = w[0], g.default_part_count = w[1], g.default_sphere = w[2], g.default_pass_word = w[3];
+        g.default_lod_test = w[4], g.default_sphere_test = w[5];
+        return true;
+    }
+    return false;
+}
+
+/// (b3) Region E2's objects for one model
+struct ListObjects {
+    pr::ShapeListModel model;
+    std::vector<uint16_t> indices;
+    pr::ShapeListParams params;
+    std::vector<pr::ShapeViewCache> caches;
+    std::deque<std::vector<pr::ShapeListRecord>> rec_store;
+    std::deque<std::vector<pr::ShapeListRecord*>> queue_store;
+    std::vector<pr::ShapeListMaterial> mats;
+    std::vector<pr::MaterialViewVariant> variants;
+    pr::ItemMaterials item_mats;
+    pr::ShapeListItemModel item_model;
+    std::array<float, 4> model_sphere{};
+    std::vector<pr::ShapeCullEntry> entries;
+    std::deque<std::array<float, 5>> entry_spheres;
+    std::map<uint64_t, pr::ShapeFshp> fshps;
+    std::deque<std::vector<pr::ShapeLodMesh>> meshes;
+    std::deque<pr::ItemSlots> slots;
+    std::deque<std::vector<pr::ItemSubmeshRuns>> runs;
+    std::deque<pr::ShapeListItem> items;
+    std::vector<pr::ShapeListItem*> item_ptrs;      // by shape item index ([m+0x158])
+    std::map<uint64_t, uint16_t> item_index;        // guest SI -> index
+    std::map<uint64_t, pr::ShapeListItem*> item_at; // guest SI -> host
+    std::deque<pr::ShapeListCamera> cams;
+    std::deque<pr::ShapeListView> views;
+    std::deque<std::vector<pr::ShapeListRecord*>> list_store;
+    std::vector<pr::ShapeViewRecord> vrs;
+    pr::ShapeListInstanceSet iset;
+    std::deque<pr::ShapeListInstance> insts;
+    std::vector<const pr::ShapeListInstance*> inst_ptrs;
+    pr::PushList push;
+    std::vector<const void*> push_entries;
+    std::vector<pc::ShadowCascadePlanes> cplanes;
+    pc::SunShadow F;
+    pr::ShapeListContext ctx;
+};
+
+/// The fshp at A (+0x18 the LOD meshes 0x38 each, +0x5b the LOD count)
+const pr::ShapeFshp* e2_fshp(const GuestObjects& go, uint64_t A, ListObjects& L) {
+    if (!A) return nullptr;
+    if (const auto it = L.fshps.find(A); it != L.fshps.end()) return &it->second;
+    pr::ShapeFshp& f = L.fshps[A];
+    f.lod_count = need<uint8_t>(go, A + 0x5b, "an fshp +0x5b ([[SI+0x68]+8] / [entry+0])");
+    const uint64_t M = need<uint64_t>(go, A + 0x18, "an fshp +0x18");
+    std::vector<pr::ShapeLodMesh>& ms = L.meshes.emplace_back(f.lod_count);
+    for (uint32_t l = 0; l < f.lod_count; l++) ms[l].submesh_count = need<uint16_t>(go, M + 0x38ull * l + 0x34, "an fshp's LOD meshes [F+0x18] 0x38 each");
+    f.lod_meshes = ms.data();
+    return &f;
+}
+
+/// (b3) cull_cpu_shapes region E2 on the port for the model m after the view loop (its records v.recs)
+void e2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, const CallObjects& o, ViewsObjects& v,
+            const std::map<uint64_t, ItemClass>& classes, const pr::ShapeListGlobals& g, uint32_t inst, Tally3& t) {
+    auto L = std::make_unique<ListObjects>();
+    std::array<uint8_t, 0x300> mb{};
+    if (!go.read(m, mb.data(), mb.size())) throw Missing{"the model (tag 2)"};
+    auto u64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &mb[off], 8); return x; };
+    pr::ShapeListModel& M = L->model;
+    M.shape_at = g.default_shape_at;   // (region A left the models with another getter out: its default)
+    std::memcpy(&M.shape_count, &mb[0x24], 2);
+    const uint64_t IX = u64(0x30);
+    L->indices.resize(M.shape_count);
+    for (uint32_t k = 0; k < M.shape_count; k++) L->indices[k] = need<uint16_t>(go, IX + 2ull * k, "the shape indices [m+0x30] (h[m+0x24] u16)");
+    M.shape_indices = L->indices.data();
+    // (the params P = [m+0x38]: the view caches, materials, variants as prepare left them)
+    const uint64_t P = u64(0x38);
+    std::array<uint8_t, 0x40> pb{};
+    if (!go.read(P, pb.data(), pb.size())) throw Missing{"the pass bits [m+0x38] (tag 3)"};
+    pr::ShapeListParams& D = L->params;
+    uint64_t ca, ma;
+    std::memcpy(&ca, &pb[0], 8), std::memcpy(&ma, &pb[8], 8);
+    D.variant_count = pb[0x20], D.camera = pb[0x22], D.queues_used = o.bits.queues_used;
+    const uint32_t nm = (uint32_t)o.mats.size();
+    L->mats.resize(nm);
+    for (uint32_t k = 0; k < nm; k++) {
+        std::array<uint8_t, 0x14> b{};
+        if (!go.read(ma + 0x14ull * k, b.data(), b.size())) throw Missing{"a material [P+8] (tag 19)"};
+        std::memcpy(&L->mats[k].flags, &b[0], 4), L->mats[k].state_class = b[0x10], L->mats[k].view_mask = b[0x11];
+    }
+    if (o.mset.view_count != D.variant_count) throw Unreached{"the set's view count differs from b[P+0x20]"};
+    L->variants.resize(o.views.size());
+    for (size_t i = 0; i < o.views.size(); i++)
+        L->variants[i].flags = o.views[i].draw_flags, L->variants[i].shadow_mask = o.views[i].cast_bits, L->variants[i].camera_mask = o.views[i].pass_bits;
+    D.materials = L->mats.data(), D.variants = L->variants.data();
+    M.params = &D;
+    // (the items [m+0x158][idx])
+    const uint64_t SIs = u64(0x158);
+    L->item_mats.materials = L->mats.data();
+    L->item_model.params = &L->item_mats;
+    const uint64_t SP = u64(0x60);
+    L->item_model.sphere_inline = SP == m + 0x68;
+    if (!L->item_model.sphere_inline) {
+        if (!go.read(SP, L->model_sphere.data(), 16)) throw Missing{"the model sphere [m+0x60] (tag 9)"};
+        L->item_model.sphere = L->model_sphere.data();
+    }
+    const uint64_t EN = u64(0x100);
+    uint32_t nvi = 0;
+    for (const pc::ViewCullRecord& r : v.recs) {
+        if (!r.view) break;
+        nvi = std::max<uint32_t>(nvi, r.view->view_index + 1u);
+    }
+    uint16_t max_idx = 0;
+    for (uint16_t ix : L->indices) max_idx = std::max(max_idx, ix);
+    L->item_ptrs.assign(M.shape_count ? max_idx + 1u : 0u, nullptr);
+    bool no_class = false;
+    for (uint16_t ix : L->indices) {
+        if (L->item_ptrs[ix]) continue;
+        const uint64_t SI = need<uint64_t>(go, SIs + 8ull * ix, "the shape item pointers [m+0x158] (tag 11)");
+        std::array<uint8_t, 0x90> b{};
+        if (!SI || !go.read(SI, b.data(), b.size())) throw Missing{"a shape item (tag 12)"};
+        auto b64 = [&](size_t off) { uint64_t x; std::memcpy(&x, &b[off], 8); return x; };
+        if (b64(0x08) != m) throw Unreached{"a shape item of another model ([SI+8] != m)"};
+        const auto c = classes.find(b64(0));
+        static const ItemClass kNoClass{};
+        if (c == classes.end()) no_class = true;   // (thrown after the other inputs are read)
+        pr::ShapeListItem& it = L->items.emplace_back();
+        it.vtable = c == classes.end() ? &kNoClass.vt : &c->second.vt;
+        it.model = &L->item_model;
+        std::memcpy(&it.entry_index, &b[0x18], 2), std::memcpy(&it.material_index, &b[0x1a], 2), std::memcpy(&it.flags, &b[0x1e], 2);
+        it.key_low = b[0x20], std::memcpy(&it.key_high, &b[0x22], 2), std::memcpy(&it.draw_flags, &b[0x54], 4);
+        if (it.material_index >= nm) throw Unreached{"a shape item's material index past the set's"};
+        // (its slots [SI+0x68]: the fshp +8, the pass words +0x38 + 0x40 k)
+        const uint64_t SL = b64(0x68);
+        pr::ItemSlots& sl = L->slots.emplace_back();
+        if (SL) {
+            std::array<uint8_t, 0x280> sb{};
+            if (!go.read(SL, sb.data(), sb.size())) throw Missing{"a shape item's slots [SI+0x68] (tag 21)"};
+            uint64_t fa;
+            std::memcpy(&fa, &sb[8], 8);
+            sl.fshp = e2_fshp(go, fa, *L);
+            for (int k = 0; k < 10; k++) std::memcpy(&sl.pass_words[k], &sb[0x38 + 0x40 * k], 4);
+        }
+        it.slots = &sl;
+        // (its submesh runs [SI+0x78], 0x18 per view index: the run list is not adapted)
+        if (const uint64_t RU = b64(0x78)) {
+            std::vector<pr::ItemSubmeshRuns>& rs = L->runs.emplace_back(nvi);
+            for (uint32_t w = 0; w < nvi; w++) {
+                rs[w].lod = need<uint8_t>(go, RU + 0x18ull * w + 0x10, "a shape item's submesh runs [SI+0x78] (tag 22)");
+                rs[w].flags = need<uint8_t>(go, RU + 0x18ull * w + 0x11, "a shape item's submesh runs [SI+0x78] (tag 22)");
+                if ((rs[w].flags & 1) && (it.draw_flags & pr::ShapeItemFlag::kSubmeshRuns) == pr::ShapeItemFlag::kSubmeshRuns)
+                    throw Unreached{"a shape item's submesh run list (cull_cpu_shapes_submesh_runs' meshes, boxes and cull volume)"};
+            }
+            it.submesh_runs = rs.data();
+        }
+        it.slot_object = reinterpret_cast<const void*>(b64(0x80));
+        if (it.draw_flags & pr::ShapeItemFlag::kSlotAlloc) throw Unreached{"cull_geometry_slot_alloc (a shape item's geometry slot)"};
+        L->item_ptrs[ix] = &it;
+        L->item_index[SI] = ix;
+        L->item_at[SI] = &it;
+    }
+    // (the shape entries [m+0x100] + 0x70 e the items name: the fshp +0, the world sphere [+0x38])
+    uint32_t ne = 0;
+    for (const pr::ShapeListItem& it : L->items) ne = std::max<uint32_t>(ne, it.entry_index + 1u);
+    L->entries.resize(ne);
+    for (const pr::ShapeListItem& it : L->items) {
+        pr::ShapeCullEntry& e = L->entries[it.entry_index];
+        if (e.world_sphere) continue;
+        const uint64_t EA = EN + 0x70ull * it.entry_index;
+        e.fshp = e2_fshp(go, need<uint64_t>(go, EA, "a shape entry [m+0x100] (tag 13)"), *L);
+        const uint64_t WS = need<uint64_t>(go, EA + 0x38, "a shape entry [m+0x100] (tag 13)");
+        std::array<float, 5>& ws = L->entry_spheres.emplace_back();
+        if (!WS || !go.read(WS, ws.data(), 20)) throw Missing{"a shape entry's world sphere [E+0x38] (0x14 bytes)"};
+        e.world_sphere = ws.data();
+    }
+    L->item_model.shape_entries = L->entries.data();
+    M.shapes = L->item_ptrs.data();
+    // (the view caches [P+0] + 0x78 per view index: kept queues from the snapshot, rebuilt ones into host records)
+    L->caches.resize(std::max<uint32_t>(D.variant_count, nvi));
+    const size_t cap = 3ull * M.shape_count + 4;
+    for (const pc::ViewCullRecord& r : v.recs) {
+        if (!r.view) break;
+        const uint32_t vi = r.view->view_index;
+        const uint64_t C = ca + 0x78ull * vi;
+        std::array<uint8_t, 0x78> cb{};
+        if (!ca || !go.read(C, cb.data(), cb.size())) throw Missing{"a view cache [[m+0x38]] + 0x78 view (tag 14)"};
+        pr::ShapeViewCache& R = L->caches[vi];
+        std::memcpy(&R.key, &cb[0x68], 8), std::memcpy(&R.word, &cb[0x70], 4), R.flags = cb[0x74];
+        R.records = L->rec_store.emplace_back(cap).data();
+        for (int q = 0; q < pr::ShapeQueue::kCount; q++) {
+            uint64_t qa;
+            uint16_t qn;
+            std::memcpy(&qa, &cb[0x08 + 0x10 * q], 8), std::memcpy(&qn, &cb[0x10 + 0x10 * q], 2);
+            std::vector<pr::ShapeListRecord*>& qs = L->queue_store.emplace_back(cap + qn);
+            R.queues[q].records = qs.data(), R.queues[q].count = qn;
+            // (a kept queue: its records as at the call; their items by address)
+            std::vector<pr::ShapeListRecord>& kept = L->rec_store.emplace_back(qn);
+            for (uint32_t j = 0; j < qn; j++) {
+                const uint64_t RA = need<uint64_t>(go, qa + 8ull * j, "a view cache queue's records [C+8+0x10k] (8 x count)");
+                std::array<uint8_t, 0x18> rb{};
+                if (!go.read(RA, rb.data(), rb.size())) throw Missing{"a view cache queue's record (0x18 bytes at each pointer)"};
+                pr::ShapeListRecord& x = kept[j];
+                uint64_t ia;
+                std::memcpy(&x.sort_key, &rb[0], 8), std::memcpy(&x.mask, &rb[8], 4), std::memcpy(&x.sub_index, &rb[0xc], 2);
+                std::memcpy(&x.state, &rb[0xe], 2), std::memcpy(&ia, &rb[0x10], 8);
+                const auto f = L->item_at.find(ia);
+                if (f == L->item_at.end()) throw Missing{"a kept record's shape item not among the model's"};
+                x.item = f->second;
+                qs[j] = &x;
+            }
+        }
+    }
+    D.view_caches = L->caches.data();
+    // (the views: camera records, the view bits b[V+3]; lists hr's own)
+    std::map<const pc::CullView*, pr::ShapeListView*> view_of;
+    for (const pc::ViewCullRecord& r : v.recs) {
+        if (!r.view) break;
+        if (view_of.count(r.view)) continue;
+        pr::ShapeListView& V = L->views.emplace_back();
+        V.view_index = r.view->view_index, V.view_bits = r.view->unk_03;
+        const pc::ViewCamera* C = r.view->cameras[D.camera];
+        if (!C) throw Missing{"the view's camera record [V+0x18+8k] (tag 16)"};
+        pr::ShapeListCamera& c = L->cams.emplace_back();
+        std::memcpy(c.side_planes, C->record.side_planes, sizeof c.side_planes);
+        std::memcpy(c.view_rows, C->record.view_rows, sizeof c.view_rows);
+        c.near_distance = C->record.near_distance, c.lod_scale = C->fade_scale;
+        V.cameras[D.camera] = &c;
+        for (int q = 0; q < pr::ShapeQueue::kCount; q++) V.lists[q].entries = L->list_store.emplace_back(4 * cap + 64).data();
+        view_of[r.view] = &V;
+    }
+    for (const pc::ViewCullRecord& r : v.recs) {
+        if (!r.view) break;
+        pr::ShapeViewRecord& x = L->vrs.emplace_back();
+        x.view = view_of[r.view], x.camera_mask = r.mask, x.record_mask = r.unk_14;
+        x.bytes = (uint32_t)r.unk_18 | (uint32_t)r.biased_lod << 8 | (uint32_t)r.lod << 16 | (uint32_t)r.flags << 24;
+        x.lod_distance = r.fade;
+    }
+    L->vrs.emplace_back();   // (the terminator: a null view)
+    // (the push object [m+0x50] (h+0x12), or the instances' +0x90 with InstanceFlag::kEntryFrom90)
+    if (const uint64_t PO = u64(0x50)) M.push_object = reinterpret_cast<const void*>(PO), M.push_count = need<uint16_t>(go, PO + 0x12, "the push object [m+0x50] +0x12 (tag 8)");
+    if (o.model.instance_set) {
+        for (const pc::Instance* I : v.iptrs) {
+            pr::ShapeListInstance& x = L->insts.emplace_back();
+            x.flags = I->flags, x.push_object = reinterpret_cast<const void*>(I->unk_90);
+            if ((x.flags & pr::ShapeListInstance::kPush) && I->unk_90) x.push_count = need<uint16_t>(go, I->unk_90 + 0x12, "an instance's push object [I+0x90] +0x12");
+            L->inst_ptrs.push_back(&x);
+        }
+        L->iset.instances = L->inst_ptrs.data(), L->iset.count = (uint16_t)L->inst_ptrs.size();
+        M.instance_set = &L->iset;
+    }
+    L->push_entries.resize(4096);
+    L->push.capacity = 4096, L->push.entries = L->push_entries.data();   // (hr's own push list: the region's output)
+    L->ctx.push_list = &L->push;
+    // (the cascade tests: the sun shadow record as the renderer reads it, the inline sphere test only)
+    if (const SceneInputs::SunShadowRecord* sr = scene.sun_shadow_record()) {
+        L->cplanes.resize(sr->records.size());
+        for (size_t c = 0; c < sr->records.size(); c++) {
+            L->cplanes[c].plane_count = sr->records[c].plane_count;
+            std::memcpy(L->cplanes[c].planes, sr->records[c].planes, sizeof L->cplanes[c].planes);
+        }
+        for (int c = 0; c < 16; c++) L->ctx.shadows.cascade_skip_limit[c] = sr->skip_limit[c];
+        pc::SunShadow& F = L->F;
+        F.box_test_fn = sr->box_fn, F.box_test_adj = sr->box_adj, F.box_test_vfn = sr->box_resolved;
+        F.sphere_test_fn = sr->sphere_fn, F.sphere_test_adj = sr->sphere_adj, F.sphere_test_vfn = sr->sphere_resolved;
+        F.cascade_count = sr->cascade_count, F.unk_2b0 = sr->unk_2b0;
+        F.planes_count = (uint32_t)std::min<size_t>(sr->planes_count, L->cplanes.size());
+        F.cascade_planes = L->cplanes.data();
+        L->ctx.shadows.shadow_count = 1, L->ctx.shadows.shadows = &F;
+        for (const pc::ViewCullRecord& r : v.recs)
+            if (r.view && r.view->view_index != 0 && sr->shadow_count > 1) throw Missing{"the sun shadow of a view other than 0"};
+    } else {
+        for (const pc::ViewCullRecord& r : v.recs)
+            if (r.view && (r.flags & 0x10)) throw Missing{"the sun shadow record (SceneInputs::sun_shadow_record)"};
+    }
+    if (no_class) throw Missing{"a shape item's class slots (record tag 53: [SI] as in memory, then [[SI]+0x30 / +0x38 / +0x40 / +0x50 / +0x60] as guest addresses)"};
+    if (!g.default_shape_at) throw Missing{"the shape lists' defaults (record tag 54: [g_84ca3100], [g_84cb5d60], [g_84cb5d80], [g_84cb5d88], [g_84cb5d90], [g_84cb5928] as guest addresses)"};
+    pr::cull_cpu_shapes_shape_lists(M, L->vrs.data(), L->ctx, g, 0);   // (a5: read by non-default cascade functions only)
+    // (the result: every list entry by view, queue and shape item index)
+    std::vector<PortShapeRecord>& out = g_port_lists[inst];
+    out.clear();
+    for (const pr::ShapeListView& V : L->views)
+        for (int q = 0; q < pr::ShapeQueue::kCount; q++)
+            for (int32_t j = 0; j < V.lists[q].count; j++) {
+                const pr::ShapeListRecord& x = *V.lists[q].entries[j];
+                uint16_t idx = 0xffff;
+                for (size_t k = 0; k < L->item_ptrs.size(); k++)
+                    if (L->item_ptrs[k] == x.item) idx = (uint16_t)k;
+                out.push_back({V.view_index, (uint8_t)q, idx, x.mask, x.state, x.sort_key});
+                t.records++;
+            }
+    t.run++;
+}
 
 /// The instance cull's system words for the present (from the image record and the snapshot)
 pc::CullGlobals g_instance_globals;
@@ -1074,7 +1386,8 @@ struct Tally2 {
 /// (b2) The view loop of one call after its prepare, and its check
 void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64_t views, uint32_t count, uint64_t ctx,
             uint32_t arena, uint32_t ix, CallObjects& o, const EngineOccluder* occ, const pc::ViewsGlobals& vg,
-            const std::map<uint64_t, uint32_t>& inst_of, const std::vector<Instance>& instances, bool one_call, HostQuery& hq, Tally2& t) {
+            const std::map<uint64_t, uint32_t>& inst_of, const std::vector<Instance>& instances, bool one_call, HostQuery& hq, Tally2& t,
+            const std::map<uint64_t, ItemClass>& item_classes, const pr::ShapeListGlobals* e2g, Tally3& t3) {
     auto v = std::make_unique<ViewsObjects>();
     g_instance_hosts.clear();
     v->vg = &vg;
@@ -1104,6 +1417,20 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         return;
     }
     t.run++;
+    if (const auto e2i = inst_of.find(m); e2i != inst_of.end() && one_call) {   // (b3: region E2 after the view loop)
+        try {
+            static const pr::ShapeListGlobals kNone{};
+            e2_run(go, scene, m, o, *v, item_classes, e2g ? *e2g : kNone, e2i->second, t3);
+        } catch (const Missing& e) {
+            g_port_lists.erase(e2i->second);
+            t3.left["not handed over: " + e.what]++;
+        } catch (const Unreached& e) {
+            g_port_lists.erase(e2i->second);
+            t3.left[std::string("not adapted: ") + e.hook]++;
+        }
+    } else {
+        t3.left[one_call ? "no hr instance for the unit" : "more than one call this present"]++;
+    }
     if (!one_call) {
         t.left["(run) more than one call this present (the engine's record is the last call's)"]++;
         return;
@@ -1125,10 +1452,12 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         pr2 = {};
         if (R) pr2.record = true, pr2.mask = R->mask, pr2.unk_14 = R->unk_14, pr2.lod = R->lod, pr2.flags = R->flags;
         const size_t stride = o.mset.view_count;
-        pr2.e5.resize(o.shapes.size());
-        for (size_t k = 0; k < o.shapes.size(); k++) {
-            const size_t e = (size_t)o.shapes[k].material * stride;
-            pr2.e5[k] = stride && e < o.views.size() ? o.views[e].cast_bits : 0;
+        for (size_t i = 0; i < o.shape_ptrs.size(); i++) {   // (by h[SI+0x18], as the renderer's cascade_e5)
+            const pm::PassShape* sp = o.shape_ptrs[i];
+            const size_t k = o.shape_index[i], e = sp ? (size_t)sp->material * stride : 0;
+            if (!sp || !stride || e >= o.views.size() || k == 0xffff) continue;
+            if (pr2.e5.size() <= k) pr2.e5.resize(k + 1);
+            pr2.e5[k] = o.views[e].cast_bits;
         }
     }
     const bool engine_has = inst.view_record_given;
@@ -1159,6 +1488,7 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
 }  // namespace
 
 const std::map<uint32_t, PortCullResult>& cull_port_results() { return g_port_results; }
+const std::map<uint32_t, std::vector<PortShapeRecord>>& cull_port_lists() { return g_port_lists; }
 
 bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out) {
     if (ob.size() < 0x6e0) return false;
@@ -1187,6 +1517,7 @@ bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out) 
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances) {
     g_port_results.clear();
+    g_port_lists.clear();
     EngineOccluder occ_store;
     const EngineOccluder* occ = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), occ_store) ? &occ_store : nullptr;
     // (the view loop's LOD globals: the scene's vfuncs as the image has them, the calling thread outside the loader's
@@ -1204,6 +1535,10 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
             calls_of[m]++;
         }
     Tally2 t2;
+    Tally3 t3;
+    std::map<uint64_t, ItemClass> item_classes;
+    pr::ShapeListGlobals e2g;
+    const bool e2g_ok = e2_classes(go, item_classes, e2g);
     // (the hr instance of each unit)
     std::map<uint64_t, uint32_t> inst_of;
     if (units)
@@ -1260,7 +1595,7 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
         }
         pr::g_pass = {};
         t.run++, t.rebuilt += rebuilt;
-        b2_run(go, scene, m, views, count, ctx, arena, ix, *o, occ, vg, inst_of, instances, calls_of[m] == 1, hq, t2);
+        b2_run(go, scene, m, views, count, ctx, arena, ix, *o, occ, vg, inst_of, instances, calls_of[m] == 1, hq, t2, item_classes, e2g_ok ? &e2g : nullptr, t3);
         // (the check: per shape item, its material's view 0 entry against the cull's reads)
         const auto io = inst_of.find(m);
         if (io == inst_of.end()) {
@@ -1317,6 +1652,10 @@ void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
     w.clear();
     for (const auto& [k, c] : t2.left) w += std::to_string(c) + " " + k + "; ";
     if (!w.empty()) std::fprintf(stderr, "hr: cull view loop port: left out: %s\n", w.c_str());
+    std::fprintf(stderr, "hr: cull shape lists (region E2) on the port at present %lld: %zu models run, %zu list records\n", go.present, t3.run, t3.records);
+    w.clear();
+    for (const auto& [k, c] : t3.left) w += std::to_string(c) + " " + k + "; ";
+    if (!w.empty()) std::fprintf(stderr, "hr: cull shape lists port: left out: %s\n", w.c_str());
 }
 
 }  // namespace hr
