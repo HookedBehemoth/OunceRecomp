@@ -179,7 +179,9 @@ ShapeItemObject* shape_item_create_default(ModelUnitSetup& unit, int32_t index, 
     item->shape_index = 0;                                                 // str wzr +0x18 (+0x18..+0x1b)
     item->material_index = 0;
     item->model = nullptr;                                                 // stp xzr, xzr +8
-    item->unk_10 = 0;
+    item->unk_10 = 0;                                                      // (+0x10..+0x17 with the next two)
+    item->view_param_mask = 0;
+    item->view_param_mask_any = 0;
     item->unk_24 = 0;                                                      // stur xzr +0x24 (+0x24..+0x2b)
     item->unk_28 = 0;
     item->path_flags = 0;                                                  // str wzr +0x54
@@ -294,6 +296,8 @@ ShapeItemObject* shape_item_create_b(InstanceSetObject* set, int32_t index, Allo
     item->view_lists = nullptr;
     item->occlusion_query = nullptr;
     item->unk_10 = 0;                                                      // stp xzr, x8 [+0x10]
+    item->view_param_mask = 0;                                             // (+0x14, +0x16: the same xzr)
+    item->view_param_mask_any = 0;
     item->shape_index = 0;                                                 // x8 = 0x0110ffff00000000
     item->material_index = 0;
     item->unk_1c = ShapeItemObject::kUnk1cInitial;

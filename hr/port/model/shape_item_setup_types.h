@@ -26,6 +26,8 @@ struct Allocator;            // an engine heap: vfunc +0x30 (heap, size, align) 
 struct InstanceObject;       // one instance of an instance set (0x98 bytes; f_835b1fb0 constructs it)
 struct OcclusionQuery;       // the shape item's occlusion query object (0x38 bytes; f_83607c20 / f_83607ce0)
 struct InstanceSetManager;   // [[g_84ca9cc0]+0x50]: registers instance sets (vfunc +0x78)
+struct UnitViewTable;        // [unit+0x40] + 0x100·v (model/view_param_set.h)
+struct ModelFile;
 struct ShapeItemObject;
 struct ModelUnitSetup;
 
@@ -77,9 +79,16 @@ namespace ShapeFileFlag {
 constexpr uint8_t kLod0RunsOnly = 1u << 2;   // the per-view run buffer is sized from LOD 0 only (meaning unknown)
 }  // namespace ShapeFileFlag
 
+/// The FSHP's vertex file ([FSHP+0x10], I: the bfres FVTX)
+struct ShapeVertexFile {
+    uint8_t skin_count = 0;                       // +0x54: I: the FVTX's vertex skin count (model_instance_setup
+                                                  //   takes the maximum over the shapes: instance_setup_user_data.h)
+};
+
 /// The shape's bfres FSHP ([entry+0]; also [SR+8])
 struct ShapeFile {
     uint8_t flags = 0;                            // +0x04: see ShapeFileFlag
+    const ShapeVertexFile* vertex = nullptr;      // +0x10
     const ShapeLodMesh* lods = nullptr;           // +0x18: lod_count meshes
     const ShapeResourceObject* resource = nullptr;// +0x48: SR
     uint16_t index = 0;                           // +0x50: the shape's own index in the model (read through SR+8)
@@ -202,9 +211,27 @@ struct ModelFileSettings {
     uint8_t flags_2ac = 0;                        // +0x2ac: bit 1 -> UnitFlag::kModelFlag2ac (meaning unknown)
     static constexpr uint8_t kFlag2acBit1 = 1u << 1;
 };
+/// A user data entry of the model resource (0x40 bytes; I: the bfres ResUserData)
+struct ModelUserData {
+    const void* unk_0 = nullptr;                  // +0x00: not read here (I: the name)
+    const int32_t* values = nullptr;              // +0x08: the values as 32-bit words (ints or floats)
+    int32_t count = 0;                            // +0x10
+    uint8_t unk_14[0x2c] = {};                    // +0x14..+0x3f: not read here
+};
+static_assert(sizeof(ModelUserData) == 0x40);     // the engine's stride (lsl #6)
+
+struct ResDic;
+
+/// [[bfres model+0x60]+0x10]: the model resource (only its user data read here)
+struct ModelResFile {
+    const ModelUserData* user_data = nullptr;     // +0x50: indexed by the dictionary index - 1
+    const ResDic* user_data_dic = nullptr;        // +0x58: the user data names (null: none)
+};
+
 /// [bfres model+0x60]
 struct ModelFileInfo {
     const ModelFileSettings* settings = nullptr;  // +0x08
+    const ModelResFile* res = nullptr;            // +0x10
 };
 /// The bfres model (init record +0)
 struct ModelFile {
@@ -252,10 +279,15 @@ struct ModelUnitSetup {
     uint16_t query_flags = 0;                     // +0x10: see UnitQueryFlag
     uint16_t unk_12 = 0;                          // +0x12: bit 8 set when kCellOffsetOff changes (meaning unknown)
     uint16_t ring = 0;                            // +0x14: see UnitRing
+    uint8_t lod_count = 0;                        // +0x17: I: the model's LOD count (model_instance_setup: info
+                                                  //   +0x85 = it - 1; model_lod_table_write's k)
     uint16_t visible_count = 0;                   // +0x24
     uint16_t* visible_shapes = nullptr;           // +0x30
     MaterialSet* material_set = nullptr;          // +0x38
+    UnitViewTable* view_tables = nullptr;         // +0x40: one per view, 0x100 bytes each (model/view_param_set.h)
     InstanceSetObject* instance_set = nullptr;    // +0x48
+    const ModelFile* model_file = nullptr;        // +0xd8: read as [[+0xd8]+0x60]+0x10 (the user data) and
+                                                  //   +0x3d0 / +0x3dc (the scene overrides)
     uint16_t shape_count = 0;                     // +0xf4: the shape entries (model_shape_item_count's default)
     UnitShapeEntry* shape_entries = nullptr;      // +0x100
     UnitMaterial* materials = nullptr;            // +0x108 (used when material_pointers is null)
@@ -297,7 +329,9 @@ constexpr uint64_t kItemViewListStride = 0x18;
 struct ShapeItemObject {
     uint64_t vtable = 0;                          // +0x00: ShapeItemVtable
     ModelUnitSetup* model = nullptr;              // +0x08
-    uint64_t unk_10 = 0;                          // +0x10
+    uint32_t unk_10 = 0;                          // +0x10 (cleared with +0x14 / +0x16 as one 8-byte store)
+    uint16_t view_param_mask = 0;                 // +0x14: view 0's UnitViewTable::param_mask (f_80c55150)
+    uint16_t view_param_mask_any = 0;             // +0x16: the OR of every view's param_mask (two views or more)
     uint16_t shape_index = 0;                     // +0x18
     uint16_t material_index = 0;                  // +0x1a
     uint16_t unk_1c = 0;                          // +0x1c: 0xffff, then SR+0x6a8's low half
