@@ -102,7 +102,7 @@ palette's BgDifIntensity is I (the zoo's sun intensity; its writer is not traced
 
 The exposure record (`gsys_user1`) +0x10..+0x2c = `scene+0xdb0` × exposure +0x3a8, written by `exposure_light_readback`
 (0x803575a0..0x8035761c). `scene_env_wm_apply` stores +0x3a8 (0x803dab2c..0x803dab58) from palette colour 0x52
-(`f_803e2380`) as (r·a, g·a, b·a, 1) (C). Colour 0x52 is CubeMapAmbientColor (+0x9c; [injection.md](injection.md) "The environment contract"). Both captures hold (1, 1, 1, 1),
+(`f_803e2380`) as (r·a, g·a, b·a, 1) (C). Colour 0x52 is CubeMapAmbientColor (+0x9c; [the palette getters](seam/environment-and-lights.md#the-palette-getters)). Both captures hold (1, 1, 1, 1),
 which the zoo uses.
 
 ## STOPGAP(tonemap-kp): HdrComposeParam.cBaseParam k and p

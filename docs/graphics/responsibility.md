@@ -1,7 +1,7 @@
 # Responsibility: what our renderer owns and what the game hands over
 
 Use this page to classify any part, input or stand-in. It applies the user's decisions; it does not re-argue them.
-The seam itself, with the entry points named here, is in [injection.md](injection.md).
+The seam itself, with the entry points named here, is in [the seam pages](seam/README.md).
 
 Marks: C = read in the code; I = inferred; U = unknown, with what would settle it.
 
@@ -195,8 +195,8 @@ below. Where the producer is not traced, the class is I.
 
 ## The grey zone
 
-These parts are not settled by the decisions above. "Where" uses the address ranges of [injection.md](injection.md)
-"How engine and game code are told apart"; a function in the hot region below 0x81240000 cannot be classed by its
+These parts are not settled by the decisions above. "Where" uses the address ranges of
+[How engine code and game code are told apart](seam/README.md#how-engine-code-and-game-code-are-told-apart); a function in the hot region below 0x81240000 cannot be classed by its
 address. Items marked **decide** need the user's call; the others follow from a decision already made.
 
 The four **decide** items are settled (2026-11-26): the recommendation in each row stands. Pre-actor placements and

@@ -210,7 +210,7 @@ inserts at +0x10. The writer is probably a bulk copy or a computed address (I). 
 `draw_state_polygon` / `render_job_record` for their lists.
 
 **Why separate lists (I).** The drawlog's list ids are the recorder's job lists (lr 0x8008533c). One job is one
-chunk of one (queue, key) entry ([injection.md, "Recipe: read the game's draw lists"](injection.md#recipe-read-the-games-draw-lists)).
+chunk of one (queue, key) entry (the draw-list recipe: dropped).
 The three lists reach their draws through the inline path. That path is `draw_occlusion_helper` 0x80078fc0, at
 0x80085ea0, when the shape item's vfunc +0x58 is the default `[g_84cb5dc0]`, or `render_job_record`'s own
 CallCommands at 0x8008963c. The main list 260997 goes through the queue drawer vfunc at 0x80086690
