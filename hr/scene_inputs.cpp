@@ -264,6 +264,11 @@ void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::ve
             for (const auto& [k, v] : u->second)
                 if (k.first == d.material && k.second < n && a.params[k.second].offset + v.size() <= store.size())
                     std::memcpy(store.data() + a.params[k.second].offset, v.data(), v.size());
+        // (the unit's value store as the mirror read it at the hand-over, parameter ~0: every write since the unit's
+        // creation, over the setter calls the mirror saw)
+        if (const auto u = material_params.find(d.instance); u != material_params.end())
+            if (const auto w = u->second.find({d.material, ~0u}); w != u->second.end())
+                std::memcpy(store.data(), w->second.data(), std::min(w->second.size(), store.size()));
         std::vector<port::MatParamRecord> recs(n);
         std::vector<int32_t> dst(n, -1);
         std::vector<uint32_t> mask((n + 31) / 32, 0), none((n + 31) / 32, 0);

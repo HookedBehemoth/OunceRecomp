@@ -783,16 +783,20 @@ void draw(const Job& job, CmpFrame* subst_out) {
     // (the variant bytes e+5 of every shape item of every model that reached 0x800a0058 in view 0 (engine block 0x20c00,
     // model_mirror.c mirror_ccs_view_record), the models whose cache is reused included)
     std::unordered_map<uint64_t, std::map<uint16_t, uint8_t>> e5s;
+    struct ShapeLoop { uint8_t e4 = 0; uint16_t si_1e = 0; uint32_t e8 = 0; };
+    std::unordered_map<uint64_t, std::map<uint16_t, ShapeLoop>> shape_loop;   // (the shape loop's inputs, same block)
     if (const auto bb = lit.engine_blocks.find(0x20c00); bb != lit.engine_blocks.end()) {
         auto it = bb->second.upper_bound(present);
         if (it != bb->second.begin()) {
             const std::vector<uint8_t>& v = (--it)->second;
-            for (size_t o = 0; o + 16 <= v.size(); o += 16) {
+            for (size_t o = 0; o + 24 <= v.size(); o += 24) {
                 if (v[o + 10] != 0) continue;
                 uint64_t model = 0;
                 uint16_t sh = 0;
                 std::memcpy(&model, v.data() + o, 8), std::memcpy(&sh, v.data() + o + 8, 2);
                 e5s[model][sh] = v[o + 11];
+                ShapeLoop& L = shape_loop[model][sh];
+                L.e4 = v[o + 12], std::memcpy(&L.si_1e, v.data() + o + 14, 2), std::memcpy(&L.e8, v.data() + o + 16, 4);
             }
         }
     }
@@ -807,7 +811,74 @@ void draw(const Job& job, CmpFrame* subst_out) {
         logf("hr mirror draw at present %lld: e+5 handed over for %zu models, %zu shapes; against the cascade mask records: %zu compared, %zu differ",
              (long long)present, e5s.size(), n, cmp, bad);
     }
+    // (the cull inputs handed over per present (model_mirror.c; layouts there): the view loop's index inputs (block
+    // 0x21500, by model), the instances' (0x21300, by record I), the instanced drawer's index inputs (0x21400, by model),
+    // and the check value of view 0's instance records (0x21310, by I))
+    auto latest = [&](uint32_t bank) -> const std::vector<uint8_t>* {
+        const auto bb = lit.engine_blocks.find(bank);
+        if (bb == lit.engine_blocks.end()) return nullptr;
+        auto it = bb->second.upper_bound(present);
+        return it == bb->second.begin() ? nullptr : &(--it)->second;
+    };
+    struct ViewIndexIn { uint32_t F, p2c; uint8_t v0; };
+    std::unordered_map<uint64_t, ViewIndexIn> view_index_in;
+    if (const auto* v = latest(0x21500))
+        for (size_t o = 0; o + 24 <= v->size(); o += 24) {
+            uint64_t m;
+            ViewIndexIn x;
+            std::memcpy(&m, v->data() + o, 8), std::memcpy(&x.F, v->data() + o + 8, 4), std::memcpy(&x.p2c, v->data() + o + 12, 4);
+            x.v0 = (*v)[o + 16];
+            view_index_in[m] = x;
+        }
+    std::unordered_map<uint64_t, const uint8_t*> inst_in;
+    if (const auto* v = latest(0x21300))
+        for (size_t o = 0; o + 48 <= v->size(); o += 48) {
+            uint64_t I;
+            std::memcpy(&I, v->data() + o, 8);
+            inst_in[I] = v->data() + o;
+        }
+    std::unordered_map<uint64_t, std::pair<uint32_t, uint8_t>> inst_chk;
+    if (const auto* v = latest(0x21310))
+        for (size_t o = 0; o + 16 <= v->size(); o += 16) {
+            uint64_t I;
+            uint32_t m;
+            std::memcpy(&I, v->data() + o, 8), std::memcpy(&m, v->data() + o + 8, 4);
+            inst_chk[I] = {m, (*v)[o + 12]};
+        }
+    std::unordered_map<uint64_t, std::vector<hr::Instance::DrawerInputs>> drawer_in;
+    if (const auto* v = latest(0x21400))
+        for (size_t o = 0; o + 40 <= v->size(); o += 40) {
+            const uint8_t* r = v->data() + o;
+            uint64_t m;
+            hr::Instance::DrawerInputs x;
+            std::memcpy(&m, r + 8, 8), std::memcpy(&x.shape, r + 16, 2), x.pass = r[18], x.camera = r[19];
+            std::memcpy(&x.draw_flags, r + 20, 4), std::memcpy(&x.path_flags, r + 24, 4), std::memcpy(&x.ctx_flags, r + 28, 4);
+            x.queue = r[32], x.list0 = r[33];
+            auto& d = drawer_in[m];
+            bool dup = false;
+            for (const auto& y : d)
+                dup |= y.shape == x.shape && y.pass == x.pass && y.camera == x.camera && y.draw_flags == x.draw_flags && y.path_flags == x.path_flags &&
+                       y.ctx_flags == x.ctx_flags && y.queue == x.queue && y.list0 == x.list0;
+            if (!dup) d.push_back(x);
+        }
+    logf("hr mirror draw at present %lld: cull inputs handed over: view loop index inputs for %zu models, %zu instances (%zu check values), "
+         "drawer index inputs for %zu models", (long long)present, view_index_in.size(), inst_in.size(), inst_chk.size(), drawer_in.size());
+    size_t inst_matched = 0;
     auto lighting_of = [&](hr::Instance& in, uint64_t unit, bool instanced, uint64_t record) {
+        if (const auto vi = view_index_in.find(unit); vi != view_index_in.end())
+            in.view_index_given = true, in.view_index_F = vi->second.F, in.view_index_pass_2c = vi->second.p2c, in.view_index_view0_flags = vi->second.v0;
+        if (const auto di = drawer_in.find(unit); di != drawer_in.end()) in.drawer_inputs = di->second;
+        if (instanced && record) {
+            if (const auto ii = inst_in.find(record); ii != inst_in.end()) {
+                const uint8_t* r = ii->second;
+                in.inst_given = true;
+                std::memcpy(in.inst_sphere, r + 16, 16), std::memcpy(&in.inst_6c, r + 32, 4), std::memcpy(&in.inst_70, r + 36, 4);
+                std::memcpy(&in.inst_80, r + 40, 4), std::memcpy(&in.inst_86, r + 44, 2), std::memcpy(&in.inst_84, r + 46, 2);
+            }
+            inst_matched += in.inst_given;
+            if (const auto ic = inst_chk.find(record); ic != inst_chk.end())
+                in.inst_vis_given = true, in.inst_vis0 = ic->second.first, in.inst_lod0 = ic->second.second;
+        }
         if (const auto vr = vrecs.find(unit); vr != vrecs.end()) {
             in.view_record_given = true, in.vr_1b = vr->second.r1b, in.vr_entry_74 = vr->second.e74;
             in.vr_10 = vr->second.r10, in.vr_18 = vr->second.r18, in.model_h10 = vr->second.h10;
@@ -818,6 +889,14 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 if (idx >= 4096) continue;
                 if (in.cascade_e5.size() <= idx) in.cascade_e5.resize(idx + 1, 0), in.cascade_t.resize(idx + 1, 0);
                 in.cascade_e5[idx] = e;
+            }
+        }
+        if (const auto sl = shape_loop.find(unit); sl != shape_loop.end()) {
+            in.shape_loop_given = true;
+            for (const auto& [idx, L] : sl->second) {
+                if (idx >= 4096) continue;
+                if (in.shape_e4.size() <= idx) in.shape_e4.resize(idx + 1, 0), in.shape_si_1e.resize(idx + 1, 0), in.shape_e8.resize(idx + 1, 0);
+                in.shape_e4[idx] = L.e4, in.shape_si_1e[idx] = L.si_1e, in.shape_e8[idx] = L.e8;
             }
         }
         if (const auto cm = cmask.find(unit); cm != cmask.end()) {
@@ -936,6 +1015,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
             inst_of_unit.emplace(d.id, (uint32_t)inst.size());
             inst.push_back(in);
         }
+    }
+    {
+        size_t vis = 0, vis_on = 0;
+        for (const hr::Instance& x : inst)
+            if (x.inst_given && x.inst_vis_given) vis++, vis_on += x.inst_vis0 != 0;
+        logf("hr mirror draw at present %lld: instance cull inputs taken by %zu instances; %zu with the check value (%zu visible in view 0)",
+             (long long)present, inst_matched, vis, vis_on);
     }
     logf("hr mirror draw at present %lld: lighting handed over: %zu units with shape params (%llu writes), %zu probe points "
          "(%llu stamps), %zu instance bakes (%llu writes); %u instances of a unit with params, %u with a probe slot, %u with "
@@ -1058,46 +1144,6 @@ void draw(const Job& job, CmpFrame* subst_out) {
     }
     hr::BlankScene scene;
     scene.material_params = material_params;   // (the c5 writer's game-logic parameters, MirrorLighting::material_params)
-    logf("hr mirror draw at present %lld: seeds: %zu units, %zu instance records; clocks %s (%g/%g %g/%g %g/%g %g/%g)", (long long)present,
-         lit.unit_seed.size(), lit.instance_seed.size(), lit.have_clocks ? "handed over" : "none", lit.clocks[1], lit.clocks[0], lit.clocks[3],
-         lit.clocks[2], lit.clocks[5], lit.clocks[4], lit.clocks[7], lit.clocks[6]);
-    // (the held block of this present, else the latest before it; null: none)
-    auto engine_block_at = [&](uint32_t bank, long long& at) -> const std::vector<uint8_t>* {
-        const auto bb = lit.engine_blocks.find(bank);
-        if (bb == lit.engine_blocks.end()) return nullptr;
-        auto it = bb->second.upper_bound(present);
-        if (it == bb->second.begin()) return nullptr;
-        --it;
-        at = it->first;
-        return &it->second;
-    };
-    // (the terrain's Ground stage per hr layer (SceneInputs::TerrainSelection, drawn by hr/terrain_records.h), from the
-    // engine blocks of model_mirror.c's terrain hand-over (layouts there): the stage 0x21200 | tera view, the record mask
-    // 0x21000 | camera << 4 | tera view (STOPGAP(tera-view-mask): tera_view_mask_build's output, engine-computed until its
-    // port), the pass inputs 0x21100 | pass byte. Layers as pass_cull: depth (camera 0, pass 2), colour (camera 0, pass
-    // 0), cascades 0..2 (cameras 5..7, pass 8). The cross-check against hr's own tiles is logged)
-    {
-        struct Want { int layer; uint32_t camera, pass; };
-        const Want wants[] = {{hr::SceneInputs::kPassCullDepth, 0, hr::SLOT_ZPREPASS}, {hr::SceneInputs::kPassCullColour, 0, hr::SLOT_MATERIAL},
-                              {0, 5, hr::SLOT_DEPTHSHADOW}, {1, 6, hr::SLOT_DEPTHSHADOW}, {2, 7, hr::SLOT_DEPTHSHADOW}};
-        std::string tl;
-        for (const Want& w : wants) {
-            long long at_pass = 0, at_mask = 0, at_stage = 0;
-            const std::vector<uint8_t>* pb = engine_block_at(0x21100 | w.pass, at_pass);
-            if (!pb || pb->size() < 48) continue;
-            uint32_t tv = 0, pcam = 0;
-            std::memcpy(&tv, pb->data(), 4), std::memcpy(&pcam, pb->data() + 4, 4);
-            const std::vector<uint8_t>* mb = engine_block_at(0x21000 | (w.camera & 0xf) << 4 | (tv & 0xf), at_mask);
-            const std::vector<uint8_t>* sb = engine_block_at(0x21200 | (tv & 0xf), at_stage);
-            if (!mb || !sb || mb->size() < 32 || sb->size() < 40 + 0x1cc) continue;
-            uint32_t sh[8], mh[6];
-            std::memcpy(sh, sb->data() + 8, 32), std::memcpy(mh, mb->data() + 8, 24);
-            const uint32_t n = sh[0], nz = sh[1], nx = sh[2], nn = sh[3], ne = sh[4];
-            const size_t need = 40 + 0x1cc + (size_t)n * 0x88 + (size_t)(nz + nx) * 0x28 + (size_t)nn * 28 + ne;
-            if (sb->size() < need || std::memcmp(sb->data(), mb->data(), 8) != 0 || mh[3] != n || mb->size() < 32 + mh[4]) {
-                tl += " [layer " + std::to_string(w.layer) + ": stage and mask disagree]";
-                continue;
-            }
             hr::SceneInputs::TerrainSelection sel;
             const uint8_t* q = sb->data() + 40;
             std::memcpy(sel.post, q, sizeof sel.post), q += 0x1cc;

@@ -1195,8 +1195,101 @@ PATCH_AT(0x800a0550, word(0xf946b328), before, none, mirror_cascade_skip, x25, x
    entry (0x800a006c..). Per model and present, every model that gets here: the model, the view h[[sp+0x120]], b[VR+0x1b],
    b[x13+0x74], x[VR+0x10], w[VR+0x18], h[model+0x10]. Handed over when the next present starts, engine block 0x20900
    (32 bytes a record)) */
+/* (a per-present record stream: records of the present hos_present_count says, two buffers by present parity, handed
+   over as engine block `bank` when the next present's first record comes) */
+struct pstream { uint8_t *buf[2]; uint32_t rec, max, bank; volatile uint32_t n[2]; volatile long long present; };
+static uint8_t *ps_slot(struct pstream *s) {
+    const long long pc = hos_present_count;
+    long long old = s->present;
+    if (old != pc && __atomic_compare_exchange_n(&s->present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) && old >= 0) {
+        const int ob = (int)(old & 1);
+        const uint32_t n = s->n[ob] < s->max ? s->n[ob] : s->max;
+        if (n) hr.engine_block(s->bank, old, s->buf[ob], n * s->rec);
+        s->n[ob] = 0;
+    }
+    const uint32_t j = __atomic_fetch_add(&s->n[pc & 1], 1, __ATOMIC_RELAXED);
+    if (j >= s->max) return 0;
+    uint8_t *r = s->buf[pc & 1] + (size_t)j * s->rec;
+    memset(r, 0, s->rec);
+    return r;
+}
+/* (the view loop's index inputs, engine block 0x21500, 24 bytes a call of cull_cpu_shapes: at 0x8009bd3c x19 the model,
+   w6 F (the cull flags & the model's), x28 the views: the model, w F, w[[model+0x38]+0x2c] (bit 5: the first view
+   selects the cascade index, 0x8009bd6c), b[x28+2] (the first view's flags, bit 0 the cascade index bit, 0x8009bd70),
+   b [model+0x48] != 0 (the instance set, 0x8009bd5c). cull_cpu_shapes_views_index's inputs; hr computes the index) */
+static uint8_t s_vl_buf[2][8192 * 24];
+static struct pstream s_vl = {{s_vl_buf[0], s_vl_buf[1]}, 24, 8192, 0x21500, {0, 0}, -1};
+/* (the per-instance cull inputs of an instanced model, engine block 0x21300, 48 bytes an instance, read at 0x8009bd3c
+   after update_instance_set (0x8009bc6c) wrote the spheres: the instance set X = [model+0x48], its instances
+   [[X+0x10] + 8i], i < h[X+0x22] (as the snapshot reads them). Per instance: the record I, the model, the world sphere
+   [I+0x28] (x, y, z, r), w[I+0x6c] (the LOD nibbles), w[I+0x70] (the view mask), w[I+0x80], h[I+0x86] (the flags: bit 0
+   drawn, bit 6 the view records valid), h[I+0x84]. Inputs of cull_instances_view and cull_cascade_mask_instance) */
+static uint8_t s_in_buf[2][16384 * 48];
+static struct pstream s_in = {{s_in_buf[0], s_in_buf[1]}, 48, 16384, 0x21300, {0, 0}, -1};
+static uint64_t s_in_ptr[4096];
+static void ccs_instances(uint64_t model, uint64_t X) {
+    uint8_t XB[0x28];
+    if (!sread(X, XB, sizeof XB)) return;
+    const uint64_t arr = fq(XB, 0x10);
+    uint32_t ns = fh(XB, 0x22);
+    if (ns > 4096) ns = 4096;
+    if (!arr || !ns) return;
+    static os_mutex lock;
+    static uint64_t seen[1024];
+    static long long seen_at = -1;
+    os_mutex_lock(&lock);
+    /* (once per model per present: cull_cpu_shapes runs for a model once per pass list) */
+    if (seen_at != hos_present_count) memset(seen, 0, sizeof seen), seen_at = hos_present_count;
+    uint32_t h = (uint32_t)(model >> 4) & 1023;
+    while (seen[h] && seen[h] != model) h = (h + 1) & 1023;
+    if (seen[h] == model) { os_mutex_unlock(&lock); return; }
+    seen[h] = model;
+    if (!sread(arr, s_in_ptr, 8ull * ns)) ns = 0;
+    for (uint32_t j = 0; j < ns; j++) {
+        uint8_t I[0x88];
+        if (!s_in_ptr[j] || !sread(s_in_ptr[j], I, sizeof I)) continue;
+        uint8_t *r = ps_slot(&s_in);
+        if (!r) break;
+        memcpy(r, &s_in_ptr[j], 8), memcpy(r + 8, &model, 8);
+        const uint64_t sp = fq(I, 0x28);
+        if (sp) sread(sp, r + 16, 16);
+        memcpy(r + 32, I + 0x6c, 8), memcpy(r + 40, I + 0x80, 4), memcpy(r + 44, I + 0x86, 2), memcpy(r + 46, I + 0x84, 2);
+    }
+    os_mutex_unlock(&lock);
+}
+PATCH_AT(0x8009bd3c, word(0x53030cc9), before, none, mirror_ccs_view_index, x19, w6, x28) {
+    if (!level() || !hr.engine_block) return;
+    uint8_t *r = ps_slot(&s_vl);
+    if (!r) return;
+    const uint64_t pb = rq(x19 + 0x38);
+    memcpy(r, &x19, 8), memcpy(r + 8, &w6, 4);
+    if (pb) sread(pb + 0x2c, r + 12, 4);
+    if (x28) sread(x28 + 2, r + 16, 1);
+    const uint64_t X = rq(x19 + 0x48);
+    r[17] = X != 0;
+    if (X) ccs_instances(x19, X);
+}
+/* (the instanced drawer's index inputs, engine block 0x21400, 40 bytes a call of draw_occlusion_gated_b 0x800955a0
+   (render_job_record's item_draw_self): at 0x800955c4 x0 the shape item SI, x1 the draw context, w3 the draw flags. SI,
+   the model [SI+8], h shape [SI+0x18], b pass byte [ctx+0x39], b camera [ctx+0x63], w3, w path flags [SI+0x54]
+   (0x800955e8, and-ed with w3 at 0x80095618), w ctx flags [ctx+0x5c] (bits 6, 8, 16..18), b [[ctx+0x18]+0xa] (the pass's
+   queue flags, bit 0 at 0x8009561c), b [[[SI+0x68]+0x638]+0x58] (LOD 0's list, bit 0 valid, 0x800955d8..0x800955e4).
+   The 9 index bits (occlusion_gated_draw_types.h DrawerIndex) are hr's to compute) */
+static uint8_t s_dr_buf[2][8192 * 40];
+static struct pstream s_dr = {{s_dr_buf[0], s_dr_buf[1]}, 40, 8192, 0x21400, {0, 0}, -1};
+PATCH_AT(0x800955c4, word(0xf9400c28), before, none, mirror_drawer_index, x0, x1, w3) {
+    if (!level() || !hr.engine_block || !x0 || !x1) return;
+    uint8_t *r = ps_slot(&s_dr);
+    if (!r) return;
+    const uint64_t model = rq(x0 + 8), q = rq(x1 + 0x18), l = rq(x0 + 0x68), l0 = l ? rq(l + 0x638) : 0;
+    memcpy(r, &x0, 8), memcpy(r + 8, &model, 8);
+    sread(x0 + 0x18, r + 16, 2), sread(x1 + 0x39, r + 18, 1), sread(x1 + 0x63, r + 19, 1);
+    memcpy(r + 20, &w3, 4), sread(x0 + 0x54, r + 24, 4), sread(x1 + 0x5c, r + 28, 4);
+    if (q) sread(q + 0xa, r + 32, 1);
+    if (l0) sread(l0 + 0x58, r + 33, 1);
+}
 enum { kVrRec = 32, kVrMax = 8192 };
-enum { kE5Rec = 16, kE5Max = 32768 };
+enum { kE5Rec = 24, kE5Max = 32768 };
 static uint8_t s_e5_buf[2][kE5Max * kE5Rec];
 static volatile uint32_t s_e5_n[2];
 static uint8_t s_vr_buf[2][kVrMax * kVrRec];
@@ -1230,8 +1323,10 @@ PATCH_AT(0x800a0058, word(0x3941d1a8), before, none, mirror_ccs_view_record, x19
     sread(x2 + 0x10, r + 16, 8), sread(x2 + 0x18, r + 24, 4), sread(x19 + 0x10, r + 28, 2);
     /* the per-shape variant bytes e+5 of every shape item, as 0x800a0448 reads them: items [[x19+0x158] + 8k],
        k < h[x19+0xf4] (the default vfuncs +0x1e8 / +0x1f0, docs/graphics/injection.md), E = [x19+0x38],
-       e = [E+0x10] + 12·(b[E+0x20]·h[item+0x1a] + view) (0x800a03c0..0x800a03d4); 16-byte records (the model, h shape
-       h[item+0x18], b view, b e+5) in block 0x20c00 */
+       e = [E+0x10] + 12·(b[E+0x20]·h[item+0x1a] + view) (0x800a03c0..0x800a03d4); 24-byte records in block 0x20c00:
+       the model, h shape h[item+0x18], b view, b e+5, b e+4 (the variant flags, 0x800a0408), b 0, h[item+0x1e] (the
+       item's flags: bits 4..7 the LOD limit, 0x800a0710), w[e+8] (the camera mask, 0x800a0430), w 0. The shape loop's
+       inputs (cull_cpu_shapes.cpp 0x800a033c..), engine-computed by the material setup; hr runs the tests itself */
     const uint64_t E = rq(x19 + 0x38), items = rq(x19 + 0x158), eb = E ? rq(E + 0x10) : 0;
     uint16_t ni = 0;
     uint8_t stride = 0;
@@ -1242,14 +1337,16 @@ PATCH_AT(0x800a0058, word(0x3941d1a8), before, none, mirror_ccs_view_record, x19
     for (uint32_t k = 0; k < ni; k++) {
         if (k % 32 == 0 && !sread(items + 8ull * k, ip, 8ull * (ni - k < 32 ? ni - k : 32))) return;
         const uint64_t item = ip[k % 32];
-        uint16_t sh[2];
-        uint8_t e5 = 0;
-        if (!item || !sread(item + 0x18, sh, 4)) continue;
-        if (!sread(eb + 12ull * ((uint32_t)stride * sh[1] + (uint32_t)(view & 0xff)) + 5, &e5, 1)) continue;
+        uint16_t sh[4];
+        uint8_t ev[8];
+        if (!item || !sread(item + 0x18, sh, 8)) continue;
+        if (!sread(eb + 12ull * ((uint32_t)stride * sh[1] + (uint32_t)(view & 0xff)) + 4, ev, 8)) continue;
         const uint32_t q = __atomic_fetch_add(&s_e5_n[pc & 1], 1, __ATOMIC_RELAXED);
         if (q >= kE5Max) return;
         uint8_t* o = s_e5_buf[pc & 1] + q * kE5Rec;
-        memcpy(o, &x19, 8), memcpy(o + 8, &sh[0], 2), o[10] = (uint8_t)view, o[11] = e5;
+        memset(o, 0, kE5Rec);
+        memcpy(o, &x19, 8), memcpy(o + 8, &sh[0], 2), o[10] = (uint8_t)view, o[11] = ev[1], o[12] = ev[0];
+        memcpy(o + 14, &sh[3], 2), memcpy(o + 16, ev + 4, 4);
     }
 }
 enum { kCmRec = 40, kCmMax = 8192 };
@@ -1511,6 +1608,8 @@ static void scaled(const float r[12], const float s[3], float out[12]) {
 
 /* (each object is read in one block, so a snapshot of a few thousand placements stays a few thousand reads) */
 static uint8_t s_nodes[kMaxNodes * 0x38];
+static uint8_t s_vchk[16384 * 16];
+static uint32_t s_vchk_n;
 static uint64_t s_iptr[kMaxInstances];
 
 /* (each ModelUnit once per snapshot: the pre-actor manager's two groups hold the same ones) */
@@ -1557,6 +1656,28 @@ static void check_model(uint64_t mu, uint64_t bone_words, uint64_t shape_words) 
     while (nsw && !(shape_words && sread(shape_words, sw, 4ull * nsw))) nsw /= 2;
     hr.check_visibility(mu, bw, nbw, sw, nsw);
 }
+/* (the unit's material value stores as they are at the hand-over: the values every writer since the unit's creation
+   left (a parameter set once at the actor's first calc included, before the mirror's hooks saw it). Per material m <
+   h[mu+0xf6] (the count, vfunc +0xc8 f_80519830): the copy MC = [[mu+0x110] + 8m] when [mu+0x110] is set, else
+   [mu+0x108] + 0x80m (model_unit_material_param_set 0x80513420..0x80513430, 0x80513490), its store [MC+0x48]
+   (0x8051347c), handed over as parameter ~0 with the store's first bytes (up to 0x800; the host clips to the file's
+   param size)) */
+static uint8_t s_store[0x800];
+static void unit_param_stores(uint64_t mu) {
+    if (!hr.material_param) return;
+    uint16_t nm = 0;
+    if (!sread(mu + 0xf6, &nm, 2)) return;
+    if (nm > 64) nm = 64;
+    const uint64_t q108 = rq(mu + 0x108), q110 = rq(mu + 0x110);
+    for (uint32_t i = 0; i < nm; i++) {
+        const uint64_t mc = q110 ? rq(q110 + 8ull * i) : (q108 ? q108 + 0x80ull * i : 0);
+        const uint64_t st = mc ? rq(mc + 0x48) : 0;
+        if (!st) continue;
+        uint32_t n = sizeof s_store;
+        while (n >= 0x40 && !sread(st, s_store, n)) n >>= 1;
+        if (n >= 0x40) hr.material_param(mu, i, ~0u, s_store, n);
+    }
+}
 static void snapshot_group(uint64_t g, uint32_t *ninst) {
     uint8_t G[0x250];
     if (!sread(g, G, sizeof G)) return;
@@ -1588,6 +1709,7 @@ static void snapshot_group(uint64_t g, uint32_t *ninst) {
         m->scene_id = (int32_t)fw(M, 0xb0);
         unit_name(mu, s_names[k], sizeof s_names[k]);
         m->name = s_names[k];
+        unit_param_stores(mu);
         const uint64_t shapes = fq(M, 0xe8), bones = fq(M, 0xe0);
         if (!shapes || !sread(shapes, m->shape_bits, sizeof m->shape_bits)) memset(m->shape_bits, 0xff, sizeof m->shape_bits);
         if (!bones || !sread(bones, &m->bone_bits, 4)) m->bone_bits = ~0u;
@@ -1612,6 +1734,16 @@ static void snapshot_group(uint64_t g, uint32_t *ninst) {
             for (uint32_t j = 0; j < ns; j++) {
                 uint8_t I[0x88];
                 if (!s_iptr[j] || !sread(s_iptr[j], I, sizeof I) || !(fh(I, 0x86) & 0x40)) continue;
+                /* (the check value: view 0's record [I+8], its visibility mask +0x08 and LOD +0x14, block 0x21310,
+                   16 bytes {I, w mask, b LOD}, the cull's result, compared only) */
+                if (s_vchk_n < 16384) {
+                    uint8_t V[0x18];
+                    const uint64_t vr = fq(I, 8);
+                    if (vr && sread(vr, V, sizeof V)) {
+                        uint8_t *o = s_vchk + 16ull * s_vchk_n++;
+                        memset(o, 0, 16), memcpy(o, &s_iptr[j], 8), memcpy(o + 8, V + 8, 4), o[12] = V[0x14];
+                    }
+                }
                 float r[12], sc[3];
                 memcpy(r, I + 0x30, sizeof r);
                 memcpy(sc, I + 0x60, sizeof sc);
@@ -2405,7 +2537,9 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
         if (S && hr.scene_clocks && sread(S + 0x3b14, c, 8) && sread(S + 0x3b3c, c + 8, 8) && sread(S + 0x3bd8, c + 16, 32))
             hr.scene_clocks(c);
     }
+    s_vchk_n = 0;
     for (uint32_t i = 0; i < n; i++) snapshot_group(s_groups[i], &ninst);
+    if (s_vchk_n && hr.engine_block) hr.engine_block(0x21310, hos_present_count, s_vchk, 16 * s_vchk_n);
     walk_check(s_groups, n);
     hr.frame_end(1);
     os_mutex_unlock(&m_lock);
