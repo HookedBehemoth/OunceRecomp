@@ -192,6 +192,27 @@ public:
         uint16_t flags = 0;
     };
     virtual const std::vector<WaterItem>* water_list() const { return nullptr; }
+    /// The main view's sun shadow record F = [K+0xd60] + 0x15d0·view as cull_cpu_shapes' cascade test reads it
+    /// (engine-computed: sun_shadow_cascade_setup 0x80733120, cascade_planes_build 0x80731c40; hr/port/cull/cascade_box.h
+    /// SunShadow / ShadowContext / ShadowCascadePlanes): the sphere / box tests' pointers to member F+0x1d0 / +0x1d8 and
+    /// F+0x1c0 / +0x1c8 (fn a guest code address when adj bit 0 is clear, else a vtable offset) and the guest functions
+    /// they resolve to, F+0x250, F+0x2b0, F+0x388, K+0xd58, f[K+0xd88 + 8k] for k < min(F+0x250, 16), and the cascade
+    /// records [F+0x390] + 0x628·k (k < min(F+0x388, 8)): plane count R+0x490 and planes R+0x494 (nx, ny, nz, d).
+    /// null: not handed over
+    struct SunShadowRecord {
+        uint64_t sphere_fn = 0, box_fn = 0;
+        int64_t sphere_adj = 0, box_adj = 0;
+        uint64_t sphere_resolved = 0, box_resolved = 0;
+        int32_t cascade_count = 0, unk_2b0 = 0;
+        uint32_t planes_count = 0, shadow_count = 0;
+        float skip_limit[16] = {};
+        struct Planes {
+            int32_t plane_count = 0;
+            float planes[24][4] = {};
+        };
+        std::vector<Planes> records;
+    };
+    virtual const SunShadowRecord* sun_shadow_record() const { return nullptr; }
     /// The main view's occluder O = [V+0x818] as the engine read it back (engine-computed, cull_cpu_shapes 0x8009bb80):
     /// O's first 0x6e0 bytes, then the depth cells, the pyramid cells and the levels (model_mirror.c mirror_ccs_entry);
     /// null: none (no model takes the occluder path)
@@ -378,6 +399,10 @@ public:
     /// The main view's water-volume list (SceneInputs::water_list), handed over when water_list_given
     std::vector<WaterItem> water_items;
     bool water_list_given = false;
+    /// The main view's sun shadow record (SceneInputs::sun_shadow_record), handed over when sun_shadow_given
+    SunShadowRecord sun_shadow_rec;
+    bool sun_shadow_given = false;
+    const SunShadowRecord* sun_shadow_record() const override { return sun_shadow_given ? &sun_shadow_rec : nullptr; }
     const std::vector<WaterItem>* water_list() const override { return water_list_given ? &water_items : nullptr; }
     const PassCull* pass_cull(int layer) const override {
         const auto it = pass_culls.find(layer);

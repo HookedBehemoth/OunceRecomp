@@ -332,6 +332,20 @@ void cmp_substituted(int64_t present, const std::vector<std::string>& order, con
     const std::vector<Sub> applied = g->renderer.input_subs();
     g->renderer.clear_inputs();
     const hr::cmp::Report r = hr::cmp::compare_frame(order, game, sf.targets, sf.draws, reads, true);
+    // (HR_CMP_SUB_WRITE=<target>[,<target>...]: each target's game image and hr's substituted one to
+    // compare_<present>/game_<t>.cmp and hrsub_<t>.cmp, for passes past the first divergence; a diagnostic)
+    if (const char* wl = std::getenv("HR_CMP_SUB_WRITE"); wl && *wl) {
+        const std::string dir = (g_cmp.out_dir.empty() ? ours.out_dir : g_cmp.out_dir) + "/compare_" + std::to_string(present);
+        std::error_code ec;
+        std::filesystem::create_directories(dir, ec);
+        std::stringstream ss(wl);
+        for (std::string wt; std::getline(ss, wt, ',');)
+            if (game.count(wt) && sf.targets.count(wt)) {
+                std::string error;
+                hr::cmp::write_target(dir + "/game_" + wt + ".cmp", game.at(wt), error);
+                hr::cmp::write_target(dir + "/hrsub_" + wt + ".cmp", sf.targets.at(wt), error);
+            }
+    }
     lines.push_back("substituted mode: " + std::to_string(subs.size()) + " handle substitutions over " + std::to_string(inputs.size()) +
                     " handed-over inputs; hr's frame drawn again: " + std::to_string(sf.targets.size()) + " targets, " + std::to_string(sf.draws.size()) + " draws");
     for (const std::string& l : r.lines) {
@@ -1515,26 +1529,36 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (hist[t]) h += " T" + std::to_string(t) + ":" + std::to_string(hist[t]);
         logf("hr mirror draw at present %lld: cascade mask inputs of present %lld: %u instances, %u shapes with T or e+5,%s; %u with T != "
              "((R+0x10 >> 5) & 0xf if R+0x1b bit 6) & e+5 (a gate failed: R+0x1b bit 4, or e+5 & (0x20 | the model's bits) bit 5)", (long long)present, cmask_at, given, shapes, h.c_str(), bad);
-        // (Player_Child: its model sphere and shape spheres against cascade record 0's planes, n·c - d per plane (engine
-        // block 0x20500 | 0: F+0x2b0, F+0x388, the records' planes))
+        // (the main view's sun shadow record F (engine block 0x20500 | 0, model_mirror.c mirror_cascade_skip) into
+        // scene.sun_shadow; then Player_Child: its model sphere and shape spheres against cascade record 0's planes,
+        // n·c - d per plane)
         if (const auto pb = lit.engine_blocks.find(0x20500); pb != lit.engine_blocks.end() && !pb->second.empty()) {
             auto pit = pb->second.upper_bound(present);
-            if (pit != pb->second.begin()) {
-                --pit;
+            if (pit != pb->second.begin() && (--pit)->second.size() >= 0x80 + 8 * 0x184) {
                 const std::vector<uint8_t>& c = pit->second;
-                uint32_t bt = 0, nrec = 0;
-                std::memcpy(&bt, c.data(), 4), std::memcpy(&nrec, c.data() + 4, 4);
+                hr::SceneInputs::SunShadowRecord& F = scene.sun_shadow_rec;
+                std::memcpy(&F.sphere_fn, c.data(), 8), std::memcpy(&F.sphere_adj, c.data() + 8, 8);
+                std::memcpy(&F.box_fn, c.data() + 0x10, 8), std::memcpy(&F.box_adj, c.data() + 0x18, 8);
+                std::memcpy(&F.sphere_resolved, c.data() + 0x20, 8), std::memcpy(&F.box_resolved, c.data() + 0x28, 8);
+                std::memcpy(&F.cascade_count, c.data() + 0x30, 4), std::memcpy(&F.unk_2b0, c.data() + 0x34, 4);
+                std::memcpy(&F.planes_count, c.data() + 0x38, 4), std::memcpy(&F.shadow_count, c.data() + 0x3c, 4);
+                std::memcpy(F.skip_limit, c.data() + 0x40, 0x40);
+                F.records.assign(std::min<uint32_t>(F.planes_count, 8), {});
                 std::string rs;
-                for (uint32_t k = 0; k < nrec && k < 4; k++) {
-                    uint32_t np = 0;
-                    std::memcpy(&np, c.data() + 8 + k * (4 + 24 * 16), 4);
-                    rs += " " + std::to_string(np);
+                for (size_t k = 0; k < F.records.size(); k++) {
+                    std::memcpy(&F.records[k].plane_count, c.data() + 0x80 + k * 0x184, 4);
+                    std::memcpy(F.records[k].planes, c.data() + 0x84 + k * 0x184, 0x180);
+                    rs += " " + std::to_string(F.records[k].plane_count);
                 }
-                logf("hr mirror draw at present %lld: shadow record of present %lld: F+0x2b0 %u, F+0x388 %u, plane counts%s", (long long)present,
-                     pit->first, bt, nrec, rs.c_str());
-                uint32_t np0 = 0;
-                std::memcpy(&np0, c.data() + 8, 4);
-                const float* pl = reinterpret_cast<const float*>(c.data() + 12);
+                scene.sun_shadow_given = !std::getenv("HR_SUN_SHADOW_RECORD_OFF");
+                std::string sk;
+                for (int k = 0; k < 16 && k < F.cascade_count; k++) sk += " " + std::to_string(F.skip_limit[k]);
+                logf("hr mirror draw at present %lld: shadow record of present %lld: sphere test %#llx (adj %lld) -> %#llx, box test %#llx (adj %lld) -> %#llx, "
+                     "F+0x250 %d, F+0x2b0 %d, F+0x388 %u, K+0xd58 %u, skip limits%s, plane counts%s", (long long)present, pit->first,
+                     (unsigned long long)F.sphere_fn, (long long)F.sphere_adj, (unsigned long long)F.sphere_resolved, (unsigned long long)F.box_fn,
+                     (long long)F.box_adj, (unsigned long long)F.box_resolved, F.cascade_count, F.unk_2b0, F.planes_count, F.shadow_count, sk.c_str(), rs.c_str());
+                const uint32_t np0 = F.records.empty() ? 0 : (uint32_t)F.records[0].plane_count;
+                const float* pl = F.records.empty() ? nullptr : &F.records[0].planes[0][0];
                 auto against = [&](const float* sp) {
                     std::string o;
                     for (uint32_t p = 0; p < np0 && p < 24; p++) {
@@ -1550,6 +1574,60 @@ void draw(const Job& job, CmpFrame* subst_out) {
                         if (const auto co = cmask_other[view].find(d.id); co != cmask_other[view].end())
                             logf("hr mirror draw at present %lld: Player_Child in view %u's cascade test: %zu shapes, R+0x1b %#x R+0x10 %#x", (long long)present, view,
                                  co->second.e5t.size(), co->second.r1b, co->second.r10);
+                    // (TMPDIAG(ccs-probe): Player_Child at the shape loop's setup and head (engine block 0x20800), and its
+                    // drawn records per job (0x20700))
+                    auto latest = [&](uint32_t bank, long long& at) -> const std::vector<uint8_t>* {
+                        const auto bb = lit.engine_blocks.find(bank);
+                        if (bb == lit.engine_blocks.end()) return nullptr;
+                        auto it = bb->second.upper_bound(present);
+                        if (it == bb->second.begin()) return nullptr;
+                        --it, at = it->first;
+                        return &it->second;
+                    };
+                    long long pat = -1, jat = -1;
+                    if (const std::vector<uint8_t>* pv = latest(0x20800, pat)) {
+                        std::map<std::string, uint32_t> seen;
+                        uint32_t total[3] = {};
+                        for (size_t o = 0; o + 16 <= pv->size(); o += 16) {
+                            uint64_t model = 0;
+                            uint16_t idx = 0;
+                            uint32_t fl = 0;
+                            std::memcpy(&model, pv->data() + o, 8), std::memcpy(&idx, pv->data() + o + 8, 2), std::memcpy(&fl, pv->data() + o + 12, 4);
+                            const uint8_t kind = (*pv)[o + 10], view = (*pv)[o + 11];
+                            if (kind < 3) total[kind]++;
+                            if (model != d.id) continue;
+                            char t[160];
+                            if (kind == 1) std::snprintf(t, sizeof t, "setup view %u shapes %u getter %s", view, (fl >> 8) & 0xffff, fl & 2 ? "default" : "other");
+                            else std::snprintf(t, sizeof t, "head view %u shape %u material %u vfunc %s R+0x1b %#x e+5 %#x", view, idx, fl & 1, fl & 2 ? "default" : "other", (fl >> 8) & 0xff, (fl >> 16) & 0xff);
+                            seen[t]++;
+                        }
+                        std::string o;
+                        for (const auto& [t, n] : seen) o += " [" + t + (n > 1 ? " x" + std::to_string(n) : "") + "]";
+                        logf("hr mirror draw at present %lld: Player_Child in cull_cpu_shapes (probe of present %lld; %u setups, %u heads of all models):%s", (long long)present, pat,
+                             total[1], total[2], o.empty() ? " none" : o.c_str());
+                    }
+                    if (const std::vector<uint8_t>* jv = latest(0x20700, jat)) {
+                        std::map<std::string, std::set<uint32_t>> jobs;
+                        std::map<std::string, uint32_t> all;
+                        for (size_t o = 0; o + 16 <= jv->size(); o += 16) {
+                            uint64_t model = 0;
+                            uint16_t idx = 0;
+                            std::memcpy(&model, jv->data() + o, 8), std::memcpy(&idx, jv->data() + o + 8, 2);
+                            char t[64];
+                            std::snprintf(t, sizeof t, "slot %u pass %u w21 %#x", (*jv)[o + 10], (*jv)[o + 11], (*jv)[o + 12]);
+                            all[t]++;
+                            if (model == d.id) jobs[t].insert(idx);
+                        }
+                        std::string o, oa;
+                        for (const auto& [t, ids] : jobs) {
+                            o += " [" + t + ": shapes";
+                            for (uint32_t i : ids) o += " " + std::to_string(i);
+                            o += "]";
+                        }
+                        for (const auto& [t, n] : all) oa += " [" + t + " " + std::to_string(n) + "]";
+                        logf("hr mirror draw at present %lld: Player_Child's drawn records by job (present %lld):%s; all jobs' records:%s", (long long)present, jat,
+                             o.empty() ? " none" : o.c_str(), oa.c_str());
+                    }
                     const auto pc0 = cmask.find(d.id);
                     logf("hr mirror draw at present %lld: Player_Child in view 0's cascade test: %s (R+0x1b %#x R+0x10 %#x); other views:%s", (long long)present,
                          pc0 != cmask.end() ? "yes" : "no", pc0 != cmask.end() ? pc0->second.r1b : 0, pc0 != cmask.end() ? pc0->second.r10 : 0, cmask_views.c_str());
