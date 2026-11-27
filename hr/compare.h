@@ -93,17 +93,17 @@ struct Report {
     uint32_t pass = 0;           // (hr's rendering aligned with the diverging target's game pass; 0: none)
     std::vector<std::string> full;   // (the diverging target's full lists and the rest of the ranking: report.txt only)
 };
+/// The game's consecutive draws of the same keys, instances and world whose blocks are the same bound blocks (the same
+/// guest addresses, known, and bytes) taken as one: one shape's submesh runs, their index counts summed. Two shapes
+/// sharing a material and a bone bind their own shape blocks, so they stay apart
+std::vector<Draw> merge_runs(const std::vector<Draw>& draws);
+
 /// Compares the game's targets with hr's, in `order` (targets.json order); a name either side lacks is listed and
 /// skipped (a game target with draws is still checked for its draws). A target with draws is analysed in full: the
 /// matching (keys and world within 1 cm, then keys), the game-only and hr-only draws, the order, the words read, the
 /// image, then a ranked list of the differences by the differing pixels attributed to them. reads: for the block words
 /// (null: not compared). through: the substituted mode: every target is checked, past the first divergence; each
 /// diverging target's line in `lines`, its ranked list and full lists in `full` under a heading of its name
-/// The game's consecutive draws of the same keys, instances and world whose blocks are the same bound blocks (the same
-/// guest addresses, known, and bytes) taken as one: one shape's submesh runs, their index counts summed. Two shapes
-/// sharing a material and a bone bind their own shape blocks, so they stay apart
-std::vector<Draw> merge_runs(const std::vector<Draw>& draws);
-
 Report compare_frame(const std::vector<std::string>& order, const std::map<std::string, Target>& game,
                      const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws, const Reads* reads,
                      bool through = false);

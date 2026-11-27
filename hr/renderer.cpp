@@ -3084,7 +3084,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // STOPGAP(submesh-runs-instanced))
             const bool instanced = placed && instances[it.inst].template_matrices;
             const PassCull* pcull = ctx.res_shape && !d.strip && !instanced ? scene.pass_cull(layer) : nullptr;
-            bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, *pcull, runs);
+            uint32_t path_flags = kPathFlagsUnknown;   // (the shape item's w[SI+0x54] when the mirror handed it over)
+            if (placed && instances[it.inst].shape_flags_given && d.shape < instances[it.inst].path_flags.size())
+                path_flags = instances[it.inst].path_flags[d.shape];
+            bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull, runs);
             // (a run outside the bound LOD mesh's indices (hr's mesh and the shape's submesh table disagree): the whole mesh)
             for (const auto& [first, count] : runs)
                 if (use_runs && (uint64_t)first + count > mesh.index_count) {

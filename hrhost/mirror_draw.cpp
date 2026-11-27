@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <unordered_map>
 #include <memory>
 #include <set>
 #include <mutex>
@@ -211,12 +212,40 @@ struct GameInput {
     }
 };
 
+/// A compare line in a table cell: the class and the numbers (matched / game-only / hr-only / another index count,
+/// differing read words, the image)
+std::string cmp_condense(const std::string& line) {
+    const size_t c = line.find(": ");
+    const std::string t = c == std::string::npos ? line : line.substr(c + 2);
+    std::string out;
+    if (t.rfind("DIVERGES (", 0) == 0) out = t.substr(10, t.find(')') - 10);
+    else if (t.rfind("hr rendering", 0) == 0 || t.rfind("image", 0) == 0) out = "equal";
+    else return t.substr(0, 80);
+    unsigned m = 0, go = 0, ho = 0, ic = 0, wd = 0, wdd = 0;
+    if (const size_t k = t.find(" draws: "); k != std::string::npos)
+        std::sscanf(t.c_str() + k, " draws: %u matched (%*u with another world), %u game-only, %u hr-only", &m, &go, &ho);
+    if (const size_t k = t.find("; ", t.find("by another program")); k != std::string::npos && t.find("by another program") != std::string::npos)
+        std::sscanf(t.c_str() + k, "; %u with another index count", &ic);
+    if (const size_t k = t.find(" read words, "); k != std::string::npos) std::sscanf(t.c_str() + k, " read words, %u differ in %u draws", &wd, &wdd);
+    char b[160];
+    if (t.find(" draws: ") != std::string::npos) {
+        std::snprintf(b, sizeof b, "; %u matched, %u game-only, %u hr-only, %u index count; %u words differ", m, go, ho, ic, wd);
+        out += b;
+    }
+    if (const size_t k = t.find("image "); k != std::string::npos) {
+        const std::string im = t.substr(k + 6);
+        if (im.rfind("equal", 0) == 0) out += "; image equal";
+        else if (const size_t p = im.find('('), q = im.find("%)"); p != std::string::npos && q != std::string::npos) out += "; image " + im.substr(p + 1, q - p);
+    }
+    return out;
+}
+
 /// The substituted mode (compare.md "Substitution"): the frame drawn again, each compared pass sampling the game's
 /// images where the game handed them over (hr.compare_inputs), then every target compared, past the first divergence.
 /// Per target: the inputs its pass read and what became of each. lines: the report's section
 void cmp_substituted(int64_t present, const std::vector<std::string>& order, const std::map<std::string, hr::cmp::Target>& game,
                      const std::map<std::string, std::pair<uint32_t, uint64_t>>& where, std::vector<GameInput>& inputs, const CmpFrame& ours,
-                     const hr::cmp::Reads* reads, std::vector<std::string>& lines) {
+                     const hr::cmp::Reads* reads, std::vector<std::string>& lines, std::map<std::string, std::pair<std::string, std::string>>& table) {
     using Sub = hr::Renderer::InputSub;
     std::vector<Sub> subs;
     std::map<std::string, std::vector<std::string>> notes;   // (per target)
@@ -307,9 +336,22 @@ void cmp_substituted(int64_t present, const std::vector<std::string>& order, con
         const std::string name = l.substr(0, l.find(':'));
         if (!game.count(name)) continue;
         uint64_t hits = 0;
-        for (size_t k : target_subs[name]) hits += applied.size() > k ? applied[k].hits : 0;
+        if (const auto ts = target_subs.find(name); ts != target_subs.end())
+            for (size_t k : ts->second) hits += applied.size() > k ? applied[k].hits : 0;
         for (const std::string& n : notes[name]) lines.push_back("    input " + n);
         if (target_subs.count(name)) lines.push_back("    substituted handles bound: " + std::to_string(hits));
+        // (the table: the substituted result and what the pass's inputs became)
+        size_t handed = 0, subbed = 0;
+        for (const std::string& n : notes[name]) {
+            const bool sub = n.find(": for hr's image") != std::string::npos;
+            handed += sub || n.find(": not substituted") != std::string::npos, subbed += sub;
+        }
+        // (a pass whose substitution keys another pass shares (the cascades: one VS / FS pair) counts the bound handles
+        // under the first such pass)
+        std::string what;
+        if (target_subs.count(name)) what = std::to_string(subbed) + " of " + std::to_string(handed) + " inputs, " + std::to_string(hits) + " handles bound";
+        else if (!notes[name].empty()) what = notes[name][0].substr(0, notes[name][0].find(" ("));
+        table[name] = {cmp_condense(l), what};
     }
     lines.push_back("substituted mode, the full lists per diverging target:");
     lines.insert(lines.end(), r.full.begin(), r.full.end());
@@ -373,7 +415,22 @@ void cmp_try(int64_t present) {
     if (!r.diverged) logf("hr compare at present %lld: no divergence", (long long)present);
     // (the substituted mode, when the game handed over inputs)
     std::vector<std::string> sub_lines;
-    if (!inputs.empty() && ours.job) cmp_substituted(present, order, game, where, inputs, ours, have_reads ? &reads : nullptr, sub_lines);
+    std::map<std::string, std::pair<std::string, std::string>> sub_table;
+    if (!inputs.empty() && ours.job) cmp_substituted(present, order, game, where, inputs, ours, have_reads ? &reads : nullptr, sub_lines, sub_table);
+    // (the table: every pass in order, unsubstituted (hr's own frame compared past the first divergence) and substituted)
+    std::vector<std::string> table;
+    if (!sub_lines.empty()) {
+        const hr::cmp::Report all = hr::cmp::compare_frame(order, game, ours.targets, ours.draws, have_reads ? &reads : nullptr, true);
+        std::map<std::string, std::string> plain;
+        for (const std::string& l : all.lines) plain[l.substr(0, l.find(':'))] = cmp_condense(l);
+        table.push_back("| pass | unsubstituted | substituted | inputs |");
+        table.push_back("| --- | --- | --- | --- |");
+        for (const std::string& name : order) {
+            const auto st = sub_table.find(name);
+            table.push_back("| " + name + " | " + (plain.count(name) ? plain[name] : "not compared") + " | " +
+                            (st != sub_table.end() ? st->second.first : "not compared") + " | " + (st != sub_table.end() ? st->second.second : "") + " |");
+        }
+    }
     if (!r.diverged && sub_lines.empty()) return;
     // (it fired: the report and the diverging pair, hr's side with the draws of its aligned rendering)
     const std::string dir = out_dir + "/compare_" + std::to_string(present);
@@ -387,6 +444,11 @@ void cmp_try(int64_t present) {
         for (const std::string& line : sub_lines) std::fprintf(f, "%s\n", line.c_str());
         std::fclose(f);
     }
+    if (!table.empty())
+        if (FILE* f = std::fopen((dir + "/table.md").c_str(), "w")) {
+            for (const std::string& line : table) std::fprintf(f, "%s\n", line.c_str());
+            std::fclose(f);
+        }
     if (!r.diverged) return;
     bool ok = hr::cmp::write_target(dir + "/game_" + r.target + ".cmp", game[r.target], error);
     if (ours.targets.count(r.target)) {
@@ -675,12 +737,12 @@ void draw(const Job& job, CmpFrame* subst_out) {
             in.template_matrices = d.instanced;
             // (an instance of a pre-actor type: the main view's per-instance cull on its world sphere, as the zoo does it
             // (cull_instances_view); the draw bit is the handed-over flag bit 0, which draw_set has applied)
-            // (the model sphere: the engine's, as model_world_matrix_set_full last took it for this record
+            // (the model sphere: the engine's [model+0x60] at the model's last cull_cpu_shapes call
             // (MirrorLighting::model_spheres, engine-computed), else hr's from its shapes (GpuModel::sphere,
             // STOPGAP(model-sphere): every shape, where cull_cpu_shapes unions the model's shape list [model+0x30]))
             if (d.instanced && k < d.rows.size()) {
                 static const bool engine_sphere = std::getenv("HR_ENGINE_MODEL_SPHERE") != nullptr;   // (off by default: under test)
-                const auto ms = engine_sphere && k < d.records.size() ? lit.model_spheres.find(d.records[k]) : lit.model_spheres.end();
+                const auto ms = engine_sphere ? lit.model_spheres.find(d.id) : lit.model_spheres.end();
                 in.view_cull = hr::instance_world_sphere(ms != lit.model_spheres.end() ? ms->second.data() : in.model->sphere, d.rows[k].data(),
                                                          d.scales[k].data(), in.sphere);
             }
@@ -709,7 +771,13 @@ void draw(const Job& job, CmpFrame* subst_out) {
             if (const auto pz = posed.find(d.id); !d.instanced && pz != posed.end()) {
                 const hr::ModelRes& mr = *pz->second.first;
                 const auto& W = pz->second.second;
-                hr::skeleton_palette(mr.skeleton, W, in.palette);
+                // (skeleton_palette_block_write runs once per unit only when h[unit+0x2fc] & 0x1a00 == 0: otherwise the
+                // palette block keeps what it was last written, the palette this model had then; none kept yet: computed,
+                // STOPGAP(palette-skip-first))
+                static std::unordered_map<uint64_t, std::vector<float>> last_palette;
+                const bool skip = in.shape_flags_given && (in.unit_2fc & 0x1a00) != 0;
+                if (const auto lp = last_palette.find(d.id); skip && lp != last_palette.end()) in.palette = lp->second;
+                else hr::skeleton_palette(mr.skeleton, W, in.palette), last_palette[d.id] = in.palette;
                 static const float ident[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
                 in.shape_world.assign(12 * mr.shapes.size(), 0);
                 for (size_t s = 0; s < mr.shapes.size(); s++) {

@@ -7,6 +7,7 @@
 #include "port/rjr_run_loop.h"
 #include "port/rjr_submesh_draw.h"
 #include "port/submesh_boxes_world_update.h"
+#include "port/render/job_record_types.h"
 
 namespace hr {
 
@@ -16,19 +17,23 @@ std::vector<std::pair<uint32_t, uint32_t>>* g_runs = nullptr;
 uint32_t g_index_shift = 0;
 }  // namespace
 
-bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], const PassCull& pc,
+bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], uint32_t path_flags, const PassCull& pc,
                   std::vector<std::pair<uint32_t, uint32_t>>& runs) {
     runs.clear();
     if (shape.encoded || shape.meshes.empty() || lod < 0 || lod >= (int)shape.meshes.size()) return false;
-    // (w[SI+0x54], model_unit_init 0x8051cd68..0x8051ce74: bit 0 when the shape has LOD meshes (b[S+0x5b]) and
-    // vfunc +0x30(SI, 0), the default's n(0), is above 1; bit 1 with the unit's parameter byte +0x1a (not handed over:
-    // it only selects the cull's precomputed list over the run loop, and the list is built by the same
-    // cull_submesh_next_visible (ccs_submesh_runs.h: without bit 7, which has no writer found) against the camera's
-    // volume, so the runs are the same, I); bit 7: no writer found)
-    const uint32_t w54 = shape.meshes[0].submeshes.size() > 1 ? 1u : 0u;
+    // (render_job_record's path choice, draw_path_choose (hr/port/render/job_record.cpp), from chosen = w[SI+0x54] & the
+    // job's draw flags (pc.w21). The occlusion gates are not reached: gate A needs draw-flag bit 3, which no job has
+    // (kFullJob 0xc1, kOccluderOnlyJob 0x80); gate B only begins a query. Not handed over: w[SI+0x54] as model_unit_init
+    // 0x8051cd68..0x8051ce74 sets bit 0 (the shape has LOD meshes and vfunc +0x30(SI, 0) above 1), STOPGAP(path-flags-derived))
+    const uint32_t w54 = path_flags != kPathFlagsUnknown ? path_flags : shape.meshes[0].submeshes.size() > 1 ? 1u : 0u;
     const uint32_t f = w54 & pc.w21;
-    // (rjr_draw_path.h: f & 0x51 == 0 draws the whole LOD mesh; f bit 4 is unreachable; f & 0x41: the list or the run loop)
-    if ((f & 0x51) == 0) return false;
+    if ((f & port::render::PathFlag::kNotWholeMesh) == 0) return false;   // (the whole mesh)
+    // (the stored list's count (bit 4; unreachable, no job's draw flags have it) or neither per-submesh bit: nothing drawn)
+    if (f >> port::render::PathFlag::kStoredListBit & 1) return true;
+    if ((f & port::render::PathFlag::kPerSubmesh) == 0) return true;
+    // (bit 1 with a view list of the item's LOD draws that list: built by the same cull_submesh_next_visible against the
+    // camera's volume, the same runs, I. Bit 7 with the view's occluder: draw_unoccluded_runs, the occluder is not
+    // handed over: the visible runs, STOPGAP(submesh-runs-occluder))
     // (submesh_boxes_world_update writes no box for a skinned shape: what its boxes hold is U, so it is drawn whole,
     // STOPGAP(submesh-runs-skinned))
     if (shape.skin_count != 0) return false;
