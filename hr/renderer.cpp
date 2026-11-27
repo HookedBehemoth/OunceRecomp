@@ -2986,7 +2986,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 terrain_item = &it;
                 break;
             }
-        for (const int layer : {SceneInputs::kPassCullDepth, SceneInputs::kPassCullColour, 0, 1, 2}) {
+        for (const int layer : {SceneInputs::kPassCullDepth, SceneInputs::kPassCullColour, 0, 1, 2, SceneInputs::kPassCullCube}) {
             const std::vector<SceneInputs::TerrainSelection>* sels = scene.terrain_selection(layer);
             if (!sels) continue;
             // (each terrain stage drawn in the layer, in stage slot order)
@@ -3036,12 +3036,15 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 terrain_sel.erase(layer);
                 continue;
             }
-            // (the pass slot: the prepass ZPREPASS, the colour pass MATERIAL, the cascades DEPTHSHADOW)
+            // (the pass slot: the prepass ZPREPASS, the colour pass MATERIAL, the env cube face CUBEMAP, the cascades
+            // DEPTHSHADOW)
             const TerrainTiles::Slot slot = layer == SceneInputs::kPassCullDepth    ? TerrainTiles::kSlotZPrepass
                                             : layer == SceneInputs::kPassCullColour ? TerrainTiles::kSlotMaterial
+                                            : layer == SceneInputs::kPassCullCube   ? TerrainTiles::kSlotCubemap
                                                                                     : TerrainTiles::kSlotDepthShadow;
             std::vector<Draw>& pd = terrain_patches[layer];
             std::map<std::string, int> skipped, drawn_by;
+            uint32_t null_extras = 0;   // (patches x extras nodes that are null)
             if (!sel->pass_drawn) {   // (the game's terrain draw did not run in this pass this frame: nothing drawn)
                 std::fprintf(stderr, "hr: terrain layer %d: the pass drew no terrain this frame\n", layer);
                 continue;
@@ -3062,16 +3065,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     Draw d;
                     std::string why;
                     const std::vector<uint8_t> u1(rb.begin() + p.block_offset, rb.begin() + p.block_offset + p.block_size);
-                    // (the record's texture node +0x28: its level)
-                    int tex_level = -1;
-                    {
-                        uint64_t g = 0;
-                        std::memcpy(&g, r + 0x28, 8);
-                        for (const auto& n : sel->nodes)
-                            if (g && n.guest == g) tex_level = n.bits & 0x0f;
-                    }
-                    const float scene_w = stage_sel.select_in.given ? stage_sel.select_in.root_size * stage_sel.select_in.world_scale : 0.0f;
-                    if (!tt->make(si, slot, p.mesh, c[0] - sz / 2, c[1] - sz / 2, sz, tex_level, scene_w, u1, d, why)) {
+                    // (the levels of the record's texture entry's nodes, the main one and extras[0..4]: per kind its node)
+                    const std::array<int, 6> lv = stage.entry_levels(p.record);
+                    for (int j = 1; j < 6; j++) null_extras += lv[j] < 0;
+                    if (!tt->make(si, slot, p.mesh, c[0] - sz / 2, c[1] - sz / 2, sz, lv.data(), stage_sel.scene_path, u1, d, why)) {
                         skipped[tt->shapes[si].name + ": " + why]++;
                         continue;
                     }
@@ -3084,7 +3081,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             for (const auto& [w, n] : skipped) sk += "; " + std::to_string(n) + " " + w;
             std::string by;
             for (const auto& [w, n] : drawn_by) by += " " + w + " " + std::to_string(n) + ";";
-            std::fprintf(stderr, "hr: terrain layer %d: %zu record patches drawn (%s)%s\n", layer, pd.size(), by.c_str(), sk.c_str());
+            std::fprintf(stderr, "hr: terrain layer %d: %zu record patches drawn (%s)%s; %u null extras nodes\n", layer, pd.size(), by.c_str(), sk.c_str(), null_extras);
             }
         }
         std::map<const Draw*, TileKey> tile_keys;

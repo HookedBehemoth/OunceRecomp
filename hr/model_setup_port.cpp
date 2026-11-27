@@ -269,6 +269,13 @@ void run_cascade_step(const SceneInputs::ModelSetupInputs& s, const Instance& in
         t.left["no views"]++;
         return;
     }
+    // (every shape's material resource (PassShape +0x70, the port reads it as the engine does) from its material index:
+    // a shape whose material the hand-over does not hold leaves the unit out)
+    for (size_t k = 0; k < ns; k++)
+        if (g.items[k].material_index >= nm) {
+            t.left["a shape's material index past the handed-over materials"]++;
+            return;
+        }
     pm::PassMaterialSet set;
     std::vector<pm::MaterialSetEntry> mats(nm);
     std::vector<pm::MaterialViewEntry> views(nm * vc);

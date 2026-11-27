@@ -137,6 +137,8 @@ enum {
     EB_FOLIAGE_DISPATCH = 0x21b01,  /* mirror_foliage_dispatch_* */
     EB_WATER_LIST_IN = 0x21e00,     /* mirror_water_list_inputs (view 0) */
     EB_MODEL_SETUP_IN = 0x21f00,    /* ms_send: the model setup ports' inputs */
+    EB_MODEL_CASCADE_SETUP = 0x23000, /* mc_send: model_instance_setup step 4 / f_80513080's inputs per unit, as at the setup */
+    EB_MODEL_CASCADE_NOW = 0x23100, /* mc_send: the same re-read at the compared present (the call results cached) */
     EB_GRID_DEPTH_IN = 0x22000,     /* | view: mirror_grid_depth_inputs, cull_grid_occluder's inputs */
     EB_GRID_DEPTH_OUT = 0x22f00,    /* | view: mirror_grid_depth_out, O after cull_grid_occluder (a check value; 0x818's layout after a header) */
     EB_GUEST_OBJECTS = 0x22100,     /* snap_flush: the guest objects the ports read (cull, shadows, effects) */
@@ -182,6 +184,8 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {EB_FOLIAGE_DISPATCH, 1, "the foliage dispatches' state at cull_pass_calls_a"},
     {EB_WATER_LIST_IN, 1, "water_volume_view_list_build's inputs and check values (view 0)"},
     {EB_MODEL_SETUP_IN, 1, "the model setup ports' inputs per live unit"},
+    {EB_MODEL_CASCADE_SETUP, 1, "the cascade setup inputs per unit, at the setup"},
+    {EB_MODEL_CASCADE_NOW, 1, "the cascade setup inputs per unit, re-read at the compared present"},
     {EB_GRID_DEPTH_OUT, 0x100, "O after cull_grid_occluder | view"},
     {EB_GRID_DEPTH_IN, 0x100, "cull_grid_occluder's inputs (the GridDepthBuffer, the occluder's state) | view"},
     {EB_GUEST_OBJECTS, 1, "the guest objects the ports read, at the compared present"},
@@ -522,11 +526,164 @@ static struct model_setup_rec *ms_slot(uint64_t unit, int make) {
     s_ms_live++;
     return free_at;
 }
+static void mc_forget(uint64_t unit);
 static void ms_forget(uint64_t unit) {
     os_mutex_lock(&s_ms_lock);
     struct model_setup_rec *r = ms_slot(unit, 0);
     if (r) r->unit = 1, s_ms_live--;
     os_mutex_unlock(&s_ms_lock);
+    mc_forget(unit);
+}
+/* ---- the cascade setup's inputs (ModelSetupInputs::cascade; hr/port/model/instance_setup_tail.h step 4 and f_80513080,
+   cascade_mask.h, shape_pass_bits.h): per unit, taken at model_instance_setup 0x8051502c (ldrb w8, [x9, #0xe20]; not a
+   branch target: 0x80515028 is), x9 the env ([sp+0x48]), x19 the unit, x22 Q = [[unit+0x78]+0x18], x29 the frame:
+     b[unit+0xf0] (the view count, vfunc +0x228's), [env+0xe20] bit 1, q = [env+0xb30]: b+0x20, w+0x24, f+0x28 / +0x2c
+     + 0x14 k (k < 4), b+0x8a; the box [x29-0x20] (6 floats, vfunc +0x2f0's); w[Q+0x88]; [unit+0x60] != unit+0x68 and
+     its 16 bytes; per shape record k < h[unit+0xf4]: [[unit+0x100] + 0x70 k + 0x38] x, y, z, +0x10 r; the set
+     E = [unit+0x38]: b+0x21, w+0x1c materials, b+0x20 the view entries' stride; per material k (0x14 bytes at
+     [E+8]): +0, +4, +8, +0xe, +0x10, +0x12 and b[[[M]+0x88]+0x15b], M the unit's material k ([[unit+0x110] + 8k], else
+     unit+0x108 + 0x80k); per (material k, view v < the view count): the entry [E+0x10] + 12 (stride k + v) +0, +4,
+     +5, +8; per item i < h[unit+0xf4]: h[[[unit+0x158] + 8i] + 0x22].
+   Call results, cached as the engine's calls returned them: vfunc +0x238 (unit, k, 0, 0)'s w0 at model_cascade_mask_build
+   0x805102dc (x19 the unit, w21 k; made only when the env bit is set and the gates pass), vfunc +0x190 (unit, k, v)'s s0
+   at model_shape_pass_bits_build 0x8051fe14 (x19 the unit, w21 k, w22 v; only a unit whose +0x190 is not the default
+   f_80d12740, which hr computes). Sent at the compared present's fence: EB_MODEL_CASCADE_SETUP the setup's values,
+   EB_MODEL_CASCADE_NOW every field re-read from the same addresses (env, unit, set) but the box and the call results
+   (the setup's kept). struct mc_rec each, the counts the true ones (the arrays capped) */
+enum { kMcSlots = 2048, kMcMat = 32, kMcView = 8, kMcShape = 64, kMcItem = 128 };
+struct mc_rec {
+    uint64_t unit, env;
+    uint8_t given, view_count, env_cascades, q_unk_20, q_flags_8a, set_flags, sphere_override, view_stride;
+    uint32_t q_flags, info_flags;
+    float q_min_extent[4], q_min_ratio[4], box[6], override_sphere[4];
+    uint16_t n_mat, n_shape, n_item, pad0;
+    uint32_t vf0_seen, vp_seen;   /* (bit k: material k's +0x238 result came; bit k: a +0x190 result of material k came) */
+    float shape_spheres[kMcShape][4];
+    struct { uint32_t state, flags, pass_bits; uint16_t pass_flags; uint8_t state_class, cascade_mask; uint32_t view_flag0; uint8_t res_15b, pad[3]; } mat[kMcMat];
+    struct { uint32_t flags, pass_bits; uint8_t draw_flags, cast_bits, pad[2]; } view[kMcMat][kMcView];
+    float view_param[kMcMat][kMcView];
+    uint16_t item_22[kMcItem];
+};
+static struct mc_rec s_mc[kMcSlots];
+static os_mutex s_mc_lock;
+static uint32_t s_mc_full;
+static struct mc_rec *mc_slot(uint64_t unit, int make) {
+    uint32_t h = (uint32_t)((unit >> 4) * 0x9e3779b1u) % kMcSlots;
+    struct mc_rec *free_at = 0;
+    for (uint32_t n = 0; n < kMcSlots; n++, h = (h + 1) % kMcSlots) {
+        struct mc_rec *r = &s_mc[h];
+        if (r->unit == unit) return r;
+        if (r->unit == 1 && !free_at) free_at = r;
+        if (r->unit == 0) { if (!free_at) free_at = r; break; }
+    }
+    if (!make || !free_at) { if (make) s_mc_full++; return 0; }
+    memset(free_at, 0, sizeof *free_at);
+    free_at->unit = unit;
+    return free_at;
+}
+/* (every field but the box and the call results, from unit and env) */
+static void mc_read(struct mc_rec *r, uint64_t U, uint64_t env) {
+    uint8_t b = 0;
+    sread(U + 0xf0, &r->view_count, 1);
+    r->env = env;
+    if (env && sread(env + 0xe20, &b, 1)) r->env_cascades = b >> 1 & 1;
+    const uint64_t q = env ? rq(env + 0xb30) : 0;
+    if (q) {
+        sread(q + 0x20, &r->q_unk_20, 1), sread(q + 0x8a, &r->q_flags_8a, 1), sread(q + 0x24, &r->q_flags, 4);
+        for (int k = 0; k < 4; k++) sread(q + 0x28 + 0x14 * k, &r->q_min_extent[k], 4), sread(q + 0x2c + 0x14 * k, &r->q_min_ratio[k], 4);
+    }
+    const uint64_t L = rq(U + 0x78), Q = L ? rq(L + 0x18) : 0;
+    if (Q) sread(Q + 0x88, &r->info_flags, 4);
+    const uint64_t sp = rq(U + 0x60);
+    r->sphere_override = sp != U + 0x68;
+    if (sp) sread(sp, r->override_sphere, 16);
+    sread(U + 0xf4, &r->n_shape, 2);
+    r->n_item = r->n_shape;
+    const uint64_t recs = rq(U + 0x100), items = rq(U + 0x158);
+    for (uint32_t k = 0; recs && k < r->n_shape && k < kMcShape; k++) {
+        const uint64_t ws = rq(recs + 0x70ull * k + 0x38);
+        if (ws) sread(ws, r->shape_spheres[k], 12), sread(ws + 0x10, &r->shape_spheres[k][3], 4);
+    }
+    for (uint32_t i = 0; items && i < r->n_item && i < kMcItem; i++) {
+        const uint64_t it = rq(items + 8ull * i);
+        if (it) sread(it + 0x22, &r->item_22[i], 2);
+    }
+    const uint64_t E = rq(U + 0x38);
+    if (!E) return;
+    uint32_t nm = 0;
+    sread(E + 0x21, &r->set_flags, 1), sread(E + 0x1c, &nm, 4), sread(E + 0x20, &r->view_stride, 1);
+    r->n_mat = (uint16_t)nm;
+    const uint64_t ma = rq(E + 8), va = rq(E + 0x10), mp = rq(U + 0x110);
+    for (uint32_t k = 0; k < nm && k < kMcMat; k++) {
+        uint8_t m[0x14];
+        if (ma && sread(ma + 0x14ull * k, m, sizeof m)) {
+            memcpy(&r->mat[k].state, m, 4), memcpy(&r->mat[k].flags, m + 4, 4), memcpy(&r->mat[k].pass_bits, m + 8, 4);
+            memcpy(&r->mat[k].pass_flags, m + 0xe, 2), r->mat[k].state_class = m[0x10], r->mat[k].cascade_mask = m[0x12];
+        }
+        const uint64_t M = mp ? rq(mp + 8ull * k) : U + 0x108 + 0x80ull * k, sh = M ? rq(M) : 0, res = sh ? rq(sh + 0x88) : 0;
+        if (res) sread(res + 0x15b, &r->mat[k].res_15b, 1);
+        for (uint32_t v = 0; va && v < r->view_count && v < kMcView; v++) {
+            uint8_t e[12];
+            if (!sread(va + 12ull * ((uint32_t)r->view_stride * k + v), e, sizeof e)) continue;
+            memcpy(&r->view[k][v].flags, e, 4), r->view[k][v].draw_flags = e[4], r->view[k][v].cast_bits = e[5];
+            memcpy(&r->view[k][v].pass_bits, e + 8, 4);
+        }
+    }
+}
+PATCH_AT(0x8051502c, word(0x39788128), before, none, mirror_cascade_setup, x9, x19, x29) {
+    if (!level() || !hr.engine_block || !x19) return;
+    os_mutex_lock(&s_mc_lock);
+    struct mc_rec *r = mc_slot(x19, 1);
+    if (r) {   /* (a second setup of the unit starts over: its calls come again after this) */
+        memset(r, 0, sizeof *r);
+        r->unit = x19, r->given = 1;
+        mc_read(r, x19, x9);
+        sread(x29 - 0x20, r->box, 24);
+    }
+    os_mutex_unlock(&s_mc_lock);
+}
+PATCH_AT(0x805102dc, word(0xf9401e68), before, none, mirror_cascade_vf0, x19, w21, w0) {
+    if (!level() || !hr.engine_block) return;
+    os_mutex_lock(&s_mc_lock);
+    struct mc_rec *r = mc_slot(x19, 0);
+    if (r && w21 < kMcMat) r->mat[w21].view_flag0 = w0, r->vf0_seen |= 1u << w21;
+    os_mutex_unlock(&s_mc_lock);
+}
+PATCH_AT(0x8051fe14, word(0x5280030f), before, none, mirror_cascade_vparam, x19, w21, w22, s0) {
+    if (!level() || !hr.engine_block) return;
+    os_mutex_lock(&s_mc_lock);
+    struct mc_rec *r = mc_slot(x19, 0);
+    if (r && w21 < kMcMat && w22 < kMcView) r->view_param[w21][w22] = s0, r->vp_seen |= 1u << w21;
+    os_mutex_unlock(&s_mc_lock);
+}
+static void mc_forget(uint64_t unit) {
+    os_mutex_lock(&s_mc_lock);
+    struct mc_rec *r = mc_slot(unit, 0);
+    if (r) r->unit = 1;
+    os_mutex_unlock(&s_mc_lock);
+}
+static void mc_send(void) {
+    if (!hr.engine_block) return;
+    static struct mc_rec out[kMcSlots], now[kMcSlots];
+    uint32_t n = 0;
+    os_mutex_lock(&s_mc_lock);
+    for (uint32_t i = 0; i < kMcSlots; i++) {
+        if (s_mc[i].unit <= 1 || !s_mc[i].given) continue;
+        out[n] = s_mc[i];
+        struct mc_rec *w = &now[n];
+        memset(w, 0, sizeof *w);
+        w->unit = s_mc[i].unit, w->given = 1, w->vf0_seen = s_mc[i].vf0_seen, w->vp_seen = s_mc[i].vp_seen;
+        mc_read(w, s_mc[i].unit, s_mc[i].env);
+        memcpy(w->box, s_mc[i].box, sizeof w->box);
+        for (int k = 0; k < kMcMat; k++) w->mat[k].view_flag0 = s_mc[i].mat[k].view_flag0;
+        memcpy(w->view_param, s_mc[i].view_param, sizeof w->view_param);
+        n++;
+    }
+    os_mutex_unlock(&s_mc_lock);
+    hr.engine_block(EB_MODEL_CASCADE_SETUP, hos_present_count, (const uint8_t *)out, n * (uint32_t)sizeof *out);
+    hr.engine_block(EB_MODEL_CASCADE_NOW, hos_present_count, (const uint8_t *)now, n * (uint32_t)sizeof *now);
+    hos_log("model mirror: cascade setup inputs: %u units (record %u bytes)%s at present %lld", n, (uint32_t)sizeof *out,
+            s_mc_full ? ", the table was full for some" : "", (long long)hos_present_count);
 }
 static void ms_send(void) {
     if (!hr.engine_block) return;
@@ -4312,6 +4469,7 @@ PATCH_AT(0x81207a50, word(0xd503237f), before, none, mirror_fence, k(6)) {
             hr.scene_clocks(c);
     }
     ms_send();
+    mc_send();
     s_vchk_n = 0;
     for (uint32_t i = 0; i < n; i++) snapshot_group(s_groups[i], &ninst);
     if (s_vchk_n && hr.engine_block) hr.engine_block(0x21310, hos_present_count, s_vchk, 16 * s_vchk_n);

@@ -153,17 +153,18 @@ bool cull_port_occluder(const GridDepthInputs& in, const std::vector<uint8_t>* o
     return true;
 }
 
-void cull_port_occluders(const std::map<uint32_t, GridDepthInputs>& in, uint32_t main_view, const std::vector<uint8_t>* o_after,
-                         const std::vector<uint8_t>* c3, long long present) {
+void cull_port_occluders(const std::map<uint32_t, GridDepthInputs>& in, const std::map<uint32_t, GridDepthOut>& out,
+                         uint32_t main_view, const std::vector<uint8_t>* c3, long long present) {
     std::string line;
     for (const auto& [v, gi] : in) {
         std::string why;
-        // (only the main view's engine O and c3 are handed over: the other views are not run)
-        if (v != main_view) {
-            line += " view " + std::to_string(v) + ": no engine occluder;";
+        // (the check value: the same call's O after the build (0x22f00 | view) with gi's O; c3 for the main view only)
+        const auto o = out.find(v);
+        if (o == out.end() || o->second.occluder != gi.occluder) {
+            line += " view " + std::to_string(v) + ": not run (no O after the build " + (o == out.end() ? "handed over" : "with this O") + ");";
             continue;
         }
-        const bool ran = cull_port_occluder(gi, o_after, c3, present, why);
+        const bool ran = cull_port_occluder(gi, &o->second.o_after, v == main_view ? c3 : nullptr, present, why);
         line += " view " + std::to_string(v) + ": " + (ran ? (why.empty() ? "equal" : why) : "not run (" + why + ")") + ";";
     }
     std::fprintf(stderr, "hr port check: cull occluder build at present %lld:%s\n", present, line.c_str());

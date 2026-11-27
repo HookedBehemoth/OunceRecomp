@@ -279,8 +279,9 @@ struct NormalmapCpu final : port::terrain::TeraNormalmapPassHooks {
     }
     void unbind() override {}
     void barrier(uint32_t) override {}
-    // f_809f13a0: level l drawn from level l - 1 (tera_mip_levels; type 1). STOPGAP(terrain-normal-mips): the level draw
-    // f_809f1bf0 is not read: one bilinear sample of level l - 1 (as unorm) at each texel's centre, clamped
+    // f_809f13a0: level l drawn from level l - 1 (tera_mip_levels; type 1) by f_809f1bf0: one textureLod of level l - 1
+    // at the destination texel's centre (mag LINEAR, min LINEAR_MIPMAP_LINEAR, LOD clamped to [l - 1, l - 1],
+    // CLAMP_TO_EDGE), here on the CPU (as unorm; only the GPU's fixed-point bilinear weights differ)
     void build_mips(void*) override {
         std::vector<port::terrain::TeraMipLevel> lv(levels);
         const uint32_t nl = port::terrain::tera_mip_levels((uint16_t)out_w, (uint16_t)out_w, 1, (uint8_t)levels, 1, lv.data());
@@ -318,8 +319,8 @@ std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mip
     // (tera_normalmap_draw 0x809f1e80 as ported (tera_normalmap_pass): the input the n x n heights, the output the n x n
     // map with `mips` levels, drawn into directly (format byte 0), the mips built (b[G+0xaa8] bit 0 clear). gen_normalmap
     // binds all six blocks (slot words 0x10 k).
-    // STOPGAP(terrain-normal-k): the runtime cTextureInfo.z is 8x smaller than 1 / (s n) with the resource's s = 1
-    // (unexplained; the engine's block bytes are to be handed over): s = 8 here, what five captured normal maps fit)
+    // s = 8.0: tera_scene_game_setup f_82ee2d80 writes it to the tera scene's +0x2c (0x82ee379c) and every
+    // NormalMapResource type's +8 (tera_scene_load_tscb copies scene +0x2c too); a constant of the game's code)
     NormalmapCpu cpu;
     cpu.h = h, cpu.in_w = n, cpu.out_w = n, cpu.levels = mips;
     static const int32_t kSlotWords[24] = {0, 0, 0, 0, 0x10, 0, 0, 0, 0x20, 0, 0, 0, 0x30, 0, 0, 0, 0x40, 0, 0, 0, 0x50, 0, 0, 0};
@@ -445,38 +446,38 @@ TerrainTiles::~TerrainTiles() {
     for (auto& [id, im] : m->images) m->pool->remove_image(id), m->dev->free_image(im);
 }
 
-bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, int tex_level, float scene_w,
+bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const int levels[6], const std::string& scene,
                         const std::vector<uint8_t>& user1, Draw& d, std::string& why) {
     Impl& I = *m;
     if (shape >= shapes.size()) return why = "no shape " + std::to_string(shape), false;
     const ShapeProg& p = shapes[shape].slot[slot];
     if (!p.p) return why = shapes[shape].name + ": no program for slot " + std::to_string((int)slot), false;
     if (mesh < 0 || mesh > 5) return why = "mesh " + std::to_string(mesh), false;
-    // (the selection's scene: the one whose world size is its T's (scene_w). STOPGAP(terrain-record-scene): the scene's
-    // name is not handed over, so the size picks it; two loaded scenes of one size holding the square: the first loaded
-    // one with the square's height texture)
+    // (the selection's scene: its TeraScene's load name (scene, "TerrainArc/<name>"), the loaded scene of that name)
+    std::string want = scene;
+    if (want.rfind("TerrainArc/", 0) == 0) want = want.substr(11);
+    if (want.size() > 5 && want.compare(want.size() - 5, 5, ".tscb") == 0) want.resize(want.size() - 5);
     Impl::Scene* S = nullptr;
     int ids[kKinds];
     for (Impl::Scene& c : I.scenes) {
+        if (!want.empty() && c.sc.scene != want) continue;
         if (!(x0 + s / 2 >= c.rx && x0 + s / 2 <= c.rx + c.W && z0 + s / 2 >= c.rz && z0 + s / 2 <= c.rz + c.W)) continue;
-        if (scene_w > 0 && std::fabs(c.W - scene_w) > 1e-3f * c.W) continue;
-        const float ts = tex_level >= 0 ? c.W / float(1u << tex_level) : 0.0f;
+        const float ts = levels[kHeight] >= 0 ? c.W / float(1u << levels[kHeight]) : 0.0f;
         if (I.texture(c, I.area_of(c, kKindId[kHeight], x0, z0, s, ts), kHeight) < 0) continue;
         S = &c;
         break;
     }
     if (!S) {
         char b[160];
-        std::snprintf(b, sizeof b, "no scene holds the record with its height texture (scene size %g, texture node level %d)", scene_w, tex_level);
+        std::snprintf(b, sizeof b, "no scene holds the record with its height texture (scene \"%s\", texture node level %d)", scene.c_str(), levels[kHeight]);
         return why = b, false;
     }
-    // (the height and its normal map from the record's texture node (draw_deformable_model's rebind k=0: record +0x28);
-    // STOPGAP(terrain-extra-nodes): the other kinds come from the texture entry's extras nodes, not handed over: the
-    // finest area with the file)
-    const float ts = tex_level >= 0 ? S->W / float(1u << tex_level) : 0.0f;
+    // (each kind from its node of the record's texture entry (draw_deformable_model's rebinds): the height from the main
+    // node (k = 0), the normal (the NormalMapResource drawn from that node's height tile) and the rest from extras[0..4]
+    // (k = 2, 3, 6, 7, 8); a null node keeps the slot's previous binding in the game: here the finest area with the file)
     for (int k = 0; k < kKinds; k++) {
-        const bool h = k == kNormal || k == kHeight;
-        ids[k] = I.texture(*S, I.area_of(*S, kKindId[h ? kHeight : k], x0, z0, s, h ? ts : 0.0f), k);
+        const float ts = levels[k] >= 0 ? S->W / float(1u << levels[k]) : 0.0f;
+        ids[k] = I.texture(*S, I.area_of(*S, kKindId[k == kNormal ? kHeight : k], x0, z0, s, ts), k);
     }
     char label[200];
     std::snprintf(label, sizeof label, "%s %s (%.3f, %.3f) %.3f m", S->sc.scene.c_str(), shapes[shape].name.c_str(), x0, z0, s);

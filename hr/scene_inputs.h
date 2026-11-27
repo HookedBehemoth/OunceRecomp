@@ -286,6 +286,8 @@ public:
                 uint8_t state_class = 0, cascade_mask = 0;   // +0x10, +0x12
                 uint32_t view_flag0 = 0;       // vfunc +0x238 (unit, k, 0, 0)'s w0 (model_cascade_mask_build's call)
                 uint8_t res_15b = 0;           // b[[[material]+0x88]+0x15b] (f_80513080's far test)
+                bool view_flag0_given = false; // the +0x238 call ran for it (model_cascade_mask_build's gates passed)
+                bool view_params_given = false;   // a +0x190 call ran for it (a unit whose +0x190 is not the default)
             };
             std::vector<Material> materials;   // (w[set+0x1c])
             struct View {
@@ -296,6 +298,9 @@ public:
             std::vector<float> view_params;    // vfunc +0x190 (unit, k, v) at k view_count + v
             std::vector<uint16_t> item_22;     // per shape item i: h[[[unit+0x158] + 8 i] + 0x22]
         } cascade;
+        /// the same fields re-read at the compared present (model_mirror.c mc_send: the box and the call results the
+        /// setup's), for telling a later change of the inputs from a port fault
+        CascadeSetup cascade_now;
     };
     virtual const std::vector<ModelSetupInputs>* model_setup_inputs() const { return nullptr; }
     /// The guest objects the cull / shadow / effects ports read, raw by address, at the compared present (engine block
@@ -506,6 +511,23 @@ public:
         /// for that object (tera_scene_load_tscb 0x80a34fa0's x4, hr_host_terrain_scene); empty when T matched no load
         uint64_t scene_guest = 0;
         std::string scene_path;
+        /// The Ground drawer's texture slot inputs (draw_deformable_model 0x80436418, block 0x22e00 | pass, model_mirror.c
+        /// mirror_tera_binds), the records of this stage and pass: per (material slot m, program) U's nine slot words
+        /// w[U + 0x1284 + 0x24 m + 4k], the kind bytes b[[g_84ca7c40]], b[[g_84ca7c48]], b[[g_84ca7c38]] and per program
+        /// sampler i (program + 8 + 0x18 i) its location word +0 and texture slot +0x10 (hr/port/terrain/ground_binds.h
+        /// steps 2..4); the drawer's texture list is select_in.descriptors
+        struct Binds {
+            uint64_t unit = 0, program = 0;        // (U, x8: guest)
+            uint32_t m = 0;
+            int32_t words[9] = {};
+            uint8_t kind_c40 = 0, kind_c48 = 0, kind_c38 = 0;
+            struct Sampler {
+                uint32_t location = 0;
+                uint8_t texture_slot = 0;
+            };
+            std::vector<Sampler> samplers;
+        };
+        std::vector<Binds> binds;
         bool cascades_disabled = false;            // ([[g_84ca7c50]] + 0x1e8 bit 0)
         uint32_t resolution = 0;                   // (mesh 0 vfunc +0x60)
         int32_t mesh_index_count[6] = {};          // (the meshes table's index counts (TeraGridMesh +0x28): the vertex total)
@@ -811,6 +833,7 @@ public:
     GuestObjects guest_objs;
     const GuestObjects* guest_objects() const override { return guest_objs.ranges.empty() ? nullptr : &guest_objs; }
     std::map<uint32_t, GridDepthInputs> grid_depth_in;
+    std::map<uint32_t, GridDepthOut> grid_depth_out;   // (O after the build per view, 0x22f00 | view)
     const std::map<uint32_t, GridDepthInputs>* grid_depth_inputs() const override { return grid_depth_in.empty() ? nullptr : &grid_depth_in; }
     WaterPrimitive water_prim;
     const WaterPrimitive* water_primitive() const override { return water_prim.index.empty() ? nullptr : &water_prim; }

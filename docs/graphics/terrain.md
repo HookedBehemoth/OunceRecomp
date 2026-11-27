@@ -201,11 +201,14 @@ match the Kokiri child capture byte for byte (C). The zoo picks by GameBancParam
 maps 3784557986, HyruleField_Adult 3748694268, none for the Deku Tree (plain files first). The hash → variant map is I;
 the code that picks the file is not read.
 
-## STOPGAP(terrain-normal-k): the normal map constant
+## The normal map constant (C)
 
-`terrain_normal_map` uses k = 1/1040, fitted against five captured normal maps (every texel within 1, 77-86 % exact;
-the best k per tile is 0.000962-0.000963 for area levels 3-5). The game draws `gen_normalmap` (`tera_common.sharcb`
-variation 0, VS `b82e1e8f2efb9d5b`, FS `4a0bcdc7f43821ff`) at tile load, outside the dumped frame.
+`terrain_normal_map` runs the ported `tera_normalmap_pass` (hr/port/terrain/normalmap_draw) with s = 8.0, the game's
+constant: `tera_scene_game_setup` f_82ee2d80 writes 8.0 to the tera scene's +0x2c (0x82ee379c) and copies it into every
+NormalMapResource type's +8; `tera_scene_load_tscb` copies scene +0x2c too (0x80a35a58..0x80a35a8c). At HF the
+engine's pass ran with input width 260 and block 4 = (0, 260, 1/2080, 0), and the port's blocks equal the engine's for
+that input. The game draws `gen_normalmap` (`tera_common.sharcb` variation 0, VS `b82e1e8f2efb9d5b`, FS
+`4a0bcdc7f43821ff`) at tile load, outside the dumped frame.
 
 **The FS (C, SPIR-V).** It reads four height texels (offsets (0,0), (1,0), (0,1), (1,1)), and writes
 n = (dx, dy, 2 × c3[0x48]) normalized, × 0.5 + 0.5, with dx = (h00 − h10) + (h01 − h11) and dy = (h00 − h01) +
@@ -215,28 +218,13 @@ n = (dx, dy, 2 × c3[0x48]) normalized, × 0.5 + 0.5, with dx = (h00 − h10) + 
 `tera_normalmap_resource_draw` 0x809f1e10, binds program `[[[[g_84c9f1e8]+0x78]+0x750]+8]+0x10` (entry 7 of the tera_common
 table 0x84c78418: `gen_normalmap`). It writes each of the program's six uniform blocks as one 16-byte inline update,
 and `tera_common_programs_init` 0x80b6c8a0 names block 4 `cTextureInfo` (0x80b6ea34). Block 4's vec4 is
-{0, N, 1 / (s × N), 0} (C, 0x809f2138..0x809f218c, 0x809f2884). That it lands at c3[0x40..0x4c] (16 × the block
-index) is I: the header words are not decoded, but c3[0x48] is the only c3 word the FS reads.
+{0, N, 1 / (s × N), 0} (C, 0x809f2138..0x809f218c, 0x809f2884), N = max(u16 at input +0x40, 1), the input's width.
+So k = 2 / (8 × 260) = 1/1040 for the 260² tiles, what the Kokiri texdump's five normal maps had shown.
 
-- N = max(u16 at input +0x40, 1): the input texture's width (the same field sizes the output's temporary,
-  0x809f26bc).
-- s = the resource's +8. The NormalMapResource constructor (`tera_resource_create` 0x80a366c0) sets 1.0;
-  `tera_scene_load_tscb` then copies scene +0x2c into every NormalMapResource (0x80a35a58..0x80a35a8c). Scene +0x2c
-  is 1.0 from the scene constructor `tera_scene_ctor` 0x80a31e80, and the tscb's float at file +0x40 replaces it only
-  when > 0 (0x80a35118..0x80a35138). The float is 0 in all 25 OoT tscb files (C), so s = 1.
-  (`f_83a75060`, an XML scene loader, sets the same from `normal_precision_scale`; not on the tscb path.)
-
-So k = 2 / (s × N), with s = 1 by the code.
-
-**The capture (C, sample_kokiri_day texdump).** The input is the 260² R32F height tile, and its values equal the
-zoo's heights: img1850 / 1879 / 1887 / 1915 / 1927 each pair with one 9-level RG8 normal map (img1903 / 1905 / 1906
-/ 1954 / 1955), and k = 1/1040 reproduces 85-92 % of their texels exactly and all within 1, while k = 2/260 does not.
-So s × N = 2080 = 8 × 260 in the game, against s = 1 and a 260-wide input by this reading.
-
-Open (U): one of the two readings is wrong. Either the u16 at input +0x40 is not the texture's width (the input
-object is `[[list entry]+8]+0x2d0`, and +0x40..+0x68 is a 0x28-byte block copied whole; its layout is not read), or
-something else writes NormalMapResource +8 or scene +0x2c (no other writer found in 0x80a30000..0x80a40000; no
-`fmov #8.0` feeds a +8 / +0x2c store anywhere). To close it: read who fills the input object at +0x2d0 (its +0x40).
+**The mips (C).** f_809f13a0 draws level l from level l − 1 (`tera_mip_levels`, type 1) with f_809f1bf0: one
+textureLod of level l − 1 at the destination texel's centre, mag LINEAR, min LINEAR_MIPMAP_LINEAR, the LOD clamped to
+[l − 1, l − 1], CLAMP_TO_EDGE. `NormalmapCpu::build_mips` does that sample on the CPU; only the GPU's fixed-point
+bilinear weights differ.
 
 ## The seams the zoo does not draw
 

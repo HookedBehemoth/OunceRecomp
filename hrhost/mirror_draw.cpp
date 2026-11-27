@@ -1438,8 +1438,34 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     tl += t;
                 }
             }
-            std::snprintf(t, sizeof t, " [layer %d port inputs: mask %s, select %s (%zu nodes); scene %#llx \"%s\"]", w.layer, sel.mask_in.given ? "given" : "absent",
-                          sel.select_in.given ? "given" : "absent", sel.select_in.nodes.size(), (unsigned long long)sel.scene_guest, sel.scene_path.c_str());
+            // (the drawer's texture slot inputs 0x22e00 | pass (model_mirror.c mirror_tera_binds, layout there): this
+            // stage's records, from the compared present)
+            {
+                long long at_b = 0;
+                const std::vector<uint8_t>* bb = engine_block_at(0x22e00 | w.pass, at_b);
+                for (size_t o = 0; bb && at_b == present && o + 76 <= bb->size();) {
+                    const uint8_t* r = bb->data() + o;
+                    uint32_t ns = 0;
+                    std::memcpy(&ns, r + 72, 4);
+                    if (ns > 32 || o + 76 + 8 * (size_t)ns > bb->size()) break;
+                    uint64_t S = 0;
+                    std::memcpy(&S, r + 16, 8);
+                    if (S == stage_s) {
+                        hr::SceneInputs::TerrainSelection::Binds b;
+                        std::memcpy(&b.unit, r, 8), std::memcpy(&b.program, r + 8, 8), std::memcpy(&b.m, r + 28, 4), std::memcpy(b.words, r + 32, 36);
+                        b.kind_c40 = r[68], b.kind_c48 = r[69], b.kind_c38 = r[70];
+                        for (uint32_t i = 0; i < ns; i++) {
+                            auto& sm = b.samplers.emplace_back();
+                            std::memcpy(&sm.location, r + 76 + 8 * i, 4), sm.texture_slot = r[76 + 8 * i + 4];
+                        }
+                        sel.binds.push_back(std::move(b));
+                    }
+                    o += 76 + 8 * (size_t)ns;
+                }
+            }
+            std::snprintf(t, sizeof t, " [layer %d port inputs: mask %s, select %s (%zu nodes); scene %#llx \"%s\"; %zu binds records]", w.layer,
+                          sel.mask_in.given ? "given" : "absent", sel.select_in.given ? "given" : "absent", sel.select_in.nodes.size(),
+                          (unsigned long long)sel.scene_guest, sel.scene_path.c_str(), sel.binds.size());
             tl += t;
             scene.terrain_selections[w.layer].push_back(std::move(sel));
             }
@@ -1571,7 +1597,9 @@ void draw(const Job& job, CmpFrame* subst_out) {
         logf("hr mirror draw at present %lld: engine c%u held (present:%s):%s", (long long)present, bank, bank == 3 ? "m3.x" : "c6 +0x2a8",
              sl.c_str());
         const long long want = present - engine_block_lag(bank);
-        if (const auto it = by.find(want); it != by.end()) (bank == 3 ? scene.engine_c3 : bank == 6 ? scene.engine_c6 : scene.engine_o818) = it->second;
+        // (banks 3, 6 and 0x818 only: 0x819 (0x818's O address, 8 bytes) is not the occluder)
+        if (const auto it = by.find(want); it != by.end() && (bank == 3 || bank == 6 || bank == 0x818))
+            (bank == 3 ? scene.engine_c3 : bank == 6 ? scene.engine_c6 : scene.engine_o818) = it->second;
         if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d) {   // (a diagnostic: every held block to <dir>/c<bank>_<present>.bin)
             for (const auto& [pr, bb] : by) {
                 char fn[512];
@@ -1654,6 +1682,90 @@ void draw(const Job& job, CmpFrame* subst_out) {
                      "with the setup's fragment; scenes:%s", (long long)present, ok ? "handed over" : "malformed", at, n, matched, inited, setup, sc.c_str());
             }
         }
+        // (the cascade setup's inputs per unit (engine blocks 0x23000 as at the setup, 0x23100 re-read at the compared
+        // present; model_mirror.c struct mc_rec, mirrored here) into ModelSetupInputs::cascade / cascade_now)
+        {
+            struct McRec {
+                uint64_t unit, env;
+                uint8_t given, view_count, env_cascades, q_unk_20, q_flags_8a, set_flags, sphere_override, view_stride;
+                uint32_t q_flags, info_flags;
+                float q_min_extent[4], q_min_ratio[4], box[6], override_sphere[4];
+                uint16_t n_mat, n_shape, n_item, pad0;
+                uint32_t vf0_seen, vp_seen;
+                float shape_spheres[64][4];
+                struct { uint32_t state, flags, pass_bits; uint16_t pass_flags; uint8_t state_class, cascade_mask; uint32_t view_flag0; uint8_t res_15b, pad[3]; } mat[32];
+                struct { uint32_t flags, pass_bits; uint8_t draw_flags, cast_bits, pad[2]; } view[32][8];
+                float view_param[32][8];
+                uint16_t item_22[128];
+            };
+            auto fill = [](const McRec& r, hr::SceneInputs::ModelSetupInputs::CascadeSetup& c) {
+                c.given = r.given != 0, c.view_count = r.view_count, c.env_cascades = r.env_cascades != 0;
+                c.q_unk_20 = r.q_unk_20, c.q_flags_8a = r.q_flags_8a, c.q_flags = r.q_flags;
+                std::memcpy(c.q_min_extent, r.q_min_extent, 16), std::memcpy(c.q_min_ratio, r.q_min_ratio, 16), std::memcpy(c.box, r.box, 24);
+                c.info_flags = r.info_flags, c.sphere_override = r.sphere_override != 0;
+                std::memcpy(c.override_sphere, r.override_sphere, 16);
+                c.shape_spheres.clear();
+                for (uint32_t k = 0; k < r.n_shape && k < 64; k++) c.shape_spheres.insert(c.shape_spheres.end(), r.shape_spheres[k], r.shape_spheres[k] + 4);
+                c.set_flags = r.set_flags;
+                const uint32_t nm = std::min<uint32_t>(r.n_mat, 32), nv = std::min<uint32_t>(r.view_count, 8);
+                c.materials.assign(nm, {}), c.views.assign(size_t(nm) * r.view_count, {}), c.view_params.assign(size_t(nm) * r.view_count, 0.f);
+                for (uint32_t k = 0; k < nm; k++) {
+                    auto& m = c.materials[k];
+                    m.state = r.mat[k].state, m.flags = r.mat[k].flags, m.pass_bits = r.mat[k].pass_bits, m.pass_flags = r.mat[k].pass_flags;
+                    m.state_class = r.mat[k].state_class, m.cascade_mask = r.mat[k].cascade_mask, m.view_flag0 = r.mat[k].view_flag0, m.res_15b = r.mat[k].res_15b;
+                    m.view_flag0_given = r.vf0_seen >> k & 1, m.view_params_given = r.vp_seen >> k & 1;
+                    for (uint32_t v = 0; v < nv; v++) {
+                        auto& w = c.views[size_t(k) * r.view_count + v];
+                        w.flags = r.view[k][v].flags, w.pass_bits = r.view[k][v].pass_bits, w.draw_flags = r.view[k][v].draw_flags, w.cast_bits = r.view[k][v].cast_bits;
+                        c.view_params[size_t(k) * r.view_count + v] = r.view_param[k][v];
+                    }
+                }
+                c.item_22.assign(r.item_22, r.item_22 + std::min<uint32_t>(r.n_item, 128));
+            };
+            long long at0 = -1, at1 = -1;
+            const std::vector<uint8_t>* b0 = engine_block_at(0x23000, at0);
+            const std::vector<uint8_t>* b1 = engine_block_at(0x23100, at1);
+            if (b0 && b1 && b0->size() % sizeof(McRec) == 0 && b1->size() == b0->size()) {
+                std::map<uint64_t, size_t> of_unit;
+                for (size_t i = 0; i < scene.model_setup_in.size(); i++) of_unit[scene.model_setup_in[i].unit] = i;
+                const size_t n = b0->size() / sizeof(McRec);
+                uint32_t matched = 0, changed = 0, capped = 0;
+                std::map<std::string, uint32_t> fields;   // (per field: in how many units / materials it changed)
+                std::string ch;
+                for (size_t i = 0; i < n; i++) {
+                    McRec r0, r1;
+                    std::memcpy(&r0, b0->data() + i * sizeof r0, sizeof r0), std::memcpy(&r1, b1->data() + i * sizeof r1, sizeof r1);
+                    capped += r0.n_mat > 32 || r0.view_count > 8 || r0.n_shape > 64;
+                    const auto it = of_unit.find(r0.unit);
+                    if (it == of_unit.end()) continue;
+                    auto& m = scene.model_setup_in[it->second];
+                    fill(r0, m.cascade), fill(r1, m.cascade_now);
+                    matched++;
+                    if (std::memcmp(&r0, &r1, sizeof r0) != 0) {
+                        changed++;
+#define MC_F(f) if (std::memcmp(&r0.f, &r1.f, sizeof r0.f)) fields[#f]++;
+                        MC_F(env) MC_F(view_count) MC_F(env_cascades) MC_F(q_unk_20) MC_F(q_flags_8a) MC_F(set_flags) MC_F(sphere_override)
+                        MC_F(view_stride) MC_F(q_flags) MC_F(info_flags) MC_F(q_min_extent) MC_F(q_min_ratio) MC_F(override_sphere) MC_F(n_mat)
+                        MC_F(n_shape) MC_F(shape_spheres) MC_F(item_22)
+#undef MC_F
+                        for (int k = 0; k < 32; k++) {
+                            if (r0.mat[k].state != r1.mat[k].state) fields["mat.state"]++;
+                            if (r0.mat[k].flags != r1.mat[k].flags) fields["mat.flags"]++;
+                            if (r0.mat[k].pass_bits != r1.mat[k].pass_bits) fields["mat.pass_bits"]++;
+                            if (r0.mat[k].pass_flags != r1.mat[k].pass_flags) fields["mat.pass_flags"]++;
+                            if (r0.mat[k].state_class != r1.mat[k].state_class || r0.mat[k].cascade_mask != r1.mat[k].cascade_mask) fields["mat.class/cascade_mask"]++;
+                            if (r0.mat[k].res_15b != r1.mat[k].res_15b) fields["mat.res_15b"]++;
+                            if (std::memcmp(r0.view[k], r1.view[k], sizeof r0.view[k])) fields["view entries"]++;
+                        }
+                        if (ch.size() < 600) ch += " " + (m.scene_name.empty() ? std::to_string(r0.unit) : m.scene_name);
+                    }
+                }
+                std::string fl;
+                for (const auto& [f, c] : fields) fl += " " + f + " " + std::to_string(c);
+                logf("hr mirror draw at present %lld: cascade setup inputs (present %lld): %zu units, %u matched to setup records, %u with "
+                     "inputs changed since the setup (fields:%s):%s; %u over the record's caps", (long long)present, at0, n, matched, changed, fl.c_str(), ch.c_str(), capped);
+            }
+        }
         // (the guest objects the cull / shadow / effects ports read (engine block 0x22100, model_mirror.c snap_obj; hr/
         // guest_objects.h), and cull_grid_occluder's inputs per view (0x22000 | view): logged with their counts)
         {
@@ -1689,7 +1801,20 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 gl += t;
                 if (ok) scene.grid_depth_in[v] = std::move(g);
             }
-            if (!gl.empty()) logf("hr mirror draw at present %lld: grid depth inputs:%s", (long long)present, gl.c_str());
+            // (O after the build per view, EB_GRID_DEPTH_OUT 0x22f00 | view: {u64 O, u32 view, u32 0}, then 0x818's layout)
+            scene.grid_depth_out.clear();
+            for (uint32_t v = 0; v < 16; v++) {
+                long long oat = -1;
+                const std::vector<uint8_t>* b = engine_block_at(0x22f00 | v, oat);
+                if (!b || oat != present || b->size() < 16 + 0x6e0) continue;
+                hr::GridDepthOut& o = scene.grid_depth_out[v];
+                std::memcpy(&o.occluder, b->data(), 8);
+                o.o_after.assign(b->begin() + 16, b->end());
+                char t[96];
+                std::snprintf(t, sizeof t, " [view %u: O %#llx, %zu bytes]", v, (unsigned long long)o.occluder, o.o_after.size());
+                gl += t;
+            }
+            if (!gl.empty()) logf("hr mirror draw at present %lld: grid depth inputs (and outputs):%s", (long long)present, gl.c_str());
             // (every terrain stage of the present by its slot (EB_TERA_STAGES 0x22200 | slot, 0x21200's layout), its masks
             // 0x22400 | slot << 8 | camera << 4 | tera view (0x21000's) and mask inputs 0x22800 | ... (0x21c00's, S at +40):
             // several stages share a tera view, so the per-tera-view blocks keep only the last one's. Logged here; the
@@ -2592,8 +2717,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
     }
     // (the cull's occluder build on the ports, hr/cull_port.h: view 0 taken as the main view's occluder [V+0x818])
     if (!scene.grid_depth_in.empty())
-        hr::cull_port_occluders(scene.grid_depth_in, 0, scene.engine_o818.empty() ? nullptr : &scene.engine_o818,
-                                scene.engine_c3.empty() ? nullptr : &scene.engine_c3, present);
+        hr::cull_port_occluders(scene.grid_depth_in, scene.grid_depth_out, 0, scene.engine_c3.empty() ? nullptr : &scene.engine_c3, present);
     const bool rendered = g->renderer.render(inst, scene, fs, error, &recs);
     if (traced && (!cmp || !rendered)) g->renderer.trace_end();   // (the comparator's: after the post chain, below)
     if (!rendered) {

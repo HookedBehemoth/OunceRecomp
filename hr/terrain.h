@@ -101,11 +101,14 @@ public:
     std::vector<Shape> shapes;   // (Terrain.TeraTerrain's, in file order)
     /// The draw of a record patch: shape `shape`'s program for `slot`, mesh 0 (the 32 grid) or 1 (the 16 grid), the
     /// record's square (corner x0 / z0, side s, world metres), its block `user1` (gsys_user1, the port's). False: why
-    /// tex_level: the quadtree level of the node the record's textures come from (record +0x28, the walk's resident
-    /// ancestor; its square is the scene root's at that level around the square); -1: the finest area with the file
-    /// scene_w: the selection's scene's world size (its T: root size x world scale), which picks the scene when several
-    /// hold the square (0: not known)
-    bool make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, int tex_level, float scene_w, const std::vector<uint8_t>& user1,
+    /// levels: per texture kind (height, normal, material, bake_ao, bake_gi, custom) the quadtree level of the node it
+    /// is bound from: the record's texture entry's main node (height) and extras[0..4] (normal, material, bake_ao,
+    /// bake_gi, custom: draw_deformable_model's rebinds k = 2, 3, 6, 7, 8 with the descriptors of kinds 0x08, 0x01, 0x8a,
+    /// 0x92, 0x9a, resource slots 1..5 by the tscb's file type order: hr/port/terrain/resource_slots.h); the node's
+    /// square is the scene root's at that level around the square. -1: a null node (the finest area with the file)
+    /// scene: the selection's TeraScene's load name as the game passed it (e.g. "TerrainArc/HyruleField_02"), which
+    /// picks the scene the record's textures come from (empty: not handed over, the first scene holding the square)
+    bool make(size_t shape, Slot slot, int mesh, float x0, float z0, float s, const int levels[6], const std::string& scene, const std::vector<uint8_t>& user1,
               Draw& out, std::string& why);
     TerrainTiles();
     ~TerrainTiles();
