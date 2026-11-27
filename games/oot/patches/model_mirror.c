@@ -119,6 +119,7 @@ static struct {
     void (*scene_clocks)(const uint8_t *);
     void (*player_wind)(const float *);
     void (*engine_block)(uint32_t, long long, const uint8_t *, uint32_t);
+    void (*model_cull_flags)(uint64_t, uint32_t);
 } hr;
 static os_mutex m_lock;   /* (every hook and the snapshot: no group or ModelUnit is freed while the snapshot reads it) */
 
@@ -142,7 +143,7 @@ static void bind(void *arg) {
                      (void **)&hr.world_param, (void **)&hr.probe_folder,
                      (void **)&hr.shape_param, (void **)&hr.probe_point, (void **)&hr.instance_bake, (void **)&hr.stream_position,
                      (void **)&hr.material_param, (void **)&hr.foliage_scene, (void **)&hr.foliage_frame,
-                     (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind, (void **)&hr.engine_block};
+                     (void **)&hr.unit_seed, (void **)&hr.instance_seed, (void **)&hr.scene_clocks, (void **)&hr.player_wind, (void **)&hr.engine_block, (void **)&hr.model_cull_flags};
     const char *names[] = {"hr_host_mirror_log", "hr_host_model_created", "hr_host_model_destroyed", "hr_host_model_grouped",
                            "hr_host_group_shown", "hr_host_group_destroyed", "hr_host_shown_groups", "hr_host_frame_begin",
                            "hr_host_group_state", "hr_host_frame_end", "hr_host_model_call", "hr_host_check_begin",
@@ -158,7 +159,7 @@ static void bind(void *arg) {
                            "hr_host_world_param", "hr_host_probe_folder",
                            "hr_host_shape_param", "hr_host_probe_point", "hr_host_instance_bake", "hr_host_stream_position",
                            "hr_host_material_param", "hr_host_foliage_scene", "hr_host_foliage_frame",
-                           "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind", "hr_host_engine_block"};
+                           "hr_host_unit_seed", "hr_host_instance_seed", "hr_host_scene_clocks", "hr_host_player_wind", "hr_host_engine_block", "hr_host_model_cull_flags"};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!(*want[i] = os_lib_sym(m, names[i]))) {
             hos_log("model mirror: the module lacks %s: off", names[i]);
@@ -995,6 +996,75 @@ static void c3_block(uint64_t E, uint64_t view, uint64_t copy) {
 PATCH_AT(0x80082d28, word(0x17fff929), before, none, mirror_c3_block, x22, x21, x10) { c3_block(x22, x21, x10); }
 /* (job_scheduler_virtual's twin B258 0x80084b1c..0x80084be0: E = x20, view = x22, the copy x25, before m15's store) */
 PATCH_AT(0x80084bd4, word(0xf8286b29), before, none, mirror_c3_block_v, x20, x22, x25) { c3_block(x20, x22, x25); }
+/* ---- cull_cpu_shapes 0x8009bb80 (x0 the model, w1 the flags, x2 the views (0x830 bytes each), w3 their count): the
+   engine-read cull inputs (docs/graphics/zoo-inputs.md "Engine-computed inputs"). Per call: the model's cull flags
+   F = h[model+0x10] & w1 (bit 4 the occluder path). Once per present: the main view's (h[V+0] == 0) occluder
+   O = [V+0x818], handed over as engine block 0x818: O's first 0x6e0 bytes, then the depth cells (w[O+0x5c0] ·
+   h[O+0x5d2], 8 bytes each, from [O+0x668]), the pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]) and the levels
+   (w[O+0x6c0], 6 bytes, [O+0x6c8]) */
+static volatile long long s_occ_present = -1;
+PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x2, w3) {
+    if (!level() || !hr.model_cull_flags) return;
+    uint16_t f = 0;
+    if (sread(x0 + 0x10, &f, 2)) hr.model_cull_flags(x0, f & w1);
+    const long long pc = hos_present_count;
+    long long old = s_occ_present;
+    if (old == pc || !hr.engine_block) return;
+    if (!__atomic_compare_exchange_n(&s_occ_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    for (uint32_t i = 0; i < w3 && i < 16; i++) {
+        const uint64_t V = x2 + 0x830ull * i;
+        uint16_t h0 = 0xffff;
+        if (!sread(V, &h0, 2) || h0 != 0) continue;
+        const uint64_t O = rq(V + 0x818);
+        static uint8_t b[0x6e0 + (1u << 21)];
+        if (!O || !sread(O, b, 0x6e0)) return;
+        int32_t stride; uint16_t H; uint32_t npyr, nlev;
+        memcpy(&stride, b + 0x5c0, 4), memcpy(&H, b + 0x5d2, 2), memcpy(&npyr, b + 0x6b0, 4), memcpy(&nlev, b + 0x6c0, 4);
+        const uint64_t ncell = stride > 0 ? (uint64_t)stride * H : 0;
+        const uint64_t need = 0x6e0 + ncell * 8 + (uint64_t)npyr * 12 + (uint64_t)nlev * 6;
+        if (need > sizeof b) return;
+        uint8_t *w = b + 0x6e0;
+        if (ncell && !sread(rq(O + 0x668), w, ncell * 8)) return;
+        w += ncell * 8;
+        if (npyr && !sread(rq(O + 0x6b8), w, npyr * 12)) return;
+        w += npyr * 12;
+        if (nlev && !sread(rq(O + 0x6c8), w, nlev * 6)) return;
+        hr.engine_block(0x818, pc, b, (uint32_t)need);
+        return;
+    }
+}
+/* ---- render_job_record's record loop (0x80085d48, the store of the draw flags w21 to [sp+0xa4]; P = x27, b[ctx+0x63] =
+   [sp+0x16b], x24 the pass key): the job's draw flags and its camera record's cull volume [P+0x18] + 0x480·k + 0x2f0
+   (0xe8 bytes, engine-computed: hr/submesh_runs.h PassCull). Handed over once per (k, w21) and present as engine block
+   0x10000 | k << 8 | (w21 & 0xff): the volume, then the pass key x24 and P (8 bytes each) */
+static volatile long long s_rjr_present = -1;
+static volatile uint32_t s_rjr_seen[64];
+static _Thread_local uint64_t s_rjr_P;   /* (P = x27 at the job mask's read of sb[P+0xb] 0x80085bc4; x27 is reused before 0x80085d48) */
+PATCH_AT(0x80085bc4, word(0x39c02f6a), before, none, mirror_rjr_p, x27) { s_rjr_P = x27; }
+PATCH_AT(0x80085d48, word(0xb900a7f5), before, none, mirror_rjr_cull, w21, sp, x24) {
+    const uint64_t x27 = s_rjr_P;
+    if (!level() || !hr.engine_block) return;
+    const long long pc = hos_present_count;
+    long long old = s_rjr_present;
+    if (old != pc && __atomic_compare_exchange_n(&s_rjr_present, &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+        for (int i = 0; i < 64; i++) s_rjr_seen[i] = 0;
+    uint8_t k = 0;
+    static int dbg;   /* (diagnostic) */
+    if (dbg < 6) dbg++, hos_log("model mirror: rjr: P %#llx w21 %#x sp %#llx key %#llx [P+0x18] %#llx", (unsigned long long)x27, w21, (unsigned long long)sp, (unsigned long long)x24, (unsigned long long)rq(x27 + 0x18));
+    if (!sread(sp + 0x16b, &k, 1)) return;
+    const uint32_t key = 0x10000u | (uint32_t)k << 8 | (w21 & 0xff);
+    for (int i = 0; i < 64; i++) {
+        uint32_t cur = s_rjr_seen[i];
+        if (cur == key) return;
+        if (cur == 0 && __atomic_compare_exchange_n(&s_rjr_seen[i], &cur, key, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) break;
+        if (cur == key) return;
+        if (i == 63) return;
+    }
+    uint8_t b[0xe8 + 16];
+    if (!sread(rq(x27 + 0x18) + 0x480ull * k + 0x2f0, b, 0xe8)) return;
+    memcpy(b + 0xe8, &x24, 8), memcpy(b + 0xf0, &x27, 8);
+    hr.engine_block(key, pc, b, sizeof b);
+}
 static _Thread_local uint64_t s_env_scene;
 PATCH_AT(0x8049438c, word(0x940000dd), before, none, mirror_env_enter, x0, x1) {
     s_env_scene = 0;

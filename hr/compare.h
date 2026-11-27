@@ -29,6 +29,12 @@ struct Draw {
     std::string extent;          // (hr: the rendering's "WxH")
     uint32_t count = 0, instances = 0;   // (the game: the index (or vertex) count, the instances)
     std::vector<Block> blocks;
+    /// hr: the texture handles each stage read (the trace's 't' rows): stage, sampler location (c2 + 0x20 + 8 x), handle
+    struct Tex {
+        int stage = 0;
+        uint32_t location = 0, handle = 0;
+    };
+    std::vector<Tex> textures;
 };
 struct Target {
     std::string name;
@@ -59,6 +65,10 @@ bool read_hstex(const std::string& path, Image& out, std::string& error);
 /// XXH64 (seed 0), the engine side's hash
 uint64_t hash(const std::vector<uint8_t>& bytes);
 
+/// hr's rendering aligned with the game target's pass: the one of the target's extent sharing the most VS / FS key
+/// pairs with the pass's draws; 0: none
+uint32_t aligned_pass(const Target& game, const std::vector<Draw>& our_draws);
+
 struct ImageResult {
     bool comparable = false;     // (both formats known and the extents equal)
     bool hash_equal = false;
@@ -84,8 +94,10 @@ struct Report {
 /// skipped (a game target with draws is still checked for its draws). A target with draws is analysed in full: the
 /// matching (keys and world within 1 cm, then keys), the game-only and hr-only draws, the order, the words read, the
 /// image, then a ranked list of the differences by the differing pixels attributed to them. reads: for the block words
-/// (null: not compared)
+/// (null: not compared). through: the substituted mode: every target is checked, past the first divergence; each
+/// diverging target's line in `lines`, its ranked list and full lists in `full` under a heading of its name
 Report compare_frame(const std::vector<std::string>& order, const std::map<std::string, Target>& game,
-                     const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws, const Reads* reads);
+                     const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws, const Reads* reads,
+                     bool through = false);
 
 }  // namespace hr::cmp

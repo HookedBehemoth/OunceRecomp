@@ -2041,3 +2041,9 @@
 80499730 scene_env_param_node_list        # hr/port/env_param_walk.h: P's node list (the walked node's +0x48 group; own bit b+0x1bc, parent f_831c8970)
 804946a0 scene_env_param_handle_list      # hr/port/env_param_walk.h: the handle node's list (+0x200; own bit b+0x3aa, parent f_80839480, type g_84c9e838)
 831fa480 math_vec4_load                   # hr/port/env_procedural_light_slots.cpp: four floats at x0 returned in s0..s3
+814e6dc0 draw_run_list_intersect         # hr/port/rjr_run_intersect.h: the intersection of two sorted submesh run lists, {0,0,0}-terminated; returns the count
+835b4c50 draw_run_list_bound             # hr/port/rjr_run_intersect.h: (a > 1 ? b : (b + 1) / 2) + 1, the run scratch bound
+8029fef0 draw_mesh_submesh_range         # hr/port/rjr_submesh_draw.h: draws submeshes [first, first+count) of a LOD mesh (instances, base instance)
+83607840 draw_mesh_submesh_range_tris    # hr/port/rjr_submesh_draw.h: the same with holder a1+8; returns the index count / 3
+812c3470 nvn_primitive_from_g3d          # hr/port/rjr_submesh_draw.h: g_83e79c60[prim]
+812c34e0 nvn_index_type_from_g3d         # hr/port/rjr_submesh_draw.h: g_83e7a994[fmt]

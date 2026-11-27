@@ -340,7 +340,8 @@ bool parse_trace(const std::string& tsv, const std::string& bin, std::vector<Dra
             if (!len) continue;
             if (off + len > bin.size()) return error = "trace: a block past the bin's end: " + line, false;
             d.blocks.push_back({stage, (uint32_t)std::stoul(c[7]), std::vector<uint8_t>(bin.begin() + off, bin.begin() + off + len)});
-        }
+        } else if (c[6] == "t")
+            d.textures.push_back({stage, (uint32_t)std::stoul(c[7]), (uint32_t)std::strtoull(c[10].c_str(), nullptr, 16)});
     }
     for (auto& [seq, d] : by_seq) {
         const auto& k = stage_keys[seq];
@@ -390,6 +391,38 @@ ImageResult compare_images(const Image& g, const Image& z) {
     }
     r.mean = sum / ((double)n * ch);
     return r;
+}
+
+uint32_t aligned_pass(const Target& G, const std::vector<Draw>& our_draws) {
+    const std::string extent = std::to_string(G.image.width) + "x" + std::to_string(G.image.height);
+    // (per rendering of the extent: the game draws an hr draw of its keys stands for at its world (within 1 cm), then the
+    // hr draws sharing a key pair with the pass. The worlds tell apart renderings of the same programs: the cascades)
+    std::map<std::pair<uint64_t, uint64_t>, std::vector<const Draw*>> want;
+    for (const Draw& d : G.draws) want[{d.keys[0], d.keys[1]}].push_back(&d);
+    std::map<uint32_t, std::pair<uint32_t, uint32_t>> score;
+    std::map<uint32_t, std::set<const Draw*>> placed;
+    for (const Draw& d : our_draws) {
+        if (!d.pass || d.extent != extent) continue;
+        const auto w = want.find({d.keys[0], d.keys[1]});
+        if (w == want.end()) continue;
+        score[d.pass].second++;
+        float zw[3];
+        if (!world_of(d, zw)) continue;
+        for (const Draw* g : w->second) {
+            float gw[3];
+            if (placed[d.pass].count(g) || !world_of(*g, gw)) continue;
+            const float dx = gw[0] - zw[0], dy = gw[1] - zw[1], dz = gw[2] - zw[2];
+            if (dx * dx + dy * dy + dz * dz <= 0.0001f) {
+                placed[d.pass].insert(g), score[d.pass].first++;
+                break;
+            }
+        }
+    }
+    uint32_t pass = 0;
+    std::pair<uint32_t, uint32_t> best{0, 0};
+    for (const auto& [p, n] : score)
+        if (n > best) pass = p, best = n;
+    return pass;
 }
 
 namespace {
@@ -442,16 +475,7 @@ struct Analysis {
 Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_draws, const Reads* reads, uint32_t& pass_out) {
     Analysis a;
     char buf[1024];
-    const std::string extent = std::to_string(G.image.width) + "x" + std::to_string(G.image.height);
-    // (hr's rendering: the one of the target's extent sharing the most key pairs with the game's pass)
-    std::map<uint32_t, uint32_t> score;
-    std::multiset<std::pair<uint64_t, uint64_t>> want;
-    for (const Draw& d : G.draws) want.insert({d.keys[0], d.keys[1]});
-    for (const Draw& d : our_draws)
-        if (d.pass && d.extent == extent && want.count({d.keys[0], d.keys[1]})) score[d.pass]++;
-    uint32_t pass = 0, best = 0;
-    for (const auto& [p, n] : score)
-        if (n > best) pass = p, best = n;
+    const uint32_t pass = aligned_pass(G, our_draws);
     pass_out = pass;
     std::vector<const Draw*> zd;
     for (const Draw& d : our_draws)
@@ -498,16 +522,18 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
             const auto c = by_keys.find({G.draws[i].keys[0], G.draws[i].keys[1]});
             if (c == by_keys.end()) continue;
             int pick = -1;
-            size_t pw = SIZE_MAX;
+            std::pair<int, size_t> pw{2, SIZE_MAX};
             for (size_t j : c->second) {
                 if (back[j] >= 0) continue;
                 // (round 1, without a world on one side: the index counts must agree where both are known)
                 const uint32_t gc = G.draws[i].count, zc = zd[j]->count;
                 const bool ok = round == 0 ? ghw[i] && zhw[j] && dist(i, j) <= 0.01f : (!ghw[i] || !zhw[j]) && (!gc || !zc || gc == zc);
                 if (!ok) continue;
-                const size_t w = differing(G.draws[i], *zd[j]);
+                // (a candidate with the same index count first: one shape's materials share keys and world, as
+                // OuterTree's Branch_A (381) and KokiriBarkBlend_A (282); then the fewest differing words)
+                const std::pair<int, size_t> w{gc && zc && gc != zc ? 1 : 0, differing(G.draws[i], *zd[j])};
                 if (w < pw) pick = (int)j, pw = w;
-                if (!w) break;
+                if (w == std::pair<int, size_t>{0, 0}) break;
             }
             if (pick >= 0) match[i] = pick, back[pick] = (int)i;
         }
@@ -798,7 +824,7 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
 }  // namespace
 
 Report compare_frame(const std::vector<std::string>& order, const std::map<std::string, Target>& game,
-                     const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws, const Reads* reads) {
+                     const std::map<std::string, Target>& ours, const std::vector<Draw>& our_draws, const Reads* reads, bool through) {
     Report rep;
     char buf[1024];
     for (const std::string& name : order) {
@@ -819,8 +845,15 @@ Report compare_frame(const std::vector<std::string>& order, const std::map<std::
                 rep.lines.push_back(name + ": " + a.summary + (zi == ours.end() ? " (no hr image: draws only)" : ""));
                 continue;
             }
-            rep.diverged = true, rep.target = name, rep.klass = a.klass, rep.pass = pass;
+            if (!rep.diverged) rep.target = name, rep.klass = a.klass, rep.pass = pass;
+            rep.diverged = true;
             rep.lines.push_back(name + ": DIVERGES (" + a.klass + "): " + a.summary);
+            if (through) {
+                rep.full.push_back("== " + name + " (" + a.klass + ")");
+                rep.full.insert(rep.full.end(), a.detail.begin(), a.detail.end());
+                rep.full.insert(rep.full.end(), a.full.begin(), a.full.end());
+                continue;
+            }
             for (const std::string& l : a.detail) rep.lines.push_back(l);
             rep.full = a.full;
             break;
@@ -831,7 +864,8 @@ Report compare_frame(const std::vector<std::string>& order, const std::map<std::
             rep.lines.push_back(name + ": " + buf);
             continue;
         }
-        rep.diverged = true, rep.target = name, rep.klass = "output";
+        if (!rep.diverged) rep.target = name, rep.klass = "output";
+        rep.diverged = true;
         if (!r.comparable) rep.lines.push_back(name + ": DIVERGES (output): not comparable: " + r.why);
         else {
             std::snprintf(buf, sizeof buf, "%llu of %llu px beyond rounding (%.2f%%), max |d| %.4g, mean %.4g; first at x %d y %d: game [%g %g %g %g] hr [%g %g %g %g]",
@@ -839,6 +873,7 @@ Report compare_frame(const std::vector<std::string>& order, const std::map<std::
                           r.game[0], r.game[1], r.game[2], r.game[3], r.ours[0], r.ours[1], r.ours[2], r.ours[3]);
             rep.lines.push_back(name + ": DIVERGES (output): " + buf);
         }
+        if (through) continue;
         break;
     }
     return rep;

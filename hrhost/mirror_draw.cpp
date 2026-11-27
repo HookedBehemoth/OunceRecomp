@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "hr/ambient.h"
+#include "hr/submesh_runs.h"
 #include "hr/assets.h"
 #include "hr/gpu.h"
 #include "hr/map.h"
@@ -108,12 +109,21 @@ struct CmpFrame {
     std::string out_dir;
     std::map<std::string, hr::cmp::Target> targets;
     std::vector<hr::cmp::Draw> draws;
+    std::shared_ptr<const Job> job;   // (the frame's state: drawn again with the game's inputs substituted)
+};
+/// A game record: a target, or an input of a requested pass (att "in"), with its pass's step and last program
+struct GameRec {
+    uint32_t step = 0;
+    uint64_t program = 0;
+    uint32_t layer = 0;
+    bool input = false;
+    hr::cmp::Target t;
 };
 struct Cmp {
     std::mutex lock;
     int64_t present = -1, every = 0;
     std::string out_dir;
-    std::map<int64_t, std::vector<std::pair<uint32_t, hr::cmp::Target>>> game;   // (by step)
+    std::map<int64_t, std::vector<GameRec>> game;
     std::set<int64_t> game_done, compared;
     std::map<int64_t, CmpFrame> ours;
     uint64_t hash_mismatch = 0;
@@ -129,7 +139,10 @@ bool cmp_selected(int64_t present) {
 /// Which present's engine block the compared frame drew with, as the lag behind the fence's present (mirror_draw_58,
 /// word for word against the game's capture): c3 the copy read at the B693 two presents back (only c3 +0x940..+0x99c
 /// then differ: STOPGAP(c3-tail-words)), c6 the item of the fence's own present
+/// The occluder (0x818): STOPGAP(occluder-present), the cull of the fence's own present (not measured)
 constexpr long long engine_block_lag(uint32_t bank) { return bank == 3 ? 2 : 0; }
+/// STOPGAP(pass-cull-layers): the camera slot k (b[ctx+0x63]) of the main view's jobs, taken as 0 (not read)
+constexpr int kMainCameraSlot = 0;
 void logf(const char* fmt, ...) {
     char line[4096];
     std::va_list a;
@@ -179,9 +192,133 @@ bool write_image(const hr::PostImage& im, const std::string& path) {
     return std::fclose(f) == 0 && ok;
 }
 
+void draw(const Job& job, CmpFrame* subst_out = nullptr);
+
+/// The game's input images of one requested pass's handle location (records "in <program> s<stage> c<bank>+<offset>[
+/// layer <k>]", vk_fence.cpp), its layers in order
+struct GameInput {
+    uint64_t program = 0;
+    uint32_t step = 0;
+    int stage = 0;
+    uint32_t bank = 0, offset = 0;
+    uint32_t format = 0, width = 0, height = 0;
+    std::map<uint32_t, std::vector<uint8_t>> layers;
+    int id = -1;   // (hr's upload)
+    std::string text() const {
+        char b[96];
+        std::snprintf(b, sizeof b, "s%d c%u+%#x %ux%u format %u x%zu", stage, bank, offset, width, height, format, layers.size());
+        return b;
+    }
+};
+
+/// The substituted mode (compare.md "Substitution"): the frame drawn again, each compared pass sampling the game's
+/// images where the game handed them over (hr.compare_inputs), then every target compared, past the first divergence.
+/// Per target: the inputs its pass read and what became of each. lines: the report's section
+void cmp_substituted(int64_t present, const std::vector<std::string>& order, const std::map<std::string, hr::cmp::Target>& game,
+                     const std::map<std::string, std::pair<uint32_t, uint64_t>>& where, std::vector<GameInput>& inputs, const CmpFrame& ours,
+                     const hr::cmp::Reads* reads, std::vector<std::string>& lines) {
+    using Sub = hr::Renderer::InputSub;
+    std::vector<Sub> subs;
+    std::map<std::string, std::vector<std::string>> notes;   // (per target)
+    std::map<std::string, std::vector<size_t>> target_subs;  // (per target: its subs' indices)
+    for (const std::string& name : order) {
+        const hr::cmp::Target& G = game.at(name);
+        const auto [step, program] = where.at(name);
+        // (the pass's inputs: those of its program at the first step at or after the target's (the pass's last step))
+        uint32_t at = UINT32_MAX;
+        for (const GameInput& in : inputs)
+            if (in.program == program && in.step >= step) at = std::min(at, in.step);
+        std::vector<GameInput*> mine;
+        for (GameInput& in : inputs)
+            if (in.program == program && in.step == at) mine.push_back(&in);
+        if (mine.empty()) {
+            notes[name].push_back("none handed over (the pass sampled prepared assets only, or its program was not requested)");
+            continue;
+        }
+        const uint32_t pass = G.have_draws ? hr::cmp::aligned_pass(G, ours.draws) : 0;
+        if (!pass) {
+            notes[name].push_back(std::to_string(mine.size()) + " inputs handed over, no hr rendering draws the pass's key pairs at its extent: none substituted");
+            // (hr's draws of the extent sharing one key with the pass: the same pass drawn by another variation)
+            std::set<uint64_t> vs, fs;
+            for (const hr::cmp::Draw& d : G.draws) vs.insert(d.keys[0]), fs.insert(d.keys[1]);
+            const std::string extent = std::to_string(G.image.width) + "x" + std::to_string(G.image.height);
+            std::set<std::string> seen;
+            for (const hr::cmp::Draw& d : ours.draws) {
+                if (!d.pass || d.extent != extent || (!vs.count(d.keys[0]) && !fs.count(d.keys[1]))) continue;
+                char b[160];
+                std::snprintf(b, sizeof b, "hr's rendering %u draws keys %016llx/%016llx (the same %s key)", d.pass, (unsigned long long)d.keys[0],
+                              (unsigned long long)d.keys[1], vs.count(d.keys[0]) ? "VS" : "FS");
+                if (seen.size() < 4 && seen.insert(b).second) notes[name].push_back(b);
+            }
+            continue;
+        }
+        for (GameInput* in : mine) {
+            if (in->bank != 2 || in->offset < 0x20 || (in->offset - 0x20) % 8) {
+                notes[name].push_back(in->text() + ": not substituted (a handle outside c2's sampler table)");
+                continue;
+            }
+            const uint32_t L = (in->offset - 0x20) / 8;
+            std::set<uint32_t> from;
+            for (const hr::cmp::Draw& d : ours.draws)
+                if (d.pass == pass)
+                    for (const hr::cmp::Draw::Tex& t : d.textures)
+                        if (t.stage == in->stage && t.location == L) from.insert(t.handle & 0xfffff);
+            if (from.empty()) {
+                notes[name].push_back(in->text() + ": not substituted (hr's rendering " + std::to_string(pass) + " binds nothing there)");
+                continue;
+            }
+            if (in->id < 0) {
+                std::vector<uint8_t> texels;
+                for (const auto& [k, b] : in->layers) texels.insert(texels.end(), b.begin(), b.end());
+                std::string why;
+                in->id = g->renderer.upload_input(in->format, in->width, in->height, (uint32_t)in->layers.size(), texels, why);
+                if (in->id < 0) {
+                    notes[name].push_back(in->text() + ": not substituted (" + why + ")");
+                    continue;
+                }
+            }
+            std::string ids;
+            for (uint32_t f : from) ids += " #" + std::to_string(f) + (g->renderer.pool().name(f).empty() ? "" : " (" + g->renderer.pool().name(f) + ")");
+            notes[name].push_back(in->text() + ": for hr's image" + ids);
+            // (every draw of the rendering that reads one of those images, at any location)
+            for (const hr::cmp::Draw& d : ours.draws) {
+                if (d.pass != pass) continue;
+                for (const hr::cmp::Draw::Tex& t : d.textures) {
+                    if (!from.count(t.handle & 0xfffff)) continue;
+                    bool have = false;
+                    for (const Sub& u : subs) have |= u.vs == d.keys[0] && u.fs == d.keys[1] && u.extent == d.extent && u.from == (t.handle & 0xfffff);
+                    if (have) continue;
+                    target_subs[name].push_back(subs.size());
+                    subs.push_back({d.keys[0], d.keys[1], d.extent, t.handle & 0xfffff, (uint32_t)in->id, 0});
+                }
+            }
+        }
+    }
+    g->renderer.set_input_subs(subs);
+    CmpFrame sf;
+    draw(*ours.job, &sf);
+    const std::vector<Sub> applied = g->renderer.input_subs();
+    g->renderer.clear_inputs();
+    const hr::cmp::Report r = hr::cmp::compare_frame(order, game, sf.targets, sf.draws, reads, true);
+    lines.push_back("substituted mode: " + std::to_string(subs.size()) + " handle substitutions over " + std::to_string(inputs.size()) +
+                    " handed-over inputs; hr's frame drawn again: " + std::to_string(sf.targets.size()) + " targets, " + std::to_string(sf.draws.size()) + " draws");
+    for (const std::string& l : r.lines) {
+        lines.push_back(l);
+        const std::string name = l.substr(0, l.find(':'));
+        if (!game.count(name)) continue;
+        uint64_t hits = 0;
+        for (size_t k : target_subs[name]) hits += applied.size() > k ? applied[k].hits : 0;
+        for (const std::string& n : notes[name]) lines.push_back("    input " + n);
+        if (target_subs.count(name)) lines.push_back("    substituted handles bound: " + std::to_string(hits));
+    }
+    lines.push_back("substituted mode, the full lists per diverging target:");
+    lines.insert(lines.end(), r.full.begin(), r.full.end());
+    for (size_t k = 0; k < r.lines.size(); k++) logf("hr compare at present %lld: substituted: %s", (long long)present, r.lines[k].c_str());
+}
+
 /// The comparison of `present` once the game's targets and hr's frame are both complete (on the worker)
 void cmp_try(int64_t present) {
-    std::vector<std::pair<uint32_t, hr::cmp::Target>> gl;
+    std::vector<GameRec> gl;
     CmpFrame ours;
     std::string out_dir;
     {
@@ -192,15 +329,33 @@ void cmp_try(int64_t present) {
         g_cmp.game.erase(present), g_cmp.ours.erase(present);
         out_dir = g_cmp.out_dir.empty() ? ours.out_dir : g_cmp.out_dir;
     }
-    std::stable_sort(gl.begin(), gl.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    std::stable_sort(gl.begin(), gl.end(), [](const GameRec& a, const GameRec& b) { return a.step < b.step; });
     std::vector<std::string> order;
     std::map<std::string, hr::cmp::Target> game;
+    std::map<std::string, std::pair<uint32_t, uint64_t>> where;   // (per target: its step and program)
+    std::vector<GameInput> inputs;
     std::set<uint64_t> keys;
-    for (auto& [step, t] : gl) {
-        if (game.count(t.name)) continue;   // (a name twice: its first)
-        order.push_back(t.name);
-        for (const hr::cmp::Draw& d : t.draws) keys.insert(d.keys[0]), keys.insert(d.keys[1]);
-        game[t.name] = std::move(t);
+    for (GameRec& rec : gl) {
+        if (rec.input) {   // (an input record: grouped by its pass and handle location, its layers in order)
+            unsigned long long prog = 0;
+            int stage = 0;
+            unsigned bank = 0, off = 0;
+            if (std::sscanf(rec.t.name.c_str(), "in %llx s%d c%u+%x", &prog, &stage, &bank, &off) != 4) continue;
+            GameInput* in = nullptr;
+            for (GameInput& x : inputs)
+                if (x.program == rec.program && x.step == rec.step && x.stage == stage && x.bank == bank && x.offset == off) in = &x;
+            if (!in) {
+                inputs.push_back({rec.program, rec.step, stage, bank, off, rec.t.image.format, rec.t.image.width, rec.t.image.height, {}, -1});
+                in = &inputs.back();
+            }
+            in->layers[rec.layer] = std::move(rec.t.image.bytes);
+            continue;
+        }
+        if (game.count(rec.t.name)) continue;   // (a name twice: its first)
+        order.push_back(rec.t.name);
+        where[rec.t.name] = {rec.step, rec.program};
+        for (const hr::cmp::Draw& d : rec.t.draws) keys.insert(d.keys[0]), keys.insert(d.keys[1]);
+        game[rec.t.name] = std::move(rec.t);
     }
     // (the words each stage reads: work/verify/reads.txt of the repository the run is in)
     std::error_code aec;
@@ -212,13 +367,14 @@ void cmp_try(int64_t present) {
     const bool have_reads = hr::cmp::load_reads(reads_path, std::vector<uint64_t>(keys.begin(), keys.end()), reads, error);
     if (!have_reads) logf("hr compare at present %lld: block words not compared: %s", (long long)present, error.c_str());
     const hr::cmp::Report r = hr::cmp::compare_frame(order, game, ours.targets, ours.draws, have_reads ? &reads : nullptr);
-    logf("hr compare at present %lld: %zu game targets, %zu hr targets, %zu hr draws", (long long)present, game.size(),
-         ours.targets.size(), ours.draws.size());
+    logf("hr compare at present %lld: %zu game targets, %zu game inputs, %zu hr targets, %zu hr draws", (long long)present, game.size(),
+         inputs.size(), ours.targets.size(), ours.draws.size());
     for (const std::string& line : r.lines) logf("hr compare at present %lld: %s", (long long)present, line.c_str());
-    if (!r.diverged) {
-        logf("hr compare at present %lld: no divergence", (long long)present);
-        return;
-    }
+    if (!r.diverged) logf("hr compare at present %lld: no divergence", (long long)present);
+    // (the substituted mode, when the game handed over inputs)
+    std::vector<std::string> sub_lines;
+    if (!inputs.empty() && ours.job) cmp_substituted(present, order, game, where, inputs, ours, have_reads ? &reads : nullptr, sub_lines);
+    if (!r.diverged && sub_lines.empty()) return;
     // (it fired: the report and the diverging pair, hr's side with the draws of its aligned rendering)
     const std::string dir = out_dir + "/compare_" + std::to_string(present);
     std::error_code ec;
@@ -226,9 +382,12 @@ void cmp_try(int64_t present) {
     if (FILE* f = std::fopen((dir + "/report.txt").c_str(), "w")) {
         for (const std::string& line : r.lines) std::fprintf(f, "%s\n", line.c_str());
         for (const std::string& line : r.full) std::fprintf(f, "%s\n", line.c_str());
-        std::fprintf(f, "first divergence: %s (%s)\n", r.target.c_str(), r.klass.c_str());
+        if (r.diverged) std::fprintf(f, "first divergence: %s (%s)\n", r.target.c_str(), r.klass.c_str());
+        if (!sub_lines.empty()) std::fprintf(f, "\n");
+        for (const std::string& line : sub_lines) std::fprintf(f, "%s\n", line.c_str());
         std::fclose(f);
     }
+    if (!r.diverged) return;
     bool ok = hr::cmp::write_target(dir + "/game_" + r.target + ".cmp", game[r.target], error);
     if (ours.targets.count(r.target)) {
         hr::cmp::Target z = std::move(ours.targets[r.target]);
@@ -428,10 +587,24 @@ void check_skeletons(const Job& job, Posed& posed) {
          lines.c_str());
 }
 
-void draw(const Job& job) {
+void draw(const Job& job, CmpFrame* subst_out) {
     const std::string& out_dir = job.name;
     const int64_t present = job.present;
     const std::vector<hr::MirrorDrawItem>& set = job.set;
+    if (const char* pa = std::getenv("HR_PROBE_AT"); pa && *pa) {   // (a diagnostic: the set's items placed near x,y,z, and the held)
+        float q[3] = {};
+        std::sscanf(pa, "%f,%f,%f", &q[0], &q[1], &q[2]);
+        for (const hr::MirrorDrawItem& d : set)
+            for (size_t k = 0; k < d.worlds.size(); k++) {
+                const auto& w = d.worlds[k];
+                const float dx = w[3] - q[0], dy = w[7] - q[1], dz = w[11] - q[2];
+                if (dx * dx + dy * dy + dz * dz < 100.0f)
+                    logf("hr probe: %s %#llx %s inst %zu at %g %g %g (lod have %d)", d.name.c_str(), (unsigned long long)d.id, d.file.c_str(), k, w[3], w[7], w[11], (int)d.lod.have);
+            }
+        std::map<std::string, int> ht;
+        for (const hr::MirrorHeld& h : job.held) ht[std::string(h.test) + " " + h.name]++;
+        for (const auto& [n, k] : ht) logf("hr probe: held %s x%d", n.c_str(), k);
+    }
     const hr::MirrorCamera& cam = job.camera;
     if (!job.have_camera || !cam.has_view || !cam.has_projection) {
         logf("hr mirror draw at present %lld: no main camera handed over yet; nothing drawn", (long long)present);
@@ -450,6 +623,7 @@ void draw(const Job& job) {
     std::map<uint32_t, hr::MaterialParams> material_params;   // (per instance index: its unit's material parameter setter calls)
     uint32_t lit_slot = 0, lit_point = 0, lit_unit_bake = 0, lit_inst_bake = 0, lit_units = 0;
     auto lighting_of = [&](hr::Instance& in, uint64_t unit, bool instanced, uint64_t record) {
+        if (const auto cf = lit.cull_flags.find(unit); cf != lit.cull_flags.end()) in.cull_flags = cf->second, in.cull_flags_given = true;
         const auto u = lit.shape_params.find(unit);
         if (u != lit.shape_params.end()) lit_units++;
         if (u != lit.shape_params.end())
@@ -545,11 +719,21 @@ void draw(const Job& job) {
     // (the per-material parameters game logic set (MirrorLighting::material_params): logged for the player's models)
     {
         size_t p88 = 0, flag = 0, flag88 = 0;   // (p_world_wind_affect_ratio, param 88: model_component_calc's by-name writes)
+        std::map<uint64_t, std::string> names;
+        for (const hr::MirrorDrawItem& d : set) names[d.id] = d.name;
+        std::string with;
         for (const auto& [unit, by] : lit.material_params) {
             bool has = false;
             for (const auto& [mp, v] : by) has |= mp.second == 88;
             p88 += has;
+            if (has) {
+                const auto n = names.find(unit);
+                char t[160];
+                std::snprintf(t, sizeof t, " %#llx:%s", (unsigned long long)unit, n == names.end() ? "(not in the set)" : n->second.c_str());
+                if (with.size() < 4000) with += t;
+            }
         }
+        if (std::getenv("HR_PROBE_AT")) logf("hr mirror draw at present %lld: param 88 units:%s", (long long)present, with.c_str());
         for (const hr::MirrorDrawItem& d : set)
             if (d.name.find("FlagEmblem") != std::string::npos) {
                 flag++;
@@ -560,7 +744,7 @@ void draw(const Job& job) {
              (long long)present, lit.material_params.size(), (unsigned long long)lit.material_param_calls, p88, flag, flag88);
     }
     for (const hr::MirrorDrawItem& d : set) {
-        if (d.name.find("Player") == std::string::npos) continue;
+        if (d.name.find("Player") == std::string::npos && d.name.find("FlagEmblem") == std::string::npos) continue;
         const auto mp = lit.material_params.find(d.id);
         if (mp == lit.material_params.end()) {
             logf("hr mirror draw: material params of %s %#llx: none", d.name.c_str(), (unsigned long long)d.id);
@@ -650,12 +834,58 @@ void draw(const Job& job) {
          lit.clocks[2], lit.clocks[5], lit.clocks[4], lit.clocks[7], lit.clocks[6]);
     // (the engine-computed c3 / c6 (MirrorLighting::engine_blocks): the ones engine_block_lag presents before this
     // one; every present held is logged with c3 m3 (+0x140) and c6 +0x2a8 (the wind clock))
+    // (the render jobs' draw flags and camera cull volumes (engine blocks 0x10000 | k << 8 | w21, model_mirror.c
+    // mirror_rjr_cull) of the fence's present: logged; the main view's passes (layer -1) take the job of camera slot
+    // kMainCameraSlot with the colour pass's draw flags, STOPGAP(pass-cull-layers))
+    {
+        std::string jl;
+        for (const auto& [bank, by] : lit.engine_blocks) {
+            if (bank < 0x10000) continue;
+            const auto it = by.find(present);
+            if (it == by.end() || it->second.size() < 0xf8) continue;
+            const uint8_t* b = it->second.data();
+            hr::PassCull pc;
+            pc.w21 = bank & 0xff;
+            std::memcpy(pc.volume.min, b, 16), std::memcpy(pc.volume.max, b + 0x10, 16);
+            for (int k = 0; k < 6; k++) std::memcpy(pc.volume.planes[k].p, b + 0x20 + 0x20 * k, 16), std::memcpy(&pc.volume.planes[k].d, b + 0x30 + 0x20 * k, 4);
+            std::memcpy(&pc.volume.we0, b + 0xe0, 4), std::memcpy(&pc.volume.we4, b + 0xe4, 4);
+            uint64_t key = 0, P = 0;
+            std::memcpy(&key, b + 0xe8, 8), std::memcpy(&P, b + 0xf0, 8);
+            char t[160];
+            std::snprintf(t, sizeof t, " [k %u w21 %#x key %#llx P %#llx planes %d box %d]", (bank >> 8) & 0xff, bank & 0xff, (unsigned long long)key,
+                          (unsigned long long)P, pc.volume.we0, (int)pc.volume.we4);
+            if (jl.size() < 3000) jl += t;
+            if (((bank >> 8) & 0xff) == 0) {
+                std::string pl;
+                for (int k = 0; k < 6; k++) {
+                    char u[96];
+                    std::snprintf(u, sizeof u, " (%g %g %g %g | %g)", pc.volume.planes[k].p[0], pc.volume.planes[k].p[1], pc.volume.planes[k].p[2], pc.volume.planes[k].p[3], pc.volume.planes[k].d);
+                    pl += u;
+                }
+                logf("hr mirror draw at present %lld: job k 0 w21 %#x volume min %g %g %g max %g %g %g planes%s", (long long)present, pc.w21, pc.volume.min[0], pc.volume.min[1],
+                     pc.volume.min[2], pc.volume.max[0], pc.volume.max[1], pc.volume.max[2], pl.c_str());
+            }
+            const int slot = (int)((bank >> 8) & 0xff);
+            if (!std::getenv("HR_PASS_CULL_OFF") && slot == kMainCameraSlot && (pc.w21 & 0xc1) == 0xc1 && !scene.pass_culls.count(-1)) scene.pass_culls[-1] = pc;
+        }
+        std::string hp;
+        for (const auto& [bank, by] : lit.engine_blocks)
+            if (bank >= 0x10000 && hp.size() < 600) {
+                char t[48];
+                std::snprintf(t, sizeof t, " %#x:", bank);
+                hp += t;
+                for (const auto& [pr, bb] : by) hp += " " + std::to_string(pr);
+            }
+        logf("hr mirror draw at present %lld: render jobs' culls:%s; held:%s", (long long)present, jl.empty() ? " none" : jl.c_str(), hp.c_str());
+    }
     for (const auto& [bank, by] : lit.engine_blocks) {
+        if (bank >= 0x10000) continue;
         std::string sl;
         for (const auto& [pr, b] : by) {
             float v = 0;
-            const size_t o = bank == 3 ? 0x140 : 0x2a8 - 0x1f0;
+            const size_t o = bank == 3 ? 0x140 : bank == 6 ? 0x2a8 - 0x1f0 : 0x6a0;
             if (b.size() >= o + 4) std::memcpy(&v, b.data() + o, 4);
+            if (bank == 0x818 && b.size() >= 0x6e0) v = (float)b.size() + 0.001f * b[0x6de];   // (the size, the mode in the fraction)
             char t[64];
             std::snprintf(t, sizeof t, " %lld:%.6g", pr, v);
             sl += t;
@@ -663,7 +893,7 @@ void draw(const Job& job) {
         logf("hr mirror draw at present %lld: engine c%u held (present:%s):%s", (long long)present, bank, bank == 3 ? "m3.x" : "c6 +0x2a8",
              sl.c_str());
         const long long want = present - engine_block_lag(bank);
-        if (const auto it = by.find(want); it != by.end()) (bank == 3 ? scene.engine_c3 : scene.engine_c6) = it->second;
+        if (const auto it = by.find(want); it != by.end()) (bank == 3 ? scene.engine_c3 : bank == 6 ? scene.engine_c6 : scene.engine_o818) = it->second;
         if (const char* d = std::getenv("HR_ENGINE_BLOCK_DUMP"); d && *d) {   // (a diagnostic: every held block to <dir>/c<bank>_<present>.bin)
             for (const auto& [pr, bb] : by) {
                 char fn[512];
@@ -1000,7 +1230,7 @@ void draw(const Job& job) {
     std::string error;
     std::error_code ec;
     // (the comparator's present: the trace and the targets stay in memory, no files unless it fires)
-    const bool cmp = cmp_selected(present);
+    const bool cmp = subst_out || cmp_selected(present);
     if (!cmp) std::filesystem::create_directories(out_dir + "/bloom", ec);
     // (the verifier's trace of every draw and dispatch: verify.py inputs aligns hr's passes and draws with the game's)
     g->renderer.set_keep_prepass_depth(cmp);   // (the comparator's depth target: the prepass's depth, a copy)
@@ -1056,6 +1286,11 @@ void draw(const Job& job) {
             logf("hr compare at present %lld: no hr draws (%s)", (long long)present, traced ? why.c_str() : "the trace did not start");
         logf("hr compare at present %lld: hr frame kept: %zu targets, %zu draws, trace %zu + %zu bytes", (long long)present,
              f.targets.size(), f.draws.size(), tsv.size(), bin.size());
+        if (subst_out) {   // (the substituted mode's frame: handed back, not compared here)
+            *subst_out = std::move(f);
+            return;
+        }
+        f.job = std::make_shared<Job>(job);
         {
             std::lock_guard<std::mutex> l(g_cmp.lock);
             g_cmp.ours[present] = std::move(f);
@@ -1231,7 +1466,7 @@ void mirror_draw_cmp_game_target(const hr_cmp_target* t) {
     if (!hash_ok && !g_cmp.hash_mismatch++)
         logf("hr compare at present %lld: %s: the engine's hash %016llx is not XXH64 of its texels (%016llx)", (long long)t->present,
              c.name.c_str(), (unsigned long long)t->hash, (unsigned long long)hr::cmp::hash(c.image.bytes));
-    g_cmp.game[t->present].push_back({t->step, std::move(c)});
+    g_cmp.game[t->present].push_back({t->step, t->program, t->layer, std::strncmp(t->att, "in", 4) == 0, std::move(c)});
     // (presents hr draws no frame for would pile up: the latest four kept)
     while (g_cmp.game.size() > 4) {
         logf("hr compare: the game's targets of present %lld dropped (no hr frame for them)", (long long)g_cmp.game.begin()->first);

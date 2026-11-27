@@ -161,6 +161,8 @@ struct Isolate {
     size_t total = 0, applied = 0;
 };
 Isolate g_isolate;
+/// The comparator's substitution (Renderer::set_input_subs), applied by bind_stages
+std::vector<Renderer::InputSub> g_input_subs;
 /// Captured draw set (Renderer::drawset_load, the zoo's --drawset; sample input): per trace pass the game's draws, each
 /// its vertex (or mesh) and fragment code keys and its world position (verify.py gworld: the shape block c4's matrix
 /// translation plus its world offset at +0x40). In a listed pass of the traced frame:
@@ -309,6 +311,31 @@ void bind_stages(Arena& arena, VkDeviceAddress zero, VkDeviceAddress window, con
             }
             sb = isolated.data();
         }
+    // (the comparator's substitution: a handle of a listed image reads the game's image instead, in the draws of its keys)
+    std::vector<StageBinding> substituted;
+    if (!g_input_subs.empty()) {
+        uint64_t vs = 0, fs = 0;
+        for (int s = 0; s < n; s++) {
+            const int st = refs[s].ts->nvn_stage;
+            if (st == 0 || st == 7) vs = refs[s].ts->key;
+            else if (st == 1) fs = refs[s].ts->key;
+        }
+        auto find = [&](uint32_t handle) -> Renderer::InputSub* {
+            for (Renderer::InputSub& u : g_input_subs)
+                if (u.vs == vs && u.fs == fs && u.from == (handle & 0xfffff) && (u.extent.empty() || g_trace_target.empty() || u.extent == g_trace_target)) return &u;
+            return nullptr;
+        };
+        bool any = false;
+        for (int s = 0; s < n && !any; s++)
+            for (const auto& [L, handle] : sb[s].textures) any |= find(handle) != nullptr;
+        if (any) {
+            substituted.assign(sb, sb + n);
+            for (StageBinding& b : substituted)
+                for (auto& [L, handle] : b.textures)
+                    if (Renderer::InputSub* u = find(handle)) handle = (handle & ~0xfffffu) | u->to, u->hits++;
+            sb = substituted.data();
+        }
+    }
     for (int s = 0; s < n; s++) {
         const TranslatedStage& ts = *refs[s].ts;
         if (g_trace.tsv) {
@@ -1388,6 +1415,70 @@ bool Renderer::upload_sky_volume(const std::vector<uint16_t>& texels, std::strin
     if (!ok) return error = "the skybin's upload", false;
     sky_vol_src_ = &texels;
     return true;
+}
+
+int Renderer::upload_input(uint32_t format, uint32_t width, uint32_t height, uint32_t layers, const std::vector<uint8_t>& texels, std::string& error) {
+    if (!dev_) return error = "no device", -1;
+    Device& dev = *dev_;
+    const VkFormat f = (VkFormat)format;
+    const bool depth = f == VK_FORMAT_D32_SFLOAT || f == VK_FORMAT_D16_UNORM || f == VK_FORMAT_D24_UNORM_S8_UINT || f == VK_FORMAT_D32_SFLOAT_S8_UINT;
+    if (f == VK_FORMAT_X8_D24_UNORM_PACK32) return error = "X8_D24 is not read as a depth image by the pool", -1;
+    const VkImageAspectFlags aspect = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
+    const bool cube = layers >= 6 && layers % 6 == 0 && width == height;
+    Input in;
+    VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    ci.flags = cube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
+    ci.imageType = VK_IMAGE_TYPE_2D, ci.format = f, ci.extent = {width, height, 1}, ci.mipLevels = 1, ci.arrayLayers = layers;
+    ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ci.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    if (!dev.make_image(ci, in.image)) return error = "the input image (format " + std::to_string(format) + ")", -1;
+    if (layers > 1 && !depth) {
+        VkImageCreateInfo vi = ci;
+        vi.flags = 0, vi.imageType = VK_IMAGE_TYPE_3D, vi.extent = {width, height, layers}, vi.arrayLayers = 1;
+        if (!dev.make_image(vi, in.volume)) return dev.free_image(in.image), error = "the input's 3D twin", -1;
+    }
+    Buffer up;
+    if (!dev.make_buffer(texels.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, up)) {
+        dev.free_image(in.image), dev.free_image(in.volume);
+        return error = "the input's upload buffer", -1;
+    }
+    std::memcpy(up.map, texels.data(), texels.size());
+    vmaFlushAllocation(dev.vma, up.alloc, 0, VK_WHOLE_SIZE);
+    const bool ok = dev.run([&](VkCommandBuffer cb) {
+        auto copy = [&](VkImage im, bool vol) {
+            barrier(cb, im, aspect, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            VkBufferImageCopy c{};
+            c.imageSubresource = {aspect, 0, 0, vol ? 1 : layers};
+            c.imageExtent = {width, height, vol ? layers : 1};
+            vkCmdCopyBufferToImage(cb, up.buffer, im, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+            barrier(cb, im, aspect, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COPY_BIT,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        };
+        copy(in.image.image, false);
+        if (in.volume.image) copy(in.volume.image, true);
+    });
+    dev.free_buffer(up);
+    if (ok) in.id = pool_.add_image(in.image.image, f, layers, 1, VkComponentMapping{}, cube, in.volume.image, in.volume.image ? f : VK_FORMAT_UNDEFINED);
+    if (in.id < 0) {
+        dev.free_image(in.image), dev.free_image(in.volume);
+        return error = ok ? "the pool is full" : "the input's upload", -1;
+    }
+    pool_.set_name(in.id, "game input");
+    inputs_.push_back(in);
+    return in.id;
+}
+
+void Renderer::set_input_subs(std::vector<InputSub> subs) { g_input_subs = std::move(subs); }
+const std::vector<Renderer::InputSub>& Renderer::input_subs() const { return g_input_subs; }
+
+void Renderer::clear_inputs() {
+    g_input_subs.clear();
+    for (Input& in : inputs_) {
+        pool_.remove_image(in.id);
+        dev_->free_image(in.image), dev_->free_image(in.volume);
+    }
+    inputs_.clear();
 }
 
 std::vector<std::string> Renderer::indirect_report() const {
@@ -2911,6 +3002,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             std::vector<std::pair<uint32_t, uint32_t>> runs;
             const PassCull* pcull = ctx.res_shape && !d.strip ? scene.pass_cull(layer) : nullptr;
             if (pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, *pcull, runs)) {
+                static FILE* runs_log = std::getenv("HR_RUNS_LOG") ? std::fopen(std::getenv("HR_RUNS_LOG"), "w") : nullptr;   // TMPDIAG (integration)
+                if (runs_log) {
+                    uint32_t sum = 0, mx = 0;
+                    for (const auto& [first, count] : runs) sum += count, mx = std::max(mx, first + count);
+                    std::fprintf(runs_log, "layer %d lod %d runs %zu sum %u max %u of %u world %g %g %g %g\n", layer, it.lod, runs.size(), sum, mx, mesh.index_count, ctx.world[3], ctx.world[7], ctx.world[11], ctx.world[0]);
+                }
                 for (const auto& [first, count] : runs) {
                     vkCmdDrawIndexed(cb, count, 1, first, (int32_t)mesh.first_vertex, d.base_instance);
                     if (g_trace.tsv) trace_count(count, 1);

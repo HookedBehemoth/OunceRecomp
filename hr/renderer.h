@@ -102,6 +102,10 @@ struct Instance {
     /// pre-actor.md step 4); view_mask: [I+0x70] (instance_array_alloc 0x80ed7770 sets 0xffffffff, no other writer found)
     bool view_cull = false;
     float sphere[4] = {0, 0, 0, -1};
+    /// A model without an instance set: its cull flags F = h[model+0x10] & cull_cpu_shapes's w1 as the engine had them
+    /// (bit 4: the occluder path; engine-read at cull_cpu_shapes 0x8009bb80). cull_flags_given false: not handed over
+    uint32_t cull_flags = 0;
+    bool cull_flags_given = false;
     /// The game's model is instanced ([model+0x48] set: a pre-actor type's instance set): its matrix buffer is the
     /// template's, so its shapes' records, which the per-cascade CPU cull tests, are in model space (GpuModel::shape_rec)
     bool template_matrices = false;
@@ -230,7 +234,31 @@ public:
     bool read_post(int which, PostImage& out, std::string& error);
     const TargetDesc& target() const { return t_; }
 
+    /// The comparator's substitution (work/handover/compare.md "Substitution"): a game image a pass sampled, uploaded as
+    /// a pool image (its format, extent and layers; level 0 only). Views: 2D, 2D array, cube and cube array when the
+    /// layers are a multiple of 6 and the extent square, and a 3D view of a twin image with the layers as its depth when
+    /// there are several colour layers. -1: not made (error says why). Freed by clear_inputs
+    int upload_input(uint32_t format, uint32_t width, uint32_t height, uint32_t layers, const std::vector<uint8_t>& texels, std::string& error);
+    /// A handle bind_stages writes in place of another: in a draw whose code keys are vs / fs, in a rendering of `extent`
+    /// ("WxH"; empty, or a draw bound before its rendering begins: any), a handle of image `from` reads image `to` (the
+    /// sampler kept). hits: the handles replaced
+    struct InputSub {
+        uint64_t vs = 0, fs = 0;
+        std::string extent;
+        uint32_t from = 0, to = 0;
+        uint64_t hits = 0;
+    };
+    void set_input_subs(std::vector<InputSub> subs);   // (empty: off)
+    const std::vector<InputSub>& input_subs() const;
+    /// The uploaded inputs freed and the substitution off (after the frames that read them)
+    void clear_inputs();
+
 private:
+    struct Input {
+        int id = -1;
+        Image image, volume;
+    };
+    std::vector<Input> inputs_;
     Device* dev_ = nullptr;
     Pool pool_;
     ProgramCache programs_;

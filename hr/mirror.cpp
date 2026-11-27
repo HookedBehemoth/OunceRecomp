@@ -226,6 +226,10 @@ void Mirror::instance_seed(uint64_t record, float seed) {
     std::lock_guard<std::mutex> l(lighting_lock_);
     lighting_.instance_seed[record] = seed;
 }
+void Mirror::model_cull_flags(uint64_t model, uint32_t flags) {
+    std::lock_guard<std::mutex> l(lighting_lock_);
+    lighting_.cull_flags[model] = flags;
+}
 void Mirror::engine_block(uint32_t bank, long long present, const uint8_t* bytes, uint32_t size) {
     std::lock_guard<std::mutex> l(lighting_lock_);
     auto& m = lighting_.engine_blocks[bank];
