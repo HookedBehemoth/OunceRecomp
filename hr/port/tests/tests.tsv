@@ -13,7 +13,7 @@ cascade_target	100000 {seed}	{cases}	hr/port/shadow/sun_shadow_cascade_target.cp
 cull_bookkeeping	4000 {seed}	{cases}	hr/port/cull/bookkeeping.cpp
 cull_shapes_blocks	5000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp
 cull_view_setup	2000 {seed}	{cases}	hr/port/cull/view_setup.cpp
-frustum_set	20000 200000 {seed} 20000 20000	{cases}	hr/port/view/frustum.cpp hr/port/math/tanf.cpp hr/port/math/rem_pio2_large.cpp
+frustum_set	20000 200000 {seed} 20000 20000	{cases}	hr/port/view/frustum.cpp hr/port/view/projection.cpp hr/port/math/tanf.cpp hr/port/math/rem_pio2_large.cpp
 gather_list_reset	5000 {seed}	{cases}	hr/port/foliage/gather_list_reset.cpp
 instance_setup_entry	20000 {seed}	{cases}	hr/port/model/instance_setup_entry.cpp hr/port/model/variant_flag.cpp
 instance_setup_tail	20000 {seed}	{cases}	hr/port/model/instance_setup_tail.cpp
@@ -87,3 +87,5 @@ occlusion_depth	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/
 occlusion_queries	20000 {seed}	{cases}	hr/port/render/occlusion_depth.cpp hr/port/render/ubo_object_bind.cpp
 primitive_shapes	20000 3000 {seed}	{cases}	hr/port/render/primitive_shapes.cpp hr/port/math/sincosf.cpp
 camera_alpha	20000 {seed}	{cases}	hr/port/render/camera_alpha.cpp hr/port/render/ubo_object_bind.cpp
+projection	20000 {seed}	{cases}	hr/port/view/projection.cpp
+env_cube_capture	4000 {seed}	{cases} work/re/oot/export/image.bin	hr/port/render/env_cube_capture.cpp hr/port/view/projection.cpp

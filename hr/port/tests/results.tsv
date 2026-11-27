@@ -202,3 +202,11 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	camera_alpha	1	20000	0	1800/2678	-
 2026-11-27	camera_alpha	2	20000	0	1800/2678	-
 2026-11-27	camera_alpha	3	20000	0	1800/2678	-
+2026-11-27	projection	1	20000	0	340/340	-
+2026-11-27	projection	2	20000	0	340/340	-
+2026-11-27	projection	3	20000	0	340/340	-
+2026-11-27	frustum_set	1	260000	0	-	-
+2026-11-27	env_cube_capture	1	4000	267	937/964	-
+2026-11-27	env_cube_capture	1	4000	0	937/964	-
+2026-11-27	env_cube_capture	2	4000	0	937/964	-
+2026-11-27	env_cube_capture	3	4000	0	937/964	-

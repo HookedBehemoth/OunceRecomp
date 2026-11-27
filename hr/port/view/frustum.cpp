@@ -2,6 +2,7 @@
 // Literal form: the registers as locals s0..s31 and the basic blocks B<n> (`tools/re/re --game games/oot fn
 // <address>`) as labels where the code branches; one statement per instruction in the float blocks.
 #include "port/view/frustum.h"
+#include "port/view/projection.h"
 
 #include <cmath>
 #include <cstring>
@@ -39,132 +40,6 @@ float corner(const Frustum& F, int i, int j) { return i < 4 ? F.near_corners[i][
 uint8_t flags_byte(const Frustum& F) { return (uint8_t)(F.unk_268 & 0xff); }
 void set_flags_byte(Frustum& F, uint32_t b) { F.unk_268 = (uint16_t)((F.unk_268 & 0xff00) | (b & 0xff)); }
 void set_depth_byte(Frustum& F, uint32_t b) { F.unk_268 = (uint16_t)((F.unk_268 & 0x00ff) | (b & 0xff) << 8); }
-
-/// The mode the inline matrix updates take: [P+0xb] (ldrsb), or the global word when it is 2 (csel eq)
-int32_t matrix_depth_mode(const SeadProjection& P, const FrustumSetConstants& k) {
-    const int32_t b = P.depth_mode;
-    return b == 2 ? k.depth_mode : b;
-}
-
-/// B92..B95 (g_84cb4c80): the perspective matrix from params[5..8] and near / far
-void update_perspective(SeadProjection& P, const FrustumSetConstants& k) {
-    float s0 = P.params[5], s1 = P.params[6];                              // ldp s0, s1, [x2, #0xac]
-    float s2 = 1.0f;
-    float s3 = P.params[7], s4 = P.params[8];                              // ldp s3, s4, [x2, #0xb4]
-    const bool ne = P.depth_swap != 0;                                     // ldrb w9, [x2, #0xa]; cmp w9, #0
-    const int32_t mode = matrix_depth_mode(P, k);
-    P.matrix[0][1] = 0.0f;                                                 // str wzr, [x2, #0x10]
-    P.matrix[0][3] = 0.0f, P.matrix[1][0] = 0.0f;                          // str xzr, [x2, #0x18]
-    P.matrix[1][3] = 0.0f;                                                 // str wzr, [x2, #0x28]
-    P.matrix[2][0] = 0.0f, P.matrix[2][1] = 0.0f;                          // stur xzr, [x2, #0x2c]
-    s0 = fdiv(s2, s0);
-    s3 = fadd(s3, s3);
-    s4 = fadd(s4, s4);
-    P.matrix[0][2] = s3;
-    s1 = fdiv(s0, s1);
-    P.matrix[1][1] = s0, P.matrix[1][2] = s4;
-    s4 = P.params[0], s3 = P.params[1];                                    // ldp s4, s3, [x2, #0x98]
-    s0 = ne ? s3 : s4;
-    P.matrix[0][0] = s1;
-    s1 = ne ? s4 : s3;
-    const float s5 = fsub(s1, s0);
-    s2 = fdiv(s2, s5);
-    if (mode == 0) {                                                       // B93
-        s3 = fadd(s4, s3);
-        s3 = -fmul(s3, s2);
-        P.matrix[2][2] = s3;
-        s3 = -2.0f;
-        s1 = fmul(s1, s3);
-        s1 = fmul(s1, s2);
-        P.matrix[2][3] = fmul(s1, s0);                                     // B94
-    } else if (mode == 1) {                                                // B137, B138
-        s1 = -fmul(s1, s2);
-        P.matrix[2][2] = s1;
-        P.matrix[2][3] = fmul(s1, s0);                                     // B94
-    }
-    P.matrix[3][0] = 0.0f, P.matrix[3][1] = 0.0f;                          // B95: stur xzr, [x2, #0x3c]
-    P.matrix[3][2] = -1.0f, P.matrix[3][3] = 0.0f;                         // stur x8 (0xbf800000), [x2, #0x44]
-}
-
-/// B118..B121 (g_84cb4c90): the orthographic matrix from params[0..5]
-void update_ortho(SeadProjection& P, const FrustumSetConstants& k) {
-    float s0 = P.params[4], s1 = P.params[5];                              // ldp s0, s1, [x2, #0xa8]
-    float s2 = P.params[2], s3 = P.params[3];                              // ldp s2, s3, [x2, #0xa0]
-    float s4 = 0.5f;
-    const float s6 = -0.5f;
-    const bool ne = P.depth_swap != 0;
-    const int32_t mode = matrix_depth_mode(P, k);                          // ldrsb w10, [x2, #0xb]
-    const float s5 = 2.0f;
-    P.matrix[0][1] = 0.0f, P.matrix[0][2] = 0.0f;                          // str xzr, [x2, #0x10]
-    P.matrix[1][0] = 0.0f;                                                 // str wzr, [x2, #0x1c]
-    P.matrix[1][2] = 0.0f;                                                 // str wzr, [x2, #0x24]
-    P.matrix[2][0] = 0.0f, P.matrix[2][1] = 0.0f;                          // stur xzr, [x2, #0x2c]
-    float s7 = fadd(s1, s0);
-    s0 = fsub(s1, s0);
-    s1 = fadd(s3, s2);
-    s2 = fsub(s2, s3);
-    s3 = fmul(s0, s4);
-    s4 = fmul(s2, s4);
-    s1 = fmul(s1, s6);
-    s2 = fdiv(s5, s2);
-    s7 = fmul(s7, s6);
-    s0 = fdiv(s5, s0);
-    P.matrix[1][1] = s2;
-    s1 = fdiv(s1, s4);
-    s3 = fdiv(s7, s3);
-    P.matrix[0][0] = s0;
-    s4 = 1.0f;
-    P.matrix[1][3] = s1;
-    s2 = P.params[0], s1 = P.params[1];                                    // ldp s2, s1, [x2, #0x98]
-    P.matrix[0][3] = s3;
-    s0 = ne ? s1 : s2;
-    s3 = ne ? s2 : s1;
-    s3 = fsub(s3, s0);
-    s3 = fdiv(s4, s3);
-    if (mode == 0) {                                                       // B119
-        P.matrix[2][2] = fmul(s3, -2.0f);
-        s0 = fadd(s2, s1);
-        s1 = -s3;
-        P.matrix[2][3] = fmul(s0, s1);                                     // B120
-    } else if (mode == 1) {                                                // B153, B154
-        s1 = -s3;
-        P.matrix[2][2] = s1;
-        P.matrix[2][3] = fmul(s0, s1);                                     // B120
-    }
-    P.matrix[3][0] = 0.0f, P.matrix[3][1] = 0.0f;                          // B121: stur xzr, [x9, #0x3c]
-    P.matrix[3][2] = 0.0f, P.matrix[3][3] = 1.0f;                          // stur x8 (0x3f800000 << 32), [x9, #0x44]
-}
-
-/// B98..B105 (g_84cb4c50): the device matrix, rows 0 and 1 by the rotation, row 2 by the depth scale and offset
-void rotate_default(SeadProjection& P) {
-    float m[4][4];
-    std::memcpy(m, P.matrix, sizeof m);                                    // ldur q20 / q18 / q0 / q1
-    float (&d)[4][4] = P.device_matrix;
-    std::memcpy(d[0], m[0], 16);                                           // stur q20, [x2, #0x4c]
-    std::memcpy(d[1], m[1], 16);                                           // stur q18, [x2, #0x5c]
-    std::memcpy(d[3], m[3], 16);                                           // stur q1, [x2, #0x7c]
-    const int32_t r = P.rotation;                                          // w3 (signed compares)
-    if (r == 1) {                                                          // B139, B140
-        for (int j = 0; j < 4; ++j) d[0][j] = m[1][j];
-        for (int j = 0; j < 4; ++j) d[1][j] = -m[0][j];
-    } else if (r == 2) {                                                   // B101, B140
-        for (int j = 0; j < 4; ++j) d[0][j] = -m[1][j];
-        for (int j = 0; j < 4; ++j) d[1][j] = m[0][j];
-    } else if (r == 3) {                                                   // B141, B142
-        for (int j = 0; j < 4; ++j) d[0][j] = -m[0][j];
-        for (int j = 0; j < 4; ++j) d[1][j] = -m[1][j];
-    } else if (r == 4) {                                                   // B143
-        for (int j = 0; j < 4; ++j) d[0][j] = -m[0][j];
-    } else if (r == 5) {                                                   // B142
-        for (int j = 0; j < 4; ++j) d[1][j] = -m[1][j];
-    }
-    const float s6 = P.device_z_scale, s7 = P.device_z_offset;             // B105
-    const float s4 = fmadd(s7, m[3][2], m[2][2]);                          // fmla s4, s7, v1.s[2]
-    float s1 = fmul(s6, m[2][3]);
-    d[2][0] = fmul(s6, m[2][0]), d[2][1] = fmul(s6, m[2][1]);
-    s1 = fmadd(s7, m[3][3], s1);
-    d[2][2] = fmul(s4, s6), d[2][3] = s1;
-}
 
 }  // namespace
 
@@ -762,8 +637,8 @@ B2:;
         bool rotate = false;
         if (P.matrix_dirty == 1) {
             const uint64_t fn = P.vtable->update_matrix;                   // B90
-            if (fn == k.matrix_ortho) update_ortho(P, k);                  // B118
-            else if (fn == k.matrix_perspective) update_perspective(P, k);   // B92
+            if (fn == k.matrix_ortho) projection_update_ortho(P, k.depth_mode);                  // B118
+            else if (fn == k.matrix_perspective) projection_update_perspective(P, k.depth_mode);   // B92
             else if (fn == k.matrix_explicit) std::memcpy(P.matrix, P.params, 0x40);   // B115
             else h.update_matrix(fn, P);                                   // B152
             P.matrix_dirty = 0, P.device_dirty = 1;                        // B96: strh 0x100
@@ -774,7 +649,7 @@ B2:;
         if (rotate) {                                                      // B97
             const uint64_t fn = P.vtable->rotate_matrix;
             const int32_t rotation = P.rotation;
-            if (fn == k.rotate_default) rotate_default(P);                 // B98..B105
+            if (fn == k.rotate_default) projection_rotate_default(P);                 // B98..B105
             else h.rotate_matrix(fn, P, rotation);                         // B136
             P.device_dirty = 0;                                            // B106
         }
