@@ -2783,9 +2783,13 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     std::map<uint32_t, PortShapes> port_shapes;
     // (a draw region E2 gave no view 0 camera record: left out of the main view as the near / side planes are)
     // (queues: the bits of the queues the pass reads, PortShapes::camera)
+    // (an instance set's instance: its draws are the set model's items, drawn from that model's queue records; the
+    // instance's own visibility mask then picks it among the set's instances)
+    std::map<uint32_t, uint32_t> set_model_of;
     auto port_shape_culled = [&](const Item& it, uint32_t queues) {
         if (it.inst == kNoInstance || it.d->fixed_rec) return false;
-        const auto p = port_shapes.find(it.inst);
+        const auto sm = set_model_of.find(it.inst);
+        const auto p = port_shapes.find(sm != set_model_of.end() ? sm->second : it.inst);
         if (p == port_shapes.end()) return false;
         return !(it.d->shape < p->second.camera.size() && (p->second.camera[it.d->shape] & queues));
     };
@@ -2808,6 +2812,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const PortInstanceResult& r = pi->second;
             view_culled[i] = r.visibility_mask & 1 ? 0 : 2;
             view_z[i] = r.view_depth;
+            if (r.set_model != 0xffffffffu) set_model_of[i] = r.set_model;
             if (in.model && in.model->lod_count) inst_lod[i] = r.visibility_mask ? std::min((int)r.lod, (int)in.model->lod_count - 1) : -1;
             inst_selected++;
             if (in.inst_vis_given) inst_checked++, inst_equal += in.inst_vis0 == r.visibility_mask && in.inst_lod0 == r.lod;
@@ -2833,6 +2838,35 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (ps.camera.size() <= r.shape) ps.camera.resize(r.shape + 1u, 0), ps.cascade.resize(r.shape + 1u, 0);
                 if (r.queue < 8) ps.camera[r.shape] |= (uint8_t)(1u << r.queue);
                 if (r.queue == cascade_queue) ps.cascade[r.shape] |= r.mask;
+            }
+        }
+        if (const char* lp = std::getenv("HR_PORT_SEL_LOG"); lp && *lp) {   // TMPDIAG (implementer): the E2 records per hr item
+            if (FILE* f = std::fopen(lp, "w")) {
+                std::fprintf(f, "view0 word %#x depth queues %#x colour %#x cascade q %u\n", view0_word, depth_queues, colour_queues, cascade_queue);
+                for (const std::vector<Item>* v : {&items, &water, &xlu})
+                    for (const Item& it : *v) {
+                        if (it.inst == kNoInstance) continue;
+                        const auto p = port_shapes.find(it.inst);
+                        const Instance& in = instances[it.inst];
+                        if (p == port_shapes.end()) {
+                            const auto pi = cull_port_instances().find(in.inst_record);
+                            std::fprintf(f, "none inst %u vc %d rec %d instrec %#llx vis %#x set %d world %.2f %.2f %.2f label %s:%s\n", it.inst, (int)view_culled[it.inst],
+                                         (int)cull_port_results().count(it.inst), (unsigned long long)in.inst_record,
+                                         pi != cull_port_instances().end() ? pi->second.visibility_mask : 0xdeadu,
+                                         pi != cull_port_instances().end() ? (int)pi->second.set_model : -1, in.world[3], in.world[7], in.world[11],
+                                         it.m->name.c_str(), it.d->label.c_str());
+                            continue;
+                        }
+                        const uint32_t sh = it.d->shape;
+                        std::fprintf(f, "inst %u shape %u queues %#x cascade %#x fixed %d label %s:%s\n", it.inst, sh,
+                                     sh < p->second.camera.size() ? p->second.camera[sh] : 0, sh < p->second.cascade.size() ? p->second.cascade[sh] : 0,
+                                     (int)it.d->fixed_rec, it.m->name.c_str(), it.d->label.c_str());
+                    }
+                for (const auto& [i, recs] : cull_port_lists())
+                    for (const PortShapeRecord& r : recs)
+                        std::fprintf(f, "rec inst %u view %u queue %u shape %u mask %#x state %#x key %016llx\n", i, r.view, r.queue, r.shape, r.mask, r.state,
+                                     (unsigned long long)r.sort_key);
+                std::fclose(f);
             }
         }
         std::fprintf(stderr, "hr port check: cull instance records (view 0's mask, LOD) at present %lld: %u instances by the port, %u checked, %u equal\n",
@@ -3559,10 +3593,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (placed && (layer == SceneInputs::kPassCullDepth || layer == SceneInputs::kPassCullColour) && scene.guest_objects())
                 if (const auto pr = cull_port_runs().find(it.inst); pr != cull_port_runs().end())
                     if (const auto ps = pr->second.find(d.shape); ps != pr->second.end()) {
+                        // (render_job_record 0x80087734: the list only when its LOD b[L+0x10] (signed: 0xff, culled, never
+                        // matches) is the drawn LOD; else the occluder path or the run loop, built here)
                         const int bound = it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod;
-                        port_list = &ps->second.runs;
-                        for (const auto& r : ps->second.runs)   // (a list of another LOD than the bound mesh: built here)
-                            if ((int)r[2] != bound) port_list = nullptr;
+                        if ((int)(int8_t)ps->second.lod == bound) port_list = &ps->second.runs;
                     }
             bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull,
                                          view_occ_given ? &view_occ.o : nullptr, runs, port_list);
@@ -3580,6 +3614,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     for (const auto& [first, count] : runs) sum += count, mx = std::max(mx, first + count);
                     std::fprintf(runs_log, "layer %d lod %d runs %zu sum %u max %u of %u world %g %g %g %g offset %g %g %g inst %d placed %d %s:%s\n", layer, it.lod, runs.size(), sum, mx, mesh.index_count, ctx.world[3], ctx.world[7], ctx.world[11], ctx.world[0], ctx.world_offset[0], ctx.world_offset[1], ctx.world_offset[2], (int)it.inst, (int)placed, m->name.c_str(), d.label.c_str());
                     for (const auto& [first, count] : runs) std::fprintf(runs_log, "  run %u %u\n", first, count);
+                    if (port_list) {   // (the port's list against hr's own run build from the pass's handed-over inputs)
+                        std::vector<std::pair<uint32_t, uint32_t>> own;
+                        submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags,
+                                     *pcull, view_occ_given ? &view_occ.o : nullptr, own, nullptr);
+                        std::fprintf(runs_log, "  port list (%zu runs); hr's own build: %s\n", port_list->size(), own == runs ? "same" : "differs");
+                        if (own != runs)
+                            for (const auto& [first, count] : own) std::fprintf(runs_log, "  own %u %u\n", first, count);
+                    }
                     std::fflush(runs_log);
                 }
                 for (const auto& [first, count] : runs) {
@@ -4256,8 +4298,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             return ((r1b & 0x40) ? 0x20u | ((r10 >> 5) & 0xf) : 0u) | ((r10 >> 5) & 0x10);
                         };
                         const auto pc_it = scene.guest_objects() && !it.d->fixed_rec ? cull_port_results().find(it.inst) : cull_port_results().end();
-                        const auto ps_it = scene.guest_objects() && !it.d->fixed_rec ? port_shapes.find(it.inst) : port_shapes.end();
-                        if (ps_it != port_shapes.end()) {
+                        const auto sm_it = set_model_of.find(it.inst);
+                        const auto ps_it = scene.guest_objects() && !it.d->fixed_rec ? port_shapes.find(sm_it != set_model_of.end() ? sm_it->second : it.inst)
+                                                                                     : port_shapes.end();
+                        if (ps_it != port_shapes.end() && sm_it != set_model_of.end()) {
+                            // (an instance set's instance: the set model's queue 4 records for the shape, and the instance's
+                            // own cascade bits (its view 0 record's visibility mask bits 5..8, the instance cull's).
+                            // STOPGAP(cull-set-instance-cascades): the instanced drawer's filter over its instances in a
+                            // cascade pass is not read from its code (draw_occlusion_gated_b's visible list / instance loop))
+                            const auto pi = cull_port_instances().find(instances[it.inst].inst_record);
+                            const uint32_t own = pi != cull_port_instances().end() ? pi->second.visibility_mask >> port::cull::ViewMask::kCascade0Bit & 0xf : 0;
+                            bits = (it.d->shape < ps_it->second.cascade.size() ? ps_it->second.cascade[it.d->shape] : 0) & own, test = false;
+                        } else if (ps_it != port_shapes.end()) {
                             // (region E2's cascade records for the shape (pass_queue_index: queue 4): their masks, bit k
                             // cascade k; none: no cascade)
                             bits = it.d->shape < ps_it->second.cascade.size() ? ps_it->second.cascade[it.d->shape] : 0, test = false;

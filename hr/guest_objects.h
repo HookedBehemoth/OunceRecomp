@@ -85,6 +85,15 @@ enum class GuestTag : uint16_t {
     kShapeIndices = 55,    // [model+0x30] 2 x h[model+0x24]
     kFshp = 56,            // an fshp 0x60, its LOD meshes [F+0x18] 0x38 x b[F+0x5b] and their submeshes [mesh+0] 8 x h[mesh+0x34];
                            //   a shape entry's world sphere [E+0x38] 0x14 and world boxes [E+0x40] 0x20 per LOD submesh
+    kBlocksClass = 57,     // record, per model (region G): {u64 model, its vtable slots +0xc8, +0x1e8, +0x2a8, +0x2b0, +0x320
+                           //   as guest code addresses}
+    kBlocksDefaults = 58,  // record, per present (region G): [g_84ca3150], [g_84ca3160], [g_84ca30f8], [g_84ca30c8] as guest
+                           //   code addresses; and (object) the member table [[[g_84cb5a08]]+0xa0] 0xc0
+    kShapeSlots = 59,      // region G, per shape entry E: its slot records [E+0x20] 0x48 x n, each slot's NVNbuffer [slot+8]
+                           //   0x18, its pool [NB+8] 0x28 and the block at the pool's CPU mapping + [NB+0x10] 0x100, the
+                           //   staging [E+0x50] (<= 0x100); the model's shape records [m+0x160] 0x10 x h[m+0xf4]
+    kSkeleton = 60,        // region G: the skeleton [m+0xf8] 0x48, its resource 0x40, index table, inverse binds, world
+                           //   [S+0x20] 0x40 x bones, bones 0x58 x, records 0x60 x, buffer records [S+0x38] 0x48 x copies
 };
 
 struct GuestObjects {

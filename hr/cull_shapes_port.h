@@ -47,6 +47,7 @@ struct PortInstanceResult {
     uint32_t visibility_mask = 0;   // +0x08
     uint8_t lod = 0;                // [+0x00] (the chosen or forced LOD)
     float view_depth = 0;           // +0x10
+    uint32_t set_model = 0xffffffffu;   // (the hr instance of the set's model m: its E2 lists hold the instanced items' records)
 };
 /// By the instance record I (guest; Instance::inst_record)
 const std::map<uint64_t, PortInstanceResult>& cull_port_instances();

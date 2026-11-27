@@ -1488,6 +1488,8 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         const pc::InstanceViewRecord& r = h.records[0];
         PortInstanceResult& x = g_port_instances[h.guest];
         x.visibility_mask = r.visibility_mask, x.lod = r.lod_source ? *r.lod_source : r.lod, x.view_depth = r.view_depth;
+        const auto mi = inst_of.find(m);
+        x.set_model = mi != inst_of.end() ? mi->second : 0xffffffffu;
     }
     if (const auto e2i = inst_of.find(m); e2i != inst_of.end() && one_call) {   // (b3: region E2 after the view loop)
         try {

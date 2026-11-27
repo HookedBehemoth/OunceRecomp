@@ -1546,6 +1546,19 @@ enum {
     SNAP_FSHP = 56,         /* an fshp F ([E+0] of a shape entry, [[SI+0x68]+8]) 0x60, its LOD meshes [F+0x18] 0x38 x b[F+0x5b],
                                each mesh's submeshes [mesh+0] 8 x h[mesh+0x34]; a shape entry's world sphere [E+0x38] 0x14 and
                                world boxes [E+0x40] 0x20 per submesh of every LOD */
+    SNAP_BLOCKS_CLASS = 57, /* per model (record, region G): {u64 model, its vtable slots +0xc8, +0x1e8, +0x2a8, +0x2b0, +0x320
+                               as guest code addresses} */
+    SNAP_BLOCKS_DEFAULTS = 58,/* per present (record, region G): [g_84ca3150], [g_84ca3160], [g_84ca30f8], [g_84ca30c8] as guest
+                               code addresses; and (objects) the member table [[[g_84cb5a08]]+0xa0] 0xc0 */
+    SNAP_SHAPE_SLOTS = 59,  /* region G, per shape entry E ([m+0x100] + 0x70 e): its slot records [E+0x20] 0x48 x n (n: b[E+0xf]
+                               x b[E+0xc] when b[E+0xd], else the ring's copy count (h[m+0x14] >> 2) & 3, at least 1), each
+                               slot's NVNbuffer [slot+8] 0x18 and its pool [NB+8] 0x28, the slot's block at the pool's CPU
+                               mapping (cpu, else mem) + [NB+0x10], 0x100 (dev 3), the staging [E+0x50] (sbfx 0, 34 of
+                               [E+0x58]) & ~3 bytes (<= 0x100); the model's shape records [m+0x160] 0x10 x h[m+0xf4] */
+    SNAP_SKELETON = 60,     /* region G: the skeleton S = [m+0xf8] 0x48, its resource [S] 0x40, the index table [res+0x18] 2 x
+                               (h[res+0x3a] + h[res+0x3c]), the inverse binds [res+0x20] 0x30 x h[res+0x3a], the world [S+0x20]
+                               0x40 x h[res+0x38], the bones [S+0x10] 0x58 x and records [S+0x18] 0x60 x that count, the
+                               buffer records [S+0x38] 0x48 x the ring's copy count */
 };
 enum { kSnapCap = 128u << 20, kSnapSlots = 1u << 18 };
 static uint8_t s_snap_buf[kSnapCap];
@@ -1638,6 +1651,40 @@ static void snap_record(uint16_t tag, const void *b, uint32_t size) {
         memcpy(e, &a, 8), memcpy(e + 8, &size, 4), memcpy(e + 12, &tag, 2), memcpy(e + 14, &ok, 2);
     }
     __atomic_fetch_sub(&s_snap_writers, 1, __ATOMIC_ACQ_REL);
+}
+/* (an NVNbuffer NB's block of n bytes at its pool's CPU mapping (cpu, else mem) + off, with NB 0x18 and the pool 0x28) */
+static void snap_nvn_block(uint64_t NB, uint32_t n, uint16_t tag) {
+    if (!NB || !snap_obj(NB, 0x18, tag, 0)) return;
+    const uint64_t pool = rq(NB + 8), off = rq(NB + 0x10);
+    if (!pool) return;
+    snap_obj(pool, 0x28, tag, 0);
+    const uint64_t cpu = rq(pool + 0x20), mem = rq(pool + 8), base = cpu ? cpu : mem;
+    if (base) snap_obj(base + off, n, tag, 3);
+}
+/* (region G: a shape entry's slot records, their blocks and its staging (SNAP_SHAPE_SLOTS)) */
+static void snap_shape_slots(uint64_t E, uint32_t ncopy) {
+    uint8_t b[4] = {0, 0, 0, 0};   /* (+0xc copy_count, +0xd per_view, +0xe enabled, +0xf view_stride) */
+    if (!sread(E + 0xc, b, 4)) return;
+    const uint32_t ns = b[1] ? (uint32_t)(b[0] ? b[0] : 1) * (b[3] ? b[3] : 1) : ncopy;
+    const uint64_t sl = rq(E + 0x20);
+    if (sl && ns <= 256 && snap_obj(sl, 0x48u * ns, SNAP_SHAPE_SLOTS, 0))
+        for (uint32_t i = 0; i < ns; i++) snap_nvn_block(rq(sl + 0x48ull * i + 8), 0x100, SNAP_SHAPE_SLOTS);
+    const uint64_t st = rq(E + 0x50);
+    const int64_t sz = ((int64_t)(rq(E + 0x58) << 29) >> 29) & ~3ll;   /* (sbfx 0, 34) */
+    if (st && sz > 0) snap_obj(st, sz > 0x100 ? 0x100 : (uint32_t)sz, SNAP_SHAPE_SLOTS, 0);
+}
+/* (region G: the skeleton's palette inputs (SNAP_SKELETON)) */
+static void snap_skeleton(uint64_t S, uint32_t ncopy) {
+    if (!S || !snap_obj(S, 0x48, SNAP_SKELETON, 0)) return;
+    const uint64_t res = rq(S);
+    uint16_t c[3] = {0, 0, 0};   /* (+0x38 bones, +0x3a smooth, +0x3c rigid) */
+    if (!res || !snap_obj(res, 0x40, SNAP_SKELETON, 0) || !sread(res + 0x38, c, 6) || c[0] > 4096) return;
+    snap_obj(rq(res + 0x18), 2u * (c[1] + c[2]), SNAP_SKELETON, 0);
+    snap_obj(rq(res + 0x20), 0x30u * c[1], SNAP_SKELETON, 0);
+    snap_obj(rq(S + 0x20), 0x40u * c[0], SNAP_SKELETON, 0);
+    snap_obj(rq(S + 0x10), 0x58u * c[0], SNAP_SKELETON, 0);
+    snap_obj(rq(S + 0x18), 0x60u * c[0], SNAP_SKELETON, 0);
+    snap_obj(rq(S + 0x38), 0x48u * ncopy, SNAP_SKELETON, 0);
 }
 /* (an fshp and its LOD meshes, SNAP_FSHP) */
 static void snap_fshp(uint64_t F) {
@@ -1785,6 +1832,14 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                 uint64_t d6[6];
                 for (int i = 0; i < 6; i++) d6[i] = guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(kE2Def[i]))));
                 snap_record(SNAP_SHAPE_DEFAULTS, d6, sizeof d6);
+            }
+            {   /* (region G's defaults, and the member table [[[g_84cb5a08]]+0xa0] 0xc0 (16 entries of 0xc)) */
+                static const uint64_t kGDef[4] = {0x84ca3150, 0x84ca3160, 0x84ca30f8, 0x84ca30c8};
+                uint64_t d4[4];
+                for (int i = 0; i < 4; i++) d4[i] = guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(kGDef[i]))));
+                snap_record(SNAP_BLOCKS_DEFAULTS, d4, sizeof d4);
+                const uint64_t g1 = rq(hos_img_addr(0x84cb5a08)), g2 = g1 ? rq(g1) : 0, tab = g2 ? rq(g2 + 0xa0) : 0;
+                if (tab) snap_obj(tab, 0xc0, SNAP_BLOCKS_DEFAULTS, 0);
             }
             snap_obj(hos_img_addr(0x84ea2cc8), 8, SNAP_QUEUE, 0);
             const uint64_t QP = rq(hos_img_addr(0x84ea2cc8));
@@ -1939,9 +1994,11 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
             if (q) snap_obj(q + 0x18ull * bi, 0x18, SNAP_READBACK, 3);   /* (a pool CPU mapping: through the GPU read) */
         }
     }
-    uint16_t n = 0;
+    uint16_t n = 0, ring = 0;
     sread(m + 0xf4, &n, 2);
     if (n > 256) n = 256;
+    sread(m + 0x14, &ring, 2);
+    const uint32_t ncopy = (ring >> 2 & 3) ? (ring >> 2 & 3) : 1;   /* (the ring's copy count, at least 1) */
     const uint64_t items = rq(m + 0x158);
     uint32_t nmat = 0;
     if (items && n && snap_obj(items, 8u * n, SNAP_ITEM_PTRS, 0)) {
@@ -1968,7 +2025,17 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
         for (uint32_t e = 0; e < n; e++) {   /* (region E2: each entry's fshp and world sphere) */
             const uint64_t E = rq(m + 0x100) + 0x70ull * e;
             snap_fshp(rq(E)), snap_obj(rq(E + 0x38), 0x14, SNAP_FSHP, 0), snap_entry_boxes(E);
+            snap_shape_slots(E, ncopy);
         }
+    if (n) snap_obj(rq(m + 0x160), 0x10u * n, SNAP_SHAPE_SLOTS, 0);
+    snap_skeleton(rq(m + 0xf8), ncopy);
+    {   /* (region G's vtable slots) */
+        const uint64_t vt = rq(m);
+        static const uint32_t kGv[5] = {0xc8, 0x1e8, 0x2a8, 0x2b0, 0x320};
+        uint64_t r6[6] = {m};
+        for (int i = 0; i < 5; i++) r6[1 + i] = vt ? guest_of(hos_code_ptr_as_guest(rq(vt + kGv[i]))) : 0;
+        snap_record(SNAP_BLOCKS_CLASS, r6, sizeof r6);
+    }
     if (P && nmat) {
         if (nmat > 1024) nmat = 1024;
         snap_obj(rq(P + 8), 0x14u * nmat, SNAP_MATERIALS, 0);
