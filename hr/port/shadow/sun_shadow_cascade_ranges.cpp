@@ -1,9 +1,12 @@
 // Verified against 0x80732f40 .. 0x80733108 by line on 2026-11-27: 0 deviations fixed
 // The sun shadow's cascade ranges (sun_shadow_cascade_ranges 0x80732f40); the overview is in
 // shadow/sun_shadow_cascade_ranges.h. Exactness: the near / far sums keep the engine's operands (split + margin,
-// split - margin; the zero margin is +0.0, movi), the compares are integer ones (signed csinc gt / csel lt, b.lt;
+// split - margin, through a64_arith.h for the NaN results (fixed 2026-11-27: they were host + / -); the zero
+// margin is +0.0, movi), the compares are integer ones (signed csinc gt / csel lt, b.lt;
 // unsigned hs for the record index).
 #include "port/shadow/sun_shadow_cascade_ranges.h"
+
+#include "port/math/a64_arith.h"
 
 namespace hr::port::shadow {
 
@@ -21,7 +24,7 @@ void sun_shadow_cascade_ranges(SunShadowView& f, const void* a1, const void* a2)
         const float near0 = f.cascade_near[0];
         const float split1 = f.cascade_near[1];                            // ldp s0, s1, [x8]
         const float margin0 = n - 1 == 0 ? 0.0f : f.near_far_margin[0];
-        const float far0 = split1 + margin0;                               // fadd s1, s1, s2
+        const float far0 = a64::fadd(split1, margin0);                               // fadd s1, s1, s2
         sun_shadow_cascade_setup(near0, far0, f.same_point_epsilon, f.records, f.fit_state, a1, a2);   // 0x80732fc4
         if (n != 1) {
             // cascade k + 1 for k = 0 .. n - 2 (0x80732fe4..0x80733040; F's fields re-read per cascade)
@@ -35,9 +38,9 @@ void sun_shadow_cascade_ranges(SunShadowView& f, const void* a1, const void* a2)
                 const float* splits = f.cascade_near + k;
                 const float* margins = f.near_far_margin + k;
                 const float margin = margins[1];
-                const float near_k = splits[1] - margin;                   // fsub s0, s0, s1
+                const float near_k = a64::fsub(splits[1], margin);                   // fsub s0, s0, s1
                 const float far_margin = last == k ? 0.0f : margin;        // fcsel s1, s8 (+0.0), s1, eq
-                const float far_k = splits[2] + far_margin;                // fadd s1, s2, s1
+                const float far_k = a64::fadd(splits[2], far_margin);                // fadd s1, s2, s1
                 sun_shadow_cascade_setup(near_k, far_k, f.same_point_epsilon, record, f.fit_state, a1, a2);
                 k = next;
             } while (count != k);

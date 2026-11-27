@@ -2289,3 +2289,14 @@
 800738e0 draw_queues_build                # hr/port/render/draw_queue_build.h: (M) the layers' view queues: setup (f_80279140), per view the material groups and the non-empty queues listed (sorted by count), per queue the sort keys, flags, masks and the sort by key, then f_80074b60; called by both job schedulers
 80073410 material_groups_build            # hr/port/render/draw_queue_build.h: (V+0x7d8, view) the view's material groups over two queues' records (record +0xc = group), sorted by depth then min key
 835c3d30 record_heap_sort                 # hr/port/render/draw_queue_build.h: (records, n) heap sort of record pointers, ascending by the u64 sort key (draw queue sort modes 2..4)
+80730cc0 sun_light_fit_set                # hr/port/shadow/sun_shadow_view_update.cpp: the fit state's light view (LookAt from the origin along the light direction, up from the cross with (0, 0, -1) or a fallback) and projection (identity, [2][2] = -1)
+83566020 sun_shadow_bodies_clip           # hr/port/shadow/sun_shadow_view_update.cpp: every cascade record's body clipped by the negated plane (f_83566660 inlined, then f_835671e0)
+807319e0 shadow_target_sync               # hr/port/shadow/shadow_target_sync.cpp: the sun shadow target's texture descriptors from the graphics globals' source, the view id released / referenced in the texture manager
+80732900 cascade_records_fit              # hr/port/shadow/cascade_record_fit.cpp: per cascade, cascade_record_fit with the texel pair (F+0x408 / F+0x310, F+0x428 / F+0x310) and the LiSPSM offsets (near on cascade 0, far on the last)
+807329e0 cascade_record_fit               # hr/port/shadow/cascade_record_fit.cpp: the record's light-space box union, the body clips, sun_shadow_lispsm_fit, and the shadow texture matrix R+0x2a8 = depth bias x planes_proj x light_view
+83566090 record_box_merge                 # hr/port/shadow/cascade_record_fit.cpp: a box merged into the record's boxes[6 + k]
+83566fc0 shadow_body_clip_faces           # hr/port/shadow/cascade_record_fit.cpp: the body clipped by the masked faces of an 8-corner box (each face plane oriented away from the centre)
+83566d00 shadow_body_clip_box_projected   # hr/port/shadow/cascade_record_fit.cpp: a box's corners through a 4x4 with the divide, then shadow_body_clip_faces
+83566e20 shadow_body_clip_box_affine      # hr/port/shadow/cascade_record_fit.cpp: a box's corners through a 3x4, then shadow_body_clip_faces
+83566c90 shadow_body_clip_frustum         # hr/port/shadow/cascade_record_fit.cpp: the unit cube through a 4x4's inverse, then shadow_body_clip_box_projected
+80359c80 direct_projection_set            # hr/port/shadow/cascade_cameras_bind.cpp: a direct projection's matrix (+0x98) with a rotation (1..5 swap / negate rows 0 and 1), dirty bytes +8 / +0xf0

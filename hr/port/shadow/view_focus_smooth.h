@@ -1,6 +1,6 @@
 // Verified against 0x8035d270..0x8035d3d0 by line on 2026-11-27 (operand order, load / store widths, the hooks'
 // arguments): 0 deviations fixed. Differential test hr/port/tests/view_focus_smooth/ (the image's math_powf run in the
-// emulator): 88 / 88, seeds 1..3, 0 differ, 14 / 14 mutations.
+// emulator): 88 / 88, seeds 1..3, 0 differ, 14 / 14 mutations. math_powf is called as hr/port/math/powf.cpp (no hook).
 // view_focus_smooth 0x8035d270 (88 instructions, 0x8035d270..0x8035d3d0, whole), from scene_resolution_update
 // 0x831f3200 (bl at +0x6a4: x0 = [scene+0xb78], w1 the view index, x2 the focus owner, s0 = [[g_84c9e890]+0x10],
 // the frame step).
@@ -56,18 +56,22 @@ static_assert(offsetof(FocusMatrixObject, matrix) == 0x8);
 struct FocusOwner {
     uint8_t unk_0[0x78] = {};
     const FocusMatrixObject* transform = nullptr;   // +0x78
-    uint8_t unk_80[0xa] = {};
+    const void* projection = nullptr;     // +0x80: the projection object (sun_shadow_view_update)
+    uint8_t unk_88[2] = {};
     uint16_t flags = 0;                   // +0x8a: & 0x21 and bit 1: the attachment's matrix
     uint8_t unk_8c[0x1f0 - 0x8c] = {};
-    const uint8_t* attachment = nullptr;  // +0x1f0: its 3x4 at +0x10
+    const uint8_t* attachment = nullptr;  // +0x1f0: its 3x4 at +0x10 (its projection object at [+0x160]: the view
+                                          // update)
+    // Read by sun_shadow_view_update only (view_focus_smooth's callers may pass a shorter object):
+    uint8_t unk_1f8[0x8e9 - 0x1f8] = {};
+    uint8_t unk_8e9 = 0;                  // +0x8e9: bit 3: the view update's override does not allocate
 };
-static_assert(offsetof(FocusOwner, transform) == 0x78 && offsetof(FocusOwner, flags) == 0x8a &&
-              offsetof(FocusOwner, attachment) == 0x1f0);
+static_assert(offsetof(FocusOwner, transform) == 0x78 && offsetof(FocusOwner, projection) == 0x80 &&
+              offsetof(FocusOwner, flags) == 0x8a && offsetof(FocusOwner, attachment) == 0x1f0 &&
+              offsetof(FocusOwner, unk_8e9) == 0x8e9);
 
 // ---- hooks ----------------------------------------------------------------------------------------------------
 
-/// math_powf 0x85751000 (sdk powf): x^y
-float focus_powf(float x, float y);
 /// mtx34_inverse 0x8035d5a0 (sp, matrix): the 3x4 inverse into `out` (the return value is not read; a singular
 /// matrix leaves `out` as it was: the stack's residue, U; the port's out starts at zero)
 void focus_mtx34_inverse(float out[3][4], const float in[3][4]);

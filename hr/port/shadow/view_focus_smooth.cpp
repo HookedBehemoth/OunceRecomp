@@ -5,6 +5,7 @@
 
 #include "port/math/a64_arith.h"
 #include "port/math/a64_fused.h"
+#include "port/math/powf.h"
 
 namespace hr::port::shadow {
 
@@ -22,7 +23,7 @@ void view_focus_smooth(FocusSet& d, uint32_t view_index, const FocusOwner* owner
         reinterpret_cast<uintptr_t>(views) +
         static_cast<uintptr_t>(static_cast<int64_t>(static_cast<int32_t>(view_index < count ? view_index : 0)) * 0x28));
     const float target = r->target;                                     // ldr s8, [x21, #8]
-    const float p = focus_powf(base, step);                             // bl math_powf (s0, s1 = step)
+    const float p = math::math_powf(base, step);                             // bl math_powf (s0, s1 = step)
     const float smoothed = r->smoothed;                                 // ldr s1, [x21, #0xc]
     const float w = fsub(1.0f, p);
     const float diff = fsub(target, smoothed);

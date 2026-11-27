@@ -171,8 +171,11 @@ struct ViewElement {
     uint64_t unk_5e8 = 0;                        // +0x5e8: pass_draw_inline's last argument
     PassQueue* queues = nullptr;                 // +0x600
     PassEntry passes[kPassEntries];              // +0x3828
+    uint32_t unk_54d8 = 0;                       // +0x54d8: written by f_8027d960 (job_phase_per_list's case 4); bit
+                                                 // 14 (byte +0x54d9 bit 6): passes 0xf, 0x11 (render/pass_setup.h)
     uint16_t unk_54dc = 0;                       // +0x54dc: bit 11: indices 5, 6 use queue 5 (else 0)
     int8_t queue_set = 0;                        // +0x54df: render_pass_desc_init's queue set (clamped)
+    uint8_t unk_5228 = 0;                        // +0x5228: bit 0: f_8360e020's third test (render/pass_setup.h)
     static constexpr uint16_t kQueue5ForIndices5And6 = 1u << 11;
 };
 
@@ -293,6 +296,7 @@ struct ShadowSettings {
     int32_t map_width_bits = 0;      // +0x1a18: the other shadows' reference width (an integer read as float bits)
     int32_t map_height_bits = 0;     // +0x1a38
     uint8_t unk_19f8 = 0;            // +0x19f8: bit 0: the sun shadow off
+    uint8_t unk_520 = 0;             // +0x520: 1: the static depth shadow pass (index 0; render/pass_setup.h)
 };
 
 struct ShadowModule {
@@ -309,6 +313,10 @@ struct ShadowModule {
     PassSlot* slots = nullptr;       // +0x600
     uint32_t entry_count = 0;        // +0xee8
     const ShadowEntry* entries = nullptr;   // +0xef0
+    // Added with render/pass_setup.cpp (the static depth shadow pass, index 0):
+    uint32_t unk_e08 = 0;            // +0xe08: the key's byte +0xb8 (f_80555e40)
+    int32_t unk_e14 = 0;             // +0xe14: the key's scissor and viewport size (both axes)
+    uint8_t unk_e2c = 0;             // +0xe2c: bits 0, 1: the pass is made (with flags bit 0, unk_520 and 54dc bit 2)
 };
 
 }  // namespace hr::port::shadow
