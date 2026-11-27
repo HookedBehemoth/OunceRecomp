@@ -1,4 +1,4 @@
-// UNVERIFIED (see surface_sim_update.h)
+// Verified by line on 2026-11-27 (see surface_sim_update.h)
 #include "port/water/surface_sim_update.h"
 
 #include <bit>
@@ -45,29 +45,36 @@ bool name_equals(const char* a, const char* b) {
     return false;
 }
 
-/// The handle's release (0x8048dd90..0x8048ddb0 + 0x8048e3e4..0x8048e49c; the same at 0x8048e0f4): refcount - 1;
-/// at 1 the release queue takes it: the name buffer terminated, its hash pushed into the ring, then the count set 0
+/// The handle's release (0x8048dd90..0x8048ddb0 + 0x8048e3e4..0x8048e49c; the same at 0x8048e0f4 + 0x8048e76c..
+/// 0x8048e81c): refcount - 1; at 1 the release queue takes it: the name buffer terminated, its hash pushed into the
+/// ring, then the count set 0 when it is still 1, else (a callee changed it) the decrement again (b B53 -> B51)
 void handle_release(StageHandle* h, const WaterSimGlobals& g) {
-    if (h->refcount - 1 != 0) {                                // subs w9, w8, #1; b.eq
-        h->refcount = h->refcount - 1;                         // cas w8 -> w9 (single-threaded: succeeds)
-        return;
-    }
-    ReleaseQueue* q = *g.release_queue;
-    if (sim_release_accepts(q->filter, h)) {
-        h->name_buffer[(int64_t)h->name_length - 1] = 0;       // ldrsw; sturb wzr, [x8, #-1]
-        const char* name = h->name_buffer;                     // reloaded (ldr x24, [x20, #0x38])
-        const uint64_t seed = sim_handle_hash_seed(h->node);
-        const uint64_t hash = sim_hash_murmur64a_cstr(name, seed);
-        if (hash != 0) {
-            const uint32_t head = q->head;
-            const int32_t cap = q->capacity;
-            if ((int32_t)(head - q->tail) < cap) {             // sub w9, w10, w9; cmp; b.ge (signed)
-                q->head = head + 1;                            // cas head -> head + 1 (succeeds)
-                q->ring[(uint32_t)(q->capacity - 1) & head] = hash;   // cap reloaded; and; str [x8, w9, uxtw #3]
+    for (;;) {
+        const int32_t r = h->refcount;                         // ldr w8, [x20, #0x164]
+        if (r - 1 != 0) {                                      // subs w9, w8, #1; b.eq
+            h->refcount = r - 1;                               // cas w8 -> w9 (single-threaded: succeeds)
+            return;
+        }
+        ReleaseQueue* q = *g.release_queue;
+        if (sim_release_accepts(q->filter, h)) {
+            h->name_buffer[(int64_t)h->name_length - 1] = 0;   // ldrsw; sturb wzr, [x8, #-1]
+            const char* name = h->name_buffer;                 // reloaded (ldr x24, [x20, #0x38])
+            const uint64_t seed = sim_handle_hash_seed(h->node);
+            const uint64_t hash = sim_hash_murmur64a_cstr(name, seed);
+            if (hash != 0) {
+                const uint32_t head = q->head;
+                const int32_t cap = q->capacity;
+                if ((int32_t)(head - q->tail) < cap) {         // sub w9, w10, w9; cmp; b.ge (signed)
+                    q->head = head + 1;                        // cas head -> head + 1 (succeeds)
+                    q->ring[(uint32_t)(q->capacity - 1) & head] = hash;   // cap reloaded; and; str [x8, w9, uxtw #3]
+                }
             }
         }
+        if (h->refcount == 1) {                                // cas 1 -> 0; cmp w9, #1; B53 cset eq
+            h->refcount = 0;
+            return;
+        }
     }
-    if (h->refcount == 1) h->refcount = 0;                     // cas 1 -> 0
 }
 
 }  // namespace
@@ -83,7 +90,7 @@ const void* sim_param_parent(const ParamHeader* n, SimParamType type) {
 
 const float* water_sim_param_normal_height(const WaterSimParam* p) {
     if (owns(p, WaterSimParamOwn::kNormalHeight)) return &p->normal_height;
-    const auto* q = static_cast<const WaterSimParam*>(sim_param_parent(&p->h, SimParamType::kEnvParam));
+    const auto* q = static_cast<const WaterSimParam*>(sim_param_parent(&p->h, SimParamType::kWaterSimParam));
     return q ? water_sim_param_normal_height(q) : &p->normal_height;
 }
 
@@ -191,9 +198,9 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
     rec->centre_z = cz;
 
     // B12..B18: SimulationSpeed / SubStep
-    const WaterSimParam* p = walk(sim->param_holder->param, WaterSimParamOwn::kSimulationSpeed, SimParamType::kEnvParam);
+    const WaterSimParam* p = walk(sim->param_holder->param, WaterSimParamOwn::kSimulationSpeed, SimParamType::kWaterSimParam);
     const float speed = p->simulation_speed;                   // s12
-    p = walk(sim->param_holder->param, WaterSimParamOwn::kSubStep, SimParamType::kEnvParam);
+    p = walk(sim->param_holder->param, WaterSimParamOwn::kSubStep, SimParamType::kWaterSimParam);
     const float sub = (float)p->sub_step;                      // scvtf
     const int32_t old_x = rec->origin_x, old_z = rec->origin_z;   // w26, w25
     // the floor: fcvtzs, minus 1 when the value is not whole and below 0 (fccmp with 0 after fcmp: lt, NaN too)
@@ -289,22 +296,22 @@ void water_surface_sim_update(WaterSurfaceSim* sim, const SimFrame* frame, const
 
     // B59..B77: the parameter words
     const float one = 1.0f;
-    p = walk(sim->param_holder->param, WaterSimParamOwn::kVelocityDamping, SimParamType::kEnvParam);
+    p = walk(sim->param_holder->param, WaterSimParamOwn::kVelocityDamping, SimParamType::kWaterSimParam);
     cubo.velocity_damping = a64::fmadd(a64::fsub(p->velocity_damping, one), step, one);
-    p = walk(sim->param_holder->param, WaterSimParamOwn::kHeightDamping, SimParamType::kEnvParam);
+    p = walk(sim->param_holder->param, WaterSimParamOwn::kHeightDamping, SimParamType::kWaterSimParam);
     cubo.height_damping = a64::fmadd(a64::fsub(p->height_damping, one), step, one);
     cubo.step = step;
-    p = walk(sim->param_holder->param, WaterSimParamOwn::kNormalOffset, SimParamType::kEnvParam);
+    p = walk(sim->param_holder->param, WaterSimParamOwn::kNormalOffset, SimParamType::kWaterSimParam);
     cubo.normal_offset = p->normal_offset;
     cubo.time = sim->time;
-    p = walk(sim->param_holder->param, WaterSimParamOwn::kVelocityDiff, SimParamType::kEnvParam);
+    p = walk(sim->param_holder->param, WaterSimParamOwn::kVelocityDiff, SimParamType::kWaterSimParam);
     cubo.velocity_diff = p->velocity_diff;
-    p = walk(sim->param_holder->param, WaterSimParamOwn::kHeightDiff, SimParamType::kEnvParam);
+    p = walk(sim->param_holder->param, WaterSimParamOwn::kHeightDiff, SimParamType::kWaterSimParam);
     cubo.one = 1.0f;
     cubo.height_diff = p->height_diff;
     cubo.normal_height8 = a64::fmul(*water_sim_param_normal_height(sim->param_holder->param), 8.0f);
     cubo.zero_34 = 0;
-    p = walk(sim->param_holder->param, WaterSimParamOwn::kWaterDepth, SimParamType::kEnvParam);
+    p = walk(sim->param_holder->param, WaterSimParamOwn::kWaterDepth, SimParamType::kWaterSimParam);
     cubo.zero_40[0] = cubo.zero_40[1] = cubo.zero_40[2] = cubo.zero_40[3] = 0;
     cubo.centre_x = cx;
     cubo.height = height;

@@ -1,5 +1,5 @@
 // UNVERIFIED actor_records_read_a 0x82c1d750: the flip 0x82c1d794..0x82c1d7c0 and the count reset 0x82c1dc7c..
-// 0x82c1dedc (tests/gather_list_reset)
+// 0x82c1dedc. Unicorn test tests/gather_list_reset: 5000 cases on seeds 1..3, 0 differ
 //
 // The CPU writer of the moss and forest mesh stages' gsys_user3 (STOPGAP(moss-user3)). Those drawers (0x82c024f0,
 // foliage_forest_draw) bind name 4 = b+0x1b0, b = [mgr+0x338] the foliage culling object b: the block ring of the
@@ -35,7 +35,7 @@ struct GatherList {
     uint8_t flag = 0;                     // byte [L]: 1 also resets members 1 and 4
     uint32_t ring_count = 0;              // [L+0x14]: the flip needs >= 2
     uint32_t cur = 0;                     // [L+0x18]
-    std::vector<GatherBlock> ring;        // [L+0x28], [L+0x20] entries
+    std::vector<GatherBlock> ring;        // [L+0x28], [L+0x20] entries (ring[0] must exist: read when [L+0x20] is 0)
 };
 
 /// Step 1: the flip; returns the selected block's index (step 2's c)

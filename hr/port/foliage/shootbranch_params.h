@@ -1,4 +1,6 @@
-// UNVERIFIED vegetation_shootbranch_params 0x80cabe50 (1759 instructions, whole; tests/shootbranch_params)
+// UNVERIFIED vegetation_shootbranch_params 0x80cabe50 (1759 instructions, whole). Unicorn test tests/shootbranch_params:
+// 300 cases (about 10000 records) on seeds 1..3, 0 differ; it also shows node_tree_value = vegetation_param_id_lookup(
+// the map mgr+0x940, name) and the extra's j = param_id_map_find(the map mgr+0xa60, key) for the inline probes.
 //
 // vegetation_shootbranch_params(mgr, log) (from vegetation_shoot_param_pack 0x80cb14e0): for each ShootBranch
 // parameter id i < [mgr+0x828] (i <= 0x7f) whose handle [mgr+0x848][i] (i < (int32_t)[mgr+0x840]) and its +0x150
@@ -44,7 +46,7 @@ namespace hr::port::foliage {
 struct ShootBranchSource {
     bool present = false;                 // the handle [mgr+0x848][i] and its +0x150 resource are set
     const ResParamNode* res = nullptr;    // the +0x150 resource (the ShootBranch cast's walk)
-    int32_t node_tree_value = 0;          // the mgr+0x940 map's value for the name, or 0 (empty name / not found)
+    int32_t node_tree_value = 0;          // vegetation_param_id_lookup(the map mgr+0x940, f_82c12dc0(res)'s name)
     int32_t leaf_lookup = 0;              // vegetation_shootleaf_id_lookup's result, or 0 when the list is empty
     uint32_t tex_id = 0;                  // [f_80cb21f0(mgr+0x6a0, name)] or 0 when null
     float f_81039000 = 0;                 // [f_81039000(res)]

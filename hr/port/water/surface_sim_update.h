@@ -1,12 +1,14 @@
-// UNVERIFIED: not yet verified line by line (ported from the asm of 0x8048d9a0 .. 0x8048e938, its getters 0x8048e940,
-//   0x8048e9a0, 0x8048d940, 0x8048f3f0, 0x8048f450 and the parent functions 0x80839480, 0x80839a90, 0x831db490,
-//   0x82bf1860 whole, `tools/re/re --game games/oot fn`). Differential test: tests/water_surface_sim_update.
+// Verified against 0x8048d9a0..0x8048e938, the getters 0x8048e940, 0x8048e9a0, 0x8048d940, 0x8048f3f0, 0x8048f450 and
+//   the parent functions 0x80839480, 0x80839a90, 0x831db490, 0x82bf1860 by line on 2026-11-27: 2 deviations fixed (the
+//   WaterSurfaceSimulationParam walks and water_sim_param_normal_height cast to their own type, not the env node's:
+//   kWaterSimParam; the stage handle's release decrements again when its count is no longer 1 at the final cas).
+//   Differential test: tests/water_surface_sim_update.
 //
 // Translation unit: water_surface_sim_update 0x8048d9a0 (999 instructions) with the parameter getters next to it
 // (water_sim_param_normal_height 0x8048e940, scene_stage_param_word_2c4 0x8048e9a0, scene_stage_param_name 0x8048d940,
 // scene_env_param_string_38 0x8048f3f0, scene_param_int_sum 0x8048f450: 23 / 23 / 23 / 23 / 34 instructions, the getters of the
-// scene environment's unit 0x8048d940..0x8048f4d8), and the four parent functions (one body, other units: see
-// sim_param_parent) the getters call. docs/graphics/water.md "The cUBO" describes the result.
+// scene environment's unit 0x8048d940..0x8048f4d8), and the four parent functions (one logic with three type statics,
+// other units: see sim_param_parent) the getters call. docs/graphics/water.md "The cUBO" describes the result.
 //
 // water_surface_sim_update(sim, frame, view) runs from scene_env_procedural_update (0x804947d8, port/env/env_update.cpp
 // calls it as a hook) with the water surface simulation [scene+0xc58]. When the sim is set up (b[sim+0xc] == 1) (C):
@@ -32,7 +34,9 @@
 //      copied there and the range flushed when the pool is CPU-cached.
 //   7. sim+0x1e0 += f; sim+0x1c0 / +0x1c4 = the origin / 16, +0x1c8 / +0x1cc = 1/16; flags |= 8.
 // The cUBO words the code does not write (0x7c always, 0x50..0x6f without the stage) are the caller's stack residue:
-// the port leaves the frame's bytes as passed in.
+// the port leaves the frame's bytes as passed in. (C: the frame is sp - 0x120, the cUBO sp+8..+0x87; the only stores
+// into it are 0x8048da84 (sp+8, the "Main" pointer, overwritten by 0x8048de74), 0x8048de74..0x8048e04c (all words but
+// 0x50..0x6f and 0x7c) and scene_env_height_map_params' two outputs (sp+0x58 / +0x68); the callees' frames lie below.)
 //
 // Float arithmetic: port/math/a64_arith.h (the A64 NaN results; the tests give NaN and inf cameras and parameters).
 //
@@ -371,10 +375,13 @@ static_assert(sizeof(SimCubo) == 0x80);
 
 // ---- the integration (externs) --------------------------------------------------------------------------------------
 
-/// The vfunc 0 casts' types (the type statics: kEnvParam g_84ca9af0 / g_84ca2d68 (each [g_84c9dbd8] + 0x10),
-/// kStageParam g_84c9e838 ([g_84c9e848] + 0x10, = &g_849a5bb0 as scene_stage_param_parent_b stores it)); the guard's
-/// first-time init has no effect on the result
-enum class SimParamType : uint8_t { kEnvParam, kStageParam };
+/// The vfunc 0 casts' types: the type statics' addresses, compared by address in the casts (C: f_831da810 cmp x1,
+/// [g_84ca9af0]): kEnvParam 0x84e41658 (g_84ca2d68: scene_env_param_parent_b and the walk at 0x8048e868, the env node's
+/// type, f_831dbd10 "MultiLayeredMapHeight"), kStageParam 0x84df44c0 (g_84c9e838: f_80839480, scene_stage_param_parent_b
+/// and the casts at 0x8048dc38 / 0x8048e080), kWaterSimParam 0x84e5e1b0 (g_84ca9af0: water_sim_param_parent and the eight
+/// walks inlined here). Each static holds [g_84c9dbd8] + 0x10 (env, water sim) or [g_84c9e848] + 0x10 = &g_849a5bb0
+/// (stage); the guard's first-time init has no effect on the result
+enum class SimParamType : uint8_t { kEnvParam, kStageParam, kWaterSimParam };
 /// [[object]+0] (object, &type static): the object as a node of the type, or null
 const void* sim_param_cast(const void* object, SimParamType type);
 /// f_8035a0f0 (manager, &name): the camera of that name (kNameMain: the image's "Main"), or null
@@ -398,10 +405,11 @@ inline constexpr uint64_t kIntParamDefaultGetters[3] = {0x834afa20u, 0x834b03c0u
 
 // ---- the functions --------------------------------------------------------------------------------------------------
 
-/// The parent functions f_80839480, scene_stage_param_parent_b 0x80839a90 (kStageParam),
-/// water_sim_param_parent 0x831db490, scene_env_param_parent_b 0x82bf1860 (kEnvParam) (44 instructions each, one body; called
+/// The parent functions f_80839480, scene_stage_param_parent_b 0x80839a90 (kStageParam), water_sim_param_parent
+/// 0x831db490 (kWaterSimParam), scene_env_param_parent_b 0x82bf1860 (kEnvParam) (44 / 43 / 44 / 44 instructions; called
 /// with node + 0x10): the parent when the node has a link, the link's block is set, its generation is the node's and
-/// its object is set; then the object's cast; null otherwise
+/// its object is set; then the object's cast; null otherwise. (C: the same logic in each; they differ in the type
+/// static, the guard's init (0x80839a90 stores the literal &g_849a5bb0, the value the others compute) and the frame.)
 const void* sim_param_parent(const ParamHeader* n, SimParamType type);
 
 /// water_sim_param_normal_height 0x8048e940: &NormalHeight of the first node up the parents with its own byte
