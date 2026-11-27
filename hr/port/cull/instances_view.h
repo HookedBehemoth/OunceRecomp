@@ -54,6 +54,7 @@
 
 #include <cstdint>
 
+#include "port/cull/bookkeeping.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/occluder_sphere.h"
 #include "port/cull/types.h"
@@ -149,8 +150,13 @@ struct ReadbackSet {
 
 /// The system values the cull reads (besides lod::LodGlobals)
 struct CullGlobals {
-    VisibleEntry* arena_cursor = nullptr;     // [[g_84cb5a10] + 0x18·arena + 0x10]
+    VisibleEntry* arena_cursor = nullptr;     // [[g_84cb5a10] + 0x18·arena + 0x10] (ArenaGlobals::slots[arena].cursor)
     uint32_t frame_parity = 0;                // w[[[g_84ca6db8]]+0xc] (bit 0, I)
+    // the template entries' bookkeeping (cull/bookkeeping.h; cull_instances_view (entry 76) calls the
+    // cull_arena_commit hook instead)
+    LodFlushGlobals lod_flush;                // instance_lod_flush (the last-view entries)
+    ArenaGlobals arena;                       // arena_commit
+    BookkeepingHooks* hooks = nullptr;
 };
 
 /// The query object's adjust record for an instance (sp+0xb0..+0xf7)
@@ -168,9 +174,10 @@ struct InstanceQuery {
 /// Hook (virtual, [[model+0x90]+0] called with model+0x90 and the record): may rewrite the sphere copy
 void query_object_adjust(const void* query_object, InstanceQuery& args);
 
-/// Hook: cull_arena_commit 0x81236090 (45 instructions, 127 callers): commits the list's count · 0x28 bytes of the
-/// arena slot (the cursor advances and is 64-byte aligned) and updates the slot's per-core low-water mark; no
-/// draw-set effect
+/// Hook: cull_arena_commit 0x81236090 (45 instructions, 127 callers) for cull_instances_view (entry 76, which hr's
+/// renderer runs without an arena): commits the list's count · 0x28 bytes of the arena slot (the cursor advances and
+/// is 64-byte aligned) and updates the slot's per-core low-water mark; no draw-set effect. Ported as arena_commit
+/// (cull/bookkeeping.h), which the template entries call.
 void cull_arena_commit(const VisibleList& list, int32_t arena);
 
 /// cull_instances_view 0x8363c470 (entry 76): true when some instance stayed visible (ctx.mask the OR of their masks)
@@ -203,10 +210,9 @@ QueryRecordTail& instance_record_tail(Instance& i, uint32_t view);
 /// The pointer [I+0x90] (game logic, the owner unknown)
 NearViewBits* instance_depth_bits(const Instance& i);
 
-/// Hook: cull_instance_lod_flush 0x835b21f0: returns at once unless InstanceFlag::kLodChanged; then stores the LOD
-/// nibbles into the instance's slot of the buffers of [I+0x10] (slot (b[I+0x88] >> 2 & 3) · h[I+0x84] + (b[I+0x88]
-/// & 3), the stride (w[+0x40] + 0xff) & ~0xff; the first store at 0x835b2288 read, the rest of its body not)
-void cull_instance_lod_flush(Instance& i);
+/// Hook: the instance's buffer [I+0x10] (Instance::unk_10 holds its address) as instance_lod_flush (cull/bookkeeping.h)
+/// reads it; called only with InstanceFlag::kLodChanged
+const LodBuffer& instance_lod_buffer(const Instance& i);
 
 /// One entry e (0..127)
 template <uint32_t E>

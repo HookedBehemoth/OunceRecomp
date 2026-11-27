@@ -1,4 +1,9 @@
-// UNVERIFIED (line verification pending; tested by emulation: hr/port/tests/cull_view_setup)
+// Verified against 0x807cd670..0x807cdc4c by line on 2026-11-27: 0 deviations fixed. Confirmed: the slot index csel lo
+//   (unsigned) and smaddl (signed); VR+0x22c read before any store; the 56 frustum words (+0x60 / +0x2f0 + 0x480k,
+//   k < 28); the view bit's lsl by register (mod 32) in both tests; flags bit 2 from the low byte of vd+0x54dc; b.lt on
+//   w V+0x700 (signed), which the record clears (+0x6e8 / +0x6f0 / +0x704 / +0x718) do not touch; the six records'
+//   stores. Tested by emulation: hr/port/tests/cull_view_setup.
+//   C: every [vd+0x18] load is re-read after the slot stores (VR read once here: the same value unless V overlaps vd).
 //
 // Ports: cull_view_setup 0x807cd670 (375 instructions; one caller, job_calc_runner 0x800998a0 at +0x968 with
 // x0 = L+0x31f8, x1 = L, x2 = vd; the caller does not read x0 after it).

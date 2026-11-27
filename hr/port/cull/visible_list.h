@@ -75,10 +75,16 @@ struct QueryObject {
     uint32_t passed_views_second = 0; // +0x28: the view bits of the second slot's
 };
 
+struct QueryPool;
+struct QueryAllocGlobals;
+struct BookkeepingHooks;
+
 /// The system values the bookkeeping reads
 struct QueryGlobals {
-    uint32_t frame = 0;               // w[[g_84ca6db8]+0xc]: the frame counter
-    uint64_t pool = 0;                // g_84ea2cc8: the query pool (passed to the allocator)
+    uint32_t frame = 0;               // w[[g_84ca6db8]+0xc]: the frame counter ([g_84ca6db8] = &g_84e9fc78)
+    QueryPool* pool = nullptr;        // [g_84cb5640] = g_84ea2cc8: the query pool (cull/bookkeeping.h)
+    const QueryAllocGlobals* alloc = nullptr;   // the allocator's system values (cull/bookkeeping.h)
+    BookkeepingHooks* hooks = nullptr;          // the NVN procs and thread queries of the bookkeeping
 };
 
 /// Hook (virtual, [[model]+0x1e8] called with the model): the model's query object count
@@ -90,14 +96,9 @@ QueryObject* model_query_object(const void* model, int32_t j);
 /// Hook: the block a handle (InstanceViewRecord::query_block / QueryRecordTail::previous_block) names, or null for 0
 const QueryBlock* query_block_from_handle(uint64_t handle);
 
-/// Hook: cull_query_result_read 0x8356ae30 (42 instructions): the 64-bit result of slot (a3 + a2·slots_per_row) of
-/// block B (from [B+0x30] + 0x20·slot, the CPU-visible copy of the GPU's report; the cache invalidated first);
-/// returns res != 0
-bool cull_query_result_read(const QueryBlock* b, uint64_t& res, int32_t a2, int32_t a3);
-
-/// Hook: cull_query_block_alloc 0x8366d570 (170 instructions, 34 callers): a new block of `slots` query slots from
-/// the pool (pool+0x18 the ring cursor, the block's report memory zeroed, its frame word set): the handle
-uint64_t cull_query_block_alloc(uint64_t pool, int32_t slots);
+/// Hook: the handle of a block (its engine address; the inverse of query_block_from_handle). The blocks come from
+/// query_block_alloc (cull/bookkeeping.h), which cull_query_rotate calls; query_result_read reads their reports.
+uint64_t query_block_handle(const QueryBlock& b);
 
 /// cull_query_rotate 0x8366cb40 (pair false) / cull_query_rotate_pair 0x8366cdc0 (pair true) on the record q and its
 /// tail x for the view

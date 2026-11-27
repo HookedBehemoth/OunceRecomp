@@ -1,4 +1,4 @@
-// cull_view_setup 0x807cd670; the overview is in cull/view_setup.h. UNVERIFIED.
+// cull_view_setup 0x807cd670; the overview is in cull/view_setup.h (verified by line).
 // The B<n> names are the basic blocks `tools/re/re --game games/oot fn 0x807cd670` prints.
 #include "port/cull/view_setup.h"
 

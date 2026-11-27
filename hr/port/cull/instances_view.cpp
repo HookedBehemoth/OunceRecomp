@@ -217,6 +217,12 @@ bool cull_instances_view(const InstanceCullModel& model, InstanceCullContext& ct
 namespace {
 
 /// The first view's tail on an instance record (as the model view loop's on its model-level record)
+/// cull_instance_lod_flush 0x835b21f0 (inlined in 79 / 111 after the tbnz on h[I+0x86] bit 5, the same test the
+/// function starts with)
+void lod_flush(Instance& I, const CullGlobals& cg) {
+    if (I.flags & InstanceFlag::kLodChanged) instance_lod_flush(I, instance_lod_buffer(I), cg.lod_flush, *cg.hooks);
+}
+
 template <bool G0, bool G1>
 void record_tail(const InstanceCullArgs& a, Instance& I, InstanceViewRecord& rec, uint32_t view, const QueryGlobals& qg) {
     QueryRecordTail& x = instance_record_tail(I, view);
@@ -230,7 +236,8 @@ void record_tail(const InstanceCullArgs& a, Instance& I, InstanceViewRecord& rec
         x.readback_frame = 0;
         const int32_t slots = (int32_t)((uint32_t)model_query_count(a.self) * (uint32_t)a.count);
         rec.query_slot_count = (uint32_t)slots;
-        rec.query_block = slots >= 1 ? cull_query_block_alloc(qg.pool, slots) : 0;   // 0x8363bb68
+        rec.query_block =
+            slots >= 1 ? query_block_handle(query_block_alloc(*qg.pool, slots, *qg.alloc, *qg.hooks)) : 0;   // 0x8363bb68
     } else {
         rec.query_slot_count = 0;                                                // entry 66
         rec.query_block = 0;
@@ -287,11 +294,11 @@ bool cull_instances_view_entry(const InstanceCullArgs& a, const lod::LodGlobals&
             rec.visibility_mask = 0;
             if constexpr (First) record_tail<G0, G1>(a, I, rec, view, qg);
             if (!(I.flags & InstanceFlag::kDraw)) {
-                if constexpr (Last) cull_instance_lod_flush(I);                  // 0x8363caf8
+                if constexpr (Last) lod_flush(I, cg);                            // 0x8363caf8
                 continue;
             }
             if (!(I.view_mask & view_bit)) {                                     // b.eq 0x8363caf4 (entry 77)
-                if constexpr (Last) cull_instance_lod_flush(I);
+                if constexpr (Last) lod_flush(I, cg);
                 continue;
             }
 
@@ -416,7 +423,7 @@ bool cull_instances_view_entry(const InstanceCullArgs& a, const lod::LodGlobals&
             rec.visibility_mask = mask;
             lod::choose_instance_lod(rec, P, lg);
             cull_instance_lod_nibble_store(I, rec.lod, view, cg.frame_parity);
-            if constexpr (Last) cull_instance_lod_flush(I);                      // 0x8363cd38
+            if constexpr (Last) lod_flush(I, cg);                                // 0x8363cd38
             uint32_t m3 = rec.visibility_mask;
             if (m3 & ViewMask::kView) {
                 if (rec.occluder_bits == 0) {
@@ -442,7 +449,7 @@ bool cull_instances_view_entry(const InstanceCullArgs& a, const lod::LodGlobals&
             if (I.flags >> InstanceFlag::kContextBit & 1) ctx.flags = ctx.flags | kContextHadFlaggedInstance;
         }
     }
-    cull_arena_commit(L, a.arena);
+    arena_commit(L, a.arena, cg.arena, *cg.hooks);                              // 111: inline 0x83647cc0
     ctx.mask = (uint32_t)visible;
     return visible != 0;
 }

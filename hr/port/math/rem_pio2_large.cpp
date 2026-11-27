@@ -1,4 +1,4 @@
-// UNVERIFIED (tested by emulation: hr/port/tests/rem_pio2_large; line verification pending)
+// Verified by line on 2026-11-27 (see rem_pio2_large.h); tested by emulation: hr/port/tests/rem_pio2_large
 // Ports f_857528c0 (musl __rem_pio2_large), scalbn 0x8575b9a0 and math_floor 0x85754c00: see rem_pio2_large.h.
 #include "port/math/rem_pio2_large.h"
 

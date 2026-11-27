@@ -1,6 +1,6 @@
 // The per-view culls' bookkeeping (cull_query_block_alloc 0x8366d570, cull_query_result_read 0x8356ae30,
 // cull_instance_lod_flush 0x835b21f0, cull_arena_commit 0x81236090); the overview is in cull/bookkeeping.h.
-// UNVERIFIED. The B<n> names are the basic blocks `tools/re/re --game games/oot fn <address>` prints.
+// Verified by line (cull/bookkeeping.h). The B<n> names are the basic blocks `tools/re/re --game games/oot fn <address>` prints.
 #include "port/cull/bookkeeping.h"
 
 #include <cstring>

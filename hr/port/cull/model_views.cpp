@@ -35,7 +35,8 @@ void query_tail(ViewsModel& model, ModelLodBlock& T, uint32_t view, int32_t coun
         T.query_tail.readback_frame = 0;
         const int32_t slots = (int32_t)((uint32_t)model_query_count(model.self) * (uint32_t)count);
         T.record.query_slot_count = (uint32_t)slots;
-        T.record.query_block = slots >= 1 ? cull_query_block_alloc(g.query.pool, slots) : 0;
+        T.record.query_block =
+            slots >= 1 ? query_block_handle(query_block_alloc(*g.query.pool, slots, *g.query.alloc, *g.query.hooks)) : 0;
     } else {
         T.record.query_slot_count = 0;                                               // 0x8364fa54 / 0x8364fa78
         T.record.query_block = 0;

@@ -9,6 +9,7 @@
 #include <cstring>
 
 #include "port/a64.h"
+#include "port/cull/bookkeeping.h"
 #include "port/cull/cube_record.h"
 
 namespace hr::port::cull {
@@ -175,7 +176,7 @@ void cull_query_rotate(const void* model, InstanceViewRecord& q, QueryRecordTail
                     if (!(i < B->flag_count)) i = 0;
                     if (B->slot_flags[i] & kQuerySlotIssued) {
                         uint64_t res = 0;
-                        cull_query_result_read(B, res, 0, u2);             // 0x8366cc58
+                        query_result_read(*B, res, 0, u2, *g.hooks);       // 0x8366cc58
                         o->passed_views = merge_bit(o->passed_views, res, bit);
                         B = query_block_from_handle(x.previous_block);
                         cnt = B->slots_per_row;
@@ -186,7 +187,7 @@ void cull_query_rotate(const void* model, InstanceViewRecord& q, QueryRecordTail
                     if (!(i < B->flag_count)) i = 0;
                     if (B->slot_flags[i] & kQuerySlotIssued) {
                         uint64_t res = 0;
-                        cull_query_result_read(B, res, 0, u2);             // 0x8366ccc8
+                        query_result_read(*B, res, 0, u2, *g.hooks);       // 0x8366ccc8
                         sum = res + sum;
                         o->passed_views_second = merge_bit(o->passed_views_second, res, bit);
                     }
@@ -220,7 +221,8 @@ void cull_query_rotate(const void* model, InstanceViewRecord& q, QueryRecordTail
         const int32_t n2 = model_query_count(model);
         slots = (int32_t)(((uint32_t)n2 + (uint32_t)n) * (uint32_t)count); // 0x8366d00c
     }
-    q.query_block = slots >= 1 ? cull_query_block_alloc(g.pool, slots) : 0;   // 0x8366cd68..0x8366cd80
+    q.query_block = slots >= 1 ? query_block_handle(query_block_alloc(*g.pool, slots, *g.alloc, *g.hooks))
+                               : 0;                                        // 0x8366cd68..0x8366cd80
 }
 
 // ---- cull_visible_list_add 0x8366d170 ------------------------------------------------------------------------------
