@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against model_instance_setup 0x80513a54..0x80514048, 0x80514ce8..0x80514db8, model_lod_table_write 0x80516d50 and f_8051a590 by line on 2026-11-27: 0 deviations fixed
 //
 // The LOD fields of the model unit's info object Q = [[unit+0x78]+0x18] (the object model_unit_actor_info_flags
 // 0x80511b90 fills from the ActorInfo row): what model_instance_setup's user-data lookups

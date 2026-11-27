@@ -15,7 +15,7 @@
 #include <vector>
 
 #include "port/draw/nvn_types.h"
-#include "port/material_block.h"
+#include "port/render/cull_cpu_shapes.h"
 #include "port/vfx/agl_bind.h"
 #include "port/vfx/bind_hooks.h"
 #include "port/vfx/emitter_buffers.h"
@@ -207,16 +207,16 @@ struct Hooks final : VfxBindHooks {
 
 }  // namespace
 
-namespace hr::port {
-uint8_t* hook_nvn_buffer_map(uint64_t nvn_buffer) {
+namespace hr::port::render {
+uint8_t* nvn_buffer_map(uint64_t nvn_buffer) {
     g_hooks->log.entry(kBufferMap, {nvn_buffer});
     return P<uint8_t>(g_hooks->ret());
 }
-void hook_nvn_buffer_flush_mapped_range(uint64_t nvn_buffer, uint64_t offset, uint64_t size) {
+void nvn_buffer_flush_mapped_range(uint64_t nvn_buffer, uint64_t offset, uint64_t size) {
     g_hooks->log.entry(kBufferFlushMappedRange, {nvn_buffer, offset, size});
     g_hooks->ret();
 }
-}  // namespace hr::port
+}  // namespace hr::port::render
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;

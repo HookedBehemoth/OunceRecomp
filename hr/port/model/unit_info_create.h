@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against f_8051a590 0x8051a590..0x8051a770 by line on 2026-11-27: 0 deviations fixed
 //
 // f_8051a590 unit_info_create (121 instructions, 0x8051a590..0x8051a770, whole): the model's info object Q (0x98
 // bytes) with its defaults, its per-material records (0xc bytes each: {1.0, 0, 0}) when the model has materials, and

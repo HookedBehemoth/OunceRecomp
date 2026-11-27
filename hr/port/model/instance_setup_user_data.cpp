@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against model_instance_setup 0x80513a54..0x80514048 (with its out-of-line blocks) and 0x80514ce8..0x80514db8 by line on 2026-11-27: 0 deviations fixed
 // model_instance_setup's user data look-ups and the material state bit 24; the spans are in
 // model/instance_setup_user_data.h. Exactness: the trie walk's byte index is signed (asr, sxtw) and compared unsigned
 // with the length (b.ls: past the key reads bit 0); the skin count maximum is a signed csel gt over bytes; the

@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against f_8051a590 0x8051a590..0x8051a770 by line on 2026-11-27: 0 deviations fixed
 // f_8051a590 unit_info_create; the overview is in model/unit_info_create.h. Exactness: the material count is tested
 // signed (b.lt #1) and used as an unsigned 32-bit count (12·n from ubfiz / add uxtw); on the records' failure the
 // existing count is read with ldrsw (0 for a new Q); +0x28 / +0x30 / +0x90 are x stores of 0xffffffff (the word

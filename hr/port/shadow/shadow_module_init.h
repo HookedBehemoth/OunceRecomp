@@ -8,7 +8,7 @@
 // and registers it as the parameter "depth_shadow_parameter_0", marks every view in the module's view mask
 // (A+0x360) and picks each sun shadow's bounding calc type from "depth_shadow_check_only": kPlanesOnly when set,
 // else kType1. The rest (0x809cccd8..: the cfg+0xa80 block, the +0x1f38 arrays, +0xbc0, +0xa60 / +0xb40, +0xda0,
-// +0xb60, f_809cd5a0) is in shadow/shadow_module_init_tail.h (UNVERIFIED), which also holds the whole function.
+// +0xb60, f_809cd5a0) is in shadow/shadow_module_init_tail.h, which also holds the whole function.
 #pragma once
 
 #include <cstdint>

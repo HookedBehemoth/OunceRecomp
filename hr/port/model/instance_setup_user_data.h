@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against model_instance_setup 0x80513a54..0x80514048 (with its out-of-line blocks) and 0x80514ce8..0x80514db8 by line on 2026-11-27: 0 deviations fixed
 //
 // Two fragments of model_instance_setup 0x805134c0 (3303 instructions; not ported whole):
 //   - 0x80513a54..0x80514048 (382 instructions with the out-of-line blocks 0x80515100..0x80515108,

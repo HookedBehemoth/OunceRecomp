@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against pass_sun_shadow_cascade 0x8028f980..0x8028fd90 by line on 2026-11-27: 0 deviations fixed
 //
 // pass_sun_shadow_cascade 0x8028f980 (260 instructions, 0x8028f980..0x8028fd90, whole): the sun shadow target's
 // cascade setup (x0 = the target T = F+0x398, holder, cascade k, the cascade record's +0x618 and +0x620 float

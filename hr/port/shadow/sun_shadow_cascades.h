@@ -1,7 +1,7 @@
 // Verified against 0x8028f770..0x8028f970 by line on 2026-11-27: 0 deviations fixed
 // The sun shadow's cascade loop. Spans: pass_sun_shadow_cascade_caller 0x8028f770..0x8028f868 and
 // sun_shadow_cascade_end 0x8028f870..0x8028f970 (f_8028f870), each whole; pass_sun_shadow_cascade 0x8028f980 (the
-// cascade's target and viewport, 260 instructions) follows: shadow/sun_shadow_cascade_target.h (UNVERIFIED).
+// cascade's target and viewport, 260 instructions) follows: shadow/sun_shadow_cascade_target.h.
 //
 // Translation unit: 0x8028f770..0x8028fd90 (the three adjacent functions). Likely original unit (I): the sun
 // shadow's render target class (F+0x398: its depth array, "shadow_map_depth").

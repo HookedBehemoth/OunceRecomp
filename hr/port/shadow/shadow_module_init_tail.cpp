@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against shadow_module_init 0x809ccbc0 (0x809cccd8..0x809cd41c and the whole-function wrapper) by line on 2026-11-27: 1 deviations fixed
 // shadow_module_init's rest and the whole function; the overview is in shadow/shadow_module_init_tail.h. Exactness:
 // the projection count is tested signed (b.lt #1) and multiplied unsigned (umull); the two loops over existing
 // arrays take their counts with ldrsw, form the end with smaddl and run do-while until the pointer reaches the end;
@@ -11,11 +11,14 @@
 
 namespace hr::port::shadow {
 
-MaskedLightEntry masked_light_entry_default() {
-    MaskedLightEntry e;                                                       // the zero stores
+void masked_light_entry_store_defaults(MaskedLightEntry& e) {
+    e.unk_0 = 0; e.unk_8 = 0; e.unk_10 = 0; e.unk_18 = 0; e.unk_20 = 0;       // str w / x per field
+    e.unk_28 = 0; e.unk_30 = 0;                                               // stp xzr, xzr [+0x28]
+    e.unk_38 = 0;                                                             // strb
+    std::memset(e.unk_3c, 0, sizeof e.unk_3c);                                // stur xzr +0x3c, +0x44, +0x4c
+    e.unk_54 = 0;                                                             // strb
     e.unk_58[0] = 1.0f; e.unk_58[1] = 100.0f;                                // x 0x42c800003f800000
     e.unk_60[0] = 1.0f; e.unk_60[1] = std::bit_cast<float>(0x3f333333u);     // x 0x3f3333333f800000
-    return e;
 }
 
 uint32_t static_depth_shadow_mode(const ShadowModuleConfig& config) {
@@ -111,7 +114,7 @@ void shadow_module_init_tail(ShadowModuleSetup& module, uint32_t view_count, voi
             entries = module.masked_lights;
             end = entries + count;                                            // smaddl x23, w8, #0x68
         } else {
-            for (int32_t k = 0; k < kMaskedLightCount; k++) entries[k] = masked_light_entry_default();
+            for (int32_t k = 0; k < kMaskedLightCount; k++) masked_light_entry_store_defaults(entries[k]);
             end = entries + kMaskedLightCount;
             module.masked_light_count = kMaskedLightCount;
             module.masked_lights = entries;

@@ -247,15 +247,15 @@ template <class T> bool rd(FILE* f, T& v) { return std::fread(&v, sizeof v, 1, f
 
 }  // namespace
 
-namespace hr::port {
-uint8_t* hook_nvn_buffer_map(uint64_t nvn_buffer) {
+namespace hr::port::render {
+uint8_t* nvn_buffer_map(uint64_t nvn_buffer) {
     ev(E_MAP, {nvn_buffer});
     return reinterpret_cast<uint8_t*>(g_map);
 }
-void hook_nvn_buffer_flush_mapped_range(uint64_t nvn_buffer, uint64_t offset, uint64_t size) {
+void nvn_buffer_flush_mapped_range(uint64_t nvn_buffer, uint64_t offset, uint64_t size) {
     ev(E_FLUSH, {nvn_buffer, offset, size});
 }
-}  // namespace hr::port
+}  // namespace hr::port::render
 
 int main(int argc, char** argv) {
     if (argc < 2) return 2;

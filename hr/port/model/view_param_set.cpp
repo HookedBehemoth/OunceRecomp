@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against f_80c55150 0x80c55150..0x80c55394 by line on 2026-11-27: 1 deviations fixed
 // f_80c55150 model_view_param_set; the overview is in model/view_param_set.h. Exactness: the view index and the slot
 // are sign-extended (sxtw), the presence bit is lsl w by (slot + 4) mod 32 truncated to 16 bits, the item loop's
 // bound is re-read after every item (cmp x8, w9, sxtw), the view count is tested signed (b.ge #2) and walked as an
@@ -33,8 +33,9 @@ void model_view_param_set(ModelUnitSetup& unit, int32_t slot, uint64_t value, in
                 const int32_t views = model_view_count(*owner);           // +0x228 (default: b[+0xf0])
                 if (views >= 2) {                                         // cmp w10, #2; b.ge
                     uint32_t any = item->view_param_mask_any;             // ldrh +0x16
+                    ModelUnitSetup* walked = item->model;                 // ldr x15 [x9+8], re-read after +0x228
                     for (uint64_t v = 0; v != uint64_t(uint32_t(views)); v++) {
-                        any |= owner->view_tables[v].param_mask;          // ldr x17 [x15+0x40] per view
+                        any |= walked->view_tables[v].param_mask;         // ldr x17 [x15+0x40] per view
                         item->view_param_mask_any = uint16_t(any);
                     }
                 }

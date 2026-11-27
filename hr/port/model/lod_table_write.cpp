@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against model_lod_table_write 0x80516d50..0x80516efc by line on 2026-11-27: 0 deviations fixed
 // model_lod_table_write; the overview is in model/lod_table_write.h. Exactness: every fcsel keeps its NaN rule (mi:
 // not taken on NaN, so a NaN R takes R in the size term; gt: a NaN size takes r + b; pl: a NaN ramp difference takes
 // the fma); the two fmadd are std::fma; D == 1 is an fcmp eq (NaN computes 1 / (D - 1)). k is the LOD byte plus the

@@ -1,28 +1,28 @@
 // Test support, not a port: no engine code to verify against.
 // The phase-2 bind hooks (hr/port/vfx/bind_hooks.h) for the vfx test hosts that do not reach the binds: every call
 // aborts with its name. A host derives its hooks from VfxBindHooksUnexpected instead of VfxHooks and overrides what
-// its cases reach. The buffer map / flush (material_block.h) abort the same way; a host that defines them itself
+// its cases reach. The buffer map / flush (render/cull_cpu_shapes.h) abort the same way; a host that defines them itself
 // defines VFX_BIND_STUBS_NO_BUFFER first.
 #pragma once
 
 #include <cstdio>
 #include <cstdlib>
 
-#include "port/material_block.h"
+#include "port/render/cull_cpu_shapes.h"
 #include "port/vfx/hooks.h"
 
-namespace hr::port {
+namespace hr::port::render {
 #ifndef VFX_BIND_STUBS_NO_BUFFER
 [[noreturn]] inline void vfx_bind_buffer_unexpected(const char* what) {
     std::fprintf(stderr, "unexpected bind hook %s\n", what);
     std::abort();
 }
-uint8_t* hook_nvn_buffer_map(uint64_t) { vfx_bind_buffer_unexpected("hook_nvn_buffer_map"); }
-void hook_nvn_buffer_flush_mapped_range(uint64_t, uint64_t, uint64_t) {
-    vfx_bind_buffer_unexpected("hook_nvn_buffer_flush_mapped_range");
+uint8_t* nvn_buffer_map(uint64_t) { vfx_bind_buffer_unexpected("nvn_buffer_map"); }
+void nvn_buffer_flush_mapped_range(uint64_t, uint64_t, uint64_t) {
+    vfx_bind_buffer_unexpected("nvn_buffer_flush_mapped_range");
 }
 #endif
-}  // namespace hr::port
+}  // namespace hr::port::render
 
 namespace hr::port::vfx {
 

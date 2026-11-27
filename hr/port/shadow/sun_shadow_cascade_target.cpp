@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against pass_sun_shadow_cascade 0x8028f980..0x8028fd90 by line on 2026-11-27: 0 deviations fixed
 // pass_sun_shadow_cascade; the overview is in shadow/sun_shadow_cascade_target.h. Exactness: the slice is an sdiv of
 // the 32-bit cascade by the byte (b.eq compares 32-bit words with the zero-extended halfword / byte); the view size
 // is 1 / (float)(slice + 1) (ucvtf of the byte + 1) times the scvtf'd size; the bounds are fmaxnm (max) and fcsel gt

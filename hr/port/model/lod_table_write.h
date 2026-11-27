@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against model_lod_table_write 0x80516d50..0x80516efc by line on 2026-11-27: 0 deviations fixed
 //
 // model_lod_table_write 0x80516d50 (108 instructions, 0x80516d50..0x80516efc, whole): the model's LOD distance D
 // into Q+0x34 and every view's LOD table (T+0 = D, T+4 = 1, T+8 = 1 / (D - 1), or 1 when D == 1). Runs only when

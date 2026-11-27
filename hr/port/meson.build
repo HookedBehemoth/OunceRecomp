@@ -1,34 +1,9 @@
 # The engine ports (hr/port/): whole-function C++ ports of the engine code that decides what a pass is fed, each file's
 # header comment giving the function's address range, callers and fields. Inputs are plain structs; the engine
-# functions not ported are the hook_* declarations, defined by the integration. No fused multiply-add the code does not
+# functions not ported are declarations the integration defines (hr/port_hooks.cpp, hr/scene_inputs.cpp). No fused multiply-add the code does not
 # have: -ffp-contract=off, and std::fma where the engine has fmadd / fmla.
-hr_port_lib = static_library('hr_port', files(
-    'param_node.cpp', 'instance_lod.cpp', 'cull_visible.cpp', 'cull_occluder.cpp', 'cull_instances_view.cpp',
-    'view_block.cpp', 'view_member_copy.cpp', 'material_block.cpp', 'param_convert.cpp', 'param_copy_plain.cpp',
-    'param_dirty_spread.cpp', 'sincos_table.cpp', 'material_param_set.cpp', 'model_wind_params.cpp', 'view_clocks.cpp',
-    'shape_block.cpp', 'shape_billboard_matrix.cpp',
-    'ccs_entry.cpp', 'shape_sphere_world_update.cpp', 'submesh_boxes_world_update.cpp',
-    'ccs_model_views.cpp', 'ccs_view_cull_variants.cpp', 'ccs_model_sphere.cpp', 'ccs_cascade_mask.cpp',
-    'ccs_query_records.cpp', 'ccs_camera_aabb.cpp',
-    'ccs_cascades.cpp', 'camera_aabb_test.cpp', 'cube_record_add.cpp', 'model_cube_cull.cpp',
-    'ccs_model80.cpp', 'lds_casters_add.cpp', 'scene_b08_shapes_add.cpp',
-    'ccs_shapes.cpp', 'ccs_submesh_runs.cpp', 'cull_frustum_aabb.cpp', 'cull_submesh_next_visible.cpp',
-    'rjr_run_loop.cpp', 'rjr_submesh_draw.cpp',
-    'cull_occluder_rect_points.cpp', 'cascade_box_test.cpp',
-    'env_param_walk.cpp', 'env_param_handle.cpp', 'env_procedural_update.cpp', 'env_procedural_sky.cpp',
-    'env_procedural_inputs.cpp', 'env_procedural_light_slots.cpp', 'env_procedural_handle_section.cpp',
-    'env_procedural_fog_sets.cpp', 'env_procedural_tail.cpp', 'env_procedural_player_wind.cpp',
-    'env_procedural_phases.cpp'),
-  cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-ffp-contract=off',
-             '-fno-fast-math'],
-  include_directories: include_directories('..'),
-  implicit_include_directories: false,
-  pic: true,
-  build_by_default: false)
-hr_port_dep = declare_dependency(link_with: hr_port_lib, include_directories: include_directories('..'))
 
-# The readable forms, by subsystem and engine translation unit; the literal files above stay for one wiring batch.
-# A separate library: meson names objects dir_file.cpp.o, which would clash with the literal files' objects.
+# By subsystem and engine translation unit.
 hr_port_tu_lib = static_library('hr_port_tu', files(
     'lod/instance_lod.cpp', 'param/param_node.cpp',
     'block/billboard.cpp', 'block/param_convert.cpp', 'block/param_dirty.cpp', 'block/shape_world_block.cpp',
@@ -51,6 +26,8 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'terrain/mask_cache.cpp',
     'terrain/ground_binds.cpp',
     'terrain/height_sample.cpp',
+    'terrain/precull.cpp',
+    'terrain/view_setup.cpp',
     'vfx/draw_method.cpp', 'vfx/water_caller.cpp', 'vfx/eset_draw.cpp', 'vfx/emitter_draw.cpp',
     'vfx/system_callbacks.cpp', 'vfx/renderer_module.cpp', 'vfx/particle_renderer.cpp', 'vfx/mesh.cpp',
     'vfx/renderer_setup.cpp', 'vfx/gsys_callback.cpp', 'vfx/view_kind_method.cpp', 'vfx/pass_water.cpp',

@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against shadow_module_init 0x809ccbc0 (0x809cccd8..0x809cd41c and the whole-function wrapper) by line on 2026-11-27: 1 deviations fixed
 //
 // The rest of the shadow module's init shadow_module_init 0x809ccbc0 (~534 instructions): 0x809cccd8..0x809cd41c
 // (the fragment 0x809ccbc0..0x809cccd4 is shadow_module_init.h; both of its exits reach 0x809cccd8), and the whole
@@ -23,6 +23,7 @@
 // init itself stores and the defaults; the objects stay engine memory behind the hooks.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "port/shadow/shadow_module_init.h"
@@ -39,27 +40,36 @@ struct StaticDepthShadowDesc {
     uint32_t unk_10 = 0;         // +0x10: f_809cd440 (cfg): cfg +0x18c8 == 2 ? 2 : cfg +0x18c8 == 1
 };
 
-/// A masked light entry (A+0xef0, 0x68 bytes; the same object as types.h ShadowEntry, read there as +0x00 count,
-/// +0x08 shadows, +0x30 object). The defaults the init stores into a new array (0x809cd0b4..0x809cd3e8)
+/// A masked light entry (A+0xef0, 0x68 bytes, engine memory: the layout is the engine's; the same object as types.h
+/// ShadowEntry, read there as +0x00 count, +0x08 shadows, +0x30 object). The init stores the defaults of a new array
+/// field by field (0x809cd0b4..0x809cd3e8); the pad_ bytes are not written.
 struct MaskedLightEntry {
     uint32_t unk_0 = 0;          // +0x00
+    uint32_t pad_4 = 0;          // +0x04: not written
     uint64_t unk_8 = 0;          // +0x08
     uint32_t unk_10 = 0;         // +0x10
+    uint32_t pad_14 = 0;         // +0x14: not written
     uint64_t unk_18 = 0;         // +0x18
     uint32_t unk_20 = 0;         // +0x20
+    uint32_t pad_24 = 0;         // +0x24: not written
     uint64_t unk_28 = 0;         // +0x28
     uint64_t unk_30 = 0;         // +0x30
     uint8_t unk_38 = 0;          // +0x38
+    uint8_t pad_39[3] = {};      // +0x39..+0x3b: not written
     uint8_t unk_3c[0x18] = {};   // +0x3c..+0x53 (three x stores)
     uint8_t unk_54 = 0;          // +0x54
+    uint8_t pad_55[3] = {};      // +0x55..+0x57: not written
     float unk_58[2] = {};        // +0x58: {1.0, 100.0}
     float unk_60[2] = {};        // +0x60: {1.0, 0.7 (0x3f333333)}
 };
+static_assert(sizeof(MaskedLightEntry) == 0x68);
+static_assert(offsetof(MaskedLightEntry, unk_3c) == 0x3c && offsetof(MaskedLightEntry, unk_54) == 0x54);
+static_assert(offsetof(MaskedLightEntry, unk_58) == 0x58 && offsetof(MaskedLightEntry, unk_60) == 0x60);
 constexpr int32_t kMaskedLightCount = 14;   // 0x5b0 / 0x68
 constexpr uint64_t kMaskedLightBytes = 0x5b0;
 
-/// The defaults of a new entry
-MaskedLightEntry masked_light_entry_default();
+/// The defaults of a new entry: the fields the init stores (the pad_ bytes keep the allocation's contents)
+void masked_light_entry_store_defaults(MaskedLightEntry& e);
 
 /// f_809cd440 (cfg): cfg +0x18c8 == 2 ? 2 : (cfg +0x18c8 == 1)
 uint32_t static_depth_shadow_mode(const ShadowModuleConfig& config);
