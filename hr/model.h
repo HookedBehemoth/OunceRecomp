@@ -190,9 +190,9 @@ public:
     /// builds it from the shapes' (see model_sphere in model.cpp). The instances' world spheres come from it
     /// (instance_world_sphere)
     float sphere[4] = {0, 0, 0, -1};
-    /// The model's LOD count, b[model+0x17] (n of the instance LOD choice): the drawn shapes' LOD mesh count (C for the
-    /// three tree models and Land_Kokiri_OuterTree_A_01: the LOD walk's 3 and 9 are their shapes' counts). 0: the
-    /// shapes' counts differ or a shape has no LOD meshes (Draw::lods), and the model draws LOD 0
+    /// The model's LOD count, b[model+0x17] (n of the instance LOD choice): the largest of the drawn shapes' LOD mesh
+    /// counts, at least 1 (model_unit_init, see model.cpp). 0: a shape has no LOD meshes (Draw::lods), and the model
+    /// draws LOD 0
     uint32_t lod_count = 0;
     /// The model's LOD words from its files (owner: ours, from files), as model_instance_setup 0x805134c0 writes them into
     /// the unit's Q from the bfres model's user data, each looked up by name: has_only_cube_map_lod present: Q+0x88 bit 22

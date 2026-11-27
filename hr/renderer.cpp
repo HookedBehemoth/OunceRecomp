@@ -2787,6 +2787,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             indirect_reads_.push_back({what, {lx, ly, lz}});
         };
         auto draw_one = [&](const Item& it, const Draw& d, int layer, bool record) {
+            // (a shape at an instance LOD at or past its own LOD count draws nothing: draw_occlusion_gated_b's drawers
+            // test lod < b[SR+0x69c] (0x800959cc), STOPGAP(lod-count-sr))
+            if (it.lod > 0 && !d.lods.empty() && it.lod >= (int)d.lods.size()) return true;
             const GpuModel* m = it.m;
             DrawContext ctx;
             const bool placed = it.inst != kNoInstance;

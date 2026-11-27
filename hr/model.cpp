@@ -946,10 +946,19 @@ bool GpuModel::load(Device& dev, Pool& pool, ProgramCache& programs, Assets& ass
         draws.push_back(std::move(d));
         st.draws++;
     }
-    // (the LOD count: the drawn shapes' common LOD mesh count; 0 when they differ or one has no Draw::lods)
-    lod_count = draws.empty() ? 0 : (uint32_t)draws[0].lods.size();
-    for (const Draw& d : draws)
-        if (d.lods.size() != lod_count) lod_count = 0;
+    // (the LOD count b[mu+0x17]: model_unit_init 0x8051cd58..0x8051cdac takes max(1, b[SR+0x69c]) over the shape entries
+    // (SR = [FSHP+0x48]) and stores it through vfunc +0x250 (0x8051d520, strb w1, [x0, #0x17]). SR+0x69c taken as the
+    // shape's LOD mesh count (STOPGAP(lod-count-sr): its writer is not traced); a shape drawn at a LOD at or past its own
+    // count draws nothing (draw_occlusion_gated_b's drawers, 0x800959cc). 0 when a drawn shape has no Draw::lods: hr has
+    // no LOD meshes for it, the model draws LOD 0)
+    lod_count = draws.empty() ? 0 : 1;
+    for (const Draw& d : draws) {
+        if (d.lods.empty()) {
+            lod_count = 0;
+            break;
+        }
+        lod_count = std::max(lod_count, (uint32_t)d.lods.size());
+    }
     // (the LOD words from the user data and the materials; see GpuModel::LodWords)
     for (const UserData& u : m.user_data) {
         const uint32_t w0 = u.words.empty() ? 0 : u.words[0];
