@@ -15,6 +15,8 @@
 #include "romfs.h"
 #include "select.h"
 #include "port/terrain/shape_lookup.h"
+#include "port/terrain/grid_mesh.h"
+#include "port/terrain/normalmap_draw.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 
 namespace hr {
@@ -184,24 +186,6 @@ int upload(Device& dev, Pool& pool, VkFormat format, uint32_t layers, uint32_t m
     return id;
 }
 
-/// The grid meshes (C: byte-exact against the bytes the Kokiri draws read): vertices (x, z) / N in column bands (the first 7
-/// columns, then 6 each), each band row-major; strips per band of 6 cells and cell row, joined by two 0xffff
-void grid(uint32_t N, std::vector<float>& v, std::vector<uint16_t>& ix) {
-    std::vector<int> pos((N + 1) * (N + 1), -1);
-    uint32_t c0 = 0, n = 0;
-    while (c0 < N + 1) {
-        const uint32_t c1 = std::min(c0 + 6 + (c0 == 0 ? 1 : 0), N + 1);
-        for (uint32_t z = 0; z <= N; z++)
-            for (uint32_t x = c0; x < c1; x++) pos[z * (N + 1) + x] = (int)n++, v.push_back((float)x / N), v.push_back((float)z / N);
-        c0 = c1;
-    }
-    for (uint32_t b0 = 0; b0 < N; b0 += 6)
-        for (uint32_t z = 0; z < N; z++) {
-            if (!ix.empty()) ix.push_back(0xffff), ix.push_back(0xffff);
-            for (uint32_t x = b0; x <= std::min(b0 + 6, N); x++) ix.push_back((uint16_t)pos[z * (N + 1) + x]), ix.push_back((uint16_t)pos[(z + 1) * (N + 1) + x]);
-        }
-}
-
 // STOPGAP(terrain-material): the material block c5 of the colour programs is not found in the files. These
 // are the words that differ from the archive's gsys_material defaults, the same in sample_dekutree, sample_kokiri_day,
 // sample_hyrulefield_child and sample_kakariko_child: LOD 0 (c03eaa16b910a708) and LOD 1 (f4abe021f98f0e43)
@@ -258,9 +242,12 @@ TerrainFrustum terrain_frustum(const float view[12], float fovy, float aspect, f
 }
 
 std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mips) {
-    // (STOPGAP(terrain-normal-k): k = 1/1040, fitted against five captured normal maps. The game's is gen_normalmap's c3
-    // word cTextureInfo.z x 2; that word's writer is untraced)
-    const float k = 1.0f / 1040;
+    // (gen_normalmap's blocks as tera_normalmap_draw 0x809f1e80 writes them (hr/port/terrain/normalmap_draw.h): s = the
+    // NormalMapResource's +8 (1.0), the output and input widths their u16 +0x40 (the n x n heights, the n x n map).
+    // STOPGAP(terrain-normal-k): how the program uses cTextureInfo.z (block 4 word 2, 1 / (s n)) is not read from its
+    // code: k = z / 4 is what five captured normal maps fit (1/1040 at n = 260))
+    const port::terrain::TeraNormalmapBlocks blocks = port::terrain::tera_normalmap_blocks(1.0f, (uint16_t)n, (uint16_t)n);
+    const float k = blocks.block[4][2] * 0.25f;
     auto q = [](float v) { return (uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255); };
     std::vector<uint8_t> out((size_t)n * n * 2);
     for (uint32_t y = 0; y < n; y++)
@@ -304,8 +291,12 @@ struct TerrainTiles::Impl {
     Assets* assets = nullptr;
     std::vector<std::string> bake_variants;
     int alb = -1, cmb = -1, s_repeat = 0, s_clamp = 0, s_gi = 0;
-    uint64_t vbase = 0, ioff32 = 0, ioff16 = 0;
-    uint32_t first16 = 0;
+    uint64_t vbase = 0;   // (the vertex stream's offset in the buffer)
+    struct Mesh {
+        uint32_t first_vertex = 0;   // (the base vertex)
+        uint64_t index_off = 0;
+        uint32_t count = 0;
+    } meshes[6];   // (the view's six meshes, TeraView +0x128)
     float rec[4] = {0, 0, 0, -1};
     struct Scene {
         TerrainScene sc;
@@ -412,15 +403,20 @@ bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, f
     if (shape >= shapes.size()) return why = "no shape " + std::to_string(shape), false;
     const ShapeProg& p = shapes[shape].slot[slot];
     if (!p.p) return why = shapes[shape].name + ": no program for slot " + std::to_string((int)slot), false;
-    if (mesh != 0 && mesh != 1) return why = "mesh " + std::to_string(mesh) + " (the seams' meshes are not known)", false;
-    // (the scene whose root holds the square's centre)
+    if (mesh < 0 || mesh > 5) return why = "mesh " + std::to_string(mesh), false;
+    // (STOPGAP(terrain-record-scene): the scene the selection belongs to is not handed over. The first loaded scene
+    // whose root holds the square's centre and that has the square's height texture is taken (DeathMountainTrail_01's
+    // records inside DeathMountainTrail_02's root: _02 has no area there))
     Impl::Scene* S = nullptr;
-    for (Impl::Scene& c : I.scenes)
-        if (x0 + s / 2 >= c.rx && x0 + s / 2 <= c.rx + c.W && z0 + s / 2 >= c.rz && z0 + s / 2 <= c.rz + c.W) S = &c;
-    if (!S) return why = "no scene holds the record", false;
     int ids[kKinds];
+    for (Impl::Scene& c : I.scenes) {
+        if (!(x0 + s / 2 >= c.rx && x0 + s / 2 <= c.rx + c.W && z0 + s / 2 >= c.rz && z0 + s / 2 <= c.rz + c.W)) continue;
+        if (I.texture(c, I.area_of(c, kKindId[kHeight], x0, z0, s), kHeight) < 0) continue;
+        S = &c;
+        break;
+    }
+    if (!S) return why = "no scene holds the record with its height texture", false;
     for (int k = 0; k < kKinds; k++) ids[k] = I.texture(*S, I.area_of(*S, kKindId[k == kNormal ? kHeight : k], x0, z0, s), k);
-    if (ids[kHeight] < 0) return why = "no height texture", false;
     char label[200];
     std::snprintf(label, sizeof label, "%s %s (%.3f, %.3f) %.3f m", S->sc.scene.c_str(), shapes[shape].name.c_str(), x0, z0, s);
     d = Draw{};
@@ -431,8 +427,8 @@ bool TerrainTiles::make(size_t shape, Slot slot, int mesh, float x0, float z0, f
             f.present = fetch_of(0x17, 5, f.format, f.code);
             f.binding = 0, f.offset = 0, f.stride = 8, f.data_off = I.vbase;
         }
-    d.first_vertex = mesh == 0 ? 0 : I.first16;
-    d.index_off = mesh == 0 ? I.ioff32 : I.ioff16, d.index_count = mesh == 0 ? 2814 : 702, d.index_type = VK_INDEX_TYPE_UINT16;
+    d.first_vertex = I.meshes[mesh].first_vertex;
+    d.index_off = I.meshes[mesh].index_off, d.index_count = I.meshes[mesh].count, d.index_type = VK_INDEX_TYPE_UINT16;
     d.strip = true;
     d.own_blocks = {{"gsys_user0", S->u0}, {"gsys_user1", user1}};
     if (const int bi = p.sm->block_index("gsys_material"); bi >= 0) {
@@ -599,12 +595,18 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         }
     }
 
-    // (the meshes: one buffer, the 32 grid's vertices then the 16 grid's, then their indices)
-    std::vector<float> v32, v16;
-    std::vector<uint16_t> i32, i16;
-    grid(32, v32, i32), grid(16, v16, i16);
-    if (i32.size() != 2814 || i16.size() != 702 || v32.size() != 2 * 1089 || v16.size() != 2 * 289)
-        return error = "the terrain grids are not the captured sizes", false;
+    // (the meshes: the grid meshes of terrain_streams_create 0x80902560 (hr/port/terrain/grid_mesh): the 45 grids placed
+    // in order on one vertex and one index stream (counters from 0, f_809e38d0), each filled by tera_grid_mesh_fill; the
+    // buffer holds the vertex stream, then the index stream. A tera view's six meshes (f_80a3abe0, all from M = [G+0x78],
+    // r = 32): m0 the 33 x 33 grid (grid 10), m1 = [M + 0x38 + 8 log2(r/4)] the 17 x 17 grid (grid 9), m2 / m3 the
+    // 33 x 2 / 17 x 2 strips (grids 42 / 40), m4 / m5 the 2 x 33 / 2 x 17 strips (grids 41 / 39))
+    namespace pt = port::terrain;
+    std::vector<pt::TeraGridMeshObj> grids(45);
+    uint32_t vcount = 0, icount = 0;
+    for (uint32_t g = 0; g < 45; g++) pt::tera_grid_mesh_init(&grids[g], pt::kTeraGridMeshVtable, 0, 0, g, &vcount, &icount);
+    std::vector<uint8_t> vstream((size_t)vcount * 8, 0);
+    std::vector<uint16_t> istream(icount, 0);
+    for (pt::TeraGridMeshObj& g : grids) pt::tera_grid_mesh_fill(&g, vstream.data(), istream.data());
     std::vector<uint8_t> mesh;
     auto append = [&](const void* p, size_t n) {
         const size_t at = (mesh.size() + 63) / 64 * 64;
@@ -612,16 +614,33 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         std::memcpy(mesh.data() + at, p, n);
         return (uint64_t)at;
     };
-    std::vector<float> verts = v32;
-    verts.insert(verts.end(), v16.begin(), v16.end());
-    const uint64_t vbase = append(verts.data(), verts.size() * 4);
-    const uint32_t first16 = 1089;
-    const uint64_t ioff32 = append(i32.data(), i32.size() * 2), ioff16 = append(i16.data(), i16.size() * 2);
-    const uint32_t nverts = 1089 + 289;
-    for (uint16_t i : i32)
-        if (i != 0xffff && i >= 1089) return error = "terrain grid 32: an index past its vertices", false;
-    for (uint16_t i : i16)
-        if (i != 0xffff && i >= 289) return error = "terrain grid 16: an index past its vertices", false;
+    const uint64_t vbase = append(vstream.data(), vstream.size());
+    const uint64_t ibase = append(istream.data(), istream.size() * 2);
+    const uint32_t kViewGrid[6] = {10, 9, 42, 40, 41, 39};
+    TerrainTiles::Impl::Mesh view_mesh[6];
+    for (int k = 0; k < 6; k++) {
+        const pt::TeraGridMeshObj& g = grids[kViewGrid[k]];
+        view_mesh[k] = {g.base_vertex, ibase + 2ull * g.first_index, g.index_count};
+        for (uint32_t i = 0; i < g.index_count; i++) {
+            const uint16_t x = istream[g.first_index + i];
+            if (x != 0xffff && x >= g.vertex_count) return error = "terrain grid " + std::to_string(kViewGrid[k]) + ": an index past its vertices", false;
+        }
+    }
+    if (view_mesh[0].count != 2814 || view_mesh[1].count != 702) return error = "the terrain grids are not the captured sizes", false;
+    {
+        char b[200];
+        std::snprintf(b, sizeof b, "grid meshes: %u vertices, %u indices; view meshes (base vertex / first index / count):", vcount, icount);
+        std::string line = b;
+        for (int k = 0; k < 6; k++) {
+            const pt::TeraGridMeshObj& g = grids[kViewGrid[k]];
+            std::snprintf(b, sizeof b, " m%d %u / %u / %u;", k, g.base_vertex, g.first_index, g.index_count);
+            line += b;
+        }
+        st.notes.push_back(line);
+    }
+    const uint32_t first32 = view_mesh[0].first_vertex, first16 = view_mesh[1].first_vertex;   // (hr's tiles)
+    const uint64_t ioff32 = view_mesh[0].index_off, ioff16 = view_mesh[1].index_off;
+    const uint32_t nverts = vcount;
 
     // (the samplers, as the Kokiri draws bind them: linear with mips, anisotropy 2, bias -0.5; wrap per kind)
     auto sampler = [&](VkSamplerAddressMode u, VkSamplerAddressMode v, VkSamplerAddressMode w) {
@@ -651,18 +670,25 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
     {
         TerrainTiles::Impl& I = *tt->m;
         I.alb = alb, I.cmb = cmb, I.s_repeat = s_repeat, I.s_clamp = s_clamp, I.s_gi = s_gi;
-        I.vbase = vbase, I.ioff32 = ioff32, I.ioff16 = ioff16, I.first16 = first16;
+        I.vbase = vbase;
+        std::copy(view_mesh, view_mesh + 6, I.meshes);
         std::copy(rec, rec + 4, I.rec);
     }
     for (size_t si = 0; si < scenes.size(); si++) {
         const TerrainScene& sc = scenes[si];
         std::vector<uint8_t> file;
         std::string why;
-        if (!sc.pack.empty()) {
-            if (!assets.sarc_member(sc.pack, "TerrainArc/" + sc.scene + ".tscb", file, why)) return fail("terrain " + sc.scene + ": " + why);
-        } else if (!assets.romfs->read("TerrainArc/" + sc.scene + ".tscb", file, &why)) {
-            // (a scene whose .tscb is not a romfs file (DeathMountainTrail_02: its pack is not known): left out, the others
-            // loaded)
+        // (the game's loader f_80a06fa0 loads TerrainArc/<name>.tscb through the resource system: the actor pack's member
+        // first (Pack/Actor/<name>.pack.zs: DeathMountainTrail_02, GoronCity_02, KakarikoVillage_02 are pack-only), else
+        // the romfs file)
+        const std::string member = "TerrainArc/" + sc.scene + ".tscb";
+        const std::string pack = !sc.pack.empty() ? sc.pack : "Pack/Actor/" + sc.scene + ".pack.zs";
+        bool loaded = false;
+        if (!sc.pack.empty() || std::filesystem::exists(assets.romfs->root() + "/" + pack)) {
+            loaded = assets.sarc_member(pack, member, file, why);
+            if (!loaded && !sc.pack.empty()) return fail("terrain " + sc.scene + ": " + why);
+        }
+        if (!loaded && !assets.romfs->read(member, file, &why)) {
             st.notes.push_back(sc.scene + " left out: " + why);
             continue;
         }
@@ -959,7 +985,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
                         f.present = fetch_of(0x17, 5, f.format, f.code);
                         f.binding = 0, f.offset = 0, f.stride = 8, f.data_off = vbase;
                     }
-                d.first_vertex = tl.n == 32 ? 0 : first16;
+                d.first_vertex = tl.n == 32 ? first32 : first16;
                 d.index_off = tl.n == 32 ? ioff32 : ioff16, d.index_count = tl.n == 32 ? 2814 : 702, d.index_type = VK_INDEX_TYPE_UINT16;
                 d.strip = true, d.base_instance = tl.n == 32 ? 5 : 4;
                 d.own_blocks = {{"gsys_user0", u0}, {"gsys_user1", u1}};
@@ -1079,7 +1105,7 @@ bool load_terrain(Device& dev, Pool& pool, ProgramCache& programs, Assets& asset
         return fail("terrain: no mesh buffer");
     std::memcpy(buf.map, mesh.data(), mesh.size());
     // (bounds: the meshes' last vertex and index inside the buffer)
-    if (vbase + (uint64_t)nverts * 8 > mesh.size() || ioff16 + 702 * 2 > mesh.size()) {
+    if (vbase + (uint64_t)nverts * 8 > mesh.size() || ioff16 + 702 * 2 > mesh.size() || ioff32 + 2814 * 2 > mesh.size()) {
         dev.free_buffer(buf);
         return fail("terrain: the meshes past their buffer");
     }

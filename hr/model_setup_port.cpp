@@ -1,0 +1,276 @@
+// The model setup ports per unit: model_setup_port.h.
+#include "model_setup_port.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <memory>
+
+#include "bfres.h"
+#include "bfsha.h"
+#include "model.h"
+#include "port/model/instance_set_create.h"
+#include "port/model/instance_setup_options.h"
+#include "port/model/instance_setup_path_flags.h"
+#include "port/model/setup_hooks.h"
+#include "port/model/shape_item_init.h"
+#include "port/model/shape_item_create.h"
+#include "port/model/shape_item_getters.h"
+#include "port/model/shape_item_lod.h"
+#include "port_check.h"
+
+namespace hr {
+namespace {
+/// A material's options as material_option_bool 0x80512b40 resolves them: the material's own choice (its program's
+/// option table, [[res+0x18]+0x10]), else the shading model's default choice (the fallback over res+0x28)
+struct MaterialOptions {
+    const Material* material = nullptr;
+    const ShadingModel* shading = nullptr;
+};
+std::map<const port::model::MaterialResource*, MaterialOptions> g_material_options;
+}  // namespace
+}  // namespace hr
+
+namespace hr::port::model {
+
+// (the hooks the ported fragments call, for the objects model_setup_port_run builds)
+
+/// vfuncs +0x1e8 / +0x1f8: the ModelUnit defaults (shape_item_getters.h)
+int32_t model_shape_item_count(ModelUnitSetup& unit) { return model_shape_item_count_default(unit); }
+ShapeItemObject* model_shape_item_get_b(ModelUnitSetup& unit, int32_t k) { return model_shape_item_get_b_default(unit, k); }
+
+/// The items' vfunc +0x30, the default shape_item_submesh_count 0x801e9390 (ported, shape_item_lod.h)
+int32_t shape_item_vsubmesh_count(ShapeItemObject* item, int32_t lod) { return shape_item_submesh_count(*item, lod); }
+
+/// STOPGAP(material-option-bool): material_option_bool 0x80512b40 is not ported line by line. As read (re dec): the
+/// option's choice string, the material's own (the program's option table) else the shading model's default (the
+/// fallback loop over res+0x28, entry +0x1a), parsed as an integer (sign, then decimal, or 0b / 0x prefixed after a
+/// leading 0): 1 when the value is non-zero, 0 when absent or not a number
+uint32_t material_option_bool(const MaterialResource* material, const OptionName* name) {
+    const auto it = hr::g_material_options.find(material);
+    if (it == hr::g_material_options.end()) return 0;
+    const std::string key(name->text, name->length);
+    std::string value;
+    bool found = false;
+    if (it->second.material) {
+        const auto o = it->second.material->options.find(key);
+        if (o != it->second.material->options.end()) value = o->second, found = true;
+    }
+    if (!found && it->second.shading)
+        for (const auto* list : {&it->second.shading->static_options, &it->second.shading->dynamic_options})
+            for (const ShaderOption& so : *list)
+                if (so.name == key && so.def >= 0 && (size_t)so.def < so.choices.size()) value = so.choices[(size_t)so.def], found = true;
+    if (!found || value.empty()) return 0;
+    char* end = nullptr;
+    const long v = std::strtol(value.c_str(), &end, 0);
+    if (end == value.c_str()) return 0;
+    return v != 0 ? 1u : 0u;
+}
+
+// (the hooks model_unit_items_finish's other paths and the item creators of its translation unit call: not reached
+// with the adapter's objects (every shape has its item, no instancing block, no views). A call marks the unit's run
+// as invalid (g_unreached) and returns nothing)
+bool g_unreached = false;
+static std::nullptr_t unreached() { return g_unreached = true, nullptr; }
+void* heap_root() { return unreached(); }
+Allocator* heap_thread_allocator(void*) { return unreached(); }
+void* allocator_alloc(Allocator*, uint64_t, uint64_t) { return unreached(); }
+void* heap_aligned_alloc(uint64_t, uint64_t) { return unreached(); }
+void frame_heap_init(ScopedFrameHeap*, const uint64_t*, Allocator*, int64_t, int32_t) { unreached(); }
+void* frame_heap_alloc(ScopedFrameHeap*, uint64_t, uint64_t) { return unreached(); }
+void frame_heap_finish(ScopedFrameHeap*) { unreached(); }
+void instance_construct(InstanceObject*) { unreached(); }
+void instance_array_init(InstanceObject*, int32_t, const InstanceArrayParams*, AllocContext*) { unreached(); }
+void instance_set_model_notify(ModelUnitSetup*) { unreached(); }
+InstanceSetManager* instance_set_manager() { return unreached(); }
+void instance_set_manager_register(InstanceSetManager*, ModelUnitSetup*, InstanceSetObject*, AllocContext*) { unreached(); }
+ModelUnitSetup* model_unit_type_cast(ModelUnitSetup*) { return unreached(); }
+ShapeItemObject* model_shape_item_get(ModelUnitSetup& unit, int32_t k) { return model_shape_item_get_default(unit, k); }
+uint64_t model_heap_key(ModelUnitSetup&) { return unreached(), 0; }
+void shape_item_destroy(ShapeItemObject*) { unreached(); }
+void shape_item_vinit(ShapeItemObject*, ModelUnitSetup&, int32_t, Allocator*) { unreached(); }
+uint32_t shape_item_visible(ShapeItemObject*) { return unreached(), 0; }
+void shape_item_bindings_init(ShapeItemObject*, AllocContext*) { unreached(); }
+uint64_t shape_item_address(const ShapeItemObject*) { return unreached(), 0; }
+
+/// The unit's view count (vfunc +0x228, f_80516f00: b[unit+0xf0]): not handed over. 0: model_unit_items_finish builds
+/// no per-view run buffers (its last loop; their contents are neither checked nor drawn from here)
+int32_t model_view_count(ModelUnitSetup&) { return 0; }
+
+/// vfunc +0x250 (f_8051d520): b[unit+0x17] = the limit
+void model_lod_limit_set(ModelUnitSetup& unit, uint32_t lod_limit) { unit.lod_count = (uint8_t)lod_limit; }
+
+/// f_8051d980: the items' per-view lists, sized by the view count (0 here: none)
+void shape_item_view_lists_alloc(ShapeItemObject*, Allocator*) {}
+
+/// vfunc +0x318: not reached (the adapter gives every shape its item)
+ShapeItemObject* model_unit_shape_item_create(ModelUnitSetup&, int32_t, Allocator*) { return unreached(); }
+
+/// vfunc +0x20 (the instance set): not reached (the adapter passes no instancing block; step 2 checks no instance set)
+void model_unit_instancing_create(ModelUnitSetup&, const InstancingBlock*, AllocContext*) { unreached(); }
+
+/// vfunc +0x208: not reached (no views)
+uint8_t* model_view_run_buffer(ModelUnitSetup&, Allocator*) { return unreached(); }
+
+}  // namespace hr::port::model
+
+namespace hr {
+
+namespace pm = port::model;
+
+namespace {
+
+/// One unit's engine objects, built from the bfres model and the hand-over
+struct UnitGraph {
+    std::vector<pm::ShapeLodMesh> lods;   // (all shapes' LOD meshes, sliced per shape)
+    std::vector<pm::ShapeFile> files;
+    std::vector<pm::ShapeResourceObject> resources;
+    std::vector<pm::UnitShapeEntry> entries;
+    std::vector<pm::ShapeItemObject> items;
+    std::vector<pm::ShapeItemObject*> item_ptrs;
+    std::vector<pm::MaterialResource> material_res;
+    std::vector<pm::MaterialResourceHolder> holders;
+    std::vector<pm::UnitMaterial> materials;
+    std::vector<pm::ModelInfoRecord> records;
+    pm::ModelInfo info;
+    pm::ModelUnitSetup unit;
+};
+
+/// Builds `g` for model `m`; false: why
+bool build(const GpuModel& m, const SceneInputs::ModelSetupInputs& s, UnitGraph& g, std::string& why) {
+    if (m.res().models.empty()) return why = "no model in its file", false;
+    const ModelRes& r = m.res().models[0];
+    const size_t n = r.shapes.size();
+    size_t nl = 0;
+    for (const Shape& sh : r.shapes) nl += sh.meshes.size();
+    g.lods.resize(nl), g.files.resize(n), g.resources.resize(n), g.entries.resize(n), g.items.resize(n), g.item_ptrs.resize(n);
+    size_t at = 0;
+    for (size_t k = 0; k < n; k++) {
+        const Shape& sh = r.shapes[k];
+        pm::ShapeFile& f = g.files[k];
+        f.lods = sh.meshes.empty() ? nullptr : &g.lods[at];
+        for (const Mesh& me : sh.meshes) {
+            pm::ShapeLodMesh& l = g.lods[at++];
+            l.primitive = me.primitive, l.unk_2c = me.index_count, l.submesh_count = (uint16_t)me.submeshes.size();
+        }
+        f.resource = &g.resources[k];
+        f.index = (uint16_t)k, f.material_index = sh.material;
+        f.skinned = sh.skin_count;               // (FSHP +0x5a)
+        f.lod_count = (uint8_t)sh.meshes.size();   // (FSHP +0x5b: the mesh count)
+        g.resources[k].fshp = &f;
+        g.entries[k].shape = &f;
+        g.entries[k].path_bit_2 = k < s.entry_0d.size() ? s.entry_0d[k] : 0;
+        pm::ShapeItemObject& it = g.items[k];
+        it.model = &g.unit, it.shape_index = (uint16_t)k, it.material_index = sh.material, it.shape = &g.resources[k];
+        g.item_ptrs[k] = &it;
+    }
+    // (the materials and the shading model each draws with: the option source)
+    const size_t nm = r.materials.size();
+    g.material_res.resize(nm), g.holders.resize(nm), g.materials.resize(nm);
+    for (size_t i = 0; i < nm; i++) {
+        g.holders[i].option_source = &g.material_res[i];
+        g.materials[i].resource = &g.holders[i];
+        const ShadingModel* sm = nullptr;
+        for (const Draw& d : m.draws)
+            if (d.shape < n && r.shapes[d.shape].material == i && d.model) {
+                sm = d.model;
+                break;
+            }
+        g_material_options[&g.material_res[i]] = {&r.materials[i], sm};
+    }
+    for (size_t k = 0; k < n; k++)
+        if (r.shapes[k].material >= nm) return why = "a shape's material past the materials", false;
+    // (the info records: their flags as the fragment's entry saw them)
+    g.records.resize(std::max<size_t>(s.record_flags.size(), 1));
+    for (size_t i = 0; i < s.record_flags.size(); i++) g.records[i].flags = s.record_flags[i];
+    g.info.record_count = (uint32_t)s.record_flags.size(), g.info.records = g.records.data();
+    g.unit.shape_count = (uint16_t)n;
+    g.unit.shape_entries = g.entries.data();
+    g.unit.materials = g.materials.data();
+    g.unit.items = g.item_ptrs.data();
+    return true;
+}
+
+}  // namespace
+
+std::vector<ModelSetupResult> model_setup_port_run(const std::vector<SceneInputs::ModelSetupInputs>& in,
+                                                   const std::vector<Instance>& instances, long long present, std::string& why) {
+    std::vector<ModelSetupResult> out;
+    std::map<std::string, int> left;
+    size_t units = 0, equal = 0, items = 0, items_equal = 0, logged = 0;
+    for (const SceneInputs::ModelSetupInputs& s : in) {
+        if (s.instance >= instances.size() || !instances[s.instance].model) {
+            left["no hr instance"]++;
+            continue;
+        }
+        if (!s.setup_seen) {
+            left["the setup fragment not seen"]++;
+            continue;
+        }
+        const Instance& inst = instances[s.instance];
+        if (!inst.shape_flags_given) {
+            left["no handed-over path flags (check value)"]++;
+            continue;
+        }
+        UnitGraph g;
+        std::string w;
+        if (!build(*inst.model, s, g, w)) {
+            left[w]++;
+            continue;
+        }
+        // (step 2, model_unit_init's tail (model_unit_items_finish 0x8051cd30): the items' kSubmeshesA / kViewList /
+        // kRecord1b and the unit's kSubmeshPaths, from the init record's +0x1a / +0x1b)
+        pm::ModelInitRecord rec;
+        rec.view_lists = s.view_lists, rec.unk_1b = s.unk_1b;
+        pm::AllocContext actx;
+        pm::g_unreached = false;
+        pm::model_unit_items_finish(g.unit, rec, &actx);
+        if (pm::g_unreached) {
+            left["a hook the adapter does not provide was called"]++;
+            continue;
+        }
+        // (step 1, model_instance_setup after it: the occluder fragment; model x19 and the unit x25 are the same object)
+        pm::InstanceSetupContext ctx;
+        ctx.unk_190 = s.setup_190;
+        pm::instance_setup_occluder_flags(ctx, g.unit, g.unit, g.info, s.record_bit9_set ? 1u : 0u);
+        ModelSetupResult res;
+        res.instance = s.instance;
+        for (const pm::ShapeItemObject& it : g.items) res.path_flags.push_back(it.path_flags);
+        res.unit_2fc = g.unit.unit_flags;
+        g_material_options.clear();
+
+        // (the check: per shape with a handed-over item, the bits these steps own (0xc1, 0x2, 0x200); the unit's bits 7
+        // and 10)
+        constexpr uint32_t kItemBits = pm::ItemPathFlag::kOccluderSubmeshes | pm::ItemPathFlag::kViewList | pm::ItemPathFlag::kRecord1b;
+        constexpr uint16_t kUnitBits = pm::UnitFlag::kCellOffsetOff | pm::UnitFlag::kSubmeshPaths;
+        std::vector<uint32_t> a, e;
+        for (size_t k = 0; k < res.path_flags.size() && k < inst.path_flags.size(); k++) {
+            if (inst.path_flags[k] == ~0u) continue;
+            a.push_back(res.path_flags[k] & kItemBits), e.push_back(inst.path_flags[k] & kItemBits);
+        }
+        a.push_back(res.unit_2fc & kUnitBits), e.push_back(inst.unit_2fc & kUnitBits);
+        units++;
+        items += a.size() - 1;
+        for (size_t i = 0; i + 1 < a.size(); i++) items_equal += a[i] == e[i];
+        const bool same = a == e;
+        equal += same;
+        if (!same && logged < 5) {
+            logged++;
+            char item[200];
+            std::snprintf(item, sizeof item, "model setup items and occluder flags, unit %s (instance %u)", inst.model->name.c_str(), s.instance);
+            port_check(item, present, a.data(), a.size() * 4, e.data(), e.size() * 4);
+        }
+        out.push_back(std::move(res));
+    }
+    char line[300];
+    std::snprintf(line, sizeof line,
+                  "hr port check: model setup items and occluder flags at present %lld: %zu units, %zu equal, %zu differ; items %zu equal of %zu", present,
+                  units, equal, units - equal, items_equal, items);
+    std::fprintf(stderr, "%s\n", line);
+    for (const auto& [w, c] : left) why += std::to_string(c) + " " + w + "; ";
+    if (!why.empty()) std::fprintf(stderr, "hr: model setup port: units left out: %s\n", why.c_str());
+    return out;
+}
+
+}  // namespace hr

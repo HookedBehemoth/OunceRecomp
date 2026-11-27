@@ -34,6 +34,10 @@
 
 namespace hr::port::foliage {
 
+/// The packers' 0..1 -> byte (min(v, 1), 0 when v < 0, * 255, floored, clamped to 0..0xff; NaN gives 0), e.g.
+/// 0x80cb6588..0x80cb65d0 (shoot_params.cpp's unit_byte)
+uint8_t param_unit_byte(float v);
+
 /// The ShapeParamExtra handle's data (lStack_78 / a5)
 struct ShapeExtraSource {
     bool present = false;            // the handle and its +0x150 are set

@@ -49,7 +49,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'shadow/light_camera.cpp', 'shadow/local_shadow_pass.cpp', 'shadow/local_shadow_entry.cpp',
     'shadow/local_shadow_sources.cpp',
     'foliage/draw_list.cpp', 'foliage/cull_dispatch.cpp', 'foliage/mesh_placement_variation.cpp',
-    'foliage/unit_placement_file.cpp', 'foliage/task_block_fill.cpp', 'foliage/ctx_update.cpp', 'foliage/tex_params.cpp', 'foliage/shoot_params.cpp', 'foliage/param_id_lookup.cpp', 'foliage/task_block_create.cpp', 'foliage/bind_named.cpp',
+    'foliage/unit_placement_file.cpp', 'foliage/task_block_fill.cpp', 'foliage/ctx_update.cpp', 'foliage/tex_params.cpp', 'foliage/shoot_params.cpp', 'foliage/shootbranch_params.cpp', 'foliage/param_id_lookup.cpp', 'foliage/task_block_create.cpp', 'foliage/bind_named.cpp',
     'model/instance_setup_user_data.cpp', 'model/view_param_set.cpp', 'model/lod_table_write.cpp',
     'model/unit_info_create.cpp', 'param/byml_dict.cpp', 'block/lod_seed_write.cpp',
     'model/probe_point_update.cpp', 'model/instance_setup_entry.cpp',

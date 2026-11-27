@@ -73,6 +73,8 @@ void extra_slot(const ResParamNode& r, const ExtraSlot& k, uint8_t* rec) {
 
 }  // namespace
 
+uint8_t param_unit_byte(float v) { return unit_byte(v); }
+
 void vegetation_shoot_param_register(const ShootLeafSource& s, uint8_t* p, uint8_t* rec) {
     if (!s.present) {                                       // 0x80cb61b0
         p[0] = 0;

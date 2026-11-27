@@ -12,6 +12,8 @@
 
 #include <cstdint>
 
+#include "port/cull/cascade_box.h"
+
 namespace hr::port::shadow {
 
 /// The module's parameter nodes ([A+8], gfx_param_nodes_ctor 0x80723ef0: 0x20-byte nodes, the value at node +0x18,
@@ -45,10 +47,36 @@ constexpr int32_t kType2 = 2;
 constexpr uint32_t kCount = 3;            // an entry at or past it reads entry 0 of the table g_84ca2d48 (0, 1, 2)
 }  // namespace MatrixCalcType
 
-/// A cascade record ([F+0x390] + 0x628·k): the field the set's init writes
+/// A cascade record ([F+0x390] + 0x628·k): the field the set's init writes, and (UNVERIFIED, added with
+/// shadow/sun_shadow_cascade_setup.cpp) the fields sun_shadow_cascade_setup 0x80733120 writes or reads
 struct CascadeFitRecord {
+    uint64_t member_fn_38[2] = {};        // +0x38: a pointer to member {code, adj 0}: f_83566120 (fit type 1) or
+                                          // f_83566530 (the record function kType1's class tests call, I which of
+                                          // +0x38 / +0x48)
+    uint64_t member_fn_48[2] = {};        // +0x48: f_83566170 (fit type 1) or f_83566350
     int32_t matrix_calc_type = 0;         // +0x70: the cascade's matrix calc type (sun_shadow_split_update rewrites it
-                                          // per frame: label)
+                                          // per frame: label); kType2 takes the light basis from f_8356a8f0
+    // +0x80: the frustum slice body (sun_shadow_slice_body's x0; its fields not modelled)
+    float same_point_epsilon = 0;         // +0x130: F's (s2)
+    int32_t corner_min[3] = {};           // +0x138: the corner k (0..7) of the light-space NDC box with the least x, y, z
+                                          // (the last one equal to the minimum; -1 when none)
+    float near_distance = 0;              // +0x144
+    int32_t corner_max[3] = {};           // +0x148: the greatest
+    float far_distance = 0;               // +0x154
+    float light_view[12] = {};            // +0x158: 3x4 (the light basis' x1)
+    float light_proj[16] = {};            // +0x188: 4x4 (x2)
+    float planes_view[12] = {};           // +0x238: light_view's copy (fit type != 1)
+    float planes_proj[16] = {};           // +0x268: light_proj's copy
+    float camera_view[12] = {};           // +0x2e8: the caller's a1 (3x4); sun_shadow_lispsm_fit's x1
+    float camera_proj[16] = {};           // +0x318: a2 (4x4)
+    float boxes[12][6] = {};              // +0x358 + 0x18·k: (FLT_MAX ×3, -FLT_MAX ×3) on exit
+    cull::ShadowCascadePlanes planes;     // +0x490 / +0x494
+    uint8_t fit_type = 0;                 // +0x614: the fit state's +0x70 byte
+};
+
+/// sun_shadow_cascade_setup's x1 (F+0x152c): the read field (UNVERIFIED)
+struct CascadeFitState {
+    uint8_t fit_type = 0;                 // +0x70 (F+0x159c): 1: the LiSPSM fit and lit cull planes
 };
 
 /// The cascade delegate embedded in F (+0x15a8; F+0x15a0 points at it); shadow::CascadeDelegate is its reader's view

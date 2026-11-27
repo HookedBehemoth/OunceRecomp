@@ -113,7 +113,11 @@ void shape_instance_seed_store(ShapeInstance& inst, const MemberTable& tab);
 //   E2  cull_cpu_shapes_shape_lists   0x800a0004..0x800a1c60 (+ blocks): the per-view shape queues and their copy
 //       into the views' lists, with the submesh runs (cull_cpu_shapes_submesh_runs, 0x800a0880..)
 //   G   cull_cpu_shapes_blocks        0x800a1c60..0x800a1de0 (+ blocks), 0x8009fa30: the unit blocks (UNVERIFIED)
-// The dispatch (0x8009bdd8..0x8009c108: the table call or the three inlined view loop entries) is not ported here.
+// The dispatch 0x8009bdd8..0x8009c128 is cull::cull_model_views_call(index, model, x28 views, [sp+0x158] count,
+// sp+0x188 records, [sp+0x148] calc, w27 mask, F, [sp+0x104] arena) with the index of cull_cpu_shapes_views_index; its
+// result goes to w27 and region E1 stores it (0x8009f9fc). When the table entry is cull_model_views_19 / _27 / _51 the
+// engine runs an inlined copy instead (0x8009be88.., 0x8009bfb8.., 0x8009be0c..: the visible view list at sp+0x8c0,
+// then the shared loop 0x8009dadc..); that the copies equal the table entries is I (not compared line by line).
 
 // ---- the integration: engine functions region A calls (not ported) --------------------------------------------------
 

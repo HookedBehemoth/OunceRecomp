@@ -33,6 +33,7 @@
 #include "view_occluder.h"
 #include "terrain_records.h"
 #include "terrain.h"
+#include "model_setup_port.h"
 #include "foliage_port.h"
 #include "water_port.h"
 
@@ -2419,6 +2420,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     std::map<std::string, StageBinding::Storage> storage;   // (the frame's storage buffers by name)
     st = FrameStats{};
     if (dump) dump->clear();
+    // (the model setup ports (hr/model_setup_port.h) per unit on the handed-over setup inputs, checked against the
+    // instances' engine values; their outputs are not drawn from yet)
+    if (const std::vector<SceneInputs::ModelSetupInputs>* ms = scene.model_setup_inputs()) {
+        std::string why;
+        model_setup_port_run(*ms, instances, -1, why);
+    }
     // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
     // (STOPGAP(xlu-order): the game's translucent order is untraced), the nearer of equal distances later)
     struct Item {
@@ -2967,8 +2974,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         // (the terrain of a layer with a selection (SceneInputs::terrain_selection's inputs): the port's selection
         // (terrain_port_select) and record mask (terrain_port_mask, tera_view_mask_build 0x8043d720), the engine's their
         // check values; hr/port/terrain/ground_draw's patches per TeraTerrain shape in the model's order (the Deformable
-        // and cascade gates, tera_shape_gate), drawn in place of hr's tiles (Draw::fixed_rec). The seams' meshes are not
-        // known: the seams are not drawn)
+        // and cascade gates, tera_shape_gate), the seams included, drawn in place of hr's tiles (Draw::fixed_rec))
         using TileKey = std::tuple<long, long, long>;
         std::map<int, std::set<TileKey>> terrain_sel;
         // (per layer: the record patches' draws (TerrainTiles::make: the shape's program for the layer's pass slot, the
@@ -3032,7 +3038,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                             : layer == SceneInputs::kPassCullColour ? TerrainTiles::kSlotMaterial
                                                                                     : TerrainTiles::kSlotDepthShadow;
             std::vector<Draw>& pd = terrain_patches[layer];
-            std::map<std::string, int> skipped;
+            std::map<std::string, int> skipped, drawn_by;
             if (!sel->pass_drawn) {   // (the game's terrain draw did not run in this pass this frame: nothing drawn)
                 std::fprintf(stderr, "hr: terrain layer %d: the pass drew no terrain this frame\n", layer);
                 continue;
@@ -3044,11 +3050,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     float c[2], sz;
                     std::memcpy(c, r + 8, 8), std::memcpy(&sz, r + 0x10, 4);
                     keys.insert({std::lround((c[0] - sz / 2) * 1000), std::lround((c[1] - sz / 2) * 1000), std::lround(sz * 1000)});
-                    if (p.seam) {   // (the seams' meshes (TeraView +0x128 [2..5]) are not known: not drawn)
-                        skipped[tt->shapes[si].name + " seams"]++;
-                        continue;
-                    }
-                    const std::vector<uint8_t>& rb = stage.record_blocks();
+                    // (a seam: its block from the seam buffer, the textures of its record's square)
+                    const std::vector<uint8_t>& rb = p.seam ? stage.seam_blocks() : stage.record_blocks();
                     if ((size_t)p.block_offset + p.block_size > rb.size()) {
                         skipped[tt->shapes[si].name + " block past the blocks"]++;
                         continue;
@@ -3062,11 +3065,14 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     }
                     d.base_instance = (uint32_t)p.base_instance;
                     pd.push_back(std::move(d));
+                    drawn_by[tt->shapes[si].name + (p.seam ? " seam m" + std::to_string(p.mesh) : " m" + std::to_string(p.mesh))]++;
                 }
             }
             std::string sk;
             for (const auto& [w, n] : skipped) sk += "; " + std::to_string(n) + " " + w;
-            std::fprintf(stderr, "hr: terrain layer %d: %zu record patches drawn%s\n", layer, pd.size(), sk.c_str());
+            std::string by;
+            for (const auto& [w, n] : drawn_by) by += " " + w + " " + std::to_string(n) + ";";
+            std::fprintf(stderr, "hr: terrain layer %d: %zu record patches drawn (%s)%s\n", layer, pd.size(), by.c_str(), sk.c_str());
         }
         std::map<const Draw*, TileKey> tile_keys;
         // (-1: the layer has no selection, or not a terrain tile; 0: a tile the selection does not draw; 1: one it draws)

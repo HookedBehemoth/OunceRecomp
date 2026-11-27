@@ -486,6 +486,14 @@ bool load_map(const Romfs& romfs, const MapQuery& q, MapDesc& out, std::string& 
                 if (!v->str.empty()) {
                     TerrainRef t;
                     t.scene = v->str, t.from = "GameBancParam";
+                    // (the game's loader f_80a06fa0 formats TerrainArc/<name>.tscb and loads it through the resource
+                    // system: the actor pack's member first (DeathMountainTrail_02, GoronCity_02, KakarikoVillage_02 are
+                    // pack-only), else the romfs file)
+                    std::vector<uint8_t> pack;
+                    std::vector<SarcEntry> es;
+                    if (romfs.read("Pack/Actor/" + t.scene + ".pack.zs", pack, nullptr) && sarc_entries(pack, es))
+                        for (const SarcEntry& e : es)
+                            if (e.name == "TerrainArc/" + t.scene + ".tscb") t.pack = "Pack/Actor/" + t.scene + ".pack.zs";
                     out.terrain.push_back(t);
                 }
             }

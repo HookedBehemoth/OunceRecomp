@@ -1,0 +1,175 @@
+// The guest objects the ports read, raw, by guest address (engine block 0x22100, games/oot/patches/model_mirror.c
+// snap_obj / snap_record), taken at the compared present. An adapter builds a port's structs from these at the
+// engine offsets the port's headers name (hr/port/render/cull_cpu_shapes_types.h, cull/model_views.h,
+// shadow/types.h, vfx/types.h ...). Tags mirror the patch's SNAP_* enum; the patch's comment on each names the
+// object, its size and the count it is read with.
+//
+// Records of the hooks' own (a call's arguments) sit at synthetic addresses 0xffff << 48 | tag << 32 | sequence.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <map>
+#include <vector>
+
+namespace hr {
+
+enum class GuestTag : uint16_t {
+    kCcsCall = 1,          // {u64 model, u64 views, u64 ctx, u32 flags, u32 view count, u32 arena slot, u32 0}
+    kModel = 2,            // 0x300
+    kCullParams = 3,       // [model+0x38] 0x40
+    kLodBlocks = 4,        // [model+0x40] 0x100 per view index
+    kInstanceSet = 5,      // [model+0x48] 0xa0
+    kInstancePtrs = 6,     // [X+0x10]
+    kInstance = 7,         // 0xa0
+    kViewFlags = 8,        // [model+0x50] 0x20
+    kSphere = 9,           // [model+0x60] 0x10
+    kLodOwner = 10,        // [model+0x88] 0x90
+    kItemPtrs = 11,        // [model+0x158]
+    kItem = 12,            // 0x90
+    kEntries = 13,         // [model+0x100] 0x70 each
+    kViewCaches = 14,      // [[model+0x38]] 0x78 each
+    kView = 15,            // 0x830
+    kCamera = 16,          // [V+0x18+8k] 0x378
+    kContext = 17,         // K+0x100 0x40, K+0xae0 0x320, K+0x3b00 0x80
+    kReadback = 18,        // [K+0x138] + 0x5548 v + 0x54d0, 0x30
+    kMaterials = 19,       // [[model+0x38]+8] 0x14 each
+    kVariants = 20,        // [[model+0x38]+0x10] 0xc each
+    kItemSlots = 21,       // [SI+0x68] 0x640
+    kItemRuns = 22,        // [SI+0x78] 0x18 per view index
+    kLodList = 23,         // [[SI+0x68]+0x638] 0x60
+    kUniform = 24,         // [I+0x90] 0x90
+    kQueue = 25,           // a pass queue 0x100
+    kQueueRecords = 26,    // [Q+0x20] 8 x w[Q+0x2c]
+    kQueueRecord = 27,     // 0x18
+    kEmitterList = 28,     // [em+0x2c8] 16 x w[em+0x2d0]
+    kEmitterBuffer = 29,   // a particle buffer's contents
+    kSunShadow = 30,       // 0x15d0
+    kShadowModule = 31,    // L+0xae0 0xf00
+    kShadowSettings = 32,  // [A+8] 0x1a40
+    kPassSlots = 33,       // [A+0x600] 0x28 each
+    kShadowEntries = 34,   // [A+0xef0] 0x68 each
+    kCascadeRecords = 35,  // [F+0x390] 0x628 each
+    kQueueSets = 36,       // [L+0x3280] 0x830 each
+    kViewElement = 37,     // 0x5500
+    kRecordedJob = 38,     // 0x70
+    kPipeline = 39,        // L+0x140 0x40, +0x3270 0x20, +0x3b00 0x80, +0x3c00 0x40; records {u64 L, u64 V, u32 i, u32 0}
+    kKeyRecords = 40,      // [Q+0x38] 0xe0 x w[Q+0x40]
+    kJobPtrs = 41,         // [key+0xd0] 8 x w[key+0xc8]
+    kEmitter = 42,         // 0xc00
+    kEmitterOwner = 43,    // [em+0x88] 0x100, its state 0x90
+    kEsetOwner = 44,       // [eset+0x378] 0x100
+};
+
+struct GuestObjects {
+    struct Range {
+        GuestTag tag{};
+        bool ok = false;   // false: unreadable in the game (the bytes zero)
+        std::vector<uint8_t> bytes;
+    };
+    long long present = -1;
+    std::multimap<uint64_t, Range> ranges;   // by start address (the same address may hold several sizes / tags)
+    size_t largest = 0;                      // the largest range (bounds the containing-range search)
+
+    static constexpr uint64_t kRecordBase = 0xffffull << 48;
+    static constexpr uint64_t record_address(GuestTag t, uint32_t seq) { return kRecordBase | (uint64_t)t << 32 | seq; }
+
+    /// The bytes [a, a + n) when one readable range holds them (null: not captured)
+    const uint8_t* find(uint64_t a, size_t n) const {
+        if (!a || !n) return nullptr;
+        for (auto it = ranges.upper_bound(a); it != ranges.begin();) {
+            --it;
+            if (a - it->first > largest) break;
+            const Range& r = it->second;
+            if (r.ok && a + n <= it->first + r.bytes.size()) return r.bytes.data() + (a - it->first);
+        }
+        return nullptr;
+    }
+    bool read(uint64_t a, void* out, size_t n) const {
+        const uint8_t* p = find(a, n);
+        if (p) std::memcpy(out, p, n);
+        return p != nullptr;
+    }
+    template <typename T> T get(uint64_t a, T fallback = T{}) const {
+        T v = fallback;
+        read(a, &v, sizeof v);
+        return v;
+    }
+    /// The hooks' records of one tag, in their order
+    std::vector<const Range*> records(GuestTag t) const {
+        std::vector<const Range*> out;
+        const uint64_t lo = record_address(t, 0), hi = record_address(t, 0xffffffffu);
+        for (auto it = ranges.lower_bound(lo); it != ranges.end() && it->first <= hi; ++it) out.push_back(&it->second);
+        return out;
+    }
+    size_t count(GuestTag t) const {
+        size_t c = 0;
+        for (const auto& [a, r] : ranges) c += r.tag == t && a < kRecordBase;
+        return c;
+    }
+
+    /// Parses the block (entries {u64 address, u32 size, u16 tag, u16 ok} then the bytes padded to 8); false when
+    /// malformed (what was parsed is kept)
+    bool parse(const uint8_t* b, size_t size) {
+        size_t o = 0;
+        while (o + 16 <= size) {
+            uint64_t a;
+            uint32_t n;
+            uint16_t tag, ok;
+            std::memcpy(&a, b + o, 8), std::memcpy(&n, b + o + 8, 4), std::memcpy(&tag, b + o + 12, 2), std::memcpy(&ok, b + o + 14, 2);
+            const size_t need = 16 + ((size_t(n) + 7) & ~size_t(7));
+            if (o + need > size) return false;
+            Range r;
+            r.tag = GuestTag(tag), r.ok = ok != 0, r.bytes.assign(b + o + 16, b + o + 16 + n);
+            if (a < kRecordBase && n > largest) largest = n;
+            ranges.emplace(a, std::move(r));
+            o += need;
+        }
+        return o == size;
+    }
+};
+
+/// cull_grid_occluder's inputs for one view (engine block 0x22000 | view, model_mirror.c mirror_grid_depth_inputs, at
+/// the compared present): hr/port/cull/occluder_build.h GridDepthBuffer's fields, the two arguments
+/// frustum_from_projection reads, the current camera's frustum, O's state before the build, its level table and the
+/// grid samples. Block 0x818 (O after the build) is the check value.
+struct GridDepthInputs {
+    uint64_t dbx = 0, occluder = 0;   // (guest)
+    uint32_t view = 0;
+    uint16_t state = 0;               // +0x10
+    float near_z = 0, far_z = 0, aspect = 0, fovy = 0;   // +0x2ce0, +0x2ce4, +0x2ce8, +0x2d18
+    float view_rows[3][4] = {};       // +0x2d20
+    int32_t grid_width = 0, grid_height = 0;   // +0x37bc, +0x37c0
+    uint8_t offset_arg[8] = {};       // DBX+0x2cf0
+    uint8_t projection_arg[0x40] = {};   // DBX+0x2d80
+    uint8_t camera_frustum[0x270] = {};  // DBX+0x2f50 (grid::Frustum, layout exact)
+    uint8_t occluder_state[0x738] = {};  // O before the build (grid::GridOccluder, layout exact; its pointers guest)
+    std::vector<uint8_t> levels;      // 6 bytes per level entry ([O+0x6c8])
+    std::vector<uint8_t> samples;     // 8 bytes per grid sample ([DBX+0x2cd8], GW x GH)
+
+    bool parse(const uint8_t* b, size_t size) {
+        constexpr size_t kFixed = 32 + 76 + 8 + 0x40 + 0x270 + 0x738;
+        if (size < kFixed) return false;
+        uint32_t h[4];
+        std::memcpy(&dbx, b, 8), std::memcpy(&occluder, b + 8, 8), std::memcpy(h, b + 16, 16);
+        view = h[0];
+        const uint8_t* p = b + 32;
+        std::memcpy(&state, p, 2), p += 4;
+        std::memcpy(&near_z, p, 4), std::memcpy(&far_z, p + 4, 4), std::memcpy(&aspect, p + 8, 4), p += 12;
+        std::memcpy(&fovy, p, 4), p += 4;
+        std::memcpy(view_rows, p, 48), p += 48;
+        std::memcpy(&grid_width, p, 4), std::memcpy(&grid_height, p + 4, 4), p += 8;
+        std::memcpy(offset_arg, p, 8), p += 8;
+        std::memcpy(projection_arg, p, 0x40), p += 0x40;
+        std::memcpy(camera_frustum, p, 0x270), p += 0x270;
+        std::memcpy(occluder_state, p, 0x738), p += 0x738;
+        const size_t nl = size_t(h[2]) * 6, ns = size_t(h[1]) * 8;
+        if (size != kFixed + nl + ns) return false;
+        levels.assign(p, p + nl), p += nl;
+        samples.assign(p, p + ns);
+        return true;
+    }
+};
+
+}  // namespace hr

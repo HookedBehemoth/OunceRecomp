@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "bfsha.h"
+#include "guest_objects.h"
 #include "palette.h"
 #include "port/env/types.h"
 #include "port/view/scene_clocks.h"
@@ -263,6 +264,10 @@ public:
         std::vector<uint8_t> entry_0d;     // per shape k (as shape_item_init 0x80511fd0 saw it): b[[unit+0x100] + 0x70 k + 0xd]
     };
     virtual const std::vector<ModelSetupInputs>* model_setup_inputs() const { return nullptr; }
+    /// The guest objects the cull / shadow / effects ports read, raw by address, at the compared present (engine block
+    /// 0x22100; hr/guest_objects.h), and cull_grid_occluder's inputs per view (0x22000 | view)
+    virtual const GuestObjects* guest_objects() const { return nullptr; }
+    virtual const std::map<uint32_t, GridDepthInputs>* grid_depth_inputs() const { return nullptr; }
     /// The primitive pass_closest_surface draws a plain water item with (engine block 0x20200, file-like: built once at
     /// the module's setup; work/handover/compare.md "Water Temple plain items"): the vertex object's attribute states
     /// (16 x 4 bytes, V+0xe44) and stream states (16 x 8, V+0xe88), its vertex buffers' bytes, the index bytes, their
@@ -764,6 +769,10 @@ public:
     std::vector<ModelSetupInputs> model_setup_in;
     bool model_setup_given = false;
     const std::vector<ModelSetupInputs>* model_setup_inputs() const override { return model_setup_given ? &model_setup_in : nullptr; }
+    GuestObjects guest_objs;
+    const GuestObjects* guest_objects() const override { return guest_objs.ranges.empty() ? nullptr : &guest_objs; }
+    std::map<uint32_t, GridDepthInputs> grid_depth_in;
+    const std::map<uint32_t, GridDepthInputs>* grid_depth_inputs() const override { return grid_depth_in.empty() ? nullptr : &grid_depth_in; }
     WaterPrimitive water_prim;
     const WaterPrimitive* water_primitive() const override { return water_prim.index.empty() ? nullptr : &water_prim; }
     std::map<uint32_t, WaterPrimitive> water_box_prims;   // (by shape, SceneInputs::water_box_primitive)
