@@ -27,7 +27,7 @@
 // against the camera's box and 5 planes, the cascade box, then the per-view instance cull of the table 0x84c2f838)
 // or the model's own sphere (the view depth and screen size, cull_model_sphere_view_test, the cascade sphere, the
 // LOD, the read-back request and the query tail); a kept record gets its finish (the LOD, the biased LOD, the fade).
-// Callers: cull_cpu_shapes 0x8009bb80 only: the entry called at 0x8009c108 as entry(model, views, count, &sp_188 (the
+// Callers: cull_cpu_shapes 0x8009bb80 only: the entry called by the blr at 0x8009c120 (arguments set up from 0x8009c108) as entry(model, views, count, &sp_188 (the
 // records), calc, [model+8] & [calc+0x3b2c], F, a5, [sp] = &sp_180, the six selection bytes, not read by any entry: C,
 // no read above the frames). This template is also the port of the inlined copies of entries 19, 27 and 51 in
 // cull_cpu_shapes (0x8009be88.. / 0x8009bfb8.. / 0x8009be0c..; 2141 / 2329 / 2130 instructions,
