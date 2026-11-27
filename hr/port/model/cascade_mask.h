@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x805100d0 .. 0x805108c8 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit: 0x805100d0..0x805108c8, model_cascade_mask_build alone (511 instructions; the next function,
 // 0x805108d0, is a member-pointer thunk, not read). Likely original unit (I): the model unit's shadow setup, with

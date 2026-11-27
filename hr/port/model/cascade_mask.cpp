@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x805100d0 .. 0x805108c8 by line on 2026-11-27: 0 deviations fixed
 #include "port/model/cascade_mask.h"
 
 #include <cfloat>
