@@ -2108,3 +2108,25 @@
 8049dc30 gfx_light_shadow_zdir_eff_dungeon # hr/port/shadow/local_shadow_frame_types.h: ZDirEfficiencyInDungeon getter (+0x98, own when b[+0xa0] bit 0, else $parent's)
 82e73160 local_depth_shadow_component_setup # hr/port/shadow/local_shadow_sources.h: game::gfx::LocalDepthShadowParam into the light's words and L+0x5f8 bits (Length, AabbSizeOffset, IsDirBelow, ...)
 8002b0a0 math_vec3_normalize              # hr/port/shadow/local_shadow_sources.cpp normalise_8002b0a0: v / |v| in place (x² first); 0 when |v| <= 9.09e-14 (b.ls); an infinite |v| rescaled by 3.13e-20 first; returns |v| (the rescaled one × 3.2e19)
+8002e240 vfx_gsys_renderer_draw_check     # hr/port/vfx/gsys_callback.cpp: gsys VfxSystemCallback slot +0x110 (vtable 0x84b3ffb8): refuses a renderer by its resource type (+0x330), flag bits 0..2 (+0x2e0), DrawPass and the selector CB+0xc0
+8003bf90 vfx_gsys_renderer_pass_switch    # hr/port/vfx/hooks.h: gsys VfxSystemCallback slot +0x108: a DrawPass 7 renderer without flag bit 3 moves to 6 or 7 by "NSurface/AfterDofAutoSwitchDist" when the global switch byte is 1
+805e5a20 vfx_volume_renderer_draw         # hr/port/vfx/renderer_setup.h: VolumeRenderer vtable 0x84b3f0a0 slot +0x2b8: swaps (r, cmd) and tail-calls vfx_renderer_draw_setup; no draw
+812573a0 vfx_renderer_after_draw          # hr/port/vfx/renderer_module.cpp: after a particle draw: renderer slot +0x528, then the system's +0x148 callbacks when present
+81252430 vfx_renderer_flag_test           # hr/port/vfx/renderer_module.h: renderer slot +0x2e0: bit k of the qword bitmap at r+0x28 (signed word index)
+82bea440 vfx_renderer_has_variation       # hr/port/vfx/renderer_module.h: renderer slot +0x300: bit v of the word bitmap at r+0x24
+81252ac0 vfx_renderer_modules_340         # hr/port/vfx/renderer_module.cpp: renderer slot +0x500: modules' +0x340 over the index list r+0xc8 / count r+0xd0
+81252b40 vfx_renderer_modules_348         # hr/port/vfx/renderer_module.cpp: renderer slot +0x508: modules' +0x348 (list r+0xe0), stops at the first false, 1 when empty
+81252be0 vfx_renderer_modules_350         # hr/port/vfx/renderer_module.cpp: renderer slot +0x510: modules' +0x350 with cmd (list r+0xf8), stops at the first false
+81252d20 vfx_renderer_modules_360         # hr/port/vfx/renderer_module.cpp: renderer slot +0x520: modules' +0x360 with cmd (list r+0x128)
+81252da0 vfx_renderer_modules_368         # hr/port/vfx/renderer_module.cpp: renderer slot +0x528: modules' +0x368 with cmd (list r+0x140)
+81252e20 vfx_renderer_modules_370         # hr/port/vfx/renderer_module.cpp: renderer slot +0x530: the first non-null +0x370 primitive (list r+0x158)
+81252ea0 vfx_renderer_modules_378         # hr/port/vfx/renderer_module.cpp: renderer slot +0x538: the instance count through every module's +0x378 (list r+0x170)
+812ac580 vfx_pass_draw_callbacks          # hr/port/vfx/system_callbacks.cpp: the 0x40 per-DrawPass callbacks at sys+0x80 {fn, mask}: fn(cmd, blk) when the DrawPass bit is set
+812ad840 vfx_callback_renderer_prepare    # hr/port/vfx/system_callbacks.cpp: system list +0xc88, slot +0x108 per object
+812ad8a0 vfx_callback_renderer_check      # hr/port/vfx/system_callbacks.cpp: system list +0xca0, slot +0x110, stops at the first false
+812ad940 vfx_callback_renderer_check_cmd  # hr/port/vfx/system_callbacks.cpp: system list +0xcb8, slot +0x118, ANDs every result
+812adae0 vfx_callback_renderer_bind       # hr/port/vfx/system_callbacks.cpp: system list +0xce8, slots +0x130 then +0x138 per object
+812adbe0 vfx_callback_renderer_post       # hr/port/vfx/system_callbacks.cpp: system list +0xd00, slot +0x148
+812ae1e0 vfx_callback_pass_bind           # hr/port/vfx/system_callbacks.cpp: system list +0x9a0, slot +0x140 with the DrawPass bit
+8027c310 vfx_core_slot_set                # hr/port/vfx/draw_method.h: [sys+0x900][core] = x2
+8007f690 vfx_system_last_group            # hr/port/vfx/draw_method.h: w[sys+0x28] - 1

@@ -113,10 +113,10 @@ struct VfxDrawView {
     uint32_t texture_table_count;        // +0x0448
     uint8_t unk_044c[4];
     const VfxTextureTable* texture_tables;   // +0x0450
-    uint8_t unk_0458[0x54de - 0x458];
-    uint8_t flags;                       // +0x54de (ViewFlag)
-    uint8_t unk_54df[0x5f8 - 0x54df];
+    uint8_t unk_0458[0x5f8 - 0x458];
     const VfxGroupSet* groups;           // +0x05f8
+    uint8_t unk_0600[0x54de - 0x600];
+    uint8_t flags;                       // +0x54de (ViewFlag)
 };
 static_assert(offsetof(VfxDrawView, camera) == 0x18);
 static_assert(offsetof(VfxDrawView, texture_tables) == 0x450);
@@ -483,7 +483,7 @@ struct VfxModule {
 /// One of the renderer's per-slot module index lists (r+0x50 + 0x18k serves slot +0x318 + 8k)
 struct VfxModuleList {
     const uint8_t* indices;              // +0x00 (indices into r+0x30)
-    int32_t count;                       // +0x08 (ldrsw)
+    uint32_t count;                      // +0x08 (ldr w; the walk counts it down to 0)
     uint8_t unk_0c[0xc];
 };
 static_assert(sizeof(VfxModuleList) == 0x18);
