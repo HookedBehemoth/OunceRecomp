@@ -1,7 +1,8 @@
 # hr/port/vfx
 
 The Vfx3 (ptcl) draw path from the render layer's entries down to the draw calls, phase 1: which draws exist and how
-many. Phase 2 (UNVERIFIED) ports the particle resource's bind, vfx_particle_renderer_draw 0x812902e0 (program,
+many. Phase 2 (UNVERIFIED, except gfx_bind / agl_bind / vertex_bind / gsys_blend.cpp: verified by line and by the
+vfx_bind unicorn test) ports the particle resource's bind, vfx_particle_renderer_draw 0x812902e0 (program,
 blend / depth / polygon state, the system and resource textures, c13 / c14 and the particle buffer binds, vertex
 state and buffers; particle_renderer.cpp and renderer_state / renderer_bind / view_block_upload / emitter_buffers /
 gfx_bind / agl_bind / vertex_bind / gsys_blend.cpp) down to the NVN calls, which are hooks (`bind_hooks.h`, the base

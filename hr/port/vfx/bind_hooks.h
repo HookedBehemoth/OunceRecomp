@@ -1,4 +1,5 @@
-// UNVERIFIED
+// UNVERIFIED except verifier A's part, verified by line on 2026-11-27 (0 deviations fixed): the NVN hooks of
+//   gfx_bind / gsys_blend / agl_bind / vertex_bind (procs, call sites, argument order) and gsys_blend_state
 // The engine calls the phase-2 vfx binds leave to the integration (VfxHooks derives from this): the NVN calls
 // themselves (each through the game's proc slot, on the command buffer [cmd+0xd0], which the engine re-reads per
 // call), the vfuncs of objects whose code is not ported (sub-modules' +0x358, foreign callback objects' +0x120 /

@@ -1,4 +1,5 @@
-// UNVERIFIED (additions for the vfx binds: nvn_shader_stage_from_g3d 0x812c3480, nvn_stage_bits_from_g3d 0x812c3490)
+// Verified against 0x812c3480..0x812c348c, 0x812c3490..0x812c34dc (the vfx binds' additions) by line on 2026-11-27: 0
+//   deviations fixed; table g_83e79c9c read from the image (stages 0..8; hr/port/tests/vfx_bind/ kinds 14 / 15)
 // Verified against 0x812c3470 .. 0x812c347c, 0x812c34e0 .. 0x812c34ec, 0x812c3500 by line on 2026-11-27: 0 deviations
 //   fixed (on the literal form, hr/port/rjr_submesh_draw.{h,cpp}; this file is its readability pass, object code
 //   identical: work/handover/tools/port_neutral.py). Tables read from the image: g_83e79c60, g_83e7a994.

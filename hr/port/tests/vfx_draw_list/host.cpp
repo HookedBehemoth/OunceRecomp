@@ -215,6 +215,29 @@ struct Hooks final : VfxBindHooksUnexpected {
         unexpected("pass_water");
     }
     void colour_write_mask(VfxCmd8, uint32_t) override { unexpected("pass_water"); }
+    // vfx_gsys_blend_override's NVN calls (emu.py's ids 0x710..0x713: the NVN cmd [cmd+0xd0], the pointer)
+    uint64_t gsys = 0;
+    static uint64_t nvn(VfxCmd8 cmd) { return *P<uint64_t>(cmd + 0xd0); }
+    void nvn_bind_blend_state(VfxCmd8 cmd, const void* s) override {
+        log.entry(0x710, {nvn(cmd), A(s)});
+        ret();
+    }
+    void nvn_bind_channel_mask_state(VfxCmd8 cmd, const void* s) override {
+        log.entry(0x711, {nvn(cmd), A(s)});
+        ret();
+    }
+    void nvn_bind_color_state(VfxCmd8 cmd, const void* s) override {
+        log.entry(0x712, {nvn(cmd), A(s)});
+        ret();
+    }
+    void nvn_set_blend_color(VfxCmd8 cmd, const float* rgba) override {
+        log.entry(0x713, {nvn(cmd), A(rgba)});
+        ret();
+    }
+    const VfxBlendStateObject* gsys_blend_state(uint64_t offset) override {
+        if (!gsys) unexpected("gsys_blend_state");
+        return P<VfxBlendStateObject>(gsys + offset);
+    }
 };
 
 bool float_equal(const uint8_t* a, const uint8_t* b) {
@@ -289,6 +312,7 @@ int main(int argc, char** argv) {
                 VfxRenderer* r = P<VfxRenderer>(p[2]);
                 VfxRenderInfo& ri = *P<VfxRenderInfo>(p[3]);
                 const VfxCmd8 cmd = p[4];
+                h.gsys = p[7];                                     // [g_84e41668]
                 void* obj = P<void>(p[5]);
                 void* info = P<void>(p[6]);
                 switch (p[0]) {

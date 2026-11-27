@@ -1,4 +1,6 @@
-// UNVERIFIED
+// Verified against 0x80038110..0x800381c8, 0x800381e0..0x80038294 by line on 2026-11-27: 0 deviations fixed (table
+//   g_83f0f7e8 read from the image; differential tests hr/port/tests/vfx_bind/ and vfx_draw_list/ walker 11: the
+//   image's code under unicorn, the NVN calls logged bitwise)
 // Sections (see gsys_blend.h for the unit):
 //   vfx_gsys_blend_override 0x80038110..0x800381c8
 //   gfx_bind_blend_state 0x800381e0..0x80038294

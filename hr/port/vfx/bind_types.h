@@ -1,4 +1,7 @@
-// UNVERIFIED
+// UNVERIFIED except verifier A's part, verified by line on 2026-11-27 against gfx_bind / gsys_blend / agl_bind /
+//   vertex_bind (0 deviations fixed): GfxStage, VfxGfxShader, VfxBlendStateObject, VfxDepthStateObject,
+//   VfxRasterStateObject, VfxVertexState +0x04..+0x18, VfxBufferRange, VfxGfxBuffer, VfxRingBuffer +0x08..+0x20 /
+//   +0x68 / +0x88, VfxEmitterBuffer
 // The Vfx3 draw path's bind inputs (phase 2): the particle renderer resource (vtable 0x84895858) and its per-variation
 // records, the engine's state objects the binds pass to NVN (blend / depth / raster objects of nn::gfx), the ring
 // buffers the uniform / storage binds address, and the blocks the bind callbacks get. Offsets are byte offsets in the

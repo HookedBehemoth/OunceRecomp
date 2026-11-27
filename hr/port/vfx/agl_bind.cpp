@@ -1,4 +1,6 @@
-// UNVERIFIED
+// Verified against 0x80104de0..0x80104e5c, 0x80105e80..0x80105ebc (gfx_buffer_map 0x800a8df0..0x800a8e00),
+//   0x80105ec0..0x80105f9c by line on 2026-11-27: 0 deviations fixed (differential test hr/port/tests/vfx_bind/: the
+//   image's code under unicorn, the NVN calls logged bitwise)
 // Sections (see agl_bind.h for the unit):
 //   draw_texture_handle 0x80104de0..0x80104e5c
 //   vbuf_dynamic_map 0x80105e80..0x80105ebc (gfx_buffer_map 0x800a8df0 inline)

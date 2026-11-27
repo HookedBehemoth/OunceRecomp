@@ -1,4 +1,5 @@
-// UNVERIFIED
+// Verified against 0x802a0330..0x802a0384, 0x802a0390..0x802a03e8 by line on 2026-11-27: 0 deviations fixed
+//   (differential test hr/port/tests/vfx_bind/: the image's code under unicorn, the NVN calls logged bitwise)
 // The vertex input binds: span 0x802a0330..0x802a03e8 (gfx_bind_vertex_buffer f_802a0330, gfx_bind_vertex_state
 // f_802a0390). Likely original unit: the engine's vertex buffer / vertex state wrappers (I).
 //

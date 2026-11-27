@@ -1,4 +1,7 @@
-// UNVERIFIED
+// Verified against 0x812bcce0..0x812bcd5c, 0x812bcd60..0x812bcda8, 0x812bcec0..0x812bcf14, 0x812bcfc0, 0x812bcfd0,
+//   0x812bd8e0..0x812bd9c8, 0x812bd9d0..0x812bda2c, 0x812be080..0x812be0f0, gfx_buffer_flush_cached
+//   0x800a9510..0x800a952c by line on 2026-11-27: 0 deviations fixed (differential test hr/port/tests/vfx_bind/: the
+//   image's code under unicorn, the NVN calls logged bitwise)
 // The graphics backend's bind helpers the vfx binds call: span 0x812bcce0..0x812be0f0 (the ring buffer helpers
 // f_812bcce0..f_812bcfd0, gfx_bind_polygon_state 0x812bd8e0, gfx_bind_program 0x812bd9d0, gfx_bind_storage
 // 0x812be080; gfx_draw_arrays_instanced 0x812bd870 between them stays a hook). Likely original unit: nn::gfx's NVN

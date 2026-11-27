@@ -652,9 +652,9 @@
 812bc110 vfx_curl_noise_staging           # work/assets/native/block-linear.md: "CopyImageToBuffer", CurlNoiseStaging
 81270d60 vfx_draw                         # work/assets/native/engine-layers.md: Vfx3 draw under the draw-method dispatcher
 8027c880 vfx_draw_method                  # work/assets/native/engine-layers.md: Vfx3 draw method
-8002d010 vfx_emitter_c14_write            # work/assets/native/uniform-buffers.md: vfx3 c14 block (sites 0x8002d138, 0x8002d190)
+8002d010 vfx_emitter_c14_write            # hr/port/vfx/emitter_buffers.cpp: the five c14 / buffer binds of a variation (eset owner +0xe8, eset +0x1d8, emitter owner +0xc8, em +0x1b8, em +0x4f0) at copy w7; work/assets/native/uniform-buffers.md
 8125f0e0 vfx_emitter_calc                 # work/assets/native/cpu-to-gpu.md: per-emitter calc (Vfx3); hr/vfx.cpp; docs/graphics/vfx.md "Recipe: CPU emission": builds the live list e+0x2c8 (s15, ring tail e+0xcc .. head e+0xc8, count e+0xd0), runs the emission hooks (+0x338), then the emitter time e+0xe8 += step
-8002d440 vfx_emitter_ubo_write            # work/assets/native/uniform-buffers.md: vfx3 c13 emitter block
+8002d440 vfx_emitter_ubo_write            # hr/port/vfx/emitter_buffers.cpp: (cmd, slot, g3d stage, &range, size) -> nvnCommandBufferBindUniformBuffer; every vfx uniform bind (c13, c14, the particle buffers) ends here
 81260600 vfx_particle_stream_write        # work/assets/native/cpu-to-gpu.md, work/assets/native/alloc-transfer.md: particle vertex/instance stream: matrix build, ~37 KB a frame
 81272760 vfx_resource_load                # work/assets/native/second-map.md, work/assets/native/boot-speed.md: effect resources: static meshes, shaders, textures
 814e6a10 vfx_random_seed                  # renderer survey: (random, seed): nn::util::TinyMt::Initialize on +8, ready flag +0x18; vfx3_pools_create seeds the system's at +8 with 0x12345678
@@ -1654,7 +1654,7 @@
 812ad700 vfx_callback_eset_draw_check     # hr/vfx.h; docs/graphics/vfx.md "The eset cull": the emitter set's draw check callback
 812ad7a0 vfx_callback_emitter_draw_check  # docs/graphics/vfx.md "The eset cull": the emitter's draw check callback
 81261320 vfx_emitter_draw                 # docs/graphics/vfx.md "The eset cull": one emitter's draw
-812902e0 vfx_particle_renderer_draw       # docs/graphics/vfx.md "The eset cull": the particle renderer's draw (renderer vtable 0x84895858 slot +0x358)
+812902e0 vfx_particle_renderer_draw       # hr/port/vfx/particle_renderer.cpp: the particle resource's bind (resource vtable 0x84895858 slot +0x358): program, c13, state, textures, c14, buffers, vertex input; docs/graphics/vfx.md "The eset cull"
 80c31c10 fluid_area_ctor                  # docs/graphics/fluid.md 3a: the Vfx3 VolumeRenderer (2dVolume area) constructor: vtable 0x84b3f0a0 (fluid_area_param_init is slot +0x340), the record defaults
 81252f10 fluid_area_param_float_get       # docs/graphics/fluid.md 3a: the VolumeRenderer's vtable +0x18 getter: "<prefix>/<name>" (prefix from [this+0x190] vtable +0x2b8), looked up through [this+0x188] vtable +0x18; the channel hash path is "<emitter>/VolumeRenderer/<Name>"
 8012ba70 vfx_eset_set_matrix              # hr/vfx.cpp; docs/graphics/vfx.md STOPGAP(vfx-tie): stores the eset's 3x4 at +0x70, the column lengths at +0x2b0, the normalised columns at +0x270/+0x280/+0x290, the translation at +0x2a0
@@ -2155,6 +2155,8 @@
 812bcd60 vfx_ring_buffer_bind_storage     # hr/port/vfx/gfx_bind.cpp: storage bind of a ring buffer's copy (sxtw), its +0x68 bytes
 812bcd10 vfx_ring_buffer_bind_uniform     # hr/port/vfx/gfx_bind.cpp: uniform bind of a ring buffer's copy (sxtw), its +0x68 bytes
 812bcd00 vfx_ring_buffer_flush            # hr/port/vfx/gfx_bind.cpp: gfx_buffer_flush_cached(+0x20, 0, [+0x88])
+812bcfd0 vfx_ring_buffer_flush_thunk      # hr/port/vfx/gfx_bind.cpp: b vfx_ring_buffer_flush
+812bcce0 vfx_ring_buffer_release          # hr/port/vfx/gfx_bind.h: f_80021a00(+0x20), a bare ret (f_812bcfc0 its thunk)
 802a0390 gfx_bind_vertex_state            # hr/port/vfx/vertex_bind.cpp: BindVertexAttribState (+0x08 / +0x18), then BindVertexStreamState (+0x04 / +0x10)
 802a0330 gfx_bind_vertex_buffer           # hr/port/vfx/vertex_bind.cpp: BindVertexBuffer(index, [range], size)
 812aaa90 vfx_mesh_bind_vertex_buffer      # hr/port/vfx/mesh.cpp: static mesh vtable 0x848989f8 slot +0x78: its vertex buffer record [+0x20] + i * 0x20 when i < [+0x28]

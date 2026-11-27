@@ -1,4 +1,6 @@
-// UNVERIFIED
+// Verified against 0x80104de0..0x80104e5c, 0x80105e80..0x80105ebc (gfx_buffer_map 0x800a8df0..0x800a8e00),
+//   0x80105ec0..0x80105f9c by line on 2026-11-27: 0 deviations fixed (differential test hr/port/tests/vfx_bind/: the
+//   image's code under unicorn, the NVN calls logged bitwise)
 // The engine driver helpers the vfx binds call: span 0x80104de0..0x80105f9c (draw_texture_handle 0x80104de0,
 // vbuf_dynamic_map 0x80105e80, gfx_bind_depth_state 0x80105ec0; the gsys renderer bind f_80105170 between them stays a
 // hook). Likely original unit: agl's driver layer (agl::driver, the texture / buffer / depth state helpers) (I).

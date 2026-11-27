@@ -5,6 +5,8 @@
 #     (f_81271130, the emplace f_812b9c10)        6 vfx_draw_by_method 0x8027bfe0 (+ the dispatch 0x8027c9e0, the
 #   2 vfx_draw_list_sort 0x8027ce10                 list build / sort / draw_method / reset with empty lists)
 #   3 vfx_gsys_renderer_draw_check 0x8002e240     7 vfx_draw_scene_method 0x8027c330 (same tail)
+# The gsys pass bind (vfx_gsys_blend_override 0x80038110, gfx_bind_blend_state 0x800381e0) runs from the image; its
+# four NVN calls are logging stubs in their proc slots.
 # The image's code runs with pacibsp / retab / autibsp patched to nop / ret / nop and libc_memset done here. Every
 # call the port leaves to its hooks is a stub that logs its arguments (pointers, words, and the stack blocks they
 # point to: the camera block, the view parameters, the callbacks' 0x8c block) and returns the next value of the
@@ -23,7 +25,7 @@ IMG = 'work/re/oot/export/image.bin'
 B = 0x80000000
 img = bytearray(open(IMG, 'rb').read())
 for lo, hi in ((0x8027be40, 0x8027d040), (0x812ac560, 0x812ae2e0), (0x8002e240, 0x8002e400), (0x812b9c10, 0x812b9da0),
-               (0x83539260, 0x83539264), (0x81271130, 0x81271138), (0x81252430, 0x81252460)):
+               (0x83539260, 0x83539264), (0x81271130, 0x81271138), (0x81252430, 0x81252460), (0x80038110, 0x80038298)):
     for a in range(lo, hi, 4):
         w = struct.unpack_from('<I', img, a - B)[0]
         if w in (0xd503237f, 0xd50323ff): struct.pack_into('<I', img, a - B, 0xd503201f)   # pacibsp / autibsp
@@ -49,8 +51,12 @@ SYSBIND = 0x80664580
 def stub(k): return STUBS + 16 * k
 IMAGE_STUBS = {0x83c61cf0: 0x500, 0x83c61f60: 0x501, 0x83c61fd0: 0x502, 0x80101ec0: 0x503, 0x8027d040: 0x506,
                0x8027cde0: 0x507, 0x812afcc0: 0x300, 0x82bf1020: 0x101f, 0x8003bf90: 0x1021, 0x80105170: 0x1026,
-               0x80038110: 0x1028, 0x81270d60: 0x600}
+               0x81270d60: 0x600}
 ID_BIND_OTHER, ID_GEOMETRY, ID_KEY, ID_TYPE = 0x504, 0x505, 0x200, 0x66
+# The gsys pass bind vfx_gsys_blend_override 0x80038110 runs from the image (kind 5, walker 11); its NVN calls go through
+# their proc slots to logging stubs: BindBlendState, BindChannelMaskState, BindColorState, SetBlendColor (cmd, pointer)
+G_GSYS = 0x84e41668                         # [g_84e41668]: the gsys object (its blend states +0xef18 / +0xef40 / +0xef68)
+NVN_BLEND = {0x84d67c20: 0x710, 0x84d67c28: 0x711, 0x84d67c30: 0x712, 0x84d67ea0: 0x713}
 
 SPECIAL = [0x7fc00000, 0xffc00000, 0x7f800001, 0x7f800000, 0xff800000, 0, 0x80000000, 1, 0x80000001, 0x007fffff,
            0x00800000, 0x7f7fffff, 0xff7fffff, 0x3f800000, 0xbf800000]
@@ -112,7 +118,8 @@ def on_stub(k):
     xs = [x(r) for r in XR]
     if k in (0x1f, 0x20, 0x21, 0x22, 0x101f, 0x1021): vals = xs[:3]
     elif k in (0x23, 0x26, 0x29, 0x1026, 0x32, 0x33, 0x34, 0x35): vals = xs[:4]
-    elif k in (0x27, 0x28, 0x1028):
+    elif k in (0x710, 0x711, 0x712, 0x713): vals = xs[:2]
+    elif k in (0x27, 0x28):
         vals = xs[:3] + [xs[3] & 0xffffffff, xs[4]]
         blk = bytearray(uc.mem_read(xs[5], 0x8c))
         blk[0x74:0x78] = b'\0\0\0\0'                   # +0x74: not written by f_812adae0 / f_812ae1e0
@@ -165,7 +172,8 @@ COVER = {0x8027cfe0: 'list entry', 0x8027cef4: 'list key computed', 0x8027cff8: 
          0x8027cd80: 'geometry (L dirty)', 0x8027cda8: 'L bit 14', 0x8027cd68: 'bind other', 0x8027cb00: 'f_83539260',
          0x8027cc74: 'dispatch group build', 0x8027cca8: 'dispatch last group', 0x8002e3b0: 'gsys type 4/16/25',
          0x8002e388: 'gsys type 21/26/28', 0x8002e338: 'gsys DrawPass 1/7/22', 0x8002e35c: 'gsys DrawPass 5',
-         0x8002e380: 'gsys refuses', 0x812ac5ec: 'pass draw call', 0x812ae2b4: 'pass bind call'}
+         0x8002e380: 'gsys refuses', 0x812ac5ec: 'pass draw call', 0x812ae2b4: 'pass bind call',
+         0x8003815c: 'gsys blend bind', 0x800381c4: 'gsys blend flag 6'}
 hits = dict.fromkeys(COVER, 0)
 def cover():
     def on(uc, a, sz, ud): hits[a] += 1
@@ -207,11 +215,13 @@ def render_info(m, rng):
     struct.pack_into('<Q', e, 0x360, rng.choice([0, 0, 1, rng.getrandbits(64)]))
     cb = bytearray(rng.getrandbits(8) for _ in range(0xf8))
     struct.pack_into('<I', cb, 0xc0, rng.choice([0, 1, 1, 2, rng.getrandbits(32)]))
+    struct.pack_into('<Q', cb, 0xb0, m.new(bytes(rng.getrandbits(8) for _ in range(0xe0))))   # the context (+8: cmd)
+    struct.pack_into('<Q', cb, 0xe0, m.new(struct.pack('<Q', rng.choice([0, 0, 1, rng.getrandbits(64)]))))
     ri = bytearray(rng.getrandbits(8) for _ in range(0xd0))
     struct.pack_into('<Q', ri, 0x40, m.new(e))
     struct.pack_into('<Q', ri, 0x68, m.new(cb))
     struct.pack_into('<i', ri, 0xa8, rng.choice([0, 1, 5, 7, 63, 64, 65, -1, -63, -64, -65, 0x7fffffff, -0x80000000,
-                                                 rng.randint(-200, 200)]))
+                                                 rng.randint(-200, 200), 3, 8, 22, 23, 31, 5, 0x45]))
     return m.new(ri)
 
 def sys_base(rng):
@@ -340,6 +350,13 @@ def case_walker(rng, m):
     struct.pack_into('<QI', s, off, items, n)
     a = m.new(s)
     r, ri = renderer(m, rng), render_info(m, rng)
+    g = m.alloc(0xef90)
+    for off in (0xef18, 0xef40, 0xef68):
+        o = bytearray(rng.getrandbits(8) for _ in range(0x28))
+        o[0x25] = rng.choice([0, 1, 2, 8, rng.getrandbits(8)])
+        struct.pack_into('<Q', o, 0, m.new(bytes(8)))
+        m.put(g + off, o)
+    uc.mem_write(G_GSYS, struct.pack('<Q', g))
     cmd = rng.getrandbits(64)
     obj2 = m.new(bytes(rng.getrandbits(8) for _ in range(0x100)))       # the eset / emitter
     info = m.new(bytes(rng.getrandbits(8) for _ in range(0xb0)))
@@ -348,7 +365,7 @@ def case_walker(rng, m):
     elif form == 'cmd r': regs = [a, cmd, r, ri]
     else: regs = [a, cmd, obj2, info]
     res = run(pc, regs)
-    return [w, a, r, ri, cmd, obj2, info], res & 1 if w in (0, 1, 3, 4) else 0
+    return [w, a, r, ri, cmd, obj2, info, g], res & 1 if w in (0, 1, 3, 4) else 0
 
 # ---- the entries (kinds 6 and 7) ----
 
@@ -504,6 +521,8 @@ def main():
         for i in range(n):
             uc.mem_write(DATA, zero)
             uc.mem_write(G_MGR, bytes(8))
+            uc.mem_write(G_GSYS, bytes(8))
+            for a, k in NVN_BLEND.items(): uc.mem_write(a, struct.pack('<Q', stub(k)))
             uc.mem_write(PFN_GEOMETRY, struct.pack('<Q', stub(ID_GEOMETRY)))
             m = Mem()
             Case.rets, Case.log = [], []
