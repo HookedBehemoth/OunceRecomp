@@ -1783,6 +1783,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     }
                 }
                 c.item_22.assign(r.item_22, r.item_22 + std::min<uint32_t>(r.n_item, kMcItem));
+                c.cascade_mask_any = r.set_30;
                 c.setup_output_given = r.fin_seen != 0;
                 c.setup_output.assign(c.setup_output_given ? size_t(nm) * r.view_count : 0, {});
                 for (uint32_t k = 0; c.setup_output_given && k < nm; k++)
@@ -1825,7 +1826,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     if (std::memcmp(&r0, &r1, sizeof r0) != 0) {
                         changed++;
 #define MC_F(f) if (std::memcmp(&r0.f, &r1.f, sizeof r0.f)) fields[#f]++;
-                        MC_F(env) MC_F(view_count) MC_F(env_cascades) MC_F(q_unk_20) MC_F(q_flags_8a) MC_F(set_flags) MC_F(sphere_override)
+                        MC_F(env) MC_F(view_count) MC_F(env_cascades) MC_F(q_unk_20) MC_F(q_flags_8a) MC_F(set_flags) MC_F(set_30) MC_F(sphere_override)
                         MC_F(view_stride) MC_F(q_flags) MC_F(info_flags) MC_F(q_min_extent) MC_F(q_min_ratio) MC_F(override_sphere) MC_F(n_mat)
                         MC_F(n_shape) MC_F(shape_spheres) MC_F(item_22)
 #undef MC_F

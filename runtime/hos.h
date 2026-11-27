@@ -96,6 +96,7 @@ uint64_t hos_mem_resident(void);
 void hos_pages_mapped(uint64_t addr, uint64_t size, int set);   /* AllocateMemoryPages / MapPhysicalMemory's count */
 uint64_t hos_mem_used_told(int svc);                       /* the used memory the game is told (mem.real_used) */
 int hos_mem_query(uint64_t addr, uint64_t *base, uint64_t *size, uint32_t *state, uint32_t *perm);
+int hos_mem_ranges(uint64_t (*out)[3], int cap);   /* {base, size, kind} of the guest memory (hos_mem.c) */
 extern uint64_t hos_heap_base, hos_heap_cap, hos_heap_size, hos_heap_used, hos_total_memory, hos_program_size;
 extern uint64_t hos_sys_base, hos_sys_size, hos_vamm_base, hos_vamm_size;
 

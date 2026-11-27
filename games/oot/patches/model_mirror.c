@@ -532,7 +532,7 @@ static void mc_read(struct mc_rec *r, uint64_t U, uint64_t env) {
     const uint64_t E = rq(U + 0x38);
     if (!E) return;
     uint32_t nm = 0;
-    sread(E + 0x21, &r->set_flags, 1), sread(E + 0x1c, &nm, 4), sread(E + 0x20, &r->view_stride, 1);
+    sread(E + 0x30, &r->set_30, 1), sread(E + 0x21, &r->set_flags, 1), sread(E + 0x1c, &nm, 4), sread(E + 0x20, &r->view_stride, 1);
     r->n_mat = (uint16_t)nm;
     const uint64_t ma = rq(E + 8), va = rq(E + 0x10), mp = rq(U + 0x110);
     for (uint32_t k = 0; k < nm && k < kMcMat; k++) {
@@ -1755,6 +1755,42 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
     snap_obj(rq(m + 0x50), 0x20, SNAP_VIEW_FLAGS, 0);
     snap_obj(rq(m + 0x60), 0x10, SNAP_SPHERE, 0);
     snap_obj(rq(m + 0x88), 0x90, SNAP_LOD_OWNER, 0);
+    {   /* (the cull's per-view loop, for hr's cull port: the LOD params 0x90 at [[m+0x78]+0x18]; the LOD owner S = [m+0x88]:
+           S+0xd50..+0xe40, S+0x1510..+0x1528, [[S+0xd50]+0x150] 0x60, and a record (tag 10, synthetic) {u64 S, its vtable
+           slots +0x0 / +0x8 as guest code addresses}; per view index v: B = [[m+0x40] + 0x100 v + 0x70] 0x80 bytes and
+           its flags [B+0x20] (w[B+0x18] bytes); the frame word's object [g_84ca6db8] (0x10 bytes: w +0xc); per readback
+           record R = [ctx+0x138] + 0x5548 v with both 0x600 bits in h[R+0x54dc]: the queue entry [R+0x54e8] + 0x18 b[R+0x54e1]) */
+        const uint64_t lp = rq(m + 0x78);
+        if (lp) snap_obj(rq(lp + 0x18), 0x90, SNAP_LOD_OWNER, 0);
+        const uint64_t S = rq(m + 0x88);
+        if (S) {
+            snap_obj(S + 0xd50, 0xf0, SNAP_LOD_OWNER, 0), snap_obj(S + 0x1510, 0x18, SNAP_LOD_OWNER, 0);
+            const uint64_t d50 = rq(S + 0xd50);
+            if (d50) snap_obj(rq(d50 + 0x150), 0x60, SNAP_LOD_OWNER, 0);
+            const uint64_t vt = rq(S);
+            const uint64_t r[3] = {S, vt ? guest_of(hos_code_ptr_as_guest(rq(vt))) : 0, vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 8))) : 0};
+            snap_record(SNAP_LOD_OWNER, r, sizeof r);
+        }
+        const uint64_t lb = rq(m + 0x40);
+        for (uint32_t v = 0; lb && v < nvi; v++) {
+            const uint64_t B = rq(lb + 0x100ull * v + 0x70);
+            uint32_t fl = 0;
+            if (!B || !snap_obj(B, 0x80, SNAP_LOD_BLOCKS, 0)) continue;
+            if (sread(B + 0x18, &fl, 4) && fl && fl <= 0x10000) snap_obj(rq(B + 0x20), fl, SNAP_LOD_BLOCKS, 0);
+        }
+        snap_obj(rq(hos_img_addr(0x84ca6db8)), 0x10, SNAP_LOD_BLOCKS, 0);
+        uint32_t nr = 0;
+        const uint64_t rb = ctx ? rq(ctx + 0x138) : 0;
+        if (ctx) sread(ctx + 0x130, &nr, 4);
+        for (uint32_t v = 0; rb && v < nr && v < 16; v++) {
+            const uint64_t R = rb + 0x5548ull * v;
+            uint16_t h = 0;
+            uint8_t bi = 0;
+            if (!sread(R + 0x54dc, &h, 2) || (h & 0x600) != 0x600 || !sread(R + 0x54e1, &bi, 1)) continue;
+            const uint64_t q = rq(R + 0x54e8);
+            if (q) snap_obj(q + 0x18ull * bi, 0x18, SNAP_READBACK, 0);
+        }
+    }
     uint16_t n = 0;
     sread(m + 0xf4, &n, 2);
     if (n > 256) n = 256;

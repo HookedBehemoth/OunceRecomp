@@ -106,6 +106,7 @@ struct mc_rec {
     uint16_t item_22[kMcItem];
     /* (the setup's own output: the view entries [E+0x10] + 12 (stride k + v) +4, +5, +8 per (material k, view v) at
        f_80513080's exit when model_instance_setup called it (mirror_setup_finish_exit); fin_seen 1 when taken) */
-    uint32_t fin_seen, pad2;
+    uint32_t fin_seen;
+    uint8_t set_30, pad2[3];   /* b[[unit+0x38]+0x30]: the material set's cascade_mask_any (mc_read) */
     struct { uint8_t e4, e5, pad[2]; uint32_t e8; } fin[kMcMat][kMcView];
 };

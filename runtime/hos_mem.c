@@ -134,6 +134,23 @@ int hos_mem_query(uint64_t addr, uint64_t *base, uint64_t *size, uint32_t *state
     return 0;
 }
 
+/* (the guest's memory as ranges {base, size, kind}: kind 0 the relocated image, 1 the heap (its set size), 2 the system
+   region, 3 the VAMM reservation (whole: committed parts are what is resident), 4.. the address regions; up to cap
+   into out, returns how many there are. For a state snapshot (games/oot/patches/state_snap.c)) */
+int hos_mem_ranges(uint64_t (*out)[3], int cap) {
+    int n = 0;
+#define HOS_MR(b, s, k) do { if (n < cap) out[n][0] = (b), out[n][1] = (s), out[n][2] = (k); n++; } while (0)
+    HOS_MR((uint64_t)(uintptr_t)hos_image_mem, hos_program_size, 0);
+    HOS_MR(hos_heap_base, hos_heap_size, 1);
+    HOS_MR(hos_sys_base, hos_sys_size, 2);
+    HOS_MR(hos_vamm_base, hos_vamm_size, 3);
+    LOCK();
+    for (int i = 0; i < nregions; i++)
+        if (regions[i].data && regions[i].size) HOS_MR((uint64_t)(uintptr_t)regions[i].data, (uint64_t)regions[i].size, 4);
+    UNLOCK();
+#undef HOS_MR
+    return n;
+}
 uint64_t hos_mem_resident(void) {
     uint64_t total = 0;
     if (heap_map.data && hos_heap_size) {

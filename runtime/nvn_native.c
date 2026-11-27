@@ -450,6 +450,15 @@ int nvn_pool_range_of_cpu(uint64_t cpu, uint64_t *gpu_lo, uint64_t *cpu_lo, uint
     return found;
 }
 
+/* (the GPU address map, for a state snapshot (games/oot/patches/state_snap.c): up to cap entries {gpu, cpu, size} into
+   out, sorted by gpu; returns how many there are) */
+size_t nvn_gpu_maps_list(uint64_t (*out)[3], size_t cap) {
+    os_rwlock_lock_shared(&gpu_maps_lock);
+    const size_t n = ngpu_maps;
+    for (size_t i = 0; i < n && i < cap; i++) out[i][0] = gpu_maps[i].gpu, out[i][1] = gpu_maps[i].cpu, out[i][2] = gpu_maps[i].size;
+    os_rwlock_unlock_shared(&gpu_maps_lock);
+    return n;
+}
 uint64_t nvn_gpu_guest(uint64_t gpu) {
     uint64_t cpu = 0;
     return gpu_map_lookup(gpu, &cpu, NULL) ? cpu : 0;

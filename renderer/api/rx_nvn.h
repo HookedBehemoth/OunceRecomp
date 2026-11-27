@@ -152,6 +152,8 @@ uint8_t *nvn_gpu_host(uint64_t gpu);
 uint64_t nvn_gpu_contiguous(uint64_t gpu, uint64_t n);
 /* the native CPU address of a GPU address (0: not mapped) */
 uint64_t nvn_gpu_guest(uint64_t gpu);
+/* the GPU address map: up to cap {gpu, cpu, size} entries into out (sorted by gpu); returns the count there is */
+size_t nvn_gpu_maps_list(uint64_t (*out)[3], size_t cap);
 /* the NVN GPU address of a native CPU address inside an active memory pool (0: none) */
 uint64_t nvn_cpu_to_gpu(uint64_t cpu);
 /* the pool holding native CPU address cpu (1 if found, setting gpu_lo, cpu_lo, size) */

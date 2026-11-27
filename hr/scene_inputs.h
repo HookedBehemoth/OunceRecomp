@@ -299,6 +299,7 @@ public:
             // step 3's check value: the view entries' +4 / +5 / +8 as the setup itself leaves them (f_80513080's exit when
             // model_instance_setup calls it), same indexing as views (flags not taken: 0). The cull's prepare rebuilds the
             // entries on the set's rebuild flag, so views (read later) is not this output.
+            uint8_t cascade_mask_any = 0;      // b[set+0x30] (set = [unit+0x38]), as read with the rest
             bool setup_output_given = false;
             std::vector<View> setup_output;
             std::vector<float> view_params;    // the view parameter (vfunc +0x190 or its inlined default) at k view_count + v

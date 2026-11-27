@@ -19,13 +19,15 @@ enum class GuestTag : uint16_t {
     kCcsCall = 1,          // {u64 model, u64 views, u64 ctx, u32 flags, u32 view count, u32 arena slot, u32 0}
     kModel = 2,            // 0x300
     kCullParams = 3,       // [model+0x38] 0x40
-    kLodBlocks = 4,        // [model+0x40] 0x100 per view index
+    kLodBlocks = 4,        // [model+0x40] 0x100 per view index; per view B = [[m+0x40]+0x100 v+0x70] 0x80 and [B+0x20]
+                           //   w[B+0x18] bytes; [g_84ca6db8] 0x10 (the frame word +0xc)
     kInstanceSet = 5,      // [model+0x48] 0xa0
     kInstancePtrs = 6,     // [X+0x10]
     kInstance = 7,         // 0xa0
     kViewFlags = 8,        // [model+0x50] 0x20
     kSphere = 9,           // [model+0x60] 0x10
-    kLodOwner = 10,        // [model+0x88] 0x90
+    kLodOwner = 10,        // [model+0x88] 0x90; the LOD params [[m+0x78]+0x18] 0x90; S+0xd50 0xf0, S+0x1510 0x18,
+                           //   [[S+0xd50]+0x150] 0x60; record {u64 S, its vtable +0x0 / +0x8 as guest code addresses}
     kItemPtrs = 11,        // [model+0x158]
     kItem = 12,            // 0x90
     kEntries = 13,         // [model+0x100] 0x70 each
@@ -33,7 +35,8 @@ enum class GuestTag : uint16_t {
     kView = 15,            // 0x830
     kCamera = 16,          // [V+0x18+8k] 0x378
     kContext = 17,         // K+0x100 0x40, K+0xae0 0x320, K+0x3b00 0x80
-    kReadback = 18,        // [K+0x138] + 0x5548 v + 0x54d0, 0x30
+    kReadback = 18,        // [K+0x138] + 0x5548 v + 0x54d0, 0x30; with both 0x600 bits in h[R+0x54dc]: [R+0x54e8] +
+                           //   0x18 b[R+0x54e1], 0x18
     kMaterials = 19,       // [[model+0x38]+8] 0x14 each
     kVariants = 20,        // [[model+0x38]+0x10] 0xc each
     kItemSlots = 21,       // [SI+0x68] 0x640
