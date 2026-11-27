@@ -241,51 +241,96 @@ TerrainFrustum terrain_frustum(const float view[12], float fovy, float aspect, f
     return F;
 }
 
-std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mips) {
-    // (gen_normalmap's blocks as tera_normalmap_draw 0x809f1e80 writes them (hr/port/terrain/normalmap_draw.h): s = the
-    // NormalMapResource's +8 (1.0), the output and input widths their u16 +0x40 (the n x n heights, the n x n map).
-    // gen_normalmap (FS 4a0bcdc7f43821ff): the four LOD 0 texels at (0,0), (1,0), (0,1), (1,1), x channel; dx = (h00 -
-    // h10) + (h01 - h11), dy = (h00 - h01) + (h10 - h11); rg = normalize(dx, dy, 2 z) 0.5 + 0.5, z = cTextureInfo.z.
-    // STOPGAP(terrain-normal-k): the runtime z is 8x smaller than the blocks' 1 / (s n) (unexplained; the engine's block
-    // bytes are to be handed over): z = block 4's z / 8, what five captured normal maps fit)
-    const port::terrain::TeraNormalmapBlocks blocks = port::terrain::tera_normalmap_blocks(1.0f, (uint16_t)n, (uint16_t)n);
-    const float z = blocks.block[4][2] * 0.125f;
-    const float k = 2 * z;
-    auto q = [](float v) { return (uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255); };
-    std::vector<uint8_t> out((size_t)n * n * 2);
-    for (uint32_t y = 0; y < n; y++)
-        for (uint32_t x = 0; x < n; x++) {
-            const uint32_t x1 = std::min(x + 1, n - 1), y1 = std::min(y + 1, n - 1);
-            const float h00 = h[y * n + x], h10 = h[y * n + x1], h01 = h[y1 * n + x], h11 = h[y1 * n + x1];
-            const float nx = (h00 - h10) + (h01 - h11), ny = (h00 - h01) + (h10 - h11);
-            const float l = std::sqrt(nx * nx + ny * ny + k * k);
-            out[2 * ((size_t)y * n + x)] = q(nx / l * 0.5f + 0.5f), out[2 * ((size_t)y * n + x) + 1] = q(ny / l * 0.5f + 0.5f);
-        }
-    // (mip m: one bilinear sample of mip m - 1 (as unorm) at each texel's centre, clamped)
-    size_t prev_at = 0;
-    uint32_t pw = n;
-    for (uint32_t m = 1; m < mips; m++) {
-        const uint32_t w = std::max(1u, n >> m);
-        const size_t at = out.size();
-        out.resize(at + (size_t)w * w * 2);
-        auto texel = [&](int x, int y, int c) {
-            x = std::clamp(x, 0, (int)pw - 1), y = std::clamp(y, 0, (int)pw - 1);
-            return out[prev_at + 2 * ((size_t)y * pw + x) + c] / 255.0f;
-        };
-        for (uint32_t y = 0; y < w; y++)
-            for (uint32_t x = 0; x < w; x++) {
-                const float sx = (x + 0.5f) * pw / w - 0.5f, sy = (y + 0.5f) * pw / w - 0.5f;
-                const int ix = (int)std::floor(sx), iy = (int)std::floor(sy);
-                const float fx = sx - ix, fy = sy - iy;
-                for (int c = 0; c < 2; c++) {
-                    const float v = (texel(ix, iy, c) * (1 - fx) + texel(ix + 1, iy, c) * fx) * (1 - fy) +
-                                    (texel(ix, iy + 1, c) * (1 - fx) + texel(ix + 1, iy + 1, c) * fx) * fy;
-                    out[at + 2 * ((size_t)y * w + x) + c] = q(v);
-                }
+namespace {
+
+/// tera_normalmap_pass's hooks on the CPU: the n x n heights in, the RG8 map with its mips out (no temporary target:
+/// hr's output takes the draw directly)
+struct NormalmapCpu final : port::terrain::TeraNormalmapPassHooks {
+    const float* h = nullptr;
+    uint32_t in_w = 0, out_w = 0, levels = 1;
+    float blocks[6][4] = {};
+    std::vector<uint8_t> out;   // (level 0, then each mip, tightly packed)
+
+    static uint8_t q(float v) { return (uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255); }
+    void* alloc_target(const port::terrain::TeraNormalmapTargetDesc&) override { return &out; }
+    void set_target(void*) override {}
+    void bind_program() override {}
+    void bind_input(const void*) override {}
+    void update_block(uint32_t block, int32_t, const float v[4]) override { std::memcpy(blocks[block], v, 16); }
+    // gen_normalmap: the VS's uv = uv r + (1 - r) / 2 (block 1); the FS (4a0bcdc7f43821ff): four LOD 0 texels at offsets
+    // (0,0), (1,0), (0,1), (1,1) (x channel, clamped at the edge), dx = (h00 - h10) + (h01 - h11), dy = (h00 - h01) +
+    // (h10 - h11), rg = normalize(dx, dy, 2 z) 0.5 + 0.5 with z = cTextureInfo.z (block 4 word 2)
+    void draw_quad() override {
+        const float z2 = blocks[4][2] + blocks[4][2];
+        out.assign((size_t)out_w * out_w * 2, 0);
+        for (uint32_t y = 0; y < out_w; y++)
+            for (uint32_t x = 0; x < out_w; x++) {
+                const float u = ((x + 0.5f) / out_w) * blocks[1][0] + blocks[1][2];
+                const float v = ((y + 0.5f) / out_w) * blocks[1][1] + blocks[1][3];
+                const uint32_t tx = std::min((uint32_t)std::max(0.0f, std::floor(u * in_w)), in_w - 1);
+                const uint32_t ty = std::min((uint32_t)std::max(0.0f, std::floor(v * in_w)), in_w - 1);
+                const uint32_t x1 = std::min(tx + 1, in_w - 1), y1 = std::min(ty + 1, in_w - 1);
+                const float h00 = h[ty * in_w + tx], h10 = h[ty * in_w + x1], h01 = h[y1 * in_w + tx], h11 = h[y1 * in_w + x1];
+                const float dx = (h00 - h10) + (h01 - h11), dy = (h00 - h01) + (h10 - h11);
+                const float l = std::sqrt(dx * dx + dy * dy + z2 * z2);
+                out[2 * ((size_t)y * out_w + x)] = q(dx / l * 0.5f + 0.5f);
+                out[2 * ((size_t)y * out_w + x) + 1] = q(dy / l * 0.5f + 0.5f);
             }
-        prev_at = at, pw = w;
     }
-    return out;
+    void unbind() override {}
+    void barrier(uint32_t) override {}
+    // f_809f13a0: level l drawn from level l - 1 (tera_mip_levels; type 1). STOPGAP(terrain-normal-mips): the level draw
+    // f_809f1bf0 is not read: one bilinear sample of level l - 1 (as unorm) at each texel's centre, clamped
+    void build_mips(void*) override {
+        std::vector<port::terrain::TeraMipLevel> lv(levels);
+        const uint32_t nl = port::terrain::tera_mip_levels((uint16_t)out_w, (uint16_t)out_w, 1, (uint8_t)levels, 1, lv.data());
+        size_t prev_at = 0;
+        uint32_t pw = out_w;
+        for (uint32_t m = 0; m < nl; m++) {
+            const uint32_t w = lv[m].width;
+            const size_t at = out.size();
+            out.resize(at + (size_t)w * w * 2);
+            auto texel = [&](int x, int y, int c) {
+                x = std::clamp(x, 0, (int)pw - 1), y = std::clamp(y, 0, (int)pw - 1);
+                return out[prev_at + 2 * ((size_t)y * pw + x) + c] / 255.0f;
+            };
+            for (uint32_t y = 0; y < w; y++)
+                for (uint32_t x = 0; x < w; x++) {
+                    const float sx = (x + 0.5f) * pw / w - 0.5f, sy = (y + 0.5f) * pw / w - 0.5f;
+                    const int ix = (int)std::floor(sx), iy = (int)std::floor(sy);
+                    const float fx = sx - ix, fy = sy - iy;
+                    for (int c = 0; c < 2; c++) {
+                        const float v = (texel(ix, iy, c) * (1 - fx) + texel(ix + 1, iy, c) * fx) * (1 - fy) +
+                                        (texel(ix, iy + 1, c) * (1 - fx) + texel(ix + 1, iy + 1, c) * fx) * fy;
+                        out[at + 2 * ((size_t)y * w + x) + c] = q(v);
+                    }
+                }
+            prev_at = at, pw = w;
+        }
+    }
+    void copy_target(void*, void*) override {}
+    void free_target(void*) override {}
+};
+
+}  // namespace
+
+std::vector<uint8_t> terrain_normal_map(const float* h, uint32_t n, uint32_t mips) {
+    // (tera_normalmap_draw 0x809f1e80 as ported (tera_normalmap_pass): the input the n x n heights, the output the n x n
+    // map with `mips` levels, drawn into directly (format byte 0), the mips built (b[G+0xaa8] bit 0 clear). gen_normalmap
+    // binds all six blocks (slot words 0x10 k).
+    // STOPGAP(terrain-normal-k): the runtime cTextureInfo.z is 8x smaller than 1 / (s n) with the resource's s = 1
+    // (unexplained; the engine's block bytes are to be handed over): s = 8 here, what five captured normal maps fit)
+    NormalmapCpu cpu;
+    cpu.h = h, cpu.in_w = n, cpu.out_w = n, cpu.levels = mips;
+    static const int32_t kSlotWords[24] = {0, 0, 0, 0, 0x10, 0, 0, 0, 0x20, 0, 0, 0, 0x30, 0, 0, 0, 0x40, 0, 0, 0, 0x50, 0, 0, 0};
+    port::terrain::TeraNormalmapPassInput in;
+    in.s = 8.0f;
+    in.output = &cpu.out, in.output_w = (uint16_t)n, in.output_levels = (uint8_t)mips, in.format_flag = 0;
+    in.input = h, in.input_w = (uint16_t)n;
+    in.block_count = 6, in.slot_words = kSlotWords;
+    in.g_aa8 = 0, in.device_flags = 0;
+    port::terrain::tera_normalmap_pass(in, cpu);
+    return std::move(cpu.out);
 }
 
 struct TerrainTiles::Impl {
