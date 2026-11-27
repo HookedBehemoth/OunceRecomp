@@ -18,7 +18,6 @@
 #include "port/cull/instances_view.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/cascade_box.h"
-#include "port/render/cull_cpu_shapes.h"
 #include "port/lod/instance_lod.h"
 #include "task_prep_spv.h"
 #include "list_sort_spv.h"
@@ -3550,7 +3549,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             port::cull::ShadowCascadePlanes cplanes[SunShadow::kCascades];
             port::cull::SunShadow cF;
             port::cull::ShadowContext cA;
-            constexpr uint64_t kDefaultSphereTest = 1;   // (an address stand-in: the default [g_84cb5928], so the inline test runs)
+            constexpr uint64_t kDefaultSphereTest = 1;   // (an address stand-in for the default [g_84cb5928])
             if (sun && layer >= 0 && !static_layer) {
                 for (int c = 0; c < SunShadow::kCascades; c++) {
                     cplanes[c].plane_count = sun->plane_count[c];
@@ -3626,7 +3625,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     if (!tested) {
                         float rec[4];
                         const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
-                        bits = have ? port::render::cascade_sphere_bits(cA, 0, 0x7, rec, 0, kDefaultSphereTest) : 0x7;
+                        // (hr's sphere test until port::render::cascade_sphere_bits is linkable without its translation
+                        // unit's hooks (render/cull_cpu_shapes.cpp pulls the whole cull): STOPGAP(cascade-sphere-hr))
+                        bits = 0x7;
+                        if (have)
+                            for (int c = 0; c < SunShadow::kCascades; c++)
+                                if (!(rec[3] > 0) || !cascade_sphere_in(*sun, c, rec, rec[3])) bits &= ~(1u << c);
                     }
                     if (!(bits >> layer & 1)) culled = true;
                 }

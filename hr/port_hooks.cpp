@@ -8,6 +8,7 @@
 #include "port/cull/occluder_sphere.h"
 #include "port/lod/instance_lod.h"
 #include "port/param/param_node.h"
+#include "port/cull/cascade_box.h"
 
 namespace hr::port {
 
@@ -59,5 +60,11 @@ namespace param {
 const ParamNode* cast_param_object(const void*, const ParamTypeId&) { return nullptr; }
 
 }  // namespace param
+
+// (cull/cascade_box.cpp as the cascade passes use it: cascade_box_test with the default class function only (hr's
+// F), so reaching the class function call is a wiring fault)
+namespace cull {
+uint32_t call_cascade_box_function(uint64_t, const SunShadow&, const float*, uint32_t, uint32_t) { std::abort(); }
+}  // namespace cull
 
 }  // namespace hr::port

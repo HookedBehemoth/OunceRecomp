@@ -16,9 +16,18 @@ struct Shape;
 /// A pass's inputs to the path choice, handed over per hr pass (SceneInputs::pass_cull): the draw flags w21
 /// (hr/port/rjr_job_mask.h: 0, 0x80, 0xc1, 0xc3, | 8) and the cull volume V of the job's camera record
 /// ([P+0x18] + 0x480·b[ctx+0x63] + 0x2f0)
+///
+/// For a cascade layer (camera slots 5, 6, 7 = layers 0, 1, 2), also what the cascade test of cull_cpu_shapes
+/// 0x800a0464..0x800a06a0 reads: the camera record F = [P+0x18] + 0x480·k's view matrix by columns (F+0x108) and its
+/// near / far (F+0x1c8 / F+0x1cc) (camera_given), and the cascade's skip word (skip_given; engine-computed)
 struct PassCull {
     uint32_t w21 = 0;
     port::CullVolume volume;
+    bool camera_given = false;
+    float view_columns[16] = {};
+    float near_distance = 0, far_distance = 0;
+    bool skip_given = false;
+    float cascade_skip = 0;
 };
 
 /// The index ranges (first index, index count) the game draws for the shape at LOD lod in a pass with the inputs pc,
@@ -29,5 +38,10 @@ struct PassCull {
 constexpr uint32_t kPathFlagsUnknown = ~0u;
 bool submesh_runs(const Shape& shape, int lod, const float world[12], const float offset[3], uint32_t path_flags, const PassCull& pc,
                   std::vector<std::pair<uint32_t, uint32_t>>& runs);
+
+/// The shape's submesh boxes in world space as submesh_boxes_world_update 0x800acd20 writes [entry+0x40] (every LOD's,
+/// LOD after LOD; 8 floats each: min x y z w, max x y z w), from the same matrix buffer and offset as submesh_runs;
+/// false: the shape has no box table
+bool submesh_world_boxes(const Shape& shape, const float world[12], const float offset[3], std::vector<float>& out);
 
 }  // namespace hr
