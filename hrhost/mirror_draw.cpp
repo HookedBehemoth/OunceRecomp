@@ -154,6 +154,14 @@ constexpr int kFirstCascadeSlot = 5;
 void (*g_quit)(int) = nullptr;   // (hr_host_args::quit)
 void logf(const char* fmt, ...);
 /// (after the compared present's report: the run ends when the host was given a quit and hr.compare_every is 0)
+/// The compared present's missing hand-overs (filled by the scene build, read by the report: "INPUTS INCOMPLETE")
+std::mutex g_gaps_lock;
+std::map<long long, std::string> g_gaps;
+std::string input_gaps(long long present) {
+    std::lock_guard<std::mutex> l(g_gaps_lock);
+    const auto it = g_gaps.find(present);
+    return it == g_gaps.end() ? std::string() : it->second;
+}
 void cmp_done_quit() {
     int64_t every = 0;
     {
@@ -459,6 +467,7 @@ void cmp_try(int64_t present) {
             std::error_code aec;
             std::filesystem::create_directories(adir, aec);
             if (FILE* f = std::fopen((adir + "/report_all.txt").c_str(), "w")) {
+                if (const std::string g = input_gaps(present); !g.empty()) std::fprintf(f, "INPUTS INCOMPLETE (hr drew from partial hand-overs): %s\n", g.c_str());
                 for (const std::string& line : all.lines) std::fprintf(f, "%s\n", line.c_str());
                 for (const std::string& line : all.full) std::fprintf(f, "%s\n", line.c_str());
                 std::fclose(f);
@@ -479,7 +488,13 @@ void cmp_try(int64_t present) {
     const std::string dir = out_dir + "/compare_" + std::to_string(present);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
+    const std::string gaps = input_gaps(present);
+    if (!gaps.empty()) {
+        logf("hr compare at present %lld: INPUTS INCOMPLETE: %s", (long long)present, gaps.c_str());
+        table.insert(table.begin(), "INPUTS INCOMPLETE (hr drew from partial hand-overs): " + gaps + "\n");
+    }
     if (FILE* f = std::fopen((dir + "/report.txt").c_str(), "w")) {
+        if (!gaps.empty()) std::fprintf(f, "INPUTS INCOMPLETE (hr drew from partial hand-overs): %s\n", gaps.c_str());
         for (const std::string& line : r.lines) std::fprintf(f, "%s\n", line.c_str());
         for (const std::string& line : r.full) std::fprintf(f, "%s\n", line.c_str());
         if (r.diverged) std::fprintf(f, "first divergence: %s (%s)\n", r.target.c_str(), r.klass.c_str());
@@ -1282,7 +1297,7 @@ void draw(const Job& job, CmpFrame* subst_out) {
             // stage 0x22200 | slot, its mask 0x22400 | slot << 8 | camera << 4 | tera view and mask inputs 0x22800 | ...)
             for (uint32_t slot = 0; slot < 4; slot++) {
             const std::vector<uint8_t>* sb = engine_block_at(0x22200 | slot, at_stage);
-            if (!sb) continue;
+            if (!sb || at_stage != present) continue;   // (a stage block of another present is a wrong input)
             const uint32_t ct = slot << 8 | (w.camera & 0xf) << 4 | (tv & 0xf);
             const std::vector<uint8_t>* mb = engine_block_at(0x22400 | ct, at_mask);
             if (!mb || at_mask != at_stage || mb->size() < 32 || sb->size() < 40 + 0x1cc) continue;
@@ -1691,6 +1706,44 @@ void draw(const Job& job, CmpFrame* subst_out) {
                 sl += t + ml + "]";
             }
             if (!sl.empty()) logf("hr mirror draw at present %lld: terrain stages:%s", (long long)present, sl.c_str());
+            // (the compared present's completeness: a per-present block (one at present - 1 or - 2) with none at the
+            // present, the guest objects empty or absent, a terrain pass drawn at the present without a stage block at it,
+            // no model path flags at all: logged loudly and put at
+            // the top of the report (input_gaps))
+            {
+                std::string gaps;
+                char t[160];
+                for (const auto& [bank, by] : lit.engine_blocks) {
+                    if (by.count(present) || bank == 0x22100) continue;
+                    if (!by.count(present - 1) && !by.count(present - 2)) continue;
+                    if (engine_block_lag(bank) && by.count(present - engine_block_lag(bank))) continue;
+                    std::snprintf(t, sizeof t, " block %#x (last at %lld)", bank, by.rbegin()->first);
+                    gaps += t;
+                }
+                {
+                    long long at = -1;
+                    const std::vector<uint8_t>* gb = engine_block_at(0x22100, at);
+                    if (!gb || at != present || gb->empty()) gaps += " guest objects 0x22100 (" + std::string(!gb ? "none" : at != present ? "another present's" : "empty") + ")";
+                }
+                bool stage_at = false;
+                for (uint32_t slot = 0; slot < 4; slot++) {
+                    long long at = -1;
+                    if (engine_block_at(0x22200 | slot, at) && at == present) stage_at = true;
+                }
+                for (uint32_t pass : {0u, 2u}) {
+                    long long at = -1;
+                    if (engine_block_at(0x21100 | pass, at) && at == present && !stage_at) {
+                        std::snprintf(t, sizeof t, " terrain pass %u drawn but no stage block 0x22200 | slot at the present", pass);
+                        gaps += t;
+                    }
+                }
+                if (lit.shape_flags.empty()) gaps += " no model path flags (none of the shape flag hand-overs came: the play just started?)";
+                if (!gaps.empty()) {
+                    logf("hr mirror draw at present %lld: INPUTS INCOMPLETE:%s", (long long)present, gaps.c_str());
+                    std::lock_guard<std::mutex> l(g_gaps_lock);
+                    g_gaps[present] = gaps.substr(1);
+                }
+            }
             // (the normal map pass's block values (model_mirror.c EB_TERA_NORMALMAP 0x22300, each call: stage load) against
             // terrain/normalmap_draw's tera_normalmap_blocks from the same call's s, output and input widths: the check
             // names which input is off (the slot words and the buffer are logged))
