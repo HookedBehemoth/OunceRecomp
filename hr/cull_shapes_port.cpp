@@ -570,6 +570,8 @@ const pc::ViewCamera* camera(const GuestObjects& go, uint64_t C, ViewsObjects& o
 }
 
 /// The view loop's objects of call (m, views, count, ctx) after prepare (o: its objects, as prepare left them)
+std::map<uint32_t, PortCullResult> g_port_results;
+
 /// The instance cull's system words for the present (from the image record and the snapshot)
 pc::CullGlobals g_instance_globals;
 bool g_instance_globals_ok = false;
@@ -1118,6 +1120,17 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
         if (!r.view) break;
         if (r.view->view_index == 0) R = &r;
     }
+    if (!o.model.instance_set && !inst.template_matrices) {   // (the port's results for hr's draw selection)
+        PortCullResult& pr2 = g_port_results[io->second];
+        pr2 = {};
+        if (R) pr2.record = true, pr2.mask = R->mask, pr2.unk_14 = R->unk_14, pr2.lod = R->lod, pr2.flags = R->flags;
+        const size_t stride = o.mset.view_count;
+        pr2.e5.resize(o.shapes.size());
+        for (size_t k = 0; k < o.shapes.size(); k++) {
+            const size_t e = (size_t)o.shapes[k].material * stride;
+            pr2.e5[k] = stride && e < o.views.size() ? o.views[e].cast_bits : 0;
+        }
+    }
     const bool engine_has = inst.view_record_given;
     (R != nullptr) == engine_has ? t.member_same++ : t.member_differ++;
     if (!R || !engine_has) {
@@ -1145,6 +1158,8 @@ void b2_run(const GuestObjects& go, const SceneInputs& scene, uint64_t m, uint64
 }
 }  // namespace
 
+const std::map<uint32_t, PortCullResult>& cull_port_results() { return g_port_results; }
+
 bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out) {
     if (ob.size() < 0x6e0) return false;
     port::cull::Occluder& eo = out.o;
@@ -1171,6 +1186,7 @@ bool engine_occluder_parse(const std::vector<uint8_t>& ob, EngineOccluder& out) 
 
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances) {
+    g_port_results.clear();
     EngineOccluder occ_store;
     const EngineOccluder* occ = scene.engine_occluder() && engine_occluder_parse(*scene.engine_occluder(), occ_store) ? &occ_store : nullptr;
     // (the view loop's LOD globals: the scene's vfuncs as the image has them, the calling thread outside the loader's

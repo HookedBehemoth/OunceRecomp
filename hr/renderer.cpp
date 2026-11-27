@@ -2771,6 +2771,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             if (inst_lod[i] > 0) st.lod_above0++;
         }
     }
+    // (the port's view loop where it ran this frame (cull_port_results: hr/cull_shapes_port.cpp, a model without an
+    // instance set): its view 0 record decides the main view (mask bit 0, ViewMask::kView; none: the model left the loop
+    // without one) and its LOD (+0x1a) in place of the tests above; the draw and view bits (view_culled 1) stay)
+    uint32_t port_selected = 0;
+    if (scene.guest_objects()) {
+        for (const auto& [i, r] : cull_port_results()) {
+            if (i >= instances.size() || view_culled[i] == 1) continue;
+            view_culled[i] = r.record && (r.mask & 1) ? 0 : 2;
+            if (r.record && instances[i].model && instances[i].model->lod_count) inst_lod[i] = std::min((int)r.lod, (int)instances[i].model->lod_count - 1);
+            port_selected++;
+        }
+        std::fprintf(stderr, "hr: draw selection at present %lld: %u instances by the port's view loop, %zu others by hr's own tests\n",
+                     (long long)scene.guest_objects()->present, port_selected, instances.size() - port_selected);
+    }
     std::stable_sort(xlu.begin(), xlu.end(), [](const Item& a, const Item& b) { return a.dist > b.dist; });
     st.translucent = (uint32_t)xlu.size();
     st.water = (uint32_t)water.size();
@@ -4175,7 +4189,20 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         const auto S_of = [](uint32_t r1b, uint32_t r10) {
                             return ((r1b & 0x40) ? 0x20u | ((r10 >> 5) & 0xf) : 0u) | ((r10 >> 5) & 0x10);
                         };
-                        if (!it.d->fixed_rec && in.cascade_mask_given) {
+                        const auto pc_it = scene.guest_objects() && !it.d->fixed_rec ? cull_port_results().find(it.inst) : cull_port_results().end();
+                        if (pc_it != cull_port_results().end()) {
+                            // (the port's view loop: cull_cpu_shapes_shape_lists' shadow record from its view 0 record and
+                            // prepare's e+5 (0x800a0444..0x800a069c): w21 = e+5 & S, the sphere test with T = S & 0xf & e+5
+                            // when b[VR+0x1b] bit 4 and w21 bit 5; no record: no shadow record)
+                            const PortCullResult& pr = pc_it->second;
+                            const uint32_t e5 = it.d->shape < pr.e5.size() ? pr.e5[it.d->shape] : 0;
+                            const uint32_t Sp = S_of(pr.flags, pr.mask);
+                            bits = pr.record ? e5 & Sp : 0, test = false;
+                            if (pr.record && (pr.flags & 0x10) && (bits & 0x20)) {
+                                T = Sp & 0xf & e5;
+                                bits = (bits & 0x30) | (have ? port::cull::cascade_sphere_bits(cA, 0, T, rec, 0, default_sphere_test) : T);
+                            }
+                        } else if (!it.d->fixed_rec && in.cascade_mask_given) {
                             const bool known = it.d->shape < in.cascade_t.size();
                             T = known ? in.cascade_t[it.d->shape] : 0x7;
                             if (known && !(in.cascade_r1b & 0x10)) bits = in.cascade_e5[it.d->shape] & S_of(in.cascade_r1b, in.cascade_r10), test = false;

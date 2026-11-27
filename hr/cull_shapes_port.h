@@ -2,6 +2,8 @@
 // (engine block 0x22100, hr/guest_objects.h: the objects as at the call's entry), checked with hr::port_check against
 // the engine's own results.
 #pragma once
+#include <map>
+#include <vector>
 
 #include <vector>
 
@@ -25,6 +27,20 @@ namespace hr {
 /// 0's record (R+0x10 the mask and +0x14, R+0x18..+0x1b) against the engine's (Instance::vr_10 / vr_18, and
 /// cascade_r10 / cascade_r1b), and the membership (a record for view 0 against the engine's having one), for models
 /// with one call in the present
+/// The view loop's results (cull_model_views_call on the port) for one hr instance at the last
+/// cull_shapes_port_prepare: view 0's record (R+0x10, +0x14, +0x18..+0x1b) and the shape items' variant byte e+5 of
+/// view 0 (cast_bits, as prepare left them, by shape item index). Only models without an instance set, one call.
+struct PortCullResult {
+    bool record = false;    // the model has a view 0 record (else it left the view loop with none)
+    uint32_t mask = 0;      // +0x10
+    uint32_t unk_14 = 0;    // +0x14
+    uint8_t lod = 0;        // +0x1a
+    uint8_t flags = 0;      // +0x1b
+    std::vector<uint8_t> e5;
+};
+/// By hr instance index; cleared at each cull_shapes_port_prepare
+const std::map<uint32_t, PortCullResult>& cull_port_results();
+
 void cull_shapes_port_prepare(const GuestObjects& go, const SceneInputs& scene,
                               const std::vector<SceneInputs::ModelSetupInputs>* units, const std::vector<Instance>& instances);
 
