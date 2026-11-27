@@ -1,6 +1,9 @@
 // The renderer (renderer.h).
 #include "renderer.h"
 
+#include <set>
+#include <tuple>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -10,7 +13,6 @@
 #include <sstream>
 #include <memory>
 #include <map>
-#include <set>
 #include <mutex>
 #include <unordered_map>
 
@@ -25,6 +27,7 @@
 #include "slot_sum_spv.h"
 #include "tonemap_spv.h"
 #include "view_occluder.h"
+#include "terrain_records.h"
 
 namespace hr {
 
@@ -2793,6 +2796,47 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             indirect_reads_.push_back({what, {lx, ly, lz}});
         };
         // (the main cull view's occluder for the shape items' run lists, hr/submesh_runs.h)
+        // (the terrain drawn from the engine's selection (SceneInputs::terrain_selection): per layer the leaf records
+        // hr/port/terrain/ground_draw draws with the record shapes (ZOnly, NormalNear / Middle / Far), by corner and size;
+        // a terrain tile of hr's (Draw::fixed_rec, its label's corner and size) draws in a layer with a selection only
+        // when the game's selection draws its record. STOPGAP(tera-view-mask): the record mask is the engine's
+        // (tera_view_mask_build 0x8043d720 not ported); STOPGAP(tera-scene-flag): b[[scene+0x3438]+0x21] is not handed
+        // over, taken as kPlain | kCascades (the record shapes without "Deformable"); the seams are not drawn yet)
+        using TileKey = std::tuple<long, long, long>;
+        std::map<int, std::set<TileKey>> terrain_sel;
+        for (const int layer : {SceneInputs::kPassCullDepth, SceneInputs::kPassCullColour, 0, 1, 2}) {
+            const SceneInputs::TerrainSelection* sel = scene.terrain_selection(layer);
+            if (!sel) continue;
+            TerrainStage stage;
+            std::string terr_err;
+            std::set<TileKey>& keys = terrain_sel[layer];
+            if (!stage.build(*sel, terr_err)) {
+                std::fprintf(stderr, "hr: layer %d: %s\n", layer, terr_err.c_str());
+                continue;
+            }
+            for (const char* shape : {"__ZOnly", "__NormalNear", "__NormalMiddle", "__NormalFar"})
+                for (const TerrainPatch& p : stage.draws(shape).patches) {
+                    const uint8_t* r = sel->records[p.record].bytes;
+                    float c[2], sz;
+                    std::memcpy(c, r + 8, 8), std::memcpy(&sz, r + 0x10, 4);
+                    keys.insert({std::lround((c[0] - sz / 2) * 1000), std::lround((c[1] - sz / 2) * 1000), std::lround(sz * 1000)});
+                }
+        }
+        std::map<const Draw*, TileKey> tile_keys;
+        // (-1: the layer has no selection, or not a terrain tile; 0: a tile the selection does not draw; 1: one it draws)
+        auto terrain_pick = [&](const Item& it, int layer) {
+            if (!it.d->fixed_rec) return -1;
+            const auto sel = terrain_sel.find(layer);
+            if (sel == terrain_sel.end()) return -1;
+            auto k = tile_keys.find(it.d);
+            if (k == tile_keys.end()) {
+                const size_t a = it.d->label.find(" (");
+                float x0 = 0, z0 = 0, sz = 0;
+                if (a != std::string::npos) std::sscanf(it.d->label.c_str() + a, " (%f, %f) %f", &x0, &z0, &sz);
+                k = tile_keys.emplace(it.d, TileKey{std::lround(x0 * 1000), std::lround(z0 * 1000), std::lround(sz * 1000)}).first;
+            }
+            return sel->second.count(k->second) ? 1 : 0;
+        };
         ViewOccluder view_occ;
         const bool view_occ_given = scene.engine_occluder() && view_occ.read(*scene.engine_occluder());
         auto draw_one = [&](const Item& it, const Draw& d, int layer, bool record) {
@@ -3110,17 +3154,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 path_flags = instances[it.inst].path_flags[d.shape];
             bool use_runs = pcull && submesh_runs(*ctx.res_shape, it.lod >= 0 && it.lod < (int)d.lods.size() ? it.lod : d.own_lod, ctx.world, ctx.world_offset, path_flags, *pcull,
                                          view_occ_given ? &view_occ.o : nullptr, runs);
-            static const char* runs_why = std::getenv("HR_RUNS_WHY");   // TMPDIAG(runs-why): run decisions of the listed shapes
-            static FILE* runs_why_f = runs_why ? std::fopen((std::string(runs_why) + ".txt").c_str(), "w") : nullptr;
-            static const char* runs_who = std::getenv("HR_RUNS_WHO");
-            if (runs_why_f && layer == -1 && runs_who && std::strstr(runs_who, (m->name + ":" + d.label.substr(0, d.label.find("__"))).c_str())) {
-                const Instance* wi = placed ? &instances[it.inst] : nullptr;
-                std::fprintf(runs_why_f, "%s %s lod %d n %zu own %d instanced %d tm %d flags %#x pcull %d use %d runs %zu:", m->name.c_str(), d.label.c_str(), it.lod,
-                             d.lods.size(), d.own_lod, (int)instanced, wi ? (int)wi->template_matrices : -1, path_flags, pcull != nullptr, (int)use_runs, runs.size());
-                for (const auto& [first, count] : runs) std::fprintf(runs_why_f, " %u+%u", first, count);
-                std::fprintf(runs_why_f, " sub %zu\n", ctx.res_shape && it.lod >= 0 && it.lod < (int)ctx.res_shape->meshes.size() ? ctx.res_shape->meshes[it.lod].submeshes.size() : 0);
-                std::fflush(runs_why_f);
-            }
             // (a run outside the bound LOD mesh's indices (hr's mesh and the shape's submesh table disagree): the whole mesh)
             for (const auto& [first, count] : runs)
                 if (use_runs && (uint64_t)first + count > mesh.index_count) {
@@ -3613,12 +3646,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 cF.cascade_planes = cplanes.data();
                 cA.shadows = &cF;
             }
-            uint32_t casc_rule_odd = 0;   // TMPDIAG(cascade-e5): the draws the e+5 rule does not cover
-            std::set<uint32_t> casc_no_record;
             bool view_records_given = false;   // (the frame's view records handed over: Instance::view_record_given)
             for (const Instance& in : instances) view_records_given |= in.view_record_given;
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
+                const int tsel = static_layer ? -1 : terrain_pick(it, layer);   // (the engine's terrain selection)
+                if (tsel == 0) continue;
                 // (DrawSet: a draw the view tests leave out is drawn when a 'world' or 'once' entry takes it, g_drawset_culled)
                 const bool ds = drawset_pass() && !it.d->fixed_rec;
                 bool culled = false;
@@ -3634,7 +3667,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (layer >= 0 && (static_layer ? !it.d->static_caster : !it.d->cascade_caster)) continue;
                 // (with the static depth shadow, the cascades leave out the Bakeable actors (I: the
                 // Kokiri capture's cascades hold only the others: plants, billboard trees, signs, Link))
-                if (!static_layer && layer >= 0 && stat && instances[it.inst].static_cascade_skip) continue;
+                if (!static_layer && layer >= 0 && stat && tsel < 0 && instances[it.inst].static_cascade_skip) continue;
                 // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a069c), port::cull::cascade_sphere_bits:
                 // the record is in cascade k when its bit k is set. The sphere: the shape's record
                 // [[model+0x100] + shape x 0x70 + 0x38], shape_sphere_world_update's through the model's matrix buffer
@@ -3643,7 +3676,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // the terrain's record, its template's bones (terrain.cpp). T: Instance::cascade_t (the model's cascade
                 // bits & the variant byte e+5). With F+0x2b0 == 2 (see F) the multi-part branch (cascade_box_test over
                 // the part boxes) is not taken)
-                if (!static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
+                if (tsel < 0 && !static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
                     const Instance& in = instances[it.inst];
                     uint32_t bits = 0;
                     {
@@ -3675,12 +3708,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             bits = in.cascade_e5[it.d->shape] & S_of(in.vr_1b, (uint32_t)in.vr_10), test = false;
                         } else if (!it.d->fixed_rec && in.view_record_given) {
                             // (an instanced model; else a view record without e+5, or with bit 4 and no per-shape
-                            // masks (counted by the TMPDIAG below): the sphere test with T = S & 0xf)
+                            // masks: the sphere test with T = S & 0xf)
                             T = S_of(in.vr_1b, (uint32_t)in.vr_10) & 0xf;
-                            if (!in.template_matrices) casc_rule_odd++;
                         } else if (!it.d->fixed_rec && view_records_given) {
                             bits = 0, test = false;
-                            casc_no_record.insert(it.inst);
                         }
                         if (test) bits = have ? port::cull::cascade_sphere_bits(cA, 0, T, rec, 0, default_sphere_test) : T;
                     }
@@ -3694,11 +3725,6 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 if (!drawn) break;
             }
             if (!static_layer && !arena.full) draw_foliage(k == 0 ? 2 : 1, layer);
-            if (layer >= 0 && std::getenv("HR_CASC_E5_LOG")) {   // TMPDIAG(cascade-e5)
-                std::string names;
-                for (uint32_t i : casc_no_record) names += " " + (instances[i].model ? instances[i].model->name : std::string("?"));
-                std::fprintf(stderr, "hr: cascade %d: %u draws outside the e+5 rule; %zu instances without a view record:%s\n", layer, casc_rule_odd, casc_no_record.size(), names.c_str());
-            }
             end_rendering(cb);
         };
         // (the linear depth chain after the prepass, as pass_linear_depth_grid 0x8067d7a0
@@ -5585,7 +5611,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const Item& it = items[k];
             if (arena.full) break;
             if (k >= first_late && !copied) copy_half(true);
-            if (it.d->shadow_only) continue;   // (Draw::shadow_only: the cascades only)
+            const int tsel = terrain_pick(it, SceneInputs::kPassCullColour);   // (the engine's terrain selection)
+            if (tsel == 0 || (it.d->shadow_only && tsel < 0)) continue;   // (Draw::shadow_only: the cascades only)
             if (it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
             // (the main view's near and side planes; DrawSet: drawn when a 'world' or 'once' entry takes it)
             const bool culled = it.inst != kNoInstance && view_culled[it.inst];

@@ -137,7 +137,7 @@ bool submesh_runs(const Shape& shape, int lod, const float world[12], const floa
     port::RjrCtx ctx;
     ctx.q28 = &job;
     g_runs = &runs, g_index_shift = shape.meshes[lod].index_format & 63;
-    if ((f & 2) && (w54 & 3) == 3 && occluder && !std::getenv("HR_RUNS_LIST_OFF")) {   // (HR_RUNS_LIST_OFF: TMPDIAG(runs-list) A/B)
+    if ((f & 2) && (w54 & 3) == 3 && occluder) {
         std::vector<port::CcsRun> list(shape.meshes[lod].submeshes.size() + 1);
         port::CcsSubmeshList lr;
         lr.q00 = list.data(), lr.b11 = 1;

@@ -17,6 +17,7 @@
 #include <unordered_map>
 #include <memory>
 #include <set>
+#include <bit>
 #include <tuple>
 #include <mutex>
 #include <thread>
@@ -1070,46 +1071,87 @@ void draw(const Job& job, CmpFrame* subst_out) {
         at = it->first;
         return &it->second;
     };
-    // (the game's Ground stage selection (engine blocks 0x21000 | camera << 4 | tera view, model_mirror.c
-    // mirror_tera_selection; layout there): for now a cross-check of its drawn leaves (RecordFlag::kLeaf 0x08, mask bit
-    // 2i set, 2i + 1 clear) against hr's terrain tiles by corner and size, as hr's tile labels give them. The selection
-    // is for hr's ground_draw port (compare.md "Terrain: what the mirror can hand over from the Ground stage"))
-    for (const auto& [bank, by] : lit.engine_blocks) {
-        if ((bank & ~0xfffu) != 0x21000) continue;
-        long long at = 0;
-        const std::vector<uint8_t>* b = engine_block_at(bank, at);
-        if (!b || b->size() < 40) continue;
-        uint32_t h[8];
-        std::memcpy(h, b->data() + 8, 32);
-        const uint32_t n = h[2], mb = h[3];
-        if (b->size() < 40 + mb + 0x1c8 + (size_t)n * 0x88) continue;
-        const uint8_t* mask = b->data() + 40;
-        const uint8_t* rec = mask + mb + 0x1c8;
-        std::set<std::tuple<long, long, long>> game, hrs;
-        uint32_t leaves = 0, half = 0;
-        for (uint32_t i = 0; i < n; i++) {
-            const uint8_t* r = rec + (size_t)i * 0x88 + 8;
-            uint16_t idx;
-            float c[2], s;
-            std::memcpy(&idx, r, 2), std::memcpy(c, r + 8, 8), std::memcpy(&s, r + 0x10, 4);
-            const uint8_t fl = r[5];
-            if (!(fl & 0x08) || (size_t)idx / 4 >= mb) continue;
-            const uint32_t m = mask[idx / 4] >> (idx % 4 * 2) & 3;
-            if (m != 1) continue;
-            leaves++, half += (fl & 0x04) != 0;
-            game.insert({std::lround((c[0] - s / 2) * 1000), std::lround((c[1] - s / 2) * 1000), std::lround(s * 1000)});
+    // (the terrain's Ground stage per hr layer (SceneInputs::TerrainSelection, drawn by hr/terrain_records.h), from the
+    // engine blocks of model_mirror.c's terrain hand-over (layouts there): the stage 0x21200 | tera view, the record mask
+    // 0x21000 | camera << 4 | tera view (STOPGAP(tera-view-mask): tera_view_mask_build's output, engine-computed until its
+    // port), the pass inputs 0x21100 | pass byte. Layers as pass_cull: depth (camera 0, pass 2), colour (camera 0, pass
+    // 0), cascades 0..2 (cameras 5..7, pass 8). The cross-check against hr's own tiles is logged)
+    {
+        struct Want { int layer; uint32_t camera, pass; };
+        const Want wants[] = {{hr::SceneInputs::kPassCullDepth, 0, hr::SLOT_ZPREPASS}, {hr::SceneInputs::kPassCullColour, 0, hr::SLOT_MATERIAL},
+                              {0, 5, hr::SLOT_DEPTHSHADOW}, {1, 6, hr::SLOT_DEPTHSHADOW}, {2, 7, hr::SLOT_DEPTHSHADOW}};
+        std::string tl;
+        for (const Want& w : wants) {
+            long long at_pass = 0, at_mask = 0, at_stage = 0;
+            const std::vector<uint8_t>* pb = engine_block_at(0x21100 | w.pass, at_pass);
+            if (!pb || pb->size() < 48) continue;
+            uint32_t tv = 0, pcam = 0;
+            std::memcpy(&tv, pb->data(), 4), std::memcpy(&pcam, pb->data() + 4, 4);
+            const std::vector<uint8_t>* mb = engine_block_at(0x21000 | (w.camera & 0xf) << 4 | (tv & 0xf), at_mask);
+            const std::vector<uint8_t>* sb = engine_block_at(0x21200 | (tv & 0xf), at_stage);
+            if (!mb || !sb || mb->size() < 32 || sb->size() < 40 + 0x1cc) continue;
+            uint32_t sh[8], mh[6];
+            std::memcpy(sh, sb->data() + 8, 32), std::memcpy(mh, mb->data() + 8, 24);
+            const uint32_t n = sh[0], nz = sh[1], nx = sh[2], nn = sh[3], ne = sh[4];
+            const size_t need = 40 + 0x1cc + (size_t)n * 0x88 + (size_t)(nz + nx) * 0x28 + (size_t)nn * 28 + ne;
+            if (sb->size() < need || std::memcmp(sb->data(), mb->data(), 8) != 0 || mh[3] != n || mb->size() < 32 + mh[4]) {
+                tl += " [layer " + std::to_string(w.layer) + ": stage and mask disagree]";
+                continue;
+            }
+            hr::SceneInputs::TerrainSelection sel;
+            const uint8_t* q = sb->data() + 40;
+            std::memcpy(sel.post, q, sizeof sel.post), q += 0x1cc;
+            sel.records.resize(n);
+            for (uint32_t i = 0; i < n; i++, q += 0x88) std::memcpy(&sel.records[i].guest, q, 8), std::memcpy(sel.records[i].bytes, q + 8, 0x80);
+            sel.seams_z.resize(nz), sel.seams_x.resize(nx);
+            for (uint32_t i = 0; i < nz; i++, q += 0x28) std::memcpy(sel.seams_z[i].bytes, q + 8, 0x20);
+            for (uint32_t i = 0; i < nx; i++, q += 0x28) std::memcpy(sel.seams_x[i].bytes, q + 8, 0x20);
+            sel.nodes.resize(nn);
+            for (uint32_t i = 0; i < nn; i++, q += 28) {
+                auto& nd = sel.nodes[i];
+                uint32_t ready = 0;
+                std::memcpy(&nd.guest, q, 8), std::memcpy(&nd.parent, q + 8, 8), nd.bits = q[16];
+                std::memcpy(&nd.resource_mask, q + 20, 4), std::memcpy(&ready, q + 24, 4);
+                for (int j = 0, c = std::popcount(nd.resource_mask); j < c; j++) nd.ready.push_back((uint8_t)(ready >> j & 1));
+            }
+            sel.extra_slots.assign(q, q + ne);
+            sel.record_block_size = sh[5], sel.seam_block_size = sh[6];
+            const uint8_t* m = mb->data() + 32;
+            sel.mask.assign((mh[4] + 7) / 8, 0);
+            std::memcpy(sel.mask.data(), m, mh[4]);
+            const uint8_t* p8 = pb->data();
+            sel.pass = (uint8_t)w.pass, sel.scene_flags_21 = p8[8], sel.cascades_disabled = p8[9] & 1;
+            std::memcpy(&sel.resolution, p8 + 12, 4), std::memcpy(sel.mesh_index_count, p8 + 16, 24);
+            uint32_t gate_on = 0, gate_zero = 0;
+            std::memcpy(&gate_on, p8 + 40, 4), std::memcpy(&gate_zero, p8 + 44, 4);
+            // (the cross-check: the drawn leaves (RecordFlag::kLeaf 0x08, mask bits 2i set, 2i + 1 clear) against hr's
+            // own tiles by corner and size, as hr's tile labels give them)
+            std::set<std::tuple<long, long, long>> game, hrs;
+            for (const auto& r : sel.records) {
+                uint16_t idx;
+                float c[2], sz;
+                std::memcpy(&idx, r.bytes, 2), std::memcpy(c, r.bytes + 8, 8), std::memcpy(&sz, r.bytes + 0x10, 4);
+                if (!(r.bytes[5] & 0x08) || (size_t)idx / 4 >= mh[4] || (m[idx / 4] >> (idx % 4 * 2) & 3) != 1) continue;
+                game.insert({std::lround((c[0] - sz / 2) * 1000), std::lround((c[1] - sz / 2) * 1000), std::lround(sz * 1000)});
+            }
+            for (const hr::Draw& d : g->terrain.draws) {
+                const size_t a2 = d.label.find(" (");
+                float x0, z0, sz;
+                if (a2 != std::string::npos && std::sscanf(d.label.c_str() + a2, " (%f, %f) %f", &x0, &z0, &sz) == 3)
+                    hrs.insert({std::lround(x0 * 1000), std::lround(z0 * 1000), std::lround(sz * 1000)});
+            }
+            uint32_t both = 0;
+            for (const auto& t : game) both += hrs.count(t);
+            char t[400];
+            std::snprintf(t, sizeof t, " [layer %d: pass %u camera %u tera view %u (presents %lld / %lld / %lld): %u records, %zu drawn leaves, %u + %u seams, "
+                          "%u nodes, %u extra; scene +0x21 %#x, cascades disabled %u, resolution %u (default vfunc %u), draws gated on %u / off %u; "
+                          "against hr's %zu tiles: %u same, %zu game-only]",
+                          w.layer, w.pass, w.camera, tv, at_stage, at_mask, at_pass, n, game.size(), nz, nx, nn, ne, sel.scene_flags_21,
+                          (unsigned)sel.cascades_disabled, sel.resolution, (unsigned)p8[10], gate_on, gate_zero, hrs.size(), both, game.size() - both);
+            tl += t;
+            scene.terrain_selections[w.layer] = std::move(sel);
         }
-        for (const hr::Draw& d : g->terrain.draws) {
-            const size_t a = d.label.find(" ("), z = d.label.find(") ");
-            float x0, z0, s;
-            if (a == std::string::npos || z == std::string::npos || std::sscanf(d.label.c_str() + a, " (%f, %f) %f", &x0, &z0, &s) != 3) continue;
-            hrs.insert({std::lround(x0 * 1000), std::lround(z0 * 1000), std::lround(s * 1000)});
-        }
-        uint32_t both = 0;
-        for (const auto& t : game) both += hrs.count(t);
-        logf("hr mirror draw at present %lld: tera selection (present %lld) tera view %u camera %u: %u records, %u drawn leaves (%u half), "
-             "%u + %u seams; against hr's %zu terrain tiles: %u at the same corner and size, %zu game-only, %zu hr-only",
-             (long long)present, at, h[0], h[1], n, leaves, half, h[4], h[5], hrs.size(), both, game.size() - both, hrs.size() - both);
+        if (!tl.empty()) logf("hr mirror draw at present %lld: terrain selection handed over:%s", (long long)present, tl.c_str());
     }
     // (the engine-computed c3 / c6 (MirrorLighting::engine_blocks): the ones engine_block_lag presents before this
     // one; every present held is logged with c3 m3 (+0x140) and c6 +0x2a8 (the wind clock))

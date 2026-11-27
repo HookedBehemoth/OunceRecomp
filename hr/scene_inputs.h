@@ -217,6 +217,45 @@ public:
     /// O's first 0x6e0 bytes, then the depth cells, the pyramid cells and the levels (model_mirror.c mirror_ccs_entry);
     /// null: none (no model takes the occluder path)
     virtual const std::vector<uint8_t>* engine_occluder() const { return nullptr; }
+    /// The terrain's Ground stage as draw_deformable_model 0x80435bc0 reads it right after tera_view_mask_build
+    /// 0x8043d720 (0x80436d10), for the pass drawn for hr layer `layer` (keys as pass_cull). Engine-computed
+    /// (tera_ground_select and its post phases are pure functions of the eye, the file data and the residency). Pointers
+    /// are guest addresses, resolved against the hand-over's own tables (hr/terrain_records.h draws it). null: not
+    /// handed over (hr draws its own tile walk, hr/terrain.h)
+    struct TerrainSelection {
+        /// A record (TeraRecord 0x80 bytes) at guest address `guest`; its node +0x38 and main placement node +0x28
+        /// are guest addresses of `nodes` (or 0), the neighbours +0x58 and +0x78 are not read
+        struct Record {
+            uint64_t guest = 0;
+            uint8_t bytes[0x80] = {};
+        };
+        /// A seam (TeraSeam 0x20 bytes): record +0x08 and neighbour +0x10 are guest addresses of `records`
+        struct Seam {
+            uint8_t bytes[0x20] = {};
+        };
+        /// A node the texture entry walk reads (TeraNode): bits +0, parent +0x18 (a guest address of `nodes` or 0),
+        /// resource_mask +0xc, and per present slot (in bit order) whether its resource counts as ready (f_8043cf20's
+        /// test: ResourceFlag::kReady, or data with a state whose top two bits are clear)
+        struct Node {
+            uint64_t guest = 0, parent = 0;
+            uint8_t bits = 0;
+            uint32_t resource_mask = 0;
+            std::vector<uint8_t> ready;
+        };
+        std::vector<Record> records;               // (stage +0xa0 / +0xa8, in list order)
+        std::vector<Seam> seams_z, seams_x;        // (stage +0xb0 / +0xc0, in list order)
+        std::vector<Node> nodes;
+        std::vector<uint8_t> extra_slots;          // (per extra descriptor [[stage+0x438] + 8k], k < w[stage+0x434]: its slot byte +1)
+        uint8_t post[0x3fc - 0x230] = {};          // (stage +0x230..+0x3fb: the LOD rows and the output block)
+        uint32_t record_block_size = 0, seam_block_size = 0;   // (buffers +0x120 / +0x1a8: their size +0x40)
+        std::vector<uint64_t> mask;                // (tera_view_mask_build's record mask: bits 2i, 2i + 1 of record index i)
+        uint8_t pass = 0;                          // (ctx+0x39)
+        uint8_t scene_flags_21 = 0;                // (b[[scene+0x3438]+0x21])
+        bool cascades_disabled = false;            // ([[g_84ca7c50]] + 0x1e8 bit 0)
+        uint32_t resolution = 0;                   // (mesh 0 vfunc +0x60)
+        int32_t mesh_index_count[6] = {};          // (the meshes table's index counts (TeraGridMesh +0x28): the vertex total)
+    };
+    virtual const TerrainSelection* terrain_selection(int layer) const { return nullptr; }
     /// The sun's shadow (shadows.h) when the scene has one: the renderer then draws the depth prepass, the cascades and
     /// the mask (gsys_shadow_prepass); null: no shadow passes, the mask the neutral white
     virtual const SunShadow* sun_shadow() { return nullptr; }
@@ -410,6 +449,12 @@ public:
     }
     /// The main view's occluder (engine_occluder), the block the cull of the fence's present read
     std::vector<uint8_t> engine_o818;
+    /// The terrain's Ground stage per hr layer (SceneInputs::terrain_selection), handed over
+    std::map<int, TerrainSelection> terrain_selections;
+    const TerrainSelection* terrain_selection(int layer) const override {
+        const auto it = terrain_selections.find(layer);
+        return it == terrain_selections.end() ? nullptr : &it->second;
+    }
     mutable std::vector<uint8_t> env_item;
     /// A sample's player and wind words (env 0x230..0x2ac); without them, the procedural struct's defaults (0)
     PlayerWind player_wind;
