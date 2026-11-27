@@ -17,6 +17,9 @@
 #include "port/cull/bookkeeping.h"
 #include "port/render/job_context.h"
 #include "port/render/job_record.h"
+#include "port/render/record_loop_gated.h"
+#include "port/render/record_loop_helper.h"
+#include "port/render/record_loop_plain.h"
 #include "port/render/occlusion_gated_draw_types.h"
 #include "port/shadow/cascade_pass_key.h"
 
@@ -42,11 +45,14 @@ struct StandIn {
     std::vector<pr::ShapeLodMesh> meshes;
 };
 /// A model as the record loop reads it in one view slot
+/// The job mask render_job_record's table sends to draw_occlusion_gated (g_84c29878[0xa0])
+constexpr uint32_t kGatedMask = pr::JobMask::kSel80 | pr::JobMask::kSel20;
 struct ModelHost {
     pr::DrawModel dm;
     std::vector<pr::ShapeCullEntry> entries;
     std::vector<pr::ViewBlockList> blocks;
     std::vector<pr::ViewBlockList*> block_ptrs;
+    std::vector<uint32_t> bases;   // per view slot: [[m+0x40] + 0x100 v + 0x78] (tag 4)
     std::vector<uint8_t> dirty;
 };
 /// A shape item as the record loop reads it in one view slot (from its guest SI and region E2's host item)
@@ -61,6 +67,7 @@ struct ItemHost {
 };
 /// A view element E as the jobs read it (record tag 71, as at its pass setup's entry)
 struct PassHost {
+    std::vector<uint8_t> raw;   // E's 0x5d0 bytes (the polygon offsets +0x4c8 the plain clone's class bind reads)
     pr::JobPass P{};
     std::vector<pr::JobPassView> views;
     std::vector<pr::JobPassTableEntry> table;
@@ -86,6 +93,9 @@ struct Frame {
     std::map<std::pair<const pr::ShapeListItem*, uint32_t>, std::unique_ptr<ItemHost>> items;
     std::map<const pr::ShapeItem*, ItemHost*> host_of;
     std::map<uint64_t, std::unique_ptr<PassHost>> passes;
+    std::map<uint64_t, std::array<uint64_t, 8>> observers;   // E -> its observer and the defaults (record tag 76)
+    bool have_helper_defaults = false;
+    pr::HelperLoopDefaults helper_defaults;       // [g_84ca3468], [g_84cb5d50] (record tag 77)
 };
 std::unique_ptr<Frame> g_frame;
 std::map<int, JobLayer> g_layers;
@@ -98,7 +108,37 @@ struct Current {
     JobDraw* draw = nullptr;
     const ItemHost* item = nullptr;
     const LodTag* tag = nullptr;
+    // (the plain clone's (job mask 0) other inputs)
+    pr::StateBindContext* sb = nullptr;
+    const pr::PassBindState* pb = nullptr;
+    const pr::ObserverDefaults* od = nullptr;
 } g_cur;
+
+/// The plain clone's state bind fields of the context the job's context setup wrote (render/job_context.h JobContext,
+/// the same offsets from ctx = sp+0x108)
+pr::StateBindContext state_bind_context(const pr::JobContext& jc) {
+    pr::StateBindContext s;
+    s.unk_3a = jc.unk_3a, s.polygon_offset_mode = jc.polygon_offset_mode, s.group_bits = jc.group_bits, s.unk_60 = jc.unk_60;
+    s.cascade = (int8_t)jc.cascade, s.channel_mask = jc.channel_mask;
+    s.unk_78[0] = jc.unk_78[0], s.unk_78[1] = jc.unk_78[1], s.unk_88[0] = jc.unk_78[2], s.unk_88[1] = jc.unk_78[3];
+    s.unk_98 = jc.unk_98, s.pass_kind = (int32_t)jc.pass_kind;
+    std::memcpy(s.blend_color_source, jc.blend_color_source, 16);
+    s.unk_b2 = jc.unk_b2, s.render_disabled = jc.render_disabled, s.unk_c8 = jc.unk_c8, s.unk_d0 = jc.unk_d0[0], s.unk_d8 = jc.unk_d0[1];
+    s.depth_test = jc.depth_test, s.depth_write = jc.depth_write, s.unk_f2 = jc.unk_f2, s.stencil_test = jc.stencil_test;
+    s.blend_targets = jc.blend_targets;
+    std::memcpy(s.blend_color, jc.blend_color, 16);
+    s.bound_channel_mask = (uint32_t)jc.bound_channel_mask, s.stencil_ref = jc.stencil_ref;
+    s.stencil_value_mask = (uint32_t)jc.stencil_value_mask;
+    static_assert(sizeof(pr::BlendTarget) == 6);
+    std::memcpy(s.blend, jc.blend, sizeof s.blend);
+    std::memcpy(&s.offset_factor, &jc.offset_factor, 4), std::memcpy(&s.offset_units, &jc.offset_units, 4);
+    std::memcpy(&s.offset_clamp, &jc.offset_clamp, 4);
+    s.depth_func = (pr::DepthFunc)jc.depth_func, s.cull_face = (pr::CullFace)jc.cull_face, s.unk_156 = jc.unk_156;
+    s.stencil_fail = jc.stencil[0], s.stencil_depth_fail = jc.stencil[1], s.stencil_depth_pass = jc.stencil[2], s.stencil_func = jc.stencil[3];
+    s.polygon_mode = (pr::PolygonMode)jc.polygon_mode, s.polygon_mode_last = (pr::PolygonMode)jc.polygon_mode_last;
+    s.polygon_offset_enables = jc.polygon_offset_enables, s.depth_clamp = jc.depth_clamp;
+    return s;
+}
 
 template <typename T> T rd(const uint8_t* b, size_t off) {
     T v;
@@ -135,9 +175,12 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
     m->dm.blocks_per_view_function = bf->second;
     m->dm.unk_48 = rd<uint64_t>(mb.data(), 0x48), m->dm.blocks_per_view = rd<uint16_t>(mb.data(), 0xf4);
     m->block_ptrs.assign(vs + 1u, nullptr);
+    m->bases.assign(vs + 1u, 0);
+    m->dm.unk_c8 = rd<uint32_t>(mb.data(), 0xc8);
     if (const uint64_t MV = rd<uint64_t>(mb.data(), 0x40)) {
         uint64_t X = 0;
-        if (!go.read(MV + 0x100ull * vs + 0x68, &X, 8)) throw JobLeft{"not handed over: the model's LOD blocks [m+0x40] 0x100 per view (tag 4)"};
+        if (!go.read(MV + 0x100ull * vs + 0x68, &X, 8) || !go.read(MV + 0x100ull * vs + 0x78, &m->bases[vs], 4))
+            throw JobLeft{"not handed over: the model's LOD blocks [m+0x40] 0x100 per view (tag 4)"};
         if (X) {
             std::array<uint8_t, 0x58> xb{};
             if (!go.read(X, xb.data(), xb.size())) throw JobLeft{"not handed over: a view's block list (tag 74)"};
@@ -150,6 +193,7 @@ ModelHost& model_host(const GuestObjects& go, const PortItemObjects& po, uint32_
         }
     }
     m->dm.view_block_lists = m->block_ptrs.data();
+    m->dm.view_block_bases = m->bases.data();
     m->entries.assign(po.entries, po.entries + po.entry_count);
     for (pr::ShapeCullEntry& e : m->entries)
         if (e.fshp) e.fshp = &stand_in(e.fshp).f;
@@ -238,6 +282,11 @@ PassHost& pass_host(const GuestObjects& go, uint64_t E) {
     const uint8_t* eb = go.find(E, sizeof(pr::JobPass), GuestTag::kViewPassesObj);
     if (!eb) throw JobLeft{"not handed over: the view element E 0x5d0 (tag 71)"};
     std::memcpy(&p->P, eb, sizeof(pr::JobPass));
+    {
+        const uint8_t* all = go.find(E, 0x5d0, GuestTag::kViewPassesObj);
+        if (!all) throw JobLeft{"not handed over: the view element E 0x5d0 (tag 71)"};
+        p->raw.assign(all, all + 0x5d0);
+    }
     const uint32_t nv = p->P.view_count;
     const uint8_t* vb = nv ? go.find(rd<uint64_t>(eb, 0x18), 0x480ull * nv, GuestTag::kViewPassesObj) : nullptr;
     if (nv && !vb) throw JobLeft{"not handed over: E's views [E+0x18] 0x480 each (tag 71)"};
@@ -371,7 +420,27 @@ void run_job(const GuestObjects& go, const QueuePortJob& j, JobLayer* layer, Tal
     const pr::MaskFunctions mfs{j.mask_functions[0], j.mask_functions[1]};
     const pr::JobMaskResult m = pr::job_mask_compute(ctx, ph.rp, pk, q, mfs);
     t.masks[m.mask]++, t.masks_by_pass[j.pass_index][m.mask]++;
-    if (m.mask != pr::JobMask::kInlineLoop) {
+    // (mask 0: the plain clone's state bind context, the pass's polygon offsets and observer)
+    pr::StateBindContext sb;
+    pr::PassBindState pb;
+    pr::ObserverDefaults od;
+    if (m.mask == 0) {
+        const auto o = g_frame->observers.find(j.guest_pass);
+        if (o == g_frame->observers.end()) throw JobLeft{"not handed over: the pass's observer (record tag 76)"};
+        const std::array<uint64_t, 8>& w = o->second;
+        sb = state_bind_context(jc);
+        pb.polygon_offsets = reinterpret_cast<const pr::PolygonOffset*>(ph.raw.data() + 0x4c8);
+        pb.observer.notify_function = w[1], pb.observer.enabled_function = w[2];
+        pb.observer.target = reinterpret_cast<const void*>(rd<uint64_t>(ph.raw.data(), 0x570));   // (only tested for null)
+        pb.observer.member_adjust = rd<int64_t>(ph.raw.data(), 0x580);
+        pb.observer.member_function = pb.observer.member_adjust & 1 ? rd<uint64_t>(ph.raw.data(), 0x578) : w[3];
+        pb.observer.member_vfunction = w[3];
+        od.no_observer = w[4], od.always_enabled = w[5], od.default_notify = w[6], od.no_member = w[7];
+        g_cur.sb = &sb, g_cur.pb = &pb, g_cur.od = &od;
+    }
+    if (m.mask == pr::JobMask::kSel80 && !g_frame->have_helper_defaults)
+        throw JobLeft{"not handed over: the 0x80 loop's defaults [g_84ca3468], [g_84cb5d50] (record tag 77)"};
+    if (m.mask != pr::JobMask::kInlineLoop && m.mask != 0 && m.mask != pr::JobMask::kSel80 && m.mask != kGatedMask) {
         char w[160];
         std::snprintf(w, sizeof w, "not adapted: job mask %#x's record loop (record_loop_specialised: hr runs the inline clone 0x40 only)", m.mask);
         throw JobLeft{w};
@@ -398,6 +467,16 @@ void job_record_port_run(const GuestObjects& go, const SceneInputs& scene) {
     for (const GuestObjects::Range* r : go.records(GuestTag::kBlocksDefaults))
         if (r->bytes.size() >= 32) f.defaults.blocks_per_view_function = rd<uint64_t>(r->bytes.data(), 16), have_blocks = true;
     f.have_defaults = have_drawer && have_blocks;
+    for (const GuestObjects::Range* r : go.records(GuestTag::kLoopDefaults))
+        if (r->bytes.size() >= 16)
+            f.helper_defaults.blocks_per_view_function = rd<uint64_t>(r->bytes.data(), 0),
+            f.helper_defaults.item_drawer = rd<uint64_t>(r->bytes.data(), 8), f.have_helper_defaults = true;
+    for (const GuestObjects::Range* r : go.records(GuestTag::kPassObserver))
+        if (r->bytes.size() >= 64) {
+            std::array<uint64_t, 8> w;
+            std::memcpy(w.data(), r->bytes.data(), 64);
+            f.observers[w[0]] = w;
+        }
     f.occ_guest = cull_port_main_occluder();
     f.occ_ok = f.occ_guest && scene.engine_occluder() && f.occ.read(*scene.engine_occluder());
     Tally t;
@@ -494,6 +573,22 @@ void call_list(const uint64_t* list) {
     }
 }
 
+void specialised(uint32_t mask, const pr::QueueRecord* const* records, int32_t count, pr::DrawContext* ctx,
+                 uint32_t item_mask, uint32_t draw_flags) {
+    if (mask == kGatedMask) {   // draw_occlusion_gated 0x8008d640 (the table's entry 0xa0)
+        pr::record_loop_gated(static_cast<pr::InstanceDrawContext&>(*ctx), records, count, item_mask, draw_flags,
+                              g_frame->defaults);
+        return;
+    }
+    if (mask == pr::JobMask::kSel80) {
+        pr::record_loop_helper(static_cast<pr::InstanceDrawContext&>(*ctx), records, count, item_mask, draw_flags,
+                               g_frame->defaults, g_frame->helper_defaults);
+        return;
+    }
+    if (mask != 0 || !g_cur.sb) unreached("record_loop_specialised (a clone other than the inline, plain and 0x80 ones)");
+    pr::record_loop_plain(*ctx, *g_cur.sb, *g_cur.pb, *g_cur.od, records, count, item_mask, draw_flags, g_frame->defaults);
+}
+
 void self_draw(const pr::ShapeItem& item, uint32_t lod) {
     const auto h = g_frame->host_of.find(&item);
     if (h == g_frame->host_of.end()) unreached("item_draw_self of an item the adapter did not build");
@@ -543,9 +638,115 @@ uint64_t pass_key_mask_function(const PassKey*) {
     if (!hr::job_hooks::active()) std::abort();
     hr::job_hooks::unreached("pass_key_mask_function (a key's own mask function [[K+0x50]+0x10])");
 }
-void record_loop_specialised(uint32_t, const QueueRecord* const*, int32_t, DrawContext*, uint32_t, uint32_t, uint32_t) {
+// (job_records_dispatch's other clones: mask 0 the plain one (render/record_loop_plain.h); the others not ported)
+void record_loop_specialised(uint32_t mask, const QueueRecord* const* records, int32_t count, DrawContext* ctx,
+                             uint32_t item_mask, uint32_t, uint32_t draw_flags) {
     if (!hr::job_hooks::active()) std::abort();
-    hr::job_hooks::unreached("record_loop_specialised");
+    hr::job_hooks::specialised(mask, records, count, ctx, item_mask, draw_flags);
+}
+// (the plain clone's NVN state calls: the state is hr's; nothing written while a job runs. Its pass observer's calls are
+// the game's: not provided)
+uint32_t call_observer_enabled(uint64_t, const PassObserver*) {
+    if (!hr::job_hooks::active()) std::abort();
+    hr::job_hooks::unreached("call_observer_enabled (the pass observer's own function)");
+}
+void call_observer_notify(uint64_t, const PassObserver*, const PassObserverEvent*) {
+    if (!hr::job_hooks::active()) std::abort();
+    hr::job_hooks::unreached("call_observer_notify (the pass observer's own function)");
+}
+void call_observer_member(uint64_t, const void*, const PassObserverEvent*) {
+    if (!hr::job_hooks::active()) std::abort();
+    hr::job_hooks::unreached("call_observer_member (the pass observer's own function)");
+}
+void nvn_blend_state_set_defaults(NvnBlendState*) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_blend_state_set_blend_target(NvnBlendState*, int32_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_blend_state_set_blend_func(NvnBlendState*, uint8_t, uint8_t, uint8_t, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_blend_state_set_blend_equation(NvnBlendState*, uint8_t, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_color_state_set_defaults(NvnColorState*) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_color_state_set_blend_enable(NvnColorState*, int32_t, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_color_state_set_logic_op(NvnColorState*, int32_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_bind_blend_state(uint64_t, const NvnBlendState*) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_bind_color_state(uint64_t, const NvnColorState*) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_set_blend_color(uint64_t, const float*) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_channel_mask_state_set_channel_mask(NvnChannelMaskState*, int32_t, uint8_t, uint8_t, uint8_t, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_bind_channel_mask_state(uint64_t, const NvnChannelMaskState*) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_depth_stencil_state_set_depth_test_enable(NvnDepthStencilState*, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_depth_stencil_state_set_depth_write_enable(NvnDepthStencilState*, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_depth_stencil_state_set_depth_func(NvnDepthStencilState*, DepthFunc) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_depth_stencil_state_set_stencil_test_enable(NvnDepthStencilState*, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_depth_stencil_state_set_stencil_func(NvnDepthStencilState*, int32_t, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_depth_stencil_state_set_stencil_op(NvnDepthStencilState*, int32_t, uint8_t, uint8_t, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_bind_depth_stencil_state(uint64_t, const NvnDepthStencilState*) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_set_stencil_value_mask(uint64_t, int32_t, uint32_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_set_stencil_mask(uint64_t, int32_t, uint32_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_set_stencil_ref(uint64_t, int32_t, uint32_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_polygon_state_set_cull_face(NvnPolygonState*, CullFace) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_polygon_state_set_front_face(NvnPolygonState*, int32_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_polygon_state_set_polygon_mode(NvnPolygonState*, PolygonMode) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_polygon_state_set_polygon_offset_enables(NvnPolygonState*, int32_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_bind_polygon_state(uint64_t, const NvnPolygonState*) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_set_polygon_offset_clamp(uint64_t, float, float, float) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void nvn_command_buffer_set_depth_clamp(uint64_t, uint8_t) {
+    if (!hr::job_hooks::active()) std::abort();
+}
+void command_set_render_enable(uint64_t) {
+    if (!hr::job_hooks::active()) std::abort();
 }
 // (0x80087cb4..0x80087dc0 / 0x80087810..0x80087cb0: the group stored at ctx+0x5b, the class at ctx+0x5a; the state
 // they bind is hr's (its other context writes +0x58, +0x5c, +0x60: not ported, no draw decision reads them, I))

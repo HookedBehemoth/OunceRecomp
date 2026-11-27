@@ -228,6 +228,7 @@ struct ViewBlockList {
     uint8_t unk_0f = 0;             // +0x0f
     uint32_t dirty_count = 0;       // +0x18: the dirty byte count
     uint8_t* dirty = nullptr;       // +0x20: the dirty bytes (written: |= kDirty)
+    uint32_t unk_28 = 0;            // +0x28: written by the 0x80 record loop: the context's +0x4c (meaning unknown)
     uint64_t buffer = 0;            // +0x50: the handle block_buffer_gpu_address takes (&X+0x50)
     static constexpr uint8_t kDirty = 1;
 };
@@ -238,6 +239,8 @@ struct DrawModel {
     uint64_t unk_48 = 0;                     // +0x48: != 0: no block bind (meaning unknown)
     uint64_t blocks_per_view_function = 0;   // +0x1e8 of the vtable: the function (guest address)
     uint16_t blocks_per_view = 0;            // +0xf4: the default function's result
+    uint32_t unk_c8 = 0;                     // +0xc8: the result of the function [g_84ca3468] (the 0x80 loop inlines it)
+    const uint32_t* view_block_bases = nullptr;   // +0x40 (+0x100·v +0x78), indexed by v: the 0x80 loop's report index base
     const ShapeEntry* shape_entries = nullptr;   // +0x100 (0x70 each)
 };
 

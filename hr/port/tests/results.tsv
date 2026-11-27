@@ -178,3 +178,5 @@ date	test	seed	cases	differ	reached/total	caught/planted
 2026-11-27	env_cube_unit_position	1	3000	0	115/120	-
 2026-11-27	vfx_compute	1	3000	0	345/345	-
 2026-11-27	env_cube_frame_setup	1	3000	961	838/841	-
+2026-11-27	record_loop_helper	1	2000	0	167/167	-
+2026-11-27	record_loop_gated	1	2000	0	247/247	-

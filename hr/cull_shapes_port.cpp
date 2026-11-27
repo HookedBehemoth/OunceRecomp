@@ -363,8 +363,15 @@ void command_bind_uniform_buffer(uint64_t, ShaderStage, int32_t, uint64_t addres
     d.current = it->second, d.have_current = true;
 }
 void command_bind_storage_buffer(uint64_t, ShaderStage, int32_t, uint64_t, uint64_t) { hr::drawer("command_bind_storage_buffer"); }
-void command_set_render_enable(uint64_t, uint32_t) { hr::drawer("command_set_render_enable"); }
-void command_set_render_enable_conditional(uint64_t, uint32_t, uint64_t) { hr::drawer("command_set_render_enable_conditional"); }
+// (also the render job record's: draw_occlusion_gated's conditional render, NVN state only)
+void command_set_render_enable(uint64_t, uint32_t) {
+    if (!hr::g_drawer && hr::job_hooks::active()) return;
+    hr::drawer("command_set_render_enable");
+}
+void command_set_render_enable_conditional(uint64_t, uint32_t, uint64_t) {
+    if (!hr::g_drawer && hr::job_hooks::active()) return;
+    hr::drawer("command_set_render_enable_conditional");
+}
 const PassViewCamera* pass_view_camera(const RenderPass*, uint32_t view_index) {
     hr::DrawerRecorder& d = hr::drawer("pass_view_camera");
     if (view_index != d.camera_view) throw hr::Unreached{"pass_view_camera (a view other than the job's)"};

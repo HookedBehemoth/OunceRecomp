@@ -2935,6 +2935,10 @@ void draw(const Job& job, CmpFrame* subst_out) {
             tm.dof_near = cam.near_, tm.dof_far = cam.far_;
             hr::Presented shot;
             if (!g->renderer.present(tm, shot, why)) logf("hr compare at present %lld: no post chain (%s)", (long long)present, why.c_str());
+            else if (std::error_code dec; std::filesystem::create_directories(out_dir, dec), !write_png(out_dir + "/final.png", t.width, t.height, shot.rgba))   // (hr's presented frame, viewable)
+                logf("hr compare at present %lld: %s/final.png not written", (long long)present, out_dir.c_str());
+            else
+                logf("hr compare at present %lld: hr's frame: %s/final.png", (long long)present, out_dir.c_str());
         }
         if (traced) g->renderer.trace_end();
         static const char* const kBloom[5] = {"bloom_mask", "bloom_level1", "bloom_level2", "bloom_level3", "bloom_level4"};

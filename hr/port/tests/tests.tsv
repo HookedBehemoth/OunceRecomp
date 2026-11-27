@@ -76,3 +76,5 @@ vfx_gsys_pass_switch	3000 {seed}	{cases}	hr/port/vfx/gsys_pass_switch.cpp
 job_phases	3000 {seed}	{cases}	hr/port/render/job_phases.cpp hr/port/render/pass_setup.cpp hr/port/render/pass_jobs.cpp hr/port/shadow/cascade_pass_key.cpp
 res_bind_textures	2000 {seed}	{cases}	hr/port/texture/res_bind_textures.cpp
 vfx_compute	3000 {seed}	{cases}	hr/port/vfx/compute.cpp hr/port/vfx/gfx_bind.cpp hr/port/vfx/emitter_buffers.cpp
+record_loop_helper	2000 {seed}	{cases}	hr/port/render/record_loop_helper.cpp
+record_loop_gated	2000 {seed}	{cases}	hr/port/render/record_loop_gated.cpp

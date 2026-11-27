@@ -2827,7 +2827,8 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // instance set's (set_lod: the instanced drawer's) nor an item that drew itself. True: the jobs decide (out null:
     // not drawn))
     uint32_t depth_queues = 0, colour_queues = 0;
-    std::array<uint32_t, 2> job_decided{}, job_drawn{}, job_as_lists{};   // (as_lists: the same as region E2's lists (port_shape_culled))
+    std::array<uint32_t, 5> job_decided{}, job_drawn{}, job_as_lists{};   // (prepass, colour, cascades 0..2; as_lists: the same as
+                                                                          // region E2's lists (port_shape_culled; a cascade: its record's bit))
     auto job_draw = [&](const Item& it, int layer, const JobDraw*& out) {
         out = nullptr;
         if (!scene.guest_objects() || it.inst == kNoInstance || it.d->fixed_rec) return false;
@@ -2835,14 +2836,18 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         if (port_shapes.find(it.inst) == port_shapes.end()) return false;
         const JobLayer* L = job_record_port_layer(layer);
         if (!L || !L->covered) return false;
-        const int li = layer == SceneInputs::kPassCullDepth ? 0 : 1;
+        const int li = layer == SceneInputs::kPassCullDepth ? 0 : layer == SceneInputs::kPassCullColour ? 1 : 2 + layer;
+        if (li >= (int)job_decided.size()) return false;
         if (const auto a = L->drawn.find(it.inst); a != L->drawn.end())
             if (const auto b = a->second.find((uint16_t)it.d->shape); b != a->second.end()) {
                 if (b->second.self) return false;
                 out = &b->second;
             }
         job_decided[li]++, job_drawn[li] += out != nullptr;
-        job_as_lists[li] += (out != nullptr) == !port_shape_culled(it, li == 0 ? depth_queues : colour_queues);
+        const auto& ps = port_shapes.find(it.inst)->second;
+        const bool listed = li < 2 ? !port_shape_culled(it, li == 0 ? depth_queues : colour_queues)
+                                   : it.d->shape < ps.cascade.size() && (ps.cascade[it.d->shape] >> layer & 1);
+        job_as_lists[li] += (out != nullptr) == listed;
         return true;
     };
     if (scene.guest_objects()) {
@@ -4276,8 +4281,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 bool culled = false;
                 const int sl = static_layer || tsel >= 0 ? kNotSet : set_lod(it, layer);   // (an instance set's: the drawer's)
                 if (sl == kSetNotDrawn) continue;
-                const JobDraw* jd = nullptr;   // (the render jobs' draw of the item (job_draw), view 0's prepass)
-                const bool by_job = sl == kNotSet && layer == SceneInputs::kPassCullDepth && job_draw(it, layer, jd);
+                const JobDraw* jd = nullptr;   // (the render jobs' draw of the item (job_draw), view 0's prepass and cascades)
+                const bool by_job = sl == kNotSet && (layer == SceneInputs::kPassCullDepth || (layer >= 0 && !static_layer && tsel < 0)) &&
+                                    job_draw(it, layer, jd);
                 if (by_job && !jd) culled = true;
                 if (!by_job && sl == kNotSet && layer < 0 && it.inst != kNoInstance && view_culled[it.inst] == 1) continue;   // (the main view's draw and view bits)
                 if (!by_job && sl == kNotSet && layer < 0 && it.inst != kNoInstance && view_culled[it.inst]) culled = true;   // (the main view's near and side planes)
@@ -4301,7 +4307,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // the terrain's record, its template's bones (terrain.cpp). T: Instance::cascade_t (the model's cascade
                 // bits & the variant byte e+5). With F+0x2b0 == 2 (see F) the multi-part branch (cascade_box_test over
                 // the part boxes) is not taken)
-                if (sl == kNotSet && tsel < 0 && !static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
+                if (!by_job && sl == kNotSet && tsel < 0 && !static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
                     const Instance& in = instances[it.inst];
                     uint32_t bits = 0;
                     {
@@ -6467,8 +6473,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
         if (!copied) copy_half(false);
         else end_rendering(cb);
         if (scene.guest_objects())
-            std::fprintf(stderr, "hr: render jobs' draw decisions at present %lld: prepass %u items decided, %u drawn (%u as region E2's lists hold them); colour %u decided, %u drawn (%u as the lists)\n",
-                         (long long)scene.guest_objects()->present, job_decided[0], job_drawn[0], job_as_lists[0], job_decided[1], job_drawn[1], job_as_lists[1]);
+            std::fprintf(stderr, "hr: render jobs' draw decisions at present %lld: prepass %u items decided, %u drawn (%u as region E2's lists hold them); colour %u decided, %u drawn (%u as the lists); cascades %u / %u / %u decided, %u / %u / %u drawn (%u / %u / %u as the records' bits)\n",
+                         (long long)scene.guest_objects()->present, job_decided[0], job_drawn[0], job_as_lists[0], job_decided[1], job_drawn[1], job_as_lists[1],
+                         job_decided[2], job_decided[3], job_decided[4], job_drawn[2], job_drawn[3], job_drawn[4], job_as_lists[2], job_as_lists[3], job_as_lists[4]);
         if (query_) vkCmdEndQuery(cb, query_, 0);
         // (the volume fog's tail: the fog object's passes, the vfx, then the composite (f_802a7380, stage 0x10) over the
         // scene colour, before the post passes; the froxel chain ran before the colour pass)

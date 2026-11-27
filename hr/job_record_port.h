@@ -45,6 +45,8 @@ bool active();
 uint32_t material_bind(const port::render::DrawContext& ctx, const port::render::ShapeItem& item);
 void call_list(const uint64_t* list);     // the LOD's precompiled list
 void mesh_tasks();                        // the mesh-task draw
+void specialised(uint32_t mask, const port::render::QueueRecord* const* records, int32_t count,
+                 port::render::DrawContext* ctx, uint32_t item_mask, uint32_t draw_flags);
 void self_draw(const port::render::ShapeItem& item, uint32_t lod);   // item_draw_self
 bool index_buffer(const void* buffer);    // a LOD mesh's stand-in index buffer (true: the job's; the draw follows)
 void draw_elements(int32_t count, uint64_t index_address);

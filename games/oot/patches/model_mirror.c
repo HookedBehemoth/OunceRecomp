@@ -1582,6 +1582,14 @@ enum {
     SNAP_KEY_MASK_FN = 75,  /* (record) per pass key K of a view pass setup (E's 0x23 keys E+0x3828+0xd0i+8, the probe set's
                                keys [X+0x250]+0xc0j): {u64 K, u64 [[K+0x50]+0x10] as a guest code address} (render_job_record
                                0x80085c98..0x80085ca0, the job mask's function) */
+    SNAP_LOOP_DEFAULTS = 77,/* per present (record): the record loop clone 0x80's devirtualised defaults [g_84ca3468] (a model's
+                               block count function, inlined as w[m+0xc8]) and [g_84cb5d50] (an item drawer, inlined) as guest
+                               code addresses (render_job_record 0x80086b4c, 0x80086ab0) */
+    SNAP_PASS_OBSERVER = 76,/* (record) per view element E of a view pass setup, its observer at E+0x568 as guest code
+                               addresses (record_loop_plain's state class event, 0x80089978..): {u64 E, notify [[E+0x568]],
+                               enabled [[E+0x568]+0x10], the member function (virtual, w[E+0x580] bit 0: [[E+0x570 +
+                               (q[E+0x580] >> 1)] + q[E+0x578]], else q[E+0x578]), then [g_84cb5d98] [g_84caa400] [g_84caa3f8]
+                               [g_84caa3d8]} */
 };
 enum { kSnapCap = 128u << 20, kSnapSlots = 1u << 18 };
 static uint8_t s_snap_buf[kSnapCap];
@@ -1859,6 +1867,11 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
                 uint64_t d7[7];
                 for (int i = 0; i < 7; i++) d7[i] = guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(kE2Def[i]))));
                 snap_record(SNAP_SHAPE_DEFAULTS, d7, sizeof d7);
+            }
+            {   /* (the record loop clone 0x80's devirtualised defaults, as guest code addresses) */
+                const uint64_t d2[2] = {guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84ca3468)))),
+                                        guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84cb5d50))))};
+                snap_record(SNAP_LOOP_DEFAULTS, d2, sizeof d2);
             }
             {   /* (region G's defaults, and the member table [[[g_84cb5a08]]+0xa0] 0xc0 (16 entries of 0xc)) */
                 static const uint64_t kGDef[4] = {0x84ca3150, 0x84ca3160, 0x84ca30f8, 0x84ca30c8};
@@ -3975,6 +3988,21 @@ PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0,
             const uint64_t kr[2] = {ks[i], guest_of(hos_code_ptr_as_guest(rq(vt + 0x10)))};
             snap_record(SNAP_KEY_MASK_FN, kr, sizeof kr);
         }
+    }
+    {   /* E's observer (E+0x568) and the observer defaults, as guest code addresses */
+        const uint64_t vt = rq(E + 0x568), tgt = rq(E + 0x570), mf = rq(E + 0x578), adj = rq(E + 0x580);
+        uint64_t member = 0;
+        if (adj & 1) {
+            const uint64_t obj = tgt ? tgt + (uint64_t)((int64_t)adj >> 1) : 0, ovt = obj ? rq(obj) : 0;
+            member = ovt ? guest_of(hos_code_ptr_as_guest(rq(ovt + mf))) : 0;
+        } else if (mf) member = guest_of(hos_code_ptr_as_guest(mf));
+        const uint64_t orec[8] = {E, vt ? guest_of(hos_code_ptr_as_guest(rq(vt))) : 0,
+                                  vt ? guest_of(hos_code_ptr_as_guest(rq(vt + 0x10))) : 0, member,
+                                  guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84cb5d98)))),
+                                  guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84caa400)))),
+                                  guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84caa3f8)))),
+                                  guest_of(hos_code_ptr_as_guest(rq(hos_img_addr(0x84caa3d8))))};
+        snap_record(SNAP_PASS_OBSERVER, orec, sizeof orec);
     }
     {   /* E as render_job_record's pass P: 0x5d0, its views [E+0x18] (0x480 x w[E+0x10]), its table [E+0x450] (0x18 x
            w[E+0x448]) and each entry's items (8 x count) */
