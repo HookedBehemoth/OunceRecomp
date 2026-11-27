@@ -65,7 +65,7 @@ struct GpuMemoryPool {
 /// nvnMemoryPoolGetFlags bit 2: the pool is CPU-cached (the flush / invalidate procs are needed; I)
 constexpr uint32_t kMemoryPoolCpuCachedBit = 2;
 
-// ---- the occlusion query pool (g_84ea2cc8, through [g_84cb5640]) ----------------------------------------------------
+// ---- the occlusion query pool ([g_84ea2cc8]: g_84ea2cc8 holds a pointer to it; [g_84cb5640] = &g_84ea2cc8) ----------
 
 /// The pool's sub-object at +0x28 (each block keeps its address, QueryBlock::report_source)
 struct QueryReportSource {

@@ -82,7 +82,8 @@ struct BookkeepingHooks;
 /// The system values the bookkeeping reads
 struct QueryGlobals {
     uint32_t frame = 0;               // w[[g_84ca6db8]+0xc]: the frame counter ([g_84ca6db8] = &g_84e9fc78)
-    QueryPool* pool = nullptr;        // [g_84cb5640] = g_84ea2cc8: the query pool (cull/bookkeeping.h)
+    QueryPool* pool = nullptr;        // [[g_84cb5640]] = [g_84ea2cc8]: g_84ea2cc8 holds the pool pointer (cull_cpu_shapes
+                                      // 0x8009e658..0x8009e660 loads it twice; cull/bookkeeping.h)
     const QueryAllocGlobals* alloc = nullptr;   // the allocator's system values (cull/bookkeeping.h)
     BookkeepingHooks* hooks = nullptr;          // the NVN procs and thread queries of the bookkeeping
 };
