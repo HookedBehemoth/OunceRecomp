@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line (see water_volume_list.h)
+// Verified against 0x8034cea0 .. 0x8034d784 by line on 2026-11-27: 1 deviation fixed (see water_volume_list.h)
 #include "port/water/water_volume_list.h"
 
 #include <cmath>
@@ -130,15 +130,17 @@ void water_volume_view_list_build(WaterVolumeObject& obj, uint32_t view, const V
                 // 0x8034cf20..0x8034cff8: a model-backed item, the model's masks and sphere, or its instance's
                 const VolumeModel* model = item->model;
                 const float* sphere = nullptr;
+                bool masked_in = false;                         // (not the pointer: the code reads a null sphere)
                 if (model->instance_set == nullptr) {
-                    if ((model->view_mask & view_bit) != 0 && (model->view_result & view_bit) != 0) sphere = model->sphere;
+                    if ((model->view_mask & view_bit) != 0 && (model->view_result & view_bit) != 0)
+                        sphere = model->sphere, masked_in = true;
                 } else {
                     const VolumeInstance* inst = item->instance;
                     if ((inst->flags & cull::InstanceFlag::kDraw) != 0 && (inst->view_mask & view_bit) != 0)
-                        sphere = inst->world_sphere;
+                        sphere = inst->world_sphere, masked_in = true;
                 }
                 // 0x8034cffc..0x8034d05c
-                if (sphere) {
+                if (masked_in) {
                     const ViewPoint p = view_point_yxz(f, sphere[0], sphere[1], sphere[2]);
                     if (sphere_in_view(f, p, sphere[3])) {
                         list.model_listed = 1;

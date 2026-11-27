@@ -2075,3 +2075,4 @@
 836a9a90 draw_instance_k8_query_cond     # hr/port/render/instance_draws.h instance_draw<8>: (SI, job, ctx, query block, lod) conditional render on the block's report per_view*view+shape, then draw_shape_lod(1)
 836aac50 draw_instance_k16_counted       # hr/port/render/instance_draws.h instance_draw<16>: (SI, job, ctx, query block, lod) ResetCounter, draw_shape_lod(1), ReportCounter at per_view*view+shape
 80523890 draw_instance_k34               # hr/port/render/instance_draws.h instance_draw<34>: (SI, job, ctx, query block, slots, lod) the template's key 34 (list, kMaskSel80) outside the region
+8034d670 instance_scaled_matrix_get     # hr/port/water/water_volume_list.h: (inst, out, post) out rows = [inst+0x30] 3x4 with column j times f[inst+0x60+4j], translations copied; post != 0: rows times post (3x4). water_volume_view_list_build calls it for a model item with an instance set (post 0)

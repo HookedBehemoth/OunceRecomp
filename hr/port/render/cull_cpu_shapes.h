@@ -211,7 +211,10 @@ ShapeListItem* model_shape_item_get_call(uint64_t fn, const ShapeListModel& mode
 /// The item's vfunc +0x30 when not g_84cb5d60: (SI, LOD) -> the part count
 int32_t item_part_count(const ShapeListItem& si, int32_t lod);
 /// The item's vfunc +0x38 (always called; shape_item_part_box_get 0x83607670 in the image): (SI, w1, part, x3 = the box
-/// (min x, y, z, max x, y, z)), grows the box by the part's
+/// (min x, y, z, max x, y, z)) -> w0: [entry+0x40] != 0. It overwrites the box with part p's box from [entry+0x40]
+/// (entry = [[SI+8]+0x100] + 0x70·h[SI+0x18]; the 0x20-byte box at index p, plus the parts of the LODs before w1 when
+/// w1 >= 1), each axis sorted into min / max; it does not accumulate a union. A null [entry+0x40] leaves the box as it
+/// was (C, 0x83607670..0x836076fc)
 void item_part_box(const ShapeListItem& si, uint32_t a1, int32_t part, float box[6]);
 /// The item's vfunc +0x40 when not g_84cb5d80: (SI, x1 = the sphere out)
 void item_sphere_get(const ShapeListItem& si, float sph[4]);
@@ -219,27 +222,7 @@ void item_sphere_get(const ShapeListItem& si, float sph[4]);
 uint32_t item_lod_test(const ShapeListItem& si, ShapeViewLocals& locals);
 /// The item's vfunc +0x60 when not shape_item_pass_word: (SI, k) -> the pass word
 uint32_t item_pass_word_call(const ShapeListItem& si, int32_t k);
-/// The per-shape cascade test's sphere part (cull_cpu_shapes 0x800a054c..0x800a069c, inline there): the shadow mask
-/// bits of a shape item whose sphere is `sph` (shape_item_sphere: the model's sphere, or the item's vfunc +0x40, or the
-/// shape entry's world sphere). It returns the bits & 0xdf.
-///   view: the pass view index (a view at or past shadows.shadow_count uses shadow 0).
-///   T: the cascades the caller allows (bit k = cascade k); skip = T ^ 0xff.
-///   a5: passed through to a non-default class function only.
-///   default_sphere_test: the code address of the default sphere test ([g_84cb5928]); when F's resolved class
-///   function equals it, the inline plane test runs, else call_cascade_sphere_function.
-/// What hr fills: shadows.shadow_count (A+0x278), shadows.shadows (A+0x280, one SunShadow per view),
-/// shadows.cascade_skip_limit[k] (A+0x2a8 + 8k; cascade k is skipped when it is >= 1.0); in each SunShadow F:
-/// sphere_test_fn / sphere_test_adj / sphere_test_this / sphere_test_vfn (+0x1d0 / +0x1d8; the default function makes
-/// the inline test run), cascade_count (+0x250), planes_count (+0x388) and cascade_planes (+0x390: per cascade
-/// plane_count and up to 24 planes (nx, ny, nz, d); the sphere is outside a plane when r < n·c - d).
-/// The multi-part branch of the same test (an item with 2 or more parts, unless F+0x2b0 == 2) does not come here: it
-/// ORs cull::cascade_box_test(shadows, 1.0f, view, box, a5, T) & 0xff over the part boxes (item_part_box: the boxes
-/// from [entry+0x40]), with the box initialised once to (FLT_MAX ×3, -FLT_MAX ×3) and not reset between parts.
-uint32_t cascade_sphere_bits(const cull::ShadowContext& shadows, uint32_t view, uint32_t T, const float sph[4],
-                             uint32_t a5, uint64_t default_sphere_test);
-/// The sun shadow's sphere class function when not g_84cb5928: (obj, x1 = the sphere, w2 = a5, w3 = the skip mask)
-uint32_t call_cascade_sphere_function(uint64_t fn, const cull::SunShadow& obj, const float sph[4], uint32_t a5,
-                                      uint32_t skip);
+// cascade_sphere_bits and call_cascade_sphere_function: in cull/cascade_box.h (a light unit for hr's link)
 /// cull_geometry_slot_alloc 0x8361fde0: (the slot context, SI+0x80's object, view, LOD, 1, w5 = drawn)
 void cull_geometry_slot_alloc(const void* slot, const void* obj, uint32_t view, int32_t lod, uint32_t one, uint32_t b44);
 /// f_8002a5f0 (x0 = [g_84ca9c40], the index buffer): the buffer's GPU address into out (out[0] the address)

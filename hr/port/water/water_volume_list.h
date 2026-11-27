@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x8034cea0 .. 0x8034d784 by line on 2026-11-27: 1 deviation fixed
 //   (ported from the asm of 0x8034cea0 .. 0x8034d668 and 0x8034d670 .. 0x8034d780, `tools/re/re --game games/oot fn`)
 //
 // Translation unit: 0x8034cea0..0x8034d784: water_volume_view_list_build 0x8034cea0 and, adjacent (the next function,

@@ -72,4 +72,27 @@ uint32_t call_cascade_box_function(uint64_t fn, const SunShadow& obj, const floa
 uint32_t cascade_box_test(const ShadowContext& a, float t, uint32_t view, const float box[6], uint32_t a3,
                           uint32_t mask);
 
+/// The per-shape cascade test's sphere part (cull_cpu_shapes 0x800a054c..0x800a069c, inline there): the shadow mask
+/// bits of a shape item whose sphere is `sph` (shape_item_sphere: the model's sphere, or the item's vfunc +0x40, or the
+/// shape entry's world sphere). It returns the bits & 0xdf.
+///   view: the pass view index (a view at or past shadows.shadow_count uses shadow 0).
+///   T: the cascades the caller allows (bit k = cascade k); skip = T ^ 0xff.
+///   a5: passed through to a non-default class function only.
+///   default_sphere_test: the code address of the default sphere test ([g_84cb5928]); when F's resolved class
+///   function equals it, the inline plane test runs, else call_cascade_sphere_function.
+/// What hr fills: shadows.shadow_count (A+0x278), shadows.shadows (A+0x280, one SunShadow per view),
+/// shadows.cascade_skip_limit[k] (A+0x2a8 + 8k; cascade k is skipped when it is >= 1.0); in each SunShadow F:
+/// sphere_test_fn / sphere_test_adj / sphere_test_this / sphere_test_vfn (+0x1d0 / +0x1d8; the default function makes
+/// the inline test run), cascade_count (+0x250), planes_count (+0x388) and cascade_planes (+0x390: per cascade
+/// plane_count and up to 24 planes (nx, ny, nz, d); the sphere is outside a plane when r < n·c - d).
+/// The multi-part branch of the same test (an item with 2 or more parts, unless F+0x2b0 == 2) does not come here: it
+/// ORs cascade_box_test(shadows, 1.0f, view, box, a5, T) & 0xff over the part boxes (item_part_box: the boxes
+/// from [entry+0x40]), with the box initialised once to (FLT_MAX ×3, -FLT_MAX ×3) and not reset between parts:
+/// each call overwrites it with part p's sorted box (no union), and a null [entry+0x40] leaves the previous value.
+uint32_t cascade_sphere_bits(const ShadowContext& shadows, uint32_t view, uint32_t T, const float sph[4],
+                             uint32_t a5, uint64_t default_sphere_test);
+/// The sun shadow's sphere class function when not g_84cb5928: (obj, x1 = the sphere, w2 = a5, w3 = the skip mask)
+uint32_t call_cascade_sphere_function(uint64_t fn, const SunShadow& obj, const float sph[4], uint32_t a5,
+                                      uint32_t skip);
+
 }  // namespace hr::port::cull

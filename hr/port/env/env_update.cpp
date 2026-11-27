@@ -808,9 +808,9 @@ HR_PORT_SEPARATE void water_fog_blend(Scene& scene, Item& it) {
     float v38 = param_walk(f, WaterFogOwn::kUnk38, kEnv)->water_fog_entry.unk_38;            // 0x80496020..
     float k = scene.blend_weight;
     float t = it.unk_178[0];
-    it.unk_178[0] = fmsub(t, k, t);
+    it.unk_178[0] = std::fma(-t, k, t);                               // fmsub: t - t * k
     t = it.unk_178[1];
-    it.unk_178[1] = fmsub(t, k, t);
+    it.unk_178[1] = std::fma(-t, k, t);
     t = it.water_fog_far_density;
     it.water_fog_far_density = std::fma(far - t, k, t);
     t = it.unk_174;
