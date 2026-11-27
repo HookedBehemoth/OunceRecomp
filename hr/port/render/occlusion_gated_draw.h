@@ -27,8 +27,8 @@ namespace hr::port::render {
 
 // ---- hooks: engine functions and handle lookups the integration defines -------------------------------------------
 // Reused from render/job_record.h: draw_material_bind, command_set_geometry_mode ([[g_84cae798]]: the same pfn slot
-// 0x84d67d90), model_blocks_per_view, command_call_list ([[g_84cadab0]]), command_block_begin ([[g_84cadad0]] =
-// nvnCommandBufferResetCounter(cmd, 1); inline 0x8001054c), command_bind_model_block ([[g_84cadad8]] =
+// 0x84d67d90), model_blocks_per_view, command_call_list ([[g_84cadab0]]), command_reset_counter ([[g_84cadad0]] =
+// nvnCommandBufferResetCounter(cmd, 1); inline 0x8001054c), command_report_counter ([[g_84cadad8]] =
 // nvnCommandBufferReportCounter(cmd, 1, address); the queried loop calls the same pfn slot 0x84d67f58 directly) and
 // block_buffer_gpu_address ([[g_84ca9c40]] = nvnBufferGetAddress; here the pfn slot 0x84d674a8 directly).
 

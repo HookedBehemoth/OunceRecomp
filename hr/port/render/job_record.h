@@ -60,8 +60,9 @@ void bind_state_class(DrawContext& ctx, const QueueRecord& record, uint32_t stat
 /// [[M]+0x1e8](M) (0x80088300) when not the default: the model's block count per view
 uint32_t model_blocks_per_view(const DrawModel* model);
 /// [[g_84cadad0]](cmd, 1) (0x80087524), or the inline word 0x80010e2a - 0x8de (0x800884b0) when w[[g_84ca2dd8]] != 0
-/// and room; cmd+0x10 = 1 stored first
-void command_block_begin(uint64_t cmd);
+/// and room; cmd+0x10 = 1 stored first. [[g_84cadad0]] is nvnCommandBufferResetCounter, counter 1 (the samples
+/// passed report): the occlusion query's start (C, its GOT slot)
+void command_reset_counter(uint64_t cmd);
 /// [[SI]+0x58](SI, ctx, L, draw flags) (0x800876f8) when not the default: the item draws itself
 void item_draw_self(const ShapeItem* item, DrawContext* ctx, uint32_t lod, uint32_t draw_flags);
 /// [[g_84cae798]](cmd, mode) (0x800882cc): sets the geometry mode
@@ -71,8 +72,9 @@ uint32_t draw_material_bind(DrawContext* ctx, const ShapeItem* item, uint32_t ze
 /// [[g_84ca9c40]](&X+0x50) (0x800876a0): the block buffer's GPU address
 uint64_t block_buffer_gpu_address(const uint64_t* buffer);
 /// [[g_84cadad8]](cmd, 1, address) (0x800876d8), or the inline 8 words 0x800884d8.. when w[[g_84ca2dd8]] != 0,
-/// w[cmd+0x18] == 0 and room; cmd+0x10 = 1 stored first
-void command_bind_model_block(uint64_t cmd, uint64_t address);
+/// w[cmd+0x18] == 0 and room; cmd+0x10 = 1 stored first. [[g_84cadad8]] is nvnCommandBufferReportCounter, counter 1,
+/// into the query block's report slot at `address` (C, its GOT slot)
+void command_report_counter(uint64_t cmd, uint64_t address);
 /// occl_gating_a 0x83607fc0 (query, a1, view slot, 0): bit 0 set: draw
 uint32_t occl_gating_a(const void* query, const JobHolder* job, uint8_t view_slot, uint32_t zero);
 /// occl_gating_b 0x83607730 (SI, ctx): the query begin (result not read)

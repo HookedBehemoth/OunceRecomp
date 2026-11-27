@@ -114,13 +114,13 @@ void job_records_dispatch(DrawContext& ctx, const PassKey& key, const DrawQueue&
 
 namespace {
 
-constexpr int kModelBlockShift = 5;   // a model block is 32 bytes
+constexpr int kReportSlotShift = 5;   // a query report slot is 32 bytes
 
-/// 0x80087640..0x800876dc: the model block's dirty mark and bind. The block index is the list's base (unk_0c · unk_0f)
-/// plus blocks_per_view · view + the shape index; its dirty byte is clamped to index 0 when out of range (unsigned),
-/// the bound address is not (a 32-bit product zero-extended).
-void model_block_bind(const DrawContext& ctx, ViewBlockList* blocks, const DrawModel& model, uint32_t per_view,
-                      uint32_t view, uint32_t shape_index) {
+/// 0x80087640..0x800876dc: the occlusion query's report. The slot index is the list's base (unk_0c · unk_0f) plus
+/// blocks_per_view · view + the shape index; its dirty byte is clamped to index 0 when out of range (unsigned), the
+/// report address is not (a 32-bit product zero-extended). The samples-passed counter is reported into the slot.
+void query_report_write(const DrawContext& ctx, ViewBlockList* blocks, const DrawModel& model, uint32_t per_view,
+                        uint32_t view, uint32_t shape_index) {
     if (blocks == nullptr) return;                                            // 0x80087640
     if (model.unk_48 != 0) return;                                            // 0x80087650
     const uint32_t index = per_view * view + shape_index;                     // 0x80087664 madd
@@ -130,7 +130,7 @@ void model_block_bind(const DrawContext& ctx, ViewBlockList* blocks, const DrawM
     const uint64_t cmd = ctx.job->command_buffer;                             // 0x80087690
     const uint64_t base = block_buffer_gpu_address(&blocks->buffer);          // 0x800876a0
     const uint32_t block = (uint32_t)blocks->unk_0c * blocks->unk_0f + index; // 0x800876ac
-    command_bind_model_block(cmd, base + ((uint64_t)block << kModelBlockShift));   // 0x800876b0..0x800876d8
+    command_report_counter(cmd, base + ((uint64_t)block << kReportSlotShift));   // 0x800876b0..0x800876d8
 }
 
 }  // namespace
@@ -171,7 +171,7 @@ HR_PORT_SEPARATE void record_loop_inline(DrawContext& ctx, const QueueRecord* co
         const uint32_t per_view = model.blocks_per_view_function == defaults.blocks_per_view_function
                                       ? model.blocks_per_view : model_blocks_per_view(&model);
         const uint32_t shape_index = item.shape_index;
-        if (blocks != nullptr && model.unk_48 == 0) command_block_begin(ctx.job->command_buffer);
+        if (blocks != nullptr && model.unk_48 == 0) command_reset_counter(ctx.job->command_buffer);
         ++i;
         // 0x80087540..0x8008758c, 0x800876e8..0x80087704, 0x800882b0..0x800882fc: the draw
         const uint32_t lod = state >> RecordState::kLodShift & RecordState::kLodMask;
@@ -192,7 +192,7 @@ HR_PORT_SEPARATE void record_loop_inline(DrawContext& ctx, const QueueRecord* co
                     ctx.triangle_count = ctx.triangle_count + triangles;      // 0x80087628..0x8008763c
             }
         }
-        model_block_bind(ctx, blocks, model, per_view, view, shape_index);    // 0x80087640 / 0x800876fc
+        query_report_write(ctx, blocks, model, per_view, view, shape_index);    // 0x80087640 / 0x800876fc
         if (i == end) return;                                                 // 0x800876dc (0x80086694)
     }
 }

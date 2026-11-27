@@ -70,7 +70,7 @@ void query_report(const InstanceDrawContext& ctx, QueryReportBlock& block, uint3
     const uint64_t cmd = ctx.job->command_buffer;
     const uint64_t base = block_buffer_gpu_address(&block.buffer);
     const uint32_t slot = (uint32_t)block.slots_per_row * block.row + index;
-    command_bind_model_block(cmd, base + ((uint64_t)slot << kReportShift));   // nvnCommandBufferReportCounter
+    command_report_counter(cmd, base + ((uint64_t)slot << kReportShift));   // nvnCommandBufferReportCounter
 }
 
 }  // namespace
@@ -82,8 +82,9 @@ void query_report(const InstanceDrawContext& ctx, QueryReportBlock& block, uint3
 /// alignment slot (inlined for the uniform and the storage block; after an unknown first call the slot is re-read).
 /// The alignment runs before the word is tested; no bind at all for LocationWord::kNone. The mode byte picks the
 /// stages (LocationMode); the test of b2 for the fragment stage also runs, never true, in the modes other than
-/// kGraphics and kMesh (0x80097b54). The three copies: 0x80095738..0x80095860 (queried loop), 0x80095b34..0x80095cac
-/// (gated loop), 0x80095ff0..0x80096124 (plain loop), each with its out-of-line blocks 0x800962bc.. / 0x80096d20..
+/// kGraphics, kMesh and kAllStages (0x80097a88, 0x80097b40). The three copies: 0x80095738..0x80095860 (queried
+/// loop), 0x80095b34..0x80095cac (gated loop), 0x80095ff0..0x80096124 (plain loop), each with its out-of-line blocks
+/// 0x800962bc.. / 0x80096d20..
 void instance_uniform_bind(const InstanceDrawContext& ctx, const UniformObject& obj, uint32_t element,
                            uint32_t location) {
     // 0x80095ff4..0x80096020, 0x80096d20..0x80096d60, 0x80098b04..: the aligned size
@@ -197,7 +198,7 @@ void draw_visible_list_queried(const InstanceSet& set, InstanceDrawContext& ctx,
             if (block == nullptr) {
                 command_call_list(cmd, &lod_list.command_list);           // 0x800969c4.. -> 0x8009599c
             } else {
-                command_block_begin(cmd);                                 // nvnCommandBufferResetCounter(cmd, 1)
+                command_reset_counter(cmd);                                 // nvnCommandBufferResetCounter(cmd, 1)
                 command_call_list(ctx.job->command_buffer, &lod_list.command_list);
                 query_report(ctx, *block, per_view * view + shape_index);   // 0x8009592c madd
             }
@@ -247,7 +248,7 @@ void draw_visible_list_gated(const InstanceSet& set, InstanceDrawContext& ctx, c
             const LodDrawList* lists = shape.lod_draw_lists;              // 0x80095cfc
             if (block != nullptr) {
                 // 0x80095d04..0x80095dfc, 0x800967fc.., 0x80096820.., 0x80096ce4..: the reset, the conditional
-                command_block_begin(ctx.job->command_buffer);             // nvnCommandBufferResetCounter(cmd, 1)
+                command_reset_counter(ctx.job->command_buffer);             // nvnCommandBufferResetCounter(cmd, 1)
                 block->unk_28 = ctx.unk_4c;                               // 0x80095d3c
                 const bool same = index == (uint32_t)ctx.conditional_index && block == ctx.conditional_block;
                 if (!same) {
