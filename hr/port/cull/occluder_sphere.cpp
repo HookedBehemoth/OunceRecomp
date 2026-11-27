@@ -43,7 +43,7 @@ uint32_t cull_occluder_sphere_test(const Occluder& o, const float v[3], float r,
         const int32_t Ymax = fcvtzs_w(std::fma(ymax, o.projection_scale[1], o.projection_offset[1]));
         const int32_t Xmin = fcvtzs_w(std::fma(xmin, o.projection_scale[0], o.projection_offset[0]));
         const int32_t Ymin = fcvtzs_w(std::fma(ymin, o.projection_scale[1], o.projection_offset[1]));
-        const int32_t H = o.grid_height, W = o.grid_width;
+        const int32_t H = o.grid_ny_minus_1, W = o.grid_nx_minus_1;
         rect.x0 = max_zero(Xmin);
         rect.y0 = max_zero(sub_wrap(H, Ymax));
         rect.x1 = Xmax < W ? Xmax : W;

@@ -1590,7 +1590,7 @@ bool shape_submesh_occluded(const SubmeshOccluder& o, const cull::CullBox& b) {
         const int32_t Ymin = fcvtzs_w(std::fma(ymin, o.projection_scale[1], o.projection_offset[1]));
         const int32_t Xmax = fcvtzs_w(std::fma(xmax, o.projection_scale[0], o.projection_offset[0]));
         const int32_t Ymax = fcvtzs_w(std::fma(ymax, o.projection_scale[1], o.projection_offset[1]));
-        const int32_t H = o.grid_height, W = o.grid_width;
+        const int32_t H = o.grid_ny_minus_1, W = o.grid_nx_minus_1;
         rect.x0 = max0_w(Xmin);
         rect.y0 = max0_w(sub_w(H, Ymax));
         rect.x1 = Xmax < W ? Xmax : W;
@@ -1703,7 +1703,7 @@ void cull_occluder_rect_points(const cull::Occluder& o, cull::OccluderRect& rect
     const float xmax_f = std::fma(o.projection_scale[0], maxx, o.projection_offset[0]);   // fmadd s0, s4, s0, s6
     const float ymin_f = std::fma(o.projection_scale[1], miny, o.projection_offset[1]);   // fmadd s1, s5, s1, s7
     const int32_t Ymax = fcvtzs_w(ymax_f), Xmin = fcvtzs_w(xmin_f), Xmax = fcvtzs_w(xmax_f), Ymin = fcvtzs_w(ymin_f);
-    const int32_t H = o.grid_height, W = o.grid_width;
+    const int32_t H = o.grid_ny_minus_1, W = o.grid_nx_minus_1;
     const int32_t y0 = (int32_t)((uint32_t)H - (uint32_t)Ymax);
     rect.x0 = Xmin < 0 ? 0 : Xmin;                                         // bic w8, w8, w8, asr #31
     rect.y0 = y0 < 0 ? 0 : y0;

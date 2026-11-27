@@ -17,7 +17,7 @@ int main() {
         o.flags = rd<u32>(C.O, 0);
         o.depth_row_stride = rd<int32_t>(C.O, 0x5c0);
         o.depth_floor = rd<float>(C.O, 0x5c8);
-        o.grid_width = rd<u16>(C.O, 0x5d0); o.grid_height = rd<u16>(C.O, 0x5d2);
+        o.grid_nx_minus_1 = rd<u16>(C.O, 0x5d0); o.grid_ny_minus_1 = rd<u16>(C.O, 0x5d2);
         o.projection_scale[0] = rd<float>(C.O, 0x5d4); o.projection_scale[1] = rd<float>(C.O, 0x5d8);
         o.projection_offset[0] = rd<float>(C.O, 0x5dc); o.projection_offset[1] = rd<float>(C.O, 0x5e0);
         o.skip_depth = rd<float>(C.O, 0x6a0);

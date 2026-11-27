@@ -54,7 +54,9 @@ struct Occluder {
     const void* projection = nullptr;              // &O+0x5a0: the projection the mode 1 / 2 hooks take
     int32_t depth_row_stride = 0;                  // +0x5c0: cells per row of depth_cells (read ldrsw)
     float depth_floor = 0;                         // +0x5c8: the nearest depth's floor (perspective mode)
-    uint16_t grid_width = 0, grid_height = 0;      // +0x5d0, +0x5d2: the cell grid W, H
+    uint16_t grid_nx_minus_1 = 0;                  // +0x5d0: the current projection setup's (O+0x5a0) +0x30, nx - 1
+    uint16_t grid_ny_minus_1 = 0;                  // +0x5d2: its +0x32, ny - 1 (the y flip and clamp bound; the cell row
+                                                   // count is w[O+0x5c4], the setup's ny)
     float projection_scale[2] = {};                // +0x5d4: (x, y)
     float projection_offset[2] = {};               // +0x5dc: (x, y)
     const OccluderDepthCell* depth_cells = nullptr;   // +0x668

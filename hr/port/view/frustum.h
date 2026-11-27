@@ -1,4 +1,10 @@
-// UNVERIFIED (tested by emulation: hr/port/tests/frustum_set; line verification pending)
+// Verified against 0x8035a8c0..0x8035bf0c (B0..B21 and their out-of-line blocks; B22..B70 as 0x80360a60's code),
+// 0x80360a60..0x80361370, 0x80361370..0x803616c8 and 0x8035bf10..0x8035c640 by line on 2026-11-27: 0 deviations
+// fixed. Confirmed: the default classes are told apart by the vtable slot (+0 / +0x20..+0x40 / +0x58 / +0x60) against
+// the FrustumSetConstants GOT values below, in that field order; the only difference between frustum_corners_set
+// and its inline copy is a commutative fmul (0x803613a8 aspect · tan); with m = F+0x148 and offset = F+0x1e8
+// (0x8049f894) every load of m / offset reads either before the overlapping store or the value just stored (the
+// same as the original), as the port does. Tested by emulation: hr/port/tests/frustum_set (four sections).
 //
 // Ports: sead_persp_proj_inline_b 0x8035a8c0 (1422 instructions; 18 callers, among them view_camera_set),
 // frustum_from_projection 0x80360a60 (577 instructions; its B0..B32, with frustum_corners_set 0x80361370 (214) inline,

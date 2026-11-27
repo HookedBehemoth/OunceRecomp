@@ -474,7 +474,7 @@ HR_PORT_SEPARATE bool submesh_box_occluded(const BoxOccluder& o, const CullBox& 
         const int32_t Ymin = fcvtzs_w(std::fma(ymin, o.projection_scale[1], o.projection_offset[1]));
         const int32_t Xmax = fcvtzs_w(std::fma(xmax, o.projection_scale[0], o.projection_offset[0]));
         const int32_t Ymax = fcvtzs_w(std::fma(ymax, o.projection_scale[1], o.projection_offset[1]));
-        const int32_t H = o.grid_height, W = o.grid_width;
+        const int32_t H = o.grid_ny_minus_1, W = o.grid_nx_minus_1;
         rect.x0 = max0_w(Xmin);
         rect.y0 = max0_w(sub_w(H, Ymax));
         rect.x1 = Xmax < W ? Xmax : W;

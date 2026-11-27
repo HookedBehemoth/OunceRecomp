@@ -4,9 +4,9 @@
 // are not A64's), the byte words (P+8, P+0x8c, F+0x268) bitwise; the hook calls in order with their arguments; the
 // tanf results NaN-class equal. The data region is mapped at emu.py's address, so P, its vtable and the object
 // runtime_type returns have the engine's addresses. Cases whose tanf reached f_857528c0 (the large-argument
-// reduction, a hook) are counted and skipped. Then frustum_from_projection and f_8035bf10 (w2 0..3) alone.
+// reduction) are counted. Then frustum_from_projection and f_8035bf10 (w2 0..3) alone.
 // Build: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -Ihr hr/port/tests/frustum_set/host.cpp
-//        hr/port/view/frustum.cpp hr/port/math/tanf.cpp -o <scratch>/frustum_set
+//        hr/port/view/frustum.cpp hr/port/math/tanf.cpp hr/port/math/rem_pio2_large.cpp -o <scratch>/frustum_set
 // Run: <scratch>/frustum_set <cases.bin>
 #include <sys/mman.h>
 
@@ -40,7 +40,6 @@ std::vector<Entry> g_log;
 uint64_t g_rt;
 uint8_t g_off[8], g_mat[64], g_rot[64];
 uint32_t g_f[4];
-bool g_large;
 
 void log(uint32_t id, uint64_t a0, uint64_t a1 = 0, uint64_t a2 = 0, uint64_t a3 = 0) {
     g_log.push_back(Entry{id, {a0, a1, a2, a3}});
@@ -93,14 +92,6 @@ bool compare(const char* what, const uint8_t* eng, const uint8_t* port, size_t n
 
 }  // namespace
 
-namespace hr::port::math {
-int32_t math_rem_pio2_large(const double*, double* y, int32_t, int32_t, int32_t) {
-    g_large = true;
-    *y = 0;
-    return 0;
-}
-}  // namespace hr::port::math
-
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     void* m = mmap(reinterpret_cast<void*>(kData), kDataSize, PROT_READ | PROT_WRITE,
@@ -139,15 +130,10 @@ int main(int argc, char** argv) {
         std::memcpy(reinterpret_cast<void*>(F_AT), fr, sizeof fr);
         k.depth_mode = gm;
         g_log.clear();
-        g_large = false;
-        auto& P = *reinterpret_cast<SeadProjection*>(P_AT);
+                auto& P = *reinterpret_cast<SeadProjection*>(P_AT);
         auto& F = *reinterpret_cast<Frustum*>(F_AT);
         frustum_set(F, *reinterpret_cast<const float(*)[3][4]>(CAM_AT), P, k, h);
-        if (large || g_large) {
-            if (!(large && g_large)) std::printf("case %ld: large reduction engine %u port %d\n", c, large, g_large), ++bad;
-            ++skipped;
-            continue;
-        }
+        if (large) ++skipped;   // through f_857528c0 (counted, compared)
         bool ok = compare("P", pe, reinterpret_cast<const uint8_t*>(P_AT), 0xf0, {0, 4, 8, 0x8c}, c) &&
                   compare("F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0, 4, 0x268, 0x26c}, c);
         if (ok && !(g_log == elog)) {
@@ -189,14 +175,9 @@ int main(int argc, char** argv) {
         alignas(16) float mm[4][4];
         float oo[2];
         std::memcpy(mm, mb, 64), std::memcpy(oo, ob, 8);
-        g_large = false;
-        frustum_from_projection(F, bits_f(sc[0]), bits_f(sc[1]), bits_f(sc[2]), bits_f(sc[3]),
+                frustum_from_projection(F, bits_f(sc[0]), bits_f(sc[1]), bits_f(sc[2]), bits_f(sc[3]),
                                 mode & 1 ? F.projection : mm, mode & 2 ? F.offset : oo);
-        if (large || g_large) {
-            if (!(large && g_large)) std::printf("projection case %ld: large reduction engine %u port %d\n", c, large, g_large), ++pbad;
-            ++pskipped;
-            continue;
-        }
+        if (large) ++pskipped;
         if (!compare("projection F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c) && ++pbad > 20) break;
     }
     uint32_t no;
@@ -214,7 +195,7 @@ int main(int argc, char** argv) {
         frustum_ortho_corners(*reinterpret_cast<Frustum*>(F_AT), mm, w2);
         if (!compare("ortho F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c) && ++obad > 20) break;
     }
-    std::printf("%u frustum cases, %ld differ, %ld skipped (large tanf reduction); %u tanf cases, %ld differ; "
+    std::printf("%u frustum cases, %ld differ (%ld through the large tanf reduction); %u tanf cases, %ld differ; "
                 "%u frustum_from_projection cases, %ld differ, %ld skipped; %u f_8035bf10 cases, %ld differ\n", n,
                 bad, skipped, nt, tbad, np, pbad, pskipped, no, obad);
     return bad || tbad || pbad || obad;

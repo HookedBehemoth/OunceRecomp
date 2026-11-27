@@ -175,16 +175,15 @@ def main():
     tv = list(SPECIAL) + [0x3f490fda, 0x3f490fdb, 0x407b53d1, 0x407b53d2, 0x4016cbe3, 0x4016cbe4, 0x40e231d5,
                           0x40e231d6, 0x40afeddf, 0x40afede0, 0x4dc90fda, 0x39800000, 0x397fffff, 0x39000000]
     tv += [v | 0x80000000 for v in tv]
-    tv = [v for v in tv if (v & 0x7fffffff) <= 0x4dc90fda or (v & 0x7f800000) == 0x7f800000]   # the hook's range out
+    tv += [0x4dc90fdb, 0x4dc90fdc, 0x7f7fffff, 0x7f000000, 0x5a000000, 0x6c000000, 0x4e000000]   # the large reduction
+    tv += [v | 0x80000000 for v in tv[-7:]]
     while len(tv) < nt:
         r = rng.random()
-        v = rng.getrandbits(32) if r < 0.5 else fbits(rng.uniform(-30, 30)) if r < 0.8 else fbits(rng.uniform(-1e6, 1e6))
-        if (v & 0x7fffffff) > 0x4dc90fda and (v & 0x7f800000) != 0x7f800000: continue   # the hook's range
+        v = (rng.getrandbits(32) if r < 0.5 else fbits(rng.uniform(-30, 30)) if r < 0.7 else
+             fbits(rng.uniform(-1e6, 1e6)) if r < 0.85 else rng.choice([0, 0x80000000]) | rng.randint(0x4dc90fdb, 0x7f7fffff))
         tv.append(v)
     for v in tv[:nt]:
-        state.clear()
         call(0x8575c7f0, ((UC_ARM64_REG_S0, v),))
-        assert 'large' not in state
         out.write(struct.pack('<II', v, uc.reg_read(UC_ARM64_REG_S0) & 0xffffffff))
     # frustum_from_projection alone
     npj = int(sys.argv[5]) if len(sys.argv) > 5 else n

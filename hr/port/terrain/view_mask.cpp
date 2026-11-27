@@ -65,7 +65,7 @@ uint32_t inline_box_test(const TeraMaskOccluder& mo, float vx, float vy, float d
     const int32_t Y0 = hr::port::fcvtzs_w(std::fma(ymin, o.projection_scale[1], o.projection_offset[1]));
     const int32_t X1 = hr::port::fcvtzs_w(std::fma(xmax, o.projection_scale[0], o.projection_offset[0]));
     const int32_t Y1 = hr::port::fcvtzs_w(std::fma(ymax, o.projection_scale[1], o.projection_offset[1]));
-    const int32_t W = o.grid_width, H = o.grid_height;
+    const int32_t W = o.grid_nx_minus_1, H = o.grid_ny_minus_1;
     const int32_t x0 = X0 < 0 ? 0 : X0;                                                // bic asr #31
     const int32_t hy1 = (int32_t)((uint32_t)H - (uint32_t)Y1);
     const int32_t row0 = hy1 < 0 ? 0 : hy1;

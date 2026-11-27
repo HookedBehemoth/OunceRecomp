@@ -40,8 +40,8 @@ struct HostOccluder {
         o.projection = reinterpret_cast<const void*>(a + 0x5a0);
         o.depth_row_stride = at<int32_t>(a + 0x5c0);
         o.depth_floor = at<float>(a + 0x5c8);
-        o.grid_width = at<uint16_t>(a + 0x5d0);
-        o.grid_height = at<uint16_t>(a + 0x5d2);
+        o.grid_nx_minus_1 = at<uint16_t>(a + 0x5d0);
+        o.grid_ny_minus_1 = at<uint16_t>(a + 0x5d2);
         for (int k = 0; k < 2; k++) {
             o.projection_scale[k] = at<float>(a + 0x5d4 + 4 * k);
             o.projection_offset[k] = at<float>(a + 0x5dc + 4 * k);

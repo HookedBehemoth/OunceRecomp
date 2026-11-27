@@ -1,4 +1,4 @@
-// sead_persp_proj_inline_b 0x8035a8c0 and f_8035bf10; the overview is in view/frustum.h. UNVERIFIED.
+// sead_persp_proj_inline_b 0x8035a8c0 and f_8035bf10; the overview is in view/frustum.h (verified by line on 2026-11-27).
 // Literal form: the registers as locals s0..s31 and the basic blocks B<n> (`tools/re/re --game games/oot fn
 // <address>`) as labels where the code branches; one statement per instruction in the float blocks.
 #include "port/view/frustum.h"

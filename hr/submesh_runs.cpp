@@ -74,7 +74,7 @@ bool ViewOccluder::read(const std::vector<uint8_t>& ob) {
     const uint8_t* b = ob.data();
     auto rd = [&](size_t at, auto& v) { std::memcpy(&v, b + at, sizeof v); };
     o = port::render::SubmeshOccluder{};
-    rd(0x0, o.flags), rd(0x5c0, o.depth_row_stride), rd(0x5c8, o.depth_floor), rd(0x5d0, o.grid_width), rd(0x5d2, o.grid_height);
+    rd(0x0, o.flags), rd(0x5c0, o.depth_row_stride), rd(0x5c8, o.depth_floor), rd(0x5d0, o.grid_nx_minus_1), rd(0x5d2, o.grid_ny_minus_1);
     int32_t rows = 0;   // (the cell rows: the current projection setup's ny, O+0x5c4; +0x5d2 is ny - 1)
     rd(0x5c4, rows);
     rd(0x5d4, o.projection_scale), rd(0x5dc, o.projection_offset), rd(0x6a0, o.skip_depth), rd(0x6b0, o.pyramid_cell_count);
