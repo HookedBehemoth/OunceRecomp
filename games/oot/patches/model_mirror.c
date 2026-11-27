@@ -1573,6 +1573,9 @@ enum {
     SNAP_QUEUE_BUILD = 68,  /* draw_queues_build 0x800738e0's manager (record): {u64 M, u64 tls slot word}, at the first
                                thread's entry with the other threads held at theirs (mirror_queue_build) */
     SNAP_QUEUE_OBJ = 69,    /* its inputs (mirror_queue_build: the sizes there) */
+    SNAP_VIEW_PASSES = 70,  /* a view's pass setup call f_80553cd0 (record): {L, E, a0}, the key frame, the format table */
+    SNAP_VIEW_PASSES_OBJ = 71,  /* its inputs (mirror_view_passes) */
+    SNAP_VFX_EMITTER_QUERY = 72,/* f_83613830 (E, 0x13)'s result in pass_tone_target_gate (record): {E, result} */
 };
 enum { kSnapCap = 128u << 20, kSnapSlots = 1u << 18 };
 static uint8_t s_snap_buf[kSnapCap];
@@ -3867,6 +3870,81 @@ static void queue_build_take(uint64_t x0) {
                 if (lim && lim <= 0x10000) qb_obj(rq(V + 0x808), 8u * lim);
             }
         }
+}
+/* ---- a view's passes (hr/port/render/pass_setup.h view_passes_create, f_80553cd0 (L, E)): per call, in order, the
+   record {L, E, w[g_84e9f6b8], the key frame's stack bytes (render_pass_desc_init's sp + 8: the entry's sp - 0x40 -
+   0x150 + 8, 0xc0), g_83e400e0's first 0x40 words}; the objects (tag 71) the pass setup reads, as at the call */
+static int vp_obj(uint64_t a, uint32_t n) { return a && n && snap_obj(a, n, SNAP_VIEW_PASSES_OBJ, 0); }
+PATCH_AT(0x80553cd0, word(0xd503237f), before, none, mirror_view_passes, sp, x0, x1) {
+    if (!level() || !snap_on() || !x0 || !x1) return;
+    const uint64_t L = x0, E = x1;
+    uint8_t r[24 + 0xc0 + 0x100];
+    uint64_t w[3] = {L, E, 0};
+    uint32_t a0 = 0;
+    sread(hos_img_addr(0x84e9f6b8), &a0, 4);
+    w[2] = a0;
+    memcpy(r, w, 24);
+    if (!sread(sp - 0x40 - 0x150 + 8, r + 24, 0xc0)) memset(r + 24, 0, 0xc0);
+    if (!sread(hos_img_addr(0x83e400e0), r + 24 + 0xc0, 0x100)) memset(r + 24 + 0xc0, 0, 0x100);
+    snap_record(SNAP_VIEW_PASSES, r, sizeof r);
+    /* L: the pass enables and settings words, the shadow module (L+0xae0), the deferred / config words, the tone
+       gate word, +0x27c0..+0x2a00, +0x2ed0..+0x2f10, the probe / reflection words, +0x3b00..+0x3d00 */
+    vp_obj(L + 0x140, 0x30), vp_obj(L + 0xae0, 0xe30), vp_obj(L + 0x1b60, 0x18), vp_obj(L + 0x2050, 8);
+    vp_obj(L + 0x27c0, 0x240), vp_obj(L + 0x2ed0, 0x40), vp_obj(L + 0x30f0, 0x10), vp_obj(L + 0x3b00, 0x200);
+    vp_obj(rq(L + 0x168), 0x1590);              /* the render settings */
+    vp_obj(rq(L + 0xae8), 0x1a40);              /* the shadow settings */
+    {   /* the sun shadows (0x15d0 each; +0..+0x490 read) */
+        uint32_t n = 0;
+        sread(L + 0xd58, &n, 4);
+        for (uint32_t i = 0; i < n && i < 16; i++) vp_obj(rq(L + 0xd60) + 0x15d0ull * i, 0x490);
+    }
+    vp_obj(rq(L + 0x1b60), 0x1190);             /* the deferred settings */
+    {   /* the pass configuration, its entries (0x53d8), their formats (0x15c0) and channel objects (0xc8) */
+        const uint64_t C = rq(L + 0x1b70);
+        uint32_t n = 0;
+        if (vp_obj(C, 0x48)) sread(C + 8, &n, 4);
+        const uint64_t N0 = rq(C + 0x10);
+        for (uint32_t i = 0; i < n && i < 16; i++) {
+            const uint64_t N = N0 + 0x53d8ull * i;
+            if (!vp_obj(N, 0x53d8)) continue;
+            vp_obj(rq(N + 0x5338), 0x15c0);
+            for (int j = 0; j < 9; j++) vp_obj(rq(N + 0x60 + 8 * j), 0xc8), vp_obj(rq(N + 0x3a20 + 8 * j), 0xc8);
+        }
+    }
+    vp_obj(rq(L + 0x2050), 8);                  /* the tone gate */
+    {   /* the shading set and its records (0xec8) */
+        const uint64_t S = rq(L + 0x2ed8);
+        uint32_t n = 0;
+        if (vp_obj(S, 0x20)) sread(S + 0x10, &n, 4);
+        for (uint32_t i = 0; i < n && i < 16; i++) vp_obj(rq(S + 0x18) + 0xec8ull * i, 0xec8);
+    }
+    vp_obj(rq(L + 0x2f08), 0x570);              /* the probe settings */
+    {   /* the probe set X: 0xf18, its entries (0x1c0), keys (0xc0 by key_limit) and list (4 by list_limit) */
+        const uint64_t X = rq(L + 0x30f0);
+        if (vp_obj(X, 0xf18)) {
+            int32_t ne = 0;
+            uint32_t nk = 0, nl = 0;
+            sread(X + 0xee8, &ne, 4), sread(X + 0x248, &nk, 4), sread(X + 0xf00, &nl, 4);
+            if (ne > 0 && ne <= 256) vp_obj(rq(X + 0xef0), 0x1c0u * ne);
+            if (nk && nk <= 256) vp_obj(rq(X + 0x250), 0xc0u * nk);
+            if (nl && nl <= 4096) vp_obj(rq(X + 0xf08), 4u * nl);
+        }
+    }
+    vp_obj(rq(L + 0x30f8), 0x340);              /* the reflection target */
+    /* E: the view slot, the pass entries (0xd0 x 0x23 from +0x3828), +0x54d8..+0x54e0 */
+    vp_obj(E, 0x10), vp_obj(E + 0x3828, 0xd0 * 0x23), vp_obj(E + 0x54d8, 8);
+    {   /* the view's queue set's queues (V+0x1d8, 6 x 0x100: their registered masks as at the call) */
+        int8_t set = 0;
+        uint32_t lim = 0;
+        sread(E + 0x54df, &set, 1), sread(L + 0x3278, &lim, 4);
+        vp_obj(rq(L + 0x3280) + 0x830ull * (lim > (uint32_t)(int32_t)set ? (uint32_t)(int32_t)set : 0u) + 0x1d8, 0x600);
+    }
+}
+/* (f_83613830 (E, 0x13), the vfx emitter query, as pass_tone_target_gate's call returned it: {E, w0}) */
+PATCH_AT(0x8360e05c, word(0x37000100), before, none, mirror_vfx_emitter_query, x20, w0) {
+    if (!level() || !snap_on()) return;
+    const uint64_t r[2] = {x20, w0 & 1u};
+    snap_record(SNAP_VFX_EMITTER_QUERY, r, sizeof r);
 }
 static uint8_t s_lds_buf[0x10000];
 static void lds_put(uint32_t *o, const void *v, uint32_t n) {

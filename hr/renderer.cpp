@@ -2434,7 +2434,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // checked against the e+4 / e+5 / e+8 the cull read)
     if (const GuestObjects* go = scene.guest_objects()) cull_shapes_port_prepare(*go, scene, scene.model_setup_inputs(), instances);
     // (the pass draw queues on their port (hr/queue_jobs_port.h) on region E2's records)
-    if (const GuestObjects* go = scene.guest_objects()) queue_jobs_port_build(*go);
+    if (const GuestObjects* go = scene.guest_objects()) if (queue_jobs_port_build(*go)) pass_setup_port_run(*go);
     // (the effects' draw path on its port (hr/vfx_port.h) on the handed-over calls: what it draws is logged, not drawn yet)
     if (const GuestObjects* go = scene.guest_objects()) {
         VfxPortFrame vf;

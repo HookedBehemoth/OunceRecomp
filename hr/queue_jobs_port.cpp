@@ -10,6 +10,9 @@
 
 #include "cull_shapes_port.h"
 #include "port/render/draw_queue_build.h"
+#include "port/render/pass_jobs.h"
+#include "port/render/pass_setup.h"
+#include "port/shadow/types.h"
 
 namespace hr::port::render {
 // (draw_queue_build.h's hooks. f_80279140, the layer's setup: its writes (L+0x35d8 / +0x35e0, the view set records'
@@ -37,6 +40,33 @@ template <typename T> T need(const GuestObjects& go, uint64_t a, const char* wha
 
 }  // namespace
 
+/// One f_80553cd0 call's inputs (render/pass_setup_types.h), decoded as hr/port/tests/pass_setup/host.cpp does
+struct PassInputs {
+    port::shadow::ShadowSettings ss;
+    std::vector<port::shadow::SunShadowPass> shadows;
+    port::shadow::ShadowModule a;
+    pr::RenderSettings rs;
+    pr::DeferredSettings ds;
+    pr::ProbeSettings ps;
+    pr::ToneGate tg;
+    std::deque<pr::ChannelObject> channels;
+    std::deque<pr::TargetFormat> formats;
+    std::vector<pr::PassConfigEntry> entries;
+    pr::PassConfig cf;
+    std::vector<pr::ShadingRecord> records;
+    pr::ShadingSet shs;
+    pr::ReflectionTarget rt;
+    pr::ProbeSet probes;
+    std::vector<port::shadow::CascadePassKey> probe_keys;
+    std::vector<pr::ProbeEntry> probe_entries;
+    std::vector<int32_t> probe_list;
+    pr::PassPipeline l;
+    port::shadow::ViewElement e;
+    pr::PassKeyImage img;
+    uint32_t format_table[0x40] = {};
+    port::shadow::CascadePassKey residue;
+};
+
 struct QueuePortFrame {
     pr::QueueManager m;
     std::vector<pr::QueueLayer*> layer_ptrs;
@@ -54,6 +84,9 @@ struct QueuePortFrame {
     std::deque<pr::ShapeListRecord> pre_records;
     std::deque<pr::ShapeListItem> pre_items;
     std::map<uint64_t, pr::ShapeListItem*> pre_item_of;
+    std::map<uint64_t, pr::QueueLayer*> layer_of;  // (a guest layer L -> its host copy)
+    std::vector<QueuePortJob> jobs;                // (the jobs the cuts listed, in job_next's order)
+    std::deque<PassInputs> passes;          // (the view pass setups' inputs and their view elements)
 };
 
 namespace {
@@ -84,6 +117,7 @@ bool build_one(const GuestObjects& go, uint64_t M, uint64_t tls) {
             const uint64_t L = need<uint64_t>(go, LA + 8ull * i, "the layers [M+0x38]");
             pr::QueueLayer& l = F->layers.emplace_back();
             F->layer_ptrs.push_back(&l);
+            F->layer_of[L] = &l;
             auto w32 = [&](uint64_t off) { return need<uint32_t>(go, L + off, "a layer's ranges +0x3200 / +0x3b00"); };
             auto w8 = [&](uint64_t off) { return need<uint8_t>(go, L + off, "a layer's ranges +0x3200 / +0x3b00"); };
             l.unk_3200 = w32(0x3200);
@@ -250,6 +284,275 @@ bool build_one(const GuestObjects& go, uint64_t M, uint64_t tls) {
     return true;
 }
 }  // namespace
+
+std::vector<QueuePortJob> queue_port_jobs() {
+    std::vector<QueuePortJob> out;
+    for (const auto& f : g_frames) out.insert(out.end(), f->jobs.begin(), f->jobs.end());
+    return out;
+}
+
+namespace {
+namespace sh = port::shadow;
+
+template <typename T> T vp(const GuestObjects& go, uint64_t a, const char* what) {
+    T v{};
+    if (!a || !go.read(a, &v, sizeof v, GuestTag::kViewPassesObj)) throw Missing{what};   // (as f_80553cd0's call saw them)
+    return v;
+}
+void vp_bytes(const GuestObjects& go, uint64_t a, void* out, size_t n, const char* what) {
+    if (!a || !go.read(a, out, n, GuestTag::kViewPassesObj)) throw Missing{what};
+}
+
+std::map<const sh::ViewElement*, bool> g_emitter_answer;   // (f_83613830 (E, 0x13) as the game answered it)
+
+bool vfx_view_has_emitters(const sh::ViewElement& e, uint32_t) {
+    const auto it = g_emitter_answer.find(&e);
+    if (it == g_emitter_answer.end()) throw Missing{"f_83613830 (E, 0x13)'s answer (record tag 72)"};
+    return it->second;
+}
+size_t g_listener_events = 0;
+void listener_event(const pr::PassPipeline&, sh::ViewElement&, uint32_t) { g_listener_events++; }   // (none modelled)
+}  // namespace
+
+namespace {
+void load_queue(const GuestObjects& go, pr::ViewQueue& q, uint64_t a) {
+    const char* w = "a queue (0x30)";
+    q.required_mask = vp<uint32_t>(go, a + 0x10, w), q.present_mask = vp<uint32_t>(go, a + 0x14, w);
+    q.registered_mask = vp<uint32_t>(go, a + 0x1c, w), q.record_count = vp<int32_t>(go, a + 0x2c, w);
+}
+
+void decode_pass_inputs(const GuestObjects& go, PassInputs& p, pr::QueueLayer& layer, uint64_t L, uint64_t E) {
+    // the shadow module (L+0xae0)
+    const uint64_t SS = vp<uint64_t>(go, L + 0xae8, "L+0xae0 0xe30");
+    const char* sw = "the shadow settings [L+0xae8] 0x1a40";
+    p.ss.unk_4e0 = vp<uint8_t>(go, SS + 0x4e0, sw), p.ss.create_depth_shadow = vp<uint8_t>(go, SS + 0xa40, sw);
+    p.ss.unk_19f8 = vp<uint8_t>(go, SS + 0x19f8, sw), p.ss.unk_520 = vp<uint8_t>(go, SS + 0x520, sw);
+    const uint32_t nsh = vp<uint32_t>(go, L + 0xd58, "L+0xae0 0xe30");
+    p.shadows.resize(std::max<uint32_t>(nsh, 1));
+    for (uint32_t i = 0; i < nsh; i++) {
+        const uint64_t F = vp<uint64_t>(go, L + 0xd60, "L+0xae0 0xe30") + 0x15d0ull * i;
+        const char* fw = "a sun shadow [L+0xd60] (0x490)";
+        p.shadows[i].cascade_count = vp<int32_t>(go, F + 0x250, fw);
+        p.shadows[i].map_width = vp<int32_t>(go, F + 0x408, fw), p.shadows[i].map_height = vp<int32_t>(go, F + 0x428, fw);
+        p.shadows[i].unk_488 = vp<uint8_t>(go, F + 0x488, fw);
+    }
+    const char* aw = "L+0xae0 0xe30";
+    p.a.settings = &p.ss;
+    p.a.flags = vp<uint16_t>(go, L + 0xd14, aw), p.a.shadow_count = nsh, p.a.shadows = p.shadows.data();
+    p.a.view_enable = vp<uint32_t>(go, L + 0xe40, aw), p.a.override_on = vp<uint8_t>(go, L + 0xe50, aw);
+    p.a.override_shadow = vp<int8_t>(go, L + 0xe51, aw), p.a.override_view = vp<int8_t>(go, L + 0xe52, aw);
+    p.a.unk_e08 = vp<uint32_t>(go, L + 0x18e8, aw), p.a.unk_e14 = vp<int32_t>(go, L + 0x18f4, aw);
+    p.a.unk_e2c = vp<uint8_t>(go, L + 0x190c, aw);
+    // the settings
+    const uint64_t S = vp<uint64_t>(go, L + 0x168, "L+0x140 0x30");
+    const char* rw = "the render settings [L+0x168] 0x1590";
+    p.rs.unk_5a0 = vp<uint8_t>(go, S + 0x5a0, rw), p.rs.unk_720 = vp<uint8_t>(go, S + 0x720, rw);
+    p.rs.unk_760 = vp<uint8_t>(go, S + 0x760, rw), p.rs.unk_780 = vp<uint8_t>(go, S + 0x780, rw);
+    p.rs.unk_7c0 = vp<uint8_t>(go, S + 0x7c0, rw), p.rs.unk_7e0 = vp<uint8_t>(go, S + 0x7e0, rw);
+    p.rs.unk_800 = vp<uint8_t>(go, S + 0x800, rw), p.rs.unk_1588 = vp<uint8_t>(go, S + 0x1588, rw);
+    const uint64_t D = vp<uint64_t>(go, L + 0x1b60, "L+0x1b60 0x18");
+    const char* dw = "the deferred settings [L+0x1b60] 0x1190";
+    p.ds.unk_580 = vp<uint8_t>(go, D + 0x580, dw), p.ds.unk_5c0 = vp<uint8_t>(go, D + 0x5c0, dw);
+    p.ds.unk_6e0 = vp<uint8_t>(go, D + 0x6e0, dw), p.ds.unk_700 = vp<uint8_t>(go, D + 0x700, dw);
+    p.ds.unk_740 = vp<uint8_t>(go, D + 0x740, dw), p.ds.unk_9a0 = vp<uint8_t>(go, D + 0x9a0, dw);
+    p.ds.unk_9c0 = vp<uint8_t>(go, D + 0x9c0, dw), p.ds.unk_1188 = vp<uint8_t>(go, D + 0x1188, dw);
+    const uint64_t PS = vp<uint64_t>(go, L + 0x2f08, "L+0x2ed0 0x40");
+    p.ps.unk_540 = vp<uint8_t>(go, PS + 0x540, "the probe settings [L+0x2f08] 0x570");
+    p.ps.unk_560 = vp<uint8_t>(go, PS + 0x560, "the probe settings [L+0x2f08] 0x570");
+    const uint64_t TG = vp<uint64_t>(go, L + 0x2050, "L+0x2050 8");
+    p.tg.on = vp<uint8_t>(go, TG, "the tone gate [L+0x2050] 8"), p.tg.view_mask = vp<uint32_t>(go, TG + 4, "the tone gate [L+0x2050] 8");
+    // the pass configuration
+    std::map<uint64_t, pr::ChannelObject*> chan;
+    auto channel = [&](uint64_t v) -> const pr::ChannelObject* {
+        if (!v) return nullptr;
+        auto [it, fresh] = chan.emplace(v, nullptr);
+        if (fresh) {
+            it->second = &p.channels.emplace_back();
+            it->second->unk_c0 = vp<uint8_t>(go, v + 0xc0, "a channel object (0xc8)");
+        }
+        return it->second;
+    };
+    std::map<uint64_t, pr::TargetFormat*> fmt;
+    auto format = [&](uint64_t X) -> const pr::TargetFormat* {
+        auto [it, fresh] = fmt.emplace(X, nullptr);
+        if (!fresh) return it->second;
+        pr::TargetFormat& f = p.formats.emplace_back();
+        it->second = &f;
+        const char* fw = "a target format [N+0x5338] (0x15c0)";
+        f.flags_510 = vp<uint32_t>(go, X + 0x510, fw), f.flags_aa8 = vp<uint32_t>(go, X + 0xaa8, fw);
+        f.value_b40 = vp<uint32_t>(go, X + 0xb40, fw), f.slot_c60 = vp<int8_t>(go, X + 0xc60, fw);
+        f.value_c68 = vp<uint32_t>(go, X + 0xc68, fw), f.slot_d88 = vp<int8_t>(go, X + 0xd88, fw);
+        f.value_d90 = vp<uint32_t>(go, X + 0xd90, fw), f.slot_eb0 = vp<int8_t>(go, X + 0xeb0, fw);
+        f.slot_fd8 = vp<int8_t>(go, X + 0xfd8, fw);
+        f.value_fe0 = vp<uint32_t>(go, X + 0xfe0, fw), f.slot_1100 = vp<int8_t>(go, X + 0x1100, fw);
+        f.unk_15a8 = vp<uint64_t>(go, X + 0x15a8, fw), f.unk_15b0 = vp<uint32_t>(go, X + 0x15b0, fw);
+        f.unk_15b4 = vp<uint64_t>(go, X + 0x15b4, fw), f.unk_15bc = vp<uint32_t>(go, X + 0x15bc, fw);
+        return &f;
+    };
+    const uint64_t C = vp<uint64_t>(go, L + 0x1b70, "L+0x1b60 0x18");
+    const char* cw = "the pass configuration [L+0x1b70] 0x48";
+    p.cf.entry_count = vp<uint32_t>(go, C + 8, cw);
+    p.entries.resize(std::max<uint32_t>(p.cf.entry_count, 1));
+    const uint64_t N0 = vp<uint64_t>(go, C + 0x10, cw);
+    for (uint32_t i = 0; i < p.cf.entry_count; i++) {
+        const uint64_t N = N0 + 0x53d8ull * i;
+        pr::PassConfigEntry& n = p.entries[i];
+        const char* nw = "a pass configuration entry (0x53d8)";
+        n.flags = vp<uint32_t>(go, N, nw), n.flags_6 = vp<uint8_t>(go, N + 6, nw), n.unk_1c8 = vp<uint32_t>(go, N + 0x1c8, nw);
+        vp_bytes(go, N + 0x20, n.viewport_20, 16, nw), vp_bytes(go, N + 0x30, n.depth_30, 12, nw);
+        vp_bytes(go, N + 0x50, n.scissor_50, 16, nw), vp_bytes(go, N + 0x3a10, n.scissor, 16, nw);
+        vp_bytes(go, N + 0x3e80, n.viewport, 16, nw), vp_bytes(go, N + 0x3e90, n.depth, 12, nw);
+        vp_bytes(go, N + 0x3eb0, n.scissor_b, 16, nw), vp_bytes(go, N + 0x4320, n.viewport_b, 16, nw);
+        vp_bytes(go, N + 0x4330, n.depth_b, 12, nw), vp_bytes(go, N + 0x4350, n.scissor_c, 16, nw);
+        vp_bytes(go, N + 0x47c0, n.viewport_c, 16, nw), vp_bytes(go, N + 0x47d0, n.depth_c, 12, nw);
+        for (int j = 0; j < 9; j++) {
+            n.channels_60[j] = channel(vp<uint64_t>(go, N + 0x60 + 8 * j, nw));
+            n.channels[j] = channel(vp<uint64_t>(go, N + 0x3a20 + 8 * j, nw));
+        }
+        n.format = format(vp<uint64_t>(go, N + 0x5338, nw));
+    }
+    p.cf.entries = p.entries.data();
+    p.cf.flags = vp<uint32_t>(go, C + 0x18, cw);
+    p.cf.unk_20 = vp<uint32_t>(go, C + 0x20, cw), p.cf.unk_24 = vp<uint32_t>(go, C + 0x24, cw);
+    p.cf.unk_30 = vp<uint32_t>(go, C + 0x30, cw), p.cf.unk_3c = vp<uint32_t>(go, C + 0x3c, cw);
+    p.cf.unk_44 = vp<uint32_t>(go, C + 0x44, cw);
+    // the shading set, the reflection
+    const uint64_t SH = vp<uint64_t>(go, L + 0x2ed8, "L+0x2ed0 0x40");
+    if (SH) {
+        const char* hw = "the shading set [L+0x2ed8] 0x20";
+        p.shs.flags_8 = vp<uint8_t>(go, SH + 8, hw), p.shs.record_count = vp<uint32_t>(go, SH + 0x10, hw);
+        p.records.resize(std::max<uint32_t>(p.shs.record_count, 1));
+        for (uint32_t i = 0; i < p.shs.record_count; i++) {
+            const uint64_t R = vp<uint64_t>(go, SH + 0x18, hw) + 0xec8ull * i;
+            vp_bytes(go, R + 2, p.records[i].bytes_02, 10, "a shading record (0xec8)");
+            p.records[i].unk_294 = vp<uint32_t>(go, R + 0x294, "a shading record (0xec8)");
+        }
+        p.shs.records = p.records.data();
+    }
+    const uint64_t RT = vp<uint64_t>(go, L + 0x30f8, "L+0x30f0 0x10");
+    if (RT) {
+        const char* tw = "the reflection target [L+0x30f8] 0x340";
+        p.rt.format_index = vp<int32_t>(go, RT + 0x2e8, tw);
+        p.rt.scale_x = vp<uint32_t>(go, RT + 0x330, tw), p.rt.scale_y = vp<uint32_t>(go, RT + 0x334, tw);
+    }
+    // the probe set
+    const uint64_t X = vp<uint64_t>(go, L + 0x30f0, "L+0x30f0 0x10");
+    if (X) {
+        pr::ProbeSet& x = p.probes;
+        load_queue(go, x.queues[0], X + 0x48), load_queue(go, x.queues[1], X + 0x148);
+        const char* xw = "the probe set [L+0x30f0] 0xf18";
+        x.key_limit = vp<uint32_t>(go, X + 0x248, xw);
+        p.probe_keys.resize(std::max<uint32_t>(x.key_limit, 1));
+        if (x.key_limit) vp_bytes(go, vp<uint64_t>(go, X + 0x250, xw), p.probe_keys.data(), 0xc0ull * x.key_limit, "the probe keys (0xc0 x key_limit)");
+        x.keys = p.probe_keys.data();
+        x.pass = reinterpret_cast<const void*>(X + 0x258);   // (its identity only)
+        x.entry_count = vp<int32_t>(go, X + 0xee8, xw);
+        p.probe_entries.resize(std::max<int32_t>(x.entry_count, 1));
+        for (int32_t j = 0; j < x.entry_count; j++) {
+            const uint64_t P = vp<uint64_t>(go, X + 0xef0, xw) + 0x1c0ull * j;
+            p.probe_entries[j].unk_160 = vp<uint64_t>(go, P + 0x160, "a probe entry (0x1c0)");
+            p.probe_entries[j].first = vp<int8_t>(go, P + 0x1b8, "a probe entry (0x1c0)");
+            p.probe_entries[j].last = vp<int8_t>(go, P + 0x1b9, "a probe entry (0x1c0)");
+        }
+        x.entries = p.probe_entries.data();
+        x.list_limit = vp<uint32_t>(go, X + 0xf00, xw);
+        p.probe_list.resize(std::max<uint32_t>(x.list_limit, 1));
+        if (x.list_limit) vp_bytes(go, vp<uint64_t>(go, X + 0xf08, xw), p.probe_list.data(), 4ull * x.list_limit, "the probe list (4 x list_limit)");
+        x.list = p.probe_list.data();
+        x.list_count = vp<int32_t>(go, X + 0xf10, xw);
+    }
+    // the pipeline: the layer is the build's (its views' queues and job list)
+    pr::PassPipeline& l = p.l;
+    l.layer = &layer;
+    vp_bytes(go, L + 0x140, l.pass_enable, sh::kPassEntries, "L+0x140 0x30");
+    l.settings = &p.rs, l.shadow = &p.a, l.deferred = &p.ds, l.config = &p.cf, l.tone_gate = &p.tg;
+    const char* lw = "L+0x27c0 0x240 / +0x2ed0 0x40 / +0x3b00 0x200";
+    l.unk_27c0 = vp<uint8_t>(go, L + 0x27c0, lw), l.unk_29f8 = vp<uint32_t>(go, L + 0x29f8, lw);
+    l.unk_2ed0 = vp<uint64_t>(go, L + 0x2ed0, lw);
+    l.shading = SH ? &p.shs : nullptr;
+    l.unk_2ee1 = vp<uint8_t>(go, L + 0x2ee1, lw), l.unk_2ee8 = vp<int32_t>(go, L + 0x2ee8, lw);
+    l.unk_2ef9 = vp<uint8_t>(go, L + 0x2ef9, lw);
+    l.probe_settings = &p.ps;
+    l.probes = X ? &p.probes : nullptr;
+    l.reflection = RT ? &p.rt : nullptr;
+    l.unk_3b24 = vp<uint32_t>(go, L + 0x3b24, lw), l.listener = vp<uint64_t>(go, L + 0x3b60, lw);
+    // the view
+    sh::ViewElement& e = p.e;
+    e.view_slot = vp<uint8_t>(go, E + 8, "E 0x10");
+    e.unk_54d8 = vp<uint32_t>(go, E + 0x54d8, "E+0x54d8 8"), e.unk_54dc = vp<uint16_t>(go, E + 0x54dc, "E+0x54d8 8");
+    e.queue_set = vp<int8_t>(go, E + 0x54df, "E+0x54d8 8");
+    for (int i = 0; i < sh::kPassEntries; i++) {
+        const uint64_t P = E + 0x3828 + 0xd0ull * i;
+        e.passes[i].flags = vp<uint8_t>(go, P, "E+0x3828 0xd0 x 0x23");
+        vp_bytes(go, P + 8, &e.passes[i].key, 0xc0, "E+0x3828 0xd0 x 0x23");
+        e.passes[i].out = vp<uint32_t>(go, P + 0xc8, "E+0x3828 0xd0 x 0x23");
+    }
+    // the view's queue set: the registered masks as at the call (the build does not write them)
+    const uint32_t set = layer.view_limit > (uint32_t)(int32_t)e.queue_set ? (uint32_t)(int32_t)e.queue_set : 0u;
+    const uint64_t V = need<uint64_t>(go, L + 0x3280, "a layer's ranges +0x3200") + 0x830ull * set;
+    for (int q = 0; q < pr::ShapeQueue::kCount; q++)
+        layer.views[set].queues[q].registered_mask = vp<uint32_t>(go, V + 0x1d8 + 0x100ull * q + 0x1c, "the view set's queues (V+0x1d8 0x600)");
+}
+}  // namespace
+
+size_t pass_setup_port_run(const GuestObjects& go) {
+    // (f_80553cd0 per view element in the engine's order, on the build's layers; then job_next on each layer)
+    g_emitter_answer.clear();
+    g_listener_events = 0;
+    std::map<uint64_t, bool> answers;
+    for (const GuestObjects::Range* r : go.records(GuestTag::kVfxEmitterQuery)) {
+        if (r->bytes.size() < 16) continue;
+        uint64_t w[2];
+        std::memcpy(w, r->bytes.data(), 16);
+        answers.emplace(w[0], w[1] & 1);
+    }
+    const auto recs = go.records(GuestTag::kViewPasses);
+    size_t run = 0, jobs = 0;
+    std::map<std::string, size_t> skipped;
+    pr::PassSetupHooks hooks;
+    hooks.vfx_view_has_emitters = vfx_view_has_emitters;
+    hooks.listener_event = listener_event;
+    for (const GuestObjects::Range* r : recs) {
+        if (r->bytes.size() < 24 + 0xc0 + 0x100) continue;
+        uint64_t w[3];
+        std::memcpy(w, r->bytes.data(), 24);
+        QueuePortFrame* F = nullptr;
+        pr::QueueLayer* layer = nullptr;
+        for (const auto& f : g_frames)
+            if (auto it = f->layer_of.find(w[0]); it != f->layer_of.end()) F = f.get(), layer = it->second;
+        if (!layer) { skipped["a pipeline no build handed over"]++; continue; }
+        PassInputs& p = F->passes.emplace_back();
+        try {
+            decode_pass_inputs(go, p, *layer, w[0], w[1]);
+        } catch (const Missing& m) {
+            skipped["not handed over: " + m.what]++;
+            continue;
+        }
+        p.img.unk_a0 = (uint32_t)w[2];
+        std::memcpy(p.format_table, r->bytes.data() + 24 + 0xc0, sizeof p.format_table);
+        p.img.format_table = p.format_table;
+        std::memcpy(&p.residue, r->bytes.data() + 24, sizeof p.residue);
+        if (const auto a = answers.find(w[1]); a != answers.end()) g_emitter_answer[&p.e] = a->second;
+        try {
+            pr::view_passes_create(p.l, p.e, p.img, hooks, &p.residue);
+        } catch (const Missing& m) {
+            skipped["a hook not answered: " + m.what]++;
+            continue;
+        }
+        run++;
+    }
+    for (const auto& f : g_frames)
+        for (pr::QueueLayer* l : f->layer_ptrs)
+            while (const pr::JobEntry* e = pr::job_next(l->jobs)) {
+                f->jobs.push_back({l, e});
+                jobs++;
+            }
+    std::string sk;
+    for (const auto& [w, n] : skipped) sk += "; " + std::to_string(n) + " " + w;
+    std::fprintf(stderr, "hr: pass setup port at present %lld: %zu view pass setups handed over, %zu run%s; %zu listener events (none modelled); %zu jobs\n",
+                 go.present, recs.size(), run, sk.c_str(), g_listener_events, jobs);
+    return jobs;
+}
 
 bool queue_jobs_port_build(const GuestObjects& go) {
     g_frames.clear();

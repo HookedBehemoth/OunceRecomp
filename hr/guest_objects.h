@@ -104,6 +104,9 @@ enum class GuestTag : uint16_t {
     kVfxSort = 67,         // record: a vfx_particle_sort_runs result (struct vfx_sort, then count x 8 bytes)
     kQueueBuild = 68,      // record: draw_queues_build's {u64 manager M, u64 the tls slot word} (model_mirror.c mirror_queue_build)
     kQueueObj = 69,        // its inputs: M, the layers' ranges, views, record lists and records, model view words, groups
+    kViewPasses = 70,      // a view's pass setup f_80553cd0 in order: {L, E, a0}, the key frame (0xc0), g_83e400e0 (0x100)
+    kViewPassesObj = 71,   // its inputs: the pipeline L's ranges and objects, the view element E's
+    kVfxEmitterQuery = 72, // f_83613830 (E, 0x13)'s result in pass_tone_target_gate: {E, result}
 };
 
 struct GuestObjects {
