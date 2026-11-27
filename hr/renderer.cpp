@@ -237,6 +237,9 @@ void trace_row(uint32_t seq, int stage, uint64_t key, char type, uint32_t slot, 
     }
     std::fprintf(g_trace.tsv, "%u\t%u\t%s\t%s\t%s", seq, g_trace_pass, g_trace_target.c_str(), g_trace_what.c_str(), rest);
 }
+/// The traced draw's index count and instance count (a row of type 'n': slot the instances, len the indices), after its
+/// bindings' rows
+void trace_count(uint32_t indices, uint32_t instances) { trace_row(g_trace.seq - 1, 0, 0, 'n', instances, 0, indices, 0); }
 std::pair<uint64_t, uint64_t> trace_bytes(const std::vector<uint8_t>& b) {
     uint64_t h = 0xcbf29ce484222325ull;
     for (uint8_t c : b) h = (h ^ c) * 0x100000001b3ull;
@@ -2569,6 +2572,9 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             DrawContext ctx;
             const bool placed = it.inst != kNoInstance;
             ctx.instance = placed ? it.inst : 0, ctx.label = &d.label, ctx.material = d.material_index;
+            // (the shape's material in the file: BlankScene::material writes c5 from it, hr/port/material_block.h)
+            if (const auto& rm = m->res().models; !rm.empty() && d.material_index < rm[0].materials.size())
+                ctx.res_material = &rm[0].materials[d.material_index];
             ctx.model = &m->name, ctx.shape = d.shape, ctx.palette = !placed || palettes[it.inst].empty() ? &m->palette : &palettes[it.inst];
             if (placed && 12 * (d.shape + 1) <= instances[it.inst].shape_world.size()) {
                 // (a posed instance: the shape's world from its handover, already less the world offset)
@@ -2853,6 +2859,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdBeginQuery(cb, g_probe.pool, g_probe.used, 0);
             }
             vkCmdDrawIndexed(cb, mesh.index_count, 1, 0, (int32_t)mesh.first_vertex, d.base_instance);
+            if (g_trace.tsv) trace_count(mesh.index_count, 1);
             if (probe) {
                 vkCmdEndQuery(cb, g_probe.pool, g_probe.used);
                 const VkRect2D full{{0, 0}, {g_probe.pass_w, g_probe.pass_h}};
@@ -4631,6 +4638,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                                 pool_.push(cb, push, kPushBytes);
                                 vkCmdBindIndexBuffer(cb, in.model->data.buffer, d.index_off, d.index_type);
                                 vkCmdDrawIndexed(cb, d.index_count, 1, 0, (int32_t)d.first_vertex, 0);
+                                if (g_trace.tsv) trace_count(d.index_count, 1);
                                 st.draws++;
                             }
                             if (arena.full) break;

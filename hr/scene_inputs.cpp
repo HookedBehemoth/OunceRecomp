@@ -5,11 +5,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
+#include "bfres.h"
 #include "layouts.h"
 #include "map.h"
+#include "port/material_block.h"
+#include "port/param_convert.h"
+#include "port/view_block.h"
+#include "port/view_member_copy.h"
 #include "romfs.h"
 #include "sky.h"
 
@@ -235,6 +241,51 @@ bool BlankScene::system_handle(const std::string& sampler, uint32_t& handle) {
 }
 
 void BlankScene::material(const UniformBlock& blk, const DrawContext& d, std::vector<uint8_t>& bytes) {
+    // (the material's block as ubo_param_dirty_write 0x814f2c80 writes it, hr/port/material_block.h: every param with a
+    // place in the block, through its converter (f_814ec300's table by type) or the plain copy, from the material's value
+    // store: the file's param data with the setter calls game logic made on the instance's unit over it
+    // (model_unit_material_param_set 0x80513400 stores the value at the record's +0x10 offset). I: the copy holds the
+    // writes of every param by the frame (the setup writes them all once); the other words stay the archive's defaults)
+    if (d.res_material && d.res_material->assign && d.res_material->param_data) {
+        const Material& rm = *d.res_material;
+        const ShaderAssign& a = *rm.assign;
+        const size_t n = a.params.size();
+        std::vector<uint8_t> store(rm.param_data, rm.param_data + a.param_size);
+        if (const auto u = material_params.find(d.instance); u != material_params.end())
+            for (const auto& [k, v] : u->second)
+                if (k.first == d.material && k.second < n && a.params[k.second].offset + v.size() <= store.size())
+                    std::memcpy(store.data() + a.params[k.second].offset, v.data(), v.size());
+        std::vector<port::MatParamRecord> recs(n);
+        std::vector<int32_t> dst(n, -1);
+        std::vector<uint32_t> mask((n + 31) / 32, 0), none((n + 31) / 32, 0);
+        for (size_t i = 0; i < n; i++) {
+            const ShaderParam& sp = a.params[i];
+            recs[i].h10_src = sp.offset, recs[i].b12_type = (uint8_t)sp.type;
+            if (sp.type >= 0x1c && sp.type - 0x1c < 4) recs[i].q00_convert = port::kConvertByType[sp.type - 0x1c];
+            // (M+0x60: the param's offset in the block, by the archive's reflection: the member of its name)
+            for (const BlockMember& bm : blk.members)
+                if (bm.name == sp.name && bm.offset >= 0) dst[i] = bm.offset;
+            if (dst[i] >= 0 && (size_t)dst[i] < bytes.size()) mask[i >> 5] |= 1u << (i & 31);
+        }
+        port::MatParamTable table;
+        table.q20_records = recs.data(), table.h4a_count = (uint16_t)n;
+        const port::MatParamTable* tp = &table;
+        port::MatShading shading;
+        shading.q10 = &tp, shading.q60_dst = dst.data(), shading.q80_mask = none.data();
+        port::Material pm;
+        pm.q00 = &shading, pm.q48_values = store.data();
+        // (the writer writes up to 0x30 bytes a param: room past the block's end, cut after)
+        const size_t size = bytes.size();
+        bytes.resize(size + 0x40, 0);
+        const std::vector<uint8_t> before(bytes.begin(), bytes.begin() + size);
+        port::ubo_param_dirty_write(pm, bytes.data(), mask.data());
+        bytes.resize(size);
+        // (gsys_alpha_test_ref_value keeps the model load's word: the render info gsys_alpha_test_value over the param,
+        // hr/model.cpp after material_block (C: every game block read holds the render info's value))
+        for (const BlockMember& bm : blk.members)
+            if (bm.name == "gsys_alpha_test_ref_value" && bm.offset >= 0 && (size_t)bm.offset + 4 <= size)
+                std::memcpy(bytes.data() + bm.offset, before.data() + bm.offset, 4);
+    }
     // (a baked instance: gsys_material_id = the shape's material index, which selects its record (bake.h))
     if (const auto b = bake_words.find(d.instance); b != bake_words.end() && (b->second.first >> 30 == 2 || b->second.second >> 30 == 2))
         for (const BlockMember& m : blk.members)
@@ -374,6 +425,23 @@ void BlankScene::context(const FrameContext& f, std::vector<uint8_t>& out) const
     // m14 = 0; m15 (frame, 0); m16 (1, 0, 0, 0); m18 (0, 2.0). STOPGAP(m20-zero): m20 (0x920) stays 0; no writer is
     // found (captured {1/w, 1/h', 1, 1, 1, h'/h, 0, 1}, h' = 1088)
     putu(out, ctx::frame, {f.frame, 0});
+    // (the game's clocks handed over: m3 and m15 as job_scheduler's B693 0x80082c60..0x80082d28 writes them,
+    // hr/port/view_block.h: the phases t_i / P_i, and the frame word, here hr's frame number in place of
+    // w[[g_84e9fc78]+0xc])
+    if (have_clock_scene && out.size() >= ctx::frame + 8) {
+        port::ViewMemberEntry entries[16] = {};
+        entries[3].w4 = ctx::dynres_ratios, entries[15].w4 = ctx::frame;
+        const port::ViewMemberLayout members{entries};
+        port::ViewSceneView view;
+        view.block.q10 = &members, view.block.q18 = (uint64_t)(uintptr_t)out.data();
+        port::ViewElement e;
+        e.q18 = &view;
+        port::ViewSchedScene sched;
+        sched.clocks = &clock_scene;
+        port::ViewSchedGlobals g;
+        g.frame_84e9fc78_c = f.frame;
+        port::view_block_clocks_write(sched, e, g);
+    }
     putf(out, ctx::channel_select, {1, 0, 0, 0});
     putf(out, ctx::view_flags__view_2ec, {2.0f});
     // m19: the default (I: f_80364ee0's, which f_8007b3c0 overwrites for some views): 16 zero bytes and a 3x4 identity
@@ -883,3 +951,29 @@ static_assert((int)Neutral::Depth1 == (int)layout::SystemNeutral::Depth1 && (int
               "the neutral kinds in the generated table's order");
 
 }  // namespace hr
+
+// The hooks of the block-writer ports (hr/port/view_block.h, material_block.h, param_convert.h) as BlankScene calls
+// them: hr's blocks are host memory, so a "guest address" the ports pass is a host pointer.
+namespace hr::port {
+
+// (job_scheduler's m3 / m15 stores: into the block BlankScene::context fills)
+void hook_view_store(uint64_t addr, const void* data, uint32_t n) { std::memcpy((void*)(uintptr_t)addr, data, n); }
+void hook_view_memcpy(uint64_t dst, uint64_t src, int64_t size) {
+    std::memcpy((void*)(uintptr_t)dst, (const void*)(uintptr_t)src, (size_t)size);
+}
+// (the alignment slot's result is dropped in the m3 / m15 writes; hr's views use ubo_alignment_get's 0x100)
+uint32_t hook_view_block_alignment(uint64_t, const ViewBlock*) { return 0x100; }
+// (the element loop, the work items, the element tail and the yield: hr calls the B693 write itself, not the loop)
+void hook_view_work_item(uint64_t, ViewWorkItem*, ViewElement*) { std::abort(); }
+void hook_view_element_tail(ViewSchedScene&, ViewElement*, int32_t) { std::abort(); }
+void hook_yield_thread() {}
+// (the material copies: hr writes the block bytes directly through ubo_param_dirty_write, not ubo_material_copy_write)
+uint8_t* hook_nvn_buffer_map(uint64_t) { std::abort(); }
+void hook_nvn_buffer_flush_mapped_range(uint64_t, uint64_t, uint64_t) {}
+// (a converter the port does not have: type 0x1f, or a texsrt mode >= 5; no file hr loads is expected to have one)
+uint32_t hook_param_convert_unknown(uint64_t fn, uint8_t*, const uint8_t*, const void*, uint64_t) {
+    std::fprintf(stderr, "hr: material param converter %#llx is not ported\n", (unsigned long long)fn);
+    std::abort();
+}
+
+}  // namespace hr::port

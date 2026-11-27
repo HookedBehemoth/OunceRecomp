@@ -12,11 +12,17 @@
 
 #include "bfsha.h"
 #include "palette.h"
+#include "port/view_clocks.h"
 #include "shadows.h"
 
 namespace hr {
 
 struct LightSet;
+struct Material;
+
+/// The material parameters game logic set on one model unit (the ModelUnit vfuncs +0x108..+0x178, as the mirror hands them
+/// over): (material, the parameter's index in the material's shader parameters) -> the value's bytes
+using MaterialParams = std::map<std::pair<uint32_t, uint32_t>, std::vector<uint8_t>>;
 
 /// A camera: right-handed, looking from eye to target, +y up (the game's view space looks down -z: the shaders take
 /// the view depth as -z)
@@ -60,6 +66,7 @@ struct DrawContext {
     uint32_t material = 0;                                     // (the shape's material index in its model)
     uint32_t instance = 0;                                     // (the placed instance's index, and the draw's shape__material
     const std::string* label = nullptr;                        // label: a capture's per-draw values are looked up by them)
+    const Material* res_material = nullptr;                    // (the shape's material in the model's file: the c5 writer's input)
 };
 
 /// The neutral textures the renderer holds (1x1; readable as 2D, 2D array, cube and 3D)
@@ -289,6 +296,10 @@ public:
     /// c3 m3, the four clock phases t_i / P_i (blocks-camera.md "The m3 clocks"): a sample's captured ones (history
     /// state), else the clocks at their start (t = 0)
     float clocks[4] = {0, 0, 0, 0};
+    /// The scene's four clocks as the game holds them (S+0x3bd8.., hr/port/view_clocks.h), handed over: c3 m3 is then
+    /// written by job_scheduler's B693 (hr/port/view_block.h, view_block_clocks_write) from them, not from `clocks`
+    bool have_clock_scene = false;
+    port::ViewClockScene clock_scene;
     /// A sample's player and wind words (env 0x230..0x2ac); without them, the procedural struct's defaults (0)
     PlayerWind player_wind;
     /// An A/B test (--captured-env): the Sage Room capture's environment words 0..0x83f (all reference_sage_room
@@ -323,6 +334,9 @@ public:
     /// The map's baked lighting (bake.h): per placed instance its c4 words +0x84 / +0x88, for which the draw's material
     /// index goes into c5 gsys_material_id; and gsys_user2's records
     std::map<uint32_t, std::pair<uint32_t, uint32_t>> bake_words;
+    /// Per placed instance, the material parameters game logic set on its unit (MaterialParams): the c5 writer
+    /// (hr/port/material_block.h) takes the file's values with these over them
+    std::map<uint32_t, MaterialParams> material_params;
     std::vector<uint8_t> bake_records;
     uint8_t probe_table[0x40] = {};   // (gsys_user5: the light probes' five pointers (probes.h); zeros: none)
     /// The sun's shadow (shadows.h): set by prepare_shadow (the zoo's --scene; --no-shadows leaves it off), from the
