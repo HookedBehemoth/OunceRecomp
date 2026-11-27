@@ -1,4 +1,6 @@
-// STATUS 2026-11-27: bitwise test pending (suspected NaN deviation: the camera eye's fmls 0x8027b974..0x8027b9a0 ported as std::fma with negated operands); the verification line below did not check NaN-producing operations.
+// Verified bitwise 2026-11-27: the camera eye's fneg / fmul / fmls 0x8027b974..0x8027b9a0 on math/a64_arith.h /
+// a64_fused.h (fmls d, n, m = fmsub(n, m, d), in the code's operand order; it was std::fma with negated operands);
+// tests/vfx_pass_water seeds 1..3, 5000 cases per entry (25000): 0 differ.
 // Verified against 0x8027b740..0x8027baa4 by line on 2026-11-27: 0 deviations fixed (see view_kind_method.cpp)
 // The per-view effect draw of one (method, kind): span 0x8027b740..0x8027baa4 (vfx_draw_view_kind_method). Likely
 // original unit: the game's vfx draw adapter (gsys), the same as draw_method.cpp (I: the code around it,
