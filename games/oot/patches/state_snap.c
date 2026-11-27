@@ -26,8 +26,12 @@
    snapshot is its base (hashes.bin: {u64 address, u64 hash} per written page, ascending); every later one stores only
    the pages that differ from the base (base.txt names it; a page in neither is zero; the loader reads the snapshot's
    own pages first, then the base's). The ranges are sorted and made disjoint first. Once per run: snap/code_ptrs.bin (per lifted function
-   {u64 host function pointer, u64 guest address}: code pointers in guest memory are host pointers) */
+   {u64 host function pointer, u64 guest address}: code pointers in guest memory are host pointers) and snap/host_syms.txt
+   (the host binary's symbols and load bias as at the snapshot: the loader names host calls from it, not from the binary
+   on disk) */
+#define _GNU_SOURCE 1
 #include <errno.h>
+#include <link.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
@@ -50,13 +54,16 @@ typedef void (*a64_fn_t)(void);
 extern const uint32_t a64_fn_count, a64_fn_addr[];
 extern const a64_fn_t a64_fn_ptr[];
 
-enum { kSsCullCpuShapes, kSsModelInstanceSetup, kSsTeraViewMaskBuild, kSsWaterVolumeViewListBuild, kSsCullGridOccluder, kSsTargets };
+enum { kSsCullCpuShapes, kSsModelInstanceSetup, kSsTeraViewMaskBuild, kSsWaterVolumeViewListBuild, kSsCullGridOccluder, kSsCullInstancesE79,
+       kSsCullInstancesE111, kSsTargets };
 static const struct { const char *name; uint32_t pc; uint32_t count; } kSs[kSsTargets] = {
     {"cull_cpu_shapes", 0x8009bb80, 1},
     {"model_instance_setup", 0x805134c0, 5},
     {"tera_view_mask_build", 0x8043d720, 1},
     {"water_volume_view_list_build", 0x8034cea0, 1},
     {"cull_grid_occluder", 0x80822260, 1},
+    {"cull_instances_e79", 0x812342c0, 1},    /* (cull_instances_view_call's engine entry 79, cull_cpu_occlusion_reader) */
+    {"cull_instances_e111", 0x83647b20, 1},   /* (entry 111, cull_instances_view_e111) */
 };
 static uint32_t s_ss_count[kSsTargets];   /* (armed: how many calls to take; 0 not armed) */
 static uint32_t s_ss_calls[kSsTargets];   /* (calls taken so far) */
@@ -184,6 +191,12 @@ static void c_run(int fp, uint64_t pa, int kind, uint64_t o) {
     if (s_run.n && s_run.kind == kind && s_run.a + s_run.n == pa && (kind || s_run.o + s_run.n == o)) { s_run.n += kSsPage; return; }
     if (s_run.n) c_line(fp, s_run.kind ? "%llx %llx z\n" : "%llx %llx %llx\n", s_run.a, s_run.n, s_run.o);
     s_run.a = pa, s_run.n = kSsPage, s_run.o = o, s_run.kind = kind;
+}
+static uint64_t s_ss_bias;   /* (the executable's load bias, found in the parent) */
+static int ss_bias_cb(struct dl_phdr_info *i, size_t n, void *u) {
+    (void)n, (void)u;
+    s_ss_bias = i->dlpi_addr;   /* (the first object is the executable) */
+    return 1;
 }
 static void ss_child(int write_code_ptrs) {
     struct timespec t0, t1;
@@ -323,6 +336,21 @@ static void ss_child(int write_code_ptrs) {
             memcpy(s_ss_text + s_ss_textn, e, 16), s_ss_textn += 16;
         }
         if (fc >= 0) c_text_flush(fc), close(fc);
+        /* (snap/host_syms.txt: the host binary's symbols as at this snapshot (a rebuild afterwards does not change
+           them): "bias <hex>" (the executable's load bias), then `nm -n --defined-only` of the executable as it runs) */
+        snprintf(p, sizeof p, "%s/../host_syms.txt", s_ss_dir);
+        const int fs = open(p, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        if (fs >= 0) {
+            c_line(fs, "bias %llx\n", (unsigned long long)s_ss_bias), c_text_flush(fs);
+            const pid_t k = fork();
+            if (k == 0) {
+                dup2(fs, 1);
+                execlp("nm", "nm", "-n", "--defined-only", "/proc/self/exe", (char *)0);
+                _exit(127);
+            }
+            if (k > 0) waitpid(k, 0, 0);
+            close(fs);
+        }
     }
     clock_gettime(CLOCK_MONOTONIC, &t1);
     const int fd = c_open("done.txt");
@@ -413,6 +441,7 @@ static void ss_take(int t) {
     }
     const int cp = !code_ptrs_written;   /* (the run's first snapshot: the base the others store their differences to) */
     code_ptrs_written = 1;
+    if (cp) dl_iterate_phdr(ss_bias_cb, 0);
     static char base_dir[600];
     if (cp) snprintf(base_dir, sizeof base_dir, "%s", s_ss_dir), s_ss_base[0] = 0;
     else snprintf(s_ss_base, sizeof s_ss_base, "%s", base_dir);
@@ -472,3 +501,13 @@ PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_x0, x0, x1, x2, x3, 
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullGridOccluder) }
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullGridOccluder) }
 PATCH_AT(0x80822260, word(0xd503237f), before, none, ss_cgo_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullGridOccluder) }
+
+PATCH_AT(0x812342c0, word(0xd503237f), before, none, ss_ci79_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullInstancesE79) }
+PATCH_AT(0x812342c0, word(0xd503237f), before, none, ss_ci79_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullInstancesE79) }
+PATCH_AT(0x812342c0, word(0xd503237f), before, none, ss_ci79_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullInstancesE79) }
+PATCH_AT(0x812342c0, word(0xd503237f), before, none, ss_ci79_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullInstancesE79) }
+
+PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_x0, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15) { SS_X0(kSsCullInstancesE111) }
+PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_x16, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, sp) { SS_X16(kSsCullInstancesE111) }
+PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_q0, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15) { SS_Q0(kSsCullInstancesE111) }
+PATCH_AT(0x83647b20, word(0xd503237f), before, none, ss_ci111_q16, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31) { SS_Q16(kSsCullInstancesE111) }

@@ -76,6 +76,8 @@ enum class GuestTag : uint16_t {
                            //   and the animation controller [m+0x168] 0x48
     kTeraKeep = 51,        // a drawn Ground record with a null rebind node (synthetic: model_mirror.c struct tera_keep: record,
                            //   entry; per k 0/2/3/6/7/8 {slot, sampler, node, frame node, frame texture, texture id})
+    kImageBase = 52,       // record, per present: {u64 hos_img_addr(hos_image_base), u64 hos_image_base}; image ranges
+                           //   are recorded at their relocated (host) address
 };
 
 struct GuestObjects {

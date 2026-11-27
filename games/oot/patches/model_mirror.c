@@ -570,8 +570,11 @@ PATCH_AT(0x805102dc, word(0xf9401e68), before, none, mirror_cascade_vf0, x19, w2
     if (r && w21 < kMcMat) r->mat[w21].view_flag0 = w0, r->vf0_seen |= 1ull << w21;
     os_mutex_unlock(&s_mc_lock);
 }
+static _Thread_local uint64_t s_fin_unit;   /* (the unit of f_80513080's call from model_instance_setup, during it) */
+/* (only during that call: model_shape_pass_bits_build has 4 callers, and a later call (the cull's rebuild) would overwrite
+   the setup's value) */
 PATCH_AT(0x8051f8e0, word(0x79000b1f), before, none, mirror_cascade_vparam, x19, w21, w22, s0) {
-    if (!level() || !hr.engine_block) return;
+    if (!level() || !hr.engine_block || !x19 || s_fin_unit != x19) return;
     os_mutex_lock(&s_mc_lock);
     struct mc_rec *r = mc_slot(x19, 0);
     if (r && w21 < kMcMat && w22 < kMcView) r->view_param[w21][w22] = s0, r->vp_seen |= 1ull << w21;
@@ -582,7 +585,6 @@ PATCH_AT(0x8051f8e0, word(0x79000b1f), before, none, mirror_cascade_vparam, x19,
    0x805131bc (the epilogue's second restore: x19 is the caller's from 0x805131b8 on, 0x805131b8 is block B17's start)
    into the unit's struct mc_rec fin (sent with it, 0x23000 / 0x23100). The cull's prepare rebuilds them later
    (model_shape_pass_bits_build on the set's rebuild flag), so the cull's reads are not this output) */
-static _Thread_local uint64_t s_fin_unit;
 PATCH_AT(0x80513080, word(0xd503237f), before, none, mirror_setup_finish_entry, x1, x30) {
     s_fin_unit = level() && hr.engine_block && guest_of(x30) == 0x8051506c ? x1 : 0;
 }
@@ -1520,6 +1522,8 @@ enum {
     SNAP_GATHER_BLOCKS = 48,
     SNAP_MODEL_CLASS = 49,  /* per ccs model: its vtable slots and the defaults (hr/guest_objects.h kModelClass) */
     SNAP_TERA_KEEP = 51,    /* per drawn Ground record with a null rebind node: struct tera_keep (mirror_tera_keep) */
+    SNAP_IMAGE_BASE = 52,   /* per present, at the first cull_cpu_shapes call (record): {u64 hos_img_addr(hos_image_base), u64 hos_image_base};
+                               image ranges are snapped at their relocated (host) address */
     SNAP_PARAM_CHAIN = 50,  /* per material: the f_80d12740 view-param chain and the anim controller (kParamChain) */
     SNAP_PASS_JOB_CALL = 45,/* a pass_job_caller call at the compared present (mirror_pass_job_caller): {u64 V, u32 the pass
                                index, u32 h[V+0x54dc], the six queues [V+0x600] + 0x100 q as at the call (6 x 0x100)}; the
@@ -1566,11 +1570,16 @@ static void snap_flush(int at_fence) {
 /* (dev 3: a, a pool's CPU mapping (nvnMemoryPoolMap's pointer, which the process may not read: a host-cached pool's
    Vulkan mapping), read through the GPU address of the map holding it (nvn_gpu_maps_list, nvn_gpu_read); kept at a) */
 static int snap_cpu_map_read(uint64_t a, void *dst, uint32_t n) {
+    if (sread(a, dst, n)) return 1;   /* (readable directly: guest memory) */
     static uint64_t maps[16384][3];
+    static os_mutex lock = OS_MUTEX_INIT;
+    os_mutex_lock(&lock);
     const size_t k = nvn_gpu_maps_list(maps, 16384);
-    for (size_t i = 0; i < k; i++)
-        if (maps[i][1] && maps[i][1] <= a && a + n <= maps[i][1] + maps[i][2]) return nvn_gpu_read(maps[i][0] + (a - maps[i][1]), dst, n);
-    return 0;
+    int ok = 0;
+    for (size_t i = 0; i < k && !ok; i++)
+        if (maps[i][1] && maps[i][1] <= a && a + n <= maps[i][1] + maps[i][2]) ok = nvn_gpu_read(maps[i][0] + (a - maps[i][1]), dst, n), ok = ok ? 1 : -1;
+    os_mutex_unlock(&lock);
+    return ok > 0;
 }
 static int snap_obj(uint64_t a, uint32_t size, uint16_t tag, int dev) {
     if (!a || !size || size > (8u << 20) || !snap_on()) return 0;
@@ -1729,6 +1738,18 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
         static long long s_pool_present = -1;
         const long long pr = hos_present_count;
         if (__atomic_exchange_n(&s_pool_present, pr, __ATOMIC_RELAXED) != pr) {
+            /* (the instance cull's image slots, raw: g_84cb56e0, g_84cb4fa8, and the chain g_84cb5a08 -> [g] -> [[g]]+0xa0 ->
+               w[[[g]]+0xa0]+0x64]) */
+            snap_obj(hos_img_addr(0x84cb56e0), 8, SNAP_INSTANCE, 0), snap_obj(hos_img_addr(0x84cb4fa8), 8, SNAP_INSTANCE, 0);
+            const uint64_t ga = hos_img_addr(0x84cb5a08);
+            if (snap_obj(ga, 8, SNAP_INSTANCE, 0) && rq(ga) && snap_obj(rq(ga), 8, SNAP_INSTANCE, 0)) {
+                const uint64_t g2 = rq(rq(ga));
+                if (g2 && snap_obj(g2 + 0xa0, 8, SNAP_INSTANCE, 0) && rq(g2 + 0xa0)) snap_obj(rq(g2 + 0xa0) + 0x64, 4, SNAP_INSTANCE, 0);
+            }
+            {   /* (the image's host base: image slots are snapped at hos_img_addr; record tag 52 {host base, guest base}) */
+                const uint64_t ib[2] = {hos_img_addr(hos_image_base), hos_image_base};
+                snap_record(SNAP_IMAGE_BASE, ib, sizeof ib);
+            }
             snap_obj(hos_img_addr(0x84ea2cc8), 8, SNAP_QUEUE, 0);
             const uint64_t QP = rq(hos_img_addr(0x84ea2cc8));
             uint32_t nb = 0, nf = 0, cap = 0;
@@ -1757,11 +1778,13 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
         }
     }
     if (!m) return;
-    uint32_t nvi = 1;
+    uint32_t nvi = 1, ncv = 0;
+    uint16_t cvi[16];   /* (the call's view indices h[V+0]) */
     for (uint32_t i = 0; i < count && i < 16; i++) {
         const uint64_t V = views + 0x830ull * i;
         uint16_t vi = 0;
         if (sread(V, &vi, 2) && vi < 64 && vi + 1u > nvi) nvi = vi + 1u;
+        if (vi < 64) cvi[ncv++] = vi;
         if (!snap_obj(V, 0x830, SNAP_VIEW, 0)) continue;
         for (uint32_t k = 0; k < 28; k++) snap_obj(rq(V + 0x18 + 8ull * k), 0x378, SNAP_CAMERA, 0);
     }
@@ -1794,7 +1817,35 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
             for (uint32_t i = 0; i < ni; i++) {
                 if (i % 64 == 0 && !sread(arr + 8ull * i, ip, 8ull * (ni - i < 64 ? ni - i : 64))) break;
                 const uint64_t I = ip[i % 64];
-                if (I && snap_obj(I, 0xa0, SNAP_INSTANCE, 0)) snap_obj(rq(I + 0x90), 0x90, SNAP_UNIFORM, 0);
+                if (!I || !snap_obj(I, 0xa0, SNAP_INSTANCE, 0)) continue;
+                snap_obj(rq(I + 0x90), 0x90, SNAP_UNIFORM, 0);
+                /* (the instance cull's inputs: the view records [I+8] + 0x40 h[V+0] per view of the call; the buffer
+                   B = [I+0x10] 0x90 and its vtable slot [[B]+0x28]; the resource R = [I+0x18]: the slot R+0x68, S = [R+0x68]
+                   0x40, the owner's slot [S]+0xa0 and the byte [[S]+0xa0]; H = [S+8] 0x40, [H+0x10] 0x168, the
+                   dependencies [H+0x38] 0x28 x w[H+0x30] and each [D+8] 0x168; the unit U = [H]: U+0x78, [U+0x78]+0x18,
+                   [[U+0x78]+0x18] 0x90) */
+                const uint64_t vr = rq(I + 8);
+                for (uint32_t v = 0; vr && v < ncv; v++) snap_obj(vr + 0x40ull * cvi[v], 0x40, SNAP_INSTANCE, 0);
+                const uint64_t B = rq(I + 0x10);
+                if (B && snap_obj(B, 0x90, SNAP_INSTANCE, 0) && rq(B)) snap_obj(rq(B) + 0x28, 8, SNAP_INSTANCE, 0);
+                const uint64_t R = rq(I + 0x18);
+                if (!R || !snap_obj(R + 0x68, 8, SNAP_INSTANCE, 0)) continue;
+                const uint64_t S = rq(R + 0x68);
+                if (!S || !snap_obj(S, 0x40, SNAP_INSTANCE, 0)) continue;
+                const uint64_t so = rq(S);
+                if (so && snap_obj(so + 0xa0, 8, SNAP_INSTANCE, 0) && rq(so + 0xa0)) snap_obj(rq(so + 0xa0), 1, SNAP_INSTANCE, 0);
+                const uint64_t H = rq(S + 8);
+                if (!H || !snap_obj(H, 0x40, SNAP_INSTANCE, 0)) continue;
+                snap_obj(rq(H + 0x10), 0x168, SNAP_INSTANCE, 0);
+                uint32_t nd = 0;
+                const uint64_t D0 = rq(H + 0x38);
+                if (D0 && sread(H + 0x30, &nd, 4) && nd && nd <= 256 && snap_obj(D0, 0x28 * nd, SNAP_INSTANCE, 0))
+                    for (uint32_t d = 0; d < nd; d++) snap_obj(rq(D0 + 0x28ull * d + 8), 0x168, SNAP_INSTANCE, 0);
+                const uint64_t U = rq(H);
+                if (U && snap_obj(U + 0x78, 8, SNAP_INSTANCE, 0)) {
+                    const uint64_t u78 = rq(U + 0x78);
+                    if (u78 && snap_obj(u78 + 0x18, 8, SNAP_INSTANCE, 0)) snap_obj(rq(u78 + 0x18), 0x90, SNAP_INSTANCE, 0);
+                }
             }
         }
     }
@@ -1839,7 +1890,7 @@ static void ccs_snapshot(uint64_t m, uint32_t flags, uint64_t views, uint32_t co
             uint8_t bi = 0;
             if (!sread(R + 0x54dc, &h, 2) || (h & 0x600) != 0x600 || !sread(R + 0x54e1, &bi, 1)) continue;
             const uint64_t q = rq(R + 0x54e8);
-            if (q) snap_obj(q + 0x18ull * bi, 0x18, SNAP_READBACK, 0);
+            if (q) snap_obj(q + 0x18ull * bi, 0x18, SNAP_READBACK, 3);   /* (a pool CPU mapping: through the GPU read) */
         }
     }
     uint16_t n = 0;
@@ -2250,6 +2301,22 @@ static void ccs_snapshot(uint64_t model, uint32_t flags, uint64_t views, uint32_
 PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x2, w3, x4, w5) {
     if (!level()) return;
     snap_flush(0);
+    {   /* (a per-present count of the calls whose model's material set [m+0x38] has kRebuild (b[set+0x21] bit 0), logged
+           at the next present's first call) */
+        static long long s_rb_present = -1;
+        static uint32_t s_rb_calls, s_rb_set;
+        const long long pr = hos_present_count;
+        const long long was = __atomic_load_n(&s_rb_present, __ATOMIC_ACQUIRE);
+        if (pr != was && __atomic_compare_exchange_n(&s_rb_present, (long long *)&was, pr, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            const uint32_t c = __atomic_exchange_n(&s_rb_calls, 0, __ATOMIC_ACQ_REL), r = __atomic_exchange_n(&s_rb_set, 0, __ATOMIC_ACQ_REL);
+            if (was >= 0 && c && (r || was % 100 == 0))   /* (every present with a rebuild, else every 100th) */
+                hos_log("model mirror: cull_cpu_shapes at present %lld: %u calls, %u with the set's kRebuild (b[[m+0x38]+0x21] bit 0)", was, c, r);
+        }
+        uint8_t f = 0;
+        const uint64_t set = x0 ? rq(x0 + 0x38) : 0;
+        __atomic_fetch_add(&s_rb_calls, 1, __ATOMIC_RELAXED);
+        if (set && sread(set + 0x21, &f, 1) && (f & 1)) __atomic_fetch_add(&s_rb_set, 1, __ATOMIC_RELAXED);
+    }
     if (snap_on()) ccs_snapshot(x0, w1, x2, w3, x4, w5);
     if (!hr.model_cull_flags) return;
     uint16_t f = 0;

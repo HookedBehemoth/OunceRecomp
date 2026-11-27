@@ -417,7 +417,7 @@ if __name__ == '__main__':
                 note = ''
                 if block and w != 'stack':
                     ha, he = a, e
-                    if w == 'image@base': ha, he = a - s.image_base + s.image_mem, e - s.image_base + s.image_mem
+                    if w == 'image@base': ha, he = a - s.image_base + s.image_mem, e - s.image_base + s.image_mem   # (the block keeps image ranges at their relocated address)
                     cov = set()   # (bytes of [ha, he) some block range holds)
                     i = bisect.bisect_right(starts, ha)
                     for j in range(max(0, i - 4096), min(len(have), bisect.bisect_left(starts, he))):
