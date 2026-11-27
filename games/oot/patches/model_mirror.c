@@ -609,36 +609,6 @@ PATCH_AT(0x805131bc, word(0xa94257f6), before, none, mirror_setup_finish_exit) {
     }
     os_mutex_unlock(&s_mc_lock);
 }
-/* (terrain: draw_deformable_model's record loop after the rebinds (0x804382fc; 0x804382f8 is a branch target): per drawn
-   record where a bound slot's rebind node is null (the engine keeps the slot's last node: no rebind), the slot's
-   frame state as the record's draw sees it. x27 the record, x26 its texture entry; per k (0, 2, 3, 6, 7, 8): the slot
-   w[sp + 0xb0 / 0xb8 / 0xc0 / 0xbc / 0xe0 / 0xf8], the node [x27+0x28] / [x26 + 0x18 / 0x28 / 0x38 / 0x48 / 0x58], and
-   for a slot 0..31 the frame's sampler w[sp+0x198+4 slot], node [sp+0x218+8 slot], texture [sp+0x318+8 slot] and that
-   texture's id w[+0x90] (-1 none). Sent only when some slot is not -1 and its node is null) */
-struct tera_keep {
-    uint64_t record, entry;
-    struct { int32_t slot, sampler; uint64_t node, frame_node, frame_texture; int32_t texture_id, pad; } k[6];
-};
-PATCH_AT(0x804382fc, word(0xd10123aa), before, none, mirror_tera_keep, x26, x27, sp) {
-    if (!level() || !snap_on() || !x27) return;
-    static const uint16_t slot_at[6] = {0xb0, 0xb8, 0xc0, 0xbc, 0xe0, 0xf8};
-    struct tera_keep t;
-    memset(&t, 0, sizeof t);
-    t.record = x27, t.entry = x26;
-    int any = 0;
-    for (int i = 0; i < 6; i++) {
-        int32_t sl = -1;
-        sread(sp + slot_at[i], &sl, 4);
-        t.k[i].slot = sl, t.k[i].sampler = -1, t.k[i].texture_id = -1;
-        t.k[i].node = i == 0 ? rq(x27 + 0x28) : x26 ? rq(x26 + 0x18 + 0x10ull * (i - 1)) : 0;
-        if (sl < 0 || sl >= 32) continue;
-        sread(sp + 0x198 + 4ull * sl, &t.k[i].sampler, 4);
-        t.k[i].frame_node = rq(sp + 0x218 + 8ull * sl), t.k[i].frame_texture = rq(sp + 0x318 + 8ull * sl);
-        if (t.k[i].frame_texture) sread(t.k[i].frame_texture + 0x90, &t.k[i].texture_id, 4);
-        any |= !t.k[i].node;
-    }
-    if (any) snap_record(SNAP_TERA_KEEP, &t, sizeof t);
-}
 static void mc_forget(uint64_t unit) {
     os_mutex_lock(&s_mc_lock);
     struct mc_rec *r = mc_slot(unit, 0);
@@ -2923,6 +2893,36 @@ static void fol_bind(uint8_t kind, uint64_t prog, uint64_t name, uint64_t obj, u
     }
     snap_record(SNAP_FOL_BIND, &r, sizeof r);
     snap_obj(obj, 0x90, SNAP_FOL_BIND, 0);
+}
+/* (terrain: draw_deformable_model's record loop after the rebinds (0x804382fc; 0x804382f8 is a branch target): per drawn
+   record where a bound slot's rebind node is null (the engine keeps the slot's last node: no rebind), the slot's
+   frame state as the record's draw sees it. x27 the record, x26 its texture entry; per k (0, 2, 3, 6, 7, 8): the slot
+   w[sp + 0xb0 / 0xb8 / 0xc0 / 0xbc / 0xe0 / 0xf8], the node [x27+0x28] / [x26 + 0x18 / 0x28 / 0x38 / 0x48 / 0x58], and
+   for a slot 0..31 the frame's sampler w[sp+0x198+4 slot], node [sp+0x218+8 slot], texture [sp+0x318+8 slot] and that
+   texture's id w[+0x90] (-1 none). Sent only when some slot is not -1 and its node is null) */
+struct tera_keep {
+    uint64_t record, entry;
+    struct { int32_t slot, sampler; uint64_t node, frame_node, frame_texture; int32_t texture_id, pad; } k[6];
+};
+PATCH_AT(0x804382fc, word(0xd10123aa), before, none, mirror_tera_keep, x26, x27, sp) {
+    if (!level() || !snap_on() || !x27) return;
+    static const uint16_t slot_at[6] = {0xb0, 0xb8, 0xc0, 0xbc, 0xe0, 0xf8};
+    struct tera_keep t;
+    memset(&t, 0, sizeof t);
+    t.record = x27, t.entry = x26;
+    int any = 0;
+    for (int i = 0; i < 6; i++) {
+        int32_t sl = -1;
+        sread(sp + slot_at[i], &sl, 4);
+        t.k[i].slot = sl, t.k[i].sampler = -1, t.k[i].texture_id = -1;
+        t.k[i].node = i == 0 ? rq(x27 + 0x28) : x26 ? rq(x26 + 0x18 + 0x10ull * (i - 1)) : 0;
+        if (sl < 0 || sl >= 32) continue;
+        sread(sp + 0x198 + 4ull * sl, &t.k[i].sampler, 4);
+        t.k[i].frame_node = rq(sp + 0x218 + 8ull * sl), t.k[i].frame_texture = rq(sp + 0x318 + 8ull * sl);
+        if (t.k[i].frame_texture) sread(t.k[i].frame_texture + 0x90, &t.k[i].texture_id, 4);
+        any |= !t.k[i].node;
+    }
+    if (any) snap_record(SNAP_TERA_KEEP, &t, sizeof t);
 }
 PATCH_AT(0x80583170, word(0xd503237f), before, none, mirror_fol_bind_ubo, x1, x2, x4) { fol_bind(0, x1, x2, x4, 0); }
 PATCH_AT(0x805848d0, word(0xd503237f), before, none, mirror_fol_bind_header, x1, x2, x3) { fol_bind(1, x1, x2, x3, 0); }
