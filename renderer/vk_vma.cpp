@@ -5,6 +5,7 @@
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
 #include "vk_check.h"
 #include "vk_internal.h"
+#include "vk_fault.h"
 #include "os.h"
 #include "host_exports.h"   // (hos_mem_ledger: runtime/hos_mem.c, exported)
 #include "vk_list_api.h"    // (GPU_TRANSIENT_BLOCK)
@@ -138,6 +139,7 @@ bool pool_block(uint64_t b) {
         if (r == VK_SUCCESS) r = vkWaitForFences(dev.device, 1, &fence, VK_TRUE, UINT64_MAX);
         vkDestroyFence(dev.device, fence, nullptr);
         if (r != VK_SUCCESS) logf("direct: transient pool: block %llu not bound into the pool's buffer (%d)", (unsigned long long)b, (int)r);
+        else fault_note(VK_OBJECT_TYPE_BUFFER, (uint64_t)pool_buffer, pool_address + mb.resourceOffset, mb.size, true);   // (HOOKSHOT_GPU_FAULT)
     }
     return true;
 }

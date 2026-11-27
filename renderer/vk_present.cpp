@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "vk_compute.h"
+#include "vk_fault.h"
 #include "os.h"
 #include "vk_assets.h"
 #include "vk_cmd.h"
@@ -614,6 +615,8 @@ void present_run(const nvn_tex& t, const int crop[4]) {   // (vk_sync.cpp's mu h
         b.dstOffsets[1] = {(int)(rect.x + rect.w), (int)(rect.y + rect.h), 1};
         vkCmdBlitImage(f.cmd, src->image, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b, VK_FILTER_LINEAR);
     }
+    fault_present_note((uint64_t)number, src && from.w && from.h && rect.w && rect.h ? (uint64_t)src->image : 0, src ? src->width : 0,
+                       src ? src->height : 0, (uint64_t)dst);   // (HOOKSHOT_GPU_FAULT: what this present reads)
     if (shot || map) shot_record(f, dst);
     if (shot) f.shot_present = number;
     if (map) f.map_present = number;

@@ -421,20 +421,29 @@ void query_flush(List* l, CmdOf cmd) {
             for (uint32_t k = 0; k < x.pend[j].n; k++) occ.push_back(x.pend[j].occ[k]);
             j++;
         }
-        auto runs = [&](std::vector<uint32_t>& v, VkQueryPool pool, VkDeviceSize at) {
+        auto runs = [&](std::vector<uint32_t>& v, VkQueryPool pool, VkDeviceSize at, uint32_t cap) {
             std::sort(v.begin(), v.end());
             v.erase(std::unique(v.begin(), v.end()), v.end());
             for (size_t a = 0; a < v.size();) {
                 size_t b = a + 1;
                 while (b < v.size() && v[b] == v[b - 1] + 1) b++;
+                if (v[b - 1] >= cap) {   // (a query past its pool: not copied, the pool's end not read past; logged once)
+                    static std::atomic<bool> said{false};
+                    if (!said.exchange(true))
+                        logf("direct: query: a copy of queries %u..%u past the pool's %u at present %llu: not copied", v[a], v[b - 1], cap,
+                             (unsigned long long)present_count());
+                    count(Q_NO_ROOM, (int64_t)(b - a));
+                    a = b;
+                    continue;
+                }
                 pCopyResults(cb, pool, v[a], (uint32_t)(b - a), q->buf, at + 8ull * v[a], 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
                 a = b;
             }
         };
-        runs(occ, q->occ, QSlot::kOccAt);
+        runs(occ, q->occ, QSlot::kOccAt, kOcc);
         std::vector<uint32_t> ts;
         for (size_t k = i; k < j; k++) ts.push_back(x.pend[k].rec);
-        runs(ts, q->ts, QSlot::kTsAt);
+        runs(ts, q->ts, QSlot::kTsAt, kRecs);
         i = j;
     }
     VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};

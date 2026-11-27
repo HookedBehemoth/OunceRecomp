@@ -104,6 +104,13 @@ static void load_run(void *arg) {
     if (m && get_all(m, 1)) version = 3, lib = m;
     else if ((m = load_one(OS_LIB("libSDL2-2.0.so.0", "SDL2.dll"))) && get_all(m, 0)) version = 2, lib = m;
     hos_log(version ? "sdl: SDL%d" : "sdl: no SDL3 or SDL2 found: no window, sound or SDL controllers", version);
+    /* (with no window nothing reads SDL's quit event: SDL's own SIGINT/SIGTERM handlers turned a SIGTERM into that event
+       and the run went on until SIGKILL. The hint before SDL's first init (the audio's, before the controllers' in
+       pad_sdl.c): SDL3's audio init starts its events and with them those handlers) */
+    if (version && setting_bool(SET_HEADLESS)) {   /* (directly: hos_sdl_hint would wait for this once) */
+        if (version == 3) CALL(_Bool (*)(const char *, const char *), SetHint)("SDL_NO_SIGNAL_HANDLERS", "1");
+        else CALL(int (*)(const char *, const char *), SetHint)("SDL_NO_SIGNAL_HANDLERS", "1");
+    }
 }
 int hos_sdl_load(void) {
     static os_once once = OS_ONCE_INIT;
