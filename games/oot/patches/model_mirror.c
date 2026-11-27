@@ -1005,18 +1005,17 @@ PATCH_AT(0x80084bd4, word(0xf8286b29), before, none, mirror_c3_block_v, x20, x22
    h[O+0x5d2], 8 bytes each, from [O+0x668]), the pyramid cells (w[O+0x6b0], 12 bytes, [O+0x6b8]) and the levels
    (w[O+0x6c0], 6 bytes, [O+0x6c8]) */
 static volatile long long s_occ_present = -1;
-/* the model sphere an instance's world sphere is made from: model_world_matrix_set_full 0x80828258 (x0 the instance
-   record, x1 the model-space sphere it transforms at 0x80828258..0x808282e0 into [[x25+0x90] + ...]): handed over per
-   record, engine-computed (pure function) */
-PATCH_AT(0x80828258, word(0x2d401825), before, none, mirror_instance_model_sphere, x0, x1) {
-    if (!level() || !hr.model_sphere) return;
-    float s[4];
-    if (sread(x1, s, 16)) hr.model_sphere(x0, s);
-}
 PATCH_AT(0x8009bb80, word(0xd503237f), before, none, mirror_ccs_entry, x0, w1, x2, w3) {
     if (!level() || !hr.model_cull_flags) return;
     uint16_t f = 0;
     if (sread(x0 + 0x10, &f, 2)) hr.model_cull_flags(x0, f & w1);
+    /* (the model's sphere [model+0x60] (x, y, z, r, model space) as its last cull wrote it, 0x8009c318..0x8009c328 or
+       the other paths: the instances' world spheres are made from it; engine-computed) */
+    if (hr.model_sphere) {
+        float s[4];
+        const uint64_t q = rq(x0 + 0x60);
+        if (q && sread(q, s, 16)) hr.model_sphere(x0, s);
+    }
     /* (the model's shape items' path flags w[SI+0x54] by shape entry index h[SI+0x18], all h[model+0xf4] items of
        [model+0x158] (the default model_shape_item_get 0x80517340's array; a model whose [[model]+0x1f0] is another vfunc
        is read the same way, STOPGAP(shape-item-get)), and h[model+0x2fc]: engine-computed (model_unit_init)) */

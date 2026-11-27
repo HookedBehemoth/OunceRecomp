@@ -1038,11 +1038,14 @@ bool GpuModel::placed_sphere(const float* place, float out[4]) const {
 
 bool instance_world_sphere(const float model_sphere[4], const float rows[12], const float scale[3], float out[4]) {
     if (!(model_sphere[3] >= 0)) return false;
-    // (0x80828270..0x808282b8: t + fmadd(r2, cz, fmadd(r0, cx, r1 · cy)))
-    for (int r = 0; r < 3; r++)
-        out[r] = rows[4 * r + 3] + std::fma(rows[4 * r + 2], model_sphere[2], std::fma(rows[4 * r], model_sphere[0], rows[4 * r + 1] * model_sphere[1]));
-    // (0x808282bc..0x808282dc: the largest of sx, sy, sz by the code's selects)
+    // (model_world_matrix_set_full 0x80828194..0x80828234: the rows' 3x3 part scaled by column, m[r][c] = rows[r][c] x
+    // scale[c], the translation as it is; 0x80828270..0x808282b8: t + fmadd(m2, cz, fmadd(m0, cx, m1 · cy)))
     const float sx = scale[0], sy = scale[1], sz = scale[2];
+    for (int r = 0; r < 3; r++) {
+        const float m0 = rows[4 * r] * sx, m1 = rows[4 * r + 1] * sy, m2 = rows[4 * r + 2] * sz;
+        out[r] = rows[4 * r + 3] + std::fma(m2, model_sphere[2], std::fma(m0, model_sphere[0], m1 * model_sphere[1]));
+    }
+    // (0x808282bc..0x808282dc: the largest of sx, sy, sz by the code's selects)
     const float m = sx <= sy ? (sy <= sz ? sz : sy) : (sx <= sz ? sz : sx);
     out[3] = model_sphere[3] * m;
     return true;

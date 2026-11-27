@@ -258,8 +258,7 @@ struct MirrorLighting {
     std::map<uint32_t, std::map<long long, std::vector<uint8_t>>> engine_blocks;
     /// Each model's cull flags at its last cull_cpu_shapes call (h[model+0x10] & w1)
     std::map<uint64_t, uint32_t> cull_flags;
-    /// Per instance record, the model-space sphere model_world_matrix_set_full 0x80828258 last made its world sphere from
-    /// (x, y, z, r; engine-computed (pure function))
+    /// Per model, its sphere [model+0x60] (x, y, z, r, model space) at its last cull_cpu_shapes call (engine-computed)
     std::map<uint64_t, std::array<float, 4>> model_spheres;
     /// Each model's h[model+0x2fc] and its shape items' path flags w[SI+0x54] by shape entry index h[SI+0x18], at its
     /// last cull_cpu_shapes call (engine-computed: model_unit_init 0x8051ce68 / 0x8051ce74 / 0x8051d3ec)
