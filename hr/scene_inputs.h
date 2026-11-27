@@ -24,6 +24,7 @@ namespace hr {
 struct LightSet;
 struct Material;
 struct Shape;
+struct ShadowPort;
 
 /// The material parameters game logic set on one model unit (the ModelUnit vfuncs +0x108..+0x178, as the mirror hands them
 /// over): (material, the parameter's index in the material's shader parameters) -> the value's bytes
@@ -475,6 +476,9 @@ public:
         std::vector<Planes> records;
     };
     virtual const SunShadowRecord* sun_shadow_record() const { return nullptr; }
+    /// The main view's sun shadow on the ports (shadow_port.h: the cascade ranges, the records' setup and refits from
+    /// the view update's state, engine block 0x20600); null: not handed over or not run
+    virtual const ShadowPort* sun_shadow_port() const { return nullptr; }
     /// The main view's occluder O = [V+0x818] as the engine read it back (engine-computed, cull_cpu_shapes 0x8009bb80):
     /// O's first 0x6e0 bytes, then the depth cells, the pyramid cells and the levels (model_mirror.c mirror_ccs_entry);
     /// null: none (no model takes the occluder path)
@@ -840,6 +844,9 @@ public:
     SunShadowRecord sun_shadow_rec;
     bool sun_shadow_given = false;
     const SunShadowRecord* sun_shadow_record() const override { return sun_shadow_given ? &sun_shadow_rec : nullptr; }
+    /// The main view's sun shadow on the ports (SceneInputs::sun_shadow_port)
+    std::shared_ptr<ShadowPort> shadow_port;
+    const ShadowPort* sun_shadow_port() const override { return shadow_port.get(); }
     const std::vector<WaterItem>* water_list() const override { return water_list_given ? &water_items : nullptr; }
     /// The water list port's inputs (SceneInputs::water_list_inputs), handed over when water_list_in_given
     WaterListInputs water_list_in;

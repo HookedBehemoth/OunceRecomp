@@ -35,11 +35,6 @@ struct SunShadow {
     // CausticsShadowAffectedRatio (I), stored at 0x803dd0f8, 1 as no palette sets it; [env+0xdc8] is (rendering mode == 1) ?
     // 0 : 1 (scene_rendering_mode_apply 0x80ea2840), which the caller applies)
     float strength = 0;
-    // (each cascade's cull planes (shadows.md "Recipe: the per-cascade CPU cull"): the cascade record's R+0x490 count and
-    // R+0x494 planes (n, d), n outward: a sphere (c, r) is outside when n.c - d > r for any plane)
-    static constexpr int kMaxPlanes = 24;
-    int plane_count[kCascades] = {};
-    float planes[kCascades][kMaxPlanes][4] = {};
 };
 
 

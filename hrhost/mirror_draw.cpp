@@ -25,6 +25,7 @@
 
 #include "hr/ambient.h"
 #include "hr/cull_port.h"
+#include "hr/shadow_port.h"
 #include "hr/submesh_runs.h"
 #include "hr/assets.h"
 #include "hr/gpu.h"
@@ -37,6 +38,7 @@
 #include "hr/model.h"
 #include "hr/renderer.h"
 #include "hr/scene_inputs.h"
+#include "hr/shadow_port.h"
 #include "hr/select.h"
 #include "hr/sky.h"
 #include "hr/skeleton.h"
@@ -2807,6 +2809,46 @@ void draw(const Job& job, CmpFrame* subst_out) {
                     break;
                 }
             }
+        }
+    }
+    // (the main view's sun shadow on the ports (hr/shadow_port.h): the cascade ranges, the records' setup and refits
+    // from the view update's state at the ranges' call (engine block 0x20600 | 0, model_mirror.c mirror_shadow_ranges))
+    scene.shadow_port.reset();
+    const bool engine_record = scene.sun_shadow_given;
+    scene.sun_shadow_given = false;   // (F's class functions, counts and planes come from the port; the engine's block
+                                      // gives the skip limits and K+0xd58 only)
+    if (const auto rb = lit.engine_blocks.find(0x20600); rb != lit.engine_blocks.end() && !rb->second.empty()) {
+        auto rit = rb->second.upper_bound(present);
+        if (rit != rb->second.begin()) {
+            --rit;
+            auto sp = std::make_shared<hr::ShadowPort>();
+            std::string why;
+            if (hr::shadow_port_run(rit->second, *sp, why)) {
+                scene.shadow_port = sp;
+                uint32_t eq = 0, n = 0;
+                if (engine_record)   // (a check value: the engine's planes at the cull)
+                    for (size_t k = 0; k < sp->planes.size() && k < scene.sun_shadow_rec.records.size(); k++, n++)
+                        eq += sp->planes[k].plane_count == scene.sun_shadow_rec.records[k].plane_count &&
+                              !std::memcmp(sp->planes[k].planes, scene.sun_shadow_rec.records[k].planes, sizeof sp->planes[k].planes);
+                logf("hr mirror draw at present %lld: sun shadow on the ports (present %lld): %d cascades, %zu records, fit type %u, "
+                     "depth mode %u, f_83566020 calls %u (not ported); planes equal to the engine's in %u of %u records",
+                     (long long)present, rit->first, sp->cascade_count, sp->planes.size(), (unsigned)sp->fit_type,
+                     sp->depth_mode, sp->f_83566020_calls, eq, n);
+                if (engine_record) {
+                    hr::SceneInputs::SunShadowRecord& F = scene.sun_shadow_rec;
+                    const hr::port::cull::SunShadow& c = sp->cull;
+                    F.box_fn = F.box_resolved = c.box_test_fn, F.box_adj = c.box_test_adj;
+                    F.sphere_fn = F.sphere_resolved = c.sphere_test_fn, F.sphere_adj = c.sphere_test_adj;
+                    F.cascade_count = c.cascade_count, F.unk_2b0 = c.unk_2b0, F.planes_count = c.planes_count;
+                    F.records.assign(sp->planes.size(), {});
+                    for (size_t k = 0; k < sp->planes.size(); k++) {
+                        F.records[k].plane_count = sp->planes[k].plane_count;
+                        std::memcpy(F.records[k].planes, sp->planes[k].planes, sizeof F.records[k].planes);
+                    }
+                    scene.sun_shadow_given = true;
+                }
+            } else
+                logf("hr mirror draw at present %lld: sun shadow on the ports: %s", (long long)present, why.c_str());
         }
     }
     // (the cull's occluder build on the ports, hr/cull_port.h: view 0 taken as the main view's occluder [V+0x818])

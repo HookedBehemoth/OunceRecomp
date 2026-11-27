@@ -106,99 +106,6 @@ bool slice_corners(const float view[12], const float proj[16], float d_near, flo
 }
 }  // namespace
 
-namespace {
-/// A vector normalised as the code does it (|v| <= 9.094947e-13 (g_83e604ac): zero; an infinite length is not ported: abort)
-bool unit3(const float v[3], float out[3]) {
-    const float l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-    if (!(l > 9.094947e-13f)) return out[0] = out[1] = out[2] = 0, false;
-    if (std::isinf(l)) {
-        std::fprintf(stderr, "cascade_planes_build: an infinite edge (the code's rescale is not ported)\n");
-        std::abort();
-    }
-    const float r = 1.0f / l;
-    for (int k = 0; k < 3; k++) out[k] = v[k] * r;
-    return true;
-}
-float dot3(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-void cross3(const float a[3], const float b[3], float out[3]) {
-    out[0] = a[1] * b[2] - a[2] * b[1], out[1] = a[2] * b[0] - a[0] * b[2], out[2] = a[0] * b[1] - a[1] * b[0];
-}
-/// cascade_planes_build 0x80731c40: the planes of an NDC box's faces (x, y = +-1, z = z0 / z1) through the inverse
-/// projection and the inverse view, into R+0x490 / R+0x494 (count, planes; the code writes slot 0 past 24). L: the light
-/// direction (extrude: drop the faces with n.L <= -0.001 and add each face's side plane along L). The corners' order and
-/// the face table (0x83f498ac: {P0, B, A, D} per face) are the code's; the inverses' rounding is not (math_mtx44_inverse
-/// f_802a5b60 for the projection, the transpose for the rigid view, where the code inlines its own cofactors)
-void cascade_planes_build(float z0, float z1, const float view[12], const float proj[16], const float* L, bool extrude, int& count,
-                          float planes[SunShadow::kMaxPlanes][4]) {
-    // (0x80731ff8..0x80732184: corners 0 (-1, -1, z1), 1 (1, -1, z1), 2 (1, -1, z0), 3 (-1, -1, z0), 4 (-1, 1, z1),
-    // 5 (1, 1, z1), 6 (1, 1, z0), 7 (-1, 1, z0), each through the inverse projection (divided by w) and the inverse view)
-    static const float ndc[8][3] = {{-1, -1, 1}, {1, -1, 1}, {1, -1, 0}, {-1, -1, 0}, {-1, 1, 1}, {1, 1, 1}, {1, 1, 0}, {-1, 1, 0}};
-    float ip[16];
-    if (!mtx44_inverse(proj, ip)) {
-        std::fprintf(stderr, "cascade_planes_build: a singular projection\n");
-        std::abort();
-    }
-    float wv[12];   // (the view's inverse: a rigid 3x4)
-    for (int r = 0; r < 3; r++) {
-        for (int c = 0; c < 3; c++) wv[4 * r + c] = view[4 * c + r];
-        wv[4 * r + 3] = -(view[r] * view[3] + view[4 + r] * view[7] + view[8 + r] * view[11]);
-    }
-    float c[8][3];
-    for (int i = 0; i < 8; i++) {
-        const float x = ndc[i][0], y = ndc[i][1], z = ndc[i][2] != 0 ? z1 : z0;
-        const float w = ip[15] + std::fma(ip[14], z, std::fma(ip[12], x, ip[13] * y));
-        float v[3];
-        for (int k = 0; k < 3; k++) v[k] = ip[4 * k + 3] / w + std::fma(ip[4 * k + 2] / w, z, std::fma(ip[4 * k] / w, x, y * (ip[4 * k + 1] / w)));
-        for (int k = 0; k < 3; k++) c[i][k] = wv[4 * k + 3] + std::fma(wv[4 * k + 2], v[2], std::fma(wv[4 * k], v[0], wv[4 * k + 1] * v[1]));
-    }
-    static const int face[6][4] = {{3, 7, 6, 2}, {1, 5, 4, 0}, {0, 4, 7, 3}, {2, 6, 5, 1}, {7, 4, 5, 6}, {2, 1, 0, 3}};
-    const float ctr[3] = {(c[0][0] + c[6][0]) * 0.5f, (c[0][1] + c[6][1]) * 0.5f, (c[0][2] + c[6][2]) * 0.5f};
-    const auto unitish = [](const float n[3]) { return std::fabs(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] - 1.0f) <= 1.1920929e-06f; };
-    // (merge a plane into one whose normal agrees (|n.m - 1| <= 1.1920929e-06), keeping the larger d, else append it)
-    const auto add = [&](const float n[3], float d) {
-        for (int i = 0; i < count; i++) {
-            float* p = planes[i < SunShadow::kMaxPlanes ? i : 0];
-            if (std::fabs(n[1] * p[1] + p[0] * n[0] + p[2] * n[2] - 1.0f) <= 1.1920929e-06f) {
-                p[3] = std::max(d, p[3]);
-                return;
-            }
-        }
-        float* p = planes[count < SunShadow::kMaxPlanes ? count : 0];
-        p[0] = n[0], p[1] = n[1], p[2] = n[2], p[3] = d;
-        count++;
-    };
-    for (const auto& f : face) {
-        const float* p0 = c[f[0]];
-        const float* pb = c[f[1]];
-        const float* pa = c[f[2]];
-        const float* pd = c[f[3]];
-        float e1[3], e2[3], n[3], t[3];
-        const float da[3] = {pa[0] - p0[0], pa[1] - p0[1], pa[2] - p0[2]}, db[3] = {pb[0] - p0[0], pb[1] - p0[1], pb[2] - p0[2]};
-        unit3(da, e1), unit3(db, e2);
-        cross3(e1, e2, t);
-        if (!unit3(t, n) || !unitish(n)) continue;
-        float d = dot3(n, p0);
-        if (d < dot3(n, ctr)) {   // (turned so that the box centre (corners 0 and 6) is inside)
-            for (float& v : n) v = -v;
-            d = -d;
-        }
-        if (!L || n[0] * L[0] + n[1] * L[1] + n[2] * L[2] > -0.001f) add(n, d);
-        if (!extrude) continue;
-        // (0x807324a0..0x807326dc: the side plane through the face's edge along L: s = normalize(normalize(L x n) x L),
-        // d = the largest s.p over the face's corners, kept when all 8 corners have s.p <= d)
-        float u[3], s[3];
-        cross3(L, n, t), unit3(t, u);
-        cross3(u, L, t);
-        if (!unit3(t, s) || !unitish(s)) continue;
-        float sd = std::max(dot3(s, pb), dot3(s, p0));
-        sd = std::max(sd, dot3(s, pa));
-        sd = std::max(sd, dot3(s, pd));
-        bool all = true;
-        for (int i = 0; i < 8 && all; i++) all = dot3(s, c[i]) <= sd;
-        if (all) add(s, sd);
-    }
-}
-}  // namespace
 
 void sun_light_basis(const float main_view[12], const float travel[3], float out[12]) {
     float z[3] = {-travel[0], -travel[1], -travel[2]};
@@ -314,22 +221,6 @@ void sun_shadow_setup(const ShadowCamera& cam, const float travel[3], SunShadow&
         float t[16];
         mul44(T, s.view_proj[i], t);
         mul44(t, iv, s.tex_from_view[i]);
-    }
-    // (the cull planes, sun_shadow_cascade_setup 0x807331e4..0x807332a8: R+0x614 = F+0x159c, which f_80730cc0 sets to 1
-    // (0x80730e04) whenever the shadow has a light (F+0x358, sun_shadow_view_update 0x807311a8): the camera's slice
-    // (z through the projection's z and w rows, as the slice's) extruded along L = -(the light view's row 2, R+0x178),
-    // normalised)
-    {
-        const float lz[3] = {-s.light_view[8], -s.light_view[9], -s.light_view[10]};
-        float L[3];
-        unit3(lz, L);
-        for (int k = 0; k < SunShadow::kCascades; k++) {
-            const float zn = s.range[k][0], zf = s.range[k][1];
-            const float z0 = std::fma(-cam.proj[10], zn, cam.proj[11]) / std::fma(-cam.proj[14], zn, cam.proj[15]);
-            const float z1 = std::fma(-cam.proj[10], zf, cam.proj[11]) / std::fma(-cam.proj[14], zf, cam.proj[15]);
-            s.plane_count[k] = 0;
-            cascade_planes_build(z0, z1, cam.view, cam.proj, L, true, s.plane_count[k], s.planes[k]);
-        }
     }
     // (STOPGAP(shadow-env-words): the environment's words, the same in both captures)
     // (offset_light and local_offset: ModelSceneEnvParam Default.bgyml's values; the zoo's --scene reads the file over them)

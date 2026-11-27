@@ -4178,13 +4178,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdSetDepthBias(cb, 1000.0f, dev.features.depthBiasClamp ? 0.005f : 0.0f, 5.0f);
             }
             // (the view's sun shadow F and A = ctx + 0xae0 as cull_cpu_shapes' cascade test reads them
-            // (port::cull::ShadowContext): the handed-over record (SceneInputs::sun_shadow_record: F's cascade records
-            // [F+0x390], its counts, F+0x2b0, the class functions, the skip limits [ctx+0xd88 + 8k]) when its sphere class
-            // function is the default 0x83565e40 (the inline test). Else hr's planes, STOPGAP(cascade-planes-hr), the
-            // default functions, F+0x2b0 = 2 (I: sun_shadow_cascade_ranges' selection with cfg +0x1bb8 set,
-            // STOPGAP(cascade-2b0)), and the skip limits from the cascade layers' skip words (skip_given), else -1.0,
-            // depth_shadow_set_init's default (C). (The cascade jobs' cull volumes, SceneInputs::pass_cull(k), are not
-            // F's records: they are open towards the light.) With F+0x2b0 == 2 the multi-part branch is not taken)
+            // (port::cull::ShadowContext): SceneInputs::sun_shadow_record, F's cascade records [F+0x390], its counts,
+            // F+0x2b0 and the class functions from the shadow port (shadow_port.h), the skip limits [ctx+0xd88 + 8k]
+            // handed over. Without it no cascade test passes (the inputs are incomplete). (The cascade jobs' cull
+            // volumes, SceneInputs::pass_cull(k), are not F's records: they are open towards the light)
             constexpr uint64_t kDefaultSphereFunction = 0x83565e40u;   // ([g_84cb5928]: the inline sphere test)
             std::vector<port::cull::ShadowCascadePlanes> cplanes;
             port::cull::SunShadow cF;
@@ -4192,7 +4189,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             uint64_t default_sphere_test = kDefaultSphereFunction;
             if (sun && layer >= 0 && !static_layer) {
                 const SceneInputs::SunShadowRecord* sr = scene.sun_shadow_record();
-                if (sr && sr->sphere_resolved == kDefaultSphereFunction && sr->shadow_count >= 1 && !sr->records.empty()) {
+                if (sr && sr->shadow_count >= 1 && !sr->records.empty()) {
                     cplanes.resize(sr->records.size());
                     for (size_t c = 0; c < sr->records.size(); c++) {
                         cplanes[c].plane_count = sr->records[c].plane_count;
@@ -4205,20 +4202,10 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                     cF.planes_count = (uint32_t)std::min<size_t>(sr->planes_count, cplanes.size());
                     // (one F for every view: the depth passes run as view 0; shadow_count 1 in the captures)
                     cA.shadow_count = 1;
-                } else {
-                    cplanes.resize(SunShadow::kCascades);
-                    for (int c = 0; c < SunShadow::kCascades; c++) {
-                        const PassCull* cv = scene.pass_cull(c);
-                        cplanes[c].plane_count = sun->plane_count[c];
-                        for (int j = 0; j < SunShadow::kMaxPlanes; j++) std::memcpy(cplanes[c].planes[j], sun->planes[c][j], 16);
-                        cA.cascade_skip_limit[c] = cv && cv->skip_given ? cv->cascade_skip : -1.0f;
-                    }
-                    cF.box_test_fn = port::cull::kDefaultCascadeBoxTest, cF.sphere_test_fn = kDefaultSphereFunction;
-                    cF.cascade_count = SunShadow::kCascades, cF.planes_count = SunShadow::kCascades, cF.unk_2b0 = 2;
-                    cA.shadow_count = 1;
-                }
-                cF.cascade_planes = cplanes.data();
-                cA.shadows = &cF;
+                    cF.cascade_planes = cplanes.data();
+                    cA.shadows = &cF;
+                } else if (scene.guest_objects())
+                    std::fprintf(stderr, "hr: INPUTS INCOMPLETE: cascade %d: no sun shadow record (the shadow port's)\n", layer);
             }
             bool view_records_given = false;   // (the frame's view records handed over: Instance::view_record_given)
             for (const Instance& in : instances) view_records_given |= in.view_record_given;
@@ -4304,7 +4291,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                             bits = pr.record ? e5 & Sp : 0, test = false;
                             if (pr.record && (pr.flags & 0x10) && (bits & 0x20)) {
                                 T = Sp & 0xf & e5;
-                                bits = (bits & 0x30) | (have ? port::cull::cascade_sphere_bits(cA, 0, T, rec, 0, default_sphere_test) : T);
+                                bits = (bits & 0x30) | (!cA.shadows ? 0u : have ? port::cull::cascade_sphere_bits(cA, 0, T, rec, 0, default_sphere_test) : T);
                             }
                         } else if (!it.d->fixed_rec && in.cascade_mask_given) {
                             const bool known = it.d->shape < in.cascade_t.size();
@@ -4320,7 +4307,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         } else if (!it.d->fixed_rec && view_records_given) {
                             bits = 0, test = false;
                         }
-                        if (test) bits = have ? port::cull::cascade_sphere_bits(cA, 0, T, rec, 0, default_sphere_test) : T;
+                        if (test) bits = !cA.shadows ? 0u : have ? port::cull::cascade_sphere_bits(cA, 0, T, rec, 0, default_sphere_test) : T;
                     }
                     if (!(bits >> layer & 1)) culled = true;
                 }

@@ -2584,6 +2584,74 @@ PATCH_AT(0x800a0550, word(0xf946b328), before, none, mirror_cascade_skip, x25, x
     hr.engine_block(0x20500 | (uint32_t)view, pc, c, sizeof c);
 }
 
+/* (sun_shadow_view_update's call of sun_shadow_cascade_ranges, 0x80731464 (bl): x0 = x21 the view's sun shadow F, x1 the
+   camera view (3x4), x2 its projection (4x4), x19 the view element (b[+8] the view index), x20 the shadow module A.
+   Engine block 0x20600 | view, once per present: the ranges' and the setup's inputs as the view update leaves them
+   (hr/shadow_port.h ShadowRangesIn: F's fields, the fit state F+0x152c, the splits and margins, each record's 0x628
+   bytes and its body's polygon storage), the depth mode word [[g_84ca5858]], and what decides the calls between the
+   ranges and the refits (f_83566020: [[A+8]+0x1a58] bits 0..3, the entries [A+0xf00] + 0x14 k, k < w[A+0xef8], byte
+   +0x10 bit 0)) */
+enum { kRgRecs = 8, kRgItems = 32, kRgBody = 2 * (8 + kRgItems * 8), kRgRec = 0x628 + kRgBody, kRgHead = 0x190 };
+static volatile long long s_ranges_present[4] = {-1, -1, -1, -1};
+PATCH_AT(0x80731464, word(0x940006b7), before, none, mirror_shadow_ranges, x0, x1, x2, x19, x20) {
+    if (!level() || !hr.engine_block) return;
+    uint8_t vb = 0;
+    if (!sread(x19 + 8, &vb, 1) || vb >= 4) return;
+    const long long pc = hos_present_count;
+    long long old = s_ranges_present[vb];
+    if (old == pc || !__atomic_compare_exchange_n(&s_ranges_present[vb], &old, pc, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    static uint8_t c[kRgHead + kRgRecs * kRgRec];
+    memset(c, 0, sizeof c);
+    const uint64_t F = x0;
+    int32_t n = 0;
+    uint32_t nrec = 0;
+    if (!sread(F + 0x250, c + 0x00, 4) || !sread(F + 0x2b0, c + 0x04, 4) || !sread(F + 0x358, c + 0x08, 4) ||
+        !sread(F + 0x388, c + 0x0c, 4) || !sread(F + 0x1528, c + 0x10, 1))
+        return;
+    memcpy(&n, c, 4), memcpy(&nrec, c + 0x0c, 4);
+    const uint64_t dm = rq(hos_img_addr(0x84ca5858));
+    if (!dm || !sread(dm, c + 0x14, 4)) return;
+    const uint64_t cfg = rq(x20 + 8);
+    if (!sread(cfg + 0x1a58, c + 0x18, 4) || !sread(x20 + 0xef8, c + 0x1c, 4)) return;
+    {
+        uint32_t ne = 0, on = 0;
+        memcpy(&ne, c + 0x1c, 4);
+        const uint64_t E = rq(x20 + 0xf00);
+        for (uint32_t k = 0; k < ne && k < 0x1000 && E; k++) {
+            uint8_t b = 0;
+            if (sread(E + 0x14ull * k + 0x10, &b, 1) && (b & 1)) on++;
+        }
+        memcpy(c + 0x20, &on, 4);
+    }
+    if (!sread(x1, c + 0x28, 0x30) || !sread(x2, c + 0x58, 0x40) || !sread(F + 0x152c, c + 0x98, 0x74)) return;
+    const int32_t nc = n > 1 ? n : 1;
+    const uint64_t sp_ = rq(F + 0x330), mg = rq(F + 0x378);
+    if (sp_) sread(sp_, c + 0x110, 4ull * (nc + 1 <= 16 ? nc + 1 : 16));
+    if (mg) sread(mg, c + 0x150, 4ull * (nc <= 16 ? nc : 16));
+    const uint64_t R0 = rq(F + 0x390);
+    for (uint32_t k = 0; k < nrec && k < kRgRecs && R0; k++) {
+        uint8_t *r = c + kRgHead + k * kRgRec;
+        const uint64_t R = R0 + 0x628ull * k;
+        if (!sread(R, r, 0x628)) return;
+        /* (the body R+0x80: lists +0x18 / +0x30 {u32 capacity, u32, items, i32 count}; per item slot (< capacity, < 32)
+           the polygon's {u32 capacity, i32 count}) */
+        uint8_t *b = r + 0x628;
+        for (int l = 0; l < 2; l++, b += 8 + kRgItems * 8) {
+            const uint64_t L = R + 0x80 + 0x18 + 0x18ull * l;
+            uint32_t cap = 0;
+            int32_t cnt = 0;
+            if (!sread(L, &cap, 4) || !sread(L + 0x10, &cnt, 4)) return;
+            memcpy(b, &cap, 4), memcpy(b + 4, &cnt, 4);
+            const uint64_t items = rq(L + 8);
+            for (uint32_t i = 0; i < cap && i < kRgItems && items; i++) {
+                const uint64_t P = rq(items + 8ull * i);
+                if (P) sread(P, b + 8 + 8 * i, 4), sread(P + 0x10, b + 8 + 8 * i + 4, 4);
+            }
+        }
+    }
+    hr.engine_block(0x20600 | (uint32_t)vb, pc, c, sizeof c);
+}
+
 /* (the cascade mask's inputs at 0x800a045c, the cascade path's gates: x24 the shape item, x2 the model's per-view record
    R (sp+0x188), w9 the variant byte e+5 (0x800a0448), w21 = e+5 & [sp+0xc0], [sp+0x128] the view. The path runs when
    R+0x1b bit 4 (0x800a045c) and w21 bit 5 (0x800a0460); then T = [sp+0x60] & e+5 (0x800a046c), [sp+0x60] being

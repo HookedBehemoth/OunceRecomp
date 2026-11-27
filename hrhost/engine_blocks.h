@@ -42,6 +42,7 @@ static const struct eb_entry { uint32_t id, span; const char *name; } s_eb[] = {
     {0x20300, 0x100, "the cascade cameras | k"},
     {0x20400, 0x100, "the cascade masks | view"},
     {0x20500, 0x100, "the sun shadow record | view"},
+    {0x20600, 0x100, "the sun shadow's cascade ranges inputs at sun_shadow_view_update | view"},
     {0x20900, 1, "the view records"},
     {0x20c00, 1, "the shape loop inputs (view 0)"},
     {0x20e00, 0x100, "the foliage manager's parameter blocks | k"},
