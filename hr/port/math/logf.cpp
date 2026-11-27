@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line (differential test: hr/port/tests/logf/)
+// Verified against 0x85750910 .. 0x857509e8 (+ tails 0x85750aa0, 0x85750ac0) by exhaustive differential test on 2026-11-27: 0 deviations fixed (all 2^32 inputs bitwise, qemu FPCR = 0; hr/port/tests/logf/)
 // math_logf 0x85750910..0x857509e8 and its tails f_85750aa0 / f_85750ac0: the sdk module's libm (likely Arm
 // optimized-routines' logf.c, I). Exactness: every fused step is std::fma in double, as the fmadd's; the one
 // float rounding is the final fcvt.

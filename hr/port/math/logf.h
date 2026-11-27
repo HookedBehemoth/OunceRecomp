@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line (differential test: hr/port/tests/logf/)
+// Verified against 0x85750910 .. 0x857509e8 (+ tails 0x85750aa0, 0x85750ac0) by exhaustive differential test on 2026-11-27: 0 deviations fixed (all 2^32 inputs bitwise, qemu FPCR = 0; hr/port/tests/logf/)
 // The engine's single-precision natural log, math_logf 0x85750910..0x857509e8 (the sdk module's libm logf, reached
 // through the PLT stub 0x83c61db0), with its error tails f_85750aa0 (division by zero) and f_85750ac0 (invalid).
 // It is the Arm optimized-routines logf: a 16-entry table of (1/c, log c) at g_85c7e6a0, a degree-3 polynomial in
