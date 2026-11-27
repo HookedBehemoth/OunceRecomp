@@ -3084,9 +3084,12 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             // (hr/submesh_runs.h), one draw each, from the pass's handed-over inputs (SceneInputs::pass_cull); else the
             // whole mesh)
             std::vector<std::pair<uint32_t, uint32_t>> runs;
-            // (an instanced model's items take draw_occlusion_gated_b 0x800955a0 instead, not ported: drawn whole,
-            // STOPGAP(submesh-runs-instanced))
-            const bool instanced = placed && instances[it.inst].template_matrices;
+            // (an instanced item ([SI] == 0x84c324d0, render_job_record 0x800876e8) is drawn by draw_occlusion_gated_b
+            // 0x800955a0: the whole LOD, no runs. Instance::instanced_items when handed over; else the model's being
+            // instanced, STOPGAP(submesh-runs-instanced))
+            const Instance* rin = placed ? &instances[it.inst] : nullptr;
+            const bool instanced = rin && (rin->shape_flags_given ? d.shape < rin->instanced_items.size() && rin->instanced_items[d.shape] != 0
+                                                                  : rin->template_matrices);
             const PassCull* pcull = ctx.res_shape && !d.strip && !instanced ? scene.pass_cull(layer) : nullptr;
             uint32_t path_flags = kPathFlagsUnknown;   // (the shape item's w[SI+0x54] when the mirror handed it over)
             if (placed && instances[it.inst].shape_flags_given && d.shape < instances[it.inst].path_flags.size())
@@ -3542,24 +3545,28 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 vkCmdSetDepthBias(cb, 1000.0f, dev.features.depthBiasClamp ? 0.005f : 0.0f, 5.0f);
             }
             // (the view's sun shadow F and A = ctx + 0xae0 as cull_cpu_shapes' cascade test reads them
-            // (port::cull::ShadowContext): F's cascade records from hr's planes, STOPGAP(cascade-planes-hr) (the
-            // engine's F, sun_shadow_cascade_setup 0x80733120 / cascade_planes_build 0x80731c40, is not handed over); the
-            // class functions the defaults (their writer U); the skip limits [ctx+0xd88 + 8k] 0, STOPGAP(cascade-cull-skip):
-            // not handed over)
+            // (port::cull::ShadowContext). F's cascade records [F+0x390] (cascade_planes_build 0x80731c40) are not handed
+            // over: hr's planes, STOPGAP(cascade-planes-hr). (The cascade jobs' cull volumes, SceneInputs::pass_cull(k),
+            // are not them: fed as the records they keep every caster in every cascade, as they are open towards the
+            // light.) F+0x2b0 is 2 (I: sun_shadow_cascade_ranges' selection with cfg +0x1bb8 set, STOPGAP(cascade-2b0)):
+            // the class functions are the inline defaults and the multi-part branch is not taken. The skip limits
+            // [ctx+0xd88 + 8k]: the handed-over skip words (skip_given), else -1.0, depth_shadow_set_init's default (C))
             port::cull::ShadowCascadePlanes cplanes[SunShadow::kCascades];
             port::cull::SunShadow cF;
             port::cull::ShadowContext cA;
             constexpr uint64_t kDefaultSphereTest = 1;   // (an address stand-in for the default [g_84cb5928]: the inline test runs)
             if (sun && layer >= 0 && !static_layer) {
                 for (int c = 0; c < SunShadow::kCascades; c++) {
+                    const PassCull* cv = scene.pass_cull(c);
                     cplanes[c].plane_count = sun->plane_count[c];
                     for (int j = 0; j < SunShadow::kMaxPlanes; j++) std::memcpy(cplanes[c].planes[j], sun->planes[c][j], 16);
+                    cA.cascade_skip_limit[c] = cv && cv->skip_given ? cv->cascade_skip : -1.0f;
                 }
                 cF.box_test_fn = port::cull::kDefaultCascadeBoxTest, cF.sphere_test_fn = kDefaultSphereTest;
                 cF.cascade_count = SunShadow::kCascades, cF.planes_count = SunShadow::kCascades, cF.cascade_planes = cplanes;
+                cF.unk_2b0 = 2;
                 cA.shadow_count = 1, cA.shadows = &cF;
             }
-            std::vector<float> part_boxes;
             for (const Item& it : items) {
                 if (it.d->translucent || it.d->depth[k] < 0) continue;
                 // (DrawSet: a draw the view tests leave out is drawn when a 'world' or 'once' entry takes it, g_drawset_culled)
@@ -3578,47 +3585,41 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                 // (with the static depth shadow, the cascades leave out the Bakeable actors (I: the
                 // Kokiri capture's cascades hold only the others: plants, billboard trees, signs, Link))
                 if (!static_layer && layer >= 0 && stat && instances[it.inst].static_cascade_skip) continue;
-                // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a069c), port::cull::cascade_sphere_bits /
-                // cascade_box_test: the record is in cascade k when its bit k is set. The sphere: the shape's record
+                // (cull_cpu_shapes 0x8009bb80's per-cascade test (0x800a0464..0x800a069c), port::cull::cascade_sphere_bits:
+                // the record is in cascade k when its bit k is set. The sphere: the shape's record
                 // [[model+0x100] + shape x 0x70 + 0x38], shape_sphere_world_update's through the model's matrix buffer
                 // (GpuModel::shape_rec), the placed record for an instanced model too (STOPGAP(cascade-cull-instanced):
                 // its template's record dropped shapes the game draws in verify_hf_batch15's cascades); Draw::fixed_rec:
-                // the terrain's record, its template's bones (terrain.cpp). T, the model's cascade bits & the variant
-                // byte e+5, is taken as all three cascades, STOPGAP(cascade-mask-t): neither is handed over. The
-                // multi-part branch: LOD 0 has >= 2 submeshes (the shape has LOD meshes) and F+0x2b0 != 2 (not handed
-                // over: taken as not 2): each part's box from [entry+0x40] (shape_item_part_box_get 0x83607670: LOD 0's
-                // boxes, each axis sorted), submesh_world_boxes with the draw's shape world. A skinned shape's boxes are U
-                // (submesh_boxes_world_update writes none): its sphere is tested, STOPGAP(cascade-parts-skinned))
+                // the terrain's record, its template's bones (terrain.cpp). T: Instance::cascade_t (the model's cascade
+                // bits & the variant byte e+5). With F+0x2b0 == 2 (see F) the multi-part branch (cascade_box_test over
+                // the part boxes) is not taken)
                 if (!static_layer && layer >= 0 && sun && it.inst != kNoInstance && (it.d->fixed_rec || it.d->sphere[3] >= 0)) {
                     const Instance& in = instances[it.inst];
-                    const Shape* rs = nullptr;
-                    if (const auto& rm = it.m->res().models; !it.d->fixed_rec && !rm.empty() && it.d->shape < rm[0].shapes.size()) rs = &rm[0].shapes[it.d->shape];
                     uint32_t bits = 0;
                     bool tested = false;
-                    if (rs && !rs->encoded && !rs->meshes.empty() && rs->meshes[0].submeshes.size() >= 2 && rs->skin_count == 0) {
-                        DrawContext wc;
-                        if (12 * (it.d->shape + 1) <= in.shape_world.size())
-                            std::memcpy(wc.world, in.shape_world.data() + 12 * it.d->shape, sizeof wc.world), std::memcpy(wc.world_offset, in.world_offset, sizeof wc.world_offset);
-                        else if (identity34(in.world)) std::memcpy(wc.world, it.d->world, sizeof wc.world);
-                        else instance_world(in, it.d->world, wc);
-                        if (submesh_world_boxes(*rs, wc.world, wc.world_offset, part_boxes)) {
-                            const size_t n = rs->meshes[0].submeshes.size();
-                            float box[6];
-                            for (size_t p = 0; p < n; p++) {
-                                const float* b = &part_boxes[8 * p];
-                                for (int a = 0; a < 3; a++) {
-                                    const float lo = b[a], hi = b[4 + a];
-                                    box[a] = hi <= lo ? hi : lo, box[3 + a] = hi <= lo ? lo : hi;
-                                }
-                                bits |= port::cull::cascade_box_test(cA, 1.0f, 0, box, 0, 0x7) & 0xff;
+                    // TMPDIAG(cascade-ab): HR_CASCADE_OLD=1 hr's former sphere test only, =2 the port's sphere test only
+                    static const int cascade_old = std::getenv("HR_CASCADE_OLD") ? std::atoi(std::getenv("HR_CASCADE_OLD")) : 0;
+                    if (cascade_old == 1) {
+                        float rec[4];
+                        const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
+                        bits = 0x7;
+                        for (int c = 0; have && c < SunShadow::kCascades; c++) {
+                            bool inside = rec[3] > 0;
+                            for (int i = 0; inside && i < sun->plane_count[c] && i < SunShadow::kMaxPlanes; i++) {
+                                const float* pl = sun->planes[c][i];
+                                if (pl[0] * rec[0] + pl[1] * rec[1] + pl[2] * rec[2] - pl[3] > rec[3]) inside = false;
                             }
-                            tested = true;
+                            if (!inside) bits &= ~(1u << c);
                         }
+                        tested = true;
                     }
                     if (!tested) {
                         float rec[4];
                         const bool have = it.d->fixed_rec ? (std::copy(it.d->rec, it.d->rec + 4, rec), true) : it.m->shape_rec(it.d->shape, in.world, rec);
-                        bits = have ? port::cull::cascade_sphere_bits(cA, 0, 0x7, rec, 0, kDefaultSphereTest) : 0x7;
+                        // (T: the handed-over per-shape mask when given, else all three cascades, STOPGAP(cascade-mask-t))
+                        uint32_t T = 0x7;
+                        if (!it.d->fixed_rec && in.cascade_mask_given && it.d->shape < in.cascade_t.size()) T = in.cascade_t[it.d->shape];
+                        bits = have ? port::cull::cascade_sphere_bits(cA, 0, T, rec, 0, kDefaultSphereTest) : T;
                     }
                     if (!(bits >> layer & 1)) culled = true;
                 }
@@ -4394,7 +4395,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
                         (out ? culled : kept)++;
                         if (out) continue;
                         for (const Draw& d : instances[i].model->cube_draws)
-                            if (((d.cube_faces >> face) & 1) && !draw_one(Item{instances[i].model, &d, 0, i}, d, -1, false)) break;
+                            if (((d.cube_faces >> face) & 1) && !draw_one(Item{instances[i].model, &d, 0, i}, d, SceneInputs::kPassCullCube, false)) break;
                     }
                 cube_face_ = false;
                 cube_face_draws_[face] = st.draws - before;
@@ -5522,7 +5523,7 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
             const bool culled = it.inst != kNoInstance && view_culled[it.inst];
             if (culled && !(drawset_pass() && !it.d->fixed_rec)) continue;
             g_drawset_culled = culled;
-            const bool drawn = draw_one(it, *it.d, -1, true);
+            const bool drawn = draw_one(it, *it.d, SceneInputs::kPassCullColour, true);
             g_drawset_culled = false;
             if (!drawn) break;
         }
