@@ -51,7 +51,7 @@ hr_port_tu_lib = static_library('hr_port_tu', files(
     'render/draw_bind_object_ubo.cpp', 'render/draw_precompiled_c.cpp',
     'shadow/cascade_pass_key.cpp', 'shadow/sun_shadow_pass.cpp', 'shadow/sun_shadow_cascades.cpp',
     'render/record_loop_plain.cpp', 'render/ubo_object_bind.cpp', 'render/instance_draws.cpp',
-    'water/water_volume_list.cpp'),
+    'water/water_volume_list.cpp', 'env/param_walk.cpp', 'env/env_update.cpp'),
   cpp_args: ['-std=c++20', '-O2', '-g', '-Wall', '-Wextra', '-Wno-unused-parameter', '-ffp-contract=off',
              '-fno-fast-math'],
   include_directories: include_directories('..'),
