@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x800955a0 .. 0x80099440 by line on 2026-11-27: 0 deviations fixed
 //
 // The structs and constants draw_occlusion_gated_b 0x800955a0 (render/occlusion_gated_draw.h) reads beyond
 // render/job_record_types.h: the drawer table and its index bits, the extra fields of the recorder's context and of the

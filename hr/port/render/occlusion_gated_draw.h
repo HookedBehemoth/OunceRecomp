@@ -1,4 +1,4 @@
-// UNVERIFIED: not yet verified line by line
+// Verified against 0x800955a0 .. 0x80099440 by line on 2026-11-27: 0 deviations fixed
 //
 // Translation unit: render/ is one engine neighbourhood, 0x8007fe60..0x800acf98 (render/job_scheduler,
 // render/job_record, render/cull_cpu_shapes: the functions in it lie 0-8 apart, the gaps are the huge functions). This
@@ -56,7 +56,8 @@ void uniform_object_bind(uint64_t function, const UniformObject* obj, uint64_t c
                          uint64_t address, uint64_t size);
 /// nvnCommandBufferBindUniformBuffer ([[g_84cadb38]] / [[0x84d67c78]], the same pfn slot): cmd+0x10 = 1 is stored
 /// first; for the stages vertex, fragment, geometry, task, mesh the engine writes the method words inline instead when
-/// w[[g_84ca2dd8]] != 0 and 0x14 bytes are free (0xc with size 0), e.g. 0x80096df8..0x80096e44
+/// w[[g_84ca2dd8]] != 0 and 0x14 bytes are free (it writes 0xc bytes for size 0), e.g. 0x80096df8..0x80096e44;
+/// compute and stage 8 always call
 void command_bind_uniform_buffer(uint64_t cmd, ShaderStage stage, int32_t slot, uint64_t address, uint64_t size);
 /// nvnCommandBufferBindStorageBuffer ([[g_84cadb40]] / [[0x84d67ca0]], the same pfn slot); no inline form, no store
 void command_bind_storage_buffer(uint64_t cmd, ShaderStage stage, int32_t slot, uint64_t address, uint64_t size);

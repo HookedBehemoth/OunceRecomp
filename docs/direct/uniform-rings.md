@@ -16,7 +16,7 @@ game run was made for this page.
 | Persistent object blocks | `ubo_object_pool_alloc`, through `ubo_object_block_alloc` and `ubo_heap_block_alloc`, into `gpu_pool_create`'s general pools (flags 0x22: CPU-uncached, GPU-cached) | their owners, in place (below) | `ubo_object_bind_uniform`, `draw_material_bind`, the model shape draw, `draw_deformable_model` | about 40 to 60 KB written a frame; 0.55 to 0.97 MB of distinct content bound |
 | The dynamic ring | `agl_dynamic_uniform_block_init` (from `dta_create`): one 16 MB block | `ubo_ring_16mb`, which copies the caller's data in when it allocates | `ubo_object_bind_uniform` | about 26 allocations a frame of 256 to 1,280 bytes (compute and pass constants) |
 | Inline updates | the 64 KB block that `dta_create` makes | `nvnCommandBufferUpdateUniformBuffer` in the command stream: about 80 a frame, 2 KB | the 2D and layout path | the back end applies them in GPU order; the CPU never writes the block |
-| Transient buffers | `ubo_transient_buffer_wrap` | | | none: its 1,890 wraps a frame are report slots and storage, never uniform buffers |
+| Transient buffers | `cull_query_block_alloc` (0x8366d570), also inlined in `cull_instances_view_e111` (0x83647b20, formerly mislabelled `ubo_transient_buffer_wrap`) | | | none: the 1,890 a frame counted at 0x83647b20 are report slots and storage, never uniform buffers (that address is the per-view instance cull, whose inlined query block allocation wraps the report slots) |
 
 **Object blocks.** A ubo object holds `copies × elements` members of an aligned size in one block. Its byte at +0x4a
 holds the copy count in the low nibble and the current copy in the high nibble. Each owner flips the current copy

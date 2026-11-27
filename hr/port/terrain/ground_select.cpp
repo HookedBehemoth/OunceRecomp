@@ -1,6 +1,6 @@
 // Verified against 0x807f75e0 .. 0x807fad78 (ported parts), 0x807fb000 .. 0x807fc118 by line on 2026-11-27: 2 deviations fixed
 //   tera_ground_node_test: the half bit's range is read through args->context (+0x28), as the engine does
-//   tera_ground_select: the level bias's log is the engine's math_logf (PLT 0x83c61db0, an extern), not std::log
+//   tera_ground_select: the level bias's log is the engine's math_logf (PLT 0x83c61db0, port/math/logf.h), not std::log
 // The Ground stage's patch selection (tera_ground_select 0x807f75e0, tera_ground_node_test 0x807fb000); the
 // overview is in terrain/ground_select.h. Exactness: std::fma exactly at the engine's fmadd / fmsub / fmla, the A64
 // NaN rule at every branch (taken on NaN for ne, lt, le, hi, pl; not for eq, ge, gt, ls, mi), the engine's own

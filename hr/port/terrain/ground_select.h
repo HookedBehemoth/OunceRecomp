@@ -1,5 +1,5 @@
 // Verified against 0x807f75e0 .. 0x807fad78 (ported parts), 0x807fb000 .. 0x807fc118 by line on 2026-11-27: 2 deviations fixed
-//   (see ground_select.cpp; the header gained the math_logf extern)
+//   (see ground_select.cpp; math_logf is port/math/logf.h)
 // The TeraTerrain Ground stage's patch selection: span 0x807f75e0..0x807fc11c, the stage's vfunc +0x40
 // tera_ground_select (0x807f75e0), the seam list sort f_807fae40 (0x807fae40, not ported here) and
 // tera_ground_node_test (0x807fb000). Likely original unit: the Ground stage class of TeraTerrain (I).
@@ -19,6 +19,8 @@
 #pragma once
 
 #include <cstdint>
+
+#include "port/math/logf.h"
 
 namespace hr::port::terrain {
 
@@ -387,8 +389,8 @@ struct TeraHeightSamplerBounded {
 
 // ---- engine functions the integration defines ----
 
-/// math_logf 0x83c61db0 (PLT, libm logf): the level bias's natural log
-float math_logf(float x);
+/// math_logf 0x83c61db0 (PLT to the sdk's logf 0x85750910): the level bias's natural log, ported in port/math/logf.h
+using math::math_logf;
 uint32_t nvn_memory_pool_get_flags(NvnMemoryPool* pool);
 void nvn_memory_pool_invalidate_mapped_range(NvnMemoryPool* pool, int64_t offset, int64_t size);
 /// g_83f47b44 + 21 * format: the texture format table's entry (21 bytes)
