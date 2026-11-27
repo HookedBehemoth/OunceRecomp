@@ -1,0 +1,50 @@
+# The default runs of hr/port/tests/run.sh: one line per test, tab-separated.
+#   test       the directory under hr/port/tests/
+#   emu args   the arguments after the cases file ({seed} is replaced; {cases2} names a second cases file)
+#   host args  the host's arguments ({cases}, {cases2})
+#   sources    the .cpp files compiled with the test's host.cpp (globs allowed)
+# Every host builds with: g++ -std=c++20 -O2 -ffp-contract=off -fno-fast-math -ffunction-sections -fdata-sections
+#   -fuse-ld=lld -Wl,--gc-sections -Ihr
+a64_arith	200000 {seed}	{cases}	-
+byml_dict	20000 {seed}	{cases}	hr/port/param/byml_dict.cpp
+cascade_light_basis	20000 {seed}	{cases}	hr/port/shadow/cascade_light_basis.cpp hr/port/math/look_at.cpp
+cascade_planes_build	20000 {seed}	{cases}	hr/port/shadow/cascade_planes_build.cpp
+cascade_target	100000 {seed}	{cases}	hr/port/shadow/sun_shadow_cascade_target.cpp
+cull_bookkeeping	4000 {seed}	{cases}	hr/port/cull/bookkeeping.cpp
+cull_shapes_blocks	5000 {seed}	{cases}	hr/port/render/cull_cpu_shapes.cpp
+cull_view_setup	2000 {seed}	{cases}	hr/port/cull/view_setup.cpp
+frustum_set	20000 200000 {seed} 20000 20000	{cases}	hr/port/view/frustum.cpp hr/port/math/tanf.cpp hr/port/math/rem_pio2_large.cpp
+gather_list_reset	5000 {seed}	{cases}	hr/port/foliage/gather_list_reset.cpp
+instance_setup_entry	20000 {seed}	{cases}	hr/port/model/instance_setup_entry.cpp hr/port/model/variant_flag.cpp
+instance_setup_tail	20000 {seed}	{cases}	hr/port/model/instance_setup_tail.cpp
+job_context	2000 {seed}	{cases}	hr/port/render/job_context.cpp
+light_camera	20000 20000 {seed}	{cases}	hr/port/shadow/light_camera.cpp
+local_shadow_sources	20000 20000 5000 20000 {seed}	{cases}	hr/port/shadow/local_shadow_sources.cpp hr/port/shadow/local_shadow_entry.cpp
+lod_table_write	50000 {seed}	{cases}	hr/port/model/lod_table_write.cpp
+occluder_build	1500 {seed}	{cases}	hr/port/cull/occluder_build.cpp hr/port/cull/depth_grid.cpp hr/port/view/view_camera_m23.cpp hr/port/math/logf.cpp
+param_id_lookup	5000 {seed}	{cases}	hr/port/foliage/param_id_lookup.cpp
+probe_point_update	{cases2} 20000 {seed}	{cases} {cases2}	hr/port/model/probe_point_update.cpp hr/port/foliage/param_id_lookup.cpp
+rem_pio2_large	50000 {seed}	{cases}	hr/port/math/rem_pio2_large.cpp
+shape_item_getters	20000 {seed}	{cases}	hr/port/model/shape_item_getters.cpp
+shootbranch_params	300 {seed}	{cases}	hr/port/foliage/shootbranch_params.cpp hr/port/foliage/shoot_params.cpp hr/port/foliage/tex_params.cpp hr/port/foliage/param_id_lookup.cpp
+sun_shadow_cascade_setup	20000 {seed}	{cases}	hr/port/shadow/sun_shadow_cascade_setup.cpp hr/port/shadow/cascade_planes_build.cpp
+sun_shadow_lispsm_fit	3000 {seed}	{cases}	hr/port/shadow/sun_shadow_lispsm_fit.cpp hr/port/math/look_at.cpp hr/port/math/mtx44_inverse.cpp
+sun_shadow_slice_body	2000 {seed}	{cases}	hr/port/shadow/sun_shadow_slice_body.cpp hr/port/math/mtx44_inverse.cpp
+sun_shadow_vsm_pass	20000 {seed}	{cases}	hr/port/shadow/sun_shadow_vsm_pass.cpp
+terrain_grid_mesh	3000 {seed}	{cases}	hr/port/terrain/grid_mesh.cpp
+terrain_height_bounds	3000 {seed}	{cases}	hr/port/terrain/height_bounds.cpp
+terrain_height_view	20000 {seed}	{cases}	hr/port/terrain/height_sample.cpp hr/port/terrain/view_setup.cpp hr/port/math/logf.cpp
+terrain_mip_levels	3000 {seed}	{cases}	hr/port/terrain/normalmap_draw.cpp
+terrain_normalmap	200000 {seed}	{cases}	hr/port/terrain/normalmap_draw.cpp
+terrain_normalmap_pass	5000 {seed}	{cases}	hr/port/terrain/normalmap_draw.cpp
+terrain_resource_slots	3000 {seed}	{cases}	hr/port/terrain/resource_slots.cpp
+terrain_view_mask	20000 20000 20000 20000 {seed}	{cases}	hr/port/terrain/view_mask.cpp hr/port/render/cull_cpu_shapes.cpp
+terrain_view_ranges	8000 {seed}	{cases}	hr/port/terrain/view_ranges.cpp
+vfx_bind	5000 {seed}	{cases}	hr/port/vfx/gfx_bind.cpp hr/port/vfx/gsys_blend.cpp hr/port/vfx/agl_bind.cpp hr/port/vfx/vertex_bind.cpp hr/port/vfx/emitter_buffers.cpp
+vfx_draw_list	5000 {seed}	{cases}	hr/port/vfx/draw_method.cpp hr/port/vfx/gsys_callback.cpp hr/port/vfx/system_callbacks.cpp hr/port/vfx/eset_draw.cpp hr/port/vfx/emitter_draw.cpp hr/port/vfx/renderer_module.cpp hr/port/vfx/particle_renderer.cpp hr/port/vfx/mesh.cpp hr/port/vfx/renderer_setup.cpp hr/port/vfx/agl_bind.cpp hr/port/vfx/emitter_buffers.cpp hr/port/vfx/gfx_bind.cpp hr/port/vfx/gsys_blend.cpp hr/port/vfx/renderer_bind.cpp hr/port/vfx/renderer_state.cpp hr/port/vfx/vertex_bind.cpp hr/port/vfx/view_block_upload.cpp
+vfx_emitter	20000 {seed}	{cases}	hr/port/vfx/eset_draw.cpp hr/port/vfx/emitter_draw.cpp hr/port/vfx/renderer_module.cpp hr/port/vfx/particle_renderer.cpp hr/port/vfx/renderer_setup.cpp hr/port/vfx/mesh.cpp hr/port/vfx/agl_bind.cpp hr/port/vfx/emitter_buffers.cpp hr/port/vfx/gfx_bind.cpp hr/port/vfx/gsys_blend.cpp hr/port/vfx/renderer_bind.cpp hr/port/vfx/renderer_state.cpp hr/port/vfx/vertex_bind.cpp hr/port/vfx/view_block_upload.cpp
+vfx_pass_water	5000 {seed}	{cases}	hr/port/vfx/pass_water.cpp hr/port/vfx/view_kind_method.cpp
+vfx_renderer_bind	20000 {seed}	{cases}	hr/port/vfx/*.cpp
+view_slots_env_write	20000 {seed}	{cases}	hr/port/water/view_slots_env_write.cpp
+water_surface_sim_update	5000 {seed}	{cases}	hr/port/water/surface_sim_update.cpp
+terrain_texture_format	3000 {seed}	{cases}	hr/port/terrain/texture_format.cpp

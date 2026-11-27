@@ -37,8 +37,10 @@ void cascade_light_basis_type2(const CascadeFitState& state, float light_view[12
 /// shadow/sun_shadow_slice_body.cpp (README row 28c; the singular-inverse frame residue passed as zeros, I)
 void sun_shadow_slice_body(CascadeFitRecord& record, const float camera_view[12], const float camera_proj[16],
                            float near_distance, float far_distance);
-/// sun_shadow_lispsm_fit 0x80733be0 (x0 R, x1 R+0x2e8, w2 1, x3 &g_83f4990c (an int32 1), d0 = d1 = 0): fits
-/// R+0x2e8 / R+0x318 (I: it writes the record's matrices; read back from the record)
+/// sun_shadow_lispsm_fit 0x80733be0 (x0 R, x1 R+0x2e8, w2 1, x3 &g_83f4990c (an int32 1), d0 = d1 = 0): the plain box
+/// fit of the light projection (type [g_84ca2d48][1] = 1) into R+0x238 / R+0x268 and R+0x618..0x627. Ported:
+/// shadow/sun_shadow_lispsm_fit.cpp (README row 28d; hook left: graphics_depth_mode, [[g_84ca5858]]; the type-0
+/// singular residue passed as zeros, I)
 void sun_shadow_lispsm_fit(CascadeFitRecord& record, float* camera_view, uint32_t w2, const int32_t* x3, float s0,
                            float s1);
 

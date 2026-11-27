@@ -1,7 +1,6 @@
 // The port side of the lod_table_write test: runs hr/port/model/lod_table_write.cpp on emu.py's cases and compares
-// Q+0x34 and every view table (whole, bitwise: the three written floats NaN sign and payload included) and Q's other bytes (unchanged).
-// Build (repository root): g++ -std=c++20 -O2 -ffp-contract=off -Ihr hr/port/tests/lod_table_write/host.cpp
-//   hr/port/model/lod_table_write.cpp -o /tmp/lodt && /tmp/lodt <cases.bin>
+// Q+0x34 and every view table (whole, bitwise: the three written floats NaN sign and payload included) and Q's other
+// bytes (unchanged). Run: hr/port/tests/run.sh lod_table_write [seed] (builds with the sources in tests.tsv).
 #include <cstdio>
 #include <cstring>
 #include <vector>

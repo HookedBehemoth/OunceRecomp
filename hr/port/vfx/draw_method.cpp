@@ -16,6 +16,8 @@
 #include <cstring>
 
 #include "port/a64.h"
+#include "port/math/a64_arith.h"
+#include "port/math/a64_fused.h"
 #include "port/vfx/eset_draw.h"
 
 namespace hr::port::vfx {
@@ -99,11 +101,11 @@ void vfx_draw_by_method(const VfxFogSet& fog, VfxGfxContext* gfx, uint32_t index
     std::memcpy(cb.view, V + 0x480, 0x30);
     std::memcpy(cb.projection, V + 0x628, 0x40);
     const float(&m)[3][4] = cb.view;
-    // 0x8027c1b8..0x8027c218: fmul, fmla, fnmadd per axis. fnmadd d = n, m, a is round(-(n * m) - a): fma(-n, m, -a),
-    // not -fma(n, m, a) (an exact zero sum is +0, not -0)
-    cb.eye[0] = std::fma(-m[2][3], m[2][0], -std::fma(m[1][0], m[1][3], m[0][0] * m[0][3]));
-    cb.eye[1] = std::fma(-m[2][1], m[2][3], -std::fma(m[1][3], m[1][1], m[0][1] * m[0][3]));
-    cb.eye[2] = std::fma(-m[2][2], m[2][3], -std::fma(m[1][3], m[1][2], m[0][2] * m[0][3]));
+    // 0x8027c1b8..0x8027c218: fmul, fmla, fnmadd per axis, in math/a64_arith.h's A64 operations (NaN results are A64's;
+    // fnmadd negates n and a before the fused step, so an exact zero sum is +0, not -0)
+    cb.eye[0] = a64::fnmadd(m[2][3], m[2][0], a64::fmadd(m[1][0], m[1][3], a64::fmul(m[0][0], m[0][3])));
+    cb.eye[1] = a64::fnmadd(m[2][1], m[2][3], a64::fmadd(m[1][3], m[1][1], a64::fmul(m[0][1], m[0][3])));
+    cb.eye[2] = a64::fnmadd(m[2][2], m[2][3], a64::fmadd(m[1][3], m[1][2], a64::fmul(m[0][2], m[0][3])));
     cb.width = (float)width;                                               // ucvtf
     cb.height = (float)height;
     cb.near_84 = load<float>(V, 0x6a8);                                    // stur x11 = [V+0x6a8] (8 bytes)
@@ -204,11 +206,11 @@ void vfx_draw_scene_method(VfxDrawView& view, VfxGfxContext* gfx, const VfxViewS
     std::memcpy(cb.view, R, 0x30);
     std::memcpy(cb.projection, R + 0x1a8, 0x40);
     const float(&m)[3][4] = cb.view;
-    const float n13 = -m[1][3];
-    // 0x8027c58c..0x8027c5c4: fmul, then fmls twice (fused subtract of the product)
-    cb.eye[0] = std::fma(-m[2][0], m[2][3], std::fma(-m[0][0], m[0][3], n13 * m[1][0]));
-    cb.eye[1] = std::fma(-m[2][3], m[2][1], std::fma(-m[0][3], m[0][1], n13 * m[1][1]));
-    cb.eye[2] = std::fma(-m[2][3], m[2][2], std::fma(-m[0][3], m[0][2], n13 * m[1][2]));
+    const float n13 = a64::fneg(m[1][3]);                                  // fneg s3
+    // 0x8027c58c..0x8027c5c4: fmul, then fmls twice (fmls d, n, m = FPMulAdd(d, -n, m): a64 fmsub(n, m, d))
+    cb.eye[0] = a64::fmsub(m[2][0], m[2][3], a64::fmsub(m[0][0], m[0][3], a64::fmul(n13, m[1][0])));
+    cb.eye[1] = a64::fmsub(m[2][3], m[2][1], a64::fmsub(m[0][3], m[0][1], a64::fmul(n13, m[1][1])));
+    cb.eye[2] = a64::fmsub(m[2][3], m[2][2], a64::fmsub(m[0][3], m[0][2], a64::fmul(n13, m[1][2])));
     cb.camera_extra = R + 0x60;
 
     const uint32_t mflags = mgr->flags;                                    // [x0+0x1378], x0 = mgr

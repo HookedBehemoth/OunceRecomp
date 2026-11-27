@@ -69,7 +69,10 @@ bool rdn(FILE* f, void* p, size_t n) { return std::fread(p, 1, n, f) == n; }
 
 bool same_word(uint32_t a, uint32_t b) { return a == b; }
 
-/// The words of a region compared bitwise; prints the first difference
+/// The case reports printed: the first 20 differing cases; every section is still run and counted after them
+long g_printed = 0;
+
+/// The words of a region compared bitwise; prints the first difference (of the first 20 differing cases)
 bool compare(const char* what, const uint8_t* eng, const uint8_t* port, size_t n, std::initializer_list<size_t> raw,
              long c) {
     for (size_t o = 0; o < n; o += 4) {
@@ -78,7 +81,7 @@ bool compare(const char* what, const uint8_t* eng, const uint8_t* port, size_t n
         bool r = false;
         for (size_t x : raw) r |= x == o;
         if (r ? a != b : !same_word(a, b)) {
-            std::printf("case %ld: %s+0x%zx engine %08x port %08x\n", c, what, o, a, b);
+            if (g_printed < 20) std::printf("case %ld: %s+0x%zx engine %08x port %08x\n", c, what, o, a, b);
             return false;
         }
     }
@@ -131,7 +134,7 @@ int main(int argc, char** argv) {
         if (large) ++skipped;   // through f_857528c0 (counted, compared)
         bool ok = compare("P", pe, reinterpret_cast<const uint8_t*>(P_AT), 0xf0, {0, 4, 8, 0x8c}, c) &&
                   compare("F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0, 4, 0x268, 0x26c}, c);
-        if (ok && !(g_log == elog)) {
+        if (ok && !(g_log == elog) && g_printed < 20) {
             std::printf("case %ld: hook log differs (engine %zu calls, port %zu)\n", c, elog.size(), g_log.size());
             for (size_t i = 0; i < std::max(elog.size(), g_log.size()); ++i) {
                 const Entry z{99, {}};
@@ -141,12 +144,9 @@ int main(int argc, char** argv) {
                             (unsigned long)a.a[1], (unsigned long)a.a[2], (unsigned long)a.a[3], b.id,
                             (unsigned long)b.a[0], (unsigned long)b.a[1], (unsigned long)b.a[2], (unsigned long)b.a[3]);
             }
-            ok = false;
         }
-        if (!ok && ++bad > 20) {
-            std::printf("stopped after 20 differing cases (the tanf section not run)\n");
-            return 1;
-        }
+        if (ok && !(g_log == elog)) ok = false;
+        if (!ok) ++bad, ++g_printed;
     }
     long tbad = 0;
     for (uint32_t i = 0; i < nt; ++i) {
@@ -173,7 +173,7 @@ int main(int argc, char** argv) {
                 frustum_from_projection(F, bits_f(sc[0]), bits_f(sc[1]), bits_f(sc[2]), bits_f(sc[3]),
                                 mode & 1 ? F.projection : mm, mode & 2 ? F.offset : oo);
         if (large) ++pskipped;
-        if (!compare("projection F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c) && ++pbad > 20) break;
+        if (!compare("projection F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c)) ++pbad, ++g_printed;
     }
     uint32_t no;
     if (!rd(f, no)) return std::printf("short ortho section\n"), 1;
@@ -188,7 +188,7 @@ int main(int argc, char** argv) {
         alignas(16) float mm[4][4];
         std::memcpy(mm, mb, 64);
         frustum_ortho_corners(*reinterpret_cast<Frustum*>(F_AT), mm, w2);
-        if (!compare("ortho F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c) && ++obad > 20) break;
+        if (!compare("ortho F", fe, reinterpret_cast<const uint8_t*>(F_AT), 0x270, {0x268}, c)) ++obad, ++g_printed;
     }
     std::printf("%u frustum cases, %ld differ (%ld through the large tanf reduction); %u tanf cases, %ld differ; "
                 "%u frustum_from_projection cases, %ld differ (%ld through the large reduction); %u f_8035bf10 cases, %ld differ\n", n,

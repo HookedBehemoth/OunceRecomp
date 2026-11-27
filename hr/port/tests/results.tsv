@@ -1,0 +1,12 @@
+date	test	seed	cases	differ	reached/total	caught/planted
+2026-11-27	local_shadow_sources	1	65000	0	-	-
+2026-11-27	local_shadow_sources	2	65000	0	-	-
+2026-11-27	local_shadow_sources	3	65000	0	-	-
+2026-11-27	lod_table_write	1	50000	0	-	-
+2026-11-27	lod_table_write	2	50000	0	-	-
+2026-11-27	lod_table_write	3	50000	0	-	-
+2026-11-27	vfx_pass_water	1	25000	0	-	-
+2026-11-27	vfx_pass_water	2	25000	0	-	-
+2026-11-27	terrain_view_mask	1	80000	0	-	-
+2026-11-27	vfx_pass_water	3	25000	0	-	-
+2026-11-27	terrain_view_mask	2	80000	0	-	-

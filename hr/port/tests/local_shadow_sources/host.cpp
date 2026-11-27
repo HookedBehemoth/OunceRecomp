@@ -172,7 +172,8 @@ int main(int, char** argv) {
             bad[3]++;
         }
     }
-    std::printf("sources: %u cases, %d differ; bounds: %u, %d differ; rect: %u, %d differ; end: %u, %d differ\n",
+    std::printf("sources: %u cases, %d differ; bounds: %u cases, %d differ; rect: %u cases, %d differ; "
+                "end: %u cases, %d differ\n",
                 n[0], bad[0], n[1], bad[1], n[2], bad[2], n[3], bad[3]);
     return bad[0] || bad[1] || bad[2] || bad[3];
 }

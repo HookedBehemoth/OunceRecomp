@@ -8,6 +8,8 @@
 #include <cstring>
 
 #include "port/a64.h"
+#include "port/math/a64_arith.h"
+#include "port/math/a64_fused.h"
 #include "port/vfx/draw_method.h"
 
 namespace hr::port::vfx {
@@ -90,11 +92,12 @@ void vfx_draw_view_kind_method(const VfxDrawView& view, VfxGfxContext* gfx, uint
     cb.camera_extra = camera;                                              // str x21 [sp,#0xd0]
     cb.unk_a8 = value_a8;                                                  // [sp,#0xd8]
     const float(&m)[3][4] = cb.view;
-    const float n13 = -m[1][3];
-    // 0x8027b974..0x8027b9a0: fneg, fmul, then fmls twice per axis (scene_method's 0x8027c58c..0x8027c5c4 shape)
-    cb.eye[0] = std::fma(-m[2][0], m[2][3], std::fma(-m[0][0], m[0][3], n13 * m[1][0]));
-    cb.eye[1] = std::fma(-m[2][3], m[2][1], std::fma(-m[0][3], m[0][1], n13 * m[1][1]));
-    cb.eye[2] = std::fma(-m[2][3], m[2][2], std::fma(-m[0][3], m[0][2], n13 * m[1][2]));
+    const float n13 = a64::fneg(m[1][3]);                                  // fneg s4
+    // 0x8027b974..0x8027b9a0: fneg, fmul, then fmls twice per axis (scene_method's 0x8027c58c..0x8027c5c4 shape;
+    // fmls d, n, m = FPMulAdd(d, -n, m): a64 fmsub(n, m, d), NaN results A64's)
+    cb.eye[0] = a64::fmsub(m[2][0], m[2][3], a64::fmsub(m[0][0], m[0][3], a64::fmul(n13, m[1][0])));
+    cb.eye[1] = a64::fmsub(m[2][3], m[2][1], a64::fmsub(m[0][3], m[0][1], a64::fmul(n13, m[1][1])));
+    cb.eye[2] = a64::fmsub(m[2][3], m[2][2], a64::fmsub(m[0][3], m[0][2], a64::fmul(n13, m[1][2])));
 
     // 0x8027b9ac..0x8027b9e4: the size of Depth32_1 ([[G]+0xd0] re-read), ucvtf
     const VfxAglTexture* size_tex = prims.depth32_1;

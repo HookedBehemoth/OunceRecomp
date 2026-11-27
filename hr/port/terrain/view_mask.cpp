@@ -13,14 +13,24 @@
 #include <cstring>
 
 #include "port/a64.h"
+#include "port/math/a64_arith.h"
+#include "port/math/a64_fused.h"
 #include "port/render/cull_cpu_shapes.h"
 
 namespace hr::port::terrain {
 namespace {
 
+// The camera planes' stored distances (the only floats the unit writes) on the A64 operations, NaN results A64's
+using a64::fadd;
+using a64::fmadd;
+using a64::fmsub;
+using a64::fmul;
+using a64::fneg;
+using a64::fsub;
+
 /// d = dot(p, n) in the engine's order: fma(pz, nz, fma(px, nx, py * ny)) (f_8043e080)
 float camera_plane_distance(const TeraMaskPlane& pl, const float p[3]) {
-    return std::fma(p[2], pl.normal[2], std::fma(p[0], pl.normal[0], p[1] * pl.normal[1]));
+    return fmadd(p[2], pl.normal[2], fmadd(p[0], pl.normal[0], fmul(p[1], pl.normal[1])));
 }
 
 /// Copy the camera's plane `from` into Q's next slot with the distance through p
@@ -143,21 +153,21 @@ void tera_view_mask_camera_planes(TeraMaskVolume& q, const TeraMaskCamera& c, fl
     const float (*a)[4] = c.to_world;
     if (c.flags & (uint8_t)TeraMaskCameraFlag::kPerspective) {                         // 0x8043e0b8
         const float zero = 0.0f;
-        const float sx = std::fma(a[0][0], zero, a[0][1] * zero);
-        const float sy = std::fma(a[1][0], zero, a[1][1] * zero);
-        const float sz = std::fma(a[2][0], zero, a[2][1] * zero);
-        const float p0[3] = {a[0][3] + std::fma(a[0][2], zero, sx), a[1][3] + std::fma(a[1][2], zero, sy),
-                             a[2][3] + std::fma(a[2][2], zero, sz)};
+        const float sx = fmadd(a[0][0], zero, fmul(a[0][1], zero));
+        const float sy = fmadd(a[1][0], zero, fmul(a[1][1], zero));
+        const float sz = fmadd(a[2][0], zero, fmul(a[2][1], zero));
+        const float p0[3] = {fadd(a[0][3], fmadd(a[0][2], zero, sx)), fadd(a[1][3], fmadd(a[1][2], zero, sy)),
+                             fadd(a[2][3], fmadd(a[2][2], zero, sz))};
         const float n = c.near_distance;
-        const float pn[3] = {a[0][3] + std::fma(-a[0][2], n, sx), a[1][3] + std::fma(-a[1][2], n, sy),
-                             a[2][3] + std::fma(-a[2][2], n, sz)};                     // fmsub
+        const float pn[3] = {fadd(a[0][3], fmsub(a[0][2], n, sx)), fadd(a[1][3], fmsub(a[1][2], n, sy)),
+                             fadd(a[2][3], fmsub(a[2][2], n, sz))};
         put_plane(q, c, 0, p0);
         put_plane(q, c, 1, p0);
         put_plane(q, c, 2, pn);
         if (far != 0.0f) {                                                             // b.eq: 5 planes
             const float f = far > 0.0f ? far : c.far_distance;                         // fcsel gt
-            const float pf[3] = {a[0][3] + std::fma(-a[0][2], f, sx), a[1][3] + std::fma(-a[1][2], f, sy),
-                                 a[2][3] + std::fma(-a[2][2], f, sz)};
+            const float pf[3] = {fadd(a[0][3], fmsub(a[0][2], f, sx)), fadd(a[1][3], fmsub(a[1][2], f, sy)),
+                                 fadd(a[2][3], fmsub(a[2][2], f, sz))};
             put_plane(q, c, 3, pf);
         }
         put_plane(q, c, 4, p0);
@@ -165,16 +175,16 @@ void tera_view_mask_camera_planes(TeraMaskVolume& q, const TeraMaskCamera& c, fl
         return;
     }
     const float (*t)[4] = c.frustum_terms;                                             // 0x8043e30c
-    const float s1 = ((t[0][1] - t[0][0]) - t[0][2]) + t[0][3];
-    const float s2 = (t[0][2] + (t[0][0] - t[0][1])) + t[0][3];
-    const float s4 = ((t[1][1] - t[1][0]) - t[1][2]) + t[1][3];
-    const float s7 = (t[1][2] + (t[1][0] - t[1][1])) + t[1][3];
-    const float s6 = ((t[2][1] - t[2][0]) - t[2][2]) + t[2][3];
-    const float s16 = far > 0.0f ? -far : (t[2][2] + (t[2][0] - t[2][1])) + t[2][3];
+    const float s1 = fadd(fsub(fsub(t[0][1], t[0][0]), t[0][2]), t[0][3]);
+    const float s2 = fadd(fadd(t[0][2], fsub(t[0][0], t[0][1])), t[0][3]);
+    const float s4 = fadd(fsub(fsub(t[1][1], t[1][0]), t[1][2]), t[1][3]);
+    const float s7 = fadd(fadd(t[1][2], fsub(t[1][0], t[1][1])), t[1][3]);
+    const float s6 = fadd(fsub(fsub(t[2][1], t[2][0]), t[2][2]), t[2][3]);
+    const float s16 = far > 0.0f ? fneg(far) : fadd(fadd(t[2][2], fsub(t[2][0], t[2][1])), t[2][3]);   // b.gt: fneg
     float p[3], p2[3];
     for (int k = 0; k < 3; k++) {
-        p[k] = a[k][3] + std::fma(a[k][2], s6, std::fma(a[k][0], s1, s4 * a[k][1]));
-        p2[k] = a[k][3] + std::fma(a[k][2], s16, std::fma(a[k][0], s2, s7 * a[k][1]));
+        p[k] = fadd(a[k][3], fmadd(a[k][2], s6, fmadd(a[k][0], s1, fmul(s4, a[k][1]))));
+        p2[k] = fadd(a[k][3], fmadd(a[k][2], s16, fmadd(a[k][0], s2, fmul(s7, a[k][1]))));
     }
     put_plane(q, c, 0, p);
     put_plane(q, c, 1, p2);

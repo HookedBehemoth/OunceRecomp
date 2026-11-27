@@ -1,4 +1,6 @@
-// STATUS 2026-11-27: deviation found (NaN sign: the host's 0xffc00000 where the engine gives the default NaN 0x7fc00000), fix pending. The bitwise test found it; the verification line below did not check NaN-producing operations.
+// Verified bitwise 2026-11-27: every float operation on math/a64_arith.h / a64_fused.h in the code's operand order
+// (NaN results A64's; the host gave 0xffc00000 where the engine gives the default NaN 0x7fc00000, 326 / 306 of 20000
+// cases); tests/local_shadow_sources seeds 1..3, 20000 sources + 20000 bounds + 5000 rect + 20000 end cases: 0 differ.
 // Verified against 0x800d9c5c..0x800d9c74, 0x831e65fc..0x831e68d4, 0x8049f830..0x8049f8b4, 0x8049fa68..0x8049fad4
 // and 0x8049dd94..0x8049de54, 0x8049dfe0..0x8049e170 with their out-of-line blocks by line on 2026-11-27: 1 deviation
 // fixed

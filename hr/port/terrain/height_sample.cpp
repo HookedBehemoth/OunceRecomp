@@ -1,16 +1,27 @@
-// Verified against f_83a6ce60 0x83a6ce60..0x83a6cf80, 0x83ab6450..0x83ab6578, 0x83ab6580..0x83ab6758 by line on 2026-11-27: 0 deviations fixed (and by differential test, hr/port/tests/terrain_height_view/)
+// Verified against f_83a6ce60 0x83a6ce60..0x83a6cf80, 0x83ab6450..0x83ab6578, 0x83ab6580..0x83ab6758 by line on
+// 2026-11-27: NaN results moved onto math/a64_arith.h (x86 gave 0xffc00000 for the default NaN); bitwise by
+// hr/port/tests/terrain_height_view/ (run.sh, seeds in tests/README.md)
 // tera_cell_split f_83a6ce60, tera_height_sample_bounded 0x83ab6450, tera_height_sample 0x83ab6580 (see
 // height_sample.h). Exactness: every compare is the code's (ordered: a NaN takes none of mi / gt; le is taken on NaN),
-// the fused multiply-adds are std::fma, the texel offsets are 32-bit and zero-extended (madd w; add x, x, w / uxtw).
+// every float operation is math/a64_arith.h's A64 instruction in the code's operand order (a NaN result is A64's: the
+// operand's NaN quieted, or the default NaN 0x7fc00000), the texel offsets are 32-bit and zero-extended (madd w;
+// add x, x, w / uxtw).
 #include "port/terrain/height_sample.h"
 
 #include <cmath>
 #include <cstring>
 
 #include "port/a64.h"
+#include "port/math/a64_arith.h"
 
 namespace hr::port::terrain {
 namespace {
+
+using a64::fadd;
+using a64::fdiv;
+using a64::fmadd;
+using a64::fmul;
+using a64::fsub;
 
 /// g_83e614b0: the u16 texel scale
 constexpr float kBoundsScale = 65535.0f;
@@ -21,12 +32,12 @@ constexpr uint32_t kTexelInfoFloat = 1;           // b[sampler+0xa] bit 0 (tbz w
 void split_axis(float c, float n, bool clamp, int32_t* cell, float* frac) {
     if (c < 0.0f) {                                                    // fcmp s0, #0.0; b.mi
         const bool below = c < -n;                                     // fneg; fcmp; cset mi
-        const float wrapped = c + n;                                   // fadd s0, s0, s2
+        const float wrapped = fadd(c, n);                                  // fadd s0, s0, s2
         c = (below || clamp) ? 0.0f : wrapped;                         // orr; tst; fcsel ne (movi d2 = 0)
-    } else if (c + 1.0f > n) {                                         // fadd s4, s0, #1.0; fcmp; b.gt
-        if (clamp) c = n + -1.0f;                                      // tbnz w1, #0 -> B7: fadd s2, #-1.0
-        else if (!(c > n + n)) c = c - n;                              // fcmp s0, s2 + s2; b.le (taken on NaN) -> B13
-        else c = n + -1.0f;
+    } else if (fadd(c, 1.0f) > n) {                                        // fadd s4, s0, #1.0; fcmp; b.gt
+        if (clamp) c = fadd(n, -1.0f);                                     // tbnz w1, #0 -> B7: fadd s2, #-1.0
+        else if (!(c > fadd(n, n))) c = fsub(c, n);                      // fcmp s0, 2n; b.le (taken on NaN) -> B13
+        else c = fadd(n, -1.0f);
     }
     const int32_t t = fcvtzs_w(c);                                     // fcvtzs s2, s0 / fcvtzs w8, s0
     const float tf = (float)t;                                         // scvtf s2, s2
@@ -35,7 +46,7 @@ void split_axis(float c, float n, bool clamp, int32_t* cell, float* frac) {
     const bool lt = ne && !(c >= 0.0f);
     const int32_t i = (int32_t)((uint32_t)t - (lt ? 1u : 0u));        // sub w8, w8, w9
     *cell = i;
-    *frac = c - (float)i;                                              // scvtf s4, w8; fsub
+    *frac = fsub(c, (float)i);                                             // scvtf s4, w8; fsub
 }
 
 /// A level of the bounds at S + 0x20 i (S = TeraResourceData +0x4d8; the fields at S + 0x20 i + 8 ..)
@@ -70,8 +81,8 @@ uint32_t neg_bias(const uint8_t* s) {
 
 /// The cell in texels (the scaled point split with clamp 1)
 TeraCell level_cell(const Level& lv, float u, float v) {
-    const float su = (u + lv.offset_x) * (float)lv.scale_x;           // fadd; ucvtf h; fmul
-    const float sv = (v + lv.offset_z) * (float)lv.scale_z;
+    const float su = fmul(fadd(u, lv.offset_x), (float)lv.scale_x);          // fadd; ucvtf h; fmul
+    const float sv = fmul(fadd(v, lv.offset_z), (float)lv.scale_z);
     TeraCell c;
     tera_cell_split(&c, true, su, sv, (float)lv.dim_x, (float)lv.dim_z);   // bl f_83a6ce60 (w1 = 1)
     return c;
@@ -100,7 +111,7 @@ T load(const uint8_t* base, uint32_t offset) {
 }
 
 float view_height(const TeraViewParams* view, float t) {
-    return std::fma(view->height_hi - view->height_lo, t, view->height_lo);   // fsub; fmadd s0, s2, s0, s1
+    return fmadd(fsub(view->height_hi, view->height_lo), t, view->height_lo);  // fsub; fmadd s0, s2, s0, s1
 }
 
 }  // namespace
@@ -118,8 +129,8 @@ float tera_height_sample_bounded(TeraHeightSamplerBounded* args, float u, float 
     const int32_t x = clamp_low(c.x, lv.dim_x);
     const uint32_t row = (uint32_t)y * lv.dim_x + (uint32_t)x;         // madd w8, w9, w13, w8
     const uint32_t offset = row * lv.stride + neg_bias(s);             // madd w8, w8, w15, w9
-    const float top = (float)load<uint16_t>(lv.texels, offset) / kBoundsScale;         // ldr h0; ucvtf; fdiv
-    const float bottom = (float)load<uint16_t>(lv.texels, offset + 2u) / kBoundsScale; // ldr h2, [x8, #2]
+    const float top = fdiv((float)load<uint16_t>(lv.texels, offset), kBoundsScale);        // ldr h0; ucvtf; fdiv
+    const float bottom = fdiv((float)load<uint16_t>(lv.texels, offset + 2u), kBoundsScale); // ldr h2, [x8, #2]
     const float t = *args->eye_t;                                      // ldr s2, [x9]
     float r = t > top ? top : t;                                       // fcmp s2, s0; fcsel s0, s0, s2, gt
     r = t < bottom ? bottom : r;                                       // fcmp s2, s1; fcsel s0, s1, s0, mi
@@ -148,15 +159,15 @@ float tera_height_sample(TeraViewParams* view, TeraHeightSampler* sampler, float
         h10 = load<float>(lv.texels, o10);
         h11 = load<float>(lv.texels, o11);
     } else {                                                           // B2
-        h00 = (float)load<uint16_t>(lv.texels, o00) / kBoundsScale;
-        h01 = (float)load<uint16_t>(lv.texels, o01) / kBoundsScale;
-        h10 = (float)load<uint16_t>(lv.texels, o10) / kBoundsScale;
-        h11 = (float)load<uint16_t>(lv.texels, o11) / kBoundsScale;
+        h00 = fdiv((float)load<uint16_t>(lv.texels, o00), kBoundsScale);
+        h01 = fdiv((float)load<uint16_t>(lv.texels, o01), kBoundsScale);
+        h10 = fdiv((float)load<uint16_t>(lv.texels, o10), kBoundsScale);
+        h11 = fdiv((float)load<uint16_t>(lv.texels, o11), kBoundsScale);
     }
     // B3: the bilinear filter, fused
-    const float a = std::fma(h01 - h00, c.fx, h00);                    // fsub s1, s1, s0; fmadd s0, s1, s4, s0
-    const float b = std::fma(h11 - h10, c.fx, h10);                    // fsub s1, s3, s2; fmadd s1, s1, s4, s2
-    const float h = std::fma(b - a, c.fy, a);                          // fsub s1, s1, s0; fmadd s0, s1, s5, s0
+    const float a = fmadd(fsub(h01, h00), c.fx, h00);                   // fsub s1, s1, s0; fmadd s0, s1, s4, s0
+    const float b = fmadd(fsub(h11, h10), c.fx, h10);                   // fsub s1, s3, s2; fmadd s1, s1, s4, s2
+    const float h = fmadd(fsub(b, a), c.fy, a);                         // fsub s1, s1, s0; fmadd s0, s1, s5, s0
     return view_height(view, h);
 }
 

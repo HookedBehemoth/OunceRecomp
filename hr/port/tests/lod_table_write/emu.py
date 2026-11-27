@@ -23,6 +23,7 @@ VIEWS = STUB              # +0x228: ldr w0, [x0, #0x100]; ret (the count at unit
 END = STUB + 0x100        # the return address
 SP = STK + 0x8000
 NT = 5                    # tables (views) kept per case
+LO, HI = 0x80516d50, 0x80516f00   # the ported range (model_lod_table_write), for the coverage count
 
 SPECIAL = [0x7fc00000, 0xffc00000, 0x7f800001, 0x7fa00000, 0x7f800000, 0xff800000, 0, 0x80000000, 1, 0x80000001,
            0x007fffff, 0x7f7fffff, 0xff7fffff, 0x3f800000, 0xbf800000, 0x3f800001, 0x3f7fffff]
@@ -40,9 +41,12 @@ def main():
     rng = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
     out.write(struct.pack('<I', n))
     stopped = []
+    reached = set()
     def hook(uc, a, sz, ud):
         if a == END:
             stopped.append(a); uc.emu_stop()
+        elif LO <= a < HI:
+            reached.add(a)
     uc.hook_add(UC_HOOK_CODE, hook)
     uc.mem_write(VIEWS, struct.pack('<II', 0xb9410000, 0xd65f03c0))
     for i in range(n):
@@ -82,5 +86,9 @@ def main():
         out.write(bytes(m)); out.write(bytes(q)); out.write(struct.pack('<Bi', lod, views)); out.write(tables)
         out.write(bytes(uc.mem_read(Q, 0xa0))); out.write(bytes(uc.mem_read(T, NT * 0x100)))
     out.close()
+    # Instruction coverage of the ported range (stderr; run.sh reads the "coverage:" line)
+    missed = [hex(x) for x in range(LO, HI, 4) if x not in reached]
+    print(f'coverage: {(HI - LO) // 4 - len(missed)} / {(HI - LO) // 4}', file=sys.stderr)
+    if missed: print('unreached: ' + ' '.join(missed), file=sys.stderr)
 
 main()

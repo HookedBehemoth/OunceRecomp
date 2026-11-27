@@ -79,11 +79,9 @@ struct ShadowBody {
     float corners[8][3] = {};             // +0x4c: (-1, -1), (1, -1), (1, 1), (-1, 1) at the near z, then the far z
     float diameter = 0;                   // +0xac (R+0x12c): sqrt of the largest squared corner distance (0: none
                                           // above 0)
-    float nearest_tolerance = 0;          // +0xb0: sun_shadow_body_nearest's depth tolerance (its writer: U)
 };
 static_assert(offsetof(ShadowBody, lists) == 0x18 && offsetof(ShadowBody, current) == 0x48 &&
-              offsetof(ShadowBody, corners) == 0x4c && offsetof(ShadowBody, diameter) == 0xac &&
-              offsetof(ShadowBody, nearest_tolerance) == 0xb0);
+              offsetof(ShadowBody, corners) == 0x4c && offsetof(ShadowBody, diameter) == 0xac && sizeof(ShadowBody) == 0xb0);
 
 /// A cascade record ([F+0x390] + 0x628·k): the field the set's init writes, and the fields sun_shadow_cascade_setup
 /// 0x80733120 writes or reads (shadow/sun_shadow_cascade_setup.cpp)
@@ -96,7 +94,8 @@ struct CascadeFitRecord {
     int32_t matrix_calc_type = 0;         // +0x70 (ldr w): the cascade's matrix calc type (sun_shadow_split_update
                                           // rewrites it per frame: label); kType2 takes the light basis from f_8356a8f0
     ShadowBody body;                      // +0x80: the frustum slice body (sun_shadow_slice_body's x0)
-    float same_point_epsilon = 0;         // +0x130: F's (s2)
+    float same_point_epsilon = 0;         // +0x130: F's (s2); also the body's +0xb0, sun_shadow_body_nearest's depth
+                                          // tolerance (the setup's str s10, [x19, #0x130])
     int32_t corner_min[3] = {};           // +0x138 (str x / str w): the corner k (0..7) of the light-space NDC box with
                                           // the least x, y, z (the last one equal to the minimum; -1 when none)
     float near_distance = 0;              // +0x144
@@ -107,7 +106,7 @@ struct CascadeFitRecord {
     float warp_view[12] = {};             // +0x1c8: sun_shadow_lispsm_fit's LiSPSM path (type 0): the light-space
                                           // LookAt toward the light's post-projection direction (3x4)
     float warp_proj[16] = {};             // +0x1f8: that path's frustum projection times the near-plane translation
-    float planes_view[12] = {};           // +0x238: light_view's copy (fit type != 1)
+    float planes_view[12] = {};           // +0x238: light_view's copy (fit type != 1, else sun_shadow_lispsm_fit's)
     float planes_proj[16] = {};           // +0x268: light_proj's copy
     float camera_view[12] = {};           // +0x2e8: the caller's a1 (3x4); sun_shadow_lispsm_fit's x1
     float camera_proj[16] = {};           // +0x318: a2 (4x4)

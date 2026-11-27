@@ -15,7 +15,7 @@
 // keeps it in plane_unit.
 //
 // Callers: sun_shadow_cascade_setup 0x80733120 (twice: 0x807332e0 with the cascade's z range, light and 1;
-// 0x80733550 with -1, 1, no light, 0) and f_807318b0 (at 0x80731980; not read).
+// 0x80733550 with -1, 1, no light, 0) and sun_shadow_record_refit f_807318b0 (at 0x80731980: the fitted box R+0x238 / R+0x268, its light, 0, -1, 1).
 // A singular proj or view (det == 0: b.eq 0x80731d30 / 0x80731f30) skips the divide; the corners then go through the
 // cofactor sums / minors left in the registers. B0 / B2 define every register the corner loop reads, so the
 // transcription reproduces it exactly (C).

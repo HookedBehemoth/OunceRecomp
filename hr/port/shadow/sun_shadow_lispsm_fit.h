@@ -1,4 +1,4 @@
-// UNVERIFIED. sun_shadow_lispsm_fit 0x80733be0 (1245 instructions, 0x80733be0..0x80734f58, whole) with
+// UNVERIFIED. sun_shadow_lispsm_fit 0x80733be0 (1245 instructions, 0x80733be0..0x80734f54, whole) with
 // sun_shadow_body_nearest 0x80734f60 (90, whole), shadow_body_light_box f_807350e0 (131, whole) and the frustum matrix
 // f_834a6160 (58, whole) as sead_persp_proj_inline_a 0x8025b910 dispatches it for this call's projection object;
 // math_mtx44_inverse (math/mtx44_inverse.cpp) and sead_look_at_camera_update (math/look_at.cpp) ported;
@@ -6,13 +6,13 @@
 // Test: hr/port/tests/sun_shadow_lispsm_fit/ (emu.py runs the engine under unicorn, host.cpp compares).
 //
 // Defines sun_shadow_cascade_setup.h's hook sun_shadow_lispsm_fit. Callers: sun_shadow_cascade_setup (w2 1, x3
-// &g_83f4990c, 0, 0), f_807318b0 (the same) and f_807329e0 (w2 = R+0x70 == 2 ? 2 : R+0x70 == 1, x3 its sp+0x10).
+// &g_83f4990c, 0, 0), sun_shadow_record_refit f_807318b0 (the same) and f_807329e0 (w2 = R+0x70 == 2 ? 2 : R+0x70 == 1, x3 its sp+0x10).
 // The type is [g_84ca2d48][w2] when w2 <u 3, else [..][0]; the table holds 0, 1, 2.
 //
 // Type 0 (the LiSPSM warp; B22..B52, B60, B61): L = unit(-camera view row 2) (0 at or under 9.09e-14, the
 // infinite-length rescale by -3.13e-20); the body's nearest view-space point (sun_shadow_body_nearest on a copy of
-// the view); the view's 3x4 inverse (cofactors; det == 0 leaves registers as they were: I); the light point L
-// through the light view and projection and its unit post-projection xy (exit to the plain fit at or under the
+// the view); the view's 3x4 inverse (cofactors; det == 0 leaves the registers: B25's CV[2] / c02, the nearest's
+// last-vertex registers, else the entry's: I); the light point L through the light view and projection and its unit post-projection xy (exit to the plain fit at or under the
 // epsilon or not above 0); a LookAt from the origin toward (x, 0·inv, y) with up (0, 1, 0) to R+0x1c8; the body's
 // box through the light view and H (the y/z-swapped LookAt times the light projection; f_807350e0); the inverse of
 // M (LookAt times the light projection product) at sp+0x218 (singular: the frame's residue, I); the camera direction
@@ -41,15 +41,18 @@ namespace hr::port::shadow {
 
 /// The registers and frame slots the type-0 path reads without writing them first (only on a singular inverse)
 struct LispsmFitResidue {
-    /// The entry's s14 s15 s16 s17 s25 s26 s27 s28 s29 s30 s31 (B60: the view inverse's rows when det == 0)
-    float s14 = 0, s15 = 0, s16 = 0, s17 = 0, s25 = 0, s26 = 0, s27 = 0, s28 = 0, s29 = 0, s30 = 0, s31 = 0;
+    /// The entry's s14 s15 s25 s26 s27 s28 s29 s30 s31 (B60: the view inverse's other elements when det == 0; its
+    /// s16 / s17 slots hold B25's c02 / CV[2] there, and s25..s31 are sun_shadow_body_nearest's last vertex
+    /// registers when it reached one, so the entry's are read only when it reached none)
+    float s14 = 0, s15 = 0, s25 = 0, s26 = 0, s27 = 0, s28 = 0, s29 = 0, s30 = 0, s31 = 0;
     float sp_bc = 0;                       // sp+0xbc: the view inverse's row 2 translation
     float inverse[16] = {};                // sp+0x218: math_mtx44_inverse's output (left as it was when singular)
 };
 
 /// sun_shadow_body_nearest 0x80734f60 (x0 the body, x1 a 3x4 view): the body's view-space vertices nearest the
-/// viewer (greatest z), averaged over those within body +0xb0 of the running best; (-FLT_MAX ×3) for an empty list
-void shadow_body_nearest(const ShadowBody& body, const float view[12], float out[3]);
+/// viewer (greatest z), averaged over those within tol (body +0xb0 = R+0x130) of the running best; (-FLT_MAX ×3)
+/// for an empty list
+void shadow_body_nearest(const ShadowBody& body, float tol, const float view[12], float out[3]);
 
 /// f_807350e0 (x0 the body, x1 the box (min xyz, max xyz; updated), x2 a 4x4, x3 a 3x4): the body's current list
 /// through x3 then x2 (each element over w), the box grown by it (NaN never taken)

@@ -170,27 +170,28 @@ void box_fit(CascadeFitRecord& r, const float P[4][4], int32_t type, const int32
     std::memcpy(r.planes_proj, out, sizeof r.planes_proj);              // R+0x268
 }
 
-/// A 3-vector's unit (B22..B24 / B50 shape with the rescale constant c, the result negated when c is)
-struct Unit {
-    float v[3];
-    float len;
-};
-
 }  // namespace
 
-void shadow_body_nearest(const ShadowBody& body, const float M[12], float out[3]) {
+namespace {
+/// sun_shadow_body_nearest's caller-saved registers at its return when it reached a vertex (the B60 residue)
+struct NearestRegs {
+    bool touched = false;
+    float s25 = 0, s26 = 0, s27 = 0, s28 = 0, s29 = 0, s30 = 0, s31 = 0;
+};
+void nearest_impl(const ShadowBody& body, float tol, const float M[12], float out[3], NearestRegs* regs) {
     const ShadowBodyPolygonList& list = current_list(body);
     if (list.count < 1) {                                                // B11
         out[0] = out[1] = out[2] = kLowest;
         return;
     }
-    const float tol = body.nearest_tolerance, ntol = fneg(tol);
+    const float ntol = fneg(tol);
     float n = 0.0f, bx = kLowest, by = kLowest, bz = kLowest;
     const uint64_t polys = static_cast<uint32_t>(list.count);
     for (uint64_t pi = 0; pi != polys; pi++) {
         const ShadowBodyPolygon* poly = list.items[pi < list.capacity ? pi : 0];
         if (poly->count < 1) continue;
         const uint64_t verts = static_cast<uint32_t>(poly->count);
+        if (regs) regs->touched = true, regs->s25 = M[10], regs->s26 = M[11];   // B3: ldp s25, s26, [x1, #0x28]
         for (uint64_t vi = 0; vi != verts; vi++) {
             const float* p = poly->vertices[vi < poly->capacity ? vi : 0];
             const float x = p[0], y = p[1], z = p[2];
@@ -198,6 +199,7 @@ void shadow_body_nearest(const ShadowBody& body, const float M[12], float out[3]
             const float py = fadd(M[7], fmadd(M[6], z, fmadd(M[4], x, fmul(M[5], y))));
             const float pz = fadd(M[11], fmadd(M[10], z, fmadd(M[8], x, fmul(M[9], y))));
             const float dz = fsub(bz, pz);
+            if (regs) regs->s27 = px, regs->s28 = py, regs->s29 = pz, regs->s30 = dz, regs->s31 = z;
             if (dz >= ntol && dz <= tol) {                               // fcmp, fccmp #2 ge, b.ls B7
                 const float sx = fmul(n, bx), sy = fmul(n, by), sz = fmul(n, bz);
                 n = fadd(n, 1.0f);
@@ -205,12 +207,19 @@ void shadow_body_nearest(const ShadowBody& body, const float M[12], float out[3]
                 const float inv = fdiv(1.0f, n);
                 const float ay = fadd(sy, py), az = fadd(sz, pz);
                 bx = fmul(inv, ax), by = fmul(inv, ay), bz = fmul(inv, az);
+                if (regs) regs->s27 = inv;                                 // fdiv s27, s6, s5
             } else if (pz > bz) {                                        // b.le B8 (NaN taken)
                 n = 1.0f, bx = px, by = py, bz = pz;
             }
         }
     }
     out[0] = bx, out[1] = by, out[2] = bz;
+}
+
+}  // namespace
+
+void shadow_body_nearest(const ShadowBody& body, float tol, const float M[12], float out[3]) {
+    nearest_impl(body, tol, M, out, nullptr);
 }
 
 void shadow_body_light_box(const ShadowBody& body, float box[6], const float P[16], const float V[12]) {
@@ -259,6 +268,7 @@ void frustum_proj_matrix(float near, float far, float top, float bottom, float l
     m[7] = 0.0f;
     m[6] = fmul(fadd(bottom, top), tb);
     m[8] = m[9] = 0.0f;
+    m[10] = m[11] = 0.0f;                                                // the caller's memset (other modes)
     const float s2 = fdiv(1.0f, fsub(far, near));                        // +0xa == 0: s0 near, s1 far
     if (depth_mode == 0) {                                               // +0xb == 2: the global's word
         m[10] = fnmul(fadd(near, far), s2);
@@ -303,18 +313,24 @@ void lispsm_fit(CascadeFitRecord& r, const float CV[12], uint32_t w2, const int3
         // B25: the nearest point and the view's inverse
         const float* LV = r.light_view;
         float near[3];
+        float i00, i01, i02, i0t, i10, i11, i12, i1t, i20, i21, i22, i2t;
+        NearestRegs nr;
         {
             float copy[12];
             std::memcpy(copy, CV, sizeof copy);
-            shadow_body_nearest(r.body, copy, near);
+            nearest_impl(r.body, r.same_point_epsilon, copy, near, &nr);
         }
-        float i00 = res.s25, i01 = res.s27, i02 = res.s26, i0t = res.s30;
-        float i10 = res.s28, i11 = res.s29, i12 = res.s17, i1t = res.s15;
-        float i20 = res.s16, i21 = res.s14, i22 = res.s31, i2t = res.sp_bc;
         {
             const float c00 = fmadd(CV[5], CV[10], fnmul(CV[6], CV[9]));
             const float c01 = fmadd(CV[6], CV[8], fnmul(CV[10], CV[4]));
             const float c02 = fmadd(CV[4], CV[9], fnmul(CV[5], CV[8]));
+            // B60 (det == 0) keeps the registers: s17 holds CV[2] and s16 c02 from B25, s25..s31 what
+            // sun_shadow_body_nearest left (the entry's when it reached no vertex), s14 / s15 the entry's
+            const NearestRegs e = nr.touched ? nr : NearestRegs{false, res.s25, res.s26, res.s27, res.s28, res.s29,
+                                                                res.s30, res.s31};
+            i00 = e.s25, i01 = e.s27, i02 = e.s26, i0t = e.s30;
+            i10 = e.s28, i11 = e.s29, i12 = CV[2], i1t = res.s15;
+            i20 = c02, i21 = res.s14, i22 = e.s31, i2t = res.sp_bc;
             const float det = fmadd(CV[2], c02, fmadd(CV[0], c00, fmul(CV[1], c01)));
             if (!(det == 0.0f)) {                                        // b.eq B60
                 const float inv = fdiv(1.0f, det);

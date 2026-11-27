@@ -1,4 +1,6 @@
-// STATUS 2026-11-27: deviation found (NaN sign: the host's 0xffc00000 where the engine gives the default NaN 0x7fc00000), fix pending. The bitwise test found it; the verification line below did not check NaN-producing operations.
+// Verified bitwise 2026-11-27: every float operation on math/a64_arith.h in the code's operand order (NaN results A64's;
+// the host gave 0xffc00000 where the engine gives the default NaN 0x7fc00000, about 117 of 50000 cases a seed);
+// tests/lod_table_write seeds 1..3, 50000 cases each: 0 differ.
 // Verified against model_lod_table_write 0x80516d50..0x80516efc by line on 2026-11-27: 0 deviations fixed
 //
 // model_lod_table_write 0x80516d50 (108 instructions, 0x80516d50..0x80516efc, whole): the model's LOD distance D

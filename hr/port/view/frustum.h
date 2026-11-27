@@ -1,3 +1,4 @@
+// STATUS 2026-11-27: deviation found (NaN sign), fix pending
 // Verified against 0x8035a8c0..0x8035bf0c (B0..B21 and their out-of-line blocks; B22..B70 as 0x80360a60's code),
 // 0x80360a60..0x80361370, 0x80361370..0x803616c8 and 0x8035bf10..0x8035c640 by line on 2026-11-27: 0 deviations
 // fixed. Confirmed: the default classes are told apart by the vtable slot (+0 / +0x20..+0x40 / +0x58 / +0x60) against
