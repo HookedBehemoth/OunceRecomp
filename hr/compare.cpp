@@ -673,7 +673,9 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
     for (size_t i : recount) diff_draws.insert(i);
     const Proj gp = proj_of([&] { std::vector<const Draw*> v; for (const Draw& d : G.draws) v.push_back(&d); return v; }()),
                zp = proj_of(zd);
-    if (have_image && ir.comparable && ir.beyond && G.image.format == 126 && Z->image.format == 126) {
+    // (a depth target: D32F (126) or D16 (124), each pixel decoded as compare_images decodes it, beyond its rounding)
+    const auto depth_format = [](uint32_t f) { return f == 126 || f == 124; };
+    if (have_image && ir.comparable && ir.beyond && depth_format(G.image.format) && depth_format(Z->image.format)) {
         struct Cand { float x, y; std::string key; };
         std::vector<Cand> nearer_game, nearer_hr;
         float x, y;
@@ -691,8 +693,9 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
             if (zho[j] && project(zp, &zo[3 * j], G.image.width, G.image.height, x, y)) nearer_hr.push_back({x, y, "m" + std::to_string(i)});
         }
         const uint32_t W = G.image.width, H = G.image.height;
-        const float* gd = (const float*)G.image.bytes.data();
-        const float* zdp = (const float*)Z->image.bytes.data();
+        Format fg, fz;
+        format_of(G.image.format, fg), format_of(Z->image.format, fz);
+        const size_t sg = texel_size(fg), sz = texel_size(fz);
         // (with hr's draw ids (Target::ids): each pixel to the hr draw whose fragment is there. hr nearer: that draw, by
         // its pair's class (hr-only, matched with a difference, else "s": matched with no listed difference); the game
         // nearer: the game drew something nearer over that hr draw ("n"), or that draw's pair with a difference)
@@ -705,8 +708,14 @@ Analysis analyse(const Target& G, const Target* Z, const std::vector<Draw>& our_
         for (uint32_t py = 0; py < H; py++)
             for (uint32_t px = 0; px < W; px++) {
                 const size_t k = (size_t)py * W + px;
-                const double a0 = gd[k], b0 = zdp[k];
-                const double tol = 2 * (1.0 / 1048576) * std::max(std::fabs(a0), std::fabs(b0));
+                double ta[4] = {}, tb[4] = {};
+                texel(fg, G.image.format, G.image.bytes.data() + k * sg, ta), texel(fz, Z->image.format, Z->image.bytes.data() + k * sz, tb);
+                const double a0 = ta[0], b0 = tb[0];
+                double tol = 0;
+                for (const Round& q : {fg.round[0], fz.round[0]}) {
+                    tol += q.rel ? q.q * std::max(std::fabs(a0), std::fabs(b0)) : q.q;
+                    if (q.rel && q.q > 1.0 / 4096) tol += 1.0 / 16384;
+                }
                 if (std::fabs(a0 - b0) <= tol) continue;
                 if (by_ids) {
                     const auto f = zj_of.find(Z->ids[k]);

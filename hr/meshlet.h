@@ -1,7 +1,8 @@
 // Meshlet geometry (BFRES shapes with flag 0x10) decoded to plain indexed triangles at load. The game draws these
 // shapes with the task + mesh programs of `model_meshlet_taskmesh_override`, whose mesh stage unpacks a bit-packed
 // meshlet blob (meshlet.cpp decodes that layout). hr decodes the LODs on the CPU instead and draws each with
-// the material's `model` (vertex + fragment) program. Every read is checked against the blob; a meshlet whose index
+// the material's `model` (vertex + fragment) program, STOPGAP(meshlet-decoded-path): only a shape the base set has
+// no program for takes the game's task + mesh path (renderer.cpp draw_one). Every read is checked against the blob; a meshlet whose index
 // names a vertex it does not have fails the shape.
 #pragma once
 

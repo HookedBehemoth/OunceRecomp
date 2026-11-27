@@ -623,6 +623,8 @@ public:
     /// replayed onto its final depth (EQUAL, no depth write) with shaders/draw_id.frag, each writing its trace number + 1;
     /// R32_UINT, 0 where no draw's fragment lands on the final depth. Only in a traced frame without a captured draw set
     bool read_prepass_ids(PostImage& out, std::string& error);
+    /// The same for sun-shadow cascade c (0..2): its depthshadow draws replayed onto the cascade's final depth
+    bool read_cascade_ids(int c, PostImage& out, std::string& error);
     /// The foliage tie mark, a diagnostic of the zoo's scene mode only (--tie-mark: no
     /// longer part of the checks, which are exact since the foliage lists are sorted). When on, a frame
     /// that drew foliage replays its foliage colour draws (the same programs, banks and indirect headers) once more after
@@ -640,11 +642,18 @@ public:
 private:
     bool keep_prepass_ = false, prepass_kept_ = false;
     Buffer prepass_buf_;
-    bool ids_kept_ = false;
-    Image id_img_;
-    VkImageView id_view_ = VK_NULL_HANDLE;
-    Buffer id_buf_;
+    /// The draw-id targets: 0 the prepass's, 1 + c cascade c's
+    struct IdTarget {
+        bool kept = false;
+        std::string why;   // (not kept: why)
+        uint32_t width = 0, height = 0;
+        Image img;
+        VkImageView view = VK_NULL_HANDLE;
+        Buffer buf;
+    };
+    IdTarget ids_[4];
     VkShaderEXT id_fs_ = VK_NULL_HANDLE;
+    bool read_draw_ids(int k, PostImage& out, std::string& error);
     bool tie_mark_ = false, tie_mark_frame_ = false;
     Image mark_ds_, mark_lo_, mark_hi_;
     VkImageView mark_view_ = VK_NULL_HANDLE, mark_lo_view_ = VK_NULL_HANDLE, mark_hi_view_ = VK_NULL_HANDLE;
@@ -652,7 +661,7 @@ private:
     Buffer mark_buf_;
     std::vector<uint8_t> tie_counts_, tie_colour_;
     bool make_tie_mark(std::string& error);
-    bool make_draw_ids(std::string& error);
+    bool make_draw_ids(int k, uint32_t width, uint32_t height, std::string& error);
 };
 
 }  // namespace hr
