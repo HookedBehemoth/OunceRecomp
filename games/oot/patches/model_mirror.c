@@ -1563,6 +1563,13 @@ enum {
     SNAP_DRAWER_TABLE = 61, /* per present (record): the instanced drawer table 0x84c304a0, 512 x {u64 function, i64 adjust}
                                (an Itanium pointer to member; the function as a guest code address when adjust bit 0 is
                                clear, else the vtable offset as read; render/occlusion_gated_draw_types.h DrawerEntry) */
+    SNAP_VFX_CALL = 62,     /* a draw_method_dispatch call (record): struct vfx_call (mirror_vfx_dispatch) */
+    SNAP_VFX_METHOD = 63,   /* its vfx_draw_method call (record): struct vfx_method, then the sorted list's n entries (16 bytes) */
+    SNAP_VFX_OUT = 64,      /* an engine output the draw path's hooks hand over (record): struct vfx_out */
+    SNAP_VFX_OBJ = 65,      /* the draw path's objects (mirror_vfx_walk: the sizes there) */
+    SNAP_VFX_CODE = 66,     /* (record) {u64 field address, u64 its value as a guest address}: the walked objects' vtables and
+                               function pointers */
+    SNAP_VFX_SORT = 67,     /* a vfx_particle_sort_runs result (record): struct vfx_sort, then count x 8 bytes of the run buffer */
 };
 enum { kSnapCap = 128u << 20, kSnapSlots = 1u << 18 };
 static uint8_t s_snap_buf[kSnapCap];
@@ -3500,6 +3507,275 @@ PATCH_AT(0x8027ce80, word(0xd503237f), before, none, mirror_vfx_state, x0) {
         }
     }
     hr.engine_block(0x21800, hos_present_count, s_vfx_buf, o);
+}
+/* ---- the effects' draw path at the compared present (hr/port/vfx; hr/vfx_port.cpp runs draw_method_dispatch on these):
+   every draw_method_dispatch 0x8027c9e0 call (its 12 callers: the passes) as SNAP_VFX_CALL, its vfx_draw_method 0x8027c880
+   call (the view parameters as vfx_view_param_finish left them and the list as std_sort left it) as SNAP_VFX_METHOD, the
+   objects the port reads (mirror_vfx_walk; SNAP_VFX_OBJ, vtables and function pointers SNAP_VFX_CODE) and the engine
+   outputs of the hooks (SNAP_VFX_OUT, SNAP_VFX_SORT) at their call sites. Records pair by the camera block CB (a stack
+   address of the calling pass: the records of one call are the ones after its SNAP_VFX_CALL with the same CB) */
+struct vfx_call {
+    uint64_t mgr, gfx, groups, cb, gsys;   /* (gsys = [g_84e41668]) */
+    uint32_t count, mask, last, pad;
+    uint8_t cb_bytes[0xf8];
+    int32_t group_words[32];
+};
+struct vfx_method { uint64_t cb, sys, cmd8, mask, view; int32_t pass, core; uint32_t n, pad; uint8_t view_bytes[0x210]; };
+struct vfx_out { uint64_t cb, a, b, value; uint32_t kind, pad; };
+struct vfx_sort { uint64_t cb, renderer, emitter, buffer; int32_t count, pad; };
+enum { VFX_OUT_ESET_CULL = 1, VFX_OUT_PREPARE = 2, VFX_OUT_READY = 3, VFX_OUT_TYPE = 4, VFX_OUT_M348 = 5, VFX_OUT_M350 = 6,
+       VFX_OUT_M370 = 7, VFX_OUT_M378 = 8 };
+enum { kVfxCores = 6 };   /* (the manager's per-core arrays: +0x19b0 / +0x19e0 / +0x19f8 hold 6) */
+static void vfx_code(uint64_t field, int code) {
+    const uint64_t v = rq(field);
+    const uint64_t r[2] = {field, v ? guest_of(code ? hos_code_ptr_as_guest(v) : v) : 0};
+    snap_record(SNAP_VFX_CODE, r, sizeof r);
+}
+static int vfx_obj(uint64_t a, uint32_t n) { return a && n && snap_obj(a, n, SNAP_VFX_OBJ, 0); }
+/* (a callback list {items, count}: the items and each object's vtable word) */
+static void vfx_walk_list(uint64_t L) {
+    int32_t n = 0;
+    sread(L + 8, &n, 4);
+    if (n <= 0 || n > 64) return;
+    const uint64_t items = rq(L);
+    if (!vfx_obj(items, 8u * n)) return;
+    for (int32_t i = 0; i < n; i++) {
+        const uint64_t o = rq(items + 8ull * i);
+        if (vfx_obj(o, 8)) vfx_code(o, 0);
+    }
+}
+/* (a primitive: 0x30 (vtable, sub count +8, index count +0xc, the index buffer object +0x10, the vertex buffer records
+   [+0x20] 0x20 x w[+0x28])) */
+static void vfx_walk_primitive(uint64_t p) {
+    if (!vfx_obj(p, 0x30)) return;
+    vfx_code(p, 0);
+    int32_t n = 0;
+    sread(p + 0x28, &n, 4);
+    if (n > 0 && n <= 64) vfx_obj(rq(p + 0x20), 0x20u * n);
+}
+/* (a renderer's resource: 0x100; the particle resource (vtable 0x84895858) also its variation records [+0x40] 0x108 x
+   (the largest index of +0x08..+0x3f) + 1, each record's shader [+0] 0x10, vertex buffer binds [+0x38] 0x28 x w[+0x40],
+   texture slots [+0xa0] 2 x w[+0xc0], textures [+0xb8] 0x40 x w[+0xc0]; the particle buffer slots [+0x58] 8 x the same
+   count, the primitive [+0x70], the blend states [+0x80] 8 x b[+0xa5]) */
+static void vfx_walk_resource(uint64_t res) {
+    if (!vfx_obj(res, 0x100)) return;
+    vfx_code(res, 0);
+    if (guest_of(rq(res)) != 0x84895858) return;
+    int8_t idx[0x38];
+    if (!sread(res + 8, idx, sizeof idx)) return;
+    int nv = 0;
+    for (int i = 0; i < 0x38; i++) if (idx[i] + 1 > nv) nv = idx[i] + 1;
+    const uint64_t recs = rq(res + 0x40);
+    if (nv && vfx_obj(recs, 0x108u * nv))
+        for (int v = 0; v < nv; v++) {
+            const uint64_t R = recs + 0x108ull * v;
+            vfx_obj(rq(R), 0x10);
+            int32_t nb = 0, nt = 0;
+            sread(R + 0x40, &nb, 4), sread(R + 0xc0, &nt, 4);
+            if (nb > 0 && nb <= 64) vfx_obj(rq(R + 0x38), 0x28u * nb);
+            if (nt > 0 && nt <= 64) vfx_obj(rq(R + 0xa0), 2u * nt), vfx_obj(rq(R + 0xb8), 0x40u * nt);
+        }
+    if (nv) vfx_obj(rq(res + 0x58), 8u * nv);
+    vfx_walk_primitive(rq(res + 0x70));
+    uint8_t nbs = 0;
+    sread(res + 0xa5, &nbs, 1);
+    if (nbs) vfx_obj(rq(res + 0x80), 8u * nbs);
+}
+/* (a renderer: 0x220, its module array [+0x30] 8 x (the largest index of the 13 lists) + 1 and each module's vtable
+   word, the lists' index bytes [+0x50 + 0x18 k] x w[+0x58 + 0x18 k], the resource [+0x190], the words [[+0x1f0]] and
+   [[+0x218]], the primitive [+0x1f8]) */
+static void vfx_walk_renderer(uint64_t r) {
+    if (!vfx_obj(r, 0x220)) return;
+    vfx_code(r, 0);
+    int nm = 0;
+    for (int k = 0; k < 13; k++) {
+        int32_t n = 0;
+        sread(r + 0x58 + 0x18ull * k, &n, 4);
+        if (n <= 0 || n > 64) continue;
+        const uint64_t ix = rq(r + 0x50 + 0x18ull * k);
+        uint8_t b[64];
+        if (!vfx_obj(ix, (uint32_t)n) || !sread(ix, b, (uint32_t)n)) continue;
+        for (int i = 0; i < n; i++) if (b[i] + 1 > nm) nm = b[i] + 1;
+    }
+    const uint64_t mods = rq(r + 0x30);
+    if (nm && vfx_obj(mods, 8u * nm))
+        for (int i = 0; i < nm; i++) {
+            const uint64_t m = rq(mods + 8ull * i);
+            if (vfx_obj(m, 8)) vfx_code(m, 0);
+        }
+    vfx_walk_resource(rq(r + 0x190));
+    vfx_obj(rq(r + 0x1f0), 4), vfx_obj(rq(r + 0x218), 4);
+    vfx_walk_primitive(rq(r + 0x1f8));
+}
+/* (an emitter: 0xc00 (its buffers +0x1b8 / +0x288 / +0x2e0 / +0x4f0 inline), its owner [+0x88] 0x158 (the ring buffer
+   +0xc8 inline) and the owner's state [[+0x88]+0x30] 0x90, the renderers [+0x50] 8 x w[+0x58]) */
+static void vfx_walk_emitter(uint64_t em) {
+    if (!vfx_obj(em, 0xc00)) return;
+    const uint64_t eo = rq(em + 0x88);
+    if (vfx_obj(eo, 0x158)) vfx_obj(rq(eo + 0x30), 0x90);
+    int32_t nr = 0;
+    sread(em + 0x58, &nr, 4);
+    const uint64_t rs = rq(em + 0x50);
+    if (nr <= 0 || nr > 16 || !vfx_obj(rs, 8u * nr)) return;
+    for (int32_t q = 0; q < nr; q++) vfx_walk_renderer(rq(rs + 8ull * q));
+}
+/* (an emitter set: 0x380 (the ring buffer +0x1d8 inline), [+0x50] 4, the owner [+0x378] 0x178 (the ring buffer +0xe8
+   inline) and its state [[+0x378]+0x48] 0x68, the emitters [+0xf0] 8 x w[+0x20]) */
+static void vfx_walk_eset(uint64_t e) {
+    if (!vfx_obj(e, 0x380)) return;
+    vfx_obj(rq(e + 0x50), 4);
+    const uint64_t ow = rq(e + 0x378);
+    if (vfx_obj(ow, 0x178)) vfx_obj(rq(ow + 0x48), 0x68);
+    int32_t ne = 0;
+    sread(e + 0x20, &ne, 4);
+    const uint64_t ems = rq(e + 0xf0);
+    if (ne <= 0 || ne > 64 || !vfx_obj(ems, 8u * ne)) return;
+    for (int32_t k = 0; k < ne; k++) vfx_walk_emitter(rq(ems + 8ull * k));
+}
+/* (the manager 0x1a00 and its function [+0x1380]; the system [mgr+0x1030] 0x22d8: its function words +0x930 / +0x950 /
+   +0x958 and the per-DrawPass functions +0x80 + 0x10 k, the group tables [+0x20] 0x18 x w[+0x28] (each group's eset
+   array 8 x its range's end) and [+0x38] 0xc x w[+0x28], the per-core tables (kVfxCores): [+0x50] 0x18 each and the
+   entry vector of each, [+0x718] 0x1d0, [+0x748] 0x18 and each first pointer's 8 x (w[+0x708] + 1) words, [+0x760]
+   0x10, [+0x900] / [+0x918] 8; the 16 callback lists; every eset of every group range) */
+static long long s_vfx_walk_present = -1;
+static void vfx_walk(uint64_t mgr) {
+    if (__atomic_exchange_n(&s_vfx_walk_present, hos_present_count, __ATOMIC_ACQ_REL) == hos_present_count) return;
+    if (!vfx_obj(mgr, 0x1a00)) return;
+    vfx_code(mgr + 0x1380, 1);
+    const uint64_t sys = rq(mgr + 0x1030);
+    if (!vfx_obj(sys, 0x22d8)) return;
+    vfx_code(sys + 0x930, 1), vfx_code(sys + 0x950, 1), vfx_code(sys + 0x958, 1);
+    for (int k = 0; k < 0x40; k++) if (rq(sys + 0x80 + 0x10ull * k)) vfx_code(sys + 0x80 + 0x10ull * k, 1);
+    static const uint16_t lists[] = {0x9a0, 0xc58, 0xc70, 0xc88, 0xca0, 0xcb8, 0xcd0, 0xce8, 0xd00, 0xdd8, 0xdf0, 0xe08, 0xe20};
+    for (unsigned i = 0; i < sizeof lists / sizeof lists[0]; i++) vfx_walk_list(sys + lists[i]);
+    const uint64_t dl = rq(sys + 0x50);
+    if (vfx_obj(dl, 0x18u * kVfxCores))
+        for (int c = 0; c < kVfxCores; c++) vfx_obj(rq(dl + 0x18ull * c), 0x18);
+    vfx_obj(rq(sys + 0x718), 0x1d0u * kVfxCores), vfx_obj(rq(sys + 0x760), 0x10u * kVfxCores);
+    vfx_obj(rq(sys + 0x900), 8u * kVfxCores), vfx_obj(rq(sys + 0x918), 8u * kVfxCores);
+    int32_t s708 = 0;
+    sread(sys + 0x708, &s708, 4);
+    const uint64_t t748 = rq(sys + 0x748);
+    if (s708 >= 0 && s708 < 4096 && vfx_obj(t748, 0x18u * kVfxCores))
+        for (int c = 0; c < kVfxCores; c++) vfx_obj(rq(t748 + 0x18ull * c), 8u * (uint32_t)(s708 + 1));
+    int32_t ng = 0;
+    sread(sys + 0x28, &ng, 4);
+    if (ng <= 0 || ng > 64) return;
+    const uint64_t ges = rq(sys + 0x20), grs = rq(sys + 0x38);
+    if (!vfx_obj(ges, 0x18u * ng) || !vfx_obj(grs, 0xcu * ng)) return;
+    for (int32_t g = 0; g < ng; g++) {
+        int32_t r[2] = {0, 0};
+        sread(grs + 0xcull * g, r, 8);
+        if (r[1] <= 0 || r[1] > 0x400) continue;
+        const uint64_t arr = rq(ges + 0x18ull * g);
+        if (!vfx_obj(arr, 8u * r[1])) continue;
+        for (int32_t i = r[0] < 0 ? 0 : r[0]; i < r[1]; i++) vfx_walk_eset(rq(arr + 8ull * i));
+    }
+}
+PATCH_AT(0x8027c9e0, word(0xd503237f), before, none, mirror_vfx_dispatch, x0, x1, x2, w3, w4, x5, w6) {
+    if (!level() || !snap_on() || !x0 || !x5) return;
+    struct vfx_call c;
+    memset(&c, 0, sizeof c);
+    c.mgr = x0, c.gfx = x1, c.groups = x2, c.cb = x5, c.count = w3, c.mask = w4, c.last = w6 & 1;
+    c.gsys = rq(hos_img_addr(0x84e41668));
+    sread(x5, c.cb_bytes, sizeof c.cb_bytes);
+    if (x2 && (int32_t)w3 > 0) sread(x2, c.group_words, 4u * ((int32_t)w3 < 32 ? w3 : 32));
+    snap_record(SNAP_VFX_CALL, &c, sizeof c);
+    vfx_walk(x0);
+    vfx_obj(x1, 0x188);
+    const uint64_t L = rq(x5 + 0xe8);
+    if (vfx_obj(L, 0xc0)) vfx_obj(rq(L + 0x28), 0x188);
+    vfx_obj(rq(x5 + 0xb0), 0x188);
+    vfx_obj(rq(x5 + 0xe0), 0x100);   /* (the group set: gsys +0x140 reads its first word) */
+    if (c.gsys)   /* (the gsys blend state objects +0xef18 / +0xef40 / +0xef68 and their blend states, 8 x b[+0x25]) */
+        for (int k = 0; k < 3; k++) {
+            const uint64_t B = c.gsys + 0xef18 + 0x28ull * k;
+            uint8_t nb = 0;
+            if (vfx_obj(B, 0x28) && sread(B + 0x25, &nb, 1) && nb) vfx_obj(rq(B), 8u * nb);
+        }
+}
+PATCH_AT(0x8027c880, word(0xd503237f), before, none, mirror_vfx_method, x0, x1, w2, x3, x4, w5) {
+    if (!level() || !snap_on() || !x0 || !x4) return;
+    static uint8_t buf[sizeof(struct vfx_method) + 16 * 4096];
+    static os_mutex lock = OS_MUTEX_INIT;
+    os_mutex_lock(&lock);
+    struct vfx_method m;
+    memset(&m, 0, sizeof m);
+    m.sys = x0, m.cmd8 = x1, m.pass = (int32_t)w2, m.mask = x3, m.core = (int32_t)w5;
+    m.view = rq(x4), m.cb = rq(x4 + 8);
+    if (m.view) sread(m.view, m.view_bytes, sizeof m.view_bytes);
+    const uint64_t dl = rq(x0 + 0x50), v = dl ? rq(dl + 0x18ll * (int32_t)w5) : 0;
+    const uint64_t b = v ? rq(v) : 0, e = v ? rq(v + 8) : 0;
+    uint32_t n = b && e > b ? (uint32_t)((e - b) >> 4) : 0;
+    if (n > 4096) n = 4096;
+    m.n = n;
+    memcpy(buf, &m, sizeof m);
+    if (n && !sread(b, buf + sizeof m, 16u * n)) m.n = n = 0, memcpy(buf, &m, sizeof m);
+    snap_record(SNAP_VFX_METHOD, buf, sizeof m + 16u * n);
+    os_mutex_unlock(&lock);
+}
+static void vfx_out(uint64_t cb, uint32_t kind, uint64_t a, uint64_t b, uint64_t value) {
+    if (!level() || !snap_on()) return;
+    const struct vfx_out o = {cb, a, b, value, kind, 0};
+    snap_record(SNAP_VFX_OUT, &o, sizeof o);
+}
+/* (a module of the renderer r by the fan-out's post-incremented index pointer p: [[r+0x30] + 8 b[p-1]]) */
+static uint64_t vfx_module(uint64_t r, uint64_t p) {
+    uint8_t i = 0;
+    return sread(p - 1, &i, 1) ? rq(rq(r + 0x30) + 8ull * i) : 0;
+}
+/* vfx_callback_eset_draw_check after the +0xf8 call (x20 the eset, x19 the eset info: CB at +0x40; x21 past the object) */
+PATCH_AT(0x812ad758, word(0x36000080), before, none, mirror_vfx_eset_cull, x0, x19, x20, x21) {
+    vfx_out(rq(x19 + 0x40), VFX_OUT_ESET_CULL, x20, guest_of(rq(rq(x21 - 8))), x0 & 1);
+}
+/* vfx_callback_renderer_prepare after the +0x108 call (x20 the renderer, x19 the render info: CB +0x68, emitter +0x48,
+   the DrawPass +0xa8 as the call left it) */
+PATCH_AT(0x812ad884, word(0xf10022d6), before, none, mirror_vfx_prepare, x19, x20) {
+    int32_t pass = 0;
+    sread(x19 + 0xa8, &pass, 4);
+    vfx_out(rq(x19 + 0x68), VFX_OUT_PREPARE, rq(x19 + 0x48), x20, (uint32_t)pass);
+}
+/* vfx_renderer_draw_setup after the resource's +0x320 (x20 the renderer, x19 the render info) */
+PATCH_AT(0x805e5aac, word(0x36000820), before, none, mirror_vfx_ready, x0, x19, x20) {
+    vfx_out(rq(x19 + 0x68), VFX_OUT_READY, x20, rq(x20 + 0x190), x0 & 1);
+}
+/* vfx_gsys_renderer_draw_check after the resource's +0x330 (x19 the renderer, x20 the render info) */
+PATCH_AT(0x8002e284, word(0x52800028), before, none, mirror_vfx_type_a, x0, x19, x20) {
+    vfx_out(rq(x20 + 0x68), VFX_OUT_TYPE, x19, rq(x19 + 0x190), (uint32_t)x0);
+}
+PATCH_AT(0x8002e300, word(0x52800028), before, none, mirror_vfx_type_b, x0, x19, x20) {
+    vfx_out(rq(x20 + 0x68), VFX_OUT_TYPE, x19, rq(x19 + 0x190), (uint32_t)x0);
+}
+/* the renderer's module fan-outs after each module's call: +0x348 (x21 r, x22 index pointer, x19 ri), +0x350 (x22 r,
+   x23, x19), +0x370 (x20 r, x22, x19; the primitive taken), +0x378 (x20 r, x22, x19) */
+PATCH_AT(0x81252ba0, word(0x36000080), before, none, mirror_vfx_m348, x0, x19, x21, x22) {
+    vfx_out(rq(x19 + 0x68), VFX_OUT_M348, x21, vfx_module(x21, x22), x0 & 1);
+}
+PATCH_AT(0x81252c44, word(0x36000080), before, none, mirror_vfx_m350, x0, x19, x22, x23) {
+    vfx_out(rq(x19 + 0x68), VFX_OUT_M350, x22, vfx_module(x22, x23), x0 & 1);
+}
+PATCH_AT(0x81252e64, word(0xb5000080), before, none, mirror_vfx_m370, x0, x19, x20, x22) {
+    vfx_out(rq(x19 + 0x68), VFX_OUT_M370, x20, vfx_module(x20, x22), x0);
+    if (snap_on() && x0) vfx_walk_primitive(x0);
+}
+PATCH_AT(0x81252ee4, word(0xf10006b5), before, none, mirror_vfx_m378, x0, x19, x20, x22) {
+    vfx_out(rq(x19 + 0x68), VFX_OUT_M378, x20, vfx_module(x20, x22), (uint32_t)x0);
+}
+/* vfx_particle_renderer_inst_draw after vfx_particle_sort_runs (x20 the renderer, x19 the render info, x25 the run
+   buffer, the count at x29-0x1c) */
+PATCH_AT(0x81291f14, word(0xb85e43a8), before, none, mirror_vfx_sort, x19, x20, x25, x29) {
+    if (!level() || !snap_on()) return;
+    static uint8_t buf[sizeof(struct vfx_sort) + 8 * 8192];
+    static os_mutex lock = OS_MUTEX_INIT;
+    os_mutex_lock(&lock);
+    struct vfx_sort s = {rq(x19 + 0x68), x20, rq(x19 + 0x48), x25, 0, 0};
+    sread(x29 - 0x1c, &s.count, 4);
+    uint32_t n = s.count > 0 ? (uint32_t)s.count : 0;
+    if (n > 8192) n = 8192;
+    memcpy(buf, &s, sizeof s);
+    if (n && !sread(x25, buf + sizeof s, 8u * n)) n = 0;
+    snap_record(SNAP_VFX_SORT, buf, sizeof s + 8u * n);
+    os_mutex_unlock(&lock);
 }
 static uint8_t s_lds_buf[0x10000];
 static void lds_put(uint32_t *o, const void *v, uint32_t n) {

@@ -24,6 +24,7 @@
 #include "terrain_port.h"
 #include "port/shadow/cascade_pass_key.h"
 #include "cull_shapes_port.h"
+#include "vfx_port.h"
 #include "port/cull/model_sphere.h"
 #include "port/cull/cascade_box.h"
 #include "port/lod/instance_lod.h"
@@ -2431,6 +2432,11 @@ bool Renderer::render(const std::vector<Instance>& instances, SceneInputs& scene
     // (cull_cpu_shapes' region A on its port from the guest objects as at the calls' entries (hr/cull_shapes_port.h),
     // checked against the e+4 / e+5 / e+8 the cull read)
     if (const GuestObjects* go = scene.guest_objects()) cull_shapes_port_prepare(*go, scene, scene.model_setup_inputs(), instances);
+    // (the effects' draw path on its port (hr/vfx_port.h) on the handed-over calls: what it draws is logged, not drawn yet)
+    if (const GuestObjects* go = scene.guest_objects()) {
+        VfxPortFrame vf;
+        vfx_port_run(*go, vf);
+    }
     // (the draws: the opaque ones in instance and shape order, then the translucent ones back to front from the eye
     // (STOPGAP(xlu-order): the game's translucent order is untraced), the nearer of equal distances later)
     struct Item {

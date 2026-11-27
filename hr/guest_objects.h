@@ -96,6 +96,12 @@ enum class GuestTag : uint16_t {
                            //   [S+0x20] 0x40 x bones, bones 0x58 x, records 0x60 x, buffer records [S+0x38] 0x48 x copies
     kDrawerTable = 61,     // record, per present: the instanced drawer table 0x84c304a0, 512 x {u64 function (a guest code
                            //   address), i64 adjust} (render/occlusion_gated_draw_types.h DrawerEntry)
+    kVfxCall = 62,         // record: a draw_method_dispatch call (model_mirror.c struct vfx_call; hr/vfx_port.cpp CallRec)
+    kVfxMethod = 63,       // record: its vfx_draw_method call: the view parameters 0x210 and the sorted list (struct vfx_method)
+    kVfxOut = 64,          // record: an engine output of the effects' hooks (struct vfx_out)
+    kVfxObj = 65,          // the effects' draw path objects (model_mirror.c mirror_vfx_walk: the sizes there)
+    kVfxCode = 66,         // record: {u64 field address, u64 its vtable / function as a guest address}
+    kVfxSort = 67,         // record: a vfx_particle_sort_runs result (struct vfx_sort, then count x 8 bytes)
 };
 
 struct GuestObjects {
